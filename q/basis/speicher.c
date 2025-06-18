@@ -2,15 +2,66 @@
 
 #include <memory.h>
 #include <windows.h>
+#include <assert.h>
+
+#define BKK_SPEICHER_AUSRICHTUNG 16
+
+BSS_speicher_block_t*
+bss_speicher_block_arena(void)
+{
+    BSS_speicher_block_t* erg = VirtualAlloc(NULL, sizeof(BSS_speicher_block_t), MEM_RESERVE|MEM_COMMIT, PAGE_READWRITE);
+
+    if (erg == NULL)
+    {
+        assert(!"speicher konnte nicht angefordert werden");
+    }
+
+    erg->verfügbar = BSS_SPEICHER_BLOCK_GRÖSSE;
+
+    erg->daten = VirtualAlloc(NULL, erg->verfügbar, MEM_RESERVE|MEM_COMMIT, PAGE_READWRITE);
+    if (erg->daten == NULL)
+    {
+        assert(!"speicher konnte nicht angefordert werden");
+
+    }
+
+    erg->verwendet = 0;
+    erg->vorgänger = NULL;
+    erg->nachfolger = NULL;
+
+    return erg;
+}
+
+void*
+bss_speicher_block_anfordern_arena(BSS_speicher_t* speicher, g64 größe)
+{
+    g64 größe_ausgerichtet = (größe + BKK_SPEICHER_AUSRICHTUNG - 1) & ~(BKK_SPEICHER_AUSRICHTUNG - 1);
+
+    BSS_speicher_block_t* block = speicher->ende;
+    if ((block->verwendet + größe_ausgerichtet) >= block->verfügbar)
+    {
+        block = bss_speicher_block_arena();
+        block->vorgänger = speicher->ende;
+        speicher->ende->nachfolger = block;
+        speicher->ende = block;
+    }
+
+    void* erg = (g8*)block->daten + block->verwendet;
+    block->verwendet += größe_ausgerichtet;
+
+    return erg;
+}
 
 BSS_speicher_t
 bss_speicher_arena(void)
 {
     BSS_speicher_t erg = {};
 
-    erg.daten = NULL;
+    erg.ende = bss_speicher_block_arena();
+    erg.anfang = erg.ende;
     erg.anfordern = BSS_speicher_anfordern_arena;
     erg.freigeben = BSS_speicher_freigeben_arena;
+    erg.zurücksetzen = BSS_speicher_zurücksetzen_arena;
 
     return erg;
 }
@@ -18,23 +69,12 @@ bss_speicher_arena(void)
 void*
 BSS_speicher_anfordern_arena(BSS_speicher_t* speicher, g64 größe)
 {
-    if ((speicher->verwendet + größe) >= speicher->verfügbar)
+    void* erg = bss_speicher_block_anfordern_arena(speicher, größe);
+
+    if (erg == NULL)
     {
-        n64 verfügbar = speicher->verfügbar == 0 ? 1024 : speicher->verfügbar*2;
-        void* daten = VirtualAlloc(NULL, verfügbar, MEM_RESERVE|MEM_COMMIT, PAGE_READWRITE);
-        bss_speicher_kopieren(daten, speicher->daten, speicher->verwendet);
-
-        if (speicher->daten)
-        {
-            //VirtualFree(speicher->daten, 0, MEM_RELEASE);
-        }
-
-        speicher->daten = daten;
-        speicher->verfügbar = verfügbar;
+        assert(!"speicher konnte nicht angefordert werden.");
     }
-
-    void *erg = (g8*) speicher->daten + speicher->verwendet;
-    speicher->verwendet += größe;
 
     return erg;
 }
@@ -42,18 +82,29 @@ BSS_speicher_anfordern_arena(BSS_speicher_t* speicher, g64 größe)
 void
 BSS_speicher_freigeben_arena(BSS_speicher_t* speicher)
 {
-    speicher->verwendet = 0;
+    // INFO: arena gibt nichts frei
+}
+
+void
+BSS_speicher_zurücksetzen_arena(BSS_speicher_t* speicher)
+{
+    BSS_speicher_block_t* block = speicher->ende;
+    while (block)
+    {
+        block->verwendet = 0;
+        block = block->vorgänger;
+    }
 }
 
 void*
-bss_speicher_kopieren(void* ziel_ptr, void* quelle_ptr, g32 anzahl_bytes)
+bss_speicher_kopieren(void* ziel_zgr, void* quelle_zgr, g32 anzahl_bytes)
 {
-    g8* ziel = (g8*)ziel_ptr;
-    g8* quelle = (g8*)quelle_ptr;
+    g8* ziel = (g8*)ziel_zgr;
+    g8* quelle = (g8*)quelle_zgr;
 
-    if (ziel_ptr == 0 || quelle_ptr == 0)
+    if (ziel_zgr == 0 || quelle_zgr == 0)
     {
-        return ziel_ptr;
+        return ziel_zgr;
     }
 
     // Prüfen ob Adressen word-aligned sind (4-Byte Grenze)
@@ -89,5 +140,5 @@ bss_speicher_kopieren(void* ziel_ptr, void* quelle_ptr, g32 anzahl_bytes)
         }
     }
 
-    return ziel_ptr;
+    return ziel_zgr;
 }

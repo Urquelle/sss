@@ -1,5 +1,7 @@
 #include "kmp/asb.h"
+#include "basis/feld.h"
 #include "basis/speicher.h"
+#include "basis/text.h"
 
 g64 global_id = 0;
 
@@ -183,10 +185,11 @@ kmp_syn_ausdruck_reihe(BSS_speicher_t* speicher, KMP_spanne_t spanne, KMP_syn_au
 }
 
 KMP_syn_ausdruck_t*
-kmp_syn_ausdruck_import(BSS_speicher_t* speicher, KMP_spanne_t spanne, BSS_text_t dateiname)
+kmp_syn_ausdruck_import(BSS_speicher_t* speicher, KMP_spanne_t spanne, KMP_glied_t* raute, BSS_text_t dateiname)
 {
     KMP_syn_ausdruck_t* erg = kmp_syn_ausdruck(speicher, KMP_SYN_KNOTEN_AUSDRUCK_IMPORT, spanne);
 
+    erg->import.raute = raute;
     erg->import.dateiname = dateiname;
 
     return erg;
@@ -313,7 +316,7 @@ kmp_syn_deklaration(BSS_speicher_t* speicher, g32 art, KMP_spanne_t spanne, BSS_
 KMP_syn_deklaration_t*
 kmp_syn_deklaration_ungültig(BSS_speicher_t* speicher, KMP_spanne_t spanne)
 {
-    KMP_syn_deklaration_t* erg = kmp_syn_deklaration(speicher, KMP_SYN_KNOTEN_DEKLARATION_UNGÜLTIG, spanne, bss_feld(speicher, 0), kmp_syn_spezifizierung_ungültig(speicher, spanne));
+    KMP_syn_deklaration_t* erg = kmp_syn_deklaration(speicher, KMP_SYN_KNOTEN_DEKLARATION_UNGÜLTIG, spanne, bss_feld_zgr(speicher, 0), kmp_syn_spezifizierung_ungültig(speicher, spanne));
 
     return erg;
 }
@@ -323,7 +326,7 @@ kmp_syn_deklaration_variable(BSS_speicher_t* speicher, KMP_spanne_t spanne, BSS_
 {
     KMP_syn_deklaration_t* erg = kmp_syn_deklaration(speicher, KMP_SYN_KNOTEN_DEKLARATION_VARIABLE, spanne, namen, spezifizierung);
 
-    erg->variable.initialisierung = initialisierung;
+    erg->initialisierung = initialisierung;
 
     return erg;
 }
@@ -565,36 +568,95 @@ kmp_syn_ausdruck_kompositum_eigenschaft(BSS_speicher_t* speicher, KMP_spanne_t s
 }
 
 void
+kmp_syn_asb_ausgeben(BSS_speicher_t* speicher, KMP_syn_asb_t* asb, FILE* ausgabe)
+{
+    for (g32 i = 0; i < bss_feld_anzahl(asb->anweisungen); ++i)
+    {
+        KMP_syn_anweisung_t* anweisung = bss_feld_zgr_element(asb->anweisungen, i);
+        kmp_syn_anweisung_ausgeben(speicher, anweisung, 0, ausgabe);
+    }
+}
+
+void
 kmp_syn_knoten_ausgeben(BSS_speicher_t* speicher, KMP_syn_knoten_t* knoten, g32 tiefe, FILE* ausgabe)
 {
-    fprintf(ausgabe, "SYNKNOTEN!!!\n");
+    switch (knoten->art)
+    {
+#define X(N, W, B) case N: fprintf(ausgabe, "%*.s%s", tiefe*4, " ", B); break;
+        Syn_Knoten_Art
+#undef X
+    }
 }
 
 void
 kmp_syn_ausdruck_ausgeben(BSS_speicher_t* speicher, KMP_syn_ausdruck_t* ausdruck, g32 tiefe, FILE* ausgabe)
 {
     kmp_syn_knoten_ausgeben(speicher, ausdruck->basis, tiefe, ausgabe);
-    fprintf(ausgabe, "AUSDRUCK!!!\n");
+    switch (ausdruck->basis->art)
+    {
+        case KMP_SYN_KNOTEN_AUSDRUCK_BEZEICHNER:
+        {
+            fprintf(ausgabe, ": (");
+            bss_text_ausgeben(ausdruck->bezeichner.wert, ausgabe);
+            fprintf(ausgabe, ")");
+        } break;
+
+        case KMP_SYN_KNOTEN_AUSDRUCK_BINÄR:
+        {
+            fprintf(ausgabe, "\n");
+            kmp_syn_ausdruck_ausgeben(speicher, ausdruck->binär.links, tiefe+1, ausgabe);
+            fprintf(ausgabe, "\n");
+            kmp_syn_ausdruck_ausgeben(speicher, ausdruck->binär.rechts, tiefe+1, ausgabe);
+        } break;
+    }
 }
 
 void
 kmp_syn_anweisung_ausgeben(BSS_speicher_t* speicher, KMP_syn_anweisung_t* anweisung, g32 tiefe, FILE* ausgabe)
 {
     kmp_syn_knoten_ausgeben(speicher, anweisung->basis, tiefe, ausgabe);
-    fprintf(ausgabe, "ANWEISUNG!!!\n");
+
+    switch (anweisung->basis->art)
+    {
+        case KMP_SYN_KNOTEN_ANWEISUNG_AUSDRUCK:
+        {
+            fprintf(ausgabe, "\n");
+            kmp_syn_ausdruck_ausgeben(speicher, anweisung->ausdruck.ausdruck, tiefe+1, ausgabe);
+        } break;
+
+        case KMP_SYN_KNOTEN_ANWEISUNG_DEKLARATION:
+        {
+            fprintf(ausgabe, "\n");
+            kmp_syn_deklaration_ausgeben(speicher, anweisung->deklaration.deklaration, tiefe+1, ausgabe);
+        } break;
+    }
+
+    fprintf(ausgabe, "\n");
 }
 
 void
 kmp_syn_deklaration_ausgeben(BSS_speicher_t* speicher, KMP_syn_deklaration_t* deklaration, g32 tiefe, FILE* ausgabe)
 {
     kmp_syn_knoten_ausgeben(speicher, deklaration->basis, tiefe, ausgabe);
-    fprintf(ausgabe, "DEKLARATION!!!\n");
+
+    for (int i = 0; i < bss_feld_anzahl(deklaration->namen); ++i)
+    {
+        fprintf(ausgabe, "%s", i == 0 ? "" : ",");
+        BSS_text_t name = *(BSS_text_t*)bss_feld_zgr_element(deklaration->namen, i);
+        bss_text_ausgeben(name, ausgabe);
+    }
+
+    switch (deklaration->basis->art)
+    {
+        case KMP_SYN_KNOTEN_DEKLARATION_VARIABLE:
+        {
+        } break;
+    }
 }
 
 void
 kmp_syn_spezifizierung_ausgeben(BSS_speicher_t* speicher, KMP_syn_spezifizierung_t* spezifizierung, g32 tiefe, FILE* ausgabe)
 {
     kmp_syn_knoten_ausgeben(speicher, spezifizierung->basis, tiefe, ausgabe);
-    fprintf(ausgabe, "SPEZIFIZIERUNG!!!\n");
 }
 

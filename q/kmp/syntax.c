@@ -1,8 +1,11 @@
 #include "kmp/syntax.h"
 
+#include "basis/feld.h"
 #include "kmp/asb.h"
 #include "kmp/diagnostik.h"
+#include "kmp/glied.h"
 #include "kmp/lexer.h"
+#include "kmp/spanne.h"
 
 #include <assert.h>
 
@@ -47,7 +50,7 @@ kmp_syn_starten(BSS_speicher_t* speicher, KMP_syntax_t* syntax, g32 index)
 {
     KMP_syn_asb_t erg = {0};
 
-    erg.anweisungen = bss_feld(speicher, sizeof(KMP_syn_anweisung_t));
+    erg.anweisungen = bss_feld_zgr(speicher, sizeof(KMP_syn_anweisung_t));
 
     for (;;)
     {
@@ -86,16 +89,17 @@ kmp_syn_starten(BSS_speicher_t* speicher, KMP_syntax_t* syntax, g32 index)
             KMP_syntax_t* syn_neu = kmp_syntax(speicher, glieder);
             KMP_syn_asb_t asb = kmp_syn_starten(speicher, syn_neu, 0);
 
-            for (g32 i = 0; i < asb.anweisungen.anzahl_elemente; ++i)
+            g32 anzahl_elemente = bss_feld_anzahl(asb.anweisungen);
+            for (g32 i = 0; i < anzahl_elemente; ++i)
             {
-                KMP_syn_anweisung_t* a = bss_feld_element(asb.anweisungen, i);
-                bss_feld_hinzufügen(speicher, &erg.anweisungen, a);
+                KMP_syn_anweisung_t* a = bss_feld_zgr_element(asb.anweisungen, i);
+                bss_feld_zgr_hinzufügen(speicher, &erg.anweisungen, a);
             }
 
             continue;
         }
 
-        bss_feld_hinzufügen(speicher, &erg.anweisungen, anweisung);
+        bss_feld_zgr_hinzufügen(speicher, &erg.anweisungen, anweisung);
     }
 
     return erg;
@@ -104,7 +108,7 @@ kmp_syn_starten(BSS_speicher_t* speicher, KMP_syntax_t* syntax, g32 index)
 BSS_Feld(KMP_syn_marke_t *)
 kmp_syn_marken_einlesen(BSS_speicher_t* speicher, KMP_syntax_t* syntax)
 {
-    BSS_Feld(KMP_syn_marke_t*) erg = bss_feld(speicher, sizeof(KMP_syn_marke_t*));
+    BSS_Feld(KMP_syn_marke_t*) erg = bss_feld_zgr(speicher, sizeof(KMP_syn_marke_t*));
     KMP_glied_t* anfang = kmp_syn_glied(syntax, 0);
     KMP_glied_t* glied = anfang;
 
@@ -129,7 +133,7 @@ kmp_syn_marken_einlesen(BSS_speicher_t* speicher, KMP_syntax_t* syntax)
             break;
         }
 
-        bss_feld_hinzufügen(speicher, &erg, kmp_syn_marke(speicher, ausdruck->basis->spanne, ausdruck->bezeichner.wert));
+        bss_feld_zgr_hinzufügen(speicher, &erg, kmp_syn_marke(speicher, ausdruck->basis->spanne, ausdruck->bezeichner.wert));
 
         if (!kmp_syn_passt(syntax, KMP_GLIED_KOMMA))
         {
@@ -147,6 +151,7 @@ kmp_syn_anweisung_einlesen(BSS_speicher_t* speicher, KMP_syntax_t* syntax)
     BSS_Feld(KMP_syn_marke_t*) marken = kmp_syn_marken_einlesen(speicher, syntax);
 
     KMP_syn_anweisung_t* anweisung = NULL;
+    KMP_glied_t* aktuelles_glied = kmp_syn_glied(syntax, 0);
 
     if (kmp_syn_ist(syntax, KMP_GLIED_GKLAMMER_AUF, 0))
     {
@@ -160,57 +165,57 @@ kmp_syn_anweisung_einlesen(BSS_speicher_t* speicher, KMP_syntax_t* syntax)
     }
 
     else if (kmp_syn_ist(syntax, KMP_GLIED_BEZEICHNER, 0) &&
-             bss_text_ist_gleich(kmp_syn_glied(syntax, 0)->text, bss_text(SCHLÜSSELWORT_WENN)))
+             bss_text_ist_gleich(aktuelles_glied->text, bss_text(SCHLÜSSELWORT_WENN)))
     {
         anweisung = kmp_syn_wenn_anweisung_einlesen(speicher, syntax);
     }
 
     else if (kmp_syn_ist(syntax, KMP_GLIED_BEZEICHNER, 0) &&
-             bss_text_ist_gleich(kmp_syn_glied(syntax, 0)->text, bss_text(SCHLÜSSELWORT_FÜR)))
+             bss_text_ist_gleich(aktuelles_glied->text, bss_text(SCHLÜSSELWORT_FÜR)))
     {
         anweisung = kmp_syn_für_anweisung_einlesen(speicher, syntax);
     }
 
     else if (kmp_syn_ist(syntax, KMP_GLIED_BEZEICHNER, 0) &&
-             bss_text_ist_gleich(kmp_syn_glied(syntax, 0)->text, bss_text(SCHLÜSSELWORT_SOLANGE)))
+             bss_text_ist_gleich(aktuelles_glied->text, bss_text(SCHLÜSSELWORT_SOLANGE)))
     {
         anweisung = kmp_syn_solange_anweisung_einlesen(speicher, syntax);
     }
 
     else if (kmp_syn_ist(syntax, KMP_GLIED_BEZEICHNER, 0) &&
-             bss_text_ist_gleich(kmp_syn_glied(syntax, 0)->text, bss_text(SCHLÜSSELWORT_WEICHE)))
+             bss_text_ist_gleich(aktuelles_glied->text, bss_text(SCHLÜSSELWORT_WEICHE)))
     {
         anweisung = kmp_syn_weiche_anweisung_einlesen(speicher, syntax);
     }
 
     else if (kmp_syn_ist(syntax, KMP_GLIED_BEZEICHNER, 0) &&
-             bss_text_ist_gleich(kmp_syn_glied(syntax, 0)->text, bss_text(SCHLÜSSELWORT_FINAL)))
+             bss_text_ist_gleich(aktuelles_glied->text, bss_text(SCHLÜSSELWORT_FINAL)))
     {
         anweisung = kmp_syn_final_anweisung_einlesen(speicher, syntax);
     }
 
     else if (kmp_syn_ist(syntax, KMP_GLIED_BEZEICHNER, 0) &&
-             bss_text_ist_gleich(kmp_syn_glied(syntax, 0)->text, bss_text(SCHLÜSSELWORT_RES)))
+             bss_text_ist_gleich(aktuelles_glied->text, bss_text(SCHLÜSSELWORT_RES)))
     {
         anweisung = kmp_syn_res_anweisung_einlesen(speicher, syntax);
     }
 
     else if (kmp_syn_ist(syntax, KMP_GLIED_BEZEICHNER, 0) &&
-             bss_text_ist_gleich(kmp_syn_glied(syntax, 0)->text, bss_text(SCHLÜSSELWORT_WEITER)))
+             bss_text_ist_gleich(aktuelles_glied->text, bss_text(SCHLÜSSELWORT_WEITER)))
     {
         anweisung = kmp_syn_weiter_anweisung_einlesen(speicher, syntax);
         kmp_syn_erwarte(syntax, KMP_GLIED_PUNKT);
     }
 
     else if (kmp_syn_ist(syntax, KMP_GLIED_BEZEICHNER, 0) &&
-             bss_text_ist_gleich(kmp_syn_glied(syntax, 0)->text, bss_text(SCHLÜSSELWORT_SPRUNG)))
+             bss_text_ist_gleich(aktuelles_glied->text, bss_text(SCHLÜSSELWORT_SPRUNG)))
     {
         anweisung = kmp_syn_sprung_anweisung_einlesen(speicher, syntax);
         kmp_syn_erwarte(syntax, KMP_GLIED_PUNKT);
     }
 
     else if (kmp_syn_ist(syntax, KMP_GLIED_BEZEICHNER, 0) &&
-             bss_text_ist_gleich(kmp_syn_glied(syntax, 0)->text, bss_text(SCHLÜSSELWORT_RAUS)))
+             bss_text_ist_gleich(aktuelles_glied->text, bss_text(SCHLÜSSELWORT_RAUS)))
     {
         anweisung = kmp_syn_raus_anweisung_einlesen(speicher, syntax);
         kmp_syn_erwarte(syntax, KMP_GLIED_PUNKT);
@@ -224,27 +229,31 @@ kmp_syn_anweisung_einlesen(BSS_speicher_t* speicher, KMP_syntax_t* syntax)
 
     else if (kmp_syn_ist(syntax, KMP_GLIED_RAUTE, 0))
     {
+        KMP_glied_t* nächstes_glied = kmp_syn_glied(syntax, 1);
+
         if (kmp_syn_ist(syntax, KMP_GLIED_BEZEICHNER, 1) &&
-            bss_text_ist_gleich(kmp_syn_glied(syntax, 1)->text, bss_text(SCHLÜSSELWORT_IMPORT)))
+            bss_text_ist_gleich(nächstes_glied->text, bss_text(SCHLÜSSELWORT_IMPORT)))
         {
             KMP_syn_ausdruck_t* ausdruck = kmp_syn_basis_ausdruck_einlesen(speicher, syntax);
             if (ausdruck->basis->art != KMP_SYN_KNOTEN_AUSDRUCK_IMPORT)
             {
-                assert(!"meldung erstatten");
+                kmp_diagnostik_melden_fehler_ungültiger_ausdruck(speicher, &syntax->diagnostik, ausdruck->basis->spanne, ausdruck);
+                return kmp_syn_anweisung_ungültig(speicher, ausdruck->basis->spanne);
             }
 
             anweisung = kmp_syn_anweisung_import(speicher, ausdruck->basis->spanne, ausdruck->import.dateiname);
         }
 
         else if (kmp_syn_ist(syntax, KMP_GLIED_BEZEICHNER, 1) &&
-                 bss_text_ist_gleich(kmp_syn_glied(syntax, 1)->text, bss_text(SCHLÜSSELWORT_LADE)))
+                 bss_text_ist_gleich(nächstes_glied->text, bss_text(SCHLÜSSELWORT_LADE)))
         {
             kmp_syn_weiter(syntax, 2);
 
             KMP_syn_ausdruck_t* ausdruck = kmp_syn_basis_ausdruck_einlesen(speicher, syntax);
             if (ausdruck->basis->art != KMP_SYN_KNOTEN_AUSDRUCK_TEXT)
             {
-                assert(!"meldung erstatten");
+                kmp_diagnostik_melden_fehler_ungültiger_ausdruck(speicher, &syntax->diagnostik, ausdruck->basis->spanne, ausdruck);
+                return kmp_syn_anweisung_ungültig(speicher, ausdruck->basis->spanne);
             }
 
             anweisung = kmp_syn_anweisung_lade(speicher, ausdruck->basis->spanne, ausdruck->text.wert);
@@ -262,16 +271,21 @@ kmp_syn_anweisung_einlesen(BSS_speicher_t* speicher, KMP_syntax_t* syntax)
     {
         KMP_syn_ausdruck_t* links = kmp_syn_ausdruck_einlesen(speicher, syntax);
 
-        if (kmp_syn_glied(syntax, 0)->art >= KMP_GLIED_ZUWEISUNG &&
-            kmp_syn_glied(syntax, 0)->art <= KMP_GLIED_ZUWEISUNG_PROZENT)
+        aktuelles_glied = kmp_syn_glied(syntax, 0);
+
+        if (aktuelles_glied->art >= KMP_GLIED_ZUWEISUNG &&
+            aktuelles_glied->art <= KMP_GLIED_ZUWEISUNG_PROZENT)
         {
             KMP_glied_t* op = kmp_syn_weiter(syntax, 1);
             KMP_syn_ausdruck_t* rechts = kmp_syn_ausdruck_einlesen(speicher, syntax);
+            KMP_spanne_t spanne = kmp_spanne_bereich(links->basis->spanne, rechts->basis->spanne);
 
             anweisung = kmp_syn_anweisung_zuweisung(
                 speicher,
-                kmp_spanne_bereich(links->basis->spanne, rechts->basis->spanne),
-                op, links, rechts);
+                spanne,
+                op,
+                links,
+                rechts);
         }
         else
         {
@@ -303,15 +317,12 @@ kmp_syn_block_anweisung_einlesen(BSS_speicher_t* speicher, KMP_syntax_t* syntax)
 {
     KMP_glied_t* klammer_auf = kmp_syn_erwarte(syntax, KMP_GLIED_GKLAMMER_AUF);
 
-    BSS_Feld(KMP_syn_anweisung_t*) anweisungen = bss_feld(speicher, sizeof(KMP_syn_anweisung_t*));
-    if (!kmp_syn_ist(syntax, KMP_GLIED_GKLAMMER_ZU, 0))
+    BSS_Feld(KMP_syn_anweisung_t) anweisungen = bss_feld_zgr(speicher, sizeof(KMP_syn_anweisung_t));
+    while (!kmp_syn_ist(syntax, KMP_GLIED_GKLAMMER_ZU, 0))
     {
-        for (;;)
-        {
-            KMP_syn_anweisung_t* anweisung = kmp_syn_anweisung_einlesen(speicher, syntax);
-            kmp_syn_passt(syntax, KMP_GLIED_PUNKT);
-            bss_feld_hinzufügen(speicher, &anweisungen, anweisung);
-        }
+        KMP_syn_anweisung_t* anweisung = kmp_syn_anweisung_einlesen(speicher, syntax);
+        kmp_syn_passt(syntax, KMP_GLIED_PUNKT);
+        bss_feld_zgr_hinzufügen(speicher, &anweisungen, anweisung);
     }
 
     KMP_glied_t* klammer_zu = kmp_syn_erwarte(syntax, KMP_GLIED_GKLAMMER_ZU);
@@ -351,7 +362,8 @@ kmp_syn_wenn_anweisung_einlesen(BSS_speicher_t* speicher, KMP_syntax_t* syntax)
                 speicher,
                 spanne,
                 alternative_bedingung,
-                alternative_rumpf, NULL);
+                alternative_rumpf,
+                kmp_syn_anweisung_ungültig(speicher, kmp_spanne()));
         }
     }
 
@@ -381,7 +393,7 @@ kmp_syn_markierung_anweisung_einlesen(BSS_speicher_t* speicher, KMP_syntax_t* sy
     {
         KMP_fehler_t* fehler = kmp_fehler(speicher, bss_text("gültigen Bezeichner erwartet."));
         kmp_diagnostik_melden_fehler(speicher, &syntax->diagnostik, markierung->basis->spanne, fehler);
-        return NULL;
+        return kmp_syn_anweisung_ungültig(speicher, markierung->basis->spanne);
     }
 
     KMP_glied_t* größer_als = kmp_syn_erwarte(syntax, KMP_GLIED_GRÖẞER);
@@ -439,7 +451,7 @@ kmp_syn_weiche_anweisung_einlesen(BSS_speicher_t* speicher, KMP_syntax_t* syntax
     KMP_glied_t* schlüsselwort = kmp_syn_weiter(syntax, 1);
     KMP_syn_ausdruck_t* ausdruck = kmp_syn_ausdruck_einlesen(speicher, syntax);
 
-    BSS_Feld(KMP_syn_muster_t*) muster = bss_feld(speicher, sizeof(KMP_syn_muster_t*));
+    BSS_Feld(KMP_syn_muster_t*) muster = bss_feld_zgr(speicher, sizeof(KMP_syn_muster_t*));
     if (kmp_syn_passt(syntax, KMP_GLIED_GKLAMMER_AUF))
     {
         for (;;)
@@ -454,7 +466,7 @@ kmp_syn_weiche_anweisung_einlesen(BSS_speicher_t* speicher, KMP_syntax_t* syntax
                 speicher,
                 kmp_spanne_bereich(muster_ausdruck->basis->spanne, anweisung->basis->spanne),
                 muster_ausdruck, anweisung);
-            bss_feld_hinzufügen(speicher, &muster, m);
+            bss_feld_zgr_hinzufügen(speicher, &muster, m);
 
             if (!kmp_syn_passt(syntax, KMP_GLIED_PUNKT))
             {
@@ -550,7 +562,7 @@ KMP_syn_deklaration_t*
 kmp_syn_deklaration_einlesen(BSS_speicher_t* speicher, KMP_syntax_t* syntax, w32 mit_abschluss)
 {
     KMP_glied_t* anfang = kmp_syn_glied(syntax, 0);
-    BSS_Feld(BSS_text_t) namen = bss_feld(speicher, sizeof(BSS_text_t));
+    BSS_Feld(BSS_text_t) namen = bss_feld_zgr(speicher, sizeof(BSS_text_t));
 
     for (;;)
     {
@@ -560,7 +572,7 @@ kmp_syn_deklaration_einlesen(BSS_speicher_t* speicher, KMP_syntax_t* syntax, w32
             break;
         }
 
-        bss_feld_hinzufügen(speicher, &namen, &ausdruck->bezeichner.wert);
+        bss_feld_zgr_hinzufügen(speicher, &namen, &ausdruck->bezeichner.wert);
 
         if (!kmp_syn_passt(syntax, KMP_GLIED_KOMMA))
         {
@@ -568,7 +580,8 @@ kmp_syn_deklaration_einlesen(BSS_speicher_t* speicher, KMP_syntax_t* syntax, w32
         }
     }
 
-    if (namen.anzahl_elemente == 0)
+    g32 anzahl_elemente = bss_feld_anzahl(namen);
+    if (anzahl_elemente == 0)
     {
         return kmp_syn_deklaration_ungültig(speicher, anfang->spanne);
     }
@@ -592,6 +605,8 @@ kmp_syn_deklaration_einlesen(BSS_speicher_t* speicher, KMP_syntax_t* syntax, w32
             namen,
             spezifizierung,
             ausdruck);
+
+        return erg;
     }
 
     else if (kmp_syn_passt(syntax, KMP_GLIED_BALKEN))
@@ -601,7 +616,7 @@ kmp_syn_deklaration_einlesen(BSS_speicher_t* speicher, KMP_syntax_t* syntax, w32
             KMP_syn_ausdruck_t* ausdruck = kmp_syn_basis_ausdruck_einlesen(speicher, syntax);
             if (ausdruck->basis->art == KMP_SYN_KNOTEN_AUSDRUCK_ROUTINE)
             {
-                if (ausdruck->routine.rumpf == NULL)
+                if (ausdruck->routine.rumpf == NULL || ausdruck->routine.rumpf->basis->art == KMP_SYN_KNOTEN_ANWEISUNG_UNGÜLTIG)
                 {
                     kmp_syn_erwarte(syntax, KMP_GLIED_PUNKT);
                 }
@@ -651,18 +666,17 @@ kmp_syn_deklaration_einlesen(BSS_speicher_t* speicher, KMP_syntax_t* syntax, w32
         {
             KMP_glied_t* schlüsselwort = kmp_syn_weiter(syntax, 1);
             kmp_syn_erwarte(syntax, KMP_GLIED_GKLAMMER_AUF);
-            BSS_Feld(KMP_syn_deklaration_t*) eigenschaften = bss_feld(speicher, sizeof(KMP_syn_deklaration_t*));
+            BSS_Feld(KMP_syn_deklaration_t*) eigenschaften = bss_feld_zgr(speicher, sizeof(KMP_syn_deklaration_t*));
 
             for (;;)
             {
                 KMP_syn_deklaration_t* eigenschaft = kmp_syn_deklaration_einlesen(speicher, syntax, true);
-
-                if (eigenschaft == NULL)
+                if (eigenschaft == NULL || eigenschaft->basis->art == KMP_SYN_KNOTEN_DEKLARATION_UNGÜLTIG)
                 {
                     break;
                 }
 
-                bss_feld_hinzufügen(speicher, &eigenschaften, eigenschaft);
+                bss_feld_zgr_hinzufügen(speicher, &eigenschaften, eigenschaft);
             }
 
             KMP_glied_t* klammer_zu = kmp_syn_erwarte(syntax, KMP_GLIED_GKLAMMER_ZU);
@@ -682,8 +696,9 @@ kmp_syn_deklaration_einlesen(BSS_speicher_t* speicher, KMP_syntax_t* syntax, w32
             KMP_syn_ausdruck_t* ausdruck = kmp_syn_basis_ausdruck_einlesen(speicher, syntax);
             if (ausdruck->basis->art != KMP_SYN_KNOTEN_AUSDRUCK_IMPORT)
             {
-                assert(!"meldung erstatten");
-                return NULL;
+                KMP_spanne_t spanne = ausdruck->basis->spanne;
+                kmp_diagnostik_melden_fehler_ungültiger_ausdruck(speicher, &syntax->diagnostik, spanne, ausdruck);
+                return kmp_syn_deklaration_ungültig(speicher, spanne);
             }
 
             KMP_syn_deklaration_t* erg = kmp_syn_deklaration_import(
@@ -709,7 +724,7 @@ kmp_syn_deklaration_einlesen(BSS_speicher_t* speicher, KMP_syntax_t* syntax, w32
         spanne,
         namen,
         spezifizierung,
-        NULL);
+        kmp_syn_ausdruck_ungültig(speicher, kmp_spanne()));
 
     return erg;
 }
@@ -841,13 +856,13 @@ kmp_syn_aufruf_ausdruck_einlesen(BSS_speicher_t* speicher, KMP_syntax_t* syntax)
     {
         KMP_glied_t* klammer_auf = kmp_syn_weiter(syntax, 1);
 
-        BSS_Feld(KMP_syn_ausdruck_t*) argumente = bss_feld(speicher, sizeof(KMP_syn_ausdruck_t*));
+        BSS_Feld(KMP_syn_ausdruck_t) argumente = bss_feld_zgr(speicher, sizeof(KMP_syn_ausdruck_t));
         if (kmp_syn_glied(syntax, 0)->art != KMP_GLIED_RKLAMMER_ZU)
         {
             KMP_syn_ausdruck_t* argument = kmp_syn_ausdruck_einlesen(speicher, syntax);
             while (argument->basis->art != KMP_SYN_KNOTEN_AUSDRUCK_UNGÜLTIG)
             {
-                bss_feld_hinzufügen(speicher, &argumente, argument);
+                bss_feld_zgr_hinzufügen(speicher, &argumente, argument);
 
                 if (!kmp_syn_passt(syntax, KMP_GLIED_STRICHPUNKT))
                 {
@@ -964,6 +979,7 @@ kmp_syn_basis_ausdruck_einlesen(BSS_speicher_t* speicher, KMP_syntax_t* syntax)
                 KMP_syn_ausdruck_t* erg = kmp_syn_ausdruck_import(
                     speicher,
                     spanne,
+                    raute,
                     dateiname->text.wert
                 );
 
@@ -1017,11 +1033,16 @@ kmp_syn_basis_ausdruck_einlesen(BSS_speicher_t* speicher, KMP_syntax_t* syntax)
                 KMP_glied_t* anfang = kmp_syn_weiter(syntax, 1);
                 KMP_glied_t* klammer_auf = kmp_syn_erwarte(syntax, KMP_GLIED_GKLAMMER_AUF);
 
-                BSS_Feld(KMP_syn_deklaration_t*) eigenschaften = bss_feld(speicher, sizeof(KMP_syn_deklaration_t*));
+                BSS_Feld(KMP_syn_deklaration_t) eigenschaften = bss_feld_zgr(speicher, sizeof(KMP_syn_deklaration_t));
                 for (;;)
                 {
                     KMP_syn_deklaration_t* eigenschaft = kmp_syn_deklaration_einlesen(speicher, syntax, false);
-                    bss_feld_hinzufügen(speicher, &eigenschaften, eigenschaft);
+                    if (eigenschaft->basis->art == KMP_SYN_KNOTEN_DEKLARATION_UNGÜLTIG)
+                    {
+                        break;
+                    }
+
+                    bss_feld_zgr_hinzufügen(speicher, &eigenschaften, eigenschaft);
 
                     if (!kmp_syn_passt(syntax, KMP_GLIED_PUNKT))
                     {
@@ -1046,8 +1067,8 @@ kmp_syn_basis_ausdruck_einlesen(BSS_speicher_t* speicher, KMP_syntax_t* syntax)
             {
                 KMP_glied_t* anfang = kmp_syn_weiter(syntax, 1);
                 KMP_glied_t* klammer_auf = kmp_syn_erwarte(syntax, KMP_GLIED_GKLAMMER_AUF);
-                BSS_Feld(KMP_syn_deklaration_t*) eigenschaften = bss_feld(speicher, sizeof(KMP_syn_deklaration_t*));
-                BSS_Feld(BSS_text_t) namen = bss_feld(speicher, sizeof(BSS_text_t));
+                BSS_Feld(KMP_syn_deklaration_t) eigenschaften = bss_feld_zgr(speicher, sizeof(KMP_syn_deklaration_t));
+                BSS_Feld(BSS_text_t) namen = bss_feld_zgr(speicher, sizeof(BSS_text_t));
 
                 for (;;)
                 {
@@ -1057,7 +1078,7 @@ kmp_syn_basis_ausdruck_einlesen(BSS_speicher_t* speicher, KMP_syntax_t* syntax)
                         break;
                     }
 
-                    bss_feld_hinzufügen(speicher, &namen, &name->bezeichner.wert);
+                    bss_feld_zgr_hinzufügen(speicher, &namen, &name->bezeichner.wert);
 
                     KMP_syn_spezifizierung_t* spezifizierung = NULL;
                     if (kmp_syn_passt(syntax, KMP_GLIED_BALKEN) && !kmp_syn_ist(syntax, KMP_GLIED_ZUWEISUNG, 0))
@@ -1079,7 +1100,7 @@ kmp_syn_basis_ausdruck_einlesen(BSS_speicher_t* speicher, KMP_syntax_t* syntax)
                         init
                     );
 
-                    bss_feld_hinzufügen(speicher, &eigenschaften, eigenschaft);
+                    bss_feld_zgr_hinzufügen(speicher, &eigenschaften, eigenschaft);
 
                     if (!kmp_syn_passt(syntax, KMP_GLIED_PUNKT))
                     {
@@ -1119,7 +1140,7 @@ kmp_syn_basis_ausdruck_einlesen(BSS_speicher_t* speicher, KMP_syntax_t* syntax)
         {
             KMP_glied_t* klammer_auf = kmp_syn_weiter(syntax, 1);
 
-            BSS_Feld(KMP_syn_deklaration_t*) parameter = bss_feld(speicher, sizeof(KMP_syn_deklaration_t*));
+            BSS_Feld(KMP_syn_deklaration_t) parameter = bss_feld_zgr(speicher, sizeof(KMP_syn_deklaration_t));
             bool könnte_funktion_sein = true;
             g32 vorheriger_index = syntax->glied_index;
 
@@ -1129,13 +1150,13 @@ kmp_syn_basis_ausdruck_einlesen(BSS_speicher_t* speicher, KMP_syntax_t* syntax)
                 {
                     KMP_syn_deklaration_t* param = kmp_syn_deklaration_einlesen(speicher, syntax, false);
 
-                    if (!param)
+                    if (param->basis->art == KMP_SYN_KNOTEN_DEKLARATION_UNGÜLTIG)
                     {
                         könnte_funktion_sein = false;
                         break;
                     }
 
-                    bss_feld_hinzufügen(speicher, &parameter, param);
+                    bss_feld_zgr_hinzufügen(speicher, &parameter, param);
 
                     if (!kmp_syn_passt(syntax, KMP_GLIED_STRICHPUNKT))
                     {
@@ -1166,7 +1187,7 @@ kmp_syn_basis_ausdruck_einlesen(BSS_speicher_t* speicher, KMP_syntax_t* syntax)
                         spanne,
                         parameter,
                         rückgabe,
-                        NULL
+                        kmp_syn_anweisung_ungültig(speicher, kmp_spanne())
                     );
 
                     return erg;
@@ -1223,7 +1244,7 @@ kmp_syn_basis_ausdruck_einlesen(BSS_speicher_t* speicher, KMP_syntax_t* syntax)
             KMP_glied_t* klammer_auf = kmp_syn_weiter(syntax, 1);
             w32 ist_benamt = false;
 
-            BSS_Feld(KMP_syn_ausdruck_kompositum_eigenschaft_t*) eigenschaften = bss_feld(speicher, sizeof(KMP_syn_ausdruck_kompositum_eigenschaft_t*));
+            BSS_Feld(KMP_syn_ausdruck_kompositum_eigenschaft_t*) eigenschaften = bss_feld_zgr(speicher, sizeof(KMP_syn_ausdruck_kompositum_eigenschaft_t));
             if (!kmp_syn_ist(syntax, KMP_GLIED_GKLAMMER_ZU, 0))
             {
                 for (;;)
@@ -1244,7 +1265,7 @@ kmp_syn_basis_ausdruck_einlesen(BSS_speicher_t* speicher, KMP_syntax_t* syntax)
                             ausdruck,
                             ist_benamt);
 
-                        bss_feld_hinzufügen(speicher, &eigenschaften, eigenschaft);
+                        bss_feld_zgr_hinzufügen(speicher, &eigenschaften, eigenschaft);
                     }
                     else
                     {
@@ -1258,7 +1279,7 @@ kmp_syn_basis_ausdruck_einlesen(BSS_speicher_t* speicher, KMP_syntax_t* syntax)
                             ausdruck,
                             ist_benamt
                         );
-                        bss_feld_hinzufügen(speicher, &eigenschaften, eigenschaft);
+                        bss_feld_zgr_hinzufügen(speicher, &eigenschaften, eigenschaft);
                     }
 
                     if (!kmp_syn_passt(syntax, KMP_GLIED_STRICHPUNKT))
@@ -1304,7 +1325,7 @@ kmp_syn_spezifizierung_einlesen(BSS_speicher_t* speicher, KMP_syntax_t* syntax)
         if (basis == NULL)
         {
             assert(!"meldung erstatten");
-            return NULL;
+            return kmp_syn_spezifizierung_ungültig(speicher, kmp_spanne());
         }
 
         KMP_spanne_t spanne = kmp_spanne_bereich(stern->spanne, basis->basis->spanne);
@@ -1339,21 +1360,24 @@ kmp_syn_spezifizierung_einlesen(BSS_speicher_t* speicher, KMP_syntax_t* syntax)
     {
         KMP_glied_t* klammer_auf = kmp_syn_weiter(syntax, 1);
 
-        BSS_Feld(KMP_syn_spezifizierung_t*) parameter = bss_feld(speicher, sizeof(KMP_syn_spezifizierung_t*));
+        BSS_Feld(KMP_syn_spezifizierung_t) parameter = bss_feld_zgr(speicher, sizeof(KMP_syn_spezifizierung_t));
         if (kmp_syn_glied(syntax, 0)->art != KMP_GLIED_RKLAMMER_AUF)
         {
             for (;;)
             {
-                if (kmp_syn_glied(syntax, 0)->art == KMP_GLIED_BEZEICHNER && kmp_syn_glied(syntax, 1)->art == KMP_GLIED_BALKEN)
+                KMP_glied_t* g0 = kmp_syn_glied(syntax, 0);
+                KMP_glied_t* g1 = kmp_syn_glied(syntax, 1);
+
+                if (g0->art == KMP_GLIED_BEZEICHNER && g1->art == KMP_GLIED_BALKEN)
                 {
                     KMP_syn_ausdruck_t* bezeichner = kmp_syn_ausdruck_einlesen(speicher, syntax);
                     kmp_syn_erwarte(syntax, KMP_GLIED_BALKEN);
                 }
 
                 KMP_syn_spezifizierung_t* spez = kmp_syn_spezifizierung_einlesen(speicher, syntax);
-                if (spez != NULL)
+                if (spez->basis->art != KMP_SYN_KNOTEN_SPEZIFIZIERUNG_UNGÜLTIG)
                 {
-                    bss_feld_hinzufügen(speicher, &parameter, spez);
+                    bss_feld_zgr_hinzufügen(speicher, &parameter, spez);
                 }
 
                 if (!kmp_syn_passt(syntax, KMP_GLIED_STRICHPUNKT))
@@ -1371,6 +1395,10 @@ kmp_syn_spezifizierung_einlesen(BSS_speicher_t* speicher, KMP_syntax_t* syntax)
         {
             rückgabe = kmp_syn_spezifizierung_einlesen(speicher, syntax);
             bis = rückgabe->basis->spanne.bis;
+        }
+        else
+        {
+            rückgabe = kmp_syn_spezifizierung_ungültig(speicher, kmp_spanne());
         }
 
         KMP_syn_spezifizierung_t* erg = kmp_syn_spezifizierung_routine(
@@ -1394,7 +1422,7 @@ kmp_syn_spezifizierung_einlesen(BSS_speicher_t* speicher, KMP_syntax_t* syntax)
         return erg;
     }
 
-    return NULL;
+    return kmp_syn_spezifizierung_ungültig(speicher, kmp_spanne());
 }
 // }}}
 // hilfsfunktionen {{{
@@ -1417,12 +1445,13 @@ kmp_syn_glied(KMP_syntax_t* syntax, g32 versatz)
 {
     g32 index = syntax->glied_index + versatz;
 
-    if (syntax->glieder.anzahl_elemente <= (g64) index)
+    g32 anzahl_elemente = bss_feld_anzahl(syntax->glieder);
+    if (anzahl_elemente <= (g64) index)
     {
-        index = (g32) syntax->glieder.anzahl_elemente - 1;
+        index = (g32)anzahl_elemente - 1;
     }
 
-    KMP_glied_t* erg = bss_feld_element(syntax->glieder, index);
+    KMP_glied_t* erg = bss_feld_zgr_element(syntax->glieder, index);
 
     return erg;
 }

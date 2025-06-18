@@ -18,6 +18,11 @@ bss_text_größe(BSS_text_t text)
     char* z = text.daten;
     g64 erg = 0;
 
+    if (z == NULL)
+    {
+        return erg;
+    }
+
     while (*z)
     {
         erg += 1;
@@ -33,10 +38,15 @@ bss_text_länge(BSS_text_t text)
     char* z = text.daten;
     g64 erg = 0;
 
+    if (z == NULL)
+    {
+        return erg;
+    }
+
     while (*z)
     {
         g32 größe = bss_text_utf8_zeichen_größe(z);
-        erg += größe;
+        erg += 1;
         z += größe;
     }
 
@@ -131,4 +141,10 @@ bss_text_ist_gleich(BSS_text_t links, BSS_text_t rechts)
     }
 
     return true;
+}
+
+void
+bss_text_ausgeben(BSS_text_t text, FILE* ausgabe)
+{
+    fprintf(ausgabe, "%.*s", (g32)text.größe, text.daten);
 }

@@ -70,8 +70,7 @@ typedef struct KMP_syn_ausdruck_kompositum_eigenschaft_t KMP_syn_ausdruck_kompos
     X(KMP_SYN_KNOTEN_ANWEISUNG_WEITER,             62, "Anweisung Weiter") \
     X(KMP_SYN_KNOTEN_ANWEISUNG_SPRUNG,             63, "Anweisung Sprung") \
     X(KMP_SYN_KNOTEN_ANWEISUNG_RAUS,               64, "Anweisung Raus") \
-    X(KMP_SYN_KNOTEN_ANWEISUNG_MARKIERUNG,         65, "Anweisung Markierung") \
-    X(KMP_SYN_KNOTEN_ANWEISUNG_BEDINGTER_SPRUNG,   66, "Anweisung Bedingter Sprung")
+    X(KMP_SYN_KNOTEN_ANWEISUNG_MARKIERUNG,         65, "Anweisung Markierung")
 enum KMP_syn_knoten_art_e
 {
 #define X(N, W, ...) N = W,
@@ -205,7 +204,7 @@ struct KMP_syn_ausdruck_t
         struct
         {
             KMP_syn_ausdruck_t* basis;
-            BSS_Feld(KMP_syn_ausdruck_t*) argumente;
+            BSS_Feld(KMP_syn_ausdruck_t) argumente;
         } aufruf;
 
         struct
@@ -221,6 +220,7 @@ struct KMP_syn_ausdruck_t
 
         struct
         {
+            KMP_glied_t* raute;
             BSS_text_t dateiname;
         } import;
 
@@ -228,24 +228,24 @@ struct KMP_syn_ausdruck_t
         {
             w32 ist_benamt;
             KMP_syn_spezifizierung_t* spezifizierung;
-            BSS_Feld(KMP_syn_kompositum_eigentschaft_t) eigenschaften;
+            BSS_Feld(KMP_syn_ausdruck_kompositum_eigenschaft_t) eigenschaften;
         } kompositum;
 
         struct
         {
-            BSS_Feld(KMP_syn_deklaration_t*) parameter;
+            BSS_Feld(KMP_syn_deklaration_t) parameter;
             KMP_syn_spezifizierung_t* rückgabe;
             KMP_syn_anweisung_t* rumpf;
         } routine;
 
         struct
         {
-            BSS_Feld(KMP_syn_deklaration_t*) eigenschaften;
+            BSS_Feld(KMP_syn_deklaration_t) eigenschaften;
         } schablone;
 
         struct
         {
-            BSS_Feld(KMP_syn_deklaration_t*) eigenschaften;
+            BSS_Feld(KMP_syn_deklaration_t) eigenschaften;
         } option;
 #if 0
         struct
@@ -281,7 +281,7 @@ struct KMP_syn_spezifizierung_t
 
         struct
         {
-            BSS_Feld(KMP_syn_spezifizierung_t*) parameter;
+            BSS_Feld(KMP_syn_spezifizierung_t) parameter;
             KMP_syn_spezifizierung_t *rückgabe;
         } routine;
     };
@@ -292,15 +292,11 @@ struct KMP_syn_deklaration_t
     KMP_syn_knoten_t* basis;
     BSS_Feld(BSS_text_t) namen;
     KMP_syn_spezifizierung_t* spezifizierung;
+    KMP_syn_ausdruck_t* initialisierung;
     KMP_sem_symbol_t* symbol;
 
     union
     {
-        struct
-        {
-            KMP_syn_ausdruck_t* initialisierung;
-        } variable;
-
         struct
         {
             KMP_syn_ausdruck_t* ausdruck;
@@ -308,7 +304,7 @@ struct KMP_syn_deklaration_t
 
         struct
         {
-            BSS_Feld(KMP_syn_deklaration_t*) eigenschaften;
+            BSS_Feld(KMP_syn_deklaration_t) eigenschaften;
         } schablone;
 
         struct
@@ -326,7 +322,7 @@ struct KMP_syn_deklaration_t
 struct KMP_syn_anweisung_t
 {
     KMP_syn_knoten_t* basis;
-    BSS_Feld(KMP_syn_marke_t*) marken;
+    BSS_Feld(KMP_syn_marke_t) marken;
 
     union
     {
@@ -359,7 +355,7 @@ struct KMP_syn_anweisung_t
 
         struct
         {
-            BSS_Feld(KMP_syn_anweisung_t*) anweisungen;
+            BSS_Feld(KMP_syn_anweisung_t) anweisungen;
         } block;
 
         struct
@@ -391,7 +387,7 @@ struct KMP_syn_anweisung_t
         struct
         {
             KMP_syn_ausdruck_t* ausdruck;
-            BSS_Feld(KMP_syn_muster_t*) muster;
+            BSS_Feld(KMP_syn_muster_t) muster;
         } weiche;
 
         struct
@@ -429,7 +425,7 @@ KMP_syn_ausdruck_t* kmp_syn_ausdruck_eigenschaft(BSS_speicher_t* speicher, KMP_s
 KMP_syn_ausdruck_t* kmp_syn_ausdruck_aufruf(BSS_speicher_t* speicher, KMP_spanne_t spanne, KMP_syn_ausdruck_t* basis, BSS_Feld(KMP_syn_ausdruck_t*) argumente);
 KMP_syn_ausdruck_t* kmp_syn_ausdruck_ausführen(BSS_speicher_t* speicher, KMP_spanne_t spanne, KMP_syn_ausdruck_t* ausdruck);
 KMP_syn_ausdruck_t* kmp_syn_ausdruck_reihe(BSS_speicher_t* speicher, KMP_spanne_t spanne, KMP_syn_ausdruck_t* min, KMP_syn_ausdruck_t* max);
-KMP_syn_ausdruck_t* kmp_syn_ausdruck_import(BSS_speicher_t* speicher, KMP_spanne_t spanne, BSS_text_t dateiname);
+KMP_syn_ausdruck_t* kmp_syn_ausdruck_import(BSS_speicher_t* speicher, KMP_spanne_t spanne, KMP_glied_t* raute, BSS_text_t dateiname);
 KMP_syn_ausdruck_t* kmp_syn_ausdruck_kompositum(BSS_speicher_t* speicher, KMP_spanne_t spanne, BSS_Feld(KMP_syn_ausdruck_kompositum_eigenschaft_t*) eigenschaften, w32 ist_benamt, KMP_syn_spezifizierung_t* spezifizierung);
 KMP_syn_ausdruck_t* kmp_syn_ausdruck_routine(BSS_speicher_t* speicher, KMP_spanne_t spanne, BSS_Feld(KMP_syn_deklaration_t*) parameter, KMP_syn_spezifizierung_t* rückgabe, KMP_syn_anweisung_t* rumpf);
 KMP_syn_ausdruck_t* kmp_syn_ausdruck_schablone(BSS_speicher_t* speicher, KMP_spanne_t spanne, BSS_Feld(KMP_syn_deklaration_t*) eigenschaften);
@@ -440,6 +436,7 @@ KMP_syn_spezifizierung_t* kmp_syn_spezifizierung_bezeichner(BSS_speicher_t* spei
 KMP_syn_spezifizierung_t* kmp_syn_spezifizierung_feld(BSS_speicher_t* speicher, KMP_spanne_t spanne, KMP_syn_spezifizierung_t* basis, KMP_syn_ausdruck_t* index);
 KMP_syn_spezifizierung_t* kmp_syn_spezifizierung_zeiger(BSS_speicher_t* speicher, KMP_spanne_t spanne, KMP_syn_spezifizierung_t* basis);
 KMP_syn_spezifizierung_t* kmp_syn_spezifizierung_routine(BSS_speicher_t* speicher, KMP_spanne_t spanne, BSS_Feld(KMP_syn_spezifizierung_t*) parameter, KMP_syn_spezifizierung_t* rückgabe);
+KMP_syn_spezifizierung_t* kmp_syn_spezifizierung_ungültig(BSS_speicher_t* speicher, KMP_spanne_t spanne);
 
 KMP_syn_deklaration_t* kmp_syn_deklaration(BSS_speicher_t* speicher, g32 art, KMP_spanne_t spanne, BSS_Feld(BSS_text_t) namen, KMP_syn_spezifizierung_t* spezifizierung);
 KMP_syn_deklaration_t* kmp_syn_deklaration_ungültig(BSS_speicher_t* speicher, KMP_spanne_t spanne);
@@ -469,6 +466,7 @@ KMP_syn_anweisung_t* kmp_syn_anweisung_raus(BSS_speicher_t* speicher, KMP_spanne
 KMP_syn_anweisung_t* kmp_syn_anweisung_markierung(BSS_speicher_t* speicher, KMP_spanne_t spanne, BSS_text_t markierung);
 KMP_syn_ausdruck_kompositum_eigenschaft_t* kmp_syn_ausdruck_kompositum_eigenschaft(BSS_speicher_t* speicher, KMP_spanne_t spanne, BSS_text_t name, KMP_syn_ausdruck_t* ausdruck, w32 ist_benamt);
 
+void kmp_syn_asb_ausgeben(BSS_speicher_t* speicher, KMP_syn_asb_t* asb, FILE* ausgabe);
 void kmp_syn_knoten_ausgeben(BSS_speicher_t* speicher, KMP_syn_knoten_t* knoten, g32 tiefe, FILE* ausgabe);
 void kmp_syn_ausdruck_ausgeben(BSS_speicher_t* speicher, KMP_syn_ausdruck_t* ausdruck, g32 tiefe, FILE* ausgabe);
 void kmp_syn_anweisung_ausgeben(BSS_speicher_t* speicher, KMP_syn_anweisung_t* anweisung, g32 tiefe, FILE* ausgabe);

@@ -3,26 +3,21 @@
 KMP_glied_t
 kmp_glied(BSS_speicher_t* speicher, g32 art, KMP_spanne_t spanne)
 {
-    KMP_glied_t erg = {};
-
-    erg.art = art;
-    erg.spanne = spanne;
-    erg.text = kmp_spanne_text_kopieren(speicher, spanne);
+    KMP_glied_t erg = {
+        .art = art,
+        .spanne = spanne,
+        .text = kmp_spanne_text_kopieren(speicher, spanne)
+    };
 
     return erg;
 }
 
-void
-kmp_glied_ausgeben(KMP_glied_t glied, FILE* ausgabe)
+KMP_glied_t
+kmp_glied_bezeichner(BSS_speicher_t* speicher, KMP_spanne_t spanne)
 {
-    switch (glied.art)
-    {
-    #define X(N, W, B) case N: fprintf(ausgabe, "\033[1;34m" B "\033[0m"); break;
-        Glied_Art
-    #undef X
-    }
+    KMP_glied_t erg = kmp_glied(speicher, KMP_GLIED_BEZEICHNER, spanne);
 
-    fprintf(ausgabe, ": %s", glied.text.daten);
+    return erg;
 }
 
 KMP_glied_t
@@ -46,19 +41,16 @@ kmp_glied_dezimalzahl(BSS_speicher_t* speicher, KMP_spanne_t spanne, d32 wert)
     return erg;
 }
 
-KMP_glied_t
-kmp_glied_bezeichner(BSS_speicher_t* speicher, KMP_spanne_t spanne)
+void
+kmp_glied_ausgeben(KMP_glied_t glied, FILE* ausgabe)
 {
-    KMP_glied_t erg = kmp_glied(speicher, KMP_GLIED_BEZEICHNER, spanne);
+    switch (glied.art)
+    {
+    #define X(N, W, B) case N: fprintf(ausgabe, "\033[1;34m" B "\033[0m"); break;
+        Glied_Art
+    #undef X
+    }
 
-    return erg;
-}
-
-KMP_glied_t
-kmp_glied_text(BSS_speicher_t* speicher, KMP_spanne_t spanne)
-{
-    KMP_glied_t erg = kmp_glied(speicher, KMP_GLIED_TEXT, spanne);
-
-    return erg;
+    fprintf(ausgabe, ": %s", glied.text.daten);
 }
 

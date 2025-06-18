@@ -1,5 +1,6 @@
 #include "kmp/datentyp.h"
 
+#include "basis/feld.h"
 #include "kmp/symbol.h"
 #include "kmp/zone.h"
 
@@ -48,6 +49,7 @@ kmp_sem_datentyp_schablone(BSS_speicher_t *speicher, KMP_syn_deklaration_t *dekl
     KMP_sem_datentyp_t* erg = kmp_sem_datentyp(speicher, KMP_DATENTYP_ART_SCHABLONE, 0, false, KMP_DATENTYP_MERKMAL_0);
 
     erg->deklaration = deklaration;
+    erg->schablone.eigenschaften = bss_feld_zgr(speicher, sizeof(KMP_sem_datentyp_schablone_eigenschaft_t));
 
     return erg;
 }
@@ -99,16 +101,17 @@ kmp_sem_datentyp_schablone_eigenschaft_hinzufügen(BSS_speicher_t* speicher, KMP
 {
     KMP_sem_datentyp_schablone_eigenschaft_t* eigenschaft = kmp_sem_datentyp_schablone_eigenschaft(speicher, datentyp, versatz, name);
 
-    for (g32 i = 0; i < datentyp->schablone.eigenschaften.anzahl_elemente; ++i)
+    g32 anzahl_elemente = bss_feld_anzahl(datentyp->schablone.eigenschaften);
+    for (g32 i = 0; i < anzahl_elemente; ++i)
     {
-        KMP_sem_datentyp_schablone_eigenschaft_t* e = bss_feld_element(datentyp->schablone.eigenschaften, i);
+        KMP_sem_datentyp_schablone_eigenschaft_t* e = bss_feld_zgr_element(datentyp->schablone.eigenschaften, i);
         if (bss_text_ist_gleich(e->name, name))
         {
             return false;
         }
     }
 
-    bss_feld_hinzufügen(speicher, &datentyp->schablone.eigenschaften, eigenschaft);
+    bss_feld_zgr_hinzufügen(speicher, &datentyp->schablone.eigenschaften, eigenschaft);
 
     return true;
 }
@@ -118,16 +121,17 @@ kmp_sem_datentyp_option_eigenschaft_hinzufügen(BSS_speicher_t* speicher, KMP_se
 {
     KMP_sem_datentyp_option_eigenschaft_t* eigenschaft = kmp_sem_datentyp_option_eigenschaft(speicher, datentyp, operand, name);
 
-    for (g32 i = 0; i < datentyp->option.eigenschaften.anzahl_elemente; ++i)
+    g32 anzahl_elemente = bss_feld_anzahl(datentyp->option.eigenschaften);
+    for (g32 i = 0; i < anzahl_elemente; ++i)
     {
-        KMP_sem_datentyp_option_eigenschaft_t* e = bss_feld_element(datentyp->option.eigenschaften, i);
+        KMP_sem_datentyp_option_eigenschaft_t* e = bss_feld_zgr_element(datentyp->option.eigenschaften, i);
         if (bss_text_ist_gleich(e->name, name))
         {
             return false;
         }
     }
 
-    bss_feld_hinzufügen(speicher, &datentyp->option.eigenschaften, eigenschaft);
+    bss_feld_zgr_hinzufügen(speicher, &datentyp->option.eigenschaften, eigenschaft);
 
     return true;
 }
@@ -253,9 +257,10 @@ kmp_sem_datentypen_kompatibel(KMP_sem_datentyp_t *ziel, KMP_sem_datentyp_t *quel
                 return KMP_DATENTYP_KOMPATIBILITÄT_KOMPATIBEL;
             }
 
-            for (g32 i = 0; i < quelle->schablone.eigenschaften.anzahl_elemente; ++i)
+            g32 anzahl_elemente = bss_feld_anzahl(quelle->schablone.eigenschaften);
+            for (g32 i = 0; i < anzahl_elemente; ++i)
             {
-                KMP_sem_datentyp_schablone_eigenschaft_t *eigenschaft = bss_feld_element(quelle->schablone.eigenschaften, i);
+                KMP_sem_datentyp_schablone_eigenschaft_t *eigenschaft = bss_feld_zgr_element(quelle->schablone.eigenschaften, i);
                 if (!kmp_sem_zone_symbol_suchen(ziel->symbol->zone, eigenschaft->name, false))
                 {
                     return KMP_DATENTYP_KOMPATIBILITÄT_INKOMPATIBEL;

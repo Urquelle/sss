@@ -1,0 +1,210 @@
+{
+  "Version": 1,
+  "WorkspaceRootPath": "C:\\Users\\serge\\OneDrive\\Entwicklung\\c\\sss\\",
+  "Documents": [
+    {
+      "AbsoluteMoniker": "D:0:0:{A2FE74E1-B743-11D0-AE1A-00A0C90FFFC3}|\u003CMiscFiles\u003E|C:\\Users\\serge\\OneDrive\\Entwicklung\\c\\sss\\t\\qs.c||{D0E1A5C6-B359-4E41-9B60-3365922C2A22}",
+      "RelativeMoniker": "D:0:0:{A2FE74E1-B743-11D0-AE1A-00A0C90FFFC3}|\u003CMiscFiles\u003E|solutionrelative:t\\qs.c||{D0E1A5C6-B359-4E41-9B60-3365922C2A22}"
+    },
+    {
+      "AbsoluteMoniker": "D:0:0:{A2FE74E1-B743-11D0-AE1A-00A0C90FFFC3}|\u003CMiscFiles\u003E|C:\\Users\\serge\\OneDrive\\Entwicklung\\c\\sss\\t\\text_pr\u00FCfungen.c||{D0E1A5C6-B359-4E41-9B60-3365922C2A22}",
+      "RelativeMoniker": "D:0:0:{A2FE74E1-B743-11D0-AE1A-00A0C90FFFC3}|\u003CMiscFiles\u003E|solutionrelative:t\\text_pr\u00FCfungen.c||{D0E1A5C6-B359-4E41-9B60-3365922C2A22}"
+    },
+    {
+      "AbsoluteMoniker": "D:0:0:{A2FE74E1-B743-11D0-AE1A-00A0C90FFFC3}|\u003CMiscFiles\u003E|C:\\Users\\serge\\OneDrive\\Entwicklung\\c\\sss\\q\\basis\\text.c||{D0E1A5C6-B359-4E41-9B60-3365922C2A22}",
+      "RelativeMoniker": "D:0:0:{A2FE74E1-B743-11D0-AE1A-00A0C90FFFC3}|\u003CMiscFiles\u003E|solutionrelative:q\\basis\\text.c||{D0E1A5C6-B359-4E41-9B60-3365922C2A22}"
+    },
+    {
+      "AbsoluteMoniker": "D:0:0:{A2FE74E1-B743-11D0-AE1A-00A0C90FFFC3}|\u003CMiscFiles\u003E|C:\\Program Files (x86)\\Windows Kits\\10\\Source\\10.0.26100.0\\ucrt\\stdio\\_file.cpp||{D0E1A5C6-B359-4E41-9B60-3365922C2A22}"
+    },
+    {
+      "AbsoluteMoniker": "D:0:0:{A2FE74E1-B743-11D0-AE1A-00A0C90FFFC3}|\u003CMiscFiles\u003E|C:\\Users\\serge\\OneDrive\\Entwicklung\\c\\sss\\t\\syntax_pr\u00FCfungen.c||{D0E1A5C6-B359-4E41-9B60-3365922C2A22}",
+      "RelativeMoniker": "D:0:0:{A2FE74E1-B743-11D0-AE1A-00A0C90FFFC3}|\u003CMiscFiles\u003E|solutionrelative:t\\syntax_pr\u00FCfungen.c||{D0E1A5C6-B359-4E41-9B60-3365922C2A22}"
+    },
+    {
+      "AbsoluteMoniker": "D:0:0:{A2FE74E1-B743-11D0-AE1A-00A0C90FFFC3}|\u003CMiscFiles\u003E|C:\\Users\\serge\\OneDrive\\Entwicklung\\c\\sss\\q\\kmp\\syntax.c||{D0E1A5C6-B359-4E41-9B60-3365922C2A22}",
+      "RelativeMoniker": "D:0:0:{A2FE74E1-B743-11D0-AE1A-00A0C90FFFC3}|\u003CMiscFiles\u003E|solutionrelative:q\\kmp\\syntax.c||{D0E1A5C6-B359-4E41-9B60-3365922C2A22}"
+    },
+    {
+      "AbsoluteMoniker": "D:0:0:{A2FE74E1-B743-11D0-AE1A-00A0C90FFFC3}|\u003CMiscFiles\u003E|C:\\Users\\serge\\OneDrive\\Entwicklung\\c\\sss\\q\\basis\\feld.c||{D0E1A5C6-B359-4E41-9B60-3365922C2A22}",
+      "RelativeMoniker": "D:0:0:{A2FE74E1-B743-11D0-AE1A-00A0C90FFFC3}|\u003CMiscFiles\u003E|solutionrelative:q\\basis\\feld.c||{D0E1A5C6-B359-4E41-9B60-3365922C2A22}"
+    },
+    {
+      "AbsoluteMoniker": "D:0:0:{A2FE74E1-B743-11D0-AE1A-00A0C90FFFC3}|\u003CMiscFiles\u003E|C:\\Users\\serge\\OneDrive\\Entwicklung\\c\\sss\\q\\kmp\\asb.c||{D0E1A5C6-B359-4E41-9B60-3365922C2A22}",
+      "RelativeMoniker": "D:0:0:{A2FE74E1-B743-11D0-AE1A-00A0C90FFFC3}|\u003CMiscFiles\u003E|solutionrelative:q\\kmp\\asb.c||{D0E1A5C6-B359-4E41-9B60-3365922C2A22}"
+    },
+    {
+      "AbsoluteMoniker": "D:0:0:{A2FE74E1-B743-11D0-AE1A-00A0C90FFFC3}|\u003CMiscFiles\u003E|C:\\Users\\serge\\OneDrive\\Entwicklung\\c\\sss\\t\\lexer_pr\u00FCfungen.c||{D0E1A5C6-B359-4E41-9B60-3365922C2A22}",
+      "RelativeMoniker": "D:0:0:{A2FE74E1-B743-11D0-AE1A-00A0C90FFFC3}|\u003CMiscFiles\u003E|solutionrelative:t\\lexer_pr\u00FCfungen.c||{D0E1A5C6-B359-4E41-9B60-3365922C2A22}"
+    },
+    {
+      "AbsoluteMoniker": "D:0:0:{A2FE74E1-B743-11D0-AE1A-00A0C90FFFC3}|\u003CMiscFiles\u003E|C:\\Users\\serge\\OneDrive\\Entwicklung\\c\\sss\\q\\kmp\\lexer.c||{D0E1A5C6-B359-4E41-9B60-3365922C2A22}",
+      "RelativeMoniker": "D:0:0:{A2FE74E1-B743-11D0-AE1A-00A0C90FFFC3}|\u003CMiscFiles\u003E|solutionrelative:q\\kmp\\lexer.c||{D0E1A5C6-B359-4E41-9B60-3365922C2A22}"
+    },
+    {
+      "AbsoluteMoniker": "D:0:0:{A2FE74E1-B743-11D0-AE1A-00A0C90FFFC3}|\u003CMiscFiles\u003E|C:\\Users\\serge\\OneDrive\\Entwicklung\\c\\sss\\t\\feld_pr\u00FCfungen.c||{D0E1A5C6-B359-4E41-9B60-3365922C2A22}",
+      "RelativeMoniker": "D:0:0:{A2FE74E1-B743-11D0-AE1A-00A0C90FFFC3}|\u003CMiscFiles\u003E|solutionrelative:t\\feld_pr\u00FCfungen.c||{D0E1A5C6-B359-4E41-9B60-3365922C2A22}"
+    }
+  ],
+  "DocumentGroupContainers": [
+    {
+      "Orientation": 0,
+      "VerticalTabListWidth": 256,
+      "DocumentGroups": [
+        {
+          "DockedWidth": 200,
+          "SelectedChildIndex": 11,
+          "Children": [
+            {
+              "$type": "Bookmark",
+              "Name": "ST:0:0:{1c4feeaa-4718-4aa9-859d-94ce25d182ba}"
+            },
+            {
+              "$type": "Document",
+              "DocumentIndex": 1,
+              "Title": "text_pr\u00FCfungen.c",
+              "DocumentMoniker": "C:\\Users\\serge\\OneDrive\\Entwicklung\\c\\sss\\t\\text_pr\u00FCfungen.c",
+              "RelativeDocumentMoniker": "t\\text_pr\u00FCfungen.c",
+              "ToolTip": "C:\\Users\\serge\\OneDrive\\Entwicklung\\c\\sss\\t\\text_pr\u00FCfungen.c",
+              "RelativeToolTip": "t\\text_pr\u00FCfungen.c",
+              "ViewState": "AgIAAAAAAAAAAAAAAAAAACUAAAAAAAAAAAAAAA==",
+              "Icon": "ae27a6b0-e345-4288-96df-5eaf394ee369.000423|",
+              "WhenOpened": "2025-06-17T18:10:29.986Z",
+              "EditorCaption": ""
+            },
+            {
+              "$type": "Document",
+              "DocumentIndex": 3,
+              "Title": "_file.cpp",
+              "DocumentMoniker": "C:\\Program Files (x86)\\Windows Kits\\10\\Source\\10.0.26100.0\\ucrt\\stdio\\_file.cpp",
+              "RelativeDocumentMoniker": "..\\..\\..\\..\\..\\..\\Program Files (x86)\\Windows Kits\\10\\Source\\10.0.26100.0\\ucrt\\stdio\\_file.cpp",
+              "ToolTip": "C:\\Program Files (x86)\\Windows Kits\\10\\Source\\10.0.26100.0\\ucrt\\stdio\\_file.cpp",
+              "RelativeToolTip": "..\\..\\..\\..\\..\\..\\Program Files (x86)\\Windows Kits\\10\\Source\\10.0.26100.0\\ucrt\\stdio\\_file.cpp",
+              "ViewState": "AgIAAAAAAAAAAAAAAAAAABgAAAAAAAAAAAAAAA==",
+              "Icon": "ae27a6b0-e345-4288-96df-5eaf394ee369.000677|",
+              "WhenOpened": "2025-06-17T18:10:25.818Z",
+              "EditorCaption": ""
+            },
+            {
+              "$type": "Document",
+              "DocumentIndex": 7,
+              "Title": "asb.c",
+              "DocumentMoniker": "C:\\Users\\serge\\OneDrive\\Entwicklung\\c\\sss\\q\\kmp\\asb.c",
+              "RelativeDocumentMoniker": "q\\kmp\\asb.c",
+              "ToolTip": "C:\\Users\\serge\\OneDrive\\Entwicklung\\c\\sss\\q\\kmp\\asb.c",
+              "RelativeToolTip": "q\\kmp\\asb.c",
+              "ViewState": "AgIAABUCAAAAAAAAAAAEwDcCAAAAAAAAAAAAAA==",
+              "Icon": "ae27a6b0-e345-4288-96df-5eaf394ee369.000423|",
+              "WhenOpened": "2025-06-17T15:58:14.731Z",
+              "EditorCaption": ""
+            },
+            {
+              "$type": "Document",
+              "DocumentIndex": 4,
+              "Title": "syntax_pr\u00FCfungen.c",
+              "DocumentMoniker": "C:\\Users\\serge\\OneDrive\\Entwicklung\\c\\sss\\t\\syntax_pr\u00FCfungen.c",
+              "RelativeDocumentMoniker": "t\\syntax_pr\u00FCfungen.c",
+              "ToolTip": "C:\\Users\\serge\\OneDrive\\Entwicklung\\c\\sss\\t\\syntax_pr\u00FCfungen.c",
+              "RelativeToolTip": "t\\syntax_pr\u00FCfungen.c",
+              "ViewState": "AgIAAMQCAAAAAAAAAAAswN0CAAAAAAAAAAAAAA==",
+              "Icon": "ae27a6b0-e345-4288-96df-5eaf394ee369.000423|",
+              "WhenOpened": "2025-06-17T12:55:18.746Z",
+              "EditorCaption": ""
+            },
+            {
+              "$type": "Document",
+              "DocumentIndex": 5,
+              "Title": "syntax.c",
+              "DocumentMoniker": "C:\\Users\\serge\\OneDrive\\Entwicklung\\c\\sss\\q\\kmp\\syntax.c",
+              "RelativeDocumentMoniker": "q\\kmp\\syntax.c",
+              "ToolTip": "C:\\Users\\serge\\OneDrive\\Entwicklung\\c\\sss\\q\\kmp\\syntax.c",
+              "RelativeToolTip": "q\\kmp\\syntax.c",
+              "ViewState": "AgIAAHgFAAAAAAAAAAAswJEFAAAAAAAAAAAAAA==",
+              "Icon": "ae27a6b0-e345-4288-96df-5eaf394ee369.000423|",
+              "WhenOpened": "2025-06-17T12:56:11.491Z",
+              "EditorCaption": ""
+            },
+            {
+              "$type": "Document",
+              "DocumentIndex": 9,
+              "Title": "lexer.c",
+              "DocumentMoniker": "C:\\Users\\serge\\OneDrive\\Entwicklung\\c\\sss\\q\\kmp\\lexer.c",
+              "RelativeDocumentMoniker": "q\\kmp\\lexer.c",
+              "ToolTip": "C:\\Users\\serge\\OneDrive\\Entwicklung\\c\\sss\\q\\kmp\\lexer.c",
+              "RelativeToolTip": "q\\kmp\\lexer.c",
+              "ViewState": "AgIAAI4CAAAAAAAAAAAswKoCAAAAAAAAAAAAAA==",
+              "Icon": "ae27a6b0-e345-4288-96df-5eaf394ee369.000423|",
+              "WhenOpened": "2025-06-17T12:52:31.289Z",
+              "EditorCaption": ""
+            },
+            {
+              "$type": "Document",
+              "DocumentIndex": 8,
+              "Title": "lexer_pr\u00FCfungen.c",
+              "DocumentMoniker": "C:\\Users\\serge\\OneDrive\\Entwicklung\\c\\sss\\t\\lexer_pr\u00FCfungen.c",
+              "RelativeDocumentMoniker": "t\\lexer_pr\u00FCfungen.c",
+              "ToolTip": "C:\\Users\\serge\\OneDrive\\Entwicklung\\c\\sss\\t\\lexer_pr\u00FCfungen.c",
+              "RelativeToolTip": "t\\lexer_pr\u00FCfungen.c",
+              "ViewState": "AgIAAMQAAAAAAAAAAAAswOYAAAAAAAAAAAAAAA==",
+              "Icon": "ae27a6b0-e345-4288-96df-5eaf394ee369.000423|",
+              "WhenOpened": "2025-06-17T10:34:51.578Z",
+              "EditorCaption": ""
+            },
+            {
+              "$type": "Document",
+              "DocumentIndex": 2,
+              "Title": "text.c",
+              "DocumentMoniker": "C:\\Users\\serge\\OneDrive\\Entwicklung\\c\\sss\\q\\basis\\text.c",
+              "RelativeDocumentMoniker": "q\\basis\\text.c",
+              "ToolTip": "C:\\Users\\serge\\OneDrive\\Entwicklung\\c\\sss\\q\\basis\\text.c",
+              "RelativeToolTip": "q\\basis\\text.c",
+              "ViewState": "AgIAAAAAAAAAAAAAAAAAAAwAAAAAAAAAAAAAAA==",
+              "Icon": "ae27a6b0-e345-4288-96df-5eaf394ee369.000423|",
+              "WhenOpened": "2025-06-17T07:41:25.859Z",
+              "EditorCaption": ""
+            },
+            {
+              "$type": "Document",
+              "DocumentIndex": 10,
+              "Title": "feld_pr\u00FCfungen.c",
+              "DocumentMoniker": "C:\\Users\\serge\\OneDrive\\Entwicklung\\c\\sss\\t\\feld_pr\u00FCfungen.c",
+              "RelativeDocumentMoniker": "t\\feld_pr\u00FCfungen.c",
+              "ToolTip": "C:\\Users\\serge\\OneDrive\\Entwicklung\\c\\sss\\t\\feld_pr\u00FCfungen.c",
+              "RelativeToolTip": "t\\feld_pr\u00FCfungen.c",
+              "ViewState": "AgIAAEsAAAAAAAAAAAAswH8AAAAAAAAAAAAAAA==",
+              "Icon": "ae27a6b0-e345-4288-96df-5eaf394ee369.000423|",
+              "WhenOpened": "2025-06-17T07:41:23.72Z",
+              "EditorCaption": ""
+            },
+            {
+              "$type": "Document",
+              "DocumentIndex": 6,
+              "Title": "feld.c",
+              "DocumentMoniker": "C:\\Users\\serge\\OneDrive\\Entwicklung\\c\\sss\\q\\basis\\feld.c",
+              "RelativeDocumentMoniker": "q\\basis\\feld.c",
+              "ToolTip": "C:\\Users\\serge\\OneDrive\\Entwicklung\\c\\sss\\q\\basis\\feld.c",
+              "RelativeToolTip": "q\\basis\\feld.c",
+              "ViewState": "AgIAAGMAAAAAAAAAAAAswHwAAAAAAAAAAAAAAA==",
+              "Icon": "ae27a6b0-e345-4288-96df-5eaf394ee369.000423|",
+              "WhenOpened": "2025-06-17T07:41:57.843Z",
+              "EditorCaption": ""
+            },
+            {
+              "$type": "Document",
+              "DocumentIndex": 0,
+              "Title": "qs.c",
+              "DocumentMoniker": "C:\\Users\\serge\\OneDrive\\Entwicklung\\c\\sss\\t\\qs.c",
+              "RelativeDocumentMoniker": "t\\qs.c",
+              "ToolTip": "C:\\Users\\serge\\OneDrive\\Entwicklung\\c\\sss\\t\\qs.c",
+              "RelativeToolTip": "t\\qs.c",
+              "ViewState": "AgIAAAAAAAAAAAAAAAAAAC0AAAAAAAAAAAAAAA==",
+              "Icon": "ae27a6b0-e345-4288-96df-5eaf394ee369.000423|",
+              "WhenOpened": "2025-06-17T07:40:51.16Z",
+              "EditorCaption": ""
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}

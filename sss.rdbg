@@ -1,28 +1,38 @@
-// raddbg 0.9.19 project file
+// raddbg 0.9.20 project file
 
-recent_file: path: "q/kmp/syntax.c"
+recent_file: path: "t/feld_prüfungen.c"
 recent_file: path: "q/basis/text.c"
-recent_file: path: "b/sss.c"
-recent_file: path: "q/basis/speicher.c"
+recent_file: path: "D:/os/obj/amd64fre/minkernel/crts/ucrt/src/appcrt/stdio/xmt/objfre/amd64/minkernel/crts/ucrt/src/appcrt/stdio/_file.cpp"
+recent_file: path: "t/qs.c"
+recent_file: path: "t/syntax_prüfungen.c"
+recent_file: path: "q/kmp/syntax.c"
+recent_file: path: "q/kmp/asb.c"
 recent_file: path: "q/kmp/lexer.c"
+recent_file: path: "t/lexer_prüfungen.c"
+recent_file: path: "q/kmp/semantik.c"
+recent_file: path: "d/test_anweisung.sss"
+recent_file: path: "b/sss.c"
+recent_file: path: "d/test_ausdruck.sss"
 recent_file: path: "q/basis/feld.c"
 recent_file: path: "q/kmp/glied.c"
-recent_file: path: "q/kmp/semantik.c"
-recent_file: path: "d/test_direktive.sss"
+recent_file: path: "q/kmp/spanne.c"
+recent_file: path: "q/basis/speicher.c"
 recent_file: path: "q/kmp/zone.c"
+recent_file: path: "D:/os/obj/amd64fre/minkernel/crts/ucrt/src/appcrt/internal/xmt/objfre/amd64/minkernel/crts/ucrt/src/appcrt/internal/report_runtime_error.cpp"
+recent_file: path: "d/test_direktive.sss"
 recent_file: path: "D:/os/obj/amd64fre/minkernel/crts/ucrt/src/appcrt/heap/xmt/objfre/amd64/minkernel/crts/ucrt/src/appcrt/heap/debug_heap.cpp"
 recent_file: path: "q/kmp/symbol.c"
-recent_file: path: "q/kmp/spanne.c"
 target:
 {
   executable: "e/sss.exe"
   working_directory: d
-  enabled: 1
   label: sss
   arguments: "test_direktive.sss"
 }
-breakpoint:
+target:
 {
-  source_location: "q/kmp/semantik.c:49:1"
-  hit_count: 0
+  executable: "e/qs.exe"
+  working_directory: "d/"
+  enabled: 1
+  label: "Prüfungen"
 }

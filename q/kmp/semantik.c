@@ -46,7 +46,7 @@ kmp_sem_starten(BSS_speicher_t* speicher, KMP_semantik_t* semantik, w32 mit_haup
     {
         if (semantik->hauptmethode == NULL)
         {
-            KMP_syn_knoten_t* knoten = bss_feld_element(semantik->syn_asb->anweisungen, 0);
+            KMP_syn_knoten_t* knoten = bss_feld_zgr_element(semantik->syn_asb->anweisungen, 0);
             KMP_fehler_t* fehler = kmp_fehler(speicher, bss_text("Die Hauptmethode \"" SSS_HAUPTMETHODE "\" muss im Programm vorhanden sein."));
             kmp_diagnostik_melden_fehler(speicher, semantik->diagnostik, knoten->spanne, fehler);
 
@@ -63,9 +63,10 @@ void
 kmp_sem_importe_registrieren(BSS_speicher_t* speicher, KMP_semantik_t* semantik)
 {
     // AUFGABE: zirkuläre importe verhindern
-    for (g32 i = 0; i < semantik->syn_asb->anweisungen.anzahl_elemente; ++i)
+    g32 anzahl_elemente = bss_feld_anzahl(semantik->syn_asb->anweisungen);
+    for (g32 i = 0; i < anzahl_elemente; ++i)
     {
-        KMP_syn_anweisung_t* anweisung = bss_feld_element(semantik->syn_asb->anweisungen, i);
+        KMP_syn_anweisung_t* anweisung = bss_feld_zgr_element(semantik->syn_asb->anweisungen, i);
         if (anweisung->basis->art == KMP_SYN_KNOTEN_ANWEISUNG_IMPORT)
         {
             kmp_sem_import_verarbeiten(speicher, semantik, anweisung->import.dateiname);
@@ -80,7 +81,7 @@ kmp_sem_importe_registrieren(BSS_speicher_t* speicher, KMP_semantik_t* semantik)
             }
 
             BSS_text_t dateiname = deklaration->import.ausdruck->text.wert;
-            BSS_text_t name = *(BSS_text_t*) bss_feld_element(deklaration->namen, 0);
+            BSS_text_t name = *(BSS_text_t*) bss_feld_zgr_element(deklaration->namen, 0);
 
             FILE *datei;
             char *inhalt = NULL;
@@ -124,18 +125,20 @@ kmp_sem_importe_registrieren(BSS_speicher_t* speicher, KMP_semantik_t* semantik)
 void
 kmp_sem_deklarationen_registrieren(BSS_speicher_t* speicher, KMP_semantik_t* semantik)
 {
-    for (g32 anweisung_idx = 0; anweisung_idx < semantik->syn_asb->anweisungen.anzahl_elemente; ++anweisung_idx)
+    g32 anzahl_elemente = bss_feld_anzahl(semantik->syn_asb->anweisungen);
+    for (g32 anweisung_idx = 0; anweisung_idx < anzahl_elemente; ++anweisung_idx)
     {
-        KMP_syn_anweisung_t* anweisung = bss_feld_element(semantik->syn_asb->anweisungen, anweisung_idx);
+        KMP_syn_anweisung_t* anweisung = bss_feld_zgr_element(semantik->syn_asb->anweisungen, anweisung_idx);
         if (anweisung->basis->art != KMP_SYN_KNOTEN_ANWEISUNG_DEKLARATION)
         {
             continue;
         }
 
         KMP_syn_deklaration_t* deklaration = anweisung->deklaration.deklaration;
-        for (g32 namen_idx = 0; namen_idx < semantik->syn_asb->anweisungen.anzahl_elemente; ++namen_idx)
+        g32 anzahl_namen = bss_feld_anzahl(deklaration->namen);
+        for (g32 namen_idx = 0; namen_idx < anzahl_namen; ++namen_idx)
         {
-            BSS_text_t name = *(BSS_text_t*) bss_feld_element(deklaration->namen, namen_idx);
+            BSS_text_t name = *(BSS_text_t*) bss_feld_zgr_element(deklaration->namen, namen_idx);
             switch (deklaration->basis->art)
             {
                 case KMP_SYN_KNOTEN_DEKLARATION_IMPORT:
@@ -156,7 +159,7 @@ kmp_sem_deklarationen_registrieren(BSS_speicher_t* speicher, KMP_semantik_t* sem
 
                 case KMP_SYN_KNOTEN_DEKLARATION_ROUTINE:
                 {
-                    BSS_Feld(KMP_sem_datentyp_t*) parameter = bss_feld(speicher, sizeof(KMP_sem_datentyp_t*));
+                    BSS_Feld(KMP_sem_datentyp_t) parameter = bss_feld_zgr(speicher, sizeof(KMP_sem_datentyp_t));
                     KMP_sem_datentyp_t* datentyp = kmp_sem_datentyp_routine(speicher, parameter, NULL, deklaration);
                     KMP_sem_symbol_t* symbol = kmp_sem_symbol_datentyp(
                         speicher,
@@ -189,7 +192,7 @@ kmp_sem_deklarationen_registrieren(BSS_speicher_t* speicher, KMP_semantik_t* sem
                     datentyp->deklaration = deklaration;
                     deklaration->symbol = symbol;
 
-                    bss_feld_hinzufügen(speicher, &semantik->schablonen, deklaration);
+                    bss_feld_zgr_hinzufügen(speicher, &semantik->schablonen, deklaration);
 
                     if (!kmp_sem_registrieren_symbol(speicher, semantik, semantik->zone, name, symbol))
                     {
@@ -229,9 +232,10 @@ kmp_sem_deklarationen_registrieren(BSS_speicher_t* speicher, KMP_semantik_t* sem
 void
 kmp_sem_symbole_analysieren(BSS_speicher_t* speicher, KMP_semantik_t* semantik, bool mit_hauptmethode)
 {
-    for (g32 i = 0; i < semantik->syn_asb->anweisungen.anzahl_elemente; ++i)
+    g32 anzahl_elemente = bss_feld_anzahl(semantik->syn_asb->anweisungen);
+    for (g32 i = 0; i < anzahl_elemente; ++i)
     {
-        KMP_syn_anweisung_t* anweisung = bss_feld_element(semantik->syn_asb->anweisungen, i);
+        KMP_syn_anweisung_t* anweisung = bss_feld_zgr_element(semantik->syn_asb->anweisungen, i);
         if (anweisung->basis->art != KMP_SYN_KNOTEN_ANWEISUNG_DEKLARATION)
         {
             continue;
@@ -253,7 +257,7 @@ kmp_sem_symbole_analysieren(BSS_speicher_t* speicher, KMP_semantik_t* semantik, 
         if (sem_deklaration != NULL)
         {
             KMP_sem_anweisung_t* sem_anweisung = kmp_sem_anweisung_deklaration(speicher, anweisung, sem_deklaration);
-            bss_feld_hinzufügen(speicher, &semantik->sem_asb->anweisungen, sem_anweisung);
+            bss_feld_zgr_hinzufügen(speicher, &semantik->sem_asb->anweisungen, sem_anweisung);
         }
     }
 }
@@ -316,10 +320,11 @@ kmp_sem_globale_anweisungen_der_hauptmethode_zuordnen(BSS_speicher_t*speicher, K
     assert(semantik->hauptmethode);
     KMP_sem_deklaration_t* dekl = semantik->hauptmethode->deklaration;
 
-    BSS_Feld(KMP_sem_anweisung_t*) globale_anweisungen = bss_feld(speicher, sizeof(KMP_sem_anweisung_t*));
-    for (g32 i = 0; i < semantik->syn_asb->anweisungen.anzahl_elemente; ++i)
+    BSS_Feld(KMP_sem_anweisung_t) globale_anweisungen = bss_feld_zgr(speicher, sizeof(KMP_sem_anweisung_t));
+    g32 anzahl_elemente = bss_feld_anzahl(semantik->syn_asb->anweisungen);
+    for (g32 i = 0; i < anzahl_elemente; ++i)
     {
-        KMP_syn_anweisung_t* anweisung = bss_feld_element(semantik->syn_asb->anweisungen, i);
+        KMP_syn_anweisung_t* anweisung = bss_feld_zgr_element(semantik->syn_asb->anweisungen, i);
         if (anweisung->basis->art == KMP_SYN_KNOTEN_ANWEISUNG_DEKLARATION ||
             anweisung->basis->art == KMP_SYN_KNOTEN_ANWEISUNG_LADE        ||
             anweisung->basis->art == KMP_SYN_KNOTEN_ANWEISUNG_IMPORT)
@@ -331,7 +336,7 @@ kmp_sem_globale_anweisungen_der_hauptmethode_zuordnen(BSS_speicher_t*speicher, K
         kmp_sem_anweisung_analysieren(speicher, semantik, anweisung, NULL, &sem_anweisung);
         assert(sem_anweisung);
 
-        bss_feld_hinzufügen(speicher, &globale_anweisungen, sem_anweisung);
+        bss_feld_zgr_hinzufügen(speicher, &globale_anweisungen, sem_anweisung);
     }
 
     KMP_sem_anweisung_t* globaler_block = kmp_sem_anweisung_block(speicher, NULL, globale_anweisungen);
@@ -355,9 +360,9 @@ kmp_sem_variable_analysieren(BSS_speicher_t* speicher, KMP_semantik_t* semantik,
         kmp_sem_datentyp_abschließen(speicher, semantik, datentyp, false);
     }
 
-    if (deklaration->variable.initialisierung != NULL)
+    if (deklaration->initialisierung != NULL)
     {
-        initialisierung = kmp_sem_ausdruck_analysieren(speicher, semantik, deklaration->variable.initialisierung, datentyp);
+        initialisierung = kmp_sem_ausdruck_analysieren(speicher, semantik, deklaration->initialisierung, datentyp);
 
         if (datentyp == NULL)
         {
@@ -367,7 +372,7 @@ kmp_sem_variable_analysieren(BSS_speicher_t* speicher, KMP_semantik_t* semantik,
         {
             if (!kmp_sem_datentypen_kompatibel(datentyp, initialisierung->operand->datentyp, false))
             {
-                KMP_spanne_t spanne = deklaration->variable.initialisierung->basis->spanne;
+                KMP_spanne_t spanne = deklaration->initialisierung->basis->spanne;
                 kmp_diagnostik_melden_fehler_datentypen_inkompatibel(speicher, semantik->diagnostik, spanne, datentyp, initialisierung->operand->datentyp);
             }
         }
@@ -381,8 +386,8 @@ kmp_sem_variable_analysieren(BSS_speicher_t* speicher, KMP_semantik_t* semantik,
         return NULL;
     }
 
-    BSS_Feld(KMP_sem_symbol_t*) symbole = bss_feld(speicher, sizeof(KMP_sem_symbol_t*));
-    bss_feld_hinzufügen(speicher, &symbole, symbol);
+    BSS_Feld(KMP_sem_symbol_t) symbole = bss_feld_zgr(speicher, sizeof(KMP_sem_symbol_t));
+    bss_feld_zgr_hinzufügen(speicher, &symbole, symbol);
     erg = kmp_sem_deklaration(speicher, deklaration, deklaration->basis->art, symbole, datentyp, initialisierung);
 
     return erg;
@@ -394,9 +399,10 @@ kmp_sem_routine_analysieren(BSS_speicher_t* speicher, KMP_semantik_t* semantik, 
     KMP_sem_datentyp_t* datentyp = symbol->datentyp;
     KMP_syn_ausdruck_t* routine = deklaration->routine.ausdruck;
 
-    for (g32 i = 0; i < routine->routine.parameter.anzahl_elemente; ++i)
+    g32 anzahl_elemente = bss_feld_anzahl(routine->routine.parameter);
+    for (g32 i = 0; i < anzahl_elemente; ++i)
     {
-        KMP_syn_deklaration_t* parameter = bss_feld_element(routine->routine.parameter, i);
+        KMP_syn_deklaration_t* parameter = bss_feld_zgr_element(routine->routine.parameter, i);
         KMP_sem_datentyp_t* parameter_datentyp = kmp_sem_spezifizierung_analysieren(speicher, semantik, parameter->spezifizierung);
         kmp_sem_datentyp_abschließen(speicher, semantik, parameter_datentyp, false);
 
@@ -406,9 +412,9 @@ kmp_sem_routine_analysieren(BSS_speicher_t* speicher, KMP_semantik_t* semantik, 
             return NULL;
         }
 
-        if (parameter->variable.initialisierung)
+        if (parameter->initialisierung)
         {
-            KMP_sem_ausdruck_t* parameter_op = kmp_sem_ausdruck_analysieren(speicher, semantik, parameter->variable.initialisierung, parameter_datentyp);
+            KMP_sem_ausdruck_t* parameter_op = kmp_sem_ausdruck_analysieren(speicher, semantik, parameter->initialisierung, parameter_datentyp);
         }
 
         KMP_sem_symbol_t* parameter_symbol = kmp_sem_symbol_datentyp(
@@ -416,7 +422,7 @@ kmp_sem_routine_analysieren(BSS_speicher_t* speicher, KMP_semantik_t* semantik, 
             parameter->basis->spanne,
             KMP_SYM_VARIABLE,
             KMP_SYM_BEHANDELT,
-            *(BSS_text_t*)bss_feld_element(parameter->namen, 0),
+            *(BSS_text_t*)bss_feld_zgr_element(parameter->namen, 0),
             parameter_datentyp);
 
         if (!kmp_sem_registrieren_symbol(speicher, semantik, symbol->zone, parameter_symbol->name, parameter_symbol))
@@ -425,7 +431,7 @@ kmp_sem_routine_analysieren(BSS_speicher_t* speicher, KMP_semantik_t* semantik, 
             return NULL;
         }
 
-        bss_feld_hinzufügen(speicher, &datentyp->routine.parameter, parameter_datentyp);
+        bss_feld_zgr_hinzufügen(speicher, &datentyp->routine.parameter, parameter_datentyp);
     }
 
     KMP_sem_datentyp_t* rückgabe = Datentyp_Nihil;
@@ -460,8 +466,8 @@ kmp_sem_routine_analysieren(BSS_speicher_t* speicher, KMP_semantik_t* semantik, 
         kmp_sem_zone_verlassen(semantik);
     }
 
-    BSS_Feld(KMP_sem_symbol_t*) symbole = bss_feld(speicher, sizeof(KMP_sem_symbol_t*));
-    bss_feld_hinzufügen(speicher, &symbole, symbol);
+    BSS_Feld(KMP_sem_symbol_t) symbole = bss_feld_zgr(speicher, sizeof(KMP_sem_symbol_t));
+    bss_feld_zgr_hinzufügen(speicher, &symbole, symbol);
     KMP_sem_deklaration_t* erg = kmp_sem_deklaration_routine(speicher, deklaration, symbole, datentyp, rumpf);
 
     return erg;
@@ -478,9 +484,10 @@ kmp_sem_option_analysieren(BSS_speicher_t* speicher, KMP_semantik_t* semantik, K
     kmp_sem_zone_betreten(speicher, semantik, symbol->zone);
     {
         KMP_syn_ausdruck_t* option = deklaration->option.ausdruck;
-        for (g32 i = 0; i < option->option.eigenschaften.anzahl_elemente; ++i)
+        g32 anzahl_elemente = bss_feld_anzahl(option->option.eigenschaften);
+        for (g32 i = 0; i < anzahl_elemente; ++i)
         {
-            KMP_syn_deklaration_t* eigenschaft = bss_feld_element(option->option.eigenschaften, i);
+            KMP_syn_deklaration_t* eigenschaft = bss_feld_zgr_element(option->option.eigenschaften, i);
             KMP_sem_datentyp_t* dt = NULL;
             if (eigenschaft->spezifizierung)
             {
@@ -488,15 +495,16 @@ kmp_sem_option_analysieren(BSS_speicher_t* speicher, KMP_semantik_t* semantik, K
             }
 
             KMP_sem_operand_t* op = NULL;
-            if (eigenschaft->variable.initialisierung)
+            if (eigenschaft->initialisierung)
             {
-                KMP_sem_ausdruck_t* ausdruck = kmp_sem_ausdruck_analysieren(speicher, semantik, eigenschaft->variable.initialisierung, dt);
+                KMP_sem_ausdruck_t* ausdruck = kmp_sem_ausdruck_analysieren(speicher, semantik, eigenschaft->initialisierung, dt);
                 op = ausdruck->operand;
             }
 
-            for (g32 name_idx = 0; name_idx < eigenschaft->namen.anzahl_elemente; ++name_idx)
+            g32 anzahl_namen = bss_feld_anzahl(eigenschaft->namen);
+            for (g32 name_idx = 0; name_idx < anzahl_namen; ++name_idx)
             {
-                BSS_text_t name = *(BSS_text_t*) bss_feld_element(eigenschaft->namen, name_idx);
+                BSS_text_t name = *(BSS_text_t*)bss_feld_zgr_element(eigenschaft->namen, name_idx);
                 kmp_sem_datentyp_option_eigenschaft_hinzufügen(speicher, datentyp, dt, op, name);
                 // datentyp->eigenschaft_hinzufügen(dt, op, name);
             }
@@ -506,8 +514,8 @@ kmp_sem_option_analysieren(BSS_speicher_t* speicher, KMP_semantik_t* semantik, K
 
     kmp_sem_datentyp_abschließen(speicher, semantik, datentyp, false);
 
-    BSS_Feld(KMP_sem_symbol_t*) symbole = bss_feld(speicher, sizeof(KMP_sem_symbol_t*));
-    bss_feld_hinzufügen(speicher, &symbole, symbol);
+    BSS_Feld(KMP_sem_symbol_t) symbole = bss_feld_zgr(speicher, sizeof(KMP_sem_symbol_t));
+    bss_feld_zgr_hinzufügen(speicher, &symbole, symbol);
     KMP_sem_deklaration_t* erg = kmp_sem_deklaration_option(speicher, deklaration, symbole, datentyp);
 
     return erg;
@@ -544,14 +552,16 @@ kmp_sem_schablone_analysieren(BSS_speicher_t* speicher, KMP_semantik_t* semantik
 
     kmp_sem_zone_betreten(speicher, semantik, z);
     {
-        for (g32 i = 0; i < deklaration->schablone.eigenschaften.anzahl_elemente; ++i)
+        g32 anzahl_elemente = bss_feld_anzahl(deklaration->schablone.eigenschaften);
+        for (g32 i = 0; i < anzahl_elemente; ++i)
         {
-            KMP_syn_deklaration_t* eigenschaft = bss_feld_element(deklaration->schablone.eigenschaften, i);
+            KMP_syn_deklaration_t* eigenschaft = bss_feld_zgr_element(deklaration->schablone.eigenschaften, i);
             KMP_sem_deklaration_t* dt = kmp_sem_deklaration_analysieren(speicher, semantik, eigenschaft);
 
-            for (g32 name_idx = 0; name_idx < eigenschaft->namen.anzahl_elemente; ++name_idx)
+            g32 anzahl_namen = bss_feld_anzahl(eigenschaft->namen);
+            for (g32 name_idx = 0; name_idx < anzahl_namen; ++name_idx)
             {
-                BSS_text_t name = *(BSS_text_t*) bss_feld_element(eigenschaft->namen, name_idx);
+                BSS_text_t name = *(BSS_text_t*)bss_feld_zgr_element(eigenschaft->namen, name_idx);
                 größe += dt->datentyp->größe;
 
                 if (!kmp_sem_datentyp_schablone_eigenschaft_hinzufügen(speicher, dt->datentyp, versatz, name))
@@ -569,8 +579,8 @@ kmp_sem_schablone_analysieren(BSS_speicher_t* speicher, KMP_semantik_t* semantik
     datentyp->größe = größe;
     datentyp->status = KMP_DATENTYP_STATUS_BEHANDELT;
 
-    BSS_Feld(KMP_sem_symbol_t*) symbole = bss_feld(speicher, sizeof(KMP_sem_symbol_t*));
-    bss_feld_hinzufügen(speicher, &symbole, symbol);
+    BSS_Feld(KMP_sem_symbol_t) symbole = bss_feld_zgr(speicher, sizeof(KMP_sem_symbol_t));
+    bss_feld_zgr_hinzufügen(speicher, &symbole, symbol);
     KMP_sem_deklaration_t* erg = kmp_sem_deklaration_schablone(speicher, deklaration, symbole, datentyp);
 
     return erg;
@@ -607,15 +617,17 @@ kmp_sem_muster_analysieren(BSS_speicher_t* speicher, KMP_semantik_t* semantik, K
             KMP_sem_datentyp_t* schablone = datentyp;
             KMP_syn_ausdruck_t* kompositum = muster;
 
-            BSS_Feld(KMP_sem_eigenschaft_t*) eigenschaften = bss_feld(speicher, sizeof(KMP_sem_eigenschaft_t*));
-            for (g32 i = 0; i < kompositum->kompositum.eigenschaften.anzahl_elemente; ++i)
+            BSS_Feld(KMP_sem_eigenschaft_t) eigenschaften = bss_feld_zgr(speicher, sizeof(KMP_sem_eigenschaft_t));
+            g32 anzahl_eigenschaften = bss_feld_anzahl(kompositum->kompositum.eigenschaften);
+            for (g32 i = 0; i < anzahl_eigenschaften; ++i)
             {
-                KMP_syn_ausdruck_kompositum_eigenschaft_t* kompositum_eigenschaft = bss_feld_element(kompositum->kompositum.eigenschaften, i);
+                KMP_syn_ausdruck_kompositum_eigenschaft_t* kompositum_eigenschaft = bss_feld_zgr_element(kompositum->kompositum.eigenschaften, i);
                 w32 eigenschaft_gefunden = false;
 
-                for (g32 j = 0; j < schablone->schablone.eigenschaften.anzahl_elemente; ++j)
+                g32 schablone_anzahl_eigenschaften = bss_feld_anzahl(schablone->schablone.eigenschaften);
+                for (g32 j = 0; j < schablone_anzahl_eigenschaften; ++j)
                 {
-                    KMP_sem_datentyp_schablone_eigenschaft_t* schablone_eigenschaft = bss_feld_element(schablone->schablone.eigenschaften, j);
+                    KMP_sem_datentyp_schablone_eigenschaft_t* schablone_eigenschaft = bss_feld_zgr_element(schablone->schablone.eigenschaften, j);
                     if (bss_text_ist_gleich(kompositum_eigenschaft->name, schablone_eigenschaft->name) == 0)
                     {
                         KMP_sem_symbol_t* symbol = kmp_sem_symbol_datentyp(
@@ -650,7 +662,7 @@ kmp_sem_muster_analysieren(BSS_speicher_t* speicher, KMP_semantik_t* semantik, K
 
                         kompositum_eigenschaft_ausdruck->operand->symbol = symbol;
 
-                        bss_feld_hinzufügen(speicher, &eigenschaften, kmp_sem_eigenschaft(speicher, kompositum_eigenschaft_ausdruck->operand));
+                        bss_feld_zgr_hinzufügen(speicher, &eigenschaften, kmp_sem_eigenschaft(speicher, kompositum_eigenschaft_ausdruck->operand));
 
                         break;
                     }
@@ -693,7 +705,7 @@ kmp_sem_deklaration_analysieren(BSS_speicher_t* speicher, KMP_semantik_t* semant
         case KMP_SYN_KNOTEN_DEKLARATION_VARIABLE:
         {
             KMP_syn_spezifizierung_t* spezifizierung  = deklaration->spezifizierung;
-            KMP_syn_ausdruck_t* syn_init = deklaration->variable.initialisierung;
+            KMP_syn_ausdruck_t* syn_init = deklaration->initialisierung;
 
             KMP_sem_datentyp_t* dt_spez = NULL;
             if (spezifizierung)
@@ -718,7 +730,7 @@ kmp_sem_deklaration_analysieren(BSS_speicher_t* speicher, KMP_semantik_t* semant
 
             if (!kmp_sem_datentypen_kompatibel(dt_spez, dt_init, false))
             {
-                KMP_spanne_t spanne = deklaration->variable.initialisierung->basis->spanne;
+                KMP_spanne_t spanne = deklaration->initialisierung->basis->spanne;
                 KMP_fehler_t* fehler = kmp_fehler(speicher, bss_text("datentyp der spezifizierung und der initialisierung sind nicht kompatibel."));
                 kmp_diagnostik_melden_fehler(speicher, semantik->diagnostik, spanne, fehler);
             }
@@ -727,10 +739,11 @@ kmp_sem_deklaration_analysieren(BSS_speicher_t* speicher, KMP_semantik_t* semant
                     ? dt_spez
                     : dt_init;
 
-            BSS_Feld(KMP_sem_symbol_t*) symbole = bss_feld(speicher, sizeof(KMP_sem_symbol_t*));
-            for (g32 i = 0; i < deklaration->namen.anzahl_elemente; ++i)
+            BSS_Feld(KMP_sem_symbol_t) symbole = bss_feld_zgr(speicher, sizeof(KMP_sem_symbol_t));
+            g32 anzahl_namen = bss_feld_anzahl(deklaration->namen);
+            for (g32 i = 0; i < anzahl_namen; ++i)
             {
-                BSS_text_t name = *(BSS_text_t*) bss_feld_element(deklaration->namen, i);
+                BSS_text_t name = *(BSS_text_t*) bss_feld_zgr_element(deklaration->namen, i);
                 KMP_sem_symbol_t* sym = kmp_sem_symbol_datentyp(
                     speicher,
                     deklaration->basis->spanne,
@@ -744,7 +757,7 @@ kmp_sem_deklaration_analysieren(BSS_speicher_t* speicher, KMP_semantik_t* semant
                     kmp_diagnostik_melden_fehler_bezeichner(speicher, semantik->diagnostik, deklaration->basis->spanne, name);
                 }
 
-                bss_feld_hinzufügen(speicher, &symbole, sym);
+                bss_feld_zgr_hinzufügen(speicher, &symbole, sym);
             }
 
             KMP_sem_deklaration_t* erg = kmp_sem_deklaration(speicher, deklaration, deklaration->basis->art, symbole, datentyp, NULL);
@@ -754,7 +767,7 @@ kmp_sem_deklaration_analysieren(BSS_speicher_t* speicher, KMP_semantik_t* semant
 
         case KMP_SYN_KNOTEN_DEKLARATION_SCHABLONE:
         {
-            bss_feld_hinzufügen(speicher, &semantik->schablonen, deklaration);
+            bss_feld_zgr_hinzufügen(speicher, &semantik->schablonen, deklaration);
         } break;
 
         default:
@@ -821,10 +834,11 @@ kmp_sem_spezifizierung_analysieren(BSS_speicher_t* speicher, KMP_semantik_t* sem
         {
             KMP_sem_datentyp_t* rückgabe = NULL;
 
-            BSS_Feld(KMP_sem_datentyp_t*) parameter = bss_feld(speicher, sizeof(KMP_sem_datentyp_t*));
-            for (g32 i = 0; i < spezifizierung->routine.parameter.anzahl_elemente; ++i)
+            BSS_Feld(KMP_sem_datentyp_t) parameter = bss_feld_zgr(speicher, sizeof(KMP_sem_datentyp_t));
+            g32 anzahl_parameter = bss_feld_anzahl(spezifizierung->routine.parameter);
+            for (g32 i = 0; i < anzahl_parameter; ++i)
             {
-                KMP_syn_spezifizierung_t* param = bss_feld_element(spezifizierung->routine.parameter, i);
+                KMP_syn_spezifizierung_t* param = bss_feld_zgr_element(spezifizierung->routine.parameter, i);
                 KMP_sem_datentyp_t* param_datentyp = kmp_sem_spezifizierung_analysieren(speicher, semantik, param);
 
                 if (param_datentyp == NULL)
@@ -834,7 +848,7 @@ kmp_sem_spezifizierung_analysieren(BSS_speicher_t* speicher, KMP_semantik_t* sem
                     return NULL;
                 }
 
-                bss_feld_hinzufügen(speicher, &parameter, param_datentyp);
+                bss_feld_zgr_hinzufügen(speicher, &parameter, param_datentyp);
             }
 
             if (spezifizierung->routine.rückgabe)
@@ -854,6 +868,7 @@ kmp_sem_spezifizierung_analysieren(BSS_speicher_t* speicher, KMP_semantik_t* sem
         } break;
     }
 
+    assert(!"ungültigen datentyp zurückgeben?");
     return NULL;
 }
 
@@ -1100,17 +1115,20 @@ kmp_sem_ausdruck_analysieren(BSS_speicher_t* speicher, KMP_semantik_t* semantik,
             }
 
             KMP_sem_datentyp_t* routine_dt = basis->operand->datentyp;
-            if (routine_dt->routine.parameter.anzahl_elemente != ausdruck->aufruf.argumente.anzahl_elemente)
+            g32 anzahl_parameter = bss_feld_anzahl(routine_dt->routine.parameter);
+            g32 anzahl_argumente = bss_feld_anzahl(ausdruck->aufruf.argumente);
+
+            if (anzahl_parameter != anzahl_argumente)
             {
                 assert(!"meldung erstatten");
                 return NULL;
             }
 
-            BSS_Feld(KMP_sem_ausdruck_t*) argumente = bss_feld(speicher, sizeof(KMP_sem_ausdruck_t*));
-            for (g32 i = 0; i < routine_dt->routine.parameter.anzahl_elemente; ++i)
+            BSS_Feld(KMP_sem_ausdruck_t) argumente = bss_feld_zgr(speicher, sizeof(KMP_sem_ausdruck_t));
+            for (g32 i = 0; i < anzahl_parameter; ++i)
             {
-                KMP_sem_datentyp_t* parameter = bss_feld_element(routine_dt->routine.parameter, i);
-                KMP_syn_ausdruck_t* argument = bss_feld_element(ausdruck->aufruf.argumente, i);
+                KMP_sem_datentyp_t* parameter = bss_feld_zgr_element(routine_dt->routine.parameter, i);
+                KMP_syn_ausdruck_t* argument = bss_feld_zgr_element(ausdruck->aufruf.argumente, i);
                 KMP_sem_ausdruck_t* sem_arg = kmp_sem_ausdruck_analysieren(speicher, semantik, argument, parameter);
 
                 if (!kmp_sem_datentypen_kompatibel(
@@ -1122,7 +1140,7 @@ kmp_sem_ausdruck_analysieren(BSS_speicher_t* speicher, KMP_semantik_t* semantik,
                     return NULL;
                 }
 
-                bss_feld_hinzufügen(speicher, &argumente, sem_arg);
+                bss_feld_zgr_hinzufügen(speicher, &argumente, sem_arg);
             }
 
             KMP_sem_ausdruck_t* erg = kmp_sem_ausdruck_aufruf(
@@ -1230,9 +1248,10 @@ kmp_sem_ausdruck_analysieren(BSS_speicher_t* speicher, KMP_semantik_t* semantik,
 
                 kmp_sem_zone_betreten(speicher, semantik, z);
                 {
-                    for (g32 i = 0; i < ausdruck->kompositum.eigenschaften.anzahl_elemente; ++i)
+                    g32 anzahl_eigenschaften = bss_feld_anzahl(ausdruck->kompositum.eigenschaften);
+                    for (g32 i = 0; i < anzahl_eigenschaften; ++i)
                     {
-                        KMP_syn_ausdruck_kompositum_eigenschaft_t* eigenschaft = bss_feld_element(ausdruck->kompositum.eigenschaften, i);
+                        KMP_syn_ausdruck_kompositum_eigenschaft_t* eigenschaft = bss_feld_zgr_element(ausdruck->kompositum.eigenschaften, i);
 
                         KMP_sem_ausdruck_t* op = kmp_sem_ausdruck_analysieren(speicher, semantik, eigenschaft->ausdruck, NULL);
                         kmp_sem_datentyp_schablone_eigenschaft_hinzufügen(speicher, datentyp, versatz, eigenschaft->name);
@@ -1333,10 +1352,11 @@ kmp_sem_ausdruck_analysieren(BSS_speicher_t* speicher, KMP_semantik_t* semantik,
                 return NULL;
             }
 
-            BSS_Feld(KMP_sem_eigenschaft_t*) eigenschaften = bss_feld(speicher, sizeof(KMP_sem_eigenschaft_t*));
-            for (g32 i = 0; i < ausdruck->kompositum.eigenschaften.anzahl_elemente; ++i)
+            BSS_Feld(KMP_sem_eigenschaft_t) eigenschaften = bss_feld_zgr(speicher, sizeof(KMP_sem_eigenschaft_t));
+            g32 anzahl_eigenschaften = bss_feld_anzahl(ausdruck->kompositum.eigenschaften);
+            for (g32 i = 0; i < anzahl_eigenschaften; ++i)
             {
-                KMP_syn_ausdruck_kompositum_eigenschaft_t* eigenschaft = bss_feld_element(ausdruck->kompositum.eigenschaften, i);
+                KMP_syn_ausdruck_kompositum_eigenschaft_t* eigenschaft = bss_feld_zgr_element(ausdruck->kompositum.eigenschaften, i);
                 if (ausdruck->kompositum.ist_benamt && !eigenschaft->ist_benamt)
                 {
                     KMP_fehler_t* fehler = kmp_fehler(speicher, bss_text("wenn eine eigenschaft benamt wird, müssen alle eigenschaften benamt werden."));
@@ -1350,9 +1370,10 @@ kmp_sem_ausdruck_analysieren(BSS_speicher_t* speicher, KMP_semantik_t* semantik,
                 {
                     w32 gefunden = false;
 
-                    for (g32 j = 0; j < datentyp->schablone.eigenschaften.anzahl_elemente; ++j)
+                    g32 schablone_anzahl_eigenschaften = bss_feld_anzahl(datentyp->schablone.eigenschaften);
+                    for (g32 j = 0; j < schablone_anzahl_eigenschaften; ++j)
                     {
-                        KMP_sem_datentyp_schablone_eigenschaft_t* schablone_eigenschaft = bss_feld_element(datentyp->schablone.eigenschaften, j);
+                        KMP_sem_datentyp_schablone_eigenschaft_t* schablone_eigenschaft = bss_feld_zgr_element(datentyp->schablone.eigenschaften, j);
                         if (bss_text_ist_gleich(schablone_eigenschaft->name, eigenschaft->name) == 0)
                         {
                             gefunden = true;
@@ -1380,7 +1401,7 @@ kmp_sem_ausdruck_analysieren(BSS_speicher_t* speicher, KMP_semantik_t* semantik,
                     KMP_sem_eigenschaft_t* sem_eigenschaft = kmp_sem_eigenschaft(
                         speicher,
                         kmp_sem_operand_mit_symbol(speicher, symbol, KMP_SEM_OPERAND_MERKMAL_0));
-                    bss_feld_hinzufügen(speicher, &eigenschaften, sem_eigenschaft);
+                    bss_feld_zgr_hinzufügen(speicher, &eigenschaften, sem_eigenschaft);
                 }
             }
 
@@ -1423,14 +1444,15 @@ kmp_sem_anweisung_analysieren(BSS_speicher_t* speicher, KMP_semantik_t* semantik
 
         case KMP_SYN_KNOTEN_ANWEISUNG_BLOCK:
         {
-            BSS_Feld(KMP_sem_anweisung_t*) block_anweisungen = bss_feld(speicher, sizeof(KMP_sem_anweisung_t*));
-            for (g32 i = 0; i < anweisung->block.anweisungen.anzahl_elemente; ++i)
+            BSS_Feld(KMP_sem_anweisung_t) block_anweisungen = bss_feld_zgr(speicher, sizeof(KMP_sem_anweisung_t));
+            g32 anzahl_anweisungen = bss_feld_anzahl(anweisung->block.anweisungen);
+            for (g32 i = 0; i < anzahl_anweisungen; ++i)
             {
-                KMP_syn_anweisung_t* syn_anweisung = bss_feld_element(anweisung->block.anweisungen, i);
+                KMP_syn_anweisung_t* syn_anweisung = bss_feld_zgr_element(anweisung->block.anweisungen, i);
                 KMP_sem_anweisung_t *sem_anweisung = NULL;
                 erg = kmp_sem_anweisung_analysieren(speicher, semantik, syn_anweisung, ziel_typ, &sem_anweisung) || erg;
                 assert(sem_anweisung);
-                bss_feld_hinzufügen(speicher, &block_anweisungen, sem_anweisung);
+                bss_feld_zgr_hinzufügen(speicher, &block_anweisungen, sem_anweisung);
             }
 
             *erg_param = kmp_sem_anweisung_block(speicher, anweisung, block_anweisungen);
@@ -1637,10 +1659,11 @@ kmp_sem_anweisung_analysieren(BSS_speicher_t* speicher, KMP_semantik_t* semantik
         {
             KMP_sem_ausdruck_t* ausdruck = kmp_sem_ausdruck_analysieren(speicher, semantik, anweisung->weiche.ausdruck, NULL);
 
-            BSS_Feld(KMP_sem_muster_t*) sem_muster = bss_feld(speicher, sizeof(KMP_sem_muster_t*));
-            for (g32 i = 0; i < anweisung->weiche.muster.anzahl_elemente; ++i)
+            BSS_Feld(KMP_sem_muster_t) sem_muster = bss_feld_zgr(speicher, sizeof(KMP_sem_muster_t));
+            g32 anzahl_muster = bss_feld_anzahl(anweisung->weiche.muster);
+            for (g32 i = 0; i < anzahl_muster; ++i)
             {
-                KMP_syn_muster_t* syn_muster = bss_feld_element(anweisung->weiche.muster, i);
+                KMP_syn_muster_t* syn_muster = bss_feld_zgr_element(anweisung->weiche.muster, i);
                 KMP_sem_ausdruck_t* sem_ausdruck = NULL;
                 KMP_sem_anweisung_t* rumpf = NULL;
 
@@ -1651,7 +1674,7 @@ kmp_sem_anweisung_analysieren(BSS_speicher_t* speicher, KMP_semantik_t* semantik
                 }
                 kmp_sem_zone_verlassen(semantik);
 
-                bss_feld_hinzufügen(speicher, &sem_muster, kmp_sem_muster(speicher, syn_muster, sem_ausdruck, rumpf));
+                bss_feld_zgr_hinzufügen(speicher, &sem_muster, kmp_sem_muster(speicher, syn_muster, sem_ausdruck, rumpf));
             }
 
             *erg_param = kmp_sem_anweisung_weiche(
@@ -1712,7 +1735,6 @@ kmp_sem_anweisung_analysieren(BSS_speicher_t* speicher, KMP_semantik_t* semantik
 void
 kmp_sem_import_verarbeiten(BSS_speicher_t* speicher, KMP_semantik_t* semantik, BSS_text_t dateiname)
 {
-
     FILE *datei;
     char *inhalt = NULL;
     g64 größe = 0;
@@ -1743,9 +1765,10 @@ kmp_sem_import_verarbeiten(BSS_speicher_t* speicher, KMP_semantik_t* semantik, B
     KMP_semantik_t* semantik_neu = kmp_semantik(speicher, &asb, semantik->system, global_neu);
     KMP_sem_asb_t* sem_asb = kmp_sem_starten(speicher, semantik_neu, false);
 
-    for (g32 i = 0; i < semantik_neu->global->symbole.anzahl_elemente; ++i)
+    g32 anzahl_symbole = bss_feld_anzahl(semantik_neu->global->symbole);
+    for (g32 i = 0; i < anzahl_symbole; ++i)
     {
-        KMP_sem_symbol_t* symbol = bss_feld_element(semantik_neu->global->symbole, i);
+        KMP_sem_symbol_t* symbol = bss_feld_zgr_element(semantik_neu->global->symbole, i);
         if (!kmp_sem_registrieren_symbol(speicher, semantik, semantik->zone, symbol->name, symbol))
         {
             kmp_diagnostik_melden_fehler_bezeichner(speicher, semantik->diagnostik, symbol->spanne, symbol->name);

@@ -1,3 +1,4 @@
+#include "basis/feld.h"
 #include "basis/speicher.c"
 #include "basis/feld.c"
 #include "basis/paar.c"
@@ -66,17 +67,19 @@ int main (int argc, char *argv[])
             KMP_syntax_t* syntax = kmp_syntax(&speicher, glieder);
             KMP_syn_asb_t asb = kmp_syn_starten(&speicher, syntax, 0);
 
-            for (g32 i = 0; i < asb.anweisungen.anzahl_elemente; ++i)
+            g32 anzahl_anweisungen = bss_feld_anzahl(asb.anweisungen);
+            for (g32 i = 0; i < anzahl_anweisungen; ++i)
             {
-                KMP_syn_anweisung_t* anweisung = bss_feld_element(asb.anweisungen, i);
+                KMP_syn_anweisung_t* anweisung = bss_feld_zgr_element(asb.anweisungen, i);
                 kmp_syn_anweisung_ausgeben(&speicher, anweisung, 0, stdout);
             }
 
-            if (syntax->diagnostik.meldungen.anzahl_elemente > 0)
+            g32 anzahl_meldungen = bss_feld_anzahl(syntax->diagnostik.meldungen);
+            if (anzahl_meldungen > 0)
             {
-                for (g32 i = 0; i < syntax->diagnostik.meldungen.anzahl_elemente; ++i)
+                for (g32 i = 0; i < anzahl_meldungen; ++i)
                 {
-                    KMP_meldung_t* meldung = bss_feld_element(syntax->diagnostik.meldungen, i);
+                    KMP_meldung_t* meldung = bss_feld_zgr_element(syntax->diagnostik.meldungen, i);
                     kmp_diagnostik_meldung_ausgeben(*meldung, stdout);
                 }
 
@@ -123,11 +126,16 @@ int main (int argc, char *argv[])
         KMP_syntax_t* syntax = kmp_syntax(&speicher, glieder);
         KMP_syn_asb_t asb = kmp_syn_starten(&speicher, syntax, 0);
 
-        if (syntax->diagnostik.meldungen.anzahl_elemente > 0)
+#ifdef SSS_SYNTAX_ANALYSE
+        kmp_syn_asb_ausgeben(&speicher, &asb, stdout);
+#endif
+
+        g32 anzahl_meldungen = bss_feld_anzahl(syntax->diagnostik.meldungen);
+        if (anzahl_meldungen > 0)
         {
-            for (g32 i = 0; i < syntax->diagnostik.meldungen.anzahl_elemente; ++i)
+            for (g32 i = 0; i < anzahl_meldungen; ++i)
             {
-                KMP_meldung_t* meldung = bss_feld_element(syntax->diagnostik.meldungen, i);
+                KMP_meldung_t* meldung = bss_feld_zgr_element(syntax->diagnostik.meldungen, i);
                 kmp_diagnostik_meldung_ausgeben(*meldung, stdout);
             }
 
@@ -139,11 +147,12 @@ int main (int argc, char *argv[])
         kmp_sem_system_zone_initialisieren(&speicher, semantik->system);
         KMP_sem_asb_t* sem_asb = kmp_sem_starten(&speicher, semantik, true);
 
-        if (syntax->diagnostik.meldungen.anzahl_elemente > 0)
+        anzahl_meldungen = bss_feld_anzahl(syntax->diagnostik.meldungen);
+        if (anzahl_meldungen > 0)
         {
-            for (g32 i = 0; i < syntax->diagnostik.meldungen.anzahl_elemente; ++i)
+            for (g32 i = 0; i < anzahl_meldungen; ++i)
             {
-                KMP_meldung_t* meldung = bss_feld_element(syntax->diagnostik.meldungen, i);
+                KMP_meldung_t* meldung = bss_feld_zgr_element(syntax->diagnostik.meldungen, i);
                 kmp_diagnostik_meldung_ausgeben(*meldung, stdout);
             }
 
