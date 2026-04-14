@@ -3,5 +3,6 @@ CompileFlags:
     - "-IC:\\Entwicklung\\c\\sss\\q"
     - "-IC:\\Entwicklung\\c\\sss\\t"
     - "-Wno-switch"
-    - "-std=c23"
+    - "-std=c17"
+    - "-fexec-charset=utf-8"
     - "-xc"

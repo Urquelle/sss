@@ -3,7 +3,7 @@ rem * Skript für die Microsoft Entwicklerkonsole, angepasst für Clang *
 @echo off
 
 set PN=sss
-set PP=C:\Users\serge\OneDrive\Entwicklung\c\%PN%
+set PP=C:\Entwicklung\c\%PN%
 set E=%PP%\e
 
 set CC=clang.exe

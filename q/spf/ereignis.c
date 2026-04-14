@@ -20,10 +20,10 @@ spf_ereignis_init(SPF_ereignis_t* ereignis, n32 art, BIS_text_t quelle)
 }
 
 SPF_ereignis_t*
-spf_ereignis_lex_analyse_gestartet(BIS_speicher_t* speicher, BIS_text_t quelle)
+spf_ereignis_lex_analyse_begonnen(BIS_speicher_t* speicher, BIS_text_t quelle)
 {
     SPF_ereignis_t* erg = spf_ereignis_erstellen(speicher);
-    spf_ereignis_init(erg, SPF_EREIGNIS_ART_LEX_ANALYSE_GESTARTET, quelle);
+    spf_ereignis_init(erg, SPF_EREIGNIS_ART_LEX_ANALYSE_BEGONNEN, quelle);
     return erg;
 }
 
@@ -36,10 +36,10 @@ spf_ereignis_lex_analyse_beendet(BIS_speicher_t* speicher, BIS_text_t quelle)
 }
 
 SPF_ereignis_t*
-spf_ereignis_syntax_analyse_gestartet(BIS_speicher_t* speicher, BIS_text_t quelle)
+spf_ereignis_syntax_analyse_begonnen(BIS_speicher_t* speicher, BIS_text_t quelle)
 {
     SPF_ereignis_t* erg = spf_ereignis_erstellen(speicher);
-    spf_ereignis_init(erg, SPF_EREIGNIS_ART_SYNTAX_ANALYSE_GESTARTET, quelle);
+    spf_ereignis_init(erg, SPF_EREIGNIS_ART_SYNTAX_ANALYSE_BEGONNEN, quelle);
     return erg;
 }
 

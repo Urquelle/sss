@@ -34,12 +34,12 @@ void spf_diagnostik_meldung_ausgeben(SPF_meldung_t m, FILE* ausgabe);
 void spf_diagnostik_datei_verknüpfung_ausgeben(char* dateiname, g32 versatz, FILE* ausgabe);
 
 void spf_diagnostik_melden_fehler_bezeichner(BIS_speicher_t* speicher, SPF_diagnostik_t* diagnostik, SPF_spanne_t spanne, BIS_text_t bezeichner);
-void spf_diagnostik_melden_fehler_ungültiger_ausdruck(BIS_speicher_t* speicher, SPF_diagnostik_t* diagnostik, SPF_spanne_t spanne, struct SPF_syn_ausdruck_t* ausdruck);
+void spf_diagnostik_melden_fehler_ungültiger_ausdruck(BIS_speicher_t* speicher, SPF_diagnostik_t* diagnostik, SPF_spanne_t spanne, struct SPF_syn_knoten_t* ausdruck);
 void spf_diagnostik_melden_fehler_datentypen_inkompatibel(BIS_speicher_t* speicher, SPF_diagnostik_t* diagnostik, SPF_spanne_t spanne, struct SPF_sem_datentyp_t* dt1, struct SPF_sem_datentyp_t* dt2);
-void spf_diagnostik_melden_fehler_unbekannte_deklaration(BIS_speicher_t* speicher, SPF_diagnostik_t* diagnostik, SPF_spanne_t spanne, struct SPF_syn_deklaration_t* deklaration);
-void spf_diagnostik_melden_fehler_unbekannter_ausdruck(BIS_speicher_t* speicher, SPF_diagnostik_t* diagnostik, SPF_spanne_t spanne, struct SPF_syn_ausdruck_t* ausdruck);
-void spf_diagnostik_melden_fehler_unbekannte_anweisung(BIS_speicher_t* speicher, SPF_diagnostik_t* diagnostik, SPF_spanne_t spanne, struct SPF_syn_anweisung_t* anweisung);
-void spf_diagnostik_melden_fehler_unbekannte_spezifizierung(BIS_speicher_t* speicher, SPF_diagnostik_t* diagnostik, SPF_spanne_t spanne, struct SPF_syn_spezifizierung_t* spezifizierung);
+void spf_diagnostik_melden_fehler_unbekannte_deklaration(BIS_speicher_t* speicher, SPF_diagnostik_t* diagnostik, SPF_spanne_t spanne, struct SPF_syn_knoten_t* deklaration);
+void spf_diagnostik_melden_fehler_unbekannter_ausdruck(BIS_speicher_t* speicher, SPF_diagnostik_t* diagnostik, SPF_spanne_t spanne, struct SPF_syn_knoten_t* ausdruck);
+void spf_diagnostik_melden_fehler_unbekannte_anweisung(BIS_speicher_t* speicher, SPF_diagnostik_t* diagnostik, SPF_spanne_t spanne, struct SPF_syn_knoten_t* anweisung);
+void spf_diagnostik_melden_fehler_unbekannte_spezifizierung(BIS_speicher_t* speicher, SPF_diagnostik_t* diagnostik, SPF_spanne_t spanne, struct SPF_syn_knoten_t* spezifizierung);
 
 SPF_meldung_t* spf_meldung(BIS_speicher_t* speicher, SPF_spanne_t spanne, SPF_fehler_t* fehler);
 

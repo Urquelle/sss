@@ -25,10 +25,12 @@ struct BIS_datei_t
 
 struct BIS_betriebisystem_t
 {
-    BIS_Betriebisystem_Speicher_Anfordern* speicher_anfordern;
-    BIS_Betriebisystem_Speicher_Freigeben* speicher_freigeben;
-    BIS_Betriebisystem_Datei_Einlesen* datei_einlesen;
+    BIS_Betriebisystem_Speicher_Anfordern* Anfordern;
+    BIS_Betriebisystem_Speicher_Freigeben* Freigeben;
+    BIS_Betriebisystem_Datei_Einlesen* DateiEinlesen;
 };
+
+BIS_betriebisystem_t bis_bs();
 
 #endif
 

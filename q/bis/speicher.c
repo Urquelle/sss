@@ -4,25 +4,25 @@
 #include <windows.h>
 #include <assert.h>
 
-#define BKK_SPEICHER_AUSRICHTUNG 16
+#define BIS_SPEICHER_AUSRICHTUNG 16
 
 BIS_speicher_block_t*
-bis_speicher_block_arena(void)
+bis_speicher_block_arena(BIS_betriebisystem_t* bs, g64 größe)
 {
-    BIS_speicher_block_t* erg = VirtualAlloc(NULL, sizeof(BIS_speicher_block_t), MEM_RESERVE|MEM_COMMIT, PAGE_READWRITE);
-
+    BIS_speicher_block_t* erg = bs->Anfordern(sizeof(BIS_speicher_block_t));
     if (erg == NULL)
     {
         assert(!"speicher konnte nicht angefordert werden");
     }
 
-    erg->verfügbar = BIS_SPEICHER_BLOCK_GRÖSSE;
+    erg->verfügbar = größe > BIS_SPEICHER_BLOCK_GRÖSSE
+        ? größe
+        : BIS_SPEICHER_BLOCK_GRÖSSE;
 
-    erg->daten = VirtualAlloc(NULL, erg->verfügbar, MEM_RESERVE|MEM_COMMIT, PAGE_READWRITE);
+    erg->daten = bs->Anfordern(erg->verfügbar);
     if (erg->daten == NULL)
     {
         assert(!"speicher konnte nicht angefordert werden");
-
     }
 
     erg->verwendet = 0;
@@ -40,7 +40,7 @@ bis_speicher_block_anfordern_arena(BIS_speicher_t* speicher, g64 größe)
     BIS_speicher_block_t* block = speicher->ende;
     if ((block->verwendet + größe_ausgerichtet) >= block->verfügbar)
     {
-        block = bis_speicher_block_arena();
+        block = bis_speicher_block_arena(&speicher->bs, größe_ausgerichtet);
         block->vorgänger = speicher->ende;
         speicher->ende->nachfolger = block;
         speicher->ende = block;
@@ -64,7 +64,8 @@ bis_speicher_arena(void)
 void
 bis_speicher_arena_init(BIS_speicher_t* speicher)
 {
-    speicher->ende = bis_speicher_block_arena();
+    speicher->bs = bis_bs();
+    speicher->ende = bis_speicher_block_arena(&speicher->bs, 0);
     speicher->anfang = speicher->ende;
     speicher->anzahl_blöcke = 1;
     speicher->Anfordern = BIS_speicher_anfordern_arena;
@@ -194,7 +195,7 @@ bis_speicher_kopieren(void* ziel_zgr, void* quelle_zgr, g32 anzahl_bytes)
 g64
 bis_speicher_größe_ausgerichtet(g64 größe)
 {
-    g64 erg = (größe + BKK_SPEICHER_AUSRICHTUNG - 1) & ~(BKK_SPEICHER_AUSRICHTUNG - 1);
+    g64 erg = (größe + BIS_SPEICHER_AUSRICHTUNG - 1) & ~(BIS_SPEICHER_AUSRICHTUNG - 1);
 
     return erg;
 }

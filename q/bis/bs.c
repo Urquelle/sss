@@ -20,9 +20,9 @@ BIS_datei_t bis_datei(BIS_text_t name, g64 größe, BIS_text_t inhalt)
 BIS_betriebisystem_t bis_bs()
 {
     BIS_betriebisystem_t erg = {
-        .speicher_anfordern = bis_betriebisystem_speicher_anfordern,
-        .speicher_freigeben = bis_betriebisystem_speicher_freigeben,
-        .datei_einlesen = bis_betriebisystem_datei_einlesen,
+        .Anfordern = bis_betriebisystem_speicher_anfordern,
+        .Freigeben = bis_betriebisystem_speicher_freigeben,
+        .DateiEinlesen = bis_betriebisystem_datei_einlesen,
     };
 
     return erg;

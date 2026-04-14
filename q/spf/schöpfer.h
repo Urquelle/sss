@@ -20,11 +20,14 @@ SPF_schöpfer_t spf_schöpfer(BIS_speicher_t* pspeicher, BIS_speicher_t* fspeich
 
 n32 spf_ereignis_empfänger_abo(BIS_speicher_t* speicher, SPF_schöpfer_t* schöpfer, SPF_ereignis_empfänger_t* empfänger);
 w32 spf_ereignis_empfänger_abmelden(SPF_schöpfer_t* schöpfer, n32 id);
+void spf_schöpfer_alle_benachrichtigen(SPF_schöpfer_t* schöpfer, SPF_ereignis_t* ereignis);
 
-void spf_schöpfer_lexen_begonnen(SPF_schöpfer_t* schöpfer);
-void spf_schöpfer_lexen_beendet(SPF_schöpfer_t* schöpfer);
-void spf_schöpfer_syntax_analyse_begonnen(SPF_schöpfer_t* schöpfer);
-void spf_schöpfer_syntax_analyse_beendet(SPF_schöpfer_t* schöpfer);
+void spf_schöpfer_lexen_begonnen(SPF_schöpfer_t* schöpfer, BIS_text_t quelle);
+void spf_schöpfer_lexen_beendet(SPF_schöpfer_t* schöpfer, BIS_text_t quelle);
+void spf_schöpfer_syntax_analyse_begonnen(SPF_schöpfer_t* schöpfer, BIS_text_t quelle);
+void spf_schöpfer_syntax_analyse_beendet(SPF_schöpfer_t* schöpfer, BIS_text_t quelle);
+void spf_schöpfer_glied_erstellt(SPF_schöpfer_t* schöpfer, BIS_text_t quelle, SPF_glied_t* glied);
+void spf_schöpfer_syntax_knoten_erstellt(SPF_schöpfer_t* schöpfer, BIS_text_t quelle, SPF_syn_knoten_t* knoten);
 
 #endif
 

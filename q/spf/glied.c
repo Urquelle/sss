@@ -1,9 +1,12 @@
 #include "spf/glied.h"
 
+g64 global_glied_id = 0;
+
 SPF_glied_t
 spf_glied(BIS_speicher_t* speicher, g32 art, SPF_spanne_t spanne)
 {
     SPF_glied_t erg = {
+        .id = ++global_glied_id,
         .art = art,
         .spanne = spanne,
         .text = spf_spanne_text_kopieren(speicher, spanne)

@@ -26,13 +26,13 @@ char* FEHLER_FALSCHER_ANWEISUNGSTYP = "Falscher Anweisungstyp";
 Syntax_Prüfer syntax_prüfer(void);
 BIS_Feld(SPF_glied_t) syntax_prüfer_lex(SPF_schöpfer_t* schöpfer, BIS_text_t eingabe);
 
-SPF_syn_ausdruck_t* syntax_prüfer_ausdruck_einlesen(SPF_schöpfer_t* schöpfer, BIS_text_t eingabe);
-SPF_syn_anweisung_t* syntax_prüfer_anweisung_einlesen(SPF_schöpfer_t* schöpfer, BIS_text_t eingabe);
-SPF_syn_spezifizierung_t* syntax_prüfer_spezifizierung_einlesen(SPF_schöpfer_t* schöpfer, BIS_text_t eingabe);
+SPF_syn_knoten_t* syntax_prüfer_ausdruck_einlesen(SPF_schöpfer_t* schöpfer, BIS_text_t eingabe);
+SPF_syn_knoten_t* syntax_prüfer_anweisung_einlesen(SPF_schöpfer_t* schöpfer, BIS_text_t eingabe);
+SPF_syn_knoten_t* syntax_prüfer_spezifizierung_einlesen(SPF_schöpfer_t* schöpfer, BIS_text_t eingabe);
 
-void syntax_prüfer_ausdruck_aufräumen(SPF_syn_ausdruck_t* ausdruck);
-void syntax_prüfer_anweisung_aufräumen(SPF_syn_anweisung_t* anweisung);
-void syntax_prüfer_spezifizierung_aufräumen(SPF_syn_spezifizierung_t* spez);
+void syntax_prüfer_ausdruck_aufräumen(SPF_syn_knoten_t* ausdruck);
+void syntax_prüfer_anweisung_aufräumen(SPF_syn_knoten_t* anweisung);
+void syntax_prüfer_spezifizierung_aufräumen(SPF_syn_knoten_t* spez);
 void syntax_prüfer_glieder_aufräumen(BIS_Feld(SPF_glied_t) *glieder);
 void syntax_prüfer_prüfung_ausführen(SPF_schöpfer_t* schöpfer, Syntax_Prüfer* prüfer, BIS_text_t name, Syntax_Prüfung* prüfung, FILE* ausgabe);
 Prüfung_Ergebnis syntax_prüfer_ganzzahl_literal_prüfen(SPF_schöpfer_t* schöpfer, Syntax_Prüfer* prüfer);

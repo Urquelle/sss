@@ -5,45 +5,52 @@ SPF_sem_knoten_t*
 spf_sem_knoten(BIS_speicher_t* speicher, SPF_syn_knoten_t* syn_knoten, g32 art)
 {
     SPF_sem_knoten_t* erg = speicher->Anfordern(speicher, sizeof(SPF_sem_knoten_t));
-
     erg->syn_knoten = syn_knoten;
     erg->art = art;
-
     return erg;
 }
 
 SPF_sem_muster_t*
-spf_sem_muster(BIS_speicher_t* speicher, SPF_syn_muster_t* syn_knoten, struct SPF_sem_ausdruck_t* ausdruck, struct SPF_sem_anweisung_t* rumpf)
+spf_sem_muster(BIS_speicher_t* speicher,
+    SPF_syn_muster_t* syn_knoten,
+    struct SPF_sem_ausdruck_t* ausdruck,
+    struct SPF_sem_anweisung_t* rumpf)
 {
     SPF_sem_muster_t* erg = speicher->Anfordern(speicher, sizeof(SPF_sem_muster_t));
-
     erg->ausdruck = ausdruck;
     erg->rumpf = rumpf;
-
     return erg;
 }
 
 // ausdrücke {{{
 SPF_sem_ausdruck_t*
-spf_sem_ausdruck(BIS_speicher_t* speicher, SPF_syn_ausdruck_t* syn_knoten, g32 art, SPF_sem_operand_t* operand)
+spf_sem_ausdruck(BIS_speicher_t* speicher,
+    SPF_syn_knoten_t* syn_knoten,
+    g32 art,
+    SPF_sem_operand_t* operand)
 {
     SPF_sem_ausdruck_t* erg = speicher->Anfordern(speicher, sizeof(SPF_sem_ausdruck_t));
-    erg->basis = spf_sem_knoten(speicher, syn_knoten->basis, art);
+    erg->basis = spf_sem_knoten(speicher, syn_knoten, art);
     erg->operand = operand;
-
     return erg;
 }
 
 SPF_sem_ausdruck_t*
-spf_sem_ausdruck_bezeichner(BIS_speicher_t* speicher, SPF_syn_ausdruck_t* syn_knoten, SPF_sem_operand_t* operand)
+spf_sem_ausdruck_bezeichner(BIS_speicher_t* speicher,
+    SPF_syn_knoten_t* syn_knoten,
+    SPF_sem_operand_t* operand)
 {
     SPF_sem_ausdruck_t* erg = spf_sem_ausdruck(speicher, syn_knoten, SPF_SYN_KNOTEN_AUSDRUCK_BEZEICHNER, operand);
-
     return erg;
 }
 
 SPF_sem_ausdruck_t*
-spf_sem_ausdruck_binär(BIS_speicher_t* speicher, SPF_syn_ausdruck_t* syn_knoten, SPF_sem_operand_t* operand, g32 op, SPF_sem_ausdruck_t* links, SPF_sem_ausdruck_t* rechts)
+spf_sem_ausdruck_binär(BIS_speicher_t* speicher,
+    SPF_syn_knoten_t* syn_knoten,
+    SPF_sem_operand_t* operand,
+    g32 op,
+    SPF_sem_ausdruck_t* links,
+    SPF_sem_ausdruck_t* rechts)
 {
     SPF_sem_ausdruck_t* erg = spf_sem_ausdruck(speicher, syn_knoten, SPF_SYN_KNOTEN_AUSDRUCK_BINÄR, operand);
 
@@ -55,7 +62,11 @@ spf_sem_ausdruck_binär(BIS_speicher_t* speicher, SPF_syn_ausdruck_t* syn_knoten
 }
 
 SPF_sem_ausdruck_t*
-spf_sem_ausdruck_unär(BIS_speicher_t* speicher, SPF_syn_ausdruck_t* syn_knoten, SPF_sem_operand_t* operand, g32 op, SPF_sem_ausdruck_t* ausdruck)
+spf_sem_ausdruck_unär(BIS_speicher_t* speicher,
+    SPF_syn_knoten_t* syn_knoten,
+    SPF_sem_operand_t* operand,
+    g32 op,
+    SPF_sem_ausdruck_t* ausdruck)
 {
     SPF_sem_ausdruck_t* erg = spf_sem_ausdruck(speicher, syn_knoten, SPF_SYN_KNOTEN_AUSDRUCK_UNÄR, operand);
 
@@ -66,7 +77,11 @@ spf_sem_ausdruck_unär(BIS_speicher_t* speicher, SPF_syn_ausdruck_t* syn_knoten,
 }
 
 SPF_sem_ausdruck_t*
-spf_sem_ausdruck_index(BIS_speicher_t* speicher, SPF_syn_ausdruck_t* syn_knoten, SPF_sem_operand_t* operand, SPF_sem_ausdruck_t* basis, SPF_sem_ausdruck_t* index)
+spf_sem_ausdruck_index(BIS_speicher_t* speicher,
+    SPF_syn_knoten_t* syn_knoten,
+    SPF_sem_operand_t* operand,
+    SPF_sem_ausdruck_t* basis,
+    SPF_sem_ausdruck_t* index)
 {
     SPF_sem_ausdruck_t* erg = spf_sem_ausdruck(speicher, syn_knoten, SPF_SYN_KNOTEN_AUSDRUCK_INDEX, operand);
 
@@ -77,7 +92,11 @@ spf_sem_ausdruck_index(BIS_speicher_t* speicher, SPF_syn_ausdruck_t* syn_knoten,
 }
 
 SPF_sem_ausdruck_t*
-spf_sem_ausdruck_eigenschaft(BIS_speicher_t* speicher, SPF_syn_ausdruck_t* syn_knoten, SPF_sem_operand_t* operand, SPF_sem_ausdruck_t* basis, SPF_sem_symbol_t* eigenschaft)
+spf_sem_ausdruck_eigenschaft(BIS_speicher_t* speicher,
+    SPF_syn_knoten_t* syn_knoten,
+    SPF_sem_operand_t* operand,
+    SPF_sem_ausdruck_t* basis,
+    SPF_sem_symbol_t* eigenschaft)
 {
     SPF_sem_ausdruck_t* erg = spf_sem_ausdruck(speicher, syn_knoten, SPF_SYN_KNOTEN_AUSDRUCK_INDEX, operand);
 
@@ -88,7 +107,11 @@ spf_sem_ausdruck_eigenschaft(BIS_speicher_t* speicher, SPF_syn_ausdruck_t* syn_k
 }
 
 SPF_sem_ausdruck_t*
-spf_sem_ausdruck_aufruf(BIS_speicher_t* speicher, SPF_syn_ausdruck_t* syn_knoten, SPF_sem_operand_t* operand, SPF_sem_ausdruck_t* basis, BIS_Feld(SPF_sem_ausdruck_t*) argumente)
+spf_sem_ausdruck_aufruf(BIS_speicher_t* speicher,
+    SPF_syn_knoten_t* syn_knoten,
+    SPF_sem_operand_t* operand,
+    SPF_sem_ausdruck_t* basis,
+    BIS_Feld(SPF_sem_knoten_t*) argumente)
 {
     SPF_sem_ausdruck_t* erg = spf_sem_ausdruck(speicher, syn_knoten, SPF_SYN_KNOTEN_AUSDRUCK_AUFRUF, operand);
 
@@ -99,7 +122,8 @@ spf_sem_ausdruck_aufruf(BIS_speicher_t* speicher, SPF_syn_ausdruck_t* syn_knoten
 }
 
 SPF_sem_ausdruck_t*
-spf_sem_ausdruck_ausführen(BIS_speicher_t* speicher, SPF_syn_ausdruck_t* syn_knoten, SPF_sem_operand_t* operand,
+spf_sem_ausdruck_ausführen(BIS_speicher_t* speicher, SPF_syn_knoten_t* syn_knoten,
+    SPF_sem_operand_t* operand,
     SPF_sem_ausdruck_t* ausdruck)
 {
     SPF_sem_ausdruck_t* erg = spf_sem_ausdruck(speicher, syn_knoten, SPF_SYN_KNOTEN_AUSDRUCK_AUSFÜHREN, operand);
@@ -110,7 +134,7 @@ spf_sem_ausdruck_ausführen(BIS_speicher_t* speicher, SPF_syn_ausdruck_t* syn_kn
 }
 
 SPF_sem_ausdruck_t*
-spf_sem_ausdruck_reihe(BIS_speicher_t* speicher, SPF_syn_ausdruck_t* syn_knoten, SPF_sem_operand_t* operand,
+spf_sem_ausdruck_reihe(BIS_speicher_t* speicher, SPF_syn_knoten_t* syn_knoten, SPF_sem_operand_t* operand,
     SPF_sem_ausdruck_t* min, SPF_sem_ausdruck_t* max)
 {
     SPF_sem_ausdruck_t* erg = spf_sem_ausdruck(speicher, syn_knoten, SPF_SYN_KNOTEN_AUSDRUCK_REIHE, operand);
@@ -122,7 +146,7 @@ spf_sem_ausdruck_reihe(BIS_speicher_t* speicher, SPF_syn_ausdruck_t* syn_knoten,
 }
 
 SPF_sem_ausdruck_t*
-spf_sem_ausdruck_kompositum(BIS_speicher_t* speicher, SPF_syn_ausdruck_t* syn_knoten, SPF_sem_operand_t* operand,
+spf_sem_ausdruck_kompositum(BIS_speicher_t* speicher, SPF_syn_knoten_t* syn_knoten, SPF_sem_operand_t* operand,
     BIS_Feld(SPF_sem_eigenschaft_t*) eigenschaften)
 {
     SPF_sem_ausdruck_t* erg = spf_sem_ausdruck(speicher, syn_knoten, SPF_SYN_KNOTEN_AUSDRUCK_KOMPOSITUM, operand);
@@ -144,10 +168,15 @@ spf_sem_eigenschaft(BIS_speicher_t* speicher, SPF_sem_operand_t* operand)
 // }}}
 // deklarationen {{{
 SPF_sem_deklaration_t*
-spf_sem_deklaration(BIS_speicher_t* speicher, SPF_syn_deklaration_t* syn_knoten, g32 art, BIS_Feld(SPF_sem_symbol_t*) symbole, struct SPF_sem_datentyp_t* datentyp, SPF_sem_ausdruck_t* initialisierung)
+spf_sem_deklaration(BIS_speicher_t* speicher,
+    SPF_syn_knoten_t* syn_knoten,
+    g32 art,
+    BIS_Feld(SPF_sem_symbol_t*) symbole,
+    struct SPF_sem_datentyp_t* datentyp,
+    SPF_sem_ausdruck_t* initialisierung)
 {
     SPF_sem_deklaration_t* erg = speicher->Anfordern(speicher, sizeof(SPF_sem_deklaration_t));
-    erg->basis = spf_sem_knoten(speicher, syn_knoten->basis, art);
+    erg->basis = spf_sem_knoten(speicher, syn_knoten, art);
     erg->deklaration = NULL;
     erg->datentyp = datentyp;
     erg->symbole = symbole;
@@ -157,7 +186,7 @@ spf_sem_deklaration(BIS_speicher_t* speicher, SPF_syn_deklaration_t* syn_knoten,
 }
 
 SPF_sem_deklaration_t*
-spf_sem_deklaration_routine(BIS_speicher_t* speicher, SPF_syn_deklaration_t* syn_knoten, BIS_Feld(SPF_sem_symbol_t*) symbole, struct SPF_sem_datentyp_t* datentyp, SPF_sem_anweisung_t* rumpf)
+spf_sem_deklaration_routine(BIS_speicher_t* speicher, SPF_syn_knoten_t* syn_knoten, BIS_Feld(SPF_sem_symbol_t*) symbole, struct SPF_sem_datentyp_t* datentyp, SPF_sem_anweisung_t* rumpf)
 {
     SPF_sem_deklaration_t* erg = spf_sem_deklaration(speicher, syn_knoten, SPF_SYN_KNOTEN_DEKLARATION_ROUTINE, symbole, datentyp, NULL);
 
@@ -167,7 +196,7 @@ spf_sem_deklaration_routine(BIS_speicher_t* speicher, SPF_syn_deklaration_t* syn
 }
 
 SPF_sem_deklaration_t*
-spf_sem_deklaration_option(BIS_speicher_t* speicher, SPF_syn_deklaration_t* syn_knoten, BIS_Feld(SPF_sem_symbol_t*) symbole, struct SPF_sem_datentyp_t* datentyp)
+spf_sem_deklaration_option(BIS_speicher_t* speicher, SPF_syn_knoten_t* syn_knoten, BIS_Feld(SPF_sem_symbol_t*) symbole, struct SPF_sem_datentyp_t* datentyp)
 {
     SPF_sem_deklaration_t* erg = spf_sem_deklaration(speicher, syn_knoten, SPF_SYN_KNOTEN_DEKLARATION_OPTION, symbole, datentyp, NULL);
 
@@ -175,7 +204,7 @@ spf_sem_deklaration_option(BIS_speicher_t* speicher, SPF_syn_deklaration_t* syn_
 }
 
 SPF_sem_deklaration_t*
-spf_sem_deklaration_schablone(BIS_speicher_t* speicher, SPF_syn_deklaration_t* syn_knoten, BIS_Feld(SPF_sem_symbol_t*) symbole, struct SPF_sem_datentyp_t* datentyp)
+spf_sem_deklaration_schablone(BIS_speicher_t* speicher, SPF_syn_knoten_t* syn_knoten, BIS_Feld(SPF_sem_symbol_t*) symbole, struct SPF_sem_datentyp_t* datentyp)
 {
     SPF_sem_deklaration_t* erg = spf_sem_deklaration(speicher, syn_knoten, SPF_SYN_KNOTEN_DEKLARATION_SCHABLONE, symbole, datentyp, NULL);
 
@@ -184,16 +213,16 @@ spf_sem_deklaration_schablone(BIS_speicher_t* speicher, SPF_syn_deklaration_t* s
 // }}}
 // anweisungen {{{
 SPF_sem_anweisung_t*
-spf_sem_anweisung(BIS_speicher_t* speicher, SPF_syn_anweisung_t* syn_knoten, g32 art)
+spf_sem_anweisung(BIS_speicher_t* speicher, SPF_syn_knoten_t* syn_knoten, g32 art)
 {
     SPF_sem_anweisung_t* erg = speicher->Anfordern(speicher, sizeof(SPF_sem_anweisung_t));
-    erg->basis = spf_sem_knoten(speicher, syn_knoten->basis, art);;
+    erg->basis = spf_sem_knoten(speicher, syn_knoten, art);;
 
     return erg;
 }
 
 SPF_sem_anweisung_t*
-spf_sem_anweisung_deklaration(BIS_speicher_t* speicher, SPF_syn_anweisung_t* syn_knoten, SPF_sem_deklaration_t* deklaration)
+spf_sem_anweisung_deklaration(BIS_speicher_t* speicher, SPF_syn_knoten_t* syn_knoten, SPF_sem_deklaration_t* deklaration)
 {
     SPF_sem_anweisung_t* erg = spf_sem_anweisung(speicher, syn_knoten, SPF_SYN_KNOTEN_ANWEISUNG_DEKLARATION);
 
@@ -203,7 +232,7 @@ spf_sem_anweisung_deklaration(BIS_speicher_t* speicher, SPF_syn_anweisung_t* syn
 }
 
 SPF_sem_anweisung_t*
-spf_sem_anweisung_ausdruck(BIS_speicher_t* speicher, SPF_syn_anweisung_t* syn_knoten, SPF_sem_ausdruck_t* ausdruck)
+spf_sem_anweisung_ausdruck(BIS_speicher_t* speicher, SPF_syn_knoten_t* syn_knoten, SPF_sem_ausdruck_t* ausdruck)
 {
     SPF_sem_anweisung_t* erg = spf_sem_anweisung(speicher, syn_knoten, SPF_SYN_KNOTEN_ANWEISUNG_AUSDRUCK);
 
@@ -213,7 +242,7 @@ spf_sem_anweisung_ausdruck(BIS_speicher_t* speicher, SPF_syn_anweisung_t* syn_kn
 }
 
 SPF_sem_anweisung_t*
-spf_sem_anweisung_block(BIS_speicher_t* speicher, SPF_syn_anweisung_t* syn_knoten, BIS_Feld(SPF_sem_anweisung_t*) anweisungen)
+spf_sem_anweisung_block(BIS_speicher_t* speicher, SPF_syn_knoten_t* syn_knoten, BIS_Feld(SPF_sem_anweisung_t*) anweisungen)
 {
     SPF_sem_anweisung_t* erg = spf_sem_anweisung(speicher, syn_knoten, SPF_SYN_KNOTEN_ANWEISUNG_BLOCK);
 
@@ -223,7 +252,7 @@ spf_sem_anweisung_block(BIS_speicher_t* speicher, SPF_syn_anweisung_t* syn_knote
 }
 
 SPF_sem_anweisung_t*
-spf_sem_anweisung_für(BIS_speicher_t* speicher, SPF_syn_anweisung_t* syn_knoten, SPF_sem_symbol_t* index, SPF_sem_ausdruck_t* bedingung, SPF_sem_anweisung_t* rumpf, BIS_text_t weiter_markierung, BIS_text_t raus_markierung)
+spf_sem_anweisung_für(BIS_speicher_t* speicher, SPF_syn_knoten_t* syn_knoten, SPF_sem_symbol_t* index, SPF_sem_ausdruck_t* bedingung, SPF_sem_anweisung_t* rumpf, BIS_text_t weiter_markierung, BIS_text_t raus_markierung)
 {
     SPF_sem_anweisung_t* erg = spf_sem_anweisung(speicher, syn_knoten, SPF_SYN_KNOTEN_ANWEISUNG_FÜR);
 
@@ -235,7 +264,7 @@ spf_sem_anweisung_für(BIS_speicher_t* speicher, SPF_syn_anweisung_t* syn_knoten
 }
 
 SPF_sem_anweisung_t*
-spf_sem_anweisung_res(BIS_speicher_t* speicher, SPF_syn_anweisung_t* syn_knoten, SPF_sem_ausdruck_t* ausdruck)
+spf_sem_anweisung_res(BIS_speicher_t* speicher, SPF_syn_knoten_t* syn_knoten, SPF_sem_ausdruck_t* ausdruck)
 {
     SPF_sem_anweisung_t* erg = spf_sem_anweisung(speicher, syn_knoten, SPF_SYN_KNOTEN_ANWEISUNG_RES);
 
@@ -245,7 +274,7 @@ spf_sem_anweisung_res(BIS_speicher_t* speicher, SPF_syn_anweisung_t* syn_knoten,
 }
 
 SPF_sem_anweisung_t*
-spf_sem_anweisung_wenn(BIS_speicher_t* speicher, SPF_syn_anweisung_t* syn_knoten, SPF_sem_ausdruck_t* bedingung, SPF_sem_anweisung_t* rumpf, SPF_sem_anweisung_t* alternative)
+spf_sem_anweisung_wenn(BIS_speicher_t* speicher, SPF_syn_knoten_t* syn_knoten, SPF_sem_ausdruck_t* bedingung, SPF_sem_anweisung_t* rumpf, SPF_sem_anweisung_t* alternative)
 {
     SPF_sem_anweisung_t* erg = spf_sem_anweisung(speicher, syn_knoten, SPF_SYN_KNOTEN_ANWEISUNG_WENN);
 
@@ -257,7 +286,7 @@ spf_sem_anweisung_wenn(BIS_speicher_t* speicher, SPF_syn_anweisung_t* syn_knoten
 }
 
 SPF_sem_anweisung_t*
-spf_sem_anweisung_sprung(BIS_speicher_t* speicher, SPF_syn_anweisung_t* syn_knoten, BIS_text_t markierung)
+spf_sem_anweisung_sprung(BIS_speicher_t* speicher, SPF_syn_knoten_t* syn_knoten, BIS_text_t markierung)
 {
     SPF_sem_anweisung_t* erg = spf_sem_anweisung(speicher, syn_knoten, SPF_SYN_KNOTEN_ANWEISUNG_SPRUNG);
 
@@ -267,7 +296,7 @@ spf_sem_anweisung_sprung(BIS_speicher_t* speicher, SPF_syn_anweisung_t* syn_knot
 }
 
 SPF_sem_anweisung_t*
-spf_sem_anweisung_markierung(BIS_speicher_t* speicher, SPF_syn_anweisung_t* syn_knoten, BIS_text_t markierung)
+spf_sem_anweisung_markierung(BIS_speicher_t* speicher, SPF_syn_knoten_t* syn_knoten, BIS_text_t markierung)
 {
     SPF_sem_anweisung_t* erg = spf_sem_anweisung(speicher, syn_knoten, SPF_SYN_KNOTEN_ANWEISUNG_MARKIERUNG);
 
@@ -277,7 +306,7 @@ spf_sem_anweisung_markierung(BIS_speicher_t* speicher, SPF_syn_anweisung_t* syn_
 }
 
 SPF_sem_anweisung_t*
-spf_sem_anweisung_solange(BIS_speicher_t* speicher, SPF_syn_anweisung_t* syn_knoten, SPF_sem_ausdruck_t* bedingung, SPF_sem_anweisung_t* rumpf, BIS_text_t weiter_markierung, BIS_text_t raus_markierung)
+spf_sem_anweisung_solange(BIS_speicher_t* speicher, SPF_syn_knoten_t* syn_knoten, SPF_sem_ausdruck_t* bedingung, SPF_sem_anweisung_t* rumpf, BIS_text_t weiter_markierung, BIS_text_t raus_markierung)
 {
     SPF_sem_anweisung_t* erg = spf_sem_anweisung(speicher, syn_knoten, SPF_SYN_KNOTEN_ANWEISUNG_SOLANGE);
 
@@ -290,7 +319,7 @@ spf_sem_anweisung_solange(BIS_speicher_t* speicher, SPF_syn_anweisung_t* syn_kno
 }
 
 SPF_sem_anweisung_t*
-spf_sem_anweisung_weiche(BIS_speicher_t* speicher, SPF_syn_anweisung_t* syn_knoten, SPF_sem_ausdruck_t* ausdruck, BIS_Feld(SPF_bestimmtes_muster_t*) muster)
+spf_sem_anweisung_weiche(BIS_speicher_t* speicher, SPF_syn_knoten_t* syn_knoten, SPF_sem_ausdruck_t* ausdruck, BIS_Feld(SPF_bestimmtes_muster_t*) muster)
 {
     SPF_sem_anweisung_t* erg = spf_sem_anweisung(speicher, syn_knoten, SPF_SYN_KNOTEN_ANWEISUNG_WEICHE);
 
@@ -301,7 +330,7 @@ spf_sem_anweisung_weiche(BIS_speicher_t* speicher, SPF_syn_anweisung_t* syn_knot
 }
 
 SPF_sem_anweisung_t*
-spf_sem_anweisung_zuweisung(BIS_speicher_t* speicher, SPF_syn_anweisung_t* syn_knoten, SPF_glied_t* op, SPF_sem_ausdruck_t* links, SPF_sem_ausdruck_t* rechts)
+spf_sem_anweisung_zuweisung(BIS_speicher_t* speicher, SPF_syn_knoten_t* syn_knoten, SPF_glied_t* op, SPF_sem_ausdruck_t* links, SPF_sem_ausdruck_t* rechts)
 {
     SPF_sem_anweisung_t* erg = spf_sem_anweisung(speicher, syn_knoten, SPF_SYN_KNOTEN_ANWEISUNG_ZUWEISUNG);
 
@@ -313,7 +342,7 @@ spf_sem_anweisung_zuweisung(BIS_speicher_t* speicher, SPF_syn_anweisung_t* syn_k
 }
 
 SPF_sem_anweisung_t*
-spf_sem_anweisung_final(BIS_speicher_t* speicher, SPF_syn_anweisung_t* syn_knoten, SPF_sem_anweisung_t* anweisung)
+spf_sem_anweisung_final(BIS_speicher_t* speicher, SPF_syn_knoten_t* syn_knoten, SPF_sem_anweisung_t* anweisung)
 {
     SPF_sem_anweisung_t* erg = spf_sem_anweisung(speicher, syn_knoten, SPF_SYN_KNOTEN_ANWEISUNG_FINAL);
 

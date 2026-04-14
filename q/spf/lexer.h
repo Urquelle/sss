@@ -23,7 +23,7 @@ SPF_zeichen_t spf_lexer_nächstes_zeichen(SPF_lexer_t* lexer, g16 versatz /* = 0
 SPF_zeichen_t spf_lexer_weiter(SPF_lexer_t* lexer, g32 anzahl /* = 1*/);
 void spf_lexer_leerzeichen_einlesen(SPF_lexer_t* lexer);
 
-void spf_lexer_glied_einlesen(BIS_speicher_t* speicher, SPF_lexer_t* lexer, BIS_Feld(SPF_glied_t)* glieder, SPF_zeichen_t z);
+w32 spf_lexer_glied_einlesen(BIS_speicher_t* speicher, SPF_lexer_t* lexer, BIS_Feld(SPF_glied_t)* glieder, SPF_zeichen_t z);
 void spf_lexer_einfaches_glied_einlesen(BIS_speicher_t* speicher, SPF_lexer_t* lexer, BIS_Feld(SPF_glied_t)* glieder, g32 art, SPF_zeichen_t anfang);
 void spf_lexer_punkt_einlesen(BIS_speicher_t* speicher, SPF_lexer_t* lexer, BIS_Feld(SPF_glied_t)* glieder, SPF_zeichen_t anfang);
 void spf_lexer_balken_einlesen(BIS_speicher_t* speicher, SPF_lexer_t* lexer, BIS_Feld(SPF_glied_t)* glieder, SPF_zeichen_t anfang);

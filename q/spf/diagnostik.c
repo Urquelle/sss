@@ -38,62 +38,71 @@ spf_diagnostik_hat_meldungen(SPF_diagnostik_t diagnostik)
 }
 
 void
-spf_diagnostik_melden(BIS_speicher_t* speicher, SPF_diagnostik_t* diagnostik, SPF_meldung_t *meldung)
+spf_diagnostik_melden(BIS_speicher_t* speicher, SPF_diagnostik_t* diagnostik,
+    SPF_meldung_t *meldung)
 {
     bis_feld_zgr_hinzufügen(speicher, &diagnostik->meldungen, meldung);
 }
 
 void
-spf_diagnostik_melden_fehler(BIS_speicher_t* speicher, SPF_diagnostik_t* diagnostik, SPF_spanne_t spanne, SPF_fehler_t* fehler)
+spf_diagnostik_melden_fehler(BIS_speicher_t* speicher, SPF_diagnostik_t* diagnostik,
+    SPF_spanne_t spanne, SPF_fehler_t* fehler)
 {
     SPF_meldung_t* meldung = spf_meldung(speicher, spanne, fehler);
     bis_feld_zgr_hinzufügen(speicher, &diagnostik->meldungen, meldung);
 }
 
 void
-spf_diagnostik_melden_fehler_ungültiger_ausdruck(BIS_speicher_t* speicher, SPF_diagnostik_t* diagnostik, SPF_spanne_t spanne, struct SPF_syn_ausdruck_t* ausdruck)
+spf_diagnostik_melden_fehler_ungültiger_ausdruck(BIS_speicher_t* speicher,
+    SPF_diagnostik_t* diagnostik, SPF_spanne_t spanne, struct SPF_syn_knoten_t* ausdruck)
 {
     SPF_fehler_t* fehler = spf_fehler(speicher, bis_text("ungültiger ausdruck"));
     bis_feld_zgr_hinzufügen(speicher, &diagnostik->meldungen, fehler);
 }
 
 void
-spf_diagnostik_melden_fehler_bezeichner(BIS_speicher_t* speicher, SPF_diagnostik_t* diagnostik, SPF_spanne_t spanne, BIS_text_t bezeichner)
+spf_diagnostik_melden_fehler_bezeichner(BIS_speicher_t* speicher, SPF_diagnostik_t* diagnostik,
+    SPF_spanne_t spanne, BIS_text_t bezeichner)
 {
     SPF_fehler_t* fehler = spf_fehler(speicher, bis_text("bezeichner bereits vorhanden."));
     spf_diagnostik_melden_fehler(speicher, diagnostik, spanne, fehler);
 }
 
 void
-spf_diagnostik_melden_fehler_datentypen_inkompatibel(BIS_speicher_t* speicher, SPF_diagnostik_t* diagnostik, SPF_spanne_t spanne, struct SPF_sem_datentyp_t* dt1, struct SPF_sem_datentyp_t* dt2)
+spf_diagnostik_melden_fehler_datentypen_inkompatibel(BIS_speicher_t* speicher, SPF_diagnostik_t* diagnostik,
+    SPF_spanne_t spanne, struct SPF_sem_datentyp_t* dt1, struct SPF_sem_datentyp_t* dt2)
 {
     SPF_fehler_t* fehler = spf_fehler(speicher, bis_text("datentypen sind nicht kompatibel."));
     spf_diagnostik_melden_fehler(speicher, diagnostik, spanne, fehler);
 }
 
 void
-spf_diagnostik_melden_fehler_unbekannte_deklaration(BIS_speicher_t* speicher, SPF_diagnostik_t* diagnostik, SPF_spanne_t spanne, struct SPF_syn_deklaration_t* deklaration)
+spf_diagnostik_melden_fehler_unbekannte_deklaration(BIS_speicher_t* speicher, SPF_diagnostik_t* diagnostik,
+    SPF_spanne_t spanne, struct SPF_syn_knoten_t* deklaration)
 {
     SPF_fehler_t* fehler = spf_fehler(speicher, bis_text("unbekannte deklaration."));
     spf_diagnostik_melden_fehler(speicher, diagnostik, spanne, fehler);
 }
 
 void
-spf_diagnostik_melden_fehler_unbekannter_ausdruck(BIS_speicher_t* speicher, SPF_diagnostik_t* diagnostik, SPF_spanne_t spanne, struct SPF_syn_ausdruck_t* ausdruck)
+spf_diagnostik_melden_fehler_unbekannter_ausdruck(BIS_speicher_t* speicher, SPF_diagnostik_t* diagnostik,
+    SPF_spanne_t spanne, struct SPF_syn_knoten_t* ausdruck)
 {
     SPF_fehler_t* fehler = spf_fehler(speicher, bis_text("unbekannter ausdruck."));
     spf_diagnostik_melden_fehler(speicher, diagnostik, spanne, fehler);
 }
 
 void
-spf_diagnostik_melden_fehler_unbekannte_spezifizierung(BIS_speicher_t* speicher, SPF_diagnostik_t* diagnostik, SPF_spanne_t spanne, struct SPF_syn_spezifizierung_t* spezifizierung)
+spf_diagnostik_melden_fehler_unbekannte_spezifizierung(BIS_speicher_t* speicher, SPF_diagnostik_t* diagnostik,
+    SPF_spanne_t spanne, struct SPF_syn_knoten_t* spezifizierung)
 {
     SPF_fehler_t* fehler = spf_fehler(speicher, bis_text("unbekannte spezifizierung."));
     spf_diagnostik_melden_fehler(speicher, diagnostik, spanne, fehler);
 }
 
 void
-spf_diagnostik_melden_fehler_unbekannte_anweisung(BIS_speicher_t* speicher, SPF_diagnostik_t* diagnostik, SPF_spanne_t spanne, struct SPF_syn_anweisung_t* anweisung)
+spf_diagnostik_melden_fehler_unbekannte_anweisung(BIS_speicher_t* speicher, SPF_diagnostik_t* diagnostik,
+    SPF_spanne_t spanne, struct SPF_syn_knoten_t* anweisung)
 {
     SPF_fehler_t* fehler = spf_fehler(speicher, bis_text("unbekannte anweisung."));
     spf_diagnostik_melden_fehler(speicher, diagnostik, spanne, fehler);

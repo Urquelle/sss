@@ -3,6 +3,7 @@
 #include "bis/feld.c"
 #include "bis/paar.c"
 #include "bis/stapel.c"
+#include "bis/kette.c"
 #include "bis/text.c"
 #include "bis/wert.c"
 #include "bis/bs.c"
@@ -63,22 +64,23 @@ int main (int argc, char *argv[])
 
     if (dst_kmd_gesetzt(&kmd, "r") || dst_kmd_gesetzt(&kmd, "repl"))
     {
+        BIS_text_t quelle = bis_text("<repl>");
         while (!beenden)
         {
             fprintf(stdout, "\n>> ");
             fgets(repl_inhalt + inhalt_versatz, INHALT_GRÖSSE, stdin);
             inhalt_versatz = strlen(repl_inhalt) - 1;
 
-            SPF_lexer_t* lexer = spf_lexer(schöpfer.fspeicher, bis_text("<repl>"), bis_text(repl_inhalt));
+            SPF_lexer_t* lexer = spf_lexer(schöpfer.fspeicher, quelle, bis_text(repl_inhalt));
             BIS_Feld(SPF_glied_t*) glieder = spf_lexer_starten(&schöpfer, lexer, 0);
 
-            SPF_syntax_t* syntax = spf_syntax(schöpfer.fspeicher, glieder);
-            SPF_syn_asb_t asb = spf_syn_starten(&schöpfer, syntax, 0);
+            SPF_syntax_t* syntax = spf_syntax(&schöpfer, quelle, glieder);
+            SPF_syn_asb_t asb = spf_syn_starten(syntax, 0);
 
             g32 anzahl_anweisungen = bis_feld_anzahl(asb.anweisungen);
             for (g32 i = 0; i < anzahl_anweisungen; ++i)
             {
-                SPF_syn_anweisung_t* anweisung = bis_feld_zgr_element(asb.anweisungen, i);
+                SPF_syn_knoten_t* anweisung = bis_feld_zgr_element(asb.anweisungen, i);
                 spf_syn_anweisung_ausgeben(schöpfer.fspeicher, anweisung, 0, stdout);
             }
 
@@ -111,7 +113,7 @@ int main (int argc, char *argv[])
 
         BIS_text_t dateiname = bis_text(dst_kmd_freier_wert(&kmd, 0));
         BIS_datei_t datei;
-        if (!schöpfer.bs.datei_einlesen(dateiname, &datei))
+        if (!schöpfer.bs.DateiEinlesen(dateiname, &datei))
         {
             // fehler ausgaben
             exit(1);
@@ -120,8 +122,8 @@ int main (int argc, char *argv[])
         SPF_lexer_t* lexer = spf_lexer(schöpfer.pspeicher, dateiname, datei.inhalt);
         BIS_Feld(SPF_glied_t*) glieder = spf_lexer_starten(&schöpfer, lexer, 0);
 
-        SPF_syntax_t* syntax = spf_syntax(schöpfer.pspeicher, glieder);
-        SPF_syn_asb_t asb = spf_syn_starten(&schöpfer, syntax, 0);
+        SPF_syntax_t* syntax = spf_syntax(&schöpfer, dateiname, glieder);
+        SPF_syn_asb_t asb = spf_syn_starten(syntax, 0);
 
 #ifdef SSS_SYNTAX_ANALYSE
         fprintf(stdout, "Ausgabe des ASB:\n\n");

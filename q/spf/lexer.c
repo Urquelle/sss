@@ -45,25 +45,31 @@ spf_lexer_starten(SPF_schöpfer_t* schöpfer, SPF_lexer_t* lexer, g32 position)
     BIS_Feld(SPF_glied_t) erg = bis_feld_zgr(schöpfer->pspeicher, sizeof(SPF_glied_t));
 
     lexer->index = position;
+    spf_schöpfer_lexen_begonnen(schöpfer, lexer->quelle);
 
     for (;;)
     {
         spf_lexer_leerzeichen_einlesen(lexer);
         SPF_zeichen_t z = spf_lexer_nächstes_zeichen(lexer, 0);
-        spf_lexer_glied_einlesen(schöpfer->pspeicher, lexer, &erg, z);
+        if (!spf_lexer_glied_einlesen(schöpfer->pspeicher, lexer, &erg, z))
+        {
+            break;
+        }
     }
+
+    spf_schöpfer_lexen_beendet(schöpfer, lexer->quelle);
 
     return erg;
 }
 
-void
+w32
 spf_lexer_glied_einlesen(BIS_speicher_t* speicher, SPF_lexer_t* lexer, BIS_feld_t* glieder, SPF_zeichen_t z)
 {
     SPF_zeichen_t anfang = z;
     if (z.codepunkt == '\0')
     {
         spf_lexer_ende_einlesen(speicher, lexer, glieder, anfang);
-        return;
+        return 0;
     }
 
     else if (z.codepunkt == '@')
@@ -202,6 +208,8 @@ spf_lexer_glied_einlesen(BIS_speicher_t* speicher, SPF_lexer_t* lexer, BIS_feld_
     {
         spf_lexer_einfaches_glied_einlesen(speicher, lexer, glieder, SPF_GLIED_ILLEGAL, anfang);
     }
+
+    return 1;
 }
 
 void

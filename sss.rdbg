@@ -1,14 +1,18 @@
-// raddbg 0.9.20 project file
+// raddbg 0.9.24 project file
 
+recent_file: path: "t/syntax_prüfungen.c"
+recent_file: path: "q/spf/syntax.c"
+recent_file: path: "q/bis/text.c"
+recent_file: path: "t/lexer_prüfungen.c"
+recent_file: path: "t/qs.c"
+recent_file: path: "q/spf/lexer.c"
+recent_file: path: "q/spf/schöpfer.c"
+recent_file: path: "D:/os/obj/amd64fre/minkernel/crts/ucrt/src/appcrt/stdio/xmt/objfre/amd64/minkernel/crts/ucrt/src/appcrt/stdio/_file.cpp"
 recent_file: path: "t/feld_prüfungen.c"
 recent_file: path: "q/basis/text.c"
-recent_file: path: "D:/os/obj/amd64fre/minkernel/crts/ucrt/src/appcrt/stdio/xmt/objfre/amd64/minkernel/crts/ucrt/src/appcrt/stdio/_file.cpp"
-recent_file: path: "t/qs.c"
-recent_file: path: "t/syntax_prüfungen.c"
 recent_file: path: "q/kmp/syntax.c"
 recent_file: path: "q/kmp/asb.c"
 recent_file: path: "q/kmp/lexer.c"
-recent_file: path: "t/lexer_prüfungen.c"
 recent_file: path: "q/kmp/semantik.c"
 recent_file: path: "d/test_anweisung.sss"
 recent_file: path: "b/sss.c"
@@ -32,7 +36,23 @@ target:
 target:
 {
   executable: "e/qs.exe"
-  working_directory: "d/"
+  working_directory: d
   enabled: 1
   label: "Prüfungen"
 }
+debug_info:
+{
+  path: "C:/Entwicklung/c/sss/e/qs.pdb"
+  timestamp: 66212323985294
+}
+breakpoint:
+{
+  source_location: "t/syntax_prüfungen.c:444:1"
+  hit_count: 0
+}
+breakpoint:
+{
+  source_location: "t/syntax_prüfungen.c:769:1"
+  hit_count: 1
+}
+breakpoint: source_location: "t/syntax_prüfungen.c:354:1"

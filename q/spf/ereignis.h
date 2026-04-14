@@ -12,16 +12,16 @@ typedef struct SPF_ereignis_t SPF_ereignis_t;
 typedef struct SPF_ereignis_empfänger_t SPF_ereignis_empfänger_t;
 typedef struct SPF_ereignis_empfänger_liste_t SPF_ereignis_empfänger_liste_t;
 
-#define SPF_EREIGNIS_FN(Name) void (Name)(BIS_speicher_id ereignis)
-typedef SPF_EREIGNIS_FN(SPF_EreignisFn);
+#define SPF_EREIGNIS_VERARBEITEN_FN(Name) void (Name)(BIS_speicher_t* speicher, SPF_ereignis_t* ereignis)
+typedef SPF_EREIGNIS_VERARBEITEN_FN(SPF_EreignisVerarbeitenFn);
 
 enum
 {
     SPF_EREIGNIS_ART_UNBEKANNT                = 0,
-    SPF_EREIGNIS_ART_LEX_ANALYSE_GESTARTET    = 1,
+    SPF_EREIGNIS_ART_LEX_ANALYSE_BEGONNEN     = 1,
     SPF_EREIGNIS_ART_LEX_ANALYSE_BEENDET      = 2,
     SPF_EREIGNIS_ART_GLIED_ERSTELLT           = 3,
-    SPF_EREIGNIS_ART_SYNTAX_ANALYSE_GESTARTET = 4,
+    SPF_EREIGNIS_ART_SYNTAX_ANALYSE_BEGONNEN  = 4,
     SPF_EREIGNIS_ART_SYNTAX_ANALYSE_BEENDET   = 5,
     SPF_EREIGNIS_ART_SYNTAX_KNOTEN_ERSTELLT   = 6,
 };
@@ -48,15 +48,15 @@ struct SPF_ereignis_t
 struct SPF_ereignis_empfänger_t
 {
     BIS_text_t name;
-    SPF_EreignisFn* EreignisVerarbeiten;
+    SPF_EreignisVerarbeitenFn* EreignisVerarbeiten;
 };
 
 SPF_ereignis_t* spf_ereignis_erstellen(BIS_speicher_t* speicher);
 void spf_ereignis_init(SPF_ereignis_t* ereignis, n32 art, BIS_text_t quelle);
 
-SPF_ereignis_t* spf_ereignis_lex_analyse_gestartet(BIS_speicher_t* speicher, BIS_text_t quelle);
+SPF_ereignis_t* spf_ereignis_lex_analyse_begonnen(BIS_speicher_t* speicher, BIS_text_t quelle);
 SPF_ereignis_t* spf_ereignis_lex_analyse_beendet(BIS_speicher_t* speicher, BIS_text_t quelle);
-SPF_ereignis_t* spf_ereignis_syntax_analyse_gestartet(BIS_speicher_t* speicher, BIS_text_t quelle);
+SPF_ereignis_t* spf_ereignis_syntax_analyse_begonnen(BIS_speicher_t* speicher, BIS_text_t quelle);
 SPF_ereignis_t* spf_ereignis_syntax_analyse_beendet(BIS_speicher_t* speicher, BIS_text_t quelle);
 SPF_ereignis_t* spf_ereignis_glied_erstellt(BIS_speicher_t* speicher, BIS_text_t quelle, SPF_glied_t* glied);
 SPF_ereignis_t* spf_ereignis_syntax_knoten_erstellt(BIS_speicher_t* speicher, BIS_text_t quelle, SPF_syn_knoten_t* knoten);

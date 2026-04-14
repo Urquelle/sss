@@ -65,6 +65,7 @@ enum SPF_glied_art_e
 
 struct SPF_glied_t
 {
+    g64 id;
     SPF_glied_art_e art;
     SPF_spanne_t spanne;
     BIS_text_t text;
