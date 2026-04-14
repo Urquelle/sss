@@ -1,23 +1,23 @@
 #ifndef __MAKROS_H__
 #define __MAKROS_H__
 
-#include "basis/text.h"
+#include "bis/text.h"
 
 typedef struct Prüfung_Ergebnis Prüfung_Ergebnis;
 struct Prüfung_Ergebnis
 {
     int erfolg;
-    BSS_text_t quelle;
+    BIS_text_t quelle;
     int zeile;
-    BSS_text_t meldung;
+    BIS_text_t meldung;
 };
 
 Prüfung_Ergebnis
-prüfung_ergebnis_fehlschlag(char* quelle, int zeile, BSS_text_t meldung)
+prüfung_ergebnis_fehlschlag(char* quelle, int zeile, BIS_text_t meldung)
 {
     Prüfung_Ergebnis erg = {
         .erfolg = 0,
-        .quelle = bss_text(quelle),
+        .quelle = bis_text(quelle),
         .zeile = zeile,
         .meldung = meldung,
     };
@@ -30,9 +30,9 @@ prüfung_ergebnis_erfolg()
 {
     Prüfung_Ergebnis erg = {
         .erfolg = 1,
-        .quelle = bss_text(""),
+        .quelle = bis_text(""),
         .zeile = 0,
-        .meldung = bss_text("erfolg")
+        .meldung = bis_text("erfolg")
     };
 
     return erg;
@@ -40,12 +40,12 @@ prüfung_ergebnis_erfolg()
 
 #define SSS_ERFOLG 1
 
-#define ERG(I) ((KMP_glied_t*)bss_feld_zgr_element(erg, (I)))
+#define ERG(I) ((SPF_glied_t*)bis_feld_zgr_element(erg, (I)))
 
 #define TEST_ANNAHME(bedingung, meldung) \
     do { \
         if (!(bedingung)) { \
-            return prüfung_ergebnis_fehlschlag(__FILE__, __LINE__, bss_text(meldung)); \
+            return prüfung_ergebnis_fehlschlag(__FILE__, __LINE__, bis_text(meldung)); \
         } \
     } while (false)
 
@@ -59,14 +59,14 @@ prüfung_ergebnis_erfolg()
 #define TEST_ANNAHME_IST_NULL(bedingung, meldung) \
     do { \
         if ((bedingung) != NULL) { \
-            return prüfung_ergebnis_fehlschlag(__FILE__, __LINE__, bss_text(meldung)); \
+            return prüfung_ergebnis_fehlschlag(__FILE__, __LINE__, bis_text(meldung)); \
         } \
     } while (false)
 
 #define TEST_ANNAHME_IST_NICHT_NULL(bedingung, meldung) \
     do { \
         if ((bedingung) == NULL) { \
-            return prüfung_ergebnis_fehlschlag(__FILE__, __LINE__, bss_text(meldung)); \
+            return prüfung_ergebnis_fehlschlag(__FILE__, __LINE__, bis_text(meldung)); \
         } \
     } while (false)
 
@@ -75,7 +75,7 @@ prüfung_ergebnis_erfolg()
         if ((erwartet) != (erhalten)) { \
             char meldung_text[1024]; \
             sprintf_s(meldung_text, 1024, "%s: %d %s Erwartet %s, Erhalten: %s", __FILE__, __LINE__, (meldung), (erwartet), (erhalten)); \
-            return prüfung_ergebnis_fehlschlag(__FILE__, __LINE__, bss_text(meldung)); \
+            return prüfung_ergebnis_fehlschlag(__FILE__, __LINE__, bis_text(meldung)); \
         } \
     } while (false)
 
@@ -84,7 +84,7 @@ prüfung_ergebnis_erfolg()
         if ((erwartet) != (erhalten)) { \
             char meldung_text[1024]; \
             sprintf_s(meldung_text, 1024, "%s: %d %s Erwartet %d, Erhalten: %ld", __FILE__, __LINE__, (meldung), (erwartet), (erhalten)); \
-            return prüfung_ergebnis_fehlschlag(__FILE__, __LINE__, bss_text(meldung)); \
+            return prüfung_ergebnis_fehlschlag(__FILE__, __LINE__, bis_text(meldung)); \
         } \
     } while (false)
 
@@ -93,7 +93,7 @@ prüfung_ergebnis_erfolg()
         if ((erwartet) == (erhalten)) { \
             char meldung_text[1024]; \
             sprintf_s(meldung_text, 1024, "%s: %d %s Erwartet %d, Erhalten: %d", __FILE__, __LINE__, (meldung), (erwartet), (erhalten)); \
-            return prüfung_ergebnis_fehlschlag(__FILE__, __LINE__, bss_text(meldung)); \
+            return prüfung_ergebnis_fehlschlag(__FILE__, __LINE__, bis_text(meldung)); \
         } \
     } while (false)
 
@@ -111,25 +111,25 @@ prüfung_ergebnis_erfolg()
         if ((erwartet) == (erhalten)) { \
             char meldung_text[1024]; \
             sprintf_s(meldung_text, 1024, "%s: %d %s Erwartet %s, Erhalten: %s", __FILE__, __LINE__, (meldung), (erwartet != NULL) ? (#erwartet) : "NULL", (erhalten) != NULL ? (#erhalten) : "NULL"); \
-            return prüfung_ergebnis_fehlschlag(__FILE__, __LINE__, bss_text(meldung)); \
+            return prüfung_ergebnis_fehlschlag(__FILE__, __LINE__, bis_text(meldung)); \
         } \
     } while (false)
 
 #define TEST_ANNAHME_TXTGL(erwartet, erhalten, meldung) \
     do { \
-        if (!bss_text_ist_gleich(bss_text(erwartet), bss_text(erhalten))) {\
+        if (!bis_text_ist_gleich(bis_text(erwartet), bis_text(erhalten))) {\
             char meldung_text[1024]; \
             sprintf_s(meldung_text, 1024, "%s: %d %s Erwartet %s, Erhalten: %s", __FILE__, __LINE__, (meldung), (erwartet), (erhalten)); \
-            return prüfung_ergebnis_fehlschlag(__FILE__, __LINE__, bss_text(meldung)); \
+            return prüfung_ergebnis_fehlschlag(__FILE__, __LINE__, bis_text(meldung)); \
         } \
     } while (false)
 
 #define TEST_ANNAHME_TXT_UNGL(erwartet, erhalten, meldung) \
     do { \
-        if (bss_text_ist_gleich(bss_text(erwartet), bss_text(erhalten))) {\
+        if (bis_text_ist_gleich(bis_text(erwartet), bis_text(erhalten))) {\
             char meldung_text[1024]; \
             sprintf_s(meldung_text, 1024, "%s: %d %s Erwartet %s, Erhalten: %s", __FILE__, __LINE__, (meldung), (erwartet), (erhalten)); \
-            return prüfung_ergebnis_fehlschlag(__FILE__, __LINE__, bss_text(meldung)); \
+            return prüfung_ergebnis_fehlschlag(__FILE__, __LINE__, bis_text(meldung)); \
         } \
     } while (false)
 

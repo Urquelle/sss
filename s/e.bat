@@ -1,9 +1,8 @@
+@echo off
 rem * skript ist für die microsoft entwickler konsole *
 
-@echo off
-
 set PN=sss
-set PP=C:\Users\serge\OneDrive\Entwicklung\c\%PN%
+set PP=C:\Entwicklung\c\%PN%
 set E=%PP%\e
 
 set CC=cl

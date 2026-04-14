@@ -1,13 +1,13 @@
 #ifndef __QS_FELD_PRÜFER_H__
 #define __QS_FELD_PRÜFER_H__
 
-#include "basis/speicher.h"
+#include "bis/speicher.h"
 #include "makros.h"
 
 #include <stdio.h>
 
 typedef struct Feld_Prüfer Feld_Prüfer;
-typedef Prüfung_Ergebnis (Feld_Prüfung)(BSS_speicher_t* speicher, Feld_Prüfer* prüfer);
+typedef Prüfung_Ergebnis (Feld_Prüfung)(BIS_speicher_t* speicher, Feld_Prüfer* prüfer);
 typedef struct Test_Daten Test_Daten;
 
 struct Feld_Prüfer
@@ -19,19 +19,19 @@ struct Feld_Prüfer
 struct Test_Daten
 {
     g32 art;
-    BSS_text_t name;
+    BIS_text_t name;
     void* zgr;
 };
 
-Test_Daten test_daten(g32 art, BSS_text_t name, void* zgr);
+Test_Daten test_daten(g32 art, BIS_text_t name, void* zgr);
 
 Feld_Prüfer feld_prüfer(void);
-void feld_prüfer_prüfung_ausführen(BSS_speicher_t* speicher, Feld_Prüfer* prüfer, BSS_text_t name, Feld_Prüfung* prüfung, FILE* ausgabe);
+void feld_prüfer_prüfung_ausführen(BIS_speicher_t* speicher, Feld_Prüfer* prüfer, BIS_text_t name, Feld_Prüfung* prüfung, FILE* ausgabe);
 
-Prüfung_Ergebnis feld_prüfer_g32_element_hinzufügen_prüfen(BSS_speicher_t* speicher, Feld_Prüfer* prüfer);
-Prüfung_Ergebnis feld_prüfer_zgr_element_hinzufügen_prüfen(BSS_speicher_t* speicher, Feld_Prüfer* prüfer);
+Prüfung_Ergebnis feld_prüfer_g32_element_hinzufügen_prüfen(BIS_speicher_t* speicher, Feld_Prüfer* prüfer);
+Prüfung_Ergebnis feld_prüfer_zgr_element_hinzufügen_prüfen(BIS_speicher_t* speicher, Feld_Prüfer* prüfer);
 
-void feld_prüfer_alle_prüfungen_ausführen(BSS_speicher_t* speicher, Feld_Prüfer* prüfer, FILE* ausgabe);
+void feld_prüfer_alle_prüfungen_ausführen(BIS_speicher_t* speicher, Feld_Prüfer* prüfer, FILE* ausgabe);
 
 #endif
 

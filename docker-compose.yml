@@ -1,0 +1,12 @@
+services:
+  sss:
+    image: sratke/sss:v0.1
+    container_name: sratke/sss
+    build:
+      context: .
+      dockerfile: Dockerfile
+    working_dir: /entwicklung
+    stdin_open: true
+    tty: true
+    volumes:
+      - ${PWD}\e:/q

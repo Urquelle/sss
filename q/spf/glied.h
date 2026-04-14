@@ -1,0 +1,92 @@
+#ifndef __SPF_GLIED_H__
+#define __SPF_GLIED_H__
+
+#include "bis/definitionen.h"
+#include "bis/text.h"
+#include "spf/spanne.h"
+
+typedef enum   SPF_glied_art_e SPF_glied_art_e;
+typedef struct SPF_glied_t     SPF_glied_t;
+
+#define Glied_Art \
+    X(SPF_GLIED_ENDE,               0, "<EOF>") \
+    X(SPF_GLIED_GANZZAHL,           1, "Ganzzahl") \
+    X(SPF_GLIED_DEZIMALZAHL,        2, "Dezimalzahl") \
+    X(SPF_GLIED_BEZEICHNER,         3, "Bezeichner") \
+    X(SPF_GLIED_TEXT,               4, "Text") \
+    X(SPF_GLIED_RKLAMMER_AUF,       5, "Runde Klammer auf") \
+    X(SPF_GLIED_RKLAMMER_ZU,        6, "Runde Klammer zu") \
+    X(SPF_GLIED_EKLAMMER_AUF,       7, "Eckige Klammer auf") \
+    X(SPF_GLIED_EKLAMMER_ZU,        8, "Eckige Klammer zu") \
+    X(SPF_GLIED_GKLAMMER_AUF,       9, "Geschweifte Klammer auf") \
+    X(SPF_GLIED_GKLAMMER_ZU,       10, "Geschweifte Klammer zu") \
+    X(SPF_GLIED_KLAMMERAFFE,       11, "Klammeraffe") \
+    X(SPF_GLIED_PUNKT,             12, "Punkt") \
+    X(SPF_GLIED_KOMMA,             13, "Komma") \
+    X(SPF_GLIED_STRICHPUNKT,       14, "Strichpunkt") \
+    X(SPF_GLIED_DOPPELPUNKT,       15, "Doppelpunkt") \
+    X(SPF_GLIED_PLUS,              16, "Plus") \
+    X(SPF_GLIED_MINUS,             17, "Minus") \
+    X(SPF_GLIED_STERN,             18, "Stern") \
+    X(SPF_GLIED_PISA,              19, "Pisa") \
+    X(SPF_GLIED_RAUTE,             20, "Raute") \
+    X(SPF_GLIED_AUSRUFEZEICHEN,    21, "Ausrufezeichen") \
+    X(SPF_GLIED_PROZENT,           22, "Prozent") \
+    X(SPF_GLIED_KAUFMANNSUND,      23, "Kaufmannsund") \
+    X(SPF_GLIED_PFEIL,             24, "Pfeil") \
+    X(SPF_GLIED_TILDE,             25, "Tilde") \
+    X(SPF_GLIED_BALKEN,            26, "Balken") \
+    X(SPF_GLIED_FOLGERUNG,         27, "Folgerung") \
+    X(SPF_GLIED_DREIECK_RECHTS,    28, "Dreieck Rechts") \
+    X(SPF_GLIED_DREIECK_LINKS,     29, "Dreieck Links") \
+    \
+    X(SPF_GLIED_KLEINER,           30, "Kleiner") \
+    X(SPF_GLIED_KLEINER_GLEICH,    31, "Kleinergleich") \
+    X(SPF_GLIED_GLEICH,            32, "Gleich") \
+    X(SPF_GLIED_UNGLEICH,          33, "Ungleich") \
+    X(SPF_GLIED_GRÖẞER_GLEICH,     34, "Größergleich") \
+    X(SPF_GLIED_GRÖẞER,            35, "Größer") \
+    \
+    X(SPF_GLIED_PUNKT_PUNKT,       40, "PunktPunkt") \
+    \
+    X(SPF_GLIED_ZUWEISUNG,         50, "Zuweisung") \
+    X(SPF_GLIED_ZUWEISUNG_PLUS,    51, "Zuweisung Plus") \
+    X(SPF_GLIED_ZUWEISUNG_MINUS,   52, "Zuweisung Minus") \
+    X(SPF_GLIED_ZUWEISUNG_STERN,   53, "Zuweisung Stern") \
+    X(SPF_GLIED_ZUWEISUNG_PISA,    54, "Zuweisung Pisa") \
+    X(SPF_GLIED_ZUWEISUNG_PROZENT, 55, "Zuweisung Prozent") \
+    X(SPF_GLIED_ILLEGAL,           100, "Illegal")
+enum SPF_glied_art_e
+{
+#define X(N, W, ...) N = W,
+    Glied_Art
+#undef X
+};
+
+struct SPF_glied_t
+{
+    SPF_glied_art_e art;
+    SPF_spanne_t spanne;
+    BIS_text_t text;
+
+    union {
+        struct {
+            g32 basis;
+            g32 wert;
+        } gz;
+
+        struct {
+            d32 wert;
+        } dz;
+    };
+};
+
+SPF_glied_t spf_glied(BIS_speicher_t* speicher, g32 art, SPF_spanne_t spanne);
+SPF_glied_t spf_glied_bezeichner(BIS_speicher_t* speicher, SPF_spanne_t spanne);
+SPF_glied_t spf_glied_ganzzahl(BIS_speicher_t* speicher, SPF_spanne_t spanne, g32 zahl, g32 basis);
+SPF_glied_t spf_glied_dezimalzahl(BIS_speicher_t* speicher, SPF_spanne_t spanne, d32 wert);
+
+void spf_glied_ausgeben(SPF_glied_t glied, FILE* ausgabe);
+
+#endif
+

@@ -1,14 +1,15 @@
-#include "basis/speicher.h"
-#include "basis/text.h"
-#include "basis/feld.h"
-#include "kmp/glied.h"
+#include "bis/speicher.h"
+#include "bis/text.h"
+#include "bis/feld.h"
+#include "spf/glied.h"
+#include "spf/schöpfer.h"
 
 #include "makros.h"
 
 #include <stdio.h>
 
 typedef struct Lexer_Prüfer Lexer_Prüfer;
-typedef Prüfung_Ergebnis (Lexer_Prüfung)(BSS_speicher_t* speicher, Lexer_Prüfer* lp);
+typedef Prüfung_Ergebnis (Lexer_Prüfung)(SPF_schöpfer_t* schöpfer, Lexer_Prüfer* lp);
 
 struct Lexer_Prüfer
 {
@@ -17,16 +18,17 @@ struct Lexer_Prüfer
 };
 
 Lexer_Prüfer lexer_prüfer(void);
-BSS_Feld(KMP_glied_t) lexer_prüfer_lex(BSS_speicher_t* speicher, Lexer_Prüfer* lp, BSS_text_t eingabe);
-void lexer_prüfer_aufräumen(Lexer_Prüfer* lp, BSS_Feld(KMP_glied_t)* erg);
-void lexer_prüfer_ausführen(BSS_speicher_t* speicher, Lexer_Prüfer* prüfer, BSS_text_t name, Lexer_Prüfung* prüfung, FILE* ausgabe);
+BIS_Feld(SPF_glied_t) lexer_prüfer_lex(SPF_schöpfer_t* schöpfer, Lexer_Prüfer* lp, BIS_text_t eingabe);
+void lexer_prüfer_aufräumen(Lexer_Prüfer* lp, BIS_Feld(SPF_glied_t)* erg);
+void lexer_prüfer_ausführen(SPF_schöpfer_t* schöpfer, Lexer_Prüfer* prüfer, BIS_text_t name, Lexer_Prüfung* prüfung, FILE* ausgabe);
 
-Prüfung_Ergebnis lexer_prüfer_einfache_glieder_prüfen(BSS_speicher_t* speicher, Lexer_Prüfer* lp);
-Prüfung_Ergebnis lexer_prüfer_zusammengesetzte_glieder_prüfen(BSS_speicher_t* speicher, Lexer_Prüfer* lp);
-Prüfung_Ergebnis lexer_prüfer_nummern_prüfen(BSS_speicher_t* speicher, Lexer_Prüfer* lp);
-Prüfung_Ergebnis lexer_prüfer_bezeichner_prüfen(BSS_speicher_t* speicher, Lexer_Prüfer* lp);
-Prüfung_Ergebnis lexer_prüfer_text_prüfen(BSS_speicher_t* speicher, Lexer_Prüfer* lp);
-Prüfung_Ergebnis lexer_prüfer_kommentare_prüfen(BSS_speicher_t* speicher, Lexer_Prüfer* lp);
-Prüfung_Ergebnis lexer_prüfer_dateiende_prüfen(BSS_speicher_t* speicher, Lexer_Prüfer* lp);
-void lexer_prüfer_alle_prüfungen_ausführen(BSS_speicher_t* speicher, Lexer_Prüfer* prüfer, FILE* ausgabe);
+Prüfung_Ergebnis lexer_prüfer_einfache_glieder_prüfen(SPF_schöpfer_t* schöpfer, Lexer_Prüfer* lp);
+Prüfung_Ergebnis lexer_prüfer_zusammengesetzte_glieder_prüfen(SPF_schöpfer_t* schöpfer, Lexer_Prüfer* lp);
+Prüfung_Ergebnis lexer_prüfer_nummern_prüfen(SPF_schöpfer_t* schöpfer, Lexer_Prüfer* lp);
+Prüfung_Ergebnis lexer_prüfer_bezeichner_prüfen(SPF_schöpfer_t* schöpfer, Lexer_Prüfer* lp);
+Prüfung_Ergebnis lexer_prüfer_text_prüfen(SPF_schöpfer_t* schöpfer, Lexer_Prüfer* lp);
+Prüfung_Ergebnis lexer_prüfer_kommentare_prüfen(SPF_schöpfer_t* schöpfer, Lexer_Prüfer* lp);
+Prüfung_Ergebnis lexer_prüfer_dateiende_prüfen(SPF_schöpfer_t* schöpfer, Lexer_Prüfer* lp);
+
+void lexer_prüfer_alle_prüfungen_ausführen(SPF_schöpfer_t* schöpfer, Lexer_Prüfer* prüfer, FILE* ausgabe);
 

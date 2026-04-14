@@ -2,11 +2,11 @@
 
 #include "makros.h"
 
-#include "basis/definitionen.h"
-#include "basis/feld.h"
+#include "bis/definitionen.h"
+#include "bis/feld.h"
 
 Test_Daten
-test_daten(g32 art, BSS_text_t name, void* zgr)
+test_daten(g32 art, BIS_text_t name, void* zgr)
 {
     Test_Daten erg = {
         .art = art,
@@ -29,7 +29,7 @@ feld_prüfer(void)
 }
 
 void
-feld_prüfer_prüfung_ausführen(BSS_speicher_t* speicher, Feld_Prüfer* prüfer, BSS_text_t name, Feld_Prüfung* prüfung, FILE* ausgabe)
+feld_prüfer_prüfung_ausführen(BIS_speicher_t* speicher, Feld_Prüfer* prüfer, BIS_text_t name, Feld_Prüfung* prüfung, FILE* ausgabe)
 {
     prüfer->prüfungen_ausgeführt += 1;
     fprintf(ausgabe, "Prüfung läuft: %.*s ... ", (int)name.größe, name.daten);
@@ -45,28 +45,28 @@ feld_prüfer_prüfung_ausführen(BSS_speicher_t* speicher, Feld_Prüfer* prüfer
 }
 
 Prüfung_Ergebnis
-feld_prüfer_g32_element_hinzufügen_prüfen(BSS_speicher_t *speicher, Feld_Prüfer *prüfer)
+feld_prüfer_g32_element_hinzufügen_prüfen(BIS_speicher_t *speicher, Feld_Prüfer *prüfer)
 {
-    BSS_Feld(g32) feld = bss_feld_g32(speicher);
+    BIS_Feld(g32) feld = bis_feld_g32(speicher);
 
     TEST_ANNAHME_GL_G32(0, feld.anzahl, "Falsche Anzahl der Elemente");
     TEST_ANNAHME_GL_G32(1, feld.anzahl_blöcke, "Falsche Anzahl der Blöcke");
     TEST_ANNAHME_IST_NICHT_NULL(feld.anfang, "anfang darf nicht NULL sein");
 
-    bss_feld_g32_hinzufügen(speicher, &feld, 11);
-    bss_feld_g32_hinzufügen(speicher, &feld, 12);
-    bss_feld_g32_hinzufügen(speicher, &feld, 13);
-    bss_feld_g32_hinzufügen(speicher, &feld, 14);
-    bss_feld_g32_hinzufügen(speicher, &feld, 15);
+    bis_feld_g32_hinzufügen(speicher, &feld, 11);
+    bis_feld_g32_hinzufügen(speicher, &feld, 12);
+    bis_feld_g32_hinzufügen(speicher, &feld, 13);
+    bis_feld_g32_hinzufügen(speicher, &feld, 14);
+    bis_feld_g32_hinzufügen(speicher, &feld, 15);
 
     TEST_ANNAHME_GL_G32(5, feld.anzahl, "Falsche Anzahl der Elemente");
     TEST_ANNAHME_GL_G32(1, feld.anzahl_blöcke, "Falsche Anzahl der Blöcke");
 
-    g32 e1 = bss_feld_g32_element(feld, 0);
-    g32 e2 = bss_feld_g32_element(feld, 1);
-    g32 e3 = bss_feld_g32_element(feld, 2);
-    g32 e4 = bss_feld_g32_element(feld, 3);
-    g32 e5 = bss_feld_g32_element(feld, 4);
+    g32 e1 = bis_feld_g32_element(feld, 0);
+    g32 e2 = bis_feld_g32_element(feld, 1);
+    g32 e3 = bis_feld_g32_element(feld, 2);
+    g32 e4 = bis_feld_g32_element(feld, 3);
+    g32 e5 = bis_feld_g32_element(feld, 4);
 
     TEST_ANNAHME_GL_G32(11, e1, "Falscher Wert des Elements");
     TEST_ANNAHME_GL_G32(12, e2, "Falscher Wert des Elements");
@@ -78,28 +78,28 @@ feld_prüfer_g32_element_hinzufügen_prüfen(BSS_speicher_t *speicher, Feld_Prü
 }
 
 Prüfung_Ergebnis
-feld_prüfer_zgr_element_hinzufügen_prüfen(BSS_speicher_t *speicher, Feld_Prüfer *prüfer)
+feld_prüfer_zgr_element_hinzufügen_prüfen(BIS_speicher_t *speicher, Feld_Prüfer *prüfer)
 {
-    BSS_Feld(Test_Daten) feld = bss_feld_zgr(speicher, sizeof(Test_Daten));
+    BIS_Feld(Test_Daten) feld = bis_feld_zgr(speicher, sizeof(Test_Daten));
 
     TEST_ANNAHME_GL_G32(0, feld.anzahl, "Falsche Anzahl der Elemente");
     TEST_ANNAHME_GL_G32(1, feld.anzahl_blöcke, "Falsche Anzahl der Blöcke");
     TEST_ANNAHME_IST_NICHT_NULL(feld.anfang, "anfang darf nicht NULL sein");
 
-    Test_Daten td1 = test_daten(10, bss_text("element1"), NULL);
-    Test_Daten td2 = test_daten(200, bss_text("element2"), &td1);
-    Test_Daten td3 = test_daten(3000, bss_text("element3"), &td2);
+    Test_Daten td1 = test_daten(10, bis_text("element1"), NULL);
+    Test_Daten td2 = test_daten(200, bis_text("element2"), &td1);
+    Test_Daten td3 = test_daten(3000, bis_text("element3"), &td2);
 
-    bss_feld_zgr_hinzufügen(speicher, &feld, &td1);
-    bss_feld_zgr_hinzufügen(speicher, &feld, &td2);
-    bss_feld_zgr_hinzufügen(speicher, &feld, &td3);
+    bis_feld_zgr_hinzufügen(speicher, &feld, &td1);
+    bis_feld_zgr_hinzufügen(speicher, &feld, &td2);
+    bis_feld_zgr_hinzufügen(speicher, &feld, &td3);
 
     TEST_ANNAHME_GL_G32(3, feld.anzahl, "Falsche Anzahl der Elemente");
     TEST_ANNAHME_GL_G32(1, feld.anzahl_blöcke, "Falsche Anzahl der Blöcke");
 
-    Test_Daten *e1 = (Test_Daten*)bss_feld_zgr_element(feld, 0);
-    Test_Daten *e2 = (Test_Daten*)bss_feld_zgr_element(feld, 1);
-    Test_Daten *e3 = (Test_Daten*)bss_feld_zgr_element(feld, 2);
+    Test_Daten *e1 = (Test_Daten*)bis_feld_zgr_element(feld, 0);
+    Test_Daten *e2 = (Test_Daten*)bis_feld_zgr_element(feld, 1);
+    Test_Daten *e3 = (Test_Daten*)bis_feld_zgr_element(feld, 2);
 
     Test_Daten* etd1 = (Test_Daten*)e2->zgr;
     Test_Daten* etd2 = (Test_Daten*)e3->zgr;
@@ -128,8 +128,8 @@ feld_prüfer_zgr_element_hinzufügen_prüfen(BSS_speicher_t *speicher, Feld_Prü
     return prüfung_ergebnis_erfolg();
 }
 
-void feld_prüfer_alle_prüfungen_ausführen(BSS_speicher_t *speicher, Feld_Prüfer *prüfer, FILE *ausgabe)
+void feld_prüfer_alle_prüfungen_ausführen(BIS_speicher_t *speicher, Feld_Prüfer *prüfer, FILE *ausgabe)
 {
-    feld_prüfer_prüfung_ausführen(speicher, prüfer, bss_text("G32 Elemente hinzufügen"), feld_prüfer_g32_element_hinzufügen_prüfen, ausgabe);
-    feld_prüfer_prüfung_ausführen(speicher, prüfer, bss_text("Zeiger Elemente hinzufügen"), feld_prüfer_zgr_element_hinzufügen_prüfen, ausgabe);
+    feld_prüfer_prüfung_ausführen(speicher, prüfer, bis_text("G32 Elemente hinzufügen"), feld_prüfer_g32_element_hinzufügen_prüfen, ausgabe);
+    feld_prüfer_prüfung_ausführen(speicher, prüfer, bis_text("Zeiger Elemente hinzufügen"), feld_prüfer_zgr_element_hinzufügen_prüfen, ausgabe);
 }

@@ -1,4 +1,4 @@
-## wieso : für division?
+## wieso `:` für division?
 
 weil ich ein komma für dezimalzahlen verwenden will, musste irgendein anderes
 zeichen für die trennung von z. B. argumenten verwendet werden:

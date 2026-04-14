@@ -1,18 +1,21 @@
-#include "basis/speicher.c"
-#include "basis/text.c"
-#include "basis/feld.c"
-#include "kmp/spanne.c"
-#include "kmp/fehler.c"
-#include "kmp/diagnostik.c"
-#include "kmp/zeichen.c"
-#include "kmp/glied.c"
-#include "kmp/lexer.c"
-#include "kmp/syntax.c"
-#include "kmp/asb.c"
-#include "kmp/datentyp.c"
-#include "kmp/symbol.c"
-#include "kmp/zone.c"
+#include "bis/speicher.c"
+#include "bis/text.c"
+#include "bis/feld.c"
+#include "bis/bs.c"
+#include "spf/spanne.c"
+#include "spf/fehler.c"
+#include "spf/diagnostik.c"
+#include "spf/zeichen.c"
+#include "spf/glied.c"
+#include "spf/lexer.c"
+#include "spf/syntax.c"
+#include "spf/asb.c"
+#include "spf/datentyp.c"
+#include "spf/symbol.c"
+#include "spf/zone.c"
+#include "spf/schöpfer.c"
 
+#include "speicher_prüfungen.c"
 #include "text_prüfungen.c"
 #include "feld_prüfungen.c"
 #include "lexer_prüfungen.c"
@@ -24,7 +27,13 @@ int main()
 {
     SetConsoleOutputCP(CP_UTF8);
 
-    BSS_speicher_t speicher = bss_speicher_arena();
+    BIS_speicher_t speicher = bis_speicher_arena();
+    BIS_betriebisystem_t bs = bis_bs();
+    SPF_schöpfer_t schöpfer = spf_schöpfer(&speicher, &speicher, bs);
+
+    fprintf(stdout, "\n--- Speicher Prüfungen ---\n");
+    Speicher_Prüfer sp_prüfer = speicher_prüfer();
+    speicher_prüfer_alle_prüfungen_ausführen(&speicher, &sp_prüfer, stdout);
 
     fprintf(stdout, "\n--- Text Prüfungen ---\n");
     Text_Prüfer txt_prüfer = text_prüfer();
@@ -36,11 +45,11 @@ int main()
 
     fprintf(stdout, "\n--- Lexer Prüfungen ---\n");
     Lexer_Prüfer lex_prüfer = lexer_prüfer();
-    lexer_prüfer_alle_prüfungen_ausführen(&speicher, &lex_prüfer, stdout);
+    lexer_prüfer_alle_prüfungen_ausführen(&schöpfer, &lex_prüfer, stdout);
 
     fprintf(stdout, "\n--- Syntax Prüfungen ---\n");
     Syntax_Prüfer syn_prüfer = syntax_prüfer();
-    syntax_prüfer_alle_prüfungen_ausführen(&speicher, &syn_prüfer, stdout);
+    syntax_prüfer_alle_prüfungen_ausführen(&schöpfer, &syn_prüfer, stdout);
 
     return 0;
 }

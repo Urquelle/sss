@@ -1,6 +1,4 @@
 #include "text_prüfungen.h"
-#include "basis/text.h"
-#include "makros.h"
 
 Text_Prüfer
 text_prüfer(void)
@@ -14,7 +12,7 @@ text_prüfer(void)
 }
 
 void
-text_prüfer_prüfung_ausführen(BSS_speicher_t* speicher, Text_Prüfer* prüfer, BSS_text_t name, Text_Prüfung* prüfung, FILE* ausgabe)
+text_prüfer_prüfung_ausführen(BIS_speicher_t* speicher, Text_Prüfer* prüfer, BIS_text_t name, Text_Prüfung* prüfung, FILE* ausgabe)
 {
     prüfer->prüfungen_ausgeführt += 1;
     fprintf(ausgabe, "Prüfung läuft: %s ... ", name.daten);
@@ -31,16 +29,16 @@ text_prüfer_prüfung_ausführen(BSS_speicher_t* speicher, Text_Prüfer* prüfer
 }
 
 void
-text_prüfer_alle_prüfungen_ausführen(BSS_speicher_t* speicher, Text_Prüfer* prüfer, FILE* ausgabe)
+text_prüfer_alle_prüfungen_ausführen(BIS_speicher_t* speicher, Text_Prüfer* prüfer, FILE* ausgabe)
 {
-    text_prüfer_prüfung_ausführen(speicher, prüfer, bss_text("Textinitialisierung"), text_prüfer_initialisierung_prüfen, ausgabe);
-    text_prüfer_prüfung_ausführen(speicher, prüfer, bss_text("Textvergleich"), text_prüfer_vergleich_prüfen, ausgabe);
+    text_prüfer_prüfung_ausführen(speicher, prüfer, bis_text("Textinitialisierung"), text_prüfer_initialisierung_prüfen, ausgabe);
+    text_prüfer_prüfung_ausführen(speicher, prüfer, bis_text("Textvergleich"), text_prüfer_vergleich_prüfen, ausgabe);
 }
 
 Prüfung_Ergebnis
-text_prüfer_initialisierung_prüfen(BSS_speicher_t* speicher, Text_Prüfer* prüfer)
+text_prüfer_initialisierung_prüfen(BIS_speicher_t* speicher, Text_Prüfer* prüfer)
 {
-    BSS_text_t txt = bss_text("üxy🎂z");
+    BIS_text_t txt = bis_text("üxy🎂z");
 
     TEST_ANNAHME_IST_NICHT_NULL(txt.daten, "Daten dürfen nicht NULL sein");
     TEST_ANNAHME_UNGL_G32(0, (int)txt.länge, "Länge darf nicht 0 sein");
@@ -52,11 +50,11 @@ text_prüfer_initialisierung_prüfen(BSS_speicher_t* speicher, Text_Prüfer* pr�
 }
 
 Prüfung_Ergebnis
-text_prüfer_vergleich_prüfen(BSS_speicher_t* speicher, Text_Prüfer* prüfer)
+text_prüfer_vergleich_prüfen(BIS_speicher_t* speicher, Text_Prüfer* prüfer)
 {
-    BSS_text_t t1 = bss_text("abc");
-    BSS_text_t t2 = bss_text("xyz");
-    BSS_text_t t3 = bss_text("xyz");
+    BIS_text_t t1 = bis_text("abc");
+    BIS_text_t t2 = bis_text("xyz");
+    BIS_text_t t3 = bis_text("xyz");
 
     TEST_ANNAHME_IST_NICHT_NULL(t1.daten, "Daten dürfen nicht NULL sein");
     TEST_ANNAHME_IST_NICHT_NULL(t2.daten, "Daten dürfen nicht NULL sein");

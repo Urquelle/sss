@@ -1,2 +1,7 @@
 CompileFlags:
-    Add: ["-IC:\\Users\\serge\\OneDrive\\Entwicklung\\c\\sss\\q", "-IC:\\Users\\serge\\OneDrive\\Entwicklung\\c\\sss\\t", "-Wno-switch", "-std=clatest"]
+    Add:
+    - "-IC:\\Entwicklung\\c\\sss\\q"
+    - "-IC:\\Entwicklung\\c\\sss\\t"
+    - "-Wno-switch"
+    - "-std=c23"
+    - "-xc"
