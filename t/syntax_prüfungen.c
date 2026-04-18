@@ -599,13 +599,13 @@ syntax_prüfer_deklaration_routine_anweisung_prüfen(SPF_schöpfer_t* schöpfer,
     TEST_ANNAHME_GL_G32(3, bis_feld_anzahl(ausdruck->ausdruck->routine.parameter), "Falsche Anzahl an Parametern");
     TEST_ANNAHME_TXTGL("a", p0n0.daten, "Falscher Name des Parameters");
     TEST_ANNAHME_GL_G32(SPF_SYN_KNOTEN_SPEZIFIZIERUNG_BEZEICHNER, p0->deklaration->spezifizierung->art, "Falscher Spezifizierungstyp");
-    TEST_ANNAHME_TXTGL("g32", p0->spezifizierung->bezeichner.name.daten, "Falscher Name der Spezifizierung");
+    TEST_ANNAHME_TXTGL("g32", p0->deklaration->spezifizierung->spezifizierung->bezeichner.name.daten, "Falscher Name der Spezifizierung");
 
     Spf_Deklaration* p1 = bis_feld_zgr_element(ausdruck->ausdruck->routine.parameter, 1);
     BIS_text_t p1n0 = *(BIS_text_t*)bis_feld_zgr_element(p1->deklaration->namen, 0);
     TEST_ANNAHME_TXTGL("b", p1n0.daten, "Falscher Name des Parameters");
     TEST_ANNAHME_GL_G32(SPF_SYN_KNOTEN_SPEZIFIZIERUNG_BEZEICHNER, p1->deklaration->spezifizierung->art, "Falscher Spezifizierungstyp");
-    TEST_ANNAHME_TXTGL("d64", p1->spezifizierung->bezeichner.name.daten, "Falscher Name der Spezifizierung");
+    TEST_ANNAHME_TXTGL("d64", p1->deklaration->spezifizierung->spezifizierung->bezeichner.name.daten, "Falscher Name der Spezifizierung");
 
     Spf_Deklaration* p2 = bis_feld_zgr_element(ausdruck->ausdruck->routine.parameter, 2);
     BIS_text_t p2n0 = *(BIS_text_t*)bis_feld_zgr_element(p2->deklaration->namen, 0);

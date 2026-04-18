@@ -16,7 +16,6 @@ g64
 bis_text_größe(BIS_text_t text)
 {
     g64 erg = bis_text_char_größe(text.daten);
-
     return erg;
 }
 

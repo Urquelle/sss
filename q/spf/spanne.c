@@ -59,10 +59,11 @@ spf_spanne_text_kopieren(BIS_speicher_t *speicher, SPF_spanne_t spanne)
     text[text_länge] = 0;
 
     BIS_text_t erg = {
-        .daten = text,
-        .größe = bis_text_größe(erg),
-        .länge = text_länge
+        .daten = text
     };
+
+    erg.größe = bis_text_größe(erg);
+    erg.länge = bis_text_länge(erg);
 
     return erg;
 }
