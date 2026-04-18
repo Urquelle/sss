@@ -1,11 +1,14 @@
 #include "spf/sem_asb.h"
 #include "spf/asb.h"
 
+g64 global_sem_asb_knoten_id = 0;
+
 SPF_sem_knoten_t*
 spf_sem_knoten(BIS_speicher_t* speicher, SPF_syn_knoten_t* syn_knoten, g32 art)
 {
     SPF_sem_knoten_t* erg = speicher->Anfordern(speicher, sizeof(SPF_sem_knoten_t));
     erg->syn_knoten = syn_knoten;
+    erg->id = ++global_sem_asb_knoten_id;
     erg->art = art;
     return erg;
 }

@@ -29,9 +29,10 @@ struct SPF_sem_muster_t
 
 struct SPF_sem_knoten_t
 {
+    g64 id;
+    g32 art;
     SPF_spanne_t spanne;
     SPF_syn_knoten_t* syn_knoten;
-    g32 art;
 };
 
 struct SPF_sem_eigenschaft_t

@@ -183,48 +183,48 @@ struct SPF_syn_ausdruck_t
         struct
         {
             g32 op;
-            SPF_syn_knoten_t* links;
-            SPF_syn_knoten_t* rechts;
+            Spf_Ausdruck* links;
+            Spf_Ausdruck* rechts;
         } binär;
 
         struct
         {
             g32 op;
-            SPF_syn_knoten_t* ausdruck;
+            Spf_Ausdruck* ausdruck;
         } unär;
 
         struct
         {
-            SPF_syn_knoten_t* ausdruck;
+            Spf_Ausdruck* ausdruck;
         } klammer;
 
         struct
         {
-            SPF_syn_knoten_t* basis;
-            SPF_syn_knoten_t* index;
+            Spf_Ausdruck* basis;
+            Spf_Ausdruck* index;
         } index;
 
         struct
         {
-            SPF_syn_knoten_t* basis;
-            SPF_syn_knoten_t* eigenschaft;
+            Spf_Ausdruck* basis;
+            Spf_Ausdruck* eigenschaft;
         } eigenschaft;
 
         struct
         {
-            SPF_syn_knoten_t* basis;
-            BIS_Feld(SPF_syn_knoten_t) argumente;
+            Spf_Ausdruck* basis;
+            BIS_Feld(Spf_Ausdruck) argumente;
         } aufruf;
 
         struct
         {
-            SPF_syn_knoten_t* ausdruck;
+            Spf_Ausdruck* ausdruck;
         } ausführen;
 
         struct
         {
-            SPF_syn_knoten_t* min;
-            SPF_syn_knoten_t* max;
+            Spf_Ausdruck* min;
+            Spf_Ausdruck* max;
         } reihe;
 
         struct
