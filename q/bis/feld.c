@@ -29,7 +29,7 @@ int lib_feld_add_int(LIB_feld* feld, int element)
     return *(int*)ziel;
 }
 #endif
-void
+void*
 bis_feld_block_zgr_hinzufügen(BIS_speicher_t* speicher, BIS_feld_block_t* block, void* element)
 {
     if (block->anzahl >= block->max_anzahl)
@@ -41,8 +41,9 @@ bis_feld_block_zgr_hinzufügen(BIS_speicher_t* speicher, BIS_feld_block_t* block
 
     void* ziel = (g8*)block->daten + (block->anzahl * block->element_größe);
     bis_speicher_kopieren(ziel, element, block->element_größe);
-
     block->anzahl += 1;
+
+    return ziel;
 }
 
 void
@@ -87,12 +88,13 @@ bis_feld_g32(BIS_speicher_t* speicher)
     return erg;
 }
 
-void
+void*
 bis_feld_zgr_hinzufügen(BIS_speicher_t* speicher, BIS_feld_t* feld, void* element)
 {
     BIS_feld_block_t* block = bis_feld_anpassen_falls_nötig(speicher, feld);
-    bis_feld_block_zgr_hinzufügen(speicher, block, element);
+    void* erg = bis_feld_block_zgr_hinzufügen(speicher, block, element);
     feld->anzahl += 1;
+    return erg;
 }
 
 void

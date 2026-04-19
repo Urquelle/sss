@@ -201,6 +201,12 @@ spf_syn_ausdruck_option(BIS_speicher_t* speicher, SPF_spanne_t spanne, BIS_Feld(
     erg->ausdruck->option.eigenschaften = eigenschaften;
     return erg;
 }
+
+w32 spf_ausdruck_gültig(Spf_Ausdruck* ausdruck)
+{
+    w32 erg = (ausdruck != NULL) && (ausdruck->art != SPF_SYN_KNOTEN_AUSDRUCK_UNGÜLTIG);
+    return erg;
+}
 // }}}
 // spezifizierung {{{
 SPF_syn_knoten_t*

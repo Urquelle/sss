@@ -9,10 +9,10 @@ typedef struct SPF_fehler_t SPF_fehler_t;
 struct SPF_fehler_t
 {
     BIS_text_t text;
-    g32        kennung;
+    g32 kennung;
 };
 
-SPF_fehler_t * spf_fehler(BIS_speicher_t *speicher, BIS_text_t text);
+SPF_fehler_t * spf_fehler(BIS_speicher_t *speicher, BIS_text_t text, g32 kennung);
 
 #endif
 

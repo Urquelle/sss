@@ -5,11 +5,46 @@
 #include "spf/fehler.h"
 #include "spf/spanne.h"
 
-struct SPF_syn_deklaration_t;
-struct SPF_syn_ausdruck_t;
-struct SPF_syn_anweisung_t;
+#define SPF_FehlerKennung_Liste \
+    X(SPF_FEHLER_KENNUNG_UNGÜLTIGER_AUSDRUCK,                    1, "Ungültiger Ausdruck") \
+    X(SPF_FEHLER_KENNUNG_UNGÜLTIGE_ANWEISUNG,                    2, "Ungültige Anweisung") \
+    X(SPF_FEHLER_KENNUNG_UNGÜLTIGE_DEKLARATION,                  3, "Ungültige Deklaration") \
+    X(SPF_FEHLER_KENNUNG_UNGÜLTIGE_SPEZIFIZIERUNG,               4, "Ungültige Spezifizierung") \
+    X(SPF_FEHLER_KENNUNG_UNBEKANNTER_AUSDRUCK,                  10, "Unbekannter Ausdruck") \
+    X(SPF_FEHLER_KENNUNG_UNBEKANNTE_ANWEISUNG,                  11, "Unbekannte Anweisung") \
+    X(SPF_FEHLER_KENNUNG_UNBEKANNTE_DEKLARATION,                12, "Unbekannte Deklaration") \
+    X(SPF_FEHLER_KENNUNG_UNBEKANNTE_SPEZIFIZIERUNG,             13, "Unbekannte Spezifizierung") \
+    X(SPF_FEHLER_KENNUNG_UNBEKANNTER_BEZEICHNER,                14, "Unbekannter Bezeichner") \
+    X(SPF_FEHLER_KENNUNG_BEZEICHNER_BEREITS_VORHANDEN,          15, "Bezeichner bereits vorhanden") \
+    X(SPF_FEHLER_KENNUNG_DATENTYPEN_INKOMPATIBEL,               16, "Datantypen inkompatibel") \
+    X(SPF_FEHLER_KENNUNG_DATEI_EINLESEN,                        20, "Datei einlesen") \
+    X(SPF_FEHLER_KENNUNG_BEZEICHNER_ERWARTET,                   21, "Bezeichner erwartet") \
+    X(SPF_FEHLER_KENNUNG_GLIED_ERWARTET,                        22, "Glied erwartet") \
+    X(SPF_FEHLER_KENNUNG_EIGENSCHAFT_NICHT_GEFUNDEN,            23, "Eigenschaft nicht gefunden") \
+    X(SPF_FEHLER_KENNUNG_HAUPTMETHODE_FEHLT,                    24, "Hauptmethode fehlt") \
+    X(SPF_FEHLER_KENNUNG_ZIRKULÄRE_ABHÄNGIGKEIT,                25, "Zirkuläre Abhängigkeit") \
+    X(SPF_FEHLER_KENNUNG_DATENTYP_ERMITTELN,                    26, "Datentyp ermitteln") \
+    X(SPF_FEHLER_KENNUNG_RÜCKGABE_FEHLT,                        27, "Rückgabe fehlt") \
+    X(SPF_FEHLER_KENNUNG_EIGENSCHAFT_VORHANDEN,                 28, "Eigenschaft bereits vorhanden") \
+    X(SPF_FEHLER_KENNUNG_KOMPOSITUM_OHNE_SCHABLONE,             29, "Kompositum ohne Schablone") \
+    X(SPF_FEHLER_KENNUNG_UNBEKANNTER_DATENTYP,                  30, "Unbekannter Datentyp") \
+    X(SPF_FEHLER_KENNUNG_ARITHMETISCHEN_DATENTYP_ERWARTET,      31, "Arithmetischen Datentyp erwartet") \
+    X(SPF_FEHLER_KENNUNG_BENAMTE_EIGENSCHAFT,                   32, "Benamte Eigenschaft") \
+    X(SPF_FEHLER_KENNUNG_ALLE_BENAMT,                           33, "Alle Benamt") \
+    X(SPF_FEHLER_KENNUNG_UNGÜLTIGER_BEREICH_ANWEISUNG,          34, "Ungültiger Bereich Anweisung") \
+    X(SPF_FEHLER_KENNUNG_AUSDRUCK_NICHT_AUFGELÖST,              35, "Ausdruck nicht aufgelöst")
+enum
+{
+#define X(N, W, ...) N = W,
+    SPF_FehlerKennung_Liste
+#undef X
+};
+
+struct SPF_glied_t;
+struct SPF_syn_knoten_t;
 struct SPF_syn_spezifizierung_t;
 struct SPF_sem_datentyp_t;
+struct SPF_sem_symbol_t;
 
 typedef struct SPF_meldung_t SPF_meldung_t;
 struct SPF_meldung_t
@@ -24,22 +59,40 @@ struct SPF_diagnostik_t
     BIS_feld_t meldungen;
 };
 
-
-SPF_diagnostik_t spf_diagnostik(BIS_speicher_t* speicher);
+SPF_diagnostik_t* spf_diagnostik(BIS_speicher_t* speicher);
 w32 spf_diagnostik_hat_meldungen(SPF_diagnostik_t diagnostik);
+w32 spf_diagnostik_hat_meldung(SPF_diagnostik_t diagnostik, g32 kennung);
+
 void spf_diagnostik_melden(BIS_speicher_t* speicher, SPF_diagnostik_t* diagnostik, SPF_meldung_t* meldung);
 void spf_diagnostik_melden_fehler(BIS_speicher_t* speicher, SPF_diagnostik_t* diagnostik, SPF_spanne_t spanne, SPF_fehler_t* fehler);
 void spf_diagnostik_meldungen_löschen(SPF_diagnostik_t* diagnostik);
 void spf_diagnostik_meldung_ausgeben(SPF_meldung_t m, FILE* ausgabe);
 void spf_diagnostik_datei_verknüpfung_ausgeben(char* dateiname, g32 versatz, FILE* ausgabe);
 
-void spf_diagnostik_melden_fehler_bezeichner(BIS_speicher_t* speicher, SPF_diagnostik_t* diagnostik, SPF_spanne_t spanne, BIS_text_t bezeichner);
+void spf_diagnostik_melden_fehler_hauptmethode_fehlt(BIS_speicher_t* speicher, SPF_diagnostik_t* diagnostik, BIS_text_t name);
+void spf_diagnostik_melden_fehler_glied_erwartet(BIS_speicher_t* speicher, SPF_diagnostik_t* diagnostik, SPF_spanne_t spanne, g32 erwartet, struct SPF_glied_t* glied);
+void spf_diagnostik_melden_fehler_datei_einlesen(BIS_speicher_t* speicher, SPF_diagnostik_t* diagnostik, BIS_text_t dateiname);
 void spf_diagnostik_melden_fehler_ungültiger_ausdruck(BIS_speicher_t* speicher, SPF_diagnostik_t* diagnostik, SPF_spanne_t spanne, struct SPF_syn_knoten_t* ausdruck);
-void spf_diagnostik_melden_fehler_datentypen_inkompatibel(BIS_speicher_t* speicher, SPF_diagnostik_t* diagnostik, SPF_spanne_t spanne, struct SPF_sem_datentyp_t* dt1, struct SPF_sem_datentyp_t* dt2);
-void spf_diagnostik_melden_fehler_unbekannte_deklaration(BIS_speicher_t* speicher, SPF_diagnostik_t* diagnostik, SPF_spanne_t spanne, struct SPF_syn_knoten_t* deklaration);
 void spf_diagnostik_melden_fehler_unbekannter_ausdruck(BIS_speicher_t* speicher, SPF_diagnostik_t* diagnostik, SPF_spanne_t spanne, struct SPF_syn_knoten_t* ausdruck);
 void spf_diagnostik_melden_fehler_unbekannte_anweisung(BIS_speicher_t* speicher, SPF_diagnostik_t* diagnostik, SPF_spanne_t spanne, struct SPF_syn_knoten_t* anweisung);
+void spf_diagnostik_melden_fehler_unbekannte_deklaration(BIS_speicher_t* speicher, SPF_diagnostik_t* diagnostik, SPF_spanne_t spanne, struct SPF_syn_knoten_t* deklaration);
 void spf_diagnostik_melden_fehler_unbekannte_spezifizierung(BIS_speicher_t* speicher, SPF_diagnostik_t* diagnostik, SPF_spanne_t spanne, struct SPF_syn_knoten_t* spezifizierung);
+void spf_diagnostik_melden_fehler_unbekannter_bezeichner(BIS_speicher_t* speicher, SPF_diagnostik_t* diagnostik, SPF_spanne_t spanne, BIS_text_t bezeichner);
+void spf_diagnostik_melden_fehler_bezeichner_bereits_vorhanden(BIS_speicher_t* speicher, SPF_diagnostik_t* diagnostik, SPF_spanne_t spanne, BIS_text_t bezeichner);
+void spf_diagnostik_melden_fehler_datentypen_inkompatibel(BIS_speicher_t* speicher, SPF_diagnostik_t* diagnostik, SPF_spanne_t spanne, struct SPF_sem_datentyp_t* dt1, struct SPF_sem_datentyp_t* dt2);
+void spf_diagnostik_melden_fehler_bezeichner_erwartet(BIS_speicher_t* speicher, SPF_diagnostik_t* diagnostik, SPF_spanne_t spanne);
+void spf_diagnostik_melden_fehler_zirkuläre_abhängigkeit(BIS_speicher_t* speicher, SPF_diagnostik_t* diagnostik, SPF_spanne_t spanne);
+void spf_diagnostik_melden_fehler_datentyp_ermitteln(BIS_speicher_t* speicher, SPF_diagnostik_t* diagnostik, SPF_spanne_t spanne);
+void spf_diagnostik_melden_fehler_rückgabe_fehlt(BIS_speicher_t* speicher, SPF_diagnostik_t* diagnostik, SPF_spanne_t spanne);
+void spf_diagnostik_melden_fehler_eigenschaft_bereits_vorhanden(BIS_speicher_t* speicher, SPF_diagnostik_t* diagnostik, SPF_spanne_t spanne, BIS_text_t name);
+void spf_diagnostik_melden_fehler_eigenschaft_nicht_in_schablone(BIS_speicher_t* speicher, SPF_diagnostik_t* diagnostik, SPF_spanne_t spanne, struct SPF_sem_symbol_t* schablone, BIS_text_t eigenschaft);
+void spf_diagnostik_melden_fehler_kompositum_ohne_schablone(BIS_speicher_t* speicher, SPF_diagnostik_t* diagnostik, SPF_spanne_t spanne, struct SPF_sem_datentyp_t* datentyp, struct SPF_syn_knoten_t* muster);
+void spf_diagnostik_melden_fehler_unbekannter_datentyp(BIS_speicher_t* speicher, SPF_diagnostik_t* diagnostik, SPF_spanne_t spanne, BIS_text_t name);
+void spf_diagnostik_melden_fehler_arithmetischen_datentyp_erwartet(BIS_speicher_t* speicher, SPF_diagnostik_t* diagnostik, SPF_spanne_t spanne);
+void spf_diagnostik_melden_fehler_benamte_eigenschaft(BIS_speicher_t* speicher, SPF_diagnostik_t* diagnostik, SPF_spanne_t spanne);
+void spf_diagnostik_melden_fehler_alle_benamt(BIS_speicher_t* speicher, SPF_diagnostik_t* diagnostik, SPF_spanne_t spanne);
+void spf_diagnostik_melden_fehler_ungültiger_bereich_anweisung(BIS_speicher_t* speicher, SPF_diagnostik_t* diagnostik, SPF_spanne_t spanne);
+void spf_diagnostik_melden_fehler_ausdruck_konnte_nicht_aufgelöst_werden(BIS_speicher_t* speicher, SPF_diagnostik_t* diagnostik, SPF_spanne_t spanne, struct SPF_syn_knoten_t* ausdruck);
 
 SPF_meldung_t* spf_meldung(BIS_speicher_t* speicher, SPF_spanne_t spanne, SPF_fehler_t* fehler);
 

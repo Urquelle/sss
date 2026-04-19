@@ -11,6 +11,11 @@
 #define Spf_Anweisung SPF_syn_knoten_t
 #define Spf_Spezifizierung SPF_syn_knoten_t
 
+#define SynAusdr(K) ((K)->ausdruck)
+#define SynAnw(K) ((K)->anweisung)
+#define SynDekl(K) ((K)->deklaration)
+#define SynSpez(K) ((K)->spezifizierung)
+
 typedef enum   SPF_syn_knoten_art_e        SPF_syn_knoten_art_e;
 typedef enum   SPF_syn_ausdruck_binop_e    SPF_syn_ausdruck_binop_e;
 typedef struct SPF_syn_asb_t               SPF_syn_asb_t;
@@ -494,6 +499,8 @@ void spf_syn_ausdruck_ausgeben(BIS_speicher_t* speicher, SPF_syn_knoten_t* knote
 void spf_syn_anweisung_ausgeben(BIS_speicher_t* speicher, SPF_syn_knoten_t* knoten, g32 tiefe, FILE* ausgabe);
 void spf_syn_deklaration_ausgeben(BIS_speicher_t* speicher, SPF_syn_knoten_t* knoten, g32 tiefe, FILE* ausgabe);
 void spf_syn_spezifizierung_ausgeben(BIS_speicher_t* speicher, SPF_syn_knoten_t* knoten, g32 tiefe, FILE* ausgabe);
+
+w32 spf_ausdruck_gültig(Spf_Ausdruck* ausdruck);
 
 #endif
 

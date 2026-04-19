@@ -29,6 +29,7 @@ enum SPF_sem_datentyp_status_e
 };
 
 #define Datentyp_Art_Liste \
+    X(SPF_DATENTYP_ART_UNGÜLTIG,           0, "Ungültig") \
     X(SPF_DATENTYP_ART_GANZE_ZAHL,         1, "Ganze Zahl") \
     X(SPF_DATENTYP_ART_DEZIMAL_ZAHL,       2, "Dezimal Zahl") \
     X(SPF_DATENTYP_ART_TEXT,               3, "Text") \
@@ -126,16 +127,17 @@ struct SPF_sem_datentyp_option_eigenschaft_t
     BIS_text_t name;
 };
 
-SPF_sem_datentyp_t* spf_sem_datentyp(BIS_speicher_t *speicher, g32 art, g64 größe, w32 ist_abgeschlossen, g32 merkmale);
+SPF_sem_datentyp_t* spf_sem_datentyp(BIS_speicher_t* speicher, g32 art, g64 größe, w32 ist_abgeschlossen, g32 merkmale);
 SPF_sem_datentyp_t* spf_sem_datentyp_routine(BIS_speicher_t* speicher, BIS_Feld(SPF_sem_datentyp_t*) parameter, SPF_sem_datentyp_t* rückgabe, SPF_syn_knoten_t* deklaration);
-SPF_sem_datentyp_t* spf_sem_datentyp_option(BIS_speicher_t* speicher, SPF_sem_datentyp_t *basis, SPF_syn_knoten_t* deklaration);
-SPF_sem_datentyp_t* spf_sem_datentyp_feld(BIS_speicher_t *speicher, SPF_sem_datentyp_t *basis, SPF_sem_datentyp_t *index);
-SPF_sem_datentyp_t* spf_sem_datentyp_zeiger(BIS_speicher_t *speicher, SPF_sem_datentyp_t *basis);
-SPF_sem_datentyp_t* spf_sem_datentyp_schablone(BIS_speicher_t *speicher, SPF_syn_knoten_t *deklaration);
+SPF_sem_datentyp_t* spf_sem_datentyp_option(BIS_speicher_t* speicher, SPF_sem_datentyp_t* basis, SPF_syn_knoten_t* deklaration);
+SPF_sem_datentyp_t* spf_sem_datentyp_feld(BIS_speicher_t* speicher, SPF_sem_datentyp_t* basis, SPF_sem_datentyp_t* index);
+SPF_sem_datentyp_t* spf_sem_datentyp_zeiger(BIS_speicher_t* speicher, SPF_sem_datentyp_t* basis);
+SPF_sem_datentyp_t* spf_sem_datentyp_schablone(BIS_speicher_t *speicher, SPF_syn_knoten_t* deklaration);
+SPF_sem_datentyp_t* spf_sem_datentyp_ungültig(BIS_speicher_t* speicher, SPF_syn_spezifizierung_t* spezifizierung);
+
 w32 spf_sem_datentyp_schablone_eigenschaft_hinzufügen(BIS_speicher_t* speicher, SPF_sem_datentyp_t* datentyp, g64 versatz, BIS_text_t name);
 w32 spf_sem_datentyp_ist_arithmetisch(SPF_sem_datentyp_t *datentyp);
 SPF_sem_datentyp_kompatibilität_e spf_sem_datentypen_kompatibel(SPF_sem_datentyp_t *ziel, SPF_sem_datentyp_t *quelle, w32 implizit);
-void spf_sem_datentyp_abschließen(BIS_speicher_t* speicher, struct SPF_semantik_t* semantik, SPF_sem_datentyp_t* datentyp, w32 basis_eines_zeigers);
 SPF_sem_datentyp_schablone_eigenschaft_t* spf_sem_datentyp_schablone_eigenschaft(BIS_speicher_t* speicher, SPF_sem_datentyp_t* datentyp, g64 versatz, BIS_text_t name);
 SPF_sem_datentyp_option_eigenschaft_t* spf_sem_datentyp_option_eigenschaft(BIS_speicher_t* speicher, SPF_sem_datentyp_t* datentyp, SPF_sem_operand_t* operand, BIS_text_t name);
 w32 spf_sem_datentyp_option_eigenschaft_hinzufügen(BIS_speicher_t* speicher, SPF_sem_datentyp_t* option, SPF_sem_datentyp_t* datentyp, SPF_sem_operand_t* operand, BIS_text_t name);

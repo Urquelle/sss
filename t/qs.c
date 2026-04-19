@@ -2,6 +2,9 @@
 #include "bis/text.c"
 #include "bis/feld.c"
 #include "bis/kette.c"
+#include "bis/wert.c"
+#include "bis/paar.c"
+#include "bis/stapel.c"
 #include "bis/bs.c"
 #include "spf/spanne.c"
 #include "spf/fehler.c"
@@ -12,16 +15,20 @@
 #include "spf/lexer.c"
 #include "spf/syntax.c"
 #include "spf/asb.c"
+#include "spf/semantik.c"
 #include "spf/datentyp.c"
 #include "spf/symbol.c"
+#include "spf/sem_asb.c"
 #include "spf/zone.c"
 #include "spf/schöpfer.c"
+#include "spf/operand.c"
 
 #include "speicher_prüfungen.c"
 #include "text_prüfungen.c"
 #include "feld_prüfungen.c"
 #include "lexer_prüfungen.c"
 #include "syntax_prüfungen.c"
+#include "semantik_prüfungen.c"
 
 #include <windows.h>
 
@@ -52,6 +59,10 @@ int main()
     fprintf(stdout, "\n--- Syntax Prüfungen ---\n");
     Syntax_Prüfer syn_prüfer = syntax_prüfer();
     syntax_prüfer_alle_prüfungen_ausführen(&schöpfer, &syn_prüfer, stdout);
+
+    fprintf(stdout, "\n--- Semantik Prüfungen ---\n");
+    Semantik_Prüfer sem_prüfer = semantik_prüfer();
+    semantik_prüfer_alle_prüfungen_ausführen(&schöpfer, &sem_prüfer, stdout);
 
     return 0;
 }

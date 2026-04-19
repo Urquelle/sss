@@ -1,6 +1,19 @@
 #include "spf/operand.h"
 
 SPF_sem_operand_t*
+spf_sem_operand_ungültig(BIS_speicher_t* speicher)
+{
+    SPF_sem_operand_t* erg = speicher->Anfordern(speicher, sizeof(SPF_sem_operand_t));
+
+    erg->datentyp = NULL;
+    erg->merkmale = 0;
+    erg->symbol   = NULL;
+    erg->wert     = NULL;
+
+    return erg;
+}
+
+SPF_sem_operand_t*
 spf_sem_operand_mit_datentyp(BIS_speicher_t* speicher, struct SPF_sem_datentyp_t* datentyp, g32 merkmale)
 {
     SPF_sem_operand_t* erg = speicher->Anfordern(speicher, sizeof(SPF_sem_operand_t));

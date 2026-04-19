@@ -586,12 +586,12 @@ spf_lexer_bezeichner_einlesen(BIS_speicher_t* speicher, SPF_lexer_t* lexer, BIS_
 {
     SPF_zeichen_t z = anfang;
 
-    while (spf_zeichen_ist_letter(z) ||
-           spf_zeichen_ist_emoji(z)  ||
-           spf_zeichen_ist_ziffer(z) ||
-           spf_zeichen_ist_zwj(z)    ||
-           spf_zeichen_ist_kombo(z)  ||
-           z.codepunkt == '_')
+    while (spf_zeichen_ist_letter(z)
+    ||     spf_zeichen_ist_emoji(z)
+    ||     spf_zeichen_ist_ziffer(z)
+    ||     spf_zeichen_ist_zwj(z)
+    ||     spf_zeichen_ist_kombo(z)
+    ||     z.codepunkt == '_')
     {
         z = spf_lexer_weiter(lexer, 1);
     }

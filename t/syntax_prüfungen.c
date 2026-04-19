@@ -107,11 +107,11 @@ syntax_prüfer_prüfung_ausführen(SPF_schöpfer_t* schöpfer, Syntax_Prüfer* p
 Prüfung_Ergebnis
 syntax_prüfer_ganzzahl_literal_prüfen(SPF_schöpfer_t* schöpfer, Syntax_Prüfer* prüfer)
 {
-    SPF_syn_knoten_t* knoten = syntax_prüfer_ausdruck_einlesen(schöpfer, bis_text("42"));
+    SPF_syn_knoten_t* knoten = syntax_prüfer_ausdruck_einlesen(schöpfer, bis_text("13"));
     SPF_syn_ausdruck_t* ausdruck = knoten->ausdruck;
     TEST_ANNAHME_IST_NICHT_NULL(ausdruck, "Ausdruck darf nicht NULL sein");
     TEST_ANNAHME_GL_G32(SPF_SYN_KNOTEN_AUSDRUCK_GANZZAHL, knoten->art, FEHLER_FALSCHER_AUSDRUCKSTYP);
-    TEST_ANNAHME_GL_G32(42, ausdruck->ganzzahl.wert, "Falscher Ganzzahlwert");
+    TEST_ANNAHME_GL_G32(13, ausdruck->ganzzahl.wert, "Falscher Ganzzahlwert");
     syntax_prüfer_ausdruck_aufräumen(knoten);
 
     return prüfung_ergebnis_erfolg();
@@ -339,7 +339,7 @@ syntax_prüfer_kompositum_ausdruck_prüfen(SPF_schöpfer_t* schöpfer, Syntax_Pr
 Prüfung_Ergebnis
 syntax_prüfer_routine_ausdruck_prüfen(SPF_schöpfer_t* schöpfer, Syntax_Prüfer* prüfer)
 {
-    SPF_syn_knoten_t* knoten = syntax_prüfer_ausdruck_einlesen(schöpfer, bis_text("(x | g32) -> g32 { res 42 }"));
+    SPF_syn_knoten_t* knoten = syntax_prüfer_ausdruck_einlesen(schöpfer, bis_text("(x | g32) -> g32 { res 51 }"));
     SPF_syn_ausdruck_t* ausdruck = knoten->ausdruck;
     TEST_ANNAHME_IST_NICHT_NULL(ausdruck, "Ausdruck darf nicht NULL sein");
     TEST_ANNAHME_GL_G32(SPF_SYN_KNOTEN_AUSDRUCK_ROUTINE, knoten->art, FEHLER_FALSCHER_AUSDRUCKSTYP);
@@ -425,7 +425,7 @@ syntax_prüfer_zuweisung_anweisung_prüfen(SPF_schöpfer_t* schöpfer, Syntax_Pr
 Prüfung_Ergebnis
 syntax_prüfer_wenn_anweisung_prüfen(SPF_schöpfer_t* schöpfer, Syntax_Prüfer* prüfer)
 {
-    SPF_syn_knoten_t* knoten = syntax_prüfer_anweisung_einlesen(schöpfer, bis_text("wenn x { 42 } sonst { 0 }"));
+    SPF_syn_knoten_t* knoten = syntax_prüfer_anweisung_einlesen(schöpfer, bis_text("wenn x { 33 } sonst { 0 }"));
     SPF_syn_anweisung_t* anweisung = knoten->anweisung;
     TEST_ANNAHME_IST_NICHT_NULL(anweisung, "Anweisung darf nicht NULL sein");
     TEST_ANNAHME_GL_G32(SPF_SYN_KNOTEN_ANWEISUNG_WENN, knoten->art, FEHLER_FALSCHER_ANWEISUNGSTYP);
@@ -558,7 +558,7 @@ syntax_prüfer_block_anweisung_prüfen(SPF_schöpfer_t* schöpfer, Syntax_Prüfe
 Prüfung_Ergebnis
 syntax_prüfer_deklaration_variable_anweisung_prüfen(SPF_schöpfer_t* schöpfer, Syntax_Prüfer* prüfer)
 {
-    SPF_syn_knoten_t* knoten = syntax_prüfer_anweisung_einlesen(schöpfer, bis_text("x | g32 = 42"));
+    SPF_syn_knoten_t* knoten = syntax_prüfer_anweisung_einlesen(schöpfer, bis_text("x | g32 = 43"));
     SPF_syn_anweisung_t* anweisung = knoten->anweisung;
 
     TEST_ANNAHME_IST_NICHT_NULL(anweisung, "Anweisung darf nicht NULL sein");
@@ -571,7 +571,7 @@ syntax_prüfer_deklaration_variable_anweisung_prüfen(SPF_schöpfer_t* schöpfer
     TEST_ANNAHME_GL_G32(1, bis_feld_anzahl(deklaration->deklaration->namen), "Falsche Anzahl an Namen");
     TEST_ANNAHME_TXTGL("x", n0.daten, "Falscher Variablenname");
     TEST_ANNAHME_GL_G32(SPF_SYN_KNOTEN_SPEZIFIZIERUNG_BEZEICHNER, deklaration->deklaration->spezifizierung->art, "Falscher Spezifizierungstyp");
-    TEST_ANNAHME_GL_G32(42, deklaration->deklaration->initialisierung->ausdruck->ganzzahl.wert, "Falscher Initialisierungswert");
+    TEST_ANNAHME_GL_G32(43, deklaration->deklaration->initialisierung->ausdruck->ganzzahl.wert, "Falscher Initialisierungswert");
     syntax_prüfer_anweisung_aufräumen(knoten);
 
     return prüfung_ergebnis_erfolg();

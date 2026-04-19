@@ -32,7 +32,8 @@ a_14_mit_überschrift
 
 ## variablendeklaration
 ```sss
-a | <optionaler datentyp> = Initialisierung.
+<name>{, <name>} | <optionaler datentyp> = <initialisierung>.
+a, b |= 10.
 ```
 
 ## routinedeklaration
@@ -40,6 +41,21 @@ a | <optionaler datentyp> = Initialisierung.
 Routine || (x| d32; y| g64; z| n16) -> bool
 {
     ## rumpf
+}
+```
+
+## eigene datentypen
+```sss
+Vektor || schablone
+{
+    x, y, z | r32.
+}
+
+Farbe || option
+{
+    Rot.
+    Grün.
+    Blau.
 }
 ```
 

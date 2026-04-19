@@ -35,7 +35,7 @@ struct BIS_feld_t
 
 BIS_feld_t bis_feld_zgr(BIS_speicher_t* speicher, g32 element_größe);
 BIS_feld_t bis_feld_g32(BIS_speicher_t* speicher);
-void bis_feld_zgr_hinzufügen(BIS_speicher_t* speicher, BIS_feld_t* feld, void* element);
+void* bis_feld_zgr_hinzufügen(BIS_speicher_t* speicher, BIS_feld_t* feld, void* element);
 void bis_feld_g32_hinzufügen(BIS_speicher_t* speicher, BIS_feld_t* feld, g32 element);
 void* bis_feld_zgr_element(BIS_feld_t feld, g32 index);
 g32 bis_feld_g32_element(BIS_feld_t feld, g32 index);
@@ -43,7 +43,7 @@ BIS_feld_block_t* bis_feld_anpassen_falls_nötig(BIS_speicher_t* speicher, BIS_f
 void bis_feld_leeren(BIS_feld_t* feld);
 g32 bis_feld_anzahl(BIS_feld_t feld);
 BIS_feld_block_t* bis_feld_block(BIS_speicher_t* speicher, g32 element_größe);
-void bis_feld_block_zgr_hinzufügen(BIS_speicher_t* speicher, BIS_feld_block_t* block, void* element);
+void* bis_feld_block_zgr_hinzufügen(BIS_speicher_t* speicher, BIS_feld_block_t* block, void* element);
 void bis_feld_block_g32_hinzufügen(BIS_speicher_t* speicher, BIS_feld_block_t* block, g32 element);
 void bis_feld_ausgeben(BIS_speicher_t* speicher, BIS_feld_t* feld, FILE* ausgabe, Feld_Element_Ausgabe* element_ausgabe);
 

@@ -21,21 +21,19 @@ SPF_sem_symbol_t *
 spf_sem_zone_symbol(SPF_sem_zone_t* zone, g32 index)
 {
     SPF_sem_symbol_t* sym = bis_feld_zgr_element(zone->symbole, index);
-
     return sym;
 }
 
-w32
-spf_sem_zone_symbol_registrieren(BIS_speicher_t* speicher, SPF_sem_zone_t* zone, BIS_text_t name, SPF_sem_symbol_t* symbol)
+struct SPF_sem_symbol_t*
+spf_sem_zone_symbol_registrieren(BIS_speicher_t* speicher, SPF_sem_zone_t* zone, BIS_text_t name, struct SPF_sem_symbol_t* symbol)
 {
     if (spf_sem_zone_symbol_ist_registriert(zone, name))
     {
-        return false;
+        return NULL;
     }
 
-    bis_feld_zgr_hinzufügen(speicher, &zone->symbole, symbol);
-
-    return true;
+    SPF_sem_symbol_t* erg = bis_feld_zgr_hinzufügen(speicher, &zone->symbole, symbol);
+    return erg;
 }
 
 w32
@@ -61,7 +59,7 @@ spf_sem_zone_symbol_suchen(SPF_sem_zone_t* zone, BIS_text_t name, w32 über_such
 
     while (z != NULL)
     {
-        g32 anzahl_elemente = bis_feld_anzahl(zone->symbole);
+        g32 anzahl_elemente = bis_feld_anzahl(z->symbole);
         for (g32 i = 0; i < anzahl_elemente; ++i)
         {
             SPF_sem_symbol_t* sym = spf_sem_zone_symbol(z, i);

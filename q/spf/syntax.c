@@ -5,25 +5,9 @@
 #include "spf/glied.h"
 #include "spf/lexer.h"
 #include "spf/spanne.h"
+#include "spf/schlüsserwörter.h"
 
 #include <assert.h>
-
-char* SCHLÜSSELWORT_FINAL     = "final";      // INFO: defer
-char* SCHLÜSSELWORT_FÜR       = "für";        // INFO: for
-char* SCHLÜSSELWORT_IMPORT    = "import";     // INFO: import
-char* SCHLÜSSELWORT_LADE      = "lade";       // INFO: include
-char* SCHLÜSSELWORT_MARKE     = "marke";      // INFO: anotation
-char* SCHLÜSSELWORT_MERKMAL   = "merkmal";    // INFO: trait
-char* SCHLÜSSELWORT_OPTION    = "option";     // INFO: enum
-char* SCHLÜSSELWORT_RAUS      = "raus";       // INFO: break
-char* SCHLÜSSELWORT_RES       = "res";        // INFO: resultat -> return
-char* SCHLÜSSELWORT_SCHABLONE = "schablone";  // INFO: struct
-char* SCHLÜSSELWORT_SOLANGE   = "solange";    // INFO: while
-char* SCHLÜSSELWORT_SONST     = "sonst";      // INFO: else
-char* SCHLÜSSELWORT_SPRUNG    = "sprung";     // INFO: goto
-char* SCHLÜSSELWORT_WEICHE    = "weiche";     // INFO: match
-char* SCHLÜSSELWORT_WEITER    = "weiter";     // INFO: continue
-char* SCHLÜSSELWORT_WENN      = "wenn";       // INFO: if
 
 SPF_syntax_t*
 spf_syntax(SPF_schöpfer_t* schöpfer, BIS_text_t quelle, BIS_Feld(SPF_glied_t*) glieder)
@@ -71,8 +55,7 @@ spf_syn_starten(SPF_syntax_t* syntax, g32 index)
             BIS_datei_t datei;
             if (!schöpfer->bs.DateiEinlesen(dateiname, &datei))
             {
-                SPF_fehler_t* fehler = spf_fehler(schöpfer->fspeicher, bis_text("datei konnte nicht eingelesen werden"));
-                spf_diagnostik_melden_fehler(schöpfer->fspeicher, &syntax->diagnostik, knoten->spanne, fehler);
+                spf_diagnostik_melden_fehler_datei_einlesen(schöpfer->fspeicher, &syntax->diagnostik, dateiname);
             }
 
             SPF_lexer_t* lexer = spf_lexer(schöpfer->pspeicher, dateiname, datei.inhalt);
@@ -254,7 +237,6 @@ spf_syn_anweisung_einlesen(BIS_speicher_t* speicher, SPF_syntax_t* syntax)
             {
                 anweisung = spf_syn_anweisung_lade(speicher, knoten->spanne, knoten->ausdruck->text.wert);
             }
-
         }
 
         else if (spf_syn_ist(syntax, SPF_GLIED_AUSRUFEZEICHEN, 1))
@@ -276,6 +258,7 @@ spf_syn_anweisung_einlesen(BIS_speicher_t* speicher, SPF_syntax_t* syntax)
         {
             SPF_glied_t* op = spf_syn_weiter(syntax, 1);
             SPF_syn_knoten_t* rechts = spf_syn_ausdruck_einlesen(speicher, syntax);
+            spf_syn_erwarte(syntax, SPF_GLIED_PUNKT);
             SPF_spanne_t spanne = spf_spanne_bereich(links->spanne, rechts->spanne);
 
             anweisung = spf_syn_anweisung_zuweisung(
@@ -368,8 +351,8 @@ spf_syn_wenn_anweisung_einlesen(BIS_speicher_t* speicher, SPF_syntax_t* syntax)
     SPF_spanne_t spanne = spf_spanne_bereich(
         schlüsselwort->spanne,
         alternative_anweisung
-           ? alternative_anweisung->spanne
-           : rumpf->spanne);
+            ? alternative_anweisung->spanne
+            : rumpf->spanne);
 
     SPF_syn_knoten_t* erg = spf_syn_anweisung_wenn(
         speicher,
@@ -389,8 +372,7 @@ spf_syn_markierung_anweisung_einlesen(BIS_speicher_t* speicher, SPF_syntax_t* sy
     SPF_syn_knoten_t* markierung = spf_syn_basis_ausdruck_einlesen(speicher, syntax);
     if (markierung->art != SPF_SYN_KNOTEN_AUSDRUCK_BEZEICHNER)
     {
-        SPF_fehler_t* fehler = spf_fehler(speicher, bis_text("gültigen Bezeichner erwartet."));
-        spf_diagnostik_melden_fehler(speicher, &syntax->diagnostik, markierung->spanne, fehler);
+        spf_diagnostik_melden_fehler_bezeichner_erwartet(speicher, &syntax->diagnostik, markierung->spanne);
         return spf_syn_anweisung_ungültig(speicher, markierung->spanne);
     }
 
@@ -528,8 +510,8 @@ spf_syn_sprung_anweisung_einlesen(BIS_speicher_t* speicher, SPF_syntax_t* syntax
     SPF_syn_knoten_t* ausdruck = spf_syn_ausdruck_einlesen(speicher, syntax);
     if (ausdruck->art != SPF_SYN_KNOTEN_AUSDRUCK_BEZEICHNER)
     {
-        SPF_fehler_t* fehler = spf_fehler(speicher, bis_text("Bezeichner erwartet."));
-        spf_diagnostik_melden_fehler(speicher, &syntax->diagnostik, ausdruck->spanne, fehler);
+        spf_diagnostik_melden_fehler_bezeichner_erwartet(speicher, &syntax->diagnostik, ausdruck->spanne);
+        return spf_syn_anweisung_ungültig(speicher, ausdruck->spanne); 
     }
 
     SPF_spanne_t spanne = spf_spanne_bereich(schlüsselwort->spanne, ausdruck->spanne);
@@ -1203,8 +1185,8 @@ spf_syn_basis_ausdruck_einlesen(BIS_speicher_t* speicher, SPF_syntax_t* syntax)
                     SPF_spanne_t spanne = spf_spanne_bereich(klammer_auf->spanne, rumpf
                             ? rumpf->spanne
                             : (rückgabe
-                                   ? rückgabe->spanne
-                                   : klammer_zu->spanne));
+                                ? rückgabe->spanne
+                                : klammer_zu->spanne));
 
                     SPF_syn_knoten_t* erg = spf_syn_ausdruck_routine(
                         speicher,
@@ -1225,7 +1207,7 @@ spf_syn_basis_ausdruck_einlesen(BIS_speicher_t* speicher, SPF_syntax_t* syntax)
             SPF_glied_t* klammer_zu = spf_syn_erwarte(syntax, SPF_GLIED_RKLAMMER_ZU);
             if (!klammer_zu)
             {
-                spf_diagnostik_melden_fehler(speicher, &syntax->diagnostik, spf_syn_glied(syntax, 0)->spanne, spf_fehler(speicher, bis_text("')' erwartet")));
+                spf_diagnostik_melden_fehler_glied_erwartet(speicher, &syntax->diagnostik, spf_syn_glied(syntax, 0)->spanne, SPF_GLIED_RKLAMMER_ZU, spf_syn_glied(syntax, 0));
             }
 
             SPF_spanne_t spanne = spf_spanne_bereich(klammer_auf->spanne, klammer_zu->spanne);

@@ -77,6 +77,13 @@ spf_sem_datentyp_option(BIS_speicher_t* speicher, SPF_sem_datentyp_t *basis, SPF
     return erg;
 }
 
+SPF_sem_datentyp_t*
+spf_sem_datentyp_ungültig(BIS_speicher_t* speicher, SPF_syn_spezifizierung_t* spezifizierung)
+{
+    SPF_sem_datentyp_t* erg = spf_sem_datentyp(speicher, SPF_DATENTYP_ART_UNGÜLTIG, 0, false, SPF_DATENTYP_MERKMAL_0);
+    return erg;
+}
+
 w32
 spf_sem_datentyp_ist_arithmetisch(SPF_sem_datentyp_t *datentyp)
 {
