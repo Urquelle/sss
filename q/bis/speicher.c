@@ -54,17 +54,18 @@ bis_speicher_block_anfordern_arena(BIS_speicher_t* speicher, g64 größe)
 }
 
 BIS_speicher_t
-bis_speicher_arena(void)
+bis_speicher_arena(g64 merkmale)
 {
-    BIS_speicher_t erg = {};
-    bis_speicher_arena_init(&erg);
+    BIS_speicher_t erg = {0};
+    bis_speicher_arena_init(&erg, merkmale);
     return erg;
 }
 
 void
-bis_speicher_arena_init(BIS_speicher_t* speicher)
+bis_speicher_arena_init(BIS_speicher_t* speicher, g64 merkmale)
 {
     speicher->bs = bis_bs();
+    speicher->merkmale = merkmale;
     speicher->ende = bis_speicher_block_arena(&speicher->bs, 0);
     speicher->anfang = speicher->ende;
     speicher->anzahl_blöcke = 1;

@@ -41,7 +41,7 @@ speicher_prüfer_alle_prüfungen_ausführen(BIS_speicher_t* speicher, Speicher_P
 Prüfung_Ergebnis
 speicher_prüfer_initialisierung_prüfen(BIS_speicher_t* speicher, Speicher_Prüfer* prüfer)
 {
-    BIS_speicher_t sp = bis_speicher_arena();
+    BIS_speicher_t sp = bis_speicher_arena(BIS_SPEICHER_MERKMAL_0);
 
     g32 erwartet = (g32)sp.anfang;
     g32 erhalten = (g32)sp.ende;
@@ -60,7 +60,7 @@ speicher_prüfer_initialisierung_prüfen(BIS_speicher_t* speicher, Speicher_Prü
 Prüfung_Ergebnis
 speicher_prüfer_anfordern_prüfen(BIS_speicher_t* speicher, Speicher_Prüfer* prüfer)
 {
-    BIS_speicher_t sp = bis_speicher_arena();
+    BIS_speicher_t sp = bis_speicher_arena(BIS_SPEICHER_MERKMAL_0);
 
     g32 verwendet_vorher = sp.anfang->verwendet;
     sp.Anfordern(&sp, sizeof(int));
@@ -77,7 +77,7 @@ speicher_prüfer_anfordern_prüfen(BIS_speicher_t* speicher, Speicher_Prüfer* p
 Prüfung_Ergebnis
 speicher_prüfer_freigeben_prüfen(BIS_speicher_t* speicher, Speicher_Prüfer* prüfer)
 {
-    BIS_speicher_t sp = bis_speicher_arena();
+    BIS_speicher_t sp = bis_speicher_arena(BIS_SPEICHER_MERKMAL_0);
 
     void* zgr = sp.Anfordern(&sp, sizeof(int));
     g32 verwendet = sp.anfang->verwendet;
