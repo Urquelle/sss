@@ -14,7 +14,7 @@ enum SPF_bytecode_art_e
 
 struct SPF_transformator_t
 {
-    BIS_Feld(SPF_sem_anweisung_t*) sem_anweisungen;
+    BIS_Feld(SEM_anweisung_t*) sem_anweisungen;
 };
 
 struct SPF_bytecode_t
@@ -22,7 +22,7 @@ struct SPF_bytecode_t
     g32 art;
 };
 
-SPF_transformator_t* spf_transformator(BIS_speicher_t* speicher, BIS_Feld(SPF_sem_anweisung_t*) anweisungen);
+SPF_transformator_t* spf_transformator(BIS_speicher_t* speicher, BIS_Feld(SEM_anweisung_t*) anweisungen);
 
 #endif
 

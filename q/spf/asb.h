@@ -306,7 +306,7 @@ struct SYN_deklaration_t
     BIS_Feld(BIS_text_t) namen;
     SYN_knoten_t* spezifizierung;
     SYN_knoten_t* initialisierung;
-    SPF_sem_symbol_t* symbol;
+    SEM_symbol_t* symbol;
 
     union
     {

@@ -43,9 +43,9 @@ int main (int argc, char *argv[])
 
     SPF_schöpfer_t schöpfer = spf_schöpfer(&pspeicher, &fspeicher, bs);
 
-    SPF_sem_zone_t* system = spf_sem_zone(schöpfer.pspeicher, bis_text("system"), NULL);
-    SPF_sem_zone_t* global = spf_sem_zone(schöpfer.pspeicher, bis_text("global"), system);
-    spf_sem_system_zone_initialisieren(schöpfer.pspeicher, system);
+    SEM_zone_t* system = spf_sem_zone(schöpfer.pspeicher, bis_text("system"), NULL);
+    SEM_zone_t* global = spf_sem_zone(schöpfer.pspeicher, bis_text("global"), system);
+    sem_system_zone_init(schöpfer.pspeicher, system);
 
     w32 beenden = false;
 
@@ -97,8 +97,8 @@ int main (int argc, char *argv[])
                 continue;
             }
 
-            SPF_semantik_t* semantik = spf_semantik(schöpfer.fspeicher, &asb, system, global);
-            SPF_sem_asb_t* sem_asb = spf_sem_starten(&schöpfer, semantik, false);
+            SEM_t* semantik = sem_neu(schöpfer.fspeicher, &asb, system, global);
+            SEM_asb_t* sem_asb = sem_starten(&schöpfer, semantik, false);
 
             schöpfer.fspeicher->Zurücksetzen(schöpfer.fspeicher);
         }
@@ -144,9 +144,9 @@ int main (int argc, char *argv[])
             exit(1);
         }
 
-        SPF_semantik_t* semantik = spf_semantik(schöpfer.pspeicher, &asb, system, global);
-        spf_sem_system_zone_initialisieren(schöpfer.pspeicher, semantik->system);
-        SPF_sem_asb_t* sem_asb = spf_sem_starten(&schöpfer, semantik, true);
+        SEM_t* semantik = sem_neu(schöpfer.pspeicher, &asb, system, global);
+        sem_system_zone_init(schöpfer.pspeicher, semantik->system);
+        SEM_asb_t* sem_asb = sem_starten(&schöpfer, semantik, true);
 
         anzahl_meldungen = bis_feld_anzahl(syntax->diagnostik.meldungen);
         if (anzahl_meldungen > 0)

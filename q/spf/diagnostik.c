@@ -118,7 +118,7 @@ void
 spf_diagnostik_melden_fehler_kompositum_ohne_schablone(BIS_speicher_t* speicher,
     SPF_diagnostik_t* diagnostik,
     SPF_spanne_t spanne,
-    struct SPF_sem_datentyp_t* datentyp,
+    struct SEM_datentyp_t* datentyp,
     struct SYN_knoten_t* muster)
 {
     SPF_fehler_t* fehler = spf_fehler(speicher, bis_text("kompositum ausdruck kann nur bei einer schablone angewendet werden"), SPF_FEHLER_KENNUNG_KOMPOSITUM_OHNE_SCHABLONE);
@@ -129,7 +129,7 @@ void
 spf_diagnostik_melden_fehler_eigenschaft_nicht_in_schablone(BIS_speicher_t* speicher,
     SPF_diagnostik_t* diagnostik,
     SPF_spanne_t spanne,
-    struct SPF_sem_symbol_t* schablone,
+    struct SEM_symbol_t* schablone,
     BIS_text_t eigenschaft)
 {
     SPF_fehler_t* fehler = spf_fehler(speicher, bis_text("eigenschaft konnte in der schablone nicht gefunden werden."), SPF_FEHLER_KENNUNG_EIGENSCHAFT_NICHT_GEFUNDEN);
@@ -199,7 +199,7 @@ spf_diagnostik_melden_fehler_bezeichner_bereits_vorhanden(BIS_speicher_t* speich
 
 void
 spf_diagnostik_melden_fehler_datentypen_inkompatibel(BIS_speicher_t* speicher, SPF_diagnostik_t* diagnostik,
-    SPF_spanne_t spanne, struct SPF_sem_datentyp_t* dt1, struct SPF_sem_datentyp_t* dt2)
+    SPF_spanne_t spanne, struct SEM_datentyp_t* dt1, struct SEM_datentyp_t* dt2)
 {
     SPF_fehler_t* fehler = spf_fehler(speicher, bis_text("datentypen sind nicht kompatibel."), SPF_FEHLER_KENNUNG_DATENTYPEN_INKOMPATIBEL);
     spf_diagnostik_melden_fehler(speicher, diagnostik, spanne, fehler);

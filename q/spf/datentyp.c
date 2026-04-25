@@ -5,10 +5,10 @@
 
 #include <assert.h>
 
-SPF_sem_datentyp_t*
+SEM_datentyp_t*
 spf_sem_datentyp(BIS_speicher_t *speicher, g32 art, g64 größe, w32 ist_abgeschlossen, g32 merkmale)
 {
-    SPF_sem_datentyp_t* erg = speicher->Anfordern(speicher, sizeof(SPF_sem_datentyp_t));
+    SEM_datentyp_t* erg = speicher->Anfordern(speicher, sizeof(SEM_datentyp_t));
 
     erg->art = art;
     erg->größe = größe;
@@ -21,10 +21,10 @@ spf_sem_datentyp(BIS_speicher_t *speicher, g32 art, g64 größe, w32 ist_abgesch
     return erg;
 }
 
-SPF_sem_datentyp_t*
-spf_sem_datentyp_feld(BIS_speicher_t *speicher, SPF_sem_datentyp_t *basis, SPF_sem_datentyp_t *index)
+SEM_datentyp_t*
+spf_sem_datentyp_feld(BIS_speicher_t *speicher, SEM_datentyp_t *basis, SEM_datentyp_t *index)
 {
-    SPF_sem_datentyp_t* erg = spf_sem_datentyp(speicher, SPF_DATENTYP_ART_FELD, 8, false, SPF_DATENTYP_MERKMAL_0);
+    SEM_datentyp_t* erg = spf_sem_datentyp(speicher, SPF_DATENTYP_ART_FELD, 8, false, SPF_DATENTYP_MERKMAL_0);
 
     erg->feld.basis = basis;
     erg->feld.index = index;
@@ -32,32 +32,32 @@ spf_sem_datentyp_feld(BIS_speicher_t *speicher, SPF_sem_datentyp_t *basis, SPF_s
     return erg;
 }
 
-SPF_sem_datentyp_t*
-spf_sem_datentyp_zeiger(BIS_speicher_t *speicher, SPF_sem_datentyp_t *basis)
+SEM_datentyp_t*
+spf_sem_datentyp_zeiger(BIS_speicher_t *speicher, SEM_datentyp_t *basis)
 {
-    SPF_sem_datentyp_t* erg = spf_sem_datentyp(speicher, SPF_DATENTYP_ART_ZEIGER, 8, false, SPF_DATENTYP_MERKMAL_0);
+    SEM_datentyp_t* erg = spf_sem_datentyp(speicher, SPF_DATENTYP_ART_ZEIGER, 8, false, SPF_DATENTYP_MERKMAL_0);
 
     erg->zeiger.basis = basis;
 
     return erg;
 }
 
-SPF_sem_datentyp_t*
+SEM_datentyp_t*
 spf_sem_datentyp_schablone(BIS_speicher_t *speicher, SYN_knoten_t *deklaration)
 {
-    SPF_sem_datentyp_t* erg = spf_sem_datentyp(speicher, SPF_DATENTYP_ART_SCHABLONE, 0, false, SPF_DATENTYP_MERKMAL_0);
+    SEM_datentyp_t* erg = spf_sem_datentyp(speicher, SPF_DATENTYP_ART_SCHABLONE, 0, false, SPF_DATENTYP_MERKMAL_0);
 
     erg->deklaration = deklaration;
-    erg->schablone.eigenschaften = bis_feld_zgr(speicher, sizeof(SPF_sem_datentyp_schablone_eigenschaft_t));
+    erg->schablone.eigenschaften = bis_feld_zgr(speicher, sizeof(SEM_datentyp_schablone_eigenschaft_t));
 
     return erg;
 }
 
-SPF_sem_datentyp_t*
-spf_sem_datentyp_routine(BIS_speicher_t* speicher, BIS_Feld(SPF_sem_datentyp_t*) parameter,
-    SPF_sem_datentyp_t* rückgabe, SYN_knoten_t* deklaration)
+SEM_datentyp_t*
+spf_sem_datentyp_routine(BIS_speicher_t* speicher, BIS_Feld(SEM_datentyp_t*) parameter,
+    SEM_datentyp_t* rückgabe, SYN_knoten_t* deklaration)
 {
-    SPF_sem_datentyp_t* erg = spf_sem_datentyp(speicher, SPF_DATENTYP_ART_ROUTINE, 8, false, SPF_DATENTYP_MERKMAL_0);
+    SEM_datentyp_t* erg = spf_sem_datentyp(speicher, SPF_DATENTYP_ART_ROUTINE, 8, false, SPF_DATENTYP_MERKMAL_0);
 
     erg->deklaration = deklaration;
     erg->routine.parameter = parameter;
@@ -66,10 +66,10 @@ spf_sem_datentyp_routine(BIS_speicher_t* speicher, BIS_Feld(SPF_sem_datentyp_t*)
     return erg;
 }
 
-SPF_sem_datentyp_t*
-spf_sem_datentyp_option(BIS_speicher_t* speicher, SPF_sem_datentyp_t *basis, SYN_knoten_t* deklaration)
+SEM_datentyp_t*
+spf_sem_datentyp_option(BIS_speicher_t* speicher, SEM_datentyp_t *basis, SYN_knoten_t* deklaration)
 {
-    SPF_sem_datentyp_t* erg = spf_sem_datentyp(speicher, SPF_DATENTYP_ART_OPTION, 8, false, SPF_DATENTYP_MERKMAL_0);
+    SEM_datentyp_t* erg = spf_sem_datentyp(speicher, SPF_DATENTYP_ART_OPTION, 8, false, SPF_DATENTYP_MERKMAL_0);
 
     erg->deklaration = deklaration;
     erg->option.basis = basis;
@@ -77,15 +77,15 @@ spf_sem_datentyp_option(BIS_speicher_t* speicher, SPF_sem_datentyp_t *basis, SYN
     return erg;
 }
 
-SPF_sem_datentyp_t*
+SEM_datentyp_t*
 spf_sem_datentyp_ungültig(BIS_speicher_t* speicher, SYN_spezifizierung_t* spezifizierung)
 {
-    SPF_sem_datentyp_t* erg = spf_sem_datentyp(speicher, SPF_DATENTYP_ART_UNGÜLTIG, 0, false, SPF_DATENTYP_MERKMAL_0);
+    SEM_datentyp_t* erg = spf_sem_datentyp(speicher, SPF_DATENTYP_ART_UNGÜLTIG, 0, false, SPF_DATENTYP_MERKMAL_0);
     return erg;
 }
 
 w32
-spf_sem_datentyp_ist_arithmetisch(SPF_sem_datentyp_t *datentyp)
+spf_sem_datentyp_ist_arithmetisch(SEM_datentyp_t *datentyp)
 {
     w32 erg = (datentyp->merkmale & SPF_DATENTYP_MERKMAL_ARITHMETISCH) == SPF_DATENTYP_MERKMAL_ARITHMETISCH;
 
@@ -93,7 +93,7 @@ spf_sem_datentyp_ist_arithmetisch(SPF_sem_datentyp_t *datentyp)
 }
 
 void
-spf_sem_datentyp_ausgeben(SPF_sem_datentyp_t *datentyp, int32_t tiefe, FILE *ausgabe)
+spf_sem_datentyp_ausgeben(SEM_datentyp_t *datentyp, int32_t tiefe, FILE *ausgabe)
 {
     switch (datentyp->art)
     {
@@ -104,14 +104,14 @@ spf_sem_datentyp_ausgeben(SPF_sem_datentyp_t *datentyp, int32_t tiefe, FILE *aus
 }
 
 w32
-spf_sem_datentyp_schablone_eigenschaft_hinzufügen(BIS_speicher_t* speicher, SPF_sem_datentyp_t* datentyp, g64 versatz, BIS_text_t name)
+spf_sem_datentyp_schablone_eigenschaft_hinzufügen(BIS_speicher_t* speicher, SEM_datentyp_t* datentyp, g64 versatz, BIS_text_t name)
 {
-    SPF_sem_datentyp_schablone_eigenschaft_t* eigenschaft = spf_sem_datentyp_schablone_eigenschaft(speicher, datentyp, versatz, name);
+    SEM_datentyp_schablone_eigenschaft_t* eigenschaft = spf_sem_datentyp_schablone_eigenschaft(speicher, datentyp, versatz, name);
 
     g32 anzahl_elemente = bis_feld_anzahl(datentyp->schablone.eigenschaften);
     for (g32 i = 0; i < anzahl_elemente; ++i)
     {
-        SPF_sem_datentyp_schablone_eigenschaft_t* e = bis_feld_zgr_element(datentyp->schablone.eigenschaften, i);
+        SEM_datentyp_schablone_eigenschaft_t* e = bis_feld_zgr_element(datentyp->schablone.eigenschaften, i);
         if (bis_text_ist_gleich(e->name, name))
         {
             return false;
@@ -124,14 +124,14 @@ spf_sem_datentyp_schablone_eigenschaft_hinzufügen(BIS_speicher_t* speicher, SPF
 }
 
 w32
-spf_sem_datentyp_option_eigenschaft_hinzufügen(BIS_speicher_t* speicher, SPF_sem_datentyp_t* option, SPF_sem_datentyp_t* datentyp, SPF_sem_operand_t* operand, BIS_text_t name)
+spf_sem_datentyp_option_eigenschaft_hinzufügen(BIS_speicher_t* speicher, SEM_datentyp_t* option, SEM_datentyp_t* datentyp, SPF_sem_operand_t* operand, BIS_text_t name)
 {
-    SPF_sem_datentyp_option_eigenschaft_t* eigenschaft = spf_sem_datentyp_option_eigenschaft(speicher, datentyp, operand, name);
+    SEM_datentyp_option_eigenschaft_t* eigenschaft = spf_sem_datentyp_option_eigenschaft(speicher, datentyp, operand, name);
 
     g32 anzahl_elemente = bis_feld_anzahl(datentyp->option.eigenschaften);
     for (g32 i = 0; i < anzahl_elemente; ++i)
     {
-        SPF_sem_datentyp_option_eigenschaft_t* e = bis_feld_zgr_element(datentyp->option.eigenschaften, i);
+        SEM_datentyp_option_eigenschaft_t* e = bis_feld_zgr_element(datentyp->option.eigenschaften, i);
         if (bis_text_ist_gleich(e->name, name))
         {
             return false;
@@ -143,10 +143,10 @@ spf_sem_datentyp_option_eigenschaft_hinzufügen(BIS_speicher_t* speicher, SPF_se
     return true;
 }
 
-SPF_sem_datentyp_schablone_eigenschaft_t*
-spf_sem_datentyp_schablone_eigenschaft(BIS_speicher_t* speicher, SPF_sem_datentyp_t *datentyp, g64 versatz, BIS_text_t name)
+SEM_datentyp_schablone_eigenschaft_t*
+spf_sem_datentyp_schablone_eigenschaft(BIS_speicher_t* speicher, SEM_datentyp_t *datentyp, g64 versatz, BIS_text_t name)
 {
-    SPF_sem_datentyp_schablone_eigenschaft_t* erg = speicher->Anfordern(speicher, sizeof(SPF_sem_datentyp_schablone_eigenschaft_t));
+    SEM_datentyp_schablone_eigenschaft_t* erg = speicher->Anfordern(speicher, sizeof(SEM_datentyp_schablone_eigenschaft_t));
 
     erg->datentyp = datentyp;
     erg->versatz = versatz;
@@ -155,10 +155,10 @@ spf_sem_datentyp_schablone_eigenschaft(BIS_speicher_t* speicher, SPF_sem_datenty
     return erg;
 }
 
-SPF_sem_datentyp_option_eigenschaft_t*
-spf_sem_datentyp_option_eigenschaft(BIS_speicher_t* speicher, SPF_sem_datentyp_t *datentyp, SPF_sem_operand_t* operand, BIS_text_t name)
+SEM_datentyp_option_eigenschaft_t*
+spf_sem_datentyp_option_eigenschaft(BIS_speicher_t* speicher, SEM_datentyp_t *datentyp, SPF_sem_operand_t* operand, BIS_text_t name)
 {
-    SPF_sem_datentyp_option_eigenschaft_t* erg = speicher->Anfordern(speicher, sizeof(SPF_sem_datentyp_option_eigenschaft_t));
+    SEM_datentyp_option_eigenschaft_t* erg = speicher->Anfordern(speicher, sizeof(SEM_datentyp_option_eigenschaft_t));
 
     erg->datentyp = datentyp;
     erg->operand = operand;
@@ -167,8 +167,8 @@ spf_sem_datentyp_option_eigenschaft(BIS_speicher_t* speicher, SPF_sem_datentyp_t
     return erg;
 }
 
-SPF_sem_datentyp_kompatibilität_e
-spf_sem_datentypen_kompatibel(SPF_sem_datentyp_t *ziel, SPF_sem_datentyp_t *quelle, w32 implizit)
+SEM_datentyp_kompatibilität_e
+spf_sem_datentypen_kompatibel(SEM_datentyp_t *ziel, SEM_datentyp_t *quelle, w32 implizit)
 {
     // INFO: wenn einer davon null ist => ungültig
     if (ziel == NULL || quelle == NULL)
@@ -238,8 +238,8 @@ spf_sem_datentypen_kompatibel(SPF_sem_datentyp_t *ziel, SPF_sem_datentyp_t *quel
         {
             if (quelle->art == SPF_DATENTYP_ART_ZEIGER)
             {
-                SPF_sem_datentyp_t* ziel_basis   = ziel->zeiger.basis;
-                SPF_sem_datentyp_t* quelle_basis = quelle->zeiger.basis;
+                SEM_datentyp_t* ziel_basis   = ziel->zeiger.basis;
+                SEM_datentyp_t* quelle_basis = quelle->zeiger.basis;
 
                 // Nullzeiger erlauben
                 if (quelle_basis->art == SPF_DATENTYP_ART_NIHIL)
@@ -267,7 +267,7 @@ spf_sem_datentypen_kompatibel(SPF_sem_datentyp_t *ziel, SPF_sem_datentyp_t *quel
             g32 anzahl_elemente = bis_feld_anzahl(quelle->schablone.eigenschaften);
             for (g32 i = 0; i < anzahl_elemente; ++i)
             {
-                SPF_sem_datentyp_schablone_eigenschaft_t *eigenschaft = bis_feld_zgr_element(quelle->schablone.eigenschaften, i);
+                SEM_datentyp_schablone_eigenschaft_t *eigenschaft = bis_feld_zgr_element(quelle->schablone.eigenschaften, i);
                 if (!spf_sem_zone_symbol_suchen(ziel->symbol->zone, eigenschaft->name, false))
                 {
                     return SPF_DATENTYP_KOMPATIBILITÄT_INKOMPATIBEL;

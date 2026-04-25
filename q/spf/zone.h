@@ -5,21 +5,21 @@
 #include "bis/text.h"
 #include "bis/feld.h"
 
-struct SPF_sem_symbol_t;
+struct SEM_symbol_t;
 
-typedef struct SPF_sem_zone_t SPF_sem_zone_t;
-struct SPF_sem_zone_t
+typedef struct SEM_zone_t SEM_zone_t;
+struct SEM_zone_t
 {
-    BIS_Feld(SPF_sem_symbol_t) symbole;
+    BIS_Feld(SEM_symbol_t) symbole;
     BIS_text_t name;
-    SPF_sem_zone_t* über;
+    SEM_zone_t* über;
 };
 
-SPF_sem_zone_t* spf_sem_zone(BIS_speicher_t* speicher, BIS_text_t name, SPF_sem_zone_t* über);
-struct SPF_sem_symbol_t* spf_sem_zone_symbol_registrieren(BIS_speicher_t* speicher, SPF_sem_zone_t* zone, BIS_text_t name, struct SPF_sem_symbol_t* symbol);
-w32 spf_sem_zone_symbol_ist_registriert(SPF_sem_zone_t* zone, BIS_text_t name);
-struct SPF_sem_symbol_t* spf_sem_zone_symbol_suchen(SPF_sem_zone_t* zone, BIS_text_t name, w32 über_suche);
-struct SPF_sem_symbol_t* spf_sem_zone_symbol(SPF_sem_zone_t* zone, g32 index);
+SEM_zone_t* spf_sem_zone(BIS_speicher_t* speicher, BIS_text_t name, SEM_zone_t* über);
+struct SEM_symbol_t* spf_sem_zone_symbol_registrieren(BIS_speicher_t* speicher, SEM_zone_t* zone, BIS_text_t name, struct SEM_symbol_t* symbol);
+w32 spf_sem_zone_symbol_ist_registriert(SEM_zone_t* zone, BIS_text_t name);
+struct SEM_symbol_t* spf_sem_zone_symbol_suchen(SEM_zone_t* zone, BIS_text_t name, w32 über_suche);
+struct SEM_symbol_t* spf_sem_zone_symbol(SEM_zone_t* zone, g32 index);
 
 #endif
 

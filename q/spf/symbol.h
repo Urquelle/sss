@@ -7,10 +7,10 @@
 
 typedef enum SPF_sem_symbol_art_e    SPF_sem_symbol_art_e;
 typedef enum SPF_sem_symbol_status_e SPF_sem_symbol_status_e;
-typedef struct SPF_sem_symbol_t      SPF_sem_symbol_t;
+typedef struct SEM_symbol_t      SEM_symbol_t;
 
-struct SPF_sem_datentyp_t;
-struct SPF_sem_knoten_t;
+struct SEM_datentyp_t;
+struct SEM_knoten_t;
 
 #define Symbol_Art_Liste \
     X(SPF_SYM_UNGÜLTIG,  0, "Ungültig") \
@@ -39,24 +39,24 @@ enum SPF_sem_symbol_status_e
 #undef X
 };
 
-struct SPF_sem_symbol_t
+struct SEM_symbol_t
 {
     SPF_sem_symbol_art_e art;
     SPF_sem_symbol_status_e status;
     BIS_text_t name;
-    struct SPF_sem_datentyp_t* datentyp;
-    SPF_sem_zone_t* zone;
+    struct SEM_datentyp_t* datentyp;
+    SEM_zone_t* zone;
     SPF_spanne_t spanne;
-    struct SPF_sem_knoten_t* deklaration;
+    struct SEM_knoten_t* deklaration;
 };
 
-w32 spf_symbol_gültig(SPF_sem_symbol_t* symbol);
-SPF_sem_symbol_t* spf_sem_symbol_ungültig(BIS_speicher_t* speicher, SPF_spanne_t spanne, g32 art);
-SPF_sem_symbol_t  spf_sem_symbol_datentyp(BIS_speicher_t* speicher, SPF_spanne_t spanne, g32 art, g32 status, BIS_text_t name, struct SPF_sem_datentyp_t* datentyp);
-SPF_sem_symbol_t* spf_sem_symbol_zone(BIS_speicher_t* speicher, SPF_spanne_t spanne, g32 art, g32 status, BIS_text_t name, SPF_sem_zone_t* zone);
+w32 spf_symbol_gültig(SEM_symbol_t* symbol);
+SEM_symbol_t* spf_sem_symbol_ungültig(BIS_speicher_t* speicher, SPF_spanne_t spanne, g32 art);
+SEM_symbol_t  spf_sem_symbol_datentyp(BIS_speicher_t* speicher, SPF_spanne_t spanne, g32 art, g32 status, BIS_text_t name, struct SEM_datentyp_t* datentyp);
+SEM_symbol_t* spf_sem_symbol_zone(BIS_speicher_t* speicher, SPF_spanne_t spanne, g32 art, g32 status, BIS_text_t name, SEM_zone_t* zone);
 
-SPF_sem_symbol_t* Symbol_Wahr;
-SPF_sem_symbol_t* Symbol_Unwahr;
+SEM_symbol_t* Symbol_Wahr;
+SEM_symbol_t* Symbol_Unwahr;
 
 #endif
 

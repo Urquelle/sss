@@ -6,37 +6,37 @@
 #include "spf/operand.h"
 #include "spf/zone.h"
 
-#define Spf_SemAusdruck SPF_sem_knoten_t
-#define Spf_SemDeklaration SPF_sem_knoten_t
-#define Spf_SemAnweisung SPF_sem_knoten_t
+#define Sem_Ausdruck SEM_knoten_t
+#define Sem_Deklaration SEM_knoten_t
+#define Sem_Anweisung SEM_knoten_t
 
-typedef struct SPF_sem_knoten_t            SPF_sem_knoten_t;
-typedef struct SPF_sem_muster_t            SPF_sem_muster_t;
-typedef struct SPF_sem_eigenschaft_t       SPF_sem_eigenschaft_t;
-typedef struct SPF_sem_ausdruck_t          SPF_sem_ausdruck_t;
-typedef struct SPF_sem_anweisung_t         SPF_sem_anweisung_t;
-typedef struct SPF_sem_deklaration_t       SPF_sem_deklaration_t;
-typedef struct SPF_sem_asb_t               SPF_sem_asb_t;
+typedef struct SEM_knoten_t            SEM_knoten_t;
+typedef struct SEM_muster_t            SEM_muster_t;
+typedef struct SEM_eigenschaft_t       SEM_eigenschaft_t;
+typedef struct SEM_ausdruck_t          SEM_ausdruck_t;
+typedef struct SEM_anweisung_t         SEM_anweisung_t;
+typedef struct SEM_deklaration_t       SEM_deklaration_t;
+typedef struct SEM_asb_t               SEM_asb_t;
 
-struct SPF_sem_asb_t
+struct SEM_asb_t
 {
-    SPF_sem_zone_t* system;
-    SPF_sem_zone_t* global;
-    BIS_Feld(SPF_sem_knoten_t*) anweisungen;
+    SEM_zone_t* system;
+    SEM_zone_t* global;
+    BIS_Feld(SEM_knoten_t*) anweisungen;
 };
 
-struct SPF_sem_muster_t
+struct SEM_muster_t
 {
-    Spf_SemAusdruck* ausdruck;
-    Spf_SemAnweisung* rumpf;
+    Sem_Ausdruck* ausdruck;
+    Sem_Anweisung* rumpf;
 };
 
-struct SPF_sem_eigenschaft_t
+struct SEM_eigenschaft_t
 {
     SPF_sem_operand_t* operand;
 };
 
-struct SPF_sem_ausdruck_t
+struct SEM_ausdruck_t
 {
     SPF_sem_operand_t* operand;
 
@@ -45,112 +45,112 @@ struct SPF_sem_ausdruck_t
         struct
         {
             g32 op;
-            Spf_SemAusdruck* links;
-            Spf_SemAusdruck* rechts;
+            Sem_Ausdruck* links;
+            Sem_Ausdruck* rechts;
         } binär;
 
         struct
         {
             g32 op;
-            Spf_SemAusdruck* ausdruck;
+            Sem_Ausdruck* ausdruck;
         } unär;
 
         struct
         {
-            Spf_SemAusdruck* basis;
-            Spf_SemAusdruck* index;
+            Sem_Ausdruck* basis;
+            Sem_Ausdruck* index;
         } index;
 
         struct
         {
-            Spf_SemAusdruck* basis;
-            SPF_sem_symbol_t* eigenschaft;
+            Sem_Ausdruck* basis;
+            SEM_symbol_t* eigenschaft;
         } eigenschaft;
 
         struct
         {
-            Spf_SemAusdruck* basis;
+            Sem_Ausdruck* basis;
             BIS_Feld(SPF_knoten_ausdruck_t*) argumente;
         } aufruf;
 
         struct
         {
-            Spf_SemAusdruck* ausdruck;
+            Sem_Ausdruck* ausdruck;
         } ausführen;
 
         struct
         {
-            Spf_SemAusdruck* min;
-            Spf_SemAusdruck* max;
+            Sem_Ausdruck* min;
+            Sem_Ausdruck* max;
         } reihe;
 
         struct
         {
-            BIS_Feld(SPF_sem_eigenschaft_t*) eigenschaften;
+            BIS_Feld(SEM_eigenschaft_t*) eigenschaften;
         } kompositum;
     };
 };
 
-struct SPF_sem_deklaration_t
+struct SEM_deklaration_t
 {
-    BIS_Feld(SPF_sem_symbol_t*) symbole;
-    SPF_sem_datentyp_t* datentyp;
-    Spf_SemAusdruck* initialisierung;
+    BIS_Feld(SEM_symbol_t*) symbole;
+    SEM_datentyp_t* datentyp;
+    Sem_Ausdruck* initialisierung;
     SYN_deklaration_t* deklaration;
 
     union
     {
         struct
         {
-            Spf_SemAnweisung* rumpf;
+            Sem_Anweisung* rumpf;
         } routine;
     };
 };
 
-struct SPF_sem_anweisung_t
+struct SEM_anweisung_t
 {
     union
     {
         struct
         {
-            Spf_SemDeklaration* deklaration;
+            Sem_Deklaration* deklaration;
         } deklaration;
 
         struct
         {
-            Spf_SemAusdruck* ausdruck;
+            Sem_Ausdruck* ausdruck;
         } ausdruck;
 
         struct
         {
-            BIS_Feld(SPF_sem_knoten_t*) anweisungen;
+            BIS_Feld(SEM_knoten_t*) anweisungen;
         } block;
 
         struct
         {
-            SPF_sem_symbol_t* index;
-            Spf_SemAusdruck* bedingung;
-            Spf_SemAnweisung* rumpf;
+            SEM_symbol_t* index;
+            Sem_Ausdruck* bedingung;
+            Sem_Anweisung* rumpf;
             BIS_text_t weiter_markierung;
             BIS_text_t raus_markierung;
         } für;
 
         struct
         {
-            Spf_SemAusdruck* ausdruck;
+            Sem_Ausdruck* ausdruck;
         } res;
 
         struct
         {
-            Spf_SemAusdruck* bedingung;
-            Spf_SemAnweisung* rumpf;
-            Spf_SemAnweisung* alternative;
+            Sem_Ausdruck* bedingung;
+            Sem_Anweisung* rumpf;
+            Sem_Anweisung* alternative;
         } wenn;
 
         struct
         {
-            Spf_SemAusdruck* bedingung;
-            Spf_SemAnweisung* rumpf;
+            Sem_Ausdruck* bedingung;
+            Sem_Anweisung* rumpf;
             BIS_text_t weiter_markierung;
             BIS_text_t raus_markierung;
         } solange;
@@ -167,25 +167,25 @@ struct SPF_sem_anweisung_t
 
         struct
         {
-            Spf_SemAusdruck* ausdruck;
-            BIS_Feld(SPF_sem_muster_t*) muster;
+            Sem_Ausdruck* ausdruck;
+            BIS_Feld(SEM_muster_t*) muster;
         } weiche;
 
         struct
         {
             SPF_glied_t* op;
-            Spf_SemAusdruck* links;
-            Spf_SemAusdruck* rechts;
+            Sem_Ausdruck* links;
+            Sem_Ausdruck* rechts;
         } zuweisung;
 
         struct
         {
-            Spf_SemAnweisung* anweisung;
+            Sem_Anweisung* anweisung;
         } final;
     };
 };
 
-struct SPF_sem_knoten_t
+struct SEM_knoten_t
 {
     g64 id;
     g32 art;
@@ -194,47 +194,47 @@ struct SPF_sem_knoten_t
 
     union
     {
-        SPF_sem_ausdruck_t* ausdruck;
-        SPF_sem_deklaration_t* deklaration;
-        SPF_sem_anweisung_t* anweisung;
+        SEM_ausdruck_t* ausdruck;
+        SEM_deklaration_t* deklaration;
+        SEM_anweisung_t* anweisung;
     };
 };
 
-SPF_sem_muster_t* spf_sem_muster(BIS_speicher_t* speicher, SYN_muster_t* syn_knoten, Spf_SemAusdruck* ausdruck, Spf_SemAnweisung* rumpf);
-SPF_sem_eigenschaft_t* spf_sem_eigenschaft(BIS_speicher_t* speicher, SPF_sem_operand_t* operand);
-SPF_sem_knoten_t* spf_sem_knoten(BIS_speicher_t* speicher, SYN_knoten_t* syn_knoten, g32 art);
+SEM_muster_t* sem_muster(BIS_speicher_t* speicher, SYN_muster_t* syn_knoten, Sem_Ausdruck* ausdruck, Sem_Anweisung* rumpf);
+SEM_eigenschaft_t* sem_eigenschaft(BIS_speicher_t* speicher, SPF_sem_operand_t* operand);
+SEM_knoten_t* sem_knoten(BIS_speicher_t* speicher, SYN_knoten_t* syn_knoten, g32 art);
 
-w32 sem_ausdruck_gültig(Spf_SemAusdruck* ausdruck);
-Spf_SemAusdruck* spf_sem_ausdruck(BIS_speicher_t* speicher, SYN_knoten_t* syn_knoten, g32 art, SPF_sem_operand_t* operand);
-Spf_SemAusdruck* spf_sem_knoten_ausdruck_ungültig(BIS_speicher_t* speicher, SYN_knoten_t* syn_knoten);
-Spf_SemAusdruck* spf_sem_ausdruck_binär(BIS_speicher_t* speicher, SYN_knoten_t* syn_knoten, SPF_sem_operand_t* operand, g32 op, Spf_SemAusdruck* links, Spf_SemAusdruck* rechts);
-Spf_SemAusdruck* spf_sem_ausdruck_bezeichner(BIS_speicher_t* speicher, SYN_knoten_t* syn_knoten, SPF_sem_operand_t* operand);
-Spf_SemAusdruck* spf_sem_ausdruck_kompositum(BIS_speicher_t* speicher, SYN_knoten_t* syn_knoten, SPF_sem_operand_t* operand, BIS_Feld(SPF_sem_eigenschaft_t*) eigenschaften);
-Spf_SemAusdruck* spf_sem_ausdruck_index(BIS_speicher_t* speicher, SYN_knoten_t* syn_knoten, SPF_sem_operand_t* operand, Spf_SemAusdruck* basis, Spf_SemAusdruck* index);
-Spf_SemAusdruck* spf_sem_ausdruck_unär(BIS_speicher_t* speicher, SYN_knoten_t* syn_knoten, SPF_sem_operand_t* operand, g32 op, Spf_SemAusdruck* ausdruck);
-Spf_SemAusdruck* spf_sem_ausdruck_aufruf(BIS_speicher_t* speicher, SYN_knoten_t* syn_knoten, SPF_sem_operand_t* operand, Spf_SemAusdruck* basis, BIS_Feld(Spf_SemAusdruck*) argumente);
-Spf_SemAusdruck* spf_sem_ausdruck_eigenschaft(BIS_speicher_t* speicher, SYN_knoten_t* syn_knoten, SPF_sem_operand_t* operand, Spf_SemAusdruck* basis, SPF_sem_symbol_t* eigenschaft);
-Spf_SemAusdruck* spf_sem_ausdruck_reihe(BIS_speicher_t* speicher, SYN_knoten_t* syn_knoten, SPF_sem_operand_t* operand, Spf_SemAusdruck* min, Spf_SemAusdruck* max);
+w32 sem_ausdruck_gültig(Sem_Ausdruck* ausdruck);
+Sem_Ausdruck* sem_ausdruck(BIS_speicher_t* speicher, SYN_knoten_t* syn_knoten, g32 art, SPF_sem_operand_t* operand);
+Sem_Ausdruck* sem_ausdruck_ungültig(BIS_speicher_t* speicher, SYN_knoten_t* syn_knoten);
+Sem_Ausdruck* sem_ausdruck_binär(BIS_speicher_t* speicher, SYN_knoten_t* syn_knoten, SPF_sem_operand_t* operand, g32 op, Sem_Ausdruck* links, Sem_Ausdruck* rechts);
+Sem_Ausdruck* sem_ausdruck_bezeichner(BIS_speicher_t* speicher, SYN_knoten_t* syn_knoten, SPF_sem_operand_t* operand);
+Sem_Ausdruck* sem_ausdruck_kompositum(BIS_speicher_t* speicher, SYN_knoten_t* syn_knoten, SPF_sem_operand_t* operand, BIS_Feld(SEM_eigenschaft_t*) eigenschaften);
+Sem_Ausdruck* sem_ausdruck_index(BIS_speicher_t* speicher, SYN_knoten_t* syn_knoten, SPF_sem_operand_t* operand, Sem_Ausdruck* basis, Sem_Ausdruck* index);
+Sem_Ausdruck* sem_ausdruck_unär(BIS_speicher_t* speicher, SYN_knoten_t* syn_knoten, SPF_sem_operand_t* operand, g32 op, Sem_Ausdruck* ausdruck);
+Sem_Ausdruck* sem_ausdruck_aufruf(BIS_speicher_t* speicher, SYN_knoten_t* syn_knoten, SPF_sem_operand_t* operand, Sem_Ausdruck* basis, BIS_Feld(Sem_Ausdruck*) argumente);
+Sem_Ausdruck* sem_ausdruck_eigenschaft(BIS_speicher_t* speicher, SYN_knoten_t* syn_knoten, SPF_sem_operand_t* operand, Sem_Ausdruck* basis, SEM_symbol_t* eigenschaft);
+Sem_Ausdruck* sem_ausdruck_reihe(BIS_speicher_t* speicher, SYN_knoten_t* syn_knoten, SPF_sem_operand_t* operand, Sem_Ausdruck* min, Sem_Ausdruck* max);
 
-Spf_SemAnweisung* spf_sem_anweisung(BIS_speicher_t* speicher, SYN_knoten_t* syn_knoten, g32 art);
-Spf_SemAnweisung* spf_sem_anweisung_ausdruck(BIS_speicher_t* speicher, SYN_knoten_t* syn_knoten, Spf_SemAusdruck* ausdruck);
-Spf_SemAnweisung* spf_sem_anweisung_deklaration(BIS_speicher_t* speicher, SYN_knoten_t* syn_knoten, Spf_SemDeklaration* deklaration);
-Spf_SemAnweisung* spf_sem_anweisung_block(BIS_speicher_t* speicher, SYN_knoten_t* syn_knoten, BIS_Feld(Spf_SemAnweisung*) anweisungen);
-Spf_SemAnweisung* spf_sem_anweisung_solange(BIS_speicher_t* speicher, SYN_knoten_t* syn_knoten, Spf_SemAusdruck* bedingung, Spf_SemAnweisung* rumpf, BIS_text_t weiter_markierung, BIS_text_t raus_markierung);
-Spf_SemAnweisung* spf_sem_anweisung_für(BIS_speicher_t* speicher, SYN_knoten_t* syn_knoten, SPF_sem_symbol_t* index, Spf_SemAusdruck* bedingung, Spf_SemAnweisung* rumpf, BIS_text_t weiter_markierung, BIS_text_t raus_markierung);
-Spf_SemAnweisung* spf_sem_anweisung_sprung(BIS_speicher_t* speicher, SYN_knoten_t* syn_knoten, BIS_text_t markierung);
-Spf_SemAnweisung* spf_sem_anweisung_res(BIS_speicher_t* speicher, SYN_knoten_t* syn_knoten, Spf_SemAusdruck* ausdruck);
-Spf_SemAnweisung* spf_sem_anweisung_wenn(BIS_speicher_t* speicher, SYN_knoten_t* syn_knoten, Spf_SemAusdruck* bedingung, Spf_SemAnweisung* rumpf, Spf_SemAnweisung* alternative);
-Spf_SemAnweisung* spf_sem_anweisung_weiche(BIS_speicher_t* speicher, SYN_knoten_t* syn_knoten, Spf_SemAusdruck* ausdruck, BIS_Feld(SPF_bestimmtes_muster_t*) muster);
-Spf_SemAnweisung* spf_sem_anweisung_zuweisung(BIS_speicher_t* speicher, SYN_knoten_t* syn_knoten, SPF_glied_t* op, Spf_SemAusdruck* links, Spf_SemAusdruck* rechts);
-Spf_SemAnweisung* spf_sem_anweisung_final(BIS_speicher_t* speicher, SYN_knoten_t* syn_knoten, Spf_SemAnweisung* anweisung);
+Sem_Anweisung* sem_anweisung(BIS_speicher_t* speicher, SYN_knoten_t* syn_knoten, g32 art);
+Sem_Anweisung* sem_anweisung_ausdruck(BIS_speicher_t* speicher, SYN_knoten_t* syn_knoten, Sem_Ausdruck* ausdruck);
+Sem_Anweisung* sem_anweisung_deklaration(BIS_speicher_t* speicher, SYN_knoten_t* syn_knoten, Sem_Deklaration* deklaration);
+Sem_Anweisung* sem_anweisung_block(BIS_speicher_t* speicher, SYN_knoten_t* syn_knoten, BIS_Feld(Sem_Anweisung*) anweisungen);
+Sem_Anweisung* sem_anweisung_solange(BIS_speicher_t* speicher, SYN_knoten_t* syn_knoten, Sem_Ausdruck* bedingung, Sem_Anweisung* rumpf, BIS_text_t weiter_markierung, BIS_text_t raus_markierung);
+Sem_Anweisung* sem_anweisung_für(BIS_speicher_t* speicher, SYN_knoten_t* syn_knoten, SEM_symbol_t* index, Sem_Ausdruck* bedingung, Sem_Anweisung* rumpf, BIS_text_t weiter_markierung, BIS_text_t raus_markierung);
+Sem_Anweisung* sem_anweisung_sprung(BIS_speicher_t* speicher, SYN_knoten_t* syn_knoten, BIS_text_t markierung);
+Sem_Anweisung* sem_anweisung_res(BIS_speicher_t* speicher, SYN_knoten_t* syn_knoten, Sem_Ausdruck* ausdruck);
+Sem_Anweisung* sem_anweisung_wenn(BIS_speicher_t* speicher, SYN_knoten_t* syn_knoten, Sem_Ausdruck* bedingung, Sem_Anweisung* rumpf, Sem_Anweisung* alternative);
+Sem_Anweisung* sem_anweisung_weiche(BIS_speicher_t* speicher, SYN_knoten_t* syn_knoten, Sem_Ausdruck* ausdruck, BIS_Feld(SPF_bestimmtes_muster_t*) muster);
+Sem_Anweisung* sem_anweisung_zuweisung(BIS_speicher_t* speicher, SYN_knoten_t* syn_knoten, SPF_glied_t* op, Sem_Ausdruck* links, Sem_Ausdruck* rechts);
+Sem_Anweisung* sem_anweisung_final(BIS_speicher_t* speicher, SYN_knoten_t* syn_knoten, Sem_Anweisung* anweisung);
 
-Spf_SemDeklaration* spf_sem_deklaration(BIS_speicher_t* speicher, SYN_knoten_t* syn_knoten, g32 art, BIS_Feld(SPF_sem_symbol_t*) symbole, SPF_sem_datentyp_t* datentyp, Spf_SemAusdruck* initialisierung /* = nullptr */);
-Spf_SemDeklaration* spf_sem_deklaration_ungültig(BIS_speicher_t* speicher, SYN_knoten_t* syn_knoten);
-Spf_SemDeklaration* spf_sem_deklaration_routine(BIS_speicher_t* speicher, SYN_knoten_t* syn_knoten, BIS_Feld(SPF_sem_symbol_t*) symbole, SPF_sem_datentyp_t* datentyp, Spf_SemAnweisung* rumpf);
-Spf_SemDeklaration* spf_sem_deklaration_option(BIS_speicher_t* speicher, SYN_knoten_t* syn_knoten, BIS_Feld(SPF_sem_symbol_t*) symbole, SPF_sem_datentyp_t* datentyp);
-Spf_SemDeklaration* spf_sem_deklaration_schablone(BIS_speicher_t* speicher, SYN_knoten_t* syn_knoten, BIS_Feld(SPF_sem_symbol_t*) symbole, SPF_sem_datentyp_t* datentyp);
-SPF_sem_asb_t* spf_sem_asb(BIS_speicher_t* speicher, SPF_sem_zone_t* system, SPF_sem_zone_t* global);
+Sem_Deklaration* sem_deklaration(BIS_speicher_t* speicher, SYN_knoten_t* syn_knoten, g32 art, BIS_Feld(SEM_symbol_t*) symbole, SEM_datentyp_t* datentyp, Sem_Ausdruck* initialisierung /* = nullptr */);
+Sem_Deklaration* sem_deklaration_ungültig(BIS_speicher_t* speicher, SYN_knoten_t* syn_knoten);
+Sem_Deklaration* sem_deklaration_routine(BIS_speicher_t* speicher, SYN_knoten_t* syn_knoten, BIS_Feld(SEM_symbol_t*) symbole, SEM_datentyp_t* datentyp, Sem_Anweisung* rumpf);
+Sem_Deklaration* sem_deklaration_option(BIS_speicher_t* speicher, SYN_knoten_t* syn_knoten, BIS_Feld(SEM_symbol_t*) symbole, SEM_datentyp_t* datentyp);
+Sem_Deklaration* sem_deklaration_schablone(BIS_speicher_t* speicher, SYN_knoten_t* syn_knoten, BIS_Feld(SEM_symbol_t*) symbole, SEM_datentyp_t* datentyp);
+SEM_asb_t* sem_asb(BIS_speicher_t* speicher, SEM_zone_t* system, SEM_zone_t* global);
 
 #endif
 
