@@ -27,7 +27,7 @@ void spf_schöpfer_lexen_beendet(SPF_schöpfer_t* schöpfer, BIS_text_t quelle);
 void spf_schöpfer_syntax_analyse_begonnen(SPF_schöpfer_t* schöpfer, BIS_text_t quelle);
 void spf_schöpfer_syntax_analyse_beendet(SPF_schöpfer_t* schöpfer, BIS_text_t quelle);
 void spf_schöpfer_glied_erstellt(SPF_schöpfer_t* schöpfer, BIS_text_t quelle, SPF_glied_t* glied);
-void spf_schöpfer_syntax_knoten_erstellt(SPF_schöpfer_t* schöpfer, BIS_text_t quelle, SPF_syn_knoten_t* knoten);
+void spf_schöpfer_syntax_knoten_erstellt(SPF_schöpfer_t* schöpfer, BIS_text_t quelle, SYN_knoten_t* knoten);
 
 #endif
 

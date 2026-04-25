@@ -40,7 +40,7 @@ struct SPF_ereignis_t
 
         struct
         {
-            SPF_syn_knoten_t* knoten;
+            SYN_knoten_t* knoten;
         } syntax_knoten_erstellt;
     };
 };
@@ -59,6 +59,6 @@ SPF_ereignis_t* spf_ereignis_lex_analyse_beendet(BIS_speicher_t* speicher, BIS_t
 SPF_ereignis_t* spf_ereignis_syntax_analyse_begonnen(BIS_speicher_t* speicher, BIS_text_t quelle);
 SPF_ereignis_t* spf_ereignis_syntax_analyse_beendet(BIS_speicher_t* speicher, BIS_text_t quelle);
 SPF_ereignis_t* spf_ereignis_glied_erstellt(BIS_speicher_t* speicher, BIS_text_t quelle, SPF_glied_t* glied);
-SPF_ereignis_t* spf_ereignis_syntax_knoten_erstellt(BIS_speicher_t* speicher, BIS_text_t quelle, SPF_syn_knoten_t* knoten);
+SPF_ereignis_t* spf_ereignis_syntax_knoten_erstellt(BIS_speicher_t* speicher, BIS_text_t quelle, SYN_knoten_t* knoten);
 
 #endif

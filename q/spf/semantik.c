@@ -19,7 +19,7 @@ BIS_stapel_t global_markierungen;
 #define SSS_HAUPTMETHODE "Ausführen"
 
 SPF_semantik_t*
-spf_semantik(BIS_speicher_t* speicher, SPF_syn_asb_t* asb, SPF_sem_zone_t* system /* = NULL */, SPF_sem_zone_t* global /* = NULL */)
+spf_semantik(BIS_speicher_t* speicher, SYN_asb_t* asb, SPF_sem_zone_t* system /* = NULL */, SPF_sem_zone_t* global /* = NULL */)
 {
     SPF_semantik_t* erg = speicher->Anfordern(speicher, sizeof(SPF_semantik_t));
     spf_semantik_init(speicher, erg, asb, system, global);
@@ -28,7 +28,7 @@ spf_semantik(BIS_speicher_t* speicher, SPF_syn_asb_t* asb, SPF_sem_zone_t* syste
 
 void
 spf_semantik_init(BIS_speicher_t* speicher, SPF_semantik_t* semantik,
-    SPF_syn_asb_t* asb,
+    SYN_asb_t* asb,
     SPF_sem_zone_t* system /* = NULL */,
     SPF_sem_zone_t* global /* = NULL */)
 {
@@ -37,7 +37,7 @@ spf_semantik_init(BIS_speicher_t* speicher, SPF_semantik_t* semantik,
     semantik->global = global;
     semantik->zone = semantik->global;
     semantik->diagnostik = spf_diagnostik(speicher);
-    semantik->schablonen = bis_feld_zgr(speicher, sizeof(SPF_syn_knoten_t));
+    semantik->schablonen = bis_feld_zgr(speicher, sizeof(SYN_knoten_t));
     semantik->hauptmethode = NULL;
 }
 
@@ -76,16 +76,16 @@ spf_sem_importe_registrieren(SPF_schöpfer_t* schöpfer, SPF_semantik_t* semanti
     g32 anzahl_anweisungen = bis_feld_anzahl(semantik->syn_asb->anweisungen);
     for (g32 i = 0; i < anzahl_anweisungen; ++i)
     {
-        SPF_syn_knoten_t* anweisung = bis_feld_zgr_element(semantik->syn_asb->anweisungen, i);
-        if (anweisung->art == SPF_SYN_KNOTEN_ANWEISUNG_IMPORT)
+        SYN_knoten_t* anweisung = bis_feld_zgr_element(semantik->syn_asb->anweisungen, i);
+        if (anweisung->art == AST_KNOTEN_ANWEISUNG_IMPORT)
         {
             spf_sem_import_verarbeiten(schöpfer, semantik, anweisung->anweisung->import.dateiname);
         }
 
-        else if (anweisung->art == SPF_SYN_KNOTEN_ANWEISUNG_DEKLARATION)
+        else if (anweisung->art == AST_KNOTEN_ANWEISUNG_DEKLARATION)
         {
-            SPF_syn_knoten_t* deklaration = anweisung->anweisung->deklaration.deklaration;
-            if (deklaration->art != SPF_SYN_KNOTEN_DEKLARATION_IMPORT)
+            SYN_knoten_t* deklaration = anweisung->anweisung->deklaration.deklaration;
+            if (deklaration->art != AST_KNOTEN_DEKLARATION_IMPORT)
             {
                 continue;
             }
@@ -103,7 +103,7 @@ spf_sem_importe_registrieren(SPF_schöpfer_t* schöpfer, SPF_semantik_t* semanti
             BIS_Feld(SPF_glied_t*) glieder = spf_lexer_starten(schöpfer, lexer, 0);
 
             SPF_syntax_t* syntax_neu = spf_syntax(schöpfer, dateiname, glieder);
-            SPF_syn_asb_t asb = spf_syn_starten(syntax_neu, 0);
+            SYN_asb_t asb = spf_syn_starten(syntax_neu, 0);
 
             SPF_sem_zone_t* global_neu = spf_sem_zone(schöpfer->pspeicher, name, semantik->system);
             SPF_semantik_t* semantik_neu = spf_semantik(schöpfer->pspeicher, &asb, semantik->system, global_neu);
@@ -126,14 +126,14 @@ spf_sem_deklarationen_registrieren(BIS_speicher_t* speicher, SPF_semantik_t* sem
     for (g32 anweisung_idx = 0; anweisung_idx < anzahl_elemente; ++anweisung_idx)
     {
         Spf_Anweisung* knoten = bis_feld_zgr_element(semantik->syn_asb->anweisungen, anweisung_idx);
-        if (knoten->art != SPF_SYN_KNOTEN_ANWEISUNG_DEKLARATION)
+        if (knoten->art != AST_KNOTEN_ANWEISUNG_DEKLARATION)
         {
             continue;
         }
 
-        SPF_syn_anweisung_t* anweisung = knoten->anweisung;
+        SYN_anweisung_t* anweisung = knoten->anweisung;
         Spf_Deklaration* dekl_knoten = anweisung->deklaration.deklaration;
-        SPF_syn_deklaration_t* deklaration = dekl_knoten->deklaration;
+        SYN_deklaration_t* deklaration = dekl_knoten->deklaration;
 
         g32 anzahl_namen = bis_feld_anzahl(deklaration->namen);
         for (g32 namen_idx = 0; namen_idx < anzahl_namen; ++namen_idx)
@@ -141,12 +141,12 @@ spf_sem_deklarationen_registrieren(BIS_speicher_t* speicher, SPF_semantik_t* sem
             BIS_text_t name = *(BIS_text_t*) bis_feld_zgr_element(deklaration->namen, namen_idx);
             switch (dekl_knoten->art)
             {
-                case SPF_SYN_KNOTEN_DEKLARATION_IMPORT:
+                case AST_KNOTEN_DEKLARATION_IMPORT:
                 {
                     // INFO: deklaration "import" wird bereits in der methode importe_registrieren behandelt.
                 } break;
 
-                case SPF_SYN_KNOTEN_DEKLARATION_VARIABLE:
+                case AST_KNOTEN_DEKLARATION_VARIABLE:
                 {
                     SPF_sem_symbol_t symbol = spf_sem_symbol_datentyp(
                         speicher,
@@ -162,7 +162,7 @@ spf_sem_deklarationen_registrieren(BIS_speicher_t* speicher, SPF_semantik_t* sem
                     }
                 } break;
 
-                case SPF_SYN_KNOTEN_DEKLARATION_ROUTINE:
+                case AST_KNOTEN_DEKLARATION_ROUTINE:
                 {
                     BIS_Feld(SPF_sem_datentyp_t) parameter = bis_feld_zgr(speicher, sizeof(SPF_sem_datentyp_t));
                     SPF_sem_datentyp_t* datentyp = spf_sem_datentyp_routine(speicher, parameter, NULL, dekl_knoten);
@@ -183,7 +183,7 @@ spf_sem_deklarationen_registrieren(BIS_speicher_t* speicher, SPF_semantik_t* sem
                     deklaration->symbol = datentyp->symbol;
                 } break;
 
-                case SPF_SYN_KNOTEN_DEKLARATION_SCHABLONE:
+                case AST_KNOTEN_DEKLARATION_SCHABLONE:
                 {
                     SPF_sem_datentyp_t* datentyp = spf_sem_datentyp_schablone(speicher, dekl_knoten);
                     SPF_sem_symbol_t symbol = spf_sem_symbol_datentyp(
@@ -205,7 +205,7 @@ spf_sem_deklarationen_registrieren(BIS_speicher_t* speicher, SPF_semantik_t* sem
                     bis_feld_zgr_hinzufügen(speicher, &semantik->schablonen, dekl_knoten);
                 } break;
 
-                case SPF_SYN_KNOTEN_DEKLARATION_OPTION:
+                case AST_KNOTEN_DEKLARATION_OPTION:
                 {
                     SPF_sem_datentyp_t* datentyp = spf_sem_datentyp_option(speicher, NULL, dekl_knoten);
                     SPF_sem_symbol_t symbol = spf_sem_symbol_datentyp(
@@ -241,13 +241,13 @@ spf_sem_symbole_analysieren(BIS_speicher_t* speicher, SPF_semantik_t* semantik, 
     g32 anzahl_elemente = bis_feld_anzahl(semantik->syn_asb->anweisungen);
     for (g32 i = 0; i < anzahl_elemente; ++i)
     {
-        SPF_syn_knoten_t* anweisung = bis_feld_zgr_element(semantik->syn_asb->anweisungen, i);
-        if (anweisung->art != SPF_SYN_KNOTEN_ANWEISUNG_DEKLARATION)
+        SYN_knoten_t* anweisung = bis_feld_zgr_element(semantik->syn_asb->anweisungen, i);
+        if (anweisung->art != AST_KNOTEN_ANWEISUNG_DEKLARATION)
         {
             continue;
         }
 
-        SPF_syn_knoten_t* deklaration = anweisung->anweisung->deklaration.deklaration;
+        SYN_knoten_t* deklaration = anweisung->anweisung->deklaration.deklaration;
         SPF_sem_symbol_t* symbol = deklaration->deklaration->symbol;
 
         if (mit_hauptmethode)
@@ -271,7 +271,7 @@ spf_sem_symbole_analysieren(BIS_speicher_t* speicher, SPF_semantik_t* semantik, 
 Spf_SemDeklaration*
 spf_sem_symbol_analysieren(BIS_speicher_t* speicher, SPF_semantik_t* semantik,
     SPF_sem_symbol_t* symbol,
-    SPF_syn_knoten_t* deklaration)
+    SYN_knoten_t* deklaration)
 {
     if (symbol->status == SPF_SYM_BEHANDELT)
     {
@@ -289,22 +289,22 @@ spf_sem_symbol_analysieren(BIS_speicher_t* speicher, SPF_semantik_t* semantik,
 
     switch (deklaration->art)
     {
-        case SPF_SYN_KNOTEN_DEKLARATION_VARIABLE:
+        case AST_KNOTEN_DEKLARATION_VARIABLE:
         {
             erg = spf_sem_variable_analysieren(speicher, semantik, symbol, deklaration);
         } break;
 
-        case SPF_SYN_KNOTEN_DEKLARATION_ROUTINE:
+        case AST_KNOTEN_DEKLARATION_ROUTINE:
         {
             erg = spf_sem_routine_analysieren(speicher, semantik, symbol, deklaration);
         } break;
 
-        case SPF_SYN_KNOTEN_DEKLARATION_OPTION:
+        case AST_KNOTEN_DEKLARATION_OPTION:
         {
             erg = spf_sem_option_analysieren(speicher, semantik, symbol, deklaration);
         } break;
 
-        case SPF_SYN_KNOTEN_DEKLARATION_SCHABLONE:
+        case AST_KNOTEN_DEKLARATION_SCHABLONE:
         {
             erg = spf_sem_schablone_analysieren(speicher, semantik, symbol, deklaration, false);
         } break;
@@ -332,10 +332,10 @@ spf_sem_globale_anweisungen_der_hauptmethode_zuordnen(BIS_speicher_t*speicher, S
     g32 anzahl_elemente = bis_feld_anzahl(semantik->syn_asb->anweisungen);
     for (g32 i = 0; i < anzahl_elemente; ++i)
     {
-        SPF_syn_knoten_t* anweisung = bis_feld_zgr_element(semantik->syn_asb->anweisungen, i);
-        if (anweisung->art == SPF_SYN_KNOTEN_ANWEISUNG_DEKLARATION
-        ||  anweisung->art == SPF_SYN_KNOTEN_ANWEISUNG_LADE
-        ||  anweisung->art == SPF_SYN_KNOTEN_ANWEISUNG_IMPORT)
+        SYN_knoten_t* anweisung = bis_feld_zgr_element(semantik->syn_asb->anweisungen, i);
+        if (anweisung->art == AST_KNOTEN_ANWEISUNG_DEKLARATION
+        ||  anweisung->art == AST_KNOTEN_ANWEISUNG_LADE
+        ||  anweisung->art == AST_KNOTEN_ANWEISUNG_IMPORT)
         {
             continue;
         }
@@ -361,10 +361,10 @@ void spf_sem_globale_anweisungen_analysieren(BIS_speicher_t* speicher, SPF_seman
     g32 anzahl_elemente = bis_feld_anzahl(semantik->syn_asb->anweisungen);
     for (g32 i = 0; i < anzahl_elemente; ++i)
     {
-        SPF_syn_knoten_t* anweisung = bis_feld_zgr_element(semantik->syn_asb->anweisungen, i);
-        if (anweisung->art == SPF_SYN_KNOTEN_ANWEISUNG_DEKLARATION
-        ||  anweisung->art == SPF_SYN_KNOTEN_ANWEISUNG_LADE
-        ||  anweisung->art == SPF_SYN_KNOTEN_ANWEISUNG_IMPORT)
+        SYN_knoten_t* anweisung = bis_feld_zgr_element(semantik->syn_asb->anweisungen, i);
+        if (anweisung->art == AST_KNOTEN_ANWEISUNG_DEKLARATION
+        ||  anweisung->art == AST_KNOTEN_ANWEISUNG_LADE
+        ||  anweisung->art == AST_KNOTEN_ANWEISUNG_IMPORT)
         {
             continue;
         }
@@ -381,7 +381,7 @@ Spf_SemDeklaration*
 spf_sem_variable_analysieren(BIS_speicher_t* speicher,
     SPF_semantik_t* semantik,
     SPF_sem_symbol_t* symbol,
-    SPF_syn_knoten_t* deklaration)
+    SYN_knoten_t* deklaration)
 {
     SPF_sem_datentyp_t* datentyp = NULL;
     Spf_SemDeklaration* erg = NULL;
@@ -432,10 +432,10 @@ Spf_SemDeklaration*
 spf_sem_routine_analysieren(BIS_speicher_t* speicher,
     SPF_semantik_t* semantik,
     SPF_sem_symbol_t* symbol,
-    SPF_syn_knoten_t* deklaration)
+    SYN_knoten_t* deklaration)
 {
     SPF_sem_datentyp_t* datentyp = symbol->datentyp;
-    SPF_syn_knoten_t* routine = deklaration->deklaration->routine.ausdruck;
+    SYN_knoten_t* routine = deklaration->deklaration->routine.ausdruck;
     BIS_feld_t parameter_liste = routine->ausdruck->routine.parameter;
 
     SPF_sem_zone_t* z = symbol->zone;
@@ -445,7 +445,7 @@ spf_sem_routine_analysieren(BIS_speicher_t* speicher,
     g32 anzahl_elemente = bis_feld_anzahl(parameter_liste);
     for (g32 i = 0; i < anzahl_elemente; ++i)
     {
-        SPF_syn_knoten_t* parameter = bis_feld_zgr_element(parameter_liste, i);
+        SYN_knoten_t* parameter = bis_feld_zgr_element(parameter_liste, i);
         SPF_sem_datentyp_t* parameter_datentyp = spf_sem_spezifizierung_analysieren(speicher, semantik, parameter->deklaration->spezifizierung);
         spf_sem_datentyp_abschließen(speicher, semantik, parameter_datentyp->symbol, parameter_datentyp, false);
 
@@ -455,8 +455,8 @@ spf_sem_routine_analysieren(BIS_speicher_t* speicher,
             return spf_sem_deklaration_ungültig(speicher, deklaration);
         }
 
-        SPF_syn_knoten_t* initialisierung = parameter->deklaration->initialisierung;
-        if (initialisierung->art != SPF_SYN_KNOTEN_AUSDRUCK_UNGÜLTIG)
+        SYN_knoten_t* initialisierung = parameter->deklaration->initialisierung;
+        if (initialisierung->art != AST_KNOTEN_AUSDRUCK_UNGÜLTIG)
         {
             Spf_SemAusdruck* parameter_op = spf_sem_ausdruck_analysieren(speicher, semantik, initialisierung, parameter_datentyp);
         }
@@ -479,7 +479,7 @@ spf_sem_routine_analysieren(BIS_speicher_t* speicher,
     }
 
     SPF_sem_datentyp_t* rückgabe = Datentyp_Nihil;
-    if (routine->ausdruck->routine.rückgabe->art != SPF_SYN_KNOTEN_SPEZIFIZIERUNG_UNGÜLTIG)
+    if (routine->ausdruck->routine.rückgabe->art != AST_KNOTEN_SPEZIFIZIERUNG_UNGÜLTIG)
     {
         rückgabe = spf_sem_spezifizierung_analysieren(speicher, semantik, routine->ausdruck->routine.rückgabe);
     }
@@ -488,7 +488,7 @@ spf_sem_routine_analysieren(BIS_speicher_t* speicher,
 
     // INFO: eine funktionsdeklaration kann ohne rumpf auskommen.
     Spf_SemAnweisung* rumpf = NULL;
-    if (routine->ausdruck->routine.rumpf->art != SPF_SYN_KNOTEN_ANWEISUNG_UNGÜLTIG)
+    if (routine->ausdruck->routine.rumpf->art != AST_KNOTEN_ANWEISUNG_UNGÜLTIG)
     {
         w32 erg = spf_sem_anweisung_analysieren(speicher, semantik, routine->ausdruck->routine.rumpf, datentyp->routine.rückgabe, &rumpf);
 #if 0
@@ -524,7 +524,7 @@ spf_sem_option_analysieren(BIS_speicher_t* speicher,
 
     spf_sem_zone_betreten(speicher, semantik, symbol->zone);
     {
-        SPF_syn_knoten_t* option = deklaration->deklaration->option.ausdruck;
+        SYN_knoten_t* option = deklaration->deklaration->option.ausdruck;
         g32 anzahl_elemente = bis_feld_anzahl(option->ausdruck->option.eigenschaften);
         for (g32 i = 0; i < anzahl_elemente; ++i)
         {
@@ -565,7 +565,7 @@ Spf_SemDeklaration*
 spf_sem_schablone_analysieren(BIS_speicher_t* speicher,
     SPF_semantik_t* semantik,
     SPF_sem_symbol_t* symbol,
-    SPF_syn_knoten_t* deklaration,
+    SYN_knoten_t* deklaration,
     w32 zirkularität_ignorieren)
 {
     SPF_sem_datentyp_t* datentyp = symbol->datentyp;
@@ -597,7 +597,7 @@ spf_sem_schablone_analysieren(BIS_speicher_t* speicher,
         g32 anzahl_elemente = bis_feld_anzahl(deklaration->deklaration->schablone.eigenschaften);
         for (g32 i = 0; i < anzahl_elemente; ++i)
         {
-            SPF_syn_knoten_t* eigenschaft = bis_feld_zgr_element(deklaration->deklaration->schablone.eigenschaften, i);
+            SYN_knoten_t* eigenschaft = bis_feld_zgr_element(deklaration->deklaration->schablone.eigenschaften, i);
             Spf_SemDeklaration* dt = spf_sem_deklaration_analysieren(speicher, semantik, eigenschaft);
 
             g32 anzahl_namen = bis_feld_anzahl(eigenschaft->deklaration->namen);
@@ -630,12 +630,12 @@ spf_sem_schablone_analysieren(BIS_speicher_t* speicher,
 Spf_SemAusdruck*
 spf_sem_muster_analysieren(BIS_speicher_t* speicher,
     SPF_semantik_t* semantik,
-    SPF_syn_knoten_t* muster,
+    SYN_knoten_t* muster,
     SPF_sem_datentyp_t* datentyp)
 {
     switch (muster->art)
     {
-        case SPF_SYN_KNOTEN_AUSDRUCK_BEZEICHNER:
+        case AST_KNOTEN_AUSDRUCK_BEZEICHNER:
         {
             BIS_text_t name = muster->ausdruck->bezeichner.wert;
             SPF_sem_symbol_t symbol = spf_sem_symbol_datentyp(speicher, muster->spanne, SPF_SYM_VARIABLE, SPF_SYM_BEHANDELT, name, datentyp);
@@ -651,7 +651,7 @@ spf_sem_muster_analysieren(BIS_speicher_t* speicher,
             return erg;
         } break;
 
-        case SPF_SYN_KNOTEN_AUSDRUCK_KOMPOSITUM:
+        case AST_KNOTEN_AUSDRUCK_KOMPOSITUM:
         {
             if (datentyp->art != SPF_DATENTYP_ART_SCHABLONE)
             {
@@ -659,13 +659,13 @@ spf_sem_muster_analysieren(BIS_speicher_t* speicher,
             }
 
             SPF_sem_datentyp_t* schablone = datentyp;
-            SPF_syn_knoten_t* kompositum = muster;
+            SYN_knoten_t* kompositum = muster;
 
             BIS_Feld(SPF_sem_eigenschaft_t) eigenschaften = bis_feld_zgr(speicher, sizeof(SPF_sem_eigenschaft_t));
             g32 anzahl_eigenschaften = bis_feld_anzahl(kompositum->ausdruck->kompositum.eigenschaften);
             for (g32 i = 0; i < anzahl_eigenschaften; ++i)
             {
-                SPF_syn_ausdruck_kompositum_eigenschaft_t* kompositum_eigenschaft = bis_feld_zgr_element(kompositum->ausdruck->kompositum.eigenschaften, i);
+                SYN_ausdruck_kompositum_eigenschaft_t* kompositum_eigenschaft = bis_feld_zgr_element(kompositum->ausdruck->kompositum.eigenschaften, i);
                 w32 eigenschaft_gefunden = false;
 
                 g32 schablone_anzahl_eigenschaften = bis_feld_anzahl(schablone->schablone.eigenschaften);
@@ -741,12 +741,12 @@ spf_sem_muster_analysieren(BIS_speicher_t* speicher,
 Spf_SemDeklaration*
 spf_sem_deklaration_analysieren(BIS_speicher_t* speicher,
     SPF_semantik_t* semantik,
-    SPF_syn_knoten_t* knoten)
+    SYN_knoten_t* knoten)
 {
-    SPF_syn_deklaration_t* deklaration = knoten->deklaration;
+    SYN_deklaration_t* deklaration = knoten->deklaration;
     switch (knoten->art)
     {
-        case SPF_SYN_KNOTEN_DEKLARATION_VARIABLE:
+        case AST_KNOTEN_DEKLARATION_VARIABLE:
         {
             Spf_Spezifizierung* spezifizierung  = deklaration->spezifizierung;
             Spf_Ausdruck* syn_init = deklaration->initialisierung;
@@ -809,7 +809,7 @@ spf_sem_deklaration_analysieren(BIS_speicher_t* speicher,
             return erg;
         } break;
 
-        case SPF_SYN_KNOTEN_DEKLARATION_SCHABLONE:
+        case AST_KNOTEN_DEKLARATION_SCHABLONE:
         {
             bis_feld_zgr_hinzufügen(speicher, &semantik->schablonen, deklaration);
         } break;
@@ -827,12 +827,12 @@ spf_sem_deklaration_analysieren(BIS_speicher_t* speicher,
 SPF_sem_datentyp_t*
 spf_sem_spezifizierung_analysieren(BIS_speicher_t* speicher,
     SPF_semantik_t* semantik,
-    SPF_syn_knoten_t* knoten)
+    SYN_knoten_t* knoten)
 {
-    SPF_syn_spezifizierung_t* spezifizierung = knoten->spezifizierung;
+    SYN_spezifizierung_t* spezifizierung = knoten->spezifizierung;
     switch (knoten->art)
     {
-        case SPF_SYN_KNOTEN_SPEZIFIZIERUNG_BEZEICHNER:
+        case AST_KNOTEN_SPEZIFIZIERUNG_BEZEICHNER:
         {
             BIS_text_t name = spezifizierung->bezeichner.name;
             SPF_sem_symbol_t* symbol = spf_sem_bezeichner_analysieren(speicher, semantik, name);
@@ -846,9 +846,9 @@ spf_sem_spezifizierung_analysieren(BIS_speicher_t* speicher,
             return symbol->datentyp;
         } break;
 
-        case SPF_SYN_KNOTEN_SPEZIFIZIERUNG_FELD:
+        case AST_KNOTEN_SPEZIFIZIERUNG_FELD:
         {
-            SPF_syn_spezifizierung_t* feld = spezifizierung;
+            SYN_spezifizierung_t* feld = spezifizierung;
 
             SPF_sem_datentyp_t* basis_datentyp = spf_sem_spezifizierung_analysieren(speicher, semantik, feld->feld.basis);
             Spf_SemAusdruck* index = NULL;
@@ -869,14 +869,14 @@ spf_sem_spezifizierung_analysieren(BIS_speicher_t* speicher,
             return erg;
         } break;
 
-        case SPF_SYN_KNOTEN_SPEZIFIZIERUNG_ZEIGER:
+        case AST_KNOTEN_SPEZIFIZIERUNG_ZEIGER:
         {
             SPF_sem_datentyp_t* basis_datentyp = spf_sem_spezifizierung_analysieren(speicher, semantik, spezifizierung->zeiger.basis);
             SPF_sem_datentyp_t* erg = spf_sem_datentyp_zeiger(speicher, basis_datentyp);
             return erg;
         } break;
 
-        case SPF_SYN_KNOTEN_SPEZIFIZIERUNG_ROUTINE:
+        case AST_KNOTEN_SPEZIFIZIERUNG_ROUTINE:
         {
             SPF_sem_datentyp_t* rückgabe = NULL;
 
@@ -884,7 +884,7 @@ spf_sem_spezifizierung_analysieren(BIS_speicher_t* speicher,
             g32 anzahl_parameter = bis_feld_anzahl(spezifizierung->routine.parameter);
             for (g32 i = 0; i < anzahl_parameter; ++i)
             {
-                SPF_syn_knoten_t* param = bis_feld_zgr_element(spezifizierung->routine.parameter, i);
+                SYN_knoten_t* param = bis_feld_zgr_element(spezifizierung->routine.parameter, i);
                 SPF_sem_datentyp_t* param_datentyp = spf_sem_spezifizierung_analysieren(speicher, semantik, param);
 
                 if (param_datentyp == NULL)
@@ -972,13 +972,13 @@ spf_sem_datentyp_abschließen(
 Spf_SemAusdruck*
 spf_sem_ausdruck_analysieren(BIS_speicher_t* speicher,
     SPF_semantik_t* semantik,
-    SPF_syn_knoten_t* knoten,
+    SYN_knoten_t* knoten,
     SPF_sem_datentyp_t* erwarteter_datentyp)
 {
-    SPF_syn_ausdruck_t* ausdruck = knoten->ausdruck;
+    SYN_ausdruck_t* ausdruck = knoten->ausdruck;
     switch (knoten->art)
     {
-        case SPF_SYN_KNOTEN_AUSDRUCK_DEZIMALZAHL:
+        case AST_KNOTEN_AUSDRUCK_DEZIMALZAHL:
         {
             // auto *dez = ausdruck->als<Ausdruck_Dezimalzahl *>();
             SPF_sem_operand_t* op = spf_sem_operand_mit_datentyp(speicher, Datentyp_D32, SPF_SEM_OPERAND_MERKMAL_LITERAL | SPF_SEM_OPERAND_MERKMAL_ARITHMETISCH);
@@ -994,7 +994,7 @@ spf_sem_ausdruck_analysieren(BIS_speicher_t* speicher,
             return erg;
         } break;
 
-        case SPF_SYN_KNOTEN_AUSDRUCK_GANZZAHL:
+        case AST_KNOTEN_AUSDRUCK_GANZZAHL:
         {
             SPF_sem_operand_t* op = spf_sem_operand_mit_datentyp(speicher, Datentyp_G32, SPF_SEM_OPERAND_MERKMAL_LITERAL | SPF_SEM_OPERAND_MERKMAL_ARITHMETISCH);
             op->wert = bis_wert_g32(speicher, ausdruck->ganzzahl.wert);
@@ -1009,7 +1009,7 @@ spf_sem_ausdruck_analysieren(BIS_speicher_t* speicher,
             return erg;
         } break;
 
-        case SPF_SYN_KNOTEN_AUSDRUCK_TEXT:
+        case AST_KNOTEN_AUSDRUCK_TEXT:
         {
             SPF_sem_operand_t* op = spf_sem_operand_mit_datentyp(speicher, Datentyp_Text, SPF_SEM_OPERAND_MERKMAL_LITERAL);
             op->wert = bis_wert_text(speicher, ausdruck->text.wert);
@@ -1024,7 +1024,7 @@ spf_sem_ausdruck_analysieren(BIS_speicher_t* speicher,
             return erg;
         } break;
 
-        case SPF_SYN_KNOTEN_AUSDRUCK_BEZEICHNER:
+        case AST_KNOTEN_AUSDRUCK_BEZEICHNER:
         {
             SPF_sem_symbol_t* symbol = spf_sem_bezeichner_analysieren(speicher, semantik, ausdruck->bezeichner.wert);
             if (!spf_symbol_gültig(symbol))
@@ -1034,7 +1034,7 @@ spf_sem_ausdruck_analysieren(BIS_speicher_t* speicher,
                 Spf_SemAusdruck* erg = spf_sem_ausdruck(
                     speicher,
                     knoten,
-                    SPF_SYN_KNOTEN_AUSDRUCK_UNGÜLTIG,
+                    AST_KNOTEN_AUSDRUCK_UNGÜLTIG,
                     spf_sem_operand_ungültig(speicher)
                 );
 
@@ -1057,7 +1057,7 @@ spf_sem_ausdruck_analysieren(BIS_speicher_t* speicher,
             return erg;
         } break;
 
-        case SPF_SYN_KNOTEN_AUSDRUCK_INDEX:
+        case AST_KNOTEN_AUSDRUCK_INDEX:
         {
             Spf_SemAusdruck* basis = spf_sem_ausdruck_analysieren(speicher, semantik, ausdruck->index.basis, NULL);
             if (basis == NULL)
@@ -1082,7 +1082,7 @@ spf_sem_ausdruck_analysieren(BIS_speicher_t* speicher,
             return erg;
         } break;
 
-        case SPF_SYN_KNOTEN_AUSDRUCK_UNÄR:
+        case AST_KNOTEN_AUSDRUCK_UNÄR:
         {
             Spf_SemAusdruck* sem_ausdruck = spf_sem_ausdruck_analysieren(speicher, semantik, ausdruck->unär.ausdruck, NULL);
 
@@ -1097,13 +1097,13 @@ spf_sem_ausdruck_analysieren(BIS_speicher_t* speicher,
             return erg;
         } break;
 
-        case SPF_SYN_KNOTEN_AUSDRUCK_BINÄR:
+        case AST_KNOTEN_AUSDRUCK_BINÄR:
         {
             Spf_SemAusdruck* links  = spf_sem_ausdruck_analysieren(speicher, semantik, ausdruck->binär.links, NULL);
             Spf_SemAusdruck* rechts = spf_sem_ausdruck_analysieren(speicher, semantik, ausdruck->binär.rechts, NULL);
 
-            if (ausdruck->binär.op >= SPF_SYN_AUSDRUCK_BINÄR_ADDITION && ausdruck->binär.op <= SPF_SYN_AUSDRUCK_BINÄR_MODULO
-            ||  ausdruck->binär.op >= SPF_SYN_AUSDRUCK_BINÄR_BIT_VERSATZ_LINKS && ausdruck->binär.op <= SPF_SYN_AUSDRUCK_BINÄR_BIT_VERSATZ_RECHTS)
+            if (ausdruck->binär.op >= AST_AUSDRUCK_BINÄR_ADDITION && ausdruck->binär.op <= AST_AUSDRUCK_BINÄR_MODULO
+            ||  ausdruck->binär.op >= AST_AUSDRUCK_BINÄR_BIT_VERSATZ_LINKS && ausdruck->binär.op <= AST_AUSDRUCK_BINÄR_BIT_VERSATZ_RECHTS)
             {
                 if (!spf_sem_datentyp_ist_arithmetisch(links->ausdruck->operand->datentyp))
                 {
@@ -1139,8 +1139,8 @@ spf_sem_ausdruck_analysieren(BIS_speicher_t* speicher,
 
                 return erg;
             }
-            else if (ausdruck->binär.op >= SPF_SYN_AUSDRUCK_BINÄR_GLEICH
-            &&       ausdruck->binär.op <= SPF_SYN_AUSDRUCK_BINÄR_GRÖẞER_GLEICH)
+            else if (ausdruck->binär.op >= AST_AUSDRUCK_BINÄR_GLEICH
+            &&       ausdruck->binär.op <= AST_AUSDRUCK_BINÄR_GRÖẞER_GLEICH)
             {
                 if (!spf_sem_datentypen_kompatibel(
                     links->ausdruck->operand->datentyp,
@@ -1173,7 +1173,7 @@ spf_sem_ausdruck_analysieren(BIS_speicher_t* speicher,
             }
         } break;
 
-        case SPF_SYN_KNOTEN_AUSDRUCK_AUFRUF:
+        case AST_KNOTEN_AUSDRUCK_AUFRUF:
         {
             Spf_SemAusdruck* basis = spf_sem_ausdruck_analysieren(speicher, semantik, ausdruck->aufruf.basis, NULL);
             if (basis == NULL)
@@ -1202,7 +1202,7 @@ spf_sem_ausdruck_analysieren(BIS_speicher_t* speicher,
             for (g32 i = 0; i < anzahl_parameter; ++i)
             {
                 SPF_sem_datentyp_t* parameter = bis_feld_zgr_element(routine_dt->routine.parameter, i);
-                SPF_syn_knoten_t* argument = bis_feld_zgr_element(ausdruck->aufruf.argumente, i);
+                SYN_knoten_t* argument = bis_feld_zgr_element(ausdruck->aufruf.argumente, i);
                 Spf_SemAusdruck* sem_arg = spf_sem_ausdruck_analysieren(speicher, semantik, argument, parameter);
 
                 if (!spf_sem_datentypen_kompatibel(
@@ -1228,7 +1228,7 @@ spf_sem_ausdruck_analysieren(BIS_speicher_t* speicher,
             return erg;
         } break;
 
-        case SPF_SYN_KNOTEN_AUSDRUCK_EIGENSCHAFT:
+        case AST_KNOTEN_AUSDRUCK_EIGENSCHAFT:
         {
             Spf_SemAusdruck* basis = spf_sem_ausdruck_analysieren(speicher, semantik, ausdruck->eigenschaft.basis, NULL);
             if (basis == NULL)
@@ -1244,7 +1244,7 @@ spf_sem_ausdruck_analysieren(BIS_speicher_t* speicher,
             if (basis_sym != NULL &&
                 basis_sym->art == SPF_SYM_MODUL)
             {
-                assert(eigenschaft->art == SPF_SYN_KNOTEN_AUSDRUCK_BEZEICHNER);
+                assert(eigenschaft->art == AST_KNOTEN_AUSDRUCK_BEZEICHNER);
                 SPF_sem_symbol_t* symbol = spf_sem_zone_symbol_suchen(
                     basis_sym->zone,
                     eigenschaft->ausdruck->bezeichner.wert,
@@ -1270,7 +1270,7 @@ spf_sem_ausdruck_analysieren(BIS_speicher_t* speicher,
 
                 spf_sem_datentyp_abschließen(speicher, semantik, basis_op->symbol, basis_op->datentyp, false);
 
-                assert(eigenschaft->art == SPF_SYN_KNOTEN_AUSDRUCK_BEZEICHNER);
+                assert(eigenschaft->art == AST_KNOTEN_AUSDRUCK_BEZEICHNER);
                 BIS_text_t name = eigenschaft->ausdruck->bezeichner.wert;
                 SPF_sem_symbol_t* symbol = spf_sem_zone_symbol_suchen(
                     basis_op->datentyp->symbol->zone,
@@ -1298,7 +1298,7 @@ spf_sem_ausdruck_analysieren(BIS_speicher_t* speicher,
             }
         } break;
 
-        case SPF_SYN_KNOTEN_AUSDRUCK_KOMPOSITUM:
+        case AST_KNOTEN_AUSDRUCK_KOMPOSITUM:
         {
             SPF_sem_datentyp_t* datentyp = NULL;
             if (Spezifizierung_Gültig(ausdruck->kompositum.spezifizierung)
@@ -1329,7 +1329,7 @@ spf_sem_ausdruck_analysieren(BIS_speicher_t* speicher,
                     g32 anzahl_eigenschaften = bis_feld_anzahl(ausdruck->kompositum.eigenschaften);
                     for (g32 i = 0; i < anzahl_eigenschaften; ++i)
                     {
-                        SPF_syn_ausdruck_kompositum_eigenschaft_t* eigenschaft = bis_feld_zgr_element(ausdruck->kompositum.eigenschaften, i);
+                        SYN_ausdruck_kompositum_eigenschaft_t* eigenschaft = bis_feld_zgr_element(ausdruck->kompositum.eigenschaften, i);
 
                         Spf_SemAusdruck* op = spf_sem_ausdruck_analysieren(speicher, semantik, eigenschaft->ausdruck, NULL);
                         spf_sem_datentyp_schablone_eigenschaft_hinzufügen(speicher, datentyp, versatz, eigenschaft->name);
@@ -1438,7 +1438,7 @@ spf_sem_ausdruck_analysieren(BIS_speicher_t* speicher,
             g32 anzahl_eigenschaften = bis_feld_anzahl(ausdruck->kompositum.eigenschaften);
             for (g32 i = 0; i < anzahl_eigenschaften; ++i)
             {
-                SPF_syn_ausdruck_kompositum_eigenschaft_t* eigenschaft = bis_feld_zgr_element(ausdruck->kompositum.eigenschaften, i);
+                SYN_ausdruck_kompositum_eigenschaft_t* eigenschaft = bis_feld_zgr_element(ausdruck->kompositum.eigenschaften, i);
                 if (ausdruck->kompositum.ist_benamt && !eigenschaft->ist_benamt)
                 {
                     spf_diagnostik_melden_fehler_alle_benamt(speicher, semantik->diagnostik, eigenschaft->ausdruck->spanne);
@@ -1499,7 +1499,7 @@ spf_sem_ausdruck_analysieren(BIS_speicher_t* speicher,
             return erg;
         } break;
 
-        case SPF_SYN_KNOTEN_AUSDRUCK_REIHE:
+        case AST_KNOTEN_AUSDRUCK_REIHE:
         {
             Spf_SemAusdruck* min = spf_sem_ausdruck_analysieren(speicher, semantik, ausdruck->reihe.min, NULL);
             Spf_SemAusdruck* max = spf_sem_ausdruck_analysieren(speicher, semantik, ausdruck->reihe.max, NULL);
@@ -1510,7 +1510,7 @@ spf_sem_ausdruck_analysieren(BIS_speicher_t* speicher,
             return erg;
         } break;
 
-        case SPF_SYN_KNOTEN_AUSDRUCK_UNGÜLTIG:
+        case AST_KNOTEN_AUSDRUCK_UNGÜLTIG:
         {
             spf_diagnostik_melden_fehler_unbekannter_ausdruck(speicher, semantik->diagnostik, knoten->spanne, knoten);
         } break;
@@ -1526,17 +1526,17 @@ spf_sem_ausdruck_analysieren(BIS_speicher_t* speicher,
 
 w32
 spf_sem_anweisung_analysieren(BIS_speicher_t* speicher, SPF_semantik_t* semantik,
-    SPF_syn_knoten_t* knoten,
+    SYN_knoten_t* knoten,
     SPF_sem_datentyp_t* ziel_typ,
     Spf_SemAnweisung** erg_param)
 {
     assert(erg_param);
     w32 erg = false;
-    SPF_syn_anweisung_t* anweisung = knoten->anweisung;
+    SYN_anweisung_t* anweisung = knoten->anweisung;
 
     switch (knoten->art)
     {
-        case SPF_SYN_KNOTEN_ANWEISUNG_AUSDRUCK:
+        case AST_KNOTEN_ANWEISUNG_AUSDRUCK:
         {
             Spf_SemAusdruck* ausdruck = spf_sem_ausdruck_analysieren(speicher, semantik, anweisung->ausdruck.ausdruck, NULL);
             if (ausdruck != NULL)
@@ -1545,7 +1545,7 @@ spf_sem_anweisung_analysieren(BIS_speicher_t* speicher, SPF_semantik_t* semantik
             }
         } break;
 
-        case SPF_SYN_KNOTEN_ANWEISUNG_BLOCK:
+        case AST_KNOTEN_ANWEISUNG_BLOCK:
         {
             BIS_Feld(Spf_SemAnweisung) block_anweisungen = bis_feld_zgr(speicher, sizeof(Spf_SemAnweisung));
             g32 anzahl_anweisungen = bis_feld_anzahl(anweisung->block.anweisungen);
@@ -1561,13 +1561,13 @@ spf_sem_anweisung_analysieren(BIS_speicher_t* speicher, SPF_semantik_t* semantik
             *erg_param = spf_sem_anweisung_block(speicher, knoten, block_anweisungen);
         } break;
 
-        case SPF_SYN_KNOTEN_ANWEISUNG_DEKLARATION:
+        case AST_KNOTEN_ANWEISUNG_DEKLARATION:
         {
             Spf_SemDeklaration* sem_deklaration = spf_sem_deklaration_analysieren(speicher, semantik, anweisung->deklaration.deklaration);
             *erg_param = spf_sem_anweisung_deklaration(speicher, knoten, sem_deklaration);
         } break;
 
-        case SPF_SYN_KNOTEN_ANWEISUNG_SOLANGE:
+        case AST_KNOTEN_ANWEISUNG_SOLANGE:
         {
             BIS_text_t weiter_markierung = spf_sem_markierung_erstellen(bis_text("weiter"));
             BIS_text_t raus_markierung = spf_sem_markierung_erstellen(bis_text("raus"));
@@ -1594,7 +1594,7 @@ spf_sem_anweisung_analysieren(BIS_speicher_t* speicher, SPF_semantik_t* semantik
                 raus_markierung);
         } break;
 
-        case SPF_SYN_KNOTEN_ANWEISUNG_FÜR:
+        case AST_KNOTEN_ANWEISUNG_FÜR:
         {
             SPF_sem_symbol_t* für_index_symbol = NULL;
 
@@ -1607,7 +1607,7 @@ spf_sem_anweisung_analysieren(BIS_speicher_t* speicher, SPF_semantik_t* semantik
             {
                 if (anweisung->für.index != NULL)
                 {
-                    assert(anweisung->für.index->art == SPF_SYN_KNOTEN_AUSDRUCK_BEZEICHNER);
+                    assert(anweisung->für.index->art == AST_KNOTEN_AUSDRUCK_BEZEICHNER);
                     BIS_text_t für_index_symbol_name = anweisung->für.index->ausdruck->bezeichner.wert;
                     SPF_sem_symbol_t für_index_sym = spf_sem_symbol_datentyp(
                         speicher,
@@ -1660,7 +1660,7 @@ spf_sem_anweisung_analysieren(BIS_speicher_t* speicher, SPF_semantik_t* semantik
                 raus_markierung);
         } break;
 
-        case SPF_SYN_KNOTEN_ANWEISUNG_WEITER:
+        case AST_KNOTEN_ANWEISUNG_WEITER:
         {
             if (global_markierungen.anzahl_elemente == 0)
             {
@@ -1680,7 +1680,7 @@ spf_sem_anweisung_analysieren(BIS_speicher_t* speicher, SPF_semantik_t* semantik
                 weiter_markierung);
         } break;
 
-        case SPF_SYN_KNOTEN_ANWEISUNG_RAUS:
+        case AST_KNOTEN_ANWEISUNG_RAUS:
         {
             if (global_markierungen.anzahl_elemente == 0)
             {
@@ -1700,7 +1700,7 @@ spf_sem_anweisung_analysieren(BIS_speicher_t* speicher, SPF_semantik_t* semantik
                 raus_markierung);
         } break;
 
-        case SPF_SYN_KNOTEN_ANWEISUNG_RES:
+        case AST_KNOTEN_ANWEISUNG_RES:
         {
             if (ziel_typ == NULL)
             {
@@ -1727,7 +1727,7 @@ spf_sem_anweisung_analysieren(BIS_speicher_t* speicher, SPF_semantik_t* semantik
             erg = true;
         } break;
 
-        case SPF_SYN_KNOTEN_ANWEISUNG_WENN:
+        case AST_KNOTEN_ANWEISUNG_WENN:
         {
             Spf_SemAusdruck* bedingung = spf_sem_ausdruck_analysieren(speicher, semantik, anweisung->wenn.bedingung, ziel_typ);
             if (bedingung->ausdruck->operand->datentyp->art != SPF_DATENTYP_ART_BOOL)
@@ -1756,7 +1756,7 @@ spf_sem_anweisung_analysieren(BIS_speicher_t* speicher, SPF_semantik_t* semantik
                 sonst);
         } break;
 
-        case SPF_SYN_KNOTEN_ANWEISUNG_WEICHE:
+        case AST_KNOTEN_ANWEISUNG_WEICHE:
         {
             Spf_SemAusdruck* ausdruck = spf_sem_ausdruck_analysieren(speicher, semantik, anweisung->weiche.ausdruck, NULL);
 
@@ -1764,7 +1764,7 @@ spf_sem_anweisung_analysieren(BIS_speicher_t* speicher, SPF_semantik_t* semantik
             g32 anzahl_muster = bis_feld_anzahl(anweisung->weiche.muster);
             for (g32 i = 0; i < anzahl_muster; ++i)
             {
-                SPF_syn_muster_t* syn_muster = bis_feld_zgr_element(anweisung->weiche.muster, i);
+                SYN_muster_t* syn_muster = bis_feld_zgr_element(anweisung->weiche.muster, i);
                 Spf_SemAusdruck* sem_ausdruck = NULL;
                 Spf_SemAnweisung* rumpf = NULL;
 
@@ -1785,7 +1785,7 @@ spf_sem_anweisung_analysieren(BIS_speicher_t* speicher, SPF_semantik_t* semantik
                 sem_muster);
         } break;
 
-        case SPF_SYN_KNOTEN_ANWEISUNG_ZUWEISUNG:
+        case AST_KNOTEN_ANWEISUNG_ZUWEISUNG:
         {
             Spf_SemAusdruck* links  = spf_sem_ausdruck_analysieren(speicher, semantik, anweisung->zuweisung.links, NULL);
             if (!sem_ausdruck_gültig(links))
@@ -1832,7 +1832,7 @@ spf_sem_anweisung_analysieren(BIS_speicher_t* speicher, SPF_semantik_t* semantik
                 rechts);
         } break;
 
-        case SPF_SYN_KNOTEN_ANWEISUNG_FINAL:
+        case AST_KNOTEN_ANWEISUNG_FINAL:
         {
             Spf_SemAnweisung* final_anweisung = NULL;
             spf_sem_anweisung_analysieren(speicher, semantik, anweisung->final.anweisung, ziel_typ, &final_anweisung);
@@ -1882,7 +1882,7 @@ spf_sem_import_verarbeiten(SPF_schöpfer_t* schöpfer, SPF_semantik_t* semantik,
     BIS_Feld(SPF_glied_t*) glieder = spf_lexer_starten(schöpfer, lexer, 0);
 
     SPF_syntax_t* syntax_neu = spf_syntax(schöpfer, dateiname, glieder);
-    SPF_syn_asb_t asb = spf_syn_starten(syntax_neu, 0);
+    SYN_asb_t asb = spf_syn_starten(syntax_neu, 0);
 
     SPF_sem_zone_t* global_neu = spf_sem_zone(speicher, bis_text("import"), semantik->system);
     SPF_semantik_t* semantik_neu = spf_semantik(speicher, &asb, semantik->system, global_neu);

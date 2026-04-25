@@ -49,7 +49,7 @@ int main (int argc, char *argv[])
 
     w32 beenden = false;
 
-    DST_kmd_t kmd = {};
+    DST_kmd_t kmd = {0};
 
     dst_kmd_marke(&kmd, "r");
     dst_kmd_marke(&kmd, "repl");
@@ -75,13 +75,13 @@ int main (int argc, char *argv[])
             BIS_Feld(SPF_glied_t*) glieder = spf_lexer_starten(&schöpfer, lexer, 0);
 
             SPF_syntax_t* syntax = spf_syntax(&schöpfer, quelle, glieder);
-            SPF_syn_asb_t asb = spf_syn_starten(syntax, 0);
+            SYN_asb_t asb = spf_syn_starten(syntax, 0);
 
             g32 anzahl_anweisungen = bis_feld_anzahl(asb.anweisungen);
             for (g32 i = 0; i < anzahl_anweisungen; ++i)
             {
-                SPF_syn_knoten_t* anweisung = bis_feld_zgr_element(asb.anweisungen, i);
-                spf_syn_anweisung_ausgeben(schöpfer.fspeicher, anweisung, 0, stdout);
+                SYN_knoten_t* anweisung = bis_feld_zgr_element(asb.anweisungen, i);
+                syn_anweisung_ausgeben(schöpfer.fspeicher, anweisung, 0, stdout);
             }
 
             g32 anzahl_meldungen = bis_feld_anzahl(syntax->diagnostik.meldungen);
@@ -123,11 +123,11 @@ int main (int argc, char *argv[])
         BIS_Feld(SPF_glied_t*) glieder = spf_lexer_starten(&schöpfer, lexer, 0);
 
         SPF_syntax_t* syntax = spf_syntax(&schöpfer, dateiname, glieder);
-        SPF_syn_asb_t asb = spf_syn_starten(syntax, 0);
+        SYN_asb_t asb = spf_syn_starten(syntax, 0);
 
 #ifdef SSS_SYNTAX_ANALYSE
         fprintf(stdout, "Ausgabe des ASB:\n\n");
-        spf_syn_asb_ausgeben(schöpfer.fspeicher, &asb, stdout);
+        syn_asb_ausgeben(schöpfer.fspeicher, &asb, stdout);
         schöpfer.fspeicher->Zurücksetzen(schöpfer.fspeicher);
 #endif
 

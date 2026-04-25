@@ -63,7 +63,7 @@ spf_schöpfer_glied_erstellt(SPF_schöpfer_t* schöpfer, BIS_text_t quelle, SPF_
 }
 
 void
-spf_schöpfer_syntax_knoten_erstellt(SPF_schöpfer_t* schöpfer, BIS_text_t quelle, SPF_syn_knoten_t* knoten)
+spf_schöpfer_syntax_knoten_erstellt(SPF_schöpfer_t* schöpfer, BIS_text_t quelle, SYN_knoten_t* knoten)
 {
     SPF_ereignis_t* ereignis = spf_ereignis_syntax_knoten_erstellt(schöpfer->pspeicher, quelle, knoten);
     spf_schöpfer_alle_benachrichtigen(schöpfer, ereignis);

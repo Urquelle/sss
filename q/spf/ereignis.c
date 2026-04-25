@@ -61,7 +61,7 @@ spf_ereignis_glied_erstellt(BIS_speicher_t* speicher, BIS_text_t quelle, SPF_gli
 }
 
 SPF_ereignis_t*
-spf_ereignis_syntax_knoten_erstellt(BIS_speicher_t* speicher, BIS_text_t quelle, SPF_syn_knoten_t* knoten)
+spf_ereignis_syntax_knoten_erstellt(BIS_speicher_t* speicher, BIS_text_t quelle, SYN_knoten_t* knoten)
 {
     SPF_ereignis_t* erg = spf_ereignis_erstellen(speicher);
     spf_ereignis_init(erg, SPF_EREIGNIS_ART_SYNTAX_KNOTEN_ERSTELLT, quelle);

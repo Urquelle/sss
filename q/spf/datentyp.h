@@ -72,7 +72,7 @@ struct SPF_sem_datentyp_t
     SPF_sem_datentyp_status_e status;
     g32 merkmale;
     struct SPF_sem_symbol_t* symbol;
-    struct SPF_syn_knoten_t* deklaration;
+    struct SYN_knoten_t* deklaration;
     g64 größe;
     w32 ist_abgeschlossen;
 
@@ -128,12 +128,12 @@ struct SPF_sem_datentyp_option_eigenschaft_t
 };
 
 SPF_sem_datentyp_t* spf_sem_datentyp(BIS_speicher_t* speicher, g32 art, g64 größe, w32 ist_abgeschlossen, g32 merkmale);
-SPF_sem_datentyp_t* spf_sem_datentyp_routine(BIS_speicher_t* speicher, BIS_Feld(SPF_sem_datentyp_t*) parameter, SPF_sem_datentyp_t* rückgabe, SPF_syn_knoten_t* deklaration);
-SPF_sem_datentyp_t* spf_sem_datentyp_option(BIS_speicher_t* speicher, SPF_sem_datentyp_t* basis, SPF_syn_knoten_t* deklaration);
+SPF_sem_datentyp_t* spf_sem_datentyp_routine(BIS_speicher_t* speicher, BIS_Feld(SPF_sem_datentyp_t*) parameter, SPF_sem_datentyp_t* rückgabe, SYN_knoten_t* deklaration);
+SPF_sem_datentyp_t* spf_sem_datentyp_option(BIS_speicher_t* speicher, SPF_sem_datentyp_t* basis, SYN_knoten_t* deklaration);
 SPF_sem_datentyp_t* spf_sem_datentyp_feld(BIS_speicher_t* speicher, SPF_sem_datentyp_t* basis, SPF_sem_datentyp_t* index);
 SPF_sem_datentyp_t* spf_sem_datentyp_zeiger(BIS_speicher_t* speicher, SPF_sem_datentyp_t* basis);
-SPF_sem_datentyp_t* spf_sem_datentyp_schablone(BIS_speicher_t *speicher, SPF_syn_knoten_t* deklaration);
-SPF_sem_datentyp_t* spf_sem_datentyp_ungültig(BIS_speicher_t* speicher, SPF_syn_spezifizierung_t* spezifizierung);
+SPF_sem_datentyp_t* spf_sem_datentyp_schablone(BIS_speicher_t *speicher, SYN_knoten_t* deklaration);
+SPF_sem_datentyp_t* spf_sem_datentyp_ungültig(BIS_speicher_t* speicher, SYN_spezifizierung_t* spezifizierung);
 
 w32 spf_sem_datentyp_schablone_eigenschaft_hinzufügen(BIS_speicher_t* speicher, SPF_sem_datentyp_t* datentyp, g64 versatz, BIS_text_t name);
 w32 spf_sem_datentyp_ist_arithmetisch(SPF_sem_datentyp_t *datentyp);

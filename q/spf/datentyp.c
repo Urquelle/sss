@@ -43,7 +43,7 @@ spf_sem_datentyp_zeiger(BIS_speicher_t *speicher, SPF_sem_datentyp_t *basis)
 }
 
 SPF_sem_datentyp_t*
-spf_sem_datentyp_schablone(BIS_speicher_t *speicher, SPF_syn_knoten_t *deklaration)
+spf_sem_datentyp_schablone(BIS_speicher_t *speicher, SYN_knoten_t *deklaration)
 {
     SPF_sem_datentyp_t* erg = spf_sem_datentyp(speicher, SPF_DATENTYP_ART_SCHABLONE, 0, false, SPF_DATENTYP_MERKMAL_0);
 
@@ -55,7 +55,7 @@ spf_sem_datentyp_schablone(BIS_speicher_t *speicher, SPF_syn_knoten_t *deklarati
 
 SPF_sem_datentyp_t*
 spf_sem_datentyp_routine(BIS_speicher_t* speicher, BIS_Feld(SPF_sem_datentyp_t*) parameter,
-    SPF_sem_datentyp_t* rückgabe, SPF_syn_knoten_t* deklaration)
+    SPF_sem_datentyp_t* rückgabe, SYN_knoten_t* deklaration)
 {
     SPF_sem_datentyp_t* erg = spf_sem_datentyp(speicher, SPF_DATENTYP_ART_ROUTINE, 8, false, SPF_DATENTYP_MERKMAL_0);
 
@@ -67,7 +67,7 @@ spf_sem_datentyp_routine(BIS_speicher_t* speicher, BIS_Feld(SPF_sem_datentyp_t*)
 }
 
 SPF_sem_datentyp_t*
-spf_sem_datentyp_option(BIS_speicher_t* speicher, SPF_sem_datentyp_t *basis, SPF_syn_knoten_t* deklaration)
+spf_sem_datentyp_option(BIS_speicher_t* speicher, SPF_sem_datentyp_t *basis, SYN_knoten_t* deklaration)
 {
     SPF_sem_datentyp_t* erg = spf_sem_datentyp(speicher, SPF_DATENTYP_ART_OPTION, 8, false, SPF_DATENTYP_MERKMAL_0);
 
@@ -78,7 +78,7 @@ spf_sem_datentyp_option(BIS_speicher_t* speicher, SPF_sem_datentyp_t *basis, SPF
 }
 
 SPF_sem_datentyp_t*
-spf_sem_datentyp_ungültig(BIS_speicher_t* speicher, SPF_syn_spezifizierung_t* spezifizierung)
+spf_sem_datentyp_ungültig(BIS_speicher_t* speicher, SYN_spezifizierung_t* spezifizierung)
 {
     SPF_sem_datentyp_t* erg = spf_sem_datentyp(speicher, SPF_DATENTYP_ART_UNGÜLTIG, 0, false, SPF_DATENTYP_MERKMAL_0);
     return erg;
