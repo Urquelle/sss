@@ -71,8 +71,8 @@ nun steht mir das zeichen nicht mehr für die bit-oder und logisches-oder operat
 
 # Funktionsdeklaration als Ausdruck umsetzen
 
-    aaa := (a: d32, ...) { ... }
+    aaa |= (a| d32; ...) { ... }
 
 alles was nach = kommt soll als ausdruck gelesen werden können. Damit wäre es auch möglich eine funktion als lambda-argument zu übergeben.
 
-    aaa(10; (x: g32) { res x + 1. });
+    aaa(10; (x| g32) { res x + 1. });
