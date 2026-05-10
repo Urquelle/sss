@@ -19,5 +19,6 @@ char* SCHLÜSSELWORT_WEITER    = "weiter";     // INFO: continue
 char* SCHLÜSSELWORT_WENN      = "wenn";       // INFO: if
 char* SCHLÜSSELWORT_WAHR      = "wahr";       // INFO: true
 char* SCHLÜSSELWORT_UNWAHR    = "falsch";     // INFO: false
+char* SCHLÜSSELWORT_NICHTS    = "nichts";     // INFO: unit value
 
 #endif
