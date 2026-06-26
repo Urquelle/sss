@@ -4,31 +4,30 @@
 #include "spf/asb.h"
 #include "spf/diagnostik.h"
 #include "spf/operand.h"
+#include "spf/schöpfer.h"
+#include "spf/sem_asb.h"
 #include "spf/symbol.h"
 #include "spf/zone.h"
-#include "spf/sem_asb.h"
-#include "spf/schöpfer.h"
 
 typedef struct SEM_t SEM_t;
 
-struct SEM_t
-{
-    SEM_zone_t* zone;
-    SEM_zone_t* system;
-    SEM_zone_t* global;
-    SPF_diagnostik_t* diagnostik;
-    SYN_asb_t* syn_asb;
-    SEM_asb_t* sem_asb;
+struct SEM_t {
+    SEM_zone_t *zone;
+    SEM_zone_t *system;
+    SEM_zone_t *global;
+    SPF_diagnostik_t *diagnostik;
+    SYN_asb_t *syn_asb;
+    SEM_asb_t *sem_asb;
 
-    SEM_symbol_t* hauptmethode;
-    BIS_Feld(SYN_knoten_t*) schablonen;
+    SEM_symbol_t *hauptmethode;
+    BIS_Feld(SYN_knoten_t *) schablonen;
 };
 
 SEM_t* sem_neu(BIS_speicher_t* speicher, SYN_asb_t* syn_asb, SEM_zone_t* system, SEM_zone_t* global);
-void sem_init(BIS_speicher_t* speicher, SEM_t* semantik, SYN_asb_t* asb, SEM_zone_t* system /* = NULL */, SEM_zone_t* global /* = NULL */);
+void sem_init(BIS_speicher_t* speicher, SEM_t* semantik, SYN_asb_t* asb, SEM_zone_t* system, SEM_zone_t* global);
 BIS_text_t sem_markierung_neu(BIS_text_t markierung);
 SEM_asb_t* sem_starten(SPF_schöpfer_t* schöpfer, SEM_t* semantik, w32 mit_hauptmethode);
-void sem_system_zone_init(BIS_speicher_t* speicher, SEM_zone_t *zone);
+void sem_system_zone_init(BIS_speicher_t* speicher, SEM_zone_t* zone);
 
 SEM_symbol_t* sem_registrieren_symbol(BIS_speicher_t* speicher, SEM_t* semantik, SEM_zone_t* zone, BIS_text_t name, SEM_symbol_t* symbol);
 w32 sem_ist_registriert(SEM_t* semantik, BIS_text_t name);
@@ -44,20 +43,19 @@ Sem_Deklaration* sem_symbol_analysieren(BIS_speicher_t* speicher, SEM_t* semanti
 Sem_Deklaration* sem_variable_analysieren(BIS_speicher_t* speicher, SEM_t* semantik, SEM_symbol_t* symbol, SYN_knoten_t* deklaration);
 Sem_Deklaration* sem_routine_analysieren(BIS_speicher_t* speicher, SEM_t* semantik, SEM_symbol_t* symbol, SYN_knoten_t* deklaration);
 Sem_Deklaration* sem_option_analysieren(BIS_speicher_t* speicher, SEM_t* semantik, SEM_symbol_t* symbol, SYN_knoten_t* deklaration);
-Sem_Deklaration* sem_schablone_analysieren(BIS_speicher_t* speicher, SEM_t* semantik, SEM_symbol_t* symbol, SYN_knoten_t* deklaration, w32 zirkularität_ignorieren /* = false */);
+Sem_Deklaration* sem_schablone_analysieren(BIS_speicher_t* speicher, SEM_t* semantik, SEM_symbol_t* symbol, SYN_knoten_t* deklaration, w32 zirkularität_ignorieren);
 
-w32 sem_anweisung_analysieren(BIS_speicher_t* speicher, SEM_t* semantik, SYN_knoten_t* anweisung, SEM_datentyp_t* über /* = NULL */, Sem_Anweisung** bestimmte_anweisung /* = NULL */);
-Sem_Deklaration* sem_deklaration_analysieren(BIS_speicher_t* speicher, SEM_t* semantik, SYN_knoten_t* deklaration);
+w32 sem_anweisung_analysieren(BIS_speicher_t* speicher, SEM_t* semantik, SYN_knoten_t* knoten, SEM_datentyp_t* über, BIS_Feld(Sem_Anweisung*)* anweisungen_behälter);
+Sem_Deklaration* sem_deklaration_analysieren(BIS_speicher_t* speicher, SEM_t* semantik, BIS_text_t name, SYN_knoten_t* knoten);
 SEM_datentyp_t* sem_spezifizierung_analysieren(BIS_speicher_t* speicher, SEM_t* semantik, SYN_knoten_t* spezifizierung);
-Sem_Ausdruck* spf_sem_ausdruck_analysieren(BIS_speicher_t* speicher, SEM_t* semantik, SYN_knoten_t* ausdruck, SEM_datentyp_t* erwarteter_datentyp /* = NULL */);
+Sem_Ausdruck* spf_sem_ausdruck_analysieren(BIS_speicher_t* speicher, SEM_t* semantik, SYN_knoten_t* ausdruck, SEM_datentyp_t* erwarteter_datentyp);
 SEM_symbol_t* sem_bezeichner_analysieren(BIS_speicher_t* speicher, SEM_t* semantik, BIS_text_t bezeichner);
 Sem_Ausdruck* sem_muster_analysieren(BIS_speicher_t* speicher, SEM_t* semantik, SYN_knoten_t* muster, SEM_datentyp_t* datentyp);
 
 void sem_import_verarbeiten(SPF_schöpfer_t* schöpfer, SEM_t* semantik, BIS_text_t dateiname);
 w32 sem_operanden_kompatibel(SPF_sem_operand_t* ziel, SPF_sem_operand_t* quelle);
 
-void sem_zone_betreten(BIS_speicher_t* speicher, SEM_t* semantik, SEM_zone_t *zone /* = NULL */);
+void sem_zone_betreten(BIS_speicher_t* speicher, SEM_t* semantik, SEM_zone_t* zone);
 void sem_zone_verlassen(SEM_t* semantik);
 
 #endif
-

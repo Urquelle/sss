@@ -92,8 +92,9 @@ spf_syn_marken_einlesen(BIS_speicher_t* speicher, SPF_syntax_t* syntax)
         return erg;
     }
 
+    SPF_glied_t* bezeichner = spf_syn_glied(syntax, 1);
     if (!spf_syn_ist(syntax, SPF_GLIED_BEZEICHNER, 1) ||
-        !bis_text_ist_gleich(spf_syn_glied(syntax, 0)->text, bis_text(SCHLÜSSELWORT_MARKE)))
+        !bis_text_ist_gleich(bezeichner->text, bis_text(SCHLÜSSELWORT_MARKE)))
     {
         return erg;
     }
@@ -511,7 +512,7 @@ spf_syn_sprung_anweisung_einlesen(BIS_speicher_t* speicher, SPF_syntax_t* syntax
     if (ausdruck->art != AST_KNOTEN_AUSDRUCK_BEZEICHNER)
     {
         spf_diagnostik_melden_fehler_bezeichner_erwartet(speicher, &syntax->diagnostik, ausdruck->spanne);
-        return syn_anweisung_ungültig(speicher, ausdruck->spanne); 
+        return syn_anweisung_ungültig(speicher, ausdruck->spanne);
     }
 
     SPF_spanne_t spanne = spf_spanne_bereich(schlüsselwort->spanne, ausdruck->spanne);

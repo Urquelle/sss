@@ -1,4 +1,4 @@
-// raddbg 0.9.24 project file
+// raddbg 0.9.26 project file
 
 recent_file: path: "t/syntax_prüfungen.c"
 recent_file: path: "q/spf/syntax.c"
@@ -32,18 +32,14 @@ target:
   working_directory: d
   label: sss
   arguments: "test_direktive.sss"
+  enabled: 1
 }
 target:
 {
   executable: "e/qs.exe"
   working_directory: d
-  enabled: 1
+  enabled: 0
   label: "Prüfungen"
-}
-debug_info:
-{
-  path: "C:/Entwicklung/c/sss/e/qs.pdb"
-  timestamp: 66212323985294
 }
 breakpoint:
 {
@@ -53,6 +49,10 @@ breakpoint:
 breakpoint:
 {
   source_location: "t/syntax_prüfungen.c:769:1"
-  hit_count: 1
+  hit_count: 0
 }
-breakpoint: source_location: "t/syntax_prüfungen.c:354:1"
+breakpoint:
+{
+  source_location: "t/syntax_prüfungen.c:354:1"
+  hit_count: 0
+}

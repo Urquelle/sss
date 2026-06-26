@@ -6,7 +6,7 @@
 #include <assert.h>
 
 SEM_datentyp_t*
-spf_sem_datentyp(BIS_speicher_t *speicher, g32 art, g64 größe, w32 ist_abgeschlossen, g32 merkmale)
+spf_sem_datentyp(BIS_speicher_t* speicher, g32 art, g64 größe, w32 ist_abgeschlossen, g32 merkmale)
 {
     SEM_datentyp_t* erg = speicher->Anfordern(speicher, sizeof(SEM_datentyp_t));
 
@@ -22,7 +22,7 @@ spf_sem_datentyp(BIS_speicher_t *speicher, g32 art, g64 größe, w32 ist_abgesch
 }
 
 SEM_datentyp_t*
-spf_sem_datentyp_feld(BIS_speicher_t *speicher, SEM_datentyp_t *basis, SEM_datentyp_t *index)
+spf_sem_datentyp_feld(BIS_speicher_t* speicher, SEM_datentyp_t* basis, SEM_datentyp_t* index)
 {
     SEM_datentyp_t* erg = spf_sem_datentyp(speicher, SPF_DATENTYP_ART_FELD, 8, false, SPF_DATENTYP_MERKMAL_0);
 
@@ -33,17 +33,15 @@ spf_sem_datentyp_feld(BIS_speicher_t *speicher, SEM_datentyp_t *basis, SEM_daten
 }
 
 SEM_datentyp_t*
-spf_sem_datentyp_zeiger(BIS_speicher_t *speicher, SEM_datentyp_t *basis)
+spf_sem_datentyp_zeiger(BIS_speicher_t* speicher, SEM_datentyp_t* basis)
 {
     SEM_datentyp_t* erg = spf_sem_datentyp(speicher, SPF_DATENTYP_ART_ZEIGER, 8, false, SPF_DATENTYP_MERKMAL_0);
-
     erg->zeiger.basis = basis;
-
     return erg;
 }
 
 SEM_datentyp_t*
-spf_sem_datentyp_schablone(BIS_speicher_t *speicher, SYN_knoten_t *deklaration)
+spf_sem_datentyp_schablone(BIS_speicher_t* speicher, SYN_knoten_t* deklaration)
 {
     SEM_datentyp_t* erg = spf_sem_datentyp(speicher, SPF_DATENTYP_ART_SCHABLONE, 0, false, SPF_DATENTYP_MERKMAL_0);
 
@@ -242,7 +240,7 @@ spf_sem_datentypen_kompatibel(SEM_datentyp_t *ziel, SEM_datentyp_t *quelle, w32 
                 SEM_datentyp_t* quelle_basis = quelle->zeiger.basis;
 
                 // Nullzeiger erlauben
-                if (quelle_basis->art == SPF_DATENTYP_ART_NIHIL)
+                if (quelle_basis->art == SPF_DATENTYP_ART_EINHEIT)
                 {
                     return SPF_DATENTYP_KOMPATIBILITÄT_KOMPATIBEL;
                 }
