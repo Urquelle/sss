@@ -31,12 +31,12 @@ void sem_init(BIS_speicher_t* speicher, SEM_t* semantik,
     SEM_zone_t* system /* = NULL */,
     SEM_zone_t* global /* = NULL */)
 {
-    semantik->syn_asb      = asb;
-    semantik->system       = system;
-    semantik->global       = global;
-    semantik->zone         = semantik->global;
-    semantik->diagnostik   = spf_diagnostik(speicher);
-    semantik->schablonen   = bis_feld_zgr(speicher, sizeof(SYN_knoten_t));
+    semantik->syn_asb = asb;
+    semantik->system = system;
+    semantik->global = global;
+    semantik->zone = semantik->global;
+    semantik->diagnostik = spf_diagnostik(speicher);
+    semantik->schablonen = bis_feld_zgr(speicher, sizeof(SYN_knoten_t));
     semantik->hauptmethode = NULL;
 }
 
@@ -88,7 +88,7 @@ void sem_importe_registrieren(SPF_schöpfer_t* schöpfer, SEM_t* semantik)
                 continue;
             }
 
-            BIS_text_t  dateiname = deklaration->deklaration->import.ausdruck->ausdruck->import.dateiname;
+            BIS_text_t  dateiname = SynAusdr(SynDekl(deklaration)->import.ausdruck)->import.dateiname;
             BIS_text_t  name      = *(BIS_text_t*) bis_feld_zgr_element(deklaration->deklaration->namen, 0);
             BIS_datei_t datei;
 
@@ -521,7 +521,11 @@ sem_option_analysieren(BIS_speicher_t* speicher,
         for (g32 i = 0; i < anzahl_elemente; ++i)
         {
             Spf_Deklaration* eigenschaft = bis_feld_zgr_element(option->ausdruck->option.eigenschaften, i);
-            SEM_datentyp_t* dt = NULL;
+
+            // @INFO: standardmäßig den datentyp auf g32 setzen. falls der datentyp
+            // explizit durch benutzer gesetzt wurde, wird der datentyp entsprechend
+            // überschrieben.
+            SEM_datentyp_t* dt = Datentyp_G32;
             if (eigenschaft->deklaration->spezifizierung)
             {
                 dt = sem_spezifizierung_analysieren(speicher, semantik, eigenschaft->deklaration->spezifizierung);
@@ -539,7 +543,6 @@ sem_option_analysieren(BIS_speicher_t* speicher,
             {
                 BIS_text_t name = *(BIS_text_t*) bis_feld_zgr_element(eigenschaft->deklaration->namen, name_idx);
                 spf_sem_datentyp_option_eigenschaft_hinzufügen(speicher, datentyp, dt, op, name);
-                // datentyp->eigenschaft_hinzufügen(dt, op, name);
             }
         }
     }

@@ -70,6 +70,7 @@ spf_sem_datentyp_option(BIS_speicher_t* speicher, SEM_datentyp_t *basis, SYN_kno
     SEM_datentyp_t* erg = spf_sem_datentyp(speicher, SPF_DATENTYP_ART_OPTION, 8, false, SPF_DATENTYP_MERKMAL_0);
 
     erg->deklaration = deklaration;
+    erg->option.eigenschaften = bis_feld_zgr(speicher, sizeof(SEM_datentyp_option_eigenschaft_t));
     erg->option.basis = basis;
 
     return erg;
@@ -136,7 +137,7 @@ spf_sem_datentyp_option_eigenschaft_hinzufügen(BIS_speicher_t* speicher, SEM_da
         }
     }
 
-    bis_feld_zgr_hinzufügen(speicher, &datentyp->option.eigenschaften, eigenschaft);
+    bis_feld_zgr_hinzufügen(speicher, &option->option.eigenschaften, eigenschaft);
 
     return true;
 }
