@@ -88,7 +88,7 @@ void sem_importe_registrieren(SPF_schöpfer_t* schöpfer, SEM_t* semantik)
                 continue;
             }
 
-            BIS_text_t  dateiname = deklaration->deklaration->import.ausdruck->ausdruck->text.wert;
+            BIS_text_t  dateiname = deklaration->deklaration->import.ausdruck->ausdruck->import.dateiname;
             BIS_text_t  name      = *(BIS_text_t*) bis_feld_zgr_element(deklaration->deklaration->namen, 0);
             BIS_datei_t datei;
 
