@@ -538,7 +538,7 @@ semantik_prüfer_raus_anweisung_prüfen(SPF_schöpfer_t* schöpfer, Semantik_Pr�
 Prüfung_Ergebnis
 semantik_prüfer_weiche_anweisung_prüfen(SPF_schöpfer_t* schöpfer, Semantik_Prüfer* prüfer)
 {
-    SYN_asb_t asb = semantik_prüfer_asb_erstellen(schöpfer, bis_text("Farbe { Rot. Grün. Blau. }\nweiche f { Rot -> x = 1. Grün -> x = 2. Blau -> x = 3. }"));
+    SYN_asb_t asb = semantik_prüfer_asb_erstellen(schöpfer, bis_text("Farbe { Rot. Grün. Blau. }\nweiche f { Rot => x = 1. Grün => x = 2. Blau => x = 3. }"));
 
     SEM_asb_t* sem_asb = semantik_prüfer_semantik_ausführen(schöpfer, asb, false);
     TEST_ANNAHME_IST_NICHT_NULL(sem_asb, FEHLER_SEMANTIK_UNBEKANNTE_ANWEISUNG);

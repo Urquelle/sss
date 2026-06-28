@@ -432,7 +432,7 @@ spf_syn_weiche_anweisung_einlesen(BIS_speicher_t* speicher, SPF_syntax_t* syntax
     SPF_glied_t* schlüsselwort = spf_syn_weiter(syntax, 1);
     SYN_knoten_t* ausdruck = spf_syn_ausdruck_einlesen(speicher, syntax);
 
-    BIS_Feld(SYN_muster_t*) muster = bis_feld_zgr(speicher, sizeof(SYN_muster_t*));
+    BIS_Feld(SYN_muster_t) muster = bis_feld_zgr(speicher, sizeof(SYN_muster_t));
     if (spf_syn_passt(syntax, SPF_GLIED_GKLAMMER_AUF))
     {
         for (;;)
