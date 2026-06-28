@@ -56,9 +56,9 @@ enum {
 };
 
 enum {
-  IR_LVALUE_ART_VARIABLE,
-  IR_LVALUE_ART_INDEX,
-  IR_LVALUE_ART_EIGENSCHAFT,
+  IR_LWERT_ART_VARIABLE,
+  IR_LWERT_ART_INDEX,
+  IR_LWERT_ART_EIGENSCHAFT,
 };
 
 struct IR_operator_t {
@@ -69,8 +69,8 @@ struct IR_operator_t {
 struct IR_anweisung_t {
   g32 art;
   BIS_text_t ziel;
-  SEM_datentyp_t *datentyp;
-  IR_operator_t *operatoren[2];
+  SEM_datentyp_t* datentyp;
+  IR_operator_t* operatoren[2];
   BIS_text_t markierungen[2];
 };
 
@@ -79,7 +79,7 @@ struct IR_routine_t {
   BIS_Feld(IR_knoten_t *) rumpf;
 };
 
-struct IR_lvalue_t {
+struct IR_lwert_t {
   g32 art;
   BIS_text_t basis;
   BIS_text_t eigenschaft;
@@ -89,52 +89,38 @@ struct IR_lvalue_t {
 struct IR_knoten_t {
   g32 art;
   union {
-    IR_anweisung_t *anweisung;
-    IR_routine_t *routine;
+    IR_anweisung_t* anweisung;
+    IR_routine_t* routine;
   };
 };
 
 struct IR_transformator_t {
-  BIS_speicher_t *speicher;
+  BIS_speicher_t* speicher;
   g32 index;
   BIS_Feld(SEM_knoten_t *) knoten;
   BIS_Feld(IR_knoten_t *) ir_anweisungen;
-  IR_knoten_t *aktuelle_routine;
+  IR_knoten_t* aktuelle_routine;
 };
 
-IR_transformator_t *ir_transformator(BIS_speicher_t *speicher);
-void ir_transformator_init(IR_transformator_t *transformator,
-                           BIS_Feld(SEM_knoten_t *) knoten);
-void ir_transformator_starten(BIS_speicher_t *speicher,
-                              IR_transformator_t *transformator);
+IR_transformator_t* ir_transformator(BIS_speicher_t* speicher);
+void ir_transformator_init(IR_transformator_t* transformator, BIS_Feld(SEM_knoten_t *) knoten);
+void ir_transformator_starten(BIS_speicher_t* speicher, IR_transformator_t* transformator);
 
-BIS_text_t ir_frische_variable(IR_transformator_t *t);
-BIS_text_t ir_frische_markierung(IR_transformator_t *t);
+BIS_text_t ir_frische_variable(IR_transformator_t* t);
+BIS_text_t ir_frische_markierung(IR_transformator_t* t);
 
-IR_knoten_t *ir_knoten(BIS_speicher_t *speicher, g32 art);
-IR_knoten_t *ir_routine(BIS_speicher_t *speicher, SEM_symbol_t *symbol);
-IR_knoten_t *ir_anweisung(BIS_speicher_t *speicher, g32 art, BIS_text_t ziel,
-                          SEM_datentyp_t *dt, IR_operator_t *op1,
-                          IR_operator_t *op2);
+IR_knoten_t* ir_knoten(BIS_speicher_t* speicher, g32 art);
+IR_knoten_t* ir_routine(BIS_speicher_t* speicher, SEM_symbol_t* symbol);
+IR_knoten_t* ir_anweisung(BIS_speicher_t* speicher, g32 art, BIS_text_t ziel, SEM_datentyp_t* dt, IR_operator_t* op1, IR_operator_t* op2);
 
-IR_knoten_t *ir_load(BIS_speicher_t *speicher, BIS_text_t ziel,
-                     BIS_text_t adresse);
-IR_knoten_t *ir_store(BIS_speicher_t *speicher, BIS_text_t adresse,
-                      BIS_text_t wert);
+IR_knoten_t* ir_load(BIS_speicher_t* speicher, BIS_text_t ziel, BIS_text_t adresse);
+IR_knoten_t* ir_store(BIS_speicher_t* speicher, BIS_text_t adresse, BIS_text_t wert);
 
-BIS_text_t emit_ausdruck(IR_transformator_t *t, Sem_Ausdruck *ausdruck,
-                         IR_knoten_t *routine);
-BIS_text_t emit_lvalue_adresse(IR_transformator_t *t, Sem_Ausdruck *ausdruck,
-                               IR_knoten_t *routine);
+BIS_text_t emit_ausdruck(IR_transformator_t* t, Sem_Ausdruck* ausdruck, IR_knoten_t* routine);
+BIS_text_t emit_lwert_adresse(IR_transformator_t* t, Sem_Ausdruck* ausdruck, IR_knoten_t* routine);
 
-void ir_transformator_deklaration_verarbeiten(BIS_speicher_t *speicher,
-                                              IR_transformator_t *t,
-                                              IR_knoten_t *routine,
-                                              SEM_knoten_t *knoten);
-void ir_transformator_anweisung_verarbeiten(BIS_speicher_t *speicher,
-                                            IR_transformator_t *t,
-                                            IR_knoten_t *routine,
-                                            Sem_Anweisung *knoten);
+void ir_transformator_deklaration_verarbeiten(BIS_speicher_t* speicher, IR_transformator_t* t, IR_knoten_t* routine, SEM_knoten_t* knoten);
+void ir_transformator_anweisung_verarbeiten(BIS_speicher_t* speicher, IR_transformator_t* t, IR_knoten_t* routine, Sem_Anweisung* knoten);
 
 void ir_ausgeben(BIS_feld_t anweisungen, FILE *ausgabe);
 

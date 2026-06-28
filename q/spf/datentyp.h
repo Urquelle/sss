@@ -127,7 +127,7 @@ SEM_datentyp_t* spf_sem_datentyp_zeiger(BIS_speicher_t* speicher, SEM_datentyp_t
 SEM_datentyp_t* spf_sem_datentyp_schablone(BIS_speicher_t* speicher, SYN_knoten_t* deklaration);
 SEM_datentyp_t* spf_sem_datentyp_ungültig(BIS_speicher_t* speicher, SYN_spezifizierung_t* spezifizierung);
 
-w32 spf_sem_datentyp_schablone_eigenschaft_hinzufügen(BIS_speicher_t* speicher, SEM_datentyp_t* datentyp, g64 versatz, BIS_text_t name);
+w32 spf_sem_datentyp_schablone_eigenschaft_hinzufügen(BIS_speicher_t* speicher, SEM_datentyp_t* schablone, SEM_datentyp_t* datentyp, g64 versatz, BIS_text_t name);
 w32 spf_sem_datentyp_ist_arithmetisch(SEM_datentyp_t* datentyp);
 SEM_datentyp_kompatibilität_e spf_sem_datentypen_kompatibel(SEM_datentyp_t* ziel, SEM_datentyp_t* quelle, w32 implizit);
 SEM_datentyp_schablone_eigenschaft_t* spf_sem_datentyp_schablone_eigenschaft(BIS_speicher_t* speicher, SEM_datentyp_t* datentyp, g64 versatz, BIS_text_t name);

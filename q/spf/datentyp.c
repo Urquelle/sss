@@ -103,21 +103,21 @@ spf_sem_datentyp_ausgeben(SEM_datentyp_t *datentyp, int32_t tiefe, FILE *ausgabe
 }
 
 w32
-spf_sem_datentyp_schablone_eigenschaft_hinzufügen(BIS_speicher_t* speicher, SEM_datentyp_t* datentyp, g64 versatz, BIS_text_t name)
+spf_sem_datentyp_schablone_eigenschaft_hinzufügen(BIS_speicher_t* speicher, SEM_datentyp_t* schablone, SEM_datentyp_t* datentyp, g64 versatz, BIS_text_t name)
 {
     SEM_datentyp_schablone_eigenschaft_t* eigenschaft = spf_sem_datentyp_schablone_eigenschaft(speicher, datentyp, versatz, name);
 
-    g32 anzahl_elemente = bis_feld_anzahl(datentyp->schablone.eigenschaften);
+    g32 anzahl_elemente = bis_feld_anzahl(schablone->schablone.eigenschaften);
     for (g32 i = 0; i < anzahl_elemente; ++i)
     {
-        SEM_datentyp_schablone_eigenschaft_t* e = bis_feld_zgr_element(datentyp->schablone.eigenschaften, i);
+        SEM_datentyp_schablone_eigenschaft_t* e = bis_feld_zgr_element(schablone->schablone.eigenschaften, i);
         if (bis_text_ist_gleich(e->name, name))
         {
             return false;
         }
     }
 
-    bis_feld_zgr_hinzufügen(speicher, &datentyp->schablone.eigenschaften, eigenschaft);
+    bis_feld_zgr_hinzufügen(speicher, &schablone->schablone.eigenschaften, eigenschaft);
 
     return true;
 }
@@ -127,10 +127,10 @@ spf_sem_datentyp_option_eigenschaft_hinzufügen(BIS_speicher_t* speicher, SEM_da
 {
     SEM_datentyp_option_eigenschaft_t* eigenschaft = spf_sem_datentyp_option_eigenschaft(speicher, datentyp, operand, name);
 
-    g32 anzahl_elemente = bis_feld_anzahl(datentyp->option.eigenschaften);
+    g32 anzahl_elemente = bis_feld_anzahl(option->option.eigenschaften);
     for (g32 i = 0; i < anzahl_elemente; ++i)
     {
-        SEM_datentyp_option_eigenschaft_t* e = bis_feld_zgr_element(datentyp->option.eigenschaften, i);
+        SEM_datentyp_option_eigenschaft_t* e = bis_feld_zgr_element(option->option.eigenschaften, i);
         if (bis_text_ist_gleich(e->name, name))
         {
             return false;

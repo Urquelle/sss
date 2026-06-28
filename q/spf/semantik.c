@@ -26,10 +26,12 @@ sem_neu(BIS_speicher_t* speicher, SYN_asb_t* asb, SEM_zone_t* system /* = NULL *
     return erg;
 }
 
-void sem_init(BIS_speicher_t* speicher, SEM_t* semantik,
+void sem_init(
+    BIS_speicher_t* speicher,
+    SEM_t* semantik,
     SYN_asb_t*  asb,
-    SEM_zone_t* system /* = NULL */,
-    SEM_zone_t* global /* = NULL */)
+    SEM_zone_t* system,
+    SEM_zone_t* global)
 {
     semantik->syn_asb = asb;
     semantik->system = system;
@@ -373,17 +375,18 @@ void sem_globale_anweisungen_analysieren(BIS_speicher_t* speicher, SEM_t* semant
 
 Sem_Deklaration*
 sem_variable_analysieren(BIS_speicher_t* speicher,
-    SEM_t*                               semantik,
-    SEM_symbol_t*                        symbol,
-    SYN_knoten_t*                        deklaration)
+    SEM_t* semantik,
+    SEM_symbol_t* symbol,
+    SYN_knoten_t* deklaration)
 {
-    SEM_datentyp_t*  datentyp        = NULL;
-    Sem_Deklaration* erg             = NULL;
-    Sem_Ausdruck*    initialisierung = NULL;
+    SEM_datentyp_t* datentyp = NULL;
+    Sem_Deklaration* erg = NULL;
+    Sem_Ausdruck* initialisierung = NULL;
 
-    if (Spezifizierung_Gültig(deklaration->deklaration->spezifizierung))
+    if (Spezifizierung_Gültig(SynDekl(deklaration)->spezifizierung))
     {
         datentyp = sem_spezifizierung_analysieren(speicher, semantik, deklaration->deklaration->spezifizierung);
+        symbol->datentyp = datentyp;
         sem_datentyp_abschließen(speicher, semantik, symbol, datentyp, false);
     }
 
@@ -599,7 +602,7 @@ sem_schablone_analysieren(
                 Sem_Deklaration* dt = sem_deklaration_analysieren(speicher, semantik, name, eigenschaft);
                 größe += dt->deklaration->datentyp->größe;
 
-                if (!spf_sem_datentyp_schablone_eigenschaft_hinzufügen(speicher, dt->deklaration->datentyp, versatz, name))
+                if (!spf_sem_datentyp_schablone_eigenschaft_hinzufügen(speicher, datentyp, dt->deklaration->datentyp, versatz, name))
                 {
                     spf_diagnostik_melden_fehler_eigenschaft_bereits_vorhanden(speicher, semantik->diagnostik, deklaration->spanne, name);
                     return NULL;
@@ -1365,9 +1368,8 @@ spf_sem_ausdruck_analysieren(BIS_speicher_t* speicher,
             SEM_datentyp_t* datentyp = NULL;
             if (Spezifizierung_Gültig(ausdruck->kompositum.spezifizierung) && erwarteter_datentyp == NULL)
             {
-
                 SEM_symbol_t* symbol = speicher->Anfordern(speicher, sizeof(SEM_symbol_t));
-                *symbol              = spf_sem_symbol_datentyp(
+                *symbol = spf_sem_symbol_datentyp(
                     speicher,
                     knoten->spanne,
                     SPF_SYM_DATENTYP,
@@ -1375,25 +1377,33 @@ spf_sem_ausdruck_analysieren(BIS_speicher_t* speicher,
                     bis_text("<anonymer datentyp>"),
                     NULL);
 
-                datentyp         = spf_sem_datentyp_schablone(speicher, NULL);
+                datentyp = spf_sem_datentyp_schablone(speicher, NULL);
                 datentyp->symbol = symbol;
                 symbol->datentyp = datentyp;
 
-                SEM_zone_t* z    = symbol->zone;
-                z->über          = semantik->zone;
+                SEM_zone_t* z = symbol->zone;
+                z->über = semantik->zone;
 
-                g64 versatz      = 0;
-                g64 größe        = 0;
+                g64 versatz = 0;
+                g64 größe = 0;
 
                 sem_zone_betreten(speicher, semantik, z);
                 {
                     g32 anzahl_eigenschaften = bis_feld_anzahl(ausdruck->kompositum.eigenschaften);
                     for (g32 i = 0; i < anzahl_eigenschaften; ++i)
                     {
-                        SYN_ausdruck_kompositum_eigenschaft_t* eigenschaft = bis_feld_zgr_element(ausdruck->kompositum.eigenschaften, i);
+                        SYN_ausdruck_kompositum_eigenschaft_t* eigenschaft =
+                            bis_feld_zgr_element(ausdruck->kompositum.eigenschaften, i);
 
-                        Sem_Ausdruck*                          op          = spf_sem_ausdruck_analysieren(speicher, semantik, eigenschaft->ausdruck, NULL);
-                        spf_sem_datentyp_schablone_eigenschaft_hinzufügen(speicher, datentyp, versatz, eigenschaft->name);
+                        Sem_Ausdruck* op = spf_sem_ausdruck_analysieren(speicher, semantik, eigenschaft->ausdruck, NULL);
+
+                        spf_sem_datentyp_schablone_eigenschaft_hinzufügen(
+                            speicher,
+                            datentyp,
+                            op->ausdruck->operand->datentyp,
+                            versatz,
+                            eigenschaft->name);
+
                         SEM_symbol_t eigenschaft_symbol = spf_sem_symbol_datentyp(
                             speicher,
                             eigenschaft->spanne,
@@ -1419,7 +1429,7 @@ spf_sem_ausdruck_analysieren(BIS_speicher_t* speicher,
 
             if (erwarteter_datentyp)
             {
-                if (ausdruck->kompositum.spezifizierung)
+                if (Spezifizierung_Gültig(ausdruck->kompositum.spezifizierung))
                 {
                     SEM_datentyp_t* deklarierter_datentyp = sem_spezifizierung_analysieren(speicher, semantik, ausdruck->kompositum.spezifizierung);
 
@@ -1516,7 +1526,7 @@ spf_sem_ausdruck_analysieren(BIS_speicher_t* speicher,
 
                 if (eigenschaft->ist_benamt)
                 {
-                    w32 gefunden                       = false;
+                    w32 gefunden = false;
 
                     g32 schablone_anzahl_eigenschaften = bis_feld_anzahl(datentyp->schablone.eigenschaften);
                     for (g32 j = 0; j < schablone_anzahl_eigenschaften; ++j)
