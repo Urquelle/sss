@@ -10,7 +10,9 @@
 #include "spf/operand.h"
 #include "spf/schlüsserwörter.h"
 #include "spf/sem_asb.h"
+#include "spf/symbol.h"
 #include "spf/syntax.h"
+#include "spf/zone.h"
 
 g32 global_semantik_markierung_index = 0;
 // INFO: pair<weiter_markierung, raus_markierung>
@@ -579,10 +581,10 @@ sem_schablone_analysieren(
     }
 
     datentyp->status = SPF_DATENTYP_STATUS_IN_BEHANDLUNG;
-    assert(symbol != NULL);
-    assert(datentyp != NULL);
+    Annahme(symbol != NULL);
+    Annahme(datentyp != NULL);
 
-    g64 größe   = 0;
+    g64 größe = 0;
     g64 versatz = 0;
 
     SEM_zone_t* z = symbol->zone;
@@ -943,6 +945,11 @@ void sem_datentyp_abschließen(
     SEM_datentyp_t* datentyp,
     w32             basis_eines_zeigers)
 {
+    if (symbol && symbol->art == SPF_SYM_MODUL)
+    {
+        return;
+    }
+
     if (datentyp->ist_abgeschlossen)
     {
         return;
@@ -1378,6 +1385,7 @@ spf_sem_ausdruck_analysieren(BIS_speicher_t* speicher,
                     NULL);
 
                 datentyp = spf_sem_datentyp_schablone(speicher, NULL);
+                datentyp->status = SPF_DATENTYP_STATUS_BEHANDELT;
                 datentyp->symbol = symbol;
                 symbol->datentyp = datentyp;
 
@@ -1462,7 +1470,7 @@ spf_sem_ausdruck_analysieren(BIS_speicher_t* speicher,
             {
                 SEM_datentyp_t* deklarierter_datentyp = NULL;
 
-                if (ausdruck->kompositum.spezifizierung)
+                if (Spezifizierung_Gültig(ausdruck->kompositum.spezifizierung))
                 {
                     deklarierter_datentyp = sem_spezifizierung_analysieren(speicher, semantik, ausdruck->kompositum.spezifizierung);
                     if (deklarierter_datentyp != NULL && deklarierter_datentyp->symbol != NULL)
@@ -1473,31 +1481,37 @@ spf_sem_ausdruck_analysieren(BIS_speicher_t* speicher,
 
                 if (deklarierter_datentyp == NULL)
                 {
-#if 0
-                    // INFO: anonymen datentyp erstellen
-                    std::vector<Datentyp_Anon::Eigenschaft *> eigenschaften;
-                    size_t versatz = 0;
+                    datentyp = spf_sem_datentyp_schablone(speicher, NULL);
+                    datentyp->merkmale |= SPF_DATENTYP_MERKMAL_ANONYM;
+                    datentyp->ist_abgeschlossen = true;
 
-                    for (auto eigenschaft : kompositum->eigenschaften())
+                    SEM_zone_t* zone = spf_sem_zone(speicher, bis_text("anonyme schablone"), semantik->zone);
+                    SEM_symbol_t* datentyp_symbol = spf_sem_symbol_zone(speicher, knoten->spanne, SPF_SYM_DATENTYP, SPF_SYM_BEHANDELT, zone->name, zone);
+                    datentyp->symbol = sem_registrieren_symbol(speicher, semantik, zone, zone->name, datentyp_symbol);
+
+                    g32 versatz = 0;
+                    for (g32 i = 0; i < bis_feld_anzahl(ausdruck->kompositum.eigenschaften); ++i)
                     {
-                        if (!eigenschaft->ist_benamt())
+                        SYN_ausdruck_kompositum_eigenschaft_t* syn_eigenschaft = bis_feld_zgr_element(ausdruck->kompositum.eigenschaften, i);
+                        if (!syn_eigenschaft->ist_benamt)
                         {
-                            assert(!"anonymer datentyp darf nur benamte eigenschaften enthalten.");
+                            spf_diagnostik_melden_fehler_nicht_benamte_eigenschaft_im_anonymen_kompositum(speicher, semantik->diagnostik, syn_eigenschaft->spanne);
+                            return NULL;
                         }
 
-                        auto *eigenschaft_op = ausdruck_analysieren(eigenschaft->ausdruck());
-
-                        if (eigenschaft_op->datentyp() == nullptr)
+                        SEM_knoten_t* eigenschaft_op = spf_sem_ausdruck_analysieren(speicher, semantik, syn_eigenschaft->ausdruck, NULL);
+                        SEM_datentyp_t* eigenschaft_datentyp = eigenschaft_op->ausdruck->operand->datentyp;
+                        if (!Datentyp_Gültig(eigenschaft_datentyp))
                         {
-                            assert(!"datentyp konnte nicht hergeleitet werden.");
+                            spf_diagnostik_melden_fehler_datentyp_ermitteln(speicher, semantik->diagnostik, syn_eigenschaft->spanne);
+                            return NULL;
                         }
 
-                        eigenschaften.push_back(new Datentyp_Anon::Eigenschaft(eigenschaft_op->datentyp(), versatz, eigenschaft->name()));
-                        versatz += eigenschaft_op->datentyp()->größe();
+                        if (!spf_sem_datentyp_schablone_eigenschaft_hinzufügen(speicher, datentyp, eigenschaft_datentyp, versatz, syn_eigenschaft->name))
+                        {
+                            Annahme(!"eigenschaft konnte nicht hinzugefügt werden!");
+                        }
                     }
-
-                    datentyp = new Datentyp_Anon(eigenschaften);
-#endif
                 }
                 else
                 {

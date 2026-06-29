@@ -188,7 +188,7 @@ spf_diagnostik_melden_fehler_glied_erwartet(BIS_speicher_t* speicher, SPF_diagno
     SPF_fehler_t* fehler = spf_fehler(speicher, bis_text("glied erwartet"), SPF_FEHLER_KENNUNG_GLIED_ERWARTET); \
     spf_diagnostik_melden_fehler(speicher, diagnostik, spanne, fehler);
 }
-    
+
 void
 spf_diagnostik_melden_fehler_bezeichner_bereits_vorhanden(BIS_speicher_t* speicher, SPF_diagnostik_t* diagnostik,
     SPF_spanne_t spanne, BIS_text_t bezeichner)
@@ -255,6 +255,13 @@ void
 spf_diagnostik_melden_fehler_bezeichner_erwartet(BIS_speicher_t* speicher, SPF_diagnostik_t* diagnostik, SPF_spanne_t spanne)
 {
     SPF_fehler_t* fehler = spf_fehler(speicher, bis_text("gültigen Bezeichner erwartet."), SPF_FEHLER_KENNUNG_BEZEICHNER_ERWARTET);
+    spf_diagnostik_melden_fehler(speicher, diagnostik, spanne, fehler);
+}
+
+void
+spf_diagnostik_melden_fehler_nicht_benamte_eigenschaft_im_anonymen_kompositum(BIS_speicher_t* speicher, SPF_diagnostik_t* diagnostik, SPF_spanne_t spanne)
+{
+    SPF_fehler_t* fehler = spf_fehler(speicher, bis_text("unbenamte eigenschaft im anonymen kompositum ausdruck nicht erlaubt"), SPF_FEHLER_KENNUNG_NICHT_BENAMTE_EIGENSCHAFT_IM_ANONYMEN_KOMPOSITUM);
     spf_diagnostik_melden_fehler(speicher, diagnostik, spanne, fehler);
 }
 

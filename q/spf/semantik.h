@@ -12,14 +12,14 @@
 typedef struct SEM_t SEM_t;
 
 struct SEM_t {
-    SEM_zone_t *zone;
-    SEM_zone_t *system;
-    SEM_zone_t *global;
-    SPF_diagnostik_t *diagnostik;
-    SYN_asb_t *syn_asb;
-    SEM_asb_t *sem_asb;
+    SEM_zone_t* zone;
+    SEM_zone_t* system;
+    SEM_zone_t* global;
+    SPF_diagnostik_t* diagnostik;
+    SYN_asb_t* syn_asb;
+    SEM_asb_t* sem_asb;
 
-    SEM_symbol_t *hauptmethode;
+    SEM_symbol_t* hauptmethode;
     BIS_Feld(SYN_knoten_t *) schablonen;
 };
 

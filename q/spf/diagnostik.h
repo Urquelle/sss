@@ -32,7 +32,8 @@
     X(SPF_FEHLER_KENNUNG_BENAMTE_EIGENSCHAFT,                   32, "Benamte Eigenschaft") \
     X(SPF_FEHLER_KENNUNG_ALLE_BENAMT,                           33, "Alle Benamt") \
     X(SPF_FEHLER_KENNUNG_UNGÜLTIGER_BEREICH_ANWEISUNG,          34, "Ungültiger Bereich Anweisung") \
-    X(SPF_FEHLER_KENNUNG_AUSDRUCK_NICHT_AUFGELÖST,              35, "Ausdruck nicht aufgelöst")
+    X(SPF_FEHLER_KENNUNG_AUSDRUCK_NICHT_AUFGELÖST,              35, "Ausdruck nicht aufgelöst") \
+    X(SPF_FEHLER_KENNUNG_NICHT_BENAMTE_EIGENSCHAFT_IM_ANONYMEN_KOMPOSITUM, 36, "Nicht benamte Eigenschaft im anonymen Kompositum")
 enum
 {
 #define X(N, W, ...) N = W,
@@ -93,6 +94,7 @@ void spf_diagnostik_melden_fehler_benamte_eigenschaft(BIS_speicher_t* speicher, 
 void spf_diagnostik_melden_fehler_alle_benamt(BIS_speicher_t* speicher, SPF_diagnostik_t* diagnostik, SPF_spanne_t spanne);
 void spf_diagnostik_melden_fehler_ungültiger_bereich_anweisung(BIS_speicher_t* speicher, SPF_diagnostik_t* diagnostik, SPF_spanne_t spanne);
 void spf_diagnostik_melden_fehler_ausdruck_konnte_nicht_aufgelöst_werden(BIS_speicher_t* speicher, SPF_diagnostik_t* diagnostik, SPF_spanne_t spanne, struct SYN_knoten_t* ausdruck);
+void spf_diagnostik_melden_fehler_nicht_benamte_eigenschaft_im_anonymen_kompositum(BIS_speicher_t* speicher, SPF_diagnostik_t* diagnostik, SPF_spanne_t spanne);
 
 SPF_meldung_t* spf_meldung(BIS_speicher_t* speicher, SPF_spanne_t spanne, SPF_fehler_t* fehler);
 

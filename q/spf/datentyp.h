@@ -7,6 +7,8 @@
 #include "spf/asb.h"
 #include "spf/operand.h"
 
+#define Datentyp_Gültig(D) ((D) != NULL && (D)->art != SPF_DATENTYP_ART_UNGÜLTIG)
+
 typedef enum SEM_datentyp_status_e SEM_datentyp_status_e;
 typedef enum SEM_datentyp_art_e SEM_datentyp_art_e;
 typedef enum SEM_datentyp_kompatibilität_e SEM_datentyp_kompatibilität_e;
@@ -63,6 +65,7 @@ enum SEM_datentyp_kompatibilität_e {
 enum SEM_datentyp_merkmale_e {
     SPF_DATENTYP_MERKMAL_0 = 0,
     SPF_DATENTYP_MERKMAL_ARITHMETISCH = 1,
+    SPF_DATENTYP_MERKMAL_ANONYM = 2,
 };
 
 struct SEM_datentyp_t
@@ -134,23 +137,23 @@ SEM_datentyp_schablone_eigenschaft_t* spf_sem_datentyp_schablone_eigenschaft(BIS
 SEM_datentyp_option_eigenschaft_t* spf_sem_datentyp_option_eigenschaft(BIS_speicher_t* speicher, SEM_datentyp_t* datentyp, SPF_sem_operand_t* operand, BIS_text_t name);
 w32 spf_sem_datentyp_option_eigenschaft_hinzufügen(BIS_speicher_t* speicher, SEM_datentyp_t* option, SEM_datentyp_t* datentyp, SPF_sem_operand_t* operand, BIS_text_t name);
 
-SEM_datentyp_t *Datentyp_N8;
-SEM_datentyp_t *Datentyp_N16;
-SEM_datentyp_t *Datentyp_N32;
-SEM_datentyp_t *Datentyp_N64;
-SEM_datentyp_t *Datentyp_N128;
+SEM_datentyp_t* Datentyp_N8;
+SEM_datentyp_t* Datentyp_N16;
+SEM_datentyp_t* Datentyp_N32;
+SEM_datentyp_t* Datentyp_N64;
+SEM_datentyp_t* Datentyp_N128;
 
-SEM_datentyp_t *Datentyp_G8;
-SEM_datentyp_t *Datentyp_G16;
-SEM_datentyp_t *Datentyp_G32;
-SEM_datentyp_t *Datentyp_G64;
-SEM_datentyp_t *Datentyp_G128;
+SEM_datentyp_t* Datentyp_G8;
+SEM_datentyp_t* Datentyp_G16;
+SEM_datentyp_t* Datentyp_G32;
+SEM_datentyp_t* Datentyp_G64;
+SEM_datentyp_t* Datentyp_G128;
 
-SEM_datentyp_t *Datentyp_D32;
-SEM_datentyp_t *Datentyp_D64;
+SEM_datentyp_t* Datentyp_D32;
+SEM_datentyp_t* Datentyp_D64;
 
-SEM_datentyp_t *Datentyp_Text;
-SEM_datentyp_t *Datentyp_Bool;
-SEM_datentyp_t *Datentyp_Einheit;
+SEM_datentyp_t* Datentyp_Text;
+SEM_datentyp_t* Datentyp_Bool;
+SEM_datentyp_t* Datentyp_Einheit;
 
 #endif

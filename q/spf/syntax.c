@@ -1118,7 +1118,7 @@ spf_syn_basis_ausdruck_einlesen(BIS_speicher_t* speicher, SPF_syntax_t* syntax)
             SPF_glied_t* klammer_auf = spf_syn_weiter(syntax, 1);
 
             BIS_Feld(SYN_knoten_t) parameter = bis_feld_zgr(speicher, sizeof(SYN_knoten_t));
-            bool könnte_funktion_sein = true;
+            bool könnte_routine_sein = true;
             g32 vorheriger_index = syntax->glied_index;
 
             if (spf_syn_glied(syntax, 0)->art != SPF_GLIED_RKLAMMER_ZU)
@@ -1129,7 +1129,7 @@ spf_syn_basis_ausdruck_einlesen(BIS_speicher_t* speicher, SPF_syntax_t* syntax)
 
                     if (param->art == AST_KNOTEN_DEKLARATION_UNGÜLTIG)
                     {
-                        könnte_funktion_sein = false;
+                        könnte_routine_sein = false;
                         break;
                     }
 
@@ -1142,7 +1142,7 @@ spf_syn_basis_ausdruck_einlesen(BIS_speicher_t* speicher, SPF_syntax_t* syntax)
                 }
             }
 
-            if (könnte_funktion_sein
+            if (könnte_routine_sein
             &&  spf_syn_glied(syntax, 0)->art == SPF_GLIED_RKLAMMER_ZU)
             {
                 SPF_glied_t* klammer_zu = spf_syn_weiter(syntax, 1);
@@ -1229,7 +1229,7 @@ spf_syn_basis_ausdruck_einlesen(BIS_speicher_t* speicher, SPF_syntax_t* syntax)
             BIS_Feld(SYN_ausdruck_kompositum_eigenschaft_t*) eigenschaften = bis_feld_zgr(speicher, sizeof(SYN_ausdruck_kompositum_eigenschaft_t));
             if (!spf_syn_ist(syntax, SPF_GLIED_GKLAMMER_ZU, 0))
             {
-                for (;;)
+                while(!spf_syn_ist(syntax, SPF_GLIED_GKLAMMER_ZU, 0))
                 {
                     if (spf_syn_passt(syntax, SPF_GLIED_PISA))
                     {
@@ -1251,17 +1251,23 @@ spf_syn_basis_ausdruck_einlesen(BIS_speicher_t* speicher, SPF_syntax_t* syntax)
                     }
                     else
                     {
-                        ist_benamt = false;
+                        if (ist_benamt)
+                        {
+                            Annahme(!"bereits benamten ausdruck, können keine unbenamten eigenschaften hinzugefügt werden");
+                        }
 
                         SYN_knoten_t* ausdruck = spf_syn_ausdruck_einlesen(speicher, syntax);
-                        SYN_ausdruck_kompositum_eigenschaft_t* eigenschaft = syn_ausdruck_kompositum_eigenschaft(
-                            speicher,
-                            ausdruck->spanne,
-                            bis_text(""),
-                            ausdruck,
-                            ist_benamt
-                        );
-                        bis_feld_zgr_hinzufügen(speicher, &eigenschaften, eigenschaft);
+                        if (Ausdruck_Gültig(ausdruck))
+                        {
+                            SYN_ausdruck_kompositum_eigenschaft_t* eigenschaft = syn_ausdruck_kompositum_eigenschaft(
+                                speicher,
+                                ausdruck->spanne,
+                                bis_text(""),
+                                ausdruck,
+                                ist_benamt
+                            );
+                            bis_feld_zgr_hinzufügen(speicher, &eigenschaften, eigenschaft);
+                        }
                     }
 
                     if (!spf_syn_passt(syntax, SPF_GLIED_STRICHPUNKT))
