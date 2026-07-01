@@ -2,9 +2,11 @@
 #define __SPF_SYN_H__
 
 #include "bis/feld.h"
+#include "bis/wert.h"
 #include "spf/glied.h"
 #include "spf/spanne.h"
 #include "spf/symbol.h"
+#include "spf/operand.h"
 
 #define Spf_Deklaration    SYN_knoten_t
 #define Syn_Deklaration    SYN_knoten_t
@@ -195,7 +197,7 @@ struct SYN_ausdruck_t
 
         struct
         {
-            g32           op;
+            g32 op;
             Spf_Ausdruck* links;
             Spf_Ausdruck* rechts;
         } binär;
@@ -425,18 +427,23 @@ struct SYN_anweisung_t
 
 struct SYN_knoten_t
 {
-    g64              id;
+    g64 id;
     AST_knoten_art_e art;
-    g32              kategorie;
-
-    union {
-        SYN_anweisung_t*      anweisung;
-        SYN_ausdruck_t*       ausdruck;
-        SYN_spezifizierung_t* spezifizierung;
-        SYN_deklaration_t*    deklaration;
-    };
-
+    g32 kategorie;
     SPF_spanne_t spanne;
+
+    // @INFO: semantik
+    SEM_symbol_t* symbol;
+    struct SEM_datentyp_t* datentyp;
+    BIS_wert_t* wert;
+
+    union
+    {
+        SYN_anweisung_t* anweisung;
+        SYN_ausdruck_t* ausdruck;
+        SYN_spezifizierung_t* spezifizierung;
+        SYN_deklaration_t* deklaration;
+    };
 };
 
 SYN_muster_t* syn_muster(BIS_speicher_t* speicher, SPF_spanne_t spanne, SYN_knoten_t* muster, SYN_knoten_t* anweisung);
@@ -498,12 +505,14 @@ SYN_knoten_t* syn_anweisung_raus(BIS_speicher_t* speicher, SPF_spanne_t spanne);
 SYN_knoten_t* syn_anweisung_markierung(BIS_speicher_t* speicher, SPF_spanne_t spanne, BIS_text_t markierung);
 SYN_ausdruck_kompositum_eigenschaft_t* syn_ausdruck_kompositum_eigenschaft(BIS_speicher_t* speicher, SPF_spanne_t spanne, BIS_text_t name, SYN_knoten_t* ausdruck, w32 ist_benamt);
 
+#define syn_ausgabe(A, T, ...) fprintf((A), (T), __VA_ARGS__)
 void syn_asb_ausgeben(BIS_speicher_t* speicher, SYN_asb_t* asb, FILE* ausgabe);
 void syn_knoten_ausgeben(BIS_speicher_t* speicher, SYN_knoten_t* knoten, g32 tiefe, FILE* ausgabe);
 void syn_ausdruck_ausgeben(BIS_speicher_t* speicher, SYN_knoten_t* knoten, g32 tiefe, FILE* ausgabe);
 void syn_anweisung_ausgeben(BIS_speicher_t* speicher, SYN_knoten_t* knoten, g32 tiefe, FILE* ausgabe);
 void syn_deklaration_ausgeben(BIS_speicher_t* speicher, SYN_knoten_t* knoten, g32 tiefe, FILE* ausgabe);
 void syn_spezifizierung_ausgeben(BIS_speicher_t* speicher, SYN_knoten_t* knoten, g32 tiefe, FILE* ausgabe);
+void syn_einschub_ausgeben(BIS_speicher_t* speicher, g32 tiefe, FILE* ausgabe);
 
 w32 syn_ausdruck_gültig(Spf_Ausdruck* ausdruck);
 

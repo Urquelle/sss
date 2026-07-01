@@ -53,7 +53,7 @@ SEM_symbol_t* sem_bezeichner_analysieren(BIS_speicher_t* speicher, SEM_t* semant
 Sem_Ausdruck* sem_muster_analysieren(BIS_speicher_t* speicher, SEM_t* semantik, SYN_knoten_t* muster, SEM_datentyp_t* datentyp);
 
 void sem_import_verarbeiten(SPF_schöpfer_t* schöpfer, SEM_t* semantik, BIS_text_t dateiname);
-w32 sem_operanden_kompatibel(SPF_sem_operand_t* ziel, SPF_sem_operand_t* quelle);
+w32 sem_operanden_kompatibel(SEM_operand_t* ziel, SEM_operand_t* quelle);
 
 void sem_zone_betreten(BIS_speicher_t* speicher, SEM_t* semantik, SEM_zone_t* zone);
 void sem_zone_verlassen(SEM_t* semantik);

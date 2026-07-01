@@ -65,15 +65,16 @@ IR_knoten_t* ir_store(BIS_speicher_t* speicher, BIS_text_t adresse, BIS_text_t w
 
 // ==================== ERSTELLUNG ====================
 
-IR_transformator_t* ir_transformator(BIS_speicher_t* speicher)
+IR_transformator_t*
+ir_transformator(BIS_speicher_t* speicher)
 {
-    IR_transformator_t* t = speicher->Anfordern(speicher, sizeof(IR_transformator_t));
-    t->speicher = speicher;
-    t->index = 0;
-    t->knoten = bis_feld_zgr(speicher, sizeof(SEM_knoten_t*));
-    t->ir_anweisungen = bis_feld_zgr(speicher, sizeof(IR_knoten_t*));
-    t->aktuelle_routine = NULL;
-    return t;
+    IR_transformator_t* erg = speicher->Anfordern(speicher, sizeof(IR_transformator_t));
+    erg->speicher = speicher;
+    erg->index = 0;
+    erg->knoten = bis_feld_zgr(speicher, sizeof(SEM_knoten_t));
+    erg->ir_anweisungen = bis_feld_zgr(speicher, sizeof(IR_knoten_t));
+    erg->aktuelle_routine = NULL;
+    return erg;
 }
 
 void ir_transformator_init(IR_transformator_t* t, BIS_Feld(SEM_knoten_t*) knoten)

@@ -36,9 +36,9 @@ w32 sem_ausdruck_gültig(Sem_Ausdruck* ausdruck)
 
 Sem_Ausdruck*
 sem_ausdruck(BIS_speicher_t* speicher,
-    SYN_knoten_t*            syn_knoten,
-    g32                      art,
-    SPF_sem_operand_t*       operand)
+    SYN_knoten_t* syn_knoten,
+    g32 art,
+    SEM_operand_t* operand)
 {
     SEM_knoten_t* erg      = sem_knoten(speicher, syn_knoten, art);
     erg->ausdruck          = speicher->Anfordern(speicher, sizeof(SEM_ausdruck_t));
@@ -56,8 +56,8 @@ sem_ausdruck_ungültig(BIS_speicher_t* speicher,
 
 Sem_Ausdruck*
 sem_ausdruck_bezeichner(BIS_speicher_t* speicher,
-    SYN_knoten_t*                       syn_knoten,
-    SPF_sem_operand_t*                  operand)
+    SYN_knoten_t* syn_knoten,
+    SEM_operand_t* operand)
 {
     Sem_Ausdruck* erg = sem_ausdruck(speicher, syn_knoten, AST_KNOTEN_AUSDRUCK_BEZEICHNER, operand);
     return erg;
@@ -66,7 +66,7 @@ sem_ausdruck_bezeichner(BIS_speicher_t* speicher,
 Sem_Ausdruck*
 sem_ausdruck_binär(BIS_speicher_t* speicher,
     SYN_knoten_t*                  syn_knoten,
-    SPF_sem_operand_t*             operand,
+    SEM_operand_t*             operand,
     g32                            op,
     Sem_Ausdruck*                  links,
     Sem_Ausdruck*                  rechts)
@@ -81,7 +81,7 @@ sem_ausdruck_binär(BIS_speicher_t* speicher,
 Sem_Ausdruck*
 sem_ausdruck_unär(BIS_speicher_t* speicher,
     SYN_knoten_t*                 syn_knoten,
-    SPF_sem_operand_t*            operand,
+    SEM_operand_t*            operand,
     g32                           op,
     Sem_Ausdruck*                 ausdruck)
 {
@@ -94,7 +94,7 @@ sem_ausdruck_unär(BIS_speicher_t* speicher,
 Sem_Ausdruck*
 sem_ausdruck_index(BIS_speicher_t* speicher,
     SYN_knoten_t*                  syn_knoten,
-    SPF_sem_operand_t*             operand,
+    SEM_operand_t*             operand,
     Sem_Ausdruck*                  basis,
     Sem_Ausdruck*                  index)
 {
@@ -107,7 +107,7 @@ sem_ausdruck_index(BIS_speicher_t* speicher,
 Sem_Ausdruck*
 sem_ausdruck_eigenschaft(BIS_speicher_t* speicher,
     SYN_knoten_t*                        syn_knoten,
-    SPF_sem_operand_t*                   operand,
+    SEM_operand_t*                   operand,
     Sem_Ausdruck*                        basis,
     SEM_symbol_t*                        eigenschaft)
 {
@@ -120,7 +120,7 @@ sem_ausdruck_eigenschaft(BIS_speicher_t* speicher,
 Sem_Ausdruck*
 sem_ausdruck_aufruf(BIS_speicher_t* speicher,
     SYN_knoten_t*                   syn_knoten,
-    SPF_sem_operand_t*              operand,
+    SEM_operand_t*              operand,
     Sem_Ausdruck*                   basis,
     BIS_Feld(SEM_knoten_t*) argumente)
 {
@@ -132,7 +132,7 @@ sem_ausdruck_aufruf(BIS_speicher_t* speicher,
 
 Sem_Ausdruck*
 spf_sem_ausdruck_ausführen(BIS_speicher_t* speicher, SYN_knoten_t* syn_knoten,
-    SPF_sem_operand_t* operand,
+    SEM_operand_t* operand,
     Sem_Ausdruck*      ausdruck)
 {
     Sem_Ausdruck* erg                 = sem_ausdruck(speicher, syn_knoten, AST_KNOTEN_AUSDRUCK_AUSFÜHREN, operand);
@@ -142,7 +142,7 @@ spf_sem_ausdruck_ausführen(BIS_speicher_t* speicher, SYN_knoten_t* syn_knoten,
 
 Sem_Ausdruck*
 sem_ausdruck_reihe(BIS_speicher_t* speicher, SYN_knoten_t* syn_knoten,
-    SPF_sem_operand_t* operand,
+    SEM_operand_t* operand,
     Sem_Ausdruck*      min,
     Sem_Ausdruck*      max)
 {
@@ -153,7 +153,7 @@ sem_ausdruck_reihe(BIS_speicher_t* speicher, SYN_knoten_t* syn_knoten,
 }
 
 Sem_Ausdruck*
-sem_ausdruck_kompositum(BIS_speicher_t* speicher, SYN_knoten_t* syn_knoten, SPF_sem_operand_t* operand,
+sem_ausdruck_kompositum(BIS_speicher_t* speicher, SYN_knoten_t* syn_knoten, SEM_operand_t* operand,
     BIS_Feld(SEM_eigenschaft_t*) eigenschaften)
 {
     Sem_Ausdruck* erg                       = sem_ausdruck(speicher, syn_knoten, AST_KNOTEN_AUSDRUCK_KOMPOSITUM, operand);
@@ -162,7 +162,7 @@ sem_ausdruck_kompositum(BIS_speicher_t* speicher, SYN_knoten_t* syn_knoten, SPF_
 }
 
 SEM_eigenschaft_t*
-sem_eigenschaft(BIS_speicher_t* speicher, SPF_sem_operand_t* operand)
+sem_eigenschaft(BIS_speicher_t* speicher, SEM_operand_t* operand)
 {
     SEM_eigenschaft_t* erg = speicher->Anfordern(speicher, sizeof(SEM_eigenschaft_t));
     erg->operand           = operand;

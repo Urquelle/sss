@@ -1,9 +1,9 @@
 #include "spf/operand.h"
 
-SPF_sem_operand_t*
-spf_sem_operand_ungültig(BIS_speicher_t* speicher)
+SEM_operand_t*
+sem_operand_ungültig(BIS_speicher_t* speicher)
 {
-    SPF_sem_operand_t* erg = speicher->Anfordern(speicher, sizeof(SPF_sem_operand_t));
+    SEM_operand_t* erg = speicher->Anfordern(speicher, sizeof(SEM_operand_t));
 
     erg->datentyp = NULL;
     erg->merkmale = 0;
@@ -13,10 +13,10 @@ spf_sem_operand_ungültig(BIS_speicher_t* speicher)
     return erg;
 }
 
-SPF_sem_operand_t*
-spf_sem_operand_mit_datentyp(BIS_speicher_t* speicher, struct SEM_datentyp_t* datentyp, g32 merkmale)
+SEM_operand_t*
+sem_operand_mit_datentyp(BIS_speicher_t* speicher, struct SEM_datentyp_t* datentyp, g32 merkmale)
 {
-    SPF_sem_operand_t* erg = speicher->Anfordern(speicher, sizeof(SPF_sem_operand_t));
+    SEM_operand_t* erg = speicher->Anfordern(speicher, sizeof(SEM_operand_t));
 
     erg->datentyp = datentyp;
     erg->merkmale = merkmale;
@@ -26,10 +26,10 @@ spf_sem_operand_mit_datentyp(BIS_speicher_t* speicher, struct SEM_datentyp_t* da
     return erg;
 }
 
-SPF_sem_operand_t*
-spf_sem_operand_mit_symbol(BIS_speicher_t* speicher, SEM_symbol_t* symbol, g32 merkmale)
+SEM_operand_t*
+sem_operand_mit_symbol(BIS_speicher_t* speicher, SEM_symbol_t* symbol, g32 merkmale)
 {
-    SPF_sem_operand_t* erg = speicher->Anfordern(speicher, sizeof(SPF_sem_operand_t));
+    SEM_operand_t* erg = speicher->Anfordern(speicher, sizeof(SEM_operand_t));
 
     erg->datentyp = NULL;
     erg->merkmale = merkmale;

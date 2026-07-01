@@ -1,4 +1,4 @@
-// raddbg 0.9.26 project file
+// raddbg 0.9.27 project file
 
 recent_file: path: "t/syntax_prüfungen.c"
 recent_file: path: "q/spf/syntax.c"
@@ -31,7 +31,7 @@ target:
   executable: "e/sss.exe"
   working_directory: d
   label: sss
-  arguments: "test_direktive.sss"
+  arguments: "test_prog.sss"
   enabled: 1
 }
 target:
