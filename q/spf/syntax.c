@@ -36,7 +36,7 @@ spf_syn_starten(SPF_syntax_t* syntax, g32 index)
     SYN_asb_t erg = {0};
     SPF_schöpfer_t* schöpfer = syntax->schöpfer;
 
-    erg.anweisungen = bis_feld_zgr(schöpfer->pspeicher, sizeof(SYN_anweisung_t));
+    erg.anweisungen = bis_feld_zgr(schöpfer->pspeicher, sizeof(SYN_knoten_t));
     spf_ereignis_syntax_analyse_begonnen(schöpfer->pspeicher, syntax->quelle);
 
     for (;;)
@@ -299,7 +299,7 @@ spf_syn_block_anweisung_einlesen(BIS_speicher_t* speicher, SPF_syntax_t* syntax)
 {
     SPF_glied_t* klammer_auf = spf_syn_erwarte(syntax, SPF_GLIED_GKLAMMER_AUF);
 
-    BIS_Feld(SYN_knoten_t) anweisungen = bis_feld_zgr(speicher, sizeof(SYN_anweisung_t));
+    BIS_Feld(SYN_knoten_t) anweisungen = bis_feld_zgr(speicher, sizeof(SYN_knoten_t));
     while (!spf_syn_ist(syntax, SPF_GLIED_GKLAMMER_ZU, 0))
     {
         SYN_knoten_t* anweisung = spf_syn_anweisung_einlesen(speicher, syntax);
