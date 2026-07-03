@@ -539,19 +539,18 @@ SYN_knoten_t*
 spf_syn_deklaration_einlesen(BIS_speicher_t* speicher, SPF_syntax_t* syntax, w32 mit_abschluss)
 {
     SPF_glied_t* anfang = spf_syn_glied(syntax, 0);
-    BIS_Feld(BIS_text_t) namen = bis_feld_zgr(speicher, sizeof(BIS_text_t));
+    BIS_Feld(Syn_Ausdruck) namen = bis_feld_zgr(speicher, sizeof(Syn_Ausdruck));
 
     // @INFO: namen einer deklaration einlesen
     for (;;)
     {
-        SYN_knoten_t* knoten = spf_syn_ausdruck_einlesen(speicher, syntax);
-        if (knoten->art != AST_KNOTEN_AUSDRUCK_BEZEICHNER)
+        Syn_Ausdruck* ausdruck = spf_syn_ausdruck_einlesen(speicher, syntax);
+        if (ausdruck->art != AST_KNOTEN_AUSDRUCK_BEZEICHNER)
         {
             break;
         }
 
-        SYN_ausdruck_t* ausdruck = knoten->ausdruck;
-        bis_feld_zgr_hinzufügen(speicher, &namen, &ausdruck->bezeichner.wert);
+        bis_feld_zgr_hinzufügen(speicher, &namen, ausdruck);
 
         if (!spf_syn_passt(syntax, SPF_GLIED_KOMMA))
         {
@@ -559,8 +558,8 @@ spf_syn_deklaration_einlesen(BIS_speicher_t* speicher, SPF_syntax_t* syntax, w32
         }
     }
 
-    g32 anzahl_elemente = bis_feld_anzahl(namen);
-    if (anzahl_elemente == 0)
+    g32 anzahl_namen = bis_feld_anzahl(namen);
+    if (anzahl_namen == 0)
     {
         return syn_deklaration_ungültig(speicher, anfang->spanne);
     }
@@ -1117,7 +1116,7 @@ spf_syn_basis_ausdruck_einlesen(BIS_speicher_t* speicher, SPF_syntax_t* syntax)
         {
             SPF_glied_t* klammer_auf = spf_syn_weiter(syntax, 1);
 
-            BIS_Feld(SYN_knoten_t) parameter = bis_feld_zgr(speicher, sizeof(SYN_knoten_t));
+            BIS_Feld(Syn_Deklaration) parameter = bis_feld_zgr(speicher, sizeof(Syn_Deklaration));
             bool könnte_routine_sein = true;
             g32 vorheriger_index = syntax->glied_index;
 

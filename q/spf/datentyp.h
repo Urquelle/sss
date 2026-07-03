@@ -5,7 +5,6 @@
 #include "bis/feld.h"
 #include "bis/text.h"
 #include "spf/asb.h"
-#include "spf/operand.h"
 
 #define Datentyp_Gültig(D) ((D) != NULL && (D)->art != SPF_DATENTYP_ART_UNGÜLTIG)
 
@@ -119,7 +118,6 @@ struct SEM_datentyp_schablone_eigenschaft_t
 struct SEM_datentyp_option_eigenschaft_t
 {
     SEM_datentyp_t* datentyp;
-    SEM_operand_t* operand;
     BIS_text_t name;
 };
 
@@ -135,8 +133,8 @@ w32 sem_datentyp_schablone_eigenschaft_hinzufügen(BIS_speicher_t* speicher, SEM
 w32 sem_datentyp_ist_arithmetisch(SEM_datentyp_t* datentyp);
 SEM_datentyp_kompatibilität_e sem_datentypen_kompatibel(SEM_datentyp_t* ziel, SEM_datentyp_t* quelle, w32 implizit);
 SEM_datentyp_schablone_eigenschaft_t* sem_datentyp_schablone_eigenschaft(BIS_speicher_t* speicher, SEM_datentyp_t* datentyp, g64 versatz, BIS_text_t name);
-SEM_datentyp_option_eigenschaft_t* sem_datentyp_option_eigenschaft(BIS_speicher_t* speicher, SEM_datentyp_t* datentyp, SEM_operand_t* operand, BIS_text_t name);
-w32 sem_datentyp_option_eigenschaft_hinzufügen(BIS_speicher_t* speicher, SEM_datentyp_t* option, SEM_datentyp_t* datentyp, SEM_operand_t* operand, BIS_text_t name);
+SEM_datentyp_option_eigenschaft_t* sem_datentyp_option_eigenschaft(BIS_speicher_t* speicher, SEM_datentyp_t* datentyp, BIS_text_t name);
+w32 sem_datentyp_option_eigenschaft_hinzufügen(BIS_speicher_t* speicher, SEM_datentyp_t* option, SEM_datentyp_t* datentyp, BIS_text_t name);
 
 SEM_datentyp_t* Datentyp_N8;
 SEM_datentyp_t* Datentyp_N16;

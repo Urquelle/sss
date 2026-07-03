@@ -1,4 +1,5 @@
 #include "spf/transformator.h"
+#include "spf/asb.h"
 #include <stdio.h>
 #include <string.h>
 
@@ -71,15 +72,14 @@ ir_transformator(BIS_speicher_t* speicher)
     IR_transformator_t* erg = speicher->Anfordern(speicher, sizeof(IR_transformator_t));
     erg->speicher = speicher;
     erg->index = 0;
-    erg->knoten = bis_feld_zgr(speicher, sizeof(SEM_knoten_t));
     erg->ir_anweisungen = bis_feld_zgr(speicher, sizeof(IR_knoten_t));
     erg->aktuelle_routine = NULL;
     return erg;
 }
 
-void ir_transformator_init(IR_transformator_t* t, BIS_Feld(SEM_knoten_t*) knoten)
+void ir_transformator_init(IR_transformator_t* transformator, SYN_asb_t asb)
 {
-    t->knoten = knoten;
+    transformator->asb = asb;
 }
 
 IR_knoten_t* ir_knoten(BIS_speicher_t* speicher, g32 art)
@@ -137,8 +137,8 @@ static g32 unär_op_zu_ir(g32 un_op)
 {
     switch (un_op)
     {
-        case AST_AUSDRUCK_UNÄR_MINUS:       return SPF_IR_ANWEISUNG_ART_MINUS;
-        case AST_AUSDRUCK_UNÄR_NEGIERUNG:   return SPF_IR_ANWEISUNG_ART_NICHT;
+        case AST_AUSDRUCK_UNÄR_MINUS:        return SPF_IR_ANWEISUNG_ART_MINUS;
+        case AST_AUSDRUCK_UNÄR_NEGIERUNG:    return SPF_IR_ANWEISUNG_ART_NICHT;
         case AST_AUSDRUCK_UNÄR_INVERTIERUNG: return SPF_IR_ANWEISUNG_ART_NICHT;
         default:                             return SPF_IR_ANWEISUNG_ART_UNBEKANNT;
     }
@@ -146,9 +146,9 @@ static g32 unär_op_zu_ir(g32 un_op)
 
 // ==================== L-VALUE ADRESSE ====================
 
-BIS_text_t emit_lvalue_adresse(IR_transformator_t* t, Sem_Ausdruck* ausdruck, IR_knoten_t* routine)
+BIS_text_t emit_lvalue_adresse(IR_transformator_t* t, Syn_Ausdruck* ausdruck, IR_knoten_t* routine)
 {
-    if (!sem_ausdruck_gültig(ausdruck))
+    if (!Ausdruck_Gültig(ausdruck))
     {
         return bis_text("ungültig_adresse");
     }
@@ -156,12 +156,13 @@ BIS_text_t emit_lvalue_adresse(IR_transformator_t* t, Sem_Ausdruck* ausdruck, IR
     switch (ausdruck->art)
     {
         case AST_KNOTEN_AUSDRUCK_BEZEICHNER:
-            if (ausdruck->ausdruck == NULL || ausdruck->ausdruck->operand == NULL)
+            if (ausdruck->ausdruck == NULL)
             {
                 return bis_text("unbekannt");
             }
-            return ausdruck->ausdruck->operand->symbol
-                   ? ausdruck->ausdruck->operand->symbol->name
+
+            return ausdruck->symbol
+                   ? ausdruck->symbol->name
                    : bis_text("unbekannt");
 
         case AST_KNOTEN_AUSDRUCK_INDEX:
@@ -175,9 +176,9 @@ BIS_text_t emit_lvalue_adresse(IR_transformator_t* t, Sem_Ausdruck* ausdruck, IR
 
 // ==================== AUSDRUCK (R-Value) ====================
 
-BIS_text_t emit_ausdruck(IR_transformator_t* t, Sem_Ausdruck* ausdruck, IR_knoten_t* routine)
+BIS_text_t emit_ausdruck(IR_transformator_t* t, Syn_Ausdruck* ausdruck, IR_knoten_t* routine)
 {
-    if (!sem_ausdruck_gültig(ausdruck)) return bis_text("ungültig");
+    if (!Ausdruck_Gültig(ausdruck)) return bis_text("ungültig");
 
     switch (ausdruck->art)
     {
@@ -185,12 +186,12 @@ BIS_text_t emit_ausdruck(IR_transformator_t* t, Sem_Ausdruck* ausdruck, IR_knote
         {
             BIS_text_t dest = ir_frische_variable(t);
             char buf[32];
-            sprintf(buf, "%d", ausdruck->ausdruck->operand->wert->wert_g32);
+            sprintf(buf, "%d", ausdruck->wert->wert_g32);
             IR_operator_t* op = ir_operator_konstante(t->speicher,
                 bis_text_kopieren(t->speicher, bis_text(buf)));
             IR_knoten_t* k = ir_anweisung(t->speicher,
                 SPF_IR_ANWEISUNG_ART_KONSTANTE, dest,
-                ausdruck->ausdruck->operand->datentyp, op, NULL);
+                ausdruck->datentyp, op, NULL);
             ir_hinzufügen(t, k);
             return dest;
         }
@@ -198,13 +199,13 @@ BIS_text_t emit_ausdruck(IR_transformator_t* t, Sem_Ausdruck* ausdruck, IR_knote
         case AST_KNOTEN_AUSDRUCK_BEZEICHNER:
         {
             BIS_text_t dest = ir_frische_variable(t);
-            BIS_text_t name = ausdruck->ausdruck->operand->symbol
-                            ? ausdruck->ausdruck->operand->symbol->name
+            BIS_text_t name = ausdruck->symbol
+                            ? ausdruck->symbol->name
                             : bis_text("unbekannt");
             IR_operator_t* op = ir_operator_variable(t->speicher, name);
             IR_knoten_t* k = ir_anweisung(t->speicher,
                 SPF_IR_ANWEISUNG_ART_LOAD, dest,
-                ausdruck->ausdruck->operand->datentyp, op, NULL);
+                ausdruck->datentyp, op, NULL);
             ir_hinzufügen(t, k);
             return dest;
         }
@@ -218,7 +219,7 @@ BIS_text_t emit_ausdruck(IR_transformator_t* t, Sem_Ausdruck* ausdruck, IR_knote
             IR_operator_t* op1 = ir_operator_variable(t->speicher, l);
             IR_operator_t* op2 = ir_operator_variable(t->speicher, r);
             IR_knoten_t* k = ir_anweisung(t->speicher, ir_art, dest,
-                ausdruck->ausdruck->operand->datentyp, op1, op2);
+                ausdruck->datentyp, op1, op2);
             ir_hinzufügen(t, k);
             return dest;
         }
@@ -230,7 +231,7 @@ BIS_text_t emit_ausdruck(IR_transformator_t* t, Sem_Ausdruck* ausdruck, IR_knote
             g32 ir_art = unär_op_zu_ir(ausdruck->ausdruck->unär.op);
             IR_operator_t* op1 = ir_operator_variable(t->speicher, operand);
             IR_knoten_t* k = ir_anweisung(t->speicher, ir_art, dest,
-                ausdruck->ausdruck->operand->datentyp, op1, NULL);
+                ausdruck->datentyp, op1, NULL);
             ir_hinzufügen(t, k);
             return dest;
         }
@@ -239,16 +240,15 @@ BIS_text_t emit_ausdruck(IR_transformator_t* t, Sem_Ausdruck* ausdruck, IR_knote
         {
             BIS_text_t dest = ir_frische_variable(t);
             BIS_text_t name = bis_text("unbekannt");
-            Sem_Ausdruck* aufruf_basis = ausdruck->ausdruck->aufruf.basis;
-            if (aufruf_basis && aufruf_basis->ausdruck && aufruf_basis->ausdruck->operand
-                && aufruf_basis->ausdruck->operand->symbol)
+            Syn_Ausdruck* aufruf_basis = ausdruck->ausdruck->aufruf.basis;
+            if (aufruf_basis && aufruf_basis->ausdruck && aufruf_basis->symbol)
             {
-                name = aufruf_basis->ausdruck->operand->symbol->name;
+                name = aufruf_basis->symbol->name;
             }
             IR_operator_t* op = ir_operator_variable(t->speicher, name);
             IR_knoten_t* k = ir_anweisung(t->speicher,
                 SPF_IR_ANWEISUNG_ART_AUFRUF, dest,
-                ausdruck->ausdruck->operand->datentyp, op, NULL);
+                ausdruck->datentyp, op, NULL);
             ir_hinzufügen(t, k);
             return dest;
         }
@@ -261,7 +261,7 @@ BIS_text_t emit_ausdruck(IR_transformator_t* t, Sem_Ausdruck* ausdruck, IR_knote
             IR_operator_t* op = ir_operator_variable(t->speicher, adresse);
             IR_knoten_t* k = ir_anweisung(t->speicher,
                 SPF_IR_ANWEISUNG_ART_LOAD, dest,
-                ausdruck->ausdruck->operand->datentyp, op, NULL);
+                ausdruck->datentyp, op, NULL);
             ir_hinzufügen(t, k);
             return dest;
         }
@@ -273,15 +273,15 @@ BIS_text_t emit_ausdruck(IR_transformator_t* t, Sem_Ausdruck* ausdruck, IR_knote
 
 // ==================== ZUWEISUNG ====================
 
-static void emit_zuweisung(IR_transformator_t* t, Sem_Anweisung* anw, IR_knoten_t* routine)
+static void emit_zuweisung(IR_transformator_t* t, Syn_Anweisung* anw, IR_knoten_t* routine)
 {
     if (!anw) return;
 
-    Sem_Ausdruck* links  = anw->anweisung->zuweisung.links;
-    Sem_Ausdruck* rechts = anw->anweisung->zuweisung.rechts;
+    Syn_Ausdruck* links  = anw->anweisung->zuweisung.links;
+    Syn_Ausdruck* rechts = anw->anweisung->zuweisung.rechts;
 
     BIS_text_t lvalue_adresse = emit_lvalue_adresse(t, links, routine);
-    BIS_text_t rvalue         = emit_ausdruck(t, rechts, routine);
+    BIS_text_t rvalue = emit_ausdruck(t, rechts, routine);
 
     IR_operator_t* op1 = ir_operator_variable(t->speicher, lvalue_adresse);
     IR_operator_t* op2 = ir_operator_variable(t->speicher, rvalue);
@@ -324,7 +324,7 @@ void ir_transformator_anweisung_verarbeiten(
     BIS_speicher_t* speicher,
     IR_transformator_t* t,
     IR_knoten_t* routine,
-    Sem_Anweisung* anw)
+    Syn_Anweisung* anw)
 {
     if (!anw) return;
 
@@ -343,9 +343,9 @@ void ir_transformator_anweisung_verarbeiten(
             g32 anz = bis_feld_anzahl(anw->anweisung->block.anweisungen);
             for (g32 i = 0; i < anz; ++i)
             {
-                Sem_Anweisung* child = bis_feld_zgr_element(
+                Syn_Anweisung* kind = bis_feld_zgr_element(
                     anw->anweisung->block.anweisungen, i);
-                ir_transformator_anweisung_verarbeiten(speicher, t, routine, child);
+                ir_transformator_anweisung_verarbeiten(speicher, t, routine, kind);
             }
             break;
         }
@@ -353,10 +353,10 @@ void ir_transformator_anweisung_verarbeiten(
         case AST_KNOTEN_ANWEISUNG_WENN:
         {
             BIS_text_t dann_mark = ir_frische_markierung(t);
-            BIS_text_t end_mark  = ir_frische_markierung(t);
-            Sem_Ausdruck* bedingung = anw->anweisung->wenn.bedingung;
-            Sem_Anweisung* rumpf    = anw->anweisung->wenn.rumpf;
-            Sem_Anweisung* altern   = anw->anweisung->wenn.alternative;
+            BIS_text_t end_mark = ir_frische_markierung(t);
+            Syn_Ausdruck* bedingung = anw->anweisung->wenn.bedingung;
+            Syn_Anweisung* rumpf = anw->anweisung->wenn.rumpf;
+            Syn_Anweisung* altern = anw->anweisung->wenn.alternative;
 
             BIS_text_t bed_op = emit_ausdruck(t, bedingung, routine);
             IR_operator_t* bed_op_op = ir_operator_variable(t->speicher, bed_op);
@@ -386,9 +386,9 @@ void ir_transformator_anweisung_verarbeiten(
         {
             BIS_text_t begin_mark = ir_frische_markierung(t);
             BIS_text_t koerper_mark = ir_frische_markierung(t);
-            BIS_text_t end_mark   = ir_frische_markierung(t);
-            Sem_Ausdruck* bedingung = anw->anweisung->solange.bedingung;
-            Sem_Anweisung* rumpf    = anw->anweisung->solange.rumpf;
+            BIS_text_t end_mark = ir_frische_markierung(t);
+            Syn_Ausdruck* bedingung = anw->anweisung->solange.bedingung;
+            Syn_Anweisung* rumpf = anw->anweisung->solange.rumpf;
 
             emit_markierung(t, begin_mark);
             BIS_text_t bed_op = emit_ausdruck(t, bedingung, routine);
@@ -406,8 +406,8 @@ void ir_transformator_anweisung_verarbeiten(
             BIS_text_t begin_mark = ir_frische_markierung(t);
             BIS_text_t koerper_mark = ir_frische_markierung(t);
             BIS_text_t end_mark   = ir_frische_markierung(t);
-            Sem_Ausdruck* bedingung = anw->anweisung->für.bedingung;
-            Sem_Anweisung* rumpf    = anw->anweisung->für.rumpf;
+            Syn_Ausdruck* bedingung = anw->anweisung->für.bedingung;
+            Syn_Anweisung* rumpf    = anw->anweisung->für.rumpf;
 
             emit_markierung(t, begin_mark);
             BIS_text_t bed_op = emit_ausdruck(t, bedingung, routine);
@@ -433,7 +433,9 @@ void ir_transformator_anweisung_verarbeiten(
 
         case AST_KNOTEN_ANWEISUNG_SPRUNG:
         {
-            BIS_text_t ziel = anw->anweisung->sprung.markierung;
+            BIS_text_t ziel = SynAusdr_Text(
+                SynAnw_Sprung(anw).markierung).wert;
+
             emit_sprung(t, ziel);
             break;
         }
@@ -460,15 +462,15 @@ void ir_transformator_deklaration_verarbeiten(
     BIS_speicher_t* speicher,
     IR_transformator_t* t,
     IR_knoten_t* routine,
-    SEM_knoten_t* knoten)
+    SYN_knoten_t* knoten)
 {
     if (!knoten) return;
 
-    SEM_deklaration_t* d = knoten->deklaration;
+    Syn_Deklaration* d = knoten->anweisung->deklaration.deklaration;
 
     if (d == NULL) return;
 
-    switch (knoten->art)
+    switch (d->art)
     {
         case AST_KNOTEN_DEKLARATION_VARIABLE:
         {
@@ -476,12 +478,12 @@ void ir_transformator_deklaration_verarbeiten(
 
             IR_knoten_t* k = ir_anweisung(speicher,
                 SPF_IR_ANWEISUNG_ART_IDENTITÄT, d->symbol->name,
-                d->datentyp, NULL, NULL);
+                knoten->datentyp, NULL, NULL);
             ir_hinzufügen(t, k);
 
-            if (d->initialisierung && sem_ausdruck_gültig(d->initialisierung))
+            if (d->deklaration->initialisierung && Ausdruck_Gültig(d->deklaration->initialisierung))
             {
-                BIS_text_t rvalue = emit_ausdruck(t, d->initialisierung, routine);
+                BIS_text_t rvalue = emit_ausdruck(t, d->deklaration->initialisierung, routine);
                 IR_operator_t* op1 = ir_operator_variable(t->speicher,
                     d->symbol->name);
                 IR_operator_t* op2 = ir_operator_variable(t->speicher, rvalue);
@@ -490,8 +492,7 @@ void ir_transformator_deklaration_verarbeiten(
                     NULL, op1, op2);
                 ir_hinzufügen(t, store);
             }
-            break;
-        }
+        } break;
 
         case AST_KNOTEN_DEKLARATION_ROUTINE:
         {
@@ -500,39 +501,34 @@ void ir_transformator_deklaration_verarbeiten(
             IR_knoten_t* neue_routine = ir_routine(speicher, d->symbol);
             t->aktuelle_routine = neue_routine;
 
-            g32 p_anz = bis_feld_anzahl(d->routine.parameter);
+            SYN_ausdruck_t* routine_ausdruck = d->deklaration->routine.ausdruck->ausdruck;
+
+            g32 p_anz = bis_feld_anzahl(routine_ausdruck->routine.parameter);
             for (g32 i = 0; i < p_anz; ++i)
             {
-                Sem_Deklaration* p = bis_feld_zgr_element(d->routine.parameter, i);
-                if (p && p->deklaration && p->deklaration->symbol)
+                Syn_Deklaration* p = bis_feld_zgr_element(routine_ausdruck->routine.parameter, i);
+                if (p && p->symbol)
                 {
                     IR_knoten_t* k = ir_anweisung(speicher,
                         SPF_IR_ANWEISUNG_ART_IDENTITÄT,
-                        p->deklaration->symbol->name,
-                        p->deklaration->datentyp, NULL, NULL);
+                        p->symbol->name,
+                        p->datentyp, NULL, NULL);
                     ir_hinzufügen(t, k);
                 }
             }
 
-            g32 r_anz = bis_feld_anzahl(d->routine.rumpf);
-            for (g32 i = 0; i < r_anz; ++i)
-            {
-                Sem_Anweisung* a = bis_feld_zgr_element(d->routine.rumpf, i);
-                ir_transformator_anweisung_verarbeiten(speicher, t, neue_routine, a);
-            }
-
+            ir_transformator_anweisung_verarbeiten(speicher, t, neue_routine, routine_ausdruck->routine.rumpf);
             ir_hinzufügen(t, neue_routine);
-            break;
-        }
+        } break;
     }
 }
 
 void ir_transformator_starten(BIS_speicher_t* speicher, IR_transformator_t* t)
 {
-    g32 anz = bis_feld_anzahl(t->knoten);
+    g32 anz = bis_feld_anzahl(t->asb.anweisungen);
     for (g32 i = 0; i < anz; ++i)
     {
-        SEM_knoten_t* k = bis_feld_zgr_element(t->knoten, i);
+        SYN_knoten_t* k = bis_feld_zgr_element(t->asb.anweisungen, i);
         if (k->art == AST_KNOTEN_ANWEISUNG_DEKLARATION)
         {
             ir_transformator_deklaration_verarbeiten(speicher, t, NULL, k);
@@ -540,7 +536,7 @@ void ir_transformator_starten(BIS_speicher_t* speicher, IR_transformator_t* t)
         else
         {
             ir_transformator_anweisung_verarbeiten(speicher, t,
-                t->aktuelle_routine, (Sem_Anweisung*)k);
+                t->aktuelle_routine, k);
         }
     }
 }

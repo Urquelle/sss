@@ -15,7 +15,6 @@
 #include "spf/diagnostik.c"
 #include "spf/transformator.h"
 #include "spf/zone.c"
-#include "spf/operand.c"
 #include "spf/symbol.c"
 #include "spf/datentyp.c"
 #include "spf/zeichen.c"
@@ -23,7 +22,6 @@
 #include "spf/lexer.c"
 #include "spf/asb.c"
 #include "spf/syntax.c"
-#include "spf/sem_asb.c"
 #include "spf/semantik.c"
 #include "spf/transformator.c"
 
@@ -99,16 +97,13 @@ int main (int argc, char *argv[])
             }
 
             SEM_t* semantik = sem_neu(schöpfer.fspeicher, &asb, system, global);
-            SEM_asb_t* sem_asb = sem_starten(&schöpfer, semantik, false);
+            sem_starten(&schöpfer, semantik, false);
 
-            if (sem_asb)
-            {
-                IR_transformator_t* trans = ir_transformator(schöpfer.fspeicher);
-                ir_transformator_init(trans, sem_asb->anweisungen);
-                ir_transformator_starten(schöpfer.fspeicher, trans);
-                fprintf(stdout, "\n--- IR ---\n");
-                ir_ausgeben(trans->ir_anweisungen, stdout);
-            }
+            IR_transformator_t* trans = ir_transformator(schöpfer.fspeicher);
+            ir_transformator_init(trans, asb);
+            ir_transformator_starten(schöpfer.fspeicher, trans);
+            fprintf(stdout, "\n--- IR ---\n");
+            ir_ausgeben(trans->ir_anweisungen, stdout);
 
             schöpfer.fspeicher->Zurücksetzen(schöpfer.fspeicher);
         }
@@ -156,7 +151,7 @@ int main (int argc, char *argv[])
 
         SEM_t* semantik = sem_neu(schöpfer.pspeicher, &asb, system, global);
         sem_system_zone_init(schöpfer.pspeicher, semantik->system);
-        SEM_asb_t* sem_asb = sem_starten(&schöpfer, semantik, true);
+        sem_starten(&schöpfer, semantik, true);
 
         anzahl_meldungen = bis_feld_anzahl(syntax->diagnostik.meldungen);
         if (anzahl_meldungen > 0)
@@ -170,14 +165,11 @@ int main (int argc, char *argv[])
             spf_diagnostik_meldungen_löschen(&syntax->diagnostik);
         }
 
-        if (sem_asb)
-        {
-            fprintf(stdout, "\n--- IR ---\n");
-            IR_transformator_t* trans = ir_transformator(schöpfer.pspeicher);
-            ir_transformator_init(trans, sem_asb->anweisungen);
-            ir_transformator_starten(schöpfer.pspeicher, trans);
-            ir_ausgeben(trans->ir_anweisungen, stdout);
-        }
+        fprintf(stdout, "\n--- IR ---\n");
+        IR_transformator_t* trans = ir_transformator(schöpfer.pspeicher);
+        ir_transformator_init(trans, asb);
+        ir_transformator_starten(schöpfer.pspeicher, trans);
+        ir_ausgeben(trans->ir_anweisungen, stdout);
     }
 
     return 0;

@@ -8,9 +8,6 @@
 #include "spf/asb.h"
 #include "spf/schöpfer.h"
 
-#define Spezifizierung_Gültig(Spez) ((Spez) != NULL && (Spez)->art != AST_KNOTEN_SPEZIFIZIERUNG_UNGÜLTIG)
-#define Ausdruck_Gültig(Ausdr)      ((Ausdr) != NULL && (Ausdr)->art != AST_KNOTEN_AUSDRUCK_UNGÜLTIG)
-
 typedef struct SPF_syntax_t SPF_syntax_t;
 
 struct SPF_syntax_t

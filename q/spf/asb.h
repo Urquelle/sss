@@ -6,21 +6,30 @@
 #include "spf/glied.h"
 #include "spf/spanne.h"
 #include "spf/symbol.h"
-#include "spf/operand.h"
 
-#define Spf_Deklaration    SYN_knoten_t
 #define Syn_Deklaration    SYN_knoten_t
-#define Spf_Ausdruck       SYN_knoten_t
 #define Syn_Ausdruck       SYN_knoten_t
-#define Spf_Anweisung      SYN_knoten_t
 #define Syn_Anweisung      SYN_knoten_t
-#define Spf_Spezifizierung SYN_knoten_t
 #define Syn_Spezifizierung SYN_knoten_t
 
-#define SynAusdr(K)        ((K)->ausdruck)
+#define SynAusdr(K)         ((K)->ausdruck)
+#define SynAusdr_Text(K)    (SynAusdr(K)->text)
+#define SynAusdr_Bez(K)     (SynAusdr(K)->bezeichner)
+#define SynAusdr_Routine(K) (SynAusdr(K)->routine)
+#define SynAusdr_Import(K)  (SynAusdr(K)->import)
+
 #define SynAnw(K)          ((K)->anweisung)
+#define SynAnw_Dekl(K)     (SynAnw(K)->deklaration)
+#define SynAnw_Sprung(K)   (SynAnw(K)->sprung)
+
 #define SynDekl(K)         ((K)->deklaration)
+#define SynDekl_Import(K)  (SynDekl(K)->import)
+
 #define SynSpez(K)         ((K)->spezifizierung)
+
+#define Spezifizierung_Gültig(Spez) ((Spez) != NULL && (Spez)->art != AST_KNOTEN_SPEZIFIZIERUNG_UNGÜLTIG)
+#define Ausdruck_Gültig(Ausdr)      ((Ausdr) != NULL && (Ausdr)->art != AST_KNOTEN_AUSDRUCK_UNGÜLTIG)
+#define Anweisung_Gültig(Anw)       ((Anw) != NULL && (Anw)->art != AST_KNOTEN_ANWEISUNG_UNGÜLTIG)
 
 typedef enum AST_knoten_art_e                        AST_knoten_art_e;
 typedef enum AST_knoten_kategorie_e                  AST_knoten_kategorie_e;
@@ -110,6 +119,17 @@ enum AST_knoten_kategorie_e
 #undef X
 };
 
+#define Operand_Merkmal_Liste \
+    X(SPF_SEM_OPERAND_MERKMAL_0,            0, "Keins") \
+    X(SPF_SEM_OPERAND_MERKMAL_LITERAL,      1, "Literal") \
+    X(SPF_SEM_OPERAND_MERKMAL_ARITHMETISCH, 2, "Arithmetisch")
+enum
+{
+#define X(N, W, ...) N = W,
+    Operand_Merkmal_Liste
+#undef X
+};
+
 #define Bin_Op_Liste                                                  \
     X(AST_AUSDRUCK_BINÄR_UNBEKANNT, 0, "Unbekannt")                   \
     X(AST_AUSDRUCK_BINÄR_ADDITION, 1, "Addition")                     \
@@ -154,22 +174,22 @@ struct SYN_marke_t
 
 struct SYN_muster_t
 {
-    SPF_spanne_t  spanne;
-    SYN_knoten_t* muster;
-    SYN_knoten_t* anweisung;
+    SPF_spanne_t spanne;
+    Syn_Ausdruck* muster;
+    Syn_Anweisung* anweisung;
 };
 
 struct SYN_asb_t
 {
-    BIS_Feld(SPF_knoten_t) anweisungen;
+    BIS_Feld(Syn_Anweisung) anweisungen;
 };
 
 struct SYN_ausdruck_kompositum_eigenschaft_t
 {
-    SPF_spanne_t  spanne;
-    BIS_text_t    name;
-    SYN_knoten_t* ausdruck;
-    w32           ist_benamt;
+    SPF_spanne_t spanne;
+    BIS_text_t name;
+    Syn_Ausdruck* ausdruck;
+    w32 ist_benamt;
 };
 
 struct SYN_ausdruck_t
@@ -198,48 +218,48 @@ struct SYN_ausdruck_t
         struct
         {
             g32 op;
-            Spf_Ausdruck* links;
-            Spf_Ausdruck* rechts;
+            Syn_Ausdruck* links;
+            Syn_Ausdruck* rechts;
         } binär;
 
         struct
         {
-            g32           op;
-            Spf_Ausdruck* ausdruck;
+            g32 op;
+            Syn_Ausdruck* ausdruck;
         } unär;
 
         struct
         {
-            Spf_Ausdruck* ausdruck;
+            Syn_Ausdruck* ausdruck;
         } klammer;
 
         struct
         {
-            Spf_Ausdruck* basis;
-            Spf_Ausdruck* index;
+            Syn_Ausdruck* basis;
+            Syn_Ausdruck* index;
         } index;
 
         struct
         {
-            Spf_Ausdruck* basis;
-            Spf_Ausdruck* eigenschaft;
+            Syn_Ausdruck* basis;
+            Syn_Ausdruck* eigenschaft;
         } eigenschaft;
 
         struct
         {
-            Spf_Ausdruck* basis;
+            Syn_Ausdruck* basis;
             BIS_Feld(Spf_Ausdruck) argumente;
         } aufruf;
 
         struct
         {
-            Spf_Ausdruck* ausdruck;
+            Syn_Ausdruck* ausdruck;
         } ausführen;
 
         struct
         {
-            Spf_Ausdruck* min;
-            Spf_Ausdruck* max;
+            Syn_Ausdruck* min;
+            Syn_Ausdruck* max;
         } reihe;
 
         struct
@@ -250,14 +270,14 @@ struct SYN_ausdruck_t
 
         struct
         {
-            w32           ist_benamt;
+            w32 ist_benamt;
             SYN_knoten_t* spezifizierung;
             BIS_Feld(SYN_ausdruck_kompositum_eigenschaft_t) eigenschaften;
         } kompositum;
 
         struct
         {
-            BIS_Feld(SYN_knoten_t) parameter;
+            BIS_Feld(Syn_Deklaration) parameter;
             SYN_knoten_t* rückgabe;
             SYN_knoten_t* rumpf;
         } routine;
@@ -311,7 +331,7 @@ struct SYN_spezifizierung_t
 
 struct SYN_deklaration_t
 {
-    BIS_Feld(BIS_text_t) namen;
+    BIS_Feld(Syn_Ausdruck) namen;
     SYN_knoten_t* spezifizierung;
     SYN_knoten_t* initialisierung;
     SEM_symbol_t* symbol;
@@ -428,8 +448,9 @@ struct SYN_anweisung_t
 struct SYN_knoten_t
 {
     g64 id;
+    g64 merkmale;
     AST_knoten_art_e art;
-    g32 kategorie;
+    AST_knoten_kategorie_e kategorie;
     SPF_spanne_t spanne;
 
     // @INFO: semantik
@@ -477,7 +498,7 @@ SYN_knoten_t* syn_spezifizierung_zeiger(BIS_speicher_t* speicher, SPF_spanne_t s
 SYN_knoten_t* syn_spezifizierung_routine(BIS_speicher_t* speicher, SPF_spanne_t spanne, BIS_Feld(SYN_knoten_t*) parameter, SYN_knoten_t* rückgabe);
 SYN_knoten_t* syn_spezifizierung_ungültig(BIS_speicher_t* speicher, SPF_spanne_t spanne);
 
-SYN_knoten_t* syn_deklaration(BIS_speicher_t* speicher, g32 art, SPF_spanne_t spanne, BIS_Feld(BIS_text_t) namen, SYN_knoten_t* spezifizierung, SYN_knoten_t* initialisierung);
+SYN_knoten_t* syn_deklaration(BIS_speicher_t* speicher, g32 art, SPF_spanne_t spanne, BIS_Feld(Syn_Ausdruck) namen, SYN_knoten_t* spezifizierung, SYN_knoten_t* initialisierung);
 SYN_knoten_t* syn_deklaration_ungültig(BIS_speicher_t* speicher, SPF_spanne_t spanne);
 SYN_knoten_t* syn_deklaration_variable(BIS_speicher_t* speicher, SPF_spanne_t spanne, BIS_Feld(BIS_text_t) namen, SYN_knoten_t* spezifizierung, SYN_knoten_t* initialisierung);
 SYN_knoten_t* syn_deklaration_routine(BIS_speicher_t* speicher, SPF_spanne_t spanne, BIS_Feld(BIS_text_t) namen, SYN_knoten_t* spezifizierung, SYN_knoten_t* ausdruck);
@@ -514,6 +535,6 @@ void syn_deklaration_ausgeben(BIS_speicher_t* speicher, SYN_knoten_t* knoten, g3
 void syn_spezifizierung_ausgeben(BIS_speicher_t* speicher, SYN_knoten_t* knoten, g32 tiefe, FILE* ausgabe);
 void syn_einschub_ausgeben(BIS_speicher_t* speicher, g32 tiefe, FILE* ausgabe);
 
-w32 syn_ausdruck_gültig(Spf_Ausdruck* ausdruck);
+w32 syn_ausdruck_gültig(Syn_Ausdruck* ausdruck);
 
 #endif

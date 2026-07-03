@@ -35,6 +35,7 @@ struct BIS_feld_t
 
 BIS_feld_t bis_feld_zgr(BIS_speicher_t* speicher, g32 element_größe);
 BIS_feld_t bis_feld_g32(BIS_speicher_t* speicher);
+void* bis_feld_zgr_am_anfang_hinzufügen(BIS_speicher_t* speicher, BIS_feld_t* feld, void* element);
 void* bis_feld_zgr_hinzufügen(BIS_speicher_t* speicher, BIS_feld_t* feld, void* element);
 void bis_feld_g32_hinzufügen(BIS_speicher_t* speicher, BIS_feld_t* feld, g32 element);
 void* bis_feld_zgr_element(BIS_feld_t feld, g32 index);

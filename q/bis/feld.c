@@ -89,6 +89,27 @@ bis_feld_g32(BIS_speicher_t* speicher)
 }
 
 void*
+bis_feld_zgr_am_anfang_hinzufügen(BIS_speicher_t* speicher, BIS_feld_t* feld, void* element)
+{
+    BIS_feld_block_t* block = feld->anfang;
+    if (block->anzahl >= block->max_anzahl)
+    {
+        block = bis_feld_block(speicher, block->element_größe);
+        block->nachfolger = feld->anfang;
+        feld->anfang->vorgänger = block;
+        feld->anfang = block;
+        feld->anzahl_blöcke += 1;
+    }
+
+    memmove((g8*)block->daten + block->element_größe, block->daten, block->anzahl * block->element_größe);
+    bis_speicher_kopieren(block->daten, element, block->element_größe);
+    block->anzahl += 1;
+    feld->anzahl += 1;
+
+    return block->daten;
+}
+
+void*
 bis_feld_zgr_hinzufügen(BIS_speicher_t* speicher, BIS_feld_t* feld, void* element)
 {
     BIS_feld_block_t* block = bis_feld_anpassen_falls_nötig(speicher, feld);

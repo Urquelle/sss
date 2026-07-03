@@ -204,7 +204,7 @@ syn_ausdruck_option(BIS_speicher_t* speicher, SPF_spanne_t spanne, BIS_Feld(SYN_
     return erg;
 }
 
-w32 syn_ausdruck_gültig(Spf_Ausdruck* ausdruck)
+w32 syn_ausdruck_gültig(Syn_Ausdruck* ausdruck)
 {
     w32 erg = (ausdruck != NULL) && (ausdruck->art != AST_KNOTEN_AUSDRUCK_UNGÜLTIG);
     return erg;
@@ -265,7 +265,7 @@ syn_spezifizierung_routine(BIS_speicher_t* speicher, SPF_spanne_t spanne,
 // deklaration {{{
 SYN_knoten_t*
 syn_deklaration(BIS_speicher_t* speicher, g32 art,
-    SPF_spanne_t spanne, BIS_Feld(BIS_text_t) namen,
+    SPF_spanne_t spanne, BIS_Feld(Syn_Ausdruck) namen,
     SYN_knoten_t* spezifizierung, SYN_knoten_t* initialisierung)
 {
     SYN_knoten_t* erg = syn_knoten(speicher, art, AST_KNOTEN_KATEGORIE_DEKLARATION, spanne);
@@ -277,7 +277,7 @@ syn_deklaration(BIS_speicher_t* speicher, g32 art,
     return erg;
 }
 
-SYN_knoten_t*
+Syn_Deklaration*
 syn_deklaration_ungültig(BIS_speicher_t* speicher, SPF_spanne_t spanne)
 {
     SYN_knoten_t* erg = syn_deklaration(speicher,
@@ -288,11 +288,15 @@ syn_deklaration_ungültig(BIS_speicher_t* speicher, SPF_spanne_t spanne)
     return erg;
 }
 
-SYN_knoten_t*
-syn_deklaration_variable(BIS_speicher_t* speicher, SPF_spanne_t spanne, BIS_Feld(BIS_text_t) namen,
-    SYN_knoten_t* spezifizierung, SYN_knoten_t* initialisierung)
+Syn_Deklaration*
+syn_deklaration_variable(
+    BIS_speicher_t* speicher,
+    SPF_spanne_t spanne,
+    BIS_Feld(Syn_Ausdruck) namen,
+    Syn_Spezifizierung* spezifizierung,
+    Syn_Ausdruck* initialisierung)
 {
-    SYN_knoten_t* erg = syn_deklaration(speicher,
+    Syn_Deklaration* erg = syn_deklaration(speicher,
         AST_KNOTEN_DEKLARATION_VARIABLE,
         spanne,
         namen,
@@ -301,10 +305,15 @@ syn_deklaration_variable(BIS_speicher_t* speicher, SPF_spanne_t spanne, BIS_Feld
     return erg;
 }
 
-SYN_knoten_t*
-syn_deklaration_routine(BIS_speicher_t* speicher, SPF_spanne_t spanne, BIS_Feld(BIS_text_t) namen, SYN_knoten_t* spezifizierung, SYN_knoten_t* ausdruck)
+Syn_Deklaration*
+syn_deklaration_routine(
+    BIS_speicher_t* speicher,
+    SPF_spanne_t spanne,
+    BIS_Feld(Syn_Ausdruck) namen,
+    Syn_Spezifizierung* spezifizierung,
+    Syn_Ausdruck* ausdruck)
 {
-    SYN_knoten_t* erg = syn_deklaration(speicher,
+    Syn_Deklaration* erg = syn_deklaration(speicher,
         AST_KNOTEN_DEKLARATION_ROUTINE,
         spanne,
         namen,
@@ -314,10 +323,14 @@ syn_deklaration_routine(BIS_speicher_t* speicher, SPF_spanne_t spanne, BIS_Feld(
     return erg;
 }
 
-SYN_knoten_t*
-syn_deklaration_schablone(BIS_speicher_t* speicher, SPF_spanne_t spanne, BIS_Feld(BIS_text_t) namen, BIS_Feld(SYN_knoten_t*) eigenschaften)
+Syn_Deklaration*
+syn_deklaration_schablone(
+    BIS_speicher_t* speicher,
+    SPF_spanne_t spanne,
+    BIS_Feld(Syn_Ausdruck) namen,
+    BIS_Feld(Syn_Ausdruck) eigenschaften)
 {
-    SYN_knoten_t* erg = syn_deklaration(speicher,
+    Syn_Deklaration* erg = syn_deklaration(speicher,
         AST_KNOTEN_DEKLARATION_SCHABLONE,
         spanne,
         namen,
@@ -327,10 +340,14 @@ syn_deklaration_schablone(BIS_speicher_t* speicher, SPF_spanne_t spanne, BIS_Fel
     return erg;
 }
 
-SYN_knoten_t*
-syn_deklaration_import(BIS_speicher_t* speicher, SPF_spanne_t spanne, BIS_Feld(BIS_text_t) namen, SYN_knoten_t* ausdruck)
+Syn_Deklaration*
+syn_deklaration_import(
+    BIS_speicher_t* speicher,
+    SPF_spanne_t spanne,
+    BIS_Feld(Syn_Ausdruck) namen,
+    Syn_Ausdruck* ausdruck)
 {
-    SYN_knoten_t* erg = syn_deklaration(speicher,
+    Syn_Deklaration* erg = syn_deklaration(speicher,
         AST_KNOTEN_DEKLARATION_IMPORT,
         spanne,
         namen,
@@ -340,10 +357,14 @@ syn_deklaration_import(BIS_speicher_t* speicher, SPF_spanne_t spanne, BIS_Feld(B
     return erg;
 }
 
-SYN_knoten_t*
-syn_deklaration_option(BIS_speicher_t* speicher, SPF_spanne_t spanne, BIS_Feld(BIS_text_t) namen, SYN_knoten_t* ausdruck)
+Syn_Deklaration*
+syn_deklaration_option(
+    BIS_speicher_t* speicher,
+    SPF_spanne_t spanne,
+    BIS_Feld(Syn_Ausdruck) namen,
+    Syn_Ausdruck* ausdruck)
 {
-    SYN_knoten_t* erg = syn_deklaration(speicher,
+    Syn_Deklaration* erg = syn_deklaration(speicher,
         AST_KNOTEN_DEKLARATION_OPTION,
         spanne,
         namen,
@@ -765,8 +786,8 @@ syn_deklaration_ausgeben(BIS_speicher_t* speicher, SYN_knoten_t* knoten, g32 tie
         syn_einschub_ausgeben(speicher, tiefe+1, ausgabe);
         syn_ausgabe(ausgabe, "%sName (", i == 0 ? "" : ",");
 
-        BIS_text_t name = *(BIS_text_t*)bis_feld_zgr_element(deklaration->namen, i);
-        bis_text_ausgeben(name, ausgabe);
+        Syn_Ausdruck* name = bis_feld_zgr_element(deklaration->namen, i);
+        bis_text_ausgeben(SynAusdr_Bez(name).wert, ausgabe);
         syn_ausgabe(ausgabe, ")");
 
         if (deklaration->spezifizierung->art != AST_KNOTEN_SPEZIFIZIERUNG_UNGÜLTIG)

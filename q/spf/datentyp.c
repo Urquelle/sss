@@ -65,7 +65,7 @@ sem_datentyp_routine(BIS_speicher_t* speicher, BIS_Feld(SEM_datentyp_t*) paramet
 }
 
 SEM_datentyp_t*
-sem_datentyp_option(BIS_speicher_t* speicher, SEM_datentyp_t *basis, SYN_knoten_t* deklaration)
+sem_datentyp_option(BIS_speicher_t* speicher, SEM_datentyp_t* basis, SYN_knoten_t* deklaration)
 {
     SEM_datentyp_t* erg = sem_datentyp(speicher, SPF_DATENTYP_ART_OPTION, 8, false, SPF_DATENTYP_MERKMAL_0);
 
@@ -103,9 +103,15 @@ sem_datentyp_ausgeben(SEM_datentyp_t *datentyp, int32_t tiefe, FILE *ausgabe)
 }
 
 w32
-sem_datentyp_schablone_eigenschaft_hinzufügen(BIS_speicher_t* speicher, SEM_datentyp_t* schablone, SEM_datentyp_t* datentyp, g64 versatz, BIS_text_t name)
+sem_datentyp_schablone_eigenschaft_hinzufügen(
+    BIS_speicher_t* speicher,
+    SEM_datentyp_t* schablone,
+    SEM_datentyp_t* datentyp,
+    g64 versatz,
+    BIS_text_t name)
 {
-    SEM_datentyp_schablone_eigenschaft_t* eigenschaft = sem_datentyp_schablone_eigenschaft(speicher, datentyp, versatz, name);
+    SEM_datentyp_schablone_eigenschaft_t* eigenschaft = sem_datentyp_schablone_eigenschaft(
+        speicher, datentyp, versatz, name);
 
     g32 anzahl_elemente = bis_feld_anzahl(schablone->schablone.eigenschaften);
     for (g32 i = 0; i < anzahl_elemente; ++i)
@@ -122,45 +128,13 @@ sem_datentyp_schablone_eigenschaft_hinzufügen(BIS_speicher_t* speicher, SEM_dat
     return true;
 }
 
-w32
-sem_datentyp_option_eigenschaft_hinzufügen(BIS_speicher_t* speicher, SEM_datentyp_t* option, SEM_datentyp_t* datentyp, SEM_operand_t* operand, BIS_text_t name)
-{
-    SEM_datentyp_option_eigenschaft_t* eigenschaft = sem_datentyp_option_eigenschaft(speicher, datentyp, operand, name);
-
-    g32 anzahl_elemente = bis_feld_anzahl(option->option.eigenschaften);
-    for (g32 i = 0; i < anzahl_elemente; ++i)
-    {
-        SEM_datentyp_option_eigenschaft_t* e = bis_feld_zgr_element(option->option.eigenschaften, i);
-        if (bis_text_ist_gleich(e->name, name))
-        {
-            return false;
-        }
-    }
-
-    bis_feld_zgr_hinzufügen(speicher, &option->option.eigenschaften, eigenschaft);
-
-    return true;
-}
-
 SEM_datentyp_schablone_eigenschaft_t*
-sem_datentyp_schablone_eigenschaft(BIS_speicher_t* speicher, SEM_datentyp_t *datentyp, g64 versatz, BIS_text_t name)
+sem_datentyp_schablone_eigenschaft(BIS_speicher_t* speicher, SEM_datentyp_t* datentyp, g64 versatz, BIS_text_t name)
 {
     SEM_datentyp_schablone_eigenschaft_t* erg = speicher->Anfordern(speicher, sizeof(SEM_datentyp_schablone_eigenschaft_t));
 
     erg->datentyp = datentyp;
     erg->versatz = versatz;
-    erg->name = name;
-
-    return erg;
-}
-
-SEM_datentyp_option_eigenschaft_t*
-sem_datentyp_option_eigenschaft(BIS_speicher_t* speicher, SEM_datentyp_t *datentyp, SEM_operand_t* operand, BIS_text_t name)
-{
-    SEM_datentyp_option_eigenschaft_t* erg = speicher->Anfordern(speicher, sizeof(SEM_datentyp_option_eigenschaft_t));
-
-    erg->datentyp = datentyp;
-    erg->operand = operand;
     erg->name = name;
 
     return erg;
