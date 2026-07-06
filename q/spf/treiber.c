@@ -1,5 +1,6 @@
 #include "spf/treiber.h"
 #include <stdio.h>
+#include <stdlib.h>
 #include <string.h>
 
 static g32 variable_finden(IR_treiber_t* treiber, BIS_text_t name)

@@ -725,10 +725,11 @@ sem_muster_analysieren(
 }
 
 void
-sem_deklaration_analysieren(BIS_speicher_t* speicher,
-    SEM_t*                                  semantik,
-    BIS_text_t                              name,
-    SYN_knoten_t*                           knoten)
+sem_deklaration_analysieren(
+    BIS_speicher_t* speicher,
+    SEM_t* semantik,
+    BIS_text_t name,
+    SYN_knoten_t* knoten)
 {
     SYN_deklaration_t* deklaration = knoten->deklaration;
     switch (knoten->art)
@@ -739,7 +740,7 @@ sem_deklaration_analysieren(BIS_speicher_t* speicher,
             Syn_Ausdruck* syn_init = deklaration->initialisierung;
 
             SEM_datentyp_t* dt_spez = NULL;
-            if (spezifizierung)
+            if (Spezifizierung_Gültig(spezifizierung))
             {
                 dt_spez = sem_spezifizierung_analysieren(speicher, semantik, spezifizierung);
                 if (dt_spez != NULL && dt_spez->symbol != NULL)
@@ -788,6 +789,8 @@ sem_deklaration_analysieren(BIS_speicher_t* speicher,
             {
                 spf_diagnostik_melden_fehler_bezeichner_bereits_vorhanden(speicher, semantik->diagnostik, knoten->spanne, name);
             }
+
+            knoten->symbol = sym_zgr;
         } break;
 
         case AST_KNOTEN_DEKLARATION_SCHABLONE:
@@ -965,6 +968,7 @@ sem_ausdruck_analysieren(
         {
             knoten->merkmale |= SPF_SEM_OPERAND_MERKMAL_LITERAL|SPF_SEM_OPERAND_MERKMAL_ARITHMETISCH;
             knoten->datentyp = Datentyp_D32;
+            knoten->symbol = Datentyp_D32->symbol;
             knoten->wert = bis_wert_d32(speicher, ausdruck->dezimalzahl.wert);
         } break;
 
@@ -972,6 +976,7 @@ sem_ausdruck_analysieren(
         {
             knoten->merkmale |= SPF_SEM_OPERAND_MERKMAL_LITERAL|SPF_SEM_OPERAND_MERKMAL_ARITHMETISCH;
             knoten->datentyp = Datentyp_G32;
+            knoten->symbol = Datentyp_G32->symbol;
             knoten->wert = bis_wert_g32(speicher, ausdruck->ganzzahl.wert);
         } break;
 
@@ -979,6 +984,7 @@ sem_ausdruck_analysieren(
         {
             knoten->merkmale |= SPF_SEM_OPERAND_MERKMAL_LITERAL;
             knoten->datentyp = Datentyp_Text;
+            knoten->symbol = Datentyp_Text->symbol;
             knoten->wert = bis_wert_text(speicher, ausdruck->text.wert);
         } break;
 
@@ -1486,9 +1492,7 @@ w32 sem_anweisung_analysieren(
             {
                 Syn_Ausdruck* name_knoten = bis_feld_zgr_element(deklaration->deklaration->namen, i);
                 BIS_text_t name = SynAusdr_Text(name_knoten).wert;
-
-                sem_deklaration_analysieren(
-                    speicher, semantik, name, anweisung->deklaration.deklaration);
+                sem_deklaration_analysieren(speicher, semantik, name, deklaration);
             }
         } break;
 

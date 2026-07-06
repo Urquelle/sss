@@ -30,7 +30,15 @@ static IR_operator_t* ir_operator_konstante(BIS_speicher_t* s, BIS_text_t wert)
 
 static void ir_hinzufügen(IR_transformator_t* t, IR_knoten_t* k)
 {
-    bis_feld_zgr_hinzufügen(t->speicher, &t->ir_anweisungen, &k);
+    if (t->aktuelle_routine)
+    {
+        bis_feld_zgr_hinzufügen(t->speicher,
+            &t->aktuelle_routine->routine->rumpf, &k);
+    }
+    else
+    {
+        bis_feld_zgr_hinzufügen(t->speicher, &t->ir_anweisungen, &k);
+    }
 }
 
 // ==================== VARIABLE / MARKIERUNG ====================
@@ -469,6 +477,12 @@ void ir_transformator_anweisung_verarbeiten(
         case AST_KNOTEN_ANWEISUNG_RAUS:
             break;
 
+        case AST_KNOTEN_ANWEISUNG_DEKLARATION:
+        {
+            ir_transformator_deklaration_verarbeiten(speicher, t,
+                routine, anw);
+        } break;
+
         default:
             break;
     }
@@ -517,6 +531,7 @@ void ir_transformator_deklaration_verarbeiten(
             if (d->symbol == NULL) break;
 
             IR_knoten_t* neue_routine = ir_routine(speicher, d->symbol);
+            IR_knoten_t* vorherige_routine = t->aktuelle_routine;
             t->aktuelle_routine = neue_routine;
 
             SYN_ausdruck_t* routine_ausdruck = d->deklaration->routine.ausdruck->ausdruck;
@@ -536,6 +551,7 @@ void ir_transformator_deklaration_verarbeiten(
             }
 
             ir_transformator_anweisung_verarbeiten(speicher, t, neue_routine, routine_ausdruck->routine.rumpf);
+            t->aktuelle_routine = vorherige_routine;
             ir_hinzufügen(t, neue_routine);
         } break;
     }
