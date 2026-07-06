@@ -679,6 +679,21 @@ syntax_prüfer_res_anweisung_prüfen(SPF_schöpfer_t* schöpfer, Syntax_Prüfer*
 }
 
 Prüfung_Ergebnis
+syntax_prüfer_ausgabe_anweisung_prüfen(SPF_schöpfer_t* schöpfer, Syntax_Prüfer* prüfer)
+{
+    SYN_knoten_t* knoten = syntax_prüfer_anweisung_einlesen(schöpfer, bis_text("ausgabe 42"));
+    SYN_anweisung_t* anweisung = knoten->anweisung;
+
+    TEST_ANNAHME_IST_NICHT_NULL(anweisung, "Anweisung darf nicht NULL sein");
+    TEST_ANNAHME_GL_G32(AST_KNOTEN_ANWEISUNG_AUSGABE, knoten->art, FEHLER_FALSCHER_ANWEISUNGSTYP);
+    TEST_ANNAHME_GL_G32(AST_KNOTEN_AUSDRUCK_GANZZAHL, anweisung->ausgabe.ausdruck->art, FEHLER_FALSCHER_AUSDRUCKSTYP);
+    TEST_ANNAHME_GL_G32(42, anweisung->ausgabe.ausdruck->ausdruck->ganzzahl.wert, "Falscher Wert");
+    syntax_prüfer_anweisung_aufräumen(knoten);
+
+    return prüfung_ergebnis_erfolg();
+}
+
+Prüfung_Ergebnis
 syntax_prüfer_bezeichner_spezifizierung_prüfen(SPF_schöpfer_t* schöpfer, Syntax_Prüfer* prüfer)
 {
     SYN_knoten_t* knoten = syntax_prüfer_spezifizierung_einlesen(schöpfer, bis_text("g32"));
@@ -781,6 +796,7 @@ syntax_prüfer_alle_prüfungen_ausführen(SPF_schöpfer_t* schöpfer, Syntax_Pr�
     syntax_prüfer_prüfung_ausführen(schöpfer, prüfer, bis_text("Routinesignatur Deklarationsanweisung"), syntax_prüfer_deklaration_funktion_signatur_anweisung_prüfen, ausgabe);
     syntax_prüfer_prüfung_ausführen(schöpfer, prüfer, bis_text("Routine Deklarationsanweisung"), syntax_prüfer_deklaration_routine_anweisung_prüfen, ausgabe);
     syntax_prüfer_prüfung_ausführen(schöpfer, prüfer, bis_text("Res-Anweisung"), syntax_prüfer_res_anweisung_prüfen, ausgabe);
+    syntax_prüfer_prüfung_ausführen(schöpfer, prüfer, bis_text("Ausgabe-Anweisung"), syntax_prüfer_ausgabe_anweisung_prüfen, ausgabe);
     syntax_prüfer_prüfung_ausführen(schöpfer, prüfer, bis_text("Weiter-Anweisung"), syntax_prüfer_weiter_anweisung_prüfen, ausgabe);
     syntax_prüfer_prüfung_ausführen(schöpfer, prüfer, bis_text("Raus-Anweisung"), syntax_prüfer_raus_anweisung_prüfen, ausgabe);
     syntax_prüfer_prüfung_ausführen(schöpfer, prüfer, bis_text("Sprung-Anweisung"), syntax_prüfer_sprung_anweisung_prüfen, ausgabe);

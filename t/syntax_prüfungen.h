@@ -65,6 +65,7 @@ Prüfung_Ergebnis syntax_prüfer_deklaration_variable_anweisung_prüfen(SPF_sch�
 Prüfung_Ergebnis syntax_prüfer_deklaration_routine_anweisung_prüfen(SPF_schöpfer_t* schöpfer, Syntax_Prüfer* prüfer);
 Prüfung_Ergebnis syntax_prüfer_deklaration_routine_signatur_anweisung_prüfen(SPF_schöpfer_t* schöpfer, Syntax_Prüfer* prüfer);
 Prüfung_Ergebnis syntax_prüfer_res_anweisung_prüfen(SPF_schöpfer_t* schöpfer, Syntax_Prüfer* prüfer);
+Prüfung_Ergebnis syntax_prüfer_ausgabe_anweisung_prüfen(SPF_schöpfer_t* schöpfer, Syntax_Prüfer* prüfer);
 Prüfung_Ergebnis syntax_prüfer_bezeichner_spezifizierung_prüfen(SPF_schöpfer_t* schöpfer, Syntax_Prüfer* prüfer);
 Prüfung_Ergebnis syntax_prüfer_zeiger_spezifizierung_prüfen(SPF_schöpfer_t* schöpfer, Syntax_Prüfer* prüfer);
 Prüfung_Ergebnis syntax_prüfer_feld_spezifizierung_prüfen(SPF_schöpfer_t* schöpfer, Syntax_Prüfer* prüfer);

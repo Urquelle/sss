@@ -196,6 +196,19 @@ BIS_text_t emit_ausdruck(IR_transformator_t* t, Syn_Ausdruck* ausdruck, IR_knote
             return dest;
         }
 
+        case AST_KNOTEN_AUSDRUCK_TEXT:
+        {
+            BIS_text_t dest = ir_frische_variable(t);
+            BIS_text_t txt = ausdruck->ausdruck->text.wert;
+            IR_operator_t* op = ir_operator_konstante(t->speicher,
+                bis_text_kopieren(t->speicher, txt));
+            IR_knoten_t* k = ir_anweisung(t->speicher,
+                SPF_IR_ANWEISUNG_ART_KONSTANTE, dest,
+                ausdruck->datentyp, op, NULL);
+            ir_hinzufügen(t, k);
+            return dest;
+        }
+
         case AST_KNOTEN_AUSDRUCK_BEZEICHNER:
         {
             BIS_text_t dest = ir_frische_variable(t);
@@ -425,6 +438,16 @@ void ir_transformator_anweisung_verarbeiten(
             IR_operator_t* op = ir_operator_variable(t->speicher, wert);
             IR_knoten_t* k = ir_anweisung(t->speicher,
                 SPF_IR_ANWEISUNG_ART_RES, bis_text(""), NULL, op, NULL);
+            ir_hinzufügen(t, k);
+        } break;
+
+        case AST_KNOTEN_ANWEISUNG_AUSGABE:
+        {
+            BIS_text_t wert = emit_ausdruck(t,
+                anw->anweisung->ausgabe.ausdruck, routine);
+            IR_operator_t* op = ir_operator_variable(t->speicher, wert);
+            IR_knoten_t* k = ir_anweisung(t->speicher,
+                SPF_IR_ANWEISUNG_ART_AUSGABE, bis_text(""), NULL, op, NULL);
             ir_hinzufügen(t, k);
         } break;
 
