@@ -1,6 +1,6 @@
 #include "bis/bs.h"
 
-#ifdef WIN32
+#if defined(WIN32) || defined(_WIN32)
 #include "bis/bs_win32.c"
 #else
 #error Nur Win32 unterstützt.

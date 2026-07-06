@@ -68,3 +68,33 @@ Ausführen || (arg| []text) -> g32
 }
 ```
 
+## Zwischendarstellung (IR)
+
+Der Compiler erzeugt eine Bril-ähnliche Zwischendarstellung (IR) im Modul `q/spf/transformator.c`.
+Die IR ist eine anweisungsbasierte 3-Adress-Code-Darstellung mit folgenden Operationen:
+
+### Arithmetik
+`add`, `sub`, `mul`, `div` — binäre Ganzzahl-Arithmetik
+
+### Vergleich
+`eq`, `ne`, `lt`, `le`, `gt`, `ge` — Ganzzahl-Vergleiche (Ergebnis: bool)
+
+### Logik
+`not`, `and`, `or` — boolesche Operatoren
+
+### Steuerfluss
+`jmp` — unbedingter Sprung, `br` — bedingter Sprung, `call` — Routineaufruf, `ret` — Rücksprung
+
+### Speicher
+`load` — Variable lesen, `store` — Variable schreiben
+
+### Sonstige
+`const` — Konstante laden, `id` — Identität, `print` — Ausgabe, `nop` — keine Operation
+
+### IR-Ausführung (Treiber)
+
+Die Komponente `q/spf/treiber.c` (`IR_treiber_t`) führt die IR-Anweisungen direkt interpretierend aus.
+Sie findet die `main`-Routine, löst Markierungen (Label) auf und führt alle Anweisungen
+sequentiell aus. Unterstützt werden Verschachtelte Routineaufrufe, arithmetische/logische
+Operationen sowie bedingte und unbedingte Sprünge.
+

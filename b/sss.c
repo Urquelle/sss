@@ -14,6 +14,7 @@
 #include "spf/fehler.c"
 #include "spf/diagnostik.c"
 #include "spf/transformator.h"
+#include "spf/treiber.h"
 #include "spf/zone.c"
 #include "spf/symbol.c"
 #include "spf/datentyp.c"
@@ -24,6 +25,7 @@
 #include "spf/syntax.c"
 #include "spf/semantik.c"
 #include "spf/transformator.c"
+#include "spf/treiber.c"
 
 #include <windows.h>
 
@@ -170,6 +172,11 @@ int main (int argc, char *argv[])
         ir_transformator_init(trans, asb);
         ir_transformator_starten(schöpfer.pspeicher, trans);
         ir_ausgeben(trans->ir_anweisungen, stdout);
+
+        fprintf(stdout, "\n--- Ausführung ---\n");
+        IR_treiber_t* treiber = ir_treiber(schöpfer.pspeicher);
+        g32 erg = ir_treiber_starten(treiber, trans->ir_anweisungen);
+        fprintf(stdout, "\nErgebnis: %d\n", erg);
     }
 
     return 0;

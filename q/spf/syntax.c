@@ -1,5 +1,6 @@
 #include "spf/syntax.h"
 #include "bis/feld.h"
+#include "bis/text.h"
 #include "spf/asb.h"
 #include "spf/fehler.h"
 #include "spf/glied.h"
@@ -238,6 +239,14 @@ spf_syn_anweisung_einlesen(BIS_speicher_t* speicher, SPF_syntax_t* syntax)
             {
                 anweisung = syn_anweisung_lade(speicher, knoten->spanne, knoten->ausdruck->text.wert);
             }
+        }
+
+        else if (spf_syn_ist(syntax, SPF_GLIED_BEZEICHNER, 1)
+        &&       bis_text_ist_gleich(nächstes_glied->text, bis_text(SCHLÜSSELWORT_AUSGABE)))
+        {
+            spf_syn_weiter(syntax, 2);
+            SYN_knoten_t* knoten = spf_syn_basis_ausdruck_einlesen(speicher, syntax);
+            anweisung = syn_anweisung_ausgabe(speicher, knoten->spanne, knoten);
         }
 
         else if (spf_syn_ist(syntax, SPF_GLIED_AUSRUFEZEICHEN, 1))

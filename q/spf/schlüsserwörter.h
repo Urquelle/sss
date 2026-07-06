@@ -5,6 +5,7 @@ char* SCHLÜSSELWORT_FINAL     = "final";      // INFO: defer
 char* SCHLÜSSELWORT_FÜR       = "für";        // INFO: for
 char* SCHLÜSSELWORT_IMPORT    = "import";     // INFO: import
 char* SCHLÜSSELWORT_LADE      = "lade";       // INFO: include
+char* SCHLÜSSELWORT_AUSGABE   = "ausgabe";    // INFO: print
 char* SCHLÜSSELWORT_MARKE     = "marke";      // INFO: anotation
 char* SCHLÜSSELWORT_MERKMAL   = "merkmal";    // INFO: trait
 char* SCHLÜSSELWORT_OPTION    = "option";     // INFO: enum

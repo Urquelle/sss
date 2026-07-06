@@ -54,14 +54,14 @@ BIS_text_t ir_frische_markierung(IR_transformator_t* t)
 IR_knoten_t* ir_load(BIS_speicher_t* speicher, BIS_text_t ziel, BIS_text_t adresse)
 {
     IR_operator_t* op = ir_operator_variable(speicher, adresse);
-    return ir_anweisung(speicher, SPF_IR_ANWEISUNG_ART_LOAD, ziel, NULL, op, NULL);
+    return ir_anweisung(speicher, SPF_IR_ANWEISUNG_ART_LADEN, ziel, NULL, op, NULL);
 }
 
 IR_knoten_t* ir_store(BIS_speicher_t* speicher, BIS_text_t adresse, BIS_text_t wert)
 {
     IR_operator_t* op1 = ir_operator_variable(speicher, adresse);
     IR_operator_t* op2 = ir_operator_variable(speicher, wert);
-    return ir_anweisung(speicher, SPF_IR_ANWEISUNG_ART_STORE, bis_text(""), NULL, op1, op2);
+    return ir_anweisung(speicher, SPF_IR_ANWEISUNG_ART_SPEICHERN, bis_text(""), NULL, op1, op2);
 }
 
 // ==================== ERSTELLUNG ====================
@@ -204,7 +204,7 @@ BIS_text_t emit_ausdruck(IR_transformator_t* t, Syn_Ausdruck* ausdruck, IR_knote
                             : bis_text("unbekannt");
             IR_operator_t* op = ir_operator_variable(t->speicher, name);
             IR_knoten_t* k = ir_anweisung(t->speicher,
-                SPF_IR_ANWEISUNG_ART_LOAD, dest,
+                SPF_IR_ANWEISUNG_ART_LADEN, dest,
                 ausdruck->datentyp, op, NULL);
             ir_hinzufügen(t, k);
             return dest;
@@ -260,7 +260,7 @@ BIS_text_t emit_ausdruck(IR_transformator_t* t, Syn_Ausdruck* ausdruck, IR_knote
             BIS_text_t dest = ir_frische_variable(t);
             IR_operator_t* op = ir_operator_variable(t->speicher, adresse);
             IR_knoten_t* k = ir_anweisung(t->speicher,
-                SPF_IR_ANWEISUNG_ART_LOAD, dest,
+                SPF_IR_ANWEISUNG_ART_LADEN, dest,
                 ausdruck->datentyp, op, NULL);
             ir_hinzufügen(t, k);
             return dest;
@@ -286,7 +286,7 @@ static void emit_zuweisung(IR_transformator_t* t, Syn_Anweisung* anw, IR_knoten_
     IR_operator_t* op1 = ir_operator_variable(t->speicher, lvalue_adresse);
     IR_operator_t* op2 = ir_operator_variable(t->speicher, rvalue);
     IR_knoten_t* store = ir_anweisung(t->speicher,
-        SPF_IR_ANWEISUNG_ART_STORE, bis_text(""),
+        SPF_IR_ANWEISUNG_ART_SPEICHERN, bis_text(""),
         NULL, op1, op2);
     ir_hinzufügen(t, store);
 }
@@ -331,12 +331,14 @@ void ir_transformator_anweisung_verarbeiten(
     switch (anw->art)
     {
         case AST_KNOTEN_ANWEISUNG_ZUWEISUNG:
+        {
             emit_zuweisung(t, anw, routine);
-            break;
+        } break;
 
         case AST_KNOTEN_ANWEISUNG_AUSDRUCK:
+        {
             emit_ausdruck(t, anw->anweisung->ausdruck.ausdruck, routine);
-            break;
+        } break;
 
         case AST_KNOTEN_ANWEISUNG_BLOCK:
         {
@@ -347,8 +349,7 @@ void ir_transformator_anweisung_verarbeiten(
                     anw->anweisung->block.anweisungen, i);
                 ir_transformator_anweisung_verarbeiten(speicher, t, routine, kind);
             }
-            break;
-        }
+        } break;
 
         case AST_KNOTEN_ANWEISUNG_WENN:
         {
@@ -379,8 +380,7 @@ void ir_transformator_anweisung_verarbeiten(
             }
 
             emit_markierung(t, end_mark);
-            break;
-        }
+        } break;
 
         case AST_KNOTEN_ANWEISUNG_SOLANGE:
         {
@@ -398,8 +398,7 @@ void ir_transformator_anweisung_verarbeiten(
             ir_transformator_anweisung_verarbeiten(speicher, t, routine, rumpf);
             emit_sprung(t, begin_mark);
             emit_markierung(t, end_mark);
-            break;
-        }
+        } break;
 
         case AST_KNOTEN_ANWEISUNG_FÜR:
         {
@@ -417,8 +416,7 @@ void ir_transformator_anweisung_verarbeiten(
             ir_transformator_anweisung_verarbeiten(speicher, t, routine, rumpf);
             emit_sprung(t, begin_mark);
             emit_markierung(t, end_mark);
-            break;
-        }
+        } break;
 
         case AST_KNOTEN_ANWEISUNG_RES:
         {
@@ -428,8 +426,7 @@ void ir_transformator_anweisung_verarbeiten(
             IR_knoten_t* k = ir_anweisung(t->speicher,
                 SPF_IR_ANWEISUNG_ART_RES, bis_text(""), NULL, op, NULL);
             ir_hinzufügen(t, k);
-            break;
-        }
+        } break;
 
         case AST_KNOTEN_ANWEISUNG_SPRUNG:
         {
@@ -437,15 +434,13 @@ void ir_transformator_anweisung_verarbeiten(
                 SynAnw_Sprung(anw).markierung).wert;
 
             emit_sprung(t, ziel);
-            break;
-        }
+        } break;
 
         case AST_KNOTEN_ANWEISUNG_MARKIERUNG:
         {
             BIS_text_t name = anw->anweisung->markierung.markierung;
             emit_markierung(t, name);
-            break;
-        }
+        } break;
 
         case AST_KNOTEN_ANWEISUNG_WEITER:
         case AST_KNOTEN_ANWEISUNG_RAUS:
@@ -488,7 +483,7 @@ void ir_transformator_deklaration_verarbeiten(
                     d->symbol->name);
                 IR_operator_t* op2 = ir_operator_variable(t->speicher, rvalue);
                 IR_knoten_t* store = ir_anweisung(speicher,
-                    SPF_IR_ANWEISUNG_ART_STORE, bis_text(""),
+                    SPF_IR_ANWEISUNG_ART_SPEICHERN, bis_text(""),
                     NULL, op1, op2);
                 ir_hinzufügen(t, store);
             }
@@ -547,33 +542,35 @@ static const char* ir_art_name(g32 art)
 {
     switch (art)
     {
-        case SPF_IR_ANWEISUNG_ART_KONSTANTE:       return "const";
-        case SPF_IR_ANWEISUNG_ART_IDENTITÄT:       return "id";
-        case SPF_IR_ANWEISUNG_ART_LOAD:            return "load";
-        case SPF_IR_ANWEISUNG_ART_STORE:           return "store";
-        case SPF_IR_ANWEISUNG_ART_LOAD_EIGENSCHAFT: return "load.eig";
-        case SPF_IR_ANWEISUNG_ART_STORE_EIGENSCHAFT: return "store.eig";
-        case SPF_IR_ANWEISUNG_ART_VERZWEIGUNG:     return "br";
-        case SPF_IR_ANWEISUNG_ART_SPRUNG:          return "jmp";
-        case SPF_IR_ANWEISUNG_ART_ADDITION:        return "add";
-        case SPF_IR_ANWEISUNG_ART_SUBTRAKTION:     return "sub";
-        case SPF_IR_ANWEISUNG_ART_MULTIPLIKATION:  return "mul";
-        case SPF_IR_ANWEISUNG_ART_DIVISION:        return "div";
-        case SPF_IR_ANWEISUNG_ART_AUFRUF:          return "call";
-        case SPF_IR_ANWEISUNG_ART_GLEICH:          return "eq";
-        case SPF_IR_ANWEISUNG_ART_UNGLEICH:        return "ne";
-        case SPF_IR_ANWEISUNG_ART_KLEINER:         return "lt";
-        case SPF_IR_ANWEISUNG_ART_KLEINER_GLEICH:  return "le";
-        case SPF_IR_ANWEISUNG_ART_GRÖSSER:         return "gt";
-        case SPF_IR_ANWEISUNG_ART_GRÖSSER_GLEICH:  return "ge";
-        case SPF_IR_ANWEISUNG_ART_NICHT:           return "not";
-        case SPF_IR_ANWEISUNG_ART_UND:             return "and";
-        case SPF_IR_ANWEISUNG_ART_ODER:            return "or";
-        case SPF_IR_ANWEISUNG_ART_MINUS:           return "neg";
-        case SPF_IR_ANWEISUNG_ART_MARKIERUNG:      return "";
-        case SPF_IR_ANWEISUNG_ART_SPRUNG_B:        return "br";
-        case SPF_IR_ANWEISUNG_ART_RES:             return "ret";
-        default:                                   return "???";
+        case SPF_IR_ANWEISUNG_ART_KONSTANTE:             return "const";
+        case SPF_IR_ANWEISUNG_ART_IDENTITÄT:             return "id";
+        case SPF_IR_ANWEISUNG_ART_LADEN:                 return "load";
+        case SPF_IR_ANWEISUNG_ART_SPEICHERN:             return "store";
+        case SPF_IR_ANWEISUNG_ART_LADEN_EIGENSCHAFT:     return "load.eig";
+        case SPF_IR_ANWEISUNG_ART_SPEICHERN_EIGENSCHAFT: return "store.eig";
+        case SPF_IR_ANWEISUNG_ART_VERZWEIGUNG:           return "br";
+        case SPF_IR_ANWEISUNG_ART_SPRUNG:                return "jmp";
+        case SPF_IR_ANWEISUNG_ART_ADDITION:              return "add";
+        case SPF_IR_ANWEISUNG_ART_SUBTRAKTION:           return "sub";
+        case SPF_IR_ANWEISUNG_ART_MULTIPLIKATION:        return "mul";
+        case SPF_IR_ANWEISUNG_ART_DIVISION:              return "div";
+        case SPF_IR_ANWEISUNG_ART_AUFRUF:                return "call";
+        case SPF_IR_ANWEISUNG_ART_GLEICH:                return "eq";
+        case SPF_IR_ANWEISUNG_ART_UNGLEICH:              return "ne";
+        case SPF_IR_ANWEISUNG_ART_KLEINER:               return "lt";
+        case SPF_IR_ANWEISUNG_ART_KLEINER_GLEICH:        return "le";
+        case SPF_IR_ANWEISUNG_ART_GRÖSSER:               return "gt";
+        case SPF_IR_ANWEISUNG_ART_GRÖSSER_GLEICH:        return "ge";
+        case SPF_IR_ANWEISUNG_ART_NICHT:                 return "not";
+        case SPF_IR_ANWEISUNG_ART_UND:                   return "and";
+        case SPF_IR_ANWEISUNG_ART_ODER:                  return "or";
+        case SPF_IR_ANWEISUNG_ART_MINUS:                 return "neg";
+        case SPF_IR_ANWEISUNG_ART_MARKIERUNG:            return "";
+        case SPF_IR_ANWEISUNG_ART_SPRUNG_B:              return "br";
+        case SPF_IR_ANWEISUNG_ART_RES:                   return "ret";
+        case SPF_IR_ANWEISUNG_ART_AUSGABE:               return "print";
+        case SPF_IR_ANWEISUNG_ART_NICHT_TUN:             return "nop";
+        default:                                         return "???";
     }
 }
 

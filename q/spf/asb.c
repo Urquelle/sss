@@ -530,6 +530,14 @@ syn_anweisung_markierung(BIS_speicher_t* speicher, SPF_spanne_t spanne, BIS_text
     erg->anweisung->markierung.markierung = markierung;
     return erg;
 }
+
+SYN_knoten_t*
+syn_anweisung_ausgabe(BIS_speicher_t* speicher, SPF_spanne_t spanne, SYN_knoten_t* ausdruck)
+{
+    SYN_knoten_t* erg = syn_anweisung(speicher, AST_KNOTEN_ANWEISUNG_AUSGABE, spanne);
+    erg->anweisung->ausgabe.ausdruck = ausdruck;
+    return erg;
+}
 // }}}
 
 SYN_ausdruck_kompositum_eigenschaft_t*
@@ -626,6 +634,14 @@ syn_anweisung_ausgeben(BIS_speicher_t* speicher, SYN_knoten_t* knoten, g32 tiefe
             syn_ausgabe(ausgabe, "Import\n");
             syn_einschub_ausgeben(speicher, tiefe+1, ausgabe);
             bis_text_ausgeben(anweisung->import.dateiname, ausgabe);
+        } break;
+
+        case AST_KNOTEN_ANWEISUNG_AUSGABE:
+        {
+            syn_ausgabe(ausgabe, "\n");
+            syn_einschub_ausgeben(speicher, tiefe, ausgabe);
+            syn_ausgabe(ausgabe, "Ausgabe\n");
+            syn_ausdruck_ausgeben(speicher, anweisung->ausgabe.ausdruck, tiefe+1, ausgabe);
         } break;
 
         default: Annahme(!"unbekannte Anweisung");

@@ -96,7 +96,8 @@ typedef struct SYN_ausdruck_kompositum_eigenschaft_t SYN_ausdruck_kompositum_eig
     X(AST_KNOTEN_ANWEISUNG_WEITER, 62, "Anweisung Weiter")               \
     X(AST_KNOTEN_ANWEISUNG_SPRUNG, 63, "Anweisung Sprung")               \
     X(AST_KNOTEN_ANWEISUNG_RAUS, 64, "Anweisung Raus")                   \
-    X(AST_KNOTEN_ANWEISUNG_MARKIERUNG, 65, "Anweisung Markierung")
+    X(AST_KNOTEN_ANWEISUNG_MARKIERUNG, 65, "Anweisung Markierung")       \
+    X(AST_KNOTEN_ANWEISUNG_AUSGABE, 66, "Ausgabe")
 
 enum AST_knoten_art_e
 {
@@ -442,6 +443,11 @@ struct SYN_anweisung_t
         {
             BIS_text_t markierung;
         } markierung;
+
+        struct
+        {
+            SYN_knoten_t* ausdruck;
+        } ausgabe;
     };
 };
 
@@ -524,6 +530,7 @@ SYN_knoten_t* syn_anweisung_weiter(BIS_speicher_t* speicher, SPF_spanne_t spanne
 SYN_knoten_t* syn_anweisung_sprung(BIS_speicher_t* speicher, SPF_spanne_t spanne, SYN_knoten_t* markierung);
 SYN_knoten_t* syn_anweisung_raus(BIS_speicher_t* speicher, SPF_spanne_t spanne);
 SYN_knoten_t* syn_anweisung_markierung(BIS_speicher_t* speicher, SPF_spanne_t spanne, BIS_text_t markierung);
+SYN_knoten_t* syn_anweisung_ausgabe(BIS_speicher_t* speicher, SPF_spanne_t spanne, SYN_knoten_t* ausdruck);
 SYN_ausdruck_kompositum_eigenschaft_t* syn_ausdruck_kompositum_eigenschaft(BIS_speicher_t* speicher, SPF_spanne_t spanne, BIS_text_t name, SYN_knoten_t* ausdruck, w32 ist_benamt);
 
 #define syn_ausgabe(A, T, ...) fprintf((A), (T), __VA_ARGS__)

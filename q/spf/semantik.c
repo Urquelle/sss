@@ -1721,6 +1721,11 @@ w32 sem_anweisung_analysieren(
             sem_anweisung_analysieren(speicher, semantik, anweisung->final.anweisung, ziel_typ);
         } break;
 
+        case AST_KNOTEN_ANWEISUNG_AUSGABE:
+        {
+            sem_ausdruck_analysieren(speicher, semantik, anweisung->ausgabe.ausdruck, NULL);
+        } break;
+
         default:
         {
             spf_diagnostik_melden_fehler_unbekannte_anweisung(speicher, semantik->diagnostik, knoten->spanne, knoten);
