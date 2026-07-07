@@ -591,7 +591,7 @@ syn_knoten_ausgeben(BIS_speicher_t* speicher, SYN_knoten_t* knoten, g32 tiefe, F
         case AST_KNOTEN_KATEGORIE_ANWEISUNG:
         {
             syn_einschub_ausgeben(speicher, tiefe, ausgabe);
-            syn_ausgabe(ausgabe, "Anweisung: ");
+            syn_ausgabe(ausgabe, "\n");
             syn_anweisung_ausgeben(speicher, knoten, tiefe+1, ausgabe);
         } break;
 
@@ -602,12 +602,14 @@ syn_knoten_ausgeben(BIS_speicher_t* speicher, SYN_knoten_t* knoten, g32 tiefe, F
 void
 syn_anweisung_ausgeben(BIS_speicher_t* speicher, SYN_knoten_t* knoten, g32 tiefe, FILE* ausgabe)
 {
+    syn_einschub_ausgeben(speicher, tiefe, ausgabe);
+    syn_ausgabe(ausgabe, "Anweisung\n");
+
     SYN_anweisung_t* anweisung = knoten->anweisung;
     switch (knoten->art)
     {
         case AST_KNOTEN_ANWEISUNG_BLOCK:
         {
-            syn_ausgabe(ausgabe, "\n");
             for (g32 i = 0; i < bis_feld_anzahl(anweisung->block.anweisungen); ++i)
             {
                 Syn_Anweisung* a = bis_feld_zgr_element(anweisung->block.anweisungen, i);
@@ -617,19 +619,16 @@ syn_anweisung_ausgeben(BIS_speicher_t* speicher, SYN_knoten_t* knoten, g32 tiefe
 
         case AST_KNOTEN_ANWEISUNG_AUSDRUCK:
         {
-            syn_ausgabe(ausgabe, "\n");
             syn_ausdruck_ausgeben(speicher, anweisung->ausdruck.ausdruck, tiefe+1, ausgabe);
         } break;
 
         case AST_KNOTEN_ANWEISUNG_DEKLARATION:
         {
-            syn_ausgabe(ausgabe, "\n");
             syn_deklaration_ausgeben(speicher, anweisung->deklaration.deklaration, tiefe+1, ausgabe);
         } break;
 
         case AST_KNOTEN_ANWEISUNG_IMPORT:
         {
-            syn_ausgabe(ausgabe, "\n");
             syn_einschub_ausgeben(speicher, tiefe, ausgabe);
             syn_ausgabe(ausgabe, "Import\n");
             syn_einschub_ausgeben(speicher, tiefe+1, ausgabe);
@@ -638,16 +637,124 @@ syn_anweisung_ausgeben(BIS_speicher_t* speicher, SYN_knoten_t* knoten, g32 tiefe
 
         case AST_KNOTEN_ANWEISUNG_AUSGABE:
         {
-            syn_ausgabe(ausgabe, "\n");
             syn_einschub_ausgeben(speicher, tiefe, ausgabe);
             syn_ausgabe(ausgabe, "Ausgabe\n");
             syn_ausdruck_ausgeben(speicher, anweisung->ausgabe.ausdruck, tiefe+1, ausgabe);
         } break;
 
+        case AST_KNOTEN_ANWEISUNG_ZUWEISUNG:
+        {
+            syn_einschub_ausgeben(speicher, tiefe, ausgabe);
+            syn_ausgabe(ausgabe, "Zuweisung\n");
+            syn_ausdruck_ausgeben(speicher, anweisung->zuweisung.links, tiefe+1, ausgabe);
+            syn_ausdruck_ausgeben(speicher, anweisung->zuweisung.rechts, tiefe+1, ausgabe);
+        } break;
+
+        case AST_KNOTEN_ANWEISUNG_WENN:
+        {
+            syn_einschub_ausgeben(speicher, tiefe, ausgabe);
+            syn_ausgabe(ausgabe, "Wenn\n");
+            syn_ausdruck_ausgeben(speicher, anweisung->wenn.bedingung, tiefe+1, ausgabe);
+            syn_einschub_ausgeben(speicher, tiefe, ausgabe);
+            syn_ausgabe(ausgabe, "Dann\n");
+            syn_anweisung_ausgeben(speicher, anweisung->wenn.rumpf, tiefe+1, ausgabe);
+            if (anweisung->wenn.alternative)
+            {
+                syn_einschub_ausgeben(speicher, tiefe, ausgabe);
+                syn_ausgabe(ausgabe, "Sonst\n");
+                syn_anweisung_ausgeben(speicher, anweisung->wenn.alternative, tiefe+1, ausgabe);
+            }
+        } break;
+
+        case AST_KNOTEN_ANWEISUNG_FÜR:
+        {
+            syn_einschub_ausgeben(speicher, tiefe, ausgabe);
+            syn_ausgabe(ausgabe, "Für");
+            if (anweisung->für.index)
+            {
+                syn_ausgabe(ausgabe, " Index: ");
+                syn_ausdruck_ausgeben(speicher, anweisung->für.index, tiefe+1, ausgabe);
+            }
+            syn_ausgabe(ausgabe, "\n");
+            syn_einschub_ausgeben(speicher, tiefe, ausgabe);
+            syn_ausgabe(ausgabe, "Bedingung\n");
+            syn_ausdruck_ausgeben(speicher, anweisung->für.bedingung, tiefe+1, ausgabe);
+            syn_einschub_ausgeben(speicher, tiefe, ausgabe);
+            syn_ausgabe(ausgabe, "Rumpf\n");
+            syn_anweisung_ausgeben(speicher, anweisung->für.rumpf, tiefe+1, ausgabe);
+        } break;
+
+        case AST_KNOTEN_ANWEISUNG_SOLANGE:
+        {
+            syn_einschub_ausgeben(speicher, tiefe, ausgabe);
+            syn_ausgabe(ausgabe, "Solange\n");
+            syn_ausdruck_ausgeben(speicher, anweisung->solange.bedingung, tiefe+1, ausgabe);
+            syn_einschub_ausgeben(speicher, tiefe, ausgabe);
+            syn_ausgabe(ausgabe, "Rumpf\n");
+            syn_anweisung_ausgeben(speicher, anweisung->solange.rumpf, tiefe+1, ausgabe);
+        } break;
+
+        case AST_KNOTEN_ANWEISUNG_WEITER:
+        {
+            syn_einschub_ausgeben(speicher, tiefe, ausgabe);
+            syn_ausgabe(ausgabe, "Weiter\n");
+        } break;
+
+        case AST_KNOTEN_ANWEISUNG_RAUS:
+        {
+            syn_einschub_ausgeben(speicher, tiefe, ausgabe);
+            syn_ausgabe(ausgabe, "Raus\n");
+        } break;
+
+        case AST_KNOTEN_ANWEISUNG_SPRUNG:
+        {
+            syn_einschub_ausgeben(speicher, tiefe, ausgabe);
+            syn_ausgabe(ausgabe, "Sprung\n");
+        } break;
+
+        case AST_KNOTEN_ANWEISUNG_MARKIERUNG:
+        {
+            syn_einschub_ausgeben(speicher, tiefe, ausgabe);
+            syn_ausgabe(ausgabe, "Markierung: ");
+            bis_text_ausgeben(anweisung->markierung.markierung, ausgabe);
+        } break;
+
+        case AST_KNOTEN_ANWEISUNG_UNGÜLTIG:
+        {
+            syn_einschub_ausgeben(speicher, tiefe, ausgabe);
+            syn_ausgabe(ausgabe, "Ungültige Anweisung\n");
+        } break;
+
+        case AST_KNOTEN_ANWEISUNG_LADE:
+        {
+            syn_einschub_ausgeben(speicher, tiefe, ausgabe);
+            syn_ausgabe(ausgabe, "Lade\n");
+            syn_einschub_ausgeben(speicher, tiefe+1, ausgabe);
+            bis_text_ausgeben(anweisung->lade.dateiname, ausgabe);
+        } break;
+
+        case AST_KNOTEN_ANWEISUNG_FINAL:
+        {
+            syn_einschub_ausgeben(speicher, tiefe, ausgabe);
+            syn_ausgabe(ausgabe, "Final\n");
+        } break;
+
+        case AST_KNOTEN_ANWEISUNG_WEICHE:
+        {
+            syn_einschub_ausgeben(speicher, tiefe, ausgabe);
+            syn_ausgabe(ausgabe, "Weiche\n");
+        } break;
+
+        case AST_KNOTEN_ANWEISUNG_RES:
+        {
+            syn_einschub_ausgeben(speicher, tiefe, ausgabe);
+            syn_ausgabe(ausgabe, "Res\n");
+        } break;
+
         default: Annahme(!"unbekannte Anweisung");
     }
 
-    syn_ausgabe(ausgabe, "\n");
+    // syn_ausgabe(ausgabe, "\n");
 }
 
 void
@@ -783,6 +890,15 @@ syn_ausdruck_ausgeben(BIS_speicher_t* speicher, SYN_knoten_t* knoten, g32 tiefe,
             bis_text_ausgeben(ausdruck->import.dateiname, ausgabe);
         } break;
 
+        case AST_KNOTEN_AUSDRUCK_REIHE:
+        {
+            syn_einschub_ausgeben(speicher, tiefe, ausgabe);
+            syn_ausgabe(ausgabe, "Reihe\n");
+            syn_ausdruck_ausgeben(speicher, ausdruck->reihe.min, tiefe+1, ausgabe);
+            syn_ausgabe(ausgabe, "\n");
+            syn_ausdruck_ausgeben(speicher, ausdruck->reihe.max, tiefe+1, ausgabe);
+        } break;
+
         default: Annahme(!"Ausdruck unbekannt");
     }
 }
@@ -834,6 +950,20 @@ syn_deklaration_ausgeben(BIS_speicher_t* speicher, SYN_knoten_t* knoten, g32 tie
             syn_einschub_ausgeben(speicher, tiefe+1, ausgabe);
             syn_ausgabe(ausgabe, "Import\n");
             syn_ausdruck_ausgeben(speicher, deklaration->import.ausdruck, tiefe+2, ausgabe);
+        } break;
+
+        case AST_KNOTEN_DEKLARATION_SCHABLONE:
+        {
+            syn_ausgabe(ausgabe, "\n");
+            syn_einschub_ausgeben(speicher, tiefe+1, ausgabe);
+            syn_ausgabe(ausgabe, "Schablone\n");
+
+            g32 anzahl_eigenschaften = bis_feld_anzahl(deklaration->schablone.eigenschaften);
+            for (g32 i = 0; i < anzahl_eigenschaften; ++i)
+            {
+                Syn_Deklaration* eigenschaft = bis_feld_zgr_element(deklaration->schablone.eigenschaften, i);
+                syn_deklaration_ausgeben(speicher, eigenschaft, tiefe+2, ausgabe);
+            }
         } break;
 
         // default: Annahme(!"unbekannte deklaration");

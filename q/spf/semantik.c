@@ -1525,7 +1525,7 @@ w32 sem_anweisung_analysieren(
             {
                 if (anweisung->für.index != NULL)
                 {
-                    assert(anweisung->für.index->art == AST_KNOTEN_AUSDRUCK_BEZEICHNER);
+                    Annahme(anweisung->für.index->art == AST_KNOTEN_AUSDRUCK_BEZEICHNER);
                     BIS_text_t für_index_symbol_name = anweisung->für.index->ausdruck->bezeichner.wert;
                     SEM_symbol_t für_index_sym = sem_symbol_datentyp(
                         speicher,
@@ -1535,11 +1535,15 @@ w32 sem_anweisung_analysieren(
                         für_index_symbol_name,
                         NULL);
 
-                    für_index_symbol = sem_registrieren_symbol(speicher, semantik, semantik->zone, für_index_symbol_name, &für_index_sym);
+                    für_index_symbol = sem_registrieren_symbol(
+                            speicher, semantik, semantik->zone, für_index_symbol_name, &für_index_sym);
+
                     if (!für_index_symbol)
                     {
                         spf_diagnostik_melden_fehler_bezeichner_bereits_vorhanden(speicher, semantik->diagnostik, knoten->spanne, für_index_symbol_name);
                     }
+
+                    anweisung->für.index->symbol = für_index_symbol;
                 }
                 else
                 {
@@ -1551,7 +1555,9 @@ w32 sem_anweisung_analysieren(
                         bis_text("it"),
                         NULL);
 
-                    für_index_symbol = sem_registrieren_symbol(speicher, semantik, semantik->zone, für_index_symbol->name, für_index_symbol);
+                    für_index_symbol = sem_registrieren_symbol(
+                        speicher, semantik, semantik->zone, für_index_symbol->name, für_index_symbol);
+
                     if (!für_index_symbol)
                     {
                         spf_diagnostik_melden_fehler_bezeichner_bereits_vorhanden(speicher, semantik->diagnostik, knoten->spanne, bis_text("it"));

@@ -652,7 +652,7 @@ spf_syn_deklaration_einlesen(BIS_speicher_t* speicher, SPF_syntax_t* syntax, w32
         {
             SPF_glied_t* schlüsselwort = spf_syn_weiter(syntax, 1);
             spf_syn_erwarte(syntax, SPF_GLIED_GKLAMMER_AUF);
-            BIS_Feld(SYN_deklaration_t*) eigenschaften = bis_feld_zgr(speicher, sizeof(SYN_deklaration_t));
+            BIS_Feld(Syn_Deklaration*) eigenschaften = bis_feld_zgr(speicher, sizeof(Syn_Deklaration));
 
             for (;;)
             {
