@@ -177,8 +177,7 @@ static g32 routine_ausführen(IR_treiber_t* treiber, IR_knoten_t* routine)
                     g32 w = operand_wert(treiber, a->operatoren[0]);
                     variable_setzen(treiber, a->ziel, w);
                 }
-                break;
-            }
+           } break;
 
             case SPF_IR_ANWEISUNG_ART_IDENTITÄT:
             {
@@ -205,8 +204,7 @@ static g32 routine_ausführen(IR_treiber_t* treiber, IR_knoten_t* routine)
                         variable_setzen(treiber, a->ziel, 0);
                     }
                 }
-                break;
-            }
+            } break;
 
             case SPF_IR_ANWEISUNG_ART_LADEN:
             {
@@ -220,8 +218,7 @@ static g32 routine_ausführen(IR_treiber_t* treiber, IR_knoten_t* routine)
                     g32 w = operand_wert(treiber, a->operatoren[0]);
                     variable_setzen(treiber, a->ziel, w);
                 }
-                break;
-            }
+            } break;
 
             case SPF_IR_ANWEISUNG_ART_SPEICHERN:
             {
@@ -236,118 +233,103 @@ static g32 routine_ausführen(IR_treiber_t* treiber, IR_knoten_t* routine)
                     g32 w = operand_wert(treiber, a->operatoren[1]);
                     variable_setzen(treiber, ziel, w);
                 }
-                break;
-            }
+            } break;
 
             case SPF_IR_ANWEISUNG_ART_ADDITION:
             {
                 g32 l = operand_wert(treiber, a->operatoren[0]);
                 g32 r = operand_wert(treiber, a->operatoren[1]);
                 variable_setzen(treiber, a->ziel, l + r);
-                break;
-            }
+            } break;
 
             case SPF_IR_ANWEISUNG_ART_SUBTRAKTION:
             {
                 g32 l = operand_wert(treiber, a->operatoren[0]);
                 g32 r = operand_wert(treiber, a->operatoren[1]);
                 variable_setzen(treiber, a->ziel, l - r);
-                break;
-            }
+            } break;
 
             case SPF_IR_ANWEISUNG_ART_MULTIPLIKATION:
             {
                 g32 l = operand_wert(treiber, a->operatoren[0]);
                 g32 r = operand_wert(treiber, a->operatoren[1]);
                 variable_setzen(treiber, a->ziel, l * r);
-                break;
-            }
+            } break;
 
             case SPF_IR_ANWEISUNG_ART_DIVISION:
             {
                 g32 l = operand_wert(treiber, a->operatoren[0]);
                 g32 r = operand_wert(treiber, a->operatoren[1]);
                 variable_setzen(treiber, a->ziel, r ? l / r : 0);
-                break;
-            }
+            } break;
 
             case SPF_IR_ANWEISUNG_ART_GLEICH:
             {
                 g32 l = operand_wert(treiber, a->operatoren[0]);
                 g32 r = operand_wert(treiber, a->operatoren[1]);
                 variable_setzen(treiber, a->ziel, l == r);
-                break;
-            }
+            } break;
 
             case SPF_IR_ANWEISUNG_ART_UNGLEICH:
             {
                 g32 l = operand_wert(treiber, a->operatoren[0]);
                 g32 r = operand_wert(treiber, a->operatoren[1]);
                 variable_setzen(treiber, a->ziel, l != r);
-                break;
-            }
+            } break;
 
             case SPF_IR_ANWEISUNG_ART_KLEINER:
             {
                 g32 l = operand_wert(treiber, a->operatoren[0]);
                 g32 r = operand_wert(treiber, a->operatoren[1]);
                 variable_setzen(treiber, a->ziel, l < r);
-                break;
-            }
+            } break;
 
             case SPF_IR_ANWEISUNG_ART_KLEINER_GLEICH:
             {
                 g32 l = operand_wert(treiber, a->operatoren[0]);
                 g32 r = operand_wert(treiber, a->operatoren[1]);
                 variable_setzen(treiber, a->ziel, l <= r);
-                break;
-            }
+            } break;
 
             case SPF_IR_ANWEISUNG_ART_GRÖSSER:
             {
                 g32 l = operand_wert(treiber, a->operatoren[0]);
                 g32 r = operand_wert(treiber, a->operatoren[1]);
                 variable_setzen(treiber, a->ziel, l > r);
-                break;
-            }
+            } break;
 
             case SPF_IR_ANWEISUNG_ART_GRÖSSER_GLEICH:
             {
                 g32 l = operand_wert(treiber, a->operatoren[0]);
                 g32 r = operand_wert(treiber, a->operatoren[1]);
                 variable_setzen(treiber, a->ziel, l >= r);
-                break;
-            }
+            } break;
 
             case SPF_IR_ANWEISUNG_ART_NICHT:
             {
                 g32 w = operand_wert(treiber, a->operatoren[0]);
                 variable_setzen(treiber, a->ziel, !w);
-                break;
-            }
+            } break;
 
             case SPF_IR_ANWEISUNG_ART_UND:
             {
                 g32 l = operand_wert(treiber, a->operatoren[0]);
                 g32 r = operand_wert(treiber, a->operatoren[1]);
                 variable_setzen(treiber, a->ziel, l && r);
-                break;
-            }
+            } break;
 
             case SPF_IR_ANWEISUNG_ART_ODER:
             {
                 g32 l = operand_wert(treiber, a->operatoren[0]);
                 g32 r = operand_wert(treiber, a->operatoren[1]);
                 variable_setzen(treiber, a->ziel, l || r);
-                break;
-            }
+            } break;
 
             case SPF_IR_ANWEISUNG_ART_MINUS:
             {
                 g32 w = operand_wert(treiber, a->operatoren[0]);
                 variable_setzen(treiber, a->ziel, -w);
-                break;
-            }
+            } break;
 
             case SPF_IR_ANWEISUNG_ART_MARKIERUNG:
                 break;
@@ -356,8 +338,7 @@ static g32 routine_ausführen(IR_treiber_t* treiber, IR_knoten_t* routine)
             {
                 g32 ziel = markierung_finden(marks, a->markierungen[0]);
                 if (ziel >= 0) ip = ziel;
-                break;
-            }
+            } break;
 
             case SPF_IR_ANWEISUNG_ART_SPRUNG_B:
             {
@@ -366,8 +347,7 @@ static g32 routine_ausführen(IR_treiber_t* treiber, IR_knoten_t* routine)
                     ? markierung_finden(marks, a->markierungen[0])
                     : markierung_finden(marks, a->markierungen[1]);
                 if (ziel >= 0) ip = ziel;
-                break;
-            }
+            } break;
 
             case SPF_IR_ANWEISUNG_ART_AUFRUF:
             {
@@ -379,8 +359,7 @@ static g32 routine_ausführen(IR_treiber_t* treiber, IR_knoten_t* routine)
                     if (a->ziel.daten && a->ziel.größe > 0)
                         variable_setzen(treiber, a->ziel, erg);
                 }
-                break;
-            }
+            } break;
 
             case SPF_IR_ANWEISUNG_ART_RES:
             {
@@ -389,7 +368,7 @@ static g32 routine_ausführen(IR_treiber_t* treiber, IR_knoten_t* routine)
                     : 0;
                 treiber->rückgabe = w;
                 return w;
-            }
+            } break;
 
             case SPF_IR_ANWEISUNG_ART_AUSGABE:
             {
@@ -408,8 +387,7 @@ static g32 routine_ausführen(IR_treiber_t* treiber, IR_knoten_t* routine)
                         fprintf(stdout, "%d\n", w);
                     }
                 }
-                break;
-            }
+            } break;
 
             case SPF_IR_ANWEISUNG_ART_NICHT_TUN:
                 break;
