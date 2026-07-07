@@ -52,7 +52,6 @@ static void variable_text_setzen(IR_treiber_t* treiber, BIS_text_t name, BIS_tex
     {
         IR_treiber_variable_t* v = bis_feld_zgr_element(treiber->variablen, idx);
         v->text_wert = wert;
-        v->ist_text = 1;
         v->definiert = 1;
     }
     else
@@ -61,21 +60,9 @@ static void variable_text_setzen(IR_treiber_t* treiber, BIS_text_t name, BIS_tex
         v.name = name;
         v.wert = 0;
         v.text_wert = wert;
-        v.ist_text = 1;
         v.definiert = 1;
         bis_feld_zgr_hinzufügen(treiber->speicher, &treiber->variablen, &v);
     }
-}
-
-static w32 variable_ist_text(IR_treiber_t* treiber, BIS_text_t name)
-{
-    g32 idx = variable_finden(treiber, name);
-    if (idx >= 0)
-    {
-        IR_treiber_variable_t* v = bis_feld_zgr_element(treiber->variablen, idx);
-        return v->ist_text;
-    }
-    return 0;
 }
 
 static BIS_text_t variable_text_lesen(IR_treiber_t* treiber, BIS_text_t name)
@@ -183,35 +170,19 @@ static g32 routine_ausführen(IR_treiber_t* treiber, IR_knoten_t* routine)
             {
                 if (a->datentyp && a->datentyp->art == SPF_DATENTYP_ART_TEXT)
                 {
-                    if (a->operatoren[0] && variable_ist_text(treiber, a->operatoren[0]->wert))
-                    {
-                        variable_text_setzen(treiber, a->ziel, variable_text_lesen(treiber, a->operatoren[0]->wert));
-                    }
-                    else
-                    {
-                        variable_text_setzen(treiber, a->ziel, bis_text(""));
-                    }
+                    variable_text_setzen(treiber, a->ziel, bis_text(""));
                 }
                 else
                 {
-                    if (a->operatoren[0])
-                    {
-                        g32 w = operand_wert(treiber, a->operatoren[0]);
-                        variable_setzen(treiber, a->ziel, w);
-                    }
-                    else
-                    {
-                        variable_setzen(treiber, a->ziel, 0);
-                    }
+                    variable_setzen(treiber, a->ziel, 0);
                 }
             } break;
 
             case SPF_IR_ANWEISUNG_ART_LADEN:
             {
-                BIS_text_t src = a->operatoren[0]->wert;
-                if (variable_ist_text(treiber, src))
+                if (a->datentyp && a->datentyp->art == SPF_DATENTYP_ART_TEXT)
                 {
-                    variable_text_setzen(treiber, a->ziel, variable_text_lesen(treiber, src));
+                    variable_text_setzen(treiber, a->ziel, variable_text_lesen(treiber, a->operatoren[0]->wert));
                 }
                 else
                 {
@@ -223,10 +194,9 @@ static g32 routine_ausführen(IR_treiber_t* treiber, IR_knoten_t* routine)
             case SPF_IR_ANWEISUNG_ART_SPEICHERN:
             {
                 BIS_text_t ziel = a->operatoren[0]->wert;
-                BIS_text_t src = a->operatoren[1]->wert;
-                if (variable_ist_text(treiber, src))
+                if (a->datentyp && a->datentyp->art == SPF_DATENTYP_ART_TEXT)
                 {
-                    variable_text_setzen(treiber, ziel, variable_text_lesen(treiber, src));
+                    variable_text_setzen(treiber, ziel, variable_text_lesen(treiber, a->operatoren[1]->wert));
                 }
                 else
                 {
@@ -374,10 +344,9 @@ static g32 routine_ausführen(IR_treiber_t* treiber, IR_knoten_t* routine)
             {
                 if (a->operatoren[0])
                 {
-                    BIS_text_t op_name = a->operatoren[0]->wert;
-                    if (variable_ist_text(treiber, op_name))
+                    if (a->datentyp && a->datentyp->art == SPF_DATENTYP_ART_TEXT)
                     {
-                        BIS_text_t txt = variable_text_lesen(treiber, op_name);
+                        BIS_text_t txt = variable_text_lesen(treiber, a->operatoren[0]->wert);
                         bis_text_ausgeben(txt, stdout);
                         fprintf(stdout, "\n");
                     }

@@ -308,7 +308,7 @@ static void emit_zuweisung(IR_transformator_t* t, Syn_Anweisung* anw, IR_knoten_
     IR_operator_t* op2 = ir_operator_variable(t->speicher, rvalue);
     IR_knoten_t* store = ir_anweisung(t->speicher,
         SPF_IR_ANWEISUNG_ART_SPEICHERN, bis_text(""),
-        NULL, op1, op2);
+        rechts->datentyp, op1, op2);
     ir_hinzufügen(t, store);
 }
 
@@ -455,7 +455,8 @@ void ir_transformator_anweisung_verarbeiten(
                 anw->anweisung->ausgabe.ausdruck, routine);
             IR_operator_t* op = ir_operator_variable(t->speicher, wert);
             IR_knoten_t* k = ir_anweisung(t->speicher,
-                SPF_IR_ANWEISUNG_ART_AUSGABE, bis_text(""), NULL, op, NULL);
+                SPF_IR_ANWEISUNG_ART_AUSGABE, bis_text(""),
+                anw->anweisung->ausgabe.ausdruck->datentyp, op, NULL);
             ir_hinzufügen(t, k);
         } break;
 
@@ -521,7 +522,7 @@ void ir_transformator_deklaration_verarbeiten(
                 IR_operator_t* op2 = ir_operator_variable(t->speicher, rvalue);
                 IR_knoten_t* store = ir_anweisung(speicher,
                     SPF_IR_ANWEISUNG_ART_SPEICHERN, bis_text(""),
-                    NULL, op1, op2);
+                    d->deklaration->initialisierung->datentyp, op1, op2);
                 ir_hinzufügen(t, store);
             }
         } break;

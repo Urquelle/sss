@@ -20,7 +20,6 @@ struct IR_treiber_variable_t
     BIS_text_t name;
     g32 wert;
     BIS_text_t text_wert;
-    w32 ist_text;
     w32 definiert;
 };
 

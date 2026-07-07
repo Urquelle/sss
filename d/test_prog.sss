@@ -3,4 +3,26 @@ Ausführen || (parameter | []text)
 {
     x |= 10.
     #ausgabe x
+
+    😠 |= 15.
+
+    wenn 😠 < 10
+    {
+        #ausgabe »Hallo«
+        x = 12.
+    }
+    sonst wenn 😠 == 15
+    {
+        für i: 10..15
+        {
+            #ausgabe i
+            x += 1.
+        }
+    }
+    sonst
+    {
+        x = 100.
+    }
+
+    #ausgabe x
 }
