@@ -186,8 +186,22 @@ BIS_text_t emit_lvalue_adresse(IR_transformator_t* t, Syn_Ausdruck* ausdruck, IR
                    : bis_text("unbekannt");
 
         case AST_KNOTEN_AUSDRUCK_INDEX:
-        case AST_KNOTEN_AUSDRUCK_EIGENSCHAFT:
             return ir_frische_variable(t);
+
+        case AST_KNOTEN_AUSDRUCK_EIGENSCHAFT:
+        {
+            Syn_Ausdruck* basis = ausdruck->ausdruck->eigenschaft.basis;
+            Syn_Ausdruck* eigenschaft = ausdruck->ausdruck->eigenschaft.eigenschaft;
+            BIS_text_t basis_name = emit_lvalue_adresse(t, basis, routine);
+            BIS_text_t field_name = eigenschaft->symbol
+                                  ? eigenschaft->symbol->name
+                                  : bis_text("?");
+            char buf[256];
+            snprintf(buf, sizeof(buf), "%.*s.%.*s",
+                (int)basis_name.größe, basis_name.daten,
+                (int)field_name.größe, field_name.daten);
+            return bis_text_kopieren(t->speicher, bis_text(buf));
+        }
 
         default:
             return emit_ausdruck(t, ausdruck, routine);
@@ -285,6 +299,9 @@ BIS_text_t emit_ausdruck(IR_transformator_t* t, Syn_Ausdruck* ausdruck, IR_knote
             ir_hinzufügen(t, k);
             return dest;
         }
+
+        case AST_KNOTEN_AUSDRUCK_KOMPOSITUM:
+            return ir_frische_variable(t);
 
         case AST_KNOTEN_AUSDRUCK_INDEX:
         case AST_KNOTEN_AUSDRUCK_EIGENSCHAFT:
@@ -608,7 +625,8 @@ void ir_transformator_deklaration_verarbeiten(
 {
     if (!knoten) return;
 
-    Syn_Deklaration* d = knoten->anweisung->deklaration.deklaration;
+    SYN_anweisung_t* anw = knoten->anweisung;
+    Syn_Deklaration* d = anw->deklaration.deklaration;
 
     if (d == NULL) return;
 
@@ -623,18 +641,47 @@ void ir_transformator_deklaration_verarbeiten(
                 knoten->datentyp, NULL, NULL);
             ir_hinzufügen(t, k);
 
-            if (d->deklaration->initialisierung && Ausdruck_Gültig(d->deklaration->initialisierung))
+            Syn_Ausdruck* init = d->deklaration->initialisierung;
+            if (init && Ausdruck_Gültig(init))
             {
-                BIS_text_t rvalue = emit_ausdruck(t, d->deklaration->initialisierung, routine);
-                IR_operator_t* op1 = ir_operator_variable(t->speicher,
-                    d->symbol->name);
-                IR_operator_t* op2 = ir_operator_variable(t->speicher, rvalue);
-                IR_knoten_t* store = ir_anweisung(speicher,
-                    SPF_IR_ANWEISUNG_ART_SPEICHERN, bis_text(""),
-                    d->deklaration->initialisierung->datentyp, op1, op2);
-                ir_hinzufügen(t, store);
+                if (init->art == AST_KNOTEN_AUSDRUCK_KOMPOSITUM)
+                {
+                    BIS_text_t base_name = d->symbol->name;
+                    g32 f_anz = bis_feld_anzahl(init->ausdruck->kompositum.eigenschaften);
+                    for (g32 i = 0; i < f_anz; ++i)
+                    {
+                        SYN_ausdruck_kompositum_eigenschaft_t* f =
+                            bis_feld_zgr_element(init->ausdruck->kompositum.eigenschaften, i);
+                        BIS_text_t fval = emit_ausdruck(t, f->ausdruck, routine);
+                        char buf[256];
+                        snprintf(buf, sizeof(buf), "%.*s.%.*s",
+                            (int)base_name.größe, base_name.daten,
+                            (int)f->name.größe, f->name.daten);
+                        BIS_text_t addr = bis_text_kopieren(t->speicher, bis_text(buf));
+                        IR_operator_t* op1 = ir_operator_variable(t->speicher, addr);
+                        IR_operator_t* op2 = ir_operator_variable(t->speicher, fval);
+                        IR_knoten_t* store = ir_anweisung(speicher,
+                            SPF_IR_ANWEISUNG_ART_SPEICHERN, bis_text(""),
+                            f->ausdruck->datentyp, op1, op2);
+                        ir_hinzufügen(t, store);
+                    }
+                }
+                else
+                {
+                    BIS_text_t rvalue = emit_ausdruck(t, init, routine);
+                    IR_operator_t* op1 = ir_operator_variable(t->speicher,
+                        d->symbol->name);
+                    IR_operator_t* op2 = ir_operator_variable(t->speicher, rvalue);
+                    IR_knoten_t* store = ir_anweisung(speicher,
+                        SPF_IR_ANWEISUNG_ART_SPEICHERN, bis_text(""),
+                        init->datentyp, op1, op2);
+                    ir_hinzufügen(t, store);
+                }
             }
         } break;
+
+        case AST_KNOTEN_DEKLARATION_SCHABLONE:
+            break;
 
         case AST_KNOTEN_DEKLARATION_ROUTINE:
         {

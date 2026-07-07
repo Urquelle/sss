@@ -245,7 +245,7 @@ spf_syn_anweisung_einlesen(BIS_speicher_t* speicher, SPF_syntax_t* syntax)
         &&       bis_text_ist_gleich(nächstes_glied->text, bis_text(SCHLÜSSELWORT_AUSGABE)))
         {
             spf_syn_weiter(syntax, 2);
-            SYN_knoten_t* knoten = spf_syn_basis_ausdruck_einlesen(speicher, syntax);
+            SYN_knoten_t* knoten = spf_syn_ausdruck_einlesen(speicher, syntax);
             anweisung = syn_anweisung_ausgabe(speicher, knoten->spanne, knoten);
         }
 

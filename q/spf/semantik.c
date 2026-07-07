@@ -597,7 +597,7 @@ sem_schablone_analysieren(
         g32 anzahl_elemente = bis_feld_anzahl(knoten->deklaration->schablone.eigenschaften);
         for (g32 i = 0; i < anzahl_elemente; ++i)
         {
-            SYN_knoten_t* eigenschaft  = bis_feld_zgr_element(knoten->deklaration->schablone.eigenschaften, i);
+            SYN_knoten_t* eigenschaft = bis_feld_zgr_element(knoten->deklaration->schablone.eigenschaften, i);
             g32 anzahl_namen = bis_feld_anzahl(eigenschaft->deklaration->namen);
 
             for (g32 name_idx = 0; name_idx < anzahl_namen; ++name_idx)
@@ -791,6 +791,7 @@ sem_deklaration_analysieren(
             }
 
             knoten->symbol = sym_zgr;
+            knoten->datentyp = datentyp;
         } break;
 
         case AST_KNOTEN_DEKLARATION_SCHABLONE:
@@ -1390,6 +1391,8 @@ sem_ausdruck_analysieren(
                 }
 
                 sem_datentyp_abschließen(speicher, semantik, knoten->datentyp->symbol, knoten->datentyp, false);
+
+                sem_ausdruck_analysieren(speicher, semantik, eigenschaft->ausdruck, NULL);
 
                 if (eigenschaft->ist_benamt)
                 {

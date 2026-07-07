@@ -171,7 +171,9 @@ int main (int argc, char *argv[])
         IR_transformator_t* trans = ir_transformator(schöpfer.pspeicher);
         ir_transformator_init(trans, asb);
         ir_transformator_starten(schöpfer.pspeicher, trans);
-        ir_ausgeben(trans->ir_anweisungen, stdout);
+
+        FILE* ir_ausgabe = fopen("ir.txt", "w");
+        ir_ausgeben(trans->ir_anweisungen, ir_ausgabe);
 
         fprintf(stdout, "\n--- Ausführung ---\n");
         IR_treiber_t* treiber = ir_treiber(schöpfer.pspeicher);

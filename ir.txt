@@ -1,0 +1,8 @@
+
+Routine: Ausführen
+    parameter = id
+    x = id
+    t0 = const 10
+    store x, t0
+    t1 = load x
+    print t1

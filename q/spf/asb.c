@@ -899,6 +899,36 @@ syn_ausdruck_ausgeben(BIS_speicher_t* speicher, SYN_knoten_t* knoten, g32 tiefe,
             syn_ausdruck_ausgeben(speicher, ausdruck->reihe.max, tiefe+1, ausgabe);
         } break;
 
+        case AST_KNOTEN_AUSDRUCK_KOMPOSITUM:
+        {
+            syn_einschub_ausgeben(speicher, tiefe, ausgabe);
+            syn_ausgabe(ausgabe, "Kompositum\n");
+
+            g32 anzahl_eigenschaften = bis_feld_anzahl(ausdruck->kompositum.eigenschaften);
+            for (g32 i = 0; i < anzahl_eigenschaften; ++i)
+            {
+                syn_einschub_ausgeben(speicher, tiefe+1, ausgabe);
+                syn_ausgabe(ausgabe, "Eigenschaft\n");
+
+                SYN_ausdruck_kompositum_eigenschaft_t* eigenschaft = bis_feld_zgr_element(ausdruck->kompositum.eigenschaften, i);
+                if (eigenschaft->ist_benamt)
+                {
+                    syn_einschub_ausgeben(speicher, tiefe+2, ausgabe);
+                    bis_text_ausgeben(eigenschaft->name, ausgabe);
+                    syn_ausgabe(ausgabe, "\n");
+                }
+
+                syn_ausdruck_ausgeben(speicher, eigenschaft->ausdruck, tiefe+2, ausgabe);
+                syn_ausgabe(ausgabe, "\n");
+            }
+        } break;
+
+        case AST_KNOTEN_AUSDRUCK_SCHABLONE:
+        {
+            syn_einschub_ausgeben(speicher, tiefe, ausgabe);
+            syn_ausgabe(ausgabe, "Schablone\n");
+        } break;
+
         default: Annahme(!"Ausdruck unbekannt");
     }
 }
