@@ -29,9 +29,16 @@ Ausführen || (parameter | []text)
 
     v | Vektor = { /x = 32; /y = 15; /z = 71; }.
     #ausgabe v/x
+
+    Zahl_Ausgeben(134).
 }
 
 Vektor || schablone
 {
     x, y, z | g32.
+}
+
+Zahl_Ausgeben || (zahl | g32)
+{
+    #ausgabe zahl
 }

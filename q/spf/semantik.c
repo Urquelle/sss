@@ -273,6 +273,7 @@ void sem_symbole_analysieren(BIS_speicher_t* speicher, SEM_t* semantik, bool mit
 
         Syn_Deklaration* knoten = anweisung->anweisung->deklaration.deklaration;
         SEM_symbol_t* symbol = knoten->deklaration->symbol;
+        if (!symbol) continue;
 
         if (mit_hauptmethode)
         {
@@ -300,6 +301,7 @@ sem_symbol_analysieren(BIS_speicher_t* speicher, SEM_t* semantik,
     if (symbol->status == SYM_IN_BEHANDLUNG)
     {
         spf_diagnostik_melden_fehler_zirkuläre_abhängigkeit(speicher, semantik->diagnostik, knoten->spanne);
+        return;
     }
 
     symbol->status = SYM_IN_BEHANDLUNG;
@@ -362,7 +364,7 @@ sem_globale_anweisungen_der_hauptmethode_zuordnen(BIS_speicher_t* speicher, SEM_
     Syn_Anweisung* rumpf = hauptmethode->deklaration->routine.ausdruck->ausdruck->routine.rumpf;
     bis_feld_zgr_hinzufügen(speicher, &anweisungen, rumpf);
 
-    SYN_knoten_t* block = syn_anweisung_block(speicher, spf_spanne(), anweisungen);
+    SYN_knoten_t* block = syn_anweisung_block(speicher, spf_spanne_bereich(rumpf->spanne, rumpf->spanne), anweisungen);
     hauptmethode->deklaration->routine.ausdruck->ausdruck->routine.rumpf = block;
 }
 
@@ -567,7 +569,11 @@ sem_schablone_analysieren(
     Syn_Deklaration* knoten,
     w32 zirkularität_ignorieren)
 {
+    if (!symbol) return;
+
     SEM_datentyp_t* datentyp = symbol->datentyp;
+
+    if (!datentyp) return;
 
     if (datentyp->status == SPF_DATENTYP_STATUS_BEHANDELT
     ||  datentyp->status == SPF_DATENTYP_STATUS_IN_BEHANDLUNG
@@ -583,8 +589,6 @@ sem_schablone_analysieren(
     }
 
     datentyp->status = SPF_DATENTYP_STATUS_IN_BEHANDLUNG;
-    Annahme(symbol != NULL);
-    Annahme(datentyp != NULL);
 
     g64 größe = 0;
     g64 versatz = 0;
@@ -908,6 +912,7 @@ void sem_datentypen_abschließen(BIS_speicher_t* speicher, SEM_t* semantik)
     for (g32 sym_idx = 0; sym_idx < bis_feld_anzahl(semantik->global->symbole); ++sym_idx)
     {
         SEM_symbol_t* symbol = bis_feld_zgr_element(semantik->global->symbole, sym_idx);
+        if (!symbol || !symbol->datentyp) continue;
         sem_datentyp_abschließen(speicher, semantik, symbol, symbol->datentyp, false);
     }
 }
@@ -919,6 +924,7 @@ void sem_datentyp_abschließen(
     SEM_datentyp_t* datentyp,
     w32             basis_eines_zeigers)
 {
+    if (!datentyp) return;
     if (symbol && symbol->art == SYM_MODUL)
     {
         return;
@@ -1030,6 +1036,11 @@ sem_ausdruck_analysieren(
             sem_ausdruck_analysieren(speicher, semantik, links, NULL);
             sem_ausdruck_analysieren(speicher, semantik, rechts, NULL);
 
+            if (!Datentyp_Gültig(links->datentyp) || !Datentyp_Gültig(rechts->datentyp))
+            {
+                break;
+            }
+
             if (ausdruck->binär.op >= AST_AUSDRUCK_BINÄR_ADDITION
             &&  ausdruck->binär.op <= AST_AUSDRUCK_BINÄR_MODULO
             ||  ausdruck->binär.op >= AST_AUSDRUCK_BINÄR_BIT_VERSATZ_LINKS
@@ -1123,7 +1134,7 @@ sem_ausdruck_analysieren(
 
             for (g32 i = 0; i < anzahl_parameter; ++i)
             {
-                SEM_datentyp_t* parameter = bis_feld_zgr_element(basis->ausdruck->routine.parameter, i);
+                SEM_datentyp_t* parameter = bis_feld_zgr_element(basis->datentyp->routine.parameter, i);
                 SYN_knoten_t* argument = bis_feld_zgr_element(ausdruck->aufruf.argumente, i);
                 sem_ausdruck_analysieren(speicher, semantik, argument, parameter);
 
@@ -1143,11 +1154,13 @@ sem_ausdruck_analysieren(
                 }
             }
 
-            SEM_datentyp_t* rückgabe = basis->ausdruck->routine.rückgabe->datentyp;
+            SEM_datentyp_t* rückgabe = basis->datentyp->routine.rückgabe;
             if (rückgabe == NULL)
             {
-                basis->ausdruck->routine.rückgabe->datentyp = Datentyp_Einheit;
+                basis->datentyp->routine.rückgabe = Datentyp_Einheit;
             }
+
+            knoten->datentyp = rückgabe;
         } break;
 
         case AST_KNOTEN_AUSDRUCK_EIGENSCHAFT:
@@ -1501,8 +1514,8 @@ w32 sem_anweisung_analysieren(
 
         case AST_KNOTEN_ANWEISUNG_SOLANGE:
         {
-            BIS_text_t weiter_markierung = sem_markierung_neu(bis_text("weiter"));
-            BIS_text_t raus_markierung = sem_markierung_neu(bis_text("raus"));
+            BIS_text_t weiter_markierung = sem_markierung_neu(speicher, bis_text("weiter"));
+            BIS_text_t raus_markierung = sem_markierung_neu(speicher, bis_text("raus"));
 
             sem_ausdruck_analysieren(speicher, semantik, anweisung->solange.bedingung, Datentyp_Bool);
 
@@ -1521,8 +1534,8 @@ w32 sem_anweisung_analysieren(
         {
             SEM_symbol_t* für_index_symbol = NULL;
 
-            BIS_text_t weiter_markierung = sem_markierung_neu(bis_text("weiter"));
-            BIS_text_t raus_markierung = sem_markierung_neu(bis_text("raus"));
+            BIS_text_t weiter_markierung = sem_markierung_neu(speicher, bis_text("weiter"));
+            BIS_text_t raus_markierung = sem_markierung_neu(speicher, bis_text("raus"));
 
             sem_zone_betreten(speicher, semantik, spf_sem_zone(speicher, bis_text("für"), semantik->zone));
             {
@@ -1559,7 +1572,7 @@ w32 sem_anweisung_analysieren(
                         NULL);
 
                     für_index_symbol = sem_registrieren_symbol(
-                        speicher, semantik, semantik->zone, für_index_symbol->name, für_index_symbol);
+                        speicher, semantik, semantik->zone, für_index_sym.name, &für_index_sym);
 
                     if (!für_index_symbol)
                     {
@@ -1651,7 +1664,7 @@ w32 sem_anweisung_analysieren(
             }
             sem_zone_verlassen(semantik);
 
-            if (anweisung->wenn.alternative)
+            if (Anweisung_Gültig(anweisung->wenn.alternative))
             {
                 // AUFGABE: zone betreten
                 erg = sem_anweisung_analysieren(speicher, semantik, anweisung->wenn.alternative, ziel_typ) && erg;
@@ -1878,10 +1891,13 @@ void sem_system_zone_init(BIS_speicher_t* speicher, SEM_zone_t* zone)
 }
 
 BIS_text_t
-sem_markierung_neu(BIS_text_t markierung)
+sem_markierung_neu(BIS_speicher_t* speicher, BIS_text_t markierung)
 {
     char erg[1024];
-    sprintf(erg, "%s_%d", markierung.daten, global_semantik_markierung_index++);
+    g32 länge = sprintf(erg, "%s_%d", markierung.daten, global_semantik_markierung_index++);
 
-    return bis_text(erg);
+    char* daten = speicher->Anfordern(speicher, länge + 1);
+    bis_speicher_kopieren(daten, erg, länge + 1);
+
+    return (BIS_text_t){ .daten = daten, .größe = länge, .länge = bis_text_länge(bis_text(daten)) };
 }

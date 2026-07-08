@@ -28,6 +28,23 @@ static IR_operator_t* ir_operator_konstante(BIS_speicher_t* s, BIS_text_t wert)
     return op;
 }
 
+static SYN_knoten_t* asb_routine_finden(IR_transformator_t* t, BIS_text_t name)
+{
+    g32 anz = bis_feld_anzahl(t->asb.anweisungen);
+    for (g32 i = 0; i < anz; ++i)
+    {
+        SYN_knoten_t* k = bis_feld_zgr_element(t->asb.anweisungen, i);
+        if (!k || k->art != AST_KNOTEN_ANWEISUNG_DEKLARATION) continue;
+        SYN_knoten_t* d = k->anweisung->deklaration.deklaration;
+        if (!d || d->art != AST_KNOTEN_DEKLARATION_ROUTINE) continue;
+        if (bis_feld_anzahl(d->deklaration->namen) < 1) continue;
+        Syn_Ausdruck* n = bis_feld_zgr_element(d->deklaration->namen, 0);
+        if (n && bis_text_ist_gleich(SynAusdr_Text(n).wert, name))
+            return d;
+    }
+    return NULL;
+}
+
 static void ir_hinzufügen(IR_transformator_t* t, IR_knoten_t* k)
 {
     if (t->aktuelle_routine)
@@ -291,6 +308,33 @@ BIS_text_t emit_ausdruck(IR_transformator_t* t, Syn_Ausdruck* ausdruck, IR_knote
             if (aufruf_basis && aufruf_basis->ausdruck && aufruf_basis->symbol)
             {
                 name = aufruf_basis->symbol->name;
+
+                SYN_knoten_t* rd = asb_routine_finden(t, name);
+                if (rd && rd->deklaration && rd->deklaration->routine.ausdruck)
+                {
+                    SYN_ausdruck_t* ra = rd->deklaration->routine.ausdruck->ausdruck;
+                    if (ra)
+                    {
+                        g32 p_anz = bis_feld_anzahl(ra->routine.parameter);
+                        g32 a_anz = bis_feld_anzahl(ausdruck->ausdruck->aufruf.argumente);
+                        g32 anz = p_anz < a_anz ? p_anz : a_anz;
+                        for (g32 i = 0; i < anz; ++i)
+                        {
+                            Syn_Deklaration* p = bis_feld_zgr_element(ra->routine.parameter, i);
+                            SYN_knoten_t* arg = bis_feld_zgr_element(ausdruck->ausdruck->aufruf.argumente, i);
+                            if (p && p->symbol && arg)
+                            {
+                                BIS_text_t arg_val = emit_ausdruck(t, arg, routine);
+                                IR_operator_t* ziel = ir_operator_variable(t->speicher, p->symbol->name);
+                                IR_operator_t* wert = ir_operator_variable(t->speicher, arg_val);
+                                IR_knoten_t* store = ir_anweisung(t->speicher,
+                                    SPF_IR_ANWEISUNG_ART_SPEICHERN, bis_text(""),
+                                    arg->datentyp, ziel, wert);
+                                ir_hinzufügen(t, store);
+                            }
+                        }
+                    }
+                }
             }
             IR_operator_t* op = ir_operator_variable(t->speicher, name);
             IR_knoten_t* k = ir_anweisung(t->speicher,

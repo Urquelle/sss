@@ -173,7 +173,7 @@ spf_syn_anweisung_einlesen(BIS_speicher_t* speicher, SPF_syntax_t* syntax)
     }
 
     else if (spf_syn_ist(syntax, SPF_GLIED_BEZEICHNER, 0)
-    &&       bis_text_ist_gleich(aktuelles_glied->text, bis_text(SCHLÜSSELWORT_RES)))
+    &&       bis_text_ist_gleich(aktuelles_glied->text, bis_text(SCHLÜSSELWORT_ERGO)))
     {
         anweisung = spf_syn_res_anweisung_einlesen(speicher, syntax);
     }

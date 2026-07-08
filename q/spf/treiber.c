@@ -168,13 +168,16 @@ static g32 routine_ausführen(IR_treiber_t* treiber, IR_knoten_t* routine)
 
             case SPF_IR_ANWEISUNG_ART_IDENTITÄT:
             {
-                if (a->datentyp && a->datentyp->art == SPF_DATENTYP_ART_TEXT)
+                if (variable_finden(treiber, a->ziel) < 0)
                 {
-                    variable_text_setzen(treiber, a->ziel, bis_text(""));
-                }
-                else
-                {
-                    variable_setzen(treiber, a->ziel, 0);
+                    if (a->datentyp && a->datentyp->art == SPF_DATENTYP_ART_TEXT)
+                    {
+                        variable_text_setzen(treiber, a->ziel, bis_text(""));
+                    }
+                    else
+                    {
+                        variable_setzen(treiber, a->ziel, 0);
+                    }
                 }
             } break;
 

@@ -40,8 +40,8 @@ int main (int argc, char *argv[])
 
     BIS_speicher_t pspeicher = bis_speicher_arena(BIS_SPEICHER_MERKMAL_0);
     BIS_speicher_t fspeicher = bis_speicher_arena(BIS_SPEICHER_MERKMAL_0);
-    BIS_betriebisystem_t bs = bis_bs();
 
+    BIS_betriebisystem_t bs = bis_bs();
     SPF_schöpfer_t schöpfer = spf_schöpfer(&pspeicher, &fspeicher, bs);
 
     SEM_zone_t* system = spf_sem_zone(schöpfer.pspeicher, bis_text("system"), NULL);
@@ -62,7 +62,6 @@ int main (int argc, char *argv[])
     {
         //
     }
-
     if (dst_kmd_gesetzt(&kmd, "r") || dst_kmd_gesetzt(&kmd, "repl"))
     {
         BIS_text_t quelle = bis_text("<repl>");
@@ -122,23 +121,25 @@ int main (int argc, char *argv[])
         BIS_datei_t datei;
         if (!schöpfer.bs.DateiEinlesen(dateiname, &datei))
         {
-            // fehler ausgaben
             exit(1);
         }
+
+        SYN_asb_t asb = {0};
+        g32 anzahl_meldungen = 0;
 
         SPF_lexer_t* lexer = spf_lexer(schöpfer.pspeicher, dateiname, datei.inhalt);
         BIS_Feld(SPF_glied_t*) glieder = spf_lexer_starten(&schöpfer, lexer, 0);
 
         SPF_syntax_t* syntax = spf_syntax(&schöpfer, dateiname, glieder);
-        SYN_asb_t asb = spf_syn_starten(syntax, 0);
+        asb = spf_syn_starten(syntax, 0);
+
+        anzahl_meldungen = bis_feld_anzahl(syntax->diagnostik.meldungen);
 
 #ifdef SSS_SYNTAX_ANALYSE
         fprintf(stdout, "Ausgabe des ASB:\n\n");
         syn_asb_ausgeben(schöpfer.fspeicher, &asb, stdout);
         schöpfer.fspeicher->Zurücksetzen(schöpfer.fspeicher);
 #endif
-
-        g32 anzahl_meldungen = bis_feld_anzahl(syntax->diagnostik.meldungen);
         if (anzahl_meldungen > 0)
         {
             for (g32 i = 0; i < anzahl_meldungen; ++i)
@@ -154,20 +155,19 @@ int main (int argc, char *argv[])
         SEM_t* semantik = sem_neu(schöpfer.pspeicher, &asb, system, global);
         sem_system_zone_init(schöpfer.pspeicher, semantik->system);
         sem_starten(&schöpfer, semantik, true);
-
-        anzahl_meldungen = bis_feld_anzahl(syntax->diagnostik.meldungen);
+        anzahl_meldungen = bis_feld_anzahl(semantik->diagnostik->meldungen);
         if (anzahl_meldungen > 0)
         {
             for (g32 i = 0; i < anzahl_meldungen; ++i)
             {
-                SPF_meldung_t* meldung = bis_feld_zgr_element(syntax->diagnostik.meldungen, i);
+                SPF_meldung_t* meldung = bis_feld_zgr_element(semantik->diagnostik->meldungen, i);
                 spf_diagnostik_meldung_ausgeben(*meldung, stdout);
             }
 
-            spf_diagnostik_meldungen_löschen(&syntax->diagnostik);
+            spf_diagnostik_meldungen_löschen(semantik->diagnostik);
+            exit(1);
         }
 
-        fprintf(stdout, "\n--- IR ---\n");
         IR_transformator_t* trans = ir_transformator(schöpfer.pspeicher);
         ir_transformator_init(trans, asb);
         ir_transformator_starten(schöpfer.pspeicher, trans);
