@@ -533,7 +533,7 @@ SYN_knoten_t* syn_anweisung_markierung(BIS_speicher_t* speicher, SPF_spanne_t sp
 SYN_knoten_t* syn_anweisung_ausgabe(BIS_speicher_t* speicher, SPF_spanne_t spanne, SYN_knoten_t* ausdruck);
 SYN_ausdruck_kompositum_eigenschaft_t* syn_ausdruck_kompositum_eigenschaft(BIS_speicher_t* speicher, SPF_spanne_t spanne, BIS_text_t name, SYN_knoten_t* ausdruck, w32 ist_benamt);
 
-#define syn_ausgabe(A, T, ...) fprintf((A), (T), __VA_ARGS__)
+#define syn_ausgabe(A, T, ...) fprintf((A), (T) __VA_OPT__(,) __VA_ARGS__)
 void syn_asb_ausgeben(BIS_speicher_t* speicher, SYN_asb_t* asb, FILE* ausgabe);
 void syn_knoten_ausgeben(BIS_speicher_t* speicher, SYN_knoten_t* knoten, g32 tiefe, FILE* ausgabe);
 void syn_ausdruck_ausgeben(BIS_speicher_t* speicher, SYN_knoten_t* knoten, g32 tiefe, FILE* ausgabe);

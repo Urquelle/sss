@@ -102,6 +102,7 @@ syntax_prüfer_prüfung_ausführen(SPF_schöpfer_t* schöpfer, Syntax_Prüfer* p
     {
         fprintf(ausgabe, "FEHLSCHLAG\n");
     }
+    fflush(ausgabe);
 }
 
 Prüfung_Ergebnis
@@ -347,7 +348,8 @@ syntax_prüfer_routine_ausdruck_prüfen(SPF_schöpfer_t* schöpfer, Syntax_Prüf
     TEST_ANNAHME_GL_G32(1, bis_feld_anzahl(params), "Falsche Anzahl an Parametern");
 
     SYN_knoten_t* p0 = bis_feld_zgr_element(params, 0);
-    BIS_text_t n0 = *(BIS_text_t*)bis_feld_zgr_element(p0->deklaration->namen, 0);
+    Syn_Ausdruck* p0_name = bis_feld_zgr_element(p0->deklaration->namen, 0);
+    BIS_text_t n0 = SynAusdr_Text(p0_name).wert;
 
     TEST_ANNAHME_TXTGL("x", n0.daten, "Falscher Parametername");
     TEST_ANNAHME_GL_G32(AST_KNOTEN_SPEZIFIZIERUNG_BEZEICHNER, ausdruck->routine.rückgabe->art, "Falscher Rückgabetyp");
@@ -370,9 +372,9 @@ syntax_prüfer_schablone_ausdruck_prüfen(SPF_schöpfer_t* schöpfer, Syntax_Pr�
     TEST_ANNAHME_IST_NICHT_NULL(ausdruck, "Ausdruck darf nicht NULL sein");
     TEST_ANNAHME_GL_G32(AST_KNOTEN_AUSDRUCK_SCHABLONE, knoten->art, FEHLER_FALSCHER_AUSDRUCKSTYP);
 
-    BIS_Feld(Spf_Deklaration) eigenschaften = ausdruck->schablone.eigenschaften;
+    BIS_Feld(SYN_knoten_t) eigenschaften = ausdruck->schablone.eigenschaften;
     Syn_Deklaration * e0 = bis_feld_zgr_element(eigenschaften, 0);
-    BIS_text_t n0 = *(BIS_text_t*)bis_feld_zgr_element(e0->deklaration->namen, 0);
+    BIS_text_t n0 = SynAusdr_Text((Syn_Ausdruck*)bis_feld_zgr_element(e0->deklaration->namen, 0)).wert;
 
     TEST_ANNAHME_GL_G32(1, bis_feld_anzahl(eigenschaften), "Falsche Anzahl an Eigenschaften");
     TEST_ANNAHME_TXTGL("x", n0.daten, "Falscher Eigenschaftsname");
@@ -391,7 +393,7 @@ syntax_prüfer_option_ausdruck_prüfen(SPF_schöpfer_t* schöpfer, Syntax_Prüfe
     TEST_ANNAHME_IST_NICHT_NULL(ausdruck, "Ausdruck darf nicht NULL sein");
     TEST_ANNAHME_GL_G32(AST_KNOTEN_AUSDRUCK_OPTION, knoten->art, FEHLER_FALSCHER_AUSDRUCKSTYP);
 
-    BIS_Feld(Spf_Deklaration) eigenschaften = ausdruck->option.eigenschaften;
+    BIS_Feld(SYN_knoten_t) eigenschaften = ausdruck->option.eigenschaften;
     Syn_Deklaration* e0 = bis_feld_zgr_element(eigenschaften, 0);
     BIS_text_t n0 = *(BIS_text_t*)bis_feld_zgr_element(e0->deklaration->namen, 0);
 
@@ -543,7 +545,7 @@ syntax_prüfer_block_anweisung_prüfen(SPF_schöpfer_t* schöpfer, Syntax_Prüfe
     TEST_ANNAHME_IST_NICHT_NULL(anweisung, "Anweisung darf nicht NULL sein");
     TEST_ANNAHME_GL_G32(AST_KNOTEN_ANWEISUNG_BLOCK, knoten->art, FEHLER_FALSCHER_ANWEISUNGSTYP);
 
-    BIS_Feld(Spf_Anweisung) anweisungen = anweisung->block.anweisungen;
+    BIS_Feld(Syn_Anweisung) anweisungen = anweisung->block.anweisungen;
     Syn_Anweisung* a0 = bis_feld_zgr_element(anweisungen, 0);
     Syn_Anweisung* a1 = bis_feld_zgr_element(anweisungen, 1);
 
@@ -565,7 +567,7 @@ syntax_prüfer_deklaration_variable_anweisung_prüfen(SPF_schöpfer_t* schöpfer
     TEST_ANNAHME_GL_G32(AST_KNOTEN_ANWEISUNG_DEKLARATION, knoten->art, FEHLER_FALSCHER_ANWEISUNGSTYP);
 
     Syn_Deklaration* deklaration = anweisung->deklaration.deklaration;
-    BIS_text_t n0 = *(BIS_text_t*)bis_feld_zgr_element(deklaration->deklaration->namen, 0);
+    BIS_text_t n0 = SynAusdr_Text((Syn_Ausdruck*)bis_feld_zgr_element(deklaration->deklaration->namen, 0)).wert;
 
     TEST_ANNAHME_GL_G32(AST_KNOTEN_DEKLARATION_VARIABLE, deklaration->art, "Falscher Deklarationstyp");
     TEST_ANNAHME_GL_G32(1, bis_feld_anzahl(deklaration->deklaration->namen), "Falsche Anzahl an Namen");
@@ -593,8 +595,8 @@ syntax_prüfer_deklaration_routine_anweisung_prüfen(SPF_schöpfer_t* schöpfer,
     TEST_ANNAHME_GL_G32(1, bis_feld_anzahl(deklaration->deklaration->namen), "Falsche Anzahl an Namen");
 
     Syn_Deklaration* p0 = bis_feld_zgr_element(ausdruck->ausdruck->routine.parameter, 0);
-    BIS_text_t n0 = *(BIS_text_t*)bis_feld_zgr_element(deklaration->deklaration->namen, 0);
-    BIS_text_t p0n0 = *(BIS_text_t*)bis_feld_zgr_element(p0->deklaration->namen, 0);
+    BIS_text_t n0 = SynAusdr_Text((Syn_Ausdruck*)bis_feld_zgr_element(deklaration->deklaration->namen, 0)).wert;
+    BIS_text_t p0n0 = SynAusdr_Text((Syn_Ausdruck*)bis_feld_zgr_element(p0->deklaration->namen, 0)).wert;
     TEST_ANNAHME_TXTGL("xyz", n0.daten, "Falscher Variablenname");
     TEST_ANNAHME_GL_G32(3, bis_feld_anzahl(ausdruck->ausdruck->routine.parameter), "Falsche Anzahl an Parametern");
     TEST_ANNAHME_TXTGL("a", p0n0.daten, "Falscher Name des Parameters");
@@ -602,13 +604,13 @@ syntax_prüfer_deklaration_routine_anweisung_prüfen(SPF_schöpfer_t* schöpfer,
     TEST_ANNAHME_TXTGL("g32", p0->deklaration->spezifizierung->spezifizierung->bezeichner.name.daten, "Falscher Name der Spezifizierung");
 
     Syn_Deklaration* p1 = bis_feld_zgr_element(ausdruck->ausdruck->routine.parameter, 1);
-    BIS_text_t p1n0 = *(BIS_text_t*)bis_feld_zgr_element(p1->deklaration->namen, 0);
+    BIS_text_t p1n0 = SynAusdr_Text((Syn_Ausdruck*)bis_feld_zgr_element(p1->deklaration->namen, 0)).wert;
     TEST_ANNAHME_TXTGL("b", p1n0.daten, "Falscher Name des Parameters");
     TEST_ANNAHME_GL_G32(AST_KNOTEN_SPEZIFIZIERUNG_BEZEICHNER, p1->deklaration->spezifizierung->art, "Falscher Spezifizierungstyp");
     TEST_ANNAHME_TXTGL("d64", p1->deklaration->spezifizierung->spezifizierung->bezeichner.name.daten, "Falscher Name der Spezifizierung");
 
     Syn_Deklaration* p2 = bis_feld_zgr_element(ausdruck->ausdruck->routine.parameter, 2);
-    BIS_text_t p2n0 = *(BIS_text_t*)bis_feld_zgr_element(p2->deklaration->namen, 0);
+    BIS_text_t p2n0 = SynAusdr_Text((Syn_Ausdruck*)bis_feld_zgr_element(p2->deklaration->namen, 0)).wert;
     TEST_ANNAHME_TXTGL("c", p2n0.daten, "Falscher Name des Parameters");
     Syn_Spezifizierung* spez2 = p2->deklaration->spezifizierung;
     TEST_ANNAHME_GL_G32(AST_KNOTEN_SPEZIFIZIERUNG_BEZEICHNER, spez2->art, "Falscher Spezifizierungstyp");
@@ -632,13 +634,13 @@ syntax_prüfer_deklaration_funktion_signatur_anweisung_prüfen(SPF_schöpfer_t* 
     TEST_ANNAHME_IST_NICHT_NULL(anweisung, "Anweisung darf nicht NULL sein");
     Syn_Deklaration* deklaration = anweisung->deklaration.deklaration;
     Syn_Ausdruck* ausdruck = deklaration->deklaration->routine.ausdruck;
-    BIS_text_t n0 = *(BIS_text_t*)bis_feld_zgr_element(deklaration->deklaration->namen, 0);
+    BIS_text_t n0 = SynAusdr_Text((Syn_Ausdruck*)bis_feld_zgr_element(deklaration->deklaration->namen, 0)).wert;
     Syn_Deklaration* p0 = bis_feld_zgr_element(ausdruck->ausdruck->routine.parameter, 0);
     Syn_Deklaration* p1 = bis_feld_zgr_element(ausdruck->ausdruck->routine.parameter, 1);
     Syn_Deklaration* p2 = bis_feld_zgr_element(ausdruck->ausdruck->routine.parameter, 2);
-    BIS_text_t p0n0 = *(BIS_text_t*)bis_feld_zgr_element(p0->deklaration->namen, 0);
-    BIS_text_t p1n0 = *(BIS_text_t*)bis_feld_zgr_element(p1->deklaration->namen, 0);
-    BIS_text_t p2n0 = *(BIS_text_t*)bis_feld_zgr_element(p2->deklaration->namen, 0);
+    BIS_text_t p0n0 = SynAusdr_Text((Syn_Ausdruck*)bis_feld_zgr_element(p0->deklaration->namen, 0)).wert;
+    BIS_text_t p1n0 = SynAusdr_Text((Syn_Ausdruck*)bis_feld_zgr_element(p1->deklaration->namen, 0)).wert;
+    BIS_text_t p2n0 = SynAusdr_Text((Syn_Ausdruck*)bis_feld_zgr_element(p2->deklaration->namen, 0)).wert;
 
     TEST_ANNAHME_GL_G32(AST_KNOTEN_ANWEISUNG_DEKLARATION, knoten->art, FEHLER_FALSCHER_ANWEISUNGSTYP);
     TEST_ANNAHME_GL_G32(AST_KNOTEN_DEKLARATION_ROUTINE, deklaration->art, "Falscher Deklarationstyp");
@@ -681,7 +683,7 @@ syntax_prüfer_res_anweisung_prüfen(SPF_schöpfer_t* schöpfer, Syntax_Prüfer*
 Prüfung_Ergebnis
 syntax_prüfer_ausgabe_anweisung_prüfen(SPF_schöpfer_t* schöpfer, Syntax_Prüfer* prüfer)
 {
-    SYN_knoten_t* knoten = syntax_prüfer_anweisung_einlesen(schöpfer, bis_text("ausgabe 42"));
+    SYN_knoten_t* knoten = syntax_prüfer_anweisung_einlesen(schöpfer, bis_text("#ausgabe 42"));
     SYN_anweisung_t* anweisung = knoten->anweisung;
 
     TEST_ANNAHME_IST_NICHT_NULL(anweisung, "Anweisung darf nicht NULL sein");

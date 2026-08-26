@@ -18,10 +18,8 @@
 #include "spf/semantik.c"
 #include "spf/datentyp.c"
 #include "spf/symbol.c"
-#include "spf/sem_asb.c"
 #include "spf/zone.c"
 #include "spf/schöpfer.c"
-#include "spf/operand.c"
 
 #include "speicher_prüfungen.c"
 #include "text_prüfungen.c"
@@ -60,8 +58,11 @@ int main()
     Syntax_Prüfer syn_prüfer = syntax_prüfer();
     syntax_prüfer_alle_prüfungen_ausführen(&schöpfer, &syn_prüfer, stdout);
 
+    fprintf(stderr, "\n--- Vor Semantik Prüfungen ---\n");
     fprintf(stdout, "\n--- Semantik Prüfungen ---\n");
+    fflush(stdout);
     Semantik_Prüfer sem_prüfer = semantik_prüfer();
+    fprintf(stderr, "--- Prüfer erstellt ---\n");
     semantik_prüfer_alle_prüfungen_ausführen(&schöpfer, &sem_prüfer, stdout);
 
     return 0;
