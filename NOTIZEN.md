@@ -40,6 +40,16 @@ denn sonst würde hier der eingelesene ausdruck nicht mehr BEZEICHNER('a') sein,
 
 nun steht mir das zeichen nicht mehr für die bit-oder und logisches-oder operationen zur verfügung 😠
 
+deshalb habe ich die logischen verknüpfungen neu belegt:
+
+    ## logisches oder
+    a ∨ b
+
+    ## logisches und
+    a ∧ b
+
+die bit-operationen (bit-oder, bit-und) sind noch nicht belegt und bleiben zukünftiger arbeit vorbehalten.
+
 ## Beispiele
 
     ## dezimalzahl

@@ -3,7 +3,7 @@
 BIS_text_t
 bis_text(char *text)
 {
-    BIS_text_t erg = {};
+    BIS_text_t erg = {0};
 
     erg.daten = text;
     erg.größe = bis_text_größe(erg);

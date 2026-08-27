@@ -10,6 +10,9 @@ SSS verwendet eine einzigartige Satzzeichen-Logik die sich von allen gängigen P
 - **`/` (Schrästrich)** greift auf Eigenschaften zu. `vektor2/x` — nicht `vektor2.x`.
 - **`:` (Doppelpunkt)** ist Division. `10 : 3` — nicht `a: Typ`.
 - **`|` (Balken)** trennt Deklarationen. `a | d32 = 10,5.` — nicht `a | b`.
+- **`∨` (logisches Oder)** verknüpft boolesche Werte. `a ∨ b` — nicht `a | b`.
+- **`∧` (logisches Und)** verknüpft boolesche Werte. `a ∧ b` — nicht `a & b`.
+- **`¬` (logisches Nicht)** negiert boolesche Ausdrücke `¬(a ∨ b)` nicht `!(a ∨ b)`
 
 ## Begründung
 

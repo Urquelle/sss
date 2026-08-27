@@ -23,7 +23,7 @@ _Avoid_: true, false, null, void
 ## Sprachdesign-Prinzipien
 
 **Satzzeichen-Logik**:
-Das Komma ist ausschließlich Dezimaltrennzeichen (nicht Argumenttrennzeichen). Der Punkt schließt Anweisungen ab (nicht Eigenschaftszugriff). Das Semikolon trennt Argumente (nicht Anweisungen). Der Schrägstrich greift auf Eigenschaften zu (nicht Pfad). Der Doppelpunkt ist Division (nicht Typtrennzeichen). Der Balken trennt Deklarationen (nicht Oder-Operator).
+Das Komma ist ausschließlich Dezimaltrennzeichen (nicht Argumenttrennzeichen). Der Punkt schließt Anweisungen ab (nicht Eigenschaftszugriff). Das Semikolon trennt Argumente (nicht Anweisungen). Der Schrägstrich greift auf Eigenschaften zu (nicht Pfad). Der Doppelpunkt ist Division (nicht Typtrennzeichen). Der Balken trennt Deklarationen (nicht Oder-Operator). Das logische Oder ist `∨` (nicht `|`), das logische Und ist `∧` (nicht `&`).
 
 ## Typsystem
 

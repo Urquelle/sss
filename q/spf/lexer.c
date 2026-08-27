@@ -159,7 +159,7 @@ spf_lexer_glied_einlesen(BIS_speicher_t* speicher, SPF_lexer_t* lexer, BIS_feld_
 
     else if (z.codepunkt == '!')
     {
-        spf_lexer_ausrufezeichen_einlesen(speicher, lexer, glieder, anfang);
+        spf_lexer_einfaches_glied_einlesen(speicher, lexer, glieder, SPF_GLIED_AUSRUFEZEICHEN, anfang);
     }
 
     else if (z.codepunkt == '%')
@@ -185,6 +185,21 @@ spf_lexer_glied_einlesen(BIS_speicher_t* speicher, SPF_lexer_t* lexer, BIS_feld_
     else if (z.codepunkt == '>')
     {
         spf_lexer_größerals_einlesen(speicher, lexer, glieder, anfang);
+    }
+
+    else if (z.codepunkt == L'∨')
+    {
+        spf_lexer_einfaches_glied_einlesen(speicher, lexer, glieder, SPF_GLIED_LODER, anfang);
+    }
+
+    else if (z.codepunkt == L'∧')
+    {
+        spf_lexer_einfaches_glied_einlesen(speicher, lexer, glieder, SPF_GLIED_LUND, anfang);
+    }
+
+    else if (z.codepunkt == L'¬')
+    {
+        spf_lexer_einfaches_glied_einlesen(speicher, lexer, glieder, SPF_GLIED_UNGLEICH, anfang);
     }
 
     // INFO: text
@@ -443,26 +458,6 @@ wiederholung:
     {
         SPF_spanne_t spanne = spf_spanne_zeichen(anfang, spf_lexer_nächstes_zeichen(lexer, -1));
         SPF_glied_t glied = spf_glied(speicher, SPF_GLIED_RAUTE, spanne);
-        bis_feld_zgr_hinzufügen(speicher, glieder, &glied);
-    }
-}
-
-void
-spf_lexer_ausrufezeichen_einlesen(BIS_speicher_t* speicher, SPF_lexer_t* lexer, BIS_Feld(SPF_glied_t)* glieder, SPF_zeichen_t anfang)
-{
-    SPF_zeichen_t z = spf_lexer_weiter(lexer, 1);
-
-    if (z.codepunkt == '=')
-    {
-        spf_lexer_weiter(lexer, 1);
-        SPF_spanne_t spanne = spf_spanne_zeichen(anfang, z);
-        SPF_glied_t glied = spf_glied(speicher, SPF_GLIED_UNGLEICH, spanne);
-        bis_feld_zgr_hinzufügen(speicher, glieder, &glied);
-    }
-    else
-    {
-        SPF_spanne_t spanne = spf_spanne_zeichen(anfang, spf_lexer_nächstes_zeichen(lexer, -1));
-        SPF_glied_t glied = spf_glied(speicher, SPF_GLIED_AUSRUFEZEICHEN, spanne);
         bis_feld_zgr_hinzufügen(speicher, glieder, &glied);
     }
 }

@@ -59,6 +59,23 @@ Farbe || option
 }
 ```
 
+## Operatoren
+```sss
+## arithmetik
+a + b - c * d : e % f.
+
+## vergleich
+a < b    a <= b    a > b    a >= b    a == b    a != b.
+
+## logik
+a ∨ b   ## logisches oder
+a ∧ b   ## logisches und
+!a      ## nicht
+
+## dezimaltrennzeichen (komma)
+3,14
+```
+
 ## Haupteinstiegspunkt
 ```sss
 Ausführen || (arg| []text) -> g32

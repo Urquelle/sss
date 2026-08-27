@@ -55,6 +55,10 @@ typedef struct SPF_glied_t     SPF_glied_t;
     X(SPF_GLIED_ZUWEISUNG_STERN,   53, "Zuweisung Stern") \
     X(SPF_GLIED_ZUWEISUNG_PISA,    54, "Zuweisung Pisa") \
     X(SPF_GLIED_ZUWEISUNG_PROZENT, 55, "Zuweisung Prozent") \
+    \
+    X(SPF_GLIED_LODER,             60, "Logisches Oder") \
+    X(SPF_GLIED_LUND,              61, "Logisches Und") \
+    \
     X(SPF_GLIED_ILLEGAL,           100, "Illegal")
 enum SPF_glied_art_e
 {

@@ -54,9 +54,9 @@ lexer_prüfer_einfache_glieder_prüfen(SPF_schöpfer_t* schöpfer, Lexer_Prüfer
     BIS_Feld(SPF_glied_t) erg = lexer_prüfer_lex(
         schöpfer,
         prüfer,
-        bis_text("@ . , : ; | ( ) [ ] { } + - * / # ! % & = < >"));
+        bis_text("@ . , : ; | ( ) [ ] { } + - * / # ! % & = < > ∨ ∧"));
 
-    TEST_ANNAHME_GL_G32(24, bis_feld_anzahl(erg), "Falsche Anzahl an Gliedern");
+    TEST_ANNAHME_GL_G32(26, bis_feld_anzahl(erg), "Falsche Anzahl an Gliedern");
     TEST_ANNAHME_GL_G32(SPF_GLIED_KLAMMERAFFE,    ERG(0)->art,  "Falsche Gliedart");
     TEST_ANNAHME_GL_G32(SPF_GLIED_PUNKT,          ERG(1)->art,  "Falsche Gliedart");
     TEST_ANNAHME_GL_G32(SPF_GLIED_KOMMA,          ERG(2)->art,  "Falsche Gliedart");
@@ -80,7 +80,9 @@ lexer_prüfer_einfache_glieder_prüfen(SPF_schöpfer_t* schöpfer, Lexer_Prüfer
     TEST_ANNAHME_GL_G32(SPF_GLIED_ZUWEISUNG,      ERG(20)->art, "Falsche Gliedart");
     TEST_ANNAHME_GL_G32(SPF_GLIED_KLEINER,        ERG(21)->art, "Falsche Gliedart");
     TEST_ANNAHME_GL_G32(SPF_GLIED_GRÖẞER,         ERG(22)->art, "Falsche Gliedart");
-    TEST_ANNAHME_GL_G32(SPF_GLIED_ENDE,           ERG(23)->art, "Falsche Gliedart");
+    TEST_ANNAHME_GL_G32(SPF_GLIED_LODER,          ERG(23)->art, "Falsche Gliedart");
+    TEST_ANNAHME_GL_G32(SPF_GLIED_LUND,           ERG(24)->art, "Falsche Gliedart");
+    TEST_ANNAHME_GL_G32(SPF_GLIED_ENDE,           ERG(25)->art, "Falsche Gliedart");
 
     lexer_prüfer_aufräumen(prüfer, &erg);
 
