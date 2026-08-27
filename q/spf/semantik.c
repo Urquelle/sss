@@ -13,6 +13,9 @@
 #include "spf/syntax.h"
 #include "spf/zone.h"
 
+#include <stdio.h>
+#include <stdlib.h>
+
 g32 global_semantik_markierung_index = 0;
 
 // INFO: pair<weiter_markierung, raus_markierung>
@@ -924,6 +927,9 @@ void sem_datentyp_abschließen(
     SEM_datentyp_t* datentyp,
     w32             basis_eines_zeigers)
 {
+    static int __tiefe = 0;
+    __tiefe++;
+    if (__tiefe > 200) { fprintf(stderr, "DEBUG-RECURSION-LOOP art=%d status=%d ist_abgeschlossen=%d\n", (int)datentyp->art, (int)datentyp->status, (int)datentyp->ist_abgeschlossen); abort(); }
     if (!datentyp) return;
     if (symbol && symbol->art == SYM_MODUL)
     {
@@ -958,6 +964,8 @@ void sem_datentyp_abschließen(
 
             /*default: assert(!"implementieren"); break;*/
     }
+
+    __tiefe--;
 }
 
 /* ausdruck analysieren {{{ */
@@ -969,6 +977,9 @@ sem_ausdruck_analysieren(
     SEM_datentyp_t* erwarteter_datentyp)
 {
     SYN_ausdruck_t* ausdruck = knoten->ausdruck;
+    static int __tiefe2 = 0;
+    __tiefe2++;
+    if (__tiefe2 > 200) { fprintf(stderr, "DEBUG-EXPR-LOOP art=%d\n", (int)knoten->art); abort(); }
     switch (knoten->art)
     {
         case AST_KNOTEN_AUSDRUCK_DEZIMALZAHL:
@@ -1471,6 +1482,8 @@ sem_ausdruck_analysieren(
             spf_diagnostik_melden_fehler_unbekannter_ausdruck(speicher, semantik->diagnostik, knoten->spanne, knoten);
         } break;
     }
+
+    __tiefe2--;
 }
 /* }}} */
 /* anweisung analysieren {{{ */
@@ -1482,6 +1495,9 @@ w32 sem_anweisung_analysieren(
 {
     w32              erg       = false;
     SYN_anweisung_t* anweisung = knoten->anweisung;
+    static int __tiefe3 = 0;
+    __tiefe3++;
+    if (__tiefe3 > 200) { fprintf(stderr, "DEBUG-ANW-LOOP art=%d\n", (int)knoten->art); abort(); }
 
     switch (knoten->art)
     {
