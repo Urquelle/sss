@@ -16,11 +16,6 @@
 #include <stdio.h>
 #include <stdlib.h>
 
-g32 global_semantik_markierung_index = 0;
-
-// INFO: pair<weiter_markierung, raus_markierung>
-BIS_stapel_t global_markierungen;
-
 #define SSS_HAUPTMETHODE "Ausführen"
 
 SEM_t*
@@ -45,6 +40,8 @@ void sem_init(
     semantik->diagnostik = spf_diagnostik(speicher);
     semantik->schablonen = bis_feld_zgr(speicher, sizeof(SYN_knoten_t));
     semantik->hauptmethode = NULL;
+    semantik->markierung_index = 0;
+    semantik->markierungen = bis_stapel(speicher, sizeof(BIS_paar_text_t));
 }
 
 void
@@ -1534,8 +1531,8 @@ w32 sem_anweisung_analysieren(
 
         case AST_KNOTEN_ANWEISUNG_SOLANGE:
         {
-            BIS_text_t weiter_markierung = sem_markierung_neu(speicher, bis_text("weiter"));
-            BIS_text_t raus_markierung = sem_markierung_neu(speicher, bis_text("raus"));
+            BIS_text_t weiter_markierung = sem_markierung_neu(speicher, semantik, bis_text("weiter"));
+            BIS_text_t raus_markierung = sem_markierung_neu(speicher, semantik, bis_text("raus"));
 
             sem_ausdruck_analysieren(speicher, semantik, anweisung->solange.bedingung, Datentyp_Bool);
 
@@ -1543,9 +1540,9 @@ w32 sem_anweisung_analysieren(
             sem_zone_betreten(speicher, semantik, solange_zone);
             {
                 BIS_paar_text_t paar = bis_paar_text(weiter_markierung, raus_markierung);
-                bis_stapel_rein(speicher, &global_markierungen, &paar);
+                bis_stapel_rein(speicher, &semantik->markierungen, &paar);
                 erg = sem_anweisung_analysieren(speicher, semantik, anweisung->solange.rumpf, ziel_typ) && erg;
-                bis_stapel_raus(&global_markierungen);
+                bis_stapel_raus(&semantik->markierungen);
             }
             sem_zone_verlassen(semantik);
         } break;
@@ -1554,8 +1551,8 @@ w32 sem_anweisung_analysieren(
         {
             SEM_symbol_t* für_index_symbol = NULL;
 
-            BIS_text_t weiter_markierung = sem_markierung_neu(speicher, bis_text("weiter"));
-            BIS_text_t raus_markierung = sem_markierung_neu(speicher, bis_text("raus"));
+            BIS_text_t weiter_markierung = sem_markierung_neu(speicher, semantik, bis_text("weiter"));
+            BIS_text_t raus_markierung = sem_markierung_neu(speicher, semantik, bis_text("raus"));
 
             sem_zone_betreten(speicher, semantik, spf_sem_zone(speicher, bis_text("für"), semantik->zone));
             {
@@ -1602,16 +1599,16 @@ w32 sem_anweisung_analysieren(
 
                 sem_ausdruck_analysieren(speicher, semantik, anweisung->für.bedingung, Datentyp_Bool);
                 BIS_paar_text_t paar = bis_paar_text(weiter_markierung, raus_markierung);
-                bis_stapel_rein(speicher, &global_markierungen, &paar);
+                bis_stapel_rein(speicher, &semantik->markierungen, &paar);
                 erg = sem_anweisung_analysieren(speicher, semantik, anweisung->für.rumpf, ziel_typ) && erg;
-                bis_stapel_raus(&global_markierungen);
+                bis_stapel_raus(&semantik->markierungen);
             }
             sem_zone_verlassen(semantik);
         } break;
 
         case AST_KNOTEN_ANWEISUNG_WEITER:
         {
-            if (global_markierungen.anzahl_elemente == 0)
+            if (semantik->markierungen.anzahl_elemente == 0)
             {
                 spf_diagnostik_melden_fehler_ungültiger_bereich_anweisung(
                     speicher,
@@ -1620,13 +1617,13 @@ w32 sem_anweisung_analysieren(
                 return false;
             }
 
-            BIS_paar_text_t markierungen = *(BIS_paar_text_t*) bis_stapel_raus(&global_markierungen);
+            BIS_paar_text_t markierungen = *(BIS_paar_text_t*) bis_stapel_raus(&semantik->markierungen);
             BIS_text_t weiter_markierung = markierungen.eins;
         } break;
 
         case AST_KNOTEN_ANWEISUNG_RAUS:
         {
-            if (global_markierungen.anzahl_elemente == 0)
+            if (semantik->markierungen.anzahl_elemente == 0)
             {
                 spf_diagnostik_melden_fehler_ungültiger_bereich_anweisung(
                     speicher,
@@ -1635,7 +1632,7 @@ w32 sem_anweisung_analysieren(
                 return false;
             }
 
-            BIS_paar_text_t markierungen = *(BIS_paar_text_t*) bis_stapel_schauen(&global_markierungen);
+            BIS_paar_text_t markierungen = *(BIS_paar_text_t*) bis_stapel_schauen(&semantik->markierungen);
             BIS_text_t raus_markierung = markierungen.zwei;
         } break;
 
@@ -1911,10 +1908,10 @@ void sem_system_zone_init(BIS_speicher_t* speicher, SEM_zone_t* zone)
 }
 
 BIS_text_t
-sem_markierung_neu(BIS_speicher_t* speicher, BIS_text_t markierung)
+sem_markierung_neu(BIS_speicher_t* speicher, SEM_t* semantik, BIS_text_t markierung)
 {
     char erg[1024];
-    g32 länge = sprintf(erg, "%s_%d", markierung.daten, global_semantik_markierung_index++);
+    g32 länge = sprintf(erg, "%s_%d", markierung.daten, semantik->markierung_index++);
 
     char* daten = speicher->Anfordern(speicher, länge + 1);
     bis_speicher_kopieren(daten, erg, länge + 1);

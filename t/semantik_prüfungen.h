@@ -83,5 +83,6 @@ Prüfung_Ergebnis semantik_prüfer_markierungen_speicher_prüfen(SPF_schöpfer_t
 Prüfung_Ergebnis semantik_prüfer_für_ohne_index_prüfen(SPF_schöpfer_t* schöpfer, Semantik_Prüfer* prüfer);
 Prüfung_Ergebnis semantik_prüfer_schablonen_kreislauf_fehler_prüfen(SPF_schöpfer_t* schöpfer, Semantik_Prüfer* prüfer);
 Prüfung_Ergebnis semantik_prüfer_kompositum_doppelte_eigenschaft_fehler_prüfen(SPF_schöpfer_t* schöpfer, Semantik_Prüfer* prüfer);
+Prüfung_Ergebnis semantik_prüfer_instanzen_kein_gemeinsames_state_prüfen(SPF_schöpfer_t* schöpfer, Semantik_Prüfer* prüfer);
 
 #endif

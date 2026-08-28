@@ -122,6 +122,7 @@ semantik_prüfer_alle_prüfungen_ausführen(SPF_schöpfer_t* schöpfer, Semantik
     semantik_prüfer_prüfung_ausführen(schöpfer, prüfer, bis_text("Für ohne Index"), semantik_prüfer_für_ohne_index_prüfen, ausgabe);
     semantik_prüfer_prüfung_ausführen(schöpfer, prüfer, bis_text("Schablonen Kreislauf Fehler"), semantik_prüfer_schablonen_kreislauf_fehler_prüfen, ausgabe);
     semantik_prüfer_prüfung_ausführen(schöpfer, prüfer, bis_text("Kompositum doppelte Eigenschaft Fehler"), semantik_prüfer_kompositum_doppelte_eigenschaft_fehler_prüfen, ausgabe);
+    semantik_prüfer_prüfung_ausführen(schöpfer, prüfer, bis_text("Instanzen kein gemeinsames State"), semantik_prüfer_instanzen_kein_gemeinsames_state_prüfen, ausgabe);
 }
 
 Prüfung_Ergebnis
@@ -706,8 +707,10 @@ semantik_prüfer_vor_verwendung_nicht_deklariert_fehler_prüfen(SPF_schöpfer_t*
 Prüfung_Ergebnis
 semantik_prüfer_markierungen_speicher_prüfen(SPF_schöpfer_t* schöpfer, Semantik_Prüfer* prüfer)
 {
-    BIS_text_t weiter = sem_markierung_neu(schöpfer->fspeicher, bis_text("weiter"));
-    BIS_text_t raus = sem_markierung_neu(schöpfer->fspeicher, bis_text("raus"));
+    SEM_t* semantik = sem_neu(schöpfer->fspeicher, NULL, NULL, NULL);
+
+    BIS_text_t weiter = sem_markierung_neu(schöpfer->fspeicher, semantik, bis_text("weiter"));
+    BIS_text_t raus = sem_markierung_neu(schöpfer->fspeicher, semantik, bis_text("raus"));
 
     TEST_ANNAHME_IST_NICHT_NULL(weiter.daten, "Markierung 'weiter' fehlt");
     TEST_ANNAHME_IST_NICHT_NULL(raus.daten, "Markierung 'raus' fehlt");
@@ -749,6 +752,35 @@ semantik_prüfer_kompositum_doppelte_eigenschaft_fehler_prüfen(SPF_schöpfer_t*
     SEM_t* sem_asb = semantik_prüfer_semantik_ausführen(schöpfer, asb, false);
     TEST_ANNAHME_IST_NICHT_NULL(sem_asb, "Kompositum mit doppelter Eigenschaft sollte Diagnose statt Absturz liefern");
     TEST_ANNAHME_GL_G32(1, spf_diagnostik_hat_meldung(*sem_asb->diagnostik, SPF_FEHLER_KENNUNG_EIGENSCHAFT_VORHANDEN), "Fehlende 'Eigenschaft vorhanden' Diagnose");
+
+    return prüfung_ergebnis_erfolg();
+}
+
+/* Regressionstest: zwei unabhängige Semantik-Instanzen teilen kein State (Ticket 04) {{{ */
+
+Prüfung_Ergebnis
+semantik_prüfer_instanzen_kein_gemeinsames_state_prüfen(SPF_schöpfer_t* schöpfer, Semantik_Prüfer* prüfer)
+{
+    SYN_asb_t asb_a = semantik_prüfer_asb_erstellen(schöpfer, bis_text("für i : 0..10 { raus. }"));
+    SEM_t* sem_a = semantik_prüfer_semantik_ausführen(schöpfer, asb_a, false);
+
+    SYN_asb_t asb_b = semantik_prüfer_asb_erstellen(schöpfer, bis_text("für i : 0..10 { raus. }"));
+    SEM_t* sem_b = semantik_prüfer_semantik_ausführen(schöpfer, asb_b, false);
+
+    TEST_ANNAHME_IST_NICHT_NULL(sem_a, "Erste Semantik-Instanz fehlt");
+    TEST_ANNAHME_IST_NICHT_NULL(sem_b, "Zweite Semantik-Instanz fehlt");
+
+    /* Ein 'für'-Rumpf erzeugt genau zwei Markierungen ('weiter' + 'raus').
+       Beide unabhängigen Instanzen müssen denselben Wert tragen; eine geteilte,
+       monoton wachsende Zählvariable würde der zweiten Instanz einen höheren
+       Wert hinterlassen. */
+    TEST_ANNAHME_GL_G32(2, sem_a->markierung_index, "Markierungs-Index der ersten Instanz unerwartet");
+    TEST_ANNAHME_GL_G32(2, sem_b->markierung_index, "Markierungs-Index der zweiten Instanz unerwartet");
+
+    /* Beide Markierungs-Stapel enden balanciert (leer) - kein State bleibt
+       zwischen Instanzen hängen. */
+    TEST_ANNAHME_GL_G32(0, sem_a->markierungen.anzahl_elemente, "Markierungs-Stapel der ersten Instanz nicht balanciert");
+    TEST_ANNAHME_GL_G32(0, sem_b->markierungen.anzahl_elemente, "Markierungs-Stapel der zweiten Instanz nicht balanciert");
 
     return prüfung_ergebnis_erfolg();
 }

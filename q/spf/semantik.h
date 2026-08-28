@@ -1,6 +1,7 @@
 #ifndef __SPF_SEMANTIK_H__
 #define __SPF_SEMANTIK_H__
 
+#include "bis/stapel.h"
 #include "spf/asb.h"
 #include "spf/diagnostik.h"
 #include "spf/datentyp.h"
@@ -19,11 +20,13 @@ struct SEM_t
     SYN_asb_t* asb;
     Syn_Deklaration* hauptmethode;
     BIS_Feld(Syn_Deklaration *) schablonen;
+    g32 markierung_index;
+    BIS_stapel_t markierungen;
 };
 
 SEM_t* sem_neu(BIS_speicher_t* speicher, SYN_asb_t* syn_asb, SEM_zone_t* system, SEM_zone_t* global);
 void sem_init(BIS_speicher_t* speicher, SEM_t* semantik, SYN_asb_t* asb, SEM_zone_t* system, SEM_zone_t* global);
-BIS_text_t sem_markierung_neu(BIS_speicher_t* speicher, BIS_text_t markierung);
+BIS_text_t sem_markierung_neu(BIS_speicher_t* speicher, SEM_t* semantik, BIS_text_t markierung);
 void sem_starten(SPF_schöpfer_t* schöpfer, SEM_t* semantik, w32 mit_hauptmethode);
 void sem_system_zone_init(BIS_speicher_t* speicher, SEM_zone_t* zone);
 
