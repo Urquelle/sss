@@ -79,5 +79,8 @@ Prüfung_Ergebnis semantik_prüfer_scope_variablen_bekannt_prüfen(SPF_schöpfer
 Prüfung_Ergebnis semantik_prüfer_scope_variablen_nicht_bekannt_ausserhalb_prüfen(SPF_schöpfer_t* schöpfer, Semantik_Prüfer* prüfer);
 Prüfung_Ergebnis semantik_prüfer_scope_innere_äussere_variablen_prüfen(SPF_schöpfer_t* schöpfer, Semantik_Prüfer* prüfer);
 Prüfung_Ergebnis semantik_prüfer_vor_verwendung_nicht_deklariert_fehler_prüfen(SPF_schöpfer_t* schöpfer, Semantik_Prüfer* prüfer);
+Prüfung_Ergebnis semantik_prüfer_markierungen_speicher_prüfen(SPF_schöpfer_t* schöpfer, Semantik_Prüfer* prüfer);
+Prüfung_Ergebnis semantik_prüfer_für_ohne_index_prüfen(SPF_schöpfer_t* schöpfer, Semantik_Prüfer* prüfer);
+Prüfung_Ergebnis semantik_prüfer_schablonen_kreislauf_fehler_prüfen(SPF_schöpfer_t* schöpfer, Semantik_Prüfer* prüfer);
 
 #endif

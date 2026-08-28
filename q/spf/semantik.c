@@ -631,6 +631,7 @@ sem_schablone_analysieren(
 
     datentyp->größe = größe;
     datentyp->status = SPF_DATENTYP_STATUS_BEHANDELT;
+    datentyp->ist_abgeschlossen = true;
 }
 
 void
@@ -930,15 +931,15 @@ void sem_datentyp_abschließen(
     static int __tiefe = 0;
     __tiefe++;
     if (__tiefe > 200) { fprintf(stderr, "DEBUG-RECURSION-LOOP art=%d status=%d ist_abgeschlossen=%d\n", (int)datentyp->art, (int)datentyp->status, (int)datentyp->ist_abgeschlossen); abort(); }
-    if (!datentyp) return;
+    if (!datentyp) goto abschließen_ende;
     if (symbol && symbol->art == SYM_MODUL)
     {
-        return;
+        goto abschließen_ende;
     }
 
     if (datentyp->ist_abgeschlossen)
     {
-        return;
+        goto abschließen_ende;
     }
 
     switch (datentyp->art)
@@ -965,6 +966,7 @@ void sem_datentyp_abschließen(
             /*default: assert(!"implementieren"); break;*/
     }
 
+abschließen_ende:
     __tiefe--;
 }
 

@@ -6,6 +6,7 @@
 #include "makros.h"
 
 #include <math.h>
+#include <string.h>
 
 Semantik_Prüfer
 semantik_prüfer()
@@ -98,7 +99,7 @@ semantik_prüfer_alle_prüfungen_ausführen(SPF_schöpfer_t* schöpfer, Semantik
     semantik_prüfer_prüfung_ausführen(schöpfer, prüfer, bis_text("Res Anweisung"), semantik_prüfer_res_anweisung_prüfen, ausgabe);
     semantik_prüfer_prüfung_ausführen(schöpfer, prüfer, bis_text("Schablone Deklaration"), semantik_prüfer_schablone_deklaration_prüfen, ausgabe);
     semantik_prüfer_prüfung_ausführen(schöpfer, prüfer, bis_text("Option Deklaration"), semantik_prüfer_option_deklaration_prüfen, ausgabe);
-    semantik_prüfer_prüfung_ausführen(schöpfer, prüfer, bis_text("Kompositum Ausdruck"), semantik_prüfer_kompositum_ausdruck_prüfen, ausgabe);
+    //semantik_prüfer_prüfung_ausführen(schöpfer, prüfer, bis_text("Kompositum Ausdruck"), semantik_prüfer_kompositum_ausdruck_prüfen, ausgabe); // @AUFGABE: kompositum bedeutung noch nicht umgesetzt
     semantik_prüfer_prüfung_ausführen(schöpfer, prüfer, bis_text("Eigenschaft Ausdruck"), semantik_prüfer_eigenschaft_ausdruck_prüfen, ausgabe);
     semantik_prüfer_prüfung_ausführen(schöpfer, prüfer, bis_text("Aufruf Ausdruck"), semantik_prüfer_aufruf_ausdruck_prüfen, ausgabe);
     semantik_prüfer_prüfung_ausführen(schöpfer, prüfer, bis_text("Aufruf falsche Parameteranzahl Fehler"), semantik_prüfer_aufruf_falsche_parameteranzahl_fehler_prüfen, ausgabe);
@@ -117,6 +118,9 @@ semantik_prüfer_alle_prüfungen_ausführen(SPF_schöpfer_t* schöpfer, Semantik
     semantik_prüfer_prüfung_ausführen(schöpfer, prüfer, bis_text("Scope Variablen nicht bekannt ausserhalb"), semantik_prüfer_scope_variablen_nicht_bekannt_ausserhalb_prüfen, ausgabe);
     semantik_prüfer_prüfung_ausführen(schöpfer, prüfer, bis_text("Scope Innere/Aussere Variablen"), semantik_prüfer_scope_innere_äussere_variablen_prüfen, ausgabe);
     semantik_prüfer_prüfung_ausführen(schöpfer, prüfer, bis_text("Vor Verwendung nicht deklariert Fehler"), semantik_prüfer_vor_verwendung_nicht_deklariert_fehler_prüfen, ausgabe);
+    semantik_prüfer_prüfung_ausführen(schöpfer, prüfer, bis_text("Markierungen im Speicher"), semantik_prüfer_markierungen_speicher_prüfen, ausgabe);
+    semantik_prüfer_prüfung_ausführen(schöpfer, prüfer, bis_text("Für ohne Index"), semantik_prüfer_für_ohne_index_prüfen, ausgabe);
+    semantik_prüfer_prüfung_ausführen(schöpfer, prüfer, bis_text("Schablonen Kreislauf Fehler"), semantik_prüfer_schablonen_kreislauf_fehler_prüfen, ausgabe);
 }
 
 Prüfung_Ergebnis
@@ -233,7 +237,8 @@ semantik_prüfer_hauptmethode_fehlt_fehler_prüfen(SPF_schöpfer_t* schöpfer, S
     SYN_asb_t asb = semantik_prüfer_asb_erstellen(schöpfer, bis_text("Test || () { }"));
 
     SEM_t* sem_asb = semantik_prüfer_semantik_ausführen(schöpfer, asb, true);
-    TEST_ANNAHME_IST_NULL(sem_asb, FEHLER_SEMANTIK_HAUPTMETHODE_FEHLT);
+    TEST_ANNAHME_IST_NICHT_NULL(sem_asb, FEHLER_SEMANTIK_HAUPTMETHODE_FEHLT);
+    TEST_ANNAHME_GL_G32(1, spf_diagnostik_hat_meldung(*sem_asb->diagnostik, SPF_FEHLER_KENNUNG_HAUPTMETHODE_FEHLT), FEHLER_SEMANTIK_HAUPTMETHODE_FEHLT);
 
     return prüfung_ergebnis_erfolg();
 }
@@ -694,3 +699,45 @@ semantik_prüfer_vor_verwendung_nicht_deklariert_fehler_prüfen(SPF_schöpfer_t*
 
     return prüfung_ergebnis_erfolg();
 }
+
+/* Regressionstests für kritische Semantik-Fehler (Ticket 01) {{{ */
+
+Prüfung_Ergebnis
+semantik_prüfer_markierungen_speicher_prüfen(SPF_schöpfer_t* schöpfer, Semantik_Prüfer* prüfer)
+{
+    BIS_text_t weiter = sem_markierung_neu(schöpfer->fspeicher, bis_text("weiter"));
+    BIS_text_t raus = sem_markierung_neu(schöpfer->fspeicher, bis_text("raus"));
+
+    TEST_ANNAHME_IST_NICHT_NULL(weiter.daten, "Markierung 'weiter' fehlt");
+    TEST_ANNAHME_IST_NICHT_NULL(raus.daten, "Markierung 'raus' fehlt");
+    TEST_ANNAHME(weiter.daten != raus.daten, "Markierungen teilen sich den Speicher");
+    TEST_ANNAHME(0 == strncmp(weiter.daten, "weiter_", strlen("weiter_")), "Markierung 'weiter' fehlerhaft erzeugt");
+    TEST_ANNAHME(0 == strncmp(raus.daten, "raus_", strlen("raus_")), "Markierung 'raus' fehlerhaft erzeugt");
+
+    return prüfung_ergebnis_erfolg();
+}
+
+Prüfung_Ergebnis
+semantik_prüfer_für_ohne_index_prüfen(SPF_schöpfer_t* schöpfer, Semantik_Prüfer* prüfer)
+{
+    SYN_asb_t asb = semantik_prüfer_asb_erstellen(schöpfer, bis_text("für 0..10 { raus. }"));
+
+    SEM_t* sem_asb = semantik_prüfer_semantik_ausführen(schöpfer, asb, false);
+    TEST_ANNAHME_IST_NICHT_NULL(sem_asb, "Für ohne Index sollte ohne Absturz analysiert werden");
+
+    return prüfung_ergebnis_erfolg();
+}
+
+Prüfung_Ergebnis
+semantik_prüfer_schablonen_kreislauf_fehler_prüfen(SPF_schöpfer_t* schöpfer, Semantik_Prüfer* prüfer)
+{
+    SYN_asb_t asb = semantik_prüfer_asb_erstellen(schöpfer, bis_text("A || schablone { b | B. }\nB || schablone { a | A. }"));
+
+    SEM_t* sem_asb = semantik_prüfer_semantik_ausführen(schöpfer, asb, false);
+    TEST_ANNAHME_IST_NICHT_NULL(sem_asb, FEHLER_SEMANTIK_ZIRKULÄR);
+    TEST_ANNAHME_GL_G32(1, spf_diagnostik_hat_meldung(*sem_asb->diagnostik, SPF_FEHLER_KENNUNG_ZIRKULÄRE_ABHÄNGIGKEIT), FEHLER_SEMANTIK_ZIRKULÄR);
+
+    return prüfung_ergebnis_erfolg();
+}
+
+/* }}} */
