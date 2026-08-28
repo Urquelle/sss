@@ -57,16 +57,22 @@ semantik_prüfer_semantik_ausführen(SPF_schöpfer_t* schöpfer, SYN_asb_t asb, 
 void
 semantik_prüfer_prüfung_ausführen(SPF_schöpfer_t* schöpfer, Semantik_Prüfer* prüfer, BIS_text_t name, Semantik_Prüfung* prüfung, FILE* ausgabe)
 {
+    int ist_konsole = (ausgabe == stdout);
+
     prüfer->prüfungen_ausgeführt += 1;
     fprintf(ausgabe, "Prüfung läuft: %s ... ", name.daten);
     if (prüfung(schöpfer, prüfer).erfolg == SSS_ERFOLG)
     {
         prüfer->prüfungen_bestanden += 1;
-        fprintf(ausgabe, "ERFOLG\n");
+        fprintf(ausgabe, "%sERFOLG%s\n",
+                ist_konsole ? ANSI_GRÜN : "",
+                ist_konsole ? ANSI_RESET : "");
     }
     else
     {
-        fprintf(ausgabe, "FEHLSCHLAG\n");
+        fprintf(ausgabe, "%sFEHLSCHLAG%s\n",
+                ist_konsole ? ANSI_ROT : "",
+                ist_konsole ? ANSI_RESET : "");
     }
     fflush(ausgabe);
 }

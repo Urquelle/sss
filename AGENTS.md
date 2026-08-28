@@ -74,8 +74,9 @@ eine diagnose zurückgeben können ohne abzustürzen, da der compiler auch als l
 halte die README.md immer aktuell mit der aktuellen implementierung und beispielen
 
 ## speicher
-alle erstellfunktionen geben eine speicherid zurück und keinen zeiger. bevor man irgendwas mit einem objekt macht holt man sich über diese id
-den eigentlichen wert der variablen. es wird kein zeiger als parameter an eine funktion übergeben!
+alle erstellfunktionen geben einen zeiger zurück, kein speicher-id. die arena-allokation
+garantiert gültigkeit des zeigers solange die arena existiert. zeiger werden direkt als
+parameter an funktionen übergeben. bei `Zurücksetzen` werden alle zeiger ungültig.
 
 ## Agent skills
 

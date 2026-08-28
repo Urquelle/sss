@@ -3,6 +3,10 @@
 
 #include "bis/text.h"
 
+#define ANSI_GRÜN   "\x1b[32m"
+#define ANSI_ROT    "\x1b[31m"
+#define ANSI_RESET  "\x1b[0m"
+
 typedef struct Prüfung_Ergebnis Prüfung_Ergebnis;
 struct Prüfung_Ergebnis
 {

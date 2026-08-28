@@ -70,22 +70,8 @@ bis_speicher_arena_init(BIS_speicher_t* speicher, g64 merkmale)
     speicher->anfang = speicher->ende;
     speicher->anzahl_blöcke = 1;
     speicher->Anfordern = BIS_speicher_anfordern_arena;
-    speicher->AnfordernId = BIS_speicher_anfordern_id_arena;
     speicher->Freigeben = BIS_speicher_freigeben_arena;
     speicher->Zurücksetzen = BIS_speicher_zurücksetzen_arena;
-}
-
-BIS_SPEICHER_ANFORDERN_ID_FN(BIS_speicher_anfordern_id_arena)
-{
-    n64 block_index = speicher->anzahl_blöcke - 1;
-    n64 versatz = speicher->ende->verwendet;
-
-    // @ÜBERLEGUNG: vielleicht sollten wir auch den speicher auch
-    // zurückgeben?
-    void* s = speicher->Anfordern(speicher, größe);
-
-    n64 erg = (block_index << 32) | (versatz + 16);
-    return erg;
 }
 
 BIS_SPEICHER_ANFORDERN_FN(BIS_speicher_anfordern_arena)
@@ -113,37 +99,6 @@ BIS_SPEICHER_ZURÜCKSETZEN_FN(BIS_speicher_zurücksetzen_arena)
         block->verwendet = 0;
         block = block->vorgänger;
     }
-}
-
-BIS_SPEICHER_ZU_ID_FN(BIS_speicher_zu_id_arena)
-{
-    n64 block_index = id >> 32;
-    n64 versatz = id & 0xFFFFFFFF;
-
-    if (block_index >= speicher->anzahl_blöcke)
-    {
-        return NULL;
-    }
-
-    BIS_speicher_block_t* b = speicher->anfang;
-
-    for (n64 i = 0; i < block_index && b != NULL; i++)
-    {
-        b = b->nachfolger;
-    }
-
-    if (b == NULL)
-    {
-        return NULL;
-    }
-
-    if (versatz >= b->verfügbar)
-    {
-        return NULL;
-    }
-
-    void* erg = (char*)b->daten + versatz;
-    return erg;
 }
 
 void*
