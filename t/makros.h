@@ -7,6 +7,27 @@
 #define ANSI_ROT    "\x1b[31m"
 #define ANSI_RESET  "\x1b[0m"
 
+#define QS_AUSGABE(Ausdruck) \
+    do { \
+        int ist_konsole = (ausgabe == stdout);\
+        prüfer->prüfungen_ausgeführt += 1; \
+        fprintf(ausgabe, "Prüfung läuft: %s ... ", name.daten); \
+        if ((Ausdruck).erfolg == SSS_ERFOLG) \
+        { \
+            prüfer->prüfungen_bestanden += 1; \
+            fprintf(ausgabe, "%sERFOLG%s\n", \
+                    ist_konsole ? ANSI_GRÜN : "", \
+                    ist_konsole ? ANSI_RESET : ""); \
+        } \
+        else \
+        {\
+            fprintf(ausgabe, "%sFEHLSCHLAG%s\n", \
+                    ist_konsole ? ANSI_ROT : "", \
+                    ist_konsole ? ANSI_RESET : ""); \
+        }\
+        fflush(ausgabe); \
+    } while (0)
+
 typedef struct Prüfung_Ergebnis Prüfung_Ergebnis;
 struct Prüfung_Ergebnis
 {

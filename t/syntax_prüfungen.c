@@ -91,18 +91,7 @@ syntax_prüfer_glieder_aufräumen(BIS_Feld(SPF_glied_t)* glieder)
 void
 syntax_prüfer_prüfung_ausführen(SPF_schöpfer_t* schöpfer, Syntax_Prüfer* prüfer, BIS_text_t name, Syntax_Prüfung* prüfung, FILE* ausgabe)
 {
-    prüfer->prüfungen_ausgeführt += 1;
-    fprintf(ausgabe, "Prüfung läuft: %s ... ", name.daten);
-    if (prüfung(schöpfer, prüfer).erfolg == SSS_ERFOLG)
-    {
-        prüfer->prüfungen_bestanden += 1;
-        fprintf(ausgabe, "ERFOLG\n");
-    }
-    else
-    {
-        fprintf(ausgabe, "FEHLSCHLAG\n");
-    }
-    fflush(ausgabe);
+    QS_AUSGABE(prüfung(schöpfer, prüfer));
 }
 
 Prüfung_Ergebnis

@@ -33,19 +33,9 @@ lexer_prüfer_aufräumen(Lexer_Prüfer* lt, BIS_Feld(SPF_glied_t)* glieder)
 }
 
 void
-lexer_prüfer_ausführen(SPF_schöpfer_t* schöpfer, Lexer_Prüfer* lp, BIS_text_t name, Lexer_Prüfung* prüfung, FILE* ausgabe)
+lexer_prüfer_ausführen(SPF_schöpfer_t* schöpfer, Lexer_Prüfer* prüfer, BIS_text_t name, Lexer_Prüfung* prüfung, FILE* ausgabe)
 {
-    lp->prüfungen_ausgeführt += 1;
-    fprintf(ausgabe, "Prüfung läuft: %.*s ... ", (int)name.größe, name.daten);
-    if (prüfung(schöpfer, lp).erfolg == SSS_ERFOLG)
-    {
-        lp->prüfungen_bestanden += 1;
-        fprintf(ausgabe, "ERFOLG\n");
-    }
-    else
-    {
-        fprintf(ausgabe, "FEHLSCHLAG\n");
-    }
+    QS_AUSGABE(prüfung(schöpfer, prüfer));
 }
 
 Prüfung_Ergebnis

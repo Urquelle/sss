@@ -18,6 +18,6 @@ pushd %E%
 cls
 
 %CC% %CCFLAGS% %PP%\b\sss.c -o sss.exe %LDFLAGS%
-rem %CC% %CCFLAGS% %PP%\t\tests.c -o tests.exe %LDFLAGS%
+%CC% %CCFLAGS% %PP%\t\qs.c -o qs.exe %LDFLAGS%
 
 popd

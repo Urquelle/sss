@@ -31,17 +31,7 @@ feld_prüfer(void)
 void
 feld_prüfer_prüfung_ausführen(BIS_speicher_t* speicher, Feld_Prüfer* prüfer, BIS_text_t name, Feld_Prüfung* prüfung, FILE* ausgabe)
 {
-    prüfer->prüfungen_ausgeführt += 1;
-    fprintf(ausgabe, "Prüfung läuft: %.*s ... ", (int)name.größe, name.daten);
-    if (prüfung(speicher, prüfer).erfolg == SSS_ERFOLG)
-    {
-        prüfer->prüfungen_bestanden += 1;
-        fprintf(ausgabe, "ERFOLG\n");
-    }
-    else
-    {
-        fprintf(ausgabe, "FEHLSCHLAG\n");
-    }
+    QS_AUSGABE(prüfung(speicher, prüfer));
 }
 
 Prüfung_Ergebnis

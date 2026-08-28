@@ -14,18 +14,7 @@ text_prüfer(void)
 void
 text_prüfer_prüfung_ausführen(BIS_speicher_t* speicher, Text_Prüfer* prüfer, BIS_text_t name, Text_Prüfung* prüfung, FILE* ausgabe)
 {
-    prüfer->prüfungen_ausgeführt += 1;
-    fprintf(ausgabe, "Prüfung läuft: %s ... ", name.daten);
-
-    if (prüfung(speicher, prüfer).erfolg == SSS_ERFOLG)
-    {
-        prüfer->prüfungen_bestanden += 1;
-        fprintf(ausgabe, "ERFOLG\n");
-    }
-    else
-    {
-        fprintf(ausgabe, "FEHLSCHLAG\n");
-    }
+    QS_AUSGABE(prüfung(speicher, prüfer));
 }
 
 void
