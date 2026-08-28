@@ -75,12 +75,12 @@ int main (int argc, char *argv[])
             BIS_Feld(SPF_glied_t*) glieder = spf_lexer_starten(&schöpfer, lexer, 0);
 
             SPF_syntax_t* syntax = spf_syntax(&schöpfer, quelle, glieder);
-            SYN_asb_t asb = spf_syn_starten(syntax, 0);
+            SYN_asb_t* asb = spf_syn_starten(syntax, 0);
 
-            g32 anzahl_anweisungen = bis_feld_anzahl(asb.anweisungen);
+            g32 anzahl_anweisungen = bis_feld_anzahl(asb->anweisungen);
             for (g32 i = 0; i < anzahl_anweisungen; ++i)
             {
-                SYN_knoten_t* anweisung = bis_feld_zgr_element(asb.anweisungen, i);
+                SYN_knoten_t* anweisung = bis_feld_zgr_element(asb->anweisungen, i);
                 syn_anweisung_ausgeben(schöpfer.fspeicher, anweisung, 0, stdout);
             }
 
@@ -97,7 +97,7 @@ int main (int argc, char *argv[])
                 continue;
             }
 
-            SEM_t* semantik = sem_neu(schöpfer.fspeicher, &asb, system, global);
+            SEM_t* semantik = sem_neu(schöpfer.fspeicher, asb, system, global);
             sem_starten(&schöpfer, semantik, false);
 
             IR_transformator_t* trans = ir_transformator(schöpfer.fspeicher);
@@ -124,7 +124,7 @@ int main (int argc, char *argv[])
             exit(1);
         }
 
-        SYN_asb_t asb = {0};
+        SYN_asb_t* asb = NULL;
         g32 anzahl_meldungen = 0;
 
         SPF_lexer_t* lexer = spf_lexer(schöpfer.pspeicher, dateiname, datei.inhalt);
@@ -137,7 +137,7 @@ int main (int argc, char *argv[])
 
 #ifdef SSS_SYNTAX_ANALYSE
         fprintf(stdout, "Ausgabe des ASB:\n\n");
-        syn_asb_ausgeben(schöpfer.fspeicher, &asb, stdout);
+        syn_asb_ausgeben(schöpfer.fspeicher, asb, stdout);
         schöpfer.fspeicher->Zurücksetzen(schöpfer.fspeicher);
 #endif
         if (anzahl_meldungen > 0)
@@ -152,7 +152,7 @@ int main (int argc, char *argv[])
             exit(1);
         }
 
-        SEM_t* semantik = sem_neu(schöpfer.pspeicher, &asb, system, global);
+        SEM_t* semantik = sem_neu(schöpfer.pspeicher, asb, system, global);
         sem_system_zone_init(schöpfer.pspeicher, semantik->system);
         sem_starten(&schöpfer, semantik, true);
         anzahl_meldungen = bis_feld_anzahl(semantik->diagnostik->meldungen);

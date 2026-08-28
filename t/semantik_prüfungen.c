@@ -3,6 +3,7 @@
 #include "bis/feld.h"
 #include "spf/asb.h"
 #include "spf/zone.h"
+#include "spf/transformator.h"
 #include "makros.h"
 
 #include <math.h>
@@ -29,26 +30,26 @@ semantik_prüfer_lex(SPF_schöpfer_t* schöpfer, BIS_text_t eingabe)
     return erg;
 }
 
-SYN_asb_t
+SYN_asb_t*
 semantik_prüfer_asb_erstellen(SPF_schöpfer_t* schöpfer, BIS_text_t eingabe)
 {
     BIS_Feld(SPF_glied_t) glieder = semantik_prüfer_lex(schöpfer, eingabe);
 
     SPF_syntax_t* syntax = spf_syntax(schöpfer, bis_text("test.txt"), glieder);
-    SYN_asb_t erg = spf_syn_starten(syntax, 0);
+    SYN_asb_t* erg = spf_syn_starten(syntax, 0);
 
     return erg;
 }
 
 SEM_t*
-semantik_prüfer_semantik_ausführen(SPF_schöpfer_t* schöpfer, SYN_asb_t asb, bool mit_hauptmethode)
+semantik_prüfer_semantik_ausführen(SPF_schöpfer_t* schöpfer, SYN_asb_t* asb, bool mit_hauptmethode)
 {
     SEM_zone_t* system = spf_sem_zone(schöpfer->fspeicher, bis_text("system"), NULL);
     sem_system_zone_init(schöpfer->fspeicher, system);
 
     SEM_zone_t* global = spf_sem_zone(schöpfer->fspeicher, bis_text("global"), system);
 
-    SEM_t* semantik = sem_neu(schöpfer->fspeicher, &asb, system, global);
+    SEM_t* semantik = sem_neu(schöpfer->fspeicher, asb, system, global);
     sem_starten(schöpfer, semantik, mit_hauptmethode);
 
     return semantik;
@@ -129,12 +130,14 @@ semantik_prüfer_alle_prüfungen_ausführen(SPF_schöpfer_t* schöpfer, Semantik
     semantik_prüfer_prüfung_ausführen(schöpfer, prüfer, bis_text("Schablonen Kreislauf Fehler"), semantik_prüfer_schablonen_kreislauf_fehler_prüfen, ausgabe);
     semantik_prüfer_prüfung_ausführen(schöpfer, prüfer, bis_text("Kompositum doppelte Eigenschaft Fehler"), semantik_prüfer_kompositum_doppelte_eigenschaft_fehler_prüfen, ausgabe);
     semantik_prüfer_prüfung_ausführen(schöpfer, prüfer, bis_text("Instanzen kein gemeinsames State"), semantik_prüfer_instanzen_kein_gemeinsames_state_prüfen, ausgabe);
+    semantik_prüfer_prüfung_ausführen(schöpfer, prüfer, bis_text("ASB Zeiger nach Analyse gültig"), semantik_prüfer_asb_zeiger_nach_analyse_prüfen, ausgabe);
+    semantik_prüfer_prüfung_ausführen(schöpfer, prüfer, bis_text("Transformator ASB Zeiger gültig"), semantik_prüfer_transformator_asb_zeiger_prüfen, ausgabe);
 }
 
 Prüfung_Ergebnis
 semantik_prüfer_variable_deklaration_prüfen(SPF_schöpfer_t* schöpfer, Semantik_Prüfer* prüfer)
 {
-    SYN_asb_t asb = semantik_prüfer_asb_erstellen(schöpfer, bis_text("Zahl | g32 = 5."));
+    SYN_asb_t* asb = semantik_prüfer_asb_erstellen(schöpfer, bis_text("Zahl | g32 = 5."));
 
     SEM_t* sem_asb = semantik_prüfer_semantik_ausführen(schöpfer, asb, false);
     TEST_ANNAHME_IST_NICHT_NULL(sem_asb, FEHLER_SEMANTIK_VARIABLE_NICHT_GEFUNDEN);
@@ -150,7 +153,7 @@ semantik_prüfer_variable_deklaration_prüfen(SPF_schöpfer_t* schöpfer, Semant
 Prüfung_Ergebnis
 semantik_prüfer_variable_mit_initialisierung_prüfen(SPF_schöpfer_t* schöpfer, Semantik_Prüfer* prüfer)
 {
-    SYN_asb_t asb = semantik_prüfer_asb_erstellen(schöpfer, bis_text("Zahl | g32 = 10."));
+    SYN_asb_t* asb = semantik_prüfer_asb_erstellen(schöpfer, bis_text("Zahl | g32 = 10."));
 
     SEM_t* sem_asb = semantik_prüfer_semantik_ausführen(schöpfer, asb, false);
     TEST_ANNAHME_IST_NICHT_NULL(sem_asb, FEHLER_SEMANTIK_VARIABLE_NICHT_GEFUNDEN);
@@ -165,7 +168,7 @@ semantik_prüfer_variable_mit_initialisierung_prüfen(SPF_schöpfer_t* schöpfer
 Prüfung_Ergebnis
 semantik_prüfer_routine_deklaration_prüfen(SPF_schöpfer_t* schöpfer, Semantik_Prüfer* prüfer)
 {
-    SYN_asb_t asb = semantik_prüfer_asb_erstellen(schöpfer, bis_text("Routine || ()."));
+    SYN_asb_t* asb = semantik_prüfer_asb_erstellen(schöpfer, bis_text("Routine || ()."));
 
     SEM_t* sem_asb = semantik_prüfer_semantik_ausführen(schöpfer, asb, false);
     TEST_ANNAHME_IST_NICHT_NULL(sem_asb, FEHLER_SEMANTIK_ROUTINE_NICHT_GEFUNDEN);
@@ -181,7 +184,7 @@ semantik_prüfer_routine_deklaration_prüfen(SPF_schöpfer_t* schöpfer, Semanti
 Prüfung_Ergebnis
 semantik_prüfer_routine_mit_parameter_prüfen(SPF_schöpfer_t* schöpfer, Semantik_Prüfer* prüfer)
 {
-    SYN_asb_t asb = semantik_prüfer_asb_erstellen(schöpfer, bis_text("Test || (a | g32)."));
+    SYN_asb_t* asb = semantik_prüfer_asb_erstellen(schöpfer, bis_text("Test || (a | g32)."));
 
     SEM_t* sem_asb = semantik_prüfer_semantik_ausführen(schöpfer, asb, false);
     TEST_ANNAHME_IST_NICHT_NULL(sem_asb, FEHLER_SEMANTIK_ROUTINE_NICHT_GEFUNDEN);
@@ -196,7 +199,7 @@ semantik_prüfer_routine_mit_parameter_prüfen(SPF_schöpfer_t* schöpfer, Seman
 Prüfung_Ergebnis
 semantik_prüfer_routine_mit_rückgabe_prüfen(SPF_schöpfer_t* schöpfer, Semantik_Prüfer* prüfer)
 {
-    SYN_asb_t asb = semantik_prüfer_asb_erstellen(schöpfer, bis_text("Test || () -> g32."));
+    SYN_asb_t* asb = semantik_prüfer_asb_erstellen(schöpfer, bis_text("Test || () -> g32."));
 
     SEM_t* sem_asb = semantik_prüfer_semantik_ausführen(schöpfer, asb, false);
     TEST_ANNAHME_IST_NICHT_NULL(sem_asb, FEHLER_SEMANTIK_ROUTINE_NICHT_GEFUNDEN);
@@ -211,7 +214,7 @@ semantik_prüfer_routine_mit_rückgabe_prüfen(SPF_schöpfer_t* schöpfer, Seman
 Prüfung_Ergebnis
 semantik_prüfer_routine_mit_rumpf_prüfen(SPF_schöpfer_t* schöpfer, Semantik_Prüfer* prüfer)
 {
-    SYN_asb_t asb = semantik_prüfer_asb_erstellen(schöpfer, bis_text("Test || () -> g32 { res 18. }"));
+    SYN_asb_t* asb = semantik_prüfer_asb_erstellen(schöpfer, bis_text("Test || () -> g32 { res 18. }"));
 
     SEM_t* sem_asb = semantik_prüfer_semantik_ausführen(schöpfer, asb, false);
     TEST_ANNAHME_IST_NICHT_NULL(sem_asb, FEHLER_SEMANTIK_ROUTINE_NICHT_GEFUNDEN);
@@ -226,7 +229,7 @@ semantik_prüfer_routine_mit_rumpf_prüfen(SPF_schöpfer_t* schöpfer, Semantik_
 Prüfung_Ergebnis
 semantik_prüfer_hauptmethode_vorhanden_prüfen(SPF_schöpfer_t* schöpfer, Semantik_Prüfer* prüfer)
 {
-    SYN_asb_t asb = semantik_prüfer_asb_erstellen(schöpfer, bis_text("Ausführen || () -> g32 { res 1. }"));
+    SYN_asb_t* asb = semantik_prüfer_asb_erstellen(schöpfer, bis_text("Ausführen || () -> g32 { res 1. }"));
 
     SEM_t* sem_asb = semantik_prüfer_semantik_ausführen(schöpfer, asb, true);
     TEST_ANNAHME_IST_NICHT_NULL(sem_asb, "Semantik fehlgeschlagen");
@@ -242,7 +245,7 @@ semantik_prüfer_hauptmethode_vorhanden_prüfen(SPF_schöpfer_t* schöpfer, Sema
 Prüfung_Ergebnis
 semantik_prüfer_hauptmethode_fehlt_fehler_prüfen(SPF_schöpfer_t* schöpfer, Semantik_Prüfer* prüfer)
 {
-    SYN_asb_t asb = semantik_prüfer_asb_erstellen(schöpfer, bis_text("Test || () { }"));
+    SYN_asb_t* asb = semantik_prüfer_asb_erstellen(schöpfer, bis_text("Test || () { }"));
 
     SEM_t* sem_asb = semantik_prüfer_semantik_ausführen(schöpfer, asb, true);
     TEST_ANNAHME_IST_NICHT_NULL(sem_asb, FEHLER_SEMANTIK_HAUPTMETHODE_FEHLT);
@@ -254,7 +257,7 @@ semantik_prüfer_hauptmethode_fehlt_fehler_prüfen(SPF_schöpfer_t* schöpfer, S
 Prüfung_Ergebnis
 semantik_prüfer_ganzzahl_literal_prüfen(SPF_schöpfer_t* schöpfer, Semantik_Prüfer* prüfer)
 {
-    SYN_asb_t asb = semantik_prüfer_asb_erstellen(schöpfer, bis_text("x | g32 = 21."));
+    SYN_asb_t* asb = semantik_prüfer_asb_erstellen(schöpfer, bis_text("x | g32 = 21."));
 
     SEM_t* sem_asb = semantik_prüfer_semantik_ausführen(schöpfer, asb, false);
     TEST_ANNAHME_IST_NICHT_NULL(sem_asb, FEHLER_SEMANTIK_UNBEKANNTER_AUSDRUCK);
@@ -269,7 +272,7 @@ semantik_prüfer_ganzzahl_literal_prüfen(SPF_schöpfer_t* schöpfer, Semantik_P
 Prüfung_Ergebnis
 semantik_prüfer_dezimalzahl_literal_prüfen(SPF_schöpfer_t* schöpfer, Semantik_Prüfer* prüfer)
 {
-    SYN_asb_t asb = semantik_prüfer_asb_erstellen(schöpfer, bis_text("x | d32 = 3,14."));
+    SYN_asb_t* asb = semantik_prüfer_asb_erstellen(schöpfer, bis_text("x | d32 = 3,14."));
 
     SEM_t* sem_asb = semantik_prüfer_semantik_ausführen(schöpfer, asb, false);
     TEST_ANNAHME_IST_NICHT_NULL(sem_asb, FEHLER_SEMANTIK_UNBEKANNTER_AUSDRUCK);
@@ -280,7 +283,7 @@ semantik_prüfer_dezimalzahl_literal_prüfen(SPF_schöpfer_t* schöpfer, Semanti
 Prüfung_Ergebnis
 semantik_prüfer_text_literal_prüfen(SPF_schöpfer_t* schöpfer, Semantik_Prüfer* prüfer)
 {
-    SYN_asb_t asb = semantik_prüfer_asb_erstellen(schöpfer, bis_text("x | text = »Hallo«."));
+    SYN_asb_t* asb = semantik_prüfer_asb_erstellen(schöpfer, bis_text("x | text = »Hallo«."));
 
     SEM_t* sem_asb = semantik_prüfer_semantik_ausführen(schöpfer, asb, false);
     TEST_ANNAHME_IST_NICHT_NULL(sem_asb, FEHLER_SEMANTIK_UNBEKANNTER_AUSDRUCK);
@@ -295,7 +298,7 @@ semantik_prüfer_text_literal_prüfen(SPF_schöpfer_t* schöpfer, Semantik_Prüf
 Prüfung_Ergebnis
 semantik_prüfer_binär_addition_prüfen(SPF_schöpfer_t* schöpfer, Semantik_Prüfer* prüfer)
 {
-    SYN_asb_t asb = semantik_prüfer_asb_erstellen(schöpfer, bis_text("x | g32 = 1 + 2."));
+    SYN_asb_t* asb = semantik_prüfer_asb_erstellen(schöpfer, bis_text("x | g32 = 1 + 2."));
 
     SEM_t* sem_asb = semantik_prüfer_semantik_ausführen(schöpfer, asb, false);
     TEST_ANNAHME_IST_NICHT_NULL(sem_asb, FEHLER_SEMANTIK_UNBEKANNTER_AUSDRUCK);
@@ -306,7 +309,7 @@ semantik_prüfer_binär_addition_prüfen(SPF_schöpfer_t* schöpfer, Semantik_Pr
 Prüfung_Ergebnis
 semantik_prüfer_binär_subtraktion_prüfen(SPF_schöpfer_t* schöpfer, Semantik_Prüfer* prüfer)
 {
-    SYN_asb_t asb = semantik_prüfer_asb_erstellen(schöpfer, bis_text("x | g32 = 5 - 3."));
+    SYN_asb_t* asb = semantik_prüfer_asb_erstellen(schöpfer, bis_text("x | g32 = 5 - 3."));
 
     SEM_t* sem_asb = semantik_prüfer_semantik_ausführen(schöpfer, asb, false);
     TEST_ANNAHME_IST_NICHT_NULL(sem_asb, FEHLER_SEMANTIK_UNBEKANNTER_AUSDRUCK);
@@ -317,7 +320,7 @@ semantik_prüfer_binär_subtraktion_prüfen(SPF_schöpfer_t* schöpfer, Semantik
 Prüfung_Ergebnis
 semantik_prüfer_binär_multiplikation_prüfen(SPF_schöpfer_t* schöpfer, Semantik_Prüfer* prüfer)
 {
-    SYN_asb_t asb = semantik_prüfer_asb_erstellen(schöpfer, bis_text("x | g32 = 4 * 3."));
+    SYN_asb_t* asb = semantik_prüfer_asb_erstellen(schöpfer, bis_text("x | g32 = 4 * 3."));
 
     SEM_t* sem_asb = semantik_prüfer_semantik_ausführen(schöpfer, asb, false);
     TEST_ANNAHME_IST_NICHT_NULL(sem_asb, FEHLER_SEMANTIK_UNBEKANNTER_AUSDRUCK);
@@ -328,7 +331,7 @@ semantik_prüfer_binär_multiplikation_prüfen(SPF_schöpfer_t* schöpfer, Seman
 Prüfung_Ergebnis
 semantik_prüfer_binär_vergleich_prüfen(SPF_schöpfer_t* schöpfer, Semantik_Prüfer* prüfer)
 {
-    SYN_asb_t asb = semantik_prüfer_asb_erstellen(schöpfer, bis_text("x | bool = 5 < 3."));
+    SYN_asb_t* asb = semantik_prüfer_asb_erstellen(schöpfer, bis_text("x | bool = 5 < 3."));
 
     SEM_t* sem_asb = semantik_prüfer_semantik_ausführen(schöpfer, asb, false);
     TEST_ANNAHME_IST_NICHT_NULL(sem_asb, FEHLER_SEMANTIK_UNBEKANNTER_AUSDRUCK);
@@ -343,7 +346,7 @@ semantik_prüfer_binär_vergleich_prüfen(SPF_schöpfer_t* schöpfer, Semantik_P
 Prüfung_Ergebnis
 semantik_prüfer_unär_minus_prüfen(SPF_schöpfer_t* schöpfer, Semantik_Prüfer* prüfer)
 {
-    SYN_asb_t asb = semantik_prüfer_asb_erstellen(schöpfer, bis_text("x | g32 = -5."));
+    SYN_asb_t* asb = semantik_prüfer_asb_erstellen(schöpfer, bis_text("x | g32 = -5."));
 
     SEM_t* sem_asb = semantik_prüfer_semantik_ausführen(schöpfer, asb, false);
     TEST_ANNAHME_IST_NICHT_NULL(sem_asb, FEHLER_SEMANTIK_UNBEKANNTER_AUSDRUCK);
@@ -354,7 +357,7 @@ semantik_prüfer_unär_minus_prüfen(SPF_schöpfer_t* schöpfer, Semantik_Prüfe
 Prüfung_Ergebnis
 semantik_prüfer_unär_nicht_prüfen(SPF_schöpfer_t* schöpfer, Semantik_Prüfer* prüfer)
 {
-    SYN_asb_t asb = semantik_prüfer_asb_erstellen(schöpfer, bis_text("x | bool = !wahr."));
+    SYN_asb_t* asb = semantik_prüfer_asb_erstellen(schöpfer, bis_text("x | bool = !wahr."));
 
     SEM_t* sem_asb = semantik_prüfer_semantik_ausführen(schöpfer, asb, false);
     TEST_ANNAHME_IST_NICHT_NULL(sem_asb, FEHLER_SEMANTIK_UNBEKANNTER_AUSDRUCK);
@@ -365,7 +368,7 @@ semantik_prüfer_unär_nicht_prüfen(SPF_schöpfer_t* schöpfer, Semantik_Prüfe
 Prüfung_Ergebnis
 semantik_prüfer_zuweisung_prüfen(SPF_schöpfer_t* schöpfer, Semantik_Prüfer* prüfer)
 {
-    SYN_asb_t asb = semantik_prüfer_asb_erstellen(schöpfer, bis_text("x | g32 = 5.\nx = 10."));
+    SYN_asb_t* asb = semantik_prüfer_asb_erstellen(schöpfer, bis_text("x | g32 = 5.\nx = 10."));
 
     SEM_t* sem_asb = semantik_prüfer_semantik_ausführen(schöpfer, asb, false);
     TEST_ANNAHME_IST_NICHT_NULL(sem_asb, FEHLER_SEMANTIK_UNBEKANNTER_AUSDRUCK);
@@ -377,7 +380,7 @@ semantik_prüfer_zuweisung_prüfen(SPF_schöpfer_t* schöpfer, Semantik_Prüfer*
 Prüfung_Ergebnis
 semantik_prüfer_zuweisung_inkompatibel_fehler_prüfen(SPF_schöpfer_t* schöpfer, Semantik_Prüfer* prüfer)
 {
-    SYN_asb_t asb = semantik_prüfer_asb_erstellen(schöpfer, bis_text("x | g32.\nx = »Text«."));
+    SYN_asb_t* asb = semantik_prüfer_asb_erstellen(schöpfer, bis_text("x | g32.\nx = »Text«."));
 
     SEM_t* sem_asb = semantik_prüfer_semantik_ausführen(schöpfer, asb, false);
     TEST_ANNAHME_IST_NICHT_NULL(sem_asb, FEHLER_SEMANTIK_DATENTYP_INKOMPATIBEL);
@@ -389,7 +392,7 @@ semantik_prüfer_zuweisung_inkompatibel_fehler_prüfen(SPF_schöpfer_t* schöpfe
 Prüfung_Ergebnis
 semantik_prüfer_wenn_anweisung_prüfen(SPF_schöpfer_t* schöpfer, Semantik_Prüfer* prüfer)
 {
-    SYN_asb_t asb = semantik_prüfer_asb_erstellen(schöpfer, bis_text("wenn wahr { x = 1. }"));
+    SYN_asb_t* asb = semantik_prüfer_asb_erstellen(schöpfer, bis_text("wenn wahr { x = 1. }"));
 
     SEM_t* sem_asb = semantik_prüfer_semantik_ausführen(schöpfer, asb, false);
     TEST_ANNAHME_IST_NICHT_NULL(sem_asb, FEHLER_SEMANTIK_UNBEKANNTE_ANWEISUNG);
@@ -401,7 +404,7 @@ semantik_prüfer_wenn_anweisung_prüfen(SPF_schöpfer_t* schöpfer, Semantik_Pr�
 Prüfung_Ergebnis
 semantik_prüfer_solange_anweisung_prüfen(SPF_schöpfer_t* schöpfer, Semantik_Prüfer* prüfer)
 {
-    SYN_asb_t asb = semantik_prüfer_asb_erstellen(schöpfer, bis_text("solange wahr { raus. }"));
+    SYN_asb_t* asb = semantik_prüfer_asb_erstellen(schöpfer, bis_text("solange wahr { raus. }"));
 
     SEM_t* sem_asb = semantik_prüfer_semantik_ausführen(schöpfer, asb, false);
     TEST_ANNAHME_IST_NICHT_NULL(sem_asb, FEHLER_SEMANTIK_UNBEKANNTE_ANWEISUNG);
@@ -412,7 +415,7 @@ semantik_prüfer_solange_anweisung_prüfen(SPF_schöpfer_t* schöpfer, Semantik_
 Prüfung_Ergebnis
 semantik_prüfer_für_anweisung_prüfen(SPF_schöpfer_t* schöpfer, Semantik_Prüfer* prüfer)
 {
-    SYN_asb_t asb = semantik_prüfer_asb_erstellen(schöpfer, bis_text("für i : 0..10 { raus. }"));
+    SYN_asb_t* asb = semantik_prüfer_asb_erstellen(schöpfer, bis_text("für i : 0..10 { raus. }"));
 
     SEM_t* sem_asb = semantik_prüfer_semantik_ausführen(schöpfer, asb, false);
     TEST_ANNAHME_IST_NICHT_NULL(sem_asb, FEHLER_SEMANTIK_UNBEKANNTE_ANWEISUNG);
@@ -423,7 +426,7 @@ semantik_prüfer_für_anweisung_prüfen(SPF_schöpfer_t* schöpfer, Semantik_Pr�
 Prüfung_Ergebnis
 semantik_prüfer_res_anweisung_prüfen(SPF_schöpfer_t* schöpfer, Semantik_Prüfer* prüfer)
 {
-    SYN_asb_t asb = semantik_prüfer_asb_erstellen(schöpfer, bis_text("Test || () -> g32 { res 7. }"));
+    SYN_asb_t* asb = semantik_prüfer_asb_erstellen(schöpfer, bis_text("Test || () -> g32 { res 7. }"));
 
     SEM_t* sem_asb = semantik_prüfer_semantik_ausführen(schöpfer, asb, false);
     TEST_ANNAHME_IST_NICHT_NULL(sem_asb, FEHLER_SEMANTIK_UNBEKANNTE_ANWEISUNG);
@@ -438,7 +441,7 @@ semantik_prüfer_res_anweisung_prüfen(SPF_schöpfer_t* schöpfer, Semantik_Prü
 Prüfung_Ergebnis
 semantik_prüfer_schablone_deklaration_prüfen(SPF_schöpfer_t* schöpfer, Semantik_Prüfer* prüfer)
 {
-    SYN_asb_t asb = semantik_prüfer_asb_erstellen(schöpfer, bis_text("Punkt || schablone { x | g32. y | g32. }"));
+    SYN_asb_t* asb = semantik_prüfer_asb_erstellen(schöpfer, bis_text("Punkt || schablone { x | g32. y | g32. }"));
 
     SEM_t* sem_asb = semantik_prüfer_semantik_ausführen(schöpfer, asb, false);
     TEST_ANNAHME_IST_NICHT_NULL(sem_asb, FEHLER_SEMANTIK_UNBEKANNTER_AUSDRUCK);
@@ -455,7 +458,7 @@ semantik_prüfer_schablone_deklaration_prüfen(SPF_schöpfer_t* schöpfer, Seman
 Prüfung_Ergebnis
 semantik_prüfer_option_deklaration_prüfen(SPF_schöpfer_t* schöpfer, Semantik_Prüfer* prüfer)
 {
-    SYN_asb_t asb = semantik_prüfer_asb_erstellen(schöpfer, bis_text("Farbe || option { Rot. Grün. Blau. }"));
+    SYN_asb_t* asb = semantik_prüfer_asb_erstellen(schöpfer, bis_text("Farbe || option { Rot. Grün. Blau. }"));
 
     SEM_t* sem_asb = semantik_prüfer_semantik_ausführen(schöpfer, asb, false);
     TEST_ANNAHME_IST_NICHT_NULL(sem_asb, FEHLER_SEMANTIK_UNBEKANNTER_AUSDRUCK);
@@ -471,7 +474,7 @@ semantik_prüfer_option_deklaration_prüfen(SPF_schöpfer_t* schöpfer, Semantik
 Prüfung_Ergebnis
 semantik_prüfer_kompositum_ausdruck_prüfen(SPF_schöpfer_t* schöpfer, Semantik_Prüfer* prüfer)
 {
-    SYN_asb_t asb = semantik_prüfer_asb_erstellen(schöpfer, bis_text("Punkt || schablone { x | g32. y | g32. }\np = { 1; /x = 1; /y = 2; }<Punkt>."));
+    SYN_asb_t* asb = semantik_prüfer_asb_erstellen(schöpfer, bis_text("Punkt || schablone { x | g32. y | g32. }\np = { 1; /x = 1; /y = 2; }<Punkt>."));
 
     SEM_t* sem_asb = semantik_prüfer_semantik_ausführen(schöpfer, asb, false);
     TEST_ANNAHME_IST_NICHT_NULL(sem_asb, FEHLER_SEMANTIK_UNBEKANNTER_AUSDRUCK);
@@ -486,7 +489,7 @@ semantik_prüfer_kompositum_ausdruck_prüfen(SPF_schöpfer_t* schöpfer, Semanti
 Prüfung_Ergebnis
 semantik_prüfer_eigenschaft_ausdruck_prüfen(SPF_schöpfer_t* schöpfer, Semantik_Prüfer* prüfer)
 {
-    SYN_asb_t asb = semantik_prüfer_asb_erstellen(schöpfer, bis_text("Punkt || schablone { x | g32. y | g32. }\nresult = p/x."));
+    SYN_asb_t* asb = semantik_prüfer_asb_erstellen(schöpfer, bis_text("Punkt || schablone { x | g32. y | g32. }\nresult = p/x."));
 
     SEM_t* sem_asb = semantik_prüfer_semantik_ausführen(schöpfer, asb, false);
     TEST_ANNAHME_IST_NICHT_NULL(sem_asb, FEHLER_SEMANTIK_UNBEKANNTER_AUSDRUCK);
@@ -497,7 +500,7 @@ semantik_prüfer_eigenschaft_ausdruck_prüfen(SPF_schöpfer_t* schöpfer, Semant
 Prüfung_Ergebnis
 semantik_prüfer_aufruf_ausdruck_prüfen(SPF_schöpfer_t* schöpfer, Semantik_Prüfer* prüfer)
 {
-    SYN_asb_t asb = semantik_prüfer_asb_erstellen(schöpfer, bis_text("Add || (a | g32; b | g32) -> g32 { res a + b. }\nx = Add(1; 2)."));
+    SYN_asb_t* asb = semantik_prüfer_asb_erstellen(schöpfer, bis_text("Add || (a | g32; b | g32) -> g32 { res a + b. }\nx = Add(1; 2)."));
 
     SEM_t* sem_asb = semantik_prüfer_semantik_ausführen(schöpfer, asb, false);
     TEST_ANNAHME_IST_NICHT_NULL(sem_asb, FEHLER_SEMANTIK_UNBEKANNTER_AUSDRUCK);
@@ -508,7 +511,7 @@ semantik_prüfer_aufruf_ausdruck_prüfen(SPF_schöpfer_t* schöpfer, Semantik_Pr
 Prüfung_Ergebnis
 semantik_prüfer_aufruf_falsche_parameteranzahl_fehler_prüfen(SPF_schöpfer_t* schöpfer, Semantik_Prüfer* prüfer)
 {
-    SYN_asb_t asb = semantik_prüfer_asb_erstellen(schöpfer, bis_text("Add || (a | g32; b | g32) -> g32 { res a + b. }\nx = Add(1)."));
+    SYN_asb_t* asb = semantik_prüfer_asb_erstellen(schöpfer, bis_text("Add || (a | g32; b | g32) -> g32 { res a + b. }\nx = Add(1)."));
 
     SEM_t* sem_asb = semantik_prüfer_semantik_ausführen(schöpfer, asb, false);
     TEST_ANNAHME_IST_NICHT_NULL(sem_asb, "Falsche Parameteranzahl sollte erkannt werden");
@@ -519,7 +522,7 @@ semantik_prüfer_aufruf_falsche_parameteranzahl_fehler_prüfen(SPF_schöpfer_t* 
 Prüfung_Ergebnis
 semantik_prüfer_index_ausdruck_prüfen(SPF_schöpfer_t* schöpfer, Semantik_Prüfer* prüfer)
 {
-    SYN_asb_t asb = semantik_prüfer_asb_erstellen(schöpfer, bis_text("x = feld[0]."));
+    SYN_asb_t* asb = semantik_prüfer_asb_erstellen(schöpfer, bis_text("x = feld[0]."));
 
     SEM_t* sem_asb = semantik_prüfer_semantik_ausführen(schöpfer, asb, false);
     TEST_ANNAHME_IST_NICHT_NULL(sem_asb, FEHLER_SEMANTIK_UNBEKANNTER_AUSDRUCK);
@@ -530,7 +533,7 @@ semantik_prüfer_index_ausdruck_prüfen(SPF_schöpfer_t* schöpfer, Semantik_Pr�
 Prüfung_Ergebnis
 semantik_prüfer_weiter_anweisung_prüfen(SPF_schöpfer_t* schöpfer, Semantik_Prüfer* prüfer)
 {
-    SYN_asb_t asb = semantik_prüfer_asb_erstellen(schöpfer, bis_text("solange wahr { weiter. }"));
+    SYN_asb_t* asb = semantik_prüfer_asb_erstellen(schöpfer, bis_text("solange wahr { weiter. }"));
 
     SEM_t* sem_asb = semantik_prüfer_semantik_ausführen(schöpfer, asb, false);
     TEST_ANNAHME_IST_NICHT_NULL(sem_asb, FEHLER_SEMANTIK_UNBEKANNTE_ANWEISUNG);
@@ -541,7 +544,7 @@ semantik_prüfer_weiter_anweisung_prüfen(SPF_schöpfer_t* schöpfer, Semantik_P
 Prüfung_Ergebnis
 semantik_prüfer_raus_anweisung_prüfen(SPF_schöpfer_t* schöpfer, Semantik_Prüfer* prüfer)
 {
-    SYN_asb_t asb = semantik_prüfer_asb_erstellen(schöpfer, bis_text("solange wahr { raus. }"));
+    SYN_asb_t* asb = semantik_prüfer_asb_erstellen(schöpfer, bis_text("solange wahr { raus. }"));
 
     SEM_t* sem_asb = semantik_prüfer_semantik_ausführen(schöpfer, asb, false);
     TEST_ANNAHME_IST_NICHT_NULL(sem_asb, FEHLER_SEMANTIK_UNBEKANNTE_ANWEISUNG);
@@ -553,7 +556,7 @@ Prüfung_Ergebnis
 semantik_prüfer_weiche_anweisung_prüfen(SPF_schöpfer_t* schöpfer, Semantik_Prüfer* prüfer)
 {
     // @AUFGABE: die musterausdrücke der weiche werden in der syntax einlesemethode noch nicht erkannt
-    SYN_asb_t asb = semantik_prüfer_asb_erstellen(schöpfer, bis_text("Farbe || option { Rot. Grün. Blau. }\nweiche f { Rot => x = 1. Grün => x = 2. Blau => x = 3. }"));
+    SYN_asb_t* asb = semantik_prüfer_asb_erstellen(schöpfer, bis_text("Farbe || option { Rot. Grün. Blau. }\nweiche f { Rot => x = 1. Grün => x = 2. Blau => x = 3. }"));
 
     SEM_t* sem_asb = semantik_prüfer_semantik_ausführen(schöpfer, asb, false);
     TEST_ANNAHME_IST_NICHT_NULL(sem_asb, FEHLER_SEMANTIK_UNBEKANNTE_ANWEISUNG);
@@ -564,7 +567,7 @@ semantik_prüfer_weiche_anweisung_prüfen(SPF_schöpfer_t* schöpfer, Semantik_P
 Prüfung_Ergebnis
 semantik_prüfer_res_falscher_rückgabetyp_fehler_prüfen(SPF_schöpfer_t* schöpfer, Semantik_Prüfer* prüfer)
 {
-    SYN_asb_t asb = semantik_prüfer_asb_erstellen(schöpfer, bis_text("Test || () -> g32 { res »Text«. }"));
+    SYN_asb_t* asb = semantik_prüfer_asb_erstellen(schöpfer, bis_text("Test || () -> g32 { res »Text«. }"));
 
     SEM_t* sem_asb = semantik_prüfer_semantik_ausführen(schöpfer, asb, false);
     TEST_ANNAHME_IST_NICHT_NULL(sem_asb, FEHLER_SEMANTIK_DATENTYP_INKOMPATIBEL);
@@ -575,7 +578,7 @@ semantik_prüfer_res_falscher_rückgabetyp_fehler_prüfen(SPF_schöpfer_t* schö
 Prüfung_Ergebnis
 semantik_prüfer_block_anweisung_prüfen(SPF_schöpfer_t* schöpfer, Semantik_Prüfer* prüfer)
 {
-    SYN_asb_t asb = semantik_prüfer_asb_erstellen(schöpfer, bis_text("Test || () { x = 1. y = 2. }"));
+    SYN_asb_t* asb = semantik_prüfer_asb_erstellen(schöpfer, bis_text("Test || () { x = 1. y = 2. }"));
 
     SEM_t* sem_asb = semantik_prüfer_semantik_ausführen(schöpfer, asb, false);
     TEST_ANNAHME_IST_NICHT_NULL(sem_asb, FEHLER_SEMANTIK_UNBEKANNTE_ANWEISUNG);
@@ -586,7 +589,7 @@ semantik_prüfer_block_anweisung_prüfen(SPF_schöpfer_t* schöpfer, Semantik_Pr
 Prüfung_Ergebnis
 semantik_prüfer_zeiger_spezifizierung_prüfen(SPF_schöpfer_t* schöpfer, Semantik_Prüfer* prüfer)
 {
-    SYN_asb_t asb = semantik_prüfer_asb_erstellen(schöpfer, bis_text("Zeiger | *g32."));
+    SYN_asb_t* asb = semantik_prüfer_asb_erstellen(schöpfer, bis_text("Zeiger | *g32."));
 
     SEM_t* sem_asb = semantik_prüfer_semantik_ausführen(schöpfer, asb, false);
     TEST_ANNAHME_IST_NICHT_NULL(sem_asb, FEHLER_SEMANTIK_UNBEKANNTER_AUSDRUCK);
@@ -601,7 +604,7 @@ semantik_prüfer_zeiger_spezifizierung_prüfen(SPF_schöpfer_t* schöpfer, Seman
 Prüfung_Ergebnis
 semantik_prüfer_feld_spezifizierung_prüfen(SPF_schöpfer_t* schöpfer, Semantik_Prüfer* prüfer)
 {
-    SYN_asb_t asb = semantik_prüfer_asb_erstellen(schöpfer, bis_text("Feld | [10]g32."));
+    SYN_asb_t* asb = semantik_prüfer_asb_erstellen(schöpfer, bis_text("Feld | [10]g32."));
 
     SEM_t* sem_asb = semantik_prüfer_semantik_ausführen(schöpfer, asb, false);
     TEST_ANNAHME_IST_NICHT_NULL(sem_asb, FEHLER_SEMANTIK_UNBEKANNTER_AUSDRUCK);
@@ -616,7 +619,7 @@ semantik_prüfer_feld_spezifizierung_prüfen(SPF_schöpfer_t* schöpfer, Semanti
 Prüfung_Ergebnis
 semantik_prüfer_routine_spezifizierung_prüfen(SPF_schöpfer_t* schöpfer, Semantik_Prüfer* prüfer)
 {
-    SYN_asb_t asb = semantik_prüfer_asb_erstellen(schöpfer, bis_text("Callback | (g32) -> g32."));
+    SYN_asb_t* asb = semantik_prüfer_asb_erstellen(schöpfer, bis_text("Callback | (g32) -> g32."));
 
     SEM_t* sem_asb = semantik_prüfer_semantik_ausführen(schöpfer, asb, false);
     TEST_ANNAHME_IST_NICHT_NULL(sem_asb, FEHLER_SEMANTIK_UNBEKANNTER_AUSDRUCK);
@@ -631,7 +634,7 @@ semantik_prüfer_routine_spezifizierung_prüfen(SPF_schöpfer_t* schöpfer, Sema
 Prüfung_Ergebnis
 semantik_prüfer_bekannter_datentyp_prüfen(SPF_schöpfer_t* schöpfer, Semantik_Prüfer* prüfer)
 {
-    SYN_asb_t asb = semantik_prüfer_asb_erstellen(schöpfer, bis_text("Zeichen | g32."));
+    SYN_asb_t* asb = semantik_prüfer_asb_erstellen(schöpfer, bis_text("Zeichen | g32."));
 
     SEM_t* sem_asb = semantik_prüfer_semantik_ausführen(schöpfer, asb, false);
     TEST_ANNAHME_IST_NICHT_NULL(sem_asb, FEHLER_SEMANTIK_UNBEKANNTER_AUSDRUCK);
@@ -646,7 +649,7 @@ semantik_prüfer_bekannter_datentyp_prüfen(SPF_schöpfer_t* schöpfer, Semantik
 Prüfung_Ergebnis
 semantik_prüfer_unbekannter_datentyp_fehler_prüfen(SPF_schöpfer_t* schöpfer, Semantik_Prüfer* prüfer)
 {
-    SYN_asb_t asb = semantik_prüfer_asb_erstellen(schöpfer, bis_text("Variable | UnbekannterTyp."));
+    SYN_asb_t* asb = semantik_prüfer_asb_erstellen(schöpfer, bis_text("Variable | UnbekannterTyp."));
 
     SEM_t* sem_asb = semantik_prüfer_semantik_ausführen(schöpfer, asb, false);
     TEST_ANNAHME_IST_NICHT_NULL(sem_asb, "Unbekannter Datentyp sollte Fehler erzeugen");
@@ -657,7 +660,7 @@ semantik_prüfer_unbekannter_datentyp_fehler_prüfen(SPF_schöpfer_t* schöpfer,
 Prüfung_Ergebnis
 semantik_prüfer_scope_variablen_bekannt_prüfen(SPF_schöpfer_t* schöpfer, Semantik_Prüfer* prüfer)
 {
-    SYN_asb_t asb = semantik_prüfer_asb_erstellen(schöpfer, bis_text("a | g32 = 5.\nb | g32 = a + 1."));
+    SYN_asb_t* asb = semantik_prüfer_asb_erstellen(schöpfer, bis_text("a | g32 = 5.\nb | g32 = a + 1."));
 
     SEM_t* sem_asb = semantik_prüfer_semantik_ausführen(schöpfer, asb, false);
     TEST_ANNAHME_IST_NICHT_NULL(sem_asb, "Variable sollte im Scope bekannt sein");
@@ -674,7 +677,7 @@ semantik_prüfer_scope_variablen_bekannt_prüfen(SPF_schöpfer_t* schöpfer, Sem
 Prüfung_Ergebnis
 semantik_prüfer_scope_variablen_nicht_bekannt_ausserhalb_prüfen(SPF_schöpfer_t* schöpfer, Semantik_Prüfer* prüfer)
 {
-    SYN_asb_t asb = semantik_prüfer_asb_erstellen(schöpfer, bis_text("Test || () -> g32 { res x. }\nx | g32 = 5."));
+    SYN_asb_t* asb = semantik_prüfer_asb_erstellen(schöpfer, bis_text("Test || () -> g32 { res x. }\nx | g32 = 5."));
 
     SEM_t* sem_asb = semantik_prüfer_semantik_ausführen(schöpfer, asb, false);
     TEST_ANNAHME_IST_NICHT_NULL(sem_asb, "Routine mit Zugriff auf scopefremde Variable");
@@ -685,7 +688,7 @@ semantik_prüfer_scope_variablen_nicht_bekannt_ausserhalb_prüfen(SPF_schöpfer_
 Prüfung_Ergebnis
 semantik_prüfer_scope_innere_äussere_variablen_prüfen(SPF_schöpfer_t* schöpfer, Semantik_Prüfer* prüfer)
 {
-    SYN_asb_t asb = semantik_prüfer_asb_erstellen(schöpfer, bis_text("a | g32 = 1.\nTest || () { a = 2. inner_a | g32 = 3. }"));
+    SYN_asb_t* asb = semantik_prüfer_asb_erstellen(schöpfer, bis_text("a | g32 = 1.\nTest || () { a = 2. inner_a | g32 = 3. }"));
 
     SEM_t* sem_asb = semantik_prüfer_semantik_ausführen(schöpfer, asb, false);
     TEST_ANNAHME_IST_NICHT_NULL(sem_asb, "Innere und äussere Variablen sollten erkannt werden");
@@ -700,7 +703,7 @@ semantik_prüfer_scope_innere_äussere_variablen_prüfen(SPF_schöpfer_t* schöp
 Prüfung_Ergebnis
 semantik_prüfer_vor_verwendung_nicht_deklariert_fehler_prüfen(SPF_schöpfer_t* schöpfer, Semantik_Prüfer* prüfer)
 {
-    SYN_asb_t asb = semantik_prüfer_asb_erstellen(schöpfer, bis_text("x = 5.\nx = x + y."));
+    SYN_asb_t* asb = semantik_prüfer_asb_erstellen(schöpfer, bis_text("x = 5.\nx = x + y."));
 
     SEM_t* sem_asb = semantik_prüfer_semantik_ausführen(schöpfer, asb, false);
     TEST_ANNAHME_IST_NICHT_NULL(sem_asb, "Vor Verwendung nicht deklarierte Variable sollte erkannt werden");
@@ -730,7 +733,7 @@ semantik_prüfer_markierungen_speicher_prüfen(SPF_schöpfer_t* schöpfer, Seman
 Prüfung_Ergebnis
 semantik_prüfer_für_ohne_index_prüfen(SPF_schöpfer_t* schöpfer, Semantik_Prüfer* prüfer)
 {
-    SYN_asb_t asb = semantik_prüfer_asb_erstellen(schöpfer, bis_text("für 0..10 { raus. }"));
+    SYN_asb_t* asb = semantik_prüfer_asb_erstellen(schöpfer, bis_text("für 0..10 { raus. }"));
 
     SEM_t* sem_asb = semantik_prüfer_semantik_ausführen(schöpfer, asb, false);
     TEST_ANNAHME_IST_NICHT_NULL(sem_asb, "Für ohne Index sollte ohne Absturz analysiert werden");
@@ -741,7 +744,7 @@ semantik_prüfer_für_ohne_index_prüfen(SPF_schöpfer_t* schöpfer, Semantik_Pr
 Prüfung_Ergebnis
 semantik_prüfer_schablonen_kreislauf_fehler_prüfen(SPF_schöpfer_t* schöpfer, Semantik_Prüfer* prüfer)
 {
-    SYN_asb_t asb = semantik_prüfer_asb_erstellen(schöpfer, bis_text("A || schablone { b | B. }\nB || schablone { a | A. }"));
+    SYN_asb_t* asb = semantik_prüfer_asb_erstellen(schöpfer, bis_text("A || schablone { b | B. }\nB || schablone { a | A. }"));
 
     SEM_t* sem_asb = semantik_prüfer_semantik_ausführen(schöpfer, asb, false);
     TEST_ANNAHME_IST_NICHT_NULL(sem_asb, FEHLER_SEMANTIK_ZIRKULÄR);
@@ -753,7 +756,7 @@ semantik_prüfer_schablonen_kreislauf_fehler_prüfen(SPF_schöpfer_t* schöpfer,
 Prüfung_Ergebnis
 semantik_prüfer_kompositum_doppelte_eigenschaft_fehler_prüfen(SPF_schöpfer_t* schöpfer, Semantik_Prüfer* prüfer)
 {
-    SYN_asb_t asb = semantik_prüfer_asb_erstellen(schöpfer, bis_text("p = { /x = 1; /x = 2; }."));
+    SYN_asb_t* asb = semantik_prüfer_asb_erstellen(schöpfer, bis_text("p = { /x = 1; /x = 2; }."));
 
     SEM_t* sem_asb = semantik_prüfer_semantik_ausführen(schöpfer, asb, false);
     TEST_ANNAHME_IST_NICHT_NULL(sem_asb, "Kompositum mit doppelter Eigenschaft sollte Diagnose statt Absturz liefern");
@@ -767,10 +770,10 @@ semantik_prüfer_kompositum_doppelte_eigenschaft_fehler_prüfen(SPF_schöpfer_t*
 Prüfung_Ergebnis
 semantik_prüfer_instanzen_kein_gemeinsames_state_prüfen(SPF_schöpfer_t* schöpfer, Semantik_Prüfer* prüfer)
 {
-    SYN_asb_t asb_a = semantik_prüfer_asb_erstellen(schöpfer, bis_text("für i : 0..10 { raus. }"));
+    SYN_asb_t* asb_a = semantik_prüfer_asb_erstellen(schöpfer, bis_text("für i : 0..10 { raus. }"));
     SEM_t* sem_a = semantik_prüfer_semantik_ausführen(schöpfer, asb_a, false);
 
-    SYN_asb_t asb_b = semantik_prüfer_asb_erstellen(schöpfer, bis_text("für i : 0..10 { raus. }"));
+    SYN_asb_t* asb_b = semantik_prüfer_asb_erstellen(schöpfer, bis_text("für i : 0..10 { raus. }"));
     SEM_t* sem_b = semantik_prüfer_semantik_ausführen(schöpfer, asb_b, false);
 
     TEST_ANNAHME_IST_NICHT_NULL(sem_a, "Erste Semantik-Instanz fehlt");
@@ -787,6 +790,50 @@ semantik_prüfer_instanzen_kein_gemeinsames_state_prüfen(SPF_schöpfer_t* schö
        zwischen Instanzen hängen. */
     TEST_ANNAHME_GL_G32(0, sem_a->markierungen.anzahl_elemente, "Markierungs-Stapel der ersten Instanz nicht balanciert");
     TEST_ANNAHME_GL_G32(0, sem_b->markierungen.anzahl_elemente, "Markierungs-Stapel der zweiten Instanz nicht balanciert");
+
+    return prüfung_ergebnis_erfolg();
+}
+
+/* }}} */
+
+/* Regressionstest: der ASB ist nach der Analyse per Zeiger weiterhin gültig (Ticket 06) {{{ */
+
+Prüfung_Ergebnis
+semantik_prüfer_asb_zeiger_nach_analyse_prüfen(SPF_schöpfer_t* schöpfer, Semantik_Prüfer* prüfer)
+{
+    SYN_asb_t* asb = semantik_prüfer_asb_erstellen(schöpfer, bis_text("x | g32 = 5.\ny | g32 = x + 1."));
+
+    SEM_t* sem_asb = semantik_prüfer_semantik_ausführen(schöpfer, asb, false);
+    TEST_ANNAHME_IST_NICHT_NULL(sem_asb, "Semantik fehlgeschlagen");
+
+    /* Der analysierte ASB darf nicht als Kopie übergeben werden: der Zeiger muss
+       nach Rückkehr der Analyse dereferenzierbar sein (Arena-Allokation). */
+    TEST_ANNAHME_IST_NICHT_NULL(sem_asb->asb, "ASB-Zeiger der Semantik fehlt");
+    TEST_ANNAHME_GL_G32(2, bis_feld_anzahl(sem_asb->asb->anweisungen), "ASB-Anweisungen nicht über Zeiger erreichbar");
+
+    return prüfung_ergebnis_erfolg();
+}
+
+/* }}} */
+
+/* Regressionstest: der Transformator liest den ASB über den Zeiger (Ticket 06) {{{ */
+
+Prüfung_Ergebnis
+semantik_prüfer_transformator_asb_zeiger_prüfen(SPF_schöpfer_t* schöpfer, Semantik_Prüfer* prüfer)
+{
+    SYN_asb_t* asb = semantik_prüfer_asb_erstellen(schöpfer, bis_text("Ausführen || () -> g32 { res 7. }"));
+
+    SEM_t* sem_asb = semantik_prüfer_semantik_ausführen(schöpfer, asb, true);
+    TEST_ANNAHME_IST_NICHT_NULL(sem_asb, "Semantik fehlgeschlagen");
+
+    IR_transformator_t* trans = ir_transformator(schöpfer->fspeicher);
+    TEST_ANNAHME_IST_NICHT_NULL(trans, "Transformator nicht erstellbar");
+
+    ir_transformator_init(trans, asb);
+    TEST_ANNAHME(trans->asb == asb, "Transformator speichert den ASB nicht per Zeiger");
+
+    ir_transformator_starten(schöpfer->fspeicher, trans);
+    TEST_ANNAHME_GL_G32(1, bis_feld_anzahl(trans->ir_anweisungen), "Transformator hat die Routine nicht über den ASB-Zeiger gefunden");
 
     return prüfung_ergebnis_erfolg();
 }

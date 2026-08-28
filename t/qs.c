@@ -20,6 +20,7 @@
 #include "spf/symbol.c"
 #include "spf/zone.c"
 #include "spf/schöpfer.c"
+#include "spf/transformator.c"
 
 #include "speicher_prüfungen.c"
 #include "text_prüfungen.c"

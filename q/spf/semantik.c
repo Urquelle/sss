@@ -106,10 +106,10 @@ void sem_importe_registrieren(SPF_schöpfer_t* schöpfer, SEM_t* semantik)
             BIS_Feld(SPF_glied_t*) glieder = spf_lexer_starten(schöpfer, lexer, 0);
 
             SPF_syntax_t* syntax_neu = spf_syntax(schöpfer, dateiname, glieder);
-            SYN_asb_t asb = spf_syn_starten(syntax_neu, 0);
+            SYN_asb_t* asb = spf_syn_starten(syntax_neu, 0);
 
             SEM_zone_t* global_neu = spf_sem_zone(schöpfer->pspeicher, name, semantik->system);
-            SEM_t* semantik_neu = sem_neu(schöpfer->pspeicher, &asb, semantik->system, global_neu);
+            SEM_t* semantik_neu = sem_neu(schöpfer->pspeicher, asb, semantik->system, global_neu);
             sem_starten(schöpfer, semantik_neu, false);
             SEM_symbol_t* symbol = sem_symbol_zone(
                 schöpfer->pspeicher,
@@ -1806,10 +1806,10 @@ void sem_import_verarbeiten(SPF_schöpfer_t* schöpfer, SEM_t* semantik, BIS_tex
     BIS_Feld(SPF_glied_t*) glieder = spf_lexer_starten(schöpfer, lexer, 0);
 
     SPF_syntax_t* syntax_neu = spf_syntax(schöpfer, dateiname, glieder);
-    SYN_asb_t asb = spf_syn_starten(syntax_neu, 0);
+    SYN_asb_t* asb = spf_syn_starten(syntax_neu, 0);
 
     SEM_zone_t* global_neu = spf_sem_zone(speicher, bis_text("import"), semantik->system);
-    SEM_t* semantik_neu = sem_neu(speicher, &asb, semantik->system, global_neu);
+    SEM_t* semantik_neu = sem_neu(speicher, asb, semantik->system, global_neu);
     sem_starten(schöpfer, semantik_neu, false);
 
     g32 anzahl_symbole = bis_feld_anzahl(semantik_neu->global->symbole);

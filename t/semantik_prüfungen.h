@@ -29,8 +29,8 @@ char* FEHLER_SEMANTIK_DATENTYP_UNVOLLSTÄNDIG = "Datentyp nicht Abgeschlossen";
 
 Semantik_Prüfer semantik_prüfer(void);
 BIS_Feld(SPF_glied_t) semantik_prüfer_lex(SPF_schöpfer_t* schöpfer, BIS_text_t eingabe);
-SYN_asb_t semantik_prüfer_asb_erstellen(SPF_schöpfer_t* schöpfer, BIS_text_t eingabe);
-SEM_t* semantik_prüfer_semantik_ausführen(SPF_schöpfer_t* schöpfer, SYN_asb_t asb, bool mit_hauptmethode);
+SYN_asb_t* semantik_prüfer_asb_erstellen(SPF_schöpfer_t* schöpfer, BIS_text_t eingabe);
+SEM_t* semantik_prüfer_semantik_ausführen(SPF_schöpfer_t* schöpfer, SYN_asb_t* asb, bool mit_hauptmethode);
 
 void semantik_prüfer_alle_prüfungen_ausführen(SPF_schöpfer_t* schöpfer, Semantik_Prüfer* prüfer, FILE* ausgabe);
 void semantik_prüfer_prüfung_ausführen(SPF_schöpfer_t* schöpfer, Semantik_Prüfer* prüfer, BIS_text_t name, Semantik_Prüfung* prüfung, FILE* ausgabe);
@@ -84,5 +84,7 @@ Prüfung_Ergebnis semantik_prüfer_für_ohne_index_prüfen(SPF_schöpfer_t* sch�
 Prüfung_Ergebnis semantik_prüfer_schablonen_kreislauf_fehler_prüfen(SPF_schöpfer_t* schöpfer, Semantik_Prüfer* prüfer);
 Prüfung_Ergebnis semantik_prüfer_kompositum_doppelte_eigenschaft_fehler_prüfen(SPF_schöpfer_t* schöpfer, Semantik_Prüfer* prüfer);
 Prüfung_Ergebnis semantik_prüfer_instanzen_kein_gemeinsames_state_prüfen(SPF_schöpfer_t* schöpfer, Semantik_Prüfer* prüfer);
+Prüfung_Ergebnis semantik_prüfer_asb_zeiger_nach_analyse_prüfen(SPF_schöpfer_t* schöpfer, Semantik_Prüfer* prüfer);
+Prüfung_Ergebnis semantik_prüfer_transformator_asb_zeiger_prüfen(SPF_schöpfer_t* schöpfer, Semantik_Prüfer* prüfer);
 
 #endif

@@ -20,7 +20,7 @@ struct SPF_syntax_t
 };
 
 SPF_syntax_t* spf_syntax(SPF_schöpfer_t* schöpfer, BIS_text_t quelle, BIS_Feld(SPF_glied_t*) glieder);
-SYN_asb_t spf_syn_starten(SPF_syntax_t* syntax, g32 index);
+SYN_asb_t* spf_syn_starten(SPF_syntax_t* syntax, g32 index);
 
 SYN_knoten_t* spf_syn_ausdruck_einlesen(BIS_speicher_t* speicher, SPF_syntax_t* syntax);
 SYN_knoten_t* spf_syn_reihe_ausdruck_einlesen(BIS_speicher_t* speicher, SPF_syntax_t* syntax);

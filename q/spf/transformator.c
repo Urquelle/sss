@@ -30,10 +30,10 @@ static IR_operator_t* ir_operator_konstante(BIS_speicher_t* s, BIS_text_t wert)
 
 static SYN_knoten_t* asb_routine_finden(IR_transformator_t* t, BIS_text_t name)
 {
-    g32 anz = bis_feld_anzahl(t->asb.anweisungen);
+    g32 anz = bis_feld_anzahl(t->asb->anweisungen);
     for (g32 i = 0; i < anz; ++i)
     {
-        SYN_knoten_t* k = bis_feld_zgr_element(t->asb.anweisungen, i);
+        SYN_knoten_t* k = bis_feld_zgr_element(t->asb->anweisungen, i);
         if (!k || k->art != AST_KNOTEN_ANWEISUNG_DEKLARATION) continue;
         SYN_knoten_t* d = k->anweisung->deklaration.deklaration;
         if (!d || d->art != AST_KNOTEN_DEKLARATION_ROUTINE) continue;
@@ -102,7 +102,7 @@ ir_transformator(BIS_speicher_t* speicher)
     return erg;
 }
 
-void ir_transformator_init(IR_transformator_t* transformator, SYN_asb_t asb)
+void ir_transformator_init(IR_transformator_t* transformator, SYN_asb_t* asb)
 {
     transformator->asb = asb;
 }
@@ -760,10 +760,10 @@ void ir_transformator_deklaration_verarbeiten(
 
 void ir_transformator_starten(BIS_speicher_t* speicher, IR_transformator_t* t)
 {
-    g32 anz = bis_feld_anzahl(t->asb.anweisungen);
+    g32 anz = bis_feld_anzahl(t->asb->anweisungen);
     for (g32 i = 0; i < anz; ++i)
     {
-        SYN_knoten_t* k = bis_feld_zgr_element(t->asb.anweisungen, i);
+        SYN_knoten_t* k = bis_feld_zgr_element(t->asb->anweisungen, i);
         if (k->art == AST_KNOTEN_ANWEISUNG_DEKLARATION)
         {
             ir_transformator_deklaration_verarbeiten(speicher, t, NULL, k);

@@ -31,13 +31,14 @@ spf_syn_dateiende(SPF_syntax_t* syntax)
     return erg;
 }
 
-SYN_asb_t
+SYN_asb_t*
 spf_syn_starten(SPF_syntax_t* syntax, g32 index)
 {
-    SYN_asb_t erg = {0};
     SPF_schöpfer_t* schöpfer = syntax->schöpfer;
+    SYN_asb_t* erg = schöpfer->pspeicher->Anfordern(schöpfer->pspeicher, sizeof(SYN_asb_t));
+    *erg = (SYN_asb_t){0};
 
-    erg.anweisungen = bis_feld_zgr(schöpfer->pspeicher, sizeof(SYN_knoten_t));
+    erg->anweisungen = bis_feld_zgr(schöpfer->pspeicher, sizeof(SYN_knoten_t));
     spf_ereignis_syntax_analyse_begonnen(schöpfer->pspeicher, syntax->quelle);
 
     for (;;)
@@ -62,18 +63,18 @@ spf_syn_starten(SPF_syntax_t* syntax, g32 index)
             SPF_lexer_t* lexer = spf_lexer(schöpfer->pspeicher, dateiname, datei.inhalt);
             BIS_Feld(SPF_glied_t*) glieder = spf_lexer_starten(schöpfer, lexer, 0);
             SPF_syntax_t* syn_neu = spf_syntax(schöpfer, dateiname, glieder);
-            SYN_asb_t asb = spf_syn_starten(syn_neu, 0);
+            SYN_asb_t* asb = spf_syn_starten(syn_neu, 0);
 
-            g32 anzahl_elemente = bis_feld_anzahl(asb.anweisungen);
+            g32 anzahl_elemente = bis_feld_anzahl(asb->anweisungen);
             for (g32 i = 0; i < anzahl_elemente; ++i)
             {
-                SYN_anweisung_t* a = bis_feld_zgr_element(asb.anweisungen, i);
-                bis_feld_zgr_hinzufügen(schöpfer->pspeicher, &erg.anweisungen, a);
+                SYN_anweisung_t* a = bis_feld_zgr_element(asb->anweisungen, i);
+                bis_feld_zgr_hinzufügen(schöpfer->pspeicher, &erg->anweisungen, a);
             }
 
             continue;
         }
-        bis_feld_zgr_hinzufügen(schöpfer->pspeicher, &erg.anweisungen, knoten);
+        bis_feld_zgr_hinzufügen(schöpfer->pspeicher, &erg->anweisungen, knoten);
     }
 
     spf_ereignis_syntax_analyse_beendet(schöpfer->pspeicher, syntax->quelle);

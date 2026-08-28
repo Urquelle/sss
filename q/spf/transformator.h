@@ -98,13 +98,13 @@ struct IR_knoten_t {
 struct IR_transformator_t {
     BIS_speicher_t* speicher;
     g32 index;
-    SYN_asb_t asb;
+    SYN_asb_t* asb;
     BIS_Feld(IR_knoten_t *) ir_anweisungen;
     IR_knoten_t* aktuelle_routine;
 };
 
 IR_transformator_t* ir_transformator(BIS_speicher_t* speicher);
-void ir_transformator_init(IR_transformator_t* transformator, SYN_asb_t asb);
+void ir_transformator_init(IR_transformator_t* transformator, SYN_asb_t* asb);
 void ir_transformator_starten(BIS_speicher_t* speicher, IR_transformator_t* transformator);
 
 BIS_text_t ir_frische_variable(IR_transformator_t* t);
