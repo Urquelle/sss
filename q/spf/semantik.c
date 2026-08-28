@@ -256,7 +256,7 @@ void sem_deklarationen_registrieren(BIS_speicher_t* speicher, SEM_t* semantik)
                 {
                     spf_diagnostik_melden_fehler_unbekannte_deklaration(
                         speicher, semantik->diagnostik, dekl_knoten->spanne, dekl_knoten);
-                    Annahme(0);
+                    return;
                 } break;
             }
         }
@@ -1387,7 +1387,9 @@ sem_ausdruck_analysieren(
                         if (!sem_datentyp_schablone_eigenschaft_hinzufügen(
                                 speicher, datentyp, eigenschaft_datentyp, versatz, syn_eigenschaft->name))
                         {
-                            Annahme(!"eigenschaft konnte nicht hinzugefügt werden!");
+                            spf_diagnostik_melden_fehler_eigenschaft_bereits_vorhanden(
+                                speicher, semantik->diagnostik, syn_eigenschaft->spanne, syn_eigenschaft->name);
+                            return;
                         }
                     }
                 }

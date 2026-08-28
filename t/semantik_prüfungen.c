@@ -121,6 +121,7 @@ semantik_prüfer_alle_prüfungen_ausführen(SPF_schöpfer_t* schöpfer, Semantik
     semantik_prüfer_prüfung_ausführen(schöpfer, prüfer, bis_text("Markierungen im Speicher"), semantik_prüfer_markierungen_speicher_prüfen, ausgabe);
     semantik_prüfer_prüfung_ausführen(schöpfer, prüfer, bis_text("Für ohne Index"), semantik_prüfer_für_ohne_index_prüfen, ausgabe);
     semantik_prüfer_prüfung_ausführen(schöpfer, prüfer, bis_text("Schablonen Kreislauf Fehler"), semantik_prüfer_schablonen_kreislauf_fehler_prüfen, ausgabe);
+    semantik_prüfer_prüfung_ausführen(schöpfer, prüfer, bis_text("Kompositum doppelte Eigenschaft Fehler"), semantik_prüfer_kompositum_doppelte_eigenschaft_fehler_prüfen, ausgabe);
 }
 
 Prüfung_Ergebnis
@@ -736,6 +737,18 @@ semantik_prüfer_schablonen_kreislauf_fehler_prüfen(SPF_schöpfer_t* schöpfer,
     SEM_t* sem_asb = semantik_prüfer_semantik_ausführen(schöpfer, asb, false);
     TEST_ANNAHME_IST_NICHT_NULL(sem_asb, FEHLER_SEMANTIK_ZIRKULÄR);
     TEST_ANNAHME_GL_G32(1, spf_diagnostik_hat_meldung(*sem_asb->diagnostik, SPF_FEHLER_KENNUNG_ZIRKULÄRE_ABHÄNGIGKEIT), FEHLER_SEMANTIK_ZIRKULÄR);
+
+    return prüfung_ergebnis_erfolg();
+}
+
+Prüfung_Ergebnis
+semantik_prüfer_kompositum_doppelte_eigenschaft_fehler_prüfen(SPF_schöpfer_t* schöpfer, Semantik_Prüfer* prüfer)
+{
+    SYN_asb_t asb = semantik_prüfer_asb_erstellen(schöpfer, bis_text("p = { /x = 1; /x = 2; }."));
+
+    SEM_t* sem_asb = semantik_prüfer_semantik_ausführen(schöpfer, asb, false);
+    TEST_ANNAHME_IST_NICHT_NULL(sem_asb, "Kompositum mit doppelter Eigenschaft sollte Diagnose statt Absturz liefern");
+    TEST_ANNAHME_GL_G32(1, spf_diagnostik_hat_meldung(*sem_asb->diagnostik, SPF_FEHLER_KENNUNG_EIGENSCHAFT_VORHANDEN), "Fehlende 'Eigenschaft vorhanden' Diagnose");
 
     return prüfung_ergebnis_erfolg();
 }
