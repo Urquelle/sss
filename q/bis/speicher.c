@@ -7,7 +7,7 @@
 #define BIS_SPEICHER_AUSRICHTUNG 16
 
 BIS_speicher_block_t*
-bis_speicher_block_arena(BIS_betriebisystem_t* bs, g64 größe)
+bis_speicher_block_arena(BIS_betriebssystem_t* bs, g64 größe)
 {
     BIS_speicher_block_t* erg = bs->Anfordern(sizeof(BIS_speicher_block_t));
     if (erg == NULL)

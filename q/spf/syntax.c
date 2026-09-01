@@ -932,7 +932,7 @@ spf_syn_basis_ausdruck_einlesen(BIS_speicher_t* speicher, SPF_syntax_t* syntax)
     {
         case SPF_GLIED_MINUS:
         case SPF_GLIED_TILDE:
-        case SPF_GLIED_AUSRUFEZEICHEN:
+        case SPF_GLIED_NEGATION:
         {
             SPF_glied_t* op = spf_syn_weiter(syntax, 1);
             SYN_knoten_t* ausdruck = spf_syn_basis_ausdruck_einlesen(speicher, syntax);

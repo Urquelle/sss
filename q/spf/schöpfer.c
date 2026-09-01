@@ -1,7 +1,7 @@
 #include "spf/schöpfer.h"
 
 SPF_schöpfer_t
-spf_schöpfer(BIS_speicher_t* pspeicher, BIS_speicher_t* fspeicher, BIS_betriebisystem_t bs)
+spf_schöpfer(BIS_speicher_t* pspeicher, BIS_speicher_t* fspeicher, BIS_betriebssystem_t bs)
 {
     SPF_schöpfer_t erg = {
         .pspeicher = pspeicher,

@@ -58,6 +58,7 @@ typedef struct SPF_glied_t     SPF_glied_t;
     \
     X(SPF_GLIED_LODER,             60, "Logisches Oder") \
     X(SPF_GLIED_LUND,              61, "Logisches Und") \
+    X(SPF_GLIED_NEGATION,         62, "Logische Negation") \
     \
     X(SPF_GLIED_ILLEGAL,           100, "Illegal")
 enum SPF_glied_art_e

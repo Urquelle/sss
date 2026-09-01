@@ -41,7 +41,7 @@ int main (int argc, char *argv[])
     BIS_speicher_t pspeicher = bis_speicher_arena(BIS_SPEICHER_MERKMAL_0);
     BIS_speicher_t fspeicher = bis_speicher_arena(BIS_SPEICHER_MERKMAL_0);
 
-    BIS_betriebisystem_t bs = bis_bs();
+    BIS_betriebssystem_t bs = bis_bs();
     SPF_schöpfer_t schöpfer = spf_schöpfer(&pspeicher, &fspeicher, bs);
 
     SEM_zone_t* system = spf_sem_zone(schöpfer.pspeicher, bis_text("system"), NULL);

@@ -36,7 +36,7 @@ int main()
     SetConsoleOutputCP(CP_UTF8);
 
     BIS_speicher_t speicher = bis_speicher_arena(BIS_SPEICHER_MERKMAL_0);
-    BIS_betriebisystem_t bs = bis_bs();
+    BIS_betriebssystem_t bs = bis_bs();
     SPF_schöpfer_t schöpfer = spf_schöpfer(&speicher, &speicher, bs);
 
     fprintf(stdout, "\n--- Speicher Prüfungen ---\n");

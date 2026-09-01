@@ -17,12 +17,12 @@ BIS_datei_t bis_datei(BIS_text_t name, g64 größe, BIS_text_t inhalt)
     return erg;
 }
 
-BIS_betriebisystem_t bis_bs()
+BIS_betriebssystem_t bis_bs()
 {
-    BIS_betriebisystem_t erg = {
-        .Anfordern = bis_betriebisystem_speicher_anfordern,
-        .Freigeben = bis_betriebisystem_speicher_freigeben,
-        .DateiEinlesen = bis_betriebisystem_datei_einlesen,
+    BIS_betriebssystem_t erg = {
+        .Anfordern = bis_betriebssystem_speicher_anfordern,
+        .Freigeben = bis_betriebssystem_speicher_freigeben,
+        .DateiEinlesen = bis_betriebssystem_datei_einlesen,
     };
 
     return erg;

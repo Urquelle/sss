@@ -38,7 +38,7 @@ struct BIS_speicher_block_t
 
 struct BIS_speicher_t
 {
-    BIS_betriebisystem_t bs;
+    BIS_betriebssystem_t bs;
     g64 merkmale;
 
     BIS_Speicher_Anfordern* Anfordern;
@@ -54,7 +54,7 @@ BIS_SPEICHER_FREIGEBEN_FN(BIS_speicher_freigeben_arena);
 BIS_SPEICHER_ANFORDERN_FN(BIS_speicher_anfordern_arena);
 BIS_SPEICHER_ZURÜCKSETZEN_FN(BIS_speicher_zurücksetzen_arena);
 
-BIS_speicher_block_t* bis_speicher_block_arena(BIS_betriebisystem_t* bs, g64 größe);
+BIS_speicher_block_t* bis_speicher_block_arena(BIS_betriebssystem_t* bs, g64 größe);
 void* bis_speicher_block_anfordern_arena(BIS_speicher_t* speicher, g64 größe);
 
 BIS_speicher_t bis_speicher_arena(g64 merkmale);

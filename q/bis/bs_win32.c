@@ -2,19 +2,19 @@
 
 #include <windows.h>
 
-BIS_BETRIEBISYSTEM_SPEICHER_ANFORDERN(bis_betriebisystem_speicher_anfordern)
+BIS_BETRIEBSSYSTEM_SPEICHER_ANFORDERN(bis_betriebssystem_speicher_anfordern)
 {
     void* erg = VirtualAlloc(NULL, größe, MEM_RESERVE|MEM_COMMIT, PAGE_READWRITE);
 
     return erg;
 }
 
-BIS_BETRIEBISYSTEM_SPEICHER_FREIGEBEN(bis_betriebisystem_speicher_freigeben)
+BIS_BETRIEBSSYSTEM_SPEICHER_FREIGEBEN(bis_betriebssystem_speicher_freigeben)
 {
     VirtualFree(zgr, 0, MEM_RELEASE);
 }
 
-BIS_BETRIEBISYSTEM_DATEI_EINLESEN(bis_betriebisystem_datei_einlesen)
+BIS_BETRIEBSSYSTEM_DATEI_EINLESEN(bis_betriebssystem_datei_einlesen)
 {
     HANDLE datei = CreateFileA(
         dateiname.daten,
@@ -40,7 +40,7 @@ BIS_BETRIEBISYSTEM_DATEI_EINLESEN(bis_betriebisystem_datei_einlesen)
     erg->größe = größe.QuadPart;
 
     SIZE_T inhalt_größe = (SIZE_T)erg->größe;
-    char* inhalt = (char*)bis_betriebisystem_speicher_anfordern(inhalt_größe + 1);
+    char* inhalt = (char*)bis_betriebssystem_speicher_anfordern(inhalt_größe + 1);
 
     if (!inhalt)
     {
@@ -52,7 +52,7 @@ BIS_BETRIEBISYSTEM_DATEI_EINLESEN(bis_betriebisystem_datei_einlesen)
     if (!ReadFile(datei, inhalt, inhalt_größe, &gelesen, NULL) ||
         gelesen != inhalt_größe)
     {
-        bis_betriebisystem_speicher_freigeben(inhalt);
+        bis_betriebssystem_speicher_freigeben(inhalt);
         CloseHandle(datei);
         return false;
     }
