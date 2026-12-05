@@ -1,55 +1,71 @@
 #include "spf/zone.h"
 #include "bis/feld.h"
 #include "spf/datentyp.h"
+#include "spf/symbol.h"
 
 SEM_zone_t*
 spf_sem_zone(BIS_speicher_t* speicher, BIS_text_t name, SEM_zone_t* über)
 {
-    SEM_zone_t* erg = speicher->Anfordern(speicher, sizeof(SEM_zone_t));
+    if (speicher == NULL)
+    {
+        return NULL;
+    }
 
-    if (erg)
+    SEM_zone_t* erg = speicher->Anfordern(speicher, sizeof(SEM_zone_t));
+    if (erg != NULL)
     {
         erg->name = name;
         erg->über = über;
         erg->symbole = bis_feld_zgr(speicher, sizeof(SEM_symbol_t));
+        erg->index = bis_tabelle_erstellen(speicher);
+        bis_tabelle_init(speicher, erg->index, 32);
     }
 
     return erg;
 }
 
-SEM_symbol_t *
+SEM_symbol_t*
 spf_sem_zone_symbol(SEM_zone_t* zone, g32 index)
 {
-    SEM_symbol_t* sym = bis_feld_zgr_element(zone->symbole, index);
-    return sym;
+    if (zone == NULL)
+    {
+        return NULL;
+    }
+
+    return (SEM_symbol_t*)bis_feld_zgr_element(zone->symbole, index);
 }
 
 struct SEM_symbol_t*
 spf_sem_zone_symbol_registrieren(BIS_speicher_t* speicher, SEM_zone_t* zone, BIS_text_t name, struct SEM_symbol_t* symbol)
 {
+    if (speicher == NULL || zone == NULL || symbol == NULL)
+    {
+        return NULL;
+    }
+
     if (spf_sem_zone_symbol_ist_registriert(zone, name))
     {
         return NULL;
     }
 
-    SEM_symbol_t* erg = bis_feld_zgr_hinzufügen(speicher, &zone->symbole, symbol);
+    SEM_symbol_t* erg = (SEM_symbol_t*)bis_feld_zgr_hinzufügen(speicher, &zone->symbole, symbol);
+    if (erg != NULL && zone->index != NULL)
+    {
+        bis_tabelle_setzen(speicher, zone->index, name, erg);
+    }
+
     return erg;
 }
 
 w32
 spf_sem_zone_symbol_ist_registriert(SEM_zone_t* zone, BIS_text_t name)
 {
-    g32 anzahl_elemente = bis_feld_anzahl(zone->symbole);
-    for (g32 i = 0; i < anzahl_elemente; ++i)
+    if (zone == NULL || zone->index == NULL)
     {
-        SEM_symbol_t* sym = spf_sem_zone_symbol(zone, i);
-        if (bis_text_ist_gleich(sym->name, name))
-        {
-            return true;
-        }
+        return false;
     }
 
-    return false;
+    return bis_tabelle_enthält(zone->index, name);
 }
 
 SEM_symbol_t*
@@ -59,14 +75,18 @@ spf_sem_zone_symbol_suchen(SEM_zone_t* zone, BIS_text_t name, w32 über_suche)
 
     while (z != NULL)
     {
-        g32 anzahl_elemente = bis_feld_anzahl(z->symbole);
-        for (g32 i = 0; i < anzahl_elemente; ++i)
+        if (z->index != NULL)
         {
-            SEM_symbol_t* sym = spf_sem_zone_symbol(z, i);
-            if (bis_text_ist_gleich(sym->name, name))
+            SEM_symbol_t* gefunden = (SEM_symbol_t*)bis_tabelle_suchen(z->index, name);
+            if (gefunden != NULL)
             {
-                return sym;
+                return gefunden;
             }
+        }
+
+        if (!über_suche)
+        {
+            break;
         }
 
         z = z->über;
@@ -74,4 +94,3 @@ spf_sem_zone_symbol_suchen(SEM_zone_t* zone, BIS_text_t name, w32 über_suche)
 
     return NULL;
 }
-

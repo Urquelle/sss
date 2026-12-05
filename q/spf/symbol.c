@@ -7,13 +7,18 @@ SEM_symbol_t*
 sem_symbol_ungültig(BIS_speicher_t* speicher, SPF_spanne_t spanne, g32 art)
 {
     SEM_symbol_t* erg = speicher->Anfordern(speicher, sizeof(SEM_symbol_t));
+    if (erg == NULL)
+    {
+        return NULL;
+    }
 
-    erg->art          = art;
-    erg->status       = SYM_BEHANDELT;
-    erg->name         = bis_text("<ungültig>");
-    erg->datentyp     = NULL;
-    erg->spanne       = spanne;
-    erg->knoten = NULL;
+    erg->art      = art;
+    erg->status   = SYM_BEHANDELT;
+    erg->name     = bis_text("<ungültig>");
+    erg->datentyp = NULL;
+    erg->zone     = NULL;
+    erg->spanne   = spanne;
+    erg->knoten   = NULL;
 
     return erg;
 }
@@ -21,15 +26,25 @@ sem_symbol_ungültig(BIS_speicher_t* speicher, SPF_spanne_t spanne, g32 art)
 SEM_symbol_t
 sem_symbol_datentyp(BIS_speicher_t* speicher, SPF_spanne_t spanne, g32 art, g32 status, BIS_text_t name, SEM_datentyp_t* datentyp)
 {
-    SEM_symbol_t erg = (SEM_symbol_t) {
+    // Nur Typen mit eigenem Namensraum (Schablone, Option) erhalten eine Zone — spart ~40 KB pro Variable!
+    SEM_zone_t* symbol_zone = NULL;
+    if (art == SYM_DATENTYP && datentyp != NULL &&
+        (datentyp->art == SPF_DATENTYP_ART_SCHABLONE || datentyp->art == SPF_DATENTYP_ART_OPTION))
+    {
+        symbol_zone = spf_sem_zone(speicher, name, NULL);
+    }
+
+    SEM_symbol_t erg = (SEM_symbol_t)
+    {
         .art      = art,
         .status   = status,
         .name     = name,
         .datentyp = datentyp,
-        .zone     = spf_sem_zone(speicher, name, NULL),
+        .zone     = symbol_zone,
         .spanne   = spanne,
-        .knoten = NULL
+        .knoten   = NULL,
     };
+
     return erg;
 }
 
@@ -37,13 +52,18 @@ SEM_symbol_t*
 sem_symbol_zone(BIS_speicher_t* speicher, SPF_spanne_t spanne, g32 art, g32 status, BIS_text_t name, SEM_zone_t* zone)
 {
     SEM_symbol_t* erg = speicher->Anfordern(speicher, sizeof(SEM_symbol_t));
+    if (erg == NULL)
+    {
+        return NULL;
+    }
 
-    erg->art          = art;
-    erg->status       = status;
-    erg->name         = name;
-    erg->datentyp     = NULL;
-    erg->zone         = zone;
-    erg->spanne       = spanne;
+    erg->art      = art;
+    erg->status   = status;
+    erg->name     = name;
+    erg->datentyp = NULL;
+    erg->zone     = zone;
+    erg->spanne   = spanne;
+    erg->knoten   = NULL;
 
     return erg;
 }

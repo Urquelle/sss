@@ -90,5 +90,11 @@ Prüfung_Ergebnis semantik_prüfer_viele_anweisungen_kein_abbruch_prüfen(SPF_sc
 Prüfung_Ergebnis semantik_prüfer_unwahr_und_negation_prüfen(SPF_schöpfer_t* schöpfer, Semantik_Prüfer* prüfer);
 Prüfung_Ergebnis semantik_prüfer_diagnostik_ungültiger_ausdruck_und_löschen_prüfen(SPF_schöpfer_t* schöpfer, Semantik_Prüfer* prüfer);
 Prüfung_Ergebnis semantik_prüfer_gemischtes_kompositum_kein_absturz_prüfen(SPF_schöpfer_t* schöpfer, Semantik_Prüfer* prüfer);
+Prüfung_Ergebnis semantik_prüfer_datentypen_kompatibel_prüfen(SPF_schöpfer_t* schöpfer, Semantik_Prüfer* prüfer);
+Prüfung_Ergebnis semantik_prüfer_schablone_layout_alignment_prüfen(SPF_schöpfer_t* schöpfer, Semantik_Prüfer* prüfer);
+Prüfung_Ergebnis semantik_prüfer_vorwärtsaufruf_und_klammer_prüfen(SPF_schöpfer_t* schöpfer, Semantik_Prüfer* prüfer);
+Prüfung_Ergebnis semantik_prüfer_zone_über_suche_false_prüfen(SPF_schöpfer_t* schöpfer, Semantik_Prüfer* prüfer);
+Prüfung_Ergebnis semantik_prüfer_lvalue_und_rückgabe_kontrolle_prüfen(SPF_schöpfer_t* schöpfer, Semantik_Prüfer* prüfer);
+Prüfung_Ergebnis semantik_prüfer_option_varianten_und_eigenschaft_prüfen(SPF_schöpfer_t* schöpfer, Semantik_Prüfer* prüfer);
 
 #endif

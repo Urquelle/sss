@@ -4,6 +4,7 @@
 #include "bis/definitionen.h"
 #include "bis/text.h"
 #include "bis/feld.h"
+#include "bis/tabelle.h"
 
 struct SEM_symbol_t;
 
@@ -11,6 +12,7 @@ typedef struct SEM_zone_t SEM_zone_t;
 struct SEM_zone_t
 {
     BIS_Feld(SEM_symbol_t) symbole;
+    BIS_tabelle_t* index; // O(1) Nachschlagetabelle: name -> SEM_symbol_t*
     BIS_text_t name;
     SEM_zone_t* über;
 };
@@ -22,4 +24,3 @@ struct SEM_symbol_t* spf_sem_zone_symbol_suchen(SEM_zone_t* zone, BIS_text_t nam
 struct SEM_symbol_t* spf_sem_zone_symbol(SEM_zone_t* zone, g32 index);
 
 #endif
-

@@ -3,18 +3,33 @@
 #include "spf/symbol.h"
 #include "spf/zone.h"
 
-#include <assert.h>
+g64
+sem_datentyp_ausrichten(g64 wert, g64 ausrichtung)
+{
+    if (ausrichtung <= 1)
+    {
+        return wert;
+    }
+
+    g64 rest = wert % ausrichtung;
+    return rest == 0 ? wert : (wert + (ausrichtung - rest));
+}
 
 SEM_datentyp_t*
 sem_datentyp(BIS_speicher_t* speicher, g32 art, g64 größe, w32 ist_abgeschlossen, g32 merkmale)
 {
     SEM_datentyp_t* erg = speicher->Anfordern(speicher, sizeof(SEM_datentyp_t));
+    if (erg == NULL)
+    {
+        return NULL;
+    }
 
     erg->art = art;
+    erg->status = ist_abgeschlossen ? SPF_DATENTYP_STATUS_BEHANDELT : SPF_DATENTYP_STATUS_UNBEHANDELT;
     erg->größe = größe;
+    erg->ausrichtung = (größe > 0 && größe <= 16) ? größe : (größe > 16 ? 8 : 1);
     erg->ist_abgeschlossen = ist_abgeschlossen;
     erg->merkmale = merkmale;
-
     erg->symbol = NULL;
     erg->deklaration = NULL;
 
@@ -24,10 +39,17 @@ sem_datentyp(BIS_speicher_t* speicher, g32 art, g64 größe, w32 ist_abgeschloss
 SEM_datentyp_t*
 sem_datentyp_feld(BIS_speicher_t* speicher, SEM_datentyp_t* basis, SEM_datentyp_t* index)
 {
-    SEM_datentyp_t* erg = sem_datentyp(speicher, SPF_DATENTYP_ART_FELD, 8, false, SPF_DATENTYP_MERKMAL_0);
+    // Slice []T: { Zeiger (8 B), Laenge (8 B) } = 16 B, Ausrichtung 8
+    SEM_datentyp_t* erg = sem_datentyp(speicher, SPF_DATENTYP_ART_FELD, 16, true, SPF_DATENTYP_MERKMAL_0);
+    if (erg == NULL)
+    {
+        return NULL;
+    }
 
+    erg->ausrichtung = 8;
     erg->feld.basis = basis;
     erg->feld.index = index;
+    erg->feld.anzahl = -1;
 
     return erg;
 }
@@ -36,6 +58,12 @@ SEM_datentyp_t*
 sem_datentyp_zeiger(BIS_speicher_t* speicher, SEM_datentyp_t* basis)
 {
     SEM_datentyp_t* erg = sem_datentyp(speicher, SPF_DATENTYP_ART_ZEIGER, 8, false, SPF_DATENTYP_MERKMAL_0);
+    if (erg == NULL)
+    {
+        return NULL;
+    }
+
+    erg->ausrichtung = 8;
     erg->zeiger.basis = basis;
     return erg;
 }
@@ -44,7 +72,12 @@ SEM_datentyp_t*
 sem_datentyp_schablone(BIS_speicher_t* speicher, SYN_knoten_t* deklaration)
 {
     SEM_datentyp_t* erg = sem_datentyp(speicher, SPF_DATENTYP_ART_SCHABLONE, 0, false, SPF_DATENTYP_MERKMAL_0);
+    if (erg == NULL)
+    {
+        return NULL;
+    }
 
+    erg->ausrichtung = 1;
     erg->deklaration = deklaration;
     erg->schablone.eigenschaften = bis_feld_zgr(speicher, sizeof(SEM_datentyp_schablone_eigenschaft_t));
 
@@ -55,8 +88,13 @@ SEM_datentyp_t*
 sem_datentyp_routine(BIS_speicher_t* speicher, BIS_Feld(SEM_datentyp_t*) parameter,
     SEM_datentyp_t* rückgabe, SYN_knoten_t* deklaration)
 {
-    SEM_datentyp_t* erg = sem_datentyp(speicher, SPF_DATENTYP_ART_ROUTINE, 8, false, SPF_DATENTYP_MERKMAL_0);
+    SEM_datentyp_t* erg = sem_datentyp(speicher, SPF_DATENTYP_ART_ROUTINE, 8, true, SPF_DATENTYP_MERKMAL_0);
+    if (erg == NULL)
+    {
+        return NULL;
+    }
 
+    erg->ausrichtung = 8;
     erg->deklaration = deklaration;
     erg->routine.parameter = parameter;
     erg->routine.rückgabe = rückgabe;
@@ -67,8 +105,14 @@ sem_datentyp_routine(BIS_speicher_t* speicher, BIS_Feld(SEM_datentyp_t*) paramet
 SEM_datentyp_t*
 sem_datentyp_option(BIS_speicher_t* speicher, SEM_datentyp_t* basis, SYN_knoten_t* deklaration)
 {
-    SEM_datentyp_t* erg = sem_datentyp(speicher, SPF_DATENTYP_ART_OPTION, 8, false, SPF_DATENTYP_MERKMAL_0);
+    // Tagged Union: Diskriminator-Tag (4 B) + max. Payload
+    SEM_datentyp_t* erg = sem_datentyp(speicher, SPF_DATENTYP_ART_OPTION, 4, false, SPF_DATENTYP_MERKMAL_0);
+    if (erg == NULL)
+    {
+        return NULL;
+    }
 
+    erg->ausrichtung = 4;
     erg->deklaration = deklaration;
     erg->option.eigenschaften = bis_feld_zgr(speicher, sizeof(SEM_datentyp_option_eigenschaft_t));
     erg->option.basis = basis;
@@ -79,27 +123,67 @@ sem_datentyp_option(BIS_speicher_t* speicher, SEM_datentyp_t* basis, SYN_knoten_
 SEM_datentyp_t*
 sem_datentyp_ungültig(BIS_speicher_t* speicher, SYN_spezifizierung_t* spezifizierung)
 {
-    SEM_datentyp_t* erg = sem_datentyp(speicher, SPF_DATENTYP_ART_UNGÜLTIG, 0, false, SPF_DATENTYP_MERKMAL_0);
-    return erg;
+    return sem_datentyp(speicher, SPF_DATENTYP_ART_UNGÜLTIG, 0, true, SPF_DATENTYP_MERKMAL_0);
 }
 
 w32
-sem_datentyp_ist_arithmetisch(SEM_datentyp_t *datentyp)
+sem_datentyp_ist_arithmetisch(SEM_datentyp_t* datentyp)
 {
-    w32 erg = (datentyp->merkmale & SPF_DATENTYP_MERKMAL_ARITHMETISCH) == SPF_DATENTYP_MERKMAL_ARITHMETISCH;
+    if (datentyp == NULL)
+    {
+        return false;
+    }
 
-    return erg;
+    return (datentyp->merkmale & SPF_DATENTYP_MERKMAL_ARITHMETISCH) == SPF_DATENTYP_MERKMAL_ARITHMETISCH;
+}
+
+w32
+sem_datentyp_ist_vorzeichenlos(SEM_datentyp_t* datentyp)
+{
+    if (datentyp == NULL)
+    {
+        return false;
+    }
+
+    return (datentyp->merkmale & SPF_DATENTYP_MERKMAL_VORZEICHENLOS) == SPF_DATENTYP_MERKMAL_VORZEICHENLOS;
+}
+
+w32
+sem_datentyp_ist_ganzzahl(SEM_datentyp_t* datentyp)
+{
+    return datentyp != NULL && datentyp->art == SPF_DATENTYP_ART_GANZE_ZAHL;
 }
 
 void
-sem_datentyp_ausgeben(SEM_datentyp_t *datentyp, int32_t tiefe, FILE *ausgabe)
+sem_datentyp_ausgeben(SEM_datentyp_t* datentyp, int32_t tiefe, FILE* ausgabe)
 {
+    if (datentyp == NULL || ausgabe == NULL)
+    {
+        return;
+    }
+
     switch (datentyp->art)
     {
     #define X(N, W, B) case (N): fprintf(ausgabe, "%s", B); break;
         Datentyp_Art_Liste
     #undef X
     }
+}
+
+SEM_datentyp_schablone_eigenschaft_t*
+sem_datentyp_schablone_eigenschaft(BIS_speicher_t* speicher, SEM_datentyp_t* datentyp, g64 versatz, BIS_text_t name)
+{
+    SEM_datentyp_schablone_eigenschaft_t* erg = speicher->Anfordern(speicher, sizeof(SEM_datentyp_schablone_eigenschaft_t));
+    if (erg == NULL)
+    {
+        return NULL;
+    }
+
+    erg->datentyp = datentyp;
+    erg->versatz = versatz;
+    erg->name = name;
+
+    return erg;
 }
 
 w32
@@ -110,8 +194,10 @@ sem_datentyp_schablone_eigenschaft_hinzufügen(
     g64 versatz,
     BIS_text_t name)
 {
-    SEM_datentyp_schablone_eigenschaft_t* eigenschaft = sem_datentyp_schablone_eigenschaft(
-        speicher, datentyp, versatz, name);
+    if (speicher == NULL || schablone == NULL)
+    {
+        return false;
+    }
 
     g32 anzahl_elemente = bis_feld_anzahl(schablone->schablone.eigenschaften);
     for (g32 i = 0; i < anzahl_elemente; ++i)
@@ -123,107 +209,257 @@ sem_datentyp_schablone_eigenschaft_hinzufügen(
         }
     }
 
+    SEM_datentyp_schablone_eigenschaft_t* eigenschaft = sem_datentyp_schablone_eigenschaft(
+        speicher, datentyp, versatz, name);
     bis_feld_zgr_hinzufügen(speicher, &schablone->schablone.eigenschaften, eigenschaft);
 
     return true;
 }
 
-SEM_datentyp_schablone_eigenschaft_t*
-sem_datentyp_schablone_eigenschaft(BIS_speicher_t* speicher, SEM_datentyp_t* datentyp, g64 versatz, BIS_text_t name)
+SEM_datentyp_option_eigenschaft_t*
+sem_datentyp_option_eigenschaft(BIS_speicher_t* speicher, SEM_datentyp_t* datentyp, BIS_text_t name)
 {
-    SEM_datentyp_schablone_eigenschaft_t* erg = speicher->Anfordern(speicher, sizeof(SEM_datentyp_schablone_eigenschaft_t));
+    SEM_datentyp_option_eigenschaft_t* erg = speicher->Anfordern(speicher, sizeof(SEM_datentyp_option_eigenschaft_t));
+    if (erg == NULL)
+    {
+        return NULL;
+    }
 
     erg->datentyp = datentyp;
-    erg->versatz = versatz;
+    erg->tag = 0;
     erg->name = name;
 
     return erg;
 }
 
-SEM_datentyp_kompatibilität_e
-sem_datentypen_kompatibel(SEM_datentyp_t *ziel, SEM_datentyp_t *quelle, w32 implizit)
+w32
+sem_datentyp_option_eigenschaft_hinzufügen(
+    BIS_speicher_t* speicher,
+    SEM_datentyp_t* option,
+    SEM_datentyp_t* datentyp,
+    BIS_text_t name)
 {
-    // INFO: wenn einer davon null ist => ungültig
+    if (speicher == NULL || option == NULL)
+    {
+        return false;
+    }
+
+    g32 anzahl_elemente = bis_feld_anzahl(option->option.eigenschaften);
+    for (g32 i = 0; i < anzahl_elemente; ++i)
+    {
+        SEM_datentyp_option_eigenschaft_t* e = bis_feld_zgr_element(option->option.eigenschaften, i);
+        if (bis_text_ist_gleich(e->name, name))
+        {
+            return false;
+        }
+    }
+
+    SEM_datentyp_option_eigenschaft_t* eigenschaft = sem_datentyp_option_eigenschaft(speicher, datentyp, name);
+    if (eigenschaft == NULL)
+    {
+        return false;
+    }
+    eigenschaft->tag = anzahl_elemente;
+    bis_feld_zgr_hinzufügen(speicher, &option->option.eigenschaften, eigenschaft);
+
+    return true;
+}
+
+SEM_datentyp_kompatibilität_e
+sem_datentypen_kompatibel(SEM_datentyp_t* ziel, SEM_datentyp_t* quelle, w32 implizit)
+{
     if (ziel == NULL || quelle == NULL)
     {
         return SPF_DATENTYP_KOMPATIBILITÄT_INKOMPATIBEL;
     }
 
-    // INFO: wenn beide vom gleichen typ sind => dann kompatibel
-    if (ziel == quelle)
+    // Poison-Type: verhindert Folgefehler-Kaskaden nach bereits gemeldeter Diagnose
+    if (ziel->art == SPF_DATENTYP_ART_UNGÜLTIG || quelle->art == SPF_DATENTYP_ART_UNGÜLTIG)
     {
         return SPF_DATENTYP_KOMPATIBILITÄT_KOMPATIBEL;
     }
 
-    // INFO: wenn die art gleich ist und der rechte datentyp in den linken
-    //       reinpasst => dann kompatibel
-    if (ziel->art == quelle->art && ziel->größe >= quelle->größe)
+    if (ziel == quelle)
     {
         return SPF_DATENTYP_KOMPATIBILITÄT_KOMPATIBEL;
     }
 
     switch (ziel->art)
     {
-        case SPF_DATENTYP_ART_DEZIMAL_ZAHL:
-        {
-            // Implizite Konvertierung von ganzen Zahlen zu Dezimalzahlen erlauben
-            if (quelle->art == SPF_DATENTYP_ART_GANZE_ZAHL)
-            {
-                return SPF_DATENTYP_KOMPATIBILITÄT_KOMPATIBEL;
-            }
-        } break;
-
         case SPF_DATENTYP_ART_GANZE_ZAHL:
         {
             if (quelle->art == SPF_DATENTYP_ART_GANZE_ZAHL)
             {
-                // INFO: Kleinere ganze Zahlen in größere konvertieren
-                return (ziel->größe >= quelle->größe)
-                    ? SPF_DATENTYP_KOMPATIBILITÄT_KOMPATIBEL
-                    : SPF_DATENTYP_KOMPATIBILITÄT_INKOMPATIBEL;
-            }
-
-            // INFO: Von bool nach ganzer Zahl nur wenn implizit erlaubt
-            if (quelle->art == SPF_DATENTYP_ART_BOOL && implizit)
-            {
-                return SPF_DATENTYP_KOMPATIBILITÄT_KOMPATIBEL;
-            }
-
-            if (quelle->art == SPF_DATENTYP_ART_DEZIMAL_ZAHL && implizit)
-            {
-                printf("Bei einer Umwandlung einer Dezimalzahl in eine Ganzzahl gehen Daten verloren!\n");
-
-                return SPF_DATENTYP_KOMPATIBILITÄT_KOMPATIBEL_MIT_DATENVERLUST;
-            }
-        } break;
-
-        case SPF_DATENTYP_ART_BOOL:
-        {
-            // INFO: Ganze Zahlen nach bool nur wenn implizit erlaubt
-            if (quelle->art == SPF_DATENTYP_ART_GANZE_ZAHL && implizit)
-            {
-                return SPF_DATENTYP_KOMPATIBILITÄT_KOMPATIBEL;
-            }
-
-        } break;
-
-        case SPF_DATENTYP_ART_ZEIGER:
-        {
-            if (quelle->art == SPF_DATENTYP_ART_ZEIGER)
-            {
-                SEM_datentyp_t* ziel_basis   = ziel->zeiger.basis;
-                SEM_datentyp_t* quelle_basis = quelle->zeiger.basis;
-
-                // Nullzeiger erlauben
-                if (quelle_basis->art == SPF_DATENTYP_ART_EINHEIT)
+                // Untypisierte Ganzzahl-Literale (z. B. `x | g8 = 5.`) passen in jeden Ganzzahltyp
+                if ((quelle->merkmale & SPF_DATENTYP_MERKMAL_UNTYPISIERT) != 0)
                 {
                     return SPF_DATENTYP_KOMPATIBILITÄT_KOMPATIBEL;
                 }
 
-                // Zeiger-Hierarchie prüfen
-                return sem_datentypen_kompatibel(ziel_basis, quelle_basis, false);
+                w32 ziel_u = sem_datentyp_ist_vorzeichenlos(ziel);
+                w32 quelle_u = sem_datentyp_ist_vorzeichenlos(quelle);
+
+                if (ziel_u == quelle_u)
+                {
+                    return ziel->größe >= quelle->größe
+                        ? SPF_DATENTYP_KOMPATIBILITÄT_KOMPATIBEL
+                        : SPF_DATENTYP_KOMPATIBILITÄT_INKOMPATIBEL;
+                }
+
+                // Vorzeichenlos -> groesseres Vorzeichenbehaftet (z. B. n8 -> g16) ist verlustfrei
+                if (!ziel_u && quelle_u && ziel->größe > quelle->größe)
+                {
+                    return SPF_DATENTYP_KOMPATIBILITÄT_KOMPATIBEL;
+                }
+
+                return SPF_DATENTYP_KOMPATIBILITÄT_INKOMPATIBEL;
             }
-        } break;
+
+            if (quelle->art == SPF_DATENTYP_ART_BOOL && implizit)
+            {
+                return SPF_DATENTYP_KOMPATIBILITÄT_KOMPATIBEL_IMPLIZIT;
+            }
+
+            if (quelle->art == SPF_DATENTYP_ART_DEZIMAL_ZAHL && implizit)
+            {
+                return SPF_DATENTYP_KOMPATIBILITÄT_KOMPATIBEL_MIT_DATENVERLUST;
+            }
+
+            return SPF_DATENTYP_KOMPATIBILITÄT_INKOMPATIBEL;
+        }
+
+        case SPF_DATENTYP_ART_DEZIMAL_ZAHL:
+        {
+            if (quelle->art == SPF_DATENTYP_ART_DEZIMAL_ZAHL)
+            {
+                if ((quelle->merkmale & SPF_DATENTYP_MERKMAL_UNTYPISIERT) != 0 || ziel->größe >= quelle->größe)
+                {
+                    return SPF_DATENTYP_KOMPATIBILITÄT_KOMPATIBEL;
+                }
+                return implizit
+                    ? SPF_DATENTYP_KOMPATIBILITÄT_KOMPATIBEL_MIT_DATENVERLUST
+                    : SPF_DATENTYP_KOMPATIBILITÄT_INKOMPATIBEL;
+            }
+
+            if (quelle->art == SPF_DATENTYP_ART_GANZE_ZAHL)
+            {
+                return SPF_DATENTYP_KOMPATIBILITÄT_KOMPATIBEL;
+            }
+
+            return SPF_DATENTYP_KOMPATIBILITÄT_INKOMPATIBEL;
+        }
+
+        case SPF_DATENTYP_ART_BOOL:
+        {
+            if (quelle->art == SPF_DATENTYP_ART_BOOL)
+            {
+                return SPF_DATENTYP_KOMPATIBILITÄT_KOMPATIBEL;
+            }
+            if (quelle->art == SPF_DATENTYP_ART_GANZE_ZAHL && implizit)
+            {
+                return SPF_DATENTYP_KOMPATIBILITÄT_KOMPATIBEL_IMPLIZIT;
+            }
+            return SPF_DATENTYP_KOMPATIBILITÄT_INKOMPATIBEL;
+        }
+
+        case SPF_DATENTYP_ART_TEXT:
+        {
+            return quelle->art == SPF_DATENTYP_ART_TEXT
+                ? SPF_DATENTYP_KOMPATIBILITÄT_KOMPATIBEL
+                : SPF_DATENTYP_KOMPATIBILITÄT_INKOMPATIBEL;
+        }
+
+        case SPF_DATENTYP_ART_EINHEIT:
+        {
+            return quelle->art == SPF_DATENTYP_ART_EINHEIT
+                ? SPF_DATENTYP_KOMPATIBILITÄT_KOMPATIBEL
+                : SPF_DATENTYP_KOMPATIBILITÄT_INKOMPATIBEL;
+        }
+
+        case SPF_DATENTYP_ART_ZEIGER:
+        {
+            if (quelle->art != SPF_DATENTYP_ART_ZEIGER)
+            {
+                return SPF_DATENTYP_KOMPATIBILITÄT_INKOMPATIBEL;
+            }
+
+            SEM_datentyp_t* ziel_basis = ziel->zeiger.basis;
+            SEM_datentyp_t* quelle_basis = quelle->zeiger.basis;
+            if (ziel_basis == NULL || quelle_basis == NULL)
+            {
+                return SPF_DATENTYP_KOMPATIBILITÄT_INKOMPATIBEL;
+            }
+
+            // Untypisierter Zeiger (*einheit / nichts) ist in beide Richtungen kompatibel
+            if (ziel_basis->art == SPF_DATENTYP_ART_EINHEIT || quelle_basis->art == SPF_DATENTYP_ART_EINHEIT)
+            {
+                return SPF_DATENTYP_KOMPATIBILITÄT_KOMPATIBEL;
+            }
+
+            return sem_datentypen_kompatibel(ziel_basis, quelle_basis, false);
+        }
+
+        case SPF_DATENTYP_ART_FELD:
+        {
+            if (quelle->art != SPF_DATENTYP_ART_FELD)
+            {
+                return SPF_DATENTYP_KOMPATIBILITÄT_INKOMPATIBEL;
+            }
+
+            if (ziel->feld.anzahl >= 0 && ziel->feld.anzahl != quelle->feld.anzahl)
+            {
+                return SPF_DATENTYP_KOMPATIBILITÄT_INKOMPATIBEL;
+            }
+
+            return sem_datentypen_kompatibel(ziel->feld.basis, quelle->feld.basis, false);
+        }
+
+        case SPF_DATENTYP_ART_ROUTINE:
+        {
+            if (quelle->art != SPF_DATENTYP_ART_ROUTINE)
+            {
+                return SPF_DATENTYP_KOMPATIBILITÄT_INKOMPATIBEL;
+            }
+
+            g32 z_anzahl = bis_feld_anzahl(ziel->routine.parameter);
+            g32 q_anzahl = bis_feld_anzahl(quelle->routine.parameter);
+            if (z_anzahl != q_anzahl)
+            {
+                return SPF_DATENTYP_KOMPATIBILITÄT_INKOMPATIBEL;
+            }
+
+            for (g32 i = 0; i < z_anzahl; ++i)
+            {
+                SEM_datentyp_t* z_param = *(SEM_datentyp_t**)bis_feld_zgr_element(ziel->routine.parameter, i);
+                SEM_datentyp_t* q_param = *(SEM_datentyp_t**)bis_feld_zgr_element(quelle->routine.parameter, i);
+                if (!sem_datentypen_kompatibel(z_param, q_param, false))
+                {
+                    return SPF_DATENTYP_KOMPATIBILITÄT_INKOMPATIBEL;
+                }
+            }
+
+            if (ziel->routine.rückgabe == NULL && quelle->routine.rückgabe == NULL)
+            {
+                return SPF_DATENTYP_KOMPATIBILITÄT_KOMPATIBEL;
+            }
+
+            return sem_datentypen_kompatibel(ziel->routine.rückgabe, quelle->routine.rückgabe, false);
+        }
+
+        case SPF_DATENTYP_ART_OPTION:
+        {
+            if (quelle->art != SPF_DATENTYP_ART_OPTION)
+            {
+                return SPF_DATENTYP_KOMPATIBILITÄT_INKOMPATIBEL;
+            }
+
+            if (ziel->symbol != NULL && quelle->symbol == ziel->symbol)
+            {
+                return SPF_DATENTYP_KOMPATIBILITÄT_KOMPATIBEL;
+            }
+
+            return SPF_DATENTYP_KOMPATIBILITÄT_INKOMPATIBEL;
+        }
 
         case SPF_DATENTYP_ART_SCHABLONE:
         {
@@ -232,23 +468,37 @@ sem_datentypen_kompatibel(SEM_datentyp_t *ziel, SEM_datentyp_t *quelle, w32 impl
                 return SPF_DATENTYP_KOMPATIBILITÄT_INKOMPATIBEL;
             }
 
-            if (quelle->symbol == ziel->symbol)
+            if (ziel->symbol != NULL && quelle->symbol == ziel->symbol)
             {
                 return SPF_DATENTYP_KOMPATIBILITÄT_KOMPATIBEL;
             }
 
-            g32 anzahl_elemente = bis_feld_anzahl(quelle->schablone.eigenschaften);
-            for (g32 i = 0; i < anzahl_elemente; ++i)
+            // Strukturelle Kompatibilitaet fuer anonyme Komposita
+            if ((quelle->merkmale & SPF_DATENTYP_MERKMAL_ANONYM) != 0 &&
+                ziel->symbol != NULL && ziel->symbol->zone != NULL)
             {
-                SEM_datentyp_schablone_eigenschaft_t *eigenschaft = bis_feld_zgr_element(quelle->schablone.eigenschaften, i);
-                if (!spf_sem_zone_symbol_suchen(ziel->symbol->zone, eigenschaft->name, false))
+                g32 anzahl_elemente = bis_feld_anzahl(quelle->schablone.eigenschaften);
+                for (g32 i = 0; i < anzahl_elemente; ++i)
                 {
-                    return SPF_DATENTYP_KOMPATIBILITÄT_INKOMPATIBEL;
+                    SEM_datentyp_schablone_eigenschaft_t* eigenschaft = bis_feld_zgr_element(quelle->schablone.eigenschaften, i);
+                    SEM_symbol_t* ziel_feld = spf_sem_zone_symbol_suchen(ziel->symbol->zone, eigenschaft->name, false);
+                    if (ziel_feld == NULL)
+                    {
+                        return SPF_DATENTYP_KOMPATIBILITÄT_INKOMPATIBEL;
+                    }
+                    if (eigenschaft->datentyp != NULL && ziel_feld->datentyp != NULL &&
+                        !sem_datentypen_kompatibel(ziel_feld->datentyp, eigenschaft->datentyp, false))
+                    {
+                        return SPF_DATENTYP_KOMPATIBILITÄT_INKOMPATIBEL;
+                    }
                 }
+                return SPF_DATENTYP_KOMPATIBILITÄT_KOMPATIBEL;
             }
-        } break;
+
+            return SPF_DATENTYP_KOMPATIBILITÄT_INKOMPATIBEL;
+        }
+
+        default:
+            return SPF_DATENTYP_KOMPATIBILITÄT_INKOMPATIBEL;
     }
-
-    return SPF_DATENTYP_KOMPATIBILITÄT_INKOMPATIBEL;
 }
-

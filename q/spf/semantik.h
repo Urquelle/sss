@@ -9,17 +9,47 @@
 #include "spf/symbol.h"
 #include "spf/zone.h"
 
-typedef struct SEM_t SEM_t;
+typedef struct SEM_basis_typen_t SEM_basis_typen_t;
+typedef struct SEM_t             SEM_t;
+
+struct SEM_basis_typen_t
+{
+    SEM_datentyp_t* n8;
+    SEM_datentyp_t* n16;
+    SEM_datentyp_t* n32;
+    SEM_datentyp_t* n64;
+    SEM_datentyp_t* n128;
+
+    SEM_datentyp_t* g8;
+    SEM_datentyp_t* g16;
+    SEM_datentyp_t* g32;
+    SEM_datentyp_t* g64;
+    SEM_datentyp_t* g128;
+
+    SEM_datentyp_t* dez32;
+    SEM_datentyp_t* dez64;
+
+    SEM_datentyp_t* text;
+    SEM_datentyp_t* bool_typ;
+    SEM_datentyp_t* einheit;
+    SEM_datentyp_t* ungültig;
+    SEM_datentyp_t* literal_ganzzahl;
+    SEM_datentyp_t* literal_dezimalzahl;
+
+    SEM_symbol_t* symbol_wahr;
+    SEM_symbol_t* symbol_unwahr;
+    SEM_symbol_t* symbol_nichts;
+};
 
 struct SEM_t
 {
     SEM_zone_t* zone;
     SEM_zone_t* system;
     SEM_zone_t* global;
+    SEM_basis_typen_t typen;
     SPF_diagnostik_t* diagnostik;
     SYN_asb_t* asb;
     Syn_Deklaration* hauptmethode;
-    BIS_Feld(Syn_Deklaration *) schablonen;
     g32 markierung_index;
     BIS_stapel_t markierungen;
 };
@@ -31,7 +61,6 @@ void sem_starten(SPF_schöpfer_t* schöpfer, SEM_t* semantik, w32 mit_hauptmetho
 void sem_system_zone_init(BIS_speicher_t* speicher, SEM_zone_t* zone);
 
 SEM_symbol_t* sem_registrieren_symbol(BIS_speicher_t* speicher, SEM_t* semantik, SEM_zone_t* zone, BIS_text_t name, SEM_symbol_t* symbol);
-w32 sem_ist_registriert(SEM_t* semantik, BIS_text_t name);
 
 void sem_importe_registrieren(SPF_schöpfer_t* schöpfer, SEM_t* semantik);
 void sem_deklarationen_registrieren(BIS_speicher_t* speicher, SEM_t* semantik);

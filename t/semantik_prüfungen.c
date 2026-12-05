@@ -89,14 +89,14 @@ semantik_prüfer_alle_prüfungen_ausführen(SPF_schöpfer_t* schöpfer, Semantik
     semantik_prüfer_prüfung_ausführen(schöpfer, prüfer, bis_text("Res Anweisung"), semantik_prüfer_res_anweisung_prüfen, ausgabe);
     semantik_prüfer_prüfung_ausführen(schöpfer, prüfer, bis_text("Schablone Deklaration"), semantik_prüfer_schablone_deklaration_prüfen, ausgabe);
     semantik_prüfer_prüfung_ausführen(schöpfer, prüfer, bis_text("Option Deklaration"), semantik_prüfer_option_deklaration_prüfen, ausgabe);
-    //semantik_prüfer_prüfung_ausführen(schöpfer, prüfer, bis_text("Kompositum Ausdruck"), semantik_prüfer_kompositum_ausdruck_prüfen, ausgabe); // @AUFGABE: kompositum bedeutung noch nicht umgesetzt
+    semantik_prüfer_prüfung_ausführen(schöpfer, prüfer, bis_text("Kompositum Ausdruck"), semantik_prüfer_kompositum_ausdruck_prüfen, ausgabe);
     semantik_prüfer_prüfung_ausführen(schöpfer, prüfer, bis_text("Eigenschaft Ausdruck"), semantik_prüfer_eigenschaft_ausdruck_prüfen, ausgabe);
     semantik_prüfer_prüfung_ausführen(schöpfer, prüfer, bis_text("Aufruf Ausdruck"), semantik_prüfer_aufruf_ausdruck_prüfen, ausgabe);
     semantik_prüfer_prüfung_ausführen(schöpfer, prüfer, bis_text("Aufruf falsche Parameteranzahl Fehler"), semantik_prüfer_aufruf_falsche_parameteranzahl_fehler_prüfen, ausgabe);
     semantik_prüfer_prüfung_ausführen(schöpfer, prüfer, bis_text("Index Ausdruck"), semantik_prüfer_index_ausdruck_prüfen, ausgabe);
     semantik_prüfer_prüfung_ausführen(schöpfer, prüfer, bis_text("Weiter Anweisung"), semantik_prüfer_weiter_anweisung_prüfen, ausgabe);
     semantik_prüfer_prüfung_ausführen(schöpfer, prüfer, bis_text("Raus Anweisung"), semantik_prüfer_raus_anweisung_prüfen, ausgabe);
-    //semantik_prüfer_prüfung_ausführen(schöpfer, prüfer, bis_text("Weiche Anweisung"), semantik_prüfer_weiche_anweisung_prüfen, ausgabe);
+    semantik_prüfer_prüfung_ausführen(schöpfer, prüfer, bis_text("Weiche Anweisung"), semantik_prüfer_weiche_anweisung_prüfen, ausgabe);
     semantik_prüfer_prüfung_ausführen(schöpfer, prüfer, bis_text("Res falscher Rückgabetyp Fehler"), semantik_prüfer_res_falscher_rückgabetyp_fehler_prüfen, ausgabe);
     semantik_prüfer_prüfung_ausführen(schöpfer, prüfer, bis_text("Block Anweisung"), semantik_prüfer_block_anweisung_prüfen, ausgabe);
     semantik_prüfer_prüfung_ausführen(schöpfer, prüfer, bis_text("Zeiger Spezifizierung"), semantik_prüfer_zeiger_spezifizierung_prüfen, ausgabe);
@@ -119,6 +119,12 @@ semantik_prüfer_alle_prüfungen_ausführen(SPF_schöpfer_t* schöpfer, Semantik
     semantik_prüfer_prüfung_ausführen(schöpfer, prüfer, bis_text("Unwahr und logische Negation"), semantik_prüfer_unwahr_und_negation_prüfen, ausgabe);
     semantik_prüfer_prüfung_ausführen(schöpfer, prüfer, bis_text("Diagnostik ungültiger Ausdruck und Löschen"), semantik_prüfer_diagnostik_ungültiger_ausdruck_und_löschen_prüfen, ausgabe);
     semantik_prüfer_prüfung_ausführen(schöpfer, prüfer, bis_text("Gemischtes Kompositum Diagnose statt Absturz"), semantik_prüfer_gemischtes_kompositum_kein_absturz_prüfen, ausgabe);
+    semantik_prüfer_prüfung_ausführen(schöpfer, prüfer, bis_text("Datentypen Kompatibilität Phase 2"), semantik_prüfer_datentypen_kompatibel_prüfen, ausgabe);
+    semantik_prüfer_prüfung_ausführen(schöpfer, prüfer, bis_text("Schablone Layout und Alignment"), semantik_prüfer_schablone_layout_alignment_prüfen, ausgabe);
+    semantik_prüfer_prüfung_ausführen(schöpfer, prüfer, bis_text("Vorwärtsaufruf Klammer und Logik"), semantik_prüfer_vorwärtsaufruf_und_klammer_prüfen, ausgabe);
+    semantik_prüfer_prüfung_ausführen(schöpfer, prüfer, bis_text("Zone über_suche=false Isolation"), semantik_prüfer_zone_über_suche_false_prüfen, ausgabe);
+    semantik_prüfer_prüfung_ausführen(schöpfer, prüfer, bis_text("L-Value und Rückgabe-Kontrolle"), semantik_prüfer_lvalue_und_rückgabe_kontrolle_prüfen, ausgabe);
+    semantik_prüfer_prüfung_ausführen(schöpfer, prüfer, bis_text("Option Varianten und Eigenschaft"), semantik_prüfer_option_varianten_und_eigenschaft_prüfen, ausgabe);
 }
 
 Prüfung_Ergebnis
@@ -263,6 +269,11 @@ semantik_prüfer_dezimalzahl_literal_prüfen(SPF_schöpfer_t* schöpfer, Semanti
 
     SEM_t* sem_asb = semantik_prüfer_semantik_ausführen(schöpfer, asb, false);
     TEST_ANNAHME_IST_NICHT_NULL(sem_asb, FEHLER_SEMANTIK_UNBEKANNTER_AUSDRUCK);
+    TEST_ANNAHME_GL_G32(0, bis_feld_anzahl(sem_asb->diagnostik->meldungen), "Unerwartete Fehler bei Dezimalzahl");
+
+    SEM_symbol_t* symbol = spf_sem_zone_symbol_suchen(sem_asb->global, bis_text("x"), true);
+    TEST_ANNAHME_IST_NICHT_NULL(symbol, FEHLER_SEMANTIK_VARIABLE_NICHT_GEFUNDEN);
+    TEST_ANNAHME_GL_G32(SPF_DATENTYP_ART_DEZIMAL_ZAHL, symbol->datentyp->art, "Falscher Datentyp für d32");
 
     return prüfung_ergebnis_erfolg();
 }
@@ -274,10 +285,12 @@ semantik_prüfer_text_literal_prüfen(SPF_schöpfer_t* schöpfer, Semantik_Prüf
 
     SEM_t* sem_asb = semantik_prüfer_semantik_ausführen(schöpfer, asb, false);
     TEST_ANNAHME_IST_NICHT_NULL(sem_asb, FEHLER_SEMANTIK_UNBEKANNTER_AUSDRUCK);
+    TEST_ANNAHME_GL_G32(0, bis_feld_anzahl(sem_asb->diagnostik->meldungen), "Unerwartete Fehler bei Textliteral");
 
     SEM_zone_t* zone = sem_asb->global;
     SEM_symbol_t* symbol = spf_sem_zone_symbol_suchen(zone, bis_text("x"), true);
     TEST_ANNAHME_IST_NICHT_NULL(symbol, FEHLER_SEMANTIK_VARIABLE_NICHT_GEFUNDEN);
+    TEST_ANNAHME_GL_G32(SPF_DATENTYP_ART_TEXT, symbol->datentyp->art, "Falscher Datentyp für text");
 
     return prüfung_ergebnis_erfolg();
 }
@@ -289,6 +302,11 @@ semantik_prüfer_binär_addition_prüfen(SPF_schöpfer_t* schöpfer, Semantik_Pr
 
     SEM_t* sem_asb = semantik_prüfer_semantik_ausführen(schöpfer, asb, false);
     TEST_ANNAHME_IST_NICHT_NULL(sem_asb, FEHLER_SEMANTIK_UNBEKANNTER_AUSDRUCK);
+    TEST_ANNAHME_GL_G32(0, bis_feld_anzahl(sem_asb->diagnostik->meldungen), "Unerwartete Fehler bei Addition");
+
+    SEM_symbol_t* symbol = spf_sem_zone_symbol_suchen(sem_asb->global, bis_text("x"), true);
+    TEST_ANNAHME_IST_NICHT_NULL(symbol, FEHLER_SEMANTIK_VARIABLE_NICHT_GEFUNDEN);
+    TEST_ANNAHME_GL_G32(SPF_DATENTYP_ART_GANZE_ZAHL, symbol->datentyp->art, "Falscher Datentyp bei Addition");
 
     return prüfung_ergebnis_erfolg();
 }
@@ -300,6 +318,7 @@ semantik_prüfer_binär_subtraktion_prüfen(SPF_schöpfer_t* schöpfer, Semantik
 
     SEM_t* sem_asb = semantik_prüfer_semantik_ausführen(schöpfer, asb, false);
     TEST_ANNAHME_IST_NICHT_NULL(sem_asb, FEHLER_SEMANTIK_UNBEKANNTER_AUSDRUCK);
+    TEST_ANNAHME_GL_G32(0, bis_feld_anzahl(sem_asb->diagnostik->meldungen), "Unerwartete Fehler bei Subtraktion");
 
     return prüfung_ergebnis_erfolg();
 }
@@ -311,6 +330,7 @@ semantik_prüfer_binär_multiplikation_prüfen(SPF_schöpfer_t* schöpfer, Seman
 
     SEM_t* sem_asb = semantik_prüfer_semantik_ausführen(schöpfer, asb, false);
     TEST_ANNAHME_IST_NICHT_NULL(sem_asb, FEHLER_SEMANTIK_UNBEKANNTER_AUSDRUCK);
+    TEST_ANNAHME_GL_G32(0, bis_feld_anzahl(sem_asb->diagnostik->meldungen), "Unerwartete Fehler bei Multiplikation");
 
     return prüfung_ergebnis_erfolg();
 }
@@ -322,10 +342,12 @@ semantik_prüfer_binär_vergleich_prüfen(SPF_schöpfer_t* schöpfer, Semantik_P
 
     SEM_t* sem_asb = semantik_prüfer_semantik_ausführen(schöpfer, asb, false);
     TEST_ANNAHME_IST_NICHT_NULL(sem_asb, FEHLER_SEMANTIK_UNBEKANNTER_AUSDRUCK);
+    TEST_ANNAHME_GL_G32(0, bis_feld_anzahl(sem_asb->diagnostik->meldungen), "Unerwartete Fehler bei Vergleich");
 
     SEM_zone_t* zone = sem_asb->global;
     SEM_symbol_t* symbol = spf_sem_zone_symbol_suchen(zone, bis_text("x"), true);
     TEST_ANNAHME_IST_NICHT_NULL(symbol, FEHLER_SEMANTIK_VARIABLE_NICHT_GEFUNDEN);
+    TEST_ANNAHME_GL_G32(SPF_DATENTYP_ART_BOOL, symbol->datentyp->art, "Vergleich muss bool liefern");
 
     return prüfung_ergebnis_erfolg();
 }
@@ -337,6 +359,7 @@ semantik_prüfer_unär_minus_prüfen(SPF_schöpfer_t* schöpfer, Semantik_Prüfe
 
     SEM_t* sem_asb = semantik_prüfer_semantik_ausführen(schöpfer, asb, false);
     TEST_ANNAHME_IST_NICHT_NULL(sem_asb, FEHLER_SEMANTIK_UNBEKANNTER_AUSDRUCK);
+    TEST_ANNAHME_GL_G32(0, bis_feld_anzahl(sem_asb->diagnostik->meldungen), "Unerwartete Fehler bei unärem Minus");
 
     return prüfung_ergebnis_erfolg();
 }
@@ -348,6 +371,7 @@ semantik_prüfer_unär_nicht_prüfen(SPF_schöpfer_t* schöpfer, Semantik_Prüfe
 
     SEM_t* sem_asb = semantik_prüfer_semantik_ausführen(schöpfer, asb, false);
     TEST_ANNAHME_IST_NICHT_NULL(sem_asb, FEHLER_SEMANTIK_UNBEKANNTER_AUSDRUCK);
+    TEST_ANNAHME_GL_G32(0, bis_feld_anzahl(sem_asb->diagnostik->meldungen), "Unerwartete Fehler bei Negation");
 
     return prüfung_ergebnis_erfolg();
 }
@@ -359,7 +383,7 @@ semantik_prüfer_zuweisung_prüfen(SPF_schöpfer_t* schöpfer, Semantik_Prüfer*
 
     SEM_t* sem_asb = semantik_prüfer_semantik_ausführen(schöpfer, asb, false);
     TEST_ANNAHME_IST_NICHT_NULL(sem_asb, FEHLER_SEMANTIK_UNBEKANNTER_AUSDRUCK);
-    // @AUFGABE: besser überprüfen ob z. b. beide anweisungen analysiert wurden.
+    TEST_ANNAHME_GL_G32(0, bis_feld_anzahl(sem_asb->diagnostik->meldungen), "Unerwartete Fehler bei Zuweisung");
 
     return prüfung_ergebnis_erfolg();
 }
@@ -371,7 +395,7 @@ semantik_prüfer_zuweisung_inkompatibel_fehler_prüfen(SPF_schöpfer_t* schöpfe
 
     SEM_t* sem_asb = semantik_prüfer_semantik_ausführen(schöpfer, asb, false);
     TEST_ANNAHME_IST_NICHT_NULL(sem_asb, FEHLER_SEMANTIK_DATENTYP_INKOMPATIBEL);
-    // @AUFGABE: besser überprüfen ob z. b. beide anweisungen analysiert wurden.
+    TEST_ANNAHME_GL_G32(1, spf_diagnostik_hat_meldung(*sem_asb->diagnostik, SPF_FEHLER_KENNUNG_DATENTYPEN_INKOMPATIBEL), "Inkompatible Zuweisung muss Fehler melden");
 
     return prüfung_ergebnis_erfolg();
 }
@@ -379,11 +403,11 @@ semantik_prüfer_zuweisung_inkompatibel_fehler_prüfen(SPF_schöpfer_t* schöpfe
 Prüfung_Ergebnis
 semantik_prüfer_wenn_anweisung_prüfen(SPF_schöpfer_t* schöpfer, Semantik_Prüfer* prüfer)
 {
-    SYN_asb_t* asb = semantik_prüfer_asb_erstellen(schöpfer, bis_text("wenn wahr { x = 1. }"));
+    SYN_asb_t* asb = semantik_prüfer_asb_erstellen(schöpfer, bis_text("x | g32 = 0.\nwenn wahr { x = 1. }"));
 
     SEM_t* sem_asb = semantik_prüfer_semantik_ausführen(schöpfer, asb, false);
     TEST_ANNAHME_IST_NICHT_NULL(sem_asb, FEHLER_SEMANTIK_UNBEKANNTE_ANWEISUNG);
-    //TEST_ANNAHME_GL_G32(1, spf_diagnostik_hat_meldung(diagnostik, SPF_FEHLER_KENNUNG_BEZEICHNER_ERWARTET))
+    TEST_ANNAHME_GL_G32(0, bis_feld_anzahl(sem_asb->diagnostik->meldungen), "Unerwartete Fehler bei Wenn-Anweisung");
 
     return prüfung_ergebnis_erfolg();
 }
@@ -395,6 +419,7 @@ semantik_prüfer_solange_anweisung_prüfen(SPF_schöpfer_t* schöpfer, Semantik_
 
     SEM_t* sem_asb = semantik_prüfer_semantik_ausführen(schöpfer, asb, false);
     TEST_ANNAHME_IST_NICHT_NULL(sem_asb, FEHLER_SEMANTIK_UNBEKANNTE_ANWEISUNG);
+    TEST_ANNAHME_GL_G32(0, bis_feld_anzahl(sem_asb->diagnostik->meldungen), "Unerwartete Fehler bei Solange-Anweisung");
 
     return prüfung_ergebnis_erfolg();
 }
@@ -406,6 +431,7 @@ semantik_prüfer_für_anweisung_prüfen(SPF_schöpfer_t* schöpfer, Semantik_Pr�
 
     SEM_t* sem_asb = semantik_prüfer_semantik_ausführen(schöpfer, asb, false);
     TEST_ANNAHME_IST_NICHT_NULL(sem_asb, FEHLER_SEMANTIK_UNBEKANNTE_ANWEISUNG);
+    TEST_ANNAHME_GL_G32(0, bis_feld_anzahl(sem_asb->diagnostik->meldungen), "Unerwartete Fehler bei Für-Anweisung");
 
     return prüfung_ergebnis_erfolg();
 }
@@ -417,6 +443,7 @@ semantik_prüfer_res_anweisung_prüfen(SPF_schöpfer_t* schöpfer, Semantik_Prü
 
     SEM_t* sem_asb = semantik_prüfer_semantik_ausführen(schöpfer, asb, false);
     TEST_ANNAHME_IST_NICHT_NULL(sem_asb, FEHLER_SEMANTIK_UNBEKANNTE_ANWEISUNG);
+    TEST_ANNAHME_GL_G32(0, bis_feld_anzahl(sem_asb->diagnostik->meldungen), "Unerwartete Fehler bei Ergo-Anweisung");
 
     SEM_zone_t* zone = sem_asb->global;
     SEM_symbol_t* symbol = spf_sem_zone_symbol_suchen(zone, bis_text("Test"), true);
@@ -432,12 +459,14 @@ semantik_prüfer_schablone_deklaration_prüfen(SPF_schöpfer_t* schöpfer, Seman
 
     SEM_t* sem_asb = semantik_prüfer_semantik_ausführen(schöpfer, asb, false);
     TEST_ANNAHME_IST_NICHT_NULL(sem_asb, FEHLER_SEMANTIK_UNBEKANNTER_AUSDRUCK);
+    TEST_ANNAHME_GL_G32(0, bis_feld_anzahl(sem_asb->diagnostik->meldungen), "Unerwartete Fehler bei Schablone");
 
     SEM_zone_t* zone = sem_asb->global;
     SEM_symbol_t* symbol = spf_sem_zone_symbol_suchen(zone, bis_text("Punkt"), true);
     TEST_ANNAHME_IST_NICHT_NULL(symbol, "Schablone nicht gefunden");
     TEST_ANNAHME_GL_G32(1, symbol->datentyp->ist_abgeschlossen, FEHLER_SEMANTIK_DATENTYP_UNVOLLSTÄNDIG);
     TEST_ANNAHME_GL_G32(SYM_DATENTYP, symbol->art, "Falscher Symbolart");
+    TEST_ANNAHME_GL_G32(8, symbol->datentyp->größe, "Schablone Punkt muss 8 Byte groß sein");
 
     return prüfung_ergebnis_erfolg();
 }
@@ -449,11 +478,14 @@ semantik_prüfer_option_deklaration_prüfen(SPF_schöpfer_t* schöpfer, Semantik
 
     SEM_t* sem_asb = semantik_prüfer_semantik_ausführen(schöpfer, asb, false);
     TEST_ANNAHME_IST_NICHT_NULL(sem_asb, FEHLER_SEMANTIK_UNBEKANNTER_AUSDRUCK);
+    TEST_ANNAHME_GL_G32(0, bis_feld_anzahl(sem_asb->diagnostik->meldungen), "Unerwartete Fehler bei Option");
 
     SEM_zone_t* zone = sem_asb->global;
     SEM_symbol_t* symbol = spf_sem_zone_symbol_suchen(zone, bis_text("Farbe"), true);
     TEST_ANNAHME_IST_NICHT_NULL(symbol, "Option nicht gefunden");
     TEST_ANNAHME_GL_G32(SYM_DATENTYP, symbol->art, "Falscher Symbolart");
+    TEST_ANNAHME_GL_G32(1, symbol->datentyp->ist_abgeschlossen, "Option muss abgeschlossen sein");
+    TEST_ANNAHME_GL_G32(3, bis_feld_anzahl(symbol->datentyp->option.eigenschaften), "Option muss 3 Varianten haben");
 
     return prüfung_ergebnis_erfolg();
 }
@@ -461,14 +493,16 @@ semantik_prüfer_option_deklaration_prüfen(SPF_schöpfer_t* schöpfer, Semantik
 Prüfung_Ergebnis
 semantik_prüfer_kompositum_ausdruck_prüfen(SPF_schöpfer_t* schöpfer, Semantik_Prüfer* prüfer)
 {
-    SYN_asb_t* asb = semantik_prüfer_asb_erstellen(schöpfer, bis_text("Punkt || schablone { x | g32. y | g32. }\np = { 1; /x = 1; /y = 2; }<Punkt>."));
+    SYN_asb_t* asb = semantik_prüfer_asb_erstellen(schöpfer, bis_text("Punkt || schablone { x | g32. y | g32. }\np | Punkt = { /x = 1; /y = 2 }."));
 
     SEM_t* sem_asb = semantik_prüfer_semantik_ausführen(schöpfer, asb, false);
     TEST_ANNAHME_IST_NICHT_NULL(sem_asb, FEHLER_SEMANTIK_UNBEKANNTER_AUSDRUCK);
+    TEST_ANNAHME_GL_G32(0, bis_feld_anzahl(sem_asb->diagnostik->meldungen), "Unerwartete Fehler bei Kompositum");
 
     SEM_zone_t* zone = sem_asb->global;
     SEM_symbol_t* symbol = spf_sem_zone_symbol_suchen(zone, bis_text("p"), true);
     TEST_ANNAHME_IST_NICHT_NULL(symbol, "Kompositum nicht gefunden");
+    TEST_ANNAHME_GL_G32(SPF_DATENTYP_ART_SCHABLONE, symbol->datentyp->art, "Kompositum muss Typ Schablone haben");
 
     return prüfung_ergebnis_erfolg();
 }
@@ -476,10 +510,15 @@ semantik_prüfer_kompositum_ausdruck_prüfen(SPF_schöpfer_t* schöpfer, Semanti
 Prüfung_Ergebnis
 semantik_prüfer_eigenschaft_ausdruck_prüfen(SPF_schöpfer_t* schöpfer, Semantik_Prüfer* prüfer)
 {
-    SYN_asb_t* asb = semantik_prüfer_asb_erstellen(schöpfer, bis_text("Punkt || schablone { x | g32. y | g32. }\nresult = p/x."));
+    SYN_asb_t* asb = semantik_prüfer_asb_erstellen(schöpfer, bis_text("Punkt || schablone { x | g32. y | g32. }\np | Punkt = { /x = 5; /y = 7 }.\nresult | g32 = p/x."));
 
     SEM_t* sem_asb = semantik_prüfer_semantik_ausführen(schöpfer, asb, false);
     TEST_ANNAHME_IST_NICHT_NULL(sem_asb, FEHLER_SEMANTIK_UNBEKANNTER_AUSDRUCK);
+    TEST_ANNAHME_GL_G32(0, bis_feld_anzahl(sem_asb->diagnostik->meldungen), "Unerwartete Fehler bei Eigenschaftszugriff");
+
+    SEM_symbol_t* res = spf_sem_zone_symbol_suchen(sem_asb->global, bis_text("result"), true);
+    TEST_ANNAHME_IST_NICHT_NULL(res, "Variable result nicht gefunden");
+    TEST_ANNAHME_GL_G32(SPF_DATENTYP_ART_GANZE_ZAHL, res->datentyp->art, "Eigenschaft p/x muss g32 liefern");
 
     return prüfung_ergebnis_erfolg();
 }
@@ -487,10 +526,15 @@ semantik_prüfer_eigenschaft_ausdruck_prüfen(SPF_schöpfer_t* schöpfer, Semant
 Prüfung_Ergebnis
 semantik_prüfer_aufruf_ausdruck_prüfen(SPF_schöpfer_t* schöpfer, Semantik_Prüfer* prüfer)
 {
-    SYN_asb_t* asb = semantik_prüfer_asb_erstellen(schöpfer, bis_text("Add || (a | g32; b | g32) -> g32 { ergo a + b. }\nx = Add(1; 2)."));
+    SYN_asb_t* asb = semantik_prüfer_asb_erstellen(schöpfer, bis_text("Add || (a | g32; b | g32) -> g32 { ergo a + b. }\nx | g32 = Add(1; 2)."));
 
     SEM_t* sem_asb = semantik_prüfer_semantik_ausführen(schöpfer, asb, false);
     TEST_ANNAHME_IST_NICHT_NULL(sem_asb, FEHLER_SEMANTIK_UNBEKANNTER_AUSDRUCK);
+    TEST_ANNAHME_GL_G32(0, bis_feld_anzahl(sem_asb->diagnostik->meldungen), "Unerwartete Fehler bei Aufruf");
+
+    SEM_symbol_t* sym_x = spf_sem_zone_symbol_suchen(sem_asb->global, bis_text("x"), true);
+    TEST_ANNAHME_IST_NICHT_NULL(sym_x, "Variable x nicht gefunden");
+    TEST_ANNAHME_GL_G32(SPF_DATENTYP_ART_GANZE_ZAHL, sym_x->datentyp->art, "Aufruf Add muss g32 liefern");
 
     return prüfung_ergebnis_erfolg();
 }
@@ -498,10 +542,11 @@ semantik_prüfer_aufruf_ausdruck_prüfen(SPF_schöpfer_t* schöpfer, Semantik_Pr
 Prüfung_Ergebnis
 semantik_prüfer_aufruf_falsche_parameteranzahl_fehler_prüfen(SPF_schöpfer_t* schöpfer, Semantik_Prüfer* prüfer)
 {
-    SYN_asb_t* asb = semantik_prüfer_asb_erstellen(schöpfer, bis_text("Add || (a | g32; b | g32) -> g32 { ergo a + b. }\nx = Add(1)."));
+    SYN_asb_t* asb = semantik_prüfer_asb_erstellen(schöpfer, bis_text("Add || (a | g32; b | g32) -> g32 { ergo a + b. }\nx | g32 = Add(1)."));
 
     SEM_t* sem_asb = semantik_prüfer_semantik_ausführen(schöpfer, asb, false);
     TEST_ANNAHME_IST_NICHT_NULL(sem_asb, "Falsche Parameteranzahl sollte erkannt werden");
+    TEST_ANNAHME_GL_G32(1, spf_diagnostik_hat_meldungen(*sem_asb->diagnostik), "Falsche Parameteranzahl muss Diagnose erzeugen");
 
     return prüfung_ergebnis_erfolg();
 }
@@ -509,10 +554,15 @@ semantik_prüfer_aufruf_falsche_parameteranzahl_fehler_prüfen(SPF_schöpfer_t* 
 Prüfung_Ergebnis
 semantik_prüfer_index_ausdruck_prüfen(SPF_schöpfer_t* schöpfer, Semantik_Prüfer* prüfer)
 {
-    SYN_asb_t* asb = semantik_prüfer_asb_erstellen(schöpfer, bis_text("x = feld[0]."));
+    SYN_asb_t* asb = semantik_prüfer_asb_erstellen(schöpfer, bis_text("feld | [4]g32.\nx | g32 = feld[0]."));
 
     SEM_t* sem_asb = semantik_prüfer_semantik_ausführen(schöpfer, asb, false);
     TEST_ANNAHME_IST_NICHT_NULL(sem_asb, FEHLER_SEMANTIK_UNBEKANNTER_AUSDRUCK);
+    TEST_ANNAHME_GL_G32(0, bis_feld_anzahl(sem_asb->diagnostik->meldungen), "Unerwartete Fehler bei Index-Ausdruck");
+
+    SEM_symbol_t* sym_x = spf_sem_zone_symbol_suchen(sem_asb->global, bis_text("x"), true);
+    TEST_ANNAHME_IST_NICHT_NULL(sym_x, "Variable x nicht gefunden");
+    TEST_ANNAHME_GL_G32(SPF_DATENTYP_ART_GANZE_ZAHL, sym_x->datentyp->art, "Index auf [4]g32 muss g32 liefern");
 
     return prüfung_ergebnis_erfolg();
 }
@@ -524,6 +574,7 @@ semantik_prüfer_weiter_anweisung_prüfen(SPF_schöpfer_t* schöpfer, Semantik_P
 
     SEM_t* sem_asb = semantik_prüfer_semantik_ausführen(schöpfer, asb, false);
     TEST_ANNAHME_IST_NICHT_NULL(sem_asb, FEHLER_SEMANTIK_UNBEKANNTE_ANWEISUNG);
+    TEST_ANNAHME_GL_G32(0, bis_feld_anzahl(sem_asb->diagnostik->meldungen), "Unerwartete Fehler bei Weiter-Anweisung");
 
     return prüfung_ergebnis_erfolg();
 }
@@ -535,6 +586,7 @@ semantik_prüfer_raus_anweisung_prüfen(SPF_schöpfer_t* schöpfer, Semantik_Pr�
 
     SEM_t* sem_asb = semantik_prüfer_semantik_ausführen(schöpfer, asb, false);
     TEST_ANNAHME_IST_NICHT_NULL(sem_asb, FEHLER_SEMANTIK_UNBEKANNTE_ANWEISUNG);
+    TEST_ANNAHME_GL_G32(0, bis_feld_anzahl(sem_asb->diagnostik->meldungen), "Unerwartete Fehler bei Raus-Anweisung");
 
     return prüfung_ergebnis_erfolg();
 }
@@ -542,11 +594,22 @@ semantik_prüfer_raus_anweisung_prüfen(SPF_schöpfer_t* schöpfer, Semantik_Pr�
 Prüfung_Ergebnis
 semantik_prüfer_weiche_anweisung_prüfen(SPF_schöpfer_t* schöpfer, Semantik_Prüfer* prüfer)
 {
-    // @AUFGABE: die musterausdrücke der weiche werden in der syntax einlesemethode noch nicht erkannt
-    SYN_asb_t* asb = semantik_prüfer_asb_erstellen(schöpfer, bis_text("Farbe || option { Rot. Grün. Blau. }\nweiche f { Rot => x = 1. Grün => x = 2. Blau => x = 3. }"));
+    SYN_asb_t* asb = semantik_prüfer_asb_erstellen(schöpfer, bis_text(
+        "Farbe || option { Rot. Grün. Blau. }\n"
+        "Ausführen || () -> g32 {\n"
+        "    f | Farbe = Farbe/Rot.\n"
+        "    x | g32 = 0.\n"
+        "    weiche f {\n"
+        "        Farbe/Rot => x = 1.\n"
+        "        Farbe/Grün => x = 2.\n"
+        "        Farbe/Blau => x = 3.\n"
+        "    }\n"
+        "    ergo x.\n"
+        "}\n"));
 
-    SEM_t* sem_asb = semantik_prüfer_semantik_ausführen(schöpfer, asb, false);
+    SEM_t* sem_asb = semantik_prüfer_semantik_ausführen(schöpfer, asb, true);
     TEST_ANNAHME_IST_NICHT_NULL(sem_asb, FEHLER_SEMANTIK_UNBEKANNTE_ANWEISUNG);
+    TEST_ANNAHME_GL_G32(0, bis_feld_anzahl(sem_asb->diagnostik->meldungen), "Unerwartete Fehler bei Weiche-Anweisung");
 
     return prüfung_ergebnis_erfolg();
 }
@@ -558,6 +621,7 @@ semantik_prüfer_res_falscher_rückgabetyp_fehler_prüfen(SPF_schöpfer_t* schö
 
     SEM_t* sem_asb = semantik_prüfer_semantik_ausführen(schöpfer, asb, false);
     TEST_ANNAHME_IST_NICHT_NULL(sem_asb, FEHLER_SEMANTIK_DATENTYP_INKOMPATIBEL);
+    TEST_ANNAHME_GL_G32(1, spf_diagnostik_hat_meldung(*sem_asb->diagnostik, SPF_FEHLER_KENNUNG_DATENTYPEN_INKOMPATIBEL), "Falscher Rückgabetyp muss Fehler melden");
 
     return prüfung_ergebnis_erfolg();
 }
@@ -565,10 +629,11 @@ semantik_prüfer_res_falscher_rückgabetyp_fehler_prüfen(SPF_schöpfer_t* schö
 Prüfung_Ergebnis
 semantik_prüfer_block_anweisung_prüfen(SPF_schöpfer_t* schöpfer, Semantik_Prüfer* prüfer)
 {
-    SYN_asb_t* asb = semantik_prüfer_asb_erstellen(schöpfer, bis_text("Test || () { x = 1. y = 2. }"));
+    SYN_asb_t* asb = semantik_prüfer_asb_erstellen(schöpfer, bis_text("Test || () { x | g32 = 1. { y | g32 = x + 2. } }"));
 
     SEM_t* sem_asb = semantik_prüfer_semantik_ausführen(schöpfer, asb, false);
     TEST_ANNAHME_IST_NICHT_NULL(sem_asb, FEHLER_SEMANTIK_UNBEKANNTE_ANWEISUNG);
+    TEST_ANNAHME_GL_G32(0, bis_feld_anzahl(sem_asb->diagnostik->meldungen), "Unerwartete Fehler bei Block-Anweisung");
 
     return prüfung_ergebnis_erfolg();
 }
@@ -580,10 +645,12 @@ semantik_prüfer_zeiger_spezifizierung_prüfen(SPF_schöpfer_t* schöpfer, Seman
 
     SEM_t* sem_asb = semantik_prüfer_semantik_ausführen(schöpfer, asb, false);
     TEST_ANNAHME_IST_NICHT_NULL(sem_asb, FEHLER_SEMANTIK_UNBEKANNTER_AUSDRUCK);
+    TEST_ANNAHME_GL_G32(0, bis_feld_anzahl(sem_asb->diagnostik->meldungen), "Unerwartete Fehler bei Zeiger-Spezifizierung");
 
     SEM_zone_t* zone = sem_asb->global;
     SEM_symbol_t* symbol = spf_sem_zone_symbol_suchen(zone, bis_text("Zeiger"), true);
     TEST_ANNAHME_IST_NICHT_NULL(symbol, "Zeiger nicht gefunden");
+    TEST_ANNAHME_GL_G32(SPF_DATENTYP_ART_ZEIGER, symbol->datentyp->art, "Falscher Datentyp für *g32");
 
     return prüfung_ergebnis_erfolg();
 }
@@ -595,10 +662,14 @@ semantik_prüfer_feld_spezifizierung_prüfen(SPF_schöpfer_t* schöpfer, Semanti
 
     SEM_t* sem_asb = semantik_prüfer_semantik_ausführen(schöpfer, asb, false);
     TEST_ANNAHME_IST_NICHT_NULL(sem_asb, FEHLER_SEMANTIK_UNBEKANNTER_AUSDRUCK);
+    TEST_ANNAHME_GL_G32(0, bis_feld_anzahl(sem_asb->diagnostik->meldungen), "Unerwartete Fehler bei Feld-Spezifizierung");
 
     SEM_zone_t* zone = sem_asb->global;
     SEM_symbol_t* symbol = spf_sem_zone_symbol_suchen(zone, bis_text("Feld"), true);
     TEST_ANNAHME_IST_NICHT_NULL(symbol, "Feld nicht gefunden");
+    TEST_ANNAHME_GL_G32(SPF_DATENTYP_ART_FELD, symbol->datentyp->art, "Falscher Datentyp für [10]g32");
+    TEST_ANNAHME_GL_G32(10, symbol->datentyp->feld.anzahl, "Feldlänge muss 10 sein");
+    TEST_ANNAHME_GL_G32(40, symbol->datentyp->größe, "Feldgröße [10]g32 muss 40 Byte sein");
 
     return prüfung_ergebnis_erfolg();
 }
@@ -610,10 +681,12 @@ semantik_prüfer_routine_spezifizierung_prüfen(SPF_schöpfer_t* schöpfer, Sema
 
     SEM_t* sem_asb = semantik_prüfer_semantik_ausführen(schöpfer, asb, false);
     TEST_ANNAHME_IST_NICHT_NULL(sem_asb, FEHLER_SEMANTIK_UNBEKANNTER_AUSDRUCK);
+    TEST_ANNAHME_GL_G32(0, bis_feld_anzahl(sem_asb->diagnostik->meldungen), "Unerwartete Fehler bei Routine-Spezifizierung");
 
     SEM_zone_t* zone = sem_asb->global;
     SEM_symbol_t* symbol = spf_sem_zone_symbol_suchen(zone, bis_text("Callback"), true);
     TEST_ANNAHME_IST_NICHT_NULL(symbol, "Callback nicht gefunden");
+    TEST_ANNAHME_GL_G32(SPF_DATENTYP_ART_ROUTINE, symbol->datentyp->art, "Falscher Datentyp für Callback");
 
     return prüfung_ergebnis_erfolg();
 }
@@ -625,6 +698,7 @@ semantik_prüfer_bekannter_datentyp_prüfen(SPF_schöpfer_t* schöpfer, Semantik
 
     SEM_t* sem_asb = semantik_prüfer_semantik_ausführen(schöpfer, asb, false);
     TEST_ANNAHME_IST_NICHT_NULL(sem_asb, FEHLER_SEMANTIK_UNBEKANNTER_AUSDRUCK);
+    TEST_ANNAHME_GL_G32(0, bis_feld_anzahl(sem_asb->diagnostik->meldungen), "Unerwartete Fehler bei bekanntem Datentyp");
 
     SEM_zone_t* zone = sem_asb->global;
     SEM_symbol_t* symbol = spf_sem_zone_symbol_suchen(zone, bis_text("Zeichen"), true);
@@ -640,6 +714,7 @@ semantik_prüfer_unbekannter_datentyp_fehler_prüfen(SPF_schöpfer_t* schöpfer,
 
     SEM_t* sem_asb = semantik_prüfer_semantik_ausführen(schöpfer, asb, false);
     TEST_ANNAHME_IST_NICHT_NULL(sem_asb, "Unbekannter Datentyp sollte Fehler erzeugen");
+    TEST_ANNAHME_GL_G32(1, spf_diagnostik_hat_meldung(*sem_asb->diagnostik, SPF_FEHLER_KENNUNG_UNBEKANNTER_DATENTYP), "Unbekannter Datentyp muss Diagnose melden");
 
     return prüfung_ergebnis_erfolg();
 }
@@ -651,6 +726,7 @@ semantik_prüfer_scope_variablen_bekannt_prüfen(SPF_schöpfer_t* schöpfer, Sem
 
     SEM_t* sem_asb = semantik_prüfer_semantik_ausführen(schöpfer, asb, false);
     TEST_ANNAHME_IST_NICHT_NULL(sem_asb, "Variable sollte im Scope bekannt sein");
+    TEST_ANNAHME_GL_G32(0, bis_feld_anzahl(sem_asb->diagnostik->meldungen), "Unerwartete Fehler im Scope");
 
     SEM_zone_t* zone = sem_asb->global;
     SEM_symbol_t* symbol_a = spf_sem_zone_symbol_suchen(zone, bis_text("a"), true);
@@ -664,10 +740,11 @@ semantik_prüfer_scope_variablen_bekannt_prüfen(SPF_schöpfer_t* schöpfer, Sem
 Prüfung_Ergebnis
 semantik_prüfer_scope_variablen_nicht_bekannt_ausserhalb_prüfen(SPF_schöpfer_t* schöpfer, Semantik_Prüfer* prüfer)
 {
-    SYN_asb_t* asb = semantik_prüfer_asb_erstellen(schöpfer, bis_text("Test || () -> g32 { ergo x. }\nx | g32 = 5."));
+    SYN_asb_t* asb = semantik_prüfer_asb_erstellen(schöpfer, bis_text("Test || () { { inner | g32 = 5. } x | g32 = inner. }"));
 
     SEM_t* sem_asb = semantik_prüfer_semantik_ausführen(schöpfer, asb, false);
-    TEST_ANNAHME_IST_NICHT_NULL(sem_asb, "Routine mit Zugriff auf scopefremde Variable");
+    TEST_ANNAHME_IST_NICHT_NULL(sem_asb, "Scope-Isolation fehlgeschlagen");
+    TEST_ANNAHME_GL_G32(1, spf_diagnostik_hat_meldung(*sem_asb->diagnostik, SPF_FEHLER_KENNUNG_UNBEKANNTER_BEZEICHNER), "Block-lokale Variable darf außerhalb nicht sichtbar sein");
 
     return prüfung_ergebnis_erfolg();
 }
@@ -679,6 +756,7 @@ semantik_prüfer_scope_innere_äussere_variablen_prüfen(SPF_schöpfer_t* schöp
 
     SEM_t* sem_asb = semantik_prüfer_semantik_ausführen(schöpfer, asb, false);
     TEST_ANNAHME_IST_NICHT_NULL(sem_asb, "Innere und äussere Variablen sollten erkannt werden");
+    TEST_ANNAHME_GL_G32(0, bis_feld_anzahl(sem_asb->diagnostik->meldungen), "Unerwartete Fehler bei inneren/äußeren Variablen");
 
     SEM_zone_t* global = sem_asb->global;
     SEM_symbol_t* symbol_a = spf_sem_zone_symbol_suchen(global, bis_text("a"), true);
@@ -690,10 +768,11 @@ semantik_prüfer_scope_innere_äussere_variablen_prüfen(SPF_schöpfer_t* schöp
 Prüfung_Ergebnis
 semantik_prüfer_vor_verwendung_nicht_deklariert_fehler_prüfen(SPF_schöpfer_t* schöpfer, Semantik_Prüfer* prüfer)
 {
-    SYN_asb_t* asb = semantik_prüfer_asb_erstellen(schöpfer, bis_text("x = 5.\nx = x + y."));
+    SYN_asb_t* asb = semantik_prüfer_asb_erstellen(schöpfer, bis_text("x | g32 = 5.\nx = x + y."));
 
     SEM_t* sem_asb = semantik_prüfer_semantik_ausführen(schöpfer, asb, false);
     TEST_ANNAHME_IST_NICHT_NULL(sem_asb, "Vor Verwendung nicht deklarierte Variable sollte erkannt werden");
+    TEST_ANNAHME_GL_G32(1, spf_diagnostik_hat_meldung(*sem_asb->diagnostik, SPF_FEHLER_KENNUNG_UNBEKANNTER_BEZEICHNER), "Undeklariertes 'y' muss Fehler melden");
 
     return prüfung_ergebnis_erfolg();
 }
@@ -887,6 +966,172 @@ semantik_prüfer_gemischtes_kompositum_kein_absturz_prüfen(SPF_schöpfer_t* sch
 
     TEST_ANNAHME_IST_NICHT_NULL(asb, "ASB darf bei gemischtem Kompositum nicht NULL sein");
     TEST_ANNAHME_GL_G32(1, spf_diagnostik_hat_meldung(syntax->diagnostik, SPF_FEHLER_KENNUNG_ALLE_BENAMT), "Erwartete ALLE_BENAMT Diagnose fehlt");
+
+    return prüfung_ergebnis_erfolg();
+}
+
+Prüfung_Ergebnis
+semantik_prüfer_datentypen_kompatibel_prüfen(SPF_schöpfer_t* schöpfer, Semantik_Prüfer* prüfer)
+{
+    SYN_asb_t* asb = semantik_prüfer_asb_erstellen(schöpfer, bis_text(
+        "a | g8 = 5.\n"
+        "b | n16 = 42.\n"
+        "z1 | *g32.\n"
+        "z2 | *text.\n"
+        "ze | *einheit.\n"
+        "f4 | [4]g32.\n"
+        "f8 | [8]g32.\n"
+        "fs | []g32.\n"
+        "ft | []text.\n"
+        "r1 | (g32) -> g32.\n"
+        "r2 | (g32) -> text.\n"));
+    SEM_t* sem = semantik_prüfer_semantik_ausführen(schöpfer, asb, false);
+    TEST_ANNAHME_IST_NICHT_NULL(sem, "Semantik fehlgeschlagen");
+    TEST_ANNAHME_GL_G32(0, bis_feld_anzahl(sem->diagnostik->meldungen), "Untypisierte Literale und Basis-Deklarationen dürfen keine Fehler erzeugen");
+
+    // Vorzeichen- und Breitenregeln
+    TEST_ANNAHME_GL_G32(0, sem_datentypen_kompatibel(sem->typen.g32, sem->typen.n32, true), "g32 und n32 dürfen nicht implizit kompatibel sein");
+    TEST_ANNAHME_GL_G32(0, sem_datentypen_kompatibel(sem->typen.n32, sem->typen.g32, true), "n32 und g32 dürfen nicht implizit kompatibel sein");
+    TEST_ANNAHME_GL_G32(1, sem_datentypen_kompatibel(sem->typen.g16, sem->typen.n8, true), "n8 muss in g16 passen");
+    TEST_ANNAHME_GL_G32(0, sem_datentypen_kompatibel(sem->typen.n8, sem->typen.g16, true), "g16 darf nicht in n8 passen");
+    TEST_ANNAHME_GL_G32(1, sem_datentypen_kompatibel(sem->typen.g64, sem->typen.g32, true), "g32 muss in g64 passen");
+    TEST_ANNAHME_GL_G32(0, sem_datentypen_kompatibel(sem->typen.g32, sem->typen.g64, true), "g64 darf nicht implizit in g32 passen");
+
+    // Zeiger
+    SEM_datentyp_t* dt_z1 = spf_sem_zone_symbol_suchen(sem->global, bis_text("z1"), true)->datentyp;
+    SEM_datentyp_t* dt_z2 = spf_sem_zone_symbol_suchen(sem->global, bis_text("z2"), true)->datentyp;
+    SEM_datentyp_t* dt_ze = spf_sem_zone_symbol_suchen(sem->global, bis_text("ze"), true)->datentyp;
+    TEST_ANNAHME_GL_G32(0, sem_datentypen_kompatibel(dt_z1, dt_z2, true), "*g32 und *text dürfen nicht kompatibel sein");
+    TEST_ANNAHME_GL_G32(1, sem_datentypen_kompatibel(dt_z1, dt_ze, true), "*einheit muss zu *g32 kompatibel sein");
+    TEST_ANNAHME_GL_G32(1, sem_datentypen_kompatibel(dt_ze, dt_z1, true), "*g32 muss zu *einheit kompatibel sein");
+
+    // Felder
+    SEM_datentyp_t* dt_f4 = spf_sem_zone_symbol_suchen(sem->global, bis_text("f4"), true)->datentyp;
+    SEM_datentyp_t* dt_f8 = spf_sem_zone_symbol_suchen(sem->global, bis_text("f8"), true)->datentyp;
+    SEM_datentyp_t* dt_fs = spf_sem_zone_symbol_suchen(sem->global, bis_text("fs"), true)->datentyp;
+    SEM_datentyp_t* dt_ft = spf_sem_zone_symbol_suchen(sem->global, bis_text("ft"), true)->datentyp;
+    TEST_ANNAHME_GL_G32(0, sem_datentypen_kompatibel(dt_f4, dt_f8, true), "[4]g32 und [8]g32 dürfen nicht kompatibel sein");
+    TEST_ANNAHME_GL_G32(1, sem_datentypen_kompatibel(dt_fs, dt_f4, true), "[4]g32 muss zu []g32 kompatibel sein");
+    TEST_ANNAHME_GL_G32(0, sem_datentypen_kompatibel(dt_fs, dt_ft, true), "[]g32 und []text dürfen nicht kompatibel sein");
+
+    // Routinen
+    SEM_datentyp_t* dt_r1 = spf_sem_zone_symbol_suchen(sem->global, bis_text("r1"), true)->datentyp;
+    SEM_datentyp_t* dt_r2 = spf_sem_zone_symbol_suchen(sem->global, bis_text("r2"), true)->datentyp;
+    TEST_ANNAHME_GL_G32(0, sem_datentypen_kompatibel(dt_r1, dt_r2, true), "(g32)->g32 und (g32)->text dürfen nicht kompatibel sein");
+    TEST_ANNAHME_GL_G32(1, sem_datentypen_kompatibel(dt_r1, dt_r1, true), "Identische Routinen-Signatur muss kompatibel sein");
+
+    // Poison-Type verhindert Kaskadenfehler
+    TEST_ANNAHME_GL_G32(1, sem_datentypen_kompatibel(sem->typen.ungültig, sem->typen.g32, true), "Poison-Type muss Kaskaden verhindern");
+    TEST_ANNAHME_GL_G32(1, sem_datentypen_kompatibel(sem->typen.g32, sem->typen.ungültig, true), "Poison-Type muss Kaskaden verhindern");
+
+    return prüfung_ergebnis_erfolg();
+}
+
+Prüfung_Ergebnis
+semantik_prüfer_schablone_layout_alignment_prüfen(SPF_schöpfer_t* schöpfer, Semantik_Prüfer* prüfer)
+{
+    SYN_asb_t* asb = semantik_prüfer_asb_erstellen(schöpfer, bis_text(
+        "Gemischt || schablone {\n"
+        "    a | g8.\n"
+        "    b | g64.\n"
+        "    c | g8.\n"
+        "}\n"));
+
+    SEM_t* sem = semantik_prüfer_semantik_ausführen(schöpfer, asb, false);
+    TEST_ANNAHME_IST_NICHT_NULL(sem, "Semantik fehlgeschlagen");
+    TEST_ANNAHME_GL_G32(0, bis_feld_anzahl(sem->diagnostik->meldungen), "Unerwartete Fehler bei Schablonen-Layout");
+
+    SEM_symbol_t* sym = spf_sem_zone_symbol_suchen(sem->global, bis_text("Gemischt"), true);
+    TEST_ANNAHME_IST_NICHT_NULL(sym, "Schablone Gemischt nicht gefunden");
+    TEST_ANNAHME_GL_G32(8, sym->datentyp->ausrichtung, "Ausrichtung von Gemischt muss 8 sein");
+    TEST_ANNAHME_GL_G32(24, sym->datentyp->größe, "Größe von Gemischt (g8 + 7 Pad + g64 + g8 + 7 Tail-Pad) muss 24 sein");
+
+    SEM_datentyp_schablone_eigenschaft_t* ea = bis_feld_zgr_element(sym->datentyp->schablone.eigenschaften, 0);
+    SEM_datentyp_schablone_eigenschaft_t* eb = bis_feld_zgr_element(sym->datentyp->schablone.eigenschaften, 1);
+    SEM_datentyp_schablone_eigenschaft_t* ec = bis_feld_zgr_element(sym->datentyp->schablone.eigenschaften, 2);
+    TEST_ANNAHME_GL_G32(0, ea->versatz, "Versatz von a muss 0 sein");
+    TEST_ANNAHME_GL_G32(8, eb->versatz, "Versatz von b (g64) muss auf 8 ausgerichtet sein");
+    TEST_ANNAHME_GL_G32(16, ec->versatz, "Versatz von c muss 16 sein");
+
+    return prüfung_ergebnis_erfolg();
+}
+
+Prüfung_Ergebnis
+semantik_prüfer_vorwärtsaufruf_und_klammer_prüfen(SPF_schöpfer_t* schöpfer, Semantik_Prüfer* prüfer)
+{
+    SYN_asb_t* asb = semantik_prüfer_asb_erstellen(schöpfer, bis_text(
+        "Ausführen || () -> g32 {\n"
+        "    x | g32 = (1 + 2) * 3.\n"
+        "    ok | bool = wahr ∧ ¬unwahr ∨ unwahr.\n"
+        "    wenn ok {\n"
+        "        ergo Helfer(x).\n"
+        "    }\n"
+        "    ergo 0.\n"
+        "}\n"
+        "Helfer || (n | g32) -> g32 {\n"
+        "    ergo n + 1.\n"
+        "}\n"));
+
+    SEM_t* sem = semantik_prüfer_semantik_ausführen(schöpfer, asb, true);
+    TEST_ANNAHME_IST_NICHT_NULL(sem, "Semantik fehlgeschlagen");
+    TEST_ANNAHME_GL_G32(0, bis_feld_anzahl(sem->diagnostik->meldungen), "Vorwärtsaufruf, Klammerausdruck und Logik dürfen keine Fehler erzeugen");
+
+    return prüfung_ergebnis_erfolg();
+}
+
+Prüfung_Ergebnis
+semantik_prüfer_zone_über_suche_false_prüfen(SPF_schöpfer_t* schöpfer, Semantik_Prüfer* prüfer)
+{
+    SYN_asb_t* asb = semantik_prüfer_asb_erstellen(schöpfer, bis_text(
+        "Punkt || schablone { x | g32. }\n"
+        "p | Punkt = { /x = 1 }.\n"
+        "z | g32 = p/g32.\n"));
+
+    SEM_t* sem = semantik_prüfer_semantik_ausführen(schöpfer, asb, false);
+    TEST_ANNAHME_IST_NICHT_NULL(sem, "Semantik fehlgeschlagen");
+    TEST_ANNAHME_GL_G32(1, spf_diagnostik_hat_meldung(*sem->diagnostik, SPF_FEHLER_KENNUNG_EIGENSCHAFT_NICHT_GEFUNDEN),
+        "p/g32 darf globalen Typ g32 nicht über Schablonen-Zone auflösen");
+
+    return prüfung_ergebnis_erfolg();
+}
+
+Prüfung_Ergebnis
+semantik_prüfer_lvalue_und_rückgabe_kontrolle_prüfen(SPF_schöpfer_t* schöpfer, Semantik_Prüfer* prüfer)
+{
+    // 1. Nicht-L-Value Zuweisung
+    SYN_asb_t* asb1 = semantik_prüfer_asb_erstellen(schöpfer, bis_text("5 = 10."));
+    SEM_t* sem1 = semantik_prüfer_semantik_ausführen(schöpfer, asb1, false);
+    TEST_ANNAHME_GL_G32(1, spf_diagnostik_hat_meldungen(*sem1->diagnostik), "Zuweisung an Literal 5 muss Fehler melden");
+
+    // 2. Fehlende Rückgabe bei wenn ohne sonst
+    SYN_asb_t* asb2 = semantik_prüfer_asb_erstellen(schöpfer, bis_text("Fehlt || (b | bool) -> g32 { wenn b { ergo 1. } }"));
+    SEM_t* sem2 = semantik_prüfer_semantik_ausführen(schöpfer, asb2, false);
+    TEST_ANNAHME_GL_G32(1, spf_diagnostik_hat_meldung(*sem2->diagnostik, SPF_FEHLER_KENNUNG_RÜCKGABE_FEHLT),
+        "wenn ohne sonst darf nicht als vollständige Rückgabe gelten");
+
+    // 3. Vollständige Rückgabe mit wenn + sonst
+    SYN_asb_t* asb3 = semantik_prüfer_asb_erstellen(schöpfer, bis_text("Vollständig || (b | bool) -> g32 { wenn b { ergo 1. } sonst { ergo 2. } }"));
+    SEM_t* sem3 = semantik_prüfer_semantik_ausführen(schöpfer, asb3, false);
+    TEST_ANNAHME_GL_G32(0, bis_feld_anzahl(sem3->diagnostik->meldungen), "wenn+sonst mit ergo in beiden Zweigen muss fehlerfrei sein");
+
+    return prüfung_ergebnis_erfolg();
+}
+
+Prüfung_Ergebnis
+semantik_prüfer_option_varianten_und_eigenschaft_prüfen(SPF_schöpfer_t* schöpfer, Semantik_Prüfer* prüfer)
+{
+    SYN_asb_t* asb1 = semantik_prüfer_asb_erstellen(schöpfer, bis_text(
+        "Farbe || option { Rot. Grün. Blau. }\n"
+        "f | Farbe = Farbe/Rot.\n"));
+    SEM_t* sem1 = semantik_prüfer_semantik_ausführen(schöpfer, asb1, false);
+    TEST_ANNAHME_GL_G32(0, bis_feld_anzahl(sem1->diagnostik->meldungen), "Farbe/Rot muss fehlerfrei auflösen");
+
+    SYN_asb_t* asb2 = semantik_prüfer_asb_erstellen(schöpfer, bis_text(
+        "Farbe || option { Rot. Grün. Blau. }\n"
+        "g | Farbe = Farbe/Unbekannt.\n"));
+    SEM_t* sem2 = semantik_prüfer_semantik_ausführen(schöpfer, asb2, false);
+    TEST_ANNAHME_GL_G32(1, spf_diagnostik_hat_meldung(*sem2->diagnostik, SPF_FEHLER_KENNUNG_EIGENSCHAFT_NICHT_GEFUNDEN),
+        "Unbekannte Option-Variante Farbe/Unbekannt muss Fehler melden");
 
     return prüfung_ergebnis_erfolg();
 }

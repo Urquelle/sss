@@ -369,7 +369,7 @@ spf_syn_wenn_anweisung_einlesen(BIS_speicher_t* speicher, SPF_syntax_t* syntax)
         {
             SYN_knoten_t* alternative_rumpf = spf_syn_anweisung_einlesen(speicher, syntax);
             SPF_spanne_t spanne = spf_spanne_bereich(alternative->spanne, alternative_rumpf->spanne);
-            SYN_knoten_t* alternative_bedingung = syn_ausdruck_ganzzahl(speicher, alternative->spanne, 1);
+            SYN_knoten_t* alternative_bedingung = syn_ausdruck_bezeichner(speicher, alternative->spanne, bis_text(SCHLÜSSELWORT_WAHR));
             alternative_anweisung = syn_anweisung_wenn(
                 speicher,
                 spanne,
@@ -468,8 +468,10 @@ spf_syn_solange_anweisung_einlesen(BIS_speicher_t* speicher, SPF_syntax_t* synta
 SYN_knoten_t*
 spf_syn_weiche_anweisung_einlesen(BIS_speicher_t* speicher, SPF_syntax_t* syntax)
 {
+    SYN_knoten_t* erg = NULL;
     SPF_glied_t* schlüsselwort = spf_syn_weiter(syntax, 1);
     SYN_knoten_t* ausdruck = spf_syn_ausdruck_einlesen(speicher, syntax);
+    SPF_spanne_t letzte_spanne = ausdruck->spanne;
 
     BIS_Feld(SYN_muster_t) muster = bis_feld_zgr(speicher, sizeof(SYN_muster_t));
     if (spf_syn_passt(syntax, SPF_GLIED_GKLAMMER_AUF))
@@ -494,10 +496,7 @@ spf_syn_weiche_anweisung_einlesen(BIS_speicher_t* speicher, SPF_syntax_t* syntax
                 muster_ausdruck, anweisung);
             bis_feld_zgr_hinzufügen(speicher, &muster, m);
 
-            if (!spf_syn_passt(syntax, SPF_GLIED_PUNKT))
-            {
-                break;
-            }
+            spf_syn_passt(syntax, SPF_GLIED_PUNKT);
 
             if (syntax->glied_index == vorher_index)
             {
@@ -506,12 +505,17 @@ spf_syn_weiche_anweisung_einlesen(BIS_speicher_t* speicher, SPF_syntax_t* syntax
             }
         }
 
-        spf_syn_erwarte(syntax, SPF_GLIED_GKLAMMER_ZU);
+        SPF_glied_t* zu = spf_syn_erwarte(syntax, SPF_GLIED_GKLAMMER_ZU);
+        if (zu != NULL)
+        {
+            letzte_spanne = zu->spanne;
+        }
     }
 
-    SYN_knoten_t* erg = syn_anweisung_weiche(
+    erg = syn_anweisung_weiche(
         speicher,
-        spf_spanne(), ausdruck, muster);
+        spf_spanne_bereich(schlüsselwort->spanne, letzte_spanne),
+        ausdruck, muster);
 
     return erg;
 }
