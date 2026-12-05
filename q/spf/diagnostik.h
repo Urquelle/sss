@@ -67,6 +67,7 @@ w32 spf_diagnostik_hat_meldung(SPF_diagnostik_t diagnostik, g32 kennung);
 void spf_diagnostik_melden(BIS_speicher_t* speicher, SPF_diagnostik_t* diagnostik, SPF_meldung_t* meldung);
 void spf_diagnostik_melden_fehler(BIS_speicher_t* speicher, SPF_diagnostik_t* diagnostik, SPF_spanne_t spanne, SPF_fehler_t* fehler);
 void spf_diagnostik_meldungen_löschen(SPF_diagnostik_t* diagnostik);
+void spf_diagnostik_sortieren(SPF_diagnostik_t* diagnostik);
 void spf_diagnostik_meldung_ausgeben(SPF_meldung_t m, FILE* ausgabe);
 void spf_diagnostik_datei_verknüpfung_ausgeben(char* dateiname, g32 versatz, FILE* ausgabe);
 

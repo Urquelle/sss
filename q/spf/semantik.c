@@ -8,7 +8,7 @@
 #include "spf/datentyp.h"
 #include "spf/diagnostik.h"
 #include "spf/lexer.h"
-#include "spf/schlüsserwörter.h"
+#include "spf/schlüsselwörter.h"
 #include "spf/symbol.h"
 #include "spf/syntax.h"
 #include "spf/zone.h"

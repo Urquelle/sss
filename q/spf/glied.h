@@ -50,11 +50,12 @@ typedef struct SPF_glied_t     SPF_glied_t;
     X(SPF_GLIED_PUNKT_PUNKT,       40, "PunktPunkt") \
     \
     X(SPF_GLIED_ZUWEISUNG,         50, "Zuweisung") \
-    X(SPF_GLIED_ZUWEISUNG_PLUS,    51, "Zuweisung Plus") \
-    X(SPF_GLIED_ZUWEISUNG_MINUS,   52, "Zuweisung Minus") \
-    X(SPF_GLIED_ZUWEISUNG_STERN,   53, "Zuweisung Stern") \
-    X(SPF_GLIED_ZUWEISUNG_PISA,    54, "Zuweisung Pisa") \
-    X(SPF_GLIED_ZUWEISUNG_PROZENT, 55, "Zuweisung Prozent") \
+    X(SPF_GLIED_ZUWEISUNG_PLUS,        51, "Zuweisung Plus") \
+    X(SPF_GLIED_ZUWEISUNG_MINUS,       52, "Zuweisung Minus") \
+    X(SPF_GLIED_ZUWEISUNG_STERN,       53, "Zuweisung Stern") \
+    X(SPF_GLIED_ZUWEISUNG_PISA,        54, "Zuweisung Pisa") \
+    X(SPF_GLIED_ZUWEISUNG_PROZENT,     55, "Zuweisung Prozent") \
+    X(SPF_GLIED_ZUWEISUNG_DOPPELPUNKT, 56, "Zuweisung Doppelpunkt") \
     \
     X(SPF_GLIED_LODER,             60, "Logisches Oder") \
     X(SPF_GLIED_LUND,              61, "Logisches Und") \
@@ -88,10 +89,12 @@ struct SPF_glied_t
 };
 
 SPF_glied_t spf_glied(BIS_speicher_t* speicher, g32 art, SPF_spanne_t spanne);
+SPF_glied_t spf_glied_mit_text(g64 id, g32 art, SPF_spanne_t spanne, BIS_text_t text);
 SPF_glied_t spf_glied_bezeichner(BIS_speicher_t* speicher, SPF_spanne_t spanne);
 SPF_glied_t spf_glied_ganzzahl(BIS_speicher_t* speicher, SPF_spanne_t spanne, g32 zahl, g32 basis);
 SPF_glied_t spf_glied_dezimalzahl(BIS_speicher_t* speicher, SPF_spanne_t spanne, d32 wert);
 
+const char* spf_glied_art_name(g32 art);
 void spf_glied_ausgeben(SPF_glied_t glied, FILE* ausgabe);
 
 #endif

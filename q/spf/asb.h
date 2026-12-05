@@ -145,7 +145,9 @@ enum
     X(AST_AUSDRUCK_BINÄR_GRÖẞER, 10, "Größer")                        \
     X(AST_AUSDRUCK_BINÄR_GRÖẞER_GLEICH, 11, "Größergleich")           \
     X(AST_AUSDRUCK_BINÄR_BIT_VERSATZ_LINKS, 12, "Bitversatz links")   \
-    X(AST_AUSDRUCK_BINÄR_BIT_VERSATZ_RECHTS, 13, "Bitversatz rechts")
+    X(AST_AUSDRUCK_BINÄR_BIT_VERSATZ_RECHTS, 13, "Bitversatz rechts") \
+    X(AST_AUSDRUCK_BINÄR_LUND, 14, "Logisches Und")                   \
+    X(AST_AUSDRUCK_BINÄR_LODER, 15, "Logisches Oder")
 
 enum AST_ausdruck_binop_e
 {

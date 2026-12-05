@@ -1,17 +1,69 @@
 #include "spf/diagnostik.h"
+#include "spf/glied.h"
+#include "spf/quelle.h"
 #include "bis/feld.h"
 
+#include <stdarg.h>
 #include <stdlib.h>
+#include <string.h>
 
 // Escape-Sequenzen für verschiedene Terminal-Typen
 #define ANSI_HYPERLINK_START "\x1b]8;;"
 #define ANSI_HYPERLINK_END "\x1b]8;;\a"
 #define ANSI_HYPERLINK_MID "\a"
 
+static BIS_text_t
+spf_diagnostik_formatieren(BIS_speicher_t* speicher, const char* format, ...)
+{
+    char puffer[1024];
+    va_list args;
+    va_start(args, format);
+    int geschrieben = vsnprintf(puffer, sizeof(puffer), format, args);
+    va_end(args);
+
+    if (geschrieben < 0)
+    {
+        geschrieben = 0;
+    }
+    else if (geschrieben >= (int)sizeof(puffer))
+    {
+        geschrieben = (int)sizeof(puffer) - 1;
+    }
+
+    char* daten = speicher->Anfordern(speicher, (g64)geschrieben + 1);
+    if (daten == NULL)
+    {
+        return (BIS_text_t){ .daten = "", .größe = 0, .länge = 0 };
+    }
+
+    memcpy(daten, puffer, (size_t)geschrieben);
+    daten[geschrieben] = '\0';
+
+    BIS_text_t erg = { .daten = daten, .größe = geschrieben, .länge = 0 };
+    erg.länge = bis_text_länge(erg);
+    return erg;
+}
+
+static const char*
+spf_diagnostik_schwere_name(SPF_diagnostik_schwere_e schwere)
+{
+    switch (schwere)
+    {
+        case SPF_DIAGNOSTIK_SCHWERE_WARNUNG: return "warnung";
+        case SPF_DIAGNOSTIK_SCHWERE_HINWEIS: return "hinweis";
+        default:                             return "fehler";
+    }
+}
+
 SPF_diagnostik_t*
 spf_diagnostik(BIS_speicher_t* speicher)
 {
     SPF_diagnostik_t* erg = speicher->Anfordern(speicher, sizeof(SPF_diagnostik_t));
+    if (erg == NULL)
+    {
+        return NULL;
+    }
+
     erg->meldungen = bis_feld_zgr(speicher, sizeof(SPF_meldung_t));
     return erg;
 }
@@ -20,6 +72,10 @@ SPF_meldung_t*
 spf_meldung(BIS_speicher_t* speicher, SPF_spanne_t spanne, SPF_fehler_t* fehler)
 {
     SPF_meldung_t* erg = speicher->Anfordern(speicher, sizeof(SPF_meldung_t));
+    if (erg == NULL)
+    {
+        return NULL;
+    }
 
     erg->spanne = spanne;
     erg->fehler = fehler;
@@ -30,8 +86,7 @@ spf_meldung(BIS_speicher_t* speicher, SPF_spanne_t spanne, SPF_fehler_t* fehler)
 w32
 spf_diagnostik_hat_meldungen(SPF_diagnostik_t diagnostik)
 {
-    w32 erg = bis_feld_anzahl(diagnostik.meldungen) > 0;
-    return erg;
+    return bis_feld_anzahl(diagnostik.meldungen) > 0;
 }
 
 w32
@@ -45,7 +100,7 @@ spf_diagnostik_hat_meldung(SPF_diagnostik_t diagnostik, g32 kennung)
     for (g32 i = 0; i < bis_feld_anzahl(diagnostik.meldungen); ++i)
     {
         SPF_meldung_t* meldung = bis_feld_zgr_element(diagnostik.meldungen, i);
-        if (meldung->fehler && meldung->fehler->kennung == kennung)
+        if (meldung != NULL && meldung->fehler != NULL && meldung->fehler->kennung == kennung)
         {
             return true;
         }
@@ -55,8 +110,12 @@ spf_diagnostik_hat_meldung(SPF_diagnostik_t diagnostik, g32 kennung)
 
 void
 spf_diagnostik_melden(BIS_speicher_t* speicher, SPF_diagnostik_t* diagnostik,
-    SPF_meldung_t *meldung)
+    SPF_meldung_t* meldung)
 {
+    if (speicher == NULL || diagnostik == NULL || meldung == NULL)
+    {
+        return;
+    }
     bis_feld_zgr_hinzufügen(speicher, &diagnostik->meldungen, meldung);
 }
 
@@ -64,6 +123,10 @@ void
 spf_diagnostik_melden_fehler(BIS_speicher_t* speicher, SPF_diagnostik_t* diagnostik,
     SPF_spanne_t spanne, SPF_fehler_t* fehler)
 {
+    if (speicher == NULL || diagnostik == NULL || fehler == NULL)
+    {
+        return;
+    }
     SPF_meldung_t* meldung = spf_meldung(speicher, spanne, fehler);
     bis_feld_zgr_hinzufügen(speicher, &diagnostik->meldungen, meldung);
 }
@@ -72,35 +135,38 @@ void
 spf_diagnostik_melden_fehler_ungültiger_ausdruck(BIS_speicher_t* speicher,
     SPF_diagnostik_t* diagnostik, SPF_spanne_t spanne, struct SYN_knoten_t* ausdruck)
 {
-    SPF_fehler_t* fehler = spf_fehler(speicher, bis_text("ungültiger ausdruck"), SPF_FEHLER_KENNUNG_UNGÜLTIGER_AUSDRUCK);
+    SPF_fehler_t* fehler = spf_fehler(speicher, bis_text("Ungültiger Ausdruck."), SPF_FEHLER_KENNUNG_UNGÜLTIGER_AUSDRUCK);
     spf_diagnostik_melden_fehler(speicher, diagnostik, spanne, fehler);
 }
 
 void
 spf_diagnostik_melden_fehler_hauptmethode_fehlt(BIS_speicher_t* speicher, SPF_diagnostik_t* diagnostik, BIS_text_t name)
 {
-    SPF_fehler_t* fehler = spf_fehler(speicher, bis_text("Die Hauptmethode muss im Programm vorhanden sein."), SPF_FEHLER_KENNUNG_HAUPTMETHODE_FEHLT);
+    BIS_text_t text = (name.daten != NULL && name.größe > 0)
+        ? spf_diagnostik_formatieren(speicher, "Die Hauptmethode '%.*s' muss im Programm vorhanden sein.", (int)name.größe, name.daten)
+        : bis_text("Die Hauptmethode muss im Programm vorhanden sein.");
+    SPF_fehler_t* fehler = spf_fehler(speicher, text, SPF_FEHLER_KENNUNG_HAUPTMETHODE_FEHLT);
     spf_diagnostik_melden_fehler(speicher, diagnostik, spf_spanne(), fehler);
 }
 
 void
 spf_diagnostik_melden_fehler_zirkuläre_abhängigkeit(BIS_speicher_t* speicher, SPF_diagnostik_t* diagnostik, SPF_spanne_t spanne)
 {
-    SPF_fehler_t* fehler = spf_fehler(speicher, bis_text("Zirkuläre Abhängigkeit"), SPF_FEHLER_KENNUNG_ZIRKULÄRE_ABHÄNGIGKEIT);
+    SPF_fehler_t* fehler = spf_fehler(speicher, bis_text("Zirkuläre Abhängigkeit erkannt."), SPF_FEHLER_KENNUNG_ZIRKULÄRE_ABHÄNGIGKEIT);
     spf_diagnostik_melden_fehler(speicher, diagnostik, spanne, fehler);
 }
 
 void
 spf_diagnostik_melden_fehler_datentyp_ermitteln(BIS_speicher_t* speicher, SPF_diagnostik_t* diagnostik, SPF_spanne_t spanne)
 {
-    SPF_fehler_t* fehler = spf_fehler(speicher, bis_text("datentyp konnte nicht ermittelt oder abgeleitet werden."), SPF_FEHLER_KENNUNG_DATENTYP_ERMITTELN);
+    SPF_fehler_t* fehler = spf_fehler(speicher, bis_text("Datentyp konnte nicht ermittelt oder abgeleitet werden."), SPF_FEHLER_KENNUNG_DATENTYP_ERMITTELN);
     spf_diagnostik_melden_fehler(speicher, diagnostik, spanne, fehler);
 }
 
 void
 spf_diagnostik_melden_fehler_rückgabe_fehlt(BIS_speicher_t* speicher, SPF_diagnostik_t* diagnostik, SPF_spanne_t spanne)
 {
-    SPF_fehler_t* fehler = spf_fehler(speicher, bis_text("nicht alle codepfade geben einen wert zurück."), SPF_FEHLER_KENNUNG_RÜCKGABE_FEHLT);
+    SPF_fehler_t* fehler = spf_fehler(speicher, bis_text("Nicht alle Codepfade geben einen Wert zurück."), SPF_FEHLER_KENNUNG_RÜCKGABE_FEHLT);
     spf_diagnostik_melden_fehler(speicher, diagnostik, spanne, fehler);
 }
 
@@ -110,7 +176,10 @@ spf_diagnostik_melden_fehler_eigenschaft_bereits_vorhanden(BIS_speicher_t* speic
     SPF_spanne_t spanne,
     BIS_text_t name)
 {
-    SPF_fehler_t* fehler = spf_fehler(speicher, bis_text("eigenschaft bereits vorhanden."), SPF_FEHLER_KENNUNG_EIGENSCHAFT_VORHANDEN);
+    BIS_text_t text = (name.daten != NULL && name.größe > 0)
+        ? spf_diagnostik_formatieren(speicher, "Eigenschaft '%.*s' ist bereits vorhanden.", (int)name.größe, name.daten)
+        : bis_text("Eigenschaft bereits vorhanden.");
+    SPF_fehler_t* fehler = spf_fehler(speicher, text, SPF_FEHLER_KENNUNG_EIGENSCHAFT_VORHANDEN);
     spf_diagnostik_melden_fehler(speicher, diagnostik, spanne, fehler);
 }
 
@@ -121,7 +190,7 @@ spf_diagnostik_melden_fehler_kompositum_ohne_schablone(BIS_speicher_t* speicher,
     struct SEM_datentyp_t* datentyp,
     struct SYN_knoten_t* muster)
 {
-    SPF_fehler_t* fehler = spf_fehler(speicher, bis_text("kompositum ausdruck kann nur bei einer schablone angewendet werden"), SPF_FEHLER_KENNUNG_KOMPOSITUM_OHNE_SCHABLONE);
+    SPF_fehler_t* fehler = spf_fehler(speicher, bis_text("Kompositum-Ausdruck kann nur bei einer Schablone angewendet werden."), SPF_FEHLER_KENNUNG_KOMPOSITUM_OHNE_SCHABLONE);
     spf_diagnostik_melden_fehler(speicher, diagnostik, spanne, fehler);
 }
 
@@ -132,35 +201,41 @@ spf_diagnostik_melden_fehler_eigenschaft_nicht_in_schablone(BIS_speicher_t* spei
     struct SEM_symbol_t* schablone,
     BIS_text_t eigenschaft)
 {
-    SPF_fehler_t* fehler = spf_fehler(speicher, bis_text("eigenschaft konnte in der schablone nicht gefunden werden."), SPF_FEHLER_KENNUNG_EIGENSCHAFT_NICHT_GEFUNDEN);
+    BIS_text_t text = (eigenschaft.daten != NULL && eigenschaft.größe > 0)
+        ? spf_diagnostik_formatieren(speicher, "Eigenschaft '%.*s' wurde in der Schablone nicht gefunden.", (int)eigenschaft.größe, eigenschaft.daten)
+        : bis_text("Eigenschaft konnte in der Schablone nicht gefunden werden.");
+    SPF_fehler_t* fehler = spf_fehler(speicher, text, SPF_FEHLER_KENNUNG_EIGENSCHAFT_NICHT_GEFUNDEN);
     spf_diagnostik_melden_fehler(speicher, diagnostik, spanne, fehler);
 }
 
 void
 spf_diagnostik_melden_fehler_unbekannter_datentyp(BIS_speicher_t* speicher, SPF_diagnostik_t* diagnostik, SPF_spanne_t spanne, BIS_text_t name)
 {
-    SPF_fehler_t* fehler = spf_fehler(speicher, bis_text("Kein bekannter Datentyp."), SPF_FEHLER_KENNUNG_UNBEKANNTER_DATENTYP);
+    BIS_text_t text = (name.daten != NULL && name.größe > 0)
+        ? spf_diagnostik_formatieren(speicher, "Unbekannter Datentyp '%.*s'.", (int)name.größe, name.daten)
+        : bis_text("Unbekannter Datentyp.");
+    SPF_fehler_t* fehler = spf_fehler(speicher, text, SPF_FEHLER_KENNUNG_UNBEKANNTER_DATENTYP);
     spf_diagnostik_melden_fehler(speicher, diagnostik, spanne, fehler);
 }
 
 void
 spf_diagnostik_melden_fehler_arithmetischen_datentyp_erwartet(BIS_speicher_t* speicher, SPF_diagnostik_t* diagnostik, SPF_spanne_t spanne)
 {
-    SPF_fehler_t* fehler = spf_fehler(speicher, bis_text("arithmetischen operanden erwartet"), SPF_FEHLER_KENNUNG_ARITHMETISCHEN_DATENTYP_ERWARTET);
+    SPF_fehler_t* fehler = spf_fehler(speicher, bis_text("Arithmetischen Operanden erwartet."), SPF_FEHLER_KENNUNG_ARITHMETISCHEN_DATENTYP_ERWARTET);
     spf_diagnostik_melden_fehler(speicher, diagnostik, spanne, fehler);
 }
 
 void
 spf_diagnostik_melden_fehler_benamte_eigenschaft(BIS_speicher_t* speicher, SPF_diagnostik_t* diagnostik, SPF_spanne_t spanne)
 {
-    SPF_fehler_t* fehler = spf_fehler(speicher, bis_text("benamte eigenschaften können nur mit schablonen verwendet werden"), SPF_FEHLER_KENNUNG_BENAMTE_EIGENSCHAFT);
+    SPF_fehler_t* fehler = spf_fehler(speicher, bis_text("Benamte Eigenschaften können nur mit Schablonen verwendet werden."), SPF_FEHLER_KENNUNG_BENAMTE_EIGENSCHAFT);
     spf_diagnostik_melden_fehler(speicher, diagnostik, spanne, fehler);
 }
 
 void
 spf_diagnostik_melden_fehler_alle_benamt(BIS_speicher_t* speicher, SPF_diagnostik_t* diagnostik, SPF_spanne_t spanne)
 {
-    SPF_fehler_t* fehler = spf_fehler(speicher, bis_text("wenn eine eigenschaft benamt wird, müssen alle eigenschaften benamt werden."), SPF_FEHLER_KENNUNG_ALLE_BENAMT);
+    SPF_fehler_t* fehler = spf_fehler(speicher, bis_text("Wenn eine Eigenschaft benamt wird, müssen alle Eigenschaften benamt werden."), SPF_FEHLER_KENNUNG_ALLE_BENAMT);
     spf_diagnostik_melden_fehler(speicher, diagnostik, spanne, fehler);
 }
 
@@ -185,7 +260,11 @@ spf_diagnostik_melden_fehler_ausdruck_konnte_nicht_aufgelöst_werden(
 void
 spf_diagnostik_melden_fehler_glied_erwartet(BIS_speicher_t* speicher, SPF_diagnostik_t* diagnostik, SPF_spanne_t spanne, g32 erwartet, struct SPF_glied_t* glied)
 {
-    SPF_fehler_t* fehler = spf_fehler(speicher, bis_text("glied erwartet"), SPF_FEHLER_KENNUNG_GLIED_ERWARTET); \
+    const char* erw_name = spf_glied_art_name(erwartet);
+    BIS_text_t text = glied != NULL
+        ? spf_diagnostik_formatieren(speicher, "Glied '%s' erwartet, aber '%s' erhalten.", erw_name, spf_glied_art_name(glied->art))
+        : spf_diagnostik_formatieren(speicher, "Glied '%s' erwartet.", erw_name);
+    SPF_fehler_t* fehler = spf_fehler(speicher, text, SPF_FEHLER_KENNUNG_GLIED_ERWARTET);
     spf_diagnostik_melden_fehler(speicher, diagnostik, spanne, fehler);
 }
 
@@ -193,7 +272,10 @@ void
 spf_diagnostik_melden_fehler_bezeichner_bereits_vorhanden(BIS_speicher_t* speicher, SPF_diagnostik_t* diagnostik,
     SPF_spanne_t spanne, BIS_text_t bezeichner)
 {
-    SPF_fehler_t* fehler = spf_fehler(speicher, bis_text("bezeichner bereits vorhanden."), SPF_FEHLER_KENNUNG_BEZEICHNER_BEREITS_VORHANDEN);
+    BIS_text_t text = (bezeichner.daten != NULL && bezeichner.größe > 0)
+        ? spf_diagnostik_formatieren(speicher, "Bezeichner '%.*s' ist bereits vorhanden.", (int)bezeichner.größe, bezeichner.daten)
+        : bis_text("Bezeichner bereits vorhanden.");
+    SPF_fehler_t* fehler = spf_fehler(speicher, text, SPF_FEHLER_KENNUNG_BEZEICHNER_BEREITS_VORHANDEN);
     spf_diagnostik_melden_fehler(speicher, diagnostik, spanne, fehler);
 }
 
@@ -201,7 +283,7 @@ void
 spf_diagnostik_melden_fehler_datentypen_inkompatibel(BIS_speicher_t* speicher, SPF_diagnostik_t* diagnostik,
     SPF_spanne_t spanne, struct SEM_datentyp_t* dt1, struct SEM_datentyp_t* dt2)
 {
-    SPF_fehler_t* fehler = spf_fehler(speicher, bis_text("datentypen sind nicht kompatibel."), SPF_FEHLER_KENNUNG_DATENTYPEN_INKOMPATIBEL);
+    SPF_fehler_t* fehler = spf_fehler(speicher, bis_text("Datentypen sind nicht kompatibel."), SPF_FEHLER_KENNUNG_DATENTYPEN_INKOMPATIBEL);
     spf_diagnostik_melden_fehler(speicher, diagnostik, spanne, fehler);
 }
 
@@ -209,7 +291,7 @@ void
 spf_diagnostik_melden_fehler_unbekannte_deklaration(BIS_speicher_t* speicher, SPF_diagnostik_t* diagnostik,
     SPF_spanne_t spanne, struct SYN_knoten_t* deklaration)
 {
-    SPF_fehler_t* fehler = spf_fehler(speicher, bis_text("unbekannte deklaration."), SPF_FEHLER_KENNUNG_UNBEKANNTE_DEKLARATION);
+    SPF_fehler_t* fehler = spf_fehler(speicher, bis_text("Unbekannte Deklaration."), SPF_FEHLER_KENNUNG_UNBEKANNTE_DEKLARATION);
     spf_diagnostik_melden_fehler(speicher, diagnostik, spanne, fehler);
 }
 
@@ -217,7 +299,7 @@ void
 spf_diagnostik_melden_fehler_unbekannter_ausdruck(BIS_speicher_t* speicher, SPF_diagnostik_t* diagnostik,
     SPF_spanne_t spanne, struct SYN_knoten_t* ausdruck)
 {
-    SPF_fehler_t* fehler = spf_fehler(speicher, bis_text("unbekannter ausdruck."), SPF_FEHLER_KENNUNG_UNBEKANNTER_AUSDRUCK);
+    SPF_fehler_t* fehler = spf_fehler(speicher, bis_text("Unbekannter Ausdruck."), SPF_FEHLER_KENNUNG_UNBEKANNTER_AUSDRUCK);
     spf_diagnostik_melden_fehler(speicher, diagnostik, spanne, fehler);
 }
 
@@ -225,7 +307,7 @@ void
 spf_diagnostik_melden_fehler_unbekannte_spezifizierung(BIS_speicher_t* speicher, SPF_diagnostik_t* diagnostik,
     SPF_spanne_t spanne, struct SYN_knoten_t* spezifizierung)
 {
-    SPF_fehler_t* fehler = spf_fehler(speicher, bis_text("unbekannte spezifizierung."), SPF_FEHLER_KENNUNG_UNBEKANNTE_SPEZIFIZIERUNG);
+    SPF_fehler_t* fehler = spf_fehler(speicher, bis_text("Unbekannte Spezifizierung."), SPF_FEHLER_KENNUNG_UNBEKANNTE_SPEZIFIZIERUNG);
     spf_diagnostik_melden_fehler(speicher, diagnostik, spanne, fehler);
 }
 
@@ -233,67 +315,188 @@ void
 spf_diagnostik_melden_fehler_unbekannte_anweisung(BIS_speicher_t* speicher, SPF_diagnostik_t* diagnostik,
     SPF_spanne_t spanne, struct SYN_knoten_t* anweisung)
 {
-    SPF_fehler_t* fehler = spf_fehler(speicher, bis_text("unbekannte anweisung."), SPF_FEHLER_KENNUNG_UNBEKANNTE_ANWEISUNG);
+    SPF_fehler_t* fehler = spf_fehler(speicher, bis_text("Unbekannte Anweisung."), SPF_FEHLER_KENNUNG_UNBEKANNTE_ANWEISUNG);
     spf_diagnostik_melden_fehler(speicher, diagnostik, spanne, fehler);
 }
 
 void
 spf_diagnostik_melden_fehler_unbekannter_bezeichner(BIS_speicher_t* speicher, SPF_diagnostik_t* diagnostik, SPF_spanne_t spanne, BIS_text_t bezeichner)
 {
-    SPF_fehler_t* fehler = spf_fehler(speicher, bis_text("unbekannter bezeichner."), SPF_FEHLER_KENNUNG_UNBEKANNTER_BEZEICHNER);
+    BIS_text_t text = (bezeichner.daten != NULL && bezeichner.größe > 0)
+        ? spf_diagnostik_formatieren(speicher, "Unbekannter Bezeichner '%.*s'.", (int)bezeichner.größe, bezeichner.daten)
+        : bis_text("Unbekannter Bezeichner.");
+    SPF_fehler_t* fehler = spf_fehler(speicher, text, SPF_FEHLER_KENNUNG_UNBEKANNTER_BEZEICHNER);
     spf_diagnostik_melden_fehler(speicher, diagnostik, spanne, fehler);
 }
 
 void
 spf_diagnostik_melden_fehler_datei_einlesen(BIS_speicher_t* speicher, SPF_diagnostik_t* diagnostik, BIS_text_t dateiname)
 {
-    SPF_fehler_t* fehler = spf_fehler(speicher, bis_text("datei konnte nicht eingelesen werden"), SPF_FEHLER_KENNUNG_DATEI_EINLESEN);
+    BIS_text_t text = (dateiname.daten != NULL && dateiname.größe > 0)
+        ? spf_diagnostik_formatieren(speicher, "Datei '%.*s' konnte nicht eingelesen werden.", (int)dateiname.größe, dateiname.daten)
+        : bis_text("Datei konnte nicht eingelesen werden.");
+    SPF_fehler_t* fehler = spf_fehler(speicher, text, SPF_FEHLER_KENNUNG_DATEI_EINLESEN);
     spf_diagnostik_melden_fehler(speicher, diagnostik, spf_spanne(), fehler);
 }
 
 void
 spf_diagnostik_melden_fehler_bezeichner_erwartet(BIS_speicher_t* speicher, SPF_diagnostik_t* diagnostik, SPF_spanne_t spanne)
 {
-    SPF_fehler_t* fehler = spf_fehler(speicher, bis_text("gültigen Bezeichner erwartet."), SPF_FEHLER_KENNUNG_BEZEICHNER_ERWARTET);
+    SPF_fehler_t* fehler = spf_fehler(speicher, bis_text("Gültigen Bezeichner erwartet."), SPF_FEHLER_KENNUNG_BEZEICHNER_ERWARTET);
     spf_diagnostik_melden_fehler(speicher, diagnostik, spanne, fehler);
 }
 
 void
 spf_diagnostik_melden_fehler_nicht_benamte_eigenschaft_im_anonymen_kompositum(BIS_speicher_t* speicher, SPF_diagnostik_t* diagnostik, SPF_spanne_t spanne)
 {
-    SPF_fehler_t* fehler = spf_fehler(speicher, bis_text("unbenamte eigenschaft im anonymen kompositum ausdruck nicht erlaubt"), SPF_FEHLER_KENNUNG_NICHT_BENAMTE_EIGENSCHAFT_IM_ANONYMEN_KOMPOSITUM);
+    SPF_fehler_t* fehler = spf_fehler(speicher, bis_text("Unbenamte Eigenschaft im anonymen Kompositum-Ausdruck nicht erlaubt."), SPF_FEHLER_KENNUNG_NICHT_BENAMTE_EIGENSCHAFT_IM_ANONYMEN_KOMPOSITUM);
     spf_diagnostik_melden_fehler(speicher, diagnostik, spanne, fehler);
 }
 
 void
-spf_diagnostik_meldungen_löschen(SPF_diagnostik_t *diagnostik)
+spf_diagnostik_meldungen_löschen(SPF_diagnostik_t* diagnostik)
 {
+    if (diagnostik == NULL)
+    {
+        return;
+    }
     bis_feld_leeren(&diagnostik->meldungen);
 }
 
-void
-spf_diagnostik_meldung_ausgeben(SPF_meldung_t m, FILE *ausgabe)
+static int
+spf_diagnostik_meldung_vergleichen(const SPF_meldung_t* a, const SPF_meldung_t* b)
 {
-    if (m.spanne.von.quelldatei.daten != NULL)
+    const char* da = a->spanne.von.quelldatei.daten != NULL ? a->spanne.von.quelldatei.daten : "";
+    const char* db = b->spanne.von.quelldatei.daten != NULL ? b->spanne.von.quelldatei.daten : "";
+    int cmp = strcmp(da, db);
+    if (cmp != 0)
     {
-        spf_diagnostik_datei_verknüpfung_ausgeben(m.spanne.von.quelldatei.daten, m.spanne.von.versatz, ausgabe);
+        return cmp;
     }
-    const char* text = (m.fehler != NULL && m.fehler->text.daten != NULL)
-        ? m.fehler->text.daten
-        : "unbekannter fehler";
-    fprintf(ausgabe, " fehler: %s\n", text);
-    if (!spf_spanne_ist_leer(m.spanne))
+
+    if (a->spanne.von.versatz != b->spanne.von.versatz)
     {
-        fprintf(ausgabe, "\t");
-        spf_spanne_ausgeben(m.spanne, ausgabe);
-        fprintf(ausgabe, "\n");
+        return a->spanne.von.versatz < b->spanne.von.versatz ? -1 : 1;
+    }
+
+    g32 ka = a->fehler != NULL ? a->fehler->kennung : 0;
+    g32 kb = b->fehler != NULL ? b->fehler->kennung : 0;
+    if (ka != kb)
+    {
+        return ka < kb ? -1 : 1;
+    }
+
+    return 0;
+}
+
+void
+spf_diagnostik_sortieren(SPF_diagnostik_t* diagnostik)
+{
+    if (diagnostik == NULL)
+    {
+        return;
+    }
+
+    g32 n = bis_feld_anzahl(diagnostik->meldungen);
+    // Stabiler Insertion-Sort (optimal fuer typische Diagnosezahlen & deterministisch)
+    for (g32 i = 1; i < n; ++i)
+    {
+        SPF_meldung_t schlüssel = *(SPF_meldung_t*)bis_feld_zgr_element(diagnostik->meldungen, i);
+        g32 j = i - 1;
+        while (j >= 0)
+        {
+            SPF_meldung_t* aktuell = (SPF_meldung_t*)bis_feld_zgr_element(diagnostik->meldungen, j);
+            if (spf_diagnostik_meldung_vergleichen(aktuell, &schlüssel) <= 0)
+            {
+                break;
+            }
+            SPF_meldung_t* ziel = (SPF_meldung_t*)bis_feld_zgr_element(diagnostik->meldungen, j + 1);
+            *ziel = *aktuell;
+            j -= 1;
+        }
+        SPF_meldung_t* einsatz = (SPF_meldung_t*)bis_feld_zgr_element(diagnostik->meldungen, j + 1);
+        *einsatz = schlüssel;
     }
 }
 
 void
-spf_diagnostik_datei_verknüpfung_ausgeben(char* dateiname, g32 versatz, FILE *ausgabe)
+spf_diagnostik_meldung_ausgeben(SPF_meldung_t m, FILE* ausgabe)
 {
-    if (dateiname == NULL)
+    if (ausgabe == NULL)
+    {
+        return;
+    }
+
+    SPF_quelle_position_t pos = {0};
+    w32 hat_quelle = (m.spanne.von.text.daten != NULL && m.spanne.von.text.größe > 0);
+    if (hat_quelle)
+    {
+        pos = spf_quelle_position_aus_text(m.spanne.von.text, m.spanne.von.versatz);
+    }
+
+    if (m.spanne.von.quelldatei.daten != NULL)
+    {
+        spf_diagnostik_datei_verknüpfung_ausgeben(m.spanne.von.quelldatei.daten, m.spanne.von.versatz, ausgabe);
+        if (hat_quelle)
+        {
+            fprintf(ausgabe, ":%d:%d", pos.zeile, pos.spalte_utf8);
+        }
+    }
+
+    g32 kennung = m.fehler != NULL ? m.fehler->kennung : 0;
+    const char* schwere = m.fehler != NULL ? spf_diagnostik_schwere_name(m.fehler->schwere) : "fehler";
+    const char* text = (m.fehler != NULL && m.fehler->text.daten != NULL)
+        ? m.fehler->text.daten
+        : "unbekannter fehler";
+
+    fprintf(ausgabe, " [E%04d] %s: %s\n", kennung, schwere, text);
+
+    if (hat_quelle && pos.zeilen_ende_byte >= pos.zeilen_anfang_byte)
+    {
+        g32 zeilen_länge = pos.zeilen_ende_byte - pos.zeilen_anfang_byte;
+        fprintf(ausgabe, "  %4d | %.*s\n",
+            pos.zeile,
+            zeilen_länge,
+            m.spanne.von.text.daten + pos.zeilen_anfang_byte);
+
+        fprintf(ausgabe, "       | ");
+        for (g32 s = 1; s < pos.spalte_utf8; ++s)
+        {
+            fputc(' ', ausgabe);
+        }
+
+        g32 markierung_länge = 1;
+        if (m.spanne.länge > 0)
+        {
+            g32 rest_zeile = pos.zeilen_ende_byte - m.spanne.von.versatz;
+            g32 begrenzt = m.spanne.länge < rest_zeile ? m.spanne.länge : rest_zeile;
+            if (begrenzt > 0)
+            {
+                BIS_text_t mark_slice = {
+                    .daten = m.spanne.von.text.daten + m.spanne.von.versatz,
+                    .größe = begrenzt,
+                    .länge = 0,
+                };
+                g64 cp_anzahl = bis_text_länge(mark_slice);
+                if (cp_anzahl > 0)
+                {
+                    markierung_länge = (g32)cp_anzahl;
+                }
+            }
+        }
+
+        for (g32 c = 0; c < markierung_länge; ++c)
+        {
+            fputc('^', ausgabe);
+        }
+        fputc('\n', ausgabe);
+    }
+}
+
+void
+spf_diagnostik_datei_verknüpfung_ausgeben(char* dateiname, g32 versatz, FILE* ausgabe)
+{
+    if (dateiname == NULL || ausgabe == NULL)
     {
         return;
     }
@@ -321,4 +524,3 @@ spf_diagnostik_datei_verknüpfung_ausgeben(char* dateiname, g32 versatz, FILE *a
            dateiname,
            ANSI_HYPERLINK_END);
 }
-

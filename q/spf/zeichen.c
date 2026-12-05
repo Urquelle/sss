@@ -1,9 +1,9 @@
 #include "spf/zeichen.h"
 
 SPF_zeichen_t
-spf_zeichen()
+spf_zeichen(void)
 {
-    SPF_zeichen_t erg = {};
+    SPF_zeichen_t erg = {0};
 
     return erg;
 }
@@ -11,7 +11,7 @@ spf_zeichen()
 SPF_zeichen_t
 spf_zeichen_kopie(SPF_zeichen_t original)
 {
-    SPF_zeichen_t erg = {};
+    SPF_zeichen_t erg = {0};
 
     erg.utf8       = original.utf8;
     erg.codepunkt  = original.codepunkt;
@@ -26,7 +26,7 @@ spf_zeichen_kopie(SPF_zeichen_t original)
 SPF_zeichen_t
 spf_zeichen_mit_daten(BIS_text_t utf8, g32 versatz, g8 byte_länge, BIS_text_t quelldatei, BIS_text_t text)
 {
-    SPF_zeichen_t erg = {};
+    SPF_zeichen_t erg = {0};
 
     erg.utf8       = utf8;
     erg.text       = text;

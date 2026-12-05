@@ -402,7 +402,7 @@ semantik_prüfer_solange_anweisung_prüfen(SPF_schöpfer_t* schöpfer, Semantik_
 Prüfung_Ergebnis
 semantik_prüfer_für_anweisung_prüfen(SPF_schöpfer_t* schöpfer, Semantik_Prüfer* prüfer)
 {
-    SYN_asb_t* asb = semantik_prüfer_asb_erstellen(schöpfer, bis_text("für i : 0..10 { raus. }"));
+    SYN_asb_t* asb = semantik_prüfer_asb_erstellen(schöpfer, bis_text("für i | 0..10 { raus. }"));
 
     SEM_t* sem_asb = semantik_prüfer_semantik_ausführen(schöpfer, asb, false);
     TEST_ANNAHME_IST_NICHT_NULL(sem_asb, FEHLER_SEMANTIK_UNBEKANNTE_ANWEISUNG);
@@ -757,10 +757,10 @@ semantik_prüfer_kompositum_doppelte_eigenschaft_fehler_prüfen(SPF_schöpfer_t*
 Prüfung_Ergebnis
 semantik_prüfer_instanzen_kein_gemeinsames_state_prüfen(SPF_schöpfer_t* schöpfer, Semantik_Prüfer* prüfer)
 {
-    SYN_asb_t* asb_a = semantik_prüfer_asb_erstellen(schöpfer, bis_text("für i : 0..10 { raus. }"));
+    SYN_asb_t* asb_a = semantik_prüfer_asb_erstellen(schöpfer, bis_text("für i | 0..10 { raus. }"));
     SEM_t* sem_a = semantik_prüfer_semantik_ausführen(schöpfer, asb_a, false);
 
-    SYN_asb_t* asb_b = semantik_prüfer_asb_erstellen(schöpfer, bis_text("für i : 0..10 { raus. }"));
+    SYN_asb_t* asb_b = semantik_prüfer_asb_erstellen(schöpfer, bis_text("für i | 0..10 { raus. }"));
     SEM_t* sem_b = semantik_prüfer_semantik_ausführen(schöpfer, asb_b, false);
 
     TEST_ANNAHME_IST_NICHT_NULL(sem_a, "Erste Semantik-Instanz fehlt");

@@ -29,6 +29,9 @@ Prüfung_Ergebnis lexer_prüfer_bezeichner_prüfen(SPF_schöpfer_t* schöpfer, L
 Prüfung_Ergebnis lexer_prüfer_text_prüfen(SPF_schöpfer_t* schöpfer, Lexer_Prüfer* lp);
 Prüfung_Ergebnis lexer_prüfer_kommentare_prüfen(SPF_schöpfer_t* schöpfer, Lexer_Prüfer* lp);
 Prüfung_Ergebnis lexer_prüfer_dateiende_prüfen(SPF_schöpfer_t* schöpfer, Lexer_Prüfer* lp);
+Prüfung_Ergebnis lexer_prüfer_exakte_spannen_und_operatoren_prüfen(SPF_schöpfer_t* schöpfer, Lexer_Prüfer* lp);
+Prüfung_Ergebnis lexer_prüfer_zahlen_unterstriche_und_escapes_prüfen(SPF_schöpfer_t* schöpfer, Lexer_Prüfer* lp);
+Prüfung_Ergebnis lexer_prüfer_diagnosen_und_interning_prüfen(SPF_schöpfer_t* schöpfer, Lexer_Prüfer* lp);
 
 void lexer_prüfer_alle_prüfungen_ausführen(SPF_schöpfer_t* schöpfer, Lexer_Prüfer* prüfer, FILE* ausgabe);
 

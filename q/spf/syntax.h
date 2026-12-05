@@ -23,14 +23,8 @@ SPF_syntax_t* spf_syntax(SPF_schöpfer_t* schöpfer, BIS_text_t quelle, BIS_Feld
 SYN_asb_t* spf_syn_starten(SPF_syntax_t* syntax, g32 index);
 
 SYN_knoten_t* spf_syn_ausdruck_einlesen(BIS_speicher_t* speicher, SPF_syntax_t* syntax);
-SYN_knoten_t* spf_syn_reihe_ausdruck_einlesen(BIS_speicher_t* speicher, SPF_syntax_t* syntax);
-SYN_knoten_t* spf_syn_bitschieben_ausdruck_einlesen(BIS_speicher_t* speicher, SPF_syntax_t* syntax);
-SYN_knoten_t* spf_syn_vergleich_ausdruck_einlesen(BIS_speicher_t* speicher, SPF_syntax_t* syntax);
-SYN_knoten_t* spf_syn_add_ausdruck_einlesen(BIS_speicher_t* speicher, SPF_syntax_t* syntax);
-SYN_knoten_t* spf_syn_mult_ausdruck_einlesen(BIS_speicher_t* speicher, SPF_syntax_t* syntax);
-SYN_knoten_t* spf_syn_aufruf_ausdruck_einlesen(BIS_speicher_t* speicher, SPF_syntax_t* syntax);
-SYN_knoten_t* spf_syn_eigenschaft_ausdruck_einlesen(BIS_speicher_t* speicher, SPF_syntax_t* syntax);
-SYN_knoten_t* spf_syn_index_ausdruck_einlesen(BIS_speicher_t* speicher, SPF_syntax_t* syntax);
+SYN_knoten_t* spf_syn_pratt_ausdruck_einlesen(BIS_speicher_t* speicher, SPF_syntax_t* syntax, g32 min_bindung);
+SYN_knoten_t* spf_syn_postfix_ausdruck_einlesen(BIS_speicher_t* speicher, SPF_syntax_t* syntax);
 SYN_knoten_t* spf_syn_basis_ausdruck_einlesen(BIS_speicher_t* speicher, SPF_syntax_t* syntax);
 
 SYN_knoten_t* spf_syn_spezifizierung_einlesen(BIS_speicher_t* speicher, SPF_syntax_t* syntax);
@@ -58,6 +52,8 @@ SPF_glied_t* spf_syn_erwarte(SPF_syntax_t* syntax, g32 art);
 w32 spf_syn_passt(SPF_syntax_t* syntax, g32 art);
 w32 spf_syn_ist(SPF_syntax_t* syntax, g32 art, g32 versatz /* = 0 */);
 w32 spf_syn_dateiende(SPF_syntax_t* syntax);
+w32 spf_syn_ist_deklarations_anfang(SPF_syntax_t* syntax);
+void spf_syn_synchronisieren(SPF_syntax_t* syntax);
 
 g32 spf_syn_glied_zu_binär_op(SPF_glied_t* glied);
 g32 spf_syn_glied_zu_unär_op(SPF_glied_t* glied);

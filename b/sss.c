@@ -12,6 +12,7 @@
 #include "dst/kmd.c"
 #include "spf/schöpfer.c"
 #include "spf/ereignis.c"
+#include "spf/quelle.c"
 #include "spf/spanne.c"
 #include "spf/fehler.c"
 #include "spf/diagnostik.c"

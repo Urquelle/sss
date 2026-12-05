@@ -165,7 +165,7 @@ lexer_prüfer_text_prüfen(SPF_schöpfer_t* schöpfer, Lexer_Prüfer* prüfer)
     TEST_ANNAHME_GL_G32(SPF_GLIED_TEXT, ERG(0)->art, "Falsche Gliedart");
     TEST_ANNAHME_TXTGL("Hallo Welt", ERG(0)->text.daten, "Wrong text content");
     TEST_ANNAHME_GL_G32(SPF_GLIED_TEXT, ERG(1)->art, "Falsche Gliedart");
-    TEST_ANNAHME_TXTGL("Escaped \\\" Quote", ERG(1)->text.daten, "Wrong text content");
+    TEST_ANNAHME_TXTGL("Escaped \" Quote", ERG(1)->text.daten, "Wrong text content");
 
     lexer_prüfer_aufräumen(prüfer, &erg);
 
@@ -208,6 +208,84 @@ lexer_prüfer_test_dateiende(SPF_schöpfer_t* schöpfer, Lexer_Prüfer* prüfer)
     return prüfung_ergebnis_erfolg();
 }
 
+Prüfung_Ergebnis
+lexer_prüfer_exakte_spannen_und_operatoren_prüfen(SPF_schöpfer_t* schöpfer, Lexer_Prüfer* prüfer)
+{
+    BIS_Feld(SPF_glied_t) erg = lexer_prüfer_lex(
+        schöpfer,
+        prüfer,
+        bis_text("+ += -= *= := %= ~ -> .. ∨ ∧ ¬ 42 3,14"));
+
+    TEST_ANNAHME_GL_G32(15, bis_feld_anzahl(erg), "Falsche Anzahl Glieder");
+    TEST_ANNAHME_TXTGL("+", ERG(0)->text.daten, "Text fuer '+' falsch");
+    TEST_ANNAHME_GL_G32(SPF_GLIED_ZUWEISUNG_PLUS, ERG(1)->art, "Falscher Typ +=");
+    TEST_ANNAHME_TXTGL("+=", ERG(1)->text.daten, "Text fuer '+=' falsch");
+    TEST_ANNAHME_GL_G32(SPF_GLIED_ZUWEISUNG_MINUS, ERG(2)->art, "Falscher Typ -=");
+    TEST_ANNAHME_TXTGL("-=", ERG(2)->text.daten, "Text fuer '-=' falsch");
+    TEST_ANNAHME_GL_G32(SPF_GLIED_ZUWEISUNG_STERN, ERG(3)->art, "Falscher Typ *=");
+    TEST_ANNAHME_TXTGL("*=", ERG(3)->text.daten, "Text fuer '*=' falsch");
+    TEST_ANNAHME_GL_G32(SPF_GLIED_ZUWEISUNG_DOPPELPUNKT, ERG(4)->art, "Falscher Typ :=");
+    TEST_ANNAHME_TXTGL(":=", ERG(4)->text.daten, "Text fuer ':=' falsch");
+    TEST_ANNAHME_GL_G32(SPF_GLIED_ZUWEISUNG_PROZENT, ERG(5)->art, "Falscher Typ %=");
+    TEST_ANNAHME_TXTGL("%=", ERG(5)->text.daten, "Text fuer '%=' falsch");
+    TEST_ANNAHME_GL_G32(SPF_GLIED_TILDE, ERG(6)->art, "Falscher Typ ~");
+    TEST_ANNAHME_TXTGL("~", ERG(6)->text.daten, "Text fuer '~' falsch");
+    TEST_ANNAHME_TXTGL("->", ERG(7)->text.daten, "Text fuer '->' falsch");
+    TEST_ANNAHME_TXTGL("..", ERG(8)->text.daten, "Text fuer '..' falsch");
+    TEST_ANNAHME_TXTGL("∨", ERG(9)->text.daten, "Text fuer '∨' falsch");
+    TEST_ANNAHME_TXTGL("∧", ERG(10)->text.daten, "Text fuer '∧' falsch");
+    TEST_ANNAHME_TXTGL("¬", ERG(11)->text.daten, "Text fuer '¬' falsch");
+    TEST_ANNAHME_TXTGL("42", ERG(12)->text.daten, "Text fuer '42' falsch");
+    TEST_ANNAHME_TXTGL("3,14", ERG(13)->text.daten, "Text fuer '3,14' falsch");
+
+    lexer_prüfer_aufräumen(prüfer, &erg);
+    return prüfung_ergebnis_erfolg();
+}
+
+Prüfung_Ergebnis
+lexer_prüfer_zahlen_unterstriche_und_escapes_prüfen(SPF_schöpfer_t* schöpfer, Lexer_Prüfer* prüfer)
+{
+    BIS_Feld(SPF_glied_t) erg = lexer_prüfer_lex(
+        schöpfer,
+        prüfer,
+        bis_text("1_000 3,1_4 2b0101_1111 16bFF_01 »a\\nb\\tc«"));
+
+    TEST_ANNAHME_GL_G32(6, bis_feld_anzahl(erg), "Falsche Anzahl Glieder");
+    TEST_ANNAHME_GL_G32(1000, ERG(0)->gz.wert, "1_000 Wert falsch");
+    TEST_ANNAHME(fabs(3.14f - ERG(1)->dz.wert) < 0.001f, "3,1_4 Wert falsch");
+    TEST_ANNAHME_GL_G32(2, ERG(2)->gz.basis, "Basis 2 falsch");
+    TEST_ANNAHME_GL_G32(0x5F, ERG(2)->gz.wert, "2b0101_1111 Wert falsch");
+    TEST_ANNAHME_GL_G32(16, ERG(3)->gz.basis, "Basis 16 falsch");
+    TEST_ANNAHME_GL_G32(0xFF01, ERG(3)->gz.wert, "16bFF_01 Wert falsch");
+    TEST_ANNAHME_TXTGL("a\nb\tc", ERG(4)->text.daten, "Escape-Dekodierung falsch");
+
+    lexer_prüfer_aufräumen(prüfer, &erg);
+    return prüfung_ergebnis_erfolg();
+}
+
+Prüfung_Ergebnis
+lexer_prüfer_diagnosen_und_interning_prüfen(SPF_schöpfer_t* schöpfer, Lexer_Prüfer* prüfer)
+{
+    // Interning: zwei identische Bezeichner teilen dieselbe Adresse
+    BIS_Feld(SPF_glied_t) gl = lexer_prüfer_lex(schöpfer, prüfer, bis_text("größe größe"));
+    TEST_ANNAHME_GL_G32(3, bis_feld_anzahl(gl), "Falsche Anzahl Glieder");
+    TEST_ANNAHME_GL_ZGR(((SPF_glied_t*)bis_feld_zgr_element(gl, 0))->text.daten,
+                        ((SPF_glied_t*)bis_feld_zgr_element(gl, 1))->text.daten,
+                        "Identische Bezeichner muessen interniert denselben Zeiger teilen");
+
+    // Ungeschlossener String -> Diagnose, kein Haenger
+    SPF_lexer_t* l1 = spf_lexer(schöpfer->pspeicher, bis_text("u.sss"), bis_text("»offen"));
+    spf_lexer_starten(schöpfer, l1, 0);
+    TEST_ANNAHME_GL_G32(1, spf_diagnostik_hat_meldungen(l1->diagnostik), "Ungeschlossener String muss Diagnose melden");
+
+    // Ungeschlossener Blockkommentar -> Diagnose, kein Haenger
+    SPF_lexer_t* l2 = spf_lexer(schöpfer->pspeicher, bis_text("k.sss"), bis_text("##( offen"));
+    spf_lexer_starten(schöpfer, l2, 0);
+    TEST_ANNAHME_GL_G32(1, spf_diagnostik_hat_meldungen(l2->diagnostik), "Ungeschlossener Kommentar muss Diagnose melden");
+
+    return prüfung_ergebnis_erfolg();
+}
+
 void
 lexer_prüfer_alle_prüfungen_ausführen(SPF_schöpfer_t* schöpfer, Lexer_Prüfer* prüfer, FILE* ausgabe)
 {
@@ -218,6 +296,9 @@ lexer_prüfer_alle_prüfungen_ausführen(SPF_schöpfer_t* schöpfer, Lexer_Prüf
     lexer_prüfer_ausführen(schöpfer, prüfer, bis_text("Text"), lexer_prüfer_text_prüfen, ausgabe);
     lexer_prüfer_ausführen(schöpfer, prüfer, bis_text("Kommentare"), lexer_prüfer_test_kommentare, ausgabe);
     lexer_prüfer_ausführen(schöpfer, prüfer, bis_text("Dateiende"), lexer_prüfer_test_dateiende, ausgabe);
+    lexer_prüfer_ausführen(schöpfer, prüfer, bis_text("Exakte Spannen und Operatoren"), lexer_prüfer_exakte_spannen_und_operatoren_prüfen, ausgabe);
+    lexer_prüfer_ausführen(schöpfer, prüfer, bis_text("Zahlen Unterstriche und Escapes"), lexer_prüfer_zahlen_unterstriche_und_escapes_prüfen, ausgabe);
+    lexer_prüfer_ausführen(schöpfer, prüfer, bis_text("Lexer Diagnosen und Interning"), lexer_prüfer_diagnosen_und_interning_prüfen, ausgabe);
 
     fprintf(ausgabe, "\n_prüfungsergebnis: %d/%d Prüfungen bestanden", prüfer->prüfungen_bestanden, prüfer->prüfungen_ausgeführt);
 }

@@ -929,7 +929,24 @@ syn_ausdruck_ausgeben(BIS_speicher_t* speicher, SYN_knoten_t* knoten, g32 tiefe,
             syn_ausgabe(ausgabe, "Schablone\n");
         } break;
 
-        default: Annahme(!"Ausdruck unbekannt");
+        case AST_KNOTEN_AUSDRUCK_OPTION:
+        {
+            syn_einschub_ausgeben(speicher, tiefe, ausgabe);
+            syn_ausgabe(ausgabe, "Option\n");
+        } break;
+
+        case AST_KNOTEN_AUSDRUCK_AUSFÜHREN:
+        {
+            syn_einschub_ausgeben(speicher, tiefe, ausgabe);
+            syn_ausgabe(ausgabe, "Ausführen\n");
+            syn_ausdruck_ausgeben(speicher, ausdruck->ausführen.ausdruck, tiefe + 1, ausgabe);
+        } break;
+
+        default:
+        {
+            syn_einschub_ausgeben(speicher, tiefe, ausgabe);
+            syn_ausgabe(ausgabe, "Unbekannter Ausdruck\n");
+        } break;
     }
 }
 
@@ -1031,13 +1048,30 @@ syn_spezifizierung_ausgeben(BIS_speicher_t* speicher, SYN_knoten_t* knoten, g32 
             syn_knoten_ausgeben(speicher, spezifizierung->feld.basis, tiefe+3, ausgabe);
         } break;
 
+        case AST_KNOTEN_SPEZIFIZIERUNG_ZEIGER:
+        {
+            syn_einschub_ausgeben(speicher, tiefe + 1, ausgabe);
+            syn_ausgabe(ausgabe, "Zeiger\n");
+            syn_spezifizierung_ausgeben(speicher, spezifizierung->zeiger.basis, tiefe + 2, ausgabe);
+        } break;
+
+        case AST_KNOTEN_SPEZIFIZIERUNG_ROUTINE:
+        {
+            syn_einschub_ausgeben(speicher, tiefe + 1, ausgabe);
+            syn_ausgabe(ausgabe, "Routine\n");
+        } break;
+
         case AST_KNOTEN_SPEZIFIZIERUNG_UNGÜLTIG:
         {
             syn_einschub_ausgeben(speicher, tiefe+1, ausgabe);
             syn_ausgabe(ausgabe, "Ungültige Spezifizierung\n");
         } break;
 
-        default: Annahme(0);
+        default:
+        {
+            syn_einschub_ausgeben(speicher, tiefe + 1, ausgabe);
+            syn_ausgabe(ausgabe, "Unbekannte Spezifizierung\n");
+        } break;
     }
 }
 

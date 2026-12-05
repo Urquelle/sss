@@ -1,7 +1,11 @@
 #include "spf/lexer.h"
-#include "spf/glied.h"
+#include "spf/zeichen.h"
+#include "bis/feld.h"
 
-g32 spf_lexer_ziffern['g'] = {
+#include <string.h>
+
+static const n8 spf_lexer_ziffern[256] =
+{
     ['0'] = 0,
     ['1'] = 1,
     ['2'] = 2,
@@ -26,26 +30,46 @@ g32 spf_lexer_ziffern['g'] = {
     ['f'] = 15,
 };
 
+static SPF_glied_t
+spf_lexer_glied_erzeugen(BIS_speicher_t* speicher, SPF_lexer_t* lexer, g32 art, SPF_spanne_t spanne)
+{
+    SPF_glied_t erg = spf_glied(speicher, art, spanne);
+    erg.id = ++lexer->nächste_glied_id;
+    return erg;
+}
 
 SPF_lexer_t*
 spf_lexer(BIS_speicher_t* speicher, BIS_text_t quelle, BIS_text_t inhalt)
 {
     SPF_lexer_t* erg = speicher->Anfordern(speicher, sizeof(SPF_lexer_t));
+    if (erg == NULL)
+    {
+        return NULL;
+    }
 
     erg->index = 0;
     erg->quelle = quelle;
     erg->inhalt = inhalt;
+    erg->quelle_daten = spf_quelle_erstellen(speicher);
+    spf_quelle_init(speicher, erg->quelle_daten, 0, quelle, inhalt);
+    erg->intern = NULL;
+    erg->nächste_glied_id = 0;
     erg->diagnostik.meldungen = bis_feld_zgr(speicher, sizeof(SPF_meldung_t));
 
     return erg;
 }
 
-BIS_Feld(SPF_glied_t)
+BIS_Feld(SPF_glied_t*)
 spf_lexer_starten(SPF_schöpfer_t* schöpfer, SPF_lexer_t* lexer, g32 position)
 {
     BIS_Feld(SPF_glied_t) erg = bis_feld_zgr(schöpfer->pspeicher, sizeof(SPF_glied_t));
 
-    lexer->index = position;
+    lexer->index = position >= 0 ? (n32)position : 0;
+    if (lexer->intern == NULL)
+    {
+        lexer->intern = schöpfer->intern;
+    }
+
     spf_schöpfer_lexen_begonnen(schöpfer, lexer->quelle);
 
     for (;;)
@@ -90,7 +114,7 @@ spf_lexer_glied_einlesen(BIS_speicher_t* speicher, SPF_lexer_t* lexer, BIS_feld_
 
     else if (z.codepunkt == ':')
     {
-        spf_lexer_einfaches_glied_einlesen(speicher, lexer, glieder, SPF_GLIED_DOPPELPUNKT, anfang);
+        spf_lexer_doppelpunkt_einlesen(speicher, lexer, glieder, anfang);
     }
 
     else if (z.codepunkt == ';')
@@ -145,7 +169,7 @@ spf_lexer_glied_einlesen(BIS_speicher_t* speicher, SPF_lexer_t* lexer, BIS_feld_
 
     else if (z.codepunkt == '*')
     {
-        spf_lexer_einfaches_glied_einlesen(speicher, lexer, glieder, SPF_GLIED_STERN, anfang);
+        spf_lexer_stern_einlesen(speicher, lexer, glieder, anfang);
     }
 
     else if (z.codepunkt == '/')
@@ -165,12 +189,17 @@ spf_lexer_glied_einlesen(BIS_speicher_t* speicher, SPF_lexer_t* lexer, BIS_feld_
 
     else if (z.codepunkt == '%')
     {
-        spf_lexer_einfaches_glied_einlesen(speicher, lexer, glieder, SPF_GLIED_PROZENT, anfang);
+        spf_lexer_prozent_einlesen(speicher, lexer, glieder, anfang);
     }
 
     else if (z.codepunkt == '&')
     {
         spf_lexer_einfaches_glied_einlesen(speicher, lexer, glieder, SPF_GLIED_KAUFMANNSUND, anfang);
+    }
+
+    else if (z.codepunkt == '~')
+    {
+        spf_lexer_einfaches_glied_einlesen(speicher, lexer, glieder, SPF_GLIED_TILDE, anfang);
     }
 
     else if (z.codepunkt == '=')
@@ -188,28 +217,28 @@ spf_lexer_glied_einlesen(BIS_speicher_t* speicher, SPF_lexer_t* lexer, BIS_feld_
         spf_lexer_größerals_einlesen(speicher, lexer, glieder, anfang);
     }
 
-    else if (z.codepunkt == L'∨')
+    else if (z.codepunkt == 0x2228) // ∨
     {
         spf_lexer_einfaches_glied_einlesen(speicher, lexer, glieder, SPF_GLIED_LODER, anfang);
     }
 
-    else if (z.codepunkt == L'∧')
+    else if (z.codepunkt == 0x2227) // ∧
     {
         spf_lexer_einfaches_glied_einlesen(speicher, lexer, glieder, SPF_GLIED_LUND, anfang);
     }
 
-    else if (z.codepunkt == L'¬')
+    else if (z.codepunkt == 0x00AC) // ¬
     {
         spf_lexer_einfaches_glied_einlesen(speicher, lexer, glieder, SPF_GLIED_NEGATION, anfang);
     }
 
-    else if (z.codepunkt == L'≠')
+    else if (z.codepunkt == 0x2260) // ≠
     {
         spf_lexer_einfaches_glied_einlesen(speicher, lexer, glieder, SPF_GLIED_ILLEGAL, anfang);
     }
 
-    // INFO: text
-    else if (z.codepunkt == L'»' || z.codepunkt == '"')
+    // INFO: text (» oder ")
+    else if (z.codepunkt == 0x00BB || z.codepunkt == '"')
     {
         spf_lexer_text_einlesen(speicher, lexer, glieder, anfang);
     }
@@ -250,15 +279,33 @@ spf_lexer_leerzeichen_einlesen(SPF_lexer_t* lexer)
 SPF_zeichen_t
 spf_lexer_nächstes_zeichen(SPF_lexer_t* lexer, g16 versatz)
 {
-    g32 byte_index = lexer->index + versatz;
+    g32 byte_index = (g32)lexer->index + (g32)versatz;
 
-    if (byte_index >= lexer->inhalt.größe || byte_index < 0)
+    if (lexer->inhalt.daten == NULL || byte_index >= (g32)lexer->inhalt.größe || byte_index < 0)
     {
-        return spf_zeichen_mit_daten(bis_text("\0"), byte_index, 1, lexer->quelle, lexer->inhalt);
+        g32 eof_versatz = byte_index < 0 ? 0 : (g32)lexer->inhalt.größe;
+        char* eof_daten = lexer->inhalt.daten != NULL
+            ? (lexer->inhalt.daten + lexer->inhalt.größe)
+            : "";
+        BIS_text_t eof_slice = {
+            .daten = eof_daten,
+            .größe = 0,
+            .länge = 0,
+        };
+        SPF_zeichen_t erg = {0};
+        erg.utf8 = eof_slice;
+        erg.text = lexer->inhalt;
+        erg.quelldatei = lexer->quelle;
+        erg.versatz = eof_versatz;
+        erg.codepunkt = '\0';
+        erg.byte_länge = 1;
+        return erg;
     }
 
+    // O(1) Slice statt O(N)-Scan des gesamten Dateirests
+    g64 rest = lexer->inhalt.größe - (g64)byte_index;
     n8* bytes = (n8*)(lexer->inhalt.daten + byte_index);
-    n8 zeichen_länge = 1;
+    g8 zeichen_länge = 1;
 
     if ((bytes[0] & 0x80) == 0)
     {
@@ -277,19 +324,23 @@ spf_lexer_nächstes_zeichen(SPF_lexer_t* lexer, g16 versatz)
         zeichen_länge = 4;
     }
 
-    if (byte_index + zeichen_länge > (g32)lexer->inhalt.größe)
+    if ((g64)zeichen_länge > rest)
     {
         zeichen_länge = 1;
     }
 
-    SPF_zeichen_t erg = spf_zeichen_mit_daten(
-        bis_text(lexer->inhalt.daten + byte_index),
+    BIS_text_t zeichen_slice = {
+        .daten = lexer->inhalt.daten + byte_index,
+        .größe = zeichen_länge,
+        .länge = 1,
+    };
+
+    return spf_zeichen_mit_daten(
+        zeichen_slice,
         byte_index,
         zeichen_länge,
         lexer->quelle,
         lexer->inhalt);
-
-    return erg;
 }
 
 SPF_zeichen_t
@@ -297,7 +348,16 @@ spf_lexer_weiter(SPF_lexer_t *lexer, g32 anzahl)
 {
     for (g32 i = 0; i < anzahl; ++i)
     {
-        lexer->index += spf_lexer_nächstes_zeichen(lexer, 0).byte_länge;
+        if ((g64)lexer->index >= lexer->inhalt.größe)
+        {
+            break;
+        }
+        g8 schritt = spf_lexer_nächstes_zeichen(lexer, 0).byte_länge;
+        if (schritt <= 0)
+        {
+            schritt = 1;
+        }
+        lexer->index += (n32)schritt;
     }
 
     return spf_lexer_nächstes_zeichen(lexer, 0);
@@ -310,15 +370,35 @@ spf_lexer_punkt_einlesen(BIS_speicher_t* speicher, SPF_lexer_t* lexer, BIS_Feld(
 
     if (z.codepunkt == '.')
     {
-        spf_lexer_weiter(lexer, 1);
-        SPF_spanne_t spanne = spf_spanne_zeichen(anfang, z);
-        SPF_glied_t glied = spf_glied(speicher, SPF_GLIED_PUNKT_PUNKT, spanne);
+        SPF_zeichen_t nach = spf_lexer_weiter(lexer, 1);
+        SPF_spanne_t spanne = spf_spanne_zeichen(anfang, nach);
+        SPF_glied_t glied = spf_lexer_glied_erzeugen(speicher, lexer, SPF_GLIED_PUNKT_PUNKT, spanne);
         bis_feld_zgr_hinzufügen(speicher, glieder, &glied);
     }
     else
     {
-        SPF_spanne_t spanne = spf_spanne_zeichen(anfang, spf_lexer_nächstes_zeichen(lexer, -1));
-        SPF_glied_t glied = spf_glied(speicher, SPF_GLIED_PUNKT, spanne);
+        SPF_spanne_t spanne = spf_spanne_zeichen(anfang, z);
+        SPF_glied_t glied = spf_lexer_glied_erzeugen(speicher, lexer, SPF_GLIED_PUNKT, spanne);
+        bis_feld_zgr_hinzufügen(speicher, glieder, &glied);
+    }
+}
+
+void
+spf_lexer_doppelpunkt_einlesen(BIS_speicher_t* speicher, SPF_lexer_t* lexer, BIS_Feld(SPF_glied_t)* glieder, SPF_zeichen_t anfang)
+{
+    SPF_zeichen_t z = spf_lexer_weiter(lexer, 1);
+
+    if (z.codepunkt == '=')
+    {
+        SPF_zeichen_t nach = spf_lexer_weiter(lexer, 1);
+        SPF_spanne_t spanne = spf_spanne_zeichen(anfang, nach);
+        SPF_glied_t glied = spf_lexer_glied_erzeugen(speicher, lexer, SPF_GLIED_ZUWEISUNG_DOPPELPUNKT, spanne);
+        bis_feld_zgr_hinzufügen(speicher, glieder, &glied);
+    }
+    else
+    {
+        SPF_spanne_t spanne = spf_spanne_zeichen(anfang, z);
+        SPF_glied_t glied = spf_lexer_glied_erzeugen(speicher, lexer, SPF_GLIED_DOPPELPUNKT, spanne);
         bis_feld_zgr_hinzufügen(speicher, glieder, &glied);
     }
 }
@@ -326,61 +406,106 @@ spf_lexer_punkt_einlesen(BIS_speicher_t* speicher, SPF_lexer_t* lexer, BIS_Feld(
 void
 spf_lexer_balken_einlesen(BIS_speicher_t* speicher, SPF_lexer_t* lexer, BIS_Feld(SPF_glied_t)* glieder, SPF_zeichen_t anfang)
 {
-    Annahme(anfang.codepunkt == '|');
-
     SPF_zeichen_t z = spf_lexer_weiter(lexer, 1);
 
     if (z.codepunkt == '>')
     {
-        spf_lexer_weiter(lexer, 1);
-        SPF_spanne_t spanne = spf_spanne_zeichen(anfang, z);
-        SPF_glied_t glied = spf_glied(speicher, SPF_GLIED_DREIECK_RECHTS, spanne);
+        SPF_zeichen_t nach = spf_lexer_weiter(lexer, 1);
+        SPF_spanne_t spanne = spf_spanne_zeichen(anfang, nach);
+        SPF_glied_t glied = spf_lexer_glied_erzeugen(speicher, lexer, SPF_GLIED_DREIECK_RECHTS, spanne);
         bis_feld_zgr_hinzufügen(speicher, glieder, &glied);
     }
     else
     {
-        SPF_spanne_t spanne = spf_spanne_zeichen(anfang, spf_lexer_nächstes_zeichen(lexer, -1));
-        SPF_glied_t glied = spf_glied(speicher, SPF_GLIED_BALKEN, spanne);
+        SPF_spanne_t spanne = spf_spanne_zeichen(anfang, z);
+        SPF_glied_t glied = spf_lexer_glied_erzeugen(speicher, lexer, SPF_GLIED_BALKEN, spanne);
         bis_feld_zgr_hinzufügen(speicher, glieder, &glied);
     }
 }
 
-void spf_lexer_plus_einlesen(BIS_speicher_t* speicher, SPF_lexer_t* lexer, BIS_Feld(SPF_glied_t)* glieder, SPF_zeichen_t anfang)
+void
+spf_lexer_plus_einlesen(BIS_speicher_t* speicher, SPF_lexer_t* lexer, BIS_Feld(SPF_glied_t)* glieder, SPF_zeichen_t anfang)
 {
-    Annahme(anfang.codepunkt == '+');
-
     SPF_zeichen_t z = spf_lexer_weiter(lexer, 1);
 
     if (z.codepunkt == '=')
     {
-        spf_lexer_weiter(lexer, 1);
-        SPF_spanne_t spanne = spf_spanne_zeichen(anfang, z);
-        SPF_glied_t glied = spf_glied(speicher, SPF_GLIED_ZUWEISUNG_PLUS, spanne);
+        SPF_zeichen_t nach = spf_lexer_weiter(lexer, 1);
+        SPF_spanne_t spanne = spf_spanne_zeichen(anfang, nach);
+        SPF_glied_t glied = spf_lexer_glied_erzeugen(speicher, lexer, SPF_GLIED_ZUWEISUNG_PLUS, spanne);
         bis_feld_zgr_hinzufügen(speicher, glieder, &glied);
     }
     else
     {
         SPF_spanne_t spanne = spf_spanne_zeichen(anfang, z);
-        SPF_glied_t glied = spf_glied(speicher, SPF_GLIED_PLUS, spanne);
+        SPF_glied_t glied = spf_lexer_glied_erzeugen(speicher, lexer, SPF_GLIED_PLUS, spanne);
         bis_feld_zgr_hinzufügen(speicher, glieder, &glied);
     }
 }
 
-void spf_lexer_minus_einlesen(BIS_speicher_t* speicher, SPF_lexer_t* lexer, BIS_Feld(SPF_glied_t)* glieder, SPF_zeichen_t anfang)
+void
+spf_lexer_minus_einlesen(BIS_speicher_t* speicher, SPF_lexer_t* lexer, BIS_Feld(SPF_glied_t)* glieder, SPF_zeichen_t anfang)
 {
     SPF_zeichen_t z = spf_lexer_weiter(lexer, 1);
 
     if (z.codepunkt == '>')
     {
-        spf_lexer_weiter(lexer, 1);
-        SPF_spanne_t spanne = spf_spanne_zeichen(anfang, z);
-        SPF_glied_t glied = spf_glied(speicher, SPF_GLIED_PFEIL, spanne);
+        SPF_zeichen_t nach = spf_lexer_weiter(lexer, 1);
+        SPF_spanne_t spanne = spf_spanne_zeichen(anfang, nach);
+        SPF_glied_t glied = spf_lexer_glied_erzeugen(speicher, lexer, SPF_GLIED_PFEIL, spanne);
+        bis_feld_zgr_hinzufügen(speicher, glieder, &glied);
+    }
+    else if (z.codepunkt == '=')
+    {
+        SPF_zeichen_t nach = spf_lexer_weiter(lexer, 1);
+        SPF_spanne_t spanne = spf_spanne_zeichen(anfang, nach);
+        SPF_glied_t glied = spf_lexer_glied_erzeugen(speicher, lexer, SPF_GLIED_ZUWEISUNG_MINUS, spanne);
         bis_feld_zgr_hinzufügen(speicher, glieder, &glied);
     }
     else
     {
-        SPF_spanne_t spanne = spf_spanne_zeichen(anfang, spf_lexer_nächstes_zeichen(lexer, -1));
-        SPF_glied_t glied = spf_glied(speicher, SPF_GLIED_MINUS, spanne);
+        SPF_spanne_t spanne = spf_spanne_zeichen(anfang, z);
+        SPF_glied_t glied = spf_lexer_glied_erzeugen(speicher, lexer, SPF_GLIED_MINUS, spanne);
+        bis_feld_zgr_hinzufügen(speicher, glieder, &glied);
+    }
+}
+
+void
+spf_lexer_stern_einlesen(BIS_speicher_t* speicher, SPF_lexer_t* lexer, BIS_Feld(SPF_glied_t)* glieder, SPF_zeichen_t anfang)
+{
+    SPF_zeichen_t z = spf_lexer_weiter(lexer, 1);
+
+    if (z.codepunkt == '=')
+    {
+        SPF_zeichen_t nach = spf_lexer_weiter(lexer, 1);
+        SPF_spanne_t spanne = spf_spanne_zeichen(anfang, nach);
+        SPF_glied_t glied = spf_lexer_glied_erzeugen(speicher, lexer, SPF_GLIED_ZUWEISUNG_STERN, spanne);
+        bis_feld_zgr_hinzufügen(speicher, glieder, &glied);
+    }
+    else
+    {
+        SPF_spanne_t spanne = spf_spanne_zeichen(anfang, z);
+        SPF_glied_t glied = spf_lexer_glied_erzeugen(speicher, lexer, SPF_GLIED_STERN, spanne);
+        bis_feld_zgr_hinzufügen(speicher, glieder, &glied);
+    }
+}
+
+void
+spf_lexer_prozent_einlesen(BIS_speicher_t* speicher, SPF_lexer_t* lexer, BIS_Feld(SPF_glied_t)* glieder, SPF_zeichen_t anfang)
+{
+    SPF_zeichen_t z = spf_lexer_weiter(lexer, 1);
+
+    if (z.codepunkt == '=')
+    {
+        SPF_zeichen_t nach = spf_lexer_weiter(lexer, 1);
+        SPF_spanne_t spanne = spf_spanne_zeichen(anfang, nach);
+        SPF_glied_t glied = spf_lexer_glied_erzeugen(speicher, lexer, SPF_GLIED_ZUWEISUNG_PROZENT, spanne);
+        bis_feld_zgr_hinzufügen(speicher, glieder, &glied);
+    }
+    else
+    {
+        SPF_spanne_t spanne = spf_spanne_zeichen(anfang, z);
+        SPF_glied_t glied = spf_lexer_glied_erzeugen(speicher, lexer, SPF_GLIED_PROZENT, spanne);
         bis_feld_zgr_hinzufügen(speicher, glieder, &glied);
     }
 }
@@ -401,17 +526,18 @@ spf_lexer_raute_einlesen(BIS_speicher_t* speicher, SPF_lexer_t* lexer, BIS_Feld(
         {
             z = spf_lexer_weiter(lexer, 1);
 
-wiederholung:
-            while (rekursion)
+            while (rekursion > 0)
             {
-                // Prüfen auf Dateiende
                 if (z.codepunkt == '\0')
                 {
-                    // Kommentar wurde nicht geschlossen - hier könnte ein Fehler ausgegeben werden
+                    SPF_fehler_t* fehler = spf_fehler(
+                        speicher,
+                        bis_text("Mehrzeilenkommentar wurde nicht geschlossen (erwartet '##)')."),
+                        SPF_FEHLER_KENNUNG_GLIED_ERWARTET);
+                    spf_diagnostik_melden_fehler(speicher, &lexer->diagnostik, spf_spanne_zeichen(anfang, z), fehler);
                     break;
                 }
 
-                // Prüfen, ob der Kommentar ordnungsgemäß geschlossen wird
                 if (z.codepunkt == '#' &&
                     spf_lexer_nächstes_zeichen(lexer, 1).codepunkt == '#' &&
                     spf_lexer_nächstes_zeichen(lexer, 2).codepunkt == ')')
@@ -419,30 +545,28 @@ wiederholung:
                     z = spf_lexer_weiter(lexer, 3);
                     rekursion--;
                 }
-                // Prüfen auf verschachtelte Kommentare
                 else if (z.codepunkt == '#' &&
-                        spf_lexer_nächstes_zeichen(lexer, 1).codepunkt == '#' &&
-                        spf_lexer_nächstes_zeichen(lexer, 2).codepunkt == '(')
+                         spf_lexer_nächstes_zeichen(lexer, 1).codepunkt == '#' &&
+                         spf_lexer_nächstes_zeichen(lexer, 2).codepunkt == '(')
                 {
                     z = spf_lexer_weiter(lexer, 3);
                     rekursion++;
-                    goto wiederholung;
                 }
                 else if (z.codepunkt == '#' &&
                          spf_lexer_nächstes_zeichen(lexer, 1).codepunkt == '#' &&
                          spf_lexer_nächstes_zeichen(lexer, 2).codepunkt == '>')
                 {
                     z = spf_lexer_weiter(lexer, 3);
-                    // INFO: aktive zeile, die wir bis zeilenende als glieder einlesen wollen
-                    // ##(
-                    // ... das ist ein kommentar ...
-                    // ##> diese zeile wird ausgeführt
-                    // ... wieder ein kommentar
-                    // ##)
+                    // INFO: aktive Zeile im Blockkommentar bis Zeilenende als Glieder einlesen
                     while (z.codepunkt != '\0' && z.codepunkt != '\n' && z.codepunkt != '\r')
                     {
+                        if (z.codepunkt == ' ' || z.codepunkt == '\t')
+                        {
+                            z = spf_lexer_weiter(lexer, 1);
+                            continue;
+                        }
                         spf_lexer_glied_einlesen(speicher, lexer, glieder, z);
-                        z = spf_lexer_weiter(lexer, 3);
+                        z = spf_lexer_nächstes_zeichen(lexer, 0);
                     }
                 }
                 else
@@ -462,8 +586,8 @@ wiederholung:
     }
     else
     {
-        SPF_spanne_t spanne = spf_spanne_zeichen(anfang, spf_lexer_nächstes_zeichen(lexer, -1));
-        SPF_glied_t glied = spf_glied(speicher, SPF_GLIED_RAUTE, spanne);
+        SPF_spanne_t spanne = spf_spanne_zeichen(anfang, z);
+        SPF_glied_t glied = spf_lexer_glied_erzeugen(speicher, lexer, SPF_GLIED_RAUTE, spanne);
         bis_feld_zgr_hinzufügen(speicher, glieder, &glied);
     }
 }
@@ -475,15 +599,15 @@ spf_lexer_ausrufezeichen_einlesen(BIS_speicher_t *speicher, SPF_lexer_t *lexer, 
 
     if (z.codepunkt == '=')
     {
-        spf_lexer_weiter(lexer, 1);
-        SPF_spanne_t spanne = spf_spanne_zeichen(anfang, z);
-        SPF_glied_t glied = spf_glied(speicher, SPF_GLIED_UNGLEICH, spanne);
+        SPF_zeichen_t nach = spf_lexer_weiter(lexer, 1);
+        SPF_spanne_t spanne = spf_spanne_zeichen(anfang, nach);
+        SPF_glied_t glied = spf_lexer_glied_erzeugen(speicher, lexer, SPF_GLIED_UNGLEICH, spanne);
         bis_feld_zgr_hinzufügen(speicher, glieder, &glied);
     }
     else
     {
-        SPF_spanne_t spanne = spf_spanne_zeichen(anfang, spf_lexer_nächstes_zeichen(lexer, -1));
-        SPF_glied_t glied = spf_glied(speicher, SPF_GLIED_AUSRUFEZEICHEN, spanne);
+        SPF_spanne_t spanne = spf_spanne_zeichen(anfang, z);
+        SPF_glied_t glied = spf_lexer_glied_erzeugen(speicher, lexer, SPF_GLIED_AUSRUFEZEICHEN, spanne);
         bis_feld_zgr_hinzufügen(speicher, glieder, &glied);
     }
 }
@@ -495,22 +619,22 @@ spf_lexer_zuweisung_einlesen(BIS_speicher_t* speicher, SPF_lexer_t* lexer, BIS_F
 
     if (z.codepunkt == '=')
     {
-        spf_lexer_weiter(lexer, 1);
-        SPF_spanne_t spanne = spf_spanne_zeichen(anfang, z);
-        SPF_glied_t glied = spf_glied(speicher, SPF_GLIED_GLEICH, spanne);
+        SPF_zeichen_t nach = spf_lexer_weiter(lexer, 1);
+        SPF_spanne_t spanne = spf_spanne_zeichen(anfang, nach);
+        SPF_glied_t glied = spf_lexer_glied_erzeugen(speicher, lexer, SPF_GLIED_GLEICH, spanne);
         bis_feld_zgr_hinzufügen(speicher, glieder, &glied);
     }
     else if (z.codepunkt == '>')
     {
-        spf_lexer_weiter(lexer, 1);
-        SPF_spanne_t spanne = spf_spanne_zeichen(anfang, z);
-        SPF_glied_t glied = spf_glied(speicher, SPF_GLIED_FOLGERUNG, spanne);
+        SPF_zeichen_t nach = spf_lexer_weiter(lexer, 1);
+        SPF_spanne_t spanne = spf_spanne_zeichen(anfang, nach);
+        SPF_glied_t glied = spf_lexer_glied_erzeugen(speicher, lexer, SPF_GLIED_FOLGERUNG, spanne);
         bis_feld_zgr_hinzufügen(speicher, glieder, &glied);
     }
     else
     {
-        SPF_spanne_t spanne = spf_spanne_zeichen(anfang, spf_lexer_nächstes_zeichen(lexer, -1));
-        SPF_glied_t glied = spf_glied(speicher, SPF_GLIED_ZUWEISUNG, spanne);
+        SPF_spanne_t spanne = spf_spanne_zeichen(anfang, z);
+        SPF_glied_t glied = spf_lexer_glied_erzeugen(speicher, lexer, SPF_GLIED_ZUWEISUNG, spanne);
         bis_feld_zgr_hinzufügen(speicher, glieder, &glied);
     }
 }
@@ -522,22 +646,22 @@ spf_lexer_kleinerals_einlesen(BIS_speicher_t* speicher, SPF_lexer_t* lexer, BIS_
 
     if (z.codepunkt == '=')
     {
-        spf_lexer_weiter(lexer, 1);
-        SPF_spanne_t spanne = spf_spanne_zeichen(anfang, z);
-        SPF_glied_t glied = spf_glied(speicher, SPF_GLIED_KLEINER_GLEICH, spanne);
+        SPF_zeichen_t nach = spf_lexer_weiter(lexer, 1);
+        SPF_spanne_t spanne = spf_spanne_zeichen(anfang, nach);
+        SPF_glied_t glied = spf_lexer_glied_erzeugen(speicher, lexer, SPF_GLIED_KLEINER_GLEICH, spanne);
         bis_feld_zgr_hinzufügen(speicher, glieder, &glied);
     }
     else if (z.codepunkt == '|')
     {
-        spf_lexer_weiter(lexer, 1);
-        SPF_spanne_t spanne = spf_spanne_zeichen(anfang, z);
-        SPF_glied_t glied = spf_glied(speicher, SPF_GLIED_DREIECK_LINKS, spanne);
+        SPF_zeichen_t nach = spf_lexer_weiter(lexer, 1);
+        SPF_spanne_t spanne = spf_spanne_zeichen(anfang, nach);
+        SPF_glied_t glied = spf_lexer_glied_erzeugen(speicher, lexer, SPF_GLIED_DREIECK_LINKS, spanne);
         bis_feld_zgr_hinzufügen(speicher, glieder, &glied);
     }
     else
     {
-        SPF_spanne_t spanne = spf_spanne_zeichen(anfang, spf_lexer_nächstes_zeichen(lexer, -1));
-        SPF_glied_t glied = spf_glied(speicher, SPF_GLIED_KLEINER, spanne);
+        SPF_spanne_t spanne = spf_spanne_zeichen(anfang, z);
+        SPF_glied_t glied = spf_lexer_glied_erzeugen(speicher, lexer, SPF_GLIED_KLEINER, spanne);
         bis_feld_zgr_hinzufügen(speicher, glieder, &glied);
     }
 }
@@ -549,17 +673,68 @@ spf_lexer_größerals_einlesen(BIS_speicher_t* speicher, SPF_lexer_t* lexer, BIS
 
     if (z.codepunkt == '=')
     {
-        spf_lexer_weiter(lexer, 1);
-        SPF_spanne_t spanne = spf_spanne_zeichen(anfang, z);
-        SPF_glied_t glied = spf_glied(speicher, SPF_GLIED_GRÖẞER_GLEICH, spanne);
+        SPF_zeichen_t nach = spf_lexer_weiter(lexer, 1);
+        SPF_spanne_t spanne = spf_spanne_zeichen(anfang, nach);
+        SPF_glied_t glied = spf_lexer_glied_erzeugen(speicher, lexer, SPF_GLIED_GRÖẞER_GLEICH, spanne);
         bis_feld_zgr_hinzufügen(speicher, glieder, &glied);
     }
     else
     {
-        SPF_spanne_t spanne = spf_spanne_zeichen(anfang, spf_lexer_nächstes_zeichen(lexer, -1));
-        SPF_glied_t glied = spf_glied(speicher, SPF_GLIED_GRÖẞER, spanne);
+        SPF_spanne_t spanne = spf_spanne_zeichen(anfang, z);
+        SPF_glied_t glied = spf_lexer_glied_erzeugen(speicher, lexer, SPF_GLIED_GRÖẞER, spanne);
         bis_feld_zgr_hinzufügen(speicher, glieder, &glied);
     }
+}
+
+static BIS_text_t
+spf_lexer_text_escapes_dekodieren(BIS_speicher_t* speicher, SPF_spanne_t spanne)
+{
+    if (spanne.länge <= 0 || spanne.von.utf8.daten == NULL)
+    {
+        char* leer = speicher->Anfordern(speicher, 1);
+        if (leer != NULL)
+        {
+            leer[0] = '\0';
+        }
+        return (BIS_text_t){ .daten = leer != NULL ? leer : "", .größe = 0, .länge = 0 };
+    }
+
+    char* ziel = speicher->Anfordern(speicher, (g64)spanne.länge + 1);
+    if (ziel == NULL)
+    {
+        return (BIS_text_t){ .daten = "", .größe = 0, .länge = 0 };
+    }
+
+    const char* src = spanne.von.utf8.daten;
+    g32 w = 0;
+    for (g32 i = 0; i < spanne.länge; ++i)
+    {
+        if (src[i] == '\\' && (i + 1) < spanne.länge)
+        {
+            i += 1;
+            switch (src[i])
+            {
+                case 'n':  ziel[w++] = '\n'; break;
+                case 'r':  ziel[w++] = '\r'; break;
+                case 't':  ziel[w++] = '\t'; break;
+                case '0':  ziel[w++] = '\0'; break;
+                case '\\': ziel[w++] = '\\'; break;
+                case '"':  ziel[w++] = '"';  break;
+                default:
+                    ziel[w++] = src[i];
+                    break;
+            }
+        }
+        else
+        {
+            ziel[w++] = src[i];
+        }
+    }
+
+    ziel[w] = '\0';
+    BIS_text_t erg = { .daten = ziel, .größe = w, .länge = 0 };
+    erg.länge = bis_text_länge(erg);
+    return erg;
 }
 
 void
@@ -567,12 +742,10 @@ spf_lexer_text_einlesen(BIS_speicher_t* speicher, SPF_lexer_t* lexer, BIS_Feld(S
 {
     SPF_zeichen_t z = anfang;
 
-    n32 abschluss = z.codepunkt == L'»' ? L'«' : '"';
-    g32 abschluss_versatz = z.codepunkt == L'»' ? -2 : -1;
+    n32 abschluss = (z.codepunkt == 0x00BB) ? 0x00AB : '"'; // » ... « oder " ... "
 
     z = spf_lexer_weiter(lexer, 1);
-    anfang = z; // INFO: um das initiale » nicht in der länge mitzuzählen
-    SPF_zeichen_t ende = z;
+    SPF_zeichen_t inhalt_anfang = z;
 
     while (z.codepunkt != abschluss && z.codepunkt != '\0')
     {
@@ -585,24 +758,26 @@ spf_lexer_text_einlesen(BIS_speicher_t* speicher, SPF_lexer_t* lexer, BIS_Feld(S
             }
         }
 
-        ende = z;
         z = spf_lexer_weiter(lexer, 1);
     }
 
+    SPF_zeichen_t inhalt_ende = z;
     if (z.codepunkt == abschluss)
     {
         spf_lexer_weiter(lexer, 1);
     }
+    else
+    {
+        SPF_fehler_t* fehler = spf_fehler(
+            speicher,
+            bis_text("Textliteral wurde nicht geschlossen."),
+            SPF_FEHLER_KENNUNG_GLIED_ERWARTET);
+        spf_diagnostik_melden_fehler(speicher, &lexer->diagnostik, spf_spanne_zeichen(anfang, inhalt_ende), fehler);
+    }
 
-    // AUFGABE: hartkodierte -2 weil die '»' anführungszeichen aus 2 bytes bestehen. -1, falls text mit '"'
-    // umgeben ist. aber eigentlich sollte die spf_lexer_nächstes_zeichen(lexer) funktion so implementiert
-    // werden, dass sie mit negativem versatz umgehen kann und die angabe die anzahl der zeichen ist,
-    // und nicht die anzahl der bytes; wir sollten einfach sagen können, dass wir das zeichen davor haben wollen.
-    SPF_spanne_t spanne = spf_spanne_zeichen(
-        anfang,
-        spf_lexer_nächstes_zeichen(lexer, abschluss_versatz));
-
-    SPF_glied_t glied = spf_glied(speicher, SPF_GLIED_TEXT, spanne);
+    SPF_spanne_t spanne = spf_spanne_zeichen(inhalt_anfang, inhalt_ende);
+    BIS_text_t dekodiert = spf_lexer_text_escapes_dekodieren(speicher, spanne);
+    SPF_glied_t glied = spf_glied_mit_text(++lexer->nächste_glied_id, SPF_GLIED_TEXT, spanne, dekodiert);
     bis_feld_zgr_hinzufügen(speicher, glieder, &glied);
 }
 
@@ -622,7 +797,11 @@ spf_lexer_bezeichner_einlesen(BIS_speicher_t* speicher, SPF_lexer_t* lexer, BIS_
     }
 
     SPF_spanne_t spanne = spf_spanne_zeichen(anfang, z);
-    SPF_glied_t glied = spf_glied_bezeichner(speicher, spanne);
+    BIS_text_t text = (lexer->intern != NULL && spanne.von.utf8.daten != NULL && spanne.länge > 0)
+        ? bis_intern_bereich(speicher, lexer->intern, spanne.von.utf8.daten, spanne.länge)
+        : spf_spanne_text_kopieren(speicher, spanne);
+
+    SPF_glied_t glied = spf_glied_mit_text(++lexer->nächste_glied_id, SPF_GLIED_BEZEICHNER, spanne, text);
     bis_feld_zgr_hinzufügen(speicher, glieder, &glied);
 }
 
@@ -631,9 +810,8 @@ spf_lexer_zahl_einlesen(BIS_speicher_t* speicher, SPF_lexer_t* lexer, BIS_Feld(S
 {
     uint32_t wert = 0;
     SPF_zeichen_t z = anfang;
-    SPF_zeichen_t ende = z;
 
-    while (spf_zeichen_ist_ziffer(z))
+    while (spf_zeichen_ist_ziffer(z) || z.codepunkt == '_')
     {
         if (z.codepunkt == '_')
         {
@@ -643,64 +821,25 @@ spf_lexer_zahl_einlesen(BIS_speicher_t* speicher, SPF_lexer_t* lexer, BIS_Feld(S
 
         wert *= 10;
         wert += spf_lexer_ziffern[z.codepunkt];
-
-        ende = z;
         z = spf_lexer_weiter(lexer, 1);
     }
 
     if (z.codepunkt == 'b')
     {
         z = spf_lexer_weiter(lexer, 1);
-        ende = z;
         n32 basis = wert;
         wert = 0;
 
-        while (spf_zeichen_ist_letter(z) || spf_zeichen_ist_ziffer(z) || z.codepunkt == '_')
+        if (basis < 2 || basis > 16)
         {
-            char aktuelles_zeichen = z.codepunkt;
-            uint32_t ziffer_wert;
-
-            if (aktuelles_zeichen >= '0' && aktuelles_zeichen <= '9')
-            {
-                ziffer_wert = spf_lexer_ziffern[(g32)aktuelles_zeichen];
-            }
-            else if (aktuelles_zeichen >= 'a' && aktuelles_zeichen <= 'f')
-            {
-                ziffer_wert = spf_lexer_ziffern[(g32)aktuelles_zeichen];
-            }
-            else if (aktuelles_zeichen >= 'A' && aktuelles_zeichen <= 'F')
-            {
-                ziffer_wert = spf_lexer_ziffern[(g32)aktuelles_zeichen];
-            }
-            else
-            {
-                break;
-            }
-
-            if (ziffer_wert >= basis)
-            {
-                break;
-            }
-
-            ende = z;
-            wert *= basis;
-            wert += ziffer_wert;
-            z = spf_lexer_weiter(lexer, 1);
+            SPF_fehler_t* fehler = spf_fehler(
+                speicher,
+                bis_text("Ungültige Zahlenbasis (erlaubt: 2 bis 16)."),
+                SPF_FEHLER_KENNUNG_UNGÜLTIGER_AUSDRUCK);
+            spf_diagnostik_melden_fehler(speicher, &lexer->diagnostik, spf_spanne_zeichen(anfang, z), fehler);
         }
 
-        SPF_spanne_t spanne = spf_spanne_zeichen(anfang, ende);
-        SPF_glied_t glied = spf_glied_ganzzahl(speicher, spanne, wert, basis);
-        bis_feld_zgr_hinzufügen(speicher, glieder, &glied);
-    }
-    else if (z.codepunkt == ',')
-    {
-        spf_lexer_weiter(lexer, 1);
-        z = spf_lexer_nächstes_zeichen(lexer, 0);
-        ende = z;
-
-        d32 dezimalwert = wert;
-        g32 faktor = 10;
-        while (spf_zeichen_ist_ziffer(z) || z.codepunkt == '_')
+        while (spf_zeichen_ist_letter(z) || spf_zeichen_ist_ziffer(z) || z.codepunkt == '_')
         {
             if (z.codepunkt == '_')
             {
@@ -708,21 +847,86 @@ spf_lexer_zahl_einlesen(BIS_speicher_t* speicher, SPF_lexer_t* lexer, BIS_Feld(S
                 continue;
             }
 
-            dezimalwert += ((d32)spf_lexer_ziffern[z.codepunkt] / faktor);
-            faktor *= 10;
+            if (z.codepunkt >= 128)
+            {
+                break;
+            }
 
-            ende = z;
+            char aktuelles_zeichen = (char)z.codepunkt;
+            uint32_t ziffer_wert = 0;
+
+            if (aktuelles_zeichen >= '0' && aktuelles_zeichen <= '9')
+            {
+                ziffer_wert = spf_lexer_ziffern[(n8)aktuelles_zeichen];
+            }
+            else if (aktuelles_zeichen >= 'a' && aktuelles_zeichen <= 'f')
+            {
+                ziffer_wert = spf_lexer_ziffern[(n8)aktuelles_zeichen];
+            }
+            else if (aktuelles_zeichen >= 'A' && aktuelles_zeichen <= 'F')
+            {
+                ziffer_wert = spf_lexer_ziffern[(n8)aktuelles_zeichen];
+            }
+            else
+            {
+                break;
+            }
+
+            if (basis >= 2 && ziffer_wert >= basis)
+            {
+                break;
+            }
+
+            wert *= basis;
+            wert += ziffer_wert;
             z = spf_lexer_weiter(lexer, 1);
         }
 
-        SPF_spanne_t spanne = spf_spanne_zeichen(anfang, ende);
-        SPF_glied_t glied = spf_glied_dezimalzahl(speicher, spanne, dezimalwert);
+        SPF_spanne_t spanne = spf_spanne_zeichen(anfang, z);
+        SPF_glied_t glied = spf_glied_ganzzahl(speicher, spanne, (g32)wert, (g32)basis);
+        glied.id = ++lexer->nächste_glied_id;
         bis_feld_zgr_hinzufügen(speicher, glieder, &glied);
+    }
+    else if (z.codepunkt == ',')
+    {
+        SPF_zeichen_t nach_komma = spf_lexer_nächstes_zeichen(lexer, 1);
+        if (spf_zeichen_ist_ziffer(nach_komma))
+        {
+            z = spf_lexer_weiter(lexer, 1);
+
+            d64 dezimalwert = (d64)wert;
+            d64 faktor = 10.0;
+            while (spf_zeichen_ist_ziffer(z) || z.codepunkt == '_')
+            {
+                if (z.codepunkt == '_')
+                {
+                    z = spf_lexer_weiter(lexer, 1);
+                    continue;
+                }
+
+                dezimalwert += ((d64)spf_lexer_ziffern[z.codepunkt] / faktor);
+                faktor *= 10.0;
+                z = spf_lexer_weiter(lexer, 1);
+            }
+
+            SPF_spanne_t spanne = spf_spanne_zeichen(anfang, z);
+            SPF_glied_t glied = spf_glied_dezimalzahl(speicher, spanne, (d32)dezimalwert);
+            glied.id = ++lexer->nächste_glied_id;
+            bis_feld_zgr_hinzufügen(speicher, glieder, &glied);
+        }
+        else
+        {
+            SPF_spanne_t spanne = spf_spanne_zeichen(anfang, z);
+            SPF_glied_t glied = spf_glied_ganzzahl(speicher, spanne, (g32)wert, 10);
+            glied.id = ++lexer->nächste_glied_id;
+            bis_feld_zgr_hinzufügen(speicher, glieder, &glied);
+        }
     }
     else
     {
-        SPF_spanne_t spanne = spf_spanne_zeichen(anfang, ende);
-        SPF_glied_t glied = spf_glied_ganzzahl(speicher, spanne, wert, 10);
+        SPF_spanne_t spanne = spf_spanne_zeichen(anfang, z);
+        SPF_glied_t glied = spf_glied_ganzzahl(speicher, spanne, (g32)wert, 10);
+        glied.id = ++lexer->nächste_glied_id;
         bis_feld_zgr_hinzufügen(speicher, glieder, &glied);
     }
 }
@@ -730,17 +934,16 @@ spf_lexer_zahl_einlesen(BIS_speicher_t* speicher, SPF_lexer_t* lexer, BIS_Feld(S
 void
 spf_lexer_ende_einlesen(BIS_speicher_t* speicher, SPF_lexer_t* lexer, BIS_Feld(SPF_glied_t)* glieder, SPF_zeichen_t anfang)
 {
-    SPF_spanne_t spanne = spf_spanne_zeichen(anfang, spf_lexer_weiter(lexer, 1));
-    SPF_glied_t glied = spf_glied(speicher, SPF_GLIED_ENDE, spanne);
+    SPF_spanne_t spanne = spf_spanne_zeichen(anfang, anfang);
+    SPF_glied_t glied = spf_lexer_glied_erzeugen(speicher, lexer, SPF_GLIED_ENDE, spanne);
     bis_feld_zgr_hinzufügen(speicher, glieder, &glied);
 }
 
 void
 spf_lexer_einfaches_glied_einlesen(BIS_speicher_t* speicher, SPF_lexer_t* lexer, BIS_Feld(SPF_glied_t)* glieder, g32 art, SPF_zeichen_t anfang)
 {
-    spf_lexer_weiter(lexer, 1);
-    SPF_spanne_t spanne = spf_spanne_zeichen(anfang, anfang);
-    SPF_glied_t glied = spf_glied(speicher, art, spanne);
+    SPF_zeichen_t nach = spf_lexer_weiter(lexer, 1);
+    SPF_spanne_t spanne = spf_spanne_zeichen(anfang, nach);
+    SPF_glied_t glied = spf_lexer_glied_erzeugen(speicher, lexer, art, spanne);
     bis_feld_zgr_hinzufügen(speicher, glieder, &glied);
 }
-

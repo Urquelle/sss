@@ -384,10 +384,10 @@ syntax_prüfer_option_ausdruck_prüfen(SPF_schöpfer_t* schöpfer, Syntax_Prüfe
 
     BIS_Feld(SYN_knoten_t) eigenschaften = ausdruck->option.eigenschaften;
     Syn_Deklaration* e0 = bis_feld_zgr_element(eigenschaften, 0);
-    BIS_text_t n0 = *(BIS_text_t*)bis_feld_zgr_element(e0->deklaration->namen, 0);
+    Syn_Ausdruck* n0 = bis_feld_zgr_element(e0->deklaration->namen, 0);
 
     TEST_ANNAHME_GL_G32(1, bis_feld_anzahl(eigenschaften), "Falsche Anzahl an Eigenschaften");
-    TEST_ANNAHME_TXTGL("A", n0.daten, "Falscher Variantenname");
+    TEST_ANNAHME_TXTGL("A", n0->ausdruck->bezeichner.wert.daten, "Falscher Variantenname");
     TEST_ANNAHME_GL_G32(AST_KNOTEN_SPEZIFIZIERUNG_BEZEICHNER, e0->deklaration->spezifizierung->art, "Falscher Spezifizierungstyp");
     TEST_ANNAHME_TXTGL("g32", e0->deklaration->spezifizierung->spezifizierung->bezeichner.name.daten, "Falscher Typname");
     TEST_ANNAHME_GL_G32(1, e0->deklaration->initialisierung->ausdruck->ganzzahl.wert, "Falscher Initialisierungswert");
@@ -432,7 +432,7 @@ syntax_prüfer_wenn_anweisung_prüfen(SPF_schöpfer_t* schöpfer, Syntax_Prüfer
 Prüfung_Ergebnis
 syntax_prüfer_für_anweisung_prüfen(SPF_schöpfer_t* schöpfer, Syntax_Prüfer* prüfer)
 {
-    SYN_knoten_t* knoten = syntax_prüfer_anweisung_einlesen(schöpfer, bis_text("für i : 1..5 { x }"));
+    SYN_knoten_t* knoten = syntax_prüfer_anweisung_einlesen(schöpfer, bis_text("für i | 1..5 { x }"));
     SYN_anweisung_t* anweisung = knoten->anweisung;
     TEST_ANNAHME_IST_NICHT_NULL(anweisung, "Anweisung darf nicht NULL sein");
     TEST_ANNAHME_GL_G32(AST_KNOTEN_ANWEISUNG_FÜR, knoten->art, FEHLER_FALSCHER_ANWEISUNGSTYP);
@@ -753,6 +753,109 @@ syntax_prüfer_routine_spezifizierung_prüfen(SPF_schöpfer_t* schöpfer, Syntax
     return prüfung_ergebnis_erfolg();
 }
 
+static g32 qs_ereignis_zähler = 0;
+
+static void
+qs_ereignis_test_cb(BIS_speicher_t* speicher, SPF_ereignis_t* ereignis)
+{
+    if (ereignis != NULL &&
+        (ereignis->art == SPF_EREIGNIS_ART_SYNTAX_ANALYSE_BEGONNEN ||
+         ereignis->art == SPF_EREIGNIS_ART_SYNTAX_ANALYSE_BEENDET))
+    {
+        qs_ereignis_zähler += 1;
+    }
+}
+
+Prüfung_Ergebnis
+syntax_prüfer_pratt_präzedenz_und_postfix_prüfen(SPF_schöpfer_t* schöpfer, Syntax_Prüfer* prüfer)
+{
+    // -a/b muss -(a/b) sein (Postfix bindet staerker als Unaer)
+    SYN_knoten_t* k1 = syntax_prüfer_ausdruck_einlesen(schöpfer, bis_text("-a/b"));
+    TEST_ANNAHME_GL_G32(AST_KNOTEN_AUSDRUCK_UNÄR, k1->art, "-a/b muss unaerer Ausdruck aussen sein");
+    TEST_ANNAHME_GL_G32(AST_KNOTEN_AUSDRUCK_EIGENSCHAFT, k1->ausdruck->unär.ausdruck->art, "Operand von -a/b muss Eigenschaft sein");
+
+    // -f() muss -(f()) sein
+    SYN_knoten_t* k2 = syntax_prüfer_ausdruck_einlesen(schöpfer, bis_text("-f()"));
+    TEST_ANNAHME_GL_G32(AST_KNOTEN_AUSDRUCK_UNÄR, k2->art, "-f() muss unaerer Ausdruck aussen sein");
+    TEST_ANNAHME_GL_G32(AST_KNOTEN_AUSDRUCK_AUFRUF, k2->ausdruck->unär.ausdruck->art, "Operand von -f() muss Aufruf sein");
+
+    // Freie Postfix-Verkettung: a/b(1; 2)[0]/c
+    SYN_knoten_t* k3 = syntax_prüfer_ausdruck_einlesen(schöpfer, bis_text("a/b(1; 2)[0]/c"));
+    TEST_ANNAHME_GL_G32(AST_KNOTEN_AUSDRUCK_EIGENSCHAFT, k3->art, "Aeusserster Knoten muss Eigenschaft /c sein");
+    TEST_ANNAHME_GL_G32(AST_KNOTEN_AUSDRUCK_INDEX, k3->ausdruck->eigenschaft.basis->art, "Basis von /c muss Index [0] sein");
+    TEST_ANNAHME_GL_G32(AST_KNOTEN_AUSDRUCK_AUFRUF, k3->ausdruck->eigenschaft.basis->ausdruck->index.basis->art, "Basis von [0] muss Aufruf (1; 2) sein");
+    TEST_ANNAHME_GL_G32(AST_KNOTEN_AUSDRUCK_EIGENSCHAFT, k3->ausdruck->eigenschaft.basis->ausdruck->index.basis->ausdruck->aufruf.basis->art, "Basis von (1; 2) muss Eigenschaft a/b sein");
+
+    return prüfung_ergebnis_erfolg();
+}
+
+Prüfung_Ergebnis
+syntax_prüfer_logik_und_klammer_eindeutig_prüfen(SPF_schöpfer_t* schöpfer, Syntax_Prüfer* prüfer)
+{
+    // a ∨ b ∧ ¬c -> a ∨ (b ∧ (¬c))
+    SYN_knoten_t* k1 = syntax_prüfer_ausdruck_einlesen(schöpfer, bis_text("a ∨ b ∧ ¬c"));
+    TEST_ANNAHME_GL_G32(AST_KNOTEN_AUSDRUCK_BINÄR, k1->art, "Aeusserster Ausdruck muss binaer sein");
+    TEST_ANNAHME_GL_G32(AST_AUSDRUCK_BINÄR_LODER, k1->ausdruck->binär.op, "Aeusserster Op muss ∨ sein");
+    SYN_knoten_t* rechts = k1->ausdruck->binär.rechts;
+    TEST_ANNAHME_GL_G32(AST_KNOTEN_AUSDRUCK_BINÄR, rechts->art, "Rechte Seite muss ∧ sein");
+    TEST_ANNAHME_GL_G32(AST_AUSDRUCK_BINÄR_LUND, rechts->ausdruck->binär.op, "Op rechts muss ∧ sein");
+    TEST_ANNAHME_GL_G32(AST_KNOTEN_AUSDRUCK_UNÄR, rechts->ausdruck->binär.rechts->art, "Rechter Operand von ∧ muss ¬c sein");
+    TEST_ANNAHME_GL_G32(AST_AUSDRUCK_UNÄR_NEGIERUNG, rechts->ausdruck->binär.rechts->ausdruck->unär.op, "Unaer-Op muss Negierung sein");
+
+    // (a) muss ein Klammerausdruck sein, KEINE Routine!
+    SYN_knoten_t* k2 = syntax_prüfer_ausdruck_einlesen(schöpfer, bis_text("(a)"));
+    TEST_ANNAHME_GL_G32(AST_KNOTEN_AUSDRUCK_KLAMMER, k2->art, "(a) darf nicht als Routine geparst werden");
+    TEST_ANNAHME_GL_G32(AST_KNOTEN_AUSDRUCK_BEZEICHNER, k2->ausdruck->klammer.ausdruck->art, "Inhalt von (a) muss Bezeichner sein");
+
+    return prüfung_ergebnis_erfolg();
+}
+
+Prüfung_Ergebnis
+syntax_prüfer_mehrfach_deklaration_und_für_prüfen(SPF_schöpfer_t* schöpfer, Syntax_Prüfer* prüfer)
+{
+    // Mehrfach-Deklaration als Anweisung
+    SYN_knoten_t* d = syntax_prüfer_anweisung_einlesen(schöpfer, bis_text("a, b |= 10."));
+    TEST_ANNAHME_GL_G32(AST_KNOTEN_ANWEISUNG_DEKLARATION, d->art, "Mehrfach-Deklaration muss Deklarationsanweisung sein");
+    TEST_ANNAHME_GL_G32(2, bis_feld_anzahl(d->anweisung->deklaration.deklaration->deklaration->namen), "Muss 2 Namen enthalten");
+
+    // für ohne Index mit Bereich 0..10
+    SYN_knoten_t* f = syntax_prüfer_anweisung_einlesen(schöpfer, bis_text("für 0..10 { x }"));
+    TEST_ANNAHME_GL_G32(AST_KNOTEN_ANWEISUNG_FÜR, f->art, "Muss Für-Anweisung sein");
+    TEST_ANNAHME_IST_NULL(f->anweisung->für.index, "Index muss NULL sein");
+    TEST_ANNAHME_GL_G32(AST_KNOTEN_AUSDRUCK_REIHE, f->anweisung->für.bedingung->art, "Bedingung von 'für 0..10' muss Reihe sein");
+
+    return prüfung_ergebnis_erfolg();
+}
+
+Prüfung_Ergebnis
+syntax_prüfer_fehler_erholung_und_ereignisse_prüfen(SPF_schöpfer_t* schöpfer, Syntax_Prüfer* prüfer)
+{
+    // Error-Recovery: kaputte Tokens vor gueltiger Deklaration
+    BIS_text_t eingabe = bis_text(") } . x | g32 = 5.");
+    SPF_lexer_t* lexer = spf_lexer(schöpfer->pspeicher, bis_text("err.sss"), eingabe);
+    BIS_Feld(SPF_glied_t*) glieder = spf_lexer_starten(schöpfer, lexer, 0);
+
+    qs_ereignis_zähler = 0;
+    SPF_ereignis_empfänger_t emp = { .EreignisVerarbeiten = qs_ereignis_test_cb };
+    n32 abo_id = spf_ereignis_empfänger_abo(schöpfer->pspeicher, schöpfer, &emp);
+
+    SPF_syntax_t* syntax = spf_syntax(schöpfer, bis_text("err.sss"), glieder);
+    SYN_asb_t* asb = spf_syn_starten(syntax, 0);
+
+    TEST_ANNAHME_IST_NICHT_NULL(asb, "ASB darf bei Fehler-Recovery nicht NULL sein");
+    TEST_ANNAHME(spf_diagnostik_hat_meldungen(syntax->diagnostik), "Ungueltige Tokens muessen Diagnose erzeugen");
+    TEST_ANNAHME_GL_G32(1, bis_feld_anzahl(asb->anweisungen), "Deklaration nach Synchronisationspunkt muss geparst werden");
+    TEST_ANNAHME_GL_G32(2, qs_ereignis_zähler, "Syntax-Events (Begonnen + Beendet) muessen zugestellt worden sein");
+
+    TEST_ANNAHME_GL_G32(1, spf_ereignis_empfänger_abmelden(schöpfer, abo_id), "Abmelden muss erfolgreich sein");
+    qs_ereignis_zähler = 0;
+    SPF_syntax_t* syntax2 = spf_syntax(schöpfer, bis_text("err.sss"), glieder);
+    spf_syn_starten(syntax2, 0);
+    TEST_ANNAHME_GL_G32(0, qs_ereignis_zähler, "Nach Abmelden duerfen keine Events mehr ankommen");
+
+    return prüfung_ergebnis_erfolg();
+}
+
 void
 syntax_prüfer_alle_prüfungen_ausführen(SPF_schöpfer_t* schöpfer, Syntax_Prüfer* prüfer, FILE* ausgabe)
 {
@@ -775,6 +878,8 @@ syntax_prüfer_alle_prüfungen_ausführen(SPF_schöpfer_t* schöpfer, Syntax_Pr�
     syntax_prüfer_prüfung_ausführen(schöpfer, prüfer, bis_text("Routineausdruck"), syntax_prüfer_routine_ausdruck_prüfen, ausgabe);
     syntax_prüfer_prüfung_ausführen(schöpfer, prüfer, bis_text("Schablonenausdruck"), syntax_prüfer_schablone_ausdruck_prüfen, ausgabe);
     syntax_prüfer_prüfung_ausführen(schöpfer, prüfer, bis_text("Optionsausdruck"), syntax_prüfer_option_ausdruck_prüfen, ausgabe);
+    syntax_prüfer_prüfung_ausführen(schöpfer, prüfer, bis_text("Pratt Präzedenz und Postfix"), syntax_prüfer_pratt_präzedenz_und_postfix_prüfen, ausgabe);
+    syntax_prüfer_prüfung_ausführen(schöpfer, prüfer, bis_text("Logik Operatoren und Klammer eindeutig"), syntax_prüfer_logik_und_klammer_eindeutig_prüfen, ausgabe);
 
     fprintf(ausgabe, "\n--- Anweisung Prüfungen ---\n");
 
@@ -792,6 +897,8 @@ syntax_prüfer_alle_prüfungen_ausführen(SPF_schöpfer_t* schöpfer, Syntax_Pr�
     syntax_prüfer_prüfung_ausführen(schöpfer, prüfer, bis_text("Raus-Anweisung"), syntax_prüfer_raus_anweisung_prüfen, ausgabe);
     syntax_prüfer_prüfung_ausführen(schöpfer, prüfer, bis_text("Sprung-Anweisung"), syntax_prüfer_sprung_anweisung_prüfen, ausgabe);
     syntax_prüfer_prüfung_ausführen(schöpfer, prüfer, bis_text("Markierung-Anweisung"), syntax_prüfer_markierung_anweisung_prüfen, ausgabe);
+    syntax_prüfer_prüfung_ausführen(schöpfer, prüfer, bis_text("Mehrfach-Deklaration und Für ohne Index"), syntax_prüfer_mehrfach_deklaration_und_für_prüfen, ausgabe);
+    syntax_prüfer_prüfung_ausführen(schöpfer, prüfer, bis_text("Fehler-Recovery und Event-Dispatch"), syntax_prüfer_fehler_erholung_und_ereignisse_prüfen, ausgabe);
 
     fprintf(ausgabe, "\n--- Spezifizierung Prüfungen ---\n");
 

@@ -8,6 +8,7 @@
 #include "bis/paar.c"
 #include "bis/stapel.c"
 #include "bis/bs.c"
+#include "spf/quelle.c"
 #include "spf/spanne.c"
 #include "spf/fehler.c"
 #include "spf/ereignis.c"
@@ -28,6 +29,7 @@
 #include "text_prüfungen.c"
 #include "feld_prüfungen.c"
 #include "stapel_prüfungen.c"
+#include "tabelle_prüfungen.c"
 #include "lexer_prüfungen.c"
 #include "syntax_prüfungen.c"
 #include "semantik_prüfungen.c"
@@ -58,6 +60,10 @@ int main(void)
     Stapel_Prüfer stp_prüfer = stapel_prüfer();
     stapel_prüfer_alle_prüfungen_ausführen(&speicher, &stp_prüfer, stdout);
 
+    fprintf(stdout, "\n--- Tabelle, Interning, Quelle & Diagnostik Prüfungen ---\n");
+    Tabelle_Prüfer tab_prüfer = tabelle_prüfer();
+    tabelle_prüfer_alle_prüfungen_ausführen(&schöpfer, &tab_prüfer, stdout);
+
     fprintf(stdout, "\n--- Lexer Prüfungen ---\n");
     Lexer_Prüfer lex_prüfer = lexer_prüfer();
     lexer_prüfer_alle_prüfungen_ausführen(&schöpfer, &lex_prüfer, stdout);
@@ -75,6 +81,7 @@ int main(void)
         txt_prüfer.prüfungen_ausgeführt +
         fld_prüfer.prüfungen_ausgeführt +
         stp_prüfer.prüfungen_ausgeführt +
+        tab_prüfer.prüfungen_ausgeführt +
         lex_prüfer.prüfungen_ausgeführt +
         syn_prüfer.prüfungen_ausgeführt +
         sem_prüfer.prüfungen_ausgeführt;
@@ -84,6 +91,7 @@ int main(void)
         txt_prüfer.prüfungen_bestanden +
         fld_prüfer.prüfungen_bestanden +
         stp_prüfer.prüfungen_bestanden +
+        tab_prüfer.prüfungen_bestanden +
         lex_prüfer.prüfungen_bestanden +
         syn_prüfer.prüfungen_bestanden +
         sem_prüfer.prüfungen_bestanden;

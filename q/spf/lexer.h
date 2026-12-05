@@ -1,6 +1,8 @@
 #ifndef __SPF_LEXER_H__
 #define __SPF_LEXER_H__
 
+#include "bis/intern.h"
+#include "spf/quelle.h"
 #include "spf/spanne.h"
 #include "spf/diagnostik.h"
 #include "spf/glied.h"
@@ -13,6 +15,9 @@ struct SPF_lexer_t
     n32 index;
     BIS_text_t quelle;
     BIS_text_t inhalt;
+    SPF_quelle_t* quelle_daten;
+    BIS_intern_t* intern;
+    g64 nächste_glied_id;
     SPF_diagnostik_t diagnostik;
 };
 
@@ -26,9 +31,12 @@ void spf_lexer_leerzeichen_einlesen(SPF_lexer_t* lexer);
 w32 spf_lexer_glied_einlesen(BIS_speicher_t* speicher, SPF_lexer_t* lexer, BIS_Feld(SPF_glied_t)* glieder, SPF_zeichen_t z);
 void spf_lexer_einfaches_glied_einlesen(BIS_speicher_t* speicher, SPF_lexer_t* lexer, BIS_Feld(SPF_glied_t)* glieder, g32 art, SPF_zeichen_t anfang);
 void spf_lexer_punkt_einlesen(BIS_speicher_t* speicher, SPF_lexer_t* lexer, BIS_Feld(SPF_glied_t)* glieder, SPF_zeichen_t anfang);
+void spf_lexer_doppelpunkt_einlesen(BIS_speicher_t* speicher, SPF_lexer_t* lexer, BIS_Feld(SPF_glied_t)* glieder, SPF_zeichen_t anfang);
 void spf_lexer_balken_einlesen(BIS_speicher_t* speicher, SPF_lexer_t* lexer, BIS_Feld(SPF_glied_t)* glieder, SPF_zeichen_t anfang);
 void spf_lexer_plus_einlesen(BIS_speicher_t* speicher, SPF_lexer_t* lexer, BIS_Feld(SPF_glied_t)* glieder, SPF_zeichen_t anfang);
 void spf_lexer_minus_einlesen(BIS_speicher_t* speicher, SPF_lexer_t* lexer, BIS_Feld(SPF_glied_t)* glieder, SPF_zeichen_t anfang);
+void spf_lexer_stern_einlesen(BIS_speicher_t* speicher, SPF_lexer_t* lexer, BIS_Feld(SPF_glied_t)* glieder, SPF_zeichen_t anfang);
+void spf_lexer_prozent_einlesen(BIS_speicher_t* speicher, SPF_lexer_t* lexer, BIS_Feld(SPF_glied_t)* glieder, SPF_zeichen_t anfang);
 void spf_lexer_raute_einlesen(BIS_speicher_t* speicher, SPF_lexer_t* lexer, BIS_Feld(SPF_glied_t)* glieder, SPF_zeichen_t anfang);
 void spf_lexer_ausrufezeichen_einlesen(BIS_speicher_t* speicher, SPF_lexer_t* lexer, BIS_Feld(SPF_glied_t)* glieder, SPF_zeichen_t anfang);
 void spf_lexer_zuweisung_einlesen(BIS_speicher_t* speicher, SPF_lexer_t* lexer, BIS_Feld(SPF_glied_t)* glieder, SPF_zeichen_t anfang);
