@@ -1,0 +1,751 @@
+#include "spf/ir.h"
+
+#include "spf/fehler.h"
+
+#include <stdio.h>
+#include <string.h>
+
+SPF_ir_modul_t*
+spf_ir_modul_erstellen(BIS_speicher_t* speicher)
+{
+    if (speicher == NULL)
+    {
+        return NULL;
+    }
+
+    SPF_ir_modul_t* erg = (SPF_ir_modul_t*)speicher->Anfordern(speicher, (g64)sizeof(SPF_ir_modul_t));
+    if (erg != NULL)
+    {
+        memset(erg, 0, sizeof(SPF_ir_modul_t));
+    }
+    return erg;
+}
+
+void
+spf_ir_modul_init(BIS_speicher_t* speicher, SPF_ir_modul_t* modul)
+{
+    if (speicher == NULL || modul == NULL)
+    {
+        return;
+    }
+
+    memset(modul, 0, sizeof(SPF_ir_modul_t));
+    bis_sf_init(&modul->routinen);
+    modul->routinen_nach_name = bis_tabelle_erstellen(speicher);
+    bis_tabelle_init(speicher, modul->routinen_nach_name, 32);
+
+    bis_sf_init(&modul->globale);
+    modul->globale_nach_name = bis_tabelle_erstellen(speicher);
+    bis_tabelle_init(speicher, modul->globale_nach_name, 32);
+
+    bis_sf_init(&modul->texte);
+    modul->texte_index = bis_tabelle_erstellen(speicher);
+    bis_tabelle_init(speicher, modul->texte_index, 32);
+
+    modul->haupt_routine_id = SPF_IR_ROUTINE_UNGÜLTIG;
+    modul->init_routine_id = SPF_IR_ROUTINE_UNGÜLTIG;
+}
+
+SPF_ir_typ_e
+spf_ir_typ_von_datentyp(SEM_datentyp_t* dt)
+{
+    if (dt == NULL)
+    {
+        return SPF_IR_TYP_EINHEIT;
+    }
+
+    switch (dt->art)
+    {
+        case SPF_DATENTYP_ART_EINHEIT:
+        case SPF_DATENTYP_ART_UNGÜLTIG:
+            return SPF_IR_TYP_EINHEIT;
+
+        case SPF_DATENTYP_ART_BOOL:
+            return SPF_IR_TYP_BOOL;
+
+        case SPF_DATENTYP_ART_GANZE_ZAHL:
+        {
+            w32 vorzeichenlos = (dt->merkmale & SPF_DATENTYP_MERKMAL_VORZEICHENLOS) != 0;
+            if (dt->größe <= 1) return vorzeichenlos ? SPF_IR_TYP_N8 : SPF_IR_TYP_G8;
+            if (dt->größe <= 2) return vorzeichenlos ? SPF_IR_TYP_N16 : SPF_IR_TYP_G16;
+            if (dt->größe <= 4) return vorzeichenlos ? SPF_IR_TYP_N32 : SPF_IR_TYP_G32;
+            return vorzeichenlos ? SPF_IR_TYP_N64 : SPF_IR_TYP_G64;
+        }
+
+        case SPF_DATENTYP_ART_DEZIMAL_ZAHL:
+            return dt->größe <= 4 ? SPF_IR_TYP_D32 : SPF_IR_TYP_D64;
+
+        case SPF_DATENTYP_ART_TEXT:
+            return SPF_IR_TYP_TEXT;
+
+        case SPF_DATENTYP_ART_OPTION:
+            return SPF_IR_TYP_G32;
+
+        case SPF_DATENTYP_ART_ZEIGER:
+        case SPF_DATENTYP_ART_SCHABLONE:
+        case SPF_DATENTYP_ART_FELD:
+        case SPF_DATENTYP_ART_ROUTINE:
+            return SPF_IR_TYP_ZEIGER;
+
+        default:
+            return SPF_IR_TYP_G64;
+    }
+}
+
+g64
+spf_ir_typ_byte_größe(SPF_ir_typ_e typ)
+{
+    switch (typ)
+    {
+        case SPF_IR_TYP_EINHEIT: return 0;
+        case SPF_IR_TYP_BOOL:    return 1;
+        case SPF_IR_TYP_G8:
+        case SPF_IR_TYP_N8:      return 1;
+        case SPF_IR_TYP_G16:
+        case SPF_IR_TYP_N16:     return 2;
+        case SPF_IR_TYP_G32:
+        case SPF_IR_TYP_N32:
+        case SPF_IR_TYP_D32:     return 4;
+        case SPF_IR_TYP_G64:
+        case SPF_IR_TYP_N64:
+        case SPF_IR_TYP_D64:
+        case SPF_IR_TYP_ZEIGER:
+        case SPF_IR_TYP_TEXT:    return 8;
+        default:                 return 8;
+    }
+}
+
+w32
+spf_ir_typ_ist_ganzzahl(SPF_ir_typ_e typ)
+{
+    return typ >= SPF_IR_TYP_G8 && typ <= SPF_IR_TYP_N64;
+}
+
+w32
+spf_ir_typ_ist_vorzeichenlos(SPF_ir_typ_e typ)
+{
+    return typ >= SPF_IR_TYP_N8 && typ <= SPF_IR_TYP_N64;
+}
+
+w32
+spf_ir_typ_ist_dezimal(SPF_ir_typ_e typ)
+{
+    return typ == SPF_IR_TYP_D32 || typ == SPF_IR_TYP_D64;
+}
+
+w32
+spf_ir_op_ist_terminator(SPF_ir_op_e op)
+{
+    return op == SPF_IR_OP_SPRUNG ||
+           op == SPF_IR_OP_VERZWEIGUNG ||
+           op == SPF_IR_OP_RÜCKGABE;
+}
+
+const char*
+spf_ir_typ_name(SPF_ir_typ_e typ)
+{
+    switch (typ)
+    {
+        case SPF_IR_TYP_EINHEIT: return "einheit";
+        case SPF_IR_TYP_BOOL:    return "bool";
+        case SPF_IR_TYP_G8:      return "g8";
+        case SPF_IR_TYP_G16:     return "g16";
+        case SPF_IR_TYP_G32:     return "g32";
+        case SPF_IR_TYP_G64:     return "g64";
+        case SPF_IR_TYP_N8:      return "n8";
+        case SPF_IR_TYP_N16:     return "n16";
+        case SPF_IR_TYP_N32:     return "n32";
+        case SPF_IR_TYP_N64:     return "n64";
+        case SPF_IR_TYP_D32:     return "d32";
+        case SPF_IR_TYP_D64:     return "d64";
+        case SPF_IR_TYP_ZEIGER:  return "zgr";
+        case SPF_IR_TYP_TEXT:    return "text";
+        default:                 return "?";
+    }
+}
+
+const char*
+spf_ir_op_name(SPF_ir_op_e op)
+{
+    switch (op)
+    {
+        case SPF_IR_OP_KONST_GANZ:      return "konst.ganz";
+        case SPF_IR_OP_KONST_DEZIMAL:   return "konst.dez";
+        case SPF_IR_OP_KONST_BOOL:      return "konst.bool";
+        case SPF_IR_OP_KONST_TEXT:      return "konst.text";
+        case SPF_IR_OP_KONST_NICHTS:    return "konst.nichts";
+        case SPF_IR_OP_PARAMETER:       return "param";
+        case SPF_IR_OP_ADD:             return "add";
+        case SPF_IR_OP_SUB:             return "sub";
+        case SPF_IR_OP_MUL:             return "mul";
+        case SPF_IR_OP_DIV:             return "div";
+        case SPF_IR_OP_MOD:             return "mod";
+        case SPF_IR_OP_NEG:             return "neg";
+        case SPF_IR_OP_GLEICH:          return "gl";
+        case SPF_IR_OP_UNGLEICH:        return "ungl";
+        case SPF_IR_OP_KLEINER:         return "kl";
+        case SPF_IR_OP_KLEINER_GLEICH:  return "klgl";
+        case SPF_IR_OP_GRÖSSER:         return "gr";
+        case SPF_IR_OP_GRÖSSER_GLEICH:  return "grgl";
+        case SPF_IR_OP_NICHT:           return "nicht";
+        case SPF_IR_OP_BIT_NICHT:       return "bit.nicht";
+        case SPF_IR_OP_BIT_UND:         return "bit.und";
+        case SPF_IR_OP_BIT_ODER:        return "bit.oder";
+        case SPF_IR_OP_BIT_XOR:         return "bit.xor";
+        case SPF_IR_OP_SCHIEBEN_LINKS:  return "shl";
+        case SPF_IR_OP_SCHIEBEN_RECHTS: return "shr";
+        case SPF_IR_OP_WANDELN:         return "wandeln";
+        case SPF_IR_OP_ALLOKA:          return "alloka";
+        case SPF_IR_OP_GLOBAL_ADRESSE:  return "global.adr";
+        case SPF_IR_OP_ADRESSE_VERSATZ: return "adr.versatz";
+        case SPF_IR_OP_ADRESSE_INDEX:   return "adr.index";
+        case SPF_IR_OP_LADEN:           return "laden";
+        case SPF_IR_OP_SPEICHERN:       return "speichern";
+        case SPF_IR_OP_KOPIEREN:        return "kopieren";
+        case SPF_IR_OP_AUFRUF:          return "aufruf";
+        case SPF_IR_OP_AUSGABE:         return "ausgabe";
+        case SPF_IR_OP_SPRUNG:          return "sprung";
+        case SPF_IR_OP_VERZWEIGUNG:     return "verzweigung";
+        case SPF_IR_OP_RÜCKGABE:        return "ergo";
+        default:                        return "ungültig";
+    }
+}
+
+SPF_ir_routine_t*
+spf_ir_routine_hinzufügen(
+    BIS_speicher_t* speicher,
+    SPF_ir_modul_t* modul,
+    BIS_text_t name,
+    SPF_ir_typ_e rückgabe_typ)
+{
+    if (speicher == NULL || modul == NULL)
+    {
+        return NULL;
+    }
+
+    SPF_ir_routine_t* r = bis_sf_anfügen(speicher, &modul->routinen);
+    if (r == NULL)
+    {
+        return NULL;
+    }
+
+    r->id = (g32)(bis_sf_anzahl(&modul->routinen) - 1);
+    r->name = name;
+    r->rückgabe_typ = rückgabe_typ;
+    bis_sf_init(&r->parameter_typen);
+    bis_sf_init(&r->parameter_namen);
+    bis_sf_init(&r->blöcke);
+    bis_sf_init(&r->wert_typen);
+    bis_sf_init(&r->aufruf_argumente);
+    r->nächste_wert_id = 0;
+
+    if (name.daten != NULL && name.größe > 0)
+    {
+        bis_tabelle_setzen(speicher, modul->routinen_nach_name, name, r);
+    }
+
+    return r;
+}
+
+SPF_ir_routine_t*
+spf_ir_routine_suchen(SPF_ir_modul_t* modul, BIS_text_t name)
+{
+    if (modul == NULL || modul->routinen_nach_name == NULL || name.daten == NULL)
+    {
+        return NULL;
+    }
+
+    return (SPF_ir_routine_t*)bis_tabelle_suchen(modul->routinen_nach_name, name);
+}
+
+SPF_ir_global_t*
+spf_ir_global_hinzufügen(
+    BIS_speicher_t* speicher,
+    SPF_ir_modul_t* modul,
+    BIS_text_t name,
+    SPF_ir_typ_e typ,
+    g64 byte_größe,
+    g64 ausrichtung)
+{
+    if (speicher == NULL || modul == NULL)
+    {
+        return NULL;
+    }
+
+    SPF_ir_global_t* g = bis_sf_anfügen(speicher, &modul->globale);
+    if (g == NULL)
+    {
+        return NULL;
+    }
+
+    g->id = (g32)(bis_sf_anzahl(&modul->globale) - 1);
+    g->name = name;
+    g->typ = typ;
+    g->byte_größe = byte_größe > 0 ? byte_größe : 8;
+    g->ausrichtung = ausrichtung > 0 ? ausrichtung : 8;
+
+    if (name.daten != NULL && name.größe > 0)
+    {
+        bis_tabelle_setzen(speicher, modul->globale_nach_name, name, g);
+    }
+
+    return g;
+}
+
+SPF_ir_global_t*
+spf_ir_global_suchen(SPF_ir_modul_t* modul, BIS_text_t name)
+{
+    if (modul == NULL || modul->globale_nach_name == NULL || name.daten == NULL)
+    {
+        return NULL;
+    }
+
+    return (SPF_ir_global_t*)bis_tabelle_suchen(modul->globale_nach_name, name);
+}
+
+g32
+spf_ir_text_internieren(BIS_speicher_t* speicher, SPF_ir_modul_t* modul, BIS_text_t text)
+{
+    if (speicher == NULL || modul == NULL)
+    {
+        return -1;
+    }
+
+    if (text.daten == NULL)
+    {
+        text = bis_text("");
+    }
+
+    void* vorhanden = bis_tabelle_suchen(modul->texte_index, text);
+    if (vorhanden != NULL)
+    {
+        return (g32)((intptr_t)vorhanden - 1);
+    }
+
+    // Kopiere Text in Arena fuer stabile Lebensdauer
+    char* kopie = (char*)speicher->Anfordern(speicher, text.größe + 1);
+    if (text.größe > 0)
+    {
+        memcpy(kopie, text.daten, (size_t)text.größe);
+    }
+    kopie[text.größe] = '\0';
+    BIS_text_t dauerhaft = bis_text(kopie);
+
+    bis_sf_hinzufügen(speicher, &modul->texte, dauerhaft);
+    g32 idx = (g32)(bis_sf_anzahl(&modul->texte) - 1);
+    bis_tabelle_setzen(speicher, modul->texte_index, dauerhaft, (void*)(intptr_t)(idx + 1));
+    return idx;
+}
+
+SPF_ir_block_t*
+spf_ir_block_hinzufügen(
+    BIS_speicher_t* speicher,
+    SPF_ir_routine_t* routine,
+    BIS_text_t name)
+{
+    if (speicher == NULL || routine == NULL)
+    {
+        return NULL;
+    }
+
+    SPF_ir_block_t* b = bis_sf_anfügen(speicher, &routine->blöcke);
+    if (b == NULL)
+    {
+        return NULL;
+    }
+
+    b->id = (g32)(bis_sf_anzahl(&routine->blöcke) - 1);
+    b->name = name;
+    bis_sf_init(&b->anweisungen);
+    bis_sf_init(&b->vorgänger);
+    bis_sf_init(&b->nachfolger);
+    b->abgeschlossen = false;
+
+    return b;
+}
+
+void
+spf_ir_block_verbinden(
+    BIS_speicher_t* speicher,
+    SPF_ir_routine_t* routine,
+    g32 von_block_id,
+    g32 nach_block_id)
+{
+    if (speicher == NULL || routine == NULL ||
+        von_block_id < 0 || nach_block_id < 0 ||
+        (n64)von_block_id >= bis_sf_anzahl(&routine->blöcke) ||
+        (n64)nach_block_id >= bis_sf_anzahl(&routine->blöcke))
+    {
+        return;
+    }
+
+    SPF_ir_block_t* von = bis_sf_element(&routine->blöcke, (n64)von_block_id);
+    SPF_ir_block_t* nach = bis_sf_element(&routine->blöcke, (n64)nach_block_id);
+
+    w32 schon_da = false;
+    for (n64 i = 0; i < bis_sf_anzahl(&von->nachfolger); ++i)
+    {
+        if (bis_sf_wert(&von->nachfolger, i) == nach_block_id)
+        {
+            schon_da = true;
+            break;
+        }
+    }
+    if (!schon_da)
+    {
+        bis_sf_hinzufügen(speicher, &von->nachfolger, nach_block_id);
+        bis_sf_hinzufügen(speicher, &nach->vorgänger, von_block_id);
+    }
+}
+
+g32
+spf_ir_wert_neu(BIS_speicher_t* speicher, SPF_ir_routine_t* routine, SPF_ir_typ_e typ)
+{
+    if (speicher == NULL || routine == NULL)
+    {
+        return SPF_IR_WERT_UNGÜLTIG;
+    }
+
+    g32 id = routine->nächste_wert_id;
+    routine->nächste_wert_id += 1;
+    bis_sf_hinzufügen(speicher, &routine->wert_typen, typ);
+    return id;
+}
+
+SPF_ir_anweisung_t*
+spf_ir_anweisung_anfügen(
+    BIS_speicher_t* speicher,
+    SPF_ir_routine_t* routine,
+    g32 block_id,
+    SPF_ir_anweisung_t anweisung)
+{
+    if (speicher == NULL || routine == NULL ||
+        block_id < 0 || (n64)block_id >= bis_sf_anzahl(&routine->blöcke))
+    {
+        return NULL;
+    }
+
+    SPF_ir_block_t* block = bis_sf_element(&routine->blöcke, (n64)block_id);
+    if (block->abgeschlossen)
+    {
+        return NULL;
+    }
+
+    SPF_ir_anweisung_t* erg = bis_sf_hinzufügen(speicher, &block->anweisungen, anweisung);
+    if (spf_ir_op_ist_terminator(anweisung.op))
+    {
+        block->abgeschlossen = true;
+        if (anweisung.op == SPF_IR_OP_SPRUNG)
+        {
+            spf_ir_block_verbinden(speicher, routine, block_id, anweisung.block_dann);
+        }
+        else if (anweisung.op == SPF_IR_OP_VERZWEIGUNG)
+        {
+            spf_ir_block_verbinden(speicher, routine, block_id, anweisung.block_dann);
+            spf_ir_block_verbinden(speicher, routine, block_id, anweisung.block_sonst);
+        }
+    }
+
+    return erg;
+}
+
+static void
+spf_ir_prüf_fehler(BIS_speicher_t* speicher, SPF_diagnostik_t* diagnostik, const char* text)
+{
+    if (speicher == NULL || diagnostik == NULL)
+    {
+        return;
+    }
+
+    size_t len = strlen(text);
+    char* kopie = (char*)speicher->Anfordern(speicher, (g64)len + 1);
+    memcpy(kopie, text, len + 1);
+    SPF_fehler_t* fehler = spf_fehler(speicher, bis_text(kopie), SPF_FEHLER_KENNUNG_UNGÜLTIGE_ANWEISUNG);
+    spf_diagnostik_melden_fehler(speicher, diagnostik, spf_spanne(), fehler);
+}
+
+w32
+spf_ir_modul_prüfen(
+    BIS_speicher_t* speicher,
+    SPF_ir_modul_t* modul,
+    SPF_diagnostik_t* diagnostik)
+{
+    if (modul == NULL)
+    {
+        spf_ir_prüf_fehler(speicher, diagnostik, "IR-Verifier: Modul ist NULL");
+        return false;
+    }
+
+    w32 ok = true;
+    n64 routinen_anzahl = bis_sf_anzahl(&modul->routinen);
+
+    for (n64 r_idx = 0; r_idx < routinen_anzahl; ++r_idx)
+    {
+        SPF_ir_routine_t* r = bis_sf_element(&modul->routinen, r_idx);
+        n64 block_anzahl = bis_sf_anzahl(&r->blöcke);
+        g32 wert_anzahl = r->nächste_wert_id;
+
+        if (block_anzahl == 0)
+        {
+            spf_ir_prüf_fehler(speicher, diagnostik, "IR-Verifier: Routine besitzt keine Basisblöcke");
+            ok = false;
+            continue;
+        }
+
+        // Pruefe Single-Assignment: jede Wert-ID darf hoechstens 1x definiert sein
+        n8* definiert = NULL;
+        if (wert_anzahl > 0 && speicher != NULL)
+        {
+            definiert = (n8*)speicher->Anfordern(speicher, (g64)wert_anzahl);
+            memset(definiert, 0, (size_t)wert_anzahl);
+        }
+
+        for (n64 b_idx = 0; b_idx < block_anzahl; ++b_idx)
+        {
+            SPF_ir_block_t* b = bis_sf_element(&r->blöcke, b_idx);
+            n64 anw_anzahl = bis_sf_anzahl(&b->anweisungen);
+
+            if (anw_anzahl == 0)
+            {
+                spf_ir_prüf_fehler(speicher, diagnostik, "IR-Verifier: Leerer Basisblock ohne Terminator");
+                ok = false;
+                continue;
+            }
+
+            for (n64 a_idx = 0; a_idx < anw_anzahl; ++a_idx)
+            {
+                SPF_ir_anweisung_t* a = bis_sf_element(&b->anweisungen, a_idx);
+                w32 ist_letzte = (a_idx + 1 == anw_anzahl);
+                w32 ist_term = spf_ir_op_ist_terminator(a->op);
+
+                if (ist_term && !ist_letzte)
+                {
+                    spf_ir_prüf_fehler(speicher, diagnostik, "IR-Verifier: Terminator vor Ende des Basisblocks");
+                    ok = false;
+                }
+                if (ist_letzte && !ist_term)
+                {
+                    spf_ir_prüf_fehler(speicher, diagnostik, "IR-Verifier: Basisblock endet nicht mit Terminator");
+                    ok = false;
+                }
+
+                // Ziel-Wert-ID pruefen (SSA Single-Assignment)
+                if (a->ziel != SPF_IR_WERT_UNGÜLTIG)
+                {
+                    if (a->ziel < 0 || a->ziel >= wert_anzahl)
+                    {
+                        spf_ir_prüf_fehler(speicher, diagnostik, "IR-Verifier: Ziel-Wert-ID außerhalb des gültigen Bereichs");
+                        ok = false;
+                    }
+                    else if (definiert != NULL)
+                    {
+                        if (definiert[a->ziel])
+                        {
+                            spf_ir_prüf_fehler(speicher, diagnostik, "IR-Verifier: Doppelte SSA-Definition derselben Wert-ID");
+                            ok = false;
+                        }
+                        definiert[a->ziel] = 1;
+                    }
+                }
+
+                // Operanden-Wert-IDs pruefen
+                if (a->op1 != SPF_IR_WERT_UNGÜLTIG && (a->op1 < 0 || a->op1 >= wert_anzahl))
+                {
+                    spf_ir_prüf_fehler(speicher, diagnostik, "IR-Verifier: Operand op1 außerhalb des gültigen Bereichs");
+                    ok = false;
+                }
+                if (a->op2 != SPF_IR_WERT_UNGÜLTIG && (a->op2 < 0 || a->op2 >= wert_anzahl))
+                {
+                    spf_ir_prüf_fehler(speicher, diagnostik, "IR-Verifier: Operand op2 außerhalb des gültigen Bereichs");
+                    ok = false;
+                }
+
+                // Spezifische Op-Pruefungen
+                if (a->op == SPF_IR_OP_SPRUNG)
+                {
+                    if (a->block_dann < 0 || (n64)a->block_dann >= block_anzahl)
+                    {
+                        spf_ir_prüf_fehler(speicher, diagnostik, "IR-Verifier: Ungültiges Sprungziel");
+                        ok = false;
+                    }
+                }
+                else if (a->op == SPF_IR_OP_VERZWEIGUNG)
+                {
+                    if (a->block_dann < 0 || (n64)a->block_dann >= block_anzahl ||
+                        a->block_sonst < 0 || (n64)a->block_sonst >= block_anzahl)
+                    {
+                        spf_ir_prüf_fehler(speicher, diagnostik, "IR-Verifier: Ungültiges Verzweigungsziel");
+                        ok = false;
+                    }
+                    if (a->op1 == SPF_IR_WERT_UNGÜLTIG || a->op1 < 0 || a->op1 >= wert_anzahl)
+                    {
+                        spf_ir_prüf_fehler(speicher, diagnostik, "IR-Verifier: Verzweigung ohne gültige Bedingung");
+                        ok = false;
+                    }
+                    else if (bis_sf_wert(&r->wert_typen, (n64)a->op1) != SPF_IR_TYP_BOOL)
+                    {
+                        spf_ir_prüf_fehler(speicher, diagnostik, "IR-Verifier: Verzweigungsbedingung muss Typ bool haben");
+                        ok = false;
+                    }
+                }
+                else if (a->op == SPF_IR_OP_AUFRUF)
+                {
+                    if (a->ganz_wert < 0 || (n64)a->ganz_wert >= routinen_anzahl)
+                    {
+                        spf_ir_prüf_fehler(speicher, diagnostik, "IR-Verifier: Aufruf einer ungültigen Routine-ID");
+                        ok = false;
+                    }
+                    else
+                    {
+                        SPF_ir_routine_t* ziel_r = bis_sf_element(&modul->routinen, (n64)a->ganz_wert);
+                        if ((n64)a->arg_anzahl != bis_sf_anzahl(&ziel_r->parameter_typen))
+                        {
+                            spf_ir_prüf_fehler(speicher, diagnostik, "IR-Verifier: Falsche Argumentanzahl bei Aufruf");
+                            ok = false;
+                        }
+                    }
+
+                    if (a->arg_anzahl > 0 &&
+                        (a->arg_start < 0 || (n64)(a->arg_start + a->arg_anzahl) > bis_sf_anzahl(&r->aufruf_argumente)))
+                    {
+                        spf_ir_prüf_fehler(speicher, diagnostik, "IR-Verifier: Aufruf-Argumentbereich ungültig");
+                        ok = false;
+                    }
+                    else
+                    {
+                        for (g32 k = 0; k < a->arg_anzahl; ++k)
+                        {
+                            g32 arg_id = bis_sf_wert(&r->aufruf_argumente, (n64)(a->arg_start + k));
+                            if (arg_id < 0 || arg_id >= wert_anzahl)
+                            {
+                                spf_ir_prüf_fehler(speicher, diagnostik, "IR-Verifier: Ungültige Argument-Wert-ID bei Aufruf");
+                                ok = false;
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    return ok;
+}
+
+void
+spf_ir_modul_ausgeben(SPF_ir_modul_t* modul, FILE* ausgabe)
+{
+    if (modul == NULL || ausgabe == NULL)
+    {
+        return;
+    }
+
+    n64 glob_anzahl = bis_sf_anzahl(&modul->globale);
+    for (n64 i = 0; i < glob_anzahl; ++i)
+    {
+        SPF_ir_global_t* g = bis_sf_element(&modul->globale, i);
+        fprintf(ausgabe, "global @%.*s : %s [%lld B]\n",
+            (int)g->name.größe, g->name.daten, spf_ir_typ_name(g->typ), (long long)g->byte_größe);
+    }
+
+    n64 rout_anzahl = bis_sf_anzahl(&modul->routinen);
+    for (n64 r_idx = 0; r_idx < rout_anzahl; ++r_idx)
+    {
+        SPF_ir_routine_t* r = bis_sf_element(&modul->routinen, r_idx);
+        fprintf(ausgabe, "\nroutine @%.*s(", (int)r->name.größe, r->name.daten);
+        n64 p_anz = bis_sf_anzahl(&r->parameter_typen);
+        for (n64 p = 0; p < p_anz; ++p)
+        {
+            if (p > 0) fprintf(ausgabe, "; ");
+            BIS_text_t pname = p < bis_sf_anzahl(&r->parameter_namen) ? bis_sf_wert(&r->parameter_namen, p) : bis_text("p");
+            fprintf(ausgabe, "%.*s: %s",
+                (int)pname.größe, pname.daten, spf_ir_typ_name(bis_sf_wert(&r->parameter_typen, p)));
+        }
+        fprintf(ausgabe, ") -> %s {\n", spf_ir_typ_name(r->rückgabe_typ));
+
+        n64 b_anz = bis_sf_anzahl(&r->blöcke);
+        for (n64 b_idx = 0; b_idx < b_anz; ++b_idx)
+        {
+            SPF_ir_block_t* b = bis_sf_element(&r->blöcke, b_idx);
+            fprintf(ausgabe, "  %.*s_%d:\n", (int)b->name.größe, b->name.daten, b->id);
+
+            n64 a_anz = bis_sf_anzahl(&b->anweisungen);
+            for (n64 a_idx = 0; a_idx < a_anz; ++a_idx)
+            {
+                SPF_ir_anweisung_t* a = bis_sf_element(&b->anweisungen, a_idx);
+                fprintf(ausgabe, "    ");
+                if (a->ziel != SPF_IR_WERT_UNGÜLTIG)
+                {
+                    fprintf(ausgabe, "%%v%d : %s = ", a->ziel, spf_ir_typ_name(a->typ));
+                }
+                fprintf(ausgabe, "%s", spf_ir_op_name(a->op));
+
+                switch (a->op)
+                {
+                    case SPF_IR_OP_KONST_GANZ:
+                    case SPF_IR_OP_PARAMETER:
+                    case SPF_IR_OP_ALLOKA:
+                    case SPF_IR_OP_GLOBAL_ADRESSE:
+                        fprintf(ausgabe, " %lld", (long long)a->ganz_wert);
+                        break;
+                    case SPF_IR_OP_KONST_DEZIMAL:
+                        fprintf(ausgabe, " %g", a->dezimal_wert);
+                        break;
+                    case SPF_IR_OP_KONST_BOOL:
+                        fprintf(ausgabe, " %s", a->ganz_wert ? "wahr" : "unwahr");
+                        break;
+                    case SPF_IR_OP_KONST_TEXT:
+                        if (a->ganz_wert >= 0 && (n64)a->ganz_wert < bis_sf_anzahl(&modul->texte))
+                        {
+                            BIS_text_t t = bis_sf_wert(&modul->texte, (n64)a->ganz_wert);
+                            fprintf(ausgabe, " »%.*s«", (int)t.größe, t.daten);
+                        }
+                        break;
+                    case SPF_IR_OP_ADRESSE_VERSATZ:
+                        fprintf(ausgabe, " %%v%d, +%lld", a->op1, (long long)a->ganz_wert);
+                        break;
+                    case SPF_IR_OP_ADRESSE_INDEX:
+                        fprintf(ausgabe, " %%v%d, %%v%d * %lld", a->op1, a->op2, (long long)a->ganz_wert);
+                        break;
+                    case SPF_IR_OP_KOPIEREN:
+                        fprintf(ausgabe, " %%v%d <- %%v%d [%lld B]", a->op1, a->op2, (long long)a->ganz_wert);
+                        break;
+                    case SPF_IR_OP_AUFRUF:
+                    {
+                        SPF_ir_routine_t* zr = bis_sf_element(&modul->routinen, (n64)a->ganz_wert);
+                        fprintf(ausgabe, " @%.*s(", (int)zr->name.größe, zr->name.daten);
+                        for (g32 k = 0; k < a->arg_anzahl; ++k)
+                        {
+                            if (k > 0) fprintf(ausgabe, "; ");
+                            fprintf(ausgabe, "%%v%d", bis_sf_wert(&r->aufruf_argumente, (n64)(a->arg_start + k)));
+                        }
+                        fprintf(ausgabe, ")");
+                    } break;
+                    case SPF_IR_OP_SPRUNG:
+                        fprintf(ausgabe, " bb_%d", a->block_dann);
+                        break;
+                    case SPF_IR_OP_VERZWEIGUNG:
+                        fprintf(ausgabe, " %%v%d ? bb_%d : bb_%d", a->op1, a->block_dann, a->block_sonst);
+                        break;
+                    case SPF_IR_OP_RÜCKGABE:
+                        if (a->op1 != SPF_IR_WERT_UNGÜLTIG)
+                        {
+                            fprintf(ausgabe, " %%v%d", a->op1);
+                        }
+                        break;
+                    default:
+                        if (a->op1 != SPF_IR_WERT_UNGÜLTIG)
+                        {
+                            fprintf(ausgabe, " %%v%d", a->op1);
+                        }
+                        if (a->op2 != SPF_IR_WERT_UNGÜLTIG)
+                        {
+                            fprintf(ausgabe, ", %%v%d", a->op2);
+                        }
+                        break;
+                }
+                fprintf(ausgabe, "\n");
+            }
+        }
+        fprintf(ausgabe, "}\n");
+    }
+}

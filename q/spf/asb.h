@@ -160,7 +160,9 @@ enum AST_ausdruck_binop_e
     X(AST_AUSDRUCK_UNÄR_UNBEKANNT, 0, "Unbekannt")       \
     X(AST_AUSDRUCK_UNÄR_MINUS, 1, "Minus")               \
     X(AST_AUSDRUCK_UNÄR_NEGIERUNG, 2, "Negierung")       \
-    X(AST_AUSDRUCK_UNÄR_INVERTIERUNG, 3, "Invertierung")
+    X(AST_AUSDRUCK_UNÄR_INVERTIERUNG, 3, "Invertierung") \
+    X(AST_AUSDRUCK_UNÄR_ADRESSE, 4, "Adresse")           \
+    X(AST_AUSDRUCK_UNÄR_DEREF, 5, "Dereferenzierung")
 
 enum AST_ausdruck_unop_e
 {

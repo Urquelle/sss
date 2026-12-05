@@ -1,0 +1,34 @@
+#ifndef __QS_IR_VM_PRÜFUNGEN_H__
+#define __QS_IR_VM_PRÜFUNGEN_H__
+
+#include "spf/schöpfer.h"
+#include "makros.h"
+
+#include <stdio.h>
+
+typedef struct IR_VM_Prüfer IR_VM_Prüfer;
+typedef Prüfung_Ergebnis (IR_VM_Prüfung)(SPF_schöpfer_t* schöpfer, IR_VM_Prüfer* prüfer);
+
+struct IR_VM_Prüfer
+{
+    int prüfungen_ausgeführt;
+    int prüfungen_bestanden;
+};
+
+IR_VM_Prüfer ir_vm_prüfer(void);
+void ir_vm_prüfer_alle_prüfungen_ausführen(SPF_schöpfer_t* schöpfer, IR_VM_Prüfer* prüfer, FILE* ausgabe);
+
+Prüfung_Ergebnis ir_vm_prüfer_verifier_gültig_und_fehler_prüfen(SPF_schöpfer_t* schöpfer, IR_VM_Prüfer* prüfer);
+Prüfung_Ergebnis ir_vm_prüfer_arithmetik_und_dezimal_prüfen(SPF_schöpfer_t* schöpfer, IR_VM_Prüfer* prüfer);
+Prüfung_Ergebnis ir_vm_prüfer_short_circuit_logik_prüfen(SPF_schöpfer_t* schöpfer, IR_VM_Prüfer* prüfer);
+Prüfung_Ergebnis ir_vm_prüfer_kontrollfluss_und_weiche_prüfen(SPF_schöpfer_t* schöpfer, IR_VM_Prüfer* prüfer);
+Prüfung_Ergebnis ir_vm_prüfer_rekursion_fakultät_und_fibonacci_prüfen(SPF_schöpfer_t* schöpfer, IR_VM_Prüfer* prüfer);
+Prüfung_Ergebnis ir_vm_prüfer_schablonen_kompositum_und_mutation_prüfen(SPF_schöpfer_t* schöpfer, IR_VM_Prüfer* prüfer);
+Prüfung_Ergebnis ir_vm_prüfer_arrays_und_zeiger_prüfen(SPF_schöpfer_t* schöpfer, IR_VM_Prüfer* prüfer);
+Prüfung_Ergebnis ir_vm_prüfer_final_defer_lifo_prüfen(SPF_schöpfer_t* schöpfer, IR_VM_Prüfer* prüfer);
+Prüfung_Ergebnis ir_vm_prüfer_modul_übergreifend_ausführen_prüfen(SPF_schöpfer_t* schöpfer, IR_VM_Prüfer* prüfer);
+Prüfung_Ergebnis ir_vm_prüfer_comptime_ausführen_und_fuel_prüfen(SPF_schöpfer_t* schöpfer, IR_VM_Prüfer* prüfer);
+Prüfung_Ergebnis ir_vm_prüfer_laufzeit_sicherheit_prüfen(SPF_schöpfer_t* schöpfer, IR_VM_Prüfer* prüfer);
+Prüfung_Ergebnis ir_vm_prüfer_repl_sitzung_und_fehler_reset_prüfen(SPF_schöpfer_t* schöpfer, IR_VM_Prüfer* prüfer);
+
+#endif

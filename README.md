@@ -83,12 +83,19 @@ v | Vektor = { /x = 1,0; /y = 2,0; /z = 3,0 }.
 3,14
 ```
 
-## Haupteinstiegspunkt
+## Haupteinstiegspunkt & Erstellungszeit-Ausführung (`#!`)
 ```sss
-Ausführen || (arg| []text) -> g32
+Fakultät || (n | g32) -> g32
 {
-    ## anweisungen
-    ergo 1.
+    wenn n <= 1 { ergo 1. }
+    ergo n * Fakultät(n - 1).
+}
+
+Ausführen || (arg | []text) -> g32
+{
+    ## wird zur Erstellungszeit ueber die Bytecode-VM gefaltet
+    v | g32 = #! Fakultät(5).
+    ergo v.
 }
 ```
 
@@ -98,32 +105,21 @@ s\c.bat          rem Baut sss.exe & qs.exe (x64, C17) und führt die Testsuite a
 s\c.bat asan     rem Wie oben, zusätzlich mit AddressSanitizer & UBSan
 ```
 
-## Zwischendarstellung (IR)
+## CLI & Interaktives REPL
+```bat
+e\sss.exe d\test_prog.sss           rem Kompilieren und auf der Bytecode-VM ausführen
+e\sss.exe --ir d\test_prog.sss      rem Zusätzlich typisierte SSA-IR ausgeben
+e\sss.exe --check d\test_prog.sss   rem Nur prüfen (Lexer, Parser, Semantik, #!, IR-Verifier)
+e\sss.exe -s MeineFn datei.sss      rem Alternative Startroutine wählen
+e\sss.exe --repl                    rem Interaktives REPL (:hilfe, :leeren, :ir, :ende)
+```
 
-Der Compiler erzeugt eine Bril-ähnliche Zwischendarstellung (IR) im Modul `q/spf/transformator.c`.
-Die IR ist eine anweisungsbasierte 3-Adress-Code-Darstellung mit folgenden Operationen:
+## Typisierte SSA-IR, Bytecode-VM & Backend-Schnittstelle
 
-### Arithmetik
-`add`, `sub`, `mul`, `div` — binäre Ganzzahl-Arithmetik
+Die Pipeline umfasst:
+1. **Frontend & Semantik:** UTF-8-Lexer mit String-Interning (`q/spf/lexer.c`), Pratt-Parser mit Fehler-Recovery (`q/spf/syntax.c`), Modulsystem mit Cache & Zyklenprüfung (`q/spf/modul.c`), Typsystem mit Layout-/Alignment-Engine (`q/spf/semantik.c`, `q/spf/datentyp.c`).
+2. **Erstellungszeit-Ausführung (`#!`):** `q/spf/comptime.c` wertet `#!`-Ausdrücke mit Fuel-Limit direkt auf der Bytecode-VM aus und faltet Ergebnisse als Konstanten in den ASB.
+3. **Typisierte SSA-IR & Senker:** `q/spf/ir.c` + `q/spf/senker.c` senken alle Sprachkonstrukte (inkl. Short-Circuit-`∧`/`∨`, `weiche`, `final`/Defer, Schablonen-Offsets, Arrays, Zeiger `&`/`*`, Modul-Aufrufe) in Basisblöcke mit CFG und strengem IR-Verifier (`spf_ir_modul_prüfen`).
+4. **Auswechselbares Backend (`q/spf/backend.h`) & Register-Bytecode-VM (`q/spf/vm.c`):** Die Bytecode-VM führt Register-Bytecode mit echtem Call-Stack (Rekursion), linearem Speicher mit Bounds-Checks, Div0-Schutz und Fuel-Limit aus — und treibt sowohl Programme als auch `#!` und das REPL (`q/spf/repl.c`) an.
 
-### Vergleich
-`eq`, `ne`, `lt`, `le`, `gt`, `ge` — Ganzzahl-Vergleiche (Ergebnis: bool)
-
-### Logik
-`not`, `and`, `or` — boolesche Operatoren
-
-### Steuerfluss
-`jmp` — unbedingter Sprung, `br` — bedingter Sprung, `call` — Routineaufruf, `ret` — Rücksprung
-
-### Speicher
-`load` — Variable lesen, `store` — Variable schreiben
-
-### Sonstige
-`const` — Konstante laden, `id` — Identität, `print` — Ausgabe, `nop` — keine Operation
-
-### IR-Ausführung (Treiber)
-
-Die Komponente `q/spf/treiber.c` (`IR_treiber_t`) führt die IR-Anweisungen aktuell direkt interpretierend aus.
-Sie findet die `Ausführen`-Routine, löst Markierungen (Label) auf und führt Anweisungen sequentiell aus.
-Zielarchitektur ist eine typisierte SSA-IR mit austauschbarer Backend-Schnittstelle: zuerst eine eigene Bytecode-VM (für Programmausführung, REPL und Erstellungszeit-Ausführung `#!`), danach eigene native Backends.
 

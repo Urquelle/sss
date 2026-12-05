@@ -25,7 +25,11 @@
 #include "spf/zone.c"
 #include "spf/schöpfer.c"
 #include "spf/modul.c"
-#include "spf/transformator.c"
+#include "spf/ir.c"
+#include "spf/senker.c"
+#include "spf/vm.c"
+#include "spf/comptime.c"
+#include "spf/repl.c"
 
 #include "speicher_prüfungen.c"
 #include "text_prüfungen.c"
@@ -37,6 +41,7 @@
 #include "syntax_prüfungen.c"
 #include "semantik_prüfungen.c"
 #include "modul_prüfungen.c"
+#include "ir_vm_prüfungen.c"
 
 #include <windows.h>
 
@@ -88,6 +93,10 @@ int main(void)
     Modul_Prüfer mod_prüfer = modul_prüfer();
     modul_prüfer_alle_prüfungen_ausführen(&schöpfer, &mod_prüfer, stdout);
 
+    fprintf(stdout, "\n--- SSA-IR, Bytecode-VM, Comptime (#!) & REPL Prüfungen ---\n");
+    IR_VM_Prüfer vm_prüfer = ir_vm_prüfer();
+    ir_vm_prüfer_alle_prüfungen_ausführen(&schöpfer, &vm_prüfer, stdout);
+
     int gesamt_ausgeführt =
         sp_prüfer.prüfungen_ausgeführt +
         txt_prüfer.prüfungen_ausgeführt +
@@ -98,7 +107,8 @@ int main(void)
         lex_prüfer.prüfungen_ausgeführt +
         syn_prüfer.prüfungen_ausgeführt +
         sem_prüfer.prüfungen_ausgeführt +
-        mod_prüfer.prüfungen_ausgeführt;
+        mod_prüfer.prüfungen_ausgeführt +
+        vm_prüfer.prüfungen_ausgeführt;
 
     int gesamt_bestanden =
         sp_prüfer.prüfungen_bestanden +
@@ -110,7 +120,8 @@ int main(void)
         lex_prüfer.prüfungen_bestanden +
         syn_prüfer.prüfungen_bestanden +
         sem_prüfer.prüfungen_bestanden +
-        mod_prüfer.prüfungen_bestanden;
+        mod_prüfer.prüfungen_bestanden +
+        vm_prüfer.prüfungen_bestanden;
 
     fprintf(stdout, "\n========================================\n");
     fprintf(stdout, "Gesamtergebnis: %d/%d Prüfungen bestanden\n", gesamt_bestanden, gesamt_ausgeführt);

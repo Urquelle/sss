@@ -1,0 +1,221 @@
+#ifndef __SPF_IR_H__
+#define __SPF_IR_H__
+
+#include "bis/definitionen.h"
+#include "bis/segment_feld.h"
+#include "bis/speicher.h"
+#include "bis/tabelle.h"
+#include "bis/text.h"
+#include "spf/datentyp.h"
+#include "spf/diagnostik.h"
+
+#include <stdio.h>
+
+#define SPF_IR_WERT_UNGÜLTIG  ((g32)-1)
+#define SPF_IR_BLOCK_UNGÜLTIG ((g32)-1)
+#define SPF_IR_ROUTINE_UNGÜLTIG ((g32)-1)
+
+typedef enum SPF_ir_typ_e
+{
+    SPF_IR_TYP_EINHEIT = 0,
+    SPF_IR_TYP_BOOL,
+    SPF_IR_TYP_G8,
+    SPF_IR_TYP_G16,
+    SPF_IR_TYP_G32,
+    SPF_IR_TYP_G64,
+    SPF_IR_TYP_N8,
+    SPF_IR_TYP_N16,
+    SPF_IR_TYP_N32,
+    SPF_IR_TYP_N64,
+    SPF_IR_TYP_D32,
+    SPF_IR_TYP_D64,
+    SPF_IR_TYP_ZEIGER,
+    SPF_IR_TYP_TEXT,
+} SPF_ir_typ_e;
+
+typedef enum SPF_ir_op_e
+{
+    SPF_IR_OP_UNGÜLTIG = 0,
+
+    // Konstanten & Parameter
+    SPF_IR_OP_KONST_GANZ,
+    SPF_IR_OP_KONST_DEZIMAL,
+    SPF_IR_OP_KONST_BOOL,
+    SPF_IR_OP_KONST_TEXT,
+    SPF_IR_OP_KONST_NICHTS,
+    SPF_IR_OP_PARAMETER,
+
+    // Arithmetik (Ganzzahl & Dezimal nach Typ)
+    SPF_IR_OP_ADD,
+    SPF_IR_OP_SUB,
+    SPF_IR_OP_MUL,
+    SPF_IR_OP_DIV,
+    SPF_IR_OP_MOD,
+    SPF_IR_OP_NEG,
+
+    // Vergleiche (Ergebnis immer SPF_IR_TYP_BOOL)
+    SPF_IR_OP_GLEICH,
+    SPF_IR_OP_UNGLEICH,
+    SPF_IR_OP_KLEINER,
+    SPF_IR_OP_KLEINER_GLEICH,
+    SPF_IR_OP_GRÖSSER,
+    SPF_IR_OP_GRÖSSER_GLEICH,
+
+    // Logik & Bitoperationen
+    SPF_IR_OP_NICHT,
+    SPF_IR_OP_BIT_NICHT,
+    SPF_IR_OP_BIT_UND,
+    SPF_IR_OP_BIT_ODER,
+    SPF_IR_OP_BIT_XOR,
+    SPF_IR_OP_SCHIEBEN_LINKS,
+    SPF_IR_OP_SCHIEBEN_RECHTS,
+
+    // Typkonvertierung
+    SPF_IR_OP_WANDELN,
+
+    // Speicher (Frame-Alloka, Globale, Aggregate, Zeiger)
+    SPF_IR_OP_ALLOKA,
+    SPF_IR_OP_GLOBAL_ADRESSE,
+    SPF_IR_OP_ADRESSE_VERSATZ,
+    SPF_IR_OP_ADRESSE_INDEX,
+    SPF_IR_OP_LADEN,
+    SPF_IR_OP_SPEICHERN,
+    SPF_IR_OP_KOPIEREN,
+
+    // Aufruf & I/O
+    SPF_IR_OP_AUFRUF,
+    SPF_IR_OP_AUSGABE,
+
+    // Terminatoren (immer genau einer am Blockende)
+    SPF_IR_OP_SPRUNG,
+    SPF_IR_OP_VERZWEIGUNG,
+    SPF_IR_OP_RÜCKGABE,
+} SPF_ir_op_e;
+
+typedef struct SPF_ir_anweisung_t SPF_ir_anweisung_t;
+typedef struct SPF_ir_block_t     SPF_ir_block_t;
+typedef struct SPF_ir_routine_t   SPF_ir_routine_t;
+typedef struct SPF_ir_global_t    SPF_ir_global_t;
+typedef struct SPF_ir_modul_t     SPF_ir_modul_t;
+
+struct SPF_ir_anweisung_t
+{
+    SPF_ir_op_e op;
+    SPF_ir_typ_e typ;
+    g32 ziel;            // SSA-Wert-ID oder SPF_IR_WERT_UNGÜLTIG
+    g32 op1;             // Operanden-Wert-ID oder SPF_IR_WERT_UNGÜLTIG
+    g32 op2;             // Operanden-Wert-ID oder SPF_IR_WERT_UNGÜLTIG
+
+    g64 ganz_wert;       // Konstante, Bytegröße, Versatz, Stride, Parameter-/Global-/Text-/Routine-Index
+    d64 dezimal_wert;    // Gleitkommakonstante
+
+    g32 block_dann;      // Sprungziel / Dann-Block
+    g32 block_sonst;     // Sonst-Block bei VERZWEIGUNG
+
+    g32 arg_start;       // Startindex in routine->aufruf_argumente
+    g32 arg_anzahl;      // Anzahl Argumente bei AUFRUF
+};
+
+struct SPF_ir_block_t
+{
+    g32 id;
+    BIS_text_t name;
+    BIS_SegmentFeld(SPF_ir_anweisung_t) anweisungen;
+    BIS_SegmentFeld(g32) vorgänger;
+    BIS_SegmentFeld(g32) nachfolger;
+    w32 abgeschlossen;
+};
+
+struct SPF_ir_routine_t
+{
+    g32 id;
+    BIS_text_t name;
+    SPF_ir_typ_e rückgabe_typ;
+    BIS_SegmentFeld(SPF_ir_typ_e) parameter_typen;
+    BIS_SegmentFeld(BIS_text_t) parameter_namen;
+    BIS_SegmentFeld(SPF_ir_block_t) blöcke;
+    BIS_SegmentFeld(SPF_ir_typ_e) wert_typen;
+    BIS_SegmentFeld(g32) aufruf_argumente;
+    g32 nächste_wert_id;
+};
+
+struct SPF_ir_global_t
+{
+    g32 id;
+    BIS_text_t name;
+    SPF_ir_typ_e typ;
+    g64 byte_größe;
+    g64 ausrichtung;
+};
+
+struct SPF_ir_modul_t
+{
+    BIS_SegmentFeld(SPF_ir_routine_t) routinen;
+    BIS_tabelle_t* routinen_nach_name;
+    BIS_SegmentFeld(SPF_ir_global_t) globale;
+    BIS_tabelle_t* globale_nach_name;
+    BIS_SegmentFeld(BIS_text_t) texte;
+    BIS_tabelle_t* texte_index;
+    g32 haupt_routine_id;
+    g32 init_routine_id;
+};
+
+SPF_ir_modul_t* spf_ir_modul_erstellen(BIS_speicher_t* speicher);
+void spf_ir_modul_init(BIS_speicher_t* speicher, SPF_ir_modul_t* modul);
+
+SPF_ir_typ_e spf_ir_typ_von_datentyp(SEM_datentyp_t* dt);
+g64 spf_ir_typ_byte_größe(SPF_ir_typ_e typ);
+w32 spf_ir_typ_ist_ganzzahl(SPF_ir_typ_e typ);
+w32 spf_ir_typ_ist_vorzeichenlos(SPF_ir_typ_e typ);
+w32 spf_ir_typ_ist_dezimal(SPF_ir_typ_e typ);
+w32 spf_ir_op_ist_terminator(SPF_ir_op_e op);
+const char* spf_ir_typ_name(SPF_ir_typ_e typ);
+const char* spf_ir_op_name(SPF_ir_op_e op);
+
+SPF_ir_routine_t* spf_ir_routine_hinzufügen(
+    BIS_speicher_t* speicher,
+    SPF_ir_modul_t* modul,
+    BIS_text_t name,
+    SPF_ir_typ_e rückgabe_typ);
+
+SPF_ir_routine_t* spf_ir_routine_suchen(SPF_ir_modul_t* modul, BIS_text_t name);
+
+SPF_ir_global_t* spf_ir_global_hinzufügen(
+    BIS_speicher_t* speicher,
+    SPF_ir_modul_t* modul,
+    BIS_text_t name,
+    SPF_ir_typ_e typ,
+    g64 byte_größe,
+    g64 ausrichtung);
+
+SPF_ir_global_t* spf_ir_global_suchen(SPF_ir_modul_t* modul, BIS_text_t name);
+
+g32 spf_ir_text_internieren(BIS_speicher_t* speicher, SPF_ir_modul_t* modul, BIS_text_t text);
+
+SPF_ir_block_t* spf_ir_block_hinzufügen(
+    BIS_speicher_t* speicher,
+    SPF_ir_routine_t* routine,
+    BIS_text_t name);
+
+void spf_ir_block_verbinden(
+    BIS_speicher_t* speicher,
+    SPF_ir_routine_t* routine,
+    g32 von_block_id,
+    g32 nach_block_id);
+
+g32 spf_ir_wert_neu(BIS_speicher_t* speicher, SPF_ir_routine_t* routine, SPF_ir_typ_e typ);
+
+SPF_ir_anweisung_t* spf_ir_anweisung_anfügen(
+    BIS_speicher_t* speicher,
+    SPF_ir_routine_t* routine,
+    g32 block_id,
+    SPF_ir_anweisung_t anweisung);
+
+w32 spf_ir_modul_prüfen(
+    BIS_speicher_t* speicher,
+    SPF_ir_modul_t* modul,
+    SPF_diagnostik_t* diagnostik);
+
+void spf_ir_modul_ausgeben(SPF_ir_modul_t* modul, FILE* ausgabe);
+
+#endif

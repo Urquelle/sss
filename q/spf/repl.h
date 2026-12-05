@@ -1,0 +1,48 @@
+#ifndef __SPF_REPL_H__
+#define __SPF_REPL_H__
+
+#include "bis/definitionen.h"
+#include "bis/segment_feld.h"
+#include "bis/speicher.h"
+#include "bis/text.h"
+#include "spf/backend.h"
+#include "spf/schöpfer.h"
+
+#include <stdio.h>
+
+typedef struct SPF_repl_t SPF_repl_t;
+typedef struct SPF_repl_ergebnis_t SPF_repl_ergebnis_t;
+
+struct SPF_repl_t
+{
+    BIS_speicher_t* pspeicher;
+    BIS_speicher_t* fspeicher;
+    BIS_betriebssystem_t bs;
+    BIS_SegmentFeld(char) verlauf;
+    w32 zeige_ir;
+    w32 beenden;
+    n64 max_schritte;
+};
+
+struct SPF_repl_ergebnis_t
+{
+    w32 erfolgreich;
+    w32 beenden;
+    w32 ist_befehl;
+    g32 fehler_anzahl;
+};
+
+SPF_repl_t* spf_repl_erstellen(BIS_speicher_t* pspeicher);
+void spf_repl_init(
+    BIS_speicher_t* pspeicher,
+    BIS_speicher_t* fspeicher,
+    BIS_betriebssystem_t bs,
+    SPF_repl_t* repl);
+
+SPF_repl_ergebnis_t spf_repl_zeile_ausführen(
+    SPF_repl_t* repl,
+    BIS_text_t zeile,
+    FILE* ausgabe,
+    SPF_ausgabe_puffer_t* ausgabe_puffer);
+
+#endif

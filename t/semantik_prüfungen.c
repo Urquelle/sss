@@ -3,7 +3,7 @@
 #include "bis/feld.h"
 #include "spf/asb.h"
 #include "spf/zone.h"
-#include "spf/transformator.h"
+#include "spf/senker.h"
 #include "makros.h"
 
 #include <math.h>
@@ -892,14 +892,15 @@ semantik_prüfer_transformator_asb_zeiger_prüfen(SPF_schöpfer_t* schöpfer, Se
     SEM_t* sem_asb = semantik_prüfer_semantik_ausführen(schöpfer, asb, true);
     TEST_ANNAHME_IST_NICHT_NULL(sem_asb, "Semantik fehlgeschlagen");
 
-    IR_transformator_t* trans = ir_transformator(schöpfer->fspeicher);
-    TEST_ANNAHME_IST_NICHT_NULL(trans, "Transformator nicht erstellbar");
+    SPF_senker_t* senker = spf_senker_erstellen(schöpfer->fspeicher);
+    TEST_ANNAHME_IST_NICHT_NULL(senker, "Senker nicht erstellbar");
 
-    ir_transformator_init(trans, asb);
-    TEST_ANNAHME(trans->asb == asb, "Transformator speichert den ASB nicht per Zeiger");
+    spf_senker_init(schöpfer->fspeicher, senker, schöpfer, asb, sem_asb);
+    TEST_ANNAHME(senker->asb == asb, "Senker speichert den ASB nicht per Zeiger");
 
-    ir_transformator_starten(schöpfer->fspeicher, trans);
-    TEST_ANNAHME_GL_G32(1, bis_feld_anzahl(trans->ir_anweisungen), "Transformator hat die Routine nicht über den ASB-Zeiger gefunden");
+    SPF_ir_modul_t* modul = spf_senker_ausführen(senker);
+    TEST_ANNAHME_IST_NICHT_NULL(modul, "IR-Modul fehlt");
+    TEST_ANNAHME_IST_NICHT_NULL(spf_ir_routine_suchen(modul, bis_text("Ausführen")), "Senker hat die Routine nicht über den ASB-Zeiger gefunden");
 
     return prüfung_ergebnis_erfolg();
 }

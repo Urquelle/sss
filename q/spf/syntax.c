@@ -843,7 +843,9 @@ spf_syn_pratt_ausdruck_einlesen(BIS_speicher_t* speicher, SPF_syntax_t* syntax, 
     // Präfix-Unäroperatoren (BP 90: schwächer als Postfix, stärker als * : % + -)
     if (aktuell->art == SPF_GLIED_MINUS ||
         aktuell->art == SPF_GLIED_TILDE ||
-        aktuell->art == SPF_GLIED_NEGATION)
+        aktuell->art == SPF_GLIED_NEGATION ||
+        aktuell->art == SPF_GLIED_KAUFMANNSUND ||
+        aktuell->art == SPF_GLIED_STERN)
     {
         SPF_glied_t* op = spf_syn_weiter(syntax, 1);
         SYN_knoten_t* operand = spf_syn_pratt_ausdruck_einlesen(speicher, syntax, 90);
@@ -1643,6 +1645,8 @@ spf_syn_glied_zu_unär_op(SPF_glied_t* glied)
         case SPF_GLIED_MINUS:          return AST_AUSDRUCK_UNÄR_MINUS;
         case SPF_GLIED_NEGATION:       return AST_AUSDRUCK_UNÄR_NEGIERUNG;
         case SPF_GLIED_TILDE:          return AST_AUSDRUCK_UNÄR_INVERTIERUNG;
+        case SPF_GLIED_KAUFMANNSUND:   return AST_AUSDRUCK_UNÄR_ADRESSE;
+        case SPF_GLIED_STERN:          return AST_AUSDRUCK_UNÄR_DEREF;
 
         default:
             return AST_AUSDRUCK_UNÄR_UNBEKANNT;

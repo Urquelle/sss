@@ -1,0 +1,1022 @@
+#include "spf/vm.h"
+
+#include <stdio.h>
+#include <string.h>
+
+#define SPF_VM_STANDARD_MAX_SCHRITTE   10000000ULL
+#define SPF_VM_STANDARD_SPEICHER_GRÖSSE (1024ULL * 1024ULL)
+#define SPF_VM_MAX_AUFRUF_TIEFE        1024
+#define SPF_VM_REGISTER_STAPEL_GRÖSSE  65536
+
+typedef union SPF_vm_wert_t SPF_vm_wert_t;
+union SPF_vm_wert_t
+{
+    g64 g;
+    n64 n;
+    d64 d;
+};
+
+typedef struct SPF_vm_rahmen_t SPF_vm_rahmen_t;
+struct SPF_vm_rahmen_t
+{
+    g32 routine_id;
+    g32 pc;
+    g32 rückgabe_reg;
+    g32 reg_basis;
+    g32 param_basis;
+    g32 param_anzahl;
+    n64 sp_vorher;
+};
+
+static n64
+vm_ausrichten(n64 wert, n64 ausrichtung)
+{
+    if (ausrichtung <= 1)
+    {
+        return wert;
+    }
+    n64 rest = wert % ausrichtung;
+    return rest == 0 ? wert : wert + (ausrichtung - rest);
+}
+
+static void
+vm_ausgabe_schreiben(BIS_speicher_t* speicher, SPF_backend_optionen_t* opt, const char* text, size_t länge)
+{
+    if (opt->ausgabe != NULL && länge > 0)
+    {
+        fwrite(text, 1, länge, opt->ausgabe);
+    }
+    if (opt->ausgabe_puffer != NULL && speicher != NULL)
+    {
+        for (size_t i = 0; i < länge; ++i)
+        {
+            bis_sf_hinzufügen(speicher, opt->ausgabe_puffer, text[i]);
+        }
+    }
+}
+
+static w32
+vm_speicher_lesen(const n8* mem, n64 mem_größe, n64 adr, SPF_ir_typ_e typ, SPF_vm_wert_t* erg)
+{
+    g64 größe = spf_ir_typ_byte_größe(typ);
+    if (größe <= 0 || adr == 0 || adr + (n64)größe > mem_größe)
+    {
+        return false;
+    }
+
+    erg->n = 0;
+    switch (typ)
+    {
+        case SPF_IR_TYP_BOOL:
+            erg->g = mem[adr] != 0 ? 1 : 0;
+            break;
+        case SPF_IR_TYP_G8:
+        {
+            g8 v = 0;
+            memcpy(&v, mem + adr, 1);
+            erg->g = (g64)v;
+        } break;
+        case SPF_IR_TYP_N8:
+        {
+            n8 v = 0;
+            memcpy(&v, mem + adr, 1);
+            erg->n = (n64)v;
+        } break;
+        case SPF_IR_TYP_G16:
+        {
+            g16 v = 0;
+            memcpy(&v, mem + adr, 2);
+            erg->g = (g64)v;
+        } break;
+        case SPF_IR_TYP_N16:
+        {
+            n16 v = 0;
+            memcpy(&v, mem + adr, 2);
+            erg->n = (n64)v;
+        } break;
+        case SPF_IR_TYP_G32:
+        {
+            g32 v = 0;
+            memcpy(&v, mem + adr, 4);
+            erg->g = (g64)v;
+        } break;
+        case SPF_IR_TYP_N32:
+        {
+            n32 v = 0;
+            memcpy(&v, mem + adr, 4);
+            erg->n = (n64)v;
+        } break;
+        case SPF_IR_TYP_D32:
+        {
+            d32 v = 0.0f;
+            memcpy(&v, mem + adr, 4);
+            erg->d = (d64)v;
+        } break;
+        case SPF_IR_TYP_G64:
+        case SPF_IR_TYP_N64:
+        case SPF_IR_TYP_ZEIGER:
+        case SPF_IR_TYP_TEXT:
+            memcpy(&erg->n, mem + adr, 8);
+            break;
+        case SPF_IR_TYP_D64:
+            memcpy(&erg->d, mem + adr, 8);
+            break;
+        default:
+            return false;
+    }
+    return true;
+}
+
+static w32
+vm_speicher_schreiben(n8* mem, n64 mem_größe, n64 adr, SPF_ir_typ_e typ, SPF_vm_wert_t wert)
+{
+    g64 größe = spf_ir_typ_byte_größe(typ);
+    if (größe <= 0 || adr == 0 || adr + (n64)größe > mem_größe)
+    {
+        return false;
+    }
+
+    switch (typ)
+    {
+        case SPF_IR_TYP_BOOL:
+            mem[adr] = wert.g != 0 ? 1 : 0;
+            break;
+        case SPF_IR_TYP_G8:
+        {
+            g8 v = (g8)wert.g;
+            memcpy(mem + adr, &v, 1);
+        } break;
+        case SPF_IR_TYP_N8:
+        {
+            n8 v = (n8)wert.n;
+            memcpy(mem + adr, &v, 1);
+        } break;
+        case SPF_IR_TYP_G16:
+        {
+            g16 v = (g16)wert.g;
+            memcpy(mem + adr, &v, 2);
+        } break;
+        case SPF_IR_TYP_N16:
+        {
+            n16 v = (n16)wert.n;
+            memcpy(mem + adr, &v, 2);
+        } break;
+        case SPF_IR_TYP_G32:
+        {
+            g32 v = (g32)wert.g;
+            memcpy(mem + adr, &v, 4);
+        } break;
+        case SPF_IR_TYP_N32:
+        {
+            n32 v = (n32)wert.n;
+            memcpy(mem + adr, &v, 4);
+        } break;
+        case SPF_IR_TYP_D32:
+        {
+            d32 v = (d32)wert.d;
+            memcpy(mem + adr, &v, 4);
+        } break;
+        case SPF_IR_TYP_G64:
+        case SPF_IR_TYP_N64:
+        case SPF_IR_TYP_ZEIGER:
+        case SPF_IR_TYP_TEXT:
+            memcpy(mem + adr, &wert.n, 8);
+            break;
+        case SPF_IR_TYP_D64:
+            memcpy(mem + adr, &wert.d, 8);
+            break;
+        default:
+            return false;
+    }
+    return true;
+}
+
+static SPF_vm_wert_t
+vm_wert_wandeln(SPF_vm_wert_t wert, SPF_ir_typ_e von, SPF_ir_typ_e nach)
+{
+    SPF_vm_wert_t erg = { .n = 0 };
+
+    if (spf_ir_typ_ist_dezimal(nach))
+    {
+        if (spf_ir_typ_ist_dezimal(von))
+        {
+            erg.d = (nach == SPF_IR_TYP_D32) ? (d64)(d32)wert.d : wert.d;
+        }
+        else if (spf_ir_typ_ist_vorzeichenlos(von))
+        {
+            erg.d = (d64)wert.n;
+        }
+        else
+        {
+            erg.d = (d64)wert.g;
+        }
+        return erg;
+    }
+
+    if (nach == SPF_IR_TYP_BOOL)
+    {
+        if (spf_ir_typ_ist_dezimal(von))
+        {
+            erg.g = (wert.d != 0.0) ? 1 : 0;
+        }
+        else
+        {
+            erg.g = (wert.n != 0) ? 1 : 0;
+        }
+        return erg;
+    }
+
+    g64 ganz = 0;
+    if (spf_ir_typ_ist_dezimal(von))
+    {
+        ganz = (g64)wert.d;
+    }
+    else if (spf_ir_typ_ist_vorzeichenlos(von))
+    {
+        ganz = (g64)wert.n;
+    }
+    else
+    {
+        ganz = wert.g;
+    }
+
+    switch (nach)
+    {
+        case SPF_IR_TYP_G8:  erg.g = (g64)(g8)ganz; break;
+        case SPF_IR_TYP_G16: erg.g = (g64)(g16)ganz; break;
+        case SPF_IR_TYP_G32: erg.g = (g64)(g32)ganz; break;
+        case SPF_IR_TYP_G64: erg.g = ganz; break;
+        case SPF_IR_TYP_N8:  erg.n = (n64)(n8)ganz; break;
+        case SPF_IR_TYP_N16: erg.n = (n64)(n16)ganz; break;
+        case SPF_IR_TYP_N32: erg.n = (n64)(n32)ganz; break;
+        case SPF_IR_TYP_N64: erg.n = (n64)ganz; break;
+        default:             erg.g = ganz; break;
+    }
+
+    return erg;
+}
+
+SPF_vm_programm_t*
+spf_vm_programm_erstellen(BIS_speicher_t* speicher)
+{
+    if (speicher == NULL)
+    {
+        return NULL;
+    }
+
+    SPF_vm_programm_t* erg = (SPF_vm_programm_t*)speicher->Anfordern(speicher, (g64)sizeof(SPF_vm_programm_t));
+    if (erg != NULL)
+    {
+        memset(erg, 0, sizeof(SPF_vm_programm_t));
+    }
+    return erg;
+}
+
+void
+spf_vm_programm_init(BIS_speicher_t* speicher, SPF_vm_programm_t* programm)
+{
+    if (speicher == NULL || programm == NULL)
+    {
+        return;
+    }
+
+    memset(programm, 0, sizeof(SPF_vm_programm_t));
+    bis_sf_init(&programm->befehle);
+    bis_sf_init(&programm->routinen);
+    programm->routinen_nach_name = bis_tabelle_erstellen(speicher);
+    bis_tabelle_init(speicher, programm->routinen_nach_name, 32);
+    bis_sf_init(&programm->aufruf_argumente);
+    bis_sf_init(&programm->global_versätze);
+    bis_sf_init(&programm->texte);
+    programm->globale_bytes = 16; // Adresse 0 bleibt als Nullzeiger reserviert
+    programm->haupt_routine_id = SPF_IR_ROUTINE_UNGÜLTIG;
+    programm->init_routine_id = SPF_IR_ROUTINE_UNGÜLTIG;
+}
+
+void*
+spf_vm_übersetzen(BIS_speicher_t* speicher, SPF_ir_modul_t* modul, SPF_diagnostik_t* diagnostik)
+{
+    if (speicher == NULL || modul == NULL)
+    {
+        return NULL;
+    }
+
+    if (!spf_ir_modul_prüfen(speicher, modul, diagnostik))
+    {
+        return NULL;
+    }
+
+    SPF_vm_programm_t* prog = spf_vm_programm_erstellen(speicher);
+    spf_vm_programm_init(speicher, prog);
+    prog->haupt_routine_id = modul->haupt_routine_id;
+    prog->init_routine_id = modul->init_routine_id;
+
+    // 1. String-Pool uebernehmen
+    n64 text_anz = bis_sf_anzahl(&modul->texte);
+    for (n64 i = 0; i < text_anz; ++i)
+    {
+        bis_sf_hinzufügen(speicher, &prog->texte, bis_sf_wert(&modul->texte, i));
+    }
+
+    // 2. Globale Variablen im linearen Speicher anordnen (Offset >= 16)
+    n64 versatz = 16;
+    n64 glob_anz = bis_sf_anzahl(&modul->globale);
+    for (n64 i = 0; i < glob_anz; ++i)
+    {
+        SPF_ir_global_t* g = bis_sf_element(&modul->globale, i);
+        n64 ausr = g->ausrichtung > 0 ? (n64)g->ausrichtung : 8;
+        versatz = vm_ausrichten(versatz, ausr);
+        bis_sf_hinzufügen(speicher, &prog->global_versätze, versatz);
+        versatz += g->byte_größe > 0 ? (n64)g->byte_größe : 8;
+    }
+    prog->globale_bytes = vm_ausrichten(versatz, 16);
+
+    // 3. Routinen in flachen Bytecode linearisieren und Sprungziele patchen
+    n64 rout_anz = bis_sf_anzahl(&modul->routinen);
+    for (n64 r_idx = 0; r_idx < rout_anz; ++r_idx)
+    {
+        SPF_ir_routine_t* ir_r = bis_sf_element(&modul->routinen, r_idx);
+        SPF_vm_routine_t* vm_r = bis_sf_anfügen(speicher, &prog->routinen);
+        vm_r->id = ir_r->id;
+        vm_r->name = ir_r->name;
+        vm_r->rückgabe_typ = ir_r->rückgabe_typ;
+        vm_r->code_start = (g32)bis_sf_anzahl(&prog->befehle);
+        vm_r->register_anzahl = ir_r->nächste_wert_id;
+        vm_r->parameter_anzahl = (g32)bis_sf_anzahl(&ir_r->parameter_typen);
+        vm_r->arg_pool_start = (g32)bis_sf_anzahl(&prog->aufruf_argumente);
+
+        n64 arg_anz = bis_sf_anzahl(&ir_r->aufruf_argumente);
+        for (n64 k = 0; k < arg_anz; ++k)
+        {
+            bis_sf_hinzufügen(speicher, &prog->aufruf_argumente, bis_sf_wert(&ir_r->aufruf_argumente, k));
+        }
+
+        n64 block_anz = bis_sf_anzahl(&ir_r->blöcke);
+        g32* block_pc = (g32*)speicher->Anfordern(speicher, (g64)(block_anz > 0 ? block_anz : 1) * (g64)sizeof(g32));
+
+        // Pass A: Befehle ausgeben und Block-PCs merken
+        for (n64 b_idx = 0; b_idx < block_anz; ++b_idx)
+        {
+            block_pc[b_idx] = (g32)bis_sf_anzahl(&prog->befehle);
+            SPF_ir_block_t* b = bis_sf_element(&ir_r->blöcke, b_idx);
+            n64 a_anz = bis_sf_anzahl(&b->anweisungen);
+
+            for (n64 a_idx = 0; a_idx < a_anz; ++a_idx)
+            {
+                SPF_ir_anweisung_t* ia = bis_sf_element(&b->anweisungen, a_idx);
+                SPF_vm_befehl_t bef = {
+                    .op = ia->op,
+                    .typ = ia->typ,
+                    .ziel = ia->ziel,
+                    .a = ia->op1,
+                    .b = ia->op2,
+                    .imm_ganz = ia->ganz_wert,
+                    .imm_dezimal = ia->dezimal_wert,
+                    .arg_start = vm_r->arg_pool_start + ia->arg_start,
+                    .arg_anzahl = ia->arg_anzahl,
+                };
+
+                if (ia->op == SPF_IR_OP_SPRUNG)
+                {
+                    bef.a = ia->block_dann; // Wird in Pass B auf PC gepatcht
+                }
+                else if (ia->op == SPF_IR_OP_VERZWEIGUNG)
+                {
+                    bef.b = ia->block_dann;        // Dann-Block
+                    bef.imm_ganz = ia->block_sonst; // Sonst-Block
+                }
+                else if (ia->op >= SPF_IR_OP_GLEICH && ia->op <= SPF_IR_OP_GRÖSSER_GLEICH)
+                {
+                    if (ia->op1 >= 0 && (n64)ia->op1 < bis_sf_anzahl(&ir_r->wert_typen))
+                    {
+                        bef.imm_ganz = (g64)bis_sf_wert(&ir_r->wert_typen, (n64)ia->op1);
+                    }
+                    else
+                    {
+                        bef.imm_ganz = (g64)SPF_IR_TYP_G64;
+                    }
+                }
+
+                bis_sf_hinzufügen(speicher, &prog->befehle, bef);
+            }
+        }
+
+        vm_r->code_anzahl = (g32)bis_sf_anzahl(&prog->befehle) - vm_r->code_start;
+
+        // Pass B: Block-IDs in Sprung-/Verzweigungsbefehlen auf absolute PCs patchen
+        for (g32 pc = vm_r->code_start; pc < vm_r->code_start + vm_r->code_anzahl; ++pc)
+        {
+            SPF_vm_befehl_t* bef = bis_sf_element(&prog->befehle, (n64)pc);
+            if (bef->op == SPF_IR_OP_SPRUNG)
+            {
+                bef->a = block_pc[bef->a];
+            }
+            else if (bef->op == SPF_IR_OP_VERZWEIGUNG)
+            {
+                bef->b = block_pc[bef->b];
+                bef->imm_ganz = (g64)block_pc[bef->imm_ganz];
+            }
+        }
+
+        if (vm_r->name.daten != NULL && vm_r->name.größe > 0)
+        {
+            bis_tabelle_setzen(speicher, prog->routinen_nach_name, vm_r->name, vm_r);
+        }
+    }
+
+    return prog;
+}
+
+static SPF_backend_ergebnis_t
+vm_routine_ausführen_intern(
+    BIS_speicher_t* speicher,
+    SPF_vm_programm_t* prog,
+    g32 start_routine_id,
+    n8* mem,
+    n64 mem_größe,
+    n64* sp_zgr,
+    SPF_vm_wert_t* reg_stapel,
+    SPF_vm_rahmen_t* rahmen_stapel,
+    n64 max_schritte,
+    n64* schritte_zgr,
+    SPF_backend_optionen_t* opt)
+{
+    SPF_backend_ergebnis_t erg = {0};
+
+    if (start_routine_id < 0 || (n64)start_routine_id >= bis_sf_anzahl(&prog->routinen))
+    {
+        erg.erfolgreich = false;
+        erg.fehler_text = bis_text("VM: Ungültige Startroutine");
+        return erg;
+    }
+
+    SPF_vm_routine_t* start_r = bis_sf_element(&prog->routinen, (n64)start_routine_id);
+    if (start_r->register_anzahl >= SPF_VM_REGISTER_STAPEL_GRÖSSE)
+    {
+        erg.erfolgreich = false;
+        erg.fehler_text = bis_text("VM: Register-Stapelüberlauf");
+        return erg;
+    }
+
+    g32 tiefe = 0;
+    rahmen_stapel[0] = (SPF_vm_rahmen_t){
+        .routine_id = start_routine_id,
+        .pc = start_r->code_start,
+        .rückgabe_reg = SPF_IR_WERT_UNGÜLTIG,
+        .reg_basis = 0,
+        .param_basis = 0,
+        .param_anzahl = 0,
+        .sp_vorher = *sp_zgr,
+    };
+    g32 nächster_reg_platz = start_r->register_anzahl;
+    erg.rückgabe_typ = start_r->rückgabe_typ;
+
+    while (tiefe >= 0)
+    {
+        if (*schritte_zgr >= max_schritte)
+        {
+            erg.erfolgreich = false;
+            erg.schritte_ausgeführt = *schritte_zgr;
+            erg.fehler_text = bis_text("VM: Maximale Schrittanzahl (Fuel) überschritten");
+            return erg;
+        }
+
+        SPF_vm_rahmen_t* rahmen = &rahmen_stapel[tiefe];
+        SPF_vm_befehl_t* bef = bis_sf_element(&prog->befehle, (n64)rahmen->pc);
+        rahmen->pc += 1;
+        *schritte_zgr += 1;
+
+        SPF_vm_wert_t* regs = reg_stapel + rahmen->reg_basis;
+
+        switch (bef->op)
+        {
+            case SPF_IR_OP_KONST_GANZ:
+                regs[bef->ziel].g = bef->imm_ganz;
+                break;
+
+            case SPF_IR_OP_KONST_DEZIMAL:
+                regs[bef->ziel].d = bef->imm_dezimal;
+                break;
+
+            case SPF_IR_OP_KONST_BOOL:
+                regs[bef->ziel].g = bef->imm_ganz != 0 ? 1 : 0;
+                break;
+
+            case SPF_IR_OP_KONST_TEXT:
+                regs[bef->ziel].g = bef->imm_ganz;
+                break;
+
+            case SPF_IR_OP_KONST_NICHTS:
+                regs[bef->ziel].n = 0;
+                break;
+
+            case SPF_IR_OP_PARAMETER:
+            {
+                g32 p_idx = (g32)bef->imm_ganz;
+                if (p_idx >= 0 && p_idx < rahmen->param_anzahl)
+                {
+                    regs[bef->ziel] = reg_stapel[rahmen->param_basis + p_idx];
+                }
+                else
+                {
+                    regs[bef->ziel].n = 0;
+                }
+            } break;
+
+            case SPF_IR_OP_ADD:
+                if (spf_ir_typ_ist_dezimal(bef->typ))
+                    regs[bef->ziel].d = regs[bef->a].d + regs[bef->b].d;
+                else
+                    regs[bef->ziel].g = regs[bef->a].g + regs[bef->b].g;
+                break;
+
+            case SPF_IR_OP_SUB:
+                if (spf_ir_typ_ist_dezimal(bef->typ))
+                    regs[bef->ziel].d = regs[bef->a].d - regs[bef->b].d;
+                else
+                    regs[bef->ziel].g = regs[bef->a].g - regs[bef->b].g;
+                break;
+
+            case SPF_IR_OP_MUL:
+                if (spf_ir_typ_ist_dezimal(bef->typ))
+                    regs[bef->ziel].d = regs[bef->a].d * regs[bef->b].d;
+                else
+                    regs[bef->ziel].g = regs[bef->a].g * regs[bef->b].g;
+                break;
+
+            case SPF_IR_OP_DIV:
+                if (spf_ir_typ_ist_dezimal(bef->typ))
+                {
+                    if (regs[bef->b].d == 0.0)
+                    {
+                        erg.erfolgreich = false;
+                        erg.schritte_ausgeführt = *schritte_zgr;
+                        erg.fehler_text = bis_text("VM: Division durch Null");
+                        return erg;
+                    }
+                    regs[bef->ziel].d = regs[bef->a].d / regs[bef->b].d;
+                }
+                else if (spf_ir_typ_ist_vorzeichenlos(bef->typ))
+                {
+                    if (regs[bef->b].n == 0)
+                    {
+                        erg.erfolgreich = false;
+                        erg.schritte_ausgeführt = *schritte_zgr;
+                        erg.fehler_text = bis_text("VM: Division durch Null");
+                        return erg;
+                    }
+                    regs[bef->ziel].n = regs[bef->a].n / regs[bef->b].n;
+                }
+                else
+                {
+                    if (regs[bef->b].g == 0)
+                    {
+                        erg.erfolgreich = false;
+                        erg.schritte_ausgeführt = *schritte_zgr;
+                        erg.fehler_text = bis_text("VM: Division durch Null");
+                        return erg;
+                    }
+                    regs[bef->ziel].g = regs[bef->a].g / regs[bef->b].g;
+                }
+                break;
+
+            case SPF_IR_OP_MOD:
+                if (spf_ir_typ_ist_vorzeichenlos(bef->typ))
+                {
+                    if (regs[bef->b].n == 0)
+                    {
+                        erg.erfolgreich = false;
+                        erg.schritte_ausgeführt = *schritte_zgr;
+                        erg.fehler_text = bis_text("VM: Modulo durch Null");
+                        return erg;
+                    }
+                    regs[bef->ziel].n = regs[bef->a].n % regs[bef->b].n;
+                }
+                else
+                {
+                    if (regs[bef->b].g == 0)
+                    {
+                        erg.erfolgreich = false;
+                        erg.schritte_ausgeführt = *schritte_zgr;
+                        erg.fehler_text = bis_text("VM: Modulo durch Null");
+                        return erg;
+                    }
+                    regs[bef->ziel].g = regs[bef->a].g % regs[bef->b].g;
+                }
+                break;
+
+            case SPF_IR_OP_NEG:
+                if (spf_ir_typ_ist_dezimal(bef->typ))
+                    regs[bef->ziel].d = -regs[bef->a].d;
+                else
+                    regs[bef->ziel].g = -regs[bef->a].g;
+                break;
+
+            case SPF_IR_OP_GLEICH:
+            case SPF_IR_OP_UNGLEICH:
+            case SPF_IR_OP_KLEINER:
+            case SPF_IR_OP_KLEINER_GLEICH:
+            case SPF_IR_OP_GRÖSSER:
+            case SPF_IR_OP_GRÖSSER_GLEICH:
+            {
+                // Typ des Operanden aus dem Vergleichskontext:
+                // Wir pruefen ob Dezimal ueber die IR-Routine nicht noetig, wenn wir
+                // fuer Dezimalvergleiche imm_ganz oder Wertvergleich nutzen ->
+                // besser: ganz_wert im Senker nicht gesetzt, also pruefen wir sauber!
+                // Hinweis: imm_ganz == 1 koennte fuer Dezimal markiert werden; einfacher:
+                // wir lesen die Routine-Werttypen nicht zur Laufzeit -> wir tragen den Operandentyp
+                // in imm_ganz ein! (Siehe vm_übersetzen!)
+                SPF_ir_typ_e op_typ = (SPF_ir_typ_e)bef->imm_ganz;
+                w32 r_bool = false;
+                if (spf_ir_typ_ist_dezimal(op_typ))
+                {
+                    d64 la = regs[bef->a].d;
+                    d64 rb = regs[bef->b].d;
+                    switch (bef->op)
+                    {
+                        case SPF_IR_OP_GLEICH:         r_bool = (la == rb); break;
+                        case SPF_IR_OP_UNGLEICH:       r_bool = (la != rb); break;
+                        case SPF_IR_OP_KLEINER:        r_bool = (la < rb); break;
+                        case SPF_IR_OP_KLEINER_GLEICH: r_bool = (la <= rb); break;
+                        case SPF_IR_OP_GRÖSSER:        r_bool = (la > rb); break;
+                        case SPF_IR_OP_GRÖSSER_GLEICH: r_bool = (la >= rb); break;
+                        default: break;
+                    }
+                }
+                else if (op_typ == SPF_IR_TYP_TEXT)
+                {
+                    g64 ia = regs[bef->a].g;
+                    g64 ib = regs[bef->b].g;
+                    w32 gleich = (ia == ib);
+                    if (!gleich && ia >= 0 && ib >= 0 &&
+                        (n64)ia < bis_sf_anzahl(&prog->texte) && (n64)ib < bis_sf_anzahl(&prog->texte))
+                    {
+                        gleich = bis_text_ist_gleich(bis_sf_wert(&prog->texte, (n64)ia),
+                                                     bis_sf_wert(&prog->texte, (n64)ib));
+                    }
+                    r_bool = (bef->op == SPF_IR_OP_GLEICH) ? gleich : !gleich;
+                }
+                else if (spf_ir_typ_ist_vorzeichenlos(op_typ))
+                {
+                    n64 la = regs[bef->a].n;
+                    n64 rb = regs[bef->b].n;
+                    switch (bef->op)
+                    {
+                        case SPF_IR_OP_GLEICH:         r_bool = (la == rb); break;
+                        case SPF_IR_OP_UNGLEICH:       r_bool = (la != rb); break;
+                        case SPF_IR_OP_KLEINER:        r_bool = (la < rb); break;
+                        case SPF_IR_OP_KLEINER_GLEICH: r_bool = (la <= rb); break;
+                        case SPF_IR_OP_GRÖSSER:        r_bool = (la > rb); break;
+                        case SPF_IR_OP_GRÖSSER_GLEICH: r_bool = (la >= rb); break;
+                        default: break;
+                    }
+                }
+                else
+                {
+                    g64 la = regs[bef->a].g;
+                    g64 rb = regs[bef->b].g;
+                    switch (bef->op)
+                    {
+                        case SPF_IR_OP_GLEICH:         r_bool = (la == rb); break;
+                        case SPF_IR_OP_UNGLEICH:       r_bool = (la != rb); break;
+                        case SPF_IR_OP_KLEINER:        r_bool = (la < rb); break;
+                        case SPF_IR_OP_KLEINER_GLEICH: r_bool = (la <= rb); break;
+                        case SPF_IR_OP_GRÖSSER:        r_bool = (la > rb); break;
+                        case SPF_IR_OP_GRÖSSER_GLEICH: r_bool = (la >= rb); break;
+                        default: break;
+                    }
+                }
+                regs[bef->ziel].g = r_bool ? 1 : 0;
+            } break;
+
+            case SPF_IR_OP_NICHT:
+                regs[bef->ziel].g = (regs[bef->a].g == 0) ? 1 : 0;
+                break;
+
+            case SPF_IR_OP_BIT_NICHT:
+                regs[bef->ziel].n = ~regs[bef->a].n;
+                break;
+
+            case SPF_IR_OP_BIT_UND:
+                regs[bef->ziel].n = regs[bef->a].n & regs[bef->b].n;
+                break;
+
+            case SPF_IR_OP_BIT_ODER:
+                regs[bef->ziel].n = regs[bef->a].n | regs[bef->b].n;
+                break;
+
+            case SPF_IR_OP_BIT_XOR:
+                regs[bef->ziel].n = regs[bef->a].n ^ regs[bef->b].n;
+                break;
+
+            case SPF_IR_OP_SCHIEBEN_LINKS:
+                regs[bef->ziel].n = regs[bef->a].n << (regs[bef->b].n & 63ULL);
+                break;
+
+            case SPF_IR_OP_SCHIEBEN_RECHTS:
+                if (spf_ir_typ_ist_vorzeichenlos(bef->typ))
+                    regs[bef->ziel].n = regs[bef->a].n >> (regs[bef->b].n & 63ULL);
+                else
+                    regs[bef->ziel].g = regs[bef->a].g >> (regs[bef->b].n & 63ULL);
+                break;
+
+            case SPF_IR_OP_WANDELN:
+                regs[bef->ziel] = vm_wert_wandeln(regs[bef->a], (SPF_ir_typ_e)bef->imm_ganz, bef->typ);
+                break;
+
+            case SPF_IR_OP_ALLOKA:
+            {
+                n64 größe = bef->imm_ganz > 0 ? (n64)bef->imm_ganz : 8;
+                n64 adr = vm_ausrichten(*sp_zgr, 8);
+                if (adr + größe > mem_größe)
+                {
+                    erg.erfolgreich = false;
+                    erg.schritte_ausgeführt = *schritte_zgr;
+                    erg.fehler_text = bis_text("VM: Speicherüberlauf bei Allokation");
+                    return erg;
+                }
+                memset(mem + adr, 0, (size_t)größe);
+                *sp_zgr = adr + größe;
+                regs[bef->ziel].n = adr;
+            } break;
+
+            case SPF_IR_OP_GLOBAL_ADRESSE:
+            {
+                if (bef->imm_ganz < 0 || (n64)bef->imm_ganz >= bis_sf_anzahl(&prog->global_versätze))
+                {
+                    erg.erfolgreich = false;
+                    erg.schritte_ausgeführt = *schritte_zgr;
+                    erg.fehler_text = bis_text("VM: Ungültige Global-ID");
+                    return erg;
+                }
+                regs[bef->ziel].n = bis_sf_wert(&prog->global_versätze, (n64)bef->imm_ganz);
+            } break;
+
+            case SPF_IR_OP_ADRESSE_VERSATZ:
+                regs[bef->ziel].n = regs[bef->a].n + (n64)bef->imm_ganz;
+                break;
+
+            case SPF_IR_OP_ADRESSE_INDEX:
+                regs[bef->ziel].n = (n64)((g64)regs[bef->a].n + regs[bef->b].g * bef->imm_ganz);
+                break;
+
+            case SPF_IR_OP_LADEN:
+            {
+                if (!vm_speicher_lesen(mem, mem_größe, regs[bef->a].n, bef->typ, &regs[bef->ziel]))
+                {
+                    erg.erfolgreich = false;
+                    erg.schritte_ausgeführt = *schritte_zgr;
+                    erg.fehler_text = bis_text("VM: Ungültiger Speicherzugriff beim Lesen");
+                    return erg;
+                }
+            } break;
+
+            case SPF_IR_OP_SPEICHERN:
+            {
+                if (!vm_speicher_schreiben(mem, mem_größe, regs[bef->a].n, bef->typ, regs[bef->b]))
+                {
+                    erg.erfolgreich = false;
+                    erg.schritte_ausgeführt = *schritte_zgr;
+                    erg.fehler_text = bis_text("VM: Ungültiger Speicherzugriff beim Schreiben");
+                    return erg;
+                }
+            } break;
+
+            case SPF_IR_OP_KOPIEREN:
+            {
+                n64 ziel_adr = regs[bef->a].n;
+                n64 quell_adr = regs[bef->b].n;
+                n64 größe = bef->imm_ganz > 0 ? (n64)bef->imm_ganz : 0;
+                if (größe > 0 &&
+                    (ziel_adr == 0 || quell_adr == 0 ||
+                     ziel_adr + größe > mem_größe || quell_adr + größe > mem_größe))
+                {
+                    erg.erfolgreich = false;
+                    erg.schritte_ausgeführt = *schritte_zgr;
+                    erg.fehler_text = bis_text("VM: Ungültiger Speicherzugriff beim Kopieren");
+                    return erg;
+                }
+                if (größe > 0)
+                {
+                    memmove(mem + ziel_adr, mem + quell_adr, (size_t)größe);
+                }
+            } break;
+
+            case SPF_IR_OP_AUSGABE:
+            {
+                char puffer[128];
+                if (bef->typ == SPF_IR_TYP_TEXT)
+                {
+                    g64 tidx = regs[bef->a].g;
+                    if (tidx >= 0 && (n64)tidx < bis_sf_anzahl(&prog->texte))
+                    {
+                        BIS_text_t t = bis_sf_wert(&prog->texte, (n64)tidx);
+                        vm_ausgabe_schreiben(speicher, opt, t.daten, (size_t)t.größe);
+                    }
+                    vm_ausgabe_schreiben(speicher, opt, "\n", 1);
+                }
+                else if (bef->typ == SPF_IR_TYP_BOOL)
+                {
+                    const char* s = regs[bef->a].g != 0 ? "wahr\n" : "unwahr\n";
+                    vm_ausgabe_schreiben(speicher, opt, s, strlen(s));
+                }
+                else if (spf_ir_typ_ist_dezimal(bef->typ))
+                {
+                    int n = snprintf(puffer, sizeof(puffer), "%g\n", regs[bef->a].d);
+                    if (n > 0) vm_ausgabe_schreiben(speicher, opt, puffer, (size_t)n);
+                }
+                else if (spf_ir_typ_ist_vorzeichenlos(bef->typ))
+                {
+                    int n = snprintf(puffer, sizeof(puffer), "%llu\n", (unsigned long long)regs[bef->a].n);
+                    if (n > 0) vm_ausgabe_schreiben(speicher, opt, puffer, (size_t)n);
+                }
+                else
+                {
+                    int n = snprintf(puffer, sizeof(puffer), "%lld\n", (long long)regs[bef->a].g);
+                    if (n > 0) vm_ausgabe_schreiben(speicher, opt, puffer, (size_t)n);
+                }
+            } break;
+
+            case SPF_IR_OP_AUFRUF:
+            {
+                g32 ziel_id = (g32)bef->imm_ganz;
+                if (tiefe + 1 >= SPF_VM_MAX_AUFRUF_TIEFE)
+                {
+                    erg.erfolgreich = false;
+                    erg.schritte_ausgeführt = *schritte_zgr;
+                    erg.fehler_text = bis_text("VM: Maximale Aufruftiefe (Stack-Overflow) überschritten");
+                    return erg;
+                }
+
+                SPF_vm_routine_t* ziel_r = bis_sf_element(&prog->routinen, (n64)ziel_id);
+                g32 param_basis = nächster_reg_platz;
+                g32 neu_reg_basis = param_basis + bef->arg_anzahl;
+                if (neu_reg_basis + ziel_r->register_anzahl >= SPF_VM_REGISTER_STAPEL_GRÖSSE)
+                {
+                    erg.erfolgreich = false;
+                    erg.schritte_ausgeführt = *schritte_zgr;
+                    erg.fehler_text = bis_text("VM: Register-Stapelüberlauf bei Aufruf");
+                    return erg;
+                }
+
+                for (g32 k = 0; k < bef->arg_anzahl; ++k)
+                {
+                    g32 arg_reg = bis_sf_wert(&prog->aufruf_argumente, (n64)(bef->arg_start + k));
+                    reg_stapel[param_basis + k] = regs[arg_reg];
+                }
+
+                tiefe += 1;
+                rahmen_stapel[tiefe] = (SPF_vm_rahmen_t){
+                    .routine_id = ziel_id,
+                    .pc = ziel_r->code_start,
+                    .rückgabe_reg = bef->ziel,
+                    .reg_basis = neu_reg_basis,
+                    .param_basis = param_basis,
+                    .param_anzahl = bef->arg_anzahl,
+                    .sp_vorher = *sp_zgr,
+                };
+                nächster_reg_platz = neu_reg_basis + ziel_r->register_anzahl;
+            } break;
+
+            case SPF_IR_OP_SPRUNG:
+                rahmen->pc = bef->a;
+                break;
+
+            case SPF_IR_OP_VERZWEIGUNG:
+                rahmen->pc = (regs[bef->a].g != 0) ? bef->b : (g32)bef->imm_ganz;
+                break;
+
+            case SPF_IR_OP_RÜCKGABE:
+            {
+                SPF_vm_wert_t ret_wert = { .n = 0 };
+                if (bef->a != SPF_IR_WERT_UNGÜLTIG)
+                {
+                    ret_wert = regs[bef->a];
+                }
+
+                g32 rückgabe_reg = rahmen->rückgabe_reg;
+                *sp_zgr = rahmen->sp_vorher;
+                nächster_reg_platz = rahmen->param_basis;
+                tiefe -= 1;
+
+                if (tiefe < 0)
+                {
+                    erg.erfolgreich = true;
+                    erg.schritte_ausgeführt = *schritte_zgr;
+                    erg.rückgabe_ganz = ret_wert.g;
+                    erg.rückgabe_dezimal = ret_wert.d;
+                    if (erg.rückgabe_typ == SPF_IR_TYP_TEXT &&
+                        ret_wert.g >= 0 && (n64)ret_wert.g < bis_sf_anzahl(&prog->texte))
+                    {
+                        erg.rückgabe_text = bis_sf_wert(&prog->texte, (n64)ret_wert.g);
+                    }
+                    return erg;
+                }
+
+                if (rückgabe_reg != SPF_IR_WERT_UNGÜLTIG)
+                {
+                    SPF_vm_rahmen_t* aufrufer = &rahmen_stapel[tiefe];
+                    reg_stapel[aufrufer->reg_basis + rückgabe_reg] = ret_wert;
+                }
+            } break;
+
+            default:
+                erg.erfolgreich = false;
+                erg.schritte_ausgeführt = *schritte_zgr;
+                erg.fehler_text = bis_text("VM: Unbekannter Bytecode-Befehl");
+                return erg;
+        }
+    }
+
+    erg.erfolgreich = true;
+    erg.schritte_ausgeführt = *schritte_zgr;
+    return erg;
+}
+
+SPF_backend_ergebnis_t
+spf_vm_ausführen(
+    BIS_speicher_t* speicher,
+    void* artefakt,
+    BIS_text_t start_routine,
+    SPF_backend_optionen_t optionen)
+{
+    SPF_backend_ergebnis_t erg = {0};
+    SPF_vm_programm_t* prog = (SPF_vm_programm_t*)artefakt;
+
+    if (speicher == NULL || prog == NULL)
+    {
+        erg.erfolgreich = false;
+        erg.fehler_text = bis_text("VM: Ungültiges Programm oder Speicher");
+        return erg;
+    }
+
+    g32 start_id = prog->haupt_routine_id;
+    if (start_routine.daten != NULL && start_routine.größe > 0)
+    {
+        SPF_vm_routine_t* r = (SPF_vm_routine_t*)bis_tabelle_suchen(prog->routinen_nach_name, start_routine);
+        if (r != NULL)
+        {
+            start_id = r->id;
+        }
+        else
+        {
+            erg.erfolgreich = false;
+            erg.fehler_text = bis_text("VM: Startroutine nicht gefunden");
+            return erg;
+        }
+    }
+
+    if (start_id == SPF_IR_ROUTINE_UNGÜLTIG)
+    {
+        erg.erfolgreich = false;
+        erg.fehler_text = bis_text("VM: Keine Startroutine vorhanden");
+        return erg;
+    }
+
+    n64 max_schritte = optionen.max_schritte > 0 ? optionen.max_schritte : SPF_VM_STANDARD_MAX_SCHRITTE;
+    n64 mem_größe = optionen.speicher_größe > 0 ? optionen.speicher_größe : SPF_VM_STANDARD_SPEICHER_GRÖSSE;
+    if (mem_größe < prog->globale_bytes + 4096)
+    {
+        mem_größe = prog->globale_bytes + 4096;
+    }
+
+    n8* mem = (n8*)speicher->Anfordern(speicher, (g64)mem_größe);
+    memset(mem, 0, (size_t)mem_größe);
+
+    SPF_vm_wert_t* reg_stapel = (SPF_vm_wert_t*)speicher->Anfordern(
+        speicher, (g64)SPF_VM_REGISTER_STAPEL_GRÖSSE * (g64)sizeof(SPF_vm_wert_t));
+    SPF_vm_rahmen_t* rahmen_stapel = (SPF_vm_rahmen_t*)speicher->Anfordern(
+        speicher, (g64)SPF_VM_MAX_AUFRUF_TIEFE * (g64)sizeof(SPF_vm_rahmen_t));
+
+    n64 sp = prog->globale_bytes;
+    n64 schritte = 0;
+
+    // Globale Initialisierungen (__init) vor der Startroutine ausfuehren
+    if (prog->init_routine_id != SPF_IR_ROUTINE_UNGÜLTIG && prog->init_routine_id != start_id)
+    {
+        SPF_backend_ergebnis_t init_erg = vm_routine_ausführen_intern(
+            speicher, prog, prog->init_routine_id,
+            mem, mem_größe, &sp, reg_stapel, rahmen_stapel,
+            max_schritte, &schritte, &optionen);
+        if (!init_erg.erfolgreich)
+        {
+            return init_erg;
+        }
+    }
+
+    return vm_routine_ausführen_intern(
+        speicher, prog, start_id,
+        mem, mem_größe, &sp, reg_stapel, rahmen_stapel,
+        max_schritte, &schritte, &optionen);
+}
+
+SPF_backend_t
+spf_vm_backend(void)
+{
+    SPF_backend_t erg = {
+        .name = bis_text("SSS-Bytecode-VM"),
+        .Übersetzen = spf_vm_übersetzen,
+        .Ausführen = spf_vm_ausführen,
+    };
+    return erg;
+}

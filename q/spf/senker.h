@@ -1,0 +1,79 @@
+#ifndef __SPF_SENKER_H__
+#define __SPF_SENKER_H__
+
+#include "bis/definitionen.h"
+#include "bis/segment_feld.h"
+#include "bis/speicher.h"
+#include "spf/asb.h"
+#include "spf/diagnostik.h"
+#include "spf/ir.h"
+#include "spf/schöpfer.h"
+#include "spf/semantik.h"
+
+typedef struct SPF_senker_t SPF_senker_t;
+
+typedef struct SPF_senker_symbol_eintrag_t SPF_senker_symbol_eintrag_t;
+struct SPF_senker_symbol_eintrag_t
+{
+    SEM_symbol_t* symbol;
+    BIS_text_t name;
+    g32 wert_id;       // ALLOKA-Zeiger-Wert-ID für lokale Variablen/Parameter
+    g32 global_id;     // Global-ID für globale Variablen (-1 falls lokal)
+    g32 routine_id;    // Routine-ID für Routinen (-1 falls keine Routine)
+    SEM_datentyp_t* datentyp;
+};
+
+typedef struct SPF_senker_schleife_t SPF_senker_schleife_t;
+struct SPF_senker_schleife_t
+{
+    g32 weiter_block;
+    g32 raus_block;
+    n64 final_tiefe;
+};
+
+typedef struct SPF_senker_markierung_t SPF_senker_markierung_t;
+struct SPF_senker_markierung_t
+{
+    BIS_text_t name;
+    g32 block_id;
+};
+
+struct SPF_senker_t
+{
+    BIS_speicher_t* speicher;
+    SPF_schöpfer_t* schöpfer;
+    SYN_asb_t* asb;
+    SEM_t* semantik;
+    SPF_diagnostik_t* diagnostik;
+    SPF_ir_modul_t* modul;
+
+    // Zuordnungen auf Modulebene (Routinen & Globale ueber alle Module hinweg)
+    BIS_SegmentFeld(SPF_senker_symbol_eintrag_t) modul_symbole;
+
+    // Zustand der aktuell gesenkten Routine
+    SPF_ir_routine_t* aktuelle_routine;
+    g32 aktueller_block;
+    BIS_SegmentFeld(SPF_senker_symbol_eintrag_t) lokale_symbole;
+    BIS_SegmentFeld(SPF_senker_schleife_t) schleifen;
+    BIS_SegmentFeld(SYN_knoten_t*) final_stapel;
+    BIS_SegmentFeld(SPF_senker_markierung_t) markierungen;
+    w32 final_aktiv;
+};
+
+SPF_senker_t* spf_senker_erstellen(BIS_speicher_t* speicher);
+void spf_senker_init(
+    BIS_speicher_t* speicher,
+    SPF_senker_t* senker,
+    SPF_schöpfer_t* schöpfer,
+    SYN_asb_t* asb,
+    SEM_t* semantik);
+
+SPF_ir_modul_t* spf_senker_ausführen(SPF_senker_t* senker);
+
+// Hilfsfunktion fuer Comptime (#!): senkt einen einzelnen Ausdruck als Hilfsroutine in das Modul
+SPF_ir_routine_t* spf_senker_ausdruck_routine_hinzufügen(
+    SPF_senker_t* senker,
+    BIS_text_t routine_name,
+    SYN_knoten_t* ausdruck);
+
+#endif

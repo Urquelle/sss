@@ -1411,6 +1411,18 @@ sem_ist_lwert(SYN_knoten_t* knoten)
         return true;
     }
 
+    if (knoten->art == AST_KNOTEN_AUSDRUCK_UNÄR &&
+        knoten->ausdruck != NULL &&
+        knoten->ausdruck->unär.op == AST_AUSDRUCK_UNÄR_DEREF)
+    {
+        return true;
+    }
+
+    if (knoten->art == AST_KNOTEN_AUSDRUCK_KLAMMER && knoten->ausdruck != NULL)
+    {
+        return sem_ist_lwert(knoten->ausdruck->klammer.ausdruck);
+    }
+
     return false;
 }
 
@@ -1621,6 +1633,34 @@ sem_ausdruck_analysieren(
                     else
                     {
                         knoten->datentyp = operand->datentyp;
+                    }
+                } break;
+
+                case AST_AUSDRUCK_UNÄR_ADRESSE:
+                {
+                    if (!sem_ist_lwert(operand))
+                    {
+                        spf_diagnostik_melden_fehler_ungültiger_ausdruck(
+                            speicher, semantik->diagnostik, operand->spanne, operand);
+                        knoten->datentyp = semantik->typen.ungültig;
+                    }
+                    else
+                    {
+                        knoten->datentyp = sem_datentyp_zeiger(speicher, operand->datentyp);
+                    }
+                } break;
+
+                case AST_AUSDRUCK_UNÄR_DEREF:
+                {
+                    if (operand->datentyp->art != SPF_DATENTYP_ART_ZEIGER || operand->datentyp->zeiger.basis == NULL)
+                    {
+                        spf_diagnostik_melden_fehler_ungültiger_ausdruck(
+                            speicher, semantik->diagnostik, operand->spanne, operand);
+                        knoten->datentyp = semantik->typen.ungültig;
+                    }
+                    else
+                    {
+                        knoten->datentyp = operand->datentyp->zeiger.basis;
                     }
                 } break;
 

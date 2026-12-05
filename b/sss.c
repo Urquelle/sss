@@ -18,8 +18,6 @@
 #include "spf/spanne.c"
 #include "spf/fehler.c"
 #include "spf/diagnostik.c"
-#include "spf/transformator.h"
-#include "spf/treiber.h"
 #include "spf/zone.c"
 #include "spf/symbol.c"
 #include "spf/datentyp.c"
@@ -29,19 +27,52 @@
 #include "spf/asb.c"
 #include "spf/syntax.c"
 #include "spf/semantik.c"
-#include "spf/transformator.c"
-#include "spf/treiber.c"
+#include "spf/ir.c"
+#include "spf/senker.c"
+#include "spf/vm.c"
+#include "spf/comptime.c"
+#include "spf/repl.c"
 
 #include <windows.h>
 
-#define INHALT_GRÖSSE MB(10)
-char repl_inhalt[INHALT_GRÖSSE];
+static void
+sss_hilfe_ausgeben(void)
+{
+    fprintf(stdout,
+        "SSS Ersteller & Bytecode-VM\n"
+        "Verwendung:\n"
+        "  sss.exe [Optionen] <datei.sss>\n"
+        "  sss.exe -r | --repl\n\n"
+        "Optionen:\n"
+        "  -r, --repl            Interaktive REPL-Sitzung auf der Bytecode-VM starten\n"
+        "  -s, --start <Name>    Startroutine waehlen (Standard: Ausführen)\n"
+        "      --ir              Typisierte SSA-IR ausgeben\n"
+        "      --asb             Abstrakten Syntaxbaum (ASB) ausgeben\n"
+        "      --check           Nur pruefen (Lexer, Parser, Semantik, Comptime, IR-Verifier)\n"
+        "  -h, --hilfe           Diese Hilfe anzeigen\n");
+}
 
-int main (int argc, char *argv[])
+static void
+sss_diagnosen_ausgeben(SPF_diagnostik_t* diag, FILE* ausgabe)
+{
+    if (diag == NULL)
+    {
+        return;
+    }
+
+    spf_diagnostik_sortieren(diag);
+    g32 anz = bis_feld_anzahl(diag->meldungen);
+    for (g32 i = 0; i < anz; ++i)
+    {
+        SPF_meldung_t* m = bis_feld_zgr_element(diag->meldungen, i);
+        spf_diagnostik_meldung_ausgeben(*m, ausgabe);
+    }
+}
+
+int
+main(int argc, char* argv[])
 {
     SetConsoleOutputCP(CP_UTF8);
-
-    size_t inhalt_versatz = 0;
 
     BIS_speicher_t pspeicher = bis_speicher_arena(BIS_SPEICHER_MERKMAL_0);
     BIS_speicher_t fspeicher = bis_speicher_arena(BIS_SPEICHER_MERKMAL_0);
@@ -49,157 +80,180 @@ int main (int argc, char *argv[])
     BIS_betriebssystem_t bs = bis_bs();
     SPF_schöpfer_t schöpfer = spf_schöpfer(&pspeicher, &fspeicher, bs);
 
-    SEM_zone_t* system = spf_sem_zone(schöpfer.pspeicher, bis_text("system"), NULL);
-    SEM_zone_t* global = spf_sem_zone(schöpfer.pspeicher, bis_text("global"), system);
-    sem_system_zone_init(schöpfer.pspeicher, system);
-
-    w32 beenden = false;
-
     DST_kmd_t kmd = {0};
-
     dst_kmd_marke(&kmd, "r");
     dst_kmd_marke(&kmd, "repl");
+    dst_kmd_marke(&kmd, "ir");
+    dst_kmd_marke(&kmd, "asb");
+    dst_kmd_marke(&kmd, "check");
+    dst_kmd_marke(&kmd, "h");
+    dst_kmd_marke(&kmd, "hilfe");
     dst_kmd_param(&kmd, "s", "Ausführen");
     dst_kmd_param(&kmd, "start", "Ausführen");
 
-    if (!dst_kmd_einlesen(&kmd, argc, argv))
+    dst_kmd_einlesen(&kmd, argc, argv);
+
+    if (dst_kmd_gesetzt(&kmd, "h") || dst_kmd_gesetzt(&kmd, "hilfe"))
     {
-        //
+        sss_hilfe_ausgeben();
+        bis_speicher_arena_zerstören(&fspeicher);
+        bis_speicher_arena_zerstören(&pspeicher);
+        return 0;
     }
+
+    int rückgabe_code = 0;
+
     if (dst_kmd_gesetzt(&kmd, "r") || dst_kmd_gesetzt(&kmd, "repl"))
     {
-        BIS_text_t quelle = bis_text("<repl>");
-        while (!beenden)
+        SPF_repl_t* repl = spf_repl_erstellen(&pspeicher);
+        spf_repl_init(&pspeicher, &fspeicher, bs, repl);
+        if (dst_kmd_gesetzt(&kmd, "ir"))
         {
-            fprintf(stdout, "\n>> ");
-            if (inhalt_versatz + 1 >= INHALT_GRÖSSE)
+            repl->zeige_ir = true;
+        }
+
+        fprintf(stdout, "SSS REPL (Bytecode-VM) - Tippe :hilfe fuer Befehle, :ende zum Beenden.\n");
+        char zeile_puffer[4096];
+        while (!repl->beenden)
+        {
+            fprintf(stdout, ">> ");
+            fflush(stdout);
+            if (fgets(zeile_puffer, (int)sizeof(zeile_puffer), stdin) == NULL)
             {
-                fprintf(stderr, "Fehler: REPL-Puffer voll.\n");
                 break;
             }
-            if (fgets(repl_inhalt + inhalt_versatz, (int)(INHALT_GRÖSSE - inhalt_versatz), stdin) == NULL)
-            {
-                break;
-            }
-            size_t gesamt_länge = strlen(repl_inhalt);
-            inhalt_versatz = gesamt_länge > 0 ? gesamt_länge - 1 : 0;
-
-            SPF_lexer_t* lexer = spf_lexer(schöpfer.fspeicher, quelle, bis_text(repl_inhalt));
-            BIS_Feld(SPF_glied_t*) glieder = spf_lexer_starten(&schöpfer, lexer, 0);
-
-            SPF_syntax_t* syntax = spf_syntax(&schöpfer, quelle, glieder);
-            SYN_asb_t* asb = spf_syn_starten(syntax, 0);
-
-            g32 anzahl_anweisungen = bis_feld_anzahl(asb->anweisungen);
-            for (g32 i = 0; i < anzahl_anweisungen; ++i)
-            {
-                SYN_knoten_t* anweisung = bis_feld_zgr_element(asb->anweisungen, i);
-                syn_anweisung_ausgeben(schöpfer.fspeicher, anweisung, 0, stdout);
-            }
-
-            g32 anzahl_meldungen = bis_feld_anzahl(syntax->diagnostik.meldungen);
-            if (anzahl_meldungen > 0)
-            {
-                for (g32 i = 0; i < anzahl_meldungen; ++i)
-                {
-                    SPF_meldung_t* meldung = bis_feld_zgr_element(syntax->diagnostik.meldungen, i);
-                    spf_diagnostik_meldung_ausgeben(*meldung, stdout);
-                }
-
-                spf_diagnostik_meldungen_löschen(&syntax->diagnostik);
-                schöpfer.fspeicher->Zurücksetzen(schöpfer.fspeicher);
-                continue;
-            }
-
-            SEM_t* semantik = sem_neu(schöpfer.fspeicher, asb, system, global);
-            sem_starten(&schöpfer, semantik, false);
-
-            IR_transformator_t* trans = ir_transformator(schöpfer.fspeicher);
-            ir_transformator_init(trans, asb);
-            ir_transformator_starten(schöpfer.fspeicher, trans);
-            fprintf(stdout, "\n--- IR ---\n");
-            ir_ausgeben(trans->ir_anweisungen, stdout);
-
-            schöpfer.fspeicher->Zurücksetzen(schöpfer.fspeicher);
+            spf_repl_zeile_ausführen(repl, bis_text(zeile_puffer), stdout, NULL);
         }
     }
     else
     {
         if (dst_kmd_freie_werte_anzahl(&kmd) == 0)
         {
-            fprintf(stderr, "Fehler: es wurde keine Datei übergeben.\n");
-            return 1;
+            fprintf(stderr, "Fehler: es wurde keine Datei uebergeben.\n");
+            sss_hilfe_ausgeben();
+            rückgabe_code = 1;
+            goto aufräumen;
         }
 
         BIS_text_t dateiname = bis_text(dst_kmd_freier_wert(&kmd, 0));
-        BIS_datei_t datei;
+        BIS_datei_t datei = {0};
         if (!schöpfer.bs.DateiEinlesen(dateiname, &datei))
         {
             fprintf(stderr, "Fehler: Datei '%s' konnte nicht eingelesen werden.\n", dateiname.daten);
-            return 1;
+            rückgabe_code = 1;
+            goto aufräumen;
         }
 
-        SYN_asb_t* asb = NULL;
-        g32 anzahl_meldungen = 0;
+        SPF_diagnostik_t* gesamt_diag = spf_diagnostik(schöpfer.pspeicher);
 
         SPF_lexer_t* lexer = spf_lexer(schöpfer.pspeicher, dateiname, datei.inhalt);
         BIS_Feld(SPF_glied_t*) glieder = spf_lexer_starten(&schöpfer, lexer, 0);
+        spf_diagnostik_übernehmen(schöpfer.pspeicher, gesamt_diag, &lexer->diagnostik);
 
         SPF_syntax_t* syntax = spf_syntax(&schöpfer, dateiname, glieder);
-        asb = spf_syn_starten(syntax, 0);
+        SYN_asb_t* asb = spf_syn_starten(syntax, 0);
+        spf_diagnostik_übernehmen(schöpfer.pspeicher, gesamt_diag, &syntax->diagnostik);
 
-        anzahl_meldungen = bis_feld_anzahl(syntax->diagnostik.meldungen);
-
-#ifdef SSS_SYNTAX_ANALYSE
-        fprintf(stdout, "Ausgabe des ASB:\n\n");
-        syn_asb_ausgeben(schöpfer.fspeicher, asb, stdout);
-        schöpfer.fspeicher->Zurücksetzen(schöpfer.fspeicher);
-#endif
-        if (anzahl_meldungen > 0)
+        if (dst_kmd_gesetzt(&kmd, "asb"))
         {
-            for (g32 i = 0; i < anzahl_meldungen; ++i)
-            {
-                SPF_meldung_t* meldung = bis_feld_zgr_element(syntax->diagnostik.meldungen, i);
-                spf_diagnostik_meldung_ausgeben(*meldung, stdout);
-            }
-
-            spf_diagnostik_meldungen_löschen(&syntax->diagnostik);
-            exit(1);
+            fprintf(stdout, "Ausgabe des ASB:\n\n");
+            syn_asb_ausgeben(schöpfer.fspeicher, asb, stdout);
+            schöpfer.fspeicher->Zurücksetzen(schöpfer.fspeicher);
         }
+
+        if (spf_diagnostik_hat_meldungen(*gesamt_diag))
+        {
+            sss_diagnosen_ausgeben(gesamt_diag, stderr);
+            rückgabe_code = 1;
+            goto aufräumen;
+        }
+
+        SEM_zone_t* system = spf_sem_zone(schöpfer.pspeicher, bis_text("system"), NULL);
+        SEM_zone_t* global = spf_sem_zone(schöpfer.pspeicher, bis_text("global"), system);
+        sem_system_zone_init(schöpfer.pspeicher, system);
 
         SEM_t* semantik = sem_neu(schöpfer.pspeicher, asb, system, global);
         sem_starten(&schöpfer, semantik, true);
-        anzahl_meldungen = bis_feld_anzahl(semantik->diagnostik->meldungen);
-        if (anzahl_meldungen > 0)
-        {
-            for (g32 i = 0; i < anzahl_meldungen; ++i)
-            {
-                SPF_meldung_t* meldung = bis_feld_zgr_element(semantik->diagnostik->meldungen, i);
-                spf_diagnostik_meldung_ausgeben(*meldung, stdout);
-            }
+        spf_diagnostik_übernehmen(schöpfer.pspeicher, gesamt_diag, semantik->diagnostik);
 
-            spf_diagnostik_meldungen_löschen(semantik->diagnostik);
-            return 1;
+        if (spf_diagnostik_hat_meldungen(*gesamt_diag))
+        {
+            sss_diagnosen_ausgeben(gesamt_diag, stderr);
+            rückgabe_code = 1;
+            goto aufräumen;
         }
 
-        IR_transformator_t* trans = ir_transformator(schöpfer.pspeicher);
-        ir_transformator_init(trans, asb);
-        ir_transformator_starten(schöpfer.pspeicher, trans);
-
-        FILE* ir_ausgabe = fopen("ir.txt", "w");
-        if (ir_ausgabe != NULL)
+        // Compile-Time Execution (#!)
+        SPF_comptime_optionen_t ct_opt = {
+            .max_schritte = SPF_COMPTIME_STANDARD_FUEL,
+            .ausgabe = stdout,
+            .ausgabe_puffer = NULL,
+        };
+        if (!spf_comptime_ausführen(schöpfer.pspeicher, &schöpfer, asb, semantik, ct_opt))
         {
-            ir_ausgeben(trans->ir_anweisungen, ir_ausgabe);
-            fclose(ir_ausgabe);
+            sss_diagnosen_ausgeben(semantik->diagnostik, stderr);
+            rückgabe_code = 1;
+            goto aufräumen;
+        }
+
+        // AST -> typisierte SSA-IR
+        SPF_senker_t* senker = spf_senker_erstellen(schöpfer.pspeicher);
+        spf_senker_init(schöpfer.pspeicher, senker, &schöpfer, asb, semantik);
+        SPF_ir_modul_t* ir_modul = spf_senker_ausführen(senker);
+
+        if (dst_kmd_gesetzt(&kmd, "ir"))
+        {
+            fprintf(stdout, "--- SSA-IR ---\n");
+            spf_ir_modul_ausgeben(ir_modul, stdout);
+        }
+
+        // IR-Verifier & Bytecode-Uebersetzung ueber SPF_backend_t
+        SPF_backend_t backend = spf_vm_backend();
+        void* artefakt = backend.Übersetzen(schöpfer.pspeicher, ir_modul, gesamt_diag);
+        if (artefakt == NULL)
+        {
+            sss_diagnosen_ausgeben(gesamt_diag, stderr);
+            rückgabe_code = 1;
+            goto aufräumen;
+        }
+
+        if (dst_kmd_gesetzt(&kmd, "check"))
+        {
+            fprintf(stdout, "Pruefung erfolgreich (0 Fehler).\n");
+            goto aufräumen;
+        }
+
+        char* start_name = "Ausführen";
+        if (dst_kmd_gesetzt(&kmd, "start"))
+        {
+            start_name = dst_kmd_wert(&kmd, "start");
+        }
+        else if (dst_kmd_gesetzt(&kmd, "s"))
+        {
+            start_name = dst_kmd_wert(&kmd, "s");
         }
 
         fprintf(stdout, "\n--- Ausführung ---\n");
-        IR_treiber_t* treiber = ir_treiber(schöpfer.pspeicher);
-        g32 erg = ir_treiber_starten(treiber, trans->ir_anweisungen);
-        fprintf(stdout, "\nErgebnis: %d\n", erg);
+        SPF_backend_optionen_t vm_opt = {
+            .max_schritte = 0,
+            .speicher_größe = 0,
+            .ausgabe = stdout,
+            .ausgabe_puffer = NULL,
+        };
+        SPF_backend_ergebnis_t erg = backend.Ausführen(schöpfer.pspeicher, artefakt, bis_text(start_name), vm_opt);
+        if (!erg.erfolgreich)
+        {
+            fprintf(stderr, "Laufzeitfehler: %.*s\n",
+                (int)erg.fehler_text.größe, erg.fehler_text.daten != NULL ? erg.fehler_text.daten : "");
+            rückgabe_code = 1;
+            goto aufräumen;
+        }
+
+        fprintf(stdout, "\nErgebnis: %lld\n", (long long)erg.rückgabe_ganz);
     }
 
+aufräumen:
     bis_speicher_arena_zerstören(&fspeicher);
     bis_speicher_arena_zerstören(&pspeicher);
-    return 0;
+    return rückgabe_code;
 }
