@@ -105,7 +105,7 @@ feld_prüfer_zgr_element_hinzufügen_prüfen(BIS_speicher_t *speicher, Feld_Prü
     TEST_ANNAHME_IST_NICHT_NULL(e2->zgr, "Falscher Zeigerwert");
     TEST_ANNAHME_GL_G32(e1->art, etd1->art, "Falsche Art");
     TEST_ANNAHME_TXTGL(e1->name.daten, etd1->name.daten, "Falscher Name");
-    TEST_ANNAHME_GL_G32((int)e1->zgr, (int)etd1->zgr, "Falscher Zeiger");
+    TEST_ANNAHME_GL_ZGR(e1->zgr, etd1->zgr, "Falscher Zeiger");
 
     TEST_ANNAHME_IST_NICHT_NULL(e3, "Element darf nicht NULL sein");
     TEST_ANNAHME_GL_G32(3000, e3->art, "Falsche Art");
@@ -113,7 +113,7 @@ feld_prüfer_zgr_element_hinzufügen_prüfen(BIS_speicher_t *speicher, Feld_Prü
     TEST_ANNAHME_IST_NICHT_NULL(e3->zgr, "Falscher Zeigerwert");
     TEST_ANNAHME_GL_G32(e2->art, etd2->art, "Falsche Art");
     TEST_ANNAHME_TXTGL(e2->name.daten, etd2->name.daten, "Falscher Name");
-    TEST_ANNAHME_GL_G32((int)e2->zgr, (int)etd2->zgr, "Falscher Zeiger");
+    TEST_ANNAHME_GL_ZGR(e2->zgr, etd2->zgr, "Falscher Zeiger");
 
     return prüfung_ergebnis_erfolg();
 }
@@ -196,6 +196,56 @@ feld_prüfer_g32_am_anfang_block_überlauf_prüfen(BIS_speicher_t *speicher, Fel
 
     g32 e0 = bis_feld_g32_element(feld, 0);
     TEST_ANNAHME_GL_G32(999, e0, "Falscher Wert am Anfang nach Blocküberlauf");
+    g32 e1 = bis_feld_g32_element(feld, 1);
+    TEST_ANNAHME_GL_G32(1, e1, "Falscher Wert an Position 1 nach Blocküberlauf");
+    g32 elast = bis_feld_g32_element(feld, BIS_FELD_BLOCK_MAX_ANZAHL);
+    TEST_ANNAHME_GL_G32(BIS_FELD_BLOCK_MAX_ANZAHL, elast, "Falscher Wert am Ende nach Blocküberlauf");
+
+    return prüfung_ergebnis_erfolg();
+}
+
+Prüfung_Ergebnis
+feld_prüfer_mehrblock_zugriff_prüfen(BIS_speicher_t *speicher, Feld_Prüfer *prüfer)
+{
+    BIS_Feld(g32) feld = bis_feld_g32(speicher);
+    g32 anzahl = BIS_FELD_BLOCK_MAX_ANZAHL * 2 + 123;
+
+    for (g32 i = 0; i < anzahl; ++i)
+    {
+        bis_feld_g32_hinzufügen(speicher, &feld, i * 3);
+    }
+
+    TEST_ANNAHME_GL_G32(anzahl, feld.anzahl, "Falsche Elementanzahl über mehrere Blöcke");
+    TEST_ANNAHME_GL_G32(3, feld.anzahl_blöcke, "Falsche Blockanzahl");
+
+    for (g32 i = 0; i < anzahl; ++i)
+    {
+        g32 wert = bis_feld_g32_element(feld, i);
+        TEST_ANNAHME_GL_G32(i * 3, wert, "Falscher Wert im Mehrblock-Feld");
+    }
+
+    TEST_ANNAHME_IST_NULL(bis_feld_zgr_element(feld, -1), "Negativer Index muss NULL liefern");
+    TEST_ANNAHME_IST_NULL(bis_feld_zgr_element(feld, anzahl), "Index >= anzahl muss NULL liefern");
+
+    return prüfung_ergebnis_erfolg();
+}
+
+Prüfung_Ergebnis
+feld_prüfer_leeren_prüfen(BIS_speicher_t *speicher, Feld_Prüfer *prüfer)
+{
+    BIS_Feld(g32) feld = bis_feld_g32(speicher);
+    for (g32 i = 0; i < 600; ++i)
+    {
+        bis_feld_g32_hinzufügen(speicher, &feld, i);
+    }
+    TEST_ANNAHME_GL_G32(600, bis_feld_anzahl(feld), "Anzahl vor Leeren falsch");
+
+    bis_feld_leeren(&feld);
+    TEST_ANNAHME_GL_G32(0, bis_feld_anzahl(feld), "Anzahl nach Leeren muss 0 sein");
+
+    bis_feld_g32_hinzufügen(speicher, &feld, 42);
+    TEST_ANNAHME_GL_G32(1, bis_feld_anzahl(feld), "Anzahl nach Wiederbefüllen falsch");
+    TEST_ANNAHME_GL_G32(42, bis_feld_g32_element(feld, 0), "Wert nach Wiederbefüllen falsch");
 
     return prüfung_ergebnis_erfolg();
 }
@@ -207,4 +257,6 @@ void feld_prüfer_alle_prüfungen_ausführen(BIS_speicher_t *speicher, Feld_Prü
     feld_prüfer_prüfung_ausführen(speicher, prüfer, bis_text("G32 Element am Anfang hinzufügen"), feld_prüfer_g32_element_am_anfang_hinzufügen_prüfen, ausgabe);
     feld_prüfer_prüfung_ausführen(speicher, prüfer, bis_text("Zeiger Element am Anfang hinzufügen"), feld_prüfer_zgr_element_am_anfang_hinzufügen_prüfen, ausgabe);
     feld_prüfer_prüfung_ausführen(speicher, prüfer, bis_text("G32 am Anfang mit Blocküberlauf"), feld_prüfer_g32_am_anfang_block_überlauf_prüfen, ausgabe);
+    feld_prüfer_prüfung_ausführen(speicher, prüfer, bis_text("Mehrblock Zugriff ueber 512 Elemente"), feld_prüfer_mehrblock_zugriff_prüfen, ausgabe);
+    feld_prüfer_prüfung_ausführen(speicher, prüfer, bis_text("Feld leeren und wiederbefuellen"), feld_prüfer_leeren_prüfen, ausgabe);
 }

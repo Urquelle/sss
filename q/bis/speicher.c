@@ -1,18 +1,21 @@
 #include "bis/speicher.h"
 
-#include <memory.h>
-#include <windows.h>
-#include <assert.h>
+#include <string.h>
 
 #define BIS_SPEICHER_AUSRICHTUNG 16
 
 BIS_speicher_block_t*
 bis_speicher_block_arena(BIS_betriebssystem_t* bs, g64 größe)
 {
+    if (bs == NULL || bs->Anfordern == NULL)
+    {
+        return NULL;
+    }
+
     BIS_speicher_block_t* erg = bs->Anfordern(sizeof(BIS_speicher_block_t));
     if (erg == NULL)
     {
-        assert(!"speicher konnte nicht angefordert werden");
+        return NULL;
     }
 
     erg->verfügbar = größe > BIS_SPEICHER_BLOCK_GRÖSSE
@@ -22,7 +25,8 @@ bis_speicher_block_arena(BIS_betriebssystem_t* bs, g64 größe)
     erg->daten = bs->Anfordern(erg->verfügbar);
     if (erg->daten == NULL)
     {
-        assert(!"speicher konnte nicht angefordert werden");
+        bs->Freigeben(erg);
+        return NULL;
     }
 
     erg->verwendet = 0;
@@ -35,19 +39,58 @@ bis_speicher_block_arena(BIS_betriebssystem_t* bs, g64 größe)
 void*
 bis_speicher_block_anfordern_arena(BIS_speicher_t* speicher, g64 größe)
 {
-    g64 größe_ausgerichtet = bis_speicher_größe_ausgerichtet(größe);
-
-    BIS_speicher_block_t* block = speicher->ende;
-    if ((block->verwendet + größe_ausgerichtet) >= block->verfügbar)
+    if (speicher == NULL || speicher->ende == NULL || größe < 0)
     {
-        block = bis_speicher_block_arena(&speicher->bs, größe_ausgerichtet);
-        block->vorgänger = speicher->ende;
-        speicher->ende->nachfolger = block;
-        speicher->ende = block;
-        speicher->anzahl_blöcke += 1;
+        return NULL;
+    }
+
+    if (größe == 0)
+    {
+        größe = 1;
+    }
+
+    g64 größe_ausgerichtet = bis_speicher_größe_ausgerichtet(größe);
+    BIS_speicher_block_t* block = speicher->ende;
+
+    if ((block->verwendet + größe_ausgerichtet) > block->verfügbar)
+    {
+        // Vorhandene leere Folgeblöcke nach einem Zurücksetzen wiederverwenden
+        BIS_speicher_block_t* kandidat = block->nachfolger;
+        while (kandidat != NULL && kandidat->verfügbar < größe_ausgerichtet)
+        {
+            kandidat = kandidat->nachfolger;
+        }
+
+        if (kandidat != NULL)
+        {
+            block = kandidat;
+            speicher->ende = block;
+        }
+        else
+        {
+            BIS_speicher_block_t* neuer_block = bis_speicher_block_arena(&speicher->bs, größe_ausgerichtet);
+            if (neuer_block == NULL)
+            {
+                return NULL;
+            }
+
+            // Am tatsächlichen Kettenende anhängen
+            BIS_speicher_block_t* letzter = block;
+            while (letzter->nachfolger != NULL)
+            {
+                letzter = letzter->nachfolger;
+            }
+
+            neuer_block->vorgänger = letzter;
+            letzter->nachfolger = neuer_block;
+            speicher->ende = neuer_block;
+            speicher->anzahl_blöcke += 1;
+            block = neuer_block;
+        }
     }
 
     void* erg = (g8*)block->daten + block->verwendet;
+    memset(erg, 0, (size_t)größe_ausgerichtet);
     block->verwendet += größe_ausgerichtet;
 
     return erg;
@@ -64,95 +107,143 @@ bis_speicher_arena(g64 merkmale)
 void
 bis_speicher_arena_init(BIS_speicher_t* speicher, g64 merkmale)
 {
+    if (speicher == NULL)
+    {
+        return;
+    }
+
     speicher->bs = bis_bs();
     speicher->merkmale = merkmale;
     speicher->ende = bis_speicher_block_arena(&speicher->bs, 0);
     speicher->anfang = speicher->ende;
-    speicher->anzahl_blöcke = 1;
+    speicher->anzahl_blöcke = speicher->anfang != NULL ? 1 : 0;
     speicher->Anfordern = BIS_speicher_anfordern_arena;
     speicher->Freigeben = BIS_speicher_freigeben_arena;
     speicher->Zurücksetzen = BIS_speicher_zurücksetzen_arena;
 }
 
-BIS_SPEICHER_ANFORDERN_FN(BIS_speicher_anfordern_arena)
+void
+bis_speicher_arena_zerstören(BIS_speicher_t* speicher)
 {
-    void* erg = bis_speicher_block_anfordern_arena(speicher, größe);
-
-    if (erg == NULL)
+    if (speicher == NULL || speicher->bs.Freigeben == NULL)
     {
-        assert(!"speicher konnte nicht angefordert werden.");
+        return;
     }
 
+    BIS_speicher_block_t* block = speicher->anfang;
+    while (block != NULL)
+    {
+        BIS_speicher_block_t* nächster = block->nachfolger;
+        if (block->daten != NULL)
+        {
+            speicher->bs.Freigeben(block->daten);
+        }
+        speicher->bs.Freigeben(block);
+        block = nächster;
+    }
+
+    speicher->anfang = NULL;
+    speicher->ende = NULL;
+    speicher->anzahl_blöcke = 0;
+}
+
+BIS_speicher_marke_t
+bis_speicher_marke(BIS_speicher_t* speicher)
+{
+    BIS_speicher_marke_t erg = {0};
+    if (speicher != NULL && speicher->ende != NULL)
+    {
+        erg.block = speicher->ende;
+        erg.verwendet = speicher->ende->verwendet;
+    }
     return erg;
+}
+
+void
+bis_speicher_bis_marke_zurücksetzen(BIS_speicher_t* speicher, BIS_speicher_marke_t marke)
+{
+    if (speicher == NULL || marke.block == NULL)
+    {
+        return;
+    }
+
+    // Sicherheitsprüfung: Marke muss zu dieser Arena gehören
+    BIS_speicher_block_t* prüf = speicher->anfang;
+    w32 gefunden = false;
+    while (prüf != NULL)
+    {
+        if (prüf == marke.block)
+        {
+            gefunden = true;
+            break;
+        }
+        prüf = prüf->nachfolger;
+    }
+
+    if (!gefunden || marke.verwendet < 0 || marke.verwendet > marke.block->verfügbar)
+    {
+        return;
+    }
+
+    marke.block->verwendet = marke.verwendet;
+    BIS_speicher_block_t* danach = marke.block->nachfolger;
+    while (danach != NULL)
+    {
+        danach->verwendet = 0;
+        danach = danach->nachfolger;
+    }
+
+    speicher->ende = marke.block;
+}
+
+BIS_SPEICHER_ANFORDERN_FN(BIS_speicher_anfordern_arena)
+{
+    return bis_speicher_block_anfordern_arena(speicher, größe);
 }
 
 BIS_SPEICHER_FREIGEBEN_FN(BIS_speicher_freigeben_arena)
 {
-    // INFO: arena gibt nichts frei
+    // INFO: arena gibt einzelne allokationen nicht frei
 }
 
 BIS_SPEICHER_ZURÜCKSETZEN_FN(BIS_speicher_zurücksetzen_arena)
 {
-    BIS_speicher_block_t* block = speicher->ende;
-    while (block)
+    if (speicher == NULL)
+    {
+        return;
+    }
+
+    BIS_speicher_block_t* block = speicher->anfang;
+    while (block != NULL)
     {
         block->verwendet = 0;
-        block = block->vorgänger;
+        block = block->nachfolger;
     }
+
+    speicher->ende = speicher->anfang;
 }
 
 void*
 bis_speicher_kopieren(void* ziel_zgr, void* quelle_zgr, g32 anzahl_bytes)
 {
-    g8* ziel = (g8*)ziel_zgr;
-    g8* quelle = (g8*)quelle_zgr;
-
-    if (ziel_zgr == 0 || quelle_zgr == 0)
+    if (ziel_zgr == NULL || quelle_zgr == NULL || anzahl_bytes <= 0)
     {
         return ziel_zgr;
     }
 
-    // Prüfen ob Adressen word-aligned sind (4-Byte Grenze)
-    if (((n32)ziel % sizeof(n32)) == 0 &&
-        ((n32)quelle % sizeof(n32)) == 0 &&
-        anzahl_bytes >= sizeof(n32))
-    {
-        // Word-weise kopieren für bessere Performance
-        n32* ziel_words = (n32*)ziel;
-        n32* quelle_words = (n32*)quelle;
-        n32 anzahl_words = anzahl_bytes / sizeof(n32);
-
-        for (n32 i = 0; i < anzahl_words; i++)
-        {
-            ziel_words[i] = quelle_words[i];
-        }
-
-        // Restliche Bytes kopieren
-        n32 restliche_bytes = anzahl_bytes % sizeof(n32);
-        n32 offset = anzahl_words * sizeof(n32);
-
-        for (n32 i = 0; i < restliche_bytes; i++)
-        {
-            ziel[offset + i] = quelle[offset + i];
-        }
-    }
-    else
-    {
-        // Fallback: byte-weise kopieren
-        for (g32 i = 0; i < anzahl_bytes; i++)
-        {
-            ziel[i] = quelle[i];
-        }
-    }
-
+    memcpy(ziel_zgr, quelle_zgr, (size_t)anzahl_bytes);
     return ziel_zgr;
 }
 
 g64
 bis_speicher_größe_ausgerichtet(g64 größe)
 {
-    g64 erg = (größe + BIS_SPEICHER_AUSRICHTUNG - 1) & ~(BIS_SPEICHER_AUSRICHTUNG - 1);
+    if (größe <= 0)
+    {
+        return 0;
+    }
 
+    g64 erg = (größe + (BIS_SPEICHER_AUSRICHTUNG - 1)) & ~((g64)BIS_SPEICHER_AUSRICHTUNG - 1);
     return erg;
 }
 

@@ -115,6 +115,10 @@ semantik_prüfer_alle_prüfungen_ausführen(SPF_schöpfer_t* schöpfer, Semantik
     semantik_prüfer_prüfung_ausführen(schöpfer, prüfer, bis_text("Instanzen kein gemeinsames State"), semantik_prüfer_instanzen_kein_gemeinsames_state_prüfen, ausgabe);
     semantik_prüfer_prüfung_ausführen(schöpfer, prüfer, bis_text("ASB Zeiger nach Analyse gültig"), semantik_prüfer_asb_zeiger_nach_analyse_prüfen, ausgabe);
     semantik_prüfer_prüfung_ausführen(schöpfer, prüfer, bis_text("Transformator ASB Zeiger gültig"), semantik_prüfer_transformator_asb_zeiger_prüfen, ausgabe);
+    semantik_prüfer_prüfung_ausführen(schöpfer, prüfer, bis_text("Viele Anweisungen kein Abbruch"), semantik_prüfer_viele_anweisungen_kein_abbruch_prüfen, ausgabe);
+    semantik_prüfer_prüfung_ausführen(schöpfer, prüfer, bis_text("Unwahr und logische Negation"), semantik_prüfer_unwahr_und_negation_prüfen, ausgabe);
+    semantik_prüfer_prüfung_ausführen(schöpfer, prüfer, bis_text("Diagnostik ungültiger Ausdruck und Löschen"), semantik_prüfer_diagnostik_ungültiger_ausdruck_und_löschen_prüfen, ausgabe);
+    semantik_prüfer_prüfung_ausführen(schöpfer, prüfer, bis_text("Gemischtes Kompositum Diagnose statt Absturz"), semantik_prüfer_gemischtes_kompositum_kein_absturz_prüfen, ausgabe);
 }
 
 Prüfung_Ergebnis
@@ -197,7 +201,7 @@ semantik_prüfer_routine_mit_rückgabe_prüfen(SPF_schöpfer_t* schöpfer, Seman
 Prüfung_Ergebnis
 semantik_prüfer_routine_mit_rumpf_prüfen(SPF_schöpfer_t* schöpfer, Semantik_Prüfer* prüfer)
 {
-    SYN_asb_t* asb = semantik_prüfer_asb_erstellen(schöpfer, bis_text("Test || () -> g32 { res 18. }"));
+    SYN_asb_t* asb = semantik_prüfer_asb_erstellen(schöpfer, bis_text("Test || () -> g32 { ergo 18. }"));
 
     SEM_t* sem_asb = semantik_prüfer_semantik_ausführen(schöpfer, asb, false);
     TEST_ANNAHME_IST_NICHT_NULL(sem_asb, FEHLER_SEMANTIK_ROUTINE_NICHT_GEFUNDEN);
@@ -212,7 +216,7 @@ semantik_prüfer_routine_mit_rumpf_prüfen(SPF_schöpfer_t* schöpfer, Semantik_
 Prüfung_Ergebnis
 semantik_prüfer_hauptmethode_vorhanden_prüfen(SPF_schöpfer_t* schöpfer, Semantik_Prüfer* prüfer)
 {
-    SYN_asb_t* asb = semantik_prüfer_asb_erstellen(schöpfer, bis_text("Ausführen || () -> g32 { res 1. }"));
+    SYN_asb_t* asb = semantik_prüfer_asb_erstellen(schöpfer, bis_text("Ausführen || () -> g32 { ergo 1. }"));
 
     SEM_t* sem_asb = semantik_prüfer_semantik_ausführen(schöpfer, asb, true);
     TEST_ANNAHME_IST_NICHT_NULL(sem_asb, "Semantik fehlgeschlagen");
@@ -340,7 +344,7 @@ semantik_prüfer_unär_minus_prüfen(SPF_schöpfer_t* schöpfer, Semantik_Prüfe
 Prüfung_Ergebnis
 semantik_prüfer_unär_nicht_prüfen(SPF_schöpfer_t* schöpfer, Semantik_Prüfer* prüfer)
 {
-    SYN_asb_t* asb = semantik_prüfer_asb_erstellen(schöpfer, bis_text("x | bool = !wahr."));
+    SYN_asb_t* asb = semantik_prüfer_asb_erstellen(schöpfer, bis_text("x | bool = ¬wahr."));
 
     SEM_t* sem_asb = semantik_prüfer_semantik_ausführen(schöpfer, asb, false);
     TEST_ANNAHME_IST_NICHT_NULL(sem_asb, FEHLER_SEMANTIK_UNBEKANNTER_AUSDRUCK);
@@ -409,7 +413,7 @@ semantik_prüfer_für_anweisung_prüfen(SPF_schöpfer_t* schöpfer, Semantik_Pr�
 Prüfung_Ergebnis
 semantik_prüfer_res_anweisung_prüfen(SPF_schöpfer_t* schöpfer, Semantik_Prüfer* prüfer)
 {
-    SYN_asb_t* asb = semantik_prüfer_asb_erstellen(schöpfer, bis_text("Test || () -> g32 { res 7. }"));
+    SYN_asb_t* asb = semantik_prüfer_asb_erstellen(schöpfer, bis_text("Test || () -> g32 { ergo 7. }"));
 
     SEM_t* sem_asb = semantik_prüfer_semantik_ausführen(schöpfer, asb, false);
     TEST_ANNAHME_IST_NICHT_NULL(sem_asb, FEHLER_SEMANTIK_UNBEKANNTE_ANWEISUNG);
@@ -483,7 +487,7 @@ semantik_prüfer_eigenschaft_ausdruck_prüfen(SPF_schöpfer_t* schöpfer, Semant
 Prüfung_Ergebnis
 semantik_prüfer_aufruf_ausdruck_prüfen(SPF_schöpfer_t* schöpfer, Semantik_Prüfer* prüfer)
 {
-    SYN_asb_t* asb = semantik_prüfer_asb_erstellen(schöpfer, bis_text("Add || (a | g32; b | g32) -> g32 { res a + b. }\nx = Add(1; 2)."));
+    SYN_asb_t* asb = semantik_prüfer_asb_erstellen(schöpfer, bis_text("Add || (a | g32; b | g32) -> g32 { ergo a + b. }\nx = Add(1; 2)."));
 
     SEM_t* sem_asb = semantik_prüfer_semantik_ausführen(schöpfer, asb, false);
     TEST_ANNAHME_IST_NICHT_NULL(sem_asb, FEHLER_SEMANTIK_UNBEKANNTER_AUSDRUCK);
@@ -494,7 +498,7 @@ semantik_prüfer_aufruf_ausdruck_prüfen(SPF_schöpfer_t* schöpfer, Semantik_Pr
 Prüfung_Ergebnis
 semantik_prüfer_aufruf_falsche_parameteranzahl_fehler_prüfen(SPF_schöpfer_t* schöpfer, Semantik_Prüfer* prüfer)
 {
-    SYN_asb_t* asb = semantik_prüfer_asb_erstellen(schöpfer, bis_text("Add || (a | g32; b | g32) -> g32 { res a + b. }\nx = Add(1)."));
+    SYN_asb_t* asb = semantik_prüfer_asb_erstellen(schöpfer, bis_text("Add || (a | g32; b | g32) -> g32 { ergo a + b. }\nx = Add(1)."));
 
     SEM_t* sem_asb = semantik_prüfer_semantik_ausführen(schöpfer, asb, false);
     TEST_ANNAHME_IST_NICHT_NULL(sem_asb, "Falsche Parameteranzahl sollte erkannt werden");
@@ -550,7 +554,7 @@ semantik_prüfer_weiche_anweisung_prüfen(SPF_schöpfer_t* schöpfer, Semantik_P
 Prüfung_Ergebnis
 semantik_prüfer_res_falscher_rückgabetyp_fehler_prüfen(SPF_schöpfer_t* schöpfer, Semantik_Prüfer* prüfer)
 {
-    SYN_asb_t* asb = semantik_prüfer_asb_erstellen(schöpfer, bis_text("Test || () -> g32 { res »Text«. }"));
+    SYN_asb_t* asb = semantik_prüfer_asb_erstellen(schöpfer, bis_text("Test || () -> g32 { ergo »Text«. }"));
 
     SEM_t* sem_asb = semantik_prüfer_semantik_ausführen(schöpfer, asb, false);
     TEST_ANNAHME_IST_NICHT_NULL(sem_asb, FEHLER_SEMANTIK_DATENTYP_INKOMPATIBEL);
@@ -660,7 +664,7 @@ semantik_prüfer_scope_variablen_bekannt_prüfen(SPF_schöpfer_t* schöpfer, Sem
 Prüfung_Ergebnis
 semantik_prüfer_scope_variablen_nicht_bekannt_ausserhalb_prüfen(SPF_schöpfer_t* schöpfer, Semantik_Prüfer* prüfer)
 {
-    SYN_asb_t* asb = semantik_prüfer_asb_erstellen(schöpfer, bis_text("Test || () -> g32 { res x. }\nx | g32 = 5."));
+    SYN_asb_t* asb = semantik_prüfer_asb_erstellen(schöpfer, bis_text("Test || () -> g32 { ergo x. }\nx | g32 = 5."));
 
     SEM_t* sem_asb = semantik_prüfer_semantik_ausführen(schöpfer, asb, false);
     TEST_ANNAHME_IST_NICHT_NULL(sem_asb, "Routine mit Zugriff auf scopefremde Variable");
@@ -804,7 +808,7 @@ semantik_prüfer_asb_zeiger_nach_analyse_prüfen(SPF_schöpfer_t* schöpfer, Sem
 Prüfung_Ergebnis
 semantik_prüfer_transformator_asb_zeiger_prüfen(SPF_schöpfer_t* schöpfer, Semantik_Prüfer* prüfer)
 {
-    SYN_asb_t* asb = semantik_prüfer_asb_erstellen(schöpfer, bis_text("Ausführen || () -> g32 { res 7. }"));
+    SYN_asb_t* asb = semantik_prüfer_asb_erstellen(schöpfer, bis_text("Ausführen || () -> g32 { ergo 7. }"));
 
     SEM_t* sem_asb = semantik_prüfer_semantik_ausführen(schöpfer, asb, true);
     TEST_ANNAHME_IST_NICHT_NULL(sem_asb, "Semantik fehlgeschlagen");
@@ -817,6 +821,72 @@ semantik_prüfer_transformator_asb_zeiger_prüfen(SPF_schöpfer_t* schöpfer, Se
 
     ir_transformator_starten(schöpfer->fspeicher, trans);
     TEST_ANNAHME_GL_G32(1, bis_feld_anzahl(trans->ir_anweisungen), "Transformator hat die Routine nicht über den ASB-Zeiger gefunden");
+
+    return prüfung_ergebnis_erfolg();
+}
+
+Prüfung_Ergebnis
+semantik_prüfer_viele_anweisungen_kein_abbruch_prüfen(SPF_schöpfer_t* schöpfer, Semantik_Prüfer* prüfer)
+{
+    char puffer[8192];
+    size_t pos = 0;
+    pos += (size_t)snprintf(puffer + pos, sizeof(puffer) - pos, "Ausführen || () -> g32 {\n x | g32 = 0.\n");
+    for (g32 i = 0; i < 250; ++i)
+    {
+        pos += (size_t)snprintf(puffer + pos, sizeof(puffer) - pos, " x = 1.\n");
+    }
+    snprintf(puffer + pos, sizeof(puffer) - pos, " ergo x.\n}\n");
+
+    SYN_asb_t* asb = semantik_prüfer_asb_erstellen(schöpfer, bis_text(puffer));
+    SEM_t* sem_asb = semantik_prüfer_semantik_ausführen(schöpfer, asb, true);
+    TEST_ANNAHME_IST_NICHT_NULL(sem_asb, "Semantik bei >200 Anweisungen fehlgeschlagen");
+    TEST_ANNAHME_GL_G32(0, bis_feld_anzahl(sem_asb->diagnostik->meldungen), "Unerwartete Diagnosen bei >200 Anweisungen");
+
+    return prüfung_ergebnis_erfolg();
+}
+
+Prüfung_Ergebnis
+semantik_prüfer_unwahr_und_negation_prüfen(SPF_schöpfer_t* schöpfer, Semantik_Prüfer* prüfer)
+{
+    SYN_asb_t* asb = semantik_prüfer_asb_erstellen(schöpfer, bis_text("a | bool = unwahr.\nb | bool = ¬unwahr."));
+    SEM_t* sem_asb = semantik_prüfer_semantik_ausführen(schöpfer, asb, false);
+    TEST_ANNAHME_IST_NICHT_NULL(sem_asb, "Semantik fehlgeschlagen");
+
+    SEM_symbol_t* sym_unwahr = spf_sem_zone_symbol_suchen(sem_asb->system, bis_text("unwahr"), true);
+    TEST_ANNAHME_IST_NICHT_NULL(sym_unwahr, "Schlüsselwort 'unwahr' muss in der System-Zone existieren");
+
+    SEM_symbol_t* sym_a = spf_sem_zone_symbol_suchen(sem_asb->global, bis_text("a"), true);
+    TEST_ANNAHME_IST_NICHT_NULL(sym_a, "Variable 'a' nicht gefunden");
+
+    return prüfung_ergebnis_erfolg();
+}
+
+Prüfung_Ergebnis
+semantik_prüfer_diagnostik_ungültiger_ausdruck_und_löschen_prüfen(SPF_schöpfer_t* schöpfer, Semantik_Prüfer* prüfer)
+{
+    SPF_diagnostik_t* diag = spf_diagnostik(schöpfer->pspeicher);
+    spf_diagnostik_melden_fehler_ungültiger_ausdruck(schöpfer->pspeicher, diag, spf_spanne(), NULL);
+
+    TEST_ANNAHME_GL_G32(1, bis_feld_anzahl(diag->meldungen), "Meldung wurde nicht gespeichert");
+    TEST_ANNAHME_GL_G32(1, spf_diagnostik_hat_meldung(*diag, SPF_FEHLER_KENNUNG_UNGÜLTIGER_AUSDRUCK), "Fehlerkennung nicht gefunden");
+
+    spf_diagnostik_meldungen_löschen(diag);
+    TEST_ANNAHME_GL_G32(0, bis_feld_anzahl(diag->meldungen), "Meldungen wurden nicht gelöscht");
+
+    return prüfung_ergebnis_erfolg();
+}
+
+Prüfung_Ergebnis
+semantik_prüfer_gemischtes_kompositum_kein_absturz_prüfen(SPF_schöpfer_t* schöpfer, Semantik_Prüfer* prüfer)
+{
+    BIS_text_t eingabe = bis_text("p = { /x = 1; 2 }.");
+    SPF_lexer_t* lexer = spf_lexer(schöpfer->pspeicher, bis_text("test"), eingabe);
+    BIS_Feld(SPF_glied_t*) glieder = spf_lexer_starten(schöpfer, lexer, 0);
+    SPF_syntax_t* syntax = spf_syntax(schöpfer, bis_text("test"), glieder);
+    SYN_asb_t* asb = spf_syn_starten(syntax, 0);
+
+    TEST_ANNAHME_IST_NICHT_NULL(asb, "ASB darf bei gemischtem Kompositum nicht NULL sein");
+    TEST_ANNAHME_GL_G32(1, spf_diagnostik_hat_meldung(syntax->diagnostik, SPF_FEHLER_KENNUNG_ALLE_BENAMT), "Erwartete ALLE_BENAMT Diagnose fehlt");
 
     return prüfung_ergebnis_erfolg();
 }

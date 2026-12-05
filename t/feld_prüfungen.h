@@ -33,6 +33,8 @@ Prüfung_Ergebnis feld_prüfer_zgr_element_hinzufügen_prüfen(BIS_speicher_t* s
 Prüfung_Ergebnis feld_prüfer_g32_element_am_anfang_hinzufügen_prüfen(BIS_speicher_t* speicher, Feld_Prüfer* prüfer);
 Prüfung_Ergebnis feld_prüfer_zgr_element_am_anfang_hinzufügen_prüfen(BIS_speicher_t* speicher, Feld_Prüfer* prüfer);
 Prüfung_Ergebnis feld_prüfer_g32_am_anfang_block_überlauf_prüfen(BIS_speicher_t* speicher, Feld_Prüfer* prüfer);
+Prüfung_Ergebnis feld_prüfer_mehrblock_zugriff_prüfen(BIS_speicher_t* speicher, Feld_Prüfer* prüfer);
+Prüfung_Ergebnis feld_prüfer_leeren_prüfen(BIS_speicher_t* speicher, Feld_Prüfer* prüfer);
 
 void feld_prüfer_alle_prüfungen_ausführen(BIS_speicher_t* speicher, Feld_Prüfer* prüfer, FILE* ausgabe);
 

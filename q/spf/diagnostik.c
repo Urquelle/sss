@@ -73,7 +73,7 @@ spf_diagnostik_melden_fehler_ungültiger_ausdruck(BIS_speicher_t* speicher,
     SPF_diagnostik_t* diagnostik, SPF_spanne_t spanne, struct SYN_knoten_t* ausdruck)
 {
     SPF_fehler_t* fehler = spf_fehler(speicher, bis_text("ungültiger ausdruck"), SPF_FEHLER_KENNUNG_UNGÜLTIGER_AUSDRUCK);
-    bis_feld_zgr_hinzufügen(speicher, &diagnostik->meldungen, fehler);
+    spf_diagnostik_melden_fehler(speicher, diagnostik, spanne, fehler);
 }
 
 void
@@ -274,16 +274,36 @@ spf_diagnostik_meldungen_löschen(SPF_diagnostik_t *diagnostik)
 void
 spf_diagnostik_meldung_ausgeben(SPF_meldung_t m, FILE *ausgabe)
 {
-    spf_diagnostik_datei_verknüpfung_ausgeben(m.spanne.von.quelldatei.daten, m.spanne.von.versatz, ausgabe);
-    fprintf(ausgabe, " fehler: %s\n\t", m.fehler->text.daten);
-    spf_spanne_ausgeben(m.spanne, ausgabe);
+    if (m.spanne.von.quelldatei.daten != NULL)
+    {
+        spf_diagnostik_datei_verknüpfung_ausgeben(m.spanne.von.quelldatei.daten, m.spanne.von.versatz, ausgabe);
+    }
+    const char* text = (m.fehler != NULL && m.fehler->text.daten != NULL)
+        ? m.fehler->text.daten
+        : "unbekannter fehler";
+    fprintf(ausgabe, " fehler: %s\n", text);
+    if (!spf_spanne_ist_leer(m.spanne))
+    {
+        fprintf(ausgabe, "\t");
+        spf_spanne_ausgeben(m.spanne, ausgabe);
+        fprintf(ausgabe, "\n");
+    }
 }
 
 void
 spf_diagnostik_datei_verknüpfung_ausgeben(char* dateiname, g32 versatz, FILE *ausgabe)
 {
+    if (dateiname == NULL)
+    {
+        return;
+    }
+
     char pfad[1024];
-    _fullpath(pfad, dateiname, sizeof(pfad));
+    if (_fullpath(pfad, dateiname, sizeof(pfad)) == NULL)
+    {
+        fprintf(ausgabe, "%s", dateiname);
+        return;
+    }
 
     // Konvertiere Backslashes zu Forward Slashes
     for (char* p = pfad; *p; p++)

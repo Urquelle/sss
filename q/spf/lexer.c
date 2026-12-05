@@ -35,6 +35,7 @@ spf_lexer(BIS_speicher_t* speicher, BIS_text_t quelle, BIS_text_t inhalt)
     erg->index = 0;
     erg->quelle = quelle;
     erg->inhalt = inhalt;
+    erg->diagnostik.meldungen = bis_feld_zgr(speicher, sizeof(SPF_meldung_t));
 
     return erg;
 }
@@ -204,7 +205,7 @@ spf_lexer_glied_einlesen(BIS_speicher_t* speicher, SPF_lexer_t* lexer, BIS_feld_
 
     else if (z.codepunkt == L'≠')
     {
-        // sollen wir das als ungleich verwenden? kann man aber nicht so einfach eingeben!
+        spf_lexer_einfaches_glied_einlesen(speicher, lexer, glieder, SPF_GLIED_ILLEGAL, anfang);
     }
 
     // INFO: text
@@ -573,11 +574,15 @@ spf_lexer_text_einlesen(BIS_speicher_t* speicher, SPF_lexer_t* lexer, BIS_Feld(S
     anfang = z; // INFO: um das initiale » nicht in der länge mitzuzählen
     SPF_zeichen_t ende = z;
 
-    while (z.codepunkt != abschluss)
+    while (z.codepunkt != abschluss && z.codepunkt != '\0')
     {
         if (z.codepunkt == '\\')
         {
             z = spf_lexer_weiter(lexer, 1);
+            if (z.codepunkt == '\0')
+            {
+                break;
+            }
         }
 
         ende = z;
@@ -699,6 +704,7 @@ spf_lexer_zahl_einlesen(BIS_speicher_t* speicher, SPF_lexer_t* lexer, BIS_Feld(S
         {
             if (z.codepunkt == '_')
             {
+                z = spf_lexer_weiter(lexer, 1);
                 continue;
             }
 

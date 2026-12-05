@@ -19,6 +19,7 @@ spf_syntax(SPF_schöpfer_t* schöpfer, BIS_text_t quelle, BIS_Feld(SPF_glied_t*)
     erg->schöpfer = schöpfer;
     erg->quelle = quelle;
     erg->glied_index = 0;
+    erg->diagnostik.meldungen = bis_feld_zgr(schöpfer->pspeicher, sizeof(SPF_meldung_t));
 
     return erg;
 }
@@ -48,7 +49,15 @@ spf_syn_starten(SPF_syntax_t* syntax, g32 index)
             break;
         }
 
+        g32 vorher_index = syntax->glied_index;
         SYN_knoten_t* knoten = spf_syn_anweisung_einlesen(schöpfer->pspeicher, syntax);
+        if (syntax->glied_index == vorher_index)
+        {
+            spf_diagnostik_melden_fehler_unbekannte_anweisung(
+                schöpfer->pspeicher, &syntax->diagnostik, spf_syn_glied(syntax, 0)->spanne, knoten);
+            spf_syn_weiter(syntax, 1);
+            continue;
+        }
         if (knoten->art == AST_KNOTEN_ANWEISUNG_LADE)
         {
             SYN_anweisung_t* anweisung = knoten->anweisung;
@@ -57,7 +66,8 @@ spf_syn_starten(SPF_syntax_t* syntax, g32 index)
             BIS_datei_t datei;
             if (!schöpfer->bs.DateiEinlesen(dateiname, &datei))
             {
-                spf_diagnostik_melden_fehler_datei_einlesen(schöpfer->fspeicher, &syntax->diagnostik, dateiname);
+                spf_diagnostik_melden_fehler_datei_einlesen(schöpfer->pspeicher, &syntax->diagnostik, dateiname);
+                continue;
             }
 
             SPF_lexer_t* lexer = spf_lexer(schöpfer->pspeicher, dateiname, datei.inhalt);
@@ -310,18 +320,28 @@ spf_syn_block_anweisung_einlesen(BIS_speicher_t* speicher, SPF_syntax_t* syntax)
     SPF_glied_t* klammer_auf = spf_syn_erwarte(syntax, SPF_GLIED_GKLAMMER_AUF);
 
     BIS_Feld(SYN_knoten_t) anweisungen = bis_feld_zgr(speicher, sizeof(SYN_knoten_t));
-    while (!spf_syn_ist(syntax, SPF_GLIED_GKLAMMER_ZU, 0))
+    while (!spf_syn_ist(syntax, SPF_GLIED_GKLAMMER_ZU, 0) && !spf_syn_dateiende(syntax))
     {
+        g32 vorher_index = syntax->glied_index;
         SYN_knoten_t* anweisung = spf_syn_anweisung_einlesen(speicher, syntax);
         spf_syn_passt(syntax, SPF_GLIED_PUNKT);
+        if (syntax->glied_index == vorher_index)
+        {
+            spf_diagnostik_melden_fehler_unbekannte_anweisung(
+                speicher, &syntax->diagnostik, spf_syn_glied(syntax, 0)->spanne, anweisung);
+            spf_syn_weiter(syntax, 1);
+            continue;
+        }
         bis_feld_zgr_hinzufügen(speicher, &anweisungen, anweisung);
     }
 
     SPF_glied_t* klammer_zu = spf_syn_erwarte(syntax, SPF_GLIED_GKLAMMER_ZU);
+    SPF_spanne_t anfang_spanne = klammer_auf != NULL ? klammer_auf->spanne : spf_spanne();
+    SPF_spanne_t ende_spanne = klammer_zu != NULL ? klammer_zu->spanne : spf_syn_glied(syntax, 0)->spanne;
 
     SYN_knoten_t* erg = syn_anweisung_block(
         speicher,
-        spf_spanne_bereich(klammer_auf->spanne, klammer_zu->spanne),
+        spf_spanne_bereich(anfang_spanne, ende_spanne),
         anweisungen);
 
     return erg;
@@ -447,6 +467,12 @@ spf_syn_weiche_anweisung_einlesen(BIS_speicher_t* speicher, SPF_syntax_t* syntax
     {
         for (;;)
         {
+            if (spf_syn_ist(syntax, SPF_GLIED_GKLAMMER_ZU, 0) || spf_syn_dateiende(syntax))
+            {
+                break;
+            }
+
+            g32 vorher_index = syntax->glied_index;
             SYN_knoten_t* muster_ausdruck = spf_syn_ausdruck_einlesen(speicher, syntax);
 
             spf_syn_erwarte(syntax, SPF_GLIED_FOLGERUNG);
@@ -461,6 +487,12 @@ spf_syn_weiche_anweisung_einlesen(BIS_speicher_t* speicher, SPF_syntax_t* syntax
 
             if (!spf_syn_passt(syntax, SPF_GLIED_PUNKT))
             {
+                break;
+            }
+
+            if (syntax->glied_index == vorher_index)
+            {
+                spf_syn_weiter(syntax, 1);
                 break;
             }
         }
@@ -1220,7 +1252,8 @@ spf_syn_basis_ausdruck_einlesen(BIS_speicher_t* speicher, SPF_syntax_t* syntax)
                 spf_diagnostik_melden_fehler_glied_erwartet(speicher, &syntax->diagnostik, spf_syn_glied(syntax, 0)->spanne, SPF_GLIED_RKLAMMER_ZU, spf_syn_glied(syntax, 0));
             }
 
-            SPF_spanne_t spanne = spf_spanne_bereich(klammer_auf->spanne, klammer_zu->spanne);
+            SPF_spanne_t ende_spanne = klammer_zu != NULL ? klammer_zu->spanne : spf_syn_glied(syntax, 0)->spanne;
+            SPF_spanne_t spanne = spf_spanne_bereich(klammer_auf->spanne, ende_spanne);
             SYN_knoten_t* erg = syn_ausdruck_klammer(
                 speicher,
                 spanne,
@@ -1238,8 +1271,9 @@ spf_syn_basis_ausdruck_einlesen(BIS_speicher_t* speicher, SPF_syntax_t* syntax)
             BIS_Feld(SYN_ausdruck_kompositum_eigenschaft_t*) eigenschaften = bis_feld_zgr(speicher, sizeof(SYN_ausdruck_kompositum_eigenschaft_t));
             if (!spf_syn_ist(syntax, SPF_GLIED_GKLAMMER_ZU, 0))
             {
-                while(!spf_syn_ist(syntax, SPF_GLIED_GKLAMMER_ZU, 0))
+                while (!spf_syn_ist(syntax, SPF_GLIED_GKLAMMER_ZU, 0) && !spf_syn_dateiende(syntax))
                 {
+                    g32 vorher_index = syntax->glied_index;
                     if (spf_syn_passt(syntax, SPF_GLIED_PISA))
                     {
                         ist_benamt = true;
@@ -1248,21 +1282,30 @@ spf_syn_basis_ausdruck_einlesen(BIS_speicher_t* speicher, SPF_syntax_t* syntax)
                         spf_syn_erwarte(syntax, SPF_GLIED_ZUWEISUNG);
 
                         SYN_knoten_t* ausdruck = spf_syn_ausdruck_einlesen(speicher, syntax);
-                        SPF_spanne_t spanne = spf_spanne_bereich(a->spanne, ausdruck->spanne);
-                        SYN_ausdruck_kompositum_eigenschaft_t* eigenschaft = syn_ausdruck_kompositum_eigenschaft(
-                            speicher,
-                            spanne,
-                            a->ausdruck->bezeichner.wert,
-                            ausdruck,
-                            ist_benamt);
+                        if (a->art == AST_KNOTEN_AUSDRUCK_BEZEICHNER)
+                        {
+                            SPF_spanne_t spanne = spf_spanne_bereich(a->spanne, ausdruck->spanne);
+                            SYN_ausdruck_kompositum_eigenschaft_t* eigenschaft = syn_ausdruck_kompositum_eigenschaft(
+                                speicher,
+                                spanne,
+                                a->ausdruck->bezeichner.wert,
+                                ausdruck,
+                                ist_benamt);
 
-                        bis_feld_zgr_hinzufügen(speicher, &eigenschaften, eigenschaft);
+                            bis_feld_zgr_hinzufügen(speicher, &eigenschaften, eigenschaft);
+                        }
+                        else
+                        {
+                            spf_diagnostik_melden_fehler_bezeichner_erwartet(
+                                speicher, &syntax->diagnostik, a->spanne);
+                        }
                     }
                     else
                     {
                         if (ist_benamt)
                         {
-                            Annahme(!"bereits benamten ausdruck, können keine unbenamten eigenschaften hinzugefügt werden");
+                            spf_diagnostik_melden_fehler_alle_benamt(
+                                speicher, &syntax->diagnostik, spf_syn_glied(syntax, 0)->spanne);
                         }
 
                         SYN_knoten_t* ausdruck = spf_syn_ausdruck_einlesen(speicher, syntax);
@@ -1283,6 +1326,12 @@ spf_syn_basis_ausdruck_einlesen(BIS_speicher_t* speicher, SPF_syntax_t* syntax)
                     {
                         break;
                     }
+
+                    if (syntax->glied_index == vorher_index)
+                    {
+                        spf_syn_weiter(syntax, 1);
+                        break;
+                    }
                 }
             }
 
@@ -1299,7 +1348,8 @@ spf_syn_basis_ausdruck_einlesen(BIS_speicher_t* speicher, SPF_syntax_t* syntax)
                 spezifizierung = syn_spezifizierung_ungültig(speicher, spf_syn_glied(syntax, 0)->spanne);
             }
 
-            SPF_spanne_t spanne = spf_spanne_bereich(klammer_auf->spanne, klammer_zu->spanne);
+            SPF_spanne_t ende_spanne = klammer_zu != NULL ? klammer_zu->spanne : spf_syn_glied(syntax, 0)->spanne;
+            SPF_spanne_t spanne = spf_spanne_bereich(klammer_auf->spanne, ende_spanne);
             SYN_knoten_t* erg = syn_ausdruck_kompositum(
                 speicher,
                 spanne,
@@ -1507,7 +1557,6 @@ spf_syn_glied_zu_binär_op(SPF_glied_t* glied)
         case SPF_GLIED_DREIECK_LINKS:  return AST_AUSDRUCK_BINÄR_BIT_VERSATZ_LINKS;
 
         default:
-            assert(!"unbekannter op");
             return AST_AUSDRUCK_BINÄR_UNBEKANNT;
     }
 }
@@ -1518,11 +1567,10 @@ spf_syn_glied_zu_unär_op(SPF_glied_t* glied)
     switch (glied->art)
     {
         case SPF_GLIED_MINUS:          return AST_AUSDRUCK_UNÄR_MINUS;
-        case SPF_GLIED_AUSRUFEZEICHEN: return AST_AUSDRUCK_UNÄR_NEGIERUNG;
+        case SPF_GLIED_NEGATION:       return AST_AUSDRUCK_UNÄR_NEGIERUNG;
         case SPF_GLIED_TILDE:          return AST_AUSDRUCK_UNÄR_INVERTIERUNG;
 
         default:
-            assert(!"unbekannter op");
             return AST_AUSDRUCK_UNÄR_UNBEKANNT;
     }
 }

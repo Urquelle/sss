@@ -1,45 +1,41 @@
 #include "bis/feld.h"
 #include "bis/speicher.h"
 
-#include <memory.h>
-#include <assert.h>
+#include <string.h>
 
 BIS_feld_block_t*
 bis_feld_block(BIS_speicher_t* speicher, g32 element_größe)
 {
+    if (speicher == NULL || element_größe <= 0)
+    {
+        return NULL;
+    }
+
     BIS_feld_block_t* erg = speicher->Anfordern(speicher, sizeof(BIS_feld_block_t));
+    if (erg == NULL)
+    {
+        return NULL;
+    }
 
     erg->element_größe = element_größe;
     erg->anzahl = 0;
     erg->max_anzahl = BIS_FELD_BLOCK_MAX_ANZAHL;
-    erg->daten = speicher->Anfordern(speicher, erg->element_größe*erg->max_anzahl);
+    erg->daten = speicher->Anfordern(speicher, (g64)erg->element_größe * (g64)erg->max_anzahl);
+    erg->vorgänger = NULL;
+    erg->nachfolger = NULL;
 
     return erg;
 }
 
-#if 0
-int lib_feld_add_int(LIB_feld* feld, int element)
-{
-    lib_feld_größe_anpassen_falls_notwendig(feld);
-
-    void* ziel = (int*)feld->daten + feld->anzahl_elemente*feld->element_gr;
-    memcpy(ziel, &element, feld->element_gr);
-    feld->anzahl_elemente += 1;
-
-    return *(int*)ziel;
-}
-#endif
 void*
 bis_feld_block_zgr_hinzufügen(BIS_speicher_t* speicher, BIS_feld_block_t* block, void* element)
 {
-    if (block->anzahl >= block->max_anzahl)
+    if (block == NULL || block->daten == NULL || block->anzahl >= block->max_anzahl)
     {
-        // INFO: sollte nicht vorkommen, da wir in bis_feld_hinzufügen bereits auf überlauf prüfen
-        // und bei bedarf neuen block anlegen.
-        assert(!"speicher überlauf");
+        return NULL;
     }
 
-    void* ziel = (g8*)block->daten + (block->anzahl * block->element_größe);
+    void* ziel = (g8*)block->daten + ((g64)block->anzahl * (g64)block->element_größe);
     bis_speicher_kopieren(ziel, element, block->element_größe);
     block->anzahl += 1;
 
@@ -49,28 +45,25 @@ bis_feld_block_zgr_hinzufügen(BIS_speicher_t* speicher, BIS_feld_block_t* block
 void
 bis_feld_block_g32_hinzufügen(BIS_speicher_t* speicher, BIS_feld_block_t* block, g32 element)
 {
-    if (block->anzahl >= block->max_anzahl)
+    if (block == NULL || block->daten == NULL || block->anzahl >= block->max_anzahl)
     {
-        // INFO: sollte nicht vorkommen, da wir in bis_feld_hinzufügen bereits auf überlauf prüfen
-        // und bei bedarf neuen block anlegen.
-        assert(!"speicher überlauf");
+        return;
     }
 
     void* ziel = (g32*)block->daten + block->anzahl;
     bis_speicher_kopieren(ziel, &element, block->element_größe);
-
     block->anzahl += 1;
 }
 
 BIS_feld_t
 bis_feld_zgr(BIS_speicher_t* speicher, g32 element_größe)
 {
-    BIS_feld_t erg = {};
+    BIS_feld_t erg = {0};
 
     erg.anzahl = 0;
-    erg.anzahl_blöcke = 1;
     erg.anfang = bis_feld_block(speicher, element_größe);
     erg.ende = erg.anfang;
+    erg.anzahl_blöcke = erg.anfang != NULL ? 1 : 0;
 
     return erg;
 }
@@ -78,12 +71,12 @@ bis_feld_zgr(BIS_speicher_t* speicher, g32 element_größe)
 BIS_feld_t
 bis_feld_g32(BIS_speicher_t* speicher)
 {
-    BIS_feld_t erg = {};
+    BIS_feld_t erg = {0};
 
     erg.anzahl = 0;
-    erg.anzahl_blöcke = 1;
-    erg.anfang = bis_feld_block(speicher, sizeof(g32));
+    erg.anfang = bis_feld_block(speicher, (g32)sizeof(g32));
     erg.ende = erg.anfang;
+    erg.anzahl_blöcke = erg.anfang != NULL ? 1 : 0;
 
     return erg;
 }
@@ -91,17 +84,32 @@ bis_feld_g32(BIS_speicher_t* speicher)
 void*
 bis_feld_zgr_am_anfang_hinzufügen(BIS_speicher_t* speicher, BIS_feld_t* feld, void* element)
 {
+    if (feld == NULL || feld->anfang == NULL)
+    {
+        return NULL;
+    }
+
     BIS_feld_block_t* block = feld->anfang;
     if (block->anzahl >= block->max_anzahl)
     {
         block = bis_feld_block(speicher, block->element_größe);
+        if (block == NULL)
+        {
+            return NULL;
+        }
         block->nachfolger = feld->anfang;
         feld->anfang->vorgänger = block;
         feld->anfang = block;
         feld->anzahl_blöcke += 1;
     }
 
-    memmove((g8*)block->daten + block->element_größe, block->daten, block->anzahl * block->element_größe);
+    if (block->anzahl > 0)
+    {
+        memmove(
+            (g8*)block->daten + block->element_größe,
+            block->daten,
+            (size_t)block->anzahl * (size_t)block->element_größe);
+    }
     bis_speicher_kopieren(block->daten, element, block->element_größe);
     block->anzahl += 1;
     feld->anzahl += 1;
@@ -112,16 +120,39 @@ bis_feld_zgr_am_anfang_hinzufügen(BIS_speicher_t* speicher, BIS_feld_t* feld, v
 void*
 bis_feld_zgr_hinzufügen(BIS_speicher_t* speicher, BIS_feld_t* feld, void* element)
 {
+    if (feld == NULL || feld->ende == NULL)
+    {
+        return NULL;
+    }
+
     BIS_feld_block_t* block = bis_feld_anpassen_falls_nötig(speicher, feld);
+    if (block == NULL)
+    {
+        return NULL;
+    }
+
     void* erg = bis_feld_block_zgr_hinzufügen(speicher, block, element);
-    feld->anzahl += 1;
+    if (erg != NULL)
+    {
+        feld->anzahl += 1;
+    }
     return erg;
 }
 
 void
 bis_feld_g32_hinzufügen(BIS_speicher_t* speicher, BIS_feld_t* feld, g32 element)
 {
-    BIS_feld_block_t* block = feld->ende;
+    if (feld == NULL || feld->ende == NULL)
+    {
+        return;
+    }
+
+    BIS_feld_block_t* block = bis_feld_anpassen_falls_nötig(speicher, feld);
+    if (block == NULL)
+    {
+        return;
+    }
+
     bis_feld_block_g32_hinzufügen(speicher, block, element);
     feld->anzahl += 1;
 }
@@ -129,14 +160,31 @@ bis_feld_g32_hinzufügen(BIS_speicher_t* speicher, BIS_feld_t* feld, g32 element
 BIS_feld_block_t*
 bis_feld_anpassen_falls_nötig(BIS_speicher_t* speicher, BIS_feld_t* feld)
 {
+    if (feld == NULL || feld->ende == NULL)
+    {
+        return NULL;
+    }
+
     BIS_feld_block_t* block = feld->ende;
     if (block->anzahl >= block->max_anzahl)
     {
-        block = bis_feld_block(speicher, block->element_größe);
-        block->vorgänger = feld->ende;
-        feld->ende->nachfolger = block;
-        feld->ende = block;
-        feld->anzahl_blöcke += 1;
+        if (block->nachfolger != NULL)
+        {
+            block = block->nachfolger;
+            feld->ende = block;
+        }
+        else
+        {
+            block = bis_feld_block(speicher, block->element_größe);
+            if (block == NULL)
+            {
+                return NULL;
+            }
+            block->vorgänger = feld->ende;
+            feld->ende->nachfolger = block;
+            feld->ende = block;
+            feld->anzahl_blöcke += 1;
+        }
     }
 
     return block;
@@ -145,54 +193,63 @@ bis_feld_anpassen_falls_nötig(BIS_speicher_t* speicher, BIS_feld_t* feld)
 void*
 bis_feld_zgr_element(BIS_feld_t feld, g32 index)
 {
-    g32 block_index = (g32)((index+feld.ende->max_anzahl-1) / feld.ende->max_anzahl);
-    BIS_feld_block_t* block = feld.anfang;
-
-    for (g32 i = 1; i < block_index; ++i)
+    if (index < 0 || index >= feld.anzahl || feld.anfang == NULL)
     {
-        block = block->nachfolger;
-        if (block == NULL)
-        {
-            return NULL;
-        }
+        return NULL;
     }
 
-    void *erg = (g8*) block->daten + index*block->element_größe;
+    BIS_feld_block_t* block = feld.anfang;
+    g32 rest_index = index;
 
-    return erg;
+    while (block != NULL && rest_index >= block->anzahl)
+    {
+        rest_index -= block->anzahl;
+        block = block->nachfolger;
+    }
+
+    if (block == NULL || block->daten == NULL)
+    {
+        return NULL;
+    }
+
+    return (g8*)block->daten + ((g64)rest_index * (g64)block->element_größe);
 }
 
 g32
 bis_feld_g32_element(BIS_feld_t feld, g32 index)
 {
-    g32 block_index = (g32)((index+feld.ende->max_anzahl-1) / feld.ende->max_anzahl);
-    BIS_feld_block_t* block = feld.anfang;
-
-    for (g32 i = 1; i < block_index; ++i)
+    void* element = bis_feld_zgr_element(feld, index);
+    if (element == NULL)
     {
-        block = block->nachfolger;
-        if (block == NULL)
-        {
-            return 0;
-        }
+        return 0;
     }
 
-    g32 erg = *((g32*)block->daten + index);
-
-    return erg;
+    return *((g32*)element);
 }
 
 g32
 bis_feld_anzahl(BIS_feld_t feld)
 {
-    g32 erg = feld.anzahl;
-
-    return erg;
+    return feld.anzahl;
 }
 
 void
 bis_feld_leeren(BIS_feld_t* feld)
 {
+    if (feld == NULL)
+    {
+        return;
+    }
+
+    BIS_feld_block_t* block = feld->anfang;
+    while (block != NULL)
+    {
+        block->anzahl = 0;
+        block = block->nachfolger;
+    }
+
+    feld->anzahl = 0;
+    feld->ende = feld->anfang;
 }
 
 void

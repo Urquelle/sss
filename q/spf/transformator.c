@@ -97,7 +97,7 @@ ir_transformator(BIS_speicher_t* speicher)
     IR_transformator_t* erg = speicher->Anfordern(speicher, sizeof(IR_transformator_t));
     erg->speicher = speicher;
     erg->index = 0;
-    erg->ir_anweisungen = bis_feld_zgr(speicher, sizeof(IR_knoten_t));
+    erg->ir_anweisungen = bis_feld_zgr(speicher, sizeof(IR_knoten_t*));
     erg->aktuelle_routine = NULL;
     return erg;
 }

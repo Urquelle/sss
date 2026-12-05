@@ -1,23 +1,82 @@
-rem * Skript für die Microsoft Entwicklerkonsole, angepasst für Clang *
-
 @echo off
+setlocal enabledelayedexpansion
 
-set PN=sss
-set PP=C:\Entwicklung\c\%PN%
-set E=%PP%\e
+rem * Build-Skript für SSS (C17 mit Clang, x64) *
+rem * Nutzung: s\c.bat [asan] [ohne-tests] *
 
-set CC=clang.exe
+for %%I in ("%~dp0..") do set "PP=%%~fI"
+set "E=%PP%\e"
+set "CC=clang.exe"
 
-set CCFLAGS=-O0 -fexec-charset=utf-8 -DSSS_SYNTAX_ANALYSE -D_CRT_SECURE_NO_WARNINGS -std=c17 -fno-exceptions -fno-rtti -g -Werror -Wall -Wextra -Wno-microsoft-enum-forward-reference -Wno-unused-parameter -Wno-unused-variable -Wno-missing-field-initializers -Wno-constant-logical-operand -Wno-switch -Wno-sign-compare -Wno-pointer-to-int-cast -Wno-unused-but-set-variable -Wno-logical-op-parentheses -FC -I%PP%/q -I%PP%/t
-set LDFLAGS=
+set "USE_ASAN=0"
+set "RUN_TESTS=1"
+for %%A in (%*) do (
+    if /I "%%A"=="asan" set "USE_ASAN=1"
+    if /I "%%A"=="ohne-tests" set "RUN_TESTS=0"
+)
 
-rmdir /Q /S %E%
-mkdir %E%
-pushd %E%
+if not defined INCLUDE (
+    set "VSWHERE=%ProgramFiles(x86)%\Microsoft Visual Studio\Installer\vswhere.exe"
+    if exist "!VSWHERE!" (
+        for /f "usebackq tokens=*" %%I in (`"!VSWHERE!" -latest -prerelease -products * -requires Microsoft.VisualStudio.Component.VC.Tools.x86.x64 -property installationPath 2^>nul`) do (
+            set "VSINSTALL=%%I"
+        )
+    )
+    if not defined VSINSTALL (
+        for %%R in ("%ProgramFiles%\Microsoft Visual Studio" "%ProgramFiles(x86)%\Microsoft Visual Studio") do (
+            if exist "%%~R" (
+                for /d %%V in ("%%~R\*") do (
+                    for /d %%E in ("%%~V\*") do (
+                        if exist "%%~E\VC\Auxiliary\Build\vcvars64.bat" set "VSINSTALL=%%~E"
+                    )
+                )
+            )
+        )
+    )
+    if defined VSINSTALL (
+        call "!VSINSTALL!\VC\Auxiliary\Build\vcvars64.bat" >nul 2>&1
+    )
+)
 
-cls
+set "SANFLAGS="
+if "%USE_ASAN%"=="1" (
+    set "SANFLAGS=-fsanitize=address,undefined"
+)
 
-%CC% %CCFLAGS% %PP%\b\sss.c -o sss.exe %LDFLAGS%
-%CC% %CCFLAGS% %PP%\t\qs.c -o qs.exe %LDFLAGS%
+set "CCFLAGS=-O0 -fexec-charset=utf-8 -DSSS_SYNTAX_ANALYSE -D_CRT_SECURE_NO_WARNINGS -std=c17 -g %SANFLAGS% -Werror -Wall -Wextra -Wno-microsoft-enum-forward-reference -Wno-unused-parameter -Wno-unused-variable -Wno-missing-field-initializers -Wno-constant-logical-operand -Wno-switch -Wno-sign-compare -Wno-unused-but-set-variable -I"%PP%\q" -I"%PP%\t""
 
-popd
+if exist "%E%" rmdir /Q /S "%E%"
+mkdir "%E%"
+
+if "%USE_ASAN%"=="1" (
+    for /f "usebackq tokens=*" %%D in (`"%CC%" -print-resource-dir 2^>nul`) do (
+        if exist "%%D\lib\windows\clang_rt.asan_dynamic-x86_64.dll" (
+            copy /Y "%%D\lib\windows\clang_rt.asan_dynamic-x86_64.dll" "%E%\" >nul
+        )
+    )
+)
+
+echo [SSS] Erstelle sss.exe (C17 / Clang)...
+"%CC%" %CCFLAGS% "%PP%\b\sss.c" -o "%E%\sss.exe"
+if !errorlevel! neq 0 (
+    echo [SSS] Fehler beim Erstellen von sss.exe.
+    exit /b 1
+)
+
+echo [SSS] Erstelle qs.exe (C17 / Clang)...
+"%CC%" %CCFLAGS% "%PP%\t\qs.c" -o "%E%\qs.exe"
+if !errorlevel! neq 0 (
+    echo [SSS] Fehler beim Erstellen von qs.exe.
+    exit /b 1
+)
+
+if "%RUN_TESTS%"=="1" (
+    echo [SSS] Fuehre Testsuite aus...
+    "%E%\qs.exe"
+    if !errorlevel! neq 0 (
+        echo [SSS] Testsuite fehlgeschlagen.
+        exit /b 1
+    )
+)
+
+exit /b 0

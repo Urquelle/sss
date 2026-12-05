@@ -4,6 +4,7 @@
 #include "bis/speicher.h"
 #include "bis/bs.h"
 #include "bis/kette.h"
+#include "bis/intern.h"
 #include "spf/ereignis.h"
 
 typedef struct SPF_schöpfer_t SPF_schöpfer_t;
@@ -14,6 +15,9 @@ struct SPF_schöpfer_t
     BIS_speicher_t* fspeicher; // INFO: flüchtig
     BIS_betriebssystem_t bs;
     BIS_kette_t empfänger;
+    BIS_intern_t* intern;
+    g64 nächste_glied_id;
+    g64 nächste_knoten_id;
 };
 
 SPF_schöpfer_t spf_schöpfer(BIS_speicher_t* pspeicher, BIS_speicher_t* fspeicher, BIS_betriebssystem_t bs);

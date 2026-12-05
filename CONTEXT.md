@@ -1,6 +1,6 @@
 # SSS
 
-SSS ist eine Programmiersprache mit deutscher Syntax. Der Ersteller (Compiler) wird in C99 mit TCC/MSVC/Clang erstellt und kann als Bibliothek oder Language-Server eingesetzt werden.
+SSS ist eine Programmiersprache mit deutscher Syntax und Fokus auf Eindeutigkeit und KI-Freundlichkeit. Der Ersteller wird in **C17 mit Clang** erstellt, unterstützt parallele Verarbeitung, Erstellungszeit-Ausführung (`#!`), ein austauschbares Backend (zuerst Bytecode-VM) und kann als Bibliothek oder Language-Server eingesetzt werden.
 
 ## Sprache
 
@@ -18,12 +18,15 @@ _Avoid_: main
 
 **wahr** / **unwahr** / **nichts**:
 Sprachschlüsselwörter mit festen Werten. `wahr`/`unwahr` sind Bool-Werte, `nichts` ist der einzige Wert vom Typ EINHEIT.
-_Avoid_: true, false, null, void
+_Avoid_: true, false, falsch, null, void
 
 ## Sprachdesign-Prinzipien
 
 **Satzzeichen-Logik**:
-Das Komma ist ausschließlich Dezimaltrennzeichen (nicht Argumenttrennzeichen). Der Punkt schließt Anweisungen ab (nicht Eigenschaftszugriff). Das Semikolon trennt Argumente (nicht Anweisungen). Der Schrägstrich greift auf Eigenschaften zu (nicht Pfad). Der Doppelpunkt ist Division (nicht Typtrennzeichen). Der Balken trennt Deklarationen (nicht Oder-Operator). Das logische Oder ist `∨` (nicht `|`), das logische Und ist `∧` (nicht `&`).
+Das Komma ist Dezimaltrennzeichen (`3,14`) und trennt Namen in Mehrfach-Deklarationen (`x, y | g32.`), aber keine Aufrufargumente. Der Punkt schließt Anweisungen ab (nicht Eigenschaftszugriff). Das Semikolon trennt Argumente, Parameter und Kompositum-Felder (nicht Anweisungen). Der Schrägstrich `/` greift auf Datenstrukturfelder zu (`vec/x`, `{ /x = 30,5 }`). Der Doppelpunkt `:` ist Division (nicht Typtrennzeichen). Der Balken `|` trennt Deklarationen (nicht Oder-Operator). Logische Operatoren sind `∨` (Oder), `∧` (Und) und `¬` (Nicht). Die `für`-Schleife wird von `:` entkoppelt (geplant: `für i | 0..10`).
+
+**KI-Freundlichkeit (Hybrides Design)**:
+Eindeutige, kontextfreie Grammatik ohne Sonderfälle; klar abgegrenzte Operatoren (`∧`, `∨`, `¬`, `->`, `=>`, `|`, `||`, `..`, `/`) kombiniert mit einem kleinen, konsistenten Kernvokabular statt exotischer Piktogramme.
 
 ## Typsystem
 
@@ -62,8 +65,8 @@ Aufzählungstyp mit diskriminierten Varianten (Summentyp/ADT).
 _Avoid_: enum, union, Tagged Union
 
 **Kompositum**:
-Anonymes Strukturliteral, z.B. `{.x = 30,5}`.
-_Avoid_: Strukturliteral, struct literal
+Anonymes Strukturliteral mit `/` als Feldzugriff, z.B. `{ /x = 30,5; /y = 1,2 }`.
+_Avoid_: Strukturliteral, struct literal, `{ .x = ... }`
 
 ## Sprachkonstrukte
 
@@ -73,8 +76,9 @@ Bedingte Ausführung.
 **solange** / **für**:
 Schleifenkonstrukte.
 
-**raus** / **weiter** / **res**:
-Sprunganweisungen: `raus` = aktuelle Zone verlassen (break/return), `weiter` = nächste Schleifeniteration (continue), `res` = Rückgabewert einer Routine festlegen (return).
+**raus** / **weiter** / **ergo**:
+Sprunganweisungen: `raus` = aktuelle Zone verlassen (break), `weiter` = nächste Schleifeniteration (continue), `ergo` = Rückgabewert einer Routine festlegen (return).
+_Avoid_: res, return
 
 **weiche**:
 Musterabgleich (Pattern Matching) mit diskriminierten Varianten.
@@ -85,19 +89,19 @@ Ausgabe auf Standardausgabe.
 **final**:
 Anweisung die am Ende der aktuellen Zone ausgeführt wird (Deferred Execution, wie `defer` in Go/Rust).
 
-**#lade** / **#import**:
-Direktiven zum Einbinden externer Module.
+**#lade** / **#import** / **#!**:
+Direktiven zum Einbinden externer Module (`#lade`, `#import`) sowie zur Ausführung von Code zur Erstellungszeit (`#!`).
 
 ## Compiler-Architektur
 
 **BIS**:
-Basis-Modul. Enthält Speicher, Feld, Text, Kette, Paar, Stapel, Wert und die Betriebssystem-Abstraktion.
+Basis-Modul. Enthält Speicher (Arena), Feld, Text (UTF-8), Kette, Paar, Stapel, Wert und die Betriebssystem-Abstraktion (`bs_win32.c`).
 
-**BSS**:
-Betriebssystem-Modul. Plattformspezifische Implementierung (Win32: VirtualAlloc, Dateizugriff).
+**DST**:
+Dienste-Modul. Enthält Hilfsdienste wie die Kommandozeilen-Verarbeitung (`kmd`).
 
 **SPF**:
-Schöpfer-Modul. Enthält Lexer, Parser, Semantik-Analyse, IR-Generierung und IR-Ausführung.
+Schöpfer-Modul. Enthält Lexer, Parser, Semantik-Analyse, IR-Generierung, Bytecode-VM / Treiber und künftig austauschbare Backends.
 
 **Zone**:
 Lexikalischer Geltungsbereich (Scope) mit Elternzeiger.
@@ -116,10 +120,10 @@ _Avoid_: Token
 Observer-Pattern für Compiler-Lebenszyklus-Events. Architekturelle Schnittstelle für zukünftige Tools (LSP).
 
 **Diagnose**:
-Strukturierte Fehlerbehandlung mit 37 Fehlercodes und Quelltext-Spans. Muss robust sein für Einsatz als Bibliothek und Language-Server.
+Strukturierte Fehlerbehandlung mit aktuell 28 Fehlercodes und Quelltext-Spans. Muss robust, deterministisch (bei Parallelisierung) und absturzfrei für Einsatz als Bibliothek und Language-Server sein.
 
 **Zwischendarstellung**:
-Bril-ähnliche 3-Adress-Code-Darstellung. Abkürzung: IR.
+Backend-agnostische Zwischendarstellung (aktuell Bril-ähnlicher 3-Adress-Code, Zielbild: typisierte SSA-IR mit austauschbarem Backend; erstes Backend: Bytecode-VM für Ausführung, REPL und `#!`). Abkürzung: IR.
 
 **REPL**:
 Interaktiver Modus des Erstellers (`-r` / `-repl`).

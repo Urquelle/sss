@@ -4,15 +4,16 @@ SSS verwendet eine einzigartige Satzzeichen-Logik die sich von allen gängigen P
 
 ## Die Entscheidung
 
-- **`,` (Komma)** ist ausschließlich Dezimaltrennzeichen. `3,14` — nicht `funktion(a, b)`.
+- **`,` (Komma)** ist Dezimaltrennzeichen (`3,14`) und trennt Bezeichner in Mehrfach-Deklarationen (`x, y | g32.`) — nicht Aufrufargumente (`funktion(a, b)`).
 - **`.` (Punkt)** schließt Anweisungen ab. `funktion().` — nicht `objekt.eigenschaft`.
-- **`;` (Semikolon)** trennt Argumente. `funktion(34; 56; 78).`
-- **`/` (Schrästrich)** greift auf Eigenschaften zu. `vektor2/x` — nicht `vektor2.x`.
-- **`:` (Doppelpunkt)** ist Division. `10 : 3` — nicht `a: Typ`.
-- **`|` (Balken)** trennt Deklarationen. `a | d32 = 10,5.` — nicht `a | b`.
+- **`;` (Semikolon)** trennt Argumente, Parameter und Kompositum-Felder. `funktion(34; 56; 78).` / `{ /x = 30,5; /y = 1,2 }`.
+- **`/` (Schrägstrich)** greift auf Datenstrukturfelder zu. `vektor2/x` und `{ /x = 30,5 }` — nicht `vektor2.x` oder `{ .x = 30,5 }`.
+- **`:` (Doppelpunkt)** ist Division. `10 : 3` — nicht `a: Typ` (auch `für i : 0..10` wird daher auf `für i | 0..10` umgestellt).
+- **`|` (Balken)** trennt Deklarationen/Bindungen. `a | d32 = 10,5.` — nicht `a | b`.
 - **`∨` (logisches Oder)** verknüpft boolesche Werte. `a ∨ b` — nicht `a | b`.
 - **`∧` (logisches Und)** verknüpft boolesche Werte. `a ∧ b` — nicht `a & b`.
-- **`¬` (logisches Nicht)** negiert boolesche Ausdrücke `¬(a ∨ b)` nicht `!(a ∨ b)`
+- **`¬` (logisches Nicht)** negiert boolesche Ausdrücke `¬(a ∨ b)` — nicht `!(a ∨ b)`.
+- **Schlüsselwörter:** `ergo` (Rückgabe, ersetzt `res`), `unwahr` (Bool-Falsch, ersetzt `falsch`). Hybrides Design mit kleinem, konsistentem Kernvokabular statt seltener Piktogramme für hohe KI-Freundlichkeit und Eindeutigkeit.
 
 ## Begründung
 

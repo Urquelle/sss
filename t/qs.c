@@ -1,5 +1,7 @@
 #include "bis/speicher.c"
 #include "bis/text.c"
+#include "bis/tabelle.c"
+#include "bis/intern.c"
 #include "bis/feld.c"
 #include "bis/kette.c"
 #include "bis/wert.c"
@@ -25,13 +27,14 @@
 #include "speicher_prüfungen.c"
 #include "text_prüfungen.c"
 #include "feld_prüfungen.c"
+#include "stapel_prüfungen.c"
 #include "lexer_prüfungen.c"
 #include "syntax_prüfungen.c"
 #include "semantik_prüfungen.c"
 
 #include <windows.h>
 
-int main()
+int main(void)
 {
     SetConsoleOutputCP(CP_UTF8);
 
@@ -51,6 +54,10 @@ int main()
     Feld_Prüfer fld_prüfer = feld_prüfer();
     feld_prüfer_alle_prüfungen_ausführen(&speicher, &fld_prüfer, stdout);
 
+    fprintf(stdout, "\n--- Stapel & Kette Prüfungen ---\n");
+    Stapel_Prüfer stp_prüfer = stapel_prüfer();
+    stapel_prüfer_alle_prüfungen_ausführen(&speicher, &stp_prüfer, stdout);
+
     fprintf(stdout, "\n--- Lexer Prüfungen ---\n");
     Lexer_Prüfer lex_prüfer = lexer_prüfer();
     lexer_prüfer_alle_prüfungen_ausführen(&schöpfer, &lex_prüfer, stdout);
@@ -59,12 +66,33 @@ int main()
     Syntax_Prüfer syn_prüfer = syntax_prüfer();
     syntax_prüfer_alle_prüfungen_ausführen(&schöpfer, &syn_prüfer, stdout);
 
-    fprintf(stderr, "\n--- Vor Semantik Prüfungen ---\n");
     fprintf(stdout, "\n--- Semantik Prüfungen ---\n");
-    fflush(stdout);
     Semantik_Prüfer sem_prüfer = semantik_prüfer();
-    fprintf(stderr, "--- Prüfer erstellt ---\n");
     semantik_prüfer_alle_prüfungen_ausführen(&schöpfer, &sem_prüfer, stdout);
 
-    return 0;
+    int gesamt_ausgeführt =
+        sp_prüfer.prüfungen_ausgeführt +
+        txt_prüfer.prüfungen_ausgeführt +
+        fld_prüfer.prüfungen_ausgeführt +
+        stp_prüfer.prüfungen_ausgeführt +
+        lex_prüfer.prüfungen_ausgeführt +
+        syn_prüfer.prüfungen_ausgeführt +
+        sem_prüfer.prüfungen_ausgeführt;
+
+    int gesamt_bestanden =
+        sp_prüfer.prüfungen_bestanden +
+        txt_prüfer.prüfungen_bestanden +
+        fld_prüfer.prüfungen_bestanden +
+        stp_prüfer.prüfungen_bestanden +
+        lex_prüfer.prüfungen_bestanden +
+        syn_prüfer.prüfungen_bestanden +
+        sem_prüfer.prüfungen_bestanden;
+
+    fprintf(stdout, "\n========================================\n");
+    fprintf(stdout, "Gesamtergebnis: %d/%d Prüfungen bestanden\n", gesamt_bestanden, gesamt_ausgeführt);
+    fprintf(stdout, "========================================\n");
+
+    bis_speicher_arena_zerstören(&speicher);
+
+    return gesamt_bestanden == gesamt_ausgeführt ? 0 : 1;
 }

@@ -71,23 +71,36 @@ spf_spanne_text_kopieren(BIS_speicher_t *speicher, SPF_spanne_t spanne)
 void
 spf_spanne_länge_berechnen(SPF_spanne_t *spanne)
 {
-    g32 länge = 0;
-    BIS_text_t anfang = spanne->von.utf8;
-
-    if (anfang.daten > spanne->bis.utf8.daten)
+    if (spanne == NULL)
     {
-        fprintf(stderr, "Ungültige Spanne: von > bis\n");
+        return;
+    }
+
+    if (spanne->von.utf8.daten == NULL || spanne->bis.utf8.daten == NULL)
+    {
         spanne->länge = 0;
         return;
     }
 
-    while (anfang.daten < spanne->bis.utf8.daten)
+    if (spanne->von.text.daten != NULL && spanne->von.text.daten == spanne->bis.text.daten)
     {
-        länge += 1;
-        anfang.daten += 1;
+        g32 von = spanne->von.versatz;
+        g32 bis = spanne->bis.versatz;
+
+        if (von < 0)
+        {
+            von = 0;
+        }
+        if (bis > (g32)spanne->von.text.größe)
+        {
+            bis = (g32)spanne->von.text.größe;
+        }
+
+        spanne->länge = bis > von ? (bis - von) : 0;
+        return;
     }
 
-    spanne->länge = länge;
+    spanne->länge = 0;
 }
 
 int
@@ -106,17 +119,8 @@ spf_spanne_ausgeben(SPF_spanne_t spanne, FILE *ausgabe)
         return;
     }
 
-    if (spanne.länge > 0)
+    if (spanne.länge > 0 && spanne.von.utf8.daten != NULL)
     {
-        BIS_text_t utf8 = spanne.von.utf8;
-
-        if (utf8.daten != NULL)
-        {
-            fprintf(ausgabe, "%d", spanne.länge);
-        }
-        else
-        {
-            /*ausgabe.setstate(std::ios_base::failbit);*/
-        }
+        fprintf(ausgabe, "%.*s", spanne.länge, spanne.von.utf8.daten);
     }
 }

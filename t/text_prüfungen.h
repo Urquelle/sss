@@ -21,6 +21,7 @@ void text_prüfer_alle_prüfungen_ausführen(BIS_speicher_t* speicher, Text_Prü
 
 Prüfung_Ergebnis text_prüfer_initialisierung_prüfen(BIS_speicher_t* speicher, Text_Prüfer* prüfer);
 Prüfung_Ergebnis text_prüfer_vergleich_prüfen(BIS_speicher_t* speicher, Text_Prüfer* prüfer);
+Prüfung_Ergebnis text_prüfer_utf8_vergleich_und_ungültig_prüfen(BIS_speicher_t* speicher, Text_Prüfer* prüfer);
 
 #endif
 

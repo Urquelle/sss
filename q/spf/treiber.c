@@ -26,7 +26,7 @@ static void variable_setzen(IR_treiber_t* treiber, BIS_text_t name, g32 wert)
     }
     else
     {
-        IR_treiber_variable_t v;
+        IR_treiber_variable_t v = {0};
         v.name = name;
         v.wert = wert;
         v.definiert = 1;

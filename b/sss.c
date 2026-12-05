@@ -5,6 +5,8 @@
 #include "bis/stapel.c"
 #include "bis/kette.c"
 #include "bis/text.c"
+#include "bis/tabelle.c"
+#include "bis/intern.c"
 #include "bis/wert.c"
 #include "bis/bs.c"
 #include "dst/kmd.c"
@@ -54,10 +56,9 @@ int main (int argc, char *argv[])
 
     dst_kmd_marke(&kmd, "r");
     dst_kmd_marke(&kmd, "repl");
-    dst_kmd_param(&kmd, "s", "ausführen");
-    dst_kmd_param(&kmd, "start", "ausführen");
+    dst_kmd_param(&kmd, "s", "Ausführen");
+    dst_kmd_param(&kmd, "start", "Ausführen");
 
-    w32 repl = false;
     if (!dst_kmd_einlesen(&kmd, argc, argv))
     {
         //
@@ -68,8 +69,17 @@ int main (int argc, char *argv[])
         while (!beenden)
         {
             fprintf(stdout, "\n>> ");
-            fgets(repl_inhalt + inhalt_versatz, INHALT_GRÖSSE, stdin);
-            inhalt_versatz = strlen(repl_inhalt) - 1;
+            if (inhalt_versatz + 1 >= INHALT_GRÖSSE)
+            {
+                fprintf(stderr, "Fehler: REPL-Puffer voll.\n");
+                break;
+            }
+            if (fgets(repl_inhalt + inhalt_versatz, (int)(INHALT_GRÖSSE - inhalt_versatz), stdin) == NULL)
+            {
+                break;
+            }
+            size_t gesamt_länge = strlen(repl_inhalt);
+            inhalt_versatz = gesamt_länge > 0 ? gesamt_länge - 1 : 0;
 
             SPF_lexer_t* lexer = spf_lexer(schöpfer.fspeicher, quelle, bis_text(repl_inhalt));
             BIS_Feld(SPF_glied_t*) glieder = spf_lexer_starten(&schöpfer, lexer, 0);
@@ -94,6 +104,7 @@ int main (int argc, char *argv[])
                 }
 
                 spf_diagnostik_meldungen_löschen(&syntax->diagnostik);
+                schöpfer.fspeicher->Zurücksetzen(schöpfer.fspeicher);
                 continue;
             }
 
@@ -113,15 +124,16 @@ int main (int argc, char *argv[])
     {
         if (dst_kmd_freie_werte_anzahl(&kmd) == 0)
         {
-            fprintf(stdout, "Fehler: es wurde keine Datei übergeben.\n");
-            exit(1);
+            fprintf(stderr, "Fehler: es wurde keine Datei übergeben.\n");
+            return 1;
         }
 
         BIS_text_t dateiname = bis_text(dst_kmd_freier_wert(&kmd, 0));
         BIS_datei_t datei;
         if (!schöpfer.bs.DateiEinlesen(dateiname, &datei))
         {
-            exit(1);
+            fprintf(stderr, "Fehler: Datei '%s' konnte nicht eingelesen werden.\n", dateiname.daten);
+            return 1;
         }
 
         SYN_asb_t* asb = NULL;
@@ -153,7 +165,6 @@ int main (int argc, char *argv[])
         }
 
         SEM_t* semantik = sem_neu(schöpfer.pspeicher, asb, system, global);
-        sem_system_zone_init(schöpfer.pspeicher, semantik->system);
         sem_starten(&schöpfer, semantik, true);
         anzahl_meldungen = bis_feld_anzahl(semantik->diagnostik->meldungen);
         if (anzahl_meldungen > 0)
@@ -165,7 +176,7 @@ int main (int argc, char *argv[])
             }
 
             spf_diagnostik_meldungen_löschen(semantik->diagnostik);
-            exit(1);
+            return 1;
         }
 
         IR_transformator_t* trans = ir_transformator(schöpfer.pspeicher);
@@ -173,7 +184,11 @@ int main (int argc, char *argv[])
         ir_transformator_starten(schöpfer.pspeicher, trans);
 
         FILE* ir_ausgabe = fopen("ir.txt", "w");
-        ir_ausgeben(trans->ir_anweisungen, ir_ausgabe);
+        if (ir_ausgabe != NULL)
+        {
+            ir_ausgeben(trans->ir_anweisungen, ir_ausgabe);
+            fclose(ir_ausgabe);
+        }
 
         fprintf(stdout, "\n--- Ausführung ---\n");
         IR_treiber_t* treiber = ir_treiber(schöpfer.pspeicher);
@@ -181,5 +196,7 @@ int main (int argc, char *argv[])
         fprintf(stdout, "\nErgebnis: %d\n", erg);
     }
 
+    bis_speicher_arena_zerstören(&fspeicher);
+    bis_speicher_arena_zerstören(&pspeicher);
     return 0;
 }

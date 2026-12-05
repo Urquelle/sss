@@ -3,7 +3,7 @@
 
 #include "bis/definitionen.h"
 
-#define MAX_PARAM_LAENGE 50
+#define MAX_PARAM_LAENGE 512
 #define MAX_PARAMS 20
 #define MAX_FREIE_WERTE 20
 
@@ -33,8 +33,8 @@ w32 dst_kmd_marke(DST_kmd_t* kmd, char* param_name);
 w32 dst_kmd_einlesen(DST_kmd_t* kmd, int argc, char* argv[]);
 char* dst_kmd_wert(DST_kmd_t* kmd, char* param_name);
 w32 dst_kmd_gesetzt(DST_kmd_t* kmd, char* param_name);
-char* dst_kmd_freier_wert(DST_kmd_t* kmd, int index);
-int dst_kmd_freie_werte_anzahl(DST_kmd_t *kmd);
+char* dst_kmd_freier_wert(DST_kmd_t* kmd, g32 index);
+g32 dst_kmd_freie_werte_anzahl(DST_kmd_t *kmd);
 void dst_kmd_freigeben(DST_kmd_t* kmd);
 
 #endif

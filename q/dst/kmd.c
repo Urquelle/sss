@@ -157,10 +157,6 @@ dst_kmd_gesetzt(DST_kmd_t *kmd, char* param_name)
     {
         if (strcmp(kmd->params[i].name, param_name) == 0)
         {
-            if (!kmd->params[i].ist_flag)
-            {
-                return false;  // Nur Flags können abgefragt werden
-            }
             return kmd->params[i].ist_gesetzt;
         }
     }
@@ -190,13 +186,14 @@ dst_kmd_freie_werte_anzahl(DST_kmd_t* kmd)
     return kmd->freie_werte_anzahl;
 }
 
-// Freigabe des Parsers
+// Zurücksetzen des Parsers (DST_kmd_t liegt typischerweise auf dem Stack/Arena)
 void
 dst_kmd_freigeben(DST_kmd_t* kmd)
 {
     if (kmd != NULL)
     {
-        free(kmd);
+        kmd->param_anzahl = 0;
+        kmd->freie_werte_anzahl = 0;
     }
 }
 

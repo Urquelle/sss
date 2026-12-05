@@ -48,7 +48,7 @@ Routine || (x| d32; y| g64; z| n16) -> bool
 ```sss
 Vektor || schablone
 {
-    x, y, z | r32.
+    x, y, z | d32.
 }
 
 Farbe || option
@@ -70,7 +70,14 @@ a < b    a <= b    a > b    a >= b    a == b    a != b.
 ## logik
 a ∨ b   ## logisches oder
 a ∧ b   ## logisches und
-!a      ## nicht
+¬a      ## logisches nicht
+
+## wahrheitswerte
+wahr    unwahr
+
+## eigenschaftszugriff & kompositum
+v/x
+v | Vektor = { /x = 1,0; /y = 2,0; /z = 3,0 }.
 
 ## dezimaltrennzeichen (komma)
 3,14
@@ -81,8 +88,14 @@ a ∧ b   ## logisches und
 Ausführen || (arg| []text) -> g32
 {
     ## anweisungen
-    res 1.
+    ergo 1.
 }
+```
+
+## Erstellen & Prüfen (C17 mit Clang)
+```bat
+s\c.bat          rem Baut sss.exe & qs.exe (x64, C17) und führt die Testsuite aus
+s\c.bat asan     rem Wie oben, zusätzlich mit AddressSanitizer & UBSan
 ```
 
 ## Zwischendarstellung (IR)
@@ -110,8 +123,7 @@ Die IR ist eine anweisungsbasierte 3-Adress-Code-Darstellung mit folgenden Opera
 
 ### IR-Ausführung (Treiber)
 
-Die Komponente `q/spf/treiber.c` (`IR_treiber_t`) führt die IR-Anweisungen direkt interpretierend aus.
-Sie findet die `main`-Routine, löst Markierungen (Label) auf und führt alle Anweisungen
-sequentiell aus. Unterstützt werden Verschachtelte Routineaufrufe, arithmetische/logische
-Operationen sowie bedingte und unbedingte Sprünge.
+Die Komponente `q/spf/treiber.c` (`IR_treiber_t`) führt die IR-Anweisungen aktuell direkt interpretierend aus.
+Sie findet die `Ausführen`-Routine, löst Markierungen (Label) auf und führt Anweisungen sequentiell aus.
+Zielarchitektur ist eine typisierte SSA-IR mit austauschbarer Backend-Schnittstelle: zuerst eine eigene Bytecode-VM (für Programmausführung, REPL und Erstellungszeit-Ausführung `#!`), danach eigene native Backends.
 

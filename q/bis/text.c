@@ -1,7 +1,9 @@
 #include "bis/text.h"
 
+#include <string.h>
+
 BIS_text_t
-bis_text(char *text)
+bis_text(char* text)
 {
     BIS_text_t erg = {0};
 
@@ -15,8 +17,7 @@ bis_text(char *text)
 g64
 bis_text_größe(BIS_text_t text)
 {
-    g64 erg = bis_text_char_größe(text.daten);
-    return erg;
+    return bis_text_char_größe(text.daten);
 }
 
 g64
@@ -50,9 +51,42 @@ bis_text_länge(BIS_text_t text)
         return erg;
     }
 
+    g64 byte_grenze = text.größe;
+    if (byte_grenze > 0)
+    {
+        g64 versatz = 0;
+        while (versatz < byte_grenze)
+        {
+            g32 größe = bis_text_utf8_zeichen_größe(z + versatz);
+            if (größe <= 0 || versatz + größe > byte_grenze)
+            {
+                größe = 1;
+            }
+            erg += 1;
+            versatz += größe;
+        }
+        return erg;
+    }
+
     while (*z)
     {
         g32 größe = bis_text_utf8_zeichen_größe(z);
+        if (größe <= 0)
+        {
+            größe = 1;
+        }
+        else
+        {
+            // Nicht über ein eingebettetes '\0' hinausspringen
+            for (g32 i = 1; i < größe; ++i)
+            {
+                if (z[i] == '\0')
+                {
+                    größe = i;
+                    break;
+                }
+            }
+        }
         erg += 1;
         z += größe;
     }
@@ -63,21 +97,26 @@ bis_text_länge(BIS_text_t text)
 g32
 bis_text_utf8_zeichen_größe(char* text)
 {
-    g8* bytes = (g8*)text;
+    if (text == NULL)
+    {
+        return 0;
+    }
 
-    if ((bytes[0] & 0x80) == 0)
+    n8 b0 = (n8)text[0];
+
+    if ((b0 & 0x80) == 0)
     {
         return 1;
     }
-    else if ((bytes[0] & 0xE0) == 0xC0)
+    else if ((b0 & 0xE0) == 0xC0)
     {
         return 2;
     }
-    else if ((bytes[0] & 0xF0) == 0xE0)
+    else if ((b0 & 0xF0) == 0xE0)
     {
         return 3;
     }
-    else if ((bytes[0] & 0xF8) == 0xF0)
+    else if ((b0 & 0xF8) == 0xF0)
     {
         return 4;
     }
@@ -88,34 +127,59 @@ bis_text_utf8_zeichen_größe(char* text)
 g32
 bis_text_utf8_dekodieren(BIS_text_t text, g8* daten)
 {
-    g8* bytes = (g8*)text.daten;
-    g32 codepoint = 0;
+    if (text.daten == NULL || text.größe <= 0)
+    {
+        if (daten != NULL)
+        {
+            *daten = 0;
+        }
+        return 0;
+    }
+
+    n8* bytes = (n8*)text.daten;
+    g32 codepoint = 0xFFFD;
+    g8 schritt = 1;
 
     if ((bytes[0] & 0x80) == 0)
     {
-        *daten = 1;
-        return bytes[0];
+        schritt = 1;
+        codepoint = bytes[0];
     }
-    else if ((bytes[0] & 0xE0) == 0xC0 && text.größe >= 2)
+    else if ((bytes[0] & 0xE0) == 0xC0 && text.größe >= 2 &&
+             (bytes[1] & 0xC0) == 0x80)
     {
-        *daten = 2;
-        codepoint = ((bytes[0] & 0x1F) << 6) | (bytes[1] & 0x3F);
+        g32 cp = ((g32)(bytes[0] & 0x1F) << 6) | (g32)(bytes[1] & 0x3F);
+        if (cp >= 0x80)
+        {
+            schritt = 2;
+            codepoint = cp;
+        }
     }
-    else if ((bytes[0] & 0xF0) == 0xE0 && text.größe >= 3)
+    else if ((bytes[0] & 0xF0) == 0xE0 && text.größe >= 3 &&
+             (bytes[1] & 0xC0) == 0x80 && (bytes[2] & 0xC0) == 0x80)
     {
-        *daten = 3;
-        codepoint = ((bytes[0] & 0x0F) << 12) | ((bytes[1] & 0x3F) << 6) | (bytes[2] & 0x3F);
+        g32 cp = ((g32)(bytes[0] & 0x0F) << 12) | ((g32)(bytes[1] & 0x3F) << 6) | (g32)(bytes[2] & 0x3F);
+        if (cp >= 0x800 && !(cp >= 0xD800 && cp <= 0xDFFF))
+        {
+            schritt = 3;
+            codepoint = cp;
+        }
     }
-    else if ((bytes[0] & 0xF8) == 0xF0 && text.größe >= 4)
+    else if ((bytes[0] & 0xF8) == 0xF0 && text.größe >= 4 &&
+             (bytes[1] & 0xC0) == 0x80 && (bytes[2] & 0xC0) == 0x80 && (bytes[3] & 0xC0) == 0x80)
     {
-        *daten = 4;
-        codepoint = ((bytes[0] & 0x07) << 18) | ((bytes[1] & 0x3F) << 12) |
-                    ((bytes[2] & 0x3F) << 6)  |  (bytes[3] & 0x3F);
+        g32 cp = ((g32)(bytes[0] & 0x07) << 18) | ((g32)(bytes[1] & 0x3F) << 12) |
+                 ((g32)(bytes[2] & 0x3F) << 6)  |  (g32)(bytes[3] & 0x3F);
+        if (cp >= 0x10000 && cp <= 0x10FFFF)
+        {
+            schritt = 4;
+            codepoint = cp;
+        }
     }
-    else
+
+    if (daten != NULL)
     {
-        *daten = 1;
-        return bytes[0];
+        *daten = schritt;
     }
 
     return codepoint;
@@ -124,9 +188,14 @@ bis_text_utf8_dekodieren(BIS_text_t text, g8* daten)
 w32
 bis_text_ist_gleich(BIS_text_t links, BIS_text_t rechts)
 {
-    if (links.länge != rechts.länge)
+    if (links.größe != rechts.größe)
     {
         return false;
+    }
+
+    if (links.größe == 0)
+    {
+        return true;
     }
 
     if (links.daten == NULL && rechts.daten == NULL)
@@ -139,19 +208,16 @@ bis_text_ist_gleich(BIS_text_t links, BIS_text_t rechts)
         return false;
     }
 
-    for (g64 position = 0; position < links.länge; position++)
-    {
-        if (links.daten[position] != rechts.daten[position])
-        {
-            return false;
-        }
-    }
-
-    return true;
+    return memcmp(links.daten, rechts.daten, (size_t)links.größe) == 0;
 }
 
 void
 bis_text_ausgeben(BIS_text_t text, FILE* ausgabe)
 {
+    if (text.daten == NULL || text.größe <= 0)
+    {
+        return;
+    }
+
     fprintf(ausgabe, "%.*s", (g32)text.größe, text.daten);
 }
