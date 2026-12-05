@@ -104,6 +104,7 @@ BIS_BETRIEBSSYSTEM_DATEI_EINLESEN(bis_betriebssystem_datei_einlesen)
     erg->inhalt.daten = inhalt;
     erg->inhalt.größe = erg->größe;
     erg->inhalt.länge = bis_text_länge(erg->inhalt);
+    erg->ist_besitzer = true;
 
     return true;
 }

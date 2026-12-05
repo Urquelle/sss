@@ -21,6 +21,7 @@ struct BIS_datei_t
     BIS_text_t name;
     g64 größe;
     BIS_text_t inhalt;
+    w32 ist_besitzer;
 };
 
 struct BIS_betriebssystem_t
@@ -31,6 +32,7 @@ struct BIS_betriebssystem_t
 };
 
 BIS_betriebssystem_t bis_bs();
+void bis_bs_datei_freigeben(BIS_betriebssystem_t* bs, BIS_datei_t* datei);
 
 #endif
 

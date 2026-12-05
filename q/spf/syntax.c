@@ -77,10 +77,10 @@ spf_syn_starten(SPF_syntax_t* syntax, g32 index)
 
             BIS_datei_t datei = {0};
             BIS_text_t geladener_pfad = aufgelöst;
-            w32 gelesen = schöpfer->bs.DateiEinlesen(aufgelöst, &datei);
+            w32 gelesen = bis_speicher_datei_einlesen(schöpfer->pspeicher, &schöpfer->bs, aufgelöst, &datei);
             if (!gelesen && !bis_text_ist_gleich(aufgelöst, dateiname))
             {
-                gelesen = schöpfer->bs.DateiEinlesen(dateiname, &datei);
+                gelesen = bis_speicher_datei_einlesen(schöpfer->pspeicher, &schöpfer->bs, dateiname, &datei);
                 if (gelesen)
                 {
                     geladener_pfad = spf_modul_pfad_normalisieren(schöpfer->pspeicher, dateiname);

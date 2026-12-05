@@ -25,6 +25,10 @@ speicher_prüfer_alle_prüfungen_ausführen(BIS_speicher_t* speicher, Speicher_P
     speicher_prüfer_prüfung_ausführen(speicher, prüfer, bis_text("Speicher anfordern"), speicher_prüfer_anfordern_prüfen, ausgabe);
     speicher_prüfer_prüfung_ausführen(speicher, prüfer, bis_text("Speicher freigeben"), speicher_prüfer_freigeben_prüfen, ausgabe);
     speicher_prüfer_prüfung_ausführen(speicher, prüfer, bis_text("Speicher zurücksetzen"), speicher_prüfer_zurücksetzen_prüfen, ausgabe);
+    speicher_prüfer_prüfung_ausführen(speicher, prüfer, bis_text("Speicher feste Größe & Überlauf-Schutz"), speicher_prüfer_feste_größe_und_überlauf_prüfen, ausgabe);
+    speicher_prüfer_prüfung_ausführen(speicher, prüfer, bis_text("Speicher Generation, Statistik & Scratch"), speicher_prüfer_generation_und_statistik_prüfen, ausgabe);
+    speicher_prüfer_prüfung_ausführen(speicher, prüfer, bis_text("Speicher Datei-Einlesen ohne OS-Leak"), speicher_prüfer_datei_einlesen_ohne_leak_prüfen, ausgabe);
+    speicher_prüfer_prüfung_ausführen(speicher, prüfer, bis_text("Speicher ASan-Poisoning Verifikation"), speicher_prüfer_asan_poisoning_aktiv_prüfen, ausgabe);
 }
 
 Prüfung_Ergebnis
@@ -97,6 +101,148 @@ speicher_prüfer_zurücksetzen_prüfen(BIS_speicher_t* speicher, Speicher_Prüfe
     TEST_ANNAHME_IST_NULL(sp.anfang, "Anfang muss nach Zerstören NULL sein");
     TEST_ANNAHME_GL_G32(0, sp.anzahl_blöcke, "Blockanzahl muss nach Zerstören 0 sein");
 
+    return prüfung_ergebnis_erfolg();
+}
+
+Prüfung_Ergebnis
+speicher_prüfer_feste_größe_und_überlauf_prüfen(BIS_speicher_t* speicher, Speicher_Prüfer* prüfer)
+{
+    BIS_speicher_t sp = bis_speicher_arena_mit_größe(BIS_SPEICHER_MERKMAL_FESTE_GRÖẞE, KB(4));
+    TEST_ANNAHME_IST_NICHT_NULL(sp.anfang, "Feste Arena konnte nicht angelegt werden");
+
+    void* ok1 = sp.Anfordern(&sp, KB(2));
+    void* ok2 = sp.Anfordern(&sp, KB(2));
+    void* voll = sp.Anfordern(&sp, 16);
+
+    TEST_ANNAHME_IST_NICHT_NULL(ok1, "Erste 2KB Allokation fehlgeschlagen");
+    TEST_ANNAHME_IST_NICHT_NULL(ok2, "Zweite 2KB Allokation fehlgeschlagen");
+    TEST_ANNAHME_IST_NULL(voll, "Feste Arena darf über Limit hinaus nicht wachsen");
+    TEST_ANNAHME_GL_G32(1, (g32)sp.anzahl_blöcke, "Feste Arena darf nur 1 Block haben");
+
+    // Ueberlauf- & Negativ-Schutz
+    TEST_ANNAHME_IST_NULL(sp.Anfordern(&sp, -100), "Negative Größe muss NULL liefern");
+    TEST_ANNAHME_IST_NULL(sp.Anfordern(&sp, INT64_MAX), "INT64_MAX muss ohne Overflow NULL liefern");
+
+    bis_speicher_arena_zerstören(&sp);
+    return prüfung_ergebnis_erfolg();
+}
+
+Prüfung_Ergebnis
+speicher_prüfer_generation_und_statistik_prüfen(BIS_speicher_t* speicher, Speicher_Prüfer* prüfer)
+{
+    BIS_speicher_t sp = bis_speicher_scratch_erstellen(KB(4));
+
+    sp.Anfordern(&sp, KB(2));
+    BIS_speicher_marke_t alte_marke = bis_speicher_marke(&sp);
+
+    // Wachstum ueber Blockgrenze hinweg
+    sp.Anfordern(&sp, KB(6));
+    BIS_speicher_statistik_t st1 = bis_speicher_statistik(&sp);
+    TEST_ANNAHME(st1.anzahl_blöcke >= 2, "Arena muss über 4KB gewachsen sein");
+    TEST_ANNAHME(st1.spitze_verwendet >= KB(8), "Spitzenverbrauch muss >= 8KB sein");
+    TEST_ANNAHME_GL_G32(2, (g32)st1.anzahl_allokationen, "Allokationszähler falsch");
+
+    // Rollback ueber Blockgrenze
+    TEST_ANNAHME_GL_G32(1, bis_speicher_bis_marke_zurücksetzen(&sp, alte_marke), "Gültige Marke muss Rollback ausführen");
+    BIS_speicher_statistik_t st2 = bis_speicher_statistik(&sp);
+    TEST_ANNAHME_GL_G32((g32)KB(2), (g32)st2.aktuell_verwendet, "Verwendet muss nach Rollback auf 2KB stehen");
+    TEST_ANNAHME(st2.spitze_verwendet >= KB(8), "Spitzenverbrauch darf durch Rollback nicht sinken");
+
+    // Volles Zuruecksetzen erhoeht Generation -> alte Marke muss abgewiesen werden!
+    sp.Zurücksetzen(&sp);
+    BIS_speicher_statistik_t st3 = bis_speicher_statistik(&sp);
+    TEST_ANNAHME_GL_G32(2, (g32)st3.generation, "Generation muss nach Reset 2 sein");
+    TEST_ANNAHME_GL_G32(1, (g32)st3.anzahl_zurücksetzungen, "Reset-Zähler muss 1 sein");
+    TEST_ANNAHME_GL_G32(0, bis_speicher_bis_marke_zurücksetzen(&sp, alte_marke),
+        "Veraltete Marke aus früherer Generation muss abgewiesen werden");
+
+    bis_speicher_scratch_zerstören(&sp);
+    return prüfung_ergebnis_erfolg();
+}
+
+static g32 qs_mock_bs_freigegeben = 0;
+static BIS_betriebssystem_t qs_echtes_bs = {0};
+
+static void
+qs_mock_bs_freigeben(void* zgr)
+{
+    qs_mock_bs_freigegeben += 1;
+    qs_echtes_bs.Freigeben(zgr);
+}
+
+static w32
+qs_mock_bs_datei_lesen(BIS_text_t dateiname, BIS_datei_t* erg)
+{
+    const char* inhalt = "Ausführen || () -> g32 { ergo 42. }\n";
+    g64 len = (g64)strlen(inhalt);
+    char* buf = (char*)qs_echtes_bs.Anfordern(len + 1);
+    memcpy(buf, inhalt, (size_t)len + 1);
+
+    erg->name = dateiname;
+    erg->größe = len;
+    erg->inhalt.daten = buf;
+    erg->inhalt.größe = len;
+    erg->inhalt.länge = len;
+    erg->ist_besitzer = true;
+    return true;
+}
+
+Prüfung_Ergebnis
+speicher_prüfer_datei_einlesen_ohne_leak_prüfen(BIS_speicher_t* speicher, Speicher_Prüfer* prüfer)
+{
+    qs_echtes_bs = bis_bs();
+    qs_mock_bs_freigegeben = 0;
+
+    BIS_betriebssystem_t mock_bs = qs_echtes_bs;
+    mock_bs.Freigeben = qs_mock_bs_freigeben;
+    mock_bs.DateiEinlesen = qs_mock_bs_datei_lesen;
+
+    BIS_speicher_t sp = bis_speicher_scratch_erstellen(KB(16));
+    BIS_datei_t datei = {0};
+
+    TEST_ANNAHME_GL_G32(1, bis_speicher_datei_einlesen(&sp, &mock_bs, bis_text("test.sss"), &datei),
+        "bis_speicher_datei_einlesen fehlgeschlagen");
+    TEST_ANNAHME_GL_G32(1, qs_mock_bs_freigegeben, "OS-Rohpuffer muss sofort nach Arena-Kopie freigegeben werden (0 Leaks)");
+    TEST_ANNAHME_GL_G32(0, datei.ist_besitzer, "Besitz muss in der Arena liegen");
+    TEST_ANNAHME(bis_text_ist_gleich(datei.inhalt, bis_text("Ausführen || () -> g32 { ergo 42. }\n")),
+        "Dateiinhalt in der Arena stimmt nicht");
+
+    bis_speicher_scratch_zerstören(&sp);
+    return prüfung_ergebnis_erfolg();
+}
+
+Prüfung_Ergebnis
+speicher_prüfer_asan_poisoning_aktiv_prüfen(BIS_speicher_t* speicher, Speicher_Prüfer* prüfer)
+{
+    BIS_speicher_t sp = bis_speicher_scratch_erstellen(KB(4));
+
+    BIS_speicher_marke_t marke = bis_speicher_marke(&sp);
+    g8* p = (g8*)sp.Anfordern(&sp, 5);
+    TEST_ANNAHME_IST_NICHT_NULL(p, "Allokation fehlgeschlagen");
+    p[0] = 11;
+    p[4] = 22;
+
+#if defined(BIS_HAT_ASAN)
+    TEST_ANNAHME_GL_G32(0, __asan_address_is_poisoned(p + 0), "Nutzbereich [0] darf nicht vergiftet sein");
+    TEST_ANNAHME_GL_G32(0, __asan_address_is_poisoned(p + 4), "Nutzbereich [4] darf nicht vergiftet sein");
+    TEST_ANNAHME_GL_G32(1, __asan_address_is_poisoned(p + 5), "Alignment-Padding [5] muss unter ASan vergiftet sein");
+#endif
+
+    TEST_ANNAHME_GL_G32(1, bis_speicher_bis_marke_zurücksetzen(&sp, marke), "Rollback fehlgeschlagen");
+
+#if defined(BIS_HAT_ASAN)
+    TEST_ANNAHME_GL_G32(1, __asan_address_is_poisoned(p + 0), "Zurückgerollter Bereich muss sofort vergiftet sein");
+#endif
+
+    g8* p2 = (g8*)sp.Anfordern(&sp, 8);
+    TEST_ANNAHME_GL_ZGR(p, p2, "Neuallokation muss zurückgerollten Speicher recyceln");
+    TEST_ANNAHME_GL_G32(0, p2[0], "Recycelter Speicher muss genullt sein");
+
+#if defined(BIS_HAT_ASAN)
+    TEST_ANNAHME_GL_G32(0, __asan_address_is_poisoned(p2 + 7), "Neu allokierter Bereich muss entgiftet sein");
+#endif
+
+    bis_speicher_scratch_zerstören(&sp);
     return prüfung_ergebnis_erfolg();
 }
 

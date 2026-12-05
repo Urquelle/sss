@@ -137,7 +137,7 @@ main(int argc, char* argv[])
 
         BIS_text_t dateiname = bis_text(dst_kmd_freier_wert(&kmd, 0));
         BIS_datei_t datei = {0};
-        if (!schöpfer.bs.DateiEinlesen(dateiname, &datei))
+        if (!bis_speicher_datei_einlesen(schöpfer.pspeicher, &schöpfer.bs, dateiname, &datei))
         {
             fprintf(stderr, "Fehler: Datei '%s' konnte nicht eingelesen werden.\n", dateiname.daten);
             rückgabe_code = 1;

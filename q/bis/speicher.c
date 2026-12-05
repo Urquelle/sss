@@ -1,8 +1,44 @@
 #include "bis/speicher.h"
 
+#include <limits.h>
 #include <string.h>
 
 #define BIS_SPEICHER_AUSRICHTUNG 16
+
+#if defined(__SANITIZE_ADDRESS__)
+#define BIS_HAT_ASAN 1
+#elif defined(__has_feature)
+#if __has_feature(address_sanitizer)
+#define BIS_HAT_ASAN 1
+#endif
+#endif
+
+#if defined(BIS_HAT_ASAN)
+#include <sanitizer/asan_interface.h>
+#define BIS_ASAN_VERGIFTEN(Adr, Größe)    ASAN_POISON_MEMORY_REGION((Adr), (size_t)(Größe))
+#define BIS_ASAN_ENTGIFTEN(Adr, Größe)    ASAN_UNPOISON_MEMORY_REGION((Adr), (size_t)(Größe))
+#else
+#define BIS_ASAN_VERGIFTEN(Adr, Größe)    ((void)0)
+#define BIS_ASAN_ENTGIFTEN(Adr, Größe)    ((void)0)
+#endif
+
+static g64
+bis_speicher_verwendet_berechnen(const BIS_speicher_t* speicher)
+{
+    if (speicher == NULL)
+    {
+        return 0;
+    }
+
+    g64 summe = 0;
+    const BIS_speicher_block_t* b = speicher->anfang;
+    while (b != NULL)
+    {
+        summe += b->verwendet;
+        b = b->nachfolger;
+    }
+    return summe;
+}
 
 BIS_speicher_block_t*
 bis_speicher_block_arena(BIS_betriebssystem_t* bs, g64 größe)
@@ -12,16 +48,20 @@ bis_speicher_block_arena(BIS_betriebssystem_t* bs, g64 größe)
         return NULL;
     }
 
-    BIS_speicher_block_t* erg = bs->Anfordern(sizeof(BIS_speicher_block_t));
+    g64 ziel_größe = größe > 0 ? größe : BIS_SPEICHER_BLOCK_START_GRÖSSE;
+    ziel_größe = bis_speicher_größe_ausgerichtet(ziel_größe);
+    if (ziel_größe <= 0)
+    {
+        return NULL;
+    }
+
+    BIS_speicher_block_t* erg = bs->Anfordern((g64)sizeof(BIS_speicher_block_t));
     if (erg == NULL)
     {
         return NULL;
     }
 
-    erg->verfügbar = größe > BIS_SPEICHER_BLOCK_GRÖSSE
-        ? größe
-        : BIS_SPEICHER_BLOCK_GRÖSSE;
-
+    erg->verfügbar = ziel_größe;
     erg->daten = bs->Anfordern(erg->verfügbar);
     if (erg->daten == NULL)
     {
@@ -32,6 +72,9 @@ bis_speicher_block_arena(BIS_betriebssystem_t* bs, g64 größe)
     erg->verwendet = 0;
     erg->vorgänger = NULL;
     erg->nachfolger = NULL;
+
+    // Gesamten noch ungenutzten Block unter ASan vergiften (erkennt OOB & Use-After-Reset)
+    BIS_ASAN_VERGIFTEN(erg->daten, erg->verfügbar);
 
     return erg;
 }
@@ -50,9 +93,14 @@ bis_speicher_block_anfordern_arena(BIS_speicher_t* speicher, g64 größe)
     }
 
     g64 größe_ausgerichtet = bis_speicher_größe_ausgerichtet(größe);
+    if (größe_ausgerichtet <= 0)
+    {
+        return NULL; // Ueberlauf abgefangen
+    }
+
     BIS_speicher_block_t* block = speicher->ende;
 
-    if ((block->verwendet + größe_ausgerichtet) > block->verfügbar)
+    if (größe_ausgerichtet > (block->verfügbar - block->verwendet))
     {
         // Vorhandene leere Folgeblöcke nach einem Zurücksetzen wiederverwenden
         BIS_speicher_block_t* kandidat = block->nachfolger;
@@ -68,10 +116,32 @@ bis_speicher_block_anfordern_arena(BIS_speicher_t* speicher, g64 größe)
         }
         else
         {
-            BIS_speicher_block_t* neuer_block = bis_speicher_block_arena(&speicher->bs, größe_ausgerichtet);
+            if ((speicher->merkmale & BIS_SPEICHER_MERKMAL_FESTE_GRÖẞE) != 0)
+            {
+                return NULL;
+            }
+
+            g64 block_wunsch = speicher->nächste_block_größe > 0
+                ? speicher->nächste_block_größe
+                : BIS_SPEICHER_BLOCK_START_GRÖSSE;
+            if (größe_ausgerichtet > block_wunsch)
+            {
+                block_wunsch = größe_ausgerichtet;
+            }
+
+            BIS_speicher_block_t* neuer_block = bis_speicher_block_arena(&speicher->bs, block_wunsch);
             if (neuer_block == NULL)
             {
                 return NULL;
+            }
+
+            // Exponentielles Wachstum bis BIS_SPEICHER_BLOCK_GRÖSSE (10 MB)
+            if (speicher->nächste_block_größe < BIS_SPEICHER_BLOCK_GRÖSSE)
+            {
+                g64 verdoppelt = speicher->nächste_block_größe * 2;
+                speicher->nächste_block_größe = verdoppelt > BIS_SPEICHER_BLOCK_GRÖSSE
+                    ? BIS_SPEICHER_BLOCK_GRÖSSE
+                    : verdoppelt;
             }
 
             // Am tatsächlichen Kettenende anhängen
@@ -85,13 +155,28 @@ bis_speicher_block_anfordern_arena(BIS_speicher_t* speicher, g64 größe)
             letzter->nachfolger = neuer_block;
             speicher->ende = neuer_block;
             speicher->anzahl_blöcke += 1;
+            speicher->gesamt_reserviert += neuer_block->verfügbar;
             block = neuer_block;
         }
     }
 
     void* erg = (g8*)block->daten + block->verwendet;
-    memset(erg, 0, (size_t)größe_ausgerichtet);
+
+    // Nur den tatsaechlich angeforderten Bereich entgiften; Alignment-Padding bleibt vergiftet!
+    BIS_ASAN_ENTGIFTEN(erg, größe);
+    memset(erg, 0, (size_t)größe);
+    if (größe_ausgerichtet > größe)
+    {
+        BIS_ASAN_VERGIFTEN((g8*)erg + größe, größe_ausgerichtet - größe);
+    }
+
     block->verwendet += größe_ausgerichtet;
+    speicher->aktuell_verwendet += größe_ausgerichtet;
+    if (speicher->aktuell_verwendet > speicher->spitze_verwendet)
+    {
+        speicher->spitze_verwendet = speicher->aktuell_verwendet;
+    }
+    speicher->anzahl_allokationen += 1;
 
     return erg;
 }
@@ -104,22 +189,52 @@ bis_speicher_arena(g64 merkmale)
     return erg;
 }
 
+BIS_speicher_t
+bis_speicher_arena_mit_größe(g64 merkmale, g64 block_größe)
+{
+    BIS_speicher_t erg = {0};
+    bis_speicher_arena_init_mit_größe(&erg, merkmale, block_größe);
+    return erg;
+}
+
 void
 bis_speicher_arena_init(BIS_speicher_t* speicher, g64 merkmale)
+{
+    g64 start_größe = ((merkmale & BIS_SPEICHER_MERKMAL_FESTE_GRÖẞE) != 0)
+        ? BIS_SPEICHER_BLOCK_GRÖSSE
+        : BIS_SPEICHER_BLOCK_START_GRÖSSE;
+    bis_speicher_arena_init_mit_größe(speicher, merkmale, start_größe);
+}
+
+void
+bis_speicher_arena_init_mit_größe(BIS_speicher_t* speicher, g64 merkmale, g64 block_größe)
 {
     if (speicher == NULL)
     {
         return;
     }
 
+    memset(speicher, 0, sizeof(BIS_speicher_t));
     speicher->bs = bis_bs();
     speicher->merkmale = merkmale;
-    speicher->ende = bis_speicher_block_arena(&speicher->bs, 0);
+
+    g64 anfang_größe = block_größe > 0 ? block_größe : BIS_SPEICHER_BLOCK_START_GRÖSSE;
+    speicher->ende = bis_speicher_block_arena(&speicher->bs, anfang_größe);
     speicher->anfang = speicher->ende;
     speicher->anzahl_blöcke = speicher->anfang != NULL ? 1 : 0;
+    speicher->gesamt_reserviert = speicher->anfang != NULL ? speicher->anfang->verfügbar : 0;
+
+    g64 nächste = anfang_größe * 2;
+    if (nächste > BIS_SPEICHER_BLOCK_GRÖSSE)
+    {
+        nächste = BIS_SPEICHER_BLOCK_GRÖSSE;
+    }
+    speicher->nächste_block_größe = nächste;
+
     speicher->Anfordern = BIS_speicher_anfordern_arena;
     speicher->Freigeben = BIS_speicher_freigeben_arena;
     speicher->Zurücksetzen = BIS_speicher_zurücksetzen_arena;
+    speicher->generation = 1;
 }
 
 void
@@ -136,6 +251,7 @@ bis_speicher_arena_zerstören(BIS_speicher_t* speicher)
         BIS_speicher_block_t* nächster = block->nachfolger;
         if (block->daten != NULL)
         {
+            BIS_ASAN_ENTGIFTEN(block->daten, block->verfügbar);
             speicher->bs.Freigeben(block->daten);
         }
         speicher->bs.Freigeben(block);
@@ -145,6 +261,22 @@ bis_speicher_arena_zerstören(BIS_speicher_t* speicher)
     speicher->anfang = NULL;
     speicher->ende = NULL;
     speicher->anzahl_blöcke = 0;
+    speicher->gesamt_reserviert = 0;
+    speicher->aktuell_verwendet = 0;
+    speicher->generation += 1;
+}
+
+BIS_speicher_t
+bis_speicher_scratch_erstellen(g64 anfangs_größe)
+{
+    g64 größe = anfangs_größe > 0 ? anfangs_größe : BIS_SPEICHER_BLOCK_START_GRÖSSE;
+    return bis_speicher_arena_mit_größe(BIS_SPEICHER_MERKMAL_0, größe);
+}
+
+void
+bis_speicher_scratch_zerstören(BIS_speicher_t* scratch)
+{
+    bis_speicher_arena_zerstören(scratch);
 }
 
 BIS_speicher_marke_t
@@ -155,16 +287,23 @@ bis_speicher_marke(BIS_speicher_t* speicher)
     {
         erg.block = speicher->ende;
         erg.verwendet = speicher->ende->verwendet;
+        erg.generation = speicher->generation;
     }
     return erg;
 }
 
-void
+w32
 bis_speicher_bis_marke_zurücksetzen(BIS_speicher_t* speicher, BIS_speicher_marke_t marke)
 {
     if (speicher == NULL || marke.block == NULL)
     {
-        return;
+        return false;
+    }
+
+    // Veraltete Marke nach zwischenzeitlichem Zurücksetzen/Zerstören abweisen
+    if (marke.generation != speicher->generation)
+    {
+        return false;
     }
 
     // Sicherheitsprüfung: Marke muss zu dieser Arena gehören
@@ -182,18 +321,95 @@ bis_speicher_bis_marke_zurücksetzen(BIS_speicher_t* speicher, BIS_speicher_mark
 
     if (!gefunden || marke.verwendet < 0 || marke.verwendet > marke.block->verfügbar)
     {
-        return;
+        return false;
     }
 
+    // Zurueckgerollten Bereich in marke.block sofort unter ASan vergiften
+    if (marke.block->verwendet > marke.verwendet)
+    {
+        BIS_ASAN_VERGIFTEN((g8*)marke.block->daten + marke.verwendet,
+                           marke.block->verwendet - marke.verwendet);
+    }
     marke.block->verwendet = marke.verwendet;
+
     BIS_speicher_block_t* danach = marke.block->nachfolger;
     while (danach != NULL)
     {
-        danach->verwendet = 0;
+        if (danach->verwendet > 0)
+        {
+            BIS_ASAN_VERGIFTEN(danach->daten, danach->verwendet);
+            danach->verwendet = 0;
+        }
         danach = danach->nachfolger;
     }
 
     speicher->ende = marke.block;
+    speicher->aktuell_verwendet = bis_speicher_verwendet_berechnen(speicher);
+    return true;
+}
+
+BIS_speicher_statistik_t
+bis_speicher_statistik(const BIS_speicher_t* speicher)
+{
+    BIS_speicher_statistik_t erg = {0};
+    if (speicher == NULL)
+    {
+        return erg;
+    }
+
+    erg.gesamt_reserviert = speicher->gesamt_reserviert;
+    erg.aktuell_verwendet = speicher->aktuell_verwendet;
+    erg.spitze_verwendet = speicher->spitze_verwendet;
+    erg.anzahl_allokationen = speicher->anzahl_allokationen;
+    erg.anzahl_blöcke = speicher->anzahl_blöcke;
+    erg.anzahl_zurücksetzungen = speicher->anzahl_zurücksetzungen;
+    erg.generation = speicher->generation;
+    return erg;
+}
+
+w32
+bis_speicher_datei_einlesen(
+    BIS_speicher_t* speicher,
+    BIS_betriebssystem_t* bs,
+    BIS_text_t dateiname,
+    BIS_datei_t* erg)
+{
+    if (speicher == NULL || bs == NULL || bs->DateiEinlesen == NULL || erg == NULL)
+    {
+        return false;
+    }
+
+    BIS_datei_t roh = {0};
+    if (!bs->DateiEinlesen(dateiname, &roh))
+    {
+        return false;
+    }
+
+    g64 größe = roh.inhalt.größe >= 0 ? roh.inhalt.größe : 0;
+    char* kopie = (char*)speicher->Anfordern(speicher, größe + 1);
+    if (kopie == NULL)
+    {
+        bis_bs_datei_freigeben(bs, &roh);
+        return false;
+    }
+
+    if (größe > 0 && roh.inhalt.daten != NULL)
+    {
+        memcpy(kopie, roh.inhalt.daten, (size_t)größe);
+    }
+    kopie[größe] = '\0';
+
+    // Rohpuffer (z. B. VirtualAlloc) sofort freigeben -> 0 OS-Leaks!
+    bis_bs_datei_freigeben(bs, &roh);
+
+    erg->name = dateiname;
+    erg->größe = größe;
+    erg->inhalt.daten = kopie;
+    erg->inhalt.größe = größe;
+    erg->inhalt.länge = bis_text_länge(erg->inhalt);
+    erg->ist_besitzer = false; // Besitz liegt jetzt sauber in der Arena
+
+    return true;
 }
 
 BIS_SPEICHER_ANFORDERN_FN(BIS_speicher_anfordern_arena)
@@ -216,11 +432,18 @@ BIS_SPEICHER_ZURÜCKSETZEN_FN(BIS_speicher_zurücksetzen_arena)
     BIS_speicher_block_t* block = speicher->anfang;
     while (block != NULL)
     {
+        if (block->daten != NULL && block->verfügbar > 0)
+        {
+            BIS_ASAN_VERGIFTEN(block->daten, block->verfügbar);
+        }
         block->verwendet = 0;
         block = block->nachfolger;
     }
 
     speicher->ende = speicher->anfang;
+    speicher->aktuell_verwendet = 0;
+    speicher->anzahl_zurücksetzungen += 1;
+    speicher->generation += 1;
 }
 
 void*
@@ -238,7 +461,7 @@ bis_speicher_kopieren(void* ziel_zgr, void* quelle_zgr, g32 anzahl_bytes)
 g64
 bis_speicher_größe_ausgerichtet(g64 größe)
 {
-    if (größe <= 0)
+    if (größe <= 0 || größe > (INT64_MAX - (BIS_SPEICHER_AUSRICHTUNG - 1)))
     {
         return 0;
     }
@@ -246,4 +469,3 @@ bis_speicher_größe_ausgerichtet(g64 größe)
     g64 erg = (größe + (BIS_SPEICHER_AUSRICHTUNG - 1)) & ~((g64)BIS_SPEICHER_AUSRICHTUNG - 1);
     return erg;
 }
-

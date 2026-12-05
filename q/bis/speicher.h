@@ -1,12 +1,13 @@
 #ifndef __BIS_SPEICHER_H__
 #define __BIS_SPEICHER_H__
 
-#include "bis/definitionen.h"
 #include "bis/bs.h"
+#include "bis/definitionen.h"
 
-typedef struct BIS_speicher_t       BIS_speicher_t;
-typedef struct BIS_speicher_block_t BIS_speicher_block_t;
-typedef struct BIS_speicher_marke_t BIS_speicher_marke_t;
+typedef struct BIS_speicher_t           BIS_speicher_t;
+typedef struct BIS_speicher_block_t     BIS_speicher_block_t;
+typedef struct BIS_speicher_marke_t     BIS_speicher_marke_t;
+typedef struct BIS_speicher_statistik_t BIS_speicher_statistik_t;
 
 #define BIS_SPEICHER_ANFORDERN_FN(Name) void* (Name)(BIS_speicher_t* speicher, g64 größe)
 typedef BIS_SPEICHER_ANFORDERN_FN(BIS_Speicher_Anfordern);
@@ -19,7 +20,8 @@ typedef BIS_SPEICHER_ZURÜCKSETZEN_FN(BIS_Speicher_Zurücksetzen);
 #define MB(G) ((g64)1024 * KB(G))
 #define GB(G) ((g64)1024 * MB(G))
 
-#define BIS_SPEICHER_BLOCK_GRÖSSE MB(10)
+#define BIS_SPEICHER_BLOCK_START_GRÖSSE KB(64)
+#define BIS_SPEICHER_BLOCK_GRÖSSE       MB(10)
 
 enum
 {
@@ -41,12 +43,25 @@ struct BIS_speicher_marke_t
 {
     BIS_speicher_block_t* block;
     g64 verwendet;
+    n64 generation;
+};
+
+struct BIS_speicher_statistik_t
+{
+    g64 gesamt_reserviert;
+    g64 aktuell_verwendet;
+    g64 spitze_verwendet;
+    n64 anzahl_allokationen;
+    n32 anzahl_blöcke;
+    n64 anzahl_zurücksetzungen;
+    n64 generation;
 };
 
 struct BIS_speicher_t
 {
     BIS_betriebssystem_t bs;
     g64 merkmale;
+    g64 nächste_block_größe;
 
     BIS_Speicher_Anfordern* Anfordern;
     BIS_Speicher_Freigeben* Freigeben;
@@ -55,6 +70,13 @@ struct BIS_speicher_t
     BIS_speicher_block_t* anfang;
     BIS_speicher_block_t* ende;
     n32 anzahl_blöcke;
+
+    g64 gesamt_reserviert;
+    g64 aktuell_verwendet;
+    g64 spitze_verwendet;
+    n64 anzahl_allokationen;
+    n64 anzahl_zurücksetzungen;
+    n64 generation;
 };
 
 BIS_SPEICHER_FREIGEBEN_FN(BIS_speicher_freigeben_arena);
@@ -65,13 +87,25 @@ BIS_speicher_block_t* bis_speicher_block_arena(BIS_betriebssystem_t* bs, g64 gr�
 void* bis_speicher_block_anfordern_arena(BIS_speicher_t* speicher, g64 größe);
 
 BIS_speicher_t bis_speicher_arena(g64 merkmale);
+BIS_speicher_t bis_speicher_arena_mit_größe(g64 merkmale, g64 block_größe);
 void bis_speicher_arena_init(BIS_speicher_t* speicher, g64 merkmale);
+void bis_speicher_arena_init_mit_größe(BIS_speicher_t* speicher, g64 merkmale, g64 block_größe);
 void bis_speicher_arena_zerstören(BIS_speicher_t* speicher);
-BIS_speicher_marke_t bis_speicher_marke(BIS_speicher_t* speicher);
-void bis_speicher_bis_marke_zurücksetzen(BIS_speicher_t* speicher, BIS_speicher_marke_t marke);
-void* bis_speicher_kopieren(void* ziel_ptr, void* quelle_ptr, g32 anzahl_bytes);
 
+BIS_speicher_t bis_speicher_scratch_erstellen(g64 anfangs_größe);
+void bis_speicher_scratch_zerstören(BIS_speicher_t* scratch);
+
+BIS_speicher_marke_t bis_speicher_marke(BIS_speicher_t* speicher);
+w32 bis_speicher_bis_marke_zurücksetzen(BIS_speicher_t* speicher, BIS_speicher_marke_t marke);
+
+BIS_speicher_statistik_t bis_speicher_statistik(const BIS_speicher_t* speicher);
+w32 bis_speicher_datei_einlesen(
+    BIS_speicher_t* speicher,
+    BIS_betriebssystem_t* bs,
+    BIS_text_t dateiname,
+    BIS_datei_t* erg);
+
+void* bis_speicher_kopieren(void* ziel_ptr, void* quelle_ptr, g32 anzahl_bytes);
 g64 bis_speicher_größe_ausgerichtet(g64 größe);
 
 #endif
-
