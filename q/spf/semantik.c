@@ -287,16 +287,62 @@ sem_starten(SPF_schöpfer_t* schöpfer, SEM_t* semantik, w32 mit_hauptmethode)
     }
 }
 
+static void
+sem_import_symbole_übernehmen(
+    BIS_speicher_t* speicher,
+    SEM_t* semantik,
+    SPF_modul_t* modul)
+{
+    if (modul == NULL || modul->zone == NULL)
+    {
+        return;
+    }
+
+    g32 anzahl_symbole = bis_feld_anzahl(modul->zone->symbole);
+    for (g32 i = 0; i < anzahl_symbole; ++i)
+    {
+        SEM_symbol_t* symbol = bis_feld_zgr_element(modul->zone->symbole, i);
+        SEM_symbol_t* vorhanden = spf_sem_zone_symbol_suchen(semantik->zone, symbol->name, false);
+        if (vorhanden != NULL)
+        {
+            w32 gleiches_symbol = (vorhanden == symbol) ||
+                (vorhanden->art == symbol->art &&
+                 vorhanden->datentyp == symbol->datentyp &&
+                 vorhanden->zone == symbol->zone &&
+                 vorhanden->knoten == symbol->knoten);
+            if (gleiches_symbol)
+            {
+                // Idempotent bei mehrfachem Import desselben gecachten Moduls (Diamant)
+                continue;
+            }
+            spf_diagnostik_melden_fehler_bezeichner_bereits_vorhanden(
+                speicher, semantik->diagnostik, symbol->spanne, symbol->name);
+            continue;
+        }
+
+        sem_registrieren_symbol(speicher, semantik, semantik->zone, symbol->name, symbol);
+    }
+}
+
 void
 sem_importe_registrieren(SPF_schöpfer_t* schöpfer, SEM_t* semantik)
 {
+    w32 wurzel_gepusht = spf_modul_wurzel_import_beginnen(
+        schöpfer,
+        semantik->asb != NULL ? semantik->asb->dateiname : bis_text(""));
+
     g32 anzahl_anweisungen = bis_feld_anzahl(semantik->asb->anweisungen);
     for (g32 i = 0; i < anzahl_anweisungen; ++i)
     {
         SYN_knoten_t* anweisung = bis_feld_zgr_element(semantik->asb->anweisungen, i);
         if (anweisung->art == AST_KNOTEN_ANWEISUNG_IMPORT)
         {
-            sem_import_verarbeiten(schöpfer, semantik, anweisung->anweisung->import.dateiname);
+            SPF_modul_t* modul = spf_modul_importieren(
+                schöpfer,
+                semantik,
+                anweisung->anweisung->import.dateiname,
+                anweisung->spanne);
+            sem_import_symbole_übernehmen(schöpfer->pspeicher, semantik, modul);
         }
         else if (anweisung->art == AST_KNOTEN_ANWEISUNG_DEKLARATION)
         {
@@ -317,27 +363,20 @@ sem_importe_registrieren(SPF_schöpfer_t* schöpfer, SEM_t* semantik)
             }
             BIS_text_t name = SynAusdr_Text(name_knoten).wert;
 
-            BIS_datei_t datei = {0};
-            if (!schöpfer->bs.DateiEinlesen(dateiname, &datei))
+            SPF_modul_t* modul = spf_modul_importieren(
+                schöpfer,
+                semantik,
+                dateiname,
+                deklaration->spanne);
+            if (modul == NULL || modul->zone == NULL)
             {
-                spf_diagnostik_melden_fehler_datei_einlesen(
-                    schöpfer->pspeicher, semantik->diagnostik, dateiname);
                 continue;
             }
 
-            SPF_lexer_t* lexer = spf_lexer(schöpfer->pspeicher, dateiname, datei.inhalt);
-            BIS_Feld(SPF_glied_t*) glieder = spf_lexer_starten(schöpfer, lexer, 0);
-
-            SPF_syntax_t* syntax_neu = spf_syntax(schöpfer, dateiname, glieder);
-            SYN_asb_t* asb = spf_syn_starten(syntax_neu, 0);
-
-            SEM_zone_t* global_neu = spf_sem_zone(schöpfer->pspeicher, name, semantik->system);
-            SEM_t* semantik_neu = sem_neu(schöpfer->pspeicher, asb, semantik->system, global_neu);
-            sem_starten(schöpfer, semantik_neu, false);
             SEM_symbol_t* symbol = sem_symbol_zone(
                 schöpfer->pspeicher,
                 deklaration->spanne,
-                SYM_MODUL, SYM_BEHANDELT, name, global_neu);
+                SYM_MODUL, SYM_BEHANDELT, name, modul->zone);
 
             deklaration->deklaration->symbol = symbol;
 
@@ -347,6 +386,11 @@ sem_importe_registrieren(SPF_schöpfer_t* schöpfer, SEM_t* semantik)
                     schöpfer->pspeicher, semantik->diagnostik, deklaration->spanne, name);
             }
         }
+    }
+
+    if (wurzel_gepusht)
+    {
+        spf_modul_wurzel_import_beenden(schöpfer);
     }
 }
 
@@ -2364,35 +2408,8 @@ sem_anweisung_analysieren(
 void
 sem_import_verarbeiten(SPF_schöpfer_t* schöpfer, SEM_t* semantik, BIS_text_t dateiname)
 {
-    BIS_speicher_t* speicher = schöpfer->pspeicher;
-    BIS_datei_t datei = {0};
-
-    if (!schöpfer->bs.DateiEinlesen(dateiname, &datei))
-    {
-        spf_diagnostik_melden_fehler_datei_einlesen(speicher, semantik->diagnostik, dateiname);
-        return;
-    }
-
-    SPF_lexer_t* lexer = spf_lexer(speicher, dateiname, datei.inhalt);
-    BIS_Feld(SPF_glied_t*) glieder = spf_lexer_starten(schöpfer, lexer, 0);
-
-    SPF_syntax_t* syntax_neu = spf_syntax(schöpfer, dateiname, glieder);
-    SYN_asb_t* asb = spf_syn_starten(syntax_neu, 0);
-
-    SEM_zone_t* global_neu = spf_sem_zone(speicher, bis_text("import"), semantik->system);
-    SEM_t* semantik_neu = sem_neu(speicher, asb, semantik->system, global_neu);
-    sem_starten(schöpfer, semantik_neu, false);
-
-    g32 anzahl_symbole = bis_feld_anzahl(semantik_neu->global->symbole);
-    for (g32 i = 0; i < anzahl_symbole; ++i)
-    {
-        SEM_symbol_t* symbol = bis_feld_zgr_element(semantik_neu->global->symbole, i);
-        if (!sem_registrieren_symbol(speicher, semantik, semantik->zone, symbol->name, symbol))
-        {
-            spf_diagnostik_melden_fehler_bezeichner_bereits_vorhanden(
-                speicher, semantik->diagnostik, symbol->spanne, symbol->name);
-        }
-    }
+    SPF_modul_t* modul = spf_modul_importieren(schöpfer, semantik, dateiname, spf_spanne());
+    sem_import_symbole_übernehmen(schöpfer->pspeicher, semantik, modul);
 }
 
 SEM_symbol_t*

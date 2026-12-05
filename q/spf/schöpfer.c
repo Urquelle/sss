@@ -6,12 +6,16 @@ spf_schöpfer(BIS_speicher_t* pspeicher, BIS_speicher_t* fspeicher, BIS_betriebs
     BIS_intern_t* intern = bis_intern_erstellen(pspeicher);
     bis_intern_init(pspeicher, intern, 256);
 
+    SPF_modul_speicher_t* module = spf_modul_speicher_erstellen(pspeicher);
+    spf_modul_speicher_init(pspeicher, module);
+
     SPF_schöpfer_t erg = {
         .pspeicher = pspeicher,
         .fspeicher = fspeicher,
         .bs = bs,
         .empfänger = {0},
         .intern = intern,
+        .module = module,
         .nächste_glied_id = 0,
         .nächste_knoten_id = 0,
     };

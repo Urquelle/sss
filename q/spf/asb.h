@@ -184,6 +184,7 @@ struct SYN_muster_t
 
 struct SYN_asb_t
 {
+    BIS_text_t dateiname;
     BIS_Feld(Syn_Anweisung) anweisungen;
 };
 

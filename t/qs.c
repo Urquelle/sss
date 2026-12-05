@@ -3,6 +3,7 @@
 #include "bis/tabelle.c"
 #include "bis/intern.c"
 #include "bis/feld.c"
+#include "bis/segment_feld.c"
 #include "bis/kette.c"
 #include "bis/wert.c"
 #include "bis/paar.c"
@@ -23,16 +24,19 @@
 #include "spf/symbol.c"
 #include "spf/zone.c"
 #include "spf/schöpfer.c"
+#include "spf/modul.c"
 #include "spf/transformator.c"
 
 #include "speicher_prüfungen.c"
 #include "text_prüfungen.c"
 #include "feld_prüfungen.c"
+#include "segment_feld_prüfungen.c"
 #include "stapel_prüfungen.c"
 #include "tabelle_prüfungen.c"
 #include "lexer_prüfungen.c"
 #include "syntax_prüfungen.c"
 #include "semantik_prüfungen.c"
+#include "modul_prüfungen.c"
 
 #include <windows.h>
 
@@ -56,6 +60,10 @@ int main(void)
     Feld_Prüfer fld_prüfer = feld_prüfer();
     feld_prüfer_alle_prüfungen_ausführen(&speicher, &fld_prüfer, stdout);
 
+    fprintf(stdout, "\n--- SegmentFeld Prüfungen ---\n");
+    SegmentFeld_Prüfer sf_prüfer = segment_feld_prüfer();
+    segment_feld_prüfer_alle_prüfungen_ausführen(&speicher, &sf_prüfer, stdout);
+
     fprintf(stdout, "\n--- Stapel & Kette Prüfungen ---\n");
     Stapel_Prüfer stp_prüfer = stapel_prüfer();
     stapel_prüfer_alle_prüfungen_ausführen(&speicher, &stp_prüfer, stdout);
@@ -76,25 +84,33 @@ int main(void)
     Semantik_Prüfer sem_prüfer = semantik_prüfer();
     semantik_prüfer_alle_prüfungen_ausführen(&schöpfer, &sem_prüfer, stdout);
 
+    fprintf(stdout, "\n--- Modulsystem Prüfungen ---\n");
+    Modul_Prüfer mod_prüfer = modul_prüfer();
+    modul_prüfer_alle_prüfungen_ausführen(&schöpfer, &mod_prüfer, stdout);
+
     int gesamt_ausgeführt =
         sp_prüfer.prüfungen_ausgeführt +
         txt_prüfer.prüfungen_ausgeführt +
         fld_prüfer.prüfungen_ausgeführt +
+        sf_prüfer.prüfungen_ausgeführt +
         stp_prüfer.prüfungen_ausgeführt +
         tab_prüfer.prüfungen_ausgeführt +
         lex_prüfer.prüfungen_ausgeführt +
         syn_prüfer.prüfungen_ausgeführt +
-        sem_prüfer.prüfungen_ausgeführt;
+        sem_prüfer.prüfungen_ausgeführt +
+        mod_prüfer.prüfungen_ausgeführt;
 
     int gesamt_bestanden =
         sp_prüfer.prüfungen_bestanden +
         txt_prüfer.prüfungen_bestanden +
         fld_prüfer.prüfungen_bestanden +
+        sf_prüfer.prüfungen_bestanden +
         stp_prüfer.prüfungen_bestanden +
         tab_prüfer.prüfungen_bestanden +
         lex_prüfer.prüfungen_bestanden +
         syn_prüfer.prüfungen_bestanden +
-        sem_prüfer.prüfungen_bestanden;
+        sem_prüfer.prüfungen_bestanden +
+        mod_prüfer.prüfungen_bestanden;
 
     fprintf(stdout, "\n========================================\n");
     fprintf(stdout, "Gesamtergebnis: %d/%d Prüfungen bestanden\n", gesamt_bestanden, gesamt_ausgeführt);

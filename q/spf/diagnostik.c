@@ -120,6 +120,25 @@ spf_diagnostik_melden(BIS_speicher_t* speicher, SPF_diagnostik_t* diagnostik,
 }
 
 void
+spf_diagnostik_übernehmen(BIS_speicher_t* speicher, SPF_diagnostik_t* ziel, SPF_diagnostik_t* quelle)
+{
+    if (speicher == NULL || ziel == NULL || quelle == NULL || ziel == quelle)
+    {
+        return;
+    }
+
+    g32 anzahl = bis_feld_anzahl(quelle->meldungen);
+    for (g32 i = 0; i < anzahl; ++i)
+    {
+        SPF_meldung_t* meldung = bis_feld_zgr_element(quelle->meldungen, i);
+        if (meldung != NULL)
+        {
+            bis_feld_zgr_hinzufügen(speicher, &ziel->meldungen, meldung);
+        }
+    }
+}
+
+void
 spf_diagnostik_melden_fehler(BIS_speicher_t* speicher, SPF_diagnostik_t* diagnostik,
     SPF_spanne_t spanne, SPF_fehler_t* fehler)
 {

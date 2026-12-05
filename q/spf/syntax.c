@@ -39,9 +39,12 @@ spf_syn_starten(SPF_syntax_t* syntax, g32 index)
     SYN_asb_t* erg = schöpfer->pspeicher->Anfordern(schöpfer->pspeicher, sizeof(SYN_asb_t));
     *erg = (SYN_asb_t){0};
 
+    erg->dateiname = syntax->quelle;
     erg->anweisungen = bis_feld_zgr(schöpfer->pspeicher, sizeof(SYN_knoten_t));
     syntax->glied_index = index >= 0 ? index : 0;
     spf_schöpfer_syntax_analyse_begonnen(schöpfer, syntax->quelle);
+
+    w32 wurzel_lade_gepusht = spf_modul_wurzel_lade_beginnen(schöpfer, syntax->quelle);
 
     for (;;)
     {
@@ -63,18 +66,41 @@ spf_syn_starten(SPF_syntax_t* syntax, g32 index)
         {
             SYN_anweisung_t* anweisung = knoten->anweisung;
             BIS_text_t dateiname = anweisung->lade.dateiname;
+            BIS_text_t aufgelöst = bis_text("");
 
-            BIS_datei_t datei;
-            if (!schöpfer->bs.DateiEinlesen(dateiname, &datei))
+            if (!spf_modul_lade_beginnen(schöpfer, syntax->quelle, dateiname, &aufgelöst))
             {
-                spf_diagnostik_melden_fehler_datei_einlesen(schöpfer->pspeicher, &syntax->diagnostik, dateiname);
+                spf_diagnostik_melden_fehler_zirkuläre_abhängigkeit(
+                    schöpfer->pspeicher, &syntax->diagnostik, knoten->spanne);
                 continue;
             }
 
-            SPF_lexer_t* lexer = spf_lexer(schöpfer->pspeicher, dateiname, datei.inhalt);
+            BIS_datei_t datei = {0};
+            BIS_text_t geladener_pfad = aufgelöst;
+            w32 gelesen = schöpfer->bs.DateiEinlesen(aufgelöst, &datei);
+            if (!gelesen && !bis_text_ist_gleich(aufgelöst, dateiname))
+            {
+                gelesen = schöpfer->bs.DateiEinlesen(dateiname, &datei);
+                if (gelesen)
+                {
+                    geladener_pfad = spf_modul_pfad_normalisieren(schöpfer->pspeicher, dateiname);
+                }
+            }
+
+            if (!gelesen)
+            {
+                spf_diagnostik_melden_fehler_datei_einlesen(schöpfer->pspeicher, &syntax->diagnostik, dateiname);
+                spf_modul_lade_beenden(schöpfer);
+                continue;
+            }
+
+            SPF_lexer_t* lexer = spf_lexer(schöpfer->pspeicher, geladener_pfad, datei.inhalt);
             BIS_Feld(SPF_glied_t*) glieder = spf_lexer_starten(schöpfer, lexer, 0);
-            SPF_syntax_t* syn_neu = spf_syntax(schöpfer, dateiname, glieder);
+            spf_diagnostik_übernehmen(schöpfer->pspeicher, &syntax->diagnostik, &lexer->diagnostik);
+
+            SPF_syntax_t* syn_neu = spf_syntax(schöpfer, geladener_pfad, glieder);
             SYN_asb_t* asb = spf_syn_starten(syn_neu, 0);
+            spf_diagnostik_übernehmen(schöpfer->pspeicher, &syntax->diagnostik, &syn_neu->diagnostik);
 
             g32 anzahl_elemente = bis_feld_anzahl(asb->anweisungen);
             for (g32 i = 0; i < anzahl_elemente; ++i)
@@ -83,9 +109,15 @@ spf_syn_starten(SPF_syntax_t* syntax, g32 index)
                 bis_feld_zgr_hinzufügen(schöpfer->pspeicher, &erg->anweisungen, a);
             }
 
+            spf_modul_lade_beenden(schöpfer);
             continue;
         }
         bis_feld_zgr_hinzufügen(schöpfer->pspeicher, &erg->anweisungen, knoten);
+    }
+
+    if (wurzel_lade_gepusht)
+    {
+        spf_modul_lade_beenden(schöpfer);
     }
 
     spf_schöpfer_syntax_analyse_beendet(schöpfer, syntax->quelle);
@@ -231,6 +263,7 @@ spf_syn_anweisung_einlesen(BIS_speicher_t* speicher, SPF_syntax_t* syntax)
             }
             else
             {
+                spf_syn_passt(syntax, SPF_GLIED_PUNKT);
                 anweisung = syn_anweisung_import(speicher, knoten->spanne, knoten->ausdruck->import.dateiname);
             }
         }
@@ -248,6 +281,7 @@ spf_syn_anweisung_einlesen(BIS_speicher_t* speicher, SPF_syntax_t* syntax)
             }
             else
             {
+                spf_syn_passt(syntax, SPF_GLIED_PUNKT);
                 anweisung = syn_anweisung_lade(speicher, knoten->spanne, knoten->ausdruck->text.wert);
             }
         }
@@ -736,9 +770,10 @@ spf_syn_deklaration_einlesen(BIS_speicher_t* speicher, SPF_syntax_t* syntax, w32
                 return syn_deklaration_ungültig(speicher, spanne);
             }
 
+            spf_syn_passt(syntax, SPF_GLIED_PUNKT);
             SYN_knoten_t* erg = syn_deklaration_import(
                 speicher,
-                spf_spanne(),
+                spf_spanne_bereich(anfang->spanne, ausdruck->spanne),
                 namen,
                 ausdruck);
 

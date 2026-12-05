@@ -6,6 +6,7 @@
 #include "bis/kette.h"
 #include "bis/intern.h"
 #include "spf/ereignis.h"
+#include "spf/modul.h"
 
 typedef struct SPF_schöpfer_t SPF_schöpfer_t;
 
@@ -16,6 +17,7 @@ struct SPF_schöpfer_t
     BIS_betriebssystem_t bs;
     BIS_kette_t empfänger;
     BIS_intern_t* intern;
+    SPF_modul_speicher_t* module;
     g64 nächste_glied_id;
     g64 nächste_knoten_id;
 };
