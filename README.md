@@ -51,7 +51,7 @@ SSS trennt syntaktische Rollen eindeutig — ohne mehrdeutige Mehrfachbelegung v
 
 ## Erstellen & Prüfen (C17 mit Clang)
 
-Das Projekt nutzt einen schnellen Unity-Build (`b/sss.c` für den Ersteller, `t/qs.c` für die Testsuite mit aktuell **179 Prüfungen**):
+Das Projekt nutzt einen schnellen Unity-Build (`b/sss.c` für den Ersteller, `t/qs.c` für die Testsuite mit aktuell **182 Prüfungen**, strikt `-Wall -Wextra -Werror` ohne `-Wno-*`-Ausnahmen):
 
 ### Windows (Clang / MSVC-SDK)
 ```bat
@@ -64,6 +64,7 @@ s\c.bat ohne-tests     rem Nur Ersteller & Testsuite kompilieren
 ```bash
 bash s/c.sh            # Erstellt e/sss & e/qs und führt alle Prüfungen aus
 bash s/c.sh asan       # Zusätzlich mit AddressSanitizer & UBSan
+bash s/c.sh fuzz       # LibFuzzer-Harness bauen & 10s-Smoke-Test auf t/fuzz/corpus ausführen
 bash s/c.sh ohne-tests # Nur kompilieren
 ```
 
@@ -401,6 +402,7 @@ Alle Kernfeatures lassen sich direkt mit dem Ersteller ausführen:
 | [`d/beispiel_vertrag_impl_generiks.sss`](d/beispiel_vertrag_impl_generiks.sss) | `vertrag`, `impl`, Operator-Verträge, `*dyn`, Generics & Const-Generics | `e/sss d/beispiel_vertrag_impl_generiks.sss` |
 | [`d/beispiel_sicherheit_umgebung_ea.sss`](d/beispiel_sicherheit_umgebung_ea.sss) | `konst`, `[*]T`, `+%`, `#umgebung`, `schiebe_umgebung`, `Speicherwirt` & E/A | `e/sss d/beispiel_sicherheit_umgebung_ea.sss` |
 | [`d/beispiel_plattform_pfade.sss`](d/beispiel_plattform_pfade.sss) | Relative Pfadauflösung (`#lade`), UTF-8-Konsole & `--zeit`-Zeitmessung | `e/sss --zeit d/beispiel_plattform_pfade.sss` |
+| [`d/beispiel_robustheit_verschachtelung.sss`](d/beispiel_robustheit_verschachtelung.sss) | Tiefe Verschachtelung, `variante`/`weiche` & Fuzz-Regression | `e/sss d/beispiel_robustheit_verschachtelung.sss` |
 
 ---
 
@@ -412,7 +414,8 @@ Alle Kernfeatures lassen sich direkt mit dem Ersteller ausführen:
 | `q/dst/` (**DST**) | Dienste wie die Kommandozeilen-Auswertung (`kmd`) |
 | `q/spf/` (**SPF**) | Lexer (`lexer.c`), Pratt-Parser (`syntax.c`), Modulsystem (`modul.c`), Semantik & Generics (`semantik.c`, `semantik_generik.c`, `datentyp.c`), Comptime `#!` (`comptime.c`), typisierte SSA-IR & Verifier (`ir.c`, `senker.c`), Backend-Schnittstelle (`backend.h`), Register-Bytecode-VM (`vm.c`) & REPL (`repl.c`) |
 | `b/sss.c` | Ausführbarer Einstiegspunkt (Unity-Build) |
-| `t/qs.c` | Vollständige Qualitätssicherung (179 Tests, Unity-Build) |
+| `t/qs.c` | Vollständige Qualitätssicherung (182 Tests inkl. Fuzz-Corpus-Replay & 500 Mutationen, Unity-Build) |
+| `t/fuzz/` | LibFuzzer-Harness (`fuzz_pipeline.c`) & Seed-/Regression-Corpus (`t/fuzz/corpus/`) |
 | `d/std/` | Standardbibliothek (`speicher.sss`, `ea.sss`) |
 
 ---

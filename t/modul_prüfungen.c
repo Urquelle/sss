@@ -112,6 +112,7 @@ modul_prüfer_alle_prüfungen_ausführen(SPF_schöpfer_t* schöpfer, Modul_Prüf
 Prüfung_Ergebnis
 modul_prüfer_pfad_normalisierung_prüfen(SPF_schöpfer_t* schöpfer, Modul_Prüfer* prüfer)
 {
+    (void)prüfer;
     BIS_speicher_t* sp = schöpfer->pspeicher;
 
     BIS_text_t p1 = spf_modul_pfad_normalisieren(sp, bis_text("d\\sub\\..\\mathe.sss"));
@@ -138,6 +139,7 @@ modul_prüfer_pfad_normalisierung_prüfen(SPF_schöpfer_t* schöpfer, Modul_Prü
 Prüfung_Ergebnis
 modul_prüfer_benannter_und_unbenannter_import_prüfen(SPF_schöpfer_t* schöpfer, Modul_Prüfer* prüfer)
 {
+    (void)prüfer;
     QS_virtuelle_datei_t dateien[] = {
         {
             .pfad = "projekt/lib/mathe.sss",
@@ -181,6 +183,7 @@ modul_prüfer_benannter_und_unbenannter_import_prüfen(SPF_schöpfer_t* schöpfe
 Prüfung_Ergebnis
 modul_prüfer_diamant_cache_und_typ_identität_prüfen(SPF_schöpfer_t* schöpfer, Modul_Prüfer* prüfer)
 {
+    (void)prüfer;
     QS_virtuelle_datei_t dateien[] = {
         {
             .pfad = "pkg/gemeinsam.sss",
@@ -245,6 +248,7 @@ modul_prüfer_diamant_cache_und_typ_identität_prüfen(SPF_schöpfer_t* schöpfe
 Prüfung_Ergebnis
 modul_prüfer_import_zyklen_prüfen(SPF_schöpfer_t* schöpfer, Modul_Prüfer* prüfer)
 {
+    (void)prüfer;
     // 1. Direkter Selbst-Import
     QS_virtuelle_datei_t selbst_dateien[] = {
         {
@@ -284,6 +288,7 @@ modul_prüfer_import_zyklen_prüfen(SPF_schöpfer_t* schöpfer, Modul_Prüfer* p
 Prüfung_Ergebnis
 modul_prüfer_lade_relativ_und_zyklen_prüfen(SPF_schöpfer_t* schöpfer, Modul_Prüfer* prüfer)
 {
+    (void)prüfer;
     // 1. Verschachteltes relatives #lade ohne Zyklus
     QS_virtuelle_datei_t ok_dateien[] = {
         {
@@ -335,6 +340,7 @@ modul_prüfer_lade_relativ_und_zyklen_prüfen(SPF_schöpfer_t* schöpfer, Modul_
 Prüfung_Ergebnis
 modul_prüfer_fehler_propagation_und_fehlende_datei_prüfen(SPF_schöpfer_t* schöpfer, Modul_Prüfer* prüfer)
 {
+    (void)prüfer;
     QS_virtuelle_datei_t dateien[] = {
         {
             .pfad = "kaputt.sss",

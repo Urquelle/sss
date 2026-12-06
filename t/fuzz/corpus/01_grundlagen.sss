@@ -1,0 +1,18 @@
+## Seed 01: Grundlagen, Arithmetik, Kontrollfluss, Comptime
+Fak || (n | g32) -> g32
+{
+    wenn n <= 1 { ergo 1. }
+    ergo n * Fak(n - 1).
+}
+
+Ausführen || () -> g32
+{
+    a, b |= 10.
+    c | g32 = #! Fak(5).
+    summe | g32 = 0.
+    für i | 0..5
+    {
+        summe += i.
+    }
+    ergo a + b + c + summe.
+}

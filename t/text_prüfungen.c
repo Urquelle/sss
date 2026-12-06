@@ -28,6 +28,8 @@ text_prüfer_alle_prüfungen_ausführen(BIS_speicher_t* speicher, Text_Prüfer* 
 Prüfung_Ergebnis
 text_prüfer_initialisierung_prüfen(BIS_speicher_t* speicher, Text_Prüfer* prüfer)
 {
+    (void)speicher;
+    (void)prüfer;
     BIS_text_t txt = bis_text("üxy🎂z");
 
     TEST_ANNAHME_IST_NICHT_NULL(txt.daten, "Daten dürfen nicht NULL sein");
@@ -42,6 +44,8 @@ text_prüfer_initialisierung_prüfen(BIS_speicher_t* speicher, Text_Prüfer* pr�
 Prüfung_Ergebnis
 text_prüfer_vergleich_prüfen(BIS_speicher_t* speicher, Text_Prüfer* prüfer)
 {
+    (void)speicher;
+    (void)prüfer;
     BIS_text_t t1 = bis_text("abc");
     BIS_text_t t2 = bis_text("xyz");
     BIS_text_t t3 = bis_text("xyz");
@@ -59,6 +63,8 @@ text_prüfer_vergleich_prüfen(BIS_speicher_t* speicher, Text_Prüfer* prüfer)
 Prüfung_Ergebnis
 text_prüfer_utf8_vergleich_und_ungültig_prüfen(BIS_speicher_t* speicher, Text_Prüfer* prüfer)
 {
+    (void)speicher;
+    (void)prüfer;
     TEST_ANNAHME_TXT_UNGL("ä", "ö", "Umlaute ä und ö dürfen nicht gleich sein");
     TEST_ANNAHME_TXT_UNGL("ä", "ü", "Umlaute ä und ü dürfen nicht gleich sein");
     TEST_ANNAHME_TXT_UNGL("größe", "größx", "Mehrbyte-Strings mit gleichem Präfix dürfen nicht gleich sein");

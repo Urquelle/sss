@@ -34,6 +34,8 @@ speicher_prüfer_alle_prüfungen_ausführen(BIS_speicher_t* speicher, Speicher_P
 Prüfung_Ergebnis
 speicher_prüfer_initialisierung_prüfen(BIS_speicher_t* speicher, Speicher_Prüfer* prüfer)
 {
+    (void)speicher;
+    (void)prüfer;
     BIS_speicher_t sp = bis_speicher_arena(BIS_SPEICHER_MERKMAL_0);
 
     TEST_ANNAHME_IST_NICHT_NULL(sp.ende, "Speicherblock darf nicht NULL sein");
@@ -51,6 +53,8 @@ speicher_prüfer_initialisierung_prüfen(BIS_speicher_t* speicher, Speicher_Prü
 Prüfung_Ergebnis
 speicher_prüfer_anfordern_prüfen(BIS_speicher_t* speicher, Speicher_Prüfer* prüfer)
 {
+    (void)speicher;
+    (void)prüfer;
     BIS_speicher_t sp = bis_speicher_arena(BIS_SPEICHER_MERKMAL_0);
 
     g64 verwendet_vorher = sp.anfang->verwendet;
@@ -69,6 +73,8 @@ speicher_prüfer_anfordern_prüfen(BIS_speicher_t* speicher, Speicher_Prüfer* p
 Prüfung_Ergebnis
 speicher_prüfer_freigeben_prüfen(BIS_speicher_t* speicher, Speicher_Prüfer* prüfer)
 {
+    (void)speicher;
+    (void)prüfer;
     BIS_speicher_t sp = bis_speicher_arena(BIS_SPEICHER_MERKMAL_0);
 
     void* zgr = sp.Anfordern(&sp, sizeof(int));
@@ -84,6 +90,8 @@ speicher_prüfer_freigeben_prüfen(BIS_speicher_t* speicher, Speicher_Prüfer* p
 Prüfung_Ergebnis
 speicher_prüfer_zurücksetzen_prüfen(BIS_speicher_t* speicher, Speicher_Prüfer* prüfer)
 {
+    (void)speicher;
+    (void)prüfer;
     BIS_speicher_t sp = bis_speicher_arena(BIS_SPEICHER_MERKMAL_0);
 
     void* p1 = sp.Anfordern(&sp, 64);
@@ -107,6 +115,8 @@ speicher_prüfer_zurücksetzen_prüfen(BIS_speicher_t* speicher, Speicher_Prüfe
 Prüfung_Ergebnis
 speicher_prüfer_feste_größe_und_überlauf_prüfen(BIS_speicher_t* speicher, Speicher_Prüfer* prüfer)
 {
+    (void)speicher;
+    (void)prüfer;
     BIS_speicher_t sp = bis_speicher_arena_mit_größe(BIS_SPEICHER_MERKMAL_FESTE_GRÖẞE, KB(4));
     TEST_ANNAHME_IST_NICHT_NULL(sp.anfang, "Feste Arena konnte nicht angelegt werden");
 
@@ -130,6 +140,8 @@ speicher_prüfer_feste_größe_und_überlauf_prüfen(BIS_speicher_t* speicher, S
 Prüfung_Ergebnis
 speicher_prüfer_generation_und_statistik_prüfen(BIS_speicher_t* speicher, Speicher_Prüfer* prüfer)
 {
+    (void)speicher;
+    (void)prüfer;
     BIS_speicher_t sp = bis_speicher_scratch_erstellen(KB(4));
 
     sp.Anfordern(&sp, KB(2));
@@ -190,6 +202,8 @@ qs_mock_bs_datei_lesen(BIS_text_t dateiname, BIS_datei_t* erg)
 Prüfung_Ergebnis
 speicher_prüfer_datei_einlesen_ohne_leak_prüfen(BIS_speicher_t* speicher, Speicher_Prüfer* prüfer)
 {
+    (void)speicher;
+    (void)prüfer;
     qs_echtes_bs = bis_bs();
     qs_mock_bs_freigegeben = 0;
 
@@ -214,6 +228,8 @@ speicher_prüfer_datei_einlesen_ohne_leak_prüfen(BIS_speicher_t* speicher, Spei
 Prüfung_Ergebnis
 speicher_prüfer_asan_poisoning_aktiv_prüfen(BIS_speicher_t* speicher, Speicher_Prüfer* prüfer)
 {
+    (void)speicher;
+    (void)prüfer;
     BIS_speicher_t sp = bis_speicher_scratch_erstellen(KB(4));
 
     BIS_speicher_marke_t marke = bis_speicher_marke(&sp);

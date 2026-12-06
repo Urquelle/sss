@@ -43,6 +43,7 @@
 #include "semantik_prüfungen.c"
 #include "modul_prüfungen.c"
 #include "ir_vm_prüfungen.c"
+#include "fuzz_prüfungen.c"
 
 int main(void)
 {
@@ -102,6 +103,10 @@ int main(void)
     IR_VM_Prüfer vm_prüfer = ir_vm_prüfer();
     ir_vm_prüfer_alle_prüfungen_ausführen(&schöpfer, &vm_prüfer, stdout);
 
+    fprintf(stdout, "\n--- Fuzzing & Robustheits-Prüfungen ---\n");
+    Fuzz_Prüfer fz_prüfer = fuzz_prüfer();
+    fuzz_prüfer_alle_prüfungen_ausführen(&speicher, &bs, &fz_prüfer, stdout);
+
     int gesamt_ausgeführt =
         sp_prüfer.prüfungen_ausgeführt +
         os_prüfer.prüfungen_ausgeführt +
@@ -114,7 +119,8 @@ int main(void)
         syn_prüfer.prüfungen_ausgeführt +
         sem_prüfer.prüfungen_ausgeführt +
         mod_prüfer.prüfungen_ausgeführt +
-        vm_prüfer.prüfungen_ausgeführt;
+        vm_prüfer.prüfungen_ausgeführt +
+        fz_prüfer.prüfungen_ausgeführt;
 
     int gesamt_bestanden =
         sp_prüfer.prüfungen_bestanden +
@@ -128,7 +134,8 @@ int main(void)
         syn_prüfer.prüfungen_bestanden +
         sem_prüfer.prüfungen_bestanden +
         mod_prüfer.prüfungen_bestanden +
-        vm_prüfer.prüfungen_bestanden;
+        vm_prüfer.prüfungen_bestanden +
+        fz_prüfer.prüfungen_bestanden;
 
     n64 ende_ns = bis_bs_zeit_ns(&bs);
     fprintf(stdout, "\n========================================\n");

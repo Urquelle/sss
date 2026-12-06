@@ -37,6 +37,7 @@ feld_prüfer_prüfung_ausführen(BIS_speicher_t* speicher, Feld_Prüfer* prüfer
 Prüfung_Ergebnis
 feld_prüfer_g32_element_hinzufügen_prüfen(BIS_speicher_t *speicher, Feld_Prüfer *prüfer)
 {
+    (void)prüfer;
     BIS_Feld(g32) feld = bis_feld_g32(speicher);
 
     TEST_ANNAHME_GL_G32(0, feld.anzahl, "Falsche Anzahl der Elemente");
@@ -70,6 +71,7 @@ feld_prüfer_g32_element_hinzufügen_prüfen(BIS_speicher_t *speicher, Feld_Prü
 Prüfung_Ergebnis
 feld_prüfer_zgr_element_hinzufügen_prüfen(BIS_speicher_t *speicher, Feld_Prüfer *prüfer)
 {
+    (void)prüfer;
     BIS_Feld(Test_Daten) feld = bis_feld_zgr(speicher, sizeof(Test_Daten));
 
     TEST_ANNAHME_GL_G32(0, feld.anzahl, "Falsche Anzahl der Elemente");
@@ -121,6 +123,7 @@ feld_prüfer_zgr_element_hinzufügen_prüfen(BIS_speicher_t *speicher, Feld_Prü
 Prüfung_Ergebnis
 feld_prüfer_g32_element_am_anfang_hinzufügen_prüfen(BIS_speicher_t *speicher, Feld_Prüfer *prüfer)
 {
+    (void)prüfer;
     BIS_Feld(g32) feld = bis_feld_g32(speicher);
 
     bis_feld_g32_hinzufügen(speicher, &feld, 10);
@@ -148,6 +151,7 @@ feld_prüfer_g32_element_am_anfang_hinzufügen_prüfen(BIS_speicher_t *speicher,
 Prüfung_Ergebnis
 feld_prüfer_zgr_element_am_anfang_hinzufügen_prüfen(BIS_speicher_t *speicher, Feld_Prüfer *prüfer)
 {
+    (void)prüfer;
     BIS_Feld(Test_Daten) feld = bis_feld_zgr(speicher, sizeof(Test_Daten));
 
     Test_Daten td1 = test_daten(10, bis_text("element1"), NULL);
@@ -180,6 +184,7 @@ feld_prüfer_zgr_element_am_anfang_hinzufügen_prüfen(BIS_speicher_t *speicher,
 Prüfung_Ergebnis
 feld_prüfer_g32_am_anfang_block_überlauf_prüfen(BIS_speicher_t *speicher, Feld_Prüfer *prüfer)
 {
+    (void)prüfer;
     BIS_Feld(g32) feld = bis_feld_g32(speicher);
 
     for (g32 i = 0; i < BIS_FELD_BLOCK_MAX_ANZAHL; i++)
@@ -207,6 +212,7 @@ feld_prüfer_g32_am_anfang_block_überlauf_prüfen(BIS_speicher_t *speicher, Fel
 Prüfung_Ergebnis
 feld_prüfer_mehrblock_zugriff_prüfen(BIS_speicher_t *speicher, Feld_Prüfer *prüfer)
 {
+    (void)prüfer;
     BIS_Feld(g32) feld = bis_feld_g32(speicher);
     g32 anzahl = BIS_FELD_BLOCK_MAX_ANZAHL * 2 + 123;
 
@@ -233,6 +239,7 @@ feld_prüfer_mehrblock_zugriff_prüfen(BIS_speicher_t *speicher, Feld_Prüfer *p
 Prüfung_Ergebnis
 feld_prüfer_leeren_prüfen(BIS_speicher_t *speicher, Feld_Prüfer *prüfer)
 {
+    (void)prüfer;
     BIS_Feld(g32) feld = bis_feld_g32(speicher);
     for (g32 i = 0; i < 600; ++i)
     {

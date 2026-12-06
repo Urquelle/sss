@@ -238,6 +238,7 @@ sem_datentyp_generik_param(BIS_speicher_t* speicher, BIS_text_t name, g32 index)
 SEM_datentyp_t*
 sem_datentyp_ungültig(BIS_speicher_t* speicher, SYN_spezifizierung_t* spezifizierung)
 {
+    (void)spezifizierung;
     return sem_datentyp(speicher, SPF_DATENTYP_ART_UNGÜLTIG, 0, true, SPF_DATENTYP_MERKMAL_0);
 }
 
@@ -272,6 +273,7 @@ sem_datentyp_ist_ganzzahl(SEM_datentyp_t* datentyp)
 void
 sem_datentyp_ausgeben(SEM_datentyp_t* datentyp, int32_t tiefe, FILE* ausgabe)
 {
+    (void)tiefe;
     if (datentyp == NULL || ausgabe == NULL)
     {
         return;

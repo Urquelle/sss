@@ -30,6 +30,7 @@ bis_feld_block(BIS_speicher_t* speicher, g32 element_größe)
 void*
 bis_feld_block_zgr_hinzufügen(BIS_speicher_t* speicher, BIS_feld_block_t* block, void* element)
 {
+    (void)speicher;
     if (block == NULL || block->daten == NULL || block->anzahl >= block->max_anzahl)
     {
         return NULL;
@@ -45,6 +46,7 @@ bis_feld_block_zgr_hinzufügen(BIS_speicher_t* speicher, BIS_feld_block_t* block
 void
 bis_feld_block_g32_hinzufügen(BIS_speicher_t* speicher, BIS_feld_block_t* block, g32 element)
 {
+    (void)speicher;
     if (block == NULL || block->daten == NULL || block->anzahl >= block->max_anzahl)
     {
         return;

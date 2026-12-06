@@ -1,0 +1,31 @@
+## Seed 02: Variante, weiche, Mehrfach-Rueckgabe, oder_ergo, final
+Fehler || variante(n8)
+{
+    Ok = 0.
+    DivNull = 1.
+}
+
+Form || variante
+{
+    Leer.
+    Kreis | d32.
+    Rechteck | { breite | d32. höhe | d32. }.
+}
+
+Teile || (a | g32; b | g32) -> (wert | g32; fehler | Fehler)
+{
+    wenn b == 0 { ergo 0; /DivNull. }
+    ergo a : b; /Ok.
+}
+
+Ausführen || () -> g32
+{
+    @wert | g32 = weiche /Kreis(3,0)
+    {
+        /Leer => 0.
+        /Kreis(r) wenn r > 0,0 => 1.
+        sonst => 2.
+    }.
+    q; * |= Teile(10; 2).
+    ergo @wert + q.
+}

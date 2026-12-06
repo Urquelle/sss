@@ -19,6 +19,7 @@ lexer_prüfer(void)
 BIS_Feld(SPF_glied_t)
 lexer_prüfer_lex(SPF_schöpfer_t* schöpfer, Lexer_Prüfer* lt, BIS_text_t eingabe)
 {
+    (void)lt;
     SPF_lexer_t* lexer = spf_lexer(schöpfer->fspeicher, bis_text("test.txt"), eingabe);
 
     BIS_Feld(SPF_glied_t) erg = spf_lexer_starten(schöpfer, lexer, 0);
@@ -29,6 +30,7 @@ lexer_prüfer_lex(SPF_schöpfer_t* schöpfer, Lexer_Prüfer* lt, BIS_text_t eing
 void
 lexer_prüfer_aufräumen(Lexer_Prüfer* lt, BIS_Feld(SPF_glied_t)* glieder)
 {
+    (void)lt;
     bis_feld_leeren(glieder);
 }
 

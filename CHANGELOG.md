@@ -7,6 +7,10 @@ Das Format orientiert sich an [Keep a Changelog](https://keepachangelog.com/de/1
 ## [Unreleased]
 
 ### Hinzugefügt
+- **Härtung, Strenge Warnungsfreiheit & LibFuzzer (`sss-3yu.6`):**
+  - Alle 7 `-Wno-*`-Ausnahmen in `s/c.bat` und `s/c.sh` entfernt: Ersteller, Testsuite und Fuzz-Harness bauen komplett sauber unter `-Wall -Wextra -Werror` (ISO C17).
+  - Rekursionstiefen-Schutz in Parser (`SPF_SYNTAX_MAX_TIEFE`) und Semantik (`SEM_MAX_TIEFE`), kompaktere Parser-Stackframes, iteratives Entpacken verschachtelter Klammern in Semantik & Senker sowie Fix einer AST-Union-Typverwechslung bei unvollständigem `variante`-Schlüsselwort (per Fuzzing + ASan-Poisoning aufgedeckt).
+  - LibFuzzer-Harness (`t/fuzz/fuzz_pipeline.c`, `bash s/c.sh fuzz`), 7 Seed-/Regression-Dateien in `t/fuzz/corpus/`, deterministische Mutations-Prüfung (500 Läufe) in `t/qs.c`, 10s-LibFuzzer-Smoke-Test in der Linux-CI sowie Beispielprogramm `d/beispiel_robustheit_verschachtelung.sss`.
 - **Plattformübergreifende OS-Abstraktion (Windows & POSIX/Linux):**
   - Vollständige Betriebssystem-Abstraktion in `q/bis/bs.h` / `q/bis/bs.c` mit Win32- (`q/bis/bs_win32.c`: `VirtualAlloc`/`VirtualFree`, UTF-8-`CreateFileW`/`GetFullPathNameW`/`GetCurrentDirectoryW`, `QueryPerformanceCounter`) und POSIX-Backend (`q/bis/bs_posix.c`: `mmap`/`munmap`, `open`/`fstat`/`read`/`write`/`unlink`, `realpath`/`getcwd`, `clock_gettime(CLOCK_MONOTONIC)`).
   - Datei-Schreiben (`DateiSchreiben`), Datei-Existenz/Löschen, leakfreie Datei-Freigabe (`bis_bs_datei_freigeben`), einheitliche Pfad-Normalisierung und -Auflösung für `#lade`/`#import` & Diagnostik (`bis_bs_pfad_*`), gekapselte UTF-8-Konsole (`bis_bs_konsole_*` ohne plattformspezifische `#ifdef`s in `b/sss.c` und `t/qs.c`) sowie hochauflösende Zeitmessung (`bis_bs_zeit_ns`, CLI-Option `--zeit`).
@@ -40,4 +44,4 @@ Das Format orientiert sich an [Keep a Changelog](https://keepachangelog.com/de/1
 - **Ersteller-Fundament (BIS, DST, SPF):**
   - UTF-8-Lexer (inkl. Emojis/Unicode-Bezeichner, String-Interning), Pratt-Parser mit Fehler-Recovery, Modulsystem (`#import`/`#lade`, Diamant-Cache, Zyklenprüfung), Arena-Speicherstrategie mit ASan-Poisoning & Generation-Guard.
   - Typisierte SSA-IR mit Verifier, Erstellungszeit-Ausführung (`#!`) mit Fuel-Limit, Register-Bytecode-VM und interaktives REPL (`--repl`).
-  - 179 automatisierte Prüfungen in `t/qs.c` (grün unter Standard-Build und ASan/UBSan).
+  - 182 automatisierte Prüfungen in `t/qs.c` (grün unter Standard-Build und ASan/UBSan).

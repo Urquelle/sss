@@ -41,6 +41,7 @@ segment_feld_prüfer_alle_prüfungen_ausführen(BIS_speicher_t* speicher, Segmen
 Prüfung_Ergebnis
 segment_feld_prüfer_grundlagen_und_typen_prüfen(BIS_speicher_t* speicher, SegmentFeld_Prüfer* prüfer)
 {
+    (void)prüfer;
     // 1. Primitiver Typ (g32) inkl. Zero-Init ohne explizites bis_sf_init
     BIS_SegmentFeld(g32) zahlen = {0};
     TEST_ANNAHME_GL_G32(1, bis_sf_leer(&zahlen), "Neues SegmentFeld muss leer sein");
@@ -88,6 +89,7 @@ segment_feld_prüfer_grundlagen_und_typen_prüfen(BIS_speicher_t* speicher, Segm
 Prüfung_Ergebnis
 segment_feld_prüfer_segmentgrenzen_und_grosse_menge_prüfen(BIS_speicher_t* speicher, SegmentFeld_Prüfer* prüfer)
 {
+    (void)prüfer;
     BIS_SegmentFeld(g32) feld = {0};
     bis_sf_init(&feld);
 
@@ -116,6 +118,7 @@ segment_feld_prüfer_segmentgrenzen_und_grosse_menge_prüfen(BIS_speicher_t* spe
 Prüfung_Ergebnis
 segment_feld_prüfer_zeiger_stabilität_prüfen(BIS_speicher_t* speicher, SegmentFeld_Prüfer* prüfer)
 {
+    (void)prüfer;
     BIS_SegmentFeld(QS_sf_punkt_t) feld = {0};
     bis_sf_init(&feld);
 
@@ -159,6 +162,7 @@ segment_feld_prüfer_zeiger_stabilität_prüfen(BIS_speicher_t* speicher, Segmen
 Prüfung_Ergebnis
 segment_feld_prüfer_leeren_recycling_und_grenzen_prüfen(BIS_speicher_t* speicher, SegmentFeld_Prüfer* prüfer)
 {
+    (void)prüfer;
     BIS_SegmentFeld(g32) feld = {0};
     bis_sf_init(&feld);
 

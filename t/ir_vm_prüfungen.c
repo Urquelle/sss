@@ -170,6 +170,7 @@ ir_vm_prüfer_alle_prüfungen_ausführen(SPF_schöpfer_t* schöpfer, IR_VM_Prüf
 Prüfung_Ergebnis
 ir_vm_prüfer_verifier_gültig_und_fehler_prüfen(SPF_schöpfer_t* schöpfer, IR_VM_Prüfer* prüfer)
 {
+    (void)prüfer;
     BIS_speicher_t* sp = schöpfer->pspeicher;
 
     // 1. Gueltige Routine
@@ -209,6 +210,7 @@ ir_vm_prüfer_verifier_gültig_und_fehler_prüfen(SPF_schöpfer_t* schöpfer, IR
 Prüfung_Ergebnis
 ir_vm_prüfer_arithmetik_und_dezimal_prüfen(SPF_schöpfer_t* schöpfer, IR_VM_Prüfer* prüfer)
 {
+    (void)prüfer;
     QS_e2e_ergebnis_t e1 = qs_e2e_ausführen(schöpfer, "arith.sss",
         "Ausführen || () -> g32 {\n"
         "    x | g32 = (2 + 3) * 4 - 6 : 2.\n"
@@ -246,6 +248,7 @@ ir_vm_prüfer_arithmetik_und_dezimal_prüfen(SPF_schöpfer_t* schöpfer, IR_VM_P
 Prüfung_Ergebnis
 ir_vm_prüfer_short_circuit_logik_prüfen(SPF_schöpfer_t* schöpfer, IR_VM_Prüfer* prüfer)
 {
+    (void)prüfer;
     // Wenn Short-Circuit nicht funktionieren wuerde, wuerde (1 : 0) einen VM-Divisionsfehler ausloesen!
     QS_e2e_ergebnis_t e = qs_e2e_ausführen(schöpfer, "logik.sss",
         "Ausführen || () -> g32 {\n"
@@ -268,6 +271,7 @@ ir_vm_prüfer_short_circuit_logik_prüfen(SPF_schöpfer_t* schöpfer, IR_VM_Prü
 Prüfung_Ergebnis
 ir_vm_prüfer_kontrollfluss_und_weiche_prüfen(SPF_schöpfer_t* schöpfer, IR_VM_Prüfer* prüfer)
 {
+    (void)prüfer;
     QS_e2e_ergebnis_t e = qs_e2e_ausführen(schöpfer, "fluss.sss",
         "Farbe || variante { Rot. Grün. Blau. }\n"
         "Ausführen || () -> g32 {\n"
@@ -302,6 +306,7 @@ ir_vm_prüfer_kontrollfluss_und_weiche_prüfen(SPF_schöpfer_t* schöpfer, IR_VM
 Prüfung_Ergebnis
 ir_vm_prüfer_rekursion_fakultät_und_fibonacci_prüfen(SPF_schöpfer_t* schöpfer, IR_VM_Prüfer* prüfer)
 {
+    (void)prüfer;
     QS_e2e_ergebnis_t e = qs_e2e_ausführen(schöpfer, "rekursion.sss",
         "Ausführen || () -> g32 {\n"
         "    f | g32 = Fakultät(6).\n"
@@ -328,6 +333,7 @@ ir_vm_prüfer_rekursion_fakultät_und_fibonacci_prüfen(SPF_schöpfer_t* schöpf
 Prüfung_Ergebnis
 ir_vm_prüfer_schablonen_kompositum_und_mutation_prüfen(SPF_schöpfer_t* schöpfer, IR_VM_Prüfer* prüfer)
 {
+    (void)prüfer;
     QS_e2e_ergebnis_t e = qs_e2e_ausführen(schöpfer, "schablone.sss",
         "Punkt || schablone {\n"
         "    x | g8.\n"
@@ -353,6 +359,7 @@ ir_vm_prüfer_schablonen_kompositum_und_mutation_prüfen(SPF_schöpfer_t* schöp
 Prüfung_Ergebnis
 ir_vm_prüfer_arrays_und_zeiger_prüfen(SPF_schöpfer_t* schöpfer, IR_VM_Prüfer* prüfer)
 {
+    (void)prüfer;
     QS_e2e_ergebnis_t e = qs_e2e_ausführen(schöpfer, "arrays.sss",
         "Ausführen || () -> g32 {\n"
         "    a | [5]g32.\n"
@@ -379,6 +386,7 @@ ir_vm_prüfer_arrays_und_zeiger_prüfen(SPF_schöpfer_t* schöpfer, IR_VM_Prüfe
 Prüfung_Ergebnis
 ir_vm_prüfer_final_defer_lifo_prüfen(SPF_schöpfer_t* schöpfer, IR_VM_Prüfer* prüfer)
 {
+    (void)prüfer;
     QS_e2e_ergebnis_t e = qs_e2e_ausführen(schöpfer, "final.sss",
         "Ausführen || () -> g32 {\n"
         "    final #ausgabe »eins«\n"
@@ -411,6 +419,7 @@ qs_e2e_modul_vfs_lesen(BIS_text_t dateiname, BIS_datei_t* erg)
 Prüfung_Ergebnis
 ir_vm_prüfer_modul_übergreifend_ausführen_prüfen(SPF_schöpfer_t* schöpfer, IR_VM_Prüfer* prüfer)
 {
+    (void)prüfer;
     BIS_betriebssystem_t bs = bis_bs();
     bs.DateiEinlesen = qs_e2e_modul_vfs_lesen;
     SPF_schöpfer_t lokal = spf_schöpfer(schöpfer->pspeicher, schöpfer->pspeicher, bs);
@@ -431,6 +440,7 @@ ir_vm_prüfer_modul_übergreifend_ausführen_prüfen(SPF_schöpfer_t* schöpfer,
 Prüfung_Ergebnis
 ir_vm_prüfer_comptime_ausführen_und_fuel_prüfen(SPF_schöpfer_t* schöpfer, IR_VM_Prüfer* prüfer)
 {
+    (void)prüfer;
     // 1. #! Fakultät(5) wird zur Compile-Zeit zu Konstante 120 gefaltet!
     QS_e2e_ergebnis_t e = qs_e2e_ausführen(schöpfer, "comptime.sss",
         "Fakultät || (n | g32) -> g32 {\n"
@@ -484,6 +494,7 @@ ir_vm_prüfer_comptime_ausführen_und_fuel_prüfen(SPF_schöpfer_t* schöpfer, I
 Prüfung_Ergebnis
 ir_vm_prüfer_laufzeit_sicherheit_prüfen(SPF_schöpfer_t* schöpfer, IR_VM_Prüfer* prüfer)
 {
+    (void)prüfer;
     // 1. Division durch Null -> sauberer Laufzeitfehler statt SIGFPE
     QS_e2e_ergebnis_t e1 = qs_e2e_ausführen(schöpfer, "div0.sss",
         "Ausführen || () -> g32 {\n"
@@ -512,6 +523,8 @@ ir_vm_prüfer_laufzeit_sicherheit_prüfen(SPF_schöpfer_t* schöpfer, IR_VM_Prü
 Prüfung_Ergebnis
 ir_vm_prüfer_repl_sitzung_und_fehler_reset_prüfen(SPF_schöpfer_t* schöpfer, IR_VM_Prüfer* prüfer)
 {
+    (void)schöpfer;
+    (void)prüfer;
     BIS_speicher_t repl_ps = bis_speicher_arena(BIS_SPEICHER_MERKMAL_0);
     BIS_speicher_t repl_fs = bis_speicher_arena(BIS_SPEICHER_MERKMAL_0);
 
@@ -562,6 +575,7 @@ ir_vm_prüfer_repl_sitzung_und_fehler_reset_prüfen(SPF_schöpfer_t* schöpfer, 
 Prüfung_Ergebnis
 ir_vm_prüfer_variante_tagged_union_und_weiche_ausdruck_prüfen(SPF_schöpfer_t* schöpfer, IR_VM_Prüfer* prüfer)
 {
+    (void)prüfer;
     QS_e2e_ergebnis_t e = qs_e2e_ausführen(schöpfer, "variante_form.sss",
         "Form || variante\n"
         "{\n"
@@ -609,6 +623,7 @@ ir_vm_prüfer_variante_tagged_union_und_weiche_ausdruck_prüfen(SPF_schöpfer_t*
 Prüfung_Ergebnis
 ir_vm_prüfer_weiche_bereiche_text_schablone_und_kurzformen_prüfen(SPF_schöpfer_t* schöpfer, IR_VM_Prüfer* prüfer)
 {
+    (void)prüfer;
     QS_e2e_ergebnis_t e = qs_e2e_ausführen(schöpfer, "weiche_erweitert.sss",
         "Vektor || schablone { x | g32. y | g32. }\n"
         "WertOpt || variante { Nichts. Etwas | g32. Auch | g32. }\n"
@@ -673,6 +688,7 @@ ir_vm_prüfer_weiche_bereiche_text_schablone_und_kurzformen_prüfen(SPF_schöpfe
 Prüfung_Ergebnis
 ir_vm_prüfer_mehrfach_rückgabe_register_und_bindung_prüfen(SPF_schöpfer_t* schöpfer, IR_VM_Prüfer* prüfer)
 {
+    (void)prüfer;
     QS_e2e_ergebnis_t e = qs_e2e_ausführen(schöpfer, "mehrfach_rückgabe.sss",
         "Punkt || schablone { x | g32. y | g32. }\n"
         "Teile || (a | g64; b | g64) -> (g64; g64) {\n"
@@ -713,6 +729,7 @@ ir_vm_prüfer_mehrfach_rückgabe_register_und_bindung_prüfen(SPF_schöpfer_t* s
 Prüfung_Ergebnis
 ir_vm_prüfer_benamte_rückgabe_und_oder_ergo_prüfen(SPF_schöpfer_t* schöpfer, IR_VM_Prüfer* prüfer)
 {
+    (void)prüfer;
     QS_e2e_ergebnis_t e = qs_e2e_ausführen(schöpfer, "benamt_oder_ergo.sss",
         "FehlerOpt || variante {\n"
         "    Nichts.\n"
@@ -774,6 +791,7 @@ ir_vm_prüfer_benamte_rückgabe_und_oder_ergo_prüfen(SPF_schöpfer_t* schöpfer
 Prüfung_Ergebnis
 ir_vm_prüfer_impl_vertrag_und_dyn_dispatch_prüfen(SPF_schöpfer_t* schöpfer, IR_VM_Prüfer* prüfer)
 {
+    (void)prüfer;
     QS_e2e_ergebnis_t e = qs_e2e_ausführen(schöpfer, "impl_vertrag_dyn.sss",
         "Gleich || vertrag {\n"
         "    IstGleich || (*ego; andere | *Ego) -> bool.\n"
@@ -859,6 +877,7 @@ ir_vm_prüfer_impl_vertrag_und_dyn_dispatch_prüfen(SPF_schöpfer_t* schöpfer, 
 Prüfung_Ergebnis
 ir_vm_prüfer_generiks_monomorph_und_typ_alias_prüfen(SPF_schöpfer_t* schöpfer, IR_VM_Prüfer* prüfer)
 {
+    (void)prüfer;
     QS_e2e_ergebnis_t e = qs_e2e_ausführen(schöpfer, "generiks_monomorph.sss",
         "Ganz || typ = g32.\n"
         "Gleich || vertrag { IstGleich || (*ego; andere | *Ego) -> bool. }\n"
@@ -931,6 +950,7 @@ ir_vm_prüfer_generiks_monomorph_und_typ_alias_prüfen(SPF_schöpfer_t* schöpfe
 Prüfung_Ergebnis
 ir_vm_prüfer_speicher_sicherheit_und_modi_prüfen(SPF_schöpfer_t* schöpfer, IR_VM_Prüfer* prüfer)
 {
+    (void)prüfer;
     // 1. Null-Init, undefiniert, [*]T Arithmetik, Umbruch +%/-%/*%, annahme ok
     QS_e2e_ergebnis_t e1 = qs_e2e_ausführen_mit_modus(schöpfer, "sicherheit_ok.sss",
         "Ausführen || () -> g32 {\n"
@@ -1010,6 +1030,7 @@ ir_vm_prüfer_speicher_sicherheit_und_modi_prüfen(SPF_schöpfer_t* schöpfer, I
 Prüfung_Ergebnis
 ir_vm_prüfer_umgebung_und_schiebe_umgebung_prüfen(SPF_schöpfer_t* schöpfer, IR_VM_Prüfer* prüfer)
 {
+    (void)prüfer;
     QS_e2e_ergebnis_t e = qs_e2e_ausführen(schöpfer, "umgebung_lifo.sss",
         "#umgebung stufe | g32 = 10.\n"
         "#umgebung faktor | g32 = 2.\n"
@@ -1058,6 +1079,7 @@ ir_vm_prüfer_umgebung_und_schiebe_umgebung_prüfen(SPF_schöpfer_t* schöpfer, 
 Prüfung_Ergebnis
 ir_vm_prüfer_speicherwirt_und_ea_prüfen(SPF_schöpfer_t* schöpfer, IR_VM_Prüfer* prüfer)
 {
+    (void)prüfer;
     QS_e2e_ergebnis_t e = qs_e2e_ausführen(schöpfer, "d/test_speicherwirt_ea.sss",
         "#lade \"std/speicher.sss\"\n"
         "#lade \"std/ea.sss\"\n"

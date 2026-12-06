@@ -1528,6 +1528,11 @@ senker_kompositum_in_ziel_senken(SPF_senker_t* s, SYN_knoten_t* knoten, g32 ziel
 static g32
 senker_ausdruck_senken(SPF_senker_t* s, SYN_knoten_t* knoten)
 {
+    while (knoten != NULL && knoten->art == AST_KNOTEN_AUSDRUCK_KLAMMER && knoten->ausdruck != NULL)
+    {
+        knoten = knoten->ausdruck->klammer.ausdruck;
+    }
+
     if (knoten == NULL || senker_block_abgeschlossen(s))
     {
         return SPF_IR_WERT_UNGÜLTIG;

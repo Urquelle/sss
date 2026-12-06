@@ -11,6 +11,8 @@
 #include "spf/symbol.h"
 #include "spf/zone.h"
 
+#define SEM_MAX_TIEFE 64
+
 typedef struct SEM_basis_typen_t       SEM_basis_typen_t;
 typedef struct SEM_weiche_kontext_t    SEM_weiche_kontext_t;
 typedef struct SEM_impl_methode_t      SEM_impl_methode_t;
@@ -130,6 +132,7 @@ struct SEM_t
     SEM_symbol_t* umgebung_typ_symbol;
     SEM_symbol_t* umgebung_symbol;
     BIS_Feld(SYN_knoten_t*) umgebung_erweiterungen;
+    g32 rekursion_tiefe;
 };
 
 SEM_t* sem_neu(BIS_speicher_t* speicher, SYN_asb_t* syn_asb, SEM_zone_t* system, SEM_zone_t* global);

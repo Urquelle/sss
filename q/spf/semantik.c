@@ -1265,7 +1265,7 @@ sem_variante_analysieren(
     symbol->zone->über = semantik->zone;
 
     SYN_knoten_t* var_ausdruck = deklaration->deklaration->variante.ausdruck;
-    if (var_ausdruck == NULL || var_ausdruck->ausdruck == NULL)
+    if (var_ausdruck == NULL || var_ausdruck->art != AST_KNOTEN_AUSDRUCK_VARIANTE || var_ausdruck->ausdruck == NULL)
     {
         datentyp->status = SPF_DATENTYP_STATUS_BEHANDELT;
         datentyp->ist_abgeschlossen = true;
@@ -3205,8 +3205,63 @@ sem_binär_ergebnis_typ(SEM_t* semantik, SEM_datentyp_t* links, SEM_datentyp_t* 
 }
 
 /* ausdruck analysieren {{{ */
+static void
+sem_ausdruck_analysieren_kern(
+    BIS_speicher_t* speicher,
+    SEM_t* semantik,
+    SYN_knoten_t* knoten,
+    SEM_datentyp_t* erwarteter_datentyp);
+
 void
 sem_ausdruck_analysieren(
+    BIS_speicher_t* speicher,
+    SEM_t* semantik,
+    SYN_knoten_t* knoten,
+    SEM_datentyp_t* erwarteter_datentyp)
+{
+    if (knoten == NULL || semantik == NULL)
+    {
+        return;
+    }
+
+    // Verschachtelte Klammern iterativ entpacken (verhindert tiefe Stack-Rekursion)
+    SYN_knoten_t* wurzel = knoten;
+    SYN_knoten_t* ziel = knoten;
+    g32 klammer_schritte = 0;
+    while (ziel != NULL && ziel->art == AST_KNOTEN_AUSDRUCK_KLAMMER && ziel->ausdruck != NULL && klammer_schritte < 1024)
+    {
+        ziel = ziel->ausdruck->klammer.ausdruck;
+        klammer_schritte += 1;
+    }
+
+    if (ziel == NULL)
+    {
+        return;
+    }
+
+    if (semantik->rekursion_tiefe >= SEM_MAX_TIEFE)
+    {
+        ziel->datentyp = semantik->typen.ungültig;
+        return;
+    }
+
+    semantik->rekursion_tiefe += 1;
+    sem_ausdruck_analysieren_kern(speicher, semantik, ziel, erwarteter_datentyp);
+    semantik->rekursion_tiefe -= 1;
+
+    SYN_knoten_t* k = wurzel;
+    while (k != ziel && k != NULL && k->art == AST_KNOTEN_AUSDRUCK_KLAMMER && k->ausdruck != NULL)
+    {
+        k->datentyp = ziel->datentyp;
+        k->symbol   = ziel->symbol;
+        k->merkmale = ziel->merkmale;
+        k->wert     = ziel->wert;
+        k = k->ausdruck->klammer.ausdruck;
+    }
+}
+
+static void
+sem_ausdruck_analysieren_kern(
     BIS_speicher_t* speicher,
     SEM_t* semantik,
     SYN_knoten_t* knoten,
@@ -4992,8 +5047,38 @@ sem_ausdruck_analysieren(
 /* }}} */
 
 /* anweisung analysieren {{{ */
+static w32
+sem_anweisung_analysieren_kern(
+    BIS_speicher_t* speicher,
+    SEM_t* semantik,
+    SYN_knoten_t* knoten,
+    SEM_datentyp_t* ziel_typ);
+
 w32
 sem_anweisung_analysieren(
+    BIS_speicher_t* speicher,
+    SEM_t* semantik,
+    SYN_knoten_t* knoten,
+    SEM_datentyp_t* ziel_typ)
+{
+    if (knoten == NULL || semantik == NULL)
+    {
+        return false;
+    }
+
+    if (semantik->rekursion_tiefe >= SEM_MAX_TIEFE)
+    {
+        return false;
+    }
+
+    semantik->rekursion_tiefe += 1;
+    w32 erg = sem_anweisung_analysieren_kern(speicher, semantik, knoten, ziel_typ);
+    semantik->rekursion_tiefe -= 1;
+    return erg;
+}
+
+static w32
+sem_anweisung_analysieren_kern(
     BIS_speicher_t* speicher,
     SEM_t* semantik,
     SYN_knoten_t* knoten,
@@ -5691,6 +5776,7 @@ sem_registrieren_symbol(
     BIS_text_t name,
     SEM_symbol_t* symbol)
 {
+    (void)semantik;
     if (zone == NULL)
     {
         return sem_symbol_ungültig(speicher, spf_spanne(), 0);

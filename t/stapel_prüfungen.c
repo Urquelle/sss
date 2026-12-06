@@ -28,6 +28,7 @@ stapel_prüfer_alle_prüfungen_ausführen(BIS_speicher_t* speicher, Stapel_Prüf
 Prüfung_Ergebnis
 stapel_prüfer_lifo_prüfen(BIS_speicher_t* speicher, Stapel_Prüfer* prüfer)
 {
+    (void)prüfer;
     BIS_stapel_t stapel = bis_stapel(speicher, sizeof(g32));
 
     TEST_ANNAHME_IST_NULL(bis_stapel_schauen(&stapel), "Leerer Stapel muss NULL liefern");
@@ -58,6 +59,7 @@ stapel_prüfer_lifo_prüfen(BIS_speicher_t* speicher, Stapel_Prüfer* prüfer)
 Prüfung_Ergebnis
 stapel_prüfer_wachstum_prüfen(BIS_speicher_t* speicher, Stapel_Prüfer* prüfer)
 {
+    (void)prüfer;
     BIS_stapel_t stapel = bis_stapel(speicher, sizeof(g32));
     g32 ziel_anzahl = BIS_STAPEL_ANZAHL_ELEMENTE + 64;
 
@@ -81,6 +83,7 @@ stapel_prüfer_wachstum_prüfen(BIS_speicher_t* speicher, Stapel_Prüfer* prüfe
 Prüfung_Ergebnis
 stapel_prüfer_kette_prüfen(BIS_speicher_t* speicher, Stapel_Prüfer* prüfer)
 {
+    (void)prüfer;
     BIS_kette_t kette;
     bis_kette_init(&kette);
     TEST_ANNAHME_GL_G32(0, (g32)bis_kette_anzahl_elemente(kette), "Neue Kette muss 0 Elemente haben");

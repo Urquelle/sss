@@ -67,18 +67,21 @@ syntax_prüfer_spezifizierung_einlesen(SPF_schöpfer_t* schöpfer, BIS_text_t ei
 void
 syntax_prüfer_ausdruck_aufräumen(SYN_knoten_t* ausdruck)
 {
+    (void)ausdruck;
     //
 }
 
 void
 syntax_prüfer_anweisung_aufräumen(SYN_knoten_t* anweisung)
 {
+    (void)anweisung;
     //
 }
 
 void
 syntax_prüfer_spezifizierung_aufräumen(SYN_knoten_t* spezifizierung)
 {
+    (void)spezifizierung;
     //
 }
 
@@ -97,6 +100,7 @@ syntax_prüfer_prüfung_ausführen(SPF_schöpfer_t* schöpfer, Syntax_Prüfer* p
 Prüfung_Ergebnis
 syntax_prüfer_ganzzahl_literal_prüfen(SPF_schöpfer_t* schöpfer, Syntax_Prüfer* prüfer)
 {
+    (void)prüfer;
     SYN_knoten_t* knoten = syntax_prüfer_ausdruck_einlesen(schöpfer, bis_text("13"));
     SYN_ausdruck_t* ausdruck = knoten->ausdruck;
     TEST_ANNAHME_IST_NICHT_NULL(ausdruck, "Ausdruck darf nicht NULL sein");
@@ -110,6 +114,7 @@ syntax_prüfer_ganzzahl_literal_prüfen(SPF_schöpfer_t* schöpfer, Syntax_Prüf
 Prüfung_Ergebnis
 syntax_prüfer_dezimal_literal_prüfen(SPF_schöpfer_t* schöpfer, Syntax_Prüfer* prüfer)
 {
+    (void)prüfer;
     SYN_knoten_t* knoten = syntax_prüfer_ausdruck_einlesen(schöpfer, bis_text("3,14"));
     SYN_ausdruck_t* ausdruck = knoten->ausdruck;
     TEST_ANNAHME_IST_NICHT_NULL(ausdruck, "Ausdruck darf nicht NULL sein");
@@ -124,6 +129,7 @@ syntax_prüfer_dezimal_literal_prüfen(SPF_schöpfer_t* schöpfer, Syntax_Prüfe
 Prüfung_Ergebnis
 syntax_prüfer_bezeichner_prüfen(SPF_schöpfer_t* schöpfer, Syntax_Prüfer* prüfer)
 {
+    (void)prüfer;
     SYN_knoten_t* knoten = syntax_prüfer_ausdruck_einlesen(schöpfer, bis_text("variable"));
     SYN_ausdruck_t* ausdruck = knoten->ausdruck;
     TEST_ANNAHME_IST_NICHT_NULL(ausdruck, "Ausdruck darf nicht NULL sein");
@@ -137,6 +143,7 @@ syntax_prüfer_bezeichner_prüfen(SPF_schöpfer_t* schöpfer, Syntax_Prüfer* pr
 Prüfung_Ergebnis
 syntax_prüfer_text_literal_prüfen(SPF_schöpfer_t* schöpfer, Syntax_Prüfer* prüfer)
 {
+    (void)prüfer;
     SYN_knoten_t* knoten = syntax_prüfer_ausdruck_einlesen(schöpfer, bis_text("»Hallo«"));
     SYN_ausdruck_t* ausdruck = knoten->ausdruck;
     TEST_ANNAHME_IST_NICHT_NULL(ausdruck, "Ausdruck darf nicht NULL sein");
@@ -150,6 +157,7 @@ syntax_prüfer_text_literal_prüfen(SPF_schöpfer_t* schöpfer, Syntax_Prüfer* 
 Prüfung_Ergebnis
 syntax_prüfer_binär_ausdruck_prüfen(SPF_schöpfer_t* schöpfer, Syntax_Prüfer* prüfer)
 {
+    (void)prüfer;
     SYN_knoten_t* knoten = syntax_prüfer_ausdruck_einlesen(schöpfer, bis_text("1 + 2"));
     SYN_ausdruck_t* ausdruck = knoten->ausdruck;
     TEST_ANNAHME_IST_NICHT_NULL(ausdruck, "Ausdruck darf nicht NULL sein");
@@ -167,6 +175,7 @@ syntax_prüfer_binär_ausdruck_prüfen(SPF_schöpfer_t* schöpfer, Syntax_Prüfe
 Prüfung_Ergebnis
 syntax_prüfer_unär_ausdruck_prüfen(SPF_schöpfer_t* schöpfer, Syntax_Prüfer* prüfer)
 {
+    (void)prüfer;
     SYN_knoten_t* knoten = syntax_prüfer_ausdruck_einlesen(schöpfer, bis_text("-5"));
     SYN_ausdruck_t* ausdruck = knoten->ausdruck;
     TEST_ANNAHME_IST_NICHT_NULL(ausdruck, "Ausdruck darf nicht NULL sein");
@@ -182,6 +191,7 @@ syntax_prüfer_unär_ausdruck_prüfen(SPF_schöpfer_t* schöpfer, Syntax_Prüfer
 Prüfung_Ergebnis
 syntax_prüfer_klammer_ausdruck_prüfen(SPF_schöpfer_t* schöpfer, Syntax_Prüfer* prüfer)
 {
+    (void)prüfer;
     SYN_knoten_t* knoten = syntax_prüfer_ausdruck_einlesen(schöpfer, bis_text("(3 + 4)"));
     SYN_ausdruck_t* ausdruck = knoten->ausdruck;
     TEST_ANNAHME_IST_NICHT_NULL(ausdruck, "Ausdruck darf nicht NULL sein");
@@ -201,6 +211,7 @@ syntax_prüfer_klammer_ausdruck_prüfen(SPF_schöpfer_t* schöpfer, Syntax_Prüf
 Prüfung_Ergebnis
 syntax_prüfer_index_ausdruck_prüfen(SPF_schöpfer_t* schöpfer, Syntax_Prüfer* prüfer)
 {
+    (void)prüfer;
     SYN_knoten_t* knoten = syntax_prüfer_ausdruck_einlesen(schöpfer, bis_text("feld[5]"));
     SYN_ausdruck_t* ausdruck = knoten->ausdruck;
     TEST_ANNAHME_IST_NICHT_NULL(ausdruck, "Ausdruck darf nicht NULL sein");
@@ -219,6 +230,7 @@ syntax_prüfer_index_ausdruck_prüfen(SPF_schöpfer_t* schöpfer, Syntax_Prüfer
 Prüfung_Ergebnis
 syntax_prüfer_eigenschaft_ausdruck_prüfen(SPF_schöpfer_t* schöpfer, Syntax_Prüfer* prüfer)
 {
+    (void)prüfer;
     SYN_knoten_t* knoten = syntax_prüfer_ausdruck_einlesen(schöpfer, bis_text("objekt/eigenschaft"));
     SYN_ausdruck_t* ausdruck = knoten->ausdruck;
     TEST_ANNAHME_IST_NICHT_NULL(ausdruck, "Ausdruck darf nicht NULL sein");
@@ -237,6 +249,7 @@ syntax_prüfer_eigenschaft_ausdruck_prüfen(SPF_schöpfer_t* schöpfer, Syntax_P
 Prüfung_Ergebnis
 syntax_prüfer_aufruf_ausdruck_prüfen(SPF_schöpfer_t* schöpfer, Syntax_Prüfer* prüfer)
 {
+    (void)prüfer;
     SYN_knoten_t* knoten = syntax_prüfer_ausdruck_einlesen(schöpfer, bis_text("routine(1; 2)"));
     SYN_ausdruck_t* ausdruck = knoten->ausdruck;
     TEST_ANNAHME_IST_NICHT_NULL(ausdruck, "Ausdruck darf nicht NULL sein");
@@ -259,6 +272,7 @@ syntax_prüfer_aufruf_ausdruck_prüfen(SPF_schöpfer_t* schöpfer, Syntax_Prüfe
 Prüfung_Ergebnis
 syntax_prüfer_reihe_ausdruck_prüfen(SPF_schöpfer_t* schöpfer, Syntax_Prüfer* prüfer)
 {
+    (void)prüfer;
     SYN_knoten_t* knoten = syntax_prüfer_ausdruck_einlesen(schöpfer, bis_text("1..5"));
     SYN_ausdruck_t* ausdruck = knoten->ausdruck;
     TEST_ANNAHME_IST_NICHT_NULL(ausdruck, "Ausdruck darf nicht NULL sein");
@@ -277,6 +291,7 @@ syntax_prüfer_reihe_ausdruck_prüfen(SPF_schöpfer_t* schöpfer, Syntax_Prüfer
 Prüfung_Ergebnis
 syntax_prüfer_import_ausdruck_prüfen(SPF_schöpfer_t* schöpfer, Syntax_Prüfer* prüfer)
 {
+    (void)prüfer;
     SYN_knoten_t* knoten = syntax_prüfer_ausdruck_einlesen(schöpfer, bis_text("#import »modul«"));
     SYN_ausdruck_t* ausdruck = knoten->ausdruck;
     TEST_ANNAHME_IST_NICHT_NULL(ausdruck, "Ausdruck darf nicht NULL sein");
@@ -290,6 +305,7 @@ syntax_prüfer_import_ausdruck_prüfen(SPF_schöpfer_t* schöpfer, Syntax_Prüfe
 Prüfung_Ergebnis
 syntax_prüfer_ausführen_ausdruck_prüfen(SPF_schöpfer_t* schöpfer, Syntax_Prüfer* prüfer)
 {
+    (void)prüfer;
     SYN_knoten_t* knoten = syntax_prüfer_ausdruck_einlesen(schöpfer, bis_text("#! »kommando«"));
     SYN_ausdruck_t* ausdruck = knoten->ausdruck;
     TEST_ANNAHME_IST_NICHT_NULL(ausdruck, "Ausdruck darf nicht NULL sein");
@@ -304,6 +320,7 @@ syntax_prüfer_ausführen_ausdruck_prüfen(SPF_schöpfer_t* schöpfer, Syntax_Pr
 Prüfung_Ergebnis
 syntax_prüfer_kompositum_ausdruck_prüfen(SPF_schöpfer_t* schöpfer, Syntax_Prüfer* prüfer)
 {
+    (void)prüfer;
     SYN_knoten_t* knoten = syntax_prüfer_ausdruck_einlesen(schöpfer, bis_text("{1; /feld = 2}"));
     SYN_ausdruck_t* ausdruck = knoten->ausdruck;
     TEST_ANNAHME_IST_NICHT_NULL(ausdruck, "Ausdruck darf nicht NULL sein");
@@ -329,6 +346,7 @@ syntax_prüfer_kompositum_ausdruck_prüfen(SPF_schöpfer_t* schöpfer, Syntax_Pr
 Prüfung_Ergebnis
 syntax_prüfer_routine_ausdruck_prüfen(SPF_schöpfer_t* schöpfer, Syntax_Prüfer* prüfer)
 {
+    (void)prüfer;
     SYN_knoten_t* knoten = syntax_prüfer_ausdruck_einlesen(schöpfer, bis_text("(x | g32) -> g32 { ergo 51 }"));
     SYN_ausdruck_t* ausdruck = knoten->ausdruck;
     TEST_ANNAHME_IST_NICHT_NULL(ausdruck, "Ausdruck darf nicht NULL sein");
@@ -356,6 +374,7 @@ syntax_prüfer_routine_ausdruck_prüfen(SPF_schöpfer_t* schöpfer, Syntax_Prüf
 Prüfung_Ergebnis
 syntax_prüfer_schablone_ausdruck_prüfen(SPF_schöpfer_t* schöpfer, Syntax_Prüfer* prüfer)
 {
+    (void)prüfer;
     SYN_knoten_t* knoten = syntax_prüfer_ausdruck_einlesen(schöpfer, bis_text("schablone { x | g32. }"));
     SYN_ausdruck_t* ausdruck = knoten->ausdruck;
     TEST_ANNAHME_IST_NICHT_NULL(ausdruck, "Ausdruck darf nicht NULL sein");
@@ -377,6 +396,7 @@ syntax_prüfer_schablone_ausdruck_prüfen(SPF_schöpfer_t* schöpfer, Syntax_Pr�
 Prüfung_Ergebnis
 syntax_prüfer_option_ausdruck_prüfen(SPF_schöpfer_t* schöpfer, Syntax_Prüfer* prüfer)
 {
+    (void)prüfer;
     SYN_knoten_t* knoten = syntax_prüfer_ausdruck_einlesen(schöpfer, bis_text("variante(n8) { Leer. Kreis | d32. Punkt | (d32; d32). Rechteck | { breite | d32. höhe | d32. }. Fehler = 404. }"));
     SYN_ausdruck_t* ausdruck = knoten->ausdruck;
     TEST_ANNAHME_IST_NICHT_NULL(ausdruck, "Ausdruck darf nicht NULL sein");
@@ -412,6 +432,7 @@ syntax_prüfer_option_ausdruck_prüfen(SPF_schöpfer_t* schöpfer, Syntax_Prüfe
 Prüfung_Ergebnis
 syntax_prüfer_zuweisung_anweisung_prüfen(SPF_schöpfer_t* schöpfer, Syntax_Prüfer* prüfer)
 {
+    (void)prüfer;
     SYN_knoten_t* knoten = syntax_prüfer_anweisung_einlesen(schöpfer, bis_text("x = 54"));
     SYN_anweisung_t* anweisung = knoten->anweisung;
     TEST_ANNAHME_IST_NICHT_NULL(anweisung, "Anweisung darf nicht NULL sein");
@@ -429,6 +450,7 @@ syntax_prüfer_zuweisung_anweisung_prüfen(SPF_schöpfer_t* schöpfer, Syntax_Pr
 Prüfung_Ergebnis
 syntax_prüfer_wenn_anweisung_prüfen(SPF_schöpfer_t* schöpfer, Syntax_Prüfer* prüfer)
 {
+    (void)prüfer;
     SYN_knoten_t* knoten = syntax_prüfer_anweisung_einlesen(schöpfer, bis_text("wenn x { 33 } sonst { 0 }"));
     SYN_anweisung_t* anweisung = knoten->anweisung;
     TEST_ANNAHME_IST_NICHT_NULL(anweisung, "Anweisung darf nicht NULL sein");
@@ -445,6 +467,7 @@ syntax_prüfer_wenn_anweisung_prüfen(SPF_schöpfer_t* schöpfer, Syntax_Prüfer
 Prüfung_Ergebnis
 syntax_prüfer_für_anweisung_prüfen(SPF_schöpfer_t* schöpfer, Syntax_Prüfer* prüfer)
 {
+    (void)prüfer;
     SYN_knoten_t* knoten = syntax_prüfer_anweisung_einlesen(schöpfer, bis_text("für i | 1..5 { x }"));
     SYN_anweisung_t* anweisung = knoten->anweisung;
     TEST_ANNAHME_IST_NICHT_NULL(anweisung, "Anweisung darf nicht NULL sein");
@@ -461,6 +484,7 @@ syntax_prüfer_für_anweisung_prüfen(SPF_schöpfer_t* schöpfer, Syntax_Prüfer
 Prüfung_Ergebnis
 syntax_prüfer_solange_anweisung_prüfen(SPF_schöpfer_t* schöpfer, Syntax_Prüfer* prüfer)
 {
+    (void)prüfer;
     SYN_knoten_t* knoten = syntax_prüfer_anweisung_einlesen(schöpfer, bis_text("solange x < y { x = x + 1. }"));
     SYN_anweisung_t* anweisung = knoten->anweisung;
     TEST_ANNAHME_IST_NICHT_NULL(anweisung, "Anweisung darf nicht NULL sein");
@@ -482,6 +506,7 @@ syntax_prüfer_solange_anweisung_prüfen(SPF_schöpfer_t* schöpfer, Syntax_Prü
 Prüfung_Ergebnis
 syntax_prüfer_weiter_anweisung_prüfen(SPF_schöpfer_t* schöpfer, Syntax_Prüfer* prüfer)
 {
+    (void)prüfer;
     SYN_knoten_t* knoten = syntax_prüfer_anweisung_einlesen(schöpfer, bis_text("weiter."));
     SYN_anweisung_t* anweisung = knoten->anweisung;
 
@@ -496,6 +521,7 @@ syntax_prüfer_weiter_anweisung_prüfen(SPF_schöpfer_t* schöpfer, Syntax_Prüf
 Prüfung_Ergebnis
 syntax_prüfer_raus_anweisung_prüfen(SPF_schöpfer_t* schöpfer, Syntax_Prüfer* prüfer)
 {
+    (void)prüfer;
     SYN_knoten_t* knoten = syntax_prüfer_anweisung_einlesen(schöpfer, bis_text("raus."));
     SYN_anweisung_t* anweisung = knoten->anweisung;
 
@@ -510,6 +536,7 @@ syntax_prüfer_raus_anweisung_prüfen(SPF_schöpfer_t* schöpfer, Syntax_Prüfer
 Prüfung_Ergebnis
 syntax_prüfer_sprung_anweisung_prüfen(SPF_schöpfer_t* schöpfer, Syntax_Prüfer* prüfer)
 {
+    (void)prüfer;
     SYN_knoten_t* knoten = syntax_prüfer_anweisung_einlesen(schöpfer, bis_text("sprung zur_marke."));
     SYN_anweisung_t* anweisung = knoten->anweisung;
 
@@ -526,6 +553,7 @@ syntax_prüfer_sprung_anweisung_prüfen(SPF_schöpfer_t* schöpfer, Syntax_Prüf
 Prüfung_Ergebnis
 syntax_prüfer_markierung_anweisung_prüfen(SPF_schöpfer_t* schöpfer, Syntax_Prüfer* prüfer)
 {
+    (void)prüfer;
     SYN_knoten_t* knoten = syntax_prüfer_anweisung_einlesen(schöpfer, bis_text("<markierung1>."));
     SYN_anweisung_t* anweisung = knoten->anweisung;
 
@@ -541,6 +569,7 @@ syntax_prüfer_markierung_anweisung_prüfen(SPF_schöpfer_t* schöpfer, Syntax_P
 Prüfung_Ergebnis
 syntax_prüfer_block_anweisung_prüfen(SPF_schöpfer_t* schöpfer, Syntax_Prüfer* prüfer)
 {
+    (void)prüfer;
     SYN_knoten_t* knoten = syntax_prüfer_anweisung_einlesen(schöpfer, bis_text("{ x = 1. y = 2 }"));
     SYN_anweisung_t* anweisung = knoten->anweisung;
 
@@ -562,6 +591,7 @@ syntax_prüfer_block_anweisung_prüfen(SPF_schöpfer_t* schöpfer, Syntax_Prüfe
 Prüfung_Ergebnis
 syntax_prüfer_deklaration_variable_anweisung_prüfen(SPF_schöpfer_t* schöpfer, Syntax_Prüfer* prüfer)
 {
+    (void)prüfer;
     SYN_knoten_t* knoten = syntax_prüfer_anweisung_einlesen(schöpfer, bis_text("x | g32 = 43"));
     SYN_anweisung_t* anweisung = knoten->anweisung;
 
@@ -584,6 +614,7 @@ syntax_prüfer_deklaration_variable_anweisung_prüfen(SPF_schöpfer_t* schöpfer
 Prüfung_Ergebnis
 syntax_prüfer_deklaration_routine_anweisung_prüfen(SPF_schöpfer_t* schöpfer, Syntax_Prüfer* prüfer)
 {
+    (void)prüfer;
     SYN_knoten_t* knoten = syntax_prüfer_anweisung_einlesen(schöpfer, bis_text("xyz || (a| g32 = -314; b| d64; c| n32 = 15) -> g32 { ergo 10. }"));
     SYN_anweisung_t* anweisung = knoten->anweisung;
 
@@ -630,6 +661,7 @@ syntax_prüfer_deklaration_routine_anweisung_prüfen(SPF_schöpfer_t* schöpfer,
 Prüfung_Ergebnis
 syntax_prüfer_deklaration_funktion_signatur_anweisung_prüfen(SPF_schöpfer_t* schöpfer, Syntax_Prüfer* prüfer)
 {
+    (void)prüfer;
     SYN_knoten_t* knoten = syntax_prüfer_anweisung_einlesen(schöpfer, bis_text("xyz || (a| g32 = -314; b| d64; c| n32 = 15) -> g32."));
     SYN_anweisung_t* anweisung = knoten->anweisung;
 
@@ -670,6 +702,7 @@ syntax_prüfer_deklaration_funktion_signatur_anweisung_prüfen(SPF_schöpfer_t* 
 Prüfung_Ergebnis
 syntax_prüfer_res_anweisung_prüfen(SPF_schöpfer_t* schöpfer, Syntax_Prüfer* prüfer)
 {
+    (void)prüfer;
     SYN_knoten_t* knoten = syntax_prüfer_anweisung_einlesen(schöpfer, bis_text("ergo 37"));
     SYN_anweisung_t* anweisung = knoten->anweisung;
 
@@ -685,6 +718,7 @@ syntax_prüfer_res_anweisung_prüfen(SPF_schöpfer_t* schöpfer, Syntax_Prüfer*
 Prüfung_Ergebnis
 syntax_prüfer_ausgabe_anweisung_prüfen(SPF_schöpfer_t* schöpfer, Syntax_Prüfer* prüfer)
 {
+    (void)prüfer;
     SYN_knoten_t* knoten = syntax_prüfer_anweisung_einlesen(schöpfer, bis_text("#ausgabe 42"));
     SYN_anweisung_t* anweisung = knoten->anweisung;
 
@@ -700,6 +734,7 @@ syntax_prüfer_ausgabe_anweisung_prüfen(SPF_schöpfer_t* schöpfer, Syntax_Prü
 Prüfung_Ergebnis
 syntax_prüfer_bezeichner_spezifizierung_prüfen(SPF_schöpfer_t* schöpfer, Syntax_Prüfer* prüfer)
 {
+    (void)prüfer;
     SYN_knoten_t* knoten = syntax_prüfer_spezifizierung_einlesen(schöpfer, bis_text("g32"));
     SYN_spezifizierung_t* spezifizierung = knoten->spezifizierung;
 
@@ -714,6 +749,7 @@ syntax_prüfer_bezeichner_spezifizierung_prüfen(SPF_schöpfer_t* schöpfer, Syn
 Prüfung_Ergebnis
 syntax_prüfer_zeiger_spezifizierung_prüfen(SPF_schöpfer_t* schöpfer, Syntax_Prüfer* prüfer)
 {
+    (void)prüfer;
     SYN_knoten_t* knoten = syntax_prüfer_spezifizierung_einlesen(schöpfer, bis_text("*g32"));
     SYN_spezifizierung_t* spezifizierung = knoten->spezifizierung;
 
@@ -729,6 +765,7 @@ syntax_prüfer_zeiger_spezifizierung_prüfen(SPF_schöpfer_t* schöpfer, Syntax_
 Prüfung_Ergebnis
 syntax_prüfer_feld_spezifizierung_prüfen(SPF_schöpfer_t* schöpfer, Syntax_Prüfer* prüfer)
 {
+    (void)prüfer;
     SYN_knoten_t* knoten = syntax_prüfer_spezifizierung_einlesen(schöpfer, bis_text("[5]g32"));
     SYN_spezifizierung_t* spezifizierung = knoten->spezifizierung;
 
@@ -746,6 +783,7 @@ syntax_prüfer_feld_spezifizierung_prüfen(SPF_schöpfer_t* schöpfer, Syntax_Pr
 Prüfung_Ergebnis
 syntax_prüfer_routine_spezifizierung_prüfen(SPF_schöpfer_t* schöpfer, Syntax_Prüfer* prüfer)
 {
+    (void)prüfer;
     SYN_knoten_t* knoten = syntax_prüfer_spezifizierung_einlesen(schöpfer, bis_text("(g32; *u8) -> bool"));
     SYN_spezifizierung_t* spezifizierung = knoten->spezifizierung;
 
@@ -771,6 +809,7 @@ static g32 qs_ereignis_zähler = 0;
 static void
 qs_ereignis_test_cb(BIS_speicher_t* speicher, SPF_ereignis_t* ereignis)
 {
+    (void)speicher;
     if (ereignis != NULL &&
         (ereignis->art == SPF_EREIGNIS_ART_SYNTAX_ANALYSE_BEGONNEN ||
          ereignis->art == SPF_EREIGNIS_ART_SYNTAX_ANALYSE_BEENDET))
@@ -782,6 +821,7 @@ qs_ereignis_test_cb(BIS_speicher_t* speicher, SPF_ereignis_t* ereignis)
 Prüfung_Ergebnis
 syntax_prüfer_pratt_präzedenz_und_postfix_prüfen(SPF_schöpfer_t* schöpfer, Syntax_Prüfer* prüfer)
 {
+    (void)prüfer;
     // -a/b muss -(a/b) sein (Postfix bindet staerker als Unaer)
     SYN_knoten_t* k1 = syntax_prüfer_ausdruck_einlesen(schöpfer, bis_text("-a/b"));
     TEST_ANNAHME_GL_G32(AST_KNOTEN_AUSDRUCK_UNÄR, k1->art, "-a/b muss unaerer Ausdruck aussen sein");
@@ -805,6 +845,7 @@ syntax_prüfer_pratt_präzedenz_und_postfix_prüfen(SPF_schöpfer_t* schöpfer, 
 Prüfung_Ergebnis
 syntax_prüfer_logik_und_klammer_eindeutig_prüfen(SPF_schöpfer_t* schöpfer, Syntax_Prüfer* prüfer)
 {
+    (void)prüfer;
     // a ∨ b ∧ ¬c -> a ∨ (b ∧ (¬c))
     SYN_knoten_t* k1 = syntax_prüfer_ausdruck_einlesen(schöpfer, bis_text("a ∨ b ∧ ¬c"));
     TEST_ANNAHME_GL_G32(AST_KNOTEN_AUSDRUCK_BINÄR, k1->art, "Aeusserster Ausdruck muss binaer sein");
@@ -826,6 +867,7 @@ syntax_prüfer_logik_und_klammer_eindeutig_prüfen(SPF_schöpfer_t* schöpfer, S
 Prüfung_Ergebnis
 syntax_prüfer_mehrfach_deklaration_und_für_prüfen(SPF_schöpfer_t* schöpfer, Syntax_Prüfer* prüfer)
 {
+    (void)prüfer;
     // Mehrfach-Deklaration als Anweisung
     SYN_knoten_t* d = syntax_prüfer_anweisung_einlesen(schöpfer, bis_text("a, b |= 10."));
     TEST_ANNAHME_GL_G32(AST_KNOTEN_ANWEISUNG_DEKLARATION, d->art, "Mehrfach-Deklaration muss Deklarationsanweisung sein");
@@ -843,6 +885,7 @@ syntax_prüfer_mehrfach_deklaration_und_für_prüfen(SPF_schöpfer_t* schöpfer,
 Prüfung_Ergebnis
 syntax_prüfer_fehler_erholung_und_ereignisse_prüfen(SPF_schöpfer_t* schöpfer, Syntax_Prüfer* prüfer)
 {
+    (void)prüfer;
     // Error-Recovery: kaputte Tokens vor gueltiger Deklaration
     BIS_text_t eingabe = bis_text(") } . x | g32 = 5.");
     SPF_lexer_t* lexer = spf_lexer(schöpfer->pspeicher, bis_text("err.sss"), eingabe);

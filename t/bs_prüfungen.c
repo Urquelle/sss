@@ -45,6 +45,8 @@ bs_prüfer_speicher_anfordern_und_freigeben_prüfen(
     BIS_betriebssystem_t* bs,
     BS_Prüfer* prüfer)
 {
+    (void)speicher;
+    (void)prüfer;
     TEST_ANNAHME_IST_NICHT_NULL(bs->Anfordern, "bs.Anfordern darf nicht NULL sein");
     TEST_ANNAHME_IST_NICHT_NULL(bs->Freigeben, "bs.Freigeben darf nicht NULL sein");
 
@@ -77,6 +79,8 @@ bs_prüfer_datei_schreiben_lesen_und_freigeben_prüfen(
     BIS_betriebssystem_t* bs,
     BS_Prüfer* prüfer)
 {
+    (void)speicher;
+    (void)prüfer;
     TEST_ANNAHME_IST_NICHT_NULL(bs->DateiEinlesen, "bs.DateiEinlesen darf nicht NULL sein");
     TEST_ANNAHME_IST_NICHT_NULL(bs->DateiSchreiben, "bs.DateiSchreiben darf nicht NULL sein");
     TEST_ANNAHME_IST_NICHT_NULL(bs->DateiExistiert, "bs.DateiExistiert darf nicht NULL sein");
@@ -136,6 +140,9 @@ bs_prüfer_pfad_normalisierung_und_auflösung_prüfen(
     BIS_betriebssystem_t* bs,
     BS_Prüfer* prüfer)
 {
+    (void)speicher;
+    (void)bs;
+    (void)prüfer;
     TEST_ANNAHME(bis_bs_pfad_ist_trenner('/'), "'/' muss als Trenner erkannt werden");
     TEST_ANNAHME(bis_bs_pfad_ist_trenner('\\'), "'\\' muss als Trenner erkannt werden");
     TEST_ANNAHME(!bis_bs_pfad_ist_trenner('a'), "'a' ist kein Trenner");
@@ -193,6 +200,8 @@ bs_prüfer_konsole_kapselung_prüfen(
     BIS_betriebssystem_t* bs,
     BS_Prüfer* prüfer)
 {
+    (void)speicher;
+    (void)prüfer;
     TEST_ANNAHME_IST_NICHT_NULL(bs->KonsoleInit, "bs.KonsoleInit darf nicht NULL sein");
     TEST_ANNAHME_IST_NICHT_NULL(bs->KonsoleIstTerminal, "bs.KonsoleIstTerminal darf nicht NULL sein");
     TEST_ANNAHME_IST_NICHT_NULL(bs->KonsoleSchreiben, "bs.KonsoleSchreiben darf nicht NULL sein");
@@ -227,6 +236,8 @@ bs_prüfer_zeitmessung_prüfen(
     BIS_betriebssystem_t* bs,
     BS_Prüfer* prüfer)
 {
+    (void)speicher;
+    (void)prüfer;
     TEST_ANNAHME_IST_NICHT_NULL(bs->ZeitNs, "bs.ZeitNs darf nicht NULL sein");
 
     n64 t1 = bis_bs_zeit_ns(bs);

@@ -420,6 +420,8 @@ BIS_SPEICHER_ANFORDERN_FN(BIS_speicher_anfordern_arena)
 BIS_SPEICHER_FREIGEBEN_FN(BIS_speicher_freigeben_arena)
 {
     // INFO: arena gibt einzelne allokationen nicht frei
+    (void)speicher;
+    (void)zgr;
 }
 
 BIS_SPEICHER_ZURÜCKSETZEN_FN(BIS_speicher_zurücksetzen_arena)

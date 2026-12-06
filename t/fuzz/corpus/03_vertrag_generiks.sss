@@ -1,0 +1,27 @@
+## Seed 03: Vertrag, impl, *dyn, Generics, Typ-Alias
+Zahl || typ = g32.
+
+Messbar || vertrag
+{
+    Wert || (*konst ego) -> Zahl.
+}
+
+Box || schablone[T]
+{
+    inhalt | T.
+}
+
+impl Messbar für Box[Zahl]
+{
+    Wert || (*konst ego) -> Zahl
+    {
+        ergo ego/inhalt.
+    }
+}
+
+Ausführen || () -> g32
+{
+    b | Box[Zahl] = { /inhalt = 42 }.
+    d | *dyn Messbar = &b.
+    ergo d/Wert().
+}

@@ -8,6 +8,8 @@
 #include "spf/asb.h"
 #include "spf/schöpfer.h"
 
+#define SPF_SYNTAX_MAX_TIEFE 48
+
 typedef struct SPF_syntax_t SPF_syntax_t;
 
 struct SPF_syntax_t
@@ -17,6 +19,8 @@ struct SPF_syntax_t
     SPF_schöpfer_t* schöpfer;
     BIS_Feld(SPF_glied_t*) glieder;
     g32 glied_index;
+    g32 rekursion_tiefe;
+    w32 tiefe_fehler_gemeldet;
 };
 
 SPF_syntax_t* spf_syntax(SPF_schöpfer_t* schöpfer, BIS_text_t quelle, BIS_Feld(SPF_glied_t*) glieder);

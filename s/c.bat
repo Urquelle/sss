@@ -43,7 +43,7 @@ if "%USE_ASAN%"=="1" (
     set "SANFLAGS=-fsanitize=address,undefined"
 )
 
-set "CCFLAGS=-O0 -fexec-charset=utf-8 -DSSS_SYNTAX_ANALYSE -D_CRT_SECURE_NO_WARNINGS -std=c17 -g %SANFLAGS% -Werror -Wall -Wextra -Wno-microsoft-enum-forward-reference -Wno-unused-parameter -Wno-unused-variable -Wno-missing-field-initializers -Wno-constant-logical-operand -Wno-switch -Wno-sign-compare -Wno-unused-but-set-variable -I"%PP%\q" -I"%PP%\t""
+set "CCFLAGS=-O0 -fexec-charset=utf-8 -DSSS_SYNTAX_ANALYSE -D_CRT_SECURE_NO_WARNINGS -std=c17 -g %SANFLAGS% -Werror -Wall -Wextra -Wl,/STACK:8388608 -I"%PP%\q" -I"%PP%\t""
 
 if exist "%E%" rmdir /Q /S "%E%"
 mkdir "%E%"

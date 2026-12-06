@@ -155,6 +155,7 @@ void
 spf_diagnostik_melden_fehler_ungültiger_ausdruck(BIS_speicher_t* speicher,
     SPF_diagnostik_t* diagnostik, SPF_spanne_t spanne, struct SYN_knoten_t* ausdruck)
 {
+    (void)ausdruck;
     SPF_fehler_t* fehler = spf_fehler(speicher, bis_text("Ungültiger Ausdruck."), SPF_FEHLER_KENNUNG_UNGÜLTIGER_AUSDRUCK);
     spf_diagnostik_melden_fehler(speicher, diagnostik, spanne, fehler);
 }
@@ -210,6 +211,8 @@ spf_diagnostik_melden_fehler_kompositum_ohne_schablone(BIS_speicher_t* speicher,
     struct SEM_datentyp_t* datentyp,
     struct SYN_knoten_t* muster)
 {
+    (void)datentyp;
+    (void)muster;
     SPF_fehler_t* fehler = spf_fehler(speicher, bis_text("Kompositum-Ausdruck kann nur bei einer Schablone angewendet werden."), SPF_FEHLER_KENNUNG_KOMPOSITUM_OHNE_SCHABLONE);
     spf_diagnostik_melden_fehler(speicher, diagnostik, spanne, fehler);
 }
@@ -221,6 +224,7 @@ spf_diagnostik_melden_fehler_eigenschaft_nicht_in_schablone(BIS_speicher_t* spei
     struct SEM_symbol_t* schablone,
     BIS_text_t eigenschaft)
 {
+    (void)schablone;
     BIS_text_t text = (eigenschaft.daten != NULL && eigenschaft.größe > 0)
         ? spf_diagnostik_formatieren(speicher, "Eigenschaft '%.*s' wurde in der Schablone nicht gefunden.", (int)eigenschaft.größe, eigenschaft.daten)
         : bis_text("Eigenschaft konnte in der Schablone nicht gefunden werden.");
@@ -273,6 +277,7 @@ spf_diagnostik_melden_fehler_ausdruck_konnte_nicht_aufgelöst_werden(
     SPF_spanne_t spanne,
     struct SYN_knoten_t* ausdruck)
 {
+    (void)ausdruck;
     SPF_fehler_t* fehler = spf_fehler(speicher, bis_text("Ausdruck konnte nicht aufgelöst werden."), SPF_FEHLER_KENNUNG_AUSDRUCK_NICHT_AUFGELÖST);
     spf_diagnostik_melden_fehler(speicher, diagnostik, spanne, fehler);
 }
@@ -303,6 +308,8 @@ void
 spf_diagnostik_melden_fehler_datentypen_inkompatibel(BIS_speicher_t* speicher, SPF_diagnostik_t* diagnostik,
     SPF_spanne_t spanne, struct SEM_datentyp_t* dt1, struct SEM_datentyp_t* dt2)
 {
+    (void)dt1;
+    (void)dt2;
     SPF_fehler_t* fehler = spf_fehler(speicher, bis_text("Datentypen sind nicht kompatibel."), SPF_FEHLER_KENNUNG_DATENTYPEN_INKOMPATIBEL);
     spf_diagnostik_melden_fehler(speicher, diagnostik, spanne, fehler);
 }
@@ -311,6 +318,7 @@ void
 spf_diagnostik_melden_fehler_unbekannte_deklaration(BIS_speicher_t* speicher, SPF_diagnostik_t* diagnostik,
     SPF_spanne_t spanne, struct SYN_knoten_t* deklaration)
 {
+    (void)deklaration;
     SPF_fehler_t* fehler = spf_fehler(speicher, bis_text("Unbekannte Deklaration."), SPF_FEHLER_KENNUNG_UNBEKANNTE_DEKLARATION);
     spf_diagnostik_melden_fehler(speicher, diagnostik, spanne, fehler);
 }
@@ -319,6 +327,7 @@ void
 spf_diagnostik_melden_fehler_unbekannter_ausdruck(BIS_speicher_t* speicher, SPF_diagnostik_t* diagnostik,
     SPF_spanne_t spanne, struct SYN_knoten_t* ausdruck)
 {
+    (void)ausdruck;
     SPF_fehler_t* fehler = spf_fehler(speicher, bis_text("Unbekannter Ausdruck."), SPF_FEHLER_KENNUNG_UNBEKANNTER_AUSDRUCK);
     spf_diagnostik_melden_fehler(speicher, diagnostik, spanne, fehler);
 }
@@ -327,6 +336,7 @@ void
 spf_diagnostik_melden_fehler_unbekannte_spezifizierung(BIS_speicher_t* speicher, SPF_diagnostik_t* diagnostik,
     SPF_spanne_t spanne, struct SYN_knoten_t* spezifizierung)
 {
+    (void)spezifizierung;
     SPF_fehler_t* fehler = spf_fehler(speicher, bis_text("Unbekannte Spezifizierung."), SPF_FEHLER_KENNUNG_UNBEKANNTE_SPEZIFIZIERUNG);
     spf_diagnostik_melden_fehler(speicher, diagnostik, spanne, fehler);
 }
@@ -335,6 +345,7 @@ void
 spf_diagnostik_melden_fehler_unbekannte_anweisung(BIS_speicher_t* speicher, SPF_diagnostik_t* diagnostik,
     SPF_spanne_t spanne, struct SYN_knoten_t* anweisung)
 {
+    (void)anweisung;
     SPF_fehler_t* fehler = spf_fehler(speicher, bis_text("Unbekannte Anweisung."), SPF_FEHLER_KENNUNG_UNBEKANNTE_ANWEISUNG);
     spf_diagnostik_melden_fehler(speicher, diagnostik, spanne, fehler);
 }

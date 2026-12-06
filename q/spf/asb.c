@@ -1419,7 +1419,10 @@ syn_deklaration_ausgeben(BIS_speicher_t* speicher, SYN_knoten_t* knoten, g32 tie
             }
         } break;
 
-        // default: Annahme(!"unbekannte deklaration");
+        default:
+        {
+            // Andere Deklarationen besitzen keine eigene Detailausgabe
+        } break;
     }
 }
 
@@ -1484,6 +1487,7 @@ syn_spezifizierung_ausgeben(BIS_speicher_t* speicher, SYN_knoten_t* knoten, g32 
 void
 syn_einschub_ausgeben(BIS_speicher_t* speicher, g32 tiefe, FILE* ausgabe)
 {
+    (void)speicher;
     syn_ausgabe(ausgabe, "%*s", tiefe*2, "");
 }
 

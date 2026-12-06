@@ -33,6 +33,7 @@ tabelle_prüfer_alle_prüfungen_ausführen(SPF_schöpfer_t* schöpfer, Tabelle_P
 Prüfung_Ergebnis
 tabelle_prüfer_hashmap_grundlagen_prüfen(SPF_schöpfer_t* schöpfer, Tabelle_Prüfer* prüfer)
 {
+    (void)prüfer;
     BIS_tabelle_t* tab = bis_tabelle_erstellen(schöpfer->pspeicher);
     bis_tabelle_init(schöpfer->pspeicher, tab, 16);
 
@@ -60,6 +61,7 @@ tabelle_prüfer_hashmap_grundlagen_prüfen(SPF_schöpfer_t* schöpfer, Tabelle_P
 Prüfung_Ergebnis
 tabelle_prüfer_hashmap_rehash_prüfen(SPF_schöpfer_t* schöpfer, Tabelle_Prüfer* prüfer)
 {
+    (void)prüfer;
     BIS_tabelle_t* tab = bis_tabelle_erstellen(schöpfer->pspeicher);
     bis_tabelle_init(schöpfer->pspeicher, tab, 16);
 
@@ -91,6 +93,7 @@ tabelle_prüfer_hashmap_rehash_prüfen(SPF_schöpfer_t* schöpfer, Tabelle_Prüf
 Prüfung_Ergebnis
 tabelle_prüfer_interning_prüfen(SPF_schöpfer_t* schöpfer, Tabelle_Prüfer* prüfer)
 {
+    (void)prüfer;
     BIS_intern_t* intern = bis_intern_erstellen(schöpfer->pspeicher);
     bis_intern_init(schöpfer->pspeicher, intern, 32);
 
@@ -113,6 +116,8 @@ tabelle_prüfer_interning_prüfen(SPF_schöpfer_t* schöpfer, Tabelle_Prüfer* p
 Prüfung_Ergebnis
 tabelle_prüfer_speicher_marke_prüfen(SPF_schöpfer_t* schöpfer, Tabelle_Prüfer* prüfer)
 {
+    (void)schöpfer;
+    (void)prüfer;
     BIS_speicher_t sp = bis_speicher_arena(BIS_SPEICHER_MERKMAL_0);
 
     void* basis = sp.Anfordern(&sp, 64);
@@ -136,6 +141,7 @@ tabelle_prüfer_speicher_marke_prüfen(SPF_schöpfer_t* schöpfer, Tabelle_Prüf
 Prüfung_Ergebnis
 tabelle_prüfer_quelle_zeilenindex_prüfen(SPF_schöpfer_t* schöpfer, Tabelle_Prüfer* prüfer)
 {
+    (void)prüfer;
     BIS_text_t inhalt = bis_text("erste zeile\n😈 x = 1.\ndritte");
     SPF_quelle_t* q = spf_quelle_erstellen(schöpfer->pspeicher);
     spf_quelle_init(schöpfer->pspeicher, q, 1, bis_text("probe.sss"), inhalt);
@@ -158,6 +164,7 @@ tabelle_prüfer_quelle_zeilenindex_prüfen(SPF_schöpfer_t* schöpfer, Tabelle_P
 Prüfung_Ergebnis
 tabelle_prüfer_diagnostik_format_und_sortierung_prüfen(SPF_schöpfer_t* schöpfer, Tabelle_Prüfer* prüfer)
 {
+    (void)prüfer;
     SPF_diagnostik_t* diag = spf_diagnostik(schöpfer->pspeicher);
     BIS_text_t src = bis_text("a = foo.\nb = bar.");
 

@@ -2,7 +2,7 @@
 set -euo pipefail
 
 # Build-Skript für SSS (C17 mit Clang, POSIX/Linux/macOS)
-# Nutzung: bash s/c.sh [asan] [ohne-tests]
+# Nutzung: bash s/c.sh [asan] [ohne-tests] [fuzz]
 
 PP="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 E="$PP/e"
@@ -10,10 +10,12 @@ CC="${CC:-clang}"
 
 USE_ASAN=0
 RUN_TESTS=1
+USE_FUZZ=0
 for arg in "$@"; do
     case "${arg,,}" in
         asan) USE_ASAN=1 ;;
         ohne-tests) RUN_TESTS=0 ;;
+        fuzz) USE_FUZZ=1 ;;
     esac
 done
 
@@ -34,19 +36,40 @@ CCFLAGS=(
     -Werror
     -Wall
     -Wextra
-    -Wno-unused-parameter
-    -Wno-unused-variable
-    -Wno-missing-field-initializers
-    -Wno-constant-logical-operand
-    -Wno-switch
-    -Wno-sign-compare
-    -Wno-unused-but-set-variable
     -I"$PP/q"
     -I"$PP/t"
 )
 
 rm -rf "$E"
 mkdir -p "$E"
+
+if [ "$USE_FUZZ" -eq 1 ]; then
+    echo "[SSS] Erstelle LibFuzzer-Harness (e/fuzz_pipeline)..."
+    "$CC" \
+        -O1 \
+        -fexec-charset=utf-8 \
+        -DSSS_SYNTAX_ANALYSE \
+        -D_XOPEN_SOURCE=700 \
+        -D_DEFAULT_SOURCE \
+        -std=c17 \
+        -g \
+        -fsanitize=fuzzer,address,undefined \
+        -fno-omit-frame-pointer \
+        -Werror \
+        -Wall \
+        -Wextra \
+        -I"$PP/q" \
+        -I"$PP/t" \
+        "$PP/t/fuzz/fuzz_pipeline.c" \
+        -o "$E/fuzz_pipeline" \
+        -lm
+
+    if [ "$RUN_TESTS" -eq 1 ]; then
+        echo "[SSS] Fuehre LibFuzzer-Smoke-Test (10s) auf t/fuzz/corpus aus..."
+        "$E/fuzz_pipeline" "$PP/t/fuzz/corpus" -max_total_time=10 -max_len=4096
+    fi
+    exit 0
+fi
 
 echo "[SSS] Erstelle sss (C17 / Clang)..."
 "$CC" "${CCFLAGS[@]}" "$PP/b/sss.c" -o "$E/sss" -lm
