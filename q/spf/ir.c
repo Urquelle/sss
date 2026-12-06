@@ -148,7 +148,8 @@ spf_ir_op_ist_terminator(SPF_ir_op_e op)
 {
     return op == SPF_IR_OP_SPRUNG ||
            op == SPF_IR_OP_VERZWEIGUNG ||
-           op == SPF_IR_OP_RÜCKGABE;
+           op == SPF_IR_OP_RÜCKGABE ||
+           op == SPF_IR_OP_PANIK;
 }
 
 const char*
@@ -191,6 +192,9 @@ spf_ir_op_name(SPF_ir_op_e op)
         case SPF_IR_OP_DIV:             return "div";
         case SPF_IR_OP_MOD:             return "mod";
         case SPF_IR_OP_NEG:             return "neg";
+        case SPF_IR_OP_ADD_UMBRUCH:     return "add.umbruch";
+        case SPF_IR_OP_SUB_UMBRUCH:     return "sub.umbruch";
+        case SPF_IR_OP_MUL_UMBRUCH:     return "mul.umbruch";
         case SPF_IR_OP_GLEICH:          return "gl";
         case SPF_IR_OP_UNGLEICH:        return "ungl";
         case SPF_IR_OP_KLEINER:         return "kl";
@@ -217,9 +221,12 @@ spf_ir_op_name(SPF_ir_op_e op)
         case SPF_IR_OP_AUFRUF_INDIREKT: return "aufruf.indirekt";
         case SPF_IR_OP_ERGEBNIS:        return "ergebnis";
         case SPF_IR_OP_AUSGABE:         return "ausgabe";
+        case SPF_IR_OP_UMGEBUNG_LADEN:  return "umgebung.laden";
+        case SPF_IR_OP_UMGEBUNG_SETZEN: return "umgebung.setzen";
         case SPF_IR_OP_SPRUNG:          return "sprung";
         case SPF_IR_OP_VERZWEIGUNG:     return "verzweigung";
         case SPF_IR_OP_RÜCKGABE:        return "ergo";
+        case SPF_IR_OP_PANIK:           return "panik";
         default:                        return "ungültig";
     }
 }

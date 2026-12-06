@@ -95,8 +95,20 @@ Ausgabe auf Standardausgabe.
 **final**:
 Anweisung die am Ende der aktuellen Zone ausgeführt wird (Deferred Execution, wie `defer` in Go/Rust).
 
-**#lade** / **#import** / **#!**:
-Direktiven zum Einbinden externer Module (`#lade`, `#import`) sowie zur Ausführung von Code zur Erstellungszeit (`#!`).
+**#lade** / **#import** / **#!** / **#umgebung**:
+Direktiven zum Einbinden externer Module (`#lade`, `#import`), zur Ausführung von Code zur Erstellungszeit (`#!`) sowie zum Erweitern der impliziten `Umgebung`-Struktur (`#umgebung feld | Typ = standard.`).
+
+**konst** / **undefiniert** / **`[*]T`** / **`+%`/`-%`/`*%`**:
+Speichersicherheits-Konstrukte (Block 3): tiefe Lese-Qualifizierung (`konst T`, `*konst T`, `[]konst T`, `[*]konst T`, `(*konst ego)`), unveränderliche Routine-Parameter als Standard, Null-Initialisierung als Standard mit explizitem Opt-out `undefiniert`, strikte Trennung von Einzelzeigern (`*T`, nicht-null, keine Zeigerarithmetik) und Mehrfachzeigern (`[*]T`), explizite Umbruch-Arithmetik (`+%`, `-%`, `*%`) sowie geprüfter Überlauf und Index-Grenzenprüfung in `Debug`/`ReleaseSicher` (`--modus <debug|sicher|schnell|klein>`).
+
+**annahme** / **unerreichbar**:
+Laufzeit-Zusicherungen (`annahme(bed).`) und Markierung unerreichbarer Pfade (`unerreichbar.`), aktiv in `Debug`/`ReleaseSicher` und weggelassen in `ReleaseSchnell`/`ReleaseKlein`.
+
+**umgebung** / **schiebe_umgebung**:
+Impliziter Thread-/Aufruf-Kontext (analog zu Jais `context`), der per Stack-Rahmen propagiert wird (`thread_index`, `speicherwirt`, `temp_speicherwirt` sowie `#umgebung`-Erweiterungen). Nur lesbar, änderbar ausschließlich lexikalisch per `schiebe_umgebung neue { ... }` oder `schiebe_umgebung/feld = wert { ... }` mit LIFO-Wiederherstellung bei allen Ausstiegen.
+
+**Speicherwirt** (`d/std/speicher.sss`) & **Gepufferte E/A** (`d/std/ea.sss`):
+Standardbibliothek nach Zig-Vorbild: `Speicherwirt`-Vertrag (`Anfordern`, `Anpassen`, `Umziehen`, `Freigeben`) mit `PufferWirt`, `ArenaWirt` und `PrüfWirt` (Leck-Erkennung); gepufferte E/A mit `SchreiberQuelle`, `LeserQuelle`, `Suchbar`, `Schreiber`, `Leser`, `PufferSchreiber`, `PufferLeser` ohne globale Allokationen.
 
 ## Compiler-Architektur
 
@@ -126,7 +138,7 @@ _Avoid_: Token
 Observer-Pattern für Compiler-Lebenszyklus-Events. Architekturelle Schnittstelle für zukünftige Tools (LSP).
 
 **Diagnose**:
-Strukturierte Fehlerbehandlung mit aktuell 28 Fehlercodes und Quelltext-Spans. Muss robust, deterministisch (bei Parallelisierung) und absturzfrei für Einsatz als Bibliothek und Language-Server sein.
+Strukturierte Fehlerbehandlung mit aktuell 42 Fehlercodes und Quelltext-Spans. Muss robust, deterministisch (bei Parallelisierung) und absturzfrei für Einsatz als Bibliothek und Language-Server sein.
 
 **Zwischendarstellung**:
 Backend-agnostische Zwischendarstellung (aktuell Bril-ähnlicher 3-Adress-Code, Zielbild: typisierte SSA-IR mit austauschbarem Backend; erstes Backend: Bytecode-VM für Ausführung, REPL und `#!`). Abkürzung: IR.

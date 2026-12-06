@@ -473,6 +473,13 @@ spf_lexer_plus_einlesen(BIS_speicher_t* speicher, SPF_lexer_t* lexer, BIS_Feld(S
         SPF_glied_t glied = spf_lexer_glied_erzeugen(speicher, lexer, SPF_GLIED_ZUWEISUNG_PLUS, spanne);
         bis_feld_zgr_hinzufügen(speicher, glieder, &glied);
     }
+    else if (z.codepunkt == '%')
+    {
+        SPF_zeichen_t nach = spf_lexer_weiter(lexer, 1);
+        SPF_spanne_t spanne = spf_spanne_zeichen(anfang, nach);
+        SPF_glied_t glied = spf_lexer_glied_erzeugen(speicher, lexer, SPF_GLIED_PLUS_PROZENT, spanne);
+        bis_feld_zgr_hinzufügen(speicher, glieder, &glied);
+    }
     else
     {
         SPF_spanne_t spanne = spf_spanne_zeichen(anfang, z);
@@ -500,6 +507,13 @@ spf_lexer_minus_einlesen(BIS_speicher_t* speicher, SPF_lexer_t* lexer, BIS_Feld(
         SPF_glied_t glied = spf_lexer_glied_erzeugen(speicher, lexer, SPF_GLIED_ZUWEISUNG_MINUS, spanne);
         bis_feld_zgr_hinzufügen(speicher, glieder, &glied);
     }
+    else if (z.codepunkt == '%')
+    {
+        SPF_zeichen_t nach = spf_lexer_weiter(lexer, 1);
+        SPF_spanne_t spanne = spf_spanne_zeichen(anfang, nach);
+        SPF_glied_t glied = spf_lexer_glied_erzeugen(speicher, lexer, SPF_GLIED_MINUS_PROZENT, spanne);
+        bis_feld_zgr_hinzufügen(speicher, glieder, &glied);
+    }
     else
     {
         SPF_spanne_t spanne = spf_spanne_zeichen(anfang, z);
@@ -518,6 +532,13 @@ spf_lexer_stern_einlesen(BIS_speicher_t* speicher, SPF_lexer_t* lexer, BIS_Feld(
         SPF_zeichen_t nach = spf_lexer_weiter(lexer, 1);
         SPF_spanne_t spanne = spf_spanne_zeichen(anfang, nach);
         SPF_glied_t glied = spf_lexer_glied_erzeugen(speicher, lexer, SPF_GLIED_ZUWEISUNG_STERN, spanne);
+        bis_feld_zgr_hinzufügen(speicher, glieder, &glied);
+    }
+    else if (z.codepunkt == '%')
+    {
+        SPF_zeichen_t nach = spf_lexer_weiter(lexer, 1);
+        SPF_spanne_t spanne = spf_spanne_zeichen(anfang, nach);
+        SPF_glied_t glied = spf_lexer_glied_erzeugen(speicher, lexer, SPF_GLIED_STERN_PROZENT, spanne);
         bis_feld_zgr_hinzufügen(speicher, glieder, &glied);
     }
     else

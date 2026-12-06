@@ -26,7 +26,112 @@ struct SPF_vm_rahmen_t
     g32 param_basis;
     g32 param_anzahl;
     n64 sp_vorher;
+    n64 umgebung_adr;
 };
+
+static w32
+vm_ganzzahl_rechnen(
+    SPF_ir_op_e op,
+    SPF_ir_typ_e typ,
+    SPF_vm_wert_t a,
+    SPF_vm_wert_t b,
+    w32 prüfe_überlauf,
+    SPF_vm_wert_t* erg)
+{
+    w32 ist_add = (op == SPF_IR_OP_ADD || op == SPF_IR_OP_ADD_UMBRUCH);
+    w32 ist_sub = (op == SPF_IR_OP_SUB || op == SPF_IR_OP_SUB_UMBRUCH);
+    w32 ov = false;
+
+    switch (typ)
+    {
+        case SPF_IR_TYP_G8:
+        {
+            g8 va = (g8)a.g, vb = (g8)b.g, vr = 0;
+            ov = ist_add ? __builtin_add_overflow(va, vb, &vr)
+               : ist_sub ? __builtin_sub_overflow(va, vb, &vr)
+               : __builtin_mul_overflow(va, vb, &vr);
+            if (prüfe_überlauf && ov) return false;
+            erg->g = (g64)vr;
+            return true;
+        }
+        case SPF_IR_TYP_G16:
+        {
+            g16 va = (g16)a.g, vb = (g16)b.g, vr = 0;
+            ov = ist_add ? __builtin_add_overflow(va, vb, &vr)
+               : ist_sub ? __builtin_sub_overflow(va, vb, &vr)
+               : __builtin_mul_overflow(va, vb, &vr);
+            if (prüfe_überlauf && ov) return false;
+            erg->g = (g64)vr;
+            return true;
+        }
+        case SPF_IR_TYP_G32:
+        {
+            g32 va = (g32)a.g, vb = (g32)b.g, vr = 0;
+            ov = ist_add ? __builtin_add_overflow(va, vb, &vr)
+               : ist_sub ? __builtin_sub_overflow(va, vb, &vr)
+               : __builtin_mul_overflow(va, vb, &vr);
+            if (prüfe_überlauf && ov) return false;
+            erg->g = (g64)vr;
+            return true;
+        }
+        case SPF_IR_TYP_G64:
+        {
+            g64 va = a.g, vb = b.g, vr = 0;
+            ov = ist_add ? __builtin_add_overflow(va, vb, &vr)
+               : ist_sub ? __builtin_sub_overflow(va, vb, &vr)
+               : __builtin_mul_overflow(va, vb, &vr);
+            if (prüfe_überlauf && ov) return false;
+            erg->g = vr;
+            return true;
+        }
+        case SPF_IR_TYP_N8:
+        {
+            n8 va = (n8)a.n, vb = (n8)b.n, vr = 0;
+            ov = ist_add ? __builtin_add_overflow(va, vb, &vr)
+               : ist_sub ? __builtin_sub_overflow(va, vb, &vr)
+               : __builtin_mul_overflow(va, vb, &vr);
+            if (prüfe_überlauf && ov) return false;
+            erg->n = (n64)vr;
+            return true;
+        }
+        case SPF_IR_TYP_N16:
+        {
+            n16 va = (n16)a.n, vb = (n16)b.n, vr = 0;
+            ov = ist_add ? __builtin_add_overflow(va, vb, &vr)
+               : ist_sub ? __builtin_sub_overflow(va, vb, &vr)
+               : __builtin_mul_overflow(va, vb, &vr);
+            if (prüfe_überlauf && ov) return false;
+            erg->n = (n64)vr;
+            return true;
+        }
+        case SPF_IR_TYP_N32:
+        {
+            n32 va = (n32)a.n, vb = (n32)b.n, vr = 0;
+            ov = ist_add ? __builtin_add_overflow(va, vb, &vr)
+               : ist_sub ? __builtin_sub_overflow(va, vb, &vr)
+               : __builtin_mul_overflow(va, vb, &vr);
+            if (prüfe_überlauf && ov) return false;
+            erg->n = (n64)vr;
+            return true;
+        }
+        case SPF_IR_TYP_N64:
+        {
+            n64 va = a.n, vb = b.n, vr = 0;
+            ov = ist_add ? __builtin_add_overflow(va, vb, &vr)
+               : ist_sub ? __builtin_sub_overflow(va, vb, &vr)
+               : __builtin_mul_overflow(va, vb, &vr);
+            if (prüfe_überlauf && ov) return false;
+            erg->n = vr;
+            return true;
+        }
+        default:
+        {
+            n64 vr = ist_add ? (a.n + b.n) : (ist_sub ? (a.n - b.n) : (a.n * b.n));
+            erg->n = vr;
+            return true;
+        }
+    }
+}
 
 static n64
 vm_ausrichten(n64 wert, n64 ausrichtung)
@@ -312,6 +417,8 @@ spf_vm_übersetzen(BIS_speicher_t* speicher, SPF_ir_modul_t* modul, SPF_diagnost
     spf_vm_programm_init(speicher, prog);
     prog->haupt_routine_id = modul->haupt_routine_id;
     prog->init_routine_id = modul->init_routine_id;
+    prog->sicherheits_modus = modul->sicherheits_modus;
+    prog->umgebung_größe = modul->umgebung_größe;
 
     // 1. String-Pool uebernehmen
     n64 text_anz = bis_sf_anzahl(&modul->texte);
@@ -456,6 +563,7 @@ vm_routine_ausführen_intern(
     n8* mem,
     n64 mem_größe,
     n64* sp_zgr,
+    n64 standard_umgebung_adr,
     SPF_vm_wert_t* reg_stapel,
     SPF_vm_rahmen_t* rahmen_stapel,
     n64 max_schritte,
@@ -479,6 +587,9 @@ vm_routine_ausführen_intern(
         return erg;
     }
 
+    w32 überlauf_prüfung = (prog->sicherheits_modus == SPF_SICHERHEIT_DEBUG ||
+                            prog->sicherheits_modus == SPF_SICHERHEIT_RELEASE_SICHER);
+
     g32 tiefe = 0;
     rahmen_stapel[0] = (SPF_vm_rahmen_t){
         .routine_id = start_routine_id,
@@ -488,6 +599,7 @@ vm_routine_ausführen_intern(
         .param_basis = 0,
         .param_anzahl = 0,
         .sp_vorher = *sp_zgr,
+        .umgebung_adr = standard_umgebung_adr,
     };
     g32 nächster_reg_platz = start_r->register_anzahl;
     erg.rückgabe_typ = start_r->rückgabe_typ;
@@ -561,25 +673,33 @@ vm_routine_ausführen_intern(
             } break;
 
             case SPF_IR_OP_ADD:
-                if (spf_ir_typ_ist_dezimal(bef->typ))
-                    regs[bef->ziel].d = regs[bef->a].d + regs[bef->b].d;
-                else
-                    regs[bef->ziel].g = regs[bef->a].g + regs[bef->b].g;
-                break;
-
             case SPF_IR_OP_SUB:
-                if (spf_ir_typ_ist_dezimal(bef->typ))
-                    regs[bef->ziel].d = regs[bef->a].d - regs[bef->b].d;
-                else
-                    regs[bef->ziel].g = regs[bef->a].g - regs[bef->b].g;
-                break;
-
             case SPF_IR_OP_MUL:
+            {
                 if (spf_ir_typ_ist_dezimal(bef->typ))
-                    regs[bef->ziel].d = regs[bef->a].d * regs[bef->b].d;
+                {
+                    if (bef->op == SPF_IR_OP_ADD)      regs[bef->ziel].d = regs[bef->a].d + regs[bef->b].d;
+                    else if (bef->op == SPF_IR_OP_SUB) regs[bef->ziel].d = regs[bef->a].d - regs[bef->b].d;
+                    else                               regs[bef->ziel].d = regs[bef->a].d * regs[bef->b].d;
+                }
                 else
-                    regs[bef->ziel].g = regs[bef->a].g * regs[bef->b].g;
-                break;
+                {
+                    if (!vm_ganzzahl_rechnen(bef->op, bef->typ, regs[bef->a], regs[bef->b], überlauf_prüfung, &regs[bef->ziel]))
+                    {
+                        erg.erfolgreich = false;
+                        erg.schritte_ausgeführt = *schritte_zgr;
+                        erg.fehler_text = bis_text("VM: Ganzzahl-Überlauf");
+                        return erg;
+                    }
+                }
+            } break;
+
+            case SPF_IR_OP_ADD_UMBRUCH:
+            case SPF_IR_OP_SUB_UMBRUCH:
+            case SPF_IR_OP_MUL_UMBRUCH:
+            {
+                (void)vm_ganzzahl_rechnen(bef->op, bef->typ, regs[bef->a], regs[bef->b], false, &regs[bef->ziel]);
+            } break;
 
             case SPF_IR_OP_DIV:
                 if (spf_ir_typ_ist_dezimal(bef->typ))
@@ -924,6 +1044,7 @@ vm_routine_ausführen_intern(
                     reg_stapel[param_basis + k] = regs[arg_reg];
                 }
 
+                n64 ererbte_umg = rahmen->umgebung_adr;
                 tiefe += 1;
                 rahmen_stapel[tiefe] = (SPF_vm_rahmen_t){
                     .routine_id = ziel_id,
@@ -933,8 +1054,32 @@ vm_routine_ausführen_intern(
                     .param_basis = param_basis,
                     .param_anzahl = bef->arg_anzahl,
                     .sp_vorher = *sp_zgr,
+                    .umgebung_adr = ererbte_umg,
                 };
                 nächster_reg_platz = neu_reg_basis + ziel_r->register_anzahl;
+            } break;
+
+            case SPF_IR_OP_UMGEBUNG_LADEN:
+                regs[bef->ziel].n = rahmen->umgebung_adr;
+                break;
+
+            case SPF_IR_OP_UMGEBUNG_SETZEN:
+                rahmen->umgebung_adr = regs[bef->a].n;
+                break;
+
+            case SPF_IR_OP_PANIK:
+            {
+                erg.erfolgreich = false;
+                erg.schritte_ausgeführt = *schritte_zgr;
+                if (bef->imm_ganz >= 0 && (n64)bef->imm_ganz < bis_sf_anzahl(&prog->texte))
+                {
+                    erg.fehler_text = bis_sf_wert(&prog->texte, (n64)bef->imm_ganz);
+                }
+                else
+                {
+                    erg.fehler_text = bis_text("VM: Panik ausgelöst");
+                }
+                return erg;
             } break;
 
             case SPF_IR_OP_ERGEBNIS:
@@ -1081,6 +1226,9 @@ spf_vm_ausführen(
         speicher, (g64)SPF_VM_MAX_AUFRUF_TIEFE * (g64)sizeof(SPF_vm_rahmen_t));
 
     n64 sp = prog->globale_bytes;
+    n64 umg_größe = prog->umgebung_größe > 0 ? (n64)prog->umgebung_größe : 64;
+    n64 standard_umg_adr = vm_ausrichten(sp, 8);
+    sp = vm_ausrichten(standard_umg_adr + umg_größe, 16);
     n64 schritte = 0;
 
     // Globale Initialisierungen (__init) vor der Startroutine ausfuehren
@@ -1088,7 +1236,7 @@ spf_vm_ausführen(
     {
         SPF_backend_ergebnis_t init_erg = vm_routine_ausführen_intern(
             speicher, prog, prog->init_routine_id,
-            mem, mem_größe, &sp, reg_stapel, rahmen_stapel,
+            mem, mem_größe, &sp, standard_umg_adr, reg_stapel, rahmen_stapel,
             max_schritte, &schritte, &optionen);
         if (!init_erg.erfolgreich)
         {
@@ -1098,7 +1246,7 @@ spf_vm_ausführen(
 
     return vm_routine_ausführen_intern(
         speicher, prog, start_id,
-        mem, mem_größe, &sp, reg_stapel, rahmen_stapel,
+        mem, mem_größe, &sp, standard_umg_adr, reg_stapel, rahmen_stapel,
         max_schritte, &schritte, &optionen);
 }
 

@@ -75,6 +75,7 @@ enum SEM_datentyp_merkmale_e
     SPF_DATENTYP_MERKMAL_INTRINSISCH   = 4,
     SPF_DATENTYP_MERKMAL_VORZEICHENLOS = 8,
     SPF_DATENTYP_MERKMAL_UNTYPISIERT   = 16,
+    SPF_DATENTYP_MERKMAL_KONST         = 32,
 };
 
 struct SEM_datentyp_t
@@ -105,6 +106,7 @@ struct SEM_datentyp_t
         struct
         {
             SEM_datentyp_t* basis;
+            w32 ist_mehrfach;
         } zeiger;
 
         struct
@@ -194,6 +196,10 @@ SEM_datentyp_t* sem_datentyp_routine(BIS_speicher_t* speicher, BIS_Feld(SEM_date
 SEM_datentyp_t* sem_datentyp_variante(BIS_speicher_t* speicher, SEM_datentyp_t* tag_typ, SYN_knoten_t* deklaration);
 SEM_datentyp_t* sem_datentyp_feld(BIS_speicher_t* speicher, SEM_datentyp_t* basis, SEM_datentyp_t* index);
 SEM_datentyp_t* sem_datentyp_zeiger(BIS_speicher_t* speicher, SEM_datentyp_t* basis);
+SEM_datentyp_t* sem_datentyp_mehrfach_zeiger(BIS_speicher_t* speicher, SEM_datentyp_t* basis);
+SEM_datentyp_t* sem_datentyp_mit_konst(BIS_speicher_t* speicher, SEM_datentyp_t* basis);
+SEM_datentyp_t* sem_datentyp_ohne_konst(BIS_speicher_t* speicher, SEM_datentyp_t* basis);
+w32 sem_datentyp_ist_konst(SEM_datentyp_t* datentyp);
 SEM_datentyp_t* sem_datentyp_schablone(BIS_speicher_t* speicher, SYN_knoten_t* deklaration);
 SEM_datentyp_t* sem_datentyp_vertrag(BIS_speicher_t* speicher, SYN_knoten_t* deklaration);
 SEM_datentyp_t* sem_datentyp_dyn(BIS_speicher_t* speicher, SEM_datentyp_t* vertrag);

@@ -126,6 +126,10 @@ struct SEM_t
     BIS_tabelle_t* monomorph_typen_cache;
     BIS_tabelle_t* monomorph_routinen_cache;
     BIS_tabelle_t* monomorph_impl_cache;
+    SEM_datentyp_t* umgebung_typ;
+    SEM_symbol_t* umgebung_typ_symbol;
+    SEM_symbol_t* umgebung_symbol;
+    BIS_Feld(SYN_knoten_t*) umgebung_erweiterungen;
 };
 
 SEM_t* sem_neu(BIS_speicher_t* speicher, SYN_asb_t* syn_asb, SEM_zone_t* system, SEM_zone_t* global);

@@ -15,6 +15,14 @@
 #define SPF_IR_BLOCK_UNGÜLTIG ((g32)-1)
 #define SPF_IR_ROUTINE_UNGÜLTIG ((g32)-1)
 
+typedef enum SPF_sicherheits_modus_e
+{
+    SPF_SICHERHEIT_DEBUG = 0,
+    SPF_SICHERHEIT_RELEASE_SICHER = 1,
+    SPF_SICHERHEIT_RELEASE_SCHNELL = 2,
+    SPF_SICHERHEIT_RELEASE_KLEIN = 3,
+} SPF_sicherheits_modus_e;
+
 typedef enum SPF_ir_typ_e
 {
     SPF_IR_TYP_EINHEIT = 0,
@@ -52,6 +60,9 @@ typedef enum SPF_ir_op_e
     SPF_IR_OP_DIV,
     SPF_IR_OP_MOD,
     SPF_IR_OP_NEG,
+    SPF_IR_OP_ADD_UMBRUCH,
+    SPF_IR_OP_SUB_UMBRUCH,
+    SPF_IR_OP_MUL_UMBRUCH,
 
     // Vergleiche (Ergebnis immer SPF_IR_TYP_BOOL)
     SPF_IR_OP_GLEICH,
@@ -83,16 +94,19 @@ typedef enum SPF_ir_op_e
     SPF_IR_OP_SPEICHERN,
     SPF_IR_OP_KOPIEREN,
 
-    // Aufruf & I/O
+    // Aufruf & I/O & Umgebung
     SPF_IR_OP_AUFRUF,
     SPF_IR_OP_AUFRUF_INDIREKT,
     SPF_IR_OP_ERGEBNIS,
     SPF_IR_OP_AUSGABE,
+    SPF_IR_OP_UMGEBUNG_LADEN,
+    SPF_IR_OP_UMGEBUNG_SETZEN,
 
     // Terminatoren (immer genau einer am Blockende)
     SPF_IR_OP_SPRUNG,
     SPF_IR_OP_VERZWEIGUNG,
     SPF_IR_OP_RÜCKGABE,
+    SPF_IR_OP_PANIK,
 } SPF_ir_op_e;
 
 typedef struct SPF_ir_anweisung_t SPF_ir_anweisung_t;
@@ -172,6 +186,8 @@ struct SPF_ir_modul_t
     BIS_tabelle_t* texte_index;
     g32 haupt_routine_id;
     g32 init_routine_id;
+    SPF_sicherheits_modus_e sicherheits_modus;
+    g64 umgebung_größe;
 };
 
 SPF_ir_modul_t* spf_ir_modul_erstellen(BIS_speicher_t* speicher);

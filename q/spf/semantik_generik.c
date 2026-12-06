@@ -76,7 +76,9 @@ sem_typ_kurzname(BIS_speicher_t* speicher, SEM_datentyp_t* dt)
     {
         BIS_text_t b = sem_typ_kurzname(speicher, dt->zeiger.basis);
         char buf[256];
-        int n = snprintf(buf, sizeof(buf), "*%.*s", (int)b.größe, b.daten);
+        const char* pfx = dt->zeiger.ist_mehrfach ? "[*]" : "*";
+        const char* kpfx = sem_datentyp_ist_konst(dt->zeiger.basis) ? "konst_" : "";
+        int n = snprintf(buf, sizeof(buf), "%s%s%.*s", pfx, kpfx, (int)b.größe, b.daten);
         return sem_text_kopieren(speicher, buf, n > 0 ? (g64)n : 0);
     }
     if (dt->art == SPF_DATENTYP_ART_FELD && dt->feld.basis != NULL)
@@ -442,6 +444,10 @@ sem_typ_kompatibel_mit_dyn(SEM_t* semantik, SEM_datentyp_t* ziel, SEM_datentyp_t
         quelle != NULL && quelle->art == SPF_DATENTYP_ART_ZEIGER &&
         quelle->zeiger.basis != NULL)
     {
+        if (sem_datentyp_ist_konst(quelle->zeiger.basis) && !sem_datentyp_ist_konst(ziel->zeiger.basis))
+        {
+            return false;
+        }
         SEM_datentyp_t* vertrag = ziel->zeiger.basis->dyn.vertrag;
         if (vertrag != NULL && vertrag->art == SPF_DATENTYP_ART_VERTRAG &&
             vertrag->vertrag.ist_objektsicher &&

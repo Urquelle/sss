@@ -46,6 +46,7 @@ sss_hilfe_ausgeben(void)
         "Optionen:\n"
         "  -r, --repl            Interaktive REPL-Sitzung auf der Bytecode-VM starten\n"
         "  -s, --start <Name>    Startroutine waehlen (Standard: Ausführen)\n"
+        "      --modus <Modus>   Sicherheitsprofil: debug (Standard), sicher, schnell, klein\n"
         "      --ir              Typisierte SSA-IR ausgeben\n"
         "      --asb             Abstrakten Syntaxbaum (ASB) ausgeben\n"
         "      --check           Nur pruefen (Lexer, Parser, Semantik, Comptime, IR-Verifier)\n"
@@ -90,6 +91,7 @@ main(int argc, char* argv[])
     dst_kmd_marke(&kmd, "hilfe");
     dst_kmd_param(&kmd, "s", "Ausführen");
     dst_kmd_param(&kmd, "start", "Ausführen");
+    dst_kmd_param(&kmd, "modus", "debug");
 
     dst_kmd_einlesen(&kmd, argc, argv);
 
@@ -199,6 +201,29 @@ main(int argc, char* argv[])
         // AST -> typisierte SSA-IR
         SPF_senker_t* senker = spf_senker_erstellen(schöpfer.pspeicher);
         spf_senker_init(schöpfer.pspeicher, senker, &schöpfer, asb, semantik);
+        if (dst_kmd_gesetzt(&kmd, "modus"))
+        {
+            char* modus_str = dst_kmd_wert(&kmd, "modus");
+            if (modus_str != NULL)
+            {
+                if (strcmp(modus_str, "sicher") == 0 || strcmp(modus_str, "ReleaseSicher") == 0)
+                {
+                    senker->sicherheits_modus = SPF_SICHERHEIT_RELEASE_SICHER;
+                }
+                else if (strcmp(modus_str, "schnell") == 0 || strcmp(modus_str, "ReleaseSchnell") == 0)
+                {
+                    senker->sicherheits_modus = SPF_SICHERHEIT_RELEASE_SCHNELL;
+                }
+                else if (strcmp(modus_str, "klein") == 0 || strcmp(modus_str, "ReleaseKlein") == 0)
+                {
+                    senker->sicherheits_modus = SPF_SICHERHEIT_RELEASE_KLEIN;
+                }
+                else
+                {
+                    senker->sicherheits_modus = SPF_SICHERHEIT_DEBUG;
+                }
+            }
+        }
         SPF_ir_modul_t* ir_modul = spf_senker_ausführen(senker);
 
         if (dst_kmd_gesetzt(&kmd, "ir"))

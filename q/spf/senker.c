@@ -221,6 +221,55 @@ senker_emit_verzweigung(SPF_senker_t* s, g32 bedingung, g32 dann_block, g32 sons
 static void senker_emit_rückgabe(SPF_senker_t* s, g32 wert_id);
 static g32 senker_emit_alloka(SPF_senker_t* s, g64 byte_größe);
 
+static w32
+senker_sicherheits_prüfungen_aktiv(SPF_senker_t* s)
+{
+    return s->sicherheits_modus == SPF_SICHERHEIT_DEBUG ||
+           s->sicherheits_modus == SPF_SICHERHEIT_RELEASE_SICHER;
+}
+
+static void
+senker_emit_panik(SPF_senker_t* s, const char* meldung)
+{
+    if (senker_block_abgeschlossen(s))
+    {
+        return;
+    }
+    g32 tidx = spf_ir_text_internieren(s->speicher, s->modul, bis_text((char*)meldung));
+    SPF_ir_anweisung_t a = {
+        .op = SPF_IR_OP_PANIK,
+        .typ = SPF_IR_TYP_EINHEIT,
+        .op1 = SPF_IR_WERT_UNGÜLTIG,
+        .op2 = SPF_IR_WERT_UNGÜLTIG,
+        .ganz_wert = tidx,
+    };
+    senker_emit(s, a, false);
+}
+
+static g32
+senker_umgebung_laden(SPF_senker_t* s)
+{
+    SPF_ir_anweisung_t a = {
+        .op = SPF_IR_OP_UMGEBUNG_LADEN,
+        .typ = SPF_IR_TYP_ZEIGER,
+        .op1 = SPF_IR_WERT_UNGÜLTIG,
+        .op2 = SPF_IR_WERT_UNGÜLTIG,
+    };
+    return senker_emit(s, a, true);
+}
+
+static void
+senker_umgebung_setzen(SPF_senker_t* s, g32 adr)
+{
+    SPF_ir_anweisung_t a = {
+        .op = SPF_IR_OP_UMGEBUNG_SETZEN,
+        .typ = SPF_IR_TYP_EINHEIT,
+        .op1 = adr,
+        .op2 = SPF_IR_WERT_UNGÜLTIG,
+    };
+    senker_emit(s, a, false);
+}
+
 static g32
 senker_nullwert(SPF_senker_t* s, SEM_datentyp_t* dt, SPF_ir_typ_e ir_typ)
 {
@@ -506,10 +555,18 @@ senker_final_ausführen_bis(SPF_senker_t* s, n64 ziel_tiefe)
     n64 aktuell = bis_sf_anzahl(&s->final_stapel);
     for (n64 i = aktuell; i > ziel_tiefe; --i)
     {
-        SYN_knoten_t* fin = bis_sf_wert(&s->final_stapel, i - 1);
-        if (fin != NULL && !senker_block_abgeschlossen(s))
+        SPF_senker_abschluss_t eintrag = bis_sf_wert(&s->final_stapel, i - 1);
+        if (senker_block_abgeschlossen(s))
         {
-            senker_anweisung_senken(s, fin);
+            break;
+        }
+        if (eintrag.final_anweisung != NULL)
+        {
+            senker_anweisung_senken(s, eintrag.final_anweisung);
+        }
+        else if (eintrag.umgebung_wiederherstellen_adr != SPF_IR_WERT_UNGÜLTIG)
+        {
+            senker_umgebung_setzen(s, eintrag.umgebung_wiederherstellen_adr);
         }
     }
     s->final_aktiv = false;
@@ -654,6 +711,26 @@ senker_ausdruck_mit_zieltyp_senken(SPF_senker_t* s, SYN_knoten_t* expr, SEM_date
         expr->datentyp->art == SPF_DATENTYP_ART_ZEIGER)
     {
         return senker_dyn_fat_pointer_bauen(s, w, expr->datentyp->zeiger.basis, ziel_dt->zeiger.basis->dyn.vertrag);
+    }
+    // Implizite Sicht-Umwandlung: festes Array [N]T -> Slice []T ({ daten: w, länge: N })
+    if (expr != NULL && ziel_dt != NULL &&
+        ziel_dt->art == SPF_DATENTYP_ART_FELD && ziel_dt->feld.anzahl == -1 &&
+        expr->datentyp != NULL && expr->datentyp->art == SPF_DATENTYP_ART_FELD &&
+        expr->datentyp->feld.anzahl >= 0)
+    {
+        g32 slice_adr = senker_emit_alloka(s, 16);
+        senker_emit_speichern(s, slice_adr, w, SPF_IR_TYP_ZEIGER);
+        SPF_ir_anweisung_t off8 = {
+            .op = SPF_IR_OP_ADRESSE_VERSATZ,
+            .typ = SPF_IR_TYP_ZEIGER,
+            .op1 = slice_adr,
+            .op2 = SPF_IR_WERT_UNGÜLTIG,
+            .ganz_wert = 8,
+        };
+        g32 len_slot = senker_emit(s, off8, true);
+        g32 len_val = senker_konst_ganz(s, SPF_IR_TYP_N64, expr->datentyp->feld.anzahl);
+        senker_emit_speichern(s, len_slot, len_val, SPF_IR_TYP_N64);
+        return slice_adr;
     }
     return w;
 }
@@ -1164,6 +1241,11 @@ senker_lwert_adresse(SPF_senker_t* s, SYN_knoten_t* knoten)
 
         case AST_KNOTEN_AUSDRUCK_BEZEICHNER:
         {
+            if (knoten->symbol != NULL && knoten->symbol->ist_umgebung)
+            {
+                return senker_umgebung_laden(s);
+            }
+
             BIS_text_t name = SynAusdr_Text(knoten).wert;
             SPF_senker_symbol_eintrag_t* lok = senker_lokal_suchen(s, knoten->symbol, name);
             if (lok != NULL)
@@ -1229,7 +1311,15 @@ senker_lwert_adresse(SPF_senker_t* s, SYN_knoten_t* knoten)
             }
 
             BIS_text_t feld_name = eig != NULL ? SynAusdr_Text(eig).wert : bis_text("");
-            g64 versatz = senker_schablone_feld_versatz(basis_dt, feld_name, NULL);
+            g64 versatz = 0;
+            if (basis_dt != NULL && basis_dt->art == SPF_DATENTYP_ART_FELD && basis_dt->feld.anzahl == -1)
+            {
+                versatz = bis_text_ist_gleich(feld_name, bis_text("länge")) ? 8 : 0;
+            }
+            else
+            {
+                versatz = senker_schablone_feld_versatz(basis_dt, feld_name, NULL);
+            }
 
             SPF_ir_anweisung_t a = {
                 .op = SPF_IR_OP_ADRESSE_VERSATZ,
@@ -1249,6 +1339,7 @@ senker_lwert_adresse(SPF_senker_t* s, SYN_knoten_t* knoten)
             SEM_datentyp_t* basis_dt = basis != NULL ? basis->datentyp : NULL;
             g32 basis_adr = SPF_IR_WERT_UNGÜLTIG;
             g64 elem_größe = 8;
+            g32 länge_wert = SPF_IR_WERT_UNGÜLTIG;
 
             if (basis_dt != NULL && basis_dt->art == SPF_DATENTYP_ART_ZEIGER)
             {
@@ -1257,19 +1348,61 @@ senker_lwert_adresse(SPF_senker_t* s, SYN_knoten_t* knoten)
             }
             else
             {
-                basis_adr = senker_lwert_adresse(s, basis);
-                if (basis_adr == SPF_IR_WERT_UNGÜLTIG)
+                g32 roh_adr = senker_lwert_adresse(s, basis);
+                if (roh_adr == SPF_IR_WERT_UNGÜLTIG)
                 {
-                    basis_adr = senker_ausdruck_senken(s, basis);
+                    roh_adr = senker_ausdruck_senken(s, basis);
                 }
                 if (basis_dt != NULL && basis_dt->art == SPF_DATENTYP_ART_FELD)
                 {
                     elem_größe = senker_datentyp_größe(basis_dt->feld.basis);
+                    if (basis_dt->feld.anzahl == -1)
+                    {
+                        // Slice []T: { daten: +0, länge: +8 }
+                        basis_adr = senker_emit_laden(s, roh_adr, SPF_IR_TYP_ZEIGER);
+                        SPF_ir_anweisung_t off8 = {
+                            .op = SPF_IR_OP_ADRESSE_VERSATZ,
+                            .typ = SPF_IR_TYP_ZEIGER,
+                            .op1 = roh_adr,
+                            .op2 = SPF_IR_WERT_UNGÜLTIG,
+                            .ganz_wert = 8,
+                        };
+                        g32 len_adr = senker_emit(s, off8, true);
+                        länge_wert = senker_emit_laden(s, len_adr, SPF_IR_TYP_N64);
+                    }
+                    else
+                    {
+                        basis_adr = roh_adr;
+                        länge_wert = senker_konst_ganz(s, SPF_IR_TYP_N64, basis_dt->feld.anzahl);
+                    }
+                }
+                else
+                {
+                    basis_adr = roh_adr;
                 }
             }
 
             g32 idx_wert = senker_ausdruck_senken(s, idx_knoten);
             idx_wert = senker_wert_anpassen(s, idx_wert, SPF_IR_TYP_G64);
+
+            // Laufzeit-Grenzenpruefung (Debug / ReleaseSicher) fuer Arrays [N]T und Slices []T
+            if (länge_wert != SPF_IR_WERT_UNGÜLTIG && senker_sicherheits_prüfungen_aktiv(s))
+            {
+                g32 idx_u = senker_wert_anpassen(s, idx_wert, SPF_IR_TYP_N64);
+                SPF_ir_anweisung_t cmp = {
+                    .op = SPF_IR_OP_KLEINER,
+                    .typ = SPF_IR_TYP_BOOL,
+                    .op1 = idx_u,
+                    .op2 = länge_wert,
+                };
+                g32 in_grenzen = senker_emit(s, cmp, true);
+                SPF_ir_block_t* b_ok = spf_ir_block_hinzufügen(s->speicher, s->aktuelle_routine, bis_text("idx_ok"));
+                SPF_ir_block_t* b_oob = spf_ir_block_hinzufügen(s->speicher, s->aktuelle_routine, bis_text("idx_oob"));
+                senker_emit_verzweigung(s, in_grenzen, b_ok->id, b_oob->id);
+                s->aktueller_block = b_oob->id;
+                senker_emit_panik(s, "VM: Index außerhalb der Grenzen");
+                s->aktueller_block = b_ok->id;
+            }
 
             SPF_ir_anweisung_t a = {
                 .op = SPF_IR_OP_ADRESSE_INDEX,
@@ -1341,8 +1474,24 @@ senker_kompositum_in_ziel_senken(SPF_senker_t* s, SYN_knoten_t* knoten, g32 ziel
         }
         else if (ziel_dt != NULL && ziel_dt->art == SPF_DATENTYP_ART_FELD)
         {
-            feld_dt = ziel_dt->feld.basis;
-            versatz = (g64)i * senker_datentyp_größe(feld_dt);
+            if (ziel_dt->feld.anzahl == -1 && e->ist_benamt)
+            {
+                if (bis_text_ist_gleich(e->name, bis_text("daten")))
+                {
+                    versatz = 0;
+                    feld_dt = sem_datentyp_mehrfach_zeiger(s->speicher, ziel_dt->feld.basis);
+                }
+                else if (bis_text_ist_gleich(e->name, bis_text("länge")))
+                {
+                    versatz = 8;
+                    feld_dt = s->semantik != NULL ? s->semantik->typen.n64 : e->ausdruck->datentyp;
+                }
+            }
+            else
+            {
+                feld_dt = ziel_dt->feld.basis;
+                versatz = (g64)i * senker_datentyp_größe(feld_dt);
+            }
         }
 
         SPF_ir_anweisung_t adr_anw = {
@@ -1360,7 +1509,7 @@ senker_kompositum_in_ziel_senken(SPF_senker_t* s, SYN_knoten_t* knoten, g32 ziel
         }
         else if (senker_ist_aggregat(feld_dt))
         {
-            g32 quell_adr = senker_ausdruck_senken(s, e->ausdruck);
+            g32 quell_adr = senker_ausdruck_mit_zieltyp_senken(s, e->ausdruck, feld_dt);
             senker_emit_kopieren(s, feld_adr, quell_adr, senker_datentyp_größe(feld_dt));
         }
         else
@@ -1409,11 +1558,19 @@ senker_ausdruck_senken(SPF_senker_t* s, SYN_knoten_t* knoten)
         case AST_KNOTEN_AUSDRUCK_TEXT:
             return senker_konst_text(s, knoten->ausdruck->text.wert);
 
+        case AST_KNOTEN_AUSDRUCK_UNDEFINIERT:
+            return senker_nullwert(s, knoten->datentyp, spf_ir_typ_von_datentyp(knoten->datentyp));
+
         case AST_KNOTEN_AUSDRUCK_KLAMMER:
             return senker_ausdruck_senken(s, knoten->ausdruck->klammer.ausdruck);
 
         case AST_KNOTEN_AUSDRUCK_BEZEICHNER:
         {
+            if (knoten->symbol != NULL && knoten->symbol->ist_umgebung)
+            {
+                return senker_umgebung_laden(s);
+            }
+
             BIS_text_t name = SynAusdr_Text(knoten).wert;
 
             if (!knoten->ausdruck->bezeichner.ist_eskapiert)
@@ -1567,6 +1724,9 @@ senker_ausdruck_senken(SPF_senker_t* s, SYN_knoten_t* knoten)
                     g32 arg_start = (g32)bis_sf_anzahl(&s->aktuelle_routine->aufruf_argumente);
                     bis_sf_hinzufügen(s->speicher, &s->aktuelle_routine->aufruf_argumente, lval);
                     bis_sf_hinzufügen(s->speicher, &s->aktuelle_routine->aufruf_argumente, rval);
+                    g32 op_sicher_slot = senker_ist_aggregat(knoten->datentyp)
+                        ? senker_emit_alloka(s, senker_datentyp_größe(knoten->datentyp))
+                        : SPF_IR_WERT_UNGÜLTIG;
                     SPF_ir_anweisung_t call = {
                         .op = SPF_IR_OP_AUFRUF,
                         .typ = zr->rückgabe_typ,
@@ -1577,6 +1737,11 @@ senker_ausdruck_senken(SPF_senker_t* s, SYN_knoten_t* knoten)
                         .arg_anzahl = 2,
                     };
                     g32 res = senker_emit(s, call, zr->rückgabe_typ != SPF_IR_TYP_EINHEIT);
+                    if (op_sicher_slot != SPF_IR_WERT_UNGÜLTIG && res != SPF_IR_WERT_UNGÜLTIG)
+                    {
+                        senker_emit_kopieren(s, op_sicher_slot, res, senker_datentyp_größe(knoten->datentyp));
+                        res = op_sicher_slot;
+                    }
                     if (knoten->ausdruck->binär.operator_negieren)
                     {
                         SPF_ir_anweisung_t neg = {
@@ -1651,6 +1816,58 @@ senker_ausdruck_senken(SPF_senker_t* s, SYN_knoten_t* knoten)
             g32 links = senker_ausdruck_senken(s, knoten->ausdruck->binär.links);
             g32 rechts = senker_ausdruck_senken(s, knoten->ausdruck->binär.rechts);
 
+            // Zeigerarithmetik auf Mehrfach-Zeigern [*]T
+            SYN_knoten_t* lk_ast = knoten->ausdruck->binär.links;
+            SYN_knoten_t* rk_ast = knoten->ausdruck->binär.rechts;
+            if ((op_art == AST_AUSDRUCK_BINÄR_ADDITION || op_art == AST_AUSDRUCK_BINÄR_SUBTRAKTION) &&
+                lk_ast != NULL && lk_ast->datentyp != NULL && lk_ast->datentyp->art == SPF_DATENTYP_ART_ZEIGER)
+            {
+                g64 stride = senker_datentyp_größe(lk_ast->datentyp->zeiger.basis);
+                if (rk_ast != NULL && rk_ast->datentyp != NULL && rk_ast->datentyp->art == SPF_DATENTYP_ART_ZEIGER)
+                {
+                    g32 l_g64 = senker_wert_anpassen(s, links, SPF_IR_TYP_G64);
+                    g32 r_g64 = senker_wert_anpassen(s, rechts, SPF_IR_TYP_G64);
+                    SPF_ir_anweisung_t sub_a = {
+                        .op = SPF_IR_OP_SUB_UMBRUCH,
+                        .typ = SPF_IR_TYP_G64,
+                        .op1 = l_g64,
+                        .op2 = r_g64,
+                    };
+                    g32 diff = senker_emit(s, sub_a, true);
+                    if (stride > 1)
+                    {
+                        SPF_ir_anweisung_t div_a = {
+                            .op = SPF_IR_OP_DIV,
+                            .typ = SPF_IR_TYP_G64,
+                            .op1 = diff,
+                            .op2 = senker_konst_ganz(s, SPF_IR_TYP_G64, stride),
+                        };
+                        return senker_emit(s, div_a, true);
+                    }
+                    return diff;
+                }
+
+                g32 idx = senker_wert_anpassen(s, rechts, SPF_IR_TYP_G64);
+                if (op_art == AST_AUSDRUCK_BINÄR_SUBTRAKTION)
+                {
+                    SPF_ir_anweisung_t neg_a = {
+                        .op = SPF_IR_OP_NEG,
+                        .typ = SPF_IR_TYP_G64,
+                        .op1 = idx,
+                        .op2 = SPF_IR_WERT_UNGÜLTIG,
+                    };
+                    idx = senker_emit(s, neg_a, true);
+                }
+                SPF_ir_anweisung_t ptr_a = {
+                    .op = SPF_IR_OP_ADRESSE_INDEX,
+                    .typ = SPF_IR_TYP_ZEIGER,
+                    .op1 = links,
+                    .op2 = idx,
+                    .ganz_wert = stride,
+                };
+                return senker_emit(s, ptr_a, true);
+            }
+
             SPF_ir_typ_e lt = senker_wert_typ(s, links);
             SPF_ir_typ_e rt = senker_wert_typ(s, rechts);
             SPF_ir_typ_e gemeinsamer_typ = lt;
@@ -1675,6 +1892,9 @@ senker_ausdruck_senken(SPF_senker_t* s, SYN_knoten_t* knoten)
                 case AST_AUSDRUCK_BINÄR_ADDITION:          ir_op = SPF_IR_OP_ADD; break;
                 case AST_AUSDRUCK_BINÄR_SUBTRAKTION:       ir_op = SPF_IR_OP_SUB; break;
                 case AST_AUSDRUCK_BINÄR_MULTIPLIKATION:    ir_op = SPF_IR_OP_MUL; break;
+                case AST_AUSDRUCK_BINÄR_ADD_UMBRUCH:       ir_op = SPF_IR_OP_ADD_UMBRUCH; break;
+                case AST_AUSDRUCK_BINÄR_SUB_UMBRUCH:       ir_op = SPF_IR_OP_SUB_UMBRUCH; break;
+                case AST_AUSDRUCK_BINÄR_MUL_UMBRUCH:       ir_op = SPF_IR_OP_MUL_UMBRUCH; break;
                 case AST_AUSDRUCK_BINÄR_DIVISION:          ir_op = SPF_IR_OP_DIV; break;
                 case AST_AUSDRUCK_BINÄR_MODULO:            ir_op = SPF_IR_OP_MOD; break;
                 case AST_AUSDRUCK_BINÄR_BIT_VERSATZ_LINKS: ir_op = SPF_IR_OP_SCHIEBEN_LINKS; break;
@@ -1717,6 +1937,31 @@ senker_ausdruck_senken(SPF_senker_t* s, SYN_knoten_t* knoten)
             {
                 g32 vidx = sem_datentyp_variante_suchen(basis->symbol->datentyp, feld_name);
                 return senker_variante_einheit_erzeugen(s, basis->symbol->datentyp, vidx);
+            }
+
+            // Eingebaute Eigenschaften fuer feste Arrays [N]T: /länge (Konstante) und /daten (Basiszeiger)
+            if (basis != NULL && basis->datentyp != NULL)
+            {
+                SEM_datentyp_t* bdt = basis->datentyp;
+                w32 ist_zgr = false;
+                if (bdt->art == SPF_DATENTYP_ART_ZEIGER && bdt->zeiger.basis != NULL)
+                {
+                    bdt = bdt->zeiger.basis;
+                    ist_zgr = true;
+                }
+                if (bdt->art == SPF_DATENTYP_ART_FELD && bdt->feld.anzahl >= 0)
+                {
+                    if (bis_text_ist_gleich(feld_name, bis_text("länge")))
+                    {
+                        return senker_konst_ganz(s, SPF_IR_TYP_N64, bdt->feld.anzahl);
+                    }
+                    if (bis_text_ist_gleich(feld_name, bis_text("daten")))
+                    {
+                        if (ist_zgr) return senker_ausdruck_senken(s, basis);
+                        g32 badr = senker_lwert_adresse(s, basis);
+                        return badr != SPF_IR_WERT_UNGÜLTIG ? badr : senker_ausdruck_senken(s, basis);
+                    }
+                }
             }
 
             g32 adr = senker_lwert_adresse(s, knoten);
@@ -1926,7 +2171,7 @@ senker_ausdruck_senken(SPF_senker_t* s, SYN_knoten_t* knoten)
                 if (eintrag->art == SYN_VARIANTE_EINTRAG_EINZEL)
                 {
                     SYN_knoten_t* arg = bis_feld_zgr_element(argumente, 0);
-                    g32 w = senker_ausdruck_senken(s, arg);
+                    g32 w = senker_ausdruck_mit_zieltyp_senken(s, arg, eintrag->einzel_typ);
                     senker_wert_in_slot_schreiben(s, payload_adr, w, eintrag->einzel_typ);
                 }
                 else if (eintrag->art == SYN_VARIANTE_EINTRAG_TUPEL)
@@ -1937,7 +2182,7 @@ senker_ausdruck_senken(SPF_senker_t* s, SYN_knoten_t* knoten)
                         SEM_datentyp_t* t_dt = *(SEM_datentyp_t**)bis_feld_zgr_element(eintrag->tupel_typen, k);
                         g64 versatz = *(g64*)bis_feld_zgr_element(eintrag->tupel_versätze, k);
                         SYN_knoten_t* arg = bis_feld_zgr_element(argumente, k);
-                        g32 w = senker_ausdruck_senken(s, arg);
+                        g32 w = senker_ausdruck_mit_zieltyp_senken(s, arg, t_dt);
                         SPF_ir_anweisung_t e_off = {
                             .op = SPF_IR_OP_ADRESSE_VERSATZ,
                             .typ = SPF_IR_TYP_ZEIGER,
@@ -2002,6 +2247,9 @@ senker_ausdruck_senken(SPF_senker_t* s, SYN_knoten_t* knoten)
                     bis_sf_hinzufügen(s->speicher, &s->aktuelle_routine->aufruf_argumente, arg_ids[i]);
                 }
 
+                g32 dyn_sicher_slot = senker_ist_aggregat(knoten->datentyp)
+                    ? senker_emit_alloka(s, senker_datentyp_größe(knoten->datentyp))
+                    : SPF_IR_WERT_UNGÜLTIG;
                 SPF_ir_typ_e ret_t = spf_ir_typ_von_datentyp(knoten->datentyp);
                 SPF_ir_anweisung_t call = {
                     .op = SPF_IR_OP_AUFRUF_INDIREKT,
@@ -2011,7 +2259,27 @@ senker_ausdruck_senken(SPF_senker_t* s, SYN_knoten_t* knoten)
                     .arg_start = arg_start,
                     .arg_anzahl = ges_args,
                 };
-                return senker_emit(s, call, ret_t != SPF_IR_TYP_EINHEIT);
+                g32 dyn_res = senker_emit(s, call, ret_t != SPF_IR_TYP_EINHEIT);
+                if (dyn_sicher_slot != SPF_IR_WERT_UNGÜLTIG && dyn_res != SPF_IR_WERT_UNGÜLTIG)
+                {
+                    senker_emit_kopieren(s, dyn_sicher_slot, dyn_res, senker_datentyp_größe(knoten->datentyp));
+                    return dyn_sicher_slot;
+                }
+                return dyn_res;
+            }
+
+            // 1b. Explizite skalare Typumwandlung: `n8(x)`, `g64(x)`, `n64(x)`, `d64(x)`, `bool(x)`
+            if (!knoten->ausdruck->aufruf.ist_dyn_aufruf &&
+                !knoten->ausdruck->aufruf.ist_methoden_aufruf &&
+                knoten->ausdruck->aufruf.aufgelöste_routine == NULL &&
+                basis != NULL && basis->symbol != NULL && basis->symbol->art == SYM_DATENTYP &&
+                bis_feld_anzahl(knoten->ausdruck->aufruf.argumente) == 1 &&
+                Datentyp_Gültig(knoten->datentyp) &&
+                (sem_datentyp_ist_arithmetisch(knoten->datentyp) || knoten->datentyp->art == SPF_DATENTYP_ART_BOOL))
+            {
+                SYN_knoten_t* arg = bis_feld_zgr_element(knoten->ausdruck->aufruf.argumente, 0);
+                g32 w = senker_ausdruck_senken(s, arg);
+                return senker_wert_anpassen(s, w, spf_ir_typ_von_datentyp(knoten->datentyp));
             }
 
             SEM_symbol_t* ziel_sym = knoten->ausdruck->aufruf.aufgelöste_routine != NULL
@@ -2124,6 +2392,9 @@ senker_ausdruck_senken(SPF_senker_t* s, SYN_knoten_t* knoten)
                 bis_sf_hinzufügen(s->speicher, &s->aktuelle_routine->aufruf_argumente, arg_ids[i]);
             }
 
+            g32 aufruf_sicher_slot = senker_ist_aggregat(knoten->datentyp)
+                ? senker_emit_alloka(s, senker_datentyp_größe(knoten->datentyp))
+                : SPF_IR_WERT_UNGÜLTIG;
             SPF_ir_anweisung_t a = {
                 .op = SPF_IR_OP_AUFRUF,
                 .typ = ziel_r->rückgabe_typ,
@@ -2133,7 +2404,13 @@ senker_ausdruck_senken(SPF_senker_t* s, SYN_knoten_t* knoten)
                 .arg_start = arg_start,
                 .arg_anzahl = ges_args,
             };
-            return senker_emit(s, a, ziel_r->rückgabe_typ != SPF_IR_TYP_EINHEIT);
+            g32 aufruf_res = senker_emit(s, a, ziel_r->rückgabe_typ != SPF_IR_TYP_EINHEIT);
+            if (aufruf_sicher_slot != SPF_IR_WERT_UNGÜLTIG && aufruf_res != SPF_IR_WERT_UNGÜLTIG)
+            {
+                senker_emit_kopieren(s, aufruf_sicher_slot, aufruf_res, senker_datentyp_größe(knoten->datentyp));
+                return aufruf_sicher_slot;
+            }
+            return aufruf_res;
         }
 
         case AST_KNOTEN_AUSDRUCK_AUSFÜHREN:
@@ -2207,7 +2484,7 @@ senker_lokale_variable_senken(SPF_senker_t* s, SYN_knoten_t* dekl_knoten)
         };
         bis_sf_hinzufügen(s->speicher, &s->lokale_symbole, eintrag);
 
-        if (init != NULL && syn_ausdruck_gültig(init))
+        if (init != NULL && syn_ausdruck_gültig(init) && init->art != AST_KNOTEN_AUSDRUCK_UNDEFINIERT)
         {
             if (init->art == AST_KNOTEN_AUSDRUCK_KOMPOSITUM && senker_ist_aggregat(dt))
             {
@@ -2281,7 +2558,11 @@ senker_anweisung_senken(SPF_senker_t* s, SYN_knoten_t* knoten)
 
         case AST_KNOTEN_ANWEISUNG_FINAL:
         {
-            bis_sf_hinzufügen(s->speicher, &s->final_stapel, anw->final.anweisung);
+            SPF_senker_abschluss_t eintrag = {
+                .final_anweisung = anw->final.anweisung,
+                .umgebung_wiederherstellen_adr = SPF_IR_WERT_UNGÜLTIG,
+            };
+            bis_sf_hinzufügen(s->speicher, &s->final_stapel, eintrag);
         } break;
 
         case AST_KNOTEN_ANWEISUNG_AUSDRUCK:
@@ -2612,7 +2893,7 @@ senker_anweisung_senken(SPF_senker_t* s, SYN_knoten_t* knoten)
                         SPF_senker_symbol_eintrag_t* rs = bis_sf_element(&s->rückgabe_slots, r);
                         if (rs->name.größe > 0 && bis_text_ist_gleich(rs->name, e->name))
                         {
-                            g32 w = senker_ausdruck_senken(s, e->ausdruck);
+                            g32 w = senker_ausdruck_mit_zieltyp_senken(s, e->ausdruck, rs->datentyp);
                             senker_wert_in_slot_schreiben(s, rs->wert_id, w, rs->datentyp);
                             break;
                         }
@@ -2652,7 +2933,9 @@ senker_anweisung_senken(SPF_senker_t* s, SYN_knoten_t* knoten)
                 for (g32 i = 0; i < e_anz; ++i)
                 {
                     SYN_ergo_eintrag_t* e = bis_feld_zgr_element(einträge, i);
-                    vals[i] = senker_ausdruck_senken(s, e->ausdruck);
+                    SEM_datentyp_t* sdt = (r_dt != NULL && i < bis_feld_anzahl(r_dt->routine.rückgaben))
+                        ? *(SEM_datentyp_t**)bis_feld_zgr_element(r_dt->routine.rückgaben, i) : NULL;
+                    vals[i] = senker_ausdruck_mit_zieltyp_senken(s, e->ausdruck, sdt);
                 }
                 senker_final_ausführen_bis(s, 0);
                 senker_emit_mehrfach_rückgabe(s, vals, e_anz);
@@ -2828,6 +3111,104 @@ senker_anweisung_senken(SPF_senker_t* s, SYN_knoten_t* knoten)
                     s, SynAusdr_Text(anw->sprung.markierung).wert);
                 senker_emit_sprung(s, ziel_block);
             }
+        } break;
+
+        case AST_KNOTEN_ANWEISUNG_ANNAHME:
+        {
+            if (senker_sicherheits_prüfungen_aktiv(s) && anw->annahme.bedingung != NULL)
+            {
+                g32 bed = senker_ausdruck_senken(s, anw->annahme.bedingung);
+                SPF_ir_block_t* b_ok   = spf_ir_block_hinzufügen(s->speicher, s->aktuelle_routine, bis_text("annahme_ok"));
+                SPF_ir_block_t* b_fail = spf_ir_block_hinzufügen(s->speicher, s->aktuelle_routine, bis_text("annahme_fail"));
+                senker_emit_verzweigung(s, bed, b_ok->id, b_fail->id);
+                s->aktueller_block = b_fail->id;
+                senker_emit_panik(s, "VM: Annahme fehlgeschlagen");
+                s->aktueller_block = b_ok->id;
+            }
+        } break;
+
+        case AST_KNOTEN_ANWEISUNG_UNERREICHBAR:
+        {
+            senker_emit_panik(s, "VM: Unerreichbarer Code erreicht");
+        } break;
+
+        case AST_KNOTEN_ANWEISUNG_SCHIEBE_UMGEBUNG:
+        {
+            SEM_datentyp_t* u_dt = s->semantik != NULL ? s->semantik->umgebung_typ : NULL;
+            if (u_dt == NULL) break;
+            g64 u_größe = senker_datentyp_größe(u_dt);
+
+            g32 alt_umg_adr = senker_umgebung_laden(s);
+            g32 neu_umg_adr = senker_emit_alloka(s, u_größe);
+
+            if (anw->schiebe_umgebung.ist_einzelfeld)
+            {
+                senker_emit_kopieren(s, neu_umg_adr, alt_umg_adr, u_größe);
+                SEM_datentyp_t* fdt = NULL;
+                g64 versatz = senker_schablone_feld_versatz(u_dt, anw->schiebe_umgebung.feld_name, &fdt);
+                SPF_ir_anweisung_t off = {
+                    .op = SPF_IR_OP_ADRESSE_VERSATZ,
+                    .typ = SPF_IR_TYP_ZEIGER,
+                    .op1 = neu_umg_adr,
+                    .op2 = SPF_IR_WERT_UNGÜLTIG,
+                    .ganz_wert = versatz,
+                };
+                g32 feld_adr = senker_emit(s, off, true);
+                SYN_knoten_t* expr = anw->schiebe_umgebung.ausdruck;
+                if (expr != NULL)
+                {
+                    if (expr->art == AST_KNOTEN_AUSDRUCK_KOMPOSITUM && senker_ist_aggregat(fdt))
+                    {
+                        senker_kompositum_in_ziel_senken(s, expr, feld_adr, fdt);
+                    }
+                    else if (senker_ist_aggregat(fdt))
+                    {
+                        g32 q_adr = senker_ausdruck_mit_zieltyp_senken(s, expr, fdt);
+                        senker_emit_kopieren(s, feld_adr, q_adr, senker_datentyp_größe(fdt));
+                    }
+                    else
+                    {
+                        g32 w = senker_ausdruck_senken(s, expr);
+                        SPF_ir_typ_e ft = spf_ir_typ_von_datentyp(fdt);
+                        if (ft == SPF_IR_TYP_EINHEIT) ft = senker_wert_typ(s, w);
+                        senker_emit_speichern(s, feld_adr, w, ft);
+                    }
+                }
+            }
+            else
+            {
+                SYN_knoten_t* expr = anw->schiebe_umgebung.ausdruck;
+                if (expr != NULL)
+                {
+                    if (expr->art == AST_KNOTEN_AUSDRUCK_KOMPOSITUM)
+                    {
+                        senker_kompositum_in_ziel_senken(s, expr, neu_umg_adr, u_dt);
+                    }
+                    else
+                    {
+                        g32 q_adr = senker_ausdruck_senken(s, expr);
+                        senker_emit_kopieren(s, neu_umg_adr, q_adr, u_größe);
+                    }
+                }
+            }
+
+            senker_umgebung_setzen(s, neu_umg_adr);
+            n64 vorher_final = bis_sf_anzahl(&s->final_stapel);
+            n64 vorher_symbole = bis_sf_anzahl(&s->lokale_symbole);
+            SPF_senker_abschluss_t restore = {
+                .final_anweisung = NULL,
+                .umgebung_wiederherstellen_adr = alt_umg_adr,
+            };
+            bis_sf_hinzufügen(s->speicher, &s->final_stapel, restore);
+
+            senker_anweisung_senken(s, anw->schiebe_umgebung.rumpf);
+
+            if (!senker_block_abgeschlossen(s))
+            {
+                senker_final_ausführen_bis(s, vorher_final);
+            }
+            s->final_stapel.basis.anzahl = vorher_final;
+            s->lokale_symbole.basis.anzahl = vorher_symbole;
         } break;
 
         default:
@@ -3461,7 +3842,7 @@ senker_asb_rümpfe_senken(SPF_senker_t* s, SYN_asb_t* asb, SPF_ir_routine_t* ini
                 }
                 else if (senker_ist_aggregat(ge->datentyp))
                 {
-                    g32 quell_adr = senker_ausdruck_senken(s, init);
+                    g32 quell_adr = senker_ausdruck_mit_zieltyp_senken(s, init, ge->datentyp);
                     senker_emit_kopieren(s, g_adr, quell_adr, senker_datentyp_größe(ge->datentyp));
                 }
                 else
@@ -3573,9 +3954,64 @@ spf_senker_ausführen(SPF_senker_t* senker)
     senker_asb_rümpfe_senken(senker, senker->asb, init_r, &init_block_id);
     senker_impls_und_generiks_senken(senker);
 
-    // __init sauber mit RÜCKGABE abschliessen
+    // Sicherheitsmodus & Umgebungsgröße ins IR-Modul schreiben
+    senker->modul->sicherheits_modus = senker->sicherheits_modus;
+    senker->modul->umgebung_größe = (senker->semantik != NULL && senker->semantik->umgebung_typ != NULL)
+        ? senker->semantik->umgebung_typ->größe
+        : 64;
+
+    // #umgebung-Standardwerte in __init initialisieren
     senker->aktuelle_routine = init_r;
     senker->aktueller_block = init_block_id;
+    if (senker->semantik != NULL && senker->semantik->umgebung_typ != NULL &&
+        bis_feld_anzahl(senker->semantik->umgebung_erweiterungen) > 0)
+    {
+        SEM_datentyp_t* u_dt = senker->semantik->umgebung_typ;
+        g32 u_adr = senker_umgebung_laden(senker);
+        g32 erw_anz = bis_feld_anzahl(senker->semantik->umgebung_erweiterungen);
+        for (g32 i = 0; i < erw_anz; ++i)
+        {
+            SYN_knoten_t* dekl = bis_feld_zgr_element(senker->semantik->umgebung_erweiterungen, i);
+            if (dekl == NULL || dekl->deklaration == NULL) continue;
+            SYN_knoten_t* init = dekl->deklaration->initialisierung;
+            if (init == NULL || !syn_ausdruck_gültig(init) || init->art == AST_KNOTEN_AUSDRUCK_UNDEFINIERT) continue;
+
+            g32 n_anz = bis_feld_anzahl(dekl->deklaration->namen);
+            for (g32 ni = 0; ni < n_anz; ++ni)
+            {
+                SYN_knoten_t* nk = bis_feld_zgr_element(dekl->deklaration->namen, ni);
+                BIS_text_t fn = SynAusdr_Text(nk).wert;
+                SEM_datentyp_t* fdt = NULL;
+                g64 versatz = senker_schablone_feld_versatz(u_dt, fn, &fdt);
+                SPF_ir_anweisung_t off = {
+                    .op = SPF_IR_OP_ADRESSE_VERSATZ,
+                    .typ = SPF_IR_TYP_ZEIGER,
+                    .op1 = u_adr,
+                    .op2 = SPF_IR_WERT_UNGÜLTIG,
+                    .ganz_wert = versatz,
+                };
+                g32 feld_adr = senker_emit(senker, off, true);
+                if (init->art == AST_KNOTEN_AUSDRUCK_KOMPOSITUM && senker_ist_aggregat(fdt))
+                {
+                    senker_kompositum_in_ziel_senken(senker, init, feld_adr, fdt);
+                }
+                else if (senker_ist_aggregat(fdt))
+                {
+                    g32 q_adr = senker_ausdruck_mit_zieltyp_senken(senker, init, fdt);
+                    senker_emit_kopieren(senker, feld_adr, q_adr, senker_datentyp_größe(fdt));
+                }
+                else
+                {
+                    g32 w = senker_ausdruck_senken(senker, init);
+                    SPF_ir_typ_e ft = spf_ir_typ_von_datentyp(fdt);
+                    if (ft == SPF_IR_TYP_EINHEIT) ft = senker_wert_typ(senker, w);
+                    senker_emit_speichern(senker, feld_adr, w, ft);
+                }
+            }
+        }
+    }
+
+    // __init sauber mit RÜCKGABE abschliessen
     if (!senker_block_abgeschlossen(senker))
     {
         senker_emit_rückgabe(senker, SPF_IR_WERT_UNGÜLTIG);

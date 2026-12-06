@@ -58,6 +58,8 @@ struct SPF_vm_programm_t
     n64 globale_bytes;
     g32 haupt_routine_id;
     g32 init_routine_id;
+    SPF_sicherheits_modus_e sicherheits_modus;
+    g64 umgebung_größe;
 };
 
 SPF_vm_programm_t* spf_vm_programm_erstellen(BIS_speicher_t* speicher);

@@ -412,6 +412,12 @@ syn_ausdruck_typ_als(BIS_speicher_t* speicher, SPF_spanne_t spanne, SYN_knoten_t
     return erg;
 }
 
+SYN_knoten_t*
+syn_ausdruck_undefiniert(BIS_speicher_t* speicher, SPF_spanne_t spanne)
+{
+    return syn_ausdruck(speicher, AST_KNOTEN_AUSDRUCK_UNDEFINIERT, spanne);
+}
+
 w32 syn_ausdruck_gültig(Syn_Ausdruck* ausdruck)
 {
     w32 erg = (ausdruck != NULL) && (ausdruck->art != AST_KNOTEN_AUSDRUCK_UNGÜLTIG);
@@ -664,6 +670,22 @@ syn_deklaration_impl(
     erg->deklaration->impl.assoziierte_konstanten = assoziierte_konstanten;
     return erg;
 }
+
+Syn_Deklaration*
+syn_deklaration_umgebung_feld(
+    BIS_speicher_t* speicher,
+    SPF_spanne_t spanne,
+    BIS_Feld(Syn_Ausdruck) namen,
+    SYN_knoten_t* spezifizierung,
+    SYN_knoten_t* initialisierung)
+{
+    return syn_deklaration(speicher,
+        AST_KNOTEN_DEKLARATION_UMGEBUNG_FELD,
+        spanne,
+        namen,
+        spezifizierung,
+        initialisierung);
+}
 // }}}
 // anweisung {{{
 SYN_knoten_t*
@@ -851,6 +873,37 @@ syn_anweisung_mehrfach_bindung(
     erg->anweisung->mehrfach_bindung.ziele = ziele;
     erg->anweisung->mehrfach_bindung.ausdruck = ausdruck;
     erg->anweisung->mehrfach_bindung.ist_deklaration = ist_deklaration;
+    return erg;
+}
+
+SYN_knoten_t*
+syn_anweisung_annahme(BIS_speicher_t* speicher, SPF_spanne_t spanne, SYN_knoten_t* bedingung)
+{
+    SYN_knoten_t* erg = syn_anweisung(speicher, AST_KNOTEN_ANWEISUNG_ANNAHME, spanne);
+    erg->anweisung->annahme.bedingung = bedingung;
+    return erg;
+}
+
+SYN_knoten_t*
+syn_anweisung_unerreichbar(BIS_speicher_t* speicher, SPF_spanne_t spanne)
+{
+    return syn_anweisung(speicher, AST_KNOTEN_ANWEISUNG_UNERREICHBAR, spanne);
+}
+
+SYN_knoten_t*
+syn_anweisung_schiebe_umgebung(
+    BIS_speicher_t* speicher,
+    SPF_spanne_t spanne,
+    w32 ist_einzelfeld,
+    BIS_text_t feld_name,
+    SYN_knoten_t* ausdruck,
+    SYN_knoten_t* rumpf)
+{
+    SYN_knoten_t* erg = syn_anweisung(speicher, AST_KNOTEN_ANWEISUNG_SCHIEBE_UMGEBUNG, spanne);
+    erg->anweisung->schiebe_umgebung.ist_einzelfeld = ist_einzelfeld;
+    erg->anweisung->schiebe_umgebung.feld_name = feld_name;
+    erg->anweisung->schiebe_umgebung.ausdruck = ausdruck;
+    erg->anweisung->schiebe_umgebung.rumpf = rumpf;
     return erg;
 }
 // }}}
@@ -1683,6 +1736,8 @@ syn_knoten_klonen(BIS_speicher_t* speicher, SYN_knoten_t* knoten)
                     z->typ_als.typ_spez = syn_knoten_klonen(speicher, q->typ_als.typ_spez);
                     z->typ_als.vertrag_spez = syn_knoten_klonen(speicher, q->typ_als.vertrag_spez);
                     break;
+                case AST_KNOTEN_AUSDRUCK_UNDEFINIERT:
+                    break;
                 default:
                     break;
             }
@@ -1694,6 +1749,7 @@ syn_knoten_klonen(BIS_speicher_t* speicher, SYN_knoten_t* knoten)
             SYN_knoten_t* k = syn_spezifizierung(speicher, knoten->art, knoten->spanne);
             SYN_spezifizierung_t* q = knoten->spezifizierung;
             SYN_spezifizierung_t* z = k->spezifizierung;
+            z->ist_konst = q->ist_konst;
             switch (knoten->art)
             {
                 case AST_KNOTEN_SPEZIFIZIERUNG_BEZEICHNER:
@@ -1706,6 +1762,7 @@ syn_knoten_klonen(BIS_speicher_t* speicher, SYN_knoten_t* knoten)
                     break;
                 case AST_KNOTEN_SPEZIFIZIERUNG_ZEIGER:
                     z->zeiger.basis = syn_knoten_klonen(speicher, q->zeiger.basis);
+                    z->zeiger.ist_mehrfach = q->zeiger.ist_mehrfach;
                     break;
                 case AST_KNOTEN_SPEZIFIZIERUNG_ROUTINE:
                 {
@@ -1846,6 +1903,17 @@ syn_knoten_klonen(BIS_speicher_t* speicher, SYN_knoten_t* knoten)
                         bis_feld_zgr_hinzufügen(speicher, &z->mehrfach_bindung.ziele, bzk);
                     }
                 } break;
+                case AST_KNOTEN_ANWEISUNG_ANNAHME:
+                    z->annahme.bedingung = syn_knoten_klonen(speicher, q->annahme.bedingung);
+                    break;
+                case AST_KNOTEN_ANWEISUNG_UNERREICHBAR:
+                    break;
+                case AST_KNOTEN_ANWEISUNG_SCHIEBE_UMGEBUNG:
+                    z->schiebe_umgebung.ist_einzelfeld = q->schiebe_umgebung.ist_einzelfeld;
+                    z->schiebe_umgebung.feld_name = q->schiebe_umgebung.feld_name;
+                    z->schiebe_umgebung.ausdruck = syn_knoten_klonen(speicher, q->schiebe_umgebung.ausdruck);
+                    z->schiebe_umgebung.rumpf = syn_knoten_klonen(speicher, q->schiebe_umgebung.rumpf);
+                    break;
                 default:
                     break;
             }

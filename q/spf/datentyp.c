@@ -68,7 +68,59 @@ sem_datentyp_zeiger(BIS_speicher_t* speicher, SEM_datentyp_t* basis)
 
     erg->ausrichtung = 8;
     erg->zeiger.basis = basis;
+    erg->zeiger.ist_mehrfach = false;
     return erg;
+}
+
+SEM_datentyp_t*
+sem_datentyp_mehrfach_zeiger(BIS_speicher_t* speicher, SEM_datentyp_t* basis)
+{
+    SEM_datentyp_t* erg = sem_datentyp_zeiger(speicher, basis);
+    if (erg != NULL)
+    {
+        erg->zeiger.ist_mehrfach = true;
+    }
+    return erg;
+}
+
+w32
+sem_datentyp_ist_konst(SEM_datentyp_t* datentyp)
+{
+    return datentyp != NULL && (datentyp->merkmale & SPF_DATENTYP_MERKMAL_KONST) != 0;
+}
+
+SEM_datentyp_t*
+sem_datentyp_mit_konst(BIS_speicher_t* speicher, SEM_datentyp_t* basis)
+{
+    if (speicher == NULL || basis == NULL || basis->art == SPF_DATENTYP_ART_UNGÜLTIG || sem_datentyp_ist_konst(basis))
+    {
+        return basis;
+    }
+    SEM_datentyp_t* kopie = speicher->Anfordern(speicher, sizeof(SEM_datentyp_t));
+    if (kopie == NULL)
+    {
+        return basis;
+    }
+    *kopie = *basis;
+    kopie->merkmale |= SPF_DATENTYP_MERKMAL_KONST;
+    return kopie;
+}
+
+SEM_datentyp_t*
+sem_datentyp_ohne_konst(BIS_speicher_t* speicher, SEM_datentyp_t* basis)
+{
+    if (speicher == NULL || basis == NULL || !sem_datentyp_ist_konst(basis))
+    {
+        return basis;
+    }
+    SEM_datentyp_t* kopie = speicher->Anfordern(speicher, sizeof(SEM_datentyp_t));
+    if (kopie == NULL)
+    {
+        return basis;
+    }
+    *kopie = *basis;
+    kopie->merkmale &= ~SPF_DATENTYP_MERKMAL_KONST;
+    return kopie;
 }
 
 w32
@@ -470,10 +522,22 @@ sem_datentypen_kompatibel(SEM_datentyp_t* ziel, SEM_datentyp_t* quelle, w32 impl
                 return SPF_DATENTYP_KOMPATIBILITÄT_INKOMPATIBEL;
             }
 
-            // Untypisierter Zeiger (*einheit / nichts) ist in beide Richtungen kompatibel
+            // konst darf nicht still entfernt werden (*konst T -> *T verboten; *T -> *konst T erlaubt)
+            if (sem_datentyp_ist_konst(quelle_basis) && !sem_datentyp_ist_konst(ziel_basis))
+            {
+                return SPF_DATENTYP_KOMPATIBILITÄT_INKOMPATIBEL;
+            }
+
+            // Untypisierter Zeiger (*einheit) ist in beide Richtungen kompatibel
             if (ziel_basis->art == SPF_DATENTYP_ART_EINHEIT || quelle_basis->art == SPF_DATENTYP_ART_EINHEIT)
             {
                 return SPF_DATENTYP_KOMPATIBILITÄT_KOMPATIBEL;
+            }
+
+            // Einzel-Zeiger (*T) und Mehrfach-Zeiger ([*]T) sind strikt getrennt
+            if (ziel->zeiger.ist_mehrfach != quelle->zeiger.ist_mehrfach)
+            {
+                return SPF_DATENTYP_KOMPATIBILITÄT_INKOMPATIBEL;
             }
 
             return sem_datentypen_kompatibel(ziel_basis, quelle_basis, false);
@@ -487,6 +551,12 @@ sem_datentypen_kompatibel(SEM_datentyp_t* ziel, SEM_datentyp_t* quelle, w32 impl
             }
 
             if (ziel->feld.anzahl >= 0 && ziel->feld.anzahl != quelle->feld.anzahl)
+            {
+                return SPF_DATENTYP_KOMPATIBILITÄT_INKOMPATIBEL;
+            }
+
+            // konst auf Elementen darf nicht entfernt werden ([]konst T -> []T verboten)
+            if (sem_datentyp_ist_konst(quelle->feld.basis) && !sem_datentyp_ist_konst(ziel->feld.basis))
             {
                 return SPF_DATENTYP_KOMPATIBILITÄT_INKOMPATIBEL;
             }

@@ -30,5 +30,11 @@ static char* const SCHLÜSSELWORT_WENN      = "wenn";       // INFO: if
 static char* const SCHLÜSSELWORT_WAHR      = "wahr";       // INFO: true
 static char* const SCHLÜSSELWORT_UNWAHR    = "unwahr";     // INFO: false
 static char* const SCHLÜSSELWORT_NICHTS    = "nichts";     // INFO: unit value
+static char* const SCHLÜSSELWORT_KONST     = "konst";      // INFO: read-only qualifier
+static char* const SCHLÜSSELWORT_UNDEFINIERT = "undefiniert"; // INFO: explicit uninitialized opt-out
+static char* const SCHLÜSSELWORT_UMGEBUNG  = "umgebung";   // INFO: implicit execution context
+static char* const SCHLÜSSELWORT_SCHIEBE_UMGEBUNG = "schiebe_umgebung"; // INFO: lexical context push
+static char* const SCHLÜSSELWORT_ANNAHME   = "annahme";    // INFO: runtime safety assertion
+static char* const SCHLÜSSELWORT_UNERREICHBAR = "unerreichbar"; // INFO: unreachable panic
 
 #endif

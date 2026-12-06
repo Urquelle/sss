@@ -62,6 +62,10 @@ typedef struct SPF_glied_t     SPF_glied_t;
     X(SPF_GLIED_LUND,              61, "Logisches Und") \
     X(SPF_GLIED_NEGATION,         62, "Logische Negation") \
     \
+    X(SPF_GLIED_PLUS_PROZENT,     65, "PlusProzent") \
+    X(SPF_GLIED_MINUS_PROZENT,    66, "MinusProzent") \
+    X(SPF_GLIED_STERN_PROZENT,    67, "SternProzent") \
+    \
     X(SPF_GLIED_ILLEGAL,           100, "Illegal")
 enum SPF_glied_art_e
 {

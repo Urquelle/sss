@@ -1,0 +1,137 @@
+## Beispielprogramm Block 3:
+## Speichersicherheit, Implizite Umgebung, Speicherwirt & Gepufferte E/A
+
+#lade "std/speicher.sss"
+#lade "std/ea.sss"
+
+#umgebung protokoll_stufe | g32 = 1.
+
+ProtokollLesen || () -> g32
+{
+    ergo umgebung/protokoll_stufe.
+}
+
+PufferFüllenUndSummieren || (anzahl | n64; wirt | *dyn Speicherwirt = umgebung/speicherwirt) -> (summe | g64; fehler | SpeicherFehler)
+{
+    block |= AnfordernBytes(anzahl; wirt) oder_ergo.
+    final FreigebenBytes(block; wirt).
+
+    i | n64 = 0.
+    solange i < block/länge
+    {
+        b | n8 = n8((i + 1) % 256).
+        block[i] = b.
+        i += 1.
+    }
+
+    s | g64 = 0.
+    k | n64 = 0.
+    solange k < block/länge
+    {
+        s += block[k].
+        k += 1.
+    }
+    ergo s; /KeinFehler.
+}
+
+Ausführen || () -> g32
+{
+    ## 1. Null-Initialisierung, undefiniert, konst & Umbruch-Arithmetik
+    null_wert | g32.
+    annahme(null_wert == 0).
+
+    roh | [16]n8 = undefiniert.
+    roh[0] = 42.
+    annahme(roh[0] == 42).
+
+    grenze | konst n8 = 250.
+    umgebrochen | n8 = grenze +% 10.
+    annahme(umgebrochen == 4).
+
+    ## 2. Mehrfach-Zeiger [*]T & Zeigerarithmetik
+    werte | [4]g32 = { 10; 20; 30; 40 }.
+    mz | [*]g32 = werte/daten.
+    annahme(mz[0] == 10 ∧ (mz + 2)[0] == 30 ∧ mz[3] == 40).
+
+    ## 3. #umgebung & schiebe_umgebung (lexikalisch geschachtelt)
+    annahme(ProtokollLesen() == 1).
+    schiebe_umgebung/protokoll_stufe = 3
+    {
+        annahme(ProtokollLesen() == 3).
+        schiebe_umgebung/protokoll_stufe = 7
+        {
+            annahme(ProtokollLesen() == 7).
+        }
+        annahme(ProtokollLesen() == 3).
+    }
+    annahme(ProtokollLesen() == 1).
+
+    ## 4. Speicherwirt: PufferWirt + PrüfWirt über umgebung/speicherwirt
+    speicher_roh | [256]n8.
+    puffer_wirt | PufferWirt = PufferWirt/Neu(speicher_roh).
+    prüf_wirt | PrüfWirt = PrüfWirt/Neu(&puffer_wirt).
+
+    summe_erg | g64 = 0.
+    schiebe_umgebung/speicherwirt = &prüf_wirt
+    {
+        ## Standardparameter nutzt automatisch umgebung/speicherwirt!
+        s; err |= PufferFüllenUndSummieren(10).
+        weiche err
+        {
+            /KeinFehler => { summe_erg = s. }
+            sonst => { unerreichbar. }
+        }
+    }
+    annahme(summe_erg == 55).
+    annahme(¬prüf_wirt/HatLeck()).
+    annahme(prüf_wirt/gesamt_anforderungen == 1 ∧ prüf_wirt/gesamt_freigaben == 1).
+
+    ## 5. ArenaWirt: Mehrere Allokationen + Sammelfreigabe
+    arena_roh | [128]n8.
+    arena | ArenaWirt = ArenaWirt/Neu(arena_roh).
+    schiebe_umgebung/temp_speicherwirt = &arena
+    {
+        b1; e1 |= AnfordernBytes(16; umgebung/temp_speicherwirt).
+        b2; e2 |= AnfordernBytes(24; umgebung/temp_speicherwirt).
+        annahme(b1/länge == 16 ∧ b2/länge == 24).
+    }
+    annahme(arena/Belegt() == 40).
+    arena/Zurücksetzen().
+    annahme(arena/Belegt() == 0).
+
+    ## 6. Gepufferte E/A: Schreiber -> PufferSchreiber -> PufferLeser -> Leser + Suchbar
+    ziel_roh | [64]n8.
+    schreib_puffer | [8]n8.
+    ziel_quelle | PufferSchreiber = PufferSchreiber/Neu(ziel_roh).
+    schreiber | Schreiber = Schreiber/Neu(&ziel_quelle; schreib_puffer).
+
+    kopf | [4]n8 = { 1; 2; 3; 4 }.
+    e_s1 | IoFehler = schreiber/SchreibeAlle(kopf).
+    e_s2 | IoFehler = schreiber/SchreibeN32(16909060).
+    e_s3 | IoFehler = schreiber/SchreibeN32(123456).
+    e_s4 | IoFehler = schreiber/Spüle().
+    weiche e_s4 { /KeinFehler => {} sonst => { unerreichbar. } }
+    annahme(ziel_quelle/länge == 12).
+    annahme(ziel_quelle/spülungen == 2).
+
+    lese_puffer | [4]n8.
+    lese_quelle | PufferLeser = PufferLeser/Neu(ziel_quelle/Inhalt()).
+    leser | Leser = Leser/Neu(&lese_quelle; lese_puffer).
+
+    gelesen_kopf | [4]n8.
+    e_l1 | IoFehler = leser/LeseGenau(gelesen_kopf).
+    weiche e_l1 { /KeinFehler => {} sonst => { unerreichbar. } }
+    annahme(gelesen_kopf[0] == 1 ∧ gelesen_kopf[1] == 2 ∧ gelesen_kopf[2] == 3 ∧ gelesen_kopf[3] == 4).
+
+    v1; e_l2 |= leser/LeseN32().
+    v2; e_l3 |= leser/LeseN32().
+    annahme(v1 == 16909060 ∧ v2 == 123456).
+
+    ## Suchbar über *dyn Suchbar testen
+    suchbar | *dyn Suchbar = &lese_quelle.
+    pos1; e_seek |= suchbar/Springe(4; /Anfang).
+    annahme(pos1 == 4 ∧ suchbar/Position() == 4).
+
+    #ausgabe »Block 3 Beispiel erfolgreich!«
+    ergo 0.
+}

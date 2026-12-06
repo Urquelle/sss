@@ -50,6 +50,8 @@ struct SEM_symbol_t
     struct SYN_knoten_t* knoten; // zugehoerige AST-Deklaration (fuer On-Demand-Aufloesung)
     w32 hat_konst_wert;
     g64 konst_ganz_wert;
+    w32 ist_parameter;
+    w32 ist_umgebung;
 };
 
 SEM_symbol_t* sem_symbol_ungültig(BIS_speicher_t* speicher, SPF_spanne_t spanne, g32 art);

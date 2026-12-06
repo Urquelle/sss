@@ -88,6 +88,7 @@ typedef struct SYN_ausdruck_kompositum_eigenschaft_t SYN_ausdruck_kompositum_eig
     X(AST_KNOTEN_AUSDRUCK_TYP_ALIAS, 39, "Ausdruck TypAlias")            \
     X(AST_KNOTEN_AUSDRUCK_GENERIK_INSTANZ, 70, "Ausdruck GenerikInstanz") \
     X(AST_KNOTEN_AUSDRUCK_TYP_ALS, 71, "Ausdruck TypAls")                \
+    X(AST_KNOTEN_AUSDRUCK_UNDEFINIERT, 73, "Ausdruck Undefiniert")       \
                                                                          \
     X(AST_KNOTEN_SPEZIFIZIERUNG_BEZEICHNER, 30, "Spezifizierung Name")   \
     X(AST_KNOTEN_SPEZIFIZIERUNG_FELD, 31, "Spezifizierung Feld")         \
@@ -104,6 +105,7 @@ typedef struct SYN_ausdruck_kompositum_eigenschaft_t SYN_ausdruck_kompositum_eig
     X(AST_KNOTEN_DEKLARATION_VERTRAG, 45, "Deklaration Vertrag")         \
     X(AST_KNOTEN_DEKLARATION_TYP_ALIAS, 46, "Deklaration TypAlias")      \
     X(AST_KNOTEN_DEKLARATION_IMPL, 47, "Deklaration Impl")               \
+    X(AST_KNOTEN_DEKLARATION_UMGEBUNG_FELD, 48, "Deklaration UmgebungFeld") \
                                                                          \
     X(AST_KNOTEN_ANWEISUNG_ZUWEISUNG, 50, "Anweisung Zuweisung")         \
     X(AST_KNOTEN_ANWEISUNG_WENN, 51, "Anweisung Wenn")                   \
@@ -123,7 +125,10 @@ typedef struct SYN_ausdruck_kompositum_eigenschaft_t SYN_ausdruck_kompositum_eig
     X(AST_KNOTEN_ANWEISUNG_MARKIERUNG, 65, "Anweisung Markierung")       \
     X(AST_KNOTEN_ANWEISUNG_AUSGABE, 66, "Ausgabe")                       \
     X(AST_KNOTEN_ANWEISUNG_WERT, 67, "Anweisung Wert")                   \
-    X(AST_KNOTEN_ANWEISUNG_MEHRFACH_BINDUNG, 68, "Anweisung MehrfachBindung")
+    X(AST_KNOTEN_ANWEISUNG_MEHRFACH_BINDUNG, 68, "Anweisung MehrfachBindung") \
+    X(AST_KNOTEN_ANWEISUNG_ANNAHME, 69, "Anweisung Annahme")             \
+    X(AST_KNOTEN_ANWEISUNG_UNERREICHBAR, 74, "Anweisung Unerreichbar")   \
+    X(AST_KNOTEN_ANWEISUNG_SCHIEBE_UMGEBUNG, 75, "Anweisung SchiebeUmgebung")
 
 enum AST_knoten_art_e
 {
@@ -173,7 +178,10 @@ enum
     X(AST_AUSDRUCK_BINÄR_BIT_VERSATZ_LINKS, 12, "Bitversatz links")   \
     X(AST_AUSDRUCK_BINÄR_BIT_VERSATZ_RECHTS, 13, "Bitversatz rechts") \
     X(AST_AUSDRUCK_BINÄR_LUND, 14, "Logisches Und")                   \
-    X(AST_AUSDRUCK_BINÄR_LODER, 15, "Logisches Oder")
+    X(AST_AUSDRUCK_BINÄR_LODER, 15, "Logisches Oder")                 \
+    X(AST_AUSDRUCK_BINÄR_ADD_UMBRUCH, 16, "Addition Umbruch")         \
+    X(AST_AUSDRUCK_BINÄR_SUB_UMBRUCH, 17, "Subtraktion Umbruch")      \
+    X(AST_AUSDRUCK_BINÄR_MUL_UMBRUCH, 18, "Multiplikation Umbruch")
 
 enum AST_ausdruck_binop_e
 {
@@ -568,6 +576,7 @@ struct SYN_ausdruck_t
 struct SYN_spezifizierung_t
 {
     g64 größe;
+    w32 ist_konst;
 
     union {
         struct
@@ -585,6 +594,7 @@ struct SYN_spezifizierung_t
         struct
         {
             SYN_knoten_t* basis;
+            w32 ist_mehrfach;
         } zeiger;
 
         struct
@@ -762,6 +772,19 @@ struct SYN_anweisung_t
             SYN_knoten_t* ausdruck;
             w32 ist_deklaration;
         } mehrfach_bindung;
+
+        struct
+        {
+            SYN_knoten_t* bedingung;
+        } annahme;
+
+        struct
+        {
+            w32 ist_einzelfeld;
+            BIS_text_t feld_name;
+            SYN_knoten_t* ausdruck;
+            SYN_knoten_t* rumpf;
+        } schiebe_umgebung;
     };
 };
 
@@ -827,6 +850,7 @@ SYN_knoten_t* syn_ausdruck_vertrag(BIS_speicher_t* speicher, SPF_spanne_t spanne
 SYN_knoten_t* syn_ausdruck_typ_alias(BIS_speicher_t* speicher, SPF_spanne_t spanne, SYN_knoten_t* ziel);
 SYN_knoten_t* syn_ausdruck_generik_instanz(BIS_speicher_t* speicher, SPF_spanne_t spanne, SYN_knoten_t* basis, BIS_Feld(SYN_knoten_t*) typ_argumente);
 SYN_knoten_t* syn_ausdruck_typ_als(BIS_speicher_t* speicher, SPF_spanne_t spanne, SYN_knoten_t* typ_spez, SYN_knoten_t* vertrag_spez);
+SYN_knoten_t* syn_ausdruck_undefiniert(BIS_speicher_t* speicher, SPF_spanne_t spanne);
 
 SYN_knoten_t* syn_spezifizierung(BIS_speicher_t* speicher, g32 art, SPF_spanne_t spanne);
 SYN_knoten_t* syn_spezifizierung_bezeichner(BIS_speicher_t* speicher, SPF_spanne_t spanne, BIS_text_t name);
@@ -847,6 +871,7 @@ SYN_knoten_t* syn_deklaration_variante(BIS_speicher_t* speicher, SPF_spanne_t sp
 SYN_knoten_t* syn_deklaration_vertrag(BIS_speicher_t* speicher, SPF_spanne_t spanne, BIS_Feld(BIS_text_t) namen, SYN_knoten_t* ausdruck);
 SYN_knoten_t* syn_deklaration_typ_alias(BIS_speicher_t* speicher, SPF_spanne_t spanne, BIS_Feld(BIS_text_t) namen, SYN_knoten_t* ziel);
 SYN_knoten_t* syn_deklaration_impl(BIS_speicher_t* speicher, SPF_spanne_t spanne, SYN_knoten_t* vertrag_spez, SYN_knoten_t* ziel_spez, BIS_Feld(SYN_knoten_t*) methoden, BIS_Feld(SYN_knoten_t*) assoziierte_typen, BIS_Feld(SYN_knoten_t*) assoziierte_konstanten);
+SYN_knoten_t* syn_deklaration_umgebung_feld(BIS_speicher_t* speicher, SPF_spanne_t spanne, BIS_Feld(BIS_text_t) namen, SYN_knoten_t* spezifizierung, SYN_knoten_t* initialisierung);
 
 SYN_knoten_t* syn_knoten_klonen(BIS_speicher_t* speicher, SYN_knoten_t* knoten);
 
@@ -871,6 +896,9 @@ SYN_knoten_t* syn_anweisung_markierung(BIS_speicher_t* speicher, SPF_spanne_t sp
 SYN_knoten_t* syn_anweisung_ausgabe(BIS_speicher_t* speicher, SPF_spanne_t spanne, SYN_knoten_t* ausdruck);
 SYN_knoten_t* syn_anweisung_wert(BIS_speicher_t* speicher, SPF_spanne_t spanne, SYN_knoten_t* ausdruck);
 SYN_knoten_t* syn_anweisung_mehrfach_bindung(BIS_speicher_t* speicher, SPF_spanne_t spanne, BIS_Feld(SYN_bindung_ziel_t*) ziele, SYN_knoten_t* ausdruck, w32 ist_deklaration);
+SYN_knoten_t* syn_anweisung_annahme(BIS_speicher_t* speicher, SPF_spanne_t spanne, SYN_knoten_t* bedingung);
+SYN_knoten_t* syn_anweisung_unerreichbar(BIS_speicher_t* speicher, SPF_spanne_t spanne);
+SYN_knoten_t* syn_anweisung_schiebe_umgebung(BIS_speicher_t* speicher, SPF_spanne_t spanne, w32 ist_einzelfeld, BIS_text_t feld_name, SYN_knoten_t* ausdruck, SYN_knoten_t* rumpf);
 SYN_ausdruck_kompositum_eigenschaft_t* syn_ausdruck_kompositum_eigenschaft(BIS_speicher_t* speicher, SPF_spanne_t spanne, BIS_text_t name, SYN_knoten_t* ausdruck, w32 ist_benamt);
 
 #define syn_ausgabe(A, T, ...) fprintf((A), (T) __VA_OPT__(,) __VA_ARGS__)

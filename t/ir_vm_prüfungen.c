@@ -25,7 +25,12 @@ struct QS_e2e_ergebnis_t
 };
 
 static QS_e2e_ergebnis_t
-qs_e2e_ausführen(SPF_schöpfer_t* schöpfer, const char* dateiname, const char* quelltext, n64 max_schritte)
+qs_e2e_ausführen_mit_modus(
+    SPF_schöpfer_t* schöpfer,
+    const char* dateiname,
+    const char* quelltext,
+    n64 max_schritte,
+    SPF_sicherheits_modus_e sicherheits_modus)
 {
     QS_e2e_ergebnis_t erg = {0};
     BIS_speicher_t* sp = schöpfer->pspeicher;
@@ -73,6 +78,7 @@ qs_e2e_ausführen(SPF_schöpfer_t* schöpfer, const char* dateiname, const char*
 
     SPF_senker_t* senker = spf_senker_erstellen(sp);
     spf_senker_init(sp, senker, schöpfer, asb, sem);
+    senker->sicherheits_modus = sicherheits_modus;
     SPF_ir_modul_t* modul = spf_senker_ausführen(senker);
     erg.ir_modul = modul;
 
@@ -106,6 +112,12 @@ qs_e2e_ausführen(SPF_schöpfer_t* schöpfer, const char* dateiname, const char*
     erg.ausgabe_text = bis_text(text_buf);
 
     return erg;
+}
+
+static QS_e2e_ergebnis_t
+qs_e2e_ausführen(SPF_schöpfer_t* schöpfer, const char* dateiname, const char* quelltext, n64 max_schritte)
+{
+    return qs_e2e_ausführen_mit_modus(schöpfer, dateiname, quelltext, max_schritte, SPF_SICHERHEIT_DEBUG);
 }
 
 IR_VM_Prüfer
@@ -150,6 +162,9 @@ ir_vm_prüfer_alle_prüfungen_ausführen(SPF_schöpfer_t* schöpfer, IR_VM_Prüf
     ir_vm_prüfer_ausführen(schöpfer, prüfer, bis_text("E2E Benamte Rückgabe, Zero-Init, oder_ergo & final"), ir_vm_prüfer_benamte_rückgabe_und_oder_ergo_prüfen, ausgabe);
     ir_vm_prüfer_ausführen(schöpfer, prüfer, bis_text("E2E impl, vertrag, Default-Methoden, UFCS, Operatoren & *dyn"), ir_vm_prüfer_impl_vertrag_und_dyn_dispatch_prüfen, ausgabe);
     ir_vm_prüfer_ausführen(schöpfer, prüfer, bis_text("E2E Generics, Monomorphisierung, Const-Generics & typ-Aliase"), ir_vm_prüfer_generiks_monomorph_und_typ_alias_prüfen, ausgabe);
+    ir_vm_prüfer_ausführen(schöpfer, prüfer, bis_text("E2E Speichersicherheit, Umbruch-Arithmetik & Modi"), ir_vm_prüfer_speicher_sicherheit_und_modi_prüfen, ausgabe);
+    ir_vm_prüfer_ausführen(schöpfer, prüfer, bis_text("E2E Umgebung, #umgebung & schiebe_umgebung LIFO"), ir_vm_prüfer_umgebung_und_schiebe_umgebung_prüfen, ausgabe);
+    ir_vm_prüfer_ausführen(schöpfer, prüfer, bis_text("E2E Speicherwirt (Arena/Prüf) & Gepufferte E/A"), ir_vm_prüfer_speicherwirt_und_ea_prüfen, ausgabe);
 }
 
 Prüfung_Ergebnis
@@ -909,6 +924,217 @@ ir_vm_prüfer_generiks_monomorph_und_typ_alias_prüfen(SPF_schöpfer_t* schöpfe
     TEST_ANNAHME_GL_G32(1, e.kompilierung_ok, "Generics & Monomorphisierung Kompilierung fehlgeschlagen");
     TEST_ANNAHME_GL_G32(1, e.vm_ergebnis.erfolgreich, "Generics & Monomorphisierung Ausfuehrung fehlgeschlagen");
     TEST_ANNAHME_GL_G32(170, (g32)e.vm_ergebnis.rückgabe_ganz, "Generics & Monomorphisierung Ergebnis muss 170 sein");
+
+    return prüfung_ergebnis_erfolg();
+}
+
+Prüfung_Ergebnis
+ir_vm_prüfer_speicher_sicherheit_und_modi_prüfen(SPF_schöpfer_t* schöpfer, IR_VM_Prüfer* prüfer)
+{
+    // 1. Null-Init, undefiniert, [*]T Arithmetik, Umbruch +%/-%/*%, annahme ok
+    QS_e2e_ergebnis_t e1 = qs_e2e_ausführen_mit_modus(schöpfer, "sicherheit_ok.sss",
+        "Ausführen || () -> g32 {\n"
+        "    null_g | g32.\n"
+        "    u | g32 = undefiniert.\n"
+        "    u = 10.\n"
+        "    a | [4]n8 = { 3; 7; 11; 19 }.\n"
+        "    s | []n8 = a.\n"
+        "    z | [*]n8 = s/daten.\n"
+        "    z2 | [*]n8 = z + 2.\n"
+        "    w1 | n8 = n8(250) +% n8(10).\n"   // 4
+        "    w2 | n8 = n8(2) -% n8(5).\n"      // 253
+        "    w3 | n8 = n8(20) *% n8(20).\n"    // 400 % 256 = 144
+        "    annahme(null_g == 0 ∧ s/länge == 4).\n"
+        "    ergo null_g + u + z2[0] + z2[1] + w1 + w2 + w3.\n" // 0 + 10 + 11 + 19 + 4 + 253 + 144 = 441
+        "}\n",
+        0, SPF_SICHERHEIT_DEBUG);
+    TEST_ANNAHME_GL_G32(1, e1.kompilierung_ok, "Sicherheit-OK Kompilierung fehlgeschlagen");
+    TEST_ANNAHME_GL_G32(1, e1.vm_ergebnis.erfolgreich, "Sicherheit-OK Ausfuehrung fehlgeschlagen");
+    TEST_ANNAHME_GL_G32(441, (g32)e1.vm_ergebnis.rückgabe_ganz, "Sicherheit-OK Ergebnis muss 441 sein");
+
+    // 2. Gepruefter Ganzzahl-Ueberlauf: Trap in Debug, Umbruch in ReleaseSchnell
+    const char* quell_ueberlauf =
+        "Ausführen || () -> g32 {\n"
+        "    a | n8 = 250.\n"
+        "    b | n8 = 10.\n"
+        "    c | n8 = a + b.\n"
+        "    ergo g32(c).\n"
+        "}\n";
+    QS_e2e_ergebnis_t e_ov_dbg = qs_e2e_ausführen_mit_modus(schöpfer, "ov_dbg.sss", quell_ueberlauf, 0, SPF_SICHERHEIT_DEBUG);
+    TEST_ANNAHME_GL_G32(1, e_ov_dbg.kompilierung_ok, "Ueberlauf-Test muss kompilieren");
+    TEST_ANNAHME_GL_G32(0, e_ov_dbg.vm_ergebnis.erfolgreich, "n8-Ueberlauf muss im Debug-Modus abbrechen");
+
+    QS_e2e_ergebnis_t e_ov_fast = qs_e2e_ausführen_mit_modus(schöpfer, "ov_fast.sss", quell_ueberlauf, 0, SPF_SICHERHEIT_RELEASE_SCHNELL);
+    TEST_ANNAHME_GL_G32(1, e_ov_fast.kompilierung_ok, "Ueberlauf-Test ReleaseSchnell muss kompilieren");
+    TEST_ANNAHME_GL_G32(1, e_ov_fast.vm_ergebnis.erfolgreich, "Ueberlauf im ReleaseSchnell darf nicht abbrechen");
+    TEST_ANNAHME_GL_G32(4, (g32)e_ov_fast.vm_ergebnis.rückgabe_ganz, "n8(250)+n8(10) muss in ReleaseSchnell 4 sein");
+
+    // 3. Index-Grenzenpruefung im Debug-Modus -> Panik
+    QS_e2e_ergebnis_t e_bounds = qs_e2e_ausführen_mit_modus(schöpfer, "bounds.sss",
+        "Ausführen || () -> g32 {\n"
+        "    a | [3]g32 = { 1; 2; 3 }.\n"
+        "    i | g32 = 3.\n"
+        "    ergo a[i].\n"
+        "}\n",
+        0, SPF_SICHERHEIT_DEBUG);
+    TEST_ANNAHME_GL_G32(1, e_bounds.kompilierung_ok, "Bounds-Test muss kompilieren");
+    TEST_ANNAHME_GL_G32(0, e_bounds.vm_ergebnis.erfolgreich, "Index ausserhalb der Grenzen muss Panik ausloesen");
+
+    // 4. annahme(falsch): Panik im Debug-Modus, weggelassen in ReleaseSchnell
+    const char* quell_annahme =
+        "Ausführen || () -> g32 {\n"
+        "    x | g32 = 5.\n"
+        "    annahme(x == 99).\n"
+        "    ergo x.\n"
+        "}\n";
+    QS_e2e_ergebnis_t e_ann_dbg = qs_e2e_ausführen_mit_modus(schöpfer, "ann_dbg.sss", quell_annahme, 0, SPF_SICHERHEIT_DEBUG);
+    TEST_ANNAHME_GL_G32(0, e_ann_dbg.vm_ergebnis.erfolgreich, "Verletzte annahme muss im Debug-Modus abbrechen");
+
+    QS_e2e_ergebnis_t e_ann_fast = qs_e2e_ausführen_mit_modus(schöpfer, "ann_fast.sss", quell_annahme, 0, SPF_SICHERHEIT_RELEASE_SCHNELL);
+    TEST_ANNAHME_GL_G32(1, e_ann_fast.vm_ergebnis.erfolgreich, "annahme wird in ReleaseSchnell nicht geprueft");
+    TEST_ANNAHME_GL_G32(5, (g32)e_ann_fast.vm_ergebnis.rückgabe_ganz, "ReleaseSchnell muss 5 zurueckgeben");
+
+    // 5. unerreichbar -> Panik im Debug-Modus
+    QS_e2e_ergebnis_t e_unr = qs_e2e_ausführen_mit_modus(schöpfer, "unr.sss",
+        "Ausführen || () -> g32 {\n"
+        "    unerreichbar.\n"
+        "    ergo 0.\n"
+        "}\n",
+        0, SPF_SICHERHEIT_DEBUG);
+    TEST_ANNAHME_GL_G32(1, e_unr.kompilierung_ok, "unerreichbar-Test muss kompilieren");
+    TEST_ANNAHME_GL_G32(0, e_unr.vm_ergebnis.erfolgreich, "unerreichbar muss im Debug-Modus Panik ausloesen");
+
+    return prüfung_ergebnis_erfolg();
+}
+
+Prüfung_Ergebnis
+ir_vm_prüfer_umgebung_und_schiebe_umgebung_prüfen(SPF_schöpfer_t* schöpfer, IR_VM_Prüfer* prüfer)
+{
+    QS_e2e_ergebnis_t e = qs_e2e_ausführen(schöpfer, "umgebung_lifo.sss",
+        "#umgebung stufe | g32 = 10.\n"
+        "#umgebung faktor | g32 = 2.\n"
+        "LiesStufe || (s | g32 = umgebung/stufe) -> g32 { ergo s. }\n"
+        "FrühErgo || () -> g32 {\n"
+        "    schiebe_umgebung/stufe = 99 {\n"
+        "        ergo LiesStufe().\n"
+        "    }\n"
+        "    ergo 0.\n"
+        "}\n"
+        "Ausführen || () -> g32 {\n"
+        "    sum | g32 = LiesStufe() * umgebung/faktor.\n" // 10 * 2 = 20
+        "    schiebe_umgebung/stufe = 5 {\n"
+        "        sum += LiesStufe().\n"                    // 25
+        "        neue | Umgebung = umgebung.\n"
+        "        neue/stufe = 7.\n"
+        "        neue/faktor = 3.\n"
+        "        schiebe_umgebung neue {\n"
+        "            sum += LiesStufe() * umgebung/faktor.\n" // 25 + 21 = 46
+        "        }\n"
+        "        sum += LiesStufe() * umgebung/faktor.\n"  // 46 + 10 = 56
+        "    }\n"
+        "    ## Wiederherstellung nach fruehem ergo & Schleifen-raus\n"
+        "    sum += FrühErgo().\n"                         // 56 + 99 = 155
+        "    sum += LiesStufe().\n"                        // 155 + 10 = 165
+        "    i | g32 = 0.\n"
+        "    solange i < 3 {\n"
+        "        schiebe_umgebung/stufe = 40 {\n"
+        "            sum += LiesStufe().\n"                // 165 + 40 = 205
+        "            raus.\n"
+        "        }\n"
+        "        i += 1.\n"
+        "    }\n"
+        "    sum += LiesStufe().\n"                        // 205 + 10 = 215
+        "    ergo sum.\n"
+        "}\n",
+        0);
+
+    TEST_ANNAHME_GL_G32(1, e.kompilierung_ok, "Umgebung-E2E Kompilierung fehlgeschlagen");
+    TEST_ANNAHME_GL_G32(1, e.vm_ergebnis.erfolgreich, "Umgebung-E2E Ausfuehrung fehlgeschlagen");
+    TEST_ANNAHME_GL_G32(215, (g32)e.vm_ergebnis.rückgabe_ganz, "Umgebung-E2E Ergebnis muss 215 sein");
+
+    return prüfung_ergebnis_erfolg();
+}
+
+Prüfung_Ergebnis
+ir_vm_prüfer_speicherwirt_und_ea_prüfen(SPF_schöpfer_t* schöpfer, IR_VM_Prüfer* prüfer)
+{
+    QS_e2e_ergebnis_t e = qs_e2e_ausführen(schöpfer, "d/test_speicherwirt_ea.sss",
+        "#lade \"std/speicher.sss\"\n"
+        "#lade \"std/ea.sss\"\n"
+        "BenutzeWirt || (anzahl | n64; w | *dyn Speicherwirt = umgebung/speicherwirt) -> (summe | g64; f | SpeicherFehler) {\n"
+        "    b |= AnfordernBytes(anzahl; w) oder_ergo.\n"
+        "    final FreigebenBytes(b; w).\n"
+        "    b[0] = 10.\n"
+        "    b[1] = 20.\n"
+        "    b[2] = 30.\n"
+        "    ergo b[0] + b[1] + b[2]; /KeinFehler.\n"
+        "}\n"
+        "Ausführen || () -> g64 {\n"
+        "    ## 1. PufferWirt + PruefWirt ueber schiebe_umgebung/speicherwirt (leckfrei)\n"
+        "    roh | [256]n8.\n"
+        "    basis |= PufferWirt/Neu(roh).\n"
+        "    prüf |= PrüfWirt/Neu(&basis).\n"
+        "    sum | g64 = 0.\n"
+        "    schiebe_umgebung/speicherwirt = &prüf {\n"
+        "        s; f |= BenutzeWirt(8).\n"
+        "        weiche f { /KeinFehler => {} sonst => { unerreichbar. } }\n"
+        "        sum += s.\n" // 60
+        "    }\n"
+        "    annahme(¬prüf/HatLeck()).\n"
+        "    annahme(prüf/gesamt_anforderungen == 1 ∧ prüf/gesamt_freigaben == 1).\n"
+        "    ## 2. PruefWirt erkennt echtes Speicherleck\n"
+        "    leck_roh | [64]n8.\n"
+        "    leck_basis |= PufferWirt/Neu(leck_roh).\n"
+        "    leck_prüf |= PrüfWirt/Neu(&leck_basis).\n"
+        "    leck_dyn | *dyn Speicherwirt = &leck_prüf.\n"
+        "    bl; fl |= AnfordernBytes(8; leck_dyn).\n"
+        "    weiche fl { /KeinFehler => {} sonst => { unerreichbar. } }\n"
+        "    annahme(bl/länge == 8 ∧ leck_prüf/HatLeck()).\n"
+        "    ## 3. ArenaWirt + Zuruecksetzen\n"
+        "    arena_roh | [128]n8.\n"
+        "    arena |= ArenaWirt/Neu(arena_roh).\n"
+        "    arena_dyn | *dyn Speicherwirt = &arena.\n"
+        "    b1; f1 |= AnfordernBytes(16; arena_dyn).\n"
+        "    weiche f1 { /KeinFehler => {} sonst => { unerreichbar. } }\n"
+        "    annahme(b1/länge == 16 ∧ arena/Belegt() >= 16).\n"
+        "    arena/Zurücksetzen().\n"
+        "    annahme(arena/Belegt() == 0).\n"
+        "    ## 4. Gepufferte E/A: PufferSchreiber -> PufferLeser + Suchbar\n"
+        "    ziel | [64]n8.\n"
+        "    quelle |= PufferSchreiber/Neu(ziel).\n"
+        "    s_puf | [16]n8.\n"
+        "    schreiber |= Schreiber/Neu(&quelle; s_puf).\n"
+        "    e1 |= schreiber/SchreibeN32(123456).\n"
+        "    weiche e1 { /KeinFehler => {} sonst => { unerreichbar. } }\n"
+        "    e2 |= schreiber/SchreibeByte(42).\n"
+        "    weiche e2 { /KeinFehler => {} sonst => { unerreichbar. } }\n"
+        "    e3 |= schreiber/Spüle().\n"
+        "    weiche e3 { /KeinFehler => {} sonst => { unerreichbar. } }\n"
+        "    lese_q |= PufferLeser/Neu(quelle/Inhalt()).\n"
+        "    l_puf | [8]n8.\n"
+        "    leser |= Leser/Neu(&lese_q; l_puf).\n"
+        "    z; lf1 |= leser/LeseN32().\n"
+        "    weiche lf1 { /KeinFehler => {} sonst => { unerreichbar. } }\n"
+        "    annahme(z == 123456).\n"
+        "    byte; lf2 |= leser/LeseByte().\n"
+        "    weiche lf2 { /KeinFehler => {} sonst => { unerreichbar. } }\n"
+        "    annahme(byte == 42).\n"
+        "    ## Zurueckspulen per *dyn Suchbar\n"
+        "    suchbar | *dyn Suchbar = &lese_q.\n"
+        "    np; sf |= suchbar/Springe(4; /Anfang).\n"
+        "    weiche sf { /KeinFehler => {} sonst => { unerreichbar. } }\n"
+        "    annahme(np == 4 ∧ suchbar/Position() == 4).\n"
+        "    leser2 |= Leser/Neu(&lese_q; l_puf).\n"
+        "    b_nochmal; lf3 |= leser2/LeseByte().\n"
+        "    weiche lf3 { /KeinFehler => {} sonst => { unerreichbar. } }\n"
+        "    annahme(b_nochmal == 42).\n"
+        "    ergo sum + b_nochmal.\n" // 60 + 42 = 102
+        "}\n",
+        0);
+
+    TEST_ANNAHME_GL_G32(1, e.kompilierung_ok, "Speicherwirt & E/A Kompilierung fehlgeschlagen");
+    TEST_ANNAHME_GL_G32(1, e.vm_ergebnis.erfolgreich, "Speicherwirt & E/A Ausfuehrung fehlgeschlagen");
+    TEST_ANNAHME_GL_G32(102, (g32)e.vm_ergebnis.rückgabe_ganz, "Speicherwirt & E/A Ergebnis muss 102 sein");
 
     return prüfung_ergebnis_erfolg();
 }

@@ -47,6 +47,13 @@ struct SPF_senker_markierung_t
     g32 block_id;
 };
 
+typedef struct SPF_senker_abschluss_t SPF_senker_abschluss_t;
+struct SPF_senker_abschluss_t
+{
+    SYN_knoten_t* final_anweisung;
+    g32 umgebung_wiederherstellen_adr;
+};
+
 struct SPF_senker_t
 {
     BIS_speicher_t* speicher;
@@ -67,9 +74,10 @@ struct SPF_senker_t
     BIS_SegmentFeld(SPF_senker_symbol_eintrag_t) rückgabe_slots;
     BIS_SegmentFeld(SPF_senker_schleife_t) schleifen;
     BIS_SegmentFeld(SPF_senker_weiche_kontext_t) weichen;
-    BIS_SegmentFeld(SYN_knoten_t*) final_stapel;
+    BIS_SegmentFeld(SPF_senker_abschluss_t) final_stapel;
     BIS_SegmentFeld(SPF_senker_markierung_t) markierungen;
     w32 final_aktiv;
+    SPF_sicherheits_modus_e sicherheits_modus;
 };
 
 SPF_senker_t* spf_senker_erstellen(BIS_speicher_t* speicher);

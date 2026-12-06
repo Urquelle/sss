@@ -38,7 +38,8 @@
     X(SPF_FEHLER_KENNUNG_MUSTER_ODER_BINDUNG,                    38, "OR-Muster Bindung inkompatibel") \
     X(SPF_FEHLER_KENNUNG_VARIANTE_FEHLER,                        39, "Variante fehlerhaft") \
     X(SPF_FEHLER_KENNUNG_VERTRAG_FEHLER,                         40, "Vertrag fehlerhaft") \
-    X(SPF_FEHLER_KENNUNG_GENERIK_FEHLER,                         41, "Generik fehlerhaft")
+    X(SPF_FEHLER_KENNUNG_GENERIK_FEHLER,                         41, "Generik fehlerhaft") \
+    X(SPF_FEHLER_KENNUNG_SPEICHER_SICHERHEIT,                    42, "Speichersicherheit verletzt")
 enum
 {
 #define X(N, W, ...) N = W,
@@ -107,6 +108,7 @@ void spf_diagnostik_melden_fehler_muster_oder_bindung(BIS_speicher_t* speicher, 
 void spf_diagnostik_melden_fehler_variante(BIS_speicher_t* speicher, SPF_diagnostik_t* diagnostik, SPF_spanne_t spanne, BIS_text_t nachricht);
 void spf_diagnostik_melden_fehler_vertrag(BIS_speicher_t* speicher, SPF_diagnostik_t* diagnostik, SPF_spanne_t spanne, BIS_text_t nachricht);
 void spf_diagnostik_melden_fehler_generik(BIS_speicher_t* speicher, SPF_diagnostik_t* diagnostik, SPF_spanne_t spanne, BIS_text_t nachricht);
+void spf_diagnostik_melden_fehler_speicher_sicherheit(BIS_speicher_t* speicher, SPF_diagnostik_t* diagnostik, SPF_spanne_t spanne, BIS_text_t nachricht);
 
 SPF_meldung_t* spf_meldung(BIS_speicher_t* speicher, SPF_spanne_t spanne, SPF_fehler_t* fehler);
 

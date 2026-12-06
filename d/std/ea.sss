@@ -1,0 +1,324 @@
+## Standardmodul: Gepufferte Ein-/Ausgabe (Schreiber / Leser / Suchbar im Zig-0.15-Stil)
+
+IoFehler || variante(n8)
+{
+    KeinFehler.
+    EndeDerDatei.
+    UnerwartetesEnde.
+    PufferVoll.
+    UngültigePosition.
+    SchreibFehler.
+    LeseFehler.
+}
+
+SuchBasis || variante(n8)
+{
+    Anfang.
+    Aktuell.
+    Ende.
+}
+
+SchreiberQuelle || vertrag
+{
+    SchreibeRoh || (*ego; daten | []konst n8) -> (anzahl | n64; fehler | IoFehler).
+}
+
+LeserQuelle || vertrag
+{
+    LeseRoh || (*ego; ziel | []n8) -> (anzahl | n64; fehler | IoFehler).
+}
+
+Suchbar || vertrag
+{
+    Springe  || (*ego; versatz | g64; basis | SuchBasis) -> (position | n64; fehler | IoFehler).
+    Position || (*konst ego) -> n64.
+}
+
+## Gepufferter Schreiber: Puffer liegt direkt in der Schablone (ohne eigene Allokation)
+Schreiber || schablone
+{
+    quelle | *dyn SchreiberQuelle.
+    puffer | []n8.
+    ende | n64.
+}
+
+impl Schreiber
+{
+    Neu || (quelle | *dyn SchreiberQuelle; puffer | []n8) -> Schreiber
+    {
+        ergo { /quelle = quelle; /puffer = puffer; /ende = 0 }.
+    }
+
+    Spüle || (*ego) -> IoFehler
+    {
+        versatz | n64 = 0.
+        solange versatz < ego/ende
+        {
+            teil | []konst n8 = { /daten = ego/puffer/daten + versatz; /länge = ego/ende - versatz }.
+            geschrieben; err |= ego/quelle/SchreibeRoh(teil).
+            weiche err
+            {
+                /KeinFehler => {}
+                sonst =>
+                {
+                    ego/ende = 0.
+                    ergo err.
+                }
+            }
+            wenn geschrieben == 0
+            {
+                ergo /SchreibFehler.
+            }
+            versatz += geschrieben.
+        }
+        ego/ende = 0.
+        ergo /KeinFehler.
+    }
+
+    SchreibeByte || (*ego; b | n8) -> IoFehler
+    {
+        wenn ego/ende >= ego/puffer/länge
+        {
+            ego/Spüle() oder_ergo.
+        }
+        ego/puffer[ego/ende] = b.
+        ego/ende += 1.
+        ergo /KeinFehler.
+    }
+
+    SchreibeAlle || (*ego; daten | []konst n8) -> IoFehler
+    {
+        i | n64 = 0.
+        solange i < daten/länge
+        {
+            ego/SchreibeByte(daten[i]) oder_ergo.
+            i += 1.
+        }
+        ergo /KeinFehler.
+    }
+
+    SchreibeN32 || (*ego; zahl | n32) -> IoFehler
+    {
+        b0 | n8 = n8(zahl % 256).
+        b1 | n8 = n8((zahl : 256) % 256).
+        b2 | n8 = n8((zahl : 65536) % 256).
+        b3 | n8 = n8((zahl : 16777216) % 256).
+        ego/SchreibeByte(b0) oder_ergo.
+        ego/SchreibeByte(b1) oder_ergo.
+        ego/SchreibeByte(b2) oder_ergo.
+        ego/SchreibeByte(b3) oder_ergo.
+        ergo /KeinFehler.
+    }
+}
+
+## Gepufferter Leser: Puffer liegt direkt in der Schablone
+Leser || schablone
+{
+    quelle | *dyn LeserQuelle.
+    puffer | []n8.
+    such | n64.
+    ende | n64.
+}
+
+impl Leser
+{
+    Neu || (quelle | *dyn LeserQuelle; puffer | []n8) -> Leser
+    {
+        ergo { /quelle = quelle; /puffer = puffer; /such = 0; /ende = 0 }.
+    }
+
+    Nachfüllen || (*ego) -> (geladen | n64; fehler | IoFehler)
+    {
+        ego/such = 0.
+        ego/ende = 0.
+        n; err |= ego/quelle/LeseRoh(ego/puffer).
+        ego/ende = n.
+        ergo n; err.
+    }
+
+    LeseByte || (*ego) -> (b | n8; fehler | IoFehler)
+    {
+        wenn ego/such >= ego/ende
+        {
+            geladen |= ego/Nachfüllen() oder_ergo.
+            wenn geladen == 0
+            {
+                ergo fehler = /EndeDerDatei.
+            }
+        }
+        b = ego/puffer[ego/such].
+        ego/such += 1.
+        fehler = /KeinFehler.
+        ergo.
+    }
+
+    LeseGenau || (*ego; ziel | []n8) -> IoFehler
+    {
+        i | n64 = 0.
+        solange i < ziel/länge
+        {
+            b; err |= ego/LeseByte().
+            weiche err
+            {
+                /KeinFehler => { ziel[i] = b. }
+                /EndeDerDatei => { ergo /UnerwartetesEnde. }
+                sonst => { ergo err. }
+            }
+            i += 1.
+        }
+        ergo /KeinFehler.
+    }
+
+    LeseN32 || (*ego) -> (zahl | n32; fehler | IoFehler)
+    {
+        b0 |= ego/LeseByte() oder_ergo.
+        b1 |= ego/LeseByte() oder_ergo.
+        b2 |= ego/LeseByte() oder_ergo.
+        b3 |= ego/LeseByte() oder_ergo.
+        w0 | n32 = b0.
+        w1 | n32 = b1.
+        w2 | n32 = b2.
+        w3 | n32 = b3.
+        zahl = w0 + w1 * 256 + w2 * 65536 + w3 * 16777216.
+        fehler = /KeinFehler.
+        ergo.
+    }
+}
+
+## In-Memory Schreiber-Quelle (implementiert SchreiberQuelle und Suchbar)
+PufferSchreiber || schablone
+{
+    ziel | []n8.
+    pos | n64.
+    länge | n64.
+    spülungen | n64.
+}
+
+impl PufferSchreiber
+{
+    Neu || (ziel | []n8) -> PufferSchreiber
+    {
+        ergo { /ziel = ziel; /pos = 0; /länge = 0; /spülungen = 0 }.
+    }
+
+    Inhalt || (*konst ego) -> []konst n8
+    {
+        ergo { /daten = ego/ziel/daten; /länge = ego/länge }.
+    }
+}
+
+impl SchreiberQuelle für PufferSchreiber
+{
+    SchreibeRoh || (*ego; daten | []konst n8) -> (anzahl | n64; fehler | IoFehler)
+    {
+        ego/spülungen += 1.
+        i | n64 = 0.
+        solange i < daten/länge
+        {
+            wenn ego/pos >= ego/ziel/länge
+            {
+                ergo i; /PufferVoll.
+            }
+            ego/ziel[ego/pos] = daten[i].
+            ego/pos += 1.
+            wenn ego/pos > ego/länge
+            {
+                ego/länge = ego/pos.
+            }
+            i += 1.
+        }
+        ergo i; /KeinFehler.
+    }
+}
+
+impl Suchbar für PufferSchreiber
+{
+    Springe || (*ego; versatz | g64; basis | SuchBasis) -> (position | n64; fehler | IoFehler)
+    {
+        ziel_pos | g64 = 0.
+        weiche basis
+        {
+            /Anfang  => { ziel_pos = versatz. }
+            /Aktuell => { ziel_pos = g64(ego/pos) + versatz. }
+            /Ende    => { ziel_pos = g64(ego/länge) + versatz. }
+        }
+        wenn ziel_pos < 0
+        {
+            ergo ego/pos; /UngültigePosition.
+        }
+        ziel_n | n64 = n64(ziel_pos).
+        wenn ziel_n > ego/ziel/länge
+        {
+            ergo ego/pos; /UngültigePosition.
+        }
+        ego/pos = ziel_n.
+        ergo ego/pos; /KeinFehler.
+    }
+
+    Position || (*konst ego) -> n64
+    {
+        ergo ego/pos.
+    }
+}
+
+## In-Memory Leser-Quelle (implementiert LeserQuelle und Suchbar)
+PufferLeser || schablone
+{
+    quelle | []konst n8.
+    pos | n64.
+    nachladungen | n64.
+}
+
+impl PufferLeser
+{
+    Neu || (quelle | []konst n8) -> PufferLeser
+    {
+        ergo { /quelle = quelle; /pos = 0; /nachladungen = 0 }.
+    }
+}
+
+impl LeserQuelle für PufferLeser
+{
+    LeseRoh || (*ego; ziel | []n8) -> (anzahl | n64; fehler | IoFehler)
+    {
+        ego/nachladungen += 1.
+        i | n64 = 0.
+        solange i < ziel/länge ∧ ego/pos < ego/quelle/länge
+        {
+            ziel[i] = ego/quelle[ego/pos].
+            ego/pos += 1.
+            i += 1.
+        }
+        ergo i; /KeinFehler.
+    }
+}
+
+impl Suchbar für PufferLeser
+{
+    Springe || (*ego; versatz | g64; basis | SuchBasis) -> (position | n64; fehler | IoFehler)
+    {
+        ziel_pos | g64 = 0.
+        weiche basis
+        {
+            /Anfang  => { ziel_pos = versatz. }
+            /Aktuell => { ziel_pos = g64(ego/pos) + versatz. }
+            /Ende    => { ziel_pos = g64(ego/quelle/länge) + versatz. }
+        }
+        wenn ziel_pos < 0
+        {
+            ergo ego/pos; /UngültigePosition.
+        }
+        ziel_n | n64 = n64(ziel_pos).
+        wenn ziel_n > ego/quelle/länge
+        {
+            ergo ego/pos; /UngültigePosition.
+        }
+        ego/pos = ziel_n.
+        ergo ego/pos; /KeinFehler.
+    }
+
+    Position || (*konst ego) -> n64
+    {
+        ergo ego/pos.
+    }
+}

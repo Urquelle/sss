@@ -129,6 +129,7 @@ semantik_prüfer_alle_prüfungen_ausführen(SPF_schöpfer_t* schöpfer, Semantik
     semantik_prüfer_prüfung_ausführen(schöpfer, prüfer, bis_text("Weiche Erschöpfung, OR-Bindung & Immutabilität"), semantik_prüfer_weiche_erschöpfung_und_muster_prüfen, ausgabe);
     semantik_prüfer_prüfung_ausführen(schöpfer, prüfer, bis_text("Mehrfach-Rückgabe, benamtes ergo & oder_ergo"), semantik_prüfer_mehrfach_rückgabe_und_oder_ergo_prüfen, ausgabe);
     semantik_prüfer_prüfung_ausführen(schöpfer, prüfer, bis_text("Vertrag, impl, dyn, Generics & Typ-Aliase"), semantik_prüfer_vertrag_impl_und_generiks_prüfen, ausgabe);
+    semantik_prüfer_prüfung_ausführen(schöpfer, prüfer, bis_text("Speichersicherheit, konst, [*]T & Umgebung"), semantik_prüfer_speicher_sicherheit_und_umgebung_prüfen, ausgabe);
 }
 
 Prüfung_Ergebnis
@@ -1414,6 +1415,125 @@ semantik_prüfer_vertrag_impl_und_generiks_prüfen(SPF_schöpfer_t* schöpfer, S
     SEM_t* sem5 = semantik_prüfer_semantik_ausführen(schöpfer, asb5, true);
     TEST_ANNAHME_GL_G32(1, spf_diagnostik_hat_meldung(*sem5->diagnostik, SPF_FEHLER_KENNUNG_VERTRAG_FEHLER),
         "Mehrdeutiger Methodenaufruf aus zwei Vertraegen muss Vertragsfehler melden");
+
+    return prüfung_ergebnis_erfolg();
+}
+
+Prüfung_Ergebnis
+semantik_prüfer_speicher_sicherheit_und_umgebung_prüfen(SPF_schöpfer_t* schöpfer, Semantik_Prüfer* prüfer)
+{
+    // 1. Gueltige Kombination: konst, *konst T, []konst T, [*]T, undefiniert, +%/-%/*%, annahme, unerreichbar,
+    //    #umgebung, schiebe_umgebung, Standardparameter = umgebung/..., explizite Konvertierung
+    SYN_asb_t* asb1 = semantik_prüfer_asb_erstellen(schöpfer, bis_text(
+        "#umgebung stufe | g32 = 2.\n"
+        "Zähler || schablone { wert | g32. }\n"
+        "impl Zähler {\n"
+        "    Lesen || (*konst ego) -> g32 { ergo ego/wert. }\n"
+        "    Erhöhen || (*ego) { ego/wert += 1. }\n"
+        "}\n"
+        "LiesStufe || (s | g32 = umgebung/stufe) -> g32 { ergo s. }\n"
+        "Ausführen || () -> g32 {\n"
+        "    k | konst g32 = 10.\n"
+        "    a | [4]n8 = { 1; 2; 3; 4 }.\n"
+        "    s | []n8 = a.\n"
+        "    ks | []konst n8 = s.\n"
+        "    pz | *konst g32 = &k.\n"
+        "    mz | [*]n8 = s/daten.\n"
+        "    m1 | [*]n8 = mz + 1.\n"
+        "    u | g32 = undefiniert.\n"
+        "    u = *pz + m1[0] + ks[0].\n"
+        "    w | n8 = n8(255) +% n8(2) -% n8(1) *% n8(1).\n"
+        "    annahme(u > 0).\n"
+        "    z | konst Zähler = { /wert = 5 }.\n"
+        "    r | g32 = z/Lesen().\n"
+        "    schiebe_umgebung/stufe = 7 {\n"
+        "        r += LiesStufe().\n"
+        "    }\n"
+        "    wenn unwahr { unerreichbar. }\n"
+        "    ergo r + g32(w).\n"
+        "}\n"));
+    SEM_t* sem1 = semantik_prüfer_semantik_ausführen(schöpfer, asb1, true);
+    TEST_ANNAHME_IST_NICHT_NULL(sem1, "Semantik fehlgeschlagen");
+    TEST_ANNAHME_GL_G32(0, bis_feld_anzahl(sem1->diagnostik->meldungen),
+        "Gueltige Speichersicherheit & Umgebung duerfen keine Fehler melden");
+
+    // 2. Mutation von konst-Variable und unveraenderlichem Parameter -> SPF_FEHLER_KENNUNG_SPEICHER_SICHERHEIT
+    SYN_asb_t* asb2 = semantik_prüfer_asb_erstellen(schöpfer, bis_text(
+        "F || (p | g32) -> g32 { p = 9. ergo p. }\n"
+        "Ausführen || () -> g32 {\n"
+        "    x | konst g32 = 4.\n"
+        "    x = 5.\n"
+        "    ergo F(x).\n"
+        "}\n"));
+    SEM_t* sem2 = semantik_prüfer_semantik_ausführen(schöpfer, asb2, true);
+    TEST_ANNAHME_GL_G32(1, spf_diagnostik_hat_meldung(*sem2->diagnostik, SPF_FEHLER_KENNUNG_SPEICHER_SICHERHEIT),
+        "Mutation von konst-Variable und Parameter muss Speichersicherheits-Fehler melden");
+
+    // 3. Schreiben ueber *konst T und []konst T -> SPF_FEHLER_KENNUNG_SPEICHER_SICHERHEIT
+    SYN_asb_t* asb3 = semantik_prüfer_asb_erstellen(schöpfer, bis_text(
+        "Ausführen || () -> g32 {\n"
+        "    x | g32 = 1.\n"
+        "    p | *konst g32 = &x.\n"
+        "    *p = 2.\n"
+        "    a | [2]n8 = { 1; 2 }.\n"
+        "    ks | []konst n8 = a.\n"
+        "    ks[0] = 3.\n"
+        "    ergo 0.\n"
+        "}\n"));
+    SEM_t* sem3 = semantik_prüfer_semantik_ausführen(schöpfer, asb3, true);
+    TEST_ANNAHME_GL_G32(1, spf_diagnostik_hat_meldung(*sem3->diagnostik, SPF_FEHLER_KENNUNG_SPEICHER_SICHERHEIT),
+        "Schreiben ueber *konst T / []konst T muss Speichersicherheits-Fehler melden");
+
+    // 4. Zeigerarithmetik / Indizierung auf Einzelzeiger *T und Null-Zeiger nichts -> SPEICHER_SICHERHEIT
+    SYN_asb_t* asb4 = semantik_prüfer_asb_erstellen(schöpfer, bis_text(
+        "Ausführen || () -> g32 {\n"
+        "    x | g32 = 5.\n"
+        "    p | *g32 = &x.\n"
+        "    q |= p + 1.\n"
+        "    y |= p[0].\n"
+        "    n | *g32 = nichts.\n"
+        "    ergo y.\n"
+        "}\n"));
+    SEM_t* sem4 = semantik_prüfer_semantik_ausführen(schöpfer, asb4, true);
+    TEST_ANNAHME_GL_G32(1, spf_diagnostik_hat_meldung(*sem4->diagnostik, SPF_FEHLER_KENNUNG_SPEICHER_SICHERHEIT),
+        "Zeigerarithmetik auf *T und Null-Zeiger muessen Speichersicherheits-Fehler melden");
+
+    // 5. Wegcasten von konst (*konst g32 -> *g32) -> DATENTYPEN_INKOMPATIBEL
+    SYN_asb_t* asb5 = semantik_prüfer_asb_erstellen(schöpfer, bis_text(
+        "Ausführen || () -> g32 {\n"
+        "    x | g32 = 1.\n"
+        "    pk | *konst g32 = &x.\n"
+        "    pm | *g32 = pk.\n"
+        "    ergo *pm.\n"
+        "}\n"));
+    SEM_t* sem5 = semantik_prüfer_semantik_ausführen(schöpfer, asb5, true);
+    TEST_ANNAHME_GL_G32(1, spf_diagnostik_hat_meldung(*sem5->diagnostik, SPF_FEHLER_KENNUNG_DATENTYPEN_INKOMPATIBEL),
+        "Implizites Entfernen von konst muss Datentypen-Inkompatibel melden");
+
+    // 6. Mutierende Methode (*ego) auf konst-Empfaenger & undefiniert ohne Typ -> SPEICHER_SICHERHEIT
+    SYN_asb_t* asb6 = semantik_prüfer_asb_erstellen(schöpfer, bis_text(
+        "Zähler || schablone { wert | g32. }\n"
+        "impl Zähler { Erhöhen || (*ego) { ego/wert += 1. } }\n"
+        "Ausführen || () -> g32 {\n"
+        "    z | konst Zähler = { /wert = 1 }.\n"
+        "    z/Erhöhen().\n"
+        "    u |= undefiniert.\n"
+        "    ergo 0.\n"
+        "}\n"));
+    SEM_t* sem6 = semantik_prüfer_semantik_ausführen(schöpfer, asb6, true);
+    TEST_ANNAHME_GL_G32(1, spf_diagnostik_hat_meldung(*sem6->diagnostik, SPF_FEHLER_KENNUNG_SPEICHER_SICHERHEIT),
+        "Mutierende Methode auf konst und typfreies undefiniert muessen Fehler melden");
+
+    // 7. Direktes Zuweisen an umgebung/feld ausserhalb von schiebe_umgebung -> SPEICHER_SICHERHEIT
+    SYN_asb_t* asb7 = semantik_prüfer_asb_erstellen(schöpfer, bis_text(
+        "#umgebung stufe | g32 = 1.\n"
+        "Ausführen || () -> g32 {\n"
+        "    umgebung/stufe = 9.\n"
+        "    ergo 0.\n"
+        "}\n"));
+    SEM_t* sem7 = semantik_prüfer_semantik_ausführen(schöpfer, asb7, true);
+    TEST_ANNAHME_GL_G32(1, spf_diagnostik_hat_meldung(*sem7->diagnostik, SPF_FEHLER_KENNUNG_SPEICHER_SICHERHEIT),
+        "Direkte Mutation von umgebung muss Speichersicherheits-Fehler melden");
 
     return prüfung_ergebnis_erfolg();
 }

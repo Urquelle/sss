@@ -414,6 +414,13 @@ spf_diagnostik_melden_fehler_generik(BIS_speicher_t* speicher, SPF_diagnostik_t*
 }
 
 void
+spf_diagnostik_melden_fehler_speicher_sicherheit(BIS_speicher_t* speicher, SPF_diagnostik_t* diagnostik, SPF_spanne_t spanne, BIS_text_t nachricht)
+{
+    SPF_fehler_t* fehler = spf_fehler(speicher, nachricht, SPF_FEHLER_KENNUNG_SPEICHER_SICHERHEIT);
+    spf_diagnostik_melden_fehler(speicher, diagnostik, spanne, fehler);
+}
+
+void
 spf_diagnostik_meldungen_löschen(SPF_diagnostik_t* diagnostik)
 {
     if (diagnostik == NULL)
