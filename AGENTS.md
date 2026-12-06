@@ -83,7 +83,9 @@ halte die README.md immer aktuell mit der aktuellen implementierung und beispiel
 ## abschluss einer umsetzung
 nach jeder abgeschlossenen umsetzung (wenn alle tests unter `s\c.bat` und `s\c.bat asan` grün sind):
 - lege ein ausführbares beispielprogramm in `d/` für die neue funktionalität an und prüfe es mit `e\sss.exe`
-- erstelle einen commit in `jj` (`jj commit -m "..."`) mit detaillierter beschreibung der umsetzung, der geänderten bereiche und der testergebnisse
+- aktualisiere `CHANGELOG.md` (neuer SemVer-Abschnitt `## [<version>] - YYYY-MM-DD`, z. B. Minor-Erhöhung `0.x.0` bei neuer funktionalität, Patch-Erhöhung `0.x.y` bei fehlerbehebung)
+- erstelle einen commit in `jj` (`jj commit -m "..."`) mit detaillierter beschreibung der umsetzung, der geänderten bereiche und der testergebnisse und aktualisiere das `master`-bookmark (`jj bookmark set master -r @-`)
+- lege bei jeder implementierung einer neuen funktionalität ein neues versions-tag an (`jj tag set v<version> -r @-`) und pushe bookmark sowie tag (`jj git push --remote origin --bookmark master --tag v<version>`), sodass die CI-release-aktion automatisch ein GitHub-release mit changelog erstellt
 
 ## speicher
 alle erstellfunktionen geben einen zeiger zurück, kein speicher-id. die arena-allokation

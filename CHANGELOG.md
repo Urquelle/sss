@@ -6,6 +6,8 @@ Das Format orientiert sich an [Keep a Changelog](https://keepachangelog.com/de/1
 
 ## [Unreleased]
 
+## [0.1.0] - 2026-12-06
+
 ### Hinzugefügt
 - **Echte SSA-IR mit Block-Parametern & Optimierungspässen (`sss-3yu.2`):**
   - Erweiterung der SSA-IR (`q/spf/ir.{h,c}`) um typisierte Block-Parameter (`bb_k(%v1: g32; ...)`), Kantenargumente für `SPRUNG` und beide Zweige von `VERZWEIGUNG`, `SPF_IR_OP_KOPIE`, CFG-Neuaufbau (`spf_ir_cfg_neu_aufbauen`), vollständigen SSA-Block-Parameter-Verifier sowie cycle-freie Parallel-Kopie-Absenkung (inkl. Kanten-Trampolinen) in der Bytecode-VM (`q/spf/vm.c`).
@@ -27,7 +29,7 @@ Das Format orientiert sich an [Keep a Changelog](https://keepachangelog.com/de/1
 - **CI/CD & Automatisierte Releases:**
   - GitHub-Actions-CI (`.github/workflows/ci.yml`) für Windows und Linux (Standard + ASan/UBSan + alle Beispielprogramme in `d/`).
   - Tangled-Spindle-CI (`.tangled/workflows/ci.yml`) via `nixery`.
-  - Automatische GitHub-Releases bei `v*`-Tags (`.github/workflows/release.yml`) mit Windows-/Linux-Archiven, SHA-256-Prüfsummen und Release-Notizen aus `CHANGELOG.md`.
+  - Automatische GitHub-Releases bei Versions-Tags (`v*` / `x.y.z`, `.github/workflows/release.yml`) mit Windows-/Linux-Archiven, SHA-256-Prüfsummen, Release-Notizen aus `CHANGELOG.md` (mit Git-Log-Fallback und Vergleichslink) sowie idempotenter Release-Aktualisierung.
 - **Block 3 — Speichersicherheit, Implizite Umgebung, Speicherwirt & Gepufferte E/A:**
   - Null-Initialisierung als Standard mit explizitem Opt-out (`undefiniert`).
   - Tiefe Lese-Qualifizierung (`konst T`, `*konst T`, `[]konst T`, `[*]konst T`, `(*konst ego)`), unveränderliche Routine-Parameter als Standard und strikte Nicht-Null-Zeiger.
@@ -53,3 +55,6 @@ Das Format orientiert sich an [Keep a Changelog](https://keepachangelog.com/de/1
   - UTF-8-Lexer (inkl. Emojis/Unicode-Bezeichner, String-Interning), Pratt-Parser mit Fehler-Recovery, Modulsystem (`#import`/`#lade`, Diamant-Cache, Zyklenprüfung), Arena-Speicherstrategie mit ASan-Poisoning & Generation-Guard.
   - Typisierte SSA-IR mit Verifier, Erstellungszeit-Ausführung (`#!`) mit Fuel-Limit, Register-Bytecode-VM und interaktives REPL (`--repl`).
   - 193 automatisierte Prüfungen in `t/qs.c` (grün unter Standard-Build und ASan/UBSan).
+
+[Unreleased]: https://github.com/Urquelle/sss/compare/v0.1.0...HEAD
+[0.1.0]: https://github.com/Urquelle/sss/releases/tag/v0.1.0

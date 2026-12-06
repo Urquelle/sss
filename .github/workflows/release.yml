@@ -4,6 +4,7 @@ on:
   push:
     tags:
       - "v*"
+      - "[0-9]*.[0-9]*.[0-9]*"
 
 permissions:
   contents: write
@@ -101,30 +102,35 @@ jobs:
           VERSION="${TAG#v}"
           NOTES_FILE="release_notes.md"
 
+          STATUS=0
           awk -v ver="$VERSION" -v tag="$TAG" '
             BEGIN { drucken = 0; gefunden = 0 }
+            { sub(/\r$/, "") }
             /^## \[/ {
               if (drucken) { exit }
-              if ($0 ~ "^## \\[" ver "\\]" || $0 ~ "^## \\[" tag "\\]") {
+              if (index($0, "## [" ver "]") == 1 || index($0, "## [" tag "]") == 1) {
                 drucken = 1
                 gefunden = 1
                 next
               }
             }
+            /^\[/ && index($0, "]: ") > 1 { if (drucken) { exit } }
             drucken { print }
             END { if (!gefunden) exit 42 }
           ' CHANGELOG.md > "$NOTES_FILE" || STATUS=$?
 
-          if [ "${STATUS:-0}" -eq 42 ] || [ ! -s "$NOTES_FILE" ]; then
+          if [ "$STATUS" -eq 42 ] || ! grep -q '[^[:space:]]' "$NOTES_FILE"; then
             awk '
               BEGIN { drucken = 0 }
+              { sub(/\r$/, "") }
               /^## \[Unreleased\]/ { drucken = 1; next }
               /^## \[/ && drucken { exit }
+              /^\[/ && index($0, "]: ") > 1 && drucken { exit }
               drucken { print }
             ' CHANGELOG.md > "$NOTES_FILE"
           fi
 
-          if [ ! -s "$NOTES_FILE" ]; then
+          if ! grep -q '[^[:space:]]' "$NOTES_FILE"; then
             {
               echo "## Änderungen in ${TAG}"
               echo ""
@@ -136,6 +142,14 @@ jobs:
               fi
               echo ""
             } > "$NOTES_FILE"
+          fi
+
+          PREV_TAG="$(git describe --tags --abbrev=0 "${TAG}^" 2>/dev/null || true)"
+          if [ -n "$PREV_TAG" ]; then
+            {
+              echo ""
+              echo "**Vollständiges Änderungsprotokoll:** https://github.com/${{ github.repository }}/compare/${PREV_TAG}...${TAG}"
+            } >> "$NOTES_FILE"
           fi
 
           echo "=== Extrahierte Release-Notizen ==="
@@ -152,7 +166,21 @@ jobs:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
           TAG="${{ github.ref_name }}"
-          gh release create "$TAG" \
-            artifacts/* \
-            --title "SSS $TAG" \
-            --notes-file release_notes.md
+          EXTRA_ARGS=()
+          if [[ "$TAG" == *-* ]]; then
+            EXTRA_ARGS+=(--prerelease)
+          fi
+
+          if gh release view "$TAG" >/dev/null 2>&1; then
+            gh release edit "$TAG" \
+              --title "SSS $TAG" \
+              --notes-file release_notes.md \
+              "${EXTRA_ARGS[@]}"
+            gh release upload "$TAG" artifacts/* --clobber
+          else
+            gh release create "$TAG" \
+              artifacts/* \
+              --title "SSS $TAG" \
+              --notes-file release_notes.md \
+              "${EXTRA_ARGS[@]}"
+          fi
