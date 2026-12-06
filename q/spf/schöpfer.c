@@ -32,10 +32,61 @@ spf_schöpfer(BIS_speicher_t* pspeicher, BIS_speicher_t* fspeicher, BIS_betriebs
         .einspeisung_runden = 0,
         .nächste_glied_id = 0,
         .nächste_knoten_id = 0,
+        .pool = NULL,
+        .fäden = 1,
+        .datei_leser = NULL,
+        .datei_leser_kontext = NULL,
     };
     bis_sf_init(&erg.eingespeiste_quelltexte);
 
     return erg;
+}
+
+void
+spf_schöpfer_pool_setzen(SPF_schöpfer_t* schöpfer, BIS_pool_t* pool)
+{
+    if (schöpfer == NULL)
+    {
+        return;
+    }
+
+    schöpfer->pool = pool;
+    schöpfer->fäden = bis_pool_fäden_anzahl(pool);
+}
+
+void
+spf_schöpfer_datei_leser_setzen(SPF_schöpfer_t* schöpfer, SPF_datei_leser_fn leser, void* kontext)
+{
+    if (schöpfer == NULL)
+    {
+        return;
+    }
+
+    schöpfer->datei_leser = leser;
+    schöpfer->datei_leser_kontext = kontext;
+}
+
+w32
+spf_schöpfer_datei_einlesen(
+    SPF_schöpfer_t* schöpfer,
+    BIS_speicher_t* speicher,
+    BIS_text_t dateiname,
+    BIS_datei_t* erg)
+{
+    if (schöpfer == NULL || speicher == NULL || erg == NULL)
+    {
+        return false;
+    }
+
+    if (schöpfer->datei_leser != NULL)
+    {
+        if (schöpfer->datei_leser(speicher, dateiname, erg, schöpfer->datei_leser_kontext))
+        {
+            return true;
+        }
+    }
+
+    return bis_speicher_datei_einlesen(speicher, &schöpfer->bs, dateiname, erg);
 }
 
 void

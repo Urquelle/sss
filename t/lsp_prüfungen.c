@@ -1,0 +1,471 @@
+#include "lsp_prüfungen.h"
+
+#include <stdio.h>
+#include <string.h>
+
+LSP_Prüfer
+lsp_prüfer(void)
+{
+    LSP_Prüfer erg = {0};
+    return erg;
+}
+
+void
+lsp_prüfer_prüfung_ausführen(
+    SPF_schöpfer_t* schöpfer,
+    LSP_Prüfer* prüfer,
+    BIS_text_t name,
+    LSP_Prüfung* prüfung,
+    FILE* ausgabe)
+{
+    QS_AUSGABE(prüfung(schöpfer, prüfer));
+}
+
+void
+lsp_prüfer_alle_prüfungen_ausführen(
+    SPF_schöpfer_t* schöpfer,
+    LSP_Prüfer* prüfer,
+    FILE* ausgabe)
+{
+    lsp_prüfer_prüfung_ausführen(
+        schöpfer, prüfer,
+        bis_text("LSP Lebenszyklus (initialize/shutdown/exit) & URI-Konvertierung"),
+        lsp_prüfer_lebenszyklus_und_uri_prüfen, ausgabe);
+    lsp_prüfer_prüfung_ausführen(
+        schöpfer, prüfer,
+        bis_text("LSP In-Memory-Overlay (didOpen/didChange/didSave/didClose) & publishDiagnostics"),
+        lsp_prüfer_overlay_und_diagnosen_prüfen, ausgabe);
+    lsp_prüfer_prüfung_ausführen(
+        schöpfer, prüfer,
+        bis_text("LSP hover & documentSymbol (Schablone, Variante, Routine, Feld)"),
+        lsp_prüfer_hover_und_document_symbol_prüfen, ausgabe);
+    lsp_prüfer_prüfung_ausführen(
+        schöpfer, prüfer,
+        bis_text("LSP definition inkl. #import/#lade & Live-Overlay-Änderungen"),
+        lsp_prüfer_definition_inkl_import_und_lade_prüfen, ausgabe);
+    lsp_prüfer_prüfung_ausführen(
+        schöpfer, prüfer,
+        bis_text("LSP completion (Schablone/, Modul/, #Direktiven, Schlüsselwörter)"),
+        lsp_prüfer_completion_kontext_prüfen, ausgabe);
+    lsp_prüfer_prüfung_ausführen(
+        schöpfer, prüfer,
+        bis_text("LSP #! Comptime-Sandbox (Fuel-Limit 10.000 & keine stdout-Ausgabe)"),
+        lsp_prüfer_comptime_sandbox_fuel_prüfen, ausgabe);
+}
+
+// Hilfsfunktion: extrahiert den JSON-Körper aus einem Content-Length-Frame
+static BIS_json_wert_t*
+qs_lsp_frame_parsen(BIS_speicher_t* sp, BIS_text_t roh)
+{
+    if (roh.daten == NULL || roh.größe <= 0)
+    {
+        return NULL;
+    }
+
+    const char* trenner = strstr(roh.daten, "\r\n\r\n");
+    if (trenner == NULL)
+    {
+        return NULL;
+    }
+
+    const char* body = trenner + 4;
+    g64 rest = roh.größe - (g64)(body - roh.daten);
+    if (rest <= 0)
+    {
+        return NULL;
+    }
+
+    BIS_text_t body_t = { .daten = (char*)body, .größe = rest, .länge = 0 };
+    w32 ok = false;
+    return bis_json_parsen(sp, body_t, &ok);
+}
+
+static BIS_json_wert_t*
+qs_lsp_senden(
+    BIS_speicher_t* sp,
+    SPF_lsp_server_t* server,
+    const char* json_nachricht)
+{
+    BIS_json_schreiber_t ausgabe;
+    bis_json_schreiber_init(&ausgabe, server->bs);
+    spf_lsp_nachricht_verarbeiten(server, bis_text((char*)json_nachricht), &ausgabe);
+    BIS_json_wert_t* erg = qs_lsp_frame_parsen(sp, bis_json_schreiber_text(&ausgabe));
+    bis_json_schreiber_zerstören(&ausgabe);
+    return erg;
+}
+
+static w32
+qs_text_enthält(BIS_text_t heuhaufen, const char* nadel)
+{
+    if (heuhaufen.daten == NULL || nadel == NULL) return false;
+    return strstr(heuhaufen.daten, nadel) != NULL;
+}
+
+Prüfung_Ergebnis
+lsp_prüfer_lebenszyklus_und_uri_prüfen(SPF_schöpfer_t* schöpfer, LSP_Prüfer* prüfer)
+{
+    (void)prüfer;
+    BIS_speicher_t sp = bis_speicher_arena(BIS_SPEICHER_MERKMAL_0);
+
+    // 1. URI <-> Pfad Konvertierung (Windows, POSIX, Prozent-Encoding mit Umlaut)
+    char pfad[512];
+    TEST_ANNAHME(
+        spf_lsp_uri_zu_pfad(bis_text("file:///C:/Entwicklung/pr%C3%BCfung%201.sss"), pfad, (g64)sizeof(pfad), NULL),
+        "Windows-URI-Dekodierung fehlgeschlagen");
+    TEST_ANNAHME(strcmp(pfad, "C:/Entwicklung/prüfung 1.sss") == 0, "Dekodierter Windows-Pfad falsch");
+
+    char uri[512];
+    TEST_ANNAHME(
+        spf_lsp_pfad_zu_uri(bis_text("C:/Entwicklung/prüfung 1.sss"), uri, (g64)sizeof(uri), NULL),
+        "Windows-URI-Enkodierung fehlgeschlagen");
+    TEST_ANNAHME(strcmp(uri, "file:///C:/Entwicklung/pr%C3%BCfung%201.sss") == 0, "Enkodierte Windows-URI falsch");
+
+    TEST_ANNAHME(
+        spf_lsp_uri_zu_pfad(bis_text("file:///tmp/test.sss"), pfad, (g64)sizeof(pfad), NULL),
+        "POSIX-URI-Dekodierung fehlgeschlagen");
+    TEST_ANNAHME(strcmp(pfad, "/tmp/test.sss") == 0, "Dekodierter POSIX-Pfad falsch");
+
+    // 2. LSP-Lebenszyklus: initialize -> initialized -> unbekannte Methode -> shutdown -> exit
+    SPF_lsp_server_t server;
+    spf_lsp_server_init(&server, schöpfer->bs, 2);
+
+    BIS_json_wert_t* init_res = qs_lsp_senden(
+        &sp, &server,
+        "{\"jsonrpc\":\"2.0\",\"id\":1,\"method\":\"initialize\",\"params\":{\"capabilities\":{}}}");
+    TEST_ANNAHME_IST_NICHT_NULL(init_res, "initialize muss Antwort liefern");
+    TEST_ANNAHME(server.initialisiert, "Server muss initialisiert sein");
+
+    BIS_json_wert_t* caps = bis_json_objekt_feld(bis_json_objekt_feld(init_res, "result"), "capabilities");
+    TEST_ANNAHME(bis_json_bool_wert(bis_json_objekt_feld(caps, "hoverProvider"), false), "hoverProvider fehlt");
+    TEST_ANNAHME(bis_json_bool_wert(bis_json_objekt_feld(caps, "definitionProvider"), false), "definitionProvider fehlt");
+    TEST_ANNAHME(bis_json_bool_wert(bis_json_objekt_feld(caps, "documentSymbolProvider"), false), "documentSymbolProvider fehlt");
+
+    // Unbekannte Methode mit id -> -32601
+    BIS_json_wert_t* unb = qs_lsp_senden(&sp, &server, "{\"jsonrpc\":\"2.0\",\"id\":99,\"method\":\"unbekannt/x\"}");
+    TEST_ANNAHME_GL_G32(-32601, bis_json_ganz_wert(bis_json_objekt_feld(bis_json_objekt_feld(unb, "error"), "code"), 0), "MethodNotFound -32601 erwartet");
+
+    // Defektes JSON -> -32700 ohne Absturz
+    BIS_json_wert_t* err_json = qs_lsp_senden(&sp, &server, "{ungültig");
+    TEST_ANNAHME_GL_G32(-32700, bis_json_ganz_wert(bis_json_objekt_feld(bis_json_objekt_feld(err_json, "error"), "code"), 0), "ParseError -32700 erwartet");
+
+    // shutdown -> exit
+    BIS_json_wert_t* shut = qs_lsp_senden(&sp, &server, "{\"jsonrpc\":\"2.0\",\"id\":2,\"method\":\"shutdown\"}");
+    TEST_ANNAHME_IST_NICHT_NULL(shut, "shutdown muss Antwort liefern");
+    TEST_ANNAHME(server.heruntergefahren, "heruntergefahren muss true sein");
+
+    qs_lsp_senden(&sp, &server, "{\"jsonrpc\":\"2.0\",\"method\":\"exit\"}");
+    TEST_ANNAHME(server.beenden, "exit muss Server beenden");
+    TEST_ANNAHME_GL_G32(0, server.exit_code, "exit nach shutdown muss Code 0 liefern");
+
+    spf_lsp_server_zerstören(&server);
+    bis_speicher_arena_zerstören(&sp);
+    return prüfung_ergebnis_erfolg();
+}
+
+Prüfung_Ergebnis
+lsp_prüfer_overlay_und_diagnosen_prüfen(SPF_schöpfer_t* schöpfer, LSP_Prüfer* prüfer)
+{
+    (void)prüfer;
+    BIS_speicher_t sp = bis_speicher_arena(BIS_SPEICHER_MERKMAL_0);
+    SPF_lsp_server_t server;
+    spf_lsp_server_init(&server, schöpfer->bs, 1);
+
+    // 1. didOpen mit fehlerfreiem Dokument -> 0 Diagnosen
+    BIS_json_wert_t* d1 = qs_lsp_senden(
+        &sp, &server,
+        "{\"jsonrpc\":\"2.0\",\"method\":\"textDocument/didOpen\",\"params\":{\"textDocument\":{"
+        "\"uri\":\"file:///tmp/demo.sss\",\"languageId\":\"sss\",\"version\":1,"
+        "\"text\":\"Ausführen || () -> g32 { x | g32 = 10. ergo x. }\"}}}");
+    TEST_ANNAHME_IST_NICHT_NULL(d1, "didOpen muss publishDiagnostics senden");
+    TEST_ANNAHME(
+        bis_text_ist_gleich(bis_json_text_wert(bis_json_objekt_feld(d1, "method")), bis_text("textDocument/publishDiagnostics")),
+        "Methode muss publishDiagnostics sein");
+    BIS_json_wert_t* diags1 = bis_json_objekt_feld(bis_json_objekt_feld(d1, "params"), "diagnostics");
+    TEST_ANNAHME_GL_G32(0, bis_json_feld_anzahl(diags1), "Fehlerfreies Dokument darf 0 Diagnosen haben");
+
+    // 2. didChange (Volltext) mit Typfehler -> >= 1 Diagnose
+    BIS_json_wert_t* d2 = qs_lsp_senden(
+        &sp, &server,
+        "{\"jsonrpc\":\"2.0\",\"method\":\"textDocument/didChange\",\"params\":{"
+        "\"textDocument\":{\"uri\":\"file:///tmp/demo.sss\",\"version\":2},"
+        "\"contentChanges\":[{\"text\":\"Ausführen || () -> g32 { x | g32 = \\\"text\\\". ergo x. }\"}]}}");
+    BIS_json_wert_t* diags2 = bis_json_objekt_feld(bis_json_objekt_feld(d2, "params"), "diagnostics");
+    TEST_ANNAHME(bis_json_feld_anzahl(diags2) >= 1, "Typfehler muss mindestens eine Diagnose erzeugen");
+
+    // 3. didChange (inkrementeller Bereich): "\"text\"" (Spalte 35..41) durch "42" ersetzen -> 0 Diagnosen
+    BIS_json_wert_t* d3 = qs_lsp_senden(
+        &sp, &server,
+        "{\"jsonrpc\":\"2.0\",\"method\":\"textDocument/didChange\",\"params\":{"
+        "\"textDocument\":{\"uri\":\"file:///tmp/demo.sss\",\"version\":3},"
+        "\"contentChanges\":[{\"range\":{\"start\":{\"line\":0,\"character\":35},\"end\":{\"line\":0,\"character\":41}},\"text\":\"42\"}]}}");
+    BIS_json_wert_t* diags3 = bis_json_objekt_feld(bis_json_objekt_feld(d3, "params"), "diagnostics");
+    TEST_ANNAHME_GL_G32(0, bis_json_feld_anzahl(diags3), "Inkrementelle Korrektur muss Diagnosen wieder auf 0 bringen");
+
+    // 4. didSave & didClose
+    BIS_json_wert_t* d4 = qs_lsp_senden(
+        &sp, &server,
+        "{\"jsonrpc\":\"2.0\",\"method\":\"textDocument/didSave\",\"params\":{\"textDocument\":{\"uri\":\"file:///tmp/demo.sss\"}}}");
+    TEST_ANNAHME_IST_NICHT_NULL(d4, "didSave muss Diagnosen aktualisieren");
+
+    BIS_json_wert_t* d5 = qs_lsp_senden(
+        &sp, &server,
+        "{\"jsonrpc\":\"2.0\",\"method\":\"textDocument/didClose\",\"params\":{\"textDocument\":{\"uri\":\"file:///tmp/demo.sss\"}}}");
+    TEST_ANNAHME_GL_G32(0, bis_json_feld_anzahl(bis_json_objekt_feld(bis_json_objekt_feld(d5, "params"), "diagnostics")), "didClose muss Diagnosen leeren");
+    TEST_ANNAHME(spf_lsp_dokument_suchen_uri(&server, bis_text("file:///tmp/demo.sss")) == NULL, "Geschlossenes Dokument muss entfernt sein");
+
+    spf_lsp_server_zerstören(&server);
+    bis_speicher_arena_zerstören(&sp);
+    return prüfung_ergebnis_erfolg();
+}
+
+Prüfung_Ergebnis
+lsp_prüfer_hover_und_document_symbol_prüfen(SPF_schöpfer_t* schöpfer, LSP_Prüfer* prüfer)
+{
+    (void)prüfer;
+    BIS_speicher_t sp = bis_speicher_arena(BIS_SPEICHER_MERKMAL_0);
+    SPF_lsp_server_t server;
+    spf_lsp_server_init(&server, schöpfer->bs, 1);
+
+    // Zeile 0: Punkt || schablone { x | g32. y | g32. }
+    // Zeile 1: Farbe || variante { Rot. Grün. }
+    // Zeile 2: Summe || (p | Punkt; faktor | g32) -> g32 {
+    // Zeile 3:     erg | g32 = p/x + faktor.
+    // Zeile 4:     ergo erg.
+    // Zeile 5: }
+    qs_lsp_senden(
+        &sp, &server,
+        "{\"jsonrpc\":\"2.0\",\"method\":\"textDocument/didOpen\",\"params\":{\"textDocument\":{"
+        "\"uri\":\"file:///tmp/sym.sss\",\"languageId\":\"sss\",\"version\":1,"
+        "\"text\":\"Punkt || schablone { x | g32. y | g32. }\\n"
+        "Farbe || variante { Rot. Grün. }\\n"
+        "Summe || (p | Punkt; faktor | g32) -> g32 {\\n"
+        "    erg | g32 = p/x + faktor.\\n"
+        "    ergo erg.\\n"
+        "}\"}}}");
+
+    // Hover auf Routine 'Summe' (Zeile 2, Zeichen 1)
+    BIS_json_wert_t* h1 = qs_lsp_senden(
+        &sp, &server,
+        "{\"jsonrpc\":\"2.0\",\"id\":10,\"method\":\"textDocument/hover\",\"params\":{"
+        "\"textDocument\":{\"uri\":\"file:///tmp/sym.sss\"},\"position\":{\"line\":2,\"character\":1}}}");
+    BIS_text_t hv1 = bis_json_text_wert(bis_json_objekt_feld(bis_json_objekt_feld(bis_json_objekt_feld(h1, "result"), "contents"), "value"));
+    TEST_ANNAHME(qs_text_enthält(hv1, "routine Summe"), "Hover auf Summe muss routine Summe enthalten");
+    TEST_ANNAHME(qs_text_enthält(hv1, "-> g32"), "Hover auf Summe muss Rückgabetyp g32 enthalten");
+
+    // Hover auf Feld 'x' in 'p/x' (Zeile 3, Zeichen 18)
+    BIS_json_wert_t* h2 = qs_lsp_senden(
+        &sp, &server,
+        "{\"jsonrpc\":\"2.0\",\"id\":11,\"method\":\"textDocument/hover\",\"params\":{"
+        "\"textDocument\":{\"uri\":\"file:///tmp/sym.sss\"},\"position\":{\"line\":3,\"character\":18}}}");
+    BIS_text_t hv2 = bis_json_text_wert(bis_json_objekt_feld(bis_json_objekt_feld(bis_json_objekt_feld(h2, "result"), "contents"), "value"));
+    TEST_ANNAHME(qs_text_enthält(hv2, "feld x | g32"), "Hover auf p/x muss feld x | g32 liefern");
+
+    // Hover auf Parameter 'faktor' (Zeile 3, Zeichen 23) — Routine-Parameter sind standardmäßig konst
+    BIS_json_wert_t* h3 = qs_lsp_senden(
+        &sp, &server,
+        "{\"jsonrpc\":\"2.0\",\"id\":12,\"method\":\"textDocument/hover\",\"params\":{"
+        "\"textDocument\":{\"uri\":\"file:///tmp/sym.sss\"},\"position\":{\"line\":3,\"character\":23}}}");
+    BIS_text_t hv3 = bis_json_text_wert(bis_json_objekt_feld(bis_json_objekt_feld(bis_json_objekt_feld(h3, "result"), "contents"), "value"));
+    TEST_ANNAHME(qs_text_enthält(hv3, "parameter faktor") && qs_text_enthält(hv3, "g32"), "Hover auf Parameter faktor fehlgeschlagen");
+
+    // documentSymbol muss Punkt (mit Kindern x, y), Farbe (mit Rot, Grün) und Summe liefern
+    BIS_json_wert_t* ds = qs_lsp_senden(
+        &sp, &server,
+        "{\"jsonrpc\":\"2.0\",\"id\":13,\"method\":\"textDocument/documentSymbol\",\"params\":{"
+        "\"textDocument\":{\"uri\":\"file:///tmp/sym.sss\"}}}");
+    BIS_json_wert_t* syms = bis_json_objekt_feld(ds, "result");
+    TEST_ANNAHME_GL_G32(3, bis_json_feld_anzahl(syms), "documentSymbol muss 3 Top-Level-Symbole liefern");
+
+    BIS_json_wert_t* punkt_sym = bis_json_feld_element(syms, 0);
+    TEST_ANNAHME(bis_text_ist_gleich(bis_json_text_wert(bis_json_objekt_feld(punkt_sym, "name")), bis_text("Punkt")), "Erstes Symbol muss Punkt sein");
+    TEST_ANNAHME_GL_G32(2, bis_json_feld_anzahl(bis_json_objekt_feld(punkt_sym, "children")), "Punkt muss 2 Feld-Kinder haben");
+
+    BIS_json_wert_t* farbe_sym = bis_json_feld_element(syms, 1);
+    TEST_ANNAHME_GL_G32(2, bis_json_feld_anzahl(bis_json_objekt_feld(farbe_sym, "children")), "Farbe muss 2 Varianten-Kinder haben");
+
+    spf_lsp_server_zerstören(&server);
+    bis_speicher_arena_zerstören(&sp);
+    return prüfung_ergebnis_erfolg();
+}
+
+Prüfung_Ergebnis
+lsp_prüfer_definition_inkl_import_und_lade_prüfen(SPF_schöpfer_t* schöpfer, LSP_Prüfer* prüfer)
+{
+    (void)prüfer;
+    BIS_speicher_t sp = bis_speicher_arena(BIS_SPEICHER_MERKMAL_0);
+    SPF_lsp_server_t server;
+    spf_lsp_server_init(&server, schöpfer->bs, 1);
+
+    // 1. Modul-Datei und Lade-Datei ausschließlich im In-Memory-Overlay öffnen (existieren nicht auf Festplatte!)
+    qs_lsp_senden(
+        &sp, &server,
+        "{\"jsonrpc\":\"2.0\",\"method\":\"textDocument/didOpen\",\"params\":{\"textDocument\":{"
+        "\"uri\":\"file:///virt/mathe.sss\",\"languageId\":\"sss\",\"version\":1,"
+        "\"text\":\"Verdoppeln || (n | g32) -> g32 { ergo n * 2. }\"}}}");
+
+    qs_lsp_senden(
+        &sp, &server,
+        "{\"jsonrpc\":\"2.0\",\"method\":\"textDocument/didOpen\",\"params\":{\"textDocument\":{"
+        "\"uri\":\"file:///virt/teil.sss\",\"languageId\":\"sss\",\"version\":1,"
+        "\"text\":\"KONST_WERT | g32 = 7.\"}}}");
+
+    // Zeile 0: m || #import "mathe.sss".
+    // Zeile 1: #lade "teil.sss"
+    // Zeile 2: Ausführen || () -> g32 {
+    // Zeile 3:     ergo m/Verdoppeln(KONST_WERT).
+    // Zeile 4: }
+    BIS_json_wert_t* d_haupt = qs_lsp_senden(
+        &sp, &server,
+        "{\"jsonrpc\":\"2.0\",\"method\":\"textDocument/didOpen\",\"params\":{\"textDocument\":{"
+        "\"uri\":\"file:///virt/haupt.sss\",\"languageId\":\"sss\",\"version\":1,"
+        "\"text\":\"m || #import \\\"mathe.sss\\\".\\n"
+        "#lade \\\"teil.sss\\\"\\n"
+        "Ausführen || () -> g32 {\\n"
+        "    ergo m/Verdoppeln(KONST_WERT).\\n"
+        "}\"}}}");
+    TEST_ANNAHME_GL_G32(
+        0, bis_json_feld_anzahl(bis_json_objekt_feld(bis_json_objekt_feld(d_haupt, "params"), "diagnostics")),
+        "#import und #lade aus In-Memory-Overlay müssen fehlerfrei auflösen");
+
+    // Definition auf Dateipfad in #import "mathe.sss" (Zeile 0, Zeichen 16)
+    BIS_json_wert_t* def_imp = qs_lsp_senden(
+        &sp, &server,
+        "{\"jsonrpc\":\"2.0\",\"id\":20,\"method\":\"textDocument/definition\",\"params\":{"
+        "\"textDocument\":{\"uri\":\"file:///virt/haupt.sss\"},\"position\":{\"line\":0,\"character\":16}}}");
+    BIS_text_t imp_uri = bis_json_text_wert(bis_json_objekt_feld(bis_json_objekt_feld(def_imp, "result"), "uri"));
+    TEST_ANNAHME(qs_text_enthält(imp_uri, "/virt/mathe.sss"), "Definition auf #import-Pfad muss auf mathe.sss zeigen");
+
+    // Definition auf Dateipfad in #lade "teil.sss" (Zeile 1, Zeichen 8)
+    BIS_json_wert_t* def_lade = qs_lsp_senden(
+        &sp, &server,
+        "{\"jsonrpc\":\"2.0\",\"id\":21,\"method\":\"textDocument/definition\",\"params\":{"
+        "\"textDocument\":{\"uri\":\"file:///virt/haupt.sss\"},\"position\":{\"line\":1,\"character\":8}}}");
+    BIS_text_t lade_uri = bis_json_text_wert(bis_json_objekt_feld(bis_json_objekt_feld(def_lade, "result"), "uri"));
+    TEST_ANNAHME(qs_text_enthält(lade_uri, "/virt/teil.sss"), "Definition auf #lade-Pfad muss auf teil.sss zeigen");
+
+    // Definition auf Modul-Routine m/Verdoppeln (Zeile 3, Zeichen 13)
+    BIS_json_wert_t* def_mod_fn = qs_lsp_senden(
+        &sp, &server,
+        "{\"jsonrpc\":\"2.0\",\"id\":22,\"method\":\"textDocument/definition\",\"params\":{"
+        "\"textDocument\":{\"uri\":\"file:///virt/haupt.sss\"},\"position\":{\"line\":3,\"character\":13}}}");
+    BIS_text_t fn_uri = bis_json_text_wert(bis_json_objekt_feld(bis_json_objekt_feld(def_mod_fn, "result"), "uri"));
+    TEST_ANNAHME(qs_text_enthält(fn_uri, "/virt/mathe.sss"), "Definition auf m/Verdoppeln muss in mathe.sss springen");
+
+    // Definition auf geladene Konstante KONST_WERT (Zeile 3, Zeichen 24)
+    BIS_json_wert_t* def_konst = qs_lsp_senden(
+        &sp, &server,
+        "{\"jsonrpc\":\"2.0\",\"id\":23,\"method\":\"textDocument/definition\",\"params\":{"
+        "\"textDocument\":{\"uri\":\"file:///virt/haupt.sss\"},\"position\":{\"line\":3,\"character\":24}}}");
+    BIS_text_t konst_uri = bis_json_text_wert(bis_json_objekt_feld(bis_json_objekt_feld(def_konst, "result"), "uri"));
+    TEST_ANNAHME(qs_text_enthält(konst_uri, "/virt/teil.sss"), "Definition auf KONST_WERT muss in teil.sss springen");
+
+    spf_lsp_server_zerstören(&server);
+    bis_speicher_arena_zerstören(&sp);
+    return prüfung_ergebnis_erfolg();
+}
+
+static w32
+qs_completion_hat_label(const BIS_json_wert_t* items, const char* label)
+{
+    g64 anz = bis_json_feld_anzahl(items);
+    for (g64 i = 0; i < anz; ++i)
+    {
+        BIS_json_wert_t* it = bis_json_feld_element(items, i);
+        if (bis_text_ist_gleich(bis_json_text_wert(bis_json_objekt_feld(it, "label")), bis_text((char*)label)))
+        {
+            return true;
+        }
+    }
+    return false;
+}
+
+Prüfung_Ergebnis
+lsp_prüfer_completion_kontext_prüfen(SPF_schöpfer_t* schöpfer, LSP_Prüfer* prüfer)
+{
+    (void)prüfer;
+    BIS_speicher_t sp = bis_speicher_arena(BIS_SPEICHER_MERKMAL_0);
+    SPF_lsp_server_t server;
+    spf_lsp_server_init(&server, schöpfer->bs, 1);
+
+    qs_lsp_senden(
+        &sp, &server,
+        "{\"jsonrpc\":\"2.0\",\"method\":\"textDocument/didOpen\",\"params\":{\"textDocument\":{"
+        "\"uri\":\"file:///virt/mod.sss\",\"languageId\":\"sss\",\"version\":1,"
+        "\"text\":\"Rechnen || (x | g32) -> g32 { ergo x + 1. }\"}}}");
+
+    // Zeile 0: m || #import "mod.sss".
+    // Zeile 1: Punkt || schablone { alpha | g32. beta | g32. }
+    // Zeile 2: Test || (p | Punkt) -> g32 {
+    // Zeile 3:     a | g32 = p/a
+    // Zeile 4:     b | g32 = m/
+    // Zeile 5:     #im
+    // Zeile 6:     ergo 0.
+    // Zeile 7: }
+    qs_lsp_senden(
+        &sp, &server,
+        "{\"jsonrpc\":\"2.0\",\"method\":\"textDocument/didOpen\",\"params\":{\"textDocument\":{"
+        "\"uri\":\"file:///virt/comp.sss\",\"languageId\":\"sss\",\"version\":1,"
+        "\"text\":\"m || #import \\\"mod.sss\\\".\\n"
+        "Punkt || schablone { alpha | g32. beta | g32. }\\n"
+        "Test || (p | Punkt) -> g32 {\\n"
+        "    a | g32 = p/a\\n"
+        "    b | g32 = m/\\n"
+        "    #im\\n"
+        "    ergo 0.\\n"
+        "}\"}}}");
+
+    // 1. Schablonen-Feld-Completion nach "p/a" (Zeile 3, Zeichen 17)
+    BIS_json_wert_t* c1 = qs_lsp_senden(
+        &sp, &server,
+        "{\"jsonrpc\":\"2.0\",\"id\":30,\"method\":\"textDocument/completion\",\"params\":{"
+        "\"textDocument\":{\"uri\":\"file:///virt/comp.sss\"},\"position\":{\"line\":3,\"character\":17}}}");
+    BIS_json_wert_t* items1 = bis_json_objekt_feld(bis_json_objekt_feld(c1, "result"), "items");
+    TEST_ANNAHME(qs_completion_hat_label(items1, "alpha"), "Completion nach p/a muss alpha vorschlagen");
+    TEST_ANNAHME(!qs_completion_hat_label(items1, "beta"), "Completion nach p/a darf beta nicht vorschlagen");
+
+    // 2. Modul-Completion nach "m/" (Zeile 4, Zeichen 16)
+    BIS_json_wert_t* c2 = qs_lsp_senden(
+        &sp, &server,
+        "{\"jsonrpc\":\"2.0\",\"id\":31,\"method\":\"textDocument/completion\",\"params\":{"
+        "\"textDocument\":{\"uri\":\"file:///virt/comp.sss\"},\"position\":{\"line\":4,\"character\":16}}}");
+    BIS_json_wert_t* items2 = bis_json_objekt_feld(bis_json_objekt_feld(c2, "result"), "items");
+    TEST_ANNAHME(qs_completion_hat_label(items2, "Rechnen"), "Completion nach m/ muss Modul-Routine Rechnen liefern");
+
+    // 3. Direktiven-Completion nach "#im" (Zeile 5, Zeichen 7)
+    BIS_json_wert_t* c3 = qs_lsp_senden(
+        &sp, &server,
+        "{\"jsonrpc\":\"2.0\",\"id\":32,\"method\":\"textDocument/completion\",\"params\":{"
+        "\"textDocument\":{\"uri\":\"file:///virt/comp.sss\"},\"position\":{\"line\":5,\"character\":7}}}");
+    BIS_json_wert_t* items3 = bis_json_objekt_feld(bis_json_objekt_feld(c3, "result"), "items");
+    TEST_ANNAHME(qs_completion_hat_label(items3, "import"), "Completion nach #im muss import liefern");
+
+    spf_lsp_server_zerstören(&server);
+    bis_speicher_arena_zerstören(&sp);
+    return prüfung_ergebnis_erfolg();
+}
+
+Prüfung_Ergebnis
+lsp_prüfer_comptime_sandbox_fuel_prüfen(SPF_schöpfer_t* schöpfer, LSP_Prüfer* prüfer)
+{
+    (void)prüfer;
+    BIS_speicher_t sp = bis_speicher_arena(BIS_SPEICHER_MERKMAL_0);
+    SPF_lsp_server_t server;
+    spf_lsp_server_init(&server, schöpfer->bs, 1);
+
+    TEST_ANNAHME_GL_G32((g64)SPF_LSP_COMPTIME_FUEL, (g64)server.comptime_fuel, "LSP-Standard-Fuel muss 10.000 Schritte sein");
+
+    // Endlosschleife in #! muss sauber am Fuel-Limit (10.000) abbrechen und Diagnose publizieren
+    BIS_json_wert_t* d = qs_lsp_senden(
+        &sp, &server,
+        "{\"jsonrpc\":\"2.0\",\"method\":\"textDocument/didOpen\",\"params\":{\"textDocument\":{"
+        "\"uri\":\"file:///virt/endlos.sss\",\"languageId\":\"sss\",\"version\":1,"
+        "\"text\":\"Endlos || () -> g32 { x | g32 = 0. solange wahr { x += 1. } ergo x. }\\n"
+        "#! Endlos().\"}}}");
+    TEST_ANNAHME_IST_NICHT_NULL(d, "publishDiagnostics nach Fuel-Abbruch erwartet");
+    BIS_json_wert_t* diags = bis_json_objekt_feld(bis_json_objekt_feld(d, "params"), "diagnostics");
+    TEST_ANNAHME(bis_json_feld_anzahl(diags) >= 1, "Fuel-Überschreitung im LSP-#! muss als Diagnose gemeldet werden");
+
+    spf_lsp_server_zerstören(&server);
+    bis_speicher_arena_zerstören(&sp);
+    return prüfung_ergebnis_erfolg();
+}

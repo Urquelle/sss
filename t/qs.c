@@ -9,6 +9,8 @@
 #include "bis/paar.c"
 #include "bis/stapel.c"
 #include "bis/bs.c"
+#include "bis/pool.c"
+#include "bis/json.c"
 #include "spf/quelle.c"
 #include "spf/spanne.c"
 #include "spf/fehler.c"
@@ -30,6 +32,8 @@
 #include "spf/senker.c"
 #include "spf/vm.c"
 #include "spf/comptime.c"
+#include "spf/parallel.c"
+#include "spf/lsp.c"
 #include "spf/repl.c"
 
 #include "speicher_prüfungen.c"
@@ -46,6 +50,8 @@
 #include "ereignis_prüfungen.c"
 #include "ir_vm_prüfungen.c"
 #include "opt_prüfungen.c"
+#include "parallel_prüfungen.c"
+#include "lsp_prüfungen.c"
 #include "fuzz_prüfungen.c"
 
 int main(void)
@@ -114,6 +120,14 @@ int main(void)
     Opt_Prüfer op_prüfer = opt_prüfer();
     opt_prüfer_alle_prüfungen_ausführen(&schöpfer, &op_prüfer, stdout);
 
+    fprintf(stdout, "\n--- Nebenläufigkeit, Parallele Pipeline & JSON Prüfungen ---\n");
+    Parallel_Prüfer par_prüfer = parallel_prüfer();
+    parallel_prüfer_alle_prüfungen_ausführen(&schöpfer, &par_prüfer, stdout);
+
+    fprintf(stdout, "\n--- Language-Server (LSP) Prüfungen ---\n");
+    LSP_Prüfer ls_prüfer = lsp_prüfer();
+    lsp_prüfer_alle_prüfungen_ausführen(&schöpfer, &ls_prüfer, stdout);
+
     fprintf(stdout, "\n--- Fuzzing & Robustheits-Prüfungen ---\n");
     Fuzz_Prüfer fz_prüfer = fuzz_prüfer();
     fuzz_prüfer_alle_prüfungen_ausführen(&speicher, &bs, &fz_prüfer, stdout);
@@ -133,6 +147,8 @@ int main(void)
         ev_prüfer.prüfungen_ausgeführt +
         vm_prüfer.prüfungen_ausgeführt +
         op_prüfer.prüfungen_ausgeführt +
+        par_prüfer.prüfungen_ausgeführt +
+        ls_prüfer.prüfungen_ausgeführt +
         fz_prüfer.prüfungen_ausgeführt;
 
     int gesamt_bestanden =
@@ -150,6 +166,8 @@ int main(void)
         ev_prüfer.prüfungen_bestanden +
         vm_prüfer.prüfungen_bestanden +
         op_prüfer.prüfungen_bestanden +
+        par_prüfer.prüfungen_bestanden +
+        ls_prüfer.prüfungen_bestanden +
         fz_prüfer.prüfungen_bestanden;
 
     n64 ende_ns = bis_bs_zeit_ns(&bs);

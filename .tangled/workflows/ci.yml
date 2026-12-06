@@ -24,7 +24,8 @@ steps:
         d/beispiel_plattform_pfade.sss \
         d/beispiel_robustheit_verschachtelung.sss \
         d/beispiel_ereignisse_pipeline.sss \
-        d/beispiel_ssa_optimierung.sss; do
+        d/beispiel_ssa_optimierung.sss \
+        d/beispiel_lsp_parallel.sss; do
         echo "=== $datei (Debug) ==="
         ./e/sss "$datei"
         echo "=== $datei (ReleaseSchnell) ==="
@@ -44,7 +45,8 @@ steps:
         d/beispiel_plattform_pfade.sss \
         d/beispiel_robustheit_verschachtelung.sss \
         d/beispiel_ereignisse_pipeline.sss \
-        d/beispiel_ssa_optimierung.sss; do
+        d/beispiel_ssa_optimierung.sss \
+        d/beispiel_lsp_parallel.sss; do
         echo "=== ASan: $datei ==="
         ./e/sss "$datei"
       done

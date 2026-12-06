@@ -10,6 +10,8 @@
 #include "bis/intern.c"
 #include "bis/wert.c"
 #include "bis/bs.c"
+#include "bis/pool.c"
+#include "bis/json.c"
 #include "dst/kmd.c"
 #include "spf/schöpfer.c"
 #include "spf/modul.c"
@@ -32,6 +34,8 @@
 #include "spf/senker.c"
 #include "spf/vm.c"
 #include "spf/comptime.c"
+#include "spf/parallel.c"
+#include "spf/lsp.c"
 #include "spf/repl.c"
 
 static void
@@ -40,18 +44,21 @@ sss_hilfe_ausgeben(void)
     fprintf(stdout,
         "SSS Ersteller & Bytecode-VM\n"
         "Verwendung:\n"
-        "  sss.exe [Optionen] <datei.sss>\n"
-        "  sss.exe -r | --repl\n\n"
+        "  sss.exe [Optionen] <datei.sss> [weitere_dateien.sss ...]\n"
+        "  sss.exe -r | --repl\n"
+        "  sss.exe --lsp\n\n"
         "Optionen:\n"
         "  -r, --repl            Interaktive REPL-Sitzung auf der Bytecode-VM starten\n"
-        "  -s, --start <Name>    Startroutine waehlen (Standard: Ausführen)\n"
+        "      --lsp             Language-Server (JSON-RPC über stdio) starten\n"
+        "      --threads <N>     Anzahl Arbeiter-Fäden für parallele Pipeline (Standard: 1, 0 = automatisch)\n"
+        "  -s, --start <Name>    Startroutine wählen (Standard: Ausführen)\n"
         "      --modus <Modus>   Sicherheitsprofil: debug (Standard), sicher, schnell, klein\n"
         "      --opt <Stufe>     IR-Optimierung: 0, 1, 2, s (Standard: abgeleitet aus --modus)\n"
         "      --ir              Typisierte SSA-IR ausgeben\n"
         "      --asb             Abstrakten Syntaxbaum (ASB) ausgeben\n"
-        "      --check           Nur pruefen (Lexer, Parser, Semantik, Comptime, IR-Verifier)\n"
+        "      --check           Nur prüfen (Lexer, Parser, Semantik, Comptime, IR-Verifier)\n"
         "      --ereignisse      Pipeline-Ereignisse mit Zeitstempel protokollieren\n"
-        "      --zeit            Ausfuehrungszeit in Millisekunden ausgeben\n"
+        "      --zeit            Ausführungszeit in Millisekunden ausgeben\n"
         "  -h, --hilfe           Diese Hilfe anzeigen\n");
 }
 
@@ -143,6 +150,7 @@ main(int argc, char* argv[])
     DST_kmd_t kmd = {0};
     dst_kmd_marke(&kmd, "r");
     dst_kmd_marke(&kmd, "repl");
+    dst_kmd_marke(&kmd, "lsp");
     dst_kmd_marke(&kmd, "ir");
     dst_kmd_marke(&kmd, "asb");
     dst_kmd_marke(&kmd, "check");
@@ -154,8 +162,28 @@ main(int argc, char* argv[])
     dst_kmd_param(&kmd, "start", "Ausführen");
     dst_kmd_param(&kmd, "modus", "debug");
     dst_kmd_param(&kmd, "opt", "");
+    dst_kmd_param(&kmd, "threads", "1");
 
     dst_kmd_einlesen(&kmd, argc, argv);
+
+    g32 fäden = 1;
+    if (dst_kmd_gesetzt(&kmd, "threads"))
+    {
+        char* f_str = dst_kmd_wert(&kmd, "threads");
+        if (f_str != NULL && f_str[0] != '\0')
+        {
+            fäden = (g32)strtol(f_str, NULL, 10);
+            if (fäden < 0) fäden = 1;
+        }
+    }
+
+    BIS_pool_t* pool = NULL;
+    if (fäden != 1)
+    {
+        pool = bis_pool_erstellen(&pspeicher);
+        bis_pool_init(&pspeicher, pool, fäden);
+        spf_schöpfer_pool_setzen(&schöpfer, pool);
+    }
 
     SPF_ereignis_empfänger_t cli_ev_emp = {
         .name = bis_text("cli_protokoll"),
@@ -176,6 +204,15 @@ main(int argc, char* argv[])
     }
 
     int rückgabe_code = 0;
+
+    if (dst_kmd_gesetzt(&kmd, "lsp"))
+    {
+        SPF_lsp_server_t* lsp = spf_lsp_server_erstellen(&pspeicher);
+        spf_lsp_server_init(lsp, bs, fäden);
+        rückgabe_code = spf_lsp_stdio_schleife(lsp, stdin, stdout);
+        spf_lsp_server_zerstören(lsp);
+        goto aufräumen;
+    }
 
     if (dst_kmd_gesetzt(&kmd, "r") || dst_kmd_gesetzt(&kmd, "repl"))
     {
@@ -203,9 +240,41 @@ main(int argc, char* argv[])
     {
         if (dst_kmd_freie_werte_anzahl(&kmd) == 0)
         {
-            fprintf(stderr, "Fehler: es wurde keine Datei uebergeben.\n");
+            fprintf(stderr, "Fehler: es wurde keine Datei übergeben.\n");
             sss_hilfe_ausgeben();
             rückgabe_code = 1;
+            goto aufräumen;
+        }
+
+        // Paralleles Multi-Datei-Prüfen (Stufe 1: pro Datei Lexen/Parsen), wenn mehrere Dateien übergeben wurden
+        g32 freie_anzahl = dst_kmd_freie_werte_anzahl(&kmd);
+        if (freie_anzahl > 1 && dst_kmd_gesetzt(&kmd, "check"))
+        {
+            SPF_datei_eingabe_t* eingaben = (SPF_datei_eingabe_t*)pspeicher.Anfordern(
+                &pspeicher, (g64)freie_anzahl * (g64)sizeof(SPF_datei_eingabe_t));
+            SPF_datei_ergebnis_t* ergebnisse = (SPF_datei_ergebnis_t*)pspeicher.Anfordern(
+                &pspeicher, (g64)freie_anzahl * (g64)sizeof(SPF_datei_ergebnis_t));
+            SPF_diagnostik_t* gesamt_diag = spf_diagnostik(&pspeicher);
+
+            for (g32 i = 0; i < freie_anzahl; ++i)
+            {
+                eingaben[i].dateiname = bis_text(dst_kmd_freier_wert(&kmd, i));
+                eingaben[i].inhalt = bis_text("");
+                eingaben[i].hat_inhalt = false;
+            }
+
+            w32 alle_ok = spf_parallel_dateien_parsen(
+                &pspeicher, &schöpfer, pool, eingaben, freie_anzahl, ergebnisse, gesamt_diag);
+            if (!alle_ok || spf_diagnostik_hat_fehler(*gesamt_diag))
+            {
+                sss_diagnosen_ausgeben(gesamt_diag, stderr);
+                spf_parallel_datei_ergebnisse_freigeben(ergebnisse, freie_anzahl);
+                rückgabe_code = 1;
+                goto aufräumen;
+            }
+
+            spf_parallel_datei_ergebnisse_freigeben(ergebnisse, freie_anzahl);
+            fprintf(stdout, "Prüfung erfolgreich (%d Dateien, 0 Fehler).\n", freie_anzahl);
             goto aufräumen;
         }
 
@@ -390,6 +459,10 @@ main(int argc, char* argv[])
     }
 
 aufräumen:
+    if (pool != NULL)
+    {
+        bis_pool_zerstören(pool);
+    }
     if (dst_kmd_gesetzt(&kmd, "zeit"))
     {
         n64 ende_ns = bis_bs_zeit_ns(&bs);

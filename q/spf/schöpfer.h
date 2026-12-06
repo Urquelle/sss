@@ -4,6 +4,7 @@
 #include "bis/bs.h"
 #include "bis/intern.h"
 #include "bis/kette.h"
+#include "bis/pool.h"
 #include "bis/segment_feld.h"
 #include "bis/speicher.h"
 #include "spf/diagnostik.h"
@@ -14,6 +15,12 @@
 
 typedef struct SPF_eingespeister_quelltext_t SPF_eingespeister_quelltext_t;
 typedef struct SPF_schöpfer_t                SPF_schöpfer_t;
+
+typedef w32 (*SPF_datei_leser_fn)(
+    BIS_speicher_t* speicher,
+    BIS_text_t dateiname,
+    BIS_datei_t* erg,
+    void* kontext);
 
 struct SPF_eingespeister_quelltext_t
 {
@@ -38,9 +45,21 @@ struct SPF_schöpfer_t
     g32 einspeisung_runden;
     g64 nächste_glied_id;
     g64 nächste_knoten_id;
+    BIS_pool_t* pool;
+    g32 fäden;
+    SPF_datei_leser_fn datei_leser;
+    void* datei_leser_kontext;
 };
 
 SPF_schöpfer_t spf_schöpfer(BIS_speicher_t* pspeicher, BIS_speicher_t* fspeicher, BIS_betriebssystem_t bs);
+
+void spf_schöpfer_pool_setzen(SPF_schöpfer_t* schöpfer, BIS_pool_t* pool);
+void spf_schöpfer_datei_leser_setzen(SPF_schöpfer_t* schöpfer, SPF_datei_leser_fn leser, void* kontext);
+w32 spf_schöpfer_datei_einlesen(
+    SPF_schöpfer_t* schöpfer,
+    BIS_speicher_t* speicher,
+    BIS_text_t dateiname,
+    BIS_datei_t* erg);
 
 // Abonnement & Abbruchsteuerung
 n32 spf_ereignis_empfänger_abo(BIS_speicher_t* speicher, SPF_schöpfer_t* schöpfer, SPF_ereignis_empfänger_t* empfänger);

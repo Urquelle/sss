@@ -79,6 +79,9 @@ e/sss --opt 2 --ir d/beispiel_ssa_optimierung.sss           # Optimierungsstufe 
 e/sss --ir d/beispiel_mehrfach_rueckgabe.sss  # Typisierte SSA-IR ausgeben
 e/sss --asb d/test_prog.sss                   # Abstrakten Syntaxbaum (ASB) ausgeben
 e/sss --check d/test_prog.sss                 # Nur prüfen (Lexer, Parser, Semantik, #!, IR-Verifier)
+e/sss --check --threads 4 a.sss b.sss         # Parallele Multi-Datei-Prüfung (Stufe 1)
+e/sss --modus schnell --threads 4 d/beispiel_lsp_parallel.sss # Parallele Routine-IR-Optimierung (Stufe 2)
+e/sss --lsp                                   # Language-Server (JSON-RPC über stdio) starten
 e/sss --ereignisse d/beispiel_ereignisse_pipeline.sss # Pipeline-Ereignisse mit Zeitstempel protokollieren
 e/sss --zeit d/beispiel_plattform_pfade.sss   # Ausführungszeit in Millisekunden ausgeben
 e/sss -s MeineRoutine datei.sss               # Alternative Startroutine wählen (Standard: Ausführen)
@@ -407,6 +410,7 @@ Alle Kernfeatures lassen sich direkt mit dem Ersteller ausführen:
 | [`d/beispiel_robustheit_verschachtelung.sss`](d/beispiel_robustheit_verschachtelung.sss) | Tiefe Verschachtelung, `variante`/`weiche` & Fuzz-Regression | `e/sss d/beispiel_robustheit_verschachtelung.sss` |
 | [`d/beispiel_ereignisse_pipeline.sss`](d/beispiel_ereignisse_pipeline.sss) | Vollständige Pipeline-Ereignisse (`--ereignisse`) & `#!`-Comptime | `e/sss --ereignisse --zeit d/beispiel_ereignisse_pipeline.sss` |
 | [`d/beispiel_ssa_optimierung.sss`](d/beispiel_ssa_optimierung.sss) | SSA-Block-Parameter, Mem2Reg, Constant Folding, DCE & Inlining | `e/sss --modus schnell --ir d/beispiel_ssa_optimierung.sss` |
+| [`d/beispiel_lsp_parallel.sss`](d/beispiel_lsp_parallel.sss) | Parallele Pipeline (`--threads 4`), Multi-Datei-`--check` & Language-Server (`--lsp`) | `e/sss --modus schnell --threads 4 d/beispiel_lsp_parallel.sss` |
 
 ---
 
@@ -414,11 +418,11 @@ Alle Kernfeatures lassen sich direkt mit dem Ersteller ausführen:
 
 | Verzeichnis / Modul | Verantwortung |
 |---|---|
-| `q/bis/` (**BIS**) | Arena-Speicher (ASan-Poisoning, Generation-Guard), UTF-8-Text, Hash-Tabelle, String-Interning, `SegmentFeld`, Betriebssystem-Abstraktion (`bs_win32.c`, `bs_posix.c`) |
+| `q/bis/` (**BIS**) | Arena-Speicher (ASan-Poisoning, Generation-Guard), UTF-8-Text, Hash-Tabelle, String-Interning, `SegmentFeld`, minimaler UTF-8-JSON-Parser/-Schreiber (`json.c`), deterministischer Worker-Pool (`pool.c`), Betriebssystem- & Threading-Abstraktion (`bs_win32.c`, `bs_posix.c`) |
 | `q/dst/` (**DST**) | Dienste wie die Kommandozeilen-Auswertung (`kmd`) |
-| `q/spf/` (**SPF**) | Lexer (`lexer.c`), Pratt-Parser (`syntax.c`), Modulsystem (`modul.c`), Semantik & Generics (`semantik.c`, `semantik_generik.c`, `datentyp.c`), Comptime `#!` (`comptime.c`), aktives Ereignis-System (`ereignis.c`), typisierte SSA-IR mit Block-Parametern, Verifier & Optimierungspässen (`ir.c`, `senker.c`, `opt.c`), Backend-Schnittstelle (`backend.h`), Register-Bytecode-VM (`vm.c`) & REPL (`repl.c`) |
-| `b/sss.c` | Ausführbarer Einstiegspunkt (Unity-Build) |
-| `t/qs.c` | Vollständige Qualitätssicherung (193 Tests inkl. SSA-Optimierung, Hook-/Ereignis-System, Fuzz-Corpus-Replay & 500 Mutationen, Unity-Build) |
+| `q/spf/` (**SPF**) | Lexer (`lexer.c`), Pratt-Parser (`syntax.c`), Modulsystem (`modul.c`), Semantik & Generics (`semantik.c`, `semantik_generik.c`, `datentyp.c`), Comptime `#!` (`comptime.c`), aktives Ereignis-System (`ereignis.c`), parallele Multi-Datei-Pipeline (`parallel.c`), Language-Server-Bibliothek (`lsp.c`), typisierte SSA-IR mit Block-Parametern, Verifier & parallelen Optimierungspässen (`ir.c`, `senker.c`, `opt.c`), Backend-Schnittstelle (`backend.h`), Register-Bytecode-VM (`vm.c`) & REPL (`repl.c`) |
+| `b/sss.c` | Ausführbarer Einstiegspunkt (Unity-Build, inkl. `--lsp` & `--threads <N>`) |
+| `t/qs.c` | Vollständige Qualitätssicherung (203 Tests inkl. Nebenläufigkeit, paralleler Pipeline, JSON, LSP, SSA-Optimierung, Hook-/Ereignis-System, Fuzz-Corpus-Replay & 500 Mutationen, Unity-Build) |
 | `t/fuzz/` | LibFuzzer-Harness (`fuzz_pipeline.c`) & Seed-/Regression-Corpus (`t/fuzz/corpus/`) |
 | `d/std/` | Standardbibliothek (`speicher.sss`, `ea.sss`) |
 

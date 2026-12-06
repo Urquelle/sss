@@ -113,13 +113,13 @@ Standardbibliothek nach Zig-Vorbild: `Speicherwirt`-Vertrag (`Anfordern`, `Anpas
 ## Compiler-Architektur
 
 **BIS**:
-Basis-Modul. Enthält Speicher (Arena), Feld, Text (UTF-8), Kette, Paar, Stapel, Wert und die plattformübergreifende Betriebssystem-Abstraktion (`bs_win32.c`, `bs_posix.c`: Speicher, Datei-E/A, Pfadauflösung, Konsole, hochauflösende Zeitmessung).
+Basis-Modul. Enthält Speicher (Arena), Feld, Text (UTF-8), Kette, Paar, Stapel, Wert, minimalen UTF-8-JSON-Parser/-Schreiber (`json.*`), deterministischen Worker-Pool (`pool.*`) und die plattformübergreifende Betriebssystem- & Threading-Abstraktion (`bs_win32.c` mit `CreateThread`/`SRWLOCK`, `bs_posix.c` mit `pthread`: Speicher, Datei-E/A, Pfadauflösung, Konsole, hochauflösende Zeitmessung).
 
 **DST**:
 Dienste-Modul. Enthält Hilfsdienste wie die Kommandozeilen-Verarbeitung (`kmd`).
 
 **SPF**:
-Schöpfer-Modul. Enthält Lexer, Parser, Semantik-Analyse, IR-Generierung, Bytecode-VM / Treiber und künftig austauschbare Backends.
+Schöpfer-Modul. Enthält Lexer, Parser, Semantik-Analyse, parallele Multi-Datei-Pipeline (`parallel.*`), Language-Server-Bibliothek (`lsp.*` für `sss --lsp` mit JSON-RPC/stdio, In-Memory-Overlay & sandboxed `#!`), IR-Generierung, parallele Routine-IR-Optimierung, Bytecode-VM / Treiber und künftig austauschbare Backends.
 
 **Zone**:
 Lexikalischer Geltungsbereich (Scope) mit Elternzeiger.

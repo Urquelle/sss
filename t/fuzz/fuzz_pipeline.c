@@ -15,6 +15,7 @@
 #include "bis/intern.c"
 #include "bis/wert.c"
 #include "bis/bs.c"
+#include "bis/pool.c"
 #include "spf/schöpfer.c"
 #include "spf/modul.c"
 #include "spf/ereignis.c"

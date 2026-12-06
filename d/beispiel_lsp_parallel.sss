@@ -1,0 +1,74 @@
+## Beispielprogramm: Parallele Multi-Datei-Pipeline (--threads) & Language-Server (--lsp)
+## Ausführen (parallele Routine-IR-Optimierung):
+##   e/sss --modus schnell --threads 4 --zeit d/beispiel_lsp_parallel.sss
+## Multi-Datei-Prüfung (Stufe 1 parallel):
+##   e/sss --check --threads 4 d/beispiel_lsp_parallel.sss d/beispiel_ssa_optimierung.sss
+## Language-Server (JSON-RPC über stdio):
+##   e/sss --lsp
+
+Vektor2 || schablone
+{
+    x | g32.
+    y | g32.
+}
+
+Status || variante
+{
+    Bereit.
+    Fehler | g32.
+}
+
+Quadrat || (n | g32) -> g32
+{
+    ergo n * n.
+}
+
+BetragQuadrat || (v | Vektor2) -> g32
+{
+    ergo Quadrat(v/x) + Quadrat(v/y).
+}
+
+ReihenSumme || (grenze | g32) -> g32
+{
+    summe | g32 = 0.
+    für i | 1..grenze
+    {
+        summe += i.
+    }
+    ergo summe.
+}
+
+PrüfStatus || (wert | g32) -> Status
+{
+    wenn wert > 0
+    {
+        ergo Status/Bereit.
+    }
+    ergo Status/Fehler(wert).
+}
+
+#! ReihenSumme(5).
+
+Ausführen || () -> g32
+{
+    v | Vektor2 = { /x = 3; /y = 4 }.
+    bq | g32 = BetragQuadrat(v).
+    annahme(bq == 25).
+
+    rs | g32 = ReihenSumme(10).
+    annahme(rs == 55).
+
+    st | Status = PrüfStatus(bq).
+    bonus | g32 = weiche st
+    {
+        Status/Bereit    => 10.
+        Status/Fehler(c) => c.
+    }.
+    annahme(bonus == 10).
+
+    gesamt | g32 = bq + rs + bonus.
+    annahme(gesamt == 90).
+
+    #ausgabe »LSP- & Parallel-Pipeline-Beispiel erfolgreich (90)!«
+    ergo 0.
+}

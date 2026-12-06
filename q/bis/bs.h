@@ -106,4 +106,60 @@ w32 bis_bs_pfad_auflösen(
 w32 bis_bs_vollständiger_pfad(const char* dateiname, char* ziel, g64 ziel_größe);
 w32 bis_bs_arbeitsverzeichnis(char* ziel, g64 ziel_größe);
 
+// Binär-Modus für stdin/stdout (für JSON-RPC/LSP ohne CRLF-Umwandlung unter Windows)
+void bis_bs_konsole_binär_modus(void);
+
+// Plattformübergreifende Nebenläufigkeit (Win32 CreateThread/SRWLOCK/CV, POSIX pthread)
+typedef void (*BIS_faden_fn)(void* kontext);
+
+typedef struct BIS_faden_t BIS_faden_t;
+struct BIS_faden_t
+{
+    _Alignas(void*) n8 roh[32];
+    BIS_faden_fn funktion;
+    void* kontext;
+    w32 gültig;
+};
+
+typedef struct BIS_sperre_t BIS_sperre_t;
+struct BIS_sperre_t
+{
+    _Alignas(void*) n8 roh[80];
+};
+
+typedef struct BIS_rw_sperre_t BIS_rw_sperre_t;
+struct BIS_rw_sperre_t
+{
+    _Alignas(void*) n8 roh[208];
+};
+
+typedef struct BIS_bedingung_t BIS_bedingung_t;
+struct BIS_bedingung_t
+{
+    _Alignas(void*) n8 roh[80];
+};
+
+n32 bis_bs_cpu_kerne(void);
+
+w32 bis_bs_faden_starten(BIS_faden_t* faden, BIS_faden_fn funktion, void* kontext);
+w32 bis_bs_faden_warten(BIS_faden_t* faden);
+
+void bis_bs_sperre_init(BIS_sperre_t* sperre);
+void bis_bs_sperre_zerstören(BIS_sperre_t* sperre);
+void bis_bs_sperre_sperren(BIS_sperre_t* sperre);
+void bis_bs_sperre_entsperren(BIS_sperre_t* sperre);
+
+void bis_bs_rw_sperre_init(BIS_rw_sperre_t* sperre);
+void bis_bs_rw_sperre_zerstören(BIS_rw_sperre_t* sperre);
+void bis_bs_rw_sperre_lesen_sperren(BIS_rw_sperre_t* sperre);
+void bis_bs_rw_sperre_lesen_entsperren(BIS_rw_sperre_t* sperre);
+void bis_bs_rw_sperre_schreiben_sperren(BIS_rw_sperre_t* sperre);
+void bis_bs_rw_sperre_schreiben_entsperren(BIS_rw_sperre_t* sperre);
+
+void bis_bs_bedingung_init(BIS_bedingung_t* bedingung);
+void bis_bs_bedingung_zerstören(BIS_bedingung_t* bedingung);
+void bis_bs_bedingung_warten(BIS_bedingung_t* bedingung, BIS_sperre_t* sperre);
+void bis_bs_bedingung_wecken_einen(BIS_bedingung_t* bedingung);
+void bis_bs_bedingung_wecken_alle(BIS_bedingung_t* bedingung);
+
 #endif

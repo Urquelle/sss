@@ -6,7 +6,17 @@ Das Format orientiert sich an [Keep a Changelog](https://keepachangelog.com/de/1
 
 ## [Unreleased]
 
+## [0.2.0] - 2026-12-06
+
 ### Hinzugefügt
+- **Language-Server (LSP) & parallele Multi-Datei-Pipeline (`sss-3yu.3`):**
+  - Plattformübergreifendes OS-Threading in `q/bis/bs.h`, `q/bis/bs_win32.c` (`CreateThread`, `SRWLOCK`, `CONDITION_VARIABLE`) und `q/bis/bs_posix.c` (`pthread_create`, `pthread_mutex_t`, `pthread_rwlock_t`, `pthread_cond_t`, `-pthread` in `s/c.sh`) sowie CPU-Kernerkennung und Binär-Konsole.
+  - Deterministischer Worker-Pool (`q/bis/pool.{h,c}`) mit `BIS_pool_t`, `bis_pool_parallel_für` und thread-sicherer Wrapper-Arena (`BIS_sperre_speicher_t`) für race-freie Allokationen.
+  - **Stufe 1 (Paralleles Multi-Datei-Parsen, `q/spf/parallel.{h,c}`):** Paralleles Lexen & Parsen mehrerer Dateien in isolierten Arenen mit deterministischer Diagnose-Sortierung und geordneter Ereignis-Auslieferung (`e/sss --check --threads <N> ...`).
+  - **Stufe 2 (Parallele Routine-IR-Optimierung, `q/spf/opt.c`):** Parallelisierung der routine-lokalen SSA-Pässe (Mem2Reg, Constant Folding, CFG-Vereinfachung, DCE & Nachbereinigung) über `schöpfer->pool` mit bit-identischem Determinismus (`--threads <N>`).
+  - Minimaler, absturzfreier UTF-8-JSON-Parser & -Schreiber (`q/bis/json.{h,c}`) mit Tiefenschutz (`BIS_JSON_MAX_TIEFE = 64`), `\uXXXX` + UTF-16-Surrogate-Pairs (Emojis) und sauberem String-Escaping.
+  - **LSP-Bibliothek (`q/spf/lsp.{h,c}`) & `sss --lsp`:** Vollständiger JSON-RPC-2.0-Language-Server über `stdio` (`Content-Length`-Framing) mit `initialize`/`initialized`/`shutdown`/`exit`, In-Memory-Overlay (`didOpen`/`didChange` inkl. inkrementeller Bereiche/`didSave`/`didClose`) wirksam für `#import` und `#lade`, `publishDiagnostics` (UTF-16-Bereiche), `hover`, `definition` (inkl. `#import`/`#lade`-Sprünge & Modul-Symbole), kontextsensitiver `completion` (`/`-Felder & Module, `#`-Direktiven, lokale/globale Symbole & Schlüsselwörter), hierarchischem `documentSymbol` sowie sandboxed `#!` Comptime (Fuel-Limit 10.000 Schritte, gepufferte Ausgabe ohne `stdout`-Konflikt).
+  - 10 neue automatisierte Prüfungen in `t/parallel_prüfungen.{h,c}` und `t/lsp_prüfungen.{h,c}` (203/203 Prüfungen grün unter Standard & ASan/UBSan) sowie Beispielprogramm `d/beispiel_lsp_parallel.sss`.
 - **Tangled-Spindle-Release-Workflow (`.tangled/workflows/release.yml`):** Baut bei `v*`-Tags (und manuellem Start) das Linux-Release-Archiv (`sss-<tag>-linux-x64.tar.gz`) samt `SHA256SUMS.txt`, prüft Standard- und ASan/UBSan-Testsuite und hängt die Artefakte per ATProto-XRPC (`org.tangled.repo.artifact`) idempotent an das Tag auf Tangled an.
 
 ### Behoben
@@ -62,5 +72,6 @@ Das Format orientiert sich an [Keep a Changelog](https://keepachangelog.com/de/1
   - Typisierte SSA-IR mit Verifier, Erstellungszeit-Ausführung (`#!`) mit Fuel-Limit, Register-Bytecode-VM und interaktives REPL (`--repl`).
   - 193 automatisierte Prüfungen in `t/qs.c` (grün unter Standard-Build und ASan/UBSan).
 
-[Unreleased]: https://github.com/Urquelle/sss/compare/v0.1.0...HEAD
+[Unreleased]: https://github.com/Urquelle/sss/compare/v0.2.0...HEAD
+[0.2.0]: https://github.com/Urquelle/sss/compare/v0.1.0...v0.2.0
 [0.1.0]: https://github.com/Urquelle/sss/releases/tag/v0.1.0

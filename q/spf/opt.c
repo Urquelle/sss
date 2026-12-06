@@ -2355,6 +2355,139 @@ spf_opt_modul_einbetten(
 
 // --- Pipeline-Orchestrierung mit Verifier nach jedem Pass & Event-System ---
 
+typedef enum OPT_routine_pass_e
+{
+    OPT_PASS_MEM2REG = 0,
+    OPT_PASS_KONSTANTEN = 1,
+    OPT_PASS_CFG = 2,
+    OPT_PASS_DCE = 3,
+    OPT_PASS_NACHBEREINIGUNG = 4,
+} OPT_routine_pass_e;
+
+typedef struct OPT_parallel_kontext_t
+{
+    BIS_speicher_t* speicher;
+    SPF_ir_modul_t* modul;
+    OPT_routine_pass_e pass;
+    SPF_opt_statistik_t* lokale_stats;
+} OPT_parallel_kontext_t;
+
+static void
+opt_statistik_addieren(SPF_opt_statistik_t* ziel, const SPF_opt_statistik_t* quelle)
+{
+    if (ziel == NULL || quelle == NULL)
+    {
+        return;
+    }
+
+    ziel->mem2reg_variablen += quelle->mem2reg_variablen;
+    ziel->konstanten_gefaltet += quelle->konstanten_gefaltet;
+    ziel->zweige_gefaltet += quelle->zweige_gefaltet;
+    ziel->blöcke_entfernt += quelle->blöcke_entfernt;
+    ziel->blöcke_verschmolzen += quelle->blöcke_verschmolzen;
+    ziel->tote_anweisungen_entfernt += quelle->tote_anweisungen_entfernt;
+    ziel->tote_block_parameter_entfernt += quelle->tote_block_parameter_entfernt;
+    ziel->aufrufe_eingebettet += quelle->aufrufe_eingebettet;
+    ziel->pässe_ausgeführt += quelle->pässe_ausgeführt;
+}
+
+static void
+opt_routine_pass_einzeln(
+    BIS_speicher_t* speicher,
+    SPF_ir_modul_t* modul,
+    SPF_ir_routine_t* r,
+    OPT_routine_pass_e pass,
+    SPF_opt_statistik_t* stat)
+{
+    switch (pass)
+    {
+        case OPT_PASS_MEM2REG:
+            spf_opt_routine_mem2reg(speicher, r, stat);
+            break;
+        case OPT_PASS_KONSTANTEN:
+            spf_opt_routine_konstanten_falten(speicher, r, modul->sicherheits_modus, stat);
+            break;
+        case OPT_PASS_CFG:
+            spf_opt_routine_cfg_vereinfachen(speicher, r, stat);
+            break;
+        case OPT_PASS_DCE:
+            spf_opt_routine_toter_code(speicher, r, modul->sicherheits_modus, stat);
+            break;
+        case OPT_PASS_NACHBEREINIGUNG:
+            spf_opt_routine_konstanten_falten(speicher, r, modul->sicherheits_modus, stat);
+            spf_opt_routine_cfg_vereinfachen(speicher, r, stat);
+            spf_opt_routine_toter_code(speicher, r, modul->sicherheits_modus, stat);
+            break;
+    }
+}
+
+static void
+opt_routine_parallel_aufgabe(g32 aufgabe_index, g32 arbeiter_index, void* kontext)
+{
+    (void)arbeiter_index;
+    OPT_parallel_kontext_t* ctx = (OPT_parallel_kontext_t*)kontext;
+    if (ctx == NULL || ctx->modul == NULL)
+    {
+        return;
+    }
+
+    SPF_ir_routine_t* r = bis_sf_element(&ctx->modul->routinen, (n64)aufgabe_index);
+    opt_routine_pass_einzeln(ctx->speicher, ctx->modul, r, ctx->pass, &ctx->lokale_stats[aufgabe_index]);
+}
+
+static void
+opt_routinen_ausführen(
+    BIS_speicher_t* speicher,
+    SPF_schöpfer_t* schöpfer,
+    SPF_ir_modul_t* modul,
+    OPT_routine_pass_e pass,
+    SPF_opt_statistik_t* stat)
+{
+    n64 rout_anz = bis_sf_anzahl(&modul->routinen);
+    if (rout_anz == 0)
+    {
+        return;
+    }
+
+    if (schöpfer != NULL &&
+        schöpfer->pool != NULL &&
+        bis_pool_fäden_anzahl(schöpfer->pool) > 1 &&
+        rout_anz > 1)
+    {
+        SPF_opt_statistik_t* lokale_stats = (SPF_opt_statistik_t*)speicher->Anfordern(
+            speicher, (g64)rout_anz * (g64)sizeof(SPF_opt_statistik_t));
+        if (lokale_stats != NULL)
+        {
+            memset(lokale_stats, 0, (size_t)rout_anz * sizeof(SPF_opt_statistik_t));
+
+            BIS_sperre_speicher_t sperre_sp;
+            bis_sperre_speicher_init(&sperre_sp, speicher);
+
+            OPT_parallel_kontext_t ctx = {
+                .speicher = &sperre_sp.speicher,
+                .modul = modul,
+                .pass = pass,
+                .lokale_stats = lokale_stats,
+            };
+
+            bis_pool_parallel_für(schöpfer->pool, (g32)rout_anz, opt_routine_parallel_aufgabe, &ctx);
+            bis_sperre_speicher_zerstören(&sperre_sp);
+
+            for (n64 i = 0; i < rout_anz; ++i)
+            {
+                opt_statistik_addieren(stat, &lokale_stats[i]);
+            }
+            return;
+        }
+    }
+
+    for (n64 i = 0; i < rout_anz; ++i)
+    {
+        SPF_ir_routine_t* r = bis_sf_element(&modul->routinen, i);
+        opt_routine_pass_einzeln(speicher, modul, r, pass, stat);
+    }
+}
+
 static w32
 opt_pass_verifizieren(
     BIS_speicher_t* speicher,
@@ -2405,69 +2538,55 @@ spf_opt_modul_ausführen(
         return true;
     }
 
-    n64 rout_anz = bis_sf_anzahl(&modul->routinen);
-
-    // 1. Mem2Reg (Block-Parameter-SSA)
+    // 1. Mem2Reg (Block-Parameter-SSA, pro Routine parallelisierbar)
     if (spf_schöpfer_ir_optimierung_begonnen(schöpfer, bis_text("<ir>"), modul, bis_text("mem2reg"), diagnostik) == SPF_EREIGNIS_ANTWORT_ABBRECHEN ||
         spf_schöpfer_ist_abgebrochen(schöpfer))
     {
         return false;
     }
-    for (n64 i = 0; i < rout_anz; ++i)
-    {
-        spf_opt_routine_mem2reg(speicher, bis_sf_element(&modul->routinen, i), stat);
-    }
+    opt_routinen_ausführen(speicher, schöpfer, modul, OPT_PASS_MEM2REG, stat);
     if (!opt_pass_verifizieren(speicher, schöpfer, modul, "mem2reg", diagnostik, stat))
     {
         return false;
     }
 
-    // 2. Constant Folding & Copy Propagation
+    // 2. Constant Folding & Copy Propagation (pro Routine parallelisierbar)
     if (spf_schöpfer_ir_optimierung_begonnen(schöpfer, bis_text("<ir>"), modul, bis_text("konstanten_falten"), diagnostik) == SPF_EREIGNIS_ANTWORT_ABBRECHEN ||
         spf_schöpfer_ist_abgebrochen(schöpfer))
     {
         return false;
     }
-    for (n64 i = 0; i < rout_anz; ++i)
-    {
-        spf_opt_routine_konstanten_falten(speicher, bis_sf_element(&modul->routinen, i), modul->sicherheits_modus, stat);
-    }
+    opt_routinen_ausführen(speicher, schöpfer, modul, OPT_PASS_KONSTANTEN, stat);
     if (!opt_pass_verifizieren(speicher, schöpfer, modul, "konstanten_falten", diagnostik, stat))
     {
         return false;
     }
 
-    // 3. CFG-Vereinfachung
+    // 3. CFG-Vereinfachung (pro Routine parallelisierbar)
     if (spf_schöpfer_ir_optimierung_begonnen(schöpfer, bis_text("<ir>"), modul, bis_text("cfg_vereinfachen"), diagnostik) == SPF_EREIGNIS_ANTWORT_ABBRECHEN ||
         spf_schöpfer_ist_abgebrochen(schöpfer))
     {
         return false;
     }
-    for (n64 i = 0; i < rout_anz; ++i)
-    {
-        spf_opt_routine_cfg_vereinfachen(speicher, bis_sf_element(&modul->routinen, i), stat);
-    }
+    opt_routinen_ausführen(speicher, schöpfer, modul, OPT_PASS_CFG, stat);
     if (!opt_pass_verifizieren(speicher, schöpfer, modul, "cfg_vereinfachen", diagnostik, stat))
     {
         return false;
     }
 
-    // 4. Dead Code Elimination (DCE)
+    // 4. Dead Code Elimination (DCE, pro Routine parallelisierbar)
     if (spf_schöpfer_ir_optimierung_begonnen(schöpfer, bis_text("<ir>"), modul, bis_text("toter_code"), diagnostik) == SPF_EREIGNIS_ANTWORT_ABBRECHEN ||
         spf_schöpfer_ist_abgebrochen(schöpfer))
     {
         return false;
     }
-    for (n64 i = 0; i < rout_anz; ++i)
-    {
-        spf_opt_routine_toter_code(speicher, bis_sf_element(&modul->routinen, i), modul->sicherheits_modus, stat);
-    }
+    opt_routinen_ausführen(speicher, schöpfer, modul, OPT_PASS_DCE, stat);
     if (!opt_pass_verifizieren(speicher, schöpfer, modul, "toter_code", diagnostik, stat))
     {
         return false;
     }
 
-    // 5. Inlining (bei -O2 und -Os) + Nachbereinigung (ConstFold -> CFG -> DCE)
+    // 5. Inlining (bei -O2 und -Os) + Nachbereinigung (ConstFold -> CFG -> DCE, parallelisierbar)
     if (stufe == SPF_OPT_STUFE_O2 || stufe == SPF_OPT_STUFE_OS)
     {
         if (spf_schöpfer_ir_optimierung_begonnen(schöpfer, bis_text("<ir>"), modul, bis_text("einbetten"), diagnostik) == SPF_EREIGNIS_ANTWORT_ABBRECHEN ||
@@ -2488,13 +2607,7 @@ spf_opt_modul_ausführen(
             {
                 return false;
             }
-            for (n64 i = 0; i < rout_anz; ++i)
-            {
-                SPF_ir_routine_t* r = bis_sf_element(&modul->routinen, i);
-                spf_opt_routine_konstanten_falten(speicher, r, modul->sicherheits_modus, stat);
-                spf_opt_routine_cfg_vereinfachen(speicher, r, stat);
-                spf_opt_routine_toter_code(speicher, r, modul->sicherheits_modus, stat);
-            }
+            opt_routinen_ausführen(speicher, schöpfer, modul, OPT_PASS_NACHBEREINIGUNG, stat);
             if (!opt_pass_verifizieren(speicher, schöpfer, modul, "nachbereinigung", diagnostik, stat))
             {
                 return false;

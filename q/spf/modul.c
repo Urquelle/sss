@@ -290,10 +290,10 @@ spf_modul_importieren(
         return vorhanden;
     }
 
-    // 3. Datei einlesen: zuerst relativ aufgeloester Pfad, sonst Fallback auf Originalpfad
+    // 3. Datei einlesen: zuerst relativ aufgelöster Pfad, sonst Fallback auf Originalpfad
     BIS_datei_t datei = {0};
     BIS_text_t geladener_pfad = schlüssel;
-    w32 gelesen = bis_speicher_datei_einlesen(speicher, &schöpfer->bs, schlüssel, &datei);
+    w32 gelesen = spf_schöpfer_datei_einlesen(schöpfer, speicher, schlüssel, &datei);
 
     if (!gelesen && !bis_text_ist_gleich(schlüssel, dateiname))
     {
@@ -325,7 +325,7 @@ spf_modul_importieren(
             return fallback_vorhanden;
         }
 
-        gelesen = bis_speicher_datei_einlesen(speicher, &schöpfer->bs, dateiname, &datei);
+        gelesen = spf_schöpfer_datei_einlesen(schöpfer, speicher, dateiname, &datei);
         if (gelesen)
         {
             schlüssel = fallback_schlüssel;

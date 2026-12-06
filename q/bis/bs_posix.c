@@ -3,6 +3,7 @@
 #include <errno.h>
 #include <fcntl.h>
 #include <limits.h>
+#include <pthread.h>
 #include <stdint.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -396,4 +397,224 @@ bis_bs_arbeitsverzeichnis(char* ziel, g64 ziel_größe)
     }
 
     return getcwd(ziel, (size_t)ziel_größe) != NULL;
+}
+
+void
+bis_bs_konsole_binär_modus(void)
+{
+    // POSIX unterscheidet nicht zwischen Text- und Binärmodus auf stdin/stdout.
+}
+
+_Static_assert(sizeof(pthread_t) <= sizeof(((BIS_faden_t*)0)->roh), "BIS_faden_t roh zu klein");
+_Static_assert(sizeof(pthread_mutex_t) <= sizeof(((BIS_sperre_t*)0)->roh), "BIS_sperre_t roh zu klein");
+_Static_assert(sizeof(pthread_rwlock_t) <= sizeof(((BIS_rw_sperre_t*)0)->roh), "BIS_rw_sperre_t roh zu klein");
+_Static_assert(sizeof(pthread_cond_t) <= sizeof(((BIS_bedingung_t*)0)->roh), "BIS_bedingung_t roh zu klein");
+
+static void*
+bis_posix_faden_einstieg(void* parameter)
+{
+    BIS_faden_t* faden = (BIS_faden_t*)parameter;
+    if (faden != NULL && faden->funktion != NULL)
+    {
+        faden->funktion(faden->kontext);
+    }
+    return NULL;
+}
+
+n32
+bis_bs_cpu_kerne(void)
+{
+    long n = sysconf(_SC_NPROCESSORS_ONLN);
+    return n > 0 ? (n32)n : 1U;
+}
+
+w32
+bis_bs_faden_starten(BIS_faden_t* faden, BIS_faden_fn funktion, void* kontext)
+{
+    if (faden == NULL || funktion == NULL)
+    {
+        return false;
+    }
+
+    memset(faden, 0, sizeof(BIS_faden_t));
+    faden->funktion = funktion;
+    faden->kontext = kontext;
+
+    pthread_t pt;
+    if (pthread_create(&pt, NULL, bis_posix_faden_einstieg, faden) != 0)
+    {
+        return false;
+    }
+
+    memcpy(faden->roh, &pt, sizeof(pthread_t));
+    faden->gültig = true;
+    return true;
+}
+
+w32
+bis_bs_faden_warten(BIS_faden_t* faden)
+{
+    if (faden == NULL || !faden->gültig)
+    {
+        return false;
+    }
+
+    pthread_t pt;
+    memcpy(&pt, faden->roh, sizeof(pthread_t));
+    int rc = pthread_join(pt, NULL);
+    faden->gültig = false;
+    memset(faden->roh, 0, sizeof(faden->roh));
+    return rc == 0;
+}
+
+void
+bis_bs_sperre_init(BIS_sperre_t* sperre)
+{
+    if (sperre == NULL)
+    {
+        return;
+    }
+    pthread_mutex_init((pthread_mutex_t*)(void*)sperre->roh, NULL);
+}
+
+void
+bis_bs_sperre_zerstören(BIS_sperre_t* sperre)
+{
+    if (sperre == NULL)
+    {
+        return;
+    }
+    pthread_mutex_destroy((pthread_mutex_t*)(void*)sperre->roh);
+}
+
+void
+bis_bs_sperre_sperren(BIS_sperre_t* sperre)
+{
+    if (sperre == NULL)
+    {
+        return;
+    }
+    pthread_mutex_lock((pthread_mutex_t*)(void*)sperre->roh);
+}
+
+void
+bis_bs_sperre_entsperren(BIS_sperre_t* sperre)
+{
+    if (sperre == NULL)
+    {
+        return;
+    }
+    pthread_mutex_unlock((pthread_mutex_t*)(void*)sperre->roh);
+}
+
+void
+bis_bs_rw_sperre_init(BIS_rw_sperre_t* sperre)
+{
+    if (sperre == NULL)
+    {
+        return;
+    }
+    pthread_rwlock_init((pthread_rwlock_t*)(void*)sperre->roh, NULL);
+}
+
+void
+bis_bs_rw_sperre_zerstören(BIS_rw_sperre_t* sperre)
+{
+    if (sperre == NULL)
+    {
+        return;
+    }
+    pthread_rwlock_destroy((pthread_rwlock_t*)(void*)sperre->roh);
+}
+
+void
+bis_bs_rw_sperre_lesen_sperren(BIS_rw_sperre_t* sperre)
+{
+    if (sperre == NULL)
+    {
+        return;
+    }
+    pthread_rwlock_rdlock((pthread_rwlock_t*)(void*)sperre->roh);
+}
+
+void
+bis_bs_rw_sperre_lesen_entsperren(BIS_rw_sperre_t* sperre)
+{
+    if (sperre == NULL)
+    {
+        return;
+    }
+    pthread_rwlock_unlock((pthread_rwlock_t*)(void*)sperre->roh);
+}
+
+void
+bis_bs_rw_sperre_schreiben_sperren(BIS_rw_sperre_t* sperre)
+{
+    if (sperre == NULL)
+    {
+        return;
+    }
+    pthread_rwlock_wrlock((pthread_rwlock_t*)(void*)sperre->roh);
+}
+
+void
+bis_bs_rw_sperre_schreiben_entsperren(BIS_rw_sperre_t* sperre)
+{
+    if (sperre == NULL)
+    {
+        return;
+    }
+    pthread_rwlock_unlock((pthread_rwlock_t*)(void*)sperre->roh);
+}
+
+void
+bis_bs_bedingung_init(BIS_bedingung_t* bedingung)
+{
+    if (bedingung == NULL)
+    {
+        return;
+    }
+    pthread_cond_init((pthread_cond_t*)(void*)bedingung->roh, NULL);
+}
+
+void
+bis_bs_bedingung_zerstören(BIS_bedingung_t* bedingung)
+{
+    if (bedingung == NULL)
+    {
+        return;
+    }
+    pthread_cond_destroy((pthread_cond_t*)(void*)bedingung->roh);
+}
+
+void
+bis_bs_bedingung_warten(BIS_bedingung_t* bedingung, BIS_sperre_t* sperre)
+{
+    if (bedingung == NULL || sperre == NULL)
+    {
+        return;
+    }
+    pthread_cond_wait(
+        (pthread_cond_t*)(void*)bedingung->roh,
+        (pthread_mutex_t*)(void*)sperre->roh);
+}
+
+void
+bis_bs_bedingung_wecken_einen(BIS_bedingung_t* bedingung)
+{
+    if (bedingung == NULL)
+    {
+        return;
+    }
+    pthread_cond_signal((pthread_cond_t*)(void*)bedingung->roh);
+}
+
+void
+bis_bs_bedingung_wecken_alle(BIS_bedingung_t* bedingung)
+{
+    if (bedingung == NULL)
+    {
+        return;
+    }
+    pthread_cond_broadcast((pthread_cond_t*)(void*)bedingung->roh);
 }

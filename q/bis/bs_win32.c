@@ -1,5 +1,7 @@
 #include "bis/bs.h"
 
+#include <fcntl.h>
+#include <io.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -460,4 +462,217 @@ bis_bs_arbeitsverzeichnis(char* ziel, g64 ziel_größe)
     w32 ok = bis_win32_weit_zu_utf8(verz_weit, ziel, ziel_größe);
     bis_betriebssystem_speicher_freigeben(verz_weit);
     return ok;
+}
+
+void
+bis_bs_konsole_binär_modus(void)
+{
+    (void)_setmode(_fileno(stdin), _O_BINARY);
+    (void)_setmode(_fileno(stdout), _O_BINARY);
+}
+
+_Static_assert(sizeof(HANDLE) <= sizeof(((BIS_faden_t*)0)->roh), "BIS_faden_t roh zu klein");
+_Static_assert(sizeof(SRWLOCK) <= sizeof(((BIS_sperre_t*)0)->roh), "BIS_sperre_t roh zu klein");
+_Static_assert(sizeof(SRWLOCK) <= sizeof(((BIS_rw_sperre_t*)0)->roh), "BIS_rw_sperre_t roh zu klein");
+_Static_assert(sizeof(CONDITION_VARIABLE) <= sizeof(((BIS_bedingung_t*)0)->roh), "BIS_bedingung_t roh zu klein");
+
+static DWORD WINAPI
+bis_win32_faden_einstieg(LPVOID parameter)
+{
+    BIS_faden_t* faden = (BIS_faden_t*)parameter;
+    if (faden != NULL && faden->funktion != NULL)
+    {
+        faden->funktion(faden->kontext);
+    }
+    return 0;
+}
+
+n32
+bis_bs_cpu_kerne(void)
+{
+    SYSTEM_INFO info;
+    GetSystemInfo(&info);
+    return info.dwNumberOfProcessors > 0 ? (n32)info.dwNumberOfProcessors : 1U;
+}
+
+w32
+bis_bs_faden_starten(BIS_faden_t* faden, BIS_faden_fn funktion, void* kontext)
+{
+    if (faden == NULL || funktion == NULL)
+    {
+        return false;
+    }
+
+    memset(faden, 0, sizeof(BIS_faden_t));
+    faden->funktion = funktion;
+    faden->kontext = kontext;
+
+    HANDLE h = CreateThread(NULL, 0, bis_win32_faden_einstieg, faden, 0, NULL);
+    if (h == NULL)
+    {
+        return false;
+    }
+
+    memcpy(faden->roh, &h, sizeof(HANDLE));
+    faden->gültig = true;
+    return true;
+}
+
+w32
+bis_bs_faden_warten(BIS_faden_t* faden)
+{
+    if (faden == NULL || !faden->gültig)
+    {
+        return false;
+    }
+
+    HANDLE h = NULL;
+    memcpy(&h, faden->roh, sizeof(HANDLE));
+    DWORD erg = WaitForSingleObject(h, INFINITE);
+    CloseHandle(h);
+    faden->gültig = false;
+    memset(faden->roh, 0, sizeof(faden->roh));
+    return erg == WAIT_OBJECT_0;
+}
+
+void
+bis_bs_sperre_init(BIS_sperre_t* sperre)
+{
+    if (sperre == NULL)
+    {
+        return;
+    }
+    InitializeSRWLock((SRWLOCK*)(void*)sperre->roh);
+}
+
+void
+bis_bs_sperre_zerstören(BIS_sperre_t* sperre)
+{
+    (void)sperre;
+}
+
+void
+bis_bs_sperre_sperren(BIS_sperre_t* sperre)
+{
+    if (sperre == NULL)
+    {
+        return;
+    }
+    AcquireSRWLockExclusive((SRWLOCK*)(void*)sperre->roh);
+}
+
+void
+bis_bs_sperre_entsperren(BIS_sperre_t* sperre)
+{
+    if (sperre == NULL)
+    {
+        return;
+    }
+    ReleaseSRWLockExclusive((SRWLOCK*)(void*)sperre->roh);
+}
+
+void
+bis_bs_rw_sperre_init(BIS_rw_sperre_t* sperre)
+{
+    if (sperre == NULL)
+    {
+        return;
+    }
+    InitializeSRWLock((SRWLOCK*)(void*)sperre->roh);
+}
+
+void
+bis_bs_rw_sperre_zerstören(BIS_rw_sperre_t* sperre)
+{
+    (void)sperre;
+}
+
+void
+bis_bs_rw_sperre_lesen_sperren(BIS_rw_sperre_t* sperre)
+{
+    if (sperre == NULL)
+    {
+        return;
+    }
+    AcquireSRWLockShared((SRWLOCK*)(void*)sperre->roh);
+}
+
+void
+bis_bs_rw_sperre_lesen_entsperren(BIS_rw_sperre_t* sperre)
+{
+    if (sperre == NULL)
+    {
+        return;
+    }
+    ReleaseSRWLockShared((SRWLOCK*)(void*)sperre->roh);
+}
+
+void
+bis_bs_rw_sperre_schreiben_sperren(BIS_rw_sperre_t* sperre)
+{
+    if (sperre == NULL)
+    {
+        return;
+    }
+    AcquireSRWLockExclusive((SRWLOCK*)(void*)sperre->roh);
+}
+
+void
+bis_bs_rw_sperre_schreiben_entsperren(BIS_rw_sperre_t* sperre)
+{
+    if (sperre == NULL)
+    {
+        return;
+    }
+    ReleaseSRWLockExclusive((SRWLOCK*)(void*)sperre->roh);
+}
+
+void
+bis_bs_bedingung_init(BIS_bedingung_t* bedingung)
+{
+    if (bedingung == NULL)
+    {
+        return;
+    }
+    InitializeConditionVariable((CONDITION_VARIABLE*)(void*)bedingung->roh);
+}
+
+void
+bis_bs_bedingung_zerstören(BIS_bedingung_t* bedingung)
+{
+    (void)bedingung;
+}
+
+void
+bis_bs_bedingung_warten(BIS_bedingung_t* bedingung, BIS_sperre_t* sperre)
+{
+    if (bedingung == NULL || sperre == NULL)
+    {
+        return;
+    }
+    SleepConditionVariableSRW(
+        (CONDITION_VARIABLE*)(void*)bedingung->roh,
+        (SRWLOCK*)(void*)sperre->roh,
+        INFINITE,
+        0);
+}
+
+void
+bis_bs_bedingung_wecken_einen(BIS_bedingung_t* bedingung)
+{
+    if (bedingung == NULL)
+    {
+        return;
+    }
+    WakeConditionVariable((CONDITION_VARIABLE*)(void*)bedingung->roh);
+}
+
+void
+bis_bs_bedingung_wecken_alle(BIS_bedingung_t* bedingung)
+{
+    if (bedingung == NULL)
+    {
+        return;
+    }
+    WakeAllConditionVariable((CONDITION_VARIABLE*)(void*)bedingung->roh);
 }
