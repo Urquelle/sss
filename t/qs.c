@@ -32,6 +32,7 @@
 #include "spf/repl.c"
 
 #include "speicher_prüfungen.c"
+#include "bs_prüfungen.c"
 #include "text_prüfungen.c"
 #include "feld_prüfungen.c"
 #include "segment_feld_prüfungen.c"
@@ -43,23 +44,23 @@
 #include "modul_prüfungen.c"
 #include "ir_vm_prüfungen.c"
 
-#if defined(_WIN32)
-#include <windows.h>
-#endif
-
 int main(void)
 {
-#if defined(_WIN32)
-    SetConsoleOutputCP(CP_UTF8);
-#endif
+    BIS_betriebssystem_t bs = bis_bs();
+    bis_bs_konsole_init(&bs);
+
+    n64 start_ns = bis_bs_zeit_ns(&bs);
 
     BIS_speicher_t speicher = bis_speicher_arena(BIS_SPEICHER_MERKMAL_0);
-    BIS_betriebssystem_t bs = bis_bs();
     SPF_schöpfer_t schöpfer = spf_schöpfer(&speicher, &speicher, bs);
 
     fprintf(stdout, "\n--- Speicher Prüfungen ---\n");
     Speicher_Prüfer sp_prüfer = speicher_prüfer();
     speicher_prüfer_alle_prüfungen_ausführen(&speicher, &sp_prüfer, stdout);
+
+    fprintf(stdout, "\n--- Betriebssystem (OS-Abstraktion) Prüfungen ---\n");
+    BS_Prüfer os_prüfer = bs_prüfer();
+    bs_prüfer_alle_prüfungen_ausführen(&speicher, &bs, &os_prüfer, stdout);
 
     fprintf(stdout, "\n--- Text Prüfungen ---\n");
     Text_Prüfer txt_prüfer = text_prüfer();
@@ -103,6 +104,7 @@ int main(void)
 
     int gesamt_ausgeführt =
         sp_prüfer.prüfungen_ausgeführt +
+        os_prüfer.prüfungen_ausgeführt +
         txt_prüfer.prüfungen_ausgeführt +
         fld_prüfer.prüfungen_ausgeführt +
         sf_prüfer.prüfungen_ausgeführt +
@@ -116,6 +118,7 @@ int main(void)
 
     int gesamt_bestanden =
         sp_prüfer.prüfungen_bestanden +
+        os_prüfer.prüfungen_bestanden +
         txt_prüfer.prüfungen_bestanden +
         fld_prüfer.prüfungen_bestanden +
         sf_prüfer.prüfungen_bestanden +
@@ -127,8 +130,10 @@ int main(void)
         mod_prüfer.prüfungen_bestanden +
         vm_prüfer.prüfungen_bestanden;
 
+    n64 ende_ns = bis_bs_zeit_ns(&bs);
     fprintf(stdout, "\n========================================\n");
-    fprintf(stdout, "Gesamtergebnis: %d/%d Prüfungen bestanden\n", gesamt_bestanden, gesamt_ausgeführt);
+    fprintf(stdout, "Gesamtergebnis: %d/%d Prüfungen bestanden (%.2f ms)\n",
+        gesamt_bestanden, gesamt_ausgeführt, bis_bs_zeit_differenz_ms(start_ns, ende_ns));
     fprintf(stdout, "========================================\n");
 
     bis_speicher_arena_zerstören(&speicher);

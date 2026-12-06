@@ -113,7 +113,7 @@ Standardbibliothek nach Zig-Vorbild: `Speicherwirt`-Vertrag (`Anfordern`, `Anpas
 ## Compiler-Architektur
 
 **BIS**:
-Basis-Modul. Enthält Speicher (Arena), Feld, Text (UTF-8), Kette, Paar, Stapel, Wert und die Betriebssystem-Abstraktion (`bs_win32.c`).
+Basis-Modul. Enthält Speicher (Arena), Feld, Text (UTF-8), Kette, Paar, Stapel, Wert und die plattformübergreifende Betriebssystem-Abstraktion (`bs_win32.c`, `bs_posix.c`: Speicher, Datei-E/A, Pfadauflösung, Konsole, hochauflösende Zeitmessung).
 
 **DST**:
 Dienste-Modul. Enthält Hilfsdienste wie die Kommandozeilen-Verarbeitung (`kmd`).

@@ -5,6 +5,10 @@
 #define _XOPEN_SOURCE 700
 #endif
 
+#if !defined(_WIN32) && !defined(_DEFAULT_SOURCE)
+#define _DEFAULT_SOURCE
+#endif
+
 #include <stdint.h>
 #include <stdbool.h>
 #include <assert.h>

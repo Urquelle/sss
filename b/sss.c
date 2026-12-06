@@ -33,10 +33,6 @@
 #include "spf/comptime.c"
 #include "spf/repl.c"
 
-#if defined(_WIN32)
-#include <windows.h>
-#endif
-
 static void
 sss_hilfe_ausgeben(void)
 {
@@ -52,6 +48,7 @@ sss_hilfe_ausgeben(void)
         "      --ir              Typisierte SSA-IR ausgeben\n"
         "      --asb             Abstrakten Syntaxbaum (ASB) ausgeben\n"
         "      --check           Nur pruefen (Lexer, Parser, Semantik, Comptime, IR-Verifier)\n"
+        "      --zeit            Ausfuehrungszeit in Millisekunden ausgeben\n"
         "  -h, --hilfe           Diese Hilfe anzeigen\n");
 }
 
@@ -75,14 +72,14 @@ sss_diagnosen_ausgeben(SPF_diagnostik_t* diag, FILE* ausgabe)
 int
 main(int argc, char* argv[])
 {
-#if defined(_WIN32)
-    SetConsoleOutputCP(CP_UTF8);
-#endif
+    BIS_betriebssystem_t bs = bis_bs();
+    bis_bs_konsole_init(&bs);
+
+    n64 start_ns = bis_bs_zeit_ns(&bs);
 
     BIS_speicher_t pspeicher = bis_speicher_arena(BIS_SPEICHER_MERKMAL_0);
     BIS_speicher_t fspeicher = bis_speicher_arena(BIS_SPEICHER_MERKMAL_0);
 
-    BIS_betriebssystem_t bs = bis_bs();
     SPF_schöpfer_t schöpfer = spf_schöpfer(&pspeicher, &fspeicher, bs);
 
     DST_kmd_t kmd = {0};
@@ -91,6 +88,7 @@ main(int argc, char* argv[])
     dst_kmd_marke(&kmd, "ir");
     dst_kmd_marke(&kmd, "asb");
     dst_kmd_marke(&kmd, "check");
+    dst_kmd_marke(&kmd, "zeit");
     dst_kmd_marke(&kmd, "h");
     dst_kmd_marke(&kmd, "hilfe");
     dst_kmd_param(&kmd, "s", "Ausführen");
@@ -124,7 +122,7 @@ main(int argc, char* argv[])
         {
             fprintf(stdout, ">> ");
             fflush(stdout);
-            if (fgets(zeile_puffer, (int)sizeof(zeile_puffer), stdin) == NULL)
+            if (!bis_bs_konsole_zeile_lesen(&bs, zeile_puffer, (g64)sizeof(zeile_puffer), NULL))
             {
                 break;
             }
@@ -282,6 +280,11 @@ main(int argc, char* argv[])
     }
 
 aufräumen:
+    if (dst_kmd_gesetzt(&kmd, "zeit"))
+    {
+        n64 ende_ns = bis_bs_zeit_ns(&bs);
+        fprintf(stdout, "Zeit: %.3f ms\n", bis_bs_zeit_differenz_ms(start_ns, ende_ns));
+    }
     bis_speicher_arena_zerstören(&fspeicher);
     bis_speicher_arena_zerstören(&pspeicher);
     return rückgabe_code;

@@ -51,7 +51,7 @@ SSS trennt syntaktische Rollen eindeutig — ohne mehrdeutige Mehrfachbelegung v
 
 ## Erstellen & Prüfen (C17 mit Clang)
 
-Das Projekt nutzt einen schnellen Unity-Build (`b/sss.c` für den Ersteller, `t/qs.c` für die Testsuite mit aktuell **174 Prüfungen**):
+Das Projekt nutzt einen schnellen Unity-Build (`b/sss.c` für den Ersteller, `t/qs.c` für die Testsuite mit aktuell **179 Prüfungen**):
 
 ### Windows (Clang / MSVC-SDK)
 ```bat
@@ -77,6 +77,7 @@ e/sss --modus sicher d/beispiel_sicherheit_umgebung_ea.sss  # Sicherheitsprofil 
 e/sss --ir d/beispiel_mehrfach_rueckgabe.sss  # Typisierte SSA-IR ausgeben
 e/sss --asb d/test_prog.sss                   # Abstrakten Syntaxbaum (ASB) ausgeben
 e/sss --check d/test_prog.sss                 # Nur prüfen (Lexer, Parser, Semantik, #!, IR-Verifier)
+e/sss --zeit d/beispiel_plattform_pfade.sss   # Ausführungszeit in Millisekunden ausgeben
 e/sss -s MeineRoutine datei.sss               # Alternative Startroutine wählen (Standard: Ausführen)
 e/sss --repl                                  # Interaktives REPL (:hilfe, :leeren, :ir, :ende)
 ```
@@ -399,6 +400,7 @@ Alle Kernfeatures lassen sich direkt mit dem Ersteller ausführen:
 | [`d/beispiel_mehrfach_rueckgabe.sss`](d/beispiel_mehrfach_rueckgabe.sss) | Mehrfach-Rückgabewerte, benamtes `ergo`, `*`, `final` & `oder_ergo` | `e/sss d/beispiel_mehrfach_rueckgabe.sss` |
 | [`d/beispiel_vertrag_impl_generiks.sss`](d/beispiel_vertrag_impl_generiks.sss) | `vertrag`, `impl`, Operator-Verträge, `*dyn`, Generics & Const-Generics | `e/sss d/beispiel_vertrag_impl_generiks.sss` |
 | [`d/beispiel_sicherheit_umgebung_ea.sss`](d/beispiel_sicherheit_umgebung_ea.sss) | `konst`, `[*]T`, `+%`, `#umgebung`, `schiebe_umgebung`, `Speicherwirt` & E/A | `e/sss d/beispiel_sicherheit_umgebung_ea.sss` |
+| [`d/beispiel_plattform_pfade.sss`](d/beispiel_plattform_pfade.sss) | Relative Pfadauflösung (`#lade`), UTF-8-Konsole & `--zeit`-Zeitmessung | `e/sss --zeit d/beispiel_plattform_pfade.sss` |
 
 ---
 
@@ -410,7 +412,7 @@ Alle Kernfeatures lassen sich direkt mit dem Ersteller ausführen:
 | `q/dst/` (**DST**) | Dienste wie die Kommandozeilen-Auswertung (`kmd`) |
 | `q/spf/` (**SPF**) | Lexer (`lexer.c`), Pratt-Parser (`syntax.c`), Modulsystem (`modul.c`), Semantik & Generics (`semantik.c`, `semantik_generik.c`, `datentyp.c`), Comptime `#!` (`comptime.c`), typisierte SSA-IR & Verifier (`ir.c`, `senker.c`), Backend-Schnittstelle (`backend.h`), Register-Bytecode-VM (`vm.c`) & REPL (`repl.c`) |
 | `b/sss.c` | Ausführbarer Einstiegspunkt (Unity-Build) |
-| `t/qs.c` | Vollständige Qualitätssicherung (174 Tests, Unity-Build) |
+| `t/qs.c` | Vollständige Qualitätssicherung (179 Tests, Unity-Build) |
 | `d/std/` | Standardbibliothek (`speicher.sss`, `ea.sss`) |
 
 ---

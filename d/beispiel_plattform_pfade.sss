@@ -1,0 +1,39 @@
+## Beispielprogramm: Plattformübergreifende Pfadauflösung (#lade), UTF-8-Konsole & Zeitmessung (--zeit)
+## Aufruf: e/sss --zeit d/beispiel_plattform_pfade.sss
+
+## Relative Pfadnormalisierung mit '.' und '..' ueber die OS-Abstraktion (bis_bs_pfad_auflösen)
+#lade "./std/../std/speicher.sss"
+
+SummeBerechnen || (n | g32) -> g32
+{
+    summe | g32 = 0.
+    i | g32 = 1.
+    solange i <= n
+    {
+        summe += i.
+        i += 1.
+    }
+    ergo summe.
+}
+
+Ausführen || () -> g32
+{
+    ## Comptime-Berechnung (#!) kombiniert mit relativer Modulauflösung & Speicherwirt
+    vorberechnet | g32 = #! SummeBerechnen(100).
+    annahme(vorberechnet == 5050).
+
+    puffer | [64]n8.
+    arena | ArenaWirt = ArenaWirt/Neu(puffer).
+    block; err |= AnfordernBytes(16; &arena).
+    weiche err
+    {
+        /KeinFehler => { annahme(block/länge == 16). }
+        sonst => { unerreichbar. }
+    }
+    annahme(arena/Belegt() == 16).
+    arena/Zurücksetzen().
+    annahme(arena/Belegt() == 0).
+
+    #ausgabe »Plattform-Beispiel (UTF-8: äöüß, Pfadauflösung & --zeit) erfolgreich!«
+    ergo 0.
+}

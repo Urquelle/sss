@@ -1,9 +1,24 @@
 #include "bis/bs.h"
 
+#include <errno.h>
+#include <fcntl.h>
+#include <limits.h>
+#include <stdint.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include <sys/mman.h>
+#include <sys/stat.h>
+#include <time.h>
 #include <unistd.h>
+
+#if defined(MAP_ANONYMOUS)
+#define BIS_POSIX_MAP_ANON MAP_ANONYMOUS
+#elif defined(MAP_ANON)
+#define BIS_POSIX_MAP_ANON MAP_ANON
+#endif
+
+#define BIS_POSIX_SPEICHER_KOPF_GRÖSSE 16
 
 BIS_BETRIEBSSYSTEM_SPEICHER_ANFORDERN(bis_betriebssystem_speicher_anfordern)
 {
@@ -12,16 +27,67 @@ BIS_BETRIEBSSYSTEM_SPEICHER_ANFORDERN(bis_betriebssystem_speicher_anfordern)
         return NULL;
     }
 
-    void* erg = calloc(1, (size_t)größe);
-    return erg;
+#if defined(BIS_POSIX_MAP_ANON)
+    n64 anforderung = (n64)größe;
+    if (anforderung > (n64)SIZE_MAX - BIS_POSIX_SPEICHER_KOPF_GRÖSSE)
+    {
+        return NULL;
+    }
+
+    size_t gesamt = (size_t)(anforderung + BIS_POSIX_SPEICHER_KOPF_GRÖSSE);
+    void* basis = mmap(
+        NULL,
+        gesamt,
+        PROT_READ | PROT_WRITE,
+        MAP_PRIVATE | BIS_POSIX_MAP_ANON,
+        -1,
+        0);
+    if (basis == MAP_FAILED)
+    {
+        return NULL;
+    }
+
+    size_t* kopf = (size_t*)basis;
+    *kopf = gesamt;
+    return (g8*)basis + BIS_POSIX_SPEICHER_KOPF_GRÖSSE;
+#else
+    return calloc(1, (size_t)größe);
+#endif
 }
 
 BIS_BETRIEBSSYSTEM_SPEICHER_FREIGEBEN(bis_betriebssystem_speicher_freigeben)
 {
-    if (zgr != NULL)
+    if (zgr == NULL)
     {
-        free(zgr);
+        return;
     }
+
+#if defined(BIS_POSIX_MAP_ANON)
+    void* basis = (g8*)zgr - BIS_POSIX_SPEICHER_KOPF_GRÖSSE;
+    size_t gesamt = *((size_t*)basis);
+    munmap(basis, gesamt);
+#else
+    free(zgr);
+#endif
+}
+
+static char*
+bis_posix_pfad_kopieren(BIS_text_t dateiname)
+{
+    if (dateiname.daten == NULL || dateiname.größe <= 0)
+    {
+        return NULL;
+    }
+
+    char* pfad = (char*)bis_betriebssystem_speicher_anfordern(dateiname.größe + 1);
+    if (pfad == NULL)
+    {
+        return NULL;
+    }
+
+    memcpy(pfad, dateiname.daten, (size_t)dateiname.größe);
+    pfad[dateiname.größe] = '\0';
+    return pfad;
 }
 
 BIS_BETRIEBSSYSTEM_DATEI_EINLESEN(bis_betriebssystem_datei_einlesen)
@@ -31,75 +97,244 @@ BIS_BETRIEBSSYSTEM_DATEI_EINLESEN(bis_betriebssystem_datei_einlesen)
         return false;
     }
 
-    char* pfad = (char*)bis_betriebssystem_speicher_anfordern(dateiname.größe + 1);
+    char* pfad = bis_posix_pfad_kopieren(dateiname);
     if (pfad == NULL)
     {
         return false;
     }
 
-    memcpy(pfad, dateiname.daten, (size_t)dateiname.größe);
-    pfad[dateiname.größe] = '\0';
-
-    FILE* datei = fopen(pfad, "rb");
+    int fd = open(pfad, O_RDONLY);
     bis_betriebssystem_speicher_freigeben(pfad);
 
-    if (datei == NULL)
+    if (fd < 0)
     {
         return false;
     }
 
-    if (fseek(datei, 0, SEEK_END) != 0)
+    struct stat st;
+    if (fstat(fd, &st) != 0 || S_ISDIR(st.st_mode) || st.st_size < 0)
     {
-        fclose(datei);
+        close(fd);
         return false;
     }
 
-    long größe = ftell(datei);
-    if (größe < 0)
-    {
-        fclose(datei);
-        return false;
-    }
-
-    if (fseek(datei, 0, SEEK_SET) != 0)
-    {
-        fclose(datei);
-        return false;
-    }
-
-    erg->größe = (g64)größe;
-
-    size_t inhalt_größe = (size_t)erg->größe;
-    char* inhalt = (char*)bis_betriebssystem_speicher_anfordern((g64)inhalt_größe + 1);
+    g64 datei_größe = (g64)st.st_size;
+    size_t inhalt_größe = (size_t)datei_größe;
+    char* inhalt = (char*)bis_betriebssystem_speicher_anfordern(datei_größe + 1);
     if (inhalt == NULL)
     {
-        fclose(datei);
+        close(fd);
         return false;
     }
 
     size_t gesamt_gelesen = 0;
     while (gesamt_gelesen < inhalt_größe)
     {
-        size_t gelesen = fread(inhalt + gesamt_gelesen, 1, inhalt_größe - gesamt_gelesen, datei);
-        if (gelesen == 0)
+        ssize_t gelesen = read(fd, inhalt + gesamt_gelesen, inhalt_größe - gesamt_gelesen);
+        if (gelesen < 0)
         {
+            if (errno == EINTR)
+            {
+                continue;
+            }
             bis_betriebssystem_speicher_freigeben(inhalt);
-            fclose(datei);
+            close(fd);
             return false;
         }
-        gesamt_gelesen += gelesen;
+        if (gelesen == 0)
+        {
+            break;
+        }
+        gesamt_gelesen += (size_t)gelesen;
     }
 
-    inhalt[inhalt_größe] = '\0';
-    fclose(datei);
+    close(fd);
+
+    inhalt[gesamt_gelesen] = '\0';
 
     erg->name = dateiname;
+    erg->größe = (g64)gesamt_gelesen;
     erg->inhalt.daten = inhalt;
-    erg->inhalt.größe = erg->größe;
+    erg->inhalt.größe = (g64)gesamt_gelesen;
     erg->inhalt.länge = bis_text_länge(erg->inhalt);
     erg->ist_besitzer = true;
 
     return true;
+}
+
+BIS_BETRIEBSSYSTEM_DATEI_SCHREIBEN(bis_betriebssystem_datei_schreiben)
+{
+    if (dateiname.daten == NULL || dateiname.größe <= 0 || inhalt.größe < 0)
+    {
+        return false;
+    }
+    if (inhalt.größe > 0 && inhalt.daten == NULL)
+    {
+        return false;
+    }
+
+    char* pfad = bis_posix_pfad_kopieren(dateiname);
+    if (pfad == NULL)
+    {
+        return false;
+    }
+
+    int fd = open(pfad, O_WRONLY | O_CREAT | O_TRUNC, 0644);
+    bis_betriebssystem_speicher_freigeben(pfad);
+
+    if (fd < 0)
+    {
+        return false;
+    }
+
+    size_t ziel_größe = (size_t)inhalt.größe;
+    size_t gesamt_geschrieben = 0;
+    while (gesamt_geschrieben < ziel_größe)
+    {
+        ssize_t geschrieben = write(
+            fd,
+            inhalt.daten + gesamt_geschrieben,
+            ziel_größe - gesamt_geschrieben);
+        if (geschrieben < 0)
+        {
+            if (errno == EINTR)
+            {
+                continue;
+            }
+            close(fd);
+            return false;
+        }
+        gesamt_geschrieben += (size_t)geschrieben;
+    }
+
+    if (close(fd) != 0)
+    {
+        return false;
+    }
+
+    return true;
+}
+
+BIS_BETRIEBSSYSTEM_DATEI_EXISTIERT(bis_betriebssystem_datei_existiert)
+{
+    char* pfad = bis_posix_pfad_kopieren(dateiname);
+    if (pfad == NULL)
+    {
+        return false;
+    }
+
+    struct stat st;
+    int rc = stat(pfad, &st);
+    bis_betriebssystem_speicher_freigeben(pfad);
+
+    if (rc != 0)
+    {
+        return false;
+    }
+
+    return !S_ISDIR(st.st_mode);
+}
+
+BIS_BETRIEBSSYSTEM_DATEI_LÖSCHEN(bis_betriebssystem_datei_löschen)
+{
+    char* pfad = bis_posix_pfad_kopieren(dateiname);
+    if (pfad == NULL)
+    {
+        return false;
+    }
+
+    int rc = unlink(pfad);
+    bis_betriebssystem_speicher_freigeben(pfad);
+
+    return rc == 0;
+}
+
+BIS_BETRIEBSSYSTEM_KONSOLE_INIT(bis_betriebssystem_konsole_init)
+{
+    // POSIX-Terminals arbeiten standardmaessig in UTF-8; keine Sonder-Init noetig.
+}
+
+BIS_BETRIEBSSYSTEM_KONSOLE_IST_TERMINAL(bis_betriebssystem_konsole_ist_terminal)
+{
+    if (kanal == BIS_KONSOLE_EINGABE)
+    {
+        return isatty(STDIN_FILENO) != 0;
+    }
+    if (kanal == BIS_KONSOLE_AUSGABE)
+    {
+        return isatty(STDOUT_FILENO) != 0;
+    }
+    if (kanal == BIS_KONSOLE_FEHLER)
+    {
+        return isatty(STDERR_FILENO) != 0;
+    }
+    return false;
+}
+
+BIS_BETRIEBSSYSTEM_KONSOLE_SCHREIBEN(bis_betriebssystem_konsole_schreiben)
+{
+    if (text.größe < 0 || (text.größe > 0 && text.daten == NULL))
+    {
+        return false;
+    }
+
+    FILE* ziel = NULL;
+    if (kanal == BIS_KONSOLE_AUSGABE)
+    {
+        ziel = stdout;
+    }
+    else if (kanal == BIS_KONSOLE_FEHLER)
+    {
+        ziel = stderr;
+    }
+    else
+    {
+        return false;
+    }
+
+    if (text.größe == 0)
+    {
+        return true;
+    }
+
+    size_t geschrieben = fwrite(text.daten, 1, (size_t)text.größe, ziel);
+    return geschrieben == (size_t)text.größe;
+}
+
+BIS_BETRIEBSSYSTEM_KONSOLE_ZEILE_LESEN(bis_betriebssystem_konsole_zeile_lesen)
+{
+    if (puffer == NULL || puffer_größe <= 1)
+    {
+        return false;
+    }
+
+    int max_zeichen = puffer_größe > 0x7FFFFFFF ? 0x7FFFFFFF : (int)puffer_größe;
+    if (fgets(puffer, max_zeichen, stdin) == NULL)
+    {
+        puffer[0] = '\0';
+        if (länge_erg != NULL)
+        {
+            *länge_erg = 0;
+        }
+        return false;
+    }
+
+    if (länge_erg != NULL)
+    {
+        *länge_erg = (g64)strlen(puffer);
+    }
+    return true;
+}
+
+BIS_BETRIEBSSYSTEM_ZEIT_NS(bis_betriebssystem_zeit_ns)
+{
+    struct timespec ts;
+    if (clock_gettime(CLOCK_MONOTONIC, &ts) != 0)
+    {
+        return 0;
+    }
+
+    return (n64)ts.tv_sec * 1000000000ULL + (n64)ts.tv_nsec;
 }
 
 w32
@@ -150,4 +385,15 @@ bis_bs_vollständiger_pfad(const char* dateiname, char* ziel, g64 ziel_größe)
     }
 
     return true;
+}
+
+w32
+bis_bs_arbeitsverzeichnis(char* ziel, g64 ziel_größe)
+{
+    if (ziel == NULL || ziel_größe <= 1)
+    {
+        return false;
+    }
+
+    return getcwd(ziel, (size_t)ziel_größe) != NULL;
 }

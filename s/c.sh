@@ -27,6 +27,7 @@ CCFLAGS=(
     -fexec-charset=utf-8
     -DSSS_SYNTAX_ANALYSE
     -D_XOPEN_SOURCE=700
+    -D_DEFAULT_SOURCE
     -std=c17
     -g
     "${SANFLAGS[@]}"

@@ -20,7 +20,8 @@ steps:
         d/beispiel_variante_weiche.sss \
         d/beispiel_mehrfach_rueckgabe.sss \
         d/beispiel_vertrag_impl_generiks.sss \
-        d/beispiel_sicherheit_umgebung_ea.sss; do
+        d/beispiel_sicherheit_umgebung_ea.sss \
+        d/beispiel_plattform_pfade.sss; do
         echo "=== $datei (Debug) ==="
         ./e/sss "$datei"
         echo "=== $datei (ReleaseSchnell) ==="
@@ -36,7 +37,8 @@ steps:
         d/beispiel_variante_weiche.sss \
         d/beispiel_mehrfach_rueckgabe.sss \
         d/beispiel_vertrag_impl_generiks.sss \
-        d/beispiel_sicherheit_umgebung_ea.sss; do
+        d/beispiel_sicherheit_umgebung_ea.sss \
+        d/beispiel_plattform_pfade.sss; do
         echo "=== ASan: $datei ==="
         ./e/sss "$datei"
       done

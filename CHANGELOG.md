@@ -7,8 +7,10 @@ Das Format orientiert sich an [Keep a Changelog](https://keepachangelog.com/de/1
 ## [Unreleased]
 
 ### Hinzugefügt
-- **Plattformübergreifende Erstellung (Windows & POSIX/Linux):**
-  - POSIX-Betriebssystemschicht (`q/bis/bs_posix.c`) und Shell-Build-Skript (`s/c.sh`) mit Clang C17 sowie ASan/UBSan-Unterstützung.
+- **Plattformübergreifende OS-Abstraktion (Windows & POSIX/Linux):**
+  - Vollständige Betriebssystem-Abstraktion in `q/bis/bs.h` / `q/bis/bs.c` mit Win32- (`q/bis/bs_win32.c`: `VirtualAlloc`/`VirtualFree`, UTF-8-`CreateFileW`/`GetFullPathNameW`/`GetCurrentDirectoryW`, `QueryPerformanceCounter`) und POSIX-Backend (`q/bis/bs_posix.c`: `mmap`/`munmap`, `open`/`fstat`/`read`/`write`/`unlink`, `realpath`/`getcwd`, `clock_gettime(CLOCK_MONOTONIC)`).
+  - Datei-Schreiben (`DateiSchreiben`), Datei-Existenz/Löschen, leakfreie Datei-Freigabe (`bis_bs_datei_freigeben`), einheitliche Pfad-Normalisierung und -Auflösung für `#lade`/`#import` & Diagnostik (`bis_bs_pfad_*`), gekapselte UTF-8-Konsole (`bis_bs_konsole_*` ohne plattformspezifische `#ifdef`s in `b/sss.c` und `t/qs.c`) sowie hochauflösende Zeitmessung (`bis_bs_zeit_ns`, CLI-Option `--zeit`).
+  - Shell-Build-Skript (`s/c.sh`) mit Clang C17 sowie ASan/UBSan-Unterstützung und Beispielprogramm `d/beispiel_plattform_pfade.sss`.
   - Strikte ISO-C17-Kompatibilität ohne Microsoft-Enum-Vorwärtsdeklarationen.
 - **CI/CD & Automatisierte Releases:**
   - GitHub-Actions-CI (`.github/workflows/ci.yml`) für Windows und Linux (Standard + ASan/UBSan + alle Beispielprogramme in `d/`).
@@ -38,4 +40,4 @@ Das Format orientiert sich an [Keep a Changelog](https://keepachangelog.com/de/1
 - **Ersteller-Fundament (BIS, DST, SPF):**
   - UTF-8-Lexer (inkl. Emojis/Unicode-Bezeichner, String-Interning), Pratt-Parser mit Fehler-Recovery, Modulsystem (`#import`/`#lade`, Diamant-Cache, Zyklenprüfung), Arena-Speicherstrategie mit ASan-Poisoning & Generation-Guard.
   - Typisierte SSA-IR mit Verifier, Erstellungszeit-Ausführung (`#!`) mit Fuel-Limit, Register-Bytecode-VM und interaktives REPL (`--repl`).
-  - 174 automatisierte Prüfungen in `t/qs.c` (grün unter Standard-Build und ASan/UBSan).
+  - 179 automatisierte Prüfungen in `t/qs.c` (grün unter Standard-Build und ASan/UBSan).
