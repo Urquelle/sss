@@ -1,0 +1,114 @@
+{
+  "$schema": "https://raw.githubusercontent.com/martinring/tmlanguage/master/tmlanguage.json",
+  "name": "SSS",
+  "scopeName": "source.sss",
+  "patterns": [
+    { "include": "#comments" },
+    { "include": "#strings" },
+    { "include": "#directives" },
+    { "include": "#keywords" },
+    { "include": "#types" },
+    { "include": "#constants" },
+    { "include": "#numbers" },
+    { "include": "#operators" }
+  ],
+  "repository": {
+    "comments": {
+      "patterns": [
+        {
+          "name": "comment.block.sss",
+          "begin": "##\\(",
+          "end": "##\\)"
+        },
+        {
+          "name": "comment.line.double-hash.sss",
+          "match": "##.*$"
+        }
+      ]
+    },
+    "strings": {
+      "patterns": [
+        {
+          "name": "string.quoted.guillemet.sss",
+          "begin": "»",
+          "end": "«",
+          "patterns": [
+            { "name": "constant.character.escape.sss", "match": "\\\\." }
+          ]
+        },
+        {
+          "name": "string.quoted.double.sss",
+          "begin": "\"",
+          "end": "\"",
+          "patterns": [
+            { "name": "constant.character.escape.sss", "match": "\\\\." }
+          ]
+        }
+      ]
+    },
+    "directives": {
+      "patterns": [
+        {
+          "name": "keyword.control.directive.sss",
+          "match": "#(?:import|lade|umgebung|ausgabe|marke|!)"
+        }
+      ]
+    },
+    "keywords": {
+      "patterns": [
+        {
+          "name": "keyword.control.sss",
+          "match": "(?<![\\p{L}\\p{N}_])(?:weiche|wenn|sonst|für|solange|ergo|oder_ergo|wert|raus|weiter|final|annahme|unerreichbar|schiebe_umgebung)(?![\\p{L}\\p{N}_])"
+        },
+        {
+          "name": "keyword.other.declaration.sss",
+          "match": "(?<![\\p{L}\\p{N}_])(?:schablone|variante|vertrag|impl|typ|wobei|als|konst|dyn|undefiniert|umgebung|ego|Ego)(?![\\p{L}\\p{N}_])"
+        }
+      ]
+    },
+    "types": {
+      "patterns": [
+        {
+          "name": "storage.type.sss",
+          "match": "(?<![\\p{L}\\p{N}_])(?:g8|g16|g32|g64|g128|n8|n16|n32|n64|n128|d32|d64|text|bool|einheit)(?![\\p{L}\\p{N}_])"
+        }
+      ]
+    },
+    "constants": {
+      "patterns": [
+        {
+          "name": "constant.language.sss",
+          "match": "(?<![\\p{L}\\p{N}_])(?:wahr|unwahr|nichts)(?![\\p{L}\\p{N}_])"
+        }
+      ]
+    },
+    "numbers": {
+      "patterns": [
+        {
+          "name": "constant.numeric.hex.sss",
+          "match": "\\b0x[0-9a-fA-F_]+\\b"
+        },
+        {
+          "name": "constant.numeric.binary.sss",
+          "match": "\\b0b[01_]+\\b"
+        },
+        {
+          "name": "constant.numeric.float.sss",
+          "match": "\\b[0-9][0-9_]*,[0-9][0-9_]*\\b"
+        },
+        {
+          "name": "constant.numeric.integer.sss",
+          "match": "\\b[0-9][0-9_]*\\b"
+        }
+      ]
+    },
+    "operators": {
+      "patterns": [
+        {
+          "name": "keyword.operator.sss",
+          "match": "(\\|\\||->|=>|\\.\\.=|\\.\\.|\\+%|-%|\\*%|==|!=|<=|>=|\\+=|-=|\\*=|:=|%=|∧|∨|¬|\\||=|:|/)"
+        }
+      ]
+    }
+  }
+}

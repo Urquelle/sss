@@ -433,3 +433,10 @@ Alle Kernfeatures lassen sich direkt mit dem Ersteller ausführen:
 - **GitHub Actions CI** ([`.github/workflows/ci.yml`](.github/workflows/ci.yml)): Baut und prüft bei jedem Push und Pull Request auf **Windows** (`s\c.bat`, `s\c.bat asan`) und **Linux** (`bash s/c.sh`, `bash s/c.sh asan`) inklusive Ausführung aller Beispielprogramme in den Modi `Debug` und `ReleaseSchnell`.
 - **Tangled Spindle CI & Releases** ([`.tangled/workflows/ci.yml`](.tangled/workflows/ci.yml), [`.tangled/workflows/release.yml`](.tangled/workflows/release.yml)): Führt Build, Testsuite (Standard & ASan/UBSan) sowie alle Beispielprogramme über `nixery` aus. Bei einem Push auf ein `v*`-Tag (oder manuellem Start) baut `release.yml` das Linux-Archiv inkl. `SHA256SUMS.txt` und hängt es per ATProto (`org.tangled.repo.artifact`, über die Spindle-Secrets `RELEASE_HANDLE` und `RELEASE_APP_PASSWORD`) automatisch an das Tag auf Tangled an.
 - **Automatisierte Tag-Releases** ([`.github/workflows/release.yml`](.github/workflows/release.yml)): Ein Push auf ein Versions-Tag (`v*`, z. B. `v0.1.0`, oder `x.y.z`) baut und testet Windows- und Linux-Artefakte (`sss-<tag>-windows-x64.zip`, `sss-<tag>-linux-x64.tar.gz` inkl. `std/`, `README.md`, `CHANGELOG.md` und `SHA256SUMS.txt`), extrahiert die zugehörigen Release-Notizen aus [`CHANGELOG.md`](CHANGELOG.md) (inkl. Vergleichslink zum vorherigen Tag) und veröffentlicht automatisch das GitHub Release. Bei jeder neuen Funktionalität wird ein neues Versions-Tag angelegt.
+
+---
+
+## Editor-Integration (LSP)
+
+- **VS Code** ([`editors/vscode-sss/`](editors/vscode-sss/)): Erweiterung `urquelle.sss-lsp` mit TextMate-Syntaxhervorhebung (`syntaxes/sss.tmLanguage.json`), Sprachkonfiguration (`language-configuration.json`) und Language-Client für `sss --lsp` (konfigurierbar über `sss.lsp.path` und `sss.lsp.threads`).
+- **Neovim 0.11+ / 0.12** (`lsp/sss.lua`): Native `vim.lsp.enable('sss')`-Konfiguration mit `cmd = { '<sss>', '--lsp' }`, `filetypes = { 'sss' }` und `root_markers = { '.jj', '.git', 'AGENTS.md' }`.

@@ -1,0 +1,74 @@
+{
+  "name": "sss-lsp",
+  "displayName": "SSS Language Support (LSP)",
+  "description": "Sprachunterstützung, Syntaxhervorhebung und Language-Server (sss --lsp) für SSS",
+  "version": "0.2.0",
+  "publisher": "urquelle",
+  "engines": {
+    "vscode": "^1.85.0"
+  },
+  "categories": [
+    "Programming Languages"
+  ],
+  "activationEvents": [
+    "onLanguage:sss"
+  ],
+  "main": "./extension.js",
+  "contributes": {
+    "languages": [
+      {
+        "id": "sss",
+        "aliases": [
+          "SSS",
+          "sss"
+        ],
+        "extensions": [
+          ".sss"
+        ],
+        "configuration": "./language-configuration.json"
+      }
+    ],
+    "grammars": [
+      {
+        "language": "sss",
+        "scopeName": "source.sss",
+        "path": "./syntaxes/sss.tmLanguage.json"
+      }
+    ],
+    "commands": [
+      {
+        "command": "sss.restartLsp",
+        "title": "SSS: Language-Server neu starten"
+      }
+    ],
+    "configuration": {
+      "title": "SSS Language-Server",
+      "properties": {
+        "sss.lsp.path": {
+          "type": "string",
+          "default": "",
+          "description": "Pfad zum SSS-Ersteller (sss / sss.exe). Leer lassen für automatische Suche im Workspace (e/sss.exe, e/sss), PATH oder C:/Entwicklung/c/sss/e/sss.exe."
+        },
+        "sss.lsp.threads": {
+          "type": "integer",
+          "default": 0,
+          "minimum": 0,
+          "description": "Anzahl Arbeiter-Fäden für --threads (0 = Standard des Servers)."
+        },
+        "sss.lsp.trace.server": {
+          "type": "string",
+          "enum": [
+            "off",
+            "messages",
+            "verbose"
+          ],
+          "default": "off",
+          "description": "Protokolliert die JSON-RPC-Kommunikation zwischen VS Code und dem SSS-Language-Server."
+        }
+      }
+    }
+  },
+  "dependencies": {
+    "vscode-languageclient": "^9.0.1"
+  }
+}
