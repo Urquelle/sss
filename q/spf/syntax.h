@@ -55,9 +55,9 @@ BIS_Feld(SYN_marke_t*) spf_syn_marken_einlesen(BIS_speicher_t* speicher, SPF_syn
 
 SPF_glied_t* spf_syn_glied(SPF_syntax_t* syntax, g32 versatz /* = 0 */);
 SPF_glied_t* spf_syn_weiter(SPF_syntax_t* syntax, g32 anzahl /* = 1 */);
-SPF_glied_t* spf_syn_erwarte(SPF_syntax_t* syntax, g32 art);
-w32 spf_syn_passt(SPF_syntax_t* syntax, g32 art);
-w32 spf_syn_ist(SPF_syntax_t* syntax, g32 art, g32 versatz /* = 0 */);
+SPF_glied_t* spf_syn_erwarte(SPF_syntax_t* syntax, SPF_glied_art_e art);
+w32 spf_syn_passt(SPF_syntax_t* syntax, SPF_glied_art_e art);
+w32 spf_syn_ist(SPF_syntax_t* syntax, SPF_glied_art_e art, g32 versatz /* = 0 */);
 w32 spf_syn_dateiende(SPF_syntax_t* syntax);
 w32 spf_syn_ist_deklarations_anfang(SPF_syntax_t* syntax);
 void spf_syn_synchronisieren(SPF_syntax_t* syntax);

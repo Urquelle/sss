@@ -3184,7 +3184,7 @@ spf_syn_spezifizierung_einlesen_kern(BIS_speicher_t* speicher, SPF_syntax_t* syn
 // }}}
 // hilfsfunktionen {{{
 SPF_glied_t*
-spf_syn_erwarte(SPF_syntax_t* syntax, g32 art)
+spf_syn_erwarte(SPF_syntax_t* syntax, SPF_glied_art_e art)
 {
     if (spf_syn_glied(syntax, 0)->art == art)
     {
@@ -3310,7 +3310,7 @@ spf_syn_synchronisieren(SPF_syntax_t* syntax)
 }
 
 w32
-spf_syn_ist(SPF_syntax_t* syntax, g32 art, g32 versatz)
+spf_syn_ist(SPF_syntax_t* syntax, SPF_glied_art_e art, g32 versatz)
 {
     w32 erg = spf_syn_glied(syntax, versatz)->art == art;
 
@@ -3327,7 +3327,7 @@ spf_syn_weiter(SPF_syntax_t* syntax, g32 anzahl)
 }
 
 w32
-spf_syn_passt(SPF_syntax_t* syntax, g32 art)
+spf_syn_passt(SPF_syntax_t* syntax, SPF_glied_art_e art)
 {
     if (spf_syn_glied(syntax, 0)->art == art)
     {
