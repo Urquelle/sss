@@ -1,6 +1,7 @@
 #include "spf/diagnostik.h"
 #include "spf/glied.h"
 #include "spf/quelle.h"
+#include "bis/bs.h"
 #include "bis/feld.h"
 
 #include <stdarg.h>
@@ -569,7 +570,7 @@ spf_diagnostik_datei_verknüpfung_ausgeben(char* dateiname, g32 versatz, FILE* a
     }
 
     char pfad[1024];
-    if (_fullpath(pfad, dateiname, sizeof(pfad)) == NULL)
+    if (!bis_bs_vollständiger_pfad(dateiname, pfad, (g64)sizeof(pfad)))
     {
         fprintf(ausgabe, "%s", dateiname);
         return;

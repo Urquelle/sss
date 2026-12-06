@@ -179,5 +179,14 @@ tabelle_prüfer_diagnostik_format_und_sortierung_prüfen(SPF_schöpfer_t* schöp
     TEST_ANNAHME(strstr(m0->fehler->text.daten, "foo") != NULL, "Formatierte Diagnose muss konkreten Bezeichner 'foo' enthalten");
     TEST_ANNAHME(strstr(m1->fehler->text.daten, "bar") != NULL, "Formatierte Diagnose muss konkreten Bezeichner 'bar' enthalten");
 
+    char vollpfad[1024];
+    TEST_ANNAHME(bis_bs_vollständiger_pfad("a.sss", vollpfad, (g64)sizeof(vollpfad)), "Vollständiger Pfad für relative Datei muss auflösbar sein");
+    TEST_ANNAHME(strstr(vollpfad, "a.sss") != NULL, "Aufgelöster Pfad muss Dateinamen enthalten");
+
+    char klein[2];
+    TEST_ANNAHME(!bis_bs_vollständiger_pfad("a.sss", klein, (g64)sizeof(klein)), "Zu kleiner Zielpuffer muss fehlschlagen");
+    TEST_ANNAHME(!bis_bs_vollständiger_pfad(NULL, vollpfad, (g64)sizeof(vollpfad)), "NULL-Dateiname muss fehlschlagen");
+    TEST_ANNAHME(!bis_bs_vollständiger_pfad("", vollpfad, (g64)sizeof(vollpfad)), "Leerer Dateiname muss fehlschlagen");
+
     return prüfung_ergebnis_erfolg();
 }

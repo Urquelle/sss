@@ -33,6 +33,7 @@ struct BIS_betriebssystem_t
 
 BIS_betriebssystem_t bis_bs();
 void bis_bs_datei_freigeben(BIS_betriebssystem_t* bs, BIS_datei_t* datei);
+w32 bis_bs_vollständiger_pfad(const char* dateiname, char* ziel, g64 ziel_größe);
 
 #endif
 

@@ -1,5 +1,6 @@
 #include "bis/bs.h"
 
+#include <stdlib.h>
 #include <windows.h>
 
 BIS_BETRIEBSSYSTEM_SPEICHER_ANFORDERN(bis_betriebssystem_speicher_anfordern)
@@ -105,6 +106,22 @@ BIS_BETRIEBSSYSTEM_DATEI_EINLESEN(bis_betriebssystem_datei_einlesen)
     erg->inhalt.größe = erg->größe;
     erg->inhalt.länge = bis_text_länge(erg->inhalt);
     erg->ist_besitzer = true;
+
+    return true;
+}
+
+w32
+bis_bs_vollständiger_pfad(const char* dateiname, char* ziel, g64 ziel_größe)
+{
+    if (dateiname == NULL || dateiname[0] == '\0' || ziel == NULL || ziel_größe <= 1)
+    {
+        return false;
+    }
+
+    if (_fullpath(ziel, dateiname, (size_t)ziel_größe) == NULL)
+    {
+        return false;
+    }
 
     return true;
 }

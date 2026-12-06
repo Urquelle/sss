@@ -1,6 +1,10 @@
 #ifndef __BSS_DEFINITIONEN_H__
 #define __BSS_DEFINITIONEN_H__
 
+#if !defined(_WIN32) && !defined(_XOPEN_SOURCE)
+#define _XOPEN_SOURCE 700
+#endif
+
 #include <stdint.h>
 #include <stdbool.h>
 #include <assert.h>

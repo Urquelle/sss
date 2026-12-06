@@ -3,6 +3,7 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include <unistd.h>
 
 BIS_BETRIEBSSYSTEM_SPEICHER_ANFORDERN(bis_betriebssystem_speicher_anfordern)
 {
@@ -97,6 +98,56 @@ BIS_BETRIEBSSYSTEM_DATEI_EINLESEN(bis_betriebssystem_datei_einlesen)
     erg->inhalt.größe = erg->größe;
     erg->inhalt.länge = bis_text_länge(erg->inhalt);
     erg->ist_besitzer = true;
+
+    return true;
+}
+
+w32
+bis_bs_vollständiger_pfad(const char* dateiname, char* ziel, g64 ziel_größe)
+{
+    if (dateiname == NULL || dateiname[0] == '\0' || ziel == NULL || ziel_größe <= 1)
+    {
+        return false;
+    }
+
+    char* aufgelöst = realpath(dateiname, NULL);
+    if (aufgelöst != NULL)
+    {
+        size_t länge = strlen(aufgelöst);
+        if (länge + 1 > (size_t)ziel_größe)
+        {
+            free(aufgelöst);
+            return false;
+        }
+        memcpy(ziel, aufgelöst, länge + 1);
+        free(aufgelöst);
+        return true;
+    }
+
+    if (dateiname[0] == '/')
+    {
+        size_t länge = strlen(dateiname);
+        if (länge + 1 > (size_t)ziel_größe)
+        {
+            return false;
+        }
+        memcpy(ziel, dateiname, länge + 1);
+        return true;
+    }
+
+    char arbeitsverzeichnis[1024];
+    if (getcwd(arbeitsverzeichnis, sizeof(arbeitsverzeichnis)) == NULL)
+    {
+        return false;
+    }
+
+    size_t av_länge = strlen(arbeitsverzeichnis);
+    const char* trenner = (av_länge > 0 && arbeitsverzeichnis[av_länge - 1] == '/') ? "" : "/";
+    int geschrieben = snprintf(ziel, (size_t)ziel_größe, "%s%s%s", arbeitsverzeichnis, trenner, dateiname);
+    if (geschrieben < 0 || (g64)geschrieben >= ziel_größe)
+    {
+        return false;
+    }
 
     return true;
 }
