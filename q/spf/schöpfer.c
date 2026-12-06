@@ -1,5 +1,11 @@
 #include "spf/schöpfer.h"
 
+#include "spf/lexer.h"
+#include "spf/syntax.h"
+
+#include <stdio.h>
+#include <string.h>
+
 SPF_schöpfer_t
 spf_schöpfer(BIS_speicher_t* pspeicher, BIS_speicher_t* fspeicher, BIS_betriebssystem_t bs)
 {
@@ -9,46 +15,113 @@ spf_schöpfer(BIS_speicher_t* pspeicher, BIS_speicher_t* fspeicher, BIS_betriebs
     SPF_modul_speicher_t* module = spf_modul_speicher_erstellen(pspeicher);
     spf_modul_speicher_init(pspeicher, module);
 
+    SPF_diagnostik_t* ereignis_diag = spf_diagnostik(pspeicher);
+
     SPF_schöpfer_t erg = {
         .pspeicher = pspeicher,
         .fspeicher = fspeicher,
         .bs = bs,
         .empfänger = {0},
+        .nächste_empfänger_id = 1,
+        .ereignis_diagnostik = ereignis_diag,
+        .abbruch_angefordert = 0,
         .intern = intern,
         .module = module,
+        .eingespeiste_quelltexte = {0},
+        .nächste_generiert_id = 1,
+        .einspeisung_runden = 0,
         .nächste_glied_id = 0,
         .nächste_knoten_id = 0,
     };
+    bis_sf_init(&erg.eingespeiste_quelltexte);
 
     return erg;
 }
 
-n32
-spf_ereignis_empfänger_abo(BIS_speicher_t* speicher, SPF_schöpfer_t* schöpfer, SPF_ereignis_empfänger_t* empfänger)
+void
+spf_schöpfer_abbruch_anfordern(SPF_schöpfer_t* schöpfer)
 {
-    if (schöpfer == NULL || empfänger == NULL)
+    if (schöpfer == NULL)
     {
-        return 0;
+        return;
     }
 
-    n32 erg = bis_kette_anzahl_elemente(schöpfer->empfänger);
-    bis_kette_element_hinzufügen(speicher, &schöpfer->empfänger, empfänger);
-    return erg;
+    __atomic_store_n(&schöpfer->abbruch_angefordert, 1, __ATOMIC_RELEASE);
 }
 
 w32
-spf_ereignis_empfänger_abmelden(SPF_schöpfer_t* schöpfer, n32 id)
+spf_schöpfer_ist_abgebrochen(const SPF_schöpfer_t* schöpfer)
 {
     if (schöpfer == NULL)
     {
         return false;
     }
 
+    return __atomic_load_n(&schöpfer->abbruch_angefordert, __ATOMIC_ACQUIRE) != 0;
+}
+
+void
+spf_schöpfer_abbruch_zurücksetzen(SPF_schöpfer_t* schöpfer)
+{
+    if (schöpfer == NULL)
+    {
+        return;
+    }
+
+    __atomic_store_n(&schöpfer->abbruch_angefordert, 0, __ATOMIC_RELEASE);
+}
+
+n32
+spf_ereignis_empfänger_abo(
+    BIS_speicher_t* speicher,
+    SPF_schöpfer_t* schöpfer,
+    SPF_ereignis_empfänger_t* empfänger)
+{
+    if (speicher == NULL || schöpfer == NULL || empfänger == NULL)
+    {
+        return 0;
+    }
+
+    // ADR 0004: NULL-Callback als Warnung diagnostizieren statt still zu ignorieren
+    if (empfänger->EreignisVerarbeiten == NULL)
+    {
+        if (schöpfer->ereignis_diagnostik != NULL)
+        {
+            spf_diagnostik_melden_warnung(
+                schöpfer->pspeicher,
+                schöpfer->ereignis_diagnostik,
+                spf_spanne(),
+                bis_text("Ereignis-Empfänger ohne Callback (NULL) wurde nicht registriert."),
+                SPF_FEHLER_KENNUNG_EREIGNIS_WARNUNG);
+        }
+        return 0;
+    }
+
+    n32 id = schöpfer->nächste_empfänger_id;
+    if (id == 0)
+    {
+        id = 1;
+    }
+    schöpfer->nächste_empfänger_id = id + 1;
+    empfänger->id = id;
+
+    bis_kette_element_hinzufügen(speicher, &schöpfer->empfänger, empfänger);
+    return id;
+}
+
+w32
+spf_ereignis_empfänger_abmelden(SPF_schöpfer_t* schöpfer, n32 id)
+{
+    if (schöpfer == NULL || id == 0)
+    {
+        return false;
+    }
+
     BIS_kette_eintrag_t* element = schöpfer->empfänger.stamm;
-    n32 index = 0;
     while (element != NULL)
     {
-        if (index == id)
+        SPF_ereignis_empfänger_t* empfänger = (SPF_ereignis_empfänger_t*)element->daten;
+        if (empfänger != NULL && empfänger->id == id)
         {
             if (element->vorgänger != NULL)
             {
@@ -75,96 +148,564 @@ spf_ereignis_empfänger_abmelden(SPF_schöpfer_t* schöpfer, n32 id)
             return true;
         }
         element = element->nachfolger;
-        index += 1;
     }
 
     return false;
 }
 
-void
-spf_schöpfer_lexen_begonnen(SPF_schöpfer_t* schöpfer, BIS_text_t quelle)
-{
-    if (schöpfer == NULL || schöpfer->empfänger.stamm == NULL)
-    {
-        return;
-    }
-    SPF_ereignis_t* ereignis = spf_ereignis_lex_analyse_begonnen(schöpfer->fspeicher, quelle);
-    spf_schöpfer_alle_benachrichtigen(schöpfer, ereignis);
-}
-
-void
-spf_schöpfer_lexen_beendet(SPF_schöpfer_t* schöpfer, BIS_text_t quelle)
-{
-    if (schöpfer == NULL || schöpfer->empfänger.stamm == NULL)
-    {
-        return;
-    }
-    SPF_ereignis_t* ereignis = spf_ereignis_lex_analyse_beendet(schöpfer->fspeicher, quelle);
-    spf_schöpfer_alle_benachrichtigen(schöpfer, ereignis);
-}
-
-void
-spf_schöpfer_syntax_analyse_begonnen(SPF_schöpfer_t* schöpfer, BIS_text_t quelle)
-{
-    if (schöpfer == NULL || schöpfer->empfänger.stamm == NULL)
-    {
-        return;
-    }
-    SPF_ereignis_t* ereignis = spf_ereignis_syntax_analyse_begonnen(schöpfer->fspeicher, quelle);
-    spf_schöpfer_alle_benachrichtigen(schöpfer, ereignis);
-}
-
-void
-spf_schöpfer_syntax_analyse_beendet(SPF_schöpfer_t* schöpfer, BIS_text_t quelle)
-{
-    if (schöpfer == NULL || schöpfer->empfänger.stamm == NULL)
-    {
-        return;
-    }
-    SPF_ereignis_t* ereignis = spf_ereignis_syntax_analyse_beendet(schöpfer->fspeicher, quelle);
-    spf_schöpfer_alle_benachrichtigen(schöpfer, ereignis);
-}
-
-void
-spf_schöpfer_glied_erstellt(SPF_schöpfer_t* schöpfer, BIS_text_t quelle, SPF_glied_t* glied)
-{
-    if (schöpfer == NULL || schöpfer->empfänger.stamm == NULL)
-    {
-        return;
-    }
-    SPF_ereignis_t* ereignis = spf_ereignis_glied_erstellt(schöpfer->fspeicher, quelle, glied);
-    spf_schöpfer_alle_benachrichtigen(schöpfer, ereignis);
-}
-
-void
-spf_schöpfer_syntax_knoten_erstellt(SPF_schöpfer_t* schöpfer, BIS_text_t quelle, SYN_knoten_t* knoten)
-{
-    if (schöpfer == NULL || schöpfer->empfänger.stamm == NULL)
-    {
-        return;
-    }
-    SPF_ereignis_t* ereignis = spf_ereignis_syntax_knoten_erstellt(schöpfer->fspeicher, quelle, knoten);
-    spf_schöpfer_alle_benachrichtigen(schöpfer, ereignis);
-}
-
-void
+SPF_ereignis_antwort_e
 spf_schöpfer_alle_benachrichtigen(SPF_schöpfer_t* schöpfer, SPF_ereignis_t* ereignis)
 {
     if (schöpfer == NULL || ereignis == NULL)
     {
-        return;
+        return SPF_EREIGNIS_ANTWORT_WEITER;
     }
 
     BIS_kette_eintrag_t* element = schöpfer->empfänger.stamm;
-
     while (element != NULL)
     {
-        SPF_ereignis_empfänger_t* empfänger = element->daten;
-        if (empfänger != NULL && empfänger->EreignisVerarbeiten != NULL)
+        // Nachfolger vor dem Aufruf merken, falls ein Hook sich selbst abmeldet
+        BIS_kette_eintrag_t* nächstes = element->nachfolger;
+        SPF_ereignis_empfänger_t* empfänger = (SPF_ereignis_empfänger_t*)element->daten;
+
+        if (empfänger != NULL)
         {
-            empfänger->EreignisVerarbeiten(schöpfer->pspeicher, ereignis);
+            if (empfänger->EreignisVerarbeiten == NULL)
+            {
+                if (schöpfer->ereignis_diagnostik != NULL)
+                {
+                    spf_diagnostik_melden_warnung(
+                        schöpfer->pspeicher,
+                        schöpfer->ereignis_diagnostik,
+                        spf_spanne(),
+                        bis_text("Ereignis-Empfänger besitzt keinen gültigen Callback (NULL)."),
+                        SPF_FEHLER_KENNUNG_EREIGNIS_WARNUNG);
+                }
+            }
+            else
+            {
+                SPF_ereignis_antwort_e antwort = empfänger->EreignisVerarbeiten(
+                    schöpfer->pspeicher,
+                    schöpfer,
+                    ereignis,
+                    empfänger->kontext);
+
+                if (antwort == SPF_EREIGNIS_ANTWORT_ABBRECHEN)
+                {
+                    spf_schöpfer_abbruch_anfordern(schöpfer);
+                    return SPF_EREIGNIS_ANTWORT_ABBRECHEN;
+                }
+                if (antwort == SPF_EREIGNIS_ANTWORT_VERBRAUCHT)
+                {
+                    return SPF_EREIGNIS_ANTWORT_VERBRAUCHT;
+                }
+            }
         }
 
-        element = element->nachfolger;
+        element = nächstes;
     }
+
+    return SPF_EREIGNIS_ANTWORT_WEITER;
+}
+
+SPF_ereignis_antwort_e
+spf_ereignis_puffer_ausliefern(SPF_schöpfer_t* schöpfer, SPF_ereignis_puffer_t* puffer)
+{
+    if (schöpfer == NULL || puffer == NULL)
+    {
+        return SPF_EREIGNIS_ANTWORT_WEITER;
+    }
+
+    n64 anzahl = bis_sf_anzahl(&puffer->ereignisse);
+    for (n64 i = 0; i < anzahl; ++i)
+    {
+        SPF_ereignis_t* ev = bis_sf_element(&puffer->ereignisse, i);
+        SPF_ereignis_antwort_e antwort = spf_schöpfer_alle_benachrichtigen(schöpfer, ev);
+        if (antwort == SPF_EREIGNIS_ANTWORT_ABBRECHEN || spf_schöpfer_ist_abgebrochen(schöpfer))
+        {
+            return SPF_EREIGNIS_ANTWORT_ABBRECHEN;
+        }
+    }
+
+    return SPF_EREIGNIS_ANTWORT_WEITER;
+}
+
+w32
+spf_schöpfer_quelltext_einspeisen(SPF_schöpfer_t* schöpfer, BIS_text_t name, BIS_text_t quelltext)
+{
+    if (schöpfer == NULL || schöpfer->pspeicher == NULL || quelltext.daten == NULL || quelltext.größe <= 0)
+    {
+        return false;
+    }
+
+    BIS_text_t end_name = name;
+    if (end_name.daten == NULL || end_name.größe <= 0)
+    {
+        char namenspuffer[64];
+        int geschrieben = snprintf(
+            namenspuffer,
+            sizeof(namenspuffer),
+            "<generiert:%d>",
+            (int)schöpfer->nächste_generiert_id);
+        schöpfer->nächste_generiert_id += 1;
+
+        char* name_kopie = (char*)schöpfer->pspeicher->Anfordern(schöpfer->pspeicher, (g64)geschrieben + 1);
+        if (name_kopie == NULL)
+        {
+            return false;
+        }
+        memcpy(name_kopie, namenspuffer, (size_t)geschrieben + 1);
+        end_name = bis_text(name_kopie);
+    }
+    else
+    {
+        char* name_kopie = (char*)schöpfer->pspeicher->Anfordern(schöpfer->pspeicher, (g64)end_name.größe + 1);
+        if (name_kopie == NULL)
+        {
+            return false;
+        }
+        memcpy(name_kopie, end_name.daten, (size_t)end_name.größe);
+        name_kopie[end_name.größe] = '\0';
+        end_name = bis_text(name_kopie);
+    }
+
+    char* quell_kopie = (char*)schöpfer->pspeicher->Anfordern(schöpfer->pspeicher, (g64)quelltext.größe + 1);
+    if (quell_kopie == NULL)
+    {
+        return false;
+    }
+    memcpy(quell_kopie, quelltext.daten, (size_t)quelltext.größe);
+    quell_kopie[quelltext.größe] = '\0';
+
+    BIS_text_t gespeicherter_text = {
+        .daten = quell_kopie,
+        .größe = quelltext.größe,
+        .länge = 0,
+    };
+    gespeicherter_text.länge = bis_text_länge(gespeicherter_text);
+
+    SPF_eingespeister_quelltext_t eintrag = {
+        .name = end_name,
+        .quelltext = gespeicherter_text,
+        .verarbeitet = false,
+    };
+
+    bis_sf_hinzufügen(schöpfer->pspeicher, &schöpfer->eingespeiste_quelltexte, eintrag);
+    return true;
+}
+
+w32
+spf_schöpfer_hat_offene_einspeisungen(const SPF_schöpfer_t* schöpfer)
+{
+    if (schöpfer == NULL)
+    {
+        return false;
+    }
+
+    n64 anzahl = bis_sf_anzahl(&schöpfer->eingespeiste_quelltexte);
+    for (n64 i = 0; i < anzahl; ++i)
+    {
+        const SPF_eingespeister_quelltext_t* e = bis_sf_element(&schöpfer->eingespeiste_quelltexte, i);
+        if (e != NULL && !e->verarbeitet)
+        {
+            return true;
+        }
+    }
+
+    return false;
+}
+
+w32
+spf_schöpfer_eingespeiste_quelltexte_verarbeiten(
+    SPF_schöpfer_t* schöpfer,
+    SYN_asb_t* ziel_asb,
+    SPF_diagnostik_t* diagnostik)
+{
+    if (schöpfer == NULL || ziel_asb == NULL)
+    {
+        return false;
+    }
+
+    while (spf_schöpfer_hat_offene_einspeisungen(schöpfer))
+    {
+        if (spf_schöpfer_ist_abgebrochen(schöpfer))
+        {
+            return false;
+        }
+
+        if (schöpfer->einspeisung_runden >= SPF_MAX_EINSPEISUNG_RUNDEN)
+        {
+            if (diagnostik != NULL)
+            {
+                SPF_fehler_t* f = spf_fehler(
+                    schöpfer->pspeicher,
+                    bis_text("Maximale Rundenanzahl (64) für dynamische Quelltext-Einspeisung überschritten."),
+                    SPF_FEHLER_KENNUNG_ZIRKULÄRE_ABHÄNGIGKEIT);
+                spf_diagnostik_melden_fehler(schöpfer->pspeicher, diagnostik, spf_spanne(), f);
+            }
+            return false;
+        }
+
+        schöpfer->einspeisung_runden += 1;
+        g32 runde = schöpfer->einspeisung_runden;
+
+        n64 aktueller_stand = bis_sf_anzahl(&schöpfer->eingespeiste_quelltexte);
+        for (n64 i = 0; i < aktueller_stand; ++i)
+        {
+            SPF_eingespeister_quelltext_t* eintrag = bis_sf_element(&schöpfer->eingespeiste_quelltexte, i);
+            if (eintrag == NULL || eintrag->verarbeitet)
+            {
+                continue;
+            }
+            eintrag->verarbeitet = true;
+
+            if (schöpfer->empfänger.stamm != NULL)
+            {
+                SPF_ereignis_t* ev = spf_ereignis_quelltext_eingespeist(
+                    schöpfer->fspeicher, eintrag->name, eintrag->quelltext, runde);
+                if (ev != NULL)
+                {
+                    ev->diagnostik = diagnostik;
+                    if (spf_schöpfer_alle_benachrichtigen(schöpfer, ev) == SPF_EREIGNIS_ANTWORT_ABBRECHEN)
+                    {
+                        return false;
+                    }
+                }
+            }
+
+            SPF_lexer_t* lexer = spf_lexer(schöpfer->pspeicher, eintrag->name, eintrag->quelltext);
+            BIS_Feld(SPF_glied_t*) glieder = spf_lexer_starten(schöpfer, lexer, 0);
+            if (diagnostik != NULL)
+            {
+                spf_diagnostik_übernehmen(schöpfer->pspeicher, diagnostik, &lexer->diagnostik);
+            }
+
+            if (spf_schöpfer_ist_abgebrochen(schöpfer))
+            {
+                return false;
+            }
+
+            SPF_syntax_t* syntax = spf_syntax(schöpfer, eintrag->name, glieder);
+            SYN_asb_t* zusatz_asb = spf_syn_starten(syntax, 0);
+            if (diagnostik != NULL)
+            {
+                spf_diagnostik_übernehmen(schöpfer->pspeicher, diagnostik, &syntax->diagnostik);
+            }
+
+            if (zusatz_asb != NULL)
+            {
+                g32 anz = bis_feld_anzahl(zusatz_asb->anweisungen);
+                for (g32 k = 0; k < anz; ++k)
+                {
+                    SYN_knoten_t* anw = (SYN_knoten_t*)bis_feld_zgr_element(zusatz_asb->anweisungen, k);
+                    if (anw != NULL)
+                    {
+                        bis_feld_zgr_hinzufügen(schöpfer->pspeicher, &ziel_asb->anweisungen, anw);
+                    }
+                }
+            }
+        }
+    }
+
+    return true;
+}
+
+SPF_ereignis_antwort_e
+spf_schöpfer_lexen_begonnen(SPF_schöpfer_t* schöpfer, BIS_text_t quelle)
+{
+    if (schöpfer == NULL || schöpfer->empfänger.stamm == NULL)
+    {
+        return SPF_EREIGNIS_ANTWORT_WEITER;
+    }
+    SPF_ereignis_t* ereignis = spf_ereignis_lex_analyse_begonnen(schöpfer->fspeicher, quelle);
+    return spf_schöpfer_alle_benachrichtigen(schöpfer, ereignis);
+}
+
+SPF_ereignis_antwort_e
+spf_schöpfer_lexen_beendet(SPF_schöpfer_t* schöpfer, BIS_text_t quelle)
+{
+    if (schöpfer == NULL || schöpfer->empfänger.stamm == NULL)
+    {
+        return SPF_EREIGNIS_ANTWORT_WEITER;
+    }
+    SPF_ereignis_t* ereignis = spf_ereignis_lex_analyse_beendet(schöpfer->fspeicher, quelle);
+    return spf_schöpfer_alle_benachrichtigen(schöpfer, ereignis);
+}
+
+SPF_ereignis_antwort_e
+spf_schöpfer_glied_erstellt(SPF_schöpfer_t* schöpfer, BIS_text_t quelle, SPF_glied_t* glied)
+{
+    if (schöpfer == NULL || schöpfer->empfänger.stamm == NULL)
+    {
+        return SPF_EREIGNIS_ANTWORT_WEITER;
+    }
+    SPF_ereignis_t* ereignis = spf_ereignis_glied_erstellt(schöpfer->fspeicher, quelle, glied);
+    return spf_schöpfer_alle_benachrichtigen(schöpfer, ereignis);
+}
+
+SPF_ereignis_antwort_e
+spf_schöpfer_syntax_analyse_begonnen(SPF_schöpfer_t* schöpfer, BIS_text_t quelle)
+{
+    if (schöpfer == NULL || schöpfer->empfänger.stamm == NULL)
+    {
+        return SPF_EREIGNIS_ANTWORT_WEITER;
+    }
+    SPF_ereignis_t* ereignis = spf_ereignis_syntax_analyse_begonnen(schöpfer->fspeicher, quelle);
+    return spf_schöpfer_alle_benachrichtigen(schöpfer, ereignis);
+}
+
+SPF_ereignis_antwort_e
+spf_schöpfer_syntax_analyse_beendet(
+    SPF_schöpfer_t* schöpfer,
+    BIS_text_t quelle,
+    SYN_asb_t* asb,
+    SPF_diagnostik_t* diagnostik)
+{
+    if (schöpfer == NULL || schöpfer->empfänger.stamm == NULL)
+    {
+        return SPF_EREIGNIS_ANTWORT_WEITER;
+    }
+    SPF_ereignis_t* ereignis = spf_ereignis_syntax_analyse_beendet(schöpfer->fspeicher, quelle, asb);
+    if (ereignis != NULL)
+    {
+        ereignis->diagnostik = diagnostik;
+    }
+    return spf_schöpfer_alle_benachrichtigen(schöpfer, ereignis);
+}
+
+SPF_ereignis_antwort_e
+spf_schöpfer_syntax_knoten_erstellt(SPF_schöpfer_t* schöpfer, BIS_text_t quelle, SYN_knoten_t* knoten)
+{
+    if (schöpfer == NULL || schöpfer->empfänger.stamm == NULL)
+    {
+        return SPF_EREIGNIS_ANTWORT_WEITER;
+    }
+    SPF_ereignis_t* ereignis = spf_ereignis_syntax_knoten_erstellt(schöpfer->fspeicher, quelle, knoten);
+    return spf_schöpfer_alle_benachrichtigen(schöpfer, ereignis);
+}
+
+SPF_ereignis_antwort_e
+spf_schöpfer_semantik_begonnen(
+    SPF_schöpfer_t* schöpfer,
+    BIS_text_t quelle,
+    struct SEM_t* semantik,
+    SYN_asb_t* asb,
+    SPF_diagnostik_t* diagnostik)
+{
+    if (schöpfer == NULL || schöpfer->empfänger.stamm == NULL)
+    {
+        return SPF_EREIGNIS_ANTWORT_WEITER;
+    }
+    SPF_ereignis_t* ereignis = spf_ereignis_semantik_analyse_begonnen(schöpfer->fspeicher, quelle, semantik, asb);
+    if (ereignis != NULL)
+    {
+        ereignis->diagnostik = diagnostik;
+    }
+    return spf_schöpfer_alle_benachrichtigen(schöpfer, ereignis);
+}
+
+SPF_ereignis_antwort_e
+spf_schöpfer_semantik_beendet(
+    SPF_schöpfer_t* schöpfer,
+    BIS_text_t quelle,
+    struct SEM_t* semantik,
+    SYN_asb_t* asb,
+    SPF_diagnostik_t* diagnostik)
+{
+    if (schöpfer == NULL || schöpfer->empfänger.stamm == NULL)
+    {
+        return SPF_EREIGNIS_ANTWORT_WEITER;
+    }
+    SPF_ereignis_t* ereignis = spf_ereignis_semantik_analyse_beendet(schöpfer->fspeicher, quelle, semantik, asb);
+    if (ereignis != NULL)
+    {
+        ereignis->diagnostik = diagnostik;
+    }
+    return spf_schöpfer_alle_benachrichtigen(schöpfer, ereignis);
+}
+
+SPF_ereignis_antwort_e
+spf_schöpfer_comptime_begonnen(
+    SPF_schöpfer_t* schöpfer,
+    BIS_text_t quelle,
+    SYN_asb_t* asb,
+    struct SEM_t* semantik,
+    SPF_diagnostik_t* diagnostik)
+{
+    if (schöpfer == NULL || schöpfer->empfänger.stamm == NULL)
+    {
+        return SPF_EREIGNIS_ANTWORT_WEITER;
+    }
+    SPF_ereignis_t* ereignis = spf_ereignis_comptime_begonnen(schöpfer->fspeicher, quelle, asb, semantik);
+    if (ereignis != NULL)
+    {
+        ereignis->diagnostik = diagnostik;
+    }
+    return spf_schöpfer_alle_benachrichtigen(schöpfer, ereignis);
+}
+
+SPF_ereignis_antwort_e
+spf_schöpfer_comptime_beendet(
+    SPF_schöpfer_t* schöpfer,
+    BIS_text_t quelle,
+    SYN_asb_t* asb,
+    struct SEM_t* semantik,
+    w32 erfolgreich,
+    SPF_diagnostik_t* diagnostik)
+{
+    if (schöpfer == NULL || schöpfer->empfänger.stamm == NULL)
+    {
+        return SPF_EREIGNIS_ANTWORT_WEITER;
+    }
+    SPF_ereignis_t* ereignis = spf_ereignis_comptime_beendet(schöpfer->fspeicher, quelle, asb, semantik, erfolgreich);
+    if (ereignis != NULL)
+    {
+        ereignis->diagnostik = diagnostik;
+    }
+    return spf_schöpfer_alle_benachrichtigen(schöpfer, ereignis);
+}
+
+SPF_ereignis_antwort_e
+spf_schöpfer_ir_generierung_begonnen(
+    SPF_schöpfer_t* schöpfer,
+    BIS_text_t quelle,
+    struct SPF_ir_modul_t* modul,
+    SPF_diagnostik_t* diagnostik)
+{
+    if (schöpfer == NULL || schöpfer->empfänger.stamm == NULL)
+    {
+        return SPF_EREIGNIS_ANTWORT_WEITER;
+    }
+    SPF_ereignis_t* ereignis = spf_ereignis_ir_generierung_begonnen(schöpfer->fspeicher, quelle, modul);
+    if (ereignis != NULL)
+    {
+        ereignis->diagnostik = diagnostik;
+    }
+    return spf_schöpfer_alle_benachrichtigen(schöpfer, ereignis);
+}
+
+SPF_ereignis_antwort_e
+spf_schöpfer_ir_generierung_beendet(
+    SPF_schöpfer_t* schöpfer,
+    BIS_text_t quelle,
+    struct SPF_ir_modul_t* modul,
+    SPF_diagnostik_t* diagnostik)
+{
+    if (schöpfer == NULL || schöpfer->empfänger.stamm == NULL)
+    {
+        return SPF_EREIGNIS_ANTWORT_WEITER;
+    }
+    SPF_ereignis_t* ereignis = spf_ereignis_ir_generierung_beendet(schöpfer->fspeicher, quelle, modul);
+    if (ereignis != NULL)
+    {
+        ereignis->diagnostik = diagnostik;
+    }
+    return spf_schöpfer_alle_benachrichtigen(schöpfer, ereignis);
+}
+
+SPF_ereignis_antwort_e
+spf_schöpfer_ir_optimierung_begonnen(
+    SPF_schöpfer_t* schöpfer,
+    BIS_text_t quelle,
+    struct SPF_ir_modul_t* modul,
+    BIS_text_t pass_name,
+    SPF_diagnostik_t* diagnostik)
+{
+    if (schöpfer == NULL || schöpfer->empfänger.stamm == NULL)
+    {
+        return SPF_EREIGNIS_ANTWORT_WEITER;
+    }
+    SPF_ereignis_t* ereignis = spf_ereignis_ir_optimierung_begonnen(schöpfer->fspeicher, quelle, modul, pass_name);
+    if (ereignis != NULL)
+    {
+        ereignis->diagnostik = diagnostik;
+    }
+    return spf_schöpfer_alle_benachrichtigen(schöpfer, ereignis);
+}
+
+SPF_ereignis_antwort_e
+spf_schöpfer_ir_optimierung_beendet(
+    SPF_schöpfer_t* schöpfer,
+    BIS_text_t quelle,
+    struct SPF_ir_modul_t* modul,
+    BIS_text_t pass_name,
+    SPF_diagnostik_t* diagnostik)
+{
+    if (schöpfer == NULL || schöpfer->empfänger.stamm == NULL)
+    {
+        return SPF_EREIGNIS_ANTWORT_WEITER;
+    }
+    SPF_ereignis_t* ereignis = spf_ereignis_ir_optimierung_beendet(schöpfer->fspeicher, quelle, modul, pass_name);
+    if (ereignis != NULL)
+    {
+        ereignis->diagnostik = diagnostik;
+    }
+    return spf_schöpfer_alle_benachrichtigen(schöpfer, ereignis);
+}
+
+SPF_ereignis_antwort_e
+spf_schöpfer_ausführung_begonnen(
+    SPF_schöpfer_t* schöpfer,
+    BIS_text_t quelle,
+    BIS_text_t routine_name)
+{
+    if (schöpfer == NULL || schöpfer->empfänger.stamm == NULL)
+    {
+        return SPF_EREIGNIS_ANTWORT_WEITER;
+    }
+    SPF_ereignis_t* ereignis = spf_ereignis_ausführung_begonnen(schöpfer->fspeicher, quelle, routine_name);
+    return spf_schöpfer_alle_benachrichtigen(schöpfer, ereignis);
+}
+
+SPF_ereignis_antwort_e
+spf_schöpfer_ausführung_beendet(
+    SPF_schöpfer_t* schöpfer,
+    BIS_text_t quelle,
+    BIS_text_t routine_name,
+    w32 erfolgreich,
+    g64 rückgabe_ganz)
+{
+    if (schöpfer == NULL || schöpfer->empfänger.stamm == NULL)
+    {
+        return SPF_EREIGNIS_ANTWORT_WEITER;
+    }
+    SPF_ereignis_t* ereignis = spf_ereignis_ausführung_beendet(
+        schöpfer->fspeicher, quelle, routine_name, erfolgreich, rückgabe_ganz);
+    return spf_schöpfer_alle_benachrichtigen(schöpfer, ereignis);
+}
+
+SPF_ereignis_antwort_e
+spf_schöpfer_diagnose_melden(
+    SPF_schöpfer_t* schöpfer,
+    SPF_diagnostik_t* diagnostik,
+    SPF_meldung_t* meldung)
+{
+    if (meldung == NULL)
+    {
+        return SPF_EREIGNIS_ANTWORT_WEITER;
+    }
+
+    if (schöpfer != NULL && schöpfer->empfänger.stamm != NULL)
+    {
+        BIS_text_t quelle = meldung->spanne.von.quelldatei.daten != NULL
+            ? meldung->spanne.von.quelldatei
+            : bis_text("");
+        SPF_ereignis_t* ev = spf_ereignis_diagnose_gemeldet(schöpfer->fspeicher, quelle, meldung);
+        if (ev != NULL)
+        {
+            ev->diagnostik = diagnostik;
+            SPF_ereignis_antwort_e antwort = spf_schöpfer_alle_benachrichtigen(schöpfer, ev);
+            if (antwort == SPF_EREIGNIS_ANTWORT_VERBRAUCHT || antwort == SPF_EREIGNIS_ANTWORT_ABBRECHEN)
+            {
+                return antwort;
+            }
+        }
+    }
+
+    if (schöpfer != NULL && diagnostik != NULL)
+    {
+        spf_diagnostik_melden(schöpfer->pspeicher, diagnostik, meldung);
+    }
+
+    return SPF_EREIGNIS_ANTWORT_WEITER;
 }

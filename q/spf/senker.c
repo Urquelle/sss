@@ -3920,6 +3920,13 @@ spf_senker_ausführen(SPF_senker_t* senker)
         return NULL;
     }
 
+    if (spf_schöpfer_ir_generierung_begonnen(
+            senker->schöpfer, senker->asb->dateiname, senker->modul, senker->diagnostik) == SPF_EREIGNIS_ANTWORT_ABBRECHEN ||
+        spf_schöpfer_ist_abgebrochen(senker->schöpfer))
+    {
+        return NULL;
+    }
+
     // Pass 1: Alle Routinen & Globale registrieren (importierte Module + Haupt-ASB)
     if (senker->schöpfer != NULL && senker->schöpfer->module != NULL)
     {
@@ -4035,6 +4042,9 @@ spf_senker_ausführen(SPF_senker_t* senker)
             senker_emit_rückgabe(senker, SPF_IR_WERT_UNGÜLTIG);
         }
     }
+
+    spf_schöpfer_ir_generierung_beendet(
+        senker->schöpfer, senker->asb->dateiname, senker->modul, senker->diagnostik);
 
     return senker->modul;
 }

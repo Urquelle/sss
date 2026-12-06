@@ -91,6 +91,42 @@ spf_diagnostik_hat_meldungen(SPF_diagnostik_t diagnostik)
 }
 
 w32
+spf_diagnostik_hat_fehler(SPF_diagnostik_t diagnostik)
+{
+    g32 anzahl = bis_feld_anzahl(diagnostik.meldungen);
+    for (g32 i = 0; i < anzahl; ++i)
+    {
+        SPF_meldung_t* m = bis_feld_zgr_element(diagnostik.meldungen, i);
+        if (m != NULL && m->fehler != NULL && m->fehler->schwere == SPF_DIAGNOSTIK_SCHWERE_FEHLER)
+        {
+            return true;
+        }
+    }
+    return false;
+}
+
+void
+spf_diagnostik_melden_warnung(
+    BIS_speicher_t* speicher,
+    SPF_diagnostik_t* diagnostik,
+    SPF_spanne_t spanne,
+    BIS_text_t nachricht,
+    g32 kennung)
+{
+    if (speicher == NULL || diagnostik == NULL)
+    {
+        return;
+    }
+
+    SPF_fehler_t* warnung = spf_fehler_mit_schwere(
+        speicher,
+        nachricht,
+        kennung,
+        SPF_DIAGNOSTIK_SCHWERE_WARNUNG);
+    spf_diagnostik_melden_fehler(speicher, diagnostik, spanne, warnung);
+}
+
+w32
 spf_diagnostik_hat_meldung(SPF_diagnostik_t diagnostik, g32 kennung)
 {
     if (!spf_diagnostik_hat_meldungen(diagnostik))

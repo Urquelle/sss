@@ -1,14 +1,26 @@
 #ifndef __SSS_SCHÖPFER_H__
 #define __SSS_SCHÖPFER_H__
 
-#include "bis/speicher.h"
 #include "bis/bs.h"
-#include "bis/kette.h"
 #include "bis/intern.h"
+#include "bis/kette.h"
+#include "bis/segment_feld.h"
+#include "bis/speicher.h"
+#include "spf/diagnostik.h"
 #include "spf/ereignis.h"
 #include "spf/modul.h"
 
-typedef struct SPF_schöpfer_t SPF_schöpfer_t;
+#define SPF_MAX_EINSPEISUNG_RUNDEN 64
+
+typedef struct SPF_eingespeister_quelltext_t SPF_eingespeister_quelltext_t;
+typedef struct SPF_schöpfer_t                SPF_schöpfer_t;
+
+struct SPF_eingespeister_quelltext_t
+{
+    BIS_text_t name;
+    BIS_text_t quelltext;
+    w32 verarbeitet;
+};
 
 struct SPF_schöpfer_t
 {
@@ -16,24 +28,62 @@ struct SPF_schöpfer_t
     BIS_speicher_t* fspeicher; // INFO: flüchtig
     BIS_betriebssystem_t bs;
     BIS_kette_t empfänger;
+    n32 nächste_empfänger_id;
+    SPF_diagnostik_t* ereignis_diagnostik;
+    volatile g32 abbruch_angefordert;
     BIS_intern_t* intern;
     SPF_modul_speicher_t* module;
+    BIS_SegmentFeld(SPF_eingespeister_quelltext_t) eingespeiste_quelltexte;
+    g32 nächste_generiert_id;
+    g32 einspeisung_runden;
     g64 nächste_glied_id;
     g64 nächste_knoten_id;
 };
 
 SPF_schöpfer_t spf_schöpfer(BIS_speicher_t* pspeicher, BIS_speicher_t* fspeicher, BIS_betriebssystem_t bs);
 
+// Abonnement & Abbruchsteuerung
 n32 spf_ereignis_empfänger_abo(BIS_speicher_t* speicher, SPF_schöpfer_t* schöpfer, SPF_ereignis_empfänger_t* empfänger);
 w32 spf_ereignis_empfänger_abmelden(SPF_schöpfer_t* schöpfer, n32 id);
-void spf_schöpfer_alle_benachrichtigen(SPF_schöpfer_t* schöpfer, SPF_ereignis_t* ereignis);
+SPF_ereignis_antwort_e spf_schöpfer_alle_benachrichtigen(SPF_schöpfer_t* schöpfer, SPF_ereignis_t* ereignis);
+SPF_ereignis_antwort_e spf_ereignis_puffer_ausliefern(SPF_schöpfer_t* schöpfer, SPF_ereignis_puffer_t* puffer);
 
-void spf_schöpfer_lexen_begonnen(SPF_schöpfer_t* schöpfer, BIS_text_t quelle);
-void spf_schöpfer_lexen_beendet(SPF_schöpfer_t* schöpfer, BIS_text_t quelle);
-void spf_schöpfer_syntax_analyse_begonnen(SPF_schöpfer_t* schöpfer, BIS_text_t quelle);
-void spf_schöpfer_syntax_analyse_beendet(SPF_schöpfer_t* schöpfer, BIS_text_t quelle);
-void spf_schöpfer_glied_erstellt(SPF_schöpfer_t* schöpfer, BIS_text_t quelle, SPF_glied_t* glied);
-void spf_schöpfer_syntax_knoten_erstellt(SPF_schöpfer_t* schöpfer, BIS_text_t quelle, SYN_knoten_t* knoten);
+void spf_schöpfer_abbruch_anfordern(SPF_schöpfer_t* schöpfer);
+w32 spf_schöpfer_ist_abgebrochen(const SPF_schöpfer_t* schöpfer);
+void spf_schöpfer_abbruch_zurücksetzen(SPF_schöpfer_t* schöpfer);
+
+// Jai-artige dynamische Quelltext-Einspeisung
+w32 spf_schöpfer_quelltext_einspeisen(SPF_schöpfer_t* schöpfer, BIS_text_t name, BIS_text_t quelltext);
+w32 spf_schöpfer_hat_offene_einspeisungen(const SPF_schöpfer_t* schöpfer);
+w32 spf_schöpfer_eingespeiste_quelltexte_verarbeiten(
+    SPF_schöpfer_t* schöpfer,
+    SYN_asb_t* ziel_asb,
+    SPF_diagnostik_t* diagnostik);
+
+// Phasen-Ereignisse
+SPF_ereignis_antwort_e spf_schöpfer_lexen_begonnen(SPF_schöpfer_t* schöpfer, BIS_text_t quelle);
+SPF_ereignis_antwort_e spf_schöpfer_lexen_beendet(SPF_schöpfer_t* schöpfer, BIS_text_t quelle);
+SPF_ereignis_antwort_e spf_schöpfer_glied_erstellt(SPF_schöpfer_t* schöpfer, BIS_text_t quelle, SPF_glied_t* glied);
+
+SPF_ereignis_antwort_e spf_schöpfer_syntax_analyse_begonnen(SPF_schöpfer_t* schöpfer, BIS_text_t quelle);
+SPF_ereignis_antwort_e spf_schöpfer_syntax_analyse_beendet(SPF_schöpfer_t* schöpfer, BIS_text_t quelle, SYN_asb_t* asb, SPF_diagnostik_t* diagnostik);
+SPF_ereignis_antwort_e spf_schöpfer_syntax_knoten_erstellt(SPF_schöpfer_t* schöpfer, BIS_text_t quelle, SYN_knoten_t* knoten);
+
+SPF_ereignis_antwort_e spf_schöpfer_semantik_begonnen(SPF_schöpfer_t* schöpfer, BIS_text_t quelle, struct SEM_t* semantik, SYN_asb_t* asb, SPF_diagnostik_t* diagnostik);
+SPF_ereignis_antwort_e spf_schöpfer_semantik_beendet(SPF_schöpfer_t* schöpfer, BIS_text_t quelle, struct SEM_t* semantik, SYN_asb_t* asb, SPF_diagnostik_t* diagnostik);
+
+SPF_ereignis_antwort_e spf_schöpfer_comptime_begonnen(SPF_schöpfer_t* schöpfer, BIS_text_t quelle, SYN_asb_t* asb, struct SEM_t* semantik, SPF_diagnostik_t* diagnostik);
+SPF_ereignis_antwort_e spf_schöpfer_comptime_beendet(SPF_schöpfer_t* schöpfer, BIS_text_t quelle, SYN_asb_t* asb, struct SEM_t* semantik, w32 erfolgreich, SPF_diagnostik_t* diagnostik);
+
+SPF_ereignis_antwort_e spf_schöpfer_ir_generierung_begonnen(SPF_schöpfer_t* schöpfer, BIS_text_t quelle, struct SPF_ir_modul_t* modul, SPF_diagnostik_t* diagnostik);
+SPF_ereignis_antwort_e spf_schöpfer_ir_generierung_beendet(SPF_schöpfer_t* schöpfer, BIS_text_t quelle, struct SPF_ir_modul_t* modul, SPF_diagnostik_t* diagnostik);
+
+SPF_ereignis_antwort_e spf_schöpfer_ir_optimierung_begonnen(SPF_schöpfer_t* schöpfer, BIS_text_t quelle, struct SPF_ir_modul_t* modul, BIS_text_t pass_name, SPF_diagnostik_t* diagnostik);
+SPF_ereignis_antwort_e spf_schöpfer_ir_optimierung_beendet(SPF_schöpfer_t* schöpfer, BIS_text_t quelle, struct SPF_ir_modul_t* modul, BIS_text_t pass_name, SPF_diagnostik_t* diagnostik);
+
+SPF_ereignis_antwort_e spf_schöpfer_ausführung_begonnen(SPF_schöpfer_t* schöpfer, BIS_text_t quelle, BIS_text_t routine_name);
+SPF_ereignis_antwort_e spf_schöpfer_ausführung_beendet(SPF_schöpfer_t* schöpfer, BIS_text_t quelle, BIS_text_t routine_name, w32 erfolgreich, g64 rückgabe_ganz);
+
+SPF_ereignis_antwort_e spf_schöpfer_diagnose_melden(SPF_schöpfer_t* schöpfer, SPF_diagnostik_t* diagnostik, SPF_meldung_t* meldung);
 
 #endif
-

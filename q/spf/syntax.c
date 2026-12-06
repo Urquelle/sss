@@ -680,13 +680,17 @@ spf_syn_starten(SPF_syntax_t* syntax, g32 index)
     erg->dateiname = syntax->quelle;
     erg->anweisungen = bis_feld_zgr(schöpfer->pspeicher, sizeof(SYN_knoten_t));
     syntax->glied_index = index >= 0 ? index : 0;
-    spf_schöpfer_syntax_analyse_begonnen(schöpfer, syntax->quelle);
+    if (spf_schöpfer_syntax_analyse_begonnen(schöpfer, syntax->quelle) == SPF_EREIGNIS_ANTWORT_ABBRECHEN ||
+        spf_schöpfer_ist_abgebrochen(schöpfer))
+    {
+        return erg;
+    }
 
     w32 wurzel_lade_gepusht = spf_modul_wurzel_lade_beginnen(schöpfer, syntax->quelle);
 
     for (;;)
     {
-        if (spf_syn_dateiende(syntax))
+        if (spf_syn_dateiende(syntax) || spf_schöpfer_ist_abgebrochen(schöpfer))
         {
             break;
         }
@@ -758,7 +762,14 @@ spf_syn_starten(SPF_syntax_t* syntax, g32 index)
         spf_modul_lade_beenden(schöpfer);
     }
 
-    spf_schöpfer_syntax_analyse_beendet(schöpfer, syntax->quelle);
+    spf_schöpfer_syntax_analyse_beendet(schöpfer, syntax->quelle, erg, &syntax->diagnostik);
+
+    // Falls Hooks waehrend Syntaxanalyse neuen Quelltext eingespeist haben (wie Jai add_build_string)
+    if (wurzel_lade_gepusht && !spf_schöpfer_ist_abgebrochen(schöpfer) &&
+        spf_schöpfer_hat_offene_einspeisungen(schöpfer))
+    {
+        spf_schöpfer_eingespeiste_quelltexte_verarbeiten(schöpfer, erg, &syntax->diagnostik);
+    }
 
     return erg;
 }

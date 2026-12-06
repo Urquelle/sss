@@ -1,0 +1,19 @@
+## Beispielprogramm: Vollständige Pipeline-Ereignisse (--ereignisse)
+## Aufruf: e/sss --ereignisse --zeit d/beispiel_ereignisse_pipeline.sss
+
+Quadrat || (n | g32) -> g32
+{
+    ergo n * n.
+}
+
+Ausführen || () -> g32
+{
+    ## Durchlaeuft alle Pipeline-Phasen: Lexer -> Syntax -> Semantik -> Comptime (#!) -> IR -> VM
+    vorberechnet | g32 = #! Quadrat(6).
+    laufzeit | g32 = Quadrat(2) + 2.
+    summe | g32 = vorberechnet + laufzeit.
+    annahme(summe == 42).
+
+    #ausgabe »Pipeline-Ereignis-Beispiel erfolgreich (42)!«
+    ergo 0.
+}

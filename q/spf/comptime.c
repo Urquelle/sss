@@ -218,6 +218,14 @@ spf_comptime_ausführen(
         return false;
     }
 
+    SPF_diagnostik_t* diag = semantik != NULL ? semantik->diagnostik : spf_diagnostik(speicher);
+
+    if (spf_schöpfer_comptime_begonnen(schöpfer, asb->dateiname, asb, semantik, diag) == SPF_EREIGNIS_ANTWORT_ABBRECHEN ||
+        spf_schöpfer_ist_abgebrochen(schöpfer))
+    {
+        return false;
+    }
+
     SPF_comptime_liste_t arbeitsliste = {0};
     bis_sf_init(&arbeitsliste);
     comptime_feld_sammeln(speicher, asb->anweisungen, &arbeitsliste);
@@ -225,6 +233,7 @@ spf_comptime_ausführen(
     n64 anzahl = bis_sf_anzahl(&arbeitsliste);
     if (anzahl == 0)
     {
+        spf_schöpfer_comptime_beendet(schöpfer, asb->dateiname, asb, semantik, true, diag);
         return true;
     }
 
@@ -236,7 +245,6 @@ spf_comptime_ausführen(
         .ausgabe_puffer = optionen.ausgabe_puffer,
     };
 
-    SPF_diagnostik_t* diag = semantik != NULL ? semantik->diagnostik : spf_diagnostik(speicher);
     w32 alles_ok = true;
 
     for (n64 i = 0; i < anzahl; ++i)
@@ -316,5 +324,6 @@ spf_comptime_ausführen(
         }
     }
 
+    spf_schöpfer_comptime_beendet(schöpfer, asb->dateiname, asb, semantik, alles_ok, diag);
     return alles_ok;
 }

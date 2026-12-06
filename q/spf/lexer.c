@@ -70,13 +70,31 @@ spf_lexer_starten(SPF_schöpfer_t* schöpfer, SPF_lexer_t* lexer, g32 position)
         lexer->intern = schöpfer->intern;
     }
 
-    spf_schöpfer_lexen_begonnen(schöpfer, lexer->quelle);
+    if (spf_schöpfer_lexen_begonnen(schöpfer, lexer->quelle) == SPF_EREIGNIS_ANTWORT_ABBRECHEN ||
+        spf_schöpfer_ist_abgebrochen(schöpfer))
+    {
+        return erg;
+    }
 
     for (;;)
     {
+        if (spf_schöpfer_ist_abgebrochen(schöpfer))
+        {
+            break;
+        }
         spf_lexer_leerzeichen_einlesen(lexer);
         SPF_zeichen_t z = spf_lexer_nächstes_zeichen(lexer, 0);
-        if (!spf_lexer_glied_einlesen(schöpfer->pspeicher, lexer, &erg, z))
+        g32 vorher = bis_feld_anzahl(erg);
+        w32 weiter = spf_lexer_glied_einlesen(schöpfer->pspeicher, lexer, &erg, z);
+        if (schöpfer->empfänger.stamm != NULL && bis_feld_anzahl(erg) > vorher)
+        {
+            SPF_glied_t* g = bis_feld_zgr_element(erg, bis_feld_anzahl(erg) - 1);
+            if (spf_schöpfer_glied_erstellt(schöpfer, lexer->quelle, g) == SPF_EREIGNIS_ANTWORT_ABBRECHEN)
+            {
+                break;
+            }
+        }
+        if (!weiter)
         {
             break;
         }

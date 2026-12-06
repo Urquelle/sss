@@ -51,7 +51,7 @@ SSS trennt syntaktische Rollen eindeutig — ohne mehrdeutige Mehrfachbelegung v
 
 ## Erstellen & Prüfen (C17 mit Clang)
 
-Das Projekt nutzt einen schnellen Unity-Build (`b/sss.c` für den Ersteller, `t/qs.c` für die Testsuite mit aktuell **182 Prüfungen**, strikt `-Wall -Wextra -Werror` ohne `-Wno-*`-Ausnahmen):
+Das Projekt nutzt einen schnellen Unity-Build (`b/sss.c` für den Ersteller, `t/qs.c` für die Testsuite mit aktuell **187 Prüfungen**, strikt `-Wall -Wextra -Werror` ohne `-Wno-*`-Ausnahmen):
 
 ### Windows (Clang / MSVC-SDK)
 ```bat
@@ -78,6 +78,7 @@ e/sss --modus sicher d/beispiel_sicherheit_umgebung_ea.sss  # Sicherheitsprofil 
 e/sss --ir d/beispiel_mehrfach_rueckgabe.sss  # Typisierte SSA-IR ausgeben
 e/sss --asb d/test_prog.sss                   # Abstrakten Syntaxbaum (ASB) ausgeben
 e/sss --check d/test_prog.sss                 # Nur prüfen (Lexer, Parser, Semantik, #!, IR-Verifier)
+e/sss --ereignisse d/beispiel_ereignisse_pipeline.sss # Pipeline-Ereignisse mit Zeitstempel protokollieren
 e/sss --zeit d/beispiel_plattform_pfade.sss   # Ausführungszeit in Millisekunden ausgeben
 e/sss -s MeineRoutine datei.sss               # Alternative Startroutine wählen (Standard: Ausführen)
 e/sss --repl                                  # Interaktives REPL (:hilfe, :leeren, :ir, :ende)
@@ -403,6 +404,7 @@ Alle Kernfeatures lassen sich direkt mit dem Ersteller ausführen:
 | [`d/beispiel_sicherheit_umgebung_ea.sss`](d/beispiel_sicherheit_umgebung_ea.sss) | `konst`, `[*]T`, `+%`, `#umgebung`, `schiebe_umgebung`, `Speicherwirt` & E/A | `e/sss d/beispiel_sicherheit_umgebung_ea.sss` |
 | [`d/beispiel_plattform_pfade.sss`](d/beispiel_plattform_pfade.sss) | Relative Pfadauflösung (`#lade`), UTF-8-Konsole & `--zeit`-Zeitmessung | `e/sss --zeit d/beispiel_plattform_pfade.sss` |
 | [`d/beispiel_robustheit_verschachtelung.sss`](d/beispiel_robustheit_verschachtelung.sss) | Tiefe Verschachtelung, `variante`/`weiche` & Fuzz-Regression | `e/sss d/beispiel_robustheit_verschachtelung.sss` |
+| [`d/beispiel_ereignisse_pipeline.sss`](d/beispiel_ereignisse_pipeline.sss) | Vollständige Pipeline-Ereignisse (`--ereignisse`) & `#!`-Comptime | `e/sss --ereignisse --zeit d/beispiel_ereignisse_pipeline.sss` |
 
 ---
 
@@ -414,7 +416,7 @@ Alle Kernfeatures lassen sich direkt mit dem Ersteller ausführen:
 | `q/dst/` (**DST**) | Dienste wie die Kommandozeilen-Auswertung (`kmd`) |
 | `q/spf/` (**SPF**) | Lexer (`lexer.c`), Pratt-Parser (`syntax.c`), Modulsystem (`modul.c`), Semantik & Generics (`semantik.c`, `semantik_generik.c`, `datentyp.c`), Comptime `#!` (`comptime.c`), typisierte SSA-IR & Verifier (`ir.c`, `senker.c`), Backend-Schnittstelle (`backend.h`), Register-Bytecode-VM (`vm.c`) & REPL (`repl.c`) |
 | `b/sss.c` | Ausführbarer Einstiegspunkt (Unity-Build) |
-| `t/qs.c` | Vollständige Qualitätssicherung (182 Tests inkl. Fuzz-Corpus-Replay & 500 Mutationen, Unity-Build) |
+| `t/qs.c` | Vollständige Qualitätssicherung (187 Tests inkl. Hook-/Ereignis-System, Fuzz-Corpus-Replay & 500 Mutationen, Unity-Build) |
 | `t/fuzz/` | LibFuzzer-Harness (`fuzz_pipeline.c`) & Seed-/Regression-Corpus (`t/fuzz/corpus/`) |
 | `d/std/` | Standardbibliothek (`speicher.sss`, `ea.sss`) |
 

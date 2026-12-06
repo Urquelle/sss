@@ -48,6 +48,7 @@ sss_hilfe_ausgeben(void)
         "      --ir              Typisierte SSA-IR ausgeben\n"
         "      --asb             Abstrakten Syntaxbaum (ASB) ausgeben\n"
         "      --check           Nur pruefen (Lexer, Parser, Semantik, Comptime, IR-Verifier)\n"
+        "      --ereignisse      Pipeline-Ereignisse mit Zeitstempel protokollieren\n"
         "      --zeit            Ausfuehrungszeit in Millisekunden ausgeben\n"
         "  -h, --hilfe           Diese Hilfe anzeigen\n");
 }
@@ -69,6 +70,61 @@ sss_diagnosen_ausgeben(SPF_diagnostik_t* diag, FILE* ausgabe)
     }
 }
 
+static const char*
+sss_ereignis_art_name(n32 art)
+{
+    switch (art)
+    {
+        case SPF_EREIGNIS_ART_LEX_ANALYSE_BEGONNEN:      return "LEX_BEGONNEN";
+        case SPF_EREIGNIS_ART_LEX_ANALYSE_BEENDET:       return "LEX_BEENDET";
+        case SPF_EREIGNIS_ART_SYNTAX_ANALYSE_BEGONNEN:   return "SYNTAX_BEGONNEN";
+        case SPF_EREIGNIS_ART_SYNTAX_ANALYSE_BEENDET:    return "SYNTAX_BEENDET";
+        case SPF_EREIGNIS_ART_SEMANTIK_ANALYSE_BEGONNEN: return "SEMANTIK_BEGONNEN";
+        case SPF_EREIGNIS_ART_SEMANTIK_ANALYSE_BEENDET:  return "SEMANTIK_BEENDET";
+        case SPF_EREIGNIS_ART_COMPTIME_BEGONNEN:         return "COMPTIME_BEGONNEN";
+        case SPF_EREIGNIS_ART_COMPTIME_BEENDET:          return "COMPTIME_BEENDET";
+        case SPF_EREIGNIS_ART_IR_GENERIERUNG_BEGONNEN:   return "IR_BEGONNEN";
+        case SPF_EREIGNIS_ART_IR_GENERIERUNG_BEENDET:    return "IR_BEENDET";
+        case SPF_EREIGNIS_ART_IR_OPTIMIERUNG_BEGONNEN:   return "OPT_BEGONNEN";
+        case SPF_EREIGNIS_ART_IR_OPTIMIERUNG_BEENDET:    return "OPT_BEENDET";
+        case SPF_EREIGNIS_ART_AUSFÜHRUNG_BEGONNEN:       return "AUSFUEHRUNG_BEGONNEN";
+        case SPF_EREIGNIS_ART_AUSFÜHRUNG_BEENDET:        return "AUSFUEHRUNG_BEENDET";
+        case SPF_EREIGNIS_ART_DIAGNOSE_GEMELDET:         return "DIAGNOSE";
+        case SPF_EREIGNIS_ART_QUELLTEXT_EINGESPEIST:     return "QUELLTEXT_EINGESPEIST";
+        default:                                         return NULL;
+    }
+}
+
+static SPF_ereignis_antwort_e
+sss_cli_ereignis_protokoll(
+    BIS_speicher_t* speicher,
+    SPF_schöpfer_t* schöpfer,
+    SPF_ereignis_t* ereignis,
+    void* kontext)
+{
+    (void)speicher;
+    (void)schöpfer;
+    if (ereignis == NULL || kontext == NULL)
+    {
+        return SPF_EREIGNIS_ANTWORT_WEITER;
+    }
+
+    const char* name = sss_ereignis_art_name(ereignis->art);
+    if (name == NULL)
+    {
+        return SPF_EREIGNIS_ANTWORT_WEITER;
+    }
+
+    n64 start_ns = *(const n64*)kontext;
+    d64 delta_ms = bis_bs_zeit_differenz_ms(start_ns, ereignis->zeitstempel_ns);
+    fprintf(stdout, "[Ereignis +%7.3f ms] %-20s (%.*s)\n",
+        delta_ms,
+        name,
+        (int)ereignis->quelle.größe,
+        ereignis->quelle.daten != NULL ? ereignis->quelle.daten : "");
+    return SPF_EREIGNIS_ANTWORT_WEITER;
+}
+
 int
 main(int argc, char* argv[])
 {
@@ -88,6 +144,7 @@ main(int argc, char* argv[])
     dst_kmd_marke(&kmd, "ir");
     dst_kmd_marke(&kmd, "asb");
     dst_kmd_marke(&kmd, "check");
+    dst_kmd_marke(&kmd, "ereignisse");
     dst_kmd_marke(&kmd, "zeit");
     dst_kmd_marke(&kmd, "h");
     dst_kmd_marke(&kmd, "hilfe");
@@ -96,6 +153,16 @@ main(int argc, char* argv[])
     dst_kmd_param(&kmd, "modus", "debug");
 
     dst_kmd_einlesen(&kmd, argc, argv);
+
+    SPF_ereignis_empfänger_t cli_ev_emp = {
+        .name = bis_text("cli_protokoll"),
+        .EreignisVerarbeiten = sss_cli_ereignis_protokoll,
+        .kontext = &start_ns,
+    };
+    if (dst_kmd_gesetzt(&kmd, "ereignisse"))
+    {
+        spf_ereignis_empfänger_abo(&pspeicher, &schöpfer, &cli_ev_emp);
+    }
 
     if (dst_kmd_gesetzt(&kmd, "h") || dst_kmd_gesetzt(&kmd, "hilfe"))
     {
@@ -261,6 +328,12 @@ main(int argc, char* argv[])
         }
 
         fprintf(stdout, "\n--- Ausführung ---\n");
+        if (spf_schöpfer_ausführung_begonnen(&schöpfer, dateiname, bis_text(start_name)) == SPF_EREIGNIS_ANTWORT_ABBRECHEN ||
+            spf_schöpfer_ist_abgebrochen(&schöpfer))
+        {
+            rückgabe_code = 1;
+            goto aufräumen;
+        }
         SPF_backend_optionen_t vm_opt = {
             .max_schritte = 0,
             .speicher_größe = 0,
@@ -268,6 +341,7 @@ main(int argc, char* argv[])
             .ausgabe_puffer = NULL,
         };
         SPF_backend_ergebnis_t erg = backend.Ausführen(schöpfer.pspeicher, artefakt, bis_text(start_name), vm_opt);
+        spf_schöpfer_ausführung_beendet(&schöpfer, dateiname, bis_text(start_name), erg.erfolgreich, erg.rückgabe_ganz);
         if (!erg.erfolgreich)
         {
             fprintf(stderr, "Laufzeitfehler: %.*s\n",

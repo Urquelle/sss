@@ -7,6 +7,10 @@ Das Format orientiert sich an [Keep a Changelog](https://keepachangelog.com/de/1
 ## [Unreleased]
 
 ### Hinzugefügt
+- **Aktives Hook-/Ereignis-System & Dynamische Quelltext-Einspeisung (`sss-3yu.1`, ADR 0004):**
+  - Vollständige Pipeline-Abdeckung in `q/spf/ereignis.{h,c}` und `q/spf/schöpfer.{h,c}`: Lexer, Syntax (inkl. `SYN_asb_t*`), Semantik (`SEM_t*`), Comptime (`#!`), IR-Generierung & IR-Optimierung (`SPF_ir_modul_t*`), Ausführung, Diagnosen (`DIAGNOSE_GEMELDET`) und Quelltext-Einspeisung (`QUELLTEXT_EINGESPEIST`) mit hochauflösenden Nanosekunden-Zeitstempeln.
+  - Aktives Hook-Modell mit `void* kontext`, stabilen Abo-IDs, echtem Abmelden, Warnungs-Diagnose (`SPF_FEHLER_KENNUNG_EREIGNIS_WARNUNG`) bei `NULL`-Callback, Rückgabewerten (`WEITER`/`VERBRAUCHT`/`ABBRECHEN`) sowie atomarem Abbruch-Flag für LSP-Cancellation.
+  - Jai-artige dynamische Quelltext-Einspeisung (`spf_schöpfer_quelltext_einspeisen` / Fixpunkt-Schleife bis max. 64 Runden in die globale Zone), Thread-lokaler Ereignis-Puffer (`SPF_ereignis_puffer_t`) für deterministische Haupt-Thread-Auslieferung, CLI-Option `--ereignisse` sowie Beispielprogramm `d/beispiel_ereignisse_pipeline.sss`.
 - **Härtung, Strenge Warnungsfreiheit & LibFuzzer (`sss-3yu.6`):**
   - Alle 7 `-Wno-*`-Ausnahmen in `s/c.bat` und `s/c.sh` entfernt: Ersteller, Testsuite und Fuzz-Harness bauen komplett sauber unter `-Wall -Wextra -Werror` (ISO C17).
   - Rekursionstiefen-Schutz in Parser (`SPF_SYNTAX_MAX_TIEFE`) und Semantik (`SEM_MAX_TIEFE`), kompaktere Parser-Stackframes, iteratives Entpacken verschachtelter Klammern in Semantik & Senker sowie Fix einer AST-Union-Typverwechslung bei unvollständigem `variante`-Schlüsselwort (per Fuzzing + ASan-Poisoning aufgedeckt).
@@ -44,4 +48,4 @@ Das Format orientiert sich an [Keep a Changelog](https://keepachangelog.com/de/1
 - **Ersteller-Fundament (BIS, DST, SPF):**
   - UTF-8-Lexer (inkl. Emojis/Unicode-Bezeichner, String-Interning), Pratt-Parser mit Fehler-Recovery, Modulsystem (`#import`/`#lade`, Diamant-Cache, Zyklenprüfung), Arena-Speicherstrategie mit ASan-Poisoning & Generation-Guard.
   - Typisierte SSA-IR mit Verifier, Erstellungszeit-Ausführung (`#!`) mit Fuel-Limit, Register-Bytecode-VM und interaktives REPL (`--repl`).
-  - 182 automatisierte Prüfungen in `t/qs.c` (grün unter Standard-Build und ASan/UBSan).
+  - 187 automatisierte Prüfungen in `t/qs.c` (grün unter Standard-Build und ASan/UBSan).

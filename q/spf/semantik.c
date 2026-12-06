@@ -522,6 +522,27 @@ sem_init(
 void
 sem_starten(SPF_schöpfer_t* schöpfer, SEM_t* semantik, w32 mit_hauptmethode)
 {
+    BIS_text_t quelle = (semantik != NULL && semantik->asb != NULL)
+        ? semantik->asb->dateiname
+        : bis_text("");
+
+    if (spf_schöpfer_semantik_begonnen(schöpfer, quelle, semantik, semantik != NULL ? semantik->asb : NULL,
+            semantik != NULL ? semantik->diagnostik : NULL) == SPF_EREIGNIS_ANTWORT_ABBRECHEN ||
+        spf_schöpfer_ist_abgebrochen(schöpfer))
+    {
+        return;
+    }
+
+    // Eingespeiste Quelltexte (z. B. durch Hooks in SEMANTIK_ANALYSE_BEGONNEN) in globale Zone uebernehmen
+    if (semantik != NULL && semantik->asb != NULL && spf_schöpfer_hat_offene_einspeisungen(schöpfer))
+    {
+        spf_schöpfer_eingespeiste_quelltexte_verarbeiten(schöpfer, semantik->asb, semantik->diagnostik);
+        if (spf_schöpfer_ist_abgebrochen(schöpfer))
+        {
+            return;
+        }
+    }
+
     // Pass 1: Importe
     sem_importe_registrieren(schöpfer, semantik);
     // Pass 2: Alle Top-Level-Deklarationen registrieren
@@ -545,6 +566,7 @@ sem_starten(SPF_schöpfer_t* schöpfer, SEM_t* semantik, w32 mit_hauptmethode)
         {
             spf_diagnostik_melden_fehler_hauptmethode_fehlt(
                 schöpfer->pspeicher, semantik->diagnostik, bis_text(SSS_HAUPTMETHODE));
+            spf_schöpfer_semantik_beendet(schöpfer, quelle, semantik, semantik->asb, semantik->diagnostik);
             return;
         }
 
@@ -554,6 +576,8 @@ sem_starten(SPF_schöpfer_t* schöpfer, SEM_t* semantik, w32 mit_hauptmethode)
     {
         sem_globale_anweisungen_analysieren(schöpfer->pspeicher, semantik);
     }
+
+    spf_schöpfer_semantik_beendet(schöpfer, quelle, semantik, semantik->asb, semantik->diagnostik);
 }
 
 static void

@@ -804,18 +804,19 @@ syntax_prüfer_routine_spezifizierung_prüfen(SPF_schöpfer_t* schöpfer, Syntax
     return prüfung_ergebnis_erfolg();
 }
 
-static g32 qs_ereignis_zähler = 0;
-
-static void
-qs_ereignis_test_cb(BIS_speicher_t* speicher, SPF_ereignis_t* ereignis)
+static SPF_ereignis_antwort_e
+qs_ereignis_test_cb(BIS_speicher_t* speicher, SPF_schöpfer_t* schöpfer, SPF_ereignis_t* ereignis, void* kontext)
 {
     (void)speicher;
-    if (ereignis != NULL &&
+    (void)schöpfer;
+    g32* zähler = (g32*)kontext;
+    if (zähler != NULL && ereignis != NULL &&
         (ereignis->art == SPF_EREIGNIS_ART_SYNTAX_ANALYSE_BEGONNEN ||
          ereignis->art == SPF_EREIGNIS_ART_SYNTAX_ANALYSE_BEENDET))
     {
-        qs_ereignis_zähler += 1;
+        *zähler += 1;
     }
+    return SPF_EREIGNIS_ANTWORT_WEITER;
 }
 
 Prüfung_Ergebnis
@@ -891,8 +892,12 @@ syntax_prüfer_fehler_erholung_und_ereignisse_prüfen(SPF_schöpfer_t* schöpfer
     SPF_lexer_t* lexer = spf_lexer(schöpfer->pspeicher, bis_text("err.sss"), eingabe);
     BIS_Feld(SPF_glied_t*) glieder = spf_lexer_starten(schöpfer, lexer, 0);
 
-    qs_ereignis_zähler = 0;
-    SPF_ereignis_empfänger_t emp = { .EreignisVerarbeiten = qs_ereignis_test_cb };
+    g32 zähler = 0;
+    SPF_ereignis_empfänger_t emp = {
+        .name = bis_text("syntax_test"),
+        .EreignisVerarbeiten = qs_ereignis_test_cb,
+        .kontext = &zähler,
+    };
     n32 abo_id = spf_ereignis_empfänger_abo(schöpfer->pspeicher, schöpfer, &emp);
 
     SPF_syntax_t* syntax = spf_syntax(schöpfer, bis_text("err.sss"), glieder);
@@ -901,13 +906,13 @@ syntax_prüfer_fehler_erholung_und_ereignisse_prüfen(SPF_schöpfer_t* schöpfer
     TEST_ANNAHME_IST_NICHT_NULL(asb, "ASB darf bei Fehler-Recovery nicht NULL sein");
     TEST_ANNAHME(spf_diagnostik_hat_meldungen(syntax->diagnostik), "Ungueltige Tokens muessen Diagnose erzeugen");
     TEST_ANNAHME_GL_G32(1, bis_feld_anzahl(asb->anweisungen), "Deklaration nach Synchronisationspunkt muss geparst werden");
-    TEST_ANNAHME_GL_G32(2, qs_ereignis_zähler, "Syntax-Events (Begonnen + Beendet) muessen zugestellt worden sein");
+    TEST_ANNAHME_GL_G32(2, zähler, "Syntax-Events (Begonnen + Beendet) muessen zugestellt worden sein");
 
     TEST_ANNAHME_GL_G32(1, spf_ereignis_empfänger_abmelden(schöpfer, abo_id), "Abmelden muss erfolgreich sein");
-    qs_ereignis_zähler = 0;
+    zähler = 0;
     SPF_syntax_t* syntax2 = spf_syntax(schöpfer, bis_text("err.sss"), glieder);
     spf_syn_starten(syntax2, 0);
-    TEST_ANNAHME_GL_G32(0, qs_ereignis_zähler, "Nach Abmelden duerfen keine Events mehr ankommen");
+    TEST_ANNAHME_GL_G32(0, zähler, "Nach Abmelden duerfen keine Events mehr ankommen");
 
     return prüfung_ergebnis_erfolg();
 }

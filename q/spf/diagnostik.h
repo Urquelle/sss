@@ -39,7 +39,8 @@
     X(SPF_FEHLER_KENNUNG_VARIANTE_FEHLER,                        39, "Variante fehlerhaft") \
     X(SPF_FEHLER_KENNUNG_VERTRAG_FEHLER,                         40, "Vertrag fehlerhaft") \
     X(SPF_FEHLER_KENNUNG_GENERIK_FEHLER,                         41, "Generik fehlerhaft") \
-    X(SPF_FEHLER_KENNUNG_SPEICHER_SICHERHEIT,                    42, "Speichersicherheit verletzt")
+    X(SPF_FEHLER_KENNUNG_SPEICHER_SICHERHEIT,                    42, "Speichersicherheit verletzt") \
+    X(SPF_FEHLER_KENNUNG_EREIGNIS_WARNUNG,                       43, "Ereignis-Warnung")
 enum
 {
 #define X(N, W, ...) N = W,
@@ -68,11 +69,13 @@ struct SPF_diagnostik_t
 
 SPF_diagnostik_t* spf_diagnostik(BIS_speicher_t* speicher);
 w32 spf_diagnostik_hat_meldungen(SPF_diagnostik_t diagnostik);
+w32 spf_diagnostik_hat_fehler(SPF_diagnostik_t diagnostik);
 w32 spf_diagnostik_hat_meldung(SPF_diagnostik_t diagnostik, g32 kennung);
 
 void spf_diagnostik_melden(BIS_speicher_t* speicher, SPF_diagnostik_t* diagnostik, SPF_meldung_t* meldung);
 void spf_diagnostik_übernehmen(BIS_speicher_t* speicher, SPF_diagnostik_t* ziel, SPF_diagnostik_t* quelle);
 void spf_diagnostik_melden_fehler(BIS_speicher_t* speicher, SPF_diagnostik_t* diagnostik, SPF_spanne_t spanne, SPF_fehler_t* fehler);
+void spf_diagnostik_melden_warnung(BIS_speicher_t* speicher, SPF_diagnostik_t* diagnostik, SPF_spanne_t spanne, BIS_text_t nachricht, g32 kennung);
 void spf_diagnostik_meldungen_löschen(SPF_diagnostik_t* diagnostik);
 void spf_diagnostik_sortieren(SPF_diagnostik_t* diagnostik);
 void spf_diagnostik_meldung_ausgeben(SPF_meldung_t m, FILE* ausgabe);

@@ -42,6 +42,7 @@
 #include "syntax_prüfungen.c"
 #include "semantik_prüfungen.c"
 #include "modul_prüfungen.c"
+#include "ereignis_prüfungen.c"
 #include "ir_vm_prüfungen.c"
 #include "fuzz_prüfungen.c"
 
@@ -99,6 +100,10 @@ int main(void)
     Modul_Prüfer mod_prüfer = modul_prüfer();
     modul_prüfer_alle_prüfungen_ausführen(&schöpfer, &mod_prüfer, stdout);
 
+    fprintf(stdout, "\n--- Ereignis- & Hook-System Prüfungen ---\n");
+    Ereignis_Prüfer ev_prüfer = ereignis_prüfer();
+    ereignis_prüfer_alle_prüfungen_ausführen(&schöpfer, &ev_prüfer, stdout);
+
     fprintf(stdout, "\n--- SSA-IR, Bytecode-VM, Comptime (#!) & REPL Prüfungen ---\n");
     IR_VM_Prüfer vm_prüfer = ir_vm_prüfer();
     ir_vm_prüfer_alle_prüfungen_ausführen(&schöpfer, &vm_prüfer, stdout);
@@ -119,6 +124,7 @@ int main(void)
         syn_prüfer.prüfungen_ausgeführt +
         sem_prüfer.prüfungen_ausgeführt +
         mod_prüfer.prüfungen_ausgeführt +
+        ev_prüfer.prüfungen_ausgeführt +
         vm_prüfer.prüfungen_ausgeführt +
         fz_prüfer.prüfungen_ausgeführt;
 
@@ -134,6 +140,7 @@ int main(void)
         syn_prüfer.prüfungen_bestanden +
         sem_prüfer.prüfungen_bestanden +
         mod_prüfer.prüfungen_bestanden +
+        ev_prüfer.prüfungen_bestanden +
         vm_prüfer.prüfungen_bestanden +
         fz_prüfer.prüfungen_bestanden;
 

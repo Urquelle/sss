@@ -36,7 +36,8 @@ jobs:
             "d\beispiel_vertrag_impl_generiks.sss",
             "d\beispiel_sicherheit_umgebung_ea.sss",
             "d\beispiel_plattform_pfade.sss",
-            "d\beispiel_robustheit_verschachtelung.sss"
+            "d\beispiel_robustheit_verschachtelung.sss",
+            "d\beispiel_ereignisse_pipeline.sss"
           )
           foreach ($datei in $beispiele) {
             Write-Host "=== $datei (Debug) ==="
@@ -60,7 +61,8 @@ jobs:
             "d\beispiel_vertrag_impl_generiks.sss",
             "d\beispiel_sicherheit_umgebung_ea.sss",
             "d\beispiel_plattform_pfade.sss",
-            "d\beispiel_robustheit_verschachtelung.sss"
+            "d\beispiel_robustheit_verschachtelung.sss",
+            "d\beispiel_ereignisse_pipeline.sss"
           )) {
             Write-Host "=== ASan: $datei ==="
             .\e\sss.exe $datei
@@ -90,7 +92,8 @@ jobs:
             d/beispiel_vertrag_impl_generiks.sss \
             d/beispiel_sicherheit_umgebung_ea.sss \
             d/beispiel_plattform_pfade.sss \
-            d/beispiel_robustheit_verschachtelung.sss; do
+            d/beispiel_robustheit_verschachtelung.sss \
+            d/beispiel_ereignisse_pipeline.sss; do
             echo "=== $datei (Debug) ==="
             ./e/sss "$datei"
             echo "=== $datei (ReleaseSchnell) ==="
@@ -108,7 +111,8 @@ jobs:
             d/beispiel_vertrag_impl_generiks.sss \
             d/beispiel_sicherheit_umgebung_ea.sss \
             d/beispiel_plattform_pfade.sss \
-            d/beispiel_robustheit_verschachtelung.sss; do
+            d/beispiel_robustheit_verschachtelung.sss \
+            d/beispiel_ereignisse_pipeline.sss; do
             echo "=== ASan: $datei ==="
             ./e/sss "$datei"
           done
