@@ -3,7 +3,7 @@
 #if defined(WIN32) || defined(_WIN32)
 #include "bis/bs_win32.c"
 #else
-#error Nur Win32 unterstützt.
+#include "bis/bs_posix.c"
 #endif
 
 BIS_datei_t bis_datei(BIS_text_t name, g64 größe, BIS_text_t inhalt)

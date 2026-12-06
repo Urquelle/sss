@@ -5,7 +5,6 @@
 #include "bis/text.h"
 #include "spf/spanne.h"
 
-typedef enum   SPF_glied_art_e SPF_glied_art_e;
 typedef struct SPF_glied_t     SPF_glied_t;
 
 #define Glied_Art \
@@ -67,12 +66,12 @@ typedef struct SPF_glied_t     SPF_glied_t;
     X(SPF_GLIED_STERN_PROZENT,    67, "SternProzent") \
     \
     X(SPF_GLIED_ILLEGAL,           100, "Illegal")
-enum SPF_glied_art_e
+typedef enum SPF_glied_art_e
 {
 #define X(N, W, ...) N = W,
     Glied_Art
 #undef X
-};
+} SPF_glied_art_e;
 
 struct SPF_glied_t
 {

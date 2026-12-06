@@ -1,0 +1,106 @@
+name: CI
+
+on:
+  push:
+    branches:
+      - master
+      - main
+  pull_request:
+    branches:
+      - master
+      - main
+  workflow_dispatch:
+
+concurrency:
+  group: ci-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  windows-clang:
+    name: Windows (Clang C17 + ASan/UBSan)
+    runs-on: windows-latest
+    steps:
+      - name: Quelltext auschecken
+        uses: actions/checkout@v4
+
+      - name: Erstellen & Testsuite ausführen (Standard)
+        shell: cmd
+        run: s\c.bat
+
+      - name: Beispielprogramme ausführen (Debug & ReleaseSchnell)
+        shell: pwsh
+        run: |
+          $beispiele = @(
+            "d\beispiel_variante_weiche.sss",
+            "d\beispiel_mehrfach_rueckgabe.sss",
+            "d\beispiel_vertrag_impl_generiks.sss",
+            "d\beispiel_sicherheit_umgebung_ea.sss"
+          )
+          foreach ($datei in $beispiele) {
+            Write-Host "=== $datei (Debug) ==="
+            .\e\sss.exe $datei
+            if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+            Write-Host "=== $datei (ReleaseSchnell) ==="
+            .\e\sss.exe --modus schnell $datei
+            if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          }
+
+      - name: Erstellen & Testsuite ausführen (ASan + UBSan)
+        shell: cmd
+        run: s\c.bat asan
+
+      - name: Beispielprogramme unter ASan/UBSan ausführen
+        shell: pwsh
+        run: |
+          foreach ($datei in @(
+            "d\beispiel_variante_weiche.sss",
+            "d\beispiel_mehrfach_rueckgabe.sss",
+            "d\beispiel_vertrag_impl_generiks.sss",
+            "d\beispiel_sicherheit_umgebung_ea.sss"
+          )) {
+            Write-Host "=== ASan: $datei ==="
+            .\e\sss.exe $datei
+            if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          }
+
+  linux-clang:
+    name: Linux (Clang C17 + ASan/UBSan)
+    runs-on: ubuntu-latest
+    steps:
+      - name: Quelltext auschecken
+        uses: actions/checkout@v4
+
+      - name: Clang installieren
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y clang
+
+      - name: Erstellen & Testsuite ausführen (Standard)
+        run: bash s/c.sh
+
+      - name: Beispielprogramme ausführen (Debug & ReleaseSchnell)
+        run: |
+          for datei in \
+            d/beispiel_variante_weiche.sss \
+            d/beispiel_mehrfach_rueckgabe.sss \
+            d/beispiel_vertrag_impl_generiks.sss \
+            d/beispiel_sicherheit_umgebung_ea.sss; do
+            echo "=== $datei (Debug) ==="
+            ./e/sss "$datei"
+            echo "=== $datei (ReleaseSchnell) ==="
+            ./e/sss --modus schnell "$datei"
+          done
+
+      - name: Erstellen & Testsuite ausführen (ASan + UBSan)
+        run: bash s/c.sh asan
+
+      - name: Beispielprogramme unter ASan/UBSan ausführen
+        run: |
+          for datei in \
+            d/beispiel_variante_weiche.sss \
+            d/beispiel_mehrfach_rueckgabe.sss \
+            d/beispiel_vertrag_impl_generiks.sss \
+            d/beispiel_sicherheit_umgebung_ea.sss; do
+            echo "=== ASan: $datei ==="
+            ./e/sss "$datei"
+          done

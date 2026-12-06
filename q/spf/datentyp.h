@@ -8,10 +8,6 @@
 
 #define Datentyp_Gültig(D) ((D) != NULL && (D)->art != SPF_DATENTYP_ART_UNGÜLTIG)
 
-typedef enum SEM_datentyp_status_e SEM_datentyp_status_e;
-typedef enum SEM_datentyp_art_e SEM_datentyp_art_e;
-typedef enum SEM_datentyp_kompatibilität_e SEM_datentyp_kompatibilität_e;
-typedef enum SEM_datentyp_merkmale_e SEM_datentyp_merkmale_e;
 typedef struct SEM_datentyp_t SEM_datentyp_t;
 typedef struct SEM_datentyp_schablone_eigenschaft_t SEM_datentyp_schablone_eigenschaft_t;
 typedef struct SEM_datentyp_variante_eintrag_t SEM_datentyp_variante_eintrag_t;
@@ -24,12 +20,12 @@ struct SEM_t;
     X(SPF_DATENTYP_STATUS_UNBEHANDELT, 1, "Unbehandelt")                       \
     X(SPF_DATENTYP_STATUS_IN_BEHANDLUNG, 2, "In Behandlung")                   \
     X(SPF_DATENTYP_STATUS_BEHANDELT, 3, "Behandelt")
-enum SEM_datentyp_status_e
+typedef enum SEM_datentyp_status_e
 {
 #define X(N, W, ...) N = W,
     Datentyp_Status_Liste
 #undef X
-};
+} SEM_datentyp_status_e;
 
 #define Datentyp_Art_Liste                                                     \
     X(SPF_DATENTYP_ART_UNGÜLTIG, 0, "Ungültig")                                \
@@ -47,12 +43,12 @@ enum SEM_datentyp_status_e
     X(SPF_DATENTYP_ART_VERTRAG, 12, "Vertrag")                                 \
     X(SPF_DATENTYP_ART_DYN, 13, "Dyn")                                         \
     X(SPF_DATENTYP_ART_GENERIK_PARAM, 14, "GenerikParam")
-enum SEM_datentyp_art_e
+typedef enum SEM_datentyp_art_e
 {
 #define X(N, W, ...) N = W,
     Datentyp_Art_Liste
 #undef X
-};
+} SEM_datentyp_art_e;
 
 #define Kompatibilität_Liste                                                   \
     X(SPF_DATENTYP_KOMPATIBILITÄT_INKOMPATIBEL, 0, "Inkompatibel")             \
@@ -60,14 +56,14 @@ enum SEM_datentyp_art_e
     X(SPF_DATENTYP_KOMPATIBILITÄT_KOMPATIBEL_IMPLIZIT, 2, "Implizit")          \
     X(SPF_DATENTYP_KOMPATIBILITÄT_KOMPATIBEL_MIT_DATENVERLUST, 3,              \
       "Kompatibel mit Datenverlust")
-enum SEM_datentyp_kompatibilität_e
+typedef enum SEM_datentyp_kompatibilität_e
 {
 #define X(N, W, ...) N = W,
     Kompatibilität_Liste
 #undef X
-};
+} SEM_datentyp_kompatibilität_e;
 
-enum SEM_datentyp_merkmale_e
+typedef enum SEM_datentyp_merkmale_e
 {
     SPF_DATENTYP_MERKMAL_0             = 0,
     SPF_DATENTYP_MERKMAL_ARITHMETISCH  = 1,
@@ -76,7 +72,7 @@ enum SEM_datentyp_merkmale_e
     SPF_DATENTYP_MERKMAL_VORZEICHENLOS = 8,
     SPF_DATENTYP_MERKMAL_UNTYPISIERT   = 16,
     SPF_DATENTYP_MERKMAL_KONST         = 32,
-};
+} SEM_datentyp_merkmale_e;
 
 struct SEM_datentyp_t
 {

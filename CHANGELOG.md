@@ -1,0 +1,41 @@
+# Änderungsprotokoll (CHANGELOG)
+
+Alle wesentlichen Änderungen am **SSS**-Ersteller, der Bytecode-VM, der Standardbibliothek und den Werkzeugen werden in dieser Datei dokumentiert.
+
+Das Format orientiert sich an [Keep a Changelog](https://keepachangelog.com/de/1.1.0/), und Releases folgen [Semantic Versioning](https://semver.org/lang/de/).
+
+## [Unreleased]
+
+### Hinzugefügt
+- **Plattformübergreifende Erstellung (Windows & POSIX/Linux):**
+  - POSIX-Betriebssystemschicht (`q/bis/bs_posix.c`) und Shell-Build-Skript (`s/c.sh`) mit Clang C17 sowie ASan/UBSan-Unterstützung.
+  - Strikte ISO-C17-Kompatibilität ohne Microsoft-Enum-Vorwärtsdeklarationen.
+- **CI/CD & Automatisierte Releases:**
+  - GitHub-Actions-CI (`.github/workflows/ci.yml`) für Windows und Linux (Standard + ASan/UBSan + alle Beispielprogramme in `d/`).
+  - Tangled-Spindle-CI (`.tangled/workflows/ci.yml`) via `nixery`.
+  - Automatische GitHub-Releases bei `v*`-Tags (`.github/workflows/release.yml`) mit Windows-/Linux-Archiven, SHA-256-Prüfsummen und Release-Notizen aus `CHANGELOG.md`.
+- **Block 3 — Speichersicherheit, Implizite Umgebung, Speicherwirt & Gepufferte E/A:**
+  - Null-Initialisierung als Standard mit explizitem Opt-out (`undefiniert`).
+  - Tiefe Lese-Qualifizierung (`konst T`, `*konst T`, `[]konst T`, `[*]konst T`, `(*konst ego)`), unveränderliche Routine-Parameter als Standard und strikte Nicht-Null-Zeiger.
+  - Trennung zwischen Einzelzeigern (`*T`, keine Zeigerarithmetik) und Mehrfachzeigern (`[*]T`, Zeigerarithmetik & Indizierung).
+  - Explizite Umbruch-Arithmetik (`+%`, `-%`, `*%`), geprüfter Ganzzahlüberlauf und Index-Grenzenprüfung in `Debug`/`ReleaseSicher`, `annahme(bed).`, `unerreichbar.` sowie CLI-Sicherheitsprofile `--modus <debug|sicher|schnell|klein>`.
+  - Explizite skalare Typkonvertierungen (`n8(x)`, `g64(x)`, `n64(x)`, `d64(x)`, `bool(x)`).
+  - Implizite `umgebung`-Struktur (`thread_index`, `speicherwirt`, `temp_speicherwirt`), `#umgebung`-Erweiterungen mit Pflicht-Standardwert, lexikalisches `schiebe_umgebung` / `schiebe_umgebung/feld = wert` mit automatischer LIFO-Wiederherstellung auf allen Ausstiegspfaden sowie Aufruf-Standardparameter (`= umgebung/speicherwirt`).
+  - Standardbibliothek `d/std/speicher.sss` (`Speicherwirt`-Vertrag mit `Anfordern`, `Anpassen`, `Umziehen`, `Freigeben`, `PufferWirt`, `ArenaWirt`, `PrüfWirt` mit Leck-Erkennung).
+  - Standardbibliothek `d/std/ea.sss` (gepufferte E/A nach Zig-Vorbild ohne globale Allokationen: `SchreiberQuelle`, `LeserQuelle`, `Suchbar`, `Schreiber`, `Leser`, `PufferSchreiber`, `PufferLeser`).
+  - Beispielprogramm `d/beispiel_sicherheit_umgebung_ea.sss`.
+- **Block 2 — Verträge (`vertrag`), `impl`, `*dyn` & Generics (`[T]`):**
+  - Nominale Schnittstellen (`vertrag`) mit Pflicht-/Default-Methoden, assoziierten Typen & Konstanten, Super-Verträgen (`|`, `∧`) und Objektsicherheitsprüfung.
+  - Getrennte `impl`-Blöcke (`impl Typ`, `impl Vertrag für Typ`, `Ego`/`ego`, UFCS `(Typ als Vertrag)/...`, Operator-Verträge).
+  - Expliziter dynamischer Dispatch über 16-Byte-Fat-Pointer (`*dyn Vertrag`) mit VTables in der Bytecode-VM.
+  - Kontextfreie Generics (`Option[T]`, `Feld[T; N | n64]`), Typ-Inferenz, Standard-Typparameter, `wobei`-Schranken, Definition-Site-Prüfung, Monomorphisierung sowie konkrete/generische `typ`-Aliase.
+  - Beispielprogramm `d/beispiel_vertrag_impl_generiks.sss`.
+- **Block 1 — `variante`, `weiche`, Mehrfach-Rückgabewerte & `oder_ergo`:**
+  - Einheitliche Summentypen (`variante`, optional `variante(n8)`) mit Einheits-, Einzel-, Tupel-, benamten Felder-Varianten und expliziten Diskriminanten.
+  - Erschöpfendes Pattern Matching (`weiche` als Ausdruck und Anweisung, `wert`, `sonst`, `*`-Wildcards, `∨`-OR-Muster, `wenn`-Guards, `als`-Bindings, Bereiche `..`/`..=`, `wenn`/`solange`-Kurzformen, `@`-Bezeichner-Escape).
+  - Mehrfach-Rückgabewerte direkt in VM-Registern (unbenamt & benamt mit Null-Initialisierung), Destrukturierung mit `*`-Verwerfen und Postfix-Fehlerpropagierung (`oder_ergo`).
+  - Beispielprogramme `d/beispiel_variante_weiche.sss` und `d/beispiel_mehrfach_rueckgabe.sss`.
+- **Ersteller-Fundament (BIS, DST, SPF):**
+  - UTF-8-Lexer (inkl. Emojis/Unicode-Bezeichner, String-Interning), Pratt-Parser mit Fehler-Recovery, Modulsystem (`#import`/`#lade`, Diamant-Cache, Zyklenprüfung), Arena-Speicherstrategie mit ASan-Poisoning & Generation-Guard.
+  - Typisierte SSA-IR mit Verifier, Erstellungszeit-Ausführung (`#!`) mit Fuel-Limit, Register-Bytecode-VM und interaktives REPL (`--repl`).
+  - 174 automatisierte Prüfungen in `t/qs.c` (grün unter Standard-Build und ASan/UBSan).

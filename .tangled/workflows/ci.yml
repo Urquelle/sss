@@ -1,0 +1,42 @@
+when:
+  - event: ["push", "pull_request"]
+    branch: ["master", "main"]
+
+engine: "nixery"
+
+dependencies:
+  nixpkgs:
+    - clang
+    - bash
+    - coreutils
+
+steps:
+  - name: "Erstellen & Testsuite ausführen (Standard)"
+    command: "bash s/c.sh"
+
+  - name: "Beispielprogramme ausführen (Debug & ReleaseSchnell)"
+    command: |
+      for datei in \
+        d/beispiel_variante_weiche.sss \
+        d/beispiel_mehrfach_rueckgabe.sss \
+        d/beispiel_vertrag_impl_generiks.sss \
+        d/beispiel_sicherheit_umgebung_ea.sss; do
+        echo "=== $datei (Debug) ==="
+        ./e/sss "$datei"
+        echo "=== $datei (ReleaseSchnell) ==="
+        ./e/sss --modus schnell "$datei"
+      done
+
+  - name: "Erstellen & Testsuite ausführen (ASan + UBSan)"
+    command: "bash s/c.sh asan"
+
+  - name: "Beispielprogramme unter ASan/UBSan ausführen"
+    command: |
+      for datei in \
+        d/beispiel_variante_weiche.sss \
+        d/beispiel_mehrfach_rueckgabe.sss \
+        d/beispiel_vertrag_impl_generiks.sss \
+        d/beispiel_sicherheit_umgebung_ea.sss; do
+        echo "=== ASan: $datei ==="
+        ./e/sss "$datei"
+      done

@@ -31,17 +31,12 @@
 #define Ausdruck_Gültig(Ausdr)      ((Ausdr) != NULL && (Ausdr)->art != AST_KNOTEN_AUSDRUCK_UNGÜLTIG)
 #define Anweisung_Gültig(Anw)       ((Anw) != NULL && (Anw)->art != AST_KNOTEN_ANWEISUNG_UNGÜLTIG)
 
-typedef enum AST_knoten_art_e                        AST_knoten_art_e;
-typedef enum AST_knoten_kategorie_e                  AST_knoten_kategorie_e;
-typedef enum AST_ausdruck_binop_e                    AST_ausdruck_binop_e;
 typedef struct SYN_asb_t                             SYN_asb_t;
 typedef struct SYN_marke_t                           SYN_marke_t;
 typedef struct SYN_muster_t                          SYN_muster_t;
 typedef struct SYN_muster_knoten_t                   SYN_muster_knoten_t;
 typedef struct SYN_muster_feld_t                     SYN_muster_feld_t;
-typedef enum   SYN_muster_art_e                      SYN_muster_art_e;
 typedef struct SYN_variante_eintrag_t                SYN_variante_eintrag_t;
-typedef enum   SYN_variante_eintrag_art_e            SYN_variante_eintrag_art_e;
 typedef struct SYN_rückgabe_eintrag_t                SYN_rückgabe_eintrag_t;
 typedef struct SYN_ergo_eintrag_t                    SYN_ergo_eintrag_t;
 typedef struct SYN_bindung_ziel_t                    SYN_bindung_ziel_t;
@@ -130,12 +125,12 @@ typedef struct SYN_ausdruck_kompositum_eigenschaft_t SYN_ausdruck_kompositum_eig
     X(AST_KNOTEN_ANWEISUNG_UNERREICHBAR, 74, "Anweisung Unerreichbar")   \
     X(AST_KNOTEN_ANWEISUNG_SCHIEBE_UMGEBUNG, 75, "Anweisung SchiebeUmgebung")
 
-enum AST_knoten_art_e
+typedef enum AST_knoten_art_e
 {
 #define X(N, W, ...) N = W,
     Syn_Knoten_Art
 #undef X
-};
+} AST_knoten_art_e;
 
 #define Syn_Knoten_Kategorie                                    \
     X(AST_KNOTEN_KATEGORIE_UNBEKANNT, 0, "Unbekannt")           \
@@ -144,12 +139,12 @@ enum AST_knoten_art_e
     X(AST_KNOTEN_KATEGORIE_SPEZIFIZIERUNG, 3, "Spezifizierung") \
     X(AST_KNOTEN_KATEGORIE_ANWEISUNG, 4, "Anweisung")
 
-enum AST_knoten_kategorie_e
+typedef enum AST_knoten_kategorie_e
 {
 #define X(N, W, ...) N = W,
     Syn_Knoten_Kategorie
 #undef X
-};
+} AST_knoten_kategorie_e;
 
 #define Operand_Merkmal_Liste \
     X(SPF_SEM_OPERAND_MERKMAL_0,            0, "Keins") \
@@ -183,12 +178,12 @@ enum
     X(AST_AUSDRUCK_BINÄR_SUB_UMBRUCH, 17, "Subtraktion Umbruch")      \
     X(AST_AUSDRUCK_BINÄR_MUL_UMBRUCH, 18, "Multiplikation Umbruch")
 
-enum AST_ausdruck_binop_e
+typedef enum AST_ausdruck_binop_e
 {
 #define X(N, W, ...) N = W,
     Bin_Op_Liste
 #undef X
-};
+} AST_ausdruck_binop_e;
 
 #define Unär_Op_Liste                                    \
     X(AST_AUSDRUCK_UNÄR_UNBEKANNT, 0, "Unbekannt")       \
@@ -211,13 +206,13 @@ struct SYN_marke_t
     BIS_text_t   wert;
 };
 
-enum SYN_variante_eintrag_art_e
+typedef enum SYN_variante_eintrag_art_e
 {
     SYN_VARIANTE_EINTRAG_EINHEIT = 0,
     SYN_VARIANTE_EINTRAG_EINZEL  = 1,
     SYN_VARIANTE_EINTRAG_TUPEL   = 2,
     SYN_VARIANTE_EINTRAG_FELDER  = 3,
-};
+} SYN_variante_eintrag_art_e;
 
 struct SYN_variante_eintrag_t
 {
@@ -232,7 +227,7 @@ struct SYN_variante_eintrag_t
     SEM_symbol_t* symbol;
 };
 
-enum SYN_muster_art_e
+typedef enum SYN_muster_art_e
 {
     SYN_MUSTER_UNGÜLTIG = 0,
     SYN_MUSTER_SONST,
@@ -246,7 +241,7 @@ enum SYN_muster_art_e
     SYN_MUSTER_FELD,
     SYN_MUSTER_ODER,
     SYN_MUSTER_ALS,
-};
+} SYN_muster_art_e;
 
 struct SYN_muster_feld_t
 {

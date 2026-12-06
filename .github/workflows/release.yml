@@ -1,0 +1,158 @@
+name: Release
+
+on:
+  push:
+    tags:
+      - "v*"
+
+permissions:
+  contents: write
+
+jobs:
+  build-windows:
+    name: Build Windows x64
+    runs-on: windows-latest
+    steps:
+      - name: Quelltext auschecken
+        uses: actions/checkout@v4
+
+      - name: Erstellen & Prüfen (Standard)
+        shell: cmd
+        run: s\c.bat
+
+      - name: Prüfen (ASan + UBSan)
+        shell: cmd
+        run: s\c.bat asan
+
+      - name: Release-Binary erstellen
+        shell: cmd
+        run: s\c.bat ohne-tests
+
+      - name: Windows-Archiv packen
+        shell: pwsh
+        run: |
+          $tag = "${{ github.ref_name }}"
+          New-Item -ItemType Directory -Force -Path dist | Out-Null
+          Copy-Item e\sss.exe dist\sss.exe
+          Copy-Item README.md dist\README.md
+          Copy-Item CHANGELOG.md dist\CHANGELOG.md
+          Copy-Item -Recurse d\std dist\std
+          Compress-Archive -Path dist\* -DestinationPath "sss-$tag-windows-x64.zip" -Force
+
+      - name: Windows-Artefakt hochladen
+        uses: actions/upload-artifact@v4
+        with:
+          name: sss-windows-x64
+          path: sss-*-windows-x64.zip
+
+  build-linux:
+    name: Build Linux x64
+    runs-on: ubuntu-latest
+    steps:
+      - name: Quelltext auschecken
+        uses: actions/checkout@v4
+
+      - name: Clang installieren
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y clang
+
+      - name: Erstellen & Prüfen (Standard + ASan/UBSan)
+        run: |
+          bash s/c.sh
+          bash s/c.sh asan
+          bash s/c.sh ohne-tests
+
+      - name: Linux-Archiv packen
+        run: |
+          TAG="${{ github.ref_name }}"
+          mkdir -p dist
+          cp e/sss dist/sss
+          cp README.md dist/README.md
+          cp CHANGELOG.md dist/CHANGELOG.md
+          cp -r d/std dist/std
+          tar -czf "sss-${TAG}-linux-x64.tar.gz" -C dist .
+
+      - name: Linux-Artefakt hochladen
+        uses: actions/upload-artifact@v4
+        with:
+          name: sss-linux-x64
+          path: sss-*-linux-x64.tar.gz
+
+  publish:
+    name: GitHub Release mit CHANGELOG veröffentlichen
+    needs: [build-windows, build-linux]
+    runs-on: ubuntu-latest
+    steps:
+      - name: Quelltext mit Historie auschecken
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Artefakte herunterladen
+        uses: actions/download-artifact@v4
+        with:
+          path: artifacts
+          merge-multiple: true
+
+      - name: Release-Notizen aus CHANGELOG.md extrahieren
+        run: |
+          TAG="${{ github.ref_name }}"
+          VERSION="${TAG#v}"
+          NOTES_FILE="release_notes.md"
+
+          awk -v ver="$VERSION" -v tag="$TAG" '
+            BEGIN { drucken = 0; gefunden = 0 }
+            /^## \[/ {
+              if (drucken) { exit }
+              if ($0 ~ "^## \\[" ver "\\]" || $0 ~ "^## \\[" tag "\\]") {
+                drucken = 1
+                gefunden = 1
+                next
+              }
+            }
+            drucken { print }
+            END { if (!gefunden) exit 42 }
+          ' CHANGELOG.md > "$NOTES_FILE" || STATUS=$?
+
+          if [ "${STATUS:-0}" -eq 42 ] || [ ! -s "$NOTES_FILE" ]; then
+            awk '
+              BEGIN { drucken = 0 }
+              /^## \[Unreleased\]/ { drucken = 1; next }
+              /^## \[/ && drucken { exit }
+              drucken { print }
+            ' CHANGELOG.md > "$NOTES_FILE"
+          fi
+
+          if [ ! -s "$NOTES_FILE" ]; then
+            {
+              echo "## Änderungen in ${TAG}"
+              echo ""
+              PREV_TAG="$(git describe --tags --abbrev=0 "${TAG}^" 2>/dev/null || true)"
+              if [ -n "$PREV_TAG" ]; then
+                git log --pretty=format:"- %s (%h)" "${PREV_TAG}..${TAG}"
+              else
+                git log --pretty=format:"- %s (%h)" -n 25
+              fi
+              echo ""
+            } > "$NOTES_FILE"
+          fi
+
+          echo "=== Extrahierte Release-Notizen ==="
+          cat "$NOTES_FILE"
+
+      - name: Prüfsumme (SHA-256) erzeugen
+        run: |
+          cd artifacts
+          sha256sum * > SHA256SUMS.txt
+          cat SHA256SUMS.txt
+
+      - name: GitHub Release erstellen
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          TAG="${{ github.ref_name }}"
+          gh release create "$TAG" \
+            artifacts/* \
+            --title "SSS $TAG" \
+            --notes-file release_notes.md

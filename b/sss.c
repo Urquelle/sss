@@ -33,7 +33,9 @@
 #include "spf/comptime.c"
 #include "spf/repl.c"
 
+#if defined(_WIN32)
 #include <windows.h>
+#endif
 
 static void
 sss_hilfe_ausgeben(void)
@@ -73,7 +75,9 @@ sss_diagnosen_ausgeben(SPF_diagnostik_t* diag, FILE* ausgabe)
 int
 main(int argc, char* argv[])
 {
+#if defined(_WIN32)
     SetConsoleOutputCP(CP_UTF8);
+#endif
 
     BIS_speicher_t pspeicher = bis_speicher_arena(BIS_SPEICHER_MERKMAL_0);
     BIS_speicher_t fspeicher = bis_speicher_arena(BIS_SPEICHER_MERKMAL_0);

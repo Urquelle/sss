@@ -43,11 +43,15 @@
 #include "modul_prüfungen.c"
 #include "ir_vm_prüfungen.c"
 
+#if defined(_WIN32)
 #include <windows.h>
+#endif
 
 int main(void)
 {
+#if defined(_WIN32)
     SetConsoleOutputCP(CP_UTF8);
+#endif
 
     BIS_speicher_t speicher = bis_speicher_arena(BIS_SPEICHER_MERKMAL_0);
     BIS_betriebssystem_t bs = bis_bs();
