@@ -8,6 +8,7 @@
 #include "spf/comptime.h"
 #include "spf/diagnostik.h"
 #include "spf/ir.h"
+#include "spf/opt.h"
 #include "spf/lexer.h"
 #include "spf/schöpfer.h"
 #include "spf/semantik.h"
@@ -132,7 +133,11 @@ sss_fuzz_eingabe_prüfen(const n8* daten, size_t größe)
             SPF_ir_modul_t* ir_modul = spf_senker_ausführen(senker);
             if (ir_modul != NULL)
             {
-                (void)spf_ir_modul_prüfen(&pspeicher, ir_modul, gesamt_diag);
+                if (spf_ir_modul_prüfen(&pspeicher, ir_modul, gesamt_diag))
+                {
+                    (void)spf_opt_modul_ausführen(
+                        &pspeicher, &schöpfer, ir_modul, SPF_OPT_STUFE_O2, gesamt_diag, NULL);
+                }
             }
         }
     }

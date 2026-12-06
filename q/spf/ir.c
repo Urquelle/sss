@@ -209,6 +209,7 @@ spf_ir_op_name(SPF_ir_op_e op)
         case SPF_IR_OP_SCHIEBEN_LINKS:  return "shl";
         case SPF_IR_OP_SCHIEBEN_RECHTS: return "shr";
         case SPF_IR_OP_WANDELN:         return "wandeln";
+        case SPF_IR_OP_KOPIE:           return "kopie";
         case SPF_IR_OP_ALLOKA:          return "alloka";
         case SPF_IR_OP_GLOBAL_ADRESSE:  return "global.adr";
         case SPF_IR_OP_VTABLE_ADRESSE:  return "vtable.adr";
@@ -400,12 +401,80 @@ spf_ir_block_hinzufügen(
 
     b->id = (g32)(bis_sf_anzahl(&routine->blöcke) - 1);
     b->name = name;
+    bis_sf_init(&b->parameter);
     bis_sf_init(&b->anweisungen);
     bis_sf_init(&b->vorgänger);
     bis_sf_init(&b->nachfolger);
     b->abgeschlossen = false;
 
     return b;
+}
+
+g32
+spf_ir_block_parameter_hinzufügen(
+    BIS_speicher_t* speicher,
+    SPF_ir_routine_t* routine,
+    g32 block_id,
+    SPF_ir_typ_e typ)
+{
+    if (speicher == NULL || routine == NULL ||
+        block_id < 0 || (n64)block_id >= bis_sf_anzahl(&routine->blöcke))
+    {
+        return SPF_IR_WERT_UNGÜLTIG;
+    }
+
+    g32 wert_id = spf_ir_wert_neu(speicher, routine, typ);
+    if (wert_id == SPF_IR_WERT_UNGÜLTIG)
+    {
+        return SPF_IR_WERT_UNGÜLTIG;
+    }
+
+    SPF_ir_block_t* b = bis_sf_element(&routine->blöcke, (n64)block_id);
+    bis_sf_hinzufügen(speicher, &b->parameter, wert_id);
+    return wert_id;
+}
+
+void
+spf_ir_cfg_neu_aufbauen(BIS_speicher_t* speicher, SPF_ir_routine_t* routine)
+{
+    if (speicher == NULL || routine == NULL)
+    {
+        return;
+    }
+
+    n64 b_anz = bis_sf_anzahl(&routine->blöcke);
+    for (n64 i = 0; i < b_anz; ++i)
+    {
+        SPF_ir_block_t* b = bis_sf_element(&routine->blöcke, i);
+        b->id = (g32)i;
+        bis_sf_leeren(&b->vorgänger);
+        bis_sf_leeren(&b->nachfolger);
+        b->abgeschlossen = false;
+    }
+
+    for (n64 i = 0; i < b_anz; ++i)
+    {
+        SPF_ir_block_t* b = bis_sf_element(&routine->blöcke, i);
+        n64 a_anz = bis_sf_anzahl(&b->anweisungen);
+        if (a_anz == 0)
+        {
+            continue;
+        }
+        SPF_ir_anweisung_t* letzte = bis_sf_element(&b->anweisungen, a_anz - 1);
+        if (spf_ir_op_ist_terminator(letzte->op))
+        {
+            b->abgeschlossen = true;
+            if (letzte->op == SPF_IR_OP_SPRUNG)
+            {
+                spf_ir_block_verbinden(speicher, routine, (g32)i, letzte->block_dann);
+            }
+            else if (letzte->op == SPF_IR_OP_VERZWEIGUNG)
+            {
+                spf_ir_block_verbinden(speicher, routine, (g32)i, letzte->block_dann);
+                spf_ir_block_verbinden(speicher, routine, (g32)i, letzte->block_sonst);
+            }
+        }
+    }
 }
 
 void
@@ -547,6 +616,31 @@ spf_ir_modul_prüfen(
         for (n64 b_idx = 0; b_idx < block_anzahl; ++b_idx)
         {
             SPF_ir_block_t* b = bis_sf_element(&r->blöcke, b_idx);
+            n64 param_anzahl = bis_sf_anzahl(&b->parameter);
+            if (b_idx == 0 && param_anzahl > 0)
+            {
+                spf_ir_prüf_fehler(speicher, diagnostik, "IR-Verifier: Einstiegsblock darf keine Block-Parameter besitzen");
+                ok = false;
+            }
+            for (n64 p_idx = 0; p_idx < param_anzahl; ++p_idx)
+            {
+                g32 pid = bis_sf_wert(&b->parameter, p_idx);
+                if (pid < 0 || pid >= wert_anzahl)
+                {
+                    spf_ir_prüf_fehler(speicher, diagnostik, "IR-Verifier: Block-Parameter-Wert-ID außerhalb des gültigen Bereichs");
+                    ok = false;
+                }
+                else if (definiert != NULL)
+                {
+                    if (definiert[pid])
+                    {
+                        spf_ir_prüf_fehler(speicher, diagnostik, "IR-Verifier: Doppelte SSA-Definition eines Block-Parameters");
+                        ok = false;
+                    }
+                    definiert[pid] = 1;
+                }
+            }
+
             n64 anw_anzahl = bis_sf_anzahl(&b->anweisungen);
 
             if (anw_anzahl == 0)
@@ -605,12 +699,56 @@ spf_ir_modul_prüfen(
                 }
 
                 // Spezifische Op-Pruefungen
-                if (a->op == SPF_IR_OP_SPRUNG)
+                if (a->op == SPF_IR_OP_KOPIE)
+                {
+                    if (a->ziel == SPF_IR_WERT_UNGÜLTIG || a->op1 == SPF_IR_WERT_UNGÜLTIG)
+                    {
+                        spf_ir_prüf_fehler(speicher, diagnostik, "IR-Verifier: KOPIE benötigt gültiges Ziel und Quelle");
+                        ok = false;
+                    }
+                }
+                else if (a->op == SPF_IR_OP_SPRUNG)
                 {
                     if (a->block_dann < 0 || (n64)a->block_dann >= block_anzahl)
                     {
                         spf_ir_prüf_fehler(speicher, diagnostik, "IR-Verifier: Ungültiges Sprungziel");
                         ok = false;
+                    }
+                    else
+                    {
+                        SPF_ir_block_t* ziel_b = bis_sf_element(&r->blöcke, (n64)a->block_dann);
+                        n64 erw_params = bis_sf_anzahl(&ziel_b->parameter);
+                        if ((n64)a->arg_anzahl != erw_params)
+                        {
+                            spf_ir_prüf_fehler(speicher, diagnostik, "IR-Verifier: Sprung-Argumentanzahl stimmt nicht mit Block-Parametern überein");
+                            ok = false;
+                        }
+                        else if (a->arg_anzahl > 0)
+                        {
+                            if (a->arg_start < 0 || (n64)(a->arg_start + a->arg_anzahl) > bis_sf_anzahl(&r->aufruf_argumente))
+                            {
+                                spf_ir_prüf_fehler(speicher, diagnostik, "IR-Verifier: Sprung-Argumentbereich ungültig");
+                                ok = false;
+                            }
+                            else
+                            {
+                                for (g32 k = 0; k < a->arg_anzahl; ++k)
+                                {
+                                    g32 arg_id = bis_sf_wert(&r->aufruf_argumente, (n64)(a->arg_start + k));
+                                    g32 param_id = bis_sf_wert(&ziel_b->parameter, (n64)k);
+                                    if (arg_id < 0 || arg_id >= wert_anzahl)
+                                    {
+                                        spf_ir_prüf_fehler(speicher, diagnostik, "IR-Verifier: Ungültige Sprung-Argument-Wert-ID");
+                                        ok = false;
+                                    }
+                                    else if (bis_sf_wert(&r->wert_typen, (n64)arg_id) != bis_sf_wert(&r->wert_typen, (n64)param_id))
+                                    {
+                                        spf_ir_prüf_fehler(speicher, diagnostik, "IR-Verifier: Sprung-Argumenttyp stimmt nicht mit Block-Parameter überein");
+                                        ok = false;
+                                    }
+                                }
+                            }
+                        }
                     }
                 }
                 else if (a->op == SPF_IR_OP_VERZWEIGUNG)
@@ -620,6 +758,66 @@ spf_ir_modul_prüfen(
                     {
                         spf_ir_prüf_fehler(speicher, diagnostik, "IR-Verifier: Ungültiges Verzweigungsziel");
                         ok = false;
+                    }
+                    else
+                    {
+                        SPF_ir_block_t* dann_b = bis_sf_element(&r->blöcke, (n64)a->block_dann);
+                        SPF_ir_block_t* sonst_b = bis_sf_element(&r->blöcke, (n64)a->block_sonst);
+                        if ((n64)a->arg_anzahl != bis_sf_anzahl(&dann_b->parameter))
+                        {
+                            spf_ir_prüf_fehler(speicher, diagnostik, "IR-Verifier: Dann-Argumentanzahl stimmt nicht mit Block-Parametern überein");
+                            ok = false;
+                        }
+                        else if (a->arg_anzahl > 0)
+                        {
+                            if (a->arg_start < 0 || (n64)(a->arg_start + a->arg_anzahl) > bis_sf_anzahl(&r->aufruf_argumente))
+                            {
+                                spf_ir_prüf_fehler(speicher, diagnostik, "IR-Verifier: Dann-Argumentbereich ungültig");
+                                ok = false;
+                            }
+                            else
+                            {
+                                for (g32 k = 0; k < a->arg_anzahl; ++k)
+                                {
+                                    g32 arg_id = bis_sf_wert(&r->aufruf_argumente, (n64)(a->arg_start + k));
+                                    g32 param_id = bis_sf_wert(&dann_b->parameter, (n64)k);
+                                    if (arg_id < 0 || arg_id >= wert_anzahl ||
+                                        bis_sf_wert(&r->wert_typen, (n64)arg_id) != bis_sf_wert(&r->wert_typen, (n64)param_id))
+                                    {
+                                        spf_ir_prüf_fehler(speicher, diagnostik, "IR-Verifier: Ungültiges Dann-Block-Argument");
+                                        ok = false;
+                                    }
+                                }
+                            }
+                        }
+
+                        if ((n64)a->sonst_arg_anzahl != bis_sf_anzahl(&sonst_b->parameter))
+                        {
+                            spf_ir_prüf_fehler(speicher, diagnostik, "IR-Verifier: Sonst-Argumentanzahl stimmt nicht mit Block-Parametern überein");
+                            ok = false;
+                        }
+                        else if (a->sonst_arg_anzahl > 0)
+                        {
+                            if (a->sonst_arg_start < 0 || (n64)(a->sonst_arg_start + a->sonst_arg_anzahl) > bis_sf_anzahl(&r->aufruf_argumente))
+                            {
+                                spf_ir_prüf_fehler(speicher, diagnostik, "IR-Verifier: Sonst-Argumentbereich ungültig");
+                                ok = false;
+                            }
+                            else
+                            {
+                                for (g32 k = 0; k < a->sonst_arg_anzahl; ++k)
+                                {
+                                    g32 arg_id = bis_sf_wert(&r->aufruf_argumente, (n64)(a->sonst_arg_start + k));
+                                    g32 param_id = bis_sf_wert(&sonst_b->parameter, (n64)k);
+                                    if (arg_id < 0 || arg_id >= wert_anzahl ||
+                                        bis_sf_wert(&r->wert_typen, (n64)arg_id) != bis_sf_wert(&r->wert_typen, (n64)param_id))
+                                    {
+                                        spf_ir_prüf_fehler(speicher, diagnostik, "IR-Verifier: Ungültiges Sonst-Block-Argument");
+                                        ok = false;
+                                    }
+                                }
+                            }
+                        }
                     }
                     if (a->op1 == SPF_IR_WERT_UNGÜLTIG || a->op1 < 0 || a->op1 >= wert_anzahl)
                     {
@@ -765,7 +963,20 @@ spf_ir_modul_ausgeben(SPF_ir_modul_t* modul, FILE* ausgabe)
         for (n64 b_idx = 0; b_idx < b_anz; ++b_idx)
         {
             SPF_ir_block_t* b = bis_sf_element(&r->blöcke, b_idx);
-            fprintf(ausgabe, "  %.*s_%d:\n", (int)b->name.größe, b->name.daten, b->id);
+            fprintf(ausgabe, "  %.*s_%d", (int)b->name.größe, b->name.daten, b->id);
+            n64 bp_anz = bis_sf_anzahl(&b->parameter);
+            if (bp_anz > 0)
+            {
+                fprintf(ausgabe, "(");
+                for (n64 p = 0; p < bp_anz; ++p)
+                {
+                    g32 pid = bis_sf_wert(&b->parameter, p);
+                    if (p > 0) fprintf(ausgabe, "; ");
+                    fprintf(ausgabe, "%%v%d: %s", pid, spf_ir_typ_name(bis_sf_wert(&r->wert_typen, (n64)pid)));
+                }
+                fprintf(ausgabe, ")");
+            }
+            fprintf(ausgabe, ":\n");
 
             n64 a_anz = bis_sf_anzahl(&b->anweisungen);
             for (n64 a_idx = 0; a_idx < a_anz; ++a_idx)
@@ -833,9 +1044,40 @@ spf_ir_modul_ausgeben(SPF_ir_modul_t* modul, FILE* ausgabe)
                     } break;
                     case SPF_IR_OP_SPRUNG:
                         fprintf(ausgabe, " bb_%d", a->block_dann);
+                        if (a->arg_anzahl > 0)
+                        {
+                            fprintf(ausgabe, "(");
+                            for (g32 k = 0; k < a->arg_anzahl; ++k)
+                            {
+                                if (k > 0) fprintf(ausgabe, "; ");
+                                fprintf(ausgabe, "%%v%d", bis_sf_wert(&r->aufruf_argumente, (n64)(a->arg_start + k)));
+                            }
+                            fprintf(ausgabe, ")");
+                        }
                         break;
                     case SPF_IR_OP_VERZWEIGUNG:
-                        fprintf(ausgabe, " %%v%d ? bb_%d : bb_%d", a->op1, a->block_dann, a->block_sonst);
+                        fprintf(ausgabe, " %%v%d ? bb_%d", a->op1, a->block_dann);
+                        if (a->arg_anzahl > 0)
+                        {
+                            fprintf(ausgabe, "(");
+                            for (g32 k = 0; k < a->arg_anzahl; ++k)
+                            {
+                                if (k > 0) fprintf(ausgabe, "; ");
+                                fprintf(ausgabe, "%%v%d", bis_sf_wert(&r->aufruf_argumente, (n64)(a->arg_start + k)));
+                            }
+                            fprintf(ausgabe, ")");
+                        }
+                        fprintf(ausgabe, " : bb_%d", a->block_sonst);
+                        if (a->sonst_arg_anzahl > 0)
+                        {
+                            fprintf(ausgabe, "(");
+                            for (g32 k = 0; k < a->sonst_arg_anzahl; ++k)
+                            {
+                                if (k > 0) fprintf(ausgabe, "; ");
+                                fprintf(ausgabe, "%%v%d", bis_sf_wert(&r->aufruf_argumente, (n64)(a->sonst_arg_start + k)));
+                            }
+                            fprintf(ausgabe, ")");
+                        }
                         break;
                     case SPF_IR_OP_RÜCKGABE:
                         if (a->arg_anzahl > 0)

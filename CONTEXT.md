@@ -141,7 +141,7 @@ Observer-Pattern für Compiler-Lebenszyklus-Events. Architekturelle Schnittstell
 Strukturierte Fehlerbehandlung mit aktuell 42 Fehlercodes und Quelltext-Spans. Muss robust, deterministisch (bei Parallelisierung) und absturzfrei für Einsatz als Bibliothek und Language-Server sein.
 
 **Zwischendarstellung**:
-Backend-agnostische Zwischendarstellung (aktuell Bril-ähnlicher 3-Adress-Code, Zielbild: typisierte SSA-IR mit austauschbarem Backend; erstes Backend: Bytecode-VM für Ausführung, REPL und `#!`). Abkürzung: IR.
+Backend-agnostische, typisierte SSA-IR mit Block-Parametern (statt Phi-Knoten), Verifier und 5 Optimierungspässen (Mem2Reg, Constant Folding & Propagation, CFG-Vereinfachung, Dead Code Elimination, Funktions-Inlining) in `q/spf/ir.{h,c}` und `q/spf/opt.{h,c}` mit austauschbarem Backend (erstes Backend: Bytecode-VM für Ausführung, REPL und `#!`). Abkürzung: IR.
 
 **REPL**:
 Interaktiver Modus des Erstellers (`-r` / `-repl`).

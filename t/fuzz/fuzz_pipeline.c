@@ -32,6 +32,7 @@
 #include "spf/syntax.c"
 #include "spf/semantik.c"
 #include "spf/ir.c"
+#include "spf/opt.c"
 #include "spf/senker.c"
 #include "spf/vm.c"
 #include "spf/comptime.c"

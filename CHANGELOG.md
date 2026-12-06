@@ -7,6 +7,10 @@ Das Format orientiert sich an [Keep a Changelog](https://keepachangelog.com/de/1
 ## [Unreleased]
 
 ### Hinzugefügt
+- **Echte SSA-IR mit Block-Parametern & Optimierungspässen (`sss-3yu.2`):**
+  - Erweiterung der SSA-IR (`q/spf/ir.{h,c}`) um typisierte Block-Parameter (`bb_k(%v1: g32; ...)`), Kantenargumente für `SPRUNG` und beide Zweige von `VERZWEIGUNG`, `SPF_IR_OP_KOPIE`, CFG-Neuaufbau (`spf_ir_cfg_neu_aufbauen`), vollständigen SSA-Block-Parameter-Verifier sowie cycle-freie Parallel-Kopie-Absenkung (inkl. Kanten-Trampolinen) in der Bytecode-VM (`q/spf/vm.c`).
+  - Optimierungs-Pipeline in `q/spf/opt.{h,c}` mit 5 verifizierten Pässen (IR-Verifier nach jedem Pass): **Mem2Reg** (Cooper-Harvey-Kennedy-Dominator-Baum, Dominance Frontier, Block-Parameter & Adress-Schutz), **Constant Folding & Propagation** (inkl. algebraischer Identitäten, Zweig-Faltung und Erhalt von Überlauf-/Div0-Fallen in `Debug`/`ReleaseSicher`), **CFG-Vereinfachung** (unerreichbare Blöcke & lineare Block-Verschmelzung), **Dead Code Elimination** (tote Anweisungen & ungenutzte Block-Parameter inkl. Kanten-Bereinigung) und **Funktions-Inlining** (`-O2` / `-Os`-Budgets inkl. Mehrfach-Rückgabe über Block-Parameter).
+  - Kopplung der Optimierungsstufe an `--modus` (`debug`→`-O0`, `sicher`/`schnell`→`-O2`, `klein`→`-Os`), explizite CLI-Überschreibung `--opt <0|1|2|s>`, Integration in den LibFuzzer-Harness (`-O2`), 6 neue Optimierungs-Prüfgruppen in `t/opt_prüfungen.{h,c}` (193 Tests gesamt) sowie Beispielprogramm `d/beispiel_ssa_optimierung.sss`.
 - **Aktives Hook-/Ereignis-System & Dynamische Quelltext-Einspeisung (`sss-3yu.1`, ADR 0004):**
   - Vollständige Pipeline-Abdeckung in `q/spf/ereignis.{h,c}` und `q/spf/schöpfer.{h,c}`: Lexer, Syntax (inkl. `SYN_asb_t*`), Semantik (`SEM_t*`), Comptime (`#!`), IR-Generierung & IR-Optimierung (`SPF_ir_modul_t*`), Ausführung, Diagnosen (`DIAGNOSE_GEMELDET`) und Quelltext-Einspeisung (`QUELLTEXT_EINGESPEIST`) mit hochauflösenden Nanosekunden-Zeitstempeln.
   - Aktives Hook-Modell mit `void* kontext`, stabilen Abo-IDs, echtem Abmelden, Warnungs-Diagnose (`SPF_FEHLER_KENNUNG_EREIGNIS_WARNUNG`) bei `NULL`-Callback, Rückgabewerten (`WEITER`/`VERBRAUCHT`/`ABBRECHEN`) sowie atomarem Abbruch-Flag für LSP-Cancellation.
@@ -48,4 +52,4 @@ Das Format orientiert sich an [Keep a Changelog](https://keepachangelog.com/de/1
 - **Ersteller-Fundament (BIS, DST, SPF):**
   - UTF-8-Lexer (inkl. Emojis/Unicode-Bezeichner, String-Interning), Pratt-Parser mit Fehler-Recovery, Modulsystem (`#import`/`#lade`, Diamant-Cache, Zyklenprüfung), Arena-Speicherstrategie mit ASan-Poisoning & Generation-Guard.
   - Typisierte SSA-IR mit Verifier, Erstellungszeit-Ausführung (`#!`) mit Fuel-Limit, Register-Bytecode-VM und interaktives REPL (`--repl`).
-  - 187 automatisierte Prüfungen in `t/qs.c` (grün unter Standard-Build und ASan/UBSan).
+  - 193 automatisierte Prüfungen in `t/qs.c` (grün unter Standard-Build und ASan/UBSan).

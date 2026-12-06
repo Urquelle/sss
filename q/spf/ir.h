@@ -81,8 +81,9 @@ typedef enum SPF_ir_op_e
     SPF_IR_OP_SCHIEBEN_LINKS,
     SPF_IR_OP_SCHIEBEN_RECHTS,
 
-    // Typkonvertierung
+    // Typkonvertierung & SSA-Kopie
     SPF_IR_OP_WANDELN,
+    SPF_IR_OP_KOPIE,
 
     // Speicher (Frame-Alloka, Globale, Aggregate, Zeiger)
     SPF_IR_OP_ALLOKA,
@@ -130,14 +131,17 @@ struct SPF_ir_anweisung_t
     g32 block_dann;      // Sprungziel / Dann-Block
     g32 block_sonst;     // Sonst-Block bei VERZWEIGUNG
 
-    g32 arg_start;       // Startindex in routine->aufruf_argumente
-    g32 arg_anzahl;      // Anzahl Argumente bei AUFRUF
+    g32 arg_start;       // Startindex in routine->aufruf_argumente (AUFRUF / RÜCKGABE / SPRUNG / VERZWEIGUNG-Dann)
+    g32 arg_anzahl;      // Anzahl Argumente
+    g32 sonst_arg_start; // Startindex in routine->aufruf_argumente fuer VERZWEIGUNG-Sonst
+    g32 sonst_arg_anzahl;// Anzahl Argumente fuer VERZWEIGUNG-Sonst
 };
 
 struct SPF_ir_block_t
 {
     g32 id;
     BIS_text_t name;
+    BIS_SegmentFeld(g32) parameter;
     BIS_SegmentFeld(SPF_ir_anweisung_t) anweisungen;
     BIS_SegmentFeld(g32) vorgänger;
     BIS_SegmentFeld(g32) nachfolger;
@@ -237,6 +241,12 @@ void spf_ir_block_verbinden(
     g32 nach_block_id);
 
 g32 spf_ir_wert_neu(BIS_speicher_t* speicher, SPF_ir_routine_t* routine, SPF_ir_typ_e typ);
+g32 spf_ir_block_parameter_hinzufügen(
+    BIS_speicher_t* speicher,
+    SPF_ir_routine_t* routine,
+    g32 block_id,
+    SPF_ir_typ_e typ);
+void spf_ir_cfg_neu_aufbauen(BIS_speicher_t* speicher, SPF_ir_routine_t* routine);
 
 SPF_ir_anweisung_t* spf_ir_anweisung_anfügen(
     BIS_speicher_t* speicher,

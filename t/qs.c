@@ -26,6 +26,7 @@
 #include "spf/schöpfer.c"
 #include "spf/modul.c"
 #include "spf/ir.c"
+#include "spf/opt.c"
 #include "spf/senker.c"
 #include "spf/vm.c"
 #include "spf/comptime.c"
@@ -44,6 +45,7 @@
 #include "modul_prüfungen.c"
 #include "ereignis_prüfungen.c"
 #include "ir_vm_prüfungen.c"
+#include "opt_prüfungen.c"
 #include "fuzz_prüfungen.c"
 
 int main(void)
@@ -108,6 +110,10 @@ int main(void)
     IR_VM_Prüfer vm_prüfer = ir_vm_prüfer();
     ir_vm_prüfer_alle_prüfungen_ausführen(&schöpfer, &vm_prüfer, stdout);
 
+    fprintf(stdout, "\n--- SSA-IR Optimierungs-Prüfungen (Block-Parameter, Mem2Reg, Folding, DCE, Inlining) ---\n");
+    Opt_Prüfer op_prüfer = opt_prüfer();
+    opt_prüfer_alle_prüfungen_ausführen(&schöpfer, &op_prüfer, stdout);
+
     fprintf(stdout, "\n--- Fuzzing & Robustheits-Prüfungen ---\n");
     Fuzz_Prüfer fz_prüfer = fuzz_prüfer();
     fuzz_prüfer_alle_prüfungen_ausführen(&speicher, &bs, &fz_prüfer, stdout);
@@ -126,6 +132,7 @@ int main(void)
         mod_prüfer.prüfungen_ausgeführt +
         ev_prüfer.prüfungen_ausgeführt +
         vm_prüfer.prüfungen_ausgeführt +
+        op_prüfer.prüfungen_ausgeführt +
         fz_prüfer.prüfungen_ausgeführt;
 
     int gesamt_bestanden =
@@ -142,6 +149,7 @@ int main(void)
         mod_prüfer.prüfungen_bestanden +
         ev_prüfer.prüfungen_bestanden +
         vm_prüfer.prüfungen_bestanden +
+        op_prüfer.prüfungen_bestanden +
         fz_prüfer.prüfungen_bestanden;
 
     n64 ende_ns = bis_bs_zeit_ns(&bs);

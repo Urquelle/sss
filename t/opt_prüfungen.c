@@ -1,0 +1,511 @@
+#include "opt_prüfungen.h"
+
+#include "spf/backend.h"
+#include "spf/comptime.h"
+#include "spf/lexer.h"
+#include "spf/semantik.h"
+#include "spf/senker.h"
+#include "spf/syntax.h"
+#include "spf/vm.h"
+#include "spf/zone.h"
+
+#include <string.h>
+
+Opt_Prüfer
+opt_prüfer(void)
+{
+    Opt_Prüfer erg = {
+        .prüfungen_ausgeführt = 0,
+        .prüfungen_bestanden = 0,
+    };
+    return erg;
+}
+
+void
+opt_prüfer_prüfung_ausführen(
+    SPF_schöpfer_t* schöpfer,
+    Opt_Prüfer* prüfer,
+    BIS_text_t name,
+    Opt_Prüfung* prüfung,
+    FILE* ausgabe)
+{
+    QS_AUSGABE(prüfung(schöpfer, prüfer));
+}
+
+void
+opt_prüfer_alle_prüfungen_ausführen(
+    SPF_schöpfer_t* schöpfer,
+    Opt_Prüfer* prüfer,
+    FILE* ausgabe)
+{
+    opt_prüfer_prüfung_ausführen(schöpfer, prüfer, bis_text("Opt Block-Parameter Verifier & Parallel-Kopie-Zyklus"), opt_prüfer_block_parameter_und_parallel_kopie_prüfen, ausgabe);
+    opt_prüfer_prüfung_ausführen(schöpfer, prüfer, bis_text("Opt Mem2Reg Dominator-Baum, Schleifen & Adress-Schutz"), opt_prüfer_mem2reg_schleifen_und_adressen_prüfen, ausgabe);
+    opt_prüfer_prüfung_ausführen(schöpfer, prüfer, bis_text("Opt Constant Folding, Zweig-Faltung & Sicherheits-Erhalt"), opt_prüfer_konstanten_falten_und_sicherheit_prüfen, ausgabe);
+    opt_prüfer_prüfung_ausführen(schöpfer, prüfer, bis_text("Opt CFG-Vereinfachung & Dead Code Elimination"), opt_prüfer_cfg_und_dce_prüfen, ausgabe);
+    opt_prüfer_prüfung_ausführen(schöpfer, prüfer, bis_text("Opt Funktions-Inlining (-O2 vs -Os & Mehrfach-Rückgabe)"), opt_prüfer_inlining_o2_os_und_mehrfach_prüfen, ausgabe);
+    opt_prüfer_prüfung_ausführen(schöpfer, prüfer, bis_text("Opt E2E-Parität über alle Profile (-O0/-O1/-O2/-Os)"), opt_prüfer_e2e_parität_o0_bis_os_prüfen, ausgabe);
+}
+
+static SPF_ir_modul_t*
+qs_opt_quelle_zu_ir(
+    BIS_speicher_t* sp,
+    SPF_schöpfer_t* schöpfer,
+    const char* quelltext,
+    SPF_sicherheits_modus_e modus,
+    SPF_diagnostik_t** diag_erg)
+{
+    SPF_diagnostik_t* diag = spf_diagnostik(sp);
+    if (diag_erg != NULL) *diag_erg = diag;
+
+    BIS_text_t datei = bis_text("opt_test.sss");
+    SPF_lexer_t* lex = spf_lexer(sp, datei, bis_text((char*)quelltext));
+    BIS_Feld(SPF_glied_t*) glieder = spf_lexer_starten(schöpfer, lex, 0);
+    spf_diagnostik_übernehmen(sp, diag, &lex->diagnostik);
+
+    SPF_syntax_t* syn = spf_syntax(schöpfer, datei, glieder);
+    SYN_asb_t* asb = spf_syn_starten(syn, 0);
+    spf_diagnostik_übernehmen(sp, diag, &syn->diagnostik);
+    if (spf_diagnostik_hat_fehler(*diag)) return NULL;
+
+    SEM_zone_t* system = spf_sem_zone(sp, bis_text("system"), NULL);
+    SEM_zone_t* global = spf_sem_zone(sp, bis_text("global"), system);
+    sem_system_zone_init(sp, system);
+    SEM_t* sem = sem_neu(sp, asb, system, global);
+    sem_starten(schöpfer, sem, true);
+    spf_diagnostik_übernehmen(sp, diag, sem->diagnostik);
+    if (spf_diagnostik_hat_fehler(*diag)) return NULL;
+
+    SPF_comptime_optionen_t ct_opt = { .max_schritte = 10000, .ausgabe = NULL, .ausgabe_puffer = NULL };
+    if (!spf_comptime_ausführen(sp, schöpfer, asb, sem, ct_opt))
+    {
+        spf_diagnostik_übernehmen(sp, diag, sem->diagnostik);
+        return NULL;
+    }
+
+    SPF_senker_t* senker = spf_senker_erstellen(sp);
+    spf_senker_init(sp, senker, schöpfer, asb, sem);
+    senker->sicherheits_modus = modus;
+    SPF_ir_modul_t* modul = spf_senker_ausführen(senker);
+    spf_diagnostik_übernehmen(sp, diag, senker->diagnostik);
+    return modul;
+}
+
+static g32
+qs_opt_zähle_op(const SPF_ir_routine_t* r, SPF_ir_op_e op)
+{
+    g32 z = 0;
+    n64 b_anz = bis_sf_anzahl(&r->blöcke);
+    for (n64 bi = 0; bi < b_anz; ++bi)
+    {
+        const SPF_ir_block_t* b = bis_sf_element(&r->blöcke, bi);
+        n64 a_anz = bis_sf_anzahl(&b->anweisungen);
+        for (n64 ai = 0; ai < a_anz; ++ai)
+        {
+            if (bis_sf_element(&b->anweisungen, ai)->op == op)
+            {
+                z += 1;
+            }
+        }
+    }
+    return z;
+}
+
+static SPF_backend_ergebnis_t
+qs_opt_vm_ausführen(BIS_speicher_t* sp, SPF_ir_modul_t* modul, SPF_diagnostik_t* diag)
+{
+    SPF_backend_t vm = spf_vm_backend();
+    void* artefakt = vm.Übersetzen(sp, modul, diag);
+    if (artefakt == NULL)
+    {
+        return (SPF_backend_ergebnis_t){ .erfolgreich = false, .fehler_text = bis_text("VM-Uebersetzung fehlgeschlagen") };
+    }
+    SPF_backend_optionen_t opt = {0};
+    return vm.Ausführen(sp, artefakt, bis_text("Ausführen"), opt);
+}
+
+Prüfung_Ergebnis
+opt_prüfer_block_parameter_und_parallel_kopie_prüfen(SPF_schöpfer_t* basis_schöpfer, Opt_Prüfer* prüfer)
+{
+    (void)basis_schöpfer;
+    (void)prüfer;
+
+    BIS_speicher_t sp = bis_speicher_scratch_erstellen(KB(128));
+
+    // Handgebaute SSA-Routine mit Parallel-Kopie-Tauschzyklus:
+    // bb_0: a=10, b=20, i=0 -> sprung bb_1(10; 20; 0)
+    // bb_1(%pa, %pb, %pi): wenn %pi < 5 -> bb_2 else bb_3
+    // bb_2: %ni = %pi + 1 -> sprung bb_1(%pb; %pa; %ni)  <-- ZYKLUS (%pa <-> %pb)!
+    // bb_3: ergo %pa * 100 + %pb   (nach 5 Tauschen: pa=20, pb=10 -> 2010!)
+    SPF_ir_modul_t* modul = spf_ir_modul_erstellen(&sp);
+    spf_ir_modul_init(&sp, modul);
+    SPF_ir_routine_t* r = spf_ir_routine_hinzufügen(&sp, modul, bis_text("Ausführen"), SPF_IR_TYP_G32);
+    modul->haupt_routine_id = r->id;
+
+    SPF_ir_block_t* b0 = spf_ir_block_hinzufügen(&sp, r, bis_text("einstieg"));
+    SPF_ir_block_t* b1 = spf_ir_block_hinzufügen(&sp, r, bis_text("kopf"));
+    SPF_ir_block_t* b2 = spf_ir_block_hinzufügen(&sp, r, bis_text("rumpf"));
+    SPF_ir_block_t* b3 = spf_ir_block_hinzufügen(&sp, r, bis_text("ende"));
+
+    g32 pa = spf_ir_block_parameter_hinzufügen(&sp, r, b1->id, SPF_IR_TYP_G32);
+    g32 pb = spf_ir_block_parameter_hinzufügen(&sp, r, b1->id, SPF_IR_TYP_G32);
+    g32 pi = spf_ir_block_parameter_hinzufügen(&sp, r, b1->id, SPF_IR_TYP_G32);
+
+    // bb_0
+    g32 c10 = spf_ir_wert_neu(&sp, r, SPF_IR_TYP_G32);
+    g32 c20 = spf_ir_wert_neu(&sp, r, SPF_IR_TYP_G32);
+    g32 c0  = spf_ir_wert_neu(&sp, r, SPF_IR_TYP_G32);
+    spf_ir_anweisung_anfügen(&sp, r, b0->id, (SPF_ir_anweisung_t){ .op = SPF_IR_OP_KONST_GANZ, .typ = SPF_IR_TYP_G32, .ziel = c10, .op1 = -1, .op2 = -1, .ganz_wert = 10 });
+    spf_ir_anweisung_anfügen(&sp, r, b0->id, (SPF_ir_anweisung_t){ .op = SPF_IR_OP_KONST_GANZ, .typ = SPF_IR_TYP_G32, .ziel = c20, .op1 = -1, .op2 = -1, .ganz_wert = 20 });
+    spf_ir_anweisung_anfügen(&sp, r, b0->id, (SPF_ir_anweisung_t){ .op = SPF_IR_OP_KONST_GANZ, .typ = SPF_IR_TYP_G32, .ziel = c0,  .op1 = -1, .op2 = -1, .ganz_wert = 0 });
+    g32 a0 = (g32)bis_sf_anzahl(&r->aufruf_argumente);
+    bis_sf_hinzufügen(&sp, &r->aufruf_argumente, c10);
+    bis_sf_hinzufügen(&sp, &r->aufruf_argumente, c20);
+    bis_sf_hinzufügen(&sp, &r->aufruf_argumente, c0);
+    spf_ir_anweisung_anfügen(&sp, r, b0->id, (SPF_ir_anweisung_t){
+        .op = SPF_IR_OP_SPRUNG, .typ = SPF_IR_TYP_EINHEIT, .ziel = -1, .op1 = -1, .op2 = -1,
+        .block_dann = b1->id, .block_sonst = -1, .arg_start = a0, .arg_anzahl = 3 });
+
+    // bb_1
+    g32 c5 = spf_ir_wert_neu(&sp, r, SPF_IR_TYP_G32);
+    g32 bed = spf_ir_wert_neu(&sp, r, SPF_IR_TYP_BOOL);
+    spf_ir_anweisung_anfügen(&sp, r, b1->id, (SPF_ir_anweisung_t){ .op = SPF_IR_OP_KONST_GANZ, .typ = SPF_IR_TYP_G32, .ziel = c5, .op1 = -1, .op2 = -1, .ganz_wert = 5 });
+    spf_ir_anweisung_anfügen(&sp, r, b1->id, (SPF_ir_anweisung_t){ .op = SPF_IR_OP_KLEINER, .typ = SPF_IR_TYP_BOOL, .ziel = bed, .op1 = pi, .op2 = c5 });
+    spf_ir_anweisung_anfügen(&sp, r, b1->id, (SPF_ir_anweisung_t){
+        .op = SPF_IR_OP_VERZWEIGUNG, .typ = SPF_IR_TYP_EINHEIT, .ziel = -1, .op1 = bed, .op2 = -1,
+        .block_dann = b2->id, .block_sonst = b3->id });
+
+    // bb_2: Parallel-Kopie-Tausch (%pb, %pa, %pi + 1)
+    g32 c1 = spf_ir_wert_neu(&sp, r, SPF_IR_TYP_G32);
+    g32 ni = spf_ir_wert_neu(&sp, r, SPF_IR_TYP_G32);
+    spf_ir_anweisung_anfügen(&sp, r, b2->id, (SPF_ir_anweisung_t){ .op = SPF_IR_OP_KONST_GANZ, .typ = SPF_IR_TYP_G32, .ziel = c1, .op1 = -1, .op2 = -1, .ganz_wert = 1 });
+    spf_ir_anweisung_anfügen(&sp, r, b2->id, (SPF_ir_anweisung_t){ .op = SPF_IR_OP_ADD, .typ = SPF_IR_TYP_G32, .ziel = ni, .op1 = pi, .op2 = c1 });
+    g32 a2 = (g32)bis_sf_anzahl(&r->aufruf_argumente);
+    bis_sf_hinzufügen(&sp, &r->aufruf_argumente, pb);
+    bis_sf_hinzufügen(&sp, &r->aufruf_argumente, pa);
+    bis_sf_hinzufügen(&sp, &r->aufruf_argumente, ni);
+    spf_ir_anweisung_anfügen(&sp, r, b2->id, (SPF_ir_anweisung_t){
+        .op = SPF_IR_OP_SPRUNG, .typ = SPF_IR_TYP_EINHEIT, .ziel = -1, .op1 = -1, .op2 = -1,
+        .block_dann = b1->id, .block_sonst = -1, .arg_start = a2, .arg_anzahl = 3 });
+
+    // bb_3
+    g32 c100 = spf_ir_wert_neu(&sp, r, SPF_IR_TYP_G32);
+    g32 prod = spf_ir_wert_neu(&sp, r, SPF_IR_TYP_G32);
+    g32 sum  = spf_ir_wert_neu(&sp, r, SPF_IR_TYP_G32);
+    spf_ir_anweisung_anfügen(&sp, r, b3->id, (SPF_ir_anweisung_t){ .op = SPF_IR_OP_KONST_GANZ, .typ = SPF_IR_TYP_G32, .ziel = c100, .op1 = -1, .op2 = -1, .ganz_wert = 100 });
+    spf_ir_anweisung_anfügen(&sp, r, b3->id, (SPF_ir_anweisung_t){ .op = SPF_IR_OP_MUL, .typ = SPF_IR_TYP_G32, .ziel = prod, .op1 = pa, .op2 = c100 });
+    spf_ir_anweisung_anfügen(&sp, r, b3->id, (SPF_ir_anweisung_t){ .op = SPF_IR_OP_ADD, .typ = SPF_IR_TYP_G32, .ziel = sum, .op1 = prod, .op2 = pb });
+    spf_ir_anweisung_anfügen(&sp, r, b3->id, (SPF_ir_anweisung_t){ .op = SPF_IR_OP_RÜCKGABE, .typ = SPF_IR_TYP_EINHEIT, .ziel = -1, .op1 = sum, .op2 = -1 });
+
+    SPF_diagnostik_t* diag = spf_diagnostik(&sp);
+    TEST_ANNAHME(spf_ir_modul_prüfen(&sp, modul, diag), "Block-Parameter-IR muss Verifier bestehen");
+
+    SPF_backend_ergebnis_t erg = qs_opt_vm_ausführen(&sp, modul, diag);
+    TEST_ANNAHME(erg.erfolgreich, "Parallel-Kopie-Zyklus auf VM fehlgeschlagen");
+    TEST_ANNAHME_GL_G32(2010, erg.rückgabe_ganz, "5x Tauschen (10,20) muss 20*100+10 = 2010 ergeben");
+
+    // Verifier muss falsche Argumentanzahl bei Block-Parametern abweisen
+    SPF_ir_anweisung_t* kaputt = bis_sf_element(&b0->anweisungen, bis_sf_anzahl(&b0->anweisungen) - 1);
+    kaputt->arg_anzahl = 2;
+    SPF_diagnostik_t* diag_err = spf_diagnostik(&sp);
+    TEST_ANNAHME(!spf_ir_modul_prüfen(&sp, modul, diag_err), "Verifier muss falsche Block-Parameter-Anzahl erkennen");
+
+    bis_speicher_scratch_zerstören(&sp);
+    return prüfung_ergebnis_erfolg();
+}
+
+Prüfung_Ergebnis
+opt_prüfer_mem2reg_schleifen_und_adressen_prüfen(SPF_schöpfer_t* basis_schöpfer, Opt_Prüfer* prüfer)
+{
+    (void)basis_schöpfer;
+    (void)prüfer;
+
+    BIS_speicher_t sp = bis_speicher_scratch_erstellen(KB(256));
+    SPF_schöpfer_t schöpfer = spf_schöpfer(&sp, &sp, bis_bs());
+
+    const char* quelltext =
+        "SchleifeSkalar || (n | g32) -> g32\n"
+        "{\n"
+        "    summe | g32 = 0.\n"
+        "    i | g32 = 1.\n"
+        "    solange i <= n\n"
+        "    {\n"
+        "        wenn i % 2 == 0 { summe += i * 2. } sonst { summe += i. }\n"
+        "        i += 1.\n"
+        "    }\n"
+        "    ergo summe.\n"
+        "}\n"
+        "MitAdresse || () -> g32\n"
+        "{\n"
+        "    a | g32 = 10.\n"
+        "    p | *g32 = &a.\n"
+        "    *p = 32.\n"
+        "    b | g32 = 10.\n"
+        "    ergo a + b.\n"
+        "}\n"
+        "Ausführen || () -> g32\n"
+        "{\n"
+        "    ergo SchleifeSkalar(10) + MitAdresse().\n"
+        "}\n";
+
+    SPF_diagnostik_t* diag = NULL;
+    SPF_ir_modul_t* modul = qs_opt_quelle_zu_ir(&sp, &schöpfer, quelltext, SPF_SICHERHEIT_RELEASE_SCHNELL, &diag);
+    TEST_ANNAHME_IST_NICHT_NULL(modul, "IR-Generierung fehlgeschlagen");
+
+    SPF_ir_routine_t* r_schleife = spf_ir_routine_suchen(modul, bis_text("SchleifeSkalar"));
+    SPF_ir_routine_t* r_adr = spf_ir_routine_suchen(modul, bis_text("MitAdresse"));
+    TEST_ANNAHME(qs_opt_zähle_op(r_schleife, SPF_IR_OP_ALLOKA) >= 2, "Vor Mem2Reg muessen lokale ALLOKAs existieren");
+
+    SPF_opt_statistik_t stat = {0};
+    TEST_ANNAHME(spf_opt_modul_ausführen(&sp, &schöpfer, modul, SPF_OPT_STUFE_O1, diag, &stat), "Mem2Reg/O1 fehlgeschlagen");
+    TEST_ANNAHME(stat.mem2reg_variablen >= 3, "Mem2Reg muss skalare Variablen befoerdern");
+    TEST_ANNAHME_GL_G32(0, qs_opt_zähle_op(r_schleife, SPF_IR_OP_ALLOKA), "SchleifeSkalar darf nach Mem2Reg 0 ALLOKAs haben");
+    TEST_ANNAHME(qs_opt_zähle_op(r_adr, SPF_IR_OP_ALLOKA) == 1, "Adressgenommene Variable &a muss ALLOKA behalten, b wird befoerdert");
+
+    // Verifizieren dass SchleifeSkalar echte Block-Parameter erhalten hat
+    w32 hat_block_params = false;
+    for (n64 bi = 0; bi < bis_sf_anzahl(&r_schleife->blöcke); ++bi)
+    {
+        if (bis_sf_anzahl(&bis_sf_element(&r_schleife->blöcke, bi)->parameter) > 0)
+        {
+            hat_block_params = true;
+            break;
+        }
+    }
+    TEST_ANNAHME(hat_block_params, "Mem2Reg muss Block-Parameter an Schleifen-/Merge-Bloecken einfuegen");
+
+    SPF_backend_ergebnis_t erg = qs_opt_vm_ausführen(&sp, modul, diag);
+    TEST_ANNAHME(erg.erfolgreich, "Ausfuehrung nach Mem2Reg fehlgeschlagen");
+    // 1 + 4 + 3 + 8 + 5 + 12 + 7 + 16 + 9 + 20 = 85; MitAdresse = 42; gesamt = 127
+    TEST_ANNAHME_GL_G32(127, erg.rückgabe_ganz, "Ergebnis nach Mem2Reg muss exakt 127 sein");
+
+    bis_speicher_scratch_zerstören(&sp);
+    return prüfung_ergebnis_erfolg();
+}
+
+Prüfung_Ergebnis
+opt_prüfer_konstanten_falten_und_sicherheit_prüfen(SPF_schöpfer_t* basis_schöpfer, Opt_Prüfer* prüfer)
+{
+    (void)basis_schöpfer;
+    (void)prüfer;
+
+    BIS_speicher_t sp = bis_speicher_scratch_erstellen(KB(256));
+    SPF_schöpfer_t schöpfer = spf_schöpfer(&sp, &sp, bis_bs());
+
+    // 1. Reines Constant Folding + Branch Folding
+    const char* q_fold =
+        "Ausführen || () -> g32\n"
+        "{\n"
+        "    a | g32 = (2 + 3 * 4) * 3.\n"
+        "    wenn a == 42\n"
+        "    {\n"
+        "        ergo a + 0.\n"
+        "    }\n"
+        "    sonst\n"
+        "    {\n"
+        "        ergo 999.\n"
+        "    }\n"
+        "}\n";
+
+    SPF_diagnostik_t* diag = NULL;
+    SPF_ir_modul_t* m1 = qs_opt_quelle_zu_ir(&sp, &schöpfer, q_fold, SPF_SICHERHEIT_RELEASE_SCHNELL, &diag);
+    SPF_opt_statistik_t stat = {0};
+    TEST_ANNAHME(spf_opt_modul_ausführen(&sp, &schöpfer, m1, SPF_OPT_STUFE_O2, diag, &stat), "O2 auf q_fold fehlgeschlagen");
+    TEST_ANNAHME(stat.konstanten_gefaltet > 0, "Konstanten muessen gefaltet worden sein");
+    TEST_ANNAHME(stat.zweige_gefaltet > 0, "Konstanter Zweig muss gefaltet worden sein");
+
+    SPF_ir_routine_t* r1 = spf_ir_routine_suchen(m1, bis_text("Ausführen"));
+    TEST_ANNAHME_GL_G32(1, (g32)bis_sf_anzahl(&r1->blöcke), "Konstantes wenn/sonst muss auf 1 Block kollabieren");
+
+    SPF_backend_ergebnis_t erg1 = qs_opt_vm_ausführen(&sp, m1, diag);
+    TEST_ANNAHME(erg1.erfolgreich && erg1.rückgabe_ganz == 42, "Gefaltete Routine muss 42 liefern");
+
+    // 2. Sicherheits-Erhalt in ReleaseSicher: Ueberlauf darf NICHT weggefaltet werden!
+    const char* q_ov =
+        "Ausführen || () -> g32\n"
+        "{\n"
+        "    a | n8 = 250.\n"
+        "    c | n8 = 20.\n"
+        "    b | n8 = a + c.\n"
+        "    ergo g32(b).\n"
+        "}\n";
+    SPF_diagnostik_t* diag2 = NULL;
+    SPF_ir_modul_t* m2 = qs_opt_quelle_zu_ir(&sp, &schöpfer, q_ov, SPF_SICHERHEIT_RELEASE_SICHER, &diag2);
+    TEST_ANNAHME(spf_opt_modul_ausführen(&sp, &schöpfer, m2, SPF_OPT_STUFE_O2, diag2, NULL), "O2 auf ReleaseSicher fehlgeschlagen");
+    SPF_backend_ergebnis_t erg2 = qs_opt_vm_ausführen(&sp, m2, diag2);
+    TEST_ANNAHME(!erg2.erfolgreich, "In ReleaseSicher muss n8-Ueberlauf auch unter -O2 weiterhin paniken");
+
+    // 3. In ReleaseSchnell darf derselbe Ausdruck gefaltet werden
+    SPF_diagnostik_t* diag3 = NULL;
+    SPF_ir_modul_t* m3 = qs_opt_quelle_zu_ir(&sp, &schöpfer, q_ov, SPF_SICHERHEIT_RELEASE_SCHNELL, &diag3);
+    TEST_ANNAHME(spf_opt_modul_ausführen(&sp, &schöpfer, m3, SPF_OPT_STUFE_O2, diag3, NULL), "O2 auf ReleaseSchnell fehlgeschlagen");
+    SPF_backend_ergebnis_t erg3 = qs_opt_vm_ausführen(&sp, m3, diag3);
+    TEST_ANNAHME(erg3.erfolgreich && erg3.rückgabe_ganz == 14, "In ReleaseSchnell ergibt (250 + 20) mod 256 = 14");
+
+    bis_speicher_scratch_zerstören(&sp);
+    return prüfung_ergebnis_erfolg();
+}
+
+Prüfung_Ergebnis
+opt_prüfer_cfg_und_dce_prüfen(SPF_schöpfer_t* basis_schöpfer, Opt_Prüfer* prüfer)
+{
+    (void)basis_schöpfer;
+    (void)prüfer;
+
+    BIS_speicher_t sp = bis_speicher_scratch_erstellen(KB(256));
+    SPF_schöpfer_t schöpfer = spf_schöpfer(&sp, &sp, bis_bs());
+
+    const char* quelltext =
+        "Ausführen || () -> g32\n"
+        "{\n"
+        "    tot1 | g32 = 100 * 200 + 300.\n"
+        "    tot2 | g32 = tot1 * 7.\n"
+        "    wenn unwahr\n"
+        "    {\n"
+        "        ergo tot2.\n"
+        "    }\n"
+        "    ergo 77.\n"
+        "}\n";
+
+    SPF_diagnostik_t* diag = NULL;
+    SPF_ir_modul_t* modul = qs_opt_quelle_zu_ir(&sp, &schöpfer, quelltext, SPF_SICHERHEIT_RELEASE_SCHNELL, &diag);
+    SPF_opt_statistik_t stat = {0};
+    TEST_ANNAHME(spf_opt_modul_ausführen(&sp, &schöpfer, modul, SPF_OPT_STUFE_O1, diag, &stat), "O1 auf DCE-Test fehlgeschlagen");
+    TEST_ANNAHME(stat.blöcke_entfernt >= 1, "Unerreichbarer wenn-unwahr-Block muss entfernt werden");
+    TEST_ANNAHME(stat.tote_anweisungen_entfernt >= 2, "Tote Berechnungen muessen durch DCE entfernt werden");
+
+    SPF_ir_routine_t* r = spf_ir_routine_suchen(modul, bis_text("Ausführen"));
+    TEST_ANNAHME_GL_G32(1, (g32)bis_sf_anzahl(&r->blöcke), "Nach CFG-Simplify darf nur 1 Block uebrig sein");
+    TEST_ANNAHME_GL_G32(0, qs_opt_zähle_op(r, SPF_IR_OP_MUL), "Tote Multiplikationen muessen entfernt sein");
+
+    SPF_backend_ergebnis_t erg = qs_opt_vm_ausführen(&sp, modul, diag);
+    TEST_ANNAHME(erg.erfolgreich && erg.rückgabe_ganz == 77, "DCE darf Ergebnis 77 nicht veraendern");
+
+    bis_speicher_scratch_zerstören(&sp);
+    return prüfung_ergebnis_erfolg();
+}
+
+Prüfung_Ergebnis
+opt_prüfer_inlining_o2_os_und_mehrfach_prüfen(SPF_schöpfer_t* basis_schöpfer, Opt_Prüfer* prüfer)
+{
+    (void)basis_schöpfer;
+    (void)prüfer;
+
+    BIS_speicher_t sp = bis_speicher_scratch_erstellen(KB(256));
+    SPF_schöpfer_t schöpfer = spf_schöpfer(&sp, &sp, bis_bs());
+
+    const char* quelltext =
+        "Addiere || (a | g32; b | g32) -> g32 { ergo a + b. }\n"
+        "TeileUndRest || (a | g32; b | g32) -> (q | g32; r | g32)\n"
+        "{\n"
+        "    ergo a : b; a % b.\n"
+        "}\n"
+        "Fak || (n | g32) -> g32\n"
+        "{\n"
+        "    wenn n <= 1 { ergo 1. }\n"
+        "    ergo n * Fak(n - 1).\n"
+        "}\n"
+        "Ausführen || () -> g32\n"
+        "{\n"
+        "    s | g32 = Addiere(10; 20).\n"
+        "    q; r |= TeileUndRest(25; 4).\n"
+        "    f | g32 = Fak(3).\n"
+        "    ergo s + q + r + f.\n"
+        "}\n";
+
+    // -O2 muss Addiere und TeileUndRest einbetten, Fak (rekursiv) aber als AUFRUF belassen
+    SPF_diagnostik_t* diag = NULL;
+    SPF_ir_modul_t* modul = qs_opt_quelle_zu_ir(&sp, &schöpfer, quelltext, SPF_SICHERHEIT_RELEASE_SCHNELL, &diag);
+    SPF_opt_statistik_t stat = {0};
+    TEST_ANNAHME(spf_opt_modul_ausführen(&sp, &schöpfer, modul, SPF_OPT_STUFE_O2, diag, &stat), "O2 Inlining fehlgeschlagen");
+    TEST_ANNAHME(stat.aufrufe_eingebettet >= 2, "Addiere und TeileUndRest muessen unter -O2 eingebettet werden");
+
+    SPF_ir_routine_t* r_haupt = spf_ir_routine_suchen(modul, bis_text("Ausführen"));
+    TEST_ANNAHME_GL_G32(1, qs_opt_zähle_op(r_haupt, SPF_IR_OP_AUFRUF), "Nur rekursiver Fak-Aufruf darf uebrig bleiben");
+
+    SPF_backend_ergebnis_t erg = qs_opt_vm_ausführen(&sp, modul, diag);
+    // s=30, q=6, r=1, f=6 -> 43
+    TEST_ANNAHME(erg.erfolgreich && erg.rückgabe_ganz == 43, "Ergebnis nach Inlining muss 43 sein");
+
+    // -Os muss ebenfalls gueltig laufen und 43 liefern
+    SPF_diagnostik_t* diag_s = NULL;
+    SPF_ir_modul_t* modul_s = qs_opt_quelle_zu_ir(&sp, &schöpfer, quelltext, SPF_SICHERHEIT_RELEASE_KLEIN, &diag_s);
+    TEST_ANNAHME(spf_opt_modul_ausführen(&sp, &schöpfer, modul_s, SPF_OPT_STUFE_OS, diag_s, NULL), "Os Optimierung fehlgeschlagen");
+    SPF_backend_ergebnis_t erg_s = qs_opt_vm_ausführen(&sp, modul_s, diag_s);
+    TEST_ANNAHME(erg_s.erfolgreich && erg_s.rückgabe_ganz == 43, "Ergebnis unter -Os muss ebenfalls 43 sein");
+
+    bis_speicher_scratch_zerstören(&sp);
+    return prüfung_ergebnis_erfolg();
+}
+
+Prüfung_Ergebnis
+opt_prüfer_e2e_parität_o0_bis_os_prüfen(SPF_schöpfer_t* basis_schöpfer, Opt_Prüfer* prüfer)
+{
+    (void)basis_schöpfer;
+    (void)prüfer;
+
+    const char* quelltext =
+        "Form || variante(n8) { Leer = 0. Wert | g32. Paar | (g32; g32). }\n"
+        "Skaliere || (v | g32; f | g32) -> g32 { ergo v * f. }\n"
+        "Auswerten || (f | Form) -> g32\n"
+        "{\n"
+        "    ergo weiche f\n"
+        "    {\n"
+        "        /Leer => 0.\n"
+        "        /Wert(x) => Skaliere(x; 3).\n"
+        "        /Paar(a; b) => Skaliere(a + b; 2).\n"
+        "    }.\n"
+        "}\n"
+        "Ausführen || () -> g32\n"
+        "{\n"
+        "    summe | g32 = 0.\n"
+        "    für i | 1..=5\n"
+        "    {\n"
+        "        wenn i % 2 == 0\n"
+        "        {\n"
+        "            summe += Auswerten(/Paar(i; i + 1)).\n"
+        "        }\n"
+        "        sonst\n"
+        "        {\n"
+        "            summe += Auswerten(/Wert(i)).\n"
+        "        }\n"
+        "    }\n"
+        "    ergo summe.\n"
+        "}\n";
+
+    SPF_opt_stufe_e stufen[4] = { SPF_OPT_STUFE_O0, SPF_OPT_STUFE_O1, SPF_OPT_STUFE_O2, SPF_OPT_STUFE_OS };
+    SPF_sicherheits_modus_e modi[4] = {
+        SPF_SICHERHEIT_DEBUG,
+        SPF_SICHERHEIT_RELEASE_SICHER,
+        SPF_SICHERHEIT_RELEASE_SCHNELL,
+        SPF_SICHERHEIT_RELEASE_KLEIN,
+    };
+
+    g64 referenz = 0;
+    for (g32 k = 0; k < 4; ++k)
+    {
+        BIS_speicher_t sp = bis_speicher_scratch_erstellen(KB(256));
+        SPF_schöpfer_t schöpfer = spf_schöpfer(&sp, &sp, bis_bs());
+        SPF_diagnostik_t* diag = NULL;
+
+        SPF_ir_modul_t* m = qs_opt_quelle_zu_ir(&sp, &schöpfer, quelltext, modi[k], &diag);
+        TEST_ANNAHME_IST_NICHT_NULL(m, "IR-Generierung fuer Paritaetstest fehlgeschlagen");
+        TEST_ANNAHME(spf_opt_modul_ausführen(&sp, &schöpfer, m, stufen[k], diag, NULL), "Optimierung fuer Paritaetstest fehlgeschlagen");
+
+        SPF_backend_ergebnis_t erg = qs_opt_vm_ausführen(&sp, m, diag);
+        TEST_ANNAHME(erg.erfolgreich, "Ausfuehrung im Paritaetstest fehlgeschlagen");
+        if (k == 0)
+        {
+            referenz = erg.rückgabe_ganz;
+            // i=1: 3, i=2: (2+3)*2=10, i=3: 9, i=4: (4+5)*2=18, i=5: 15 -> 55
+            TEST_ANNAHME_GL_G32(55, referenz, "O0-Referenzwert muss 55 sein");
+        }
+        else
+        {
+            TEST_ANNAHME_GL_G32(referenz, erg.rückgabe_ganz, "Optimierungsstufe muss exakt denselben Wert liefern wie -O0");
+        }
+
+        bis_speicher_scratch_zerstören(&sp);
+    }
+
+    return prüfung_ergebnis_erfolg();
+}

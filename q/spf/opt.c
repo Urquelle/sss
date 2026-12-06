@@ -1,0 +1,2506 @@
+#include "spf/opt.h"
+
+#include <limits.h>
+#include <string.h>
+
+SPF_opt_stufe_e
+spf_opt_stufe_von_modus(SPF_sicherheits_modus_e modus)
+{
+    switch (modus)
+    {
+        case SPF_SICHERHEIT_DEBUG:          return SPF_OPT_STUFE_O0;
+        case SPF_SICHERHEIT_RELEASE_SICHER: return SPF_OPT_STUFE_O2;
+        case SPF_SICHERHEIT_RELEASE_SCHNELL:return SPF_OPT_STUFE_O2;
+        case SPF_SICHERHEIT_RELEASE_KLEIN:  return SPF_OPT_STUFE_OS;
+        default:                            return SPF_OPT_STUFE_O0;
+    }
+}
+
+static g32
+opt_ersatz_auflösen(const g32* ersatz, g32 wert_anz, g32 id)
+{
+    g32 schritte = 0;
+    while (id >= 0 && id < wert_anz && ersatz[id] != SPF_IR_WERT_UNGÜLTIG && ersatz[id] != id && schritte < 1024)
+    {
+        id = ersatz[id];
+        schritte += 1;
+    }
+    return id;
+}
+
+static void
+opt_anweisung_operanden_ersetzen(SPF_ir_routine_t* r, SPF_ir_anweisung_t* a, const g32* ersatz, g32 wert_anz)
+{
+    if (a->op1 != SPF_IR_WERT_UNGÜLTIG)
+    {
+        a->op1 = opt_ersatz_auflösen(ersatz, wert_anz, a->op1);
+    }
+    if (a->op2 != SPF_IR_WERT_UNGÜLTIG)
+    {
+        a->op2 = opt_ersatz_auflösen(ersatz, wert_anz, a->op2);
+    }
+
+    if (a->arg_anzahl > 0 && a->arg_start >= 0)
+    {
+        for (g32 k = 0; k < a->arg_anzahl; ++k)
+        {
+            g32* slot = bis_sf_element(&r->aufruf_argumente, (n64)(a->arg_start + k));
+            *slot = opt_ersatz_auflösen(ersatz, wert_anz, *slot);
+        }
+    }
+
+    if (a->op == SPF_IR_OP_VERZWEIGUNG && a->sonst_arg_anzahl > 0 && a->sonst_arg_start >= 0)
+    {
+        for (g32 k = 0; k < a->sonst_arg_anzahl; ++k)
+        {
+            g32* slot = bis_sf_element(&r->aufruf_argumente, (n64)(a->sonst_arg_start + k));
+            *slot = opt_ersatz_auflösen(ersatz, wert_anz, *slot);
+        }
+    }
+}
+
+static void
+opt_routine_alle_operanden_ersetzen(SPF_ir_routine_t* r, const g32* ersatz, g32 wert_anz)
+{
+    n64 b_anz = bis_sf_anzahl(&r->blöcke);
+    for (n64 bi = 0; bi < b_anz; ++bi)
+    {
+        SPF_ir_block_t* b = bis_sf_element(&r->blöcke, bi);
+        n64 a_anz = bis_sf_anzahl(&b->anweisungen);
+        for (n64 ai = 0; ai < a_anz; ++ai)
+        {
+            SPF_ir_anweisung_t* a = bis_sf_element(&b->anweisungen, ai);
+            opt_anweisung_operanden_ersetzen(r, a, ersatz, wert_anz);
+        }
+    }
+}
+
+static SPF_ir_anweisung_t
+opt_null_konstante(SPF_ir_typ_e typ, g32 ziel)
+{
+    SPF_ir_anweisung_t a = {
+        .op = SPF_IR_OP_KONST_GANZ,
+        .typ = typ,
+        .ziel = ziel,
+        .op1 = SPF_IR_WERT_UNGÜLTIG,
+        .op2 = SPF_IR_WERT_UNGÜLTIG,
+        .ganz_wert = 0,
+        .dezimal_wert = 0.0,
+    };
+
+    if (typ == SPF_IR_TYP_BOOL)
+    {
+        a.op = SPF_IR_OP_KONST_BOOL;
+    }
+    else if (spf_ir_typ_ist_dezimal(typ))
+    {
+        a.op = SPF_IR_OP_KONST_DEZIMAL;
+    }
+    else if (typ == SPF_IR_TYP_TEXT)
+    {
+        a.op = SPF_IR_OP_KONST_TEXT;
+        a.ganz_wert = 0;
+    }
+    else if (typ == SPF_IR_TYP_EINHEIT)
+    {
+        a.op = SPF_IR_OP_KONST_NICHTS;
+    }
+
+    return a;
+}
+
+// --- Pass: CFG-Vereinfachung (unerreichbare Bloecke entfernen & lineare Ketten verschmelzen) ---
+
+static void
+opt_blöcke_kompaktieren(BIS_speicher_t* speicher, SPF_ir_routine_t* r, const n8* behalten)
+{
+    n64 b_anz = bis_sf_anzahl(&r->blöcke);
+    g32* alt_zu_neu = (g32*)speicher->Anfordern(speicher, (g64)(b_anz > 0 ? b_anz : 1) * (g64)sizeof(g32));
+    BIS_SegmentFeld(SPF_ir_block_t) neu_blöcke = {0};
+    bis_sf_init(&neu_blöcke);
+
+    g32 neu_id = 0;
+    for (n64 i = 0; i < b_anz; ++i)
+    {
+        if (behalten[i])
+        {
+            alt_zu_neu[i] = neu_id;
+            SPF_ir_block_t kopie = bis_sf_wert(&r->blöcke, i);
+            kopie.id = neu_id;
+            bis_sf_hinzufügen(speicher, &neu_blöcke, kopie);
+            neu_id += 1;
+        }
+        else
+        {
+            alt_zu_neu[i] = SPF_IR_BLOCK_UNGÜLTIG;
+        }
+    }
+
+    r->blöcke.basis = neu_blöcke.basis;
+
+    n64 neu_anz = bis_sf_anzahl(&r->blöcke);
+    for (n64 i = 0; i < neu_anz; ++i)
+    {
+        SPF_ir_block_t* b = bis_sf_element(&r->blöcke, i);
+        n64 a_anz = bis_sf_anzahl(&b->anweisungen);
+        if (a_anz == 0)
+        {
+            continue;
+        }
+        SPF_ir_anweisung_t* t = bis_sf_element(&b->anweisungen, a_anz - 1);
+        if (t->op == SPF_IR_OP_SPRUNG && t->block_dann >= 0 && (n64)t->block_dann < b_anz)
+        {
+            t->block_dann = alt_zu_neu[t->block_dann];
+        }
+        else if (t->op == SPF_IR_OP_VERZWEIGUNG)
+        {
+            if (t->block_dann >= 0 && (n64)t->block_dann < b_anz)
+            {
+                t->block_dann = alt_zu_neu[t->block_dann];
+            }
+            if (t->block_sonst >= 0 && (n64)t->block_sonst < b_anz)
+            {
+                t->block_sonst = alt_zu_neu[t->block_sonst];
+            }
+        }
+    }
+
+    spf_ir_cfg_neu_aufbauen(speicher, r);
+}
+
+w32
+spf_opt_routine_cfg_vereinfachen(BIS_speicher_t* speicher, SPF_ir_routine_t* r, SPF_opt_statistik_t* stat)
+{
+    if (speicher == NULL || r == NULL || bis_sf_anzahl(&r->blöcke) == 0)
+    {
+        return false;
+    }
+
+    w32 geändert = false;
+    spf_ir_cfg_neu_aufbauen(speicher, r);
+
+    // 1. Unerreichbare Bloecke per BFS ab Einstiegsblock bb_0 entfernen
+    {
+        n64 b_anz = bis_sf_anzahl(&r->blöcke);
+        n8* erreichbar = (n8*)speicher->Anfordern(speicher, (g64)b_anz);
+        g32* warteschlange = (g32*)speicher->Anfordern(speicher, (g64)b_anz * (g64)sizeof(g32));
+        g32 kopf = 0, ende = 0;
+
+        erreichbar[0] = 1;
+        warteschlange[ende++] = 0;
+
+        while (kopf < ende)
+        {
+            g32 cur = warteschlange[kopf++];
+            SPF_ir_block_t* b = bis_sf_element(&r->blöcke, (n64)cur);
+            n64 n_anz = bis_sf_anzahl(&b->nachfolger);
+            for (n64 k = 0; k < n_anz; ++k)
+            {
+                g32 succ = bis_sf_wert(&b->nachfolger, k);
+                if (succ >= 0 && (n64)succ < b_anz && !erreichbar[succ])
+                {
+                    erreichbar[succ] = 1;
+                    warteschlange[ende++] = succ;
+                }
+            }
+        }
+
+        g64 entfernt = 0;
+        for (n64 i = 0; i < b_anz; ++i)
+        {
+            if (!erreichbar[i])
+            {
+                entfernt += 1;
+            }
+        }
+
+        if (entfernt > 0)
+        {
+            opt_blöcke_kompaktieren(speicher, r, erreichbar);
+            geändert = true;
+            if (stat != NULL)
+            {
+                stat->blöcke_entfernt += entfernt;
+            }
+        }
+    }
+
+    // 2. Triviale lineare Blockketten verschmelzen: A -> sprung B(args), B hat nur Vorgaenger A
+    for (;;)
+    {
+        n64 b_anz = bis_sf_anzahl(&r->blöcke);
+        w32 runde_geändert = false;
+        n8* behalten = (n8*)speicher->Anfordern(speicher, (g64)(b_anz > 0 ? b_anz : 1));
+        for (n64 i = 0; i < b_anz; ++i)
+        {
+            behalten[i] = 1;
+        }
+
+        for (n64 i = 0; i < b_anz; ++i)
+        {
+            if (!behalten[i])
+            {
+                continue;
+            }
+            SPF_ir_block_t* a = bis_sf_element(&r->blöcke, i);
+            n64 a_anz = bis_sf_anzahl(&a->anweisungen);
+            if (a_anz == 0)
+            {
+                continue;
+            }
+            SPF_ir_anweisung_t term = bis_sf_wert(&a->anweisungen, a_anz - 1);
+            if (term.op != SPF_IR_OP_SPRUNG)
+            {
+                continue;
+            }
+
+            g32 b_id = term.block_dann;
+            if (b_id <= 0 || (n64)b_id == i || (n64)b_id >= b_anz || !behalten[b_id])
+            {
+                continue;
+            }
+
+            SPF_ir_block_t* b = bis_sf_element(&r->blöcke, (n64)b_id);
+            if (bis_sf_anzahl(&b->vorgänger) != 1 || bis_sf_wert(&b->vorgänger, 0) != (g32)i)
+            {
+                continue;
+            }
+
+            // A's SPRUNG entfernen, Block-Parameter von B per KOPIE binden und B's Anweisungen anhaengen
+            bis_sf_entfernen_ende(&a->anweisungen);
+            a->abgeschlossen = false;
+
+            n64 bp_anz = bis_sf_anzahl(&b->parameter);
+            for (n64 p = 0; p < bp_anz; ++p)
+            {
+                g32 param_id = bis_sf_wert(&b->parameter, p);
+                g32 arg_id = bis_sf_wert(&r->aufruf_argumente, (n64)(term.arg_start + (g32)p));
+                SPF_ir_anweisung_t kop = {
+                    .op = SPF_IR_OP_KOPIE,
+                    .typ = bis_sf_wert(&r->wert_typen, (n64)param_id),
+                    .ziel = param_id,
+                    .op1 = arg_id,
+                    .op2 = SPF_IR_WERT_UNGÜLTIG,
+                };
+                bis_sf_hinzufügen(speicher, &a->anweisungen, kop);
+            }
+
+            n64 b_anw_anz = bis_sf_anzahl(&b->anweisungen);
+            for (n64 k = 0; k < b_anw_anz; ++k)
+            {
+                SPF_ir_anweisung_t anw = bis_sf_wert(&b->anweisungen, k);
+                bis_sf_hinzufügen(speicher, &a->anweisungen, anw);
+            }
+            a->abgeschlossen = b->abgeschlossen;
+
+            behalten[b_id] = 0;
+            runde_geändert = true;
+            geändert = true;
+            if (stat != NULL)
+            {
+                stat->blöcke_verschmolzen += 1;
+            }
+            break; // Direkt kompaktieren fuer saubere CFG-Indizes
+        }
+
+        if (!runde_geändert)
+        {
+            break;
+        }
+        opt_blöcke_kompaktieren(speicher, r, behalten);
+    }
+
+    return geändert;
+}
+
+// --- Pass: Mem2Reg (Dominator-Baum, Dominanzgrenze, Block-Parameter & SSA-Umbenennung) ---
+
+typedef BIS_SegmentFeld(g32) OPT_g32_feld_t;
+
+typedef struct OPT_mem2reg_kontext_t OPT_mem2reg_kontext_t;
+struct OPT_mem2reg_kontext_t
+{
+    BIS_speicher_t* speicher;
+    SPF_ir_routine_t* r;
+    g32 block_anz;
+    g32 wert_anz;
+    g32 prom_anz;
+    g32* alloka_zu_var;         // [wert_anz] -> var_idx oder -1
+    SPF_ir_typ_e* var_typen;    // [prom_anz]
+    g32* block_param_matrix;    // [block_anz * prom_anz] -> param wert_id oder UNGÜLTIG
+    g32* ersatz;                // [wert_anz]
+    g32* dom_kopf;              // [block_anz] Linked-List Kopf der Dom-Tree-Kinder
+    g32* dom_nächstes;          // [block_anz] Linked-List Naechster Geschwisterblock
+    OPT_g32_feld_t* stapel;     // [prom_anz] SSA-Umbenennungsstapel
+};
+
+static void
+opt_mem2reg_dfs_rpo(
+    SPF_ir_routine_t* r,
+    g32 b,
+    n8* besucht,
+    g32* postorder,
+    g32* po_anz)
+{
+    besucht[b] = 1;
+    SPF_ir_block_t* blk = bis_sf_element(&r->blöcke, (n64)b);
+    n64 n_anz = bis_sf_anzahl(&blk->nachfolger);
+    for (n64 i = 0; i < n_anz; ++i)
+    {
+        g32 succ = bis_sf_wert(&blk->nachfolger, i);
+        if (succ >= 0 && !besucht[succ])
+        {
+            opt_mem2reg_dfs_rpo(r, succ, besucht, postorder, po_anz);
+        }
+    }
+    postorder[(*po_anz)++] = b;
+}
+
+static g32
+opt_mem2reg_dom_schnitt(const g32* idom, const g32* rpo_pos, g32 b1, g32 b2)
+{
+    g32 f1 = b1;
+    g32 f2 = b2;
+    while (f1 != f2)
+    {
+        while (rpo_pos[f1] > rpo_pos[f2])
+        {
+            f1 = idom[f1];
+        }
+        while (rpo_pos[f2] > rpo_pos[f1])
+        {
+            f2 = idom[f2];
+        }
+    }
+    return f1;
+}
+
+static void
+opt_mem2reg_umbenennen(OPT_mem2reg_kontext_t* ktx, g32 b_id)
+{
+    SPF_ir_routine_t* r = ktx->r;
+    SPF_ir_block_t* b = bis_sf_element(&r->blöcke, (n64)b_id);
+
+    g32* gepusht = (g32*)ktx->speicher->Anfordern(ktx->speicher, (g64)ktx->prom_anz * (g64)sizeof(g32));
+
+    // 1. Block-Parameter dieses Blocks auf die jeweiligen Variablen-Stapel legen
+    for (g32 v = 0; v < ktx->prom_anz; ++v)
+    {
+        g32 pid = ktx->block_param_matrix[b_id * ktx->prom_anz + v];
+        if (pid != SPF_IR_WERT_UNGÜLTIG)
+        {
+            bis_sf_hinzufügen(ktx->speicher, &ktx->stapel[v], pid);
+            gepusht[v] += 1;
+        }
+    }
+
+    // 2. Anweisungen umbenennen und befoerderte ALLOKA / LADEN / SPEICHERN entfernen
+    BIS_SegmentFeld(SPF_ir_anweisung_t) neu_anw = {0};
+    bis_sf_init(&neu_anw);
+
+    n64 a_anz = bis_sf_anzahl(&b->anweisungen);
+    for (n64 ai = 0; ai < a_anz; ++ai)
+    {
+        SPF_ir_anweisung_t a = bis_sf_wert(&b->anweisungen, ai);
+
+        // Operanden aktualisieren (fuer Terminator-Block-Args separat unten)
+        if (a.op1 != SPF_IR_WERT_UNGÜLTIG)
+        {
+            a.op1 = opt_ersatz_auflösen(ktx->ersatz, ktx->wert_anz, a.op1);
+        }
+        if (a.op2 != SPF_IR_WERT_UNGÜLTIG)
+        {
+            a.op2 = opt_ersatz_auflösen(ktx->ersatz, ktx->wert_anz, a.op2);
+        }
+        if ((a.op == SPF_IR_OP_AUFRUF || a.op == SPF_IR_OP_AUFRUF_INDIREKT || a.op == SPF_IR_OP_RÜCKGABE) &&
+            a.arg_anzahl > 0 && a.arg_start >= 0)
+        {
+            for (g32 k = 0; k < a.arg_anzahl; ++k)
+            {
+                g32* slot = bis_sf_element(&r->aufruf_argumente, (n64)(a.arg_start + k));
+                *slot = opt_ersatz_auflösen(ktx->ersatz, ktx->wert_anz, *slot);
+            }
+        }
+
+        if (a.op == SPF_IR_OP_ALLOKA && a.ziel >= 0 && a.ziel < ktx->wert_anz &&
+            ktx->alloka_zu_var[a.ziel] >= 0)
+        {
+            continue; // Befoerderte Alloka entfernen
+        }
+
+        if (a.op == SPF_IR_OP_SPEICHERN && a.op1 >= 0 && a.op1 < ktx->wert_anz &&
+            ktx->alloka_zu_var[a.op1] >= 0)
+        {
+            g32 v = ktx->alloka_zu_var[a.op1];
+            bis_sf_hinzufügen(ktx->speicher, &ktx->stapel[v], a.op2);
+            gepusht[v] += 1;
+            continue;
+        }
+
+        if (a.op == SPF_IR_OP_LADEN && a.op1 >= 0 && a.op1 < ktx->wert_anz &&
+            ktx->alloka_zu_var[a.op1] >= 0)
+        {
+            g32 v = ktx->alloka_zu_var[a.op1];
+            n64 s_anz = bis_sf_anzahl(&ktx->stapel[v]);
+            g32 akt = bis_sf_wert(&ktx->stapel[v], s_anz - 1);
+            if (a.ziel >= 0 && a.ziel < ktx->wert_anz)
+            {
+                ktx->ersatz[a.ziel] = akt;
+            }
+            continue;
+        }
+
+        // 3. Terminator-Kanten mit aktuellen Variablenwerten fuer Nachfolger-Block-Parameter fuellen
+        if (a.op == SPF_IR_OP_SPRUNG)
+        {
+            g32 ziel_b = a.block_dann;
+            g32 neue_args = 0;
+            for (g32 v = 0; v < ktx->prom_anz; ++v)
+            {
+                if (ktx->block_param_matrix[ziel_b * ktx->prom_anz + v] != SPF_IR_WERT_UNGÜLTIG)
+                {
+                    neue_args += 1;
+                }
+            }
+            if (neue_args > 0)
+            {
+                g32 alt_start = a.arg_start;
+                g32 alt_anz = a.arg_anzahl;
+                g32 neu_start = (g32)bis_sf_anzahl(&r->aufruf_argumente);
+                for (g32 k = 0; k < alt_anz; ++k)
+                {
+                    g32 av = bis_sf_wert(&r->aufruf_argumente, (n64)(alt_start + k));
+                    av = opt_ersatz_auflösen(ktx->ersatz, ktx->wert_anz, av);
+                    bis_sf_hinzufügen(ktx->speicher, &r->aufruf_argumente, av);
+                }
+                for (g32 v = 0; v < ktx->prom_anz; ++v)
+                {
+                    if (ktx->block_param_matrix[ziel_b * ktx->prom_anz + v] != SPF_IR_WERT_UNGÜLTIG)
+                    {
+                        n64 s_anz = bis_sf_anzahl(&ktx->stapel[v]);
+                        g32 akt = bis_sf_wert(&ktx->stapel[v], s_anz - 1);
+                        bis_sf_hinzufügen(ktx->speicher, &r->aufruf_argumente, akt);
+                    }
+                }
+                a.arg_start = neu_start;
+                a.arg_anzahl = alt_anz + neue_args;
+            }
+            else if (a.arg_anzahl > 0)
+            {
+                for (g32 k = 0; k < a.arg_anzahl; ++k)
+                {
+                    g32* slot = bis_sf_element(&r->aufruf_argumente, (n64)(a.arg_start + k));
+                    *slot = opt_ersatz_auflösen(ktx->ersatz, ktx->wert_anz, *slot);
+                }
+            }
+        }
+        else if (a.op == SPF_IR_OP_VERZWEIGUNG)
+        {
+            g32 dann_b = a.block_dann;
+            g32 neue_dann = 0;
+            for (g32 v = 0; v < ktx->prom_anz; ++v)
+            {
+                if (ktx->block_param_matrix[dann_b * ktx->prom_anz + v] != SPF_IR_WERT_UNGÜLTIG)
+                {
+                    neue_dann += 1;
+                }
+            }
+            if (neue_dann > 0)
+            {
+                g32 alt_start = a.arg_start;
+                g32 alt_anz = a.arg_anzahl;
+                g32 neu_start = (g32)bis_sf_anzahl(&r->aufruf_argumente);
+                for (g32 k = 0; k < alt_anz; ++k)
+                {
+                    g32 av = bis_sf_wert(&r->aufruf_argumente, (n64)(alt_start + k));
+                    av = opt_ersatz_auflösen(ktx->ersatz, ktx->wert_anz, av);
+                    bis_sf_hinzufügen(ktx->speicher, &r->aufruf_argumente, av);
+                }
+                for (g32 v = 0; v < ktx->prom_anz; ++v)
+                {
+                    if (ktx->block_param_matrix[dann_b * ktx->prom_anz + v] != SPF_IR_WERT_UNGÜLTIG)
+                    {
+                        n64 s_anz = bis_sf_anzahl(&ktx->stapel[v]);
+                        g32 akt = bis_sf_wert(&ktx->stapel[v], s_anz - 1);
+                        bis_sf_hinzufügen(ktx->speicher, &r->aufruf_argumente, akt);
+                    }
+                }
+                a.arg_start = neu_start;
+                a.arg_anzahl = alt_anz + neue_dann;
+            }
+            else if (a.arg_anzahl > 0)
+            {
+                for (g32 k = 0; k < a.arg_anzahl; ++k)
+                {
+                    g32* slot = bis_sf_element(&r->aufruf_argumente, (n64)(a.arg_start + k));
+                    *slot = opt_ersatz_auflösen(ktx->ersatz, ktx->wert_anz, *slot);
+                }
+            }
+
+            g32 sonst_b = a.block_sonst;
+            g32 neue_sonst = 0;
+            for (g32 v = 0; v < ktx->prom_anz; ++v)
+            {
+                if (ktx->block_param_matrix[sonst_b * ktx->prom_anz + v] != SPF_IR_WERT_UNGÜLTIG)
+                {
+                    neue_sonst += 1;
+                }
+            }
+            if (neue_sonst > 0)
+            {
+                g32 alt_start = a.sonst_arg_start;
+                g32 alt_anz = a.sonst_arg_anzahl;
+                g32 neu_start = (g32)bis_sf_anzahl(&r->aufruf_argumente);
+                for (g32 k = 0; k < alt_anz; ++k)
+                {
+                    g32 av = bis_sf_wert(&r->aufruf_argumente, (n64)(alt_start + k));
+                    av = opt_ersatz_auflösen(ktx->ersatz, ktx->wert_anz, av);
+                    bis_sf_hinzufügen(ktx->speicher, &r->aufruf_argumente, av);
+                }
+                for (g32 v = 0; v < ktx->prom_anz; ++v)
+                {
+                    if (ktx->block_param_matrix[sonst_b * ktx->prom_anz + v] != SPF_IR_WERT_UNGÜLTIG)
+                    {
+                        n64 s_anz = bis_sf_anzahl(&ktx->stapel[v]);
+                        g32 akt = bis_sf_wert(&ktx->stapel[v], s_anz - 1);
+                        bis_sf_hinzufügen(ktx->speicher, &r->aufruf_argumente, akt);
+                    }
+                }
+                a.sonst_arg_start = neu_start;
+                a.sonst_arg_anzahl = alt_anz + neue_sonst;
+            }
+            else if (a.sonst_arg_anzahl > 0)
+            {
+                for (g32 k = 0; k < a.sonst_arg_anzahl; ++k)
+                {
+                    g32* slot = bis_sf_element(&r->aufruf_argumente, (n64)(a.sonst_arg_start + k));
+                    *slot = opt_ersatz_auflösen(ktx->ersatz, ktx->wert_anz, *slot);
+                }
+            }
+        }
+
+        bis_sf_hinzufügen(ktx->speicher, &neu_anw, a);
+    }
+
+    b->anweisungen.basis = neu_anw.basis;
+
+    // 4. Rekursion ueber Dominator-Baum-Kinder
+    for (g32 kind = ktx->dom_kopf[b_id]; kind != SPF_IR_BLOCK_UNGÜLTIG; kind = ktx->dom_nächstes[kind])
+    {
+        opt_mem2reg_umbenennen(ktx, kind);
+    }
+
+    // 5. Stapel wieder auf Stand vor diesem Block zuruecksetzen
+    for (g32 v = 0; v < ktx->prom_anz; ++v)
+    {
+        for (g32 p = 0; p < gepusht[v]; ++p)
+        {
+            bis_sf_entfernen_ende(&ktx->stapel[v]);
+        }
+    }
+}
+
+w32
+spf_opt_routine_mem2reg(BIS_speicher_t* speicher, SPF_ir_routine_t* r, SPF_opt_statistik_t* stat)
+{
+    if (speicher == NULL || r == NULL || bis_sf_anzahl(&r->blöcke) == 0 || r->nächste_wert_id <= 0)
+    {
+        return false;
+    }
+
+    // Sicherstellen, dass alle Bloecke erreichbar sind und CFG aktuell ist
+    spf_opt_routine_cfg_vereinfachen(speicher, r, stat);
+
+    g32 block_anz = (g32)bis_sf_anzahl(&r->blöcke);
+    g32 wert_anz = r->nächste_wert_id;
+
+    // 1. Befoerderbare skalare ALLOKAs im Einstiegsblock finden (nicht adressgenommen!)
+    n8* ist_kandidat = (n8*)speicher->Anfordern(speicher, (g64)wert_anz);
+    g64* alloka_größe = (g64*)speicher->Anfordern(speicher, (g64)wert_anz * (g64)sizeof(g64));
+    SPF_ir_typ_e* kand_typ = (SPF_ir_typ_e*)speicher->Anfordern(speicher, (g64)wert_anz * (g64)sizeof(SPF_ir_typ_e));
+    n8* hat_typ = (n8*)speicher->Anfordern(speicher, (g64)wert_anz);
+
+    SPF_ir_block_t* einstieg = bis_sf_element(&r->blöcke, 0);
+    n64 e_anz = bis_sf_anzahl(&einstieg->anweisungen);
+    for (n64 i = 0; i < e_anz; ++i)
+    {
+        SPF_ir_anweisung_t* a = bis_sf_element(&einstieg->anweisungen, i);
+        if (a->op == SPF_IR_OP_ALLOKA && a->ziel >= 0 && a->ziel < wert_anz &&
+            a->ganz_wert > 0 && a->ganz_wert <= 8)
+        {
+            ist_kandidat[a->ziel] = 1;
+            alloka_größe[a->ziel] = a->ganz_wert;
+        }
+    }
+
+    // Alle Verwendungen pruefen: jede andere Nutzung als op1 von LADEN/SPEICHERN disqualifiziert!
+    for (g32 bi = 0; bi < block_anz; ++bi)
+    {
+        SPF_ir_block_t* b = bis_sf_element(&r->blöcke, (n64)bi);
+        n64 a_anz = bis_sf_anzahl(&b->anweisungen);
+        for (n64 ai = 0; ai < a_anz; ++ai)
+        {
+            SPF_ir_anweisung_t* a = bis_sf_element(&b->anweisungen, ai);
+
+            if (a->op == SPF_IR_OP_LADEN)
+            {
+                if (a->op1 >= 0 && a->op1 < wert_anz && ist_kandidat[a->op1])
+                {
+                    if (a->typ == SPF_IR_TYP_EINHEIT || spf_ir_typ_byte_größe(a->typ) > alloka_größe[a->op1])
+                    {
+                        ist_kandidat[a->op1] = 0;
+                    }
+                    else if (!hat_typ[a->op1])
+                    {
+                        hat_typ[a->op1] = 1;
+                        kand_typ[a->op1] = a->typ;
+                    }
+                    else if (kand_typ[a->op1] != a->typ)
+                    {
+                        ist_kandidat[a->op1] = 0;
+                    }
+                }
+                if (a->op2 >= 0 && a->op2 < wert_anz)
+                {
+                    ist_kandidat[a->op2] = 0;
+                }
+            }
+            else if (a->op == SPF_IR_OP_SPEICHERN)
+            {
+                if (a->op1 >= 0 && a->op1 < wert_anz && ist_kandidat[a->op1])
+                {
+                    SPF_ir_typ_e styp = (a->op2 >= 0 && a->op2 < wert_anz)
+                        ? bis_sf_wert(&r->wert_typen, (n64)a->op2)
+                        : a->typ;
+                    if (styp == SPF_IR_TYP_EINHEIT || a->typ != styp ||
+                        spf_ir_typ_byte_größe(styp) > alloka_größe[a->op1])
+                    {
+                        ist_kandidat[a->op1] = 0;
+                    }
+                    else if (!hat_typ[a->op1])
+                    {
+                        hat_typ[a->op1] = 1;
+                        kand_typ[a->op1] = styp;
+                    }
+                    else if (kand_typ[a->op1] != styp)
+                    {
+                        ist_kandidat[a->op1] = 0;
+                    }
+                }
+                // Adresse als gespeicherter Wert entkommt!
+                if (a->op2 >= 0 && a->op2 < wert_anz)
+                {
+                    ist_kandidat[a->op2] = 0;
+                }
+            }
+            else
+            {
+                if (a->op1 >= 0 && a->op1 < wert_anz) ist_kandidat[a->op1] = 0;
+                if (a->op2 >= 0 && a->op2 < wert_anz) ist_kandidat[a->op2] = 0;
+                if (a->arg_anzahl > 0 && a->arg_start >= 0)
+                {
+                    for (g32 k = 0; k < a->arg_anzahl; ++k)
+                    {
+                        g32 av = bis_sf_wert(&r->aufruf_argumente, (n64)(a->arg_start + k));
+                        if (av >= 0 && av < wert_anz) ist_kandidat[av] = 0;
+                    }
+                }
+                if (a->op == SPF_IR_OP_VERZWEIGUNG && a->sonst_arg_anzahl > 0 && a->sonst_arg_start >= 0)
+                {
+                    for (g32 k = 0; k < a->sonst_arg_anzahl; ++k)
+                    {
+                        g32 av = bis_sf_wert(&r->aufruf_argumente, (n64)(a->sonst_arg_start + k));
+                        if (av >= 0 && av < wert_anz) ist_kandidat[av] = 0;
+                    }
+                }
+            }
+        }
+    }
+
+    g32* alloka_zu_var = (g32*)speicher->Anfordern(speicher, (g64)wert_anz * (g64)sizeof(g32));
+    g32 prom_anz = 0;
+    for (g32 w = 0; w < wert_anz; ++w)
+    {
+        if (ist_kandidat[w] && hat_typ[w])
+        {
+            alloka_zu_var[w] = prom_anz++;
+        }
+        else
+        {
+            alloka_zu_var[w] = -1;
+        }
+    }
+
+    if (prom_anz == 0)
+    {
+        return false;
+    }
+
+    SPF_ir_typ_e* var_typen = (SPF_ir_typ_e*)speicher->Anfordern(speicher, (g64)prom_anz * (g64)sizeof(SPF_ir_typ_e));
+    for (g32 w = 0; w < wert_anz; ++w)
+    {
+        if (alloka_zu_var[w] >= 0)
+        {
+            var_typen[alloka_zu_var[w]] = kand_typ[w];
+        }
+    }
+
+    // 2. Dominator-Baum berechnen (Cooper-Harvey-Kennedy auf RPO)
+    n8* besucht = (n8*)speicher->Anfordern(speicher, (g64)block_anz);
+    g32* postorder = (g32*)speicher->Anfordern(speicher, (g64)block_anz * (g64)sizeof(g32));
+    g32 po_anz = 0;
+    opt_mem2reg_dfs_rpo(r, 0, besucht, postorder, &po_anz);
+
+    g32* rpo = (g32*)speicher->Anfordern(speicher, (g64)po_anz * (g64)sizeof(g32));
+    g32* rpo_pos = (g32*)speicher->Anfordern(speicher, (g64)block_anz * (g64)sizeof(g32));
+    for (g32 i = 0; i < block_anz; ++i) rpo_pos[i] = block_anz;
+    for (g32 i = 0; i < po_anz; ++i)
+    {
+        rpo[i] = postorder[po_anz - 1 - i];
+        rpo_pos[rpo[i]] = i;
+    }
+
+    g32* idom = (g32*)speicher->Anfordern(speicher, (g64)block_anz * (g64)sizeof(g32));
+    for (g32 i = 0; i < block_anz; ++i) idom[i] = SPF_IR_BLOCK_UNGÜLTIG;
+    idom[0] = 0;
+
+    w32 dom_geändert = true;
+    while (dom_geändert)
+    {
+        dom_geändert = false;
+        for (g32 idx = 1; idx < po_anz; ++idx)
+        {
+            g32 b_id = rpo[idx];
+            SPF_ir_block_t* b = bis_sf_element(&r->blöcke, (n64)b_id);
+            g32 neu_idom = SPF_IR_BLOCK_UNGÜLTIG;
+            n64 p_anz = bis_sf_anzahl(&b->vorgänger);
+            for (n64 pi = 0; pi < p_anz; ++pi)
+            {
+                g32 p = bis_sf_wert(&b->vorgänger, pi);
+                if (p >= 0 && p < block_anz && idom[p] != SPF_IR_BLOCK_UNGÜLTIG)
+                {
+                    if (neu_idom == SPF_IR_BLOCK_UNGÜLTIG)
+                    {
+                        neu_idom = p;
+                    }
+                    else
+                    {
+                        neu_idom = opt_mem2reg_dom_schnitt(idom, rpo_pos, p, neu_idom);
+                    }
+                }
+            }
+            if (neu_idom != SPF_IR_BLOCK_UNGÜLTIG && idom[b_id] != neu_idom)
+            {
+                idom[b_id] = neu_idom;
+                dom_geändert = true;
+            }
+        }
+    }
+
+    // Dominator-Tree Kinder-Listen aufbauen
+    g32* dom_kopf = (g32*)speicher->Anfordern(speicher, (g64)block_anz * (g64)sizeof(g32));
+    g32* dom_nächstes = (g32*)speicher->Anfordern(speicher, (g64)block_anz * (g64)sizeof(g32));
+    for (g32 i = 0; i < block_anz; ++i)
+    {
+        dom_kopf[i] = SPF_IR_BLOCK_UNGÜLTIG;
+        dom_nächstes[i] = SPF_IR_BLOCK_UNGÜLTIG;
+    }
+    for (g32 b_id = 1; b_id < block_anz; ++b_id)
+    {
+        if (idom[b_id] >= 0 && idom[b_id] < block_anz)
+        {
+            dom_nächstes[b_id] = dom_kopf[idom[b_id]];
+            dom_kopf[idom[b_id]] = b_id;
+        }
+    }
+
+    // 3. Dominanzgrenze (DF) berechnen
+    n8* df_matrix = (n8*)speicher->Anfordern(speicher, (g64)block_anz * (g64)block_anz);
+    for (g32 b_id = 0; b_id < block_anz; ++b_id)
+    {
+        SPF_ir_block_t* b = bis_sf_element(&r->blöcke, (n64)b_id);
+        n64 p_anz = bis_sf_anzahl(&b->vorgänger);
+        if (p_anz < 2)
+        {
+            continue;
+        }
+        for (n64 pi = 0; pi < p_anz; ++pi)
+        {
+            g32 runner = bis_sf_wert(&b->vorgänger, pi);
+            g32 schutz = 0;
+            while (runner >= 0 && runner != idom[b_id] && schutz < block_anz)
+            {
+                df_matrix[runner * block_anz + b_id] = 1;
+                runner = idom[runner];
+                schutz += 1;
+            }
+        }
+    }
+
+    // 4. Iterierte Dominanzgrenze -> Block-Parameter fuer jede befoerderte Variable einfuegen
+    g32* block_param_matrix = (g32*)speicher->Anfordern(
+        speicher, (g64)block_anz * (g64)prom_anz * (g64)sizeof(g32));
+    for (g32 i = 0; i < block_anz * prom_anz; ++i)
+    {
+        block_param_matrix[i] = SPF_IR_WERT_UNGÜLTIG;
+    }
+
+    g32* arbeitsliste = (g32*)speicher->Anfordern(speicher, (g64)block_anz * (g64)sizeof(g32));
+    n8* in_liste = (n8*)speicher->Anfordern(speicher, (g64)block_anz);
+
+    for (g32 v = 0; v < prom_anz; ++v)
+    {
+        memset(in_liste, 0, (size_t)block_anz);
+        g32 al_anz = 0;
+
+        for (g32 bi = 0; bi < block_anz; ++bi)
+        {
+            SPF_ir_block_t* b = bis_sf_element(&r->blöcke, (n64)bi);
+            n64 a_anz = bis_sf_anzahl(&b->anweisungen);
+            for (n64 ai = 0; ai < a_anz; ++ai)
+            {
+                SPF_ir_anweisung_t* a = bis_sf_element(&b->anweisungen, ai);
+                if (a->op == SPF_IR_OP_SPEICHERN && a->op1 >= 0 && a->op1 < wert_anz &&
+                    alloka_zu_var[a->op1] == v)
+                {
+                    if (!in_liste[bi])
+                    {
+                        in_liste[bi] = 1;
+                        arbeitsliste[al_anz++] = bi;
+                    }
+                    break;
+                }
+            }
+        }
+
+        while (al_anz > 0)
+        {
+            g32 d = arbeitsliste[--al_anz];
+            for (g32 y = 1; y < block_anz; ++y)
+            {
+                if (df_matrix[d * block_anz + y] &&
+                    block_param_matrix[y * prom_anz + v] == SPF_IR_WERT_UNGÜLTIG)
+                {
+                    g32 pid = spf_ir_block_parameter_hinzufügen(speicher, r, y, var_typen[v]);
+                    block_param_matrix[y * prom_anz + v] = pid;
+                    if (!in_liste[y])
+                    {
+                        in_liste[y] = 1;
+                        arbeitsliste[al_anz++] = y;
+                    }
+                }
+            }
+        }
+    }
+
+    // 5. Null-Initialisierungskonstanten am Anfang von bb_0 fuer jede befoerderte Variable anlegen
+    BIS_SegmentFeld(SPF_ir_anweisung_t) einstieg_neu = {0};
+    bis_sf_init(&einstieg_neu);
+    OPT_g32_feld_t* stapel = (OPT_g32_feld_t*)speicher->Anfordern(
+        speicher, (g64)prom_anz * (g64)sizeof(OPT_g32_feld_t));
+    for (g32 v = 0; v < prom_anz; ++v)
+    {
+        bis_sf_init(&stapel[v]);
+        g32 null_id = spf_ir_wert_neu(speicher, r, var_typen[v]);
+        SPF_ir_anweisung_t nk = opt_null_konstante(var_typen[v], null_id);
+        bis_sf_hinzufügen(speicher, &einstieg_neu, nk);
+        bis_sf_hinzufügen(speicher, &stapel[v], null_id);
+    }
+    SPF_ir_block_t* e0 = bis_sf_element(&r->blöcke, 0);
+    n64 e0_anz = bis_sf_anzahl(&e0->anweisungen);
+    for (n64 i = 0; i < e0_anz; ++i)
+    {
+        bis_sf_hinzufügen(speicher, &einstieg_neu, bis_sf_wert(&e0->anweisungen, i));
+    }
+    e0->anweisungen.basis = einstieg_neu.basis;
+
+    // 6. SSA-Umbenennung entlang des Dominator-Baums
+    g32 neu_wert_anz = r->nächste_wert_id;
+    g32* ersatz = (g32*)speicher->Anfordern(speicher, (g64)neu_wert_anz * (g64)sizeof(g32));
+    for (g32 i = 0; i < neu_wert_anz; ++i)
+    {
+        ersatz[i] = SPF_IR_WERT_UNGÜLTIG;
+    }
+
+    // alloka_zu_var auf neu_wert_anz erweitern (neue Werte sind keine Allokas)
+    g32* alloka_zu_var_voll = (g32*)speicher->Anfordern(speicher, (g64)neu_wert_anz * (g64)sizeof(g32));
+    for (g32 i = 0; i < neu_wert_anz; ++i)
+    {
+        alloka_zu_var_voll[i] = i < wert_anz ? alloka_zu_var[i] : -1;
+    }
+
+    OPT_mem2reg_kontext_t ktx = {
+        .speicher = speicher,
+        .r = r,
+        .block_anz = block_anz,
+        .wert_anz = neu_wert_anz,
+        .prom_anz = prom_anz,
+        .alloka_zu_var = alloka_zu_var_voll,
+        .var_typen = var_typen,
+        .block_param_matrix = block_param_matrix,
+        .ersatz = ersatz,
+        .dom_kopf = dom_kopf,
+        .dom_nächstes = dom_nächstes,
+        .stapel = stapel,
+    };
+
+    opt_mem2reg_umbenennen(&ktx, 0);
+    opt_routine_alle_operanden_ersetzen(r, ersatz, neu_wert_anz);
+    spf_ir_cfg_neu_aufbauen(speicher, r);
+
+    if (stat != NULL)
+    {
+        stat->mem2reg_variablen += prom_anz;
+    }
+
+    return true;
+}
+
+// --- Pass: Constant Folding & Copy Propagation ---
+
+typedef struct OPT_konst_wert_t OPT_konst_wert_t;
+struct OPT_konst_wert_t
+{
+    n8 bekannt;
+    SPF_ir_op_e art; // KONST_GANZ, KONST_DEZIMAL, KONST_BOOL, KONST_TEXT, KONST_NICHTS
+    SPF_ir_typ_e typ;
+    g64 g;
+    d64 d;
+};
+
+static w32
+opt_konst_ganz_rechnen(
+    SPF_ir_op_e op,
+    SPF_ir_typ_e typ,
+    g64 a,
+    g64 b,
+    w32 prüfe_überlauf,
+    g64* erg)
+{
+    w32 ist_add = (op == SPF_IR_OP_ADD || op == SPF_IR_OP_ADD_UMBRUCH);
+    w32 ist_sub = (op == SPF_IR_OP_SUB || op == SPF_IR_OP_SUB_UMBRUCH);
+    w32 umbruch = (op == SPF_IR_OP_ADD_UMBRUCH || op == SPF_IR_OP_SUB_UMBRUCH || op == SPF_IR_OP_MUL_UMBRUCH);
+    w32 ov = false;
+
+    switch (typ)
+    {
+        case SPF_IR_TYP_G8:
+        {
+            g8 va = (g8)a, vb = (g8)b, vr = 0;
+            ov = ist_add ? __builtin_add_overflow(va, vb, &vr)
+               : ist_sub ? __builtin_sub_overflow(va, vb, &vr)
+               : __builtin_mul_overflow(va, vb, &vr);
+            if (!umbruch && prüfe_überlauf && ov) return false;
+            *erg = (g64)vr;
+            return true;
+        }
+        case SPF_IR_TYP_G16:
+        {
+            g16 va = (g16)a, vb = (g16)b, vr = 0;
+            ov = ist_add ? __builtin_add_overflow(va, vb, &vr)
+               : ist_sub ? __builtin_sub_overflow(va, vb, &vr)
+               : __builtin_mul_overflow(va, vb, &vr);
+            if (!umbruch && prüfe_überlauf && ov) return false;
+            *erg = (g64)vr;
+            return true;
+        }
+        case SPF_IR_TYP_G32:
+        {
+            g32 va = (g32)a, vb = (g32)b, vr = 0;
+            ov = ist_add ? __builtin_add_overflow(va, vb, &vr)
+               : ist_sub ? __builtin_sub_overflow(va, vb, &vr)
+               : __builtin_mul_overflow(va, vb, &vr);
+            if (!umbruch && prüfe_überlauf && ov) return false;
+            *erg = (g64)vr;
+            return true;
+        }
+        case SPF_IR_TYP_G64:
+        {
+            g64 vr = 0;
+            ov = ist_add ? __builtin_add_overflow(a, b, &vr)
+               : ist_sub ? __builtin_sub_overflow(a, b, &vr)
+               : __builtin_mul_overflow(a, b, &vr);
+            if (!umbruch && prüfe_überlauf && ov) return false;
+            *erg = vr;
+            return true;
+        }
+        case SPF_IR_TYP_N8:
+        {
+            n8 va = (n8)(n64)a, vb = (n8)(n64)b, vr = 0;
+            ov = ist_add ? __builtin_add_overflow(va, vb, &vr)
+               : ist_sub ? __builtin_sub_overflow(va, vb, &vr)
+               : __builtin_mul_overflow(va, vb, &vr);
+            if (!umbruch && prüfe_überlauf && ov) return false;
+            *erg = (g64)(n64)vr;
+            return true;
+        }
+        case SPF_IR_TYP_N16:
+        {
+            n16 va = (n16)(n64)a, vb = (n16)(n64)b, vr = 0;
+            ov = ist_add ? __builtin_add_overflow(va, vb, &vr)
+               : ist_sub ? __builtin_sub_overflow(va, vb, &vr)
+               : __builtin_mul_overflow(va, vb, &vr);
+            if (!umbruch && prüfe_überlauf && ov) return false;
+            *erg = (g64)(n64)vr;
+            return true;
+        }
+        case SPF_IR_TYP_N32:
+        {
+            n32 va = (n32)(n64)a, vb = (n32)(n64)b, vr = 0;
+            ov = ist_add ? __builtin_add_overflow(va, vb, &vr)
+               : ist_sub ? __builtin_sub_overflow(va, vb, &vr)
+               : __builtin_mul_overflow(va, vb, &vr);
+            if (!umbruch && prüfe_überlauf && ov) return false;
+            *erg = (g64)(n64)vr;
+            return true;
+        }
+        case SPF_IR_TYP_N64:
+        {
+            n64 va = (n64)a, vb = (n64)b, vr = 0;
+            ov = ist_add ? __builtin_add_overflow(va, vb, &vr)
+               : ist_sub ? __builtin_sub_overflow(va, vb, &vr)
+               : __builtin_mul_overflow(va, vb, &vr);
+            if (!umbruch && prüfe_überlauf && ov) return false;
+            *erg = (g64)vr;
+            return true;
+        }
+        default:
+            return false;
+    }
+}
+
+static g64
+opt_ganz_kuerzen(g64 wert, SPF_ir_typ_e typ)
+{
+    switch (typ)
+    {
+        case SPF_IR_TYP_G8:  return (g64)(g8)wert;
+        case SPF_IR_TYP_G16: return (g64)(g16)wert;
+        case SPF_IR_TYP_G32: return (g64)(g32)wert;
+        case SPF_IR_TYP_G64: return wert;
+        case SPF_IR_TYP_N8:  return (g64)(n64)(n8)(n64)wert;
+        case SPF_IR_TYP_N16: return (g64)(n64)(n16)(n64)wert;
+        case SPF_IR_TYP_N32: return (g64)(n64)(n32)(n64)wert;
+        case SPF_IR_TYP_N64: return wert;
+        default:             return wert;
+    }
+}
+
+w32
+spf_opt_routine_konstanten_falten(
+    BIS_speicher_t* speicher,
+    SPF_ir_routine_t* r,
+    SPF_sicherheits_modus_e modus,
+    SPF_opt_statistik_t* stat)
+{
+    if (speicher == NULL || r == NULL || r->nächste_wert_id <= 0)
+    {
+        return false;
+    }
+
+    w32 prüfe_überlauf = (modus == SPF_SICHERHEIT_DEBUG || modus == SPF_SICHERHEIT_RELEASE_SICHER);
+    g32 wert_anz = r->nächste_wert_id;
+    OPT_konst_wert_t* konst = (OPT_konst_wert_t*)speicher->Anfordern(
+        speicher, (g64)wert_anz * (g64)sizeof(OPT_konst_wert_t));
+    g32* ersatz = (g32*)speicher->Anfordern(speicher, (g64)wert_anz * (g64)sizeof(g32));
+
+    w32 gesamt_geändert = false;
+
+    for (g32 runde = 0; runde < 16; ++runde)
+    {
+        w32 runde_geändert = false;
+        memset(konst, 0, (size_t)wert_anz * sizeof(OPT_konst_wert_t));
+        for (g32 i = 0; i < wert_anz; ++i)
+        {
+            ersatz[i] = SPF_IR_WERT_UNGÜLTIG;
+        }
+
+        // 1. Triviale Block-Parameter erkennen (alle eingehenden Kanten liefern denselben Wert)
+        n64 b_anz = bis_sf_anzahl(&r->blöcke);
+        for (n64 bi = 1; bi < b_anz; ++bi)
+        {
+            SPF_ir_block_t* b = bis_sf_element(&r->blöcke, bi);
+            n64 bp_anz = bis_sf_anzahl(&b->parameter);
+            if (bp_anz == 0 || bis_sf_anzahl(&b->vorgänger) == 0)
+            {
+                continue;
+            }
+
+            for (n64 pi = 0; pi < bp_anz; ++pi)
+            {
+                g32 param_id = bis_sf_wert(&b->parameter, pi);
+                g32 einheitlich = SPF_IR_WERT_UNGÜLTIG;
+                w32 eindeutig = true;
+
+                n64 p_anz = bis_sf_anzahl(&b->vorgänger);
+                for (n64 vi = 0; vi < p_anz && eindeutig; ++vi)
+                {
+                    g32 pred_id = bis_sf_wert(&b->vorgänger, vi);
+                    SPF_ir_block_t* pred = bis_sf_element(&r->blöcke, (n64)pred_id);
+                    n64 pa_anz = bis_sf_anzahl(&pred->anweisungen);
+                    if (pa_anz == 0)
+                    {
+                        eindeutig = false;
+                        break;
+                    }
+                    SPF_ir_anweisung_t* term = bis_sf_element(&pred->anweisungen, pa_anz - 1);
+                    if (term->op == SPF_IR_OP_SPRUNG && term->block_dann == (g32)bi)
+                    {
+                        g32 av = bis_sf_wert(&r->aufruf_argumente, (n64)(term->arg_start + (g32)pi));
+                        if (av != param_id)
+                        {
+                            if (einheitlich == SPF_IR_WERT_UNGÜLTIG) einheitlich = av;
+                            else if (einheitlich != av) eindeutig = false;
+                        }
+                    }
+                    else if (term->op == SPF_IR_OP_VERZWEIGUNG)
+                    {
+                        if (term->block_dann == (g32)bi)
+                        {
+                            g32 av = bis_sf_wert(&r->aufruf_argumente, (n64)(term->arg_start + (g32)pi));
+                            if (av != param_id)
+                            {
+                                if (einheitlich == SPF_IR_WERT_UNGÜLTIG) einheitlich = av;
+                                else if (einheitlich != av) eindeutig = false;
+                            }
+                        }
+                        if (term->block_sonst == (g32)bi)
+                        {
+                            g32 av = bis_sf_wert(&r->aufruf_argumente, (n64)(term->sonst_arg_start + (g32)pi));
+                            if (av != param_id)
+                            {
+                                if (einheitlich == SPF_IR_WERT_UNGÜLTIG) einheitlich = av;
+                                else if (einheitlich != av) eindeutig = false;
+                            }
+                        }
+                    }
+                }
+
+                if (eindeutig && einheitlich != SPF_IR_WERT_UNGÜLTIG)
+                {
+                    ersatz[param_id] = einheitlich;
+                }
+            }
+        }
+
+        // 2. Konstanten sammeln & KOPIE-Ketten aufloesen
+        for (n64 bi = 0; bi < b_anz; ++bi)
+        {
+            SPF_ir_block_t* b = bis_sf_element(&r->blöcke, bi);
+            n64 a_anz = bis_sf_anzahl(&b->anweisungen);
+            for (n64 ai = 0; ai < a_anz; ++ai)
+            {
+                SPF_ir_anweisung_t* a = bis_sf_element(&b->anweisungen, ai);
+                opt_anweisung_operanden_ersetzen(r, a, ersatz, wert_anz);
+
+                if (a->op == SPF_IR_OP_KOPIE && a->ziel >= 0 && a->ziel < wert_anz && a->op1 >= 0 && a->op1 < wert_anz)
+                {
+                    ersatz[a->ziel] = opt_ersatz_auflösen(ersatz, wert_anz, a->op1);
+                    if (konst[a->op1].bekannt)
+                    {
+                        konst[a->ziel] = konst[a->op1];
+                    }
+                    continue;
+                }
+
+                if ((a->op == SPF_IR_OP_KONST_GANZ || a->op == SPF_IR_OP_KONST_DEZIMAL ||
+                     a->op == SPF_IR_OP_KONST_BOOL || a->op == SPF_IR_OP_KONST_TEXT ||
+                     a->op == SPF_IR_OP_KONST_NICHTS) &&
+                    a->ziel >= 0 && a->ziel < wert_anz)
+                {
+                    konst[a->ziel].bekannt = 1;
+                    konst[a->ziel].art = a->op;
+                    konst[a->ziel].typ = a->typ;
+                    konst[a->ziel].g = a->ganz_wert;
+                    konst[a->ziel].d = a->dezimal_wert;
+                    continue;
+                }
+
+                // 3. Konstante Verzweigung zu unbedingtem Sprung falten
+                if (a->op == SPF_IR_OP_VERZWEIGUNG && a->op1 >= 0 && a->op1 < wert_anz &&
+                    konst[a->op1].bekannt && konst[a->op1].art == SPF_IR_OP_KONST_BOOL)
+                {
+                    w32 nimm_dann = (konst[a->op1].g != 0);
+                    a->op = SPF_IR_OP_SPRUNG;
+                    a->op1 = SPF_IR_WERT_UNGÜLTIG;
+                    a->op2 = SPF_IR_WERT_UNGÜLTIG;
+                    if (nimm_dann)
+                    {
+                        a->block_sonst = SPF_IR_BLOCK_UNGÜLTIG;
+                        a->sonst_arg_start = 0;
+                        a->sonst_arg_anzahl = 0;
+                    }
+                    else
+                    {
+                        a->block_dann = a->block_sonst;
+                        a->arg_start = a->sonst_arg_start;
+                        a->arg_anzahl = a->sonst_arg_anzahl;
+                        a->block_sonst = SPF_IR_BLOCK_UNGÜLTIG;
+                        a->sonst_arg_start = 0;
+                        a->sonst_arg_anzahl = 0;
+                    }
+                    runde_geändert = true;
+                    gesamt_geändert = true;
+                    if (stat != NULL)
+                    {
+                        stat->zweige_gefaltet += 1;
+                    }
+                    continue;
+                }
+
+                // 4. Algebraische Identitaeten (ohne Risiko von Fallen)
+                if ((a->op == SPF_IR_OP_ADD || a->op == SPF_IR_OP_ADD_UMBRUCH) &&
+                    spf_ir_typ_ist_ganzzahl(a->typ) && a->op1 >= 0 && a->op2 >= 0)
+                {
+                    if (konst[a->op2].bekannt && konst[a->op2].art == SPF_IR_OP_KONST_GANZ && konst[a->op2].g == 0)
+                    {
+                        a->op = SPF_IR_OP_KOPIE;
+                        a->op2 = SPF_IR_WERT_UNGÜLTIG;
+                        ersatz[a->ziel] = a->op1;
+                        runde_geändert = true;
+                        gesamt_geändert = true;
+                        if (stat != NULL) stat->konstanten_gefaltet += 1;
+                        continue;
+                    }
+                    if (konst[a->op1].bekannt && konst[a->op1].art == SPF_IR_OP_KONST_GANZ && konst[a->op1].g == 0)
+                    {
+                        a->op = SPF_IR_OP_KOPIE;
+                        a->op1 = a->op2;
+                        a->op2 = SPF_IR_WERT_UNGÜLTIG;
+                        ersatz[a->ziel] = a->op1;
+                        runde_geändert = true;
+                        gesamt_geändert = true;
+                        if (stat != NULL) stat->konstanten_gefaltet += 1;
+                        continue;
+                    }
+                }
+                else if ((a->op == SPF_IR_OP_SUB || a->op == SPF_IR_OP_SUB_UMBRUCH) &&
+                         spf_ir_typ_ist_ganzzahl(a->typ) && a->op1 >= 0 && a->op2 >= 0 &&
+                         konst[a->op2].bekannt && konst[a->op2].art == SPF_IR_OP_KONST_GANZ && konst[a->op2].g == 0)
+                {
+                    a->op = SPF_IR_OP_KOPIE;
+                    a->op2 = SPF_IR_WERT_UNGÜLTIG;
+                    ersatz[a->ziel] = a->op1;
+                    runde_geändert = true;
+                    gesamt_geändert = true;
+                    if (stat != NULL) stat->konstanten_gefaltet += 1;
+                    continue;
+                }
+                else if ((a->op == SPF_IR_OP_MUL || a->op == SPF_IR_OP_MUL_UMBRUCH) &&
+                         spf_ir_typ_ist_ganzzahl(a->typ) && a->op1 >= 0 && a->op2 >= 0)
+                {
+                    if (konst[a->op2].bekannt && konst[a->op2].art == SPF_IR_OP_KONST_GANZ && konst[a->op2].g == 1)
+                    {
+                        a->op = SPF_IR_OP_KOPIE;
+                        a->op2 = SPF_IR_WERT_UNGÜLTIG;
+                        ersatz[a->ziel] = a->op1;
+                        runde_geändert = true;
+                        gesamt_geändert = true;
+                        if (stat != NULL) stat->konstanten_gefaltet += 1;
+                        continue;
+                    }
+                    if (konst[a->op1].bekannt && konst[a->op1].art == SPF_IR_OP_KONST_GANZ && konst[a->op1].g == 1)
+                    {
+                        a->op = SPF_IR_OP_KOPIE;
+                        a->op1 = a->op2;
+                        a->op2 = SPF_IR_WERT_UNGÜLTIG;
+                        ersatz[a->ziel] = a->op1;
+                        runde_geändert = true;
+                        gesamt_geändert = true;
+                        if (stat != NULL) stat->konstanten_gefaltet += 1;
+                        continue;
+                    }
+                    if ((konst[a->op2].bekannt && konst[a->op2].art == SPF_IR_OP_KONST_GANZ && konst[a->op2].g == 0) ||
+                        (konst[a->op1].bekannt && konst[a->op1].art == SPF_IR_OP_KONST_GANZ && konst[a->op1].g == 0))
+                    {
+                        a->op = SPF_IR_OP_KONST_GANZ;
+                        a->op1 = SPF_IR_WERT_UNGÜLTIG;
+                        a->op2 = SPF_IR_WERT_UNGÜLTIG;
+                        a->ganz_wert = 0;
+                        konst[a->ziel] = (OPT_konst_wert_t){ .bekannt = 1, .art = SPF_IR_OP_KONST_GANZ, .typ = a->typ, .g = 0 };
+                        runde_geändert = true;
+                        gesamt_geändert = true;
+                        if (stat != NULL) stat->konstanten_gefaltet += 1;
+                        continue;
+                    }
+                }
+
+                // 5. Vollstaendiges Constant Folding fuer unaere & binaere reine Operationen
+                if (a->ziel < 0 || a->ziel >= wert_anz)
+                {
+                    continue;
+                }
+
+                w32 hat_k1 = (a->op1 >= 0 && a->op1 < wert_anz && konst[a->op1].bekannt);
+                w32 hat_k2 = (a->op2 >= 0 && a->op2 < wert_anz && konst[a->op2].bekannt);
+
+                if (hat_k1 && a->op == SPF_IR_OP_NEG)
+                {
+                    if (spf_ir_typ_ist_dezimal(a->typ) && konst[a->op1].art == SPF_IR_OP_KONST_DEZIMAL)
+                    {
+                        d64 erg_d = -konst[a->op1].d;
+                        a->op = SPF_IR_OP_KONST_DEZIMAL;
+                        a->op1 = SPF_IR_WERT_UNGÜLTIG;
+                        a->dezimal_wert = erg_d;
+                        konst[a->ziel] = (OPT_konst_wert_t){ .bekannt = 1, .art = SPF_IR_OP_KONST_DEZIMAL, .typ = a->typ, .d = erg_d };
+                        runde_geändert = true;
+                        gesamt_geändert = true;
+                        if (stat != NULL) stat->konstanten_gefaltet += 1;
+                    }
+                    else if (spf_ir_typ_ist_ganzzahl(a->typ) && konst[a->op1].art == SPF_IR_OP_KONST_GANZ)
+                    {
+                        g64 erg_g = 0;
+                        if (opt_konst_ganz_rechnen(SPF_IR_OP_SUB, a->typ, 0, konst[a->op1].g, prüfe_überlauf, &erg_g))
+                        {
+                            a->op = SPF_IR_OP_KONST_GANZ;
+                            a->op1 = SPF_IR_WERT_UNGÜLTIG;
+                            a->ganz_wert = erg_g;
+                            konst[a->ziel] = (OPT_konst_wert_t){ .bekannt = 1, .art = SPF_IR_OP_KONST_GANZ, .typ = a->typ, .g = erg_g };
+                            runde_geändert = true;
+                            gesamt_geändert = true;
+                            if (stat != NULL) stat->konstanten_gefaltet += 1;
+                        }
+                    }
+                }
+                else if (hat_k1 && a->op == SPF_IR_OP_NICHT && konst[a->op1].art == SPF_IR_OP_KONST_BOOL)
+                {
+                    g64 erg_b = konst[a->op1].g == 0 ? 1 : 0;
+                    a->op = SPF_IR_OP_KONST_BOOL;
+                    a->op1 = SPF_IR_WERT_UNGÜLTIG;
+                    a->ganz_wert = erg_b;
+                    konst[a->ziel] = (OPT_konst_wert_t){ .bekannt = 1, .art = SPF_IR_OP_KONST_BOOL, .typ = SPF_IR_TYP_BOOL, .g = erg_b };
+                    runde_geändert = true;
+                    gesamt_geändert = true;
+                    if (stat != NULL) stat->konstanten_gefaltet += 1;
+                }
+                else if (hat_k1 && a->op == SPF_IR_OP_BIT_NICHT && spf_ir_typ_ist_ganzzahl(a->typ) &&
+                         konst[a->op1].art == SPF_IR_OP_KONST_GANZ)
+                {
+                    g64 erg_g = opt_ganz_kuerzen(~konst[a->op1].g, a->typ);
+                    a->op = SPF_IR_OP_KONST_GANZ;
+                    a->op1 = SPF_IR_WERT_UNGÜLTIG;
+                    a->ganz_wert = erg_g;
+                    konst[a->ziel] = (OPT_konst_wert_t){ .bekannt = 1, .art = SPF_IR_OP_KONST_GANZ, .typ = a->typ, .g = erg_g };
+                    runde_geändert = true;
+                    gesamt_geändert = true;
+                    if (stat != NULL) stat->konstanten_gefaltet += 1;
+                }
+                else if (hat_k1 && a->op == SPF_IR_OP_WANDELN)
+                {
+                    SPF_ir_typ_e von = konst[a->op1].typ;
+                    SPF_ir_typ_e nach = a->typ;
+                    if (spf_ir_typ_ist_dezimal(nach))
+                    {
+                        d64 erg_d = 0.0;
+                        if (konst[a->op1].art == SPF_IR_OP_KONST_DEZIMAL)
+                        {
+                            erg_d = (nach == SPF_IR_TYP_D32) ? (d64)(d32)konst[a->op1].d : konst[a->op1].d;
+                        }
+                        else if (konst[a->op1].art == SPF_IR_OP_KONST_GANZ || konst[a->op1].art == SPF_IR_OP_KONST_BOOL)
+                        {
+                            erg_d = spf_ir_typ_ist_vorzeichenlos(von)
+                                ? (d64)(n64)konst[a->op1].g
+                                : (d64)konst[a->op1].g;
+                        }
+                        else
+                        {
+                            continue;
+                        }
+                        a->op = SPF_IR_OP_KONST_DEZIMAL;
+                        a->op1 = SPF_IR_WERT_UNGÜLTIG;
+                        a->dezimal_wert = erg_d;
+                        konst[a->ziel] = (OPT_konst_wert_t){ .bekannt = 1, .art = SPF_IR_OP_KONST_DEZIMAL, .typ = nach, .d = erg_d };
+                        runde_geändert = true;
+                        gesamt_geändert = true;
+                        if (stat != NULL) stat->konstanten_gefaltet += 1;
+                    }
+                    else if (nach == SPF_IR_TYP_BOOL)
+                    {
+                        g64 erg_b = 0;
+                        if (konst[a->op1].art == SPF_IR_OP_KONST_DEZIMAL)
+                        {
+                            erg_b = konst[a->op1].d != 0.0 ? 1 : 0;
+                        }
+                        else if (konst[a->op1].art == SPF_IR_OP_KONST_GANZ || konst[a->op1].art == SPF_IR_OP_KONST_BOOL)
+                        {
+                            erg_b = konst[a->op1].g != 0 ? 1 : 0;
+                        }
+                        else
+                        {
+                            continue;
+                        }
+                        a->op = SPF_IR_OP_KONST_BOOL;
+                        a->op1 = SPF_IR_WERT_UNGÜLTIG;
+                        a->ganz_wert = erg_b;
+                        konst[a->ziel] = (OPT_konst_wert_t){ .bekannt = 1, .art = SPF_IR_OP_KONST_BOOL, .typ = SPF_IR_TYP_BOOL, .g = erg_b };
+                        runde_geändert = true;
+                        gesamt_geändert = true;
+                        if (stat != NULL) stat->konstanten_gefaltet += 1;
+                    }
+                    else if (spf_ir_typ_ist_ganzzahl(nach))
+                    {
+                        g64 basis = 0;
+                        if (konst[a->op1].art == SPF_IR_OP_KONST_DEZIMAL)
+                        {
+                            basis = (g64)konst[a->op1].d;
+                        }
+                        else if (konst[a->op1].art == SPF_IR_OP_KONST_GANZ || konst[a->op1].art == SPF_IR_OP_KONST_BOOL)
+                        {
+                            basis = konst[a->op1].g;
+                        }
+                        else
+                        {
+                            continue;
+                        }
+                        g64 erg_g = opt_ganz_kuerzen(basis, nach);
+                        a->op = SPF_IR_OP_KONST_GANZ;
+                        a->op1 = SPF_IR_WERT_UNGÜLTIG;
+                        a->ganz_wert = erg_g;
+                        konst[a->ziel] = (OPT_konst_wert_t){ .bekannt = 1, .art = SPF_IR_OP_KONST_GANZ, .typ = nach, .g = erg_g };
+                        runde_geändert = true;
+                        gesamt_geändert = true;
+                        if (stat != NULL) stat->konstanten_gefaltet += 1;
+                    }
+                }
+                else if (hat_k1 && hat_k2)
+                {
+                    if (a->op == SPF_IR_OP_ADD || a->op == SPF_IR_OP_SUB || a->op == SPF_IR_OP_MUL ||
+                        a->op == SPF_IR_OP_ADD_UMBRUCH || a->op == SPF_IR_OP_SUB_UMBRUCH || a->op == SPF_IR_OP_MUL_UMBRUCH)
+                    {
+                        if (spf_ir_typ_ist_dezimal(a->typ) &&
+                            konst[a->op1].art == SPF_IR_OP_KONST_DEZIMAL &&
+                            konst[a->op2].art == SPF_IR_OP_KONST_DEZIMAL)
+                        {
+                            d64 v1 = konst[a->op1].d, v2 = konst[a->op2].d;
+                            d64 erg_d = (a->op == SPF_IR_OP_ADD) ? (v1 + v2)
+                                      : (a->op == SPF_IR_OP_SUB) ? (v1 - v2) : (v1 * v2);
+                            if (a->typ == SPF_IR_TYP_D32) erg_d = (d64)(d32)erg_d;
+                            a->op = SPF_IR_OP_KONST_DEZIMAL;
+                            a->op1 = SPF_IR_WERT_UNGÜLTIG;
+                            a->op2 = SPF_IR_WERT_UNGÜLTIG;
+                            a->dezimal_wert = erg_d;
+                            konst[a->ziel] = (OPT_konst_wert_t){ .bekannt = 1, .art = SPF_IR_OP_KONST_DEZIMAL, .typ = a->typ, .d = erg_d };
+                            runde_geändert = true;
+                            gesamt_geändert = true;
+                            if (stat != NULL) stat->konstanten_gefaltet += 1;
+                        }
+                        else if (spf_ir_typ_ist_ganzzahl(a->typ) &&
+                                 konst[a->op1].art == SPF_IR_OP_KONST_GANZ &&
+                                 konst[a->op2].art == SPF_IR_OP_KONST_GANZ)
+                        {
+                            g64 erg_g = 0;
+                            if (opt_konst_ganz_rechnen(a->op, a->typ, konst[a->op1].g, konst[a->op2].g, prüfe_überlauf, &erg_g))
+                            {
+                                a->op = SPF_IR_OP_KONST_GANZ;
+                                a->op1 = SPF_IR_WERT_UNGÜLTIG;
+                                a->op2 = SPF_IR_WERT_UNGÜLTIG;
+                                a->ganz_wert = erg_g;
+                                konst[a->ziel] = (OPT_konst_wert_t){ .bekannt = 1, .art = SPF_IR_OP_KONST_GANZ, .typ = a->typ, .g = erg_g };
+                                runde_geändert = true;
+                                gesamt_geändert = true;
+                                if (stat != NULL) stat->konstanten_gefaltet += 1;
+                            }
+                        }
+                    }
+                    else if (a->op == SPF_IR_OP_DIV || a->op == SPF_IR_OP_MOD)
+                    {
+                        if (a->op == SPF_IR_OP_DIV && spf_ir_typ_ist_dezimal(a->typ) &&
+                            konst[a->op1].art == SPF_IR_OP_KONST_DEZIMAL &&
+                            konst[a->op2].art == SPF_IR_OP_KONST_DEZIMAL &&
+                            konst[a->op2].d != 0.0)
+                        {
+                            d64 erg_d = konst[a->op1].d / konst[a->op2].d;
+                            if (a->typ == SPF_IR_TYP_D32) erg_d = (d64)(d32)erg_d;
+                            a->op = SPF_IR_OP_KONST_DEZIMAL;
+                            a->op1 = SPF_IR_WERT_UNGÜLTIG;
+                            a->op2 = SPF_IR_WERT_UNGÜLTIG;
+                            a->dezimal_wert = erg_d;
+                            konst[a->ziel] = (OPT_konst_wert_t){ .bekannt = 1, .art = SPF_IR_OP_KONST_DEZIMAL, .typ = a->typ, .d = erg_d };
+                            runde_geändert = true;
+                            gesamt_geändert = true;
+                            if (stat != NULL) stat->konstanten_gefaltet += 1;
+                        }
+                        else if (spf_ir_typ_ist_ganzzahl(a->typ) &&
+                                 konst[a->op1].art == SPF_IR_OP_KONST_GANZ &&
+                                 konst[a->op2].art == SPF_IR_OP_KONST_GANZ &&
+                                 konst[a->op2].g != 0)
+                        {
+                            if (!spf_ir_typ_ist_vorzeichenlos(a->typ) &&
+                                konst[a->op1].g == INT64_MIN && konst[a->op2].g == -1)
+                            {
+                                continue; // Kein UB bei INT64_MIN / -1
+                            }
+                            g64 erg_g = 0;
+                            if (spf_ir_typ_ist_vorzeichenlos(a->typ))
+                            {
+                                n64 u1 = (n64)konst[a->op1].g, u2 = (n64)konst[a->op2].g;
+                                erg_g = opt_ganz_kuerzen((g64)(a->op == SPF_IR_OP_DIV ? (u1 / u2) : (u1 % u2)), a->typ);
+                            }
+                            else
+                            {
+                                g64 s1 = konst[a->op1].g, s2 = konst[a->op2].g;
+                                erg_g = opt_ganz_kuerzen(a->op == SPF_IR_OP_DIV ? (s1 / s2) : (s1 % s2), a->typ);
+                            }
+                            a->op = SPF_IR_OP_KONST_GANZ;
+                            a->op1 = SPF_IR_WERT_UNGÜLTIG;
+                            a->op2 = SPF_IR_WERT_UNGÜLTIG;
+                            a->ganz_wert = erg_g;
+                            konst[a->ziel] = (OPT_konst_wert_t){ .bekannt = 1, .art = SPF_IR_OP_KONST_GANZ, .typ = a->typ, .g = erg_g };
+                            runde_geändert = true;
+                            gesamt_geändert = true;
+                            if (stat != NULL) stat->konstanten_gefaltet += 1;
+                        }
+                    }
+                    else if ((a->op == SPF_IR_OP_BIT_UND || a->op == SPF_IR_OP_BIT_ODER ||
+                              a->op == SPF_IR_OP_BIT_XOR || a->op == SPF_IR_OP_SCHIEBEN_LINKS ||
+                              a->op == SPF_IR_OP_SCHIEBEN_RECHTS) &&
+                             spf_ir_typ_ist_ganzzahl(a->typ) &&
+                             konst[a->op1].art == SPF_IR_OP_KONST_GANZ &&
+                             konst[a->op2].art == SPF_IR_OP_KONST_GANZ)
+                    {
+                        n64 u1 = (n64)konst[a->op1].g;
+                        n64 u2 = (n64)konst[a->op2].g;
+                        g64 erg_g = 0;
+                        if (a->op == SPF_IR_OP_BIT_UND) erg_g = opt_ganz_kuerzen((g64)(u1 & u2), a->typ);
+                        else if (a->op == SPF_IR_OP_BIT_ODER) erg_g = opt_ganz_kuerzen((g64)(u1 | u2), a->typ);
+                        else if (a->op == SPF_IR_OP_BIT_XOR) erg_g = opt_ganz_kuerzen((g64)(u1 ^ u2), a->typ);
+                        else if (a->op == SPF_IR_OP_SCHIEBEN_LINKS && u2 < 64) erg_g = opt_ganz_kuerzen((g64)(u1 << u2), a->typ);
+                        else if (a->op == SPF_IR_OP_SCHIEBEN_RECHTS && u2 < 64)
+                        {
+                            erg_g = spf_ir_typ_ist_vorzeichenlos(a->typ)
+                                ? opt_ganz_kuerzen((g64)(u1 >> u2), a->typ)
+                                : opt_ganz_kuerzen(konst[a->op1].g >> u2, a->typ);
+                        }
+                        else
+                        {
+                            continue;
+                        }
+                        a->op = SPF_IR_OP_KONST_GANZ;
+                        a->op1 = SPF_IR_WERT_UNGÜLTIG;
+                        a->op2 = SPF_IR_WERT_UNGÜLTIG;
+                        a->ganz_wert = erg_g;
+                        konst[a->ziel] = (OPT_konst_wert_t){ .bekannt = 1, .art = SPF_IR_OP_KONST_GANZ, .typ = a->typ, .g = erg_g };
+                        runde_geändert = true;
+                        gesamt_geändert = true;
+                        if (stat != NULL) stat->konstanten_gefaltet += 1;
+                    }
+                    else if (a->op >= SPF_IR_OP_GLEICH && a->op <= SPF_IR_OP_GRÖSSER_GLEICH)
+                    {
+                        w32 erg_b = false;
+                        w32 gefaltet = false;
+                        SPF_ir_typ_e vtyp = konst[a->op1].typ;
+
+                        if (konst[a->op1].art == SPF_IR_OP_KONST_DEZIMAL &&
+                            konst[a->op2].art == SPF_IR_OP_KONST_DEZIMAL)
+                        {
+                            d64 d1 = konst[a->op1].d, d2 = konst[a->op2].d;
+                            if (a->op == SPF_IR_OP_GLEICH) erg_b = (d1 == d2);
+                            else if (a->op == SPF_IR_OP_UNGLEICH) erg_b = (d1 != d2);
+                            else if (a->op == SPF_IR_OP_KLEINER) erg_b = (d1 < d2);
+                            else if (a->op == SPF_IR_OP_KLEINER_GLEICH) erg_b = (d1 <= d2);
+                            else if (a->op == SPF_IR_OP_GRÖSSER) erg_b = (d1 > d2);
+                            else if (a->op == SPF_IR_OP_GRÖSSER_GLEICH) erg_b = (d1 >= d2);
+                            gefaltet = true;
+                        }
+                        else if ((konst[a->op1].art == SPF_IR_OP_KONST_GANZ || konst[a->op1].art == SPF_IR_OP_KONST_BOOL) &&
+                                 (konst[a->op2].art == SPF_IR_OP_KONST_GANZ || konst[a->op2].art == SPF_IR_OP_KONST_BOOL))
+                        {
+                            if (spf_ir_typ_ist_vorzeichenlos(vtyp))
+                            {
+                                n64 u1 = (n64)konst[a->op1].g, u2 = (n64)konst[a->op2].g;
+                                if (a->op == SPF_IR_OP_GLEICH) erg_b = (u1 == u2);
+                                else if (a->op == SPF_IR_OP_UNGLEICH) erg_b = (u1 != u2);
+                                else if (a->op == SPF_IR_OP_KLEINER) erg_b = (u1 < u2);
+                                else if (a->op == SPF_IR_OP_KLEINER_GLEICH) erg_b = (u1 <= u2);
+                                else if (a->op == SPF_IR_OP_GRÖSSER) erg_b = (u1 > u2);
+                                else if (a->op == SPF_IR_OP_GRÖSSER_GLEICH) erg_b = (u1 >= u2);
+                            }
+                            else
+                            {
+                                g64 s1 = konst[a->op1].g, s2 = konst[a->op2].g;
+                                if (a->op == SPF_IR_OP_GLEICH) erg_b = (s1 == s2);
+                                else if (a->op == SPF_IR_OP_UNGLEICH) erg_b = (s1 != s2);
+                                else if (a->op == SPF_IR_OP_KLEINER) erg_b = (s1 < s2);
+                                else if (a->op == SPF_IR_OP_KLEINER_GLEICH) erg_b = (s1 <= s2);
+                                else if (a->op == SPF_IR_OP_GRÖSSER) erg_b = (s1 > s2);
+                                else if (a->op == SPF_IR_OP_GRÖSSER_GLEICH) erg_b = (s1 >= s2);
+                            }
+                            gefaltet = true;
+                        }
+
+                        if (gefaltet)
+                        {
+                            a->op = SPF_IR_OP_KONST_BOOL;
+                            a->op1 = SPF_IR_WERT_UNGÜLTIG;
+                            a->op2 = SPF_IR_WERT_UNGÜLTIG;
+                            a->ganz_wert = erg_b ? 1 : 0;
+                            konst[a->ziel] = (OPT_konst_wert_t){ .bekannt = 1, .art = SPF_IR_OP_KONST_BOOL, .typ = SPF_IR_TYP_BOOL, .g = erg_b ? 1 : 0 };
+                            runde_geändert = true;
+                            gesamt_geändert = true;
+                            if (stat != NULL) stat->konstanten_gefaltet += 1;
+                        }
+                    }
+                }
+            }
+        }
+
+        // Alle Ersatz-Eintraege global durchsetzen
+        w32 hat_ersatz = false;
+        for (g32 i = 0; i < wert_anz; ++i)
+        {
+            if (ersatz[i] != SPF_IR_WERT_UNGÜLTIG && ersatz[i] != i)
+            {
+                hat_ersatz = true;
+                break;
+            }
+        }
+        if (hat_ersatz)
+        {
+            opt_routine_alle_operanden_ersetzen(r, ersatz, wert_anz);
+        }
+
+        if (runde_geändert)
+        {
+            spf_ir_cfg_neu_aufbauen(speicher, r);
+        }
+        else
+        {
+            break;
+        }
+    }
+
+    return gesamt_geändert;
+}
+
+// --- Pass: Dead Code Elimination (DCE) ---
+
+static w32
+opt_anweisung_ist_rein(const SPF_ir_anweisung_t* a, w32 prüfe_überlauf)
+{
+    switch (a->op)
+    {
+        case SPF_IR_OP_KONST_GANZ:
+        case SPF_IR_OP_KONST_DEZIMAL:
+        case SPF_IR_OP_KONST_BOOL:
+        case SPF_IR_OP_KONST_TEXT:
+        case SPF_IR_OP_KONST_NICHTS:
+        case SPF_IR_OP_PARAMETER:
+        case SPF_IR_OP_KOPIE:
+        case SPF_IR_OP_WANDELN:
+        case SPF_IR_OP_ADD_UMBRUCH:
+        case SPF_IR_OP_SUB_UMBRUCH:
+        case SPF_IR_OP_MUL_UMBRUCH:
+        case SPF_IR_OP_GLEICH:
+        case SPF_IR_OP_UNGLEICH:
+        case SPF_IR_OP_KLEINER:
+        case SPF_IR_OP_KLEINER_GLEICH:
+        case SPF_IR_OP_GRÖSSER:
+        case SPF_IR_OP_GRÖSSER_GLEICH:
+        case SPF_IR_OP_NICHT:
+        case SPF_IR_OP_BIT_NICHT:
+        case SPF_IR_OP_BIT_UND:
+        case SPF_IR_OP_BIT_ODER:
+        case SPF_IR_OP_BIT_XOR:
+        case SPF_IR_OP_SCHIEBEN_LINKS:
+        case SPF_IR_OP_SCHIEBEN_RECHTS:
+        case SPF_IR_OP_ALLOKA:
+        case SPF_IR_OP_GLOBAL_ADRESSE:
+        case SPF_IR_OP_VTABLE_ADRESSE:
+        case SPF_IR_OP_ADRESSE_VERSATZ:
+        case SPF_IR_OP_ADRESSE_INDEX:
+        case SPF_IR_OP_UMGEBUNG_LADEN:
+            return true;
+
+        case SPF_IR_OP_ADD:
+        case SPF_IR_OP_SUB:
+        case SPF_IR_OP_MUL:
+        case SPF_IR_OP_NEG:
+            return !prüfe_überlauf || spf_ir_typ_ist_dezimal(a->typ);
+
+        default:
+            return false;
+    }
+}
+
+w32
+spf_opt_routine_toter_code(
+    BIS_speicher_t* speicher,
+    SPF_ir_routine_t* r,
+    SPF_sicherheits_modus_e modus,
+    SPF_opt_statistik_t* stat)
+{
+    if (speicher == NULL || r == NULL || r->nächste_wert_id <= 0)
+    {
+        return false;
+    }
+
+    w32 prüfe_überlauf = (modus == SPF_SICHERHEIT_DEBUG || modus == SPF_SICHERHEIT_RELEASE_SICHER);
+    g32 wert_anz = r->nächste_wert_id;
+    g32* nutzungen = (g32*)speicher->Anfordern(speicher, (g64)wert_anz * (g64)sizeof(g32));
+
+    w32 gesamt_geändert = false;
+
+    for (g32 runde = 0; runde < 32; ++runde)
+    {
+        w32 runde_geändert = false;
+        memset(nutzungen, 0, (size_t)wert_anz * sizeof(g32));
+
+        n64 b_anz = bis_sf_anzahl(&r->blöcke);
+        for (n64 bi = 0; bi < b_anz; ++bi)
+        {
+            SPF_ir_block_t* b = bis_sf_element(&r->blöcke, bi);
+            n64 a_anz = bis_sf_anzahl(&b->anweisungen);
+            for (n64 ai = 0; ai < a_anz; ++ai)
+            {
+                SPF_ir_anweisung_t* a = bis_sf_element(&b->anweisungen, ai);
+                if (a->op1 >= 0 && a->op1 < wert_anz) nutzungen[a->op1] += 1;
+                if (a->op2 >= 0 && a->op2 < wert_anz) nutzungen[a->op2] += 1;
+
+                if (a->arg_anzahl > 0 && a->arg_start >= 0)
+                {
+                    for (g32 k = 0; k < a->arg_anzahl; ++k)
+                    {
+                        g32 av = bis_sf_wert(&r->aufruf_argumente, (n64)(a->arg_start + k));
+                        if (av >= 0 && av < wert_anz)
+                        {
+                            // Selbst-Schleife eines Block-Parameters zaehlt nicht als echte Nutzung
+                            w32 selbst = false;
+                            if (a->op == SPF_IR_OP_SPRUNG || a->op == SPF_IR_OP_VERZWEIGUNG)
+                            {
+                                SPF_ir_block_t* zb = bis_sf_element(&r->blöcke, (n64)a->block_dann);
+                                if ((n64)k < bis_sf_anzahl(&zb->parameter) && bis_sf_wert(&zb->parameter, (n64)k) == av)
+                                {
+                                    selbst = true;
+                                }
+                            }
+                            if (!selbst) nutzungen[av] += 1;
+                        }
+                    }
+                }
+                if (a->op == SPF_IR_OP_VERZWEIGUNG && a->sonst_arg_anzahl > 0 && a->sonst_arg_start >= 0)
+                {
+                    SPF_ir_block_t* sb = bis_sf_element(&r->blöcke, (n64)a->block_sonst);
+                    for (g32 k = 0; k < a->sonst_arg_anzahl; ++k)
+                    {
+                        g32 av = bis_sf_wert(&r->aufruf_argumente, (n64)(a->sonst_arg_start + k));
+                        if (av >= 0 && av < wert_anz)
+                        {
+                            w32 selbst = ((n64)k < bis_sf_anzahl(&sb->parameter) && bis_sf_wert(&sb->parameter, (n64)k) == av);
+                            if (!selbst) nutzungen[av] += 1;
+                        }
+                    }
+                }
+            }
+        }
+
+        // 1. Tote reine Anweisungen entfernen
+        for (n64 bi = 0; bi < b_anz; ++bi)
+        {
+            SPF_ir_block_t* b = bis_sf_element(&r->blöcke, bi);
+            n64 a_anz = bis_sf_anzahl(&b->anweisungen);
+            w32 block_hat_tote = false;
+            for (n64 ai = 0; ai < a_anz; ++ai)
+            {
+                SPF_ir_anweisung_t* a = bis_sf_element(&b->anweisungen, ai);
+                if (a->ziel >= 0 && a->ziel < wert_anz && nutzungen[a->ziel] == 0 &&
+                    opt_anweisung_ist_rein(a, prüfe_überlauf))
+                {
+                    block_hat_tote = true;
+                    break;
+                }
+            }
+
+            if (block_hat_tote)
+            {
+                BIS_SegmentFeld(SPF_ir_anweisung_t) neu = {0};
+                bis_sf_init(&neu);
+                for (n64 ai = 0; ai < a_anz; ++ai)
+                {
+                    SPF_ir_anweisung_t a = bis_sf_wert(&b->anweisungen, ai);
+                    if (a.ziel >= 0 && a.ziel < wert_anz && nutzungen[a.ziel] == 0 &&
+                        opt_anweisung_ist_rein(&a, prüfe_überlauf))
+                    {
+                        runde_geändert = true;
+                        gesamt_geändert = true;
+                        if (stat != NULL) stat->tote_anweisungen_entfernt += 1;
+                        continue;
+                    }
+                    bis_sf_hinzufügen(speicher, &neu, a);
+                }
+                b->anweisungen.basis = neu.basis;
+            }
+        }
+
+        // 2. Ungenutzte Block-Parameter entfernen (und passende Argumente an allen Vorgaengern kuerzen)
+        for (n64 bi = 1; bi < b_anz; ++bi)
+        {
+            SPF_ir_block_t* b = bis_sf_element(&r->blöcke, bi);
+            n64 bp_anz = bis_sf_anzahl(&b->parameter);
+            if (bp_anz == 0)
+            {
+                continue;
+            }
+
+            w32 hat_tote_params = false;
+            for (n64 pi = 0; pi < bp_anz; ++pi)
+            {
+                g32 pid = bis_sf_wert(&b->parameter, pi);
+                if (pid >= 0 && pid < wert_anz && nutzungen[pid] == 0)
+                {
+                    hat_tote_params = true;
+                    break;
+                }
+            }
+            if (!hat_tote_params)
+            {
+                continue;
+            }
+
+            n8* behalten = (n8*)speicher->Anfordern(speicher, (g64)bp_anz);
+            BIS_SegmentFeld(g32) neu_params = {0};
+            bis_sf_init(&neu_params);
+            for (n64 pi = 0; pi < bp_anz; ++pi)
+            {
+                g32 pid = bis_sf_wert(&b->parameter, pi);
+                if (pid >= 0 && pid < wert_anz && nutzungen[pid] == 0)
+                {
+                    behalten[pi] = 0;
+                    runde_geändert = true;
+                    gesamt_geändert = true;
+                    if (stat != NULL) stat->tote_block_parameter_entfernt += 1;
+                }
+                else
+                {
+                    behalten[pi] = 1;
+                    bis_sf_hinzufügen(speicher, &neu_params, pid);
+                }
+            }
+            b->parameter.basis = neu_params.basis;
+
+            // Alle Kanten auf Block `bi` anpassen
+            for (n64 qi = 0; qi < b_anz; ++qi)
+            {
+                SPF_ir_block_t* qb = bis_sf_element(&r->blöcke, qi);
+                n64 qa_anz = bis_sf_anzahl(&qb->anweisungen);
+                if (qa_anz == 0) continue;
+                SPF_ir_anweisung_t* term = bis_sf_element(&qb->anweisungen, qa_anz - 1);
+
+                if ((term->op == SPF_IR_OP_SPRUNG || term->op == SPF_IR_OP_VERZWEIGUNG) &&
+                    term->block_dann == (g32)bi && term->arg_anzahl == (g32)bp_anz)
+                {
+                    g32 alt_start = term->arg_start;
+                    g32 neu_start = (g32)bis_sf_anzahl(&r->aufruf_argumente);
+                    g32 neu_anz = 0;
+                    for (n64 pi = 0; pi < bp_anz; ++pi)
+                    {
+                        if (behalten[pi])
+                        {
+                            bis_sf_hinzufügen(speicher, &r->aufruf_argumente,
+                                bis_sf_wert(&r->aufruf_argumente, (n64)(alt_start + (g32)pi)));
+                            neu_anz += 1;
+                        }
+                    }
+                    term->arg_start = neu_anz > 0 ? neu_start : 0;
+                    term->arg_anzahl = neu_anz;
+                }
+
+                if (term->op == SPF_IR_OP_VERZWEIGUNG &&
+                    term->block_sonst == (g32)bi && term->sonst_arg_anzahl == (g32)bp_anz)
+                {
+                    g32 alt_start = term->sonst_arg_start;
+                    g32 neu_start = (g32)bis_sf_anzahl(&r->aufruf_argumente);
+                    g32 neu_anz = 0;
+                    for (n64 pi = 0; pi < bp_anz; ++pi)
+                    {
+                        if (behalten[pi])
+                        {
+                            bis_sf_hinzufügen(speicher, &r->aufruf_argumente,
+                                bis_sf_wert(&r->aufruf_argumente, (n64)(alt_start + (g32)pi)));
+                            neu_anz += 1;
+                        }
+                    }
+                    term->sonst_arg_start = neu_anz > 0 ? neu_start : 0;
+                    term->sonst_arg_anzahl = neu_anz;
+                }
+            }
+        }
+
+        if (!runde_geändert)
+        {
+            break;
+        }
+    }
+
+    return gesamt_geändert;
+}
+
+// --- Pass: Funktions-Inlining ---
+
+static g32
+opt_routine_anweisungen_zählen(const SPF_ir_routine_t* r)
+{
+    g32 summe = 0;
+    n64 b_anz = bis_sf_anzahl(&r->blöcke);
+    for (n64 i = 0; i < b_anz; ++i)
+    {
+        const SPF_ir_block_t* b = bis_sf_element(&r->blöcke, i);
+        summe += (g32)bis_sf_anzahl(&b->anweisungen);
+    }
+    return summe;
+}
+
+static w32
+opt_routine_ist_einbettbar(const SPF_ir_routine_t* r, g32 aufrufer_id)
+{
+    n64 b_anz = bis_sf_anzahl(&r->blöcke);
+    if (b_anz == 0)
+    {
+        return false;
+    }
+
+    for (n64 bi = 0; bi < b_anz; ++bi)
+    {
+        const SPF_ir_block_t* b = bis_sf_element(&r->blöcke, bi);
+        n64 a_anz = bis_sf_anzahl(&b->anweisungen);
+        for (n64 ai = 0; ai < a_anz; ++ai)
+        {
+            const SPF_ir_anweisung_t* a = bis_sf_element(&b->anweisungen, ai);
+            // Keine Selbst-/wechselseitige Rekursion, keine Frame-Allokas (Schleifen-Stack) und keine Umgebungsaenderung
+            if (a->op == SPF_IR_OP_ALLOKA || a->op == SPF_IR_OP_UMGEBUNG_SETZEN)
+            {
+                return false;
+            }
+            if (a->op == SPF_IR_OP_AUFRUF &&
+                (a->ganz_wert == (g64)r->id || a->ganz_wert == (g64)aufrufer_id))
+            {
+                return false;
+            }
+        }
+    }
+    return true;
+}
+
+static w32
+opt_aufruf_einbetten(
+    BIS_speicher_t* speicher,
+    SPF_ir_routine_t* aufrufer,
+    g32 block_id,
+    n64 aufruf_idx,
+    const SPF_ir_routine_t* ziel)
+{
+    SPF_ir_block_t* b = bis_sf_element(&aufrufer->blöcke, (n64)block_id);
+    SPF_ir_anweisung_t aufruf = bis_sf_wert(&b->anweisungen, aufruf_idx);
+
+    // Direkt folgende ERGEBNIS-Anweisungen bei Mehrfach-Rueckgabe einsammeln
+    g32 erg_ziele[16];
+    for (g32 k = 0; k < 16; ++k) erg_ziele[k] = SPF_IR_WERT_UNGÜLTIG;
+    g32 erg_anz = 0;
+
+    n64 b_anw_anz = bis_sf_anzahl(&b->anweisungen);
+    n64 nach_start = aufruf_idx + 1;
+    while (nach_start < b_anw_anz)
+    {
+        SPF_ir_anweisung_t* nxt = bis_sf_element(&b->anweisungen, nach_start);
+        if (nxt->op != SPF_IR_OP_ERGEBNIS)
+        {
+            break;
+        }
+        if (nxt->ganz_wert >= 0 && nxt->ganz_wert < 16)
+        {
+            erg_ziele[nxt->ganz_wert] = nxt->ziel;
+            if ((g32)nxt->ganz_wert + 1 > erg_anz)
+            {
+                erg_anz = (g32)nxt->ganz_wert + 1;
+            }
+        }
+        nach_start += 1;
+    }
+
+    // Argumente des Aufrufs lokal sichern
+    g32 param_anz = aufruf.arg_anzahl;
+    g32* aufruf_args = NULL;
+    if (param_anz > 0)
+    {
+        aufruf_args = (g32*)speicher->Anfordern(speicher, (g64)param_anz * (g64)sizeof(g32));
+        for (g32 k = 0; k < param_anz; ++k)
+        {
+            aufruf_args[k] = bis_sf_wert(&aufrufer->aufruf_argumente, (n64)(aufruf.arg_start + k));
+        }
+    }
+
+    // Fortsetzungsblock nach dem Aufruf erzeugen (mit Block-Parametern fuer Rueckgabewerte)
+    SPF_ir_block_t* nach_block = spf_ir_block_hinzufügen(speicher, aufrufer, bis_text("inline_nach"));
+    g32 nach_block_id = nach_block->id;
+
+    n64 rtypen_anz = bis_sf_anzahl(&ziel->rückgabe_typen);
+    g32 ret_anz = 0;
+    g32 ret_params[16];
+    if (rtypen_anz > 1)
+    {
+        ret_anz = (g32)(rtypen_anz > 16 ? 16 : rtypen_anz);
+        for (g32 k = 0; k < ret_anz; ++k)
+        {
+            SPF_ir_typ_e rt = bis_sf_wert(&ziel->rückgabe_typen, (n64)k);
+            ret_params[k] = spf_ir_block_parameter_hinzufügen(speicher, aufrufer, nach_block_id, rt);
+        }
+    }
+    else if (ziel->rückgabe_typ != SPF_IR_TYP_EINHEIT)
+    {
+        ret_anz = 1;
+        ret_params[0] = spf_ir_block_parameter_hinzufügen(speicher, aufrufer, nach_block_id, ziel->rückgabe_typ);
+    }
+
+    // Zeiger auf Bloecke nach evtl. Wachstum frisch holen
+    nach_block = bis_sf_element(&aufrufer->blöcke, (n64)nach_block_id);
+    b = bis_sf_element(&aufrufer->blöcke, (n64)block_id);
+
+    // Rueckgabewerte in urspruengliche Aufruf-/Ergebnis-SSA-Ziele kopieren
+    if (ret_anz == 1 && aufruf.ziel != SPF_IR_WERT_UNGÜLTIG)
+    {
+        SPF_ir_anweisung_t kop = {
+            .op = SPF_IR_OP_KOPIE,
+            .typ = bis_sf_wert(&aufrufer->wert_typen, (n64)aufruf.ziel),
+            .ziel = aufruf.ziel,
+            .op1 = ret_params[0],
+            .op2 = SPF_IR_WERT_UNGÜLTIG,
+        };
+        bis_sf_hinzufügen(speicher, &nach_block->anweisungen, kop);
+    }
+    for (g32 k = 0; k < ret_anz; ++k)
+    {
+        if (erg_ziele[k] != SPF_IR_WERT_UNGÜLTIG)
+        {
+            SPF_ir_anweisung_t kop = {
+                .op = SPF_IR_OP_KOPIE,
+                .typ = bis_sf_wert(&aufrufer->wert_typen, (n64)erg_ziele[k]),
+                .ziel = erg_ziele[k],
+                .op1 = ret_params[k],
+                .op2 = SPF_IR_WERT_UNGÜLTIG,
+            };
+            bis_sf_hinzufügen(speicher, &nach_block->anweisungen, kop);
+        }
+    }
+
+    // Restliche Anweisungen aus `b` in `nach_block` verschieben
+    for (n64 ai = nach_start; ai < b_anw_anz; ++ai)
+    {
+        bis_sf_hinzufügen(speicher, &nach_block->anweisungen, bis_sf_wert(&b->anweisungen, ai));
+    }
+    nach_block->abgeschlossen = b->abgeschlossen;
+
+    // Wert-ID-Mapping und Block-ID-Mapping fuer geklonte Ziel-Routine
+    g32 z_wert_anz = ziel->nächste_wert_id;
+    g32* wert_karte = (g32*)speicher->Anfordern(
+        speicher, (g64)(z_wert_anz > 0 ? z_wert_anz : 1) * (g64)sizeof(g32));
+    for (g32 w = 0; w < z_wert_anz; ++w)
+    {
+        wert_karte[w] = spf_ir_wert_neu(speicher, aufrufer, bis_sf_wert(&ziel->wert_typen, (n64)w));
+    }
+
+    n64 z_block_anz = bis_sf_anzahl(&ziel->blöcke);
+    g32* block_karte = (g32*)speicher->Anfordern(
+        speicher, (g64)(z_block_anz > 0 ? z_block_anz : 1) * (g64)sizeof(g32));
+    for (n64 bi = 0; bi < z_block_anz; ++bi)
+    {
+        SPF_ir_block_t* klon = spf_ir_block_hinzufügen(speicher, aufrufer, bis_text("inline"));
+        block_karte[bi] = klon->id;
+    }
+
+    // Geklonte Bloecke fuellen
+    for (n64 bi = 0; bi < z_block_anz; ++bi)
+    {
+        const SPF_ir_block_t* qb = bis_sf_element(&ziel->blöcke, bi);
+        SPF_ir_block_t* zb = bis_sf_element(&aufrufer->blöcke, (n64)block_karte[bi]);
+
+        // Block-Parameter uebernehmen
+        n64 qp_anz = bis_sf_anzahl(&qb->parameter);
+        for (n64 pi = 0; pi < qp_anz; ++pi)
+        {
+            g32 alt_pid = bis_sf_wert(&qb->parameter, pi);
+            bis_sf_hinzufügen(speicher, &zb->parameter, wert_karte[alt_pid]);
+        }
+
+        n64 qa_anz = bis_sf_anzahl(&qb->anweisungen);
+        for (n64 ai = 0; ai < qa_anz; ++ai)
+        {
+            SPF_ir_anweisung_t a = bis_sf_wert(&qb->anweisungen, ai);
+
+            if (a.op == SPF_IR_OP_PARAMETER)
+            {
+                g32 p_idx = (g32)a.ganz_wert;
+                if (p_idx >= 0 && p_idx < param_anz)
+                {
+                    a.op = SPF_IR_OP_KOPIE;
+                    a.ziel = wert_karte[a.ziel];
+                    a.op1 = aufruf_args[p_idx];
+                    a.op2 = SPF_IR_WERT_UNGÜLTIG;
+                    a.ganz_wert = 0;
+                    bis_sf_hinzufügen(speicher, &zb->anweisungen, a);
+                    continue;
+                }
+            }
+
+            if (a.ziel != SPF_IR_WERT_UNGÜLTIG) a.ziel = wert_karte[a.ziel];
+            if (a.op1 != SPF_IR_WERT_UNGÜLTIG)  a.op1 = wert_karte[a.op1];
+            if (a.op2 != SPF_IR_WERT_UNGÜLTIG)  a.op2 = wert_karte[a.op2];
+
+            if (a.op == SPF_IR_OP_RÜCKGABE)
+            {
+                SPF_ir_anweisung_t sprung = {
+                    .op = SPF_IR_OP_SPRUNG,
+                    .typ = SPF_IR_TYP_EINHEIT,
+                    .ziel = SPF_IR_WERT_UNGÜLTIG,
+                    .op1 = SPF_IR_WERT_UNGÜLTIG,
+                    .op2 = SPF_IR_WERT_UNGÜLTIG,
+                    .block_dann = nach_block_id,
+                    .block_sonst = SPF_IR_BLOCK_UNGÜLTIG,
+                };
+
+                if (ret_anz > 0)
+                {
+                    g32 neu_start = (g32)bis_sf_anzahl(&aufrufer->aufruf_argumente);
+                    if (a.arg_anzahl > 0)
+                    {
+                        for (g32 k = 0; k < ret_anz; ++k)
+                        {
+                            g32 alt_v = bis_sf_wert(&ziel->aufruf_argumente, (n64)(a.arg_start + k));
+                            bis_sf_hinzufügen(speicher, &aufrufer->aufruf_argumente, wert_karte[alt_v]);
+                        }
+                    }
+                    else if (a.op1 != SPF_IR_WERT_UNGÜLTIG)
+                    {
+                        bis_sf_hinzufügen(speicher, &aufrufer->aufruf_argumente, a.op1);
+                    }
+                    sprung.arg_start = neu_start;
+                    sprung.arg_anzahl = ret_anz;
+                }
+
+                bis_sf_hinzufügen(speicher, &zb->anweisungen, sprung);
+                zb->abgeschlossen = true;
+                continue;
+            }
+
+            // Argument-Slices in `aufrufer->aufruf_argumente` umkopieren
+            if (a.arg_anzahl > 0)
+            {
+                g32 alt_start = a.arg_start;
+                g32 neu_start = (g32)bis_sf_anzahl(&aufrufer->aufruf_argumente);
+                for (g32 k = 0; k < a.arg_anzahl; ++k)
+                {
+                    g32 alt_v = bis_sf_wert(&ziel->aufruf_argumente, (n64)(alt_start + k));
+                    bis_sf_hinzufügen(speicher, &aufrufer->aufruf_argumente, wert_karte[alt_v]);
+                }
+                a.arg_start = neu_start;
+            }
+            if (a.op == SPF_IR_OP_VERZWEIGUNG && a.sonst_arg_anzahl > 0)
+            {
+                g32 alt_start = a.sonst_arg_start;
+                g32 neu_start = (g32)bis_sf_anzahl(&aufrufer->aufruf_argumente);
+                for (g32 k = 0; k < a.sonst_arg_anzahl; ++k)
+                {
+                    g32 alt_v = bis_sf_wert(&ziel->aufruf_argumente, (n64)(alt_start + k));
+                    bis_sf_hinzufügen(speicher, &aufrufer->aufruf_argumente, wert_karte[alt_v]);
+                }
+                a.sonst_arg_start = neu_start;
+            }
+
+            if (a.op == SPF_IR_OP_SPRUNG)
+            {
+                a.block_dann = block_karte[a.block_dann];
+            }
+            else if (a.op == SPF_IR_OP_VERZWEIGUNG)
+            {
+                a.block_dann = block_karte[a.block_dann];
+                a.block_sonst = block_karte[a.block_sonst];
+            }
+
+            bis_sf_hinzufügen(speicher, &zb->anweisungen, a);
+        }
+        zb->abgeschlossen = qb->abgeschlossen;
+    }
+
+    // Ursprungsblock `b` vor dem Aufruf abschneiden und per SPRUNG in den geklonten Einstieg leiten
+    b = bis_sf_element(&aufrufer->blöcke, (n64)block_id);
+    BIS_SegmentFeld(SPF_ir_anweisung_t) vor_anw = {0};
+    bis_sf_init(&vor_anw);
+    for (n64 ai = 0; ai < aufruf_idx; ++ai)
+    {
+        bis_sf_hinzufügen(speicher, &vor_anw, bis_sf_wert(&b->anweisungen, ai));
+    }
+    SPF_ir_anweisung_t einstieg_sprung = {
+        .op = SPF_IR_OP_SPRUNG,
+        .typ = SPF_IR_TYP_EINHEIT,
+        .ziel = SPF_IR_WERT_UNGÜLTIG,
+        .op1 = SPF_IR_WERT_UNGÜLTIG,
+        .op2 = SPF_IR_WERT_UNGÜLTIG,
+        .block_dann = block_karte[0],
+        .block_sonst = SPF_IR_BLOCK_UNGÜLTIG,
+    };
+    bis_sf_hinzufügen(speicher, &vor_anw, einstieg_sprung);
+    b->anweisungen.basis = vor_anw.basis;
+    b->abgeschlossen = true;
+
+    spf_ir_cfg_neu_aufbauen(speicher, aufrufer);
+    return true;
+}
+
+w32
+spf_opt_modul_einbetten(
+    BIS_speicher_t* speicher,
+    SPF_ir_modul_t* modul,
+    SPF_opt_stufe_e stufe,
+    SPF_opt_statistik_t* stat)
+{
+    if (speicher == NULL || modul == NULL || stufe == SPF_OPT_STUFE_O0 || stufe == SPF_OPT_STUFE_O1)
+    {
+        return false;
+    }
+
+    n64 rout_anz = bis_sf_anzahl(&modul->routinen);
+    if (rout_anz <= 1)
+    {
+        return false;
+    }
+
+    g32 max_anw_allgemein = (stufe == SPF_OPT_STUFE_OS) ? 12 : 40;
+    g32 max_anw_einmalig  = (stufe == SPF_OPT_STUFE_OS) ? 32 : 80;
+
+    // Aufruf-Haeufigkeit jeder Routine im Modul zaehlen
+    g32* aufruf_zähler = (g32*)speicher->Anfordern(speicher, (g64)rout_anz * (g64)sizeof(g32));
+    for (n64 ri = 0; ri < rout_anz; ++ri)
+    {
+        SPF_ir_routine_t* r = bis_sf_element(&modul->routinen, ri);
+        n64 b_anz = bis_sf_anzahl(&r->blöcke);
+        for (n64 bi = 0; bi < b_anz; ++bi)
+        {
+            SPF_ir_block_t* b = bis_sf_element(&r->blöcke, bi);
+            n64 a_anz = bis_sf_anzahl(&b->anweisungen);
+            for (n64 ai = 0; ai < a_anz; ++ai)
+            {
+                SPF_ir_anweisung_t* a = bis_sf_element(&b->anweisungen, ai);
+                if (a->op == SPF_IR_OP_AUFRUF && a->ganz_wert >= 0 && (n64)a->ganz_wert < rout_anz)
+                {
+                    aufruf_zähler[a->ganz_wert] += 1;
+                }
+            }
+        }
+    }
+
+    w32 gesamt_geändert = false;
+
+    for (n64 ri = 0; ri < rout_anz; ++ri)
+    {
+        SPF_ir_routine_t* aufrufer = bis_sf_element(&modul->routinen, ri);
+        g32 eingebettet_hier = 0;
+
+        for (g32 versuch = 0; versuch < 16 && eingebettet_hier < 16; ++versuch)
+        {
+            w32 gefunden = false;
+            n64 b_anz = bis_sf_anzahl(&aufrufer->blöcke);
+
+            for (n64 bi = 0; bi < b_anz && !gefunden; ++bi)
+            {
+                SPF_ir_block_t* b = bis_sf_element(&aufrufer->blöcke, bi);
+                n64 a_anz = bis_sf_anzahl(&b->anweisungen);
+                for (n64 ai = 0; ai < a_anz; ++ai)
+                {
+                    SPF_ir_anweisung_t* a = bis_sf_element(&b->anweisungen, ai);
+                    if (a->op != SPF_IR_OP_AUFRUF || a->ganz_wert < 0 || (n64)a->ganz_wert >= rout_anz)
+                    {
+                        continue;
+                    }
+
+                    g32 ziel_id = (g32)a->ganz_wert;
+                    if (ziel_id == aufrufer->id || ziel_id == modul->init_routine_id)
+                    {
+                        continue;
+                    }
+
+                    SPF_ir_routine_t* ziel = bis_sf_element(&modul->routinen, (n64)ziel_id);
+                    if (!opt_routine_ist_einbettbar(ziel, aufrufer->id))
+                    {
+                        continue;
+                    }
+
+                    g32 z_größe = opt_routine_anweisungen_zählen(ziel);
+                    g32 limit = (aufruf_zähler[ziel_id] == 1) ? max_anw_einmalig : max_anw_allgemein;
+                    if (z_größe <= 0 || z_größe > limit)
+                    {
+                        continue;
+                    }
+
+                    if (opt_aufruf_einbetten(speicher, aufrufer, (g32)bi, ai, ziel))
+                    {
+                        eingebettet_hier += 1;
+                        gefunden = true;
+                        gesamt_geändert = true;
+                        if (stat != NULL)
+                        {
+                            stat->aufrufe_eingebettet += 1;
+                        }
+                        break;
+                    }
+                }
+            }
+
+            if (!gefunden)
+            {
+                break;
+            }
+        }
+    }
+
+    return gesamt_geändert;
+}
+
+// --- Pipeline-Orchestrierung mit Verifier nach jedem Pass & Event-System ---
+
+static w32
+opt_pass_verifizieren(
+    BIS_speicher_t* speicher,
+    SPF_schöpfer_t* schöpfer,
+    SPF_ir_modul_t* modul,
+    const char* pass_name,
+    SPF_diagnostik_t* diagnostik,
+    SPF_opt_statistik_t* stat)
+{
+    if (stat != NULL)
+    {
+        stat->pässe_ausgeführt += 1;
+    }
+
+    spf_schöpfer_ir_optimierung_beendet(schöpfer, bis_text("<ir>"), modul, bis_text((char*)pass_name), diagnostik);
+    return spf_ir_modul_prüfen(speicher, modul, diagnostik);
+}
+
+w32
+spf_opt_modul_ausführen(
+    BIS_speicher_t* speicher,
+    SPF_schöpfer_t* schöpfer,
+    SPF_ir_modul_t* modul,
+    SPF_opt_stufe_e stufe,
+    SPF_diagnostik_t* diagnostik,
+    SPF_opt_statistik_t* stat_erg)
+{
+    if (speicher == NULL || modul == NULL)
+    {
+        return false;
+    }
+
+    SPF_opt_statistik_t lokal_stat = {0};
+    SPF_opt_statistik_t* stat = stat_erg != NULL ? stat_erg : &lokal_stat;
+    if (stat_erg != NULL)
+    {
+        memset(stat_erg, 0, sizeof(SPF_opt_statistik_t));
+    }
+
+    // Eingangs-Verifier
+    if (!spf_ir_modul_prüfen(speicher, modul, diagnostik))
+    {
+        return false;
+    }
+
+    if (stufe == SPF_OPT_STUFE_O0)
+    {
+        return true;
+    }
+
+    n64 rout_anz = bis_sf_anzahl(&modul->routinen);
+
+    // 1. Mem2Reg (Block-Parameter-SSA)
+    if (spf_schöpfer_ir_optimierung_begonnen(schöpfer, bis_text("<ir>"), modul, bis_text("mem2reg"), diagnostik) == SPF_EREIGNIS_ANTWORT_ABBRECHEN ||
+        spf_schöpfer_ist_abgebrochen(schöpfer))
+    {
+        return false;
+    }
+    for (n64 i = 0; i < rout_anz; ++i)
+    {
+        spf_opt_routine_mem2reg(speicher, bis_sf_element(&modul->routinen, i), stat);
+    }
+    if (!opt_pass_verifizieren(speicher, schöpfer, modul, "mem2reg", diagnostik, stat))
+    {
+        return false;
+    }
+
+    // 2. Constant Folding & Copy Propagation
+    if (spf_schöpfer_ir_optimierung_begonnen(schöpfer, bis_text("<ir>"), modul, bis_text("konstanten_falten"), diagnostik) == SPF_EREIGNIS_ANTWORT_ABBRECHEN ||
+        spf_schöpfer_ist_abgebrochen(schöpfer))
+    {
+        return false;
+    }
+    for (n64 i = 0; i < rout_anz; ++i)
+    {
+        spf_opt_routine_konstanten_falten(speicher, bis_sf_element(&modul->routinen, i), modul->sicherheits_modus, stat);
+    }
+    if (!opt_pass_verifizieren(speicher, schöpfer, modul, "konstanten_falten", diagnostik, stat))
+    {
+        return false;
+    }
+
+    // 3. CFG-Vereinfachung
+    if (spf_schöpfer_ir_optimierung_begonnen(schöpfer, bis_text("<ir>"), modul, bis_text("cfg_vereinfachen"), diagnostik) == SPF_EREIGNIS_ANTWORT_ABBRECHEN ||
+        spf_schöpfer_ist_abgebrochen(schöpfer))
+    {
+        return false;
+    }
+    for (n64 i = 0; i < rout_anz; ++i)
+    {
+        spf_opt_routine_cfg_vereinfachen(speicher, bis_sf_element(&modul->routinen, i), stat);
+    }
+    if (!opt_pass_verifizieren(speicher, schöpfer, modul, "cfg_vereinfachen", diagnostik, stat))
+    {
+        return false;
+    }
+
+    // 4. Dead Code Elimination (DCE)
+    if (spf_schöpfer_ir_optimierung_begonnen(schöpfer, bis_text("<ir>"), modul, bis_text("toter_code"), diagnostik) == SPF_EREIGNIS_ANTWORT_ABBRECHEN ||
+        spf_schöpfer_ist_abgebrochen(schöpfer))
+    {
+        return false;
+    }
+    for (n64 i = 0; i < rout_anz; ++i)
+    {
+        spf_opt_routine_toter_code(speicher, bis_sf_element(&modul->routinen, i), modul->sicherheits_modus, stat);
+    }
+    if (!opt_pass_verifizieren(speicher, schöpfer, modul, "toter_code", diagnostik, stat))
+    {
+        return false;
+    }
+
+    // 5. Inlining (bei -O2 und -Os) + Nachbereinigung (ConstFold -> CFG -> DCE)
+    if (stufe == SPF_OPT_STUFE_O2 || stufe == SPF_OPT_STUFE_OS)
+    {
+        if (spf_schöpfer_ir_optimierung_begonnen(schöpfer, bis_text("<ir>"), modul, bis_text("einbetten"), diagnostik) == SPF_EREIGNIS_ANTWORT_ABBRECHEN ||
+            spf_schöpfer_ist_abgebrochen(schöpfer))
+        {
+            return false;
+        }
+        w32 eingebettet = spf_opt_modul_einbetten(speicher, modul, stufe, stat);
+        if (!opt_pass_verifizieren(speicher, schöpfer, modul, "einbetten", diagnostik, stat))
+        {
+            return false;
+        }
+
+        if (eingebettet)
+        {
+            if (spf_schöpfer_ir_optimierung_begonnen(schöpfer, bis_text("<ir>"), modul, bis_text("nachbereinigung"), diagnostik) == SPF_EREIGNIS_ANTWORT_ABBRECHEN ||
+                spf_schöpfer_ist_abgebrochen(schöpfer))
+            {
+                return false;
+            }
+            for (n64 i = 0; i < rout_anz; ++i)
+            {
+                SPF_ir_routine_t* r = bis_sf_element(&modul->routinen, i);
+                spf_opt_routine_konstanten_falten(speicher, r, modul->sicherheits_modus, stat);
+                spf_opt_routine_cfg_vereinfachen(speicher, r, stat);
+                spf_opt_routine_toter_code(speicher, r, modul->sicherheits_modus, stat);
+            }
+            if (!opt_pass_verifizieren(speicher, schöpfer, modul, "nachbereinigung", diagnostik, stat))
+            {
+                return false;
+            }
+        }
+    }
+
+    return true;
+}

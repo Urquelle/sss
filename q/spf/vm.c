@@ -481,8 +481,9 @@ spf_vm_übersetzen(BIS_speicher_t* speicher, SPF_ir_modul_t* modul, SPF_diagnost
 
         n64 block_anz = bis_sf_anzahl(&ir_r->blöcke);
         g32* block_pc = (g32*)speicher->Anfordern(speicher, (g64)(block_anz > 0 ? block_anz : 1) * (g64)sizeof(g32));
+        g32 max_parallel_kopien = 0;
 
-        // Pass A: Befehle ausgeben und Block-PCs merken
+        // Pass A: Befehle ausgeben und Block-PCs merken (inkl. Parallel-Kopie fuer Block-Parameter)
         for (n64 b_idx = 0; b_idx < block_anz; ++b_idx)
         {
             block_pc[b_idx] = (g32)bis_sf_anzahl(&prog->befehle);
@@ -492,6 +493,115 @@ spf_vm_übersetzen(BIS_speicher_t* speicher, SPF_ir_modul_t* modul, SPF_diagnost
             for (n64 a_idx = 0; a_idx < a_anz; ++a_idx)
             {
                 SPF_ir_anweisung_t* ia = bis_sf_element(&b->anweisungen, a_idx);
+
+                if (ia->op == SPF_IR_OP_SPRUNG && ia->arg_anzahl > 0)
+                {
+                    SPF_ir_block_t* ziel_b = bis_sf_element(&ir_r->blöcke, (n64)ia->block_dann);
+                    g32 tmp_basis = ir_r->nächste_wert_id;
+                    if (ia->arg_anzahl > max_parallel_kopien)
+                    {
+                        max_parallel_kopien = ia->arg_anzahl;
+                    }
+                    // Zuerst alle Quellen in temporaere Register sichern (zyklenfreie Parallel-Kopie!)
+                    for (g32 k = 0; k < ia->arg_anzahl; ++k)
+                    {
+                        g32 quelle = bis_sf_wert(&ir_r->aufruf_argumente, (n64)(ia->arg_start + k));
+                        SPF_vm_befehl_t kop = {
+                            .op = SPF_IR_OP_KOPIE,
+                            .typ = SPF_IR_TYP_G64,
+                            .ziel = tmp_basis + k,
+                            .a = quelle,
+                            .b = SPF_IR_WERT_UNGÜLTIG,
+                        };
+                        bis_sf_hinzufügen(speicher, &prog->befehle, kop);
+                    }
+                    for (g32 k = 0; k < ia->arg_anzahl; ++k)
+                    {
+                        g32 param_id = bis_sf_wert(&ziel_b->parameter, (n64)k);
+                        SPF_vm_befehl_t kop = {
+                            .op = SPF_IR_OP_KOPIE,
+                            .typ = SPF_IR_TYP_G64,
+                            .ziel = param_id,
+                            .a = tmp_basis + k,
+                            .b = SPF_IR_WERT_UNGÜLTIG,
+                        };
+                        bis_sf_hinzufügen(speicher, &prog->befehle, kop);
+                    }
+                }
+
+                if (ia->op == SPF_IR_OP_VERZWEIGUNG && (ia->arg_anzahl > 0 || ia->sonst_arg_anzahl > 0))
+                {
+                    g32 verz_pc = (g32)bis_sf_anzahl(&prog->befehle);
+                    SPF_vm_befehl_t verz = {
+                        .op = SPF_IR_OP_VERZWEIGUNG,
+                        .typ = ia->typ,
+                        .ziel = SPF_IR_WERT_UNGÜLTIG,
+                        .a = ia->op1,
+                        .b = ia->block_dann,
+                        .imm_ganz = ia->block_sonst,
+                    };
+                    bis_sf_hinzufügen(speicher, &prog->befehle, verz);
+
+                    // Kanten-Trampolin fuer Dann-Zweig (mit negativ kodiertem fertigen PC)
+                    if (ia->arg_anzahl > 0)
+                    {
+                        g32 tramp_pc = (g32)bis_sf_anzahl(&prog->befehle);
+                        SPF_vm_befehl_t* vz = bis_sf_element(&prog->befehle, (n64)verz_pc);
+                        vz->b = -1 - tramp_pc;
+
+                        SPF_ir_block_t* ziel_b = bis_sf_element(&ir_r->blöcke, (n64)ia->block_dann);
+                        g32 tmp_basis = ir_r->nächste_wert_id;
+                        if (ia->arg_anzahl > max_parallel_kopien)
+                        {
+                            max_parallel_kopien = ia->arg_anzahl;
+                        }
+                        for (g32 k = 0; k < ia->arg_anzahl; ++k)
+                        {
+                            g32 quelle = bis_sf_wert(&ir_r->aufruf_argumente, (n64)(ia->arg_start + k));
+                            SPF_vm_befehl_t kop = { .op = SPF_IR_OP_KOPIE, .typ = SPF_IR_TYP_G64, .ziel = tmp_basis + k, .a = quelle, .b = SPF_IR_WERT_UNGÜLTIG };
+                            bis_sf_hinzufügen(speicher, &prog->befehle, kop);
+                        }
+                        for (g32 k = 0; k < ia->arg_anzahl; ++k)
+                        {
+                            g32 param_id = bis_sf_wert(&ziel_b->parameter, (n64)k);
+                            SPF_vm_befehl_t kop = { .op = SPF_IR_OP_KOPIE, .typ = SPF_IR_TYP_G64, .ziel = param_id, .a = tmp_basis + k, .b = SPF_IR_WERT_UNGÜLTIG };
+                            bis_sf_hinzufügen(speicher, &prog->befehle, kop);
+                        }
+                        SPF_vm_befehl_t jmp = { .op = SPF_IR_OP_SPRUNG, .ziel = SPF_IR_WERT_UNGÜLTIG, .a = ia->block_dann, .b = SPF_IR_WERT_UNGÜLTIG };
+                        bis_sf_hinzufügen(speicher, &prog->befehle, jmp);
+                    }
+
+                    // Kanten-Trampolin fuer Sonst-Zweig
+                    if (ia->sonst_arg_anzahl > 0)
+                    {
+                        g32 tramp_pc = (g32)bis_sf_anzahl(&prog->befehle);
+                        SPF_vm_befehl_t* vz = bis_sf_element(&prog->befehle, (n64)verz_pc);
+                        vz->imm_ganz = (g64)(-1 - tramp_pc);
+
+                        SPF_ir_block_t* ziel_b = bis_sf_element(&ir_r->blöcke, (n64)ia->block_sonst);
+                        g32 tmp_basis = ir_r->nächste_wert_id;
+                        if (ia->sonst_arg_anzahl > max_parallel_kopien)
+                        {
+                            max_parallel_kopien = ia->sonst_arg_anzahl;
+                        }
+                        for (g32 k = 0; k < ia->sonst_arg_anzahl; ++k)
+                        {
+                            g32 quelle = bis_sf_wert(&ir_r->aufruf_argumente, (n64)(ia->sonst_arg_start + k));
+                            SPF_vm_befehl_t kop = { .op = SPF_IR_OP_KOPIE, .typ = SPF_IR_TYP_G64, .ziel = tmp_basis + k, .a = quelle, .b = SPF_IR_WERT_UNGÜLTIG };
+                            bis_sf_hinzufügen(speicher, &prog->befehle, kop);
+                        }
+                        for (g32 k = 0; k < ia->sonst_arg_anzahl; ++k)
+                        {
+                            g32 param_id = bis_sf_wert(&ziel_b->parameter, (n64)k);
+                            SPF_vm_befehl_t kop = { .op = SPF_IR_OP_KOPIE, .typ = SPF_IR_TYP_G64, .ziel = param_id, .a = tmp_basis + k, .b = SPF_IR_WERT_UNGÜLTIG };
+                            bis_sf_hinzufügen(speicher, &prog->befehle, kop);
+                        }
+                        SPF_vm_befehl_t jmp = { .op = SPF_IR_OP_SPRUNG, .ziel = SPF_IR_WERT_UNGÜLTIG, .a = ia->block_sonst, .b = SPF_IR_WERT_UNGÜLTIG };
+                        bis_sf_hinzufügen(speicher, &prog->befehle, jmp);
+                    }
+                    continue;
+                }
+
                 SPF_vm_befehl_t bef = {
                     .op = ia->op,
                     .typ = ia->typ,
@@ -529,6 +639,7 @@ spf_vm_übersetzen(BIS_speicher_t* speicher, SPF_ir_modul_t* modul, SPF_diagnost
             }
         }
 
+        vm_r->register_anzahl = ir_r->nächste_wert_id + max_parallel_kopien;
         vm_r->code_anzahl = (g32)bis_sf_anzahl(&prog->befehle) - vm_r->code_start;
 
         // Pass B: Block-IDs in Sprung-/Verzweigungsbefehlen auf absolute PCs patchen
@@ -541,8 +652,8 @@ spf_vm_übersetzen(BIS_speicher_t* speicher, SPF_ir_modul_t* modul, SPF_diagnost
             }
             else if (bef->op == SPF_IR_OP_VERZWEIGUNG)
             {
-                bef->b = block_pc[bef->b];
-                bef->imm_ganz = (g64)block_pc[bef->imm_ganz];
+                bef->b = bef->b < 0 ? (-1 - bef->b) : block_pc[bef->b];
+                bef->imm_ganz = bef->imm_ganz < 0 ? (-1 - bef->imm_ganz) : (g64)block_pc[bef->imm_ganz];
             }
         }
 
@@ -642,6 +753,10 @@ vm_routine_ausführen_intern(
 
             case SPF_IR_OP_KONST_NICHTS:
                 regs[bef->ziel].n = 0;
+                break;
+
+            case SPF_IR_OP_KOPIE:
+                regs[bef->ziel] = regs[bef->a];
                 break;
 
             case SPF_IR_OP_PARAMETER:

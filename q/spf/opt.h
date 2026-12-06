@@ -1,0 +1,62 @@
+#ifndef __SPF_OPT_H__
+#define __SPF_OPT_H__
+
+#include "bis/definitionen.h"
+#include "bis/speicher.h"
+#include "spf/diagnostik.h"
+#include "spf/ir.h"
+#include "spf/schöpfer.h"
+
+typedef enum SPF_opt_stufe_e
+{
+    SPF_OPT_STUFE_O0 = 0, // Debug: keine Optimierungen (nur Verifier)
+    SPF_OPT_STUFE_O1 = 1, // Mem2Reg + Constant Folding + CFG-Simplify + DCE
+    SPF_OPT_STUFE_O2 = 2, // Volle Pipeline inkl. Inlining + Nachbereinigung (sicher/schnell)
+    SPF_OPT_STUFE_OS = 3, // Groessenoptimiert: kompaktes Inlining (klein)
+} SPF_opt_stufe_e;
+
+typedef struct SPF_opt_statistik_t SPF_opt_statistik_t;
+struct SPF_opt_statistik_t
+{
+    g64 mem2reg_variablen;
+    g64 konstanten_gefaltet;
+    g64 zweige_gefaltet;
+    g64 blöcke_entfernt;
+    g64 blöcke_verschmolzen;
+    g64 tote_anweisungen_entfernt;
+    g64 tote_block_parameter_entfernt;
+    g64 aufrufe_eingebettet;
+    g64 pässe_ausgeführt;
+};
+
+SPF_opt_stufe_e spf_opt_stufe_von_modus(SPF_sicherheits_modus_e modus);
+
+// Einzelpaesse (fuer Tests, gezielte Ausfuehrung & spaetere Routine-Parallelisierung)
+w32 spf_opt_routine_cfg_vereinfachen(BIS_speicher_t* speicher, SPF_ir_routine_t* routine, SPF_opt_statistik_t* stat);
+w32 spf_opt_routine_mem2reg(BIS_speicher_t* speicher, SPF_ir_routine_t* routine, SPF_opt_statistik_t* stat);
+w32 spf_opt_routine_konstanten_falten(
+    BIS_speicher_t* speicher,
+    SPF_ir_routine_t* routine,
+    SPF_sicherheits_modus_e modus,
+    SPF_opt_statistik_t* stat);
+w32 spf_opt_routine_toter_code(
+    BIS_speicher_t* speicher,
+    SPF_ir_routine_t* routine,
+    SPF_sicherheits_modus_e modus,
+    SPF_opt_statistik_t* stat);
+w32 spf_opt_modul_einbetten(
+    BIS_speicher_t* speicher,
+    SPF_ir_modul_t* modul,
+    SPF_opt_stufe_e stufe,
+    SPF_opt_statistik_t* stat);
+
+// Vollstaendige Optimierungs-Pipeline inkl. Verifier-Lauf nach jedem Pass & Event-Benachrichtigung
+w32 spf_opt_modul_ausführen(
+    BIS_speicher_t* speicher,
+    SPF_schöpfer_t* schöpfer,
+    SPF_ir_modul_t* modul,
+    SPF_opt_stufe_e stufe,
+    SPF_diagnostik_t* diagnostik,
+    SPF_opt_statistik_t* stat_erg);
+
+#endif

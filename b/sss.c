@@ -28,6 +28,7 @@
 #include "spf/syntax.c"
 #include "spf/semantik.c"
 #include "spf/ir.c"
+#include "spf/opt.c"
 #include "spf/senker.c"
 #include "spf/vm.c"
 #include "spf/comptime.c"
@@ -45,6 +46,7 @@ sss_hilfe_ausgeben(void)
         "  -r, --repl            Interaktive REPL-Sitzung auf der Bytecode-VM starten\n"
         "  -s, --start <Name>    Startroutine waehlen (Standard: Ausführen)\n"
         "      --modus <Modus>   Sicherheitsprofil: debug (Standard), sicher, schnell, klein\n"
+        "      --opt <Stufe>     IR-Optimierung: 0, 1, 2, s (Standard: abgeleitet aus --modus)\n"
         "      --ir              Typisierte SSA-IR ausgeben\n"
         "      --asb             Abstrakten Syntaxbaum (ASB) ausgeben\n"
         "      --check           Nur pruefen (Lexer, Parser, Semantik, Comptime, IR-Verifier)\n"
@@ -151,6 +153,7 @@ main(int argc, char* argv[])
     dst_kmd_param(&kmd, "s", "Ausführen");
     dst_kmd_param(&kmd, "start", "Ausführen");
     dst_kmd_param(&kmd, "modus", "debug");
+    dst_kmd_param(&kmd, "opt", "");
 
     dst_kmd_einlesen(&kmd, argc, argv);
 
@@ -294,6 +297,39 @@ main(int argc, char* argv[])
             }
         }
         SPF_ir_modul_t* ir_modul = spf_senker_ausführen(senker);
+
+        // SSA-IR-Optimierungspipeline (gekoppelt an --modus, ueberschreibbar via --opt <0|1|2|s>)
+        SPF_opt_stufe_e opt_stufe = spf_opt_stufe_von_modus(senker->sicherheits_modus);
+        if (dst_kmd_gesetzt(&kmd, "opt"))
+        {
+            char* opt_str = dst_kmd_wert(&kmd, "opt");
+            if (opt_str != NULL)
+            {
+                if (strcmp(opt_str, "0") == 0 || strcmp(opt_str, "O0") == 0)
+                {
+                    opt_stufe = SPF_OPT_STUFE_O0;
+                }
+                else if (strcmp(opt_str, "1") == 0 || strcmp(opt_str, "O1") == 0)
+                {
+                    opt_stufe = SPF_OPT_STUFE_O1;
+                }
+                else if (strcmp(opt_str, "2") == 0 || strcmp(opt_str, "O2") == 0)
+                {
+                    opt_stufe = SPF_OPT_STUFE_O2;
+                }
+                else if (strcmp(opt_str, "s") == 0 || strcmp(opt_str, "Os") == 0)
+                {
+                    opt_stufe = SPF_OPT_STUFE_OS;
+                }
+            }
+        }
+        if (ir_modul == NULL || !spf_opt_modul_ausführen(
+                schöpfer.pspeicher, &schöpfer, ir_modul, opt_stufe, gesamt_diag, NULL))
+        {
+            sss_diagnosen_ausgeben(gesamt_diag, stderr);
+            rückgabe_code = 1;
+            goto aufräumen;
+        }
 
         if (dst_kmd_gesetzt(&kmd, "ir"))
         {
