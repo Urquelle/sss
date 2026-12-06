@@ -148,6 +148,8 @@ ir_vm_prüfer_alle_prüfungen_ausführen(SPF_schöpfer_t* schöpfer, IR_VM_Prüf
     ir_vm_prüfer_ausführen(schöpfer, prüfer, bis_text("E2E weiche Bereiche, Text, Schablone, OR-Binding & wenn/solange"), ir_vm_prüfer_weiche_bereiche_text_schablone_und_kurzformen_prüfen, ausgabe);
     ir_vm_prüfer_ausführen(schöpfer, prüfer, bis_text("E2E Mehrfach-Rückgabe in Registern, Bindung & * Verwerfen"), ir_vm_prüfer_mehrfach_rückgabe_register_und_bindung_prüfen, ausgabe);
     ir_vm_prüfer_ausführen(schöpfer, prüfer, bis_text("E2E Benamte Rückgabe, Zero-Init, oder_ergo & final"), ir_vm_prüfer_benamte_rückgabe_und_oder_ergo_prüfen, ausgabe);
+    ir_vm_prüfer_ausführen(schöpfer, prüfer, bis_text("E2E impl, vertrag, Default-Methoden, UFCS, Operatoren & *dyn"), ir_vm_prüfer_impl_vertrag_und_dyn_dispatch_prüfen, ausgabe);
+    ir_vm_prüfer_ausführen(schöpfer, prüfer, bis_text("E2E Generics, Monomorphisierung, Const-Generics & typ-Aliase"), ir_vm_prüfer_generiks_monomorph_und_typ_alias_prüfen, ausgabe);
 }
 
 Prüfung_Ergebnis
@@ -750,6 +752,163 @@ ir_vm_prüfer_benamte_rückgabe_und_oder_ergo_prüfen(SPF_schöpfer_t* schöpfer
     TEST_ANNAHME_GL_G32(1, e.kompilierung_ok, "Benamte Rueckgabe & oder_ergo Kompilierung fehlgeschlagen");
     TEST_ANNAHME_GL_G32(1, e.vm_ergebnis.erfolgreich, "Benamte Rueckgabe & oder_ergo Ausfuehrung fehlgeschlagen");
     TEST_ANNAHME_GL_G32(339, (g32)e.vm_ergebnis.rückgabe_ganz, "Benamte Rueckgabe & oder_ergo Ergebnis muss 339 sein");
+
+    return prüfung_ergebnis_erfolg();
+}
+
+Prüfung_Ergebnis
+ir_vm_prüfer_impl_vertrag_und_dyn_dispatch_prüfen(SPF_schöpfer_t* schöpfer, IR_VM_Prüfer* prüfer)
+{
+    QS_e2e_ergebnis_t e = qs_e2e_ausführen(schöpfer, "impl_vertrag_dyn.sss",
+        "Gleich || vertrag {\n"
+        "    IstGleich || (*ego; andere | *Ego) -> bool.\n"
+        "}\n"
+        "Ordnung || vertrag | Gleich {\n"
+        "    Vergleiche || (*ego; andere | *Ego) -> g32.\n"
+        "    IstKleiner || (*ego; andere | *Ego) -> bool {\n"
+        "        ergo ego/Vergleiche(andere) < 0.\n"
+        "    }\n"
+        "}\n"
+        "Addierbar || vertrag {\n"
+        "    Addiere || (*ego; andere | *Ego) -> Ego.\n"
+        "}\n"
+        "Bewertbar || vertrag {\n"
+        "    Punkte || (*ego) -> g32.\n"
+        "    Skalieren || (*ego; faktor | g32) -> g32.\n"
+        "}\n"
+        "Quelle || vertrag {\n"
+        "    Element | typ.\n"
+        "    Lies || (*ego) -> Ego/Element.\n"
+        "}\n"
+        "Vektor || schablone { x | g32. y | g32. }\n"
+        "Kreis  || schablone { r | g32. }\n"
+        "impl Vektor {\n"
+        "    MAX | g32 = 10.\n"
+        "    Neu || (x | g32; y | g32) -> Ego { ergo { /x = x; /y = y }. }\n"
+        "    Länge2 || (*ego) -> g32 { ergo ego/x * ego/x + ego/y * ego/y. }\n"
+        "}\n"
+        "impl g32 {\n"
+        "    Verdoppeln || (*ego) -> g32 { ergo *ego * 2. }\n"
+        "}\n"
+        "impl Gleich für Vektor {\n"
+        "    IstGleich || (*ego; andere | *Ego) -> bool { ergo ego/x == andere/x ∧ ego/y == andere/y. }\n"
+        "}\n"
+        "impl Ordnung für Vektor {\n"
+        "    Vergleiche || (*ego; andere | *Ego) -> g32 { ergo ego/Länge2() - andere/Länge2(). }\n"
+        "}\n"
+        "impl Addierbar für Vektor {\n"
+        "    Addiere || (*ego; andere | *Ego) -> Ego { ergo { /x = ego/x + andere/x; /y = ego/y + andere/y }. }\n"
+        "}\n"
+        "impl Bewertbar für Vektor {\n"
+        "    Punkte || (*ego) -> g32 { ergo ego/x + ego/y. }\n"
+        "    Skalieren || (*ego; faktor | g32) -> g32 { ergo (ego/x + ego/y) * faktor. }\n"
+        "}\n"
+        "impl Bewertbar für Kreis {\n"
+        "    Punkte || (*ego) -> g32 { ergo ego/r * ego/r. }\n"
+        "    Skalieren || (*ego; faktor | g32) -> g32 { ergo ego/r * faktor. }\n"
+        "}\n"
+        "impl Quelle für Kreis {\n"
+        "    Element || typ = g32.\n"
+        "    Lies || (*ego) -> Ego/Element { ergo ego/r + 1. }\n"
+        "}\n"
+        "Gesamt || (a | *dyn Bewertbar; b | *dyn Bewertbar) -> g32 {\n"
+        "    ergo a/Punkte() + b/Skalieren(3).\n"
+        "}\n"
+        "Ausführen || () -> g32 {\n"
+        "    v1 |= Vektor/Neu(3; 4).\n"            // Länge2 = 25, Punkte = 7
+        "    v2 |= Vektor/Neu(1; 2).\n"            // Länge2 = 5, Punkte = 3
+        "    v3 |= v1 + v2.\n"                     // (4, 6) -> x+y = 10
+        "    k  | Kreis = { /r = 5 }.\n"           // Punkte = 25, Skalieren(3) = 15, Lies = 6
+        "    sum | g32 = v1/Länge2() + v3/x + v3/y.\n" // 25 + 4 + 6 = 35
+        "    wenn v2 < v1 ∧ v2/IstKleiner(&v1) ∧ (v1 == v1) ∧ (v1 != v2) {\n"
+        "        sum += 100.\n"                    // 135
+        "    }\n"
+        "    ## Dynamischer Dispatch ueber *dyn Bewertbar\n"
+        "    d1 | *dyn Bewertbar = &v1.\n"
+        "    sum += Gesamt(d1; &k).\n"             // 7 + 15 = 22 -> 157
+        "    ## UFCS + Erweiterungsmethode auf g32 + assoziierter Typ/Konstante\n"
+        "    z | g32 = 4.\n"
+        "    sum += Bewertbar/Punkte(&k) + (Vektor als Bewertbar)/Punkte(&v2) + z/Verdoppeln() + k/Lies() + Vektor/MAX.\n"
+        "    ## 157 + 25 + 3 + 8 + 6 + 10 = 209\n"
+        "    ergo sum.\n"
+        "}\n",
+        0);
+
+    TEST_ANNAHME_GL_G32(1, e.kompilierung_ok, "impl/vertrag/dyn Kompilierung fehlgeschlagen");
+    TEST_ANNAHME_GL_G32(1, e.vm_ergebnis.erfolgreich, "impl/vertrag/dyn Ausfuehrung fehlgeschlagen");
+    TEST_ANNAHME_GL_G32(209, (g32)e.vm_ergebnis.rückgabe_ganz, "impl/vertrag/dyn Ergebnis muss 209 sein");
+
+    return prüfung_ergebnis_erfolg();
+}
+
+Prüfung_Ergebnis
+ir_vm_prüfer_generiks_monomorph_und_typ_alias_prüfen(SPF_schöpfer_t* schöpfer, IR_VM_Prüfer* prüfer)
+{
+    QS_e2e_ergebnis_t e = qs_e2e_ausführen(schöpfer, "generiks_monomorph.sss",
+        "Ganz || typ = g32.\n"
+        "Gleich || vertrag { IstGleich || (*ego; andere | *Ego) -> bool. }\n"
+        "Ordnung || vertrag | Gleich {\n"
+        "    Vergleiche || (*ego; andere | *Ego) -> g32.\n"
+        "    IstKleiner || (*ego; andere | *Ego) -> bool { ergo ego/Vergleiche(andere) < 0. }\n"
+        "}\n"
+        "impl Gleich für g32 { IstGleich || (*ego; andere | *Ego) -> bool { ergo *ego == *andere. } }\n"
+        "impl Ordnung für g32 { Vergleiche || (*ego; andere | *Ego) -> g32 { ergo *ego - *andere. } }\n"
+        "Option[T] || variante {\n"
+        "    Nichts.\n"
+        "    Etwas | T.\n"
+        "}\n"
+        "impl[T] Option[T] {\n"
+        "    WertOder || (*ego; standard | T) -> T {\n"
+        "        ergo weiche *ego {\n"
+        "            /Etwas(v) => v.\n"
+        "            /Nichts => standard.\n"
+        "        }.\n"
+        "    }\n"
+        "}\n"
+        "Paar[A; B = g32] || schablone { links | A. rechts | B. }\n"
+        "GleichPaar[T] || typ = Paar[T; T].\n"
+        "Matrix[T; N | n64] || schablone {\n"
+        "    daten | [N]T.\n"
+        "}\n"
+        "impl[T; N | n64] Matrix[T; N] {\n"
+        "    Dimension || (*ego) -> n64 { ergo N. }\n"
+        "}\n"
+        "Tausche || [T](a | *T; b | *T) {\n"
+        "    tmp |= *a.\n"
+        "    *a = *b.\n"
+        "    *b = tmp.\n"
+        "}\n"
+        "KleinerAls || [T | Gleich ∧ Ordnung](a | *T; b | *T) -> bool {\n"
+        "    ergo a/IstKleiner(b).\n"
+        "}\n"
+        "Ausführen || () -> g64 {\n"
+        "    ## 1. Generische Routine mit Inferenz und explizitem Typargument\n"
+        "    a | Ganz = 10. b | Ganz = 30.\n"
+        "    Tausche(&a; &b).\n"                  // a=30, b=10
+        "    c | g64 = 5. d | g64 = 15.\n"
+        "    Tausche[g64](&c; &d).\n"             // c=15, d=5
+        "    sum | g64 = a + c.\n"                // 30 + 15 = 45
+        "    ## 2. Generische Variante Option[T] + generisches impl[T]\n"
+        "    o1 | Option[g32] = Option[g32]/Etwas(20).\n"
+        "    o2 | Option[g32] = Option[g32]/Nichts.\n"
+        "    sum += o1/WertOder(0) + o2/WertOder(7).\n" // 45 + 20 + 7 = 72
+        "    ## 3. Standard-Typparameter & generischer typ-Alias\n"
+        "    p1 | Paar[g64] = { /links = 8; /rechts = 9 }.\n"
+        "    p2 | GleichPaar[g32] = { /links = 11; /rechts = 12 }.\n"
+        "    sum += p1/links + p1/rechts + p2/links + p2/rechts.\n" // 72 + 40 = 112
+        "    ## 4. Const-Generics Matrix[g32; 4]\n"
+        "    m | Matrix[g32; 4] = { /daten = { 1; 2; 3; 4 } }.\n"
+        "    wenn m/Dimension() == 4 { sum += 4. }\n"
+        "    sum += m/daten[3].\n"                // 112 + 4 + 4 = 120
+        "    ## 5. Vertragsschranke auf generischer Routine\n"
+        "    wenn KleinerAls(&b; &a) { sum += 50. }\n" // 10 < 30 -> 170
+        "    ergo sum.\n"
+        "}\n",
+        0);
+
+    TEST_ANNAHME_GL_G32(1, e.kompilierung_ok, "Generics & Monomorphisierung Kompilierung fehlgeschlagen");
+    TEST_ANNAHME_GL_G32(1, e.vm_ergebnis.erfolgreich, "Generics & Monomorphisierung Ausfuehrung fehlgeschlagen");
+    TEST_ANNAHME_GL_G32(170, (g32)e.vm_ergebnis.rückgabe_ganz, "Generics & Monomorphisierung Ergebnis muss 170 sein");
 
     return prüfung_ergebnis_erfolg();
 }

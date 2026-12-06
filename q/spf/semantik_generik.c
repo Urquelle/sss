@@ -1,0 +1,1569 @@
+// Generics, Vertraege (vertrag), Impl-Bloecke (impl), Typ-Aliase (typ) & Monomorphisierung
+// Wird direkt von q/spf/semantik.c eingebunden (Unity-Build, kein globaler Zustand).
+
+static SEM_datentyp_t* sem_generik_typ_instanziieren(
+    BIS_speicher_t* speicher,
+    SEM_t* semantik,
+    SEM_symbol_t* vorlage_sym,
+    BIS_Feld(SYN_knoten_t*) syn_args,
+    SPF_spanne_t spanne);
+
+static SEM_monomorph_routine_t* sem_generik_routine_instanziieren(
+    BIS_speicher_t* speicher,
+    SEM_t* semantik,
+    SEM_symbol_t* vorlage_sym,
+    SEM_datentyp_t** typ_args,
+    g64* konst_args,
+    w32* ist_konst_mask,
+    g32 arg_anzahl,
+    SPF_spanne_t spanne);
+
+static void sem_impl_für_typ_instanziieren(
+    BIS_speicher_t* speicher,
+    SEM_t* semantik,
+    SEM_datentyp_t* ziel_typ);
+
+static void sem_impl_eintrag_vorbereiten(
+    BIS_speicher_t* speicher,
+    SEM_t* semantik,
+    SEM_impl_eintrag_t* impl,
+    SEM_zone_t* extra_zone);
+
+static void sem_impl_eintrag_analysieren(
+    BIS_speicher_t* speicher,
+    SEM_t* semantik,
+    SEM_impl_eintrag_t* impl,
+    SEM_zone_t* extra_zone);
+
+static BIS_feld_t
+sem_feld_klonen(BIS_speicher_t* speicher, BIS_feld_t quelle)
+{
+    BIS_feld_t ziel = bis_feld_zgr(speicher, sizeof(SYN_knoten_t));
+    g32 anz = bis_feld_anzahl(quelle);
+    for (g32 i = 0; i < anz; ++i)
+    {
+        SYN_knoten_t* k = syn_knoten_klonen(speicher, bis_feld_zgr_element(quelle, i));
+        if (k != NULL) bis_feld_zgr_hinzufügen(speicher, &ziel, k);
+    }
+    return ziel;
+}
+
+static BIS_text_t
+sem_text_kopieren(BIS_speicher_t* speicher, const char* s, g64 len)
+{
+    char* buf = (char*)speicher->Anfordern(speicher, len + 1);
+    if (len > 0)
+    {
+        memcpy(buf, s, (size_t)len);
+    }
+    buf[len] = '\0';
+    return (BIS_text_t){ .daten = buf, .größe = len, .länge = 0 };
+}
+
+static BIS_text_t
+sem_typ_kurzname(BIS_speicher_t* speicher, SEM_datentyp_t* dt)
+{
+    if (dt == NULL) return bis_text("?");
+    if (dt->monomorph_name.daten != NULL && dt->monomorph_name.größe > 0)
+    {
+        return dt->monomorph_name;
+    }
+    if (dt->symbol != NULL && dt->symbol->name.daten != NULL && dt->symbol->name.größe > 0)
+    {
+        return dt->symbol->name;
+    }
+    if (dt->art == SPF_DATENTYP_ART_ZEIGER && dt->zeiger.basis != NULL)
+    {
+        BIS_text_t b = sem_typ_kurzname(speicher, dt->zeiger.basis);
+        char buf[256];
+        int n = snprintf(buf, sizeof(buf), "*%.*s", (int)b.größe, b.daten);
+        return sem_text_kopieren(speicher, buf, n > 0 ? (g64)n : 0);
+    }
+    if (dt->art == SPF_DATENTYP_ART_FELD && dt->feld.basis != NULL)
+    {
+        BIS_text_t b = sem_typ_kurzname(speicher, dt->feld.basis);
+        char buf[256];
+        int n = (dt->feld.anzahl >= 0)
+            ? snprintf(buf, sizeof(buf), "[%lld]%.*s", (long long)dt->feld.anzahl, (int)b.größe, b.daten)
+            : snprintf(buf, sizeof(buf), "[]%.*s", (int)b.größe, b.daten);
+        return sem_text_kopieren(speicher, buf, n > 0 ? (g64)n : 0);
+    }
+    if (dt->art == SPF_DATENTYP_ART_DYN && dt->dyn.vertrag != NULL)
+    {
+        BIS_text_t v = sem_typ_kurzname(speicher, dt->dyn.vertrag);
+        char buf[256];
+        int n = snprintf(buf, sizeof(buf), "dyn_%.*s", (int)v.größe, v.daten);
+        return sem_text_kopieren(speicher, buf, n > 0 ? (g64)n : 0);
+    }
+    if (dt->art == SPF_DATENTYP_ART_GENERIK_PARAM)
+    {
+        return dt->generik_param.name;
+    }
+    return bis_text("typ");
+}
+
+static BIS_text_t
+sem_monomorph_name_bilden(
+    BIS_speicher_t* speicher,
+    BIS_text_t basis_name,
+    SEM_datentyp_t** typ_args,
+    g64* konst_args,
+    w32* ist_konst_mask,
+    g32 anz)
+{
+    char buf[512];
+    int pos = snprintf(buf, sizeof(buf), "%.*s[", (int)basis_name.größe, basis_name.daten);
+    for (g32 i = 0; i < anz && pos < (int)sizeof(buf) - 16; ++i)
+    {
+        if (i > 0)
+        {
+            pos += snprintf(buf + pos, sizeof(buf) - (size_t)pos, ";");
+        }
+        if (ist_konst_mask != NULL && ist_konst_mask[i])
+        {
+            pos += snprintf(buf + pos, sizeof(buf) - (size_t)pos, "%lld", (long long)konst_args[i]);
+        }
+        else
+        {
+            BIS_text_t tn = sem_typ_kurzname(speicher, typ_args[i]);
+            pos += snprintf(buf + pos, sizeof(buf) - (size_t)pos, "%.*s", (int)tn.größe, tn.daten);
+        }
+    }
+    pos += snprintf(buf + pos, sizeof(buf) - (size_t)pos, "]");
+    return sem_text_kopieren(speicher, buf, pos > 0 ? (g64)pos : 0);
+}
+
+static BIS_text_t
+sem_methode_ir_name_bilden(
+    BIS_speicher_t* speicher,
+    SEM_datentyp_t* ziel_typ,
+    SEM_datentyp_t* vertrag_typ,
+    BIS_text_t methoden_name)
+{
+    BIS_text_t zn = sem_typ_kurzname(speicher, ziel_typ);
+    char buf[512];
+    int n = 0;
+    if (vertrag_typ != NULL)
+    {
+        BIS_text_t vn = sem_typ_kurzname(speicher, vertrag_typ);
+        n = snprintf(buf, sizeof(buf), "%.*s::%.*s::%.*s",
+            (int)zn.größe, zn.daten,
+            (int)vn.größe, vn.daten,
+            (int)methoden_name.größe, methoden_name.daten);
+    }
+    else
+    {
+        n = snprintf(buf, sizeof(buf), "%.*s::%.*s",
+            (int)zn.größe, zn.daten,
+            (int)methoden_name.größe, methoden_name.daten);
+    }
+    return sem_text_kopieren(speicher, buf, n > 0 ? (g64)n : 0);
+}
+
+static w32
+sem_spez_enthaelt_wert_ego(SYN_knoten_t* spez, w32 hinter_zeiger)
+{
+    if (!Spezifizierung_Gültig(spez)) return false;
+    switch (spez->art)
+    {
+        case AST_KNOTEN_SPEZIFIZIERUNG_BEZEICHNER:
+        {
+            if (bis_text_ist_gleich(spez->spezifizierung->bezeichner.name, bis_text(SCHLÜSSELWORT_EGO_TYP)))
+            {
+                return !hinter_zeiger;
+            }
+            BIS_feld_t targs = spez->spezifizierung->bezeichner.typ_argumente;
+            for (g32 i = 0; i < bis_feld_anzahl(targs); ++i)
+            {
+                SYN_knoten_t* a = bis_feld_zgr_element(targs, i);
+                if (a->kategorie == AST_KNOTEN_KATEGORIE_SPEZIFIZIERUNG &&
+                    sem_spez_enthaelt_wert_ego(a, false))
+                {
+                    return true;
+                }
+            }
+            return false;
+        }
+        case AST_KNOTEN_SPEZIFIZIERUNG_ZEIGER:
+            return sem_spez_enthaelt_wert_ego(spez->spezifizierung->zeiger.basis, true);
+        case AST_KNOTEN_SPEZIFIZIERUNG_FELD:
+            return sem_spez_enthaelt_wert_ego(spez->spezifizierung->feld.basis, false);
+        default:
+            return false;
+    }
+}
+
+void
+sem_vertrag_analysieren(
+    BIS_speicher_t* speicher,
+    SEM_t* semantik,
+    SEM_symbol_t* symbol,
+    SYN_knoten_t* knoten)
+{
+    if (symbol == NULL || knoten == NULL || knoten->art != AST_KNOTEN_DEKLARATION_VERTRAG)
+    {
+        return;
+    }
+
+    SEM_datentyp_t* dt = symbol->datentyp;
+    if (dt == NULL || dt->art != SPF_DATENTYP_ART_VERTRAG || dt->status == SPF_DATENTYP_STATUS_BEHANDELT)
+    {
+        return;
+    }
+
+    if (dt->status == SPF_DATENTYP_STATUS_IN_BEHANDLUNG)
+    {
+        spf_diagnostik_melden_fehler_zirkuläre_abhängigkeit(speicher, semantik->diagnostik, knoten->spanne);
+        return;
+    }
+    dt->status = SPF_DATENTYP_STATUS_IN_BEHANDLUNG;
+
+    SYN_knoten_t* v_ausdr = knoten->deklaration->vertrag.ausdruck;
+    if (v_ausdr == NULL || v_ausdr->art != AST_KNOTEN_AUSDRUCK_VERTRAG)
+    {
+        dt->status = SPF_DATENTYP_STATUS_BEHANDELT;
+        dt->ist_abgeschlossen = true;
+        return;
+    }
+
+    // 1. Super-Vertraege aufloesen
+    BIS_feld_t super_list = v_ausdr->ausdruck->vertrag.super_verträge;
+    for (g32 i = 0; i < bis_feld_anzahl(super_list); ++i)
+    {
+        SYN_knoten_t* sv_spez = bis_feld_zgr_element(super_list, i);
+        SEM_datentyp_t* sv_dt = sem_spezifizierung_analysieren(speicher, semantik, sv_spez);
+        if (!Datentyp_Gültig(sv_dt) || sv_dt->art != SPF_DATENTYP_ART_VERTRAG)
+        {
+            spf_diagnostik_melden_fehler_vertrag(
+                speicher, semantik->diagnostik, sv_spez->spanne,
+                bis_text("Super-Vertrag muss ein gültiger vertrag-Typ sein."));
+            continue;
+        }
+        if (sv_dt->symbol != NULL && sv_dt->deklaration != NULL)
+        {
+            sem_vertrag_analysieren(speicher, semantik, sv_dt->symbol, sv_dt->deklaration);
+        }
+        bis_feld_zgr_hinzufügen(speicher, &dt->vertrag.super_verträge, &sv_dt);
+    }
+
+    // 2. Assoziierte Typen registrieren
+    BIS_feld_t at_list = v_ausdr->ausdruck->vertrag.assoziierte_typen;
+    for (g32 i = 0; i < bis_feld_anzahl(at_list); ++i)
+    {
+        SYN_vertrag_typ_t* vt = bis_feld_zgr_element(at_list, i);
+        SEM_datentyp_vertrag_typ_t* sem_vt = speicher->Anfordern(speicher, sizeof(SEM_datentyp_vertrag_typ_t));
+        memset(sem_vt, 0, sizeof(SEM_datentyp_vertrag_typ_t));
+        sem_vt->name = vt->name;
+        sem_vt->schranken = bis_feld_zgr(speicher, sizeof(SEM_datentyp_t*));
+        for (g32 s = 0; s < bis_feld_anzahl(vt->schranken); ++s)
+        {
+            SYN_knoten_t* sc = bis_feld_zgr_element(vt->schranken, s);
+            SEM_datentyp_t* sc_dt = sem_spezifizierung_analysieren(speicher, semantik, sc);
+            if (Datentyp_Gültig(sc_dt) && sc_dt->art == SPF_DATENTYP_ART_VERTRAG)
+            {
+                bis_feld_zgr_hinzufügen(speicher, &sem_vt->schranken, &sc_dt);
+            }
+        }
+        bis_feld_zgr_hinzufügen(speicher, &dt->vertrag.assoziierte_typen, sem_vt);
+    }
+
+    // 3. Assoziierte Konstanten uebernehmen
+    dt->vertrag.assoziierte_konstanten = v_ausdr->ausdruck->vertrag.assoziierte_konstanten;
+
+    // 4. Methoden erfassen & Objektsicherheit pruefen
+    dt->vertrag.ist_objektsicher = true;
+    BIS_feld_t m_list = v_ausdr->ausdruck->vertrag.methoden;
+    g32 vtable_idx = 0;
+    for (g32 i = 0; i < bis_feld_anzahl(m_list); ++i)
+    {
+        SYN_knoten_t* m_dekl = bis_feld_zgr_element(m_list, i);
+        if (m_dekl == NULL || m_dekl->art != AST_KNOTEN_DEKLARATION_ROUTINE) continue;
+
+        SYN_knoten_t* nk = bis_feld_zgr_element(m_dekl->deklaration->namen, 0);
+        BIS_text_t mname = SynAusdr_Text(nk).wert;
+        SYN_knoten_t* rausdr = m_dekl->deklaration->routine.ausdruck;
+
+        SEM_datentyp_vertrag_methode_t* vm = speicher->Anfordern(speicher, sizeof(SEM_datentyp_vertrag_methode_t));
+        memset(vm, 0, sizeof(SEM_datentyp_vertrag_methode_t));
+        vm->name = mname;
+        vm->deklaration = m_dekl;
+        vm->hat_standard_rumpf = (rausdr != NULL && Anweisung_Gültig(rausdr->ausdruck->routine.rumpf));
+        vm->ist_methode = (rausdr != NULL && rausdr->ausdruck->routine.ist_methode);
+        vm->ego_ist_zeiger = (rausdr != NULL && rausdr->ausdruck->routine.ego_ist_zeiger);
+        vm->vtable_index = vtable_idx++;
+
+        // Objektsicherheits-Pruefungen fuer dyn Vertrag
+        if (bis_feld_anzahl(m_dekl->deklaration->generik_parameter) > 0)
+        {
+            dt->vertrag.ist_objektsicher = false;
+            dt->vertrag.objektsicher_grund = bis_text("Vertrag enthält generische Methode und ist nicht objektsicher für dyn.");
+        }
+        else if (!vm->ist_methode || !vm->ego_ist_zeiger)
+        {
+            dt->vertrag.ist_objektsicher = false;
+            dt->vertrag.objektsicher_grund = bis_text("Vertrag mit Wert-ego oder statischer Methode ist nicht objektsicher für dyn.");
+        }
+        else if (rausdr != NULL)
+        {
+            BIS_feld_t params = rausdr->ausdruck->routine.parameter;
+            for (g32 p = 1; p < bis_feld_anzahl(params); ++p)
+            {
+                SYN_knoten_t* pk = bis_feld_zgr_element(params, p);
+                if (sem_spez_enthaelt_wert_ego(pk->deklaration->spezifizierung, false))
+                {
+                    dt->vertrag.ist_objektsicher = false;
+                    dt->vertrag.objektsicher_grund = bis_text("Vertrag mit by-value Ego im Parameter ist nicht objektsicher für dyn.");
+                }
+            }
+            if (sem_spez_enthaelt_wert_ego(rausdr->ausdruck->routine.rückgabe, false))
+            {
+                dt->vertrag.ist_objektsicher = false;
+                dt->vertrag.objektsicher_grund = bis_text("Vertrag mit by-value Ego als Rückgabetyp ist nicht objektsicher für dyn.");
+            }
+            BIS_feld_t rlist = rausdr->ausdruck->routine.rückgaben;
+            for (g32 r = 0; r < bis_feld_anzahl(rlist); ++r)
+            {
+                SYN_rückgabe_eintrag_t* re = bis_feld_zgr_element(rlist, r);
+                if (sem_spez_enthaelt_wert_ego(re->spezifizierung, false))
+                {
+                    dt->vertrag.ist_objektsicher = false;
+                    dt->vertrag.objektsicher_grund = bis_text("Vertrag mit by-value Ego in Mehrfach-Rückgabe ist nicht objektsicher für dyn.");
+                }
+            }
+        }
+
+        bis_feld_zgr_hinzufügen(speicher, &dt->vertrag.methoden, vm);
+    }
+
+    dt->status = SPF_DATENTYP_STATUS_BEHANDELT;
+    dt->ist_abgeschlossen = true;
+}
+
+static w32
+sem_vertrag_hat_super(SEM_datentyp_t* vertrag, SEM_datentyp_t* ziel_super)
+{
+    if (vertrag == NULL || ziel_super == NULL) return false;
+    if (vertrag == ziel_super) return true;
+    if (vertrag->art != SPF_DATENTYP_ART_VERTRAG) return false;
+    for (g32 i = 0; i < bis_feld_anzahl(vertrag->vertrag.super_verträge); ++i)
+    {
+        SEM_datentyp_t* sv = *(SEM_datentyp_t**)bis_feld_zgr_element(vertrag->vertrag.super_verträge, i);
+        if (sem_vertrag_hat_super(sv, ziel_super)) return true;
+    }
+    return false;
+}
+
+static w32
+sem_datentyp_ist_gleich_nominal(SEM_datentyp_t* a, SEM_datentyp_t* b)
+{
+    if (a == NULL || b == NULL) return false;
+    if (a == b) return true;
+    if (a->art != b->art) return false;
+    if (a->symbol != NULL && b->symbol != NULL && a->symbol == b->symbol) return true;
+    if (a->art == SPF_DATENTYP_ART_ZEIGER)
+    {
+        return sem_datentyp_ist_gleich_nominal(a->zeiger.basis, b->zeiger.basis);
+    }
+    if (a->art == SPF_DATENTYP_ART_FELD)
+    {
+        return a->feld.anzahl == b->feld.anzahl &&
+               sem_datentyp_ist_gleich_nominal(a->feld.basis, b->feld.basis);
+    }
+    if (a->art == SPF_DATENTYP_ART_GENERIK_PARAM)
+    {
+        return bis_text_ist_gleich(a->generik_param.name, b->generik_param.name);
+    }
+    return false;
+}
+
+SEM_impl_eintrag_t*
+sem_impl_suchen(SEM_t* semantik, SEM_datentyp_t* typ, SEM_datentyp_t* vertrag)
+{
+    if (semantik == NULL || typ == NULL) return NULL;
+    n64 anz = bis_sf_anzahl(&semantik->impls);
+    for (n64 i = 0; i < anz; ++i)
+    {
+        SEM_impl_eintrag_t* imp = bis_sf_element(&semantik->impls, i);
+        if (imp->ist_generisch_vorlage || imp->ziel_typ == NULL) continue;
+        if (imp->vertrag_typ == vertrag && sem_datentyp_ist_gleich_nominal(imp->ziel_typ, typ))
+        {
+            return imp;
+        }
+    }
+    return NULL;
+}
+
+w32
+sem_typ_implementiert_vertrag(SEM_t* semantik, SEM_datentyp_t* typ, SEM_datentyp_t* vertrag)
+{
+    if (semantik == NULL || typ == NULL || vertrag == NULL) return false;
+    if (typ->art == SPF_DATENTYP_ART_UNGÜLTIG || vertrag->art == SPF_DATENTYP_ART_UNGÜLTIG) return true;
+
+    // Generik-Typparameter prueft seine Schranken (inkl. Super-Vertraege)
+    if (typ->art == SPF_DATENTYP_ART_GENERIK_PARAM)
+    {
+        for (g32 i = 0; i < bis_feld_anzahl(typ->generik_param.schranken); ++i)
+        {
+            SEM_datentyp_t* sc = *(SEM_datentyp_t**)bis_feld_zgr_element(typ->generik_param.schranken, i);
+            if (sem_vertrag_hat_super(sc, vertrag)) return true;
+        }
+        return false;
+    }
+
+    if (sem_impl_suchen(semantik, typ, vertrag) != NULL)
+    {
+        return true;
+    }
+
+    // Auch ueber Sub-Vertrag pruefen, falls direkter impl fuer einen Sub-Vertrag existiert
+    n64 anz = bis_sf_anzahl(&semantik->impls);
+    for (n64 i = 0; i < anz; ++i)
+    {
+        SEM_impl_eintrag_t* imp = bis_sf_element(&semantik->impls, i);
+        if (imp->ist_generisch_vorlage || imp->ziel_typ == NULL || imp->vertrag_typ == NULL) continue;
+        if (sem_datentyp_ist_gleich_nominal(imp->ziel_typ, typ) &&
+            sem_vertrag_hat_super(imp->vertrag_typ, vertrag))
+        {
+            return true;
+        }
+    }
+
+    return false;
+}
+
+w32
+sem_typ_kompatibel_mit_dyn(SEM_t* semantik, SEM_datentyp_t* ziel, SEM_datentyp_t* quelle, w32 implizit)
+{
+    if (sem_datentypen_kompatibel(ziel, quelle, implizit))
+    {
+        return true;
+    }
+    if (sem_datentyp_ist_dyn_zeiger(ziel) &&
+        quelle != NULL && quelle->art == SPF_DATENTYP_ART_ZEIGER &&
+        quelle->zeiger.basis != NULL)
+    {
+        SEM_datentyp_t* vertrag = ziel->zeiger.basis->dyn.vertrag;
+        if (vertrag != NULL && vertrag->art == SPF_DATENTYP_ART_VERTRAG &&
+            vertrag->vertrag.ist_objektsicher &&
+            sem_typ_implementiert_vertrag(semantik, quelle->zeiger.basis, vertrag))
+        {
+            return true;
+        }
+    }
+    return false;
+}
+
+static SEM_impl_methode_t*
+sem_impl_methode_in_eintrag_suchen(SEM_impl_eintrag_t* imp, BIS_text_t name)
+{
+    if (imp == NULL) return NULL;
+    n64 anz = bis_sf_anzahl(&imp->methoden);
+    for (n64 i = 0; i < anz; ++i)
+    {
+        SEM_impl_methode_t* m = bis_sf_element(&imp->methoden, i);
+        if (bis_text_ist_gleich(m->name, name))
+        {
+            return m;
+        }
+    }
+    return NULL;
+}
+
+static SEM_impl_methode_t*
+sem_methode_für_typ_suchen(
+    BIS_speicher_t* speicher,
+    SEM_t* semantik,
+    SEM_datentyp_t* typ,
+    BIS_text_t name,
+    SEM_datentyp_t* vertrag_filter,
+    SEM_impl_eintrag_t** out_impl,
+    w32* out_mehrdeutig)
+{
+    if (out_impl != NULL) *out_impl = NULL;
+    if (out_mehrdeutig != NULL) *out_mehrdeutig = false;
+    if (semantik == NULL || typ == NULL) return NULL;
+
+    // Bei monomorphisierten generischen Typen ggf. generische impl-Vorlagen instanziieren
+    if (typ->generik_vorlage != NULL)
+    {
+        sem_impl_für_typ_instanziieren(speicher, semantik, typ);
+    }
+
+    // 1. Wenn Vertrag explizit vorgegeben (UFCS: Vertrag/Methode oder (Typ als Vertrag)/Methode)
+    if (vertrag_filter != NULL)
+    {
+        SEM_impl_eintrag_t* imp = sem_impl_suchen(semantik, typ, vertrag_filter);
+        if (imp != NULL)
+        {
+            SEM_impl_methode_t* m = sem_impl_methode_in_eintrag_suchen(imp, name);
+            if (m != NULL)
+            {
+                if (out_impl != NULL) *out_impl = imp;
+                return m;
+            }
+        }
+        return NULL;
+    }
+
+    // 2. Zuerst inhaerente impls durchsuchen
+    n64 anz = bis_sf_anzahl(&semantik->impls);
+    for (n64 i = 0; i < anz; ++i)
+    {
+        SEM_impl_eintrag_t* imp = bis_sf_element(&semantik->impls, i);
+        if (imp->ist_generisch_vorlage || imp->vertrag_typ != NULL || imp->ziel_typ == NULL) continue;
+        if (sem_datentyp_ist_gleich_nominal(imp->ziel_typ, typ))
+        {
+            SEM_impl_methode_t* m = sem_impl_methode_in_eintrag_suchen(imp, name);
+            if (m != NULL)
+            {
+                if (out_impl != NULL) *out_impl = imp;
+                return m;
+            }
+        }
+    }
+
+    // 3. Dann Vertrags-impls durchsuchen (Mehrdeutigkeit erkennen!)
+    SEM_impl_methode_t* treffer = NULL;
+    SEM_impl_eintrag_t* treffer_imp = NULL;
+    for (n64 i = 0; i < anz; ++i)
+    {
+        SEM_impl_eintrag_t* imp = bis_sf_element(&semantik->impls, i);
+        if (imp->ist_generisch_vorlage || imp->vertrag_typ == NULL || imp->ziel_typ == NULL) continue;
+        if (sem_datentyp_ist_gleich_nominal(imp->ziel_typ, typ))
+        {
+            SEM_impl_methode_t* m = sem_impl_methode_in_eintrag_suchen(imp, name);
+            if (m != NULL)
+            {
+                if (treffer != NULL)
+                {
+                    if (out_mehrdeutig != NULL) *out_mehrdeutig = true;
+                    return NULL;
+                }
+                treffer = m;
+                treffer_imp = imp;
+            }
+        }
+    }
+
+    if (out_impl != NULL) *out_impl = treffer_imp;
+    return treffer;
+}
+
+static SEM_datentyp_t*
+sem_assoz_typ_suchen(SEM_t* semantik, SEM_datentyp_t* typ, SEM_datentyp_t* vertrag, BIS_text_t name)
+{
+    if (semantik == NULL || typ == NULL) return NULL;
+
+    // 1. Wenn wir gerade in einem impl-Block sind und typ == Ego
+    if (semantik->aktuelles_impl != NULL && semantik->aktuelles_ego_typ != NULL &&
+        sem_datentyp_ist_gleich_nominal(typ, semantik->aktuelles_ego_typ))
+    {
+        n64 anz = bis_sf_anzahl(&semantik->aktuelles_impl->assoziierte_typen);
+        for (n64 i = 0; i < anz; ++i)
+        {
+            SEM_impl_assoz_typ_t* at = bis_sf_element(&semantik->aktuelles_impl->assoziierte_typen, i);
+            if (bis_text_ist_gleich(at->name, name)) return at->datentyp;
+        }
+    }
+
+    // 2. Alle passenden impls durchsuchen
+    n64 anz = bis_sf_anzahl(&semantik->impls);
+    for (n64 i = 0; i < anz; ++i)
+    {
+        SEM_impl_eintrag_t* imp = bis_sf_element(&semantik->impls, i);
+        if (imp->ist_generisch_vorlage || imp->ziel_typ == NULL) continue;
+        if (vertrag != NULL && imp->vertrag_typ != vertrag) continue;
+        if (sem_datentyp_ist_gleich_nominal(imp->ziel_typ, typ))
+        {
+            for (n64 a = 0; a < bis_sf_anzahl(&imp->assoziierte_typen); ++a)
+            {
+                SEM_impl_assoz_typ_t* at = bis_sf_element(&imp->assoziierte_typen, a);
+                if (bis_text_ist_gleich(at->name, name)) return at->datentyp;
+            }
+        }
+    }
+
+    return NULL;
+}
+
+static void
+sem_impl_eintrag_vorbereiten(
+    BIS_speicher_t* speicher,
+    SEM_t* semantik,
+    SEM_impl_eintrag_t* impl,
+    SEM_zone_t* extra_zone)
+{
+    if (impl == NULL || impl->ist_vorbereitet || impl->deklaration == NULL)
+    {
+        return;
+    }
+    impl->ist_vorbereitet = true;
+
+    SYN_knoten_t* dekl = impl->deklaration;
+    SEM_zone_t* basis_zone = extra_zone != NULL ? extra_zone : semantik->global;
+
+    SEM_zone_t* vorher_zone = semantik->zone;
+    semantik->zone = basis_zone;
+
+    if (impl->ziel_typ == NULL)
+    {
+        impl->ziel_typ = sem_spezifizierung_analysieren(speicher, semantik, dekl->deklaration->impl.ziel_spez);
+    }
+    if (impl->vertrag_typ == NULL && Spezifizierung_Gültig(dekl->deklaration->impl.vertrag_spez))
+    {
+        impl->vertrag_typ = sem_spezifizierung_analysieren(speicher, semantik, dekl->deklaration->impl.vertrag_spez);
+        if (!Datentyp_Gültig(impl->vertrag_typ) || impl->vertrag_typ->art != SPF_DATENTYP_ART_VERTRAG)
+        {
+            spf_diagnostik_melden_fehler_vertrag(
+                speicher, semantik->diagnostik, dekl->deklaration->impl.vertrag_spez->spanne,
+                bis_text("impl ... für erwartet einen gültigen vertrag-Typ."));
+            semantik->zone = vorher_zone;
+            return;
+        }
+        if (impl->vertrag_typ->symbol != NULL && impl->vertrag_typ->deklaration != NULL)
+        {
+            sem_vertrag_analysieren(speicher, semantik, impl->vertrag_typ->symbol, impl->vertrag_typ->deklaration);
+        }
+    }
+
+    if (!Datentyp_Gültig(impl->ziel_typ))
+    {
+        semantik->zone = vorher_zone;
+        return;
+    }
+
+    if (impl->ziel_typ->symbol != NULL)
+    {
+        sem_datentyp_abschließen(speicher, semantik, impl->ziel_typ->symbol, impl->ziel_typ, false);
+    }
+
+    // Orphan-Rule-Pruefung fuer Vertrags-impls:
+    // Wenn der Vertrag aus einem fremden Modul stammt UND der Zieltyp intrinsisch (eingebaut) oder fremd ist -> Fehler!
+    if (impl->vertrag_typ != NULL && impl->modul_quelle.größe > 0)
+    {
+        BIS_text_t v_datei = (impl->vertrag_typ->deklaration != NULL)
+            ? impl->vertrag_typ->deklaration->spanne.von.quelldatei : bis_text("");
+        BIS_text_t t_datei = (impl->ziel_typ->deklaration != NULL)
+            ? impl->ziel_typ->deklaration->spanne.von.quelldatei : bis_text("");
+        w32 vertrag_lokal = (v_datei.größe == 0 || bis_text_ist_gleich(v_datei, impl->modul_quelle));
+        w32 typ_lokal = (t_datei.größe > 0 && bis_text_ist_gleich(t_datei, impl->modul_quelle));
+        if (!vertrag_lokal && !typ_lokal)
+        {
+            spf_diagnostik_melden_fehler_vertrag(
+                speicher, semantik->diagnostik, dekl->spanne,
+                bis_text("Orphan-Regel verletzt: Weder Vertrag noch Zieltyp gehören zum aktuellen Modul."));
+        }
+    }
+
+    // Super-Vertraege pruefen
+    if (impl->vertrag_typ != NULL)
+    {
+        for (g32 s = 0; s < bis_feld_anzahl(impl->vertrag_typ->vertrag.super_verträge); ++s)
+        {
+            SEM_datentyp_t* sv = *(SEM_datentyp_t**)bis_feld_zgr_element(impl->vertrag_typ->vertrag.super_verträge, s);
+            if (!sem_typ_implementiert_vertrag(semantik, impl->ziel_typ, sv))
+            {
+                spf_diagnostik_melden_fehler_vertrag(
+                    speicher, semantik->diagnostik, dekl->spanne,
+                    bis_text("Zieltyp implementiert nicht den erforderlichen Super-Vertrag."));
+            }
+        }
+    }
+
+    // Impl-Zone mit `Ego -> ziel_typ`
+    SEM_zone_t* impl_zone = spf_sem_zone(speicher, bis_text("impl"), basis_zone);
+    SEM_symbol_t ego_sym = sem_symbol_datentyp(
+        speicher, dekl->spanne, SYM_DATENTYP, SYM_BEHANDELT, bis_text(SCHLÜSSELWORT_EGO_TYP), impl->ziel_typ);
+    sem_registrieren_symbol(speicher, semantik, impl_zone, ego_sym.name, &ego_sym);
+
+    SEM_datentyp_t* vorher_ego = semantik->aktuelles_ego_typ;
+    SEM_impl_eintrag_t* vorher_impl = semantik->aktuelles_impl;
+    semantik->aktuelles_ego_typ = impl->ziel_typ;
+    semantik->aktuelles_impl = impl;
+    semantik->zone = impl_zone;
+
+    // 1. Assoziierte Typen aufloesen
+    BIS_feld_t at_list = dekl->deklaration->impl.assoziierte_typen;
+    for (g32 i = 0; i < bis_feld_anzahl(at_list); ++i)
+    {
+        SYN_knoten_t* at_dekl = bis_feld_zgr_element(at_list, i);
+        SYN_knoten_t* nk = bis_feld_zgr_element(at_dekl->deklaration->namen, 0);
+        BIS_text_t aname = SynAusdr_Text(nk).wert;
+        SEM_datentyp_t* adt = sem_spezifizierung_analysieren(speicher, semantik, at_dekl->deklaration->typ_alias.ziel);
+        SEM_impl_assoz_typ_t eintrag = { .name = aname, .datentyp = adt };
+        bis_sf_hinzufügen(speicher, &impl->assoziierte_typen, eintrag);
+    }
+
+    // 2. Assoziierte Konstanten aufloesen
+    BIS_feld_t ak_list = dekl->deklaration->impl.assoziierte_konstanten;
+    for (g32 i = 0; i < bis_feld_anzahl(ak_list); ++i)
+    {
+        SYN_knoten_t* ak_dekl = bis_feld_zgr_element(ak_list, i);
+        SYN_knoten_t* nk = bis_feld_zgr_element(ak_dekl->deklaration->namen, 0);
+        BIS_text_t kname = SynAusdr_Text(nk).wert;
+        SEM_datentyp_t* kdt = sem_spezifizierung_analysieren(speicher, semantik, ak_dekl->deklaration->spezifizierung);
+        g64 kwert = 0;
+        w32 hat_w = false;
+        if (Ausdruck_Gültig(ak_dekl->deklaration->initialisierung))
+        {
+            sem_ausdruck_analysieren(speicher, semantik, ak_dekl->deklaration->initialisierung, kdt);
+            hat_w = sem_konstante_ganzzahl_auswerten(ak_dekl->deklaration->initialisierung, &kwert);
+        }
+        SEM_impl_assoz_konst_t ke = { .name = kname, .datentyp = kdt, .wert = kwert, .hat_wert = hat_w };
+        bis_sf_hinzufügen(speicher, &impl->assoziierte_konstanten, ke);
+    }
+
+    // 3. Alle definierten Methoden vorbereiten
+    BIS_feld_t m_list = dekl->deklaration->impl.methoden;
+    for (g32 i = 0; i < bis_feld_anzahl(m_list); ++i)
+    {
+        SYN_knoten_t* m_dekl = bis_feld_zgr_element(m_list, i);
+        if (m_dekl == NULL || m_dekl->art != AST_KNOTEN_DEKLARATION_ROUTINE) continue;
+
+        SYN_knoten_t* nk = bis_feld_zgr_element(m_dekl->deklaration->namen, 0);
+        BIS_text_t mname = SynAusdr_Text(nk).wert;
+        BIS_text_t ir_name = sem_methode_ir_name_bilden(speicher, impl->ziel_typ, impl->vertrag_typ, mname);
+
+        BIS_Feld(SEM_datentyp_t*) params = bis_feld_zgr(speicher, sizeof(SEM_datentyp_t*));
+        SEM_datentyp_t* m_dt = sem_datentyp_routine(speicher, params, NULL, m_dekl);
+        m_dt->status = SPF_DATENTYP_STATUS_UNBEHANDELT;
+        m_dt->ist_abgeschlossen = false;
+
+        SEM_symbol_t* m_sym = speicher->Anfordern(speicher, sizeof(SEM_symbol_t));
+        *m_sym = sem_symbol_datentyp(speicher, m_dekl->spanne, SYM_ROUTINE, SYM_UNBEHANDELT, ir_name, m_dt);
+        m_sym->zone = spf_sem_zone(speicher, ir_name, impl_zone);
+        m_sym->knoten = m_dekl;
+
+        m_dt->symbol = m_sym;
+        m_dekl->symbol = m_sym;
+        m_dekl->datentyp = m_dt;
+        m_dekl->deklaration->symbol = m_sym;
+        nk->symbol = m_sym;
+
+        // Signatur mit impl_zone als Elternzone vorbereiten (damit Ego & Generik-Parameter sichtbar sind!)
+        SEM_zone_t* ges_global = semantik->global;
+        semantik->global = impl_zone;
+        sem_routine_signatur_vorbereiten(speicher, semantik, m_sym, m_dekl);
+        semantik->global = ges_global;
+
+        SYN_knoten_t* rausdr = m_dekl->deklaration->routine.ausdruck;
+        SEM_impl_methode_t me = {
+            .name = mname,
+            .ir_name = ir_name,
+            .deklaration = m_dekl,
+            .symbol = m_sym,
+            .ist_methode = (rausdr != NULL && rausdr->ausdruck->routine.ist_methode),
+            .ego_ist_zeiger = (rausdr != NULL && rausdr->ausdruck->routine.ego_ist_zeiger),
+            .ist_analysiert = false,
+        };
+        bis_sf_hinzufügen(speicher, &impl->methoden, me);
+    }
+
+    // 4. Falls Vertrags-impl: Pflicht-Typen, Pflicht-Methoden pruefen & Default-Methoden klonen!
+    if (impl->vertrag_typ != NULL)
+    {
+        SEM_datentyp_t* vdt = impl->vertrag_typ;
+        for (g32 a = 0; a < bis_feld_anzahl(vdt->vertrag.assoziierte_typen); ++a)
+        {
+            SEM_datentyp_vertrag_typ_t* vt = bis_feld_zgr_element(vdt->vertrag.assoziierte_typen, a);
+            w32 gef = false;
+            for (n64 k = 0; k < bis_sf_anzahl(&impl->assoziierte_typen); ++k)
+            {
+                SEM_impl_assoz_typ_t* ia = bis_sf_element(&impl->assoziierte_typen, k);
+                if (bis_text_ist_gleich(ia->name, vt->name))
+                {
+                    gef = true;
+                    break;
+                }
+            }
+            if (!gef)
+            {
+                spf_diagnostik_melden_fehler_vertrag(
+                    speicher, semantik->diagnostik, dekl->spanne,
+                    bis_text("Fehlender assoziierter Typ in impl Vertrag für Typ."));
+            }
+        }
+
+        for (g32 m = 0; m < bis_feld_anzahl(vdt->vertrag.methoden); ++m)
+        {
+            SEM_datentyp_vertrag_methode_t* vm = bis_feld_zgr_element(vdt->vertrag.methoden, m);
+            SEM_impl_methode_t* gef_m = sem_impl_methode_in_eintrag_suchen(impl, vm->name);
+            if (gef_m == NULL)
+            {
+                if (vm->hat_standard_rumpf)
+                {
+                    // Default-Methode aus dem Vertrag fuer diesen Typ klonen & vorbereiten!
+                    SYN_knoten_t* klon = syn_knoten_klonen(speicher, vm->deklaration);
+                    BIS_text_t ir_name = sem_methode_ir_name_bilden(speicher, impl->ziel_typ, impl->vertrag_typ, vm->name);
+
+                    BIS_Feld(SEM_datentyp_t*) params = bis_feld_zgr(speicher, sizeof(SEM_datentyp_t*));
+                    SEM_datentyp_t* m_dt = sem_datentyp_routine(speicher, params, NULL, klon);
+                    m_dt->status = SPF_DATENTYP_STATUS_UNBEHANDELT;
+                    m_dt->ist_abgeschlossen = false;
+
+                    SEM_symbol_t* m_sym = speicher->Anfordern(speicher, sizeof(SEM_symbol_t));
+                    *m_sym = sem_symbol_datentyp(speicher, klon->spanne, SYM_ROUTINE, SYM_UNBEHANDELT, ir_name, m_dt);
+                    m_sym->zone = spf_sem_zone(speicher, ir_name, impl_zone);
+                    m_sym->knoten = klon;
+                    m_dt->symbol = m_sym;
+                    klon->symbol = m_sym;
+                    klon->datentyp = m_dt;
+                    klon->deklaration->symbol = m_sym;
+                    SYN_knoten_t* nk = bis_feld_zgr_element(klon->deklaration->namen, 0);
+                    if (nk != NULL) nk->symbol = m_sym;
+
+                    SEM_zone_t* ges_global = semantik->global;
+                    semantik->global = impl_zone;
+                    sem_routine_signatur_vorbereiten(speicher, semantik, m_sym, klon);
+                    semantik->global = ges_global;
+
+                    SEM_impl_methode_t me = {
+                        .name = vm->name,
+                        .ir_name = ir_name,
+                        .deklaration = klon,
+                        .symbol = m_sym,
+                        .ist_methode = vm->ist_methode,
+                        .ego_ist_zeiger = vm->ego_ist_zeiger,
+                        .ist_analysiert = false,
+                    };
+                    bis_sf_hinzufügen(speicher, &impl->methoden, me);
+                }
+                else
+                {
+                    spf_diagnostik_melden_fehler_vertrag(
+                        speicher, semantik->diagnostik, dekl->spanne,
+                        bis_text("Pflicht-Methode des Vertrags fehlt in impl."));
+                }
+            }
+            else
+            {
+                // Signatur-Kompatibilitaet gegen Vertragssignatur (mit Ego = ziel_typ) pruefen
+                SYN_knoten_t* v_sig_klon = syn_knoten_klonen(speicher, vm->deklaration);
+                BIS_Feld(SEM_datentyp_t*) vp = bis_feld_zgr(speicher, sizeof(SEM_datentyp_t*));
+                SEM_datentyp_t* erw_dt = sem_datentyp_routine(speicher, vp, NULL, v_sig_klon);
+                erw_dt->status = SPF_DATENTYP_STATUS_UNBEHANDELT;
+                SEM_symbol_t vsym = sem_symbol_datentyp(speicher, v_sig_klon->spanne, SYM_ROUTINE, SYM_UNBEHANDELT, vm->name, erw_dt);
+                vsym.zone = spf_sem_zone(speicher, vm->name, impl_zone);
+                SEM_zone_t* ges_global = semantik->global;
+                semantik->global = impl_zone;
+                sem_routine_signatur_vorbereiten(speicher, semantik, &vsym, v_sig_klon);
+                semantik->global = ges_global;
+
+                if (!sem_datentypen_kompatibel(erw_dt, gef_m->symbol->datentyp, false))
+                {
+                    spf_diagnostik_melden_fehler_vertrag(
+                        speicher, semantik->diagnostik, gef_m->deklaration->spanne,
+                        bis_text("Methodensignatur stimmt nicht mit der Vertragssignatur überein."));
+                }
+            }
+        }
+    }
+
+    semantik->aktuelles_ego_typ = vorher_ego;
+    semantik->aktuelles_impl = vorher_impl;
+    semantik->zone = vorher_zone;
+}
+
+static void
+sem_impl_eintrag_analysieren(
+    BIS_speicher_t* speicher,
+    SEM_t* semantik,
+    SEM_impl_eintrag_t* impl,
+    SEM_zone_t* extra_zone)
+{
+    if (impl == NULL || impl->ist_analysiert || impl->ist_generisch_vorlage || impl->ziel_typ == NULL)
+    {
+        return;
+    }
+    impl->ist_analysiert = true;
+
+    SEM_zone_t* basis_zone = extra_zone != NULL ? extra_zone : semantik->global;
+    SEM_zone_t* impl_zone = spf_sem_zone(speicher, bis_text("impl_rumpf"), basis_zone);
+    SEM_symbol_t ego_sym = sem_symbol_datentyp(
+        speicher, impl->deklaration->spanne, SYM_DATENTYP, SYM_BEHANDELT, bis_text(SCHLÜSSELWORT_EGO_TYP), impl->ziel_typ);
+    sem_registrieren_symbol(speicher, semantik, impl_zone, ego_sym.name, &ego_sym);
+
+    SEM_zone_t* vorher_zone = semantik->zone;
+    SEM_datentyp_t* vorher_ego = semantik->aktuelles_ego_typ;
+    SEM_impl_eintrag_t* vorher_impl = semantik->aktuelles_impl;
+
+    semantik->aktuelles_ego_typ = impl->ziel_typ;
+    semantik->aktuelles_impl = impl;
+    semantik->zone = impl_zone;
+
+    n64 anz = bis_sf_anzahl(&impl->methoden);
+    for (n64 i = 0; i < anz; ++i)
+    {
+        SEM_impl_methode_t* m = bis_sf_element(&impl->methoden, i);
+        if (m->ist_analysiert) continue;
+        m->ist_analysiert = true;
+        sem_routine_analysieren(speicher, semantik, m->symbol, m->deklaration);
+        m->symbol->status = SYM_BEHANDELT;
+    }
+
+    semantik->aktuelles_ego_typ = vorher_ego;
+    semantik->aktuelles_impl = vorher_impl;
+    semantik->zone = vorher_zone;
+}
+
+static w32
+sem_generik_schranken_prüfen(
+    BIS_speicher_t* speicher,
+    SEM_t* semantik,
+    BIS_Feld(SYN_generik_param_t*) gparams,
+    BIS_Feld(SYN_wobei_schranke_t*) wobei,
+    SEM_datentyp_t** typ_args,
+    w32* ist_konst_mask,
+    g32 arg_anz,
+    SEM_zone_t* bindungs_zone,
+    SPF_spanne_t spanne,
+    w32 still)
+{
+    SEM_zone_t* vorher = semantik->zone;
+    semantik->zone = bindungs_zone;
+    w32 ok = true;
+
+    // 1. Inline-Schranken: `T | Gleich ∧ Ordnung`
+    g32 gp_anz = bis_feld_anzahl(gparams);
+    for (g32 i = 0; i < gp_anz && i < arg_anz; ++i)
+    {
+        SYN_generik_param_t* gp = bis_feld_zgr_element(gparams, i);
+        if (gp->ist_konst || (ist_konst_mask != NULL && ist_konst_mask[i])) continue;
+        SEM_datentyp_t* arg_dt = typ_args[i];
+        if (!Datentyp_Gültig(arg_dt)) continue;
+
+        for (g32 s = 0; s < bis_feld_anzahl(gp->schranken); ++s)
+        {
+            SYN_knoten_t* sc_spez = bis_feld_zgr_element(gp->schranken, s);
+            SEM_datentyp_t* v_dt = sem_spezifizierung_analysieren(speicher, semantik, sc_spez);
+            if (Datentyp_Gültig(v_dt) && v_dt->art == SPF_DATENTYP_ART_VERTRAG)
+            {
+                if (!sem_typ_implementiert_vertrag(semantik, arg_dt, v_dt))
+                {
+                    if (!still)
+                    {
+                        spf_diagnostik_melden_fehler_generik(
+                            speicher, semantik->diagnostik, spanne,
+                            bis_text("Typargument erfüllt die erforderliche Vertragsschranke nicht."));
+                    }
+                    ok = false;
+                }
+            }
+        }
+    }
+
+    // 2. wobei-Schranken: `wobei T | Anzeige`
+    for (g32 w = 0; w < bis_feld_anzahl(wobei); ++w)
+    {
+        SYN_wobei_schranke_t* ws = bis_feld_zgr_element(wobei, w);
+        SEM_datentyp_t* ziel_dt = sem_spezifizierung_analysieren(speicher, semantik, ws->ziel_spez);
+        if (!Datentyp_Gültig(ziel_dt)) continue;
+        for (g32 s = 0; s < bis_feld_anzahl(ws->schranken); ++s)
+        {
+            SYN_knoten_t* sc_spez = bis_feld_zgr_element(ws->schranken, s);
+            SEM_datentyp_t* v_dt = sem_spezifizierung_analysieren(speicher, semantik, sc_spez);
+            if (Datentyp_Gültig(v_dt) && v_dt->art == SPF_DATENTYP_ART_VERTRAG)
+            {
+                if (!sem_typ_implementiert_vertrag(semantik, ziel_dt, v_dt))
+                {
+                    if (!still)
+                    {
+                        spf_diagnostik_melden_fehler_generik(
+                            speicher, semantik->diagnostik, spanne,
+                            bis_text("wobei-Schranke ist für das konkrete Typargument nicht erfüllt."));
+                    }
+                    ok = false;
+                }
+            }
+        }
+    }
+
+    semantik->zone = vorher;
+    return ok;
+}
+
+static SEM_zone_t*
+sem_generik_bindungs_zone_erstellen(
+    BIS_speicher_t* speicher,
+    SEM_t* semantik,
+    BIS_Feld(SYN_generik_param_t*) gparams,
+    SEM_datentyp_t** typ_args,
+    g64* konst_args,
+    w32* ist_konst_mask,
+    g32 arg_anz,
+    SPF_spanne_t spanne)
+{
+    SEM_zone_t* z = spf_sem_zone(speicher, bis_text("generik_instanz"), semantik->global);
+    g32 gp_anz = bis_feld_anzahl(gparams);
+    for (g32 i = 0; i < gp_anz && i < arg_anz; ++i)
+    {
+        SYN_generik_param_t* gp = bis_feld_zgr_element(gparams, i);
+        if (gp->ist_konst || (ist_konst_mask != NULL && ist_konst_mask[i]))
+        {
+            SEM_datentyp_t* kdt = gp->konst_typ != NULL
+                ? sem_spezifizierung_analysieren(speicher, semantik, gp->konst_typ)
+                : semantik->typen.n64;
+            SEM_symbol_t sym = sem_symbol_datentyp(speicher, spanne, SYM_KONSTANTE, SYM_BEHANDELT, gp->name, kdt);
+            sym.hat_konst_wert = true;
+            sym.konst_ganz_wert = konst_args != NULL ? konst_args[i] : 0;
+            sem_registrieren_symbol(speicher, semantik, z, sym.name, &sym);
+        }
+        else
+        {
+            SEM_symbol_t sym = sem_symbol_datentyp(speicher, spanne, SYM_DATENTYP, SYM_BEHANDELT, gp->name, typ_args[i]);
+            sem_registrieren_symbol(speicher, semantik, z, sym.name, &sym);
+        }
+    }
+    return z;
+}
+
+static void
+sem_impl_für_typ_instanziieren(
+    BIS_speicher_t* speicher,
+    SEM_t* semantik,
+    SEM_datentyp_t* ziel_typ)
+{
+    if (semantik == NULL || ziel_typ == NULL || ziel_typ->generik_vorlage == NULL)
+    {
+        return;
+    }
+
+    BIS_text_t vorlage_name = (ziel_typ->generik_vorlage->symbol != NULL)
+        ? ziel_typ->generik_vorlage->symbol->name
+        : bis_text("");
+    if (vorlage_name.größe == 0) return;
+
+    n64 anz = bis_sf_anzahl(&semantik->impls);
+    for (n64 i = 0; i < anz; ++i)
+    {
+        SEM_impl_eintrag_t* vorlage_imp = bis_sf_element(&semantik->impls, i);
+        if (!vorlage_imp->ist_generisch_vorlage || vorlage_imp->deklaration == NULL) continue;
+
+        SYN_knoten_t* zspez = vorlage_imp->deklaration->deklaration->impl.ziel_spez;
+        if (zspez == NULL || zspez->art != AST_KNOTEN_SPEZIFIZIERUNG_BEZEICHNER) continue;
+        if (!bis_text_ist_gleich(zspez->spezifizierung->bezeichner.name, vorlage_name)) continue;
+
+        // Cache-Schluessel: "<impl_idx>:<monomorph_name>"
+        char kbuf[512];
+        int kn = snprintf(kbuf, sizeof(kbuf), "%llu:%.*s",
+            (unsigned long long)i, (int)ziel_typ->monomorph_name.größe, ziel_typ->monomorph_name.daten);
+        BIS_text_t cache_key = sem_text_kopieren(speicher, kbuf, kn > 0 ? (g64)kn : 0);
+        if (bis_tabelle_suchen(semantik->monomorph_impl_cache, cache_key) != NULL)
+        {
+            continue;
+        }
+
+        BIS_feld_t gparams = vorlage_imp->deklaration->deklaration->generik_parameter;
+        g32 gp_anz = bis_feld_anzahl(gparams);
+        g32 t_anz = bis_feld_anzahl(ziel_typ->generik_typ_args);
+        if (gp_anz != t_anz) continue;
+
+        SEM_datentyp_t** typ_args = speicher->Anfordern(speicher, (g64)(gp_anz > 0 ? gp_anz : 1) * (g64)sizeof(SEM_datentyp_t*));
+        g64* konst_args = speicher->Anfordern(speicher, (g64)(gp_anz > 0 ? gp_anz : 1) * (g64)sizeof(g64));
+        w32* ist_konst = speicher->Anfordern(speicher, (g64)(gp_anz > 0 ? gp_anz : 1) * (g64)sizeof(w32));
+        for (g32 k = 0; k < gp_anz; ++k)
+        {
+            SYN_generik_param_t* gp = bis_feld_zgr_element(gparams, k);
+            ist_konst[k] = gp->ist_konst;
+            typ_args[k] = *(SEM_datentyp_t**)bis_feld_zgr_element(ziel_typ->generik_typ_args, k);
+            konst_args[k] = *(g64*)bis_feld_zgr_element(ziel_typ->generik_konst_args, k);
+        }
+
+        SEM_zone_t* bzone = sem_generik_bindungs_zone_erstellen(
+            speicher, semantik, gparams, typ_args, konst_args, ist_konst, gp_anz, vorlage_imp->deklaration->spanne);
+
+        // Bedingte wobei-Schranken still pruefen (wenn nicht erfuellt, gilt dieses bedingte impl fuer diesen Typ nicht)
+        w32 schranken_ok = sem_generik_schranken_prüfen(
+            speicher, semantik, gparams, vorlage_imp->deklaration->deklaration->wobei_schranken,
+            typ_args, ist_konst, gp_anz, bzone, vorlage_imp->deklaration->spanne, true);
+        if (!schranken_ok)
+        {
+            continue;
+        }
+
+        // Methoden klonen & konkreten impl-Eintrag anlegen
+        SYN_knoten_t* orig = vorlage_imp->deklaration;
+        BIS_Feld(SYN_knoten_t*) kmeth = sem_feld_klonen(speicher, orig->deklaration->impl.methoden);
+        BIS_Feld(SYN_knoten_t*) kat   = sem_feld_klonen(speicher, orig->deklaration->impl.assoziierte_typen);
+        BIS_Feld(SYN_knoten_t*) kak   = sem_feld_klonen(speicher, orig->deklaration->impl.assoziierte_konstanten);
+        SYN_knoten_t* k_impl_dekl = syn_deklaration_impl(
+            speicher, orig->spanne,
+            syn_knoten_klonen(speicher, orig->deklaration->impl.vertrag_spez),
+            syn_knoten_klonen(speicher, orig->deklaration->impl.ziel_spez),
+            kmeth, kat, kak);
+
+        SEM_impl_eintrag_t* neu = bis_sf_anfügen(speicher, &semantik->impls);
+        memset(neu, 0, sizeof(SEM_impl_eintrag_t));
+        neu->deklaration = k_impl_dekl;
+        neu->ziel_typ = ziel_typ;
+        neu->ist_generisch_vorlage = false;
+        neu->modul_quelle = vorlage_imp->modul_quelle;
+        bis_sf_init(&neu->methoden);
+        bis_sf_init(&neu->assoziierte_typen);
+        bis_sf_init(&neu->assoziierte_konstanten);
+
+        bis_tabelle_setzen(speicher, semantik->monomorph_impl_cache, cache_key, neu);
+
+        sem_impl_eintrag_vorbereiten(speicher, semantik, neu, bzone);
+        sem_impl_eintrag_analysieren(speicher, semantik, neu, bzone);
+    }
+}
+
+static SEM_datentyp_t*
+sem_generik_typ_instanziieren(
+    BIS_speicher_t* speicher,
+    SEM_t* semantik,
+    SEM_symbol_t* vorlage_sym,
+    BIS_Feld(SYN_knoten_t*) syn_args,
+    SPF_spanne_t spanne)
+{
+    if (vorlage_sym == NULL || vorlage_sym->knoten == NULL)
+    {
+        return semantik->typen.ungültig;
+    }
+
+    SYN_knoten_t* dekl = vorlage_sym->knoten;
+    BIS_feld_t gparams = dekl->deklaration->generik_parameter;
+    g32 gp_anz = bis_feld_anzahl(gparams);
+    g32 arg_anz = bis_feld_anzahl(syn_args);
+
+    if (arg_anz > gp_anz)
+    {
+        spf_diagnostik_melden_fehler_generik(
+            speicher, semantik->diagnostik, spanne,
+            bis_text("Zu viele generische Typargumente angegeben."));
+        return semantik->typen.ungültig;
+    }
+
+    SEM_datentyp_t** typ_args = speicher->Anfordern(speicher, (g64)(gp_anz > 0 ? gp_anz : 1) * (g64)sizeof(SEM_datentyp_t*));
+    g64* konst_args = speicher->Anfordern(speicher, (g64)(gp_anz > 0 ? gp_anz : 1) * (g64)sizeof(g64));
+    w32* ist_konst = speicher->Anfordern(speicher, (g64)(gp_anz > 0 ? gp_anz : 1) * (g64)sizeof(w32));
+    memset(typ_args, 0, (size_t)(gp_anz > 0 ? gp_anz : 1) * sizeof(SEM_datentyp_t*));
+    memset(konst_args, 0, (size_t)(gp_anz > 0 ? gp_anz : 1) * sizeof(g64));
+    memset(ist_konst, 0, (size_t)(gp_anz > 0 ? gp_anz : 1) * sizeof(w32));
+
+    for (g32 i = 0; i < gp_anz; ++i)
+    {
+        SYN_generik_param_t* gp = bis_feld_zgr_element(gparams, i);
+        ist_konst[i] = gp->ist_konst;
+
+        SYN_knoten_t* arg_k = (i < arg_anz) ? bis_feld_zgr_element(syn_args, i) : gp->standard_typ;
+        if (arg_k == NULL)
+        {
+            spf_diagnostik_melden_fehler_generik(
+                speicher, semantik->diagnostik, spanne,
+                bis_text("Zu wenige generische Typargumente angegeben."));
+            return semantik->typen.ungültig;
+        }
+
+        if (gp->ist_konst)
+        {
+            g64 kw = 0;
+            if (arg_k->kategorie == AST_KNOTEN_KATEGORIE_AUSDRUCK)
+            {
+                sem_ausdruck_analysieren(speicher, semantik, arg_k, semantik->typen.n64);
+                if (!sem_konstante_ganzzahl_auswerten(arg_k, &kw))
+                {
+                    spf_diagnostik_melden_fehler_generik(
+                        speicher, semantik->diagnostik, arg_k->spanne,
+                        bis_text("Konstanten-Generik-Argument muss zur Übersetzungszeit bekannt sein."));
+                }
+            }
+            else if (arg_k->art == AST_KNOTEN_SPEZIFIZIERUNG_BEZEICHNER)
+            {
+                SEM_symbol_t* ksym = sem_bezeichner_analysieren(speicher, semantik, arg_k->spezifizierung->bezeichner.name);
+                if (ksym != NULL && ksym->hat_konst_wert)
+                {
+                    kw = ksym->konst_ganz_wert;
+                }
+                else
+                {
+                    spf_diagnostik_melden_fehler_generik(
+                        speicher, semantik->diagnostik, arg_k->spanne,
+                        bis_text("Unbekannter Konstanten-Generik-Wert."));
+                }
+            }
+            konst_args[i] = kw;
+            typ_args[i] = semantik->typen.n64;
+        }
+        else
+        {
+            SEM_datentyp_t* adt = NULL;
+            if (arg_k->kategorie == AST_KNOTEN_KATEGORIE_SPEZIFIZIERUNG)
+            {
+                adt = sem_spezifizierung_analysieren(speicher, semantik, arg_k);
+            }
+            else if (arg_k->art == AST_KNOTEN_AUSDRUCK_BEZEICHNER)
+            {
+                SEM_symbol_t* ts = sem_bezeichner_analysieren(speicher, semantik, arg_k->ausdruck->bezeichner.wert);
+                adt = (ts != NULL && ts->art == SYM_DATENTYP) ? ts->datentyp : semantik->typen.ungültig;
+            }
+            else
+            {
+                sem_ausdruck_analysieren(speicher, semantik, arg_k, NULL);
+                adt = arg_k->datentyp;
+            }
+            if (!Datentyp_Gültig(adt))
+            {
+                spf_diagnostik_melden_fehler_unbekannter_datentyp(
+                    speicher, semantik->diagnostik, arg_k->spanne, bis_text("Typargument"));
+                return semantik->typen.ungültig;
+            }
+            typ_args[i] = adt;
+        }
+    }
+
+    // Cache pruefen
+    BIS_text_t mname = sem_monomorph_name_bilden(speicher, vorlage_sym->name, typ_args, konst_args, ist_konst, gp_anz);
+    SEM_datentyp_t* gecacht = (SEM_datentyp_t*)bis_tabelle_suchen(semantik->monomorph_typen_cache, mname);
+    if (gecacht != NULL)
+    {
+        return gecacht;
+    }
+
+    // Bindungszone & Schranken pruefen
+    SEM_zone_t* bzone = sem_generik_bindungs_zone_erstellen(
+        speicher, semantik, gparams, typ_args, konst_args, ist_konst, gp_anz, spanne);
+    sem_generik_schranken_prüfen(
+        speicher, semantik, gparams, dekl->deklaration->wobei_schranken,
+        typ_args, ist_konst, gp_anz, bzone, spanne, false);
+
+    // Fall A: Generischer Typ-Alias `Ergebnis[T] || typ = Resultat[T; Fehler].`
+    if (dekl->art == AST_KNOTEN_DEKLARATION_TYP_ALIAS)
+    {
+        SEM_zone_t* vorher = semantik->zone;
+        semantik->zone = bzone;
+        SYN_knoten_t* ziel_klon = syn_knoten_klonen(speicher, dekl->deklaration->typ_alias.ziel);
+        SEM_datentyp_t* erg = sem_spezifizierung_analysieren(speicher, semantik, ziel_klon);
+        semantik->zone = vorher;
+        if (Datentyp_Gültig(erg))
+        {
+            bis_tabelle_setzen(speicher, semantik->monomorph_typen_cache, mname, erg);
+        }
+        return erg;
+    }
+
+    // Fall B: Generische Schablone oder Variante
+    SYN_knoten_t* klon = syn_knoten_klonen(speicher, dekl);
+    SEM_datentyp_t* neu_dt = (dekl->art == AST_KNOTEN_DEKLARATION_SCHABLONE)
+        ? sem_datentyp_schablone(speicher, klon)
+        : sem_datentyp_variante(speicher, NULL, klon);
+    neu_dt->generik_vorlage = vorlage_sym->datentyp;
+    neu_dt->monomorph_name = mname;
+    neu_dt->generik_typ_args = bis_feld_zgr(speicher, sizeof(SEM_datentyp_t*));
+    neu_dt->generik_konst_args = bis_feld_zgr(speicher, sizeof(g64));
+    for (g32 i = 0; i < gp_anz; ++i)
+    {
+        bis_feld_zgr_hinzufügen(speicher, &neu_dt->generik_typ_args, &typ_args[i]);
+        bis_feld_zgr_hinzufügen(speicher, &neu_dt->generik_konst_args, &konst_args[i]);
+    }
+
+    SEM_symbol_t* neu_sym = speicher->Anfordern(speicher, sizeof(SEM_symbol_t));
+    *neu_sym = sem_symbol_datentyp(speicher, dekl->spanne, SYM_DATENTYP, SYM_IN_BEHANDLUNG, mname, neu_dt);
+    neu_sym->knoten = klon;
+    neu_dt->symbol = neu_sym;
+    klon->symbol = neu_sym;
+    klon->datentyp = neu_dt;
+
+    // VOR Analyse cachen fuer rekursive generische Typen (z. B. Liste[T] { naechster | *Liste[T]. })
+    bis_tabelle_setzen(speicher, semantik->monomorph_typen_cache, mname, neu_dt);
+
+    SEM_zone_t* vorher = semantik->zone;
+    semantik->zone = bzone;
+    if (dekl->art == AST_KNOTEN_DEKLARATION_SCHABLONE)
+    {
+        sem_schablone_analysieren(speicher, semantik, neu_sym, klon, false);
+    }
+    else
+    {
+        sem_variante_analysieren(speicher, semantik, neu_sym, klon);
+    }
+    neu_sym->status = SYM_BEHANDELT;
+    semantik->zone = vorher;
+
+    // Passende generische impl-Bloecke fuer diesen Typ instanziieren
+    sem_impl_für_typ_instanziieren(speicher, semantik, neu_dt);
+
+    return neu_dt;
+}
+
+static SEM_monomorph_routine_t*
+sem_generik_routine_instanziieren(
+    BIS_speicher_t* speicher,
+    SEM_t* semantik,
+    SEM_symbol_t* vorlage_sym,
+    SEM_datentyp_t** typ_args,
+    g64* konst_args,
+    w32* ist_konst_mask,
+    g32 arg_anzahl,
+    SPF_spanne_t spanne)
+{
+    if (vorlage_sym == NULL || vorlage_sym->knoten == NULL) return NULL;
+    SYN_knoten_t* dekl = vorlage_sym->knoten;
+    BIS_feld_t gparams = dekl->deklaration->generik_parameter;
+    g32 gp_anz = bis_feld_anzahl(gparams);
+
+    if (arg_anzahl != gp_anz)
+    {
+        spf_diagnostik_melden_fehler_generik(
+            speicher, semantik->diagnostik, spanne,
+            bis_text("Anzahl der Typargumente stimmt nicht mit der generischen Routine überein."));
+        return NULL;
+    }
+
+    BIS_text_t schlüssel = sem_monomorph_name_bilden(
+        speicher, vorlage_sym->name, typ_args, konst_args, ist_konst_mask, gp_anz);
+    SEM_monomorph_routine_t* gecacht = (SEM_monomorph_routine_t*)bis_tabelle_suchen(
+        semantik->monomorph_routinen_cache, schlüssel);
+    if (gecacht != NULL)
+    {
+        return gecacht;
+    }
+
+    SEM_zone_t* bzone = sem_generik_bindungs_zone_erstellen(
+        speicher, semantik, gparams, typ_args, konst_args, ist_konst_mask, gp_anz, spanne);
+    sem_generik_schranken_prüfen(
+        speicher, semantik, gparams, dekl->deklaration->wobei_schranken,
+        typ_args, ist_konst_mask, gp_anz, bzone, spanne, false);
+
+    SYN_knoten_t* klon = syn_knoten_klonen(speicher, dekl);
+    BIS_Feld(SEM_datentyp_t*) params = bis_feld_zgr(speicher, sizeof(SEM_datentyp_t*));
+    SEM_datentyp_t* r_dt = sem_datentyp_routine(speicher, params, NULL, klon);
+    r_dt->status = SPF_DATENTYP_STATUS_UNBEHANDELT;
+    r_dt->ist_abgeschlossen = false;
+    r_dt->monomorph_name = schlüssel;
+
+    SEM_symbol_t* r_sym = speicher->Anfordern(speicher, sizeof(SEM_symbol_t));
+    *r_sym = sem_symbol_datentyp(speicher, dekl->spanne, SYM_ROUTINE, SYM_IN_BEHANDLUNG, schlüssel, r_dt);
+    r_sym->zone = spf_sem_zone(speicher, schlüssel, bzone);
+    r_sym->knoten = klon;
+    r_dt->symbol = r_sym;
+    klon->symbol = r_sym;
+    klon->datentyp = r_dt;
+    klon->deklaration->symbol = r_sym;
+    SYN_knoten_t* nk = bis_feld_zgr_element(klon->deklaration->namen, 0);
+    if (nk != NULL)
+    {
+        nk->symbol = r_sym;
+        nk->ausdruck->bezeichner.wert = schlüssel;
+    }
+
+    SEM_monomorph_routine_t* eintrag = bis_sf_anfügen(speicher, &semantik->monomorph_routinen);
+    eintrag->schlüssel = schlüssel;
+    eintrag->deklaration = klon;
+    eintrag->symbol = r_sym;
+    eintrag->datentyp = r_dt;
+    bis_tabelle_setzen(speicher, semantik->monomorph_routinen_cache, schlüssel, eintrag);
+
+    SEM_zone_t* vorher_zone = semantik->zone;
+    SEM_zone_t* vorher_global = semantik->global;
+    semantik->zone = bzone;
+    semantik->global = bzone;
+    sem_routine_signatur_vorbereiten(speicher, semantik, r_sym, klon);
+    semantik->global = vorher_global;
+    sem_routine_analysieren(speicher, semantik, r_sym, klon);
+    r_sym->status = SYM_BEHANDELT;
+    semantik->zone = vorher_zone;
+
+    return eintrag;
+}
+
+static void
+sem_generik_unifizieren(
+    SYN_knoten_t* param_spez,
+    SEM_datentyp_t* arg_dt,
+    BIS_Feld(SYN_generik_param_t*) gparams,
+    SEM_datentyp_t** gebunden_typen,
+    g64* gebunden_konst,
+    w32* gebunden_mask)
+{
+    if (!Spezifizierung_Gültig(param_spez) || !Datentyp_Gültig(arg_dt)) return;
+
+    switch (param_spez->art)
+    {
+        case AST_KNOTEN_SPEZIFIZIERUNG_BEZEICHNER:
+        {
+            BIS_text_t pname = param_spez->spezifizierung->bezeichner.name;
+            g32 gp_anz = bis_feld_anzahl(gparams);
+            for (g32 i = 0; i < gp_anz; ++i)
+            {
+                SYN_generik_param_t* gp = bis_feld_zgr_element(gparams, i);
+                if (!gp->ist_konst && bis_text_ist_gleich(gp->name, pname))
+                {
+                    if (!gebunden_mask[i])
+                    {
+                        gebunden_typen[i] = arg_dt;
+                        gebunden_mask[i] = true;
+                    }
+                    return;
+                }
+            }
+            // Generischer Container wie `Option[T]` oder `Liste[T]`
+            BIS_feld_t targs = param_spez->spezifizierung->bezeichner.typ_argumente;
+            g32 ta_anz = bis_feld_anzahl(targs);
+            if (ta_anz > 0 && arg_dt->generik_vorlage != NULL &&
+                bis_feld_anzahl(arg_dt->generik_typ_args) == ta_anz)
+            {
+                for (g32 k = 0; k < ta_anz; ++k)
+                {
+                    SYN_knoten_t* ta = bis_feld_zgr_element(targs, k);
+                    SEM_datentyp_t* konkret = *(SEM_datentyp_t**)bis_feld_zgr_element(arg_dt->generik_typ_args, k);
+                    if (ta->kategorie == AST_KNOTEN_KATEGORIE_SPEZIFIZIERUNG)
+                    {
+                        sem_generik_unifizieren(ta, konkret, gparams, gebunden_typen, gebunden_konst, gebunden_mask);
+                    }
+                }
+            }
+        } break;
+
+        case AST_KNOTEN_SPEZIFIZIERUNG_ZEIGER:
+        {
+            if (arg_dt->art == SPF_DATENTYP_ART_ZEIGER && arg_dt->zeiger.basis != NULL)
+            {
+                sem_generik_unifizieren(param_spez->spezifizierung->zeiger.basis, arg_dt->zeiger.basis,
+                    gparams, gebunden_typen, gebunden_konst, gebunden_mask);
+            }
+        } break;
+
+        case AST_KNOTEN_SPEZIFIZIERUNG_FELD:
+        {
+            if (arg_dt->art == SPF_DATENTYP_ART_FELD && arg_dt->feld.basis != NULL)
+            {
+                sem_generik_unifizieren(param_spez->spezifizierung->feld.basis, arg_dt->feld.basis,
+                    gparams, gebunden_typen, gebunden_konst, gebunden_mask);
+                if (Ausdruck_Gültig(param_spez->spezifizierung->feld.index) &&
+                    param_spez->spezifizierung->feld.index->art == AST_KNOTEN_AUSDRUCK_BEZEICHNER &&
+                    arg_dt->feld.anzahl >= 0)
+                {
+                    BIS_text_t kn = param_spez->spezifizierung->feld.index->ausdruck->bezeichner.wert;
+                    for (g32 i = 0; i < bis_feld_anzahl(gparams); ++i)
+                    {
+                        SYN_generik_param_t* gp = bis_feld_zgr_element(gparams, i);
+                        if (gp->ist_konst && bis_text_ist_gleich(gp->name, kn) && !gebunden_mask[i])
+                        {
+                            gebunden_konst[i] = arg_dt->feld.anzahl;
+                            gebunden_mask[i] = true;
+                        }
+                    }
+                }
+            }
+        } break;
+
+        default:
+            break;
+    }
+}
+
+static void
+sem_generik_routine_definition_prüfen(
+    BIS_speicher_t* speicher,
+    SEM_t* semantik,
+    SEM_symbol_t* symbol,
+    SYN_knoten_t* dekl)
+{
+    if (symbol == NULL || dekl == NULL) return;
+    BIS_feld_t gparams = dekl->deklaration->generik_parameter;
+    g32 gp_anz = bis_feld_anzahl(gparams);
+    if (gp_anz == 0) return;
+
+    SEM_zone_t* def_zone = spf_sem_zone(speicher, bis_text("generik_def"), semantik->global);
+    SEM_datentyp_t** param_dts = speicher->Anfordern(speicher, (g64)gp_anz * (g64)sizeof(SEM_datentyp_t*));
+
+    for (g32 i = 0; i < gp_anz; ++i)
+    {
+        SYN_generik_param_t* gp = bis_feld_zgr_element(gparams, i);
+        if (gp->ist_konst)
+        {
+            SEM_datentyp_t* kdt = gp->konst_typ != NULL
+                ? sem_spezifizierung_analysieren(speicher, semantik, gp->konst_typ)
+                : semantik->typen.n64;
+            SEM_symbol_t ksym = sem_symbol_datentyp(speicher, gp->spanne, SYM_KONSTANTE, SYM_BEHANDELT, gp->name, kdt);
+            ksym.hat_konst_wert = true;
+            ksym.konst_ganz_wert = 1;
+            sem_registrieren_symbol(speicher, semantik, def_zone, ksym.name, &ksym);
+            param_dts[i] = kdt;
+        }
+        else
+        {
+            SEM_datentyp_t* tp = sem_datentyp_generik_param(speicher, gp->name, i);
+            for (g32 s = 0; s < bis_feld_anzahl(gp->schranken); ++s)
+            {
+                SYN_knoten_t* sc = bis_feld_zgr_element(gp->schranken, s);
+                SEM_datentyp_t* vdt = sem_spezifizierung_analysieren(speicher, semantik, sc);
+                if (Datentyp_Gültig(vdt) && vdt->art == SPF_DATENTYP_ART_VERTRAG)
+                {
+                    bis_feld_zgr_hinzufügen(speicher, &tp->generik_param.schranken, &vdt);
+                }
+            }
+            SEM_symbol_t tsym = sem_symbol_datentyp(speicher, gp->spanne, SYM_DATENTYP, SYM_BEHANDELT, gp->name, tp);
+            SEM_symbol_t* reg = sem_registrieren_symbol(speicher, semantik, def_zone, tsym.name, &tsym);
+            tp->symbol = reg;
+            param_dts[i] = tp;
+        }
+    }
+
+    // wobei-Schranken ebenfalls an die Generik-Typparameter heften
+    SEM_zone_t* vorher_zone = semantik->zone;
+    semantik->zone = def_zone;
+    BIS_feld_t wobei = dekl->deklaration->wobei_schranken;
+    for (g32 w = 0; w < bis_feld_anzahl(wobei); ++w)
+    {
+        SYN_wobei_schranke_t* ws = bis_feld_zgr_element(wobei, w);
+        SEM_datentyp_t* zdt = sem_spezifizierung_analysieren(speicher, semantik, ws->ziel_spez);
+        if (Datentyp_Gültig(zdt) && zdt->art == SPF_DATENTYP_ART_GENERIK_PARAM)
+        {
+            for (g32 s = 0; s < bis_feld_anzahl(ws->schranken); ++s)
+            {
+                SYN_knoten_t* sc = bis_feld_zgr_element(ws->schranken, s);
+                SEM_datentyp_t* vdt = sem_spezifizierung_analysieren(speicher, semantik, sc);
+                if (Datentyp_Gültig(vdt) && vdt->art == SPF_DATENTYP_ART_VERTRAG)
+                {
+                    bis_feld_zgr_hinzufügen(speicher, &zdt->generik_param.schranken, &vdt);
+                }
+            }
+        }
+    }
+
+    // Geklonte Routine gegen die abstrakten Generik-Typparameter pruefen (Definition-Site-Checking!)
+    SYN_knoten_t* klon = syn_knoten_klonen(speicher, dekl);
+    BIS_Feld(SEM_datentyp_t*) params = bis_feld_zgr(speicher, sizeof(SEM_datentyp_t*));
+    SEM_datentyp_t* r_dt = sem_datentyp_routine(speicher, params, NULL, klon);
+    r_dt->status = SPF_DATENTYP_STATUS_UNBEHANDELT;
+    SEM_symbol_t r_sym = sem_symbol_datentyp(speicher, dekl->spanne, SYM_ROUTINE, SYM_IN_BEHANDLUNG, symbol->name, r_dt);
+    r_sym.zone = spf_sem_zone(speicher, symbol->name, def_zone);
+
+    SEM_zone_t* vorher_global = semantik->global;
+    semantik->global = def_zone;
+    sem_routine_signatur_vorbereiten(speicher, semantik, &r_sym, klon);
+    semantik->global = vorher_global;
+    sem_routine_analysieren(speicher, semantik, &r_sym, klon);
+    semantik->zone = vorher_zone;
+}
+
+static void
+sem_alle_impls_vorbereiten(BIS_speicher_t* speicher, SEM_t* semantik)
+{
+    n64 anz = bis_sf_anzahl(&semantik->impls);
+    for (n64 i = 0; i < anz; ++i)
+    {
+        SEM_impl_eintrag_t* imp = bis_sf_element(&semantik->impls, i);
+        if (!imp->ist_generisch_vorlage)
+        {
+            sem_impl_eintrag_vorbereiten(speicher, semantik, imp, NULL);
+        }
+    }
+}
+
+static void
+sem_alle_impls_analysieren(BIS_speicher_t* speicher, SEM_t* semantik)
+{
+    // Schleife mit dynamischer Obergrenze, da beim Analysieren neue generische impls entstehen koennen
+    for (n64 i = 0; i < bis_sf_anzahl(&semantik->impls); ++i)
+    {
+        SEM_impl_eintrag_t* imp = bis_sf_element(&semantik->impls, i);
+        if (!imp->ist_generisch_vorlage && !imp->ist_analysiert)
+        {
+            sem_impl_eintrag_analysieren(speicher, semantik, imp, NULL);
+        }
+    }
+}

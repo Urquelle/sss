@@ -128,6 +128,7 @@ semantik_prüfer_alle_prüfungen_ausführen(SPF_schöpfer_t* schöpfer, Semantik
     semantik_prüfer_prüfung_ausführen(schöpfer, prüfer, bis_text("Variante Layout, Tag-Typ & Fehler"), semantik_prüfer_variante_layout_und_fehler_prüfen, ausgabe);
     semantik_prüfer_prüfung_ausführen(schöpfer, prüfer, bis_text("Weiche Erschöpfung, OR-Bindung & Immutabilität"), semantik_prüfer_weiche_erschöpfung_und_muster_prüfen, ausgabe);
     semantik_prüfer_prüfung_ausführen(schöpfer, prüfer, bis_text("Mehrfach-Rückgabe, benamtes ergo & oder_ergo"), semantik_prüfer_mehrfach_rückgabe_und_oder_ergo_prüfen, ausgabe);
+    semantik_prüfer_prüfung_ausführen(schöpfer, prüfer, bis_text("Vertrag, impl, dyn, Generics & Typ-Aliase"), semantik_prüfer_vertrag_impl_und_generiks_prüfen, ausgabe);
 }
 
 Prüfung_Ergebnis
@@ -1326,6 +1327,93 @@ semantik_prüfer_mehrfach_rückgabe_und_oder_ergo_prüfen(SPF_schöpfer_t* schö
     SEM_t* sem5 = semantik_prüfer_semantik_ausführen(schöpfer, asb5, true);
     TEST_ANNAHME_GL_G32(1, spf_diagnostik_hat_meldung(*sem5->diagnostik, SPF_FEHLER_KENNUNG_DATENTYPEN_INKOMPATIBEL),
         "Inkompatibler Fehlertyp bei oder_ergo muss Fehler melden");
+
+    return prüfung_ergebnis_erfolg();
+}
+
+Prüfung_Ergebnis
+semantik_prüfer_vertrag_impl_und_generiks_prüfen(SPF_schöpfer_t* schöpfer, Semantik_Prüfer* prüfer)
+{
+    // 1. Gueltige Kombination: vertrag, Super-Vertrag, Default-Methode, impl, dyn, Generics, typ-Alias
+    SYN_asb_t* asb1 = semantik_prüfer_asb_erstellen(schöpfer, bis_text(
+        "Ganz || typ = g32.\n"
+        "Gleich || vertrag { IstGleich || (*ego; andere | *Ego) -> bool. }\n"
+        "Ordnung || vertrag | Gleich {\n"
+        "    Vergleiche || (*ego; andere | *Ego) -> g32.\n"
+        "    IstKleiner || (*ego; andere | *Ego) -> bool { ergo ego/Vergleiche(andere) < 0. }\n"
+        "}\n"
+        "Anzeige || vertrag { Zahl || (*ego) -> g32. }\n"
+        "Punkt || schablone { x | Ganz. y | Ganz. }\n"
+        "impl Punkt {\n"
+        "    Neu || (x | g32; y | g32) -> Ego { ergo { /x = x; /y = y }. }\n"
+        "}\n"
+        "impl Gleich für Punkt { IstGleich || (*ego; andere | *Ego) -> bool { ergo ego/x == andere/x. } }\n"
+        "impl Ordnung für Punkt { Vergleiche || (*ego; andere | *Ego) -> g32 { ergo ego/x - andere/x. } }\n"
+        "impl Anzeige für Punkt { Zahl || (*ego) -> g32 { ergo ego/x + ego/y. } }\n"
+        "Option[T] || variante { Nichts. Etwas | T. }\n"
+        "Tausche || [T](a | *T; b | *T) { tmp |= *a. *a = *b. *b = tmp. }\n"
+        "Ausführen || () -> g32 {\n"
+        "    p |= Punkt/Neu(3; 4).\n"
+        "    d | *dyn Anzeige = &p.\n"
+        "    o | Option[g32] = Option[g32]/Etwas(5).\n"
+        "    a | g32 = 1. b | g32 = 2. Tausche(&a; &b).\n"
+        "    ergo d/Zahl() + a.\n"
+        "}\n"));
+    SEM_t* sem1 = semantik_prüfer_semantik_ausführen(schöpfer, asb1, true);
+    TEST_ANNAHME_IST_NICHT_NULL(sem1, "Semantik fehlgeschlagen");
+    TEST_ANNAHME_GL_G32(0, bis_feld_anzahl(sem1->diagnostik->meldungen),
+        "Gueltige vertrag/impl/dyn/Generics duerfen keine Fehler melden");
+
+    // 2. Fehlende Pflicht-Methode & fehlender Super-Vertrag -> SPF_FEHLER_KENNUNG_VERTRAG_FEHLER
+    SYN_asb_t* asb2 = semantik_prüfer_asb_erstellen(schöpfer, bis_text(
+        "Gleich || vertrag { IstGleich || (*ego; andere | *Ego) -> bool. }\n"
+        "Ordnung || vertrag | Gleich { Vergleiche || (*ego; andere | *Ego) -> g32. }\n"
+        "Ding || schablone { a | g32. }\n"
+        "impl Ordnung für Ding {}\n"
+        "Ausführen || () -> g32 { ergo 0. }\n"));
+    SEM_t* sem2 = semantik_prüfer_semantik_ausführen(schöpfer, asb2, true);
+    TEST_ANNAHME_GL_G32(1, spf_diagnostik_hat_meldung(*sem2->diagnostik, SPF_FEHLER_KENNUNG_VERTRAG_FEHLER),
+        "Fehlende Pflicht-Methode und Super-Vertrag muessen Vertragsfehler melden");
+
+    // 3. Nicht objektsicherer Vertrag mit dyn (by-value Ego Rueckgabe) -> SPF_FEHLER_KENNUNG_VERTRAG_FEHLER
+    SYN_asb_t* asb3 = semantik_prüfer_asb_erstellen(schöpfer, bis_text(
+        "Klonbar || vertrag { Klon || (*ego) -> Ego. }\n"
+        "Nutze || (k | *dyn Klonbar) -> g32 { ergo 0. }\n"
+        "Ausführen || () -> g32 { ergo 0. }\n"));
+    SEM_t* sem3 = semantik_prüfer_semantik_ausführen(schöpfer, asb3, true);
+    TEST_ANNAHME_GL_G32(1, spf_diagnostik_hat_meldung(*sem3->diagnostik, SPF_FEHLER_KENNUNG_VERTRAG_FEHLER),
+        "Nicht objektsicherer Vertrag mit *dyn muss Vertragsfehler melden");
+
+    // 4. Verletzte generische Vertragsschranke & Definition-Site-Pruefung -> SPF_FEHLER_KENNUNG_GENERIK_FEHLER
+    SYN_asb_t* asb4 = semantik_prüfer_asb_erstellen(schöpfer, bis_text(
+        "Gleich || vertrag { IstGleich || (*ego; andere | *Ego) -> bool. }\n"
+        "Ohne || schablone { x | g32. }\n"
+        "Prüfe || [T | Gleich](a | *T; b | *T) -> bool { ergo a/IstGleich(b). }\n"
+        "Ungeschränkt || [T](a | *T) -> g32 { ergo a/ExistiertNicht(). }\n"
+        "Ausführen || () -> g32 {\n"
+        "    o1 | Ohne = { /x = 1 }.\n"
+        "    o2 | Ohne = { /x = 2 }.\n"
+        "    Prüfe(&o1; &o2).\n"
+        "    ergo 0.\n"
+        "}\n"));
+    SEM_t* sem4 = semantik_prüfer_semantik_ausführen(schöpfer, asb4, true);
+    TEST_ANNAHME_GL_G32(1, spf_diagnostik_hat_meldung(*sem4->diagnostik, SPF_FEHLER_KENNUNG_GENERIK_FEHLER),
+        "Verletzte Vertragsschranke und unbeschraenkter Methodenaufruf muessen Generik-Fehler melden");
+
+    // 5. Mehrdeutiger Methodenaufruf ueber zwei Vertraege -> SPF_FEHLER_KENNUNG_VERTRAG_FEHLER
+    SYN_asb_t* asb5 = semantik_prüfer_asb_erstellen(schöpfer, bis_text(
+        "A || vertrag { Aktion || (*ego) -> g32. }\n"
+        "B || vertrag { Aktion || (*ego) -> g32. }\n"
+        "S || schablone { x | g32. }\n"
+        "impl A für S { Aktion || (*ego) -> g32 { ergo 1. } }\n"
+        "impl B für S { Aktion || (*ego) -> g32 { ergo 2. } }\n"
+        "Ausführen || () -> g32 {\n"
+        "    s | S = { /x = 0 }.\n"
+        "    ergo s/Aktion().\n"
+        "}\n"));
+    SEM_t* sem5 = semantik_prüfer_semantik_ausführen(schöpfer, asb5, true);
+    TEST_ANNAHME_GL_G32(1, spf_diagnostik_hat_meldung(*sem5->diagnostik, SPF_FEHLER_KENNUNG_VERTRAG_FEHLER),
+        "Mehrdeutiger Methodenaufruf aus zwei Vertraegen muss Vertragsfehler melden");
 
     return prüfung_ergebnis_erfolg();
 }

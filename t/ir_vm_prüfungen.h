@@ -34,5 +34,7 @@ Prüfung_Ergebnis ir_vm_prüfer_variante_tagged_union_und_weiche_ausdruck_prüfe
 Prüfung_Ergebnis ir_vm_prüfer_weiche_bereiche_text_schablone_und_kurzformen_prüfen(SPF_schöpfer_t* schöpfer, IR_VM_Prüfer* prüfer);
 Prüfung_Ergebnis ir_vm_prüfer_mehrfach_rückgabe_register_und_bindung_prüfen(SPF_schöpfer_t* schöpfer, IR_VM_Prüfer* prüfer);
 Prüfung_Ergebnis ir_vm_prüfer_benamte_rückgabe_und_oder_ergo_prüfen(SPF_schöpfer_t* schöpfer, IR_VM_Prüfer* prüfer);
+Prüfung_Ergebnis ir_vm_prüfer_impl_vertrag_und_dyn_dispatch_prüfen(SPF_schöpfer_t* schöpfer, IR_VM_Prüfer* prüfer);
+Prüfung_Ergebnis ir_vm_prüfer_generiks_monomorph_und_typ_alias_prüfen(SPF_schöpfer_t* schöpfer, IR_VM_Prüfer* prüfer);
 
 #endif

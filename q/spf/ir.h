@@ -76,6 +76,7 @@ typedef enum SPF_ir_op_e
     // Speicher (Frame-Alloka, Globale, Aggregate, Zeiger)
     SPF_IR_OP_ALLOKA,
     SPF_IR_OP_GLOBAL_ADRESSE,
+    SPF_IR_OP_VTABLE_ADRESSE,
     SPF_IR_OP_ADRESSE_VERSATZ,
     SPF_IR_OP_ADRESSE_INDEX,
     SPF_IR_OP_LADEN,
@@ -84,6 +85,7 @@ typedef enum SPF_ir_op_e
 
     // Aufruf & I/O
     SPF_IR_OP_AUFRUF,
+    SPF_IR_OP_AUFRUF_INDIREKT,
     SPF_IR_OP_ERGEBNIS,
     SPF_IR_OP_AUSGABE,
 
@@ -97,6 +99,7 @@ typedef struct SPF_ir_anweisung_t SPF_ir_anweisung_t;
 typedef struct SPF_ir_block_t     SPF_ir_block_t;
 typedef struct SPF_ir_routine_t   SPF_ir_routine_t;
 typedef struct SPF_ir_global_t    SPF_ir_global_t;
+typedef struct SPF_ir_vtable_t    SPF_ir_vtable_t;
 typedef struct SPF_ir_modul_t     SPF_ir_modul_t;
 
 struct SPF_ir_anweisung_t
@@ -150,12 +153,21 @@ struct SPF_ir_global_t
     g64 ausrichtung;
 };
 
+struct SPF_ir_vtable_t
+{
+    g32 id;
+    BIS_text_t name;
+    BIS_SegmentFeld(g32) methoden_ids;
+};
+
 struct SPF_ir_modul_t
 {
     BIS_SegmentFeld(SPF_ir_routine_t) routinen;
     BIS_tabelle_t* routinen_nach_name;
     BIS_SegmentFeld(SPF_ir_global_t) globale;
     BIS_tabelle_t* globale_nach_name;
+    BIS_SegmentFeld(SPF_ir_vtable_t) vtables;
+    BIS_tabelle_t* vtables_nach_name;
     BIS_SegmentFeld(BIS_text_t) texte;
     BIS_tabelle_t* texte_index;
     g32 haupt_routine_id;
@@ -191,6 +203,9 @@ SPF_ir_global_t* spf_ir_global_hinzufügen(
     g64 ausrichtung);
 
 SPF_ir_global_t* spf_ir_global_suchen(SPF_ir_modul_t* modul, BIS_text_t name);
+
+SPF_ir_vtable_t* spf_ir_vtable_hinzufügen(BIS_speicher_t* speicher, SPF_ir_modul_t* modul, BIS_text_t name);
+SPF_ir_vtable_t* spf_ir_vtable_suchen(SPF_ir_modul_t* modul, BIS_text_t name);
 
 g32 spf_ir_text_internieren(BIS_speicher_t* speicher, SPF_ir_modul_t* modul, BIS_text_t text);
 

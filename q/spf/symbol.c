@@ -19,6 +19,8 @@ sem_symbol_ungültig(BIS_speicher_t* speicher, SPF_spanne_t spanne, g32 art)
     erg->zone     = NULL;
     erg->spanne   = spanne;
     erg->knoten   = NULL;
+    erg->hat_konst_wert = false;
+    erg->konst_ganz_wert = 0;
 
     return erg;
 }
@@ -26,10 +28,12 @@ sem_symbol_ungültig(BIS_speicher_t* speicher, SPF_spanne_t spanne, g32 art)
 SEM_symbol_t
 sem_symbol_datentyp(BIS_speicher_t* speicher, SPF_spanne_t spanne, g32 art, g32 status, BIS_text_t name, SEM_datentyp_t* datentyp)
 {
-    // Nur Typen mit eigenem Namensraum (Schablone, Variante) erhalten eine Zone — spart ~40 KB pro Variable!
+    // Nur Typen mit eigenem Namensraum (Schablone, Variante, Vertrag) erhalten eine Zone — spart ~40 KB pro Variable!
     SEM_zone_t* symbol_zone = NULL;
     if (art == SYM_DATENTYP && datentyp != NULL &&
-        (datentyp->art == SPF_DATENTYP_ART_SCHABLONE || datentyp->art == SPF_DATENTYP_ART_VARIANTE))
+        (datentyp->art == SPF_DATENTYP_ART_SCHABLONE ||
+         datentyp->art == SPF_DATENTYP_ART_VARIANTE ||
+         datentyp->art == SPF_DATENTYP_ART_VERTRAG))
     {
         symbol_zone = spf_sem_zone(speicher, name, NULL);
     }
@@ -64,6 +68,8 @@ sem_symbol_zone(BIS_speicher_t* speicher, SPF_spanne_t spanne, g32 art, g32 stat
     erg->zone     = zone;
     erg->spanne   = spanne;
     erg->knoten   = NULL;
+    erg->hat_konst_wert = false;
+    erg->konst_ganz_wert = 0;
 
     return erg;
 }

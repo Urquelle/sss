@@ -36,7 +36,9 @@
     X(SPF_FEHLER_KENNUNG_NICHT_BENAMTE_EIGENSCHAFT_IM_ANONYMEN_KOMPOSITUM, 36, "Nicht benamte Eigenschaft im anonymen Kompositum") \
     X(SPF_FEHLER_KENNUNG_WEICHE_NICHT_ERSCHÖPFEND,               37, "Weiche nicht erschöpfend") \
     X(SPF_FEHLER_KENNUNG_MUSTER_ODER_BINDUNG,                    38, "OR-Muster Bindung inkompatibel") \
-    X(SPF_FEHLER_KENNUNG_VARIANTE_FEHLER,                        39, "Variante fehlerhaft")
+    X(SPF_FEHLER_KENNUNG_VARIANTE_FEHLER,                        39, "Variante fehlerhaft") \
+    X(SPF_FEHLER_KENNUNG_VERTRAG_FEHLER,                         40, "Vertrag fehlerhaft") \
+    X(SPF_FEHLER_KENNUNG_GENERIK_FEHLER,                         41, "Generik fehlerhaft")
 enum
 {
 #define X(N, W, ...) N = W,
@@ -103,6 +105,8 @@ void spf_diagnostik_melden_fehler_nicht_benamte_eigenschaft_im_anonymen_komposit
 void spf_diagnostik_melden_fehler_weiche_nicht_erschöpfend(BIS_speicher_t* speicher, SPF_diagnostik_t* diagnostik, SPF_spanne_t spanne, BIS_text_t detail);
 void spf_diagnostik_melden_fehler_muster_oder_bindung(BIS_speicher_t* speicher, SPF_diagnostik_t* diagnostik, SPF_spanne_t spanne, BIS_text_t name);
 void spf_diagnostik_melden_fehler_variante(BIS_speicher_t* speicher, SPF_diagnostik_t* diagnostik, SPF_spanne_t spanne, BIS_text_t nachricht);
+void spf_diagnostik_melden_fehler_vertrag(BIS_speicher_t* speicher, SPF_diagnostik_t* diagnostik, SPF_spanne_t spanne, BIS_text_t nachricht);
+void spf_diagnostik_melden_fehler_generik(BIS_speicher_t* speicher, SPF_diagnostik_t* diagnostik, SPF_spanne_t spanne, BIS_text_t nachricht);
 
 SPF_meldung_t* spf_meldung(BIS_speicher_t* speicher, SPF_spanne_t spanne, SPF_fehler_t* fehler);
 

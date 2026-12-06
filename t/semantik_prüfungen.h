@@ -99,5 +99,6 @@ Prüfung_Ergebnis semantik_prüfer_option_varianten_und_eigenschaft_prüfen(SPF_
 Prüfung_Ergebnis semantik_prüfer_variante_layout_und_fehler_prüfen(SPF_schöpfer_t* schöpfer, Semantik_Prüfer* prüfer);
 Prüfung_Ergebnis semantik_prüfer_weiche_erschöpfung_und_muster_prüfen(SPF_schöpfer_t* schöpfer, Semantik_Prüfer* prüfer);
 Prüfung_Ergebnis semantik_prüfer_mehrfach_rückgabe_und_oder_ergo_prüfen(SPF_schöpfer_t* schöpfer, Semantik_Prüfer* prüfer);
+Prüfung_Ergebnis semantik_prüfer_vertrag_impl_und_generiks_prüfen(SPF_schöpfer_t* schöpfer, Semantik_Prüfer* prüfer);
 
 #endif

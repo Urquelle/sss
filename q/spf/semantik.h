@@ -1,7 +1,9 @@
 #ifndef __SPF_SEMANTIK_H__
 #define __SPF_SEMANTIK_H__
 
+#include "bis/segment_feld.h"
 #include "bis/stapel.h"
+#include "bis/tabelle.h"
 #include "spf/asb.h"
 #include "spf/diagnostik.h"
 #include "spf/datentyp.h"
@@ -9,9 +11,61 @@
 #include "spf/symbol.h"
 #include "spf/zone.h"
 
-typedef struct SEM_basis_typen_t   SEM_basis_typen_t;
-typedef struct SEM_weiche_kontext_t SEM_weiche_kontext_t;
-typedef struct SEM_t               SEM_t;
+typedef struct SEM_basis_typen_t       SEM_basis_typen_t;
+typedef struct SEM_weiche_kontext_t    SEM_weiche_kontext_t;
+typedef struct SEM_impl_methode_t      SEM_impl_methode_t;
+typedef struct SEM_impl_assoz_typ_t    SEM_impl_assoz_typ_t;
+typedef struct SEM_impl_assoz_konst_t  SEM_impl_assoz_konst_t;
+typedef struct SEM_impl_eintrag_t      SEM_impl_eintrag_t;
+typedef struct SEM_monomorph_routine_t SEM_monomorph_routine_t;
+typedef struct SEM_t                   SEM_t;
+
+struct SEM_impl_methode_t
+{
+    BIS_text_t name;
+    BIS_text_t ir_name;
+    SYN_knoten_t* deklaration;
+    SEM_symbol_t* symbol;
+    w32 ist_methode;
+    w32 ego_ist_zeiger;
+    w32 ist_analysiert;
+};
+
+struct SEM_impl_assoz_typ_t
+{
+    BIS_text_t name;
+    SEM_datentyp_t* datentyp;
+};
+
+struct SEM_impl_assoz_konst_t
+{
+    BIS_text_t name;
+    SEM_datentyp_t* datentyp;
+    g64 wert;
+    w32 hat_wert;
+};
+
+struct SEM_impl_eintrag_t
+{
+    SYN_knoten_t* deklaration;
+    SEM_datentyp_t* vertrag_typ;
+    SEM_datentyp_t* ziel_typ;
+    w32 ist_generisch_vorlage;
+    BIS_text_t modul_quelle;
+    BIS_SegmentFeld(SEM_impl_methode_t) methoden;
+    BIS_SegmentFeld(SEM_impl_assoz_typ_t) assoziierte_typen;
+    BIS_SegmentFeld(SEM_impl_assoz_konst_t) assoziierte_konstanten;
+    w32 ist_vorbereitet;
+    w32 ist_analysiert;
+};
+
+struct SEM_monomorph_routine_t
+{
+    BIS_text_t schlüssel;
+    SYN_knoten_t* deklaration;
+    SEM_symbol_t* symbol;
+    SEM_datentyp_t* datentyp;
+};
 
 struct SEM_weiche_kontext_t
 {
@@ -65,6 +119,13 @@ struct SEM_t
     SEM_weiche_kontext_t* weiche_kontext;
     SEM_datentyp_t* aktuelle_routine_rückgabe;
     SEM_datentyp_t* aktuelle_routine_typ;
+    SEM_datentyp_t* aktuelles_ego_typ;
+    SEM_impl_eintrag_t* aktuelles_impl;
+    BIS_SegmentFeld(SEM_impl_eintrag_t) impls;
+    BIS_SegmentFeld(SEM_monomorph_routine_t) monomorph_routinen;
+    BIS_tabelle_t* monomorph_typen_cache;
+    BIS_tabelle_t* monomorph_routinen_cache;
+    BIS_tabelle_t* monomorph_impl_cache;
 };
 
 SEM_t* sem_neu(BIS_speicher_t* speicher, SYN_asb_t* syn_asb, SEM_zone_t* system, SEM_zone_t* global);
@@ -87,6 +148,10 @@ void sem_variable_analysieren(BIS_speicher_t* speicher, SEM_t* semantik, SEM_sym
 void sem_routine_analysieren(BIS_speicher_t* speicher, SEM_t* semantik, SEM_symbol_t* symbol, SYN_knoten_t* deklaration);
 void sem_variante_analysieren(BIS_speicher_t* speicher, SEM_t* semantik, SEM_symbol_t* symbol, SYN_knoten_t* deklaration);
 void sem_schablone_analysieren(BIS_speicher_t* speicher, SEM_t* semantik, SEM_symbol_t* symbol, SYN_knoten_t* deklaration, w32 zirkularität_ignorieren);
+void sem_vertrag_analysieren(BIS_speicher_t* speicher, SEM_t* semantik, SEM_symbol_t* symbol, SYN_knoten_t* deklaration);
+w32 sem_typ_implementiert_vertrag(SEM_t* semantik, SEM_datentyp_t* typ, SEM_datentyp_t* vertrag);
+SEM_impl_eintrag_t* sem_impl_suchen(SEM_t* semantik, SEM_datentyp_t* typ, SEM_datentyp_t* vertrag);
+w32 sem_typ_kompatibel_mit_dyn(SEM_t* semantik, SEM_datentyp_t* ziel, SEM_datentyp_t* quelle, w32 implizit);
 
 w32 sem_anweisung_analysieren(BIS_speicher_t* speicher, SEM_t* semantik, SYN_knoten_t* knoten, SEM_datentyp_t* über);
 void sem_deklaration_analysieren(BIS_speicher_t* speicher, SEM_t* semantik, BIS_text_t name, SYN_knoten_t* knoten);

@@ -38,6 +38,10 @@ spf_ir_modul_init(BIS_speicher_t* speicher, SPF_ir_modul_t* modul)
     modul->globale_nach_name = bis_tabelle_erstellen(speicher);
     bis_tabelle_init(speicher, modul->globale_nach_name, 32);
 
+    bis_sf_init(&modul->vtables);
+    modul->vtables_nach_name = bis_tabelle_erstellen(speicher);
+    bis_tabelle_init(speicher, modul->vtables_nach_name, 16);
+
     bis_sf_init(&modul->texte);
     modul->texte_index = bis_tabelle_erstellen(speicher);
     bis_tabelle_init(speicher, modul->texte_index, 32);
@@ -203,12 +207,14 @@ spf_ir_op_name(SPF_ir_op_e op)
         case SPF_IR_OP_WANDELN:         return "wandeln";
         case SPF_IR_OP_ALLOKA:          return "alloka";
         case SPF_IR_OP_GLOBAL_ADRESSE:  return "global.adr";
+        case SPF_IR_OP_VTABLE_ADRESSE:  return "vtable.adr";
         case SPF_IR_OP_ADRESSE_VERSATZ: return "adr.versatz";
         case SPF_IR_OP_ADRESSE_INDEX:   return "adr.index";
         case SPF_IR_OP_LADEN:           return "laden";
         case SPF_IR_OP_SPEICHERN:       return "speichern";
         case SPF_IR_OP_KOPIEREN:        return "kopieren";
         case SPF_IR_OP_AUFRUF:          return "aufruf";
+        case SPF_IR_OP_AUFRUF_INDIREKT: return "aufruf.indirekt";
         case SPF_IR_OP_ERGEBNIS:        return "ergebnis";
         case SPF_IR_OP_AUSGABE:         return "ausgabe";
         case SPF_IR_OP_SPRUNG:          return "sprung";
@@ -309,6 +315,29 @@ spf_ir_global_suchen(SPF_ir_modul_t* modul, BIS_text_t name)
     }
 
     return (SPF_ir_global_t*)bis_tabelle_suchen(modul->globale_nach_name, name);
+}
+
+SPF_ir_vtable_t*
+spf_ir_vtable_hinzufügen(BIS_speicher_t* speicher, SPF_ir_modul_t* modul, BIS_text_t name)
+{
+    if (speicher == NULL || modul == NULL) return NULL;
+    SPF_ir_vtable_t* vt = bis_sf_anfügen(speicher, &modul->vtables);
+    if (vt == NULL) return NULL;
+    vt->id = (g32)(bis_sf_anzahl(&modul->vtables) - 1);
+    vt->name = name;
+    bis_sf_init(&vt->methoden_ids);
+    if (name.daten != NULL && name.größe > 0)
+    {
+        bis_tabelle_setzen(speicher, modul->vtables_nach_name, name, vt);
+    }
+    return vt;
+}
+
+SPF_ir_vtable_t*
+spf_ir_vtable_suchen(SPF_ir_modul_t* modul, BIS_text_t name)
+{
+    if (modul == NULL || modul->vtables_nach_name == NULL || name.daten == NULL) return NULL;
+    return (SPF_ir_vtable_t*)bis_tabelle_suchen(modul->vtables_nach_name, name);
 }
 
 g32
@@ -632,6 +661,28 @@ spf_ir_modul_prüfen(
                         }
                     }
                 }
+                else if (a->op == SPF_IR_OP_AUFRUF_INDIREKT)
+                {
+                    if (a->op1 == SPF_IR_WERT_UNGÜLTIG || a->op1 < 0 || a->op1 >= wert_anzahl)
+                    {
+                        spf_ir_prüf_fehler(speicher, diagnostik, "IR-Verifier: Indirekter Aufruf ohne gültiges Zielregister");
+                        ok = false;
+                    }
+                    if (a->arg_anzahl > 0 &&
+                        (a->arg_start < 0 || (n64)(a->arg_start + a->arg_anzahl) > bis_sf_anzahl(&r->aufruf_argumente)))
+                    {
+                        spf_ir_prüf_fehler(speicher, diagnostik, "IR-Verifier: Indirekter Aufruf-Argumentbereich ungültig");
+                        ok = false;
+                    }
+                }
+                else if (a->op == SPF_IR_OP_VTABLE_ADRESSE)
+                {
+                    if (a->ganz_wert < 0 || (n64)a->ganz_wert >= bis_sf_anzahl(&modul->vtables))
+                    {
+                        spf_ir_prüf_fehler(speicher, diagnostik, "IR-Verifier: Ungültige VTable-ID");
+                        ok = false;
+                    }
+                }
                 else if (a->op == SPF_IR_OP_RÜCKGABE && a->arg_anzahl > 0)
                 {
                     if (a->arg_start < 0 || (n64)(a->arg_start + a->arg_anzahl) > bis_sf_anzahl(&r->aufruf_argumente))
@@ -727,6 +778,7 @@ spf_ir_modul_ausgeben(SPF_ir_modul_t* modul, FILE* ausgabe)
                     case SPF_IR_OP_ERGEBNIS:
                     case SPF_IR_OP_ALLOKA:
                     case SPF_IR_OP_GLOBAL_ADRESSE:
+                    case SPF_IR_OP_VTABLE_ADRESSE:
                         fprintf(ausgabe, " %lld", (long long)a->ganz_wert);
                         break;
                     case SPF_IR_OP_KONST_DEZIMAL:
@@ -755,6 +807,16 @@ spf_ir_modul_ausgeben(SPF_ir_modul_t* modul, FILE* ausgabe)
                     {
                         SPF_ir_routine_t* zr = bis_sf_element(&modul->routinen, (n64)a->ganz_wert);
                         fprintf(ausgabe, " @%.*s(", (int)zr->name.größe, zr->name.daten);
+                        for (g32 k = 0; k < a->arg_anzahl; ++k)
+                        {
+                            if (k > 0) fprintf(ausgabe, "; ");
+                            fprintf(ausgabe, "%%v%d", bis_sf_wert(&r->aufruf_argumente, (n64)(a->arg_start + k)));
+                        }
+                        fprintf(ausgabe, ")");
+                    } break;
+                    case SPF_IR_OP_AUFRUF_INDIREKT:
+                    {
+                        fprintf(ausgabe, " %%v%d(", a->op1);
                         for (g32 k = 0; k < a->arg_anzahl; ++k)
                         {
                             if (k > 0) fprintf(ausgabe, "; ");

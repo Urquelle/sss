@@ -45,6 +45,9 @@ typedef enum   SYN_variante_eintrag_art_e            SYN_variante_eintrag_art_e;
 typedef struct SYN_rückgabe_eintrag_t                SYN_rückgabe_eintrag_t;
 typedef struct SYN_ergo_eintrag_t                    SYN_ergo_eintrag_t;
 typedef struct SYN_bindung_ziel_t                    SYN_bindung_ziel_t;
+typedef struct SYN_generik_param_t                   SYN_generik_param_t;
+typedef struct SYN_wobei_schranke_t                  SYN_wobei_schranke_t;
+typedef struct SYN_vertrag_typ_t                     SYN_vertrag_typ_t;
 typedef struct SYN_knoten_t                          SYN_knoten_t;
 typedef struct SYN_ausdruck_t                        SYN_ausdruck_t;
 typedef struct SYN_anweisung_t                       SYN_anweisung_t;
@@ -81,17 +84,26 @@ typedef struct SYN_ausdruck_kompositum_eigenschaft_t SYN_ausdruck_kompositum_eig
     X(AST_KNOTEN_AUSDRUCK_VARIANTE_KURZ, 35, "Ausdruck Variante Kurz")   \
     X(AST_KNOTEN_AUSDRUCK_VARIANTE_KONSTRUKT, 36, "Ausdruck Variante Konstrukt") \
     X(AST_KNOTEN_AUSDRUCK_ODER_ERGO, 37, "Ausdruck OderErgo")            \
+    X(AST_KNOTEN_AUSDRUCK_VERTRAG, 38, "Ausdruck Vertrag")               \
+    X(AST_KNOTEN_AUSDRUCK_TYP_ALIAS, 39, "Ausdruck TypAlias")            \
+    X(AST_KNOTEN_AUSDRUCK_GENERIK_INSTANZ, 70, "Ausdruck GenerikInstanz") \
+    X(AST_KNOTEN_AUSDRUCK_TYP_ALS, 71, "Ausdruck TypAls")                \
                                                                          \
     X(AST_KNOTEN_SPEZIFIZIERUNG_BEZEICHNER, 30, "Spezifizierung Name")   \
     X(AST_KNOTEN_SPEZIFIZIERUNG_FELD, 31, "Spezifizierung Feld")         \
     X(AST_KNOTEN_SPEZIFIZIERUNG_ZEIGER, 32, "Spezifizierung Zeiger")     \
     X(AST_KNOTEN_SPEZIFIZIERUNG_ROUTINE, 33, "Spezifizierung Routine")   \
+    X(AST_KNOTEN_SPEZIFIZIERUNG_DYN, 34, "Spezifizierung Dyn")           \
+    X(AST_KNOTEN_SPEZIFIZIERUNG_ASSOZIIERT, 72, "Spezifizierung Assoziiert") \
                                                                          \
     X(AST_KNOTEN_DEKLARATION_VARIABLE, 40, "Deklaration Variable")       \
     X(AST_KNOTEN_DEKLARATION_SCHABLONE, 41, "Deklaration Schablone")     \
     X(AST_KNOTEN_DEKLARATION_ROUTINE, 42, "Deklaration Routine")         \
     X(AST_KNOTEN_DEKLARATION_IMPORT, 43, "Deklaration Import")           \
     X(AST_KNOTEN_DEKLARATION_VARIANTE, 44, "Deklaration Variante")       \
+    X(AST_KNOTEN_DEKLARATION_VERTRAG, 45, "Deklaration Vertrag")         \
+    X(AST_KNOTEN_DEKLARATION_TYP_ALIAS, 46, "Deklaration TypAlias")      \
+    X(AST_KNOTEN_DEKLARATION_IMPL, 47, "Deklaration Impl")               \
                                                                          \
     X(AST_KNOTEN_ANWEISUNG_ZUWEISUNG, 50, "Anweisung Zuweisung")         \
     X(AST_KNOTEN_ANWEISUNG_WENN, 51, "Anweisung Wenn")                   \
@@ -329,6 +341,30 @@ struct SYN_bindung_ziel_t
     struct SEM_datentyp_t* datentyp;
 };
 
+struct SYN_generik_param_t
+{
+    SPF_spanne_t spanne;
+    BIS_text_t name;
+    w32 ist_konst;
+    SYN_knoten_t* konst_typ;
+    BIS_Feld(SYN_knoten_t*) schranken;
+    SYN_knoten_t* standard_typ;
+};
+
+struct SYN_wobei_schranke_t
+{
+    SPF_spanne_t spanne;
+    SYN_knoten_t* ziel_spez;
+    BIS_Feld(SYN_knoten_t*) schranken;
+};
+
+struct SYN_vertrag_typ_t
+{
+    SPF_spanne_t spanne;
+    BIS_text_t name;
+    BIS_Feld(SYN_knoten_t*) schranken;
+};
+
 struct SYN_muster_t
 {
     SPF_spanne_t spanne;
@@ -380,6 +416,10 @@ struct SYN_ausdruck_t
             g32 op;
             Syn_Ausdruck* links;
             Syn_Ausdruck* rechts;
+            SEM_symbol_t* operator_methode;
+            BIS_text_t operator_methode_name;
+            w32 operator_negieren;
+            g32 operator_vergleich_op;
         } binär;
 
         struct
@@ -409,6 +449,15 @@ struct SYN_ausdruck_t
         {
             Syn_Ausdruck* basis;
             BIS_Feld(Spf_Ausdruck) argumente;
+            SEM_symbol_t* aufgelöste_routine;
+            BIS_text_t monomorph_name;
+            Syn_Ausdruck* empfänger;
+            w32 ist_methoden_aufruf;
+            w32 auto_ref;
+            w32 auto_deref;
+            w32 ist_dyn_aufruf;
+            g32 dyn_vtable_index;
+            struct SEM_datentyp_t* dyn_vertrag_typ;
         } aufruf;
 
         struct
@@ -442,6 +491,10 @@ struct SYN_ausdruck_t
             SYN_knoten_t* rückgabe;
             BIS_Feld(SYN_rückgabe_eintrag_t*) rückgaben;
             SYN_knoten_t* rumpf;
+            BIS_Feld(SYN_generik_param_t*) generik_parameter;
+            BIS_Feld(SYN_wobei_schranke_t*) wobei_schranken;
+            w32 ist_methode;
+            w32 ego_ist_zeiger;
         } routine;
 
         struct
@@ -478,6 +531,31 @@ struct SYN_ausdruck_t
         {
             Syn_Ausdruck* ausdruck;
         } oder_ergo;
+
+        struct
+        {
+            BIS_Feld(SYN_knoten_t*) super_verträge;
+            BIS_Feld(SYN_knoten_t*) methoden;
+            BIS_Feld(SYN_vertrag_typ_t*) assoziierte_typen;
+            BIS_Feld(SYN_knoten_t*) assoziierte_konstanten;
+        } vertrag;
+
+        struct
+        {
+            SYN_knoten_t* ziel;
+        } typ_alias;
+
+        struct
+        {
+            Syn_Ausdruck* basis;
+            BIS_Feld(SYN_knoten_t*) typ_argumente;
+        } generik_instanz;
+
+        struct
+        {
+            SYN_knoten_t* typ_spez;
+            SYN_knoten_t* vertrag_spez;
+        } typ_als;
 #if 0
         struct
         {
@@ -495,6 +573,7 @@ struct SYN_spezifizierung_t
         struct
         {
             BIS_text_t name;
+            BIS_Feld(SYN_knoten_t*) typ_argumente;
         } bezeichner;
 
         struct
@@ -514,6 +593,18 @@ struct SYN_spezifizierung_t
             SYN_knoten_t* rückgabe;
             BIS_Feld(SYN_rückgabe_eintrag_t*) rückgaben;
         } routine;
+
+        struct
+        {
+            SYN_knoten_t* vertrag_spez;
+        } dyn;
+
+        struct
+        {
+            SYN_knoten_t* basis_spez;
+            SYN_knoten_t* vertrag_spez;
+            BIS_text_t name;
+        } assoziiert;
     };
 };
 
@@ -523,6 +614,8 @@ struct SYN_deklaration_t
     SYN_knoten_t* spezifizierung;
     SYN_knoten_t* initialisierung;
     SEM_symbol_t* symbol;
+    BIS_Feld(SYN_generik_param_t*) generik_parameter;
+    BIS_Feld(SYN_wobei_schranke_t*) wobei_schranken;
 
     union {
         struct
@@ -544,6 +637,25 @@ struct SYN_deklaration_t
         {
             SYN_knoten_t* ausdruck;
         } variante;
+
+        struct
+        {
+            SYN_knoten_t* ausdruck;
+        } vertrag;
+
+        struct
+        {
+            SYN_knoten_t* ziel;
+        } typ_alias;
+
+        struct
+        {
+            SYN_knoten_t* vertrag_spez;
+            SYN_knoten_t* ziel_spez;
+            BIS_Feld(SYN_knoten_t*) methoden;
+            BIS_Feld(SYN_knoten_t*) assoziierte_typen;
+            BIS_Feld(SYN_knoten_t*) assoziierte_konstanten;
+        } impl;
     };
 };
 
@@ -682,6 +794,9 @@ SYN_variante_eintrag_t* syn_variante_eintrag(BIS_speicher_t* speicher, SPF_spann
 SYN_rückgabe_eintrag_t* syn_rückgabe_eintrag(BIS_speicher_t* speicher, SPF_spanne_t spanne, BIS_text_t name, SYN_knoten_t* spezifizierung);
 SYN_ergo_eintrag_t* syn_ergo_eintrag(BIS_speicher_t* speicher, SPF_spanne_t spanne, BIS_text_t name, w32 ist_benamt, SYN_knoten_t* ausdruck);
 SYN_bindung_ziel_t* syn_bindung_ziel(BIS_speicher_t* speicher, SPF_spanne_t spanne, BIS_text_t name, w32 ist_platzhalter, SYN_knoten_t* spezifizierung);
+SYN_generik_param_t* syn_generik_param(BIS_speicher_t* speicher, SPF_spanne_t spanne, BIS_text_t name, w32 ist_konst, SYN_knoten_t* konst_typ, BIS_Feld(SYN_knoten_t*) schranken, SYN_knoten_t* standard_typ);
+SYN_wobei_schranke_t* syn_wobei_schranke(BIS_speicher_t* speicher, SPF_spanne_t spanne, SYN_knoten_t* ziel_spez, BIS_Feld(SYN_knoten_t*) schranken);
+SYN_vertrag_typ_t* syn_vertrag_typ(BIS_speicher_t* speicher, SPF_spanne_t spanne, BIS_text_t name, BIS_Feld(SYN_knoten_t*) schranken);
 SYN_marke_t* syn_marke(BIS_speicher_t* speicher, SPF_spanne_t spanne, BIS_text_t wert);
 SYN_knoten_t* syn_knoten(BIS_speicher_t* speicher, g32 art, g32 kategorie, SPF_spanne_t spanne);
 
@@ -708,12 +823,18 @@ SYN_knoten_t* syn_ausdruck_variante_kurz(BIS_speicher_t* speicher, SPF_spanne_t 
 SYN_knoten_t* syn_ausdruck_variante_konstrukt(BIS_speicher_t* speicher, SPF_spanne_t spanne, SYN_knoten_t* basis, SYN_knoten_t* kompositum);
 SYN_knoten_t* syn_ausdruck_weiche(BIS_speicher_t* speicher, SPF_spanne_t spanne, SYN_knoten_t* ausdruck, BIS_Feld(SYN_muster_t*) muster);
 SYN_knoten_t* syn_ausdruck_oder_ergo(BIS_speicher_t* speicher, SPF_spanne_t spanne, SYN_knoten_t* ausdruck);
+SYN_knoten_t* syn_ausdruck_vertrag(BIS_speicher_t* speicher, SPF_spanne_t spanne, BIS_Feld(SYN_knoten_t*) super_verträge, BIS_Feld(SYN_knoten_t*) methoden, BIS_Feld(SYN_vertrag_typ_t*) assoziierte_typen, BIS_Feld(SYN_knoten_t*) assoziierte_konstanten);
+SYN_knoten_t* syn_ausdruck_typ_alias(BIS_speicher_t* speicher, SPF_spanne_t spanne, SYN_knoten_t* ziel);
+SYN_knoten_t* syn_ausdruck_generik_instanz(BIS_speicher_t* speicher, SPF_spanne_t spanne, SYN_knoten_t* basis, BIS_Feld(SYN_knoten_t*) typ_argumente);
+SYN_knoten_t* syn_ausdruck_typ_als(BIS_speicher_t* speicher, SPF_spanne_t spanne, SYN_knoten_t* typ_spez, SYN_knoten_t* vertrag_spez);
 
 SYN_knoten_t* syn_spezifizierung(BIS_speicher_t* speicher, g32 art, SPF_spanne_t spanne);
 SYN_knoten_t* syn_spezifizierung_bezeichner(BIS_speicher_t* speicher, SPF_spanne_t spanne, BIS_text_t name);
 SYN_knoten_t* syn_spezifizierung_feld(BIS_speicher_t* speicher, SPF_spanne_t spanne, SYN_knoten_t* basis, SYN_knoten_t* index);
 SYN_knoten_t* syn_spezifizierung_zeiger(BIS_speicher_t* speicher, SPF_spanne_t spanne, SYN_knoten_t* basis);
 SYN_knoten_t* syn_spezifizierung_routine(BIS_speicher_t* speicher, SPF_spanne_t spanne, BIS_Feld(SYN_knoten_t*) parameter, SYN_knoten_t* rückgabe);
+SYN_knoten_t* syn_spezifizierung_dyn(BIS_speicher_t* speicher, SPF_spanne_t spanne, SYN_knoten_t* vertrag_spez);
+SYN_knoten_t* syn_spezifizierung_assoziiert(BIS_speicher_t* speicher, SPF_spanne_t spanne, SYN_knoten_t* basis_spez, SYN_knoten_t* vertrag_spez, BIS_text_t name);
 SYN_knoten_t* syn_spezifizierung_ungültig(BIS_speicher_t* speicher, SPF_spanne_t spanne);
 
 SYN_knoten_t* syn_deklaration(BIS_speicher_t* speicher, g32 art, SPF_spanne_t spanne, BIS_Feld(Syn_Ausdruck) namen, SYN_knoten_t* spezifizierung, SYN_knoten_t* initialisierung);
@@ -723,6 +844,11 @@ SYN_knoten_t* syn_deklaration_routine(BIS_speicher_t* speicher, SPF_spanne_t spa
 SYN_knoten_t* syn_deklaration_schablone(BIS_speicher_t* speicher, SPF_spanne_t spanne, BIS_Feld(BIS_text_t) namen, BIS_Feld(SYN_knoten_t*) eigenschaften);
 SYN_knoten_t* syn_deklaration_import(BIS_speicher_t* speicher, SPF_spanne_t spanne, BIS_Feld(BIS_text_t) namen, SYN_knoten_t* ausdruck);
 SYN_knoten_t* syn_deklaration_variante(BIS_speicher_t* speicher, SPF_spanne_t spanne, BIS_Feld(BIS_text_t) namen, SYN_knoten_t* ausdruck);
+SYN_knoten_t* syn_deklaration_vertrag(BIS_speicher_t* speicher, SPF_spanne_t spanne, BIS_Feld(BIS_text_t) namen, SYN_knoten_t* ausdruck);
+SYN_knoten_t* syn_deklaration_typ_alias(BIS_speicher_t* speicher, SPF_spanne_t spanne, BIS_Feld(BIS_text_t) namen, SYN_knoten_t* ziel);
+SYN_knoten_t* syn_deklaration_impl(BIS_speicher_t* speicher, SPF_spanne_t spanne, SYN_knoten_t* vertrag_spez, SYN_knoten_t* ziel_spez, BIS_Feld(SYN_knoten_t*) methoden, BIS_Feld(SYN_knoten_t*) assoziierte_typen, BIS_Feld(SYN_knoten_t*) assoziierte_konstanten);
+
+SYN_knoten_t* syn_knoten_klonen(BIS_speicher_t* speicher, SYN_knoten_t* knoten);
 
 SYN_knoten_t* syn_anweisung(BIS_speicher_t* speicher, g32 art, SPF_spanne_t spanne);
 SYN_knoten_t* syn_anweisung_ungültig(BIS_speicher_t* speicher, SPF_spanne_t spanne);

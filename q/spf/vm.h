@@ -39,6 +39,12 @@ struct SPF_vm_routine_t
     g32 arg_pool_start;
 };
 
+typedef struct SPF_vm_vtable_init_t
+{
+    n64 versatz;
+    g64 routine_id;
+} SPF_vm_vtable_init_t;
+
 struct SPF_vm_programm_t
 {
     BIS_SegmentFeld(SPF_vm_befehl_t) befehle;
@@ -46,6 +52,8 @@ struct SPF_vm_programm_t
     BIS_tabelle_t* routinen_nach_name;
     BIS_SegmentFeld(g32) aufruf_argumente;
     BIS_SegmentFeld(n64) global_versätze;
+    BIS_SegmentFeld(n64) vtable_versätze;
+    BIS_SegmentFeld(SPF_vm_vtable_init_t) vtable_einträge;
     BIS_SegmentFeld(BIS_text_t) texte;
     n64 globale_bytes;
     g32 haupt_routine_id;

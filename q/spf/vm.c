@@ -287,6 +287,8 @@ spf_vm_programm_init(BIS_speicher_t* speicher, SPF_vm_programm_t* programm)
     bis_tabelle_init(speicher, programm->routinen_nach_name, 32);
     bis_sf_init(&programm->aufruf_argumente);
     bis_sf_init(&programm->global_versätze);
+    bis_sf_init(&programm->vtable_versätze);
+    bis_sf_init(&programm->vtable_einträge);
     bis_sf_init(&programm->texte);
     programm->globale_bytes = 16; // Adresse 0 bleibt als Nullzeiger reserviert
     programm->haupt_routine_id = SPF_IR_ROUTINE_UNGÜLTIG;
@@ -328,6 +330,25 @@ spf_vm_übersetzen(BIS_speicher_t* speicher, SPF_ir_modul_t* modul, SPF_diagnost
         versatz = vm_ausrichten(versatz, ausr);
         bis_sf_hinzufügen(speicher, &prog->global_versätze, versatz);
         versatz += g->byte_größe > 0 ? (n64)g->byte_größe : 8;
+    }
+    // 2b. VTables im linearen Speicher anordnen (je 8 Byte pro Methoden-Slot)
+    n64 vt_anz = bis_sf_anzahl(&modul->vtables);
+    for (n64 vi = 0; vi < vt_anz; ++vi)
+    {
+        SPF_ir_vtable_t* vt = bis_sf_element(&modul->vtables, vi);
+        versatz = vm_ausrichten(versatz, 8);
+        bis_sf_hinzufügen(speicher, &prog->vtable_versätze, versatz);
+        n64 m_anz = bis_sf_anzahl(&vt->methoden_ids);
+        for (n64 mi = 0; mi < m_anz; ++mi)
+        {
+            SPF_vm_vtable_init_t ve = {
+                .versatz = versatz,
+                .routine_id = (g64)bis_sf_wert(&vt->methoden_ids, mi),
+            };
+            bis_sf_hinzufügen(speicher, &prog->vtable_einträge, ve);
+            versatz += 8;
+        }
+        if (m_anz == 0) versatz += 8;
     }
     prog->globale_bytes = vm_ausrichten(versatz, 16);
 
@@ -768,6 +789,18 @@ vm_routine_ausführen_intern(
                 regs[bef->ziel].n = bis_sf_wert(&prog->global_versätze, (n64)bef->imm_ganz);
             } break;
 
+            case SPF_IR_OP_VTABLE_ADRESSE:
+            {
+                if (bef->imm_ganz < 0 || (n64)bef->imm_ganz >= bis_sf_anzahl(&prog->vtable_versätze))
+                {
+                    erg.erfolgreich = false;
+                    erg.schritte_ausgeführt = *schritte_zgr;
+                    erg.fehler_text = bis_text("VM: Ungültige VTable-ID");
+                    return erg;
+                }
+                regs[bef->ziel].n = bis_sf_wert(&prog->vtable_versätze, (n64)bef->imm_ganz);
+            } break;
+
             case SPF_IR_OP_ADRESSE_VERSATZ:
                 regs[bef->ziel].n = regs[bef->a].n + (n64)bef->imm_ganz;
                 break;
@@ -854,8 +887,18 @@ vm_routine_ausführen_intern(
             } break;
 
             case SPF_IR_OP_AUFRUF:
+            case SPF_IR_OP_AUFRUF_INDIREKT:
             {
-                g32 ziel_id = (g32)bef->imm_ganz;
+                g32 ziel_id = (bef->op == SPF_IR_OP_AUFRUF_INDIREKT)
+                    ? (g32)regs[bef->a].g
+                    : (g32)bef->imm_ganz;
+                if (ziel_id < 0 || (n64)ziel_id >= bis_sf_anzahl(&prog->routinen))
+                {
+                    erg.erfolgreich = false;
+                    erg.schritte_ausgeführt = *schritte_zgr;
+                    erg.fehler_text = bis_text("VM: Ungültige Routine-ID bei Aufruf");
+                    return erg;
+                }
                 if (tiefe + 1 >= SPF_VM_MAX_AUFRUF_TIEFE)
                 {
                     erg.erfolgreich = false;
@@ -1021,6 +1064,16 @@ spf_vm_ausführen(
 
     n8* mem = (n8*)speicher->Anfordern(speicher, (g64)mem_größe);
     memset(mem, 0, (size_t)mem_größe);
+
+    // VTable-Eintraege in den linearen Speicher schreiben
+    for (n64 vi = 0; vi < bis_sf_anzahl(&prog->vtable_einträge); ++vi)
+    {
+        SPF_vm_vtable_init_t* ve = bis_sf_element(&prog->vtable_einträge, vi);
+        if (ve->versatz + 8 <= mem_größe)
+        {
+            memcpy(mem + ve->versatz, &ve->routine_id, sizeof(g64));
+        }
+    }
 
     SPF_vm_wert_t* reg_stapel = (SPF_vm_wert_t*)speicher->Anfordern(
         speicher, (g64)SPF_VM_REGISTER_STAPEL_GRÖSSE * (g64)sizeof(SPF_vm_wert_t));

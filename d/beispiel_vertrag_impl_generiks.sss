@@ -1,0 +1,178 @@
+## Beispielprogramm: vertrag, impl, Ego/ego, *dyn Dispatch, Generics [T], Const-Generics & typ-Aliase
+
+Ganz || typ = g32.
+
+Gleich || vertrag
+{
+    IstGleich || (*ego; andere | *Ego) -> bool.
+}
+
+Ordnung || vertrag | Gleich
+{
+    Vergleiche || (*ego; andere | *Ego) -> g32.
+
+    IstKleiner || (*ego; andere | *Ego) -> bool
+    {
+        ergo ego/Vergleiche(andere) < 0.
+    }
+}
+
+Addierbar || vertrag
+{
+    Addiere || (*ego; andere | *Ego) -> Ego.
+}
+
+Bewertbar || vertrag
+{
+    Punkte || (*ego) -> g32.
+    Skalieren || (*ego; faktor | g32) -> g32.
+}
+
+Vektor || schablone
+{
+    x | Ganz.
+    y | Ganz.
+}
+
+Kreis || schablone
+{
+    r | Ganz.
+}
+
+impl Vektor
+{
+    Neu || (x | g32; y | g32) -> Ego
+    {
+        ergo { /x = x; /y = y }.
+    }
+
+    Länge2 || (*ego) -> g32
+    {
+        ergo ego/x * ego/x + ego/y * ego/y.
+    }
+}
+
+impl Gleich für Vektor
+{
+    IstGleich || (*ego; andere | *Ego) -> bool
+    {
+        ergo ego/x == andere/x ∧ ego/y == andere/y.
+    }
+}
+
+impl Ordnung für Vektor
+{
+    Vergleiche || (*ego; andere | *Ego) -> g32
+    {
+        ergo ego/Länge2() - andere/Länge2().
+    }
+}
+
+impl Addierbar für Vektor
+{
+    Addiere || (*ego; andere | *Ego) -> Ego
+    {
+        ergo { /x = ego/x + andere/x; /y = ego/y + andere/y }.
+    }
+}
+
+impl Bewertbar für Vektor
+{
+    Punkte || (*ego) -> g32 { ergo ego/x + ego/y. }
+    Skalieren || (*ego; faktor | g32) -> g32 { ergo (ego/x + ego/y) * faktor. }
+}
+
+impl Bewertbar für Kreis
+{
+    Punkte || (*ego) -> g32 { ergo ego/r * ego/r. }
+    Skalieren || (*ego; faktor | g32) -> g32 { ergo ego/r * faktor. }
+}
+
+## Generische Variante & generisches impl
+Option[T] || variante
+{
+    Nichts.
+    Etwas | T.
+}
+
+impl[T] Option[T]
+{
+    WertOder || (*ego; standard | T) -> T
+    {
+        ergo weiche *ego
+        {
+            /Etwas(v) => v.
+            /Nichts => standard.
+        }.
+    }
+}
+
+## Generische Schablone mit Const-Generic
+Feld[T; N | n64] || schablone
+{
+    daten | [N]T.
+}
+
+impl[T; N | n64] Feld[T; N]
+{
+    Größe || (*ego) -> n64 { ergo N. }
+}
+
+## Generische Routine mit Typ-Inferenz & Vertragsschranke
+Tausche || [T](a | *T; b | *T)
+{
+    tmp |= *a.
+    *a = *b.
+    *b = tmp.
+}
+
+IstKleinerGenerisch || [T | Gleich ∧ Ordnung](a | *T; b | *T) -> bool
+{
+    ergo a/IstKleiner(b).
+}
+
+## Dynamischer Dispatch ueber *dyn Bewertbar (Fat Pointer)
+GesamtBewertung || (a | *dyn Bewertbar; b | *dyn Bewertbar) -> g32
+{
+    ergo a/Punkte() + b/Skalieren(2).
+}
+
+Ausführen || (parameter | []text) -> g32
+{
+    #ausgabe »=== vertrag, impl, *dyn & Generics Beispiel ===«
+
+    v1 |= Vektor/Neu(3; 4).
+    v2 |= Vektor/Neu(1; 2).
+    v3 |= v1 + v2.
+    #ausgabe v1/Länge2()
+    #ausgabe v3/x
+    #ausgabe v3/y
+
+    #ausgabe v2 < v1
+    #ausgabe IstKleinerGenerisch(&v2; &v1)
+
+    ## Dynamischer Dispatch ueber Fat Pointer (*dyn Bewertbar)
+    k | Kreis = { /r = 5 }.
+    d | *dyn Bewertbar = &v1.
+    #ausgabe GesamtBewertung(d; &k)
+
+    ## Generische Variante Option[g32]
+    o1 | Option[g32] = Option[g32]/Etwas(42).
+    o2 | Option[g32] = Option[g32]/Nichts.
+    #ausgabe o1/WertOder(0)
+    #ausgabe o2/WertOder(99)
+
+    ## Generische Routine Tausche (Inferenz)
+    a | g32 = 10.
+    b | g32 = 20.
+    Tausche(&a; &b).
+    #ausgabe a
+    #ausgabe b
+
+    ## Const-Generic Feld[g32; 3]
+    f | Feld[g32; 3] = { /daten = { 7; 8; 9 } }.
+    #ausgabe f/Größe()
+    #ausgabe f/daten[2]
+
+    ergo 0.
+}

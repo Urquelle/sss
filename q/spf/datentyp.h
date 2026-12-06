@@ -15,6 +15,8 @@ typedef enum SEM_datentyp_merkmale_e SEM_datentyp_merkmale_e;
 typedef struct SEM_datentyp_t SEM_datentyp_t;
 typedef struct SEM_datentyp_schablone_eigenschaft_t SEM_datentyp_schablone_eigenschaft_t;
 typedef struct SEM_datentyp_variante_eintrag_t SEM_datentyp_variante_eintrag_t;
+typedef struct SEM_datentyp_vertrag_methode_t SEM_datentyp_vertrag_methode_t;
+typedef struct SEM_datentyp_vertrag_typ_t SEM_datentyp_vertrag_typ_t;
 
 struct SEM_t;
 
@@ -41,7 +43,10 @@ enum SEM_datentyp_status_e
     X(SPF_DATENTYP_ART_AUFZÄHLUNG, 8, "Aufzählung")                            \
     X(SPF_DATENTYP_ART_FELD, 9, "Feld")                                        \
     X(SPF_DATENTYP_ART_EINHEIT, 10, "Einheit")                                 \
-    X(SPF_DATENTYP_ART_VARIANTE, 11, "Variante")
+    X(SPF_DATENTYP_ART_VARIANTE, 11, "Variante")                               \
+    X(SPF_DATENTYP_ART_VERTRAG, 12, "Vertrag")                                 \
+    X(SPF_DATENTYP_ART_DYN, 13, "Dyn")                                         \
+    X(SPF_DATENTYP_ART_GENERIK_PARAM, 14, "GenerikParam")
 enum SEM_datentyp_art_e
 {
 #define X(N, W, ...) N = W,
@@ -82,6 +87,11 @@ struct SEM_datentyp_t
     g64 größe;
     g64 ausrichtung;
     w32 ist_abgeschlossen;
+    w32 ist_generisch_vorlage;
+    SEM_datentyp_t* generik_vorlage;
+    BIS_text_t monomorph_name;
+    BIS_Feld(SEM_datentyp_t*) generik_typ_args;
+    BIS_Feld(g64) generik_konst_args;
 
     union
     {
@@ -118,7 +128,45 @@ struct SEM_datentyp_t
             g64 payload_versatz;
             BIS_Feld(SEM_datentyp_variante_eintrag_t*) einträge;
         } variante;
+
+        struct
+        {
+            BIS_Feld(SEM_datentyp_t*) super_verträge;
+            BIS_Feld(SEM_datentyp_vertrag_methode_t*) methoden;
+            BIS_Feld(SEM_datentyp_vertrag_typ_t*) assoziierte_typen;
+            BIS_Feld(SYN_knoten_t*) assoziierte_konstanten;
+            w32 ist_objektsicher;
+            BIS_text_t objektsicher_grund;
+        } vertrag;
+
+        struct
+        {
+            SEM_datentyp_t* vertrag;
+        } dyn;
+
+        struct
+        {
+            BIS_text_t name;
+            g32 index;
+            BIS_Feld(SEM_datentyp_t*) schranken;
+        } generik_param;
     };
+};
+
+struct SEM_datentyp_vertrag_methode_t
+{
+    BIS_text_t name;
+    SYN_knoten_t* deklaration;
+    w32 hat_standard_rumpf;
+    w32 ist_methode;
+    w32 ego_ist_zeiger;
+    g32 vtable_index;
+};
+
+struct SEM_datentyp_vertrag_typ_t
+{
+    BIS_text_t name;
+    BIS_Feld(SEM_datentyp_t*) schranken;
 };
 
 struct SEM_datentyp_schablone_eigenschaft_t
@@ -147,7 +195,11 @@ SEM_datentyp_t* sem_datentyp_variante(BIS_speicher_t* speicher, SEM_datentyp_t* 
 SEM_datentyp_t* sem_datentyp_feld(BIS_speicher_t* speicher, SEM_datentyp_t* basis, SEM_datentyp_t* index);
 SEM_datentyp_t* sem_datentyp_zeiger(BIS_speicher_t* speicher, SEM_datentyp_t* basis);
 SEM_datentyp_t* sem_datentyp_schablone(BIS_speicher_t* speicher, SYN_knoten_t* deklaration);
+SEM_datentyp_t* sem_datentyp_vertrag(BIS_speicher_t* speicher, SYN_knoten_t* deklaration);
+SEM_datentyp_t* sem_datentyp_dyn(BIS_speicher_t* speicher, SEM_datentyp_t* vertrag);
+SEM_datentyp_t* sem_datentyp_generik_param(BIS_speicher_t* speicher, BIS_text_t name, g32 index);
 SEM_datentyp_t* sem_datentyp_ungültig(BIS_speicher_t* speicher, SYN_spezifizierung_t* spezifizierung);
+w32 sem_datentyp_ist_dyn_zeiger(SEM_datentyp_t* datentyp);
 
 g64 sem_datentyp_ausrichten(g64 wert, g64 ausrichtung);
 w32 sem_datentyp_ist_arithmetisch(SEM_datentyp_t* datentyp);

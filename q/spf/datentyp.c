@@ -25,6 +25,7 @@ sem_datentyp(BIS_speicher_t* speicher, g32 art, g64 größe, w32 ist_abgeschloss
         return NULL;
     }
 
+    memset(erg, 0, sizeof(SEM_datentyp_t));
     erg->art = art;
     erg->status = ist_abgeschlossen ? SPF_DATENTYP_STATUS_BEHANDELT : SPF_DATENTYP_STATUS_UNBEHANDELT;
     erg->größe = größe;
@@ -58,7 +59,8 @@ sem_datentyp_feld(BIS_speicher_t* speicher, SEM_datentyp_t* basis, SEM_datentyp_
 SEM_datentyp_t*
 sem_datentyp_zeiger(BIS_speicher_t* speicher, SEM_datentyp_t* basis)
 {
-    SEM_datentyp_t* erg = sem_datentyp(speicher, SPF_DATENTYP_ART_ZEIGER, 8, false, SPF_DATENTYP_MERKMAL_0);
+    g64 z_größe = (basis != NULL && basis->art == SPF_DATENTYP_ART_DYN) ? 16 : 8;
+    SEM_datentyp_t* erg = sem_datentyp(speicher, SPF_DATENTYP_ART_ZEIGER, z_größe, false, SPF_DATENTYP_MERKMAL_0);
     if (erg == NULL)
     {
         return NULL;
@@ -67,6 +69,15 @@ sem_datentyp_zeiger(BIS_speicher_t* speicher, SEM_datentyp_t* basis)
     erg->ausrichtung = 8;
     erg->zeiger.basis = basis;
     return erg;
+}
+
+w32
+sem_datentyp_ist_dyn_zeiger(SEM_datentyp_t* datentyp)
+{
+    return datentyp != NULL &&
+           datentyp->art == SPF_DATENTYP_ART_ZEIGER &&
+           datentyp->zeiger.basis != NULL &&
+           datentyp->zeiger.basis->art == SPF_DATENTYP_ART_DYN;
 }
 
 SEM_datentyp_t*
@@ -124,6 +135,51 @@ sem_datentyp_variante(BIS_speicher_t* speicher, SEM_datentyp_t* tag_typ, SYN_kno
     erg->variante.payload_versatz = 0;
     erg->variante.einträge = bis_feld_zgr(speicher, sizeof(SEM_datentyp_variante_eintrag_t));
 
+    return erg;
+}
+
+SEM_datentyp_t*
+sem_datentyp_vertrag(BIS_speicher_t* speicher, SYN_knoten_t* deklaration)
+{
+    SEM_datentyp_t* erg = sem_datentyp(speicher, SPF_DATENTYP_ART_VERTRAG, 0, false, SPF_DATENTYP_MERKMAL_0);
+    if (erg == NULL)
+    {
+        return NULL;
+    }
+
+    erg->deklaration = deklaration;
+    erg->vertrag.super_verträge = bis_feld_zgr(speicher, sizeof(SEM_datentyp_t*));
+    erg->vertrag.methoden = bis_feld_zgr(speicher, sizeof(SEM_datentyp_vertrag_methode_t));
+    erg->vertrag.assoziierte_typen = bis_feld_zgr(speicher, sizeof(SEM_datentyp_vertrag_typ_t));
+    erg->vertrag.assoziierte_konstanten = bis_feld_zgr(speicher, sizeof(SYN_knoten_t));
+    erg->vertrag.ist_objektsicher = true;
+    return erg;
+}
+
+SEM_datentyp_t*
+sem_datentyp_dyn(BIS_speicher_t* speicher, SEM_datentyp_t* vertrag)
+{
+    SEM_datentyp_t* erg = sem_datentyp(speicher, SPF_DATENTYP_ART_DYN, 0, true, SPF_DATENTYP_MERKMAL_0);
+    if (erg == NULL)
+    {
+        return NULL;
+    }
+    erg->dyn.vertrag = vertrag;
+    return erg;
+}
+
+SEM_datentyp_t*
+sem_datentyp_generik_param(BIS_speicher_t* speicher, BIS_text_t name, g32 index)
+{
+    SEM_datentyp_t* erg = sem_datentyp(speicher, SPF_DATENTYP_ART_GENERIK_PARAM, 8, true, SPF_DATENTYP_MERKMAL_0);
+    if (erg == NULL)
+    {
+        return NULL;
+    }
+    erg->ausrichtung = 8;
+    erg->generik_param.name = name;
+    erg->generik_param.index = index;
+    erg->generik_param.schranken = bis_feld_zgr(speicher, sizeof(SEM_datentyp_t*));
     return erg;
 }
 
@@ -519,6 +575,32 @@ sem_datentypen_kompatibel(SEM_datentyp_t* ziel, SEM_datentyp_t* quelle, w32 impl
                 return SPF_DATENTYP_KOMPATIBILITÄT_KOMPATIBEL;
             }
 
+            return SPF_DATENTYP_KOMPATIBILITÄT_INKOMPATIBEL;
+        }
+
+        case SPF_DATENTYP_ART_DYN:
+        {
+            if (quelle->art == SPF_DATENTYP_ART_DYN && ziel->dyn.vertrag == quelle->dyn.vertrag)
+            {
+                return SPF_DATENTYP_KOMPATIBILITÄT_KOMPATIBEL;
+            }
+            return SPF_DATENTYP_KOMPATIBILITÄT_INKOMPATIBEL;
+        }
+
+        case SPF_DATENTYP_ART_VERTRAG:
+        {
+            return (quelle->art == SPF_DATENTYP_ART_VERTRAG && ziel == quelle)
+                ? SPF_DATENTYP_KOMPATIBILITÄT_KOMPATIBEL
+                : SPF_DATENTYP_KOMPATIBILITÄT_INKOMPATIBEL;
+        }
+
+        case SPF_DATENTYP_ART_GENERIK_PARAM:
+        {
+            if (quelle->art == SPF_DATENTYP_ART_GENERIK_PARAM &&
+                bis_text_ist_gleich(ziel->generik_param.name, quelle->generik_param.name))
+            {
+                return SPF_DATENTYP_KOMPATIBILITÄT_KOMPATIBEL;
+            }
             return SPF_DATENTYP_KOMPATIBILITÄT_INKOMPATIBEL;
         }
 

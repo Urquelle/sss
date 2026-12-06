@@ -132,6 +132,51 @@ Rechne || (a | g32; b | g32) -> (ergebnis | g32; fehler | FehlerOpt)
 }
 ```
 
+## Verträge (`vertrag`), Trennung per `impl`, `*dyn` & Generics (`[T]`)
+SSS trennt Datenstruktur-Definitionen (`schablone`, `variante`) von Verhalten (`impl`) und vereint statische Monomorphisierung (`[T]`, Const-Generics `[T; N | n64]`, `wobei`, `typ`-Aliase) mit explizitem dynamischem Dispatch über Fat-Pointer (`*dyn Vertrag`):
+
+```sss
+Ganz || typ = g32.
+
+Gleich || vertrag
+{
+    IstGleich || (*ego; andere | *Ego) -> bool.
+}
+
+Ordnung || vertrag | Gleich
+{
+    Vergleiche || (*ego; andere | *Ego) -> g32.
+    IstKleiner || (*ego; andere | *Ego) -> bool { ergo ego/Vergleiche(andere) < 0. }
+}
+
+Bewertbar || vertrag
+{
+    Punkte || (*ego) -> g32.
+}
+
+Option[T] || variante
+{
+    Nichts.
+    Etwas | T.
+}
+
+impl[T] Option[T]
+{
+    WertOder || (*ego; standard | T) -> T
+    {
+        ergo weiche *ego { /Etwas(v) => v. /Nichts => standard. }.
+    }
+}
+
+Tausche || [T](a | *T; b | *T)
+{
+    tmp |= *a. *a = *b. *b = tmp.
+}
+
+## Dynamischer Dispatch über 16-Byte Fat-Pointer (*dyn Bewertbar)
+Zeige || (b | *dyn Bewertbar) -> g32 { ergo b/Punkte(). }
+```
+
 ## Operatoren
 ```sss
 ## arithmetik
@@ -192,7 +237,7 @@ e\sss.exe --repl                    rem Interaktives REPL (:hilfe, :leeren, :ir,
 Die Pipeline umfasst:
 1. **Frontend & Semantik:** UTF-8-Lexer mit String-Interning, `..=` und `@name`-Bezeichner-Escape (`q/spf/lexer.c`), Pratt-Parser mit Fehler-Recovery (`q/spf/syntax.c`), Modulsystem mit Cache & Zyklenprüfung (`q/spf/modul.c`), Typsystem mit Layout-/Alignment-Engine für `schablone` & `variante` sowie erschöpfendem Pattern Matching (`q/spf/semantik.c`, `q/spf/datentyp.c`).
 2. **Erstellungszeit-Ausführung (`#!`):** `q/spf/comptime.c` wertet `#!`-Ausdrücke mit Fuel-Limit direkt auf der Bytecode-VM aus und faltet Ergebnisse als Konstanten in den ASB.
-3. **Typisierte SSA-IR & Senker:** `q/spf/ir.c` + `q/spf/senker.c` senken alle Sprachkonstrukte (inkl. Short-Circuit-`∧`/`∨`, `weiche`, Mehrfach-Rückgaben mit `ergebnis`/`oder_ergo`, `final`/Defer, Schablonen-Offsets, Arrays, Zeiger `&`/`*`, Modul-Aufrufe) in Basisblöcke mit CFG und strengem IR-Verifier (`spf_ir_modul_prüfen`).
-4. **Auswechselbares Backend (`q/spf/backend.h`) & Register-Bytecode-VM (`q/spf/vm.c`):** Die Bytecode-VM führt Register-Bytecode mit echtem Call-Stack (Rekursion), direkter Register-Übergabe für Mehrfach-Rückgaben, linearem Speicher mit Bounds-Checks, Div0-Schutz und Fuel-Limit aus — und treibt sowohl Programme als auch `#!` und das REPL (`q/spf/repl.c`) an.
+3. **Typisierte SSA-IR & Senker:** `q/spf/ir.c` + `q/spf/senker.c` senken alle Sprachkonstrukte (inkl. Short-Circuit-`∧`/`∨`, `weiche`, Mehrfach-Rückgaben mit `ergebnis`/`oder_ergo`, `impl`/Monomorphisierung, VTables + indirekte `*dyn`-Aufrufe, `final`/Defer, Schablonen-Offsets, Arrays, Zeiger `&`/`*`, Modul-Aufrufe) in Basisblöcke mit CFG und strengem IR-Verifier (`spf_ir_modul_prüfen`).
+4. **Auswechselbares Backend (`q/spf/backend.h`) & Register-Bytecode-VM (`q/spf/vm.c`):** Die Bytecode-VM führt Register-Bytecode mit echtem Call-Stack (Rekursion), direkter Register-Übergabe für Mehrfach-Rückgaben, VTable-Dispatch (`aufruf.indirekt`), linearem Speicher mit Bounds-Checks, Div0-Schutz und Fuel-Limit aus — und treibt sowohl Programme als auch `#!` und das REPL (`q/spf/repl.c`) an.
 
 

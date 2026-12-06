@@ -61,8 +61,14 @@ Strukturtyp mit benannten Feldern. Entspricht `struct` in C oder Rust.
 _Avoid_: struct, template, Klasse
 
 **Variante**:
-Einheitlicher Summentyp (Enum & Tagged Union) mit optionalem Tag-Typ (`variante(n8)`), Einheits-, Einzel-, Tupel- und benamten Felder-Varianten sowie expliziten Ganzzahl-Diskriminanten. Löst das frühere `option` ab, damit `Option` als Standardtyp frei bleibt.
+Einheitlicher Summentyp (Enum & Tagged Union) mit optionalem Tag-Typ (`variante(n8)`), Einheits-, Einzel-, Tupel- und benamten Felder-Varianten sowie expliziten Ganzzahl-Diskriminanten. Löst das frühere `option` ab, damit `Option[T]` als Standardtyp frei bleibt.
 _Avoid_: option, enum, union, Tagged Union
+
+**Vertrag (`vertrag`) & `impl`**:
+Nominale Schnittstellen (`vertrag` statt `merkmal`) mit Pflicht-/Default-Methoden, assoziierten Typen (`Element | typ.`), assoziierten Konstanten, Super-Verträgen (`|`, `∧`), Objektsicherheitsprüfung für Fat-Pointer-Dispatch (`*dyn Vertrag`) sowie getrennten `impl`-Blöcken (`impl Typ`, `impl Vertrag für Typ`, `Ego`/`ego`, UFCS `(Typ als Vertrag)/...`).
+
+**Generics (`[T]`) & Typ-Aliase (`typ`)**:
+Kontextfreie generische Typen (`Option[T]`, `Feld[T; N | n64]`), generische Routinen (`Tausche || [T](...)`) mit Typ-Inferenz, Standard-Typparametern, `wobei`-Schranken, Definition-Site-Prüfung, Monomorphisierung sowie konkrete und generische Typ-Aliase (`Ganz || typ = g32.`).
 
 **Kompositum**:
 Anonymes Strukturliteral mit `/` als Feldzugriff, z.B. `{ /x = 30,5; /y = 1,2 }`.
