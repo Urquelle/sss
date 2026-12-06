@@ -14,7 +14,24 @@
 #endif
 
 #if defined(BIS_HAT_ASAN)
+#if defined(__has_include)
+#if __has_include(<sanitizer/asan_interface.h>)
 #include <sanitizer/asan_interface.h>
+#define BIS_HAT_ASAN_HEADER 1
+#endif
+#endif
+#if !defined(BIS_HAT_ASAN_HEADER)
+#if defined(_WIN32)
+#define BIS_ASAN_CDECL __cdecl
+#else
+#define BIS_ASAN_CDECL
+#endif
+void BIS_ASAN_CDECL __asan_poison_memory_region(void const volatile* adresse, size_t größe);
+void BIS_ASAN_CDECL __asan_unpoison_memory_region(void const volatile* adresse, size_t größe);
+int BIS_ASAN_CDECL __asan_address_is_poisoned(void const volatile* adresse);
+#define ASAN_POISON_MEMORY_REGION(Adr, Größe)   __asan_poison_memory_region((Adr), (Größe))
+#define ASAN_UNPOISON_MEMORY_REGION(Adr, Größe) __asan_unpoison_memory_region((Adr), (Größe))
+#endif
 #define BIS_ASAN_VERGIFTEN(Adr, Größe)    ASAN_POISON_MEMORY_REGION((Adr), (size_t)(Größe))
 #define BIS_ASAN_ENTGIFTEN(Adr, Größe)    ASAN_UNPOISON_MEMORY_REGION((Adr), (size_t)(Größe))
 #else

@@ -6,6 +6,9 @@ Das Format orientiert sich an [Keep a Changelog](https://keepachangelog.com/de/1
 
 ## [Unreleased]
 
+### Behoben
+- **ASan-Build ohne `<sanitizer/asan_interface.h>` (Nixpkgs / Tangled CI):** `q/bis/speicher.c` prüft nun per `__has_include(<sanitizer/asan_interface.h>)` und deklariert die drei ASan-Laufzeitfunktionen (`__asan_poison_memory_region`, `__asan_unpoison_memory_region`, `__asan_address_is_poisoned`) direkt als Fallback, wenn der Header fehlt.
+
 ## [0.1.0] - 2026-12-06
 
 ### Hinzugefügt
