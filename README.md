@@ -1,7 +1,7 @@
 # SSS
 
-[![CI](https://github.com/Urquelle/sssd/actions/workflows/ci.yml/badge.svg)](https://github.com/Urquelle/sssd/actions/workflows/ci.yml)
-[![Release](https://github.com/Urquelle/sssd/actions/workflows/release.yml/badge.svg)](https://github.com/Urquelle/sssd/actions/workflows/release.yml)
+[![CI](https://github.com/Urquelle/sss/actions/workflows/ci.yml/badge.svg)](https://github.com/Urquelle/sss/actions/workflows/ci.yml)
+[![Release](https://github.com/Urquelle/sss/actions/workflows/release.yml/badge.svg)](https://github.com/Urquelle/sss/actions/workflows/release.yml)
 [![Tangled Spindle CI](https://img.shields.io/badge/Tangled%20Spindle-CI%20Pipeline-5b6cf9)](https://tangled.org/@urquelle.tngl.sh/sss/pipelines)
 [![C17 / Clang](https://img.shields.io/badge/C17-Clang-00599C)](#erstellen--pr%C3%BCfen-c17-mit-clang)
 
