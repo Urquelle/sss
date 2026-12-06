@@ -6,6 +6,9 @@ Das Format orientiert sich an [Keep a Changelog](https://keepachangelog.com/de/1
 
 ## [Unreleased]
 
+### Hinzugefügt
+- **Tangled-Spindle-Release-Workflow (`.tangled/workflows/release.yml`):** Baut bei `v*`-Tags (und manuellem Start) das Linux-Release-Archiv (`sss-<tag>-linux-x64.tar.gz`) samt `SHA256SUMS.txt`, prüft Standard- und ASan/UBSan-Testsuite und hängt die Artefakte per ATProto-XRPC (`org.tangled.repo.artifact`) idempotent an das Tag auf Tangled an.
+
 ### Behoben
 - **ASan-Build ohne `<sanitizer/asan_interface.h>` (Nixpkgs / Tangled CI):** `q/bis/speicher.c` prüft nun per `__has_include(<sanitizer/asan_interface.h>)` und deklariert die drei ASan-Laufzeitfunktionen (`__asan_poison_memory_region`, `__asan_unpoison_memory_region`, `__asan_address_is_poisoned`) direkt als Fallback, wenn der Header fehlt.
 

@@ -1,0 +1,173 @@
+when:
+  - event: ["push"]
+    tag: ["v*"]
+  - event: ["manual"]
+
+engine: "nixery"
+
+clone:
+  skip: false
+  depth: 1
+  submodules: true
+  tags: true
+
+dependencies:
+  nixpkgs:
+    - clang
+    - bash
+    - coreutils
+    - gnutar
+    - gzip
+    - curl
+    - jq
+    - git
+
+steps:
+  - name: "Erstellen & Prüfen (Standard, ASan/UBSan & Release-Binary)"
+    command: |
+      set -euo pipefail
+      bash s/c.sh
+      bash s/c.sh asan
+      bash s/c.sh ohne-tests
+
+  - name: "Linux-Release-Archiv & SHA-256-Prüfsumme erzeugen"
+    command: |
+      set -euo pipefail
+      TAG="${TANGLED_REF_NAME:-}"
+      if [ -z "$TAG" ] || [ "$TAG" = "master" ] || [ "$TAG" = "main" ]; then
+        TAG="$(git describe --tags --exact-match HEAD 2>/dev/null || git rev-parse --short HEAD)"
+      fi
+
+      rm -rf dist artifacts
+      mkdir -p dist artifacts
+      cp e/sss dist/sss
+      cp README.md dist/README.md
+      cp CHANGELOG.md dist/CHANGELOG.md
+      cp -r d/std dist/std
+
+      ARCHIVE="sss-${TAG}-linux-x64.tar.gz"
+      tar -czf "artifacts/${ARCHIVE}" -C dist .
+      (
+        cd artifacts
+        sha256sum "${ARCHIVE}" > SHA256SUMS.txt
+        cat SHA256SUMS.txt
+      )
+
+  - name: "Release-Artefakte an Tag auf Tangled anhängen"
+    command: |
+      set -euo pipefail
+
+      if [ -z "${RELEASE_HANDLE:-}" ] || [ -z "${RELEASE_APP_PASSWORD:-}" ]; then
+        echo "Fehler: Die Spindle-Secrets RELEASE_HANDLE und RELEASE_APP_PASSWORD müssen unter Settings -> Pipelines -> Secrets gesetzt sein." >&2
+        exit 1
+      fi
+
+      OID="$(git rev-parse HEAD)"
+      XRPC_KNOT="https://${TANGLED_REPO_KNOT}/xrpc"
+
+      # PDS-Endpunkt des Accounts ermitteln (optional per RELEASE_PDS überschreibbar)
+      if [ -n "${RELEASE_PDS:-}" ]; then
+        PDS_URL="${RELEASE_PDS%/}"
+      else
+        if [[ "$RELEASE_HANDLE" == did:* ]]; then
+          ACTOR_DID="$RELEASE_HANDLE"
+        else
+          ACTOR_DID="$(curl -fsS -G "https://public.api.bsky.app/xrpc/com.atproto.identity.resolveHandle" \
+            --data-urlencode "handle=${RELEASE_HANDLE}" 2>/dev/null | jq -r '.did // empty' || true)"
+          if [ -z "$ACTOR_DID" ]; then
+            ACTOR_DID="$TANGLED_REPO_DID"
+          fi
+        fi
+
+        PDS_URL="$(curl -fsS "https://plc.directory/${ACTOR_DID}" \
+          | jq -r '.service[] | select(.id == "#atproto_pds") | .serviceEndpoint')"
+        PDS_URL="${PDS_URL%/}"
+      fi
+
+      if [ -z "$PDS_URL" ]; then
+        echo "Fehler: PDS-Endpunkt für ${RELEASE_HANDLE} konnte nicht ermittelt werden." >&2
+        exit 1
+      fi
+
+      echo "Verwende PDS: ${PDS_URL} (Knot: ${TANGLED_REPO_KNOT}, Repo-DID: ${TANGLED_REPO_REPO_DID})"
+
+      # Sitzung am PDS eröffnen (App-Passwort)
+      ACCESS_JWT="$(jq -n \
+        --arg id "$RELEASE_HANDLE" \
+        --arg pw "$RELEASE_APP_PASSWORD" \
+        '{identifier: $id, password: $pw}' \
+        | curl -fsS -X POST "${PDS_URL}/xrpc/com.atproto.server.createSession" \
+          -H "Content-Type: application/json" \
+          --data-binary @- \
+        | jq -r '.accessJwt')"
+
+      if [ -z "$ACCESS_JWT" ] || [ "$ACCESS_JWT" = "null" ]; then
+        echo "Fehler: Anmeldung am PDS fehlgeschlagen (RELEASE_HANDLE / RELEASE_APP_PASSWORD prüfen)." >&2
+        exit 1
+      fi
+
+      # Für jeden Schreibzugriff am Knot ein frisches Service-Auth-Token ausstellen
+      service_token() {
+        curl -fsS -G "${PDS_URL}/xrpc/com.atproto.server.getServiceAuth" \
+          -H "Authorization: Bearer ${ACCESS_JWT}" \
+          --data-urlencode "aud=${TANGLED_REPO_REPO_DID}" \
+          --data-urlencode "lxm=$1" \
+          | jq -r '.token'
+      }
+
+      # Bereits vorhandene Artefakte für diesen Commit abfragen (Idempotenz)
+      EXISTING_JSON="$(curl -fsS -G "https://api.tangled.org/xrpc/org.tangled.repo.listArtifacts" \
+        --data-urlencode "subject=${TANGLED_REPO_REPO_DID}" \
+        --data-urlencode "limit=1000" 2>/dev/null || echo '{"items":[]}')"
+
+      upload_artifact() {
+        local file="$1"
+        local mime="$2"
+        local name
+        name="$(basename "$file")"
+
+        if echo "$EXISTING_JSON" | jq -e --arg oid "$OID" --arg name "$name" \
+          '.items[]? | select(.value.subject.oid == $oid and .value.name == $name)' >/dev/null 2>&1; then
+          echo "Überspringe ${name} (bereits für Commit ${OID} vorhanden)."
+          return 0
+        fi
+
+        echo "Lade Artefakt hoch: ${name} (${mime})..."
+        local blob
+        blob="$(curl -fsS -X POST "${XRPC_KNOT}/com.atproto.repo.uploadBlob" \
+          -H "Authorization: Bearer $(service_token com.atproto.repo.uploadBlob)" \
+          -H "Content-Type: ${mime}" \
+          --data-binary "@${file}" \
+          | jq -c '.blob')"
+
+        jq -n \
+          --arg repo "$TANGLED_REPO_REPO_DID" \
+          --arg oid "$OID" \
+          --arg name "$name" \
+          --arg now "$(date -u +%Y-%m-%dT%H:%M:%SZ)" \
+          --argjson blob "$blob" \
+          '{
+            repo: $repo,
+            collection: "org.tangled.repo.artifact",
+            record: {
+              "$type": "org.tangled.repo.artifact",
+              subject: {"$type": "org.tangled.git.oid", oid: $oid},
+              name: $name,
+              createdAt: $now,
+              artifact: $blob
+            }
+          }' \
+        | curl -fsS -X POST "${XRPC_KNOT}/xrpc/com.atproto.repo.createRecord" \
+          -H "Authorization: Bearer $(service_token com.atproto.repo.createRecord)" \
+          -H "Content-Type: application/json" \
+          --data-binary @- >/dev/null
+
+        echo "Artefakt erfolgreich angehängt: ${name}"
+      }
+
+      for f in artifacts/*.tar.gz; do
+        [ -f "$f" ] && upload_artifact "$f" "application/gzip"
+      done
+      if [ -f artifacts/SHA256SUMS.txt ]; then
+        upload_artifact "artifacts/SHA256SUMS.txt" "text/plain"
+      fi

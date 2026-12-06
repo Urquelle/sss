@@ -32,6 +32,7 @@ der codestil der zu befolgen ist, ist wie folgt
   auch umlaute und deutsche zeichen wie `ß` verwendet werden, sofern der compiler diese
   unterstützt.
     `int größe = 5`
+- verwende überall (code, kommentare, dokumentation, commit-nachrichten und texte) echte deutsche umlaute (`ä`, `ö`, `ü`, `Ä`, `Ö`, `Ü`) sowie `ß` statt umschreibungen (`ae`, `oe`, `ue`)
 - einrückung ist in leerzeichen und 4 zeichen
 - die geschweifte klammer in neue eigene zeile
     ```c
@@ -85,7 +86,7 @@ nach jeder abgeschlossenen umsetzung (wenn alle tests unter `s\c.bat` und `s\c.b
 - lege ein ausführbares beispielprogramm in `d/` für die neue funktionalität an und prüfe es mit `e\sss.exe`
 - aktualisiere `CHANGELOG.md` (neuer SemVer-Abschnitt `## [<version>] - YYYY-MM-DD`, z. B. Minor-Erhöhung `0.x.0` bei neuer funktionalität, Patch-Erhöhung `0.x.y` bei fehlerbehebung)
 - erstelle einen commit in `jj` (`jj commit -m "..."`) mit detaillierter beschreibung der umsetzung, der geänderten bereiche und der testergebnisse und aktualisiere das `master`-bookmark (`jj bookmark set master -r @-`)
-- lege bei jeder implementierung einer neuen funktionalität ein neues versions-tag an (`jj tag set v<version> -r @-`) und pushe bookmark sowie tag (`jj git push --remote origin --bookmark master --tag v<version>`), sodass die CI-release-aktion automatisch ein GitHub-release mit changelog erstellt
+- lege bei jeder implementierung einer neuen funktionalität ein neues annotiertes versions-tag mit dem zugehörigen changelog-abschnitt an (`git --git-dir=.jj/repo/store/git tag -a --cleanup=verbatim v<version> <commit> -F <notizen>`) und pushe bookmark sowie tag auf `origin` und `urquelle`, sodass sowohl die GitHub-Actions- als auch die Tangled-Spindle-release-aktion automatisch das release mit artefakten veröffentlichen
 
 ## speicher
 alle erstellfunktionen geben einen zeiger zurück, kein speicher-id. die arena-allokation
