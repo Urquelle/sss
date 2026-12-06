@@ -286,6 +286,28 @@ lexer_prüfer_diagnosen_und_interning_prüfen(SPF_schöpfer_t* schöpfer, Lexer_
     return prüfung_ergebnis_erfolg();
 }
 
+Prüfung_Ergebnis
+lexer_prüfer_bereich_und_eskapiert_prüfen(SPF_schöpfer_t* schöpfer, Lexer_Prüfer* prüfer)
+{
+    BIS_Feld(SPF_glied_t) erg = lexer_prüfer_lex(
+        schöpfer, prüfer, bis_text("0..10 0..=10 @wert @sonst @ 1"));
+
+    // 0, .., 10, 0, ..=, 10, @wert, @sonst, @, 1, EOF = 11 Glieder
+    TEST_ANNAHME_GL_G32(11, bis_feld_anzahl(erg), "Falsche Anzahl Glieder");
+    TEST_ANNAHME_GL_G32(SPF_GLIED_PUNKT_PUNKT, ERG(1)->art, ".. erwartet");
+    TEST_ANNAHME_GL_G32(SPF_GLIED_PUNKT_PUNKT_GLEICH, ERG(4)->art, "..= erwartet");
+    TEST_ANNAHME_GL_G32(SPF_GLIED_BEZEICHNER, ERG(6)->art, "@wert muss Bezeichner sein");
+    TEST_ANNAHME_GL_G32(1, ERG(6)->ist_eskapiert, "@wert muss ist_eskapiert=1 haben");
+    TEST_ANNAHME_TXTGL("wert", ERG(6)->text.daten, "@wert Text muss 'wert' sein");
+    TEST_ANNAHME_GL_G32(SPF_GLIED_BEZEICHNER, ERG(7)->art, "@sonst muss Bezeichner sein");
+    TEST_ANNAHME_GL_G32(1, ERG(7)->ist_eskapiert, "@sonst muss ist_eskapiert=1 haben");
+    TEST_ANNAHME_TXTGL("sonst", ERG(7)->text.daten, "@sonst Text muss 'sonst' sein");
+    TEST_ANNAHME_GL_G32(SPF_GLIED_KLAMMERAFFE, ERG(8)->art, "Alleinstehendes @ muss Klammeraffe sein");
+
+    lexer_prüfer_aufräumen(prüfer, &erg);
+    return prüfung_ergebnis_erfolg();
+}
+
 void
 lexer_prüfer_alle_prüfungen_ausführen(SPF_schöpfer_t* schöpfer, Lexer_Prüfer* prüfer, FILE* ausgabe)
 {
@@ -299,6 +321,7 @@ lexer_prüfer_alle_prüfungen_ausführen(SPF_schöpfer_t* schöpfer, Lexer_Prüf
     lexer_prüfer_ausführen(schöpfer, prüfer, bis_text("Exakte Spannen und Operatoren"), lexer_prüfer_exakte_spannen_und_operatoren_prüfen, ausgabe);
     lexer_prüfer_ausführen(schöpfer, prüfer, bis_text("Zahlen Unterstriche und Escapes"), lexer_prüfer_zahlen_unterstriche_und_escapes_prüfen, ausgabe);
     lexer_prüfer_ausführen(schöpfer, prüfer, bis_text("Lexer Diagnosen und Interning"), lexer_prüfer_diagnosen_und_interning_prüfen, ausgabe);
+    lexer_prüfer_ausführen(schöpfer, prüfer, bis_text("Inklusivbereich ..= und @Escape"), lexer_prüfer_bereich_und_eskapiert_prüfen, ausgabe);
 
     fprintf(ausgabe, "\n_prüfungsergebnis: %d/%d Prüfungen bestanden", prüfer->prüfungen_bestanden, prüfer->prüfungen_ausgeführt);
 }

@@ -470,6 +470,7 @@ vm_routine_ausführen_intern(
     };
     g32 nächster_reg_platz = start_r->register_anzahl;
     erg.rückgabe_typ = start_r->rückgabe_typ;
+    SPF_vm_wert_t rückgabe_register[16] = {0};
 
     while (tiefe >= 0)
     {
@@ -516,6 +517,21 @@ vm_routine_ausführen_intern(
                 if (p_idx >= 0 && p_idx < rahmen->param_anzahl)
                 {
                     regs[bef->ziel] = reg_stapel[rahmen->param_basis + p_idx];
+                }
+                else if (bef->typ == SPF_IR_TYP_ZEIGER)
+                {
+                    // Eintrittsroutine (z. B. Ausführen(parameter | []text)): gültigen null-initialisierten Speicher liefern
+                    n64 adr = vm_ausrichten(*sp_zgr, 8);
+                    if (adr + 64 <= mem_größe)
+                    {
+                        memset(mem + adr, 0, 64);
+                        *sp_zgr = adr + 64;
+                        regs[bef->ziel].n = adr;
+                    }
+                    else
+                    {
+                        regs[bef->ziel].n = 0;
+                    }
                 }
                 else
                 {
@@ -878,6 +894,19 @@ vm_routine_ausführen_intern(
                 nächster_reg_platz = neu_reg_basis + ziel_r->register_anzahl;
             } break;
 
+            case SPF_IR_OP_ERGEBNIS:
+            {
+                g32 idx = (g32)bef->imm_ganz;
+                if (idx >= 0 && idx < 16)
+                {
+                    regs[bef->ziel] = rückgabe_register[idx];
+                }
+                else
+                {
+                    regs[bef->ziel].n = 0;
+                }
+            } break;
+
             case SPF_IR_OP_SPRUNG:
                 rahmen->pc = bef->a;
                 break;
@@ -889,9 +918,19 @@ vm_routine_ausführen_intern(
             case SPF_IR_OP_RÜCKGABE:
             {
                 SPF_vm_wert_t ret_wert = { .n = 0 };
-                if (bef->a != SPF_IR_WERT_UNGÜLTIG)
+                if (bef->arg_anzahl > 0)
+                {
+                    for (g32 k = 0; k < bef->arg_anzahl && k < 16; ++k)
+                    {
+                        g32 arg_reg = bis_sf_wert(&prog->aufruf_argumente, (n64)(bef->arg_start + k));
+                        rückgabe_register[k] = regs[arg_reg];
+                    }
+                    ret_wert = rückgabe_register[0];
+                }
+                else if (bef->a != SPF_IR_WERT_UNGÜLTIG)
                 {
                     ret_wert = regs[bef->a];
+                    rückgabe_register[0] = ret_wert;
                 }
 
                 g32 rückgabe_reg = rahmen->rückgabe_reg;

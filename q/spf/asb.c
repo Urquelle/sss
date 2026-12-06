@@ -2,18 +2,90 @@
 #include "bis/feld.h"
 #include "bis/speicher.h"
 #include "bis/text.h"
+#include <string.h>
 
 g64 global_asb_knoten_id = 0;
 
 SYN_muster_t*
-syn_muster(BIS_speicher_t* speicher, SPF_spanne_t spanne, SYN_knoten_t *muster, SYN_knoten_t *anweisung)
+syn_muster(BIS_speicher_t* speicher, SPF_spanne_t spanne, SYN_muster_knoten_t* muster, Syn_Ausdruck* wächter, SYN_knoten_t* anweisung)
 {
     SYN_muster_t* erg = speicher->Anfordern(speicher, sizeof(SYN_muster_t));
-
+    memset(erg, 0, sizeof(SYN_muster_t));
     erg->spanne = spanne;
     erg->muster = muster;
+    erg->wächter = wächter;
     erg->anweisung = anweisung;
+    return erg;
+}
 
+SYN_muster_knoten_t*
+syn_muster_knoten(BIS_speicher_t* speicher, SYN_muster_art_e art, SPF_spanne_t spanne)
+{
+    SYN_muster_knoten_t* erg = speicher->Anfordern(speicher, sizeof(SYN_muster_knoten_t));
+    memset(erg, 0, sizeof(SYN_muster_knoten_t));
+    erg->art = art;
+    erg->spanne = spanne;
+    if (art == SYN_MUSTER_VARIANTE)
+    {
+        erg->variante.aufgelöster_index = -1;
+    }
+    return erg;
+}
+
+SYN_muster_feld_t*
+syn_muster_feld(BIS_speicher_t* speicher, SPF_spanne_t spanne, BIS_text_t name, SYN_muster_knoten_t* muster)
+{
+    SYN_muster_feld_t* erg = speicher->Anfordern(speicher, sizeof(SYN_muster_feld_t));
+    memset(erg, 0, sizeof(SYN_muster_feld_t));
+    erg->spanne = spanne;
+    erg->name = name;
+    erg->muster = muster;
+    return erg;
+}
+
+SYN_variante_eintrag_t*
+syn_variante_eintrag(BIS_speicher_t* speicher, SPF_spanne_t spanne, BIS_text_t name, SYN_variante_eintrag_art_e art)
+{
+    SYN_variante_eintrag_t* erg = speicher->Anfordern(speicher, sizeof(SYN_variante_eintrag_t));
+    memset(erg, 0, sizeof(SYN_variante_eintrag_t));
+    erg->spanne = spanne;
+    erg->name = name;
+    erg->art = art;
+    return erg;
+}
+
+SYN_rückgabe_eintrag_t*
+syn_rückgabe_eintrag(BIS_speicher_t* speicher, SPF_spanne_t spanne, BIS_text_t name, SYN_knoten_t* spezifizierung)
+{
+    SYN_rückgabe_eintrag_t* erg = speicher->Anfordern(speicher, sizeof(SYN_rückgabe_eintrag_t));
+    memset(erg, 0, sizeof(SYN_rückgabe_eintrag_t));
+    erg->spanne = spanne;
+    erg->name = name;
+    erg->spezifizierung = spezifizierung;
+    return erg;
+}
+
+SYN_ergo_eintrag_t*
+syn_ergo_eintrag(BIS_speicher_t* speicher, SPF_spanne_t spanne, BIS_text_t name, w32 ist_benamt, SYN_knoten_t* ausdruck)
+{
+    SYN_ergo_eintrag_t* erg = speicher->Anfordern(speicher, sizeof(SYN_ergo_eintrag_t));
+    memset(erg, 0, sizeof(SYN_ergo_eintrag_t));
+    erg->spanne = spanne;
+    erg->name = name;
+    erg->ist_benamt = ist_benamt;
+    erg->ausdruck = ausdruck;
+    return erg;
+}
+
+SYN_bindung_ziel_t*
+syn_bindung_ziel(BIS_speicher_t* speicher, SPF_spanne_t spanne, BIS_text_t name, w32 ist_platzhalter, SYN_knoten_t* spezifizierung)
+{
+    SYN_bindung_ziel_t* erg = speicher->Anfordern(speicher, sizeof(SYN_bindung_ziel_t));
+    memset(erg, 0, sizeof(SYN_bindung_ziel_t));
+    erg->spanne = spanne;
+    erg->name = name;
+    erg->ist_platzhalter = ist_platzhalter;
+    erg->spezifizierung = spezifizierung;
     return erg;
 }
 
@@ -46,6 +118,7 @@ syn_ausdruck(BIS_speicher_t* speicher, g32 art, SPF_spanne_t spanne)
 {
     SYN_knoten_t* erg = syn_knoten(speicher, art, AST_KNOTEN_KATEGORIE_AUSDRUCK, spanne);
     erg->ausdruck  = speicher->Anfordern(speicher, sizeof(SYN_ausdruck_t));
+    memset(erg->ausdruck, 0, sizeof(SYN_ausdruck_t));
     return erg;
 }
 
@@ -197,10 +270,47 @@ syn_ausdruck_schablone(BIS_speicher_t* speicher, SPF_spanne_t spanne, BIS_Feld(S
 }
 
 SYN_knoten_t*
-syn_ausdruck_option(BIS_speicher_t* speicher, SPF_spanne_t spanne, BIS_Feld(SYN_knoten_t*) eigenschaften)
+syn_ausdruck_variante(BIS_speicher_t* speicher, SPF_spanne_t spanne, SYN_knoten_t* tag_typ, BIS_Feld(SYN_variante_eintrag_t*) einträge)
 {
-    SYN_knoten_t* erg = syn_ausdruck(speicher, AST_KNOTEN_AUSDRUCK_OPTION, spanne);
-    erg->ausdruck->option.eigenschaften = eigenschaften;
+    SYN_knoten_t* erg = syn_ausdruck(speicher, AST_KNOTEN_AUSDRUCK_VARIANTE, spanne);
+    erg->ausdruck->variante.tag_typ = tag_typ;
+    erg->ausdruck->variante.einträge = einträge;
+    return erg;
+}
+
+SYN_knoten_t*
+syn_ausdruck_variante_kurz(BIS_speicher_t* speicher, SPF_spanne_t spanne, BIS_text_t name)
+{
+    SYN_knoten_t* erg = syn_ausdruck(speicher, AST_KNOTEN_AUSDRUCK_VARIANTE_KURZ, spanne);
+    erg->ausdruck->variante_kurz.name = name;
+    erg->ausdruck->variante_kurz.aufgelöster_index = -1;
+    return erg;
+}
+
+SYN_knoten_t*
+syn_ausdruck_variante_konstrukt(BIS_speicher_t* speicher, SPF_spanne_t spanne, SYN_knoten_t* basis, SYN_knoten_t* kompositum)
+{
+    SYN_knoten_t* erg = syn_ausdruck(speicher, AST_KNOTEN_AUSDRUCK_VARIANTE_KONSTRUKT, spanne);
+    erg->ausdruck->variante_konstrukt.basis = basis;
+    erg->ausdruck->variante_konstrukt.kompositum = kompositum;
+    erg->ausdruck->variante_konstrukt.aufgelöster_index = -1;
+    return erg;
+}
+
+SYN_knoten_t*
+syn_ausdruck_weiche(BIS_speicher_t* speicher, SPF_spanne_t spanne, SYN_knoten_t* ausdruck, BIS_Feld(SYN_muster_t*) muster)
+{
+    SYN_knoten_t* erg = syn_ausdruck(speicher, AST_KNOTEN_AUSDRUCK_WEICHE, spanne);
+    erg->ausdruck->weiche.ausdruck = ausdruck;
+    erg->ausdruck->weiche.muster = muster;
+    return erg;
+}
+
+SYN_knoten_t*
+syn_ausdruck_oder_ergo(BIS_speicher_t* speicher, SPF_spanne_t spanne, SYN_knoten_t* ausdruck)
+{
+    SYN_knoten_t* erg = syn_ausdruck(speicher, AST_KNOTEN_AUSDRUCK_ODER_ERGO, spanne);
+    erg->ausdruck->oder_ergo.ausdruck = ausdruck;
     return erg;
 }
 
@@ -358,19 +468,19 @@ syn_deklaration_import(
 }
 
 Syn_Deklaration*
-syn_deklaration_option(
+syn_deklaration_variante(
     BIS_speicher_t* speicher,
     SPF_spanne_t spanne,
     BIS_Feld(Syn_Ausdruck) namen,
     Syn_Ausdruck* ausdruck)
 {
     Syn_Deklaration* erg = syn_deklaration(speicher,
-        AST_KNOTEN_DEKLARATION_OPTION,
+        AST_KNOTEN_DEKLARATION_VARIANTE,
         spanne,
         namen,
         syn_spezifizierung_ungültig(speicher, spanne),
         syn_ausdruck_ungültig(speicher, spanne));
-    erg->deklaration->option.ausdruck = ausdruck;
+    erg->deklaration->variante.ausdruck = ausdruck;
     return erg;
 }
 // }}}
@@ -380,6 +490,7 @@ syn_anweisung(BIS_speicher_t* speicher, g32 art, SPF_spanne_t spanne)
 {
     SYN_knoten_t* erg = syn_knoten(speicher, art, AST_KNOTEN_KATEGORIE_ANWEISUNG, spanne);
     erg->anweisung = speicher->Anfordern(speicher, sizeof(SYN_anweisung_t));
+    memset(erg->anweisung, 0, sizeof(SYN_anweisung_t));
     return erg;
 }
 
@@ -536,6 +647,29 @@ syn_anweisung_ausgabe(BIS_speicher_t* speicher, SPF_spanne_t spanne, SYN_knoten_
 {
     SYN_knoten_t* erg = syn_anweisung(speicher, AST_KNOTEN_ANWEISUNG_AUSGABE, spanne);
     erg->anweisung->ausgabe.ausdruck = ausdruck;
+    return erg;
+}
+
+SYN_knoten_t*
+syn_anweisung_wert(BIS_speicher_t* speicher, SPF_spanne_t spanne, SYN_knoten_t* ausdruck)
+{
+    SYN_knoten_t* erg = syn_anweisung(speicher, AST_KNOTEN_ANWEISUNG_WERT, spanne);
+    erg->anweisung->wert.ausdruck = ausdruck;
+    return erg;
+}
+
+SYN_knoten_t*
+syn_anweisung_mehrfach_bindung(
+    BIS_speicher_t* speicher,
+    SPF_spanne_t spanne,
+    BIS_Feld(SYN_bindung_ziel_t*) ziele,
+    SYN_knoten_t* ausdruck,
+    w32 ist_deklaration)
+{
+    SYN_knoten_t* erg = syn_anweisung(speicher, AST_KNOTEN_ANWEISUNG_MEHRFACH_BINDUNG, spanne);
+    erg->anweisung->mehrfach_bindung.ziele = ziele;
+    erg->anweisung->mehrfach_bindung.ausdruck = ausdruck;
+    erg->anweisung->mehrfach_bindung.ist_deklaration = ist_deklaration;
     return erg;
 }
 // }}}
@@ -751,6 +885,18 @@ syn_anweisung_ausgeben(BIS_speicher_t* speicher, SYN_knoten_t* knoten, g32 tiefe
             syn_ausgabe(ausgabe, "Res\n");
         } break;
 
+        case AST_KNOTEN_ANWEISUNG_WERT:
+        {
+            syn_einschub_ausgeben(speicher, tiefe, ausgabe);
+            syn_ausgabe(ausgabe, "Wert\n");
+        } break;
+
+        case AST_KNOTEN_ANWEISUNG_MEHRFACH_BINDUNG:
+        {
+            syn_einschub_ausgeben(speicher, tiefe, ausgabe);
+            syn_ausgabe(ausgabe, "MehrfachBindung\n");
+        } break;
+
         default: Annahme(!"unbekannte Anweisung");
     }
 
@@ -929,10 +1075,36 @@ syn_ausdruck_ausgeben(BIS_speicher_t* speicher, SYN_knoten_t* knoten, g32 tiefe,
             syn_ausgabe(ausgabe, "Schablone\n");
         } break;
 
-        case AST_KNOTEN_AUSDRUCK_OPTION:
+        case AST_KNOTEN_AUSDRUCK_VARIANTE:
         {
             syn_einschub_ausgeben(speicher, tiefe, ausgabe);
-            syn_ausgabe(ausgabe, "Option\n");
+            syn_ausgabe(ausgabe, "Variante\n");
+        } break;
+
+        case AST_KNOTEN_AUSDRUCK_WEICHE:
+        {
+            syn_einschub_ausgeben(speicher, tiefe, ausgabe);
+            syn_ausgabe(ausgabe, "Weiche\n");
+        } break;
+
+        case AST_KNOTEN_AUSDRUCK_VARIANTE_KURZ:
+        {
+            syn_einschub_ausgeben(speicher, tiefe, ausgabe);
+            syn_ausgabe(ausgabe, "VarianteKurz (/");
+            bis_text_ausgeben(ausdruck->variante_kurz.name, ausgabe);
+            syn_ausgabe(ausgabe, ")\n");
+        } break;
+
+        case AST_KNOTEN_AUSDRUCK_VARIANTE_KONSTRUKT:
+        {
+            syn_einschub_ausgeben(speicher, tiefe, ausgabe);
+            syn_ausgabe(ausgabe, "VarianteKonstrukt\n");
+        } break;
+
+        case AST_KNOTEN_AUSDRUCK_ODER_ERGO:
+        {
+            syn_einschub_ausgeben(speicher, tiefe, ausgabe);
+            syn_ausgabe(ausgabe, "OderErgo\n");
         } break;
 
         case AST_KNOTEN_AUSDRUCK_AUSFÜHREN:

@@ -78,8 +78,14 @@ spf_ir_typ_von_datentyp(SEM_datentyp_t* dt)
         case SPF_DATENTYP_ART_TEXT:
             return SPF_IR_TYP_TEXT;
 
-        case SPF_DATENTYP_ART_OPTION:
-            return SPF_IR_TYP_G32;
+        case SPF_DATENTYP_ART_VARIANTE:
+            if (dt->variante.hat_payload)
+            {
+                return SPF_IR_TYP_ZEIGER;
+            }
+            return dt->variante.tag_typ != NULL
+                ? spf_ir_typ_von_datentyp(dt->variante.tag_typ)
+                : SPF_IR_TYP_G32;
 
         case SPF_DATENTYP_ART_ZEIGER:
         case SPF_DATENTYP_ART_SCHABLONE:
@@ -203,6 +209,7 @@ spf_ir_op_name(SPF_ir_op_e op)
         case SPF_IR_OP_SPEICHERN:       return "speichern";
         case SPF_IR_OP_KOPIEREN:        return "kopieren";
         case SPF_IR_OP_AUFRUF:          return "aufruf";
+        case SPF_IR_OP_ERGEBNIS:        return "ergebnis";
         case SPF_IR_OP_AUSGABE:         return "ausgabe";
         case SPF_IR_OP_SPRUNG:          return "sprung";
         case SPF_IR_OP_VERZWEIGUNG:     return "verzweigung";
@@ -232,6 +239,7 @@ spf_ir_routine_hinzufügen(
     r->id = (g32)(bis_sf_anzahl(&modul->routinen) - 1);
     r->name = name;
     r->rückgabe_typ = rückgabe_typ;
+    bis_sf_init(&r->rückgabe_typen);
     bis_sf_init(&r->parameter_typen);
     bis_sf_init(&r->parameter_namen);
     bis_sf_init(&r->blöcke);
@@ -624,6 +632,26 @@ spf_ir_modul_prüfen(
                         }
                     }
                 }
+                else if (a->op == SPF_IR_OP_RÜCKGABE && a->arg_anzahl > 0)
+                {
+                    if (a->arg_start < 0 || (n64)(a->arg_start + a->arg_anzahl) > bis_sf_anzahl(&r->aufruf_argumente))
+                    {
+                        spf_ir_prüf_fehler(speicher, diagnostik, "IR-Verifier: Rückgabe-Argumentbereich ungültig");
+                        ok = false;
+                    }
+                    else
+                    {
+                        for (g32 k = 0; k < a->arg_anzahl; ++k)
+                        {
+                            g32 arg_id = bis_sf_wert(&r->aufruf_argumente, (n64)(a->arg_start + k));
+                            if (arg_id < 0 || arg_id >= wert_anzahl)
+                            {
+                                spf_ir_prüf_fehler(speicher, diagnostik, "IR-Verifier: Ungültige Wert-ID bei Mehrfach-Rückgabe");
+                                ok = false;
+                            }
+                        }
+                    }
+                }
             }
         }
     }
@@ -660,7 +688,20 @@ spf_ir_modul_ausgeben(SPF_ir_modul_t* modul, FILE* ausgabe)
             fprintf(ausgabe, "%.*s: %s",
                 (int)pname.größe, pname.daten, spf_ir_typ_name(bis_sf_wert(&r->parameter_typen, p)));
         }
-        fprintf(ausgabe, ") -> %s {\n", spf_ir_typ_name(r->rückgabe_typ));
+        if (bis_sf_anzahl(&r->rückgabe_typen) > 1)
+        {
+            fprintf(ausgabe, ") -> (");
+            for (n64 k = 0; k < bis_sf_anzahl(&r->rückgabe_typen); ++k)
+            {
+                if (k > 0) fprintf(ausgabe, "; ");
+                fprintf(ausgabe, "%s", spf_ir_typ_name(bis_sf_wert(&r->rückgabe_typen, k)));
+            }
+            fprintf(ausgabe, ") {\n");
+        }
+        else
+        {
+            fprintf(ausgabe, ") -> %s {\n", spf_ir_typ_name(r->rückgabe_typ));
+        }
 
         n64 b_anz = bis_sf_anzahl(&r->blöcke);
         for (n64 b_idx = 0; b_idx < b_anz; ++b_idx)
@@ -683,6 +724,7 @@ spf_ir_modul_ausgeben(SPF_ir_modul_t* modul, FILE* ausgabe)
                 {
                     case SPF_IR_OP_KONST_GANZ:
                     case SPF_IR_OP_PARAMETER:
+                    case SPF_IR_OP_ERGEBNIS:
                     case SPF_IR_OP_ALLOKA:
                     case SPF_IR_OP_GLOBAL_ADRESSE:
                         fprintf(ausgabe, " %lld", (long long)a->ganz_wert);
@@ -727,7 +769,17 @@ spf_ir_modul_ausgeben(SPF_ir_modul_t* modul, FILE* ausgabe)
                         fprintf(ausgabe, " %%v%d ? bb_%d : bb_%d", a->op1, a->block_dann, a->block_sonst);
                         break;
                     case SPF_IR_OP_RÜCKGABE:
-                        if (a->op1 != SPF_IR_WERT_UNGÜLTIG)
+                        if (a->arg_anzahl > 0)
+                        {
+                            fprintf(ausgabe, " (");
+                            for (g32 k = 0; k < a->arg_anzahl; ++k)
+                            {
+                                if (k > 0) fprintf(ausgabe, "; ");
+                                fprintf(ausgabe, "%%v%d", bis_sf_wert(&r->aufruf_argumente, (n64)(a->arg_start + k)));
+                            }
+                            fprintf(ausgabe, ")");
+                        }
+                        else if (a->op1 != SPF_IR_WERT_UNGÜLTIG)
                         {
                             fprintf(ausgabe, " %%v%d", a->op1);
                         }

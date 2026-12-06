@@ -9,8 +9,18 @@
 #include "spf/symbol.h"
 #include "spf/zone.h"
 
-typedef struct SEM_basis_typen_t SEM_basis_typen_t;
-typedef struct SEM_t             SEM_t;
+typedef struct SEM_basis_typen_t   SEM_basis_typen_t;
+typedef struct SEM_weiche_kontext_t SEM_weiche_kontext_t;
+typedef struct SEM_t               SEM_t;
+
+struct SEM_weiche_kontext_t
+{
+    SEM_datentyp_t* erwarteter_typ;
+    SEM_datentyp_t* ermittelter_typ;
+    w32 hat_wert;
+    w32 ist_ausdruck;
+    SEM_weiche_kontext_t* über;
+};
 
 struct SEM_basis_typen_t
 {
@@ -52,6 +62,9 @@ struct SEM_t
     Syn_Deklaration* hauptmethode;
     g32 markierung_index;
     BIS_stapel_t markierungen;
+    SEM_weiche_kontext_t* weiche_kontext;
+    SEM_datentyp_t* aktuelle_routine_rückgabe;
+    SEM_datentyp_t* aktuelle_routine_typ;
 };
 
 SEM_t* sem_neu(BIS_speicher_t* speicher, SYN_asb_t* syn_asb, SEM_zone_t* system, SEM_zone_t* global);
@@ -72,7 +85,7 @@ void sem_globale_anweisungen_analysieren(BIS_speicher_t* speicher, SEM_t* semant
 void sem_symbol_analysieren(BIS_speicher_t* speicher, SEM_t* semantik, SEM_symbol_t* symbol, SYN_knoten_t* deklaration);
 void sem_variable_analysieren(BIS_speicher_t* speicher, SEM_t* semantik, SEM_symbol_t* symbol, SYN_knoten_t* deklaration);
 void sem_routine_analysieren(BIS_speicher_t* speicher, SEM_t* semantik, SEM_symbol_t* symbol, SYN_knoten_t* deklaration);
-void sem_option_analysieren(BIS_speicher_t* speicher, SEM_t* semantik, SEM_symbol_t* symbol, SYN_knoten_t* deklaration);
+void sem_variante_analysieren(BIS_speicher_t* speicher, SEM_t* semantik, SEM_symbol_t* symbol, SYN_knoten_t* deklaration);
 void sem_schablone_analysieren(BIS_speicher_t* speicher, SEM_t* semantik, SEM_symbol_t* symbol, SYN_knoten_t* deklaration, w32 zirkularität_ignorieren);
 
 w32 sem_anweisung_analysieren(BIS_speicher_t* speicher, SEM_t* semantik, SYN_knoten_t* knoten, SEM_datentyp_t* über);
@@ -80,7 +93,7 @@ void sem_deklaration_analysieren(BIS_speicher_t* speicher, SEM_t* semantik, BIS_
 SEM_datentyp_t* sem_spezifizierung_analysieren(BIS_speicher_t* speicher, SEM_t* semantik, SYN_knoten_t* spezifizierung);
 void sem_ausdruck_analysieren(BIS_speicher_t* speicher, SEM_t* semantik, SYN_knoten_t* ausdruck, SEM_datentyp_t* erwarteter_datentyp);
 SEM_symbol_t* sem_bezeichner_analysieren(BIS_speicher_t* speicher, SEM_t* semantik, BIS_text_t bezeichner);
-void sem_muster_analysieren(BIS_speicher_t* speicher, SEM_t* semantik, SYN_knoten_t* muster, SEM_datentyp_t* datentyp);
+void sem_muster_analysieren(BIS_speicher_t* speicher, SEM_t* semantik, SYN_muster_knoten_t* muster, SEM_datentyp_t* datentyp);
 
 void sem_import_verarbeiten(SPF_schöpfer_t* schöpfer, SEM_t* semantik, BIS_text_t dateiname);
 

@@ -80,6 +80,11 @@ eine diagnose zurückgeben können ohne abzustürzen, da der compiler auch als l
 ## dokumentation
 halte die README.md immer aktuell mit der aktuellen implementierung und beispielen
 
+## abschluss einer umsetzung
+nach jeder abgeschlossenen umsetzung (wenn alle tests unter `s\c.bat` und `s\c.bat asan` grün sind):
+- lege ein ausführbares beispielprogramm in `d/` für die neue funktionalität an und prüfe es mit `e\sss.exe`
+- erstelle einen commit in `jj` (`jj commit -m "..."`) mit detaillierter beschreibung der umsetzung, der geänderten bereiche und der testergebnisse
+
 ## speicher
 alle erstellfunktionen geben einen zeiger zurück, kein speicher-id. die arena-allokation
 garantiert gültigkeit des zeigers solange die arena existiert. zeiger werden direkt als

@@ -31,6 +31,15 @@ struct SPF_senker_schleife_t
     n64 final_tiefe;
 };
 
+typedef struct SPF_senker_weiche_kontext_t SPF_senker_weiche_kontext_t;
+struct SPF_senker_weiche_kontext_t
+{
+    g32 ergebnis_adr;
+    SEM_datentyp_t* ergebnis_dt;
+    g32 ende_block;
+    n64 final_tiefe;
+};
+
 typedef struct SPF_senker_markierung_t SPF_senker_markierung_t;
 struct SPF_senker_markierung_t
 {
@@ -52,9 +61,12 @@ struct SPF_senker_t
 
     // Zustand der aktuell gesenkten Routine
     SPF_ir_routine_t* aktuelle_routine;
+    SEM_datentyp_t* aktuelle_routine_dt;
     g32 aktueller_block;
     BIS_SegmentFeld(SPF_senker_symbol_eintrag_t) lokale_symbole;
+    BIS_SegmentFeld(SPF_senker_symbol_eintrag_t) rückgabe_slots;
     BIS_SegmentFeld(SPF_senker_schleife_t) schleifen;
+    BIS_SegmentFeld(SPF_senker_weiche_kontext_t) weichen;
     BIS_SegmentFeld(SYN_knoten_t*) final_stapel;
     BIS_SegmentFeld(SPF_senker_markierung_t) markierungen;
     w32 final_aktiv;

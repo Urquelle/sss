@@ -1,0 +1,116 @@
+## Beispielprogramm: Mehrfach-Rückgabewerte in Registern, benamtes ergo & oder_ergo
+
+FehlerOpt || variante
+{
+    Nichts.
+    Etwas | g32.
+}
+
+Punkt || schablone
+{
+    x | g32.
+    y | g32.
+}
+
+## 1. Unbenamte Mehrfach-Rueckgabe (positionales ergo)
+Teile || (a | g64; b | g64) -> (g64; g64)
+{
+    ergo a : b; a % b.
+}
+
+## 2. Mehrere Rueckgabewerte inkl. Schablone in Registern
+PunktUndSumme || (x | g32; y | g32) -> (Punkt; g32)
+{
+    p | Punkt = { /x = x; /y = y }.
+    ergo p; x + y.
+}
+
+## 3. Benamte Mehrfach-Rueckgabe (automatisch null-initialisiert)
+SicherTeilen || (a | g32; b | g32) -> (resultat | g32; fehler | FehlerOpt)
+{
+    wenn b == 0
+    {
+        ## Setzt nur fehler; resultat bleibt automatisch 0
+        ergo fehler = /Etwas(404).
+    }
+    resultat = a : b.
+    ## Nacktes ergo gibt alle benamten Rueckgabevariablen zurueck
+    ergo.
+}
+
+## 4. Dreifach-Rueckgabe mit Fehler-Slot
+SicherDivMod || (a | g32; b | g32) -> (q | g32; r | g32; fehler | FehlerOpt)
+{
+    wenn b == 0
+    {
+        ergo fehler = /Etwas(500).
+    }
+    ergo q = a : b; r = a % b.
+}
+
+## 5. Fehler-Propagierung mit oder_ergo und final (Defer)
+Rechne || (a | g32; b | g32; c | g32) -> (ergebnis | g32; fehler | FehlerOpt)
+{
+    final #ausgabe »Rechne beendet (final)«
+    x |= SicherTeilen(a; b) oder_ergo.
+    q; r |= SicherDivMod(x; c) oder_ergo.
+    ergo ergebnis = q * 10 + r.
+}
+
+FehlerText || (f | FehlerOpt) -> text
+{
+    ergo weiche f
+    {
+        /Nichts => »kein Fehler«.
+        /Etwas(404) => »Division durch 0 (404)«.
+        /Etwas(500) => »DivMod durch 0 (500)«.
+        /Etwas(*) => »unbekannter Fehler«.
+    }.
+}
+
+Ausführen || (parameter | []text) -> g32
+{
+    #ausgabe »=== Mehrfach-Rückgabewerte Beispiel ===«
+
+    ## Destrukturierung, explizite Typen & * Verwerfen
+    q; r |= Teile(17; 5).
+    #ausgabe q
+    #ausgabe r
+
+    q2 | g64; r2 | g64 = Teile(29; 6).
+    #ausgabe q2
+    #ausgabe r2
+
+    nur_q; * |= Teile(41; 7).
+    *; nur_r |= Teile(41; 7).
+    #ausgabe nur_q
+    #ausgabe nur_r
+
+    ## Neuzuweisung
+    q; r = Teile(100; 9).
+    #ausgabe q
+    #ausgabe r
+
+    ## Schablone + Skalar als Mehrfach-Rueckgabe
+    p; s |= PunktUndSumme(7; 8).
+    #ausgabe p/x
+    #ausgabe p/y
+    #ausgabe s
+
+    ## oder_ergo Erfolgspfad
+    e1; f1 |= Rechne(100; 4; 7).
+    #ausgabe e1
+    #ausgabe FehlerText(f1)
+
+    ## oder_ergo Fehlerpfad (erste Stufe)
+    e2; f2 |= Rechne(100; 0; 7).
+    #ausgabe e2
+    #ausgabe FehlerText(f2)
+
+    ## oder_ergo Fehlerpfad (zweite Stufe)
+    e3; f3 |= Rechne(100; 4; 0).
+    #ausgabe e3
+    #ausgabe FehlerText(f3)
+
+    ergo 0.
+}

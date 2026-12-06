@@ -37,6 +37,14 @@ typedef enum AST_ausdruck_binop_e                    AST_ausdruck_binop_e;
 typedef struct SYN_asb_t                             SYN_asb_t;
 typedef struct SYN_marke_t                           SYN_marke_t;
 typedef struct SYN_muster_t                          SYN_muster_t;
+typedef struct SYN_muster_knoten_t                   SYN_muster_knoten_t;
+typedef struct SYN_muster_feld_t                     SYN_muster_feld_t;
+typedef enum   SYN_muster_art_e                      SYN_muster_art_e;
+typedef struct SYN_variante_eintrag_t                SYN_variante_eintrag_t;
+typedef enum   SYN_variante_eintrag_art_e            SYN_variante_eintrag_art_e;
+typedef struct SYN_rückgabe_eintrag_t                SYN_rückgabe_eintrag_t;
+typedef struct SYN_ergo_eintrag_t                    SYN_ergo_eintrag_t;
+typedef struct SYN_bindung_ziel_t                    SYN_bindung_ziel_t;
 typedef struct SYN_knoten_t                          SYN_knoten_t;
 typedef struct SYN_ausdruck_t                        SYN_ausdruck_t;
 typedef struct SYN_anweisung_t                       SYN_anweisung_t;
@@ -66,9 +74,13 @@ typedef struct SYN_ausdruck_kompositum_eigenschaft_t SYN_ausdruck_kompositum_eig
     X(AST_KNOTEN_AUSDRUCK_KOMPOSITUM, 23, "Ausdruck Kompositum")         \
     X(AST_KNOTEN_AUSDRUCK_AUSFÜHREN, 24, "Ausdruck Ausführen")           \
     X(AST_KNOTEN_AUSDRUCK_ROUTINE, 25, "Ausdruck Routine")               \
-    X(AST_KNOTEN_AUSDRUCK_OPTION, 26, "Ausdruck Option")                 \
+    X(AST_KNOTEN_AUSDRUCK_VARIANTE, 26, "Ausdruck Variante")             \
     X(AST_KNOTEN_AUSDRUCK_SCHABLONE, 27, "Ausdruck Schablone")           \
     X(AST_KNOTEN_AUSDRUCK_ZERLEGEN, 28, "Ausdruck Zerlegen")             \
+    X(AST_KNOTEN_AUSDRUCK_WEICHE, 29, "Ausdruck Weiche")                 \
+    X(AST_KNOTEN_AUSDRUCK_VARIANTE_KURZ, 35, "Ausdruck Variante Kurz")   \
+    X(AST_KNOTEN_AUSDRUCK_VARIANTE_KONSTRUKT, 36, "Ausdruck Variante Konstrukt") \
+    X(AST_KNOTEN_AUSDRUCK_ODER_ERGO, 37, "Ausdruck OderErgo")            \
                                                                          \
     X(AST_KNOTEN_SPEZIFIZIERUNG_BEZEICHNER, 30, "Spezifizierung Name")   \
     X(AST_KNOTEN_SPEZIFIZIERUNG_FELD, 31, "Spezifizierung Feld")         \
@@ -79,7 +91,7 @@ typedef struct SYN_ausdruck_kompositum_eigenschaft_t SYN_ausdruck_kompositum_eig
     X(AST_KNOTEN_DEKLARATION_SCHABLONE, 41, "Deklaration Schablone")     \
     X(AST_KNOTEN_DEKLARATION_ROUTINE, 42, "Deklaration Routine")         \
     X(AST_KNOTEN_DEKLARATION_IMPORT, 43, "Deklaration Import")           \
-    X(AST_KNOTEN_DEKLARATION_OPTION, 44, "Deklaration Option")           \
+    X(AST_KNOTEN_DEKLARATION_VARIANTE, 44, "Deklaration Variante")       \
                                                                          \
     X(AST_KNOTEN_ANWEISUNG_ZUWEISUNG, 50, "Anweisung Zuweisung")         \
     X(AST_KNOTEN_ANWEISUNG_WENN, 51, "Anweisung Wenn")                   \
@@ -97,7 +109,9 @@ typedef struct SYN_ausdruck_kompositum_eigenschaft_t SYN_ausdruck_kompositum_eig
     X(AST_KNOTEN_ANWEISUNG_SPRUNG, 63, "Anweisung Sprung")               \
     X(AST_KNOTEN_ANWEISUNG_RAUS, 64, "Anweisung Raus")                   \
     X(AST_KNOTEN_ANWEISUNG_MARKIERUNG, 65, "Anweisung Markierung")       \
-    X(AST_KNOTEN_ANWEISUNG_AUSGABE, 66, "Ausgabe")
+    X(AST_KNOTEN_ANWEISUNG_AUSGABE, 66, "Ausgabe")                       \
+    X(AST_KNOTEN_ANWEISUNG_WERT, 67, "Anweisung Wert")                   \
+    X(AST_KNOTEN_ANWEISUNG_MEHRFACH_BINDUNG, 68, "Anweisung MehrfachBindung")
 
 enum AST_knoten_art_e
 {
@@ -177,10 +191,149 @@ struct SYN_marke_t
     BIS_text_t   wert;
 };
 
+enum SYN_variante_eintrag_art_e
+{
+    SYN_VARIANTE_EINTRAG_EINHEIT = 0,
+    SYN_VARIANTE_EINTRAG_EINZEL  = 1,
+    SYN_VARIANTE_EINTRAG_TUPEL   = 2,
+    SYN_VARIANTE_EINTRAG_FELDER  = 3,
+};
+
+struct SYN_variante_eintrag_t
+{
+    SPF_spanne_t spanne;
+    BIS_text_t name;
+    SYN_variante_eintrag_art_e art;
+    SYN_knoten_t* einzel_typ;
+    BIS_Feld(SYN_knoten_t*) tupel_typen;
+    BIS_Feld(SYN_knoten_t*) felder;
+    SYN_knoten_t* diskriminante;
+    w32 hat_ungültige_init;
+    SEM_symbol_t* symbol;
+};
+
+enum SYN_muster_art_e
+{
+    SYN_MUSTER_UNGÜLTIG = 0,
+    SYN_MUSTER_SONST,
+    SYN_MUSTER_PLATZHALTER,
+    SYN_MUSTER_LITERAL,
+    SYN_MUSTER_BEREICH,
+    SYN_MUSTER_BINDUNG,
+    SYN_MUSTER_VARIANTE,
+    SYN_MUSTER_SCHABLONE,
+    SYN_MUSTER_TUPEL,
+    SYN_MUSTER_FELD,
+    SYN_MUSTER_ODER,
+    SYN_MUSTER_ALS,
+};
+
+struct SYN_muster_feld_t
+{
+    SPF_spanne_t spanne;
+    BIS_text_t name;
+    SYN_muster_knoten_t* muster;
+};
+
+struct SYN_muster_knoten_t
+{
+    SYN_muster_art_e art;
+    SPF_spanne_t spanne;
+    struct SEM_datentyp_t* datentyp;
+    SEM_symbol_t* symbol;
+
+    union
+    {
+        struct
+        {
+            SYN_knoten_t* ausdruck;
+        } literal;
+
+        struct
+        {
+            SYN_knoten_t* min;
+            SYN_knoten_t* max;
+            w32 inklusiv;
+        } bereich;
+
+        struct
+        {
+            BIS_text_t name;
+            w32 ist_eskapiert;
+        } bindung;
+
+        struct
+        {
+            BIS_text_t typ_name;
+            BIS_text_t variante_name;
+            w32 ist_kurzform;
+            w32 hat_klammern;
+            w32 hat_felder;
+            w32 hat_rest;
+            g32 aufgelöster_index;
+            BIS_Feld(SYN_muster_knoten_t*) positionale;
+            BIS_Feld(SYN_muster_feld_t*) felder;
+        } variante;
+
+        struct
+        {
+            BIS_text_t typ_name;
+            w32 hat_rest;
+            BIS_Feld(SYN_muster_feld_t*) felder;
+        } schablone;
+
+        struct
+        {
+            BIS_Feld(SYN_muster_knoten_t*) elemente;
+            w32 hat_rest;
+        } sammlung;
+
+        struct
+        {
+            BIS_Feld(SYN_muster_knoten_t*) alternativen;
+            BIS_Feld(SEM_symbol_t*) gemeinsame_symbole;
+        } oder;
+
+        struct
+        {
+            SYN_muster_knoten_t* innen;
+            BIS_text_t name;
+            w32 ist_eskapiert;
+        } als;
+    };
+};
+
+struct SYN_rückgabe_eintrag_t
+{
+    SPF_spanne_t spanne;
+    BIS_text_t name;
+    SYN_knoten_t* spezifizierung;
+    SEM_symbol_t* symbol;
+};
+
+struct SYN_ergo_eintrag_t
+{
+    SPF_spanne_t spanne;
+    BIS_text_t name;
+    w32 ist_benamt;
+    SYN_knoten_t* ausdruck;
+};
+
+struct SYN_bindung_ziel_t
+{
+    SPF_spanne_t spanne;
+    BIS_text_t name;
+    w32 ist_platzhalter;
+    SYN_knoten_t* spezifizierung;
+    SEM_symbol_t* symbol;
+    struct SEM_datentyp_t* datentyp;
+};
+
 struct SYN_muster_t
 {
     SPF_spanne_t spanne;
-    Syn_Ausdruck* muster;
+    SYN_muster_knoten_t* muster;
+    Syn_Ausdruck* wächter;
     Syn_Anweisung* anweisung;
 };
 
@@ -214,6 +367,7 @@ struct SYN_ausdruck_t
         struct
         {
             BIS_text_t wert;
+            w32 ist_eskapiert;
         } bezeichner;
 
         struct
@@ -266,6 +420,7 @@ struct SYN_ausdruck_t
         {
             Syn_Ausdruck* min;
             Syn_Ausdruck* max;
+            w32 inklusiv;
         } reihe;
 
         struct
@@ -285,6 +440,7 @@ struct SYN_ausdruck_t
         {
             BIS_Feld(Syn_Deklaration) parameter;
             SYN_knoten_t* rückgabe;
+            BIS_Feld(SYN_rückgabe_eintrag_t*) rückgaben;
             SYN_knoten_t* rumpf;
         } routine;
 
@@ -295,8 +451,33 @@ struct SYN_ausdruck_t
 
         struct
         {
-            BIS_Feld(SYN_knoten_t) eigenschaften;
-        } option;
+            SYN_knoten_t* tag_typ;
+            BIS_Feld(SYN_variante_eintrag_t*) einträge;
+        } variante;
+
+        struct
+        {
+            BIS_text_t name;
+            g32 aufgelöster_index;
+        } variante_kurz;
+
+        struct
+        {
+            Syn_Ausdruck* basis;
+            Syn_Ausdruck* kompositum;
+            g32 aufgelöster_index;
+        } variante_konstrukt;
+
+        struct
+        {
+            Syn_Ausdruck* ausdruck;
+            BIS_Feld(SYN_muster_t*) muster;
+        } weiche;
+
+        struct
+        {
+            Syn_Ausdruck* ausdruck;
+        } oder_ergo;
 #if 0
         struct
         {
@@ -331,6 +512,7 @@ struct SYN_spezifizierung_t
         {
             BIS_Feld(SYN_knoten_t) parameter;
             SYN_knoten_t* rückgabe;
+            BIS_Feld(SYN_rückgabe_eintrag_t*) rückgaben;
         } routine;
     };
 };
@@ -361,7 +543,7 @@ struct SYN_deklaration_t
         struct
         {
             SYN_knoten_t* ausdruck;
-        } option;
+        } variante;
     };
 };
 
@@ -379,6 +561,7 @@ struct SYN_anweisung_t
 
         struct
         {
+            SYN_muster_knoten_t* muster;
             SYN_knoten_t* bedingung;
             SYN_knoten_t* rumpf;
             SYN_knoten_t* alternative;
@@ -393,6 +576,7 @@ struct SYN_anweisung_t
 
         struct
         {
+            SYN_muster_knoten_t* muster;
             SYN_knoten_t* bedingung;
             SYN_knoten_t* rumpf;
         } solange;
@@ -437,6 +621,7 @@ struct SYN_anweisung_t
         struct
         {
             SYN_knoten_t* ausdruck;
+            BIS_Feld(SYN_ergo_eintrag_t*) einträge;
         } res;
 
         struct
@@ -453,6 +638,18 @@ struct SYN_anweisung_t
         {
             SYN_knoten_t* ausdruck;
         } ausgabe;
+
+        struct
+        {
+            SYN_knoten_t* ausdruck;
+        } wert;
+
+        struct
+        {
+            BIS_Feld(SYN_bindung_ziel_t*) ziele;
+            SYN_knoten_t* ausdruck;
+            w32 ist_deklaration;
+        } mehrfach_bindung;
     };
 };
 
@@ -478,7 +675,13 @@ struct SYN_knoten_t
     };
 };
 
-SYN_muster_t* syn_muster(BIS_speicher_t* speicher, SPF_spanne_t spanne, SYN_knoten_t* muster, SYN_knoten_t* anweisung);
+SYN_muster_t* syn_muster(BIS_speicher_t* speicher, SPF_spanne_t spanne, SYN_muster_knoten_t* muster, Syn_Ausdruck* wächter, SYN_knoten_t* anweisung);
+SYN_muster_knoten_t* syn_muster_knoten(BIS_speicher_t* speicher, SYN_muster_art_e art, SPF_spanne_t spanne);
+SYN_muster_feld_t* syn_muster_feld(BIS_speicher_t* speicher, SPF_spanne_t spanne, BIS_text_t name, SYN_muster_knoten_t* muster);
+SYN_variante_eintrag_t* syn_variante_eintrag(BIS_speicher_t* speicher, SPF_spanne_t spanne, BIS_text_t name, SYN_variante_eintrag_art_e art);
+SYN_rückgabe_eintrag_t* syn_rückgabe_eintrag(BIS_speicher_t* speicher, SPF_spanne_t spanne, BIS_text_t name, SYN_knoten_t* spezifizierung);
+SYN_ergo_eintrag_t* syn_ergo_eintrag(BIS_speicher_t* speicher, SPF_spanne_t spanne, BIS_text_t name, w32 ist_benamt, SYN_knoten_t* ausdruck);
+SYN_bindung_ziel_t* syn_bindung_ziel(BIS_speicher_t* speicher, SPF_spanne_t spanne, BIS_text_t name, w32 ist_platzhalter, SYN_knoten_t* spezifizierung);
 SYN_marke_t* syn_marke(BIS_speicher_t* speicher, SPF_spanne_t spanne, BIS_text_t wert);
 SYN_knoten_t* syn_knoten(BIS_speicher_t* speicher, g32 art, g32 kategorie, SPF_spanne_t spanne);
 
@@ -500,7 +703,11 @@ SYN_knoten_t* syn_ausdruck_import(BIS_speicher_t* speicher, SPF_spanne_t spanne,
 SYN_knoten_t* syn_ausdruck_kompositum(BIS_speicher_t* speicher, SPF_spanne_t spanne, BIS_Feld(SYN_ausdruck_kompositum_eigenschaft_t*) eigenschaften, w32 ist_benamt, SYN_knoten_t* spezifizierung);
 SYN_knoten_t* syn_ausdruck_routine(BIS_speicher_t* speicher, SPF_spanne_t spanne, BIS_Feld(SYN_knoten_t*) parameter, SYN_knoten_t* rückgabe, SYN_knoten_t* rumpf);
 SYN_knoten_t* syn_ausdruck_schablone(BIS_speicher_t* speicher, SPF_spanne_t spanne, BIS_Feld(SYN_knoten_t*) eigenschaften);
-SYN_knoten_t* syn_ausdruck_option(BIS_speicher_t* speicher, SPF_spanne_t spanne, BIS_Feld(SYN_knoten_t*) eigenschaften);
+SYN_knoten_t* syn_ausdruck_variante(BIS_speicher_t* speicher, SPF_spanne_t spanne, SYN_knoten_t* tag_typ, BIS_Feld(SYN_variante_eintrag_t*) einträge);
+SYN_knoten_t* syn_ausdruck_variante_kurz(BIS_speicher_t* speicher, SPF_spanne_t spanne, BIS_text_t name);
+SYN_knoten_t* syn_ausdruck_variante_konstrukt(BIS_speicher_t* speicher, SPF_spanne_t spanne, SYN_knoten_t* basis, SYN_knoten_t* kompositum);
+SYN_knoten_t* syn_ausdruck_weiche(BIS_speicher_t* speicher, SPF_spanne_t spanne, SYN_knoten_t* ausdruck, BIS_Feld(SYN_muster_t*) muster);
+SYN_knoten_t* syn_ausdruck_oder_ergo(BIS_speicher_t* speicher, SPF_spanne_t spanne, SYN_knoten_t* ausdruck);
 
 SYN_knoten_t* syn_spezifizierung(BIS_speicher_t* speicher, g32 art, SPF_spanne_t spanne);
 SYN_knoten_t* syn_spezifizierung_bezeichner(BIS_speicher_t* speicher, SPF_spanne_t spanne, BIS_text_t name);
@@ -515,7 +722,7 @@ SYN_knoten_t* syn_deklaration_variable(BIS_speicher_t* speicher, SPF_spanne_t sp
 SYN_knoten_t* syn_deklaration_routine(BIS_speicher_t* speicher, SPF_spanne_t spanne, BIS_Feld(BIS_text_t) namen, SYN_knoten_t* spezifizierung, SYN_knoten_t* ausdruck);
 SYN_knoten_t* syn_deklaration_schablone(BIS_speicher_t* speicher, SPF_spanne_t spanne, BIS_Feld(BIS_text_t) namen, BIS_Feld(SYN_knoten_t*) eigenschaften);
 SYN_knoten_t* syn_deklaration_import(BIS_speicher_t* speicher, SPF_spanne_t spanne, BIS_Feld(BIS_text_t) namen, SYN_knoten_t* ausdruck);
-SYN_knoten_t* syn_deklaration_option(BIS_speicher_t* speicher, SPF_spanne_t spanne, BIS_Feld(BIS_text_t) namen, SYN_knoten_t* ausdruck);
+SYN_knoten_t* syn_deklaration_variante(BIS_speicher_t* speicher, SPF_spanne_t spanne, BIS_Feld(BIS_text_t) namen, SYN_knoten_t* ausdruck);
 
 SYN_knoten_t* syn_anweisung(BIS_speicher_t* speicher, g32 art, SPF_spanne_t spanne);
 SYN_knoten_t* syn_anweisung_ungültig(BIS_speicher_t* speicher, SPF_spanne_t spanne);
@@ -536,6 +743,8 @@ SYN_knoten_t* syn_anweisung_sprung(BIS_speicher_t* speicher, SPF_spanne_t spanne
 SYN_knoten_t* syn_anweisung_raus(BIS_speicher_t* speicher, SPF_spanne_t spanne);
 SYN_knoten_t* syn_anweisung_markierung(BIS_speicher_t* speicher, SPF_spanne_t spanne, BIS_text_t markierung);
 SYN_knoten_t* syn_anweisung_ausgabe(BIS_speicher_t* speicher, SPF_spanne_t spanne, SYN_knoten_t* ausdruck);
+SYN_knoten_t* syn_anweisung_wert(BIS_speicher_t* speicher, SPF_spanne_t spanne, SYN_knoten_t* ausdruck);
+SYN_knoten_t* syn_anweisung_mehrfach_bindung(BIS_speicher_t* speicher, SPF_spanne_t spanne, BIS_Feld(SYN_bindung_ziel_t*) ziele, SYN_knoten_t* ausdruck, w32 ist_deklaration);
 SYN_ausdruck_kompositum_eigenschaft_t* syn_ausdruck_kompositum_eigenschaft(BIS_speicher_t* speicher, SPF_spanne_t spanne, BIS_text_t name, SYN_knoten_t* ausdruck, w32 ist_benamt);
 
 #define syn_ausgabe(A, T, ...) fprintf((A), (T) __VA_OPT__(,) __VA_ARGS__)

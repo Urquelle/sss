@@ -84,6 +84,7 @@ typedef enum SPF_ir_op_e
 
     // Aufruf & I/O
     SPF_IR_OP_AUFRUF,
+    SPF_IR_OP_ERGEBNIS,
     SPF_IR_OP_AUSGABE,
 
     // Terminatoren (immer genau einer am Blockende)
@@ -131,6 +132,7 @@ struct SPF_ir_routine_t
     g32 id;
     BIS_text_t name;
     SPF_ir_typ_e rückgabe_typ;
+    BIS_SegmentFeld(SPF_ir_typ_e) rückgabe_typen;
     BIS_SegmentFeld(SPF_ir_typ_e) parameter_typen;
     BIS_SegmentFeld(BIS_text_t) parameter_namen;
     BIS_SegmentFeld(SPF_ir_block_t) blöcke;

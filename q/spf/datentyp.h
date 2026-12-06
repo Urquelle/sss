@@ -14,7 +14,7 @@ typedef enum SEM_datentyp_kompatibilität_e SEM_datentyp_kompatibilität_e;
 typedef enum SEM_datentyp_merkmale_e SEM_datentyp_merkmale_e;
 typedef struct SEM_datentyp_t SEM_datentyp_t;
 typedef struct SEM_datentyp_schablone_eigenschaft_t SEM_datentyp_schablone_eigenschaft_t;
-typedef struct SEM_datentyp_option_eigenschaft_t SEM_datentyp_option_eigenschaft_t;
+typedef struct SEM_datentyp_variante_eintrag_t SEM_datentyp_variante_eintrag_t;
 
 struct SEM_t;
 
@@ -41,7 +41,7 @@ enum SEM_datentyp_status_e
     X(SPF_DATENTYP_ART_AUFZÄHLUNG, 8, "Aufzählung")                            \
     X(SPF_DATENTYP_ART_FELD, 9, "Feld")                                        \
     X(SPF_DATENTYP_ART_EINHEIT, 10, "Einheit")                                 \
-    X(SPF_DATENTYP_ART_OPTION, 11, "Option")
+    X(SPF_DATENTYP_ART_VARIANTE, 11, "Variante")
 enum SEM_datentyp_art_e
 {
 #define X(N, W, ...) N = W,
@@ -106,13 +106,18 @@ struct SEM_datentyp_t
         {
             BIS_Feld(SEM_datentyp_t*) parameter; // speichert SEM_datentyp_t* (Zeiger!)
             SEM_datentyp_t* rückgabe;
+            BIS_Feld(SEM_datentyp_t*) rückgaben; // speichert SEM_datentyp_t* (Zeiger!)
+            BIS_Feld(BIS_text_t) rückgabe_namen;
+            w32 alle_rückgaben_benamt;
         } routine;
 
         struct
         {
-            SEM_datentyp_t* basis;
-            BIS_Feld(SEM_datentyp_option_eigenschaft_t*) eigenschaften;
-        } option;
+            SEM_datentyp_t* tag_typ;
+            w32 hat_payload;
+            g64 payload_versatz;
+            BIS_Feld(SEM_datentyp_variante_eintrag_t*) einträge;
+        } variante;
     };
 };
 
@@ -123,16 +128,22 @@ struct SEM_datentyp_schablone_eigenschaft_t
     BIS_text_t name;
 };
 
-struct SEM_datentyp_option_eigenschaft_t
+struct SEM_datentyp_variante_eintrag_t
 {
-    SEM_datentyp_t* datentyp;
-    g64 tag;
     BIS_text_t name;
+    SYN_variante_eintrag_art_e art;
+    g64 tag;
+    SEM_datentyp_t* einzel_typ;
+    BIS_Feld(SEM_datentyp_t*) tupel_typen;
+    BIS_Feld(g64) tupel_versätze;
+    SEM_datentyp_t* felder_schablone;
+    g64 payload_größe;
+    g64 payload_ausrichtung;
 };
 
 SEM_datentyp_t* sem_datentyp(BIS_speicher_t* speicher, g32 art, g64 größe, w32 ist_abgeschlossen, g32 merkmale);
 SEM_datentyp_t* sem_datentyp_routine(BIS_speicher_t* speicher, BIS_Feld(SEM_datentyp_t*) parameter, SEM_datentyp_t* rückgabe, SYN_knoten_t* deklaration);
-SEM_datentyp_t* sem_datentyp_option(BIS_speicher_t* speicher, SEM_datentyp_t* basis, SYN_knoten_t* deklaration);
+SEM_datentyp_t* sem_datentyp_variante(BIS_speicher_t* speicher, SEM_datentyp_t* tag_typ, SYN_knoten_t* deklaration);
 SEM_datentyp_t* sem_datentyp_feld(BIS_speicher_t* speicher, SEM_datentyp_t* basis, SEM_datentyp_t* index);
 SEM_datentyp_t* sem_datentyp_zeiger(BIS_speicher_t* speicher, SEM_datentyp_t* basis);
 SEM_datentyp_t* sem_datentyp_schablone(BIS_speicher_t* speicher, SYN_knoten_t* deklaration);
@@ -146,7 +157,8 @@ SEM_datentyp_kompatibilität_e sem_datentypen_kompatibel(SEM_datentyp_t* ziel, S
 
 SEM_datentyp_schablone_eigenschaft_t* sem_datentyp_schablone_eigenschaft(BIS_speicher_t* speicher, SEM_datentyp_t* datentyp, g64 versatz, BIS_text_t name);
 w32 sem_datentyp_schablone_eigenschaft_hinzufügen(BIS_speicher_t* speicher, SEM_datentyp_t* schablone, SEM_datentyp_t* datentyp, g64 versatz, BIS_text_t name);
-SEM_datentyp_option_eigenschaft_t* sem_datentyp_option_eigenschaft(BIS_speicher_t* speicher, SEM_datentyp_t* datentyp, BIS_text_t name);
-w32 sem_datentyp_option_eigenschaft_hinzufügen(BIS_speicher_t* speicher, SEM_datentyp_t* option, SEM_datentyp_t* datentyp, BIS_text_t name);
+SEM_datentyp_variante_eintrag_t* sem_datentyp_variante_eintrag(BIS_speicher_t* speicher, BIS_text_t name, SYN_variante_eintrag_art_e art, g64 tag);
+w32 sem_datentyp_variante_eintrag_hinzufügen(BIS_speicher_t* speicher, SEM_datentyp_t* variante, SEM_datentyp_variante_eintrag_t* eintrag);
+g32 sem_datentyp_variante_suchen(SEM_datentyp_t* variante, BIS_text_t name);
 
 #endif

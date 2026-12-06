@@ -373,6 +373,33 @@ spf_diagnostik_melden_fehler_nicht_benamte_eigenschaft_im_anonymen_kompositum(BI
 }
 
 void
+spf_diagnostik_melden_fehler_weiche_nicht_erschöpfend(BIS_speicher_t* speicher, SPF_diagnostik_t* diagnostik, SPF_spanne_t spanne, BIS_text_t detail)
+{
+    BIS_text_t text = (detail.daten != NULL && detail.größe > 0)
+        ? spf_diagnostik_formatieren(speicher, "Weiche ist nicht erschöpfend: %.*s.", (int)detail.größe, detail.daten)
+        : bis_text("Weiche ist nicht erschöpfend (unbehandelte Fälle).");
+    SPF_fehler_t* fehler = spf_fehler(speicher, text, SPF_FEHLER_KENNUNG_WEICHE_NICHT_ERSCHÖPFEND);
+    spf_diagnostik_melden_fehler(speicher, diagnostik, spanne, fehler);
+}
+
+void
+spf_diagnostik_melden_fehler_muster_oder_bindung(BIS_speicher_t* speicher, SPF_diagnostik_t* diagnostik, SPF_spanne_t spanne, BIS_text_t name)
+{
+    BIS_text_t text = (name.daten != NULL && name.größe > 0)
+        ? spf_diagnostik_formatieren(speicher, "Alle Zweige eines ∨-Musters müssen dieselben Bindungen mit kompatiblen Typen enthalten ('%.*s').", (int)name.größe, name.daten)
+        : bis_text("Alle Zweige eines ∨-Musters müssen dieselben Bindungen mit kompatiblen Typen enthalten.");
+    SPF_fehler_t* fehler = spf_fehler(speicher, text, SPF_FEHLER_KENNUNG_MUSTER_ODER_BINDUNG);
+    spf_diagnostik_melden_fehler(speicher, diagnostik, spanne, fehler);
+}
+
+void
+spf_diagnostik_melden_fehler_variante(BIS_speicher_t* speicher, SPF_diagnostik_t* diagnostik, SPF_spanne_t spanne, BIS_text_t nachricht)
+{
+    SPF_fehler_t* fehler = spf_fehler(speicher, nachricht, SPF_FEHLER_KENNUNG_VARIANTE_FEHLER);
+    spf_diagnostik_melden_fehler(speicher, diagnostik, spanne, fehler);
+}
+
+void
 spf_diagnostik_meldungen_löschen(SPF_diagnostik_t* diagnostik)
 {
     if (diagnostik == NULL)

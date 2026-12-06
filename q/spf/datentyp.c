@@ -2,6 +2,7 @@
 #include "bis/feld.h"
 #include "spf/symbol.h"
 #include "spf/zone.h"
+#include <string.h>
 
 g64
 sem_datentyp_ausrichten(g64 wert, g64 ausrichtung)
@@ -98,24 +99,30 @@ sem_datentyp_routine(BIS_speicher_t* speicher, BIS_Feld(SEM_datentyp_t*) paramet
     erg->deklaration = deklaration;
     erg->routine.parameter = parameter;
     erg->routine.rückgabe = rückgabe;
+    erg->routine.rückgaben = bis_feld_zgr(speicher, sizeof(SEM_datentyp_t*));
+    erg->routine.rückgabe_namen = bis_feld_zgr(speicher, sizeof(BIS_text_t));
+    erg->routine.alle_rückgaben_benamt = false;
 
     return erg;
 }
 
 SEM_datentyp_t*
-sem_datentyp_option(BIS_speicher_t* speicher, SEM_datentyp_t* basis, SYN_knoten_t* deklaration)
+sem_datentyp_variante(BIS_speicher_t* speicher, SEM_datentyp_t* tag_typ, SYN_knoten_t* deklaration)
 {
-    // Tagged Union: Diskriminator-Tag (4 B) + max. Payload
-    SEM_datentyp_t* erg = sem_datentyp(speicher, SPF_DATENTYP_ART_OPTION, 4, false, SPF_DATENTYP_MERKMAL_0);
+    g64 tag_größe = (tag_typ != NULL && tag_typ->größe > 0) ? tag_typ->größe : 4;
+    g64 tag_ausr = (tag_typ != NULL && tag_typ->ausrichtung > 0) ? tag_typ->ausrichtung : tag_größe;
+    SEM_datentyp_t* erg = sem_datentyp(speicher, SPF_DATENTYP_ART_VARIANTE, tag_größe, false, SPF_DATENTYP_MERKMAL_0);
     if (erg == NULL)
     {
         return NULL;
     }
 
-    erg->ausrichtung = 4;
+    erg->ausrichtung = tag_ausr;
     erg->deklaration = deklaration;
-    erg->option.eigenschaften = bis_feld_zgr(speicher, sizeof(SEM_datentyp_option_eigenschaft_t));
-    erg->option.basis = basis;
+    erg->variante.tag_typ = tag_typ;
+    erg->variante.hat_payload = false;
+    erg->variante.payload_versatz = 0;
+    erg->variante.einträge = bis_feld_zgr(speicher, sizeof(SEM_datentyp_variante_eintrag_t));
 
     return erg;
 }
@@ -216,53 +223,70 @@ sem_datentyp_schablone_eigenschaft_hinzufügen(
     return true;
 }
 
-SEM_datentyp_option_eigenschaft_t*
-sem_datentyp_option_eigenschaft(BIS_speicher_t* speicher, SEM_datentyp_t* datentyp, BIS_text_t name)
+SEM_datentyp_variante_eintrag_t*
+sem_datentyp_variante_eintrag(BIS_speicher_t* speicher, BIS_text_t name, SYN_variante_eintrag_art_e art, g64 tag)
 {
-    SEM_datentyp_option_eigenschaft_t* erg = speicher->Anfordern(speicher, sizeof(SEM_datentyp_option_eigenschaft_t));
+    SEM_datentyp_variante_eintrag_t* erg = speicher->Anfordern(speicher, sizeof(SEM_datentyp_variante_eintrag_t));
     if (erg == NULL)
     {
         return NULL;
     }
 
-    erg->datentyp = datentyp;
-    erg->tag = 0;
+    memset(erg, 0, sizeof(SEM_datentyp_variante_eintrag_t));
     erg->name = name;
+    erg->art = art;
+    erg->tag = tag;
+    erg->payload_ausrichtung = 1;
+    erg->tupel_typen = bis_feld_zgr(speicher, sizeof(SEM_datentyp_t*));
+    erg->tupel_versätze = bis_feld_zgr(speicher, sizeof(g64));
 
     return erg;
 }
 
 w32
-sem_datentyp_option_eigenschaft_hinzufügen(
+sem_datentyp_variante_eintrag_hinzufügen(
     BIS_speicher_t* speicher,
-    SEM_datentyp_t* option,
-    SEM_datentyp_t* datentyp,
-    BIS_text_t name)
+    SEM_datentyp_t* variante,
+    SEM_datentyp_variante_eintrag_t* eintrag)
 {
-    if (speicher == NULL || option == NULL)
+    if (speicher == NULL || variante == NULL || eintrag == NULL)
     {
         return false;
     }
 
-    g32 anzahl_elemente = bis_feld_anzahl(option->option.eigenschaften);
+    g32 anzahl_elemente = bis_feld_anzahl(variante->variante.einträge);
     for (g32 i = 0; i < anzahl_elemente; ++i)
     {
-        SEM_datentyp_option_eigenschaft_t* e = bis_feld_zgr_element(option->option.eigenschaften, i);
-        if (bis_text_ist_gleich(e->name, name))
+        SEM_datentyp_variante_eintrag_t* e = bis_feld_zgr_element(variante->variante.einträge, i);
+        if (bis_text_ist_gleich(e->name, eintrag->name))
         {
             return false;
         }
     }
 
-    SEM_datentyp_option_eigenschaft_t* eigenschaft = sem_datentyp_option_eigenschaft(speicher, datentyp, name);
-    if (eigenschaft == NULL)
-    {
-        return false;
-    }
-    eigenschaft->tag = anzahl_elemente;
-    bis_feld_zgr_hinzufügen(speicher, &option->option.eigenschaften, eigenschaft);
-
+    bis_feld_zgr_hinzufügen(speicher, &variante->variante.einträge, eintrag);
     return true;
+}
+
+g32
+sem_datentyp_variante_suchen(SEM_datentyp_t* variante, BIS_text_t name)
+{
+    if (variante == NULL || variante->art != SPF_DATENTYP_ART_VARIANTE)
+    {
+        return -1;
+    }
+
+    g32 anz = bis_feld_anzahl(variante->variante.einträge);
+    for (g32 i = 0; i < anz; ++i)
+    {
+        SEM_datentyp_variante_eintrag_t* e = bis_feld_zgr_element(variante->variante.einträge, i);
+        if (e != NULL && bis_text_ist_gleich(e->name, name))
+        {
+            return i;
+        }
+    }
+
+    return -1;
 }
 
 SEM_datentyp_kompatibilität_e
@@ -446,9 +470,9 @@ sem_datentypen_kompatibel(SEM_datentyp_t* ziel, SEM_datentyp_t* quelle, w32 impl
             return sem_datentypen_kompatibel(ziel->routine.rückgabe, quelle->routine.rückgabe, false);
         }
 
-        case SPF_DATENTYP_ART_OPTION:
+        case SPF_DATENTYP_ART_VARIANTE:
         {
-            if (quelle->art != SPF_DATENTYP_ART_OPTION)
+            if (quelle->art != SPF_DATENTYP_ART_VARIANTE)
             {
                 return SPF_DATENTYP_KOMPATIBILITÄT_INKOMPATIBEL;
             }

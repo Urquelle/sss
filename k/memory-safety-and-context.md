@@ -1,0 +1,129 @@
+# Concept: Memory Safety & Implicit `umgebung` Context
+
+**Status:** Designed (grilled)  
+**Related Issues:** `sss-wy9` (#23 Memory Safety Concept), `sss-4hg` (#5 Implicit `umgebung` Function Variable)
+
+---
+
+## 1. Overview & Philosophy
+
+SSS adopts a **pragmatic Zig/Odin/Jai memory safety model** — prioritizing explicit control, zero borrow-checker lifetime annotations (`'a`), fast compilation, and clear static + runtime safety guarantees.
+
+Rather than restricting arena, graph, or ECS patterns with affine lifetime checking, SSS prevents entire classes of bugs through:
+- Safe defaults (zero-initialization, non-null pointers, bounds-checked slices, exhaustive `weiche`, read-only parameters, `final` deferred cleanup).
+- Explicit pointer distinctions (`*T`, `[]T`, `[*]T`) and read-only qualifiers (`konst`).
+- Configurable Zig-style build safety modes with a leak-/UAF-detecting default debug allocator (`PrüfWirt`).
+- Thread-safe, Jai-style implicit execution context (`umgebung`) passed down the call stack.
+
+---
+
+## 2. Memory Safety Rules (`sss-wy9`)
+
+### 2.1 Initialization (Jai-Style)
+
+- **Default zero-initialization:** Every declared variable without an explicit initializer is automatically zero-initialized (`x | g32.` → `0`, structs → all fields zeroed, `Option[T]` → `/Nichts`).
+- **Explicit opt-out:** Performance-critical buffers may opt out via `undefiniert`:
+  ```sss
+  puffer | [4096]n8 = undefiniert.
+  ```
+
+### 2.2 Mutability & `konst`
+
+- **Local variables:** Mutable by default (`a | g32 = 5.`).
+- **Compile-time constants:** Declared with `||` (`MAX || 100.`).
+- **Runtime read-only bindings & views:** Qualified with **`konst`**:
+  - Read-only local variable: `x | konst g32 = Berechne().`
+  - Read-only pointer / slice: `*konst T`, `[]konst T`, `[*]konst T`.
+- **Function parameters:** Immutable by default (like Zig/Odin/Jai); mutating caller state requires a mutable pointer (`*T`) or slice (`[]T`).
+
+### 2.3 Pointer & Slice Separation (Zig-Style)
+
+Normal pointers and slices are **always non-null**. Optional pointers are represented explicitly via `Option[*T]`.
+
+| Type | Meaning | Null? | Bounds-checked? | Pointer arithmetic? |
+|---|---|---|---|---|
+| `*T` / `*konst T` | Single-item pointer | Never (`Option[*T]`) | N/A | Forbidden |
+| `[]T` / `[]konst T` | Slice (`{ daten; länge }`) | Never | Yes (in safe modes) | Indexing only |
+| `[*]T` / `[*]konst T` | Many-item pointer (allocator internals & C FFI) | Never (`Option[[*]T]`) | No | Explicit |
+
+### 2.4 Build Safety Modes & Runtime Checks
+
+SSS provides four Zig-style compilation safety profiles:
+- **`Debug`** (default): All safety checks enabled; default `umgebung/speicherwirt` is `PrüfWirt` (debug GPA with leak & use-after-free detection).
+- **`ReleaseSicher`**: Optimized builds with runtime safety checks kept active.
+- **`ReleaseSchnell`**: Maximum runtime performance; bounds & overflow checks may be stripped.
+- **`ReleaseKlein`**: Optimized for binary size.
+
+Runtime checks active in `Debug` & `ReleaseSicher`:
+1. **Slice & array bounds checks.**
+2. **Signed/unsigned integer overflow checks** — intentional modular wrapping uses explicit operators (`+%`, `-%`, `*%`).
+3. **Debug allocator (`PrüfWirt`)** detecting double-free, use-after-free, and leaks.
+4. **Assertions & reachability:** `annahme(bed)` and `unerreichbar`.
+
+### 2.5 Panic Handling
+
+Fatal safety violations (out-of-bounds, overflow, failed `annahme`, hitting `unerreichbar`) invoke `umgebung/panik_handler` with source location and stack trace (analogous to Jai's `context.assertion_failed`).
+
+---
+
+## 3. Implicit Function Variable `umgebung` (`sss-4hg`)
+
+### 3.1 Passing Semantics (Jai-Style)
+
+- Every normal SSS routine receives an **implicit hidden parameter** `umgebung` (of type `Umgebung`).
+- Because it travels on the call stack rather than via mutable global state, `umgebung` is **100 % thread-safe and re-entrant**.
+- External C/FFI routines (`extern`/`fremd`, `sss-uaw`) omit the hidden `umgebung` parameter automatically.
+
+### 3.2 Built-In Fields of `Umgebung`
+
+```sss
+Umgebung || schablone
+{
+    speicherwirt      | *dyn Speicherwirt.
+    temp_speicherwirt | *dyn Speicherwirt.
+    protokoll         | *dyn Protokollierer.
+    panik_handler     | (nachricht | text; ort | QuellOrt).
+    thread_index      | n32.
+}
+```
+
+### 3.3 Pushing a Modified Context (`schiebe_umgebung`)
+
+Like Jai's `push_context`, callers override `umgebung` strictly within a lexical scope so temporary allocators or loggers never leak past the block:
+
+```sss
+## Full copy push
+neue |= umgebung.
+neue/speicherwirt = &arena.
+schiebe_umgebung neue
+{
+    baum |= BaueBaum().
+}
+
+## Single-field shorthand
+schiebe_umgebung/speicherwirt = &arena
+{
+    baum |= BaueBaum().
+}
+```
+
+When execution leaves the `schiebe_umgebung` block (including via `ergo` or `raus`), the previous `umgebung` automatically applies again.
+
+### 3.4 Compile-Time Context Extension (`#umgebung`)
+
+Analogous to Jai's `#add_context`, any module may append typed fields to `Umgebung` at compile time. Every added field **must** specify a default initializer so default-constructed `Umgebung` instances remain valid everywhere:
+
+```sss
+#umgebung anfrage_id | n64 = 0.
+#umgebung spur_aktiv | bool = unwahr.
+```
+
+Modules can then access `umgebung/anfrage_id` directly and override it with `schiebe_umgebung/anfrage_id = 42 { ... }`.
+
+---
+
+## 4. Compiler Impact Summary
+
+- **Lexer & Parser:** Add keywords `konst`, `undefiniert`, `schiebe_umgebung`, `annahme`, `unerreichbar`; directive `#umgebung`; pointer syntax `[*]T`; wrapping operators `+%`, `-%`, `*%`.
+- **Semantics:** Enforce default zero-init (unless `undefiniert`), read-only parameter & `konst` checking, non-null pointer rules, forbid pointer arithmetic on `*T`, aggregate `#umgebung` declarations into the program's `Umgebung` struct layout before routine lowering.
+- **IR & Backends:** Inject hidden `umgebung` parameter into non-FFI routine signatures; emit bounds/overflow traps conditional on build mode; lower `schiebe_umgebung` to local copy + scope binding.

@@ -125,6 +125,9 @@ semantik_prüfer_alle_prüfungen_ausführen(SPF_schöpfer_t* schöpfer, Semantik
     semantik_prüfer_prüfung_ausführen(schöpfer, prüfer, bis_text("Zone über_suche=false Isolation"), semantik_prüfer_zone_über_suche_false_prüfen, ausgabe);
     semantik_prüfer_prüfung_ausführen(schöpfer, prüfer, bis_text("L-Value und Rückgabe-Kontrolle"), semantik_prüfer_lvalue_und_rückgabe_kontrolle_prüfen, ausgabe);
     semantik_prüfer_prüfung_ausführen(schöpfer, prüfer, bis_text("Option Varianten und Eigenschaft"), semantik_prüfer_option_varianten_und_eigenschaft_prüfen, ausgabe);
+    semantik_prüfer_prüfung_ausführen(schöpfer, prüfer, bis_text("Variante Layout, Tag-Typ & Fehler"), semantik_prüfer_variante_layout_und_fehler_prüfen, ausgabe);
+    semantik_prüfer_prüfung_ausführen(schöpfer, prüfer, bis_text("Weiche Erschöpfung, OR-Bindung & Immutabilität"), semantik_prüfer_weiche_erschöpfung_und_muster_prüfen, ausgabe);
+    semantik_prüfer_prüfung_ausführen(schöpfer, prüfer, bis_text("Mehrfach-Rückgabe, benamtes ergo & oder_ergo"), semantik_prüfer_mehrfach_rückgabe_und_oder_ergo_prüfen, ausgabe);
 }
 
 Prüfung_Ergebnis
@@ -474,18 +477,18 @@ semantik_prüfer_schablone_deklaration_prüfen(SPF_schöpfer_t* schöpfer, Seman
 Prüfung_Ergebnis
 semantik_prüfer_option_deklaration_prüfen(SPF_schöpfer_t* schöpfer, Semantik_Prüfer* prüfer)
 {
-    SYN_asb_t* asb = semantik_prüfer_asb_erstellen(schöpfer, bis_text("Farbe || option { Rot. Grün. Blau. }"));
+    SYN_asb_t* asb = semantik_prüfer_asb_erstellen(schöpfer, bis_text("Farbe || variante { Rot. Grün. Blau. }"));
 
     SEM_t* sem_asb = semantik_prüfer_semantik_ausführen(schöpfer, asb, false);
     TEST_ANNAHME_IST_NICHT_NULL(sem_asb, FEHLER_SEMANTIK_UNBEKANNTER_AUSDRUCK);
-    TEST_ANNAHME_GL_G32(0, bis_feld_anzahl(sem_asb->diagnostik->meldungen), "Unerwartete Fehler bei Option");
+    TEST_ANNAHME_GL_G32(0, bis_feld_anzahl(sem_asb->diagnostik->meldungen), "Unerwartete Fehler bei Variante");
 
     SEM_zone_t* zone = sem_asb->global;
     SEM_symbol_t* symbol = spf_sem_zone_symbol_suchen(zone, bis_text("Farbe"), true);
-    TEST_ANNAHME_IST_NICHT_NULL(symbol, "Option nicht gefunden");
+    TEST_ANNAHME_IST_NICHT_NULL(symbol, "Variante nicht gefunden");
     TEST_ANNAHME_GL_G32(SYM_DATENTYP, symbol->art, "Falscher Symbolart");
-    TEST_ANNAHME_GL_G32(1, symbol->datentyp->ist_abgeschlossen, "Option muss abgeschlossen sein");
-    TEST_ANNAHME_GL_G32(3, bis_feld_anzahl(symbol->datentyp->option.eigenschaften), "Option muss 3 Varianten haben");
+    TEST_ANNAHME_GL_G32(1, symbol->datentyp->ist_abgeschlossen, "Variante muss abgeschlossen sein");
+    TEST_ANNAHME_GL_G32(3, bis_feld_anzahl(symbol->datentyp->variante.einträge), "Variante muss 3 Einträge haben");
 
     return prüfung_ergebnis_erfolg();
 }
@@ -595,7 +598,7 @@ Prüfung_Ergebnis
 semantik_prüfer_weiche_anweisung_prüfen(SPF_schöpfer_t* schöpfer, Semantik_Prüfer* prüfer)
 {
     SYN_asb_t* asb = semantik_prüfer_asb_erstellen(schöpfer, bis_text(
-        "Farbe || option { Rot. Grün. Blau. }\n"
+        "Farbe || variante { Rot. Grün. Blau. }\n"
         "Ausführen || () -> g32 {\n"
         "    f | Farbe = Farbe/Rot.\n"
         "    x | g32 = 0.\n"
@@ -1122,17 +1125,207 @@ Prüfung_Ergebnis
 semantik_prüfer_option_varianten_und_eigenschaft_prüfen(SPF_schöpfer_t* schöpfer, Semantik_Prüfer* prüfer)
 {
     SYN_asb_t* asb1 = semantik_prüfer_asb_erstellen(schöpfer, bis_text(
-        "Farbe || option { Rot. Grün. Blau. }\n"
+        "Farbe || variante { Rot. Grün. Blau. }\n"
         "f | Farbe = Farbe/Rot.\n"));
     SEM_t* sem1 = semantik_prüfer_semantik_ausführen(schöpfer, asb1, false);
     TEST_ANNAHME_GL_G32(0, bis_feld_anzahl(sem1->diagnostik->meldungen), "Farbe/Rot muss fehlerfrei auflösen");
 
     SYN_asb_t* asb2 = semantik_prüfer_asb_erstellen(schöpfer, bis_text(
-        "Farbe || option { Rot. Grün. Blau. }\n"
+        "Farbe || variante { Rot. Grün. Blau. }\n"
         "g | Farbe = Farbe/Unbekannt.\n"));
     SEM_t* sem2 = semantik_prüfer_semantik_ausführen(schöpfer, asb2, false);
     TEST_ANNAHME_GL_G32(1, spf_diagnostik_hat_meldung(*sem2->diagnostik, SPF_FEHLER_KENNUNG_EIGENSCHAFT_NICHT_GEFUNDEN),
         "Unbekannte Option-Variante Farbe/Unbekannt muss Fehler melden");
+
+    return prüfung_ergebnis_erfolg();
+}
+
+Prüfung_Ergebnis
+semantik_prüfer_variante_layout_und_fehler_prüfen(SPF_schöpfer_t* schöpfer, Semantik_Prüfer* prüfer)
+{
+    // 1. Kompaktes reines Tag-Layout mit variante(n8) & expliziten Diskriminanten
+    SYN_asb_t* asb1 = semantik_prüfer_asb_erstellen(schöpfer, bis_text(
+        "Status || variante(n8) { Ok = 0. Warnung = 1. Fehler = 255. }\n"));
+    SEM_t* sem1 = semantik_prüfer_semantik_ausführen(schöpfer, asb1, false);
+    TEST_ANNAHME_GL_G32(0, bis_feld_anzahl(sem1->diagnostik->meldungen), "variante(n8) muss fehlerfrei sein");
+    SEM_symbol_t* sym1 = spf_sem_zone_symbol_suchen(sem1->global, bis_text("Status"), true);
+    TEST_ANNAHME_IST_NICHT_NULL(sym1, "Status nicht gefunden");
+    TEST_ANNAHME_GL_G32(1, (g32)sym1->datentyp->größe, "Reine variante(n8) muss Groesse 1 haben");
+    TEST_ANNAHME_GL_G32(0, sym1->datentyp->variante.hat_payload, "Reine variante darf kein Payload haben");
+    SEM_datentyp_variante_eintrag_t* e2 = bis_feld_zgr_element(sym1->datentyp->variante.einträge, 2);
+    TEST_ANNAHME_GL_G32(255, (g32)e2->tag, "Fehler-Diskriminante muss 255 sein");
+
+    // 2. Ungueltiger Tag-Typ (kein Ganzzahltyp)
+    SYN_asb_t* asb2 = semantik_prüfer_asb_erstellen(schöpfer, bis_text(
+        "Kaputt || variante(text) { A. }\n"));
+    SEM_t* sem2 = semantik_prüfer_semantik_ausführen(schöpfer, asb2, false);
+    TEST_ANNAHME_GL_G32(1, spf_diagnostik_hat_meldung(*sem2->diagnostik, SPF_FEHLER_KENNUNG_VARIANTE_FEHLER),
+        "Nicht-Ganzzahl Tag-Typ muss Fehler melden");
+
+    // 3. Doppelte Diskriminante
+    SYN_asb_t* asb3 = semantik_prüfer_asb_erstellen(schöpfer, bis_text(
+        "Doppelt || variante { A = 5. B = 5. }\n"));
+    SEM_t* sem3 = semantik_prüfer_semantik_ausführen(schöpfer, asb3, false);
+    TEST_ANNAHME_GL_G32(1, spf_diagnostik_hat_meldung(*sem3->diagnostik, SPF_FEHLER_KENNUNG_VARIANTE_FEHLER),
+        "Doppelte Diskriminante muss Fehler melden");
+
+    // 4. Payload-Defaultwert verboten
+    SYN_asb_t* asb4 = semantik_prüfer_asb_erstellen(schöpfer, bis_text(
+        "Alt || variante { A | g32 = 5. }\n"));
+    SEM_t* sem4 = semantik_prüfer_semantik_ausführen(schöpfer, asb4, false);
+    TEST_ANNAHME_GL_G32(1, spf_diagnostik_hat_meldung(*sem4->diagnostik, SPF_FEHLER_KENNUNG_VARIANTE_FEHLER),
+        "Payload-Defaultwert muss Fehler melden");
+
+    return prüfung_ergebnis_erfolg();
+}
+
+Prüfung_Ergebnis
+semantik_prüfer_weiche_erschöpfung_und_muster_prüfen(SPF_schöpfer_t* schöpfer, Semantik_Prüfer* prüfer)
+{
+    // 1. Nicht erschoepfend: Variante Blau fehlt
+    SYN_asb_t* asb1 = semantik_prüfer_asb_erstellen(schöpfer, bis_text(
+        "Farbe || variante { Rot. Grün. Blau. }\n"
+        "Ausführen || () -> g32 {\n"
+        "    f | Farbe = /Rot.\n"
+        "    ergo weiche f { /Rot => 1. /Grün => 2. }.\n"
+        "}\n"));
+    SEM_t* sem1 = semantik_prüfer_semantik_ausführen(schöpfer, asb1, true);
+    TEST_ANNAHME_GL_G32(1, spf_diagnostik_hat_meldung(*sem1->diagnostik, SPF_FEHLER_KENNUNG_WEICHE_NICHT_ERSCHÖPFEND),
+        "Fehlende Variante Blau muss Erschoepfungsfehler melden");
+
+    // 2. Guard zaehlt NICHT als vollstaendige Abdeckung
+    SYN_asb_t* asb2 = semantik_prüfer_asb_erstellen(schöpfer, bis_text(
+        "Farbe || variante { Rot. Grün. Blau. }\n"
+        "Ausführen || () -> g32 {\n"
+        "    f | Farbe = /Rot.\n"
+        "    ergo weiche f { /Rot wenn wahr => 1. /Grün => 2. /Blau => 3. }.\n"
+        "}\n"));
+    SEM_t* sem2 = semantik_prüfer_semantik_ausführen(schöpfer, asb2, true);
+    TEST_ANNAHME_GL_G32(1, spf_diagnostik_hat_meldung(*sem2->diagnostik, SPF_FEHLER_KENNUNG_WEICHE_NICHT_ERSCHÖPFEND),
+        "Geguardeter Arm darf Variante nicht erschoepfend abdecken");
+
+    // 3. Ganzzahl-Bereiche ..0, 0..=9, 10.. sind ohne sonst vollstaendig erschoepfend
+    SYN_asb_t* asb3 = semantik_prüfer_asb_erstellen(schöpfer, bis_text(
+        "Ausführen || () -> g32 {\n"
+        "    x | g32 = 5.\n"
+        "    ergo weiche x { ..0 => -1. 0..=9 => 0. 10.. => 1. }.\n"
+        "}\n"));
+    SEM_t* sem3 = semantik_prüfer_semantik_ausführen(schöpfer, asb3, true);
+    TEST_ANNAHME_GL_G32(0, bis_feld_anzahl(sem3->diagnostik->meldungen),
+        "Lueckenlose Ganzzahlbereiche muessen ohne sonst erschoepfend sein");
+
+    // 4. OR-Muster mit abweichenden Bindings -> Fehler
+    SYN_asb_t* asb4 = semantik_prüfer_asb_erstellen(schöpfer, bis_text(
+        "Form || variante { Kreis | g32. Quadrat | g32. }\n"
+        "Ausführen || () -> g32 {\n"
+        "    f | Form = /Kreis(3).\n"
+        "    ergo weiche f { /Kreis(a) ∨ /Quadrat(b) => a. sonst => 0. }.\n"
+        "}\n"));
+    SEM_t* sem4 = semantik_prüfer_semantik_ausführen(schöpfer, asb4, true);
+    TEST_ANNAHME_GL_G32(1, spf_diagnostik_hat_meldung(*sem4->diagnostik, SPF_FEHLER_KENNUNG_MUSTER_ODER_BINDUNG),
+        "OR-Muster mit unterschiedlichen Bindungsnamen muss Fehler melden");
+
+    // 5. Gebundene Muster-Variable darf nicht mutiert werden + wert ausserhalb weiche -> Fehler
+    SYN_asb_t* asb5 = semantik_prüfer_asb_erstellen(schöpfer, bis_text(
+        "Form || variante { Kreis | g32. }\n"
+        "Ausführen || () -> g32 {\n"
+        "    f | Form = /Kreis(3).\n"
+        "    weiche f { /Kreis(r) => { r = 10. } }\n"
+        "    wert 5.\n"
+        "    ergo 0.\n"
+        "}\n"));
+    SEM_t* sem5 = semantik_prüfer_semantik_ausführen(schöpfer, asb5, true);
+    TEST_ANNAHME_GL_G32(1, spf_diagnostik_hat_meldung(*sem5->diagnostik, SPF_FEHLER_KENNUNG_UNGÜLTIGER_AUSDRUCK),
+        "Mutation einer gebundenen Muster-Variable muss Fehler melden");
+    TEST_ANNAHME_GL_G32(1, spf_diagnostik_hat_meldung(*sem5->diagnostik, SPF_FEHLER_KENNUNG_UNGÜLTIGER_BEREICH_ANWEISUNG),
+        "wert ausserhalb von weiche muss Fehler melden");
+
+    return prüfung_ergebnis_erfolg();
+}
+
+Prüfung_Ergebnis
+semantik_prüfer_mehrfach_rückgabe_und_oder_ergo_prüfen(SPF_schöpfer_t* schöpfer, Semantik_Prüfer* prüfer)
+{
+    // 1. Gueltige Mehrfach-Rueckgabe (unbenamt, benamt, nacktes ergo, *, Zuweisung, oder_ergo)
+    SYN_asb_t* asb1 = semantik_prüfer_asb_erstellen(schöpfer, bis_text(
+        "FehlerOpt || variante { Nichts. Etwas | g32. }\n"
+        "Teile || (a | g64; b | g64) -> (g64; g64) {\n"
+        "    ergo a : b; a % b.\n"
+        "}\n"
+        "Sicher || (a | g32; b | g32) -> (resultat | g32; fehler | FehlerOpt) {\n"
+        "    wenn b == 0 { ergo fehler = /Etwas(1). }\n"
+        "    resultat = a : b.\n"
+        "    ergo.\n"
+        "}\n"
+        "Hülle || (a | g32; b | g32) -> (erg | g32; fehler | FehlerOpt) {\n"
+        "    v |= Sicher(a; b) oder_ergo.\n"
+        "    ergo erg = v.\n"
+        "}\n"
+        "Ausführen || () -> g32 {\n"
+        "    q; r |= Teile(17; 5).\n"
+        "    q2 | g64; r2 | g64 = Teile(20; 6).\n"
+        "    q3; * |= Teile(9; 4).\n"
+        "    *; r3 |= Teile(9; 4).\n"
+        "    q; r = Teile(10; 3).\n"
+        "    w; f |= Hülle(8; 2).\n"
+        "    ergo w.\n"
+        "}\n"));
+    SEM_t* sem1 = semantik_prüfer_semantik_ausführen(schöpfer, asb1, true);
+    TEST_ANNAHME_IST_NICHT_NULL(sem1, "Semantik fehlgeschlagen");
+    TEST_ANNAHME_GL_G32(0, bis_feld_anzahl(sem1->diagnostik->meldungen),
+        "Gueltige Mehrfach-Rueckgabe und oder_ergo duerfen keine Fehler melden");
+
+    // 2. Falsche Anzahl bei positionaler Mehrfach-Rueckgabe
+    SYN_asb_t* asb2 = semantik_prüfer_asb_erstellen(schöpfer, bis_text(
+        "Falsch || () -> (g64; g64) { ergo 1. }\n"
+        "Ausführen || () -> g32 { ergo 0. }\n"));
+    SEM_t* sem2 = semantik_prüfer_semantik_ausführen(schöpfer, asb2, true);
+    TEST_ANNAHME_GL_G32(1, spf_diagnostik_hat_meldung(*sem2->diagnostik, SPF_FEHLER_KENNUNG_UNGÜLTIGER_AUSDRUCK),
+        "Zu wenige Rueckgabewerte in ergo muessen Fehler melden");
+
+    // 3. Unbekannter benamter Rueckgabe-Slot & Mischen von benamt/positional
+    SYN_asb_t* asb3 = semantik_prüfer_asb_erstellen(schöpfer, bis_text(
+        "Benamt || () -> (a | g32; b | g32) {\n"
+        "    wenn wahr { ergo unbekannt = 1. }\n"
+        "    ergo a = 1; 2.\n"
+        "}\n"
+        "Ausführen || () -> g32 { ergo 0. }\n"));
+    SEM_t* sem3 = semantik_prüfer_semantik_ausführen(schöpfer, asb3, true);
+    TEST_ANNAHME_GL_G32(1, spf_diagnostik_hat_meldung(*sem3->diagnostik, SPF_FEHLER_KENNUNG_UNBEKANNTER_BEZEICHNER),
+        "Unbekannter benamter Rueckgabe-Slot muss Fehler melden");
+    TEST_ANNAHME_GL_G32(1, spf_diagnostik_hat_meldung(*sem3->diagnostik, SPF_FEHLER_KENNUNG_ALLE_BENAMT),
+        "Mischen von benamter und positionaler Rueckgabe muss Fehler melden");
+
+    // 4. Falsche Zielanzahl bei Mehrfach-Bindung & Zuweisung an unveraenderliche Muster-Bindung
+    SYN_asb_t* asb4 = semantik_prüfer_asb_erstellen(schöpfer, bis_text(
+        "Opt || variante { Nichts. Etwas | g64. }\n"
+        "Teile || (a | g64; b | g64) -> (g64; g64) { ergo a : b; a % b. }\n"
+        "Ausführen || () -> g32 {\n"
+        "    a; b; c |= Teile(10; 3).\n"
+        "    o | Opt = /Etwas(1).\n"
+        "    weiche o {\n"
+        "        /Etwas(k) => { k; * = Teile(10; 3). }\n"
+        "        /Nichts => {}\n"
+        "    }\n"
+        "    ergo 0.\n"
+        "}\n"));
+    SEM_t* sem4 = semantik_prüfer_semantik_ausführen(schöpfer, asb4, true);
+    TEST_ANNAHME_GL_G32(1, spf_diagnostik_hat_meldung(*sem4->diagnostik, SPF_FEHLER_KENNUNG_UNGÜLTIGER_AUSDRUCK),
+        "Falsche Zielanzahl bzw. Mutation unveraenderlicher Bindung muss Fehler melden");
+
+    // 5. oder_ergo mit inkompatiblem Fehlertyp in umgebender Routine
+    SYN_asb_t* asb5 = semantik_prüfer_asb_erstellen(schöpfer, bis_text(
+        "FehlerA || variante { Nichts. A. }\n"
+        "FehlerB || variante { Nichts. B. }\n"
+        "F || () -> (g32; FehlerA) { ergo 1; /Nichts. }\n"
+        "G || () -> (g32; FehlerB) {\n"
+        "    x |= F() oder_ergo.\n"
+        "    ergo x; /Nichts.\n"
+        "}\n"
+        "Ausführen || () -> g32 { ergo 0. }\n"));
+    SEM_t* sem5 = semantik_prüfer_semantik_ausführen(schöpfer, asb5, true);
+    TEST_ANNAHME_GL_G32(1, spf_diagnostik_hat_meldung(*sem5->diagnostik, SPF_FEHLER_KENNUNG_DATENTYPEN_INKOMPATIBEL),
+        "Inkompatibler Fehlertyp bei oder_ergo muss Fehler melden");
 
     return prüfung_ergebnis_erfolg();
 }

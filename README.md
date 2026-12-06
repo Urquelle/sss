@@ -51,11 +51,84 @@ Vektor || schablone
     x, y, z | d32.
 }
 
-Farbe || option
+Farbe || variante
 {
     Rot.
     Grün.
     Blau.
+}
+
+Form || variante
+{
+    Leer.
+    Kreis | d32.
+    Punkt | (d32; d32).
+    Rechteck | { breite | d32. höhe | d32. }.
+}
+
+Status || variante(n8)
+{
+    Ok = 0.
+    Fehler = 255.
+}
+```
+
+## Musterabgleich (`weiche` als Ausdruck, `wert`, `als`, `@`-Escape)
+```sss
+Fläche || (f | Form) -> d32
+{
+    @wert | d32 = weiche f
+    {
+        /Leer => 0,0.
+        /Kreis(r) wenn r > 0,0 => 3,14 * r * r.
+        /Punkt(0,0; *) ∨ /Punkt(*; 0,0) => 0,0.
+        /Rechteck { /breite; /höhe } als r => {
+            zwischen |= breite * höhe.
+            wert zwischen.
+        }
+        sonst => 0,0.
+    }.
+    ergo @wert.
+}
+```
+
+Kurzformen für Einzelmuster:
+```sss
+wenn /Kreis(r) = form { ausgabe r. }
+solange /Etwas(x) = nächste { ## ... }
+```
+
+## Mehrfach-Rückgabewerte & `oder_ergo`
+Routinen können mehrere Werte direkt in Registern zurückgeben — unbenamt oder benamt (mit automatischer Null-Initialisierung bei Routineneintritt):
+
+```sss
+FehlerOpt || variante
+{
+    Nichts.
+    Etwas | g32.
+}
+
+## Unbenamte Mehrfach-Rückgabe
+Teile || (a | g64; b | g64) -> (g64; g64)
+{
+    ergo a : b; a % b.
+}
+
+## Benamte Mehrfach-Rückgabe (automatisch null-initialisiert)
+SicherTeilen || (a | g32; b | g32) -> (resultat | g32; fehler | FehlerOpt)
+{
+    wenn b == 0 { ergo fehler = /Etwas(1). }
+    resultat = a : b.
+    ergo.
+}
+
+## Destrukturierung, * zum Verwerfen & Fehler-Propagierung mit oder_ergo
+Rechne || (a | g32; b | g32) -> (ergebnis | g32; fehler | FehlerOpt)
+{
+    q; r |= Teile(17; 5).
+    q2 | g64; * = Teile(20; 6).
+    x |= SicherTeilen(a; b) oder_ergo.
+    ergo ergebnis = x + q + r.
 }
 ```
 
@@ -117,9 +190,9 @@ e\sss.exe --repl                    rem Interaktives REPL (:hilfe, :leeren, :ir,
 ## Typisierte SSA-IR, Bytecode-VM & Backend-Schnittstelle
 
 Die Pipeline umfasst:
-1. **Frontend & Semantik:** UTF-8-Lexer mit String-Interning (`q/spf/lexer.c`), Pratt-Parser mit Fehler-Recovery (`q/spf/syntax.c`), Modulsystem mit Cache & Zyklenprüfung (`q/spf/modul.c`), Typsystem mit Layout-/Alignment-Engine (`q/spf/semantik.c`, `q/spf/datentyp.c`).
+1. **Frontend & Semantik:** UTF-8-Lexer mit String-Interning, `..=` und `@name`-Bezeichner-Escape (`q/spf/lexer.c`), Pratt-Parser mit Fehler-Recovery (`q/spf/syntax.c`), Modulsystem mit Cache & Zyklenprüfung (`q/spf/modul.c`), Typsystem mit Layout-/Alignment-Engine für `schablone` & `variante` sowie erschöpfendem Pattern Matching (`q/spf/semantik.c`, `q/spf/datentyp.c`).
 2. **Erstellungszeit-Ausführung (`#!`):** `q/spf/comptime.c` wertet `#!`-Ausdrücke mit Fuel-Limit direkt auf der Bytecode-VM aus und faltet Ergebnisse als Konstanten in den ASB.
-3. **Typisierte SSA-IR & Senker:** `q/spf/ir.c` + `q/spf/senker.c` senken alle Sprachkonstrukte (inkl. Short-Circuit-`∧`/`∨`, `weiche`, `final`/Defer, Schablonen-Offsets, Arrays, Zeiger `&`/`*`, Modul-Aufrufe) in Basisblöcke mit CFG und strengem IR-Verifier (`spf_ir_modul_prüfen`).
-4. **Auswechselbares Backend (`q/spf/backend.h`) & Register-Bytecode-VM (`q/spf/vm.c`):** Die Bytecode-VM führt Register-Bytecode mit echtem Call-Stack (Rekursion), linearem Speicher mit Bounds-Checks, Div0-Schutz und Fuel-Limit aus — und treibt sowohl Programme als auch `#!` und das REPL (`q/spf/repl.c`) an.
+3. **Typisierte SSA-IR & Senker:** `q/spf/ir.c` + `q/spf/senker.c` senken alle Sprachkonstrukte (inkl. Short-Circuit-`∧`/`∨`, `weiche`, Mehrfach-Rückgaben mit `ergebnis`/`oder_ergo`, `final`/Defer, Schablonen-Offsets, Arrays, Zeiger `&`/`*`, Modul-Aufrufe) in Basisblöcke mit CFG und strengem IR-Verifier (`spf_ir_modul_prüfen`).
+4. **Auswechselbares Backend (`q/spf/backend.h`) & Register-Bytecode-VM (`q/spf/vm.c`):** Die Bytecode-VM führt Register-Bytecode mit echtem Call-Stack (Rekursion), direkter Register-Übergabe für Mehrfach-Rückgaben, linearem Speicher mit Bounds-Checks, Div0-Schutz und Fuel-Limit aus — und treibt sowohl Programme als auch `#!` und das REPL (`q/spf/repl.c`) an.
 
 

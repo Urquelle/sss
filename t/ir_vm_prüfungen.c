@@ -144,6 +144,10 @@ ir_vm_prüfer_alle_prüfungen_ausführen(SPF_schöpfer_t* schöpfer, IR_VM_Prüf
     ir_vm_prüfer_ausführen(schöpfer, prüfer, bis_text("E2E Compile-Time Execution (#!) & Fuel"), ir_vm_prüfer_comptime_ausführen_und_fuel_prüfen, ausgabe);
     ir_vm_prüfer_ausführen(schöpfer, prüfer, bis_text("E2E VM Laufzeit-Sicherheit (Div0 & Fuel)"), ir_vm_prüfer_laufzeit_sicherheit_prüfen, ausgabe);
     ir_vm_prüfer_ausführen(schöpfer, prüfer, bis_text("E2E REPL Sitzung, Befehle & Fehler-Reset"), ir_vm_prüfer_repl_sitzung_und_fehler_reset_prüfen, ausgabe);
+    ir_vm_prüfer_ausführen(schöpfer, prüfer, bis_text("E2E Variante Tagged Union, weiche-Ausdruck, wert & @Escape"), ir_vm_prüfer_variante_tagged_union_und_weiche_ausdruck_prüfen, ausgabe);
+    ir_vm_prüfer_ausführen(schöpfer, prüfer, bis_text("E2E weiche Bereiche, Text, Schablone, OR-Binding & wenn/solange"), ir_vm_prüfer_weiche_bereiche_text_schablone_und_kurzformen_prüfen, ausgabe);
+    ir_vm_prüfer_ausführen(schöpfer, prüfer, bis_text("E2E Mehrfach-Rückgabe in Registern, Bindung & * Verwerfen"), ir_vm_prüfer_mehrfach_rückgabe_register_und_bindung_prüfen, ausgabe);
+    ir_vm_prüfer_ausführen(schöpfer, prüfer, bis_text("E2E Benamte Rückgabe, Zero-Init, oder_ergo & final"), ir_vm_prüfer_benamte_rückgabe_und_oder_ergo_prüfen, ausgabe);
 }
 
 Prüfung_Ergebnis
@@ -248,7 +252,7 @@ Prüfung_Ergebnis
 ir_vm_prüfer_kontrollfluss_und_weiche_prüfen(SPF_schöpfer_t* schöpfer, IR_VM_Prüfer* prüfer)
 {
     QS_e2e_ergebnis_t e = qs_e2e_ausführen(schöpfer, "fluss.sss",
-        "Farbe || option { Rot. Grün. Blau. }\n"
+        "Farbe || variante { Rot. Grün. Blau. }\n"
         "Ausführen || () -> g32 {\n"
         "    summe | g32 = 0.\n"
         "    für i | 1..10 {\n"
@@ -535,5 +539,217 @@ ir_vm_prüfer_repl_sitzung_und_fehler_reset_prüfen(SPF_schöpfer_t* schöpfer, 
 
     bis_speicher_arena_zerstören(&repl_fs);
     bis_speicher_arena_zerstören(&repl_ps);
+    return prüfung_ergebnis_erfolg();
+}
+
+Prüfung_Ergebnis
+ir_vm_prüfer_variante_tagged_union_und_weiche_ausdruck_prüfen(SPF_schöpfer_t* schöpfer, IR_VM_Prüfer* prüfer)
+{
+    QS_e2e_ergebnis_t e = qs_e2e_ausführen(schöpfer, "variante_form.sss",
+        "Form || variante\n"
+        "{\n"
+        "    Leer.\n"
+        "    Kreis | g32.\n"
+        "    Punkt | (g32; g32).\n"
+        "    Rechteck | { breite | g32. höhe | g32. }.\n"
+        "}\n"
+        "Bewerte || (f | Form) -> g32\n"
+        "{\n"
+        "    @wert | g32 = weiche f\n"
+        "    {\n"
+        "        /Leer => 1.\n"
+        "        /Kreis(r) wenn r > 0 => r * r.\n"
+        "        /Punkt(0; *) ∨ /Punkt(*; 0) => 7.\n"
+        "        /Punkt(x; y) => x + y.\n"
+        "        /Rechteck { /breite; /höhe } als r => {\n"
+        "            zwischen |= breite * höhe.\n"
+        "            wert zwischen + 100.\n"
+        "        }\n"
+        "        sonst => -5.\n"
+        "    }.\n"
+        "    ergo @wert.\n"
+        "}\n"
+        "Ausführen || () -> g32\n"
+        "{\n"
+        "    f1 | Form = Form/Leer.\n"
+        "    f2 | Form = /Kreis(4).\n"
+        "    f3 | Form = Form/Kreis(-2).\n"
+        "    f4 | Form = /Punkt(0; 99).\n"
+        "    f5 | Form = Form/Punkt(3; 5).\n"
+        "    f6 | Form = /Rechteck { /breite = 3; /höhe = 4 }.\n"
+        "    ## 1 + 16 + (-5) + 7 + 8 + 112 = 139\n"
+        "    ergo Bewerte(f1) + Bewerte(f2) + Bewerte(f3) + Bewerte(f4) + Bewerte(f5) + Bewerte(f6).\n"
+        "}\n",
+        0);
+
+    TEST_ANNAHME_GL_G32(1, e.kompilierung_ok, "Variante/Weiche-Ausdruck Kompilierung fehlgeschlagen");
+    TEST_ANNAHME_GL_G32(1, e.vm_ergebnis.erfolgreich, "Variante/Weiche-Ausdruck Ausfuehrung fehlgeschlagen");
+    TEST_ANNAHME_GL_G32(139, (g32)e.vm_ergebnis.rückgabe_ganz, "Variante/Weiche-Ausdruck Ergebnis muss 139 sein");
+
+    return prüfung_ergebnis_erfolg();
+}
+
+Prüfung_Ergebnis
+ir_vm_prüfer_weiche_bereiche_text_schablone_und_kurzformen_prüfen(SPF_schöpfer_t* schöpfer, IR_VM_Prüfer* prüfer)
+{
+    QS_e2e_ergebnis_t e = qs_e2e_ausführen(schöpfer, "weiche_erweitert.sss",
+        "Vektor || schablone { x | g32. y | g32. }\n"
+        "WertOpt || variante { Nichts. Etwas | g32. Auch | g32. }\n"
+        "Status || variante(n8) { Ok = 0. Fehler = 42. }\n"
+        "Klassifiziere || (n | g32) -> g32\n"
+        "{\n"
+        "    ergo weiche n\n"
+        "    {\n"
+        "        ..0 => -10.\n"
+        "        0..=9 als z => z * 2.\n"
+        "        10..20 => 50.\n"
+        "        20.. => 100.\n"
+        "    }.\n"
+        "}\n"
+        "Ausführen || () -> g32\n"
+        "{\n"
+        "    summe | g32 = 0.\n"
+        "    ## Bereiche & als: -10 + 10 + 50 + 100 = 150\n"
+        "    summe += Klassifiziere(-3) + Klassifiziere(5) + Klassifiziere(15) + Klassifiziere(25).\n"
+        "\n"
+        "    ## Text-Matching: +20 => 170\n"
+        "    t | text = »hallo«.\n"
+        "    summe += weiche t { »welt« => 1. »hallo« => 20. sonst => 0. }.\n"
+        "\n"
+        "    ## Schablonen-Destrukturierung mit .. und Kurzform: +30 => 200\n"
+        "    v | Vektor = { /x = 0; /y = 30 }.\n"
+        "    summe += weiche v { Vektor { /x = 0; /y } => y. { /x = 5; .. } => 5. sonst => 0. }.\n"
+        "\n"
+        "    ## OR-Muster mit gemeinsamen Bindungen: 7*3 + 9*3 = 48 => 248\n"
+        "    o1 | WertOpt = /Etwas(7).\n"
+        "    o2 | WertOpt = /Auch(9).\n"
+        "    summe += weiche o1 { /Etwas(w) ∨ /Auch(w) => w * 3. /Nichts => 0. }.\n"
+        "    summe += weiche o2 { /Etwas(w) ∨ /Auch(w) => w * 3. /Nichts => 0. }.\n"
+        "\n"
+        "    ## Explizite Diskriminante variante(n8): +42 => 290\n"
+        "    st | Status = /Fehler.\n"
+        "    summe += weiche st { /Ok => 1. /Fehler => 42. }.\n"
+        "\n"
+        "    ## wenn <muster> = <ausdruck>: +10 => 300\n"
+        "    wenn /Etwas(k) = o1 { summe += k + 3. }\n"
+        "\n"
+        "    ## solange <muster> = <ausdruck>: 3 + 2 + 1 = 6 => 306\n"
+        "    zähler | g32 = 3.\n"
+        "    cur | WertOpt = /Etwas(zähler).\n"
+        "    solange /Etwas(v2) = cur {\n"
+        "        summe += v2.\n"
+        "        zähler -= 1.\n"
+        "        wenn zähler > 0 { cur = /Etwas(zähler). }\n"
+        "        sonst { cur = /Nichts. }\n"
+        "    }\n"
+        "    ergo summe.\n"
+        "}\n",
+        0);
+
+    TEST_ANNAHME_GL_G32(1, e.kompilierung_ok, "Erweiterte Weiche Kompilierung fehlgeschlagen");
+    TEST_ANNAHME_GL_G32(1, e.vm_ergebnis.erfolgreich, "Erweiterte Weiche Ausfuehrung fehlgeschlagen");
+    TEST_ANNAHME_GL_G32(306, (g32)e.vm_ergebnis.rückgabe_ganz, "Erweiterte Weiche Ergebnis muss 306 sein");
+
+    return prüfung_ergebnis_erfolg();
+}
+
+Prüfung_Ergebnis
+ir_vm_prüfer_mehrfach_rückgabe_register_und_bindung_prüfen(SPF_schöpfer_t* schöpfer, IR_VM_Prüfer* prüfer)
+{
+    QS_e2e_ergebnis_t e = qs_e2e_ausführen(schöpfer, "mehrfach_rückgabe.sss",
+        "Punkt || schablone { x | g32. y | g32. }\n"
+        "Teile || (a | g64; b | g64) -> (g64; g64) {\n"
+        "    ergo a : b; a % b.\n"
+        "}\n"
+        "Vier || (x | g64) -> (g64; g64; g64; g64) {\n"
+        "    ergo x; x + 1; x + 2; x + 3.\n"
+        "}\n"
+        "PunktUndSumme || (x | g32; y | g32) -> (Punkt; g32) {\n"
+        "    p | Punkt = { /x = x; /y = y }.\n"
+        "    ergo p; x + y.\n"
+        "}\n"
+        "Ausführen || () -> g64 {\n"
+        "    q; r |= Teile(17; 5).\n"             // q=3, r=2 -> +5
+        "    q2 | g64; r2 | g64 = Teile(29; 6).\n" // q2=4, r2=5 -> +9
+        "    q3; * |= Teile(41; 7).\n"            // q3=5 -> +5
+        "    *; r3 |= Teile(41; 7).\n"            // r3=6 -> +6
+        "    sum | g64 = q + r + q2 + r2 + q3 + r3.\n" // 25
+        "    q; r = Teile(100; 9).\n"             // q=11, r=1 -> +12
+        "    sum += q + r.\n"                     // 37
+        "    q; * = Teile(50; 8).\n"              // q=6, r bleibt 1 -> +7
+        "    sum += q + r.\n"                     // 44
+        "    a; b; c; d |= Vier(10).\n"           // 10+11+12+13 = 46
+        "    sum += a + b + c + d.\n"             // 90
+        "    p; s |= PunktUndSumme(7; 8).\n"      // p/x=7, p/y=8, s=15 -> +30
+        "    sum += p/x + p/y + s.\n"             // 120
+        "    ergo sum.\n"
+        "}\n",
+        0);
+
+    TEST_ANNAHME_GL_G32(1, e.kompilierung_ok, "Mehrfach-Rueckgabe Kompilierung fehlgeschlagen");
+    TEST_ANNAHME_GL_G32(1, e.vm_ergebnis.erfolgreich, "Mehrfach-Rueckgabe Ausfuehrung fehlgeschlagen");
+    TEST_ANNAHME_GL_G32(120, (g32)e.vm_ergebnis.rückgabe_ganz, "Mehrfach-Rueckgabe Summe muss 120 sein");
+
+    return prüfung_ergebnis_erfolg();
+}
+
+Prüfung_Ergebnis
+ir_vm_prüfer_benamte_rückgabe_und_oder_ergo_prüfen(SPF_schöpfer_t* schöpfer, IR_VM_Prüfer* prüfer)
+{
+    QS_e2e_ergebnis_t e = qs_e2e_ausführen(schöpfer, "benamt_oder_ergo.sss",
+        "FehlerOpt || variante {\n"
+        "    Nichts.\n"
+        "    Etwas | g32.\n"
+        "}\n"
+        "final_zähler | g32 = 0.\n"
+        "SicherTeilen || (a | g32; b | g32) -> (resultat | g32; fehler | FehlerOpt) {\n"
+        "    wenn b == 0 {\n"
+        "        ergo fehler = /Etwas(99).\n"
+        "    }\n"
+        "    resultat = a : b.\n"
+        "    ergo.\n"
+        "}\n"
+        "SicherDivMod || (a | g32; b | g32) -> (q | g32; r | g32; fehler | FehlerOpt) {\n"
+        "    wenn b == 0 {\n"
+        "        ergo fehler = /Etwas(77).\n"
+        "    }\n"
+        "    ergo q = a : b; r = a % b.\n"
+        "}\n"
+        "Rechne || (a | g32; b | g32; c | g32) -> (ergebnis | g32; fehler | FehlerOpt) {\n"
+        "    final final_zähler += 1.\n"
+        "    x |= SicherTeilen(a; b) oder_ergo.\n"
+        "    q; r |= SicherDivMod(x; c) oder_ergo.\n"
+        "    ergo ergebnis = q * 10 + r.\n"
+        "}\n"
+        "FehlerCode || (f | FehlerOpt) -> g32 {\n"
+        "    ergo weiche f {\n"
+        "        /Nichts => 0.\n"
+        "        /Etwas(k) => k.\n"
+        "    }.\n"
+        "}\n"
+        "Ausführen || () -> g32 {\n"
+        "    summe | g32 = 0.\n"
+        "    ## 1. Erfolgspfad: 100:4=25, 25:7=3 Rest 4 -> 34, fehler=0, final=1\n"
+        "    e1; f1 |= Rechne(100; 4; 7).\n"
+        "    summe += e1 + FehlerCode(f1).\n" // +34
+        "    ## 2. Erster oder_ergo Fehlerpfad: e2 muss 0 sein, f2=99, final=2\n"
+        "    e2; f2 |= Rechne(100; 0; 7).\n"
+        "    summe += e2 * 1000 + FehlerCode(f2).\n" // +99 -> 133
+        "    ## 3. Zweiter (Mehrfach-) oder_ergo Fehlerpfad: e3=0, f3=77, final=3\n"
+        "    e3; f3 |= Rechne(100; 4; 0).\n"
+        "    summe += e3 * 1000 + FehlerCode(f3).\n" // +77 -> 210
+        "    ## 4. Direkte partielle benamte Rueckgabe: w0 muss 0 sein, f0=99\n"
+        "    w0; f0 |= SicherTeilen(5; 0).\n"
+        "    summe += w0 * 1000 + FehlerCode(f0).\n" // +99 -> 309
+        "    ## 5. final_zähler muss exakt 3 sein (+30 -> 339)\n"
+        "    summe += final_zähler * 10.\n"
+        "    ergo summe.\n"
+        "}\n",
+        0);
+
+    TEST_ANNAHME_GL_G32(1, e.kompilierung_ok, "Benamte Rueckgabe & oder_ergo Kompilierung fehlgeschlagen");
+    TEST_ANNAHME_GL_G32(1, e.vm_ergebnis.erfolgreich, "Benamte Rueckgabe & oder_ergo Ausfuehrung fehlgeschlagen");
+    TEST_ANNAHME_GL_G32(339, (g32)e.vm_ergebnis.rückgabe_ganz, "Benamte Rueckgabe & oder_ergo Ergebnis muss 339 sein");
+
     return prüfung_ergebnis_erfolg();
 }

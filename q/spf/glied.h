@@ -48,6 +48,7 @@ typedef struct SPF_glied_t     SPF_glied_t;
     X(SPF_GLIED_GRÖẞER,            35, "Größer") \
     \
     X(SPF_GLIED_PUNKT_PUNKT,       40, "PunktPunkt") \
+    X(SPF_GLIED_PUNKT_PUNKT_GLEICH, 41, "PunktPunktGleich") \
     \
     X(SPF_GLIED_ZUWEISUNG,         50, "Zuweisung") \
     X(SPF_GLIED_ZUWEISUNG_PLUS,        51, "Zuweisung Plus") \
@@ -75,6 +76,7 @@ struct SPF_glied_t
     SPF_glied_art_e art;
     SPF_spanne_t spanne;
     BIS_text_t text;
+    w32 ist_eskapiert;
 
     union {
         struct {

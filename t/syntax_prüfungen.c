@@ -377,20 +377,33 @@ syntax_prüfer_schablone_ausdruck_prüfen(SPF_schöpfer_t* schöpfer, Syntax_Pr�
 Prüfung_Ergebnis
 syntax_prüfer_option_ausdruck_prüfen(SPF_schöpfer_t* schöpfer, Syntax_Prüfer* prüfer)
 {
-    SYN_knoten_t* knoten = syntax_prüfer_ausdruck_einlesen(schöpfer, bis_text("option { A | g32 = 1. }"));
+    SYN_knoten_t* knoten = syntax_prüfer_ausdruck_einlesen(schöpfer, bis_text("variante(n8) { Leer. Kreis | d32. Punkt | (d32; d32). Rechteck | { breite | d32. höhe | d32. }. Fehler = 404. }"));
     SYN_ausdruck_t* ausdruck = knoten->ausdruck;
     TEST_ANNAHME_IST_NICHT_NULL(ausdruck, "Ausdruck darf nicht NULL sein");
-    TEST_ANNAHME_GL_G32(AST_KNOTEN_AUSDRUCK_OPTION, knoten->art, FEHLER_FALSCHER_AUSDRUCKSTYP);
+    TEST_ANNAHME_GL_G32(AST_KNOTEN_AUSDRUCK_VARIANTE, knoten->art, FEHLER_FALSCHER_AUSDRUCKSTYP);
+    TEST_ANNAHME_IST_NICHT_NULL(ausdruck->variante.tag_typ, "Tag-Typ n8 erwartet");
 
-    BIS_Feld(SYN_knoten_t) eigenschaften = ausdruck->option.eigenschaften;
-    Syn_Deklaration* e0 = bis_feld_zgr_element(eigenschaften, 0);
-    Syn_Ausdruck* n0 = bis_feld_zgr_element(e0->deklaration->namen, 0);
+    BIS_Feld(SYN_variante_eintrag_t*) einträge = ausdruck->variante.einträge;
+    TEST_ANNAHME_GL_G32(5, bis_feld_anzahl(einträge), "Falsche Anzahl an Varianten");
 
-    TEST_ANNAHME_GL_G32(1, bis_feld_anzahl(eigenschaften), "Falsche Anzahl an Eigenschaften");
-    TEST_ANNAHME_TXTGL("A", n0->ausdruck->bezeichner.wert.daten, "Falscher Variantenname");
-    TEST_ANNAHME_GL_G32(AST_KNOTEN_SPEZIFIZIERUNG_BEZEICHNER, e0->deklaration->spezifizierung->art, "Falscher Spezifizierungstyp");
-    TEST_ANNAHME_TXTGL("g32", e0->deklaration->spezifizierung->spezifizierung->bezeichner.name.daten, "Falscher Typname");
-    TEST_ANNAHME_GL_G32(1, e0->deklaration->initialisierung->ausdruck->ganzzahl.wert, "Falscher Initialisierungswert");
+    SYN_variante_eintrag_t* e0 = bis_feld_zgr_element(einträge, 0);
+    SYN_variante_eintrag_t* e1 = bis_feld_zgr_element(einträge, 1);
+    SYN_variante_eintrag_t* e2 = bis_feld_zgr_element(einträge, 2);
+    SYN_variante_eintrag_t* e3 = bis_feld_zgr_element(einträge, 3);
+    SYN_variante_eintrag_t* e4 = bis_feld_zgr_element(einträge, 4);
+
+    TEST_ANNAHME_TXTGL("Leer", e0->name.daten, "Falscher Variantenname 0");
+    TEST_ANNAHME_GL_G32(SYN_VARIANTE_EINTRAG_EINHEIT, e0->art, "Leer muss Einheit sein");
+    TEST_ANNAHME_TXTGL("Kreis", e1->name.daten, "Falscher Variantenname 1");
+    TEST_ANNAHME_GL_G32(SYN_VARIANTE_EINTRAG_EINZEL, e1->art, "Kreis muss Einzel sein");
+    TEST_ANNAHME_TXTGL("Punkt", e2->name.daten, "Falscher Variantenname 2");
+    TEST_ANNAHME_GL_G32(SYN_VARIANTE_EINTRAG_TUPEL, e2->art, "Punkt muss Tupel sein");
+    TEST_ANNAHME_GL_G32(2, bis_feld_anzahl(e2->tupel_typen), "Punkt muss 2 Tupel-Typen haben");
+    TEST_ANNAHME_TXTGL("Rechteck", e3->name.daten, "Falscher Variantenname 3");
+    TEST_ANNAHME_GL_G32(SYN_VARIANTE_EINTRAG_FELDER, e3->art, "Rechteck muss Felder sein");
+    TEST_ANNAHME_TXTGL("Fehler", e4->name.daten, "Falscher Variantenname 4");
+    TEST_ANNAHME_IST_NICHT_NULL(e4->diskriminante, "Fehler muss Diskriminante haben");
+    TEST_ANNAHME_GL_G32(404, e4->diskriminante->ausdruck->ganzzahl.wert, "Diskriminante muss 404 sein");
     syntax_prüfer_ausdruck_aufräumen(knoten);
 
     return prüfung_ergebnis_erfolg();

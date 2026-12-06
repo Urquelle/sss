@@ -60,9 +60,9 @@ _Avoid_: error, invalid
 Strukturtyp mit benannten Feldern. Entspricht `struct` in C oder Rust.
 _Avoid_: struct, template, Klasse
 
-**Option**:
-Aufzählungstyp mit diskriminierten Varianten (Summentyp/ADT).
-_Avoid_: enum, union, Tagged Union
+**Variante**:
+Einheitlicher Summentyp (Enum & Tagged Union) mit optionalem Tag-Typ (`variante(n8)`), Einheits-, Einzel-, Tupel- und benamten Felder-Varianten sowie expliziten Ganzzahl-Diskriminanten. Löst das frühere `option` ab, damit `Option` als Standardtyp frei bleibt.
+_Avoid_: option, enum, union, Tagged Union
 
 **Kompositum**:
 Anonymes Strukturliteral mit `/` als Feldzugriff, z.B. `{ /x = 30,5; /y = 1,2 }`.
@@ -76,12 +76,12 @@ Bedingte Ausführung.
 **solange** / **für**:
 Schleifenkonstrukte.
 
-**raus** / **weiter** / **ergo**:
-Sprunganweisungen: `raus` = aktuelle Zone verlassen (break), `weiter` = nächste Schleifeniteration (continue), `ergo` = Rückgabewert einer Routine festlegen (return).
+**raus** / **weiter** / **ergo** / **oder_ergo** / **wert**:
+Sprunganweisungen: `raus` = aktuelle Schleife verlassen (break), `weiter` = nächste Schleifeniteration (continue), `ergo` = einen oder mehrere (positionale oder benamte) Rückgabewerte einer Routine festlegen (return), `oder_ergo` = Postfix-Fehlerpropagierung bei abschließendem `variante`-Fehlerwert, `wert` = Ergebnis eines Block-Arms in `weiche` liefern.
 _Avoid_: res, return
 
 **weiche**:
-Musterabgleich (Pattern Matching) mit diskriminierten Varianten.
+Erschöpfender Musterabgleich (Pattern Matching) als Ausdruck und Anweisung mit `sonst`, `*`-Wildcards, `∨`-OR-Mustern, `wenn`-Guards, `als`-Gesamtwert-Bindings, Bereichen (`..`, `..=`), Schablonen-/Varianten-Destrukturierung sowie `wenn`/`solange`-Kurzformen. Schlüsselwörter können per `@<name>` als Bezeichner genutzt werden.
 
 **ausgabe**:
 Ausgabe auf Standardausgabe.

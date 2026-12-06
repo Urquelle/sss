@@ -1,0 +1,215 @@
+# Concept: `vertrag` (Contracts/Interfaces), `impl` (Definition/Implementation Separation), Generics & Type Aliases
+
+**Status:** Designed (grilled)  
+**Related Issues:** `sss-cpj` (#10 Interfaces), `sss-org` (#16 Definition & `impl` Separation), `sss-3na` (#8 Generic Data Types & Functions), `sss-3yu.4` (Generics, Traits & Type Aliases)
+
+---
+
+## 1. Overview & Goals
+
+SSS separates data definitions (`schablone`, `variante`) from behavior (`impl`) and defines nominal polymorphism through **contracts** (`vertrag`), unified across **zero-cost static generics** and **explicit dynamic dispatch (`*dyn Vertrag`)**.
+
+Design principles:
+- **Nominal contracts (`vertrag`):** Replaces the unused legacy keyword `merkmal`. Types satisfy a contract only via explicit `impl Vertrag für Typ`.
+- **Single mechanism for static & dynamic dispatch:** Static monomorphization by default; explicit dynamic fat-pointer dispatch (`*dyn Vertrag`) for runtime-swappable interfaces (allocators, I/O, graphics APIs, `umgebung`).
+- **Context-free generics (`[T]`):** Postfix square brackets with `;` item separators avoid all `<`/`>` parser ambiguity (no Rust-style turbofish required) and never conflict with prefix array/slice types (`[N]T`, `[]T`).
+- **SSS naming convention:** Types, routines, and methods use capitalized names (`Vektor`, `Aktion`, `Schreibe`, `Länge`); variables and parameters use lowercase (`ego`, `daten`, `x`).
+
+---
+
+## 2. Contracts (`vertrag`)
+
+### 2.1 Declaration & Members
+
+A `vertrag` declaration may contain:
+1. **Required methods** (signature only, terminated with `.`).
+2. **Default methods** (with body `{ ... }`, overridable in `impl`).
+3. **Associated types** (`Element | typ.`).
+4. **Associated constants** (`MAX | n64.`).
+5. **Super-contracts** (composition via `|` and `∧`, without using `:` which is division in SSS).
+
+Self-reference keywords:
+- **`Ego`** — the implementing type (analogous to Rust `Self`).
+- **`ego`** — the receiver parameter (analogous to Rust `self`).
+
+```sss
+Gleich || vertrag
+{
+    IstGleich || (*ego; andere | *Ego) -> bool.
+}
+
+Ordnung || vertrag | Gleich
+{
+    Vergleiche || (*ego; andere | *Ego) -> g32.
+
+    IstKleiner || (*ego; andere | *Ego) -> bool
+    {
+        ergo ego/Vergleiche(andere) < 0.
+    }
+}
+
+Iterator || vertrag
+{
+    Element | typ.
+    Nächstes || (*ego) -> Option[Ego/Element].
+}
+```
+
+### 2.2 Operator Overloading
+
+Built-in operators (`+`, `-`, `*`, `:`, `%`, `==`, `!=`, `<`, `<=`, `>`, `>=`, `[]`) are overloadable exclusively through fixed standard-library contracts (e.g. `Addierbar`, `Gleich`, `Ordnung`, `Indexierbar`) rather than ad-hoc `operator` syntax.
+
+### 2.3 Dynamic Dispatch (`*dyn Vertrag`) & Object Safety
+
+- `dyn Vertrag` is an **unsized** trait-object type, always accessed behind a pointer or handle (e.g. `*dyn Speicherverwalter`, `*dyn Schreiber`; exact borrowing/ownership pointer forms are finalized in the Memory Safety concept `sss-wy9`).
+- Runtime representation of `*dyn Vertrag` is a 2-word fat pointer `{ daten_zgr; vtable_zgr }`.
+- **Object safety:** A contract may be used with `dyn` only if it is object-safe:
+  - No generic methods in the contract.
+  - No by-value `Ego` in method parameters or return types (must be behind a pointer/indirection).
+  - Violating object safety produces a clear semantic diagnostic.
+
+---
+
+## 3. Separation of Definition & Implementation (`impl`)
+
+### 3.1 Inherent & Contract Implementations
+
+```sss
+Vektor || schablone
+{
+    x, y | d32.
+}
+
+impl Vektor
+{
+    Neu || (x | d32; y | d32) -> Ego
+    {
+        ergo { /x = x; /y = y }.
+    }
+
+    Länge || (*ego) -> d32
+    {
+        ergo ego/x * ego/x + ego/y * ego/y.
+    }
+}
+
+impl Gleich für Vektor
+{
+    IstGleich || (*ego; andere | *Ego) -> bool
+    {
+        ergo ego/x == andere/x ∧ ego/y == andere/y.
+    }
+}
+```
+
+### 3.2 Receiver Shorthand & Method Calls
+
+- Receiver shorthand: `(ego)` is syntactic sugar for `(ego | Ego)`, and `(*ego)` is syntactic sugar for `(ego | *Ego)`.
+- Member & static calls consistently use `/`:
+  - Instance method: `vec/Länge()` (with automatic referencing/dereferencing of the receiver as in Rust).
+  - Associated (static) function: `Vektor/Neu(1,0; 2,0)`.
+- **Disambiguation (UFCS):** When multiple contracts in scope define a method with the same name on a type, callers disambiguate explicitly via `Vertrag/Methode(&x)` (e.g. `Anzeige/Schreibe(&v; ziel)`). Associated types disambiguate via `(Typ als Vertrag)/Element` (e.g. `(MeinIter als Iterator)/Element`).
+
+### 3.3 Extending Built-In / Foreign Types & Coherence
+
+- **Local extension methods (inherent `impl` on built-in or foreign types):** Allowed (e.g. `impl g32 { ... }`, `impl text { ... }`), with **lexical/module-scoped visibility** — methods are visible only within the defining module or modules that explicitly import them. This prevents silent global collisions across packages.
+- **Contract implementations (Orphan Rule):** For `impl Vertrag für Typ`, either `Vertrag` or `Typ` must be defined in the current package/module boundary (Rust's orphan rule). Thus:
+  - Implementing your own `vertrag` for a built-in type (`impl MeinFormat für g32`) is always allowed.
+  - Implementing a foreign `vertrag` for your own type (`impl Anzeige für Vektor`) is always allowed.
+  - Implementing a foreign `vertrag` for a foreign/built-in type is rejected to keep package composition conflict-free.
+
+---
+
+## 4. Generics (`[T]`)
+
+### 4.1 Syntax
+
+Generic parameters appear in postfix square brackets `[...]` separated by `;`:
+
+```sss
+## Generic structs & sum types
+Liste[T] || schablone
+{
+    daten | []T.
+}
+
+Karte[K; V] || schablone
+{
+    ## ...
+}
+
+Option[T] || variante
+{
+    Nichts.
+    Etwas | T.
+}
+
+## Generic functions
+Tausche || [T](a | *T; b | *T)
+{
+    tmp |= *a.
+    *a = *b.
+    *b = tmp.
+}
+```
+
+- **Type inference:** Callers omit explicit type arguments whenever inferable (`Tausche(&x; &y).`), and may pass them explicitly without ambiguity (`Tausche[g32](&x; &y).`).
+- **Default type parameters:** Allowed on type definitions, e.g. `Liste[T; A = StandardSpeicher]`.
+
+### 4.2 Contract Bounds & `wobei` Clauses
+
+- Inline bounds use `|` and `∧` (matching SSS's declaration and logical-AND syntax):
+  ```sss
+  Sortiere || [T | Gleich ∧ Ordnung](daten | []T) { ## ... }
+  ```
+- Complex bounds (e.g. constraints on associated types or multiple parameters) use a trailing `wobei` clause:
+  ```sss
+  impl[T] Anzeige für Liste[T] wobei T | Anzeige
+  {
+      Schreibe || (*ego; ziel | *dyn Schreiber) { ## ... }
+  }
+  ```
+
+### 4.3 Const Generics
+
+Generic parameter lists support compile-time constant value parameters alongside type parameters:
+
+```sss
+Matrix[T; N | n64] || schablone
+{
+    daten | [N][N]T.
+}
+
+impl[T; N | n64] Matrix[T; N]
+{
+    Dimension || (*ego) -> n64
+    {
+        ergo N.
+    }
+}
+```
+
+### 4.4 Compilation Model
+
+- Generic types and functions are **monomorphized** per concrete instantiation (zero runtime overhead, full inlining).
+- Generic bodies are type-checked against their declared contract bounds (definition-site checking, like Rust — not C++ late template checking), yielding precise, localized diagnostics.
+
+---
+
+## 5. Type Aliases
+
+Type aliases (both concrete and generic) use the `typ` keyword to stay syntactically distinct from value constants:
+
+```sss
+Byte || typ = n8.
+Ergebnis[T] || typ = Resultat[T; Fehler].
+```
+
+---
+
+## 6. Compiler Impact Summary
+
+- **Lexer (`q/spf/schlüsselwörter.h`):** Remove unused `merkmal`; add `vertrag`, `impl`, `dyn`, `Ego`, `ego`, `wobei`, `typ`.
+- **Parser & AST (`q/spf/syntax.c`, `q/spf/asb.h`):** Add `vertrag`, `impl` (inherent & contract, generic & non-generic), `dyn` type specification, postfix `[...]` generic parameter & argument lists (type + const parameters + defaults), `wobei` bounds, receiver shorthands `(ego)`/`(*ego)`, UFCS `(Typ als Vertrag)/...`, and `typ` alias declarations.
+- **Semantics (`q/spf/semantik.c`, `q/spf/datentyp.h`):** Generic type/const substitution, constraint verification at definition and instantiation sites, orphan-rule & module-scoped extension method lookup, method resolution with auto-ref/auto-deref, object-safety checks, and monomorphization cache.
+- **IR & Backends (`q/spf/ir.h`, `q/spf/senker.c`, `q/spf/vm.c`):** Monomorphized symbol lowering, VTable generation for `(Typ, Vertrag)` pairs, fat-pointer `{ ptr, vtable }` construction and indirect dispatch for `*dyn Vertrag`.

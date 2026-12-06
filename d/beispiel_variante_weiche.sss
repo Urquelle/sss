@@ -1,0 +1,107 @@
+## Beispielprogramm: variante, weiche (Pattern Matching), wert & @Escape
+
+Status || variante(n8)
+{
+    Ok = 0.
+    Warnung = 1.
+    Fehler = 255.
+}
+
+Punkt || schablone
+{
+    x | g32.
+    y | g32.
+}
+
+Form || variante
+{
+    Leer.
+    Kreis | g32.
+    Punkt2D | (g32; g32).
+    Rechteck | { breite | g32. höhe | g32. }.
+}
+
+OptionG32 || variante
+{
+    Nichts.
+    Etwas | g32.
+}
+
+Fläche || (f | Form) -> g32
+{
+    ergo weiche f
+    {
+        /Leer => 0.
+        /Kreis(r) wenn r > 10 => {
+            @wert | g32 = r * r * 3.
+            wert @wert.
+        }
+        /Kreis(r) => r * r.
+        /Punkt2D(x; y) => x + y.
+        /Rechteck { /breite = b; /höhe = h } => b * h.
+    }.
+}
+
+Klasse || (n | g32) -> text
+{
+    ergo weiche n
+    {
+        ..0 => »negativ«.
+        0 => »null«.
+        1..=9 => »klein«.
+        10.. => »groß«.
+    }.
+}
+
+Ausführen || (parameter | []text) -> g32
+{
+    s | Status = /Ok.
+    #ausgabe »=== variante & weiche Beispiel ===«
+
+    k1 | Form = /Kreis(5).
+    k2 | Form = /Kreis(12).
+    p2 | Form = /Punkt2D(7; 8).
+    re | Form = /Rechteck { /breite = 4; /höhe = 6 }.
+
+    #ausgabe Fläche(k1)
+    #ausgabe Fläche(k2)
+    #ausgabe Fläche(p2)
+    #ausgabe Fläche(re)
+
+    ## Bereiche & Text-Ausgabe
+    #ausgabe Klasse(-5)
+    #ausgabe Klasse(0)
+    #ausgabe Klasse(7)
+    #ausgabe Klasse(42)
+
+    ## Schablonen-Destrukturierung & wenn/solange Kurzformen
+    pkt | Punkt = { /x = 3; /y = 4 }.
+    diag | g32 = weiche pkt
+    {
+        { /x = 0; /y = * } => 0.
+        { /x = a; /y = b } => a * a + b * b.
+    }.
+    #ausgabe diag
+
+    ## wenn-Musterkurzform
+    opt | OptionG32 = /Etwas(100).
+    wenn /Etwas(v) = opt
+    {
+        #ausgabe v
+    }
+
+    ## solange-Musterkurzform
+    zähler | g32 = 3.
+    cur | OptionG32 = /Etwas(zähler).
+    summe | g32 = 0.
+    solange /Etwas(v) = cur
+    {
+        summe += v.
+        zähler -= 1.
+        wenn zähler > 0 { cur = /Etwas(zähler). }
+        sonst { cur = /Nichts. }
+    }
+    #ausgabe summe
+
+    ergo 0.
+}

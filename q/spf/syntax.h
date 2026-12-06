@@ -36,6 +36,9 @@ SYN_knoten_t* spf_syn_wenn_anweisung_einlesen(BIS_speicher_t* speicher, SPF_synt
 SYN_knoten_t* spf_syn_für_anweisung_einlesen(BIS_speicher_t* speicher, SPF_syntax_t* syntax);
 SYN_knoten_t* spf_syn_solange_anweisung_einlesen(BIS_speicher_t* speicher, SPF_syntax_t* syntax);
 SYN_knoten_t* spf_syn_weiche_anweisung_einlesen(BIS_speicher_t* speicher, SPF_syntax_t* syntax);
+SYN_knoten_t* spf_syn_weiche_ausdruck_einlesen(BIS_speicher_t* speicher, SPF_syntax_t* syntax);
+SYN_knoten_t* spf_syn_wert_anweisung_einlesen(BIS_speicher_t* speicher, SPF_syntax_t* syntax);
+SYN_muster_knoten_t* spf_syn_muster_einlesen(BIS_speicher_t* speicher, SPF_syntax_t* syntax);
 SYN_knoten_t* spf_syn_deklaration_anweisung_einlesen(BIS_speicher_t* speicher, SPF_syntax_t* syntax);
 SYN_knoten_t* spf_syn_final_anweisung_einlesen(BIS_speicher_t* speicher, SPF_syntax_t* syntax);
 SYN_knoten_t* spf_syn_res_anweisung_einlesen(BIS_speicher_t* speicher, SPF_syntax_t* syntax);

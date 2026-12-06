@@ -72,13 +72,29 @@ comptime_knoten_sammeln(BIS_speicher_t* speicher, SYN_knoten_t* knoten, SPF_comp
                         SYN_muster_t* m = bis_feld_zgr_element(a->weiche.muster, i);
                         if (m != NULL)
                         {
-                            comptime_knoten_sammeln(speicher, m->muster, liste);
+                            comptime_knoten_sammeln(speicher, m->wächter, liste);
                             comptime_knoten_sammeln(speicher, m->anweisung, liste);
                         }
                     }
                 } break;
+                case AST_KNOTEN_ANWEISUNG_WERT:
+                    comptime_knoten_sammeln(speicher, a->wert.ausdruck, liste);
+                    break;
                 case AST_KNOTEN_ANWEISUNG_RES:
+                {
                     comptime_knoten_sammeln(speicher, a->res.ausdruck, liste);
+                    g32 e_anz = bis_feld_anzahl(a->res.einträge);
+                    for (g32 i = 0; i < e_anz; ++i)
+                    {
+                        SYN_ergo_eintrag_t* e = bis_feld_zgr_element(a->res.einträge, i);
+                        if (e != NULL)
+                        {
+                            comptime_knoten_sammeln(speicher, e->ausdruck, liste);
+                        }
+                    }
+                } break;
+                case AST_KNOTEN_ANWEISUNG_MEHRFACH_BINDUNG:
+                    comptime_knoten_sammeln(speicher, a->mehrfach_bindung.ausdruck, liste);
                     break;
                 case AST_KNOTEN_ANWEISUNG_AUSDRUCK:
                     comptime_knoten_sammeln(speicher, a->ausdruck.ausdruck, liste);
@@ -134,6 +150,26 @@ comptime_knoten_sammeln(BIS_speicher_t* speicher, SYN_knoten_t* knoten, SPF_comp
                 case AST_KNOTEN_AUSDRUCK_EIGENSCHAFT:
                     comptime_knoten_sammeln(speicher, e->eigenschaft.basis, liste);
                     break;
+                case AST_KNOTEN_AUSDRUCK_VARIANTE_KONSTRUKT:
+                    comptime_knoten_sammeln(speicher, e->variante_konstrukt.kompositum, liste);
+                    break;
+                case AST_KNOTEN_AUSDRUCK_ODER_ERGO:
+                    comptime_knoten_sammeln(speicher, e->oder_ergo.ausdruck, liste);
+                    break;
+                case AST_KNOTEN_AUSDRUCK_WEICHE:
+                {
+                    comptime_knoten_sammeln(speicher, e->weiche.ausdruck, liste);
+                    g32 m_anz = bis_feld_anzahl(e->weiche.muster);
+                    for (g32 i = 0; i < m_anz; ++i)
+                    {
+                        SYN_muster_t* m = bis_feld_zgr_element(e->weiche.muster, i);
+                        if (m != NULL)
+                        {
+                            comptime_knoten_sammeln(speicher, m->wächter, liste);
+                            comptime_knoten_sammeln(speicher, m->anweisung, liste);
+                        }
+                    }
+                } break;
                 case AST_KNOTEN_AUSDRUCK_AUFRUF:
                     comptime_knoten_sammeln(speicher, e->aufruf.basis, liste);
                     comptime_feld_sammeln(speicher, e->aufruf.argumente, liste);
