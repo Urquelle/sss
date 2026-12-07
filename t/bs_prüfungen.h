@@ -34,5 +34,6 @@ Prüfung_Ergebnis bs_prüfer_datei_schreiben_lesen_und_freigeben_prüfen(BIS_spe
 Prüfung_Ergebnis bs_prüfer_pfad_normalisierung_und_auflösung_prüfen(BIS_speicher_t* speicher, BIS_betriebssystem_t* bs, BS_Prüfer* prüfer);
 Prüfung_Ergebnis bs_prüfer_konsole_kapselung_prüfen(BIS_speicher_t* speicher, BIS_betriebssystem_t* bs, BS_Prüfer* prüfer);
 Prüfung_Ergebnis bs_prüfer_zeitmessung_prüfen(BIS_speicher_t* speicher, BIS_betriebssystem_t* bs, BS_Prüfer* prüfer);
+Prüfung_Ergebnis bs_prüfer_prozess_ausführen_prüfen(BIS_speicher_t* speicher, BIS_betriebssystem_t* bs, BS_Prüfer* prüfer);
 
 #endif

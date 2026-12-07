@@ -10,6 +10,7 @@
 #include <string.h>
 #include <sys/mman.h>
 #include <sys/stat.h>
+#include <sys/wait.h>
 #include <time.h>
 #include <unistd.h>
 
@@ -617,4 +618,134 @@ bis_bs_bedingung_wecken_alle(BIS_bedingung_t* bedingung)
         return;
     }
     pthread_cond_broadcast((pthread_cond_t*)(void*)bedingung->roh);
+}
+
+BIS_BETRIEBSSYSTEM_PROZESS_AUSFÜHREN(bis_betriebssystem_prozess_ausführen)
+{
+    if (argumente == NULL || anzahl <= 0 || argumente[0] == NULL || argumente[0][0] == '\0')
+    {
+        return false;
+    }
+    if (ausgabe_puffer != NULL && ausgabe_größe > 0)
+    {
+        ausgabe_puffer[0] = '\0';
+    }
+    if (ausgabe_länge_erg != NULL)
+    {
+        *ausgabe_länge_erg = 0;
+    }
+
+    w32 erfassen = (ausgabe_puffer != NULL && ausgabe_größe > 0);
+    int rohr[2] = { -1, -1 };
+    if (erfassen)
+    {
+        if (pipe(rohr) != 0)
+        {
+            return false;
+        }
+    }
+
+    char** argv_kopie = (char**)bis_betriebssystem_speicher_anfordern((g64)(anzahl + 1) * (g64)sizeof(char*));
+    if (argv_kopie == NULL)
+    {
+        if (erfassen)
+        {
+            close(rohr[0]);
+            close(rohr[1]);
+        }
+        return false;
+    }
+    for (g32 i = 0; i < anzahl; ++i)
+    {
+        argv_kopie[i] = (char*)(uintptr_t)(argumente[i] != NULL ? argumente[i] : "");
+    }
+    argv_kopie[anzahl] = NULL;
+
+    pid_t pid = fork();
+    if (pid < 0)
+    {
+        bis_betriebssystem_speicher_freigeben(argv_kopie);
+        if (erfassen)
+        {
+            close(rohr[0]);
+            close(rohr[1]);
+        }
+        return false;
+    }
+
+    if (pid == 0)
+    {
+        if (erfassen)
+        {
+            close(rohr[0]);
+            dup2(rohr[1], STDOUT_FILENO);
+            dup2(rohr[1], STDERR_FILENO);
+            close(rohr[1]);
+        }
+        execvp(argv_kopie[0], argv_kopie);
+        _exit(127);
+    }
+
+    bis_betriebssystem_speicher_freigeben(argv_kopie);
+
+    g64 gesamt_gelesen = 0;
+    if (erfassen)
+    {
+        close(rohr[1]);
+        char tmp[1024];
+        for (;;)
+        {
+            ssize_t n = read(rohr[0], tmp, sizeof(tmp));
+            if (n < 0)
+            {
+                if (errno == EINTR)
+                {
+                    continue;
+                }
+                break;
+            }
+            if (n == 0)
+            {
+                break;
+            }
+            g64 kopierbar = ausgabe_größe - 1 - gesamt_gelesen;
+            if (kopierbar > 0)
+            {
+                g64 k = (g64)n < kopierbar ? (g64)n : kopierbar;
+                memcpy(ausgabe_puffer + gesamt_gelesen, tmp, (size_t)k);
+                gesamt_gelesen += k;
+            }
+        }
+        ausgabe_puffer[gesamt_gelesen] = '\0';
+        close(rohr[0]);
+    }
+
+    int status = 0;
+    while (waitpid(pid, &status, 0) < 0)
+    {
+        if (errno != EINTR)
+        {
+            return false;
+        }
+    }
+
+    g32 exit_code = 1;
+    if (WIFEXITED(status))
+    {
+        exit_code = (g32)WEXITSTATUS(status);
+    }
+    else if (WIFSIGNALED(status))
+    {
+        exit_code = 128 + (g32)WTERMSIG(status);
+    }
+
+    if (rückgabe_code_erg != NULL)
+    {
+        *rückgabe_code_erg = exit_code;
+    }
+    if (ausgabe_länge_erg != NULL)
+    {
+        *ausgabe_länge_erg = gesamt_gelesen;
+    }
+    return true;
 }

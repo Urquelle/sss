@@ -1,0 +1,565 @@
+#include "x64_prüfungen.h"
+
+#include "spf/backend.h"
+#include "spf/comptime.h"
+#include "spf/lexer.h"
+#include "spf/opt.h"
+#include "spf/semantik.h"
+#include "spf/senker.h"
+#include "spf/syntax.h"
+#include "spf/vm.h"
+#include "spf/x64.h"
+#include "spf/zone.h"
+
+#include <stdio.h>
+#include <string.h>
+
+X64_Prüfer
+x64_prüfer(void)
+{
+    X64_Prüfer erg = {
+        .prüfungen_ausgeführt = 0,
+        .prüfungen_bestanden = 0,
+    };
+    return erg;
+}
+
+static void
+x64_prüfer_prüfung_ausführen(
+    SPF_schöpfer_t* schöpfer,
+    X64_Prüfer* prüfer,
+    BIS_text_t name,
+    X64_Prüfung* prüfung,
+    FILE* ausgabe)
+{
+    QS_AUSGABE(prüfung(schöpfer, prüfer));
+}
+
+void
+x64_prüfer_alle_prüfungen_ausführen(
+    SPF_schöpfer_t* schöpfer,
+    X64_Prüfer* prüfer,
+    FILE* ausgabe)
+{
+    x64_prüfer_prüfung_ausführen(schöpfer, prüfer, bis_text("x64 Kodierer, REX-Regeln & Marken-Auflösung"), x64_prüfer_kodierer_und_marken_prüfen, ausgabe);
+    x64_prüfer_prüfung_ausführen(schöpfer, prüfer, bis_text("x64 Linear-Scan-Registerallokation (Win64 & SysV, Spills, Calls)"), x64_prüfer_linear_scan_regalloc_prüfen, ausgabe);
+    x64_prüfer_prüfung_ausführen(schöpfer, prüfer, bis_text("x64 COFF (.obj) & ELF64 (.o) Objektdatei-Struktur"), x64_prüfer_coff_und_elf64_objekt_prüfen, ausgabe);
+    x64_prüfer_prüfung_ausführen(schöpfer, prüfer, bis_text("x64 Native E2E Ausführung (-O0/-O2, ABI >6 Args, SSE2, *dyn)"), x64_prüfer_nativ_e2e_und_abi_prüfen, ausgabe);
+    x64_prüfer_prüfung_ausführen(schöpfer, prüfer, bis_text("x64 Laufzeit-Sicherheit nativ (Überlauf, Div0 & Umbruch)"), x64_prüfer_nativ_sicherheit_und_fallen_prüfen, ausgabe);
+    x64_prüfer_prüfung_ausführen(schöpfer, prüfer, bis_text("x64 Volle VM-Parität auf allen 10 Beispielprogrammen in d/"), x64_prüfer_alle_beispiele_parität_prüfen, ausgabe);
+}
+
+static SPF_ir_modul_t*
+qs_x64_text_zu_ir(
+    BIS_speicher_t* sp,
+    BIS_betriebssystem_t bs,
+    BIS_text_t dateiname,
+    BIS_text_t quelltext,
+    SPF_sicherheits_modus_e modus,
+    SPF_opt_stufe_e opt_stufe)
+{
+    SPF_schöpfer_t sch = spf_schöpfer(sp, sp, bs);
+    SPF_diagnostik_t* diag = spf_diagnostik(sp);
+
+    SPF_lexer_t* lex = spf_lexer(sp, dateiname, quelltext);
+    BIS_Feld(SPF_glied_t*) glieder = spf_lexer_starten(&sch, lex, 0);
+    spf_diagnostik_übernehmen(sp, diag, &lex->diagnostik);
+
+    SPF_syntax_t* syn = spf_syntax(&sch, dateiname, glieder);
+    SYN_asb_t* asb = spf_syn_starten(syn, 0);
+    spf_diagnostik_übernehmen(sp, diag, &syn->diagnostik);
+    if (spf_diagnostik_hat_fehler(*diag)) return NULL;
+
+    SEM_zone_t* system = spf_sem_zone(sp, bis_text("system"), NULL);
+    SEM_zone_t* global = spf_sem_zone(sp, bis_text("global"), system);
+    sem_system_zone_init(sp, system);
+    SEM_t* sem = sem_neu(sp, asb, system, global);
+    sem_starten(&sch, sem, true);
+    spf_diagnostik_übernehmen(sp, diag, sem->diagnostik);
+    if (spf_diagnostik_hat_fehler(*diag)) return NULL;
+
+    SPF_comptime_optionen_t ct_opt = { .max_schritte = SPF_COMPTIME_STANDARD_FUEL, .ausgabe = NULL, .ausgabe_puffer = NULL };
+    if (!spf_comptime_ausführen(sp, &sch, asb, sem, ct_opt))
+    {
+        return NULL;
+    }
+
+    SPF_senker_t* senker = spf_senker_erstellen(sp);
+    spf_senker_init(sp, senker, &sch, asb, sem);
+    senker->sicherheits_modus = modus;
+    SPF_ir_modul_t* modul = spf_senker_ausführen(senker);
+    if (modul == NULL) return NULL;
+
+    if (!spf_opt_modul_ausführen(sp, &sch, modul, opt_stufe, diag, NULL))
+    {
+        return NULL;
+    }
+    return modul;
+}
+
+static void
+qs_x64_zeilenenden_normalisieren(char* str)
+{
+    if (str == NULL) return;
+    char* w = str;
+    for (char* r = str; *r != '\0'; ++r)
+    {
+        if (*r != '\r')
+        {
+            *w++ = *r;
+        }
+    }
+    *w = '\0';
+}
+
+static w32
+qs_x64_nativ_bauen_und_ausführen(
+    BIS_speicher_t* sp,
+    BIS_betriebssystem_t* bs,
+    SPF_ir_modul_t* modul,
+    const char* exe_pfad,
+    g32* exit_code_erg,
+    char* ausgabe_puffer,
+    g64 ausgabe_größe)
+{
+    SPF_diagnostik_t* diag = spf_diagnostik(sp);
+    SPF_backend_t backend = spf_x64_backend();
+    SPF_x64_artefakt_t* art = (SPF_x64_artefakt_t*)backend.Übersetzen(sp, modul, diag);
+    if (art == NULL) return false;
+
+    if (!spf_x64_verknüpfen(sp, bs, art, bis_text((char*)exe_pfad), diag))
+    {
+        return false;
+    }
+
+    const char* args[] = { exe_pfad };
+    w32 ok = bis_bs_prozess_ausführen(bs, args, 1, exit_code_erg, ausgabe_puffer, ausgabe_größe, NULL);
+    bis_bs_datei_löschen(bs, bis_text((char*)exe_pfad));
+    if (ok && ausgabe_puffer != NULL)
+    {
+        qs_x64_zeilenenden_normalisieren(ausgabe_puffer);
+    }
+    return ok;
+}
+
+Prüfung_Ergebnis
+x64_prüfer_kodierer_und_marken_prüfen(SPF_schöpfer_t* schöpfer, X64_Prüfer* prüfer)
+{
+    (void)prüfer;
+    BIS_speicher_t sp = bis_speicher_arena(BIS_SPEICHER_MERKMAL_0);
+    (void)schöpfer;
+
+    SPF_x64_kodierer_t* kod = spf_x64_kodierer_erstellen(&sp);
+    spf_x64_kodierer_init(&sp, kod);
+
+    // 1. push rbp (0x55), mov rbp, rsp (48 89 E5), ret (C3)
+    spf_x64_push(kod, SPF_X64_RBP);
+    spf_x64_mov_rr(kod, SPF_X64_RBP, SPF_X64_RSP);
+    spf_x64_ret(kod);
+    TEST_ANNAHME_GL_G32(5, (g32)spf_x64_kod_position(kod), "Prolog+Ret muss 5 Bytes sein");
+    TEST_ANNAHME_GL_G32(0x55, bis_sf_wert(&kod->bytes, 0), "push rbp = 0x55");
+    TEST_ANNAHME_GL_G32(0x48, bis_sf_wert(&kod->bytes, 1), "REX.W = 0x48");
+    TEST_ANNAHME_GL_G32(0x89, bis_sf_wert(&kod->bytes, 2), "mov r/m64, r64 = 0x89");
+    TEST_ANNAHME_GL_G32(0xE5, bis_sf_wert(&kod->bytes, 3), "ModRM(3, rsp, rbp) = 0xE5");
+    TEST_ANNAHME_GL_G32(0xC3, bis_sf_wert(&kod->bytes, 4), "ret = 0xC3");
+
+    // 2. REX-Pflicht für 8-Bit-Register >= 4 (SIL = 6): setcc_r8(E, RSI) -> 40 0F 94 C6
+    n32 pos_set = spf_x64_kod_position(kod);
+    spf_x64_setcc_r8(kod, SPF_X64_BED_E, SPF_X64_RSI);
+    TEST_ANNAHME_GL_G32(0x40, bis_sf_wert(&kod->bytes, pos_set + 0), "REX 0x40 für SIL erforderlich");
+    TEST_ANNAHME_GL_G32(0x0F, bis_sf_wert(&kod->bytes, pos_set + 1), "setcc 0x0F");
+    TEST_ANNAHME_GL_G32(0x94, bis_sf_wert(&kod->bytes, pos_set + 2), "sete = 0x94");
+    TEST_ANNAHME_GL_G32(0xC6, bis_sf_wert(&kod->bytes, pos_set + 3), "ModRM für SIL = 0xC6");
+
+    // 3. Vorwärts- und Rückwärts-Sprungmarken auflösen
+    spf_x64_kod_marken_zurücksetzen(kod);
+    g32 m_ziel = spf_x64_kod_marke_neu(kod);
+    g32 m_anfang = spf_x64_kod_marke_neu(kod);
+    spf_x64_kod_marke_setzen(kod, m_anfang);
+    n32 jmp_pos = spf_x64_kod_position(kod);
+    spf_x64_jmp_marke(kod, m_ziel); // 5 Bytes (E9 disp32)
+    spf_x64_nop(kod);
+    spf_x64_nop(kod);
+    spf_x64_kod_marke_setzen(kod, m_ziel);
+    spf_x64_jcc_marke(kod, SPF_X64_BED_NE, m_anfang);
+    TEST_ANNAHME(spf_x64_kod_marken_auflösen(kod), "Markenauflösung fehlgeschlagen");
+    // Relativer Versatz für Vorwärtssprung über 2 NOPs = +2
+    TEST_ANNAHME_GL_G32(2, bis_sf_wert(&kod->bytes, jmp_pos + 1), "Vorwärts-Sprungversatz muss +2 sein");
+
+    bis_speicher_arena_zerstören(&sp);
+    return prüfung_ergebnis_erfolg();
+}
+
+Prüfung_Ergebnis
+x64_prüfer_linear_scan_regalloc_prüfen(SPF_schöpfer_t* schöpfer, X64_Prüfer* prüfer)
+{
+    (void)prüfer;
+    BIS_speicher_t sp = bis_speicher_arena(BIS_SPEICHER_MERKMAL_0);
+
+    // Programm mit hohem Registerdruck (> 10 gleichzeitig lebende Werte) + Aufruf + Gleitkomma
+    const char* quelle =
+        "Helfer || (x | g64) -> g64 { ergo x + 1. }\n"
+        "Druck || (p | g64; f | d64) -> g64\n"
+        "{\n"
+        "    a1 |= p + 1. a2 |= p + 2. a3 |= p + 3. a4 |= p + 4.\n"
+        "    a5 |= p + 5. a6 |= p + 6. a7 |= p + 7. a8 |= p + 8.\n"
+        "    a9 |= p + 9. a10 |= p + 10. a11 |= p + 11. a12 |= p + 12.\n"
+        "    g1 |= f + 1,5. g2 |= f + 2,5.\n"
+        "    h |= Helfer(a1).\n"
+        "    s |= a1 + a2 + a3 + a4 + a5 + a6 + a7 + a8 + a9 + a10 + a11 + a12 + h.\n"
+        "    ergo s + g64(g1 + g2).\n"
+        "}\n"
+        "Ausführen || () -> g32 { ergo g32(Druck(10; 2,0)). }\n";
+
+    SPF_ir_modul_t* modul = qs_x64_text_zu_ir(
+        &sp, schöpfer->bs, bis_text("regalloc_test.sss"), bis_text((char*)quelle),
+        SPF_SICHERHEIT_RELEASE_SCHNELL, SPF_OPT_STUFE_O1);
+    TEST_ANNAHME_IST_NICHT_NULL(modul, "IR-Modul für Linear-Scan-Test konnte nicht erstellt werden");
+
+    SPF_ir_routine_t* r_druck = spf_ir_routine_suchen(modul, bis_text("Druck"));
+    TEST_ANNAHME_IST_NICHT_NULL(r_druck, "Routine Druck nicht gefunden");
+
+    // Win64: 7 Callee-Saved GPRs (RBX,RSI,RDI,R12..R15) & XMM6..XMM15 -> 12 Call-überlebende GPRs erzwingen Spills!
+    SPF_x64_regalloc_t* ra_win = spf_x64_regalloc_erstellen(&sp);
+    spf_x64_regalloc_berechnen(&sp, ra_win, r_druck, SPF_X64_ZIEL_WIN64);
+    TEST_ANNAHME(ra_win->gpr_zugewiesen > 0, "Win64 Linear-Scan muss GPRs zuweisen");
+    TEST_ANNAHME(ra_win->xmm_zugewiesen > 0, "Win64 Linear-Scan muss XMM-Register zuweisen");
+    TEST_ANNAHME(ra_win->spill_anzahl > 0, "Win64 Linear-Scan muss bei >7 Call-überlebenden GPRs spillen");
+    TEST_ANNAHME(ra_win->genutzte_callee_gpr_maske != 0, "Win64 muss Callee-Saved GPR-Maske pflegen");
+    TEST_ANNAHME(ra_win->genutzte_callee_xmm_maske != 0, "Win64 muss Callee-Saved XMM6..15 nutzen");
+
+    // SysV: 5 Callee-Saved GPRs (RBX,R12..R15) & keine Callee-Saved XMMs (Call-überlebende Floats spillen!)
+    SPF_x64_regalloc_t* ra_sysv = spf_x64_regalloc_erstellen(&sp);
+    spf_x64_regalloc_berechnen(&sp, ra_sysv, r_druck, SPF_X64_ZIEL_SYSV);
+    TEST_ANNAHME(ra_sysv->gpr_zugewiesen > 0, "SysV Linear-Scan muss GPRs zuweisen");
+    TEST_ANNAHME(ra_sysv->spill_anzahl >= ra_win->spill_anzahl, "SysV muss mindestens so viele Spills haben wie Win64");
+    TEST_ANNAHME_GL_G32(0, (g32)ra_sysv->genutzte_callee_xmm_maske, "SysV hat keine Callee-Saved XMMs");
+
+    // Kein Call-überlebender Wert darf in Caller-Saved-Register liegen
+    for (g32 v = 0; v < ra_sysv->wert_anzahl; ++v)
+    {
+        SPF_x64_wert_ort_t o = ra_sysv->orte[v];
+        if (o.überlebt_aufruf && o.art == SPF_X64_ORT_GPR)
+        {
+            w32 ist_cs = (o.reg == SPF_X64_RBX || o.reg == SPF_X64_R12 || o.reg == SPF_X64_R13 ||
+                          o.reg == SPF_X64_R14 || o.reg == SPF_X64_R15);
+            TEST_ANNAHME(ist_cs, "SysV Call-überlebender GPR muss callee-saved sein");
+        }
+        if (o.überlebt_aufruf && o.art == SPF_X64_ORT_XMM)
+        {
+            TEST_ANNAHME(false, "SysV Call-überlebender XMM muss gespillt werden");
+        }
+    }
+
+    bis_speicher_arena_zerstören(&sp);
+    return prüfung_ergebnis_erfolg();
+}
+
+Prüfung_Ergebnis
+x64_prüfer_coff_und_elf64_objekt_prüfen(SPF_schöpfer_t* schöpfer, X64_Prüfer* prüfer)
+{
+    (void)prüfer;
+    BIS_speicher_t sp = bis_speicher_arena(BIS_SPEICHER_MERKMAL_0);
+
+    const char* quelle =
+        "g_wert | g64 = 7.\n"
+        "Zeiger || vertrag { Hole || (*ego) -> g64. }\n"
+        "Ding || schablone { x | g64. }\n"
+        "impl Zeiger für Ding { Hole || (*ego) -> g64 { ergo ego/x + g_wert. } }\n"
+        "Rufe || (z | *dyn Zeiger) -> g64 { ergo z/Hole(). }\n"
+        "Ausführen || () -> g32\n"
+        "{\n"
+        "    d | Ding = { /x = 35 }.\n"
+        "    #ausgabe »Objekt-Prüfung«\n"
+        "    ergo g32(Rufe(&d)).\n"
+        "}\n";
+
+    SPF_ir_modul_t* modul = qs_x64_text_zu_ir(
+        &sp, schöpfer->bs, bis_text("obj_test.sss"), bis_text((char*)quelle),
+        SPF_SICHERHEIT_DEBUG, SPF_OPT_STUFE_O0);
+    TEST_ANNAHME_IST_NICHT_NULL(modul, "IR-Modul fehlgeschlagen");
+
+    SPF_diagnostik_t* diag = spf_diagnostik(&sp);
+
+    // 1. COFF .obj (Win64) prüfen
+    SPF_backend_t b_win = spf_x64_backend_für_ziel(SPF_X64_ZIEL_WIN64);
+    SPF_x64_artefakt_t* art_win = (SPF_x64_artefakt_t*)b_win.Übersetzen(&sp, modul, diag);
+    TEST_ANNAHME_IST_NICHT_NULL(art_win, "Win64-COFF-Übersetzung fehlgeschlagen");
+    TEST_ANNAHME(art_win->objekt.größe > 200, "COFF-Objekt zu klein");
+    // COFF Machine = 0x8664 (little-endian: 0x64, 0x86), NumberOfSections = 4
+    TEST_ANNAHME_GL_G32(0x64, art_win->objekt.daten[0], "COFF Machine Lo-Byte muss 0x64 sein");
+    TEST_ANNAHME_GL_G32(0x86, art_win->objekt.daten[1], "COFF Machine Hi-Byte muss 0x86 sein");
+    TEST_ANNAHME_GL_G32(4, art_win->objekt.daten[2], "COFF muss 4 Sektionen besitzen");
+    TEST_ANNAHME(art_win->statistik.code_bytes > 0, "COFF muss Maschinencode enthalten");
+    TEST_ANNAHME(art_win->statistik.relro_bytes > 0, "COFF muss VTable/Texttabelle enthalten");
+    TEST_ANNAHME(art_win->statistik.bss_bytes >= 8, "COFF muss globale .bss-Variable enthalten");
+
+    // 2. ELF64 .o (SysV) prüfen
+    SPF_backend_t b_elf = spf_x64_backend_für_ziel(SPF_X64_ZIEL_SYSV);
+    SPF_x64_artefakt_t* art_elf = (SPF_x64_artefakt_t*)b_elf.Übersetzen(&sp, modul, diag);
+    TEST_ANNAHME_IST_NICHT_NULL(art_elf, "SysV-ELF64-Übersetzung fehlgeschlagen");
+    TEST_ANNAHME(art_elf->objekt.größe > 200, "ELF64-Objekt zu klein");
+    TEST_ANNAHME_GL_G32(0x7F, art_elf->objekt.daten[0], "ELF Magic[0] = 0x7F");
+    TEST_ANNAHME_GL_G32('E',  art_elf->objekt.daten[1], "ELF Magic[1] = 'E'");
+    TEST_ANNAHME_GL_G32('L',  art_elf->objekt.daten[2], "ELF Magic[2] = 'L'");
+    TEST_ANNAHME_GL_G32('F',  art_elf->objekt.daten[3], "ELF Magic[3] = 'F'");
+    TEST_ANNAHME_GL_G32(2,    art_elf->objekt.daten[4], "ELFCLASS64 = 2");
+    TEST_ANNAHME_GL_G32(1,    art_elf->objekt.daten[5], "ELFDATA2LSB = 1");
+    TEST_ANNAHME_GL_G32(1,    art_elf->objekt.daten[16], "e_type = ET_REL (1)");
+    TEST_ANNAHME_GL_G32(62,   art_elf->objekt.daten[18], "e_machine = EM_X86_64 (62)");
+    TEST_ANNAHME_GL_G32(11,   art_elf->objekt.daten[60], "e_shnum = 11 Sektionen");
+
+    // 3. Objektdatei auf Platte schreiben (-c) und wieder entfernen
+    BIS_text_t obj_pfad = bis_text("e/qs_x64_prüf.obj");
+    TEST_ANNAHME(spf_x64_objekt_schreiben(&schöpfer->bs, art_win, obj_pfad), "Objektdatei schreiben fehlgeschlagen");
+    TEST_ANNAHME(bis_bs_datei_existiert(&schöpfer->bs, obj_pfad), "Geschriebene Objektdatei muss existieren");
+    bis_bs_datei_löschen(&schöpfer->bs, obj_pfad);
+
+    // 4. AOT-Ausführen über SPF_backend_t meldet sauber (kein Absturz)
+    SPF_backend_ergebnis_t aot_erg = b_win.Ausführen(&sp, art_win, bis_text("Ausführen"), (SPF_backend_optionen_t){0});
+    TEST_ANNAHME(!aot_erg.erfolgreich, "AOT-Backend::Ausführen muss false liefern");
+
+    bis_speicher_arena_zerstören(&sp);
+    return prüfung_ergebnis_erfolg();
+}
+
+Prüfung_Ergebnis
+x64_prüfer_nativ_e2e_und_abi_prüfen(SPF_schöpfer_t* schöpfer, X64_Prüfer* prüfer)
+{
+    (void)prüfer;
+    BIS_speicher_t sp = bis_speicher_arena(BIS_SPEICHER_MERKMAL_0);
+
+    const char* quelle =
+        "g_offset | g64 = 100.\n"
+        "SummeAcht || (a | g64; b | g64; c | g64; d | g64; e | g64; f | g64; g | g64; h | g64) -> g64\n"
+        "{\n"
+        "    ergo a + b + c + d + e + f + g + h.\n"
+        "}\n"
+        "Gemischt || (a | g64; x | d64; b | g64; y | d64; c | g64; z | d64) -> d64\n"
+        "{\n"
+        "    ergo d64(a + b + c) + x + y + z.\n"
+        "}\n"
+        "Fib || (n | g64) -> g64\n"
+        "{\n"
+        "    wenn n <= 1 { ergo n. }\n"
+        "    ergo Fib(n - 1) + Fib(n - 2).\n"
+        "}\n"
+        "Ausführen || () -> g32\n"
+        "{\n"
+        "    #ausgabe SummeAcht(1; 2; 3; 4; 5; 6; 7; 8)\n"
+        "    #ausgabe Gemischt(10; 1,5; 20; 2,5; 30; 3,5)\n"
+        "    #ausgabe Fib(10) + g_offset\n"
+        "    u | n64 = 18446744073709551615.\n"
+        "    annahme(u > 0 ∧ u == 18446744073709551615).\n"
+        "    s1 | text = »Äpfel«.\n"
+        "    s2 | text = »Äpfel«.\n"
+        "    annahme(s1 == s2 ∧ s1 != »Birnen«).\n"
+        "    #ausgabe s1\n"
+        "    ergo 42.\n"
+        "}\n";
+
+    SPF_opt_stufe_e stufen[2] = { SPF_OPT_STUFE_O0, SPF_OPT_STUFE_O2 };
+    for (g32 si = 0; si < 2; ++si)
+    {
+        SPF_ir_modul_t* modul = qs_x64_text_zu_ir(
+            &sp, schöpfer->bs, bis_text("e2e_x64.sss"), bis_text((char*)quelle),
+            SPF_SICHERHEIT_DEBUG, stufen[si]);
+        TEST_ANNAHME_IST_NICHT_NULL(modul, "E2E-IR fehlgeschlagen");
+
+        // VM-Referenz
+        SPF_backend_t vm = spf_vm_backend();
+        void* vm_prog = vm.Übersetzen(&sp, modul, NULL);
+        TEST_ANNAHME_IST_NICHT_NULL(vm_prog, "VM-Übersetzung fehlgeschlagen");
+        SPF_ausgabe_puffer_t vm_buf;
+        bis_sf_init(&vm_buf);
+        SPF_backend_optionen_t opt = { .ausgabe = NULL, .ausgabe_puffer = &vm_buf };
+        SPF_backend_ergebnis_t vm_erg = vm.Ausführen(&sp, vm_prog, bis_text("Ausführen"), opt);
+        TEST_ANNAHME(vm_erg.erfolgreich, "VM-Ausführung fehlgeschlagen");
+        TEST_ANNAHME_GL_G32(42, (g32)vm_erg.rückgabe_ganz, "VM muss 42 liefern");
+        bis_sf_hinzufügen(&sp, &vm_buf, '\0');
+        char vm_str[1024];
+        n64 vn = bis_sf_anzahl(&vm_buf);
+        for (n64 i = 0; i < vn && i < sizeof(vm_str) - 1; ++i) vm_str[i] = bis_sf_wert(&vm_buf, i);
+        vm_str[vn < sizeof(vm_str) ? vn : sizeof(vm_str) - 1] = '\0';
+
+        // Native x64-Ausführung
+        g32 nat_code = -1;
+        char nat_str[1024];
+#if defined(_WIN32) || defined(WIN32)
+        const char* exe = "e/qs_x64_e2e.exe";
+#else
+        const char* exe = "e/qs_x64_e2e";
+#endif
+        TEST_ANNAHME(
+            qs_x64_nativ_bauen_und_ausführen(&sp, &schöpfer->bs, modul, exe, &nat_code, nat_str, (g64)sizeof(nat_str)),
+            "Natives Bauen/Ausführen fehlgeschlagen");
+        TEST_ANNAHME_GL_G32(42, nat_code, "Natives Executable muss Exit-Code 42 liefern");
+        TEST_ANNAHME_TXTGL(vm_str, nat_str, "Native Ausgabe muss exakt der VM entsprechen");
+    }
+
+    bis_speicher_arena_zerstören(&sp);
+    return prüfung_ergebnis_erfolg();
+}
+
+Prüfung_Ergebnis
+x64_prüfer_nativ_sicherheit_und_fallen_prüfen(SPF_schöpfer_t* schöpfer, X64_Prüfer* prüfer)
+{
+    (void)prüfer;
+    BIS_speicher_t sp = bis_speicher_arena(BIS_SPEICHER_MERKMAL_0);
+
+#if defined(_WIN32) || defined(WIN32)
+    const char* exe = "e/qs_x64_trap.exe";
+#else
+    const char* exe = "e/qs_x64_trap";
+#endif
+
+    // 1. Geprüfter Überlauf in Debug muss mit Exit-Code != 0 abbrechen
+    const char* q_ov =
+        "Ausführen || () -> g32\n"
+        "{\n"
+        "    a | g8 = 120.\n"
+        "    b | g8 = 20.\n"
+        "    c | g8 = a + b.\n"
+        "    ergo g32(c).\n"
+        "}\n";
+    SPF_ir_modul_t* m_ov = qs_x64_text_zu_ir(
+        &sp, schöpfer->bs, bis_text("ov.sss"), bis_text((char*)q_ov),
+        SPF_SICHERHEIT_DEBUG, SPF_OPT_STUFE_O0);
+    TEST_ANNAHME_IST_NICHT_NULL(m_ov, "Überlauf-IR fehlgeschlagen");
+    g32 rc = 0;
+    char out[512];
+    TEST_ANNAHME(qs_x64_nativ_bauen_und_ausführen(&sp, &schöpfer->bs, m_ov, exe, &rc, out, (g64)sizeof(out)),
+        "Überlauf-Programm konnte nicht ausgeführt werden");
+    TEST_ANNAHME(rc != 0, "Geprüfter g8-Überlauf muss nativ mit Fehlercode != 0 abbrechen");
+
+    // 2. Division durch Null muss nativ mit Fehlercode != 0 abbrechen
+    const char* q_div0 =
+        "Ausführen || () -> g32\n"
+        "{\n"
+        "    a | g32 = 10.\n"
+        "    b | g32 = 0.\n"
+        "    ergo a : b.\n"
+        "}\n";
+    SPF_ir_modul_t* m_div0 = qs_x64_text_zu_ir(
+        &sp, schöpfer->bs, bis_text("div0.sss"), bis_text((char*)q_div0),
+        SPF_SICHERHEIT_DEBUG, SPF_OPT_STUFE_O0);
+    TEST_ANNAHME_IST_NICHT_NULL(m_div0, "Div0-IR fehlgeschlagen");
+    rc = 0;
+    TEST_ANNAHME(qs_x64_nativ_bauen_und_ausführen(&sp, &schöpfer->bs, m_div0, exe, &rc, out, (g64)sizeof(out)),
+        "Div0-Programm konnte nicht ausgeführt werden");
+    TEST_ANNAHME(rc != 0, "Division durch Null muss nativ mit Fehlercode != 0 abbrechen");
+
+    // 3. Umbruch-Arithmetik (+%, -%, *%) darf nicht abbrechen und bricht exakt um
+    const char* q_wrap =
+        "Ausführen || () -> g32\n"
+        "{\n"
+        "    a | n8 = 250.\n"
+        "    b | n8 = a +% 10.\n"
+        "    c | n8 = 2 -% 5.\n"
+        "    annahme(b == 4 ∧ c == 253).\n"
+        "    ergo 0.\n"
+        "}\n";
+    SPF_ir_modul_t* m_wrap = qs_x64_text_zu_ir(
+        &sp, schöpfer->bs, bis_text("wrap.sss"), bis_text((char*)q_wrap),
+        SPF_SICHERHEIT_DEBUG, SPF_OPT_STUFE_O0);
+    TEST_ANNAHME_IST_NICHT_NULL(m_wrap, "Umbruch-IR fehlgeschlagen");
+    rc = -1;
+    TEST_ANNAHME(qs_x64_nativ_bauen_und_ausführen(&sp, &schöpfer->bs, m_wrap, exe, &rc, out, (g64)sizeof(out)),
+        "Umbruch-Programm konnte nicht ausgeführt werden");
+    TEST_ANNAHME_GL_G32(0, rc, "Umbruch-Arithmetik muss Exit-Code 0 liefern");
+
+    bis_speicher_arena_zerstören(&sp);
+    return prüfung_ergebnis_erfolg();
+}
+
+Prüfung_Ergebnis
+x64_prüfer_alle_beispiele_parität_prüfen(SPF_schöpfer_t* schöpfer, X64_Prüfer* prüfer)
+{
+    (void)prüfer;
+    static const char* beispiele[] = {
+        "d/beispiel_variante_weiche.sss",
+        "d/beispiel_mehrfach_rueckgabe.sss",
+        "d/beispiel_vertrag_impl_generiks.sss",
+        "d/beispiel_sicherheit_umgebung_ea.sss",
+        "d/beispiel_plattform_pfade.sss",
+        "d/beispiel_robustheit_verschachtelung.sss",
+        "d/beispiel_ereignisse_pipeline.sss",
+        "d/beispiel_ssa_optimierung.sss",
+        "d/beispiel_lsp_parallel.sss",
+        "d/beispiel_natives_backend.sss",
+    };
+
+#if defined(_WIN32) || defined(WIN32)
+    const char* exe = "e/qs_x64_beispiel.exe";
+#else
+    const char* exe = "e/qs_x64_beispiel";
+#endif
+
+    for (size_t i = 0; i < sizeof(beispiele) / sizeof(beispiele[0]); ++i)
+    {
+        BIS_speicher_t sp = bis_speicher_arena(BIS_SPEICHER_MERKMAL_0);
+        BIS_text_t pfad = bis_text((char*)beispiele[i]);
+        BIS_datei_t datei = {0};
+        if (!bis_speicher_datei_einlesen(&sp, &schöpfer->bs, pfad, &datei))
+        {
+            bis_speicher_arena_zerstören(&sp);
+            TEST_ANNAHME(false, "Beispielprogramm konnte nicht gelesen werden");
+        }
+
+        SPF_ir_modul_t* modul = qs_x64_text_zu_ir(
+            &sp, schöpfer->bs, pfad, datei.inhalt,
+            SPF_SICHERHEIT_DEBUG, SPF_OPT_STUFE_O2);
+        if (modul == NULL)
+        {
+            bis_speicher_arena_zerstören(&sp);
+            TEST_ANNAHME(false, "IR-Erzeugung fehlgeschlagen");
+        }
+
+        // VM-Ausführung als Referenz
+        SPF_backend_t vm = spf_vm_backend();
+        void* vm_prog = vm.Übersetzen(&sp, modul, NULL);
+        if (vm_prog == NULL)
+        {
+            bis_speicher_arena_zerstören(&sp);
+            TEST_ANNAHME(false, "VM-Übersetzung fehlgeschlagen");
+        }
+        SPF_ausgabe_puffer_t vm_buf;
+        bis_sf_init(&vm_buf);
+        SPF_backend_optionen_t opt = { .ausgabe = NULL, .ausgabe_puffer = &vm_buf };
+        SPF_backend_ergebnis_t vm_erg = vm.Ausführen(&sp, vm_prog, bis_text("Ausführen"), opt);
+        if (!vm_erg.erfolgreich || vm_erg.rückgabe_ganz != 0)
+        {
+            bis_speicher_arena_zerstören(&sp);
+            TEST_ANNAHME(false, "VM-Referenz fehlgeschlagen");
+        }
+
+        n64 vn = bis_sf_anzahl(&vm_buf);
+        char* vm_str = (char*)sp.Anfordern(&sp, (g64)vn + 1);
+        for (n64 k = 0; k < vn; ++k) vm_str[k] = bis_sf_wert(&vm_buf, k);
+        vm_str[vn] = '\0';
+        qs_x64_zeilenenden_normalisieren(vm_str);
+
+        // Native x64-Ausführung
+        g32 nat_code = -1;
+        char nat_str[8192];
+        if (!qs_x64_nativ_bauen_und_ausführen(&sp, &schöpfer->bs, modul, exe, &nat_code, nat_str, (g64)sizeof(nat_str)))
+        {
+            bis_speicher_arena_zerstören(&sp);
+            TEST_ANNAHME(false, "Natives x64-Bauen/Ausführen fehlgeschlagen");
+        }
+        if (nat_code != 0)
+        {
+            bis_speicher_arena_zerstören(&sp);
+            TEST_ANNAHME(false, "Natives x64-Programm lieferte Exit-Code != 0");
+        }
+        if (strcmp(vm_str, nat_str) != 0)
+        {
+            bis_speicher_arena_zerstören(&sp);
+            TEST_ANNAHME(false, "Native x64-Ausgabe weicht von der VM ab");
+        }
+
+        bis_speicher_arena_zerstören(&sp);
+    }
+
+    return prüfung_ergebnis_erfolg();
+}

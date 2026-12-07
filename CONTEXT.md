@@ -113,13 +113,13 @@ Standardbibliothek nach Zig-Vorbild: `Speicherwirt`-Vertrag (`Anfordern`, `Anpas
 ## Compiler-Architektur
 
 **BIS**:
-Basis-Modul. Enthält Speicher (Arena), Feld, Text (UTF-8), Kette, Paar, Stapel, Wert, minimalen UTF-8-JSON-Parser/-Schreiber (`json.*`), deterministischen Worker-Pool (`pool.*`) und die plattformübergreifende Betriebssystem- & Threading-Abstraktion (`bs_win32.c` mit `CreateThread`/`SRWLOCK`, `bs_posix.c` mit `pthread`: Speicher, Datei-E/A, Pfadauflösung, Konsole, hochauflösende Zeitmessung).
+Basis-Modul. Enthält Speicher (Arena), Feld, Text (UTF-8), Kette, Paar, Stapel, Wert, minimalen UTF-8-JSON-Parser/-Schreiber (`json.*`), deterministischen Worker-Pool (`pool.*`) und die plattformübergreifende Betriebssystem-, Prozess- & Threading-Abstraktion (`bs_win32.c` mit `CreateProcessW`/`CreateThread`/`SRWLOCK`, `bs_posix.c` mit `fork`/`execvp`/`pthread`: Speicher, Datei-E/A, Pfadauflösung, Konsole, Kindprozesse, hochauflösende Zeitmessung).
 
 **DST**:
 Dienste-Modul. Enthält Hilfsdienste wie die Kommandozeilen-Verarbeitung (`kmd`).
 
 **SPF**:
-Schöpfer-Modul. Enthält Lexer, Parser, Semantik-Analyse, parallele Multi-Datei-Pipeline (`parallel.*`), Language-Server-Bibliothek (`lsp.*` für `sss --lsp` mit JSON-RPC/stdio, In-Memory-Overlay & sandboxed `#!`), IR-Generierung, parallele Routine-IR-Optimierung, Bytecode-VM / Treiber und künftig austauschbare Backends.
+Schöpfer-Modul. Enthält Lexer, Parser, Semantik-Analyse, parallele Multi-Datei-Pipeline (`parallel.*`), Language-Server-Bibliothek (`lsp.*` für `sss --lsp` mit JSON-RPC/stdio, In-Memory-Overlay & sandboxed `#!`), IR-Generierung, parallele Routine-IR-Optimierung, Bytecode-VM (`vm.*`) sowie das native x86-64-AOT-Backend hinter `SPF_backend_t` (`x64_kodierer.*`, `x64_regalloc.*`, `x64_objekt.*`, `x64.*` + `q/rt/sss_rt.c` für Win64-COFF-`.obj` und SysV-ELF64-`.o`).
 
 **Zone**:
 Lexikalischer Geltungsbereich (Scope) mit Elternzeiger.
@@ -141,7 +141,7 @@ Observer-Pattern für Compiler-Lebenszyklus-Events. Architekturelle Schnittstell
 Strukturierte Fehlerbehandlung mit aktuell 42 Fehlercodes und Quelltext-Spans. Muss robust, deterministisch (bei Parallelisierung) und absturzfrei für Einsatz als Bibliothek und Language-Server sein.
 
 **Zwischendarstellung**:
-Backend-agnostische, typisierte SSA-IR mit Block-Parametern (statt Phi-Knoten), Verifier und 5 Optimierungspässen (Mem2Reg, Constant Folding & Propagation, CFG-Vereinfachung, Dead Code Elimination, Funktions-Inlining) in `q/spf/ir.{h,c}` und `q/spf/opt.{h,c}` mit austauschbarem Backend (erstes Backend: Bytecode-VM für Ausführung, REPL und `#!`). Abkürzung: IR.
+Backend-agnostische, typisierte SSA-IR mit Block-Parametern (statt Phi-Knoten), Verifier und 5 Optimierungspässen (Mem2Reg, Constant Folding & Propagation, CFG-Vereinfachung, Dead Code Elimination, Funktions-Inlining) in `q/spf/ir.{h,c}` und `q/spf/opt.{h,c}` mit austauschbarer Backend-Schnittstelle `SPF_backend_t` (Bytecode-VM für Ausführung, REPL & `#!` sowie direktes natives x86-64-AOT-Backend für COFF `.obj` / ELF64 `.o` & verknüpfte Executables). Abkürzung: IR.
 
 **REPL**:
 Interaktiver Modus des Erstellers (`-r` / `-repl`).

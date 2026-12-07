@@ -47,6 +47,15 @@ typedef BIS_BETRIEBSSYSTEM_KONSOLE_ZEILE_LESEN(BIS_Betriebssystem_Konsole_Zeile_
 #define BIS_BETRIEBSSYSTEM_ZEIT_NS(Name) n64 (Name)(void)
 typedef BIS_BETRIEBSSYSTEM_ZEIT_NS(BIS_Betriebssystem_Zeit_Ns);
 
+#define BIS_BETRIEBSSYSTEM_PROZESS_AUSFÜHREN(Name) w32 (Name)( \
+    const char* const* argumente, \
+    g32 anzahl, \
+    g32* rückgabe_code_erg, \
+    char* ausgabe_puffer, \
+    g64 ausgabe_größe, \
+    g64* ausgabe_länge_erg)
+typedef BIS_BETRIEBSSYSTEM_PROZESS_AUSFÜHREN(BIS_Betriebssystem_Prozess_Ausführen);
+
 struct BIS_datei_t
 {
     BIS_text_t name;
@@ -68,6 +77,7 @@ struct BIS_betriebssystem_t
     BIS_Betriebssystem_Konsole_Schreiben* KonsoleSchreiben;
     BIS_Betriebssystem_Konsole_Zeile_Lesen* KonsoleZeileLesen;
     BIS_Betriebssystem_Zeit_Ns* ZeitNs;
+    BIS_Betriebssystem_Prozess_Ausführen* ProzessAusführen;
 };
 
 BIS_betriebssystem_t bis_bs(void);
@@ -90,6 +100,16 @@ n64 bis_bs_zeit_ns(BIS_betriebssystem_t* bs);
 d64 bis_bs_zeit_differenz_s(n64 start_ns, n64 ende_ns);
 d64 bis_bs_zeit_differenz_ms(n64 start_ns, n64 ende_ns);
 d64 bis_bs_zeit_differenz_us(n64 start_ns, n64 ende_ns);
+
+// Kindprozess starten und auf Abschluss warten (z. B. Linker / native Programme)
+w32 bis_bs_prozess_ausführen(
+    BIS_betriebssystem_t* bs,
+    const char* const* argumente,
+    g32 anzahl,
+    g32* rückgabe_code_erg,
+    char* ausgabe_puffer,
+    g64 ausgabe_größe,
+    g64* ausgabe_länge_erg);
 
 // Plattformunabhaengige Pfadaufloesung (fuer #lade, #import & Diagnostik)
 w32 bis_bs_pfad_ist_trenner(char z);

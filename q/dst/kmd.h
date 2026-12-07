@@ -4,8 +4,8 @@
 #include "bis/definitionen.h"
 
 #define MAX_PARAM_LAENGE 512
-#define MAX_PARAMS 20
-#define MAX_FREIE_WERTE 20
+#define MAX_PARAMS 64
+#define MAX_FREIE_WERTE 32
 
 typedef struct DST_kmd_param_t DST_kmd_param_t;
 typedef struct DST_kmd_t       DST_kmd_t;

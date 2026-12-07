@@ -37,6 +37,7 @@ bs_prüfer_alle_prüfungen_ausführen(
     bs_prüfer_prüfung_ausführen(speicher, bs, prüfer, bis_text("BS Pfad-Normalisierung, Auflösung & Arbeitsverzeichnis"), bs_prüfer_pfad_normalisierung_und_auflösung_prüfen, ausgabe);
     bs_prüfer_prüfung_ausführen(speicher, bs, prüfer, bis_text("BS Konsole Kapselung"), bs_prüfer_konsole_kapselung_prüfen, ausgabe);
     bs_prüfer_prüfung_ausführen(speicher, bs, prüfer, bis_text("BS Hochauflösende Zeitmessung"), bs_prüfer_zeitmessung_prüfen, ausgabe);
+    bs_prüfer_prüfung_ausführen(speicher, bs, prüfer, bis_text("BS ProzessAusführen & Ausgabe-Erfassung"), bs_prüfer_prozess_ausführen_prüfen, ausgabe);
 }
 
 Prüfung_Ergebnis
@@ -264,6 +265,37 @@ bs_prüfer_zeitmessung_prüfen(
     TEST_ANNAHME(bis_bs_zeit_differenz_s(500, 100) == 0.0, "Negative Zeitspanne muss 0.0s ergeben");
     TEST_ANNAHME(bis_bs_zeit_differenz_ms(500, 100) == 0.0, "Negative Zeitspanne muss 0.0ms ergeben");
     TEST_ANNAHME(bis_bs_zeit_differenz_us(500, 100) == 0.0, "Negative Zeitspanne muss 0.0us ergeben");
+
+    return prüfung_ergebnis_erfolg();
+}
+
+Prüfung_Ergebnis
+bs_prüfer_prozess_ausführen_prüfen(
+    BIS_speicher_t* speicher,
+    BIS_betriebssystem_t* bs,
+    BS_Prüfer* prüfer)
+{
+    (void)speicher;
+    (void)prüfer;
+    TEST_ANNAHME_IST_NICHT_NULL(bs->ProzessAusführen, "bs.ProzessAusführen darf nicht NULL sein");
+
+    // Ungültige Argumente müssen sauber fehlschlagen
+    g32 code = -1;
+    TEST_ANNAHME(!bis_bs_prozess_ausführen(bs, NULL, 0, &code, NULL, 0, NULL), "Leere Argumentliste muss fehlschlagen");
+
+    char ausgabe[1024];
+    g64 länge = 0;
+#if defined(_WIN32) || defined(WIN32)
+    const char* args[] = { "cmd.exe", "/c", "echo SSS_PROZESS_OK" };
+    w32 ok = bis_bs_prozess_ausführen(bs, args, 3, &code, ausgabe, (g64)sizeof(ausgabe), &länge);
+#else
+    const char* args[] = { "echo", "SSS_PROZESS_OK" };
+    w32 ok = bis_bs_prozess_ausführen(bs, args, 2, &code, ausgabe, (g64)sizeof(ausgabe), &länge);
+#endif
+    TEST_ANNAHME(ok, "bis_bs_prozess_ausführen fehlgeschlagen");
+    TEST_ANNAHME_GL_G32(0, code, "Kindprozess muss Exit-Code 0 liefern");
+    TEST_ANNAHME(länge > 0, "Erfasste Prozessausgabe darf nicht leer sein");
+    TEST_ANNAHME(strstr(ausgabe, "SSS_PROZESS_OK") != NULL, "Prozessausgabe muss SSS_PROZESS_OK enthalten");
 
     return prüfung_ergebnis_erfolg();
 }

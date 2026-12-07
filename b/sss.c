@@ -33,6 +33,10 @@
 #include "spf/opt.c"
 #include "spf/senker.c"
 #include "spf/vm.c"
+#include "spf/x64_kodierer.c"
+#include "spf/x64_regalloc.c"
+#include "spf/x64_objekt.c"
+#include "spf/x64.c"
 #include "spf/comptime.c"
 #include "spf/parallel.c"
 #include "spf/lsp.c"
@@ -52,6 +56,10 @@ sss_hilfe_ausgeben(void)
         "      --lsp             Language-Server (JSON-RPC über stdio) starten\n"
         "      --threads <N>     Anzahl Arbeiter-Fäden für parallele Pipeline (Standard: 1, 0 = automatisch)\n"
         "  -s, --start <Name>    Startroutine wählen (Standard: Ausführen)\n"
+        "      --backend <Name>  Backend wählen: vm (Standard), x64 (nativer x86-64-AOT-Ersteller)\n"
+        "  -o, --ausgabe <Pfad>  Ausgabedatei für --backend x64 (erforderlich)\n"
+        "  -c, --nur-objekt      Bei --backend x64 nur relokierbare Objektdatei (.obj/.o) erzeugen\n"
+        "      --ziel <ABI>      Ziel-ABI für --backend x64: win64 oder sysv (Standard: Host)\n"
         "      --modus <Modus>   Sicherheitsprofil: debug (Standard), sicher, schnell, klein\n"
         "      --opt <Stufe>     IR-Optimierung: 0, 1, 2, s (Standard: abgeleitet aus --modus)\n"
         "      --ir              Typisierte SSA-IR ausgeben\n"
@@ -154,12 +162,18 @@ main(int argc, char* argv[])
     dst_kmd_marke(&kmd, "ir");
     dst_kmd_marke(&kmd, "asb");
     dst_kmd_marke(&kmd, "check");
+    dst_kmd_marke(&kmd, "c");
+    dst_kmd_marke(&kmd, "nur-objekt");
     dst_kmd_marke(&kmd, "ereignisse");
     dst_kmd_marke(&kmd, "zeit");
     dst_kmd_marke(&kmd, "h");
     dst_kmd_marke(&kmd, "hilfe");
     dst_kmd_param(&kmd, "s", "Ausführen");
     dst_kmd_param(&kmd, "start", "Ausführen");
+    dst_kmd_param(&kmd, "backend", "vm");
+    dst_kmd_param(&kmd, "o", "");
+    dst_kmd_param(&kmd, "ausgabe", "");
+    dst_kmd_param(&kmd, "ziel", "");
     dst_kmd_param(&kmd, "modus", "debug");
     dst_kmd_param(&kmd, "opt", "");
     dst_kmd_param(&kmd, "threads", "1");
@@ -406,7 +420,130 @@ main(int argc, char* argv[])
             spf_ir_modul_ausgeben(ir_modul, stdout);
         }
 
-        // IR-Verifier & Bytecode-Uebersetzung ueber SPF_backend_t
+        // Backend-Auswahl (vm oder x64)
+        w32 nutze_x64 = false;
+        SPF_x64_ziel_e x64_ziel = spf_x64_ziel_host();
+        if (dst_kmd_gesetzt(&kmd, "backend"))
+        {
+            char* b_str = dst_kmd_wert(&kmd, "backend");
+            if (b_str != NULL && (strcmp(b_str, "x64") == 0 || strcmp(b_str, "x86_64") == 0 || strcmp(b_str, "nativ") == 0))
+            {
+                nutze_x64 = true;
+            }
+            else if (b_str != NULL && strcmp(b_str, "vm") != 0)
+            {
+                fprintf(stderr, "Fehler: Unbekanntes Backend '%s' (erlaubt: vm, x64).\n", b_str);
+                rückgabe_code = 1;
+                goto aufräumen;
+            }
+        }
+        if (dst_kmd_gesetzt(&kmd, "ziel"))
+        {
+            char* z_str = dst_kmd_wert(&kmd, "ziel");
+            if (z_str != NULL && (strcmp(z_str, "win64") == 0 || strcmp(z_str, "coff") == 0))
+            {
+                x64_ziel = SPF_X64_ZIEL_WIN64;
+            }
+            else if (z_str != NULL && (strcmp(z_str, "sysv") == 0 || strcmp(z_str, "elf") == 0 || strcmp(z_str, "elf64") == 0))
+            {
+                x64_ziel = SPF_X64_ZIEL_SYSV;
+            }
+            else if (z_str != NULL && z_str[0] != '\0')
+            {
+                fprintf(stderr, "Fehler: Unbekanntes Ziel '%s' (erlaubt: win64, sysv).\n", z_str);
+                rückgabe_code = 1;
+                goto aufräumen;
+            }
+        }
+
+        char* start_name = "Ausführen";
+        if (dst_kmd_gesetzt(&kmd, "start"))
+        {
+            start_name = dst_kmd_wert(&kmd, "start");
+        }
+        else if (dst_kmd_gesetzt(&kmd, "s"))
+        {
+            start_name = dst_kmd_wert(&kmd, "s");
+        }
+
+        if (nutze_x64)
+        {
+            char* ausgabe_pfad = "";
+            if (dst_kmd_gesetzt(&kmd, "o"))
+            {
+                ausgabe_pfad = dst_kmd_wert(&kmd, "o");
+            }
+            else if (dst_kmd_gesetzt(&kmd, "ausgabe"))
+            {
+                ausgabe_pfad = dst_kmd_wert(&kmd, "ausgabe");
+            }
+
+            w32 nur_prüfen = dst_kmd_gesetzt(&kmd, "check");
+            w32 nur_objekt = dst_kmd_gesetzt(&kmd, "c") || dst_kmd_gesetzt(&kmd, "nur-objekt");
+
+            if (!nur_prüfen && (ausgabe_pfad == NULL || ausgabe_pfad[0] == '\0'))
+            {
+                fprintf(stderr, "Fehler: --backend x64 erfordert eine Ausgabedatei über -o <datei>.\n");
+                rückgabe_code = 1;
+                goto aufräumen;
+            }
+
+            if (start_name != NULL && start_name[0] != '\0')
+            {
+                SPF_ir_routine_t* start_r = spf_ir_routine_suchen(ir_modul, bis_text(start_name));
+                if (start_r != NULL)
+                {
+                    ir_modul->haupt_routine_id = start_r->id;
+                }
+                else if (!nur_objekt && !nur_prüfen)
+                {
+                    fprintf(stderr, "Fehler: Startroutine '%s' wurde nicht gefunden.\n", start_name);
+                    rückgabe_code = 1;
+                    goto aufräumen;
+                }
+            }
+
+            SPF_backend_t backend = spf_x64_backend_für_ziel(x64_ziel);
+            SPF_x64_artefakt_t* x64_art = (SPF_x64_artefakt_t*)backend.Übersetzen(
+                schöpfer.pspeicher, ir_modul, gesamt_diag);
+            if (x64_art == NULL)
+            {
+                sss_diagnosen_ausgeben(gesamt_diag, stderr);
+                rückgabe_code = 1;
+                goto aufräumen;
+            }
+
+            if (nur_prüfen)
+            {
+                fprintf(stdout, "Prüfung erfolgreich (0 Fehler, x64-Backend: %u Bytes Code).\n",
+                    x64_art->statistik.code_bytes);
+                goto aufräumen;
+            }
+
+            if (nur_objekt)
+            {
+                if (!spf_x64_objekt_schreiben(&bs, x64_art, bis_text(ausgabe_pfad)))
+                {
+                    fprintf(stderr, "Fehler: Objektdatei '%s' konnte nicht geschrieben werden.\n", ausgabe_pfad);
+                    rückgabe_code = 1;
+                    goto aufräumen;
+                }
+                fprintf(stdout, "Objektdatei erstellt: %s (%llu Bytes)\n",
+                    ausgabe_pfad, (unsigned long long)x64_art->objekt.größe);
+                goto aufräumen;
+            }
+
+            if (!spf_x64_verknüpfen(schöpfer.pspeicher, &bs, x64_art, bis_text(ausgabe_pfad), gesamt_diag))
+            {
+                sss_diagnosen_ausgeben(gesamt_diag, stderr);
+                rückgabe_code = 1;
+                goto aufräumen;
+            }
+            fprintf(stdout, "Ausführbare Datei erstellt: %s\n", ausgabe_pfad);
+            goto aufräumen;
+        }
+
+        // IR-Verifier & Bytecode-Übersetzung über SPF_backend_t
         SPF_backend_t backend = spf_vm_backend();
         void* artefakt = backend.Übersetzen(schöpfer.pspeicher, ir_modul, gesamt_diag);
         if (artefakt == NULL)
@@ -420,16 +557,6 @@ main(int argc, char* argv[])
         {
             fprintf(stdout, "Pruefung erfolgreich (0 Fehler).\n");
             goto aufräumen;
-        }
-
-        char* start_name = "Ausführen";
-        if (dst_kmd_gesetzt(&kmd, "start"))
-        {
-            start_name = dst_kmd_wert(&kmd, "start");
-        }
-        else if (dst_kmd_gesetzt(&kmd, "s"))
-        {
-            start_name = dst_kmd_wert(&kmd, "s");
         }
 
         fprintf(stdout, "\n--- Ausführung ---\n");

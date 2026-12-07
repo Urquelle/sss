@@ -676,3 +676,200 @@ bis_bs_bedingung_wecken_alle(BIS_bedingung_t* bedingung)
     }
     WakeAllConditionVariable((CONDITION_VARIABLE*)(void*)bedingung->roh);
 }
+
+static void
+bis_win32_arg_anfügen(char* ziel, g64 kapazität, g64* pos, const char* arg)
+{
+    if (arg == NULL)
+    {
+        return;
+    }
+
+    w32 braucht_zitat = (arg[0] == '\0');
+    for (const char* p = arg; *p != '\0'; ++p)
+    {
+        if (*p == ' ' || *p == '\t' || *p == '"' || *p == '\n')
+        {
+            braucht_zitat = true;
+            break;
+        }
+    }
+
+    if (!braucht_zitat)
+    {
+        for (const char* p = arg; *p != '\0' && *pos + 1 < kapazität; ++p)
+        {
+            ziel[(*pos)++] = *p;
+        }
+        return;
+    }
+
+    if (*pos + 1 < kapazität) ziel[(*pos)++] = '"';
+    g32 rückstriche = 0;
+    for (const char* p = arg; *p != '\0'; ++p)
+    {
+        if (*p == '\\')
+        {
+            rückstriche += 1;
+        }
+        else if (*p == '"')
+        {
+            for (g32 k = 0; k < rückstriche * 2 + 1 && *pos + 1 < kapazität; ++k)
+            {
+                ziel[(*pos)++] = '\\';
+            }
+            if (*pos + 1 < kapazität) ziel[(*pos)++] = '"';
+            rückstriche = 0;
+        }
+        else
+        {
+            for (g32 k = 0; k < rückstriche && *pos + 1 < kapazität; ++k)
+            {
+                ziel[(*pos)++] = '\\';
+            }
+            rückstriche = 0;
+            if (*pos + 1 < kapazität) ziel[(*pos)++] = *p;
+        }
+    }
+    for (g32 k = 0; k < rückstriche * 2 && *pos + 1 < kapazität; ++k)
+    {
+        ziel[(*pos)++] = '\\';
+    }
+    if (*pos + 1 < kapazität) ziel[(*pos)++] = '"';
+}
+
+BIS_BETRIEBSSYSTEM_PROZESS_AUSFÜHREN(bis_betriebssystem_prozess_ausführen)
+{
+    if (argumente == NULL || anzahl <= 0 || argumente[0] == NULL || argumente[0][0] == '\0')
+    {
+        return false;
+    }
+    if (ausgabe_puffer != NULL && ausgabe_größe > 0)
+    {
+        ausgabe_puffer[0] = '\0';
+    }
+    if (ausgabe_länge_erg != NULL)
+    {
+        *ausgabe_länge_erg = 0;
+    }
+
+    g64 kap = 32768;
+    char* befehl_utf8 = (char*)bis_betriebssystem_speicher_anfordern(kap);
+    if (befehl_utf8 == NULL)
+    {
+        return false;
+    }
+
+    g64 pos = 0;
+    for (g32 i = 0; i < anzahl; ++i)
+    {
+        if (i > 0 && pos + 1 < kap)
+        {
+            befehl_utf8[pos++] = ' ';
+        }
+        bis_win32_arg_anfügen(befehl_utf8, kap, &pos, argumente[i] != NULL ? argumente[i] : "");
+    }
+    befehl_utf8[pos] = '\0';
+
+    BIS_text_t befehl_txt = { .daten = befehl_utf8, .größe = (g32)pos, .länge = 0 };
+    WCHAR* befehl_weit = bis_win32_utf8_zu_weit(befehl_txt);
+    bis_betriebssystem_speicher_freigeben(befehl_utf8);
+    if (befehl_weit == NULL)
+    {
+        return false;
+    }
+
+    w32 erfassen = (ausgabe_puffer != NULL && ausgabe_größe > 0);
+    HANDLE lese_rohr = NULL;
+    HANDLE schreib_rohr = NULL;
+    if (erfassen)
+    {
+        SECURITY_ATTRIBUTES sa = {
+            .nLength = (DWORD)sizeof(SECURITY_ATTRIBUTES),
+            .lpSecurityDescriptor = NULL,
+            .bInheritHandle = TRUE,
+        };
+        if (!CreatePipe(&lese_rohr, &schreib_rohr, &sa, 0))
+        {
+            bis_betriebssystem_speicher_freigeben(befehl_weit);
+            return false;
+        }
+        SetHandleInformation(lese_rohr, HANDLE_FLAG_INHERIT, 0);
+    }
+
+    STARTUPINFOW si = {0};
+    si.cb = (DWORD)sizeof(STARTUPINFOW);
+    if (erfassen)
+    {
+        si.dwFlags = STARTF_USESTDHANDLES;
+        si.hStdOutput = schreib_rohr;
+        si.hStdError = schreib_rohr;
+        si.hStdInput = GetStdHandle(STD_INPUT_HANDLE);
+    }
+
+    PROCESS_INFORMATION pi = {0};
+    BOOL gestartet = CreateProcessW(
+        NULL,
+        befehl_weit,
+        NULL,
+        NULL,
+        erfassen ? TRUE : FALSE,
+        0,
+        NULL,
+        NULL,
+        &si,
+        &pi);
+
+    bis_betriebssystem_speicher_freigeben(befehl_weit);
+
+    if (schreib_rohr != NULL)
+    {
+        CloseHandle(schreib_rohr);
+        schreib_rohr = NULL;
+    }
+
+    if (!gestartet)
+    {
+        if (lese_rohr != NULL)
+        {
+            CloseHandle(lese_rohr);
+        }
+        return false;
+    }
+
+    g64 gesamt_gelesen = 0;
+    if (erfassen && lese_rohr != NULL)
+    {
+        char tmp[1024];
+        DWORD gelesen = 0;
+        while (ReadFile(lese_rohr, tmp, (DWORD)sizeof(tmp), &gelesen, NULL) && gelesen > 0)
+        {
+            g64 kopierbar = ausgabe_größe - 1 - gesamt_gelesen;
+            if (kopierbar > 0)
+            {
+                g64 n = (g64)gelesen < kopierbar ? (g64)gelesen : kopierbar;
+                memcpy(ausgabe_puffer + gesamt_gelesen, tmp, (size_t)n);
+                gesamt_gelesen += n;
+            }
+        }
+        ausgabe_puffer[gesamt_gelesen] = '\0';
+        CloseHandle(lese_rohr);
+        lese_rohr = NULL;
+    }
+
+    WaitForSingleObject(pi.hProcess, INFINITE);
+    DWORD exit_code = 0;
+    GetExitCodeProcess(pi.hProcess, &exit_code);
+    CloseHandle(pi.hThread);
+    CloseHandle(pi.hProcess);
+
+    if (rückgabe_code_erg != NULL)
+    {
+        *rückgabe_code_erg = (g32)exit_code;
+    }
+    if (ausgabe_länge_erg != NULL)
+    {
+        *ausgabe_länge_erg = gesamt_gelesen;
+    }
+    return true;
+}

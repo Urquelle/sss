@@ -25,12 +25,17 @@ steps:
         d/beispiel_robustheit_verschachtelung.sss \
         d/beispiel_ereignisse_pipeline.sss \
         d/beispiel_ssa_optimierung.sss \
-        d/beispiel_lsp_parallel.sss; do
+        d/beispiel_lsp_parallel.sss \
+        d/beispiel_natives_backend.sss; do
         echo "=== $datei (Debug) ==="
         ./e/sss "$datei"
         echo "=== $datei (ReleaseSchnell) ==="
         ./e/sss --modus schnell "$datei"
       done
+      echo "=== Natives x64-Backend (d/beispiel_natives_backend.sss) ==="
+      ./e/sss --backend x64 --modus schnell -o e/ci_nativ d/beispiel_natives_backend.sss
+      ./e/ci_nativ
+      rm -f e/ci_nativ
 
   - name: "Erstellen & Testsuite ausführen (ASan + UBSan)"
     command: "bash s/c.sh asan"
@@ -46,7 +51,8 @@ steps:
         d/beispiel_robustheit_verschachtelung.sss \
         d/beispiel_ereignisse_pipeline.sss \
         d/beispiel_ssa_optimierung.sss \
-        d/beispiel_lsp_parallel.sss; do
+        d/beispiel_lsp_parallel.sss \
+        d/beispiel_natives_backend.sss; do
         echo "=== ASan: $datei ==="
         ./e/sss "$datei"
       done

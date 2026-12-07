@@ -164,6 +164,26 @@ bis_bs_zeit_differenz_us(n64 start_ns, n64 ende_ns)
 }
 
 w32
+bis_bs_prozess_ausführen(
+    BIS_betriebssystem_t* bs,
+    const char* const* argumente,
+    g32 anzahl,
+    g32* rückgabe_code_erg,
+    char* ausgabe_puffer,
+    g64 ausgabe_größe,
+    g64* ausgabe_länge_erg)
+{
+    if (bs != NULL && bs->ProzessAusführen != NULL)
+    {
+        return bs->ProzessAusführen(
+            argumente, anzahl, rückgabe_code_erg, ausgabe_puffer, ausgabe_größe, ausgabe_länge_erg);
+    }
+
+    return bis_betriebssystem_prozess_ausführen(
+        argumente, anzahl, rückgabe_code_erg, ausgabe_puffer, ausgabe_größe, ausgabe_länge_erg);
+}
+
+w32
 bis_bs_pfad_ist_trenner(char z)
 {
     return z == '/' || z == '\\';
@@ -465,6 +485,7 @@ bis_bs(void)
         .KonsoleSchreiben = bis_betriebssystem_konsole_schreiben,
         .KonsoleZeileLesen = bis_betriebssystem_konsole_zeile_lesen,
         .ZeitNs = bis_betriebssystem_zeit_ns,
+        .ProzessAusführen = bis_betriebssystem_prozess_ausführen,
     };
 
     return erg;

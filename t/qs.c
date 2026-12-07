@@ -31,6 +31,10 @@
 #include "spf/opt.c"
 #include "spf/senker.c"
 #include "spf/vm.c"
+#include "spf/x64_kodierer.c"
+#include "spf/x64_regalloc.c"
+#include "spf/x64_objekt.c"
+#include "spf/x64.c"
 #include "spf/comptime.c"
 #include "spf/parallel.c"
 #include "spf/lsp.c"
@@ -49,6 +53,7 @@
 #include "modul_prüfungen.c"
 #include "ereignis_prüfungen.c"
 #include "ir_vm_prüfungen.c"
+#include "x64_prüfungen.c"
 #include "opt_prüfungen.c"
 #include "parallel_prüfungen.c"
 #include "lsp_prüfungen.c"
@@ -116,6 +121,10 @@ int main(void)
     IR_VM_Prüfer vm_prüfer = ir_vm_prüfer();
     ir_vm_prüfer_alle_prüfungen_ausführen(&schöpfer, &vm_prüfer, stdout);
 
+    fprintf(stdout, "\n--- Natives x86-64-Backend (Kodierer, Linear-Scan, COFF/ELF64 & E2E-Parität) ---\n");
+    X64_Prüfer x64_pr = x64_prüfer();
+    x64_prüfer_alle_prüfungen_ausführen(&schöpfer, &x64_pr, stdout);
+
     fprintf(stdout, "\n--- SSA-IR Optimierungs-Prüfungen (Block-Parameter, Mem2Reg, Folding, DCE, Inlining) ---\n");
     Opt_Prüfer op_prüfer = opt_prüfer();
     opt_prüfer_alle_prüfungen_ausführen(&schöpfer, &op_prüfer, stdout);
@@ -146,6 +155,7 @@ int main(void)
         mod_prüfer.prüfungen_ausgeführt +
         ev_prüfer.prüfungen_ausgeführt +
         vm_prüfer.prüfungen_ausgeführt +
+        x64_pr.prüfungen_ausgeführt +
         op_prüfer.prüfungen_ausgeführt +
         par_prüfer.prüfungen_ausgeführt +
         ls_prüfer.prüfungen_ausgeführt +
@@ -165,6 +175,7 @@ int main(void)
         mod_prüfer.prüfungen_bestanden +
         ev_prüfer.prüfungen_bestanden +
         vm_prüfer.prüfungen_bestanden +
+        x64_pr.prüfungen_bestanden +
         op_prüfer.prüfungen_bestanden +
         par_prüfer.prüfungen_bestanden +
         ls_prüfer.prüfungen_bestanden +

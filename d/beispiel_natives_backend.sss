@@ -1,0 +1,96 @@
+## Beispielprogramm: Zweites (natives) x86-64-AOT-Backend hinter SPF_backend_t
+## Erstellen & Ausführen (nativ):
+##   e\sss.exe --backend x64 --modus schnell -o e\beispiel_nativ.exe d\beispiel_natives_backend.sss
+##   e\beispiel_nativ.exe
+## Nur Objektdatei (COFF .obj / ELF64 .o):
+##   e\sss.exe --backend x64 -c -o e\beispiel_nativ.obj d\beispiel_natives_backend.sss
+
+Bewerter || vertrag
+{
+    Werte || (*ego; faktor | g64) -> g64.
+}
+
+Punkt || schablone
+{
+    x | g64.
+    y | g64.
+}
+
+impl Bewerter für Punkt
+{
+    Werte || (*ego; faktor | g64) -> g64
+    {
+        ergo (ego/x + ego/y) * faktor.
+    }
+}
+
+Ergebnis || variante
+{
+    Ok | g64.
+    Fehler | g32.
+}
+
+## Rekursion (direkte x86-64-Aufrufe ohne Laufzeit-Overhead)
+Fibonacci || (n | g64) -> g64
+{
+    wenn n <= 1 { ergo n. }
+    ergo Fibonacci(n - 1) + Fibonacci(n - 2).
+}
+
+## Viele Parameter (> 4 Win64 / > 6 SysV -> testet Stapel-ABI-Übergabe & Linear-Scan-Spills)
+SummeAcht || (a | g64; b | g64; c | g64; d | g64; e | g64; f | g64; g | g64; h | g64) -> g64
+{
+    s1 |= a + b + c + d.
+    s2 |= e + f + g + h.
+    ergo s1 + s2.
+}
+
+## Gleitkomma-Arithmetik (SSE2 d64) & Mehrfach-Rückgabe
+Statistik || (a | d64; b | d64) -> (d64; d64)
+{
+    ergo a + b; a * b.
+}
+
+Dynamisch || (b | *dyn Bewerter; f | g64) -> g64
+{
+    ergo b/Werte(f).
+}
+
+Ausführen || () -> g32
+{
+    #ausgabe »=== Natives x86-64-Backend Beispiel ===«
+
+    fib10 |= Fibonacci(10).
+    annahme(fib10 == 55).
+    #ausgabe fib10
+
+    s8 |= SummeAcht(1; 2; 3; 4; 5; 6; 7; 8).
+    annahme(s8 == 36).
+    #ausgabe s8
+
+    sum_d; prod_d |= Statistik(2,5; 4,0).
+    annahme(sum_d == 6,5 ∧ prod_d == 10,0).
+    #ausgabe sum_d
+    #ausgabe prod_d
+
+    p | Punkt = { /x = 7; /y = 5 }.
+    dyn_erg |= Dynamisch(&p; 3).
+    annahme(dyn_erg == 36).
+    #ausgabe dyn_erg
+
+    res | Ergebnis = /Ok(fib10 + s8 + dyn_erg).
+    gesamt | g64 = weiche res
+    {
+        /Ok(w) => w.
+        /Fehler(*) => -1.
+    }.
+    annahme(gesamt == 127).
+    #ausgabe gesamt
+
+    ## Comptime (#!) bleibt auch vor dem nativen x64-Backend voll nutzbar
+    ct_wert | g64 = #! Fibonacci(8).
+    annahme(ct_wert == 21).
+    #ausgabe ct_wert
+
+    ergo 0.
+}

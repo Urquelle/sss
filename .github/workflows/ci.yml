@@ -39,7 +39,8 @@ jobs:
             "d\beispiel_robustheit_verschachtelung.sss",
             "d\beispiel_ereignisse_pipeline.sss",
             "d\beispiel_ssa_optimierung.sss",
-            "d\beispiel_lsp_parallel.sss"
+            "d\beispiel_lsp_parallel.sss",
+            "d\beispiel_natives_backend.sss"
           )
           foreach ($datei in $beispiele) {
             Write-Host "=== $datei (Debug) ==="
@@ -49,6 +50,12 @@ jobs:
             .\e\sss.exe --modus schnell $datei
             if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           }
+          Write-Host "=== Natives x64-Backend (d\beispiel_natives_backend.sss) ==="
+          .\e\sss.exe --backend x64 --modus schnell -o e\ci_nativ.exe d\beispiel_natives_backend.sss
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          .\e\ci_nativ.exe
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          Remove-Item e\ci_nativ.exe -ErrorAction SilentlyContinue
 
       - name: Erstellen & Testsuite ausführen (ASan + UBSan)
         shell: cmd
@@ -66,7 +73,8 @@ jobs:
             "d\beispiel_robustheit_verschachtelung.sss",
             "d\beispiel_ereignisse_pipeline.sss",
             "d\beispiel_ssa_optimierung.sss",
-            "d\beispiel_lsp_parallel.sss"
+            "d\beispiel_lsp_parallel.sss",
+            "d\beispiel_natives_backend.sss"
           )) {
             Write-Host "=== ASan: $datei ==="
             .\e\sss.exe $datei
@@ -99,12 +107,17 @@ jobs:
             d/beispiel_robustheit_verschachtelung.sss \
             d/beispiel_ereignisse_pipeline.sss \
             d/beispiel_ssa_optimierung.sss \
-            d/beispiel_lsp_parallel.sss; do
+            d/beispiel_lsp_parallel.sss \
+            d/beispiel_natives_backend.sss; do
             echo "=== $datei (Debug) ==="
             ./e/sss "$datei"
             echo "=== $datei (ReleaseSchnell) ==="
             ./e/sss --modus schnell "$datei"
           done
+          echo "=== Natives x64-Backend (d/beispiel_natives_backend.sss) ==="
+          ./e/sss --backend x64 --modus schnell -o e/ci_nativ d/beispiel_natives_backend.sss
+          ./e/ci_nativ
+          rm -f e/ci_nativ
 
       - name: Erstellen & Testsuite ausführen (ASan + UBSan)
         run: bash s/c.sh asan
@@ -120,7 +133,8 @@ jobs:
             d/beispiel_robustheit_verschachtelung.sss \
             d/beispiel_ereignisse_pipeline.sss \
             d/beispiel_ssa_optimierung.sss \
-            d/beispiel_lsp_parallel.sss; do
+            d/beispiel_lsp_parallel.sss \
+            d/beispiel_natives_backend.sss; do
             echo "=== ASan: $datei ==="
             ./e/sss "$datei"
           done

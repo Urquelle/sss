@@ -1,0 +1,208 @@
+#ifndef __SPF_X64_KODIERER_H__
+#define __SPF_X64_KODIERER_H__
+
+#include "bis/definitionen.h"
+#include "bis/segment_feld.h"
+#include "bis/speicher.h"
+#include "bis/text.h"
+
+typedef enum SPF_x64_ziel_e
+{
+    SPF_X64_ZIEL_WIN64 = 0, // Windows x86-64 (COFF .obj, Win64 ABI)
+    SPF_X64_ZIEL_SYSV  = 1, // Linux x86-64   (ELF64 .o, SysV AMD64 ABI)
+} SPF_x64_ziel_e;
+
+typedef enum SPF_x64_reg_e
+{
+    SPF_X64_RAX = 0,
+    SPF_X64_RCX = 1,
+    SPF_X64_RDX = 2,
+    SPF_X64_RBX = 3,
+    SPF_X64_RSP = 4,
+    SPF_X64_RBP = 5,
+    SPF_X64_RSI = 6,
+    SPF_X64_RDI = 7,
+    SPF_X64_R8  = 8,
+    SPF_X64_R9  = 9,
+    SPF_X64_R10 = 10,
+    SPF_X64_R11 = 11,
+    SPF_X64_R12 = 12,
+    SPF_X64_R13 = 13,
+    SPF_X64_R14 = 14,
+    SPF_X64_R15 = 15,
+    SPF_X64_REG_KEIN = -1,
+} SPF_x64_reg_e;
+
+typedef enum SPF_x64_xmm_e
+{
+    SPF_X64_XMM0  = 0,
+    SPF_X64_XMM1  = 1,
+    SPF_X64_XMM2  = 2,
+    SPF_X64_XMM3  = 3,
+    SPF_X64_XMM4  = 4,
+    SPF_X64_XMM5  = 5,
+    SPF_X64_XMM6  = 6,
+    SPF_X64_XMM7  = 7,
+    SPF_X64_XMM8  = 8,
+    SPF_X64_XMM9  = 9,
+    SPF_X64_XMM10 = 10,
+    SPF_X64_XMM11 = 11,
+    SPF_X64_XMM12 = 12,
+    SPF_X64_XMM13 = 13,
+    SPF_X64_XMM14 = 14,
+    SPF_X64_XMM15 = 15,
+    SPF_X64_XMM_KEIN = -1,
+} SPF_x64_xmm_e;
+
+typedef enum SPF_x64_bed_e
+{
+    SPF_X64_BED_O  = 0x0, // Überlauf (OF=1)
+    SPF_X64_BED_NO = 0x1,
+    SPF_X64_BED_B  = 0x2, // Vorzeichenlos < / Übertrag (CF=1)
+    SPF_X64_BED_AE = 0x3, // Vorzeichenlos >= (CF=0)
+    SPF_X64_BED_E  = 0x4, // Gleich (ZF=1)
+    SPF_X64_BED_NE = 0x5, // Ungleich (ZF=0)
+    SPF_X64_BED_BE = 0x6, // Vorzeichenlos <=
+    SPF_X64_BED_A  = 0x7, // Vorzeichenlos >
+    SPF_X64_BED_S  = 0x8,
+    SPF_X64_BED_NS = 0x9,
+    SPF_X64_BED_P  = 0xA, // Parität (PF=1, NaN)
+    SPF_X64_BED_NP = 0xB, // Keine Parität (PF=0)
+    SPF_X64_BED_L  = 0xC, // Vorzeichenbehaftet <
+    SPF_X64_BED_GE = 0xD, // Vorzeichenbehaftet >=
+    SPF_X64_BED_LE = 0xE, // Vorzeichenbehaftet <=
+    SPF_X64_BED_G  = 0xF, // Vorzeichenbehaftet >
+} SPF_x64_bed_e;
+
+typedef enum SPF_x64_relok_art_e
+{
+    SPF_X64_RELOK_CALL_REL32 = 0, // PC-relativer Funktionsaufruf (COFF REL32 / ELF PLT32)
+    SPF_X64_RELOK_DATA_REL32 = 1, // RIP-relativer Datenzugriff   (COFF REL32 / ELF PC32)
+    SPF_X64_RELOK_ADDR64     = 2, // Absoluter 64-Bit-Zeiger      (COFF ADDR64 / ELF R_X86_64_64)
+} SPF_x64_relok_art_e;
+
+typedef struct SPF_x64_relok_t SPF_x64_relok_t;
+struct SPF_x64_relok_t
+{
+    n32 versatz;
+    SPF_x64_relok_art_e art;
+    BIS_text_t symbol;
+    g64 addend;
+};
+
+typedef struct SPF_x64_marke_fixup_t SPF_x64_marke_fixup_t;
+struct SPF_x64_marke_fixup_t
+{
+    n32 patch_versatz;
+    g32 marke_id;
+};
+
+typedef struct SPF_x64_kodierer_t SPF_x64_kodierer_t;
+struct SPF_x64_kodierer_t
+{
+    BIS_speicher_t* speicher;
+    BIS_SegmentFeld(n8) bytes;
+    BIS_SegmentFeld(SPF_x64_relok_t) reloks;
+    BIS_SegmentFeld(g32) marken_versätze;
+    BIS_SegmentFeld(SPF_x64_marke_fixup_t) marken_fixups;
+};
+
+SPF_x64_ziel_e spf_x64_ziel_host(void);
+
+SPF_x64_kodierer_t* spf_x64_kodierer_erstellen(BIS_speicher_t* speicher);
+void spf_x64_kodierer_init(BIS_speicher_t* speicher, SPF_x64_kodierer_t* kod);
+n32 spf_x64_kod_position(const SPF_x64_kodierer_t* kod);
+void spf_x64_kod_ausrichten(SPF_x64_kodierer_t* kod, n32 ausrichtung, n8 füllbyte);
+
+// Lokale Sprungmarken (pro Routine)
+void spf_x64_kod_marken_zurücksetzen(SPF_x64_kodierer_t* kod);
+g32 spf_x64_kod_marke_neu(SPF_x64_kodierer_t* kod);
+void spf_x64_kod_marke_setzen(SPF_x64_kodierer_t* kod, g32 marke_id);
+w32 spf_x64_kod_marken_auflösen(SPF_x64_kodierer_t* kod);
+
+// Stapel & Rahmen
+void spf_x64_push(SPF_x64_kodierer_t* kod, SPF_x64_reg_e reg);
+void spf_x64_pop(SPF_x64_kodierer_t* kod, SPF_x64_reg_e reg);
+void spf_x64_ret(SPF_x64_kodierer_t* kod);
+void spf_x64_nop(SPF_x64_kodierer_t* kod);
+
+// Datenbewegung (GPR)
+void spf_x64_mov_rr(SPF_x64_kodierer_t* kod, SPF_x64_reg_e dst, SPF_x64_reg_e src);
+void spf_x64_mov_ri64(SPF_x64_kodierer_t* kod, SPF_x64_reg_e dst, g64 imm);
+void spf_x64_mov_rm64(SPF_x64_kodierer_t* kod, SPF_x64_reg_e dst, SPF_x64_reg_e basis, g32 disp);
+void spf_x64_mov_mr64(SPF_x64_kodierer_t* kod, SPF_x64_reg_e basis, g32 disp, SPF_x64_reg_e src);
+void spf_x64_mov_rm32_zext(SPF_x64_kodierer_t* kod, SPF_x64_reg_e dst, SPF_x64_reg_e basis, g32 disp);
+void spf_x64_movsxd_rm32(SPF_x64_kodierer_t* kod, SPF_x64_reg_e dst, SPF_x64_reg_e basis, g32 disp);
+void spf_x64_movzx_rm16(SPF_x64_kodierer_t* kod, SPF_x64_reg_e dst, SPF_x64_reg_e basis, g32 disp);
+void spf_x64_movsx_rm16(SPF_x64_kodierer_t* kod, SPF_x64_reg_e dst, SPF_x64_reg_e basis, g32 disp);
+void spf_x64_movzx_rm8(SPF_x64_kodierer_t* kod, SPF_x64_reg_e dst, SPF_x64_reg_e basis, g32 disp);
+void spf_x64_movsx_rm8(SPF_x64_kodierer_t* kod, SPF_x64_reg_e dst, SPF_x64_reg_e basis, g32 disp);
+void spf_x64_mov_mr32(SPF_x64_kodierer_t* kod, SPF_x64_reg_e basis, g32 disp, SPF_x64_reg_e src);
+void spf_x64_mov_mr16(SPF_x64_kodierer_t* kod, SPF_x64_reg_e basis, g32 disp, SPF_x64_reg_e src);
+void spf_x64_mov_mr8(SPF_x64_kodierer_t* kod, SPF_x64_reg_e basis, g32 disp, SPF_x64_reg_e src);
+
+// Register-Erweiterung (Sign/Zero Extend)
+void spf_x64_movsx_r64_r8(SPF_x64_kodierer_t* kod, SPF_x64_reg_e dst, SPF_x64_reg_e src);
+void spf_x64_movzx_r64_r8(SPF_x64_kodierer_t* kod, SPF_x64_reg_e dst, SPF_x64_reg_e src);
+void spf_x64_movsx_r64_r16(SPF_x64_kodierer_t* kod, SPF_x64_reg_e dst, SPF_x64_reg_e src);
+void spf_x64_movzx_r64_r16(SPF_x64_kodierer_t* kod, SPF_x64_reg_e dst, SPF_x64_reg_e src);
+void spf_x64_movsxd_r64_r32(SPF_x64_kodierer_t* kod, SPF_x64_reg_e dst, SPF_x64_reg_e src);
+void spf_x64_mov_r32_r32(SPF_x64_kodierer_t* kod, SPF_x64_reg_e dst, SPF_x64_reg_e src);
+
+// Adressberechnung & RIP-relativer Zugriff
+void spf_x64_lea_rm(SPF_x64_kodierer_t* kod, SPF_x64_reg_e dst, SPF_x64_reg_e basis, g32 disp);
+void spf_x64_lea_rip_relok(SPF_x64_kodierer_t* kod, SPF_x64_reg_e dst, BIS_text_t symbol, g64 addend);
+
+// Arithmetik & Logik (64-Bit + exakte Breiten für Überlaufprüfung)
+void spf_x64_add_ri32(SPF_x64_kodierer_t* kod, SPF_x64_reg_e dst, g32 imm);
+void spf_x64_sub_ri32(SPF_x64_kodierer_t* kod, SPF_x64_reg_e dst, g32 imm);
+void spf_x64_add_rr_breite(SPF_x64_kodierer_t* kod, g32 breite_bits, SPF_x64_reg_e dst, SPF_x64_reg_e src);
+void spf_x64_sub_rr_breite(SPF_x64_kodierer_t* kod, g32 breite_bits, SPF_x64_reg_e dst, SPF_x64_reg_e src);
+void spf_x64_imul_rr_breite(SPF_x64_kodierer_t* kod, g32 breite_bits, SPF_x64_reg_e dst, SPF_x64_reg_e src);
+void spf_x64_imul_r8_rax(SPF_x64_kodierer_t* kod, SPF_x64_reg_e src);
+void spf_x64_mul_rax_breite(SPF_x64_kodierer_t* kod, g32 breite_bits, SPF_x64_reg_e src);
+void spf_x64_cqo(SPF_x64_kodierer_t* kod);
+void spf_x64_idiv_r64(SPF_x64_kodierer_t* kod, SPF_x64_reg_e divisor);
+void spf_x64_div_r64(SPF_x64_kodierer_t* kod, SPF_x64_reg_e divisor);
+void spf_x64_neg_r64(SPF_x64_kodierer_t* kod, SPF_x64_reg_e dst);
+void spf_x64_not_r64(SPF_x64_kodierer_t* kod, SPF_x64_reg_e dst);
+void spf_x64_and_rr(SPF_x64_kodierer_t* kod, SPF_x64_reg_e dst, SPF_x64_reg_e src);
+void spf_x64_and_ri32(SPF_x64_kodierer_t* kod, SPF_x64_reg_e dst, g32 imm);
+void spf_x64_or_rr(SPF_x64_kodierer_t* kod, SPF_x64_reg_e dst, SPF_x64_reg_e src);
+void spf_x64_xor_rr(SPF_x64_kodierer_t* kod, SPF_x64_reg_e dst, SPF_x64_reg_e src);
+void spf_x64_xor_r32_r32(SPF_x64_kodierer_t* kod, SPF_x64_reg_e dst, SPF_x64_reg_e src);
+void spf_x64_shl_r64_cl(SPF_x64_kodierer_t* kod, SPF_x64_reg_e dst);
+void spf_x64_shr_r64_cl(SPF_x64_kodierer_t* kod, SPF_x64_reg_e dst);
+void spf_x64_sar_r64_cl(SPF_x64_kodierer_t* kod, SPF_x64_reg_e dst);
+void spf_x64_shr_r64_imm8(SPF_x64_kodierer_t* kod, SPF_x64_reg_e dst, n8 imm);
+void spf_x64_cmp_rr(SPF_x64_kodierer_t* kod, SPF_x64_reg_e a, SPF_x64_reg_e b);
+void spf_x64_test_rr(SPF_x64_kodierer_t* kod, SPF_x64_reg_e a, SPF_x64_reg_e b);
+void spf_x64_setcc_r8(SPF_x64_kodierer_t* kod, SPF_x64_bed_e bed, SPF_x64_reg_e dst);
+
+// Kontrollfluss & Aufrufe
+void spf_x64_jmp_marke(SPF_x64_kodierer_t* kod, g32 marke_id);
+void spf_x64_jcc_marke(SPF_x64_kodierer_t* kod, SPF_x64_bed_e bed, g32 marke_id);
+void spf_x64_call_relok(SPF_x64_kodierer_t* kod, BIS_text_t symbol);
+void spf_x64_call_r64(SPF_x64_kodierer_t* kod, SPF_x64_reg_e ziel_reg);
+
+// SSE2 Gleitkomma (d64 / d32)
+void spf_x64_movsd_xx(SPF_x64_kodierer_t* kod, SPF_x64_xmm_e dst, SPF_x64_xmm_e src);
+void spf_x64_movsd_xm(SPF_x64_kodierer_t* kod, SPF_x64_xmm_e dst, SPF_x64_reg_e basis, g32 disp);
+void spf_x64_movsd_mx(SPF_x64_kodierer_t* kod, SPF_x64_reg_e basis, g32 disp, SPF_x64_xmm_e src);
+void spf_x64_movsd_x_rip_relok(SPF_x64_kodierer_t* kod, SPF_x64_xmm_e dst, BIS_text_t symbol, g64 addend);
+void spf_x64_movss_xm(SPF_x64_kodierer_t* kod, SPF_x64_xmm_e dst, SPF_x64_reg_e basis, g32 disp);
+void spf_x64_movss_mx(SPF_x64_kodierer_t* kod, SPF_x64_reg_e basis, g32 disp, SPF_x64_xmm_e src);
+void spf_x64_cvtss2sd(SPF_x64_kodierer_t* kod, SPF_x64_xmm_e dst, SPF_x64_xmm_e src);
+void spf_x64_cvtsd2ss(SPF_x64_kodierer_t* kod, SPF_x64_xmm_e dst, SPF_x64_xmm_e src);
+void spf_x64_addsd(SPF_x64_kodierer_t* kod, SPF_x64_xmm_e dst, SPF_x64_xmm_e src);
+void spf_x64_subsd(SPF_x64_kodierer_t* kod, SPF_x64_xmm_e dst, SPF_x64_xmm_e src);
+void spf_x64_mulsd(SPF_x64_kodierer_t* kod, SPF_x64_xmm_e dst, SPF_x64_xmm_e src);
+void spf_x64_divsd(SPF_x64_kodierer_t* kod, SPF_x64_xmm_e dst, SPF_x64_xmm_e src);
+void spf_x64_ucomisd(SPF_x64_kodierer_t* kod, SPF_x64_xmm_e a, SPF_x64_xmm_e b);
+void spf_x64_xorpd(SPF_x64_kodierer_t* kod, SPF_x64_xmm_e dst, SPF_x64_xmm_e src);
+void spf_x64_movq_xr(SPF_x64_kodierer_t* kod, SPF_x64_xmm_e dst, SPF_x64_reg_e src);
+void spf_x64_movq_rx(SPF_x64_kodierer_t* kod, SPF_x64_reg_e dst, SPF_x64_xmm_e src);
+void spf_x64_cvtsi2sd_xr(SPF_x64_kodierer_t* kod, SPF_x64_xmm_e dst, SPF_x64_reg_e src);
+void spf_x64_cvttsd2si_rx(SPF_x64_kodierer_t* kod, SPF_x64_reg_e dst, SPF_x64_xmm_e src);
+
+#endif

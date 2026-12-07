@@ -6,6 +6,18 @@ Das Format orientiert sich an [Keep a Changelog](https://keepachangelog.com/de/1
 
 ## [Unreleased]
 
+## [0.3.0] - 2026-12-07
+
+### Hinzugefügt
+- **Zweites (natives) x86-64-AOT-Backend hinter `SPF_backend_t` (`sss-3yu.5`):**
+  - **Eigener direkter x86-64-Maschinencode-Kodierer (`q/spf/x64_kodierer.{h,c}`):** Direkte Emission von x86-64-GPR- und SSE2-Instruktionen (inkl. REX-Präfixen für `R8`–`R15` sowie 8-Bit-Register `SPL`/`BPL`/`SIL`/`DIL`, ModRM/SIB, exakter 8/16/32/64-Bit-Arithmetik für Hardware-Überlauf-Flags, lokaler Sprungmarken-Auflösung sowie RIP-relativer & `CALL`-Relokationen).
+  - **Linear-Scan-Registerallokation (`q/spf/x64_regalloc.{h,c}`):** Rückwärts-Datenflussanalyse (`live_in`/`live_out`) über den CFG inkl. Schleifen, Aufruf-Kreuzungserkennung und Poletto-Sarkar-Linear-Scan für beide Ziel-ABIs (**Win64 ABI** mit Callee-Saved `RBX/RSI/RDI/R12–R15` & `XMM6–XMM15` sowie **SysV AMD64 ABI** mit Callee-Saved `RBX/R12–R15` und automatischem Spill für aufruf-überlebende Gleitkommawerte).
+  - **Relokierbare Objektdateien (`q/spf/x64_objekt.{h,c}`):** Eigener **COFF-`.obj`**-Schreiber (Windows x64: `.text`, `.rdata`, `.rdata$r`, `.bss`, `REL32`/`ADDR64`, Stringtabelle & Overflow-Relokationsschutz) sowie PIE-kompatibler **ELF64-`.o`**-Schreiber (Linux x64: `.text`, `.rodata`, `.data.rel.ro`, `.bss`, `.rela.*`, `.symtab`, `.note.GNU-stack`, `R_X86_64_PLT32`/`PC32`/`64`).
+  - **Volle IR-Parität zur Bytecode-VM (`q/spf/x64.{h,c}` & `q/rt/sss_rt.c`):** Vollständige Absenkung aller 46 SSA-IR-Operationen inkl. geprüfter Überlauf- und Div/Mod-durch-Null-Fallen (`Debug`/`ReleaseSicher`), Umbruch-Arithmetik (`+%`, `-%`, `*%`), Mehrfach-Rückgabewerte & `oder_ergo`, zyklenfreier Parallel-Kopien für SSA-Block-Parameter, echter VTable-Funktionszeiger für `*dyn`-Dispatch, impliziter `umgebung` (`schiebe_umgebung`), globaler `.bss`-Initialisierung (`__init`) und selbstständiger C17-Laufzeitbibliothek (`q/rt/sss_rt.c` + eingebetteter Fallback für eigenständige Release-Binaries).
+  - **Plattformübergreifende Kindprozess-Ausführung (`q/bis/bs.{h,c}`, `bs_win32.c`, `bs_posix.c`):** Neues `ProzessAusführen` / `bis_bs_prozess_ausführen` (`CreateProcessW` unter Windows, `fork`/`execvp`/`waitpid` unter POSIX) mit optionaler Ausgabe-Erfassung, genutzt für das automatische Verknüpfen über `clang`.
+  - **CLI-Erweiterung (`b/sss.c`):** `--backend x64` (erfordert `-o <datei>`, kein automatisches Ausführen), `-c` / `--nur-objekt` zum Stoppen bei `.obj`/`.o`, `--ziel <win64|sysv>` für Cross-Objekt-Erzeugung sowie volle Integration mit `--modus`, `--opt`, `--start` und `--check`.
+  - **Qualitätssicherung & Beispiel (`t/x64_prüfungen.{h,c}`, `t/bs_prüfungen.c`, `d/beispiel_natives_backend.sss`):** 7 neue Prüfungen (insgesamt **210/210 Prüfungen** grün unter Standard & ASan/UBSan) inkl. bytegenauer VM-vs-x64-Ausgabeparität auf allen 10 Beispielprogrammen in `d/`.
+
 ## [0.2.0] - 2026-12-06
 
 ### Hinzugefügt
@@ -72,6 +84,7 @@ Das Format orientiert sich an [Keep a Changelog](https://keepachangelog.com/de/1
   - Typisierte SSA-IR mit Verifier, Erstellungszeit-Ausführung (`#!`) mit Fuel-Limit, Register-Bytecode-VM und interaktives REPL (`--repl`).
   - 193 automatisierte Prüfungen in `t/qs.c` (grün unter Standard-Build und ASan/UBSan).
 
-[Unreleased]: https://github.com/Urquelle/sss/compare/v0.2.0...HEAD
+[Unreleased]: https://github.com/Urquelle/sss/compare/v0.3.0...HEAD
+[0.3.0]: https://github.com/Urquelle/sss/compare/v0.2.0...v0.3.0
 [0.2.0]: https://github.com/Urquelle/sss/compare/v0.1.0...v0.2.0
 [0.1.0]: https://github.com/Urquelle/sss/releases/tag/v0.1.0
