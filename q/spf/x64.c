@@ -2287,7 +2287,18 @@ spf_x64_verknüpfen(
         BIS_text_t bat_txt = { .daten = bat_inhalt, .größe = (g32)(bat_len > 0 ? bat_len : 0), .länge = 0 };
         if (bis_bs_datei_schreiben(bs, bis_text(bat_pfad), bat_txt))
         {
-            const char* args[] = { "cmd.exe", "/c", bat_pfad };
+            // INFO: cmd.exe liest '/' im Befehlsnamen als Schalter ("e/x.cmd" -> Befehl "e")
+            char bat_befehl[1024];
+            snprintf(bat_befehl, sizeof(bat_befehl), "%s", bat_pfad);
+            for (char* z = bat_befehl; *z != '\0'; ++z)
+            {
+                if (*z == '/')
+                {
+                    *z = '\\';
+                }
+            }
+
+            const char* args[] = { "cmd.exe", "/c", bat_befehl };
             gestartet = bis_bs_prozess_ausführen(
                 bs, args, 3, &exit_code, linker_ausgabe, (g64)sizeof(linker_ausgabe), NULL);
             bis_bs_datei_löschen(bs, bis_text(bat_pfad));

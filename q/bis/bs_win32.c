@@ -768,6 +768,19 @@ BIS_BETRIEBSSYSTEM_PROZESS_AUSFÜHREN(bis_betriebssystem_prozess_ausführen)
             befehl_utf8[pos++] = ' ';
         }
         bis_win32_arg_anfügen(befehl_utf8, kap, &pos, argumente[i] != NULL ? argumente[i] : "");
+
+        // INFO: CreateProcessW findet einen relativen Programmpfad mit '/' nicht ("e/x.exe").
+        //       Nur den Programmnamen umschreiben, die Argumente bleiben unverändert.
+        if (i == 0)
+        {
+            for (g64 k = 0; k < pos; ++k)
+            {
+                if (befehl_utf8[k] == '/')
+                {
+                    befehl_utf8[k] = '\\';
+                }
+            }
+        }
     }
     befehl_utf8[pos] = '\0';
 
