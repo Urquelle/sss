@@ -48,6 +48,7 @@ x64_prüfer_alle_prüfungen_ausführen(
     x64_prüfer_prüfung_ausführen(schöpfer, prüfer, bis_text("x64 Laufzeit-Sicherheit nativ (Überlauf, Div0 & Umbruch)"), x64_prüfer_nativ_sicherheit_und_fallen_prüfen, ausgabe);
     x64_prüfer_prüfung_ausführen(schöpfer, prüfer, bis_text("x64 Volle VM-Parität auf allen 10 Beispielprogrammen in d/"), x64_prüfer_alle_beispiele_parität_prüfen, ausgabe);
     x64_prüfer_prüfung_ausführen(schöpfer, prüfer, bis_text("x64 Eingebettete Laufzeit (ohne q/rt/sss_rt.c)"), x64_prüfer_eingebettete_laufzeit_prüfen, ausgabe);
+    x64_prüfer_prüfung_ausführen(schöpfer, prüfer, bis_text("x64 Ausgabe ohne Verzeichnisanteil & mit Umlaut"), x64_prüfer_ausgabe_ohne_verzeichnis_prüfen, ausgabe);
 }
 
 static SPF_ir_modul_t*
@@ -606,5 +607,61 @@ x64_prüfer_alle_beispiele_parität_prüfen(SPF_schöpfer_t* schöpfer, X64_Prü
         bis_speicher_arena_zerstören(&sp);
     }
 
+    return prüfung_ergebnis_erfolg();
+}
+
+Prüfung_Ergebnis
+x64_prüfer_ausgabe_ohne_verzeichnis_prüfen(SPF_schöpfer_t* schöpfer, X64_Prüfer* prüfer)
+{
+    (void)schöpfer;
+    (void)prüfer;
+    BIS_speicher_t sp = bis_speicher_arena(BIS_SPEICHER_MERKMAL_0);
+    BIS_betriebssystem_t bs = bis_bs();
+
+    SPF_ir_modul_t* modul = qs_x64_text_zu_ir(
+        &sp, bs, bis_text("ohne_verzeichnis.sss"), bis_text("Ausführen || () { #ausgabe 7 }"),
+        SPF_SICHERHEIT_DEBUG, SPF_OPT_STUFE_O0);
+    TEST_ANNAHME(modul != NULL, "IR fehlt");
+
+#if defined(_WIN32) || defined(WIN32)
+    const char* ziel = "qs_x64_über.exe";
+    const char* start = ".\\qs_x64_über.exe";
+    // Ohne Entwicklerumgebung verknüpft das Backend über eine Stapeldatei; cmd.exe darf dabei
+    // nicht darauf angewiesen sein, im aktuellen Verzeichnis zu suchen
+    char* lib_vorher = getenv("LIB") != NULL ? _strdup(getenv("LIB")) : NULL;
+    w32 variable_war_gesetzt = getenv("NoDefaultCurrentDirectoryInExePath") != NULL;
+    _putenv_s("LIB", "");
+    _putenv_s("NoDefaultCurrentDirectoryInExePath", "1");
+#else
+    const char* ziel = "qs_x64_über";
+    const char* start = "./qs_x64_über";
+#endif
+
+    SPF_diagnostik_t* diag = spf_diagnostik(&sp);
+    SPF_backend_t backend = spf_x64_backend();
+    SPF_x64_artefakt_t* art = (SPF_x64_artefakt_t*)backend.Übersetzen(&sp, modul, diag);
+    w32 verknüpft = art != NULL && spf_x64_verknüpfen(&sp, &bs, art, bis_text((char*)ziel), diag);
+
+#if defined(_WIN32) || defined(WIN32)
+    _putenv_s("LIB", lib_vorher != NULL ? lib_vorher : "");
+    if (!variable_war_gesetzt)
+    {
+        _putenv_s("NoDefaultCurrentDirectoryInExePath", "");
+    }
+    free(lib_vorher);
+#endif
+
+    TEST_ANNAHME(verknüpft, "Verknüpfen ohne Verzeichnisanteil fehlgeschlagen");
+    TEST_ANNAHME(bis_bs_datei_existiert(&bs, bis_text((char*)ziel)), "Ausgabedatei mit Umlaut fehlt");
+
+    const char* args[] = { start };
+    char ausgabe[256] = {0};
+    g32 code = -1;
+    w32 ok = bis_bs_prozess_ausführen(&bs, args, 1, &code, ausgabe, (g64)sizeof(ausgabe), NULL);
+    bis_bs_datei_löschen(&bs, bis_text((char*)ziel));
+    TEST_ANNAHME(ok, "Erzeugtes Programm konnte nicht gestartet werden");
+    TEST_ANNAHME(strstr(ausgabe, "7") != NULL, "Erzeugtes Programm muss 7 ausgeben");
+
+    bis_speicher_arena_zerstören(&sp);
     return prüfung_ergebnis_erfolg();
 }

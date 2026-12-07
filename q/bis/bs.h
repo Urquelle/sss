@@ -81,6 +81,11 @@ struct BIS_betriebssystem_t
 };
 
 BIS_betriebssystem_t bis_bs(void);
+
+// Ersetzt die Argumente von main() durch ihre UTF-8-Fassung. Unter Windows liefert main()
+// sie in der ANSI-Codepage; unter POSIX bleiben sie unverändert. Der Speicher lebt bis
+// zum Prozessende.
+void bis_bs_argumente_utf8(int* argc, char*** argv);
 BIS_datei_t bis_datei(BIS_text_t name, g64 größe, BIS_text_t inhalt);
 
 // Datei-Hilfsfunktionen

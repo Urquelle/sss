@@ -2281,15 +2281,18 @@ spf_x64_verknüpfen(
         char bat_inhalt[4096];
         int bat_len = snprintf(bat_inhalt, sizeof(bat_inhalt),
             "@echo off\r\n"
+            "chcp 65001 >nul\r\n" // Pfade in dieser Datei sind UTF-8
             "call \"%s\" >nul 2>&1\r\n"
             "clang.exe -std=c17 -O2 -fexec-charset=utf-8 -D_CRT_SECURE_NO_WARNINGS \"%s\" \"%s\" -o \"%s\"\r\n",
             vcvars_pfad, obj_pfad, rt_pfad, ziel_cstr);
         BIS_text_t bat_txt = { .daten = bat_inhalt, .größe = (g32)(bat_len > 0 ? bat_len : 0), .länge = 0 };
         if (bis_bs_datei_schreiben(bs, bis_text(bat_pfad), bat_txt))
         {
-            // INFO: cmd.exe liest '/' im Befehlsnamen als Schalter ("e/x.cmd" -> Befehl "e")
-            char bat_befehl[1024];
-            snprintf(bat_befehl, sizeof(bat_befehl), "%s", bat_pfad);
+            // INFO: cmd.exe liest '/' im Befehlsnamen als Schalter ("e/x.cmd" -> Befehl "e") und sucht
+            // einen Namen ohne Verzeichnis nicht zwingend im aktuellen (NoDefaultCurrentDirectoryInExePath)
+            w32 ohne_verzeichnis = strpbrk(bat_pfad, "/\\:") == NULL;
+            char bat_befehl[1030];
+            snprintf(bat_befehl, sizeof(bat_befehl), "%s%s", ohne_verzeichnis ? ".\\" : "", bat_pfad);
             for (char* z = bat_befehl; *z != '\0'; ++z)
             {
                 if (*z == '/')

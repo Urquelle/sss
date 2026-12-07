@@ -183,6 +183,8 @@ sss_cli_ereignis_protokoll(
 int
 main(int argc, char* argv[])
 {
+    bis_bs_argumente_utf8(&argc, &argv);
+
     BIS_betriebssystem_t bs = bis_bs();
     bis_bs_konsole_init(&bs);
 

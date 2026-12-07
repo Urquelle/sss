@@ -38,6 +38,7 @@ bs_prüfer_alle_prüfungen_ausführen(
     bs_prüfer_prüfung_ausführen(speicher, bs, prüfer, bis_text("BS Konsole Kapselung"), bs_prüfer_konsole_kapselung_prüfen, ausgabe);
     bs_prüfer_prüfung_ausführen(speicher, bs, prüfer, bis_text("BS Hochauflösende Zeitmessung"), bs_prüfer_zeitmessung_prüfen, ausgabe);
     bs_prüfer_prüfung_ausführen(speicher, bs, prüfer, bis_text("BS ProzessAusführen & Ausgabe-Erfassung"), bs_prüfer_prozess_ausführen_prüfen, ausgabe);
+    bs_prüfer_prüfung_ausführen(speicher, bs, prüfer, bis_text("BS Umlaute in Kommandozeilen-Argumenten (sss --check)"), bs_prüfer_umlaute_in_kommandozeile_prüfen, ausgabe);
 }
 
 Prüfung_Ergebnis
@@ -296,6 +297,37 @@ bs_prüfer_prozess_ausführen_prüfen(
     TEST_ANNAHME_GL_G32(0, code, "Kindprozess muss Exit-Code 0 liefern");
     TEST_ANNAHME(länge > 0, "Erfasste Prozessausgabe darf nicht leer sein");
     TEST_ANNAHME(strstr(ausgabe, "SSS_PROZESS_OK") != NULL, "Prozessausgabe muss SSS_PROZESS_OK enthalten");
+
+    return prüfung_ergebnis_erfolg();
+}
+
+Prüfung_Ergebnis
+bs_prüfer_umlaute_in_kommandozeile_prüfen(
+    BIS_speicher_t* speicher,
+    BIS_betriebssystem_t* bs,
+    BS_Prüfer* prüfer)
+{
+    (void)speicher;
+    (void)prüfer;
+#if defined(_WIN32) || defined(WIN32)
+    const char* ersteller = "e/sss.exe";
+#else
+    const char* ersteller = "e/sss";
+#endif
+    const char* quelldatei = "e/qs_später_ß.sss";
+    TEST_ANNAHME(
+        bis_bs_datei_schreiben(bs, bis_text((char*)quelldatei), bis_text("Ausführen || () { }\n")),
+        "Prüfdatei konnte nicht geschrieben werden");
+
+    const char* args[] = { ersteller, "--check", quelldatei };
+    char ausgabe[2048] = {0};
+    g32 code = -1;
+    g64 länge = 0;
+    w32 ok = bis_bs_prozess_ausführen(bs, args, 3, &code, ausgabe, (g64)sizeof(ausgabe), &länge);
+    bis_bs_datei_löschen(bs, bis_text((char*)quelldatei));
+
+    TEST_ANNAHME(ok, "Ersteller konnte nicht gestartet werden");
+    TEST_ANNAHME_GL_G32(0, code, "Quelldatei mit Umlaut im Namen muss gelesen werden");
 
     return prüfung_ergebnis_erfolg();
 }

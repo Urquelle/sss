@@ -749,3 +749,11 @@ BIS_BETRIEBSSYSTEM_PROZESS_AUSFÜHREN(bis_betriebssystem_prozess_ausführen)
     }
     return true;
 }
+
+void
+bis_bs_argumente_utf8(int* argc, char*** argv)
+{
+    // POSIX übergibt die Argumente bereits in der Kodierung des Systems (UTF-8)
+    (void)argc;
+    (void)argv;
+}

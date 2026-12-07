@@ -6,6 +6,8 @@
 #include <stdlib.h>
 #include <string.h>
 #include <windows.h>
+#include <shellapi.h>
+#pragma comment(lib, "shell32.lib")
 
 #ifndef ENABLE_VIRTUAL_TERMINAL_PROCESSING
 #define ENABLE_VIRTUAL_TERMINAL_PROCESSING 0x0004
@@ -885,4 +887,45 @@ BIS_BETRIEBSSYSTEM_PROZESS_AUSFÜHREN(bis_betriebssystem_prozess_ausführen)
         *ausgabe_länge_erg = gesamt_gelesen;
     }
     return true;
+}
+
+void
+bis_bs_argumente_utf8(int* argc, char*** argv)
+{
+    if (argc == NULL || argv == NULL)
+    {
+        return;
+    }
+
+    int anzahl = 0;
+    LPWSTR* weit = CommandLineToArgvW(GetCommandLineW(), &anzahl);
+    if (weit == NULL)
+    {
+        return; // Argumente bleiben wie von main() geliefert
+    }
+
+    // Ein Block für die Zeigerliste und alle Zeichenketten
+    size_t größe = ((size_t)anzahl + 1) * sizeof(char*);
+    for (int i = 0; i < anzahl; ++i)
+    {
+        größe += (size_t)WideCharToMultiByte(CP_UTF8, 0, weit[i], -1, NULL, 0, NULL, NULL);
+    }
+
+    char** liste = (char**)malloc(größe);
+    if (liste != NULL)
+    {
+        char* ziel = (char*)(liste + anzahl + 1);
+        char* ende = (char*)liste + größe;
+        for (int i = 0; i < anzahl; ++i)
+        {
+            int länge = WideCharToMultiByte(CP_UTF8, 0, weit[i], -1, ziel, (int)(ende - ziel), NULL, NULL);
+            liste[i] = ziel;
+            ziel += länge;
+        }
+        liste[anzahl] = NULL;
+        *argc = anzahl;
+        *argv = liste;
+    }
+
+    LocalFree(weit);
 }

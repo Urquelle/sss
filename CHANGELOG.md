@@ -6,6 +6,13 @@ Das Format orientiert sich an [Keep a Changelog](https://keepachangelog.com/de/1
 
 ## [Unreleased]
 
+## [0.6.1] - 2026-12-07
+
+### Behoben
+- **Windows: Umlaute in Kommandozeilen-Argumenten (`sss-8v9`):** Quelldateien wie `später.sss` wurden nicht gelesen und Ausgabenamen verfälscht, weil `main()` die Argumente in der ANSI-Codepage erhält. `sss` übernimmt sie jetzt als UTF-8 (`bis_bs_argumente_utf8`); die Stapeldatei zum Verknüpfen arbeitet ebenfalls in UTF-8.
+- **x64: `-o` ohne Verzeichnisanteil (`sss-cnc`):** Das Verknüpfen schlug ohne Entwicklerumgebung fehl, wenn `NoDefaultCurrentDirectoryInExePath` gesetzt war. Die Stapeldatei wird jetzt mit `.\` aufgerufen.
+- 2 neue Prüfungen (218/218 unter Standard & ASan/UBSan).
+
 ## [0.6.0] - 2026-12-07
 
 ### Hinzugefügt
