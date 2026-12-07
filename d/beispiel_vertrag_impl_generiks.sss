@@ -1,17 +1,17 @@
 ## Beispielprogramm: vertrag, impl, Ego/ego, *dyn Dispatch, Generics [T], Const-Generics & typ-Aliase
 
-Ganz || typ = g32.
+Ganz || typ = G32.
 
 Gleich || vertrag
 {
-    IstGleich || (*ego; andere | *Ego) -> bool.
+    IstGleich || (*ego; andere | *Ego) -> Bool.
 }
 
 Ordnung || vertrag | Gleich
 {
-    Vergleiche || (*ego; andere | *Ego) -> g32.
+    Vergleiche || (*ego; andere | *Ego) -> G32.
 
-    IstKleiner || (*ego; andere | *Ego) -> bool
+    IstKleiner || (*ego; andere | *Ego) -> Bool
     {
         ergo ego/Vergleiche(andere) < 0.
     }
@@ -24,8 +24,8 @@ Addierbar || vertrag
 
 Bewertbar || vertrag
 {
-    Punkte || (*ego) -> g32.
-    Skalieren || (*ego; faktor | g32) -> g32.
+    Punkte || (*ego) -> G32.
+    Skalieren || (*ego; faktor | G32) -> G32.
 }
 
 Vektor || schablone
@@ -41,12 +41,12 @@ Kreis || schablone
 
 impl Vektor
 {
-    Neu || (x | g32; y | g32) -> Ego
+    Neu || (x | G32; y | G32) -> Ego
     {
         ergo { /x = x; /y = y }.
     }
 
-    Länge2 || (*ego) -> g32
+    Länge2 || (*ego) -> G32
     {
         ergo ego/x * ego/x + ego/y * ego/y.
     }
@@ -54,7 +54,7 @@ impl Vektor
 
 impl Gleich für Vektor
 {
-    IstGleich || (*ego; andere | *Ego) -> bool
+    IstGleich || (*ego; andere | *Ego) -> Bool
     {
         ergo ego/x == andere/x ∧ ego/y == andere/y.
     }
@@ -62,7 +62,7 @@ impl Gleich für Vektor
 
 impl Ordnung für Vektor
 {
-    Vergleiche || (*ego; andere | *Ego) -> g32
+    Vergleiche || (*ego; andere | *Ego) -> G32
     {
         ergo ego/Länge2() - andere/Länge2().
     }
@@ -78,14 +78,14 @@ impl Addierbar für Vektor
 
 impl Bewertbar für Vektor
 {
-    Punkte || (*ego) -> g32 { ergo ego/x + ego/y. }
-    Skalieren || (*ego; faktor | g32) -> g32 { ergo (ego/x + ego/y) * faktor. }
+    Punkte || (*ego) -> G32 { ergo ego/x + ego/y. }
+    Skalieren || (*ego; faktor | G32) -> G32 { ergo (ego/x + ego/y) * faktor. }
 }
 
 impl Bewertbar für Kreis
 {
-    Punkte || (*ego) -> g32 { ergo ego/r * ego/r. }
-    Skalieren || (*ego; faktor | g32) -> g32 { ergo ego/r * faktor. }
+    Punkte || (*ego) -> G32 { ergo ego/r * ego/r. }
+    Skalieren || (*ego; faktor | G32) -> G32 { ergo ego/r * faktor. }
 }
 
 ## Generische Variante & generisches impl
@@ -108,14 +108,14 @@ impl[T] Option[T]
 }
 
 ## Generische Schablone mit Const-Generic
-Feld[T; N | n64] || schablone
+Feld[T; N | N64] || schablone
 {
     daten | [N]T.
 }
 
-impl[T; N | n64] Feld[T; N]
+impl[T; N | N64] Feld[T; N]
 {
-    Größe || (*ego) -> n64 { ergo N. }
+    Größe || (*ego) -> N64 { ergo N. }
 }
 
 ## Generische Routine mit Typ-Inferenz & Vertragsschranke
@@ -126,18 +126,18 @@ Tausche || [T](a | *T; b | *T)
     *b = tmp.
 }
 
-IstKleinerGenerisch || [T | Gleich ∧ Ordnung](a | *T; b | *T) -> bool
+IstKleinerGenerisch || [T | Gleich ∧ Ordnung](a | *T; b | *T) -> Bool
 {
     ergo a/IstKleiner(b).
 }
 
 ## Dynamischer Dispatch ueber *dyn Bewertbar (Fat Pointer)
-GesamtBewertung || (a | *dyn Bewertbar; b | *dyn Bewertbar) -> g32
+GesamtBewertung || (a | *dyn Bewertbar; b | *dyn Bewertbar) -> G32
 {
     ergo a/Punkte() + b/Skalieren(2).
 }
 
-Ausführen || (parameter | []text) -> g32
+Ausführen || (parameter | []Text) -> G32
 {
     #ausgabe »=== vertrag, impl, *dyn & Generics Beispiel ===«
 
@@ -156,21 +156,21 @@ Ausführen || (parameter | []text) -> g32
     d | *dyn Bewertbar = &v1.
     #ausgabe GesamtBewertung(d; &k)
 
-    ## Generische Variante Option[g32]
-    o1 | Option[g32] = Option[g32]/Etwas(42).
-    o2 | Option[g32] = Option[g32]/Nichts.
+    ## Generische Variante Option[G32]
+    o1 | Option[G32] = Option[G32]/Etwas(42).
+    o2 | Option[G32] = Option[G32]/Nichts.
     #ausgabe o1/WertOder(0)
     #ausgabe o2/WertOder(99)
 
     ## Generische Routine Tausche (Inferenz)
-    a | g32 = 10.
-    b | g32 = 20.
+    a | G32 = 10.
+    b | G32 = 20.
     Tausche(&a; &b).
     #ausgabe a
     #ausgabe b
 
-    ## Const-Generic Feld[g32; 3]
-    f | Feld[g32; 3] = { /daten = { 7; 8; 9 } }.
+    ## Const-Generic Feld[G32; 3]
+    f | Feld[G32; 3] = { /daten = { 7; 8; 9 } }.
     #ausgabe f/Größe()
     #ausgabe f/daten[2]
 

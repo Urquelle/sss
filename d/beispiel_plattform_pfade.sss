@@ -4,10 +4,10 @@
 ## Relative Pfadnormalisierung mit '.' und '..' ueber die OS-Abstraktion (bis_bs_pfad_auflösen)
 #lade "./std/../std/speicher.sss"
 
-SummeBerechnen || (n | g32) -> g32
+SummeBerechnen || (n | G32) -> G32
 {
-    summe | g32 = 0.
-    i | g32 = 1.
+    summe | G32 = 0.
+    i | G32 = 1.
     solange i <= n
     {
         summe += i.
@@ -16,13 +16,13 @@ SummeBerechnen || (n | g32) -> g32
     ergo summe.
 }
 
-Ausführen || () -> g32
+Ausführen || () -> G32
 {
     ## Comptime-Berechnung (#!) kombiniert mit relativer Modulauflösung & Speicherwirt
-    vorberechnet | g32 = #! SummeBerechnen(100).
+    vorberechnet | G32 = #! SummeBerechnen(100).
     annahme(vorberechnet == 5050).
 
-    puffer | [64]n8.
+    puffer | [64]N8.
     arena | ArenaWirt = ArenaWirt/Neu(puffer).
     block; err |= AnfordernBytes(16; &arena).
     weiche err

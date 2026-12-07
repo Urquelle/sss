@@ -218,8 +218,8 @@ ereignis_prüfer_alle_pipeline_phasen_prüfen(SPF_schöpfer_t* basis_schöpfer, 
 
     BIS_text_t datei = bis_text("pipeline.sss");
     BIS_text_t quelltext = bis_text(
-        "Verdopple || (n | g32) -> g32 { ergo n * 2. }\n"
-        "Ausführen || () -> g32 { k | g32 = #! Verdopple(21). ergo k. }\n");
+        "Verdopple || (n | G32) -> G32 { ergo n * 2. }\n"
+        "Ausführen || () -> G32 { k | G32 = #! Verdopple(21). ergo k. }\n");
 
     SPF_lexer_t* lexer = spf_lexer(&ps, datei, quelltext);
     BIS_Feld(SPF_glied_t*) glieder = spf_lexer_starten(&schöpfer, lexer, 0);
@@ -353,7 +353,7 @@ ereignis_prüfer_abbruch_verbraucht_und_diagnose_filter_prüfen(SPF_schöpfer_t*
     };
     spf_ereignis_empfänger_abo(&sp, &schöpfer, &abbruch_emp);
 
-    SPF_lexer_t* lex = spf_lexer(&sp, bis_text("lang.sss"), bis_text("a | g32 = 1 + 2 + 3 + 4 + 5 + 6."));
+    SPF_lexer_t* lex = spf_lexer(&sp, bis_text("lang.sss"), bis_text("a | G32 = 1 + 2 + 3 + 4 + 5 + 6."));
     BIS_Feld(SPF_glied_t*) glieder = spf_lexer_starten(&schöpfer, lex, 0);
 
     TEST_ANNAHME(spf_schöpfer_ist_abgebrochen(&schöpfer), "Atomares Abbruch-Flag muss gesetzt sein");
@@ -391,7 +391,7 @@ qs_ev_jai_einspeisung_cb(BIS_speicher_t* speicher, SPF_schöpfer_t* schöpfer, S
         spf_schöpfer_quelltext_einspeisen(
             schöpfer,
             bis_text(""),
-            bis_text("GeneriertBasis || () -> g32 { ergo 2. }\n"));
+            bis_text("GeneriertBasis || () -> G32 { ergo 2. }\n"));
     }
     else if (ev->art == SPF_EREIGNIS_ART_QUELLTEXT_EINGESPEIST)
     {
@@ -403,7 +403,7 @@ qs_ev_jai_einspeisung_cb(BIS_speicher_t* speicher, SPF_schöpfer_t* schöpfer, S
             spf_schöpfer_quelltext_einspeisen(
                 schöpfer,
                 bis_text("generiert_doppelt.sss"),
-                bis_text("GeneriertDoppelt || (x | g32) -> g32 { ergo x * GeneriertBasis(). }\n"));
+                bis_text("GeneriertDoppelt || (x | G32) -> G32 { ergo x * GeneriertBasis(). }\n"));
         }
     }
 
@@ -417,7 +417,7 @@ qs_ev_endlos_einspeisung_cb(BIS_speicher_t* speicher, SPF_schöpfer_t* schöpfer
     (void)kontext;
     if (ev != NULL && ev->art == SPF_EREIGNIS_ART_QUELLTEXT_EINGESPEIST)
     {
-        spf_schöpfer_quelltext_einspeisen(schöpfer, bis_text(""), bis_text("x_tmp | g32 = 1.\n"));
+        spf_schöpfer_quelltext_einspeisen(schöpfer, bis_text(""), bis_text("x_tmp | G32 = 1.\n"));
     }
     return SPF_EREIGNIS_ANTWORT_WEITER;
 }
@@ -441,7 +441,7 @@ ereignis_prüfer_quelltext_einspeisung_jai_stil_prüfen(SPF_schöpfer_t* basis_s
     spf_ereignis_empfänger_abo(&ps, &schöpfer, &emp);
 
     // Hauptprogramm ruft `GeneriertDoppelt(21)` auf, das erst dynamisch ueber 2 Runden erzeugt wird!
-    BIS_text_t quelltext = bis_text("Ausführen || () -> g32 { ergo GeneriertDoppelt(21). }\n");
+    BIS_text_t quelltext = bis_text("Ausführen || () -> G32 { ergo GeneriertDoppelt(21). }\n");
     SPF_lexer_t* lexer = spf_lexer(&ps, bis_text("haupt.sss"), quelltext);
     BIS_Feld(SPF_glied_t*) glieder = spf_lexer_starten(&schöpfer, lexer, 0);
 
@@ -479,7 +479,7 @@ ereignis_prüfer_quelltext_einspeisung_jai_stil_prüfen(SPF_schöpfer_t* basis_s
         .kontext = NULL,
     };
     spf_ereignis_empfänger_abo(&ps2, &s2, &endlos);
-    spf_schöpfer_quelltext_einspeisen(&s2, bis_text(""), bis_text("a0 | g32 = 0.\n"));
+    spf_schöpfer_quelltext_einspeisen(&s2, bis_text(""), bis_text("a0 | G32 = 0.\n"));
 
     SYN_asb_t* leer_asb = (SYN_asb_t*)ps2.Anfordern(&ps2, (g64)sizeof(SYN_asb_t));
     leer_asb->dateiname = bis_text("leer.sss");

@@ -198,8 +198,8 @@ x64_prüfer_linear_scan_regalloc_prüfen(SPF_schöpfer_t* schöpfer, X64_Prüfer
 
     // Programm mit hohem Registerdruck (> 10 gleichzeitig lebende Werte) + Aufruf + Gleitkomma
     const char* quelle =
-        "Helfer || (x | g64) -> g64 { ergo x + 1. }\n"
-        "Druck || (p | g64; f | d64) -> g64\n"
+        "Helfer || (x | G64) -> G64 { ergo x + 1. }\n"
+        "Druck || (p | G64; f | D64) -> G64\n"
         "{\n"
         "    a1 |= p + 1. a2 |= p + 2. a3 |= p + 3. a4 |= p + 4.\n"
         "    a5 |= p + 5. a6 |= p + 6. a7 |= p + 7. a8 |= p + 8.\n"
@@ -207,9 +207,9 @@ x64_prüfer_linear_scan_regalloc_prüfen(SPF_schöpfer_t* schöpfer, X64_Prüfer
         "    g1 |= f + 1,5. g2 |= f + 2,5.\n"
         "    h |= Helfer(a1).\n"
         "    s |= a1 + a2 + a3 + a4 + a5 + a6 + a7 + a8 + a9 + a10 + a11 + a12 + h.\n"
-        "    ergo s + g64(g1 + g2).\n"
+        "    ergo s + G64(g1 + g2).\n"
         "}\n"
-        "Ausführen || () -> g32 { ergo g32(Druck(10; 2,0)). }\n";
+        "Ausführen || () -> G32 { ergo G32(Druck(10; 2,0)). }\n";
 
     SPF_ir_modul_t* modul = qs_x64_text_zu_ir(
         &sp, schöpfer->bs, bis_text("regalloc_test.sss"), bis_text((char*)quelle),
@@ -262,16 +262,16 @@ x64_prüfer_coff_und_elf64_objekt_prüfen(SPF_schöpfer_t* schöpfer, X64_Prüfe
     BIS_speicher_t sp = bis_speicher_arena(BIS_SPEICHER_MERKMAL_0);
 
     const char* quelle =
-        "g_wert | g64 = 7.\n"
-        "Zeiger || vertrag { Hole || (*ego) -> g64. }\n"
-        "Ding || schablone { x | g64. }\n"
-        "impl Zeiger für Ding { Hole || (*ego) -> g64 { ergo ego/x + g_wert. } }\n"
-        "Rufe || (z | *dyn Zeiger) -> g64 { ergo z/Hole(). }\n"
-        "Ausführen || () -> g32\n"
+        "g_wert | G64 = 7.\n"
+        "Zeiger || vertrag { Hole || (*ego) -> G64. }\n"
+        "Ding || schablone { x | G64. }\n"
+        "impl Zeiger für Ding { Hole || (*ego) -> G64 { ergo ego/x + g_wert. } }\n"
+        "Rufe || (z | *dyn Zeiger) -> G64 { ergo z/Hole(). }\n"
+        "Ausführen || () -> G32\n"
         "{\n"
         "    d | Ding = { /x = 35 }.\n"
         "    #ausgabe »Objekt-Prüfung«\n"
-        "    ergo g32(Rufe(&d)).\n"
+        "    ergo G32(Rufe(&d)).\n"
         "}\n";
 
     SPF_ir_modul_t* modul = qs_x64_text_zu_ir(
@@ -330,29 +330,29 @@ x64_prüfer_nativ_e2e_und_abi_prüfen(SPF_schöpfer_t* schöpfer, X64_Prüfer* p
     BIS_speicher_t sp = bis_speicher_arena(BIS_SPEICHER_MERKMAL_0);
 
     const char* quelle =
-        "g_offset | g64 = 100.\n"
-        "SummeAcht || (a | g64; b | g64; c | g64; d | g64; e | g64; f | g64; g | g64; h | g64) -> g64\n"
+        "g_offset | G64 = 100.\n"
+        "SummeAcht || (a | G64; b | G64; c | G64; d | G64; e | G64; f | G64; g | G64; h | G64) -> G64\n"
         "{\n"
         "    ergo a + b + c + d + e + f + g + h.\n"
         "}\n"
-        "Gemischt || (a | g64; x | d64; b | g64; y | d64; c | g64; z | d64) -> d64\n"
+        "Gemischt || (a | G64; x | D64; b | G64; y | D64; c | G64; z | D64) -> D64\n"
         "{\n"
-        "    ergo d64(a + b + c) + x + y + z.\n"
+        "    ergo D64(a + b + c) + x + y + z.\n"
         "}\n"
-        "Fib || (n | g64) -> g64\n"
+        "Fib || (n | G64) -> G64\n"
         "{\n"
         "    wenn n <= 1 { ergo n. }\n"
         "    ergo Fib(n - 1) + Fib(n - 2).\n"
         "}\n"
-        "Ausführen || () -> g32\n"
+        "Ausführen || () -> G32\n"
         "{\n"
         "    #ausgabe SummeAcht(1; 2; 3; 4; 5; 6; 7; 8)\n"
         "    #ausgabe Gemischt(10; 1,5; 20; 2,5; 30; 3,5)\n"
         "    #ausgabe Fib(10) + g_offset\n"
-        "    u | n64 = 18446744073709551615.\n"
+        "    u | N64 = 18446744073709551615.\n"
         "    annahme(u > 0 ∧ u == 18446744073709551615).\n"
-        "    s1 | text = »Äpfel«.\n"
-        "    s2 | text = »Äpfel«.\n"
+        "    s1 | Text = »Äpfel«.\n"
+        "    s2 | Text = »Äpfel«.\n"
         "    annahme(s1 == s2 ∧ s1 != »Birnen«).\n"
         "    #ausgabe s1\n"
         "    ergo 42.\n"
@@ -415,12 +415,12 @@ x64_prüfer_nativ_sicherheit_und_fallen_prüfen(SPF_schöpfer_t* schöpfer, X64_
 
     // 1. Geprüfter Überlauf in Debug muss mit Exit-Code != 0 abbrechen
     const char* q_ov =
-        "Ausführen || () -> g32\n"
+        "Ausführen || () -> G32\n"
         "{\n"
-        "    a | g8 = 120.\n"
-        "    b | g8 = 20.\n"
-        "    c | g8 = a + b.\n"
-        "    ergo g32(c).\n"
+        "    a | G8 = 120.\n"
+        "    b | G8 = 20.\n"
+        "    c | G8 = a + b.\n"
+        "    ergo G32(c).\n"
         "}\n";
     SPF_ir_modul_t* m_ov = qs_x64_text_zu_ir(
         &sp, schöpfer->bs, bis_text("ov.sss"), bis_text((char*)q_ov),
@@ -430,14 +430,14 @@ x64_prüfer_nativ_sicherheit_und_fallen_prüfen(SPF_schöpfer_t* schöpfer, X64_
     char out[512];
     TEST_ANNAHME(qs_x64_nativ_bauen_und_ausführen(&sp, &schöpfer->bs, m_ov, exe, &rc, out, (g64)sizeof(out)),
         "Überlauf-Programm konnte nicht ausgeführt werden");
-    TEST_ANNAHME(rc != 0, "Geprüfter g8-Überlauf muss nativ mit Fehlercode != 0 abbrechen");
+    TEST_ANNAHME(rc != 0, "Geprüfter G8-Überlauf muss nativ mit Fehlercode != 0 abbrechen");
 
     // 2. Division durch Null muss nativ mit Fehlercode != 0 abbrechen
     const char* q_div0 =
-        "Ausführen || () -> g32\n"
+        "Ausführen || () -> G32\n"
         "{\n"
-        "    a | g32 = 10.\n"
-        "    b | g32 = 0.\n"
+        "    a | G32 = 10.\n"
+        "    b | G32 = 0.\n"
         "    ergo a : b.\n"
         "}\n";
     SPF_ir_modul_t* m_div0 = qs_x64_text_zu_ir(
@@ -451,11 +451,11 @@ x64_prüfer_nativ_sicherheit_und_fallen_prüfen(SPF_schöpfer_t* schöpfer, X64_
 
     // 3. Umbruch-Arithmetik (+%, -%, *%) darf nicht abbrechen und bricht exakt um
     const char* q_wrap =
-        "Ausführen || () -> g32\n"
+        "Ausführen || () -> G32\n"
         "{\n"
-        "    a | n8 = 250.\n"
-        "    b | n8 = a +% 10.\n"
-        "    c | n8 = 2 -% 5.\n"
+        "    a | N8 = 250.\n"
+        "    b | N8 = a +% 10.\n"
+        "    c | N8 = 2 -% 5.\n"
         "    annahme(b == 4 ∧ c == 253).\n"
         "    ergo 0.\n"
         "}\n";

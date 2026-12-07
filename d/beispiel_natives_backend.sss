@@ -7,18 +7,18 @@
 
 Bewerter || vertrag
 {
-    Werte || (*ego; faktor | g64) -> g64.
+    Werte || (*ego; faktor | G64) -> G64.
 }
 
 Punkt || schablone
 {
-    x | g64.
-    y | g64.
+    x | G64.
+    y | G64.
 }
 
 impl Bewerter für Punkt
 {
-    Werte || (*ego; faktor | g64) -> g64
+    Werte || (*ego; faktor | G64) -> G64
     {
         ergo (ego/x + ego/y) * faktor.
     }
@@ -26,37 +26,37 @@ impl Bewerter für Punkt
 
 Ergebnis || variante
 {
-    Ok | g64.
-    Fehler | g32.
+    Ok | G64.
+    Fehler | G32.
 }
 
 ## Rekursion (direkte x86-64-Aufrufe ohne Laufzeit-Overhead)
-Fibonacci || (n | g64) -> g64
+Fibonacci || (n | G64) -> G64
 {
     wenn n <= 1 { ergo n. }
     ergo Fibonacci(n - 1) + Fibonacci(n - 2).
 }
 
 ## Viele Parameter (> 4 Win64 / > 6 SysV -> testet Stapel-ABI-Übergabe & Linear-Scan-Spills)
-SummeAcht || (a | g64; b | g64; c | g64; d | g64; e | g64; f | g64; g | g64; h | g64) -> g64
+SummeAcht || (a | G64; b | G64; c | G64; d | G64; e | G64; f | G64; g | G64; h | G64) -> G64
 {
     s1 |= a + b + c + d.
     s2 |= e + f + g + h.
     ergo s1 + s2.
 }
 
-## Gleitkomma-Arithmetik (SSE2 d64) & Mehrfach-Rückgabe
-Statistik || (a | d64; b | d64) -> (d64; d64)
+## Gleitkomma-Arithmetik (SSE2 D64) & Mehrfach-Rückgabe
+Statistik || (a | D64; b | D64) -> (D64; D64)
 {
     ergo a + b; a * b.
 }
 
-Dynamisch || (b | *dyn Bewerter; f | g64) -> g64
+Dynamisch || (b | *dyn Bewerter; f | G64) -> G64
 {
     ergo b/Werte(f).
 }
 
-Ausführen || () -> g32
+Ausführen || () -> G32
 {
     #ausgabe »=== Natives x86-64-Backend Beispiel ===«
 
@@ -79,7 +79,7 @@ Ausführen || () -> g32
     #ausgabe dyn_erg
 
     res | Ergebnis = /Ok(fib10 + s8 + dyn_erg).
-    gesamt | g64 = weiche res
+    gesamt | G64 = weiche res
     {
         /Ok(w) => w.
         /Fehler(*) => -1.
@@ -88,7 +88,7 @@ Ausführen || () -> g32
     #ausgabe gesamt
 
     ## Comptime (#!) bleibt auch vor dem nativen x64-Backend voll nutzbar
-    ct_wert | g64 = #! Fibonacci(8).
+    ct_wert | G64 = #! Fibonacci(8).
     annahme(ct_wert == 21).
     #ausgabe ct_wert
 

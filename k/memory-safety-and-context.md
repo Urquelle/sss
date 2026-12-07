@@ -21,18 +21,18 @@ Rather than restricting arena, graph, or ECS patterns with affine lifetime check
 
 ### 2.1 Initialization (Jai-Style)
 
-- **Default zero-initialization:** Every declared variable without an explicit initializer is automatically zero-initialized (`x | g32.` → `0`, structs → all fields zeroed, `Option[T]` → `/Nichts`).
+- **Default zero-initialization:** Every declared variable without an explicit initializer is automatically zero-initialized (`x | G32.` → `0`, structs → all fields zeroed, `Option[T]` → `/Nichts`).
 - **Explicit opt-out:** Performance-critical buffers may opt out via `undefiniert`:
   ```sss
-  puffer | [4096]n8 = undefiniert.
+  puffer | [4096]N8 = undefiniert.
   ```
 
 ### 2.2 Mutability & `konst`
 
-- **Local variables:** Mutable by default (`a | g32 = 5.`).
+- **Local variables:** Mutable by default (`a | G32 = 5.`).
 - **Compile-time constants:** Declared with `||` (`MAX || 100.`).
 - **Runtime read-only bindings & views:** Qualified with **`konst`**:
-  - Read-only local variable: `x | konst g32 = Berechne().`
+  - Read-only local variable: `x | konst G32 = Berechne().`
   - Read-only pointer / slice: `*konst T`, `[]konst T`, `[*]konst T`.
 - **Function parameters:** Immutable by default (like Zig/Odin/Jai); mutating caller state requires a mutable pointer (`*T`) or slice (`[]T`).
 
@@ -82,8 +82,8 @@ Umgebung || schablone
     speicherwirt      | *dyn Speicherwirt.
     temp_speicherwirt | *dyn Speicherwirt.
     protokoll         | *dyn Protokollierer.
-    panik_handler     | (nachricht | text; ort | QuellOrt).
-    thread_index      | n32.
+    panik_handler     | (nachricht | Text; ort | QuellOrt).
+    thread_index      | N32.
 }
 ```
 
@@ -114,8 +114,8 @@ When execution leaves the `schiebe_umgebung` block (including via `ergo` or `rau
 Analogous to Jai's `#add_context`, any module may append typed fields to `Umgebung` at compile time. Every added field **must** specify a default initializer so default-constructed `Umgebung` instances remain valid everywhere:
 
 ```sss
-#umgebung anfrage_id | n64 = 0.
-#umgebung spur_aktiv | bool = unwahr.
+#umgebung anfrage_id | N64 = 0.
+#umgebung spur_aktiv | Bool = unwahr.
 ```
 
 Modules can then access `umgebung/anfrage_id` directly and override it with `schiebe_umgebung/anfrage_id = 42 { ... }`.

@@ -1,23 +1,23 @@
 ## Beispielprogramm: Robuste Pipeline, tiefe Verschachtelung & Unicode-Fuzz-Regression
 ## Aufruf: e/sss d/beispiel_robustheit_verschachtelung.sss
 
-Ergebnis || variante(n8)
+Ergebnis || variante(N8)
 {
-    Ok | g32.
+    Ok | G32.
     Fehler = 1.
 }
 
-PrüfeTiefe || (x | g32) -> Ergebnis
+PrüfeTiefe || (x | G32) -> Ergebnis
 {
     ## Tief verschachtelter geklammerter Ausdruck (iterativ in Semantik & Senker entpackt)
-    wert_tief | g32 = ((((((((((((((((x + 1) + 1) + 1) + 1) + 1) + 1) + 1) + 1) + 1) + 1) + 1) + 1) + 1) + 1) + 1) + 1).
+    wert_tief | G32 = ((((((((((((((((x + 1) + 1) + 1) + 1) + 1) + 1) + 1) + 1) + 1) + 1) + 1) + 1) + 1) + 1) + 1) + 1).
     ergo /Ok(wert_tief).
 }
 
-Ausführen || () -> g32
+Ausführen || () -> G32
 {
     e | Ergebnis = PrüfeTiefe(26).
-    zahl | g32 = weiche e
+    zahl | G32 = weiche e
     {
         /Ok(v) => v.
         /Fehler => 0.

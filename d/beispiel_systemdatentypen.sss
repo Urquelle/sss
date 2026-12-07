@@ -1,0 +1,21 @@
+## Eingebaute Datentypen werden wie alle Typen großgeschrieben:
+##   N8..N128, G8..G128, D32, D64, Text, Bool, Einheit
+
+Beschreibung || (warm | Bool) -> Text
+{
+    wenn warm { ergo »warm«. }
+    ergo »kalt«.
+}
+
+Ausführen || () -> G32
+{
+    anzahl   | N64  = 3.
+    versatz  | G16  = -2.
+    grad     | D64  = 21,5.
+    warm     | Bool = grad > 20,0.
+    meldung  | Text = Beschreibung(warm).
+    klein    | G8   = G8(anzahl).
+
+    wenn ¬warm ∨ meldung != »warm« { ergo 0. }
+    ergo G32(klein) + G32(versatz).      ## 3 + (-2) = 1
+}

@@ -137,12 +137,12 @@ parallel_prüfer_stufe1_multi_datei_determinismus_prüfen(SPF_schöpfer_t* schö
     (void)prüfer;
 
     SPF_datei_eingabe_t eingaben[6] = {
-        { bis_text("a_gültig.sss"), bis_text("A || () -> g32 { ergo 10. }"), true },
-        { bis_text("b_fehler.sss"), bis_text("B || () -> g32 { x | g32 = ; ergo 1. }"), true },
-        { bis_text("c_umlaut.sss"), bis_text("Größe || (länge | g32) -> g32 { ergo länge * 2. }"), true },
+        { bis_text("a_gültig.sss"), bis_text("A || () -> G32 { ergo 10. }"), true },
+        { bis_text("b_fehler.sss"), bis_text("B || () -> G32 { x | G32 = ; ergo 1. }"), true },
+        { bis_text("c_umlaut.sss"), bis_text("Größe || (länge | G32) -> G32 { ergo länge * 2. }"), true },
         { bis_text("d_fehler.sss"), bis_text("D || ( { }"), true },
-        { bis_text("e_emoji.sss"),  bis_text("🚀 || () -> g32 { ergo 42. }"), true },
-        { bis_text("f_gültig.sss"), bis_text("Punkt || schablone { x | g32. y | g32. }"), true },
+        { bis_text("e_emoji.sss"),  bis_text("🚀 || () -> G32 { ergo 42. }"), true },
+        { bis_text("f_gültig.sss"), bis_text("Punkt || schablone { x | G32. y | G32. }"), true },
     };
 
     BIS_speicher_t sp1 = bis_speicher_arena(BIS_SPEICHER_MERKMAL_0);
@@ -258,21 +258,21 @@ parallel_prüfer_stufe2_ir_opt_determinismus_prüfen(SPF_schöpfer_t* schöpfer,
     (void)prüfer;
 
     BIS_text_t quelltext = bis_text(
-        "Hilf1 || (x | g32) -> g32 { t | g32 = 2 + 3. tot | g32 = 99 * 99. ergo x + t. }\n"
-        "Hilf2 || (n | g32) -> g32 {\n"
-        "    s | g32 = 0.\n"
+        "Hilf1 || (x | G32) -> G32 { t | G32 = 2 + 3. tot | G32 = 99 * 99. ergo x + t. }\n"
+        "Hilf2 || (n | G32) -> G32 {\n"
+        "    s | G32 = 0.\n"
         "    für i | 0..n { s += i. }\n"
         "    ergo s.\n"
         "}\n"
-        "Hilf3 || (a | g32; b | g32) -> g32 {\n"
+        "Hilf3 || (a | G32; b | G32) -> G32 {\n"
         "    wenn 1 < 2 { ergo a * 2 + b. } sonst { ergo 0. }\n"
         "}\n"
-        "Hilf4 || (x | g32) -> g32 { k | g32 = x + 0. ergo k * 1. }\n"
-        "Hilf5 || (x | g32) -> g32 { ergo Hilf1(x) + Hilf4(x). }\n"
-        "Ausführen || () -> g32 {\n"
-        "    r1 | g32 = Hilf2(10).\n"
-        "    r2 | g32 = Hilf3(5; 7).\n"
-        "    r3 | g32 = Hilf5(4).\n"
+        "Hilf4 || (x | G32) -> G32 { k | G32 = x + 0. ergo k * 1. }\n"
+        "Hilf5 || (x | G32) -> G32 { ergo Hilf1(x) + Hilf4(x). }\n"
+        "Ausführen || () -> G32 {\n"
+        "    r1 | G32 = Hilf2(10).\n"
+        "    r2 | G32 = Hilf3(5; 7).\n"
+        "    r3 | G32 = Hilf5(4).\n"
         "    ergo r1 + r2 + r3.\n"
         "}\n");
 

@@ -10,7 +10,7 @@ Numerisch || anforderung {
 
 Art || option {
     Eins.
-    Zwei | text.
+    Zwei | Text.
     Drei | Vektor2 = { /x = 15 }
 }
 
@@ -23,14 +23,14 @@ abc3 | Vektor2 = { /x = 123,45 }.
 
 #! xyz2(10).
 
-xyz || (a| g32 = -314; b| d64; c| n32 = 15) -> g32.
+xyz || (a| G32 = -314; b| D64; c| N32 = 15) -> G32.
 
-xyz2 || (a| g32) -> g32
+xyz2 || (a| G32) -> G32
 {
     res a + 10.
 }
 
-zyx || (b| [10] Vektor2; c| *g32; yy| (z1| g32) -> g32) -> Vektor2
+zyx || (b| [10] Vektor2; c| *G32; yy| (z1| G32) -> G32) -> Vektor2
 {
     a |= 314.
 
@@ -55,7 +55,7 @@ zyx || (b| [10] Vektor2; c| *g32; yy| (z1| g32) -> g32) -> Vektor2
 
     ##( zerlegung
     _x |= 5.
-    (_x; _y| g32) = x1.
+    (_x; _y| G32) = x1.
     ##)
 
     t |= »Ein Text wurde hier eingegeben«.
@@ -90,7 +90,7 @@ zyx || (b| [10] Vektor2; c| *g32; yy| (z1| g32) -> g32) -> Vektor2
 }
 
 Vektor2 || schablone {
-    x, y| d32.
+    x, y| D32.
 
     z| *Vektor2.
 }

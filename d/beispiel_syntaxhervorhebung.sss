@@ -7,19 +7,19 @@
 
 Punkt || schablone
 {
-    x | g32.
-    y | g32.
+    x | G32.
+    y | G32.
 }
 
-Quadrat || (n | g32) -> g32
+Quadrat || (n | G32) -> G32
 {
     ergo n * n.
 }
 
-Ausführen || () -> g32
+Ausführen || () -> G32
 {
     p | Punkt = { /x = 16bF; /y = 2b101 }.
-    summe | g32 = 0.
+    summe | G32 = 0.
     für i | 0..3
     {
         summe += Quadrat(i).

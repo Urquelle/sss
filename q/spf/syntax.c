@@ -211,15 +211,15 @@ spf_syn_mehrfach_bindung_einlesen(BIS_speicher_t* speicher, SPF_syntax_t* syntax
 static w32
 spf_syn_ist_basis_konst_typ_name(BIS_text_t name)
 {
-    return bis_text_ist_gleich(name, bis_text("n8"))  ||
-           bis_text_ist_gleich(name, bis_text("n16")) ||
-           bis_text_ist_gleich(name, bis_text("n32")) ||
-           bis_text_ist_gleich(name, bis_text("n64")) ||
-           bis_text_ist_gleich(name, bis_text("g8"))  ||
-           bis_text_ist_gleich(name, bis_text("g16")) ||
-           bis_text_ist_gleich(name, bis_text("g32")) ||
-           bis_text_ist_gleich(name, bis_text("g64")) ||
-           bis_text_ist_gleich(name, bis_text("bool"));
+    return bis_text_ist_gleich(name, bis_text("N8"))  ||
+           bis_text_ist_gleich(name, bis_text("N16")) ||
+           bis_text_ist_gleich(name, bis_text("N32")) ||
+           bis_text_ist_gleich(name, bis_text("N64")) ||
+           bis_text_ist_gleich(name, bis_text("G8"))  ||
+           bis_text_ist_gleich(name, bis_text("G16")) ||
+           bis_text_ist_gleich(name, bis_text("G32")) ||
+           bis_text_ist_gleich(name, bis_text("G64")) ||
+           bis_text_ist_gleich(name, bis_text("Bool"));
 }
 
 static BIS_Feld(SYN_generik_param_t*)

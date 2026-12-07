@@ -212,13 +212,13 @@ ir_vm_prüfer_arithmetik_und_dezimal_prüfen(SPF_schöpfer_t* schöpfer, IR_VM_P
 {
     (void)prüfer;
     QS_e2e_ergebnis_t e1 = qs_e2e_ausführen(schöpfer, "arith.sss",
-        "Ausführen || () -> g32 {\n"
-        "    x | g32 = (2 + 3) * 4 - 6 : 2.\n"
+        "Ausführen || () -> G32 {\n"
+        "    x | G32 = (2 + 3) * 4 - 6 : 2.\n"
         "    x += 5.\n"
         "    x -= 2.\n"
         "    x *= 3.\n"
         "    x := 5.\n"
-        "    r | g32 = x % 7.\n"
+        "    r | G32 = x % 7.\n"
         "    ergo x * 10 + r.\n"
         "}\n",
         0);
@@ -228,10 +228,10 @@ ir_vm_prüfer_arithmetik_und_dezimal_prüfen(SPF_schöpfer_t* schöpfer, IR_VM_P
     TEST_ANNAHME_GL_G32(125, (g32)e1.vm_ergebnis.rückgabe_ganz, "Falsches Arithmetik-Ergebnis");
 
     QS_e2e_ergebnis_t e2 = qs_e2e_ausführen(schöpfer, "dezimal.sss",
-        "Ausführen || () -> d64 {\n"
-        "    a | d64 = 1,5.\n"
-        "    b | d64 = 2,25.\n"
-        "    c | d64 = (a + b) * 2,0.\n"
+        "Ausführen || () -> D64 {\n"
+        "    a | D64 = 1,5.\n"
+        "    b | D64 = 2,25.\n"
+        "    c | D64 = (a + b) * 2,0.\n"
         "    wenn c > 7,0 {\n"
         "        ergo c.\n"
         "    }\n"
@@ -251,10 +251,10 @@ ir_vm_prüfer_short_circuit_logik_prüfen(SPF_schöpfer_t* schöpfer, IR_VM_Prü
     (void)prüfer;
     // Wenn Short-Circuit nicht funktionieren wuerde, wuerde (1 : 0) einen VM-Divisionsfehler ausloesen!
     QS_e2e_ergebnis_t e = qs_e2e_ausführen(schöpfer, "logik.sss",
-        "Ausführen || () -> g32 {\n"
-        "    a | bool = unwahr ∧ (1 : 0 == 0).\n"
-        "    b | bool = wahr ∨ (1 : 0 == 0).\n"
-        "    c | bool = ¬a ∧ b.\n"
+        "Ausführen || () -> G32 {\n"
+        "    a | Bool = unwahr ∧ (1 : 0 == 0).\n"
+        "    b | Bool = wahr ∨ (1 : 0 == 0).\n"
+        "    c | Bool = ¬a ∧ b.\n"
         "    wenn c {\n"
         "        ergo 1.\n"
         "    }\n"
@@ -274,14 +274,14 @@ ir_vm_prüfer_kontrollfluss_und_weiche_prüfen(SPF_schöpfer_t* schöpfer, IR_VM
     (void)prüfer;
     QS_e2e_ergebnis_t e = qs_e2e_ausführen(schöpfer, "fluss.sss",
         "Farbe || variante { Rot. Grün. Blau. }\n"
-        "Ausführen || () -> g32 {\n"
-        "    summe | g32 = 0.\n"
+        "Ausführen || () -> G32 {\n"
+        "    summe | G32 = 0.\n"
         "    für i | 1..10 {\n"
         "        wenn i == 5 { weiter. }\n"
         "        wenn i == 9 { raus. }\n"
         "        summe += i.\n"
         "    }\n"
-        "    k | g32 = 0.\n"
+        "    k | G32 = 0.\n"
         "    solange k < 3 {\n"
         "        k += 1.\n"
         "        summe += 10.\n"
@@ -308,16 +308,16 @@ ir_vm_prüfer_rekursion_fakultät_und_fibonacci_prüfen(SPF_schöpfer_t* schöpf
 {
     (void)prüfer;
     QS_e2e_ergebnis_t e = qs_e2e_ausführen(schöpfer, "rekursion.sss",
-        "Ausführen || () -> g32 {\n"
-        "    f | g32 = Fakultät(6).\n"
-        "    g | g32 = Fib(10).\n"
+        "Ausführen || () -> G32 {\n"
+        "    f | G32 = Fakultät(6).\n"
+        "    g | G32 = Fib(10).\n"
         "    ergo f + g.\n"
         "}\n"
-        "Fakultät || (n | g32) -> g32 {\n"
+        "Fakultät || (n | G32) -> G32 {\n"
         "    wenn n <= 1 { ergo 1. }\n"
         "    ergo n * Fakultät(n - 1).\n"
         "}\n"
-        "Fib || (n | g32) -> g32 {\n"
+        "Fib || (n | G32) -> G32 {\n"
         "    wenn n <= 1 { ergo n. }\n"
         "    ergo Fib(n - 1) + Fib(n - 2).\n"
         "}\n",
@@ -336,11 +336,11 @@ ir_vm_prüfer_schablonen_kompositum_und_mutation_prüfen(SPF_schöpfer_t* schöp
     (void)prüfer;
     QS_e2e_ergebnis_t e = qs_e2e_ausführen(schöpfer, "schablone.sss",
         "Punkt || schablone {\n"
-        "    x | g8.\n"
-        "    y | g64.\n"
-        "    z | g32.\n"
+        "    x | G8.\n"
+        "    y | G64.\n"
+        "    z | G32.\n"
         "}\n"
-        "Ausführen || () -> g64 {\n"
+        "Ausführen || () -> G64 {\n"
         "    p | Punkt = { /x = 5; /y = 100; /z = 20 }.\n"
         "    p/z += 7.\n"
         "    q | Punkt = p.\n"
@@ -361,16 +361,16 @@ ir_vm_prüfer_arrays_und_zeiger_prüfen(SPF_schöpfer_t* schöpfer, IR_VM_Prüfe
 {
     (void)prüfer;
     QS_e2e_ergebnis_t e = qs_e2e_ausführen(schöpfer, "arrays.sss",
-        "Ausführen || () -> g32 {\n"
-        "    a | [5]g32.\n"
+        "Ausführen || () -> G32 {\n"
+        "    a | [5]G32.\n"
         "    für i | 0..4 {\n"
         "        a[i] = (i + 1) * 10.\n"
         "    }\n"
-        "    summe | g32 = 0.\n"
+        "    summe | G32 = 0.\n"
         "    für i | 0..4 {\n"
         "        summe += a[i].\n"
         "    }\n"
-        "    z | *g32 = &summe.\n"
+        "    z | *G32 = &summe.\n"
         "    *z = *z + 5.\n"
         "    ergo summe.\n"
         "}\n",
@@ -388,7 +388,7 @@ ir_vm_prüfer_final_defer_lifo_prüfen(SPF_schöpfer_t* schöpfer, IR_VM_Prüfer
 {
     (void)prüfer;
     QS_e2e_ergebnis_t e = qs_e2e_ausführen(schöpfer, "final.sss",
-        "Ausführen || () -> g32 {\n"
+        "Ausführen || () -> G32 {\n"
         "    final #ausgabe »eins«\n"
         "    final #ausgabe »zwei«\n"
         "    #ausgabe »rumpf«\n"
@@ -409,7 +409,7 @@ qs_e2e_modul_vfs_lesen(BIS_text_t dateiname, BIS_datei_t* erg)
     if (bis_text_ist_gleich(dateiname, bis_text("e2e/mathe.sss")))
     {
         erg->name = dateiname;
-        erg->inhalt = bis_text("Quadrat || (n | g32) -> g32 { ergo n * n. }\n");
+        erg->inhalt = bis_text("Quadrat || (n | G32) -> G32 { ergo n * n. }\n");
         erg->größe = erg->inhalt.größe;
         return true;
     }
@@ -426,7 +426,7 @@ ir_vm_prüfer_modul_übergreifend_ausführen_prüfen(SPF_schöpfer_t* schöpfer,
 
     QS_e2e_ergebnis_t e = qs_e2e_ausführen(&lokal, "e2e/app.sss",
         "M || #import »mathe.sss«.\n"
-        "Ausführen || () -> g32 {\n"
+        "Ausführen || () -> G32 {\n"
         "    ergo M/Quadrat(7).\n"
         "}\n",
         0);
@@ -443,12 +443,12 @@ ir_vm_prüfer_comptime_ausführen_und_fuel_prüfen(SPF_schöpfer_t* schöpfer, I
     (void)prüfer;
     // 1. #! Fakultät(5) wird zur Compile-Zeit zu Konstante 120 gefaltet!
     QS_e2e_ergebnis_t e = qs_e2e_ausführen(schöpfer, "comptime.sss",
-        "Fakultät || (n | g32) -> g32 {\n"
+        "Fakultät || (n | G32) -> G32 {\n"
         "    wenn n <= 1 { ergo 1. }\n"
         "    ergo n * Fakultät(n - 1).\n"
         "}\n"
-        "Ausführen || () -> g32 {\n"
-        "    v | g32 = #! Fakultät(5).\n"
+        "Ausführen || () -> G32 {\n"
+        "    v | G32 = #! Fakultät(5).\n"
         "    ergo v + 3.\n"
         "}\n",
         0);
@@ -476,12 +476,12 @@ ir_vm_prüfer_comptime_ausführen_und_fuel_prüfen(SPF_schöpfer_t* schöpfer, I
 
     // 2. Endlosschleife in #! wird durch Fuel-Limit sauber abgebrochen (kein Haenger!)
     QS_e2e_ergebnis_t e_endlos = qs_e2e_ausführen(schöpfer, "comptime_fuel.sss",
-        "Endlos || () -> g32 {\n"
+        "Endlos || () -> G32 {\n"
         "    solange wahr { }\n"
         "    ergo 0.\n"
         "}\n"
-        "Ausführen || () -> g32 {\n"
-        "    x | g32 = #! Endlos().\n"
+        "Ausführen || () -> G32 {\n"
+        "    x | G32 = #! Endlos().\n"
         "    ergo x.\n"
         "}\n",
         500);
@@ -497,9 +497,9 @@ ir_vm_prüfer_laufzeit_sicherheit_prüfen(SPF_schöpfer_t* schöpfer, IR_VM_Prü
     (void)prüfer;
     // 1. Division durch Null -> sauberer Laufzeitfehler statt SIGFPE
     QS_e2e_ergebnis_t e1 = qs_e2e_ausführen(schöpfer, "div0.sss",
-        "Ausführen || () -> g32 {\n"
-        "    a | g32 = 10.\n"
-        "    b | g32 = 0.\n"
+        "Ausführen || () -> G32 {\n"
+        "    a | G32 = 10.\n"
+        "    b | G32 = 0.\n"
         "    ergo a : b.\n"
         "}\n",
         0);
@@ -508,7 +508,7 @@ ir_vm_prüfer_laufzeit_sicherheit_prüfen(SPF_schöpfer_t* schöpfer, IR_VM_Prü
 
     // 2. Endlosschleife mit Fuel-Limit
     QS_e2e_ergebnis_t e2 = qs_e2e_ausführen(schöpfer, "fuel.sss",
-        "Ausführen || () -> g32 {\n"
+        "Ausführen || () -> G32 {\n"
         "    solange wahr { }\n"
         "    ergo 0.\n"
         "}\n",
@@ -535,10 +535,10 @@ ir_vm_prüfer_repl_sitzung_und_fehler_reset_prüfen(SPF_schöpfer_t* schöpfer, 
     bis_sf_init(&puf);
 
     // 1. Variable & Routine definieren
-    SPF_repl_ergebnis_t r1 = spf_repl_zeile_ausführen(repl, bis_text("x | g32 = 10."), NULL, &puf);
+    SPF_repl_ergebnis_t r1 = spf_repl_zeile_ausführen(repl, bis_text("x | G32 = 10."), NULL, &puf);
     TEST_ANNAHME_GL_G32(1, r1.erfolgreich, "REPL Variable-Deklaration fehlgeschlagen");
 
-    SPF_repl_ergebnis_t r2 = spf_repl_zeile_ausführen(repl, bis_text("MalDrei || (a | g32) -> g32 { ergo a * 3. }"), NULL, &puf);
+    SPF_repl_ergebnis_t r2 = spf_repl_zeile_ausführen(repl, bis_text("MalDrei || (a | G32) -> G32 { ergo a * 3. }"), NULL, &puf);
     TEST_ANNAHME_GL_G32(1, r2.erfolgreich, "REPL Routine-Deklaration fehlgeschlagen");
 
     // 2. Direkter Ausdruck -> gibt 32 aus
@@ -580,13 +580,13 @@ ir_vm_prüfer_variante_tagged_union_und_weiche_ausdruck_prüfen(SPF_schöpfer_t*
         "Form || variante\n"
         "{\n"
         "    Leer.\n"
-        "    Kreis | g32.\n"
-        "    Punkt | (g32; g32).\n"
-        "    Rechteck | { breite | g32. höhe | g32. }.\n"
+        "    Kreis | G32.\n"
+        "    Punkt | (G32; G32).\n"
+        "    Rechteck | { breite | G32. höhe | G32. }.\n"
         "}\n"
-        "Bewerte || (f | Form) -> g32\n"
+        "Bewerte || (f | Form) -> G32\n"
         "{\n"
-        "    @wert | g32 = weiche f\n"
+        "    @wert | G32 = weiche f\n"
         "    {\n"
         "        /Leer => 1.\n"
         "        /Kreis(r) wenn r > 0 => r * r.\n"
@@ -600,7 +600,7 @@ ir_vm_prüfer_variante_tagged_union_und_weiche_ausdruck_prüfen(SPF_schöpfer_t*
         "    }.\n"
         "    ergo @wert.\n"
         "}\n"
-        "Ausführen || () -> g32\n"
+        "Ausführen || () -> G32\n"
         "{\n"
         "    f1 | Form = Form/Leer.\n"
         "    f2 | Form = /Kreis(4).\n"
@@ -625,10 +625,10 @@ ir_vm_prüfer_weiche_bereiche_text_schablone_und_kurzformen_prüfen(SPF_schöpfe
 {
     (void)prüfer;
     QS_e2e_ergebnis_t e = qs_e2e_ausführen(schöpfer, "weiche_erweitert.sss",
-        "Vektor || schablone { x | g32. y | g32. }\n"
-        "WertOpt || variante { Nichts. Etwas | g32. Auch | g32. }\n"
-        "Status || variante(n8) { Ok = 0. Fehler = 42. }\n"
-        "Klassifiziere || (n | g32) -> g32\n"
+        "Vektor || schablone { x | G32. y | G32. }\n"
+        "WertOpt || variante { Nichts. Etwas | G32. Auch | G32. }\n"
+        "Status || variante(N8) { Ok = 0. Fehler = 42. }\n"
+        "Klassifiziere || (n | G32) -> G32\n"
         "{\n"
         "    ergo weiche n\n"
         "    {\n"
@@ -638,14 +638,14 @@ ir_vm_prüfer_weiche_bereiche_text_schablone_und_kurzformen_prüfen(SPF_schöpfe
         "        20.. => 100.\n"
         "    }.\n"
         "}\n"
-        "Ausführen || () -> g32\n"
+        "Ausführen || () -> G32\n"
         "{\n"
-        "    summe | g32 = 0.\n"
+        "    summe | G32 = 0.\n"
         "    ## Bereiche & als: -10 + 10 + 50 + 100 = 150\n"
         "    summe += Klassifiziere(-3) + Klassifiziere(5) + Klassifiziere(15) + Klassifiziere(25).\n"
         "\n"
         "    ## Text-Matching: +20 => 170\n"
-        "    t | text = »hallo«.\n"
+        "    t | Text = »hallo«.\n"
         "    summe += weiche t { »welt« => 1. »hallo« => 20. sonst => 0. }.\n"
         "\n"
         "    ## Schablonen-Destrukturierung mit .. und Kurzform: +30 => 200\n"
@@ -658,7 +658,7 @@ ir_vm_prüfer_weiche_bereiche_text_schablone_und_kurzformen_prüfen(SPF_schöpfe
         "    summe += weiche o1 { /Etwas(w) ∨ /Auch(w) => w * 3. /Nichts => 0. }.\n"
         "    summe += weiche o2 { /Etwas(w) ∨ /Auch(w) => w * 3. /Nichts => 0. }.\n"
         "\n"
-        "    ## Explizite Diskriminante variante(n8): +42 => 290\n"
+        "    ## Explizite Diskriminante variante(N8): +42 => 290\n"
         "    st | Status = /Fehler.\n"
         "    summe += weiche st { /Ok => 1. /Fehler => 42. }.\n"
         "\n"
@@ -666,7 +666,7 @@ ir_vm_prüfer_weiche_bereiche_text_schablone_und_kurzformen_prüfen(SPF_schöpfe
         "    wenn /Etwas(k) = o1 { summe += k + 3. }\n"
         "\n"
         "    ## solange <muster> = <ausdruck>: 3 + 2 + 1 = 6 => 306\n"
-        "    zähler | g32 = 3.\n"
+        "    zähler | G32 = 3.\n"
         "    cur | WertOpt = /Etwas(zähler).\n"
         "    solange /Etwas(v2) = cur {\n"
         "        summe += v2.\n"
@@ -690,23 +690,23 @@ ir_vm_prüfer_mehrfach_rückgabe_register_und_bindung_prüfen(SPF_schöpfer_t* s
 {
     (void)prüfer;
     QS_e2e_ergebnis_t e = qs_e2e_ausführen(schöpfer, "mehrfach_rückgabe.sss",
-        "Punkt || schablone { x | g32. y | g32. }\n"
-        "Teile || (a | g64; b | g64) -> (g64; g64) {\n"
+        "Punkt || schablone { x | G32. y | G32. }\n"
+        "Teile || (a | G64; b | G64) -> (G64; G64) {\n"
         "    ergo a : b; a % b.\n"
         "}\n"
-        "Vier || (x | g64) -> (g64; g64; g64; g64) {\n"
+        "Vier || (x | G64) -> (G64; G64; G64; G64) {\n"
         "    ergo x; x + 1; x + 2; x + 3.\n"
         "}\n"
-        "PunktUndSumme || (x | g32; y | g32) -> (Punkt; g32) {\n"
+        "PunktUndSumme || (x | G32; y | G32) -> (Punkt; G32) {\n"
         "    p | Punkt = { /x = x; /y = y }.\n"
         "    ergo p; x + y.\n"
         "}\n"
-        "Ausführen || () -> g64 {\n"
+        "Ausführen || () -> G64 {\n"
         "    q; r |= Teile(17; 5).\n"             // q=3, r=2 -> +5
-        "    q2 | g64; r2 | g64 = Teile(29; 6).\n" // q2=4, r2=5 -> +9
+        "    q2 | G64; r2 | G64 = Teile(29; 6).\n" // q2=4, r2=5 -> +9
         "    q3; * |= Teile(41; 7).\n"            // q3=5 -> +5
         "    *; r3 |= Teile(41; 7).\n"            // r3=6 -> +6
-        "    sum | g64 = q + r + q2 + r2 + q3 + r3.\n" // 25
+        "    sum | G64 = q + r + q2 + r2 + q3 + r3.\n" // 25
         "    q; r = Teile(100; 9).\n"             // q=11, r=1 -> +12
         "    sum += q + r.\n"                     // 37
         "    q; * = Teile(50; 8).\n"              // q=6, r bleibt 1 -> +7
@@ -733,36 +733,36 @@ ir_vm_prüfer_benamte_rückgabe_und_oder_ergo_prüfen(SPF_schöpfer_t* schöpfer
     QS_e2e_ergebnis_t e = qs_e2e_ausführen(schöpfer, "benamt_oder_ergo.sss",
         "FehlerOpt || variante {\n"
         "    Nichts.\n"
-        "    Etwas | g32.\n"
+        "    Etwas | G32.\n"
         "}\n"
-        "final_zähler | g32 = 0.\n"
-        "SicherTeilen || (a | g32; b | g32) -> (resultat | g32; fehler | FehlerOpt) {\n"
+        "final_zähler | G32 = 0.\n"
+        "SicherTeilen || (a | G32; b | G32) -> (resultat | G32; fehler | FehlerOpt) {\n"
         "    wenn b == 0 {\n"
         "        ergo fehler = /Etwas(99).\n"
         "    }\n"
         "    resultat = a : b.\n"
         "    ergo.\n"
         "}\n"
-        "SicherDivMod || (a | g32; b | g32) -> (q | g32; r | g32; fehler | FehlerOpt) {\n"
+        "SicherDivMod || (a | G32; b | G32) -> (q | G32; r | G32; fehler | FehlerOpt) {\n"
         "    wenn b == 0 {\n"
         "        ergo fehler = /Etwas(77).\n"
         "    }\n"
         "    ergo q = a : b; r = a % b.\n"
         "}\n"
-        "Rechne || (a | g32; b | g32; c | g32) -> (ergebnis | g32; fehler | FehlerOpt) {\n"
+        "Rechne || (a | G32; b | G32; c | G32) -> (ergebnis | G32; fehler | FehlerOpt) {\n"
         "    final final_zähler += 1.\n"
         "    x |= SicherTeilen(a; b) oder_ergo.\n"
         "    q; r |= SicherDivMod(x; c) oder_ergo.\n"
         "    ergo ergebnis = q * 10 + r.\n"
         "}\n"
-        "FehlerCode || (f | FehlerOpt) -> g32 {\n"
+        "FehlerCode || (f | FehlerOpt) -> G32 {\n"
         "    ergo weiche f {\n"
         "        /Nichts => 0.\n"
         "        /Etwas(k) => k.\n"
         "    }.\n"
         "}\n"
-        "Ausführen || () -> g32 {\n"
-        "    summe | g32 = 0.\n"
+        "Ausführen || () -> G32 {\n"
+        "    summe | G32 = 0.\n"
         "    ## 1. Erfolgspfad: 100:4=25, 25:7=3 Rest 4 -> 34, fehler=0, final=1\n"
         "    e1; f1 |= Rechne(100; 4; 7).\n"
         "    summe += e1 + FehlerCode(f1).\n" // +34
@@ -794,11 +794,11 @@ ir_vm_prüfer_impl_vertrag_und_dyn_dispatch_prüfen(SPF_schöpfer_t* schöpfer, 
     (void)prüfer;
     QS_e2e_ergebnis_t e = qs_e2e_ausführen(schöpfer, "impl_vertrag_dyn.sss",
         "Gleich || vertrag {\n"
-        "    IstGleich || (*ego; andere | *Ego) -> bool.\n"
+        "    IstGleich || (*ego; andere | *Ego) -> Bool.\n"
         "}\n"
         "Ordnung || vertrag | Gleich {\n"
-        "    Vergleiche || (*ego; andere | *Ego) -> g32.\n"
-        "    IstKleiner || (*ego; andere | *Ego) -> bool {\n"
+        "    Vergleiche || (*ego; andere | *Ego) -> G32.\n"
+        "    IstKleiner || (*ego; andere | *Ego) -> Bool {\n"
         "        ergo ego/Vergleiche(andere) < 0.\n"
         "    }\n"
         "}\n"
@@ -806,61 +806,61 @@ ir_vm_prüfer_impl_vertrag_und_dyn_dispatch_prüfen(SPF_schöpfer_t* schöpfer, 
         "    Addiere || (*ego; andere | *Ego) -> Ego.\n"
         "}\n"
         "Bewertbar || vertrag {\n"
-        "    Punkte || (*ego) -> g32.\n"
-        "    Skalieren || (*ego; faktor | g32) -> g32.\n"
+        "    Punkte || (*ego) -> G32.\n"
+        "    Skalieren || (*ego; faktor | G32) -> G32.\n"
         "}\n"
         "Quelle || vertrag {\n"
         "    Element | typ.\n"
         "    Lies || (*ego) -> Ego/Element.\n"
         "}\n"
-        "Vektor || schablone { x | g32. y | g32. }\n"
-        "Kreis  || schablone { r | g32. }\n"
+        "Vektor || schablone { x | G32. y | G32. }\n"
+        "Kreis  || schablone { r | G32. }\n"
         "impl Vektor {\n"
-        "    MAX | g32 = 10.\n"
-        "    Neu || (x | g32; y | g32) -> Ego { ergo { /x = x; /y = y }. }\n"
-        "    Länge2 || (*ego) -> g32 { ergo ego/x * ego/x + ego/y * ego/y. }\n"
+        "    MAX | G32 = 10.\n"
+        "    Neu || (x | G32; y | G32) -> Ego { ergo { /x = x; /y = y }. }\n"
+        "    Länge2 || (*ego) -> G32 { ergo ego/x * ego/x + ego/y * ego/y. }\n"
         "}\n"
-        "impl g32 {\n"
-        "    Verdoppeln || (*ego) -> g32 { ergo *ego * 2. }\n"
+        "impl G32 {\n"
+        "    Verdoppeln || (*ego) -> G32 { ergo *ego * 2. }\n"
         "}\n"
         "impl Gleich für Vektor {\n"
-        "    IstGleich || (*ego; andere | *Ego) -> bool { ergo ego/x == andere/x ∧ ego/y == andere/y. }\n"
+        "    IstGleich || (*ego; andere | *Ego) -> Bool { ergo ego/x == andere/x ∧ ego/y == andere/y. }\n"
         "}\n"
         "impl Ordnung für Vektor {\n"
-        "    Vergleiche || (*ego; andere | *Ego) -> g32 { ergo ego/Länge2() - andere/Länge2(). }\n"
+        "    Vergleiche || (*ego; andere | *Ego) -> G32 { ergo ego/Länge2() - andere/Länge2(). }\n"
         "}\n"
         "impl Addierbar für Vektor {\n"
         "    Addiere || (*ego; andere | *Ego) -> Ego { ergo { /x = ego/x + andere/x; /y = ego/y + andere/y }. }\n"
         "}\n"
         "impl Bewertbar für Vektor {\n"
-        "    Punkte || (*ego) -> g32 { ergo ego/x + ego/y. }\n"
-        "    Skalieren || (*ego; faktor | g32) -> g32 { ergo (ego/x + ego/y) * faktor. }\n"
+        "    Punkte || (*ego) -> G32 { ergo ego/x + ego/y. }\n"
+        "    Skalieren || (*ego; faktor | G32) -> G32 { ergo (ego/x + ego/y) * faktor. }\n"
         "}\n"
         "impl Bewertbar für Kreis {\n"
-        "    Punkte || (*ego) -> g32 { ergo ego/r * ego/r. }\n"
-        "    Skalieren || (*ego; faktor | g32) -> g32 { ergo ego/r * faktor. }\n"
+        "    Punkte || (*ego) -> G32 { ergo ego/r * ego/r. }\n"
+        "    Skalieren || (*ego; faktor | G32) -> G32 { ergo ego/r * faktor. }\n"
         "}\n"
         "impl Quelle für Kreis {\n"
-        "    Element || typ = g32.\n"
+        "    Element || typ = G32.\n"
         "    Lies || (*ego) -> Ego/Element { ergo ego/r + 1. }\n"
         "}\n"
-        "Gesamt || (a | *dyn Bewertbar; b | *dyn Bewertbar) -> g32 {\n"
+        "Gesamt || (a | *dyn Bewertbar; b | *dyn Bewertbar) -> G32 {\n"
         "    ergo a/Punkte() + b/Skalieren(3).\n"
         "}\n"
-        "Ausführen || () -> g32 {\n"
+        "Ausführen || () -> G32 {\n"
         "    v1 |= Vektor/Neu(3; 4).\n"            // Länge2 = 25, Punkte = 7
         "    v2 |= Vektor/Neu(1; 2).\n"            // Länge2 = 5, Punkte = 3
         "    v3 |= v1 + v2.\n"                     // (4, 6) -> x+y = 10
         "    k  | Kreis = { /r = 5 }.\n"           // Punkte = 25, Skalieren(3) = 15, Lies = 6
-        "    sum | g32 = v1/Länge2() + v3/x + v3/y.\n" // 25 + 4 + 6 = 35
+        "    sum | G32 = v1/Länge2() + v3/x + v3/y.\n" // 25 + 4 + 6 = 35
         "    wenn v2 < v1 ∧ v2/IstKleiner(&v1) ∧ (v1 == v1) ∧ (v1 != v2) {\n"
         "        sum += 100.\n"                    // 135
         "    }\n"
         "    ## Dynamischer Dispatch ueber *dyn Bewertbar\n"
         "    d1 | *dyn Bewertbar = &v1.\n"
         "    sum += Gesamt(d1; &k).\n"             // 7 + 15 = 22 -> 157
-        "    ## UFCS + Erweiterungsmethode auf g32 + assoziierter Typ/Konstante\n"
-        "    z | g32 = 4.\n"
+        "    ## UFCS + Erweiterungsmethode auf G32 + assoziierter Typ/Konstante\n"
+        "    z | G32 = 4.\n"
         "    sum += Bewertbar/Punkte(&k) + (Vektor als Bewertbar)/Punkte(&v2) + z/Verdoppeln() + k/Lies() + Vektor/MAX.\n"
         "    ## 157 + 25 + 3 + 8 + 6 + 10 = 209\n"
         "    ergo sum.\n"
@@ -879,14 +879,14 @@ ir_vm_prüfer_generiks_monomorph_und_typ_alias_prüfen(SPF_schöpfer_t* schöpfe
 {
     (void)prüfer;
     QS_e2e_ergebnis_t e = qs_e2e_ausführen(schöpfer, "generiks_monomorph.sss",
-        "Ganz || typ = g32.\n"
-        "Gleich || vertrag { IstGleich || (*ego; andere | *Ego) -> bool. }\n"
+        "Ganz || typ = G32.\n"
+        "Gleich || vertrag { IstGleich || (*ego; andere | *Ego) -> Bool. }\n"
         "Ordnung || vertrag | Gleich {\n"
-        "    Vergleiche || (*ego; andere | *Ego) -> g32.\n"
-        "    IstKleiner || (*ego; andere | *Ego) -> bool { ergo ego/Vergleiche(andere) < 0. }\n"
+        "    Vergleiche || (*ego; andere | *Ego) -> G32.\n"
+        "    IstKleiner || (*ego; andere | *Ego) -> Bool { ergo ego/Vergleiche(andere) < 0. }\n"
         "}\n"
-        "impl Gleich für g32 { IstGleich || (*ego; andere | *Ego) -> bool { ergo *ego == *andere. } }\n"
-        "impl Ordnung für g32 { Vergleiche || (*ego; andere | *Ego) -> g32 { ergo *ego - *andere. } }\n"
+        "impl Gleich für G32 { IstGleich || (*ego; andere | *Ego) -> Bool { ergo *ego == *andere. } }\n"
+        "impl Ordnung für G32 { Vergleiche || (*ego; andere | *Ego) -> G32 { ergo *ego - *andere. } }\n"
         "Option[T] || variante {\n"
         "    Nichts.\n"
         "    Etwas | T.\n"
@@ -899,39 +899,39 @@ ir_vm_prüfer_generiks_monomorph_und_typ_alias_prüfen(SPF_schöpfer_t* schöpfe
         "        }.\n"
         "    }\n"
         "}\n"
-        "Paar[A; B = g32] || schablone { links | A. rechts | B. }\n"
+        "Paar[A; B = G32] || schablone { links | A. rechts | B. }\n"
         "GleichPaar[T] || typ = Paar[T; T].\n"
-        "Matrix[T; N | n64] || schablone {\n"
+        "Matrix[T; N | N64] || schablone {\n"
         "    daten | [N]T.\n"
         "}\n"
-        "impl[T; N | n64] Matrix[T; N] {\n"
-        "    Dimension || (*ego) -> n64 { ergo N. }\n"
+        "impl[T; N | N64] Matrix[T; N] {\n"
+        "    Dimension || (*ego) -> N64 { ergo N. }\n"
         "}\n"
         "Tausche || [T](a | *T; b | *T) {\n"
         "    tmp |= *a.\n"
         "    *a = *b.\n"
         "    *b = tmp.\n"
         "}\n"
-        "KleinerAls || [T | Gleich ∧ Ordnung](a | *T; b | *T) -> bool {\n"
+        "KleinerAls || [T | Gleich ∧ Ordnung](a | *T; b | *T) -> Bool {\n"
         "    ergo a/IstKleiner(b).\n"
         "}\n"
-        "Ausführen || () -> g64 {\n"
+        "Ausführen || () -> G64 {\n"
         "    ## 1. Generische Routine mit Inferenz und explizitem Typargument\n"
         "    a | Ganz = 10. b | Ganz = 30.\n"
         "    Tausche(&a; &b).\n"                  // a=30, b=10
-        "    c | g64 = 5. d | g64 = 15.\n"
-        "    Tausche[g64](&c; &d).\n"             // c=15, d=5
-        "    sum | g64 = a + c.\n"                // 30 + 15 = 45
+        "    c | G64 = 5. d | G64 = 15.\n"
+        "    Tausche[G64](&c; &d).\n"             // c=15, d=5
+        "    sum | G64 = a + c.\n"                // 30 + 15 = 45
         "    ## 2. Generische Variante Option[T] + generisches impl[T]\n"
-        "    o1 | Option[g32] = Option[g32]/Etwas(20).\n"
-        "    o2 | Option[g32] = Option[g32]/Nichts.\n"
+        "    o1 | Option[G32] = Option[G32]/Etwas(20).\n"
+        "    o2 | Option[G32] = Option[G32]/Nichts.\n"
         "    sum += o1/WertOder(0) + o2/WertOder(7).\n" // 45 + 20 + 7 = 72
         "    ## 3. Standard-Typparameter & generischer typ-Alias\n"
-        "    p1 | Paar[g64] = { /links = 8; /rechts = 9 }.\n"
-        "    p2 | GleichPaar[g32] = { /links = 11; /rechts = 12 }.\n"
+        "    p1 | Paar[G64] = { /links = 8; /rechts = 9 }.\n"
+        "    p2 | GleichPaar[G32] = { /links = 11; /rechts = 12 }.\n"
         "    sum += p1/links + p1/rechts + p2/links + p2/rechts.\n" // 72 + 40 = 112
-        "    ## 4. Const-Generics Matrix[g32; 4]\n"
-        "    m | Matrix[g32; 4] = { /daten = { 1; 2; 3; 4 } }.\n"
+        "    ## 4. Const-Generics Matrix[G32; 4]\n"
+        "    m | Matrix[G32; 4] = { /daten = { 1; 2; 3; 4 } }.\n"
         "    wenn m/Dimension() == 4 { sum += 4. }\n"
         "    sum += m/daten[3].\n"                // 112 + 4 + 4 = 120
         "    ## 5. Vertragsschranke auf generischer Routine\n"
@@ -953,17 +953,17 @@ ir_vm_prüfer_speicher_sicherheit_und_modi_prüfen(SPF_schöpfer_t* schöpfer, I
     (void)prüfer;
     // 1. Null-Init, undefiniert, [*]T Arithmetik, Umbruch +%/-%/*%, annahme ok
     QS_e2e_ergebnis_t e1 = qs_e2e_ausführen_mit_modus(schöpfer, "sicherheit_ok.sss",
-        "Ausführen || () -> g32 {\n"
-        "    null_g | g32.\n"
-        "    u | g32 = undefiniert.\n"
+        "Ausführen || () -> G32 {\n"
+        "    null_g | G32.\n"
+        "    u | G32 = undefiniert.\n"
         "    u = 10.\n"
-        "    a | [4]n8 = { 3; 7; 11; 19 }.\n"
-        "    s | []n8 = a.\n"
-        "    z | [*]n8 = s/daten.\n"
-        "    z2 | [*]n8 = z + 2.\n"
-        "    w1 | n8 = n8(250) +% n8(10).\n"   // 4
-        "    w2 | n8 = n8(2) -% n8(5).\n"      // 253
-        "    w3 | n8 = n8(20) *% n8(20).\n"    // 400 % 256 = 144
+        "    a | [4]N8 = { 3; 7; 11; 19 }.\n"
+        "    s | []N8 = a.\n"
+        "    z | [*]N8 = s/daten.\n"
+        "    z2 | [*]N8 = z + 2.\n"
+        "    w1 | N8 = N8(250) +% N8(10).\n"   // 4
+        "    w2 | N8 = N8(2) -% N8(5).\n"      // 253
+        "    w3 | N8 = N8(20) *% N8(20).\n"    // 400 % 256 = 144
         "    annahme(null_g == 0 ∧ s/länge == 4).\n"
         "    ergo null_g + u + z2[0] + z2[1] + w1 + w2 + w3.\n" // 0 + 10 + 11 + 19 + 4 + 253 + 144 = 441
         "}\n",
@@ -974,26 +974,26 @@ ir_vm_prüfer_speicher_sicherheit_und_modi_prüfen(SPF_schöpfer_t* schöpfer, I
 
     // 2. Gepruefter Ganzzahl-Ueberlauf: Trap in Debug, Umbruch in ReleaseSchnell
     const char* quell_ueberlauf =
-        "Ausführen || () -> g32 {\n"
-        "    a | n8 = 250.\n"
-        "    b | n8 = 10.\n"
-        "    c | n8 = a + b.\n"
-        "    ergo g32(c).\n"
+        "Ausführen || () -> G32 {\n"
+        "    a | N8 = 250.\n"
+        "    b | N8 = 10.\n"
+        "    c | N8 = a + b.\n"
+        "    ergo G32(c).\n"
         "}\n";
     QS_e2e_ergebnis_t e_ov_dbg = qs_e2e_ausführen_mit_modus(schöpfer, "ov_dbg.sss", quell_ueberlauf, 0, SPF_SICHERHEIT_DEBUG);
     TEST_ANNAHME_GL_G32(1, e_ov_dbg.kompilierung_ok, "Ueberlauf-Test muss kompilieren");
-    TEST_ANNAHME_GL_G32(0, e_ov_dbg.vm_ergebnis.erfolgreich, "n8-Ueberlauf muss im Debug-Modus abbrechen");
+    TEST_ANNAHME_GL_G32(0, e_ov_dbg.vm_ergebnis.erfolgreich, "N8-Ueberlauf muss im Debug-Modus abbrechen");
 
     QS_e2e_ergebnis_t e_ov_fast = qs_e2e_ausführen_mit_modus(schöpfer, "ov_fast.sss", quell_ueberlauf, 0, SPF_SICHERHEIT_RELEASE_SCHNELL);
     TEST_ANNAHME_GL_G32(1, e_ov_fast.kompilierung_ok, "Ueberlauf-Test ReleaseSchnell muss kompilieren");
     TEST_ANNAHME_GL_G32(1, e_ov_fast.vm_ergebnis.erfolgreich, "Ueberlauf im ReleaseSchnell darf nicht abbrechen");
-    TEST_ANNAHME_GL_G32(4, (g32)e_ov_fast.vm_ergebnis.rückgabe_ganz, "n8(250)+n8(10) muss in ReleaseSchnell 4 sein");
+    TEST_ANNAHME_GL_G32(4, (g32)e_ov_fast.vm_ergebnis.rückgabe_ganz, "N8(250)+N8(10) muss in ReleaseSchnell 4 sein");
 
     // 3. Index-Grenzenpruefung im Debug-Modus -> Panik
     QS_e2e_ergebnis_t e_bounds = qs_e2e_ausführen_mit_modus(schöpfer, "bounds.sss",
-        "Ausführen || () -> g32 {\n"
-        "    a | [3]g32 = { 1; 2; 3 }.\n"
-        "    i | g32 = 3.\n"
+        "Ausführen || () -> G32 {\n"
+        "    a | [3]G32 = { 1; 2; 3 }.\n"
+        "    i | G32 = 3.\n"
         "    ergo a[i].\n"
         "}\n",
         0, SPF_SICHERHEIT_DEBUG);
@@ -1002,8 +1002,8 @@ ir_vm_prüfer_speicher_sicherheit_und_modi_prüfen(SPF_schöpfer_t* schöpfer, I
 
     // 4. annahme(falsch): Panik im Debug-Modus, weggelassen in ReleaseSchnell
     const char* quell_annahme =
-        "Ausführen || () -> g32 {\n"
-        "    x | g32 = 5.\n"
+        "Ausführen || () -> G32 {\n"
+        "    x | G32 = 5.\n"
         "    annahme(x == 99).\n"
         "    ergo x.\n"
         "}\n";
@@ -1016,7 +1016,7 @@ ir_vm_prüfer_speicher_sicherheit_und_modi_prüfen(SPF_schöpfer_t* schöpfer, I
 
     // 5. unerreichbar -> Panik im Debug-Modus
     QS_e2e_ergebnis_t e_unr = qs_e2e_ausführen_mit_modus(schöpfer, "unr.sss",
-        "Ausführen || () -> g32 {\n"
+        "Ausführen || () -> G32 {\n"
         "    unerreichbar.\n"
         "    ergo 0.\n"
         "}\n",
@@ -1032,17 +1032,17 @@ ir_vm_prüfer_umgebung_und_schiebe_umgebung_prüfen(SPF_schöpfer_t* schöpfer, 
 {
     (void)prüfer;
     QS_e2e_ergebnis_t e = qs_e2e_ausführen(schöpfer, "umgebung_lifo.sss",
-        "#umgebung stufe | g32 = 10.\n"
-        "#umgebung faktor | g32 = 2.\n"
-        "LiesStufe || (s | g32 = umgebung/stufe) -> g32 { ergo s. }\n"
-        "FrühErgo || () -> g32 {\n"
+        "#umgebung stufe | G32 = 10.\n"
+        "#umgebung faktor | G32 = 2.\n"
+        "LiesStufe || (s | G32 = umgebung/stufe) -> G32 { ergo s. }\n"
+        "FrühErgo || () -> G32 {\n"
         "    schiebe_umgebung/stufe = 99 {\n"
         "        ergo LiesStufe().\n"
         "    }\n"
         "    ergo 0.\n"
         "}\n"
-        "Ausführen || () -> g32 {\n"
-        "    sum | g32 = LiesStufe() * umgebung/faktor.\n" // 10 * 2 = 20
+        "Ausführen || () -> G32 {\n"
+        "    sum | G32 = LiesStufe() * umgebung/faktor.\n" // 10 * 2 = 20
         "    schiebe_umgebung/stufe = 5 {\n"
         "        sum += LiesStufe().\n"                    // 25
         "        neue | Umgebung = umgebung.\n"
@@ -1056,7 +1056,7 @@ ir_vm_prüfer_umgebung_und_schiebe_umgebung_prüfen(SPF_schöpfer_t* schöpfer, 
         "    ## Wiederherstellung nach fruehem ergo & Schleifen-raus\n"
         "    sum += FrühErgo().\n"                         // 56 + 99 = 155
         "    sum += LiesStufe().\n"                        // 155 + 10 = 165
-        "    i | g32 = 0.\n"
+        "    i | G32 = 0.\n"
         "    solange i < 3 {\n"
         "        schiebe_umgebung/stufe = 40 {\n"
         "            sum += LiesStufe().\n"                // 165 + 40 = 205
@@ -1083,7 +1083,7 @@ ir_vm_prüfer_speicherwirt_und_ea_prüfen(SPF_schöpfer_t* schöpfer, IR_VM_Prü
     QS_e2e_ergebnis_t e = qs_e2e_ausführen(schöpfer, "d/test_speicherwirt_ea.sss",
         "#lade \"std/speicher.sss\"\n"
         "#lade \"std/ea.sss\"\n"
-        "BenutzeWirt || (anzahl | n64; w | *dyn Speicherwirt = umgebung/speicherwirt) -> (summe | g64; f | SpeicherFehler) {\n"
+        "BenutzeWirt || (anzahl | N64; w | *dyn Speicherwirt = umgebung/speicherwirt) -> (summe | G64; f | SpeicherFehler) {\n"
         "    b |= AnfordernBytes(anzahl; w) oder_ergo.\n"
         "    final FreigebenBytes(b; w).\n"
         "    b[0] = 10.\n"
@@ -1091,12 +1091,12 @@ ir_vm_prüfer_speicherwirt_und_ea_prüfen(SPF_schöpfer_t* schöpfer, IR_VM_Prü
         "    b[2] = 30.\n"
         "    ergo b[0] + b[1] + b[2]; /KeinFehler.\n"
         "}\n"
-        "Ausführen || () -> g64 {\n"
+        "Ausführen || () -> G64 {\n"
         "    ## 1. PufferWirt + PruefWirt ueber schiebe_umgebung/speicherwirt (leckfrei)\n"
-        "    roh | [256]n8.\n"
+        "    roh | [256]N8.\n"
         "    basis |= PufferWirt/Neu(roh).\n"
         "    prüf |= PrüfWirt/Neu(&basis).\n"
-        "    sum | g64 = 0.\n"
+        "    sum | G64 = 0.\n"
         "    schiebe_umgebung/speicherwirt = &prüf {\n"
         "        s; f |= BenutzeWirt(8).\n"
         "        weiche f { /KeinFehler => {} sonst => { unerreichbar. } }\n"
@@ -1105,7 +1105,7 @@ ir_vm_prüfer_speicherwirt_und_ea_prüfen(SPF_schöpfer_t* schöpfer, IR_VM_Prü
         "    annahme(¬prüf/HatLeck()).\n"
         "    annahme(prüf/gesamt_anforderungen == 1 ∧ prüf/gesamt_freigaben == 1).\n"
         "    ## 2. PruefWirt erkennt echtes Speicherleck\n"
-        "    leck_roh | [64]n8.\n"
+        "    leck_roh | [64]N8.\n"
         "    leck_basis |= PufferWirt/Neu(leck_roh).\n"
         "    leck_prüf |= PrüfWirt/Neu(&leck_basis).\n"
         "    leck_dyn | *dyn Speicherwirt = &leck_prüf.\n"
@@ -1113,7 +1113,7 @@ ir_vm_prüfer_speicherwirt_und_ea_prüfen(SPF_schöpfer_t* schöpfer, IR_VM_Prü
         "    weiche fl { /KeinFehler => {} sonst => { unerreichbar. } }\n"
         "    annahme(bl/länge == 8 ∧ leck_prüf/HatLeck()).\n"
         "    ## 3. ArenaWirt + Zuruecksetzen\n"
-        "    arena_roh | [128]n8.\n"
+        "    arena_roh | [128]N8.\n"
         "    arena |= ArenaWirt/Neu(arena_roh).\n"
         "    arena_dyn | *dyn Speicherwirt = &arena.\n"
         "    b1; f1 |= AnfordernBytes(16; arena_dyn).\n"
@@ -1122,9 +1122,9 @@ ir_vm_prüfer_speicherwirt_und_ea_prüfen(SPF_schöpfer_t* schöpfer, IR_VM_Prü
         "    arena/Zurücksetzen().\n"
         "    annahme(arena/Belegt() == 0).\n"
         "    ## 4. Gepufferte E/A: PufferSchreiber -> PufferLeser + Suchbar\n"
-        "    ziel | [64]n8.\n"
+        "    ziel | [64]N8.\n"
         "    quelle |= PufferSchreiber/Neu(ziel).\n"
-        "    s_puf | [16]n8.\n"
+        "    s_puf | [16]N8.\n"
         "    schreiber |= Schreiber/Neu(&quelle; s_puf).\n"
         "    e1 |= schreiber/SchreibeN32(123456).\n"
         "    weiche e1 { /KeinFehler => {} sonst => { unerreichbar. } }\n"
@@ -1133,7 +1133,7 @@ ir_vm_prüfer_speicherwirt_und_ea_prüfen(SPF_schöpfer_t* schöpfer, IR_VM_Prü
         "    e3 |= schreiber/Spüle().\n"
         "    weiche e3 { /KeinFehler => {} sonst => { unerreichbar. } }\n"
         "    lese_q |= PufferLeser/Neu(quelle/Inhalt()).\n"
-        "    l_puf | [8]n8.\n"
+        "    l_puf | [8]N8.\n"
         "    leser |= Leser/Neu(&lese_q; l_puf).\n"
         "    z; lf1 |= leser/LeseN32().\n"
         "    weiche lf1 { /KeinFehler => {} sonst => { unerreichbar. } }\n"

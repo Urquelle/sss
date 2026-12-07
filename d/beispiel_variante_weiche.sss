@@ -1,6 +1,6 @@
 ## Beispielprogramm: variante, weiche (Pattern Matching), wert & @Escape
 
-Status || variante(n8)
+Status || variante(N8)
 {
     Ok = 0.
     Warnung = 1.
@@ -9,31 +9,31 @@ Status || variante(n8)
 
 Punkt || schablone
 {
-    x | g32.
-    y | g32.
+    x | G32.
+    y | G32.
 }
 
 Form || variante
 {
     Leer.
-    Kreis | g32.
-    Punkt2D | (g32; g32).
-    Rechteck | { breite | g32. höhe | g32. }.
+    Kreis | G32.
+    Punkt2D | (G32; G32).
+    Rechteck | { breite | G32. höhe | G32. }.
 }
 
 OptionG32 || variante
 {
     Nichts.
-    Etwas | g32.
+    Etwas | G32.
 }
 
-Fläche || (f | Form) -> g32
+Fläche || (f | Form) -> G32
 {
     ergo weiche f
     {
         /Leer => 0.
         /Kreis(r) wenn r > 10 => {
-            @wert | g32 = r * r * 3.
+            @wert | G32 = r * r * 3.
             wert @wert.
         }
         /Kreis(r) => r * r.
@@ -42,7 +42,7 @@ Fläche || (f | Form) -> g32
     }.
 }
 
-Klasse || (n | g32) -> text
+Klasse || (n | G32) -> Text
 {
     ergo weiche n
     {
@@ -53,7 +53,7 @@ Klasse || (n | g32) -> text
     }.
 }
 
-Ausführen || (parameter | []text) -> g32
+Ausführen || (parameter | []Text) -> G32
 {
     s | Status = /Ok.
     #ausgabe »=== variante & weiche Beispiel ===«
@@ -76,7 +76,7 @@ Ausführen || (parameter | []text) -> g32
 
     ## Schablonen-Destrukturierung & wenn/solange Kurzformen
     pkt | Punkt = { /x = 3; /y = 4 }.
-    diag | g32 = weiche pkt
+    diag | G32 = weiche pkt
     {
         { /x = 0; /y = * } => 0.
         { /x = a; /y = b } => a * a + b * b.
@@ -91,9 +91,9 @@ Ausführen || (parameter | []text) -> g32
     }
 
     ## solange-Musterkurzform
-    zähler | g32 = 3.
+    zähler | G32 = 3.
     cur | OptionG32 = /Etwas(zähler).
-    summe | g32 = 0.
+    summe | G32 = 0.
     solange /Etwas(v) = cur
     {
         summe += v.

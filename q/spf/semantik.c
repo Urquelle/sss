@@ -58,29 +58,29 @@ sem_typ_konkretisieren(SEM_t* semantik, SEM_datentyp_t* dt)
 static void
 sem_basis_typen_laden(BIS_speicher_t* speicher, SEM_t* semantik, SEM_zone_t* system)
 {
-    if (system != NULL && spf_sem_zone_symbol_suchen(system, bis_text("g32"), false) == NULL)
+    if (system != NULL && spf_sem_zone_symbol_suchen(system, bis_text("G32"), false) == NULL)
     {
         sem_system_zone_init(speicher, system);
     }
 
-    semantik->typen.n8      = sem_system_typ_suchen(system, "n8");
-    semantik->typen.n16     = sem_system_typ_suchen(system, "n16");
-    semantik->typen.n32     = sem_system_typ_suchen(system, "n32");
-    semantik->typen.n64     = sem_system_typ_suchen(system, "n64");
-    semantik->typen.n128    = sem_system_typ_suchen(system, "n128");
+    semantik->typen.n8      = sem_system_typ_suchen(system, "N8");
+    semantik->typen.n16     = sem_system_typ_suchen(system, "N16");
+    semantik->typen.n32     = sem_system_typ_suchen(system, "N32");
+    semantik->typen.n64     = sem_system_typ_suchen(system, "N64");
+    semantik->typen.n128    = sem_system_typ_suchen(system, "N128");
 
-    semantik->typen.g8      = sem_system_typ_suchen(system, "g8");
-    semantik->typen.g16     = sem_system_typ_suchen(system, "g16");
-    semantik->typen.g32     = sem_system_typ_suchen(system, "g32");
-    semantik->typen.g64     = sem_system_typ_suchen(system, "g64");
-    semantik->typen.g128    = sem_system_typ_suchen(system, "g128");
+    semantik->typen.g8      = sem_system_typ_suchen(system, "G8");
+    semantik->typen.g16     = sem_system_typ_suchen(system, "G16");
+    semantik->typen.g32     = sem_system_typ_suchen(system, "G32");
+    semantik->typen.g64     = sem_system_typ_suchen(system, "G64");
+    semantik->typen.g128    = sem_system_typ_suchen(system, "G128");
 
-    semantik->typen.dez32   = sem_system_typ_suchen(system, "d32");
-    semantik->typen.dez64   = sem_system_typ_suchen(system, "d64");
+    semantik->typen.dez32   = sem_system_typ_suchen(system, "D32");
+    semantik->typen.dez64   = sem_system_typ_suchen(system, "D64");
 
-    semantik->typen.text     = sem_system_typ_suchen(system, "text");
-    semantik->typen.bool_typ = sem_system_typ_suchen(system, "bool");
-    semantik->typen.einheit  = sem_system_typ_suchen(system, "einheit");
+    semantik->typen.text     = sem_system_typ_suchen(system, "Text");
+    semantik->typen.bool_typ = sem_system_typ_suchen(system, "Bool");
+    semantik->typen.einheit  = sem_system_typ_suchen(system, "Einheit");
 
     semantik->typen.ungültig = sem_datentyp_ungültig(speicher, NULL);
 
@@ -1311,7 +1311,7 @@ sem_variante_analysieren(
         {
             spf_diagnostik_melden_fehler_variante(
                 speicher, semantik->diagnostik, var_ausdruck->ausdruck->variante.tag_typ->spanne,
-                bis_text("Tag-Typ einer variante muss ein Ganzzahltyp sein (z. B. n8, g32)."));
+                bis_text("Tag-Typ einer variante muss ein Ganzzahltyp sein (z. B. N8, G32)."));
         }
     }
     datentyp->variante.tag_typ = tag_typ;
@@ -3345,7 +3345,7 @@ sem_ausdruck_analysieren_kern(
             {
                 spf_diagnostik_melden_fehler_speicher_sicherheit(
                     speicher, semantik->diagnostik, knoten->spanne,
-                    bis_text("undefiniert erfordert eine explizite Typangabe (z. B. x | [64]n8 = undefiniert.)."));
+                    bis_text("undefiniert erfordert eine explizite Typangabe (z. B. x | [64]N8 = undefiniert.)."));
                 knoten->datentyp = semantik->typen.ungültig;
             }
         } break;
@@ -5859,11 +5859,11 @@ sem_system_zone_init(BIS_speicher_t* speicher, SEM_zone_t* zone)
 
     if (dt_bool == NULL)
     {
-        dt_bool = sem_system_typ_suchen(zone, "bool");
+        dt_bool = sem_system_typ_suchen(zone, "Bool");
     }
     if (dt_einheit == NULL)
     {
-        dt_einheit = sem_system_typ_suchen(zone, "einheit");
+        dt_einheit = sem_system_typ_suchen(zone, "Einheit");
     }
 
     {

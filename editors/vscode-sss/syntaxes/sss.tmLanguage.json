@@ -70,7 +70,7 @@
       "patterns": [
         {
           "name": "storage.type.sss",
-          "match": "(?<![\\p{L}\\p{N}_])(?:g8|g16|g32|g64|g128|n8|n16|n32|n64|n128|d32|d64|text|bool|einheit)(?![\\p{L}\\p{N}_])"
+          "match": "(?<![\\p{L}\\p{N}_])(?:G8|G16|G32|G64|G128|N8|N16|N32|N64|N128|D32|D64|Text|Bool|Einheit)(?![\\p{L}\\p{N}_])"
         }
       ]
     },

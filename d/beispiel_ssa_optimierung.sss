@@ -1,16 +1,16 @@
 ## Beispielprogramm: SSA-IR mit Block-Parametern, Mem2Reg, Constant Folding, DCE & Inlining
 ## Aufruf: e/sss --modus schnell --ir --ereignisse --zeit d/beispiel_ssa_optimierung.sss
 
-AddiereUndSkaliere || (a | g32; b | g32) -> g32
+AddiereUndSkaliere || (a | G32; b | G32) -> G32
 {
     ergo (a + b) * 2.
 }
 
-SummiereSchleife || (grenze | g32) -> g32
+SummiereSchleife || (grenze | G32) -> G32
 {
     ## Skalare Schleifenvariablen werden per Mem2Reg in echte SSA-Block-Parameter ueberfuehrt
-    summe | g32 = 0.
-    i | g32 = 1.
+    summe | G32 = 0.
+    i | G32 = 1.
     solange i <= grenze
     {
         summe += i.
@@ -19,20 +19,20 @@ SummiereSchleife || (grenze | g32) -> g32
     ergo summe.
 }
 
-Ausführen || () -> g32
+Ausführen || () -> G32
 {
     ## Inlining + Constant Folding falten diesen Aufruf unter -O2 zu Konstante 42
-    basis | g32 = AddiereUndSkaliere(10; 11).
+    basis | G32 = AddiereUndSkaliere(10; 11).
     annahme(basis == 42).
 
     ## Toter Zweig & unbenutzte Berechnung werden durch Constant Folding + CFG + DCE entfernt
-    unbenutzt | g32 = 123 * 456 + 789.
+    unbenutzt | G32 = 123 * 456 + 789.
     wenn unwahr
     {
         ergo unbenutzt.
     }
 
-    s | g32 = SummiereSchleife(10).
+    s | G32 = SummiereSchleife(10).
     annahme(s == 55).
 
     #ausgabe »SSA-Optimierungs-Beispiel erfolgreich (42 & 55)!«

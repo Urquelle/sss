@@ -175,7 +175,7 @@ lsp_prüfer_overlay_und_diagnosen_prüfen(SPF_schöpfer_t* schöpfer, LSP_Prüfe
         &sp, &server,
         "{\"jsonrpc\":\"2.0\",\"method\":\"textDocument/didOpen\",\"params\":{\"textDocument\":{"
         "\"uri\":\"file:///tmp/demo.sss\",\"languageId\":\"sss\",\"version\":1,"
-        "\"text\":\"Ausführen || () -> g32 { x | g32 = 10. ergo x. }\"}}}");
+        "\"text\":\"Ausführen || () -> G32 { x | G32 = 10. ergo x. }\"}}}");
     TEST_ANNAHME_IST_NICHT_NULL(d1, "didOpen muss publishDiagnostics senden");
     TEST_ANNAHME(
         bis_text_ist_gleich(bis_json_text_wert(bis_json_objekt_feld(d1, "method")), bis_text("textDocument/publishDiagnostics")),
@@ -188,7 +188,7 @@ lsp_prüfer_overlay_und_diagnosen_prüfen(SPF_schöpfer_t* schöpfer, LSP_Prüfe
         &sp, &server,
         "{\"jsonrpc\":\"2.0\",\"method\":\"textDocument/didChange\",\"params\":{"
         "\"textDocument\":{\"uri\":\"file:///tmp/demo.sss\",\"version\":2},"
-        "\"contentChanges\":[{\"text\":\"Ausführen || () -> g32 { x | g32 = \\\"text\\\". ergo x. }\"}]}}");
+        "\"contentChanges\":[{\"text\":\"Ausführen || () -> G32 { x | G32 = \\\"text\\\". ergo x. }\"}]}}");
     BIS_json_wert_t* diags2 = bis_json_objekt_feld(bis_json_objekt_feld(d2, "params"), "diagnostics");
     TEST_ANNAHME(bis_json_feld_anzahl(diags2) >= 1, "Typfehler muss mindestens eine Diagnose erzeugen");
 
@@ -236,10 +236,10 @@ lsp_prüfer_hover_und_document_symbol_prüfen(SPF_schöpfer_t* schöpfer, LSP_Pr
         &sp, &server,
         "{\"jsonrpc\":\"2.0\",\"method\":\"textDocument/didOpen\",\"params\":{\"textDocument\":{"
         "\"uri\":\"file:///tmp/sym.sss\",\"languageId\":\"sss\",\"version\":1,"
-        "\"text\":\"Punkt || schablone { x | g32. y | g32. }\\n"
+        "\"text\":\"Punkt || schablone { x | G32. y | G32. }\\n"
         "Farbe || variante { Rot. Grün. }\\n"
-        "Summe || (p | Punkt; faktor | g32) -> g32 {\\n"
-        "    erg | g32 = p/x + faktor.\\n"
+        "Summe || (p | Punkt; faktor | G32) -> G32 {\\n"
+        "    erg | G32 = p/x + faktor.\\n"
         "    ergo erg.\\n"
         "}\"}}}");
 
@@ -250,7 +250,7 @@ lsp_prüfer_hover_und_document_symbol_prüfen(SPF_schöpfer_t* schöpfer, LSP_Pr
         "\"textDocument\":{\"uri\":\"file:///tmp/sym.sss\"},\"position\":{\"line\":2,\"character\":1}}}");
     BIS_text_t hv1 = bis_json_text_wert(bis_json_objekt_feld(bis_json_objekt_feld(bis_json_objekt_feld(h1, "result"), "contents"), "value"));
     TEST_ANNAHME(qs_text_enthält(hv1, "routine Summe"), "Hover auf Summe muss routine Summe enthalten");
-    TEST_ANNAHME(qs_text_enthält(hv1, "-> g32"), "Hover auf Summe muss Rückgabetyp g32 enthalten");
+    TEST_ANNAHME(qs_text_enthält(hv1, "-> G32"), "Hover auf Summe muss Rückgabetyp G32 enthalten");
 
     // Hover auf Feld 'x' in 'p/x' (Zeile 3, Zeichen 18)
     BIS_json_wert_t* h2 = qs_lsp_senden(
@@ -258,7 +258,7 @@ lsp_prüfer_hover_und_document_symbol_prüfen(SPF_schöpfer_t* schöpfer, LSP_Pr
         "{\"jsonrpc\":\"2.0\",\"id\":11,\"method\":\"textDocument/hover\",\"params\":{"
         "\"textDocument\":{\"uri\":\"file:///tmp/sym.sss\"},\"position\":{\"line\":3,\"character\":18}}}");
     BIS_text_t hv2 = bis_json_text_wert(bis_json_objekt_feld(bis_json_objekt_feld(bis_json_objekt_feld(h2, "result"), "contents"), "value"));
-    TEST_ANNAHME(qs_text_enthält(hv2, "feld x | g32"), "Hover auf p/x muss feld x | g32 liefern");
+    TEST_ANNAHME(qs_text_enthält(hv2, "feld x | G32"), "Hover auf p/x muss feld x | G32 liefern");
 
     // Hover auf Parameter 'faktor' (Zeile 3, Zeichen 23) — Routine-Parameter sind standardmäßig konst
     BIS_json_wert_t* h3 = qs_lsp_senden(
@@ -266,7 +266,7 @@ lsp_prüfer_hover_und_document_symbol_prüfen(SPF_schöpfer_t* schöpfer, LSP_Pr
         "{\"jsonrpc\":\"2.0\",\"id\":12,\"method\":\"textDocument/hover\",\"params\":{"
         "\"textDocument\":{\"uri\":\"file:///tmp/sym.sss\"},\"position\":{\"line\":3,\"character\":23}}}");
     BIS_text_t hv3 = bis_json_text_wert(bis_json_objekt_feld(bis_json_objekt_feld(bis_json_objekt_feld(h3, "result"), "contents"), "value"));
-    TEST_ANNAHME(qs_text_enthält(hv3, "parameter faktor") && qs_text_enthält(hv3, "g32"), "Hover auf Parameter faktor fehlgeschlagen");
+    TEST_ANNAHME(qs_text_enthält(hv3, "parameter faktor") && qs_text_enthält(hv3, "G32"), "Hover auf Parameter faktor fehlgeschlagen");
 
     // documentSymbol muss Punkt (mit Kindern x, y), Farbe (mit Rot, Grün) und Summe liefern
     BIS_json_wert_t* ds = qs_lsp_senden(
@@ -301,13 +301,13 @@ lsp_prüfer_definition_inkl_import_und_lade_prüfen(SPF_schöpfer_t* schöpfer, 
         &sp, &server,
         "{\"jsonrpc\":\"2.0\",\"method\":\"textDocument/didOpen\",\"params\":{\"textDocument\":{"
         "\"uri\":\"file:///virt/mathe.sss\",\"languageId\":\"sss\",\"version\":1,"
-        "\"text\":\"Verdoppeln || (n | g32) -> g32 { ergo n * 2. }\"}}}");
+        "\"text\":\"Verdoppeln || (n | G32) -> G32 { ergo n * 2. }\"}}}");
 
     qs_lsp_senden(
         &sp, &server,
         "{\"jsonrpc\":\"2.0\",\"method\":\"textDocument/didOpen\",\"params\":{\"textDocument\":{"
         "\"uri\":\"file:///virt/teil.sss\",\"languageId\":\"sss\",\"version\":1,"
-        "\"text\":\"KONST_WERT | g32 = 7.\"}}}");
+        "\"text\":\"KONST_WERT | G32 = 7.\"}}}");
 
     // Zeile 0: m || #import "mathe.sss".
     // Zeile 1: #lade "teil.sss"
@@ -320,7 +320,7 @@ lsp_prüfer_definition_inkl_import_und_lade_prüfen(SPF_schöpfer_t* schöpfer, 
         "\"uri\":\"file:///virt/haupt.sss\",\"languageId\":\"sss\",\"version\":1,"
         "\"text\":\"m || #import \\\"mathe.sss\\\".\\n"
         "#lade \\\"teil.sss\\\"\\n"
-        "Ausführen || () -> g32 {\\n"
+        "Ausführen || () -> G32 {\\n"
         "    ergo m/Verdoppeln(KONST_WERT).\\n"
         "}\"}}}");
     TEST_ANNAHME_GL_G32(
@@ -391,7 +391,7 @@ lsp_prüfer_completion_kontext_prüfen(SPF_schöpfer_t* schöpfer, LSP_Prüfer* 
         &sp, &server,
         "{\"jsonrpc\":\"2.0\",\"method\":\"textDocument/didOpen\",\"params\":{\"textDocument\":{"
         "\"uri\":\"file:///virt/mod.sss\",\"languageId\":\"sss\",\"version\":1,"
-        "\"text\":\"Rechnen || (x | g32) -> g32 { ergo x + 1. }\"}}}");
+        "\"text\":\"Rechnen || (x | G32) -> G32 { ergo x + 1. }\"}}}");
 
     // Zeile 0: m || #import "mod.sss".
     // Zeile 1: Punkt || schablone { alpha | g32. beta | g32. }
@@ -406,10 +406,10 @@ lsp_prüfer_completion_kontext_prüfen(SPF_schöpfer_t* schöpfer, LSP_Prüfer* 
         "{\"jsonrpc\":\"2.0\",\"method\":\"textDocument/didOpen\",\"params\":{\"textDocument\":{"
         "\"uri\":\"file:///virt/comp.sss\",\"languageId\":\"sss\",\"version\":1,"
         "\"text\":\"m || #import \\\"mod.sss\\\".\\n"
-        "Punkt || schablone { alpha | g32. beta | g32. }\\n"
-        "Test || (p | Punkt) -> g32 {\\n"
-        "    a | g32 = p/a\\n"
-        "    b | g32 = m/\\n"
+        "Punkt || schablone { alpha | G32. beta | G32. }\\n"
+        "Test || (p | Punkt) -> G32 {\\n"
+        "    a | G32 = p/a\\n"
+        "    b | G32 = m/\\n"
         "    #im\\n"
         "    ergo 0.\\n"
         "}\"}}}");
@@ -459,7 +459,7 @@ lsp_prüfer_comptime_sandbox_fuel_prüfen(SPF_schöpfer_t* schöpfer, LSP_Prüfe
         &sp, &server,
         "{\"jsonrpc\":\"2.0\",\"method\":\"textDocument/didOpen\",\"params\":{\"textDocument\":{"
         "\"uri\":\"file:///virt/endlos.sss\",\"languageId\":\"sss\",\"version\":1,"
-        "\"text\":\"Endlos || () -> g32 { x | g32 = 0. solange wahr { x += 1. } ergo x. }\\n"
+        "\"text\":\"Endlos || () -> G32 { x | G32 = 0. solange wahr { x += 1. } ergo x. }\\n"
         "#! Endlos().\"}}}");
     TEST_ANNAHME_IST_NICHT_NULL(d, "publishDiagnostics nach Fuel-Abbruch erwartet");
     BIS_json_wert_t* diags = bis_json_objekt_feld(bis_json_objekt_feld(d, "params"), "diagnostics");

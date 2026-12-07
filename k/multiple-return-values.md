@@ -19,13 +19,13 @@ Multiple return types are enclosed in parentheses and separated by `;`, matching
 
 ```sss
 ## Unnamed multiple return values
-Teile || (a | g64; b | g64) -> (g64; g64)
+Teile || (a | G64; b | G64) -> (G64; G64)
 {
     ergo a : b; a % b.
 }
 
 ## Named multiple return values (auto zero-initialized on entry)
-LeseDatei || (pfad | text) -> (daten | []n8; fehler | Option[IoFehler])
+LeseDatei || (pfad | Text) -> (daten | []N8; fehler | Option[IoFehler])
 {
     wenn pfad/Länge() == 0
     {
@@ -53,7 +53,7 @@ q; r |= Teile(17; 5).
 daten; fehler |= LeseDatei(»config.txt«).
 
 ## Explicit types
-q | g64; r | g64 = Teile(17; 5).
+q | G64; r | G64 = Teile(17; 5).
 
 ## Discard unwanted slots with `*` wildcard
 daten; * |= LeseDatei(»config.txt«).

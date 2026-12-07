@@ -4,28 +4,28 @@
 #lade "std/speicher.sss"
 #lade "std/ea.sss"
 
-#umgebung protokoll_stufe | g32 = 1.
+#umgebung protokoll_stufe | G32 = 1.
 
-ProtokollLesen || () -> g32
+ProtokollLesen || () -> G32
 {
     ergo umgebung/protokoll_stufe.
 }
 
-PufferFüllenUndSummieren || (anzahl | n64; wirt | *dyn Speicherwirt = umgebung/speicherwirt) -> (summe | g64; fehler | SpeicherFehler)
+PufferFüllenUndSummieren || (anzahl | N64; wirt | *dyn Speicherwirt = umgebung/speicherwirt) -> (summe | G64; fehler | SpeicherFehler)
 {
     block |= AnfordernBytes(anzahl; wirt) oder_ergo.
     final FreigebenBytes(block; wirt).
 
-    i | n64 = 0.
+    i | N64 = 0.
     solange i < block/länge
     {
-        b | n8 = n8((i + 1) % 256).
+        b | N8 = N8((i + 1) % 256).
         block[i] = b.
         i += 1.
     }
 
-    s | g64 = 0.
-    k | n64 = 0.
+    s | G64 = 0.
+    k | N64 = 0.
     solange k < block/länge
     {
         s += block[k].
@@ -34,23 +34,23 @@ PufferFüllenUndSummieren || (anzahl | n64; wirt | *dyn Speicherwirt = umgebung/
     ergo s; /KeinFehler.
 }
 
-Ausführen || () -> g32
+Ausführen || () -> G32
 {
     ## 1. Null-Initialisierung, undefiniert, konst & Umbruch-Arithmetik
-    null_wert | g32.
+    null_wert | G32.
     annahme(null_wert == 0).
 
-    roh | [16]n8 = undefiniert.
+    roh | [16]N8 = undefiniert.
     roh[0] = 42.
     annahme(roh[0] == 42).
 
-    grenze | konst n8 = 250.
-    umgebrochen | n8 = grenze +% 10.
+    grenze | konst N8 = 250.
+    umgebrochen | N8 = grenze +% 10.
     annahme(umgebrochen == 4).
 
     ## 2. Mehrfach-Zeiger [*]T & Zeigerarithmetik
-    werte | [4]g32 = { 10; 20; 30; 40 }.
-    mz | [*]g32 = werte/daten.
+    werte | [4]G32 = { 10; 20; 30; 40 }.
+    mz | [*]G32 = werte/daten.
     annahme(mz[0] == 10 ∧ (mz + 2)[0] == 30 ∧ mz[3] == 40).
 
     ## 3. #umgebung & schiebe_umgebung (lexikalisch geschachtelt)
@@ -67,11 +67,11 @@ Ausführen || () -> g32
     annahme(ProtokollLesen() == 1).
 
     ## 4. Speicherwirt: PufferWirt + PrüfWirt über umgebung/speicherwirt
-    speicher_roh | [256]n8.
+    speicher_roh | [256]N8.
     puffer_wirt | PufferWirt = PufferWirt/Neu(speicher_roh).
     prüf_wirt | PrüfWirt = PrüfWirt/Neu(&puffer_wirt).
 
-    summe_erg | g64 = 0.
+    summe_erg | G64 = 0.
     schiebe_umgebung/speicherwirt = &prüf_wirt
     {
         ## Standardparameter nutzt automatisch umgebung/speicherwirt!
@@ -87,7 +87,7 @@ Ausführen || () -> g32
     annahme(prüf_wirt/gesamt_anforderungen == 1 ∧ prüf_wirt/gesamt_freigaben == 1).
 
     ## 5. ArenaWirt: Mehrere Allokationen + Sammelfreigabe
-    arena_roh | [128]n8.
+    arena_roh | [128]N8.
     arena | ArenaWirt = ArenaWirt/Neu(arena_roh).
     schiebe_umgebung/temp_speicherwirt = &arena
     {
@@ -100,12 +100,12 @@ Ausführen || () -> g32
     annahme(arena/Belegt() == 0).
 
     ## 6. Gepufferte E/A: Schreiber -> PufferSchreiber -> PufferLeser -> Leser + Suchbar
-    ziel_roh | [64]n8.
-    schreib_puffer | [8]n8.
+    ziel_roh | [64]N8.
+    schreib_puffer | [8]N8.
     ziel_quelle | PufferSchreiber = PufferSchreiber/Neu(ziel_roh).
     schreiber | Schreiber = Schreiber/Neu(&ziel_quelle; schreib_puffer).
 
-    kopf | [4]n8 = { 1; 2; 3; 4 }.
+    kopf | [4]N8 = { 1; 2; 3; 4 }.
     e_s1 | IoFehler = schreiber/SchreibeAlle(kopf).
     e_s2 | IoFehler = schreiber/SchreibeN32(16909060).
     e_s3 | IoFehler = schreiber/SchreibeN32(123456).
@@ -114,11 +114,11 @@ Ausführen || () -> g32
     annahme(ziel_quelle/länge == 12).
     annahme(ziel_quelle/spülungen == 2).
 
-    lese_puffer | [4]n8.
+    lese_puffer | [4]N8.
     lese_quelle | PufferLeser = PufferLeser/Neu(ziel_quelle/Inhalt()).
     leser | Leser = Leser/Neu(&lese_quelle; lese_puffer).
 
-    gelesen_kopf | [4]n8.
+    gelesen_kopf | [4]N8.
     e_l1 | IoFehler = leser/LeseGenau(gelesen_kopf).
     weiche e_l1 { /KeinFehler => {} sonst => { unerreichbar. } }
     annahme(gelesen_kopf[0] == 1 ∧ gelesen_kopf[1] == 2 ∧ gelesen_kopf[2] == 3 ∧ gelesen_kopf[3] == 4).

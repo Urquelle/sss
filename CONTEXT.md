@@ -23,7 +23,7 @@ _Avoid_: true, false, falsch, null, void
 ## Sprachdesign-Prinzipien
 
 **Satzzeichen-Logik**:
-Das Komma ist Dezimaltrennzeichen (`3,14`) und trennt Namen in Mehrfach-Deklarationen (`x, y | g32.`), aber keine Aufrufargumente. Der Punkt schließt Anweisungen ab (nicht Eigenschaftszugriff). Das Semikolon trennt Argumente, Parameter und Kompositum-Felder (nicht Anweisungen). Der Schrägstrich `/` greift auf Datenstrukturfelder zu (`vec/x`, `{ /x = 30,5 }`). Der Doppelpunkt `:` ist Division (nicht Typtrennzeichen). Der Balken `|` trennt Deklarationen (nicht Oder-Operator). Logische Operatoren sind `∨` (Oder), `∧` (Und) und `¬` (Nicht). Die `für`-Schleife wird von `:` entkoppelt (geplant: `für i | 0..10`).
+Das Komma ist Dezimaltrennzeichen (`3,14`) und trennt Namen in Mehrfach-Deklarationen (`x, y | G32.`), aber keine Aufrufargumente. Der Punkt schließt Anweisungen ab (nicht Eigenschaftszugriff). Das Semikolon trennt Argumente, Parameter und Kompositum-Felder (nicht Anweisungen). Der Schrägstrich `/` greift auf Datenstrukturfelder zu (`vec/x`, `{ /x = 30,5 }`). Der Doppelpunkt `:` ist Division (nicht Typtrennzeichen). Der Balken `|` trennt Deklarationen (nicht Oder-Operator). Logische Operatoren sind `∨` (Oder), `∧` (Und) und `¬` (Nicht). Die `für`-Schleife wird von `:` entkoppelt (geplant: `für i | 0..10`).
 
 **KI-Freundlichkeit (Hybrides Design)**:
 Eindeutige, kontextfreie Grammatik ohne Sonderfälle; klar abgegrenzte Operatoren (`∧`, `∨`, `¬`, `->`, `=>`, `|`, `||`, `..`, `/`) kombiniert mit einem kleinen, konsistenten Kernvokabular statt exotischer Piktogramme.
@@ -61,14 +61,14 @@ Strukturtyp mit benannten Feldern. Entspricht `struct` in C oder Rust.
 _Avoid_: struct, template, Klasse
 
 **Variante**:
-Einheitlicher Summentyp (Enum & Tagged Union) mit optionalem Tag-Typ (`variante(n8)`), Einheits-, Einzel-, Tupel- und benamten Felder-Varianten sowie expliziten Ganzzahl-Diskriminanten. Löst das frühere `option` ab, damit `Option[T]` als Standardtyp frei bleibt.
+Einheitlicher Summentyp (Enum & Tagged Union) mit optionalem Tag-Typ (`variante(N8)`), Einheits-, Einzel-, Tupel- und benamten Felder-Varianten sowie expliziten Ganzzahl-Diskriminanten. Löst das frühere `option` ab, damit `Option[T]` als Standardtyp frei bleibt.
 _Avoid_: option, enum, union, Tagged Union
 
 **Vertrag (`vertrag`) & `impl`**:
 Nominale Schnittstellen (`vertrag` statt `merkmal`) mit Pflicht-/Default-Methoden, assoziierten Typen (`Element | typ.`), assoziierten Konstanten, Super-Verträgen (`|`, `∧`), Objektsicherheitsprüfung für Fat-Pointer-Dispatch (`*dyn Vertrag`) sowie getrennten `impl`-Blöcken (`impl Typ`, `impl Vertrag für Typ`, `Ego`/`ego`, UFCS `(Typ als Vertrag)/...`).
 
 **Generics (`[T]`) & Typ-Aliase (`typ`)**:
-Kontextfreie generische Typen (`Option[T]`, `Feld[T; N | n64]`), generische Routinen (`Tausche || [T](...)`) mit Typ-Inferenz, Standard-Typparametern, `wobei`-Schranken, Definition-Site-Prüfung, Monomorphisierung sowie konkrete und generische Typ-Aliase (`Ganz || typ = g32.`).
+Kontextfreie generische Typen (`Option[T]`, `Feld[T; N | N64]`), generische Routinen (`Tausche || [T](...)`) mit Typ-Inferenz, Standard-Typparametern, `wobei`-Schranken, Definition-Site-Prüfung, Monomorphisierung sowie konkrete und generische Typ-Aliase (`Ganz || typ = G32.`).
 
 **Kompositum**:
 Anonymes Strukturliteral mit `/` als Feldzugriff, z.B. `{ /x = 30,5; /y = 1,2 }`.
@@ -148,4 +148,4 @@ Interaktiver Modus des Erstellers (`-r` / `-repl`).
 
 ## Typnamen-Konvention
 
-Vordefinierte Typnamen verwenden Kleinbuchstaben (z.B. `g32`, `text`, `d64`). Benutzerdefinierte Typnamen verwenden Großbuchstaben am Anfang (z.B. `Vektor`, `Farbe`).
+Alle Typnamen beginnen mit einem Großbuchstaben, vordefinierte (`N8`–`N128`, `G8`–`G128`, `D32`, `D64`, `Text`, `Bool`, `Einheit`) ebenso wie benutzerdefinierte (z.B. `Vektor`, `Farbe`).

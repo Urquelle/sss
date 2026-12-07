@@ -8,29 +8,29 @@
 
 Vektor2 || schablone
 {
-    x | g32.
-    y | g32.
+    x | G32.
+    y | G32.
 }
 
 Status || variante
 {
     Bereit.
-    Fehler | g32.
+    Fehler | G32.
 }
 
-Quadrat || (n | g32) -> g32
+Quadrat || (n | G32) -> G32
 {
     ergo n * n.
 }
 
-BetragQuadrat || (v | Vektor2) -> g32
+BetragQuadrat || (v | Vektor2) -> G32
 {
     ergo Quadrat(v/x) + Quadrat(v/y).
 }
 
-ReihenSumme || (grenze | g32) -> g32
+ReihenSumme || (grenze | G32) -> G32
 {
-    summe | g32 = 0.
+    summe | G32 = 0.
     für i | 1..grenze
     {
         summe += i.
@@ -38,7 +38,7 @@ ReihenSumme || (grenze | g32) -> g32
     ergo summe.
 }
 
-PrüfStatus || (wert | g32) -> Status
+PrüfStatus || (wert | G32) -> Status
 {
     wenn wert > 0
     {
@@ -49,24 +49,24 @@ PrüfStatus || (wert | g32) -> Status
 
 #! ReihenSumme(5).
 
-Ausführen || () -> g32
+Ausführen || () -> G32
 {
     v | Vektor2 = { /x = 3; /y = 4 }.
-    bq | g32 = BetragQuadrat(v).
+    bq | G32 = BetragQuadrat(v).
     annahme(bq == 25).
 
-    rs | g32 = ReihenSumme(10).
+    rs | G32 = ReihenSumme(10).
     annahme(rs == 55).
 
     st | Status = PrüfStatus(bq).
-    bonus | g32 = weiche st
+    bonus | G32 = weiche st
     {
         Status/Bereit    => 10.
         Status/Fehler(c) => c.
     }.
     annahme(bonus == 10).
 
-    gesamt | g32 = bq + rs + bonus.
+    gesamt | G32 = bq + rs + bonus.
     annahme(gesamt == 90).
 
     #ausgabe »LSP- & Parallel-Pipeline-Beispiel erfolgreich (90)!«

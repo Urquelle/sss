@@ -157,20 +157,20 @@ spf_ir_typ_name(SPF_ir_typ_e typ)
 {
     switch (typ)
     {
-        case SPF_IR_TYP_EINHEIT: return "einheit";
-        case SPF_IR_TYP_BOOL:    return "bool";
-        case SPF_IR_TYP_G8:      return "g8";
-        case SPF_IR_TYP_G16:     return "g16";
-        case SPF_IR_TYP_G32:     return "g32";
-        case SPF_IR_TYP_G64:     return "g64";
-        case SPF_IR_TYP_N8:      return "n8";
-        case SPF_IR_TYP_N16:     return "n16";
-        case SPF_IR_TYP_N32:     return "n32";
-        case SPF_IR_TYP_N64:     return "n64";
-        case SPF_IR_TYP_D32:     return "d32";
-        case SPF_IR_TYP_D64:     return "d64";
+        case SPF_IR_TYP_EINHEIT: return "Einheit";
+        case SPF_IR_TYP_BOOL:    return "Bool";
+        case SPF_IR_TYP_G8:      return "G8";
+        case SPF_IR_TYP_G16:     return "G16";
+        case SPF_IR_TYP_G32:     return "G32";
+        case SPF_IR_TYP_G64:     return "G64";
+        case SPF_IR_TYP_N8:      return "N8";
+        case SPF_IR_TYP_N16:     return "N16";
+        case SPF_IR_TYP_N32:     return "N32";
+        case SPF_IR_TYP_N64:     return "N64";
+        case SPF_IR_TYP_D32:     return "D32";
+        case SPF_IR_TYP_D64:     return "D64";
         case SPF_IR_TYP_ZEIGER:  return "zgr";
-        case SPF_IR_TYP_TEXT:    return "text";
+        case SPF_IR_TYP_TEXT:    return "Text";
         default:                 return "?";
     }
 }
@@ -826,7 +826,7 @@ spf_ir_modul_prüfen(
                     }
                     else if (bis_sf_wert(&r->wert_typen, (n64)a->op1) != SPF_IR_TYP_BOOL)
                     {
-                        spf_ir_prüf_fehler(speicher, diagnostik, "IR-Verifier: Verzweigungsbedingung muss Typ bool haben");
+                        spf_ir_prüf_fehler(speicher, diagnostik, "IR-Verifier: Verzweigungsbedingung muss Typ Bool haben");
                         ok = false;
                     }
                 }

@@ -18,16 +18,16 @@ All allocators implement the 4 low-level VTable primitives (with explicit alignm
 Speicherwirt || vertrag
 {
     ## Allocate raw aligned bytes
-    Anfordern || (*ego; größe | n64; ausrichtung | n64) -> Option[[*]n8].
+    Anfordern || (*ego; größe | N64; ausrichtung | N64) -> Option[[*]N8].
 
     ## Attempt in-place resize without moving memory
-    Anpassen  || (*ego; speicher | []n8; ausrichtung | n64; neue_größe | n64) -> bool.
+    Anpassen  || (*ego; speicher | []N8; ausrichtung | N64; neue_größe | N64) -> Bool.
 
     ## Resize, permitting relocation to a new address
-    Umziehen  || (*ego; speicher | []n8; ausrichtung | n64; neue_größe | n64) -> Option[[*]n8].
+    Umziehen  || (*ego; speicher | []N8; ausrichtung | N64; neue_größe | N64) -> Option[[*]N8].
 
     ## Release previously allocated memory
-    Freigeben || (*ego; speicher | []n8; ausrichtung | n64).
+    Freigeben || (*ego; speicher | []N8; ausrichtung | N64).
 }
 ```
 
@@ -37,8 +37,8 @@ Because `vertrag` methods used via `*dyn Speicherwirt` must stay object-safe (no
 
 - `Erstelle[T]() -> (*T; Option[SpeicherFehler])`
 - `Zerstöre[T](zgr | *T)`
-- `Feld[T](anzahl | n64) -> ([]T; Option[SpeicherFehler])`
-- `FeldAnpassen[T](feld | []T; neue_anzahl | n64) -> ([]T; Option[SpeicherFehler])`
+- `Feld[T](anzahl | N64) -> ([]T; Option[SpeicherFehler])`
+- `FeldAnpassen[T](feld | []T; neue_anzahl | N64) -> ([]T; Option[SpeicherFehler])`
 - `FeldFreigeben[T](feld | []T)`
 - `Dupliziere[T](daten | []konst T) -> ([]T; Option[SpeicherFehler])`
 
@@ -47,7 +47,7 @@ Because `vertrag` methods used via `*dyn Speicherwirt` must stay object-safe (no
 Allocating routines accept an optional allocator parameter defaulting to `umgebung/speicherwirt` — giving callers both zero-boilerplate arena scoping via `schiebe_umgebung` and explicit per-call control:
 
 ```sss
-ErstelleListe || [T](kapazität | n64; wirt | *dyn Speicherwirt = umgebung/speicherwirt)
+ErstelleListe || [T](kapazität | N64; wirt | *dyn Speicherwirt = umgebung/speicherwirt)
     -> (liste | Liste[T]; fehler | Option[SpeicherFehler])
 ```
 
@@ -56,7 +56,7 @@ ErstelleListe || [T](kapazität | n64; wirt | *dyn Speicherwirt = umgebung/speic
 Provided by the standard library:
 - **`SeitenWirt`** — OS virtual memory page allocator.
 - **`ArenaWirt`** — Fast bump/arena allocator with `Marke()` and `Zurücksetzen()` (mirroring `q/bis/speicher.h`).
-- **`PufferWirt`** — Fixed-buffer allocator backed by a caller-supplied stack or static `[]n8` slice.
+- **`PufferWirt`** — Fixed-buffer allocator backed by a caller-supplied stack or static `[]N8` slice.
 - **`PrüfWirt`** — Debug general-purpose allocator with leak, double-free, and use-after-free detection (default in `Debug` builds).
 - **`SystemWirt`** — C `malloc`/`free` bridge for FFI interop and release builds.
 
@@ -82,21 +82,21 @@ IoFehler || variante
 SchreiberQuelle || vertrag
 {
     ## Drain buffered slices (plus optional trailing splat count) to the underlying sink
-    Leeren || (*ego; daten | [][]konst n8; wiederholung | n64) -> (geschrieben | n64; fehler | Option[IoFehler]).
+    Leeren || (*ego; daten | [][]konst N8; wiederholung | N64) -> (geschrieben | N64; fehler | Option[IoFehler]).
 }
 
 Schreiber || schablone
 {
-    puffer | []n8.
-    ende   | n64.
+    puffer | []N8.
+    ende   | N64.
     quelle | *dyn SchreiberQuelle.
 }
 ```
 
 High-level methods on `impl Schreiber`:
-- `SchreibeAlle || (*ego; daten | []konst n8) -> Option[IoFehler]`
-- `SchreibeByte || (*ego; b | n8) -> Option[IoFehler]`
-- `SchreibeText || (*ego; t | text) -> Option[IoFehler]`
+- `SchreibeAlle || (*ego; daten | []konst N8) -> Option[IoFehler]`
+- `SchreibeByte || (*ego; b | N8) -> Option[IoFehler]`
+- `SchreibeText || (*ego; t | Text) -> Option[IoFehler]`
 - `Formatiere || (*ego; ...)` *(integrated with #22 Text Formatting)*
 - `Spüle || (*ego) -> Option[IoFehler]` *(Flush remaining buffered bytes)*
 
@@ -106,24 +106,24 @@ High-level methods on `impl Schreiber`:
 LeserQuelle || vertrag
 {
     ## Stream/refill bytes from the underlying source into a target writer / internal buffer
-    Nachfüllen || (*ego; ziel | *Schreiber; grenze | n64) -> (gelesen | n64; fehler | Option[IoFehler]).
+    Nachfüllen || (*ego; ziel | *Schreiber; grenze | N64) -> (gelesen | N64; fehler | Option[IoFehler]).
 }
 
 Leser || schablone
 {
-    puffer | []n8.
-    anfang | n64.
-    ende   | n64.
+    puffer | []N8.
+    anfang | N64.
+    ende   | N64.
     quelle | *dyn LeserQuelle.
 }
 ```
 
 High-level methods on `impl Leser`:
-- `LeseGenau || (*ego; ziel | []n8) -> Option[IoFehler]`
-- `LeseBis || (*ego; trenner | n8; wirt | *dyn Speicherwirt = umgebung/speicherwirt) -> (daten | []n8; fehler | Option[IoFehler])`
-- `Spähe || (*ego; anzahl | n64) -> (ansicht | []konst n8; fehler | Option[IoFehler])` *(zero-copy peek)*
-- `Überspringe || (*ego; anzahl | n64) -> Option[IoFehler]`
-- `StreameZu || (*ego; ziel | *Schreiber) -> (bytes | n64; fehler | Option[IoFehler])`
+- `LeseGenau || (*ego; ziel | []N8) -> Option[IoFehler]`
+- `LeseBis || (*ego; trenner | N8; wirt | *dyn Speicherwirt = umgebung/speicherwirt) -> (daten | []N8; fehler | Option[IoFehler])`
+- `Spähe || (*ego; anzahl | N64) -> (ansicht | []konst N8; fehler | Option[IoFehler])` *(zero-copy peek)*
+- `Überspringe || (*ego; anzahl | N64) -> Option[IoFehler]`
+- `StreameZu || (*ego; ziel | *Schreiber) -> (bytes | N64; fehler | Option[IoFehler])`
 
 ### 2.3 `Suchbar` (Seekable Streams)
 
@@ -139,9 +139,9 @@ SuchBasis || variante
 
 Suchbar || vertrag
 {
-    Position      || (*ego) -> (pos | n64; fehler | Option[IoFehler]).
-    SetzePosition || (*ego; versatz | g64; basis | SuchBasis) -> (pos | n64; fehler | Option[IoFehler]).
-    Größe         || (*ego) -> (größe | n64; fehler | Option[IoFehler]).
+    Position      || (*ego) -> (pos | N64; fehler | Option[IoFehler]).
+    SetzePosition || (*ego; versatz | G64; basis | SuchBasis) -> (pos | N64; fehler | Option[IoFehler]).
+    Größe         || (*ego) -> (größe | N64; fehler | Option[IoFehler]).
 }
 ```
 

@@ -34,9 +34,9 @@ Farbe || variante
 Form || variante
 {
     Leer.                                   ## unit variant (no payload)
-    Kreis | d32.                            ## single-value payload
-    Punkt | (d32; d32).                     ## tuple (positional) payload
-    Rechteck | { breite | d32. höhe | d32. }. ## named-field payload
+    Kreis | D32.                            ## single-value payload
+    Punkt | (D32; D32).                     ## tuple (positional) payload
+    Rechteck | { breite | D32. höhe | D32. }. ## named-field payload
 }
 ```
 
@@ -45,7 +45,7 @@ Form || variante
 - Unit variants may specify explicit integer discriminant values (`Fehler = 404.`).
 - A `variante` declaration may specify an explicit underlying tag integer type using parameter syntax:
   ```sss
-  Status || variante(n8)
+  Status || variante(N8)
   {
       Ok = 0.
       Warnung = 1.
@@ -56,7 +56,7 @@ Form || variante
 
 ### 2.3 Memory Layout
 
-- **Pure tag-only `variante`** (no variant carries a payload): Lowered to a plain integer of the explicit tag type (if specified) or the minimal integer type fitting all discriminants (defaulting to `g32` when unspecified and compatible with layout rules).
+- **Pure tag-only `variante`** (no variant carries a payload): Lowered to a plain integer of the explicit tag type (if specified) or the minimal integer type fitting all discriminants (defaulting to `G32` when unspecified and compatible with layout rules).
 - **Payload-bearing `variante`** (tagged union): Laid out as `{ tag, padding, union(payloads) }` with alignment `max(align(tag), max(align(payload_i)))` and size aligned accordingly.
 
 ### 2.4 Construction & Qualification
@@ -103,7 +103,7 @@ The leading `/` guarantees zero ambiguity between variant names and local patter
   ```
 - The enclosing statement containing a `weiche` expression terminates normally with `.`:
   ```sss
-  x | g32 = weiche f
+  x | G32 = weiche f
   {
       /Rot  => 1.
       /Grün => {
@@ -141,7 +141,7 @@ Patterns compose recursively to arbitrary depth across:
 3. **Tuples & Arrays:**
    - Positional destructuring: `(a; b)`, `[erster; zweiter; ..]`
 4. **Primitive literals:**
-   - Integers (`0`, `-42`, `16bFF`), booleans (`wahr`, `unwahr`), UTF-8 `text` (value equality: `»hallo« => ...`).
+   - Integers (`0`, `-42`, `16bFF`), booleans (`wahr`, `unwahr`), UTF-8 `Text` (value equality: `»hallo« => ...`).
 5. **Integer ranges:**
    - Exclusive: `a..b` (consistent with `für i | 1..10`)
    - Inclusive: `a..=b`
@@ -195,14 +195,14 @@ To allow any language keyword (such as `wert`, `variante`, `weiche`, `sonst`) to
 Form || variante
 {
     Leer.
-    Kreis | d32.
-    Punkt | (d32; d32).
-    Rechteck | { breite | d32. höhe | d32. }.
+    Kreis | D32.
+    Punkt | (D32; D32).
+    Rechteck | { breite | D32. höhe | D32. }.
 }
 
-Fläche || (f | Form) -> d32
+Fläche || (f | Form) -> D32
 {
-    @wert | d32 = weiche f
+    @wert | D32 = weiche f
     {
         /Leer => 0,0.
         /Kreis(r) wenn r > 0,0 => 3,14 * r * r.

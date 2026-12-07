@@ -38,11 +38,11 @@ SSS trennt syntaktische Rollen eindeutig — ohne mehrdeutige Mehrfachbelegung v
 
 | Zeichen | Bedeutung in SSS | Beispiel |
 |---|---|---|
-| `.` | Abschluss einer Anweisung (nicht Feldzugriff) | `x \| g32 = 42.` |
+| `.` | Abschluss einer Anweisung (nicht Feldzugriff) | `x \| G32 = 42.` |
 | `;` | Trenner für Parameter, Argumente & Kompositum-Felder | `Addiere(10; 20)` |
-| `,` | Dezimaltrennzeichen & Mehrfach-Deklaration | `3,14`, `x, y \| d32.` |
+| `,` | Dezimaltrennzeichen & Mehrfach-Deklaration | `3,14`, `x, y \| D32.` |
 | `/` | Feld-, Methoden- und Varianten-Zugriff | `vec/x`, `/Kreis(5)` |
-| `\|` / `\|\|` | Typ-/Wert-Trenner bzw. Konstante/Deklaration | `a \| g32`, `F \|\| () -> g32` |
+| `\|` / `\|\|` | Typ-/Wert-Trenner bzw. Konstante/Deklaration | `a \| G32`, `F \|\| () -> G32` |
 | `:` | Division (nicht Typtrennzeichen) | `a : b` |
 | `∧`, `∨`, `¬` | Logisches Und, Oder, Nicht (Short-Circuit) | `a > 0 ∧ ¬fertig` |
 | `»...«` | Textliterale (UTF-8, alternativ `"..."`) | `»Hallo Welt«` |
@@ -106,15 +106,15 @@ Bezeichner unterstützen vollständiges UTF-8 (inklusive Umlauten, `ß`, Runen, 
     Mehrzeilenkommentar
 ##)
 
-größe | g32 = 42.
-pi | d64 = 3,14159.
-gruß | text = »Hallo Welt«.
-a, b |= 10.                       ## Typinferenz (g32)
-😈👨‍⚕️🙉 | g32 = 7.                ## Unicode-/Emoji-Bezeichner
+größe | G32 = 42.
+pi | D64 = 3,14159.
+gruß | Text = »Hallo Welt«.
+a, b |= 10.                       ## Typinferenz (G32)
+😈👨‍⚕️🙉 | G32 = 7.                ## Unicode-/Emoji-Bezeichner
 
-Rechne || (x | g32; y | g32) -> g32
+Rechne || (x | G32; y | G32) -> G32
 {
-    ist_positiv | bool = x > 0 ∧ ¬(y == 0).
+    ist_positiv | Bool = x > 0 ∧ ¬(y == 0).
     wenn ist_positiv
     {
         ergo (x + y) * 2 : 1.
@@ -125,15 +125,15 @@ Rechne || (x | g32; y | g32) -> g32
 
 ### 2. Schablonen & Varianten (`schablone`, `variante`)
 
-`schablone` definiert benannte Produkt-Typen (Structs), `variante` vereint Enums und Tagged Unions mit optionalem Tag-Typ (`variante(n8)`) und expliziten Diskriminanten:
+`schablone` definiert benannte Produkt-Typen (Structs), `variante` vereint Enums und Tagged Unions mit optionalem Tag-Typ (`variante(N8)`) und expliziten Diskriminanten:
 
 ```sss
 Vektor || schablone
 {
-    x, y, z | d32.
+    x, y, z | D32.
 }
 
-Status || variante(n8)
+Status || variante(N8)
 {
     Ok = 0.
     Fehler = 255.
@@ -142,9 +142,9 @@ Status || variante(n8)
 Form || variante
 {
     Leer.
-    Kreis | d32.
-    Punkt | (d32; d32).
-    Rechteck | { breite | d32. höhe | d32. }.
+    Kreis | D32.
+    Punkt | (D32; D32).
+    Rechteck | { breite | D32. höhe | D32. }.
 }
 ```
 
@@ -153,9 +153,9 @@ Form || variante
 `weiche` prüft Vollständigkeit zur Erstellungszeit, funktioniert als Ausdruck und Anweisung und unterstützt `wenn`-Guards, `∨`-OR-Muster, `als`-Bindungen, Ganzzahlbereiche (`..`, `..=`), Block-Ergebnisse via `wert` sowie `@`-Schlüsselwort-Escapes:
 
 ```sss
-Fläche || (f | Form) -> d32
+Fläche || (f | Form) -> D32
 {
-    @wert | d32 = weiche f
+    @wert | D32 = weiche f
     {
         /Leer => 0,0.
         /Kreis(r) wenn r > 0,0 => 3,14 * r * r.
@@ -169,7 +169,7 @@ Fläche || (f | Form) -> d32
     ergo @wert.
 }
 
-Kategorie || (x | g32) -> text
+Kategorie || (x | G32) -> Text
 {
     ergo weiche x
     {
@@ -195,17 +195,17 @@ Routinen können mehrere Werte direkt in Registern zurückgeben — positional o
 FehlerOpt || variante
 {
     Nichts.
-    Etwas | g32.
+    Etwas | G32.
 }
 
 ## Positionale Mehrfach-Rückgabe
-Teile || (a | g64; b | g64) -> (g64; g64)
+Teile || (a | G64; b | G64) -> (G64; G64)
 {
     ergo a : b; a % b.
 }
 
 ## Benamte Rückgabewerte (automatisch null-initialisiert)
-SicherTeilen || (a | g32; b | g32) -> (resultat | g32; fehler | FehlerOpt)
+SicherTeilen || (a | G32; b | G32) -> (resultat | G32; fehler | FehlerOpt)
 {
     wenn b == 0 { ergo fehler = /Etwas(404). }
     resultat = a : b.
@@ -213,13 +213,13 @@ SicherTeilen || (a | g32; b | g32) -> (resultat | g32; fehler | FehlerOpt)
 }
 
 ## Destrukturierung, * zum Verwerfen, final (Defer) & oder_ergo
-Rechne || (a | g32; b | g32) -> (ergebnis | g32; fehler | FehlerOpt)
+Rechne || (a | G32; b | G32) -> (ergebnis | G32; fehler | FehlerOpt)
 {
     final #ausgabe »Rechne beendet«
     q; r |= Teile(17; 5).
-    q2 | g64; * = Teile(20; 6).
+    q2 | G64; * = Teile(20; 6).
     x |= SicherTeilen(a; b) oder_ergo.
-    ergo ergebnis = x + g32(q) + g32(r).
+    ergo ergebnis = x + G32(q) + G32(r).
 }
 ```
 
@@ -228,22 +228,22 @@ Rechne || (a | g32; b | g32) -> (ergebnis | g32; fehler | FehlerOpt)
 SSS trennt Daten (`schablone`, `variante`) strikt von Verhalten (`impl`), prüft generische Vertragsschranken bereits an der Definitionsstelle und bietet expliziten dynamischen Dispatch über 16-Byte-Fat-Pointer (`*dyn Vertrag`):
 
 ```sss
-Ganz || typ = g32.
+Ganz || typ = G32.
 
 Gleich || vertrag
 {
-    IstGleich || (*ego; andere | *Ego) -> bool.
+    IstGleich || (*ego; andere | *Ego) -> Bool.
 }
 
 Ordnung || vertrag | Gleich
 {
-    Vergleiche || (*ego; andere | *Ego) -> g32.
-    IstKleiner || (*ego; andere | *Ego) -> bool { ergo ego/Vergleiche(andere) < 0. }
+    Vergleiche || (*ego; andere | *Ego) -> G32.
+    IstKleiner || (*ego; andere | *Ego) -> Bool { ergo ego/Vergleiche(andere) < 0. }
 }
 
 Bewertbar || vertrag
 {
-    Punkte || (*ego) -> g32.
+    Punkte || (*ego) -> G32.
 }
 
 Option[T] || variante
@@ -261,7 +261,7 @@ impl[T] Option[T]
 }
 
 ## Const-Generics
-Matrix[T; N | n64] || schablone
+Matrix[T; N | N64] || schablone
 {
     daten | [N]T.
 }
@@ -273,7 +273,7 @@ Tausche || [T](a | *T; b | *T)
 }
 
 ## Dynamischer Dispatch über *dyn Bewertbar
-Zeige || (b | *dyn Bewertbar) -> g32 { ergo b/Punkte(). }
+Zeige || (b | *dyn Bewertbar) -> G32 { ergo b/Punkte(). }
 ```
 
 ### 6. Speichersicherheit (`konst`, `[*]T`, `+%`, Modi)
@@ -285,18 +285,18 @@ Zeige || (b | *dyn Bewertbar) -> g32 { ergo b/Punkte(). }
 - **Laufzeit-Zusicherungen** — `annahme(bed).` und `unerreichbar.` prüfen in `Debug`/`ReleaseSicher` und entfallen in `ReleaseSchnell`/`ReleaseKlein`.
 
 ```sss
-Ausführen || () -> g32
+Ausführen || () -> G32
 {
-    null_wert | g32.                     ## automatisch 0
-    roh | [16]n8 = undefiniert.          ## explizit uninitialisiert
+    null_wert | G32.                     ## automatisch 0
+    roh | [16]N8 = undefiniert.          ## explizit uninitialisiert
     roh[0] = 42.
 
-    grenze | konst n8 = 250.
-    umgebrochen | n8 = grenze +% 10.     ## 4 (bewusster Umbruch)
+    grenze | konst N8 = 250.
+    umgebrochen | N8 = grenze +% 10.     ## 4 (bewusster Umbruch)
     annahme(umgebrochen == 4).
 
-    werte | [4]g32 = { 10; 20; 30; 40 }.
-    mz | [*]g32 = werte/daten.           ## Mehrfachzeiger erlaubt Arithmetik
+    werte | [4]G32 = { 10; 20; 30; 40 }.
+    mz | [*]G32 = werte/daten.           ## Mehrfachzeiger erlaubt Arithmetik
     annahme((mz + 2)[0] == 30).
 
     ergo 0.
@@ -308,14 +308,14 @@ Ausführen || () -> g32
 `umgebung` ist ein impliziter, per Aufrufrahmen propagierter Kontext (u. a. `thread_index`, `speicherwirt`, `temp_speicherwirt`). Er lässt sich modular über `#umgebung` erweitern und ausschließlich lexikalisch per `schiebe_umgebung` überschreiben — mit garantierter LIFO-Wiederherstellung bei jedem Ausstieg (`ergo`, `raus`, `weiter`, `oder_ergo`):
 
 ```sss
-#umgebung protokoll_stufe | g32 = 1.
+#umgebung protokoll_stufe | G32 = 1.
 
-ProtokollLesen || (stufe | g32 = umgebung/protokoll_stufe) -> g32
+ProtokollLesen || (stufe | G32 = umgebung/protokoll_stufe) -> G32
 {
     ergo stufe.
 }
 
-Ausführen || () -> g32
+Ausführen || () -> G32
 {
     annahme(ProtokollLesen() == 1).
     schiebe_umgebung/protokoll_stufe = 3
@@ -335,8 +335,8 @@ Die Standardbibliothek liefert austauschbare Speicherverwalter ([`d/std/speicher
 #lade "std/speicher.sss"
 #lade "std/ea.sss"
 
-PufferSummieren || (anzahl | n64; wirt | *dyn Speicherwirt = umgebung/speicherwirt)
-    -> (summe | g64; fehler | SpeicherFehler)
+PufferSummieren || (anzahl | N64; wirt | *dyn Speicherwirt = umgebung/speicherwirt)
+    -> (summe | G64; fehler | SpeicherFehler)
 {
     block |= AnfordernBytes(anzahl; wirt) oder_ergo.
     final FreigebenBytes(block; wirt).
@@ -346,10 +346,10 @@ PufferSummieren || (anzahl | n64; wirt | *dyn Speicherwirt = umgebung/speicherwi
     ergo block[0] + block[1]; /KeinFehler.
 }
 
-Ausführen || () -> g32
+Ausführen || () -> G32
 {
     ## PufferWirt + PrüfWirt (Leck-Erkennung) per schiebe_umgebung injizieren
-    speicher_roh | [256]n8.
+    speicher_roh | [256]N8.
     puffer_wirt |= PufferWirt/Neu(speicher_roh).
     prüf_wirt |= PrüfWirt/Neu(&puffer_wirt).
 
@@ -361,14 +361,14 @@ Ausführen || () -> g32
     annahme(¬prüf_wirt/HatLeck()).
 
     ## Gepufferte E/A: Schreiber -> PufferSchreiber -> PufferLeser -> Leser
-    ziel_roh | [64]n8.
-    schreib_puffer | [8]n8.
+    ziel_roh | [64]N8.
+    schreib_puffer | [8]N8.
     ziel_quelle |= PufferSchreiber/Neu(ziel_roh).
     schreiber |= Schreiber/Neu(&ziel_quelle; schreib_puffer).
     _e1 |= schreiber/SchreibeN32(123456).
     _e2 |= schreiber/Spüle().
 
-    lese_puffer | [4]n8.
+    lese_puffer | [4]N8.
     lese_quelle |= PufferLeser/Neu(ziel_quelle/Inhalt()).
     leser |= Leser/Neu(&lese_quelle; lese_puffer).
     zahl; _e3 |= leser/LeseN32().
@@ -384,15 +384,15 @@ Ausdrücke nach `#!` werden bereits während der Erstellung auf der Bytecode-VM 
 ```sss
 M || #import »mathe.sss«.
 
-Fakultät || (n | g32) -> g32
+Fakultät || (n | G32) -> G32
 {
     wenn n <= 1 { ergo 1. }
     ergo n * Fakultät(n - 1).
 }
 
-Ausführen || () -> g32
+Ausführen || () -> G32
 {
-    f5 | g32 = #! Fakultät(5).           ## zur Erstellungszeit zu 120 gefaltet
+    f5 | G32 = #! Fakultät(5).           ## zur Erstellungszeit zu 120 gefaltet
     ergo f5.
 }
 ```

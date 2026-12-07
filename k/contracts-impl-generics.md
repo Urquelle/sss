@@ -25,7 +25,7 @@ A `vertrag` declaration may contain:
 1. **Required methods** (signature only, terminated with `.`).
 2. **Default methods** (with body `{ ... }`, overridable in `impl`).
 3. **Associated types** (`Element | typ.`).
-4. **Associated constants** (`MAX | n64.`).
+4. **Associated constants** (`MAX | N64.`).
 5. **Super-contracts** (composition via `|` and `∧`, without using `:` which is division in SSS).
 
 Self-reference keywords:
@@ -35,14 +35,14 @@ Self-reference keywords:
 ```sss
 Gleich || vertrag
 {
-    IstGleich || (*ego; andere | *Ego) -> bool.
+    IstGleich || (*ego; andere | *Ego) -> Bool.
 }
 
 Ordnung || vertrag | Gleich
 {
-    Vergleiche || (*ego; andere | *Ego) -> g32.
+    Vergleiche || (*ego; andere | *Ego) -> G32.
 
-    IstKleiner || (*ego; andere | *Ego) -> bool
+    IstKleiner || (*ego; andere | *Ego) -> Bool
     {
         ergo ego/Vergleiche(andere) < 0.
     }
@@ -77,17 +77,17 @@ Built-in operators (`+`, `-`, `*`, `:`, `%`, `==`, `!=`, `<`, `<=`, `>`, `>=`, `
 ```sss
 Vektor || schablone
 {
-    x, y | d32.
+    x, y | D32.
 }
 
 impl Vektor
 {
-    Neu || (x | d32; y | d32) -> Ego
+    Neu || (x | D32; y | D32) -> Ego
     {
         ergo { /x = x; /y = y }.
     }
 
-    Länge || (*ego) -> d32
+    Länge || (*ego) -> D32
     {
         ergo ego/x * ego/x + ego/y * ego/y.
     }
@@ -95,7 +95,7 @@ impl Vektor
 
 impl Gleich für Vektor
 {
-    IstGleich || (*ego; andere | *Ego) -> bool
+    IstGleich || (*ego; andere | *Ego) -> Bool
     {
         ergo ego/x == andere/x ∧ ego/y == andere/y.
     }
@@ -112,9 +112,9 @@ impl Gleich für Vektor
 
 ### 3.3 Extending Built-In / Foreign Types & Coherence
 
-- **Local extension methods (inherent `impl` on built-in or foreign types):** Allowed (e.g. `impl g32 { ... }`, `impl text { ... }`), with **lexical/module-scoped visibility** — methods are visible only within the defining module or modules that explicitly import them. This prevents silent global collisions across packages.
+- **Local extension methods (inherent `impl` on built-in or foreign types):** Allowed (e.g. `impl G32 { ... }`, `impl Text { ... }`), with **lexical/module-scoped visibility** — methods are visible only within the defining module or modules that explicitly import them. This prevents silent global collisions across packages.
 - **Contract implementations (Orphan Rule):** For `impl Vertrag für Typ`, either `Vertrag` or `Typ` must be defined in the current package/module boundary (Rust's orphan rule). Thus:
-  - Implementing your own `vertrag` for a built-in type (`impl MeinFormat für g32`) is always allowed.
+  - Implementing your own `vertrag` for a built-in type (`impl MeinFormat für G32`) is always allowed.
   - Implementing a foreign `vertrag` for your own type (`impl Anzeige für Vektor`) is always allowed.
   - Implementing a foreign `vertrag` for a foreign/built-in type is rejected to keep package composition conflict-free.
 
@@ -153,7 +153,7 @@ Tausche || [T](a | *T; b | *T)
 }
 ```
 
-- **Type inference:** Callers omit explicit type arguments whenever inferable (`Tausche(&x; &y).`), and may pass them explicitly without ambiguity (`Tausche[g32](&x; &y).`).
+- **Type inference:** Callers omit explicit type arguments whenever inferable (`Tausche(&x; &y).`), and may pass them explicitly without ambiguity (`Tausche[G32](&x; &y).`).
 - **Default type parameters:** Allowed on type definitions, e.g. `Liste[T; A = StandardSpeicher]`.
 
 ### 4.2 Contract Bounds & `wobei` Clauses
@@ -175,14 +175,14 @@ Tausche || [T](a | *T; b | *T)
 Generic parameter lists support compile-time constant value parameters alongside type parameters:
 
 ```sss
-Matrix[T; N | n64] || schablone
+Matrix[T; N | N64] || schablone
 {
     daten | [N][N]T.
 }
 
-impl[T; N | n64] Matrix[T; N]
+impl[T; N | N64] Matrix[T; N]
 {
-    Dimension || (*ego) -> n64
+    Dimension || (*ego) -> N64
     {
         ergo N.
     }
@@ -201,7 +201,7 @@ impl[T; N | n64] Matrix[T; N]
 Type aliases (both concrete and generic) use the `typ` keyword to stay syntactically distinct from value constants:
 
 ```sss
-Byte || typ = n8.
+Byte || typ = N8.
 Ergebnis[T] || typ = Resultat[T; Fehler].
 ```
 

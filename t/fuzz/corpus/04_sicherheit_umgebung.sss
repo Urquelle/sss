@@ -1,11 +1,11 @@
 ## Seed 04: Speichersicherheit, konst, [*]T, +%, #umgebung, schiebe_umgebung
-#umgebung stufe | g32 = 1.
+#umgebung stufe | G32 = 1.
 
-Ausführen || () -> g32
+Ausführen || () -> G32
 {
-    roh | [4]n8 = undefiniert.
+    roh | [4]N8 = undefiniert.
     roh[0] = 250 +% 10.
-    mz | [*]konst n8 = roh/daten.
+    mz | [*]konst N8 = roh/daten.
     annahme(mz[0] == 4).
     schiebe_umgebung/stufe = 5
     {

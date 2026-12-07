@@ -185,7 +185,7 @@ qs_mock_bs_freigeben(void* zgr)
 static w32
 qs_mock_bs_datei_lesen(BIS_text_t dateiname, BIS_datei_t* erg)
 {
-    const char* inhalt = "Ausführen || () -> g32 { ergo 42. }\n";
+    const char* inhalt = "Ausführen || () -> G32 { ergo 42. }\n";
     g64 len = (g64)strlen(inhalt);
     char* buf = (char*)qs_echtes_bs.Anfordern(len + 1);
     memcpy(buf, inhalt, (size_t)len + 1);
@@ -218,7 +218,7 @@ speicher_prüfer_datei_einlesen_ohne_leak_prüfen(BIS_speicher_t* speicher, Spei
         "bis_speicher_datei_einlesen fehlgeschlagen");
     TEST_ANNAHME_GL_G32(1, qs_mock_bs_freigegeben, "OS-Rohpuffer muss sofort nach Arena-Kopie freigegeben werden (0 Leaks)");
     TEST_ANNAHME_GL_G32(0, datei.ist_besitzer, "Besitz muss in der Arena liegen");
-    TEST_ANNAHME(bis_text_ist_gleich(datei.inhalt, bis_text("Ausführen || () -> g32 { ergo 42. }\n")),
+    TEST_ANNAHME(bis_text_ist_gleich(datei.inhalt, bis_text("Ausführen || () -> G32 { ergo 42. }\n")),
         "Dateiinhalt in der Arena stimmt nicht");
 
     bis_speicher_scratch_zerstören(&sp);

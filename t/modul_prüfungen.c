@@ -143,7 +143,7 @@ modul_prüfer_benannter_und_unbenannter_import_prüfen(SPF_schöpfer_t* schöpfe
     QS_virtuelle_datei_t dateien[] = {
         {
             .pfad = "projekt/lib/mathe.sss",
-            .inhalt = "Verdoppeln || (x | g32) -> g32 { ergo x + x. }\n",
+            .inhalt = "Verdoppeln || (x | G32) -> G32 { ergo x + x. }\n",
             .lese_anzahl = 0,
         },
     };
@@ -155,7 +155,7 @@ modul_prüfer_benannter_und_unbenannter_import_prüfen(SPF_schöpfer_t* schöpfe
         &lokal,
         "projekt/app/haupt.sss",
         "M || #import »../lib/mathe.sss«.\n"
-        "Ausführen || () -> g32 {\n"
+        "Ausführen || () -> G32 {\n"
         "    ergo M/Verdoppeln(21).\n"
         "}\n",
         true,
@@ -168,7 +168,7 @@ modul_prüfer_benannter_und_unbenannter_import_prüfen(SPF_schöpfer_t* schöpfe
         &lokal,
         "projekt/app/zweite.sss",
         "#import »../lib/mathe.sss«.\n"
-        "Ausführen || () -> g32 {\n"
+        "Ausführen || () -> G32 {\n"
         "    ergo Verdoppeln(10).\n"
         "}\n",
         true,
@@ -187,7 +187,7 @@ modul_prüfer_diamant_cache_und_typ_identität_prüfen(SPF_schöpfer_t* schöpfe
     QS_virtuelle_datei_t dateien[] = {
         {
             .pfad = "pkg/gemeinsam.sss",
-            .inhalt = "Punkt || schablone { x | g32. y | g32. }\n",
+            .inhalt = "Punkt || schablone { x | G32. y | G32. }\n",
             .lese_anzahl = 0,
         },
         {
@@ -213,7 +213,7 @@ modul_prüfer_diamant_cache_und_typ_identität_prüfen(SPF_schöpfer_t* schöpfe
         "B || #import »b.sss«.\n"
         "#import »gemeinsam.sss«.\n"
         "#import »./gemeinsam.sss«.\n"
-        "Ausführen || () -> g32 {\n"
+        "Ausführen || () -> G32 {\n"
         "    p | Punkt = { /x = 1; /y = 2 }.\n"
         "    ergo p/x.\n"
         "}\n",
@@ -294,12 +294,12 @@ modul_prüfer_lade_relativ_und_zyklen_prüfen(SPF_schöpfer_t* schöpfer, Modul_
         {
             .pfad = "src/unter/teil.sss",
             .inhalt = "#lade »../basis.sss«\n"
-                      "y | g32 = basis_wert + 5.\n",
+                      "y | G32 = basis_wert + 5.\n",
             .lese_anzahl = 0,
         },
         {
             .pfad = "src/basis.sss",
-            .inhalt = "basis_wert | g32 = 37.\n",
+            .inhalt = "basis_wert | G32 = 37.\n",
             .lese_anzahl = 0,
         },
     };
@@ -308,7 +308,7 @@ modul_prüfer_lade_relativ_und_zyklen_prüfen(SPF_schöpfer_t* schöpfer, Modul_
         &s_ok,
         "src/haupt.sss",
         "#lade »unter/teil.sss«\n"
-        "Ausführen || () -> g32 { ergo y. }\n",
+        "Ausführen || () -> G32 { ergo y. }\n",
         true,
         NULL);
     TEST_ANNAHME_GL_G32(0, bis_feld_anzahl(sem_ok->diagnostik->meldungen), "Relatives #lade darf keine Fehler liefern");
@@ -344,7 +344,7 @@ modul_prüfer_fehler_propagation_und_fehlende_datei_prüfen(SPF_schöpfer_t* sch
     QS_virtuelle_datei_t dateien[] = {
         {
             .pfad = "kaputt.sss",
-            .inhalt = "x | g32 = »kein_int«.\n",
+            .inhalt = "x | G32 = »kein_int«.\n",
             .lese_anzahl = 0,
         },
     };

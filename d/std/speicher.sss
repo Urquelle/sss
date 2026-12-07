@@ -6,7 +6,7 @@ Option[T] || variante
     Etwas | T.
 }
 
-SpeicherFehler || variante(n8)
+SpeicherFehler || variante(N8)
 {
     KeinFehler.
     KeinSpeicher.
@@ -17,19 +17,19 @@ SpeicherFehler || variante(n8)
 
 Speicherwirt || vertrag
 {
-    Anfordern || (*ego; anzahl | n64; ausrichtung | n64) -> Option[[*]n8].
-    Anpassen  || (*ego; alt | []n8; ausrichtung | n64; neue_größe | n64) -> bool.
-    Umziehen  || (*ego; alt | []n8; ausrichtung | n64; neue_größe | n64) -> Option[[*]n8].
-    Freigeben || (*ego; speicher | []n8; ausrichtung | n64).
+    Anfordern || (*ego; anzahl | N64; ausrichtung | N64) -> Option[[*]N8].
+    Anpassen  || (*ego; alt | []N8; ausrichtung | N64; neue_größe | N64) -> Bool.
+    Umziehen  || (*ego; alt | []N8; ausrichtung | N64; neue_größe | N64) -> Option[[*]N8].
+    Freigeben || (*ego; speicher | []N8; ausrichtung | N64).
 }
 
-Ausrichten || (wert | n64; ausrichtung | n64) -> n64
+Ausrichten || (wert | N64; ausrichtung | N64) -> N64
 {
     wenn ausrichtung <= 1
     {
         ergo wert.
     }
-    rest | n64 = wert % ausrichtung.
+    rest | N64 = wert % ausrichtung.
     wenn rest == 0
     {
         ergo wert.
@@ -37,9 +37,9 @@ Ausrichten || (wert | n64; ausrichtung | n64) -> n64
     ergo wert + (ausrichtung - rest).
 }
 
-KopiereBytes || (ziel | [*]n8; quelle | [*]konst n8; anzahl | n64)
+KopiereBytes || (ziel | [*]N8; quelle | [*]konst N8; anzahl | N64)
 {
-    i | n64 = 0.
+    i | N64 = 0.
     solange i < anzahl
     {
         ziel[i] = quelle[i].
@@ -47,13 +47,13 @@ KopiereBytes || (ziel | [*]n8; quelle | [*]konst n8; anzahl | n64)
     }
 }
 
-AnfordernBytes || (anzahl | n64; wirt | *dyn Speicherwirt = umgebung/speicherwirt) -> (speicher | []n8; fehler | SpeicherFehler)
+AnfordernBytes || (anzahl | N64; wirt | *dyn Speicherwirt = umgebung/speicherwirt) -> (speicher | []N8; fehler | SpeicherFehler)
 {
     wenn anzahl == 0
     {
         ergo fehler = /UngültigeGröße.
     }
-    res | Option[[*]n8] = wirt/Anfordern(anzahl; 8).
+    res | Option[[*]N8] = wirt/Anfordern(anzahl; 8).
     weiche res
     {
         /Nichts => { ergo fehler = /KeinSpeicher. }
@@ -66,7 +66,7 @@ AnfordernBytes || (anzahl | n64; wirt | *dyn Speicherwirt = umgebung/speicherwir
     }
 }
 
-FreigebenBytes || (speicher | []n8; wirt | *dyn Speicherwirt = umgebung/speicherwirt)
+FreigebenBytes || (speicher | []N8; wirt | *dyn Speicherwirt = umgebung/speicherwirt)
 {
     wirt/Freigeben(speicher; 8).
 }
@@ -74,15 +74,15 @@ FreigebenBytes || (speicher | []n8; wirt | *dyn Speicherwirt = umgebung/speicher
 ## 1. PufferWirt (FixedBufferAllocator — allokiert aus festem Puffer)
 PufferWirt || schablone
 {
-    puffer | []n8.
-    versatz | n64.
-    letzter_versatz | n64.
-    letzte_größe | n64.
+    puffer | []N8.
+    versatz | N64.
+    letzter_versatz | N64.
+    letzte_größe | N64.
 }
 
 impl PufferWirt
 {
-    Neu || (puffer | []n8) -> PufferWirt
+    Neu || (puffer | []N8) -> PufferWirt
     {
         ergo { /puffer = puffer; /versatz = 0; /letzter_versatz = 0; /letzte_größe = 0 }.
     }
@@ -94,7 +94,7 @@ impl PufferWirt
         ego/letzte_größe = 0.
     }
 
-    Belegt || (*konst ego) -> n64
+    Belegt || (*konst ego) -> N64
     {
         ergo ego/versatz.
     }
@@ -102,9 +102,9 @@ impl PufferWirt
 
 impl Speicherwirt für PufferWirt
 {
-    Anfordern || (*ego; anzahl | n64; ausrichtung | n64) -> Option[[*]n8]
+    Anfordern || (*ego; anzahl | N64; ausrichtung | N64) -> Option[[*]N8]
     {
-        start | n64 = Ausrichten(ego/versatz; ausrichtung).
+        start | N64 = Ausrichten(ego/versatz; ausrichtung).
         wenn start + anzahl > ego/puffer/länge
         {
             ergo /Nichts.
@@ -115,7 +115,7 @@ impl Speicherwirt für PufferWirt
         ergo /Etwas(ego/puffer/daten + start).
     }
 
-    Anpassen || (*ego; alt | []n8; ausrichtung | n64; neue_größe | n64) -> bool
+    Anpassen || (*ego; alt | []N8; ausrichtung | N64; neue_größe | N64) -> Bool
     {
         wenn ego/puffer/daten + ego/letzter_versatz == alt/daten ∧ alt/länge == ego/letzte_größe
         {
@@ -129,19 +129,19 @@ impl Speicherwirt für PufferWirt
         ergo unwahr.
     }
 
-    Umziehen || (*ego; alt | []n8; ausrichtung | n64; neue_größe | n64) -> Option[[*]n8]
+    Umziehen || (*ego; alt | []N8; ausrichtung | N64; neue_größe | N64) -> Option[[*]N8]
     {
         wenn ego/Anpassen(alt; ausrichtung; neue_größe)
         {
             ergo /Etwas(alt/daten).
         }
-        neu | Option[[*]n8] = ego/Anfordern(neue_größe; ausrichtung).
+        neu | Option[[*]N8] = ego/Anfordern(neue_größe; ausrichtung).
         weiche neu
         {
             /Nichts => { ergo /Nichts. }
             /Etwas(zgr) =>
             {
-                kop_anz | n64 = alt/länge.
+                kop_anz | N64 = alt/länge.
                 wenn neue_größe < kop_anz
                 {
                     kop_anz = neue_größe.
@@ -152,7 +152,7 @@ impl Speicherwirt für PufferWirt
         }
     }
 
-    Freigeben || (*ego; speicher | []n8; ausrichtung | n64)
+    Freigeben || (*ego; speicher | []N8; ausrichtung | N64)
     {
         ## LIFO-Freigabe der letzten Allokation
         wenn ego/puffer/daten + ego/letzter_versatz == speicher/daten ∧ speicher/länge == ego/letzte_größe
@@ -166,14 +166,14 @@ impl Speicherwirt für PufferWirt
 ## 2. ArenaWirt (ArenaAllocator — schnelle Bump-Allokation mit Sammelfreigabe)
 ArenaWirt || schablone
 {
-    puffer | []n8.
-    versatz | n64.
-    anforderungen | n64.
+    puffer | []N8.
+    versatz | N64.
+    anforderungen | N64.
 }
 
 impl ArenaWirt
 {
-    Neu || (puffer | []n8) -> ArenaWirt
+    Neu || (puffer | []N8) -> ArenaWirt
     {
         ergo { /puffer = puffer; /versatz = 0; /anforderungen = 0 }.
     }
@@ -184,7 +184,7 @@ impl ArenaWirt
         ego/anforderungen = 0.
     }
 
-    Belegt || (*konst ego) -> n64
+    Belegt || (*konst ego) -> N64
     {
         ergo ego/versatz.
     }
@@ -192,9 +192,9 @@ impl ArenaWirt
 
 impl Speicherwirt für ArenaWirt
 {
-    Anfordern || (*ego; anzahl | n64; ausrichtung | n64) -> Option[[*]n8]
+    Anfordern || (*ego; anzahl | N64; ausrichtung | N64) -> Option[[*]N8]
     {
-        start | n64 = Ausrichten(ego/versatz; ausrichtung).
+        start | N64 = Ausrichten(ego/versatz; ausrichtung).
         wenn start + anzahl > ego/puffer/länge
         {
             ergo /Nichts.
@@ -204,20 +204,20 @@ impl Speicherwirt für ArenaWirt
         ergo /Etwas(ego/puffer/daten + start).
     }
 
-    Anpassen || (*ego; alt | []n8; ausrichtung | n64; neue_größe | n64) -> bool
+    Anpassen || (*ego; alt | []N8; ausrichtung | N64; neue_größe | N64) -> Bool
     {
         ergo neue_größe <= alt/länge.
     }
 
-    Umziehen || (*ego; alt | []n8; ausrichtung | n64; neue_größe | n64) -> Option[[*]n8]
+    Umziehen || (*ego; alt | []N8; ausrichtung | N64; neue_größe | N64) -> Option[[*]N8]
     {
-        neu | Option[[*]n8] = ego/Anfordern(neue_größe; ausrichtung).
+        neu | Option[[*]N8] = ego/Anfordern(neue_größe; ausrichtung).
         weiche neu
         {
             /Nichts => { ergo /Nichts. }
             /Etwas(zgr) =>
             {
-                kop_anz | n64 = alt/länge.
+                kop_anz | N64 = alt/länge.
                 wenn neue_größe < kop_anz
                 {
                     kop_anz = neue_größe.
@@ -228,7 +228,7 @@ impl Speicherwirt für ArenaWirt
         }
     }
 
-    Freigeben || (*ego; speicher | []n8; ausrichtung | n64)
+    Freigeben || (*ego; speicher | []N8; ausrichtung | N64)
     {
         ## Arena gibt gesammelt über Zurücksetzen() frei
     }
@@ -238,10 +238,10 @@ impl Speicherwirt für ArenaWirt
 PrüfWirt || schablone
 {
     basis | *dyn Speicherwirt.
-    aktive_anforderungen | g64.
-    gesamt_anforderungen | n64.
-    gesamt_freigaben | n64.
-    doppel_freigaben | n64.
+    aktive_anforderungen | G64.
+    gesamt_anforderungen | N64.
+    gesamt_freigaben | N64.
+    doppel_freigaben | N64.
 }
 
 impl PrüfWirt
@@ -251,7 +251,7 @@ impl PrüfWirt
         ergo { /basis = basis; /aktive_anforderungen = 0; /gesamt_anforderungen = 0; /gesamt_freigaben = 0; /doppel_freigaben = 0 }.
     }
 
-    HatLeck || (*konst ego) -> bool
+    HatLeck || (*konst ego) -> Bool
     {
         ergo ego/aktive_anforderungen != 0.
     }
@@ -272,9 +272,9 @@ impl PrüfWirt
 
 impl Speicherwirt für PrüfWirt
 {
-    Anfordern || (*ego; anzahl | n64; ausrichtung | n64) -> Option[[*]n8]
+    Anfordern || (*ego; anzahl | N64; ausrichtung | N64) -> Option[[*]N8]
     {
-        res | Option[[*]n8] = ego/basis/Anfordern(anzahl; ausrichtung).
+        res | Option[[*]N8] = ego/basis/Anfordern(anzahl; ausrichtung).
         weiche res
         {
             /Etwas(*) =>
@@ -287,17 +287,17 @@ impl Speicherwirt für PrüfWirt
         ergo res.
     }
 
-    Anpassen || (*ego; alt | []n8; ausrichtung | n64; neue_größe | n64) -> bool
+    Anpassen || (*ego; alt | []N8; ausrichtung | N64; neue_größe | N64) -> Bool
     {
         ergo ego/basis/Anpassen(alt; ausrichtung; neue_größe).
     }
 
-    Umziehen || (*ego; alt | []n8; ausrichtung | n64; neue_größe | n64) -> Option[[*]n8]
+    Umziehen || (*ego; alt | []N8; ausrichtung | N64; neue_größe | N64) -> Option[[*]N8]
     {
         ergo ego/basis/Umziehen(alt; ausrichtung; neue_größe).
     }
 
-    Freigeben || (*ego; speicher | []n8; ausrichtung | n64)
+    Freigeben || (*ego; speicher | []N8; ausrichtung | N64)
     {
         wenn ego/aktive_anforderungen <= 0
         {

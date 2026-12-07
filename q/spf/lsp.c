@@ -688,7 +688,7 @@ lsp_datentyp_formatieren(BIS_json_schreiber_t* buf, SEM_datentyp_t* dt, g32 tief
             w32 vz = (dt->merkmale & SPF_DATENTYP_MERKMAL_VORZEICHENLOS) != 0;
             g64 bits = dt->größe > 0 ? dt->größe * 8 : 32;
             char tmp[32];
-            snprintf(tmp, sizeof(tmp), "%c%lld", vz ? 'n' : 'g', (long long)bits);
+            snprintf(tmp, sizeof(tmp), "%c%lld", vz ? 'N' : 'G', (long long)bits);
             bis_json_schreiber_cstr(buf, tmp);
             break;
         }
@@ -696,18 +696,18 @@ lsp_datentyp_formatieren(BIS_json_schreiber_t* buf, SEM_datentyp_t* dt, g32 tief
         {
             g64 bits = dt->größe > 0 ? dt->größe * 8 : 64;
             char tmp[32];
-            snprintf(tmp, sizeof(tmp), "d%lld", (long long)bits);
+            snprintf(tmp, sizeof(tmp), "D%lld", (long long)bits);
             bis_json_schreiber_cstr(buf, tmp);
             break;
         }
         case SPF_DATENTYP_ART_TEXT:
-            bis_json_schreiber_cstr(buf, "text");
+            bis_json_schreiber_cstr(buf, "Text");
             break;
         case SPF_DATENTYP_ART_BOOL:
-            bis_json_schreiber_cstr(buf, "bool");
+            bis_json_schreiber_cstr(buf, "Bool");
             break;
         case SPF_DATENTYP_ART_EINHEIT:
-            bis_json_schreiber_cstr(buf, "einheit");
+            bis_json_schreiber_cstr(buf, "Einheit");
             break;
         case SPF_DATENTYP_ART_ZEIGER:
             bis_json_schreiber_cstr(buf, dt->zeiger.ist_mehrfach ? "[*]" : "*");

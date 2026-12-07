@@ -223,10 +223,10 @@ opt_prüfer_mem2reg_schleifen_und_adressen_prüfen(SPF_schöpfer_t* basis_schöp
     SPF_schöpfer_t schöpfer = spf_schöpfer(&sp, &sp, bis_bs());
 
     const char* quelltext =
-        "SchleifeSkalar || (n | g32) -> g32\n"
+        "SchleifeSkalar || (n | G32) -> G32\n"
         "{\n"
-        "    summe | g32 = 0.\n"
-        "    i | g32 = 1.\n"
+        "    summe | G32 = 0.\n"
+        "    i | G32 = 1.\n"
         "    solange i <= n\n"
         "    {\n"
         "        wenn i % 2 == 0 { summe += i * 2. } sonst { summe += i. }\n"
@@ -234,15 +234,15 @@ opt_prüfer_mem2reg_schleifen_und_adressen_prüfen(SPF_schöpfer_t* basis_schöp
         "    }\n"
         "    ergo summe.\n"
         "}\n"
-        "MitAdresse || () -> g32\n"
+        "MitAdresse || () -> G32\n"
         "{\n"
-        "    a | g32 = 10.\n"
-        "    p | *g32 = &a.\n"
+        "    a | G32 = 10.\n"
+        "    p | *G32 = &a.\n"
         "    *p = 32.\n"
-        "    b | g32 = 10.\n"
+        "    b | G32 = 10.\n"
         "    ergo a + b.\n"
         "}\n"
-        "Ausführen || () -> g32\n"
+        "Ausführen || () -> G32\n"
         "{\n"
         "    ergo SchleifeSkalar(10) + MitAdresse().\n"
         "}\n";
@@ -293,9 +293,9 @@ opt_prüfer_konstanten_falten_und_sicherheit_prüfen(SPF_schöpfer_t* basis_sch�
 
     // 1. Reines Constant Folding + Branch Folding
     const char* q_fold =
-        "Ausführen || () -> g32\n"
+        "Ausführen || () -> G32\n"
         "{\n"
-        "    a | g32 = (2 + 3 * 4) * 3.\n"
+        "    a | G32 = (2 + 3 * 4) * 3.\n"
         "    wenn a == 42\n"
         "    {\n"
         "        ergo a + 0.\n"
@@ -321,18 +321,18 @@ opt_prüfer_konstanten_falten_und_sicherheit_prüfen(SPF_schöpfer_t* basis_sch�
 
     // 2. Sicherheits-Erhalt in ReleaseSicher: Ueberlauf darf NICHT weggefaltet werden!
     const char* q_ov =
-        "Ausführen || () -> g32\n"
+        "Ausführen || () -> G32\n"
         "{\n"
-        "    a | n8 = 250.\n"
-        "    c | n8 = 20.\n"
-        "    b | n8 = a + c.\n"
-        "    ergo g32(b).\n"
+        "    a | N8 = 250.\n"
+        "    c | N8 = 20.\n"
+        "    b | N8 = a + c.\n"
+        "    ergo G32(b).\n"
         "}\n";
     SPF_diagnostik_t* diag2 = NULL;
     SPF_ir_modul_t* m2 = qs_opt_quelle_zu_ir(&sp, &schöpfer, q_ov, SPF_SICHERHEIT_RELEASE_SICHER, &diag2);
     TEST_ANNAHME(spf_opt_modul_ausführen(&sp, &schöpfer, m2, SPF_OPT_STUFE_O2, diag2, NULL), "O2 auf ReleaseSicher fehlgeschlagen");
     SPF_backend_ergebnis_t erg2 = qs_opt_vm_ausführen(&sp, m2, diag2);
-    TEST_ANNAHME(!erg2.erfolgreich, "In ReleaseSicher muss n8-Ueberlauf auch unter -O2 weiterhin paniken");
+    TEST_ANNAHME(!erg2.erfolgreich, "In ReleaseSicher muss N8-Ueberlauf auch unter -O2 weiterhin paniken");
 
     // 3. In ReleaseSchnell darf derselbe Ausdruck gefaltet werden
     SPF_diagnostik_t* diag3 = NULL;
@@ -355,10 +355,10 @@ opt_prüfer_cfg_und_dce_prüfen(SPF_schöpfer_t* basis_schöpfer, Opt_Prüfer* p
     SPF_schöpfer_t schöpfer = spf_schöpfer(&sp, &sp, bis_bs());
 
     const char* quelltext =
-        "Ausführen || () -> g32\n"
+        "Ausführen || () -> G32\n"
         "{\n"
-        "    tot1 | g32 = 100 * 200 + 300.\n"
-        "    tot2 | g32 = tot1 * 7.\n"
+        "    tot1 | G32 = 100 * 200 + 300.\n"
+        "    tot2 | G32 = tot1 * 7.\n"
         "    wenn unwahr\n"
         "    {\n"
         "        ergo tot2.\n"
@@ -394,21 +394,21 @@ opt_prüfer_inlining_o2_os_und_mehrfach_prüfen(SPF_schöpfer_t* basis_schöpfer
     SPF_schöpfer_t schöpfer = spf_schöpfer(&sp, &sp, bis_bs());
 
     const char* quelltext =
-        "Addiere || (a | g32; b | g32) -> g32 { ergo a + b. }\n"
-        "TeileUndRest || (a | g32; b | g32) -> (q | g32; r | g32)\n"
+        "Addiere || (a | G32; b | G32) -> G32 { ergo a + b. }\n"
+        "TeileUndRest || (a | G32; b | G32) -> (q | G32; r | G32)\n"
         "{\n"
         "    ergo a : b; a % b.\n"
         "}\n"
-        "Fak || (n | g32) -> g32\n"
+        "Fak || (n | G32) -> G32\n"
         "{\n"
         "    wenn n <= 1 { ergo 1. }\n"
         "    ergo n * Fak(n - 1).\n"
         "}\n"
-        "Ausführen || () -> g32\n"
+        "Ausführen || () -> G32\n"
         "{\n"
-        "    s | g32 = Addiere(10; 20).\n"
+        "    s | G32 = Addiere(10; 20).\n"
         "    q; r |= TeileUndRest(25; 4).\n"
-        "    f | g32 = Fak(3).\n"
+        "    f | G32 = Fak(3).\n"
         "    ergo s + q + r + f.\n"
         "}\n";
 
@@ -444,9 +444,9 @@ opt_prüfer_e2e_parität_o0_bis_os_prüfen(SPF_schöpfer_t* basis_schöpfer, Opt
     (void)prüfer;
 
     const char* quelltext =
-        "Form || variante(n8) { Leer = 0. Wert | g32. Paar | (g32; g32). }\n"
-        "Skaliere || (v | g32; f | g32) -> g32 { ergo v * f. }\n"
-        "Auswerten || (f | Form) -> g32\n"
+        "Form || variante(N8) { Leer = 0. Wert | G32. Paar | (G32; G32). }\n"
+        "Skaliere || (v | G32; f | G32) -> G32 { ergo v * f. }\n"
+        "Auswerten || (f | Form) -> G32\n"
         "{\n"
         "    ergo weiche f\n"
         "    {\n"
@@ -455,9 +455,9 @@ opt_prüfer_e2e_parität_o0_bis_os_prüfen(SPF_schöpfer_t* basis_schöpfer, Opt
         "        /Paar(a; b) => Skaliere(a + b; 2).\n"
         "    }.\n"
         "}\n"
-        "Ausführen || () -> g32\n"
+        "Ausführen || () -> G32\n"
         "{\n"
-        "    summe | g32 = 0.\n"
+        "    summe | G32 = 0.\n"
         "    für i | 1..=5\n"
         "    {\n"
         "        wenn i % 2 == 0\n"
