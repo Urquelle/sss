@@ -62,7 +62,7 @@ steps:
         exit 1
       fi
 
-      OID="$(git rev-parse HEAD)"
+      OID="$(git rev-parse --verify HEAD^{commit})"
       XRPC_KNOT="https://${TANGLED_REPO_KNOT}/xrpc"
 
       # PDS-Endpunkt des Accounts ermitteln (optional per RELEASE_PDS überschreibbar)
@@ -92,16 +92,17 @@ steps:
       echo "Verwende PDS: ${PDS_URL} (Knot: ${TANGLED_REPO_KNOT}, Repo-DID: ${TANGLED_REPO_REPO_DID})"
 
       # Sitzung am PDS eröffnen (App-Passwort)
-      ACCESS_JWT="$(jq -n \
+      SESSION_JSON="$(jq -n \
         --arg id "$RELEASE_HANDLE" \
         --arg pw "$RELEASE_APP_PASSWORD" \
         '{identifier: $id, password: $pw}' \
         | curl -fsS -X POST "${PDS_URL}/xrpc/com.atproto.server.createSession" \
           -H "Content-Type: application/json" \
-          --data-binary @- \
-        | jq -r '.accessJwt')"
+          --data-binary @-)"
+      ACCESS_JWT="$(echo "$SESSION_JSON" | jq -r '.accessJwt // empty')"
+      SESSION_DID="$(echo "$SESSION_JSON" | jq -r '.did // empty')"
 
-      if [ -z "$ACCESS_JWT" ] || [ "$ACCESS_JWT" = "null" ]; then
+      if [ -z "$ACCESS_JWT" ] || [ -z "$SESSION_DID" ]; then
         echo "Fehler: Anmeldung am PDS fehlgeschlagen (RELEASE_HANDLE / RELEASE_APP_PASSWORD prüfen)." >&2
         exit 1
       fi
@@ -123,7 +124,7 @@ steps:
       upload_artifact() {
         local file="$1"
         local mime="$2"
-        local name
+        local name now blob record_json rec_uri rec_cid rec_change
         name="$(basename "$file")"
 
         if echo "$EXISTING_JSON" | jq -e --arg oid "$OID" --arg name "$name" \
@@ -133,18 +134,18 @@ steps:
         fi
 
         echo "Lade Artefakt hoch: ${name} (${mime})..."
-        local blob
         blob="$(curl -fsS -X POST "${XRPC_KNOT}/com.atproto.repo.uploadBlob" \
           -H "Authorization: Bearer $(service_token com.atproto.repo.uploadBlob)" \
           -H "Content-Type: ${mime}" \
           --data-binary "@${file}" \
           | jq -c '.blob')"
 
-        jq -n \
+        now="$(date -u +%Y-%m-%dT%H:%M:%SZ)"
+        record_json="$(jq -n \
           --arg repo "$TANGLED_REPO_REPO_DID" \
           --arg oid "$OID" \
           --arg name "$name" \
-          --arg now "$(date -u +%Y-%m-%dT%H:%M:%SZ)" \
+          --arg now "$now" \
           --argjson blob "$blob" \
           '{
             repo: $repo,
@@ -157,12 +158,45 @@ steps:
               artifact: $blob
             }
           }' \
-        | curl -fsS -X POST "${XRPC_KNOT}/xrpc/com.atproto.repo.createRecord" \
+        | curl -fsS -X POST "${XRPC_KNOT}/com.atproto.repo.createRecord" \
           -H "Authorization: Bearer $(service_token com.atproto.repo.createRecord)" \
           -H "Content-Type: application/json" \
-          --data-binary @- >/dev/null
+          --data-binary @-)"
 
-        echo "Artefakt erfolgreich angehängt: ${name}"
+        rec_uri="$(echo "$record_json" | jq -r '.uri // empty')"
+        rec_cid="$(echo "$record_json" | jq -r '.cid // empty')"
+        rec_change="$(echo "$record_json" | jq -r '.["x-tngl-change"] // empty')"
+
+        # Gegenseitige Attestation auf dem eigenen PDS anlegen (wie die Tangled-Weboberfläche)
+        if [ -n "$rec_uri" ] && [ -n "$rec_cid" ]; then
+          jq -n \
+            --arg repo "$SESSION_DID" \
+            --arg uri "$rec_uri" \
+            --arg cid "$rec_cid" \
+            --arg change "$rec_change" \
+            --arg now "$now" \
+            '{
+              repo: $repo,
+              collection: "org.tangled.graph.attestation",
+              record: (
+                {
+                  "$type": "org.tangled.graph.attestation",
+                  subject: {uri: $uri, cid: $cid},
+                  createdAt: $now
+                } + (if $change != "" then {change: $change} else {} end)
+              )
+            }' \
+          | curl -fsS -X POST "${PDS_URL}/xrpc/com.atproto.repo.createRecord" \
+            -H "Authorization: Bearer ${ACCESS_JWT}" \
+            -H "Content-Type: application/json" \
+            --data-binary @- >/dev/null || echo "Hinweis: Attestation auf PDS konnte nicht geschrieben werden." >&2
+
+          curl -fsS -G "https://api.tangled.org/xrpc/org.tangled.bobbin.awaitRecord" \
+            --data-urlencode "uri=${rec_uri}" \
+            --data-urlencode "cid=${rec_cid}" >/dev/null 2>&1 || true
+        fi
+
+        echo "Artefakt erfolgreich angehängt: ${name} (${rec_uri})"
       }
 
       for f in artifacts/*.tar.gz; do

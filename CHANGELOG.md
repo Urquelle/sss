@@ -6,6 +6,10 @@ Das Format orientiert sich an [Keep a Changelog](https://keepachangelog.com/de/1
 
 ## [Unreleased]
 
+### Behoben
+- **Tangled-Spindle-Release-Workflow (`.tangled/workflows/release.yml`):** Doppeltes `/xrpc/xrpc/` beim `com.atproto.repo.createRecord`-Aufruf am Knot behoben (verursachte HTTP 404 / `curl` Exit-Code 22 beim Anhängen von Tag-Artefakten) sowie gegenseitige `org.tangled.graph.attestation` auf dem PDS und `org.tangled.bobbin.awaitRecord`-Indexierungsabfrage ergänzt.
+- **Tangled-Spindle-Badge (`README.md`):** Veralteten Link `@urquelle.tngl.sh` auf die kanonische URL `https://tangled.org/urquelle.pds.sera-tek.com/sss/pipelines` aktualisiert.
+
 ## [0.3.0] - 2026-12-07
 
 ### Hinzugefügt
