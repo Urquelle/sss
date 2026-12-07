@@ -6,6 +6,11 @@ Das Format orientiert sich an [Keep a Changelog](https://keepachangelog.com/de/1
 
 ## [Unreleased]
 
+## [0.4.0] - 2026-12-07
+
+### Geändert
+- **Inkompatibel: Eingebaute Datentypen werden großgeschrieben (`sss-czp`):** `n8`–`n128` → `N8`–`N128`, `g8`–`g128` → `G8`–`G128`, `d32`/`d64` → `D32`/`D64`, `text` → `Text`, `bool` → `Bool`, `einheit` → `Einheit`. Die alten Namen sind ersatzlos entfernt und werden als unbekannter Datentyp gemeldet; bestehende Programme müssen angepasst werden. Standardbibliothek, Beispiele, Fehlermeldungen, LSP-Typanzeige, IR-Ausgabe, VS-Code-Grammatik und Dokumentation verwenden die neuen Namen. Neues Beispiel `d/beispiel_systemdatentypen.sss`; mit `sss --syntax vim` erzeugte Syntaxdateien müssen neu erzeugt werden.
+
 ## [0.3.1] - 2026-12-07
 
 ### Hinzugefügt
@@ -94,7 +99,8 @@ Das Format orientiert sich an [Keep a Changelog](https://keepachangelog.com/de/1
   - Typisierte SSA-IR mit Verifier, Erstellungszeit-Ausführung (`#!`) mit Fuel-Limit, Register-Bytecode-VM und interaktives REPL (`--repl`).
   - 193 automatisierte Prüfungen in `t/qs.c` (grün unter Standard-Build und ASan/UBSan).
 
-[Unreleased]: https://github.com/Urquelle/sss/compare/v0.3.1...HEAD
+[Unreleased]: https://github.com/Urquelle/sss/compare/v0.4.0...HEAD
+[0.4.0]: https://github.com/Urquelle/sss/compare/v0.3.1...v0.4.0
 [0.3.1]: https://github.com/Urquelle/sss/compare/v0.3.0...v0.3.1
 [0.3.0]: https://github.com/Urquelle/sss/compare/v0.2.0...v0.3.0
 [0.2.0]: https://github.com/Urquelle/sss/compare/v0.1.0...v0.2.0
