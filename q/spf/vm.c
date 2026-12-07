@@ -1,4 +1,5 @@
 #include "spf/vm.h"
+#include "rt/sss_128.h"
 
 #include <stdio.h>
 #include <string.h>
@@ -14,6 +15,7 @@ union SPF_vm_wert_t
     g64 g;
     n64 n;
     d64 d;
+    sss_u128 q; // 128-Bit-Ganzzahlen; q.lo deckt sich mit g und n
 };
 
 typedef struct SPF_vm_rahmen_t SPF_vm_rahmen_t;
@@ -133,6 +135,58 @@ vm_ganzzahl_rechnen(
     }
 }
 
+// Rechenbefehle auf 128-Bit-Ganzzahlen; false: der Befehl ist breitenunabhängig
+static w32
+vm_128_ausführen(
+    SPF_ir_op_e op,
+    SPF_ir_typ_e typ,
+    SPF_vm_wert_t* regs,
+    g32 ziel,
+    g32 a,
+    g32 b,
+    w32 prüfe_überlauf,
+    const char** fehler)
+{
+    w32 vorzeichen = typ == SPF_IR_TYP_G128;
+    int rechnen = -1;
+    w32 prüfen = false;
+
+    switch (op)
+    {
+        case SPF_IR_OP_ADD:              rechnen = SSS_128_ADD; prüfen = prüfe_überlauf; break;
+        case SPF_IR_OP_SUB:              rechnen = SSS_128_SUB; prüfen = prüfe_überlauf; break;
+        case SPF_IR_OP_MUL:              rechnen = SSS_128_MUL; prüfen = prüfe_überlauf; break;
+        case SPF_IR_OP_ADD_UMBRUCH:      rechnen = SSS_128_ADD; break;
+        case SPF_IR_OP_SUB_UMBRUCH:      rechnen = SSS_128_SUB; break;
+        case SPF_IR_OP_MUL_UMBRUCH:      rechnen = SSS_128_MUL; break;
+        case SPF_IR_OP_DIV:              rechnen = SSS_128_DIV; break;
+        case SPF_IR_OP_MOD:              rechnen = SSS_128_MOD; break;
+        case SPF_IR_OP_SCHIEBEN_LINKS:   rechnen = SSS_128_SCHIEBEN_LINKS; break;
+        case SPF_IR_OP_SCHIEBEN_RECHTS:  rechnen = SSS_128_SCHIEBEN_RECHTS; break;
+        case SPF_IR_OP_NEG:              regs[ziel].q = sss_128_neg(regs[a].q); return true;
+        case SPF_IR_OP_BIT_NICHT:        regs[ziel].q = sss_128_neu(~regs[a].q.lo, ~regs[a].q.hi); return true;
+        case SPF_IR_OP_BIT_UND:          regs[ziel].q = sss_128_neu(regs[a].q.lo & regs[b].q.lo, regs[a].q.hi & regs[b].q.hi); return true;
+        case SPF_IR_OP_BIT_ODER:         regs[ziel].q = sss_128_neu(regs[a].q.lo | regs[b].q.lo, regs[a].q.hi | regs[b].q.hi); return true;
+        case SPF_IR_OP_BIT_XOR:          regs[ziel].q = sss_128_neu(regs[a].q.lo ^ regs[b].q.lo, regs[a].q.hi ^ regs[b].q.hi); return true;
+        case SPF_IR_OP_GLEICH:           regs[ziel].g = sss_128_gleich(regs[a].q, regs[b].q); return true;
+        case SPF_IR_OP_UNGLEICH:         regs[ziel].g = !sss_128_gleich(regs[a].q, regs[b].q); return true;
+        case SPF_IR_OP_KLEINER:          regs[ziel].g = sss_128_vergleich(regs[a].q, regs[b].q, vorzeichen) < 0; return true;
+        case SPF_IR_OP_KLEINER_GLEICH:   regs[ziel].g = sss_128_vergleich(regs[a].q, regs[b].q, vorzeichen) <= 0; return true;
+        case SPF_IR_OP_GRÖSSER:          regs[ziel].g = sss_128_vergleich(regs[a].q, regs[b].q, vorzeichen) > 0; return true;
+        case SPF_IR_OP_GRÖSSER_GLEICH:   regs[ziel].g = sss_128_vergleich(regs[a].q, regs[b].q, vorzeichen) >= 0; return true;
+        default:                         return false;
+    }
+
+    sss_u128 erg = { 0, 0 };
+    switch (sss_128_rechnen(rechnen, &erg, regs[a].q, regs[b].q, vorzeichen, prüfen))
+    {
+        case SSS_128_ÜBERLAUF:      *fehler = "VM: Ganzzahl-Überlauf"; return true;
+        case SSS_128_DIVISION_NULL: *fehler = "VM: Division durch Null"; return true;
+        case SSS_128_MODULO_NULL:   *fehler = "VM: Modulo durch Null"; return true;
+        default:                    regs[ziel].q = erg; return true;
+    }
+}
+
 static n64
 vm_ausrichten(n64 wert, n64 ausrichtung)
 {
@@ -226,9 +280,13 @@ vm_speicher_lesen(const n8* mem, n64 mem_größe, n64 adr, SPF_ir_typ_e typ, SPF
         return false;
     }
 
-    erg->n = 0;
+    erg->q = sss_128_neu(0, 0);
     switch (typ)
     {
+        case SPF_IR_TYP_G128:
+        case SPF_IR_TYP_N128:
+            memcpy(&erg->q, mem + adr, 16);
+            break;
         case SPF_IR_TYP_BOOL:
             erg->g = mem[adr] != 0 ? 1 : 0;
             break;
@@ -300,6 +358,10 @@ vm_speicher_schreiben(n8* mem, n64 mem_größe, n64 adr, SPF_ir_typ_e typ, SPF_v
 
     switch (typ)
     {
+        case SPF_IR_TYP_G128:
+        case SPF_IR_TYP_N128:
+            memcpy(mem + adr, &wert.q, 16);
+            break;
         case SPF_IR_TYP_BOOL:
             mem[adr] = wert.g != 0 ? 1 : 0;
             break;
@@ -356,7 +418,41 @@ vm_speicher_schreiben(n8* mem, n64 mem_größe, n64 adr, SPF_ir_typ_e typ, SPF_v
 static SPF_vm_wert_t
 vm_wert_wandeln(SPF_vm_wert_t wert, SPF_ir_typ_e von, SPF_ir_typ_e nach)
 {
-    SPF_vm_wert_t erg = { .n = 0 };
+    SPF_vm_wert_t erg = { .q = { 0, 0 } };
+
+    if (spf_ir_typ_ist_128(nach))
+    {
+        if (spf_ir_typ_ist_128(von))
+        {
+            erg.q = wert.q;
+        }
+        else if (spf_ir_typ_ist_dezimal(von))
+        {
+            erg.q = sss_128_von_double(wert.d, nach == SPF_IR_TYP_G128);
+        }
+        else
+        {
+            w32 negativ = !spf_ir_typ_ist_vorzeichenlos(von) && von != SPF_IR_TYP_BOOL && wert.g < 0;
+            erg.q = sss_128_neu(wert.n, negativ ? ~0ULL : 0);
+        }
+        return erg;
+    }
+    if (spf_ir_typ_ist_128(von))
+    {
+        if (spf_ir_typ_ist_dezimal(nach))
+        {
+            d64 d = sss_128_nach_double(wert.q, von == SPF_IR_TYP_G128);
+            erg.d = (nach == SPF_IR_TYP_D32) ? (d64)(d32)d : d;
+            return erg;
+        }
+        if (nach == SPF_IR_TYP_BOOL)
+        {
+            erg.g = sss_128_null(wert.q) ? 0 : 1;
+            return erg;
+        }
+        // Schmaleres Ziel: die untere Hälfte, wie aus einem 64-Bit-Wert
+        von = SPF_IR_TYP_N64;
+    }
 
     if (spf_ir_typ_ist_dezimal(nach))
     {
@@ -673,6 +769,7 @@ spf_vm_übersetzen(BIS_speicher_t* speicher, SPF_ir_modul_t* modul, SPF_diagnost
                     .a = ia->op1,
                     .b = ia->op2,
                     .imm_ganz = ia->ganz_wert,
+                    .imm_hoch = ia->ganz_hoch,
                     .imm_dezimal = ia->dezimal_wert,
                     .arg_start = vm_r->arg_pool_start + ia->arg_start,
                     .arg_anzahl = ia->arg_anzahl,
@@ -797,10 +894,30 @@ vm_routine_ausführen_intern(
 
         SPF_vm_wert_t* regs = reg_stapel + rahmen->reg_basis;
 
+        // 128-Bit-Rechnen (Vergleiche tragen den Operandentyp in imm_ganz)
+        w32 ist_vergleich = bef->op >= SPF_IR_OP_GLEICH && bef->op <= SPF_IR_OP_GRÖSSER_GLEICH;
+        SPF_ir_typ_e typ_128 = ist_vergleich ? (SPF_ir_typ_e)bef->imm_ganz : bef->typ;
+        if (spf_ir_typ_ist_128(typ_128))
+        {
+            const char* fehler = NULL;
+            w32 behandelt = vm_128_ausführen(bef->op, typ_128, regs, bef->ziel, bef->a, bef->b, überlauf_prüfung, &fehler);
+            if (fehler != NULL)
+            {
+                erg.erfolgreich = false;
+                erg.schritte_ausgeführt = *schritte_zgr;
+                erg.fehler_text = bis_text((char*)fehler);
+                return erg;
+            }
+            if (behandelt)
+            {
+                continue;
+            }
+        }
+
         switch (bef->op)
         {
             case SPF_IR_OP_KONST_GANZ:
-                regs[bef->ziel].g = bef->imm_ganz;
+                regs[bef->ziel].q = sss_128_neu((n64)bef->imm_ganz, (n64)bef->imm_hoch);
                 break;
 
             case SPF_IR_OP_KONST_DEZIMAL:
@@ -1220,6 +1337,12 @@ vm_routine_ausführen_intern(
                 {
                     int n = snprintf(puffer, sizeof(puffer), "%g\n", regs[bef->a].d);
                     if (n > 0) vm_ausgabe_schreiben(speicher, opt, puffer, (size_t)n);
+                }
+                else if (spf_ir_typ_ist_128(bef->typ))
+                {
+                    sss_128_text(puffer, regs[bef->a].q, bef->typ == SPF_IR_TYP_G128);
+                    vm_ausgabe_schreiben(speicher, opt, puffer, strlen(puffer));
+                    vm_ausgabe_schreiben(speicher, opt, "\n", 1);
                 }
                 else if (spf_ir_typ_ist_vorzeichenlos(bef->typ))
                 {

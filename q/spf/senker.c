@@ -92,6 +92,7 @@ senker_konst_ganz(SPF_senker_t* s, SPF_ir_typ_e typ, g64 wert)
         .op1 = SPF_IR_WERT_UNGÜLTIG,
         .op2 = SPF_IR_WERT_UNGÜLTIG,
         .ganz_wert = wert,
+        .ganz_hoch = spf_ir_typ_ist_128(typ) && wert < 0 ? -1 : 0,
     };
     return senker_emit(s, a, true);
 }
@@ -1615,6 +1616,18 @@ senker_ausdruck_senken(SPF_senker_t* s, SYN_knoten_t* knoten)
             if (!spf_ir_typ_ist_ganzzahl(t))
             {
                 t = SPF_IR_TYP_G32;
+            }
+            if (spf_ir_typ_ist_128(t))
+            {
+                // Literale sind vorzeichenlose Beträge: die obere Hälfte ist immer 0
+                SPF_ir_anweisung_t a = {
+                    .op = SPF_IR_OP_KONST_GANZ,
+                    .typ = t,
+                    .op1 = SPF_IR_WERT_UNGÜLTIG,
+                    .op2 = SPF_IR_WERT_UNGÜLTIG,
+                    .ganz_wert = knoten->ausdruck->ganzzahl.wert,
+                };
+                return senker_emit(s, a, true);
             }
             return senker_konst_ganz(s, t, knoten->ausdruck->ganzzahl.wert);
         }

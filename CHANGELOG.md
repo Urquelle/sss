@@ -7,6 +7,8 @@ Das Format orientiert sich an [Keep a Changelog](https://keepachangelog.com/de/1
 ## [Unreleased]
 
 ### Behoben
+- **`N128`/`G128` (`sss-0sb`):** Beide rechneten stillschweigend nur mit 64 Bit. Sie haben jetzt eigene IR-Typen, 128 Bit breite VM-Register und im x64-Backend Registerpaare (`+ -` und Vergleiche direkt, `* : %` über die Laufzeit), mit Überlaufprüfung. Sie sind formatierbar. Der Optimierer faltet sie noch nicht; Literale bleiben auf 64 Bit begrenzt.
+- Beispiel `d/beispiel_ganzzahlen_128.sss`, neue Prüfgruppe (223/223 unter Standard & ASan/UBSan).
 - **Zahlliterale (`sss-f1w`):** Ganzzahlliterale wurden auf 32 Bit, Dezimalliterale auf `D32` gekürzt. Jetzt gelten 64 Bit und korrekt gerundete `D64`. Werte, die nicht in den Zieltyp passen, sind ein Fehler (auch `N8 = 300`). Ohne Typangabe bekommt ein zu großes Literal `G64` bzw. `N64`.
 - Beispiel `d/beispiel_zahlliterale.sss`, neue Prüfgruppe (222/222 unter Standard & ASan/UBSan).
 

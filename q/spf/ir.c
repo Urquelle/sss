@@ -75,7 +75,8 @@ spf_ir_typ_von_datentyp(SEM_datentyp_t* dt)
             if (dt->größe <= 1) return vorzeichenlos ? SPF_IR_TYP_N8 : SPF_IR_TYP_G8;
             if (dt->größe <= 2) return vorzeichenlos ? SPF_IR_TYP_N16 : SPF_IR_TYP_G16;
             if (dt->größe <= 4) return vorzeichenlos ? SPF_IR_TYP_N32 : SPF_IR_TYP_G32;
-            return vorzeichenlos ? SPF_IR_TYP_N64 : SPF_IR_TYP_G64;
+            if (dt->größe <= 8) return vorzeichenlos ? SPF_IR_TYP_N64 : SPF_IR_TYP_G64;
+            return vorzeichenlos ? SPF_IR_TYP_N128 : SPF_IR_TYP_G128;
         }
 
         case SPF_DATENTYP_ART_DEZIMAL_ZAHL:
@@ -123,20 +124,28 @@ spf_ir_typ_byte_größe(SPF_ir_typ_e typ)
         case SPF_IR_TYP_D64:
         case SPF_IR_TYP_ZEIGER:
         case SPF_IR_TYP_TEXT:    return 8;
+        case SPF_IR_TYP_G128:
+        case SPF_IR_TYP_N128:    return 16;
         default:                 return 8;
     }
 }
 
 w32
+spf_ir_typ_ist_128(SPF_ir_typ_e typ)
+{
+    return typ == SPF_IR_TYP_G128 || typ == SPF_IR_TYP_N128;
+}
+
+w32
 spf_ir_typ_ist_ganzzahl(SPF_ir_typ_e typ)
 {
-    return typ >= SPF_IR_TYP_G8 && typ <= SPF_IR_TYP_N64;
+    return (typ >= SPF_IR_TYP_G8 && typ <= SPF_IR_TYP_N64) || spf_ir_typ_ist_128(typ);
 }
 
 w32
 spf_ir_typ_ist_vorzeichenlos(SPF_ir_typ_e typ)
 {
-    return typ >= SPF_IR_TYP_N8 && typ <= SPF_IR_TYP_N64;
+    return (typ >= SPF_IR_TYP_N8 && typ <= SPF_IR_TYP_N64) || typ == SPF_IR_TYP_N128;
 }
 
 w32
@@ -173,6 +182,8 @@ spf_ir_typ_name(SPF_ir_typ_e typ)
         case SPF_IR_TYP_D64:     return "D64";
         case SPF_IR_TYP_ZEIGER:  return "zgr";
         case SPF_IR_TYP_TEXT:    return "Text";
+        case SPF_IR_TYP_G128:    return "g128";
+        case SPF_IR_TYP_N128:    return "n128";
         default:                 return "?";
     }
 }

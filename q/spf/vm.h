@@ -22,6 +22,7 @@ struct SPF_vm_befehl_t
     g32 a;
     g32 b;
     g64 imm_ganz;
+    g64 imm_hoch;
     d64 imm_dezimal;
     g32 arg_start;
     g32 arg_anzahl;

@@ -169,6 +169,8 @@ void spf_x64_not_r64(SPF_x64_kodierer_t* kod, SPF_x64_reg_e dst);
 void spf_x64_and_rr(SPF_x64_kodierer_t* kod, SPF_x64_reg_e dst, SPF_x64_reg_e src);
 void spf_x64_and_ri32(SPF_x64_kodierer_t* kod, SPF_x64_reg_e dst, g32 imm);
 void spf_x64_or_rr(SPF_x64_kodierer_t* kod, SPF_x64_reg_e dst, SPF_x64_reg_e src);
+void spf_x64_adc_rr(SPF_x64_kodierer_t* kod, SPF_x64_reg_e dst, SPF_x64_reg_e src); // mit Übertrag
+void spf_x64_sbb_rr(SPF_x64_kodierer_t* kod, SPF_x64_reg_e dst, SPF_x64_reg_e src); // mit Borgen
 void spf_x64_xor_rr(SPF_x64_kodierer_t* kod, SPF_x64_reg_e dst, SPF_x64_reg_e src);
 void spf_x64_xor_r32_r32(SPF_x64_kodierer_t* kod, SPF_x64_reg_e dst, SPF_x64_reg_e src);
 void spf_x64_shl_r64_cl(SPF_x64_kodierer_t* kod, SPF_x64_reg_e dst);

@@ -173,6 +173,7 @@ ir_vm_prüfer_alle_prüfungen_ausführen(SPF_schöpfer_t* schöpfer, IR_VM_Prüf
     ir_vm_prüfer_ausführen(schöpfer, prüfer, bis_text("E2E Variable Argumentzahl: ..T, ..folge & *dyn Verpackung"), ir_vm_prüfer_variadisch_prüfen, ausgabe);
     ir_vm_prüfer_ausführen(schöpfer, prüfer, bis_text("E2E Textformatierung: Platzhalter, Verträge, Lokalisierung & Prüfung"), ir_vm_prüfer_formatierung_prüfen, ausgabe);
     ir_vm_prüfer_ausführen(schöpfer, prüfer, bis_text("E2E Zahlliterale: 64 Bit, D64 & Bereichsprüfung"), ir_vm_prüfer_zahlliterale_prüfen, ausgabe);
+    ir_vm_prüfer_ausführen(schöpfer, prüfer, bis_text("E2E N128/G128: Rechnen, Aufrufe, Überlauf & Formatierung"), ir_vm_prüfer_128_bit_prüfen, ausgabe);
 }
 
 Prüfung_Ergebnis
@@ -1574,7 +1575,6 @@ ir_vm_prüfer_formatierung_prüfen(SPF_schöpfer_t* schöpfer, IR_VM_Prüfer* pr
         "#lade \"std/ea.sss\"\nAusführen || () { AusgabeZeile(»{:.2}«; 1). }\n",
         "#lade \"std/ea.sss\"\nAusführen || () { AusgabeZeile(»{:+}«; wahr). }\n",
         "#lade \"std/ea.sss\"\nAusführen || () { f | [1]*dyn Formatierbar. AusgabeZeile(»{}«; ..f). }\n",
-        "#lade \"std/ea.sss\"\nAusführen || () { n | N128 = 1. AusgabeZeile(»{}«; n). }\n",
     };
     for (g32 i = 0; i < (g32)(sizeof(fehlerfälle) / sizeof(fehlerfälle[0])); ++i)
     {
@@ -1623,6 +1623,64 @@ ir_vm_prüfer_zahlliterale_prüfen(SPF_schöpfer_t* schöpfer, IR_VM_Prüfer* pr
     {
         QS_e2e_ergebnis_t f = qs_e2e_ausführen(schöpfer, "zahl_fehler.sss", fehlerfälle[i], 0);
         TEST_ANNAHME_GL_G32(0, f.kompilierung_ok, fehlerfälle[i]);
+    }
+
+    return prüfung_ergebnis_erfolg();
+}
+
+Prüfung_Ergebnis
+ir_vm_prüfer_128_bit_prüfen(SPF_schöpfer_t* schöpfer, IR_VM_Prüfer* prüfer)
+{
+    (void)prüfer;
+    const char* programm =
+        "#lade \"std/ea.sss\"\n"
+        "Misch || (a | N64; b | N128; c | N64; d | G128) -> (summe | G128; produkt | N128)\n"
+        "{\n"
+        "    ergo d + G128(b) + G128(a) + G128(c); b : 2 * 2.\n"
+        "}\n"
+        "Ausführen || () -> G32\n"
+        "{\n"
+        "    eins | N128 = 1.\n"
+        "    x | N128 = eins.\n"
+        "    für i | 1..100 { x = x + x. }\n"
+        "    y | G128 = 0 - G128(x).\n"
+        "    annahme(x > 18446744073709551615 ∧ y < 0 ∧ y : 1024 < -1).\n"
+        "    s; p |= Misch(1; x; 2; y).\n"
+        "    annahme(s == 3 ∧ p == 0 + p).\n"
+        "    AusgabeZeile(»{} {}«; x; y).\n"
+        "    AusgabeZeile(»{} {:x}«; x : 3 * 3 + x % 3; x - 1).\n"
+        "    g | G128 = 1.\n"
+        "    für i | 1..126 { g = g * 2. }\n"
+        "    groß | G128 = g - 1 + g.\n"
+        "    AusgabeZeile(»{} {}«; groß; 0 - groß - 1).\n"
+        "    d | D64 = D64(x).\n"
+        "    annahme(N128(d) == x).\n"
+        "    ergo G32(x : 1000000000000000000 : 1000000000000).\n"
+        "}\n";
+    const SPF_sicherheits_modus_e modi[] = { SPF_SICHERHEIT_DEBUG, SPF_SICHERHEIT_RELEASE_SCHNELL };
+    for (g32 m = 0; m < 2; ++m)
+    {
+        QS_e2e_ergebnis_t e = qs_e2e_ausführen_mit_modus(schöpfer, "ganz128.sss", programm, 0, modi[m]);
+        TEST_ANNAHME_GL_G32(1, e.kompilierung_ok, "128 Bit: Kompilierung fehlgeschlagen");
+        TEST_ANNAHME_GL_G32(1, e.vm_ergebnis.erfolgreich, "128 Bit: Ausführung fehlgeschlagen");
+        TEST_ANNAHME_GL_G32(1, (g32)e.vm_ergebnis.rückgabe_ganz, "128 Bit: 2^100 : 10^30 muss 1 sein");
+        TEST_ANNAHME_TXTGL(
+        "1267650600228229401496703205376 -1267650600228229401496703205376\n"
+        "1267650600228229401496703205376 fffffffffffffffffffffffff\n"
+        "170141183460469231731687303715884105727 -170141183460469231731687303715884105728\n",
+            e.ausgabe_text.daten, "128 Bit: unerwartete Ausgabe");
+    }
+
+    const char* fallen[] = {
+        "Ausführen || () { a | N128 = 0. a = a - 1. }\n",
+        "Ausführen || () { a | G128 = 1. für i | 1..130 { a = a * 2. } }\n",
+        "Ausführen || () { a | N128 = 1. b | N128 = 0. c |= a : b. }\n",
+    };
+    for (g32 i = 0; i < (g32)(sizeof(fallen) / sizeof(fallen[0])); ++i)
+    {
+        QS_e2e_ergebnis_t f = qs_e2e_ausführen(schöpfer, "ganz128_falle.sss", fallen[i], 0);
+        TEST_ANNAHME_GL_G32(1, f.kompilierung_ok, fallen[i]);
+        TEST_ANNAHME_GL_G32(0, f.vm_ergebnis.erfolgreich, fallen[i]);
     }
 
     return prüfung_ergebnis_erfolg();

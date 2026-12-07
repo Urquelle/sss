@@ -678,6 +678,22 @@ spf_x64_or_rr(SPF_x64_kodierer_t* kod, SPF_x64_reg_e dst, SPF_x64_reg_e src)
 }
 
 void
+spf_x64_adc_rr(SPF_x64_kodierer_t* kod, SPF_x64_reg_e dst, SPF_x64_reg_e src)
+{
+    x64_rex(kod, true, (g32)src, 0, (g32)dst, false);
+    x64_u8(kod, 0x11);
+    x64_modrm_rr(kod, (g32)src, (g32)dst);
+}
+
+void
+spf_x64_sbb_rr(SPF_x64_kodierer_t* kod, SPF_x64_reg_e dst, SPF_x64_reg_e src)
+{
+    x64_rex(kod, true, (g32)src, 0, (g32)dst, false);
+    x64_u8(kod, 0x19);
+    x64_modrm_rr(kod, (g32)src, (g32)dst);
+}
+
+void
 spf_x64_xor_rr(SPF_x64_kodierer_t* kod, SPF_x64_reg_e dst, SPF_x64_reg_e src)
 {
     x64_rex(kod, true, (g32)src, 0, (g32)dst, false);

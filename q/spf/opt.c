@@ -1203,6 +1203,12 @@ spf_opt_routine_konstanten_falten(
                     continue;
                 }
 
+                // Das Falten rechnet in 64 Bit: 128-Bit-Ergebnisse bleiben unbekannt
+                if (spf_ir_typ_ist_128(a->typ))
+                {
+                    continue;
+                }
+
                 if ((a->op == SPF_IR_OP_KONST_GANZ || a->op == SPF_IR_OP_KONST_DEZIMAL ||
                      a->op == SPF_IR_OP_KONST_BOOL || a->op == SPF_IR_OP_KONST_TEXT ||
                      a->op == SPF_IR_OP_KONST_NICHTS) &&

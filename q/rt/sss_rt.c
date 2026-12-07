@@ -1,5 +1,6 @@
 /* SSS C-Laufzeitbibliothek (sss_rt) für das native x86-64-Backend.
  * Selbstständig (nur ISO-C17-Standardbibliothek + Win32 UTF-8-Konsole). */
+#include "sss_128.h"
 #include <stdint.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -15,7 +16,7 @@ static uint8_t*           sss_rt_arena = NULL;
 static uint64_t           sss_rt_arena_kap = 0;
 static uint64_t           sss_rt_sp = 0;
 static void*              sss_rt_umgebung = NULL;
-static int64_t            sss_rt_ergebnisse[16];
+static int64_t            sss_rt_ergebnisse[32]; // 16..31: obere Hälften von 128-Bit-Werten
 static const char* const* sss_rt_texte_daten = NULL;
 static const int64_t*     sss_rt_texte_längen = NULL;
 static int64_t            sss_rt_texte_anzahl = 0;
@@ -144,7 +145,7 @@ sss_rt_umgebung_setzen(void* zgr)
 void
 sss_rt_ergebnis_setzen(int64_t idx, int64_t wert)
 {
-    if (idx >= 0 && idx < 16)
+    if (idx >= 0 && idx < 32)
     {
         sss_rt_ergebnisse[idx] = wert;
     }
@@ -153,7 +154,7 @@ sss_rt_ergebnis_setzen(int64_t idx, int64_t wert)
 int64_t
 sss_rt_ergebnis_laden(int64_t idx)
 {
-    if (idx >= 0 && idx < 16)
+    if (idx >= 0 && idx < 32)
     {
         return sss_rt_ergebnisse[idx];
     }
@@ -263,6 +264,35 @@ sss_rt_dezimal_bytes(uint8_t* p)
     n = (long long)strlen(b);
     memcpy(p + 24, &n, 8);
     memcpy(p + 32, b, (size_t)n);
+}
+
+void
+sss_rt_128_rechnen(int64_t art, sss_u128* ziel, const sss_u128* a, const sss_u128* b)
+{
+    int status = sss_128_rechnen((int)(art & 255), ziel, *a, *b, (int)((art >> 8) & 1), (int)((art >> 9) & 1));
+    if (status != SSS_128_OK) sss_rt_panik_grund(status);
+}
+
+double
+sss_rt_128_nach_d64(const sss_u128* a, int64_t vorzeichen)
+{
+    return sss_128_nach_double(*a, (int)vorzeichen);
+}
+
+void
+sss_rt_128_von_d64(int64_t bits, sss_u128* ziel, int64_t vorzeichen)
+{
+    double d;
+    memcpy(&d, &bits, 8);
+    *ziel = sss_128_von_double(d, (int)vorzeichen);
+}
+
+void
+sss_rt_ausgabe_128(const sss_u128* a, int64_t vorzeichen)
+{
+    char text[48];
+    sss_128_text(text, *a, (int)vorzeichen);
+    puts(text);
 }
 
 void

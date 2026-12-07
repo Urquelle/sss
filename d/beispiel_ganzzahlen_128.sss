@@ -1,0 +1,34 @@
+## Beispielprogramm: N128 und G128 (Rechnen und Formatieren in voller Breite)
+## Aufruf: e/sss d/beispiel_ganzzahlen_128.sss
+
+#lade "std/ea.sss"
+
+Fakultät || (n | N64) -> N128
+{
+    erg | N128 = 1.
+    für i | 1..n
+    {
+        erg = erg * N128(i).
+    }
+    ergo erg.
+}
+
+Ausführen || (parameter | []Text)
+{
+    AusgabeZeile(»34! = {}«; Fakultät(34)).
+
+    größte | G128 = 1.
+    für i | 1..126
+    {
+        größte = größte * 2.
+    }
+    größte = größte - 1 + größte.
+    AusgabeZeile(»G128 von {} bis {}«; 0 - größte - 1; größte).
+    AusgabeZeile(»{:x}«; größte).
+
+    punktiert | Lokalisierung = { /dezimalzeichen = »,«; /tausendertrennzeichen = ».« }.
+    schiebe_umgebung/lokalisierung = punktiert
+    {
+        AusgabeZeile(»{:>45}«; Fakultät(25)).
+    }
+}

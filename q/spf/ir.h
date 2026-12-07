@@ -39,6 +39,8 @@ typedef enum SPF_ir_typ_e
     SPF_IR_TYP_D64,
     SPF_IR_TYP_ZEIGER,
     SPF_IR_TYP_TEXT,
+    SPF_IR_TYP_G128,
+    SPF_IR_TYP_N128,
 } SPF_ir_typ_e;
 
 typedef enum SPF_ir_op_e
@@ -130,6 +132,7 @@ struct SPF_ir_anweisung_t
     g32 op2;             // Operanden-Wert-ID oder SPF_IR_WERT_UNGÜLTIG
 
     g64 ganz_wert;       // Konstante, Bytegröße, Versatz, Stride, Parameter-/Global-/Text-/Routine-Index
+    g64 ganz_hoch;       // obere 64 Bit einer 128-Bit-Ganzzahlkonstante
     d64 dezimal_wert;    // Gleitkommakonstante
 
     g32 block_dann;      // Sprungziel / Dann-Block
@@ -203,6 +206,7 @@ void spf_ir_modul_init(BIS_speicher_t* speicher, SPF_ir_modul_t* modul);
 
 SPF_ir_typ_e spf_ir_typ_von_datentyp(SEM_datentyp_t* dt);
 g64 spf_ir_typ_byte_größe(SPF_ir_typ_e typ);
+w32 spf_ir_typ_ist_128(SPF_ir_typ_e typ);
 w32 spf_ir_typ_ist_ganzzahl(SPF_ir_typ_e typ);
 w32 spf_ir_typ_ist_vorzeichenlos(SPF_ir_typ_e typ);
 w32 spf_ir_typ_ist_dezimal(SPF_ir_typ_e typ);

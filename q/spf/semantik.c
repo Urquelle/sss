@@ -3545,7 +3545,8 @@ sem_literal_bereich_prüfen(BIS_speicher_t* speicher, SEM_t* semantik, SYN_knote
 {
     SEM_datentyp_t* dt = knoten->datentyp;
     if (dt == NULL || dt->art != SPF_DATENTYP_ART_GANZE_ZAHL ||
-        (dt->merkmale & SPF_DATENTYP_MERKMAL_UNTYPISIERT) != 0 || dt->größe <= 0)
+        (dt->merkmale & SPF_DATENTYP_MERKMAL_UNTYPISIERT) != 0 || dt->größe <= 0 ||
+        dt->größe > 8) // jedes Literal (höchstens 64 Bit) passt in 128 Bit
     {
         return;
     }

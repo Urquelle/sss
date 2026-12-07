@@ -348,7 +348,7 @@ Ausführen || (parameter | []Text)
 - Eigene Typen: `impl Formatierbar für T`.
 - `umgebung/lokalisierung` bestimmt Dezimal- und Tausendertrennzeichen (Vorgabe: Komma, keine Trennung).
 - Die mitgelieferte Bibliothek wird relativ zur Quelldatei und sonst beim `sss`-Programm gesucht.
-- Noch nicht möglich: Texte erzeugen, zur Laufzeit zusammengesetzte Formattexte, `N128`/`G128`.
+- Noch nicht möglich: Texte erzeugen, zur Laufzeit zusammengesetzte Formattexte.
 
 #### Speicherwirt und gepufferte E/A
 
@@ -491,6 +491,7 @@ Alle Kernfeatures lassen sich direkt mit dem Ersteller ausführen:
 | [`d/beispiel_vertrag_impl_generiks.sss`](d/beispiel_vertrag_impl_generiks.sss) | `vertrag`, `impl`, Operator-Verträge, `*dyn`, Generics & Const-Generics | `e/sss d/beispiel_vertrag_impl_generiks.sss` |
 | [`d/beispiel_sicherheit_umgebung_ea.sss`](d/beispiel_sicherheit_umgebung_ea.sss) | `konst`, `[*]T`, `+%`, `#umgebung`, `schiebe_umgebung`, `Speicherwirt` & E/A | `e/sss d/beispiel_sicherheit_umgebung_ea.sss` |
 | [`d/beispiel_formatierung.sss`](d/beispiel_formatierung.sss) | Textformatierung, eigene `Formatierbar`-Typen, Lokalisierung | `e/sss d/beispiel_formatierung.sss` |
+| [`d/beispiel_ganzzahlen_128.sss`](d/beispiel_ganzzahlen_128.sss) | `N128`/`G128` in voller Breite, formatiert | `e/sss d/beispiel_ganzzahlen_128.sss` |
 | [`d/beispiel_plattform_pfade.sss`](d/beispiel_plattform_pfade.sss) | Relative Pfadauflösung (`#lade`), UTF-8-Konsole & `--zeit`-Zeitmessung | `e/sss --zeit d/beispiel_plattform_pfade.sss` |
 | [`d/beispiel_robustheit_verschachtelung.sss`](d/beispiel_robustheit_verschachtelung.sss) | Tiefe Verschachtelung, `variante`/`weiche` & Fuzz-Regression | `e/sss d/beispiel_robustheit_verschachtelung.sss` |
 | [`d/beispiel_ereignisse_pipeline.sss`](d/beispiel_ereignisse_pipeline.sss) | Vollständige Pipeline-Ereignisse (`--ereignisse`) & `#!`-Comptime | `e/sss --ereignisse --zeit d/beispiel_ereignisse_pipeline.sss` |

@@ -15,9 +15,48 @@ struct SPF_x64_intervall_t
     g32 spill_slot;
 };
 
+static SPF_ir_typ_e
+x64_ra_wert_typ(SPF_ir_routine_t* routine, g32 wert_id)
+{
+    return wert_id >= 0 && (n64)wert_id < bis_sf_anzahl(&routine->wert_typen)
+        ? bis_sf_wert(&routine->wert_typen, (n64)wert_id)
+        : SPF_IR_TYP_G64;
+}
+
+// 128-Bit-Operationen, die über die Laufzeit gehen
+static w32
+x64_128_ruft_auf(const SPF_ir_anweisung_t* ia)
+{
+    switch (ia->op)
+    {
+        case SPF_IR_OP_MUL:
+        case SPF_IR_OP_MUL_UMBRUCH:
+        case SPF_IR_OP_DIV:
+        case SPF_IR_OP_MOD:
+        case SPF_IR_OP_SCHIEBEN_LINKS:
+        case SPF_IR_OP_SCHIEBEN_RECHTS:
+            return spf_ir_typ_ist_128(ia->typ);
+
+        case SPF_IR_OP_WANDELN:
+        {
+            SPF_ir_typ_e von = (SPF_ir_typ_e)ia->ganz_wert;
+            return (spf_ir_typ_ist_128(ia->typ) && spf_ir_typ_ist_dezimal(von)) ||
+                   (spf_ir_typ_ist_128(von) && spf_ir_typ_ist_dezimal(ia->typ));
+        }
+
+        default:
+            return false;
+    }
+}
+
 static w32
 x64_anweisung_ruft_auf(SPF_ir_routine_t* routine, const SPF_ir_anweisung_t* ia)
 {
+    if (x64_128_ruft_auf(ia))
+    {
+        return true;
+    }
+
     switch (ia->op)
     {
         case SPF_IR_OP_AUFRUF:
@@ -538,9 +577,9 @@ spf_x64_regalloc_berechnen(
 
     for (g32 v = 0; v < wert_anz; ++v)
     {
-        if (intervalle[v].start < 0)
+        if (intervalle[v].start < 0 || spf_ir_typ_ist_128(x64_ra_wert_typ(routine, v)))
         {
-            continue;
+            continue; // 128-Bit-Werte liegen immer als Paar auf dem Stapel
         }
         if (intervalle[v].ist_dezimal)
         {
@@ -606,6 +645,16 @@ spf_x64_regalloc_berechnen(
             sysv_xmm_caller, (g32)(sizeof(sysv_xmm_caller) / sizeof(g32)),
             NULL, 0,
             &spill_zähler);
+    }
+
+    for (g32 v = 0; v < wert_anz; ++v)
+    {
+        if (intervalle[v].start >= 0 && spf_ir_typ_ist_128(x64_ra_wert_typ(routine, v)))
+        {
+            // Zwei Slots; der höhere Index ist die niedrigere Adresse (untere Hälfte)
+            intervalle[v].spill_slot = spill_zähler + 1;
+            spill_zähler += 2;
+        }
     }
 
     // 7. Ergebnisse in ra->orte übertragen

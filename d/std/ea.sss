@@ -730,10 +730,11 @@ SchreibeZahl || (ziel | *dyn SchreiberQuelle; negativ | Bool; ziffern | []konst 
 }
 
 ## Ziffern und Tausendertrennzeichen von hinten in den Puffer legen; liefert den Anfang
-LegeZiffern || (puffer | []N8; ende | N64; zahl | N64; basis | N64; groß | Bool; trenner | []konst N8) -> N64
+LegeZiffern || (puffer | []N8; ende | N64; zahl | N128; basis | N64; groß | Bool; trenner | []konst N8) -> N64
 {
     pos | N64 = ende.
-    rest | N64 = zahl.
+    rest | N128 = zahl.
+    teiler | N128 = N128(basis).
     stelle | N64 = 0.
     solange wahr
     {
@@ -747,7 +748,7 @@ LegeZiffern || (puffer | []N8; ende | N64; zahl | N64; basis | N64; groß | Bool
                 puffer[pos] = trenner[k].
             }
         }
-        d | N64 = rest % basis.
+        d | N64 = N64(rest % teiler).
         pos -= 1.
         wenn d < 10
         {
@@ -758,7 +759,7 @@ LegeZiffern || (puffer | []N8; ende | N64; zahl | N64; basis | N64; groß | Bool
             wenn groß { puffer[pos] = N8(55 + d). }
             sonst     { puffer[pos] = N8(87 + d). }
         }
-        rest = rest : basis.
+        rest = rest : teiler.
         stelle += 1.
         wenn rest == 0
         {
@@ -768,7 +769,7 @@ LegeZiffern || (puffer | []N8; ende | N64; zahl | N64; basis | N64; groß | Bool
     ergo pos.
 }
 
-SchreibeBetrag || (ziel | *dyn SchreiberQuelle; negativ | Bool; betrag | N64; angabe | Formatangabe) -> EaFehler
+SchreibeBetrag || (ziel | *dyn SchreiberQuelle; negativ | Bool; betrag | N128; angabe | Formatangabe) -> EaFehler
 {
     basis | N64 = angabe/basis.
     wenn basis < 2
@@ -788,21 +789,21 @@ SchreibeBetrag || (ziel | *dyn SchreiberQuelle; negativ | Bool; betrag | N64; an
 }
 
 ## Wie in Rust: x, o und b zeigen negative Zahlen als Zweierkomplement ihrer Breite
-SchreibeGanz || (ziel | *dyn SchreiberQuelle; zahl | G64; bits | N64; angabe | Formatangabe) -> EaFehler
+SchreibeGanz || (ziel | *dyn SchreiberQuelle; zahl | G128; bits | N64; angabe | Formatangabe) -> EaFehler
 {
     wenn zahl >= 0
     {
-        ergo SchreibeBetrag(ziel; unwahr; N64(zahl); angabe).
+        ergo SchreibeBetrag(ziel; unwahr; N128(zahl); angabe).
     }
     wenn angabe/basis == 10 ∨ angabe/basis < 2
     {
-        ergo SchreibeBetrag(ziel; wahr; 0 -% N64(zahl); angabe).
+        ergo SchreibeBetrag(ziel; wahr; 0 -% N128(zahl); angabe).
     }
 
-    muster | N64 = N64(zahl).
-    wenn bits < 64
+    muster | N128 = N128(zahl).
+    wenn bits < 128
     {
-        grenze | N64 = 1.
+        grenze | N128 = 1.
         i | N64 = 0.
         solange i < bits
         {
@@ -913,7 +914,7 @@ impl Formatierbar für G8
 {
     Formatiere || (*konst ego; ziel | *dyn SchreiberQuelle; angabe | Formatangabe) -> EaFehler
     {
-        zahl | G64 = G64(*ego).
+        zahl | G128 = G128(*ego).
         ergo SchreibeGanz(ziel; zahl; 8; angabe).
     }
 }
@@ -922,7 +923,7 @@ impl Formatierbar für G16
 {
     Formatiere || (*konst ego; ziel | *dyn SchreiberQuelle; angabe | Formatangabe) -> EaFehler
     {
-        zahl | G64 = G64(*ego).
+        zahl | G128 = G128(*ego).
         ergo SchreibeGanz(ziel; zahl; 16; angabe).
     }
 }
@@ -931,7 +932,7 @@ impl Formatierbar für G32
 {
     Formatiere || (*konst ego; ziel | *dyn SchreiberQuelle; angabe | Formatangabe) -> EaFehler
     {
-        zahl | G64 = G64(*ego).
+        zahl | G128 = G128(*ego).
         ergo SchreibeGanz(ziel; zahl; 32; angabe).
     }
 }
@@ -940,7 +941,7 @@ impl Formatierbar für G64
 {
     Formatiere || (*konst ego; ziel | *dyn SchreiberQuelle; angabe | Formatangabe) -> EaFehler
     {
-        zahl | G64 = G64(*ego).
+        zahl | G128 = G128(*ego).
         ergo SchreibeGanz(ziel; zahl; 64; angabe).
     }
 }
@@ -949,7 +950,7 @@ impl Formatierbar für N8
 {
     Formatiere || (*konst ego; ziel | *dyn SchreiberQuelle; angabe | Formatangabe) -> EaFehler
     {
-        zahl | N64 = N64(*ego).
+        zahl | N128 = N128(*ego).
         ergo SchreibeBetrag(ziel; unwahr; zahl; angabe).
     }
 }
@@ -958,7 +959,7 @@ impl Formatierbar für N16
 {
     Formatiere || (*konst ego; ziel | *dyn SchreiberQuelle; angabe | Formatangabe) -> EaFehler
     {
-        zahl | N64 = N64(*ego).
+        zahl | N128 = N128(*ego).
         ergo SchreibeBetrag(ziel; unwahr; zahl; angabe).
     }
 }
@@ -967,7 +968,7 @@ impl Formatierbar für N32
 {
     Formatiere || (*konst ego; ziel | *dyn SchreiberQuelle; angabe | Formatangabe) -> EaFehler
     {
-        zahl | N64 = N64(*ego).
+        zahl | N128 = N128(*ego).
         ergo SchreibeBetrag(ziel; unwahr; zahl; angabe).
     }
 }
@@ -976,7 +977,25 @@ impl Formatierbar für N64
 {
     Formatiere || (*konst ego; ziel | *dyn SchreiberQuelle; angabe | Formatangabe) -> EaFehler
     {
-        zahl | N64 = N64(*ego).
+        zahl | N128 = N128(*ego).
+        ergo SchreibeBetrag(ziel; unwahr; zahl; angabe).
+    }
+}
+
+impl Formatierbar für G128
+{
+    Formatiere || (*konst ego; ziel | *dyn SchreiberQuelle; angabe | Formatangabe) -> EaFehler
+    {
+        zahl | G128 = *ego.
+        ergo SchreibeGanz(ziel; zahl; 128; angabe).
+    }
+}
+
+impl Formatierbar für N128
+{
+    Formatiere || (*konst ego; ziel | *dyn SchreiberQuelle; angabe | Formatangabe) -> EaFehler
+    {
+        zahl | N128 = *ego.
         ergo SchreibeBetrag(ziel; unwahr; zahl; angabe).
     }
 }
