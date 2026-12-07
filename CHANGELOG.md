@@ -6,34 +6,28 @@ Das Format orientiert sich an [Keep a Changelog](https://keepachangelog.com/de/1
 
 ## [Unreleased]
 
-### Hinzugefügt
-- **`N128`/`G128`, Restpunkte (`sss-zk4`):** Zahlliterale bis 128 Bit; der Optimierer faltet 128-Bit-Konstanten und hebt solche Variablen aus dem Speicher; das x64-Backend vergibt Registerpaare. Der SysV-Pfad ist unter Linux ausgeführt geprüft.
-- Neue x64-Prüfung (224/224 unter Windows und Linux).
-
-### Behoben
-- **`#!` mit `N128`/`G128`** lieferte stillschweigend nur die unteren 64 Bit.
-- Die Prüfsuite sammelte so viel Speicher an, dass sie unter Linux mit 2 GB abgebrochen wurde.
-
-### Geändert
-- **Bitmuster-Literale:** Hex-, Binär- und andere Literale mit Basis ungleich 10 dürfen die volle Breite des Zieltyps füllen (`G32 = 16bFF000000`). Dezimale Werte außerhalb des Bereichs bleiben ein Fehler.
-
-### Behoben
-- **`N128`/`G128` (`sss-0sb`):** Beide rechneten stillschweigend nur mit 64 Bit. Sie haben jetzt eigene IR-Typen, 128 Bit breite VM-Register und im x64-Backend Registerpaare (`+ -` und Vergleiche direkt, `* : %` über die Laufzeit), mit Überlaufprüfung. Sie sind formatierbar.
-- Beispiel `d/beispiel_ganzzahlen_128.sss`, neue Prüfgruppe (223/223 unter Standard & ASan/UBSan).
-- **Zahlliterale (`sss-f1w`):** Ganzzahlliterale wurden auf 32 Bit, Dezimalliterale auf `D32` gekürzt. Jetzt gelten 64 Bit und korrekt gerundete `D64`. Werte, die nicht in den Zieltyp passen, sind ein Fehler (auch `N8 = 300`). Ohne Typangabe bekommt ein zu großes Literal `G64` bzw. `N64`.
-- Beispiel `d/beispiel_zahlliterale.sss`, neue Prüfgruppe (222/222 unter Standard & ASan/UBSan).
-
-### Geändert
-- **`IoFehler` heißt jetzt `EaFehler`** (`d/std/ea.sss`).
+## [0.7.0] - 2026-12-07
 
 ### Hinzugefügt
-- **Textformatierung (`sss-0z5`):** `Ausgabe`, `AusgabeZeile` sowie `Schreibe`/`SchreibeZeile` auf jeder `SchreiberQuelle`; Platzhalter nach Rust/Python, eigene Typen über `Formatierbar`, `umgebung/ausgabe` und `umgebung/lokalisierung`. Anzahl und Angaben werden zur Erstellungszeit geprüft.
+- **Textformatierung (`sss-0z5`):** `Ausgabe`, `AusgabeZeile` sowie `Schreibe`/`SchreibeZeile` auf jeder `SchreiberQuelle`; Platzhalter nach Rust/Python, eigene Typen über `Formatierbar`, `umgebung/ausgabe` und `umgebung/lokalisierung`. Anzahl und Angaben werden zur Erstellungszeit geprüft. Beispiel `d/beispiel_formatierung.sss`.
+- **Variable Argumentzahl (`sss-pae`):** `werte | ..T` als letzter Parameter ist im Rumpf ein `[]T`; `..folge` reicht eine Folge weiter. Bei `..*dyn Vertrag` werden Werte kopiert und automatisch verpackt. Beispiel `d/beispiel_variadisch.sss`.
+- **Echte 128-Bit-Ganzzahlen (`sss-0sb`, `sss-zk4`):** `N128`/`G128` mit eigenen IR-Typen, Literalen bis 128 Bit, Überlaufprüfung, Falten im Optimierer und Registerpaaren im x64-Backend (`* : %` über die Laufzeit); formatierbar. Beispiel `d/beispiel_ganzzahlen_128.sss`.
 - `#lade` findet die mitgelieferte Bibliothek auch beim `sss`-Programm.
 - `#umgebung`-Felder vom Typ `*dyn Vertrag` akzeptieren einen Standardwert wie `&globale_variable`.
 - Interne Anweisungen der Bibliothek: `#roh_ausgabe`, `#dezimal_bytes`.
-- Beispiel `d/beispiel_formatierung.sss`, neue Prüfgruppe (221/221 unter Standard & ASan/UBSan).
-- **Variable Argumentzahl (`sss-pae`):** `werte | ..T` als letzter Parameter ist im Rumpf ein `[]T`; Aufrufer geben beliebig viele Argumente an oder reichen eine Folge mit `..folge` weiter. Bei `..*dyn Vertrag` werden Werte kopiert und automatisch verpackt, Zeiger direkt übernommen. Gilt für Routinen, Methoden, `*dyn`-Aufrufe und generische Routinen, auf der VM und im x64-Backend.
-- Beispiel `d/beispiel_variadisch.sss`, neue Prüfgruppe (220/220 unter Standard & ASan/UBSan).
+
+### Geändert (nicht abwärtskompatibel)
+- **`IoFehler` heißt jetzt `EaFehler`** (`d/std/ea.sss`).
+- **Zu große Zahlen sind ein Fehler:** Werte, die nicht in den Zieltyp passen (auch `N8 = 300`), wurden bisher stillschweigend gekürzt. Hex-, Binär- und andere Literale mit Basis ungleich 10 dürfen die volle Breite füllen (`G32 = 16bFF000000`).
+- Ohne Typangabe bekommt ein Literal, das nicht in `G32` passt, `G64`, `N64`, `G128` bzw. `N128`.
+
+### Behoben
+- **Zahlliterale (`sss-f1w`):** Ganzzahlliterale wurden auf 32 Bit, Dezimalliterale auf `D32` gekürzt. Beispiel `d/beispiel_zahlliterale.sss`.
+- **`N128`/`G128`** rechneten stillschweigend nur mit 64 Bit, auch bei `#!`.
+- Die VM negierte die kleinste `G64`-Zahl mit undefiniertem Verhalten.
+- Die Prüfsuite wurde unter Linux mit 2 GB wegen Speichermangels abgebrochen.
+
+224/224 Prüfungen unter Windows und Linux, jeweils auch mit ASan/UBSan.
 
 ## [0.6.2] - 2026-12-07
 
@@ -173,7 +167,12 @@ Das Format orientiert sich an [Keep a Changelog](https://keepachangelog.com/de/1
   - Typisierte SSA-IR mit Verifier, Erstellungszeit-Ausführung (`#!`) mit Fuel-Limit, Register-Bytecode-VM und interaktives REPL (`--repl`).
   - 193 automatisierte Prüfungen in `t/qs.c` (grün unter Standard-Build und ASan/UBSan).
 
-[Unreleased]: https://github.com/Urquelle/sss/compare/v0.4.0...HEAD
+[Unreleased]: https://github.com/Urquelle/sss/compare/v0.7.0...HEAD
+[0.7.0]: https://github.com/Urquelle/sss/compare/v0.6.2...v0.7.0
+[0.6.2]: https://github.com/Urquelle/sss/compare/v0.6.1...v0.6.2
+[0.6.1]: https://github.com/Urquelle/sss/compare/v0.6.0...v0.6.1
+[0.6.0]: https://github.com/Urquelle/sss/compare/v0.5.0...v0.6.0
+[0.5.0]: https://github.com/Urquelle/sss/compare/v0.4.0...v0.5.0
 [0.4.0]: https://github.com/Urquelle/sss/compare/v0.3.1...v0.4.0
 [0.3.1]: https://github.com/Urquelle/sss/compare/v0.3.0...v0.3.1
 [0.3.0]: https://github.com/Urquelle/sss/compare/v0.2.0...v0.3.0
