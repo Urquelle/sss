@@ -6,6 +6,8 @@ Das Format orientiert sich an [Keep a Changelog](https://keepachangelog.com/de/1
 
 ## [Unreleased]
 
+## [0.3.1] - 2026-12-07
+
 ### Hinzugefügt
 - **Syntaxdatei für Neovim/Vim aus dem Ersteller (`sss-3cm`):** `sss --syntax vim [-o <Pfad>]` (auch `nvim`) erzeugt `syntax/sss.vim`. Schlüsselwörter stehen jetzt mit Kategorie in einer Tabelle (`q/spf/schlüsselwörter.h`), eingebaute Datentypen in `q/spf/datentypen.h`; Parser, Semantik und Generator (`q/spf/syntaxdatei.{h,c}`) nutzen dieselbe Quelle. Neue Prüfung (jedes Wort kommt in der Ausgabe vor) und Beispiel `d/beispiel_syntaxhervorhebung.sss`.
 
@@ -92,7 +94,8 @@ Das Format orientiert sich an [Keep a Changelog](https://keepachangelog.com/de/1
   - Typisierte SSA-IR mit Verifier, Erstellungszeit-Ausführung (`#!`) mit Fuel-Limit, Register-Bytecode-VM und interaktives REPL (`--repl`).
   - 193 automatisierte Prüfungen in `t/qs.c` (grün unter Standard-Build und ASan/UBSan).
 
-[Unreleased]: https://github.com/Urquelle/sss/compare/v0.3.0...HEAD
+[Unreleased]: https://github.com/Urquelle/sss/compare/v0.3.1...HEAD
+[0.3.1]: https://github.com/Urquelle/sss/compare/v0.3.0...v0.3.1
 [0.3.0]: https://github.com/Urquelle/sss/compare/v0.2.0...v0.3.0
 [0.2.0]: https://github.com/Urquelle/sss/compare/v0.1.0...v0.2.0
 [0.1.0]: https://github.com/Urquelle/sss/releases/tag/v0.1.0
