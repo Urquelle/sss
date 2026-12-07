@@ -93,6 +93,10 @@ Erschöpfender Musterabgleich (Pattern Matching) als Ausdruck und Anweisung mit 
 Macht die Namen einer Schablone (Felder, Methoden, Konstanten) oder eines Moduls als Aliase im aktuellen Gültigkeitsbereich sichtbar: als Anweisung (`mit p.`, mit Auswahl `mit p/{x; y}.`), vor Parametern (`(mit p | *Punkt)`) und auf Dateiebene für Module. Namenskonflikte sind Fehler.
 _Avoid_: using, with
 
+**Einbettung** (`mit basis | Basis.` in einer Schablone):
+Felder und Instanzmethoden der Basis sind direkt erreichbar, `*Abgeleitet` gilt als `*Basis`, eigene Methoden überdecken statisch. Verträge, assoziierte Funktionen und Konstanten der Basis werden nicht vererbt.
+_Avoid_: Vererbung (als Sprachkonstrukt), Oberklasse, Unterklasse
+
 **ausgabe**:
 Ausgabe auf Standardausgabe.
 

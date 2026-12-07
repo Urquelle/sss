@@ -1816,6 +1816,7 @@ syn_knoten_klonen(BIS_speicher_t* speicher, SYN_knoten_t* knoten)
                 syn_knoten_klonen(speicher, q->spezifizierung),
                 syn_knoten_klonen(speicher, q->initialisierung));
             SYN_deklaration_t* z = k->deklaration;
+            z->ist_eingebettet = q->ist_eingebettet;
             switch (knoten->art)
             {
                 case AST_KNOTEN_DEKLARATION_ROUTINE:

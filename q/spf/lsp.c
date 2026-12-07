@@ -1192,6 +1192,87 @@ lsp_lokal_suchen(const SPF_lsp_dokument_t* dok, g32 cursor_byte, BIS_text_t name
     return fund->gefunden;
 }
 
+#define LSP_KETTE_MAX 32
+
+// Füllt `kette` mit `datentyp` und allen darin per »mit« eingebetteten Schablonen
+static g32
+lsp_schablonen_kette(SEM_datentyp_t* datentyp, SEM_datentyp_t** kette)
+{
+    g32 anzahl = 0;
+    if (datentyp != NULL)
+    {
+        kette[anzahl++] = datentyp;
+    }
+    for (g32 i = 0; i < anzahl; ++i)
+    {
+        if (kette[i]->art != SPF_DATENTYP_ART_SCHABLONE)
+        {
+            continue;
+        }
+        g32 f_anz = bis_feld_anzahl(kette[i]->schablone.eigenschaften);
+        for (g32 f = 0; f < f_anz && anzahl < LSP_KETTE_MAX; ++f)
+        {
+            SEM_datentyp_schablone_eigenschaft_t* e =
+                (SEM_datentyp_schablone_eigenschaft_t*)bis_feld_zgr_element(kette[i]->schablone.eigenschaften, f);
+            if (e != NULL && e->ist_eingebettet && e->datentyp != NULL)
+            {
+                kette[anzahl++] = e->datentyp;
+            }
+        }
+    }
+    return anzahl;
+}
+
+static w32
+lsp_hat_mitglied(const SPF_lsp_dokument_t* dok, SEM_datentyp_t* datentyp, BIS_text_t name)
+{
+    if (datentyp->art == SPF_DATENTYP_ART_SCHABLONE)
+    {
+        g32 f_anz = bis_feld_anzahl(datentyp->schablone.eigenschaften);
+        for (g32 f = 0; f < f_anz; ++f)
+        {
+            SEM_datentyp_schablone_eigenschaft_t* e =
+                (SEM_datentyp_schablone_eigenschaft_t*)bis_feld_zgr_element(datentyp->schablone.eigenschaften, f);
+            if (e != NULL && bis_text_ist_gleich(e->name, name))
+            {
+                return true;
+            }
+        }
+    }
+    if (dok->semantik == NULL)
+    {
+        return false;
+    }
+    for (n64 i = 0; i < bis_sf_anzahl(&dok->semantik->impls); ++i)
+    {
+        SEM_impl_eintrag_t* imp = bis_sf_element(&dok->semantik->impls, i);
+        if (imp == NULL || imp->ziel_typ != datentyp) continue;
+        for (n64 j = 0; j < bis_sf_anzahl(&imp->methoden); ++j)
+        {
+            SEM_impl_methode_t* m = bis_sf_element(&imp->methoden, j);
+            if (m != NULL && bis_text_ist_gleich(m->name, name))
+            {
+                return true;
+            }
+        }
+    }
+    return false;
+}
+
+// Eine Methode ist überdeckt, wenn ein Typ weiter vorne in der Kette den Namen besitzt
+static w32
+lsp_ist_überdeckt(const SPF_lsp_dokument_t* dok, SEM_datentyp_t** kette, g32 index, BIS_text_t name)
+{
+    for (g32 i = 0; i < index; ++i)
+    {
+        if (lsp_hat_mitglied(dok, kette[i], name))
+        {
+            return true;
+        }
+    }
+    return false;
+}
+
 static w32
 lsp_mitglied_suchen(
     SPF_lsp_dokument_t* dok,
@@ -1248,6 +1329,21 @@ lsp_mitglied_suchen(
     if (dt != NULL && dt->art == SPF_DATENTYP_ART_ZEIGER)
     {
         dt = dt->zeiger.basis;
+    }
+
+    // Mitglieder eingebetteter Schablonen
+    if (dt != NULL)
+    {
+        SEM_datentyp_t* kette[LSP_KETTE_MAX];
+        g32 k_anz = lsp_schablonen_kette(dt, kette);
+        for (g32 k = 0; k < k_anz; ++k)
+        {
+            if (lsp_hat_mitglied(dok, kette[k], mitglied_name))
+            {
+                dt = kette[k];
+                break;
+            }
+        }
     }
 
     // Fall 2: Schablonen-Feld
@@ -1860,59 +1956,65 @@ lsp_completion_behandeln(
                 SEM_datentyp_t* dt = basis.datentyp;
                 if (dt->art == SPF_DATENTYP_ART_ZEIGER) dt = dt->zeiger.basis;
 
-                if (dt != NULL && dt->art == SPF_DATENTYP_ART_SCHABLONE)
+                SEM_datentyp_t* kette[LSP_KETTE_MAX];
+                g32 k_anz = lsp_schablonen_kette(dt, kette);
+                for (g32 k = 0; k < k_anz; ++k)
                 {
-                    g32 e_anz = bis_feld_anzahl(dt->schablone.eigenschaften);
-                    for (g32 i = 0; i < e_anz; ++i)
+                    dt = kette[k];
+                    if (dt != NULL && dt->art == SPF_DATENTYP_ART_SCHABLONE)
                     {
-                        SEM_datentyp_schablone_eigenschaft_t* e =
-                            (SEM_datentyp_schablone_eigenschaft_t*)bis_feld_zgr_element(dt->schablone.eigenschaften, i);
-                        if (e != NULL && lsp_präfix_passt(e->name, präfix))
+                        g32 e_anz = bis_feld_anzahl(dt->schablone.eigenschaften);
+                        for (g32 i = 0; i < e_anz; ++i)
                         {
-                            BIS_json_schreiber_t det;
-                            bis_json_schreiber_init(&det, server->bs);
-                            if (e->datentyp != NULL) lsp_datentyp_formatieren(&det, e->datentyp, 0);
-                            lsp_completion_eintrag_schreiben(&body, &erstes, e->name, 5, bis_json_schreiber_text(&det));
-                            bis_json_schreiber_zerstören(&det);
-                        }
-                    }
-                }
-                else if (dt != NULL && dt->art == SPF_DATENTYP_ART_VARIANTE)
-                {
-                    g32 v_anz = bis_feld_anzahl(dt->variante.einträge);
-                    for (g32 i = 0; i < v_anz; ++i)
-                    {
-                        SEM_datentyp_variante_eintrag_t* ve =
-                            (SEM_datentyp_variante_eintrag_t*)bis_feld_zgr_element(dt->variante.einträge, i);
-                        if (ve != NULL && lsp_präfix_passt(ve->name, präfix))
-                        {
-                            lsp_completion_eintrag_schreiben(&body, &erstes, ve->name, 20, bis_text("Variante"));
-                        }
-                    }
-                }
-
-                // impl-Methoden des Zieltyps
-                if (dt != NULL && dok->semantik != NULL)
-                {
-                    n64 imp_anz = bis_sf_anzahl(&dok->semantik->impls);
-                    for (n64 i = 0; i < imp_anz; ++i)
-                    {
-                        SEM_impl_eintrag_t* imp = bis_sf_element(&dok->semantik->impls, i);
-                        if (imp == NULL || imp->ziel_typ != dt) continue;
-                        n64 m_anz = bis_sf_anzahl(&imp->methoden);
-                        for (n64 j = 0; j < m_anz; ++j)
-                        {
-                            SEM_impl_methode_t* m = bis_sf_element(&imp->methoden, j);
-                            if (m != NULL && lsp_präfix_passt(m->name, präfix))
+                            SEM_datentyp_schablone_eigenschaft_t* e =
+                                (SEM_datentyp_schablone_eigenschaft_t*)bis_feld_zgr_element(dt->schablone.eigenschaften, i);
+                            if (e != NULL && lsp_präfix_passt(e->name, präfix))
                             {
                                 BIS_json_schreiber_t det;
                                 bis_json_schreiber_init(&det, server->bs);
-                                if (m->symbol != NULL && m->symbol->datentyp != NULL)
-                                {
-                                    lsp_datentyp_formatieren(&det, m->symbol->datentyp, 0);
-                                }
-                                lsp_completion_eintrag_schreiben(&body, &erstes, m->name, 2, bis_json_schreiber_text(&det));
+                                if (e->datentyp != NULL) lsp_datentyp_formatieren(&det, e->datentyp, 0);
+                                lsp_completion_eintrag_schreiben(&body, &erstes, e->name, 5, bis_json_schreiber_text(&det));
                                 bis_json_schreiber_zerstören(&det);
+                            }
+                        }
+                    }
+                    else if (dt != NULL && dt->art == SPF_DATENTYP_ART_VARIANTE)
+                    {
+                        g32 v_anz = bis_feld_anzahl(dt->variante.einträge);
+                        for (g32 i = 0; i < v_anz; ++i)
+                        {
+                            SEM_datentyp_variante_eintrag_t* ve =
+                                (SEM_datentyp_variante_eintrag_t*)bis_feld_zgr_element(dt->variante.einträge, i);
+                            if (ve != NULL && lsp_präfix_passt(ve->name, präfix))
+                            {
+                                lsp_completion_eintrag_schreiben(&body, &erstes, ve->name, 20, bis_text("Variante"));
+                            }
+                        }
+                    }
+
+                    // impl-Methoden des Zieltyps
+                    if (dt != NULL && dok->semantik != NULL)
+                    {
+                        n64 imp_anz = bis_sf_anzahl(&dok->semantik->impls);
+                        for (n64 i = 0; i < imp_anz; ++i)
+                        {
+                            SEM_impl_eintrag_t* imp = bis_sf_element(&dok->semantik->impls, i);
+                            if (imp == NULL || imp->ziel_typ != dt) continue;
+                            n64 m_anz = bis_sf_anzahl(&imp->methoden);
+                            for (n64 j = 0; j < m_anz; ++j)
+                            {
+                                SEM_impl_methode_t* m = bis_sf_element(&imp->methoden, j);
+                                if (m != NULL && lsp_präfix_passt(m->name, präfix) && !lsp_ist_überdeckt(dok, kette, k, m->name))
+                                {
+                                    BIS_json_schreiber_t det;
+                                    bis_json_schreiber_init(&det, server->bs);
+                                    if (m->symbol != NULL && m->symbol->datentyp != NULL)
+                                    {
+                                        lsp_datentyp_formatieren(&det, m->symbol->datentyp, 0);
+                                    }
+                                    lsp_completion_eintrag_schreiben(&body, &erstes, m->name, 2, bis_json_schreiber_text(&det));
+                                    bis_json_schreiber_zerstören(&det);
+                                }
                             }
                         }
                     }

@@ -4,25 +4,6 @@
 // einmal ausgewertet). Jeder sichtbar gemachte Name ist ein Alias-Symbol, dessen Verwendung
 // in `versteckt/name` umgeschrieben wird — Absenkung und Backends kennen dadurch kein »mit«.
 
-// Kopiert eine C-Zeichenkette in die Arena
-static BIS_text_t
-sem_mit_text(BIS_speicher_t* speicher, const char* quelle)
-{
-    g64 größe = (g64)strlen(quelle);
-    char* daten = speicher->Anfordern(speicher, größe + 1);
-    bis_speicher_kopieren(daten, (char*)quelle, größe + 1);
-    return bis_text(daten);
-}
-
-static void
-sem_mit_fehler(BIS_speicher_t* speicher, SEM_t* semantik, SPF_spanne_t spanne, const char* format, BIS_text_t name)
-{
-    char puffer[512];
-    snprintf(puffer, sizeof(puffer), format, (int)name.größe, (const char*)name.daten);
-    spf_diagnostik_melden_fehler_mit(
-        speicher, semantik->diagnostik, spanne, sem_mit_text(speicher, puffer));
-}
-
 // Schreibt einen Bezeichner, der für einen »mit«-Alias steht, in `basis/name` um
 static void
 sem_mit_umschreiben(BIS_speicher_t* speicher, SEM_t* semantik, SYN_knoten_t* knoten)
@@ -133,6 +114,63 @@ sem_mit_modul(SEM_mit_kontext_t* k, SEM_zone_t* zone)
 }
 
 static void
+sem_mit_eingebettete(SEM_mit_kontext_t* k, SEM_datentyp_t* datentyp, SYN_knoten_t* wert_basis, g32 tiefe)
+{
+    if (tiefe > SEM_EINBETTUNG_MAX_TIEFE)
+    {
+        return;
+    }
+
+    SPF_spanne_t spanne = k->anweisung->spanne;
+    for (g32 i = 0; i < sem_einbettung_feld_anzahl(datentyp); ++i)
+    {
+        SEM_datentyp_schablone_eigenschaft_t* eingebettet = sem_einbettung_feld(datentyp, i);
+        if (!eingebettet->ist_eingebettet)
+        {
+            continue;
+        }
+        SEM_datentyp_t* basis = eingebettet->datentyp;
+
+        for (g32 f = 0; f < sem_einbettung_feld_anzahl(basis); ++f)
+        {
+            SEM_datentyp_schablone_eigenschaft_t* feld = sem_einbettung_feld(basis, f);
+            SEM_symbol_t alias = sem_symbol_datentyp(
+                k->speicher, spanne, SYM_VARIABLE, SYM_BEHANDELT, feld->name, feld->datentyp);
+            alias.mit_basis = wert_basis;
+            sem_mit_einführen(k, feld->name, alias);
+        }
+
+        if (basis->generik_vorlage != NULL)
+        {
+            sem_impl_für_typ_instanziieren(k->speicher, k->semantik, basis);
+        }
+        for (n64 p = 0; p < bis_sf_anzahl(&k->semantik->impls); ++p)
+        {
+            SEM_impl_eintrag_t* impl = bis_sf_element(&k->semantik->impls, p);
+            if (impl->ist_generisch_vorlage || impl->ziel_typ == NULL ||
+                !sem_datentyp_ist_gleich_nominal(impl->ziel_typ, basis))
+            {
+                continue;
+            }
+            for (n64 m = 0; m < bis_sf_anzahl(&impl->methoden); ++m)
+            {
+                SEM_impl_methode_t* methode = bis_sf_element(&impl->methoden, m);
+                if (methode->symbol == NULL || !methode->ist_methode)
+                {
+                    continue; // assoziierte Funktionen der Basis werden nicht vererbt
+                }
+                SEM_symbol_t alias = sem_symbol_datentyp(
+                    k->speicher, spanne, SYM_ROUTINE, SYM_BEHANDELT, methode->name, methode->symbol->datentyp);
+                alias.mit_basis = wert_basis;
+                sem_mit_einführen(k, methode->name, alias);
+            }
+        }
+
+        sem_mit_eingebettete(k, basis, wert_basis, tiefe + 1);
+    }
+}
+
+static void
 sem_mit_schablone(SEM_mit_kontext_t* k, SEM_datentyp_t* datentyp, w32 ist_zeiger)
 {
     BIS_speicher_t* speicher = k->speicher;
@@ -224,6 +262,9 @@ sem_mit_schablone(SEM_mit_kontext_t* k, SEM_datentyp_t* datentyp, w32 ist_zeiger
             sem_mit_einführen(k, konstante->name, alias);
         }
     }
+
+    // Eingebettete Schablonen: der Zugriff `versteckt/name` findet den vollen Pfad selbst
+    sem_mit_eingebettete(k, datentyp, wert_basis, 0);
 }
 
 static void

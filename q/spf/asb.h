@@ -620,6 +620,7 @@ struct SYN_deklaration_t
     SYN_knoten_t* spezifizierung;
     SYN_knoten_t* initialisierung;
     SEM_symbol_t* symbol;
+    w32 ist_eingebettet; // Schablonenfeld mit vorangestelltem »mit«
     BIS_Feld(SYN_generik_param_t*) generik_parameter;
     BIS_Feld(SYN_wobei_schranke_t*) wobei_schranken;
 

@@ -522,6 +522,8 @@ sem_init(
 
 static void
 sem_globale_mit_registrieren(BIS_speicher_t* speicher, SEM_t* semantik);
+static void
+sem_einbettung_alle_methoden_prüfen(BIS_speicher_t* speicher, SEM_t* semantik);
 
 void
 sem_starten(SPF_schöpfer_t* schöpfer, SEM_t* semantik, w32 mit_hauptmethode)
@@ -560,6 +562,8 @@ sem_starten(SPF_schöpfer_t* schöpfer, SEM_t* semantik, w32 mit_hauptmethode)
     // Pass 2b: Routine-Signaturen & impl-Signaturen vor Ruempfen aufloesen
     sem_routine_signaturen_analysieren(schöpfer->pspeicher, semantik);
     sem_alle_impls_vorbereiten(schöpfer->pspeicher, semantik);
+    // Pass 2b+: Methodennamen eingebetteter Schablonen prüfen
+    sem_einbettung_alle_methoden_prüfen(schöpfer->pspeicher, semantik);
     // Pass 3: Symbole, Ruempfe & impl-Methoden analysieren
     sem_symbole_analysieren(schöpfer->pspeicher, semantik, mit_hauptmethode);
     sem_alle_impls_analysieren(schöpfer->pspeicher, semantik);
@@ -1550,6 +1554,9 @@ sem_variante_analysieren(
     datentyp->ist_abgeschlossen = true;
 }
 
+static void
+sem_einbettung_prüfen_vorab(BIS_speicher_t* speicher, SEM_t* semantik, SEM_datentyp_t* datentyp, SPF_spanne_t spanne);
+
 void
 sem_schablone_analysieren(
     BIS_speicher_t* speicher,
@@ -1628,10 +1635,29 @@ sem_schablone_analysieren(
                 }
 
                 versatz += feld_dt->größe;
+
+                if (eigenschaft->deklaration->ist_eingebettet)
+                {
+                    if (feld_dt->art == SPF_DATENTYP_ART_SCHABLONE && feld_dt != datentyp)
+                    {
+                        g32 letztes = bis_feld_anzahl(datentyp->schablone.eigenschaften) - 1;
+                        SEM_datentyp_schablone_eigenschaft_t* e =
+                            bis_feld_zgr_element(datentyp->schablone.eigenschaften, letztes);
+                        e->ist_eingebettet = true;
+                    }
+                    else if (Datentyp_Gültig(feld_dt))
+                    {
+                        spf_diagnostik_melden_fehler_mit(
+                            speicher, semantik->diagnostik, eigenschaft->spanne,
+                            bis_text("mit: Nur eine andere Schablone kann als Wert eingebettet werden."));
+                    }
+                }
             }
         }
     }
     sem_zone_verlassen(semantik);
+
+    sem_einbettung_prüfen_vorab(speicher, semantik, datentyp, knoten->spanne);
 
     datentyp->ausrichtung = max_ausrichtung;
     datentyp->größe = sem_datentyp_ausrichten(versatz, max_ausrichtung);
@@ -3240,7 +3266,14 @@ sem_binär_ergebnis_typ(SEM_t* semantik, SEM_datentyp_t* links, SEM_datentyp_t* 
     return links->größe >= rechts->größe ? links : rechts;
 }
 
+#include "spf/semantik_einbettung.c"
 #include "spf/semantik_mit.c"
+
+static void
+sem_einbettung_prüfen_vorab(BIS_speicher_t* speicher, SEM_t* semantik, SEM_datentyp_t* datentyp, SPF_spanne_t spanne)
+{
+    sem_einbettung_prüfen(speicher, semantik, datentyp, spanne);
+}
 
 static void
 sem_globale_mit_registrieren(BIS_speicher_t* speicher, SEM_t* semantik)
@@ -3263,6 +3296,9 @@ sem_ausdruck_analysieren_kern(
     SEM_t* semantik,
     SYN_knoten_t* knoten,
     SEM_datentyp_t* erwarteter_datentyp);
+
+static void
+sem_einbettung_anpassen(BIS_speicher_t* speicher, SEM_t* semantik, SYN_knoten_t* knoten, SEM_datentyp_t* erwartet);
 
 void
 sem_ausdruck_analysieren(
@@ -3310,6 +3346,8 @@ sem_ausdruck_analysieren(
         k->wert     = ziel->wert;
         k = k->ausdruck->klammer.ausdruck;
     }
+
+    sem_einbettung_anpassen(speicher, semantik, wurzel, erwarteter_datentyp);
 }
 
 static void
@@ -4039,6 +4077,10 @@ sem_ausdruck_analysieren_kern(
                 {
                     BIS_text_t mname = ef->ausdruck->bezeichner.wert;
 
+                    // Methode (oder Routinenfeld) einer eingebetteten Schablone: Empfänger verlängern
+                    eb = sem_einbettung_pfad(speicher, semantik, eb, mname, ef->spanne);
+                    basis->ausdruck->eigenschaft.basis = eb;
+
                     // Fall A: Dynamischer Dispatch auf `*dyn Vertrag`: `d/Methode(...)`
                     if (sem_datentyp_ist_dyn_zeiger(eb->datentyp))
                     {
@@ -4653,6 +4695,17 @@ sem_ausdruck_analysieren_kern(
 
             sem_datentyp_abschließen(speicher, semantik, ziel_dt->symbol, ziel_dt, false);
 
+            if (ziel_dt->art == SPF_DATENTYP_ART_SCHABLONE)
+            {
+                basis = sem_einbettung_pfad(speicher, semantik, basis, name, eigenschaft->spanne);
+                ausdruck->eigenschaft.basis = basis;
+                SEM_datentyp_t* verlängert = sem_einbettung_schablone(basis->datentyp);
+                if (verlängert != NULL)
+                {
+                    ziel_dt = verlängert;
+                }
+            }
+
             SEM_zone_t* feld_zone = (ziel_dt->symbol != NULL) ? ziel_dt->symbol->zone : NULL;
             SEM_symbol_t* feld_sym = (feld_zone != NULL)
                 ? spf_sem_zone_symbol_suchen(feld_zone, name, false)
@@ -4968,6 +5021,12 @@ sem_ausdruck_analysieren_kern(
             {
                 spf_diagnostik_melden_fehler_benamte_eigenschaft(speicher, semantik->diagnostik, knoten->spanne);
                 return;
+            }
+
+            if (ziel_dt->art == SPF_DATENTYP_ART_SCHABLONE)
+            {
+                sem_datentyp_abschließen(speicher, semantik, ziel_dt->symbol, ziel_dt, false);
+                sem_einbettung_kompositum_gruppieren(speicher, semantik, knoten, ziel_dt);
             }
 
             g32 anzahl = bis_feld_anzahl(ausdruck->kompositum.eigenschaften);

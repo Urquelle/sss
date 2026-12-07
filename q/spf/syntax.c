@@ -2086,10 +2086,26 @@ spf_syn_deklaration_einlesen(BIS_speicher_t* speicher, SPF_syntax_t* syntax, w32
 
             for (;;)
             {
+                // `mit basis | Basis.` bettet eine Schablone ein
+                SPF_glied_t* mit_wort = spf_syn_ist_schlüsselwort(syntax, SCHLÜSSELWORT_MIT, 0)
+                    ? spf_syn_weiter(syntax, 1)
+                    : NULL;
                 SYN_knoten_t* eigenschaft = spf_syn_deklaration_einlesen(speicher, syntax, true);
                 if (eigenschaft == NULL || eigenschaft->art == AST_KNOTEN_DEKLARATION_UNGÜLTIG)
                 {
                     break;
+                }
+
+                if (mit_wort != NULL)
+                {
+                    eigenschaft->deklaration->ist_eingebettet = true;
+                    if (eigenschaft->art != AST_KNOTEN_DEKLARATION_VARIABLE ||
+                        bis_feld_anzahl(eigenschaft->deklaration->namen) != 1)
+                    {
+                        spf_diagnostik_melden_fehler_mit(
+                            speicher, &syntax->diagnostik, mit_wort->spanne,
+                            bis_text("Eine Einbettung hat die Form 'mit name | Schablone.'."));
+                    }
                 }
 
                 bis_feld_zgr_hinzufügen(speicher, &eigenschaften, eigenschaft);

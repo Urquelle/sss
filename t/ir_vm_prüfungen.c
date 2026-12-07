@@ -167,6 +167,8 @@ ir_vm_prüfer_alle_prüfungen_ausführen(SPF_schöpfer_t* schöpfer, IR_VM_Prüf
     ir_vm_prüfer_ausführen(schöpfer, prüfer, bis_text("E2E Speicherwirt (Arena/Prüf) & Gepufferte E/A"), ir_vm_prüfer_speicherwirt_und_ea_prüfen, ausgabe);
     ir_vm_prüfer_ausführen(schöpfer, prüfer, bis_text("E2E mit: Felder, Methoden, Konstanten, Parameter & Module"), ir_vm_prüfer_mit_felder_methoden_parameter_und_module_prüfen, ausgabe);
     ir_vm_prüfer_ausführen(schöpfer, prüfer, bis_text("E2E mit: Konflikte, Auswahl, Dateiebene & konst"), ir_vm_prüfer_mit_fehlerfälle_prüfen, ausgabe);
+    ir_vm_prüfer_ausführen(schöpfer, prüfer, bis_text("E2E mit-Einbettung: Zugriff, Methoden, Zeigerumwandlung & Initialisierung"), ir_vm_prüfer_einbettung_prüfen, ausgabe);
+    ir_vm_prüfer_ausführen(schöpfer, prüfer, bis_text("E2E mit-Einbettung: Dopplungen, konst, Werte & Verträge"), ir_vm_prüfer_einbettung_fehlerfälle_prüfen, ausgabe);
 }
 
 Prüfung_Ergebnis
@@ -1274,7 +1276,7 @@ ir_vm_prüfer_mit_fehlerfälle_prüfen(SPF_schöpfer_t* schöpfer, IR_VM_Prüfer
         /* auf Dateiebene nur Module */
         "g | P. mit g. Ausführen || () { }",
         /* Mehrfach-Bindung auf einen Alias */
-        "Z || () -> (G32; G32) { ergo 1; 2. } Ausführen || () { p | P. mit p. x, y = Z(). }",
+        "Z || () -> (G32; G32) { ergo 1; 2. } Ausführen || () { p | P. mit p. x; y = Z(). }",
         /* per mit sichtbare Namen werden nicht weitergereicht */
         "#import »weiter.sss«. Ausführen || () { a |= Dreifach(1). }",
         /* abgebrochene Auswahl */
@@ -1292,6 +1294,109 @@ ir_vm_prüfer_mit_fehlerfälle_prüfen(SPF_schöpfer_t* schöpfer, IR_VM_Prüfer
             printf("  mit-Fehlerfall %d wurde nicht gemeldet: %s\n", i, fälle[i]);
         }
         TEST_ANNAHME_GL_G32(0, e.kompilierung_ok, "mit-Fehlerfall muss eine Diagnose liefern");
+    }
+
+    return prüfung_ergebnis_erfolg();
+}
+
+Prüfung_Ergebnis
+ir_vm_prüfer_einbettung_prüfen(SPF_schöpfer_t* schöpfer, IR_VM_Prüfer* prüfer)
+{
+    (void)prüfer;
+    QS_e2e_ergebnis_t e = qs_e2e_ausführen(schöpfer, "einbettung.sss",
+        "Position || schablone { x | G32. y | G32. }\n"
+        "Entität || schablone { nummer | G32. mit ort | Position. }\n"
+        "Kiste[T] || schablone { inhalt | T. }\n"
+        "Spieler || schablone { rang | G32. mit basis | Entität. mit kiste | Kiste[G32]. }\n"
+        "impl Entität {\n"
+        "    Wert || (*ego) -> G32 { ergo ego/nummer. }\n"
+        "    Doppelt || (*ego) -> G32 { ergo ego/Wert() * 2. }\n" /* statisch: Wert der Basis */
+        "}\n"
+        "impl Spieler { Wert || (*ego) -> G32 { ergo ego/basis/Wert() + 100. } }\n"
+        "Lies || (e | *konst Entität) -> G32 { ergo e/nummer. }\n"
+        "Setze || (p | *Position) { p/y = 20. }\n"
+        "AlsBasis || (s | *Spieler) -> *Entität { ergo s. }\n"
+        "Fern || schablone { mit e | Entität. }\n"
+        "Durchreichen || (f | *Fern) -> *Position { ergo f. }\n" /* Umwandlung ohne vorherigen Feldzugriff */
+        "Ausführen || () -> G32 {\n"
+        "    s | Spieler = { /rang = 3; /nummer = 7; /x = 1; /inhalt = 5 }.\n"
+        "    Setze(&s).\n"
+        "    annahme(s/y == 20 ∧ s/basis/ort/y == 20 ∧ s/x == 1).\n"
+        "    annahme(s/inhalt == 5 ∧ s/kiste/inhalt == 5).\n"
+        "    annahme(s/Wert() == 107).\n"
+        "    annahme(s/Doppelt() == 14).\n"
+        "    annahme(Lies(&s) == 7).\n"
+        "    b | *Entität = &s.\n"
+        "    b/nummer = 8.\n"
+        "    annahme(s/nummer == 8 ∧ AlsBasis(&s)/Wert() == 8).\n"
+        "    b = AlsBasis(&s).\n"
+        "    zeiger | *Spieler = &s.\n"
+        "    zeiger/x = 9.\n"
+        "    annahme(b/x == 9 ∧ zeiger/Wert() == 108).\n"
+        "    t | Spieler = { /basis = { /nummer = 4 }; /x = 6 }.\n" /* gemischt, andere Felder null */
+        "    annahme(t/nummer == 4 ∧ t/x == 6 ∧ t/y == 0 ∧ t/rang == 0).\n"
+        "    {\n"
+        "        mit zeiger.\n"
+        "        inhalt = inhalt + y.\n"
+        "        annahme(Doppelt() == 16 ∧ Wert() == 108).\n"
+        "    }\n"
+        "    ergo s/inhalt + s/rang.\n" /* 25 + 3 */
+        "}\n",
+        0);
+    TEST_ANNAHME_GL_G32(1, e.kompilierung_ok, "Einbettung: Kompilierung fehlgeschlagen");
+    TEST_ANNAHME_GL_G32(1, e.vm_ergebnis.erfolgreich, "Einbettung: Ausführung fehlgeschlagen");
+    TEST_ANNAHME_GL_G32(28, (g32)e.vm_ergebnis.rückgabe_ganz, "Einbettung muss 28 liefern");
+
+    return prüfung_ergebnis_erfolg();
+}
+
+Prüfung_Ergebnis
+ir_vm_prüfer_einbettung_fehlerfälle_prüfen(SPF_schöpfer_t* schöpfer, IR_VM_Prüfer* prüfer)
+{
+    (void)prüfer;
+    static const char* fälle[] = {
+        /* doppeltes Feld: eigenes und geerbtes */
+        "S || schablone { x | G32. mit a | A. } Ausführen || () { }",
+        /* doppeltes Feld aus zwei Basen */
+        "B || schablone { x | G32. } S || schablone { mit a | A. mit b | B. } Ausführen || () { }",
+        /* derselbe Basistyp zweimal, auch indirekt */
+        "B || schablone { mit a | A. } S || schablone { mit b | B. mit c | A. } Ausführen || () { }",
+        /* Einbettung ist nur als Wert einer Schablone möglich */
+        "S || schablone { mit a | *A. } Ausführen || () { }",
+        "S || schablone { mit a | G32. } Ausführen || () { }",
+        /* Methode aus zwei Basen ohne eigene Methode */
+        "B || schablone { y | G32. } impl A { F || (*ego) { } } impl B { F || (*ego) { } } "
+        "S || schablone { mit a | A. mit b | B. } Ausführen || () { }",
+        /* Feld kollidiert mit Methode der Basis */
+        "impl A { F || (*ego) { } } S || schablone { F | G32. mit a | A. } Ausführen || () { }",
+        /* Werte werden nicht umgewandelt */
+        "S || schablone { mit a | A. } F || (a | A) { } Ausführen || () { s | S. F(s). }",
+        /* *Basis wird nicht zu *Abgeleitet */
+        "S || schablone { mit a | A. } F || (s | *S) { } Ausführen || () { a | A. F(&a). }",
+        /* konst darf nicht verloren gehen */
+        "S || schablone { mit a | A. } F || (a | *A) { } G || (s | *konst S) { F(s). } Ausführen || () { }",
+        "S || schablone { mit a | A. } G || (s | *konst S) { s/x = 1. } Ausführen || () { }",
+        /* eingebettetes Feld doppelt initialisiert */
+        "S || schablone { mit a | A. } Ausführen || () { v | A. s | S = { /a = v; /x = 1 }. }",
+        "S || schablone { mit a | A. } Ausführen || () { s | S = { /a = { /x = 1 }; /x = 2 }. }",
+        /* Verträge der Basis gelten nicht automatisch */
+        "V || vertrag { F || (*ego). } impl V für A { F || (*ego) { } } S || schablone { mit a | A. } "
+        "G || (v | *dyn V) { } Ausführen || () { s | S. G(&s). }",
+        /* assoziierte Funktionen der Basis werden nicht vererbt */
+        "impl A { Neu || () -> G32 { ergo 1. } } S || schablone { mit a | A. } Ausführen || () { n |= S/Neu(). }",
+    };
+
+    for (g32 i = 0; i < (g32)(sizeof(fälle) / sizeof(fälle[0])); ++i)
+    {
+        SPF_schöpfer_t lokal = spf_schöpfer(schöpfer->pspeicher, schöpfer->pspeicher, bis_bs());
+        char quelle[1024];
+        snprintf(quelle, sizeof(quelle), "A || schablone { x | G32. }\n%s", fälle[i]);
+        QS_e2e_ergebnis_t e = qs_e2e_ausführen(&lokal, "einbettung_fehler.sss", quelle, 0);
+        if (e.kompilierung_ok)
+        {
+            printf("  Einbettungs-Fehlerfall %d wurde nicht gemeldet: %s\n", i, fälle[i]);
+        }
+        TEST_ANNAHME_GL_G32(0, e.kompilierung_ok, "Einbettungs-Fehlerfall muss eine Diagnose liefern");
     }
 
     return prüfung_ergebnis_erfolg();

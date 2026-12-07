@@ -426,6 +426,33 @@ Ausführen || (parameter | []Text)
 - `konst` und unveränderliche Wertparameter bleiben schreibgeschützt.
 - Namen aus `mit` auf Dateiebene werden nicht an Importeure weitergereicht.
 
+#### Einbettung in Schablonen
+
+Ein `mit`-Feld bettet eine andere Schablone ein, ähnlich einer Vererbung:
+
+```sss
+Spieler || schablone
+{
+    mit basis | Entität.            ## spieler/name statt spieler/basis/name
+    punkte | G32.
+}
+
+impl Spieler
+{
+    Beschreibe || (*ego)            ## überdeckt Beschreibe der Entität
+    {
+        ego/basis/Beschreibe().     ## Methode der Basis
+        #ausgabe ego/punkte
+    }
+}
+```
+
+- `*Spieler` wird ohne Umwandlung als `*Entität` akzeptiert (nur Zeiger, `konst` bleibt erhalten).
+- Initialisierung flach (`{ /name = »A«; /punkte = 3 }`) oder über das Feld (`{ /basis = { /name = »A« } }`).
+- Mehrere Basen sind erlaubt; doppelte Namen und derselbe Basistyp zweimal sind Fehler.
+- Methodenaufrufe sind statisch: eine Methode der Basis ruft nie die der abgeleiteten Schablone auf.
+- Nicht vererbt werden Verträge der Basis sowie assoziierte Funktionen und Konstanten.
+
 ---
 
 ## Ausführbare Beispielprogramme
@@ -435,6 +462,7 @@ Alle Kernfeatures lassen sich direkt mit dem Ersteller ausführen:
 | Datei | Inhalt | Aufruf |
 |---|---|---|
 | [`d/beispiel_mit.sss`](d/beispiel_mit.sss) | `mit` als Anweisung, vor Parametern, für Module & mit Auswahlliste | `e/sss d/beispiel_mit.sss` |
+| [`d/beispiel_einbettung.sss`](d/beispiel_einbettung.sss) | Einbettung mit `mit`: geerbte Felder & Methoden, Zeigerumwandlung, flache Initialisierung | `e/sss d/beispiel_einbettung.sss` |
 | [`d/beispiel_variante_weiche.sss`](d/beispiel_variante_weiche.sss) | `variante`, Tagged Unions, `weiche`-Ausdruck, Bereiche, `wert`, `@`-Escape | `e/sss d/beispiel_variante_weiche.sss` |
 | [`d/beispiel_mehrfach_rueckgabe.sss`](d/beispiel_mehrfach_rueckgabe.sss) | Mehrfach-Rückgabewerte, benamtes `ergo`, `*`, `final` & `oder_ergo` | `e/sss d/beispiel_mehrfach_rueckgabe.sss` |
 | [`d/beispiel_vertrag_impl_generiks.sss`](d/beispiel_vertrag_impl_generiks.sss) | `vertrag`, `impl`, Operator-Verträge, `*dyn`, Generics & Const-Generics | `e/sss d/beispiel_vertrag_impl_generiks.sss` |

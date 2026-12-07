@@ -172,6 +172,7 @@ struct SEM_datentyp_schablone_eigenschaft_t
     SEM_datentyp_t* datentyp;
     g64 versatz;
     BIS_text_t name;
+    w32 ist_eingebettet;
 };
 
 struct SEM_datentyp_variante_eintrag_t

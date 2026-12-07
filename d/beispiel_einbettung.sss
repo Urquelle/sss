@@ -1,0 +1,85 @@
+## Beispielprogramm: Einbettung von Schablonen mit »mit«
+## Aufruf: e/sss d/beispiel_einbettung.sss
+
+Position || schablone
+{
+    x | G32.
+    y | G32.
+}
+
+Entität || schablone
+{
+    nummer | G32.
+    mit ort | Position.          ## auch mehrstufig
+}
+
+Leben || schablone
+{
+    punkte | G32.
+}
+
+Spieler || schablone
+{
+    rang | G32.                  ## vor der Basis: die Adresse der Basis ist verschoben
+    mit basis | Entität.
+    mit leben | Leben.           ## mehrere Basen sind erlaubt
+}
+
+impl Entität
+{
+    Beschreibe || (*ego)
+    {
+        #ausgabe ego/nummer
+    }
+
+    Verschiebe || (*ego; um | G32)
+    {
+        ego/x = ego/x + um.      ## Feld der eingebetteten Position
+    }
+}
+
+impl Spieler
+{
+    Beschreibe || (*ego)         ## überdeckt die Methode der Basis
+    {
+        ego/basis/Beschreibe().  ## Methode der Basis
+        #ausgabe ego/rang
+    }
+}
+
+LiesNummer || (e | *Entität) -> G32
+{
+    ergo e/nummer.
+}
+
+Setze || (p | *Position; wert | G32)
+{
+    p/y = wert.
+}
+
+Ausführen || (parameter | []Text)
+{
+    ## flach oder über das eingebettete Feld initialisieren
+    s | Spieler = { /rang = 3; /nummer = 7; /x = 1; /punkte = 100 }.
+    t | Spieler = { /basis = { /nummer = 8 }; /rang = 4 }.
+
+    s/Verschiebe(10).            ## Methode der Basis
+    Setze(&s; 20).               ## *Spieler wird zu *Position
+
+    #ausgabe s/x                 ## 11
+    #ausgabe s/basis/ort/y       ## 20
+    #ausgabe LiesNummer(&s)      ## 7
+    s/Beschreibe()               ## 7, 3
+    #ausgabe t/nummer            ## 8
+
+    zeiger | *Entität = &t.
+    zeiger/Beschreibe()          ## 8: statisch die Methode der Basis
+
+    {
+        mit s.                   ## holt auch die Namen der Basen
+        punkte = punkte + y.
+        Verschiebe(1).
+        #ausgabe punkte          ## 120
+        #ausgabe x               ## 12
+    }
+}

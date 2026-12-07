@@ -6,6 +6,18 @@ Das Format orientiert sich an [Keep a Changelog](https://keepachangelog.com/de/1
 
 ## [Unreleased]
 
+## [0.6.0] - 2026-12-07
+
+### Hinzugefügt
+- **Einbettung in Schablonen mit `mit` (`sss-dmy`, Schritt 2):** `mit basis | Entität.` macht Felder und Instanzmethoden der Basis direkt erreichbar, auch mehrstufig und mit mehreren Basen.
+  - `*Abgeleitet` wird implizit zu `*Basis` (nur Zeiger, `konst` bleibt erhalten).
+  - Eigene Methoden überdecken die der Basis (statisch); `ego/basis/Methode()` ruft die Basis auf.
+  - Initialisierung flach oder über das eingebettete Feld.
+  - Doppelte Namen und derselbe Basistyp zweimal sind Fehler an der Deklaration.
+  - Die Semantik (`q/spf/semantik_einbettung.c`) schreibt alle Zugriffe auf den vollen Pfad um; Absenkung und Backends sind unverändert.
+  - LSP: Vervollständigung, Hover und Definition kennen eingebettete Mitglieder.
+  - Beispiel `d/beispiel_einbettung.sss`, 2 neue Prüfgruppen (216/216 unter Standard & ASan/UBSan).
+
 ## [0.5.1] - 2026-12-07
 
 ### Behoben

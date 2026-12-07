@@ -406,12 +406,17 @@ lsp_prüfer_completion_kontext_prüfen(SPF_schöpfer_t* schöpfer, LSP_Prüfer* 
         "{\"jsonrpc\":\"2.0\",\"method\":\"textDocument/didOpen\",\"params\":{\"textDocument\":{"
         "\"uri\":\"file:///virt/comp.sss\",\"languageId\":\"sss\",\"version\":1,"
         "\"text\":\"m || #import \\\"mod.sss\\\".\\n"
-        "Punkt || schablone { alpha | G32. beta | G32. }\\n"
+        "Punkt || schablone { alpha | G32. beta | G32. mit b | Basis. }\\n"
         "Test || (p | Punkt) -> G32 {\\n"
         "    a | G32 = p/a\\n"
         "    b | G32 = m/\\n"
         "    #im\\n"
         "    ergo 0.\\n"
+        "}\\n"
+        "Basis || schablone { art | G32. }\\n"
+        "Mit || (p | Punkt) {\\n"
+        "    mit p.\\n"
+        "    al\\n"
         "}\"}}}");
 
     // 1. Schablonen-Feld-Completion nach "p/a" (Zeile 3, Zeichen 17)
@@ -422,6 +427,15 @@ lsp_prüfer_completion_kontext_prüfen(SPF_schöpfer_t* schöpfer, LSP_Prüfer* 
     BIS_json_wert_t* items1 = bis_json_objekt_feld(bis_json_objekt_feld(c1, "result"), "items");
     TEST_ANNAHME(qs_completion_hat_label(items1, "alpha"), "Completion nach p/a muss alpha vorschlagen");
     TEST_ANNAHME(!qs_completion_hat_label(items1, "beta"), "Completion nach p/a darf beta nicht vorschlagen");
+    TEST_ANNAHME(qs_completion_hat_label(items1, "art"), "Completion muss Felder eingebetteter Schablonen vorschlagen");
+
+    // 1b. Durch »mit« sichtbare Namen nach "al" (Zeile 11, Zeichen 6)
+    BIS_json_wert_t* cm = qs_lsp_senden(
+        &sp, &server,
+        "{\"jsonrpc\":\"2.0\",\"id\":33,\"method\":\"textDocument/completion\",\"params\":{"
+        "\"textDocument\":{\"uri\":\"file:///virt/comp.sss\"},\"position\":{\"line\":11,\"character\":6}}}");
+    BIS_json_wert_t* items_mit = bis_json_objekt_feld(bis_json_objekt_feld(cm, "result"), "items");
+    TEST_ANNAHME(qs_completion_hat_label(items_mit, "alpha"), "Completion muss per mit sichtbare Namen vorschlagen");
 
     // 2. Modul-Completion nach "m/" (Zeile 4, Zeichen 16)
     BIS_json_wert_t* c2 = qs_lsp_senden(
