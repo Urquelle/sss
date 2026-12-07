@@ -6,11 +6,19 @@ Das Format orientiert sich an [Keep a Changelog](https://keepachangelog.com/de/1
 
 ## [Unreleased]
 
+### Hinzugefügt
+- **`N128`/`G128`, Restpunkte (`sss-zk4`):** Zahlliterale bis 128 Bit; der Optimierer faltet 128-Bit-Konstanten und hebt solche Variablen aus dem Speicher; das x64-Backend vergibt Registerpaare. Der SysV-Pfad ist unter Linux ausgeführt geprüft.
+- Neue x64-Prüfung (224/224 unter Windows und Linux).
+
+### Behoben
+- **`#!` mit `N128`/`G128`** lieferte stillschweigend nur die unteren 64 Bit.
+- Die Prüfsuite sammelte so viel Speicher an, dass sie unter Linux mit 2 GB abgebrochen wurde.
+
 ### Geändert
 - **Bitmuster-Literale:** Hex-, Binär- und andere Literale mit Basis ungleich 10 dürfen die volle Breite des Zieltyps füllen (`G32 = 16bFF000000`). Dezimale Werte außerhalb des Bereichs bleiben ein Fehler.
 
 ### Behoben
-- **`N128`/`G128` (`sss-0sb`):** Beide rechneten stillschweigend nur mit 64 Bit. Sie haben jetzt eigene IR-Typen, 128 Bit breite VM-Register und im x64-Backend Registerpaare (`+ -` und Vergleiche direkt, `* : %` über die Laufzeit), mit Überlaufprüfung. Sie sind formatierbar. Der Optimierer faltet sie noch nicht; Literale bleiben auf 64 Bit begrenzt.
+- **`N128`/`G128` (`sss-0sb`):** Beide rechneten stillschweigend nur mit 64 Bit. Sie haben jetzt eigene IR-Typen, 128 Bit breite VM-Register und im x64-Backend Registerpaare (`+ -` und Vergleiche direkt, `* : %` über die Laufzeit), mit Überlaufprüfung. Sie sind formatierbar.
 - Beispiel `d/beispiel_ganzzahlen_128.sss`, neue Prüfgruppe (223/223 unter Standard & ASan/UBSan).
 - **Zahlliterale (`sss-f1w`):** Ganzzahlliterale wurden auf 32 Bit, Dezimalliterale auf `D32` gekürzt. Jetzt gelten 64 Bit und korrekt gerundete `D64`. Werte, die nicht in den Zieltyp passen, sind ein Fehler (auch `N8 = 300`). Ohne Typangabe bekommt ein zu großes Literal `G64` bzw. `N64`.
 - Beispiel `d/beispiel_zahlliterale.sss`, neue Prüfgruppe (222/222 unter Standard & ASan/UBSan).

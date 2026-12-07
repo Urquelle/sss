@@ -1481,6 +1481,7 @@ vm_routine_ausführen_intern(
                     erg.erfolgreich = true;
                     erg.schritte_ausgeführt = *schritte_zgr;
                     erg.rückgabe_ganz = ret_wert.g;
+                    erg.rückgabe_hoch = (g64)ret_wert.q.hi;
                     erg.rückgabe_dezimal = ret_wert.d;
                     if (erg.rückgabe_typ == SPF_IR_TYP_TEXT &&
                         ret_wert.g >= 0 && (n64)ret_wert.g < bis_sf_anzahl(&prog->texte))

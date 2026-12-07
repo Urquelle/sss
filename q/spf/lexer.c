@@ -1,3 +1,4 @@
+#include "rt/sss_128.h"
 #include "spf/lexer.h"
 #include "spf/zeichen.h"
 #include "bis/feld.h"
@@ -882,6 +883,17 @@ spf_lexer_bezeichner_einlesen(BIS_speicher_t* speicher, SPF_lexer_t* lexer, BIS_
     bis_feld_zgr_hinzufügen(speicher, glieder, &glied);
 }
 
+// wert = wert * basis + ziffer in 128 Bit
+static void
+spf_lexer_ziffer_anfügen(sss_u128* wert, n64 basis, n64 ziffer, w32* zu_groß)
+{
+    int überlauf = 0;
+    sss_u128 produkt = sss_128_mul(*wert, sss_128_neu(basis, 0), &überlauf);
+    sss_u128 summe = sss_128_add(produkt, sss_128_neu(ziffer, 0));
+    *zu_groß = *zu_groß || überlauf || sss_128_vergleich(summe, produkt, 0) < 0;
+    *wert = summe;
+}
+
 static void
 spf_lexer_zahl_zu_groß(BIS_speicher_t* speicher, SPF_lexer_t* lexer, SPF_spanne_t spanne)
 {
@@ -893,7 +905,7 @@ spf_lexer_zahl_zu_groß(BIS_speicher_t* speicher, SPF_lexer_t* lexer, SPF_spanne
 void
 spf_lexer_zahl_einlesen(BIS_speicher_t* speicher, SPF_lexer_t* lexer, BIS_Feld(SPF_glied_t)* glieder, SPF_zeichen_t anfang)
 {
-    n64 wert = 0;
+    sss_u128 wert = { 0, 0 };
     w32 zu_groß = false;
     SPF_zeichen_t z = anfang;
     char ziffern[1024]; // Schreibweise für die korrekte Rundung von Dezimalzahlen
@@ -909,8 +921,7 @@ spf_lexer_zahl_einlesen(BIS_speicher_t* speicher, SPF_lexer_t* lexer, BIS_Feld(S
         }
 
         n64 ziffer = (n64)spf_lexer_ziffern[z.codepunkt];
-        zu_groß = zu_groß || wert > (UINT64_MAX - ziffer) / 10;
-        wert = wert * 10 + ziffer;
+        spf_lexer_ziffer_anfügen(&wert, 10, ziffer, &zu_groß);
         if (ziffern_anzahl < 512) ziffern[ziffern_anzahl++] = (char)('0' + ziffer);
         else abgeschnitten = true;
         z = spf_lexer_weiter(lexer, 1);
@@ -919,8 +930,8 @@ spf_lexer_zahl_einlesen(BIS_speicher_t* speicher, SPF_lexer_t* lexer, BIS_Feld(S
     if (z.codepunkt == 'b')
     {
         z = spf_lexer_weiter(lexer, 1);
-        n32 basis = wert > 16 || zu_groß ? 0 : (n32)wert;
-        wert = 0;
+        n32 basis = wert.hi != 0 || wert.lo > 16 || zu_groß ? 0 : (n32)wert.lo;
+        wert = sss_128_neu(0, 0);
         zu_groß = false;
 
         if (basis < 2 || basis > 16)
@@ -970,14 +981,14 @@ spf_lexer_zahl_einlesen(BIS_speicher_t* speicher, SPF_lexer_t* lexer, BIS_Feld(S
                 break;
             }
 
-            zu_groß = zu_groß || (basis >= 2 && wert > (UINT64_MAX - ziffer_wert) / basis);
-            wert = wert * basis + ziffer_wert;
+            spf_lexer_ziffer_anfügen(&wert, basis, ziffer_wert, &zu_groß);
             z = spf_lexer_weiter(lexer, 1);
         }
 
         SPF_spanne_t spanne = spf_spanne_zeichen(anfang, z);
         if (zu_groß) spf_lexer_zahl_zu_groß(speicher, lexer, spanne);
-        SPF_glied_t glied = spf_glied_ganzzahl(speicher, spanne, (g64)wert, (g32)basis);
+        SPF_glied_t glied = spf_glied_ganzzahl(speicher, spanne, (g64)wert.lo, (g32)basis);
+        glied.gz.hoch = (g64)wert.hi;
         glied.id = ++lexer->nächste_glied_id;
         bis_feld_zgr_hinzufügen(speicher, glieder, &glied);
     }
@@ -1015,7 +1026,8 @@ spf_lexer_zahl_einlesen(BIS_speicher_t* speicher, SPF_lexer_t* lexer, BIS_Feld(S
         {
             SPF_spanne_t spanne = spf_spanne_zeichen(anfang, z);
             if (zu_groß) spf_lexer_zahl_zu_groß(speicher, lexer, spanne);
-            SPF_glied_t glied = spf_glied_ganzzahl(speicher, spanne, (g64)wert, 10);
+            SPF_glied_t glied = spf_glied_ganzzahl(speicher, spanne, (g64)wert.lo, 10);
+            glied.gz.hoch = (g64)wert.hi;
             glied.id = ++lexer->nächste_glied_id;
             bis_feld_zgr_hinzufügen(speicher, glieder, &glied);
         }
@@ -1024,7 +1036,8 @@ spf_lexer_zahl_einlesen(BIS_speicher_t* speicher, SPF_lexer_t* lexer, BIS_Feld(S
     {
         SPF_spanne_t spanne = spf_spanne_zeichen(anfang, z);
         if (zu_groß) spf_lexer_zahl_zu_groß(speicher, lexer, spanne);
-        SPF_glied_t glied = spf_glied_ganzzahl(speicher, spanne, (g64)wert, 10);
+        SPF_glied_t glied = spf_glied_ganzzahl(speicher, spanne, (g64)wert.lo, 10);
+        glied.gz.hoch = (g64)wert.hi;
         glied.id = ++lexer->nächste_glied_id;
         bis_feld_zgr_hinzufügen(speicher, glieder, &glied);
     }

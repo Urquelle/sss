@@ -84,7 +84,8 @@ struct SPF_glied_t
     union {
         struct {
             g32 basis;
-            g64 wert; // Bitmuster des vorzeichenlosen 64-Bit-Werts
+            g64 wert; // Bitmuster der unteren 64 Bit
+            g64 hoch; // obere 64 Bit
         } gz;
 
         struct {

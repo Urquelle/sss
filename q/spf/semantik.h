@@ -102,6 +102,8 @@ struct SEM_basis_typen_t
     SEM_datentyp_t* literal_ganzzahl;
     SEM_datentyp_t* literal_g64; // untypisiertes Literal außerhalb von G32
     SEM_datentyp_t* literal_n64; // untypisiertes Literal außerhalb von G64
+    SEM_datentyp_t* literal_g128; // außerhalb von N64
+    SEM_datentyp_t* literal_n128; // außerhalb von G128
     SEM_datentyp_t* literal_dezimalzahl;
 
     SEM_symbol_t* symbol_wahr;

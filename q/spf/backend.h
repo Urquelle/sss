@@ -29,6 +29,7 @@ struct SPF_backend_ergebnis_t
     w32 erfolgreich;
     SPF_ir_typ_e rückgabe_typ;
     g64 rückgabe_ganz;
+    g64 rückgabe_hoch; // obere 64 Bit bei G128/N128
     d64 rückgabe_dezimal;
     BIS_text_t rückgabe_text;
     n64 schritte_ausgeführt;

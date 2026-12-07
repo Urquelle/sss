@@ -17,6 +17,11 @@ Ausführen || (parameter | []Text)
 {
     AusgabeZeile(»34! = {}«; Fakultät(34)).
 
+    ## Literale bis 128 Bit, auch zur Erstellungszeit berechnete Werte
+    größtes | N128 = 340282366920938463463374607431768211455.
+    vorab | N128 = #! Fakultät(30).
+    AusgabeZeile(»{} {}«; größtes; vorab).
+
     größte | G128 = 1.
     für i | 1..126
     {

@@ -26,6 +26,7 @@ struct BIS_wert_t
         d64        wert_d64;
         w32        wert_w32;
         BIS_text_t wert_txt;
+        struct { g64 unten, oben; } wert_128; // unten deckt sich mit wert_g64
     };
 };
 

@@ -67,7 +67,7 @@ struct SPF_x64_routine_bau_t
     g32 umg_versatz;          // [rbp - umg_versatz]
     g32 ret_versatz;          // [rbp - ret_versatz]
     g32 letztes_erg0_versatz; // [rbp - letztes_erg0_versatz]
-    g32 temp128_versatz;      // [rbp - temp128_versatz], 16 Bytes aufwärts
+    g32 temp128_versatz;      // [rbp - temp128_versatz], 48 Bytes aufwärts
     w32 hat_alloka;
     w32 hat_umgebung_setzen;
     w32 hat_ergebnis;
@@ -195,6 +195,7 @@ x64_wert_laden_gpr(SPF_x64_routine_bau_t* rb, g32 wert_id, SPF_x64_reg_e ziel_re
     switch (ort.art)
     {
         case SPF_X64_ORT_GPR:
+        case SPF_X64_ORT_PAAR: // untere Hälfte
             spf_x64_mov_rr(kod, ziel_reg, (SPF_x64_reg_e)ort.reg);
             break;
         case SPF_X64_ORT_STAPEL:
@@ -389,13 +390,13 @@ x64_rt_aufruf_3_int(
     spf_x64_call_relok(kod, bis_text((char*)sym));
 }
 
-/* 128-Bit-Ganzzahlen: Werte liegen als Paar auf dem Stapel (unten die niederwertige Hälfte) {{{ */
+/* 128-Bit-Ganzzahlen: in einem Registerpaar oder als Paar auf dem Stapel (unten die niederwertige Hälfte) {{{ */
 static w32
-x64_ist_128_ort(SPF_x64_routine_bau_t* rb, g32 wert_id)
+x64_ist_128_art(SPF_x64_routine_bau_t* rb, g32 wert_id, SPF_x64_ort_art_e art)
 {
     return wert_id >= 0 && wert_id < rb->ra->wert_anzahl &&
            spf_ir_typ_ist_128(x64_wert_typ(rb->routine, wert_id)) &&
-           rb->ra->orte[wert_id].art == SPF_X64_ORT_STAPEL;
+           rb->ra->orte[wert_id].art == art;
 }
 
 static g32
@@ -404,11 +405,18 @@ x64_128_disp(SPF_x64_routine_bau_t* rb, g32 wert_id)
     return x64_spill_disp(rb, rb->ra->orte[wert_id].stapel_versatz);
 }
 
+// Zielregister sind immer Hilfsregister, die nie vergeben werden
 static void
 x64_128_laden(SPF_x64_routine_bau_t* rb, g32 wert_id, SPF_x64_reg_e unten, SPF_x64_reg_e oben)
 {
     SPF_x64_kodierer_t* kod = rb->mb->kod;
-    if (x64_ist_128_ort(rb, wert_id))
+    if (x64_ist_128_art(rb, wert_id, SPF_X64_ORT_PAAR))
+    {
+        spf_x64_mov_rr(kod, unten, (SPF_x64_reg_e)rb->ra->orte[wert_id].reg);
+        spf_x64_mov_rr(kod, oben, (SPF_x64_reg_e)rb->ra->orte[wert_id].reg_hoch);
+        return;
+    }
+    if (x64_ist_128_art(rb, wert_id, SPF_X64_ORT_STAPEL))
     {
         spf_x64_mov_rm64(kod, unten, SPF_X64_RBP, x64_128_disp(rb, wert_id));
         spf_x64_mov_rm64(kod, oben, SPF_X64_RBP, x64_128_disp(rb, wert_id) + 8);
@@ -422,7 +430,12 @@ static void
 x64_128_speichern(SPF_x64_routine_bau_t* rb, g32 wert_id, SPF_x64_reg_e unten, SPF_x64_reg_e oben)
 {
     SPF_x64_kodierer_t* kod = rb->mb->kod;
-    if (x64_ist_128_ort(rb, wert_id))
+    if (x64_ist_128_art(rb, wert_id, SPF_X64_ORT_PAAR))
+    {
+        spf_x64_mov_rr(kod, (SPF_x64_reg_e)rb->ra->orte[wert_id].reg, unten);
+        spf_x64_mov_rr(kod, (SPF_x64_reg_e)rb->ra->orte[wert_id].reg_hoch, oben);
+    }
+    else if (x64_ist_128_art(rb, wert_id, SPF_X64_ORT_STAPEL))
     {
         spf_x64_mov_mr64(kod, SPF_X64_RBP, x64_128_disp(rb, wert_id), unten);
         spf_x64_mov_mr64(kod, SPF_X64_RBP, x64_128_disp(rb, wert_id) + 8, oben);
@@ -437,7 +450,11 @@ x64_teil_laden(SPF_x64_routine_bau_t* rb, g32 wert_id, g32 teil, SPF_x64_reg_e r
     {
         x64_wert_laden_gpr(rb, wert_id, reg);
     }
-    else if (x64_ist_128_ort(rb, wert_id))
+    else if (x64_ist_128_art(rb, wert_id, SPF_X64_ORT_PAAR))
+    {
+        spf_x64_mov_rr(rb->mb->kod, reg, (SPF_x64_reg_e)rb->ra->orte[wert_id].reg_hoch);
+    }
+    else if (x64_ist_128_art(rb, wert_id, SPF_X64_ORT_STAPEL))
     {
         spf_x64_mov_rm64(rb->mb->kod, reg, SPF_X64_RBP, x64_128_disp(rb, wert_id) + 8);
     }
@@ -447,20 +464,44 @@ x64_teil_laden(SPF_x64_routine_bau_t* rb, g32 wert_id, g32 teil, SPF_x64_reg_e r
     }
 }
 
-// Verschiebung eines 128-Bit-Operanden im Rahmen (schmalere Werte über den Zwischenspeicher)
+// Zwischenspeicher im Rahmen (0 und 1: Operanden, 2: Ergebnis)
 static g32
-x64_128_operand(SPF_x64_routine_bau_t* rb, g32 wert_id)
+x64_128_temp(const SPF_x64_routine_bau_t* rb, g32 nr)
+{
+    return -rb->temp128_versatz + nr * 16;
+}
+
+// Verschiebung eines 128-Bit-Operanden im Rahmen, für Aufrufe der Laufzeit mit Zeigern
+static g32
+x64_128_operand(SPF_x64_routine_bau_t* rb, g32 wert_id, g32 nr)
 {
     SPF_x64_kodierer_t* kod = rb->mb->kod;
-    if (x64_ist_128_ort(rb, wert_id))
+    if (x64_ist_128_art(rb, wert_id, SPF_X64_ORT_STAPEL))
     {
         return x64_128_disp(rb, wert_id);
     }
-    x64_wert_laden_gpr(rb, wert_id, SPF_X64_RAX);
-    spf_x64_mov_mr64(kod, SPF_X64_RBP, -rb->temp128_versatz, SPF_X64_RAX);
-    spf_x64_xor_r32_r32(kod, SPF_X64_RAX, SPF_X64_RAX);
-    spf_x64_mov_mr64(kod, SPF_X64_RBP, -rb->temp128_versatz + 8, SPF_X64_RAX);
-    return -rb->temp128_versatz;
+    x64_128_laden(rb, wert_id, SPF_X64_RAX, SPF_X64_RDX);
+    spf_x64_mov_mr64(kod, SPF_X64_RBP, x64_128_temp(rb, nr), SPF_X64_RAX);
+    spf_x64_mov_mr64(kod, SPF_X64_RBP, x64_128_temp(rb, nr) + 8, SPF_X64_RDX);
+    return x64_128_temp(rb, nr);
+}
+
+// Wohin die Laufzeit schreibt; danach x64_128_ergebnis_übernehmen aufrufen
+static g32
+x64_128_ergebnis_disp(SPF_x64_routine_bau_t* rb, g32 wert_id)
+{
+    return x64_ist_128_art(rb, wert_id, SPF_X64_ORT_STAPEL) ? x64_128_disp(rb, wert_id) : x64_128_temp(rb, 2);
+}
+
+static void
+x64_128_ergebnis_übernehmen(SPF_x64_routine_bau_t* rb, g32 wert_id)
+{
+    if (x64_ist_128_art(rb, wert_id, SPF_X64_ORT_PAAR))
+    {
+        spf_x64_mov_rm64(rb->mb->kod, SPF_X64_RAX, SPF_X64_RBP, x64_128_temp(rb, 2));
+        spf_x64_mov_rm64(rb->mb->kod, SPF_X64_RDX, SPF_X64_RBP, x64_128_temp(rb, 2) + 8);
+        x64_128_speichern(rb, wert_id, SPF_X64_RAX, SPF_X64_RDX);
+    }
 }
 
 // Liefert false, wenn die Anweisung keine 128-Bit-Behandlung braucht
@@ -481,7 +522,7 @@ x64_128_anweisung(SPF_x64_routine_bau_t* rb, const SPF_ir_anweisung_t* ia)
         SPF_ir_typ_e von = (SPF_ir_typ_e)ia->ganz_wert;
         if (spf_ir_typ_ist_dezimal(typ))
         {
-            g32 d = x64_128_operand(rb, ia->op1);
+            g32 d = x64_128_operand(rb, ia->op1, 0);
             spf_x64_lea_rm(kod, x64_abi_int_arg_reg(ziel, 0), SPF_X64_RBP, d);
             spf_x64_mov_ri64(kod, x64_abi_int_arg_reg(ziel, 1), von == SPF_IR_TYP_G128 ? 1 : 0);
             x64_rt_aufruf_0(kod, "sss_rt_128_nach_d64");
@@ -647,14 +688,15 @@ x64_128_anweisung(SPF_x64_routine_bau_t* rb, const SPF_ir_anweisung_t* ia)
             if (vorzeichen) art |= 256;
             if (prüfung && ia->op == SPF_IR_OP_MUL) art |= 512;
             // Beide Operanden sind 128 Bit; nur die Schiebeweite darf schmaler sein
-            g32 d2 = x64_128_operand(rb, ia->op2);
-            g32 d1 = x64_ist_128_ort(rb, ia->op1) ? x64_128_disp(rb, ia->op1) : d2;
-            g32 dz = x64_ist_128_ort(rb, ia->ziel) ? x64_128_disp(rb, ia->ziel) : -rb->temp128_versatz;
+            g32 d1 = x64_128_operand(rb, ia->op1, 0);
+            g32 d2 = x64_128_operand(rb, ia->op2, 1);
+            g32 dz = x64_128_ergebnis_disp(rb, ia->ziel);
             spf_x64_mov_ri64(kod, x64_abi_int_arg_reg(ziel, 0), art);
             spf_x64_lea_rm(kod, x64_abi_int_arg_reg(ziel, 1), SPF_X64_RBP, dz);
             spf_x64_lea_rm(kod, x64_abi_int_arg_reg(ziel, 2), SPF_X64_RBP, d1);
             spf_x64_lea_rm(kod, x64_abi_int_arg_reg(ziel, 3), SPF_X64_RBP, d2);
             x64_rt_aufruf_0(kod, "sss_rt_128_rechnen");
+            x64_128_ergebnis_übernehmen(rb, ia->ziel);
             return true;
         }
 
@@ -665,11 +707,12 @@ x64_128_anweisung(SPF_x64_routine_bau_t* rb, const SPF_ir_anweisung_t* ia)
             {
                 x64_wert_laden_xmm(rb, ia->op1, SPF_X64_XMM0);
                 spf_x64_movq_rx(kod, SPF_X64_RAX, SPF_X64_XMM0);
-                g32 dz = x64_ist_128_ort(rb, ia->ziel) ? x64_128_disp(rb, ia->ziel) : -rb->temp128_versatz;
+                g32 dz = x64_128_ergebnis_disp(rb, ia->ziel);
                 spf_x64_mov_rr(kod, x64_abi_int_arg_reg(ziel, 0), SPF_X64_RAX);
                 spf_x64_lea_rm(kod, x64_abi_int_arg_reg(ziel, 1), SPF_X64_RBP, dz);
                 spf_x64_mov_ri64(kod, x64_abi_int_arg_reg(ziel, 2), vorzeichen ? 1 : 0);
                 x64_rt_aufruf_0(kod, "sss_rt_128_von_d64");
+                x64_128_ergebnis_übernehmen(rb, ia->ziel);
                 return true;
             }
             if (spf_ir_typ_ist_128(von))
@@ -707,10 +750,6 @@ x64_128_anweisung(SPF_x64_routine_bau_t* rb, const SPF_ir_anweisung_t* ia)
             return true;
 
         case SPF_IR_OP_ERGEBNIS:
-            if (!x64_ist_128_ort(rb, ia->ziel))
-            {
-                return true;
-            }
             if (ia->ganz_wert == 0)
             {
                 spf_x64_mov_rm64(kod, SPF_X64_RAX, SPF_X64_RBP, -rb->letztes_erg0_versatz);
@@ -719,10 +758,12 @@ x64_128_anweisung(SPF_x64_routine_bau_t* rb, const SPF_ir_anweisung_t* ia)
             }
             else
             {
+                g32 dz = x64_128_ergebnis_disp(rb, ia->ziel);
                 x64_rt_aufruf_1_imm(kod, ziel, "sss_rt_ergebnis_laden", ia->ganz_wert);
-                spf_x64_mov_mr64(kod, SPF_X64_RBP, x64_128_disp(rb, ia->ziel), SPF_X64_RAX);
+                spf_x64_mov_mr64(kod, SPF_X64_RBP, dz, SPF_X64_RAX);
                 x64_rt_aufruf_1_imm(kod, ziel, "sss_rt_ergebnis_laden", ia->ganz_wert + 16);
-                spf_x64_mov_mr64(kod, SPF_X64_RBP, x64_128_disp(rb, ia->ziel) + 8, SPF_X64_RAX);
+                spf_x64_mov_mr64(kod, SPF_X64_RBP, dz + 8, SPF_X64_RAX);
+                x64_128_ergebnis_übernehmen(rb, ia->ziel);
             }
             return true;
 
@@ -732,7 +773,7 @@ x64_128_anweisung(SPF_x64_routine_bau_t* rb, const SPF_ir_anweisung_t* ia)
             {
                 return false;
             }
-            g32 d = x64_128_operand(rb, ia->op1);
+            g32 d = x64_128_operand(rb, ia->op1, 0);
             spf_x64_lea_rm(kod, x64_abi_int_arg_reg(ziel, 0), SPF_X64_RBP, d);
             spf_x64_mov_ri64(kod, x64_abi_int_arg_reg(ziel, 1), vorzeichen ? 1 : 0);
             x64_rt_aufruf_0(kod, "sss_rt_ausgabe_128");
@@ -1841,7 +1882,7 @@ x64_routine_übersetzen(SPF_x64_modul_bau_t* mb, SPF_ir_routine_t* routine)
     rb.letztes_erg0_versatz = cur + 16;
     if (rb.hat_ergebnis) cur += 16;
 
-    cur += 16;
+    cur += 48; // drei 128-Bit-Zwischenspeicher
     rb.temp128_versatz = cur;
 
     g32 ausgang_bytes = 0;

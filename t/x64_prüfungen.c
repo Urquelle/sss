@@ -1,4 +1,5 @@
 #include "x64_prüfungen.h"
+#include "spf/x64_regalloc.h"
 
 #include "spf/backend.h"
 #include "spf/comptime.h"
@@ -46,6 +47,7 @@ x64_prüfer_alle_prüfungen_ausführen(
     x64_prüfer_prüfung_ausführen(schöpfer, prüfer, bis_text("x64 COFF (.obj) & ELF64 (.o) Objektdatei-Struktur"), x64_prüfer_coff_und_elf64_objekt_prüfen, ausgabe);
     x64_prüfer_prüfung_ausführen(schöpfer, prüfer, bis_text("x64 Native E2E Ausführung (-O0/-O2, ABI >6 Args, SSE2, *dyn)"), x64_prüfer_nativ_e2e_und_abi_prüfen, ausgabe);
     x64_prüfer_prüfung_ausführen(schöpfer, prüfer, bis_text("x64 Laufzeit-Sicherheit nativ (Überlauf, Div0 & Umbruch)"), x64_prüfer_nativ_sicherheit_und_fallen_prüfen, ausgabe);
+    x64_prüfer_prüfung_ausführen(schöpfer, prüfer, bis_text("x64 N128/G128 nativ: Registerpaare, Aufrufe & Falten (-O0/-O2)"), x64_prüfer_nativ_128_bit_registerpaare_prüfen, ausgabe);
     x64_prüfer_prüfung_ausführen(schöpfer, prüfer, bis_text("x64 Volle VM-Parität auf allen 10 Beispielprogrammen in d/"), x64_prüfer_alle_beispiele_parität_prüfen, ausgabe);
     x64_prüfer_prüfung_ausführen(schöpfer, prüfer, bis_text("x64 Eingebettete Laufzeit (ohne q/rt/sss_rt.c)"), x64_prüfer_eingebettete_laufzeit_prüfen, ausgabe);
     x64_prüfer_prüfung_ausführen(schöpfer, prüfer, bis_text("x64 Ausgabe ohne Verzeichnisanteil & mit Umlaut"), x64_prüfer_ausgabe_ohne_verzeichnis_prüfen, ausgabe);
@@ -661,6 +663,111 @@ x64_prüfer_ausgabe_ohne_verzeichnis_prüfen(SPF_schöpfer_t* schöpfer, X64_Pr�
     bis_bs_datei_löschen(&bs, bis_text((char*)ziel));
     TEST_ANNAHME(ok, "Erzeugtes Programm konnte nicht gestartet werden");
     TEST_ANNAHME(strstr(ausgabe, "7") != NULL, "Erzeugtes Programm muss 7 ausgeben");
+
+    bis_speicher_arena_zerstören(&sp);
+    return prüfung_ergebnis_erfolg();
+}
+
+Prüfung_Ergebnis
+x64_prüfer_nativ_128_bit_registerpaare_prüfen(SPF_schöpfer_t* schöpfer, X64_Prüfer* prüfer)
+{
+    (void)prüfer;
+    BIS_speicher_t sp = bis_speicher_arena(BIS_SPEICHER_MERKMAL_0);
+
+    const char* quelle =
+        "Misch || (a | N128; b | N64; c | N128; d | N64; e | G128) -> G128\n"
+        "{\n"
+        "    ergo G128(a) +% G128(b) *% 3 +% G128(c) +% G128(d) +% e.\n"
+        "}\n"
+        "Paar || (a | N128; b | N128) -> (u | N128; v | N128)\n"
+        "{\n"
+        "    ergo b; a +% 1.\n"
+        "}\n"
+        "Arbeite || (n | N64) -> N128\n"
+        "{\n"
+        "    x | N128 = 100000000000000000000000.\n"
+        "    y | N128 = 18446744073709551615.\n"
+        "    z | N128 = 7.\n"
+        "    w | G128 = -5.\n"
+        "    k | N64 = 3.\n"
+        "    m | N64 = 11.\n"
+        "    i | N64 = 0.\n"
+        "    solange i < n\n"
+        "    {\n"
+        "        x = x +% y *% z.\n"
+        "        y = x : 7 +% N128(k).\n"
+        "        w = Misch(x; k; y; m; w).\n"
+        "        u; v |= Paar(z; y).\n"
+        "        z = u % 1000000007.\n"
+        "        y = v.\n"
+        "        wenn x > y { z = z +% (x -% y) % 13. } sonst { z = z +% 1. }\n"
+        "        k = (k *% 31 +% N64(x % 1000)) % 1000003.\n"
+        "        m = m +% k.\n"
+        "        i += 1.\n"
+        "    }\n"
+        "    #ausgabe x\n"
+        "    #ausgabe y\n"
+        "    #ausgabe w\n"
+        "    #ausgabe w < 0\n"
+        "    #ausgabe D64(w) < 0,0\n"
+        "    ergo x +% y +% z +% N128(k) +% N128(m).\n"
+        "}\n"
+        "Ausführen || () -> G32\n"
+        "{\n"
+        "    #ausgabe Arbeite(25)\n"
+        "    faltbar | N128 = 340282366920938463463374607431768211455.\n"
+        "    #ausgabe faltbar : 3 * 3\n"
+        "    #ausgabe #! G128(0) - G128(170141183460469231731687303715884105727)\n"
+        "    ergo 42.\n"
+        "}\n";
+
+    SPF_opt_stufe_e stufen[2] = { SPF_OPT_STUFE_O0, SPF_OPT_STUFE_O2 };
+    for (g32 si = 0; si < 2; ++si)
+    {
+        SPF_ir_modul_t* modul = qs_x64_text_zu_ir(
+            &sp, schöpfer->bs, bis_text("e2e_128.sss"), bis_text((char*)quelle),
+            SPF_SICHERHEIT_DEBUG, stufen[si]);
+        TEST_ANNAHME_IST_NICHT_NULL(modul, "128-Bit-IR fehlgeschlagen");
+
+        // In mindestens einer Routine müssen Werte als Registerpaar vergeben sein
+        g32 paare = 0;
+        for (n64 ri = 0; ri < bis_sf_anzahl(&modul->routinen); ++ri)
+        {
+            SPF_x64_regalloc_t* ra = spf_x64_regalloc_erstellen(&sp);
+            spf_x64_regalloc_berechnen(&sp, ra, bis_sf_element(&modul->routinen, ri), SPF_X64_ZIEL_WIN64);
+            for (g32 v = 0; v < ra->wert_anzahl; ++v)
+            {
+                if (ra->orte[v].art == SPF_X64_ORT_PAAR) paare += 1;
+            }
+        }
+        TEST_ANNAHME(paare > 0, "128-Bit-Werte müssen in Registerpaaren liegen können");
+
+        SPF_backend_t vm = spf_vm_backend();
+        void* vm_prog = vm.Übersetzen(&sp, modul, NULL);
+        TEST_ANNAHME_IST_NICHT_NULL(vm_prog, "VM-Übersetzung fehlgeschlagen");
+        SPF_ausgabe_puffer_t vm_buf;
+        bis_sf_init(&vm_buf);
+        SPF_backend_optionen_t opt = { .ausgabe = NULL, .ausgabe_puffer = &vm_buf };
+        SPF_backend_ergebnis_t vm_erg = vm.Ausführen(&sp, vm_prog, bis_text("Ausführen"), opt);
+        TEST_ANNAHME(vm_erg.erfolgreich, "VM-Ausführung fehlgeschlagen");
+        char vm_str[2048];
+        n64 vn = bis_sf_anzahl(&vm_buf);
+        for (n64 i = 0; i < vn && i < sizeof(vm_str) - 1; ++i) vm_str[i] = bis_sf_wert(&vm_buf, i);
+        vm_str[vn < sizeof(vm_str) ? vn : sizeof(vm_str) - 1] = '\0';
+
+        g32 nat_code = -1;
+        char nat_str[2048];
+#if defined(_WIN32) || defined(WIN32)
+        const char* exe = "e/qs_x64_128.exe";
+#else
+        const char* exe = "e/qs_x64_128";
+#endif
+        TEST_ANNAHME(
+            qs_x64_nativ_bauen_und_ausführen(&sp, &schöpfer->bs, modul, exe, &nat_code, nat_str, (g64)sizeof(nat_str)),
+            "Natives Bauen/Ausführen fehlgeschlagen");
+        TEST_ANNAHME_GL_G32(42, nat_code, "Natives Executable muss Exit-Code 42 liefern");
+        TEST_ANNAHME_TXTGL(vm_str, nat_str, "Native Ausgabe muss exakt der VM entsprechen");
+    }
 
     bis_speicher_arena_zerstören(&sp);
     return prüfung_ergebnis_erfolg();

@@ -324,6 +324,10 @@ spf_comptime_ausführen(
         else if (erg.rückgabe_typ != SPF_IR_TYP_EINHEIT)
         {
             k->wert = bis_wert_g64(speicher, erg.rückgabe_ganz);
+            if (spf_ir_typ_ist_128(erg.rückgabe_typ))
+            {
+                k->wert->wert_128.oben = erg.rückgabe_hoch;
+            }
         }
     }
 

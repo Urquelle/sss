@@ -1,3 +1,4 @@
+#include "rt/sss_128.h"
 #include "spf/opt.h"
 
 #include <limits.h>
@@ -626,7 +627,7 @@ spf_opt_routine_mem2reg(BIS_speicher_t* speicher, SPF_ir_routine_t* r, SPF_opt_s
     {
         SPF_ir_anweisung_t* a = bis_sf_element(&einstieg->anweisungen, i);
         if (a->op == SPF_IR_OP_ALLOKA && a->ziel >= 0 && a->ziel < wert_anz &&
-            a->ganz_wert > 0 && a->ganz_wert <= 8)
+            a->ganz_wert > 0 && (a->ganz_wert <= 8 || a->ganz_wert == 16))
         {
             ist_kandidat[a->ziel] = 1;
             alloka_größe[a->ziel] = a->ganz_wert;
@@ -646,7 +647,8 @@ spf_opt_routine_mem2reg(BIS_speicher_t* speicher, SPF_ir_routine_t* r, SPF_opt_s
             {
                 if (a->op1 >= 0 && a->op1 < wert_anz && ist_kandidat[a->op1])
                 {
-                    if (a->typ == SPF_IR_TYP_EINHEIT || spf_ir_typ_byte_größe(a->typ) > alloka_größe[a->op1])
+                    if (a->typ == SPF_IR_TYP_EINHEIT || spf_ir_typ_byte_größe(a->typ) > alloka_größe[a->op1] ||
+                        (alloka_größe[a->op1] == 16 && !spf_ir_typ_ist_128(a->typ))) // sonst Aggregate
                     {
                         ist_kandidat[a->op1] = 0;
                     }
@@ -673,7 +675,8 @@ spf_opt_routine_mem2reg(BIS_speicher_t* speicher, SPF_ir_routine_t* r, SPF_opt_s
                         ? bis_sf_wert(&r->wert_typen, (n64)a->op2)
                         : a->typ;
                     if (styp == SPF_IR_TYP_EINHEIT || a->typ != styp ||
-                        spf_ir_typ_byte_größe(styp) > alloka_größe[a->op1])
+                        spf_ir_typ_byte_größe(styp) > alloka_größe[a->op1] ||
+                        (alloka_größe[a->op1] == 16 && !spf_ir_typ_ist_128(styp)))
                     {
                         ist_kandidat[a->op1] = 0;
                     }
@@ -965,8 +968,145 @@ struct OPT_konst_wert_t
     SPF_ir_op_e art; // KONST_GANZ, KONST_DEZIMAL, KONST_BOOL, KONST_TEXT, KONST_NICHTS
     SPF_ir_typ_e typ;
     g64 g;
+    g64 hoch; // obere Hälfte bei G128/N128
     d64 d;
 };
+
+static w32
+opt_konst_ist_128(const OPT_konst_wert_t* konst, g32 wert_anz, g32 id)
+{
+    return id >= 0 && id < wert_anz && konst[id].bekannt && spf_ir_typ_ist_128(konst[id].typ);
+}
+
+// Anweisung mit 128-Bit-Ergebnis oder -Operand falten. Die 64-Bit-Regeln dürfen solche
+// Werte nie sehen: sie betrachten nur die untere Hälfte.
+static w32
+opt_128_falten(SPF_ir_anweisung_t* a, OPT_konst_wert_t* konst, g32 wert_anz, w32 prüfe_überlauf)
+{
+    if (a->ziel < 0 || a->ziel >= wert_anz)
+    {
+        return false;
+    }
+
+    OPT_konst_wert_t erg = { .bekannt = 1, .art = SPF_IR_OP_KONST_GANZ, .typ = a->typ };
+    if (a->op == SPF_IR_OP_KONST_GANZ)
+    {
+        erg.g = a->ganz_wert;
+        erg.hoch = a->ganz_hoch;
+        konst[a->ziel] = erg;
+        return false;
+    }
+
+    if (a->op1 < 0 || a->op1 >= wert_anz || !konst[a->op1].bekannt || konst[a->op1].art == SPF_IR_OP_KONST_DEZIMAL)
+    {
+        return false;
+    }
+    OPT_konst_wert_t k1 = konst[a->op1];
+    sss_u128 x = sss_128_neu((n64)k1.g, spf_ir_typ_ist_128(k1.typ) ? (n64)k1.hoch : 0);
+    sss_u128 r = { 0, 0 };
+
+    if (a->op == SPF_IR_OP_WANDELN)
+    {
+        SPF_ir_typ_e von = (SPF_ir_typ_e)a->ganz_wert;
+        if (!spf_ir_typ_ist_ganzzahl(a->typ) && a->typ != SPF_IR_TYP_BOOL)
+        {
+            return false;
+        }
+        if (!spf_ir_typ_ist_128(von) && !spf_ir_typ_ist_vorzeichenlos(von) && von != SPF_IR_TYP_BOOL && k1.g < 0)
+        {
+            x.hi = ~0ULL;
+        }
+        if (a->typ == SPF_IR_TYP_BOOL)
+        {
+            erg.art = SPF_IR_OP_KONST_BOOL;
+            r.lo = sss_128_null(x) ? 0 : 1;
+        }
+        else
+        {
+            r = x;
+            switch (a->typ)
+            {
+                case SPF_IR_TYP_G8:  r.lo = (n64)(g64)(g8)x.lo; break;
+                case SPF_IR_TYP_G16: r.lo = (n64)(g64)(g16)x.lo; break;
+                case SPF_IR_TYP_G32: r.lo = (n64)(g64)(g32)x.lo; break;
+                case SPF_IR_TYP_N8:  r.lo = (n8)x.lo; break;
+                case SPF_IR_TYP_N16: r.lo = (n16)x.lo; break;
+                case SPF_IR_TYP_N32: r.lo = (n32)x.lo; break;
+                default: break;
+            }
+        }
+    }
+    else if (a->op == SPF_IR_OP_NEG)
+    {
+        r = sss_128_neg(x);
+    }
+    else if (a->op == SPF_IR_OP_BIT_NICHT)
+    {
+        r = sss_128_neu(~x.lo, ~x.hi);
+    }
+    else
+    {
+        if (a->op2 < 0 || a->op2 >= wert_anz || !konst[a->op2].bekannt || konst[a->op2].art != SPF_IR_OP_KONST_GANZ)
+        {
+            return false;
+        }
+        sss_u128 y = sss_128_neu((n64)konst[a->op2].g,
+            spf_ir_typ_ist_128(konst[a->op2].typ) ? (n64)konst[a->op2].hoch : 0);
+        w32 ist_vergleich = a->op >= SPF_IR_OP_GLEICH && a->op <= SPF_IR_OP_GRÖSSER_GLEICH;
+        w32 vorzeichen = (ist_vergleich ? k1.typ : a->typ) == SPF_IR_TYP_G128;
+        int art = -1;
+        int prüfen = 0;
+
+        if (ist_vergleich)
+        {
+            int v = sss_128_vergleich(x, y, vorzeichen);
+            erg.art = SPF_IR_OP_KONST_BOOL;
+            r.lo = a->op == SPF_IR_OP_GLEICH ? v == 0
+                : a->op == SPF_IR_OP_UNGLEICH ? v != 0
+                : a->op == SPF_IR_OP_KLEINER ? v < 0
+                : a->op == SPF_IR_OP_KLEINER_GLEICH ? v <= 0
+                : a->op == SPF_IR_OP_GRÖSSER ? v > 0
+                : v >= 0;
+        }
+        else
+        {
+            switch (a->op)
+            {
+                case SPF_IR_OP_ADD:             art = SSS_128_ADD; prüfen = prüfe_überlauf != 0; break;
+                case SPF_IR_OP_SUB:             art = SSS_128_SUB; prüfen = prüfe_überlauf != 0; break;
+                case SPF_IR_OP_MUL:             art = SSS_128_MUL; prüfen = prüfe_überlauf != 0; break;
+                case SPF_IR_OP_ADD_UMBRUCH:     art = SSS_128_ADD; break;
+                case SPF_IR_OP_SUB_UMBRUCH:     art = SSS_128_SUB; break;
+                case SPF_IR_OP_MUL_UMBRUCH:     art = SSS_128_MUL; break;
+                case SPF_IR_OP_DIV:             art = SSS_128_DIV; break;
+                case SPF_IR_OP_MOD:             art = SSS_128_MOD; break;
+                case SPF_IR_OP_SCHIEBEN_LINKS:  art = SSS_128_SCHIEBEN_LINKS; break;
+                case SPF_IR_OP_SCHIEBEN_RECHTS: art = SSS_128_SCHIEBEN_RECHTS; break;
+                case SPF_IR_OP_BIT_UND:         r = sss_128_neu(x.lo & y.lo, x.hi & y.hi); break;
+                case SPF_IR_OP_BIT_ODER:        r = sss_128_neu(x.lo | y.lo, x.hi | y.hi); break;
+                case SPF_IR_OP_BIT_XOR:         r = sss_128_neu(x.lo ^ y.lo, x.hi ^ y.hi); break;
+                default:                        return false;
+            }
+            // Überlauf und Division durch Null bleiben der Laufzeit überlassen
+            if (art >= 0 && sss_128_rechnen(art, &r, x, y, vorzeichen, prüfen) != SSS_128_OK)
+            {
+                return false;
+            }
+        }
+    }
+
+    erg.typ = erg.art == SPF_IR_OP_KONST_BOOL ? SPF_IR_TYP_BOOL : a->typ;
+    erg.g = (g64)r.lo;
+    erg.hoch = spf_ir_typ_ist_128(erg.typ) ? (g64)r.hi : 0;
+    konst[a->ziel] = erg;
+
+    a->op = erg.art;
+    a->op1 = SPF_IR_WERT_UNGÜLTIG;
+    a->op2 = SPF_IR_WERT_UNGÜLTIG;
+    a->ganz_wert = erg.g;
+    a->ganz_hoch = erg.hoch;
+    return true;
+}
 
 static w32
 opt_konst_ganz_rechnen(
@@ -1203,9 +1343,15 @@ spf_opt_routine_konstanten_falten(
                     continue;
                 }
 
-                // Das Falten rechnet in 64 Bit: 128-Bit-Ergebnisse bleiben unbekannt
-                if (spf_ir_typ_ist_128(a->typ))
+                if (spf_ir_typ_ist_128(a->typ) ||
+                    opt_konst_ist_128(konst, wert_anz, a->op1) || opt_konst_ist_128(konst, wert_anz, a->op2))
                 {
+                    if (opt_128_falten(a, konst, wert_anz, prüfe_überlauf))
+                    {
+                        runde_geändert = true;
+                        gesamt_geändert = true;
+                        if (stat != NULL) stat->konstanten_gefaltet += 1;
+                    }
                     continue;
                 }
 

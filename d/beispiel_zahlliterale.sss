@@ -14,6 +14,10 @@ Ausführen || (parameter | []Text)
     weit |= 5000000000.
     AusgabeZeile(»{} {} {}«; weit; weit + 5000000000; größte > 4294967296).
 
+    ## Bitmuster (Basis ungleich 10) dürfen auch das Vorzeichenbit setzen
+    farbe | G32 = 16bFF000000.
+    AusgabeZeile(»{} {:x}«; farbe; farbe).
+
     pi | D64 = 3,141592653589793.
     einfach | D32 = 3,141592653589793.
     AusgabeZeile(»{} {} {}«; pi; einfach; 100000000000000000000,5).

@@ -120,6 +120,33 @@ qs_e2e_ausführen(SPF_schöpfer_t* schöpfer, const char* dateiname, const char*
     return qs_e2e_ausführen_mit_modus(schöpfer, dateiname, quelltext, max_schritte, SPF_SICHERHEIT_DEBUG);
 }
 
+// Eigener Speicher je Lauf: Prüfungen, die oft std/ea.sss übersetzen, würden sonst sehr viel
+// Speicher ansammeln. Vom Ergebnis bleiben nur Status, Zahlenwert und Ausgabetext gültig.
+static QS_e2e_ergebnis_t
+qs_e2e_isoliert(
+    SPF_schöpfer_t* schöpfer,
+    const char* dateiname,
+    const char* quelltext,
+    SPF_sicherheits_modus_e sicherheits_modus)
+{
+    BIS_speicher_t eigener = bis_speicher_arena(BIS_SPEICHER_MERKMAL_0);
+    SPF_schöpfer_t lokal = spf_schöpfer(&eigener, &eigener, schöpfer->bs);
+    QS_e2e_ergebnis_t erg = qs_e2e_ausführen_mit_modus(&lokal, dateiname, quelltext, 0, sicherheits_modus);
+
+    char* text = (char*)schöpfer->pspeicher->Anfordern(schöpfer->pspeicher, (g64)erg.ausgabe_text.größe + 1);
+    if (erg.ausgabe_text.größe > 0)
+    {
+        memcpy(text, erg.ausgabe_text.daten, (size_t)erg.ausgabe_text.größe);
+    }
+    text[erg.ausgabe_text.größe] = '\0';
+    erg.ausgabe_text = bis_text(text);
+    erg.ir_modul = NULL;
+    erg.vm_ergebnis.fehler_text = bis_text("");
+    erg.vm_ergebnis.rückgabe_text = bis_text("");
+    bis_speicher_arena_zerstören(&eigener);
+    return erg;
+}
+
 IR_VM_Prüfer
 ir_vm_prüfer(void)
 {
@@ -1444,7 +1471,7 @@ Prüfung_Ergebnis
 ir_vm_prüfer_variadisch_prüfen(SPF_schöpfer_t* schöpfer, IR_VM_Prüfer* prüfer)
 {
     (void)prüfer;
-    QS_e2e_ergebnis_t e = qs_e2e_ausführen(schöpfer, "variadisch.sss",
+    QS_e2e_ergebnis_t e = qs_e2e_isoliert(schöpfer, "variadisch.sss",
         "Summe || (werte | ..G32) -> G32 {\n"
         "    erg | G32 = 0.\n"
         "    i | N64 = 0.\n"
@@ -1487,8 +1514,7 @@ ir_vm_prüfer_variadisch_prüfen(SPF_schöpfer_t* schöpfer, IR_VM_Prüfer* prü
         "    summe | G32 = 0.\n"
         "    für i | 0..3 { summe = summe + Gesamt(i; i). }\n"
         "    ergo summe.\n"
-        "}\n",
-        0);
+        "}\n", SPF_SICHERHEIT_DEBUG);
     TEST_ANNAHME_GL_G32(1, e.kompilierung_ok, "Variadisch: Kompilierung fehlgeschlagen");
     TEST_ANNAHME_GL_G32(1, e.vm_ergebnis.erfolgreich, "Variadisch: Ausführung fehlgeschlagen");
     TEST_ANNAHME_GL_G32(12, (g32)e.vm_ergebnis.rückgabe_ganz, "Variadisch: Summe in der Schleife muss 12 sein");
@@ -1506,7 +1532,7 @@ ir_vm_prüfer_variadisch_prüfen(SPF_schöpfer_t* schöpfer, IR_VM_Prüfer* prü
     };
     for (g32 i = 0; i < (g32)(sizeof(fehlerfälle) / sizeof(fehlerfälle[0])); ++i)
     {
-        QS_e2e_ergebnis_t f = qs_e2e_ausführen(schöpfer, "variadisch_fehler.sss", fehlerfälle[i], 0);
+        QS_e2e_ergebnis_t f = qs_e2e_isoliert(schöpfer, "variadisch_fehler.sss", fehlerfälle[i], SPF_SICHERHEIT_DEBUG);
         TEST_ANNAHME_GL_G32(0, f.kompilierung_ok, fehlerfälle[i]);
     }
 
@@ -1517,7 +1543,7 @@ Prüfung_Ergebnis
 ir_vm_prüfer_formatierung_prüfen(SPF_schöpfer_t* schöpfer, IR_VM_Prüfer* prüfer)
 {
     (void)prüfer;
-    QS_e2e_ergebnis_t e = qs_e2e_ausführen(schöpfer, "formatierung.sss",
+    QS_e2e_ergebnis_t e = qs_e2e_isoliert(schöpfer, "formatierung.sss",
         "#lade \"std/ea.sss\"\n"
         "P || schablone { x | G32. }\n"
         "impl Formatierbar für P\n"
@@ -1550,8 +1576,7 @@ ir_vm_prüfer_formatierung_prüfen(SPF_schöpfer_t* schöpfer, IR_VM_Prüfer* pr
         "    weiche voll { /PufferVoll => { ist_voll = 1. } sonst => {} }\n"
         "    Hülle(»{}«; »Ende«).\n"
         "    ergo ist_voll.\n"
-        "}\n",
-        0);
+        "}\n", SPF_SICHERHEIT_DEBUG);
     TEST_ANNAHME_GL_G32(1, e.kompilierung_ok, "Formatierung: Kompilierung fehlgeschlagen");
     TEST_ANNAHME_GL_G32(1, e.vm_ergebnis.erfolgreich, "Formatierung: Ausführung fehlgeschlagen");
     TEST_ANNAHME_GL_G32(1, (g32)e.vm_ergebnis.rückgabe_ganz, "Voller Puffer muss als EaFehler gemeldet werden");
@@ -1578,7 +1603,7 @@ ir_vm_prüfer_formatierung_prüfen(SPF_schöpfer_t* schöpfer, IR_VM_Prüfer* pr
     };
     for (g32 i = 0; i < (g32)(sizeof(fehlerfälle) / sizeof(fehlerfälle[0])); ++i)
     {
-        QS_e2e_ergebnis_t f = qs_e2e_ausführen(schöpfer, "format_fehler.sss", fehlerfälle[i], 0);
+        QS_e2e_ergebnis_t f = qs_e2e_isoliert(schöpfer, "format_fehler.sss", fehlerfälle[i], SPF_SICHERHEIT_DEBUG);
         TEST_ANNAHME_GL_G32(0, f.kompilierung_ok, fehlerfälle[i]);
     }
 
@@ -1589,7 +1614,7 @@ Prüfung_Ergebnis
 ir_vm_prüfer_zahlliterale_prüfen(SPF_schöpfer_t* schöpfer, IR_VM_Prüfer* prüfer)
 {
     (void)prüfer;
-    QS_e2e_ergebnis_t e = qs_e2e_ausführen(schöpfer, "zahlliterale.sss",
+    QS_e2e_ergebnis_t e = qs_e2e_isoliert(schöpfer, "zahlliterale.sss",
         "Ausführen || () -> G32 {\n"
         "    a | G64 = -9223372036854775807.\n"
         "    b | N64 = 18446744073709551615.\n"
@@ -1607,8 +1632,7 @@ ir_vm_prüfer_zahlliterale_prüfen(SPF_schöpfer_t* schöpfer, IR_VM_Prüfer* pr
         "    m | G8 = 2b10000000.\n"
         "    annahme(f < 0 ∧ f == 16bFF000000 ∧ N32(f) == 4278190080 ∧ m == -128 ∧ m == 16b80).\n"
         "    ergo 7.\n"
-        "}\n",
-        0);
+        "}\n", SPF_SICHERHEIT_DEBUG);
     TEST_ANNAHME_GL_G32(1, e.kompilierung_ok, "Zahlliterale: Kompilierung fehlgeschlagen");
     TEST_ANNAHME_GL_G32(1, e.vm_ergebnis.erfolgreich, "Zahlliterale: Ausführung fehlgeschlagen");
     TEST_ANNAHME_GL_G32(7, (g32)e.vm_ergebnis.rückgabe_ganz, "Zahlliterale: falsches Ergebnis");
@@ -1619,6 +1643,8 @@ ir_vm_prüfer_zahlliterale_prüfen(SPF_schöpfer_t* schöpfer, IR_VM_Prüfer* pr
         "Ausführen || () { c | G32 = 5000000000. }\n",
         "Ausführen || () { c | G32 = 16b100000000. }\n",
         "Ausführen || () { c | G8 = 16b100. }\n",
+        "Ausführen || () { c | G128 = 170141183460469231731687303715884105728. }\n",
+        "Ausführen || () { c | N128 = 340282366920938463463374607431768211456. }\n",
         "Ausführen || () { d | G64 = 18446744073709551615. }\n",
         "Ausführen || () { e | N64 = 18446744073709551616. }\n",
         "Ausführen || () { f | G32 = -2147483649. }\n",
@@ -1626,7 +1652,7 @@ ir_vm_prüfer_zahlliterale_prüfen(SPF_schöpfer_t* schöpfer, IR_VM_Prüfer* pr
     };
     for (g32 i = 0; i < (g32)(sizeof(fehlerfälle) / sizeof(fehlerfälle[0])); ++i)
     {
-        QS_e2e_ergebnis_t f = qs_e2e_ausführen(schöpfer, "zahl_fehler.sss", fehlerfälle[i], 0);
+        QS_e2e_ergebnis_t f = qs_e2e_isoliert(schöpfer, "zahl_fehler.sss", fehlerfälle[i], SPF_SICHERHEIT_DEBUG);
         TEST_ANNAHME_GL_G32(0, f.kompilierung_ok, fehlerfälle[i]);
     }
 
@@ -1658,6 +1684,10 @@ ir_vm_prüfer_128_bit_prüfen(SPF_schöpfer_t* schöpfer, IR_VM_Prüfer* prüfer
         "    für i | 1..126 { g = g * 2. }\n"
         "    groß | G128 = g - 1 + g.\n"
         "    AusgabeZeile(»{} {}«; groß; 0 - groß - 1).\n"
+        "    a | N128 = 340282366920938463463374607431768211455.\n"
+        "    b | G128 = -170141183460469231731687303715884105728.\n"
+        "    c | N128 = #! N128(18446744073709551615) * N128(4).\n"
+        "    annahme(a : 18446744073709551616 == 18446744073709551615 ∧ b < 0 ∧ c == 73786976294838206460).\n"
         "    d | D64 = D64(x).\n"
         "    annahme(N128(d) == x).\n"
         "    ergo G32(x : 1000000000000000000 : 1000000000000).\n"
@@ -1665,7 +1695,7 @@ ir_vm_prüfer_128_bit_prüfen(SPF_schöpfer_t* schöpfer, IR_VM_Prüfer* prüfer
     const SPF_sicherheits_modus_e modi[] = { SPF_SICHERHEIT_DEBUG, SPF_SICHERHEIT_RELEASE_SCHNELL };
     for (g32 m = 0; m < 2; ++m)
     {
-        QS_e2e_ergebnis_t e = qs_e2e_ausführen_mit_modus(schöpfer, "ganz128.sss", programm, 0, modi[m]);
+        QS_e2e_ergebnis_t e = qs_e2e_isoliert(schöpfer, "ganz128.sss", programm, modi[m]);
         TEST_ANNAHME_GL_G32(1, e.kompilierung_ok, "128 Bit: Kompilierung fehlgeschlagen");
         TEST_ANNAHME_GL_G32(1, e.vm_ergebnis.erfolgreich, "128 Bit: Ausführung fehlgeschlagen");
         TEST_ANNAHME_GL_G32(1, (g32)e.vm_ergebnis.rückgabe_ganz, "128 Bit: 2^100 : 10^30 muss 1 sein");
@@ -1683,7 +1713,7 @@ ir_vm_prüfer_128_bit_prüfen(SPF_schöpfer_t* schöpfer, IR_VM_Prüfer* prüfer
     };
     for (g32 i = 0; i < (g32)(sizeof(fallen) / sizeof(fallen[0])); ++i)
     {
-        QS_e2e_ergebnis_t f = qs_e2e_ausführen(schöpfer, "ganz128_falle.sss", fallen[i], 0);
+        QS_e2e_ergebnis_t f = qs_e2e_isoliert(schöpfer, "ganz128_falle.sss", fallen[i], SPF_SICHERHEIT_DEBUG);
         TEST_ANNAHME_GL_G32(1, f.kompilierung_ok, fallen[i]);
         TEST_ANNAHME_GL_G32(0, f.vm_ergebnis.erfolgreich, fallen[i]);
     }

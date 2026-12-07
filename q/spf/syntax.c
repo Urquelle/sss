@@ -3081,6 +3081,7 @@ spf_syn_basis_ausdruck_einlesen(BIS_speicher_t* speicher, SPF_syntax_t* syntax)
                 t->spanne,
                 t->gz.wert);
             erg->ausdruck->ganzzahl.bitmuster = t->gz.basis != 10;
+            erg->ausdruck->ganzzahl.hoch = t->gz.hoch;
 
             return erg;
         } break;

@@ -12,16 +12,10 @@ struct SPF_x64_intervall_t
     w32 ist_dezimal;
     w32 überlebt_aufruf;
     g32 reg;
+    w32 breit;    // 128 Bit: braucht ein Registerpaar bzw. zwei Slots
+    g32 reg_hoch;
     g32 spill_slot;
 };
-
-static SPF_ir_typ_e
-x64_ra_wert_typ(SPF_ir_routine_t* routine, g32 wert_id)
-{
-    return wert_id >= 0 && (n64)wert_id < bis_sf_anzahl(&routine->wert_typen)
-        ? bis_sf_wert(&routine->wert_typen, (n64)wert_id)
-        : SPF_IR_TYP_G64;
-}
 
 // 128-Bit-Operationen, die über die Laufzeit gehen
 static w32
@@ -160,6 +154,29 @@ x64_ist_callee_saved_xmm(SPF_x64_ziel_e ziel, g32 xmm)
     return ziel == SPF_X64_ZIEL_WIN64 && xmm >= SPF_X64_XMM6 && xmm <= SPF_X64_XMM15;
 }
 
+// Zwei Slots bei 128 Bit: der höhere Index ist die niedrigere Adresse (untere Hälfte)
+static void
+x64_auslagern(SPF_x64_intervall_t* iv, g32* spill_zähler)
+{
+    iv->reg = -1;
+    iv->reg_hoch = -1;
+    iv->spill_slot = *spill_zähler + (iv->breit ? 1 : 0);
+    *spill_zähler += iv->breit ? 2 : 1;
+}
+
+static void
+x64_aktiv_einfügen(SPF_x64_intervall_t** aktiv, g32* aktiv_anz, SPF_x64_intervall_t* iv)
+{
+    g32 pos = *aktiv_anz;
+    while (pos > 0 && aktiv[pos - 1]->ende > iv->ende)
+    {
+        aktiv[pos] = aktiv[pos - 1];
+        pos -= 1;
+    }
+    aktiv[pos] = iv;
+    *aktiv_anz += 1;
+}
+
 static void
 x64_linear_scan_klasse(
     BIS_speicher_t* speicher,
@@ -199,6 +216,10 @@ x64_linear_scan_klasse(
                 {
                     belegt[aktiv[j]->reg] = false;
                 }
+                if (aktiv[j]->breit && aktiv[j]->reg_hoch >= 0 && aktiv[j]->reg_hoch < 16)
+                {
+                    belegt[aktiv[j]->reg_hoch] = false;
+                }
             }
             else
             {
@@ -206,6 +227,34 @@ x64_linear_scan_klasse(
             }
         }
         aktiv_anz = neu_anz;
+
+        if (cur->breit)
+        {
+            // Zwei freie Register oder gleich auf den Stapel
+            g32 paar[2] = { -1, -1 };
+            g32 gefunden = 0;
+            for (g32 k = 0; !cur->überlebt_aufruf && k < caller_anzahl && gefunden < 2; ++k)
+            {
+                if (!belegt[caller_regs[k]]) paar[gefunden++] = caller_regs[k];
+            }
+            for (g32 k = 0; k < callee_anzahl && gefunden < 2; ++k)
+            {
+                if (!belegt[callee_regs[k]]) paar[gefunden++] = callee_regs[k];
+            }
+            if (gefunden == 2)
+            {
+                cur->reg = paar[0];
+                cur->reg_hoch = paar[1];
+                belegt[paar[0]] = true;
+                belegt[paar[1]] = true;
+                x64_aktiv_einfügen(aktiv, &aktiv_anz, cur);
+            }
+            else
+            {
+                x64_auslagern(cur, spill_zähler);
+            }
+            continue;
+        }
 
         // 2. Freies Register suchen (bei Aufruf-Überleben nur Callee-Saved)
         g32 gewählt = -1;
@@ -281,8 +330,11 @@ x64_linear_scan_klasse(
             {
                 SPF_x64_intervall_t* opfer = aktiv[opfer_idx];
                 cur->reg = opfer->reg;
-                opfer->reg = -1;
-                opfer->spill_slot = (*spill_zähler)++;
+                if (opfer->breit && opfer->reg_hoch >= 0)
+                {
+                    belegt[opfer->reg_hoch] = false; // die andere Hälfte wird frei
+                }
+                x64_auslagern(opfer, spill_zähler);
 
                 // Opfer aus aktiv entfernen
                 for (g32 j = opfer_idx; j + 1 < aktiv_anz; ++j)
@@ -303,8 +355,7 @@ x64_linear_scan_klasse(
             }
             else
             {
-                cur->reg = -1;
-                cur->spill_slot = (*spill_zähler)++;
+                x64_auslagern(cur, spill_zähler);
             }
         }
     }
@@ -382,6 +433,8 @@ spf_x64_regalloc_berechnen(
             .ist_dezimal = spf_ir_typ_ist_dezimal(t),
             .überlebt_aufruf = false,
             .reg = -1,
+            .breit = spf_ir_typ_ist_128(t),
+            .reg_hoch = -1,
             .spill_slot = -1,
         };
     }
@@ -577,9 +630,9 @@ spf_x64_regalloc_berechnen(
 
     for (g32 v = 0; v < wert_anz; ++v)
     {
-        if (intervalle[v].start < 0 || spf_ir_typ_ist_128(x64_ra_wert_typ(routine, v)))
+        if (intervalle[v].start < 0)
         {
-            continue; // 128-Bit-Werte liegen immer als Paar auf dem Stapel
+            continue;
         }
         if (intervalle[v].ist_dezimal)
         {
@@ -647,16 +700,6 @@ spf_x64_regalloc_berechnen(
             &spill_zähler);
     }
 
-    for (g32 v = 0; v < wert_anz; ++v)
-    {
-        if (intervalle[v].start >= 0 && spf_ir_typ_ist_128(x64_ra_wert_typ(routine, v)))
-        {
-            // Zwei Slots; der höhere Index ist die niedrigere Adresse (untere Hälfte)
-            intervalle[v].spill_slot = spill_zähler + 1;
-            spill_zähler += 2;
-        }
-    }
-
     // 7. Ergebnisse in ra->orte übertragen
     ra->spill_anzahl = spill_zähler;
     for (g32 v = 0; v < wert_anz; ++v)
@@ -672,6 +715,21 @@ spf_x64_regalloc_berechnen(
         {
             ort->art = SPF_X64_ORT_UNBENUTZT;
             ort->reg = -1;
+        }
+        else if (iv->breit && iv->reg >= 0)
+        {
+            ort->art = SPF_X64_ORT_PAAR;
+            ort->reg = iv->reg;
+            ort->reg_hoch = iv->reg_hoch;
+            ra->gpr_zugewiesen += 2;
+            if (x64_ist_callee_saved_gpr(ziel, iv->reg))
+            {
+                ra->genutzte_callee_gpr_maske |= (1U << (n32)iv->reg);
+            }
+            if (x64_ist_callee_saved_gpr(ziel, iv->reg_hoch))
+            {
+                ra->genutzte_callee_gpr_maske |= (1U << (n32)iv->reg_hoch);
+            }
         }
         else if (iv->reg >= 0)
         {

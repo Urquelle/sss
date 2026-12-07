@@ -1,3 +1,4 @@
+#include "rt/sss_128.h"
 #include "spf/ir.h"
 
 #include "spf/fehler.h"
@@ -1007,6 +1008,15 @@ spf_ir_modul_ausgeben(SPF_ir_modul_t* modul, FILE* ausgabe)
                 switch (a->op)
                 {
                     case SPF_IR_OP_KONST_GANZ:
+                        if (spf_ir_typ_ist_128(a->typ))
+                        {
+                            char zahl[48];
+                            sss_128_text(zahl, sss_128_neu((n64)a->ganz_wert, (n64)a->ganz_hoch), a->typ == SPF_IR_TYP_G128);
+                            fprintf(ausgabe, " %s", zahl);
+                            break;
+                        }
+                        fprintf(ausgabe, " %lld", (long long)a->ganz_wert);
+                        break;
                     case SPF_IR_OP_PARAMETER:
                     case SPF_IR_OP_ERGEBNIS:
                     case SPF_IR_OP_ALLOKA:

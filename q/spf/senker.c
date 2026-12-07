@@ -84,6 +84,20 @@ senker_emit(SPF_senker_t* s, SPF_ir_anweisung_t anw, w32 mit_ziel)
 }
 
 static g32
+senker_konst_128(SPF_senker_t* s, SPF_ir_typ_e typ, g64 unten, g64 oben)
+{
+    SPF_ir_anweisung_t a = {
+        .op = SPF_IR_OP_KONST_GANZ,
+        .typ = typ,
+        .op1 = SPF_IR_WERT_UNGÜLTIG,
+        .op2 = SPF_IR_WERT_UNGÜLTIG,
+        .ganz_wert = unten,
+        .ganz_hoch = oben,
+    };
+    return senker_emit(s, a, true);
+}
+
+static g32
 senker_konst_ganz(SPF_senker_t* s, SPF_ir_typ_e typ, g64 wert)
 {
     SPF_ir_anweisung_t a = {
@@ -1611,7 +1625,8 @@ senker_ausdruck_senken(SPF_senker_t* s, SYN_knoten_t* knoten)
             SPF_ir_typ_e t = spf_ir_typ_von_datentyp(knoten->datentyp);
             if (spf_ir_typ_ist_dezimal(t))
             {
-                return senker_konst_dezimal(s, t, (d64)(n64)knoten->ausdruck->ganzzahl.wert);
+                d64 oben = (d64)(n64)knoten->ausdruck->ganzzahl.hoch * 18446744073709551616.0;
+                return senker_konst_dezimal(s, t, oben + (d64)(n64)knoten->ausdruck->ganzzahl.wert);
             }
             if (!spf_ir_typ_ist_ganzzahl(t))
             {
@@ -1619,15 +1634,8 @@ senker_ausdruck_senken(SPF_senker_t* s, SYN_knoten_t* knoten)
             }
             if (spf_ir_typ_ist_128(t))
             {
-                // Literale sind vorzeichenlose Beträge: die obere Hälfte ist immer 0
-                SPF_ir_anweisung_t a = {
-                    .op = SPF_IR_OP_KONST_GANZ,
-                    .typ = t,
-                    .op1 = SPF_IR_WERT_UNGÜLTIG,
-                    .op2 = SPF_IR_WERT_UNGÜLTIG,
-                    .ganz_wert = knoten->ausdruck->ganzzahl.wert,
-                };
-                return senker_emit(s, a, true);
+                // Literale sind vorzeichenlose Beträge: keine Vorzeichenerweiterung
+                return senker_konst_128(s, t, knoten->ausdruck->ganzzahl.wert, knoten->ausdruck->ganzzahl.hoch);
             }
             return senker_konst_ganz(s, t, knoten->ausdruck->ganzzahl.normiert);
         }
@@ -2543,6 +2551,10 @@ senker_ausdruck_senken(SPF_senker_t* s, SYN_knoten_t* knoten)
                     {
                         SPF_ir_typ_e t = spf_ir_typ_von_datentyp(knoten->datentyp);
                         if (!spf_ir_typ_ist_ganzzahl(t)) t = SPF_IR_TYP_G32;
+                        if (spf_ir_typ_ist_128(t))
+                        {
+                            return senker_konst_128(s, t, knoten->wert->wert_128.unten, knoten->wert->wert_128.oben);
+                        }
                         return senker_konst_ganz(s, t, knoten->wert->wert_g64);
                     }
                     case BIS_WERT_ART_DEZIMALZAHL:

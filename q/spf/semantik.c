@@ -47,6 +47,10 @@ sem_typ_konkretisieren(SEM_t* semantik, SEM_datentyp_t* dt)
     {
         if (dt->art == SPF_DATENTYP_ART_GANZE_ZAHL)
         {
+            if (dt->größe == 16)
+            {
+                return sem_datentyp_ist_vorzeichenlos(dt) ? semantik->typen.n128 : semantik->typen.g128;
+            }
             if (dt->größe == 8)
             {
                 return sem_datentyp_ist_vorzeichenlos(dt) ? semantik->typen.n64 : semantik->typen.g64;
@@ -102,20 +106,23 @@ sem_basis_typen_laden(BIS_speicher_t* speicher, SEM_t* semantik, SEM_zone_t* sys
         semantik->typen.literal_ganzzahl->symbol = semantik->typen.g32->symbol;
     }
 
-    // Literale, die nicht in G32 passen: bleiben untypisiert, werden ohne Vorgabe G64 bzw. N64
-    for (g32 i = 0; i < 2; ++i)
+    // Literale, die nicht in G32 passen: bleiben untypisiert, werden ohne Vorgabe G64, N64, G128 bzw. N128
+    SEM_datentyp_t** breite_ziele[4] = {
+        &semantik->typen.literal_g64, &semantik->typen.literal_n64,
+        &semantik->typen.literal_g128, &semantik->typen.literal_n128,
+    };
+    SEM_datentyp_t* vorbilder[4] = { semantik->typen.g64, semantik->typen.n64, semantik->typen.g128, semantik->typen.n128 };
+    for (g32 i = 0; i < 4; ++i)
     {
         SEM_datentyp_t* breit = sem_datentyp(
-            speicher, SPF_DATENTYP_ART_GANZE_ZAHL, 8, true,
+            speicher, SPF_DATENTYP_ART_GANZE_ZAHL, i < 2 ? 8 : 16, true,
             SPF_DATENTYP_MERKMAL_ARITHMETISCH | SPF_DATENTYP_MERKMAL_INTRINSISCH | SPF_DATENTYP_MERKMAL_UNTYPISIERT |
-                (i == 1 ? SPF_DATENTYP_MERKMAL_VORZEICHENLOS : 0));
-        SEM_datentyp_t* vorbild = i == 0 ? semantik->typen.g64 : semantik->typen.n64;
-        if (vorbild != NULL)
+                (i % 2 == 1 ? SPF_DATENTYP_MERKMAL_VORZEICHENLOS : 0));
+        if (vorbilder[i] != NULL)
         {
-            breit->symbol = vorbild->symbol;
+            breit->symbol = vorbilder[i]->symbol;
         }
-        if (i == 0) semantik->typen.literal_g64 = breit;
-        else semantik->typen.literal_n64 = breit;
+        *breite_ziele[i] = breit;
     }
 
     semantik->typen.literal_dezimalzahl = sem_datentyp(
@@ -1277,6 +1284,7 @@ sem_konstante_ganzzahl_auswerten(SYN_knoten_t* knoten, g64* erg)
     switch (knoten->art)
     {
         case AST_KNOTEN_AUSDRUCK_GANZZAHL:
+            if (knoten->ausdruck->ganzzahl.hoch != 0) return false; // Konstanten rechnen in 64 Bit
             if (erg != NULL) *erg = knoten->ausdruck->ganzzahl.normiert;
             return true;
 
@@ -3541,7 +3549,8 @@ sem_breites_literal_anpassen(BIS_speicher_t* speicher, SEM_t* semantik, SYN_knot
     w32 muster = literal != NULL && literal->art == AST_KNOTEN_AUSDRUCK_GANZZAHL &&
         literal->ausdruck->ganzzahl.bitmuster && anderer->art == SPF_DATENTYP_ART_GANZE_ZAHL &&
         knoten->datentyp == semantik->typen.literal_ganzzahl;
-    if (muster || knoten->datentyp == semantik->typen.literal_g64 || knoten->datentyp == semantik->typen.literal_n64)
+    if (muster || knoten->datentyp == semantik->typen.literal_g64 || knoten->datentyp == semantik->typen.literal_n64 ||
+        knoten->datentyp == semantik->typen.literal_g128 || knoten->datentyp == semantik->typen.literal_n128)
     {
         sem_ausdruck_analysieren(speicher, semantik, knoten, anderer);
     }
@@ -3554,9 +3563,23 @@ sem_literal_bereich_prüfen(BIS_speicher_t* speicher, SEM_t* semantik, SYN_knote
     SEM_datentyp_t* dt = knoten->datentyp;
     knoten->ausdruck->ganzzahl.normiert = knoten->ausdruck->ganzzahl.wert;
     if (dt == NULL || dt->art != SPF_DATENTYP_ART_GANZE_ZAHL ||
-        (dt->merkmale & SPF_DATENTYP_MERKMAL_UNTYPISIERT) != 0 || dt->größe <= 0 ||
-        dt->größe > 8) // jedes Literal (höchstens 64 Bit) passt in 128 Bit
+        (dt->merkmale & SPF_DATENTYP_MERKMAL_UNTYPISIERT) != 0 || dt->größe <= 0)
     {
+        return;
+    }
+
+    n64 oben = (n64)knoten->ausdruck->ganzzahl.hoch;
+    if (dt->größe > 8)
+    {
+        // G128: dezimale Beträge höchstens 2^127 - 1 (negiert 2^127)
+        w32 bitfolge = knoten->ausdruck->ganzzahl.bitmuster && !knoten->ausdruck->ganzzahl.negiert;
+        if (!sem_datentyp_ist_vorzeichenlos(dt) && !bitfolge && oben > (n64)INT64_MAX &&
+            !(knoten->ausdruck->ganzzahl.negiert && knoten->ausdruck->ganzzahl.wert == 0 && oben == (n64)INT64_MAX + 1))
+        {
+            spf_diagnostik_melden_fehler_speicher_sicherheit(
+                speicher, semantik->diagnostik, knoten->spanne,
+                bis_text("Die Zahl passt nicht in den Zieltyp."));
+        }
         return;
     }
 
@@ -3573,7 +3596,7 @@ sem_literal_bereich_prüfen(BIS_speicher_t* speicher, SEM_t* semantik, SYN_knote
     {
         grenze = (grenze >> 1) + (knoten->ausdruck->ganzzahl.negiert ? 1 : 0);
     }
-    if ((n64)knoten->ausdruck->ganzzahl.wert > grenze)
+    if (oben != 0 || (n64)knoten->ausdruck->ganzzahl.wert > grenze)
     {
         spf_diagnostik_melden_fehler_speicher_sicherheit(
             speicher, semantik->diagnostik, knoten->spanne,
@@ -3680,7 +3703,14 @@ sem_ausdruck_analysieren_kern(
                 // Ohne Typvorgabe: wie G32, und nur wenn der Wert nicht passt wie G64 bzw. N64
                 n64 betrag = (n64)ausdruck->ganzzahl.wert;
                 n64 zugabe = ausdruck->ganzzahl.negiert ? 1 : 0;
-                if (betrag <= (n64)INT32_MAX + zugabe)
+                n64 oben = (n64)ausdruck->ganzzahl.hoch;
+                if (oben != 0)
+                {
+                    w32 passt_g128 = oben <= (n64)INT64_MAX ||
+                        (zugabe != 0 && betrag == 0 && oben == (n64)INT64_MAX + 1);
+                    knoten->datentyp = passt_g128 ? semantik->typen.literal_g128 : semantik->typen.literal_n128;
+                }
+                else if (betrag <= (n64)INT32_MAX + zugabe)
                 {
                     knoten->datentyp = semantik->typen.literal_ganzzahl;
                 }

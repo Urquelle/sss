@@ -397,7 +397,8 @@ struct SYN_ausdruck_t
     union {
         struct
         {
-            g64 wert;    // Bitmuster des vorzeichenlosen 64-Bit-Werts
+            g64 wert;    // Bitmuster der unteren 64 Bit
+            g64 hoch;    // obere 64 Bit (Literale bis 128 Bit)
             w32 negiert; // steht direkt hinter einem Minus (setzt die Semantik)
             w32 bitmuster; // Basis ungleich 10: darf die volle Breite des Zieltyps füllen
             g64 normiert;  // Wert im Zieltyp, Bitmuster vorzeichenerweitert (setzt die Semantik)
