@@ -3080,6 +3080,7 @@ spf_syn_basis_ausdruck_einlesen(BIS_speicher_t* speicher, SPF_syntax_t* syntax)
                 speicher,
                 t->spanne,
                 t->gz.wert);
+            erg->ausdruck->ganzzahl.bitmuster = t->gz.basis != 10;
 
             return erg;
         } break;

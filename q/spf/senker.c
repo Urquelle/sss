@@ -1629,7 +1629,7 @@ senker_ausdruck_senken(SPF_senker_t* s, SYN_knoten_t* knoten)
                 };
                 return senker_emit(s, a, true);
             }
-            return senker_konst_ganz(s, t, knoten->ausdruck->ganzzahl.wert);
+            return senker_konst_ganz(s, t, knoten->ausdruck->ganzzahl.normiert);
         }
 
         case AST_KNOTEN_AUSDRUCK_DEZIMALZAHL:

@@ -1603,6 +1603,9 @@ ir_vm_prüfer_zahlliterale_prüfen(SPF_schöpfer_t* schöpfer, IR_VM_Prüfer* pr
         "    k | G8 = -128.\n"
         "    g | G32 = -2147483648.\n"
         "    annahme(k < -127 ∧ g < -2147483647).\n"
+        "    f | G32 = 16bFF000000.\n"
+        "    m | G8 = 2b10000000.\n"
+        "    annahme(f < 0 ∧ f == 16bFF000000 ∧ N32(f) == 4278190080 ∧ m == -128 ∧ m == 16b80).\n"
         "    ergo 7.\n"
         "}\n",
         0);
@@ -1614,6 +1617,8 @@ ir_vm_prüfer_zahlliterale_prüfen(SPF_schöpfer_t* schöpfer, IR_VM_Prüfer* pr
         "Ausführen || () { a | N8 = 300. }\n",
         "Ausführen || () { b | G8 = 128. }\n",
         "Ausführen || () { c | G32 = 5000000000. }\n",
+        "Ausführen || () { c | G32 = 16b100000000. }\n",
+        "Ausführen || () { c | G8 = 16b100. }\n",
         "Ausführen || () { d | G64 = 18446744073709551615. }\n",
         "Ausführen || () { e | N64 = 18446744073709551616. }\n",
         "Ausführen || () { f | G32 = -2147483649. }\n",

@@ -1277,7 +1277,7 @@ sem_konstante_ganzzahl_auswerten(SYN_knoten_t* knoten, g64* erg)
     switch (knoten->art)
     {
         case AST_KNOTEN_AUSDRUCK_GANZZAHL:
-            if (erg != NULL) *erg = (g64)knoten->ausdruck->ganzzahl.wert;
+            if (erg != NULL) *erg = knoten->ausdruck->ganzzahl.normiert;
             return true;
 
         case AST_KNOTEN_AUSDRUCK_BEZEICHNER:
@@ -3533,7 +3533,15 @@ sem_breites_literal_anpassen(BIS_speicher_t* speicher, SEM_t* semantik, SYN_knot
     {
         return;
     }
-    if (knoten->datentyp == semantik->typen.literal_g64 || knoten->datentyp == semantik->typen.literal_n64)
+    SYN_knoten_t* literal = knoten;
+    while (literal != NULL && literal->art == AST_KNOTEN_AUSDRUCK_KLAMMER)
+    {
+        literal = literal->ausdruck->klammer.ausdruck;
+    }
+    w32 muster = literal != NULL && literal->art == AST_KNOTEN_AUSDRUCK_GANZZAHL &&
+        literal->ausdruck->ganzzahl.bitmuster && anderer->art == SPF_DATENTYP_ART_GANZE_ZAHL &&
+        knoten->datentyp == semantik->typen.literal_ganzzahl;
+    if (muster || knoten->datentyp == semantik->typen.literal_g64 || knoten->datentyp == semantik->typen.literal_n64)
     {
         sem_ausdruck_analysieren(speicher, semantik, knoten, anderer);
     }
@@ -3544,6 +3552,7 @@ static void
 sem_literal_bereich_prüfen(BIS_speicher_t* speicher, SEM_t* semantik, SYN_knoten_t* knoten)
 {
     SEM_datentyp_t* dt = knoten->datentyp;
+    knoten->ausdruck->ganzzahl.normiert = knoten->ausdruck->ganzzahl.wert;
     if (dt == NULL || dt->art != SPF_DATENTYP_ART_GANZE_ZAHL ||
         (dt->merkmale & SPF_DATENTYP_MERKMAL_UNTYPISIERT) != 0 || dt->größe <= 0 ||
         dt->größe > 8) // jedes Literal (höchstens 64 Bit) passt in 128 Bit
@@ -3553,7 +3562,14 @@ sem_literal_bereich_prüfen(BIS_speicher_t* speicher, SEM_t* semantik, SYN_knote
 
     g64 bits = dt->größe >= 8 ? 64 : dt->größe * 8;
     n64 grenze = bits == 64 ? UINT64_MAX : (1ULL << bits) - 1;
-    if (!sem_datentyp_ist_vorzeichenlos(dt))
+    // Hex-, Binär- und andere Bitmuster dürfen auch das Vorzeichenbit setzen
+    w32 muster = knoten->ausdruck->ganzzahl.bitmuster && !knoten->ausdruck->ganzzahl.negiert;
+    n64 wert = (n64)knoten->ausdruck->ganzzahl.wert;
+    if (muster && !sem_datentyp_ist_vorzeichenlos(dt) && wert <= grenze && bits < 64 && (wert >> (bits - 1)) != 0)
+    {
+        knoten->ausdruck->ganzzahl.normiert = (g64)(wert | ~grenze);
+    }
+    if (!sem_datentyp_ist_vorzeichenlos(dt) && !muster)
     {
         grenze = (grenze >> 1) + (knoten->ausdruck->ganzzahl.negiert ? 1 : 0);
     }
@@ -3676,7 +3692,7 @@ sem_ausdruck_analysieren_kern(
             }
             sem_literal_bereich_prüfen(speicher, semantik, knoten);
             knoten->symbol = knoten->datentyp != NULL ? knoten->datentyp->symbol : NULL;
-            knoten->wert = bis_wert_g64(speicher, ausdruck->ganzzahl.wert);
+            knoten->wert = bis_wert_g64(speicher, ausdruck->ganzzahl.normiert);
         } break;
 
         case AST_KNOTEN_AUSDRUCK_TEXT:

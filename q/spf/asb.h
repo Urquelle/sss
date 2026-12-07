@@ -399,6 +399,8 @@ struct SYN_ausdruck_t
         {
             g64 wert;    // Bitmuster des vorzeichenlosen 64-Bit-Werts
             w32 negiert; // steht direkt hinter einem Minus (setzt die Semantik)
+            w32 bitmuster; // Basis ungleich 10: darf die volle Breite des Zieltyps füllen
+            g64 normiert;  // Wert im Zieltyp, Bitmuster vorzeichenerweitert (setzt die Semantik)
         } ganzzahl;
 
         struct

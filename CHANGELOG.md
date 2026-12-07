@@ -6,6 +6,9 @@ Das Format orientiert sich an [Keep a Changelog](https://keepachangelog.com/de/1
 
 ## [Unreleased]
 
+### Geändert
+- **Bitmuster-Literale:** Hex-, Binär- und andere Literale mit Basis ungleich 10 dürfen die volle Breite des Zieltyps füllen (`G32 = 16bFF000000`). Dezimale Werte außerhalb des Bereichs bleiben ein Fehler.
+
 ### Behoben
 - **`N128`/`G128` (`sss-0sb`):** Beide rechneten stillschweigend nur mit 64 Bit. Sie haben jetzt eigene IR-Typen, 128 Bit breite VM-Register und im x64-Backend Registerpaare (`+ -` und Vergleiche direkt, `* : %` über die Laufzeit), mit Überlaufprüfung. Sie sind formatierbar. Der Optimierer faltet sie noch nicht; Literale bleiben auf 64 Bit begrenzt.
 - Beispiel `d/beispiel_ganzzahlen_128.sss`, neue Prüfgruppe (223/223 unter Standard & ASan/UBSan).

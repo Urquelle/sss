@@ -185,6 +185,7 @@ syn_ausdruck_ganzzahl(BIS_speicher_t* speicher, SPF_spanne_t spanne, g64 wert)
 {
     SYN_knoten_t* erg  = syn_ausdruck(speicher, AST_KNOTEN_AUSDRUCK_GANZZAHL, spanne);
     erg->ausdruck->ganzzahl.wert = wert;
+    erg->ausdruck->ganzzahl.normiert = wert;
     return erg;
 }
 
