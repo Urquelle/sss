@@ -1201,6 +1201,14 @@ x64_anweisung_ausgeben(SPF_x64_routine_bau_t* rb, const SPF_ir_anweisung_t* ia)
             x64_rt_aufruf_1_int(kod, ziel, "sss_rt_umgebung_setzen", SPF_X64_RAX);
             break;
 
+        case SPF_IR_OP_TEXT_LÄNGE:
+        case SPF_IR_OP_TEXT_DATEN:
+            x64_wert_laden_gpr(rb, ia->op1, SPF_X64_RAX);
+            x64_rt_aufruf_1_int(kod, ziel,
+                ia->op == SPF_IR_OP_TEXT_LÄNGE ? "sss_rt_text_länge" : "sss_rt_text_daten", SPF_X64_RAX);
+            x64_wert_speichern_gpr(rb, ia->ziel, SPF_X64_RAX);
+            break;
+
         case SPF_IR_OP_PANIK:
             x64_rt_aufruf_1_imm(kod, ziel, "sss_rt_panik", ia->ganz_wert);
             break;
@@ -2144,6 +2152,8 @@ static const char sss_rt_eingebettet[] =
     "  if(sss_tl[a]<=0) return 1;\n"
     "  return memcmp(sss_td[a], sss_td[b], (size_t)sss_tl[a])==0 ? 1 : 0;\n"
     "}\n"
+    "int64_t sss_rt_text_l\xC3\xA4""nge(int64_t id){ return (id>=0 && id<sss_ta && sss_tl) ? sss_tl[id] : 0; }\n"
+    "const char* sss_rt_text_daten(int64_t id){ return (id>=0 && id<sss_ta && sss_td && sss_td[id]) ? sss_td[id] : \"\"; }\n"
     "extern int64_t sss_einstieg(void);\n"
     "int main(int argc, char** argv){ (void)argc; (void)argv; int64_t r = sss_einstieg(); fflush(stdout); if(sss_a){ free(sss_a); sss_a=NULL; } return (int)r; }\n";
 

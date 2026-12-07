@@ -39,7 +39,7 @@ Vordefinierter Gleitkommotyp.
 _Avoid_: float, double
 
 **TEXT**:
-Vordefinierter Zeichenkettentyp (UTF-8).
+Vordefinierter Zeichenkettentyp (UTF-8). `/länge` ist die Länge in Bytes, `/daten` ein nur lesbarer Zeiger auf die Bytes; genullt ist ein Text leer.
 _Avoid_: string, String
 
 **BOOL**:

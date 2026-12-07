@@ -169,6 +169,7 @@ ir_vm_prüfer_alle_prüfungen_ausführen(SPF_schöpfer_t* schöpfer, IR_VM_Prüf
     ir_vm_prüfer_ausführen(schöpfer, prüfer, bis_text("E2E mit: Konflikte, Auswahl, Dateiebene & konst"), ir_vm_prüfer_mit_fehlerfälle_prüfen, ausgabe);
     ir_vm_prüfer_ausführen(schöpfer, prüfer, bis_text("E2E mit-Einbettung: Zugriff, Methoden, Zeigerumwandlung & Initialisierung"), ir_vm_prüfer_einbettung_prüfen, ausgabe);
     ir_vm_prüfer_ausführen(schöpfer, prüfer, bis_text("E2E mit-Einbettung: Dopplungen, konst, Werte & Verträge"), ir_vm_prüfer_einbettung_fehlerfälle_prüfen, ausgabe);
+    ir_vm_prüfer_ausführen(schöpfer, prüfer, bis_text("E2E Text: /länge, /daten & leerer Standardtext"), ir_vm_prüfer_text_bytes_prüfen, ausgabe);
 }
 
 Prüfung_Ergebnis
@@ -1398,6 +1399,39 @@ ir_vm_prüfer_einbettung_fehlerfälle_prüfen(SPF_schöpfer_t* schöpfer, IR_VM_
         }
         TEST_ANNAHME_GL_G32(0, e.kompilierung_ok, "Einbettungs-Fehlerfall muss eine Diagnose liefern");
     }
+
+    return prüfung_ergebnis_erfolg();
+}
+
+Prüfung_Ergebnis
+ir_vm_prüfer_text_bytes_prüfen(SPF_schöpfer_t* schöpfer, IR_VM_Prüfer* prüfer)
+{
+    (void)prüfer;
+    QS_e2e_ergebnis_t e = qs_e2e_ausführen(schöpfer, "text.sss",
+        "S || schablone { n | Text. }\n"
+        "Länge || (t | Text) -> N64 { ergo t/länge. }\n"
+        "Erstes || (t | *Text) -> N8 { d |= t/daten. ergo d[0]. }\n"
+        "Ausführen || () -> G32 {\n"
+        "    t | Text = »Hallo«.\n"
+        "    u | Text = »äb«.\n"
+        "    s | S.\n"
+        "    annahme(Länge(t) == 5 ∧ u/länge == 3 ∧ »«/länge == 0).\n"
+        "    annahme(s/n/länge == 0 ∧ s/n == »«).\n" /* genullter Speicher ist der leere Text */
+        "    d |= t/daten.\n"
+        "    annahme(d[0] == 72 ∧ d[4] == 111 ∧ Erstes(&u) == 195).\n"
+        "    summe | N64 = 0.\n"
+        "    i | N64 = 0.\n"
+        "    solange i < t/länge { summe = summe + N64(d[i]). i = i + 1. }\n"
+        "    ergo G32(summe).\n" /* 72 + 97 + 108 + 108 + 111 */
+        "}\n",
+        0);
+    TEST_ANNAHME_GL_G32(1, e.kompilierung_ok, "Text-Bytes: Kompilierung fehlgeschlagen");
+    TEST_ANNAHME_GL_G32(1, e.vm_ergebnis.erfolgreich, "Text-Bytes: Ausführung fehlgeschlagen");
+    TEST_ANNAHME_GL_G32(496, (g32)e.vm_ergebnis.rückgabe_ganz, "Byte-Summe von »Hallo« muss 496 sein");
+
+    QS_e2e_ergebnis_t f = qs_e2e_ausführen(schöpfer, "text_adresse.sss",
+        "Ausführen || () { t | Text = »a«. z |= &t/länge. }\n", 0);
+    TEST_ANNAHME_GL_G32(0, f.kompilierung_ok, "Adresse von Text/länge muss ein Fehler sein");
 
     return prüfung_ergebnis_erfolg();
 }

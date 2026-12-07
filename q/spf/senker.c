@@ -1944,6 +1944,33 @@ senker_ausdruck_senken(SPF_senker_t* s, SYN_knoten_t* knoten)
                 return senker_variante_einheit_erzeugen(s, basis->symbol->datentyp, vidx);
             }
 
+            // Eingebaute Eigenschaften von Text: /länge (Bytes) und /daten
+            if (basis != NULL && basis->datentyp != NULL)
+            {
+                SEM_datentyp_t* tdt = basis->datentyp;
+                w32 über_zeiger = tdt->art == SPF_DATENTYP_ART_ZEIGER && tdt->zeiger.basis != NULL;
+                if (über_zeiger)
+                {
+                    tdt = tdt->zeiger.basis;
+                }
+                w32 ist_länge = bis_text_ist_gleich(feld_name, bis_text("länge"));
+                if (tdt->art == SPF_DATENTYP_ART_TEXT && (ist_länge || bis_text_ist_gleich(feld_name, bis_text("daten"))))
+                {
+                    g32 text = senker_ausdruck_senken(s, basis);
+                    if (über_zeiger)
+                    {
+                        text = senker_emit_laden(s, text, SPF_IR_TYP_TEXT);
+                    }
+                    SPF_ir_anweisung_t a = {
+                        .op = ist_länge ? SPF_IR_OP_TEXT_LÄNGE : SPF_IR_OP_TEXT_DATEN,
+                        .typ = ist_länge ? SPF_IR_TYP_N64 : SPF_IR_TYP_ZEIGER,
+                        .op1 = text,
+                        .op2 = SPF_IR_WERT_UNGÜLTIG,
+                    };
+                    return senker_emit(s, a, true);
+                }
+            }
+
             // Eingebaute Eigenschaften fuer feste Arrays [N]T: /länge (Konstante) und /daten (Basiszeiger)
             if (basis != NULL && basis->datentyp != NULL)
             {

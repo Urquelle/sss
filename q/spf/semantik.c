@@ -3082,6 +3082,23 @@ sem_ist_lwert(SYN_knoten_t* knoten)
     return false;
 }
 
+// /länge und /daten eines Textes sind berechnete Werte ohne Speicherstelle
+static w32
+sem_ist_text_eigenschaft(SYN_knoten_t* knoten)
+{
+    if (knoten == NULL || knoten->art != AST_KNOTEN_AUSDRUCK_EIGENSCHAFT || knoten->ausdruck == NULL)
+    {
+        return false;
+    }
+    SYN_knoten_t* basis = knoten->ausdruck->eigenschaft.basis;
+    SEM_datentyp_t* dt = basis != NULL ? basis->datentyp : NULL;
+    if (dt != NULL && dt->art == SPF_DATENTYP_ART_ZEIGER)
+    {
+        dt = dt->zeiger.basis;
+    }
+    return dt != NULL && dt->art == SPF_DATENTYP_ART_TEXT;
+}
+
 static w32
 sem_ist_adressierbar(SEM_t* semantik, SYN_knoten_t* knoten)
 {
@@ -3688,7 +3705,7 @@ sem_ausdruck_analysieren_kern(
 
                 case AST_AUSDRUCK_UNÄR_ADRESSE:
                 {
-                    if (!sem_ist_adressierbar(semantik, operand))
+                    if (!sem_ist_adressierbar(semantik, operand) || sem_ist_text_eigenschaft(operand))
                     {
                         spf_diagnostik_melden_fehler_ungültiger_ausdruck(
                             speicher, semantik->diagnostik, operand->spanne, operand);

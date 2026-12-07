@@ -53,6 +53,7 @@ struct SPF_vm_programm_t
     BIS_SegmentFeld(g32) aufruf_argumente;
     BIS_SegmentFeld(n64) global_versätze;
     BIS_SegmentFeld(n64) vtable_versätze;
+    BIS_SegmentFeld(n64) text_versätze;
     BIS_SegmentFeld(SPF_vm_vtable_init_t) vtable_einträge;
     BIS_SegmentFeld(BIS_text_t) texte;
     n64 globale_bytes;

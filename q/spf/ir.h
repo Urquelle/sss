@@ -103,6 +103,10 @@ typedef enum SPF_ir_op_e
     SPF_IR_OP_UMGEBUNG_LADEN,
     SPF_IR_OP_UMGEBUNG_SETZEN,
 
+    // Texte: Ein Text-Wert ist die Nummer im Textpool (0 = leerer Text)
+    SPF_IR_OP_TEXT_LÄNGE,   // Länge in Bytes
+    SPF_IR_OP_TEXT_DATEN,   // Zeiger auf die UTF-8-Bytes (nur lesbar)
+
     // Terminatoren (immer genau einer am Blockende)
     SPF_IR_OP_SPRUNG,
     SPF_IR_OP_VERZWEIGUNG,

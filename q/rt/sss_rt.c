@@ -241,6 +241,23 @@ sss_rt_text_gleich(int64_t a_id, int64_t b_id)
 
 extern int64_t sss_einstieg(void);
 
+// Länge eines Textes in Bytes
+int64_t
+sss_rt_text_länge(int64_t id)
+{
+    return (id >= 0 && id < sss_rt_texte_anzahl && sss_rt_texte_längen != NULL) ? sss_rt_texte_längen[id] : 0;
+}
+
+// Zeiger auf die UTF-8-Bytes eines Textes
+const char*
+sss_rt_text_daten(int64_t id)
+{
+    return (id >= 0 && id < sss_rt_texte_anzahl && sss_rt_texte_daten != NULL && sss_rt_texte_daten[id] != NULL)
+        ? sss_rt_texte_daten[id]
+        : "";
+}
+
+
 int
 main(int argc, char** argv)
 {

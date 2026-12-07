@@ -45,6 +45,8 @@ spf_ir_modul_init(BIS_speicher_t* speicher, SPF_ir_modul_t* modul)
     bis_sf_init(&modul->texte);
     modul->texte_index = bis_tabelle_erstellen(speicher);
     bis_tabelle_init(speicher, modul->texte_index, 32);
+    // Nummer 0 ist der leere Text, damit genullter Speicher ein gültiger leerer Text ist
+    spf_ir_text_internieren(speicher, modul, bis_text(""));
 
     modul->haupt_routine_id = SPF_IR_ROUTINE_UNGÜLTIG;
     modul->init_routine_id = SPF_IR_ROUTINE_UNGÜLTIG;
@@ -224,6 +226,8 @@ spf_ir_op_name(SPF_ir_op_e op)
         case SPF_IR_OP_AUSGABE:         return "ausgabe";
         case SPF_IR_OP_UMGEBUNG_LADEN:  return "umgebung.laden";
         case SPF_IR_OP_UMGEBUNG_SETZEN: return "umgebung.setzen";
+        case SPF_IR_OP_TEXT_LÄNGE:      return "text.länge";
+        case SPF_IR_OP_TEXT_DATEN:      return "text.daten";
         case SPF_IR_OP_SPRUNG:          return "sprung";
         case SPF_IR_OP_VERZWEIGUNG:     return "verzweigung";
         case SPF_IR_OP_RÜCKGABE:        return "ergo";

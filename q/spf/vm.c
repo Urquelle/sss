@@ -395,6 +395,7 @@ spf_vm_programm_init(BIS_speicher_t* speicher, SPF_vm_programm_t* programm)
     bis_sf_init(&programm->vtable_versätze);
     bis_sf_init(&programm->vtable_einträge);
     bis_sf_init(&programm->texte);
+    bis_sf_init(&programm->text_versätze);
     programm->globale_bytes = 16; // Adresse 0 bleibt als Nullzeiger reserviert
     programm->haupt_routine_id = SPF_IR_ROUTINE_UNGÜLTIG;
     programm->init_routine_id = SPF_IR_ROUTINE_UNGÜLTIG;
@@ -456,6 +457,12 @@ spf_vm_übersetzen(BIS_speicher_t* speicher, SPF_ir_modul_t* modul, SPF_diagnost
             versatz += 8;
         }
         if (m_anz == 0) versatz += 8;
+    }
+    // 2c. Textbytes im linearen Speicher anordnen (je mit abschließendem Nullbyte)
+    for (n64 i = 0; i < text_anz; ++i)
+    {
+        bis_sf_hinzufügen(speicher, &prog->text_versätze, versatz);
+        versatz += (n64)bis_sf_wert(&prog->texte, i).größe + 1;
     }
     prog->globale_bytes = vm_ausrichten(versatz, 16);
 
@@ -1086,6 +1093,19 @@ vm_routine_ausführen_intern(
                 }
             } break;
 
+            case SPF_IR_OP_TEXT_LÄNGE:
+            case SPF_IR_OP_TEXT_DATEN:
+            {
+                g64 tidx = regs[bef->a].g;
+                if (tidx < 0 || (n64)tidx >= bis_sf_anzahl(&prog->texte))
+                {
+                    tidx = 0;
+                }
+                regs[bef->ziel].n = bef->op == SPF_IR_OP_TEXT_LÄNGE
+                    ? (n64)bis_sf_wert(&prog->texte, (n64)tidx).größe
+                    : bis_sf_wert(&prog->text_versätze, (n64)tidx);
+            } break;
+
             case SPF_IR_OP_AUSGABE:
             {
                 char puffer[128];
@@ -1332,6 +1352,16 @@ spf_vm_ausführen(
         if (ve->versatz + 8 <= mem_größe)
         {
             memcpy(mem + ve->versatz, &ve->routine_id, sizeof(g64));
+        }
+    }
+
+    for (n64 i = 0; i < bis_sf_anzahl(&prog->text_versätze); ++i)
+    {
+        n64 ziel = bis_sf_wert(&prog->text_versätze, i);
+        BIS_text_t t = bis_sf_wert(&prog->texte, i);
+        if (t.größe > 0 && ziel + (n64)t.größe < mem_größe)
+        {
+            memcpy(mem + ziel, t.daten, (size_t)t.größe);
         }
     }
 

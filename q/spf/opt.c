@@ -1686,6 +1686,8 @@ opt_anweisung_ist_rein(const SPF_ir_anweisung_t* a, w32 prüfe_überlauf)
         case SPF_IR_OP_KONST_NICHTS:
         case SPF_IR_OP_PARAMETER:
         case SPF_IR_OP_KOPIE:
+        case SPF_IR_OP_TEXT_LÄNGE:
+        case SPF_IR_OP_TEXT_DATEN:
         case SPF_IR_OP_WANDELN:
         case SPF_IR_OP_ADD_UMBRUCH:
         case SPF_IR_OP_SUB_UMBRUCH:

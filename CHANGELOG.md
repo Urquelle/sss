@@ -6,6 +6,13 @@ Das Format orientiert sich an [Keep a Changelog](https://keepachangelog.com/de/1
 
 ## [Unreleased]
 
+## [0.6.2] - 2026-12-07
+
+### Behoben
+- **Textbytes zur Laufzeit (`sss-a3a`):** `Text/länge` lieferte 0 und `Text/daten` führte zum Speicherfehler. Beide funktionieren jetzt auf der VM und im x64-Backend (neue IR-Operationen `text.länge` und `text.daten`). `/länge` zählt Bytes (UTF-8), `/daten` ist nur lesbar, und `&text/länge` ist ein Fehler.
+- **Genullte Texte:** Ein nicht initialisiertes `Text`-Feld zeigte auf das erste Literal des Programms; jetzt ist es der leere Text.
+- Beispiel `d/beispiel_text_bytes.sss`, neue Prüfgruppe (219/219 unter Standard & ASan/UBSan).
+
 ## [0.6.1] - 2026-12-07
 
 ### Behoben

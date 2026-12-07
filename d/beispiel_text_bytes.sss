@@ -1,0 +1,34 @@
+## Beispielprogramm: UTF-8-Bytes eines Textes über /länge und /daten
+## Aufruf: e/sss d/beispiel_text_bytes.sss
+
+Person || schablone
+{
+    name | Text.
+}
+
+Summe || (t | Text) -> N64
+{
+    d |= t/daten.
+    erg | N64 = 0.
+    i | N64 = 0.
+    solange i < t/länge
+    {
+        erg = erg + N64(d[i]).
+        i = i + 1.
+    }
+    ergo erg.
+}
+
+Ausführen || (parameter | []Text)
+{
+    gruß | Text = »Hallo«.
+    #ausgabe gruß/länge          ## 5
+    #ausgabe Summe(gruß)         ## 496
+    umlaut | Text = »äb«.
+    #ausgabe umlaut/länge        ## 3 (Bytes, nicht Zeichen)
+
+    p | Person.                  ## genullt: leerer Text
+    #ausgabe p/name/länge        ## 0
+    #ausgabe p/name
+    #ausgabe gruß
+}
