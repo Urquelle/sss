@@ -390,6 +390,31 @@ bis_bs_vollständiger_pfad(const char* dateiname, char* ziel, g64 ziel_größe)
 }
 
 w32
+bis_bs_programm_verzeichnis(char* ziel, g64 ziel_größe)
+{
+    if (ziel == NULL || ziel_größe <= 1)
+    {
+        return false;
+    }
+
+    ssize_t n = readlink("/proc/self/exe", ziel, (size_t)ziel_größe - 1);
+    if (n <= 0)
+    {
+        return false;
+    }
+    while (n > 0 && ziel[n - 1] != '/')
+    {
+        --n;
+    }
+    if (n == 0)
+    {
+        return false;
+    }
+    ziel[n - 1] = '\0';
+    return true;
+}
+
+w32
 bis_bs_arbeitsverzeichnis(char* ziel, g64 ziel_größe)
 {
     if (ziel == NULL || ziel_größe <= 1)

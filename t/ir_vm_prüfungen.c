@@ -171,6 +171,7 @@ ir_vm_prüfer_alle_prüfungen_ausführen(SPF_schöpfer_t* schöpfer, IR_VM_Prüf
     ir_vm_prüfer_ausführen(schöpfer, prüfer, bis_text("E2E mit-Einbettung: Dopplungen, konst, Werte & Verträge"), ir_vm_prüfer_einbettung_fehlerfälle_prüfen, ausgabe);
     ir_vm_prüfer_ausführen(schöpfer, prüfer, bis_text("E2E Text: /länge, /daten & leerer Standardtext"), ir_vm_prüfer_text_bytes_prüfen, ausgabe);
     ir_vm_prüfer_ausführen(schöpfer, prüfer, bis_text("E2E Variable Argumentzahl: ..T, ..folge & *dyn Verpackung"), ir_vm_prüfer_variadisch_prüfen, ausgabe);
+    ir_vm_prüfer_ausführen(schöpfer, prüfer, bis_text("E2E Textformatierung: Platzhalter, Verträge, Lokalisierung & Prüfung"), ir_vm_prüfer_formatierung_prüfen, ausgabe);
 }
 
 Prüfung_Ergebnis
@@ -1510,3 +1511,75 @@ ir_vm_prüfer_variadisch_prüfen(SPF_schöpfer_t* schöpfer, IR_VM_Prüfer* prü
     return prüfung_ergebnis_erfolg();
 }
 
+Prüfung_Ergebnis
+ir_vm_prüfer_formatierung_prüfen(SPF_schöpfer_t* schöpfer, IR_VM_Prüfer* prüfer)
+{
+    (void)prüfer;
+    QS_e2e_ergebnis_t e = qs_e2e_ausführen(schöpfer, "formatierung.sss",
+        "#lade \"std/ea.sss\"\n"
+        "P || schablone { x | G32. }\n"
+        "impl Formatierbar für P\n"
+        "{\n"
+        "    Formatiere || (*konst ego; ziel | *dyn SchreiberQuelle; angabe | Formatangabe) -> EaFehler\n"
+        "    {\n"
+        "        ergo ziel/Schreibe(»P({})«; ego/x).\n"
+        "    }\n"
+        "}\n"
+        "Hülle || (format | Text; werte | ..*dyn Formatierbar) { AusgabeZeile(format; ..werte). }\n"
+        "Ausführen || () -> G32\n"
+        "{\n"
+        "    AusgabeZeile(»{} {1} {0}|{{}}«; 1; 2).\n"
+        "    AusgabeZeile(»|{:4}|{:<4}|{:^4}|{:04}|{:+}|«; 7; 7; 7; -7; 7).\n"
+        "    AusgabeZeile(»|{:4}|{:>4}|{:·^5}|{:.1}|«; »ab«; »ab«; »ä«; »Öl«).\n"
+        "    g8 | G8 = -1.\n"
+        "    AusgabeZeile(»{:x} {:X} {:o} {:b} {:x}«; 255; 255; 8; 5; g8).\n"
+        "    AusgabeZeile(»{} {:.2} {:7.1}|{}«; 0,5; 2,25; -1,5; wahr).\n"
+        "    p | P = { /x = 3 }.\n"
+        "    AusgabeZeile(»{}|{:>6}|«; p; p).\n"
+        "    lok | Lokalisierung = { /dezimalzeichen = ».«; /tausendertrennzeichen = »'« }.\n"
+        "    schiebe_umgebung/lokalisierung = lok\n"
+        "    {\n"
+        "        AusgabeZeile(»{} {}«; 1234567; -1234,5).\n"
+        "    }\n"
+        "    puffer | [8]N8.\n"
+        "    ziel | PufferSchreiber = PufferSchreiber/Neu(puffer).\n"
+        "    voll | EaFehler = ziel/SchreibeZeile(»{}«; 123456789).\n"
+        "    ist_voll | G32 = 0.\n"
+        "    weiche voll { /PufferVoll => { ist_voll = 1. } sonst => {} }\n"
+        "    Hülle(»{}«; »Ende«).\n"
+        "    ergo ist_voll.\n"
+        "}\n",
+        0);
+    TEST_ANNAHME_GL_G32(1, e.kompilierung_ok, "Formatierung: Kompilierung fehlgeschlagen");
+    TEST_ANNAHME_GL_G32(1, e.vm_ergebnis.erfolgreich, "Formatierung: Ausführung fehlgeschlagen");
+    TEST_ANNAHME_GL_G32(1, (g32)e.vm_ergebnis.rückgabe_ganz, "Voller Puffer muss als EaFehler gemeldet werden");
+    TEST_ANNAHME_TXTGL(
+        "1 2 1|{}\n"
+        "|   7|7   | 7  |-007|+7|\n"
+        "|ab  |  ab|··ä··|Ö|\n"
+        "ff FF 10 101 ff\n"
+        "0,5 2,25    -1,5|wahr\n"
+        "P(3)|  P(3)|\n"
+        "1'234'567 -1'234.5\n"
+        "Ende\n",
+        e.ausgabe_text.daten, "Formatierung: unerwartete Ausgabe");
+
+    const char* fehlerfälle[] = {
+        "#lade \"std/ea.sss\"\nAusführen || () { t | Text = »{}«. AusgabeZeile(t; 1). }\n",
+        "#lade \"std/ea.sss\"\nAusführen || () { AusgabeZeile(»{}«). }\n",
+        "#lade \"std/ea.sss\"\nAusführen || () { AusgabeZeile(»a«; 1). }\n",
+        "#lade \"std/ea.sss\"\nAusführen || () { AusgabeZeile(»{«). }\n",
+        "#lade \"std/ea.sss\"\nAusführen || () { AusgabeZeile(»{:x}«; »a«). }\n",
+        "#lade \"std/ea.sss\"\nAusführen || () { AusgabeZeile(»{:.2}«; 1). }\n",
+        "#lade \"std/ea.sss\"\nAusführen || () { AusgabeZeile(»{:+}«; wahr). }\n",
+        "#lade \"std/ea.sss\"\nAusführen || () { f | [1]*dyn Formatierbar. AusgabeZeile(»{}«; ..f). }\n",
+        "#lade \"std/ea.sss\"\nAusführen || () { n | N128 = 1. AusgabeZeile(»{}«; n). }\n",
+    };
+    for (g32 i = 0; i < (g32)(sizeof(fehlerfälle) / sizeof(fehlerfälle[0])); ++i)
+    {
+        QS_e2e_ergebnis_t f = qs_e2e_ausführen(schöpfer, "format_fehler.sss", fehlerfälle[i], 0);
+        TEST_ANNAHME_GL_G32(0, f.kompilierung_ok, fehlerfälle[i]);
+    }
+
+    return prüfung_ergebnis_erfolg();
+}

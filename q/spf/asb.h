@@ -471,6 +471,7 @@ struct SYN_ausdruck_t
             BIS_Feld(SYN_knoten_t*) elemente;
             w32 ist_spreizung;  // genau ein Element: eine Folge, die weitergereicht wird
             w32 ist_gepackt;    // einem variadischen Parameter zugeordnet
+            SYN_knoten_t* format; // zugehöriges Formattext-Argument oder NULL (setzt die Semantik)
         } variadisch;
 
         struct
@@ -766,6 +767,7 @@ struct SYN_anweisung_t
         struct
         {
             SYN_knoten_t* ausdruck;
+            g32 art; // SYN_AUSGABE_*
         } ausgabe;
 
         struct
@@ -911,6 +913,11 @@ SYN_knoten_t* syn_anweisung_weiter(BIS_speicher_t* speicher, SPF_spanne_t spanne
 SYN_knoten_t* syn_anweisung_sprung(BIS_speicher_t* speicher, SPF_spanne_t spanne, SYN_knoten_t* markierung);
 SYN_knoten_t* syn_anweisung_raus(BIS_speicher_t* speicher, SPF_spanne_t spanne);
 SYN_knoten_t* syn_anweisung_markierung(BIS_speicher_t* speicher, SPF_spanne_t spanne, BIS_text_t markierung);
+// `#ausgabe` (Fehlersuche) sowie die internen Operationen der Bibliothek std/ea.sss
+#define SYN_AUSGABE_WERT          0
+#define SYN_AUSGABE_ROH           1 // `#roh_ausgabe sicht`: Bytes unverändert auf die Standardausgabe
+#define SYN_AUSGABE_DEZIMAL_BYTES 2 // `#dezimal_bytes puffer`: Dezimalzahl in Bytes wandeln
+
 SYN_knoten_t* syn_anweisung_ausgabe(BIS_speicher_t* speicher, SPF_spanne_t spanne, SYN_knoten_t* ausdruck);
 SYN_knoten_t* syn_anweisung_wert(BIS_speicher_t* speicher, SPF_spanne_t spanne, SYN_knoten_t* ausdruck);
 SYN_knoten_t* syn_anweisung_mehrfach_bindung(BIS_speicher_t* speicher, SPF_spanne_t spanne, BIS_Feld(SYN_bindung_ziel_t*) ziele, SYN_knoten_t* ausdruck, w32 ist_deklaration);

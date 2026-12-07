@@ -106,10 +106,10 @@ Ausführen || () -> G32
     schreiber | Schreiber = Schreiber/Neu(&ziel_quelle; schreib_puffer).
 
     kopf | [4]N8 = { 1; 2; 3; 4 }.
-    e_s1 | IoFehler = schreiber/SchreibeAlle(kopf).
-    e_s2 | IoFehler = schreiber/SchreibeN32(16909060).
-    e_s3 | IoFehler = schreiber/SchreibeN32(123456).
-    e_s4 | IoFehler = schreiber/Spüle().
+    e_s1 | EaFehler = schreiber/SchreibeAlle(kopf).
+    e_s2 | EaFehler = schreiber/SchreibeN32(16909060).
+    e_s3 | EaFehler = schreiber/SchreibeN32(123456).
+    e_s4 | EaFehler = schreiber/Spüle().
     weiche e_s4 { /KeinFehler => {} sonst => { unerreichbar. } }
     annahme(ziel_quelle/länge == 12).
     annahme(ziel_quelle/spülungen == 2).
@@ -119,7 +119,7 @@ Ausführen || () -> G32
     leser | Leser = Leser/Neu(&lese_quelle; lese_puffer).
 
     gelesen_kopf | [4]N8.
-    e_l1 | IoFehler = leser/LeseGenau(gelesen_kopf).
+    e_l1 | EaFehler = leser/LeseGenau(gelesen_kopf).
     weiche e_l1 { /KeinFehler => {} sonst => { unerreichbar. } }
     annahme(gelesen_kopf[0] == 1 ∧ gelesen_kopf[1] == 2 ∧ gelesen_kopf[2] == 3 ∧ gelesen_kopf[3] == 4).
 

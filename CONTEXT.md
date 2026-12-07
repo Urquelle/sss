@@ -78,6 +78,10 @@ _Avoid_: Strukturliteral, struct literal, `{ .x = ... }`
 Letzter Parameter `werte | ..T`, im Rumpf ein `[]T`. `..folge` im Aufruf reicht eine Folge weiter. Bei `..*dyn Vertrag` werden Werte als Kopie verpackt (`&x` übergibt das Original). Die Elemente liegen im Rahmen des Aufrufers. Routinentypen kennen `..T` nicht; dort wird eine Folge übergeben.
 _Avoid_: varargs, Ellipse
 
+**Formattext & `Formatierbar`**:
+Ein `Text` direkt vor `..*dyn Formatierbar` ist ein Formattext: Er muss ein Literal sein (oder samt `..werte` weitergereicht werden) und wird zur Erstellungszeit geprüft. Eigene Typen erfüllen `Formatierbar`; Ausgabeziele sind `SchreiberQuelle`n, Fehler heißen `EaFehler`.
+_Avoid_: Format-String, IoFehler
+
 ## Sprachkonstrukte
 
 **wenn** / **sonst**:

@@ -435,6 +435,33 @@ bis_bs_vollständiger_pfad(const char* dateiname, char* ziel, g64 ziel_größe)
 }
 
 w32
+bis_bs_programm_verzeichnis(char* ziel, g64 ziel_größe)
+{
+    if (ziel == NULL || ziel_größe <= 1)
+    {
+        return false;
+    }
+
+    WCHAR pfad_weit[4096];
+    DWORD n = GetModuleFileNameW(NULL, pfad_weit, 4096);
+    if (n == 0 || n >= 4096)
+    {
+        return false;
+    }
+    while (n > 0 && pfad_weit[n - 1] != L'\\' && pfad_weit[n - 1] != L'/')
+    {
+        --n;
+    }
+    if (n == 0)
+    {
+        return false;
+    }
+    pfad_weit[n - 1] = L'\0';
+
+    return WideCharToMultiByte(CP_UTF8, 0, pfad_weit, -1, ziel, (int)ziel_größe, NULL, NULL) > 0;
+}
+
+w32
 bis_bs_arbeitsverzeichnis(char* ziel, g64 ziel_größe)
 {
     if (ziel == NULL || ziel_größe <= 1)

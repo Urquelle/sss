@@ -670,6 +670,35 @@ spf_syn_dateiende(SPF_syntax_t* syntax)
     return erg;
 }
 
+// Mitgelieferte Bibliothek (z. B. »std/ea.sss«): neben dem Programm bzw. in ../d
+static w32
+spf_syn_aus_bibliothek_einlesen(SPF_schöpfer_t* schöpfer, BIS_text_t dateiname, BIS_datei_t* datei, BIS_text_t* pfad)
+{
+    char verzeichnis[4096];
+    if (bis_bs_pfad_ist_absolut(dateiname) || !bis_bs_programm_verzeichnis(verzeichnis, (g64)sizeof(verzeichnis)))
+    {
+        return false;
+    }
+
+    const char* orte[] = { "", "/../d" };
+    for (g32 i = 0; i < 2; ++i)
+    {
+        char voll[8192];
+        int n = snprintf(voll, sizeof(voll), "%s%s/%.*s", verzeichnis, orte[i], (int)dateiname.größe, dateiname.daten);
+        if (n <= 0 || n >= (int)sizeof(voll))
+        {
+            continue;
+        }
+        BIS_text_t kandidat = spf_modul_pfad_normalisieren(schöpfer->pspeicher, bis_text(voll));
+        if (spf_schöpfer_datei_einlesen(schöpfer, schöpfer->pspeicher, kandidat, datei))
+        {
+            *pfad = kandidat;
+            return true;
+        }
+    }
+    return false;
+}
+
 SYN_asb_t*
 spf_syn_starten(SPF_syntax_t* syntax, g32 index)
 {
@@ -727,6 +756,11 @@ spf_syn_starten(SPF_syntax_t* syntax, g32 index)
                 {
                     geladener_pfad = spf_modul_pfad_normalisieren(schöpfer->pspeicher, dateiname);
                 }
+            }
+
+            if (!gelesen)
+            {
+                gelesen = spf_syn_aus_bibliothek_einlesen(schöpfer, dateiname, &datei, &geladener_pfad);
             }
 
             if (!gelesen)
@@ -1075,6 +1109,19 @@ spf_syn_anweisung_einlesen_kern(BIS_speicher_t* speicher, SPF_syntax_t* syntax)
             spf_syn_weiter(syntax, 2);
             SYN_knoten_t* knoten = spf_syn_ausdruck_einlesen(speicher, syntax);
             anweisung = syn_anweisung_ausgabe(speicher, knoten->spanne, knoten);
+        }
+
+        else if (spf_syn_ist(syntax, SPF_GLIED_BEZEICHNER, 1)
+        &&       (bis_text_ist_gleich(nächstes_glied->text, bis_text("roh_ausgabe"))
+        ||        bis_text_ist_gleich(nächstes_glied->text, bis_text("dezimal_bytes"))))
+        {
+            g32 art = bis_text_ist_gleich(nächstes_glied->text, bis_text("roh_ausgabe"))
+                ? SYN_AUSGABE_ROH : SYN_AUSGABE_DEZIMAL_BYTES;
+            spf_syn_weiter(syntax, 2);
+            SYN_knoten_t* knoten = spf_syn_ausdruck_einlesen(speicher, syntax);
+            spf_syn_passt(syntax, SPF_GLIED_PUNKT);
+            anweisung = syn_anweisung_ausgabe(speicher, knoten->spanne, knoten);
+            anweisung->anweisung->ausgabe.art = art;
         }
 
         else if (spf_syn_ist(syntax, SPF_GLIED_BEZEICHNER, 1)

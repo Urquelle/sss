@@ -193,6 +193,79 @@ sss_rt_ausgabe_dezimal(double wert)
 }
 
 void
+sss_rt_roh_ausgabe(const uint8_t* sicht)
+{
+    const uint8_t* daten = NULL;
+    uint64_t länge = 0;
+    if (sicht != NULL)
+    {
+        memcpy(&daten, sicht, 8);
+        memcpy(&länge, sicht + 8, 8);
+    }
+    if (länge > 0 && daten != NULL)
+    {
+        fwrite(daten, 1, (size_t)länge, stdout);
+    }
+}
+
+// Aufbau wie `Dezimalpuffer` in std/ea.sss: wert, stellen, einfach, länge, bytes[512].
+// stellen < 0: kürzeste Darstellung, die denselben Wert ergibt (ohne Exponent).
+void
+sss_rt_dezimal_bytes(uint8_t* p)
+{
+    double w;
+    long long stellen, einfach, n;
+    char b[512];
+    memcpy(&w, p, 8);
+    memcpy(&stellen, p + 8, 8);
+    memcpy(&einfach, p + 16, 8);
+
+    if (w != w) snprintf(b, sizeof(b), "NaN");
+    else if (w - w != 0) snprintf(b, sizeof(b), "%s", w > 0 ? "inf" : "-inf");
+    else if (stellen >= 0) snprintf(b, sizeof(b), "%.*f", (int)(stellen > 100 ? 100 : stellen), w);
+    else
+    {
+        char e[40], z[24];
+        for (int genau = 0; genau < 17; ++genau)
+        {
+            snprintf(e, sizeof(e), "%.*e", genau, w);
+            double d = strtod(e, NULL);
+            if (einfach ? (float)d == (float)w : d == w) break;
+        }
+        const char* q = e;
+        int vorzeichen = (*q == '-');
+        if (vorzeichen) ++q;
+        int k = 0;
+        for (; *q != 'e'; ++q) if (*q != '.') z[k++] = *q;
+        int x = atoi(q + 1);
+        while (k > 1 && z[k - 1] == '0') --k;
+        int m = 0;
+        if (vorzeichen) b[m++] = '-';
+        if (x < 0)
+        {
+            b[m++] = '0';
+            b[m++] = '.';
+            for (int i = 0; i < -x - 1; ++i) b[m++] = '0';
+            for (int i = 0; i < k; ++i) b[m++] = z[i];
+        }
+        else
+        {
+            for (int i = 0; i <= x; ++i) b[m++] = i < k ? z[i] : '0';
+            if (k > x + 1)
+            {
+                b[m++] = '.';
+                for (int i = x + 1; i < k; ++i) b[m++] = z[i];
+            }
+        }
+        b[m] = '\0';
+    }
+
+    n = (long long)strlen(b);
+    memcpy(p + 24, &n, 8);
+    memcpy(p + 32, b, (size_t)n);
+}
+
+void
 sss_rt_ausgabe_bool(int64_t wert)
 {
     fputs(wert != 0 ? "wahr\n" : "unwahr\n", stdout);

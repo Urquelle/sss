@@ -130,6 +130,8 @@ w32 bis_bs_pfad_auflösen(
     g64* länge_erg);
 w32 bis_bs_vollständiger_pfad(const char* dateiname, char* ziel, g64 ziel_größe);
 w32 bis_bs_arbeitsverzeichnis(char* ziel, g64 ziel_größe);
+// Verzeichnis der laufenden ausführbaren Datei (UTF-8, ohne abschließenden Trenner)
+w32 bis_bs_programm_verzeichnis(char* ziel, g64 ziel_größe);
 
 // Binär-Modus für stdin/stdout (für JSON-RPC/LSP ohne CRLF-Umwandlung unter Windows)
 void bis_bs_konsole_binär_modus(void);

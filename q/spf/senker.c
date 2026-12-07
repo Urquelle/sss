@@ -2688,9 +2688,10 @@ senker_anweisung_senken(SPF_senker_t* s, SYN_knoten_t* knoten)
             {
                 SPF_ir_anweisung_t a = {
                     .op = SPF_IR_OP_AUSGABE,
-                    .typ = senker_wert_typ(s, wert),
+                    .typ = anw->ausgabe.art == SYN_AUSGABE_WERT ? senker_wert_typ(s, wert) : SPF_IR_TYP_ZEIGER,
                     .op1 = wert,
                     .op2 = SPF_IR_WERT_UNGÜLTIG,
+                    .ganz_wert = anw->ausgabe.art,
                 };
                 senker_emit(s, a, false);
             }

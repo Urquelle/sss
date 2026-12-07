@@ -160,6 +160,63 @@ vm_ausgabe_schreiben(BIS_speicher_t* speicher, SPF_backend_optionen_t* opt, cons
     }
 }
 
+// Aufbau wie `Dezimalpuffer` in std/ea.sss: wert, stellen, einfach, länge, bytes[512].
+// stellen < 0: kürzeste Darstellung, die denselben Wert ergibt (ohne Exponent).
+static void
+vm_dezimal_bytes(n8* p)
+{
+    double w;
+    long long stellen, einfach, n;
+    char b[512];
+    memcpy(&w, p, 8);
+    memcpy(&stellen, p + 8, 8);
+    memcpy(&einfach, p + 16, 8);
+
+    if (w != w) snprintf(b, sizeof(b), "NaN");
+    else if (w - w != 0) snprintf(b, sizeof(b), "%s", w > 0 ? "inf" : "-inf");
+    else if (stellen >= 0) snprintf(b, sizeof(b), "%.*f", (int)(stellen > 100 ? 100 : stellen), w);
+    else
+    {
+        char e[40], z[24];
+        for (int genau = 0; genau < 17; ++genau)
+        {
+            snprintf(e, sizeof(e), "%.*e", genau, w);
+            double d = strtod(e, NULL);
+            if (einfach ? (float)d == (float)w : d == w) break;
+        }
+        const char* q = e;
+        int vorzeichen = (*q == '-');
+        if (vorzeichen) ++q;
+        int k = 0;
+        for (; *q != 'e'; ++q) if (*q != '.') z[k++] = *q;
+        int x = atoi(q + 1);
+        while (k > 1 && z[k - 1] == '0') --k;
+        int m = 0;
+        if (vorzeichen) b[m++] = '-';
+        if (x < 0)
+        {
+            b[m++] = '0';
+            b[m++] = '.';
+            for (int i = 0; i < -x - 1; ++i) b[m++] = '0';
+            for (int i = 0; i < k; ++i) b[m++] = z[i];
+        }
+        else
+        {
+            for (int i = 0; i <= x; ++i) b[m++] = i < k ? z[i] : '0';
+            if (k > x + 1)
+            {
+                b[m++] = '.';
+                for (int i = x + 1; i < k; ++i) b[m++] = z[i];
+            }
+        }
+        b[m] = '\0';
+    }
+
+    n = (long long)strlen(b);
+    memcpy(p + 24, &n, 8);
+    memcpy(p + 32, b, (size_t)n);
+}
+
 static w32
 vm_speicher_lesen(const n8* mem, n64 mem_größe, n64 adr, SPF_ir_typ_e typ, SPF_vm_wert_t* erg)
 {
@@ -1108,6 +1165,41 @@ vm_routine_ausführen_intern(
 
             case SPF_IR_OP_AUSGABE:
             {
+                if (bef->imm_ganz == SYN_AUSGABE_ROH)
+                {
+                    n64 sicht = regs[bef->a].n;
+                    n64 daten = 0, länge = 0;
+                    if (sicht != 0 && sicht + 16 <= mem_größe)
+                    {
+                        memcpy(&daten, mem + sicht, 8);
+                        memcpy(&länge, mem + sicht + 8, 8);
+                    }
+                    if (länge > 0 && (daten == 0 || daten >= mem_größe || länge > mem_größe - daten))
+                    {
+                        erg.erfolgreich = false;
+                        erg.schritte_ausgeführt = *schritte_zgr;
+                        erg.fehler_text = bis_text("VM: Ungültiger Speicherzugriff bei der Ausgabe");
+                        return erg;
+                    }
+                    if (länge > 0)
+                    {
+                        vm_ausgabe_schreiben(speicher, opt, (const char*)(mem + daten), (size_t)länge);
+                    }
+                    break;
+                }
+                if (bef->imm_ganz == SYN_AUSGABE_DEZIMAL_BYTES)
+                {
+                    n64 adr = regs[bef->a].n;
+                    if (adr == 0 || adr + 32 + 512 > mem_größe)
+                    {
+                        erg.erfolgreich = false;
+                        erg.schritte_ausgeführt = *schritte_zgr;
+                        erg.fehler_text = bis_text("VM: Ungültiger Speicherzugriff bei der Zahlenwandlung");
+                        return erg;
+                    }
+                    vm_dezimal_bytes(mem + adr);
+                    break;
+                }
                 char puffer[128];
                 if (bef->typ == SPF_IR_TYP_TEXT)
                 {

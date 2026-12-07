@@ -1,0 +1,54 @@
+## Beispielprogramm: Textformatierung mit Ausgabe/AusgabeZeile und eigenen Typen
+## Aufruf: e/sss d/beispiel_formatierung.sss
+
+#lade "std/ea.sss"
+
+Punkt || schablone
+{
+    x | G32.
+    y | G32.
+}
+
+impl Formatierbar für Punkt
+{
+    Formatiere || (*konst ego; ziel | *dyn SchreiberQuelle; angabe | Formatangabe) -> EaFehler
+    {
+        ergo ziel/Schreibe(»({}; {})«; ego/x; ego/y).
+    }
+}
+
+## Eigene Hüllen werden genauso geprüft wie AusgabeZeile
+Protokolliere || (format | Text; werte | ..*dyn Formatierbar)
+{
+    Ausgabe(»[Protokoll] «).
+    AusgabeZeile(format; ..werte).
+}
+
+Ausführen || (parameter | []Text)
+{
+    AusgabeZeile(»Hallo {}!«; »Welt«).
+    AusgabeZeile(»{} + {} = {}«; 2; 3; 2 + 3).
+    AusgabeZeile(»{1} vor {0}, dann {{Klammern}}«; »B«; »A«).
+    AusgabeZeile(»|{:6}|{:<6}|{:^6}|{:06}|«; 42; 42; 42; -42).
+    AusgabeZeile(»|{:6}|{:>6}|{:*^7}|{:·<6}|{:.2}|«; »ab«; »ab«; »ab«; »ä«; »Äpfel«).
+    AusgabeZeile(»{:+} {:x} {:X} {:o} {:b} {:x}«; 7; 255; 255; 8; 5; -1).
+
+    d | D64 = 2,5.
+    AusgabeZeile(»{} {:.3} |{:8.2}| {} {}«; d; d; -1,25; 0,1; wahr).
+
+    p | Punkt = { /x = 1; /y = -2 }.
+    AusgabeZeile(»Punkt {} und |{:>10}|«; p; p).
+
+    punktiert | Lokalisierung = { /dezimalzeichen = »,«; /tausendertrennzeichen = ».« }.
+    schiebe_umgebung/lokalisierung = punktiert
+    {
+        AusgabeZeile(»{} {:.2}«; 1234567; 1234567,5).
+    }
+
+    puffer | [32]N8.
+    ziel | PufferSchreiber = PufferSchreiber/Neu(puffer).
+    fehler | EaFehler = ziel/Schreibe(»{:03}«; 7).
+    AusgabeZeile(»im Puffer: {} Bytes«; ziel/länge).
+
+    Protokolliere(»Wert {}«; 99).
+}

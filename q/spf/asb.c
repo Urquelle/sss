@@ -1936,6 +1936,7 @@ syn_knoten_klonen(BIS_speicher_t* speicher, SYN_knoten_t* knoten)
                     break;
                 case AST_KNOTEN_ANWEISUNG_AUSGABE:
                     z->ausgabe.ausdruck = syn_knoten_klonen(speicher, q->ausgabe.ausdruck);
+                    z->ausgabe.art = q->ausgabe.art;
                     break;
                 case AST_KNOTEN_ANWEISUNG_WERT:
                     z->wert.ausdruck = syn_knoten_klonen(speicher, q->wert.ausdruck);

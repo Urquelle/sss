@@ -52,6 +52,7 @@ struct SEM_symbol_t
     g64 konst_ganz_wert;
     w32 ist_parameter;
     w32 ist_umgebung;
+    g32 format_rolle; // 1 = Formattext-Parameter, 2 = zugehörige Werte (`..*dyn Formatierbar`)
     w32 ist_mit_alias;              // durch »mit« sichtbar gemacht, wird nicht weitergereicht
     struct SYN_knoten_t* mit_basis; // != NULL: Bezeichner steht für `mit_basis/name`
 };

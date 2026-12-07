@@ -6,7 +6,15 @@ Das Format orientiert sich an [Keep a Changelog](https://keepachangelog.com/de/1
 
 ## [Unreleased]
 
+### Geändert
+- **`IoFehler` heißt jetzt `EaFehler`** (`d/std/ea.sss`).
+
 ### Hinzugefügt
+- **Textformatierung (`sss-0z5`):** `Ausgabe`, `AusgabeZeile` sowie `Schreibe`/`SchreibeZeile` auf jeder `SchreiberQuelle`; Platzhalter nach Rust/Python, eigene Typen über `Formatierbar`, `umgebung/ausgabe` und `umgebung/lokalisierung`. Anzahl und Angaben werden zur Erstellungszeit geprüft.
+- `#lade` findet die mitgelieferte Bibliothek auch beim `sss`-Programm.
+- `#umgebung`-Felder vom Typ `*dyn Vertrag` akzeptieren einen Standardwert wie `&globale_variable`.
+- Interne Anweisungen der Bibliothek: `#roh_ausgabe`, `#dezimal_bytes`.
+- Beispiel `d/beispiel_formatierung.sss`, neue Prüfgruppe (221/221 unter Standard & ASan/UBSan).
 - **Variable Argumentzahl (`sss-pae`):** `werte | ..T` als letzter Parameter ist im Rumpf ein `[]T`; Aufrufer geben beliebig viele Argumente an oder reichen eine Folge mit `..folge` weiter. Bei `..*dyn Vertrag` werden Werte kopiert und automatisch verpackt, Zeiger direkt übernommen. Gilt für Routinen, Methoden, `*dyn`-Aufrufe und generische Routinen, auf der VM und im x64-Backend.
 - Beispiel `d/beispiel_variadisch.sss`, neue Prüfgruppe (220/220 unter Standard & ASan/UBSan).
 

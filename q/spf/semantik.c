@@ -22,6 +22,8 @@
 
 static w32 sem_konstante_ganzzahl_auswerten(SYN_knoten_t* knoten, g64* erg);
 static void sem_routine_signatur_vorbereiten(BIS_speicher_t* speicher, SEM_t* semantik, SEM_symbol_t* symbol, Syn_Deklaration* knoten);
+static w32 sem_ist_format_signatur(BIS_feld_t parameter);
+static void sem_format_prüfen(BIS_speicher_t* speicher, SEM_t* semantik, SYN_knoten_t* bündel);
 
 #include "spf/semantik_generik.c"
 
@@ -193,6 +195,18 @@ sem_routine_signatur_vorbereiten(
         bis_feld_zgr_hinzufügen(speicher, &datentyp->routine.parameter, &p_dt);
         p->datentyp = p_dt;
         p->symbol = p_sym;
+    }
+
+    if (sem_ist_format_signatur(parameter_liste))
+    {
+        for (g32 i = anzahl_parameter - 2; i < anzahl_parameter; ++i)
+        {
+            Syn_Deklaration* p = bis_feld_zgr_element(parameter_liste, i);
+            if (p->symbol != NULL)
+            {
+                p->symbol->format_rolle = i == anzahl_parameter - 2 ? 1 : 2;
+            }
+        }
     }
 
     SEM_datentyp_t* rückgabe = semantik->typen.einheit;
@@ -422,7 +436,7 @@ sem_umgebung_typ_synthetisieren(BIS_speicher_t* speicher, SEM_t* semantik)
             {
                 fdt = sem_typ_konkretisieren(semantik, init->datentyp);
             }
-            else if (Datentyp_Gültig(init->datentyp) &&
+            else if (Datentyp_Gültig(init->datentyp) && !sem_datentyp_ist_dyn_zeiger(fdt) &&
                      !sem_typ_kompatibel_mit_dyn(semantik, fdt, init->datentyp, false))
             {
                 spf_diagnostik_melden_fehler_datentypen_inkompatibel(
@@ -472,6 +486,25 @@ sem_umgebung_typ_synthetisieren(BIS_speicher_t* speicher, SEM_t* semantik)
         us.ist_parameter = true;
         us.ist_umgebung = true;
         semantik->umgebung_symbol = sem_registrieren_symbol(speicher, semantik, semantik->global, us.name, &us);
+    }
+}
+
+// Standardwerte für `*dyn Vertrag`-Felder: erst prüfbar, wenn alle impls bekannt sind
+static void
+sem_umgebung_dyn_standardwerte_prüfen(BIS_speicher_t* speicher, SEM_t* semantik)
+{
+    for (g32 i = 0; i < bis_feld_anzahl(semantik->umgebung_erweiterungen); ++i)
+    {
+        SYN_knoten_t* dekl = bis_feld_zgr_element(semantik->umgebung_erweiterungen, i);
+        if (dekl == NULL || dekl->deklaration == NULL) continue;
+        SYN_knoten_t* init = dekl->deklaration->initialisierung;
+        if (Ausdruck_Gültig(init) && Datentyp_Gültig(init->datentyp) &&
+            sem_datentyp_ist_dyn_zeiger(dekl->datentyp) &&
+            !sem_typ_kompatibel_mit_dyn(semantik, dekl->datentyp, init->datentyp, false))
+        {
+            spf_diagnostik_melden_fehler_datentypen_inkompatibel(
+                speicher, semantik->diagnostik, init->spanne, dekl->datentyp, init->datentyp);
+        }
     }
 }
 
@@ -562,6 +595,7 @@ sem_starten(SPF_schöpfer_t* schöpfer, SEM_t* semantik, w32 mit_hauptmethode)
     // Pass 2b: Routine-Signaturen & impl-Signaturen vor Ruempfen aufloesen
     sem_routine_signaturen_analysieren(schöpfer->pspeicher, semantik);
     sem_alle_impls_vorbereiten(schöpfer->pspeicher, semantik);
+    sem_umgebung_dyn_standardwerte_prüfen(schöpfer->pspeicher, semantik);
     // Pass 2b+: Methodennamen eingebetteter Schablonen prüfen
     sem_einbettung_alle_methoden_prüfen(schöpfer->pspeicher, semantik);
     // Pass 3: Symbole, Ruempfe & impl-Methoden analysieren
@@ -3276,6 +3310,8 @@ sem_argumente_vorbereiten(
         SYN_knoten_t* letztes = bis_feld_zgr_element(*argumente, fest);
         if (letztes->art == AST_KNOTEN_AUSDRUCK_VARIADISCH && letztes->ausdruck->variadisch.ist_gepackt)
         {
+            letztes->ausdruck->variadisch.format = fest > 0 && sem_ist_format_signatur(syn_params)
+                ? bis_feld_zgr_element(*argumente, fest - 1) : NULL;
             return;
         }
     }
@@ -3317,6 +3353,8 @@ sem_argumente_vorbereiten(
         bündel = syn_ausdruck_variadisch(speicher, spanne, elemente, false);
     }
     bündel->ausdruck->variadisch.ist_gepackt = true;
+    bündel->ausdruck->variadisch.format = fest > 0 && sem_ist_format_signatur(syn_params)
+        ? bis_feld_zgr_element(neu, fest - 1) : NULL;
     bis_feld_zgr_hinzufügen(speicher, &neu, bündel);
     *argumente = neu;
 }
@@ -3397,6 +3435,11 @@ sem_variadisch_analysieren(
                 speicher, semantik->diagnostik, element->spanne, ziel, element->datentyp);
         }
     }
+
+    if (ausdruck->variadisch.format != NULL)
+    {
+        sem_format_prüfen(speicher, semantik, knoten);
+    }
 }
 
 static SEM_datentyp_t*
@@ -3438,6 +3481,7 @@ sem_binär_ergebnis_typ(SEM_t* semantik, SEM_datentyp_t* links, SEM_datentyp_t* 
 
 #include "spf/semantik_einbettung.c"
 #include "spf/semantik_mit.c"
+#include "spf/semantik_format.c"
 
 static void
 sem_einbettung_prüfen_vorab(BIS_speicher_t* speicher, SEM_t* semantik, SEM_datentyp_t* datentyp, SPF_spanne_t spanne)
@@ -6051,7 +6095,23 @@ sem_anweisung_analysieren_kern(
 
         case AST_KNOTEN_ANWEISUNG_AUSGABE:
         {
-            sem_ausdruck_analysieren(speicher, semantik, anweisung->ausgabe.ausdruck, NULL);
+            SYN_knoten_t* wert = anweisung->ausgabe.ausdruck;
+            sem_ausdruck_analysieren(speicher, semantik, wert, NULL);
+            SEM_datentyp_t* dt = wert->datentyp;
+            if (anweisung->ausgabe.art == SYN_AUSGABE_WERT || !Datentyp_Gültig(dt))
+            {
+                break;
+            }
+            w32 passt = anweisung->ausgabe.art == SYN_AUSGABE_ROH
+                ? (dt->art == SPF_DATENTYP_ART_FELD && dt->feld.anzahl == -1 &&
+                   dt->feld.basis != NULL && dt->feld.basis->größe == 1)
+                : (dt->art == SPF_DATENTYP_ART_SCHABLONE && dt->größe >= 32 + 512);
+            if (!passt)
+            {
+                spf_diagnostik_melden_fehler_variadisch(
+                    speicher, semantik->diagnostik, wert->spanne,
+                    bis_text("#roh_ausgabe erwartet []N8, #dezimal_bytes den Dezimalpuffer aus std/ea.sss."));
+            }
         } break;
 
         case AST_KNOTEN_ANWEISUNG_SPRUNG:
