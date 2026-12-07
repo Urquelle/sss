@@ -170,6 +170,7 @@ ir_vm_prüfer_alle_prüfungen_ausführen(SPF_schöpfer_t* schöpfer, IR_VM_Prüf
     ir_vm_prüfer_ausführen(schöpfer, prüfer, bis_text("E2E mit-Einbettung: Zugriff, Methoden, Zeigerumwandlung & Initialisierung"), ir_vm_prüfer_einbettung_prüfen, ausgabe);
     ir_vm_prüfer_ausführen(schöpfer, prüfer, bis_text("E2E mit-Einbettung: Dopplungen, konst, Werte & Verträge"), ir_vm_prüfer_einbettung_fehlerfälle_prüfen, ausgabe);
     ir_vm_prüfer_ausführen(schöpfer, prüfer, bis_text("E2E Text: /länge, /daten & leerer Standardtext"), ir_vm_prüfer_text_bytes_prüfen, ausgabe);
+    ir_vm_prüfer_ausführen(schöpfer, prüfer, bis_text("E2E Variable Argumentzahl: ..T, ..folge & *dyn Verpackung"), ir_vm_prüfer_variadisch_prüfen, ausgabe);
 }
 
 Prüfung_Ergebnis
@@ -1435,3 +1436,77 @@ ir_vm_prüfer_text_bytes_prüfen(SPF_schöpfer_t* schöpfer, IR_VM_Prüfer* prü
 
     return prüfung_ergebnis_erfolg();
 }
+
+Prüfung_Ergebnis
+ir_vm_prüfer_variadisch_prüfen(SPF_schöpfer_t* schöpfer, IR_VM_Prüfer* prüfer)
+{
+    (void)prüfer;
+    QS_e2e_ergebnis_t e = qs_e2e_ausführen(schöpfer, "variadisch.sss",
+        "Summe || (werte | ..G32) -> G32 {\n"
+        "    erg | G32 = 0.\n"
+        "    i | N64 = 0.\n"
+        "    solange i < werte/länge { erg = erg + werte[i]. i = i + 1. }\n"
+        "    ergo erg.\n"
+        "}\n"
+        "Mit || (a | G32; b | G32 = 100; r | ..G32) -> G32 { ergo a + b + Summe(..r). }\n"
+        "Anzahl || [T](werte | ..T) -> N64 { ergo werte/länge. }\n"
+        "Wert || vertrag { Hole || (*ego) -> G32. }\n"
+        "impl Wert für G32 { Hole || (*ego) -> G32 { ergo *ego. } }\n"
+        "S || schablone { a | G32. b | G32. }\n"
+        "impl Wert für S { Hole || (*ego) -> G32 { ergo ego/a * ego/b. } }\n"
+        "Gesamt || (teile | ..*dyn Wert) -> G32 {\n"
+        "    erg | G32 = 0.\n"
+        "    i | N64 = 0.\n"
+        "    solange i < teile/länge { erg = erg + teile[i]/Hole(). i = i + 1. }\n"
+        "    ergo erg.\n"
+        "}\n"
+        "Weiter || (teile | ..*dyn Wert) -> G32 { ergo Gesamt(..teile). }\n"
+        "Sammler || vertrag { Nimm || (*ego; werte | ..G32) -> G32. }\n"
+        "impl Sammler für S { Nimm || (*ego; werte | ..G32) -> G32 { ergo ego/a + Summe(..werte). } }\n"
+        "ÜberSchranke || [T | Sammler](s | *T) -> G32 { ergo s/Nimm(1; 2). }\n"
+        "Ausführen || () -> G32 {\n"
+        "    annahme(Summe() == 0 ∧ Summe(1; 2; 3) == 6).\n"
+        "    annahme(Summe(Summe(1; 2); Summe(3; 4)) == 10).\n"
+        "    annahme(Mit(1) == 101 ∧ Mit(1; 2) == 3 ∧ Mit(1; 2; 3; 4) == 10).\n"
+        "    annahme(Anzahl(1; 2; 3) == 3).\n"
+        "    feld | [2]G32.\n"
+        "    feld[0] = 20.\n"
+        "    feld[1] = 30.\n"
+        "    annahme(Summe(..feld) == 50 ∧ Anzahl(..feld) == 2).\n"
+        "    s | S = { /a = 3; /b = 4 }.\n"
+        "    n | G32 = 5.\n"
+        "    annahme(Gesamt() == 0).\n"
+        "    annahme(Gesamt(n; s; &s; 1) == 30).\n"
+        "    annahme(Weiter(n; s) == 17).\n"
+        "    d | *dyn Sammler = &s.\n"
+        "    annahme(d/Nimm(10; 20) == 33 ∧ d/Nimm() == 3).\n"
+        "    annahme(s/Nimm(4) == 7 ∧ Sammler/Nimm(&s; 4; 5) == 12 ∧ ÜberSchranke(&s) == 6).\n"
+        "    summe | G32 = 0.\n"
+        "    für i | 0..3 { summe = summe + Gesamt(i; i). }\n"
+        "    ergo summe.\n"
+        "}\n",
+        0);
+    TEST_ANNAHME_GL_G32(1, e.kompilierung_ok, "Variadisch: Kompilierung fehlgeschlagen");
+    TEST_ANNAHME_GL_G32(1, e.vm_ergebnis.erfolgreich, "Variadisch: Ausführung fehlgeschlagen");
+    TEST_ANNAHME_GL_G32(12, (g32)e.vm_ergebnis.rückgabe_ganz, "Variadisch: Summe in der Schleife muss 12 sein");
+
+    const char* fehlerfälle[] = {
+        "F || (r | ..G32; a | G32) {} Ausführen || () {}\n",
+        "F || (r | ..G32 = 1) {} Ausführen || () {}\n",
+        "F || (a, b | ..G32) {} Ausführen || () {}\n",
+        "F || (r | ..G32) {} Ausführen || () { F(1; »x«). }\n",
+        "F || (a | G32; r | ..G32) {} Ausführen || () { F(). }\n",
+        "F || (a | G32) {} Ausführen || () { f | [1]G32. F(..f). }\n",
+        "F || (r | ..G32) {} Ausführen || () { f | [1]G32. F(1; ..f). }\n",
+        "V || vertrag { H || (*ego). } F || (r | ..*dyn V) {} Ausführen || () { F(1). }\n",
+        "V || vertrag { H || (*ego; r | ..G32). } impl V für G32 { H || (*ego; r | []G32) {} } Ausführen || () {}\n",
+    };
+    for (g32 i = 0; i < (g32)(sizeof(fehlerfälle) / sizeof(fehlerfälle[0])); ++i)
+    {
+        QS_e2e_ergebnis_t f = qs_e2e_ausführen(schöpfer, "variadisch_fehler.sss", fehlerfälle[i], 0);
+        TEST_ANNAHME_GL_G32(0, f.kompilierung_ok, fehlerfälle[i]);
+    }
+
+    return prüfung_ergebnis_erfolg();
+}
+

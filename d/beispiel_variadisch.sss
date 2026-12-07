@@ -1,0 +1,118 @@
+## Beispielprogramm: variable Argumentzahl mit 'werte | ..T' und Weiterreichen mit '..folge'
+## Aufruf: e/sss d/beispiel_variadisch.sss
+
+Summe || (werte | ..G32) -> G32
+{
+    erg | G32 = 0.
+    i | N64 = 0.
+    solange i < werte/länge
+    {
+        erg = erg + werte[i].
+        i = i + 1.
+    }
+    ergo erg.
+}
+
+Gewichtet || (faktor | G32; werte | ..G32) -> G32
+{
+    ergo faktor * Summe(..werte).
+}
+
+Anzahl || [T](werte | ..T) -> N64
+{
+    ergo werte/länge.
+}
+
+Zeigbar || vertrag
+{
+    Zeige || (*ego).
+}
+
+Punkt || schablone
+{
+    x | G32.
+    y | G32.
+}
+
+impl Zeigbar für G32
+{
+    Zeige || (*ego)
+    {
+        #ausgabe *ego
+    }
+}
+
+impl Zeigbar für Text
+{
+    Zeige || (*ego)
+    {
+        #ausgabe *ego
+    }
+}
+
+impl Zeigbar für Punkt
+{
+    Zeige || (*ego)
+    {
+        #ausgabe ego/x
+        #ausgabe ego/y
+    }
+}
+
+ZeigeAlle || (teile | ..*dyn Zeigbar)
+{
+    i | N64 = 0.
+    solange i < teile/länge
+    {
+        teile[i]/Zeige().
+        i = i + 1.
+    }
+}
+
+Weiter || (teile | ..*dyn Zeigbar)
+{
+    ZeigeAlle(..teile).
+}
+
+Zähler || schablone
+{
+    basis | G32.
+}
+
+impl Zähler
+{
+    Plus || (*ego; werte | ..G32) -> G32
+    {
+        ergo ego/basis + Summe(..werte).
+    }
+
+    Neu || (werte | ..G32) -> Ego
+    {
+        ergo { /basis = Summe(..werte) }.
+    }
+}
+
+Ausführen || (parameter | []Text)
+{
+    #ausgabe Summe()                         ## 0
+    #ausgabe Summe(1; 2; 3)                  ## 6
+    #ausgabe Gewichtet(2)                    ## 0
+    #ausgabe Gewichtet(2; Summe(1; 2); 4)    ## 14
+
+    feld | [3]G32.
+    feld[0] = 10.
+    feld[1] = 20.
+    feld[2] = 30.
+    #ausgabe Summe(..feld)                   ## 60
+
+    #ausgabe Anzahl(1; 2; 3; 4)              ## 4
+    #ausgabe Anzahl(»a«; »b«)                ## 2
+
+    z |= Zähler/Neu(1; 2).
+    #ausgabe z/Plus(10; 20)                  ## 33
+
+    p | Punkt = { /x = 7; /y = 8 }.
+    n | G32 = 5.
+    ZeigeAlle(n; »Text«; p; 42; &p).         ## 5 Text 7 8 42 7 8
+    Weiter(1; »zwei«).                       ## 1 zwei
+}

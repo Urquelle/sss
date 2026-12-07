@@ -153,6 +153,9 @@ comptime_knoten_sammeln(BIS_speicher_t* speicher, SYN_knoten_t* knoten, SPF_comp
                 case AST_KNOTEN_AUSDRUCK_VARIANTE_KONSTRUKT:
                     comptime_knoten_sammeln(speicher, e->variante_konstrukt.kompositum, liste);
                     break;
+                case AST_KNOTEN_AUSDRUCK_VARIADISCH:
+                    comptime_feld_sammeln(speicher, e->variadisch.elemente, liste);
+                    break;
                 case AST_KNOTEN_AUSDRUCK_ODER_ERGO:
                     comptime_knoten_sammeln(speicher, e->oder_ergo.ausdruck, liste);
                     break;

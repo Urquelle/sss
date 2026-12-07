@@ -1968,7 +1968,18 @@ spf_syn_deklaration_einlesen(BIS_speicher_t* speicher, SPF_syntax_t* syntax, w32
     {
         return syn_deklaration_ungültig(speicher, anfang->spanne);
     }
+    // `..T` (nur ohne Abschluss, also für Parameter): variable Argumentzahl, Typ `[]T`
+    SPF_glied_t* punkte = (!mit_abschluss && spf_syn_ist(syntax, SPF_GLIED_PUNKT_PUNKT, 0))
+        ? spf_syn_weiter(syntax, 1)
+        : NULL;
     SYN_knoten_t* spezifizierung = spf_syn_spezifizierung_einlesen(speicher, syntax);
+    if (punkte != NULL && Spezifizierung_Gültig(spezifizierung))
+    {
+        SPF_spanne_t sp = spf_spanne_bereich(punkte->spanne, spezifizierung->spanne);
+        spezifizierung = syn_spezifizierung_feld(
+            speicher, sp, spezifizierung, syn_ausdruck_ungültig(speicher, sp));
+        spezifizierung->spezifizierung->ist_variadisch = true;
+    }
     if (spf_syn_passt(syntax, SPF_GLIED_ZUWEISUNG))
     {
         SYN_knoten_t* ausdruck = spf_syn_ausdruck_einlesen(speicher, syntax);
@@ -2219,6 +2230,27 @@ spf_syn_pratt_ausdruck_einlesen(BIS_speicher_t* speicher, SPF_syntax_t* syntax, 
     return erg;
 }
 
+// Aufrufargument: Ausdruck oder `..folge` (an einen variadischen Parameter weiterreichen)
+static SYN_knoten_t*
+spf_syn_argument_einlesen(BIS_speicher_t* speicher, SPF_syntax_t* syntax)
+{
+    if (!spf_syn_ist(syntax, SPF_GLIED_PUNKT_PUNKT, 0))
+    {
+        return spf_syn_ausdruck_einlesen(speicher, syntax);
+    }
+
+    SPF_glied_t* punkte = spf_syn_weiter(syntax, 1);
+    SYN_knoten_t* folge = spf_syn_ausdruck_einlesen(speicher, syntax);
+    if (folge->art == AST_KNOTEN_AUSDRUCK_UNGÜLTIG)
+    {
+        return folge;
+    }
+
+    BIS_Feld(SYN_knoten_t) elemente = bis_feld_zgr(speicher, sizeof(SYN_knoten_t));
+    bis_feld_zgr_hinzufügen(speicher, &elemente, folge);
+    return syn_ausdruck_variadisch(speicher, spf_spanne_bereich(punkte->spanne, folge->spanne), elemente, true);
+}
+
 static SYN_knoten_t*
 spf_syn_pratt_ausdruck_einlesen_kern(BIS_speicher_t* speicher, SPF_syntax_t* syntax, g32 min_bindung)
 {
@@ -2292,7 +2324,7 @@ spf_syn_postfix_ausdruck_einlesen(BIS_speicher_t* speicher, SPF_syntax_t* syntax
             BIS_Feld(SYN_knoten_t) argumente = bis_feld_zgr(speicher, sizeof(SYN_knoten_t));
             if (spf_syn_glied(syntax, 0)->art != SPF_GLIED_RKLAMMER_ZU && !spf_syn_dateiende(syntax))
             {
-                SYN_knoten_t* argument = spf_syn_ausdruck_einlesen(speicher, syntax);
+                SYN_knoten_t* argument = spf_syn_argument_einlesen(speicher, syntax);
                 while (argument->art != AST_KNOTEN_AUSDRUCK_UNGÜLTIG && !spf_syn_dateiende(syntax))
                 {
                     bis_feld_zgr_hinzufügen(speicher, &argumente, argument);
@@ -2302,7 +2334,7 @@ spf_syn_postfix_ausdruck_einlesen(BIS_speicher_t* speicher, SPF_syntax_t* syntax
                         break;
                     }
 
-                    argument = spf_syn_ausdruck_einlesen(speicher, syntax);
+                    argument = spf_syn_argument_einlesen(speicher, syntax);
                 }
             }
 
@@ -2499,6 +2531,22 @@ spf_syn_routine_versuchen(BIS_speicher_t* speicher, SPF_syntax_t* syntax, SPF_gl
     &&  spf_syn_glied(syntax, 0)->art == SPF_GLIED_RKLAMMER_ZU)
     {
         SPF_glied_t* klammer_zu = spf_syn_weiter(syntax, 1);
+
+        for (g32 i = 0; i < bis_feld_anzahl(parameter); ++i)
+        {
+            SYN_knoten_t* param = bis_feld_zgr_element(parameter, i);
+            if (!syn_parameter_ist_variadisch(param))
+            {
+                continue;
+            }
+            if (i + 1 < bis_feld_anzahl(parameter) || bis_feld_anzahl(param->deklaration->namen) > 1 ||
+                Ausdruck_Gültig(param->deklaration->initialisierung))
+            {
+                spf_diagnostik_melden_fehler_variadisch(
+                    speicher, &syntax->diagnostik, param->spanne,
+                    bis_text("Ein variadischer Parameter '..T' muss der letzte sein, genau einen Namen haben und darf keinen Standardwert besitzen."));
+            }
+        }
 
         SYN_knoten_t* rückgabe = NULL;
         BIS_Feld(SYN_rückgabe_eintrag_t*) rückgaben = bis_feld_zgr(speicher, sizeof(SYN_rückgabe_eintrag_t));

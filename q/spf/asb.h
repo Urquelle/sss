@@ -84,6 +84,7 @@ typedef struct SYN_ausdruck_kompositum_eigenschaft_t SYN_ausdruck_kompositum_eig
     X(AST_KNOTEN_AUSDRUCK_GENERIK_INSTANZ, 70, "Ausdruck GenerikInstanz") \
     X(AST_KNOTEN_AUSDRUCK_TYP_ALS, 71, "Ausdruck TypAls")                \
     X(AST_KNOTEN_AUSDRUCK_UNDEFINIERT, 73, "Ausdruck Undefiniert")       \
+    X(AST_KNOTEN_AUSDRUCK_VARIADISCH, 74, "Ausdruck Variadisch")         \
                                                                          \
     X(AST_KNOTEN_SPEZIFIZIERUNG_BEZEICHNER, 30, "Spezifizierung Name")   \
     X(AST_KNOTEN_SPEZIFIZIERUNG_FELD, 31, "Spezifizierung Feld")         \
@@ -464,6 +465,14 @@ struct SYN_ausdruck_t
             struct SEM_datentyp_t* dyn_vertrag_typ;
         } aufruf;
 
+        // Variadische Argumente: im Parser nur als `..folge`, in der Semantik gebündelt
+        struct
+        {
+            BIS_Feld(SYN_knoten_t*) elemente;
+            w32 ist_spreizung;  // genau ein Element: eine Folge, die weitergereicht wird
+            w32 ist_gepackt;    // einem variadischen Parameter zugeordnet
+        } variadisch;
+
         struct
         {
             Syn_Ausdruck* ausdruck;
@@ -573,6 +582,7 @@ struct SYN_spezifizierung_t
 {
     g64 größe;
     w32 ist_konst;
+    w32 ist_variadisch; // Parameter `..T` (Typ ist dann `[]T`)
 
     union {
         struct
@@ -851,6 +861,8 @@ SYN_knoten_t* syn_ausdruck_variante(BIS_speicher_t* speicher, SPF_spanne_t spann
 SYN_knoten_t* syn_ausdruck_variante_kurz(BIS_speicher_t* speicher, SPF_spanne_t spanne, BIS_text_t name);
 SYN_knoten_t* syn_ausdruck_variante_konstrukt(BIS_speicher_t* speicher, SPF_spanne_t spanne, SYN_knoten_t* basis, SYN_knoten_t* kompositum);
 SYN_knoten_t* syn_ausdruck_weiche(BIS_speicher_t* speicher, SPF_spanne_t spanne, SYN_knoten_t* ausdruck, BIS_Feld(SYN_muster_t*) muster);
+SYN_knoten_t* syn_ausdruck_variadisch(BIS_speicher_t* speicher, SPF_spanne_t spanne, BIS_Feld(SYN_knoten_t*) elemente, w32 ist_spreizung);
+w32 syn_parameter_ist_variadisch(SYN_knoten_t* parameter);
 SYN_knoten_t* syn_ausdruck_oder_ergo(BIS_speicher_t* speicher, SPF_spanne_t spanne, SYN_knoten_t* ausdruck);
 SYN_knoten_t* syn_ausdruck_vertrag(BIS_speicher_t* speicher, SPF_spanne_t spanne, BIS_Feld(SYN_knoten_t*) super_verträge, BIS_Feld(SYN_knoten_t*) methoden, BIS_Feld(SYN_vertrag_typ_t*) assoziierte_typen, BIS_Feld(SYN_knoten_t*) assoziierte_konstanten);
 SYN_knoten_t* syn_ausdruck_typ_alias(BIS_speicher_t* speicher, SPF_spanne_t spanne, SYN_knoten_t* ziel);

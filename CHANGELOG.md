@@ -6,6 +6,10 @@ Das Format orientiert sich an [Keep a Changelog](https://keepachangelog.com/de/1
 
 ## [Unreleased]
 
+### Hinzugefügt
+- **Variable Argumentzahl (`sss-pae`):** `werte | ..T` als letzter Parameter ist im Rumpf ein `[]T`; Aufrufer geben beliebig viele Argumente an oder reichen eine Folge mit `..folge` weiter. Bei `..*dyn Vertrag` werden Werte kopiert und automatisch verpackt, Zeiger direkt übernommen. Gilt für Routinen, Methoden, `*dyn`-Aufrufe und generische Routinen, auf der VM und im x64-Backend.
+- Beispiel `d/beispiel_variadisch.sss`, neue Prüfgruppe (220/220 unter Standard & ASan/UBSan).
+
 ## [0.6.2] - 2026-12-07
 
 ### Behoben

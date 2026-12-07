@@ -736,6 +736,71 @@ senker_ausdruck_mit_zieltyp_senken(SPF_senker_t* s, SYN_knoten_t* expr, SEM_date
 }
 
 static void
+senker_wert_in_slot_schreiben(SPF_senker_t* s, g32 slot, g32 wert, SEM_datentyp_t* dt);
+
+// Variadische Argumente: Elemente in ein Feld im Rahmen des Aufrufers legen und als `[]T` übergeben
+static g32
+senker_variadisch_senken(SPF_senker_t* s, SYN_knoten_t* knoten)
+{
+    SEM_datentyp_t* folge_dt = knoten->datentyp;
+    BIS_feld_t elemente = knoten->ausdruck->variadisch.elemente;
+    g32 anzahl = bis_feld_anzahl(elemente);
+
+    if (folge_dt == NULL || folge_dt->art != SPF_DATENTYP_ART_FELD)
+    {
+        return SPF_IR_WERT_UNGÜLTIG;
+    }
+    if (knoten->ausdruck->variadisch.ist_spreizung)
+    {
+        return senker_ausdruck_mit_zieltyp_senken(s, bis_feld_zgr_element(elemente, 0), folge_dt);
+    }
+
+    SEM_datentyp_t* element_dt = folge_dt->feld.basis;
+    g64 schritt = senker_datentyp_größe(element_dt);
+    g32 feld_adr = senker_emit_alloka(s, anzahl * schritt);
+
+    for (g32 i = 0; i < anzahl; ++i)
+    {
+        SYN_knoten_t* element = bis_feld_zgr_element(elemente, i);
+        g32 wert;
+        if (sem_datentyp_ist_dyn_zeiger(element_dt) && element->datentyp != NULL &&
+            element->datentyp->art != SPF_DATENTYP_ART_ZEIGER)
+        {
+            // Wert kopieren und die Kopie verpacken
+            g32 kopie = senker_emit_alloka(s, senker_datentyp_größe(element->datentyp));
+            senker_wert_in_slot_schreiben(s, kopie, senker_ausdruck_senken(s, element), element->datentyp);
+            wert = senker_dyn_fat_pointer_bauen(s, kopie, element->datentyp, element_dt->zeiger.basis->dyn.vertrag);
+        }
+        else
+        {
+            wert = senker_ausdruck_mit_zieltyp_senken(s, element, element_dt);
+        }
+
+        SPF_ir_anweisung_t versatz = {
+            .op = SPF_IR_OP_ADRESSE_VERSATZ,
+            .typ = SPF_IR_TYP_ZEIGER,
+            .op1 = feld_adr,
+            .op2 = SPF_IR_WERT_UNGÜLTIG,
+            .ganz_wert = i * schritt,
+        };
+        senker_wert_in_slot_schreiben(s, senker_emit(s, versatz, true), wert, element_dt);
+    }
+
+    g32 sicht_adr = senker_emit_alloka(s, 16);
+    senker_emit_speichern(s, sicht_adr, feld_adr, SPF_IR_TYP_ZEIGER);
+    SPF_ir_anweisung_t off8 = {
+        .op = SPF_IR_OP_ADRESSE_VERSATZ,
+        .typ = SPF_IR_TYP_ZEIGER,
+        .op1 = sicht_adr,
+        .op2 = SPF_IR_WERT_UNGÜLTIG,
+        .ganz_wert = 8,
+    };
+    g32 länge_slot = senker_emit(s, off8, true);
+    senker_emit_speichern(s, länge_slot, senker_konst_ganz(s, SPF_IR_TYP_N64, anzahl), SPF_IR_TYP_N64);
+    return sicht_adr;
+}
+
+static void
 senker_wert_in_slot_schreiben(SPF_senker_t* s, g32 slot, g32 wert, SEM_datentyp_t* dt)
 {
     if (slot == SPF_IR_WERT_UNGÜLTIG || wert == SPF_IR_WERT_UNGÜLTIG)
@@ -2072,6 +2137,11 @@ senker_ausdruck_senken(SPF_senker_t* s, SYN_knoten_t* knoten)
         {
             return senker_weiche_senken(
                 s, knoten->ausdruck->weiche.ausdruck, knoten->ausdruck->weiche.muster, knoten->datentyp, true);
+        }
+
+        case AST_KNOTEN_AUSDRUCK_VARIADISCH:
+        {
+            return senker_variadisch_senken(s, knoten);
         }
 
         case AST_KNOTEN_AUSDRUCK_ODER_ERGO:

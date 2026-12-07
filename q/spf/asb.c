@@ -267,6 +267,23 @@ syn_ausdruck_aufruf(BIS_speicher_t* speicher, SPF_spanne_t spanne, SYN_knoten_t*
 }
 
 SYN_knoten_t*
+syn_ausdruck_variadisch(BIS_speicher_t* speicher, SPF_spanne_t spanne, BIS_Feld(SYN_knoten_t*) elemente, w32 ist_spreizung)
+{
+    SYN_knoten_t* erg  = syn_ausdruck(speicher, AST_KNOTEN_AUSDRUCK_VARIADISCH, spanne);
+    erg->ausdruck->variadisch.elemente = elemente;
+    erg->ausdruck->variadisch.ist_spreizung = ist_spreizung;
+    return erg;
+}
+
+w32
+syn_parameter_ist_variadisch(SYN_knoten_t* parameter)
+{
+    return parameter != NULL && parameter->deklaration != NULL &&
+           Spezifizierung_Gültig(parameter->deklaration->spezifizierung) &&
+           parameter->deklaration->spezifizierung->spezifizierung->ist_variadisch;
+}
+
+SYN_knoten_t*
 syn_ausdruck_ausführen(BIS_speicher_t* speicher, SPF_spanne_t spanne, SYN_knoten_t* ausdruck)
 {
     SYN_knoten_t* erg  = syn_ausdruck(speicher, AST_KNOTEN_AUSDRUCK_AUSFÜHREN, spanne);
@@ -1245,6 +1262,17 @@ syn_ausdruck_ausgeben(BIS_speicher_t* speicher, SYN_knoten_t* knoten, g32 tiefe,
             }
         } break;
 
+        case AST_KNOTEN_AUSDRUCK_VARIADISCH:
+        {
+            syn_einschub_ausgeben(speicher, tiefe, ausgabe);
+            syn_ausgabe(ausgabe, ausdruck->variadisch.ist_spreizung ? "Spreizung\n" : "Variadisch\n");
+            for (g32 i = 0; i < bis_feld_anzahl(ausdruck->variadisch.elemente); ++i)
+            {
+                SYN_knoten_t* element = bis_feld_zgr_element(ausdruck->variadisch.elemente, i);
+                syn_knoten_ausgeben(speicher, element, tiefe+1, ausgabe);
+            }
+        } break;
+
         case AST_KNOTEN_AUSDRUCK_EIGENSCHAFT:
         {
             syn_einschub_ausgeben(speicher, tiefe, ausgabe);
@@ -1741,6 +1769,11 @@ syn_knoten_klonen(BIS_speicher_t* speicher, SYN_knoten_t* knoten)
                     z->weiche.ausdruck = syn_knoten_klonen(speicher, q->weiche.ausdruck);
                     z->weiche.muster = syn_muster_liste_klonen(speicher, q->weiche.muster);
                     break;
+                case AST_KNOTEN_AUSDRUCK_VARIADISCH:
+                    z->variadisch.elemente = syn_feld_knoten_klonen(speicher, q->variadisch.elemente);
+                    z->variadisch.ist_spreizung = q->variadisch.ist_spreizung;
+                    z->variadisch.ist_gepackt = q->variadisch.ist_gepackt;
+                    break;
                 case AST_KNOTEN_AUSDRUCK_ODER_ERGO:
                     z->oder_ergo.ausdruck = syn_knoten_klonen(speicher, q->oder_ergo.ausdruck);
                     break;
@@ -1766,6 +1799,7 @@ syn_knoten_klonen(BIS_speicher_t* speicher, SYN_knoten_t* knoten)
             SYN_spezifizierung_t* q = knoten->spezifizierung;
             SYN_spezifizierung_t* z = k->spezifizierung;
             z->ist_konst = q->ist_konst;
+            z->ist_variadisch = q->ist_variadisch;
             switch (knoten->art)
             {
                 case AST_KNOTEN_SPEZIFIZIERUNG_BEZEICHNER:

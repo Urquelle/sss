@@ -855,7 +855,17 @@ sem_impl_eintrag_vorbereiten(
                 sem_routine_signatur_vorbereiten(speicher, semantik, &vsym, v_sig_klon);
                 semantik->global = ges_global;
 
-                if (!sem_datentypen_kompatibel(erw_dt, gef_m->symbol->datentyp, false))
+                // Aufrufer bündeln Argumente anhand der Syntax: '..T' muss auf beiden Seiten stehen
+                SYN_knoten_t* v_rausdr = vm->deklaration->deklaration->routine.ausdruck;
+                SYN_knoten_t* i_rausdr = gef_m->deklaration->deklaration->routine.ausdruck;
+                g32 v_anz = bis_feld_anzahl(v_rausdr->ausdruck->routine.parameter);
+                g32 i_anz = bis_feld_anzahl(i_rausdr->ausdruck->routine.parameter);
+                w32 v_var = v_anz > 0 && syn_parameter_ist_variadisch(
+                    bis_feld_zgr_element(v_rausdr->ausdruck->routine.parameter, v_anz - 1));
+                w32 i_var = i_anz > 0 && syn_parameter_ist_variadisch(
+                    bis_feld_zgr_element(i_rausdr->ausdruck->routine.parameter, i_anz - 1));
+
+                if (v_var != i_var || !sem_datentypen_kompatibel(erw_dt, gef_m->symbol->datentyp, false))
                 {
                     spf_diagnostik_melden_fehler_vertrag(
                         speicher, semantik->diagnostik, gef_m->deklaration->spanne,

@@ -74,6 +74,10 @@ Kontextfreie generische Typen (`Option[T]`, `Feld[T; N | N64]`), generische Rout
 Anonymes Strukturliteral mit `/` als Feldzugriff, z.B. `{ /x = 30,5; /y = 1,2 }`.
 _Avoid_: Strukturliteral, struct literal, `{ .x = ... }`
 
+**Variadischer Parameter (`..T`)**:
+Letzter Parameter `werte | ..T`, im Rumpf ein `[]T`. `..folge` im Aufruf reicht eine Folge weiter. Bei `..*dyn Vertrag` werden Werte als Kopie verpackt (`&x` übergibt das Original). Die Elemente liegen im Rahmen des Aufrufers. Routinentypen kennen `..T` nicht; dort wird eine Folge übergeben.
+_Avoid_: varargs, Ellipse
+
 ## Sprachkonstrukte
 
 **wenn** / **sonst**:
