@@ -6,6 +6,11 @@ Das Format orientiert sich an [Keep a Changelog](https://keepachangelog.com/de/1
 
 ## [Unreleased]
 
+## [0.5.1] - 2026-12-07
+
+### Behoben
+- **x64-Backend außerhalb des Quellverzeichnisses (`sss-ajq`):** Die in `q/spf/x64.c` eingebettete Laufzeit ließ sich nicht kompilieren (`hex escape sequence out of range`), weil die Trennung nach dem Hex-Escape nicht im erzeugten C-Quelltext ankam. Neue Prüfung baut und startet ein Programm mit der eingebetteten Laufzeit.
+
 ## [0.5.0] - 2026-12-07
 
 ### Hinzugefügt

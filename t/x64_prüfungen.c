@@ -47,6 +47,7 @@ x64_prüfer_alle_prüfungen_ausführen(
     x64_prüfer_prüfung_ausführen(schöpfer, prüfer, bis_text("x64 Native E2E Ausführung (-O0/-O2, ABI >6 Args, SSE2, *dyn)"), x64_prüfer_nativ_e2e_und_abi_prüfen, ausgabe);
     x64_prüfer_prüfung_ausführen(schöpfer, prüfer, bis_text("x64 Laufzeit-Sicherheit nativ (Überlauf, Div0 & Umbruch)"), x64_prüfer_nativ_sicherheit_und_fallen_prüfen, ausgabe);
     x64_prüfer_prüfung_ausführen(schöpfer, prüfer, bis_text("x64 Volle VM-Parität auf allen 10 Beispielprogrammen in d/"), x64_prüfer_alle_beispiele_parität_prüfen, ausgabe);
+    x64_prüfer_prüfung_ausführen(schöpfer, prüfer, bis_text("x64 Eingebettete Laufzeit (ohne q/rt/sss_rt.c)"), x64_prüfer_eingebettete_laufzeit_prüfen, ausgabe);
 }
 
 static SPF_ir_modul_t*
@@ -140,6 +141,50 @@ qs_x64_nativ_bauen_und_ausführen(
         qs_x64_zeilenenden_normalisieren(ausgabe_puffer);
     }
     return ok;
+}
+
+// Simuliert eine Installation ohne Quellverzeichnis: q/rt/sss_rt.c ist nicht vorhanden
+static w32
+qs_x64_datei_existiert_nie(BIS_text_t dateiname)
+{
+    (void)dateiname;
+    return false;
+}
+
+Prüfung_Ergebnis
+x64_prüfer_eingebettete_laufzeit_prüfen(SPF_schöpfer_t* schöpfer, X64_Prüfer* prüfer)
+{
+    (void)schöpfer;
+    (void)prüfer;
+    BIS_speicher_t sp = bis_speicher_arena(BIS_SPEICHER_MERKMAL_0);
+    BIS_betriebssystem_t bs = bis_bs();
+    bs.DateiExistiert = qs_x64_datei_existiert_nie;
+
+    // Der Überlauf prüft zugleich eine Meldung mit Umlaut aus der eingebetteten Laufzeit
+    SPF_ir_modul_t* modul = qs_x64_text_zu_ir(
+        &sp, bs, bis_text("eingebettet.sss"),
+        bis_text(
+            "Ausführen || () { a | G32 = 41. #ausgabe a + 1 "
+            "m | G32 = 2147483647. m = m + 1. #ausgabe m }"),
+        SPF_SICHERHEIT_DEBUG, SPF_OPT_STUFE_O0);
+    TEST_ANNAHME(modul != NULL, "IR für die eingebettete Laufzeit fehlt");
+
+#if defined(_WIN32) || defined(WIN32)
+    const char* exe = "e/qs_x64_eingebettet.exe";
+#else
+    const char* exe = "e/qs_x64_eingebettet";
+#endif
+    g32 exit_code = 0;
+    char ausgabe_puffer[1024] = {0};
+    w32 ok = qs_x64_nativ_bauen_und_ausführen(
+        &sp, &bs, modul, exe, &exit_code, ausgabe_puffer, (g64)sizeof(ausgabe_puffer));
+    TEST_ANNAHME(ok, "Verknüpfen mit eingebetteter Laufzeit fehlgeschlagen");
+    TEST_ANNAHME_GL_G32(1, exit_code, "Überlauf muss mit Rückgabewert 1 enden");
+    TEST_ANNAHME(strstr(ausgabe_puffer, "42") != NULL, "Ausgabe der eingebetteten Laufzeit fehlt");
+    TEST_ANNAHME(strstr(ausgabe_puffer, "Ganzzahl-Überlauf") != NULL, "Meldung mit Umlaut fehlt");
+
+    bis_speicher_arena_zerstören(&sp);
+    return prüfung_ergebnis_erfolg();
 }
 
 Prüfung_Ergebnis
