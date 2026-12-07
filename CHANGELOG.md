@@ -6,6 +6,9 @@ Das Format orientiert sich an [Keep a Changelog](https://keepachangelog.com/de/1
 
 ## [Unreleased]
 
+### Geändert
+- GitHub-Actions auf Node-24-Versionen angehoben (`checkout@v7`, `upload-artifact@v7`, `download-artifact@v8`).
+
 ## [0.7.0] - 2026-12-07
 
 ### Hinzugefügt

@@ -15,7 +15,7 @@ jobs:
     runs-on: windows-latest
     steps:
       - name: Quelltext auschecken
-        uses: actions/checkout@v4
+        uses: actions/checkout@v7
 
       - name: Erstellen & Prüfen (Standard)
         shell: cmd
@@ -41,7 +41,7 @@ jobs:
           Compress-Archive -Path dist\* -DestinationPath "sss-$tag-windows-x64.zip" -Force
 
       - name: Windows-Artefakt hochladen
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: sss-windows-x64
           path: sss-*-windows-x64.zip
@@ -51,7 +51,7 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - name: Quelltext auschecken
-        uses: actions/checkout@v4
+        uses: actions/checkout@v7
 
       - name: Clang installieren
         run: |
@@ -75,7 +75,7 @@ jobs:
           tar -czf "sss-${TAG}-linux-x64.tar.gz" -C dist .
 
       - name: Linux-Artefakt hochladen
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: sss-linux-x64
           path: sss-*-linux-x64.tar.gz
@@ -86,12 +86,12 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - name: Quelltext mit Historie auschecken
-        uses: actions/checkout@v4
+        uses: actions/checkout@v7
         with:
           fetch-depth: 0
 
       - name: Artefakte herunterladen
-        uses: actions/download-artifact@v4
+        uses: actions/download-artifact@v8
         with:
           path: artifacts
           merge-multiple: true
