@@ -9,6 +9,7 @@
 #include "spf/diagnostik.h"
 #include "spf/lexer.h"
 #include "spf/schlüsselwörter.h"
+#include "spf/datentypen.h"
 #include "spf/symbol.h"
 #include "spf/syntax.h"
 #include "spf/zone.h"
@@ -5841,36 +5842,19 @@ sem_system_zone_init(BIS_speicher_t* speicher, SEM_zone_t* zone)
     SEM_datentyp_t* dt_einheit = NULL;
 
 #define I(N, A, M, G)                                                                                       \
-    do {                                                                                                    \
+    {                                                                                                       \
         SEM_datentyp_t* _dt = sem_datentyp(speicher, (A), (G), true, (M));                                  \
         SEM_symbol_t _sym = sem_symbol_datentyp(speicher, spf_spanne(), SYM_DATENTYP, SYM_BEHANDELT, bis_text(#N), _dt); \
         SEM_symbol_t* _reg = spf_sem_zone_symbol_registrieren(speicher, zone, bis_text(#N), &_sym);         \
         if (_dt != NULL) { _dt->symbol = _reg; }                                                            \
         if ((A) == SPF_DATENTYP_ART_BOOL) { dt_bool = _dt; }                                                \
         if ((A) == SPF_DATENTYP_ART_EINHEIT) { dt_einheit = _dt; }                                          \
-    } while (0)
+    }          
 
     g32 m_nat = SPF_DATENTYP_MERKMAL_ARITHMETISCH | SPF_DATENTYP_MERKMAL_INTRINSISCH | SPF_DATENTYP_MERKMAL_VORZEICHENLOS;
     g32 m_ganz = SPF_DATENTYP_MERKMAL_ARITHMETISCH | SPF_DATENTYP_MERKMAL_INTRINSISCH;
 
-    I(n8,   SPF_DATENTYP_ART_GANZE_ZAHL,   m_nat,  1);
-    I(n16,  SPF_DATENTYP_ART_GANZE_ZAHL,   m_nat,  2);
-    I(n32,  SPF_DATENTYP_ART_GANZE_ZAHL,   m_nat,  4);
-    I(n64,  SPF_DATENTYP_ART_GANZE_ZAHL,   m_nat,  8);
-    I(n128, SPF_DATENTYP_ART_GANZE_ZAHL,   m_nat,  16);
-
-    I(g8,   SPF_DATENTYP_ART_GANZE_ZAHL,   m_ganz, 1);
-    I(g16,  SPF_DATENTYP_ART_GANZE_ZAHL,   m_ganz, 2);
-    I(g32,  SPF_DATENTYP_ART_GANZE_ZAHL,   m_ganz, 4);
-    I(g64,  SPF_DATENTYP_ART_GANZE_ZAHL,   m_ganz, 8);
-    I(g128, SPF_DATENTYP_ART_GANZE_ZAHL,   m_ganz, 16);
-
-    I(d32,  SPF_DATENTYP_ART_DEZIMAL_ZAHL, m_ganz, 4);
-    I(d64,  SPF_DATENTYP_ART_DEZIMAL_ZAHL, m_ganz, 8);
-
-    I(text,    SPF_DATENTYP_ART_TEXT,    SPF_DATENTYP_MERKMAL_INTRINSISCH, 16);
-    I(bool,    SPF_DATENTYP_ART_BOOL,    SPF_DATENTYP_MERKMAL_INTRINSISCH, 4);
-    I(einheit, SPF_DATENTYP_ART_EINHEIT, SPF_DATENTYP_MERKMAL_INTRINSISCH, 0);
+    SPF_SYSTEM_DATENTYPEN(I)
 #undef I
 
     if (dt_bool == NULL)

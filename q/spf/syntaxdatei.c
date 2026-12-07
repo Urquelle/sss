@@ -1,0 +1,193 @@
+#include "spf/syntaxdatei.h"
+#include "spf/schlüsselwörter.h"
+#include "spf/datentypen.h"
+
+#include <string.h>
+
+typedef struct SPF_syntaxwort_t
+{
+    const char* wort;
+    SPF_wort_kategorie_e kategorie;
+    w32 ist_direktive;
+} SPF_syntaxwort_t;
+
+#define SPF_SYNTAXWORT(NAME, WORT, KATEGORIE, DIREKTIVE) { WORT, KATEGORIE, DIREKTIVE },
+#define SPF_SYNTAXTYP(NAME, ART, MERKMALE, GRÖSSE)       { #NAME, SPF_WORT_DATENTYP, 0 },
+static const SPF_syntaxwort_t spf_syntaxwörter[] =
+{
+    SPF_SYSTEM_DATENTYPEN(SPF_SYNTAXTYP)
+    SPF_SCHLÜSSELWÖRTER(SPF_SYNTAXWORT)
+};
+#undef SPF_SYNTAXWORT
+#undef SPF_SYNTAXTYP
+
+#define SPF_SYNTAXWORT_ANZAHL ((g32)(sizeof(spf_syntaxwörter) / sizeof(spf_syntaxwörter[0])))
+
+static void
+spf_syntaxdatei_schreiben(BIS_json_schreiber_t* ziel, const char* text)
+{
+    bis_json_schreiber_roh(ziel, text, (g64)strlen(text));
+}
+
+// Schreibt die Wörter einer Kategorie, jeweils durch 'trenner' getrennt.
+static void
+spf_syntaxdatei_wörter(BIS_json_schreiber_t* ziel, SPF_wort_kategorie_e kategorie, const char* trenner)
+{
+    w32 erstes = true;
+    for (g32 i = 0; i < SPF_SYNTAXWORT_ANZAHL; ++i)
+    {
+        if (spf_syntaxwörter[i].kategorie != kategorie)
+        {
+            continue;
+        }
+        if (!erstes)
+        {
+            spf_syntaxdatei_schreiben(ziel, trenner);
+        }
+        spf_syntaxdatei_schreiben(ziel, spf_syntaxwörter[i].wort);
+        erstes = false;
+    }
+}
+
+static void
+spf_syntaxdatei_gruppe(
+    BIS_json_schreiber_t* ziel,
+    const char* gruppe,
+    SPF_wort_kategorie_e kategorie,
+    const char* zusatz)
+{
+    spf_syntaxdatei_schreiben(ziel, "syn keyword ");
+    spf_syntaxdatei_schreiben(ziel, gruppe);
+    spf_syntaxdatei_schreiben(ziel, " ");
+    spf_syntaxdatei_wörter(ziel, kategorie, " ");
+    spf_syntaxdatei_schreiben(ziel, zusatz);
+    spf_syntaxdatei_schreiben(ziel, "\n");
+}
+
+static void
+spf_syntaxdatei_direktiven(BIS_json_schreiber_t* ziel)
+{
+    spf_syntaxdatei_schreiben(ziel, "syn match sssDirektive \"#\\%(");
+    w32 erste = true;
+    for (g32 i = 0; i < SPF_SYNTAXWORT_ANZAHL; ++i)
+    {
+        if (!spf_syntaxwörter[i].ist_direktive)
+        {
+            continue;
+        }
+        if (!erste)
+        {
+            spf_syntaxdatei_schreiben(ziel, "\\|");
+        }
+        spf_syntaxdatei_schreiben(ziel, spf_syntaxwörter[i].wort);
+        erste = false;
+    }
+    spf_syntaxdatei_schreiben(ziel, "\\)\\>\"\n");
+}
+
+void
+spf_syntaxdatei_vim(BIS_json_schreiber_t* ziel)
+{
+    if (ziel == NULL)
+    {
+        return;
+    }
+
+    // INFO: Operatoren, Zahlen, Texte und Kommentare bilden die Regeln aus spf/lexer.c nach.
+    spf_syntaxdatei_schreiben(ziel,
+        "\" Syntaxhervorhebung für SSS\n"
+        "\" Erzeugt mit 'sss --syntax vim' - nicht von Hand ändern.\n"
+        "\n"
+        "if exists(\"b:current_syntax\")\n"
+        "    finish\n"
+        "endif\n"
+        "\n"
+        "syn iskeyword @,48-57,_,192-255\n"
+        "syn sync fromstart\n"
+        "\n"
+        "\" Operatoren\n"
+        "syn match sssOperator \"[-+*%/=<>!&~|]\"\n"
+        "syn match sssOperator \"||\\|->\\|=>\\||>\\|<|\\|\\.\\.=\\|\\.\\.\\|:=\\|==\\|!=\\|<=\\|>=\"\n"
+        "syn match sssOperator \"[-+*]%\\|[-+*%]=\"\n"
+        "syn match sssOperator \"[∧∨¬]\"\n"
+        "\n"
+        "\" Zahlen: Dezimalkomma, Basis steht vorn (16bFF, 2b1010)\n"
+        "syn match sssZahl     \"\\<\\d[0-9_]*\\>\"\n"
+        "syn match sssZahl     \"\\<\\d[0-9_]*b[0-9A-Fa-f_]\\+\"\n"
+        "syn match sssDezimal  \"\\<\\d[0-9_]*,\\d[0-9_]*\\>\"\n"
+        "\n"
+        "\" Routinen: Definition (Name || ...) und Aufruf (Name(...))\n"
+        "syn match sssRoutine \"\\<\\K\\k*\\ze\\s*(\"\n"
+        "syn match sssRoutine \"\\<\\K\\k*\\ze\\s*||\"\n"
+        "\n"
+        "\" Schlüsselwörter\n");
+
+    spf_syntaxdatei_gruppe(ziel, "sssBedingung  ", SPF_WORT_BEDINGUNG, "");
+    spf_syntaxdatei_gruppe(ziel, "sssSchleife   ", SPF_WORT_SCHLEIFE, "");
+    spf_syntaxdatei_gruppe(ziel, "sssSprung     ", SPF_WORT_SPRUNG, "");
+    spf_syntaxdatei_gruppe(ziel, "sssAnweisung  ", SPF_WORT_ANWEISUNG, "");
+    spf_syntaxdatei_gruppe(ziel, "sssDeklaration", SPF_WORT_TYPDEKLARATION, " nextgroup=sssTypName skipwhite");
+    spf_syntaxdatei_gruppe(ziel, "sssDeklaration", SPF_WORT_DEKLARATION, " nextgroup=sssTypName skipwhite");
+    spf_syntaxdatei_gruppe(ziel, "sssZusatz     ", SPF_WORT_ZUSATZ, "");
+    spf_syntaxdatei_gruppe(ziel, "sssSelbst     ", SPF_WORT_SELBST, "");
+    spf_syntaxdatei_gruppe(ziel, "sssDatentyp   ", SPF_WORT_DATENTYP, "");
+    spf_syntaxdatei_gruppe(ziel, "sssWahrheit   ", SPF_WORT_WAHRHEIT, "");
+    spf_syntaxdatei_gruppe(ziel, "sssKonstante  ", SPF_WORT_KONSTANTE, "");
+
+    spf_syntaxdatei_schreiben(ziel,
+        "\n"
+        "syn match sssTypName \"\\K\\k*\" contained\n"
+        "\" Typdeklaration: Name || schablone, auch generisch: Name[T] || variante\n"
+        "syn match sssTypName \"\\<\\K\\k*\\ze\\%(\\[[^]]*\\]\\)\\?\\s*||\\s*\\%(");
+    spf_syntaxdatei_wörter(ziel, SPF_WORT_TYPDEKLARATION, "\\|");
+    spf_syntaxdatei_schreiben(ziel,
+        "\\)\\>\"\n"
+        "\n"
+        "\" @name hebt die Schlüsselwortbedeutung auf\n"
+        "syn match sssEskapiert \"@\\K\\k*\"\n"
+        "\n"
+        "\" Direktiven und Comptime\n");
+    spf_syntaxdatei_direktiven(ziel);
+
+    spf_syntaxdatei_schreiben(ziel,
+        "syn match sssComptime  \"#!\"\n"
+        "\n"
+        "\" Texte: »...« und \"...\"\n"
+        "syn match  sssEscape \"\\\\.\" contained\n"
+        "syn region sssText start=+»+ skip=+\\\\.+ end=+«+ contains=sssEscape,@Spell\n"
+        "syn region sssText start=+\"+ skip=+\\\\.+ end=+\"+ contains=sssEscape,@Spell\n"
+        "\n"
+        "\" Kommentare: ## Zeile, ##( Block, verschachtelbar ##)\n"
+        "\" Zeilen mit ##> innerhalb eines Blocks sind aktiver Code.\n"
+        "syn keyword sssAufgabe AUFGABE INFO ACHTUNG FEHLER TODO contained\n"
+        "syn match   sssKommentar \"##.*$\" contains=sssAufgabe,@Spell\n"
+        "syn region  sssBlockKommentar start=\"##(\" end=\"##)\" contains=sssBlockKommentar,sssAktiveZeile,sssAufgabe,@Spell\n"
+        "syn region  sssAktiveZeile matchgroup=sssAktivMarke start=\"##>\" end=\"$\" contained keepend contains=TOP\n"
+        "\n"
+        "hi def link sssOperator       Operator\n"
+        "hi def link sssZahl           Number\n"
+        "hi def link sssDezimal        Float\n"
+        "hi def link sssRoutine        Function\n"
+        "hi def link sssBedingung      Conditional\n"
+        "hi def link sssSchleife       Repeat\n"
+        "hi def link sssSprung         Statement\n"
+        "hi def link sssAnweisung      Statement\n"
+        "hi def link sssDeklaration    Structure\n"
+        "hi def link sssZusatz         StorageClass\n"
+        "hi def link sssSelbst         Special\n"
+        "hi def link sssDatentyp       Type\n"
+        "hi def link sssTypName        Type\n"
+        "hi def link sssWahrheit       Boolean\n"
+        "hi def link sssKonstante      Constant\n"
+        "hi def link sssEskapiert      Identifier\n"
+        "hi def link sssDirektive      PreProc\n"
+        "hi def link sssComptime       PreProc\n"
+        "hi def link sssEscape         SpecialChar\n"
+        "hi def link sssText           String\n"
+        "hi def link sssAufgabe        Todo\n"
+        "hi def link sssKommentar      Comment\n"
+        "hi def link sssBlockKommentar Comment\n"
+        "hi def link sssAktivMarke     SpecialComment\n"
+        "\n"
+        "let b:current_syntax = \"sss\"\n");
+}

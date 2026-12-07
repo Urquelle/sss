@@ -1,0 +1,32 @@
+## Beispielprogramm: Sprachelemente für die Syntaxhervorhebung (sss --syntax vim)
+## Syntaxdatei erzeugen: e/sss --syntax vim -o <nvim-config>/syntax/sss.vim
+
+##( Blockkommentar ##( verschachtelt ##)
+##> #ausgabe »aktive Zeile im Blockkommentar«
+##)
+
+Punkt || schablone
+{
+    x | g32.
+    y | g32.
+}
+
+Quadrat || (n | g32) -> g32
+{
+    ergo n * n.
+}
+
+Ausführen || () -> g32
+{
+    p | Punkt = { /x = 16bF; /y = 2b101 }.
+    summe | g32 = 0.
+    für i | 0..3
+    {
+        summe += Quadrat(i).
+    }
+    wenn summe == 5 ∧ ¬ unwahr
+    {
+        #ausgabe »Summe der Quadrate stimmt«
+    }
+    ergo summe + p/x + p/y.
+}

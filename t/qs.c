@@ -38,6 +38,7 @@
 #include "spf/comptime.c"
 #include "spf/parallel.c"
 #include "spf/lsp.c"
+#include "spf/syntaxdatei.c"
 #include "spf/repl.c"
 
 #include "speicher_prüfungen.c"

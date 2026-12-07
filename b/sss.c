@@ -40,6 +40,7 @@
 #include "spf/comptime.c"
 #include "spf/parallel.c"
 #include "spf/lsp.c"
+#include "spf/syntaxdatei.c"
 #include "spf/repl.c"
 
 static void
@@ -50,10 +51,12 @@ sss_hilfe_ausgeben(void)
         "Verwendung:\n"
         "  sss.exe [Optionen] <datei.sss> [weitere_dateien.sss ...]\n"
         "  sss.exe -r | --repl\n"
-        "  sss.exe --lsp\n\n"
+        "  sss.exe --lsp\n"
+        "  sss.exe --syntax vim [-o <Pfad>]\n\n"
         "Optionen:\n"
         "  -r, --repl            Interaktive REPL-Sitzung auf der Bytecode-VM starten\n"
         "      --lsp             Language-Server (JSON-RPC über stdio) starten\n"
+        "      --syntax <Editor> Syntaxdatei ausgeben: vim (auch für Neovim); mit -o in eine Datei\n"
         "      --threads <N>     Anzahl Arbeiter-Fäden für parallele Pipeline (Standard: 1, 0 = automatisch)\n"
         "  -s, --start <Name>    Startroutine wählen (Standard: Ausführen)\n"
         "      --backend <Name>  Backend wählen: vm (Standard), x64 (nativer x86-64-AOT-Ersteller)\n"
@@ -85,6 +88,41 @@ sss_diagnosen_ausgeben(SPF_diagnostik_t* diag, FILE* ausgabe)
         SPF_meldung_t* m = bis_feld_zgr_element(diag->meldungen, i);
         spf_diagnostik_meldung_ausgeben(*m, ausgabe);
     }
+}
+
+static int
+sss_syntaxdatei_erzeugen(BIS_betriebssystem_t* bs, DST_kmd_t* kmd)
+{
+    const char* editor = dst_kmd_wert(kmd, "syntax");
+    if (strcmp(editor, "vim") != 0 && strcmp(editor, "nvim") != 0)
+    {
+        fprintf(stderr, "Fehler: Unbekannter Editor '%s' (erlaubt: vim, nvim).\n", editor);
+        return 1;
+    }
+
+    char* pfad = dst_kmd_gesetzt(kmd, "o") ? dst_kmd_wert(kmd, "o") : dst_kmd_wert(kmd, "ausgabe");
+
+    BIS_json_schreiber_t puffer;
+    bis_json_schreiber_init(&puffer, *bs);
+    spf_syntaxdatei_vim(&puffer);
+    BIS_text_t inhalt = bis_json_schreiber_text(&puffer);
+
+    int rückgabe_code = 0;
+    if (pfad != NULL && pfad[0] != '\0')
+    {
+        if (!bis_bs_datei_schreiben(bs, bis_text(pfad), inhalt))
+        {
+            fprintf(stderr, "Fehler: Syntaxdatei '%s' konnte nicht geschrieben werden.\n", pfad);
+            rückgabe_code = 1;
+        }
+    }
+    else if (fwrite(inhalt.daten, 1, (size_t)inhalt.größe, stdout) != (size_t)inhalt.größe)
+    {
+        rückgabe_code = 1;
+    }
+
+    bis_json_schreiber_zerstören(&puffer);
+    return rückgabe_code;
 }
 
 static const char*
@@ -177,6 +215,7 @@ main(int argc, char* argv[])
     dst_kmd_param(&kmd, "modus", "debug");
     dst_kmd_param(&kmd, "opt", "");
     dst_kmd_param(&kmd, "threads", "1");
+    dst_kmd_param(&kmd, "syntax", "");
 
     dst_kmd_einlesen(&kmd, argc, argv);
 
@@ -218,6 +257,12 @@ main(int argc, char* argv[])
     }
 
     int rückgabe_code = 0;
+
+    if (dst_kmd_gesetzt(&kmd, "syntax"))
+    {
+        rückgabe_code = sss_syntaxdatei_erzeugen(&bs, &kmd);
+        goto aufräumen;
+    }
 
     if (dst_kmd_gesetzt(&kmd, "lsp"))
     {

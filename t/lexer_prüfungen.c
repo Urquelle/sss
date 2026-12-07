@@ -2,6 +2,9 @@
 
 #include "bis/feld.h"
 #include "spf/lexer.h"
+#include "spf/syntaxdatei.h"
+#include "spf/schlüsselwörter.h"
+#include "spf/datentypen.h"
 
 #include <math.h>
 
@@ -310,6 +313,58 @@ lexer_prüfer_bereich_und_eskapiert_prüfen(SPF_schöpfer_t* schöpfer, Lexer_Pr
     return prüfung_ergebnis_erfolg();
 }
 
+// Wahr, wenn 'wort' als ganzes Wort in einer 'syn keyword'- oder Direktiven-Zeile steht.
+static w32
+lexer_prüfer_syntaxdatei_enthält(const char* inhalt, const char* anfang, const char* wort)
+{
+    size_t länge = strlen(wort);
+    for (const char* zeile = strstr(inhalt, anfang); zeile != NULL; zeile = strstr(zeile + 1, anfang))
+    {
+        const char* ende = strchr(zeile, '\n');
+        for (const char* f = strstr(zeile, wort); f != NULL && ende != NULL && f < ende; f = strstr(f + 1, wort))
+        {
+            w32 links = f[-1] == ' ' || f[-1] == '(' || f[-1] == '|';
+            w32 rechts = f[länge] == ' ' || f[länge] == '\n' || f[länge] == '\\';
+            if (links && rechts)
+            {
+                return true;
+            }
+        }
+    }
+    return false;
+}
+
+Prüfung_Ergebnis
+lexer_prüfer_syntaxdatei_prüfen(SPF_schöpfer_t* schöpfer, Lexer_Prüfer* prüfer)
+{
+    (void)prüfer;
+    BIS_json_schreiber_t puffer;
+    bis_json_schreiber_init(&puffer, schöpfer->bs);
+    spf_syntaxdatei_vim(&puffer);
+    const char* inhalt = bis_json_schreiber_text(&puffer).daten;
+
+    const char* fehlt = NULL;
+#define PRÜFE_WORT(NAME, WORT, KATEGORIE, DIREKTIVE)                                                          \
+    if ((KATEGORIE) != SPF_WORT_NUR_DIREKTIVE &&                                                              \
+        !lexer_prüfer_syntaxdatei_enthält(inhalt, "syn keyword ", WORT)) { fehlt = WORT; }                     \
+    if ((DIREKTIVE) && !lexer_prüfer_syntaxdatei_enthält(inhalt, "syn match sssDirektive ", WORT)) { fehlt = WORT; }
+#define PRÜFE_TYP(NAME, ART, MERKMALE, GRÖSSE) \
+    if (!lexer_prüfer_syntaxdatei_enthält(inhalt, "syn keyword sssDatentyp ", #NAME)) { fehlt = #NAME; }
+    SPF_SCHLÜSSELWÖRTER(PRÜFE_WORT)
+    SPF_SYSTEM_DATENTYPEN(PRÜFE_TYP)
+#undef PRÜFE_WORT
+#undef PRÜFE_TYP
+
+    w32 nur_direktive_ist_kein_wort = !lexer_prüfer_syntaxdatei_enthält(inhalt, "syn keyword ", "lade");
+    w32 abgeschlossen = strstr(inhalt, "let b:current_syntax = \"sss\"\n") != NULL;
+    bis_json_schreiber_zerstören(&puffer);
+
+    TEST_ANNAHME(fehlt == NULL, "Wort fehlt in der erzeugten Syntaxdatei");
+    TEST_ANNAHME(nur_direktive_ist_kein_wort, "'lade' darf nur als Direktive vorkommen");
+    TEST_ANNAHME(abgeschlossen, "Syntaxdatei ist unvollständig");
+    return prüfung_ergebnis_erfolg();
+}
+
 void
 lexer_prüfer_alle_prüfungen_ausführen(SPF_schöpfer_t* schöpfer, Lexer_Prüfer* prüfer, FILE* ausgabe)
 {
@@ -324,6 +379,7 @@ lexer_prüfer_alle_prüfungen_ausführen(SPF_schöpfer_t* schöpfer, Lexer_Prüf
     lexer_prüfer_ausführen(schöpfer, prüfer, bis_text("Zahlen Unterstriche und Escapes"), lexer_prüfer_zahlen_unterstriche_und_escapes_prüfen, ausgabe);
     lexer_prüfer_ausführen(schöpfer, prüfer, bis_text("Lexer Diagnosen und Interning"), lexer_prüfer_diagnosen_und_interning_prüfen, ausgabe);
     lexer_prüfer_ausführen(schöpfer, prüfer, bis_text("Inklusivbereich ..= und @Escape"), lexer_prüfer_bereich_und_eskapiert_prüfen, ausgabe);
+    lexer_prüfer_ausführen(schöpfer, prüfer, bis_text("Syntaxdatei für Neovim"), lexer_prüfer_syntaxdatei_prüfen, ausgabe);
 
     fprintf(ausgabe, "\n_prüfungsergebnis: %d/%d Prüfungen bestanden", prüfer->prüfungen_bestanden, prüfer->prüfungen_ausgeführt);
 }

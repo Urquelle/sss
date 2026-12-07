@@ -6,6 +6,9 @@ Das Format orientiert sich an [Keep a Changelog](https://keepachangelog.com/de/1
 
 ## [Unreleased]
 
+### Hinzugefügt
+- **Syntaxdatei für Neovim/Vim aus dem Ersteller (`sss-3cm`):** `sss --syntax vim [-o <Pfad>]` (auch `nvim`) erzeugt `syntax/sss.vim`. Schlüsselwörter stehen jetzt mit Kategorie in einer Tabelle (`q/spf/schlüsselwörter.h`), eingebaute Datentypen in `q/spf/datentypen.h`; Parser, Semantik und Generator (`q/spf/syntaxdatei.{h,c}`) nutzen dieselbe Quelle. Neue Prüfung (jedes Wort kommt in der Ausgabe vor) und Beispiel `d/beispiel_syntaxhervorhebung.sss`.
+
 ### Behoben
 - **Tangled-Spindle-Release-Workflow (`.tangled/workflows/release.yml`):** Doppeltes `/xrpc/xrpc/` beim `com.atproto.repo.createRecord`-Aufruf am Knot behoben (verursachte HTTP 404 / `curl` Exit-Code 22 beim Anhängen von Tag-Artefakten) sowie gegenseitige `org.tangled.graph.attestation` auf dem PDS und `org.tangled.bobbin.awaitRecord`-Indexierungsabfrage ergänzt.
 - **Tangled-Spindle-Badge (`README.md`):** Veralteten Link `@urquelle.tngl.sh` auf die kanonische URL `https://tangled.org/urquelle.pds.sera-tek.com/sss/pipelines` aktualisiert.

@@ -1,40 +1,65 @@
 #ifndef __SPF_SCHLÜSSELWÖRTER_H__
 #define __SPF_SCHLÜSSELWÖRTER_H__
 
-static char* const SCHLÜSSELWORT_FINAL     = "final";      // INFO: defer
-static char* const SCHLÜSSELWORT_FÜR       = "für";        // INFO: for
-static char* const SCHLÜSSELWORT_IMPORT    = "import";     // INFO: import
-static char* const SCHLÜSSELWORT_LADE      = "lade";       // INFO: include
-static char* const SCHLÜSSELWORT_AUSGABE   = "ausgabe";    // INFO: print
-static char* const SCHLÜSSELWORT_MARKE     = "marke";      // INFO: anotation
-static char* const SCHLÜSSELWORT_VERTRAG   = "vertrag";    // INFO: contract / interface
-static char* const SCHLÜSSELWORT_IMPL      = "impl";       // INFO: implementation block
-static char* const SCHLÜSSELWORT_DYN       = "dyn";        // INFO: dynamic dispatch trait object
-static char* const SCHLÜSSELWORT_EGO_TYP   = "Ego";        // INFO: Self type
-static char* const SCHLÜSSELWORT_EGO       = "ego";        // INFO: self receiver
-static char* const SCHLÜSSELWORT_WOBEI     = "wobei";      // INFO: where bounds
-static char* const SCHLÜSSELWORT_TYP       = "typ";        // INFO: type alias / associated type
-static char* const SCHLÜSSELWORT_VARIANTE  = "variante";   // INFO: enum / tagged union
-static char* const SCHLÜSSELWORT_WERT      = "wert";       // INFO: block expression value
-static char* const SCHLÜSSELWORT_ALS       = "als";        // INFO: pattern whole-value binding
-static char* const SCHLÜSSELWORT_RAUS      = "raus";       // INFO: break
-static char* const SCHLÜSSELWORT_ERGO      = "ergo";       // INFO: return
-static char* const SCHLÜSSELWORT_ODER_ERGO = "oder_ergo";  // INFO: error propagation return
-static char* const SCHLÜSSELWORT_SCHABLONE = "schablone";  // INFO: struct
-static char* const SCHLÜSSELWORT_SOLANGE   = "solange";    // INFO: while
-static char* const SCHLÜSSELWORT_SONST     = "sonst";      // INFO: else
-static char* const SCHLÜSSELWORT_SPRUNG    = "sprung";     // INFO: goto
-static char* const SCHLÜSSELWORT_WEICHE    = "weiche";     // INFO: match
-static char* const SCHLÜSSELWORT_WEITER    = "weiter";     // INFO: continue
-static char* const SCHLÜSSELWORT_WENN      = "wenn";       // INFO: if
-static char* const SCHLÜSSELWORT_WAHR      = "wahr";       // INFO: true
-static char* const SCHLÜSSELWORT_UNWAHR    = "unwahr";     // INFO: false
-static char* const SCHLÜSSELWORT_NICHTS    = "nichts";     // INFO: unit value
-static char* const SCHLÜSSELWORT_KONST     = "konst";      // INFO: read-only qualifier
-static char* const SCHLÜSSELWORT_UNDEFINIERT = "undefiniert"; // INFO: explicit uninitialized opt-out
-static char* const SCHLÜSSELWORT_UMGEBUNG  = "umgebung";   // INFO: implicit execution context
-static char* const SCHLÜSSELWORT_SCHIEBE_UMGEBUNG = "schiebe_umgebung"; // INFO: lexical context push
-static char* const SCHLÜSSELWORT_ANNAHME   = "annahme";    // INFO: runtime safety assertion
-static char* const SCHLÜSSELWORT_UNERREICHBAR = "unerreichbar"; // INFO: unreachable panic
+// INFO: Kategorie eines Schlüsselwortes, u. a. für die Syntaxhervorhebung (sss --syntax)
+typedef enum SPF_wort_kategorie_e
+{
+    SPF_WORT_BEDINGUNG,
+    SPF_WORT_SCHLEIFE,
+    SPF_WORT_SPRUNG,
+    SPF_WORT_ANWEISUNG,
+    SPF_WORT_TYPDEKLARATION,    // INFO: folgt auf 'Name ||'
+    SPF_WORT_DEKLARATION,
+    SPF_WORT_ZUSATZ,
+    SPF_WORT_SELBST,
+    SPF_WORT_DATENTYP,
+    SPF_WORT_WAHRHEIT,
+    SPF_WORT_KONSTANTE,
+    SPF_WORT_NUR_DIREKTIVE,     // INFO: nur nach '#' ein Schlüsselwort
+} SPF_wort_kategorie_e;
+
+// INFO: einzige Quelle aller Schlüsselwörter: X(Name, Wort, Kategorie, auch nach '#' als Direktive)
+#define SPF_SCHLÜSSELWÖRTER(X) \
+    X(FINAL,            "final",            SPF_WORT_ANWEISUNG,      0) /* defer */ \
+    X(FÜR,              "für",              SPF_WORT_SCHLEIFE,       0) /* for */ \
+    X(IMPORT,           "import",           SPF_WORT_NUR_DIREKTIVE,  1) /* import */ \
+    X(LADE,             "lade",             SPF_WORT_NUR_DIREKTIVE,  1) /* include */ \
+    X(AUSGABE,          "ausgabe",          SPF_WORT_NUR_DIREKTIVE,  1) /* print */ \
+    X(MARKE,            "marke",            SPF_WORT_NUR_DIREKTIVE,  1) /* anotation */ \
+    X(VERTRAG,          "vertrag",          SPF_WORT_TYPDEKLARATION, 0) /* contract / interface */ \
+    X(IMPL,             "impl",             SPF_WORT_DEKLARATION,    0) /* implementation block */ \
+    X(DYN,              "dyn",              SPF_WORT_ZUSATZ,         0) /* dynamic dispatch trait object */ \
+    X(EGO_TYP,          "Ego",              SPF_WORT_DATENTYP,       0) /* Self type */ \
+    X(EGO,              "ego",              SPF_WORT_SELBST,         0) /* self receiver */ \
+    X(WOBEI,            "wobei",            SPF_WORT_ZUSATZ,         0) /* where bounds */ \
+    X(TYP,              "typ",              SPF_WORT_TYPDEKLARATION, 0) /* type alias / associated type */ \
+    X(VARIANTE,         "variante",         SPF_WORT_TYPDEKLARATION, 0) /* enum / tagged union */ \
+    X(WERT,             "wert",             SPF_WORT_SPRUNG,         0) /* block expression value */ \
+    X(ALS,              "als",              SPF_WORT_ZUSATZ,         0) /* pattern whole-value binding */ \
+    X(RAUS,             "raus",             SPF_WORT_SPRUNG,         0) /* break */ \
+    X(ERGO,             "ergo",             SPF_WORT_SPRUNG,         0) /* return */ \
+    X(ODER_ERGO,        "oder_ergo",        SPF_WORT_SPRUNG,         0) /* error propagation return */ \
+    X(SCHABLONE,        "schablone",        SPF_WORT_TYPDEKLARATION, 0) /* struct */ \
+    X(SOLANGE,          "solange",          SPF_WORT_SCHLEIFE,       0) /* while */ \
+    X(SONST,            "sonst",            SPF_WORT_BEDINGUNG,      0) /* else */ \
+    X(SPRUNG,           "sprung",           SPF_WORT_SPRUNG,         0) /* goto */ \
+    X(WEICHE,           "weiche",           SPF_WORT_BEDINGUNG,      0) /* match */ \
+    X(WEITER,           "weiter",           SPF_WORT_SPRUNG,         0) /* continue */ \
+    X(WENN,             "wenn",             SPF_WORT_BEDINGUNG,      0) /* if */ \
+    X(WAHR,             "wahr",             SPF_WORT_WAHRHEIT,       0) /* true */ \
+    X(UNWAHR,           "unwahr",           SPF_WORT_WAHRHEIT,       0) /* false */ \
+    X(NICHTS,           "nichts",           SPF_WORT_KONSTANTE,      0) /* unit value */ \
+    X(KONST,            "konst",            SPF_WORT_ZUSATZ,         0) /* read-only qualifier */ \
+    X(UNDEFINIERT,      "undefiniert",      SPF_WORT_KONSTANTE,      0) /* explicit uninitialized opt-out */ \
+    X(UMGEBUNG,         "umgebung",         SPF_WORT_SELBST,         1) /* implicit execution context */ \
+    X(SCHIEBE_UMGEBUNG, "schiebe_umgebung", SPF_WORT_ANWEISUNG,      0) /* lexical context push */ \
+    X(ANNAHME,          "annahme",          SPF_WORT_ANWEISUNG,      0) /* runtime safety assertion */ \
+    X(UNERREICHBAR,     "unerreichbar",     SPF_WORT_ANWEISUNG,      0) /* unreachable panic */
+
+// INFO: erzeugt die Konstanten SCHLÜSSELWORT_<Name>
+#define SPF_SCHLÜSSELWORT_KONSTANTE(NAME, WORT, KATEGORIE, DIREKTIVE) \
+    static char* const SCHLÜSSELWORT_##NAME = WORT;
+SPF_SCHLÜSSELWÖRTER(SPF_SCHLÜSSELWORT_KONSTANTE)
+#undef SPF_SCHLÜSSELWORT_KONSTANTE
 
 #endif
