@@ -945,7 +945,7 @@ vm_routine_ausführen_intern(
                 if (spf_ir_typ_ist_dezimal(bef->typ))
                     regs[bef->ziel].d = -regs[bef->a].d;
                 else
-                    regs[bef->ziel].g = -regs[bef->a].g;
+                    regs[bef->ziel].g = (g64)(0 - regs[bef->a].n); // umbrechend, auch für die kleinste Zahl
                 break;
 
             case SPF_IR_OP_GLEICH:

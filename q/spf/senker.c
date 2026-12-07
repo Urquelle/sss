@@ -1608,11 +1608,15 @@ senker_ausdruck_senken(SPF_senker_t* s, SYN_knoten_t* knoten)
         case AST_KNOTEN_AUSDRUCK_GANZZAHL:
         {
             SPF_ir_typ_e t = spf_ir_typ_von_datentyp(knoten->datentyp);
+            if (spf_ir_typ_ist_dezimal(t))
+            {
+                return senker_konst_dezimal(s, t, (d64)(n64)knoten->ausdruck->ganzzahl.wert);
+            }
             if (!spf_ir_typ_ist_ganzzahl(t))
             {
                 t = SPF_IR_TYP_G32;
             }
-            return senker_konst_ganz(s, t, (g64)knoten->ausdruck->ganzzahl.wert);
+            return senker_konst_ganz(s, t, knoten->ausdruck->ganzzahl.wert);
         }
 
         case AST_KNOTEN_AUSDRUCK_DEZIMALZAHL:
@@ -1622,7 +1626,7 @@ senker_ausdruck_senken(SPF_senker_t* s, SYN_knoten_t* knoten)
             {
                 t = SPF_IR_TYP_D32;
             }
-            return senker_konst_dezimal(s, t, (d64)knoten->ausdruck->dezimalzahl.wert);
+            return senker_konst_dezimal(s, t, knoten->ausdruck->dezimalzahl.wert);
         }
 
         case AST_KNOTEN_AUSDRUCK_TEXT:

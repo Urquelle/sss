@@ -33,7 +33,7 @@ spf_glied_bezeichner(BIS_speicher_t* speicher, SPF_spanne_t spanne)
 }
 
 SPF_glied_t
-spf_glied_ganzzahl(BIS_speicher_t* speicher, SPF_spanne_t spanne, g32 wert, g32 basis)
+spf_glied_ganzzahl(BIS_speicher_t* speicher, SPF_spanne_t spanne, g64 wert, g32 basis)
 {
     SPF_glied_t erg = spf_glied(speicher, SPF_GLIED_GANZZAHL, spanne);
 
@@ -44,7 +44,7 @@ spf_glied_ganzzahl(BIS_speicher_t* speicher, SPF_spanne_t spanne, g32 wert, g32 
 }
 
 SPF_glied_t
-spf_glied_dezimalzahl(BIS_speicher_t* speicher, SPF_spanne_t spanne, d32 wert)
+spf_glied_dezimalzahl(BIS_speicher_t* speicher, SPF_spanne_t spanne, d64 wert)
 {
     SPF_glied_t erg = spf_glied(speicher, SPF_GLIED_DEZIMALZAHL, spanne);
 

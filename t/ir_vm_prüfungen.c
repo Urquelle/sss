@@ -172,6 +172,7 @@ ir_vm_prüfer_alle_prüfungen_ausführen(SPF_schöpfer_t* schöpfer, IR_VM_Prüf
     ir_vm_prüfer_ausführen(schöpfer, prüfer, bis_text("E2E Text: /länge, /daten & leerer Standardtext"), ir_vm_prüfer_text_bytes_prüfen, ausgabe);
     ir_vm_prüfer_ausführen(schöpfer, prüfer, bis_text("E2E Variable Argumentzahl: ..T, ..folge & *dyn Verpackung"), ir_vm_prüfer_variadisch_prüfen, ausgabe);
     ir_vm_prüfer_ausführen(schöpfer, prüfer, bis_text("E2E Textformatierung: Platzhalter, Verträge, Lokalisierung & Prüfung"), ir_vm_prüfer_formatierung_prüfen, ausgabe);
+    ir_vm_prüfer_ausführen(schöpfer, prüfer, bis_text("E2E Zahlliterale: 64 Bit, D64 & Bereichsprüfung"), ir_vm_prüfer_zahlliterale_prüfen, ausgabe);
 }
 
 Prüfung_Ergebnis
@@ -1578,6 +1579,49 @@ ir_vm_prüfer_formatierung_prüfen(SPF_schöpfer_t* schöpfer, IR_VM_Prüfer* pr
     for (g32 i = 0; i < (g32)(sizeof(fehlerfälle) / sizeof(fehlerfälle[0])); ++i)
     {
         QS_e2e_ergebnis_t f = qs_e2e_ausführen(schöpfer, "format_fehler.sss", fehlerfälle[i], 0);
+        TEST_ANNAHME_GL_G32(0, f.kompilierung_ok, fehlerfälle[i]);
+    }
+
+    return prüfung_ergebnis_erfolg();
+}
+
+Prüfung_Ergebnis
+ir_vm_prüfer_zahlliterale_prüfen(SPF_schöpfer_t* schöpfer, IR_VM_Prüfer* prüfer)
+{
+    (void)prüfer;
+    QS_e2e_ergebnis_t e = qs_e2e_ausführen(schöpfer, "zahlliterale.sss",
+        "Ausführen || () -> G32 {\n"
+        "    a | G64 = -9223372036854775807.\n"
+        "    b | N64 = 18446744073709551615.\n"
+        "    w |= 5000000000.\n"
+        "    annahme(a < -9223372036854775806 ∧ b > 4294967296 ∧ b : 10000000000 == 1844674407).\n"
+        "    annahme(w == 5000000000 ∧ w + w == 10000000000 ∧ w : 1000000000 == 5).\n"
+        "    d | D64 = 100000000000000000000,0.\n"
+        "    annahme(d : 10000000000,0 == 10000000000,0).\n"
+        "    p | D64 = 3,141592653589793.\n"
+        "    annahme((p - 3,141592653589) * 1000000000000,0 > 0,7).\n"
+        "    k | G8 = -128.\n"
+        "    g | G32 = -2147483648.\n"
+        "    annahme(k < -127 ∧ g < -2147483647).\n"
+        "    ergo 7.\n"
+        "}\n",
+        0);
+    TEST_ANNAHME_GL_G32(1, e.kompilierung_ok, "Zahlliterale: Kompilierung fehlgeschlagen");
+    TEST_ANNAHME_GL_G32(1, e.vm_ergebnis.erfolgreich, "Zahlliterale: Ausführung fehlgeschlagen");
+    TEST_ANNAHME_GL_G32(7, (g32)e.vm_ergebnis.rückgabe_ganz, "Zahlliterale: falsches Ergebnis");
+
+    const char* fehlerfälle[] = {
+        "Ausführen || () { a | N8 = 300. }\n",
+        "Ausführen || () { b | G8 = 128. }\n",
+        "Ausführen || () { c | G32 = 5000000000. }\n",
+        "Ausführen || () { d | G64 = 18446744073709551615. }\n",
+        "Ausführen || () { e | N64 = 18446744073709551616. }\n",
+        "Ausführen || () { f | G32 = -2147483649. }\n",
+        "Ausführen || () { g | G32 = 1. h |= g + 5000000000. }\n",
+    };
+    for (g32 i = 0; i < (g32)(sizeof(fehlerfälle) / sizeof(fehlerfälle[0])); ++i)
+    {
+        QS_e2e_ergebnis_t f = qs_e2e_ausführen(schöpfer, "zahl_fehler.sss", fehlerfälle[i], 0);
         TEST_ANNAHME_GL_G32(0, f.kompilierung_ok, fehlerfälle[i]);
     }
 

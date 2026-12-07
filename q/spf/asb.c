@@ -181,7 +181,7 @@ syn_ausdruck_ungültig(BIS_speicher_t* speicher, SPF_spanne_t spanne)
 }
 
 SYN_knoten_t*
-syn_ausdruck_ganzzahl(BIS_speicher_t* speicher, SPF_spanne_t spanne, g32 wert)
+syn_ausdruck_ganzzahl(BIS_speicher_t* speicher, SPF_spanne_t spanne, g64 wert)
 {
     SYN_knoten_t* erg  = syn_ausdruck(speicher, AST_KNOTEN_AUSDRUCK_GANZZAHL, spanne);
     erg->ausdruck->ganzzahl.wert = wert;
@@ -189,7 +189,7 @@ syn_ausdruck_ganzzahl(BIS_speicher_t* speicher, SPF_spanne_t spanne, g32 wert)
 }
 
 SYN_knoten_t*
-syn_ausdruck_dezimalzahl(BIS_speicher_t* speicher, SPF_spanne_t spanne, d32 wert)
+syn_ausdruck_dezimalzahl(BIS_speicher_t* speicher, SPF_spanne_t spanne, d64 wert)
 {
     SYN_knoten_t* erg  = syn_ausdruck(speicher, AST_KNOTEN_AUSDRUCK_DEZIMALZAHL, spanne);
     erg->ausdruck->dezimalzahl.wert = wert;
@@ -1183,7 +1183,7 @@ syn_ausdruck_ausgeben(BIS_speicher_t* speicher, SYN_knoten_t* knoten, g32 tiefe,
         case AST_KNOTEN_AUSDRUCK_GANZZAHL:
         {
             syn_einschub_ausgeben(speicher, tiefe, ausgabe);
-            syn_ausgabe(ausgabe, "Ganzzahl (%d)", ausdruck->ganzzahl.wert);
+            syn_ausgabe(ausgabe, "Ganzzahl (%lld)", (long long)ausdruck->ganzzahl.wert);
         } break;
 
         case AST_KNOTEN_AUSDRUCK_DEZIMALZAHL:

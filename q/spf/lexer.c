@@ -882,11 +882,23 @@ spf_lexer_bezeichner_einlesen(BIS_speicher_t* speicher, SPF_lexer_t* lexer, BIS_
     bis_feld_zgr_hinzufügen(speicher, glieder, &glied);
 }
 
+static void
+spf_lexer_zahl_zu_groß(BIS_speicher_t* speicher, SPF_lexer_t* lexer, SPF_spanne_t spanne)
+{
+    SPF_fehler_t* fehler = spf_fehler(
+        speicher, bis_text("Die Zahl ist zu groß."), SPF_FEHLER_KENNUNG_UNGÜLTIGER_AUSDRUCK);
+    spf_diagnostik_melden_fehler(speicher, &lexer->diagnostik, spanne, fehler);
+}
+
 void
 spf_lexer_zahl_einlesen(BIS_speicher_t* speicher, SPF_lexer_t* lexer, BIS_Feld(SPF_glied_t)* glieder, SPF_zeichen_t anfang)
 {
-    uint32_t wert = 0;
+    n64 wert = 0;
+    w32 zu_groß = false;
     SPF_zeichen_t z = anfang;
+    char ziffern[1024]; // Schreibweise für die korrekte Rundung von Dezimalzahlen
+    g32 ziffern_anzahl = 0;
+    w32 abgeschnitten = false;
 
     while (spf_zeichen_ist_ziffer(z) || z.codepunkt == '_')
     {
@@ -896,16 +908,20 @@ spf_lexer_zahl_einlesen(BIS_speicher_t* speicher, SPF_lexer_t* lexer, BIS_Feld(S
             continue;
         }
 
-        wert *= 10;
-        wert += spf_lexer_ziffern[z.codepunkt];
+        n64 ziffer = (n64)spf_lexer_ziffern[z.codepunkt];
+        zu_groß = zu_groß || wert > (UINT64_MAX - ziffer) / 10;
+        wert = wert * 10 + ziffer;
+        if (ziffern_anzahl < 512) ziffern[ziffern_anzahl++] = (char)('0' + ziffer);
+        else abgeschnitten = true;
         z = spf_lexer_weiter(lexer, 1);
     }
 
     if (z.codepunkt == 'b')
     {
         z = spf_lexer_weiter(lexer, 1);
-        n32 basis = wert;
+        n32 basis = wert > 16 || zu_groß ? 0 : (n32)wert;
         wert = 0;
+        zu_groß = false;
 
         if (basis < 2 || basis > 16)
         {
@@ -954,13 +970,14 @@ spf_lexer_zahl_einlesen(BIS_speicher_t* speicher, SPF_lexer_t* lexer, BIS_Feld(S
                 break;
             }
 
-            wert *= basis;
-            wert += ziffer_wert;
+            zu_groß = zu_groß || (basis >= 2 && wert > (UINT64_MAX - ziffer_wert) / basis);
+            wert = wert * basis + ziffer_wert;
             z = spf_lexer_weiter(lexer, 1);
         }
 
         SPF_spanne_t spanne = spf_spanne_zeichen(anfang, z);
-        SPF_glied_t glied = spf_glied_ganzzahl(speicher, spanne, (g32)wert, (g32)basis);
+        if (zu_groß) spf_lexer_zahl_zu_groß(speicher, lexer, spanne);
+        SPF_glied_t glied = spf_glied_ganzzahl(speicher, spanne, (g64)wert, (g32)basis);
         glied.id = ++lexer->nächste_glied_id;
         bis_feld_zgr_hinzufügen(speicher, glieder, &glied);
     }
@@ -971,8 +988,7 @@ spf_lexer_zahl_einlesen(BIS_speicher_t* speicher, SPF_lexer_t* lexer, BIS_Feld(S
         {
             z = spf_lexer_weiter(lexer, 1);
 
-            d64 dezimalwert = (d64)wert;
-            d64 faktor = 10.0;
+            ziffern[ziffern_anzahl++] = '.';
             while (spf_zeichen_ist_ziffer(z) || z.codepunkt == '_')
             {
                 if (z.codepunkt == '_')
@@ -981,20 +997,25 @@ spf_lexer_zahl_einlesen(BIS_speicher_t* speicher, SPF_lexer_t* lexer, BIS_Feld(S
                     continue;
                 }
 
-                dezimalwert += ((d64)spf_lexer_ziffern[z.codepunkt] / faktor);
-                faktor *= 10.0;
+                if (ziffern_anzahl < (g32)sizeof(ziffern) - 1)
+                {
+                    ziffern[ziffern_anzahl++] = (char)('0' + spf_lexer_ziffern[z.codepunkt]);
+                }
                 z = spf_lexer_weiter(lexer, 1);
             }
 
             SPF_spanne_t spanne = spf_spanne_zeichen(anfang, z);
-            SPF_glied_t glied = spf_glied_dezimalzahl(speicher, spanne, (d32)dezimalwert);
+            ziffern[ziffern_anzahl] = '\0';
+            if (abgeschnitten) spf_lexer_zahl_zu_groß(speicher, lexer, spanne);
+            SPF_glied_t glied = spf_glied_dezimalzahl(speicher, spanne, strtod(ziffern, NULL));
             glied.id = ++lexer->nächste_glied_id;
             bis_feld_zgr_hinzufügen(speicher, glieder, &glied);
         }
         else
         {
             SPF_spanne_t spanne = spf_spanne_zeichen(anfang, z);
-            SPF_glied_t glied = spf_glied_ganzzahl(speicher, spanne, (g32)wert, 10);
+            if (zu_groß) spf_lexer_zahl_zu_groß(speicher, lexer, spanne);
+            SPF_glied_t glied = spf_glied_ganzzahl(speicher, spanne, (g64)wert, 10);
             glied.id = ++lexer->nächste_glied_id;
             bis_feld_zgr_hinzufügen(speicher, glieder, &glied);
         }
@@ -1002,7 +1023,8 @@ spf_lexer_zahl_einlesen(BIS_speicher_t* speicher, SPF_lexer_t* lexer, BIS_Feld(S
     else
     {
         SPF_spanne_t spanne = spf_spanne_zeichen(anfang, z);
-        SPF_glied_t glied = spf_glied_ganzzahl(speicher, spanne, (g32)wert, 10);
+        if (zu_groß) spf_lexer_zahl_zu_groß(speicher, lexer, spanne);
+        SPF_glied_t glied = spf_glied_ganzzahl(speicher, spanne, (g64)wert, 10);
         glied.id = ++lexer->nächste_glied_id;
         bis_feld_zgr_hinzufügen(speicher, glieder, &glied);
     }

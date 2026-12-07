@@ -84,11 +84,11 @@ struct SPF_glied_t
     union {
         struct {
             g32 basis;
-            g32 wert;
+            g64 wert; // Bitmuster des vorzeichenlosen 64-Bit-Werts
         } gz;
 
         struct {
-            d32 wert;
+            d64 wert;
         } dz;
     };
 };
@@ -96,8 +96,8 @@ struct SPF_glied_t
 SPF_glied_t spf_glied(BIS_speicher_t* speicher, g32 art, SPF_spanne_t spanne);
 SPF_glied_t spf_glied_mit_text(g64 id, g32 art, SPF_spanne_t spanne, BIS_text_t text);
 SPF_glied_t spf_glied_bezeichner(BIS_speicher_t* speicher, SPF_spanne_t spanne);
-SPF_glied_t spf_glied_ganzzahl(BIS_speicher_t* speicher, SPF_spanne_t spanne, g32 zahl, g32 basis);
-SPF_glied_t spf_glied_dezimalzahl(BIS_speicher_t* speicher, SPF_spanne_t spanne, d32 wert);
+SPF_glied_t spf_glied_ganzzahl(BIS_speicher_t* speicher, SPF_spanne_t spanne, g64 zahl, g32 basis);
+SPF_glied_t spf_glied_dezimalzahl(BIS_speicher_t* speicher, SPF_spanne_t spanne, d64 wert);
 
 const char* spf_glied_art_name(g32 art);
 void spf_glied_ausgeben(SPF_glied_t glied, FILE* ausgabe);

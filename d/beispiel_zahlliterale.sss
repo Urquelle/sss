@@ -1,0 +1,20 @@
+## Beispielprogramm: Zahlliterale in voller Breite (64 Bit und D64)
+## Aufruf: e/sss d/beispiel_zahlliterale.sss
+
+#lade "std/ea.sss"
+
+Ausführen || (parameter | []Text)
+{
+    kleinste | G64 = -9223372036854775808.
+    größte | N64 = 18446744073709551615.
+    maske | N64 = 16bFFFF_FFFF_FFFF.
+    AusgabeZeile(»{} {} {:x}«; kleinste; größte; maske).
+
+    ## Ohne Typangabe: G32, bei zu großen Werten G64 bzw. N64
+    weit |= 5000000000.
+    AusgabeZeile(»{} {} {}«; weit; weit + 5000000000; größte > 4294967296).
+
+    pi | D64 = 3,141592653589793.
+    einfach | D32 = 3,141592653589793.
+    AusgabeZeile(»{} {} {}«; pi; einfach; 100000000000000000000,5).
+}

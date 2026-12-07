@@ -6,6 +6,10 @@ Das Format orientiert sich an [Keep a Changelog](https://keepachangelog.com/de/1
 
 ## [Unreleased]
 
+### Behoben
+- **Zahlliterale (`sss-f1w`):** Ganzzahlliterale wurden auf 32 Bit, Dezimalliterale auf `D32` gekürzt. Jetzt gelten 64 Bit und korrekt gerundete `D64`. Werte, die nicht in den Zieltyp passen, sind ein Fehler (auch `N8 = 300`). Ohne Typangabe bekommt ein zu großes Literal `G64` bzw. `N64`.
+- Beispiel `d/beispiel_zahlliterale.sss`, neue Prüfgruppe (222/222 unter Standard & ASan/UBSan).
+
 ### Geändert
 - **`IoFehler` heißt jetzt `EaFehler`** (`d/std/ea.sss`).
 

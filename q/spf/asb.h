@@ -397,12 +397,13 @@ struct SYN_ausdruck_t
     union {
         struct
         {
-            g32 wert;
+            g64 wert;    // Bitmuster des vorzeichenlosen 64-Bit-Werts
+            w32 negiert; // steht direkt hinter einem Minus (setzt die Semantik)
         } ganzzahl;
 
         struct
         {
-            d32 wert;
+            d64 wert;
         } dezimalzahl;
 
         struct
@@ -843,8 +844,8 @@ SYN_knoten_t* syn_knoten(BIS_speicher_t* speicher, g32 art, g32 kategorie, SPF_s
 
 SYN_knoten_t* syn_ausdruck(BIS_speicher_t* speicher, g32 art, SPF_spanne_t spanne);
 SYN_knoten_t* syn_ausdruck_ungültig(BIS_speicher_t* speicher, SPF_spanne_t spanne);
-SYN_knoten_t* syn_ausdruck_ganzzahl(BIS_speicher_t* speicher, SPF_spanne_t spanne, g32 wert);
-SYN_knoten_t* syn_ausdruck_dezimalzahl(BIS_speicher_t* speicher, SPF_spanne_t spanne, d32 wert);
+SYN_knoten_t* syn_ausdruck_ganzzahl(BIS_speicher_t* speicher, SPF_spanne_t spanne, g64 wert);
+SYN_knoten_t* syn_ausdruck_dezimalzahl(BIS_speicher_t* speicher, SPF_spanne_t spanne, d64 wert);
 SYN_knoten_t* syn_ausdruck_bezeichner(BIS_speicher_t* speicher, SPF_spanne_t spanne, BIS_text_t wert);
 SYN_knoten_t* syn_ausdruck_text(BIS_speicher_t* speicher, SPF_spanne_t spanne, BIS_text_t wert);
 SYN_knoten_t* syn_ausdruck_binär(BIS_speicher_t* speicher, SPF_spanne_t spanne, g32 op, SYN_knoten_t* links, SYN_knoten_t* rechts);
