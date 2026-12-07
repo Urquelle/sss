@@ -25,6 +25,7 @@ typedef enum SPF_wort_kategorie_e
     X(IMPORT,           "import",           SPF_WORT_NUR_DIREKTIVE,  1) /* import */ \
     X(LADE,             "lade",             SPF_WORT_NUR_DIREKTIVE,  1) /* include */ \
     X(AUSGABE,          "ausgabe",          SPF_WORT_NUR_DIREKTIVE,  1) /* print */ \
+    X(MIT,              "mit",              SPF_WORT_ANWEISUNG,      0) /* using */ \
     X(MARKE,            "marke",            SPF_WORT_NUR_DIREKTIVE,  1) /* anotation */ \
     X(VERTRAG,          "vertrag",          SPF_WORT_TYPDEKLARATION, 0) /* contract / interface */ \
     X(IMPL,             "impl",             SPF_WORT_DEKLARATION,    0) /* implementation block */ \

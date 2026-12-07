@@ -2537,6 +2537,15 @@ senker_anweisung_senken(SPF_senker_t* s, SYN_knoten_t* knoten)
             }
         } break;
 
+        case AST_KNOTEN_ANWEISUNG_MIT:
+        {
+            // Nur die versteckte Zeigervariable erzeugt Code; die Namen sind bereits aufgelöst
+            if (anw->mit.versteckte_deklaration != NULL)
+            {
+                senker_anweisung_senken(s, anw->mit.versteckte_deklaration);
+            }
+        } break;
+
         case AST_KNOTEN_ANWEISUNG_BLOCK:
         {
             n64 vorher_symbole = bis_sf_anzahl(&s->lokale_symbole);

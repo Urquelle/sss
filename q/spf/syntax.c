@@ -819,6 +819,73 @@ spf_syn_marken_einlesen(BIS_speicher_t* speicher, SPF_syntax_t* syntax)
 static SYN_knoten_t*
 spf_syn_anweisung_einlesen_kern(BIS_speicher_t* speicher, SPF_syntax_t* syntax);
 
+// `mit pfad.` oder `mit pfad/{a; b}.` — Ziel ist ausschließlich ein Name oder Pfad
+static SYN_knoten_t*
+spf_syn_mit_anweisung_einlesen(BIS_speicher_t* speicher, SPF_syntax_t* syntax)
+{
+    SPF_glied_t* sw = spf_syn_weiter(syntax, 1);
+    BIS_Feld(SYN_knoten_t*) auswahl = bis_feld_zgr(speicher, sizeof(SYN_knoten_t));
+
+    SPF_glied_t* g = spf_syn_erwarte(syntax, SPF_GLIED_BEZEICHNER);
+    if (g == NULL)
+    {
+        return syn_anweisung_ungültig(speicher, sw->spanne);
+    }
+    SYN_knoten_t* ziel = syn_ausdruck_bezeichner(speicher, g->spanne, g->text);
+    ziel->ausdruck->bezeichner.ist_eskapiert = g->ist_eskapiert;
+
+    while (spf_syn_passt(syntax, SPF_GLIED_PISA))
+    {
+        if (spf_syn_passt(syntax, SPF_GLIED_GKLAMMER_AUF))
+        {
+            while (spf_syn_ist(syntax, SPF_GLIED_BEZEICHNER, 0))
+            {
+                SPF_glied_t* n = spf_syn_weiter(syntax, 1);
+                bis_feld_zgr_hinzufügen(speicher, &auswahl, syn_ausdruck_bezeichner(speicher, n->spanne, n->text));
+                if (!spf_syn_passt(syntax, SPF_GLIED_STRICHPUNKT))
+                {
+                    break;
+                }
+            }
+            if (spf_syn_erwarte(syntax, SPF_GLIED_GKLAMMER_ZU) == NULL || bis_feld_anzahl(auswahl) == 0)
+            {
+                spf_diagnostik_melden_fehler_mit(
+                    speicher, &syntax->diagnostik, sw->spanne,
+                    bis_text("Die Auswahl hat die Form 'mit pfad/{a; b}.' und nennt mindestens einen Namen."));
+            }
+            break;
+        }
+
+        SPF_glied_t* teil = spf_syn_erwarte(syntax, SPF_GLIED_BEZEICHNER);
+        if (teil == NULL)
+        {
+            return syn_anweisung_ungültig(speicher, sw->spanne);
+        }
+        SYN_knoten_t* eig = syn_ausdruck_bezeichner(speicher, teil->spanne, teil->text);
+        ziel = syn_ausdruck_eigenschaft(speicher, spf_spanne_bereich(ziel->spanne, teil->spanne), ziel, eig);
+    }
+
+    if (!spf_syn_ist(syntax, SPF_GLIED_PUNKT, 0))
+    {
+        spf_diagnostik_melden_fehler_mit(
+            speicher, &syntax->diagnostik, spf_syn_glied(syntax, 0)->spanne,
+            bis_text("Hinter 'mit' steht nur ein Name oder Pfad, abgeschlossen mit '.'."));
+        // Rest der Anweisung überspringen, um Folgefehler zu vermeiden
+        while (!spf_syn_dateiende(syntax) &&
+               !spf_syn_ist(syntax, SPF_GLIED_PUNKT, 0) &&
+               !spf_syn_ist(syntax, SPF_GLIED_GKLAMMER_ZU, 0))
+        {
+            spf_syn_weiter(syntax, 1);
+        }
+        spf_syn_passt(syntax, SPF_GLIED_PUNKT);
+        return syn_anweisung_ungültig(speicher, sw->spanne);
+    }
+
+    SPF_glied_t* pkt = spf_syn_weiter(syntax, 1);
+    SPF_spanne_t ende = pkt != NULL ? pkt->spanne : ziel->spanne;
+    return syn_anweisung_mit(speicher, spf_spanne_bereich(sw->spanne, ende), ziel, auswahl);
+}
+
 SYN_knoten_t*
 spf_syn_anweisung_einlesen(BIS_speicher_t* speicher, SPF_syntax_t* syntax)
 {
@@ -924,6 +991,11 @@ spf_syn_anweisung_einlesen_kern(BIS_speicher_t* speicher, SPF_syntax_t* syntax)
         SPF_glied_t* pkt = spf_syn_erwarte(syntax, SPF_GLIED_PUNKT);
         SPF_spanne_t ende = pkt != NULL ? pkt->spanne : sw->spanne;
         anweisung = syn_anweisung_unerreichbar(speicher, spf_spanne_bereich(sw->spanne, ende));
+    }
+
+    else if (spf_syn_ist_schlüsselwort(syntax, SCHLÜSSELWORT_MIT, 0))
+    {
+        anweisung = spf_syn_mit_anweisung_einlesen(speicher, syntax);
     }
 
     else if (spf_syn_ist_schlüsselwort(syntax, SCHLÜSSELWORT_SCHIEBE_UMGEBUNG, 0))
@@ -2310,6 +2382,7 @@ spf_syn_routine_versuchen(BIS_speicher_t* speicher, SPF_syntax_t* syntax, SPF_gl
     w32 ist_methode = false;
     w32 ego_ist_zeiger = false;
     g32 vorheriger_index = syntax->glied_index;
+    BIS_Feld(SYN_knoten_t*) mit_anweisungen = bis_feld_zgr(speicher, sizeof(SYN_knoten_t));
 
     if (spf_syn_glied(syntax, 0)->art != SPF_GLIED_RKLAMMER_ZU)
     {
@@ -2371,6 +2444,9 @@ spf_syn_routine_versuchen(BIS_speicher_t* speicher, SPF_syntax_t* syntax, SPF_gl
             }
             else
             {
+                SPF_glied_t* mit_wort = spf_syn_ist_schlüsselwort(syntax, SCHLÜSSELWORT_MIT, 0)
+                    ? spf_syn_weiter(syntax, 1)
+                    : NULL;
                 SYN_knoten_t* param = spf_syn_deklaration_einlesen(speicher, syntax, false);
 
                 if (param->art == AST_KNOTEN_DEKLARATION_UNGÜLTIG)
@@ -2380,6 +2456,20 @@ spf_syn_routine_versuchen(BIS_speicher_t* speicher, SPF_syntax_t* syntax, SPF_gl
                 }
 
                 bis_feld_zgr_hinzufügen(speicher, &parameter, param);
+
+                if (mit_wort != NULL)
+                {
+                    g32 namen_anzahl = bis_feld_anzahl(param->deklaration->namen);
+                    for (g32 i = 0; i < namen_anzahl; ++i)
+                    {
+                        SYN_knoten_t* name = bis_feld_zgr_element(param->deklaration->namen, i);
+                        SYN_knoten_t* ziel = syn_ausdruck_bezeichner(speicher, name->spanne, name->ausdruck->bezeichner.wert);
+                        SYN_knoten_t* mit = syn_anweisung_mit(
+                            speicher, spf_spanne_bereich(mit_wort->spanne, name->spanne), ziel,
+                            bis_feld_zgr(speicher, sizeof(SYN_knoten_t)));
+                        bis_feld_zgr_hinzufügen(speicher, &mit_anweisungen, mit);
+                    }
+                }
             }
 
             if (!spf_syn_passt(syntax, SPF_GLIED_STRICHPUNKT))
@@ -2457,6 +2547,12 @@ spf_syn_routine_versuchen(BIS_speicher_t* speicher, SPF_syntax_t* syntax, SPF_gl
 
         if (spf_syn_glied(syntax, 0)->art != SPF_GLIED_GKLAMMER_AUF)
         {
+            if (bis_feld_anzahl(mit_anweisungen) > 0)
+            {
+                spf_diagnostik_melden_fehler_mit(
+                    speicher, &syntax->diagnostik, klammer_auf->spanne,
+                    bis_text("'mit' vor einem Parameter erfordert eine Routine mit Rumpf."));
+            }
             SPF_spanne_t spanne = spf_spanne_bereich(klammer_auf->spanne, klammer_zu->spanne);
             SYN_knoten_t* erg = syn_ausdruck_routine(
                 speicher,
@@ -2477,6 +2573,17 @@ spf_syn_routine_versuchen(BIS_speicher_t* speicher, SPF_syntax_t* syntax, SPF_gl
         if (spf_syn_glied(syntax, 0)->art == SPF_GLIED_GKLAMMER_AUF)
         {
             rumpf = spf_syn_anweisung_einlesen(speicher, syntax);
+        }
+
+        if (bis_feld_anzahl(mit_anweisungen) > 0 && rumpf != NULL && rumpf->art == AST_KNOTEN_ANWEISUNG_BLOCK)
+        {
+            g32 anz = bis_feld_anzahl(rumpf->anweisung->block.anweisungen);
+            for (g32 i = 0; i < anz; ++i)
+            {
+                bis_feld_zgr_hinzufügen(
+                    speicher, &mit_anweisungen, bis_feld_zgr_element(rumpf->anweisung->block.anweisungen, i));
+            }
+            rumpf->anweisung->block.anweisungen = mit_anweisungen;
         }
 
         if (rückgabe || rumpf)

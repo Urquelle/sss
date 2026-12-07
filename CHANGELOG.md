@@ -6,6 +6,20 @@ Das Format orientiert sich an [Keep a Changelog](https://keepachangelog.com/de/1
 
 ## [Unreleased]
 
+## [0.5.0] - 2026-12-07
+
+### Hinzugefügt
+- **`mit` (`sss-dmy`, Schritt 1):** Macht Felder, Methoden, assoziierte Funktionen und Konstanten einer Schablone oder die Namen eines Moduls als Aliase sichtbar.
+  - Als Anweisung (`mit p.`, `mit spieler/pos.`), vor Parametern (`(mit p | *Punkt)`) und auf Dateiebene für Module.
+  - Auswahlliste `mit p/{x; y}.`; jeder Namenskonflikt ist ein Fehler (neuer Diagnosecode `E0044`).
+  - Der Pfad wird einmal ausgewertet. Die Semantik (`q/spf/semantik_mit.c`) schreibt Verwendungen in normale Zugriffe um, VM und x64-Backend bleiben dadurch gleich.
+  - LSP-Vervollständigung der sichtbar gemachten Namen und VS-Code-Grammatik; mit `sss --syntax vim` erzeugte Syntaxdateien müssen neu erzeugt werden.
+  - Beispiel `d/beispiel_mit.sss`, 2 neue Prüfgruppen (213/213 unter Standard & ASan/UBSan).
+
+### Geändert
+- **Inkompatibel:** `mit` ist ein Schlüsselwort; als Bezeichner nur noch als `@mit`.
+- Azure-Pipeline entfernt.
+
 ## [0.4.0] - 2026-12-07
 
 ### Geändert

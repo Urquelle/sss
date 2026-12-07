@@ -26,6 +26,7 @@ Der Ersteller ist in **C17 (Clang)** geschrieben, nutzt eine arena-basierte, zus
   - [7. Implizite Umgebung (`umgebung`, `#umgebung`, `schiebe_umgebung`)](#7-implizite-umgebung-umgebung-umgebung-schiebe_umgebung)
   - [8. Standardbibliothek: `Speicherwirt` & Gepufferte E/A](#8-standardbibliothek-speicherwirt--gepufferte-ea)
   - [9. Erstellungszeit-Ausführung (`#!`) & Module (`#import` / `#lade`)](#9-erstellungszeit-ausführung--module-import--lade)
+  - [10. Namen sichtbar machen (`mit`)](#10-namen-sichtbar-machen-mit)
 - [Ausführbare Beispielprogramme](#ausführbare-beispielprogramme)
 - [Architektur & Pipeline](#architektur--pipeline)
 - [CI/CD & Releases](#cicd--releases)
@@ -397,6 +398,34 @@ Ausführen || () -> G32
 }
 ```
 
+### 10. Namen sichtbar machen (`mit`)
+
+`mit` holt die Namen einer Schablone (Felder, Methoden, assoziierte Funktionen und Konstanten) oder eines Moduls in den aktuellen Gültigkeitsbereich. Die Namen sind Aliase, keine Kopien.
+
+```sss
+M || #import »mathe.sss«
+mit M/{Verdopple}.                  ## auf Dateiebene nur Module
+
+Verschiebe || (mit p | *Punkt; um | G32)
+{
+    x = x + um.                     ## ändert p/x
+}
+
+Ausführen || (parameter | []Text)
+{
+    p | Punkt = { /x = 1; /y = 2 }.
+    mit p.                          ## gilt ab hier bis zum Blockende
+    x = 5.                          ## p/x ist jetzt 5
+    #ausgabe Summe()                ## entspricht p/Summe()
+}
+```
+
+- Hinter `mit` steht nur ein Name oder Pfad; der Pfad wird genau einmal ausgewertet.
+- `mit pfad/{a; b}.` macht nur die genannten Namen sichtbar.
+- Jeder Namenskonflikt (lokal, global oder durch ein zweites `mit`) ist ein Fehler.
+- `konst` und unveränderliche Wertparameter bleiben schreibgeschützt.
+- Namen aus `mit` auf Dateiebene werden nicht an Importeure weitergereicht.
+
 ---
 
 ## Ausführbare Beispielprogramme
@@ -405,6 +434,7 @@ Alle Kernfeatures lassen sich direkt mit dem Ersteller ausführen:
 
 | Datei | Inhalt | Aufruf |
 |---|---|---|
+| [`d/beispiel_mit.sss`](d/beispiel_mit.sss) | `mit` als Anweisung, vor Parametern, für Module & mit Auswahlliste | `e/sss d/beispiel_mit.sss` |
 | [`d/beispiel_variante_weiche.sss`](d/beispiel_variante_weiche.sss) | `variante`, Tagged Unions, `weiche`-Ausdruck, Bereiche, `wert`, `@`-Escape | `e/sss d/beispiel_variante_weiche.sss` |
 | [`d/beispiel_mehrfach_rueckgabe.sss`](d/beispiel_mehrfach_rueckgabe.sss) | Mehrfach-Rückgabewerte, benamtes `ergo`, `*`, `final` & `oder_ergo` | `e/sss d/beispiel_mehrfach_rueckgabe.sss` |
 | [`d/beispiel_vertrag_impl_generiks.sss`](d/beispiel_vertrag_impl_generiks.sss) | `vertrag`, `impl`, Operator-Verträge, `*dyn`, Generics & Const-Generics | `e/sss d/beispiel_vertrag_impl_generiks.sss` |

@@ -891,6 +891,18 @@ syn_anweisung_unerreichbar(BIS_speicher_t* speicher, SPF_spanne_t spanne)
 }
 
 SYN_knoten_t*
+syn_anweisung_mit(BIS_speicher_t* speicher, SPF_spanne_t spanne, SYN_knoten_t* ziel, BIS_Feld(SYN_knoten_t*) auswahl)
+{
+    SYN_knoten_t* erg = syn_anweisung(speicher, AST_KNOTEN_ANWEISUNG_MIT, spanne);
+    erg->anweisung->mit.ziel = ziel;
+    erg->anweisung->mit.auswahl = auswahl;
+    erg->anweisung->mit.versteckte_deklaration = NULL;
+    erg->anweisung->mit.versteckter_name = bis_text("");
+    erg->anweisung->mit.symbole = bis_feld_zgr(speicher, sizeof(SEM_symbol_t));
+    return erg;
+}
+
+SYN_knoten_t*
 syn_anweisung_schiebe_umgebung(
     BIS_speicher_t* speicher,
     SPF_spanne_t spanne,
@@ -1911,6 +1923,13 @@ syn_knoten_klonen(BIS_speicher_t* speicher, SYN_knoten_t* knoten)
                     z->annahme.bedingung = syn_knoten_klonen(speicher, q->annahme.bedingung);
                     break;
                 case AST_KNOTEN_ANWEISUNG_UNERREICHBAR:
+                    break;
+                case AST_KNOTEN_ANWEISUNG_MIT:
+                    z->mit.ziel = syn_knoten_klonen(speicher, q->mit.ziel);
+                    z->mit.auswahl = syn_feld_knoten_klonen(speicher, q->mit.auswahl);
+                    z->mit.versteckte_deklaration = syn_knoten_klonen(speicher, q->mit.versteckte_deklaration);
+                    z->mit.versteckter_name = q->mit.versteckter_name;
+                    z->mit.symbole = bis_feld_zgr(speicher, sizeof(SEM_symbol_t));
                     break;
                 case AST_KNOTEN_ANWEISUNG_SCHIEBE_UMGEBUNG:
                     z->schiebe_umgebung.ist_einzelfeld = q->schiebe_umgebung.ist_einzelfeld;

@@ -1,0 +1,47 @@
+## Beispielprogramm: »mit« als Anweisung, vor Parametern und für Module
+## Aufruf: e/sss d/beispiel_mit.sss
+
+M || #import »mit_modul.sss«
+
+## Auf Dateiebene sind nur Module erlaubt; die Auswahl hält die Namen sichtbar im Blick
+mit M/{Faktor; Verdopple}.
+
+Punkt || schablone
+{
+    x | G32.
+    y | G32.
+}
+
+impl Punkt
+{
+    Summe || (*ego) -> G32
+    {
+        mit ego.
+        ergo x + y.
+    }
+}
+
+## »mit« vor einem Parameter gilt im ganzen Rumpf
+Verschiebe || (mit p | *Punkt; um | G32)
+{
+    x = x + um.
+    y = y + um.
+}
+
+Ausführen || (parameter | []Text)
+{
+    p | Punkt = { /x = 1; /y = 2 }.
+
+    {
+        mit p.
+        x = 5.                      ## Alias: ändert p/x
+        #ausgabe p/x                ## 5
+        #ausgabe Summe()            ## 7, entspricht p/Summe()
+    }
+
+    Verschiebe(&p; 10).
+
+    mit p/{x}.                      ## nur x ist sichtbar
+    #ausgabe x                      ## 15
+    #ausgabe Verdopple(x) + Faktor  ## 33
+}

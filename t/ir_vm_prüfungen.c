@@ -165,6 +165,8 @@ ir_vm_prüfer_alle_prüfungen_ausführen(SPF_schöpfer_t* schöpfer, IR_VM_Prüf
     ir_vm_prüfer_ausführen(schöpfer, prüfer, bis_text("E2E Speichersicherheit, Umbruch-Arithmetik & Modi"), ir_vm_prüfer_speicher_sicherheit_und_modi_prüfen, ausgabe);
     ir_vm_prüfer_ausführen(schöpfer, prüfer, bis_text("E2E Umgebung, #umgebung & schiebe_umgebung LIFO"), ir_vm_prüfer_umgebung_und_schiebe_umgebung_prüfen, ausgabe);
     ir_vm_prüfer_ausführen(schöpfer, prüfer, bis_text("E2E Speicherwirt (Arena/Prüf) & Gepufferte E/A"), ir_vm_prüfer_speicherwirt_und_ea_prüfen, ausgabe);
+    ir_vm_prüfer_ausführen(schöpfer, prüfer, bis_text("E2E mit: Felder, Methoden, Konstanten, Parameter & Module"), ir_vm_prüfer_mit_felder_methoden_parameter_und_module_prüfen, ausgabe);
+    ir_vm_prüfer_ausführen(schöpfer, prüfer, bis_text("E2E mit: Konflikte, Auswahl, Dateiebene & konst"), ir_vm_prüfer_mit_fehlerfälle_prüfen, ausgabe);
 }
 
 Prüfung_Ergebnis
@@ -410,6 +412,23 @@ qs_e2e_modul_vfs_lesen(BIS_text_t dateiname, BIS_datei_t* erg)
     {
         erg->name = dateiname;
         erg->inhalt = bis_text("Quadrat || (n | G32) -> G32 { ergo n * n. }\n");
+        erg->größe = erg->inhalt.größe;
+        return true;
+    }
+    if (bis_text_ist_gleich(dateiname, bis_text("e2e/werte.sss")))
+    {
+        erg->name = dateiname;
+        erg->inhalt = bis_text(
+            "Paar || schablone { a | G32. b | G32. }\n"
+            "grund | G32 = 100.\n"
+            "Dreifach || (n | G32) -> G32 { ergo n * 3. }\n");
+        erg->größe = erg->inhalt.größe;
+        return true;
+    }
+    if (bis_text_ist_gleich(dateiname, bis_text("e2e/weiter.sss")))
+    {
+        erg->name = dateiname;
+        erg->inhalt = bis_text("W || #import »werte.sss«.\nmit W.\nVier || () -> G32 { ergo Dreifach(1) + 1. }\n");
         erg->größe = erg->inhalt.größe;
         return true;
     }
@@ -1157,6 +1176,123 @@ ir_vm_prüfer_speicherwirt_und_ea_prüfen(SPF_schöpfer_t* schöpfer, IR_VM_Prü
     TEST_ANNAHME_GL_G32(1, e.kompilierung_ok, "Speicherwirt & E/A Kompilierung fehlgeschlagen");
     TEST_ANNAHME_GL_G32(1, e.vm_ergebnis.erfolgreich, "Speicherwirt & E/A Ausfuehrung fehlgeschlagen");
     TEST_ANNAHME_GL_G32(102, (g32)e.vm_ergebnis.rückgabe_ganz, "Speicherwirt & E/A Ergebnis muss 102 sein");
+
+    return prüfung_ergebnis_erfolg();
+}
+
+Prüfung_Ergebnis
+ir_vm_prüfer_mit_felder_methoden_parameter_und_module_prüfen(SPF_schöpfer_t* schöpfer, IR_VM_Prüfer* prüfer)
+{
+    (void)prüfer;
+    BIS_betriebssystem_t bs = bis_bs();
+    bs.DateiEinlesen = qs_e2e_modul_vfs_lesen;
+    SPF_schöpfer_t lokal = spf_schöpfer(schöpfer->pspeicher, schöpfer->pspeicher, bs);
+
+    QS_e2e_ergebnis_t e = qs_e2e_ausführen(&lokal, "e2e/app.sss",
+        "W || #import »werte.sss«.\n"
+        "mit W.\n"
+        "Punkt || schablone { x | G32. y | G32. }\n"
+        "Halter || schablone { punkt | *Punkt. }\n"
+        "Kiste[T] || schablone { inhalt | T. }\n"
+        "impl Punkt {\n"
+        "    EINS | G32 = 1.\n"
+        "    Summe || (*ego) -> G32 { mit ego. ergo x + y. }\n"
+        "    Neu || (n | G32) -> Punkt { p | Punkt = { /x = n; /y = n }. ergo p. }\n"
+        "}\n"
+        "Schiebe || (mit p | *Punkt) { x = x + 10. }\n"
+        "LiesY || (mit p | Punkt) -> G32 { ergo y. }\n"
+        "Ausführen || () -> G32 {\n"
+        "    p | Punkt = { /x = 1; /y = 2 }.\n"
+        "    q | Punkt = { /x = 50; /y = 60 }.\n"
+        "    {\n"
+        "        mit p.\n"
+        "        x = 5.\n"                          /* Alias: ändert p/x */
+        "        annahme(p/x == 5).\n"
+        "        annahme(Summe() == 7).\n"
+        "        annahme(EINS == 1).\n"
+        "        n |= Neu(4).\n"
+        "        annahme(n/y == 4).\n"
+        "    }\n"
+        "    Schiebe(&p).\n"
+        "    annahme(p/x == 15 ∧ LiesY(p) == 2).\n"
+        "    h | Halter = { /punkt = &p }.\n"
+        "    {\n"
+        "        mit h/punkt.\n"
+        "        h/punkt = &q.\n"                    /* Pfad wurde bei »mit« einmal ausgewertet */
+        "        annahme(x == 15).\n"
+        "    }\n"
+        "    {\n"
+        "        mit p/{y}.\n"
+        "        x |= 1000.\n"                       /* nicht ausgewählt, daher frei */
+        "        annahme(x + y == 1002).\n"
+        "    }\n"
+        "    k | Kiste[G32] = { /inhalt = 3 }.\n"
+        "    {\n"
+        "        mit k.\n"
+        "        annahme(inhalt == 3).\n"
+        "    }\n"
+        "    paar | Paar = { /a = 1; /b = 2 }.\n"
+        "    grund = grund + paar/b.\n"
+        "    ergo Dreifach(p/x) + grund.\n"          /* 45 + 102 */
+        "}\n",
+        0);
+    TEST_ANNAHME_GL_G32(1, e.kompilierung_ok, "mit-E2E-Kompilierung fehlgeschlagen");
+    TEST_ANNAHME_GL_G32(1, e.vm_ergebnis.erfolgreich, "mit-E2E-Ausführung fehlgeschlagen");
+    TEST_ANNAHME_GL_G32(147, (g32)e.vm_ergebnis.rückgabe_ganz, "mit-E2E muss 147 liefern");
+
+    return prüfung_ergebnis_erfolg();
+}
+
+Prüfung_Ergebnis
+ir_vm_prüfer_mit_fehlerfälle_prüfen(SPF_schöpfer_t* schöpfer, IR_VM_Prüfer* prüfer)
+{
+    (void)prüfer;
+    BIS_betriebssystem_t bs = bis_bs();
+    bs.DateiEinlesen = qs_e2e_modul_vfs_lesen;
+
+    static const char* fälle[] = {
+        /* Konflikt mit lokalem Namen */
+        "Ausführen || () { x |= 1. p | P. mit p. }",
+        /* zweites mit */
+        "Ausführen || () { p | P. q | P. mit p. mit q. }",
+        /* Konflikt mit globalem Namen */
+        "x | G32 = 1. Ausführen || () { p | P. mit p. }",
+        /* spätere Deklaration im selben Block */
+        "Ausführen || () { p | P. mit p. x |= 1. }",
+        /* unbekannter Name in der Auswahl */
+        "Ausführen || () { p | P. mit p/{z}. }",
+        /* kein Modul und keine Schablone */
+        "Ausführen || () { a |= 1. mit a. }",
+        /* Typname statt Wert */
+        "Ausführen || () { mit P. }",
+        /* Ausdruck statt Name oder Pfad */
+        "H || () -> P { p | P. ergo p. } Ausführen || () { mit H(). }",
+        /* Sichtbarkeit endet mit dem Block */
+        "Ausführen || () { p | P. { mit p. } x = 1. }",
+        /* Wertparameter ist nur lesbar */
+        "F || (mit p | P) { x = 1. } Ausführen || () { }",
+        /* auf Dateiebene nur Module */
+        "g | P. mit g. Ausführen || () { }",
+        /* Mehrfach-Bindung auf einen Alias */
+        "Z || () -> (G32; G32) { ergo 1; 2. } Ausführen || () { p | P. mit p. x, y = Z(). }",
+        /* per mit sichtbare Namen werden nicht weitergereicht */
+        "#import »weiter.sss«. Ausführen || () { a |= Dreifach(1). }",
+        /* abgebrochene Auswahl */
+        "Ausführen || () { p | P. mit p/{",
+    };
+
+    for (g32 i = 0; i < (g32)(sizeof(fälle) / sizeof(fälle[0])); ++i)
+    {
+        SPF_schöpfer_t lokal = spf_schöpfer(schöpfer->pspeicher, schöpfer->pspeicher, bs);
+        char quelle[1024];
+        snprintf(quelle, sizeof(quelle), "P || schablone { x | G32. y | G32. }\n%s", fälle[i]);
+        QS_e2e_ergebnis_t e = qs_e2e_ausführen(&lokal, "e2e/fehler.sss", quelle, 0);
+        if (e.kompilierung_ok)
+        {
+            printf("  mit-Fehlerfall %d wurde nicht gemeldet: %s\n", i, fälle[i]);
+        }
+        TEST_ANNAHME_GL_G32(0, e.kompilierung_ok, "mit-Fehlerfall muss eine Diagnose liefern");
+    }
 
     return prüfung_ergebnis_erfolg();
 }

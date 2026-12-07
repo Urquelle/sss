@@ -520,6 +520,9 @@ sem_init(
     sem_basis_typen_laden(speicher, semantik, system);
 }
 
+static void
+sem_globale_mit_registrieren(BIS_speicher_t* speicher, SEM_t* semantik);
+
 void
 sem_starten(SPF_schöpfer_t* schöpfer, SEM_t* semantik, w32 mit_hauptmethode)
 {
@@ -548,6 +551,8 @@ sem_starten(SPF_schöpfer_t* schöpfer, SEM_t* semantik, w32 mit_hauptmethode)
     sem_importe_registrieren(schöpfer, semantik);
     // Pass 2: Alle Top-Level-Deklarationen registrieren
     sem_deklarationen_registrieren(schöpfer->pspeicher, semantik);
+    // Pass 2+: »mit« auf Dateiebene (Typen aus Modulen müssen vor den Signaturen sichtbar sein)
+    sem_globale_mit_registrieren(schöpfer->pspeicher, semantik);
     // Pass 2a: Typ-Aliase & Vertraege aufloesen
     sem_verträge_und_aliase_vorbereiten(schöpfer->pspeicher, semantik);
     // Pass 2a+: Umgebung-Schablone synthetisieren
@@ -596,6 +601,10 @@ sem_import_symbole_übernehmen(
     for (g32 i = 0; i < anzahl_symbole; ++i)
     {
         SEM_symbol_t* symbol = bis_feld_zgr_element(modul->zone->symbole, i);
+        if (symbol->ist_mit_alias)
+        {
+            continue; // per »mit« sichtbare Namen werden nicht an Importeure weitergereicht
+        }
         SEM_symbol_t* vorhanden = spf_sem_zone_symbol_suchen(semantik->zone, symbol->name, false);
         if (vorhanden != NULL)
         {
@@ -1048,7 +1057,8 @@ sem_globale_anweisungen_der_hauptmethode_zuordnen(BIS_speicher_t* speicher, SEM_
         SYN_knoten_t* anweisung = bis_feld_zgr_element(semantik->asb->anweisungen, i);
         if (anweisung->art == AST_KNOTEN_ANWEISUNG_DEKLARATION
         ||  anweisung->art == AST_KNOTEN_ANWEISUNG_LADE
-        ||  anweisung->art == AST_KNOTEN_ANWEISUNG_IMPORT)
+        ||  anweisung->art == AST_KNOTEN_ANWEISUNG_IMPORT
+        ||  anweisung->art == AST_KNOTEN_ANWEISUNG_MIT)
         {
             continue;
         }
@@ -1073,7 +1083,8 @@ sem_globale_anweisungen_analysieren(BIS_speicher_t* speicher, SEM_t* semantik)
         SYN_knoten_t* anweisung = bis_feld_zgr_element(semantik->asb->anweisungen, i);
         if (anweisung->art == AST_KNOTEN_ANWEISUNG_DEKLARATION
         ||  anweisung->art == AST_KNOTEN_ANWEISUNG_LADE
-        ||  anweisung->art == AST_KNOTEN_ANWEISUNG_IMPORT)
+        ||  anweisung->art == AST_KNOTEN_ANWEISUNG_IMPORT
+        ||  anweisung->art == AST_KNOTEN_ANWEISUNG_MIT)
         {
             continue;
         }
@@ -3229,6 +3240,22 @@ sem_binär_ergebnis_typ(SEM_t* semantik, SEM_datentyp_t* links, SEM_datentyp_t* 
     return links->größe >= rechts->größe ? links : rechts;
 }
 
+#include "spf/semantik_mit.c"
+
+static void
+sem_globale_mit_registrieren(BIS_speicher_t* speicher, SEM_t* semantik)
+{
+    g32 anzahl = bis_feld_anzahl(semantik->asb->anweisungen);
+    for (g32 i = 0; i < anzahl; ++i)
+    {
+        SYN_knoten_t* anweisung = bis_feld_zgr_element(semantik->asb->anweisungen, i);
+        if (anweisung->art == AST_KNOTEN_ANWEISUNG_MIT)
+        {
+            sem_mit_analysieren(speicher, semantik, anweisung, true);
+        }
+    }
+}
+
 /* ausdruck analysieren {{{ */
 static void
 sem_ausdruck_analysieren_kern(
@@ -3365,6 +3392,13 @@ sem_ausdruck_analysieren_kern(
 
         case AST_KNOTEN_AUSDRUCK_BEZEICHNER:
         {
+            sem_mit_umschreiben(speicher, semantik, knoten);
+            if (knoten->art != AST_KNOTEN_AUSDRUCK_BEZEICHNER)
+            {
+                sem_ausdruck_analysieren_kern(speicher, semantik, knoten, erwarteter_datentyp);
+                return;
+            }
+
             SEM_symbol_t* symbol = sem_bezeichner_analysieren(speicher, semantik, ausdruck->bezeichner.wert);
             if (!Symbol_Gültig(symbol))
             {
@@ -3860,6 +3894,7 @@ sem_ausdruck_analysieren_kern(
         case AST_KNOTEN_AUSDRUCK_AUFRUF:
         {
             Syn_Ausdruck* basis = ausdruck->aufruf.basis;
+            sem_mit_umschreiben(speicher, semantik, basis); // vor der Methodenerkennung
 
             // Pruefen, ob es ein Varianten-Konstruktor ist: Form/Kreis(5,0) oder /Kreis(5,0)
             if (basis != NULL &&
@@ -4523,7 +4558,7 @@ sem_ausdruck_analysieren_kern(
             if (basis->symbol != NULL && basis->symbol->art == SYM_MODUL)
             {
                 SEM_symbol_t* mod_sym = spf_sem_zone_symbol_suchen(basis->symbol->zone, name, false);
-                if (!Symbol_Gültig(mod_sym))
+                if (!Symbol_Gültig(mod_sym) || mod_sym->ist_mit_alias)
                 {
                     spf_diagnostik_melden_fehler_unbekannter_bezeichner(
                         speicher, semantik->diagnostik, eigenschaft->spanne, name);
@@ -5124,6 +5159,11 @@ sem_anweisung_analysieren_kern(
             sem_ausdruck_analysieren(speicher, semantik, anweisung->ausdruck.ausdruck, NULL);
         } break;
 
+        case AST_KNOTEN_ANWEISUNG_MIT:
+        {
+            sem_mit_analysieren(speicher, semantik, knoten, false);
+        } break;
+
         case AST_KNOTEN_ANWEISUNG_BLOCK:
         {
             SEM_zone_t* block_zone = spf_sem_zone(speicher, bis_text("block"), semantik->zone);
@@ -5492,6 +5532,12 @@ sem_anweisung_analysieren_kern(
                     {
                         spf_diagnostik_melden_fehler_unbekannter_bezeichner(
                             speicher, semantik->diagnostik, ziel->spanne, ziel->name);
+                        continue;
+                    }
+                    if (vorh->mit_basis != NULL)
+                    {
+                        sem_mit_fehler(speicher, semantik, ziel->spanne,
+                            "mit: '%.*s' kann nicht Ziel einer Mehrfach-Bindung sein; bitte den vollen Pfad nutzen.", ziel->name);
                         continue;
                     }
                     if (vorh->art != SYM_VARIABLE)

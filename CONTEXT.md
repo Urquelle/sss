@@ -89,6 +89,10 @@ _Avoid_: res, return
 **weiche**:
 Erschöpfender Musterabgleich (Pattern Matching) als Ausdruck und Anweisung mit `sonst`, `*`-Wildcards, `∨`-OR-Mustern, `wenn`-Guards, `als`-Gesamtwert-Bindings, Bereichen (`..`, `..=`), Schablonen-/Varianten-Destrukturierung sowie `wenn`/`solange`-Kurzformen. Schlüsselwörter können per `@<name>` als Bezeichner genutzt werden.
 
+**mit**:
+Macht die Namen einer Schablone (Felder, Methoden, Konstanten) oder eines Moduls als Aliase im aktuellen Gültigkeitsbereich sichtbar: als Anweisung (`mit p.`, mit Auswahl `mit p/{x; y}.`), vor Parametern (`(mit p | *Punkt)`) und auf Dateiebene für Module. Namenskonflikte sind Fehler.
+_Avoid_: using, with
+
 **ausgabe**:
 Ausgabe auf Standardausgabe.
 
@@ -138,7 +142,7 @@ _Avoid_: Token
 Observer-Pattern für Compiler-Lebenszyklus-Events. Architekturelle Schnittstelle für zukünftige Tools (LSP).
 
 **Diagnose**:
-Strukturierte Fehlerbehandlung mit aktuell 42 Fehlercodes und Quelltext-Spans. Muss robust, deterministisch (bei Parallelisierung) und absturzfrei für Einsatz als Bibliothek und Language-Server sein.
+Strukturierte Fehlerbehandlung mit aktuell 44 Fehlercodes und Quelltext-Spans. Muss robust, deterministisch (bei Parallelisierung) und absturzfrei für Einsatz als Bibliothek und Language-Server sein.
 
 **Zwischendarstellung**:
 Backend-agnostische, typisierte SSA-IR mit Block-Parametern (statt Phi-Knoten), Verifier und 5 Optimierungspässen (Mem2Reg, Constant Folding & Propagation, CFG-Vereinfachung, Dead Code Elimination, Funktions-Inlining) in `q/spf/ir.{h,c}` und `q/spf/opt.{h,c}` mit austauschbarer Backend-Schnittstelle `SPF_backend_t` (Bytecode-VM für Ausführung, REPL & `#!` sowie direktes natives x86-64-AOT-Backend für COFF `.obj` / ELF64 `.o` & verknüpfte Executables). Abkürzung: IR.

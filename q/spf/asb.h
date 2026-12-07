@@ -123,7 +123,8 @@ typedef struct SYN_ausdruck_kompositum_eigenschaft_t SYN_ausdruck_kompositum_eig
     X(AST_KNOTEN_ANWEISUNG_MEHRFACH_BINDUNG, 68, "Anweisung MehrfachBindung") \
     X(AST_KNOTEN_ANWEISUNG_ANNAHME, 69, "Anweisung Annahme")             \
     X(AST_KNOTEN_ANWEISUNG_UNERREICHBAR, 74, "Anweisung Unerreichbar")   \
-    X(AST_KNOTEN_ANWEISUNG_SCHIEBE_UMGEBUNG, 75, "Anweisung SchiebeUmgebung")
+    X(AST_KNOTEN_ANWEISUNG_SCHIEBE_UMGEBUNG, 75, "Anweisung SchiebeUmgebung") \
+    X(AST_KNOTEN_ANWEISUNG_MIT, 76, "Anweisung Mit")
 
 typedef enum AST_knoten_art_e
 {
@@ -775,6 +776,15 @@ struct SYN_anweisung_t
 
         struct
         {
+            SYN_knoten_t* ziel;                     // Name oder Pfad: `p`, `spieler/pos`
+            BIS_Feld(SYN_knoten_t*) auswahl;        // `/{a; b}`; leer = alle Namen
+            SYN_knoten_t* versteckte_deklaration;   // von der Semantik erzeugt: Zeiger auf das Ziel
+            BIS_text_t versteckter_name;            // stabil über AST-Klone hinweg
+            BIS_Feld(SEM_symbol_t) symbole;         // eingeführte Namen (für den Language-Server)
+        } mit;
+
+        struct
+        {
             w32 ist_einzelfeld;
             BIS_text_t feld_name;
             SYN_knoten_t* ausdruck;
@@ -893,6 +903,7 @@ SYN_knoten_t* syn_anweisung_wert(BIS_speicher_t* speicher, SPF_spanne_t spanne, 
 SYN_knoten_t* syn_anweisung_mehrfach_bindung(BIS_speicher_t* speicher, SPF_spanne_t spanne, BIS_Feld(SYN_bindung_ziel_t*) ziele, SYN_knoten_t* ausdruck, w32 ist_deklaration);
 SYN_knoten_t* syn_anweisung_annahme(BIS_speicher_t* speicher, SPF_spanne_t spanne, SYN_knoten_t* bedingung);
 SYN_knoten_t* syn_anweisung_unerreichbar(BIS_speicher_t* speicher, SPF_spanne_t spanne);
+SYN_knoten_t* syn_anweisung_mit(BIS_speicher_t* speicher, SPF_spanne_t spanne, SYN_knoten_t* ziel, BIS_Feld(SYN_knoten_t*) auswahl);
 SYN_knoten_t* syn_anweisung_schiebe_umgebung(BIS_speicher_t* speicher, SPF_spanne_t spanne, w32 ist_einzelfeld, BIS_text_t feld_name, SYN_knoten_t* ausdruck, SYN_knoten_t* rumpf);
 SYN_ausdruck_kompositum_eigenschaft_t* syn_ausdruck_kompositum_eigenschaft(BIS_speicher_t* speicher, SPF_spanne_t spanne, BIS_text_t name, SYN_knoten_t* ausdruck, w32 ist_benamt);
 

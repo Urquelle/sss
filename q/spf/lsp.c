@@ -1675,6 +1675,70 @@ lsp_completion_kind_für_symbol(const SEM_symbol_t* sym)
     }
 }
 
+// Schlägt die Namen vor, die vor dem Cursor in umschließenden Blöcken per »mit« sichtbar wurden
+static void
+lsp_completion_mit_namen(
+    SPF_lsp_server_t* server,
+    SYN_knoten_t* knoten,
+    g32 cursor_byte,
+    BIS_text_t präfix,
+    BIS_json_schreiber_t* body,
+    w32* erstes,
+    g32 tiefe)
+{
+    if (knoten == NULL || knoten->anweisung == NULL || tiefe > 64 ||
+        !lsp_spanne_enthält_byte(knoten->spanne, cursor_byte))
+    {
+        return;
+    }
+
+    switch (knoten->art)
+    {
+        case AST_KNOTEN_ANWEISUNG_BLOCK:
+        {
+            g32 anz = bis_feld_anzahl(knoten->anweisung->block.anweisungen);
+            for (g32 i = 0; i < anz; ++i)
+            {
+                SYN_knoten_t* a = (SYN_knoten_t*)bis_feld_zgr_element(knoten->anweisung->block.anweisungen, i);
+                if (a != NULL && a->art == AST_KNOTEN_ANWEISUNG_MIT && a->spanne.von.versatz < cursor_byte)
+                {
+                    g32 s_anz = bis_feld_anzahl(a->anweisung->mit.symbole);
+                    for (g32 s = 0; s < s_anz; ++s)
+                    {
+                        SEM_symbol_t* sym = (SEM_symbol_t*)bis_feld_zgr_element(a->anweisung->mit.symbole, s);
+                        if (!lsp_präfix_passt(sym->name, präfix))
+                        {
+                            continue;
+                        }
+                        BIS_json_schreiber_t det;
+                        bis_json_schreiber_init(&det, server->bs);
+                        if (sym->datentyp != NULL) lsp_datentyp_formatieren(&det, sym->datentyp, 0);
+                        lsp_completion_eintrag_schreiben(
+                            body, erstes, sym->name, lsp_completion_kind_für_symbol(sym), bis_json_schreiber_text(&det));
+                        bis_json_schreiber_zerstören(&det);
+                    }
+                }
+                lsp_completion_mit_namen(server, a, cursor_byte, präfix, body, erstes, tiefe + 1);
+            }
+        } break;
+        case AST_KNOTEN_ANWEISUNG_WENN:
+            lsp_completion_mit_namen(server, knoten->anweisung->wenn.rumpf, cursor_byte, präfix, body, erstes, tiefe + 1);
+            lsp_completion_mit_namen(server, knoten->anweisung->wenn.alternative, cursor_byte, präfix, body, erstes, tiefe + 1);
+            break;
+        case AST_KNOTEN_ANWEISUNG_SOLANGE:
+            lsp_completion_mit_namen(server, knoten->anweisung->solange.rumpf, cursor_byte, präfix, body, erstes, tiefe + 1);
+            break;
+        case AST_KNOTEN_ANWEISUNG_FÜR:
+            lsp_completion_mit_namen(server, knoten->anweisung->für.rumpf, cursor_byte, präfix, body, erstes, tiefe + 1);
+            break;
+        case AST_KNOTEN_ANWEISUNG_SCHIEBE_UMGEBUNG:
+            lsp_completion_mit_namen(server, knoten->anweisung->schiebe_umgebung.rumpf, cursor_byte, präfix, body, erstes, tiefe + 1);
+            break;
+        default:
+            break;
+    }
+}
+
 static void
 lsp_completion_behandeln(
     SPF_lsp_server_t* server,
@@ -1885,6 +1949,10 @@ lsp_completion_behandeln(
                         }
                     }
                 }
+
+                // 1b. Durch »mit« sichtbare Namen
+                lsp_completion_mit_namen(
+                    server, rausdr->ausdruck->routine.rumpf, byte_pos, präfix, &body, &erstes, 0);
             }
 
             // 2. Globale & System-Symbole
@@ -1917,7 +1985,7 @@ lsp_completion_behandeln(
             static const char* schlüsselwörter[] = {
                 "schablone", "variante", "vertrag", "impl", "typ",
                 "weiche", "wenn", "sonst", "für", "solange",
-                "ergo", "oder_ergo", "wert", "raus", "weiter", "final",
+                "ergo", "oder_ergo", "wert", "raus", "weiter", "final", "mit",
                 "konst", "undefiniert", "umgebung", "schiebe_umgebung",
                 "ausgabe", "annahme", "unerreichbar", "wahr", "unwahr", "nichts",
             };
