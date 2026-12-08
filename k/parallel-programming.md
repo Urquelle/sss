@@ -118,6 +118,15 @@ Addieren[T] || (ziel | *T; wert | T) -> T #eingebaut.
 
 ---
 
-## 8. Later Work
+## 8. Worker Pool (`Parallel/Pool`, `sss-7a3`)
 
-Worker pool, semaphore, read-write lock, channels, detach, locking allocator Schale, data race tooling.
+- Written in SSS in `std/parallel.sss` on top of threads, `Sperre` and `Bedingung`.
+- A task is any type implementing the contract `Aufgabe` (`Erledige`), submitted as `*dyn Aufgabe`. SSS has no pointer casts and generic routines are not values, so a contract is how different task types share one queue.
+- No allocation: the caller provides the thread handles (their number is the number of workers), the queue (64 entries) is part of the pool.
+- `Starten`, `Einreihen` (blocks while the queue is full), `Warten`, `Beenden` (drains the queue first; the pool can be started again).
+- Calling `Warten` or `Beenden` from inside a task deadlocks, as can `Einreihen` there when the queue is full.
+- A started pool must not be copied or moved.
+
+## 9. Later Work
+
+Semaphore, read-write lock, channels, detach, locking allocator Schale, data race tooling.

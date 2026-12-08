@@ -1,0 +1,87 @@
+## Beispielprogramm: Arbeiter-Pool (std/parallel.sss)
+## Fäden laufen bisher nur nativ:
+##   e/sss --backend x64 -o e/pool.exe d/beispiel_pool.sss  &&  e/pool.exe
+
+Parallel || #import "std/parallel.sss".
+Atomar   || #import "std/atomar.sss".
+
+## Zwei Arten von Aufgaben teilen sich denselben Pool
+Quadrat || schablone
+{
+    zahl     | N64.
+    ergebnis | N64.
+}
+
+impl Parallel/Aufgabe für Quadrat
+{
+    Erledige || (*ego)
+    {
+        ego/ergebnis = ego/zahl * ego/zahl.
+    }
+}
+
+Zählung || schablone
+{
+    gesamt | *N64.
+}
+
+impl Parallel/Aufgabe für Zählung
+{
+    Erledige || (*ego)
+    {
+        Atomar/Addieren(ego/gesamt; 1).
+    }
+}
+
+Ausführen || () -> G32
+{
+    pool | Parallel/Pool.
+    fäden | [4]Parallel/Faden.
+    fehler |= pool/Starten(fäden).
+    annahme(fehler == Parallel/FadenFehler/KeinFehler).
+
+    ## 1. Mehr Aufgaben als Plätze in der Schlange: Einreihen wartet dann
+    quadrate | [500]Quadrat.
+    i | N64 = 0.
+    solange i < 500
+    {
+        quadrate[i]/zahl = i + 1.
+        pool/Einreihen(&quadrate[i]).
+        i += 1.
+    }
+    pool/Warten().
+
+    summe | N64 = 0.
+    k | N64 = 0.
+    solange k < 500
+    {
+        summe += quadrate[k]/ergebnis.
+        k += 1.
+    }
+    annahme(summe == 41791750). ## 1² + 2² + … + 500²
+
+    ## 2. Derselbe Pool noch einmal; dieselbe Aufgabe darf mehrfach laufen
+    gesamt | N64.
+    zählung | Zählung = { /gesamt = &gesamt }.
+    n | N64 = 0.
+    solange n < 1000
+    {
+        pool/Einreihen(&zählung).
+        n += 1.
+    }
+    ## Beenden erledigt vorher alles, was noch wartet
+    pool/Beenden().
+    annahme(Atomar/Laden(&gesamt) == 1000).
+
+    ## 3. Nach dem Beenden erneut startbar, auch mit weniger Fäden
+    einer | [1]Parallel/Faden.
+    fehler2 |= pool/Starten(einer).
+    annahme(fehler2 == Parallel/FadenFehler/KeinFehler).
+    pool/Einreihen(&zählung).
+    pool/Warten().
+    annahme(Atomar/Laden(&gesamt) == 1001).
+    pool/Beenden().
+
+    #ausgabe »Pool: ok«
+    ergo 0.
+}

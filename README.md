@@ -599,6 +599,24 @@ Ausführen || () -> G32
 - `Parallel/Sperre` und `Parallel/Bedingung` sind genullt sofort benutzbar.
 - Aufrufe mit Wirkung nie in `annahme(…)` schreiben: in `--modus schnell` und `klein` entfällt der ganze Ausdruck. Der Ersteller warnt, wenn der Aufgerufene einen Zeiger oder eine Sicht ohne `konst` bekommt.
 
+**Arbeiter-Pool:** Aufgaben sind beliebige Typen, die `Parallel/Aufgabe` erfüllen.
+
+```sss
+impl Parallel/Aufgabe für Auftrag
+{
+    Erledige || (*ego) { ego/ergebnis = ego/zahl * ego/zahl. }
+}
+
+pool | Parallel/Pool.
+fäden | [4]Parallel/Faden.
+fehler |= pool/Starten(fäden).
+pool/Einreihen(&auftrag).
+pool/Warten().
+pool/Beenden().
+```
+
+Die Warteschlange fasst 64 Aufgaben, danach wartet `Einreihen`. Aus einer Aufgabe heraus nie `Warten` oder `Beenden` aufrufen.
+
 Einzelheiten: [`k/parallel-programming.md`](k/parallel-programming.md).
 
 ---
@@ -609,6 +627,7 @@ Alle Kernfeatures lassen sich direkt mit dem Ersteller ausführen:
 
 | Datei | Inhalt | Aufruf |
 |---|---|---|
+| [`d/beispiel_pool.sss`](d/beispiel_pool.sss) | Arbeiter-Pool mit zwei Aufgabenarten | `e/sss --backend x64 -o e/pool.exe d/beispiel_pool.sss` |
 | [`d/beispiel_parallel.sss`](d/beispiel_parallel.sss) | Fäden, `Sperre`, `Bedingung`, `umgebung` je Faden | `e/sss --backend x64 -o e/parallel.exe d/beispiel_parallel.sss` |
 | [`d/beispiel_atomar.sss`](d/beispiel_atomar.sss) | `Atomar`: atomare Operationen | `e/sss d/beispiel_atomar.sss` |
 | [`d/beispiel_seitenwirt.sss`](d/beispiel_seitenwirt.sss) | `SeitenWirt` mit `VirtualAlloc`/`mmap`, `ArenaWirt` darauf | `e/sss d/beispiel_seitenwirt.sss` |

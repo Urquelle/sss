@@ -128,3 +128,153 @@ sonst
 {
     #fehler »std/parallel.sss: Plattform nicht unterstützt«
 }
+
+## Arbeiter-Pool {{{
+## Eine feste Zahl von Fäden arbeitet Aufgaben aus einer Warteschlange ab. Der Pool fordert keinen
+## Speicher an: die Griffe der Fäden stellt der Aufrufer, die Schlange liegt im Pool.
+##
+##     pool | Parallel/Pool.
+##     fäden | [4]Parallel/Faden.
+##     fehler |= pool/Starten(fäden).
+##     pool/Einreihen(&auftrag).      ## auftrag erfüllt Parallel/Aufgabe
+##     pool/Warten().                 ## bis alle Aufgaben erledigt sind
+##     pool/Beenden().
+##
+## Ein Pool darf nach dem Start weder kopiert noch verschoben werden. Aufgaben, Pool und Griffe müssen
+## bis »Beenden« leben. Aus einer Aufgabe heraus nie »Warten« oder »Beenden« aufrufen, und »Einreihen«
+## nur, wenn die Schlange nicht voll werden kann: sonst verklemmt sich der Pool.
+
+Aufgabe || vertrag
+{
+    Erledige || (*ego).
+}
+
+PoolPlatz || variante
+{
+    Leer.
+    Belegt | *dyn Aufgabe.
+}
+
+Pool || schablone
+{
+    sperre    | Sperre.
+    eingang   | Bedingung. ## eine Aufgabe wartet oder der Pool endet
+    platz     | Bedingung. ## in der Schlange ist wieder Platz
+    erledigt  | Bedingung. ## keine Aufgabe mehr offen
+    schlange  | [64]PoolPlatz.
+    anfang    | N64.
+    wartend   | N64.       ## Aufgaben in der Schlange
+    offen     | N64.       ## in der Schlange oder in Arbeit
+    ende      | Bool.
+    fäden     | []Faden.   ## leer: nicht gestartet
+}
+
+PoolArbeiter || (pool | *Pool)
+{
+    solange wahr
+    {
+        pool/sperre/Sperren().
+        solange pool/wartend == 0 ∧ ¬pool/ende
+        {
+            pool/eingang/Warten(&pool/sperre).
+        }
+        ## Beim Beenden erst die Schlange leeren
+        wenn pool/wartend == 0
+        {
+            pool/sperre/Entsperren().
+            ergo.
+        }
+        nächste |= pool/schlange[pool/anfang].
+        pool/anfang = (pool/anfang + 1) % 64.
+        pool/wartend -= 1.
+        pool/platz/Wecken().
+        pool/sperre/Entsperren().
+
+        weiche nächste
+        {
+            /Belegt(aufgabe) => { aufgabe/Erledige(). }
+            /Leer => { unerreichbar. }
+        }
+
+        pool/sperre/Sperren().
+        pool/offen -= 1.
+        wenn pool/offen == 0
+        {
+            pool/erledigt/AlleWecken().
+        }
+        pool/sperre/Entsperren().
+    }
+}
+
+impl Pool
+{
+    ## Startet je Griff einen Arbeiter. Scheitert einer, werden die gestarteten wieder beendet.
+    ## Die Arbeiter bekommen die umgebung vom Zeitpunkt dieses Aufrufs.
+    Starten || (*ego; fäden | []Faden) -> FadenFehler
+    {
+        annahme(fäden/länge > 0 ∧ ego/fäden/länge == 0).
+        ego/ende = unwahr.
+        i | N64 = 0.
+        solange i < fäden/länge
+        {
+            faden; fehler |= Starten(PoolArbeiter; ego).
+            wenn fehler != FadenFehler/KeinFehler
+            {
+                gestartet | []Faden = { /daten = fäden/daten; /länge = i }.
+                ego/fäden = gestartet.
+                ego/Beenden().
+                ergo /StartFehlgeschlagen.
+            }
+            fäden[i] = faden.
+            i += 1.
+        }
+        ego/fäden = fäden.
+        ergo /KeinFehler.
+    }
+
+    ## Reiht eine Aufgabe ein; wartet, solange die Schlange voll ist
+    Einreihen || (*ego; aufgabe | *dyn Aufgabe)
+    {
+        annahme(ego/fäden/länge > 0).
+        ego/sperre/Sperren().
+        solange ego/wartend == 64
+        {
+            ego/platz/Warten(&ego/sperre).
+        }
+        ego/schlange[(ego/anfang + ego/wartend) % 64] = /Belegt(aufgabe).
+        ego/wartend += 1.
+        ego/offen += 1.
+        ego/eingang/Wecken().
+        ego/sperre/Entsperren().
+    }
+
+    ## Kehrt zurück, wenn alle eingereihten Aufgaben erledigt sind
+    Warten || (*ego)
+    {
+        ego/sperre/Sperren().
+        solange ego/offen > 0
+        {
+            ego/erledigt/Warten(&ego/sperre).
+        }
+        ego/sperre/Entsperren().
+    }
+
+    ## Erledigt die restlichen Aufgaben und beendet die Arbeiter; danach erneut startbar
+    Beenden || (*ego)
+    {
+        ego/sperre/Sperren().
+        ego/ende = wahr.
+        ego/eingang/AlleWecken().
+        ego/sperre/Entsperren().
+
+        i | N64 = 0.
+        solange i < ego/fäden/länge
+        {
+            Warten(&ego/fäden[i]).
+            i += 1.
+        }
+        keine | []Faden.
+        ego/fäden = keine.
+    }
+}
+## }}}

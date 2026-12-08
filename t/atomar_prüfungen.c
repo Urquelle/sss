@@ -309,9 +309,6 @@ atomar_prüfer_fäden_prüfen(SPF_schöpfer_t* schöpfer, Atomar_Prüfer* prüfe
     BIS_speicher_t sp = bis_speicher_arena(BIS_SPEICHER_MERKMAL_0);
     BIS_betriebssystem_t bs = bis_bs();
 
-    BIS_datei_t datei = {0};
-    TEST_ANNAHME(bis_speicher_datei_einlesen(&sp, &bs, bis_text("d/beispiel_parallel.sss"), &datei), "Beispiel fehlt");
-
     // Ohne Prüfungen entfällt `annahme` samt Ausdruck: die Module dürfen darin nichts aufrufen
     static const struct { SPF_sicherheits_modus_e modus; SPF_opt_stufe_e stufe; } läufe[] = {
         { SPF_SICHERHEIT_DEBUG, SPF_OPT_STUFE_O0 },
@@ -319,12 +316,27 @@ atomar_prüfer_fäden_prüfen(SPF_schöpfer_t* schöpfer, Atomar_Prüfer* prüfe
         { SPF_SICHERHEIT_RELEASE_SCHNELL, SPF_OPT_STUFE_O2 },
         { SPF_SICHERHEIT_RELEASE_KLEIN, SPF_OPT_STUFE_O0 },
     };
-    for (size_t i = 0; i < sizeof(läufe) / sizeof(läufe[0]); ++i)
+    static const char* const beispiele[] = { "d/beispiel_parallel.sss", "d/beispiel_pool.sss" };
+    for (size_t b = 0; b < sizeof(beispiele) / sizeof(beispiele[0]); ++b)
     {
-        g32 code = -1;
-        TEST_ANNAHME(qs_faden_nativ(datei.inhalt.daten, läufe[i].modus, läufe[i].stufe, &code), "Bauen");
-        TEST_ANNAHME_GL_G32(0, code, "Programm mit Fäden muss mit 0 enden");
+        BIS_datei_t datei = {0};
+        TEST_ANNAHME(bis_speicher_datei_einlesen(&sp, &bs, bis_text((char*)beispiele[b]), &datei), "Beispiel fehlt");
+        for (size_t i = 0; i < sizeof(läufe) / sizeof(läufe[0]); ++i)
+        {
+            g32 code = -1;
+            TEST_ANNAHME(qs_faden_nativ(datei.inhalt.daten, läufe[i].modus, läufe[i].stufe, &code), "Bauen");
+            TEST_ANNAHME_GL_G32(0, code, "Programm mit Fäden muss mit 0 enden");
+        }
     }
+
+    // Beenden ohne Start und doppeltes Beenden sind erlaubt
+    g32 code = -1;
+    TEST_ANNAHME(qs_faden_nativ(
+        "P || #import \"std/parallel.sss\".\n"
+        "Ausführen || () -> G32 { pool | P/Pool. pool/Beenden(). f | [2]P/Faden. e |= pool/Starten(f). "
+        "annahme(e == P/FadenFehler/KeinFehler). pool/Warten(). pool/Beenden(). pool/Beenden(). ergo 0. }\n",
+        SPF_SICHERHEIT_DEBUG, SPF_OPT_STUFE_O0, &code), "Bauen");
+    TEST_ANNAHME_GL_G32(0, code, "Leerer Pool");
 
     bis_speicher_arena_zerstören(&sp);
     return prüfung_ergebnis_erfolg();

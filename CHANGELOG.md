@@ -7,6 +7,7 @@ Das Format orientiert sich an [Keep a Changelog](https://keepachangelog.com/de/1
 ## [Unreleased]
 
 ### Hinzugefügt
+- **Arbeiter-Pool (`sss-7a3`):** `Parallel/Pool` mit `Starten`, `Einreihen`, `Warten` und `Beenden`; Aufgaben sind beliebige Typen mit dem Vertrag `Parallel/Aufgabe`. Ohne Speicheranforderung. Beispiel `d/beispiel_pool.sss`.
 - **Warnung `E0051` (`sss-ydg`):** Aufrufe in `annahme(…)`, die laut Signatur schreiben können (Zeiger oder Sicht ohne `konst`), werden gemeldet, weil sie in `--modus schnell` und `klein` entfallen. Warnungen brechen Bauen, Ausführen und REPL nicht mehr ab.
 - **Fäden, nativ (`sss-e92.2`):** Modul `std/parallel.sss` (`Parallel || #import "std/parallel.sss".`) mit `Starten`, `Warten`, `Sperre`, `Bedingung`, `Schlafen` und `ProzessorAnzahl` unter Windows und Linux. Jeder Faden bekommt eine Kopie der `umgebung`; doppeltes oder vergessenes Warten ist ein Laufzeitfehler. In der VM und in `#!` noch nicht. Beispiel `d/beispiel_parallel.sss`.
 - Typen aus importierten Modulen sind benennbar (`Modul/Typ`), und deren `impl`-Methoden gelten beim Importeur.
