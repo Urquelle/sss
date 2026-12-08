@@ -81,6 +81,32 @@ jobs:
             if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           }
 
+  wasm:
+    name: WebAssembly (wasm32-wasi)
+    runs-on: ubuntu-latest
+    steps:
+      - name: Quelltext auschecken
+        uses: actions/checkout@v7
+
+      - name: Clang installieren
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y clang
+
+      - name: Zig installieren
+        uses: mlugg/setup-zig@v2
+        with:
+          version: 0.15.1
+
+      - name: Nativen Ersteller erstellen
+        run: bash s/c.sh ohne-tests
+
+      - name: Ersteller als WebAssembly erstellen
+        run: bash s/wasm.sh
+
+      - name: Beispiele nativ und als WebAssembly vergleichen
+        run: node s/wasm_prüfen.mjs
+
   linux-clang:
     name: Linux (Clang C17 + ASan/UBSan)
     runs-on: ubuntu-latest

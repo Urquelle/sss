@@ -1491,6 +1491,8 @@ vm_routine_ausführen_intern(
                 {
                     fehler = opt->fäden_verboten
                         ? "VM: Fäden sind in der Erstellungszeit-Ausführung (#!) nicht erlaubt"
+                        : !bis_bs_hat_fäden()
+                        ? "VM: Fäden gibt es auf dieser Plattform (WebAssembly) nicht"
                         : "VM: Fäden brauchen dieselbe Erlaubnis wie fremder Code (»--ohne-fremd« verbietet sie)";
                 }
                 else if (bef->op == SPF_IR_OP_FADEN_STARTEN)
@@ -1921,7 +1923,7 @@ spf_vm_ausführen(
         SPF_vm_befehl_t* b = bis_sf_element(&prog->befehle, i);
         hat_fäden = b->op == SPF_IR_OP_FADEN_STARTEN || b->op == SPF_IR_OP_FADEN_WARTEN;
     }
-    w32 mit_fäden = hat_fäden && optionen.fremd != NULL && !optionen.fäden_verboten;
+    w32 mit_fäden = hat_fäden && optionen.fremd != NULL && !optionen.fäden_verboten && bis_bs_hat_fäden();
 
     // Ohne erreichbaren fremden Aufruf bleibt es beim geprüften Lauf
     if (optionen.fremd != NULL && spf_ir_fremd_erreichbar(speicher, prog->modul, start_id) == NULL)

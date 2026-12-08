@@ -321,7 +321,7 @@ main(int argc, char* argv[])
     {
         SPF_repl_t* repl = spf_repl_erstellen(&pspeicher);
         spf_repl_init(&pspeicher, &fspeicher, bs, repl);
-        if (!dst_kmd_gesetzt(&kmd, "ohne-fremd"))
+        if (!dst_kmd_gesetzt(&kmd, "ohne-fremd") && bis_bs_hat_fremden_code())
         {
             fremd_erlaubnis = spf_fremd_erstellen(&pspeicher);
             repl->fremd = fremd_erlaubnis;
@@ -441,7 +441,7 @@ main(int argc, char* argv[])
         }
 
         // Compile-Time Execution (#!)
-        if (!dst_kmd_gesetzt(&kmd, "check") && !dst_kmd_gesetzt(&kmd, "ohne-fremd"))
+        if (!dst_kmd_gesetzt(&kmd, "check") && !dst_kmd_gesetzt(&kmd, "ohne-fremd") && bis_bs_hat_fremden_code())
         {
             fremd_erlaubnis = spf_fremd_erstellen(schöpfer.pspeicher);
         }
@@ -466,8 +466,10 @@ main(int argc, char* argv[])
             // Ohne den Wert würde der Ausdruck erst zur Laufzeit gerechnet
             if (!dst_kmd_gesetzt(&kmd, "check"))
             {
-                fprintf(stderr, "Fehler: Zum Bauen oder Ausführen fehlt der Wert eines »#!«; "
-                    "ohne »--ohne-fremd« wird es ausgewertet.\n");
+                fprintf(stderr, "Fehler: Zum Bauen oder Ausführen fehlt der Wert eines »#!«; %s.\n",
+                    bis_bs_hat_fremden_code()
+                        ? "ohne »--ohne-fremd« wird es ausgewertet"
+                        : "fremde Aufrufe gibt es auf dieser Plattform (WebAssembly) nicht");
                 rückgabe_code = 1;
                 goto aufräumen;
             }
@@ -667,8 +669,24 @@ main(int argc, char* argv[])
         }
 
         SPF_ir_routine_t* start_r = spf_ir_routine_suchen(ir_modul, bis_text(start_name));
-        SPF_ir_routine_t* fremd = spf_ir_fremd_erreichbar(
-            schöpfer.pspeicher, ir_modul, start_r != NULL ? start_r->id : ir_modul->haupt_routine_id);
+        g32 start_id = start_r != NULL ? start_r->id : ir_modul->haupt_routine_id;
+        // Vor den fremden Routinen prüfen: die Fadenbibliothek ruft selbst fremden Code
+        if (!bis_bs_hat_fäden() && spf_ir_fäden_erreichbar(schöpfer.pspeicher, ir_modul, start_id))
+        {
+            fprintf(stderr, "Fehler: Das Programm startet Fäden. Fäden gibt es auf dieser Plattform (WebAssembly) nicht.\n");
+            rückgabe_code = 1;
+            goto aufräumen;
+        }
+        SPF_ir_routine_t* fremd = spf_ir_fremd_erreichbar(schöpfer.pspeicher, ir_modul, start_id);
+        if (fremd != NULL && !bis_bs_hat_fremden_code())
+        {
+            fprintf(stderr,
+                "Fehler: Die fremde Routine »%.*s« ist von '%s' aus erreichbar, aber fremde Aufrufe gibt es "
+                "auf dieser Plattform (WebAssembly) nicht.\n",
+                (int)fremd->fremd_symbol.größe, fremd->fremd_symbol.daten, start_name);
+            rückgabe_code = 1;
+            goto aufräumen;
+        }
         if (fremd != NULL && schöpfer.ziel_sysv != (spf_x64_ziel_host() == SPF_X64_ZIEL_SYSV))
         {
             fprintf(stderr,

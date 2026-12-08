@@ -676,7 +676,7 @@ spf_diagnostik_datei_verknüpfung_ausgeben(char* dateiname, g32 versatz, FILE* a
     }
 
     char pfad[1024];
-    if (!bis_bs_vollständiger_pfad(dateiname, pfad, (g64)sizeof(pfad)))
+    if (!bis_bs_hat_verknüpfungen() || !bis_bs_vollständiger_pfad(dateiname, pfad, (g64)sizeof(pfad)))
     {
         fprintf(ausgabe, "%s", dateiname);
         return;

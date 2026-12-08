@@ -72,6 +72,22 @@ bash s/c.sh ohne-tests # Nur kompilieren
 
 Linux lässt sich auch von Windows aus prüfen: `docker build -f Dockerfile.linux -t sss-linux .` und `docker run --rm sss-linux`.
 
+### WebAssembly
+
+Der Ersteller samt Bytecode-VM lässt sich als `wasm32-wasi`-Modul bauen (benötigt Zig 0.15, `zig cc` ist dabei der Clang):
+
+```bash
+bash s/wasm.sh                          # Windows: s\wasm.bat  ->  e/wasm/sss.wasm und e/wasm/std/
+node s/wasm_lauf.mjs d/beispiel_wasm.sss
+node s/wasm_prüfen.mjs                  # alle Beispiele nativ und als WebAssembly vergleichen
+```
+
+- Der Wirt blendet den Ordner mit `std/` als `/sss` ein.
+- Fäden und fremder Code (`fremd`) gibt es dort nicht; der Ersteller meldet das als Fehler. Auch `std/seiten.sss` und `std/parallel.sss` brauchen sie.
+- `#wenn` sieht als Ziel Linux.
+- Diagnosen erscheinen ohne Terminal-Verknüpfungen.
+- `s\c.bat` löscht `e/` und damit auch `e/wasm/`; danach neu bauen.
+
 ---
 
 ## CLI & Interaktives REPL
@@ -680,7 +696,7 @@ Alle Kernfeatures lassen sich direkt mit dem Ersteller ausführen:
 
 ## CI/CD & Releases
 
-- **GitHub Actions CI** ([`.github/workflows/ci.yml`](.github/workflows/ci.yml)): Baut und prüft bei jedem Push und Pull Request auf **Windows** (`s\c.bat`, `s\c.bat asan`) und **Linux** (`bash s/c.sh`, `bash s/c.sh asan`) inklusive Ausführung aller Beispielprogramme in den Modi `Debug` und `ReleaseSchnell`.
+- **GitHub Actions CI** ([`.github/workflows/ci.yml`](.github/workflows/ci.yml)): Baut und prüft bei jedem Push und Pull Request auf **Windows** (`s\c.bat`, `s\c.bat asan`) und **Linux** (`bash s/c.sh`, `bash s/c.sh asan`) inklusive Ausführung aller Beispielprogramme in den Modi `Debug` und `ReleaseSchnell`. Ein eigener Auftrag baut das WebAssembly-Modul und vergleicht alle Beispiele mit der nativen Ausgabe (`s/wasm_prüfen.mjs`).
 - **Tangled Spindle CI & Releases** ([`.tangled/workflows/ci.yml`](.tangled/workflows/ci.yml), [`.tangled/workflows/release.yml`](.tangled/workflows/release.yml)): Führt Build, Testsuite (Standard & ASan/UBSan) sowie alle Beispielprogramme über `nixery` aus. Bei einem Push auf ein `v*`-Tag (oder manuellem Start) baut `release.yml` das Linux-Archiv inkl. `SHA256SUMS.txt` und hängt es per ATProto (`org.tangled.repo.artifact`, über die Spindle-Secrets `RELEASE_HANDLE` und `RELEASE_APP_PASSWORD`) automatisch an das Tag auf Tangled an.
 - **Automatisierte Tag-Releases** ([`.github/workflows/release.yml`](.github/workflows/release.yml)): Ein Push auf ein Versions-Tag (`v*`, z. B. `v0.1.0`, oder `x.y.z`) baut und testet Windows- und Linux-Artefakte (`sss-<tag>-windows-x64.zip`, `sss-<tag>-linux-x64.tar.gz` inkl. `std/`, `README.md`, `CHANGELOG.md` und `SHA256SUMS.txt`), extrahiert die zugehörigen Release-Notizen aus [`CHANGELOG.md`](CHANGELOG.md) (inkl. Vergleichslink zum vorherigen Tag) und veröffentlicht automatisch das GitHub Release. Bei jeder neuen Funktionalität wird ein neues Versions-Tag angelegt.
 

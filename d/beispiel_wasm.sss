@@ -1,0 +1,28 @@
+## Läuft nativ und als WebAssembly (s/wasm) gleich: mitgelieferte Bibliothek,
+## Erstellungszeit-Ausführung und ein atomarer Zähler, ohne Fäden und fremden Code.
+##   e/sss d/beispiel_wasm.sss
+##   node s/wasm_lauf.mjs d/beispiel_wasm.sss
+#lade "std/ea.sss"
+Atomar || #import "std/atomar.sss".
+
+Quadratsumme || (bis | G32) -> G64
+{
+    summe | G64.
+    für i | 1..=bis
+    {
+        summe = summe + G64(i) * G64(i).
+    }
+    ergo summe.
+}
+
+zähler | N64.
+
+Ausführen || () -> G32
+{
+    vorab | G64 = #! Quadratsumme(100).
+    annahme(vorab == Quadratsumme(100)).
+    alt |= Atomar/Addieren(&zähler; 1).
+    annahme(alt == 0).
+    AusgabeZeile(»Quadratsumme bis 100: {}«; vorab).
+    ergo 0.
+}

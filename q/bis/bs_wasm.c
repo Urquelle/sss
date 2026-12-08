@@ -1,0 +1,180 @@
+#include "bis/bs.h"
+
+// Betriebssystemschicht für WebAssembly (wasm32-wasi): ein Faden, keine Prozesse, keine
+// fremden Bibliotheken. Dateien liegen in dem Dateisystem, das der Wirt bereitstellt.
+#include <stdint.h>
+#include <stdlib.h>
+
+#include "bis/bs_posix_gemeinsam.c"
+
+// Hier erwartet der Ersteller die mitgelieferte Bibliothek (»/sss/std«)
+#define BIS_WASM_PROGRAMM_VERZEICHNIS "/sss"
+
+BIS_BETRIEBSSYSTEM_SPEICHER_ANFORDERN(bis_betriebssystem_speicher_anfordern)
+{
+    // size_t hat nur 32 Bit
+    if (größe <= 0 || (n64)größe > (n64)SIZE_MAX)
+    {
+        return NULL;
+    }
+    return calloc(1, (size_t)größe);
+}
+
+BIS_BETRIEBSSYSTEM_SPEICHER_FREIGEBEN(bis_betriebssystem_speicher_freigeben)
+{
+    free(zgr);
+}
+
+// Ohne symbolische Verknüpfungen genügt die rein textliche Auflösung
+w32
+bis_bs_vollständiger_pfad(const char* dateiname, char* ziel, g64 ziel_größe)
+{
+    if (dateiname == NULL || dateiname[0] == '\0' || ziel == NULL || ziel_größe <= 1)
+    {
+        return false;
+    }
+
+    char verzeichnis[1024] = "";
+    if (dateiname[0] != '/' && getcwd(verzeichnis, sizeof(verzeichnis)) == NULL)
+    {
+        return false;
+    }
+
+    char roh[4096];
+    int n = snprintf(roh, sizeof(roh), "%s%s%s", verzeichnis, dateiname[0] != '/' ? "/" : "", dateiname);
+    if (n <= 0 || n >= (int)sizeof(roh))
+    {
+        return false;
+    }
+    return bis_bs_pfad_normalisieren(bis_text(roh), ziel, ziel_größe, NULL);
+}
+
+w32
+bis_bs_programm_verzeichnis(char* ziel, g64 ziel_größe)
+{
+    if (ziel == NULL || ziel_größe < (g64)sizeof(BIS_WASM_PROGRAMM_VERZEICHNIS))
+    {
+        return false;
+    }
+    memcpy(ziel, BIS_WASM_PROGRAMM_VERZEICHNIS, sizeof(BIS_WASM_PROGRAMM_VERZEICHNIS));
+    return true;
+}
+
+void
+bis_bs_schlafen_ms(n32 millisekunden)
+{
+    struct timespec t = { (time_t)(millisekunden / 1000), (long)(millisekunden % 1000) * 1000000L };
+    nanosleep(&t, NULL);
+}
+
+n32
+bis_bs_cpu_kerne(void)
+{
+    return 1U;
+}
+
+// Fäden lassen sich nicht starten; Aufrufer arbeiten dann im eigenen Faden weiter.
+// Sperren und Bedingungen haben deshalb nichts zu tun.
+w32
+bis_bs_faden_starten(BIS_faden_t* faden, BIS_faden_fn funktion, void* kontext)
+{
+    (void)faden;
+    (void)funktion;
+    (void)kontext;
+    return false;
+}
+
+w32
+bis_bs_faden_warten(BIS_faden_t* faden)
+{
+    (void)faden;
+    return false;
+}
+
+void bis_bs_sperre_init(BIS_sperre_t* sperre) { (void)sperre; }
+void bis_bs_sperre_zerstören(BIS_sperre_t* sperre) { (void)sperre; }
+void bis_bs_sperre_sperren(BIS_sperre_t* sperre) { (void)sperre; }
+void bis_bs_sperre_entsperren(BIS_sperre_t* sperre) { (void)sperre; }
+
+void bis_bs_rw_sperre_init(BIS_rw_sperre_t* sperre) { (void)sperre; }
+void bis_bs_rw_sperre_zerstören(BIS_rw_sperre_t* sperre) { (void)sperre; }
+void bis_bs_rw_sperre_lesen_sperren(BIS_rw_sperre_t* sperre) { (void)sperre; }
+void bis_bs_rw_sperre_lesen_entsperren(BIS_rw_sperre_t* sperre) { (void)sperre; }
+void bis_bs_rw_sperre_schreiben_sperren(BIS_rw_sperre_t* sperre) { (void)sperre; }
+void bis_bs_rw_sperre_schreiben_entsperren(BIS_rw_sperre_t* sperre) { (void)sperre; }
+
+void bis_bs_bedingung_init(BIS_bedingung_t* bedingung) { (void)bedingung; }
+void bis_bs_bedingung_zerstören(BIS_bedingung_t* bedingung) { (void)bedingung; }
+void bis_bs_bedingung_warten(BIS_bedingung_t* bedingung, BIS_sperre_t* sperre) { (void)bedingung; (void)sperre; }
+void bis_bs_bedingung_wecken_einen(BIS_bedingung_t* bedingung) { (void)bedingung; }
+void bis_bs_bedingung_wecken_alle(BIS_bedingung_t* bedingung) { (void)bedingung; }
+
+BIS_BETRIEBSSYSTEM_PROZESS_AUSFÜHREN(bis_betriebssystem_prozess_ausführen)
+{
+    (void)argumente;
+    (void)anzahl;
+    (void)rückgabe_code_erg;
+    if (ausgabe_puffer != NULL && ausgabe_größe > 0)
+    {
+        ausgabe_puffer[0] = '\0';
+    }
+    if (ausgabe_länge_erg != NULL)
+    {
+        *ausgabe_länge_erg = 0;
+    }
+    return false;
+}
+
+void*
+bis_bs_bibliothek_laden(const char* pfad)
+{
+    (void)pfad;
+    return NULL;
+}
+
+void*
+bis_bs_bibliothek_symbol(void* bibliothek, const char* name)
+{
+    (void)bibliothek;
+    (void)name;
+    return NULL;
+}
+
+void
+bis_bs_bibliothek_schließen(void* bibliothek)
+{
+    (void)bibliothek;
+}
+
+void*
+bis_bs_code_anlegen(const n8* code, g64 größe)
+{
+    (void)code;
+    (void)größe;
+    return NULL;
+}
+
+void
+bis_bs_code_freigeben(void* code, g64 größe)
+{
+    (void)code;
+    (void)größe;
+}
+
+w32
+bis_bs_hat_fäden(void)
+{
+    return false;
+}
+
+w32
+bis_bs_hat_fremden_code(void)
+{
+    return false;
+}
+
+w32
+bis_bs_hat_verknüpfungen(void)
+{
+    return false;
+}

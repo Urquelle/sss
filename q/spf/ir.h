@@ -292,6 +292,8 @@ w32 spf_ir_modul_prüfen(
 
 // Erste fremde Routine, die von `start_id` (oder der Initialisierung) statisch erreichbar ist, sonst NULL
 SPF_ir_routine_t* spf_ir_fremd_erreichbar(BIS_speicher_t* speicher, SPF_ir_modul_t* modul, g32 start_id);
+// Ob von dort ein Fadenstart statisch erreichbar ist
+w32 spf_ir_fäden_erreichbar(BIS_speicher_t* speicher, SPF_ir_modul_t* modul, g32 start_id);
 
 void spf_ir_modul_ausgeben(SPF_ir_modul_t* modul, FILE* ausgabe);
 

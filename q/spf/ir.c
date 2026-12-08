@@ -953,8 +953,9 @@ spf_ir_modul_prüfen(
     return ok;
 }
 
-SPF_ir_routine_t*
-spf_ir_fremd_erreichbar(BIS_speicher_t* speicher, SPF_ir_modul_t* modul, g32 start_id)
+// Erste statisch erreichbare Routine, die fremd ist bzw. bei `fäden` einen Faden startet
+static SPF_ir_routine_t*
+spf_ir_erreichbar(BIS_speicher_t* speicher, SPF_ir_modul_t* modul, g32 start_id, w32 fäden)
 {
     n64 anzahl = modul != NULL ? bis_sf_anzahl(&modul->routinen) : 0;
     if (anzahl == 0)
@@ -983,7 +984,7 @@ spf_ir_fremd_erreichbar(BIS_speicher_t* speicher, SPF_ir_modul_t* modul, g32 sta
     while (offen_anz > 0)
     {
         SPF_ir_routine_t* r = bis_sf_element(&modul->routinen, (n64)offen[--offen_anz]);
-        if (r->ist_fremd)
+        if (!fäden && r->ist_fremd)
         {
             return r;
         }
@@ -995,6 +996,10 @@ spf_ir_fremd_erreichbar(BIS_speicher_t* speicher, SPF_ir_modul_t* modul, g32 sta
             for (n64 ai = 0; ai < a_anz; ++ai)
             {
                 SPF_ir_anweisung_t* a = bis_sf_element(&b->anweisungen, ai);
+                if (fäden && a->op == SPF_IR_OP_FADEN_STARTEN)
+                {
+                    return r;
+                }
                 if (a->op == SPF_IR_OP_AUFRUF || a->op == SPF_IR_OP_ROUTINE_ADRESSE)
                 {
                     IR_VORMERKEN(a->ganz_wert);
@@ -1014,6 +1019,18 @@ spf_ir_fremd_erreichbar(BIS_speicher_t* speicher, SPF_ir_modul_t* modul, g32 sta
     }
 #undef IR_VORMERKEN
     return NULL;
+}
+
+SPF_ir_routine_t*
+spf_ir_fremd_erreichbar(BIS_speicher_t* speicher, SPF_ir_modul_t* modul, g32 start_id)
+{
+    return spf_ir_erreichbar(speicher, modul, start_id, false);
+}
+
+w32
+spf_ir_fäden_erreichbar(BIS_speicher_t* speicher, SPF_ir_modul_t* modul, g32 start_id)
+{
+    return spf_ir_erreichbar(speicher, modul, start_id, true) != NULL;
 }
 
 void

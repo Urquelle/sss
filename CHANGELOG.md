@@ -6,6 +6,9 @@ Das Format orientiert sich an [Keep a Changelog](https://keepachangelog.com/de/1
 
 ## [Unreleased]
 
+### Hinzugefügt
+- **Ersteller als WebAssembly (`sss-hlp.1`):** `s/wasm.sh` bzw. `s\wasm.bat` bauen mit `zig cc` das Modul `e/wasm/sss.wasm` (`wasm32-wasi`) samt `std/`. Eigene Betriebssystemschicht `q/bis/bs_wasm.c`. Fäden und fremder Code werden dort mit klarer Meldung abgewiesen; Diagnosen ohne Terminal-Verknüpfungen. `node s/wasm_prüfen.mjs` vergleicht alle Beispiele nativ und als WebAssembly, auch in CI. Beispiel `d/beispiel_wasm.sss`.
+
 ## [0.10.0] - 2026-12-08
 
 ### Hinzugefügt

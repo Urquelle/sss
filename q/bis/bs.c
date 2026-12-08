@@ -4,6 +4,8 @@
 
 #if defined(WIN32) || defined(_WIN32)
 #include "bis/bs_win32.c"
+#elif defined(__wasm__)
+#include "bis/bs_wasm.c"
 #else
 #include "bis/bs_posix.c"
 #endif

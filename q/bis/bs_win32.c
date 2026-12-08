@@ -1034,3 +1034,21 @@ bis_bs_code_freigeben(void* code, g64 größe)
     (void)größe;
     bis_betriebssystem_speicher_freigeben(code);
 }
+
+w32
+bis_bs_hat_fäden(void)
+{
+    return true;
+}
+
+w32
+bis_bs_hat_fremden_code(void)
+{
+    return true;
+}
+
+w32
+bis_bs_hat_verknüpfungen(void)
+{
+    return true;
+}
