@@ -16,3 +16,7 @@ In `semantik.c:256` wird beispielsweise ein Fehler aufgezeichnet und danach `Ann
 - `Annahme()` wird durch `return`/`continue` + Diagnose ersetzt (außer bei echten Programmierfehlern/Invariante-Verletzungen)
 - Der Compiler gibt bei Inputfehlern immer eine Diagnose zurück und terminiert Graceful
 - Assertions bleiben nur für interne Invarianten (Logikfehler im Compiler selbst)
+
+## Ausnahme: fremder Code zur Erstellungszeit
+
+Ist fremder Code erlaubt (`k/ffi.md`, Abschnitt 5.2), läuft er im Prozess des Erstellers. Ein Absturz oder eine Endlosschleife darin trifft den Ersteller selbst. Das wird ohne Schutzmechanismus hingenommen. Language-Server und `--check` führen nie fremden Code aus; in der Bibliotheksschnittstelle ist die Erlaubnis standardmäßig aus.

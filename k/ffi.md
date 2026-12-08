@@ -113,13 +113,47 @@ C constants (`#define`, `enum`) are rewritten by hand with `||` or `variante`. G
 - Foreign calls work with `--backend x64`; libraries are passed to the link step.
 - The VM loads and checks programs with `fremd` declarations normally. It reports an error only if a foreign call is statically reachable from `Ausführen`, and the message names `--backend x64`.
 
-### 5.2 Stage 2: VM, REPL and `#!`
+### 5.2 Stage 2: VM, REPL and `#!` (grilled, not yet implemented)
 
-- `#!` may call foreign routines during normal build and run.
-- `--check` and the language server **never** load foreign code; `--check` reports that the value was not evaluated.
-- Sandboxed execution never calls foreign code.
+Order of delivery: VM run, `#!`, REPL, preceded by a throwaway prototype of the foreign call.
 
-Proposed approach (not yet prototyped): the VM currently represents pointers as offsets into its linear memory (`q/spf/vm.c`). It would switch to host addresses, keeping bounds checks for sandboxed runs, and generate call trampolines with the existing `x64_kodierer` instead of depending on `libffi` or `dyncall`.
+**Pointer model**
+
+- The VM always uses host addresses, with or without `fremd`. Offsets translated only at the boundary would break pointers stored inside `schablone`s.
+- Bounds checks (every address inside the VM block) are dropped only for an execution where foreign code is permitted **and** a foreign call is statically reachable; then only null is checked. Each `#!` expression is decided separately. All other executions stay as safe as before.
+
+**Permission**
+
+- Foreign execution is an option of the library interface and is **off by default**.
+- The command line turns it on for building, running and the REPL. `--ohne-fremd` turns it off.
+- `--check` and the language server never turn it on. Sandboxed execution never calls foreign code.
+
+**`#!` without permission** (`--check`, language server, `--ohne-fremd`)
+
+- A `#!` expression that statically reaches a foreign routine is not executed at all, not even partially. This is reported as a **hint** (`hinweis`); `--check` still succeeds.
+- If building or running needs the value of a skipped `#!`, `--ohne-fremd` ends with an error.
+- A VM run that statically reaches a foreign call without permission is an error.
+
+**`#!` with permission**
+
+- If the target ABI (`--ziel`) differs from the host, a `#!` that reaches a foreign routine is an error naming host and target.
+- Global initialisers run before every VM execution, so a foreign call in one runs for every `#!` and again at run time. It also makes every `#!` count as reaching foreign code.
+
+**Libraries and calls**
+
+- Only shared libraries (`.dll`, `.so`) can be loaded. A static `.lib` or `.obj` is an error that points to `--backend x64`. Search order as in section 3; `»c«` is `ucrtbase.dll` or libc and libm.
+- Each library is loaded once and stays loaded until the Ersteller instance (`Schöpfer`) ends; there is no global cache. No guarantee that library state survives from one `#!` to the next.
+- Call trampolines are generated with the existing `x64_kodierer`; there is no dependency on `libffi` or `dyncall`.
+
+**Failures**
+
+Foreign code runs in the process of the Ersteller. A crash or endless loop there takes the Ersteller with it, and the step limit does not apply inside C. This is a deliberate exception to ADR 0003.
+
+**REPL**
+
+The REPL re-runs all stored lines on every input, so side effects of foreign calls repeat. Inputs without a trailing `.` are not stored. A REPL with persistent state is separate work.
+
+**Done when** the foreign tests with a self-built shared library give the same results in the VM as natively, executed on Win64 **and** Linux (SysV).
 
 ---
 
