@@ -313,6 +313,7 @@ spf_repl_zeile_ausführen(
             .max_schritte = SPF_COMPTIME_STANDARD_FUEL,
             .ausgabe = ausgabe,
             .ausgabe_puffer = ausgabe_puffer != NULL ? &lokaler_puffer : NULL,
+            .fremd = repl->fremd,
         };
         spf_comptime_ausführen(repl->fspeicher, &schöpfer, asb, sem, ct_opt);
         spf_diagnostik_übernehmen(repl->fspeicher, gesamt_diag, sem->diagnostik);
@@ -360,6 +361,7 @@ spf_repl_zeile_ausführen(
         .speicher_größe = 0,
         .ausgabe = ausgabe,
         .ausgabe_puffer = ausgabe_puffer != NULL ? &lokaler_puffer : NULL,
+        .fremd = repl->fremd,
     };
     SPF_backend_ergebnis_t vm_erg = vm.Ausführen(repl->fspeicher, artefakt, bis_text("Ausführen"), vm_opt);
 

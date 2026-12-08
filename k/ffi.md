@@ -1,6 +1,6 @@
 # Concept: Foreign Function Interface (`fremd`)
 
-**Status:** Designed (grilled)  
+**Status:** Designed (grilled); stages 1 and 2 implemented  
 **Related Issues:** `sss-uaw` (FFI), `sss-uaw.1` (stage 1, implemented), `sss-uaw.9` (named area, implemented)
 
 ---
@@ -113,7 +113,7 @@ C constants (`#define`, `enum`) are rewritten by hand with `||` or `variante`. G
 - Foreign calls work with `--backend x64`; libraries are passed to the link step.
 - The VM loads and checks programs with `fremd` declarations normally. In stage 1 it could not call them; since `sss-uaw.2.3` a VM run does (section 5.2).
 
-### 5.2 Stage 2: VM, REPL and `#!` (VM run and `#!` implemented; REPL open)
+### 5.2 Stage 2: VM, REPL and `#!` (implemented)
 
 Order of delivery: VM run, `#!`, REPL, preceded by a throwaway prototype of the foreign call.
 

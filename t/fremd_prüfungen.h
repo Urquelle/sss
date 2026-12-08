@@ -1,6 +1,7 @@
 #ifndef __QS_FREMD_PRÜFUNGEN_H__
 #define __QS_FREMD_PRÜFUNGEN_H__
 
+#include "spf/repl.h"
 #include "spf/comptime.h"
 #include "spf/vm_fremd.h"
 #include "spf/schöpfer.h"
@@ -22,6 +23,7 @@ void fremd_prüfer_alle_prüfungen_ausführen(SPF_schöpfer_t* schöpfer, Fremd_
 
 Prüfung_Ergebnis fremd_prüfer_nativ_prüfen(SPF_schöpfer_t* schöpfer, Fremd_Prüfer* prüfer);
 Prüfung_Ergebnis fremd_prüfer_vm_prüfen(SPF_schöpfer_t* schöpfer, Fremd_Prüfer* prüfer);
+Prüfung_Ergebnis fremd_prüfer_repl_prüfen(SPF_schöpfer_t* schöpfer, Fremd_Prüfer* prüfer);
 Prüfung_Ergebnis fremd_prüfer_erstellungszeit_prüfen(SPF_schöpfer_t* schöpfer, Fremd_Prüfer* prüfer);
 Prüfung_Ergebnis fremd_prüfer_diagnosen_prüfen(SPF_schöpfer_t* schöpfer, Fremd_Prüfer* prüfer);
 Prüfung_Ergebnis fremd_prüfer_nische_prüfen(SPF_schöpfer_t* schöpfer, Fremd_Prüfer* prüfer);

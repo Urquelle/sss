@@ -45,6 +45,18 @@ struct SPF_fremd_t
 };
 
 static BIS_text_t
+fremd_kopie(SPF_fremd_t* fremd, BIS_text_t text)
+{
+    char* kopie = fremd->speicher->Anfordern(fremd->speicher, (g64)text.größe + 1);
+    if (text.größe > 0)
+    {
+        memcpy(kopie, text.daten, (size_t)text.größe);
+    }
+    kopie[text.größe] = '\0';
+    return bis_text(kopie);
+}
+
+static BIS_text_t
 fremd_meldung(SPF_fremd_t* fremd, const char* muster, BIS_text_t a, BIS_text_t b)
 {
     char puffer[512];
@@ -234,7 +246,11 @@ fremd_bibliothek(SPF_fremd_t* fremd, const SPF_ir_bibliothek_t* b, BIS_text_t* f
         return NULL;
     }
 
-    SPF_fremd_bibliothek_t eintrag = {.name = b->name, .quelldatei = b->quelldatei};
+    // Kopien: Die Namen gehören dem Programm, die Bibliothek bleibt länger geladen (REPL)
+    SPF_fremd_bibliothek_t eintrag = {
+        .name = fremd_kopie(fremd, b->name),
+        .quelldatei = fremd_kopie(fremd, b->quelldatei),
+    };
     if (!ist_c)
     {
         eintrag.griffe[0] = fremd_datei_laden(b);

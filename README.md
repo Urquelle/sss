@@ -505,7 +505,8 @@ C || fremd »c«
 ## Zugriff als C/abs; »mit C.« oder »mit C/{abs}.« macht die Namen ohne Präfix sichtbar
 ```
 
-- Aufrufe sehen wie normale Aufrufe aus und laufen nativ (`--backend x64`) und in der VM (`sss programm.sss`). Auch `#!` ruft sie beim Bauen und Ausführen auf; in der REPL gehen sie noch nicht.
+- Aufrufe sehen wie normale Aufrufe aus und laufen nativ (`--backend x64`) und in der VM (`sss programm.sss`). Auch `#!` und die REPL (`sss --repl`) rufen sie auf.
+- **REPL:** Sie führt bei jeder Eingabe alle gespeicherten Zeilen erneut aus, Nebenwirkungen fremder Aufrufe wiederholen sich also (etwa bei `n |= C/puts(gruß/daten).`). Eingaben ohne abschließenden `.` werden nicht gespeichert.
 - `--check`, Language-Server und `--ohne-fremd` führen nie fremden Code aus. Ein betroffenes `#!` bleibt unausgewertet (Hinweis); mit `--ohne-fremd` bricht das Bauen oder Ausführen dann ab.
 - Die VM lädt nur DLLs bzw. `.so`; statische Bibliotheken bindet nur `--backend x64`. Ist ein fremder Aufruf erreichbar, prüft die VM Speicherzugriffe nur noch auf null, und ein Absturz in C beendet auch `sss`.
 - Erlaubte Typen: `G8`–`G64`, `N8`–`N64`, `D32`, `D64`, Zeiger (`*T`, `[*]T`, auch in `Option[…]`), Varianten ohne Nutzdaten mit festem Tag-Typ (nur dorthin, wo C nicht schreibt) und `Einheit` als Rückgabe. Schablonen nur per Zeiger.

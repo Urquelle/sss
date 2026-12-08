@@ -298,6 +298,11 @@ main(int argc, char* argv[])
     {
         SPF_repl_t* repl = spf_repl_erstellen(&pspeicher);
         spf_repl_init(&pspeicher, &fspeicher, bs, repl);
+        if (!dst_kmd_gesetzt(&kmd, "ohne-fremd"))
+        {
+            fremd_erlaubnis = spf_fremd_erstellen(&pspeicher);
+            repl->fremd = fremd_erlaubnis;
+        }
         if (dst_kmd_gesetzt(&kmd, "ir"))
         {
             repl->zeige_ir = true;

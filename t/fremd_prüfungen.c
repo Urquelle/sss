@@ -180,6 +180,7 @@ fremd_prüfer_alle_prüfungen_ausführen(SPF_schöpfer_t* schöpfer, Fremd_Prüf
     fremd_prüfer_prüfung_ausführen(schöpfer, prüfer, bis_text("Fremd: C-Bibliothek nativ (ABI, Layout, Griffe, -O0/-O2)"), fremd_prüfer_nativ_prüfen, ausgabe);
     fremd_prüfer_prüfung_ausführen(schöpfer, prüfer, bis_text("Fremd: dieselbe C-Bibliothek in der VM (-O0/-O2)"), fremd_prüfer_vm_prüfen, ausgabe);
     fremd_prüfer_prüfung_ausführen(schöpfer, prüfer, bis_text("Fremd: »#!« mit und ohne Erlaubnis, abweichendes Ziel"), fremd_prüfer_erstellungszeit_prüfen, ausgabe);
+    fremd_prüfer_prüfung_ausführen(schöpfer, prüfer, bis_text("Fremd: REPL behält Bibliotheken über Zeilen, ohne Erlaubnis nie"), fremd_prüfer_repl_prüfen, ausgabe);
     fremd_prüfer_prüfung_ausführen(schöpfer, prüfer, bis_text("Fremd: Diagnose für jeden verbotenen Fall"), fremd_prüfer_diagnosen_prüfen, ausgabe);
     fremd_prüfer_prüfung_ausführen(schöpfer, prüfer, bis_text("Fremd: Option[*T] ist ein Zeiger (VM)"), fremd_prüfer_nische_prüfen, ausgabe);
     fremd_prüfer_prüfung_ausführen(schöpfer, prüfer, bis_text("Fremd: VM erkennt erreichbare fremde Aufrufe"), fremd_prüfer_erreichbarkeit_prüfen, ausgabe);
@@ -916,6 +917,57 @@ fremd_prüfer_erstellungszeit_prüfen(SPF_schöpfer_t* schöpfer, Fremd_Prüfer*
     erg = qs_fremd_comptime(bs, global_init, false, false, "nicht ausgewertet");
     TEST_ANNAHME(erg.übersprungen == 1, "Globale Initialisierung zählt");
 
+    return prüfung_ergebnis_erfolg();
+}
+
+// Führt eine REPL-Zeile aus und liefert, ob sie gelang; `ausgabe` erhält ihre Ausgabe
+static w32
+qs_fremd_repl_zeile(BIS_speicher_t* sp, SPF_repl_t* repl, const char* zeile, char* ausgabe, g64 ausgabe_größe)
+{
+    SPF_ausgabe_puffer_t puffer = {0};
+    bis_sf_init(&puffer);
+    SPF_repl_ergebnis_t erg = spf_repl_zeile_ausführen(repl, bis_text((char*)zeile), NULL, &puffer);
+    (void)sp;
+    g64 n = 0;
+    for (; n < (g64)bis_sf_anzahl(&puffer) && n + 1 < ausgabe_größe; ++n)
+    {
+        ausgabe[n] = bis_sf_wert(&puffer, n);
+    }
+    ausgabe[n] = '\0';
+    return erg.erfolgreich;
+}
+
+Prüfung_Ergebnis
+fremd_prüfer_repl_prüfen(SPF_schöpfer_t* schöpfer, Fremd_Prüfer* prüfer)
+{
+    (void)schöpfer;
+    (void)prüfer;
+    BIS_speicher_t sp = bis_speicher_arena(BIS_SPEICHER_MERKMAL_0);
+    BIS_speicher_t flüchtig = bis_speicher_arena(BIS_SPEICHER_MERKMAL_0);
+    BIS_betriebssystem_t bs = bis_bs();
+    char aus[512];
+    const char* block = "C || fremd »c« { abs || (x | G32) -> G32. }";
+
+    SPF_repl_t* repl = spf_repl_erstellen(&sp);
+    spf_repl_init(&sp, &flüchtig, bs, repl);
+    repl->fremd = spf_fremd_erstellen(&sp);
+    TEST_ANNAHME(qs_fremd_repl_zeile(&sp, repl, block, aus, (g64)sizeof(aus)), "Block deklarieren");
+    TEST_ANNAHME(qs_fremd_repl_zeile(&sp, repl, "C/abs(-41) + 1", aus, (g64)sizeof(aus)) && strstr(aus, "42") != NULL,
+        "Erster Aufruf");
+    TEST_ANNAHME(qs_fremd_repl_zeile(&sp, repl, "#! C/abs(-7)", aus, (g64)sizeof(aus)) && strstr(aus, "7") != NULL,
+        "Aufruf in »#!«");
+    TEST_ANNAHME(qs_fremd_repl_zeile(&sp, repl, "C/abs(-13)", aus, (g64)sizeof(aus)) && strstr(aus, "13") != NULL,
+        "Weiterer Aufruf nach dem Zurücksetzen des Zeilenspeichers");
+    spf_fremd_freigeben(repl->fremd);
+
+    // Ohne Erlaubnis (Standard der Bibliothek) läuft nichts Fremdes
+    spf_repl_init(&sp, &flüchtig, bs, repl);
+    TEST_ANNAHME(qs_fremd_repl_zeile(&sp, repl, block, aus, (g64)sizeof(aus)), "Deklarieren geht immer");
+    TEST_ANNAHME(!qs_fremd_repl_zeile(&sp, repl, "C/abs(-1)", aus, (g64)sizeof(aus)), "Aufruf ohne Erlaubnis");
+    TEST_ANNAHME(!qs_fremd_repl_zeile(&sp, repl, "#! C/abs(-1)", aus, (g64)sizeof(aus)), "»#!« ohne Erlaubnis");
+
+    bis_speicher_arena_zerstören(&flüchtig);
+    bis_speicher_arena_zerstören(&sp);
     return prüfung_ergebnis_erfolg();
 }
 
