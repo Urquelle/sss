@@ -101,6 +101,27 @@ Addieren[T] || (ziel | *T; wert | T) -> T #eingebaut.
 - `#!`: starting a thread is an error.
 - VM and REPL: real operating system threads with the same results as native code. Threads need the **same permission as foreign code**: `--ohne-fremd` forbids them, and they are off by default in the library interface.
 
+### 6.1 Threads in VM and REPL (stage 3, `sss-e92.3`)
+
+**Failures** (a panic, or `Ausführen` ending with threads not waited for):
+
+- Running a file from the command line, the process ends at once, as natively.
+- In the REPL and the library interface the process must survive. All threads get an abort flag which they see at their next instruction. A thread still blocked after 2 seconds (lock, operating system call) is abandoned, and its memory is deliberately not released.
+- Deadlocks are not detected. A deadlocked REPL has to be ended with Ctrl+C.
+
+**Memory:**
+
+- Bounds checks stay as they are today (active as long as the program reaches no foreign code). Thread stacks therefore lie inside the VM memory.
+- If a program can start threads, the VM reserves an additional **64 MiB** for thread stacks. The memory is allocated up front because addresses must not change. Programs without threads need no more than before.
+- The space of a thread is reused after `Warten`. When it is exhausted, `Starten` reports `StartFehlgeschlagen`.
+- The requested stack size is treated as natively (at least 4 KiB).
+
+**Steps:** all threads share one step budget; each takes it in portions (about 1000 steps) to avoid contention.
+
+**Not part of stage 3:** the smaller memory of the main thread in the VM (`sss-htn`).
+
+**Acceptance on Linux:** a Dockerfile with Debian and Clang running `s/c.sh` (the existing `Dockerfile` cross-compiles Windows programs). The Ersteller builds and the thread and atomic tests pass; other Linux failures become separate issues.
+
 ---
 
 ## 7. Stages
