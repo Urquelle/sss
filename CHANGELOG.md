@@ -9,6 +9,9 @@ Das Format orientiert sich an [Keep a Changelog](https://keepachangelog.com/de/1
 ### Hinzugefügt
 - **Benannter Bereich der Fremdschnittstelle (`sss-uaw.9`):** `C || fremd »c« { … }` deklariert Bibliothek und Namensbereich zugleich; Zugriff über `C/abs` oder `mit C.`. Gleiche C-Namen dürfen in mehreren Bereichen und im Dateibereich stehen. Beispiel `d/beispiel_fremd_bereich.sss`.
 
+### Geändert
+- **VM mit Host-Adressen (`sss-uaw.2.2`):** Zeiger in der Bytecode-VM sind echte Adressen statt Versätze, als Vorbereitung für fremde Aufrufe. Die Grenzprüfung bleibt. Feldzugriffe über einen Nullzeiger, die bisher still 0 lieferten, sind jetzt ein Laufzeitfehler.
+
 ## [0.8.0] - 2026-12-08
 
 ### Hinzugefügt

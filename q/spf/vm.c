@@ -2,12 +2,14 @@
 #include "rt/sss_128.h"
 
 #include <stdio.h>
+#include <stdint.h>
 #include <string.h>
 
 #define SPF_VM_STANDARD_MAX_SCHRITTE   10000000ULL
 #define SPF_VM_STANDARD_SPEICHER_GRÖSSE (1024ULL * 1024ULL)
 #define SPF_VM_MAX_AUFRUF_TIEFE        1024
 #define SPF_VM_ROUTINENWERT            (1ULL << 62)
+#define SPF_VM_AUSRICHTUNG             4096ULL
 #define SPF_VM_REGISTER_STAPEL_GRÖSSE  65536
 
 typedef union SPF_vm_wert_t SPF_vm_wert_t;
@@ -272,11 +274,32 @@ vm_dezimal_bytes(n8* p)
     memcpy(p + 32, b, (size_t)n);
 }
 
+// Zeiger in Registern und im VM-Speicher sind Host-Adressen (k/ffi.md, 5.2); 0 ist der Nullzeiger
+static n64
+vm_adresse(const n8* mem, n64 versatz)
+{
+    return (n64)(uintptr_t)(mem + versatz);
+}
+
+// Host-Zeiger zu `adr`, wenn die `größe` Bytes dort im VM-Speicher liegen, sonst NULL.
+// Der reservierte Anfang (Versatz 0) gehört nicht dazu.
+static n8*
+vm_bereich(n8* mem, n64 mem_größe, n64 adr, n64 größe)
+{
+    n64 versatz = adr - (n64)(uintptr_t)mem; // Adressen vor dem Block laufen über und fallen heraus
+    if (versatz == 0 || größe > mem_größe || versatz > mem_größe - größe)
+    {
+        return NULL;
+    }
+    return mem + versatz;
+}
+
 static w32
-vm_speicher_lesen(const n8* mem, n64 mem_größe, n64 adr, SPF_ir_typ_e typ, SPF_vm_wert_t* erg)
+vm_speicher_lesen(n8* mem, n64 mem_größe, n64 adr, SPF_ir_typ_e typ, SPF_vm_wert_t* erg)
 {
     g64 größe = spf_ir_typ_byte_größe(typ);
-    if (größe <= 0 || adr == 0 || adr + (n64)größe > mem_größe)
+    const n8* p = größe > 0 ? vm_bereich(mem, mem_größe, adr, (n64)größe) : NULL;
+    if (p == NULL)
     {
         return false;
     }
@@ -286,61 +309,61 @@ vm_speicher_lesen(const n8* mem, n64 mem_größe, n64 adr, SPF_ir_typ_e typ, SPF
     {
         case SPF_IR_TYP_G128:
         case SPF_IR_TYP_N128:
-            memcpy(&erg->q, mem + adr, 16);
+            memcpy(&erg->q, p, 16);
             break;
         case SPF_IR_TYP_BOOL:
-            erg->g = mem[adr] != 0 ? 1 : 0;
+            erg->g = p[0] != 0 ? 1 : 0;
             break;
         case SPF_IR_TYP_G8:
         {
             g8 v = 0;
-            memcpy(&v, mem + adr, 1);
+            memcpy(&v, p, 1);
             erg->g = (g64)v;
         } break;
         case SPF_IR_TYP_N8:
         {
             n8 v = 0;
-            memcpy(&v, mem + adr, 1);
+            memcpy(&v, p, 1);
             erg->n = (n64)v;
         } break;
         case SPF_IR_TYP_G16:
         {
             g16 v = 0;
-            memcpy(&v, mem + adr, 2);
+            memcpy(&v, p, 2);
             erg->g = (g64)v;
         } break;
         case SPF_IR_TYP_N16:
         {
             n16 v = 0;
-            memcpy(&v, mem + adr, 2);
+            memcpy(&v, p, 2);
             erg->n = (n64)v;
         } break;
         case SPF_IR_TYP_G32:
         {
             g32 v = 0;
-            memcpy(&v, mem + adr, 4);
+            memcpy(&v, p, 4);
             erg->g = (g64)v;
         } break;
         case SPF_IR_TYP_N32:
         {
             n32 v = 0;
-            memcpy(&v, mem + adr, 4);
+            memcpy(&v, p, 4);
             erg->n = (n64)v;
         } break;
         case SPF_IR_TYP_D32:
         {
             d32 v = 0.0f;
-            memcpy(&v, mem + adr, 4);
+            memcpy(&v, p, 4);
             erg->d = (d64)v;
         } break;
         case SPF_IR_TYP_G64:
         case SPF_IR_TYP_N64:
         case SPF_IR_TYP_ZEIGER:
         case SPF_IR_TYP_TEXT:
-            memcpy(&erg->n, mem + adr, 8);
+            memcpy(&erg->n, p, 8);
             break;
         case SPF_IR_TYP_D64:
-            memcpy(&erg->d, mem + adr, 8);
+            memcpy(&erg->d, p, 8);
             break;
         default:
             return false;
@@ -352,7 +375,8 @@ static w32
 vm_speicher_schreiben(n8* mem, n64 mem_größe, n64 adr, SPF_ir_typ_e typ, SPF_vm_wert_t wert)
 {
     g64 größe = spf_ir_typ_byte_größe(typ);
-    if (größe <= 0 || adr == 0 || adr + (n64)größe > mem_größe)
+    n8* p = größe > 0 ? vm_bereich(mem, mem_größe, adr, (n64)größe) : NULL;
+    if (p == NULL)
     {
         return false;
     }
@@ -361,54 +385,54 @@ vm_speicher_schreiben(n8* mem, n64 mem_größe, n64 adr, SPF_ir_typ_e typ, SPF_v
     {
         case SPF_IR_TYP_G128:
         case SPF_IR_TYP_N128:
-            memcpy(mem + adr, &wert.q, 16);
+            memcpy(p, &wert.q, 16);
             break;
         case SPF_IR_TYP_BOOL:
-            mem[adr] = wert.g != 0 ? 1 : 0;
+            p[0] = wert.g != 0 ? 1 : 0;
             break;
         case SPF_IR_TYP_G8:
         {
             g8 v = (g8)wert.g;
-            memcpy(mem + adr, &v, 1);
+            memcpy(p, &v, 1);
         } break;
         case SPF_IR_TYP_N8:
         {
             n8 v = (n8)wert.n;
-            memcpy(mem + adr, &v, 1);
+            memcpy(p, &v, 1);
         } break;
         case SPF_IR_TYP_G16:
         {
             g16 v = (g16)wert.g;
-            memcpy(mem + adr, &v, 2);
+            memcpy(p, &v, 2);
         } break;
         case SPF_IR_TYP_N16:
         {
             n16 v = (n16)wert.n;
-            memcpy(mem + adr, &v, 2);
+            memcpy(p, &v, 2);
         } break;
         case SPF_IR_TYP_G32:
         {
             g32 v = (g32)wert.g;
-            memcpy(mem + adr, &v, 4);
+            memcpy(p, &v, 4);
         } break;
         case SPF_IR_TYP_N32:
         {
             n32 v = (n32)wert.n;
-            memcpy(mem + adr, &v, 4);
+            memcpy(p, &v, 4);
         } break;
         case SPF_IR_TYP_D32:
         {
             d32 v = (d32)wert.d;
-            memcpy(mem + adr, &v, 4);
+            memcpy(p, &v, 4);
         } break;
         case SPF_IR_TYP_G64:
         case SPF_IR_TYP_N64:
         case SPF_IR_TYP_ZEIGER:
         case SPF_IR_TYP_TEXT:
-            memcpy(mem + adr, &wert.n, 8);
+            memcpy(p, &wert.n, 8);
             break;
         case SPF_IR_TYP_D64:
-            memcpy(mem + adr, &wert.d, 8);
+            memcpy(p, &wert.d, 8);
             break;
         default:
             return false;
@@ -957,7 +981,7 @@ vm_routine_ausführen_intern(
                     {
                         memset(mem + adr, 0, 64);
                         *sp_zgr = adr + 64;
-                        regs[bef->ziel].n = adr;
+                        regs[bef->ziel].n = vm_adresse(mem, adr);
                     }
                     else
                     {
@@ -1192,7 +1216,7 @@ vm_routine_ausführen_intern(
                 }
                 memset(mem + adr, 0, (size_t)größe);
                 *sp_zgr = adr + größe;
-                regs[bef->ziel].n = adr;
+                regs[bef->ziel].n = vm_adresse(mem, adr);
             } break;
 
             case SPF_IR_OP_GLOBAL_ADRESSE:
@@ -1204,7 +1228,7 @@ vm_routine_ausführen_intern(
                     erg.fehler_text = bis_text("VM: Ungültige Global-ID");
                     return erg;
                 }
-                regs[bef->ziel].n = bis_sf_wert(&prog->global_versätze, (n64)bef->imm_ganz);
+                regs[bef->ziel].n = vm_adresse(mem, bis_sf_wert(&prog->global_versätze, (n64)bef->imm_ganz));
             } break;
 
             case SPF_IR_OP_ROUTINE_ADRESSE:
@@ -1221,7 +1245,7 @@ vm_routine_ausführen_intern(
                     erg.fehler_text = bis_text("VM: Ungültige VTable-ID");
                     return erg;
                 }
-                regs[bef->ziel].n = bis_sf_wert(&prog->vtable_versätze, (n64)bef->imm_ganz);
+                regs[bef->ziel].n = vm_adresse(mem, bis_sf_wert(&prog->vtable_versätze, (n64)bef->imm_ganz));
             } break;
 
             case SPF_IR_OP_ADRESSE_VERSATZ:
@@ -1259,9 +1283,9 @@ vm_routine_ausführen_intern(
                 n64 ziel_adr = regs[bef->a].n;
                 n64 quell_adr = regs[bef->b].n;
                 n64 größe = bef->imm_ganz > 0 ? (n64)bef->imm_ganz : 0;
-                if (größe > 0 &&
-                    (ziel_adr == 0 || quell_adr == 0 ||
-                     ziel_adr + größe > mem_größe || quell_adr + größe > mem_größe))
+                n8* ziel_p = vm_bereich(mem, mem_größe, ziel_adr, größe);
+                n8* quell_p = vm_bereich(mem, mem_größe, quell_adr, größe);
+                if (größe > 0 && (ziel_p == NULL || quell_p == NULL))
                 {
                     erg.erfolgreich = false;
                     erg.schritte_ausgeführt = *schritte_zgr;
@@ -1270,7 +1294,7 @@ vm_routine_ausführen_intern(
                 }
                 if (größe > 0)
                 {
-                    memmove(mem + ziel_adr, mem + quell_adr, (size_t)größe);
+                    memmove(ziel_p, quell_p, (size_t)größe);
                 }
             } break;
 
@@ -1284,7 +1308,7 @@ vm_routine_ausführen_intern(
                 }
                 regs[bef->ziel].n = bef->op == SPF_IR_OP_TEXT_LÄNGE
                     ? (n64)bis_sf_wert(&prog->texte, (n64)tidx).größe
-                    : bis_sf_wert(&prog->text_versätze, (n64)tidx);
+                    : vm_adresse(mem, bis_sf_wert(&prog->text_versätze, (n64)tidx));
             } break;
 
             case SPF_IR_OP_AUSGABE:
@@ -1293,12 +1317,14 @@ vm_routine_ausführen_intern(
                 {
                     n64 sicht = regs[bef->a].n;
                     n64 daten = 0, länge = 0;
-                    if (sicht != 0 && sicht + 16 <= mem_größe)
+                    const n8* sicht_p = vm_bereich(mem, mem_größe, sicht, 16);
+                    if (sicht_p != NULL)
                     {
-                        memcpy(&daten, mem + sicht, 8);
-                        memcpy(&länge, mem + sicht + 8, 8);
+                        memcpy(&daten, sicht_p, 8);
+                        memcpy(&länge, sicht_p + 8, 8);
                     }
-                    if (länge > 0 && (daten == 0 || daten >= mem_größe || länge > mem_größe - daten))
+                    const n8* daten_p = länge > 0 ? vm_bereich(mem, mem_größe, daten, länge) : NULL;
+                    if (länge > 0 && daten_p == NULL)
                     {
                         erg.erfolgreich = false;
                         erg.schritte_ausgeführt = *schritte_zgr;
@@ -1307,21 +1333,22 @@ vm_routine_ausführen_intern(
                     }
                     if (länge > 0)
                     {
-                        vm_ausgabe_schreiben(speicher, opt, (const char*)(mem + daten), (size_t)länge);
+                        vm_ausgabe_schreiben(speicher, opt, (const char*)daten_p, (size_t)länge);
                     }
                     break;
                 }
                 if (bef->imm_ganz == SYN_AUSGABE_DEZIMAL_BYTES)
                 {
                     n64 adr = regs[bef->a].n;
-                    if (adr == 0 || adr + 32 + 512 > mem_größe)
+                    n8* zahl_p = vm_bereich(mem, mem_größe, adr, 32 + 512);
+                    if (zahl_p == NULL)
                     {
                         erg.erfolgreich = false;
                         erg.schritte_ausgeführt = *schritte_zgr;
                         erg.fehler_text = bis_text("VM: Ungültiger Speicherzugriff bei der Zahlenwandlung");
                         return erg;
                     }
-                    vm_dezimal_bytes(mem + adr);
+                    vm_dezimal_bytes(zahl_p);
                     break;
                 }
                 char puffer[128];
@@ -1514,14 +1541,15 @@ vm_routine_ausführen_intern(
                     }
                     if (opt->ergebnis_bytes > 0 && start_routine_id != prog->init_routine_id)
                     {
-                        if (ret_wert.n == 0 || opt->ergebnis_bytes > mem_größe || ret_wert.n > mem_größe - opt->ergebnis_bytes)
+                        const n8* ergebnis_p = vm_bereich(mem, mem_größe, ret_wert.n, opt->ergebnis_bytes);
+                        if (ergebnis_p == NULL)
                         {
                             erg.erfolgreich = false;
                             erg.fehler_text = bis_text("VM: Ergebnis liegt außerhalb des Speichers");
                             return erg;
                         }
                         erg.ergebnis_speicher = (n8*)speicher->Anfordern(speicher, (g64)opt->ergebnis_bytes);
-                        memcpy(erg.ergebnis_speicher, mem + ret_wert.n, (size_t)opt->ergebnis_bytes);
+                        memcpy(erg.ergebnis_speicher, ergebnis_p, (size_t)opt->ergebnis_bytes);
                         erg.text_anzahl = bis_sf_anzahl(&prog->texte);
                         erg.texte = (BIS_text_t*)speicher->Anfordern(
                             speicher, (g64)(erg.text_anzahl + 1) * (g64)sizeof(BIS_text_t));
@@ -1600,7 +1628,8 @@ spf_vm_ausführen(
         mem_größe = prog->globale_bytes + 4096;
     }
 
-    n8* mem = (n8*)speicher->Anfordern(speicher, (g64)mem_größe);
+    n8* roh = (n8*)speicher->Anfordern(speicher, (g64)(mem_größe + SPF_VM_AUSRICHTUNG));
+    n8* mem = roh + (SPF_VM_AUSRICHTUNG - (uintptr_t)roh % SPF_VM_AUSRICHTUNG) % SPF_VM_AUSRICHTUNG;
     memset(mem, 0, (size_t)mem_größe);
 
     // VTable-Eintraege in den linearen Speicher schreiben
@@ -1632,6 +1661,7 @@ spf_vm_ausführen(
     n64 umg_größe = prog->umgebung_größe > 0 ? (n64)prog->umgebung_größe : 64;
     n64 standard_umg_adr = vm_ausrichten(sp, 8);
     sp = vm_ausrichten(standard_umg_adr + umg_größe, 16);
+    n64 standard_umg = vm_adresse(mem, standard_umg_adr);
     n64 schritte = 0;
 
     // Globale Initialisierungen (__init) vor der Startroutine ausfuehren
@@ -1639,7 +1669,7 @@ spf_vm_ausführen(
     {
         SPF_backend_ergebnis_t init_erg = vm_routine_ausführen_intern(
             speicher, prog, prog->init_routine_id,
-            mem, mem_größe, &sp, standard_umg_adr, reg_stapel, rahmen_stapel,
+            mem, mem_größe, &sp, standard_umg, reg_stapel, rahmen_stapel,
             max_schritte, &schritte, &optionen);
         if (!init_erg.erfolgreich)
         {
@@ -1649,7 +1679,7 @@ spf_vm_ausführen(
 
     return vm_routine_ausführen_intern(
         speicher, prog, start_id,
-        mem, mem_größe, &sp, standard_umg_adr, reg_stapel, rahmen_stapel,
+        mem, mem_größe, &sp, standard_umg, reg_stapel, rahmen_stapel,
         max_schritte, &schritte, &optionen);
 }
 

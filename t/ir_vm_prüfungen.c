@@ -570,6 +570,18 @@ ir_vm_prüfer_laufzeit_sicherheit_prüfen(SPF_schöpfer_t* schöpfer, IR_VM_Prü
     TEST_ANNAHME_GL_G32(0, e2.vm_ergebnis.erfolgreich, "Endlosschleife muss durch Fuel abgebrochen werden");
     TEST_ANNAHME(e2.vm_ergebnis.schritte_ausgeführt >= 1000, "Schrittzähler muss Fuel-Limit erreicht haben");
 
+    // 3. Feld hinter einem Nullzeiger: Laufzeitfehler, nicht der reservierte Speicheranfang
+    QS_e2e_ergebnis_t e3 = qs_e2e_ausführen(schöpfer, "null_feld.sss",
+        "S || schablone { a | G64. b | G64. }\n"
+        "Ausführen || () -> G32 {\n"
+        "    z | *S.\n"
+        "    x |= z/b.\n"
+        "    ergo 0.\n"
+        "}\n",
+        0);
+    TEST_ANNAHME_GL_G32(1, e3.kompilierung_ok, "Nullfeld-Programm muss kompilieren");
+    TEST_ANNAHME_GL_G32(0, e3.vm_ergebnis.erfolgreich, "Zugriff über den Nullzeiger muss scheitern");
+
     return prüfung_ergebnis_erfolg();
 }
 
