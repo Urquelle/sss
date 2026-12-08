@@ -16,6 +16,9 @@ struct SPF_comptime_optionen_t
     n64 max_schritte;
     FILE* ausgabe;
     SPF_ausgabe_puffer_t* ausgabe_puffer;
+    // NULL (Standard): »#!«, das fremden Code erreicht, bleibt unausgewertet und wird als Hinweis gemeldet
+    struct SPF_fremd_t* fremd;
+    n64* übersprungen; // optional: erhält die Anzahl der unausgewerteten »#!«
 };
 
 w32 spf_comptime_ausführen(

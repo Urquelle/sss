@@ -387,6 +387,23 @@ comptime_wert_lesen(SPF_comptime_leser_t* l, SEM_datentyp_t* dt, g64 versatz)
     return comptime_skalar_lesen(l, spf_ir_typ_von_datentyp(dt), versatz);
 }
 
+static void
+comptime_fremd_melden(
+    BIS_speicher_t* speicher,
+    SPF_diagnostik_t* diag,
+    SPF_spanne_t spanne,
+    SPF_diagnostik_schwere_e schwere,
+    const char* muster,
+    BIS_text_t routine)
+{
+    char puffer[512];
+    snprintf(puffer, sizeof(puffer), muster, (int)routine.größe, routine.daten);
+    char* kopie = (char*)speicher->Anfordern(speicher, (g64)strlen(puffer) + 1);
+    strcpy(kopie, puffer);
+    spf_diagnostik_melden_fehler(speicher, diag, spanne,
+        spf_fehler_mit_schwere(speicher, bis_text(kopie), SPF_FEHLER_KENNUNG_FREMD_FEHLER, schwere));
+}
+
 w32
 spf_comptime_ausführen(
     BIS_speicher_t* speicher,
@@ -440,6 +457,16 @@ spf_comptime_ausführen(
         {
             continue; // Bereits gefaltet
         }
+        // `ergo #! …` wird zweimal gesammelt; ein unausgewertetes »#!« darf nur einmal gemeldet werden
+        w32 schon_bearbeitet = false;
+        for (n64 j = 0; j < i && !schon_bearbeitet; ++j)
+        {
+            schon_bearbeitet = bis_sf_wert(&arbeitsliste, j) == k;
+        }
+        if (schon_bearbeitet)
+        {
+            continue;
+        }
 
         // Aktuellen Stand senken (bereits gefaltete innere #! stehen als Konstanten bereit)
         SPF_senker_t* senker = spf_senker_erstellen(speicher);
@@ -465,6 +492,36 @@ spf_comptime_ausführen(
         {
             alles_ok = false;
             continue;
+        }
+
+        // Vor der Ausführung entscheiden: ein »#!« läuft ganz oder gar nicht
+        vm_opt.fremd = NULL;
+        SPF_ir_routine_t* nach_außen = spf_ir_fremd_erreichbar(speicher, modul, r->id);
+        if (nach_außen != NULL)
+        {
+            if (optionen.fremd == NULL)
+            {
+                comptime_fremd_melden(speicher, diag, k->spanne, SPF_DIAGNOSTIK_SCHWERE_HINWEIS,
+                    "»#!« nicht ausgewertet: erreicht die fremde Routine »%.*s«, und fremder Code ist hier nicht erlaubt.",
+                    nach_außen->fremd_symbol);
+                if (optionen.übersprungen != NULL)
+                {
+                    *optionen.übersprungen += 1;
+                }
+                continue;
+            }
+            w32 host_sysv = spf_x64_ziel_host() == SPF_X64_ZIEL_SYSV;
+            if (schöpfer != NULL && (schöpfer->ziel_sysv != 0) != host_sysv)
+            {
+                comptime_fremd_melden(speicher, diag, k->spanne, SPF_DIAGNOSTIK_SCHWERE_FEHLER,
+                    host_sysv
+                        ? "»#!« erreicht die fremde Routine »%.*s«, aber das Ziel (win64) weicht vom Host (sysv) ab."
+                        : "»#!« erreicht die fremde Routine »%.*s«, aber das Ziel (sysv) weicht vom Host (win64) ab.",
+                    nach_außen->fremd_symbol);
+                alles_ok = false;
+                continue;
+            }
+            vm_opt.fremd = optionen.fremd;
         }
 
         w32 zusammengesetzt = comptime_ist_zusammengesetzt(k->datentyp);

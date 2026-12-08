@@ -69,6 +69,7 @@ sss_hilfe_ausgeben(void)
         "      --ir              Typisierte SSA-IR ausgeben\n"
         "      --asb             Abstrakten Syntaxbaum (ASB) ausgeben\n"
         "      --check           Nur prüfen (Lexer, Parser, Semantik, Comptime, IR-Verifier)\n"
+        "      --ohne-fremd      Nie fremden Code ausführen (»--check« tut das ohnehin nicht)\n"
         "      --ereignisse      Pipeline-Ereignisse mit Zeitstempel protokollieren\n"
         "      --zeit            Ausführungszeit in Millisekunden ausgeben\n"
         "  -h, --hilfe           Diese Hilfe anzeigen\n");
@@ -203,6 +204,7 @@ main(int argc, char* argv[])
     dst_kmd_marke(&kmd, "ir");
     dst_kmd_marke(&kmd, "asb");
     dst_kmd_marke(&kmd, "check");
+    dst_kmd_marke(&kmd, "ohne-fremd");
     dst_kmd_marke(&kmd, "c");
     dst_kmd_marke(&kmd, "nur-objekt");
     dst_kmd_marke(&kmd, "ereignisse");
@@ -274,6 +276,8 @@ main(int argc, char* argv[])
     }
 
     int rückgabe_code = 0;
+    // Erlaubnis für fremden Code; bleibt bei »--check« und »--ohne-fremd« NULL
+    SPF_fremd_t* fremd_erlaubnis = NULL;
 
     if (dst_kmd_gesetzt(&kmd, "syntax"))
     {
@@ -403,16 +407,36 @@ main(int argc, char* argv[])
         }
 
         // Compile-Time Execution (#!)
+        if (!dst_kmd_gesetzt(&kmd, "check") && !dst_kmd_gesetzt(&kmd, "ohne-fremd"))
+        {
+            fremd_erlaubnis = spf_fremd_erstellen(schöpfer.pspeicher);
+        }
+        n64 übersprungen = 0;
         SPF_comptime_optionen_t ct_opt = {
             .max_schritte = SPF_COMPTIME_STANDARD_FUEL,
             .ausgabe = stdout,
             .ausgabe_puffer = NULL,
+            .fremd = fremd_erlaubnis,
+            .übersprungen = &übersprungen,
         };
         if (!spf_comptime_ausführen(schöpfer.pspeicher, &schöpfer, asb, semantik, ct_opt))
         {
             sss_diagnosen_ausgeben(semantik->diagnostik, stderr);
             rückgabe_code = 1;
             goto aufräumen;
+        }
+
+        if (übersprungen > 0)
+        {
+            sss_diagnosen_ausgeben(semantik->diagnostik, stderr);
+            // Ohne den Wert würde der Ausdruck erst zur Laufzeit gerechnet
+            if (!dst_kmd_gesetzt(&kmd, "check"))
+            {
+                fprintf(stderr, "Fehler: Zum Bauen oder Ausführen fehlt der Wert eines »#!«; "
+                    "ohne »--ohne-fremd« wird es ausgewertet.\n");
+                rückgabe_code = 1;
+                goto aufräumen;
+            }
         }
 
         // AST -> typisierte SSA-IR
@@ -634,6 +658,14 @@ main(int argc, char* argv[])
             rückgabe_code = 1;
             goto aufräumen;
         }
+        if (fremd != NULL && fremd_erlaubnis == NULL)
+        {
+            fprintf(stderr,
+                "Fehler: Die fremde Routine »%.*s« ist von '%s' aus erreichbar, aber »--ohne-fremd« verbietet fremden Code.\n",
+                (int)fremd->fremd_symbol.größe, fremd->fremd_symbol.daten, start_name);
+            rückgabe_code = 1;
+            goto aufräumen;
+        }
 
         fprintf(stdout, "\n--- Ausführung ---\n");
         if (spf_schöpfer_ausführung_begonnen(&schöpfer, dateiname, bis_text(start_name)) == SPF_EREIGNIS_ANTWORT_ABBRECHEN ||
@@ -647,10 +679,9 @@ main(int argc, char* argv[])
             .speicher_größe = 0,
             .ausgabe = stdout,
             .ausgabe_puffer = NULL,
-            .fremd = spf_fremd_erstellen(schöpfer.pspeicher),
+            .fremd = fremd_erlaubnis,
         };
         SPF_backend_ergebnis_t erg = backend.Ausführen(schöpfer.pspeicher, artefakt, bis_text(start_name), vm_opt);
-        spf_fremd_freigeben(vm_opt.fremd);
         spf_schöpfer_ausführung_beendet(&schöpfer, dateiname, bis_text(start_name), erg.erfolgreich, erg.rückgabe_ganz);
         if (!erg.erfolgreich)
         {
@@ -664,6 +695,7 @@ main(int argc, char* argv[])
     }
 
 aufräumen:
+    spf_fremd_freigeben(fremd_erlaubnis);
     if (pool != NULL)
     {
         bis_pool_zerstören(pool);

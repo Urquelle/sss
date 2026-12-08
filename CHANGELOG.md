@@ -7,6 +7,7 @@ Das Format orientiert sich an [Keep a Changelog](https://keepachangelog.com/de/1
 ## [Unreleased]
 
 ### Hinzugefügt
+- **Fremde Aufrufe in `#!` (`sss-uaw.2.4`):** Beim Bauen und Ausführen werden sie ausgewertet. `--check`, Language-Server und der neue Schalter `--ohne-fremd` führen nie fremden Code aus und melden ein betroffenes `#!` als Hinweis. Weicht `--ziel` vom Host ab, ist es ein Fehler. Beispiel `d/beispiel_fremd_erstellungszeit.sss`.
 - **Fremde Aufrufe in der VM (`sss-uaw.2.3`):** `sss programm.sss` ruft C-Routinen aus DLLs bzw. `.so` auf (Win64 und SysV). In der Bibliotheksschnittstelle ist das nur mit einem `SPF_fremd_t` in den Backend-Optionen erlaubt. Mit erreichbarem fremdem Aufruf prüft die VM nur noch auf null. `#!` und REPL folgen. Beispiel `d/beispiel_fremd_vm.sss`.
 - **Benannter Bereich der Fremdschnittstelle (`sss-uaw.9`):** `C || fremd »c« { … }` deklariert Bibliothek und Namensbereich zugleich; Zugriff über `C/abs` oder `mit C.`. Gleiche C-Namen dürfen in mehreren Bereichen und im Dateibereich stehen. Beispiel `d/beispiel_fremd_bereich.sss`.
 

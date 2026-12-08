@@ -179,6 +179,7 @@ fremd_prüfer_alle_prüfungen_ausführen(SPF_schöpfer_t* schöpfer, Fremd_Prüf
 {
     fremd_prüfer_prüfung_ausführen(schöpfer, prüfer, bis_text("Fremd: C-Bibliothek nativ (ABI, Layout, Griffe, -O0/-O2)"), fremd_prüfer_nativ_prüfen, ausgabe);
     fremd_prüfer_prüfung_ausführen(schöpfer, prüfer, bis_text("Fremd: dieselbe C-Bibliothek in der VM (-O0/-O2)"), fremd_prüfer_vm_prüfen, ausgabe);
+    fremd_prüfer_prüfung_ausführen(schöpfer, prüfer, bis_text("Fremd: »#!« mit und ohne Erlaubnis, abweichendes Ziel"), fremd_prüfer_erstellungszeit_prüfen, ausgabe);
     fremd_prüfer_prüfung_ausführen(schöpfer, prüfer, bis_text("Fremd: Diagnose für jeden verbotenen Fall"), fremd_prüfer_diagnosen_prüfen, ausgabe);
     fremd_prüfer_prüfung_ausführen(schöpfer, prüfer, bis_text("Fremd: Option[*T] ist ein Zeiger (VM)"), fremd_prüfer_nische_prüfen, ausgabe);
     fremd_prüfer_prüfung_ausführen(schöpfer, prüfer, bis_text("Fremd: VM erkennt erreichbare fremde Aufrufe"), fremd_prüfer_erreichbarkeit_prüfen, ausgabe);
@@ -805,6 +806,116 @@ fremd_prüfer_vm_prüfen(SPF_schöpfer_t* schöpfer, Fremd_Prüfer* prüfer)
     bis_bs_datei_löschen(&bs, bis_text("e/libqs_fremd_vm.so"));
     qs_fremd_nebendateien_löschen(&bs);
     bis_speicher_arena_zerstören(&sp);
+    return prüfung_ergebnis_erfolg();
+}
+
+typedef struct QS_fremd_ct_t
+{
+    w32 ok;
+    n64 übersprungen;
+    g32 hinweise;
+    g32 fehler;
+    char ausgabe[256];
+} QS_fremd_ct_t;
+
+// Prüft und führt alle »#!« aus; `erlaubt` und `ziel_abweichend` steuern die Fälle
+static QS_fremd_ct_t
+qs_fremd_comptime(BIS_betriebssystem_t bs, const char* quelle, w32 erlaubt, w32 ziel_abweichend, const char* meldung)
+{
+    QS_fremd_ct_t erg = {0};
+    BIS_speicher_t sp = bis_speicher_arena(BIS_SPEICHER_MERKMAL_0);
+    SPF_schöpfer_t sch = spf_schöpfer(&sp, &sp, bs);
+    if (ziel_abweichend)
+    {
+        sch.ziel_sysv = !sch.ziel_sysv;
+    }
+    BIS_text_t datei = bis_text("e/qs_fremd_ct.sss");
+    SPF_lexer_t* lex = spf_lexer(&sp, datei, bis_text((char*)quelle));
+    BIS_Feld(SPF_glied_t*) glieder = spf_lexer_starten(&sch, lex, 0);
+    SPF_syntax_t* syn = spf_syntax(&sch, datei, glieder);
+    SYN_asb_t* asb = spf_syn_starten(syn, 0);
+    SEM_zone_t* system = spf_sem_zone(&sp, bis_text("system"), NULL);
+    SEM_zone_t* global = spf_sem_zone(&sp, bis_text("global"), system);
+    sem_system_zone_init(&sp, system);
+    SEM_t* sem = sem_neu(&sp, asb, system, global);
+    sem_starten(&sch, sem, true);
+
+    SPF_ausgabe_puffer_t puffer = {0};
+    bis_sf_init(&puffer);
+    SPF_fremd_t* fremd = erlaubt ? spf_fremd_erstellen(&sp) : NULL;
+    SPF_comptime_optionen_t opt = {.ausgabe_puffer = &puffer, .fremd = fremd, .übersprungen = &erg.übersprungen};
+    erg.ok = !spf_diagnostik_hat_meldungen(*sem->diagnostik) && spf_comptime_ausführen(&sp, &sch, asb, sem, opt);
+    spf_fremd_freigeben(fremd);
+
+    w32 gefunden = meldung == NULL;
+    for (g32 i = 0; i < bis_feld_anzahl(sem->diagnostik->meldungen); ++i)
+    {
+        SPF_meldung_t* m = bis_feld_zgr_element(sem->diagnostik->meldungen, i);
+        erg.hinweise += m->fehler->schwere == SPF_DIAGNOSTIK_SCHWERE_HINWEIS;
+        erg.fehler += m->fehler->schwere == SPF_DIAGNOSTIK_SCHWERE_FEHLER;
+        char text[1024];
+        snprintf(text, sizeof(text), "%.*s", (int)m->fehler->text.größe, m->fehler->text.daten);
+        gefunden = gefunden || strstr(text, meldung) != NULL;
+        if (m->fehler->schwere == SPF_DIAGNOSTIK_SCHWERE_FEHLER && meldung == NULL)
+        {
+            fprintf(stderr, "\n  %s\n", text);
+        }
+    }
+    erg.ok = erg.ok && gefunden;
+    g64 n = 0;
+    for (; n < (g64)bis_sf_anzahl(&puffer) && n + 1 < (g64)sizeof(erg.ausgabe); ++n)
+    {
+        erg.ausgabe[n] = bis_sf_wert(&puffer, n);
+    }
+    bis_speicher_arena_zerstören(&sp);
+    return erg;
+}
+
+Prüfung_Ergebnis
+fremd_prüfer_erstellungszeit_prüfen(SPF_schöpfer_t* schöpfer, Fremd_Prüfer* prüfer)
+{
+    (void)schöpfer;
+    (void)prüfer;
+    BIS_betriebssystem_t bs = bis_bs();
+
+    const char* quelle =
+        "C || fremd »c« { abs || (x | G32) -> G32. }\n"
+        "Doppelt || (x | G32) -> G32 { ergo x * 2. }\n"
+        "Ausführen || () -> G32\n"
+        "{\n"
+        "  a |= #! C/abs(-21).\n"
+        "  b |= #! Doppelt(4).\n"
+        "  annahme(a == 21 ∧ b == 8).\n"
+        "  ergo 0.\n"
+        "}\n";
+
+    QS_fremd_ct_t erg = qs_fremd_comptime(bs, quelle, true, false, NULL);
+    TEST_ANNAHME(erg.ok && erg.übersprungen == 0 && erg.hinweise == 0 && erg.fehler == 0, "Erlaubt: beide ausgewertet");
+
+    erg = qs_fremd_comptime(bs, quelle, false, false, "nicht ausgewertet");
+    TEST_ANNAHME(erg.ok && erg.übersprungen == 1 && erg.hinweise == 1 && erg.fehler == 0,
+        "Ohne Erlaubnis: ein Hinweis, kein Fehler, das reine »#!« läuft");
+
+    erg = qs_fremd_comptime(bs, quelle, true, true, "weicht vom Host");
+    TEST_ANNAHME(!erg.ok, "Abweichendes Ziel ist ein Fehler");
+    TEST_ANNAHME_GL_G32(1, erg.fehler, "Genau ein Fehler beim abweichenden Ziel");
+
+    // Auch ein nie durchlaufener Zweig zählt, und nichts davor wird ausgeführt
+    const char* zweig =
+        "C || fremd »c« { abs || (x | G32) -> G32. }\n"
+        "Wähle || (j | Bool) -> G32 { #ausgabe 4711 wenn j { ergo C/abs(-1). } ergo 5. }\n"
+        "Ausführen || () -> G32 { ergo #! Wähle(unwahr). }\n";
+    erg = qs_fremd_comptime(bs, zweig, false, false, "nicht ausgewertet");
+    TEST_ANNAHME(erg.übersprungen == 1 && strstr(erg.ausgabe, "4711") == NULL, "Nicht teilweise ausführen");
+
+    // Globale Initialisierung mit fremdem Aufruf betrifft jedes »#!«
+    const char* global_init =
+        "C || fremd »c« { abs || (x | G32) -> G32. }\n"
+        "g | G32 = C/abs(-3).\n"
+        "Ausführen || () -> G32 { ergo #! 1 + 1. }\n";
+    erg = qs_fremd_comptime(bs, global_init, false, false, "nicht ausgewertet");
+    TEST_ANNAHME(erg.übersprungen == 1, "Globale Initialisierung zählt");
+
     return prüfung_ergebnis_erfolg();
 }
 

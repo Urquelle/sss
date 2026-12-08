@@ -1,0 +1,24 @@
+## Beispielprogramm: fremde C-Aufrufe zur Erstellungszeit (k/ffi.md, Stufe 2)
+## Aufruf:  e/sss d/beispiel_fremd_erstellungszeit.sss
+## Prüfen:  e/sss --check d/beispiel_fremd_erstellungszeit.sss   (führt keinen fremden Code aus, nur Hinweise)
+
+C || fremd »c«
+{
+    sqrt || (x | D64) -> D64.
+    abs  || (x | G32) -> G32.
+}
+
+Seite || () -> D64 { ergo C/sqrt(1764,0). }
+
+Ausführen || () -> G32
+{
+    ## beide Werte stehen schon beim Bauen fest
+    seite  |= #! Seite().
+    betrag |= #! C/abs(-42).
+
+    annahme(seite == 42,0).
+    annahme(betrag == 42).
+
+    #ausgabe betrag
+    ergo 0.
+}
