@@ -6,7 +6,9 @@
 ##
 ## Jede Anforderung belegt mindestens eine Seite und kostet einen Systemaufruf. Für kleine
 ## Anforderungen einen großen Block holen und mit ArenaWirt oder PufferWirt aufteilen.
-## Nicht fadensicher (der Zähler ist ungeschützt).
+## Fadensicher: der Zähler wird atomar geändert, die Systemaufrufe sind es ohnehin.
+
+SeitenAtomar || #import "std/atomar.sss".
 
 SEITEN_GRÖSSE || () -> N64 { ergo 4096. }
 
@@ -27,7 +29,9 @@ SEITEN_GRÖSSE || () -> N64 { ergo 4096. }
     SeitenZurückgeben || (adresse | [*]N8; anzahl | N64)
     {
         ## MEM_RELEASE gibt die ganze Reservierung frei, die Größe muss 0 sein
-        annahme(SeitenSystem/VirtualFree(adresse; 0; 32768) != 0).
+        ## Nie in annahme(…) aufrufen: im Modus »schnell« entfällt der ganze Ausdruck
+        gut |= SeitenSystem/VirtualFree(adresse; 0; 32768).
+        annahme(gut != 0).
     }
 }
 sonst #wenn BETRIEBSSYSTEM == /Linux
@@ -54,7 +58,8 @@ sonst #wenn BETRIEBSSYSTEM == /Linux
 
     SeitenZurückgeben || (adresse | [*]N8; anzahl | N64)
     {
-        annahme(SeitenSystem/munmap(adresse; anzahl) == 0).
+        fehler |= SeitenSystem/munmap(adresse; anzahl).
+        annahme(fehler == 0).
     }
 }
 sonst
@@ -78,7 +83,7 @@ impl Speicherwirt für SeitenWirt
         erg | Option[[*]N8] = SeitenHolen(anzahl).
         weiche erg
         {
-            /Etwas(*) => { ego/belegt += 1. }
+            /Etwas(*) => { SeitenAtomar/Addieren(&ego/belegt; 1). }
             /Nichts => {}
         }
         ergo erg.
@@ -123,6 +128,6 @@ impl Speicherwirt für SeitenWirt
     Freigeben || (*ego; speicher | []N8; ausrichtung | N64)
     {
         SeitenZurückgeben(speicher/daten; speicher/länge).
-        ego/belegt -= 1.
+        SeitenAtomar/Addieren(&ego/belegt; 18446744073709551615). ## Umlauf: entspricht -1
     }
 }

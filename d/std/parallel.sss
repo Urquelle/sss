@@ -1,0 +1,130 @@
+## Standardmodul: Fäden und Synchronisation (k/parallel-programming.md)
+##
+## Einbinden mit:  Parallel || #import "std/parallel.sss".
+##
+## Fäden laufen bisher nur nativ (--backend x64). Datenrennen verhindert der Ersteller nicht.
+## Auf jeden gestarteten Faden muss genau einmal gewartet werden.
+
+FadenFehler || variante(N8)
+{
+    KeinFehler.
+    StartFehlgeschlagen.
+}
+
+Faden || schablone
+{
+    kennung | N64. ## 0: kein Faden
+}
+
+FadenAnlegen[T]  || (routine | (*T); daten | *T; stapel | N64) -> N64 #eingebaut.
+FadenAbwarten    || (kennung | N64) #eingebaut.
+
+## Startet `routine(daten)` in einem neuen Faden. Der Aufrufer sorgt dafür, dass `daten` lange
+## genug leben. `stapel`: Platz für die lokalen Variablen des Fadens in Bytes.
+Starten[T] || (routine | (*T); daten | *T; stapel | N64 = 1048576) -> (faden | Faden; fehler | FadenFehler)
+{
+    faden/kennung = FadenAnlegen(routine; daten; stapel).
+    wenn faden/kennung == 0
+    {
+        fehler = /StartFehlgeschlagen.
+    }
+    ergo.
+}
+
+Warten || (faden | *Faden)
+{
+    FadenAbwarten(faden/kennung).
+}
+
+#wenn BETRIEBSSYSTEM == /Windows
+{
+    ## Genullt sofort benutzbar (SRWLOCK_INIT, CONDITION_VARIABLE_INIT)
+    Sperre    || schablone { roh | N64. }
+    Bedingung || schablone { roh | N64. }
+
+    System || fremd »kernel32«
+    {
+        AcquireSRWLockExclusive   || (sperre | *Sperre).
+        ReleaseSRWLockExclusive   || (sperre | *Sperre).
+        SleepConditionVariableSRW || (bedingung | *Bedingung; sperre | *Sperre; millisekunden | N32; merkmale | N32) -> G32.
+        WakeConditionVariable     || (bedingung | *Bedingung).
+        WakeAllConditionVariable  || (bedingung | *Bedingung).
+        Sleep                     || (millisekunden | N32).
+        GetActiveProcessorCount   || (gruppe | N16) -> N32.
+    }
+
+    impl Sperre
+    {
+        Sperren    || (*ego) { System/AcquireSRWLockExclusive(ego). }
+        Entsperren || (*ego) { System/ReleaseSRWLockExclusive(ego). }
+    }
+
+    impl Bedingung
+    {
+        ## Gibt die Sperre frei, schläft bis zum Wecken und hält sie danach wieder.
+        ## Kann auch ohne Wecken zurückkehren: die Bedingung in einer Schleife prüfen.
+        Warten     || (*ego; sperre | *Sperre)
+        {
+            ## Nie in annahme(…) aufrufen: im Modus »schnell« entfällt der ganze Ausdruck
+            gut |= System/SleepConditionVariableSRW(ego; sperre; 4294967295; 0).
+            annahme(gut != 0).
+        }
+        Wecken     || (*ego) { System/WakeConditionVariable(ego). }
+        AlleWecken || (*ego) { System/WakeAllConditionVariable(ego). }
+    }
+
+    Schlafen         || (millisekunden | N32) { System/Sleep(millisekunden). }
+    ProzessorAnzahl  || () -> N32 { ergo System/GetActiveProcessorCount(65535). } ## alle Gruppen
+}
+sonst #wenn BETRIEBSSYSTEM == /Linux
+{
+    ## Größen von pthread_mutex_t und pthread_cond_t (glibc, x86-64); genullt = Anfangswert
+    Sperre    || schablone { roh | [5]N64. }
+    Bedingung || schablone { roh | [6]N64. }
+
+    System || fremd »c«
+    {
+        pthread_mutex_lock     || (sperre | *Sperre) -> G32.
+        pthread_mutex_unlock   || (sperre | *Sperre) -> G32.
+        pthread_cond_wait      || (bedingung | *Bedingung; sperre | *Sperre) -> G32.
+        pthread_cond_signal    || (bedingung | *Bedingung) -> G32.
+        pthread_cond_broadcast || (bedingung | *Bedingung) -> G32.
+        usleep                 || (mikrosekunden | N32) -> G32.
+        sysconf                || (name | G32) -> G64.
+    }
+
+    impl Sperre
+    {
+        ## Aufrufe nie in annahme(…): im Modus »schnell« entfällt der ganze Ausdruck
+        Sperren    || (*ego) { fehler |= System/pthread_mutex_lock(ego). annahme(fehler == 0). }
+        Entsperren || (*ego) { fehler |= System/pthread_mutex_unlock(ego). annahme(fehler == 0). }
+    }
+
+    impl Bedingung
+    {
+        Warten     || (*ego; sperre | *Sperre) { fehler |= System/pthread_cond_wait(ego; sperre). annahme(fehler == 0). }
+        Wecken     || (*ego) { fehler |= System/pthread_cond_signal(ego). annahme(fehler == 0). }
+        AlleWecken || (*ego) { fehler |= System/pthread_cond_broadcast(ego). annahme(fehler == 0). }
+    }
+
+    Schlafen || (millisekunden | N32)
+    {
+        ## usleep ist nur für Werte unter einer Sekunde zugesichert
+        rest | N32 = millisekunden.
+        solange rest > 0
+        {
+            stück | N32 = rest.
+            wenn stück > 999
+            {
+                stück = 999.
+            }
+            System/usleep(stück * 1000).
+            rest -= stück.
+        }
+    }
+    ProzessorAnzahl  || () -> N32 { ergo N32(System/sysconf(84)). } ## _SC_NPROCESSORS_ONLN
+}
+sonst
+{
+    #fehler »std/parallel.sss: Plattform nicht unterstützt«
+}

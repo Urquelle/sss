@@ -3724,6 +3724,33 @@ senker_eingebaut_senken(SPF_senker_t* s, SPF_ir_routine_t* r, g32 eingebaut)
         werte[p] = senker_emit(s, p_anw, true);
     }
 
+    if (eingebaut == SYN_EINGEBAUT_FADEN_ANLEGEN)
+    {
+        SPF_ir_anweisung_t start = {
+            .op = SPF_IR_OP_FADEN_STARTEN,
+            .typ = r->rückgabe_typ,
+            .op1 = werte[0],
+            .op2 = werte[1],
+            .arg_start = (g32)bis_sf_anzahl(&r->aufruf_argumente),
+            .arg_anzahl = 1,
+        };
+        bis_sf_hinzufügen(s->speicher, &r->aufruf_argumente, werte[2]);
+        senker_emit_rückgabe(s, senker_emit(s, start, true));
+        return;
+    }
+    if (eingebaut == SYN_EINGEBAUT_FADEN_ABWARTEN)
+    {
+        SPF_ir_anweisung_t warten = {
+            .op = SPF_IR_OP_FADEN_WARTEN,
+            .typ = SPF_IR_TYP_EINHEIT,
+            .op1 = werte[0],
+            .op2 = SPF_IR_WERT_UNGÜLTIG,
+        };
+        senker_emit(s, warten, false);
+        senker_emit_rückgabe(s, SPF_IR_WERT_UNGÜLTIG);
+        return;
+    }
+
     static const SPF_ir_op_e ops[] = {
         [SYN_EINGEBAUT_LADEN] = SPF_IR_OP_ATOMAR_LADEN,
         [SYN_EINGEBAUT_SPEICHERN] = SPF_IR_OP_ATOMAR_SPEICHERN,
@@ -4249,6 +4276,12 @@ senker_asb_rümpfe_senken(SPF_senker_t* s, SYN_asb_t* asb, SPF_ir_routine_t* ini
                 senker_fremd_hülle_senken(s, r, eintrag->datentyp, name);
                 continue;
             }
+            SYN_knoten_t* eigene = dekl->deklaration->routine.ausdruck;
+            if (eigene != NULL && eigene->ausdruck != NULL && eigene->ausdruck->routine.eingebaut != SYN_EINGEBAUT_KEINE)
+            {
+                senker_eingebaut_senken(s, r, eigene->ausdruck->routine.eingebaut);
+                continue;
+            }
 
             SYN_knoten_t* r_ausdruck = dekl->deklaration->routine.ausdruck;
             if (r_ausdruck != NULL && r_ausdruck->ausdruck != NULL)
@@ -4525,6 +4558,17 @@ spf_senker_ausführen(SPF_senker_t* senker)
     senker->modul->umgebung_größe = (senker->semantik != NULL && senker->semantik->umgebung_typ != NULL)
         ? senker->semantik->umgebung_typ->größe
         : 64;
+    senker->modul->umgebung_temp_versatz = -1;
+    if (senker->semantik != NULL && senker->semantik->umgebung_typ != NULL)
+    {
+        SEM_datentyp_t* feld_typ = NULL;
+        g64 versatz = senker_schablone_feld_versatz(
+            senker->semantik->umgebung_typ, bis_text("temp_speicherwirt"), &feld_typ);
+        if (feld_typ != NULL)
+        {
+            senker->modul->umgebung_temp_versatz = versatz;
+        }
+    }
 
     // #umgebung-Standardwerte in __init initialisieren
     senker->aktuelle_routine = init_r;

@@ -556,7 +556,7 @@ Ausführen || () -> G32
 }
 ```
 
-Jede Anforderung belegt mindestens eine Seite (4 KiB) und kostet einen Systemaufruf. Der Wirt ist nicht fadensicher.
+Jede Anforderung belegt mindestens eine Seite (4 KiB) und kostet einen Systemaufruf. Der Wirt ist fadensicher.
 
 ### 14. Atomare Operationen (`Atomar`)
 
@@ -574,7 +574,32 @@ Ausführen || () -> G32
 }
 ```
 
-Für `G32`, `N32`, `G64` und `N64`, sequentiell konsistent. `Addieren` läuft bei Überlauf um. Fäden dazu gibt es noch nicht ([`k/parallel-programming.md`](k/parallel-programming.md)).
+Für `G32`, `N32`, `G64` und `N64`, sequentiell konsistent. `Addieren` läuft bei Überlauf um.
+
+### 15. Fäden (`Parallel`)
+
+```sss
+Parallel || #import "std/parallel.sss".
+
+Arbeite || (ergebnis | *N64) { *ergebnis = 42. }
+
+Ausführen || () -> G32
+{
+    ergebnis | N64.
+    faden; fehler |= Parallel/Starten(Arbeite; &ergebnis).
+    annahme(fehler == Parallel/FadenFehler/KeinFehler).
+    Parallel/Warten(&faden).
+    annahme(ergebnis == 42).
+    ergo 0.
+}
+```
+
+- Bisher nur nativ (`--backend x64`), unter Windows und Linux.
+- Auf jeden Faden genau einmal warten. Datenrennen verhindert der Ersteller nicht.
+- `Parallel/Sperre` und `Parallel/Bedingung` sind genullt sofort benutzbar.
+- Aufrufe mit Wirkung nie in `annahme(…)` schreiben: in `--modus schnell` und `klein` entfällt der ganze Ausdruck.
+
+Einzelheiten: [`k/parallel-programming.md`](k/parallel-programming.md).
 
 ---
 
@@ -584,6 +609,7 @@ Alle Kernfeatures lassen sich direkt mit dem Ersteller ausführen:
 
 | Datei | Inhalt | Aufruf |
 |---|---|---|
+| [`d/beispiel_parallel.sss`](d/beispiel_parallel.sss) | Fäden, `Sperre`, `Bedingung`, `umgebung` je Faden | `e/sss --backend x64 -o e/parallel.exe d/beispiel_parallel.sss` |
 | [`d/beispiel_atomar.sss`](d/beispiel_atomar.sss) | `Atomar`: atomare Operationen | `e/sss d/beispiel_atomar.sss` |
 | [`d/beispiel_seitenwirt.sss`](d/beispiel_seitenwirt.sss) | `SeitenWirt` mit `VirtualAlloc`/`mmap`, `ArenaWirt` darauf | `e/sss d/beispiel_seitenwirt.sss` |
 | [`d/beispiel_bedingte_uebersetzung.sss`](d/beispiel_bedingte_uebersetzung.sss) | `#wenn`, `#fehler`, `fremd` je Plattform | `e/sss d/beispiel_bedingte_uebersetzung.sss` |

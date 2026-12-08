@@ -1352,7 +1352,8 @@ sem_generik_routine_instanziieren(
     // Eingebaute (atomare) Routinen gibt es nur für 32- und 64-Bit-Ganzzahlen
     SYN_knoten_t* routine_ausdruck = dekl->deklaration->routine.ausdruck;
     if (routine_ausdruck != NULL && routine_ausdruck->ausdruck != NULL &&
-        routine_ausdruck->ausdruck->routine.eingebaut != SYN_EINGEBAUT_KEINE)
+        routine_ausdruck->ausdruck->routine.eingebaut != SYN_EINGEBAUT_KEINE &&
+        routine_ausdruck->ausdruck->routine.eingebaut <= SYN_EINGEBAUT_TAUSCHEN_WENN)
     {
         SEM_datentyp_t* t = typ_args[0];
         // Mit einem noch offenen Typparameter prüft erst die spätere Ausprägung

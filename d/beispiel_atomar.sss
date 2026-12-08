@@ -8,10 +8,13 @@ zähler | N64.
 
 Ausführen || () -> G32
 {
-    annahme(Atomar/Addieren(&zähler; 5) == 0).
-    annahme(Atomar/Addieren(&zähler; 2) == 5).
+    alt_1 |= Atomar/Addieren(&zähler; 5).
+    annahme(alt_1 == 0).
+    alt_2 |= Atomar/Addieren(&zähler; 2).
+    annahme(alt_2 == 5).
     annahme(Atomar/Laden(&zähler) == 7).
-    annahme(Atomar/Tauschen(&zähler; 100) == 7).
+    alt_3 |= Atomar/Tauschen(&zähler; 100).
+    annahme(alt_3 == 7).
     Atomar/Speichern(&zähler; 40).
 
     alt; getauscht |= Atomar/VergleichenTauschen(&zähler; 40; 42).
@@ -21,12 +24,15 @@ Ausführen || () -> G32
 
     ## Vorzeichenbehaftet und 32 Bit; Addieren läuft um
     klein | G32 = -3.
-    annahme(Atomar/Addieren(&klein; -4) == -3).
+    alt_4 |= Atomar/Addieren(&klein; -4).
+    annahme(alt_4 == -3).
     annahme(Atomar/Laden(&klein) == -7).
-    annahme(Atomar/TauschenWenn(&klein; -7; -1) == -7).
+    alt_5 |= Atomar/TauschenWenn(&klein; -7; -1).
+    annahme(alt_5 == -7).
     annahme(klein == -1).
     groß | N32 = 4294967295.
-    annahme(Atomar/Addieren(&groß; 2) == 4294967295).
+    alt_6 |= Atomar/Addieren(&groß; 2).
+    annahme(alt_6 == 4294967295).
     annahme(Atomar/Laden(&groß) == 1).
 
     #ausgabe »Atomare Operationen: ok«

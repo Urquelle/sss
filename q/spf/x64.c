@@ -1655,6 +1655,27 @@ x64_anweisung_ausgeben(SPF_x64_routine_bau_t* rb, const SPF_ir_anweisung_t* ia)
             }
         } break;
 
+        case SPF_IR_OP_FADEN_STARTEN:
+            // über den Stapel, damit kein Argumentregister einen noch gebrauchten Wert überschreibt
+            x64_wert_laden_gpr(rb, ia->op1, SPF_X64_RAX);
+            spf_x64_push(kod, SPF_X64_RAX);
+            x64_wert_laden_gpr(rb, ia->op2, SPF_X64_RAX);
+            spf_x64_push(kod, SPF_X64_RAX);
+            x64_wert_laden_gpr(rb, bis_sf_wert(&rb->routine->aufruf_argumente, (n64)ia->arg_start), SPF_X64_RAX);
+            spf_x64_push(kod, SPF_X64_RAX);
+            spf_x64_pop(kod, x64_abi_int_arg_reg(ziel, 2));
+            spf_x64_pop(kod, x64_abi_int_arg_reg(ziel, 1));
+            spf_x64_pop(kod, x64_abi_int_arg_reg(ziel, 0));
+            spf_x64_mov_rr(kod, x64_abi_int_arg_reg(ziel, 3), SPF_X64_UMGEBUNG);
+            spf_x64_call_relok(kod, bis_text("sss_rt_faden_starten"));
+            x64_wert_speichern_gpr(rb, ia->ziel, SPF_X64_RAX);
+            break;
+
+        case SPF_IR_OP_FADEN_WARTEN:
+            x64_wert_laden_gpr(rb, ia->op1, SPF_X64_RAX);
+            x64_rt_aufruf_1_int(kod, ziel, "sss_rt_faden_warten", SPF_X64_RAX);
+            break;
+
         case SPF_IR_OP_KOPIEREN:
             if (ia->ganz_wert > 0)
             {
@@ -2243,6 +2264,9 @@ x64_einstieg_erzeugen(SPF_x64_modul_bau_t* mb, g32 haupt_id)
     }
     spf_x64_mov_ri64(kod, a3, (g64)mb->texte_anzahl);
     spf_x64_call_relok(kod, bis_text("sss_rt_init"));
+    spf_x64_mov_ri64(kod, a0, umg_gr);
+    spf_x64_mov_ri64(kod, a1, mb->modul->umgebung_temp_versatz);
+    spf_x64_call_relok(kod, bis_text("sss_rt_faden_vorbereiten"));
     x64_rt_aufruf_0(kod, "sss_rt_umgebung_laden");
     spf_x64_mov_rr(kod, SPF_X64_UMGEBUNG, SPF_X64_RAX);
 
@@ -2328,6 +2352,37 @@ x64_einstieg_erzeugen(SPF_x64_modul_bau_t* mb, g32 haupt_id)
 
     spf_x64_mov_rm64(kod, SPF_X64_UMGEBUNG, SPF_X64_RBP, umg_sicherung);
     spf_x64_mov_rr(kod, SPF_X64_RSP, SPF_X64_RBP);
+    spf_x64_pop(kod, SPF_X64_RBP);
+    spf_x64_ret(kod);
+}
+
+// `sss_faden_schale(routine, daten, umgebung)`: aus C heraus R15 setzen und die SSS-Routine rufen
+static void
+x64_faden_schale_erzeugen(SPF_x64_modul_bau_t* mb)
+{
+    SPF_x64_kodierer_t* kod = mb->kod;
+    SPF_x64_ziel_e ziel = mb->ziel;
+
+    spf_x64_kod_ausrichten(kod, 16, 0x90);
+    SPF_x64_symbol_t sym = {
+        .name = bis_text("sss_faden_schale"),
+        .sektion = SPF_X64_SEKT_TEXT,
+        .versatz = spf_x64_kod_position(kod),
+        .ist_global = true,
+        .ist_funktion = true,
+    };
+    bis_sf_hinzufügen(mb->speicher, &mb->symbole, sym);
+
+    spf_x64_push(kod, SPF_X64_RBP);
+    spf_x64_mov_rr(kod, SPF_X64_RBP, SPF_X64_RSP);
+    spf_x64_push(kod, SPF_X64_UMGEBUNG);
+    spf_x64_sub_ri32(kod, SPF_X64_RSP, 40); // Ausrichtung auf 16 und Schattenraum (Win64)
+    spf_x64_mov_rr(kod, SPF_X64_UMGEBUNG, x64_abi_int_arg_reg(ziel, 2));
+    spf_x64_mov_rr(kod, SPF_X64_RAX, x64_abi_int_arg_reg(ziel, 0));
+    spf_x64_mov_rr(kod, x64_abi_int_arg_reg(ziel, 0), x64_abi_int_arg_reg(ziel, 1));
+    spf_x64_call_r64(kod, SPF_X64_RAX);
+    spf_x64_add_ri32(kod, SPF_X64_RSP, 40);
+    spf_x64_pop(kod, SPF_X64_UMGEBUNG);
     spf_x64_pop(kod, SPF_X64_RBP);
     spf_x64_ret(kod);
 }
@@ -2515,6 +2570,7 @@ spf_x64_übersetzen_ziel(
     if (modul->haupt_routine_id >= 0 && (n64)modul->haupt_routine_id < rout_anz)
     {
         x64_einstieg_erzeugen(&mb, modul->haupt_routine_id);
+        x64_faden_schale_erzeugen(&mb);
         hat_einstieg = true;
     }
 
@@ -2673,6 +2729,7 @@ spf_x64_objekt_schreiben(
 // Eingebetteter Fallback-Quelltext der C-Laufzeitbibliothek (sss_rt),
 // falls sss außerhalb des Quellverzeichnisses (ohne q/rt/sss_rt.c) ausgeführt wird.
 static const char sss_rt_eingebettet[] =
+    "#if !defined(_WIN32) && !defined(WIN32)\n#define _DEFAULT_SOURCE\n#endif\n"
     "#include <stdint.h>\n"
     "#include <stdio.h>\n"
     "#include <stdlib.h>\n"
@@ -3021,7 +3078,189 @@ static const char sss_rt_eingebettet[] =
     "int64_t sss_rt_text_l\xC3\xA4""nge(int64_t id){ return (id>=0 && id<sss_ta && sss_tl) ? sss_tl[id] : 0; }\n"
     "const char* sss_rt_text_daten(int64_t id){ return (id>=0 && id<sss_ta && sss_td && sss_td[id]) ? sss_td[id] : \"\"; }\n"
     "extern int64_t sss_einstieg(void);\n"
-    "int main(int argc, char** argv){ (void)argc; (void)argv; int64_t r = sss_einstieg(); fflush(stdout); if(sss_a){ free(sss_a); sss_a=NULL; } return (int)r; }\n";
+    // Fäden: aus q/rt/sss_rt.c übernommen (Abschnitt »Fäden«)
+    "#if defined(_WIN32) || defined(WIN32)\n"
+    "#include <process.h>\n"
+    "typedef uintptr_t sss_faden_griff_t;\n"
+    "static SRWLOCK sss_faden_sperre = SRWLOCK_INIT;\n"
+    "#define SSS_FADEN_SPERREN()    AcquireSRWLockExclusive(&sss_faden_sperre)\n"
+    "#define SSS_FADEN_ENTSPERREN() ReleaseSRWLockExclusive(&sss_faden_sperre)\n"
+    "#else\n"
+    "#include <pthread.h>\n"
+    "typedef pthread_t sss_faden_griff_t;\n"
+    "static pthread_mutex_t sss_faden_sperre = PTHREAD_MUTEX_INITIALIZER;\n"
+    "#define SSS_FADEN_SPERREN()    pthread_mutex_lock(&sss_faden_sperre)\n"
+    "#define SSS_FADEN_ENTSPERREN() pthread_mutex_unlock(&sss_faden_sperre)\n"
+    "#endif\n"
+    "extern void sss_faden_schale(void* routine, void* daten, void* umgebung);\n"
+    "enum { SSS_FADEN_OFFEN = 1, SSS_FADEN_WIRD_ERWARTET, SSS_FADEN_BEENDET };\n"
+    "typedef struct sss_faden_t\n"
+    "{\n"
+    "    void* routine;\n"
+    "    void* daten;\n"
+    "    uint8_t* umgebung;\n"
+    "    uint8_t* stapel;\n"
+    "    uint64_t stapel_größe;\n"
+    "    int64_t kennung;\n"
+    "    int zustand;\n"
+    "    sss_faden_griff_t griff;\n"
+    "} sss_faden_t;\n"
+    "static sss_faden_t** sss_fäden = NULL;\n"
+    "static int64_t sss_fäden_anzahl = 0;\n"
+    "static int64_t sss_fäden_platz = 0;\n"
+    "static _Thread_local int64_t sss_eigene_kennung = 0;\n"
+    "static uint64_t sss_umgebung_größe = 64;\n"
+    "static int64_t sss_temp_versatz = -1;\n"
+    "static void\n"
+    "sss_faden_panik(const char* meldung)\n"
+    "{\n"
+    "    fprintf(stderr, \"Laufzeitfehler: %s\\n\", meldung);\n"
+    "    fflush(stderr);\n"
+    "    exit(1);\n"
+    "}\n"
+    "void\n"
+    "sss_rt_faden_vorbereiten(int64_t umgebung_größe, int64_t temp_versatz)\n"
+    "{\n"
+    "    sss_umgebung_größe = umgebung_größe > 0 ? (uint64_t)umgebung_größe : 64;\n"
+    "    sss_temp_versatz = temp_versatz;\n"
+    "}\n"
+    "static void\n"
+    "sss_faden_laufen(sss_faden_t* faden)\n"
+    "{\n"
+    "    sss_eigene_kennung = faden->kennung;\n"
+    "    sss_a = faden->stapel;\n"
+    "    sss_cap = faden->stapel_größe;\n"
+    "    sss_sp = 16;\n"
+    "    sss_umg = faden->umgebung;\n"
+    "    sss_faden_schale(faden->routine, faden->daten, faden->umgebung);\n"
+    "}\n"
+    "#if defined(_WIN32) || defined(WIN32)\n"
+    "static unsigned __stdcall\n"
+    "sss_faden_einstieg(void* argument)\n"
+    "{\n"
+    "    sss_faden_laufen((sss_faden_t*)argument);\n"
+    "    return 0;\n"
+    "}\n"
+    "#else\n"
+    "static void*\n"
+    "sss_faden_einstieg(void* argument)\n"
+    "{\n"
+    "    sss_faden_laufen((sss_faden_t*)argument);\n"
+    "    return NULL;\n"
+    "}\n"
+    "#endif\n"
+    "static int\n"
+    "sss_faden_erzeugen(sss_faden_t* faden, uint64_t größe)\n"
+    "{\n"
+    "    uint64_t system = größe < 256 * 1024 ? 256 * 1024 : größe;\n"
+    "#if defined(_WIN32) || defined(WIN32)\n"
+    "    if (system > 0x7FFFFFFFu) return 0;\n"
+    "    faden->griff = _beginthreadex(NULL, (unsigned)system, sss_faden_einstieg, faden,\n"
+    "        STACK_SIZE_PARAM_IS_A_RESERVATION, NULL);\n"
+    "    return faden->griff != 0;\n"
+    "#else\n"
+    "    pthread_attr_t merkmale;\n"
+    "    if (pthread_attr_init(&merkmale) != 0) return 0;\n"
+    "    int gut = pthread_attr_setstacksize(&merkmale, (size_t)system) == 0 &&\n"
+    "        pthread_create(&faden->griff, &merkmale, sss_faden_einstieg, faden) == 0;\n"
+    "    pthread_attr_destroy(&merkmale);\n"
+    "    return gut;\n"
+    "#endif\n"
+    "}\n"
+    "int64_t\n"
+    "sss_rt_faden_starten(void* routine, void* daten, uint64_t stapel_größe, const void* umgebung)\n"
+    "{\n"
+    "    if (routine == NULL) sss_faden_panik(\"Faden mit leerem Routinenwert gestartet\");\n"
+    "    uint64_t größe = stapel_größe < 4096 ? 4096 : stapel_größe;\n"
+    "    sss_faden_t* faden = (sss_faden_t*)calloc(1, sizeof(sss_faden_t));\n"
+    "    if (faden == NULL) return 0;\n"
+    "    faden->routine = routine;\n"
+    "    faden->daten = daten;\n"
+    "    faden->stapel_größe = größe;\n"
+    "    faden->stapel = größe <= (uint64_t)INT32_MAX ? (uint8_t*)calloc(1, (size_t)größe) : NULL;\n"
+    "    faden->umgebung = (uint8_t*)calloc(1, (size_t)sss_umgebung_größe);\n"
+    "    int64_t kennung = 0;\n"
+    "    SSS_FADEN_SPERREN();\n"
+    "    if (faden->stapel != NULL && faden->umgebung != NULL && sss_fäden_anzahl == sss_fäden_platz)\n"
+    "    {\n"
+    "        int64_t platz = sss_fäden_platz > 0 ? sss_fäden_platz * 2 : 16;\n"
+    "        sss_faden_t** mehr = (sss_faden_t**)realloc(sss_fäden, (size_t)platz * sizeof(sss_faden_t*));\n"
+    "        if (mehr != NULL)\n"
+    "        {\n"
+    "            sss_fäden = mehr;\n"
+    "            sss_fäden_platz = platz;\n"
+    "        }\n"
+    "    }\n"
+    "    if (faden->stapel != NULL && faden->umgebung != NULL && sss_fäden_anzahl < sss_fäden_platz)\n"
+    "    {\n"
+    "        memcpy(faden->umgebung, umgebung, (size_t)sss_umgebung_größe);\n"
+    "        faden->kennung = sss_fäden_anzahl + 1;\n"
+    "        uint32_t index = (uint32_t)faden->kennung;\n"
+    "        memcpy(faden->umgebung, &index, sizeof(index));\n"
+    "        if (sss_temp_versatz >= 0) memset(faden->umgebung + sss_temp_versatz, 0, 16);\n"
+    "        faden->zustand = SSS_FADEN_OFFEN;\n"
+    "        if (sss_faden_erzeugen(faden, größe))\n"
+    "        {\n"
+    "            sss_fäden[sss_fäden_anzahl++] = faden;\n"
+    "            kennung = faden->kennung;\n"
+    "        }\n"
+    "    }\n"
+    "    SSS_FADEN_ENTSPERREN();\n"
+    "    if (kennung == 0)\n"
+    "    {\n"
+    "        free(faden->stapel);\n"
+    "        free(faden->umgebung);\n"
+    "        free(faden);\n"
+    "    }\n"
+    "    return kennung;\n"
+    "}\n"
+    "void\n"
+    "sss_rt_faden_warten(int64_t kennung)\n"
+    "{\n"
+    "    SSS_FADEN_SPERREN();\n"
+    "    sss_faden_t* faden = (kennung > 0 && kennung <= sss_fäden_anzahl) ? sss_fäden[kennung - 1] : NULL;\n"
+    "    int zustand = faden != NULL ? faden->zustand : 0;\n"
+    "    if (zustand == SSS_FADEN_OFFEN && kennung != sss_eigene_kennung) faden->zustand = SSS_FADEN_WIRD_ERWARTET;\n"
+    "    SSS_FADEN_ENTSPERREN();\n"
+    "    if (faden == NULL) sss_faden_panik(\"Warten auf einen Faden, der nie gestartet wurde\");\n"
+    "    if (kennung == sss_eigene_kennung) sss_faden_panik(\"Ein Faden kann nicht auf sich selbst warten\");\n"
+    "    if (zustand != SSS_FADEN_OFFEN) sss_faden_panik(\"Auf diesen Faden wurde schon gewartet\");\n"
+    "#if defined(_WIN32) || defined(WIN32)\n"
+    "    WaitForSingleObject((HANDLE)faden->griff, INFINITE);\n"
+    "    CloseHandle((HANDLE)faden->griff);\n"
+    "#else\n"
+    "    pthread_join(faden->griff, NULL);\n"
+    "#endif\n"
+    "    SSS_FADEN_SPERREN();\n"
+    "    faden->zustand = SSS_FADEN_BEENDET;\n"
+    "    free(faden->stapel);\n"
+    "    free(faden->umgebung);\n"
+    "    faden->stapel = NULL;\n"
+    "    faden->umgebung = NULL;\n"
+    "    SSS_FADEN_ENTSPERREN();\n"
+    "}\n"
+    "static void\n"
+    "sss_faden_abschluss(void)\n"
+    "{\n"
+    "    SSS_FADEN_SPERREN();\n"
+    "    int offen = 0;\n"
+    "    for (int64_t i = 0; i < sss_fäden_anzahl; ++i)\n"
+    "    {\n"
+    "        offen = offen || sss_fäden[i]->zustand != SSS_FADEN_BEENDET;\n"
+    "    }\n"
+    "    SSS_FADEN_ENTSPERREN();\n"
+    "    if (offen)\n"
+    "    {\n"
+    "        fflush(stdout);\n"
+    "        sss_faden_panik(\"Das Programm endet, ohne auf alle Fäden gewartet zu haben\");\n"
+    "    }\n"
+    "    for (int64_t i = 0; i < sss_fäden_anzahl; ++i)\n"
+    "    {\n"
+    "        free(sss_fäden[i]);\n"
+    "    }\n"
+    "    free(sss_fäden);\n"
+    "}\n"
+    "int main(int argc, char** argv){ (void)argc; (void)argv; int64_t r = sss_einstieg(); sss_faden_abschluss(); fflush(stdout); if(sss_a){ free(sss_a); sss_a=NULL; } return (int)r; }\n";
 
 #if defined(_WIN32) || defined(WIN32)
 static w32
@@ -3300,10 +3539,10 @@ spf_x64_verknüpfen(
             bs, args, n, &exit_code, linker_ausgabe, (g64)sizeof(linker_ausgabe), NULL);
     }
 #else
-    const char* args[8 + SPF_X64_MAX_BIBLIOTHEKEN] = {
-        "clang", "-std=c17", "-O2", "-fexec-charset=utf-8", obj_pfad, rt_pfad
-    };
-    g32 n = 6;
+    const char* fest[] = { "clang", "-std=c17", "-O2", "-pthread", "-fexec-charset=utf-8", obj_pfad, rt_pfad };
+    const char* args[sizeof(fest) / sizeof(fest[0]) + 2 + SPF_X64_MAX_BIBLIOTHEKEN];
+    g32 n = (g32)(sizeof(fest) / sizeof(fest[0]));
+    memcpy(args, fest, sizeof(fest));
     for (g32 k = 0; k < bib_anz; ++k) args[n++] = bibliotheken[k].daten;
     args[n++] = "-o";
     args[n++] = ziel_cstr;

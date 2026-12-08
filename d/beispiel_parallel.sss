@@ -1,0 +1,135 @@
+## Beispielprogramm: Fäden, Sperre, Bedingung und atomare Operationen
+## Fäden laufen bisher nur nativ:
+##   e/sss --backend x64 -o e/parallel.exe d/beispiel_parallel.sss  &&  e/parallel.exe
+
+#lade "std/speicher.sss"
+
+Parallel || #import "std/parallel.sss".
+Atomar   || #import "std/atomar.sss".
+
+#umgebung stufe | G32 = 1.
+
+Zähler || schablone
+{
+    atomar    | N64.
+    gesperrt  | N64.
+    sperre    | Parallel/Sperre.
+}
+
+Auftrag || schablone
+{
+    zähler | *Zähler.
+    runden | N64.
+    index  | N32.
+    stufe  | G32.
+}
+
+Zähle || (auftrag | *Auftrag)
+{
+    ## eigener thread_index, Kopie der umgebung vom Startzeitpunkt
+    auftrag/index = umgebung/thread_index.
+    auftrag/stufe = umgebung/stufe.
+
+    z |= auftrag/zähler.
+    i | N64 = 0.
+    solange i < auftrag/runden
+    {
+        Atomar/Addieren(&z/atomar; 1).
+
+        z/sperre/Sperren().
+        z/gesperrt += 1. ## ohne Sperre gingen hier Erhöhungen verloren
+        z/sperre/Entsperren().
+        i += 1.
+    }
+}
+
+## Ein Wert wandert mit Sperre und Bedingung vom Erzeuger zum Verbraucher
+Fach || schablone
+{
+    sperre  | Parallel/Sperre.
+    gefüllt | Parallel/Bedingung.
+    geleert | Parallel/Bedingung.
+    inhalt  | N64.
+    voll    | Bool.
+    summe   | N64.
+}
+
+Verbrauche || (fach | *Fach)
+{
+    i | N64 = 0.
+    solange i < 100
+    {
+        fach/sperre/Sperren().
+        solange ¬fach/voll
+        {
+            fach/gefüllt/Warten(&fach/sperre).
+        }
+        fach/summe += fach/inhalt.
+        fach/voll = unwahr.
+        fach/geleert/Wecken().
+        fach/sperre/Entsperren().
+        i += 1.
+    }
+}
+
+Ausführen || () -> G32
+{
+    annahme(umgebung/thread_index == 0).
+    annahme(Parallel/ProzessorAnzahl() >= 1).
+
+    ## 1. Vier Fäden zählen gemeinsam
+    zähler | Zähler.
+    aufträge | [4]Auftrag.
+    fäden | [4]Parallel/Faden.
+
+    schiebe_umgebung/stufe = 7
+    {
+        i | N64 = 0.
+        solange i < 4
+        {
+            aufträge[i]/zähler = &zähler.
+            aufträge[i]/runden = 50000.
+            faden; fehler |= Parallel/Starten(Zähle; &aufträge[i]).
+            annahme(fehler == Parallel/FadenFehler/KeinFehler).
+            fäden[i] = faden.
+            i += 1.
+        }
+    }
+
+    k | N64 = 0.
+    solange k < 4
+    {
+        Parallel/Warten(&fäden[k]).
+        annahme(aufträge[k]/stufe == 7).
+        annahme(aufträge[k]/index == N32(k) + 1).
+        k += 1.
+    }
+    annahme(Atomar/Laden(&zähler/atomar) == 200000).
+    annahme(zähler/gesperrt == 200000).
+
+    ## 2. Erzeuger und Verbraucher
+    fach | Fach.
+    verbraucher; fehler2 |= Parallel/Starten(Verbrauche; &fach).
+    annahme(fehler2 == Parallel/FadenFehler/KeinFehler).
+
+    nummer | N64 = 1.
+    solange nummer <= 100
+    {
+        fach/sperre/Sperren().
+        solange fach/voll
+        {
+            fach/geleert/Warten(&fach/sperre).
+        }
+        fach/inhalt = nummer.
+        fach/voll = wahr.
+        fach/gefüllt/Wecken().
+        fach/sperre/Entsperren().
+        nummer += 1.
+    }
+    Parallel/Warten(&verbraucher).
+    annahme(fach/summe == 5050).
+
+    Parallel/Schlafen(1).
+    #ausgabe »Parallel: ok«
+    ergo 0.
+}

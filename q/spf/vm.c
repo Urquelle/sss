@@ -1436,6 +1436,13 @@ vm_routine_ausführen_intern(
                 }
             } break;
 
+            case SPF_IR_OP_FADEN_STARTEN:
+            case SPF_IR_OP_FADEN_WARTEN:
+                erg.erfolgreich = false;
+                erg.schritte_ausgeführt = *schritte_zgr;
+                erg.fehler_text = bis_text("VM: Fäden gibt es bisher nur nativ (--backend x64)");
+                return erg;
+
             case SPF_IR_OP_ATOMAR_LADEN:
             case SPF_IR_OP_ATOMAR_SPEICHERN:
             case SPF_IR_OP_ATOMAR_ADDIEREN:

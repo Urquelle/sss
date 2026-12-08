@@ -74,7 +74,7 @@ Fatal safety violations (out-of-bounds, overflow, failed `annahme`, hitting `une
 
 - Every normal SSS routine receives an **implicit hidden parameter** `umgebung` (of type `Umgebung`).
 - Because it travels with each call rather than via mutable global state, `umgebung` is **thread-safe and re-entrant**.
-- Realization: the VM keeps it in the call frame; the native backend passes it in the reserved register `R15` (callee-saved in Win64 and SysV, so foreign calls preserve it). The remaining runtime state (stack arena, return slots) is thread-local. Setting that state up for new threads is open (`sss-e92`), as is re-establishing `umgebung` when C calls into SSS (`sss-uaw.3`).
+- Realization: the VM keeps it in the call frame; the native backend passes it in the reserved register `R15` (callee-saved in Win64 and SysV, so foreign calls preserve it). The remaining runtime state (stack arena, return slots) is thread-local. New threads get that state from the runtime (`k/parallel-programming.md`). Re-establishing `umgebung` when C calls into SSS is open (`sss-uaw.3`).
 - External C/FFI routines (`extern`/`fremd`, `sss-uaw`) omit the hidden `umgebung` parameter automatically.
 
 ### 3.2 Built-In Fields of `Umgebung`

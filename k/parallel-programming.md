@@ -1,6 +1,6 @@
 # Concept: Parallel Programming (`Parallel`, `Atomar`)
 
-**Status:** Designed (grilled); stage 1 implemented  
+**Status:** Designed (grilled); stages 1 and 2 implemented  
 **Related Issues:** `sss-e92` (parallel programming), `sss-uaw.3` (C callbacks), `sss-hsd.1` (`#wenn`), `sss-52s` (`SeitenWirt`)
 
 ---
@@ -108,6 +108,13 @@ Addieren[T] || (ziel | *T; wert | T) -> T #eingebaut.
 1. `#eingebaut`, `#import` from the shipped library, and `Atomar` in VM and native backend.
 2. Native threads, `std/parallel.sss`, `Sperre`, `Bedingung`, thread-safe `SeitenWirt`. Until stage 3, a VM run that uses threads reports that `--backend x64` is required.
 3. Threads in VM and REPL.
+
+### 7.1 Notes on stage 2
+
+- The Ersteller emits `sss_faden_schale` next to the program entry; it sets `R15` and calls the routine. `q/rt/sss_rt.c` (section »Fäden«) creates the thread, its stack memory and the `umgebung` copy. The embedded fallback runtime in `q/spf/x64.c` holds a copy of that section.
+- The stack size is the memory for the thread's local variables. The operating system stack gets the same size, at least 256 KiB.
+- Library routines must not call anything inside `annahme(…)`: without safety checks the whole expression is dropped.
+- This stage also made types of imported modules nameable (`Modul/Typ`) and their `impl` blocks visible to the importer.
 
 ---
 

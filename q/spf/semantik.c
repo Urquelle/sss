@@ -656,6 +656,47 @@ sem_starten(SPF_schöpfer_t* schöpfer, SEM_t* semantik, w32 mit_hauptmethode)
     spf_schöpfer_semantik_beendet(schöpfer, quelle, semantik, semantik->asb, semantik->diagnostik);
 }
 
+// impl-Blöcke und im Modul entstandene Generik-Ausprägungen gelten auch beim Importeur: ohne sie
+// wären Methoden importierter Typen unbekannt und ihre Rümpfe würden nicht übersetzt
+static void
+sem_import_impls_übernehmen(BIS_speicher_t* speicher, SEM_t* semantik, SPF_modul_t* modul)
+{
+    if (modul == NULL || modul->semantik == NULL || modul->semantik == semantik)
+    {
+        return;
+    }
+    SEM_t* quelle = modul->semantik;
+
+    n64 anzahl = bis_sf_anzahl(&quelle->impls);
+    for (n64 i = 0; i < anzahl; ++i)
+    {
+        SEM_impl_eintrag_t* eintrag = bis_sf_element(&quelle->impls, i);
+        w32 vorhanden = false;
+        for (n64 k = 0; k < bis_sf_anzahl(&semantik->impls) && !vorhanden; ++k)
+        {
+            SEM_impl_eintrag_t* da = bis_sf_element(&semantik->impls, k);
+            vorhanden = da->deklaration == eintrag->deklaration && da->ziel_typ == eintrag->ziel_typ;
+        }
+        if (!vorhanden)
+        {
+            SEM_impl_eintrag_t* neu = bis_sf_anfügen(speicher, &semantik->impls);
+            *neu = *eintrag;
+        }
+    }
+
+    anzahl = bis_sf_anzahl(&quelle->monomorph_routinen);
+    for (n64 i = 0; i < anzahl; ++i)
+    {
+        SEM_monomorph_routine_t* eintrag = bis_sf_element(&quelle->monomorph_routinen, i);
+        if (bis_tabelle_suchen(semantik->monomorph_routinen_cache, eintrag->schlüssel) == NULL)
+        {
+            SEM_monomorph_routine_t* neu = bis_sf_anfügen(speicher, &semantik->monomorph_routinen);
+            *neu = *eintrag;
+            bis_tabelle_setzen(speicher, semantik->monomorph_routinen_cache, neu->schlüssel, neu);
+        }
+    }
+}
+
 static void
 sem_import_symbole_übernehmen(
     BIS_speicher_t* speicher,
@@ -666,6 +707,7 @@ sem_import_symbole_übernehmen(
     {
         return;
     }
+    sem_import_impls_übernehmen(speicher, semantik, modul);
 
     g32 anzahl_symbole = bis_feld_anzahl(modul->zone->symbole);
     for (g32 i = 0; i < anzahl_symbole; ++i)
@@ -745,6 +787,7 @@ sem_importe_registrieren(SPF_schöpfer_t* schöpfer, SEM_t* semantik)
             {
                 continue;
             }
+            sem_import_impls_übernehmen(schöpfer->pspeicher, semantik, modul);
 
             SEM_symbol_t* symbol = sem_symbol_zone(
                 schöpfer->pspeicher,
@@ -3025,6 +3068,29 @@ sem_spezifizierung_analysieren(
 
         case AST_KNOTEN_SPEZIFIZIERUNG_ASSOZIIERT:
         {
+            // `Modul/Typ`: ein Typ aus einem importierten Modul
+            SYN_knoten_t* basis_spez = spezifizierung->assoziiert.basis_spez;
+            if (basis_spez != NULL && basis_spez->art == AST_KNOTEN_SPEZIFIZIERUNG_BEZEICHNER &&
+                !Spezifizierung_Gültig(spezifizierung->assoziiert.vertrag_spez))
+            {
+                SEM_symbol_t* modul = sem_bezeichner_analysieren(
+                    speicher, semantik, basis_spez->spezifizierung->bezeichner.name);
+                if (modul != NULL && modul->art == SYM_MODUL && modul->zone != NULL)
+                {
+                    BIS_text_t name = spezifizierung->assoziiert.name;
+                    SEM_symbol_t* typ = spf_sem_zone_symbol_suchen(modul->zone, name, false);
+                    if (typ == NULL || typ->art != SYM_DATENTYP || typ->datentyp == NULL ||
+                        typ->datentyp->ist_generisch_vorlage)
+                    {
+                        spf_diagnostik_melden_fehler_unbekannter_datentyp(
+                            speicher, semantik->diagnostik, knoten->spanne, name);
+                        return semantik->typen.ungültig;
+                    }
+                    erg = typ->datentyp;
+                    break;
+                }
+            }
+
             SEM_datentyp_t* bdt = sem_spezifizierung_analysieren(speicher, semantik, spezifizierung->assoziiert.basis_spez);
             SEM_datentyp_t* vdt = Spezifizierung_Gültig(spezifizierung->assoziiert.vertrag_spez)
                 ? sem_spezifizierung_analysieren(speicher, semantik, spezifizierung->assoziiert.vertrag_spez)

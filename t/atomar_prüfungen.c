@@ -32,6 +32,12 @@ static const char qs_atomar_programm[] =
     "  annahme(Atomar/Laden(&k) == -2).\n"
     "  annahme(Atomar/TauschenWenn(&k; -2; -3) == -2).\n"
     "  annahme(k == -3 ∧ p + q == 24 ∧ r == 17).\n"
+    // Neuer Wert aus einer Variablen unter Registerdruck: er muss bis zur Operation leben
+    "  n1 | N64 = Atomar/Laden(&g). n2 | N64 = n1 + 1. n3 | N64 = n1 + 2. n4 | N64 = n1 + 3.\n"
+    "  n5 | N64 = n1 + 4. n6 | N64 = n1 + 5. n7 | N64 = n1 + 6. neu | N64 = n1 + 77.\n"
+    "  vor |= Atomar/TauschenWenn(&g; n1; neu).\n"
+    "  annahme(vor == 1000 ∧ g == 1077).\n"
+    "  annahme(n2 + n3 + n4 + n5 + n6 + n7 == 6021).\n"
     "  #ausgabe 4711\n"
     "  ergo 0.\n"
     "}\n";
@@ -59,6 +65,9 @@ atomar_prüfer_alle_prüfungen_ausführen(SPF_schöpfer_t* schöpfer, Atomar_Pr�
 {
     atomar_prüfer_prüfung_ausführen(schöpfer, prüfer, bis_text("Atomare Operationen in VM und nativ (-O0/-O2)"), atomar_prüfer_ausführung_prüfen, ausgabe);
     atomar_prüfer_prüfung_ausführen(schöpfer, prüfer, bis_text("#eingebaut & Generik aus Modulen"), atomar_prüfer_diagnosen_prüfen, ausgabe);
+    atomar_prüfer_prüfung_ausführen(schöpfer, prüfer, bis_text("Typen und Methoden aus importierten Modulen"), atomar_prüfer_modul_typen_prüfen, ausgabe);
+    atomar_prüfer_prüfung_ausführen(schöpfer, prüfer, bis_text("Fäden nativ in allen Sicherheitsmodi"), atomar_prüfer_fäden_prüfen, ausgabe);
+    atomar_prüfer_prüfung_ausführen(schöpfer, prüfer, bis_text("Fäden: Laufzeitfehler & VM-Meldung"), atomar_prüfer_faden_fehler_prüfen, ausgabe);
 }
 
 Prüfung_Ergebnis
@@ -151,5 +160,144 @@ atomar_prüfer_diagnosen_prüfen(SPF_schöpfer_t* schöpfer, Atomar_Prüfer* pr�
     bis_bs_datei_löschen(&bs, modul);
     TEST_ANNAHME(ok, "Generik aus Modul");
 
+    return prüfung_ergebnis_erfolg();
+}
+
+Prüfung_Ergebnis
+atomar_prüfer_modul_typen_prüfen(SPF_schöpfer_t* schöpfer, Atomar_Prüfer* prüfer)
+{
+    (void)schöpfer;
+    (void)prüfer;
+    BIS_speicher_t sp = bis_speicher_arena(BIS_SPEICHER_MERKMAL_0);
+    BIS_betriebssystem_t bs = bis_bs();
+
+    BIS_text_t modul = bis_text("e/qs_typ_modul.sss");
+    TEST_ANNAHME(bis_bs_datei_schreiben(&bs, modul, bis_text(
+        "F || variante(N8) { A. B. }\n"
+        "S || schablone { f | F. n | G32. }\n"
+        "G[T] || (x | T) -> T { ergo x. }\n"
+        "impl S { Setze || (*ego) { ego/f = /B. ego/n = G(7). } }\n"
+        "Sieben || () -> G32 { ergo G(7). }\n")), "Datei schreiben");
+
+    SPF_ir_modul_t* ir = qs_x64_text_zu_ir(&sp, bs, bis_text("e/qs_typ.sss"), bis_text(
+        "M || #import \"qs_typ_modul.sss\".\n"
+        "Ausführen || () -> G32\n"
+        "{\n"
+        "  s | M/S. s/Setze().\n"
+        "  annahme(s/f == M/F/B ∧ s/n == 7).\n"
+        "  t | [2]M/S. t[1]/Setze(). annahme(t[1]/n == M/Sieben()).\n"
+        "  ergo 0.\n"
+        "}\n"), SPF_SICHERHEIT_DEBUG, SPF_OPT_STUFE_O2);
+    bis_bs_datei_löschen(&bs, modul);
+    TEST_ANNAHME(ir != NULL, "IR fehlt");
+
+    SPF_backend_t backend = spf_vm_backend();
+    void* art = backend.Übersetzen(&sp, ir, spf_diagnostik(&sp));
+    TEST_ANNAHME(art != NULL, "VM-Übersetzung");
+    SPF_backend_optionen_t opt = {0};
+    SPF_backend_ergebnis_t erg = backend.Ausführen(&sp, art, bis_text("Ausführen"), opt);
+    TEST_ANNAHME(erg.erfolgreich, "VM-Ausführung");
+
+    TEST_ANNAHME(qs_fremd_meldet(bs, "A || #import \"std/atomar.sss\".\nR || () { x | A/Fehlt. }", "Fehlt"),
+        "Unbekannter Modultyp");
+
+    bis_speicher_arena_zerstören(&sp);
+    return prüfung_ergebnis_erfolg();
+}
+
+// Baut `quelle` nativ und führt sie aus; `code` erhält den Exit-Code
+static w32
+qs_faden_nativ(const char* quelle, SPF_sicherheits_modus_e modus, SPF_opt_stufe_e stufe, g32* code)
+{
+    BIS_speicher_t sp = bis_speicher_arena(BIS_SPEICHER_MERKMAL_0);
+    BIS_betriebssystem_t bs = bis_bs();
+#if defined(_WIN32) || defined(WIN32)
+    const char* exe = "e/qs_faden.exe";
+#else
+    const char* exe = "e/qs_faden";
+#endif
+    char ausgabe[1024] = {0};
+    SPF_ir_modul_t* modul = qs_x64_text_zu_ir(
+        &sp, bs, bis_text("e/qs_faden.sss"), bis_text((char*)quelle), modus, stufe);
+    w32 erg = modul != NULL &&
+        qs_x64_nativ_bauen_und_ausführen(&sp, &bs, modul, exe, code, ausgabe, (g64)sizeof(ausgabe));
+    bis_speicher_arena_zerstören(&sp);
+    return erg;
+}
+
+Prüfung_Ergebnis
+atomar_prüfer_fäden_prüfen(SPF_schöpfer_t* schöpfer, Atomar_Prüfer* prüfer)
+{
+    (void)schöpfer;
+    (void)prüfer;
+    BIS_speicher_t sp = bis_speicher_arena(BIS_SPEICHER_MERKMAL_0);
+    BIS_betriebssystem_t bs = bis_bs();
+
+    BIS_datei_t datei = {0};
+    TEST_ANNAHME(bis_speicher_datei_einlesen(&sp, &bs, bis_text("d/beispiel_parallel.sss"), &datei), "Beispiel fehlt");
+
+    // Ohne Prüfungen entfällt `annahme` samt Ausdruck: die Module dürfen darin nichts aufrufen
+    static const struct { SPF_sicherheits_modus_e modus; SPF_opt_stufe_e stufe; } läufe[] = {
+        { SPF_SICHERHEIT_DEBUG, SPF_OPT_STUFE_O0 },
+        { SPF_SICHERHEIT_DEBUG, SPF_OPT_STUFE_O2 },
+        { SPF_SICHERHEIT_RELEASE_SCHNELL, SPF_OPT_STUFE_O2 },
+        { SPF_SICHERHEIT_RELEASE_KLEIN, SPF_OPT_STUFE_O0 },
+    };
+    for (size_t i = 0; i < sizeof(läufe) / sizeof(läufe[0]); ++i)
+    {
+        g32 code = -1;
+        TEST_ANNAHME(qs_faden_nativ(datei.inhalt.daten, läufe[i].modus, läufe[i].stufe, &code), "Bauen");
+        TEST_ANNAHME_GL_G32(0, code, "Programm mit Fäden muss mit 0 enden");
+    }
+
+    bis_speicher_arena_zerstören(&sp);
+    return prüfung_ergebnis_erfolg();
+}
+
+Prüfung_Ergebnis
+atomar_prüfer_faden_fehler_prüfen(SPF_schöpfer_t* schöpfer, Atomar_Prüfer* prüfer)
+{
+    (void)schöpfer;
+    (void)prüfer;
+    BIS_speicher_t sp = bis_speicher_arena(BIS_SPEICHER_MERKMAL_0);
+    BIS_betriebssystem_t bs = bis_bs();
+
+#define QS_P "Parallel || #import \"std/parallel.sss\".\nA || (x | *G32) { *x = 1. }\n"
+    static const char* const fehler[] = {
+        QS_P "Ausführen || () -> G32 { z | G32. f; e |= Parallel/Starten(A; &z). k |= f. Parallel/Warten(&f). Parallel/Warten(&k). ergo 0. }\n",
+        QS_P "Ausführen || () -> G32 { z | G32. f; e |= Parallel/Starten(A; &z). ergo 0. }\n",
+        QS_P "Ausführen || () -> G32 { f | Parallel/Faden. Parallel/Warten(&f). ergo 0. }\n",
+    };
+    for (size_t i = 0; i < sizeof(fehler) / sizeof(fehler[0]); ++i)
+    {
+        g32 code = -1;
+        TEST_ANNAHME(qs_faden_nativ(fehler[i], SPF_SICHERHEIT_DEBUG, SPF_OPT_STUFE_O0, &code), "Bauen");
+        TEST_ANNAHME_GL_G32(1, code, "Falscher Umgang mit Fäden ist ein Laufzeitfehler");
+    }
+
+    g32 code = -1;
+    TEST_ANNAHME(qs_faden_nativ(
+        QS_P "Ausführen || () -> G32 { z | G32. f; e |= Parallel/Starten(A; &z; 1152921504606846976). "
+             "annahme(e == Parallel/FadenFehler/StartFehlgeschlagen ∧ f/kennung == 0). ergo 0. }\n",
+        SPF_SICHERHEIT_DEBUG, SPF_OPT_STUFE_O0, &code), "Bauen");
+    TEST_ANNAHME_GL_G32(0, code, "Fehlgeschlagener Start liefert einen Fehlerwert");
+
+    // Beide Plattformzweige müssen für sich fehlerfrei sein
+    TEST_ANNAHME(qs_bedingt_meldet(bs, false, QS_P "R || () { Parallel/Schlafen(1). }\n", NULL), "Windows-Zweig");
+    TEST_ANNAHME(qs_bedingt_meldet(bs, true, QS_P "R || () { Parallel/Schlafen(1). }\n", NULL), "Linux-Zweig");
+
+    // Bis Stufe 3 meldet die VM, dass Fäden --backend x64 brauchen
+    SPF_ir_modul_t* modul = qs_x64_text_zu_ir(&sp, bs, bis_text("e/qs_faden.sss"), bis_text((char*)fehler[0]),
+        SPF_SICHERHEIT_DEBUG, SPF_OPT_STUFE_O0);
+    TEST_ANNAHME(modul != NULL, "IR fehlt");
+    SPF_backend_t backend = spf_vm_backend();
+    void* art = backend.Übersetzen(&sp, modul, spf_diagnostik(&sp));
+    TEST_ANNAHME(art != NULL, "VM-Übersetzung");
+    SPF_backend_optionen_t opt = {0};
+    SPF_backend_ergebnis_t erg = backend.Ausführen(&sp, art, bis_text("Ausführen"), opt);
+    TEST_ANNAHME(!erg.erfolgreich && qs_fremd_text_enthält(erg.fehler_text, "--backend x64"), "VM-Meldung");
+#undef QS_P
+
+    bis_speicher_arena_zerstören(&sp);
     return prüfung_ergebnis_erfolg();
 }

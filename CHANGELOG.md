@@ -7,6 +7,9 @@ Das Format orientiert sich an [Keep a Changelog](https://keepachangelog.com/de/1
 ## [Unreleased]
 
 ### Hinzugefügt
+- **Fäden, nativ (`sss-e92.2`):** Modul `std/parallel.sss` (`Parallel || #import "std/parallel.sss".`) mit `Starten`, `Warten`, `Sperre`, `Bedingung`, `Schlafen` und `ProzessorAnzahl` unter Windows und Linux. Jeder Faden bekommt eine Kopie der `umgebung`; doppeltes oder vergessenes Warten ist ein Laufzeitfehler. In der VM und in `#!` noch nicht. Beispiel `d/beispiel_parallel.sss`.
+- Typen aus importierten Modulen sind benennbar (`Modul/Typ`), und deren `impl`-Methoden gelten beim Importeur.
+- `SeitenWirt` ist fadensicher.
 - **Atomare Operationen (`sss-e92.1`):** Modul `std/atomar.sss` (`Atomar || #import "std/atomar.sss".`) mit `Laden`, `Speichern`, `Addieren`, `Tauschen`, `TauschenWenn` und `VergleichenTauschen` für `G32`, `N32`, `G64`, `N64`, sequentiell konsistent, in VM und nativ. Beispiel `d/beispiel_atomar.sss`.
 - **`#eingebaut`:** Markierung für Routinen, die der Ersteller selbst umsetzt; nur in mitgelieferten Modulen.
 - `#import` findet jetzt wie `#lade` die mitgelieferte Bibliothek.
@@ -19,6 +22,8 @@ Das Format orientiert sich an [Keep a Changelog](https://keepachangelog.com/de/1
 
 ### Behoben
 - Parallele Prüfung (`--threads`) und REPL beachten `--ziel`.
+- Optimierter nativer Code konnte bei Operationen mit Argumentliste (`Atomar/TauschenWenn`) einen Operanden verfälschen.
+- `SeitenWirt` gab in `--modus schnell` und `klein` keinen Speicher frei, weil der Aufruf in `annahme` stand.
 - Eine generische Routine aus einem importierten Modul sieht jetzt die Namen ihres Moduls (vorher »Unbekannter Bezeichner«).
 
 ## [0.9.0] - 2026-12-08

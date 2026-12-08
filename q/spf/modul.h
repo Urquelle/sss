@@ -30,6 +30,7 @@ struct SPF_modul_t
     SPF_modul_status_e status;
     struct SYN_asb_t* asb;
     struct SEM_zone_t* zone;
+    struct SEM_t* semantik; // für impl-Blöcke und Ausprägungen, die Importeure brauchen
 };
 
 typedef struct SPF_modul_speicher_t SPF_modul_speicher_t;

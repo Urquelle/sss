@@ -373,6 +373,7 @@ spf_modul_importieren(
     modul->status = SPF_MODUL_STATUS_WIRD_GELADEN;
     modul->asb = NULL;
     modul->zone = NULL;
+    modul->semantik = NULL;
 
     bis_tabelle_setzen(speicher, ms->nach_pfad, schlüssel, modul);
     bis_sf_hinzufügen(speicher, &ms->import_stapel, schlüssel);
@@ -394,6 +395,7 @@ spf_modul_importieren(
 
     modul->asb = asb;
     modul->zone = global_neu;
+    modul->semantik = semantik_neu;
     modul->status = SPF_MODUL_STATUS_GELADEN;
 
     bis_sf_entfernen_ende(&ms->import_stapel);

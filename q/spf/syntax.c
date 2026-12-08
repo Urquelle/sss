@@ -779,7 +779,8 @@ static void
 spf_syn_eingebaut_einlesen(
     BIS_speicher_t* speicher, SPF_syntax_t* syntax, SYN_knoten_t* routine, BIS_Feld(Syn_Ausdruck) namen)
 {
-    static const char* const bekannt[] = { "Laden", "Speichern", "Addieren", "Tauschen", "TauschenWenn" };
+    static const char* const bekannt[] = { "Laden", "Speichern", "Addieren", "Tauschen", "TauschenWenn",
+                                           "FadenAnlegen", "FadenAbwarten" };
     SPF_glied_t* raute = spf_syn_weiter(syntax, 2);
     const char* meldung = NULL;
     if (!spf_syn_ist_mitgeliefert(syntax))

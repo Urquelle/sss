@@ -105,6 +105,9 @@ typedef enum SPF_ir_op_e
     SPF_IR_OP_ATOMAR_TAUSCHEN,      // liefert den alten Wert
     SPF_IR_OP_ATOMAR_TAUSCHEN_WENN, // Argument 0 = neuer Wert; liefert den alten Wert
 
+    SPF_IR_OP_FADEN_STARTEN,        // op1 = Routinenwert, op2 = Daten, Argument 0 = Stapelgröße; liefert die Kennung
+    SPF_IR_OP_FADEN_WARTEN,         // op1 = Kennung
+
     // Aufruf & I/O & Umgebung
     SPF_IR_OP_AUFRUF,
     SPF_IR_OP_AUFRUF_INDIREKT,
@@ -217,6 +220,7 @@ struct SPF_ir_modul_t
     g32 haupt_routine_id;
     g32 init_routine_id;
     SPF_sicherheits_modus_e sicherheits_modus;
+    g64 umgebung_temp_versatz; // Platz von temp_speicherwirt in der umgebung, sonst -1
     g64 umgebung_größe;
 };
 

@@ -413,7 +413,8 @@ opt_mem2reg_umbenennen(OPT_mem2reg_kontext_t* ktx, g32 b_id)
         {
             a.op2 = opt_ersatz_auflösen(ktx->ersatz, ktx->wert_anz, a.op2);
         }
-        if ((a.op == SPF_IR_OP_AUFRUF || a.op == SPF_IR_OP_AUFRUF_INDIREKT || a.op == SPF_IR_OP_RÜCKGABE) &&
+        // Sprünge und Verzweigungen folgen unten, weil sie dabei weitere Argumente bekommen
+        if (a.op != SPF_IR_OP_SPRUNG && a.op != SPF_IR_OP_VERZWEIGUNG &&
             a.arg_anzahl > 0 && a.arg_start >= 0)
         {
             for (g32 k = 0; k < a.arg_anzahl; ++k)

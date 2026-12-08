@@ -57,6 +57,8 @@ x64_anweisung_ruft_auf(SPF_ir_routine_t* routine, const SPF_ir_anweisung_t* ia)
         case SPF_IR_OP_AUFRUF_INDIREKT:
         case SPF_IR_OP_ALLOKA:
         case SPF_IR_OP_KOPIEREN:
+        case SPF_IR_OP_FADEN_STARTEN:
+        case SPF_IR_OP_FADEN_WARTEN:
         case SPF_IR_OP_AUSGABE:
         case SPF_IR_OP_UMGEBUNG_LADEN:
         case SPF_IR_OP_UMGEBUNG_SETZEN:
@@ -492,9 +494,8 @@ spf_x64_regalloc_berechnen(
                 x64_benutzung_markieren(b_use, b_def, ia->op2, wert_anz);
                 x64_intervall_erweitern(&intervalle[ia->op2], punkt);
             }
-            if (ia->op == SPF_IR_OP_AUFRUF || ia->op == SPF_IR_OP_AUFRUF_INDIREKT ||
-                ia->op == SPF_IR_OP_RÜCKGABE || ia->op == SPF_IR_OP_SPRUNG ||
-                ia->op == SPF_IR_OP_VERZWEIGUNG)
+            // Argumentlisten haben Aufrufe, Sprünge und einige Operationen (atomar, Fäden)
+            if (ia->arg_anzahl > 0 || ia->sonst_arg_anzahl > 0)
             {
                 for (g32 k = 0; k < ia->arg_anzahl; ++k)
                 {
