@@ -6,14 +6,22 @@ Das Format orientiert sich an [Keep a Changelog](https://keepachangelog.com/de/1
 
 ## [Unreleased]
 
+## [0.9.0] - 2026-12-08
+
 ### Hinzugefügt
 - **Fremde Aufrufe in der REPL (`sss-uaw.2.5`):** `sss --repl` ruft C-Routinen auf (abschaltbar mit `--ohne-fremd`). Gespeicherte Zeilen laufen bei jeder Eingabe erneut, Nebenwirkungen wiederholen sich.
 - **Fremde Aufrufe in `#!` (`sss-uaw.2.4`):** Beim Bauen und Ausführen werden sie ausgewertet. `--check`, Language-Server und der neue Schalter `--ohne-fremd` führen nie fremden Code aus und melden ein betroffenes `#!` als Hinweis. Weicht `--ziel` vom Host ab, ist es ein Fehler. Beispiel `d/beispiel_fremd_erstellungszeit.sss`.
-- **Fremde Aufrufe in der VM (`sss-uaw.2.3`):** `sss programm.sss` ruft C-Routinen aus DLLs bzw. `.so` auf (Win64 und SysV). In der Bibliotheksschnittstelle ist das nur mit einem `SPF_fremd_t` in den Backend-Optionen erlaubt. Mit erreichbarem fremdem Aufruf prüft die VM nur noch auf null. `#!` und REPL folgen. Beispiel `d/beispiel_fremd_vm.sss`.
+- **Fremde Aufrufe in der VM (`sss-uaw.2.3`):** `sss programm.sss` ruft C-Routinen aus DLLs bzw. `.so` auf (Win64 und SysV). In der Bibliotheksschnittstelle ist das nur mit einem `SPF_fremd_t` in den Backend-Optionen erlaubt. Mit erreichbarem fremdem Aufruf prüft die VM nur noch auf null. Beispiel `d/beispiel_fremd_vm.sss`.
 - **Benannter Bereich der Fremdschnittstelle (`sss-uaw.9`):** `C || fremd »c« { … }` deklariert Bibliothek und Namensbereich zugleich; Zugriff über `C/abs` oder `mit C.`. Gleiche C-Namen dürfen in mehreren Bereichen und im Dateibereich stehen. Beispiel `d/beispiel_fremd_bereich.sss`.
 
-### Geändert
+### Geändert (nicht abwärtskompatibel)
 - **VM mit Host-Adressen (`sss-uaw.2.2`):** Zeiger in der Bytecode-VM sind echte Adressen statt Versätze, als Vorbereitung für fremde Aufrufe. Die Grenzprüfung bleibt. Feldzugriffe über einen Nullzeiger, die bisher still 0 lieferten, sind jetzt ein Laufzeitfehler.
+- **`sss datei.sss` führt fremden Code aus:** auch über `#!` beim Bauen. Für fremden Quelltext gibt es `--ohne-fremd`.
+
+### Behoben
+- Ein `#!` hinter `ergo` stand doppelt in der Arbeitsliste.
+
+238/238 Prüfungen unter Windows und Linux, jeweils auch mit ASan/UBSan.
 
 ## [0.8.0] - 2026-12-08
 
@@ -195,7 +203,8 @@ Das Format orientiert sich an [Keep a Changelog](https://keepachangelog.com/de/1
   - Typisierte SSA-IR mit Verifier, Erstellungszeit-Ausführung (`#!`) mit Fuel-Limit, Register-Bytecode-VM und interaktives REPL (`--repl`).
   - 193 automatisierte Prüfungen in `t/qs.c` (grün unter Standard-Build und ASan/UBSan).
 
-[Unreleased]: https://github.com/Urquelle/sss/compare/v0.8.0...HEAD
+[Unreleased]: https://github.com/Urquelle/sss/compare/v0.9.0...HEAD
+[0.9.0]: https://github.com/Urquelle/sss/compare/v0.8.0...v0.9.0
 [0.8.0]: https://github.com/Urquelle/sss/compare/v0.7.0...v0.8.0
 [0.7.0]: https://github.com/Urquelle/sss/compare/v0.6.2...v0.7.0
 [0.6.2]: https://github.com/Urquelle/sss/compare/v0.6.1...v0.6.2
