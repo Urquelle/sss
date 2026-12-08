@@ -442,6 +442,7 @@ spf_schöpfer_eingespeiste_quelltexte_verarbeiten(
             }
 
             SPF_syntax_t* syntax = spf_syntax(schöpfer, eintrag->name, glieder);
+            syntax->geladene = ziel_asb->geladene;
             SYN_asb_t* zusatz_asb = spf_syn_starten(syntax, 0);
             if (diagnostik != NULL)
             {

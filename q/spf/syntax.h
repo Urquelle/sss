@@ -2,6 +2,7 @@
 #define __SPF_syn_H__
 
 #include "bis/feld.h"
+#include "bis/tabelle.h"
 #include "spf/fehler.h"
 #include "spf/diagnostik.h"
 #include "spf/glied.h"
@@ -22,6 +23,8 @@ struct SPF_syntax_t
     g32 rekursion_tiefe;
     w32 tiefe_fehler_gemeldet;
     g32 verworfen_tiefe; // > 0 in einem verworfenen `#wenn`-Zweig
+    // Per `#lade` eingebundene Dateien der Übersetzungseinheit; geladene Dateien teilen sie sich
+    BIS_tabelle_t* geladene;
 };
 
 SPF_syntax_t* spf_syntax(SPF_schöpfer_t* schöpfer, BIS_text_t quelle, BIS_Feld(SPF_glied_t*) glieder);

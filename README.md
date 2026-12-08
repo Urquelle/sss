@@ -543,7 +543,7 @@ Einzelheiten: [`k/conditional-compilation.md`](k/conditional-compilation.md).
 
 ```sss
 #lade "std/speicher.sss"
-#lade "std/seiten.sss"   ## nach speicher.sss laden
+#lade "std/seiten.sss"   ## lädt speicher.sss selbst mit
 
 Ausführen || () -> G32
 {

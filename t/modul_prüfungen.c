@@ -334,6 +334,26 @@ modul_prüfer_lade_relativ_und_zyklen_prüfen(SPF_schöpfer_t* schöpfer, Modul_
         "Indirekter #lade-Zyklus muss ZIRKULÄRE_ABHÄNGIGKEIT melden");
     TEST_ANNAHME_GL_G32(0, (g32)bis_sf_anzahl(&s_zyk.module->lade_stapel), "Lade-Stapel muss nach Zyklus leer enden");
 
+    // 3. Dieselbe Datei mehrfach (Diamant, andere Schreibweise): wird nur einmal eingebunden
+    QS_virtuelle_datei_t doppelt_dateien[] = {
+        { .pfad = "m/basis.sss", .inhalt = "basis_wert | G32 = 37.\n" },
+        { .pfad = "m/links.sss", .inhalt = "#lade »basis.sss«\nlinks | G32 = basis_wert.\n" },
+        { .pfad = "m/rechts.sss", .inhalt = "#lade »./unter/../basis.sss«\nrechts | G32 = basis_wert.\n" },
+    };
+    SPF_schöpfer_t s_doppelt = qs_modul_schöpfer_neu(schöpfer->pspeicher, doppelt_dateien, 3);
+    const char* doppelt_quelle =
+        "#lade »links.sss«\n"
+        "#lade »rechts.sss«\n"
+        "#lade »basis.sss«\n"
+        "Ausführen || () -> G32 { ergo links + rechts + basis_wert. }\n";
+    // Zweimal: jede Übersetzungseinheit beginnt mit leerem Gedächtnis
+    for (g32 lauf = 0; lauf < 2; ++lauf)
+    {
+        SEM_t* sem_doppelt = qs_modul_analysieren(&s_doppelt, "m/haupt.sss", doppelt_quelle, true, NULL);
+        TEST_ANNAHME_GL_G32(0, bis_feld_anzahl(sem_doppelt->diagnostik->meldungen), "Mehrfaches #lade darf keine Fehler liefern");
+        TEST_ANNAHME_GL_G32(0, (g32)bis_sf_anzahl(&s_doppelt.module->lade_stapel), "Lade-Stapel muss leer enden");
+    }
+
     return prüfung_ergebnis_erfolg();
 }
 

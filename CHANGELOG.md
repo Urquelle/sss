@@ -6,6 +6,9 @@ Das Format orientiert sich an [Keep a Changelog](https://keepachangelog.com/de/1
 
 ## [Unreleased]
 
+### Behoben
+- **`#lade` ist idempotent (`sss-b51`):** dieselbe Datei wird je Übersetzungseinheit nur einmal eingebunden, statt `E0015` zu melden. Module können ihre Abhängigkeiten selbst laden; `std/seiten.sss` lädt `speicher.sss` mit.
+
 ### Hinzugefügt
 - **Arbeiter-Pool (`sss-7a3`):** `Parallel/Pool` mit `Starten`, `Einreihen`, `Warten` und `Beenden`; Aufgaben sind beliebige Typen mit dem Vertrag `Parallel/Aufgabe`. Ohne Speicheranforderung. Beispiel `d/beispiel_pool.sss`.
 - **Warnung `E0051` (`sss-ydg`):** Aufrufe in `annahme(…)`, die laut Signatur schreiben können (Zeiger oder Sicht ohne `konst`), werden gemeldet, weil sie in `--modus schnell` und `klein` entfallen. Warnungen brechen Bauen, Ausführen und REPL nicht mehr ab.

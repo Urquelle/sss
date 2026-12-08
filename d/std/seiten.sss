@@ -1,12 +1,12 @@
 ## Standardmodul: SeitenWirt — holt ganze Seiten direkt vom Betriebssystem
 ##
-## Nach »std/speicher.sss« laden:
-##     #lade "std/speicher.sss"
-##     #lade "std/seiten.sss"
+## Einbinden mit:  #lade "std/seiten.sss"  (lädt »std/speicher.sss« mit)
 ##
 ## Jede Anforderung belegt mindestens eine Seite und kostet einen Systemaufruf. Für kleine
 ## Anforderungen einen großen Block holen und mit ArenaWirt oder PufferWirt aufteilen.
 ## Fadensicher: der Zähler wird atomar geändert, die Systemaufrufe sind es ohnehin.
+
+#lade "speicher.sss"
 
 SeitenAtomar || #import "std/atomar.sss".
 

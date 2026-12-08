@@ -386,6 +386,7 @@ struct SYN_asb_t
 {
     BIS_text_t dateiname;
     BIS_Feld(Syn_Anweisung) anweisungen;
+    struct BIS_tabelle_t* geladene; // per `#lade` eingebundene Dateien (auch für eingespeisten Quelltext)
 };
 
 struct SYN_ausdruck_kompositum_eigenschaft_t

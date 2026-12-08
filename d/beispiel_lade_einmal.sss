@@ -1,0 +1,21 @@
+## Beispielprogramm: #lade bindet jede Datei nur einmal ein
+## Ausführen: e/sss d/beispiel_lade_einmal.sss
+
+## seiten.sss lädt speicher.sss selbst; das erneute Laden ist wirkungslos,
+## auch in anderer Schreibweise.
+#lade "std/seiten.sss"
+#lade "std/speicher.sss"
+#lade "./std/../std/speicher.sss"
+
+Ausführen || () -> G32
+{
+    seiten | SeitenWirt = { /belegt = 0 }.
+    block; fehler |= AnfordernBytes(100; &seiten).
+    annahme(fehler == SpeicherFehler/KeinFehler).
+    block[0] = 42.
+    annahme(block[0] == 42).
+    FreigebenBytes(block; &seiten).
+    annahme(seiten/belegt == 0).
+    #ausgabe »#lade einmal: ok«
+    ergo 0.
+}

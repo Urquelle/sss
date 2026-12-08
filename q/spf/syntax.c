@@ -1,4 +1,5 @@
 #include "spf/syntax.h"
+#include "bis/bs.h"
 #include "bis/feld.h"
 #include "bis/text.h"
 #include "spf/asb.h"
@@ -638,6 +639,7 @@ spf_syntax(SPF_schöpfer_t* schöpfer, BIS_text_t quelle, BIS_Feld(SPF_glied_t*)
     erg->rekursion_tiefe = 0;
     erg->tiefe_fehler_gemeldet = false;
     erg->verworfen_tiefe = 0;
+    erg->geladene = NULL;
     erg->diagnostik.meldungen = bis_feld_zgr(schöpfer->pspeicher, sizeof(SPF_meldung_t));
 
     return erg;
@@ -949,7 +951,43 @@ spf_syn_fremd_block_einlesen(
     spf_syn_erwarte(syntax, SPF_GLIED_GKLAMMER_ZU);
 }
 
-// Liest die Datei eines `#lade` ein und hängt ihre Anweisungen an
+// Merkt die Datei als eingebunden; `unwahr`, wenn sie es schon war.
+// Verglichen wird der vollständige Pfad, damit verschiedene Schreibweisen dieselbe Datei treffen.
+static w32
+spf_syn_erstmals_geladen(SPF_syntax_t* syntax, BIS_text_t pfad)
+{
+    BIS_speicher_t* speicher = syntax->schöpfer->pspeicher;
+    char roh[4096];
+    char voll[4096];
+    int n = snprintf(roh, sizeof(roh), "%.*s", (int)pfad.größe, pfad.daten);
+    if (n <= 0 || n >= (int)sizeof(roh))
+    {
+        return true;
+    }
+    const char* quelle = bis_bs_vollständiger_pfad(roh, voll, (g64)sizeof(voll)) ? voll : roh;
+
+    size_t länge = strlen(quelle);
+    char* schlüssel = speicher->Anfordern(speicher, (g64)länge + 1);
+    for (size_t i = 0; i <= länge; ++i)
+    {
+        char z = quelle[i];
+#if defined(_WIN32) || defined(WIN32)
+        // Windows unterscheidet bei Pfaden keine Groß- und Kleinschreibung
+        z = (z >= 'A' && z <= 'Z') ? (char)(z - 'A' + 'a') : z;
+        z = (z == '\\') ? '/' : z;
+#endif
+        schlüssel[i] = z;
+    }
+
+    if (bis_tabelle_suchen(syntax->geladene, bis_text(schlüssel)) != NULL)
+    {
+        return false;
+    }
+    bis_tabelle_setzen(speicher, syntax->geladene, bis_text(schlüssel), schlüssel);
+    return true;
+}
+
+// Liest die Datei eines `#lade` ein und hängt ihre Anweisungen an (jede Datei nur einmal)
 static void
 spf_syn_lade_verarbeiten(SPF_syntax_t* syntax, SYN_knoten_t* knoten, BIS_Feld(SYN_knoten_t*)* anweisungen)
 {
@@ -993,11 +1031,31 @@ spf_syn_lade_verarbeiten(SPF_syntax_t* syntax, SYN_knoten_t* knoten, BIS_Feld(SY
         return;
     }
 
+    // Der gefundene Ort kann vom aufgelösten abweichen (Bibliothek): Zyklen daran erkennen
+    if (!bis_text_ist_gleich(geladener_pfad, aufgelöst))
+    {
+        spf_modul_lade_beenden(schöpfer);
+        if (spf_modul_stapel_enthält(&schöpfer->module->lade_stapel.basis, geladener_pfad))
+        {
+            spf_diagnostik_melden_fehler_zirkuläre_abhängigkeit(
+                schöpfer->pspeicher, &syntax->diagnostik, knoten->spanne);
+            return;
+        }
+        bis_sf_hinzufügen(schöpfer->pspeicher, &schöpfer->module->lade_stapel, geladener_pfad);
+    }
+
+    if (!spf_syn_erstmals_geladen(syntax, geladener_pfad))
+    {
+        spf_modul_lade_beenden(schöpfer);
+        return;
+    }
+
     SPF_lexer_t* lexer = spf_lexer(schöpfer->pspeicher, geladener_pfad, datei.inhalt);
     BIS_Feld(SPF_glied_t*) glieder = spf_lexer_starten(schöpfer, lexer, 0);
     spf_diagnostik_übernehmen(schöpfer->pspeicher, &syntax->diagnostik, &lexer->diagnostik);
 
     SPF_syntax_t* syn_neu = spf_syntax(schöpfer, geladener_pfad, glieder);
+    syn_neu->geladene = syntax->geladene;
     SYN_asb_t* asb = spf_syn_starten(syn_neu, 0);
     spf_diagnostik_übernehmen(schöpfer->pspeicher, &syntax->diagnostik, &syn_neu->diagnostik);
 
@@ -1022,6 +1080,12 @@ spf_syn_starten(SPF_syntax_t* syntax, g32 index)
 
     erg->dateiname = syntax->quelle;
     erg->anweisungen = bis_feld_zgr(schöpfer->pspeicher, sizeof(SYN_knoten_t));
+    if (syntax->geladene == NULL)
+    {
+        syntax->geladene = bis_tabelle_erstellen(schöpfer->pspeicher);
+        bis_tabelle_init(schöpfer->pspeicher, syntax->geladene, 16);
+    }
+    erg->geladene = syntax->geladene;
     syntax->glied_index = index >= 0 ? index : 0;
     if (spf_schöpfer_syntax_analyse_begonnen(schöpfer, syntax->quelle) == SPF_EREIGNIS_ANTWORT_ABBRECHEN ||
         spf_schöpfer_ist_abgebrochen(schöpfer))
