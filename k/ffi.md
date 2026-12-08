@@ -153,6 +153,17 @@ Foreign code runs in the process of the Ersteller. A crash or endless loop there
 
 The REPL re-runs all stored lines on every input, so side effects of foreign calls repeat. Inputs without a trailing `.` are not stored. A REPL with persistent state is separate work.
 
+**Findings of the prototype** (`sss-uaw.2.1`, throwaway code; 12 cases passed on Win64 with clang and on SysV with gcc, both `-O0` and `-O2`)
+
+- **One generic trampoline per ABI** is enough (133 bytes Win64, 160 bytes SysV); no code generation per signature. The caller sorts the arguments into an image of the integer registers, the floating-point registers and the stack slots; the trampoline loads them, calls, and stores `RAX` and `XMM0`.
+- `x64_kodierer` needs no new instructions.
+- Win64 is positional: slot `k < 4` is written into both the integer and the floating-point register `k`.
+- `D32` needs no conversion instruction in the trampoline: the caller places the `float` bit pattern into the 8-byte slot and reads a `float` result from the low 4 bytes.
+- Narrow integer results are valid only in the low part of `RAX`; the VM must sign- or zero-extend them by return type, as the native backend does.
+- Keep the stack area below one page (the prototype allows 256 stack slots), otherwise Win64 requires stack probes. More arguments are an error.
+- Executable memory is written as read/write and then switched to read/execute. `bis_bs` has no function for this yet.
+- The trampoline has no unwind information, so debuggers and crash reports cannot walk the stack through it on Win64. Accepted for now.
+
 **Done when** the foreign tests with a self-built shared library give the same results in the VM as natively, executed on Win64 **and** Linux (SysV).
 
 ---
