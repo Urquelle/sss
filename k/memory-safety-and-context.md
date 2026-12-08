@@ -118,7 +118,7 @@ When execution leaves the block (including via `ergo` or `raus`), the previous `
 
 ### 3.4 Compile-Time Context Extension (`#umgebung`)
 
-Analogous to Jai's `#add_context`, any module may append typed fields to `Umgebung` at compile time. Every added field **must** specify a default initializer so default-constructed `Umgebung` instances remain valid everywhere:
+Analogous to Jai's `#add_context`, any module may append typed fields to `Umgebung` at compile time. Every added field **must** specify a default initializer so default-constructed `Umgebung` instances remain valid everywhere. A new `Umgebung` value (`neue | Umgebung.`, `{}`, omitted fields) carries these defaults: they are evaluated once at program start and copied from there. The built-in fields are zero in a new value, as at program start.
 
 ```sss
 #umgebung anfrage_id | N64 = 0.

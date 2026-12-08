@@ -1669,10 +1669,49 @@ senker_hat_standardwerte(SEM_datentyp_t* dt)
     return false;
 }
 
+static g32
+senker_global_adresse(SPF_senker_t* s, g32 global_id)
+{
+    SPF_ir_anweisung_t a = {
+        .op = SPF_IR_OP_GLOBAL_ADRESSE,
+        .typ = SPF_IR_TYP_ZEIGER,
+        .op1 = SPF_IR_WERT_UNGÜLTIG,
+        .op2 = SPF_IR_WERT_UNGÜLTIG,
+        .ganz_wert = global_id,
+    };
+    return senker_emit(s, a, true);
+}
+
+// Gehört das Feld zur `Umgebung` des Hauptprogramms? Importierte Module haben eine eigene mit
+// anderen Versätzen, für die die gemerkte Standard-umgebung nicht passt.
+static w32
+senker_ist_wurzel_umgebung_feld(SPF_senker_t* s, const SEM_datentyp_schablone_eigenschaft_t* e)
+{
+    SEM_datentyp_t* u_dt = s->semantik->umgebung_typ;
+    for (g32 i = 0; i < bis_feld_anzahl(u_dt->schablone.eigenschaften); ++i)
+    {
+        if (bis_feld_zgr_element(u_dt->schablone.eigenschaften, i) == (const void*)e)
+        {
+            return true;
+        }
+    }
+    return false;
+}
+
 static void
 senker_feld_standardwert(SPF_senker_t* s, g32 adr, SEM_datentyp_schablone_eigenschaft_t* e)
 {
-    if (e->standard != NULL)
+    if (e->standard_aus_umgebung)
+    {
+        // Nicht neu auswerten, sondern aus der beim Start gemerkten Standard-umgebung kopieren
+        if (s->standard_umgebung > 0 && senker_ist_wurzel_umgebung_feld(s, e))
+        {
+            g32 quelle = senker_adresse_versetzen(s, senker_global_adresse(s, s->standard_umgebung - 1), e->versatz);
+            senker_emit_kopieren(s, senker_adresse_versetzen(s, adr, e->versatz), quelle,
+                senker_datentyp_größe(e->datentyp));
+        }
+    }
+    else if (e->standard != NULL)
     {
         senker_ausdruck_in_ziel_senken(s, e->standard, senker_adresse_versetzen(s, adr, e->versatz), e->datentyp);
     }
@@ -4699,6 +4738,16 @@ spf_senker_ausführen(SPF_senker_t* senker)
     senker_asb_deklarationen_registrieren(senker, senker->asb, bis_text(""));
     senker_impls_und_generiks_registrieren(senker);
 
+    // Platz für die Standard-umgebung, aus der `Umgebung`-Werte ihre `#umgebung`-Felder beziehen
+    if (senker->semantik != NULL && senker->semantik->umgebung_typ != NULL &&
+        bis_feld_anzahl(senker->semantik->umgebung_erweiterungen) > 0)
+    {
+        SPF_ir_global_t* g = spf_ir_global_hinzufügen(
+            senker->speicher, senker->modul, bis_text("__standard_umgebung"), SPF_IR_TYP_ZEIGER,
+            senker->semantik->umgebung_typ->größe, 16);
+        senker->standard_umgebung = g->id + 1;
+    }
+
     // Interne __init Routine fuer globale Variablen-Initialisierungen
     SPF_ir_routine_t* init_r = spf_ir_routine_hinzufügen(
         senker->speicher, senker->modul, bis_text("__init"), SPF_IR_TYP_EINHEIT);
@@ -4788,6 +4837,12 @@ spf_senker_ausführen(SPF_senker_t* senker)
                 }
             }
         }
+    }
+
+    if (senker->standard_umgebung > 0)
+    {
+        senker_emit_kopieren(senker, senker_global_adresse(senker, senker->standard_umgebung - 1),
+            senker_umgebung_laden(senker), senker->semantik->umgebung_typ->größe);
     }
 
     // __init sauber mit RÜCKGABE abschliessen

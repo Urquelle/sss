@@ -62,6 +62,7 @@ struct SPF_senker_t
     SEM_t* semantik;
     SPF_diagnostik_t* diagnostik;
     SPF_ir_modul_t* modul;
+    g32 standard_umgebung; // Global-ID + 1 der gemerkten Standard-umgebung, 0 = keine
 
     // Zuordnungen auf Modulebene (Routinen & Globale ueber alle Module hinweg)
     BIS_SegmentFeld(SPF_senker_symbol_eintrag_t) modul_symbole;

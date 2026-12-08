@@ -495,6 +495,13 @@ sem_umgebung_typ_synthetisieren(BIS_speicher_t* speicher, SEM_t* semantik)
                     speicher, semantik->diagnostik, nk->spanne, fn);
                 continue;
             }
+            if (Ausdruck_Gültig(init))
+            {
+                SEM_datentyp_schablone_eigenschaft_t* e = bis_feld_zgr_element(
+                    u_dt->schablone.eigenschaften, bis_feld_anzahl(u_dt->schablone.eigenschaften) - 1);
+                e->standard = init;
+                e->standard_aus_umgebung = true;
+            }
             SEM_symbol_t fs = sem_symbol_datentyp(speicher, nk->spanne, SYM_VARIABLE, SYM_BEHANDELT, fn, fdt);
             sem_registrieren_symbol(speicher, semantik, u_zone, fn, &fs);
             versatz += fdt->größe;

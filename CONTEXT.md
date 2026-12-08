@@ -141,7 +141,7 @@ _Avoid_: extern, FFI-Block, foreign
 Laufzeit-Zusicherungen (`annahme(bed).`) und Markierung unerreichbarer Pfade (`unerreichbar.`), aktiv in `Debug`/`ReleaseSicher` und weggelassen in `ReleaseSchnell`/`ReleaseKlein`, samt dem Ausdruck. Ruft er etwas auf, das laut Signatur schreiben kann (Zeiger oder Sicht ohne `konst`), warnt der Ersteller.
 
 **umgebung** / **mit umgebung**:
-Impliziter Thread-/Aufruf-Kontext (analog zu Jais `context`), der per Stack-Rahmen propagiert wird (`thread_index`, `speicherwirt`, `temp_speicherwirt` sowie `#umgebung`-Erweiterungen). Nur lesbar, änderbar ausschließlich lexikalisch per `mit umgebung = neue { ... }` oder `mit umgebung/feld = wert { ... }` mit LIFO-Wiederherstellung bei allen Ausstiegen. `mit umgebung.` macht die Felder als Namen sichtbar; sie lesen immer die gerade gültige `umgebung`.
+Impliziter Thread-/Aufruf-Kontext (analog zu Jais `context`), der per Stack-Rahmen propagiert wird (`thread_index`, `speicherwirt`, `temp_speicherwirt` sowie `#umgebung`-Erweiterungen). Ein neu gebildeter `Umgebung`-Wert (`{}`) trägt die `#umgebung`-Standards, die eingebauten Felder sind null. Nur lesbar, änderbar ausschließlich lexikalisch per `mit umgebung = neue { ... }` oder `mit umgebung/feld = wert { ... }` mit LIFO-Wiederherstellung bei allen Ausstiegen. `mit umgebung.` macht die Felder als Namen sichtbar; sie lesen immer die gerade gültige `umgebung`.
 _Avoid_: schiebe_umgebung
 
 **Speicherwirt** (`d/std/speicher.sss`) & **Gepufferte E/A** (`d/std/ea.sss`):

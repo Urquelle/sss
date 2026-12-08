@@ -1,0 +1,24 @@
+## Beispielprogramm: eine neu gebildete umgebung trägt die #umgebung-Standards
+## Ausführen: e/sss d/beispiel_umgebung_neu.sss
+## Nativ:     e/sss --backend x64 -o e/umgebung_neu.exe d/beispiel_umgebung_neu.sss
+
+#lade "std/speicher.sss"
+#lade "std/ea.sss"
+
+#umgebung stufe | G32 = 1.
+
+Ausführen || () -> G32
+{
+    mit umgebung/stufe = 3
+    {
+        ## Von vorn beginnen, statt die gültige umgebung zu kopieren
+        mit umgebung = {}
+        {
+            annahme(umgebung/stufe == 1).
+            ## auch umgebung/ausgabe aus std/ea.sss ist wieder gesetzt
+            Ausgabe(»Standard-umgebung: stufe {}\n«; umgebung/stufe).
+        }
+        annahme(umgebung/stufe == 3).
+    }
+    ergo 0.
+}

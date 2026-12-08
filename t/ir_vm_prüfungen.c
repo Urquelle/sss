@@ -1235,6 +1235,26 @@ ir_vm_prüfer_umgebung_und_mit_umgebung_prüfen(SPF_schöpfer_t* schöpfer, IR_V
     TEST_ANNAHME_GL_G32(1, alias.kompilierung_ok, "mit-umgebung-Alias: Kompilierung fehlgeschlagen");
     TEST_ANNAHME_GL_G32(1351, (g32)alias.vm_ergebnis.rückgabe_ganz, "Aliase muessen der gueltigen Umgebung folgen");
 
+    // Eine neu gebildete Umgebung bekommt die #umgebung-Standards
+    QS_e2e_ergebnis_t leer = qs_e2e_ausführen(schöpfer, "umgebung_leer.sss",
+        "L || schablone { x | G32 = 4. }\n"
+        "#umgebung stufe | G32 = 7.\n"
+        "#umgebung eigene | L = { /x = 9 }.\n"
+        "Ausführen || () -> G32 {\n"
+        "    a | Umgebung.\n"
+        "    b | Umgebung = { /eigene = {} }.\n"
+        "    viele | [3]Umgebung.\n"
+        "    sum | G32 = a/stufe + a/eigene/x + b/stufe + b/eigene/x + viele[2]/stufe.\n" // 7+9+7+4+7 = 34
+        "    mit umgebung/stufe = 3 {\n"
+        "        mit umgebung = {} { sum = sum * 10 + umgebung/stufe. }\n"             // 347
+        "        sum = sum * 10 + umgebung/stufe.\n"                                  // 3473
+        "    }\n"
+        "    ergo sum.\n"
+        "}\n",
+        0);
+    TEST_ANNAHME_GL_G32(1, leer.kompilierung_ok, "Umgebung = {}: Kompilierung fehlgeschlagen");
+    TEST_ANNAHME_GL_G32(3473, (g32)leer.vm_ergebnis.rückgabe_ganz, "Umgebung = {} muss die #umgebung-Standards tragen");
+
     const char* abgelehnt[] = {
         "#umgebung stufe | G32 = 1.\nAusführen || () -> G32 { schiebe_umgebung/stufe = 3 { } ergo 0. }\n",
         "#umgebung stufe | G32 = 1.\nAusführen || () -> G32 { mit umgebung/stufe/x = 3 { } ergo 0. }\n",
