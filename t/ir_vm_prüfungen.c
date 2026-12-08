@@ -192,6 +192,7 @@ ir_vm_prüfer_alle_prüfungen_ausführen(SPF_schöpfer_t* schöpfer, IR_VM_Prüf
     ir_vm_prüfer_ausführen(schöpfer, prüfer, bis_text("E2E Generics, Monomorphisierung, Const-Generics & typ-Aliase"), ir_vm_prüfer_generiks_monomorph_und_typ_alias_prüfen, ausgabe);
     ir_vm_prüfer_ausführen(schöpfer, prüfer, bis_text("E2E Speichersicherheit, Umbruch-Arithmetik & Modi"), ir_vm_prüfer_speicher_sicherheit_und_modi_prüfen, ausgabe);
     ir_vm_prüfer_ausführen(schöpfer, prüfer, bis_text("E2E Umgebung, #umgebung & mit umgebung LIFO"), ir_vm_prüfer_umgebung_und_mit_umgebung_prüfen, ausgabe);
+    ir_vm_prüfer_ausführen(schöpfer, prüfer, bis_text("E2E Schleifen belegen Stapelspeicher nur einmal"), ir_vm_prüfer_schleifen_speicher_prüfen, ausgabe);
     ir_vm_prüfer_ausführen(schöpfer, prüfer, bis_text("E2E Feldstandards wie in Jai"), ir_vm_prüfer_feldstandards_prüfen, ausgabe);
     ir_vm_prüfer_ausführen(schöpfer, prüfer, bis_text("E2E Speicherwirt (Arena/Prüf) & Gepufferte E/A"), ir_vm_prüfer_speicherwirt_und_ea_prüfen, ausgabe);
     ir_vm_prüfer_ausführen(schöpfer, prüfer, bis_text("E2E mit: Felder, Methoden, Konstanten, Parameter & Module"), ir_vm_prüfer_mit_felder_methoden_parameter_und_module_prüfen, ausgabe);
@@ -1126,6 +1127,49 @@ ir_vm_prüfer_ausgabe_prüfen(SPF_schöpfer_t* schöpfer, IR_VM_Prüfer* prüfer
     for (g32 i = 0; i < 5; ++i)
     {
         TEST_ANNAHME(strstr(text, erwartet[i]) != NULL, "Anweisung fehlt in der IR-Ausgabe");
+    }
+    return prüfung_ergebnis_erfolg();
+}
+
+// Anforderungen im Schleifenrumpf dürfen den Stapel nicht je Durchlauf belegen (sss-3z9)
+static const char* qs_schleifen_speicher_programm =
+    "P || schablone { x | G32. y | G32. }\n"
+    "Paar || (n | G32) -> P { ergo { /x = n; /y = n + 1 }. }\n"
+    "Ausführen || () -> G32\n"
+    "{\n"
+    "    für i | 1..=20000\n"
+    "    {\n"
+    "        feld | [100]N64.\n"
+    "        wenn feld[7] != 0 { ergo 1. }\n"
+    "        feld[7] = 1.\n"
+    "    }\n"
+    "    n | G32 = 0.\n"
+    "    solange Paar(n)/x < 20000\n"
+    "    {\n"
+    "        p | P.\n"
+    "        wenn p/x != 0 { ergo 2. }\n"
+    "        p = Paar(n).\n"
+    "        p = { /x = p/y; /y = p/x }.\n"
+    "        wenn p/x != n + 1 { ergo 3. }\n"
+    "        für j | 0..=1 { q | P = { /x = j }. wenn q/y != 0 { ergo 4. } q/y = 9. }\n"
+    "        n += 1.\n"
+    "        wenn n % 2 == 0 { weiter. }\n"
+    "    }\n"
+    "    ergo 42.\n"
+    "}\n";
+
+Prüfung_Ergebnis
+ir_vm_prüfer_schleifen_speicher_prüfen(SPF_schöpfer_t* schöpfer, IR_VM_Prüfer* prüfer)
+{
+    (void)prüfer;
+    const SPF_sicherheits_modus_e modi[] = { SPF_SICHERHEIT_DEBUG, SPF_SICHERHEIT_RELEASE_SCHNELL };
+    for (g32 i = 0; i < 2; ++i)
+    {
+        QS_e2e_ergebnis_t e = qs_e2e_ausführen_mit_modus(
+            schöpfer, "schleifen_speicher.sss", qs_schleifen_speicher_programm, 0, modi[i]);
+        TEST_ANNAHME_GL_G32(1, e.kompilierung_ok, "Programm muss übersetzen");
+        TEST_ANNAHME(e.vm_ergebnis.erfolgreich, "Schleife darf den VM-Speicher nicht erschöpfen");
+        TEST_ANNAHME_GL_G32(42, (g32)e.vm_ergebnis.rückgabe_ganz, "Werte beginnen je Durchlauf genullt");
     }
     return prüfung_ergebnis_erfolg();
 }

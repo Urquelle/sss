@@ -10,6 +10,9 @@ Das Format orientiert sich an [Keep a Changelog](https://keepachangelog.com/de/1
 - **Ersteller als WebAssembly (`sss-hlp.1`):** `s/wasm.sh` bzw. `s\wasm.bat` bauen mit `zig cc` das Modul `e/wasm/sss.wasm` (`wasm32-wasi`) samt `std/`. Eigene Betriebssystemschicht `q/bis/bs_wasm.c`. Fäden und fremder Code werden dort mit klarer Meldung abgewiesen; Diagnosen ohne Terminal-Verknüpfungen. `node s/wasm_prüfen.mjs` vergleicht alle Beispiele nativ und als WebAssembly, auch in CI. Beispiel `d/beispiel_wasm.sss`.
 - **Playground (`sss-hlp.2`):** statische Seite in `q/web/playground/` zum Schreiben, Ausführen und Abbrechen von SSS-Programmen im Browser, mit eigenem kleinem WASI-Wirt ohne fremde Abhängigkeiten. `node s/playground.mjs [--server]` stellt sie in `e/playground/` zusammen. Noch nicht veröffentlicht. Beispiel `d/beispiel_playground.sss`.
 
+### Behoben
+- **Stapelverbrauch in Schleifen (`sss-3z9`):** Felder, Schablonen und Zwischenwerte im Schleifenrumpf belegten bei jedem Durchlauf neuen Stapelspeicher bis zum Routinenende (»Speicherüberlauf bei Allokation«), in der VM und nativ. Jetzt nutzt jeder Durchlauf denselben Platz. **Achtung:** Ein Zeiger oder eine Sicht auf einen Wert aus dem Rumpf gilt nur noch bis zum Ende des Durchlaufs. Neue IR-Operation `nullen`. Beispiel `d/beispiel_schleifen_speicher.sss`.
+
 ## [0.10.0] - 2026-12-08
 
 ### Hinzugefügt

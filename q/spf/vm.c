@@ -1542,6 +1542,23 @@ vm_routine_ausführen_intern(
                 }
             } break;
 
+            case SPF_IR_OP_NULLEN:
+            {
+                n64 größe = bef->imm_ganz > 0 ? (n64)bef->imm_ganz : 0;
+                n8* ziel_p = vm_bereich(mem, prüf_größe, regs[bef->a].n, größe);
+                if (größe > 0 && ziel_p == NULL)
+                {
+                    erg.erfolgreich = false;
+                    erg.schritte_ausgeführt = *schritte_zgr;
+                    erg.fehler_text = bis_text("VM: Ungültiger Speicherzugriff beim Nullen");
+                    return erg;
+                }
+                if (größe > 0)
+                {
+                    memset(ziel_p, 0, (size_t)größe);
+                }
+            } break;
+
             case SPF_IR_OP_KOPIEREN:
             {
                 n64 ziel_adr = regs[bef->a].n;

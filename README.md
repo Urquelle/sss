@@ -316,6 +316,7 @@ Zeige || (b | *dyn Bewertbar) -> G32 { ergo b/Punkte(). }
 - **Einzelzeiger `*T` vs. Mehrfachzeiger `[*]T`** — `*T` ist strikt nicht-null und erlaubt keine Zeigerarithmetik oder Indizierung; nur `[*]T` unterstützt Zeigerarithmetik.
 - **Geprüfte Arithmetik & Umbruch-Operatoren** — `+`, `-`, `*` prüfen in `Debug`/`ReleaseSicher` auf Überlauf; expliziter Umbruch nutzt `+%`, `-%`, `*%`.
 - **Laufzeit-Zusicherungen** — `annahme(bed).` und `unerreichbar.` prüfen in `Debug`/`ReleaseSicher` und entfallen in `ReleaseSchnell`/`ReleaseKlein`.
+- **Werte im Schleifenrumpf** — jeder Durchlauf benutzt denselben Stapelplatz und beginnt neu initialisiert. Ein Zeiger oder eine Sicht darauf gilt nur bis zum Ende des Durchlaufs; wer Werte je Durchlauf behalten will (auch als Daten für Fäden), legt sie außerhalb der Schleife an.
 
 ```sss
 Ausführen || () -> G32

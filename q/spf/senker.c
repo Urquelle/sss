@@ -4735,6 +4735,101 @@ spf_senker_init(
     senker->aktueller_block = SPF_IR_BLOCK_UNGÜLTIG;
 }
 
+// Liegt der Block auf einem Kreis im Ablaufgraphen, wird er also eventuell mehrfach ausgeführt?
+static w32
+senker_block_in_schleife(SPF_ir_routine_t* r, g32 start, n8* gesehen, g32* offen)
+{
+    n64 anzahl = bis_sf_anzahl(&r->blöcke);
+    memset(gesehen, 0, (size_t)anzahl);
+    n64 offen_anz = 0;
+    g32 aktuell = start;
+    for (;;)
+    {
+        SPF_ir_block_t* b = bis_sf_element(&r->blöcke, (n64)aktuell);
+        if (bis_sf_anzahl(&b->anweisungen) > 0)
+        {
+            SPF_ir_anweisung_t* ende = bis_sf_letztes(&b->anweisungen);
+            g32 ziele[2] = {
+                ende->op == SPF_IR_OP_SPRUNG || ende->op == SPF_IR_OP_VERZWEIGUNG ? ende->block_dann : -1,
+                ende->op == SPF_IR_OP_VERZWEIGUNG ? ende->block_sonst : -1,
+            };
+            for (g32 i = 0; i < 2; ++i)
+            {
+                if (ziele[i] == start)
+                {
+                    return true;
+                }
+                if (ziele[i] >= 0 && (n64)ziele[i] < anzahl && !gesehen[ziele[i]])
+                {
+                    gesehen[ziele[i]] = 1;
+                    offen[offen_anz++] = ziele[i];
+                }
+            }
+        }
+        if (offen_anz == 0)
+        {
+            return false;
+        }
+        aktuell = offen[--offen_anz];
+    }
+}
+
+// `alloka` gibt erst am Routinenende frei. In Schleifen wandert die Anforderung deshalb in den
+// Einstiegsblock; an ihrer Stelle bleibt nur das Nullen. Jeder Durchlauf benutzt denselben Platz.
+static void
+senker_schleifen_allokas_hochziehen(SPF_senker_t* s, SPF_ir_routine_t* r)
+{
+    n64 block_anz = bis_sf_anzahl(&r->blöcke);
+    if (block_anz < 2)
+    {
+        return;
+    }
+    SPF_ir_block_t* einstieg = bis_sf_element(&r->blöcke, 0);
+    if (bis_sf_anzahl(&einstieg->anweisungen) == 0)
+    {
+        return;
+    }
+
+    n8* gesehen = s->speicher->Anfordern(s->speicher, (g64)block_anz);
+    g32* offen = s->speicher->Anfordern(s->speicher, (g64)block_anz * (g64)sizeof(g32));
+    // Der Sprung am Ende des Einstiegs bleibt hinter den hochgezogenen Anforderungen
+    SPF_ir_anweisung_t sprung = *(SPF_ir_anweisung_t*)bis_sf_letztes(&einstieg->anweisungen);
+    bis_sf_entfernen_ende(&einstieg->anweisungen);
+
+    for (n64 bi = 1; bi < block_anz; ++bi)
+    {
+        SPF_ir_block_t* b = bis_sf_element(&r->blöcke, bi);
+        n64 a_anz = bis_sf_anzahl(&b->anweisungen);
+        w32 geprüft = false;
+        w32 in_schleife = false;
+        for (n64 ai = 0; ai < a_anz; ++ai)
+        {
+            SPF_ir_anweisung_t* a = bis_sf_element(&b->anweisungen, ai);
+            if (a->op != SPF_IR_OP_ALLOKA)
+            {
+                continue;
+            }
+            if (!geprüft)
+            {
+                geprüft = true;
+                in_schleife = senker_block_in_schleife(r, (g32)bi, gesehen, offen);
+            }
+            if (!in_schleife)
+            {
+                break;
+            }
+            SPF_ir_anweisung_t anforderung = *a;
+            a->op = SPF_IR_OP_NULLEN;
+            a->typ = SPF_IR_TYP_EINHEIT;
+            a->op1 = anforderung.ziel;
+            a->ziel = SPF_IR_WERT_UNGÜLTIG;
+            bis_sf_hinzufügen(s->speicher, &einstieg->anweisungen, anforderung);
+        }
+    }
+
+    bis_sf_hinzufügen(s->speicher, &einstieg->anweisungen, sprung);
+}
+
 SPF_ir_modul_t*
 spf_senker_ausführen(SPF_senker_t* senker)
 {
@@ -4850,6 +4945,11 @@ spf_senker_ausführen(SPF_senker_t* senker)
         }
     }
 
+    for (n64 i = 0; i < bis_sf_anzahl(&senker->modul->routinen); ++i)
+    {
+        senker_schleifen_allokas_hochziehen(senker, bis_sf_element(&senker->modul->routinen, i));
+    }
+
     spf_schöpfer_ir_generierung_beendet(
         senker->schöpfer, senker->asb->dateiname, senker->modul, senker->diagnostik);
 
@@ -4884,6 +4984,7 @@ spf_senker_ausdruck_routine_hinzufügen(
     {
         senker_emit_rückgabe(senker, wert);
     }
+    senker_schleifen_allokas_hochziehen(senker, r);
 
     return r;
 }

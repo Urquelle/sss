@@ -42,6 +42,7 @@ x64_prüfer_alle_prüfungen_ausführen(
     X64_Prüfer* prüfer,
     FILE* ausgabe)
 {
+    x64_prüfer_prüfung_ausführen(schöpfer, prüfer, bis_text("x64 Schleifen belegen Stapelspeicher nur einmal"), x64_prüfer_schleifen_speicher_prüfen, ausgabe);
     x64_prüfer_prüfung_ausführen(schöpfer, prüfer, bis_text("x64 Kodierer, REX-Regeln & Marken-Auflösung"), x64_prüfer_kodierer_und_marken_prüfen, ausgabe);
     x64_prüfer_prüfung_ausführen(schöpfer, prüfer, bis_text("x64 Linear-Scan-Registerallokation (Win64 & SysV, Spills, Calls)"), x64_prüfer_linear_scan_regalloc_prüfen, ausgabe);
     x64_prüfer_prüfung_ausführen(schöpfer, prüfer, bis_text("x64 COFF (.obj) & ELF64 (.o) Objektdatei-Struktur"), x64_prüfer_coff_und_elf64_objekt_prüfen, ausgabe);
@@ -187,6 +188,34 @@ x64_prüfer_eingebettete_laufzeit_prüfen(SPF_schöpfer_t* schöpfer, X64_Prüfe
     TEST_ANNAHME(strstr(ausgabe_puffer, "Ganzzahl-Überlauf") != NULL, "Meldung mit Umlaut fehlt");
 
     bis_speicher_arena_zerstören(&sp);
+    return prüfung_ergebnis_erfolg();
+}
+
+Prüfung_Ergebnis
+x64_prüfer_schleifen_speicher_prüfen(SPF_schöpfer_t* schöpfer, X64_Prüfer* prüfer)
+{
+    (void)prüfer;
+    BIS_betriebssystem_t bs = schöpfer->bs;
+#if defined(_WIN32) || defined(WIN32)
+    const char* exe = "e/qs_x64_schleife.exe";
+#else
+    const char* exe = "e/qs_x64_schleife";
+#endif
+    const SPF_opt_stufe_e stufen[] = { SPF_OPT_STUFE_O0, SPF_OPT_STUFE_O2 };
+    for (g32 i = 0; i < 2; ++i)
+    {
+        BIS_speicher_t sp = bis_speicher_arena(BIS_SPEICHER_MERKMAL_0);
+        SPF_ir_modul_t* modul = qs_x64_text_zu_ir(&sp, bs, bis_text("e/qs_x64_schleife.sss"),
+            bis_text((char*)qs_schleifen_speicher_programm), SPF_SICHERHEIT_DEBUG, stufen[i]);
+        TEST_ANNAHME(modul != NULL, "Programm muss übersetzen");
+        g32 exit_code = 0;
+        char ausgabe_puffer[1024] = {0};
+        w32 ok = qs_x64_nativ_bauen_und_ausführen(
+            &sp, &bs, modul, exe, &exit_code, ausgabe_puffer, (g64)sizeof(ausgabe_puffer));
+        TEST_ANNAHME(ok, "Natives Programm muss bauen und laufen");
+        TEST_ANNAHME_GL_G32(42, exit_code, "Schleife darf den Stapel nicht erschöpfen");
+        bis_speicher_arena_zerstören(&sp);
+    }
     return prüfung_ergebnis_erfolg();
 }
 

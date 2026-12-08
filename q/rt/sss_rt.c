@@ -175,6 +175,22 @@ sss_rt_kopieren(void* ziel, const void* quelle, int64_t größe)
     memmove(ziel, quelle, (size_t)größe);
 }
 
+// `ungenutzt` hält die Aufrufform von sss_rt_kopieren (Ziel; Quelle; Größe)
+void
+sss_rt_nullen(void* ziel, const void* ungenutzt, int64_t größe)
+{
+    (void)ungenutzt;
+    if (größe <= 0)
+    {
+        return;
+    }
+    if (ziel == NULL)
+    {
+        sss_rt_panik_grund(5);
+    }
+    memset(ziel, 0, (size_t)größe);
+}
+
 void
 sss_rt_ausgabe_ganz(int64_t wert)
 {

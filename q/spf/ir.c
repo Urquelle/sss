@@ -234,6 +234,7 @@ spf_ir_op_name(SPF_ir_op_e op)
         case SPF_IR_OP_LADEN:           return "laden";
         case SPF_IR_OP_SPEICHERN:       return "speichern";
         case SPF_IR_OP_KOPIEREN:        return "kopieren";
+        case SPF_IR_OP_NULLEN:          return "nullen";
         case SPF_IR_OP_ATOMAR_LADEN:        return "atomar.laden";
         case SPF_IR_OP_ATOMAR_SPEICHERN:    return "atomar.speichern";
         case SPF_IR_OP_ATOMAR_ADDIEREN:     return "atomar.addieren";
@@ -1154,6 +1155,9 @@ spf_ir_modul_ausgeben(SPF_ir_modul_t* modul, FILE* ausgabe)
                         break;
                     case SPF_IR_OP_ADRESSE_INDEX:
                         fprintf(ausgabe, " %%v%d, %%v%d * %lld", a->op1, a->op2, (long long)a->ganz_wert);
+                        break;
+                    case SPF_IR_OP_NULLEN:
+                        fprintf(ausgabe, " %%v%d [%lld B]", a->op1, (long long)a->ganz_wert);
                         break;
                     case SPF_IR_OP_KOPIEREN:
                         fprintf(ausgabe, " %%v%d <- %%v%d [%lld B]", a->op1, a->op2, (long long)a->ganz_wert);

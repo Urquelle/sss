@@ -1676,6 +1676,14 @@ x64_anweisung_ausgeben(SPF_x64_routine_bau_t* rb, const SPF_ir_anweisung_t* ia)
             x64_rt_aufruf_1_int(kod, ziel, "sss_rt_faden_warten", SPF_X64_RAX);
             break;
 
+        case SPF_IR_OP_NULLEN:
+            if (ia->ganz_wert > 0)
+            {
+                x64_wert_laden_gpr(rb, ia->op1, SPF_X64_RAX);
+                x64_rt_aufruf_3_int(kod, ziel, "sss_rt_nullen", SPF_X64_RAX, SPF_X64_RAX, ia->ganz_wert);
+            }
+            break;
+
         case SPF_IR_OP_KOPIEREN:
             if (ia->ganz_wert > 0)
             {
@@ -2780,6 +2788,7 @@ static const char sss_rt_eingebettet[] =
     "void* sss_rt_umgebung_laden(void){ return sss_umg; }\n"
     "void sss_rt_ergebnis_setzen(int64_t i, int64_t w){ if(i>=0 && i<32) sss_erg[i] = w; }\n"
     "int64_t sss_rt_ergebnis_laden(int64_t i){ return (i>=0 && i<32) ? sss_erg[i] : 0; }\n"
+    "void sss_rt_nullen(void* z, const void* u, int64_t g){ (void)u; if(g<=0) return; if(!z) sss_rt_panik_grund(5); memset(z, 0, (size_t)g); }\n"
     "void sss_rt_kopieren(void* z, const void* q, int64_t g){ if(g<=0) return; if(!z||!q) sss_rt_panik_grund(5); memmove(z, q, (size_t)g); }\n"
     "void sss_rt_ausgabe_ganz(int64_t w){ printf(\"%lld\\n\", (long long)w); }\n"
     "void sss_rt_ausgabe_nat(uint64_t w){ printf(\"%llu\\n\", (unsigned long long)w); }\n"

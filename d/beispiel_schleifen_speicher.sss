@@ -1,0 +1,18 @@
+## Werte aus einem Schleifenrumpf belegen ihren Stapelplatz nur einmal: auch viele Durchläufe
+## erschöpfen den Stapel nicht, und jeder Durchlauf beginnt wieder genullt.
+## Ein Zeiger auf einen solchen Wert gilt deshalb nur bis zum Ende seines Durchlaufs.
+##   e/sss d/beispiel_schleifen_speicher.sss
+
+Ausführen || () -> G32
+{
+    summe | G64.
+    für i | 1..=20000
+    {
+        puffer | [100]G64.              ## 800 Bytes je Durchlauf, immer derselbe Platz
+        annahme(puffer[99] == 0).
+        puffer[99] = G64(i).
+        summe += puffer[99].
+    }
+    #ausgabe summe
+    ergo 0.
+}

@@ -18,6 +18,7 @@ struct X64_Prüfer
 X64_Prüfer x64_prüfer(void);
 void x64_prüfer_alle_prüfungen_ausführen(SPF_schöpfer_t* schöpfer, X64_Prüfer* prüfer, FILE* ausgabe);
 
+Prüfung_Ergebnis x64_prüfer_schleifen_speicher_prüfen(SPF_schöpfer_t* schöpfer, X64_Prüfer* prüfer);
 Prüfung_Ergebnis x64_prüfer_kodierer_und_marken_prüfen(SPF_schöpfer_t* schöpfer, X64_Prüfer* prüfer);
 Prüfung_Ergebnis x64_prüfer_linear_scan_regalloc_prüfen(SPF_schöpfer_t* schöpfer, X64_Prüfer* prüfer);
 Prüfung_Ergebnis x64_prüfer_coff_und_elf64_objekt_prüfen(SPF_schöpfer_t* schöpfer, X64_Prüfer* prüfer);

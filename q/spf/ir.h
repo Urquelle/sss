@@ -97,6 +97,7 @@ typedef enum SPF_ir_op_e
     SPF_IR_OP_LADEN,
     SPF_IR_OP_SPEICHERN,
     SPF_IR_OP_KOPIEREN,
+    SPF_IR_OP_NULLEN,       // op1 = Adresse, ganz_wert = Bytegröße
 
     // Atomar, sequentiell konsistent: op1 = Adresse, op2 = Wert bzw. erwarteter Wert
     SPF_IR_OP_ATOMAR_LADEN,
