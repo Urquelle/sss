@@ -3584,6 +3584,7 @@ senker_fremd_anlegen(SPF_senker_t* s, SPF_ir_routine_t* r, SYN_knoten_t* dekl)
     SPF_ir_routine_t* extern_r = spf_ir_routine_hinzufügen(s->speicher, s->modul, bis_text(name), r->rückgabe_typ);
     extern_r->ist_fremd = true;
     extern_r->fremd_symbol = dekl->deklaration->fremd_symbol;
+    extern_r->fremd_bibliothek = -1;
     r->fremd_symbol = bis_text(name);
 
     n64 p_anz = bis_sf_anzahl(&r->parameter_typen);
@@ -3608,9 +3609,11 @@ senker_fremd_anlegen(SPF_senker_t* s, SPF_ir_routine_t* r, SYN_knoten_t* dekl)
         SPF_ir_bibliothek_t* b = bis_sf_element(&s->modul->bibliotheken, i);
         if (bis_text_ist_gleich(b->name, eintrag.name) && bis_text_ist_gleich(b->quelldatei, eintrag.quelldatei))
         {
+            extern_r->fremd_bibliothek = (g32)i;
             return;
         }
     }
+    extern_r->fremd_bibliothek = (g32)anz;
     bis_sf_hinzufügen(s->speicher, &s->modul->bibliotheken, eintrag);
 }
 

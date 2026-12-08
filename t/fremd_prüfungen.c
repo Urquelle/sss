@@ -6,39 +6,40 @@
 
 // Ohne Header, damit das Übersetzen keine Systemumgebung braucht
 static const char qs_fremd_c_quelle[] =
+    "#ifdef _WIN32\n#define E __declspec(dllexport)\n#else\n#define E\n#endif\n"
     "typedef signed char i8; typedef unsigned char u8; typedef short i16; typedef unsigned short u16;\n"
     "typedef int i32; typedef unsigned u32; typedef long long i64; typedef unsigned long long u64;\n"
-    "i64 qs_viele(i8 a, u8 b, i16 c, u16 d, i32 e, u32 f, i64 g, u64 h, i8 i, i16 j) {\n"
+    "E i64 qs_viele(i8 a, u8 b, i16 c, u16 d, i32 e, u32 f, i64 g, u64 h, i8 i, i16 j) {\n"
     "  return a + 3*(i64)b + 5*(i64)c + 7*(i64)d + 11*(i64)e + 13*(i64)f + 17*g + 19*(i64)h + 23*(i64)i + 29*(i64)j; }\n"
-    "double qs_gleit(float a, double b, float c, double d, float e, double f, float g, double h, float i, float j) {\n"
+    "E double qs_gleit(float a, double b, float c, double d, float e, double f, float g, double h, float i, float j) {\n"
     "  return a + 2*b + 3*c + 4*d + 5*e + 6*f + 7*g + 8*h + 9*i + 10*j; }\n"
-    "double qs_gemischt(i32 a, double b, i32 c, float d, i32 e, double f, i32 g, float h, i32 i) {\n"
+    "E double qs_gemischt(i32 a, double b, i32 c, float d, i32 e, double f, i32 g, float h, i32 i) {\n"
     "  return a + 10*b + 100*c + 1000*d + 10000*e + 100000*f + 1000000*g + 10000000*h + 100000000.0*i; }\n"
-    "i8 qs_i8(void) { return -1; }\n"
-    "u8 qs_u8(void) { return 255; }\n"
-    "i16 qs_i16(void) { return -2; }\n"
-    "u16 qs_u16(void) { return 65535; }\n"
-    "i32 qs_i32(void) { return -3; }\n"
-    "u32 qs_u32(void) { return 4294967295u; }\n"
-    "float qs_f32(float x) { return x / 4; }\n"
+    "E i8 qs_i8(void) { return -1; }\n"
+    "E u8 qs_u8(void) { return 255; }\n"
+    "E i16 qs_i16(void) { return -2; }\n"
+    "E u16 qs_u16(void) { return 65535; }\n"
+    "E i32 qs_i32(void) { return -3; }\n"
+    "E u32 qs_u32(void) { return 4294967295u; }\n"
+    "E float qs_f32(float x) { return x / 4; }\n"
     "struct satz { i8 a; i32 b; i16 c; i64 d; float e; u8 f[5]; double g; };\n"
-    "void qs_satz_füllen(struct satz* s) {\n"
+    "E void qs_satz_füllen(struct satz* s) {\n"
     "  s->a = -4; s->b = 100000; s->c = -300; s->d = 1234567890123; s->e = 1.5f;\n"
     "  for (int i = 0; i < 5; ++i) s->f[i] = (u8)(10 + i); s->g = 2.25; }\n"
-    "i32 qs_satz_größe(void) { return (i32)sizeof(struct satz); }\n"
+    "E i32 qs_satz_größe(void) { return (i32)sizeof(struct satz); }\n"
     "struct griff { i32 wert; };\n"
     "static struct griff qs_das_griff;\n"
-    "i32 qs_öffnen(struct griff** aus, i32 wert) {\n"
+    "E i32 qs_öffnen(struct griff** aus, i32 wert) {\n"
     "  if (wert < 0) { *aus = 0; return 1; } qs_das_griff.wert = wert; *aus = &qs_das_griff; return 0; }\n"
-    "i32 qs_lesen(struct griff* g) { return g->wert; }\n"
+    "E i32 qs_lesen(struct griff* g) { return g->wert; }\n"
     "struct knoten { i32 wert; const struct knoten* nächster; };\n"
-    "i32 qs_summe(const struct knoten* k) { i32 s = 0; for (; k; k = k->nächster) s += k->wert; return s; }\n"
-    "i32 qs_farbe(i32 f) { return f * 2; }\n"
+    "E i32 qs_summe(const struct knoten* k) { i32 s = 0; for (; k; k = k->nächster) s += k->wert; return s; }\n"
+    "E i32 qs_farbe(i32 f) { return f * 2; }\n"
     "static i32 qs_zähler;\n"
-    "void qs_zählen(void) { ++qs_zähler; }\n"
-    "i32 qs_stand(void) { return qs_zähler; }\n"
-    "i32* qs_null(void) { return 0; }\n"
-    "const i32* qs_vielleicht(i32 x) { static i32 w; w = x; return x ? &w : 0; }\n";
+    "E void qs_zählen(void) { ++qs_zähler; }\n"
+    "E i32 qs_stand(void) { return qs_zähler; }\n"
+    "E i32* qs_null(void) { return 0; }\n"
+    "E const i32* qs_vielleicht(i32 x) { static i32 w; w = x; return x ? &w : 0; }\n";
 
 #define QS_FREMD_KOPF \
     "#lade \"std/speicher.sss\"\n" \
@@ -118,6 +119,43 @@ static const char qs_fremd_null_programm[] =
     "  ergo *z.\n"
     "}\n";
 
+// Exportierte Funktionen lassen den Binder Importbibliotheken anlegen
+static void
+qs_fremd_nebendateien_löschen(BIS_betriebssystem_t* bs)
+{
+    const char* const dateien[] = {"e/qs_fremd.exp", "e/qs_fremd.lib", "e/qs_fremd_vm.exp", "e/qs_fremd_vm.lib"};
+    for (size_t i = 0; i < sizeof(dateien) / sizeof(dateien[0]); ++i)
+    {
+        bis_bs_datei_löschen(bs, bis_text((char*)dateien[i]));
+    }
+}
+
+static w32
+qs_fremd_c_quelle_schreiben(BIS_betriebssystem_t* bs)
+{
+    // Umlaute kommen in den C-Namen nicht vor
+    char c_quelle[sizeof(qs_fremd_c_quelle)];
+    memcpy(c_quelle, qs_fremd_c_quelle, sizeof(qs_fremd_c_quelle));
+    static const char* const ersatz[][2] = {
+        {"qs_satz_füllen", "qs_satz_fuellen"}, {"qs_satz_größe", "qs_satz_groesse"},
+        {"qs_öffnen", "qs_oeffnen"}, {"qs_zähler", "qs_zaehler"}, {"qs_zählen", "qs_zaehlen"},
+    };
+    for (size_t e = 0; e < sizeof(ersatz) / sizeof(ersatz[0]); ++e)
+    {
+        char* stelle;
+        while ((stelle = strstr(c_quelle, ersatz[e][0])) != NULL)
+        {
+            size_t alt = strlen(ersatz[e][0]);
+            size_t neu = strlen(ersatz[e][1]);
+            memmove(stelle + neu, stelle + alt, strlen(stelle + alt) + 1);
+            memcpy(stelle, ersatz[e][1], neu);
+        }
+    }
+
+    BIS_text_t inhalt = {.daten = c_quelle, .größe = (g32)strlen(c_quelle)};
+    return bis_bs_datei_schreiben(bs, bis_text("e/qs_fremd_c.c"), inhalt);
+}
+
 static void
 fremd_prüfer_prüfung_ausführen(
     SPF_schöpfer_t* schöpfer,
@@ -140,6 +178,7 @@ void
 fremd_prüfer_alle_prüfungen_ausführen(SPF_schöpfer_t* schöpfer, Fremd_Prüfer* prüfer, FILE* ausgabe)
 {
     fremd_prüfer_prüfung_ausführen(schöpfer, prüfer, bis_text("Fremd: C-Bibliothek nativ (ABI, Layout, Griffe, -O0/-O2)"), fremd_prüfer_nativ_prüfen, ausgabe);
+    fremd_prüfer_prüfung_ausführen(schöpfer, prüfer, bis_text("Fremd: dieselbe C-Bibliothek in der VM (-O0/-O2)"), fremd_prüfer_vm_prüfen, ausgabe);
     fremd_prüfer_prüfung_ausführen(schöpfer, prüfer, bis_text("Fremd: Diagnose für jeden verbotenen Fall"), fremd_prüfer_diagnosen_prüfen, ausgabe);
     fremd_prüfer_prüfung_ausführen(schöpfer, prüfer, bis_text("Fremd: Option[*T] ist ein Zeiger (VM)"), fremd_prüfer_nische_prüfen, ausgabe);
     fremd_prüfer_prüfung_ausführen(schöpfer, prüfer, bis_text("Fremd: VM erkennt erreichbare fremde Aufrufe"), fremd_prüfer_erreichbarkeit_prüfen, ausgabe);
@@ -155,27 +194,7 @@ fremd_prüfer_nativ_prüfen(SPF_schöpfer_t* schöpfer, Fremd_Prüfer* prüfer)
     BIS_speicher_t sp = bis_speicher_arena(BIS_SPEICHER_MERKMAL_0);
     BIS_betriebssystem_t bs = bis_bs();
 
-    // Umlaute kommen in den C-Namen nicht vor
-    char c_quelle[sizeof(qs_fremd_c_quelle)];
-    memcpy(c_quelle, qs_fremd_c_quelle, sizeof(qs_fremd_c_quelle));
-    static const char* const ersatz[][2] = {
-        {"qs_satz_füllen", "qs_satz_fuellen"}, {"qs_satz_größe", "qs_satz_groesse"},
-        {"qs_öffnen", "qs_oeffnen"}, {"qs_zähler", "qs_zaehler"}, {"qs_zählen", "qs_zaehlen"},
-    };
-    for (size_t e = 0; e < sizeof(ersatz) / sizeof(ersatz[0]); ++e)
-    {
-        char* stelle;
-        while ((stelle = strstr(c_quelle, ersatz[e][0])) != NULL)
-        {
-            size_t alt = strlen(ersatz[e][0]);
-            size_t neu = strlen(ersatz[e][1]);
-            memmove(stelle + neu, stelle + alt, strlen(stelle + alt) + 1);
-            memcpy(stelle, ersatz[e][1], neu);
-        }
-    }
-
-    BIS_text_t inhalt = {.daten = c_quelle, .größe = (g32)strlen(c_quelle)};
-    TEST_ANNAHME(bis_bs_datei_schreiben(&bs, bis_text("e/qs_fremd_c.c"), inhalt), "C-Quelle schreiben");
+    TEST_ANNAHME(qs_fremd_c_quelle_schreiben(&bs), "C-Quelle schreiben");
     const char* args[] = {"clang", "-std=c17", "-O2", "-c", "e/qs_fremd_c.c", "-o", "e/qs_fremd_c.obj"};
     g32 code = -1;
     char meldungen[2048] = {0};
@@ -217,6 +236,7 @@ fremd_prüfer_nativ_prüfen(SPF_schöpfer_t* schöpfer, Fremd_Prüfer* prüfer)
 
     bis_bs_datei_löschen(&bs, bis_text("e/qs_fremd_c.c"));
     bis_bs_datei_löschen(&bs, bis_text("e/qs_fremd_c.obj"));
+    qs_fremd_nebendateien_löschen(&bs);
 
     bis_speicher_arena_zerstören(&sp);
     return prüfung_ergebnis_erfolg();
@@ -610,3 +630,181 @@ fremd_prüfer_umgebung_prüfen(SPF_schöpfer_t* schöpfer, Fremd_Prüfer* prüfe
     bis_speicher_arena_zerstören(&sp);
     return prüfung_ergebnis_erfolg();
 }
+
+// Übersetzt `quelle` und führt »Ausführen« in der VM aus
+static SPF_backend_ergebnis_t
+qs_fremd_vm_lauf(
+    BIS_speicher_t* sp,
+    BIS_betriebssystem_t bs,
+    const char* quelle,
+    SPF_opt_stufe_e stufe,
+    SPF_fremd_t* fremd,
+    char* ausgabe,
+    g64 ausgabe_größe)
+{
+    SPF_backend_ergebnis_t erg = {0};
+    SPF_ir_modul_t* modul = qs_x64_text_zu_ir(
+        sp, bs, bis_text("e/qs_fremd.sss"), bis_text((char*)quelle), SPF_SICHERHEIT_DEBUG, stufe);
+    SPF_backend_t vm = spf_vm_backend();
+    void* art = modul != NULL ? vm.Übersetzen(sp, modul, spf_diagnostik(sp)) : NULL;
+    if (art == NULL)
+    {
+        erg.fehler_text = bis_text("Übersetzen fehlgeschlagen");
+        return erg;
+    }
+    SPF_ausgabe_puffer_t puffer = {0};
+    bis_sf_init(&puffer);
+    SPF_backend_optionen_t opt = {.ausgabe_puffer = &puffer, .fremd = fremd};
+    erg = vm.Ausführen(sp, art, bis_text("Ausführen"), opt);
+    g64 n = 0;
+    for (; n < (g64)bis_sf_anzahl(&puffer) && n + 1 < ausgabe_größe; ++n)
+    {
+        ausgabe[n] = bis_sf_wert(&puffer, n);
+    }
+    ausgabe[n] = '\0';
+    return erg;
+}
+
+static w32
+qs_fremd_text_enthält(BIS_text_t text, const char* teil)
+{
+    char puffer[1024];
+    snprintf(puffer, sizeof(puffer), "%.*s", (int)text.größe, text.daten != NULL ? text.daten : "");
+    w32 erg = strstr(puffer, teil) != NULL;
+    if (!erg)
+    {
+        fprintf(stderr, "\n  '%s' fehlt in: %s\n", teil, puffer);
+    }
+    return erg;
+}
+
+// Ersetzt im Programm die Objektdatei durch den Grundnamen der gemeinsamen Bibliothek
+static const char*
+qs_fremd_für_vm(BIS_speicher_t* sp, const char* quelle)
+{
+    const char* alt = "./qs_fremd_c.obj";
+    const char* neu = "qs_fremd_vm";
+    size_t länge = strlen(quelle);
+    char* erg = sp->Anfordern(sp, (g64)länge + 1);
+    size_t z = 0;
+    for (const char* q = quelle; *q != '\0';)
+    {
+        if (strncmp(q, alt, strlen(alt)) == 0)
+        {
+            memcpy(erg + z, neu, strlen(neu));
+            z += strlen(neu);
+            q += strlen(alt);
+        }
+        else
+        {
+            erg[z++] = *q++;
+        }
+    }
+    erg[z] = '\0';
+    return erg;
+}
+
+Prüfung_Ergebnis
+fremd_prüfer_vm_prüfen(SPF_schöpfer_t* schöpfer, Fremd_Prüfer* prüfer)
+{
+    (void)schöpfer;
+    (void)prüfer;
+    BIS_speicher_t sp = bis_speicher_arena(BIS_SPEICHER_MERKMAL_0);
+    BIS_betriebssystem_t bs = bis_bs();
+
+    TEST_ANNAHME(qs_fremd_c_quelle_schreiben(&bs), "C-Quelle schreiben");
+#if defined(_WIN32) || defined(WIN32)
+    const char* args[] = {"clang", "-std=c17", "-O2", "-shared", "e/qs_fremd_c.c", "-o", "e/qs_fremd_vm.dll"};
+    g32 args_anzahl = 7;
+#else
+    const char* args[] = {"clang", "-std=c17", "-O2", "-shared", "-fPIC", "e/qs_fremd_c.c", "-o", "e/libqs_fremd_vm.so"};
+    g32 args_anzahl = 8;
+#endif
+    g32 code = -1;
+    char meldungen[2048] = {0};
+    TEST_ANNAHME(bis_bs_prozess_ausführen(&bs, args, args_anzahl, &code, meldungen, (g64)sizeof(meldungen), NULL) && code == 0,
+        "Gemeinsame Bibliothek übersetzen");
+
+    const char* programm = qs_fremd_für_vm(&sp, qs_fremd_programm);
+    const SPF_opt_stufe_e stufen[] = {SPF_OPT_STUFE_O0, SPF_OPT_STUFE_O2};
+    char ausgabe[1024];
+    for (g32 i = 0; i < 2; ++i)
+    {
+        SPF_fremd_t* fremd = spf_fremd_erstellen(&sp);
+        SPF_backend_ergebnis_t erg = qs_fremd_vm_lauf(&sp, bs, programm, stufen[i], fremd, ausgabe, (g64)sizeof(ausgabe));
+        spf_fremd_freigeben(fremd);
+        if (!erg.erfolgreich)
+        {
+            fprintf(stderr, "\n  %.*s\n", (int)erg.fehler_text.größe, erg.fehler_text.daten);
+        }
+        TEST_ANNAHME(erg.erfolgreich, "VM-Lauf mit fremden Aufrufen");
+        TEST_ANNAHME_GL_G32(0, (g32)erg.rückgabe_ganz, "Rückgabe wie nativ");
+        TEST_ANNAHME(strstr(ausgabe, "4711") != NULL, "Ausgabe fehlt");
+    }
+
+    SPF_fremd_t* fremd = spf_fremd_erstellen(&sp);
+    SPF_backend_ergebnis_t erg = qs_fremd_vm_lauf(&sp, bs, qs_fremd_für_vm(&sp, qs_fremd_null_programm),
+        SPF_OPT_STUFE_O0, fremd, ausgabe, (g64)sizeof(ausgabe));
+    TEST_ANNAHME(!erg.erfolgreich && qs_fremd_text_enthält(erg.fehler_text, "qs_null"),
+        "Null für *T muss wie nativ eine Panik auslösen");
+
+    // Ohne Erlaubnis kein Aufruf
+    erg = qs_fremd_vm_lauf(&sp, bs, programm, SPF_OPT_STUFE_O0, NULL, ausgabe, (g64)sizeof(ausgabe));
+    TEST_ANNAHME(!erg.erfolgreich && qs_fremd_text_enthält(erg.fehler_text, "nicht erlaubt"), "Erlaubnis fehlt");
+
+    // C-Laufzeit, Zeiger außerhalb des VM-Speichers (malloc), Text/daten, Gleitkomma
+    const char* c_laufzeit =
+        "#lade \"std/c.sss\"\n"
+        "C || fremd »c« {\n"
+        "  malloc || (n | CGröße) -> [*]N8.\n"
+        "  free || (z | [*]N8).\n"
+        "  strlen || (z | [*]konst N8) -> CGröße.\n"
+        "  sqrt || (x | D64) -> D64.\n"
+        "}\n"
+        "Ausführen || () -> G32 {\n"
+        "  z |= C/malloc(8).\n"
+        "  z[0] = 65. z[1] = 66. z[2] = 0.\n"
+        "  annahme(C/strlen(z) == 2 ∧ z[1] == 66).\n"
+        "  C/free(z).\n"
+        "  gruß |= »Hallo«.\n"
+        "  annahme(C/strlen(gruß/daten) == 5 ∧ C/sqrt(81,0) == 9,0).\n"
+        "  ergo 0.\n"
+        "}\n";
+    erg = qs_fremd_vm_lauf(&sp, bs, c_laufzeit, SPF_OPT_STUFE_O0, fremd, ausgabe, (g64)sizeof(ausgabe));
+    if (!erg.erfolgreich)
+    {
+        fprintf(stderr, "\n  %.*s\n", (int)erg.fehler_text.größe, erg.fehler_text.daten);
+    }
+    TEST_ANNAHME(erg.erfolgreich && erg.rückgabe_ganz == 0, "C-Laufzeit in der VM");
+
+    // Nullzeiger bleibt auch ohne Grenzprüfung ein Laufzeitfehler
+    const char* null_feld =
+        "C || fremd »c« { abs || (x | G32) -> G32. }\n"
+        "S || schablone { a | G64. b | G64. }\n"
+        "Ausführen || () -> G32 { x |= C/abs(-1). z | *S. y |= z/b. ergo 0. }\n";
+    erg = qs_fremd_vm_lauf(&sp, bs, null_feld, SPF_OPT_STUFE_O0, fremd, ausgabe, (g64)sizeof(ausgabe));
+    TEST_ANNAHME(!erg.erfolgreich && qs_fremd_text_enthält(erg.fehler_text, "Speicherzugriff"), "Nullseite");
+
+    struct { const char* quelle; const char* meldung; } fehlerfälle[] = {
+        {"Q || fremd »./qs_fremd_c.obj« { qs_i32 || () -> G32. }\nAusführen || () -> G32 { ergo Q/qs_i32(). }\n",
+            "--backend x64"},
+        {"Q || fremd »qs_gibt_es_nicht« { f || () -> G32. }\nAusführen || () -> G32 { ergo Q/f(). }\n",
+            "nicht geladen"},
+        {"Q || fremd »qs_fremd_vm« { qs_fehlt || () -> G32. }\nAusführen || () -> G32 { ergo Q/qs_fehlt(). }\n",
+            "kein Symbol"},
+    };
+    for (size_t i = 0; i < sizeof(fehlerfälle) / sizeof(fehlerfälle[0]); ++i)
+    {
+        erg = qs_fremd_vm_lauf(&sp, bs, fehlerfälle[i].quelle, SPF_OPT_STUFE_O0, fremd, ausgabe, (g64)sizeof(ausgabe));
+        TEST_ANNAHME(!erg.erfolgreich && qs_fremd_text_enthält(erg.fehler_text, fehlerfälle[i].meldung), "Fehlermeldung");
+    }
+    spf_fremd_freigeben(fremd);
+
+    bis_bs_datei_löschen(&bs, bis_text("e/qs_fremd_c.c"));
+    bis_bs_datei_löschen(&bs, bis_text("e/qs_fremd_vm.dll"));
+    bis_bs_datei_löschen(&bs, bis_text("e/libqs_fremd_vm.so"));
+    qs_fremd_nebendateien_löschen(&bs);
+    bis_speicher_arena_zerstören(&sp);
+    return prüfung_ergebnis_erfolg();
+}
+

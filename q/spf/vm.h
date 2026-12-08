@@ -38,7 +38,10 @@ struct SPF_vm_routine_t
     g32 register_anzahl;
     g32 parameter_anzahl;
     g32 arg_pool_start;
-    w32 ist_fremd; // C-Routine: nur im nativen Backend ausführbar
+    w32 ist_fremd; // C-Routine
+    BIS_text_t fremd_symbol;
+    g32 fremd_bibliothek;
+    SPF_ir_typ_e* parameter_typen; // nur bei C-Routinen
 };
 
 typedef struct SPF_vm_vtable_init_t
@@ -63,6 +66,8 @@ struct SPF_vm_programm_t
     g32 init_routine_id;
     SPF_sicherheits_modus_e sicherheits_modus;
     g64 umgebung_größe;
+    SPF_ir_modul_t* modul; // für die Erreichbarkeit fremder Aufrufe; lebt so lange wie das Programm
+    BIS_SegmentFeld(SPF_ir_bibliothek_t) bibliotheken;
 };
 
 SPF_vm_programm_t* spf_vm_programm_erstellen(BIS_speicher_t* speicher);

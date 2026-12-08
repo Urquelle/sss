@@ -170,6 +170,7 @@ struct SPF_ir_routine_t
     g32 nächste_wert_id;
     w32 ist_fremd;          // externe C-Routine: nur Signatur, keine Blöcke
     BIS_text_t fremd_symbol;
+    g32 fremd_bibliothek;   // externe Routine: Index in SPF_ir_modul_t.bibliotheken, sonst -1
 };
 
 // Eine zu bindende Bibliothek: Grundname oder Pfad samt deklarierender Quelldatei

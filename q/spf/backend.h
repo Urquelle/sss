@@ -24,6 +24,8 @@ struct SPF_backend_optionen_t
     SPF_ausgabe_puffer_t* ausgabe_puffer;
     // > 0: Die Startroutine liefert eine Adresse; so viele Bytes dort ins Ergebnis kopieren (nur VM)
     n64 ergebnis_bytes;
+    // NULL (Standard): fremder Code wird nie ausgeführt. Sonst erlaubt (nur VM, k/ffi.md 5.2)
+    struct SPF_fremd_t* fremd;
 };
 
 struct SPF_backend_ergebnis_t

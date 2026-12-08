@@ -133,6 +133,14 @@ w32 bis_bs_arbeitsverzeichnis(char* ziel, g64 ziel_größe);
 // Verzeichnis der laufenden ausführbaren Datei (UTF-8, ohne abschließenden Trenner)
 w32 bis_bs_programm_verzeichnis(char* ziel, g64 ziel_größe);
 
+// Gemeinsame Bibliotheken (DLL bzw. .so); `pfad` ist UTF-8
+void* bis_bs_bibliothek_laden(const char* pfad);
+void* bis_bs_bibliothek_symbol(void* bibliothek, const char* name);
+void bis_bs_bibliothek_schließen(void* bibliothek);
+// Ausführbare Kopie von `code`; erst beschreibbar, dann nur noch les- und ausführbar
+void* bis_bs_code_anlegen(const n8* code, g64 größe);
+void bis_bs_code_freigeben(void* code, g64 größe);
+
 // Binär-Modus für stdin/stdout (für JSON-RPC/LSP ohne CRLF-Umwandlung unter Windows)
 void bis_bs_konsole_binär_modus(void);
 

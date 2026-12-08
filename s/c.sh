@@ -62,7 +62,7 @@ if [ "$USE_FUZZ" -eq 1 ]; then
         -I"$PP/t" \
         "$PP/t/fuzz/fuzz_pipeline.c" \
         -o "$E/fuzz_pipeline" \
-        -lm -pthread
+        -lm -ldl -pthread
 
     if [ "$RUN_TESTS" -eq 1 ]; then
         echo "[SSS] Fuehre LibFuzzer-Smoke-Test (10s) auf t/fuzz/corpus aus..."
@@ -72,10 +72,10 @@ if [ "$USE_FUZZ" -eq 1 ]; then
 fi
 
 echo "[SSS] Erstelle sss (C17 / Clang)..."
-"$CC" "${CCFLAGS[@]}" "$PP/b/sss.c" -o "$E/sss" -lm -pthread
+"$CC" "${CCFLAGS[@]}" "$PP/b/sss.c" -o "$E/sss" -lm -ldl -pthread
 
 echo "[SSS] Erstelle qs (C17 / Clang)..."
-"$CC" "${CCFLAGS[@]}" "$PP/t/qs.c" -o "$E/qs" -lm -pthread
+"$CC" "${CCFLAGS[@]}" "$PP/t/qs.c" -o "$E/qs" -lm -ldl -pthread
 
 if [ "$RUN_TESTS" -eq 1 ]; then
     echo "[SSS] Fuehre Testsuite aus..."

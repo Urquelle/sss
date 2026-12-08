@@ -505,7 +505,8 @@ C || fremd »c«
 ## Zugriff als C/abs; »mit C.« oder »mit C/{abs}.« macht die Namen ohne Präfix sichtbar
 ```
 
-- Aufrufe sehen wie normale Aufrufe aus und laufen **nur im nativen Backend** (`--backend x64`). Die VM meldet einen Fehler, sobald ein fremder Aufruf von `Ausführen` aus erreichbar ist.
+- Aufrufe sehen wie normale Aufrufe aus und laufen nativ (`--backend x64`) und in der VM (`sss programm.sss`). In `#!` und in der REPL gehen sie noch nicht.
+- Die VM lädt nur DLLs bzw. `.so`; statische Bibliotheken bindet nur `--backend x64`. Ist ein fremder Aufruf erreichbar, prüft die VM Speicherzugriffe nur noch auf null, und ein Absturz in C beendet auch `sss`.
 - Erlaubte Typen: `G8`–`G64`, `N8`–`N64`, `D32`, `D64`, Zeiger (`*T`, `[*]T`, auch in `Option[…]`), Varianten ohne Nutzdaten mit festem Tag-Typ (nur dorthin, wo C nicht schreibt) und `Einheit` als Rückgabe. Schablonen nur per Zeiger.
 - `text/daten` ist nullterminiert; zurück führt `CTextBytes` aus `#lade "std/c.sss"`, dort stehen auch `CLang`, `CGröße` u. a.
 - `»c«` ist die C-Laufzeit. Andere Bibliotheken werden neben der Quelldatei und dann in den Systempfaden gesucht; DLLs werden nicht kopiert.
@@ -522,6 +523,7 @@ Alle Kernfeatures lassen sich direkt mit dem Ersteller ausführen:
 |---|---|---|
 | [`d/beispiel_fremd.sss`](d/beispiel_fremd.sss) | `fremd`-Block, C-Laufzeit, `Option[[*]T]`, `std/c.sss` | `e/sss --backend x64 -o e/fremd.exe d/beispiel_fremd.sss` |
 | [`d/beispiel_fremd_bereich.sss`](d/beispiel_fremd_bereich.sss) | Benannter Bereich `C \|\| fremd »c« { … }`, gleiche C-Namen, `mit` | `e/sss --backend x64 -o e/bereich.exe d/beispiel_fremd_bereich.sss` |
+| [`d/beispiel_fremd_vm.sss`](d/beispiel_fremd_vm.sss) | Fremde C-Aufrufe in der VM, Speicher aus `malloc` | `e/sss d/beispiel_fremd_vm.sss` |
 | [`d/beispiel_umgebung.sss`](d/beispiel_umgebung.sss) | Weitergabe und Wiederherstellung der `umgebung` in VM und nativ | `e/sss d/beispiel_umgebung.sss` |
 | [`d/beispiel_routinenwerte.sss`](d/beispiel_routinenwerte.sss) | Routinen als Parameter, Rückgabe, Feld & `Option` | `e/sss d/beispiel_routinenwerte.sss` |
 | [`d/beispiel_erstellungszeit_werte.sss`](d/beispiel_erstellungszeit_werte.sss) | Tabellen, Schablonen, Varianten & `Option` aus `#!` | `e/sss d/beispiel_erstellungszeit_werte.sss` |

@@ -956,3 +956,75 @@ bis_bs_argumente_utf8(int* argc, char*** argv)
 
     LocalFree(weit);
 }
+
+void*
+bis_bs_bibliothek_laden(const char* pfad)
+{
+    WCHAR* weit = bis_win32_utf8_zu_weit(bis_text((char*)pfad));
+    if (weit == NULL)
+    {
+        return NULL;
+    }
+    for (WCHAR* z = weit; *z != L'\0'; ++z)
+    {
+        if (*z == L'/')
+        {
+            *z = L'\\';
+        }
+    }
+    // Eine fehlende Abhängigkeit darf kein Meldungsfenster öffnen
+    DWORD vorher = 0;
+    SetThreadErrorMode(SEM_FAILCRITICALERRORS, &vorher);
+    HMODULE erg = LoadLibraryW(weit);
+    SetThreadErrorMode(vorher, NULL);
+    bis_betriebssystem_speicher_freigeben(weit);
+    return (void*)erg;
+}
+
+void*
+bis_bs_bibliothek_symbol(void* bibliothek, const char* name)
+{
+    if (bibliothek == NULL)
+    {
+        return NULL;
+    }
+    FARPROC adresse = GetProcAddress((HMODULE)bibliothek, name);
+    void* erg = NULL;
+    memcpy(&erg, &adresse, sizeof(erg));
+    return erg;
+}
+
+void
+bis_bs_bibliothek_schließen(void* bibliothek)
+{
+    if (bibliothek != NULL)
+    {
+        FreeLibrary((HMODULE)bibliothek);
+    }
+}
+
+void*
+bis_bs_code_anlegen(const n8* code, g64 größe)
+{
+    void* erg = bis_betriebssystem_speicher_anfordern(größe);
+    if (erg == NULL)
+    {
+        return NULL;
+    }
+    memcpy(erg, code, (size_t)größe);
+    DWORD alt = 0;
+    if (!VirtualProtect(erg, (SIZE_T)größe, PAGE_EXECUTE_READ, &alt))
+    {
+        bis_betriebssystem_speicher_freigeben(erg);
+        return NULL;
+    }
+    FlushInstructionCache(GetCurrentProcess(), erg, (SIZE_T)größe);
+    return erg;
+}
+
+void
+bis_bs_code_freigeben(void* code, g64 größe)
+{
+    (void)größe;
+    bis_betriebssystem_speicher_freigeben(code);
+}

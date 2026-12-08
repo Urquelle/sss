@@ -1,0 +1,36 @@
+## Beispielprogramm: fremde C-Aufrufe in der VM (k/ffi.md, Stufe 2)
+## Aufruf: e/sss d/beispiel_fremd_vm.sss
+## Dasselbe Programm läuft auch nativ: e/sss --backend x64 -o e/beispiel_fremd_vm.exe d/beispiel_fremd_vm.sss
+
+#lade "std/c.sss"
+
+C || fremd »c«
+{
+    puts   || (zeile | [*]konst N8) -> CGanz.
+    malloc || (anzahl | CGröße) -> [*]N8.
+    memset || (ziel | [*]N8; wert | CGanz; anzahl | CGröße) -> [*]N8.
+    strlen || (zeichen | [*]konst N8) -> CGröße.
+    free   || (zeiger | [*]N8).
+    sqrt   || (x | D64) -> D64.
+}
+
+Ausführen || () -> G32
+{
+    vorher |= »vor dem C-Aufruf«.
+    #ausgabe vorher
+
+    gruß |= »aus C: Hallo!«.
+    C/puts(gruß/daten).
+
+    #ausgabe »nach dem C-Aufruf«
+
+    ## Speicher aus C liegt außerhalb des VM-Speichers
+    puffer |= C/malloc(16).
+    C/memset(puffer; 65; 15).
+    puffer[15] = 0.
+    annahme(C/strlen(puffer) == 15).
+    C/free(puffer).
+
+    annahme(C/sqrt(144,0) == 12,0).
+    ergo 0.
+}

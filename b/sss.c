@@ -34,6 +34,7 @@
 #include "spf/senker.c"
 #include "spf/vm.c"
 #include "spf/x64_kodierer.c"
+#include "spf/vm_fremd.c"
 #include "spf/x64_regalloc.c"
 #include "spf/x64_objekt.c"
 #include "spf/x64.c"
@@ -623,12 +624,13 @@ main(int argc, char* argv[])
         SPF_ir_routine_t* start_r = spf_ir_routine_suchen(ir_modul, bis_text(start_name));
         SPF_ir_routine_t* fremd = spf_ir_fremd_erreichbar(
             schöpfer.pspeicher, ir_modul, start_r != NULL ? start_r->id : ir_modul->haupt_routine_id);
-        if (fremd != NULL)
+        if (fremd != NULL && schöpfer.ziel_sysv != (spf_x64_ziel_host() == SPF_X64_ZIEL_SYSV))
         {
             fprintf(stderr,
-                "Fehler: Die fremde Routine »%.*s« ist von '%s' aus erreichbar. "
-                "Fremde Aufrufe laufen nur im nativen Backend: --backend x64 -o <datei>.\n",
-                (int)fremd->fremd_symbol.größe, fremd->fremd_symbol.daten, start_name);
+                "Fehler: Die fremde Routine »%.*s« ist erreichbar, aber das Ziel (--ziel %s) weicht vom Host (%s) ab. "
+                "In der VM laufen fremde Aufrufe nur für den Host.\n",
+                (int)fremd->fremd_symbol.größe, fremd->fremd_symbol.daten,
+                schöpfer.ziel_sysv ? "sysv" : "win64", schöpfer.ziel_sysv ? "win64" : "sysv");
             rückgabe_code = 1;
             goto aufräumen;
         }
@@ -645,8 +647,10 @@ main(int argc, char* argv[])
             .speicher_größe = 0,
             .ausgabe = stdout,
             .ausgabe_puffer = NULL,
+            .fremd = spf_fremd_erstellen(schöpfer.pspeicher),
         };
         SPF_backend_ergebnis_t erg = backend.Ausführen(schöpfer.pspeicher, artefakt, bis_text(start_name), vm_opt);
+        spf_fremd_freigeben(vm_opt.fremd);
         spf_schöpfer_ausführung_beendet(&schöpfer, dateiname, bis_text(start_name), erg.erfolgreich, erg.rückgabe_ganz);
         if (!erg.erfolgreich)
         {

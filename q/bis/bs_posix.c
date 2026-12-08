@@ -1,5 +1,6 @@
 #include "bis/bs.h"
 
+#include <dlfcn.h>
 #include <errno.h>
 #include <fcntl.h>
 #include <limits.h>
@@ -781,4 +782,52 @@ bis_bs_argumente_utf8(int* argc, char*** argv)
     // POSIX übergibt die Argumente bereits in der Kodierung des Systems (UTF-8)
     (void)argc;
     (void)argv;
+}
+
+void*
+bis_bs_bibliothek_laden(const char* pfad)
+{
+    return dlopen(pfad, RTLD_NOW | RTLD_LOCAL);
+}
+
+void*
+bis_bs_bibliothek_symbol(void* bibliothek, const char* name)
+{
+    return bibliothek != NULL ? dlsym(bibliothek, name) : NULL;
+}
+
+void
+bis_bs_bibliothek_schließen(void* bibliothek)
+{
+    if (bibliothek != NULL)
+    {
+        dlclose(bibliothek);
+    }
+}
+
+void*
+bis_bs_code_anlegen(const n8* code, g64 größe)
+{
+    // Eigene, seitenbündige Abbildung: mprotect verlangt den Seitenanfang
+    void* erg = mmap(NULL, (size_t)größe, PROT_READ | PROT_WRITE, MAP_PRIVATE | BIS_POSIX_MAP_ANON, -1, 0);
+    if (erg == MAP_FAILED)
+    {
+        return NULL;
+    }
+    memcpy(erg, code, (size_t)größe);
+    if (mprotect(erg, (size_t)größe, PROT_READ | PROT_EXEC) != 0)
+    {
+        munmap(erg, (size_t)größe);
+        return NULL;
+    }
+    return erg;
+}
+
+void
+bis_bs_code_freigeben(void* code, g64 größe)
+{
+    if (code != NULL)
+    {
+        munmap(code, (size_t)größe);
+    }
 }

@@ -1,4 +1,5 @@
 #include "spf/vm.h"
+#include "spf/vm_fremd.h"
 #include "rt/sss_128.h"
 
 #include <stdio.h>
@@ -10,6 +11,8 @@
 #define SPF_VM_MAX_AUFRUF_TIEFE        1024
 #define SPF_VM_ROUTINENWERT            (1ULL << 62)
 #define SPF_VM_AUSRICHTUNG             4096ULL
+#define SPF_VM_OHNE_GRENZE             0ULL
+#define SPF_VM_NULLSEITE               4096ULL
 #define SPF_VM_REGISTER_STAPEL_GRÖSSE  65536
 
 typedef union SPF_vm_wert_t SPF_vm_wert_t;
@@ -286,6 +289,11 @@ vm_adresse(const n8* mem, n64 versatz)
 static n8*
 vm_bereich(n8* mem, n64 mem_größe, n64 adr, n64 größe)
 {
+    // Größe 0 des Speichers: Lauf mit fremdem Code, C liefert auch Zeiger außerhalb des Blocks
+    if (mem_größe == SPF_VM_OHNE_GRENZE)
+    {
+        return adr >= SPF_VM_NULLSEITE ? (n8*)(uintptr_t)adr : NULL;
+    }
     n64 versatz = adr - (n64)(uintptr_t)mem; // Adressen vor dem Block laufen über und fallen heraus
     if (versatz == 0 || größe > mem_größe || versatz > mem_größe - größe)
     {
@@ -574,6 +582,7 @@ spf_vm_programm_init(BIS_speicher_t* speicher, SPF_vm_programm_t* programm)
     bis_sf_init(&programm->vtable_einträge);
     bis_sf_init(&programm->texte);
     bis_sf_init(&programm->text_versätze);
+    bis_sf_init(&programm->bibliotheken);
     programm->globale_bytes = 16; // Adresse 0 bleibt als Nullzeiger reserviert
     programm->haupt_routine_id = SPF_IR_ROUTINE_UNGÜLTIG;
     programm->init_routine_id = SPF_IR_ROUTINE_UNGÜLTIG;
@@ -598,6 +607,11 @@ spf_vm_übersetzen(BIS_speicher_t* speicher, SPF_ir_modul_t* modul, SPF_diagnost
     prog->init_routine_id = modul->init_routine_id;
     prog->sicherheits_modus = modul->sicherheits_modus;
     prog->umgebung_größe = modul->umgebung_größe;
+    prog->modul = modul;
+    for (n64 i = 0; i < bis_sf_anzahl(&modul->bibliotheken); ++i)
+    {
+        bis_sf_hinzufügen(speicher, &prog->bibliotheken, bis_sf_wert(&modul->bibliotheken, i));
+    }
 
     // 1. String-Pool uebernehmen
     n64 text_anz = bis_sf_anzahl(&modul->texte);
@@ -658,6 +672,18 @@ spf_vm_übersetzen(BIS_speicher_t* speicher, SPF_ir_modul_t* modul, SPF_diagnost
         vm_r->parameter_anzahl = (g32)bis_sf_anzahl(&ir_r->parameter_typen);
         vm_r->arg_pool_start = (g32)bis_sf_anzahl(&prog->aufruf_argumente);
         vm_r->ist_fremd = ir_r->ist_fremd;
+        vm_r->fremd_symbol = ir_r->fremd_symbol;
+        vm_r->fremd_bibliothek = ir_r->fremd_bibliothek;
+        vm_r->parameter_typen = NULL;
+        if (ir_r->ist_fremd && vm_r->parameter_anzahl > 0)
+        {
+            vm_r->parameter_typen = speicher->Anfordern(
+                speicher, (g64)vm_r->parameter_anzahl * (g64)sizeof(SPF_ir_typ_e));
+            for (g32 k = 0; k < vm_r->parameter_anzahl; ++k)
+            {
+                vm_r->parameter_typen[k] = bis_sf_wert(&ir_r->parameter_typen, (n64)k);
+            }
+        }
 
         n64 arg_anz = bis_sf_anzahl(&ir_r->aufruf_argumente);
         for (n64 k = 0; k < arg_anz; ++k)
@@ -853,6 +879,93 @@ spf_vm_übersetzen(BIS_speicher_t* speicher, SPF_ir_modul_t* modul, SPF_diagnost
     return prog;
 }
 
+// Argumente nach den Typen der C-Signatur in Bitmuster wandeln, rufen, Ergebnis zurückwandeln
+static w32
+vm_fremd_ausführen(
+    SPF_vm_programm_t* prog,
+    SPF_vm_routine_t* ziel,
+    const SPF_vm_befehl_t* bef,
+    const SPF_vm_wert_t* regs,
+    SPF_backend_optionen_t* opt,
+    SPF_vm_wert_t* ergebnis,
+    BIS_text_t* meldung)
+{
+    if (opt->fremd == NULL)
+    {
+        *meldung = bis_text("VM: Fremder Code ist hier nicht erlaubt (nativ bauen mit --backend x64)");
+        return false;
+    }
+    if (ziel->fremd_bibliothek < 0 || (n64)ziel->fremd_bibliothek >= bis_sf_anzahl(&prog->bibliotheken) ||
+        bef->arg_anzahl != ziel->parameter_anzahl)
+    {
+        *meldung = bis_text("VM: Fremde Routine ohne gültige Bibliothek oder Signatur");
+        return false;
+    }
+    SPF_ir_bibliothek_t bibliothek = bis_sf_wert(&prog->bibliotheken, (n64)ziel->fremd_bibliothek);
+    void* adresse = spf_fremd_symbol(opt->fremd, &bibliothek, ziel->fremd_symbol, meldung);
+    if (adresse == NULL)
+    {
+        return false;
+    }
+
+    g32 anzahl = bef->arg_anzahl;
+    if (anzahl > SPF_FREMD_MAX_ARGUMENTE)
+    {
+        *meldung = bis_text("VM: Zu viele Argumente für einen fremden Aufruf");
+        return false;
+    }
+    n64 werte[SPF_FREMD_MAX_ARGUMENTE];
+    n8 ist_gleit[SPF_FREMD_MAX_ARGUMENTE];
+    for (g32 k = 0; k < anzahl; ++k)
+    {
+        SPF_vm_wert_t wert = regs[bis_sf_wert(&prog->aufruf_argumente, (n64)(bef->arg_start + k))];
+        SPF_ir_typ_e typ = ziel->parameter_typen[k];
+        ist_gleit[k] = spf_ir_typ_ist_dezimal(typ) ? 1 : 0;
+        werte[k] = wert.n;
+        if (typ == SPF_IR_TYP_D32)
+        {
+            d32 kurz = (d32)wert.d;
+            werte[k] = 0;
+            memcpy(&werte[k], &kurz, sizeof(kurz));
+        }
+        else if (typ == SPF_IR_TYP_D64)
+        {
+            memcpy(&werte[k], &wert.d, sizeof(wert.d));
+        }
+    }
+
+    // Ausgaben vor und nach dem Aufruf sollen in der richtigen Reihenfolge erscheinen
+    if (opt->ausgabe != NULL)
+    {
+        fflush(opt->ausgabe);
+    }
+    n64 ganz = 0;
+    n64 gleit = 0;
+    if (!spf_fremd_aufrufen(opt->fremd, adresse, werte, ist_gleit, anzahl, &ganz, &gleit, meldung))
+    {
+        return false;
+    }
+
+    SPF_ir_typ_e rückgabe = ziel->rückgabe_typ;
+    if (rückgabe == SPF_IR_TYP_D32)
+    {
+        d32 kurz = 0.0f;
+        memcpy(&kurz, &gleit, sizeof(kurz));
+        ergebnis->d = (d64)kurz;
+    }
+    else if (rückgabe == SPF_IR_TYP_D64)
+    {
+        memcpy(&ergebnis->d, &gleit, sizeof(ergebnis->d));
+    }
+    else if (rückgabe != SPF_IR_TYP_EINHEIT)
+    {
+        // C füllt bei schmalen Typen nur den unteren Teil des Registers
+        SPF_vm_wert_t roh = { .n = ganz };
+        *ergebnis = vm_wert_wandeln(roh, SPF_IR_TYP_N64, rückgabe);
+    }
+    return true;
+}
+
 static SPF_backend_ergebnis_t
 vm_routine_ausführen_intern(
     BIS_speicher_t* speicher,
@@ -887,6 +1000,9 @@ vm_routine_ausführen_intern(
 
     w32 überlauf_prüfung = (prog->sicherheits_modus == SPF_SICHERHEIT_DEBUG ||
                             prog->sicherheits_modus == SPF_SICHERHEIT_RELEASE_SICHER);
+
+    // Nur gesetzt, wenn fremder Code erlaubt UND von hier aus erreichbar ist
+    n64 prüf_größe = opt->fremd != NULL ? SPF_VM_OHNE_GRENZE : mem_größe;
 
     g32 tiefe = 0;
     rahmen_stapel[0] = (SPF_vm_rahmen_t){
@@ -1258,7 +1374,7 @@ vm_routine_ausführen_intern(
 
             case SPF_IR_OP_LADEN:
             {
-                if (!vm_speicher_lesen(mem, mem_größe, regs[bef->a].n, bef->typ, &regs[bef->ziel]))
+                if (!vm_speicher_lesen(mem, prüf_größe, regs[bef->a].n, bef->typ, &regs[bef->ziel]))
                 {
                     erg.erfolgreich = false;
                     erg.schritte_ausgeführt = *schritte_zgr;
@@ -1269,7 +1385,7 @@ vm_routine_ausführen_intern(
 
             case SPF_IR_OP_SPEICHERN:
             {
-                if (!vm_speicher_schreiben(mem, mem_größe, regs[bef->a].n, bef->typ, regs[bef->b]))
+                if (!vm_speicher_schreiben(mem, prüf_größe, regs[bef->a].n, bef->typ, regs[bef->b]))
                 {
                     erg.erfolgreich = false;
                     erg.schritte_ausgeführt = *schritte_zgr;
@@ -1283,8 +1399,8 @@ vm_routine_ausführen_intern(
                 n64 ziel_adr = regs[bef->a].n;
                 n64 quell_adr = regs[bef->b].n;
                 n64 größe = bef->imm_ganz > 0 ? (n64)bef->imm_ganz : 0;
-                n8* ziel_p = vm_bereich(mem, mem_größe, ziel_adr, größe);
-                n8* quell_p = vm_bereich(mem, mem_größe, quell_adr, größe);
+                n8* ziel_p = vm_bereich(mem, prüf_größe, ziel_adr, größe);
+                n8* quell_p = vm_bereich(mem, prüf_größe, quell_adr, größe);
                 if (größe > 0 && (ziel_p == NULL || quell_p == NULL))
                 {
                     erg.erfolgreich = false;
@@ -1317,13 +1433,13 @@ vm_routine_ausführen_intern(
                 {
                     n64 sicht = regs[bef->a].n;
                     n64 daten = 0, länge = 0;
-                    const n8* sicht_p = vm_bereich(mem, mem_größe, sicht, 16);
+                    const n8* sicht_p = vm_bereich(mem, prüf_größe, sicht, 16);
                     if (sicht_p != NULL)
                     {
                         memcpy(&daten, sicht_p, 8);
                         memcpy(&länge, sicht_p + 8, 8);
                     }
-                    const n8* daten_p = länge > 0 ? vm_bereich(mem, mem_größe, daten, länge) : NULL;
+                    const n8* daten_p = länge > 0 ? vm_bereich(mem, prüf_größe, daten, länge) : NULL;
                     if (länge > 0 && daten_p == NULL)
                     {
                         erg.erfolgreich = false;
@@ -1340,7 +1456,7 @@ vm_routine_ausführen_intern(
                 if (bef->imm_ganz == SYN_AUSGABE_DEZIMAL_BYTES)
                 {
                     n64 adr = regs[bef->a].n;
-                    n8* zahl_p = vm_bereich(mem, mem_größe, adr, 32 + 512);
+                    n8* zahl_p = vm_bereich(mem, prüf_größe, adr, 32 + 512);
                     if (zahl_p == NULL)
                     {
                         erg.erfolgreich = false;
@@ -1423,11 +1539,21 @@ vm_routine_ausführen_intern(
                 SPF_vm_routine_t* ziel_r = bis_sf_element(&prog->routinen, (n64)ziel_id);
                 if (ziel_r->ist_fremd)
                 {
-                    erg.erfolgreich = false;
-                    erg.schritte_ausgeführt = *schritte_zgr;
-                    erg.fehler_text = bis_text(
-                        "VM: Fremde Routinen laufen nur im nativen Backend (--backend x64)");
-                    return erg;
+                    BIS_text_t meldung = bis_text("");
+                    SPF_vm_wert_t ergebnis = { .q = { 0, 0 } };
+                    if (!vm_fremd_ausführen(prog, ziel_r, bef, regs, opt, &ergebnis, &meldung))
+                    {
+                        erg.erfolgreich = false;
+                        erg.schritte_ausgeführt = *schritte_zgr;
+                        erg.fehler_text = meldung;
+                        return erg;
+                    }
+                    rückgabe_register[0] = ergebnis;
+                    if (bef->ziel != SPF_IR_WERT_UNGÜLTIG)
+                    {
+                        regs[bef->ziel] = ergebnis;
+                    }
+                    break;
                 }
                 g32 param_basis = nächster_reg_platz;
                 g32 neu_reg_basis = param_basis + bef->arg_anzahl;
@@ -1619,6 +1745,12 @@ spf_vm_ausführen(
         erg.erfolgreich = false;
         erg.fehler_text = bis_text("VM: Keine Startroutine vorhanden");
         return erg;
+    }
+
+    // Ohne erreichbaren fremden Aufruf bleibt es beim geprüften Lauf
+    if (optionen.fremd != NULL && spf_ir_fremd_erreichbar(speicher, prog->modul, start_id) == NULL)
+    {
+        optionen.fremd = NULL;
     }
 
     n64 max_schritte = optionen.max_schritte > 0 ? optionen.max_schritte : SPF_VM_STANDARD_MAX_SCHRITTE;

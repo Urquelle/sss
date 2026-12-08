@@ -1,0 +1,366 @@
+// Fremde Aufrufe in der VM: Bibliotheken laden und über ein allgemeines Trampolin je ABI rufen.
+// Das Trampolin lädt nur vorbereitete Registerbilder und Stapelplätze; die Zuordnung geschieht in C.
+#include "spf/vm_fremd.h"
+
+#include "bis/bs.h"
+#include "bis/segment_feld.h"
+#include "spf/x64_kodierer.h"
+
+#include <stddef.h>
+#include <stdint.h>
+#include <stdio.h>
+#include <string.h>
+
+#define SPF_FREMD_MAX_GRIFFE 2
+
+typedef struct SPF_fremd_rahmen_t
+{
+    void* ziel;
+    n64 ganz[6];
+    n64 gleit[8];
+    n64 stapel[SPF_FREMD_MAX_STAPEL];
+    n64 stapel_anzahl;
+    n64 bereich; // Bytes auf dem Stapel, Vielfaches von 16
+    n64 erg_ganz;
+    n64 erg_gleit;
+} SPF_fremd_rahmen_t;
+
+typedef void (*SPF_fremd_trampolin_fn)(SPF_fremd_rahmen_t*);
+
+typedef struct SPF_fremd_bibliothek_t
+{
+    BIS_text_t name;
+    BIS_text_t quelldatei;
+    void* griffe[SPF_FREMD_MAX_GRIFFE]; // »c« besteht unter Linux aus libc und libm
+} SPF_fremd_bibliothek_t;
+
+struct SPF_fremd_t
+{
+    BIS_speicher_t* speicher;
+    BIS_SegmentFeld(SPF_fremd_bibliothek_t) bibliotheken;
+    void* code;
+    g64 code_größe;
+    // fflush der geladenen C-Laufzeit: ihre Puffer sind nicht die des Erstellers
+    int (*c_leeren)(void*);
+};
+
+static BIS_text_t
+fremd_meldung(SPF_fremd_t* fremd, const char* muster, BIS_text_t a, BIS_text_t b)
+{
+    char puffer[512];
+    int n = snprintf(puffer, sizeof(puffer), muster, (int)a.größe, a.daten, (int)b.größe, b.daten);
+    n64 länge = n < 0 ? 0 : (n >= (int)sizeof(puffer) ? sizeof(puffer) - 1 : (n64)n);
+    char* kopie = fremd->speicher->Anfordern(fremd->speicher, (g64)länge + 1);
+    memcpy(kopie, puffer, länge);
+    kopie[länge] = '\0';
+    return bis_text(kopie);
+}
+
+#define F_OFFSET(feld) ((g32)offsetof(SPF_fremd_rahmen_t, feld))
+
+static w32
+fremd_trampolin_bauen(SPF_fremd_t* fremd)
+{
+    w32 win = spf_x64_ziel_host() == SPF_X64_ZIEL_WIN64;
+    SPF_x64_kodierer_t* k = spf_x64_kodierer_erstellen(fremd->speicher);
+    spf_x64_kodierer_init(fremd->speicher, k);
+    spf_x64_kod_marken_zurücksetzen(k);
+
+    spf_x64_push(k, SPF_X64_RBP);
+    spf_x64_mov_rr(k, SPF_X64_RBP, SPF_X64_RSP);
+    spf_x64_push(k, SPF_X64_RBX);
+    spf_x64_push(k, SPF_X64_R12); // RSP ist jetzt auf 16 ausgerichtet
+    spf_x64_mov_rr(k, SPF_X64_RBX, win ? SPF_X64_RCX : SPF_X64_RDI);
+    spf_x64_mov_rm64(k, SPF_X64_RAX, SPF_X64_RBX, F_OFFSET(bereich));
+    spf_x64_sub_rr_breite(k, 64, SPF_X64_RSP, SPF_X64_RAX);
+
+    // Stapelargumente kopieren (Win64: hinter dem Schattenraum)
+    spf_x64_lea_rm(k, SPF_X64_R10, SPF_X64_RSP, win ? 32 : 0);
+    spf_x64_lea_rm(k, SPF_X64_R11, SPF_X64_RBX, F_OFFSET(stapel));
+    spf_x64_mov_rm64(k, SPF_X64_R12, SPF_X64_RBX, F_OFFSET(stapel_anzahl));
+    g32 schleife = spf_x64_kod_marke_neu(k);
+    g32 fertig = spf_x64_kod_marke_neu(k);
+    spf_x64_kod_marke_setzen(k, schleife);
+    spf_x64_test_rr(k, SPF_X64_R12, SPF_X64_R12);
+    spf_x64_jcc_marke(k, SPF_X64_BED_E, fertig);
+    spf_x64_mov_rm64(k, SPF_X64_RAX, SPF_X64_R11, 0);
+    spf_x64_mov_mr64(k, SPF_X64_R10, 0, SPF_X64_RAX);
+    spf_x64_add_ri32(k, SPF_X64_R10, 8);
+    spf_x64_add_ri32(k, SPF_X64_R11, 8);
+    spf_x64_sub_ri32(k, SPF_X64_R12, 1);
+    spf_x64_jmp_marke(k, schleife);
+    spf_x64_kod_marke_setzen(k, fertig);
+
+    static const SPF_x64_reg_e regs_win[4] = {SPF_X64_RCX, SPF_X64_RDX, SPF_X64_R8, SPF_X64_R9};
+    static const SPF_x64_reg_e regs_sysv[6] = {SPF_X64_RDI, SPF_X64_RSI, SPF_X64_RDX, SPF_X64_RCX, SPF_X64_R8, SPF_X64_R9};
+    for (g32 i = 0; i < (win ? 4 : 8); ++i)
+    {
+        spf_x64_movsd_xm(k, (SPF_x64_xmm_e)i, SPF_X64_RBX, F_OFFSET(gleit) + 8 * i);
+    }
+    for (g32 i = 0; i < (win ? 4 : 6); ++i)
+    {
+        spf_x64_mov_rm64(k, win ? regs_win[i] : regs_sysv[i], SPF_X64_RBX, F_OFFSET(ganz) + 8 * i);
+    }
+    spf_x64_mov_rm64(k, SPF_X64_RAX, SPF_X64_RBX, F_OFFSET(ziel));
+    spf_x64_call_r64(k, SPF_X64_RAX);
+    spf_x64_mov_mr64(k, SPF_X64_RBX, F_OFFSET(erg_ganz), SPF_X64_RAX);
+    spf_x64_movsd_mx(k, SPF_X64_RBX, F_OFFSET(erg_gleit), SPF_X64_XMM0);
+
+    spf_x64_lea_rm(k, SPF_X64_RSP, SPF_X64_RBP, -16);
+    spf_x64_pop(k, SPF_X64_R12);
+    spf_x64_pop(k, SPF_X64_RBX);
+    spf_x64_pop(k, SPF_X64_RBP);
+    spf_x64_ret(k);
+    if (!spf_x64_kod_marken_auflösen(k))
+    {
+        return false;
+    }
+
+    g64 größe = (g64)bis_sf_anzahl(&k->bytes);
+    n8* flach = fremd->speicher->Anfordern(fremd->speicher, größe);
+    for (g64 i = 0; i < größe; ++i)
+    {
+        flach[i] = bis_sf_wert(&k->bytes, (n64)i);
+    }
+    fremd->code = bis_bs_code_anlegen(flach, größe);
+    fremd->code_größe = größe;
+    return fremd->code != NULL;
+}
+
+SPF_fremd_t*
+spf_fremd_erstellen(BIS_speicher_t* speicher)
+{
+    if (speicher == NULL)
+    {
+        return NULL;
+    }
+    SPF_fremd_t* erg = speicher->Anfordern(speicher, (g64)sizeof(SPF_fremd_t));
+    memset(erg, 0, sizeof(SPF_fremd_t));
+    erg->speicher = speicher;
+    bis_sf_init(&erg->bibliotheken);
+    return erg;
+}
+
+void
+spf_fremd_freigeben(SPF_fremd_t* fremd)
+{
+    if (fremd == NULL)
+    {
+        return;
+    }
+    for (n64 i = 0; i < bis_sf_anzahl(&fremd->bibliotheken); ++i)
+    {
+        SPF_fremd_bibliothek_t* b = bis_sf_element(&fremd->bibliotheken, i);
+        for (g32 g = 0; g < SPF_FREMD_MAX_GRIFFE; ++g)
+        {
+            bis_bs_bibliothek_schließen(b->griffe[g]);
+        }
+    }
+    bis_sf_leeren(&fremd->bibliotheken);
+    bis_bs_code_freigeben(fremd->code, fremd->code_größe);
+    fremd->code = NULL;
+    fremd->c_leeren = NULL;
+}
+
+static w32
+fremd_endet_auf(BIS_text_t name, const char* endung)
+{
+    size_t n = strlen(endung);
+    return (size_t)name.größe >= n && memcmp(name.daten + name.größe - n, endung, n) == 0;
+}
+
+// Wie beim Binden: erst neben der Quelldatei, dann in den Systempfaden
+static void*
+fremd_datei_laden(const SPF_ir_bibliothek_t* b)
+{
+    w32 win = spf_x64_ziel_host() == SPF_X64_ZIEL_WIN64;
+
+    g32 ordner = 0;
+    for (g32 i = 0; i < b->quelldatei.größe; ++i)
+    {
+        if (bis_bs_pfad_ist_trenner(b->quelldatei.daten[i]))
+        {
+            ordner = i + 1;
+        }
+    }
+    w32 ist_pfad = false;
+    for (g32 i = 0; i < b->name.größe; ++i)
+    {
+        ist_pfad = ist_pfad || bis_bs_pfad_ist_trenner(b->name.daten[i]);
+    }
+    w32 absolut = bis_bs_pfad_ist_absolut(b->name);
+    // Ohne »./« durchsucht der Lader die Systempfade statt des Verzeichnisses
+    const char* hier = ordner == 0 && !absolut ? "./" : "";
+    g32 vor_ordner = absolut ? 0 : ordner;
+
+    char pfad[2048];
+    snprintf(pfad, sizeof(pfad), win ? "%s%.*s%.*s.dll" : "%s%.*slib%.*s.so",
+        hier, (int)vor_ordner, b->quelldatei.daten, (int)b->name.größe, b->name.daten);
+    void* griff = bis_bs_bibliothek_laden(pfad);
+    if (griff == NULL && ist_pfad)
+    {
+        snprintf(pfad, sizeof(pfad), "%s%.*s%.*s",
+            hier, (int)vor_ordner, b->quelldatei.daten, (int)b->name.größe, b->name.daten);
+        griff = bis_bs_bibliothek_laden(pfad);
+    }
+    if (griff == NULL && !ist_pfad)
+    {
+        snprintf(pfad, sizeof(pfad), win ? "%.*s.dll" : "lib%.*s.so", (int)b->name.größe, b->name.daten);
+        griff = bis_bs_bibliothek_laden(pfad);
+    }
+    return griff;
+}
+
+static SPF_fremd_bibliothek_t*
+fremd_bibliothek(SPF_fremd_t* fremd, const SPF_ir_bibliothek_t* b, BIS_text_t* fehler)
+{
+    w32 ist_c = bis_text_ist_gleich(b->name, bis_text("c"));
+    for (n64 i = 0; i < bis_sf_anzahl(&fremd->bibliotheken); ++i)
+    {
+        SPF_fremd_bibliothek_t* e = bis_sf_element(&fremd->bibliotheken, i);
+        if (bis_text_ist_gleich(e->name, b->name) && (ist_c || bis_text_ist_gleich(e->quelldatei, b->quelldatei)))
+        {
+            return e;
+        }
+    }
+
+    BIS_text_t leer = bis_text("");
+    if (fremd_endet_auf(b->name, ".obj") || fremd_endet_auf(b->name, ".lib") ||
+        fremd_endet_auf(b->name, ".o") || fremd_endet_auf(b->name, ".a"))
+    {
+        *fehler = fremd_meldung(fremd,
+            "VM: »%.*s« ist eine statische Bibliothek; die VM lädt nur DLLs und .so. "
+            "Statisch binden geht mit --backend x64.%.*s", b->name, leer);
+        return NULL;
+    }
+
+    SPF_fremd_bibliothek_t eintrag = {.name = b->name, .quelldatei = b->quelldatei};
+    if (!ist_c)
+    {
+        eintrag.griffe[0] = fremd_datei_laden(b);
+    }
+    else if (spf_x64_ziel_host() == SPF_X64_ZIEL_WIN64)
+    {
+        eintrag.griffe[0] = bis_bs_bibliothek_laden("ucrtbase.dll");
+    }
+    else
+    {
+        eintrag.griffe[0] = bis_bs_bibliothek_laden("libc.so.6");
+        eintrag.griffe[1] = bis_bs_bibliothek_laden("libm.so.6");
+    }
+    if (eintrag.griffe[0] == NULL)
+    {
+        *fehler = fremd_meldung(fremd,
+            "VM: Die Bibliothek »%.*s« konnte nicht geladen werden (gesucht neben der Quelldatei und in den "
+            "Systempfaden). Eine statische Bibliothek bindet nur --backend x64.%.*s", b->name, leer);
+        return NULL;
+    }
+    if (ist_c)
+    {
+        void* leeren = bis_bs_bibliothek_symbol(eintrag.griffe[0], "fflush");
+        memcpy(&fremd->c_leeren, &leeren, sizeof(leeren));
+    }
+    bis_sf_hinzufügen(fremd->speicher, &fremd->bibliotheken, eintrag);
+    return bis_sf_element(&fremd->bibliotheken, bis_sf_anzahl(&fremd->bibliotheken) - 1);
+}
+
+void*
+spf_fremd_symbol(
+    SPF_fremd_t* fremd,
+    const SPF_ir_bibliothek_t* bibliothek,
+    BIS_text_t symbol,
+    BIS_text_t* fehler)
+{
+    SPF_fremd_bibliothek_t* b = fremd_bibliothek(fremd, bibliothek, fehler);
+    if (b == NULL)
+    {
+        return NULL;
+    }
+    char name[512];
+    snprintf(name, sizeof(name), "%.*s", (int)symbol.größe, symbol.daten);
+    for (g32 g = 0; g < SPF_FREMD_MAX_GRIFFE; ++g)
+    {
+        void* adresse = bis_bs_bibliothek_symbol(b->griffe[g], name);
+        if (adresse != NULL)
+        {
+            return adresse;
+        }
+    }
+    *fehler = fremd_meldung(fremd, "VM: Die Bibliothek »%.*s« hat kein Symbol »%.*s«.", b->name, symbol);
+    return NULL;
+}
+
+// INFO: UBSan prüft sonst Typkennungen vor dem Ziel, die erzeugter Code nicht hat
+#if defined(__clang__)
+__attribute__((no_sanitize("function")))
+#endif
+static void
+fremd_springen(void* code, SPF_fremd_rahmen_t* rahmen)
+{
+    SPF_fremd_trampolin_fn trampolin;
+    memcpy(&trampolin, &code, sizeof(trampolin));
+    trampolin(rahmen);
+}
+
+w32
+spf_fremd_aufrufen(
+    SPF_fremd_t* fremd,
+    void* ziel,
+    const n64* argumente,
+    const n8* ist_gleit,
+    g32 anzahl,
+    n64* ergebnis_ganz,
+    n64* ergebnis_gleit,
+    BIS_text_t* fehler)
+{
+    if (fremd->code == NULL && !fremd_trampolin_bauen(fremd))
+    {
+        *fehler = bis_text("VM: Ausführbarer Speicher für fremde Aufrufe nicht verfügbar");
+        return false;
+    }
+
+    w32 win = spf_x64_ziel_host() == SPF_X64_ZIEL_WIN64;
+    SPF_fremd_rahmen_t r;
+    memset(&r, 0, sizeof(r));
+    r.ziel = ziel;
+    g32 ganz = 0;
+    g32 gleit = 0;
+    for (g32 i = 0; i < anzahl; ++i)
+    {
+        if (win && i < 4)
+        {
+            // Win64 zählt Positionen: Platz i belegt Ganzzahl- und Gleitkommaregister i
+            r.ganz[i] = argumente[i];
+            r.gleit[i] = argumente[i];
+        }
+        else if (!win && ist_gleit[i] && gleit < 8)
+        {
+            r.gleit[gleit++] = argumente[i];
+        }
+        else if (!win && !ist_gleit[i] && ganz < 6)
+        {
+            r.ganz[ganz++] = argumente[i];
+        }
+        else if (r.stapel_anzahl < SPF_FREMD_MAX_STAPEL)
+        {
+            r.stapel[r.stapel_anzahl++] = argumente[i];
+        }
+        else
+        {
+            *fehler = bis_text("VM: Zu viele Argumente für einen fremden Aufruf");
+            return false;
+        }
+    }
+    n64 bytes = r.stapel_anzahl * 8 + (win ? 32 : 0);
+    r.bereich = (bytes + 15) & ~(n64)15;
+
+    fremd_springen(fremd->code, &r);
+
+    if (fremd->c_leeren != NULL)
+    {
+        fremd->c_leeren(NULL);
+    }
+    *ergebnis_ganz = r.erg_ganz;
+    *ergebnis_gleit = r.erg_gleit;
+    return true;
+}
