@@ -12,6 +12,7 @@ Das Format orientiert sich an [Keep a Changelog](https://keepachangelog.com/de/1
 - **`mit umgebung` ersetzt `schiebe_umgebung` (`sss-4tx`, inkompatibel):** `mit umgebung/feld = wert { }` und `mit umgebung = neue { }`; die alte Form meldet einen Fehler mit Hinweis. Aus `mit umgebung.` sichtbare Namen lesen jetzt immer die gerade gültige `umgebung`.
 
 ### Behoben
+- **`umgebung` in importierten Modulen (`sss-fjb`):** jedes `#import`-Modul legte seine `#umgebung`-Felder ab Versatz 0 selbst an und las dadurch fremde Felder; ihre Standards wurden nicht gesetzt. Hauptprogramm und Module teilen jetzt einen Aufbau. Gleiche Namen mit verschiedenem Typ sind ein Fehler. Beispiel `d/beispiel_umgebung_module.sss`.
 - **`Umgebung = {}` trägt die `#umgebung`-Standards (`sss-4pk`):** bisher waren die Felder dort null, auch `*dyn`-Felder wie `umgebung/ausgabe`.
 - **`--ir` stürzte ab (`sss-ehn`):** die Ausgabe von `param`, `alloka`, `global.adr` und `ergebnis` las ihre Zahl als Routinennummer.
 - **`#lade` ist idempotent (`sss-b51`):** dieselbe Datei wird je Übersetzungseinheit nur einmal eingebunden, statt `E0015` zu melden. Module können ihre Abhängigkeiten selbst laden; `std/seiten.sss` lädt `speicher.sss` mit.

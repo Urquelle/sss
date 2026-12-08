@@ -85,6 +85,7 @@ struct SEM_datentyp_t
     g64 ausrichtung;
     w32 ist_abgeschlossen;
     w32 ist_generisch_vorlage;
+    w32 ist_umgebung; // die (je Modul eigene Sicht auf die) Schablone `Umgebung`
     w32 ist_undurchsichtig; // `fremd typ`: Schablone ohne Inhalt, nur hinter '*' verwendbar
     SEM_datentyp_t* generik_vorlage;
     BIS_text_t monomorph_name;
@@ -180,7 +181,6 @@ struct SEM_datentyp_schablone_eigenschaft_t
     BIS_text_t name;
     w32 ist_eingebettet;
     struct SYN_knoten_t* standard; // Feldstandard (Erstellungszeit-Wert) oder NULL
-    w32 standard_aus_umgebung;     // `#umgebung`-Feld: Standard ist der beim Programmstart ausgewertete Wert
 };
 
 struct SEM_datentyp_variante_eintrag_t

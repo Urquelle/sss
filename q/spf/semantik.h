@@ -111,6 +111,29 @@ struct SEM_basis_typen_t
     SEM_symbol_t* symbol_nichts;
 };
 
+// Programmweiter Aufbau der `umgebung`: Hauptprogramm und Module teilen ihn, weil es zur Laufzeit
+// nur eine `umgebung` gibt. Felder werden nur angefügt, Versätze bleiben daher gültig.
+typedef struct SEM_umgebung_feld_t
+{
+    BIS_text_t name;
+    g64 versatz;
+    SEM_datentyp_t* datentyp;      // Typ der setzenden Deklaration
+    struct SYN_knoten_t* standard; // Anfangswert beim Programmstart
+} SEM_umgebung_feld_t;
+
+typedef struct SEM_umgebung_plan_t
+{
+    BIS_SegmentFeld(SEM_umgebung_feld_t) felder;
+    BIS_SegmentFeld(SEM_datentyp_t*) typen; // alle `Umgebung`-Sichten, bekommen dieselbe Größe
+    g64 größe;
+    g64 ausrichtung;
+} SEM_umgebung_plan_t;
+
+// Feste Plätze der eingebauten Felder, auch wenn ein Modul keinen »Speicherwirt« kennt
+#define SEM_UMGEBUNG_SPEICHERWIRT_VERSATZ      8
+#define SEM_UMGEBUNG_TEMP_SPEICHERWIRT_VERSATZ 24
+#define SEM_UMGEBUNG_EINGEBAUT_GRÖSSE          40
+
 struct SEM_t
 {
     SEM_zone_t* zone;
@@ -136,6 +159,7 @@ struct SEM_t
     SEM_symbol_t* umgebung_typ_symbol;
     SEM_symbol_t* umgebung_symbol;
     BIS_Feld(SYN_knoten_t*) umgebung_erweiterungen;
+    SEM_umgebung_plan_t* umgebung_plan;
     g32 rekursion_tiefe;
     w32 unter_zeiger; // die nächste Spezifizierung ist direktes Ziel eines '*'
 };

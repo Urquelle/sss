@@ -367,6 +367,50 @@ sem_verträge_und_aliase_vorbereiten(BIS_speicher_t* speicher, SEM_t* semantik)
     }
 }
 
+// Platz eines `#umgebung`-Felds im Programm; gleichnamige Deklarationen teilen ihn sich.
+// -1: unter diesem Namen steht schon etwas anders Aufgebautes.
+static g64
+sem_umgebung_platz(
+    BIS_speicher_t* speicher, SEM_t* semantik, BIS_text_t name, SEM_datentyp_t* dt, SYN_knoten_t* standard)
+{
+    SEM_umgebung_plan_t* plan = semantik->umgebung_plan;
+    for (n64 i = 0; i < bis_sf_anzahl(&plan->felder); ++i)
+    {
+        SEM_umgebung_feld_t* feld = bis_sf_element(&plan->felder, i);
+        if (!bis_text_ist_gleich(feld->name, name))
+        {
+            continue;
+        }
+        // Dieselbe Datei kann je Modul eigene Typobjekte liefern: Aufbau und Typname vergleichen
+        if (feld->datentyp->art != dt->art || feld->datentyp->größe != dt->größe ||
+            feld->datentyp->ausrichtung != dt->ausrichtung ||
+            (feld->datentyp->symbol != NULL && dt->symbol != NULL &&
+             !bis_text_ist_gleich(feld->datentyp->symbol->name, dt->symbol->name)))
+        {
+            return -1;
+        }
+        // Der Importeur wird nach seinen Modulen analysiert: sein Standard gilt
+        feld->datentyp = dt;
+        feld->standard = standard;
+        return feld->versatz;
+    }
+
+    g64 ausrichtung = dt->ausrichtung > 0 ? dt->ausrichtung : 1;
+    SEM_umgebung_feld_t neu = {
+        .name = name,
+        .versatz = sem_datentyp_ausrichten(plan->größe, ausrichtung),
+        .datentyp = dt,
+        .standard = standard,
+    };
+    if (ausrichtung > plan->ausrichtung)
+    {
+        plan->ausrichtung = ausrichtung;
+    }
+    plan->größe = neu.versatz + dt->größe;
+    bis_sf_hinzufügen(speicher, &plan->felder, neu);
+    return neu.versatz;
+}
+
 static void
 sem_umgebung_typ_synthetisieren(BIS_speicher_t* speicher, SEM_t* semantik)
 {
@@ -395,18 +439,16 @@ sem_umgebung_typ_synthetisieren(BIS_speicher_t* speicher, SEM_t* semantik)
     u_dt->symbol = u_sym;
 
     g64 versatz = 0;
-    g64 max_ausr = 1;
+    u_dt->ist_umgebung = true;
 
     // 1. Eingebautes Feld: thread_index | n32
     {
         SEM_datentyp_t* t_dt = semantik->typen.n32;
         g64 a = t_dt->ausrichtung > 0 ? t_dt->ausrichtung : 4;
-        if (a > max_ausr) max_ausr = a;
         versatz = sem_datentyp_ausrichten(versatz, a);
         sem_datentyp_schablone_eigenschaft_hinzufügen(speicher, u_dt, t_dt, versatz, bis_text("thread_index"));
         SEM_symbol_t fs = sem_symbol_datentyp(speicher, spf_spanne(), SYM_VARIABLE, SYM_BEHANDELT, bis_text("thread_index"), t_dt);
         sem_registrieren_symbol(speicher, semantik, u_zone, fs.name, &fs);
-        versatz += t_dt->größe;
     }
 
     // 2. Eingebaute Speicherwirt-Felder, sofern vertrag Speicherwirt im Geltungsbereich existiert
@@ -422,13 +464,10 @@ sem_umgebung_typ_synthetisieren(BIS_speicher_t* speicher, SEM_t* semantik)
             for (g32 k = 0; k < 2; ++k)
             {
                 BIS_text_t fn = bis_text((char*)felder[k]);
-                g64 a = dyn_sw->ausrichtung > 0 ? dyn_sw->ausrichtung : 8;
-                if (a > max_ausr) max_ausr = a;
-                versatz = sem_datentyp_ausrichten(versatz, a);
+                versatz = k == 0 ? SEM_UMGEBUNG_SPEICHERWIRT_VERSATZ : SEM_UMGEBUNG_TEMP_SPEICHERWIRT_VERSATZ;
                 sem_datentyp_schablone_eigenschaft_hinzufügen(speicher, u_dt, dyn_sw, versatz, fn);
                 SEM_symbol_t fs = sem_symbol_datentyp(speicher, spf_spanne(), SYM_VARIABLE, SYM_BEHANDELT, fn, dyn_sw);
                 sem_registrieren_symbol(speicher, semantik, u_zone, fn, &fs);
-                versatz += dyn_sw->größe;
             }
         }
     }
@@ -486,32 +525,46 @@ sem_umgebung_typ_synthetisieren(BIS_speicher_t* speicher, SEM_t* semantik)
         {
             SYN_knoten_t* nk = bis_feld_zgr_element(dekl->deklaration->namen, ni);
             BIS_text_t fn = nk->ausdruck->bezeichner.wert;
-            g64 a = fdt->ausrichtung > 0 ? fdt->ausrichtung : 1;
-            if (a > max_ausr) max_ausr = a;
-            versatz = sem_datentyp_ausrichten(versatz, a);
-            if (!sem_datentyp_schablone_eigenschaft_hinzufügen(speicher, u_dt, fdt, versatz, fn))
+            if (!sem_datentyp_schablone_eigenschaft_hinzufügen(speicher, u_dt, fdt, 0, fn))
             {
                 spf_diagnostik_melden_fehler_eigenschaft_bereits_vorhanden(
                     speicher, semantik->diagnostik, nk->spanne, fn);
                 continue;
             }
-            if (Ausdruck_Gültig(init))
+            g64 platz = sem_umgebung_platz(speicher, semantik, fn, fdt, init);
+            if (platz < 0)
             {
-                SEM_datentyp_schablone_eigenschaft_t* e = bis_feld_zgr_element(
-                    u_dt->schablone.eigenschaften, bis_feld_anzahl(u_dt->schablone.eigenschaften) - 1);
-                e->standard = init;
-                e->standard_aus_umgebung = true;
+                char puffer[256];
+                snprintf(puffer, sizeof(puffer),
+                    "#umgebung-Feld '%.*s' ist in einer anderen Datei des Programms mit anderem Typ deklariert.",
+                    (int)fn.größe, (const char*)fn.daten);
+                g64 länge = (g64)strlen(puffer);
+                char* meldung = speicher->Anfordern(speicher, länge + 1);
+                memcpy(meldung, puffer, (size_t)länge + 1);
+                spf_diagnostik_melden_fehler_speicher_sicherheit(
+                    speicher, semantik->diagnostik, nk->spanne, bis_text(meldung));
+                continue;
             }
+            SEM_datentyp_schablone_eigenschaft_t* e = bis_feld_zgr_element(
+                u_dt->schablone.eigenschaften, bis_feld_anzahl(u_dt->schablone.eigenschaften) - 1);
+            e->versatz = platz;
             SEM_symbol_t fs = sem_symbol_datentyp(speicher, nk->spanne, SYM_VARIABLE, SYM_BEHANDELT, fn, fdt);
             sem_registrieren_symbol(speicher, semantik, u_zone, fn, &fs);
-            versatz += fdt->größe;
         }
     }
 
-    u_dt->ausrichtung = max_ausr;
-    u_dt->größe = sem_datentyp_ausrichten(versatz, max_ausr);
     u_dt->status = SPF_DATENTYP_STATUS_BEHANDELT;
     u_dt->ist_abgeschlossen = true;
+
+    // Alle Sichten sind so groß wie die ganze `umgebung`, damit Kopien vollständig bleiben
+    SEM_umgebung_plan_t* plan = semantik->umgebung_plan;
+    bis_sf_hinzufügen(speicher, &plan->typen, u_dt);
+    for (n64 i = 0; i < bis_sf_anzahl(&plan->typen); ++i)
+    {
+        SEM_datentyp_t* sicht = bis_sf_wert(&plan->typen, i);
+        sicht->ausrichtung = plan->ausrichtung;
+        sicht->größe = sem_datentyp_ausrichten(plan->größe, plan->ausrichtung);
+    }
 
     semantik->umgebung_typ = u_dt;
     semantik->umgebung_typ_symbol = u_sym;
@@ -587,6 +640,13 @@ sem_init(
     semantik->umgebung_typ_symbol = NULL;
     semantik->umgebung_symbol = NULL;
     semantik->umgebung_erweiterungen = bis_feld_zgr(speicher, sizeof(SYN_knoten_t));
+
+    // Importierte Module bekommen den Plan des Importeurs zugewiesen
+    semantik->umgebung_plan = speicher->Anfordern(speicher, sizeof(SEM_umgebung_plan_t));
+    bis_sf_init(&semantik->umgebung_plan->felder);
+    bis_sf_init(&semantik->umgebung_plan->typen);
+    semantik->umgebung_plan->größe = SEM_UMGEBUNG_EINGEBAUT_GRÖSSE;
+    semantik->umgebung_plan->ausrichtung = 8;
 
     sem_basis_typen_laden(speicher, semantik, system);
 }
@@ -726,6 +786,10 @@ sem_import_symbole_übernehmen(
         if (symbol->ist_mit_alias)
         {
             continue; // per »mit« sichtbare Namen werden nicht an Importeure weitergereicht
+        }
+        if (symbol->ist_umgebung || bis_text_ist_gleich(symbol->name, bis_text("Umgebung")))
+        {
+            continue; // jede Datei hat ihre eigene Sicht auf die eine `umgebung`
         }
         SEM_symbol_t* vorhanden = spf_sem_zone_symbol_suchen(semantik->zone, symbol->name, false);
         if (vorhanden != NULL)
@@ -6572,6 +6636,16 @@ sem_anweisung_analysieren_kern(
                 }
                 else
                 {
+                    g32 felder = bis_feld_anzahl(u_dt->schablone.eigenschaften);
+                    for (g32 i = 0; i < felder; ++i)
+                    {
+                        SEM_datentyp_schablone_eigenschaft_t* e = bis_feld_zgr_element(u_dt->schablone.eigenschaften, i);
+                        if (bis_text_ist_gleich(e->name, anweisung->schiebe_umgebung.feld_name))
+                        {
+                            anweisung->schiebe_umgebung.feld_typ = e->datentyp;
+                            anweisung->schiebe_umgebung.feld_versatz = e->versatz;
+                        }
+                    }
                     sem_ausdruck_analysieren(speicher, semantik, expr, fsym->datentyp);
                     if (Datentyp_Gültig(fsym->datentyp) && Datentyp_Gültig(expr->datentyp) &&
                         !sem_typ_kompatibel_mit_dyn(semantik, fsym->datentyp, expr->datentyp, false))

@@ -1,0 +1,19 @@
+## Modul für d/beispiel_umgebung_module.sss: erweitert die eine umgebung des Programms
+
+#umgebung einrückung | G32 = 2.
+#umgebung ausführlich | G32 = 1.
+
+Breite || () -> G32
+{
+    ergo umgebung/einrückung * 10 + umgebung/ausführlich.
+}
+
+## Ersetzt ein eigenes Feld; die Felder des Aufrufers bleiben unberührt
+Leise || () -> G32
+{
+    mit umgebung/ausführlich = 0
+    {
+        ergo Breite().
+    }
+    ergo -1.
+}

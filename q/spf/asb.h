@@ -847,6 +847,8 @@ struct SYN_anweisung_t
             BIS_text_t feld_name;
             SYN_knoten_t* ausdruck;
             SYN_knoten_t* rumpf;
+            struct SEM_datentyp_t* feld_typ; // setzt die Semantik
+            g64 feld_versatz;
         } schiebe_umgebung;
     };
 };

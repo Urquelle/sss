@@ -1,0 +1,26 @@
+## Beispielprogramm: Hauptprogramm und importiertes Modul teilen sich eine umgebung
+## Ausführen: e/sss d/beispiel_umgebung_module.sss
+## Nativ:     e/sss --backend x64 -o e/umgebung_module.exe d/beispiel_umgebung_module.sss
+
+#umgebung stufe | G32 = 5.
+Modul || #import "umgebung_modul.sss".
+
+Ausführen || () -> G32
+{
+    ## Jede Datei liest ihre eigenen Felder, mit den eigenen Standards
+    annahme(umgebung/stufe == 5 ∧ Modul/Breite() == 21).
+
+    mit umgebung/stufe = 9
+    {
+        annahme(Modul/Leise() == 20).
+        annahme(umgebung/stufe == 9 ∧ Modul/Breite() == 21).
+
+        ## Eine neue umgebung trägt auch die Standards des Moduls
+        mit umgebung = {}
+        {
+            annahme(umgebung/stufe == 5 ∧ Modul/Breite() == 21).
+        }
+    }
+    #ausgabe »umgebung über Module: ok«
+    ergo 0.
+}

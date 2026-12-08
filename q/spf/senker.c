@@ -1658,6 +1658,10 @@ senker_hat_standardwerte(SEM_datentyp_t* dt)
     {
         return false;
     }
+    if (dt->ist_umgebung)
+    {
+        return true;
+    }
     for (g32 i = 0; i < bis_feld_anzahl(dt->schablone.eigenschaften); ++i)
     {
         SEM_datentyp_schablone_eigenschaft_t* e = bis_feld_zgr_element(dt->schablone.eigenschaften, i);
@@ -1682,42 +1686,56 @@ senker_global_adresse(SPF_senker_t* s, g32 global_id)
     return senker_emit(s, a, true);
 }
 
-// Gehört das Feld zur `Umgebung` des Hauptprogramms? Importierte Module haben eine eigene mit
-// anderen Versätzen, für die die gemerkte Standard-umgebung nicht passt.
-static w32
-senker_ist_wurzel_umgebung_feld(SPF_senker_t* s, const SEM_datentyp_schablone_eigenschaft_t* e)
-{
-    SEM_datentyp_t* u_dt = s->semantik->umgebung_typ;
-    for (g32 i = 0; i < bis_feld_anzahl(u_dt->schablone.eigenschaften); ++i)
-    {
-        if (bis_feld_zgr_element(u_dt->schablone.eigenschaften, i) == (const void*)e)
-        {
-            return true;
-        }
-    }
-    return false;
-}
-
 static void
 senker_feld_standardwert(SPF_senker_t* s, g32 adr, SEM_datentyp_schablone_eigenschaft_t* e)
 {
-    if (e->standard_aus_umgebung)
-    {
-        // Nicht neu auswerten, sondern aus der beim Start gemerkten Standard-umgebung kopieren
-        if (s->standard_umgebung > 0 && senker_ist_wurzel_umgebung_feld(s, e))
-        {
-            g32 quelle = senker_adresse_versetzen(s, senker_global_adresse(s, s->standard_umgebung - 1), e->versatz);
-            senker_emit_kopieren(s, senker_adresse_versetzen(s, adr, e->versatz), quelle,
-                senker_datentyp_größe(e->datentyp));
-        }
-    }
-    else if (e->standard != NULL)
+    if (e->standard != NULL)
     {
         senker_ausdruck_in_ziel_senken(s, e->standard, senker_adresse_versetzen(s, adr, e->versatz), e->datentyp);
     }
     else if (senker_hat_standardwerte(e->datentyp))
     {
         senker_standardwerte(s, senker_adresse_versetzen(s, adr, e->versatz), e->datentyp);
+    }
+}
+
+// Kopiert die `#umgebung`-Felder, die nicht in `angaben` stehen, aus der beim Start gemerkten
+// Standard-umgebung. Auch Felder anderer Module, die diese Sicht nicht nennt.
+static void
+senker_umgebung_standardwerte(SPF_senker_t* s, g32 adr, SEM_datentyp_t* dt, const BIS_feld_t* angaben)
+{
+    if (s->standard_umgebung <= 0)
+    {
+        return;
+    }
+    SEM_umgebung_plan_t* plan = s->semantik->umgebung_plan;
+    for (n64 f = 0; f < bis_sf_anzahl(&plan->felder); ++f)
+    {
+        SEM_umgebung_feld_t* feld = bis_sf_element(&plan->felder, f);
+        w32 angegeben = false;
+        g32 anz = angaben != NULL ? bis_feld_anzahl(*angaben) : 0;
+        for (g32 i = 0; i < anz && !angegeben; ++i)
+        {
+            SYN_ausdruck_kompositum_eigenschaft_t* e = bis_feld_zgr_element(*angaben, i);
+            if (e == NULL)
+            {
+                continue;
+            }
+            BIS_text_t name = e->name;
+            if (!e->ist_benamt && i < bis_feld_anzahl(dt->schablone.eigenschaften))
+            {
+                SEM_datentyp_schablone_eigenschaft_t* se = bis_feld_zgr_element(dt->schablone.eigenschaften, i);
+                name = se->name;
+            }
+            angegeben = bis_text_ist_gleich(name, feld->name);
+        }
+        if (!angegeben)
+        {
+            g32 quelle = senker_adresse_versetzen(
+                s, senker_global_adresse(s, s->standard_umgebung - 1), feld->versatz);
+            senker_emit_kopieren(s, senker_adresse_versetzen(s, adr, feld->versatz), quelle,
+                senker_datentyp_größe(feld->datentyp));
+        }
     }
 }
 
@@ -1753,6 +1771,11 @@ senker_standardwerte(SPF_senker_t* s, g32 adr, SEM_datentyp_t* dt)
         senker_array_standardwerte(s, adr, dt, 0);
         return;
     }
+    if (dt->ist_umgebung)
+    {
+        senker_umgebung_standardwerte(s, adr, dt, NULL);
+        return;
+    }
     for (g32 i = 0; i < bis_feld_anzahl(dt->schablone.eigenschaften); ++i)
     {
         senker_feld_standardwert(s, adr, bis_feld_zgr_element(dt->schablone.eigenschaften, i));
@@ -1782,6 +1805,11 @@ senker_kompositum_standardwerte(SPF_senker_t* s, SYN_knoten_t* knoten, g32 ziel_
     if (ziel_dt->art == SPF_DATENTYP_ART_FELD)
     {
         senker_array_standardwerte(s, ziel_adr, ziel_dt, anz);
+        return;
+    }
+    if (ziel_dt->ist_umgebung)
+    {
+        senker_umgebung_standardwerte(s, ziel_adr, ziel_dt, &angaben);
         return;
     }
 
@@ -3705,8 +3733,8 @@ senker_anweisung_senken(SPF_senker_t* s, SYN_knoten_t* knoten)
             if (anw->schiebe_umgebung.ist_einzelfeld)
             {
                 senker_emit_kopieren(s, neu_umg_adr, alt_umg_adr, u_größe);
-                SEM_datentyp_t* fdt = NULL;
-                g64 versatz = senker_schablone_feld_versatz(u_dt, anw->schiebe_umgebung.feld_name, &fdt);
+                SEM_datentyp_t* fdt = anw->schiebe_umgebung.feld_typ;
+                g64 versatz = anw->schiebe_umgebung.feld_versatz;
                 SPF_ir_anweisung_t off = {
                     .op = SPF_IR_OP_ADRESSE_VERSATZ,
                     .typ = SPF_IR_TYP_ZEIGER,
@@ -4740,7 +4768,7 @@ spf_senker_ausführen(SPF_senker_t* senker)
 
     // Platz für die Standard-umgebung, aus der `Umgebung`-Werte ihre `#umgebung`-Felder beziehen
     if (senker->semantik != NULL && senker->semantik->umgebung_typ != NULL &&
-        bis_feld_anzahl(senker->semantik->umgebung_erweiterungen) > 0)
+        bis_sf_anzahl(&senker->semantik->umgebung_plan->felder) > 0)
     {
         SPF_ir_global_t* g = spf_ir_global_hinzufügen(
             senker->speicher, senker->modul, bis_text("__standard_umgebung"), SPF_IR_TYP_ZEIGER,
@@ -4776,73 +4804,30 @@ spf_senker_ausführen(SPF_senker_t* senker)
     senker->modul->umgebung_größe = (senker->semantik != NULL && senker->semantik->umgebung_typ != NULL)
         ? senker->semantik->umgebung_typ->größe
         : 64;
-    senker->modul->umgebung_temp_versatz = -1;
-    if (senker->semantik != NULL && senker->semantik->umgebung_typ != NULL)
-    {
-        SEM_datentyp_t* feld_typ = NULL;
-        g64 versatz = senker_schablone_feld_versatz(
-            senker->semantik->umgebung_typ, bis_text("temp_speicherwirt"), &feld_typ);
-        if (feld_typ != NULL)
-        {
-            senker->modul->umgebung_temp_versatz = versatz;
-        }
-    }
+    senker->modul->umgebung_temp_versatz = (senker->semantik != NULL && senker->semantik->umgebung_typ != NULL)
+        ? SEM_UMGEBUNG_TEMP_SPEICHERWIRT_VERSATZ
+        : -1;
 
-    // #umgebung-Standardwerte in __init initialisieren
+    // #umgebung-Standardwerte in __init initialisieren (Hauptprogramm und alle Module)
     senker->aktuelle_routine = init_r;
     senker->aktueller_block = init_block_id;
-    if (senker->semantik != NULL && senker->semantik->umgebung_typ != NULL &&
-        bis_feld_anzahl(senker->semantik->umgebung_erweiterungen) > 0)
-    {
-        SEM_datentyp_t* u_dt = senker->semantik->umgebung_typ;
-        g32 u_adr = senker_umgebung_laden(senker);
-        g32 erw_anz = bis_feld_anzahl(senker->semantik->umgebung_erweiterungen);
-        for (g32 i = 0; i < erw_anz; ++i)
-        {
-            SYN_knoten_t* dekl = bis_feld_zgr_element(senker->semantik->umgebung_erweiterungen, i);
-            if (dekl == NULL || dekl->deklaration == NULL) continue;
-            SYN_knoten_t* init = dekl->deklaration->initialisierung;
-            if (init == NULL || !syn_ausdruck_gültig(init) || init->art == AST_KNOTEN_AUSDRUCK_UNDEFINIERT) continue;
-
-            g32 n_anz = bis_feld_anzahl(dekl->deklaration->namen);
-            for (g32 ni = 0; ni < n_anz; ++ni)
-            {
-                SYN_knoten_t* nk = bis_feld_zgr_element(dekl->deklaration->namen, ni);
-                BIS_text_t fn = SynAusdr_Text(nk).wert;
-                SEM_datentyp_t* fdt = NULL;
-                g64 versatz = senker_schablone_feld_versatz(u_dt, fn, &fdt);
-                SPF_ir_anweisung_t off = {
-                    .op = SPF_IR_OP_ADRESSE_VERSATZ,
-                    .typ = SPF_IR_TYP_ZEIGER,
-                    .op1 = u_adr,
-                    .op2 = SPF_IR_WERT_UNGÜLTIG,
-                    .ganz_wert = versatz,
-                };
-                g32 feld_adr = senker_emit(senker, off, true);
-                if (init->art == AST_KNOTEN_AUSDRUCK_KOMPOSITUM && senker_ist_aggregat(fdt))
-                {
-                    senker_kompositum_in_ziel_senken(senker, init, feld_adr, fdt);
-                }
-                else if (senker_ist_aggregat(fdt))
-                {
-                    g32 q_adr = senker_ausdruck_mit_zieltyp_senken(senker, init, fdt);
-                    senker_emit_kopieren(senker, feld_adr, q_adr, senker_datentyp_größe(fdt));
-                }
-                else
-                {
-                    g32 w = senker_ausdruck_senken(senker, init);
-                    SPF_ir_typ_e ft = spf_ir_typ_von_datentyp(fdt);
-                    if (ft == SPF_IR_TYP_EINHEIT) ft = senker_wert_typ(senker, w);
-                    senker_emit_speichern(senker, feld_adr, w, ft);
-                }
-            }
-        }
-    }
-
     if (senker->standard_umgebung > 0)
     {
+        SEM_umgebung_plan_t* plan = senker->semantik->umgebung_plan;
+        g32 u_adr = senker_umgebung_laden(senker);
+        for (n64 i = 0; i < bis_sf_anzahl(&plan->felder); ++i)
+        {
+            SEM_umgebung_feld_t* feld = bis_sf_element(&plan->felder, i);
+            SYN_knoten_t* init = feld->standard;
+            if (init == NULL || !syn_ausdruck_gültig(init) || init->art == AST_KNOTEN_AUSDRUCK_UNDEFINIERT)
+            {
+                continue;
+            }
+            senker_ausdruck_in_ziel_senken(
+                senker, init, senker_adresse_versetzen(senker, u_adr, feld->versatz), feld->datentyp);
+        }
         senker_emit_kopieren(senker, senker_global_adresse(senker, senker->standard_umgebung - 1),
-            senker_umgebung_laden(senker), senker->semantik->umgebung_typ->größe);
+            u_adr, senker->semantik->umgebung_typ->größe);
     }
 
     // __init sauber mit RÜCKGABE abschliessen

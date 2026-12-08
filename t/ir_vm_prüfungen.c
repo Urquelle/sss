@@ -1255,6 +1255,22 @@ ir_vm_prüfer_umgebung_und_mit_umgebung_prüfen(SPF_schöpfer_t* schöpfer, IR_V
     TEST_ANNAHME_GL_G32(1, leer.kompilierung_ok, "Umgebung = {}: Kompilierung fehlgeschlagen");
     TEST_ANNAHME_GL_G32(3473, (g32)leer.vm_ergebnis.rückgabe_ganz, "Umgebung = {} muss die #umgebung-Standards tragen");
 
+    // Hauptprogramm und importiertes Modul teilen sich eine umgebung (d/umgebung_modul.sss)
+    QS_e2e_ergebnis_t module = qs_e2e_ausführen(schöpfer, "d/umgebung_haupt.sss",
+        "#umgebung stufe | G32 = 5.\n"
+        "Modul || #import \"umgebung_modul.sss\".\n"
+        "Ausführen || () -> G32 {\n"
+        "    sum | G32 = umgebung/stufe * 100 + Modul/Breite().\n"          // 521
+        "    mit umgebung/stufe = 9 {\n"
+        "        sum = sum * 100 + Modul/Leise().\n"                        // 52120
+        "        mit umgebung = {} { sum = sum * 10 + umgebung/stufe. }\n"  // 521205
+        "    }\n"
+        "    ergo sum.\n"
+        "}\n",
+        0);
+    TEST_ANNAHME_GL_G32(1, module.kompilierung_ok, "umgebung über Module: Kompilierung fehlgeschlagen");
+    TEST_ANNAHME_GL_G32(521205, (g32)module.vm_ergebnis.rückgabe_ganz, "Module müssen dieselbe umgebung sehen");
+
     const char* abgelehnt[] = {
         "#umgebung stufe | G32 = 1.\nAusführen || () -> G32 { schiebe_umgebung/stufe = 3 { } ergo 0. }\n",
         "#umgebung stufe | G32 = 1.\nAusführen || () -> G32 { mit umgebung/stufe/x = 3 { } ergo 0. }\n",
