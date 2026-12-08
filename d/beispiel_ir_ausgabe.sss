@@ -1,0 +1,18 @@
+## Beispielprogramm: die typisierte SSA-IR ansehen
+## Ausführen: e/sss --ir --opt 0 d/beispiel_ir_ausgabe.sss
+## Zu sehen sind u. a. param, alloka, global.adr, ergebnis und routine.adr.
+
+zähler | G32.
+
+Teile || (n | G32) -> (G32; G32) { ergo n : 10; n % 10. }
+
+Nachfolger || (n | G32) -> G32 { ergo n + 1. }
+
+Ausführen || () -> G32
+{
+    nächster | (G32) -> G32 = Nachfolger.
+    zehner; einer |= Teile(nächster(41) + zähler).
+    annahme(zehner == 4 ∧ einer == 2).
+    #ausgabe »IR-Beispiel: ok«
+    ergo 0.
+}

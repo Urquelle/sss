@@ -1106,16 +1106,16 @@ spf_ir_modul_ausgeben(SPF_ir_modul_t* modul, FILE* ausgabe)
                         }
                         fprintf(ausgabe, " %lld", (long long)a->ganz_wert);
                         break;
-                    case SPF_IR_OP_PARAMETER:
-                    case SPF_IR_OP_ERGEBNIS:
-                    case SPF_IR_OP_ALLOKA:
-                    case SPF_IR_OP_GLOBAL_ADRESSE:
                     case SPF_IR_OP_ROUTINE_ADRESSE:
                     {
                         SPF_ir_routine_t* zr = bis_sf_element(&modul->routinen, (n64)a->ganz_wert);
                         fprintf(ausgabe, " @%.*s", (int)zr->name.größe, zr->name.daten);
                     } break;
 
+                    case SPF_IR_OP_PARAMETER:
+                    case SPF_IR_OP_ERGEBNIS:
+                    case SPF_IR_OP_ALLOKA:
+                    case SPF_IR_OP_GLOBAL_ADRESSE:
                     case SPF_IR_OP_VTABLE_ADRESSE:
                         fprintf(ausgabe, " %lld", (long long)a->ganz_wert);
                         break;

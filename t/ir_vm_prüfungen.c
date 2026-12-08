@@ -172,6 +172,7 @@ void
 ir_vm_prüfer_alle_prüfungen_ausführen(SPF_schöpfer_t* schöpfer, IR_VM_Prüfer* prüfer, FILE* ausgabe)
 {
     ir_vm_prüfer_ausführen(schöpfer, prüfer, bis_text("IR Verifier gültig & Fehlererkennung"), ir_vm_prüfer_verifier_gültig_und_fehler_prüfen, ausgabe);
+    ir_vm_prüfer_ausführen(schöpfer, prüfer, bis_text("IR-Ausgabe (--ir)"), ir_vm_prüfer_ausgabe_prüfen, ausgabe);
     ir_vm_prüfer_ausführen(schöpfer, prüfer, bis_text("E2E Arithmetik, Dezimalzahlen & Zuweisungsops"), ir_vm_prüfer_arithmetik_und_dezimal_prüfen, ausgabe);
     ir_vm_prüfer_ausführen(schöpfer, prüfer, bis_text("E2E Short-Circuit Logik (∧, ∨, ¬)"), ir_vm_prüfer_short_circuit_logik_prüfen, ausgabe);
     ir_vm_prüfer_ausführen(schöpfer, prüfer, bis_text("E2E Kontrollfluss, Für, Solange & Weiche"), ir_vm_prüfer_kontrollfluss_und_weiche_prüfen, ausgabe);
@@ -1090,6 +1091,42 @@ ir_vm_prüfer_speicher_sicherheit_und_modi_prüfen(SPF_schöpfer_t* schöpfer, I
     TEST_ANNAHME_GL_G32(1, e_unr.kompilierung_ok, "unerreichbar-Test muss kompilieren");
     TEST_ANNAHME_GL_G32(0, e_unr.vm_ergebnis.erfolgreich, "unerreichbar muss im Debug-Modus Panik ausloesen");
 
+    return prüfung_ergebnis_erfolg();
+}
+
+Prüfung_Ergebnis
+ir_vm_prüfer_ausgabe_prüfen(SPF_schöpfer_t* schöpfer, IR_VM_Prüfer* prüfer)
+{
+    (void)prüfer;
+    // Parameter, alloka, globale Adresse, zweites Ergebnis und Routinenadresse
+    QS_e2e_ergebnis_t e = qs_e2e_ausführen(schöpfer, "ir_ausgabe.sss",
+        "g | G32.\n"
+        "Zwei || (n | G32) -> (G32; G32) { ergo n; n. }\n"
+        "Eins || (n | G32) -> G32 { ergo n. }\n"
+        "Ausführen || () -> G32 {\n"
+        "    f | (G32) -> G32 = Eins.\n"
+        "    a; b |= Zwei(g).\n"
+        "    ergo a + b + f(1).\n"
+        "}\n",
+        0);
+    TEST_ANNAHME_GL_G32(1, e.kompilierung_ok, "IR-Ausgabe: Kompilierung fehlgeschlagen");
+
+    const char* pfad = "e/qs_ir_ausgabe.txt";
+    FILE* datei = fopen(pfad, "w+b");
+    TEST_ANNAHME(datei != NULL, "IR-Ausgabe: Datei nicht anlegbar");
+    spf_ir_modul_ausgeben(e.ir_modul, datei);
+    char text[8192] = {0};
+    rewind(datei);
+    size_t gelesen = fread(text, 1, sizeof(text) - 1, datei);
+    fclose(datei);
+    remove(pfad);
+
+    TEST_ANNAHME(gelesen > 0, "IR-Ausgabe ist leer");
+    const char* erwartet[] = { "param 0", "alloka 4", "global.adr 0", "ergebnis 1", "routine.adr @Eins" };
+    for (g32 i = 0; i < 5; ++i)
+    {
+        TEST_ANNAHME(strstr(text, erwartet[i]) != NULL, "Anweisung fehlt in der IR-Ausgabe");
+    }
     return prüfung_ergebnis_erfolg();
 }
 
