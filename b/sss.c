@@ -63,7 +63,7 @@ sss_hilfe_ausgeben(void)
         "      --backend <Name>  Backend wählen: vm (Standard), x64 (nativer x86-64-AOT-Ersteller)\n"
         "  -o, --ausgabe <Pfad>  Ausgabedatei für --backend x64 (erforderlich)\n"
         "  -c, --nur-objekt      Bei --backend x64 nur relokierbare Objektdatei (.obj/.o) erzeugen\n"
-        "      --ziel <ABI>      Ziel-ABI für --backend x64: win64 oder sysv (Standard: Host)\n"
+        "      --ziel <Ziel>     Zielplattform: windows (win64) oder linux (sysv) (Standard: Host)\n"
         "      --modus <Modus>   Sicherheitsprofil: debug (Standard), sicher, schnell, klein\n"
         "      --opt <Stufe>     IR-Optimierung: 0, 1, 2, s (Standard: abgeleitet aus --modus)\n"
         "      --ir              Typisierte SSA-IR ausgeben\n"
@@ -224,20 +224,6 @@ main(int argc, char* argv[])
 
     dst_kmd_einlesen(&kmd, argc, argv);
 
-    // Die Zielplattform muss vor dem Einlesen feststehen (»std/c.sss«)
-    if (dst_kmd_gesetzt(&kmd, "ziel"))
-    {
-        char* z_str = dst_kmd_wert(&kmd, "ziel");
-        if (z_str != NULL && (strcmp(z_str, "sysv") == 0 || strcmp(z_str, "elf") == 0 || strcmp(z_str, "elf64") == 0))
-        {
-            schöpfer.ziel_sysv = true;
-        }
-        else if (z_str != NULL && (strcmp(z_str, "win64") == 0 || strcmp(z_str, "coff") == 0))
-        {
-            schöpfer.ziel_sysv = false;
-        }
-    }
-
     g32 fäden = 1;
     if (dst_kmd_gesetzt(&kmd, "threads"))
     {
@@ -279,6 +265,28 @@ main(int argc, char* argv[])
     // Erlaubnis für fremden Code; bleibt bei »--check« und »--ohne-fremd« NULL
     SPF_fremd_t* fremd_erlaubnis = NULL;
 
+    // Die Zielplattform muss vor dem Einlesen feststehen (`#wenn`)
+    if (dst_kmd_gesetzt(&kmd, "ziel"))
+    {
+        char* z_str = dst_kmd_wert(&kmd, "ziel");
+        if (z_str != NULL && (strcmp(z_str, "linux") == 0 || strcmp(z_str, "sysv") == 0 ||
+                              strcmp(z_str, "elf") == 0 || strcmp(z_str, "elf64") == 0))
+        {
+            schöpfer.ziel_sysv = true;
+        }
+        else if (z_str != NULL && (strcmp(z_str, "windows") == 0 || strcmp(z_str, "win64") == 0 ||
+                                   strcmp(z_str, "coff") == 0))
+        {
+            schöpfer.ziel_sysv = false;
+        }
+        else if (z_str != NULL && z_str[0] != '\0')
+        {
+            fprintf(stderr, "Fehler: Unbekanntes Ziel '%s' (erlaubt: windows, linux, win64, sysv).\n", z_str);
+            rückgabe_code = 1;
+            goto aufräumen;
+        }
+    }
+
     if (dst_kmd_gesetzt(&kmd, "syntax"))
     {
         rückgabe_code = sss_syntaxdatei_erzeugen(&bs, &kmd);
@@ -302,6 +310,7 @@ main(int argc, char* argv[])
         {
             fremd_erlaubnis = spf_fremd_erstellen(&pspeicher);
             repl->fremd = fremd_erlaubnis;
+            repl->ziel_sysv = schöpfer.ziel_sysv;
         }
         if (dst_kmd_gesetzt(&kmd, "ir"))
         {
@@ -528,23 +537,10 @@ main(int argc, char* argv[])
                 goto aufräumen;
             }
         }
+        // `--ziel` ist oben geprüft und im Schöpfer festgehalten
         if (dst_kmd_gesetzt(&kmd, "ziel"))
         {
-            char* z_str = dst_kmd_wert(&kmd, "ziel");
-            if (z_str != NULL && (strcmp(z_str, "win64") == 0 || strcmp(z_str, "coff") == 0))
-            {
-                x64_ziel = SPF_X64_ZIEL_WIN64;
-            }
-            else if (z_str != NULL && (strcmp(z_str, "sysv") == 0 || strcmp(z_str, "elf") == 0 || strcmp(z_str, "elf64") == 0))
-            {
-                x64_ziel = SPF_X64_ZIEL_SYSV;
-            }
-            else if (z_str != NULL && z_str[0] != '\0')
-            {
-                fprintf(stderr, "Fehler: Unbekanntes Ziel '%s' (erlaubt: win64, sysv).\n", z_str);
-                rückgabe_code = 1;
-                goto aufräumen;
-            }
+            x64_ziel = schöpfer.ziel_sysv ? SPF_X64_ZIEL_SYSV : SPF_X64_ZIEL_WIN64;
         }
 
         char* start_name = "Ausführen";

@@ -1,0 +1,120 @@
+# Concept: Conditional Compilation (`#wenn`)
+
+**Status:** Designed (grilled); stage 1 implemented  
+**Related Issues:** `sss-hsd` (conditional compilation), `sss-uaw.7` (library names per platform), `sss-e92` (concurrency)
+
+---
+
+## 1. Overview
+
+Conditional compilation follows Jai's `#if`, written in German. Its first purpose is to let standard modules use operating system functions per target platform (page allocation, later threads).
+
+```sss
+#wenn BETRIEBSSYSTEM == /Windows
+{
+    Kern || #bibliothek »kernel32«.
+}
+sonst #wenn BETRIEBSSYSTEM == /Linux
+{
+    Kern || #bibliothek »c«.
+}
+sonst
+{
+    #fehler »Plattform nicht unterstützt«
+}
+```
+
+---
+
+## 2. Syntax and Placement
+
+- `#wenn condition { … }`, followed by any number of `sonst #wenn condition { … }` and an optional `sonst { … }`.
+- Braces are mandatory, as for `wenn`.
+- Allowed everywhere a list of declarations or statements appears: file level, routine bodies, `schablone`, `variante`, `impl` and `fremd` blocks.
+- The braces **do not open a scope**. Declarations inside the selected branch are visible after it.
+- There is no multi-way form (`#weiche`).
+
+### 2.1 `#fehler`
+
+`#fehler »message«` aborts compilation with that message, only if it is in a selected branch (or outside any `#wenn`).
+
+---
+
+## 3. Conditions
+
+- Any expression whose value is known at compile time, including user constants (`||`) and `#!`.
+- The type must be `Bool`. Runtime values are an error.
+- A condition must **never reach foreign code**, even where foreign execution is permitted. This is an error. `--check` and the language server run nothing foreign and would otherwise have to guess the branch.
+
+---
+
+## 4. Discarded Branches
+
+- They must be syntactically valid; syntax errors are reported.
+- No name resolution and no type checking.
+- Their `#lade`, `#import` and `#!` do not happen.
+
+---
+
+## 5. Order of Resolution
+
+- A condition may use any visible constant, independent of source order, including one that another `#wenn` or a `#lade` introduces.
+- The Ersteller resolves in rounds whatever is decidable. If conditions remain undecidable, it reports the cycle.
+- It is an error if a branch would change a decision already taken (for example, a branch declares a name that its own condition uses).
+- The result never depends on file order or thread scheduling.
+
+`#lade` and `#import` are processed during parsing today. `#wenn` must therefore be kept as its own node and resolved after parsing, and loading from a selected branch happens at that point. Stage 1 must already do this so that stage 2 needs no restructuring.
+
+---
+
+## 6. Built-in Constants
+
+| Name | Values |
+|---|---|
+| `BETRIEBSSYSTEM` | `/Windows`, `/Linux` |
+| `ARCHITEKTUR` | `/X64` |
+
+Both are built-in variants. They always describe the **target**, also in `#!`, VM runs and the REPL. Further constants (such as the safety mode) are added only when needed.
+
+### 6.1 Target selection
+
+- `--ziel` accepts `windows` and `linux`; `win64` and `sysv` remain as aliases.
+- Without `--ziel`, the target is the host.
+- `--check --ziel linux` checks the Linux branches on Windows, and vice versa.
+- Foreign calls with a target that differs from the host remain an error, as before.
+- The language server evaluates for the host target.
+
+---
+
+## 7. Generics
+
+Inside a generic routine or `schablone`, a condition may use its type and constant parameters; it is decided per instantiation. `#lade` and `#import` are forbidden in such branches.
+
+---
+
+## 8. Consequences for Existing Features
+
+- `std/c.sss` becomes a normal file that selects `c_win64.sss` or `c_sysv.sss` with `#wenn`. The special case in `q/spf/syntax.c` is removed.
+- `sss-uaw.7` (library names per platform) is covered by `#wenn` around `#bibliothek`; no extra syntax.
+
+---
+
+## 9. Stages
+
+1. Built-in constants and literals (with comparisons and logical operators) at file level and in routine bodies; `#fehler`; `--ziel windows|linux`; `std/c.sss`; a test for `sss-uaw.7`.
+2. User constants and `#!` in conditions, including the resolution rules of section 5.
+3. `schablone`, `variante`, `impl` and `fremd` blocks, and generics.
+
+### 9.1 Notes on stage 1
+
+- `#wenn` and `#fehler` are AST nodes (`q/spf/syntax_bedingt.c`), replaced by the selected branch before semantic analysis; `#lade` runs at that point.
+- Conditions are decided while parsing, which is sufficient for built-in constants. Stage 2 has to move the decision into the resolution rounds of section 5.
+- `BETRIEBSSYSTEM` and `ARCHITEKTUR` exist **only in conditions**. Using them as variant values in ordinary code and `#!` comes with stage 2.
+- `#wenn` is only accepted in a list of statements, not as the single statement after `wenn`, `solange` etc.
+- Linux (SysV) branches are checked with `--ziel linux`; they have not been built or executed on Linux.
+
+---
+
+## 10. Later Work
+
+Greying out inactive branches in the language server; `#weiche`; further built-in constants.

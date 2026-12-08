@@ -127,7 +127,9 @@ typedef struct SYN_ausdruck_kompositum_eigenschaft_t SYN_ausdruck_kompositum_eig
     X(AST_KNOTEN_ANWEISUNG_ANNAHME, 69, "Anweisung Annahme")             \
     X(AST_KNOTEN_ANWEISUNG_UNERREICHBAR, 74, "Anweisung Unerreichbar")   \
     X(AST_KNOTEN_ANWEISUNG_SCHIEBE_UMGEBUNG, 75, "Anweisung SchiebeUmgebung") \
-    X(AST_KNOTEN_ANWEISUNG_MIT, 76, "Anweisung Mit")
+    X(AST_KNOTEN_ANWEISUNG_MIT, 76, "Anweisung Mit")                     \
+    X(AST_KNOTEN_ANWEISUNG_BEDINGT, 81, "Anweisung #wenn")               \
+    X(AST_KNOTEN_ANWEISUNG_FEHLER, 82, "Anweisung #fehler")
 
 typedef enum AST_knoten_art_e
 {
@@ -695,6 +697,21 @@ struct SYN_anweisung_t
     BIS_Feld(SYN_marke_t) marken;
 
     union {
+        // `#wenn`: wird vor der Semantik durch den gewählten Zweig ersetzt
+        struct
+        {
+            SYN_knoten_t* bedingung;
+            BIS_Feld(SYN_knoten_t*) dann;
+            BIS_Feld(SYN_knoten_t*) sonst;
+            w32 entschieden;
+            w32 wahr;
+        } bedingt;
+
+        struct
+        {
+            BIS_text_t meldung;
+        } fehler;
+
         struct
         {
             SPF_glied_t*  op;
@@ -935,6 +952,8 @@ SYN_knoten_t* syn_anweisung_block(BIS_speicher_t* speicher, SPF_spanne_t spanne,
 SYN_knoten_t* syn_anweisung_deklaration(BIS_speicher_t* speicher, SPF_spanne_t spanne, SYN_knoten_t* deklaration);
 SYN_knoten_t* syn_anweisung_import(BIS_speicher_t* speicher, SPF_spanne_t spanne, BIS_text_t dateiname);
 SYN_knoten_t* syn_anweisung_lade(BIS_speicher_t* speicher, SPF_spanne_t spanne, BIS_text_t dateiname);
+SYN_knoten_t* syn_anweisung_bedingt(BIS_speicher_t* speicher, SPF_spanne_t spanne);
+SYN_knoten_t* syn_anweisung_fehler(BIS_speicher_t* speicher, SPF_spanne_t spanne);
 SYN_knoten_t* syn_anweisung_ausdruck(BIS_speicher_t* speicher, SPF_spanne_t spanne, SYN_knoten_t* ausdruck);
 SYN_knoten_t* syn_anweisung_final(BIS_speicher_t* speicher, SPF_spanne_t spanne, SYN_knoten_t* anweisung);
 SYN_knoten_t* syn_anweisung_weiche(BIS_speicher_t* speicher, SPF_spanne_t spanne, SYN_knoten_t* ausdruck, BIS_Feld(SYN_muster_t*) muster);

@@ -637,6 +637,7 @@ spf_syntax(SPF_schöpfer_t* schöpfer, BIS_text_t quelle, BIS_Feld(SPF_glied_t*)
     erg->glied_index = 0;
     erg->rekursion_tiefe = 0;
     erg->tiefe_fehler_gemeldet = false;
+    erg->verworfen_tiefe = 0;
     erg->diagnostik.meldungen = bis_feld_zgr(schöpfer->pspeicher, sizeof(SPF_meldung_t));
 
     return erg;
@@ -701,12 +702,6 @@ spf_syn_aus_bibliothek_einlesen(SPF_schöpfer_t* schöpfer, BIS_text_t dateiname
     if (bis_bs_pfad_ist_absolut(dateiname) || !bis_bs_programm_verzeichnis(verzeichnis, (g64)sizeof(verzeichnis)))
     {
         return false;
-    }
-
-    // INFO: long u. a. sind je Plattform verschieden breit; SSS hat keine bedingte Übersetzung
-    if (bis_text_ist_gleich(dateiname, bis_text("std/c.sss")))
-    {
-        dateiname = bis_text(schöpfer->ziel_sysv ? "std/c_sysv.sss" : "std/c_win64.sss");
     }
 
     const char* orte[] = { "", "/../d" };
@@ -869,6 +864,70 @@ spf_syn_fremd_block_einlesen(
     spf_syn_erwarte(syntax, SPF_GLIED_GKLAMMER_ZU);
 }
 
+// Liest die Datei eines `#lade` ein und hängt ihre Anweisungen an
+static void
+spf_syn_lade_verarbeiten(SPF_syntax_t* syntax, SYN_knoten_t* knoten, BIS_Feld(SYN_knoten_t*)* anweisungen)
+{
+    SPF_schöpfer_t* schöpfer = syntax->schöpfer;
+    if (spf_schöpfer_ist_abgebrochen(schöpfer))
+    {
+        return;
+    }
+
+    BIS_text_t dateiname = knoten->anweisung->lade.dateiname;
+    BIS_text_t aufgelöst = bis_text("");
+
+    if (!spf_modul_lade_beginnen(schöpfer, syntax->quelle, dateiname, &aufgelöst))
+    {
+        spf_diagnostik_melden_fehler_zirkuläre_abhängigkeit(
+            schöpfer->pspeicher, &syntax->diagnostik, knoten->spanne);
+        return;
+    }
+
+    BIS_datei_t datei = {0};
+    BIS_text_t geladener_pfad = aufgelöst;
+    w32 gelesen = spf_schöpfer_datei_einlesen(schöpfer, schöpfer->pspeicher, aufgelöst, &datei);
+    if (!gelesen && !bis_text_ist_gleich(aufgelöst, dateiname))
+    {
+        gelesen = spf_schöpfer_datei_einlesen(schöpfer, schöpfer->pspeicher, dateiname, &datei);
+        if (gelesen)
+        {
+            geladener_pfad = spf_modul_pfad_normalisieren(schöpfer->pspeicher, dateiname);
+        }
+    }
+
+    if (!gelesen)
+    {
+        gelesen = spf_syn_aus_bibliothek_einlesen(schöpfer, dateiname, &datei, &geladener_pfad);
+    }
+
+    if (!gelesen)
+    {
+        spf_diagnostik_melden_fehler_datei_einlesen(schöpfer->pspeicher, &syntax->diagnostik, dateiname);
+        spf_modul_lade_beenden(schöpfer);
+        return;
+    }
+
+    SPF_lexer_t* lexer = spf_lexer(schöpfer->pspeicher, geladener_pfad, datei.inhalt);
+    BIS_Feld(SPF_glied_t*) glieder = spf_lexer_starten(schöpfer, lexer, 0);
+    spf_diagnostik_übernehmen(schöpfer->pspeicher, &syntax->diagnostik, &lexer->diagnostik);
+
+    SPF_syntax_t* syn_neu = spf_syntax(schöpfer, geladener_pfad, glieder);
+    SYN_asb_t* asb = spf_syn_starten(syn_neu, 0);
+    spf_diagnostik_übernehmen(schöpfer->pspeicher, &syntax->diagnostik, &syn_neu->diagnostik);
+
+    g32 anzahl_elemente = bis_feld_anzahl(asb->anweisungen);
+    for (g32 i = 0; i < anzahl_elemente; ++i)
+    {
+        SYN_anweisung_t* a = bis_feld_zgr_element(asb->anweisungen, i);
+        bis_feld_zgr_hinzufügen(schöpfer->pspeicher, anweisungen, a);
+    }
+
+    spf_modul_lade_beenden(schöpfer);
+}
+
+#include "spf/syntax_bedingt.c"
+
 SYN_asb_t*
 spf_syn_starten(SPF_syntax_t* syntax, g32 index)
 {
@@ -887,6 +946,8 @@ spf_syn_starten(SPF_syntax_t* syntax, g32 index)
 
     w32 wurzel_lade_gepusht = spf_modul_wurzel_lade_beginnen(schöpfer, syntax->quelle);
 
+    // Erst die ganze Datei einlesen, dann `#wenn` auflösen und `#lade` ausführen
+    BIS_Feld(SYN_knoten_t*) eingelesen = bis_feld_zgr(schöpfer->pspeicher, sizeof(SYN_knoten_t));
     for (;;)
     {
         if (spf_syn_dateiende(syntax) || spf_schöpfer_ist_abgebrochen(schöpfer))
@@ -894,9 +955,10 @@ spf_syn_starten(SPF_syntax_t* syntax, g32 index)
             break;
         }
 
-        if (spf_syn_ist_schlüsselwort(syntax, SCHLÜSSELWORT_FREMD, 0) || spf_syn_ist_fremd_bereich(syntax))
+        if (spf_syn_ist_schlüsselwort(syntax, SCHLÜSSELWORT_FREMD, 0) || spf_syn_ist_fremd_bereich(syntax)
+        ||  spf_syn_ist_direktive(syntax, SCHLÜSSELWORT_WENN) || spf_syn_ist_direktive(syntax, SCHLÜSSELWORT_FEHLER))
         {
-            spf_syn_fremd_block_einlesen(schöpfer->pspeicher, syntax, &erg->anweisungen);
+            spf_syn_element_einlesen(schöpfer->pspeicher, syntax, &eingelesen, true);
             continue;
         }
 
@@ -909,63 +971,10 @@ spf_syn_starten(SPF_syntax_t* syntax, g32 index)
             spf_syn_synchronisieren(syntax);
             continue;
         }
-        if (knoten->art == AST_KNOTEN_ANWEISUNG_LADE)
-        {
-            SYN_anweisung_t* anweisung = knoten->anweisung;
-            BIS_text_t dateiname = anweisung->lade.dateiname;
-            BIS_text_t aufgelöst = bis_text("");
-
-            if (!spf_modul_lade_beginnen(schöpfer, syntax->quelle, dateiname, &aufgelöst))
-            {
-                spf_diagnostik_melden_fehler_zirkuläre_abhängigkeit(
-                    schöpfer->pspeicher, &syntax->diagnostik, knoten->spanne);
-                continue;
-            }
-
-            BIS_datei_t datei = {0};
-            BIS_text_t geladener_pfad = aufgelöst;
-            w32 gelesen = spf_schöpfer_datei_einlesen(schöpfer, schöpfer->pspeicher, aufgelöst, &datei);
-            if (!gelesen && !bis_text_ist_gleich(aufgelöst, dateiname))
-            {
-                gelesen = spf_schöpfer_datei_einlesen(schöpfer, schöpfer->pspeicher, dateiname, &datei);
-                if (gelesen)
-                {
-                    geladener_pfad = spf_modul_pfad_normalisieren(schöpfer->pspeicher, dateiname);
-                }
-            }
-
-            if (!gelesen)
-            {
-                gelesen = spf_syn_aus_bibliothek_einlesen(schöpfer, dateiname, &datei, &geladener_pfad);
-            }
-
-            if (!gelesen)
-            {
-                spf_diagnostik_melden_fehler_datei_einlesen(schöpfer->pspeicher, &syntax->diagnostik, dateiname);
-                spf_modul_lade_beenden(schöpfer);
-                continue;
-            }
-
-            SPF_lexer_t* lexer = spf_lexer(schöpfer->pspeicher, geladener_pfad, datei.inhalt);
-            BIS_Feld(SPF_glied_t*) glieder = spf_lexer_starten(schöpfer, lexer, 0);
-            spf_diagnostik_übernehmen(schöpfer->pspeicher, &syntax->diagnostik, &lexer->diagnostik);
-
-            SPF_syntax_t* syn_neu = spf_syntax(schöpfer, geladener_pfad, glieder);
-            SYN_asb_t* asb = spf_syn_starten(syn_neu, 0);
-            spf_diagnostik_übernehmen(schöpfer->pspeicher, &syntax->diagnostik, &syn_neu->diagnostik);
-
-            g32 anzahl_elemente = bis_feld_anzahl(asb->anweisungen);
-            for (g32 i = 0; i < anzahl_elemente; ++i)
-            {
-                SYN_anweisung_t* a = bis_feld_zgr_element(asb->anweisungen, i);
-                bis_feld_zgr_hinzufügen(schöpfer->pspeicher, &erg->anweisungen, a);
-            }
-
-            spf_modul_lade_beenden(schöpfer);
-            continue;
-        }
-        bis_feld_zgr_hinzufügen(schöpfer->pspeicher, &erg->anweisungen, knoten);
+        bis_feld_zgr_hinzufügen(schöpfer->pspeicher, &eingelesen, knoten);
     }
+
+    spf_syn_bedingt_auflösen(schöpfer->pspeicher, syntax, eingelesen, &erg->anweisungen, true);
 
     if (wurzel_lade_gepusht)
     {
@@ -1032,6 +1041,17 @@ static void
 spf_syn_fremd_block_einlesen(BIS_speicher_t* speicher, SPF_syntax_t* syntax, BIS_Feld(SYN_knoten_t*)* anweisungen);
 static w32
 spf_syn_ist_fremd_bereich(SPF_syntax_t* syntax);
+static w32 spf_syn_ist_direktive(SPF_syntax_t* syntax, const char* wort);
+static void spf_syn_element_einlesen(
+    BIS_speicher_t* speicher, SPF_syntax_t* syntax, BIS_Feld(SYN_knoten_t*)* liste, w32 dateiebene);
+static void spf_syn_bedingt_auflösen(
+    BIS_speicher_t* speicher, SPF_syntax_t* syntax, BIS_Feld(SYN_knoten_t*) quelle,
+    BIS_Feld(SYN_knoten_t*)* ziel, w32 dateiebene);
+static void spf_syn_bedingt_melden(
+    BIS_speicher_t* speicher, SPF_syntax_t* syntax, SPF_spanne_t spanne, BIS_text_t nachricht);
+static SYN_knoten_t* spf_syn_bedingt_einlesen(
+    BIS_speicher_t* speicher, SPF_syntax_t* syntax, w32 dateiebene, g32 anfang_glieder);
+static SYN_knoten_t* spf_syn_fehler_einlesen(BIS_speicher_t* speicher, SPF_syntax_t* syntax);
 
 // `mit pfad.` oder `mit pfad/{a; b}.` — Ziel ist ausschließlich ein Name oder Pfad
 static SYN_knoten_t*
@@ -1254,6 +1274,22 @@ spf_syn_anweisung_einlesen_kern(BIS_speicher_t* speicher, SPF_syntax_t* syntax)
         anweisung = spf_syn_deklaration_anweisung_einlesen(speicher, syntax);
     }
 
+    else if (spf_syn_ist_direktive(syntax, SCHLÜSSELWORT_WENN) || spf_syn_ist_direktive(syntax, SCHLÜSSELWORT_FEHLER))
+    {
+        SPF_spanne_t spanne = spf_syn_glied(syntax, 0)->spanne;
+        spf_syn_bedingt_melden(speicher, syntax, spanne,
+            bis_text("#wenn und #fehler stehen nur in einer Folge von Anweisungen, z. B. zwischen '{' und '}'."));
+        if (spf_syn_ist_direktive(syntax, SCHLÜSSELWORT_WENN))
+        {
+            spf_syn_bedingt_einlesen(speicher, syntax, false, 2);
+        }
+        else
+        {
+            spf_syn_fehler_einlesen(speicher, syntax);
+        }
+        anweisung = syn_anweisung_ungültig(speicher, spanne);
+    }
+
     else if (spf_syn_ist(syntax, SPF_GLIED_RAUTE, 0))
     {
         SPF_glied_t* nächstes_glied = spf_syn_glied(syntax, 1);
@@ -1389,21 +1425,13 @@ spf_syn_block_anweisung_einlesen(BIS_speicher_t* speicher, SPF_syntax_t* syntax)
 {
     SPF_glied_t* klammer_auf = spf_syn_erwarte(syntax, SPF_GLIED_GKLAMMER_AUF);
 
-    BIS_Feld(SYN_knoten_t) anweisungen = bis_feld_zgr(speicher, sizeof(SYN_knoten_t));
+    BIS_Feld(SYN_knoten_t) eingelesen = bis_feld_zgr(speicher, sizeof(SYN_knoten_t));
     while (!spf_syn_ist(syntax, SPF_GLIED_GKLAMMER_ZU, 0) && !spf_syn_dateiende(syntax))
     {
-        g32 vorher_index = syntax->glied_index;
-        SYN_knoten_t* anweisung = spf_syn_anweisung_einlesen(speicher, syntax);
-        spf_syn_passt(syntax, SPF_GLIED_PUNKT);
-        if (syntax->glied_index == vorher_index)
-        {
-            spf_diagnostik_melden_fehler_unbekannte_anweisung(
-                speicher, &syntax->diagnostik, spf_syn_glied(syntax, 0)->spanne, anweisung);
-            spf_syn_weiter(syntax, 1);
-            continue;
-        }
-        bis_feld_zgr_hinzufügen(speicher, &anweisungen, anweisung);
+        spf_syn_element_einlesen(speicher, syntax, &eingelesen, false);
     }
+    BIS_Feld(SYN_knoten_t) anweisungen = bis_feld_zgr(speicher, sizeof(SYN_knoten_t));
+    spf_syn_bedingt_auflösen(speicher, syntax, eingelesen, &anweisungen, false);
 
     SPF_glied_t* klammer_zu = spf_syn_erwarte(syntax, SPF_GLIED_GKLAMMER_ZU);
     SPF_spanne_t anfang_spanne = klammer_auf != NULL ? klammer_auf->spanne : spf_spanne();

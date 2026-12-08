@@ -184,6 +184,11 @@ spf_repl_init(
     repl->zeige_ir = false;
     repl->beenden = false;
     repl->max_schritte = 1000000ULL;
+#if defined(_WIN32) || defined(WIN32)
+    repl->ziel_sysv = false;
+#else
+    repl->ziel_sysv = true;
+#endif
 }
 
 SPF_repl_ergebnis_t
@@ -253,6 +258,7 @@ spf_repl_zeile_ausführen(
     // Fluechtige Arena mit Checkpoint schuetzen (0 Memory-Leaks im Dauerbetrieb!)
     BIS_speicher_marke_t marke = bis_speicher_marke(repl->fspeicher);
     SPF_schöpfer_t schöpfer = spf_schöpfer(repl->fspeicher, repl->fspeicher, repl->bs);
+    schöpfer.ziel_sysv = repl->ziel_sysv;
 
     w32 ausdruck_modus = repl_ist_nur_ausdruck_kandidat(getrimmt);
     w32 ist_ausgabe_anweisung = (getrimmt.größe >= 8 && strncmp(getrimmt.daten, "#ausgabe", 8) == 0);

@@ -6,6 +6,16 @@ Das Format orientiert sich an [Keep a Changelog](https://keepachangelog.com/de/1
 
 ## [Unreleased]
 
+### Hinzugefügt
+- **Bedingte Übersetzung, Stufe 1 (`sss-hsd.1`):** `#wenn … { } sonst #wenn … { } sonst { }` auf Dateiebene und in Routinen, ohne eigenen Bereich; `#fehler »…«`; die Konstanten `BETRIEBSSYSTEM` und `ARCHITEKTUR` (vorerst nur in Bedingungen). Verworfene Zweige werden nur geparst. Beispiel `d/beispiel_bedingte_uebersetzung.sss`, Konzept `k/conditional-compilation.md`.
+- **`--ziel windows|linux`:** zusätzlich zu `win64`/`sysv`; ein unbekanntes Ziel ist jetzt auch bei `--check` ein Fehler.
+
+### Geändert
+- `std/c.sss` ist eine normale Datei mit `#wenn`; die Sonderbehandlung im Parser entfällt.
+
+### Behoben
+- Parallele Prüfung (`--threads`) und REPL beachten `--ziel`.
+
 ## [0.9.0] - 2026-12-08
 
 ### Hinzugefügt

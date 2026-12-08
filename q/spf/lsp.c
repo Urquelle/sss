@@ -1890,8 +1890,8 @@ lsp_completion_behandeln(
         // Direktiven-Vervollständigung nach '#'
         if (p_start > 0 && src[p_start - 1] == '#')
         {
-            static const char* direktiven[] = { "import", "lade", "umgebung", "!" };
-            for (g32 i = 0; i < 4; ++i)
+            static const char* direktiven[] = { "import", "lade", "umgebung", "wenn", "fehler", "!" };
+            for (g32 i = 0; i < (g32)(sizeof(direktiven) / sizeof(direktiven[0])); ++i)
             {
                 BIS_text_t d = bis_text((char*)direktiven[i]);
                 if (lsp_präfix_passt(d, präfix))

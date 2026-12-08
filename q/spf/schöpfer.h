@@ -47,7 +47,7 @@ struct SPF_schöpfer_t
     g64 nächste_knoten_id;
     BIS_pool_t* pool;
     g32 fäden;
-    w32 ziel_sysv; // Ziel-ABI: bestimmt die plattformabhängigen C-Typen aus »std/c.sss«
+    w32 ziel_sysv; // Ziel (sysv = Linux): bestimmt BETRIEBSSYSTEM in `#wenn` und die Aufrufkonvention
     SPF_datei_leser_fn datei_leser;
     void* datei_leser_kontext;
 };

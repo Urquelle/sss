@@ -21,6 +21,7 @@ struct SPF_syntax_t
     g32 glied_index;
     g32 rekursion_tiefe;
     w32 tiefe_fehler_gemeldet;
+    g32 verworfen_tiefe; // > 0 in einem verworfenen `#wenn`-Zweig
 };
 
 SPF_syntax_t* spf_syntax(SPF_schöpfer_t* schöpfer, BIS_text_t quelle, BIS_Feld(SPF_glied_t*) glieder);

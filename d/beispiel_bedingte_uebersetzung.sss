@@ -1,0 +1,51 @@
+## Beispielprogramm: bedingte Übersetzung (k/conditional-compilation.md, Stufe 1)
+## Ausführen:          e/sss d/beispiel_bedingte_uebersetzung.sss
+## Linux-Zweig prüfen: e/sss --check --ziel linux d/beispiel_bedingte_uebersetzung.sss
+
+#lade "std/c.sss"
+
+## Bibliotheksname und C-Symbol je Zielplattform; was hier deklariert wird, gilt auch danach
+#wenn BETRIEBSSYSTEM == /Windows
+{
+    System || #bibliothek »c«.
+
+    fremd System
+    {
+        ProzessKennung || () -> CGanz = »_getpid«.
+    }
+
+    Plattform || () -> Text { ergo »Windows«. }
+}
+sonst #wenn BETRIEBSSYSTEM == /Linux
+{
+    System || #bibliothek »c«.
+
+    fremd System
+    {
+        ProzessKennung || () -> CGanz = »getpid«.
+    }
+
+    Plattform || () -> Text { ergo »Linux«. }
+}
+sonst
+{
+    #fehler »Plattform nicht unterstützt«
+}
+
+Ausführen || () -> G32
+{
+    ## Auch in Routinen: die Klammern öffnen keinen neuen Bereich
+    #wenn ARCHITEKTUR == /X64 ∧ BETRIEBSSYSTEM == /Windows
+    {
+        erwartet |= »Windows«.
+    }
+    sonst
+    {
+        erwartet |= »Linux«.
+    }
+    annahme(Plattform() == erwartet).
+    annahme(ProzessKennung() > 0).
+
+    #ausgabe Plattform()
+    ergo 0.
+}

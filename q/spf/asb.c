@@ -807,6 +807,21 @@ syn_anweisung_import(BIS_speicher_t* speicher, SPF_spanne_t spanne, BIS_text_t d
 }
 
 SYN_knoten_t*
+syn_anweisung_bedingt(BIS_speicher_t* speicher, SPF_spanne_t spanne)
+{
+    SYN_knoten_t* erg = syn_anweisung(speicher, AST_KNOTEN_ANWEISUNG_BEDINGT, spanne);
+    erg->anweisung->bedingt.dann = bis_feld_zgr(speicher, sizeof(SYN_knoten_t));
+    erg->anweisung->bedingt.sonst = bis_feld_zgr(speicher, sizeof(SYN_knoten_t));
+    return erg;
+}
+
+SYN_knoten_t*
+syn_anweisung_fehler(BIS_speicher_t* speicher, SPF_spanne_t spanne)
+{
+    return syn_anweisung(speicher, AST_KNOTEN_ANWEISUNG_FEHLER, spanne);
+}
+
+SYN_knoten_t*
 syn_anweisung_lade(BIS_speicher_t* speicher, SPF_spanne_t spanne, BIS_text_t dateiname)
 {
     SYN_knoten_t* erg = syn_anweisung(speicher, AST_KNOTEN_ANWEISUNG_LADE, spanne);

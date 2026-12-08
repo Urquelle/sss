@@ -1,0 +1,10 @@
+## Standardmodul: plattformabhängige C-Typen, passend zur Zielplattform (k/ffi.md Abschnitt 4.6)
+
+#wenn BETRIEBSSYSTEM == /Windows
+{
+    #lade "c_win64.sss"
+}
+sonst
+{
+    #lade "c_sysv.sss"
+}

@@ -22,6 +22,7 @@ struct SPF_repl_t
     w32 zeige_ir;
     w32 beenden;
     n64 max_schritte;
+    w32 ziel_sysv; // Ziel für `#wenn`; Standard: Host
     // NULL (Standard): fremder Code ist verboten. Der Aufrufer legt das Objekt an und gibt es frei;
     // es bleibt über alle Zeilen bestehen, damit Bibliotheken nur einmal geladen werden.
     struct SPF_fremd_t* fremd;
