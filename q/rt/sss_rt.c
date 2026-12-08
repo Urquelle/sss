@@ -12,11 +12,14 @@
 
 #define SSS_RT_ARENA_GRÖSSE (16ULL * 1024ULL * 1024ULL)
 
-static uint8_t*           sss_rt_arena = NULL;
-static uint64_t           sss_rt_arena_kap = 0;
-static uint64_t           sss_rt_sp = 0;
-static void*              sss_rt_umgebung = NULL;
-static int64_t            sss_rt_ergebnisse[32]; // 16..31: obere Hälften von 128-Bit-Werten
+// Je Faden getrennt. Die laufende umgebung selbst steht im Register R15 des erzeugten Codes;
+// hier liegt nur die beim Start angelegte. Zustand für neue Fäden anlegen: noch offen (sss-e92).
+static _Thread_local uint8_t*  sss_rt_arena = NULL;
+static _Thread_local uint64_t  sss_rt_arena_kap = 0;
+static _Thread_local uint64_t  sss_rt_sp = 0;
+static _Thread_local void*     sss_rt_umgebung = NULL;
+static _Thread_local int64_t   sss_rt_ergebnisse[32]; // 16..31: obere Hälften von 128-Bit-Werten
+// Textpool: nach sss_rt_init nur noch gelesen, daher gemeinsam
 static const char* const* sss_rt_texte_daten = NULL;
 static const int64_t*     sss_rt_texte_längen = NULL;
 static int64_t            sss_rt_texte_anzahl = 0;
@@ -134,12 +137,6 @@ void*
 sss_rt_umgebung_laden(void)
 {
     return sss_rt_umgebung;
-}
-
-void
-sss_rt_umgebung_setzen(void* zgr)
-{
-    sss_rt_umgebung = zgr;
 }
 
 void

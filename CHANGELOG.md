@@ -10,6 +10,7 @@ Das Format orientiert sich an [Keep a Changelog](https://keepachangelog.com/de/1
 - **Fremdschnittstelle zu C, Stufe 1 (`sss-uaw.1`):** `#bibliothek`, `fremd`-Blöcke mit optionalem C-Namen und `fremd typ`; Aufrufe nach Win64-/SysV-ABI im nativen Backend mit Diagnosen für nicht C-fähige Typen und Nullprüfung für zurückgegebene `*T`. Neue Module `std/c.sss` (C-Typen je Ziel, `CTextBytes`). Beispiel `d/beispiel_fremd.sss`, Konzept `k/ffi.md`. VM, REPL und `#!` können fremde Routinen noch nicht aufrufen.
 
 ### Geändert
+- **`umgebung` nativ je Aufruf (`sss-56y`):** Sie läuft im reservierten Register `R15` mit statt in einer globalen Variable; Stapelspeicher und Rückgabeplätze der Laufzeit sind je Faden getrennt.
 - **`Option[*T]` ist genau ein Zeiger** (8 statt 16 Byte), ebenso jede Variante ohne Tag-Typ aus einem leeren Eintrag und einem Eintrag mit Zeiger.
 - `fremd` ist jetzt ein Schlüsselwort.
 - GitHub-Actions auf Node-24-Versionen angehoben (`checkout@v7`, `upload-artifact@v7`, `download-artifact@v8`).

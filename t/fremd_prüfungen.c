@@ -136,6 +136,7 @@ fremd_prüfer_alle_prüfungen_ausführen(SPF_schöpfer_t* schöpfer, Fremd_Prüf
     fremd_prüfer_prüfung_ausführen(schöpfer, prüfer, bis_text("Fremd: Option[*T] ist ein Zeiger (VM)"), fremd_prüfer_nische_prüfen, ausgabe);
     fremd_prüfer_prüfung_ausführen(schöpfer, prüfer, bis_text("Fremd: VM erkennt erreichbare fremde Aufrufe"), fremd_prüfer_erreichbarkeit_prüfen, ausgabe);
     fremd_prüfer_prüfung_ausführen(schöpfer, prüfer, bis_text("Fremd: Auflösung der Bibliotheksnamen & C-Typen je Ziel"), fremd_prüfer_bibliotheken_prüfen, ausgabe);
+    fremd_prüfer_prüfung_ausführen(schöpfer, prüfer, bis_text("Fremd: umgebung in R15, Laufzeitzustand je Faden"), fremd_prüfer_umgebung_prüfen, ausgabe);
 }
 
 Prüfung_Ergebnis
@@ -457,6 +458,118 @@ fremd_prüfer_bibliotheken_prüfen(SPF_schöpfer_t* schöpfer, Fremd_Prüfer* pr
         TEST_ANNAHME(clang != NULL && clang->datentyp != NULL, "CLang fehlt");
         TEST_ANNAHME_GL_G32(sysv ? 8 : 4, (g32)clang->datentyp->größe, "Breite von CLang");
     }
+
+    bis_speicher_arena_zerstören(&sp);
+    return prüfung_ergebnis_erfolg();
+}
+
+// Fragt die Stapelmarke der Laufzeit aus einem zweiten Faden ab
+static const char qs_faden_c_quelle[] =
+    "extern long long sss_rt_marke_laden(void);\n"
+    "static long long ergebnis = -1;\n"
+    "#ifdef _WIN32\n"
+    "__declspec(dllimport) void* __stdcall CreateThread(void*, unsigned long long,\n"
+    "  unsigned long (__stdcall*)(void*), void*, unsigned long, unsigned long*);\n"
+    "__declspec(dllimport) unsigned long __stdcall WaitForSingleObject(void*, unsigned long);\n"
+    "__declspec(dllimport) int __stdcall CloseHandle(void*);\n"
+    "static unsigned long __stdcall lauf(void* p) { (void)p; ergebnis = sss_rt_marke_laden(); return 0; }\n"
+    "long long qs_marke_im_faden(void) {\n"
+    "  void* f = CreateThread(0, 0, lauf, 0, 0, 0); if (!f) return -1;\n"
+    "  WaitForSingleObject(f, 0xFFFFFFFFu); CloseHandle(f); return ergebnis; }\n"
+    "#else\n"
+    "typedef unsigned long faden_t;\n"
+    "int pthread_create(faden_t*, const void*, void* (*)(void*), void*);\n"
+    "int pthread_join(faden_t, void**);\n"
+    "static void* lauf(void* p) { ergebnis = sss_rt_marke_laden(); return p; }\n"
+    "long long qs_marke_im_faden(void) {\n"
+    "  faden_t f; if (pthread_create(&f, 0, lauf, 0)) return -1; pthread_join(f, 0); return ergebnis; }\n"
+    "#endif\n"
+    "long long qs_marke_hier(void) { return sss_rt_marke_laden(); }\n";
+
+// Viele lebende Werte zwingen die Registerallokation, ohne R15 auszukommen
+static const char qs_umgebung_programm[] =
+    "Q || #bibliothek »./qs_faden.obj«.\n"
+    "C || #bibliothek »c«.\n"
+    "fremd C { abs || (x | G32) -> G32. }\n"
+    "fremd Q { qs_marke_im_faden || () -> G64.  qs_marke_hier || () -> G64. }\n"
+    "#umgebung stufe | G32 = 1.\n"
+    "Lies || () -> G32 { ergo abs(-umgebung/stufe). }\n"
+    "Früh || () -> G32 { schiebe_umgebung/stufe = 7 { ergo Lies(). } ergo 0. }\n"
+    "Druck || (n | G32) -> G32\n"
+    "{\n"
+    "  a |= Lies() + n. b |= a + Lies(). c |= b + Lies(). d |= c + Lies(). e |= d + Lies().\n"
+    "  f |= e + Lies(). g |= f + Lies(). h |= g + Lies(). i |= h + Lies(). j |= i + Lies().\n"
+    "  ergo a + b + c + d + e + f + g + h + i + j + umgebung/stufe.\n"
+    "}\n"
+    "Ausführen || () -> G32\n"
+    "{\n"
+    "  annahme(qs_marke_hier() > 0).\n"
+    "  annahme(qs_marke_im_faden() == 0).\n"
+    "  r | G32 = Lies().\n"
+    "  schiebe_umgebung/stufe = 3\n"
+    "  {\n"
+    "    r = r * 10 + Lies().\n"
+    "    schiebe_umgebung/stufe = 5 { r = r * 10 + Lies(). }\n"
+    "    r = r * 10 + Lies().\n"
+    "    annahme(Druck(0) == 168).\n"
+    "  }\n"
+    "  r = r * 10 + Früh().\n"
+    "  r = r * 10 + Lies().\n"
+    "  annahme(r == 135371).\n"
+    "  i | G32 = 0.\n"
+    "  solange i < 2 { schiebe_umgebung/stufe = 9 { i += 1. wenn i == 2 { raus. } weiter. } }\n"
+    "  annahme(Lies() == 1).\n"
+    "  #ausgabe 815\n"
+    "  ergo 0.\n"
+    "}\n";
+
+Prüfung_Ergebnis
+fremd_prüfer_umgebung_prüfen(SPF_schöpfer_t* schöpfer, Fremd_Prüfer* prüfer)
+{
+    (void)schöpfer;
+    (void)prüfer;
+    BIS_speicher_t sp = bis_speicher_arena(BIS_SPEICHER_MERKMAL_0);
+    BIS_betriebssystem_t bs = bis_bs();
+
+    BIS_text_t inhalt = {.daten = (char*)qs_faden_c_quelle, .größe = (g32)strlen(qs_faden_c_quelle)};
+    TEST_ANNAHME(bis_bs_datei_schreiben(&bs, bis_text("e/qs_faden.c"), inhalt), "C-Quelle schreiben");
+    const char* args[] = {"clang", "-std=c17", "-O2", "-c", "e/qs_faden.c", "-o", "e/qs_faden.obj"};
+    g32 code = -1;
+    char meldungen[2048] = {0};
+    TEST_ANNAHME(bis_bs_prozess_ausführen(&bs, args, 7, &code, meldungen, (g64)sizeof(meldungen), NULL) && code == 0,
+        "Faden-Bibliothek übersetzen");
+
+#if defined(_WIN32) || defined(WIN32)
+    const char* exe = "e/qs_umgebung.exe";
+#else
+    const char* exe = "e/qs_umgebung";
+#endif
+    const SPF_opt_stufe_e stufen[] = {SPF_OPT_STUFE_O0, SPF_OPT_STUFE_O2};
+    // Einmal mit q/rt/sss_rt.c, einmal mit der eingebetteten Ersatzlaufzeit
+    for (g32 i = 0; i < 4; ++i)
+    {
+        BIS_betriebssystem_t lauf_bs = bis_bs();
+        SPF_ir_modul_t* modul = qs_x64_text_zu_ir(
+            &sp, lauf_bs, bis_text("e/qs_umgebung.sss"), bis_text((char*)qs_umgebung_programm),
+            SPF_SICHERHEIT_DEBUG, stufen[i % 2]);
+        TEST_ANNAHME(modul != NULL, "IR fehlt");
+        if (i >= 2)
+        {
+            lauf_bs.DateiExistiert = qs_x64_datei_existiert_nie;
+        }
+        char ausgabe[1024] = {0};
+        code = -1;
+        TEST_ANNAHME(qs_x64_nativ_bauen_und_ausführen(&sp, &lauf_bs, modul, exe, &code, ausgabe, (g64)sizeof(ausgabe)),
+            "Verknüpfen");
+        if (code != 0)
+        {
+            fprintf(stderr, "%s\n", ausgabe);
+        }
+        TEST_ANNAHME_GL_G32(0, code, "umgebung-Programm muss mit 0 enden");
+        TEST_ANNAHME(strstr(ausgabe, "815") != NULL, "Ausgabe fehlt");
+    }
+    bis_bs_datei_löschen(&bs, bis_text("e/qs_faden.c"));
+    bis_bs_datei_löschen(&bs, bis_text("e/qs_faden.obj"));
 
     bis_speicher_arena_zerstören(&sp);
     return prüfung_ergebnis_erfolg();

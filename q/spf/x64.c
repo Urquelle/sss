@@ -1,6 +1,7 @@
 #include "spf/x64.h"
 
 #define SPF_X64_MAX_BIBLIOTHEKEN 64
+#define SPF_X64_UMGEBUNG         SPF_X64_R15 // reserviert, siehe x64_regalloc.c
 #include "rt/sss_128.h"
 
 #include "spf/fehler.h"
@@ -1688,13 +1689,11 @@ x64_anweisung_ausgeben(SPF_x64_routine_bau_t* rb, const SPF_ir_anweisung_t* ia)
             break;
 
         case SPF_IR_OP_UMGEBUNG_LADEN:
-            x64_rt_aufruf_0(kod, "sss_rt_umgebung_laden");
-            x64_wert_speichern_gpr(rb, ia->ziel, SPF_X64_RAX);
+            x64_wert_speichern_gpr(rb, ia->ziel, SPF_X64_UMGEBUNG);
             break;
 
         case SPF_IR_OP_UMGEBUNG_SETZEN:
-            x64_wert_laden_gpr(rb, ia->op1, SPF_X64_RAX);
-            x64_rt_aufruf_1_int(kod, ziel, "sss_rt_umgebung_setzen", SPF_X64_RAX);
+            x64_wert_laden_gpr(rb, ia->op1, SPF_X64_UMGEBUNG);
             break;
 
         case SPF_IR_OP_TEXT_LÄNGE:
@@ -1854,11 +1853,11 @@ x64_routine_übersetzen(SPF_x64_modul_bau_t* mb, SPF_ir_routine_t* routine)
     }
 
     // Genutzte Callee-Saved-Register einsammeln
-    static const SPF_x64_reg_e alle_cs_gprs[7] = {
+    static const SPF_x64_reg_e alle_cs_gprs[6] = {
         SPF_X64_RBX, SPF_X64_RSI, SPF_X64_RDI,
-        SPF_X64_R12, SPF_X64_R13, SPF_X64_R14, SPF_X64_R15
+        SPF_X64_R12, SPF_X64_R13, SPF_X64_R14
     };
-    for (g32 i = 0; i < 7; ++i)
+    for (g32 i = 0; i < 6; ++i)
     {
         if ((ra->genutzte_callee_gpr_maske & (1U << (n32)alle_cs_gprs[i])) != 0)
         {
@@ -2060,8 +2059,7 @@ x64_routine_übersetzen(SPF_x64_modul_bau_t* mb, SPF_ir_routine_t* routine)
     }
     if (rb.hat_umgebung_setzen)
     {
-        x64_rt_aufruf_0(kod, "sss_rt_umgebung_laden");
-        spf_x64_mov_mr64(kod, SPF_X64_RBP, -rb.umg_versatz, SPF_X64_RAX);
+        spf_x64_mov_mr64(kod, SPF_X64_RBP, -rb.umg_versatz, SPF_X64_UMGEBUNG);
     }
 
     // === BASISBLÖCKE ===
@@ -2090,8 +2088,7 @@ x64_routine_übersetzen(SPF_x64_modul_bau_t* mb, SPF_ir_routine_t* routine)
 
         if (rb.hat_umgebung_setzen)
         {
-            spf_x64_mov_rm64(kod, SPF_X64_RAX, SPF_X64_RBP, -rb.umg_versatz);
-            x64_rt_aufruf_1_int(kod, mb->ziel, "sss_rt_umgebung_setzen", SPF_X64_RAX);
+            spf_x64_mov_rm64(kod, SPF_X64_UMGEBUNG, SPF_X64_RBP, -rb.umg_versatz);
         }
         if (rb.hat_alloka)
         {
@@ -2168,6 +2165,8 @@ x64_einstieg_erzeugen(SPF_x64_modul_bau_t* mb, g32 haupt_id)
     g32 p_anz = (g32)bis_sf_anzahl(&haupt_r->parameter_typen);
     g32 rahmen = (ziel == SPF_X64_ZIEL_WIN64) ? (32 + (p_anz > 4 ? (p_anz - 4) * 8 : 0)) : (p_anz * 8);
     rahmen += p_anz * 8; // Ablage für erzeugte Dummy-Parameter
+    rahmen += 8;         // gesichertes R15 des C-Aufrufers
+    g32 umg_sicherung = -((p_anz + 1) * 8);
     if ((rahmen % 16) != 0) rahmen += 16 - (rahmen % 16);
     if (rahmen < 32 && ziel == SPF_X64_ZIEL_WIN64) rahmen = 32;
 
@@ -2177,6 +2176,8 @@ x64_einstieg_erzeugen(SPF_x64_modul_bau_t* mb, g32 haupt_id)
     {
         spf_x64_sub_ri32(kod, SPF_X64_RSP, rahmen);
     }
+
+    spf_x64_mov_mr64(kod, SPF_X64_RBP, umg_sicherung, SPF_X64_UMGEBUNG);
 
     // 1. sss_rt_init(umgebung_größe, sss_texte_daten, sss_texte_längen, sss_texte_anzahl)
     g64 umg_gr = mb->modul->umgebung_größe > 0 ? mb->modul->umgebung_größe : 64;
@@ -2198,6 +2199,8 @@ x64_einstieg_erzeugen(SPF_x64_modul_bau_t* mb, g32 haupt_id)
     }
     spf_x64_mov_ri64(kod, a3, (g64)mb->texte_anzahl);
     spf_x64_call_relok(kod, bis_text("sss_rt_init"));
+    x64_rt_aufruf_0(kod, "sss_rt_umgebung_laden");
+    spf_x64_mov_rr(kod, SPF_X64_UMGEBUNG, SPF_X64_RAX);
 
     // 2. Globale Initialisierung (__init) vor der Startroutine aufrufen
     if (mb->modul->init_routine_id != SPF_IR_ROUTINE_UNGÜLTIG &&
@@ -2279,6 +2282,7 @@ x64_einstieg_erzeugen(SPF_x64_modul_bau_t* mb, g32 haupt_id)
         spf_x64_cvttsd2si_rx(kod, SPF_X64_RAX, SPF_X64_XMM0);
     }
 
+    spf_x64_mov_rm64(kod, SPF_X64_UMGEBUNG, SPF_X64_RBP, umg_sicherung);
     spf_x64_mov_rr(kod, SPF_X64_RSP, SPF_X64_RBP);
     spf_x64_pop(kod, SPF_X64_RBP);
     spf_x64_ret(kod);
@@ -2633,10 +2637,10 @@ static const char sss_rt_eingebettet[] =
     "#include <windows.h>\n"
     "#endif\n"
     "#define SSS_RT_ARENA_CAP (16ULL * 1024ULL * 1024ULL)\n"
-    "static uint8_t* sss_a = NULL;\n"
-    "static uint64_t sss_cap = 0, sss_sp = 0;\n"
-    "static void* sss_umg = NULL;\n"
-    "static int64_t sss_erg[32];\n"
+    "static _Thread_local uint8_t* sss_a = NULL;\n"
+    "static _Thread_local uint64_t sss_cap = 0, sss_sp = 0;\n"
+    "static _Thread_local void* sss_umg = NULL;\n"
+    "static _Thread_local int64_t sss_erg[32];\n"
     "static const char* const* sss_td = NULL;\n"
     "static const int64_t* sss_tl = NULL;\n"
     "static int64_t sss_ta = 0;\n"
@@ -2673,7 +2677,6 @@ static const char sss_rt_eingebettet[] =
     "int64_t sss_rt_marke_laden(void){ return (int64_t)sss_sp; }\n"
     "void sss_rt_marke_setzen(int64_t m){ if(m >= 16 && (uint64_t)m <= sss_cap) sss_sp = (uint64_t)m; }\n"
     "void* sss_rt_umgebung_laden(void){ return sss_umg; }\n"
-    "void sss_rt_umgebung_setzen(void* p){ sss_umg = p; }\n"
     "void sss_rt_ergebnis_setzen(int64_t i, int64_t w){ if(i>=0 && i<32) sss_erg[i] = w; }\n"
     "int64_t sss_rt_ergebnis_laden(int64_t i){ return (i>=0 && i<32) ? sss_erg[i] : 0; }\n"
     "void sss_rt_kopieren(void* z, const void* q, int64_t g){ if(g<=0) return; if(!z||!q) sss_rt_panik_grund(5); memmove(z, q, (size_t)g); }\n"

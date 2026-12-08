@@ -64,6 +64,8 @@ Runtime checks active in `Debug` & `ReleaseSicher`:
 
 Fatal safety violations (out-of-bounds, overflow, failed `annahme`, hitting `unerreichbar`) invoke `umgebung/panik_handler` with source location and stack trace (analogous to Jai's `context.assertion_failed`).
 
+> **Not yet implemented** (`sss-2ew`): there is no `panik_handler`; panics print a message and exit.
+
 ---
 
 ## 3. Implicit Function Variable `umgebung` (`sss-4hg`)
@@ -71,7 +73,8 @@ Fatal safety violations (out-of-bounds, overflow, failed `annahme`, hitting `une
 ### 3.1 Passing Semantics (Jai-Style)
 
 - Every normal SSS routine receives an **implicit hidden parameter** `umgebung` (of type `Umgebung`).
-- Because it travels on the call stack rather than via mutable global state, `umgebung` is **100 % thread-safe and re-entrant**.
+- Because it travels with each call rather than via mutable global state, `umgebung` is **thread-safe and re-entrant**.
+- Realization: the VM keeps it in the call frame; the native backend passes it in the reserved register `R15` (callee-saved in Win64 and SysV, so foreign calls preserve it). The remaining runtime state (stack arena, return slots) is thread-local. Setting that state up for new threads is open (`sss-e92`), as is re-establishing `umgebung` when C calls into SSS (`sss-uaw.3`).
 - External C/FFI routines (`extern`/`fremd`, `sss-uaw`) omit the hidden `umgebung` parameter automatically.
 
 ### 3.2 Built-In Fields of `Umgebung`
@@ -81,8 +84,8 @@ Umgebung || schablone
 {
     speicherwirt      | *dyn Speicherwirt.
     temp_speicherwirt | *dyn Speicherwirt.
-    protokoll         | *dyn Protokollierer.
-    panik_handler     | (nachricht | Text; ort | QuellOrt).
+    protokoll         | *dyn Protokollierer.            ## not yet implemented (sss-2ew)
+    panik_handler     | (nachricht | Text; ort | QuellOrt).   ## not yet implemented (sss-2ew)
     thread_index      | N32.
 }
 ```
@@ -126,4 +129,4 @@ Modules can then access `umgebung/anfrage_id` directly and override it with `sch
 
 - **Lexer & Parser:** Add keywords `konst`, `undefiniert`, `schiebe_umgebung`, `annahme`, `unerreichbar`; directive `#umgebung`; pointer syntax `[*]T`; wrapping operators `+%`, `-%`, `*%`.
 - **Semantics:** Enforce default zero-init (unless `undefiniert`), read-only parameter & `konst` checking, non-null pointer rules, forbid pointer arithmetic on `*T`, aggregate `#umgebung` declarations into the program's `Umgebung` struct layout before routine lowering.
-- **IR & Backends:** Inject hidden `umgebung` parameter into non-FFI routine signatures; emit bounds/overflow traps conditional on build mode; lower `schiebe_umgebung` to local copy + scope binding.
+- **IR & Backends:** Carry `umgebung` implicitly from caller to callee (VM frame, native `R15`; no change to routine signatures); emit bounds/overflow traps conditional on build mode; lower `schiebe_umgebung` to local copy + scope binding.

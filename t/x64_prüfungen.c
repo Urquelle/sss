@@ -267,7 +267,7 @@ x64_prüfer_linear_scan_regalloc_prüfen(SPF_schöpfer_t* schöpfer, X64_Prüfer
     SPF_ir_routine_t* r_druck = spf_ir_routine_suchen(modul, bis_text("Druck"));
     TEST_ANNAHME_IST_NICHT_NULL(r_druck, "Routine Druck nicht gefunden");
 
-    // Win64: 7 Callee-Saved GPRs (RBX,RSI,RDI,R12..R15) & XMM6..XMM15 -> 12 Call-überlebende GPRs erzwingen Spills!
+    // Win64: 6 Callee-Saved GPRs (RBX,RSI,RDI,R12..R14; R15 trägt die umgebung) & XMM6..XMM15 -> 12 Call-überlebende GPRs erzwingen Spills!
     SPF_x64_regalloc_t* ra_win = spf_x64_regalloc_erstellen(&sp);
     spf_x64_regalloc_berechnen(&sp, ra_win, r_druck, SPF_X64_ZIEL_WIN64);
     TEST_ANNAHME(ra_win->gpr_zugewiesen > 0, "Win64 Linear-Scan muss GPRs zuweisen");
@@ -276,7 +276,7 @@ x64_prüfer_linear_scan_regalloc_prüfen(SPF_schöpfer_t* schöpfer, X64_Prüfer
     TEST_ANNAHME(ra_win->genutzte_callee_gpr_maske != 0, "Win64 muss Callee-Saved GPR-Maske pflegen");
     TEST_ANNAHME(ra_win->genutzte_callee_xmm_maske != 0, "Win64 muss Callee-Saved XMM6..15 nutzen");
 
-    // SysV: 5 Callee-Saved GPRs (RBX,R12..R15) & keine Callee-Saved XMMs (Call-überlebende Floats spillen!)
+    // SysV: 4 Callee-Saved GPRs (RBX,R12..R14) & keine Callee-Saved XMMs (Call-überlebende Floats spillen!)
     SPF_x64_regalloc_t* ra_sysv = spf_x64_regalloc_erstellen(&sp);
     spf_x64_regalloc_berechnen(&sp, ra_sysv, r_druck, SPF_X64_ZIEL_SYSV);
     TEST_ANNAHME(ra_sysv->gpr_zugewiesen > 0, "SysV Linear-Scan muss GPRs zuweisen");
@@ -290,7 +290,7 @@ x64_prüfer_linear_scan_regalloc_prüfen(SPF_schöpfer_t* schöpfer, X64_Prüfer
         if (o.überlebt_aufruf && o.art == SPF_X64_ORT_GPR)
         {
             w32 ist_cs = (o.reg == SPF_X64_RBX || o.reg == SPF_X64_R12 || o.reg == SPF_X64_R13 ||
-                          o.reg == SPF_X64_R14 || o.reg == SPF_X64_R15);
+                          o.reg == SPF_X64_R14);
             TEST_ANNAHME(ist_cs, "SysV Call-überlebender GPR muss callee-saved sein");
         }
         if (o.überlebt_aufruf && o.art == SPF_X64_ORT_XMM)

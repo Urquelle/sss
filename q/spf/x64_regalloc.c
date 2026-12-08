@@ -646,6 +646,7 @@ spf_x64_regalloc_berechnen(
 
     // 6. Linear-Scan pro Klasse ausführen
     // Scratch-Register (NIE vergeben): GPR = RAX, RCX, RDX, R10, R11; XMM = XMM0, XMM1
+    // R15 ist reserviert: darin läuft die umgebung von Aufruf zu Aufruf mit
     g32 spill_zähler = 0;
 
     if (ziel == SPF_X64_ZIEL_WIN64)
@@ -653,7 +654,7 @@ spf_x64_regalloc_berechnen(
         static const g32 win64_gpr_caller[] = { SPF_X64_R8, SPF_X64_R9 };
         static const g32 win64_gpr_callee[] = {
             SPF_X64_RBX, SPF_X64_RSI, SPF_X64_RDI,
-            SPF_X64_R12, SPF_X64_R13, SPF_X64_R14, SPF_X64_R15
+            SPF_X64_R12, SPF_X64_R13, SPF_X64_R14
         };
         static const g32 win64_xmm_caller[] = {
             SPF_X64_XMM2, SPF_X64_XMM3, SPF_X64_XMM4, SPF_X64_XMM5
@@ -680,7 +681,7 @@ spf_x64_regalloc_berechnen(
             SPF_X64_RDI, SPF_X64_RSI, SPF_X64_R8, SPF_X64_R9
         };
         static const g32 sysv_gpr_callee[] = {
-            SPF_X64_RBX, SPF_X64_R12, SPF_X64_R13, SPF_X64_R14, SPF_X64_R15
+            SPF_X64_RBX, SPF_X64_R12, SPF_X64_R13, SPF_X64_R14
         };
         static const g32 sysv_xmm_caller[] = {
             SPF_X64_XMM2, SPF_X64_XMM3, SPF_X64_XMM4, SPF_X64_XMM5,

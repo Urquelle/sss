@@ -23,5 +23,6 @@ Prüfung_Ergebnis fremd_prüfer_diagnosen_prüfen(SPF_schöpfer_t* schöpfer, Fr
 Prüfung_Ergebnis fremd_prüfer_nische_prüfen(SPF_schöpfer_t* schöpfer, Fremd_Prüfer* prüfer);
 Prüfung_Ergebnis fremd_prüfer_erreichbarkeit_prüfen(SPF_schöpfer_t* schöpfer, Fremd_Prüfer* prüfer);
 Prüfung_Ergebnis fremd_prüfer_bibliotheken_prüfen(SPF_schöpfer_t* schöpfer, Fremd_Prüfer* prüfer);
+Prüfung_Ergebnis fremd_prüfer_umgebung_prüfen(SPF_schöpfer_t* schöpfer, Fremd_Prüfer* prüfer);
 
 #endif

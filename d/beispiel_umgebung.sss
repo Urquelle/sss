@@ -1,0 +1,39 @@
+## Beispielprogramm: Die implizite umgebung läuft von Aufruf zu Aufruf mit
+## Aufruf: e/sss d/beispiel_umgebung.sss
+## Nativ:  e/sss --backend x64 -o e/umgebung.exe d/beispiel_umgebung.sss  (umgebung in Register R15)
+
+#umgebung tiefe | G32 = 1.
+
+Lies || () -> G32
+{
+    ergo umgebung/tiefe.
+}
+
+## Auch bei vorzeitigem 'ergo' gilt danach wieder die vorherige umgebung
+Früh || () -> G32
+{
+    schiebe_umgebung/tiefe = 7
+    {
+        ergo Lies().
+    }
+    ergo 0.
+}
+
+Ausführen || () -> G32
+{
+    annahme(Lies() == 1).
+    schiebe_umgebung/tiefe = 3
+    {
+        annahme(Lies() == 3).
+        schiebe_umgebung/tiefe = 5
+        {
+            annahme(Lies() == 5).
+        }
+        annahme(Lies() == 3).
+    }
+    annahme(Früh() == 7).
+    annahme(Lies() == 1).
+
+    #ausgabe »umgebung wird weitergereicht und wiederhergestellt«
+    ergo 0.
+}

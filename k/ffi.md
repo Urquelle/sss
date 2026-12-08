@@ -136,4 +136,4 @@ Callbacks (C calls SSS, including foreign threads), export as a C library, `scha
 - **Lexer & Parser:** keyword `fremd`, directive `#bibliothek`, `fremd` blocks, `fremd typ`, symbol renaming.
 - **Semantics:** C-compatibility check for signatures and `schablone`s, opaque types, niche layout for `Option` of pointers.
 - **IR & Backends:** external routines in the IR, symbol relocations and library arguments at link time, null checks on returned `*T`, `D32` ↔ `float` conversion at the boundary (the current x64 call lowering moves decimals as 64-bit values).
-- **Runtime note:** the native runtime keeps `umgebung`, stack arena and return slots in global variables (`q/rt/sss_rt.c`) without thread separation. This matters for callbacks.
+- **Runtime note:** native `umgebung` lives in `R15`; stack arena and return slots are thread-local (`q/rt/sss_rt.c`). Callbacks must set up both on entry from C.
