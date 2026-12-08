@@ -6,6 +6,8 @@ Das Format orientiert sich an [Keep a Changelog](https://keepachangelog.com/de/1
 
 ## [Unreleased]
 
+## [0.8.0] - 2026-12-08
+
 ### Hinzugefügt
 - **Fremdschnittstelle zu C, Stufe 1 (`sss-uaw.1`):** `#bibliothek`, `fremd`-Blöcke mit optionalem C-Namen und `fremd typ`; Aufrufe nach Win64-/SysV-ABI im nativen Backend mit Diagnosen für nicht C-fähige Typen und Nullprüfung für zurückgegebene `*T`. Neue Module `std/c.sss` (C-Typen je Ziel, `CTextBytes`). Beispiel `d/beispiel_fremd.sss`, Konzept `k/ffi.md`. VM, REPL und `#!` können fremde Routinen noch nicht aufrufen.
 
@@ -14,11 +16,14 @@ Das Format orientiert sich an [Keep a Changelog](https://keepachangelog.com/de/1
 - **Zusammengesetzte `#!`-Ergebnisse (`sss-7nz`):** Schablonen, Arrays, Varianten mit Nutzdaten und `Option` lieferten still falsche Werte und brachten native Programme zum Absturz; sie werden jetzt auch verschachtelt übernommen. Ergebnistypen mit Zeigern, Sichten, `*dyn` oder Routinen sind ein Fehler. Beispiel `d/beispiel_erstellungszeit_werte.sss`.
 - **Routinen als Werte (`sss-5j4`):** Aufrufe über Routinenwerte lieferten still 0. Sie funktionieren jetzt in VM und nativ (auch `Option[(…) -> …]`); ein genullter Wert führt zur Panik, nicht unterstützte Routinen zur Fehlermeldung. Beispiel `d/beispiel_routinenwerte.sss`.
 
-### Geändert
+### Geändert (nicht abwärtskompatibel)
+- `wahr`, `unwahr`, `nichts` und `undefiniert` sind keine gültigen Namen mehr (nur mit `@`).
 - **`umgebung` nativ je Aufruf (`sss-56y`):** Sie läuft im reservierten Register `R15` mit statt in einer globalen Variable; Stapelspeicher und Rückgabeplätze der Laufzeit sind je Faden getrennt.
 - **`Option[*T]` ist genau ein Zeiger** (8 statt 16 Byte), ebenso jede Variante ohne Tag-Typ aus einem leeren Eintrag und einem Eintrag mit Zeiger.
 - `fremd` ist jetzt ein Schlüsselwort.
 - GitHub-Actions auf Node-24-Versionen angehoben (`checkout@v7`, `upload-artifact@v7`, `download-artifact@v8`).
+
+235/235 Prüfungen unter Windows und Linux, jeweils auch mit ASan/UBSan.
 
 ## [0.7.0] - 2026-12-07
 
@@ -181,7 +186,8 @@ Das Format orientiert sich an [Keep a Changelog](https://keepachangelog.com/de/1
   - Typisierte SSA-IR mit Verifier, Erstellungszeit-Ausführung (`#!`) mit Fuel-Limit, Register-Bytecode-VM und interaktives REPL (`--repl`).
   - 193 automatisierte Prüfungen in `t/qs.c` (grün unter Standard-Build und ASan/UBSan).
 
-[Unreleased]: https://github.com/Urquelle/sss/compare/v0.7.0...HEAD
+[Unreleased]: https://github.com/Urquelle/sss/compare/v0.8.0...HEAD
+[0.8.0]: https://github.com/Urquelle/sss/compare/v0.7.0...v0.8.0
 [0.7.0]: https://github.com/Urquelle/sss/compare/v0.6.2...v0.7.0
 [0.6.2]: https://github.com/Urquelle/sss/compare/v0.6.1...v0.6.2
 [0.6.1]: https://github.com/Urquelle/sss/compare/v0.6.0...v0.6.1
