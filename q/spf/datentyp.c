@@ -300,6 +300,7 @@ sem_datentyp_schablone_eigenschaft(BIS_speicher_t* speicher, SEM_datentyp_t* dat
     erg->versatz = versatz;
     erg->name = name;
     erg->ist_eingebettet = false;
+    erg->standard = NULL;
 
     return erg;
 }

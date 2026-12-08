@@ -120,6 +120,10 @@ comptime_knoten_sammeln(BIS_speicher_t* speicher, SYN_knoten_t* knoten, SPF_comp
             {
                 comptime_knoten_sammeln(speicher, d->routine.ausdruck, liste);
             }
+            if (knoten->art == AST_KNOTEN_DEKLARATION_SCHABLONE)
+            {
+                comptime_feld_sammeln(speicher, d->schablone.eigenschaften, liste);
+            }
         } break;
 
         case AST_KNOTEN_KATEGORIE_AUSDRUCK:

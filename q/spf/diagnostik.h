@@ -48,7 +48,8 @@
     X(SPF_FEHLER_KENNUNG_COMPTIME_ERGEBNIS_FEHLER,               48, "#!-Ergebnis nicht übernehmbar") \
     X(SPF_FEHLER_KENNUNG_RESERVIERTER_NAME,                      49, "Reservierter Name") \
     X(SPF_FEHLER_KENNUNG_BEDINGT_FEHLER,                         50, "Bedingte Übersetzung fehlerhaft") \
-    X(SPF_FEHLER_KENNUNG_ANNAHME_WIRKUNG,                        51, "Aufruf mit Wirkung in annahme")
+    X(SPF_FEHLER_KENNUNG_ANNAHME_WIRKUNG,                        51, "Aufruf mit Wirkung in annahme")      \
+    X(SPF_FEHLER_KENNUNG_FELDSTANDARD,                           52, "Feldstandard fehlerhaft")
 enum
 {
 #define X(N, W, ...) N = W,
@@ -125,6 +126,7 @@ void spf_diagnostik_melden_fehler_fremd(BIS_speicher_t* speicher, SPF_diagnostik
 void spf_diagnostik_melden_fehler_routinenwert(BIS_speicher_t* speicher, SPF_diagnostik_t* diagnostik, SPF_spanne_t spanne, BIS_text_t nachricht);
 void spf_diagnostik_melden_fehler_comptime_ergebnis(BIS_speicher_t* speicher, SPF_diagnostik_t* diagnostik, SPF_spanne_t spanne, BIS_text_t nachricht);
 void spf_diagnostik_melden_fehler_variadisch(BIS_speicher_t* speicher, SPF_diagnostik_t* diagnostik, SPF_spanne_t spanne, BIS_text_t nachricht);
+void spf_diagnostik_melden_fehler_feldstandard(BIS_speicher_t* speicher, SPF_diagnostik_t* diagnostik, SPF_spanne_t spanne);
 void spf_diagnostik_melden_fehler_mit(BIS_speicher_t* speicher, SPF_diagnostik_t* diagnostik, SPF_spanne_t spanne, BIS_text_t nachricht);
 void spf_diagnostik_melden_fehler_speicher_sicherheit(BIS_speicher_t* speicher, SPF_diagnostik_t* diagnostik, SPF_spanne_t spanne, BIS_text_t nachricht);
 

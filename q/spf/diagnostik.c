@@ -484,6 +484,15 @@ spf_diagnostik_melden_fehler_speicher_sicherheit(BIS_speicher_t* speicher, SPF_d
 }
 
 void
+spf_diagnostik_melden_fehler_feldstandard(BIS_speicher_t* speicher, SPF_diagnostik_t* diagnostik, SPF_spanne_t spanne)
+{
+    SPF_fehler_t* fehler = spf_fehler(speicher,
+        bis_text("Ein Feldstandard muss zur Erstellungszeit feststehen: Literal, daraus zusammengesetzter Wert oder '#!'."),
+        SPF_FEHLER_KENNUNG_FELDSTANDARD);
+    spf_diagnostik_melden_fehler(speicher, diagnostik, spanne, fehler);
+}
+
+void
 spf_diagnostik_melden_fehler_mit(BIS_speicher_t* speicher, SPF_diagnostik_t* diagnostik, SPF_spanne_t spanne, BIS_text_t nachricht)
 {
     SPF_fehler_t* fehler = spf_fehler(speicher, nachricht, SPF_FEHLER_KENNUNG_MIT_FEHLER);

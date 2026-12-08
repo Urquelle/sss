@@ -10,6 +10,8 @@ static g32 senker_ausdruck_senken(SPF_senker_t* s, SYN_knoten_t* knoten);
 static g32 senker_lwert_adresse(SPF_senker_t* s, SYN_knoten_t* knoten);
 static void senker_anweisung_senken(SPF_senker_t* s, SYN_knoten_t* knoten);
 static void senker_kompositum_in_ziel_senken(SPF_senker_t* s, SYN_knoten_t* knoten, g32 ziel_adr, SEM_datentyp_t* ziel_dt);
+static void senker_standardwerte(SPF_senker_t* s, g32 adr, SEM_datentyp_t* dt);
+static g32 senker_standardwert(SPF_senker_t* s, SEM_datentyp_t* dt, SPF_ir_typ_e ir_typ);
 
 static w32
 senker_ist_aggregat(SEM_datentyp_t* dt)
@@ -390,7 +392,7 @@ senker_emit_rückgabe(SPF_senker_t* s, g32 wert_id)
             SEM_datentyp_t* kdt = (s->aktuelle_routine_dt != NULL && k < (n64)bis_feld_anzahl(s->aktuelle_routine_dt->routine.rückgaben))
                 ? *(SEM_datentyp_t**)bis_feld_zgr_element(s->aktuelle_routine_dt->routine.rückgaben, (g32)k)
                 : NULL;
-            vals[k] = senker_nullwert(s, kdt, kt);
+            vals[k] = senker_standardwert(s, kdt, kt);
         }
         senker_emit_mehrfach_rückgabe(s, vals, (g32)mehr_anz);
         return;
@@ -1604,6 +1606,162 @@ senker_lwert_adresse(SPF_senker_t* s, SYN_knoten_t* knoten)
     }
 }
 
+static g32
+senker_adresse_versetzen(SPF_senker_t* s, g32 adr, g64 versatz)
+{
+    SPF_ir_anweisung_t a = {
+        .op = SPF_IR_OP_ADRESSE_VERSATZ,
+        .typ = SPF_IR_TYP_ZEIGER,
+        .op1 = adr,
+        .op2 = SPF_IR_WERT_UNGÜLTIG,
+        .ganz_wert = versatz,
+    };
+    return senker_emit(s, a, true);
+}
+
+static void
+senker_ausdruck_in_ziel_senken(SPF_senker_t* s, SYN_knoten_t* ausdruck, g32 adr, SEM_datentyp_t* dt)
+{
+    if (ausdruck->art == AST_KNOTEN_AUSDRUCK_KOMPOSITUM && senker_ist_aggregat(dt))
+    {
+        senker_kompositum_in_ziel_senken(s, ausdruck, adr, dt);
+    }
+    else if (senker_ist_aggregat(dt))
+    {
+        g32 quell_adr = senker_ausdruck_mit_zieltyp_senken(s, ausdruck, dt);
+        senker_emit_kopieren(s, adr, quell_adr, senker_datentyp_größe(dt));
+    }
+    else
+    {
+        g32 wert = senker_ausdruck_senken(s, ausdruck);
+        SPF_ir_typ_e ir_typ = spf_ir_typ_von_datentyp(dt);
+        if (ir_typ == SPF_IR_TYP_EINHEIT)
+        {
+            ir_typ = senker_wert_typ(s, wert);
+        }
+        senker_emit_speichern(s, adr, wert, ir_typ);
+    }
+}
+
+static w32
+senker_hat_standardwerte(SEM_datentyp_t* dt)
+{
+    if (dt == NULL)
+    {
+        return false;
+    }
+    if (dt->art == SPF_DATENTYP_ART_FELD)
+    {
+        return dt->feld.anzahl > 0 && senker_hat_standardwerte(dt->feld.basis);
+    }
+    if (dt->art != SPF_DATENTYP_ART_SCHABLONE)
+    {
+        return false;
+    }
+    for (g32 i = 0; i < bis_feld_anzahl(dt->schablone.eigenschaften); ++i)
+    {
+        SEM_datentyp_schablone_eigenschaft_t* e = bis_feld_zgr_element(dt->schablone.eigenschaften, i);
+        if (e->standard != NULL || senker_hat_standardwerte(e->datentyp))
+        {
+            return true;
+        }
+    }
+    return false;
+}
+
+static void
+senker_feld_standardwert(SPF_senker_t* s, g32 adr, SEM_datentyp_schablone_eigenschaft_t* e)
+{
+    if (e->standard != NULL)
+    {
+        senker_ausdruck_in_ziel_senken(s, e->standard, senker_adresse_versetzen(s, adr, e->versatz), e->datentyp);
+    }
+    else if (senker_hat_standardwerte(e->datentyp))
+    {
+        senker_standardwerte(s, senker_adresse_versetzen(s, adr, e->versatz), e->datentyp);
+    }
+}
+
+// Füllt die Elemente `ab`..Ende eines Arrays: eines aufbauen, dann in Verdopplungsschritten kopieren
+static void
+senker_array_standardwerte(SPF_senker_t* s, g32 adr, SEM_datentyp_t* dt, g64 ab)
+{
+    g64 anzahl = dt->feld.anzahl - ab;
+    if (anzahl <= 0 || !senker_hat_standardwerte(dt->feld.basis))
+    {
+        return;
+    }
+    g64 größe = senker_datentyp_größe(dt->feld.basis);
+    g32 anfang = senker_adresse_versetzen(s, adr, ab * größe);
+    senker_standardwerte(s, anfang, dt->feld.basis);
+    for (g64 fertig = 1; fertig < anzahl; fertig *= 2)
+    {
+        g64 teil = fertig < anzahl - fertig ? fertig : anzahl - fertig;
+        senker_emit_kopieren(s, senker_adresse_versetzen(s, anfang, fertig * größe), anfang, teil * größe);
+    }
+}
+
+// Schreibt die Feldstandards in genullten Speicher vom Typ `dt`
+static void
+senker_standardwerte(SPF_senker_t* s, g32 adr, SEM_datentyp_t* dt)
+{
+    if (!senker_hat_standardwerte(dt))
+    {
+        return;
+    }
+    if (dt->art == SPF_DATENTYP_ART_FELD)
+    {
+        senker_array_standardwerte(s, adr, dt, 0);
+        return;
+    }
+    for (g32 i = 0; i < bis_feld_anzahl(dt->schablone.eigenschaften); ++i)
+    {
+        senker_feld_standardwert(s, adr, bis_feld_zgr_element(dt->schablone.eigenschaften, i));
+    }
+}
+
+// Wert eines Platzes ohne Anfangswert: Null bzw. die Feldstandards
+static g32
+senker_standardwert(SPF_senker_t* s, SEM_datentyp_t* dt, SPF_ir_typ_e ir_typ)
+{
+    g32 wert = senker_nullwert(s, dt, ir_typ);
+    senker_standardwerte(s, wert, dt);
+    return wert;
+}
+
+// Standards für alles, was ein Kompositum nicht selbst angibt
+static void
+senker_kompositum_standardwerte(SPF_senker_t* s, SYN_knoten_t* knoten, g32 ziel_adr, SEM_datentyp_t* ziel_dt)
+{
+    if (!senker_hat_standardwerte(ziel_dt))
+    {
+        return;
+    }
+
+    BIS_feld_t angaben = knoten->ausdruck->kompositum.eigenschaften;
+    g32 anz = bis_feld_anzahl(angaben);
+    if (ziel_dt->art == SPF_DATENTYP_ART_FELD)
+    {
+        senker_array_standardwerte(s, ziel_adr, ziel_dt, anz);
+        return;
+    }
+
+    for (g32 f = 0; f < bis_feld_anzahl(ziel_dt->schablone.eigenschaften); ++f)
+    {
+        SEM_datentyp_schablone_eigenschaft_t* feld = bis_feld_zgr_element(ziel_dt->schablone.eigenschaften, f);
+        w32 angegeben = false;
+        for (g32 i = 0; i < anz && !angegeben; ++i)
+        {
+            SYN_ausdruck_kompositum_eigenschaft_t* e = bis_feld_zgr_element(angaben, i);
+            angegeben = e != NULL && (e->ist_benamt ? bis_text_ist_gleich(e->name, feld->name) : i == f);
+        }
+        if (!angegeben)
+        {
+            senker_feld_standardwert(s, ziel_adr, feld);
+        }
+    }
+}
+
 static void
 senker_kompositum_in_ziel_senken(SPF_senker_t* s, SYN_knoten_t* knoten, g32 ziel_adr, SEM_datentyp_t* ziel_dt)
 {
@@ -1619,6 +1777,7 @@ senker_kompositum_in_ziel_senken(SPF_senker_t* s, SYN_knoten_t* knoten, g32 ziel
 
     BIS_feld_t eigenschaften = knoten->ausdruck->kompositum.eigenschaften;
     g32 anz = bis_feld_anzahl(eigenschaften);
+    senker_kompositum_standardwerte(s, knoten, ziel_adr, ziel_dt);
 
     for (g32 i = 0; i < anz; ++i)
     {
@@ -2440,7 +2599,7 @@ senker_ausdruck_senken(SPF_senker_t* s, SYN_knoten_t* knoten)
                 for (g32 r = 0; r < umg_k - 1; ++r)
                 {
                     SEM_datentyp_t* rdt = *(SEM_datentyp_t**)bis_feld_zgr_element(s->aktuelle_routine_dt->routine.rückgaben, r);
-                    ret_vals[r] = senker_nullwert(s, rdt, spf_ir_typ_von_datentyp(rdt));
+                    ret_vals[r] = senker_standardwert(s, rdt, spf_ir_typ_von_datentyp(rdt));
                 }
                 ret_vals[umg_k - 1] = err_val;
                 senker_emit_mehrfach_rückgabe(s, ret_vals, umg_k);
@@ -2830,7 +2989,11 @@ senker_lokale_variable_senken(SPF_senker_t* s, SYN_knoten_t* dekl_knoten)
         };
         bis_sf_hinzufügen(s->speicher, &s->lokale_symbole, eintrag);
 
-        if (init != NULL && syn_ausdruck_gültig(init) && init->art != AST_KNOTEN_AUSDRUCK_UNDEFINIERT)
+        if (init == NULL || !syn_ausdruck_gültig(init))
+        {
+            senker_standardwerte(s, slot, dt);
+        }
+        else if (init->art != AST_KNOTEN_AUSDRUCK_UNDEFINIERT)
         {
             if (init->art == AST_KNOTEN_AUSDRUCK_KOMPOSITUM && senker_ist_aggregat(dt))
             {
@@ -2958,7 +3121,10 @@ senker_anweisung_senken(SPF_senker_t* s, SYN_knoten_t* knoten)
             {
                 if (rechts->art == AST_KNOTEN_AUSDRUCK_KOMPOSITUM)
                 {
-                    senker_kompositum_in_ziel_senken(s, rechts, ziel_adr, ziel_dt);
+                    // Das Literal ersetzt den ganzen Wert; erst fertig aufbauen, es darf das Ziel lesen
+                    g32 neu = senker_emit_alloka(s, senker_datentyp_größe(ziel_dt));
+                    senker_kompositum_in_ziel_senken(s, rechts, neu, ziel_dt);
+                    senker_emit_kopieren(s, ziel_adr, neu, senker_datentyp_größe(ziel_dt));
                 }
                 else
                 {
@@ -3275,7 +3441,7 @@ senker_anweisung_senken(SPF_senker_t* s, SYN_knoten_t* knoten)
                     else
                     {
                         SEM_datentyp_t* sdt = *(SEM_datentyp_t**)bis_feld_zgr_element(r_dt->routine.rückgaben, r);
-                        vals[r] = senker_nullwert(s, sdt, spf_ir_typ_von_datentyp(sdt));
+                        vals[r] = senker_standardwert(s, sdt, spf_ir_typ_von_datentyp(sdt));
                     }
                 }
                 senker_emit_mehrfach_rückgabe(s, vals, erw_anz);
@@ -3433,7 +3599,7 @@ senker_anweisung_senken(SPF_senker_t* s, SYN_knoten_t* knoten)
                     for (g32 r = 0; r < umg_k - 1; ++r)
                     {
                         SEM_datentyp_t* rdt = *(SEM_datentyp_t**)bis_feld_zgr_element(s->aktuelle_routine_dt->routine.rückgaben, r);
-                        ret_vals[r] = senker_nullwert(s, rdt, spf_ir_typ_von_datentyp(rdt));
+                        ret_vals[r] = senker_standardwert(s, rdt, spf_ir_typ_von_datentyp(rdt));
                     }
                     ret_vals[umg_k - 1] = err_val;
                     senker_emit_mehrfach_rückgabe(s, ret_vals, umg_k);
@@ -4076,6 +4242,7 @@ senker_einzel_routine_rumpf_senken(SPF_senker_t* s, SPF_ir_routine_t* r, SEM_dat
             if (re->name.größe > 0)
             {
                 rslot = senker_emit_alloka(s, senker_datentyp_größe(rdt_e));
+                senker_standardwerte(s, rslot, rdt_e);
                 SPF_senker_symbol_eintrag_t rlok = {
                     .symbol = re->symbol,
                     .name = re->name,
@@ -4344,6 +4511,7 @@ senker_asb_rümpfe_senken(SPF_senker_t* s, SYN_asb_t* asb, SPF_ir_routine_t* ini
                     if (re->name.größe > 0)
                     {
                         rslot = senker_emit_alloka(s, senker_datentyp_größe(rdt));
+                        senker_standardwerte(s, rslot, rdt);
                         SPF_senker_symbol_eintrag_t rlok = {
                             .symbol = re->symbol,
                             .name = re->name,
@@ -4394,10 +4562,7 @@ senker_asb_rümpfe_senken(SPF_senker_t* s, SYN_asb_t* asb, SPF_ir_routine_t* ini
         else if (dekl->art == AST_KNOTEN_DEKLARATION_VARIABLE && init_routine != NULL && init_block_id != NULL)
         {
             SYN_knoten_t* init = dekl->deklaration->initialisierung;
-            if (init == NULL || !syn_ausdruck_gültig(init))
-            {
-                continue;
-            }
+            w32 ohne_wert = init == NULL || !syn_ausdruck_gültig(init);
 
             s->aktuelle_routine = init_routine;
             s->aktueller_block = *init_block_id;
@@ -4428,7 +4593,11 @@ senker_asb_rümpfe_senken(SPF_senker_t* s, SYN_asb_t* asb, SPF_ir_routine_t* ini
                 };
                 g32 g_adr = senker_emit(s, g_adr_anw, true);
 
-                if (init->art == AST_KNOTEN_AUSDRUCK_KOMPOSITUM && senker_ist_aggregat(ge->datentyp))
+                if (ohne_wert)
+                {
+                    senker_standardwerte(s, g_adr, ge->datentyp);
+                }
+                else if (init->art == AST_KNOTEN_AUSDRUCK_KOMPOSITUM && senker_ist_aggregat(ge->datentyp))
                 {
                     senker_kompositum_in_ziel_senken(s, init, g_adr, ge->datentyp);
                 }

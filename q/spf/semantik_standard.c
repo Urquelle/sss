@@ -1,0 +1,87 @@
+// Feldstandards (wie in Jai): gelten bei jeder Standardinitialisierung einer Schablone und
+// müssen deshalb zur Erstellungszeit feststehen. Angewendet werden sie in der Absenkung.
+
+static w32
+sem_ist_erstellungszeit_wert(SEM_t* semantik, SYN_knoten_t* knoten)
+{
+    if (knoten == NULL || knoten->ausdruck == NULL)
+    {
+        return false;
+    }
+
+    SYN_ausdruck_t* a = knoten->ausdruck;
+    switch (knoten->art)
+    {
+        case AST_KNOTEN_AUSDRUCK_GANZZAHL:
+        case AST_KNOTEN_AUSDRUCK_DEZIMALZAHL:
+        case AST_KNOTEN_AUSDRUCK_TEXT:
+        case AST_KNOTEN_AUSDRUCK_AUSFÜHREN:
+        case AST_KNOTEN_AUSDRUCK_VARIANTE_KURZ:
+        case AST_KNOTEN_AUSDRUCK_UNGÜLTIG: // bereits gemeldet
+            return true;
+
+        case AST_KNOTEN_AUSDRUCK_BEZEICHNER:
+        {
+            SEM_symbol_t* s = knoten->symbol;
+            return s == NULL || s->hat_konst_wert || s->art == SYM_ROUTINE ||
+                s == semantik->typen.symbol_wahr || s == semantik->typen.symbol_unwahr ||
+                s == semantik->typen.symbol_nichts;
+        }
+
+        case AST_KNOTEN_AUSDRUCK_KLAMMER:
+            return sem_ist_erstellungszeit_wert(semantik, a->klammer.ausdruck);
+
+        case AST_KNOTEN_AUSDRUCK_UNÄR:
+            return a->unär.op != AST_AUSDRUCK_UNÄR_ADRESSE && a->unär.op != AST_AUSDRUCK_UNÄR_DEREF &&
+                sem_ist_erstellungszeit_wert(semantik, a->unär.ausdruck);
+
+        case AST_KNOTEN_AUSDRUCK_BINÄR:
+            return sem_ist_erstellungszeit_wert(semantik, a->binär.links) &&
+                sem_ist_erstellungszeit_wert(semantik, a->binär.rechts);
+
+        case AST_KNOTEN_AUSDRUCK_VARIANTE_KONSTRUKT:
+            return a->variante_konstrukt.kompositum == NULL ||
+                sem_ist_erstellungszeit_wert(semantik, a->variante_konstrukt.kompositum);
+
+        case AST_KNOTEN_AUSDRUCK_KOMPOSITUM:
+        {
+            for (g32 i = 0; i < bis_feld_anzahl(a->kompositum.eigenschaften); ++i)
+            {
+                SYN_ausdruck_kompositum_eigenschaft_t* e = bis_feld_zgr_element(a->kompositum.eigenschaften, i);
+                if (e != NULL && !sem_ist_erstellungszeit_wert(semantik, e->ausdruck))
+                {
+                    return false;
+                }
+            }
+            return true;
+        }
+
+        default:
+            return false;
+    }
+}
+
+// Hängt den Standard der Felddeklaration an das zuletzt hinzugefügte Feld
+static void
+sem_feldstandard_übernehmen(
+    BIS_speicher_t* speicher, SEM_t* semantik, SEM_datentyp_t* datentyp, SYN_knoten_t* eigenschaft, w32 melden)
+{
+    SYN_knoten_t* standard = eigenschaft->deklaration->initialisierung;
+    if (standard == NULL || !syn_ausdruck_gültig(standard) || standard->art == AST_KNOTEN_AUSDRUCK_UNDEFINIERT)
+    {
+        return;
+    }
+
+    if (!sem_ist_erstellungszeit_wert(semantik, standard))
+    {
+        if (melden)
+        {
+            spf_diagnostik_melden_fehler_feldstandard(speicher, semantik->diagnostik, standard->spanne);
+        }
+        return;
+    }
+
+    g32 letztes = bis_feld_anzahl(datentyp->schablone.eigenschaften) - 1;
+    SEM_datentyp_schablone_eigenschaft_t* e = bis_feld_zgr_element(datentyp->schablone.eigenschaften, letztes);
+    e->standard = standard;
+}

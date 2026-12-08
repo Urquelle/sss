@@ -179,6 +179,7 @@ struct SEM_datentyp_schablone_eigenschaft_t
     g64 versatz;
     BIS_text_t name;
     w32 ist_eingebettet;
+    struct SYN_knoten_t* standard; // Feldstandard (Erstellungszeit-Wert) oder NULL
 };
 
 struct SEM_datentyp_variante_eintrag_t

@@ -1,0 +1,35 @@
+## Beispielprogramm: Feldstandards in einer schablone (wie in Jai)
+## Ausführen: e/sss d/beispiel_feldstandards.sss
+## Nativ:     e/sss --backend x64 -o e/feldstandards.exe d/beispiel_feldstandards.sss
+
+Port || () -> G32 { ergo 8000 + 80. }
+
+Server || schablone
+{
+    port        | G32 = #! Port().   ## zur Erstellungszeit berechnet
+    verbindungen | G32 = 100.
+    aktiv       | Bool.              ## ohne Standard: Null
+}
+
+Ausführen || () -> G32
+{
+    ## Ohne Anfangswert und mit {} gelten die Standards
+    a | Server.
+    b | Server = {}.
+    annahme(a/port == 8080 ∧ b/verbindungen == 100 ∧ ¬a/aktiv).
+
+    ## Ausgelassene Felder bekommen ihren Standard
+    c | Server = { /verbindungen = 5 }.
+    annahme(c/port == 8080 ∧ c/verbindungen == 5).
+
+    ## Die Zuweisung eines Literals ersetzt den ganzen Wert
+    c = { /port = 1 }.
+    annahme(c/port == 1 ∧ c/verbindungen == 100).
+
+    ## Auch jedes Array-Element
+    viele | [3]Server.
+    annahme(viele[2]/port == 8080).
+
+    #ausgabe »Feldstandards: ok«
+    ergo 0.
+}

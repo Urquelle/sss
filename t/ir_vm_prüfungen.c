@@ -191,6 +191,7 @@ ir_vm_prüfer_alle_prüfungen_ausführen(SPF_schöpfer_t* schöpfer, IR_VM_Prüf
     ir_vm_prüfer_ausführen(schöpfer, prüfer, bis_text("E2E Generics, Monomorphisierung, Const-Generics & typ-Aliase"), ir_vm_prüfer_generiks_monomorph_und_typ_alias_prüfen, ausgabe);
     ir_vm_prüfer_ausführen(schöpfer, prüfer, bis_text("E2E Speichersicherheit, Umbruch-Arithmetik & Modi"), ir_vm_prüfer_speicher_sicherheit_und_modi_prüfen, ausgabe);
     ir_vm_prüfer_ausführen(schöpfer, prüfer, bis_text("E2E Umgebung, #umgebung & mit umgebung LIFO"), ir_vm_prüfer_umgebung_und_mit_umgebung_prüfen, ausgabe);
+    ir_vm_prüfer_ausführen(schöpfer, prüfer, bis_text("E2E Feldstandards wie in Jai"), ir_vm_prüfer_feldstandards_prüfen, ausgabe);
     ir_vm_prüfer_ausführen(schöpfer, prüfer, bis_text("E2E Speicherwirt (Arena/Prüf) & Gepufferte E/A"), ir_vm_prüfer_speicherwirt_und_ea_prüfen, ausgabe);
     ir_vm_prüfer_ausführen(schöpfer, prüfer, bis_text("E2E mit: Felder, Methoden, Konstanten, Parameter & Module"), ir_vm_prüfer_mit_felder_methoden_parameter_und_module_prüfen, ausgabe);
     ir_vm_prüfer_ausführen(schöpfer, prüfer, bis_text("E2E mit: Konflikte, Auswahl, Dateiebene & konst"), ir_vm_prüfer_mit_fehlerfälle_prüfen, ausgabe);
@@ -1088,6 +1089,47 @@ ir_vm_prüfer_speicher_sicherheit_und_modi_prüfen(SPF_schöpfer_t* schöpfer, I
         0, SPF_SICHERHEIT_DEBUG);
     TEST_ANNAHME_GL_G32(1, e_unr.kompilierung_ok, "unerreichbar-Test muss kompilieren");
     TEST_ANNAHME_GL_G32(0, e_unr.vm_ergebnis.erfolgreich, "unerreichbar muss im Debug-Modus Panik ausloesen");
+
+    return prüfung_ergebnis_erfolg();
+}
+
+Prüfung_Ergebnis
+ir_vm_prüfer_feldstandards_prüfen(SPF_schöpfer_t* schöpfer, IR_VM_Prüfer* prüfer)
+{
+    (void)prüfer;
+#define QS_L "L || schablone { x | G32 = 4. y | G32. }\n"
+    const struct { const char* quelle; g32 soll; const char* fall; } fälle[] = {
+        { QS_L "Ausführen || () -> G32 { a | L. ergo a/x * 10 + a/y. }\n", 40, "ohne Anfangswert" },
+        { QS_L "Ausführen || () -> G32 { a | L = { /y = 1 }. ergo a/x * 10 + a/y. }\n", 41, "ausgelassenes Feld" },
+        { QS_L "Ausführen || () -> G32 { a | L = { 7 }. ergo a/x * 10 + a/y. }\n", 70, "positionale Angabe" },
+        { QS_L "Ausführen || () -> G32 { a | L = { /x = 9; /y = 6 }. a = { /y = 1 }. ergo a/x * 10 + a/y. }\n",
+          41, "Zuweisung eines Literals ersetzt den ganzen Wert" },
+        { "P || schablone { x | G32. y | G32. }\n"
+          "Ausführen || () -> G32 { a | P = { /x = 1; /y = 2 }. a = { /x = a/y; /y = a/x }. ergo a/x * 10 + a/y. }\n",
+          21, "Literal darf das Ziel lesen" },
+        { QS_L "Ausführen || () -> G32 { a | L = undefiniert. a/x = 2. ergo a/x. }\n", 2, "undefiniert" },
+        { QS_L "A || schablone { innen | L = { /x = 9 }. }\n"
+          "Ausführen || () -> G32 { a | A. b | A = { /innen = {} }. ergo a/innen/x * 10 + b/innen/x. }\n",
+          94, "verschachtelt" },
+        { QS_L "Ausführen || () -> G32 { a | [7]L. s | G32 = 0. für i | 0..6 { s += a[i]/x. } ergo s. }\n", 28, "Array" },
+        { QS_L "g | L.\nAusführen || () -> G32 { ergo g/x. }\n", 4, "global" },
+        { QS_L "M || () -> (a | L; n | G32) { ergo n = 1. }\n"
+          "Ausführen || () -> G32 { a; n |= M(). ergo a/x * 10 + n. }\n", 41, "benannte Rückgabe" },
+        { "Q || () -> G32 { ergo 8. }\nK[T] || schablone { wert | T. marke | G32 = #! Q(). }\n"
+          "Ausführen || () -> G32 { a | K[G32]. ergo a/marke. }\n", 8, "generisch mit #!" },
+    };
+    for (g32 i = 0; i < (g32)(sizeof(fälle) / sizeof(fälle[0])); ++i)
+    {
+        QS_e2e_ergebnis_t e = qs_e2e_ausführen(schöpfer, "feldstandard.sss", fälle[i].quelle, 0);
+        TEST_ANNAHME_GL_G32(1, e.kompilierung_ok, fälle[i].fall);
+        TEST_ANNAHME_GL_G32(fälle[i].soll, (g32)e.vm_ergebnis.rückgabe_ganz, fälle[i].fall);
+    }
+#undef QS_L
+
+    QS_e2e_ergebnis_t f = qs_e2e_ausführen(schöpfer, "feldstandard_laufzeit.sss",
+        "Q || () -> G32 { ergo 8. }\nL || schablone { x | G32 = Q(). }\n"
+        "Ausführen || () -> G32 { a | L. ergo a/x. }\n", 0);
+    TEST_ANNAHME_GL_G32(0, f.kompilierung_ok, "Ein Laufzeitwert als Feldstandard muss abgelehnt werden");
 
     return prüfung_ergebnis_erfolg();
 }

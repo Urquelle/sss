@@ -127,7 +127,9 @@ Rechne || (x | G32; y | G32) -> G32
 
 ### 2. Schablonen & Varianten (`schablone`, `variante`)
 
-`schablone` definiert benannte Produkt-Typen (Structs), `variante` vereint Enums und Tagged Unions mit optionalem Tag-Typ (`variante(N8)`) und expliziten Diskriminanten:
+`schablone` definiert benannte Produkt-Typen (Structs), `variante` vereint Enums und Tagged Unions mit optionalem Tag-Typ (`variante(N8)`) und expliziten Diskriminanten.
+
+Felder können wie in Jai einen Standard haben (`x | G32 = 4.`). Er gilt überall, wo ein Wert nicht angegeben wird: `a | L.`, `{}`, ausgelassene Felder im Literal und Array-Elemente; `undefiniert` initialisiert nicht. Der Standard muss zur Erstellungszeit feststehen (Literal oder `#!`). Die Zuweisung eines Literals ersetzt den ganzen Wert.
 
 ```sss
 Vektor || schablone

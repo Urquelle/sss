@@ -29,6 +29,7 @@ static void sem_annahme_wirkung_prüfen(BIS_speicher_t* speicher, SEM_t* semanti
 
 #include "spf/semantik_generik.c"
 #include "spf/semantik_annahme.c"
+#include "spf/semantik_standard.c"
 
 static SEM_datentyp_t*
 sem_system_typ_suchen(SEM_zone_t* system, char* name)
@@ -1846,6 +1847,8 @@ sem_schablone_analysieren(
                 }
 
                 versatz += feld_dt->größe;
+
+                sem_feldstandard_übernehmen(speicher, semantik, datentyp, eigenschaft, name_idx == 0);
 
                 if (eigenschaft->deklaration->ist_eingebettet)
                 {

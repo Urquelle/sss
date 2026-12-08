@@ -22,6 +22,8 @@ Rather than restricting arena, graph, or ECS patterns with affine lifetime check
 ### 2.1 Initialization (Jai-Style)
 
 - **Default zero-initialization:** Every declared variable without an explicit initializer is automatically zero-initialized (`x | G32.` → `0`, structs → all fields zeroed, `Option[T]` → `/Nichts`).
+- **Field defaults (Jai-style):** a `schablone` field may declare a default (`x | G32 = 4.`). It replaces the zero wherever the value is not given: declarations without initializer, omitted fields in a literal, array elements, nested and embedded structs, named return values. The default must be known at compile time (literal, composition of literals, or `#!`). `undefiniert` does not initialize. A payload inside a zero-initialized `variante` stays zero.
+- **Literal assignment** `a = { … }.` replaces the whole value; omitted fields get their default or zero.
 - **Explicit opt-out:** Performance-critical buffers may opt out via `undefiniert`:
   ```sss
   puffer | [4096]N8 = undefiniert.
