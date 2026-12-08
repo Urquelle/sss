@@ -88,6 +88,17 @@ node s/wasm_prüfen.mjs                  # alle Beispiele nativ und als WebAssem
 - Diagnosen erscheinen ohne Terminal-Verknüpfungen.
 - `s\c.bat` löscht `e/` und damit auch `e/wasm/`; danach neu bauen.
 
+### Playground
+
+Eine statische Seite (Oberfläche englisch), die den Ersteller im Browser ausführt: Quelltext in [`q/web/playground/`](q/web/playground/).
+
+```bash
+node s/playground.mjs --server          # nach s/wasm: baut e/playground/ und bietet http://127.0.0.1:8000/ an
+node s/playground_prüfen.mjs            # prüft den WASI-Wirt der Seite mit allen Beispielen
+```
+
+Der Ersteller läuft in einem Web Worker und lässt sich abbrechen; die Ausgabe ist auf 200 000 Bytes begrenzt. Über `file://` funktioniert die Seite nicht, sie braucht einen Webserver.
+
 ---
 
 ## CLI & Interaktives REPL

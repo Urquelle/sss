@@ -1,0 +1,27 @@
+## Vorbelegtes Programm des Playgrounds (q/web/playground).
+##   e/sss d/beispiel_playground.sss
+
+#lade "std/ea.sss"
+
+Form || variante
+{
+    Kreis | D64.
+    Quadrat | D64.
+}
+
+Fläche || (f | Form) -> D64
+{
+    ergo weiche f
+    {
+        /Kreis(r) => 3,14159 * r * r.
+        /Quadrat(a) => a * a.
+    }.
+}
+
+Ausführen || () -> G32
+{
+    AusgabeZeile(»Hallo, Welt!«).
+    AusgabeZeile(»Kreis:   {:.2}«; Fläche(Form/Kreis(2,0))).
+    AusgabeZeile(»Quadrat: {:.2}«; Fläche(Form/Quadrat(3,0))).
+    ergo 0.
+}

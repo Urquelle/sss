@@ -1,0 +1,78 @@
+:root {
+    color-scheme: light dark;
+    --grund: light-dark(#f6f7f9, #14161a);
+    --fläche: light-dark(#ffffff, #1b1e24);
+    --schrift: light-dark(#1c1f24, #e4e7ec);
+    --leise: light-dark(#5c6370, #9aa2b1);
+    --rand: light-dark(#d8dce3, #30353f);
+    --betont: light-dark(#2457d6, #7ea2ff);
+    --auf-betont: light-dark(#ffffff, #0e1220);
+    --fehler: light-dark(#b3261e, #ff8a80);
+    --feste: ui-monospace, "Cascadia Code", "JetBrains Mono", Consolas, monospace;
+}
+
+* { box-sizing: border-box; }
+
+body {
+    margin: 0;
+    height: 100vh;
+    height: 100dvh;
+    display: flex;
+    flex-direction: column;
+    gap: 0.75rem;
+    padding: 0.75rem;
+    background: var(--grund);
+    color: var(--schrift);
+    font: 0.95rem/1.5 system-ui, sans-serif;
+}
+
+header { display: flex; flex-wrap: wrap; align-items: center; gap: 0.5rem; }
+h1 { margin: 0 1rem 0 0; font-size: 1.15rem; }
+#status { margin: 0 0 0 auto; color: var(--leise); font-variant-numeric: tabular-nums; }
+
+button {
+    font: inherit;
+    padding: 0.35rem 0.9rem;
+    border: 1px solid var(--rand);
+    border-radius: 6px;
+    background: var(--fläche);
+    color: inherit;
+    cursor: pointer;
+}
+#start { background: var(--betont); border-color: var(--betont); color: var(--auf-betont); }
+button:disabled { opacity: 0.45; cursor: default; }
+kbd { font: 0.75rem var(--feste); margin-left: 0.4rem; opacity: 0.8; }
+
+main { flex: 1; min-height: 0; display: grid; grid-template-columns: 3fr 2fr; gap: 0.75rem; }
+section { display: flex; flex-direction: column; min-width: 0; min-height: 0; gap: 0.25rem; }
+label, h2 { margin: 0; font-size: 0.8rem; font-weight: 600; color: var(--leise); }
+
+textarea, pre {
+    flex: 1;
+    min-height: 0;
+    margin: 0;
+    padding: 0.75rem;
+    border: 1px solid var(--rand);
+    border-radius: 8px;
+    background: var(--fläche);
+    color: inherit;
+    font: 0.9rem/1.5 var(--feste);
+    font-variant-ligatures: none; /* man soll sehen, was man tippt */
+    tab-size: 4;
+    overflow: auto;
+}
+textarea { resize: none; white-space: pre; }
+pre { white-space: pre-wrap; overflow-wrap: anywhere; }
+.fehler { color: var(--fehler); }
+.hinweis { color: var(--leise); font-style: italic; }
+
+:focus-visible { outline: 2px solid var(--betont); outline-offset: 1px; }
+
+footer { color: var(--leise); font-size: 0.8rem; }
+
+@media (max-width: 800px) {
+    body { height: auto; min-height: 100dvh; }
+    main { grid-template-columns: 1fr; }
+    textarea { min-height: 55vh; }
+    pre { min-height: 30vh; max-height: 60vh; }
+}

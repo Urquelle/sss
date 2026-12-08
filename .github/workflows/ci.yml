@@ -107,6 +107,11 @@ jobs:
       - name: Beispiele nativ und als WebAssembly vergleichen
         run: node s/wasm_prüfen.mjs
 
+      - name: Playground zusammenstellen und seinen WASI-Wirt prüfen
+        run: |
+          node s/playground.mjs
+          node s/playground_prüfen.mjs
+
   linux-clang:
     name: Linux (Clang C17 + ASan/UBSan)
     runs-on: ubuntu-latest
