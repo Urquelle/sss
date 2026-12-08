@@ -42,7 +42,8 @@
     X(SPF_FEHLER_KENNUNG_SPEICHER_SICHERHEIT,                    42, "Speichersicherheit verletzt") \
     X(SPF_FEHLER_KENNUNG_EREIGNIS_WARNUNG,                       43, "Ereignis-Warnung") \
     X(SPF_FEHLER_KENNUNG_MIT_FEHLER,                             44, "mit fehlerhaft") \
-    X(SPF_FEHLER_KENNUNG_VARIADISCH_FEHLER,                      45, "Variadischer Parameter fehlerhaft")
+    X(SPF_FEHLER_KENNUNG_VARIADISCH_FEHLER,                      45, "Variadischer Parameter fehlerhaft") \
+    X(SPF_FEHLER_KENNUNG_FREMD_FEHLER,                           46, "Fremdschnittstelle fehlerhaft")
 enum
 {
 #define X(N, W, ...) N = W,
@@ -113,6 +114,7 @@ void spf_diagnostik_melden_fehler_muster_oder_bindung(BIS_speicher_t* speicher, 
 void spf_diagnostik_melden_fehler_variante(BIS_speicher_t* speicher, SPF_diagnostik_t* diagnostik, SPF_spanne_t spanne, BIS_text_t nachricht);
 void spf_diagnostik_melden_fehler_vertrag(BIS_speicher_t* speicher, SPF_diagnostik_t* diagnostik, SPF_spanne_t spanne, BIS_text_t nachricht);
 void spf_diagnostik_melden_fehler_generik(BIS_speicher_t* speicher, SPF_diagnostik_t* diagnostik, SPF_spanne_t spanne, BIS_text_t nachricht);
+void spf_diagnostik_melden_fehler_fremd(BIS_speicher_t* speicher, SPF_diagnostik_t* diagnostik, SPF_spanne_t spanne, BIS_text_t nachricht);
 void spf_diagnostik_melden_fehler_variadisch(BIS_speicher_t* speicher, SPF_diagnostik_t* diagnostik, SPF_spanne_t spanne, BIS_text_t nachricht);
 void spf_diagnostik_melden_fehler_mit(BIS_speicher_t* speicher, SPF_diagnostik_t* diagnostik, SPF_spanne_t spanne, BIS_text_t nachricht);
 void spf_diagnostik_melden_fehler_speicher_sicherheit(BIS_speicher_t* speicher, SPF_diagnostik_t* diagnostik, SPF_spanne_t spanne, BIS_text_t nachricht);

@@ -50,7 +50,7 @@
       "patterns": [
         {
           "name": "keyword.control.directive.sss",
-          "match": "#(?:import|lade|umgebung|ausgabe|marke|!)"
+          "match": "#(?:import|lade|bibliothek|umgebung|ausgabe|marke|!)"
         }
       ]
     },
@@ -62,7 +62,7 @@
         },
         {
           "name": "keyword.other.declaration.sss",
-          "match": "(?<![\\p{L}\\p{N}_])(?:schablone|variante|vertrag|impl|typ|wobei|als|konst|dyn|undefiniert|umgebung|ego|Ego)(?![\\p{L}\\p{N}_])"
+          "match": "(?<![\\p{L}\\p{N}_])(?:schablone|variante|vertrag|impl|typ|wobei|als|konst|dyn|undefiniert|umgebung|ego|Ego|fremd)(?![\\p{L}\\p{N}_])"
         }
       ]
     },

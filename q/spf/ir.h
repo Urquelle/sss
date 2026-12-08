@@ -167,7 +167,16 @@ struct SPF_ir_routine_t
     BIS_SegmentFeld(SPF_ir_typ_e) wert_typen;
     BIS_SegmentFeld(g32) aufruf_argumente;
     g32 nächste_wert_id;
+    w32 ist_fremd;          // externe C-Routine: nur Signatur, keine Blöcke
+    BIS_text_t fremd_symbol;
 };
+
+// Eine zu bindende Bibliothek: Grundname oder Pfad samt deklarierender Quelldatei
+typedef struct SPF_ir_bibliothek_t
+{
+    BIS_text_t name;
+    BIS_text_t quelldatei;
+} SPF_ir_bibliothek_t;
 
 struct SPF_ir_global_t
 {
@@ -195,6 +204,7 @@ struct SPF_ir_modul_t
     BIS_tabelle_t* vtables_nach_name;
     BIS_SegmentFeld(BIS_text_t) texte;
     BIS_tabelle_t* texte_index;
+    BIS_SegmentFeld(SPF_ir_bibliothek_t) bibliotheken;
     g32 haupt_routine_id;
     g32 init_routine_id;
     SPF_sicherheits_modus_e sicherheits_modus;
@@ -266,6 +276,9 @@ w32 spf_ir_modul_prüfen(
     BIS_speicher_t* speicher,
     SPF_ir_modul_t* modul,
     SPF_diagnostik_t* diagnostik);
+
+// Erste fremde Routine, die von `start_id` (oder der Initialisierung) statisch erreichbar ist, sonst NULL
+SPF_ir_routine_t* spf_ir_fremd_erreichbar(BIS_speicher_t* speicher, SPF_ir_modul_t* modul, g32 start_id);
 
 void spf_ir_modul_ausgeben(SPF_ir_modul_t* modul, FILE* ausgabe);
 

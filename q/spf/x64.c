@@ -1,4 +1,6 @@
 #include "spf/x64.h"
+
+#define SPF_X64_MAX_BIBLIOTHEKEN 64
 #include "rt/sss_128.h"
 
 #include "spf/fehler.h"
@@ -850,6 +852,15 @@ x64_parallel_kopien_ausgeben(
 }
 
 static void
+x64_fremd_arg_anpassen(SPF_x64_kodierer_t* kod, const SPF_ir_routine_t* fremd, SPF_ir_typ_e typ, SPF_x64_xmm_e reg)
+{
+    if (fremd != NULL && typ == SPF_IR_TYP_D32)
+    {
+        spf_x64_cvtsd2ss(kod, reg, reg);
+    }
+}
+
+static void
 x64_aufruf_ausgeben(SPF_x64_routine_bau_t* rb, const SPF_ir_anweisung_t* ia)
 {
     SPF_x64_kodierer_t* kod = rb->mb->kod;
@@ -871,6 +882,14 @@ x64_aufruf_ausgeben(SPF_x64_routine_bau_t* rb, const SPF_ir_anweisung_t* ia)
         }
     }
 
+    // C-Routinen erwarten D32 als float, SSS rechnet in den Registern mit double
+    SPF_ir_routine_t* fremd = NULL;
+    if (ia->op == SPF_IR_OP_AUFRUF)
+    {
+        SPF_ir_routine_t* zr = bis_sf_element(&rb->mb->modul->routinen, (n64)ia->ganz_wert);
+        fremd = zr->ist_fremd ? zr : NULL;
+    }
+
     // 1. Stapelargumente zuerst ablegen (nutzt nur Scratch RAX / XMM0)
     if (ziel == SPF_X64_ZIEL_WIN64)
     {
@@ -882,6 +901,7 @@ x64_aufruf_ausgeben(SPF_x64_routine_bau_t* rb, const SPF_ir_anweisung_t* ia)
             if (spf_ir_typ_ist_dezimal(at))
             {
                 x64_wert_laden_xmm(rb, aid, SPF_X64_XMM0);
+                x64_fremd_arg_anpassen(kod, fremd, at, SPF_X64_XMM0);
                 spf_x64_movsd_mx(kod, SPF_X64_RSP, sp_off, SPF_X64_XMM0);
             }
             else
@@ -898,6 +918,7 @@ x64_aufruf_ausgeben(SPF_x64_routine_bau_t* rb, const SPF_ir_anweisung_t* ia)
             if (spf_ir_typ_ist_dezimal(at))
             {
                 x64_wert_laden_xmm(rb, aid, (SPF_x64_xmm_e)k);
+                x64_fremd_arg_anpassen(kod, fremd, at, (SPF_x64_xmm_e)k);
             }
             else
             {
@@ -920,6 +941,7 @@ x64_aufruf_ausgeben(SPF_x64_routine_bau_t* rb, const SPF_ir_anweisung_t* ia)
                 if (flt_idx >= 8)
                 {
                     x64_wert_laden_xmm(rb, aid, SPF_X64_XMM0);
+                    x64_fremd_arg_anpassen(kod, fremd, at, SPF_X64_XMM0);
                     spf_x64_movsd_mx(kod, SPF_X64_RSP, stack_idx * 8, SPF_X64_XMM0);
                     stack_idx += 1;
                 }
@@ -947,6 +969,7 @@ x64_aufruf_ausgeben(SPF_x64_routine_bau_t* rb, const SPF_ir_anweisung_t* ia)
                 if (flt_idx < 8)
                 {
                     x64_wert_laden_xmm(rb, aid, (SPF_x64_xmm_e)flt_idx);
+                    x64_fremd_arg_anpassen(kod, fremd, at, (SPF_x64_xmm_e)flt_idx);
                 }
                 flt_idx += 1;
             }
@@ -971,6 +994,19 @@ x64_aufruf_ausgeben(SPF_x64_routine_bau_t* rb, const SPF_ir_anweisung_t* ia)
     {
         g32 rid = (g32)ia->ganz_wert;
         spf_x64_call_relok(kod, rb->mb->routine_symbole[rid]);
+    }
+
+    // C füllt bei schmalen Rückgabetypen nur den unteren Teil des Registers
+    if (fremd != NULL)
+    {
+        if (fremd->rückgabe_typ == SPF_IR_TYP_D32)
+        {
+            spf_x64_cvtss2sd(kod, SPF_X64_XMM0, SPF_X64_XMM0);
+        }
+        else if (spf_ir_typ_ist_ganzzahl(fremd->rückgabe_typ))
+        {
+            x64_ganzzahl_kanonisieren(kod, fremd->rückgabe_typ, SPF_X64_RAX);
+        }
     }
 
     // 3. Rückgabewert übernehmen (und für ERGEBNIS(0) im Rahmen sichern)
@@ -2310,7 +2346,8 @@ spf_x64_übersetzen_ziel(
     {
         char buf[64];
         snprintf(buf, sizeof(buf), "sss_fn_%llu", (unsigned long long)i);
-        mb.routine_symbole[i] = x64_text_kopieren(speicher, buf);
+        SPF_ir_routine_t* r = bis_sf_element(&modul->routinen, i);
+        mb.routine_symbole[i] = r->ist_fremd ? r->fremd_symbol : x64_text_kopieren(speicher, buf);
     }
 
     // 2. Globale Variablen in .bss anordnen
@@ -2406,6 +2443,10 @@ spf_x64_übersetzen_ziel(
     for (n64 ri = 0; ri < rout_anz; ++ri)
     {
         SPF_ir_routine_t* r = bis_sf_element(&modul->routinen, ri);
+        if (r->ist_fremd)
+        {
+            continue;
+        }
         if (!x64_routine_übersetzen(&mb, r))
         {
             if (diagnostik != NULL)
@@ -2477,6 +2518,7 @@ spf_x64_übersetzen_ziel(
     spf_x64_artefakt_init(artefakt, ziel);
     artefakt->hat_einstieg = hat_einstieg;
     artefakt->haupt_routine_id = modul->haupt_routine_id;
+    artefakt->modul = modul;
 
     mb.statistik.code_bytes = text_gr;
     mb.statistik.rodata_bytes = ro_gr;
@@ -2969,6 +3011,66 @@ x64_win32_vcvars_suchen(BIS_betriebssystem_t* bs, char* ziel, g64 ziel_größe)
 }
 #endif
 
+// Linker-Argument zu einer `#bibliothek`: erst neben der Quelldatei suchen, sonst dem Linker überlassen
+static BIS_text_t
+x64_bibliothek_argument(BIS_speicher_t* speicher, BIS_betriebssystem_t* bs, const SPF_ir_bibliothek_t* b, w32 ist_win64)
+{
+    if (bis_text_ist_gleich(b->name, bis_text("c")))
+    {
+        // Die C-Laufzeit bindet Clang selbst; unter Linux liegt die Mathematik in libm
+        return bis_text(ist_win64 ? "" : "-lm");
+    }
+
+    g32 ordner = 0;
+    for (g32 i = 0; i < b->quelldatei.größe; ++i)
+    {
+        if (b->quelldatei.daten[i] == '/' || b->quelldatei.daten[i] == '\\')
+        {
+            ordner = i + 1;
+        }
+    }
+    w32 ist_pfad = false;
+    for (g32 i = 0; i < b->name.größe; ++i)
+    {
+        ist_pfad = ist_pfad || b->name.daten[i] == '/' || b->name.daten[i] == '\\';
+    }
+    // Ein führendes "./" verhindert, dass ein Dateiname als Linker-Schalter gelesen wird
+    const char* hier = ordner == 0 && !bis_bs_pfad_ist_absolut(b->name) ? "./" : "";
+    g32 vor_ordner = bis_bs_pfad_ist_absolut(b->name) ? 0 : ordner;
+
+    static const char* const muster_win[] = { "%s%.*s%.*s.lib", "%s%.*s%.*s" };
+    static const char* const muster_unix[] = { "%s%.*slib%.*s.so", "%s%.*slib%.*s.a", "%s%.*s%.*s" };
+    const char* const* muster = ist_win64 ? muster_win : muster_unix;
+    g32 muster_anz = ist_win64 ? 2 : 3;
+
+    char puffer[2048];
+    for (g32 i = 0; i < muster_anz; ++i)
+    {
+        // Ohne Verzeichnisanteil zählt nur die ergänzte Form, mit Pfad auch der volle Dateiname
+        if (i == muster_anz - 1 && !ist_pfad)
+        {
+            break;
+        }
+        snprintf(puffer, sizeof(puffer), muster[i], hier, (int)vor_ordner, b->quelldatei.daten,
+            (int)b->name.größe, b->name.daten);
+        if (bis_bs_datei_existiert(bs, bis_text(puffer)))
+        {
+            break;
+        }
+        puffer[0] = '\0';
+    }
+    if (!ist_pfad && puffer[0] == '\0')
+    {
+        snprintf(puffer, sizeof(puffer), "-l%.*s", (int)b->name.größe, b->name.daten);
+    }
+    else if (puffer[0] == '\0')
+    {
+        snprintf(puffer, sizeof(puffer), "%s%.*s%.*s", hier, (int)vor_ordner, b->quelldatei.daten,
+            (int)b->name.größe, b->name.daten);
+    }
+    return x64_text_kopieren(speicher, puffer);
+}
+
 w32
 spf_x64_verknüpfen(
     BIS_speicher_t* speicher,
@@ -3053,6 +3155,41 @@ spf_x64_verknüpfen(
     char ziel_cstr[1024];
     snprintf(ziel_cstr, sizeof(ziel_cstr), "%.*s", (int)ausgabe_pfad.größe, ausgabe_pfad.daten);
 
+    // Bibliotheken der `fremd`-Blöcke
+    BIS_text_t bibliotheken[SPF_X64_MAX_BIBLIOTHEKEN];
+    g32 bib_anz = 0;
+    n64 deklariert = artefakt->modul != NULL ? bis_sf_anzahl(&artefakt->modul->bibliotheken) : 0;
+    for (n64 i = 0; i < deklariert; ++i)
+    {
+        BIS_text_t arg = x64_bibliothek_argument(speicher, bs, bis_sf_element(&artefakt->modul->bibliotheken, i),
+            artefakt->ziel == SPF_X64_ZIEL_WIN64);
+        w32 neu = arg.größe > 0;
+        for (g32 k = 0; k < bib_anz; ++k)
+        {
+            neu = neu && !bis_text_ist_gleich(bibliotheken[k], arg);
+        }
+        if (neu && bib_anz < SPF_X64_MAX_BIBLIOTHEKEN)
+        {
+            bibliotheken[bib_anz++] = arg;
+        }
+        else if (neu)
+        {
+            if (diagnostik != NULL)
+            {
+                SPF_fehler_t* f = spf_fehler(speicher,
+                    bis_text("x64-Backend: Zu viele Bibliotheken zum Verknüpfen"),
+                    SPF_FEHLER_KENNUNG_FREMD_FEHLER);
+                spf_diagnostik_melden_fehler(speicher, diagnostik, (SPF_spanne_t){0}, f);
+            }
+            bis_bs_datei_löschen(bs, bis_text(obj_pfad));
+            if (rt_temporär)
+            {
+                bis_bs_datei_löschen(bs, bis_text(rt_pfad));
+            }
+            return false;
+        }
+    }
+
     // 3. Verknüpfen über Clang + BIS ProzessAusführen
     char linker_ausgabe[4096];
     linker_ausgabe[0] = '\0';
@@ -3065,13 +3202,21 @@ spf_x64_verknüpfen(
     {
         char bat_pfad[1024];
         snprintf(bat_pfad, sizeof(bat_pfad), "%.*s.sss_tmp_link.cmd", (int)ausgabe_pfad.größe, ausgabe_pfad.daten);
-        char bat_inhalt[4096];
+        char bib_text[8192];
+        size_t bib_len = 0;
+        bib_text[0] = '\0';
+        for (g32 k = 0; k < bib_anz && bib_len < sizeof(bib_text); ++k)
+        {
+            bib_len += (size_t)snprintf(bib_text + bib_len, sizeof(bib_text) - bib_len, " \"%.*s\"",
+                (int)bibliotheken[k].größe, bibliotheken[k].daten);
+        }
+        char bat_inhalt[16384];
         int bat_len = snprintf(bat_inhalt, sizeof(bat_inhalt),
             "@echo off\r\n"
             "chcp 65001 >nul\r\n" // Pfade in dieser Datei sind UTF-8
             "call \"%s\" >nul 2>&1\r\n"
-            "clang.exe -std=c17 -O2 -fexec-charset=utf-8 -D_CRT_SECURE_NO_WARNINGS \"%s\" \"%s\" -o \"%s\"\r\n",
-            vcvars_pfad, obj_pfad, rt_pfad, ziel_cstr);
+            "clang.exe -std=c17 -O2 -fexec-charset=utf-8 -D_CRT_SECURE_NO_WARNINGS \"%s\" \"%s\"%s -o \"%s\"\r\n",
+            vcvars_pfad, obj_pfad, rt_pfad, bib_text, ziel_cstr);
         BIS_text_t bat_txt = { .daten = bat_inhalt, .größe = (g32)(bat_len > 0 ? bat_len : 0), .länge = 0 };
         if (bis_bs_datei_schreiben(bs, bis_text(bat_pfad), bat_txt))
         {
@@ -3096,20 +3241,27 @@ spf_x64_verknüpfen(
     }
     else
     {
-        const char* args[] = {
+        const char* args[9 + SPF_X64_MAX_BIBLIOTHEKEN] = {
             "clang.exe", "-std=c17", "-O2", "-fexec-charset=utf-8",
-            "-D_CRT_SECURE_NO_WARNINGS", obj_pfad, rt_pfad, "-o", ziel_cstr
+            "-D_CRT_SECURE_NO_WARNINGS", obj_pfad, rt_pfad
         };
+        g32 n = 7;
+        for (g32 k = 0; k < bib_anz; ++k) args[n++] = bibliotheken[k].daten;
+        args[n++] = "-o";
+        args[n++] = ziel_cstr;
         gestartet = bis_bs_prozess_ausführen(
-            bs, args, 9, &exit_code, linker_ausgabe, (g64)sizeof(linker_ausgabe), NULL);
+            bs, args, n, &exit_code, linker_ausgabe, (g64)sizeof(linker_ausgabe), NULL);
     }
 #else
-    const char* args[] = {
-        "clang", "-std=c17", "-O2", "-fexec-charset=utf-8",
-        obj_pfad, rt_pfad, "-o", ziel_cstr
+    const char* args[8 + SPF_X64_MAX_BIBLIOTHEKEN] = {
+        "clang", "-std=c17", "-O2", "-fexec-charset=utf-8", obj_pfad, rt_pfad
     };
+    g32 n = 6;
+    for (g32 k = 0; k < bib_anz; ++k) args[n++] = bibliotheken[k].daten;
+    args[n++] = "-o";
+    args[n++] = ziel_cstr;
     gestartet = bis_bs_prozess_ausführen(
-        bs, args, 8, &exit_code, linker_ausgabe, (g64)sizeof(linker_ausgabe), NULL);
+        bs, args, n, &exit_code, linker_ausgabe, (g64)sizeof(linker_ausgabe), NULL);
 #endif
 
     // 4. Temporäre Dateien aufräumen

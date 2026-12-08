@@ -55,6 +55,7 @@
 #include "ereignis_prüfungen.c"
 #include "ir_vm_prüfungen.c"
 #include "x64_prüfungen.c"
+#include "fremd_prüfungen.c"
 #include "opt_prüfungen.c"
 #include "parallel_prüfungen.c"
 #include "lsp_prüfungen.c"
@@ -126,6 +127,10 @@ int main(void)
     X64_Prüfer x64_pr = x64_prüfer();
     x64_prüfer_alle_prüfungen_ausführen(&schöpfer, &x64_pr, stdout);
 
+    fprintf(stdout, "\n--- Fremdschnittstelle (FFI) Prüfungen ---\n");
+    Fremd_Prüfer fremd_pr = fremd_prüfer();
+    fremd_prüfer_alle_prüfungen_ausführen(&schöpfer, &fremd_pr, stdout);
+
     fprintf(stdout, "\n--- SSA-IR Optimierungs-Prüfungen (Block-Parameter, Mem2Reg, Folding, DCE, Inlining) ---\n");
     Opt_Prüfer op_prüfer = opt_prüfer();
     opt_prüfer_alle_prüfungen_ausführen(&schöpfer, &op_prüfer, stdout);
@@ -157,6 +162,7 @@ int main(void)
         ev_prüfer.prüfungen_ausgeführt +
         vm_prüfer.prüfungen_ausgeführt +
         x64_pr.prüfungen_ausgeführt +
+        fremd_pr.prüfungen_ausgeführt +
         op_prüfer.prüfungen_ausgeführt +
         par_prüfer.prüfungen_ausgeführt +
         ls_prüfer.prüfungen_ausgeführt +
@@ -177,6 +183,7 @@ int main(void)
         ev_prüfer.prüfungen_bestanden +
         vm_prüfer.prüfungen_bestanden +
         x64_pr.prüfungen_bestanden +
+        fremd_pr.prüfungen_bestanden +
         op_prüfer.prüfungen_bestanden +
         par_prüfer.prüfungen_bestanden +
         ls_prüfer.prüfungen_bestanden +

@@ -649,6 +649,21 @@ syn_deklaration_vertrag(
 }
 
 Syn_Deklaration*
+syn_deklaration_fremd(
+    BIS_speicher_t* speicher,
+    AST_knoten_art_e art,
+    SPF_spanne_t spanne,
+    BIS_Feld(Syn_Ausdruck) namen)
+{
+    return syn_deklaration(speicher,
+        art,
+        spanne,
+        namen,
+        syn_spezifizierung_ungültig(speicher, spanne),
+        syn_ausdruck_ungültig(speicher, spanne));
+}
+
+Syn_Deklaration*
 syn_deklaration_typ_alias(
     BIS_speicher_t* speicher,
     SPF_spanne_t spanne,

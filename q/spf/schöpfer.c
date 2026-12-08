@@ -34,6 +34,11 @@ spf_schöpfer(BIS_speicher_t* pspeicher, BIS_speicher_t* fspeicher, BIS_betriebs
         .nächste_knoten_id = 0,
         .pool = NULL,
         .fäden = 1,
+#if defined(_WIN32) || defined(WIN32)
+        .ziel_sysv = false,
+#else
+        .ziel_sysv = true,
+#endif
         .datei_leser = NULL,
         .datei_leser_kontext = NULL,
     };

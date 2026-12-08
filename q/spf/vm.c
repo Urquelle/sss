@@ -632,6 +632,7 @@ spf_vm_übersetzen(BIS_speicher_t* speicher, SPF_ir_modul_t* modul, SPF_diagnost
         vm_r->register_anzahl = ir_r->nächste_wert_id;
         vm_r->parameter_anzahl = (g32)bis_sf_anzahl(&ir_r->parameter_typen);
         vm_r->arg_pool_start = (g32)bis_sf_anzahl(&prog->aufruf_argumente);
+        vm_r->ist_fremd = ir_r->ist_fremd;
 
         n64 arg_anz = bis_sf_anzahl(&ir_r->aufruf_argumente);
         for (n64 k = 0; k < arg_anz; ++k)
@@ -1378,6 +1379,14 @@ vm_routine_ausführen_intern(
                 }
 
                 SPF_vm_routine_t* ziel_r = bis_sf_element(&prog->routinen, (n64)ziel_id);
+                if (ziel_r->ist_fremd)
+                {
+                    erg.erfolgreich = false;
+                    erg.schritte_ausgeführt = *schritte_zgr;
+                    erg.fehler_text = bis_text(
+                        "VM: Fremde Routinen laufen nur im nativen Backend (--backend x64)");
+                    return erg;
+                }
                 g32 param_basis = nächster_reg_platz;
                 g32 neu_reg_basis = param_basis + bef->arg_anzahl;
                 if (neu_reg_basis + ziel_r->register_anzahl >= SPF_VM_REGISTER_STAPEL_GRÖSSE)

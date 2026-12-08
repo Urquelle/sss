@@ -21,6 +21,8 @@ typedef enum SPF_wort_kategorie_e
 // INFO: einzige Quelle aller Schlüsselwörter: X(Name, Wort, Kategorie, auch nach '#' als Direktive)
 #define SPF_SCHLÜSSELWÖRTER(X) \
     X(FINAL,            "final",            SPF_WORT_ANWEISUNG,      0) /* defer */ \
+    X(FREMD,            "fremd",            SPF_WORT_DEKLARATION,    0) /* foreign block / opaque type */ \
+    X(BIBLIOTHEK,       "bibliothek",       SPF_WORT_NUR_DIREKTIVE,  1) /* foreign library */ \
     X(FÜR,              "für",              SPF_WORT_SCHLEIFE,       0) /* for */ \
     X(IMPORT,           "import",           SPF_WORT_NUR_DIREKTIVE,  1) /* import */ \
     X(LADE,             "lade",             SPF_WORT_NUR_DIREKTIVE,  1) /* include */ \

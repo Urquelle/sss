@@ -909,6 +909,7 @@ lsp_symbol_art_bezeichnung(const SEM_symbol_t* sym)
         case SYM_VARIABLE:  return sym->ist_parameter ? "parameter" : "variable";
         case SYM_KONSTANTE: return "konstante";
         case SYM_MODUL:     return "modul";
+        case SYM_BIBLIOTHEK: return "bibliothek";
         case SYM_DATENTYP:
             if (sym->datentyp != NULL)
             {
@@ -1758,6 +1759,7 @@ lsp_completion_kind_für_symbol(const SEM_symbol_t* sym)
         case SYM_VARIABLE:  return 6;  // Variable
         case SYM_KONSTANTE: return 21; // Constant
         case SYM_MODUL:     return 9;  // Module
+        case SYM_BIBLIOTHEK: return 9; // Module
         case SYM_DATENTYP:
             if (sym->datentyp != NULL)
             {
@@ -2298,6 +2300,7 @@ lsp_document_symbol_behandeln(
                     }
                     break;
                 }
+                case AST_KNOTEN_DEKLARATION_BIBLIOTHEK:
                 case AST_KNOTEN_DEKLARATION_IMPORT:
                     kind = 2; // Module
                     bis_json_schreiber_cstr(&det, "#import");
@@ -2306,6 +2309,10 @@ lsp_document_symbol_behandeln(
                     kind = 26; // TypeParameter / Alias
                     bis_json_schreiber_cstr(&det, "typ");
                     break;
+                case AST_KNOTEN_DEKLARATION_FREMD_TYP:
+                    kind = 23; // Struct
+                    break;
+
                 case AST_KNOTEN_DEKLARATION_UMGEBUNG_FELD:
                     kind = 8; // Field
                     bis_json_schreiber_cstr(&det, "#umgebung");

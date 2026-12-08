@@ -27,6 +27,7 @@ Der Ersteller ist in **C17 (Clang)** geschrieben, nutzt eine arena-basierte, zus
   - [8. Standardbibliothek: `Speicherwirt` & Gepufferte E/A](#8-standardbibliothek-speicherwirt--gepufferte-ea)
   - [9. Erstellungszeit-Ausführung (`#!`) & Module (`#import` / `#lade`)](#9-erstellungszeit-ausführung--module-import--lade)
   - [10. Namen sichtbar machen (`mit`)](#10-namen-sichtbar-machen-mit)
+  - [11. Fremdschnittstelle zu C (`fremd`)](#11-fremdschnittstelle-zu-c-fremd)
 - [Ausführbare Beispielprogramme](#ausführbare-beispielprogramme)
 - [Architektur & Pipeline](#architektur--pipeline)
 - [CI/CD & Releases](#cicd--releases)
@@ -477,12 +478,37 @@ impl Spieler
 
 ---
 
+### 11. Fremdschnittstelle zu C (`fremd`)
+
+```sss
+#lade "std/speicher.sss"          ## für Option[T]
+
+SQLite    || #bibliothek »sqlite3«.
+Datenbank || fremd typ.             ## undurchsichtig, nur hinter '*'
+
+fremd SQLite
+{
+    Version  || () -> G32 = »sqlite3_libversion_number«.
+    Öffne    || (name | [*]konst N8; db | *Option[*Datenbank]) -> G32 = »sqlite3_open«.
+}
+```
+
+- Aufrufe sehen wie normale Aufrufe aus und laufen **nur im nativen Backend** (`--backend x64`). Die VM meldet einen Fehler, sobald ein fremder Aufruf von `Ausführen` aus erreichbar ist.
+- Erlaubte Typen: `G8`–`G64`, `N8`–`N64`, `D32`, `D64`, Zeiger (`*T`, `[*]T`, auch in `Option[…]`), Varianten ohne Nutzdaten mit festem Tag-Typ (nur dorthin, wo C nicht schreibt) und `Einheit` als Rückgabe. Schablonen nur per Zeiger.
+- `text/daten` ist nullterminiert; zurück führt `CTextBytes` aus `#lade "std/c.sss"`, dort stehen auch `CLang`, `CGröße` u. a.
+- `»c«` ist die C-Laufzeit. Andere Bibliotheken werden neben der Quelldatei und dann in den Systempfaden gesucht; DLLs werden nicht kopiert.
+
+Einzelheiten: [`k/ffi.md`](k/ffi.md).
+
+---
+
 ## Ausführbare Beispielprogramme
 
 Alle Kernfeatures lassen sich direkt mit dem Ersteller ausführen:
 
 | Datei | Inhalt | Aufruf |
 |---|---|---|
+| [`d/beispiel_fremd.sss`](d/beispiel_fremd.sss) | `fremd`-Block, C-Laufzeit, `Option[[*]T]`, `std/c.sss` | `e/sss --backend x64 -o e/fremd.exe d/beispiel_fremd.sss` |
 | [`d/beispiel_mit.sss`](d/beispiel_mit.sss) | `mit` als Anweisung, vor Parametern, für Module & mit Auswahlliste | `e/sss d/beispiel_mit.sss` |
 | [`d/beispiel_einbettung.sss`](d/beispiel_einbettung.sss) | Einbettung mit `mit`: geerbte Felder & Methoden, Zeigerumwandlung, flache Initialisierung | `e/sss d/beispiel_einbettung.sss` |
 | [`d/beispiel_text_bytes.sss`](d/beispiel_text_bytes.sss) | UTF-8-Bytes eines Textes über `/länge` (Bytes) und `/daten` | `e/sss d/beispiel_text_bytes.sss` |

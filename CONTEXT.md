@@ -117,6 +117,10 @@ Direktiven zum Einbinden externer Module (`#lade`, `#import`), zur Ausführung v
 **konst** / **undefiniert** / **`[*]T`** / **`+%`/`-%`/`*%`**:
 Speichersicherheits-Konstrukte (Block 3): tiefe Lese-Qualifizierung (`konst T`, `*konst T`, `[]konst T`, `[*]konst T`, `(*konst ego)`), unveränderliche Routine-Parameter als Standard, Null-Initialisierung als Standard mit explizitem Opt-out `undefiniert`, strikte Trennung von Einzelzeigern (`*T`, nicht-null, keine Zeigerarithmetik) und Mehrfachzeigern (`[*]T`), explizite Umbruch-Arithmetik (`+%`, `-%`, `*%`) sowie geprüfter Überlauf und Index-Grenzenprüfung in `Debug`/`ReleaseSicher` (`--modus <debug|sicher|schnell|klein>`).
 
+**fremd** / **#bibliothek**:
+Fremdschnittstelle zur C-ABI der Plattform (`k/ffi.md`): `C || #bibliothek »c«.` benennt eine Bibliothek, `fremd C { Name || (…) -> T = »symbol«. }` deklariert Routinen ohne Rumpf, `Name || fremd typ.` einen undurchsichtigen Typ. Nur im nativen Backend ausführbar. `Option[*T]` ist genau ein Zeiger.
+_Avoid_: extern, FFI-Block, foreign
+
 **annahme** / **unerreichbar**:
 Laufzeit-Zusicherungen (`annahme(bed).`) und Markierung unerreichbarer Pfade (`unerreichbar.`), aktiv in `Debug`/`ReleaseSicher` und weggelassen in `ReleaseSchnell`/`ReleaseKlein`.
 

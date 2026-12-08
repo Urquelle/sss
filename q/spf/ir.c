@@ -43,6 +43,7 @@ spf_ir_modul_init(BIS_speicher_t* speicher, SPF_ir_modul_t* modul)
     modul->vtables_nach_name = bis_tabelle_erstellen(speicher);
     bis_tabelle_init(speicher, modul->vtables_nach_name, 16);
 
+    bis_sf_init(&modul->bibliotheken);
     bis_sf_init(&modul->texte);
     modul->texte_index = bis_tabelle_erstellen(speicher);
     bis_tabelle_init(speicher, modul->texte_index, 32);
@@ -614,6 +615,11 @@ spf_ir_modul_prüfen(
         n64 block_anzahl = bis_sf_anzahl(&r->blöcke);
         g32 wert_anzahl = r->nächste_wert_id;
 
+        if (r->ist_fremd && block_anzahl == 0)
+        {
+            continue;
+        }
+
         if (block_anzahl == 0)
         {
             spf_ir_prüf_fehler(speicher, diagnostik, "IR-Verifier: Routine besitzt keine Basisblöcke");
@@ -931,6 +937,69 @@ spf_ir_modul_prüfen(
     return ok;
 }
 
+SPF_ir_routine_t*
+spf_ir_fremd_erreichbar(BIS_speicher_t* speicher, SPF_ir_modul_t* modul, g32 start_id)
+{
+    n64 anzahl = modul != NULL ? bis_sf_anzahl(&modul->routinen) : 0;
+    if (anzahl == 0)
+    {
+        return NULL;
+    }
+    n8* gesehen = speicher->Anfordern(speicher, (g64)anzahl);
+    g32* offen = speicher->Anfordern(speicher, (g64)anzahl * (g64)sizeof(g32));
+    memset(gesehen, 0, (size_t)anzahl);
+    n64 offen_anz = 0;
+
+#define IR_VORMERKEN(ID)                                           \
+    do                                                             \
+    {                                                              \
+        g64 id_ = (ID);                                            \
+        if (id_ >= 0 && (n64)id_ < anzahl && !gesehen[id_])        \
+        {                                                          \
+            gesehen[id_] = 1;                                      \
+            offen[offen_anz++] = (g32)id_;                         \
+        }                                                          \
+    } while (0)
+
+    IR_VORMERKEN(start_id);
+    IR_VORMERKEN(modul->init_routine_id);
+
+    while (offen_anz > 0)
+    {
+        SPF_ir_routine_t* r = bis_sf_element(&modul->routinen, (n64)offen[--offen_anz]);
+        if (r->ist_fremd)
+        {
+            return r;
+        }
+        n64 b_anz = bis_sf_anzahl(&r->blöcke);
+        for (n64 bi = 0; bi < b_anz; ++bi)
+        {
+            SPF_ir_block_t* b = bis_sf_element(&r->blöcke, bi);
+            n64 a_anz = bis_sf_anzahl(&b->anweisungen);
+            for (n64 ai = 0; ai < a_anz; ++ai)
+            {
+                SPF_ir_anweisung_t* a = bis_sf_element(&b->anweisungen, ai);
+                if (a->op == SPF_IR_OP_AUFRUF)
+                {
+                    IR_VORMERKEN(a->ganz_wert);
+                }
+                else if (a->op == SPF_IR_OP_VTABLE_ADRESSE &&
+                         a->ganz_wert >= 0 && (n64)a->ganz_wert < bis_sf_anzahl(&modul->vtables))
+                {
+                    SPF_ir_vtable_t* vt = bis_sf_element(&modul->vtables, (n64)a->ganz_wert);
+                    n64 m_anz = bis_sf_anzahl(&vt->methoden_ids);
+                    for (n64 m = 0; m < m_anz; ++m)
+                    {
+                        IR_VORMERKEN(bis_sf_wert(&vt->methoden_ids, m));
+                    }
+                }
+            }
+        }
+    }
+#undef IR_VORMERKEN
+    return NULL;
+}
+
 void
 spf_ir_modul_ausgeben(SPF_ir_modul_t* modul, FILE* ausgabe)
 {
@@ -973,6 +1042,10 @@ spf_ir_modul_ausgeben(SPF_ir_modul_t* modul, FILE* ausgabe)
         else
         {
             fprintf(ausgabe, ") -> %s {\n", spf_ir_typ_name(r->rückgabe_typ));
+        }
+        if (r->ist_fremd)
+        {
+            fprintf(ausgabe, "  fremd »%.*s«\n", (int)r->fremd_symbol.größe, r->fremd_symbol.daten);
         }
 
         n64 b_anz = bis_sf_anzahl(&r->blöcke);

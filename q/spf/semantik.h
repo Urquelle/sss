@@ -137,6 +137,7 @@ struct SEM_t
     SEM_symbol_t* umgebung_symbol;
     BIS_Feld(SYN_knoten_t*) umgebung_erweiterungen;
     g32 rekursion_tiefe;
+    w32 unter_zeiger; // die nächste Spezifizierung ist direktes Ziel eines '*'
 };
 
 SEM_t* sem_neu(BIS_speicher_t* speicher, SYN_asb_t* syn_asb, SEM_zone_t* system, SEM_zone_t* global);

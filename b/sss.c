@@ -221,6 +221,20 @@ main(int argc, char* argv[])
 
     dst_kmd_einlesen(&kmd, argc, argv);
 
+    // Die Zielplattform muss vor dem Einlesen feststehen (»std/c.sss«)
+    if (dst_kmd_gesetzt(&kmd, "ziel"))
+    {
+        char* z_str = dst_kmd_wert(&kmd, "ziel");
+        if (z_str != NULL && (strcmp(z_str, "sysv") == 0 || strcmp(z_str, "elf") == 0 || strcmp(z_str, "elf64") == 0))
+        {
+            schöpfer.ziel_sysv = true;
+        }
+        else if (z_str != NULL && (strcmp(z_str, "win64") == 0 || strcmp(z_str, "coff") == 0))
+        {
+            schöpfer.ziel_sysv = false;
+        }
+    }
+
     g32 fäden = 1;
     if (dst_kmd_gesetzt(&kmd, "threads"))
     {
@@ -603,6 +617,19 @@ main(int argc, char* argv[])
         if (dst_kmd_gesetzt(&kmd, "check"))
         {
             fprintf(stdout, "Pruefung erfolgreich (0 Fehler).\n");
+            goto aufräumen;
+        }
+
+        SPF_ir_routine_t* start_r = spf_ir_routine_suchen(ir_modul, bis_text(start_name));
+        SPF_ir_routine_t* fremd = spf_ir_fremd_erreichbar(
+            schöpfer.pspeicher, ir_modul, start_r != NULL ? start_r->id : ir_modul->haupt_routine_id);
+        if (fremd != NULL)
+        {
+            fprintf(stderr,
+                "Fehler: Die fremde Routine »%.*s« ist von '%s' aus erreichbar. "
+                "Fremde Aufrufe laufen nur im nativen Backend: --backend x64 -o <datei>.\n",
+                (int)fremd->fremd_symbol.größe, fremd->fremd_symbol.daten, start_name);
+            rückgabe_code = 1;
             goto aufräumen;
         }
 

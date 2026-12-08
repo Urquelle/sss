@@ -34,6 +34,7 @@ struct SPF_x64_artefakt_t
     SPF_x64_statistik_t statistik;
     w32 hat_einstieg;
     g32 haupt_routine_id;
+    SPF_ir_modul_t* modul; // für die beim Verknüpfen nötigen Bibliotheken
 };
 
 SPF_x64_artefakt_t* spf_x64_artefakt_erstellen(BIS_speicher_t* speicher);

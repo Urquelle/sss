@@ -1,0 +1,20 @@
+## Standardmodul: nullterminierte C-Zeichenketten lesen
+## Die Gegenrichtung braucht keine Umwandlung: text/daten ist bereits nullterminiert.
+
+## Länge in Bytes ohne das abschließende Nullbyte
+CTextLänge || (zeiger | [*]konst N8) -> N64
+{
+    n | N64 = 0.
+    solange zeiger[n] != 0
+    {
+        n += 1.
+    }
+    ergo n.
+}
+
+## Sicht auf die Bytes hinter dem Zeiger, ohne Kopie. Sie gilt, solange C den Speicher behält.
+CTextBytes || (zeiger | [*]konst N8) -> (bytes | []konst N8)
+{
+    bytes = { /daten = zeiger; /länge = CTextLänge(zeiger) }.
+    ergo.
+}

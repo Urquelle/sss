@@ -1,0 +1,463 @@
+// Prüfungen der Fremdschnittstelle (k/ffi.md, Stufe 1)
+#include "fremd_prüfungen.h"
+
+#include <stdio.h>
+#include <string.h>
+
+// Ohne Header, damit das Übersetzen keine Systemumgebung braucht
+static const char qs_fremd_c_quelle[] =
+    "typedef signed char i8; typedef unsigned char u8; typedef short i16; typedef unsigned short u16;\n"
+    "typedef int i32; typedef unsigned u32; typedef long long i64; typedef unsigned long long u64;\n"
+    "i64 qs_viele(i8 a, u8 b, i16 c, u16 d, i32 e, u32 f, i64 g, u64 h, i8 i, i16 j) {\n"
+    "  return a + 3*(i64)b + 5*(i64)c + 7*(i64)d + 11*(i64)e + 13*(i64)f + 17*g + 19*(i64)h + 23*(i64)i + 29*(i64)j; }\n"
+    "double qs_gleit(float a, double b, float c, double d, float e, double f, float g, double h, float i, float j) {\n"
+    "  return a + 2*b + 3*c + 4*d + 5*e + 6*f + 7*g + 8*h + 9*i + 10*j; }\n"
+    "double qs_gemischt(i32 a, double b, i32 c, float d, i32 e, double f, i32 g, float h, i32 i) {\n"
+    "  return a + 10*b + 100*c + 1000*d + 10000*e + 100000*f + 1000000*g + 10000000*h + 100000000.0*i; }\n"
+    "i8 qs_i8(void) { return -1; }\n"
+    "u8 qs_u8(void) { return 255; }\n"
+    "i16 qs_i16(void) { return -2; }\n"
+    "u16 qs_u16(void) { return 65535; }\n"
+    "i32 qs_i32(void) { return -3; }\n"
+    "u32 qs_u32(void) { return 4294967295u; }\n"
+    "float qs_f32(float x) { return x / 4; }\n"
+    "struct satz { i8 a; i32 b; i16 c; i64 d; float e; u8 f[5]; double g; };\n"
+    "void qs_satz_füllen(struct satz* s) {\n"
+    "  s->a = -4; s->b = 100000; s->c = -300; s->d = 1234567890123; s->e = 1.5f;\n"
+    "  for (int i = 0; i < 5; ++i) s->f[i] = (u8)(10 + i); s->g = 2.25; }\n"
+    "i32 qs_satz_größe(void) { return (i32)sizeof(struct satz); }\n"
+    "struct griff { i32 wert; };\n"
+    "static struct griff qs_das_griff;\n"
+    "i32 qs_öffnen(struct griff** aus, i32 wert) {\n"
+    "  if (wert < 0) { *aus = 0; return 1; } qs_das_griff.wert = wert; *aus = &qs_das_griff; return 0; }\n"
+    "i32 qs_lesen(struct griff* g) { return g->wert; }\n"
+    "struct knoten { i32 wert; const struct knoten* nächster; };\n"
+    "i32 qs_summe(const struct knoten* k) { i32 s = 0; for (; k; k = k->nächster) s += k->wert; return s; }\n"
+    "i32 qs_farbe(i32 f) { return f * 2; }\n"
+    "static i32 qs_zähler;\n"
+    "void qs_zählen(void) { ++qs_zähler; }\n"
+    "i32 qs_stand(void) { return qs_zähler; }\n"
+    "i32* qs_null(void) { return 0; }\n"
+    "const i32* qs_vielleicht(i32 x) { static i32 w; w = x; return x ? &w : 0; }\n";
+
+#define QS_FREMD_KOPF \
+    "#lade \"std/speicher.sss\"\n" \
+    "Q || #bibliothek »./qs_fremd_c.obj«.\n" \
+    "Griff || fremd typ.\n" \
+    "Satz || schablone { a | G8. b | G32. c | G16. d | G64. e | D32. f | [5]N8. g | D64. }\n" \
+    "Knoten || schablone { wert | G32. nächster | Option[*konst Knoten]. }\n" \
+    "Farbe || variante(G32) { Rot = 1. Blau = 21. }\n" \
+    "fremd Q {\n" \
+    "  Viele || (a | G8; b | N8; c | G16; d | N16; e | G32; f | N32; g | G64; h | N64; i | G8; j | G16) -> G64 = »qs_viele«.\n" \
+    "  Gleit || (a | D32; b | D64; c | D32; d | D64; e | D32; f | D64; g | D32; h | D64; i | D32; j | D32) -> D64 = »qs_gleit«.\n" \
+    "  Gemischt || (a | G32; b | D64; c | G32; d | D32; e | G32; f | D64; g | G32; h | D32; i | G32) -> D64 = »qs_gemischt«.\n" \
+    "  qs_i8 || () -> G8.  qs_u8 || () -> N8.  qs_i16 || () -> G16.  qs_u16 || () -> N16.\n" \
+    "  qs_i32 || () -> G32.  qs_u32 || () -> N32.  qs_f32 || (x | D32) -> D32.\n" \
+    "  SatzFüllen || (s | *Satz) = »qs_satz_fuellen«.\n" \
+    "  SatzGröße || () -> G32 = »qs_satz_groesse«.\n" \
+    "  Öffnen || (aus | *Option[*Griff]; wert | G32) -> G32 = »qs_oeffnen«.\n" \
+    "  qs_lesen || (g | *Griff) -> G32.\n" \
+    "  qs_summe || (k | *konst Knoten) -> G32.\n" \
+    "  qs_farbe || (f | Farbe) -> G32.\n" \
+    "  Zählen || () -> Einheit = »qs_zaehlen«.\n" \
+    "  qs_stand || () -> G32.\n" \
+    "  Vielleicht || (x | G32) -> Option[*konst G32] = »qs_vielleicht«.\n" \
+    "  qs_null || () -> *G32.\n" \
+    "}\n"
+
+static const char qs_fremd_programm[] =
+    QS_FREMD_KOPF
+    "Ausführen || () -> G32\n"
+    "{\n"
+    "  annahme(Viele(-1; 200; -300; 60000; -5; 4000000000; -7; 8; -9; -10) == 52000418580).\n"
+    "  annahme(Gleit(1,0; 2,0; 3,0; 4,0; 5,0; 6,0; 7,0; 8,0; 9,0; 10,0) == 385,0).\n"
+    "  annahme(Gemischt(1; 2,0; 3; 4,0; 5; 6,0; 7; 8,0; 9) == 987654321,0).\n"
+    "  a | G32 = qs_i8().  annahme(a == -1).\n"
+    "  b | G32 = qs_u8().  annahme(b == 255).\n"
+    "  c | G32 = qs_i16(). annahme(c == -2).\n"
+    "  d | G32 = qs_u16(). annahme(d == 65535).\n"
+    "  e | G64 = qs_i32(). annahme(e == -3).\n"
+    "  f | N64 = qs_u32(). annahme(f == 4294967295).\n"
+    "  annahme(qs_f32(10,0) == 2,5).\n"
+    "  s | Satz.\n"
+    "  SatzFüllen(&s).\n"
+    "  annahme(SatzGröße() == 48).\n"
+    "  annahme(s/a == -4 ∧ s/b == 100000 ∧ s/c == -300 ∧ s/d == 1234567890123).\n"
+    "  annahme(s/e == 1,5 ∧ s/f[0] == 10 ∧ s/f[4] == 14 ∧ s/g == 2,25).\n"
+    "  g | Option[*Griff].\n"
+    "  annahme(Öffnen(&g; 42) == 0).\n"
+    "  weiche g { /Etwas(zgr) => { annahme(qs_lesen(zgr) == 42). } /Nichts => { unerreichbar. } }\n"
+    "  annahme(Öffnen(&g; -1) == 1).\n"
+    "  weiche g { /Etwas(*) => { unerreichbar. } /Nichts => { } }\n"
+    "  z | Knoten = { /wert = 3; /nächster = /Nichts }.\n"
+    "  y | Knoten = { /wert = 20; /nächster = /Etwas(&z) }.\n"
+    "  x | Knoten = { /wert = 100; /nächster = /Etwas(&y) }.\n"
+    "  annahme(qs_summe(&x) == 123).\n"
+    "  annahme(qs_farbe(Farbe/Blau) == 42).\n"
+    "  Zählen(). Zählen().\n"
+    "  annahme(qs_stand() == 2).\n"
+    "  weiche Vielleicht(7) { /Etwas(w) => { annahme(*w == 7). } /Nichts => { unerreichbar. } }\n"
+    "  weiche Vielleicht(0) { /Etwas(*) => { unerreichbar. } /Nichts => { } }\n"
+    "  #ausgabe 4711\n"
+    "  ergo 0.\n"
+    "}\n";
+
+static const char qs_fremd_null_programm[] =
+    QS_FREMD_KOPF
+    "Ausführen || () -> G32\n"
+    "{\n"
+    "  z |= qs_null().\n"
+    "  ergo *z.\n"
+    "}\n";
+
+static void
+fremd_prüfer_prüfung_ausführen(
+    SPF_schöpfer_t* schöpfer,
+    Fremd_Prüfer* prüfer,
+    BIS_text_t name,
+    Fremd_Prüfung* prüfung,
+    FILE* ausgabe)
+{
+    QS_AUSGABE(prüfung(schöpfer, prüfer));
+}
+
+Fremd_Prüfer
+fremd_prüfer(void)
+{
+    Fremd_Prüfer erg = {0};
+    return erg;
+}
+
+void
+fremd_prüfer_alle_prüfungen_ausführen(SPF_schöpfer_t* schöpfer, Fremd_Prüfer* prüfer, FILE* ausgabe)
+{
+    fremd_prüfer_prüfung_ausführen(schöpfer, prüfer, bis_text("Fremd: C-Bibliothek nativ (ABI, Layout, Griffe, -O0/-O2)"), fremd_prüfer_nativ_prüfen, ausgabe);
+    fremd_prüfer_prüfung_ausführen(schöpfer, prüfer, bis_text("Fremd: Diagnose für jeden verbotenen Fall"), fremd_prüfer_diagnosen_prüfen, ausgabe);
+    fremd_prüfer_prüfung_ausführen(schöpfer, prüfer, bis_text("Fremd: Option[*T] ist ein Zeiger (VM)"), fremd_prüfer_nische_prüfen, ausgabe);
+    fremd_prüfer_prüfung_ausführen(schöpfer, prüfer, bis_text("Fremd: VM erkennt erreichbare fremde Aufrufe"), fremd_prüfer_erreichbarkeit_prüfen, ausgabe);
+    fremd_prüfer_prüfung_ausführen(schöpfer, prüfer, bis_text("Fremd: Auflösung der Bibliotheksnamen & C-Typen je Ziel"), fremd_prüfer_bibliotheken_prüfen, ausgabe);
+}
+
+Prüfung_Ergebnis
+fremd_prüfer_nativ_prüfen(SPF_schöpfer_t* schöpfer, Fremd_Prüfer* prüfer)
+{
+    (void)schöpfer;
+    (void)prüfer;
+    BIS_speicher_t sp = bis_speicher_arena(BIS_SPEICHER_MERKMAL_0);
+    BIS_betriebssystem_t bs = bis_bs();
+
+    // Umlaute kommen in den C-Namen nicht vor
+    char c_quelle[sizeof(qs_fremd_c_quelle)];
+    memcpy(c_quelle, qs_fremd_c_quelle, sizeof(qs_fremd_c_quelle));
+    static const char* const ersatz[][2] = {
+        {"qs_satz_füllen", "qs_satz_fuellen"}, {"qs_satz_größe", "qs_satz_groesse"},
+        {"qs_öffnen", "qs_oeffnen"}, {"qs_zähler", "qs_zaehler"}, {"qs_zählen", "qs_zaehlen"},
+    };
+    for (size_t e = 0; e < sizeof(ersatz) / sizeof(ersatz[0]); ++e)
+    {
+        char* stelle;
+        while ((stelle = strstr(c_quelle, ersatz[e][0])) != NULL)
+        {
+            size_t alt = strlen(ersatz[e][0]);
+            size_t neu = strlen(ersatz[e][1]);
+            memmove(stelle + neu, stelle + alt, strlen(stelle + alt) + 1);
+            memcpy(stelle, ersatz[e][1], neu);
+        }
+    }
+
+    BIS_text_t inhalt = {.daten = c_quelle, .größe = (g32)strlen(c_quelle)};
+    TEST_ANNAHME(bis_bs_datei_schreiben(&bs, bis_text("e/qs_fremd_c.c"), inhalt), "C-Quelle schreiben");
+    const char* args[] = {"clang", "-std=c17", "-O2", "-c", "e/qs_fremd_c.c", "-o", "e/qs_fremd_c.obj"};
+    g32 code = -1;
+    char meldungen[2048] = {0};
+    TEST_ANNAHME(bis_bs_prozess_ausführen(&bs, args, 7, &code, meldungen, (g64)sizeof(meldungen), NULL) && code == 0,
+        "C-Bibliothek übersetzen");
+
+#if defined(_WIN32) || defined(WIN32)
+    const char* exe = "e/qs_fremd.exe";
+#else
+    const char* exe = "e/qs_fremd";
+#endif
+    const SPF_opt_stufe_e stufen[] = {SPF_OPT_STUFE_O0, SPF_OPT_STUFE_O2};
+    for (g32 i = 0; i < 2; ++i)
+    {
+        SPF_ir_modul_t* modul = qs_x64_text_zu_ir(
+            &sp, bs, bis_text("e/qs_fremd.sss"), bis_text((char*)qs_fremd_programm), SPF_SICHERHEIT_DEBUG, stufen[i]);
+        TEST_ANNAHME(modul != NULL, "IR für das fremde Programm fehlt");
+        char ausgabe[1024] = {0};
+        code = -1;
+        TEST_ANNAHME(qs_x64_nativ_bauen_und_ausführen(&sp, &bs, modul, exe, &code, ausgabe, (g64)sizeof(ausgabe)),
+            "Fremdes Programm verknüpfen");
+        if (code != 0)
+        {
+            fprintf(stderr, "%s\n", ausgabe);
+        }
+        TEST_ANNAHME_GL_G32(0, code, "Fremdes Programm muss mit 0 enden");
+        TEST_ANNAHME(strstr(ausgabe, "4711") != NULL, "Ausgabe fehlt");
+    }
+
+    SPF_ir_modul_t* modul = qs_x64_text_zu_ir(
+        &sp, bs, bis_text("e/qs_fremd.sss"), bis_text((char*)qs_fremd_null_programm), SPF_SICHERHEIT_DEBUG, SPF_OPT_STUFE_O0);
+    TEST_ANNAHME(modul != NULL, "IR für die Nullprüfung fehlt");
+    char ausgabe[1024] = {0};
+    code = -1;
+    TEST_ANNAHME(qs_x64_nativ_bauen_und_ausführen(&sp, &bs, modul, exe, &code, ausgabe, (g64)sizeof(ausgabe)),
+        "Programm zur Nullprüfung verknüpfen");
+    TEST_ANNAHME_GL_G32(1, code, "Null für *T muss eine Panik auslösen");
+    TEST_ANNAHME(strstr(ausgabe, "qs_null") != NULL, "Panik muss die Routine nennen");
+
+    bis_bs_datei_löschen(&bs, bis_text("e/qs_fremd_c.c"));
+    bis_bs_datei_löschen(&bs, bis_text("e/qs_fremd_c.obj"));
+
+    bis_speicher_arena_zerstören(&sp);
+    return prüfung_ergebnis_erfolg();
+}
+
+// Prüft Syntax und Semantik; liefert, ob eine Meldung `teil` enthält (teil == NULL: ob fehlerfrei)
+static w32
+qs_fremd_meldet(BIS_betriebssystem_t bs, const char* quelle, const char* teil)
+{
+    BIS_speicher_t sp = bis_speicher_arena(BIS_SPEICHER_MERKMAL_0);
+    SPF_schöpfer_t sch = spf_schöpfer(&sp, &sp, bs);
+    SPF_diagnostik_t* diag = spf_diagnostik(&sp);
+    BIS_text_t datei = bis_text("e/qs_fremd_diagnose.sss");
+
+    SPF_lexer_t* lex = spf_lexer(&sp, datei, bis_text((char*)quelle));
+    BIS_Feld(SPF_glied_t*) glieder = spf_lexer_starten(&sch, lex, 0);
+    spf_diagnostik_übernehmen(&sp, diag, &lex->diagnostik);
+    SPF_syntax_t* syn = spf_syntax(&sch, datei, glieder);
+    SYN_asb_t* asb = spf_syn_starten(syn, 0);
+    spf_diagnostik_übernehmen(&sp, diag, &syn->diagnostik);
+
+    SEM_zone_t* system = spf_sem_zone(&sp, bis_text("system"), NULL);
+    SEM_zone_t* global = spf_sem_zone(&sp, bis_text("global"), system);
+    sem_system_zone_init(&sp, system);
+    SEM_t* sem = sem_neu(&sp, asb, system, global);
+    sem_starten(&sch, sem, false);
+    spf_diagnostik_übernehmen(&sp, diag, sem->diagnostik);
+
+    w32 erg = teil == NULL && !spf_diagnostik_hat_fehler(*diag);
+    g32 anzahl = bis_feld_anzahl(diag->meldungen);
+    for (g32 i = 0; i < anzahl; ++i)
+    {
+        SPF_meldung_t* m = bis_feld_zgr_element(diag->meldungen, i);
+        if (teil != NULL && m->fehler != NULL)
+        {
+            char text[1024];
+            snprintf(text, sizeof(text), "%.*s", (int)m->fehler->text.größe, m->fehler->text.daten);
+            erg = erg || strstr(text, teil) != NULL;
+        }
+    }
+    if (!erg)
+    {
+        fprintf(stderr, "\n  nicht wie erwartet (%s): %s\n", teil != NULL ? teil : "fehlerfrei", quelle);
+    }
+    bis_speicher_arena_zerstören(&sp);
+    return erg;
+}
+
+#define QS_B "C || #bibliothek »c«.\n"
+
+Prüfung_Ergebnis
+fremd_prüfer_diagnosen_prüfen(SPF_schöpfer_t* schöpfer, Fremd_Prüfer* prüfer)
+{
+    (void)schöpfer;
+    (void)prüfer;
+    BIS_betriebssystem_t bs = bis_bs();
+
+    static const char* const fälle[][2] = {
+        { QS_B "fremd C { f || (t | Text). }", "'Text' wird nicht umgewandelt" },
+        { QS_B "fremd C { f || (b | Bool). }", "'Bool' ist in SSS 4 Byte" },
+        { QS_B "fremd C { f || () -> Bool. }", "'Bool' ist in SSS 4 Byte" },
+        { QS_B "fremd C { f || (z | []G32). }", "nur per Zeiger" },
+        { QS_B "fremd C { f || (z | *[]G32). }", "Eine Folge" },
+        { QS_B "V || vertrag { M || (*ego). }\nfremd C { f || (z | *dyn V). }", "'*dyn' ist kein C-Typ" },
+        { QS_B "fremd C { f || (x | G128). }", "128-Bit" },
+        { QS_B "fremd C { f || () -> (G32; G32). }", "nur einen Rückgabewert" },
+        { QS_B "fremd C { f || (x | ..G32). }", "Variadische" },
+        { QS_B "S || schablone { a | G32. }\nfremd C { f || (s | S). }", "nur per Zeiger" },
+        { QS_B "S || schablone { a | G32. }\nfremd C { f || () -> S. }", "nur per Zeiger" },
+        { QS_B "S || schablone { a | Bool. }\nfremd C { f || (s | *S). }", "'Bool' ist in SSS 4 Byte" },
+        { QS_B "S || schablone { t | Text. }\nfremd C { f || (s | *konst S). }", "'Text' wird nicht umgewandelt" },
+        { QS_B "V || variante(G32) { A. B | G32. }\nfremd C { f || (v | V). }", "festem Tag-Typ" },
+        { QS_B "V || variante { A. B. }\nfremd C { f || (v | V). }", "festem Tag-Typ" },
+        { QS_B "V || variante(G32) { A. B. }\nfremd C { f || () -> V. }", "als Ganzzahl" },
+        { QS_B "V || variante(G32) { A. B. }\nfremd C { f || (v | *V). }", "unbekannte Variantenwerte" },
+        { QS_B "V || variante(G32) { A. B. }\nfremd C { f || () -> *konst V. }", NULL },
+        { QS_B "V || variante(G32) { A. B. }\nS || schablone { v | V. }\nfremd C { f || (s | *S). }", "unbekannte Variantenwerte" },
+        { QS_B "V || variante(G32) { A. B. }\nS || schablone { v | V. }\nfremd C { f || (s | *konst S; v | *konst V). }", NULL },
+        { "fremd Nix { f || (). }", "#bibliothek" },
+        { QS_B "G || fremd typ.\nfremd C { f || (g | G). }", "nur direkt hinter '*'" },
+        { "G || fremd typ.\nS || schablone { g | G. }", "nur direkt hinter '*'" },
+        { "G || fremd typ.\nR || (g | [*]G) { }", "nur direkt hinter '*'" },
+        { QS_B "fremd C { f || () { } }", "nur Routinen ohne Rumpf" },
+        { QS_B "R || () { fremd C { f || (). } }", "nur auf Dateiebene" },
+        { "C || #bibliothek »-evil«.", "Shell-Sonderzeichen" },
+        { "C || #bibliothek »a&b«.", "Shell-Sonderzeichen" },
+        { QS_B "fremd C { f || () = »sss_rt_init«. }", "ASCII-Bezeichner" },
+        { QS_B "fremd C { f || () = »a b«. }", "ASCII-Bezeichner" },
+        { QS_B "fremd C { Ausführen || (). }", "Startroutine braucht einen Rumpf" },
+        { QS_B "G || fremd typ.\nH || fremd typ.\nfremd C { f || (g | *G). }\nR || (h | *H) { f(h). }", "" },
+        { "#lade \"std/speicher.sss\"\n" QS_B "G || fremd typ.\nfremd C { f || (g | *G) -> *G. h || (g | Option[*G]; z | [*]konst N8; a | *[*]N8) -> D32. }", NULL },
+    };
+
+    for (size_t i = 0; i < sizeof(fälle) / sizeof(fälle[0]); ++i)
+    {
+        TEST_ANNAHME(qs_fremd_meldet(bs, fälle[i][0], fälle[i][1]), "Diagnose fehlt oder ist falsch");
+    }
+    return prüfung_ergebnis_erfolg();
+}
+
+Prüfung_Ergebnis
+fremd_prüfer_nische_prüfen(SPF_schöpfer_t* schöpfer, Fremd_Prüfer* prüfer)
+{
+    (void)schöpfer;
+    (void)prüfer;
+    BIS_speicher_t sp = bis_speicher_arena(BIS_SPEICHER_MERKMAL_0);
+    BIS_betriebssystem_t bs = bis_bs();
+
+    // Die umgekehrte Reihenfolge der Einträge prüft die Tag-Berechnung
+    const char* quelle =
+        "#lade \"std/speicher.sss\"\n"
+        "Rück[T] || variante { Voll | T. Leer. }\n"
+        "S || schablone { a | Option[*G32]. b | Option[*G32]. }\n"
+        "Suche || (z | *G32; j | Bool) -> Option[*G32] { wenn j { ergo /Etwas(z). } ergo /Nichts. }\n"
+        "Zahl || (o | Option[*G32]) -> G32 { weiche o { /Etwas(z) => { ergo *z. } /Nichts => { ergo 1. } } }\n"
+        "Anders || (o | Rück[*G32]) -> G32 { weiche o { /Voll(z) => { ergo *z. } /Leer => { ergo 2. } } }\n"
+        "Ausführen || () -> G32\n"
+        "{\n"
+        "  x | G32 = 40.\n"
+        "  s | S.\n"
+        "  r | G32 = Zahl(s/a).\n"
+        "  s/b = /Etwas(&x).\n"
+        "  r += Zahl(s/b) + Zahl(Suche(&x; wahr)) + Zahl(Suche(&x; unwahr)).\n"
+        "  v | Rück[*G32] = /Leer.\n"
+        "  r += Anders(v).\n"
+        "  v = /Voll(&x).\n"
+        "  r += Anders(v).\n"
+        "  ergo r.\n"
+        "}\n";
+
+    const SPF_opt_stufe_e stufen[] = {SPF_OPT_STUFE_O0, SPF_OPT_STUFE_O2};
+    for (g32 i = 0; i < 2; ++i)
+    {
+        SPF_ir_modul_t* modul = qs_x64_text_zu_ir(
+            &sp, bs, bis_text("e/qs_nische.sss"), bis_text((char*)quelle), SPF_SICHERHEIT_DEBUG, stufen[i]);
+        TEST_ANNAHME(modul != NULL, "IR für die Nische fehlt");
+        SPF_diagnostik_t* diag = spf_diagnostik(&sp);
+        SPF_backend_t backend = spf_vm_backend();
+        void* art = backend.Übersetzen(&sp, modul, diag);
+        TEST_ANNAHME(art != NULL, "VM-Übersetzung");
+        SPF_backend_optionen_t opt = {0};
+        SPF_backend_ergebnis_t erg = backend.Ausführen(&sp, art, bis_text("Ausführen"), opt);
+        TEST_ANNAHME(erg.erfolgreich, "VM-Ausführung");
+        TEST_ANNAHME_GL_G32(124, (g32)erg.rückgabe_ganz, "1+40+40+1+2+40");
+    }
+
+    bis_speicher_arena_zerstören(&sp);
+    return prüfung_ergebnis_erfolg();
+}
+
+Prüfung_Ergebnis
+fremd_prüfer_erreichbarkeit_prüfen(SPF_schöpfer_t* schöpfer, Fremd_Prüfer* prüfer)
+{
+    (void)schöpfer;
+    (void)prüfer;
+    BIS_speicher_t sp = bis_speicher_arena(BIS_SPEICHER_MERKMAL_0);
+    BIS_betriebssystem_t bs = bis_bs();
+
+    const char* ungenutzt =
+        QS_B "fremd C { abs || (x | G32) -> G32. }\n"
+        "Selten || () -> G32 { ergo abs(-1). }\n"
+        "Ausführen || () -> G32 { ergo 5. }\n";
+    SPF_ir_modul_t* modul = qs_x64_text_zu_ir(
+        &sp, bs, bis_text("e/qs_ungenutzt.sss"), bis_text((char*)ungenutzt), SPF_SICHERHEIT_DEBUG, SPF_OPT_STUFE_O0);
+    TEST_ANNAHME(modul != NULL, "IR fehlt");
+    TEST_ANNAHME(spf_ir_fremd_erreichbar(&sp, modul, modul->haupt_routine_id) == NULL,
+        "Ein nicht erreichbarer fremder Aufruf darf nicht stören");
+    SPF_ir_routine_t* selten = spf_ir_routine_suchen(modul, bis_text("Selten"));
+    TEST_ANNAHME(selten != NULL && spf_ir_fremd_erreichbar(&sp, modul, selten->id) != NULL,
+        "Von 'Selten' aus ist er erreichbar");
+
+    // Zur Laufzeit meldet die VM den Aufruf selbst (REPL, #!)
+    SPF_diagnostik_t* diag = spf_diagnostik(&sp);
+    SPF_backend_t backend = spf_vm_backend();
+    void* art = backend.Übersetzen(&sp, modul, diag);
+    TEST_ANNAHME(art != NULL, "VM-Übersetzung mit fremden Routinen");
+    SPF_backend_optionen_t opt = {0};
+    SPF_backend_ergebnis_t erg = backend.Ausführen(&sp, art, bis_text("Selten"), opt);
+    TEST_ANNAHME(!erg.erfolgreich, "Fremder Aufruf muss in der VM scheitern");
+
+    // Auch über eine Methode eines '*dyn'-Wertes
+    const char* über_dyn =
+        QS_B "fremd C { abs || (x | G32) -> G32. }\n"
+        "V || vertrag { M || (*ego) -> G32. }\n"
+        "S || schablone { a | G32. }\n"
+        "impl V für S { M || (*ego) -> G32 { ergo abs(ego/a). } }\n"
+        "Rufe || (v | *dyn V) -> G32 { ergo v/M(). }\n"
+        "Ausführen || () -> G32 { s | S = { /a = -1 }. ergo Rufe(&s). }\n";
+    modul = qs_x64_text_zu_ir(
+        &sp, bs, bis_text("e/qs_dyn.sss"), bis_text((char*)über_dyn), SPF_SICHERHEIT_DEBUG, SPF_OPT_STUFE_O0);
+    TEST_ANNAHME(modul != NULL, "IR für *dyn fehlt");
+    TEST_ANNAHME(spf_ir_fremd_erreichbar(&sp, modul, modul->haupt_routine_id) != NULL,
+        "Erreichbarkeit über VTable");
+
+    bis_speicher_arena_zerstören(&sp);
+    return prüfung_ergebnis_erfolg();
+}
+
+Prüfung_Ergebnis
+fremd_prüfer_bibliotheken_prüfen(SPF_schöpfer_t* schöpfer, Fremd_Prüfer* prüfer)
+{
+    (void)schöpfer;
+    (void)prüfer;
+    BIS_speicher_t sp = bis_speicher_arena(BIS_SPEICHER_MERKMAL_0);
+    BIS_betriebssystem_t bs = bis_bs();
+    BIS_text_t leer = {.daten = "x", .größe = 1};
+    TEST_ANNAHME(bis_bs_datei_schreiben(&bs, bis_text("e/qsdaneben.lib"), leer), "Datei anlegen");
+    TEST_ANNAHME(bis_bs_datei_schreiben(&bs, bis_text("e/libqsdaneben.so"), leer), "Datei anlegen");
+
+    struct { const char* name; w32 win; const char* erwartet; } fälle[] = {
+        {"c", true, ""},
+        {"c", false, "-lm"},
+        {"qsdaneben", true, "e/qsdaneben.lib"},
+        {"qsdaneben", false, "e/libqsdaneben.so"},
+        {"user32", true, "-luser32"},
+        {"./qsdaneben.lib", true, "e/./qsdaneben.lib"},
+    };
+    for (size_t i = 0; i < sizeof(fälle) / sizeof(fälle[0]); ++i)
+    {
+        SPF_ir_bibliothek_t b = {.name = bis_text((char*)fälle[i].name), .quelldatei = bis_text("e/prog.sss")};
+        BIS_text_t arg = x64_bibliothek_argument(&sp, &bs, &b, fälle[i].win);
+        if (!bis_text_ist_gleich(arg, bis_text((char*)fälle[i].erwartet)))
+        {
+            fprintf(stderr, "\n  %s: '%.*s' statt '%s'\n", fälle[i].name, (int)arg.größe, arg.daten, fälle[i].erwartet);
+            TEST_ANNAHME(false, "Linker-Argument falsch");
+        }
+    }
+    bis_bs_datei_löschen(&bs, bis_text("e/qsdaneben.lib"));
+    bis_bs_datei_löschen(&bs, bis_text("e/libqsdaneben.so"));
+
+    // »std/c.sss« folgt der Zielplattform
+    for (g32 sysv = 0; sysv < 2; ++sysv)
+    {
+        SPF_schöpfer_t sch = spf_schöpfer(&sp, &sp, bs);
+        sch.ziel_sysv = sysv;
+        BIS_text_t datei = bis_text("e/qs_ctypen.sss");
+        SPF_lexer_t* lex = spf_lexer(&sp, datei, bis_text("#lade \"std/c.sss\"\n"));
+        BIS_Feld(SPF_glied_t*) glieder = spf_lexer_starten(&sch, lex, 0);
+        SPF_syntax_t* syn = spf_syntax(&sch, datei, glieder);
+        SYN_asb_t* asb = spf_syn_starten(syn, 0);
+        SEM_zone_t* system = spf_sem_zone(&sp, bis_text("system"), NULL);
+        SEM_zone_t* global = spf_sem_zone(&sp, bis_text("global"), system);
+        sem_system_zone_init(&sp, system);
+        SEM_t* sem = sem_neu(&sp, asb, system, global);
+        sem_starten(&sch, sem, false);
+        SEM_symbol_t* clang = spf_sem_zone_symbol_suchen(sem->global, bis_text("CLang"), true);
+        TEST_ANNAHME(clang != NULL && clang->datentyp != NULL, "CLang fehlt");
+        TEST_ANNAHME_GL_G32(sysv ? 8 : 4, (g32)clang->datentyp->größe, "Breite von CLang");
+    }
+
+    bis_speicher_arena_zerstören(&sp);
+    return prüfung_ergebnis_erfolg();
+}

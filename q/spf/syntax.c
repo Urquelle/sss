@@ -680,6 +680,12 @@ spf_syn_aus_bibliothek_einlesen(SPF_schöpfer_t* schöpfer, BIS_text_t dateiname
         return false;
     }
 
+    // INFO: long u. a. sind je Plattform verschieden breit; SSS hat keine bedingte Übersetzung
+    if (bis_text_ist_gleich(dateiname, bis_text("std/c.sss")))
+    {
+        dateiname = bis_text(schöpfer->ziel_sysv ? "std/c_sysv.sss" : "std/c_win64.sss");
+    }
+
     const char* orte[] = { "", "/../d" };
     for (g32 i = 0; i < 2; ++i)
     {
@@ -697,6 +703,95 @@ spf_syn_aus_bibliothek_einlesen(SPF_schöpfer_t* schöpfer, BIS_text_t dateiname
         }
     }
     return false;
+}
+
+// INFO: `fremd Bibliothek { Name || (…) -> T = »symbol«. … }` wird in einzelne Routinen-Deklarationen
+//       ohne Rumpf aufgelöst, damit alle späteren Stufen sie wie Routinen behandeln.
+static void
+spf_syn_fremd_block_einlesen(
+    BIS_speicher_t* speicher,
+    SPF_syntax_t* syntax,
+    BIS_Feld(SYN_knoten_t*)* anweisungen)
+{
+    SPF_glied_t* fremd_wort = spf_syn_weiter(syntax, 1); // 'fremd'
+    BIS_text_t bibliothek = bis_text("");
+    if (spf_syn_ist(syntax, SPF_GLIED_BEZEICHNER, 0))
+    {
+        bibliothek = spf_syn_weiter(syntax, 1)->text;
+    }
+    if (bibliothek.größe == 0 || !spf_syn_passt(syntax, SPF_GLIED_GKLAMMER_AUF))
+    {
+        spf_diagnostik_melden_fehler_fremd(speicher, &syntax->diagnostik, fremd_wort->spanne,
+            bis_text("Erwartet wird 'fremd Bibliothek { … }'."));
+        spf_syn_synchronisieren(syntax);
+        return;
+    }
+
+    while (!spf_syn_ist(syntax, SPF_GLIED_GKLAMMER_ZU, 0) && !spf_syn_dateiende(syntax))
+    {
+        g32 vorher_index = syntax->glied_index;
+        SPF_glied_t* anfang = spf_syn_glied(syntax, 0);
+        SYN_knoten_t* dekl = NULL;
+
+        if (spf_syn_ist(syntax, SPF_GLIED_BEZEICHNER, 0)
+        &&  spf_syn_ist(syntax, SPF_GLIED_BALKEN, 1)
+        &&  spf_syn_ist(syntax, SPF_GLIED_BALKEN, 2)
+        &&  spf_syn_ist(syntax, SPF_GLIED_RKLAMMER_AUF, 3))
+        {
+            SPF_glied_t* name = spf_syn_weiter(syntax, 3);
+            SYN_knoten_t* routine = spf_syn_basis_ausdruck_einlesen(speicher, syntax);
+            if (routine->art == AST_KNOTEN_AUSDRUCK_ROUTINE &&
+                (routine->ausdruck->routine.rumpf == NULL ||
+                 routine->ausdruck->routine.rumpf->art == AST_KNOTEN_ANWEISUNG_UNGÜLTIG))
+            {
+                BIS_text_t symbol = name->text;
+                if (spf_syn_passt(syntax, SPF_GLIED_ZUWEISUNG))
+                {
+                    SYN_knoten_t* text = spf_syn_basis_ausdruck_einlesen(speicher, syntax);
+                    if (text->art == AST_KNOTEN_AUSDRUCK_TEXT && text->ausdruck->text.wert.größe > 0)
+                    {
+                        symbol = text->ausdruck->text.wert;
+                    }
+                    else
+                    {
+                        spf_diagnostik_melden_fehler_fremd(speicher, &syntax->diagnostik, text->spanne,
+                            bis_text("Nach '=' steht der C-Name als Text, z. B. = »strlen«."));
+                    }
+                }
+                spf_syn_erwarte(syntax, SPF_GLIED_PUNKT);
+
+                BIS_Feld(Syn_Ausdruck) namen = bis_feld_zgr(speicher, sizeof(Syn_Ausdruck));
+                bis_feld_zgr_hinzufügen(speicher, &namen, syn_ausdruck_bezeichner(speicher, name->spanne, name->text));
+                dekl = syn_deklaration_routine(
+                    speicher, spf_spanne_bereich(anfang->spanne, routine->spanne), namen,
+                    syn_spezifizierung_ungültig(speicher, name->spanne), routine);
+                dekl->deklaration->ist_fremd = true;
+                dekl->deklaration->fremd_bibliothek = bibliothek;
+                dekl->deklaration->fremd_symbol = symbol;
+            }
+        }
+
+        if (dekl == NULL)
+        {
+            spf_diagnostik_melden_fehler_fremd(speicher, &syntax->diagnostik, anfang->spanne,
+                bis_text("In einem fremd-Block stehen nur Routinen ohne Rumpf: 'Name || (…) -> T.'."));
+            if (syntax->glied_index == vorher_index)
+            {
+                spf_syn_weiter(syntax, 1);
+            }
+            while (!spf_syn_dateiende(syntax) && !spf_syn_ist(syntax, SPF_GLIED_GKLAMMER_ZU, 0)
+                && !spf_syn_passt(syntax, SPF_GLIED_PUNKT))
+            {
+                spf_syn_weiter(syntax, 1);
+            }
+            continue;
+        }
+
+        SYN_knoten_t* anweisung = syn_anweisung_deklaration(speicher, dekl->spanne, dekl);
+        spf_schöpfer_syntax_knoten_erstellt(syntax->schöpfer, syntax->quelle, anweisung);
+        bis_feld_zgr_hinzufügen(speicher, anweisungen, anweisung);
+    }
+    spf_syn_erwarte(syntax, SPF_GLIED_GKLAMMER_ZU);
 }
 
 SYN_asb_t*
@@ -722,6 +817,12 @@ spf_syn_starten(SPF_syntax_t* syntax, g32 index)
         if (spf_syn_dateiende(syntax) || spf_schöpfer_ist_abgebrochen(schöpfer))
         {
             break;
+        }
+
+        if (spf_syn_ist_schlüsselwort(syntax, SCHLÜSSELWORT_FREMD, 0))
+        {
+            spf_syn_fremd_block_einlesen(schöpfer->pspeicher, syntax, &erg->anweisungen);
+            continue;
         }
 
         g32 vorher_index = syntax->glied_index;
@@ -852,6 +953,8 @@ spf_syn_marken_einlesen(BIS_speicher_t* speicher, SPF_syntax_t* syntax)
 // anweisung {{{
 static SYN_knoten_t*
 spf_syn_anweisung_einlesen_kern(BIS_speicher_t* speicher, SPF_syntax_t* syntax);
+static void
+spf_syn_fremd_block_einlesen(BIS_speicher_t* speicher, SPF_syntax_t* syntax, BIS_Feld(SYN_knoten_t*)* anweisungen);
 
 // `mit pfad.` oder `mit pfad/{a; b}.` — Ziel ist ausschließlich ein Name oder Pfad
 static SYN_knoten_t*
@@ -1030,6 +1133,15 @@ spf_syn_anweisung_einlesen_kern(BIS_speicher_t* speicher, SPF_syntax_t* syntax)
     else if (spf_syn_ist_schlüsselwort(syntax, SCHLÜSSELWORT_MIT, 0))
     {
         anweisung = spf_syn_mit_anweisung_einlesen(speicher, syntax);
+    }
+
+    else if (spf_syn_ist_schlüsselwort(syntax, SCHLÜSSELWORT_FREMD, 0))
+    {
+        spf_diagnostik_melden_fehler_fremd(speicher, &syntax->diagnostik, aktuelles_glied->spanne,
+            bis_text("fremd-Blöcke sind nur auf Dateiebene erlaubt."));
+        BIS_Feld(SYN_knoten_t*) verworfen = bis_feld_zgr(speicher, sizeof(SYN_knoten_t));
+        spf_syn_fremd_block_einlesen(speicher, syntax, &verworfen);
+        anweisung = syn_anweisung_ungültig(speicher, aktuelles_glied->spanne);
     }
 
     else if (spf_syn_ist_schlüsselwort(syntax, SCHLÜSSELWORT_SCHIEBE_UMGEBUNG, 0))
@@ -2181,6 +2293,40 @@ spf_syn_deklaration_einlesen(BIS_speicher_t* speicher, SPF_syntax_t* syntax, w32
             erg->deklaration->wobei_schranken = wobei;
 
             return erg;
+        }
+
+        else if (spf_syn_ist(syntax, SPF_GLIED_RAUTE, 0)
+        &&       spf_syn_ist(syntax, SPF_GLIED_BEZEICHNER, 1)
+        &&       bis_text_ist_gleich(spf_syn_glied(syntax, 1)->text, bis_text(SCHLÜSSELWORT_BIBLIOTHEK)))
+        {
+            spf_syn_weiter(syntax, 2); // '#' 'bibliothek'
+            SYN_knoten_t* text = spf_syn_basis_ausdruck_einlesen(speicher, syntax);
+            if (text->art != AST_KNOTEN_AUSDRUCK_TEXT || text->ausdruck->text.wert.größe == 0 || anzahl_namen != 1)
+            {
+                spf_diagnostik_melden_fehler_fremd(speicher, &syntax->diagnostik, text->spanne,
+                    bis_text("Erwartet wird 'Name || #bibliothek »grundname«.'."));
+                spf_syn_passt(syntax, SPF_GLIED_PUNKT);
+                return syn_deklaration_ungültig(speicher, text->spanne);
+            }
+            spf_syn_erwarte(syntax, SPF_GLIED_PUNKT);
+            SYN_knoten_t* erg = syn_deklaration_fremd(
+                speicher, AST_KNOTEN_DEKLARATION_BIBLIOTHEK, spf_spanne_bereich(anfang->spanne, text->spanne), namen);
+            erg->deklaration->fremd_bibliothek = text->ausdruck->text.wert;
+            return erg;
+        }
+        else if (spf_syn_ist_schlüsselwort(syntax, SCHLÜSSELWORT_FREMD, 0)
+        &&       spf_syn_ist_schlüsselwort(syntax, SCHLÜSSELWORT_TYP, 1))
+        {
+            SPF_glied_t* fremd_wort = spf_syn_weiter(syntax, 2); // 'fremd' 'typ'
+            SPF_glied_t* pkt = spf_syn_erwarte(syntax, SPF_GLIED_PUNKT);
+            SPF_spanne_t spanne = spf_spanne_bereich(anfang->spanne, pkt != NULL ? pkt->spanne : fremd_wort->spanne);
+            if (anzahl_namen != 1 || bis_feld_anzahl(gparams) > 0)
+            {
+                spf_diagnostik_melden_fehler_fremd(speicher, &syntax->diagnostik, spanne,
+                    bis_text("Erwartet wird 'Name || fremd typ.' ohne Typparameter."));
+                return syn_deklaration_ungültig(speicher, spanne);
+            }
+            return syn_deklaration_fremd(speicher, AST_KNOTEN_DEKLARATION_FREMD_TYP, spanne, namen);
         }
 
         else if (spf_syn_ist(syntax, SPF_GLIED_RAUTE, 0))

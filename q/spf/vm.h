@@ -38,6 +38,7 @@ struct SPF_vm_routine_t
     g32 register_anzahl;
     g32 parameter_anzahl;
     g32 arg_pool_start;
+    w32 ist_fremd; // C-Routine: nur im nativen Backend ausführbar
 };
 
 typedef struct SPF_vm_vtable_init_t

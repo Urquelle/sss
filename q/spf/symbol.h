@@ -18,7 +18,8 @@ struct SYN_knoten_t;
     X(SYM_KONSTANTE, 2, "Konstante") \
     X(SYM_ROUTINE,   3, "Routine") \
     X(SYM_DATENTYP,  4, "Datentyp") \
-    X(SYM_MODUL,     5, "Modul")
+    X(SYM_MODUL,     5, "Modul") \
+    X(SYM_BIBLIOTHEK, 6, "Bibliothek")
 
 enum SEM_symbol_art_e
 {

@@ -586,6 +586,8 @@ sem_globale_mit_registrieren(BIS_speicher_t* speicher, SEM_t* semantik);
 static void
 sem_einbettung_alle_methoden_prüfen(BIS_speicher_t* speicher, SEM_t* semantik);
 
+static void sem_fremd_prüfen(BIS_speicher_t* speicher, SEM_t* semantik);
+
 void
 sem_starten(SPF_schöpfer_t* schöpfer, SEM_t* semantik, w32 mit_hauptmethode)
 {
@@ -631,6 +633,8 @@ sem_starten(SPF_schöpfer_t* schöpfer, SEM_t* semantik, w32 mit_hauptmethode)
     sem_alle_impls_analysieren(schöpfer->pspeicher, semantik);
     // Pass 4: Offene Datentypen abschliessen
     sem_datentypen_abschließen(schöpfer->pspeicher, semantik);
+    // Pass 4+: Fremde Signaturen gegen die C-ABI prüfen (alle Layouts stehen fest)
+    sem_fremd_prüfen(schöpfer->pspeicher, semantik);
 
     if (mit_hauptmethode)
     {
@@ -964,6 +968,40 @@ sem_deklarationen_registrieren(BIS_speicher_t* speicher, SEM_t* semantik)
                     dekl_knoten->datentyp = datentyp;
                 } break;
 
+                case AST_KNOTEN_DEKLARATION_BIBLIOTHEK:
+                case AST_KNOTEN_DEKLARATION_FREMD_TYP:
+                {
+                    w32 ist_typ = dekl_knoten->art == AST_KNOTEN_DEKLARATION_FREMD_TYP;
+                    SEM_datentyp_t* datentyp = NULL;
+                    if (ist_typ)
+                    {
+                        datentyp = sem_datentyp_schablone(speicher, dekl_knoten);
+                        datentyp->ist_undurchsichtig = true;
+                        datentyp->status = SPF_DATENTYP_STATUS_BEHANDELT;
+                        datentyp->ist_abgeschlossen = true;
+                    }
+                    SEM_symbol_t symbol = sem_symbol_datentyp(
+                        speicher, dekl_knoten->spanne, ist_typ ? SYM_DATENTYP : SYM_BIBLIOTHEK,
+                        SYM_BEHANDELT, name, datentyp);
+                    symbol.knoten = dekl_knoten;
+
+                    SEM_symbol_t* reg = sem_registrieren_symbol(speicher, semantik, semantik->zone, name, &symbol);
+                    if (reg == NULL)
+                    {
+                        spf_diagnostik_melden_fehler_bezeichner_bereits_vorhanden(
+                            speicher, semantik->diagnostik, dekl_knoten->spanne, name);
+                        continue;
+                    }
+                    if (datentyp != NULL)
+                    {
+                        datentyp->symbol = reg;
+                    }
+                    deklaration->symbol = reg;
+                    name_knoten->symbol = reg;
+                    dekl_knoten->symbol = reg;
+                    dekl_knoten->datentyp = datentyp;
+                } break;
+
                 default:
                 {
                     spf_diagnostik_melden_fehler_unbekannte_deklaration(
@@ -1094,6 +1132,8 @@ sem_symbol_analysieren(BIS_speicher_t* speicher, SEM_t* semantik,
 
         case AST_KNOTEN_DEKLARATION_IMPL:
         case AST_KNOTEN_DEKLARATION_UMGEBUNG_FELD:
+        case AST_KNOTEN_DEKLARATION_BIBLIOTHEK:
+        case AST_KNOTEN_DEKLARATION_FREMD_TYP:
             break;
 
         default:
@@ -1334,6 +1374,43 @@ sem_konstante_ganzzahl_auswerten(SYN_knoten_t* knoten, g64* erg)
         default:
             return false;
     }
+}
+
+// Zwei Einträge ohne festen Tag-Typ, einer leer, einer mit genau einem Zeiger (nicht '*dyn')
+static w32
+sem_variante_nische_anwenden(SEM_datentyp_t* datentyp, SYN_knoten_t* var_ausdruck)
+{
+    if (Spezifizierung_Gültig(var_ausdruck->ausdruck->variante.tag_typ) ||
+        bis_feld_anzahl(datentyp->variante.einträge) != 2)
+    {
+        return false;
+    }
+
+    SEM_datentyp_variante_eintrag_t* leer = NULL;
+    SEM_datentyp_variante_eintrag_t* voll = NULL;
+    for (g32 i = 0; i < 2; ++i)
+    {
+        SEM_datentyp_variante_eintrag_t* e = bis_feld_zgr_element(datentyp->variante.einträge, i);
+        if (e->art == SYN_VARIANTE_EINTRAG_EINHEIT)
+        {
+            leer = e;
+        }
+        else if (e->art == SYN_VARIANTE_EINTRAG_EINZEL && e->einzel_typ != NULL &&
+                 e->einzel_typ->art == SPF_DATENTYP_ART_ZEIGER && !sem_datentyp_ist_dyn_zeiger(e->einzel_typ))
+        {
+            voll = e;
+        }
+    }
+    if (leer == NULL || voll == NULL)
+    {
+        return false;
+    }
+
+    datentyp->variante.ist_nische = true;
+    datentyp->variante.nische_typ = voll->einzel_typ;
+    datentyp->variante.nische_leer_tag = leer->tag;
+    datentyp->variante.nische_voll_tag = voll->tag;
+    return true;
 }
 
 void
@@ -1603,6 +1680,12 @@ sem_variante_analysieren(
         datentyp->variante.payload_versatz = 0;
         datentyp->ausrichtung = tag_ausr;
         datentyp->größe = tag_größe;
+    }
+    else if (sem_variante_nische_anwenden(datentyp, var_ausdruck))
+    {
+        datentyp->variante.payload_versatz = 0;
+        datentyp->ausrichtung = 8;
+        datentyp->größe = 8;
     }
     else
     {
@@ -2850,6 +2933,8 @@ sem_spezifizierung_analysieren(
 
     SYN_spezifizierung_t* spezifizierung = knoten->spezifizierung;
     SEM_datentyp_t* erg = semantik->typen.ungültig;
+    w32 unter_zeiger = semantik->unter_zeiger;
+    semantik->unter_zeiger = false;
     switch (knoten->art)
     {
         case AST_KNOTEN_SPEZIFIZIERUNG_BEZEICHNER:
@@ -2883,6 +2968,13 @@ sem_spezifizierung_analysieren(
             else
             {
                 erg = symbol->datentyp;
+            }
+            if (erg != NULL && erg->ist_undurchsichtig && !unter_zeiger)
+            {
+                spf_diagnostik_melden_fehler_fremd(
+                    speicher, semantik->diagnostik, knoten->spanne,
+                    bis_text("Ein undurchsichtiger Typ ('fremd typ') ist nur direkt hinter '*' erlaubt."));
+                return semantik->typen.ungültig;
             }
         } break;
 
@@ -2972,6 +3064,7 @@ sem_spezifizierung_analysieren(
 
         case AST_KNOTEN_SPEZIFIZIERUNG_ZEIGER:
         {
+            semantik->unter_zeiger = !spezifizierung->zeiger.ist_mehrfach;
             SEM_datentyp_t* basis_datentyp =
                 sem_spezifizierung_analysieren(speicher, semantik, spezifizierung->zeiger.basis);
             erg = spezifizierung->zeiger.ist_mehrfach
@@ -3510,6 +3603,7 @@ sem_binär_ergebnis_typ(SEM_t* semantik, SEM_datentyp_t* links, SEM_datentyp_t* 
 
 #include "spf/semantik_einbettung.c"
 #include "spf/semantik_mit.c"
+#include "spf/semantik_fremd.c"
 #include "spf/semantik_format.c"
 
 static void
@@ -4050,7 +4144,8 @@ sem_ausdruck_analysieren_kern(
 
                 case AST_AUSDRUCK_UNÄR_DEREF:
                 {
-                    if (operand->datentyp->art != SPF_DATENTYP_ART_ZEIGER || operand->datentyp->zeiger.basis == NULL)
+                    if (operand->datentyp->art != SPF_DATENTYP_ART_ZEIGER || operand->datentyp->zeiger.basis == NULL ||
+                        operand->datentyp->zeiger.basis->ist_undurchsichtig)
                     {
                         spf_diagnostik_melden_fehler_ungültiger_ausdruck(
                             speicher, semantik->diagnostik, operand->spanne, operand);

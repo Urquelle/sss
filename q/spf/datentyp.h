@@ -85,6 +85,7 @@ struct SEM_datentyp_t
     g64 ausrichtung;
     w32 ist_abgeschlossen;
     w32 ist_generisch_vorlage;
+    w32 ist_undurchsichtig; // `fremd typ`: Schablone ohne Inhalt, nur hinter '*' verwendbar
     SEM_datentyp_t* generik_vorlage;
     BIS_text_t monomorph_name;
     BIS_Feld(SEM_datentyp_t*) generik_typ_args;
@@ -124,6 +125,11 @@ struct SEM_datentyp_t
             SEM_datentyp_t* tag_typ;
             w32 hat_payload;
             g64 payload_versatz;
+            // Nische: `{ Nichts. Etwas | *T. }` ist genau ein Zeiger, 0 bedeutet die leere Variante
+            w32 ist_nische;
+            SEM_datentyp_t* nische_typ;
+            g64 nische_leer_tag;
+            g64 nische_voll_tag;
             BIS_Feld(SEM_datentyp_variante_eintrag_t*) einträge;
         } variante;
 

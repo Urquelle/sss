@@ -1,0 +1,56 @@
+## Beispielprogramm: Fremdschnittstelle zu C (k/ffi.md, Stufe 1)
+## Aufruf: e/sss --backend x64 -o e/beispiel_fremd.exe d/beispiel_fremd.sss  &&  e/beispiel_fremd.exe
+
+#lade "std/c.sss"
+#lade "std/speicher.sss"
+
+C || #bibliothek »c«.
+
+fremd C
+{
+    Länge      || (zeichen | [*]konst N8) -> CGröße = »strlen«.
+    Wurzel     || (x | D64) -> D64 = »sqrt«.
+    WurzelKurz || (x | D32) -> D32 = »sqrtf«.
+    Betrag     || (x | CGanz) -> CGanz = »abs«.
+    LangBetrag || (x | CLang) -> CLang = »labs«.
+    Fülle      || (ziel | [*]N8; wert | CGanz; anzahl | CGröße) -> [*]N8 = »memset«.
+    Suche      || (zeichen | [*]konst N8; z | CGanz) -> Option[[*]konst N8] = »strchr«.
+    Wandle     || (zeichen | [*]konst N8; ende | Option[*[*]konst N8]; basis | CGanz) -> CLang = »strtol«.
+}
+
+Ausführen || () -> G32
+{
+    gruß |= »Hallo, C!«.
+    annahme(Länge(gruß/daten) == 9).
+
+    annahme(Wurzel(144,0) == 12,0).
+    annahme(WurzelKurz(6,25) == 2,5).
+    annahme(Betrag(-7) == 7).
+    annahme(LangBetrag(-8) == 8).
+
+    puffer | [8]N8 = undefiniert.
+    anfang |= Fülle(puffer/daten; 65; 7).
+    puffer[7] = 0.
+    annahme(anfang[0] == 65).
+    annahme(Länge(puffer/daten) == 7).
+
+    rest | N64 = 0.
+    weiche Suche(gruß/daten; 67)
+    {
+        /Etwas(ab) => { rest = CTextLänge(ab). }
+        /Nichts => { unerreichbar. }
+    }
+    annahme(rest == 2).
+
+    weiche Suche(gruß/daten; 122)
+    {
+        /Etwas(*) => { unerreichbar. }
+        /Nichts => { }
+    }
+
+    zahl |= »1234 Rest«.
+    annahme(Wandle(zahl/daten; /Nichts; 10) == 1234).
+
+    #ausgabe »Fremde Aufrufe erfolgreich!«
+    ergo 0.
+}

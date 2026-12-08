@@ -102,6 +102,8 @@ typedef struct SYN_ausdruck_kompositum_eigenschaft_t SYN_ausdruck_kompositum_eig
     X(AST_KNOTEN_DEKLARATION_TYP_ALIAS, 46, "Deklaration TypAlias")      \
     X(AST_KNOTEN_DEKLARATION_IMPL, 47, "Deklaration Impl")               \
     X(AST_KNOTEN_DEKLARATION_UMGEBUNG_FELD, 48, "Deklaration UmgebungFeld") \
+    X(AST_KNOTEN_DEKLARATION_BIBLIOTHEK, 49, "Deklaration Bibliothek")   \
+    X(AST_KNOTEN_DEKLARATION_FREMD_TYP, 80, "Deklaration FremdTyp")      \
                                                                          \
     X(AST_KNOTEN_ANWEISUNG_ZUWEISUNG, 50, "Anweisung Zuweisung")         \
     X(AST_KNOTEN_ANWEISUNG_WENN, 51, "Anweisung Wenn")                   \
@@ -639,6 +641,12 @@ struct SYN_deklaration_t
     BIS_Feld(SYN_generik_param_t*) generik_parameter;
     BIS_Feld(SYN_wobei_schranke_t*) wobei_schranken;
 
+    // Fremdschnittstelle: Routine aus einem `fremd`-Block bzw. `#bibliothek`
+    w32 ist_fremd;
+    BIS_text_t fremd_bibliothek; // Routine: SSS-Name der Bibliothek; `#bibliothek`: Grundname oder Pfad
+    BIS_text_t fremd_symbol;     // C-Name der Routine
+    SYN_knoten_t* fremd_bibliothek_knoten; // Routine: zugehörige `#bibliothek` (setzt die Semantik)
+
     union {
         struct
         {
@@ -893,6 +901,7 @@ SYN_knoten_t* syn_deklaration_schablone(BIS_speicher_t* speicher, SPF_spanne_t s
 SYN_knoten_t* syn_deklaration_import(BIS_speicher_t* speicher, SPF_spanne_t spanne, BIS_Feld(BIS_text_t) namen, SYN_knoten_t* ausdruck);
 SYN_knoten_t* syn_deklaration_variante(BIS_speicher_t* speicher, SPF_spanne_t spanne, BIS_Feld(BIS_text_t) namen, SYN_knoten_t* ausdruck);
 SYN_knoten_t* syn_deklaration_vertrag(BIS_speicher_t* speicher, SPF_spanne_t spanne, BIS_Feld(BIS_text_t) namen, SYN_knoten_t* ausdruck);
+Syn_Deklaration* syn_deklaration_fremd(BIS_speicher_t* speicher, AST_knoten_art_e art, SPF_spanne_t spanne, BIS_Feld(Syn_Ausdruck) namen);
 SYN_knoten_t* syn_deklaration_typ_alias(BIS_speicher_t* speicher, SPF_spanne_t spanne, BIS_Feld(BIS_text_t) namen, SYN_knoten_t* ziel);
 SYN_knoten_t* syn_deklaration_impl(BIS_speicher_t* speicher, SPF_spanne_t spanne, SYN_knoten_t* vertrag_spez, SYN_knoten_t* ziel_spez, BIS_Feld(SYN_knoten_t*) methoden, BIS_Feld(SYN_knoten_t*) assoziierte_typen, BIS_Feld(SYN_knoten_t*) assoziierte_konstanten);
 SYN_knoten_t* syn_deklaration_umgebung_feld(BIS_speicher_t* speicher, SPF_spanne_t spanne, BIS_Feld(BIS_text_t) namen, SYN_knoten_t* spezifizierung, SYN_knoten_t* initialisierung);
