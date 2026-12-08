@@ -1,6 +1,7 @@
 ## Beispielprogramm: Fäden, Sperre, Bedingung und atomare Operationen
-## Fäden laufen bisher nur nativ:
-##   e/sss --backend x64 -o e/parallel.exe d/beispiel_parallel.sss  &&  e/parallel.exe
+## Ausführen (VM):  e/sss d/beispiel_parallel.sss
+## Nativ:           e/sss --backend x64 -o e/parallel.exe d/beispiel_parallel.sss  &&  e/parallel.exe
+## Die Rundenzahl bleibt klein genug für das Schrittbudget der VM.
 
 #lade "std/speicher.sss"
 
@@ -88,7 +89,7 @@ Ausführen || () -> G32
         solange i < 4
         {
             aufträge[i]/zähler = &zähler.
-            aufträge[i]/runden = 50000.
+            aufträge[i]/runden = 20000.
             faden; fehler |= Parallel/Starten(Zähle; &aufträge[i]).
             annahme(fehler == Parallel/FadenFehler/KeinFehler).
             fäden[i] = faden.
@@ -104,8 +105,8 @@ Ausführen || () -> G32
         annahme(aufträge[k]/index == N32(k) + 1).
         k += 1.
     }
-    annahme(Atomar/Laden(&zähler/atomar) == 200000).
-    annahme(zähler/gesperrt == 200000).
+    annahme(Atomar/Laden(&zähler/atomar) == 80000).
+    annahme(zähler/gesperrt == 80000).
 
     ## 2. Erzeuger und Verbraucher
     fach | Fach.

@@ -19,6 +19,11 @@ SPF_fremd_t* spf_fremd_erstellen(BIS_speicher_t* speicher);
 // Entlädt alle Bibliotheken und gibt das Trampolin frei
 void spf_fremd_freigeben(SPF_fremd_t* fremd);
 
+// Legt das Trampolin vorab an; nötig, bevor mehrere Fäden zugleich rufen
+void spf_fremd_vorbereiten(SPF_fremd_t* fremd);
+// Ein aufgegebener Faden steckt noch in fremdem Code: nichts mehr entladen oder freigeben
+void spf_fremd_behalten(SPF_fremd_t* fremd);
+
 // Adresse von `symbol` in der Bibliothek; lädt sie beim ersten Mal. NULL mit Meldung in `fehler`.
 void* spf_fremd_symbol(
     SPF_fremd_t* fremd,

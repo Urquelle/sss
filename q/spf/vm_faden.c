@@ -1,0 +1,572 @@
+// Fäden in der VM (k/parallel-programming.md Abschnitt 6.1), eingebunden von vm.c.
+//
+// Jeder Faden ist ein Betriebssystemfaden mit eigenem Register- und Aufrufstapel. Seine lokalen
+// Variablen und seine `umgebung` liegen in einem Bereich hinter dem Speicher des Hauptfadens,
+// damit die Zugriffsprüfungen auch für ihn gelten.
+//
+// Alles, was ein aufgegebener Faden nach seiner Rückkehr noch berührt (Lauf, Fadeneintrag,
+// VM-Speicher), stammt vom Betriebssystem und nicht aus dem Speicher des Aufrufers.
+
+#define SPF_VM_FADEN_BEREICH     (64ULL * 1024ULL * 1024ULL)
+#define SPF_VM_KONTINGENT        1000ULL
+#define SPF_VM_AUFGEBEN_NS       2000000000ULL
+
+typedef enum SPF_vm_faden_zustand_e
+{
+    SPF_VM_FADEN_OFFEN,
+    SPF_VM_FADEN_WIRD_ERWARTET,
+    SPF_VM_FADEN_BEENDET,
+} SPF_vm_faden_zustand_e;
+
+struct SPF_vm_faden_t
+{
+    BIS_faden_t os;
+    SPF_vm_lauf_t* lauf;
+    n64 kennung; // 0: Hauptfaden
+    SPF_vm_faden_zustand_e zustand;
+    g32 fertig; // die Fadenroutine ist zurückgekehrt (unter `lauf->sperre`)
+    n64 block;  // Versatz des eigenen Bereichs im VM-Speicher
+    n64 block_größe;
+    n64 sp;
+    n64 sp_grenze;
+    n64 umgebung_adr;
+    n64 daten;
+    g32 routine_id;
+    n64 kontingent; // noch zugeteilte Schritte
+    n64 schritte;
+    SPF_vm_wert_t* reg_stapel;
+    SPF_vm_rahmen_t* rahmen_stapel;
+};
+
+struct SPF_vm_lauf_t
+{
+    BIS_speicher_t* speicher; // Speicher des Aufrufers: nur unter `sperre` und nie nach einem Abbruch
+    SPF_vm_programm_t* prog;
+    n8* roh;
+    n8* mem;
+    n64 mem_größe;      // samt Fadenbereich
+    n64 bereich_anfang; // Beginn des Fadenbereichs = Ende des Hauptfaden-Speichers
+    SPF_backend_optionen_t opt;
+    BIS_sperre_t sperre;
+    BIS_bedingung_t geändert;
+    SPF_vm_faden_t** fäden; // Index = Kennung - 1; Einträge bleiben, um doppeltes Warten zu erkennen
+    n64 anzahl;
+    n64 platz;
+    n64 rest_schritte;
+    n64 verbraucht; // Schritte beendeter Fäden
+    g32 abbruch;    // atomar gelesen
+    char meldung[512];
+};
+
+static w32
+vm_lauf_abgebrochen(SPF_vm_lauf_t* lauf)
+{
+    return __atomic_load_n(&lauf->abbruch, __ATOMIC_ACQUIRE) != 0;
+}
+
+// Gibt die Sperre frei, unter der ein `#ausgabe` zusammenhängend bleibt
+static void
+vm_lauf_ausgabe_freigeben(SPF_vm_faden_t* faden)
+{
+    if (faden != NULL)
+    {
+        bis_bs_sperre_entsperren(&faden->lauf->sperre);
+    }
+}
+
+static void*
+vm_lauf_anfordern(n64 größe)
+{
+    void* erg = bis_betriebssystem_speicher_anfordern((g64)größe);
+    if (erg != NULL)
+    {
+        memset(erg, 0, (size_t)größe);
+    }
+    return erg;
+}
+
+// Erster Fehler gewinnt. Alle Fäden sehen das Abbruchzeichen beim nächsten Befehl.
+static void
+vm_lauf_fehler(SPF_vm_lauf_t* lauf, BIS_text_t meldung)
+{
+    bis_bs_sperre_sperren(&lauf->sperre);
+    w32 erster = !vm_lauf_abgebrochen(lauf);
+    if (erster)
+    {
+        snprintf(lauf->meldung, sizeof(lauf->meldung), "%.*s", (int)meldung.größe,
+            meldung.daten != NULL ? meldung.daten : "");
+        __atomic_store_n(&lauf->abbruch, 1, __ATOMIC_RELEASE);
+        bis_bs_bedingung_wecken_alle(&lauf->geändert);
+    }
+    w32 beenden = erster && lauf->opt.beende_prozess && lauf->anzahl > 0;
+    bis_bs_sperre_entsperren(&lauf->sperre);
+
+    if (beenden)
+    {
+        if (lauf->opt.ausgabe != NULL)
+        {
+            fflush(lauf->opt.ausgabe);
+        }
+        fprintf(stderr, "Laufzeitfehler: %s\n", lauf->meldung);
+        fflush(stderr);
+        _Exit(1);
+    }
+}
+
+// Holt die nächste Portion aus dem gemeinsamen Schrittbudget
+static w32
+vm_lauf_kontingent(SPF_vm_faden_t* faden)
+{
+    SPF_vm_lauf_t* lauf = faden->lauf;
+    bis_bs_sperre_sperren(&lauf->sperre);
+    n64 portion = lauf->rest_schritte < SPF_VM_KONTINGENT ? lauf->rest_schritte : SPF_VM_KONTINGENT;
+    lauf->rest_schritte -= portion;
+    bis_bs_sperre_entsperren(&lauf->sperre);
+    faden->kontingent = portion;
+    return portion > 0;
+}
+
+static void
+vm_faden_stapel_freigeben(SPF_vm_faden_t* faden)
+{
+    bis_betriebssystem_speicher_freigeben(faden->reg_stapel);
+    bis_betriebssystem_speicher_freigeben(faden->rahmen_stapel);
+    faden->reg_stapel = NULL;
+    faden->rahmen_stapel = NULL;
+}
+
+static w32
+vm_faden_stapel_anlegen(SPF_vm_faden_t* faden)
+{
+    faden->reg_stapel = (SPF_vm_wert_t*)vm_lauf_anfordern(
+        (n64)SPF_VM_REGISTER_STAPEL_GRÖSSE * (n64)sizeof(SPF_vm_wert_t));
+    faden->rahmen_stapel = (SPF_vm_rahmen_t*)vm_lauf_anfordern(
+        (n64)SPF_VM_MAX_AUFRUF_TIEFE * (n64)sizeof(SPF_vm_rahmen_t));
+    if (faden->reg_stapel == NULL || faden->rahmen_stapel == NULL)
+    {
+        vm_faden_stapel_freigeben(faden);
+        return false;
+    }
+    return true;
+}
+
+static void
+vm_faden_einstieg(void* kontext)
+{
+    SPF_vm_faden_t* faden = (SPF_vm_faden_t*)kontext;
+    SPF_vm_lauf_t* lauf = faden->lauf;
+    SPF_vm_wert_t argument = { .n = faden->daten };
+
+    SPF_backend_ergebnis_t erg = vm_routine_ausführen_intern(
+        lauf->speicher, lauf->prog, faden->routine_id, lauf->mem, lauf->mem_größe, &faden->sp,
+        faden->umgebung_adr, faden->reg_stapel, faden->rahmen_stapel,
+        0, &faden->schritte, &lauf->opt, faden, &argument);
+
+    if (!erg.erfolgreich && !vm_lauf_abgebrochen(lauf))
+    {
+        vm_lauf_fehler(lauf, erg.fehler_text);
+    }
+
+    bis_bs_sperre_sperren(&lauf->sperre);
+    lauf->verbraucht += faden->schritte;
+    faden->fertig = true;
+    bis_bs_bedingung_wecken_alle(&lauf->geändert);
+    bis_bs_sperre_entsperren(&lauf->sperre);
+}
+
+// Erste Lücke der Länge `größe` im Fadenbereich (unter `sperre`); 0: kein Platz
+static n64
+vm_faden_block_suchen(const SPF_vm_lauf_t* lauf, n64 größe)
+{
+    n64 anfang = lauf->bereich_anfang;
+    n64 ende = lauf->mem_größe;
+    for (w32 verschoben = true; verschoben;)
+    {
+        verschoben = false;
+        for (n64 i = 0; i < lauf->anzahl; ++i)
+        {
+            const SPF_vm_faden_t* f = lauf->fäden[i];
+            if (f->zustand != SPF_VM_FADEN_BEENDET &&
+                anfang < f->block + f->block_größe && f->block < anfang + größe)
+            {
+                anfang = f->block + f->block_größe;
+                verschoben = true;
+            }
+        }
+    }
+    return größe <= ende && anfang <= ende - größe ? anfang : 0;
+}
+
+// Liefert in `kennung` die Nummer des Fadens (ab 1) oder 0, wenn er nicht starten konnte.
+// Rückgabe NULL oder die Meldung eines Laufzeitfehlers.
+static const char*
+vm_faden_starten(
+    SPF_vm_faden_t* aufrufer, n64 routine_wert, n64 daten, n64 stapel_größe, n64 umgebung_adr, n64* kennung)
+{
+    SPF_vm_lauf_t* lauf = aufrufer->lauf;
+    *kennung = 0;
+
+    if ((routine_wert & SPF_VM_ROUTINENWERT) == 0)
+    {
+        return "VM: Faden mit leerem Routinenwert gestartet";
+    }
+    n64 routine_id = routine_wert & ~SPF_VM_ROUTINENWERT;
+    if (routine_id >= bis_sf_anzahl(&lauf->prog->routinen))
+    {
+        return "VM: Ungültige Routine für einen Faden";
+    }
+
+    n64 größe = stapel_größe < 4096 ? 4096 : stapel_größe;
+    n64 umg_größe = lauf->prog->umgebung_größe > 0 ? (n64)lauf->prog->umgebung_größe : 64;
+    n64 umg_platz = vm_ausrichten(umg_größe, 16);
+    if (größe > SPF_VM_FADEN_BEREICH)
+    {
+        return NULL;
+    }
+    n64 block_größe = umg_platz + vm_ausrichten(größe, 16);
+
+    const n8* umg_quelle = vm_bereich(lauf->mem, lauf->opt.fremd != NULL ? SPF_VM_OHNE_GRENZE : lauf->mem_größe,
+        umgebung_adr, umg_größe);
+    if (umg_quelle == NULL)
+    {
+        return "VM: Ungültige umgebung beim Start eines Fadens";
+    }
+
+    SPF_vm_faden_t* faden = (SPF_vm_faden_t*)vm_lauf_anfordern(sizeof(SPF_vm_faden_t));
+    if (faden == NULL || !vm_faden_stapel_anlegen(faden))
+    {
+        bis_betriebssystem_speicher_freigeben(faden);
+        return NULL;
+    }
+
+    w32 gestartet = false;
+    bis_bs_sperre_sperren(&lauf->sperre);
+    if (lauf->anzahl == lauf->platz)
+    {
+        n64 platz = lauf->platz > 0 ? lauf->platz * 2 : 16;
+        SPF_vm_faden_t** mehr = (SPF_vm_faden_t**)vm_lauf_anfordern(platz * sizeof(SPF_vm_faden_t*));
+        if (mehr != NULL)
+        {
+            if (lauf->anzahl > 0)
+            {
+                memcpy(mehr, lauf->fäden, (size_t)lauf->anzahl * sizeof(SPF_vm_faden_t*));
+            }
+            bis_betriebssystem_speicher_freigeben(lauf->fäden);
+            lauf->fäden = mehr;
+            lauf->platz = platz;
+        }
+    }
+    n64 block = lauf->anzahl < lauf->platz ? vm_faden_block_suchen(lauf, block_größe) : 0;
+    if (block != 0 && !vm_lauf_abgebrochen(lauf))
+    {
+        faden->lauf = lauf;
+        faden->kennung = lauf->anzahl + 1;
+        faden->zustand = SPF_VM_FADEN_OFFEN;
+        faden->block = block;
+        faden->block_größe = block_größe;
+        faden->routine_id = (g32)routine_id;
+        faden->daten = daten;
+        faden->umgebung_adr = vm_adresse(lauf->mem, block);
+        faden->sp = block + umg_platz;
+        faden->sp_grenze = block + block_größe;
+
+        // Kopie der umgebung vom Startzeitpunkt: eigener thread_index, kein temp_speicherwirt
+        n8* umg = lauf->mem + block;
+        memcpy(umg, umg_quelle, (size_t)umg_größe);
+        n32 index = (n32)faden->kennung;
+        memcpy(umg, &index, sizeof(index));
+        g64 temp = lauf->prog->modul->umgebung_temp_versatz;
+        if (temp >= 0 && (n64)temp + 16 <= umg_größe)
+        {
+            memset(umg + temp, 0, 16);
+        }
+
+        // Vor dem Start eintragen: der neue Faden sieht sich selbst
+        lauf->fäden[lauf->anzahl++] = faden;
+        gestartet = bis_bs_faden_starten(&faden->os, vm_faden_einstieg, faden);
+        if (!gestartet)
+        {
+            lauf->anzahl -= 1;
+        }
+    }
+    bis_bs_sperre_entsperren(&lauf->sperre);
+
+    if (!gestartet)
+    {
+        vm_faden_stapel_freigeben(faden);
+        bis_betriebssystem_speicher_freigeben(faden);
+        return NULL;
+    }
+    *kennung = faden->kennung;
+    return NULL;
+}
+
+// NULL oder die Meldung eines Laufzeitfehlers. Bei einem Abbruch kehrt sie ohne Warten zurück.
+static const char*
+vm_faden_warten(SPF_vm_faden_t* aufrufer, n64 kennung)
+{
+    SPF_vm_lauf_t* lauf = aufrufer->lauf;
+    const char* fehler = NULL;
+
+    bis_bs_sperre_sperren(&lauf->sperre);
+    SPF_vm_faden_t* faden = (kennung > 0 && kennung <= lauf->anzahl) ? lauf->fäden[kennung - 1] : NULL;
+    if (faden == NULL)
+    {
+        fehler = "VM: Warten auf einen Faden, der nie gestartet wurde";
+    }
+    else if (kennung == aufrufer->kennung)
+    {
+        fehler = "VM: Ein Faden kann nicht auf sich selbst warten";
+    }
+    else if (faden->zustand != SPF_VM_FADEN_OFFEN)
+    {
+        fehler = "VM: Auf diesen Faden wurde schon gewartet";
+    }
+    else
+    {
+        faden->zustand = SPF_VM_FADEN_WIRD_ERWARTET;
+        while (!faden->fertig && !vm_lauf_abgebrochen(lauf))
+        {
+            bis_bs_bedingung_warten(&lauf->geändert, &lauf->sperre);
+        }
+    }
+    w32 fertig = fehler == NULL && faden->fertig;
+    bis_bs_sperre_entsperren(&lauf->sperre);
+
+    if (fertig)
+    {
+        bis_bs_faden_warten(&faden->os);
+        bis_bs_sperre_sperren(&lauf->sperre);
+        faden->zustand = SPF_VM_FADEN_BEENDET;
+        bis_bs_sperre_entsperren(&lauf->sperre);
+        vm_faden_stapel_freigeben(faden);
+    }
+    return fehler;
+}
+
+static SPF_vm_lauf_t*
+vm_lauf_erstellen(
+    BIS_speicher_t* speicher, SPF_vm_programm_t* prog, SPF_backend_optionen_t optionen,
+    n64 haupt_größe, n64 max_schritte)
+{
+    SPF_vm_lauf_t* lauf = (SPF_vm_lauf_t*)vm_lauf_anfordern(sizeof(SPF_vm_lauf_t));
+    if (lauf == NULL)
+    {
+        return NULL;
+    }
+    lauf->speicher = speicher;
+    lauf->prog = prog;
+    lauf->opt = optionen;
+    lauf->bereich_anfang = vm_ausrichten(haupt_größe, 16);
+    lauf->mem_größe = lauf->bereich_anfang + SPF_VM_FADEN_BEREICH;
+    lauf->rest_schritte = max_schritte;
+    // Der Fadenbereich wird nicht vorab genullt: ALLOKA nullt, was ein Faden benutzt
+    lauf->roh = (n8*)bis_betriebssystem_speicher_anfordern((g64)(lauf->mem_größe + SPF_VM_AUSRICHTUNG));
+    if (lauf->roh == NULL)
+    {
+        bis_betriebssystem_speicher_freigeben(lauf);
+        return NULL;
+    }
+    lauf->mem = lauf->roh + (SPF_VM_AUSRICHTUNG - (uintptr_t)lauf->roh % SPF_VM_AUSRICHTUNG) % SPF_VM_AUSRICHTUNG;
+    memset(lauf->mem, 0, (size_t)lauf->bereich_anfang);
+    bis_bs_sperre_init(&lauf->sperre);
+    bis_bs_bedingung_init(&lauf->geändert);
+    return lauf;
+}
+
+// Wartet nach einem Abbruch höchstens bis `frist` auf den Faden; unwahr: er hängt noch
+static w32
+vm_faden_abfangen(SPF_vm_faden_t* faden, n64 frist)
+{
+    BIS_betriebssystem_t bs = bis_bs();
+    for (;;)
+    {
+        bis_bs_sperre_sperren(&faden->lauf->sperre);
+        w32 fertig = faden->fertig;
+        bis_bs_sperre_entsperren(&faden->lauf->sperre);
+        if (fertig)
+        {
+            return true;
+        }
+        if (bis_bs_zeit_ns(&bs) >= frist)
+        {
+            return false;
+        }
+        bis_bs_schlafen_ms(1);
+    }
+}
+
+// Räumt den Lauf ab. Hängende Fäden werden aufgegeben; dann bleibt alles absichtlich belegt.
+static void
+vm_lauf_abschließen(SPF_vm_lauf_t* lauf, w32 haupt_aufgegeben)
+{
+    BIS_betriebssystem_t bs = bis_bs();
+    n64 frist = bis_bs_zeit_ns(&bs) + SPF_VM_AUFGEBEN_NS;
+    w32 aufgegeben = haupt_aufgegeben;
+
+    // `anzahl` wächst nach dem Abbruch nicht mehr; ohne Abbruch ist auf alle gewartet worden
+    for (n64 i = 0; i < lauf->anzahl; ++i)
+    {
+        SPF_vm_faden_t* faden = lauf->fäden[i];
+        if (faden->zustand == SPF_VM_FADEN_BEENDET)
+        {
+            continue;
+        }
+        if (!vm_faden_abfangen(faden, frist))
+        {
+            aufgegeben = true;
+            continue;
+        }
+        bis_bs_faden_warten(&faden->os);
+        faden->zustand = SPF_VM_FADEN_BEENDET;
+        vm_faden_stapel_freigeben(faden);
+    }
+
+    if (aufgegeben)
+    {
+        spf_fremd_behalten(lauf->opt.fremd);
+        return;
+    }
+    for (n64 i = 0; i < lauf->anzahl; ++i)
+    {
+        bis_betriebssystem_speicher_freigeben(lauf->fäden[i]);
+    }
+    bis_betriebssystem_speicher_freigeben(lauf->fäden);
+    bis_bs_bedingung_zerstören(&lauf->geändert);
+    bis_bs_sperre_zerstören(&lauf->sperre);
+    bis_betriebssystem_speicher_freigeben(lauf->roh);
+    bis_betriebssystem_speicher_freigeben(lauf);
+}
+
+// --- Hauptfaden eines Laufs mit Fäden ----------------------------------------------------------
+
+typedef struct SPF_vm_haupt_t
+{
+    SPF_vm_faden_t faden;
+    g32 init_id;
+    g32 start_id;
+    SPF_backend_ergebnis_t ergebnis;
+} SPF_vm_haupt_t;
+
+static void
+vm_haupt_einstieg(void* kontext)
+{
+    SPF_vm_haupt_t* haupt = (SPF_vm_haupt_t*)kontext;
+    SPF_vm_faden_t* faden = &haupt->faden;
+    SPF_vm_lauf_t* lauf = faden->lauf;
+    n64 sp = faden->sp;
+
+    SPF_backend_ergebnis_t erg = { .erfolgreich = true };
+    if (haupt->init_id != SPF_IR_ROUTINE_UNGÜLTIG && haupt->init_id != haupt->start_id)
+    {
+        erg = vm_routine_ausführen_intern(
+            lauf->speicher, lauf->prog, haupt->init_id, lauf->mem, lauf->mem_größe, &sp, faden->umgebung_adr,
+            faden->reg_stapel, faden->rahmen_stapel, 0, &faden->schritte, &lauf->opt, faden, NULL);
+    }
+    if (erg.erfolgreich)
+    {
+        erg = vm_routine_ausführen_intern(
+            lauf->speicher, lauf->prog, haupt->start_id, lauf->mem, lauf->mem_größe, &sp, faden->umgebung_adr,
+            faden->reg_stapel, faden->rahmen_stapel, 0, &faden->schritte, &lauf->opt, faden, NULL);
+    }
+
+    if (erg.erfolgreich && !vm_lauf_abgebrochen(lauf))
+    {
+        // Beim Ende von `Ausführen` muss auf jeden Faden gewartet worden sein
+        bis_bs_sperre_sperren(&lauf->sperre);
+        w32 offen = false;
+        for (n64 i = 0; i < lauf->anzahl; ++i)
+        {
+            offen = offen || lauf->fäden[i]->zustand != SPF_VM_FADEN_BEENDET;
+        }
+        bis_bs_sperre_entsperren(&lauf->sperre);
+        if (offen)
+        {
+            vm_lauf_fehler(lauf, bis_text("VM: Das Programm endet, ohne auf alle Fäden gewartet zu haben"));
+        }
+    }
+    else if (!erg.erfolgreich && !vm_lauf_abgebrochen(lauf))
+    {
+        vm_lauf_fehler(lauf, erg.fehler_text);
+    }
+
+    bis_bs_sperre_sperren(&lauf->sperre);
+    haupt->ergebnis = erg;
+    faden->fertig = true;
+    bis_bs_bedingung_wecken_alle(&lauf->geändert);
+    bis_bs_sperre_entsperren(&lauf->sperre);
+}
+
+// Führt einen fertig vorbereiteten Lauf aus und räumt ihn ab. Für REPL und Bibliothek läuft auch
+// `Ausführen` in einem eigenen Faden, damit selbst ein hängender Hauptfaden aufgegeben werden kann.
+static SPF_backend_ergebnis_t
+vm_lauf_ausführen(SPF_vm_lauf_t* lauf, g32 start_id, n64 sp, n64 umgebung_adr)
+{
+    SPF_backend_ergebnis_t erg = { .erfolgreich = false, .fehler_text = bis_text("VM: Kein Speicher für Fäden") };
+    BIS_speicher_t* speicher = lauf->speicher;
+
+    SPF_vm_haupt_t* haupt = (SPF_vm_haupt_t*)vm_lauf_anfordern(sizeof(SPF_vm_haupt_t));
+    if (haupt == NULL || !vm_faden_stapel_anlegen(&haupt->faden))
+    {
+        bis_betriebssystem_speicher_freigeben(haupt);
+        vm_lauf_abschließen(lauf, false);
+        return erg;
+    }
+    haupt->faden.lauf = lauf;
+    haupt->faden.sp = sp;
+    haupt->faden.sp_grenze = lauf->bereich_anfang;
+    haupt->faden.umgebung_adr = umgebung_adr;
+    haupt->init_id = lauf->prog->init_routine_id;
+    haupt->start_id = start_id;
+
+    w32 aufgegeben = false;
+    if (lauf->opt.beende_prozess ||
+        !bis_bs_faden_starten(&haupt->faden.os, vm_haupt_einstieg, haupt))
+    {
+        vm_haupt_einstieg(haupt);
+    }
+    else
+    {
+        bis_bs_sperre_sperren(&lauf->sperre);
+        while (!haupt->faden.fertig && !vm_lauf_abgebrochen(lauf))
+        {
+            bis_bs_bedingung_warten(&lauf->geändert, &lauf->sperre);
+        }
+        bis_bs_sperre_entsperren(&lauf->sperre);
+
+        BIS_betriebssystem_t bs = bis_bs();
+        aufgegeben = !vm_faden_abfangen(&haupt->faden, bis_bs_zeit_ns(&bs) + SPF_VM_AUFGEBEN_NS);
+        if (!aufgegeben)
+        {
+            bis_bs_faden_warten(&haupt->faden.os);
+        }
+    }
+
+    bis_bs_sperre_sperren(&lauf->sperre);
+    if (!aufgegeben)
+    {
+        erg = haupt->ergebnis;
+    }
+    n64 schritte = lauf->verbraucht + haupt->faden.schritte;
+    if (vm_lauf_abgebrochen(lauf))
+    {
+        size_t länge = strlen(lauf->meldung);
+        char* kopie = (char*)speicher->Anfordern(speicher, (g64)länge + 1);
+        memcpy(kopie, lauf->meldung, länge + 1);
+        erg.erfolgreich = false;
+        erg.fehler_text = bis_text(kopie);
+    }
+    bis_bs_sperre_entsperren(&lauf->sperre);
+    erg.schritte_ausgeführt = schritte;
+
+    if (!aufgegeben)
+    {
+        vm_faden_stapel_freigeben(&haupt->faden);
+    }
+    vm_lauf_abschließen(lauf, aufgegeben);
+    if (!aufgegeben)
+    {
+        bis_betriebssystem_speicher_freigeben(haupt);
+    }
+    return erg;
+}

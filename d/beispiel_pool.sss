@@ -1,6 +1,6 @@
 ## Beispielprogramm: Arbeiter-Pool (std/parallel.sss)
-## Fäden laufen bisher nur nativ:
-##   e/sss --backend x64 -o e/pool.exe d/beispiel_pool.sss  &&  e/pool.exe
+## Ausführen (VM):  e/sss d/beispiel_pool.sss
+## Nativ:           e/sss --backend x64 -o e/pool.exe d/beispiel_pool.sss  &&  e/pool.exe
 
 Parallel || #import "std/parallel.sss".
 Atomar   || #import "std/atomar.sss".

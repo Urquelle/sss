@@ -1,6 +1,6 @@
 # Concept: Parallel Programming (`Parallel`, `Atomar`)
 
-**Status:** Designed (grilled); stages 1 and 2 implemented  
+**Status:** Designed (grilled); stages 1 to 3 implemented  
 **Related Issues:** `sss-e92` (parallel programming), `sss-uaw.3` (C callbacks), `sss-hsd.1` (`#wenn`), `sss-52s` (`SeitenWirt`)
 
 ---
@@ -127,7 +127,7 @@ Addieren[T] || (ziel | *T; wert | T) -> T #eingebaut.
 ## 7. Stages
 
 1. `#eingebaut`, `#import` from the shipped library, and `Atomar` in VM and native backend.
-2. Native threads, `std/parallel.sss`, `Sperre`, `Bedingung`, thread-safe `SeitenWirt`. Until stage 3, a VM run that uses threads reports that `--backend x64` is required.
+2. Native threads, `std/parallel.sss`, `Sperre`, `Bedingung`, thread-safe `SeitenWirt`. Until stage 3, a VM run that used threads reported that `--backend x64` was required.
 3. Threads in VM and REPL.
 
 ### 7.1 Notes on stage 2

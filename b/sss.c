@@ -701,6 +701,7 @@ main(int argc, char* argv[])
             .ausgabe = stdout,
             .ausgabe_puffer = NULL,
             .fremd = fremd_erlaubnis,
+            .beende_prozess = true,
         };
         SPF_backend_ergebnis_t erg = backend.Ausführen(schöpfer.pspeicher, artefakt, bis_text(start_name), vm_opt);
         spf_schöpfer_ausführung_beendet(&schöpfer, dateiname, bis_text(start_name), erg.erfolgreich, erg.rückgabe_ganz);

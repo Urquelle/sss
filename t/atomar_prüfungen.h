@@ -24,5 +24,6 @@ Prüfung_Ergebnis atomar_prüfer_annahme_warnung_prüfen(SPF_schöpfer_t* schöp
 Prüfung_Ergebnis atomar_prüfer_modul_typen_prüfen(SPF_schöpfer_t* schöpfer, Atomar_Prüfer* prüfer);
 Prüfung_Ergebnis atomar_prüfer_fäden_prüfen(SPF_schöpfer_t* schöpfer, Atomar_Prüfer* prüfer);
 Prüfung_Ergebnis atomar_prüfer_faden_fehler_prüfen(SPF_schöpfer_t* schöpfer, Atomar_Prüfer* prüfer);
+Prüfung_Ergebnis atomar_prüfer_vm_fäden_prüfen(SPF_schöpfer_t* schöpfer, Atomar_Prüfer* prüfer);
 
 #endif

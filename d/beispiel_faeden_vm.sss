@@ -1,0 +1,54 @@
+## Beispielprogramm: Fäden in der VM und in der REPL
+## Ausführen: e/sss d/beispiel_faeden_vm.sss
+## Verboten:  e/sss --ohne-fremd d/beispiel_faeden_vm.sss   (Fäden brauchen dieselbe Erlaubnis)
+
+Parallel || #import "std/parallel.sss".
+
+Teil || schablone
+{
+    von   | N64.
+    bis   | N64.
+    summe | N64.
+}
+
+## Jeder Faden summiert seinen Abschnitt in lokalen Variablen auf seinem eigenen Stapel
+Summiere || (teil | *Teil)
+{
+    summe | N64 = 0.
+    i |= teil/von.
+    solange i <= teil/bis
+    {
+        summe += i.
+        i += 1.
+    }
+    teil/summe = summe.
+}
+
+Ausführen || () -> G32
+{
+    teile | [4]Teil.
+    fäden | [4]Parallel/Faden.
+
+    i | N64 = 0.
+    solange i < 4
+    {
+        teile[i]/von = i * 250 + 1.
+        teile[i]/bis = (i + 1) * 250.
+        faden; fehler |= Parallel/Starten(Summiere; &teile[i]; 65536).
+        annahme(fehler == Parallel/FadenFehler/KeinFehler).
+        fäden[i] = faden.
+        i += 1.
+    }
+
+    gesamt | N64 = 0.
+    k | N64 = 0.
+    solange k < 4
+    {
+        Parallel/Warten(&fäden[k]).
+        gesamt += teile[k]/summe.
+        k += 1.
+    }
+    annahme(gesamt == 500500).
+    #ausgabe »Fäden in der VM: ok«
+    ergo 0.
+}

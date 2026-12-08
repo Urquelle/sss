@@ -26,6 +26,9 @@ struct SPF_backend_optionen_t
     n64 ergebnis_bytes;
     // NULL (Standard): fremder Code wird nie ausgeführt. Sonst erlaubt (nur VM, k/ffi.md 5.2)
     struct SPF_fremd_t* fremd;
+    // Fäden (nur VM) brauchen dieselbe Erlaubnis wie fremder Code: `fremd` != NULL
+    w32 fäden_verboten; // trotz Erlaubnis nie, z. B. in `#!`
+    w32 beende_prozess; // Fehler in einem Lauf mit Fäden beendet den Prozess (Kommandozeile)
 };
 
 struct SPF_backend_ergebnis_t

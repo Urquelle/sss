@@ -448,6 +448,13 @@ bis_posix_faden_einstieg(void* parameter)
     return NULL;
 }
 
+void
+bis_bs_schlafen_ms(n32 millisekunden)
+{
+    struct timespec t = { (time_t)(millisekunden / 1000), (long)(millisekunden % 1000) * 1000000L };
+    nanosleep(&t, NULL);
+}
+
 n32
 bis_bs_cpu_kerne(void)
 {

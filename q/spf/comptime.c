@@ -500,6 +500,7 @@ spf_comptime_ausführen(
 
         // Vor der Ausführung entscheiden: ein »#!« läuft ganz oder gar nicht
         vm_opt.fremd = NULL;
+        vm_opt.fäden_verboten = true;
         SPF_ir_routine_t* nach_außen = spf_ir_fremd_erreichbar(speicher, modul, r->id);
         if (nach_außen != NULL)
         {

@@ -42,6 +42,7 @@ struct SPF_fremd_t
     g64 code_größe;
     // fflush der geladenen C-Laufzeit: ihre Puffer sind nicht die des Erstellers
     int (*c_leeren)(void*);
+    w32 behalten; // ein aufgegebener Faden läuft noch: nicht freigeben
 };
 
 static BIS_text_t
@@ -154,9 +155,27 @@ spf_fremd_erstellen(BIS_speicher_t* speicher)
 }
 
 void
+spf_fremd_vorbereiten(SPF_fremd_t* fremd)
+{
+    if (fremd != NULL && fremd->code == NULL)
+    {
+        (void)fremd_trampolin_bauen(fremd); // ein Fehlschlag wird beim Aufruf gemeldet
+    }
+}
+
+void
+spf_fremd_behalten(SPF_fremd_t* fremd)
+{
+    if (fremd != NULL)
+    {
+        fremd->behalten = true;
+    }
+}
+
+void
 spf_fremd_freigeben(SPF_fremd_t* fremd)
 {
-    if (fremd == NULL)
+    if (fremd == NULL || fremd->behalten)
     {
         return;
     }
@@ -370,11 +389,14 @@ spf_fremd_aufrufen(
     n64 bytes = r.stapel_anzahl * 8 + (win ? 32 : 0);
     r.bereich = (bytes + 15) & ~(n64)15;
 
+    // Nach dem Sprung `fremd` nicht mehr lesen: ein aufgegebener Faden kehrt eventuell erst
+    // zurück, wenn der Speicher des Aufrufers schon freigegeben ist
+    int (*c_leeren)(void*) = fremd->c_leeren;
     fremd_springen(fremd->code, &r);
 
-    if (fremd->c_leeren != NULL)
+    if (c_leeren != NULL)
     {
-        fremd->c_leeren(NULL);
+        c_leeren(NULL);
     }
     *ergebnis_ganz = r.erg_ganz;
     *ergebnis_gleit = r.erg_gleit;

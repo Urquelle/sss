@@ -70,6 +70,8 @@ bash s/c.sh fuzz       # LibFuzzer-Harness bauen & 10s-Smoke-Test auf t/fuzz/cor
 bash s/c.sh ohne-tests # Nur kompilieren
 ```
 
+Linux lässt sich auch von Windows aus prüfen: `docker build -f Dockerfile.linux -t sss-linux .` und `docker run --rm sss-linux`. Mit 2 GB Arbeitsspeicher läuft die vollständige Suite dort derzeit nicht durch: das System beendet sie wegen ihres Speicherverbrauchs (`sss-0ky`).
+
 ---
 
 ## CLI & Interaktives REPL
@@ -596,7 +598,8 @@ Ausführen || () -> G32
 }
 ```
 
-- Bisher nur nativ (`--backend x64`), unter Windows und Linux.
+- Nativ, in der VM (`sss programm.sss`) und in der REPL, unter Windows und Linux. In `#!` nicht.
+- In der VM gilt dieselbe Erlaubnis wie für fremden Code (`--ohne-fremd` verbietet Fäden). Alle Fäden teilen sich 10 Millionen Schritte und zusätzlich 64 MiB für ihre Stapel. In REPL und Bibliothek wird ein nach einem Fehler hängender Faden nach 2 Sekunden aufgegeben; Verklemmungen werden nicht erkannt.
 - Auf jeden Faden genau einmal warten. Datenrennen verhindert der Ersteller nicht.
 - `Parallel/Sperre` und `Parallel/Bedingung` sind genullt sofort benutzbar.
 - Aufrufe mit Wirkung nie in `annahme(…)` schreiben: in `--modus schnell` und `klein` entfällt der ganze Ausdruck. Der Ersteller warnt, wenn der Aufgerufene einen Zeiger oder eine Sicht ohne `konst` bekommt.
@@ -629,8 +632,8 @@ Alle Kernfeatures lassen sich direkt mit dem Ersteller ausführen:
 
 | Datei | Inhalt | Aufruf |
 |---|---|---|
-| [`d/beispiel_pool.sss`](d/beispiel_pool.sss) | Arbeiter-Pool mit zwei Aufgabenarten | `e/sss --backend x64 -o e/pool.exe d/beispiel_pool.sss` |
-| [`d/beispiel_parallel.sss`](d/beispiel_parallel.sss) | Fäden, `Sperre`, `Bedingung`, `umgebung` je Faden | `e/sss --backend x64 -o e/parallel.exe d/beispiel_parallel.sss` |
+| [`d/beispiel_pool.sss`](d/beispiel_pool.sss) | Arbeiter-Pool mit zwei Aufgabenarten | `e/sss d/beispiel_pool.sss` |
+| [`d/beispiel_parallel.sss`](d/beispiel_parallel.sss) | Fäden, `Sperre`, `Bedingung`, `umgebung` je Faden | `e/sss d/beispiel_parallel.sss` |
 | [`d/beispiel_atomar.sss`](d/beispiel_atomar.sss) | `Atomar`: atomare Operationen | `e/sss d/beispiel_atomar.sss` |
 | [`d/beispiel_seitenwirt.sss`](d/beispiel_seitenwirt.sss) | `SeitenWirt` mit `VirtualAlloc`/`mmap`, `ArenaWirt` darauf | `e/sss d/beispiel_seitenwirt.sss` |
 | [`d/beispiel_bedingte_uebersetzung.sss`](d/beispiel_bedingte_uebersetzung.sss) | `#wenn`, `#fehler`, `fremd` je Plattform | `e/sss d/beispiel_bedingte_uebersetzung.sss` |

@@ -21,6 +21,7 @@ Das Format orientiert sich an [Keep a Changelog](https://keepachangelog.com/de/1
 - **`#lade` ist idempotent (`sss-b51`):** dieselbe Datei wird je Übersetzungseinheit nur einmal eingebunden, statt `E0015` zu melden. Module können ihre Abhängigkeiten selbst laden; `std/seiten.sss` lädt `speicher.sss` mit.
 
 ### Hinzugefügt
+- **Fäden in VM und REPL (`sss-e92.3`):** `std/parallel.sss` läuft jetzt auch mit `sss programm.sss` und `--repl`, mit echten Betriebssystemfäden und denselben Laufzeitfehlern wie nativ. Erlaubnis wie für fremden Code, in `#!` verboten, gemeinsames Schrittbudget, 64 MiB für Fadenstapel. `Dockerfile.linux` prüft unter Linux. `d/beispiel_parallel.sss` rechnet dafür mit weniger Runden.
 - **Arbeiter-Pool (`sss-7a3`):** `Parallel/Pool` mit `Starten`, `Einreihen`, `Warten` und `Beenden`; Aufgaben sind beliebige Typen mit dem Vertrag `Parallel/Aufgabe`. Ohne Speicheranforderung. Beispiel `d/beispiel_pool.sss`.
 - **Warnung `E0051` (`sss-ydg`):** Aufrufe in `annahme(…)`, die laut Signatur schreiben können (Zeiger oder Sicht ohne `konst`), werden gemeldet, weil sie in `--modus schnell` und `klein` entfallen. Warnungen brechen Bauen, Ausführen und REPL nicht mehr ab.
 - **Fäden, nativ (`sss-e92.2`):** Modul `std/parallel.sss` (`Parallel || #import "std/parallel.sss".`) mit `Starten`, `Warten`, `Sperre`, `Bedingung`, `Schlafen` und `ProzessorAnzahl` unter Windows und Linux. Jeder Faden bekommt eine Kopie der `umgebung`; doppeltes oder vergessenes Warten ist ein Laufzeitfehler. In der VM und in `#!` noch nicht. Beispiel `d/beispiel_parallel.sss`.

@@ -68,7 +68,8 @@ atomar_prüfer_alle_prüfungen_ausführen(SPF_schöpfer_t* schöpfer, Atomar_Pr�
     atomar_prüfer_prüfung_ausführen(schöpfer, prüfer, bis_text("Warnung: Aufruf mit Wirkung in annahme"), atomar_prüfer_annahme_warnung_prüfen, ausgabe);
     atomar_prüfer_prüfung_ausführen(schöpfer, prüfer, bis_text("Typen und Methoden aus importierten Modulen"), atomar_prüfer_modul_typen_prüfen, ausgabe);
     atomar_prüfer_prüfung_ausführen(schöpfer, prüfer, bis_text("Fäden nativ in allen Sicherheitsmodi"), atomar_prüfer_fäden_prüfen, ausgabe);
-    atomar_prüfer_prüfung_ausführen(schöpfer, prüfer, bis_text("Fäden: Laufzeitfehler & VM-Meldung"), atomar_prüfer_faden_fehler_prüfen, ausgabe);
+    atomar_prüfer_prüfung_ausführen(schöpfer, prüfer, bis_text("Fäden: Laufzeitfehler nativ & VM ohne Erlaubnis"), atomar_prüfer_faden_fehler_prüfen, ausgabe);
+    atomar_prüfer_prüfung_ausführen(schöpfer, prüfer, bis_text("Fäden in der VM"), atomar_prüfer_vm_fäden_prüfen, ausgabe);
 }
 
 Prüfung_Ergebnis
@@ -342,6 +343,105 @@ atomar_prüfer_fäden_prüfen(SPF_schöpfer_t* schöpfer, Atomar_Prüfer* prüfe
     return prüfung_ergebnis_erfolg();
 }
 
+// Führt `quelle` in der VM aus, mit eigenem Speicher, der sofort wieder freigegeben wird (auch wenn
+// ein aufgegebener Faden noch läuft). Die Fehlermeldung bleibt bis zum nächsten Aufruf gültig.
+static SPF_backend_ergebnis_t
+qs_faden_vm(BIS_betriebssystem_t bs, const char* quelle, w32 mit_erlaubnis)
+{
+    static char meldung[512];
+    SPF_backend_ergebnis_t erg = { .erfolgreich = false, .fehler_text = bis_text("Übersetzung fehlgeschlagen") };
+    BIS_speicher_t sp = bis_speicher_arena(BIS_SPEICHER_MERKMAL_0);
+    SPF_ir_modul_t* modul = qs_x64_text_zu_ir(
+        &sp, bs, bis_text("e/qs_faden.sss"), bis_text((char*)quelle), SPF_SICHERHEIT_DEBUG, SPF_OPT_STUFE_O0);
+    SPF_backend_t backend = spf_vm_backend();
+    void* art = modul != NULL ? backend.Übersetzen(&sp, modul, spf_diagnostik(&sp)) : NULL;
+    if (art != NULL)
+    {
+        SPF_fremd_t* fremd = mit_erlaubnis ? spf_fremd_erstellen(&sp) : NULL;
+        SPF_backend_optionen_t opt = { .fremd = fremd };
+        erg = backend.Ausführen(&sp, art, bis_text("Ausführen"), opt);
+        spf_fremd_freigeben(fremd);
+    }
+    snprintf(meldung, sizeof(meldung), "%.*s", (int)erg.fehler_text.größe,
+        erg.fehler_text.daten != NULL ? erg.fehler_text.daten : "");
+    erg.fehler_text = bis_text(meldung);
+    bis_speicher_arena_zerstören(&sp);
+    return erg;
+}
+
+Prüfung_Ergebnis
+atomar_prüfer_vm_fäden_prüfen(SPF_schöpfer_t* schöpfer, Atomar_Prüfer* prüfer)
+{
+    (void)schöpfer;
+    (void)prüfer;
+    BIS_speicher_t sp = bis_speicher_arena(BIS_SPEICHER_MERKMAL_0);
+    BIS_betriebssystem_t bs = bis_bs();
+
+    // Dieselben Beispiele wie nativ
+    static const char* const beispiele[] = { "d/beispiel_parallel.sss", "d/beispiel_pool.sss" };
+    for (size_t b = 0; b < sizeof(beispiele) / sizeof(beispiele[0]); ++b)
+    {
+        BIS_datei_t datei = {0};
+        TEST_ANNAHME(bis_speicher_datei_einlesen(&sp, &bs, bis_text((char*)beispiele[b]), &datei), "Beispiel fehlt");
+        SPF_backend_ergebnis_t erg = qs_faden_vm(bs, datei.inhalt.daten, true);
+        TEST_ANNAHME(erg.erfolgreich, "Beispiel mit Fäden in der VM");
+        TEST_ANNAHME_GL_G32(0, (g32)erg.rückgabe_ganz, "Programm mit Fäden muss 0 liefern");
+    }
+
+#define QS_P "P || #import \"std/parallel.sss\".\nA || (x | *G32) { *x = 1. }\n"
+    static const struct { const char* quelle; const char* meldung; } fehler[] = {
+        { QS_P "Ausführen || () -> G32 { z | G32. f; e |= P/Starten(A; &z). k |= f. P/Warten(&f). P/Warten(&k). ergo 0. }\n",
+          "schon gewartet" },
+        { QS_P "Ausführen || () -> G32 { z | G32. f; e |= P/Starten(A; &z). ergo 0. }\n", "ohne auf alle" },
+        { QS_P "Ausführen || () -> G32 { f | P/Faden. P/Warten(&f). ergo 0. }\n", "nie gestartet" },
+        // Panik in einem Faden beendet den ganzen Lauf, auch während des Wartens
+        { QS_P "B || (x | *G32) { annahme(*x == 9). }\n"
+               "Ausführen || () -> G32 { z | G32. f; e |= P/Starten(B; &z). P/Warten(&f). ergo 0. }\n", "Annahme" },
+        // Alle Fäden teilen sich das Schrittbudget
+        { QS_P "B || (x | *G32) { solange wahr { } }\n"
+               "Ausführen || () -> G32 { z | G32. f; e |= P/Starten(B; &z). P/Warten(&f). ergo 0. }\n", "Fuel" },
+        // Ein zu kleiner Fadenstapel läuft über
+        { QS_P "B || (x | *G32) { groß | [4096]G32. *x = groß[0]. }\n"
+               "Ausführen || () -> G32 { z | G32. f; e |= P/Starten(B; &z; 4096). P/Warten(&f). ergo 0. }\n", "Speicherüberlauf" },
+    };
+    for (size_t i = 0; i < sizeof(fehler) / sizeof(fehler[0]); ++i)
+    {
+        SPF_backend_ergebnis_t erg = qs_faden_vm(bs, fehler[i].quelle, true);
+        TEST_ANNAHME(!erg.erfolgreich && qs_fremd_text_enthält(erg.fehler_text, fehler[i].meldung), "Fehlermeldung");
+    }
+
+    // Der Platz beendeter Fäden wird wiederverwendet; zu große Stapel liefern einen Fehlerwert
+    SPF_backend_ergebnis_t viele = qs_faden_vm(bs,
+        QS_P "Ausführen || () -> G32 {\n"
+             "  z | G32. n | G32 = 0.\n"
+             "  für i | 0..199 { f; e |= P/Starten(A; &z). wenn e == P/FadenFehler/KeinFehler { n += 1. P/Warten(&f). } }\n"
+             "  g; h |= P/Starten(A; &z; 1152921504606846976).\n"
+             "  annahme(h == P/FadenFehler/StartFehlgeschlagen ∧ g/kennung == 0).\n"
+             "  ergo n.\n"
+             "}\n", true);
+    TEST_ANNAHME(viele.erfolgreich, "Viele Fäden nacheinander");
+    TEST_ANNAHME_GL_G32(200, (g32)viele.rückgabe_ganz, "Alle Starts müssen gelingen");
+
+    // Hängende Fäden werden nach 2 s aufgegeben: einmal ein Faden, einmal `Ausführen` selbst.
+    // Beide kehren später zurück, während der Speicher des Laufs schon freigegeben ist.
+    static const char* const hängend[] = {
+        QS_P "S || (x | *G32) { P/Schlafen(2600). *x = 2. }\n"
+             "Ausführen || () -> G32 { z | G32. f; e |= P/Starten(S; &z). P/Schlafen(50). annahme(z == 9). ergo 0. }\n",
+        QS_P "B || (x | *G32) { annahme(*x == 9). }\n"
+             "Ausführen || () -> G32 { z | G32. f; e |= P/Starten(B; &z). P/Schlafen(2600). P/Warten(&f). ergo 0. }\n",
+    };
+    for (size_t i = 0; i < sizeof(hängend) / sizeof(hängend[0]); ++i)
+    {
+        SPF_backend_ergebnis_t erg = qs_faden_vm(bs, hängend[i], true);
+        TEST_ANNAHME(!erg.erfolgreich && qs_fremd_text_enthält(erg.fehler_text, "Annahme"), "Aufgeben");
+        bis_bs_schlafen_ms(1000);
+    }
+#undef QS_P
+
+    bis_speicher_arena_zerstören(&sp);
+    return prüfung_ergebnis_erfolg();
+}
+
 Prüfung_Ergebnis
 atomar_prüfer_faden_fehler_prüfen(SPF_schöpfer_t* schöpfer, Atomar_Prüfer* prüfer)
 {
@@ -374,16 +474,9 @@ atomar_prüfer_faden_fehler_prüfen(SPF_schöpfer_t* schöpfer, Atomar_Prüfer* 
     TEST_ANNAHME(qs_bedingt_meldet(bs, false, QS_P "R || () { Parallel/Schlafen(1). }\n", NULL), "Windows-Zweig");
     TEST_ANNAHME(qs_bedingt_meldet(bs, true, QS_P "R || () { Parallel/Schlafen(1). }\n", NULL), "Linux-Zweig");
 
-    // Bis Stufe 3 meldet die VM, dass Fäden --backend x64 brauchen
-    SPF_ir_modul_t* modul = qs_x64_text_zu_ir(&sp, bs, bis_text("e/qs_faden.sss"), bis_text((char*)fehler[0]),
-        SPF_SICHERHEIT_DEBUG, SPF_OPT_STUFE_O0);
-    TEST_ANNAHME(modul != NULL, "IR fehlt");
-    SPF_backend_t backend = spf_vm_backend();
-    void* art = backend.Übersetzen(&sp, modul, spf_diagnostik(&sp));
-    TEST_ANNAHME(art != NULL, "VM-Übersetzung");
-    SPF_backend_optionen_t opt = {0};
-    SPF_backend_ergebnis_t erg = backend.Ausführen(&sp, art, bis_text("Ausführen"), opt);
-    TEST_ANNAHME(!erg.erfolgreich && qs_fremd_text_enthält(erg.fehler_text, "--backend x64"), "VM-Meldung");
+    // Ohne Erlaubnis für fremden Code gibt es in der VM auch keine Fäden
+    SPF_backend_ergebnis_t ohne = qs_faden_vm(bs, fehler[0], false);
+    TEST_ANNAHME(!ohne.erfolgreich && qs_fremd_text_enthält(ohne.fehler_text, "Erlaubnis"), "VM ohne Erlaubnis");
 #undef QS_P
 
     bis_speicher_arena_zerstören(&sp);

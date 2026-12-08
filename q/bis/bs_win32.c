@@ -516,6 +516,12 @@ bis_win32_faden_einstieg(LPVOID parameter)
     return 0;
 }
 
+void
+bis_bs_schlafen_ms(n32 millisekunden)
+{
+    Sleep((DWORD)millisekunden);
+}
+
 n32
 bis_bs_cpu_kerne(void)
 {

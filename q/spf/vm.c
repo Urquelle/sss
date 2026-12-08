@@ -1,9 +1,11 @@
 #include "spf/vm.h"
 #include "spf/vm_fremd.h"
 #include "rt/sss_128.h"
+#include "bis/bs.h"
 
 #include <stdio.h>
 #include <stdint.h>
+#include <stdlib.h>
 #include <string.h>
 
 #define SPF_VM_STANDARD_MAX_SCHRITTE   10000000ULL
@@ -921,6 +923,17 @@ spf_vm_übersetzen(BIS_speicher_t* speicher, SPF_ir_modul_t* modul, SPF_diagnost
     return prog;
 }
 
+typedef struct SPF_vm_lauf_t SPF_vm_lauf_t;
+typedef struct SPF_vm_faden_t SPF_vm_faden_t;
+
+static SPF_backend_ergebnis_t vm_routine_ausführen_intern(
+    BIS_speicher_t* speicher, SPF_vm_programm_t* prog, g32 start_routine_id, n8* mem, n64 mem_größe,
+    n64* sp_zgr, n64 standard_umgebung_adr, SPF_vm_wert_t* reg_stapel, SPF_vm_rahmen_t* rahmen_stapel,
+    n64 max_schritte, n64* schritte_zgr, SPF_backend_optionen_t* opt,
+    SPF_vm_faden_t* faden, const SPF_vm_wert_t* argument);
+
+#include "spf/vm_faden.c"
+
 // Argumente nach den Typen der C-Signatur in Bitmuster wandeln, rufen, Ergebnis zurückwandeln
 static w32
 vm_fremd_ausführen(
@@ -930,7 +943,8 @@ vm_fremd_ausführen(
     const SPF_vm_wert_t* regs,
     SPF_backend_optionen_t* opt,
     SPF_vm_wert_t* ergebnis,
-    BIS_text_t* meldung)
+    BIS_text_t* meldung,
+    SPF_vm_faden_t* faden)
 {
     if (opt->fremd == NULL)
     {
@@ -944,7 +958,15 @@ vm_fremd_ausführen(
         return false;
     }
     SPF_ir_bibliothek_t bibliothek = bis_sf_wert(&prog->bibliotheken, (n64)ziel->fremd_bibliothek);
+    if (faden != NULL)
+    {
+        bis_bs_sperre_sperren(&faden->lauf->sperre); // lädt Bibliotheken beim ersten Mal
+    }
     void* adresse = spf_fremd_symbol(opt->fremd, &bibliothek, ziel->fremd_symbol, meldung);
+    if (faden != NULL)
+    {
+        bis_bs_sperre_entsperren(&faden->lauf->sperre);
+    }
     if (adresse == NULL)
     {
         return false;
@@ -983,12 +1005,17 @@ vm_fremd_ausführen(
     }
     n64 ganz = 0;
     n64 gleit = 0;
+    SPF_ir_typ_e rückgabe = ziel->rückgabe_typ;
     if (!spf_fremd_aufrufen(opt->fremd, adresse, werte, ist_gleit, anzahl, &ganz, &gleit, meldung))
     {
         return false;
     }
+    // Während des Aufrufs kann der Lauf abgebrochen und dieser Faden aufgegeben worden sein
+    if (faden != NULL && vm_lauf_abgebrochen(faden->lauf))
+    {
+        return false;
+    }
 
-    SPF_ir_typ_e rückgabe = ziel->rückgabe_typ;
     if (rückgabe == SPF_IR_TYP_D32)
     {
         d32 kurz = 0.0f;
@@ -1021,9 +1048,13 @@ vm_routine_ausführen_intern(
     SPF_vm_rahmen_t* rahmen_stapel,
     n64 max_schritte,
     n64* schritte_zgr,
-    SPF_backend_optionen_t* opt)
+    SPF_backend_optionen_t* opt,
+    SPF_vm_faden_t* faden,
+    const SPF_vm_wert_t* argument)
 {
     SPF_backend_ergebnis_t erg = {0};
+    // Ende des eigenen Bereichs für lokale Variablen
+    n64 sp_grenze = faden != NULL ? faden->sp_grenze : mem_größe;
 
     if (start_routine_id < 0 || (n64)start_routine_id >= bis_sf_anzahl(&prog->routinen))
     {
@@ -1047,23 +1078,35 @@ vm_routine_ausführen_intern(
     n64 prüf_größe = opt->fremd != NULL ? SPF_VM_OHNE_GRENZE : mem_größe;
 
     g32 tiefe = 0;
+    g32 parameter = argument != NULL ? 1 : 0; // Fadenroutinen bekommen genau einen
+    if (parameter > 0)
+    {
+        reg_stapel[0] = *argument;
+    }
     rahmen_stapel[0] = (SPF_vm_rahmen_t){
         .routine_id = start_routine_id,
         .pc = start_r->code_start,
         .rückgabe_reg = SPF_IR_WERT_UNGÜLTIG,
-        .reg_basis = 0,
+        .reg_basis = parameter,
         .param_basis = 0,
-        .param_anzahl = 0,
+        .param_anzahl = parameter,
         .sp_vorher = *sp_zgr,
         .umgebung_adr = standard_umgebung_adr,
     };
-    g32 nächster_reg_platz = start_r->register_anzahl;
+    g32 nächster_reg_platz = parameter + start_r->register_anzahl;
     erg.rückgabe_typ = start_r->rückgabe_typ;
     SPF_vm_wert_t rückgabe_register[16] = {0};
 
     while (tiefe >= 0)
     {
-        if (*schritte_zgr >= max_schritte)
+        if (faden != NULL && vm_lauf_abgebrochen(faden->lauf))
+        {
+            erg.erfolgreich = false;
+            erg.schritte_ausgeführt = *schritte_zgr;
+            erg.fehler_text = bis_text("VM: Abgebrochen");
+            return erg;
+        }
+        if (faden == NULL ? *schritte_zgr >= max_schritte : faden->kontingent == 0 && !vm_lauf_kontingent(faden))
         {
             erg.erfolgreich = false;
             erg.schritte_ausgeführt = *schritte_zgr;
@@ -1075,6 +1118,10 @@ vm_routine_ausführen_intern(
         SPF_vm_befehl_t* bef = bis_sf_element(&prog->befehle, (n64)rahmen->pc);
         rahmen->pc += 1;
         *schritte_zgr += 1;
+        if (faden != NULL)
+        {
+            faden->kontingent -= 1;
+        }
 
         SPF_vm_wert_t* regs = reg_stapel + rahmen->reg_basis;
 
@@ -1135,7 +1182,7 @@ vm_routine_ausführen_intern(
                 {
                     // Eintrittsroutine (z. B. Ausführen(parameter | []text)): gültigen null-initialisierten Speicher liefern
                     n64 adr = vm_ausrichten(*sp_zgr, 8);
-                    if (adr + 64 <= mem_größe)
+                    if (adr + 64 <= sp_grenze)
                     {
                         memset(mem + adr, 0, 64);
                         *sp_zgr = adr + 64;
@@ -1365,7 +1412,7 @@ vm_routine_ausführen_intern(
             {
                 n64 größe = bef->imm_ganz > 0 ? (n64)bef->imm_ganz : 8;
                 n64 adr = vm_ausrichten(*sp_zgr, 8);
-                if (adr + größe > mem_größe)
+                if (adr + größe > sp_grenze)
                 {
                     erg.erfolgreich = false;
                     erg.schritte_ausgeführt = *schritte_zgr;
@@ -1438,10 +1485,34 @@ vm_routine_ausführen_intern(
 
             case SPF_IR_OP_FADEN_STARTEN:
             case SPF_IR_OP_FADEN_WARTEN:
-                erg.erfolgreich = false;
-                erg.schritte_ausgeführt = *schritte_zgr;
-                erg.fehler_text = bis_text("VM: Fäden gibt es bisher nur nativ (--backend x64)");
-                return erg;
+            {
+                const char* fehler = NULL;
+                if (faden == NULL)
+                {
+                    fehler = opt->fäden_verboten
+                        ? "VM: Fäden sind in der Erstellungszeit-Ausführung (#!) nicht erlaubt"
+                        : "VM: Fäden brauchen dieselbe Erlaubnis wie fremder Code (»--ohne-fremd« verbietet sie)";
+                }
+                else if (bef->op == SPF_IR_OP_FADEN_STARTEN)
+                {
+                    n64 stapel = regs[bis_sf_wert(&prog->aufruf_argumente, (n64)bef->arg_start)].n;
+                    n64 kennung = 0;
+                    fehler = vm_faden_starten(
+                        faden, regs[bef->a].n, regs[bef->b].n, stapel, rahmen->umgebung_adr, &kennung);
+                    regs[bef->ziel].n = kennung;
+                }
+                else
+                {
+                    fehler = vm_faden_warten(faden, regs[bef->a].n);
+                }
+                if (fehler != NULL)
+                {
+                    erg.erfolgreich = false;
+                    erg.schritte_ausgeführt = *schritte_zgr;
+                    erg.fehler_text = bis_text((char*)fehler);
+                    return erg;
+                }
+            } break;
 
             case SPF_IR_OP_ATOMAR_LADEN:
             case SPF_IR_OP_ATOMAR_SPEICHERN:
@@ -1504,6 +1575,15 @@ vm_routine_ausführen_intern(
 
             case SPF_IR_OP_AUSGABE:
             {
+                if (faden != NULL)
+                {
+                    bis_bs_sperre_sperren(&faden->lauf->sperre);
+                    if (vm_lauf_abgebrochen(faden->lauf)) // der Ausgabepuffer gehört dem Aufrufer
+                    {
+                        bis_bs_sperre_entsperren(&faden->lauf->sperre);
+                        break;
+                    }
+                }
                 if (bef->imm_ganz == SYN_AUSGABE_ROH)
                 {
                     n64 sicht = regs[bef->a].n;
@@ -1520,12 +1600,14 @@ vm_routine_ausführen_intern(
                         erg.erfolgreich = false;
                         erg.schritte_ausgeführt = *schritte_zgr;
                         erg.fehler_text = bis_text("VM: Ungültiger Speicherzugriff bei der Ausgabe");
+                        vm_lauf_ausgabe_freigeben(faden);
                         return erg;
                     }
                     if (länge > 0)
                     {
                         vm_ausgabe_schreiben(speicher, opt, (const char*)daten_p, (size_t)länge);
                     }
+                    vm_lauf_ausgabe_freigeben(faden);
                     break;
                 }
                 if (bef->imm_ganz == SYN_AUSGABE_DEZIMAL_BYTES)
@@ -1537,9 +1619,11 @@ vm_routine_ausführen_intern(
                         erg.erfolgreich = false;
                         erg.schritte_ausgeführt = *schritte_zgr;
                         erg.fehler_text = bis_text("VM: Ungültiger Speicherzugriff bei der Zahlenwandlung");
+                        vm_lauf_ausgabe_freigeben(faden);
                         return erg;
                     }
                     vm_dezimal_bytes(zahl_p);
+                    vm_lauf_ausgabe_freigeben(faden);
                     break;
                 }
                 char puffer[128];
@@ -1579,6 +1663,7 @@ vm_routine_ausführen_intern(
                     int n = snprintf(puffer, sizeof(puffer), "%lld\n", (long long)regs[bef->a].g);
                     if (n > 0) vm_ausgabe_schreiben(speicher, opt, puffer, (size_t)n);
                 }
+                vm_lauf_ausgabe_freigeben(faden);
             } break;
 
             case SPF_IR_OP_AUFRUF:
@@ -1616,7 +1701,15 @@ vm_routine_ausführen_intern(
                 {
                     BIS_text_t meldung = bis_text("");
                     SPF_vm_wert_t ergebnis = { .q = { 0, 0 } };
-                    if (!vm_fremd_ausführen(prog, ziel_r, bef, regs, opt, &ergebnis, &meldung))
+                    w32 gelungen = vm_fremd_ausführen(prog, ziel_r, bef, regs, opt, &ergebnis, &meldung, faden);
+                    if (faden != NULL && vm_lauf_abgebrochen(faden->lauf))
+                    {
+                        // Nichts mehr anfassen: der Aufrufer ist vielleicht schon fort
+                        erg.erfolgreich = false;
+                        erg.fehler_text = bis_text("VM: Abgebrochen");
+                        return erg;
+                    }
+                    if (!gelungen)
                     {
                         erg.erfolgreich = false;
                         erg.schritte_ausgeführt = *schritte_zgr;
@@ -1822,6 +1915,14 @@ spf_vm_ausführen(
         return erg;
     }
 
+    w32 hat_fäden = false;
+    for (n64 i = 0; i < bis_sf_anzahl(&prog->befehle) && !hat_fäden; ++i)
+    {
+        SPF_vm_befehl_t* b = bis_sf_element(&prog->befehle, i);
+        hat_fäden = b->op == SPF_IR_OP_FADEN_STARTEN || b->op == SPF_IR_OP_FADEN_WARTEN;
+    }
+    w32 mit_fäden = hat_fäden && optionen.fremd != NULL && !optionen.fäden_verboten;
+
     // Ohne erreichbaren fremden Aufruf bleibt es beim geprüften Lauf
     if (optionen.fremd != NULL && spf_ir_fremd_erreichbar(speicher, prog->modul, start_id) == NULL)
     {
@@ -1835,9 +1936,26 @@ spf_vm_ausführen(
         mem_größe = prog->globale_bytes + 4096;
     }
 
-    n8* roh = (n8*)speicher->Anfordern(speicher, (g64)(mem_größe + SPF_VM_AUSRICHTUNG));
-    n8* mem = roh + (SPF_VM_AUSRICHTUNG - (uintptr_t)roh % SPF_VM_AUSRICHTUNG) % SPF_VM_AUSRICHTUNG;
-    memset(mem, 0, (size_t)mem_größe);
+    SPF_vm_lauf_t* lauf = NULL;
+    n8* mem = NULL;
+    if (mit_fäden)
+    {
+        lauf = vm_lauf_erstellen(speicher, prog, optionen, mem_größe, max_schritte);
+        if (lauf == NULL)
+        {
+            erg.erfolgreich = false;
+            erg.fehler_text = bis_text("VM: Kein Speicher für Fäden");
+            return erg;
+        }
+        mem = lauf->mem;
+        spf_fremd_vorbereiten(optionen.fremd);
+    }
+    else
+    {
+        n8* roh = (n8*)speicher->Anfordern(speicher, (g64)(mem_größe + SPF_VM_AUSRICHTUNG));
+        mem = roh + (SPF_VM_AUSRICHTUNG - (uintptr_t)roh % SPF_VM_AUSRICHTUNG) % SPF_VM_AUSRICHTUNG;
+        memset(mem, 0, (size_t)mem_größe);
+    }
 
     // VTable-Eintraege in den linearen Speicher schreiben
     for (n64 vi = 0; vi < bis_sf_anzahl(&prog->vtable_einträge); ++vi)
@@ -1871,13 +1989,18 @@ spf_vm_ausführen(
     n64 standard_umg = vm_adresse(mem, standard_umg_adr);
     n64 schritte = 0;
 
+    if (lauf != NULL)
+    {
+        return vm_lauf_ausführen(lauf, start_id, sp, standard_umg);
+    }
+
     // Globale Initialisierungen (__init) vor der Startroutine ausfuehren
     if (prog->init_routine_id != SPF_IR_ROUTINE_UNGÜLTIG && prog->init_routine_id != start_id)
     {
         SPF_backend_ergebnis_t init_erg = vm_routine_ausführen_intern(
             speicher, prog, prog->init_routine_id,
             mem, mem_größe, &sp, standard_umg, reg_stapel, rahmen_stapel,
-            max_schritte, &schritte, &optionen);
+            max_schritte, &schritte, &optionen, NULL, NULL);
         if (!init_erg.erfolgreich)
         {
             return init_erg;
@@ -1887,7 +2010,7 @@ spf_vm_ausführen(
     return vm_routine_ausführen_intern(
         speicher, prog, start_id,
         mem, mem_größe, &sp, standard_umg, reg_stapel, rahmen_stapel,
-        max_schritte, &schritte, &optionen);
+        max_schritte, &schritte, &optionen, NULL, NULL);
 }
 
 SPF_backend_t

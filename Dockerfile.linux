@@ -1,0 +1,18 @@
+# Prüft den Ersteller unter Linux x64: baut mit Clang und führt die Testsuite aus.
+#
+#   docker build -f Dockerfile.linux -t sss-linux .
+#   docker run --rm sss-linux
+#
+# (Das »Dockerfile« daneben erzeugt dagegen Windows-Programme mit MinGW.)
+FROM debian:trixie-slim
+
+RUN apt-get update \
+    && apt-get install -y --no-install-recommends clang libc6-dev \
+    && rm -rf /var/lib/apt/lists/*
+
+WORKDIR /entwicklung
+COPY . .
+# Unter Windows ausgecheckte Skripte können CRLF tragen
+RUN sed -i 's/\r$//' s/c.sh
+
+CMD ["bash", "s/c.sh"]
