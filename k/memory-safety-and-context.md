@@ -118,7 +118,9 @@ When execution leaves the block (including via `ergo` or `raus`), the previous `
 
 ### 3.4 Compile-Time Context Extension (`#umgebung`)
 
-Analogous to Jai's `#add_context`, any module may append typed fields to `Umgebung` at compile time. All files of a program share one layout; equal names share one slot and must have the same type, and the importer's default wins over the module's. A file sees the fields it declares or `#lade`s itself and those of the modules it `#import`s, including their imports; its own declaration takes precedence. Every added field **must** specify a default initializer so default-constructed `Umgebung` instances remain valid everywhere. A new `Umgebung` value (`neue | Umgebung.`, `{}`, omitted fields) carries these defaults: they are evaluated once at program start and copied from there. The built-in fields are zero in a new value, as at program start.
+Analogous to Jai's `#add_context`, any module may append typed fields to `Umgebung` at compile time. All files of a program share one layout; equal names share one slot and must have the same type, and the importer's default wins over the module's. A file sees the fields it declares or `#lade`s itself and those of the modules it `#import`s, including their imports; its own declaration takes precedence. Because the layout may still grow while an imported module is analysed, such a module cannot use `Umgebung` as part of another type (field, array, `variante`); `*Umgebung` works.
+
+A default with an explicit type may call routines; it is evaluated once at program start, in declaration order. Every added field **must** specify a default initializer so default-constructed `Umgebung` instances remain valid everywhere. A new `Umgebung` value (`neue | Umgebung.`, `{}`, omitted fields) carries these defaults: they are evaluated once at program start and copied from there. The built-in fields are zero in a new value, as at program start.
 
 ```sss
 #umgebung anfrage_id | N64 = 0.

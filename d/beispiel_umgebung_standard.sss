@@ -1,0 +1,27 @@
+## Beispielprogramm: #umgebung-Standards dürfen Routinen aufrufen
+## Ausführen: e/sss d/beispiel_umgebung_standard.sss
+## Nativ:     e/sss --backend x64 -o e/umgebung_standard.exe d/beispiel_umgebung_standard.sss
+
+Fakultät || (n | G32) -> G32
+{
+    wenn n <= 1 { ergo 1. }
+    ergo n * Fakultät(n - 1).
+}
+
+## Einmal beim Programmstart ausgewertet
+#umgebung grenze | G32 = Fakultät(5).
+## Schon zur Erstellungszeit ausgewertet
+#umgebung vorab | G32 = #! Fakultät(6).
+
+Ausführen || () -> G32
+{
+    annahme(umgebung/grenze == 120 ∧ umgebung/vorab == 720).
+
+    mit umgebung/grenze = 7
+    {
+        neu | Umgebung = {}.   ## trägt wieder die Standards
+        annahme(neu/grenze == 120 ∧ umgebung/grenze == 7).
+    }
+    #ausgabe »#umgebung-Standards: ok«
+    ergo 0.
+}

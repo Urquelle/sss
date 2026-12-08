@@ -1273,6 +1273,22 @@ ir_vm_prüfer_umgebung_und_mit_umgebung_prüfen(SPF_schöpfer_t* schöpfer, IR_V
     TEST_ANNAHME_GL_G32(1, module.kompilierung_ok, "umgebung über Module: Kompilierung fehlgeschlagen");
     TEST_ANNAHME_GL_G32(52120541, (g32)module.vm_ergebnis.rückgabe_ganz, "Module müssen dieselbe umgebung sehen");
 
+    // #umgebung-Standards dürfen Routinen aufrufen; ausgewertet wird einmal beim Start
+    QS_e2e_ergebnis_t aufruf = qs_e2e_ausführen(schöpfer, "umgebung_aufruf.sss",
+        "z | G32.\n"
+        "F || () -> G32 { z = z + 1. ergo z. }\n"
+        "#umgebung g | G32 = F().\n"
+        "Eins || () -> G32 { ergo 1. }\n"
+        "#umgebung h | G32 = #! Eins() + 4.\n"
+        "Ausführen || () -> G32 {\n"
+        "    a | Umgebung = {}.\n"
+        "    b | Umgebung = {}.\n"
+        "    ergo umgebung/g * 1000 + umgebung/h * 100 + (a/g + b/g) * 10 + z.\n" // 1521
+        "}\n",
+        0);
+    TEST_ANNAHME_GL_G32(1, aufruf.kompilierung_ok, "#umgebung mit Aufruf: Kompilierung fehlgeschlagen");
+    TEST_ANNAHME_GL_G32(1521, (g32)aufruf.vm_ergebnis.rückgabe_ganz, "#umgebung-Standard wird einmal ausgewertet");
+
     const char* abgelehnt[] = {
         "#umgebung stufe | G32 = 1.\nAusführen || () -> G32 { schiebe_umgebung/stufe = 3 { } ergo 0. }\n",
         "#umgebung stufe | G32 = 1.\nAusführen || () -> G32 { mit umgebung/stufe/x = 3 { } ergo 0. }\n",

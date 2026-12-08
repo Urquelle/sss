@@ -160,6 +160,7 @@ struct SEM_t
     SEM_symbol_t* umgebung_symbol;
     BIS_Feld(SYN_knoten_t*) umgebung_erweiterungen;
     SEM_umgebung_plan_t* umgebung_plan;
+    w32 ist_modul; // per `#import` geladen: der Umgebung-Aufbau ist noch nicht vollständig
     BIS_SegmentFeld(SEM_datentyp_t*) umgebung_importe; // `Umgebung`-Sichten der importierten Module
     g32 rekursion_tiefe;
     w32 unter_zeiger; // die nächste Spezifizierung ist direktes Ziel eines '*'

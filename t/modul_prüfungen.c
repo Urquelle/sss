@@ -289,6 +289,21 @@ Prüfung_Ergebnis
 modul_prüfer_lade_relativ_und_zyklen_prüfen(SPF_schöpfer_t* schöpfer, Modul_Prüfer* prüfer)
 {
     (void)prüfer;
+    // 0. Umgebung als Teil eines Typs: in Modulen abgelehnt, ihr Aufbau kann noch wachsen
+    const char* teile[] = {
+        "H || schablone { u | Umgebung. }\n",
+        "P || () -> G32 { paar | [2]Umgebung. ergo 1. }\n",
+        "V || variante { Nichts. Eine | Umgebung. }\n",
+    };
+    for (g32 i = 0; i < 3; ++i)
+    {
+        QS_virtuelle_datei_t u_dateien[] = { { .pfad = "u/m.sss", .inhalt = teile[i] } };
+        SPF_schöpfer_t s_u = qs_modul_schöpfer_neu(schöpfer->pspeicher, u_dateien, 1);
+        SEM_t* sem_u = qs_modul_analysieren(&s_u, "u/haupt.sss", "M || #import \"m.sss\".\n", false, NULL);
+        TEST_ANNAHME_GL_G32(1, spf_diagnostik_hat_meldung(*sem_u->diagnostik, SPF_FEHLER_KENNUNG_SPEICHER_SICHERHEIT),
+            "Umgebung als Teil eines Typs muss in Modulen abgelehnt werden");
+    }
+
     // 1. Verschachteltes relatives #lade ohne Zyklus
     QS_virtuelle_datei_t ok_dateien[] = {
         {

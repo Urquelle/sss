@@ -391,6 +391,7 @@ spf_modul_importieren(
     SEM_zone_t* global_neu = spf_sem_zone(speicher, geladener_pfad, aufrufer->system);
     SEM_t* semantik_neu = sem_neu(speicher, asb, aufrufer->system, global_neu);
     semantik_neu->umgebung_plan = aufrufer->umgebung_plan;
+    semantik_neu->ist_modul = true;
     sem_starten(schöpfer, semantik_neu, false);
     spf_diagnostik_übernehmen(speicher, aufrufer->diagnostik, semantik_neu->diagnostik);
 

@@ -411,6 +411,21 @@ sem_umgebung_platz(
     return neu.versatz;
 }
 
+// In einem Modul kann die `Umgebung` noch wachsen, nachdem ein sie enthaltender Typ schon
+// ausgelegt ist; seine Versätze wären dann falsch. Dort ist nur ein Zeiger möglich.
+static void
+sem_umgebung_als_teil_prüfen(
+    BIS_speicher_t* speicher, SEM_t* semantik, const SEM_datentyp_t* teil, SPF_spanne_t spanne)
+{
+    if (semantik->ist_modul && teil != NULL && teil->ist_umgebung)
+    {
+        spf_diagnostik_melden_fehler_speicher_sicherheit(
+            speicher, semantik->diagnostik, spanne,
+            bis_text("In einem importierten Modul kann 'Umgebung' nicht Teil eines anderen Typs sein; "
+                     "verwende '*Umgebung'."));
+    }
+}
+
 // Felder importierter Module (samt deren Importen), die diese Datei noch nicht selbst hat.
 // Eigene Deklarationen haben Vorrang; die Plätze stehen durch den gemeinsamen Plan schon fest.
 static void
@@ -521,19 +536,12 @@ sem_umgebung_typ_synthetisieren(BIS_speicher_t* speicher, SEM_t* semantik)
             }
         }
 
-        if (Ausdruck_Gültig(init))
+        // Ohne Typangabe bestimmt der Standard den Typ und muss sofort analysiert werden.
+        // Mit Typangabe folgt er nach den Signaturen (sem_umgebung_standardwerte_analysieren).
+        if (Ausdruck_Gültig(init) && !Spezifizierung_Gültig(spez))
         {
-            sem_ausdruck_analysieren(speicher, semantik, init, fdt);
-            if (!Datentyp_Gültig(fdt))
-            {
-                fdt = sem_typ_konkretisieren(semantik, init->datentyp);
-            }
-            else if (Datentyp_Gültig(init->datentyp) && !sem_datentyp_ist_dyn_zeiger(fdt) &&
-                     !sem_typ_kompatibel_mit_dyn(semantik, fdt, init->datentyp, false))
-            {
-                spf_diagnostik_melden_fehler_datentypen_inkompatibel(
-                    speicher, semantik->diagnostik, init->spanne, fdt, init->datentyp);
-            }
+            sem_ausdruck_analysieren(speicher, semantik, init, NULL);
+            fdt = sem_typ_konkretisieren(semantik, init->datentyp);
         }
 
         if (!Datentyp_Gültig(fdt))
@@ -604,17 +612,24 @@ sem_umgebung_typ_synthetisieren(BIS_speicher_t* speicher, SEM_t* semantik)
     }
 }
 
-// Standardwerte für `*dyn Vertrag`-Felder: erst prüfbar, wenn alle impls bekannt sind
+// Standardwerte der `#umgebung`-Felder mit angegebenem Typ: erst nach den Signaturen und impls,
+// damit sie Routinen aufrufen und `*dyn Vertrag` bilden können
 static void
-sem_umgebung_dyn_standardwerte_prüfen(BIS_speicher_t* speicher, SEM_t* semantik)
+sem_umgebung_standardwerte_analysieren(BIS_speicher_t* speicher, SEM_t* semantik)
 {
     for (g32 i = 0; i < bis_feld_anzahl(semantik->umgebung_erweiterungen); ++i)
     {
         SYN_knoten_t* dekl = bis_feld_zgr_element(semantik->umgebung_erweiterungen, i);
         if (dekl == NULL || dekl->deklaration == NULL) continue;
         SYN_knoten_t* init = dekl->deklaration->initialisierung;
-        if (Ausdruck_Gültig(init) && Datentyp_Gültig(init->datentyp) &&
-            sem_datentyp_ist_dyn_zeiger(dekl->datentyp) &&
+        if (!Ausdruck_Gültig(init) || !Spezifizierung_Gültig(dekl->deklaration->spezifizierung) ||
+            !Datentyp_Gültig(dekl->datentyp))
+        {
+            continue;
+        }
+
+        sem_ausdruck_analysieren(speicher, semantik, init, dekl->datentyp);
+        if (Datentyp_Gültig(init->datentyp) &&
             !sem_typ_kompatibel_mit_dyn(semantik, dekl->datentyp, init->datentyp, false))
         {
             spf_diagnostik_melden_fehler_datentypen_inkompatibel(
@@ -672,6 +687,7 @@ sem_init(
     semantik->umgebung_plan->größe = SEM_UMGEBUNG_EINGEBAUT_GRÖSSE;
     semantik->umgebung_plan->ausrichtung = 8;
     bis_sf_init(&semantik->umgebung_importe);
+    semantik->ist_modul = false;
 
     sem_basis_typen_laden(speicher, semantik, system);
 }
@@ -720,7 +736,7 @@ sem_starten(SPF_schöpfer_t* schöpfer, SEM_t* semantik, w32 mit_hauptmethode)
     // Pass 2b: Routine-Signaturen & impl-Signaturen vor Ruempfen aufloesen
     sem_routine_signaturen_analysieren(schöpfer->pspeicher, semantik);
     sem_alle_impls_vorbereiten(schöpfer->pspeicher, semantik);
-    sem_umgebung_dyn_standardwerte_prüfen(schöpfer->pspeicher, semantik);
+    sem_umgebung_standardwerte_analysieren(schöpfer->pspeicher, semantik);
     // Pass 2b+: Methodennamen eingebetteter Schablonen prüfen
     sem_einbettung_alle_methoden_prüfen(schöpfer->pspeicher, semantik);
     // Pass 3: Symbole, Ruempfe & impl-Methoden analysieren
@@ -1818,6 +1834,28 @@ sem_variante_analysieren(
                 } break;
             }
 
+            if (sem_e->art == SYN_VARIANTE_EINTRAG_EINZEL)
+            {
+                sem_umgebung_als_teil_prüfen(speicher, semantik, sem_e->einzel_typ, syn_e->spanne);
+            }
+            else if (sem_e->art == SYN_VARIANTE_EINTRAG_TUPEL)
+            {
+                for (g32 t = 0; t < bis_feld_anzahl(sem_e->tupel_typen); ++t)
+                {
+                    sem_umgebung_als_teil_prüfen(speicher, semantik,
+                        *(SEM_datentyp_t**)bis_feld_zgr_element(sem_e->tupel_typen, t), syn_e->spanne);
+                }
+            }
+            else if (sem_e->art == SYN_VARIANTE_EINTRAG_FELDER && sem_e->felder_schablone != NULL)
+            {
+                BIS_feld_t felder = sem_e->felder_schablone->schablone.eigenschaften;
+                for (g32 t = 0; t < bis_feld_anzahl(felder); ++t)
+                {
+                    SEM_datentyp_schablone_eigenschaft_t* feld = bis_feld_zgr_element(felder, t);
+                    sem_umgebung_als_teil_prüfen(speicher, semantik, feld->datentyp, syn_e->spanne);
+                }
+            }
+
             if (!sem_datentyp_variante_eintrag_hinzufügen(speicher, datentyp, sem_e))
             {
                 spf_diagnostik_melden_fehler_eigenschaft_bereits_vorhanden(
@@ -1951,6 +1989,10 @@ sem_schablone_analysieren(
                 versatz += feld_dt->größe;
 
                 sem_feldstandard_übernehmen(speicher, semantik, datentyp, eigenschaft, name_idx == 0);
+                if (name_idx == 0)
+                {
+                    sem_umgebung_als_teil_prüfen(speicher, semantik, feld_dt, eigenschaft->spanne);
+                }
 
                 if (eigenschaft->deklaration->ist_eingebettet)
                 {
@@ -3252,6 +3294,7 @@ sem_spezifizierung_analysieren(
                     erg->ausrichtung = basis_datentyp->ausrichtung;
                     erg->größe = feste_anzahl * basis_datentyp->größe;
                 }
+                sem_umgebung_als_teil_prüfen(speicher, semantik, basis_datentyp, knoten->spanne);
             }
         } break;
 
