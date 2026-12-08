@@ -6,6 +6,9 @@ Das Format orientiert sich an [Keep a Changelog](https://keepachangelog.com/de/1
 
 ## [Unreleased]
 
+### Hinzugefügt
+- **Benannter Bereich der Fremdschnittstelle (`sss-uaw.9`):** `C || fremd »c« { … }` deklariert Bibliothek und Namensbereich zugleich; Zugriff über `C/abs` oder `mit C.`. Gleiche C-Namen dürfen in mehreren Bereichen und im Dateibereich stehen. Beispiel `d/beispiel_fremd_bereich.sss`.
+
 ## [0.8.0] - 2026-12-08
 
 ### Hinzugefügt

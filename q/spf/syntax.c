@@ -728,26 +728,78 @@ spf_syn_aus_bibliothek_einlesen(SPF_schöpfer_t* schöpfer, BIS_text_t dateiname
     return false;
 }
 
+// `Name || fremd »bibliothek« { … }`; `Name || fremd typ.` gehört nicht dazu
+static w32
+spf_syn_ist_fremd_bereich(SPF_syntax_t* syntax)
+{
+    return spf_syn_ist(syntax, SPF_GLIED_BEZEICHNER, 0)
+        && spf_syn_ist(syntax, SPF_GLIED_BALKEN, 1)
+        && spf_syn_ist(syntax, SPF_GLIED_BALKEN, 2)
+        && spf_syn_ist_schlüsselwort(syntax, SCHLÜSSELWORT_FREMD, 3)
+        && !spf_syn_ist_schlüsselwort(syntax, SCHLÜSSELWORT_TYP, 4);
+}
+
+static void
+spf_syn_fremd_anweisung_anfügen(
+    BIS_speicher_t* speicher,
+    SPF_syntax_t* syntax,
+    BIS_Feld(SYN_knoten_t*)* anweisungen,
+    SYN_knoten_t* dekl)
+{
+    SYN_knoten_t* anweisung = syn_anweisung_deklaration(speicher, dekl->spanne, dekl);
+    spf_schöpfer_syntax_knoten_erstellt(syntax->schöpfer, syntax->quelle, anweisung);
+    bis_feld_zgr_hinzufügen(speicher, anweisungen, anweisung);
+}
+
 // INFO: `fremd Bibliothek { Name || (…) -> T = »symbol«. … }` wird in einzelne Routinen-Deklarationen
 //       ohne Rumpf aufgelöst, damit alle späteren Stufen sie wie Routinen behandeln.
+//       `Name || fremd »bibliothek« { … }` liefert zusätzlich vorab die Deklaration des Bereichs.
 static void
 spf_syn_fremd_block_einlesen(
     BIS_speicher_t* speicher,
     SPF_syntax_t* syntax,
     BIS_Feld(SYN_knoten_t*)* anweisungen)
 {
+    SPF_glied_t* bereich_name = NULL;
+    if (spf_syn_ist_fremd_bereich(syntax))
+    {
+        bereich_name = spf_syn_weiter(syntax, 3); // Name '|' '|'
+    }
+
     SPF_glied_t* fremd_wort = spf_syn_weiter(syntax, 1); // 'fremd'
     BIS_text_t bibliothek = bis_text("");
-    if (spf_syn_ist(syntax, SPF_GLIED_BEZEICHNER, 0))
+    SYN_knoten_t* bereich = NULL;
+    if (bereich_name != NULL)
+    {
+        SYN_knoten_t* text = spf_syn_basis_ausdruck_einlesen(speicher, syntax);
+        if (text->art == AST_KNOTEN_AUSDRUCK_TEXT && text->ausdruck->text.wert.größe > 0)
+        {
+            bibliothek = bereich_name->text;
+            BIS_Feld(Syn_Ausdruck) namen = bis_feld_zgr(speicher, sizeof(Syn_Ausdruck));
+            bis_feld_zgr_hinzufügen(
+                speicher, &namen, syn_ausdruck_bezeichner(speicher, bereich_name->spanne, bereich_name->text));
+            bereich = syn_deklaration_fremd(speicher, AST_KNOTEN_DEKLARATION_BIBLIOTHEK,
+                spf_spanne_bereich(bereich_name->spanne, text->spanne), namen);
+            bereich->deklaration->fremd_bibliothek = text->ausdruck->text.wert;
+            bereich->deklaration->ist_fremd_bereich = true;
+        }
+    }
+    else if (spf_syn_ist(syntax, SPF_GLIED_BEZEICHNER, 0))
     {
         bibliothek = spf_syn_weiter(syntax, 1)->text;
     }
     if (bibliothek.größe == 0 || !spf_syn_passt(syntax, SPF_GLIED_GKLAMMER_AUF))
     {
         spf_diagnostik_melden_fehler_fremd(speicher, &syntax->diagnostik, fremd_wort->spanne,
-            bis_text("Erwartet wird 'fremd Bibliothek { … }'."));
+            bis_text(bereich_name != NULL
+                ? "Erwartet wird 'Name || fremd »bibliothek« { … }'."
+                : "Erwartet wird 'fremd Bibliothek { … }'."));
         spf_syn_synchronisieren(syntax);
         return;
+    }
+    if (bereich != NULL)
+    {
+        spf_syn_fremd_anweisung_anfügen(speicher, syntax, anweisungen, bereich);
     }
 
     while (!spf_syn_ist(syntax, SPF_GLIED_GKLAMMER_ZU, 0) && !spf_syn_dateiende(syntax))
@@ -791,6 +843,8 @@ spf_syn_fremd_block_einlesen(
                 dekl->deklaration->ist_fremd = true;
                 dekl->deklaration->fremd_bibliothek = bibliothek;
                 dekl->deklaration->fremd_symbol = symbol;
+                dekl->deklaration->ist_fremd_bereich = bereich != NULL;
+                dekl->deklaration->fremd_bibliothek_knoten = bereich;
             }
         }
 
@@ -810,9 +864,7 @@ spf_syn_fremd_block_einlesen(
             continue;
         }
 
-        SYN_knoten_t* anweisung = syn_anweisung_deklaration(speicher, dekl->spanne, dekl);
-        spf_schöpfer_syntax_knoten_erstellt(syntax->schöpfer, syntax->quelle, anweisung);
-        bis_feld_zgr_hinzufügen(speicher, anweisungen, anweisung);
+        spf_syn_fremd_anweisung_anfügen(speicher, syntax, anweisungen, dekl);
     }
     spf_syn_erwarte(syntax, SPF_GLIED_GKLAMMER_ZU);
 }
@@ -842,7 +894,7 @@ spf_syn_starten(SPF_syntax_t* syntax, g32 index)
             break;
         }
 
-        if (spf_syn_ist_schlüsselwort(syntax, SCHLÜSSELWORT_FREMD, 0))
+        if (spf_syn_ist_schlüsselwort(syntax, SCHLÜSSELWORT_FREMD, 0) || spf_syn_ist_fremd_bereich(syntax))
         {
             spf_syn_fremd_block_einlesen(schöpfer->pspeicher, syntax, &erg->anweisungen);
             continue;
@@ -978,6 +1030,8 @@ static SYN_knoten_t*
 spf_syn_anweisung_einlesen_kern(BIS_speicher_t* speicher, SPF_syntax_t* syntax);
 static void
 spf_syn_fremd_block_einlesen(BIS_speicher_t* speicher, SPF_syntax_t* syntax, BIS_Feld(SYN_knoten_t*)* anweisungen);
+static w32
+spf_syn_ist_fremd_bereich(SPF_syntax_t* syntax);
 
 // `mit pfad.` oder `mit pfad/{a; b}.` — Ziel ist ausschließlich ein Name oder Pfad
 static SYN_knoten_t*
@@ -1158,7 +1212,7 @@ spf_syn_anweisung_einlesen_kern(BIS_speicher_t* speicher, SPF_syntax_t* syntax)
         anweisung = spf_syn_mit_anweisung_einlesen(speicher, syntax);
     }
 
-    else if (spf_syn_ist_schlüsselwort(syntax, SCHLÜSSELWORT_FREMD, 0))
+    else if (spf_syn_ist_schlüsselwort(syntax, SCHLÜSSELWORT_FREMD, 0) || spf_syn_ist_fremd_bereich(syntax))
     {
         spf_diagnostik_melden_fehler_fremd(speicher, &syntax->diagnostik, aktuelles_glied->spanne,
             bis_text("fremd-Blöcke sind nur auf Dateiebene erlaubt."));

@@ -2303,7 +2303,7 @@ lsp_document_symbol_behandeln(
                 case AST_KNOTEN_DEKLARATION_BIBLIOTHEK:
                 case AST_KNOTEN_DEKLARATION_IMPORT:
                     kind = 2; // Module
-                    bis_json_schreiber_cstr(&det, "#import");
+                    bis_json_schreiber_cstr(&det, dekl->deklaration->ist_fremd_bereich ? "fremd" : "#import");
                     break;
                 case AST_KNOTEN_DEKLARATION_TYP_ALIAS:
                     kind = 26; // TypeParameter / Alias

@@ -3743,15 +3743,25 @@ senker_asb_deklarationen_registrieren(SPF_senker_t* s, SYN_asb_t* asb, BIS_text_
                 continue;
             }
 
+            // Gleiche C-Namen in zwei Bereichen brauchen verschiedene IR-Namen
             BIS_text_t voll_name = kurz_name;
+            if (dekl->deklaration->ist_fremd_bereich)
+            {
+                BIS_text_t bereich = dekl->deklaration->fremd_bibliothek;
+                g64 ges = bereich.größe + 2 + kurz_name.größe;
+                char* buf = (char*)s->speicher->Anfordern(s->speicher, ges + 1);
+                snprintf(buf, (size_t)ges + 1, "%.*s::%.*s",
+                    (int)bereich.größe, bereich.daten, (int)kurz_name.größe, kurz_name.daten);
+                voll_name = bis_text(buf);
+            }
             if (modul_präfix.daten != NULL && modul_präfix.größe > 0)
             {
-                g64 ges = modul_präfix.größe + 2 + kurz_name.größe;
+                g64 ges = modul_präfix.größe + 2 + voll_name.größe;
                 char* buf = (char*)s->speicher->Anfordern(s->speicher, ges + 1);
                 memcpy(buf, modul_präfix.daten, (size_t)modul_präfix.größe);
                 buf[modul_präfix.größe] = ':';
                 buf[modul_präfix.größe + 1] = ':';
-                memcpy(buf + modul_präfix.größe + 2, kurz_name.daten, (size_t)kurz_name.größe);
+                memcpy(buf + modul_präfix.größe + 2, voll_name.daten, (size_t)voll_name.größe);
                 buf[ges] = '\0';
                 voll_name = bis_text(buf);
             }
@@ -3806,7 +3816,7 @@ senker_asb_deklarationen_registrieren(SPF_senker_t* s, SYN_asb_t* asb, BIS_text_
             };
             bis_sf_hinzufügen(s->speicher, &s->modul_symbole, eintrag);
 
-            if (modul_präfix.größe == 0 && bis_text_ist_gleich(kurz_name, bis_text("Ausführen")))
+            if (modul_präfix.größe == 0 && bis_text_ist_gleich(voll_name, bis_text("Ausführen")))
             {
                 s->modul->haupt_routine_id = r->id;
             }

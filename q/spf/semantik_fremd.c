@@ -228,15 +228,19 @@ sem_fremd_routine_prüfen(BIS_speicher_t* speicher, SEM_t* semantik, Syn_Deklara
     BIS_text_t name = SynAusdr_Text(name_knoten).wert;
     BIS_text_t ohne_stelle = bis_text("");
 
-    SEM_symbol_t* bibliothek = spf_sem_zone_symbol_suchen(semantik->zone, dekl->fremd_bibliothek, true);
-    if (bibliothek == NULL || bibliothek->art != SYM_BIBLIOTHEK)
+    // Im benannten Bereich hat der Parser die Bibliothek schon zugeordnet
+    if (!dekl->ist_fremd_bereich)
     {
-        sem_fremd_melden(speicher, semantik, knoten->spanne, name, ohne_stelle,
-            "Der Name nach 'fremd' muss mit 'Name || #bibliothek »…«.' deklariert sein.");
-    }
-    else
-    {
-        dekl->fremd_bibliothek_knoten = bibliothek->knoten;
+        SEM_symbol_t* bibliothek = spf_sem_zone_symbol_suchen(semantik->zone, dekl->fremd_bibliothek, true);
+        if (bibliothek == NULL || bibliothek->art != SYM_BIBLIOTHEK)
+        {
+            sem_fremd_melden(speicher, semantik, knoten->spanne, name, ohne_stelle,
+                "Der Name nach 'fremd' muss mit 'Name || #bibliothek »…«.' deklariert sein.");
+        }
+        else
+        {
+            dekl->fremd_bibliothek_knoten = bibliothek->knoten;
+        }
     }
 
     if (!sem_fremd_symbol_gültig(dekl->fremd_symbol))

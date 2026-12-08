@@ -1,0 +1,39 @@
+## Beispielprogramm: benannter Bereich der Fremdschnittstelle (k/ffi.md, Abschnitt 2)
+## Aufruf: e/sss --backend x64 -o e/beispiel_fremd_bereich.exe d/beispiel_fremd_bereich.sss  &&  e/beispiel_fremd_bereich.exe
+
+#lade "std/c.sss"
+
+C || fremd »c«
+{
+    abs    || (x | CGanz) -> CGanz.
+    strlen || (zeichen | [*]konst N8) -> CGröße.
+}
+
+Mathe || fremd »c«
+{
+    sqrt || (x | D64) -> D64.
+    abs  || (x | D64) -> D64 = »fabs«.
+}
+
+## »mit« macht ausgewählte Namen ohne Präfix sichtbar
+mit Mathe/{sqrt}.
+
+## kein Konflikt: die C-Namen liegen in ihren Bereichen
+abs || (x | G32) -> G32 { ergo x. }
+
+Ausführen || () -> G32
+{
+    annahme(C/abs(-7) == 7).
+    annahme(Mathe/abs(-2,5) == 2,5).
+    annahme(abs(-7) == -7).
+    annahme(sqrt(144,0) == 12,0).
+
+    gruß |= »Hallo, Bereich!«.
+    {
+        mit C/{strlen}.
+        annahme(strlen(gruß/daten) == 15).
+    }
+
+    #ausgabe »Benannte Bereiche erfolgreich!«
+    ergo 0.
+}

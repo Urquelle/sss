@@ -1,7 +1,7 @@
 # Concept: Foreign Function Interface (`fremd`)
 
 **Status:** Designed (grilled)  
-**Related Issues:** `sss-uaw` (FFI), `sss-uaw.1` (stage 1, implemented)
+**Related Issues:** `sss-uaw` (FFI), `sss-uaw.1` (stage 1, implemented), `sss-uaw.9` (named area, implemented)
 
 ---
 
@@ -33,6 +33,24 @@ fremd SQLite
 - `fremd <library> { … }` declares the routines of that library. They are called without a prefix.
 - `= »symbol«` gives the C symbol name. Without it, the SSS name is the C name.
 - `Name || fremd typ.` declares an **opaque type**, usable only behind a pointer. Distinct opaque types are not interchangeable.
+
+### 2.1 Named area
+
+C names such as `abs`, `read` or `close` easily collide at file level. The short form names the library and a namespace in one declaration:
+
+```sss
+C || fremd »c«
+{
+    abs || (x | G32) -> G32.
+}
+```
+
+- Routines are accessed as `C/abs`, like members of a module. `mit C.` or `mit C/{abs}.` makes them visible without the prefix, with the usual conflict rules of `mit`.
+- Two areas may declare the same name, and so may the file itself.
+- The string follows section 3. The block body is the same as in `fremd <library> { … }`.
+- The area name is not a library name: `fremd C { … }` still requires `#bibliothek`.
+- Opaque types stay outside the block.
+- An area is visible through `#import` like a module (`M/C/abs`).
 
 ---
 

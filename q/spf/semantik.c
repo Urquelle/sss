@@ -810,6 +810,18 @@ sem_deklarationen_registrieren(BIS_speicher_t* speicher, SEM_t* semantik)
             continue;
         }
 
+        // Routinen aus `Name || fremd »…« { … }` landen im Bereich statt im Dateibereich
+        SEM_zone_t* ziel_zone = semantik->zone;
+        if (dekl_knoten->art == AST_KNOTEN_DEKLARATION_ROUTINE && deklaration->ist_fremd_bereich)
+        {
+            SEM_symbol_t* bereich = deklaration->fremd_bibliothek_knoten->deklaration->symbol;
+            if (bereich == NULL)
+            {
+                continue; // Der Bereichsname war bereits vergeben und ist gemeldet
+            }
+            ziel_zone = bereich->zone;
+        }
+
         g32 anzahl_namen = bis_feld_anzahl(deklaration->namen);
         for (g32 namen_idx = 0; namen_idx < anzahl_namen; ++namen_idx)
         {
@@ -856,7 +868,7 @@ sem_deklarationen_registrieren(BIS_speicher_t* speicher, SEM_t* semantik)
                     symbol.zone = spf_sem_zone(speicher, name, semantik->global);
                     symbol.knoten = dekl_knoten;
 
-                    SEM_symbol_t* reg = sem_registrieren_symbol(speicher, semantik, semantik->zone, name, &symbol);
+                    SEM_symbol_t* reg = sem_registrieren_symbol(speicher, semantik, ziel_zone, name, &symbol);
                     if (reg == NULL)
                     {
                         spf_diagnostik_melden_fehler_bezeichner_bereits_vorhanden(
@@ -984,6 +996,12 @@ sem_deklarationen_registrieren(BIS_speicher_t* speicher, SEM_t* semantik)
                         speicher, dekl_knoten->spanne, ist_typ ? SYM_DATENTYP : SYM_BIBLIOTHEK,
                         SYM_BEHANDELT, name, datentyp);
                     symbol.knoten = dekl_knoten;
+                    if (deklaration->ist_fremd_bereich)
+                    {
+                        // Zugriff `Bereich/name` und »mit« laufen wie bei einem Modul
+                        symbol.art = SYM_MODUL;
+                        symbol.zone = spf_sem_zone(speicher, name, semantik->global);
+                    }
 
                     SEM_symbol_t* reg = sem_registrieren_symbol(speicher, semantik, semantik->zone, name, &symbol);
                     if (reg == NULL)
@@ -1047,6 +1065,7 @@ sem_symbole_analysieren(BIS_speicher_t* speicher, SEM_t* semantik, w32 mit_haupt
 
             if (mit_hauptmethode &&
                 symbol->art == SYM_ROUTINE &&
+                !knoten->deklaration->ist_fremd_bereich &&
                 bis_text_ist_gleich(symbol->name, bis_text(SSS_HAUPTMETHODE)))
             {
                 semantik->hauptmethode = knoten;

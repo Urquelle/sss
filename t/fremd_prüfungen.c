@@ -63,7 +63,10 @@ static const char qs_fremd_c_quelle[] =
     "  qs_stand || () -> G32.\n" \
     "  Vielleicht || (x | G32) -> Option[*konst G32] = »qs_vielleicht«.\n" \
     "  qs_null || () -> *G32.\n" \
-    "}\n"
+    "}\n" \
+    "A || fremd »./qs_fremd_c.obj« { qs_i32 || () -> G32.  qs_u8 || () -> N8.  Viertel || (x | D32) -> D32 = »qs_f32«. }\n" \
+    "B || fremd »./qs_fremd_c.obj« { qs_i32 || () -> G32.  Doppelt || (f | G32) -> G32 = »qs_farbe«. }\n" \
+    "mit B/{Doppelt}.\n"
 
 static const char qs_fremd_programm[] =
     QS_FREMD_KOPF
@@ -98,6 +101,11 @@ static const char qs_fremd_programm[] =
     "  annahme(qs_stand() == 2).\n"
     "  weiche Vielleicht(7) { /Etwas(w) => { annahme(*w == 7). } /Nichts => { unerreichbar. } }\n"
     "  weiche Vielleicht(0) { /Etwas(*) => { unerreichbar. } /Nichts => { } }\n"
+    "  annahme(A/qs_i32() == -3 ∧ B/qs_i32() == -3 ∧ qs_i32() == -3).\n"
+    "  annahme(A/Viertel(10,0) == 2,5 ∧ Doppelt(21) == 42).\n"
+    "  { mit A/{Viertel}. annahme(Viertel(2,0) == 0,5). }\n"
+    "  lies |= A/qs_u8.\n"
+    "  annahme(lies() == 255).\n"
     "  #ausgabe 4711\n"
     "  ergo 0.\n"
     "}\n";
@@ -300,6 +308,24 @@ fremd_prüfer_diagnosen_prüfen(SPF_schöpfer_t* schöpfer, Fremd_Prüfer* prüf
         { QS_B "fremd C { Ausführen || (). }", "Startroutine braucht einen Rumpf" },
         { QS_B "G || fremd typ.\nH || fremd typ.\nfremd C { f || (g | *G). }\nR || (h | *H) { f(h). }", "" },
         { "#lade \"std/speicher.sss\"\n" QS_B "G || fremd typ.\nfremd C { f || (g | *G) -> *G. h || (g | Option[*G]; z | [*]konst N8; a | *[*]N8) -> D32. }", NULL },
+        // Benannter Bereich `Name || fremd »…« { … }`
+        { "C || fremd »c« { abs || (x | G32) -> G32. }\nD || fremd »c« { abs || (x | G32) -> G32. }\n"
+          "abs || (x | G32) -> G32 { ergo x. }\nR || () -> G32 { ergo C/abs(1) + D/abs(2) + abs(3). }", NULL },
+        { "C || fremd »c« { abs || (x | G32) -> G32. }\nmit C.\nR || () -> G32 { ergo abs(1). }", NULL },
+        { "C || fremd »c« { abs || (x | G32) -> G32. }\nR || () -> G32 { mit C. ergo abs(1). }", NULL },
+        { "C || fremd »c« { }", NULL },
+        { "C || fremd »c« { abs || (x | G32) -> G32. }\nR || () -> G32 { ergo abs(1). }", "abs" },
+        { "C || fremd »c« { abs || (x | G32) -> G32. }\nR || () -> G32 { ergo C/labs(1). }", "labs" },
+        { "C || fremd »c« { f || (). f || (). }", "'f'" },
+        { "C || fremd »c« { f || (). }\nC || fremd »c« { g || (). }", "'C'" },
+        { "C || fremd »c« { abs || (x | G32) -> G32. }\nabs || () { }\nmit C.", "bereits sichtbar" },
+        { "C || fremd »c« { f || (). }\nfremd C { g || (). }", "#bibliothek" },
+        { "C || fremd »c« { f || (b | Bool). }", "'Bool' ist in SSS 4 Byte" },
+        { "C || fremd »c« { f || () { } }", "nur Routinen ohne Rumpf" },
+        { "C || fremd »c« { Ausführen || (). }", "Startroutine braucht einen Rumpf" },
+        { "C || fremd »-evil« { }", "Shell-Sonderzeichen" },
+        { "C || fremd c { f || (). }", "Name || fremd »bibliothek«" },
+        { "R || () { C || fremd »c« { f || (). } }", "nur auf Dateiebene" },
     };
 
     for (size_t i = 0; i < sizeof(fälle) / sizeof(fälle[0]); ++i)
@@ -388,6 +414,16 @@ fremd_prüfer_erreichbarkeit_prüfen(SPF_schöpfer_t* schöpfer, Fremd_Prüfer* 
     SPF_backend_optionen_t opt = {0};
     SPF_backend_ergebnis_t erg = backend.Ausführen(&sp, art, bis_text("Selten"), opt);
     TEST_ANNAHME(!erg.erfolgreich, "Fremder Aufruf muss in der VM scheitern");
+
+    // Ebenso im benannten Bereich
+    const char* im_bereich =
+        "C || fremd »c« { abs || (x | G32) -> G32. }\n"
+        "Ausführen || () -> G32 { ergo C/abs(-1). }\n";
+    modul = qs_x64_text_zu_ir(
+        &sp, bs, bis_text("e/qs_bereich.sss"), bis_text((char*)im_bereich), SPF_SICHERHEIT_DEBUG, SPF_OPT_STUFE_O0);
+    TEST_ANNAHME(modul != NULL, "IR für den Bereich fehlt");
+    TEST_ANNAHME(spf_ir_fremd_erreichbar(&sp, modul, modul->haupt_routine_id) != NULL,
+        "Erreichbarkeit im benannten Bereich");
 
     // Auch über eine Methode eines '*dyn'-Wertes
     const char* über_dyn =
