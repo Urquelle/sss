@@ -58,6 +58,7 @@
 #include "fremd_prüfungen.c"
 #include "routinenwert_prüfungen.c"
 #include "erstellungszeit_prüfungen.c"
+#include "namen_prüfungen.c"
 #include "opt_prüfungen.c"
 #include "parallel_prüfungen.c"
 #include "lsp_prüfungen.c"
@@ -141,6 +142,10 @@ int main(void)
     Erstellungszeit_Prüfer ez_pr = erstellungszeit_prüfer();
     erstellungszeit_prüfer_alle_prüfungen_ausführen(&schöpfer, &ez_pr, stdout);
 
+    fprintf(stdout, "\n--- Namen-Prüfungen ---\n");
+    Namen_Prüfer namen_pr = namen_prüfer();
+    namen_prüfer_alle_prüfungen_ausführen(&schöpfer, &namen_pr, stdout);
+
     fprintf(stdout, "\n--- SSA-IR Optimierungs-Prüfungen (Block-Parameter, Mem2Reg, Folding, DCE, Inlining) ---\n");
     Opt_Prüfer op_prüfer = opt_prüfer();
     opt_prüfer_alle_prüfungen_ausführen(&schöpfer, &op_prüfer, stdout);
@@ -175,6 +180,7 @@ int main(void)
         fremd_pr.prüfungen_ausgeführt +
         rw_pr.prüfungen_ausgeführt +
         ez_pr.prüfungen_ausgeführt +
+        namen_pr.prüfungen_ausgeführt +
         op_prüfer.prüfungen_ausgeführt +
         par_prüfer.prüfungen_ausgeführt +
         ls_prüfer.prüfungen_ausgeführt +
@@ -198,6 +204,7 @@ int main(void)
         fremd_pr.prüfungen_bestanden +
         rw_pr.prüfungen_bestanden +
         ez_pr.prüfungen_bestanden +
+        namen_pr.prüfungen_bestanden +
         op_prüfer.prüfungen_bestanden +
         par_prüfer.prüfungen_bestanden +
         ls_prüfer.prüfungen_bestanden +

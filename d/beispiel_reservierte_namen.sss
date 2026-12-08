@@ -1,0 +1,25 @@
+## Beispielprogramm: reservierte Wörter als Namen
+## Aufruf: e/sss d/beispiel_reservierte_namen.sss
+##
+## 'wahr', 'unwahr', 'nichts' und 'undefiniert' stehen immer für sich selbst.
+## Wer eines davon als Namen braucht, schreibt '@' davor:
+##     nichts  | G32 = 5.     ## Fehler
+##     @nichts | G32 = 5.     ## eigene Variable
+
+Antwort || schablone
+{
+    @wahr   | G32.
+    @unwahr | G32.
+}
+
+Ausführen || () -> G32
+{
+    a | Antwort = { /@wahr = 3; /@unwahr = 1 }.
+    @nichts | G32 = a/@wahr + a/@unwahr.
+
+    annahme(@nichts == 4).
+    annahme(wahr ∧ ¬unwahr).
+
+    #ausgabe @nichts
+    ergo 0.
+}

@@ -45,7 +45,8 @@
     X(SPF_FEHLER_KENNUNG_VARIADISCH_FEHLER,                      45, "Variadischer Parameter fehlerhaft") \
     X(SPF_FEHLER_KENNUNG_FREMD_FEHLER,                           46, "Fremdschnittstelle fehlerhaft") \
     X(SPF_FEHLER_KENNUNG_ROUTINENWERT_FEHLER,                    47, "Routinenwert fehlerhaft")        \
-    X(SPF_FEHLER_KENNUNG_COMPTIME_ERGEBNIS_FEHLER,               48, "#!-Ergebnis nicht übernehmbar")
+    X(SPF_FEHLER_KENNUNG_COMPTIME_ERGEBNIS_FEHLER,               48, "#!-Ergebnis nicht übernehmbar") \
+    X(SPF_FEHLER_KENNUNG_RESERVIERTER_NAME,                      49, "Reservierter Name")
 enum
 {
 #define X(N, W, ...) N = W,

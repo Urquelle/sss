@@ -3775,6 +3775,25 @@ sem_comptime_adresse_suchen(SEM_datentyp_t* dt)
     }
 }
 
+// Systemsymbol zu 'wahr', 'unwahr' oder 'nichts', sonst NULL
+static SEM_symbol_t*
+sem_literal_symbol(SEM_t* semantik, BIS_text_t name)
+{
+    if (bis_text_ist_gleich(name, bis_text(SCHLÜSSELWORT_WAHR)))
+    {
+        return semantik->typen.symbol_wahr;
+    }
+    if (bis_text_ist_gleich(name, bis_text(SCHLÜSSELWORT_UNWAHR)))
+    {
+        return semantik->typen.symbol_unwahr;
+    }
+    if (bis_text_ist_gleich(name, bis_text(SCHLÜSSELWORT_NICHTS)))
+    {
+        return semantik->typen.symbol_nichts;
+    }
+    return NULL;
+}
+
 // Ein Routinenname, der nicht direkt aufgerufen wird, ist ein Wert. Er erhält einen Routinentyp ohne
 // Deklaration, damit über den Wert weder Standardwerte noch benamte Argumente gelten.
 static void
@@ -3985,15 +4004,29 @@ sem_ausdruck_analysieren_kern(
 
         case AST_KNOTEN_AUSDRUCK_BEZEICHNER:
         {
-            sem_mit_umschreiben(speicher, semantik, knoten);
+            // 'wahr', 'unwahr', 'nichts' meinen auch dann das Literal, wenn '@nichts' oder ein Feld sichtbar ist
+            SEM_symbol_t* literal = NULL;
+            if (!ausdruck->bezeichner.ist_eskapiert)
+            {
+                literal = sem_literal_symbol(semantik, ausdruck->bezeichner.wert);
+            }
+            if (literal == NULL)
+            {
+                sem_mit_umschreiben(speicher, semantik, knoten);
+            }
             if (knoten->art != AST_KNOTEN_AUSDRUCK_BEZEICHNER)
             {
                 sem_ausdruck_analysieren_kern(speicher, semantik, knoten, erwarteter_datentyp);
                 return;
             }
 
-            SEM_symbol_t* symbol = sem_bezeichner_analysieren(speicher, semantik, ausdruck->bezeichner.wert);
-            if (!Symbol_Gültig(symbol))
+            SEM_symbol_t* symbol = literal != NULL
+                ? literal
+                : sem_bezeichner_analysieren(speicher, semantik, ausdruck->bezeichner.wert);
+            // '@nichts' ohne eigene Deklaration ist ein unbekannter Name, nicht das Literal
+            if (!Symbol_Gültig(symbol) ||
+                (ausdruck->bezeichner.ist_eskapiert &&
+                 symbol == sem_literal_symbol(semantik, ausdruck->bezeichner.wert)))
             {
                 spf_diagnostik_melden_fehler_unbekannter_bezeichner(
                     speicher, semantik->diagnostik, knoten->spanne, ausdruck->bezeichner.wert);

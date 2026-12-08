@@ -149,6 +149,28 @@ spf_syn_ist_mehrfach_bindung(SPF_syntax_t* syntax)
     return false;
 }
 
+// 'wahr', 'unwahr', 'nichts' und 'undefiniert' stehen für sich selbst; als Name geht nur die Form mit '@'
+static void
+spf_syn_name_prüfen(BIS_speicher_t* speicher, SPF_syntax_t* syntax, const SPF_glied_t* name)
+{
+    if (name == NULL || name->ist_eskapiert ||
+        !(bis_text_ist_gleich(name->text, bis_text(SCHLÜSSELWORT_WAHR)) ||
+          bis_text_ist_gleich(name->text, bis_text(SCHLÜSSELWORT_UNWAHR)) ||
+          bis_text_ist_gleich(name->text, bis_text(SCHLÜSSELWORT_NICHTS)) ||
+          bis_text_ist_gleich(name->text, bis_text(SCHLÜSSELWORT_UNDEFINIERT))))
+    {
+        return;
+    }
+
+    char meldung[160];
+    snprintf(meldung, sizeof(meldung), "'%.*s' ist reserviert und kann kein Name sein (als Name nur '@%.*s').",
+        (int)name->text.größe, name->text.daten, (int)name->text.größe, name->text.daten);
+    char* kopie = (char*)speicher->Anfordern(speicher, (g64)strlen(meldung) + 1);
+    strcpy(kopie, meldung);
+    SPF_fehler_t* fehler = spf_fehler(speicher, bis_text(kopie), SPF_FEHLER_KENNUNG_RESERVIERTER_NAME);
+    spf_diagnostik_melden_fehler(speicher, &syntax->diagnostik, name->spanne, fehler);
+}
+
 static SYN_knoten_t*
 spf_syn_mehrfach_bindung_einlesen(BIS_speicher_t* speicher, SPF_syntax_t* syntax)
 {
@@ -169,6 +191,7 @@ spf_syn_mehrfach_bindung_einlesen(BIS_speicher_t* speicher, SPF_syntax_t* syntax
         else if (g->art == SPF_GLIED_BEZEICHNER)
         {
             SPF_glied_t* bez = spf_syn_weiter(syntax, 1);
+            spf_syn_name_prüfen(speicher, syntax, bez);
             SPF_spanne_t ende = bez->spanne;
             SYN_knoten_t* spez = syn_spezifizierung_ungültig(speicher, bez->spanne);
             if (spf_syn_ist(syntax, SPF_GLIED_BALKEN, 0) && !spf_syn_ist(syntax, SPF_GLIED_ZUWEISUNG, 1))
@@ -1433,6 +1456,7 @@ spf_syn_für_anweisung_einlesen(BIS_speicher_t* speicher, SPF_syntax_t* syntax)
     if (spf_syn_ist(syntax, SPF_GLIED_BEZEICHNER, 0) &&
         spf_syn_ist(syntax, SPF_GLIED_BALKEN, 1))
     {
+        spf_syn_name_prüfen(speicher, syntax, spf_syn_glied(syntax, 0));
         index = spf_syn_basis_ausdruck_einlesen(speicher, syntax);
         spf_syn_weiter(syntax, 1); // '|' konsumieren
         bedingung = spf_syn_ausdruck_einlesen(speicher, syntax);
@@ -1535,6 +1559,7 @@ spf_syn_muster_felder_einlesen(
             }
             else
             {
+                spf_syn_name_prüfen(speicher, syntax, name_g);
                 sub = syn_muster_knoten(speicher, SYN_MUSTER_BINDUNG, name_g->spanne);
                 sub->bindung.name = name_g->text;
                 sub->bindung.ist_eskapiert = name_g->ist_eskapiert;
@@ -1804,6 +1829,7 @@ spf_syn_muster_basis_einlesen(BIS_speicher_t* speicher, SPF_syntax_t* syntax)
         }
 
         // 9c. Einfache Variablen-Bindung
+        spf_syn_name_prüfen(speicher, syntax, bez);
         SYN_muster_knoten_t* erg = syn_muster_knoten(speicher, SYN_MUSTER_BINDUNG, bez->spanne);
         erg->bindung.name = bez->text;
         erg->bindung.ist_eskapiert = bez->ist_eskapiert;
@@ -1823,6 +1849,7 @@ spf_syn_muster_als_einlesen(BIS_speicher_t* speicher, SPF_syntax_t* syntax)
         SPF_glied_t* name_g = spf_syn_erwarte(syntax, SPF_GLIED_BEZEICHNER);
         if (name_g != NULL)
         {
+            spf_syn_name_prüfen(speicher, syntax, name_g);
             SYN_muster_knoten_t* als = syn_muster_knoten(
                 speicher, SYN_MUSTER_ALS, spf_spanne_bereich(innen->spanne, name_g->spanne));
             als->als.innen = innen;
@@ -1880,6 +1907,7 @@ spf_syn_muster_einlesen_kern(BIS_speicher_t* speicher, SPF_syntax_t* syntax)
         SPF_glied_t* name_g = spf_syn_erwarte(syntax, SPF_GLIED_BEZEICHNER);
         if (name_g != NULL)
         {
+            spf_syn_name_prüfen(speicher, syntax, name_g);
             SYN_muster_knoten_t* als = syn_muster_knoten(
                 speicher, SYN_MUSTER_ALS, spf_spanne_bereich(oder->spanne, name_g->spanne));
             als->als.innen = oder;
@@ -2126,6 +2154,17 @@ spf_syn_deklaration_einlesen(BIS_speicher_t* speicher, SPF_syntax_t* syntax, w32
     if (!spf_syn_erwarte(syntax, SPF_GLIED_BALKEN))
     {
         return syn_deklaration_ungültig(speicher, anfang->spanne);
+    }
+    // Erst jetzt steht fest, dass es eine Deklaration ist
+    for (g32 i = 0; i < anzahl_namen; ++i)
+    {
+        SYN_knoten_t* name = bis_feld_zgr_element(namen, i);
+        SPF_glied_t glied = {
+            .spanne = name->spanne,
+            .text = name->ausdruck->bezeichner.wert,
+            .ist_eskapiert = name->ausdruck->bezeichner.ist_eskapiert,
+        };
+        spf_syn_name_prüfen(speicher, syntax, &glied);
     }
     // `..T` (nur ohne Abschluss, also für Parameter): variable Argumentzahl, Typ `[]T`
     SPF_glied_t* punkte = (!mit_abschluss && spf_syn_ist(syntax, SPF_GLIED_PUNKT_PUNKT, 0))
@@ -2705,6 +2744,7 @@ spf_syn_routine_versuchen(BIS_speicher_t* speicher, SPF_syntax_t* syntax, SPF_gl
                     {
                         SYN_knoten_t* name = bis_feld_zgr_element(param->deklaration->namen, i);
                         SYN_knoten_t* ziel = syn_ausdruck_bezeichner(speicher, name->spanne, name->ausdruck->bezeichner.wert);
+                        ziel->ausdruck->bezeichner.ist_eskapiert = name->ausdruck->bezeichner.ist_eskapiert;
                         SYN_knoten_t* mit = syn_anweisung_mit(
                             speicher, spf_spanne_bereich(mit_wort->spanne, name->spanne), ziel,
                             bis_feld_zgr(speicher, sizeof(SYN_knoten_t)));
