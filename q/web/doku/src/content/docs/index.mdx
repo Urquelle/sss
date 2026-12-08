@@ -1,0 +1,47 @@
+---
+title: A systems language with German syntax
+description: A compiled systems programming language with German syntax.
+template: splash
+hero:
+  title: SSS
+  tagline: A compiled systems programming language with German syntax, one meaning per punctuation mark, and a focus on memory safety.
+  actions:
+    - text: Get started
+      link: /sss/start/first-program/
+      icon: right-arrow
+    - text: Open the playground
+      link: /sss/playground/
+      variant: minimal
+---
+
+import { Card, CardGrid } from '@astrojs/starlight/components';
+
+```sss
+#lade "std/ea.sss"
+
+Ausführen || () -> G32
+{
+    AusgabeZeile(»Hallo, Welt!«).
+    ergo 0.
+}
+```
+
+<CardGrid>
+  <Card title="Unambiguous grammar">
+    `.` ends a statement, `/` accesses a field, `,` is the decimal separator.
+  </Card>
+  <Card title="Explicit and safe">
+    Zero initialization, deep read-only types, checked arithmetic and exhaustive pattern matching.
+  </Card>
+  <Card title="Compile-time execution">
+    `#!` runs ordinary SSS code while compiling and folds the result into a constant.
+  </Card>
+  <Card title="Two backends">
+    A register bytecode VM and a native x86-64 compiler, both fed by the same typed SSA IR.
+  </Card>
+</CardGrid>
+
+:::note
+SSS is under active development. Syntax and behavior can still change between releases.
+Identifiers, keywords and compiler messages are German; this documentation is English.
+:::

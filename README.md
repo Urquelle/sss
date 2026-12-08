@@ -11,6 +11,10 @@ Der Ersteller ist in **C17 (Clang)** geschrieben, nutzt eine arena-basierte, zus
 
 ---
 
+**Dokumentation (englisch):** Quelltext in [`q/web/doku/`](q/web/doku/), nach dem Aktivieren von GitHub Pages unter <https://urquelle.github.io/sss/>. Lokal: `s\wasm.bat` bzw. `bash s/wasm.sh`, einmal `npm ci` in `q/web/doku`, dann `node s/doku.mjs --server`.
+
+---
+
 ## Inhaltsverzeichnis
 
 - [Kernideen & Satzzeichen-Logik](#kernideen--satzzeichen-logik)

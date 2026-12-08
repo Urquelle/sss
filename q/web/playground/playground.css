@@ -27,7 +27,8 @@ body {
 }
 
 header { display: flex; flex-wrap: wrap; align-items: center; gap: 0.5rem; }
-h1 { margin: 0 1rem 0 0; font-size: 1.15rem; }
+h1 { margin: 0; font-size: 1.15rem; }
+a { margin-right: 1rem; color: var(--betont); font-size: 0.85rem; }
 #status { margin: 0 0 0 auto; color: var(--leise); font-variant-numeric: tabular-nums; }
 
 button {

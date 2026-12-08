@@ -1,0 +1,26 @@
+---
+title: Text formatting
+description: AusgabeZeile and format strings.
+sidebar:
+  order: 1
+---
+
+```sss
+#lade "std/ea.sss"
+
+Ausführen || (parameter | []Text)
+{
+    AusgabeZeile(»{} + {} = {}«; 2; 3; 5).       ## 2 + 3 = 5
+    AusgabeZeile(»|{:>6.2}|{:04x}|«; 2,5; 255).  ## |  2,50|00ff|
+}
+```
+
+- Placeholders: `{}`, `{0}`, `{{`, `}}`; after `:` a fill character and alignment `<>^`, `+`, `0`,
+  width, `.n`, and `x X o b`.
+- The format string has to be a literal; the number and kind of arguments are checked at compile
+  time. The same applies to any routine where a `Text` stands directly before `..*dyn Formatierbar`.
+- Any `SchreiberQuelle` is a target (`ziel/Schreibe(...)`, `ziel/SchreibeZeile(...)` return an
+  `EaFehler`). `Ausgabe` and `AusgabeZeile` write to `umgebung/ausgabe`, by default the console.
+- For your own types, write `impl Formatierbar für T`.
+- `umgebung/lokalisierung` chooses the decimal and thousands separators (default: comma, no grouping).
+- Not yet possible: producing new texts, and format strings assembled at run time.

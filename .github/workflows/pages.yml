@@ -1,0 +1,74 @@
+# Baut die Dokumentation samt Playground und veröffentlicht sie auf GitHub Pages.
+# Voraussetzung im Repository: Settings -> Pages -> Source: »GitHub Actions«.
+name: Pages
+
+on:
+  push:
+    branches:
+      - master
+  pull_request:
+    branches:
+      - master
+  workflow_dispatch:
+
+concurrency:
+  group: pages-${{ github.ref }}
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+jobs:
+  bauen:
+    name: Dokumentation bauen
+    runs-on: ubuntu-latest
+    steps:
+      - name: Quelltext auschecken
+        uses: actions/checkout@v7
+
+      - name: Zig installieren
+        uses: mlugg/setup-zig@v2
+        with:
+          version: 0.15.1
+
+      - name: Node installieren
+        uses: actions/setup-node@v7
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: q/web/doku/package-lock.json
+
+      - name: Ersteller als WebAssembly erstellen
+        run: bash s/wasm.sh
+
+      - name: Abhängigkeiten der Dokumentation installieren
+        run: npm ci
+        working-directory: q/web/doku
+
+      - name: Dokumentation samt Playground bauen und Verweise prüfen
+        run: node s/doku.mjs
+
+      - name: WASI-Wirt des Playgrounds prüfen
+        run: node s/playground_prüfen.mjs
+
+      - name: Seite für Pages ablegen
+        if: github.event_name != 'pull_request' && github.ref == 'refs/heads/master'
+        uses: actions/upload-pages-artifact@v5
+        with:
+          path: e/doku
+
+  veroeffentlichen:
+    name: Auf GitHub Pages veröffentlichen
+    needs: bauen
+    if: github.event_name != 'pull_request' && github.ref == 'refs/heads/master'
+    runs-on: ubuntu-latest
+    permissions:
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - name: Veröffentlichen
+        id: deployment
+        uses: actions/deploy-pages@v5

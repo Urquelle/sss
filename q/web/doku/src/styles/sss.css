@@ -1,0 +1,6 @@
+/* Man soll sehen, was man tippt: »->« bleibt »->« */
+code,
+pre,
+.expressive-code * {
+    font-variant-ligatures: none;
+}
