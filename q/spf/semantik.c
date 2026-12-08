@@ -411,6 +411,28 @@ sem_umgebung_platz(
     return neu.versatz;
 }
 
+// Felder importierter Module (samt deren Importen), die diese Datei noch nicht selbst hat.
+// Eigene Deklarationen haben Vorrang; die Plätze stehen durch den gemeinsamen Plan schon fest.
+static void
+sem_umgebung_importe_übernehmen(BIS_speicher_t* speicher, SEM_t* semantik, SEM_datentyp_t* u_dt, SEM_zone_t* u_zone)
+{
+    for (n64 m = 0; m < bis_sf_anzahl(&semantik->umgebung_importe); ++m)
+    {
+        SEM_datentyp_t* quelle = bis_sf_wert(&semantik->umgebung_importe, m);
+        for (g32 i = 0; i < bis_feld_anzahl(quelle->schablone.eigenschaften); ++i)
+        {
+            SEM_datentyp_schablone_eigenschaft_t* feld = bis_feld_zgr_element(quelle->schablone.eigenschaften, i);
+            if (!sem_datentyp_schablone_eigenschaft_hinzufügen(speicher, u_dt, feld->datentyp, feld->versatz, feld->name))
+            {
+                continue;
+            }
+            SEM_symbol_t fs = sem_symbol_datentyp(
+                speicher, spf_spanne(), SYM_VARIABLE, SYM_BEHANDELT, feld->name, feld->datentyp);
+            sem_registrieren_symbol(speicher, semantik, u_zone, feld->name, &fs);
+        }
+    }
+}
+
 static void
 sem_umgebung_typ_synthetisieren(BIS_speicher_t* speicher, SEM_t* semantik)
 {
@@ -553,6 +575,8 @@ sem_umgebung_typ_synthetisieren(BIS_speicher_t* speicher, SEM_t* semantik)
         }
     }
 
+    sem_umgebung_importe_übernehmen(speicher, semantik, u_dt, u_zone);
+
     u_dt->status = SPF_DATENTYP_STATUS_BEHANDELT;
     u_dt->ist_abgeschlossen = true;
 
@@ -647,6 +671,7 @@ sem_init(
     bis_sf_init(&semantik->umgebung_plan->typen);
     semantik->umgebung_plan->größe = SEM_UMGEBUNG_EINGEBAUT_GRÖSSE;
     semantik->umgebung_plan->ausrichtung = 8;
+    bis_sf_init(&semantik->umgebung_importe);
 
     sem_basis_typen_laden(speicher, semantik, system);
 }
@@ -736,6 +761,12 @@ sem_import_impls_übernehmen(BIS_speicher_t* speicher, SEM_t* semantik, SPF_modu
         return;
     }
     SEM_t* quelle = modul->semantik;
+
+    // Die `#umgebung`-Felder des Moduls werden auch beim Importeur sichtbar
+    if (quelle->umgebung_typ != NULL)
+    {
+        bis_sf_hinzufügen(speicher, &semantik->umgebung_importe, quelle->umgebung_typ);
+    }
 
     n64 anzahl = bis_sf_anzahl(&quelle->impls);
     for (n64 i = 0; i < anzahl; ++i)

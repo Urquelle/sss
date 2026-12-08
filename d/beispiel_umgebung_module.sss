@@ -21,6 +21,12 @@ Ausführen || () -> G32
             annahme(umgebung/stufe == 5 ∧ Modul/Breite() == 21).
         }
     }
+
+    ## Felder des Moduls sind auch hier sichtbar und ersetzbar
+    mit umgebung/einrückung = umgebung/einrückung + 2
+    {
+        annahme(Modul/Breite() == 41).
+    }
     #ausgabe »umgebung über Module: ok«
     ergo 0.
 }

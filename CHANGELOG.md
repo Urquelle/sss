@@ -7,6 +7,7 @@ Das Format orientiert sich an [Keep a Changelog](https://keepachangelog.com/de/1
 ## [Unreleased]
 
 ### Geändert
+- **`#umgebung`-Felder importierter Module sind sichtbar (`sss-21l`):** auch über mehrere Importstufen, z. B. `mit umgebung/lokalisierung = …` nach `#import "std/ea.sss"`. Dadurch kann `mit umgebung.` mehr Namen sichtbar machen als bisher.
 - **Zuweisung eines Literals ersetzt den ganzen Wert (`sss-c3w`, inkompatibel):** `a = { /y = 1 }.` behielt bisher die übrigen Felder; jetzt bekommen sie ihren Standard bzw. Null. Das Literal darf das Ziel dabei lesen (`a = { /x = a/y; /y = a/x }.`).
 - **Feldstandards wirken (`sss-c3w`):** `x | G32 = 4.` in einer `schablone` wurde geprüft, aber verworfen. Er gilt jetzt wie in Jai bei jeder Standardinitialisierung und muss zur Erstellungszeit feststehen (`E0052`). Beispiel `d/beispiel_feldstandards.sss`.
 - **`mit umgebung` ersetzt `schiebe_umgebung` (`sss-4tx`, inkompatibel):** `mit umgebung/feld = wert { }` und `mit umgebung = neue { }`; die alte Form meldet einen Fehler mit Hinweis. Aus `mit umgebung.` sichtbare Namen lesen jetzt immer die gerade gültige `umgebung`.

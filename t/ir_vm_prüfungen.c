@@ -1265,11 +1265,13 @@ ir_vm_prüfer_umgebung_und_mit_umgebung_prüfen(SPF_schöpfer_t* schöpfer, IR_V
         "        sum = sum * 100 + Modul/Leise().\n"                        // 52120
         "        mit umgebung = {} { sum = sum * 10 + umgebung/stufe. }\n"  // 521205
         "    }\n"
+        "    ## Felder des Moduls sind beim Importeur sichtbar und ersetzbar\n"
+        "    mit umgebung/einrückung = umgebung/einrückung + 2 { sum = sum * 100 + Modul/Breite(). }\n" // 52120541
         "    ergo sum.\n"
         "}\n",
         0);
     TEST_ANNAHME_GL_G32(1, module.kompilierung_ok, "umgebung über Module: Kompilierung fehlgeschlagen");
-    TEST_ANNAHME_GL_G32(521205, (g32)module.vm_ergebnis.rückgabe_ganz, "Module müssen dieselbe umgebung sehen");
+    TEST_ANNAHME_GL_G32(52120541, (g32)module.vm_ergebnis.rückgabe_ganz, "Module müssen dieselbe umgebung sehen");
 
     const char* abgelehnt[] = {
         "#umgebung stufe | G32 = 1.\nAusführen || () -> G32 { schiebe_umgebung/stufe = 3 { } ergo 0. }\n",
