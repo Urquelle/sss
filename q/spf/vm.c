@@ -448,6 +448,48 @@ vm_speicher_schreiben(n8* mem, n64 mem_größe, n64 adr, SPF_ir_typ_e typ, SPF_v
     return true;
 }
 
+// Atomare Operation auf einer 32- oder 64-Bit-Ganzzahl; `alt` erhält den vorherigen Wert
+static w32
+vm_atomar(
+    n8* mem, n64 mem_größe, SPF_ir_op_e op, SPF_ir_typ_e typ, n64 adr,
+    SPF_vm_wert_t wert, SPF_vm_wert_t neu, SPF_vm_wert_t* alt)
+{
+    g64 größe = spf_ir_typ_byte_größe(typ);
+    n8* p = (größe == 4 || größe == 8) ? vm_bereich(mem, mem_größe, adr, (n64)größe) : NULL;
+    if (p == NULL || ((uintptr_t)p % (uintptr_t)größe) != 0)
+    {
+        return false;
+    }
+
+#define VM_ATOMAR(T)                                                                     \
+    do                                                                                   \
+    {                                                                                    \
+        T* ziel = (T*)(void*)p;                                                          \
+        T w = (T)wert.n;                                                                 \
+        T v = 0;                                                                         \
+        switch (op)                                                                      \
+        {                                                                                \
+            case SPF_IR_OP_ATOMAR_LADEN:     v = __atomic_load_n(ziel, __ATOMIC_SEQ_CST); break;      \
+            case SPF_IR_OP_ATOMAR_SPEICHERN: __atomic_store_n(ziel, w, __ATOMIC_SEQ_CST); break;      \
+            case SPF_IR_OP_ATOMAR_ADDIEREN:  v = __atomic_fetch_add(ziel, w, __ATOMIC_SEQ_CST); break; \
+            case SPF_IR_OP_ATOMAR_TAUSCHEN:  v = __atomic_exchange_n(ziel, w, __ATOMIC_SEQ_CST); break; \
+            default:                                                                     \
+                v = w;                                                                   \
+                __atomic_compare_exchange_n(                                             \
+                    ziel, &v, (T)neu.n, false, __ATOMIC_SEQ_CST, __ATOMIC_SEQ_CST);      \
+                break;                                                                   \
+        }                                                                                \
+        alt->q = sss_128_neu(0, 0);                                                      \
+        if (spf_ir_typ_ist_vorzeichenlos(typ)) alt->n = (n64)v;                          \
+        else alt->g = sizeof(T) == 4 ? (g64)(int32_t)v : (g64)v;                         \
+    } while (0)
+
+    if (größe == 4) VM_ATOMAR(uint32_t);
+    else VM_ATOMAR(uint64_t);
+#undef VM_ATOMAR
+    return true;
+}
+
 static SPF_vm_wert_t
 vm_wert_wandeln(SPF_vm_wert_t wert, SPF_ir_typ_e von, SPF_ir_typ_e nach)
 {
@@ -1391,6 +1433,32 @@ vm_routine_ausführen_intern(
                     erg.schritte_ausgeführt = *schritte_zgr;
                     erg.fehler_text = bis_text("VM: Ungültiger Speicherzugriff beim Schreiben");
                     return erg;
+                }
+            } break;
+
+            case SPF_IR_OP_ATOMAR_LADEN:
+            case SPF_IR_OP_ATOMAR_SPEICHERN:
+            case SPF_IR_OP_ATOMAR_ADDIEREN:
+            case SPF_IR_OP_ATOMAR_TAUSCHEN:
+            case SPF_IR_OP_ATOMAR_TAUSCHEN_WENN:
+            {
+                SPF_vm_wert_t neu = {0};
+                if (bef->op == SPF_IR_OP_ATOMAR_TAUSCHEN_WENN)
+                {
+                    neu = regs[bis_sf_wert(&prog->aufruf_argumente, (n64)bef->arg_start)];
+                }
+                SPF_vm_wert_t alt = {0};
+                if (!vm_atomar(mem, prüf_größe, bef->op, bef->typ, regs[bef->a].n,
+                        bef->op == SPF_IR_OP_ATOMAR_LADEN ? alt : regs[bef->b], neu, &alt))
+                {
+                    erg.erfolgreich = false;
+                    erg.schritte_ausgeführt = *schritte_zgr;
+                    erg.fehler_text = bis_text("VM: Ungültiger Speicherzugriff bei atomarer Operation");
+                    return erg;
+                }
+                if (bef->op != SPF_IR_OP_ATOMAR_SPEICHERN)
+                {
+                    regs[bef->ziel] = alt;
                 }
             } break;
 

@@ -517,6 +517,7 @@ struct SYN_ausdruck_t
             BIS_Feld(SYN_wobei_schranke_t*) wobei_schranken;
             w32 ist_methode;
             w32 ego_ist_zeiger;
+            g32 eingebaut; // `#eingebaut`: SYN_eingebaut_e, sonst 0
         } routine;
 
         struct
@@ -691,6 +692,17 @@ struct SYN_deklaration_t
         } impl;
     };
 };
+
+// Vom Ersteller selbst umgesetzte Routinen (`#eingebaut`)
+typedef enum SYN_eingebaut_e
+{
+    SYN_EINGEBAUT_KEINE,
+    SYN_EINGEBAUT_LADEN,
+    SYN_EINGEBAUT_SPEICHERN,
+    SYN_EINGEBAUT_ADDIEREN,
+    SYN_EINGEBAUT_TAUSCHEN,
+    SYN_EINGEBAUT_TAUSCHEN_WENN,
+} SYN_eingebaut_e;
 
 struct SYN_anweisung_t
 {

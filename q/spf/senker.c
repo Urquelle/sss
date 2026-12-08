@@ -3706,6 +3706,48 @@ senker_fremd_hülle_senken(SPF_senker_t* s, SPF_ir_routine_t* r, SEM_datentyp_t*
     senker_emit_rückgabe(s, ergebnis);
 }
 
+// Rumpf einer `#eingebaut`-Routine: Parameter holen, eine IR-Operation, Ergebnis zurückgeben
+static void
+senker_eingebaut_senken(SPF_senker_t* s, SPF_ir_routine_t* r, g32 eingebaut)
+{
+    g32 werte[3] = { SPF_IR_WERT_UNGÜLTIG, SPF_IR_WERT_UNGÜLTIG, SPF_IR_WERT_UNGÜLTIG };
+    g32 p_anz = (g32)bis_sf_anzahl(&r->parameter_typen);
+    for (g32 p = 0; p < p_anz && p < 3; ++p)
+    {
+        SPF_ir_anweisung_t p_anw = {
+            .op = SPF_IR_OP_PARAMETER,
+            .typ = bis_sf_wert(&r->parameter_typen, (n64)p),
+            .op1 = SPF_IR_WERT_UNGÜLTIG,
+            .op2 = SPF_IR_WERT_UNGÜLTIG,
+            .ganz_wert = p,
+        };
+        werte[p] = senker_emit(s, p_anw, true);
+    }
+
+    static const SPF_ir_op_e ops[] = {
+        [SYN_EINGEBAUT_LADEN] = SPF_IR_OP_ATOMAR_LADEN,
+        [SYN_EINGEBAUT_SPEICHERN] = SPF_IR_OP_ATOMAR_SPEICHERN,
+        [SYN_EINGEBAUT_ADDIEREN] = SPF_IR_OP_ATOMAR_ADDIEREN,
+        [SYN_EINGEBAUT_TAUSCHEN] = SPF_IR_OP_ATOMAR_TAUSCHEN,
+        [SYN_EINGEBAUT_TAUSCHEN_WENN] = SPF_IR_OP_ATOMAR_TAUSCHEN_WENN,
+    };
+    w32 speichern = eingebaut == SYN_EINGEBAUT_SPEICHERN;
+    SPF_ir_anweisung_t anw = {
+        .op = ops[eingebaut],
+        .typ = speichern ? bis_sf_wert(&r->parameter_typen, 1) : r->rückgabe_typ,
+        .op1 = werte[0],
+        .op2 = werte[1],
+    };
+    if (eingebaut == SYN_EINGEBAUT_TAUSCHEN_WENN)
+    {
+        anw.arg_start = (g32)bis_sf_anzahl(&r->aufruf_argumente);
+        anw.arg_anzahl = 1;
+        bis_sf_hinzufügen(s->speicher, &r->aufruf_argumente, werte[2]);
+    }
+    g32 ergebnis = senker_emit(s, anw, !speichern);
+    senker_emit_rückgabe(s, speichern ? SPF_IR_WERT_UNGÜLTIG : ergebnis);
+}
+
 static void
 senker_asb_deklarationen_registrieren(SPF_senker_t* s, SYN_asb_t* asb, BIS_text_t modul_präfix)
 {
@@ -3944,6 +3986,12 @@ senker_einzel_routine_rumpf_senken(SPF_senker_t* s, SPF_ir_routine_t* r, SEM_dat
     s->aktueller_block = einstieg->id;
 
     SYN_knoten_t* r_ausdruck = dekl->deklaration->routine.ausdruck;
+    if (r_ausdruck != NULL && r_ausdruck->ausdruck != NULL &&
+        r_ausdruck->ausdruck->routine.eingebaut != SYN_EINGEBAUT_KEINE)
+    {
+        senker_eingebaut_senken(s, r, r_ausdruck->ausdruck->routine.eingebaut);
+        return;
+    }
     if (r_ausdruck != NULL && r_ausdruck->ausdruck != NULL)
     {
         BIS_feld_t params = r_ausdruck->ausdruck->routine.parameter;

@@ -122,6 +122,14 @@ Direktiven zum Einbinden externer Module (`#lade`, `#import`), zur Ausführung v
 Bedingte Übersetzung (`k/conditional-compilation.md`): `#wenn bedingung { … } sonst #wenn … { … } sonst { … }` übernimmt zur Erstellungszeit genau einen Zweig, ohne einen neuen Bereich zu öffnen; `#fehler »…«` bricht im gewählten Zweig ab. `BETRIEBSSYSTEM` (`/Windows`, `/Linux`) und `ARCHITEKTUR` (`/X64`) beschreiben das Ziel (`--ziel`).
 _Avoid_: #if, Präprozessor
 
+**#eingebaut** / **Atomar**:
+`#eingebaut` markiert in mitgelieferten Modulen eine Routine ohne Rumpf, die der Ersteller selbst umsetzt. `std/atomar.sss` stellt so die atomaren Operationen bereit (`k/parallel-programming.md`).
+_Avoid_: intrinsic, extern
+
+**Schale**:
+Umschließende Routine oder Struktur um etwas Bestehendes, z. B. die Einstiegsschale eines Fadens.
+_Avoid_: Hülle, Wrapper
+
 **konst** / **undefiniert** / **`[*]T`** / **`+%`/`-%`/`*%`**:
 Speichersicherheits-Konstrukte (Block 3): tiefe Lese-Qualifizierung (`konst T`, `*konst T`, `[]konst T`, `[*]konst T`, `(*konst ego)`), unveränderliche Routine-Parameter als Standard, Null-Initialisierung als Standard mit explizitem Opt-out `undefiniert`, strikte Trennung von Einzelzeigern (`*T`, nicht-null, keine Zeigerarithmetik) und Mehrfachzeigern (`[*]T`), explizite Umbruch-Arithmetik (`+%`, `-%`, `*%`) sowie geprüfter Überlauf und Index-Grenzenprüfung in `Debug`/`ReleaseSicher` (`--modus <debug|sicher|schnell|klein>`).
 

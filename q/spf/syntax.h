@@ -26,6 +26,8 @@ struct SPF_syntax_t
 
 SPF_syntax_t* spf_syntax(SPF_schöpfer_t* schöpfer, BIS_text_t quelle, BIS_Feld(SPF_glied_t*) glieder);
 SYN_asb_t* spf_syn_starten(SPF_syntax_t* syntax, g32 index);
+// Liest eine Datei der mitgelieferten Bibliothek; `pfad` erhält den gefundenen Ort
+w32 spf_syn_aus_bibliothek_einlesen(SPF_schöpfer_t* schöpfer, BIS_text_t dateiname, BIS_datei_t* datei, BIS_text_t* pfad);
 
 SYN_knoten_t* spf_syn_ausdruck_einlesen(BIS_speicher_t* speicher, SPF_syntax_t* syntax);
 SYN_knoten_t* spf_syn_pratt_ausdruck_einlesen(BIS_speicher_t* speicher, SPF_syntax_t* syntax, g32 min_bindung);

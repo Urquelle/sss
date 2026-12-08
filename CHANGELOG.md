@@ -7,6 +7,9 @@ Das Format orientiert sich an [Keep a Changelog](https://keepachangelog.com/de/1
 ## [Unreleased]
 
 ### Hinzugefügt
+- **Atomare Operationen (`sss-e92.1`):** Modul `std/atomar.sss` (`Atomar || #import "std/atomar.sss".`) mit `Laden`, `Speichern`, `Addieren`, `Tauschen`, `TauschenWenn` und `VergleichenTauschen` für `G32`, `N32`, `G64`, `N64`, sequentiell konsistent, in VM und nativ. Beispiel `d/beispiel_atomar.sss`.
+- **`#eingebaut`:** Markierung für Routinen, die der Ersteller selbst umsetzt; nur in mitgelieferten Modulen.
+- `#import` findet jetzt wie `#lade` die mitgelieferte Bibliothek.
 - **`SeitenWirt` (`sss-52s`):** neues Modul `std/seiten.sss`, ein `Speicherwirt`, der Seiten direkt mit `VirtualAlloc` bzw. `mmap` holt; Grundlage für `ArenaWirt` u. a. Beispiel `d/beispiel_seitenwirt.sss`.
 - **Bedingte Übersetzung, Stufe 1 (`sss-hsd.1`):** `#wenn … { } sonst #wenn … { } sonst { }` auf Dateiebene und in Routinen, ohne eigenen Bereich; `#fehler »…«`; die Konstanten `BETRIEBSSYSTEM` und `ARCHITEKTUR` (vorerst nur in Bedingungen). Verworfene Zweige werden nur geparst. Beispiel `d/beispiel_bedingte_uebersetzung.sss`, Konzept `k/conditional-compilation.md`.
 - **`--ziel windows|linux`:** zusätzlich zu `win64`/`sysv`; ein unbekanntes Ziel ist jetzt auch bei `--check` ein Fehler.
@@ -16,6 +19,7 @@ Das Format orientiert sich an [Keep a Changelog](https://keepachangelog.com/de/1
 
 ### Behoben
 - Parallele Prüfung (`--threads`) und REPL beachten `--ziel`.
+- Eine generische Routine aus einem importierten Modul sieht jetzt die Namen ihres Moduls (vorher »Unbekannter Bezeichner«).
 
 ## [0.9.0] - 2026-12-08
 

@@ -98,6 +98,13 @@ typedef enum SPF_ir_op_e
     SPF_IR_OP_SPEICHERN,
     SPF_IR_OP_KOPIEREN,
 
+    // Atomar, sequentiell konsistent: op1 = Adresse, op2 = Wert bzw. erwarteter Wert
+    SPF_IR_OP_ATOMAR_LADEN,
+    SPF_IR_OP_ATOMAR_SPEICHERN,
+    SPF_IR_OP_ATOMAR_ADDIEREN,      // liefert den alten Wert
+    SPF_IR_OP_ATOMAR_TAUSCHEN,      // liefert den alten Wert
+    SPF_IR_OP_ATOMAR_TAUSCHEN_WENN, // Argument 0 = neuer Wert; liefert den alten Wert
+
     // Aufruf & I/O & Umgebung
     SPF_IR_OP_AUFRUF,
     SPF_IR_OP_AUFRUF_INDIREKT,

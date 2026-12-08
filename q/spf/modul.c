@@ -335,6 +335,28 @@ spf_modul_importieren(
 
     if (!gelesen)
     {
+        BIS_text_t bibliothek_pfad = schlüssel;
+        gelesen = spf_syn_aus_bibliothek_einlesen(schöpfer, dateiname, &datei, &bibliothek_pfad);
+        if (gelesen)
+        {
+            if (schöpfer->intern != NULL)
+            {
+                bibliothek_pfad = bis_intern_text(speicher, schöpfer->intern, bibliothek_pfad);
+            }
+            // Dasselbe Bibliotheksmodul wird nur einmal geladen
+            SPF_modul_t* geladen = spf_modul_suchen(ms, bibliothek_pfad);
+            if (geladen != NULL)
+            {
+                ms->cache_treffer += 1;
+                return geladen;
+            }
+            schlüssel = bibliothek_pfad;
+            geladener_pfad = bibliothek_pfad;
+        }
+    }
+
+    if (!gelesen)
+    {
         spf_diagnostik_melden_fehler_datei_einlesen(speicher, aufrufer->diagnostik, dateiname);
         return NULL;
     }

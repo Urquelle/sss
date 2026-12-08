@@ -558,6 +558,24 @@ Ausführen || () -> G32
 
 Jede Anforderung belegt mindestens eine Seite (4 KiB) und kostet einen Systemaufruf. Der Wirt ist nicht fadensicher.
 
+### 14. Atomare Operationen (`Atomar`)
+
+```sss
+Atomar || #import "std/atomar.sss".
+
+zähler | N64.
+
+Ausführen || () -> G32
+{
+    alt |= Atomar/Addieren(&zähler; 1).                      ## liefert den alten Wert
+    vorher; getauscht |= Atomar/VergleichenTauschen(&zähler; 1; 10).
+    annahme(alt == 0 ∧ vorher == 1 ∧ getauscht).
+    ergo 0.
+}
+```
+
+Für `G32`, `N32`, `G64` und `N64`, sequentiell konsistent. `Addieren` läuft bei Überlauf um. Fäden dazu gibt es noch nicht ([`k/parallel-programming.md`](k/parallel-programming.md)).
+
 ---
 
 ## Ausführbare Beispielprogramme
@@ -566,6 +584,7 @@ Alle Kernfeatures lassen sich direkt mit dem Ersteller ausführen:
 
 | Datei | Inhalt | Aufruf |
 |---|---|---|
+| [`d/beispiel_atomar.sss`](d/beispiel_atomar.sss) | `Atomar`: atomare Operationen | `e/sss d/beispiel_atomar.sss` |
 | [`d/beispiel_seitenwirt.sss`](d/beispiel_seitenwirt.sss) | `SeitenWirt` mit `VirtualAlloc`/`mmap`, `ArenaWirt` darauf | `e/sss d/beispiel_seitenwirt.sss` |
 | [`d/beispiel_bedingte_uebersetzung.sss`](d/beispiel_bedingte_uebersetzung.sss) | `#wenn`, `#fehler`, `fremd` je Plattform | `e/sss d/beispiel_bedingte_uebersetzung.sss` |
 | [`d/beispiel_fremd.sss`](d/beispiel_fremd.sss) | `fremd`-Block, C-Laufzeit, `Option[[*]T]`, `std/c.sss` | `e/sss --backend x64 -o e/fremd.exe d/beispiel_fremd.sss` |

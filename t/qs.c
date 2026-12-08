@@ -61,6 +61,7 @@
 #include "erstellungszeit_prüfungen.c"
 #include "namen_prüfungen.c"
 #include "bedingt_prüfungen.c"
+#include "atomar_prüfungen.c"
 #include "opt_prüfungen.c"
 #include "parallel_prüfungen.c"
 #include "lsp_prüfungen.c"
@@ -152,6 +153,10 @@ int main(void)
     Bedingt_Prüfer bed_pr = bedingt_prüfer();
     bedingt_prüfer_alle_prüfungen_ausführen(&schöpfer, &bed_pr, stdout);
 
+    fprintf(stdout, "\n--- Atomare Operationen & #eingebaut Prüfungen ---\n");
+    Atomar_Prüfer atom_pr = atomar_prüfer();
+    atomar_prüfer_alle_prüfungen_ausführen(&schöpfer, &atom_pr, stdout);
+
     fprintf(stdout, "\n--- SSA-IR Optimierungs-Prüfungen (Block-Parameter, Mem2Reg, Folding, DCE, Inlining) ---\n");
     Opt_Prüfer op_prüfer = opt_prüfer();
     opt_prüfer_alle_prüfungen_ausführen(&schöpfer, &op_prüfer, stdout);
@@ -188,6 +193,7 @@ int main(void)
         ez_pr.prüfungen_ausgeführt +
         namen_pr.prüfungen_ausgeführt +
         bed_pr.prüfungen_ausgeführt +
+        atom_pr.prüfungen_ausgeführt +
         op_prüfer.prüfungen_ausgeführt +
         par_prüfer.prüfungen_ausgeführt +
         ls_prüfer.prüfungen_ausgeführt +
@@ -213,6 +219,7 @@ int main(void)
         ez_pr.prüfungen_bestanden +
         namen_pr.prüfungen_bestanden +
         bed_pr.prüfungen_bestanden +
+        atom_pr.prüfungen_bestanden +
         op_prüfer.prüfungen_bestanden +
         par_prüfer.prüfungen_bestanden +
         ls_prüfer.prüfungen_bestanden +

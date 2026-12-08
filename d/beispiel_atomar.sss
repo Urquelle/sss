@@ -1,0 +1,34 @@
+## Beispielprogramm: atomare Operationen (std/atomar.sss)
+## Ausführen: e/sss d/beispiel_atomar.sss
+## Nativ:     e/sss --backend x64 -o e/atomar.exe d/beispiel_atomar.sss
+
+Atomar || #import "std/atomar.sss".
+
+zähler | N64.
+
+Ausführen || () -> G32
+{
+    annahme(Atomar/Addieren(&zähler; 5) == 0).
+    annahme(Atomar/Addieren(&zähler; 2) == 5).
+    annahme(Atomar/Laden(&zähler) == 7).
+    annahme(Atomar/Tauschen(&zähler; 100) == 7).
+    Atomar/Speichern(&zähler; 40).
+
+    alt; getauscht |= Atomar/VergleichenTauschen(&zähler; 40; 42).
+    annahme(alt == 40 ∧ getauscht).
+    alt2; getauscht2 |= Atomar/VergleichenTauschen(&zähler; 40; 0).
+    annahme(alt2 == 42 ∧ ¬getauscht2).
+
+    ## Vorzeichenbehaftet und 32 Bit; Addieren läuft um
+    klein | G32 = -3.
+    annahme(Atomar/Addieren(&klein; -4) == -3).
+    annahme(Atomar/Laden(&klein) == -7).
+    annahme(Atomar/TauschenWenn(&klein; -7; -1) == -7).
+    annahme(klein == -1).
+    groß | N32 = 4294967295.
+    annahme(Atomar/Addieren(&groß; 2) == 4294967295).
+    annahme(Atomar/Laden(&groß) == 1).
+
+    #ausgabe »Atomare Operationen: ok«
+    ergo 0.
+}

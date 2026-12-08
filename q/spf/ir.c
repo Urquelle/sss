@@ -234,6 +234,11 @@ spf_ir_op_name(SPF_ir_op_e op)
         case SPF_IR_OP_LADEN:           return "laden";
         case SPF_IR_OP_SPEICHERN:       return "speichern";
         case SPF_IR_OP_KOPIEREN:        return "kopieren";
+        case SPF_IR_OP_ATOMAR_LADEN:        return "atomar.laden";
+        case SPF_IR_OP_ATOMAR_SPEICHERN:    return "atomar.speichern";
+        case SPF_IR_OP_ATOMAR_ADDIEREN:     return "atomar.addieren";
+        case SPF_IR_OP_ATOMAR_TAUSCHEN:     return "atomar.tauschen";
+        case SPF_IR_OP_ATOMAR_TAUSCHEN_WENN: return "atomar.tauschen_wenn";
         case SPF_IR_OP_AUFRUF:          return "aufruf";
         case SPF_IR_OP_AUFRUF_INDIREKT: return "aufruf.indirekt";
         case SPF_IR_OP_ERGEBNIS:        return "ergebnis";

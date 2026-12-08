@@ -1,0 +1,21 @@
+## Standardmodul: atomare Operationen (k/parallel-programming.md)
+##
+## Einbinden mit:  Atomar || #import "std/atomar.sss".
+##
+## Für G32, N32, G64 und N64. Alle Operationen sind sequentiell konsistent.
+## Addieren läuft bei Überlauf um.
+
+Laden[T]        || (ziel | *konst T) -> T #eingebaut.
+Speichern[T]    || (ziel | *T; wert | T) #eingebaut.
+Addieren[T]     || (ziel | *T; wert | T) -> T #eingebaut.   ## liefert den alten Wert
+Tauschen[T]     || (ziel | *T; wert | T) -> T #eingebaut.   ## liefert den alten Wert
+
+## Schreibt `neu`, wenn der Wert gleich `erwartet` ist; liefert in jedem Fall den alten Wert
+TauschenWenn[T] || (ziel | *T; erwartet | T; neu | T) -> T #eingebaut.
+
+VergleichenTauschen[T] || (ziel | *T; erwartet | T; neu | T) -> (alt | T; erfolg | Bool)
+{
+    alt = TauschenWenn(ziel; erwartet; neu).
+    erfolg = alt == erwartet.
+    ergo.
+}

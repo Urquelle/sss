@@ -138,6 +138,11 @@ void spf_x64_movsx_rm16(SPF_x64_kodierer_t* kod, SPF_x64_reg_e dst, SPF_x64_reg_
 void spf_x64_movzx_rm8(SPF_x64_kodierer_t* kod, SPF_x64_reg_e dst, SPF_x64_reg_e basis, g32 disp);
 void spf_x64_movsx_rm8(SPF_x64_kodierer_t* kod, SPF_x64_reg_e dst, SPF_x64_reg_e basis, g32 disp);
 void spf_x64_mov_mr32(SPF_x64_kodierer_t* kod, SPF_x64_reg_e basis, g32 disp, SPF_x64_reg_e src);
+// Atomar auf [basis]; `reg` erhält den alten Wert. `breit`: 64 statt 32 Bit
+void spf_x64_xchg_mr(SPF_x64_kodierer_t* kod, w32 breit, SPF_x64_reg_e basis, SPF_x64_reg_e reg);
+void spf_x64_lock_xadd_mr(SPF_x64_kodierer_t* kod, w32 breit, SPF_x64_reg_e basis, SPF_x64_reg_e reg);
+// Vergleicht [basis] mit RAX, schreibt bei Gleichheit `src`; RAX erhält den alten Wert
+void spf_x64_lock_cmpxchg_mr(SPF_x64_kodierer_t* kod, w32 breit, SPF_x64_reg_e basis, SPF_x64_reg_e src);
 void spf_x64_mov_mr16(SPF_x64_kodierer_t* kod, SPF_x64_reg_e basis, g32 disp, SPF_x64_reg_e src);
 void spf_x64_mov_mr8(SPF_x64_kodierer_t* kod, SPF_x64_reg_e basis, g32 disp, SPF_x64_reg_e src);
 

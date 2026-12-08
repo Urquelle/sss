@@ -1616,6 +1616,45 @@ x64_anweisung_ausgeben(SPF_x64_routine_bau_t* rb, const SPF_ir_anweisung_t* ia)
             }
             break;
 
+        // Ein gewöhnliches Laden ist auf x86-64 bereits sequentiell konsistent, weil jedes
+        // atomare Schreiben über eine gesperrte Anweisung (XCHG, XADD, CMPXCHG) läuft
+        case SPF_IR_OP_ATOMAR_LADEN:
+        case SPF_IR_OP_ATOMAR_SPEICHERN:
+        case SPF_IR_OP_ATOMAR_ADDIEREN:
+        case SPF_IR_OP_ATOMAR_TAUSCHEN:
+        case SPF_IR_OP_ATOMAR_TAUSCHEN_WENN:
+        {
+            w32 breit = spf_ir_typ_byte_größe(ia->typ) == 8;
+            x64_wert_laden_gpr(rb, ia->op1, SPF_X64_RCX);
+            switch (ia->op)
+            {
+                case SPF_IR_OP_ATOMAR_LADEN:
+                    if (breit) spf_x64_mov_rm64(kod, SPF_X64_RAX, SPF_X64_RCX, 0);
+                    else spf_x64_mov_rm32_zext(kod, SPF_X64_RAX, SPF_X64_RCX, 0);
+                    break;
+                case SPF_IR_OP_ATOMAR_ADDIEREN:
+                    x64_wert_laden_gpr(rb, ia->op2, SPF_X64_RAX);
+                    spf_x64_lock_xadd_mr(kod, breit, SPF_X64_RCX, SPF_X64_RAX);
+                    break;
+                case SPF_IR_OP_ATOMAR_TAUSCHEN_WENN:
+                    x64_wert_laden_gpr(rb, bis_sf_wert(&rb->routine->aufruf_argumente, (n64)ia->arg_start), SPF_X64_RDX);
+                    x64_wert_laden_gpr(rb, ia->op2, SPF_X64_RAX);
+                    spf_x64_lock_cmpxchg_mr(kod, breit, SPF_X64_RCX, SPF_X64_RDX);
+                    break;
+                default:
+                    x64_wert_laden_gpr(rb, ia->op2, SPF_X64_RAX);
+                    spf_x64_xchg_mr(kod, breit, SPF_X64_RCX, SPF_X64_RAX);
+                    break;
+            }
+            if (ia->op != SPF_IR_OP_ATOMAR_SPEICHERN)
+            {
+                // schmale Werte stehen vorzeichen- bzw. nullerweitert in 64 Bit
+                if (ia->typ == SPF_IR_TYP_G32) spf_x64_movsxd_r64_r32(kod, SPF_X64_RAX, SPF_X64_RAX);
+                else if (!breit) spf_x64_mov_r32_r32(kod, SPF_X64_RAX, SPF_X64_RAX);
+                x64_wert_speichern_gpr(rb, ia->ziel, SPF_X64_RAX);
+            }
+        } break;
+
         case SPF_IR_OP_KOPIEREN:
             if (ia->ganz_wert > 0)
             {

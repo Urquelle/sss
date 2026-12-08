@@ -340,6 +340,35 @@ spf_x64_mov_mr32(SPF_x64_kodierer_t* kod, SPF_x64_reg_e basis, g32 disp, SPF_x64
 }
 
 void
+spf_x64_xchg_mr(SPF_x64_kodierer_t* kod, w32 breit, SPF_x64_reg_e basis, SPF_x64_reg_e reg)
+{
+    // mit Speicheroperand immer gesperrt, ein LOCK-Präfix ist unnötig
+    x64_rex(kod, breit, (g32)reg, 0, (g32)basis, false);
+    x64_u8(kod, 0x87);
+    x64_modrm_mem(kod, (g32)reg, basis, 0);
+}
+
+void
+spf_x64_lock_xadd_mr(SPF_x64_kodierer_t* kod, w32 breit, SPF_x64_reg_e basis, SPF_x64_reg_e reg)
+{
+    x64_u8(kod, 0xF0);
+    x64_rex(kod, breit, (g32)reg, 0, (g32)basis, false);
+    x64_u8(kod, 0x0F);
+    x64_u8(kod, 0xC1);
+    x64_modrm_mem(kod, (g32)reg, basis, 0);
+}
+
+void
+spf_x64_lock_cmpxchg_mr(SPF_x64_kodierer_t* kod, w32 breit, SPF_x64_reg_e basis, SPF_x64_reg_e src)
+{
+    x64_u8(kod, 0xF0);
+    x64_rex(kod, breit, (g32)src, 0, (g32)basis, false);
+    x64_u8(kod, 0x0F);
+    x64_u8(kod, 0xB1);
+    x64_modrm_mem(kod, (g32)src, basis, 0);
+}
+
+void
 spf_x64_mov_mr16(SPF_x64_kodierer_t* kod, SPF_x64_reg_e basis, g32 disp, SPF_x64_reg_e src)
 {
     x64_u8(kod, 0x66);

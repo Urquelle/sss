@@ -695,7 +695,7 @@ spf_syn_dateiende(SPF_syntax_t* syntax)
 }
 
 // Mitgelieferte Bibliothek (z. B. »std/ea.sss«): neben dem Programm bzw. in ../d
-static w32
+w32
 spf_syn_aus_bibliothek_einlesen(SPF_schöpfer_t* schöpfer, BIS_text_t dateiname, BIS_datei_t* datei, BIS_text_t* pfad)
 {
     char verzeichnis[4096];
@@ -721,6 +721,90 @@ spf_syn_aus_bibliothek_einlesen(SPF_schöpfer_t* schöpfer, BIS_text_t dateiname
         }
     }
     return false;
+}
+
+// Liegt die Datei in der mitgelieferten Standardbibliothek?
+static w32
+spf_syn_ist_mitgeliefert(SPF_syntax_t* syntax)
+{
+    char verzeichnis[4096];
+    char quelle[4096];
+    char datei[4096];
+    int n = snprintf(datei, sizeof(datei), "%.*s", (int)syntax->quelle.größe, syntax->quelle.daten);
+    if (n <= 0 || n >= (int)sizeof(datei)
+        || !bis_bs_vollständiger_pfad(datei, quelle, (g64)sizeof(quelle))
+        || !bis_bs_programm_verzeichnis(verzeichnis, (g64)sizeof(verzeichnis)))
+    {
+        return false;
+    }
+
+    const char* orte[] = { "/std", "/../d/std" };
+    for (g32 i = 0; i < 2; ++i)
+    {
+        char roh[8192];
+        char ort[4096];
+        n = snprintf(roh, sizeof(roh), "%s%s", verzeichnis, orte[i]);
+        if (n <= 0 || n >= (int)sizeof(roh) || !bis_bs_vollständiger_pfad(roh, ort, (g64)sizeof(ort)))
+        {
+            continue;
+        }
+
+        size_t länge = strlen(ort);
+        size_t k = 0;
+        for (; k < länge; ++k)
+        {
+            char x = quelle[k];
+            char y = ort[k];
+            w32 trenner = bis_bs_pfad_ist_trenner(x) && bis_bs_pfad_ist_trenner(y);
+#if defined(_WIN32) || defined(WIN32)
+            // Windows unterscheidet bei Pfaden keine Groß- und Kleinschreibung
+            x = (x >= 'A' && x <= 'Z') ? (char)(x - 'A' + 'a') : x;
+            y = (y >= 'A' && y <= 'Z') ? (char)(y - 'A' + 'a') : y;
+#endif
+            if (x == '\0' || (x != y && !trenner))
+            {
+                break;
+            }
+        }
+        if (k == länge && bis_bs_pfad_ist_trenner(quelle[länge]))
+        {
+            return true;
+        }
+    }
+    return false;
+}
+
+// `#eingebaut` hinter der Signatur einer Routine ohne Rumpf
+static void
+spf_syn_eingebaut_einlesen(
+    BIS_speicher_t* speicher, SPF_syntax_t* syntax, SYN_knoten_t* routine, BIS_Feld(Syn_Ausdruck) namen)
+{
+    static const char* const bekannt[] = { "Laden", "Speichern", "Addieren", "Tauschen", "TauschenWenn" };
+    SPF_glied_t* raute = spf_syn_weiter(syntax, 2);
+    const char* meldung = NULL;
+    if (!spf_syn_ist_mitgeliefert(syntax))
+    {
+        meldung = "#eingebaut ist nur in den mitgelieferten Modulen erlaubt.";
+    }
+    else
+    {
+        Syn_Ausdruck* name = bis_feld_zgr_element(namen, 0);
+        for (g32 i = 0; i < (g32)(sizeof(bekannt) / sizeof(bekannt[0])); ++i)
+        {
+            if (name != NULL && bis_text_ist_gleich(name->ausdruck->bezeichner.wert, bis_text((char*)bekannt[i])))
+            {
+                routine->ausdruck->routine.eingebaut = SYN_EINGEBAUT_LADEN + i;
+            }
+        }
+        if (routine->ausdruck->routine.eingebaut == SYN_EINGEBAUT_KEINE)
+        {
+            meldung = "Diese eingebaute Routine kennt der Ersteller nicht.";
+        }
+    }
+    if (meldung != NULL)
+    {
+        spf_diagnostik_melden_fehler_fremd(speicher, &syntax->diagnostik, raute->spanne, bis_text((char*)meldung));
+    }
 }
 
 // `Name || fremd »bibliothek« { … }`; `Name || fremd typ.` gehört nicht dazu
@@ -2296,6 +2380,10 @@ spf_syn_deklaration_einlesen(BIS_speicher_t* speicher, SPF_syntax_t* syntax, w32
                 ausdruck->routine.generik_parameter = gparams;
                 if (ausdruck->routine.rumpf == NULL || ausdruck->routine.rumpf->art == AST_KNOTEN_ANWEISUNG_UNGÜLTIG)
                 {
+                    if (spf_syn_ist_direktive(syntax, SCHLÜSSELWORT_EINGEBAUT))
+                    {
+                        spf_syn_eingebaut_einlesen(speicher, syntax, knoten, namen);
+                    }
                     spf_syn_erwarte(syntax, SPF_GLIED_PUNKT);
                 }
 

@@ -1336,11 +1336,33 @@ sem_generik_routine_instanziieren(
         return gecacht;
     }
 
+    // Der Rumpf sieht die Namen der Datei, die die Vorlage deklariert, nicht die des Aufrufers
+    SEM_zone_t* aufrufer_global = semantik->global;
+    if (vorlage_sym->zone != NULL && vorlage_sym->zone->über != NULL)
+    {
+        semantik->global = vorlage_sym->zone->über;
+    }
     SEM_zone_t* bzone = sem_generik_bindungs_zone_erstellen(
         speicher, semantik, gparams, typ_args, konst_args, ist_konst_mask, gp_anz, spanne);
+    semantik->global = aufrufer_global;
     sem_generik_schranken_prüfen(
         speicher, semantik, gparams, dekl->deklaration->wobei_schranken,
         typ_args, ist_konst_mask, gp_anz, bzone, spanne, false);
+
+    // Eingebaute (atomare) Routinen gibt es nur für 32- und 64-Bit-Ganzzahlen
+    SYN_knoten_t* routine_ausdruck = dekl->deklaration->routine.ausdruck;
+    if (routine_ausdruck != NULL && routine_ausdruck->ausdruck != NULL &&
+        routine_ausdruck->ausdruck->routine.eingebaut != SYN_EINGEBAUT_KEINE)
+    {
+        SEM_datentyp_t* t = typ_args[0];
+        // Mit einem noch offenen Typparameter prüft erst die spätere Ausprägung
+        if (t != NULL && t->art != SPF_DATENTYP_ART_GENERIK_PARAM &&
+            (t->art != SPF_DATENTYP_ART_GANZE_ZAHL || (t->größe != 4 && t->größe != 8)))
+        {
+            spf_diagnostik_melden_fehler_fremd(speicher, semantik->diagnostik, spanne,
+                bis_text("Atomare Operationen gibt es nur für G32, N32, G64 und N64."));
+        }
+    }
 
     SYN_knoten_t* klon = syn_knoten_klonen(speicher, dekl);
     BIS_Feld(SEM_datentyp_t*) params = bis_feld_zgr(speicher, sizeof(SEM_datentyp_t*));
