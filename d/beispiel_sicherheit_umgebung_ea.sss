@@ -53,12 +53,12 @@ Ausführen || () -> G32
     mz | [*]G32 = werte/daten.
     annahme(mz[0] == 10 ∧ (mz + 2)[0] == 30 ∧ mz[3] == 40).
 
-    ## 3. #umgebung & schiebe_umgebung (lexikalisch geschachtelt)
+    ## 3. #umgebung & mit umgebung (lexikalisch geschachtelt)
     annahme(ProtokollLesen() == 1).
-    schiebe_umgebung/protokoll_stufe = 3
+    mit umgebung/protokoll_stufe = 3
     {
         annahme(ProtokollLesen() == 3).
-        schiebe_umgebung/protokoll_stufe = 7
+        mit umgebung/protokoll_stufe = 7
         {
             annahme(ProtokollLesen() == 7).
         }
@@ -72,7 +72,7 @@ Ausführen || () -> G32
     prüf_wirt | PrüfWirt = PrüfWirt/Neu(&puffer_wirt).
 
     summe_erg | G64 = 0.
-    schiebe_umgebung/speicherwirt = &prüf_wirt
+    mit umgebung/speicherwirt = &prüf_wirt
     {
         ## Standardparameter nutzt automatisch umgebung/speicherwirt!
         s; err |= PufferFüllenUndSummieren(10).
@@ -89,7 +89,7 @@ Ausführen || () -> G32
     ## 5. ArenaWirt: Mehrere Allokationen + Sammelfreigabe
     arena_roh | [128]N8.
     arena | ArenaWirt = ArenaWirt/Neu(arena_roh).
-    schiebe_umgebung/temp_speicherwirt = &arena
+    mit umgebung/temp_speicherwirt = &arena
     {
         b1; e1 |= AnfordernBytes(16; umgebung/temp_speicherwirt).
         b2; e2 |= AnfordernBytes(24; umgebung/temp_speicherwirt).

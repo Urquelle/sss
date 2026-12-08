@@ -44,7 +44,7 @@ Because `vertrag` methods used via `*dyn Speicherwirt` must stay object-safe (no
 
 ### 1.3 Default-Context Parameter Convention
 
-Allocating routines accept an optional allocator parameter defaulting to `umgebung/speicherwirt` — giving callers both zero-boilerplate arena scoping via `schiebe_umgebung` and explicit per-call control:
+Allocating routines accept an optional allocator parameter defaulting to `umgebung/speicherwirt` — giving callers both zero-boilerplate arena scoping via `mit umgebung` and explicit per-call control:
 
 ```sss
 ErstelleListe || [T](kapazität | N64; wirt | *dyn Speicherwirt = umgebung/speicherwirt)

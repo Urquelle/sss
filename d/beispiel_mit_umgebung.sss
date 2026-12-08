@@ -1,0 +1,36 @@
+## Beispielprogramm: umgebung ersetzen und sichtbar machen mit »mit«
+## Ausführen: e/sss d/beispiel_mit_umgebung.sss
+## Nativ:     e/sss --backend x64 -o e/mit_umgebung.exe d/beispiel_mit_umgebung.sss
+
+#umgebung stufe | G32 = 1.
+
+Lies || () -> G32
+{
+    ergo umgebung/stufe.
+}
+
+Ausführen || () -> G32
+{
+    ## Felder als Namen sichtbar machen; sie lesen immer die gerade gültige umgebung
+    mit umgebung.
+    annahme(stufe == 1).
+
+    ## Ein Feld für einen Block ersetzen
+    mit umgebung/stufe = 3
+    {
+        annahme(stufe == 3 ∧ Lies() == 3).
+
+        ## Die ganze umgebung ersetzen
+        neue | Umgebung = umgebung.
+        neue/stufe = 5.
+        mit umgebung = neue
+        {
+            annahme(stufe == 5 ∧ Lies() == 5).
+        }
+        annahme(stufe == 3).
+    }
+    annahme(stufe == 1).
+
+    #ausgabe »mit umgebung: ok«
+    ergo 0.
+}

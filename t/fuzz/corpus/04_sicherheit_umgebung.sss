@@ -1,4 +1,4 @@
-## Seed 04: Speichersicherheit, konst, [*]T, +%, #umgebung, schiebe_umgebung
+## Seed 04: Speichersicherheit, konst, [*]T, +%, #umgebung, mit umgebung
 #umgebung stufe | G32 = 1.
 
 Ausführen || () -> G32
@@ -7,7 +7,7 @@ Ausführen || () -> G32
     roh[0] = 250 +% 10.
     mz | [*]konst N8 = roh/daten.
     annahme(mz[0] == 4).
-    schiebe_umgebung/stufe = 5
+    mit umgebung/stufe = 5
     {
         annahme(umgebung/stufe == 5).
     }

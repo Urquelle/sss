@@ -23,7 +23,7 @@ Der Ersteller ist in **C17 (Clang)** geschrieben, nutzt eine arena-basierte, zus
   - [4. Mehrfach-Rückgabewerte, `oder_ergo` & `final`](#4-mehrfach-rückgabewerte-oder_ergo--final)
   - [5. Verträge (`vertrag`), `impl`, `*dyn` & Generics (`[T]`)](#5-verträge-vertrag-impl-dyn--generics-t)
   - [6. Speichersicherheit (`konst`, `[*]T`, `+%`, Modi)](#6-speichersicherheit-konst-t--modi)
-  - [7. Implizite Umgebung (`umgebung`, `#umgebung`, `schiebe_umgebung`)](#7-implizite-umgebung-umgebung-umgebung-schiebe_umgebung)
+  - [7. Implizite Umgebung (`umgebung`, `#umgebung`, `mit umgebung`)](#7-implizite-umgebung-umgebung-umgebung-mit-umgebung)
   - [8. Standardbibliothek: `Speicherwirt` & Gepufferte E/A](#8-standardbibliothek-speicherwirt--gepufferte-ea)
   - [9. Erstellungszeit-Ausführung (`#!`) & Module (`#import` / `#lade`)](#9-erstellungszeit-ausführung--module-import--lade)
   - [10. Namen sichtbar machen (`mit`)](#10-namen-sichtbar-machen-mit)
@@ -305,9 +305,9 @@ Ausführen || () -> G32
 }
 ```
 
-### 7. Implizite Umgebung (`umgebung`, `#umgebung`, `schiebe_umgebung`)
+### 7. Implizite Umgebung (`umgebung`, `#umgebung`, `mit umgebung`)
 
-`umgebung` ist ein impliziter, per Aufrufrahmen propagierter Kontext (u. a. `thread_index`, `speicherwirt`, `temp_speicherwirt`). Er lässt sich modular über `#umgebung` erweitern und ausschließlich lexikalisch per `schiebe_umgebung` überschreiben — mit garantierter LIFO-Wiederherstellung bei jedem Ausstieg (`ergo`, `raus`, `weiter`, `oder_ergo`):
+`umgebung` ist ein impliziter, per Aufrufrahmen propagierter Kontext (u. a. `thread_index`, `speicherwirt`, `temp_speicherwirt`). Er lässt sich modular über `#umgebung` erweitern und ausschließlich lexikalisch per `mit umgebung/feld = wert { }` bzw. `mit umgebung = neue { }` ersetzen — mit garantierter LIFO-Wiederherstellung bei jedem Ausstieg (`ergo`, `raus`, `weiter`, `oder_ergo`):
 
 ```sss
 #umgebung protokoll_stufe | G32 = 1.
@@ -320,7 +320,7 @@ ProtokollLesen || (stufe | G32 = umgebung/protokoll_stufe) -> G32
 Ausführen || () -> G32
 {
     annahme(ProtokollLesen() == 1).
-    schiebe_umgebung/protokoll_stufe = 3
+    mit umgebung/protokoll_stufe = 3
     {
         annahme(ProtokollLesen() == 3).
     }
@@ -372,12 +372,12 @@ PufferSummieren || (anzahl | N64; wirt | *dyn Speicherwirt = umgebung/speicherwi
 
 Ausführen || () -> G32
 {
-    ## PufferWirt + PrüfWirt (Leck-Erkennung) per schiebe_umgebung injizieren
+    ## PufferWirt + PrüfWirt (Leck-Erkennung) per mit umgebung injizieren
     speicher_roh | [256]N8.
     puffer_wirt |= PufferWirt/Neu(speicher_roh).
     prüf_wirt |= PrüfWirt/Neu(&puffer_wirt).
 
-    schiebe_umgebung/speicherwirt = &prüf_wirt
+    mit umgebung/speicherwirt = &prüf_wirt
     {
         s; err |= PufferSummieren(16).
         annahme(s == 30).
@@ -445,7 +445,7 @@ Ausführen || (parameter | []Text)
 }
 ```
 
-- Hinter `mit` steht nur ein Name oder Pfad; der Pfad wird genau einmal ausgewertet.
+- Hinter `mit` steht nur ein Name oder Pfad; der Pfad wird genau einmal ausgewertet. Ausnahme: Namen aus `mit umgebung.` lesen immer die gerade gültige `umgebung`.
 - `mit pfad/{a; b}.` macht nur die genannten Namen sichtbar.
 - Jeder Namenskonflikt (lokal, global oder durch ein zweites `mit`) ist ein Fehler.
 - `konst` und unveränderliche Wertparameter bleiben schreibgeschützt.
@@ -646,7 +646,7 @@ Alle Kernfeatures lassen sich direkt mit dem Ersteller ausführen:
 | [`d/beispiel_variante_weiche.sss`](d/beispiel_variante_weiche.sss) | `variante`, Tagged Unions, `weiche`-Ausdruck, Bereiche, `wert`, `@`-Escape | `e/sss d/beispiel_variante_weiche.sss` |
 | [`d/beispiel_mehrfach_rueckgabe.sss`](d/beispiel_mehrfach_rueckgabe.sss) | Mehrfach-Rückgabewerte, benamtes `ergo`, `*`, `final` & `oder_ergo` | `e/sss d/beispiel_mehrfach_rueckgabe.sss` |
 | [`d/beispiel_vertrag_impl_generiks.sss`](d/beispiel_vertrag_impl_generiks.sss) | `vertrag`, `impl`, Operator-Verträge, `*dyn`, Generics & Const-Generics | `e/sss d/beispiel_vertrag_impl_generiks.sss` |
-| [`d/beispiel_sicherheit_umgebung_ea.sss`](d/beispiel_sicherheit_umgebung_ea.sss) | `konst`, `[*]T`, `+%`, `#umgebung`, `schiebe_umgebung`, `Speicherwirt` & E/A | `e/sss d/beispiel_sicherheit_umgebung_ea.sss` |
+| [`d/beispiel_sicherheit_umgebung_ea.sss`](d/beispiel_sicherheit_umgebung_ea.sss) | `konst`, `[*]T`, `+%`, `#umgebung`, `mit umgebung`, `Speicherwirt` & E/A | `e/sss d/beispiel_sicherheit_umgebung_ea.sss` |
 | [`d/beispiel_formatierung.sss`](d/beispiel_formatierung.sss) | Textformatierung, eigene `Formatierbar`-Typen, Lokalisierung | `e/sss d/beispiel_formatierung.sss` |
 | [`d/beispiel_ganzzahlen_128.sss`](d/beispiel_ganzzahlen_128.sss) | `N128`/`G128` in voller Breite, formatiert | `e/sss d/beispiel_ganzzahlen_128.sss` |
 | [`d/beispiel_plattform_pfade.sss`](d/beispiel_plattform_pfade.sss) | Relative Pfadauflösung (`#lade`), UTF-8-Konsole & `--zeit`-Zeitmessung | `e/sss --zeit d/beispiel_plattform_pfade.sss` |

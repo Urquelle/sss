@@ -57,7 +57,6 @@ typedef enum SPF_wort_kategorie_e
     X(KONST,            "konst",            SPF_WORT_ZUSATZ,         0) /* read-only qualifier */ \
     X(UNDEFINIERT,      "undefiniert",      SPF_WORT_KONSTANTE,      0) /* explicit uninitialized opt-out */ \
     X(UMGEBUNG,         "umgebung",         SPF_WORT_SELBST,         1) /* implicit execution context */ \
-    X(SCHIEBE_UMGEBUNG, "schiebe_umgebung", SPF_WORT_ANWEISUNG,      0) /* lexical context push */ \
     X(ANNAHME,          "annahme",          SPF_WORT_ANWEISUNG,      0) /* runtime safety assertion */ \
     X(UNERREICHBAR,     "unerreichbar",     SPF_WORT_ANWEISUNG,      0) /* unreachable panic */
 

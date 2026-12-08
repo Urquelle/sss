@@ -2090,7 +2090,7 @@ lsp_completion_behandeln(
                 "schablone", "variante", "vertrag", "impl", "typ",
                 "weiche", "wenn", "sonst", "für", "solange",
                 "ergo", "oder_ergo", "wert", "raus", "weiter", "final", "mit",
-                "konst", "undefiniert", "umgebung", "schiebe_umgebung",
+                "konst", "undefiniert", "umgebung",
                 "ausgabe", "annahme", "unerreichbar", "wahr", "unwahr", "nichts",
             };
             g32 kw_anz = (g32)(sizeof(schlüsselwörter) / sizeof(schlüsselwörter[0]));

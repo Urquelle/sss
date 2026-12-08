@@ -90,7 +90,7 @@ Umgebung || schablone
 }
 ```
 
-### 3.3 Pushing a Modified Context (`schiebe_umgebung`)
+### 3.3 Replacing the Context (`mit umgebung`)
 
 Like Jai's `push_context`, callers override `umgebung` strictly within a lexical scope so temporary allocators or loggers never leak past the block:
 
@@ -98,19 +98,21 @@ Like Jai's `push_context`, callers override `umgebung` strictly within a lexical
 ## Full copy push
 neue |= umgebung.
 neue/speicherwirt = &arena.
-schiebe_umgebung neue
+mit umgebung = neue
 {
     baum |= BaueBaum().
 }
 
 ## Single-field shorthand
-schiebe_umgebung/speicherwirt = &arena
+mit umgebung/speicherwirt = &arena
 {
     baum |= BaueBaum().
 }
 ```
 
-When execution leaves the `schiebe_umgebung` block (including via `ergo` or `raus`), the previous `umgebung` automatically applies again.
+When execution leaves the block (including via `ergo` or `raus`), the previous `umgebung` automatically applies again. Only `umgebung` itself or a single field `umgebung/feld` can be replaced.
+
+`mit umgebung.` (without `=`) makes the fields visible as names. Unlike other `mit` targets, which are evaluated once, these names always read the `umgebung` that is currently in effect.
 
 ### 3.4 Compile-Time Context Extension (`#umgebung`)
 
@@ -121,12 +123,12 @@ Analogous to Jai's `#add_context`, any module may append typed fields to `Umgebu
 #umgebung spur_aktiv | Bool = unwahr.
 ```
 
-Modules can then access `umgebung/anfrage_id` directly and override it with `schiebe_umgebung/anfrage_id = 42 { ... }`.
+Modules can then access `umgebung/anfrage_id` directly and override it with `mit umgebung/anfrage_id = 42 { ... }`.
 
 ---
 
 ## 4. Compiler Impact Summary
 
-- **Lexer & Parser:** Add keywords `konst`, `undefiniert`, `schiebe_umgebung`, `annahme`, `unerreichbar`; directive `#umgebung`; pointer syntax `[*]T`; wrapping operators `+%`, `-%`, `*%`.
+- **Lexer & Parser:** Add keywords `konst`, `undefiniert`, `annahme`, `unerreichbar`; directive `#umgebung`; pointer syntax `[*]T`; wrapping operators `+%`, `-%`, `*%`.
 - **Semantics:** Enforce default zero-init (unless `undefiniert`), read-only parameter & `konst` checking, non-null pointer rules, forbid pointer arithmetic on `*T`, aggregate `#umgebung` declarations into the program's `Umgebung` struct layout before routine lowering.
-- **IR & Backends:** Carry `umgebung` implicitly from caller to callee (VM frame, native `R15`; no change to routine signatures); emit bounds/overflow traps conditional on build mode; lower `schiebe_umgebung` to local copy + scope binding.
+- **IR & Backends:** Carry `umgebung` implicitly from caller to callee (VM frame, native `R15`; no change to routine signatures); emit bounds/overflow traps conditional on build mode; lower `mit umgebung … =` to local copy + scope binding.

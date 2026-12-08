@@ -1499,7 +1499,7 @@ semantik_prüfer_speicher_sicherheit_und_umgebung_prüfen(SPF_schöpfer_t* schö
 {
     (void)prüfer;
     // 1. Gueltige Kombination: konst, *konst T, []konst T, [*]T, undefiniert, +%/-%/*%, annahme, unerreichbar,
-    //    #umgebung, schiebe_umgebung, Standardparameter = umgebung/..., explizite Konvertierung
+    //    #umgebung, mit umgebung, Standardparameter = umgebung/..., explizite Konvertierung
     SYN_asb_t* asb1 = semantik_prüfer_asb_erstellen(schöpfer, bis_text(
         "#umgebung stufe | G32 = 2.\n"
         "Zähler || schablone { wert | G32. }\n"
@@ -1522,7 +1522,7 @@ semantik_prüfer_speicher_sicherheit_und_umgebung_prüfen(SPF_schöpfer_t* schö
         "    annahme(u > 0).\n"
         "    z | konst Zähler = { /wert = 5 }.\n"
         "    r | G32 = z/Lesen().\n"
-        "    schiebe_umgebung/stufe = 7 {\n"
+        "    mit umgebung/stufe = 7 {\n"
         "        r += LiesStufe().\n"
         "    }\n"
         "    wenn unwahr { unerreichbar. }\n"
@@ -1600,7 +1600,7 @@ semantik_prüfer_speicher_sicherheit_und_umgebung_prüfen(SPF_schöpfer_t* schö
     TEST_ANNAHME_GL_G32(1, spf_diagnostik_hat_meldung(*sem6->diagnostik, SPF_FEHLER_KENNUNG_SPEICHER_SICHERHEIT),
         "Mutierende Methode auf konst und typfreies undefiniert muessen Fehler melden");
 
-    // 7. Direktes Zuweisen an umgebung/feld ausserhalb von schiebe_umgebung -> SPEICHER_SICHERHEIT
+    // 7. Direktes Zuweisen an umgebung/feld ausserhalb von mit umgebung -> SPEICHER_SICHERHEIT
     SYN_asb_t* asb7 = semantik_prüfer_asb_erstellen(schöpfer, bis_text(
         "#umgebung stufe | G32 = 1.\n"
         "Ausführen || () -> G32 {\n"

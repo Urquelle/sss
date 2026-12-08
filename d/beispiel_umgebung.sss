@@ -12,7 +12,7 @@ Lies || () -> G32
 ## Auch bei vorzeitigem 'ergo' gilt danach wieder die vorherige umgebung
 Früh || () -> G32
 {
-    schiebe_umgebung/tiefe = 7
+    mit umgebung/tiefe = 7
     {
         ergo Lies().
     }
@@ -22,10 +22,10 @@ Früh || () -> G32
 Ausführen || () -> G32
 {
     annahme(Lies() == 1).
-    schiebe_umgebung/tiefe = 3
+    mit umgebung/tiefe = 3
     {
         annahme(Lies() == 3).
-        schiebe_umgebung/tiefe = 5
+        mit umgebung/tiefe = 5
         {
             annahme(Lies() == 5).
         }

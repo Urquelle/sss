@@ -140,8 +140,9 @@ _Avoid_: extern, FFI-Block, foreign
 **annahme** / **unerreichbar**:
 Laufzeit-Zusicherungen (`annahme(bed).`) und Markierung unerreichbarer Pfade (`unerreichbar.`), aktiv in `Debug`/`ReleaseSicher` und weggelassen in `ReleaseSchnell`/`ReleaseKlein`, samt dem Ausdruck. Ruft er etwas auf, das laut Signatur schreiben kann (Zeiger oder Sicht ohne `konst`), warnt der Ersteller.
 
-**umgebung** / **schiebe_umgebung**:
-Impliziter Thread-/Aufruf-Kontext (analog zu Jais `context`), der per Stack-Rahmen propagiert wird (`thread_index`, `speicherwirt`, `temp_speicherwirt` sowie `#umgebung`-Erweiterungen). Nur lesbar, änderbar ausschließlich lexikalisch per `schiebe_umgebung neue { ... }` oder `schiebe_umgebung/feld = wert { ... }` mit LIFO-Wiederherstellung bei allen Ausstiegen.
+**umgebung** / **mit umgebung**:
+Impliziter Thread-/Aufruf-Kontext (analog zu Jais `context`), der per Stack-Rahmen propagiert wird (`thread_index`, `speicherwirt`, `temp_speicherwirt` sowie `#umgebung`-Erweiterungen). Nur lesbar, änderbar ausschließlich lexikalisch per `mit umgebung = neue { ... }` oder `mit umgebung/feld = wert { ... }` mit LIFO-Wiederherstellung bei allen Ausstiegen. `mit umgebung.` macht die Felder als Namen sichtbar; sie lesen immer die gerade gültige `umgebung`.
+_Avoid_: schiebe_umgebung
 
 **Speicherwirt** (`d/std/speicher.sss`) & **Gepufferte E/A** (`d/std/ea.sss`):
 Standardbibliothek nach Zig-Vorbild: `Speicherwirt`-Vertrag (`Anfordern`, `Anpassen`, `Umziehen`, `Freigeben`) mit `PufferWirt`, `ArenaWirt` und `PrüfWirt` (Leck-Erkennung); gepufferte E/A mit `SchreiberQuelle`, `LeserQuelle`, `Suchbar`, `Schreiber`, `Leser`, `PufferSchreiber`, `PufferLeser` ohne globale Allokationen.

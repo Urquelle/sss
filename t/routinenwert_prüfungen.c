@@ -50,7 +50,7 @@ static const char qs_routinenwert_programm[] =
     "  q |= s({ /x = 1; /y = 2 }).\n"
     "  annahme(q/x == 2 ∧ q/y == 1).\n"
     "  l | () -> G32 = LiesStufe.\n"
-    "  schiebe_umgebung/stufe = 8 { annahme(l() == 8). }\n"
+    "  mit umgebung/stufe = 8 { annahme(l() == 8). }\n"
     "  annahme(l() == 1).\n"
     "  setze | (*G32) = Setze.\n"
     "  z | G32.\n"

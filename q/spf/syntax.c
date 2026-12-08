@@ -1202,7 +1202,32 @@ static SYN_knoten_t* spf_syn_bedingt_einlesen(
     BIS_speicher_t* speicher, SPF_syntax_t* syntax, w32 dateiebene, g32 anfang_glieder);
 static SYN_knoten_t* spf_syn_fehler_einlesen(BIS_speicher_t* speicher, SPF_syntax_t* syntax);
 
-// `mit pfad.` oder `mit pfad/{a; b}.` — Ziel ist ausschließlich ein Name oder Pfad
+// Beginnt der Pfad bei `umgebung`?
+static w32
+spf_syn_beginnt_mit_umgebung(const SYN_knoten_t* pfad)
+{
+    while (pfad->art == AST_KNOTEN_AUSDRUCK_EIGENSCHAFT)
+    {
+        pfad = pfad->ausdruck->eigenschaft.basis;
+    }
+    return !pfad->ausdruck->bezeichner.ist_eskapiert &&
+        bis_text_ist_gleich(pfad->ausdruck->bezeichner.wert, bis_text(SCHLÜSSELWORT_UMGEBUNG));
+}
+
+// Wert und Rumpf hinter `mit umgebung[/feld] =`
+static SYN_knoten_t*
+spf_syn_umgebung_ersetzen_einlesen(
+    BIS_speicher_t* speicher, SPF_syntax_t* syntax, SPF_spanne_t anfang, w32 ist_einzelfeld, BIS_text_t feld_name)
+{
+    SYN_knoten_t* ausdruck = spf_syn_ausdruck_einlesen(speicher, syntax);
+    SYN_knoten_t* rumpf = spf_syn_anweisung_einlesen(speicher, syntax);
+    SPF_spanne_t ende = rumpf != NULL ? rumpf->spanne : ausdruck->spanne;
+    return syn_anweisung_schiebe_umgebung(
+        speicher, spf_spanne_bereich(anfang, ende), ist_einzelfeld, feld_name, ausdruck, rumpf);
+}
+
+// `mit pfad.` oder `mit pfad/{a; b}.` — Ziel ist ausschließlich ein Name oder Pfad.
+// `mit umgebung = neue { }` und `mit umgebung/feld = wert { }` ersetzen die Umgebung für den Rumpf.
 static SYN_knoten_t*
 spf_syn_mit_anweisung_einlesen(BIS_speicher_t* speicher, SPF_syntax_t* syntax)
 {
@@ -1246,6 +1271,24 @@ spf_syn_mit_anweisung_einlesen(BIS_speicher_t* speicher, SPF_syntax_t* syntax)
         }
         SYN_knoten_t* eig = syn_ausdruck_bezeichner(speicher, teil->spanne, teil->text);
         ziel = syn_ausdruck_eigenschaft(speicher, spf_spanne_bereich(ziel->spanne, teil->spanne), ziel, eig);
+    }
+
+    if (spf_syn_beginnt_mit_umgebung(ziel) && bis_feld_anzahl(auswahl) == 0 &&
+        spf_syn_passt(syntax, SPF_GLIED_ZUWEISUNG))
+    {
+        if (ziel->art == AST_KNOTEN_AUSDRUCK_BEZEICHNER)
+        {
+            return spf_syn_umgebung_ersetzen_einlesen(speicher, syntax, sw->spanne, false, bis_text(""));
+        }
+        if (ziel->ausdruck->eigenschaft.basis->art != AST_KNOTEN_AUSDRUCK_BEZEICHNER)
+        {
+            spf_diagnostik_melden_fehler_mit(
+                speicher, &syntax->diagnostik, ziel->spanne,
+                bis_text("mit: Ersetzt werden nur 'umgebung' oder ein einzelnes Feld 'umgebung/feld'."));
+        }
+        return spf_syn_umgebung_ersetzen_einlesen(
+            speicher, syntax, sw->spanne, true,
+            ziel->ausdruck->eigenschaft.eigenschaft->ausdruck->bezeichner.wert);
     }
 
     if (!spf_syn_ist(syntax, SPF_GLIED_PUNKT, 0))
@@ -1390,9 +1433,15 @@ spf_syn_anweisung_einlesen_kern(BIS_speicher_t* speicher, SPF_syntax_t* syntax)
         anweisung = syn_anweisung_ungültig(speicher, aktuelles_glied->spanne);
     }
 
-    else if (spf_syn_ist_schlüsselwort(syntax, SCHLÜSSELWORT_SCHIEBE_UMGEBUNG, 0))
+    else if (spf_syn_ist_schlüsselwort(syntax, "schiebe_umgebung", 0) &&
+             (spf_syn_ist(syntax, SPF_GLIED_PISA, 1) || spf_syn_ist(syntax, SPF_GLIED_BEZEICHNER, 1)))
     {
+        // Abgelöst durch `mit umgebung …`; eingelesen wird nur, um Folgefehler zu vermeiden
         SPF_glied_t* sw = spf_syn_weiter(syntax, 1);
+        spf_diagnostik_melden_fehler_mit(
+            speicher, &syntax->diagnostik, sw->spanne,
+            bis_text("'schiebe_umgebung' gibt es nicht mehr; schreibe 'mit umgebung/feld = wert { }' "
+                     "oder 'mit umgebung = neue { }'."));
         w32 ist_einzelfeld = false;
         BIS_text_t feld_name = bis_text("");
         if (spf_syn_passt(syntax, SPF_GLIED_PISA))
@@ -1405,12 +1454,7 @@ spf_syn_anweisung_einlesen_kern(BIS_speicher_t* speicher, SPF_syntax_t* syntax)
             }
             spf_syn_erwarte(syntax, SPF_GLIED_ZUWEISUNG);
         }
-        SYN_knoten_t* ausdruck = spf_syn_ausdruck_einlesen(speicher, syntax);
-        SYN_knoten_t* rumpf = spf_syn_anweisung_einlesen(speicher, syntax);
-        SPF_spanne_t ende = rumpf != NULL ? rumpf->spanne : ausdruck->spanne;
-        anweisung = syn_anweisung_schiebe_umgebung(
-            speicher, spf_spanne_bereich(sw->spanne, ende),
-            ist_einzelfeld, feld_name, ausdruck, rumpf);
+        anweisung = spf_syn_umgebung_ersetzen_einlesen(speicher, syntax, sw->spanne, ist_einzelfeld, feld_name);
     }
 
     else if (spf_syn_ist_mehrfach_bindung(syntax))
@@ -3938,7 +3982,7 @@ spf_syn_synchronisieren(SPF_syntax_t* syntax)
              spf_syn_ist_schlüsselwort(syntax, SCHLÜSSELWORT_WERT, 0) ||
              spf_syn_ist_schlüsselwort(syntax, SCHLÜSSELWORT_FINAL, 0) ||
              spf_syn_ist_schlüsselwort(syntax, SCHLÜSSELWORT_IMPL, 0) ||
-             spf_syn_ist_schlüsselwort(syntax, SCHLÜSSELWORT_SCHIEBE_UMGEBUNG, 0) ||
+             spf_syn_ist_schlüsselwort(syntax, SCHLÜSSELWORT_MIT, 0) ||
              spf_syn_ist_schlüsselwort(syntax, SCHLÜSSELWORT_ANNAHME, 0) ||
              spf_syn_ist_schlüsselwort(syntax, SCHLÜSSELWORT_UNERREICHBAR, 0) ||
              spf_syn_ist_deklarations_anfang(syntax)))

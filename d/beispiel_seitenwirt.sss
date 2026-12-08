@@ -42,7 +42,7 @@ Ausführen || () -> G32
     annahme(fehler3 == SpeicherFehler/KeinFehler).
     arena | ArenaWirt = ArenaWirt/Neu(vorrat).
 
-    schiebe_umgebung/speicherwirt = &arena
+    mit umgebung/speicherwirt = &arena
     {
         erstes; fehler4 |= AnfordernBytes(24).
         zweites; fehler5 |= AnfordernBytes(24).

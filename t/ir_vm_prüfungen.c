@@ -190,7 +190,7 @@ ir_vm_prüfer_alle_prüfungen_ausführen(SPF_schöpfer_t* schöpfer, IR_VM_Prüf
     ir_vm_prüfer_ausführen(schöpfer, prüfer, bis_text("E2E impl, vertrag, Default-Methoden, UFCS, Operatoren & *dyn"), ir_vm_prüfer_impl_vertrag_und_dyn_dispatch_prüfen, ausgabe);
     ir_vm_prüfer_ausführen(schöpfer, prüfer, bis_text("E2E Generics, Monomorphisierung, Const-Generics & typ-Aliase"), ir_vm_prüfer_generiks_monomorph_und_typ_alias_prüfen, ausgabe);
     ir_vm_prüfer_ausführen(schöpfer, prüfer, bis_text("E2E Speichersicherheit, Umbruch-Arithmetik & Modi"), ir_vm_prüfer_speicher_sicherheit_und_modi_prüfen, ausgabe);
-    ir_vm_prüfer_ausführen(schöpfer, prüfer, bis_text("E2E Umgebung, #umgebung & schiebe_umgebung LIFO"), ir_vm_prüfer_umgebung_und_schiebe_umgebung_prüfen, ausgabe);
+    ir_vm_prüfer_ausführen(schöpfer, prüfer, bis_text("E2E Umgebung, #umgebung & mit umgebung LIFO"), ir_vm_prüfer_umgebung_und_mit_umgebung_prüfen, ausgabe);
     ir_vm_prüfer_ausführen(schöpfer, prüfer, bis_text("E2E Speicherwirt (Arena/Prüf) & Gepufferte E/A"), ir_vm_prüfer_speicherwirt_und_ea_prüfen, ausgabe);
     ir_vm_prüfer_ausführen(schöpfer, prüfer, bis_text("E2E mit: Felder, Methoden, Konstanten, Parameter & Module"), ir_vm_prüfer_mit_felder_methoden_parameter_und_module_prüfen, ausgabe);
     ir_vm_prüfer_ausführen(schöpfer, prüfer, bis_text("E2E mit: Konflikte, Auswahl, Dateiebene & konst"), ir_vm_prüfer_mit_fehlerfälle_prüfen, ausgabe);
@@ -1093,7 +1093,7 @@ ir_vm_prüfer_speicher_sicherheit_und_modi_prüfen(SPF_schöpfer_t* schöpfer, I
 }
 
 Prüfung_Ergebnis
-ir_vm_prüfer_umgebung_und_schiebe_umgebung_prüfen(SPF_schöpfer_t* schöpfer, IR_VM_Prüfer* prüfer)
+ir_vm_prüfer_umgebung_und_mit_umgebung_prüfen(SPF_schöpfer_t* schöpfer, IR_VM_Prüfer* prüfer)
 {
     (void)prüfer;
     QS_e2e_ergebnis_t e = qs_e2e_ausführen(schöpfer, "umgebung_lifo.sss",
@@ -1101,19 +1101,19 @@ ir_vm_prüfer_umgebung_und_schiebe_umgebung_prüfen(SPF_schöpfer_t* schöpfer, 
         "#umgebung faktor | G32 = 2.\n"
         "LiesStufe || (s | G32 = umgebung/stufe) -> G32 { ergo s. }\n"
         "FrühErgo || () -> G32 {\n"
-        "    schiebe_umgebung/stufe = 99 {\n"
+        "    mit umgebung/stufe = 99 {\n"
         "        ergo LiesStufe().\n"
         "    }\n"
         "    ergo 0.\n"
         "}\n"
         "Ausführen || () -> G32 {\n"
         "    sum | G32 = LiesStufe() * umgebung/faktor.\n" // 10 * 2 = 20
-        "    schiebe_umgebung/stufe = 5 {\n"
+        "    mit umgebung/stufe = 5 {\n"
         "        sum += LiesStufe().\n"                    // 25
         "        neue | Umgebung = umgebung.\n"
         "        neue/stufe = 7.\n"
         "        neue/faktor = 3.\n"
-        "        schiebe_umgebung neue {\n"
+        "        mit umgebung = neue {\n"
         "            sum += LiesStufe() * umgebung/faktor.\n" // 25 + 21 = 46
         "        }\n"
         "        sum += LiesStufe() * umgebung/faktor.\n"  // 46 + 10 = 56
@@ -1123,7 +1123,7 @@ ir_vm_prüfer_umgebung_und_schiebe_umgebung_prüfen(SPF_schöpfer_t* schöpfer, 
         "    sum += LiesStufe().\n"                        // 155 + 10 = 165
         "    i | G32 = 0.\n"
         "    solange i < 3 {\n"
-        "        schiebe_umgebung/stufe = 40 {\n"
+        "        mit umgebung/stufe = 40 {\n"
         "            sum += LiesStufe().\n"                // 165 + 40 = 205
         "            raus.\n"
         "        }\n"
@@ -1137,6 +1137,36 @@ ir_vm_prüfer_umgebung_und_schiebe_umgebung_prüfen(SPF_schöpfer_t* schöpfer, 
     TEST_ANNAHME_GL_G32(1, e.kompilierung_ok, "Umgebung-E2E Kompilierung fehlgeschlagen");
     TEST_ANNAHME_GL_G32(1, e.vm_ergebnis.erfolgreich, "Umgebung-E2E Ausfuehrung fehlgeschlagen");
     TEST_ANNAHME_GL_G32(215, (g32)e.vm_ergebnis.rückgabe_ganz, "Umgebung-E2E Ergebnis muss 215 sein");
+
+    // Aus `mit umgebung.` sichtbare Namen lesen immer die gerade gültige Umgebung
+    QS_e2e_ergebnis_t alias = qs_e2e_ausführen(schöpfer, "umgebung_mit.sss",
+        "#umgebung stufe | G32 = 1.\n"
+        "Ausführen || () -> G32 {\n"
+        "    mit umgebung.\n"
+        "    sum | G32 = stufe.\n"                  // 1
+        "    mit umgebung/stufe = 3 {\n"
+        "        sum = sum * 10 + stufe.\n"         // 13
+        "        neue | Umgebung = umgebung.\n"
+        "        neue/stufe = 5.\n"
+        "        mit umgebung = neue { sum = sum * 10 + stufe. }\n" // 135
+        "    }\n"
+        "    ergo sum * 10 + stufe.\n"              // 1351
+        "}\n",
+        0);
+    TEST_ANNAHME_GL_G32(1, alias.kompilierung_ok, "mit-umgebung-Alias: Kompilierung fehlgeschlagen");
+    TEST_ANNAHME_GL_G32(1351, (g32)alias.vm_ergebnis.rückgabe_ganz, "Aliase muessen der gueltigen Umgebung folgen");
+
+    const char* abgelehnt[] = {
+        "#umgebung stufe | G32 = 1.\nAusführen || () -> G32 { schiebe_umgebung/stufe = 3 { } ergo 0. }\n",
+        "#umgebung stufe | G32 = 1.\nAusführen || () -> G32 { mit umgebung/stufe/x = 3 { } ergo 0. }\n",
+        "#umgebung stufe | G32 = 1.\nAusführen || () -> G32 { mit umgebung. stufe = 3. ergo 0. }\n",
+        "Ausführen || () -> G32 { x | G32 = 1. mit x = 3 { } ergo 0. }\n",
+    };
+    for (g32 i = 0; i < 4; ++i)
+    {
+        QS_e2e_ergebnis_t f = qs_e2e_ausführen(schöpfer, "umgebung_fehler.sss", abgelehnt[i], 0);
+        TEST_ANNAHME_GL_G32(0, f.kompilierung_ok, "Unzulaessige Form muss abgelehnt werden");
+    }
 
     return prüfung_ergebnis_erfolg();
 }
@@ -1157,12 +1187,12 @@ ir_vm_prüfer_speicherwirt_und_ea_prüfen(SPF_schöpfer_t* schöpfer, IR_VM_Prü
         "    ergo b[0] + b[1] + b[2]; /KeinFehler.\n"
         "}\n"
         "Ausführen || () -> G64 {\n"
-        "    ## 1. PufferWirt + PruefWirt ueber schiebe_umgebung/speicherwirt (leckfrei)\n"
+        "    ## 1. PufferWirt + PruefWirt ueber mit umgebung/speicherwirt (leckfrei)\n"
         "    roh | [256]N8.\n"
         "    basis |= PufferWirt/Neu(roh).\n"
         "    prüf |= PrüfWirt/Neu(&basis).\n"
         "    sum | G64 = 0.\n"
-        "    schiebe_umgebung/speicherwirt = &prüf {\n"
+        "    mit umgebung/speicherwirt = &prüf {\n"
         "        s; f |= BenutzeWirt(8).\n"
         "        weiche f { /KeinFehler => {} sonst => { unerreichbar. } }\n"
         "        sum += s.\n" // 60
@@ -1577,7 +1607,7 @@ ir_vm_prüfer_formatierung_prüfen(SPF_schöpfer_t* schöpfer, IR_VM_Prüfer* pr
         "    p | P = { /x = 3 }.\n"
         "    AusgabeZeile(»{}|{:>6}|«; p; p).\n"
         "    lok | Lokalisierung = { /dezimalzeichen = ».«; /tausendertrennzeichen = »'« }.\n"
-        "    schiebe_umgebung/lokalisierung = lok\n"
+        "    mit umgebung/lokalisierung = lok\n"
         "    {\n"
         "        AusgabeZeile(»{} {}«; 1234567; -1234,5).\n"
         "    }\n"

@@ -58,7 +58,7 @@
       "patterns": [
         {
           "name": "keyword.control.sss",
-          "match": "(?<![\\p{L}\\p{N}_])(?:weiche|wenn|sonst|für|solange|ergo|oder_ergo|wert|raus|weiter|final|annahme|unerreichbar|schiebe_umgebung|mit)(?![\\p{L}\\p{N}_])"
+          "match": "(?<![\\p{L}\\p{N}_])(?:weiche|wenn|sonst|für|solange|ergo|oder_ergo|wert|raus|weiter|final|annahme|unerreichbar|mit)(?![\\p{L}\\p{N}_])"
         },
         {
           "name": "keyword.other.declaration.sss",

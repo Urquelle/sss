@@ -6,6 +6,9 @@ Das Format orientiert sich an [Keep a Changelog](https://keepachangelog.com/de/1
 
 ## [Unreleased]
 
+### Geändert
+- **`mit umgebung` ersetzt `schiebe_umgebung` (`sss-4tx`, inkompatibel):** `mit umgebung/feld = wert { }` und `mit umgebung = neue { }`; die alte Form meldet einen Fehler mit Hinweis. Aus `mit umgebung.` sichtbare Namen lesen jetzt immer die gerade gültige `umgebung`.
+
 ### Behoben
 - **`#lade` ist idempotent (`sss-b51`):** dieselbe Datei wird je Übersetzungseinheit nur einmal eingebunden, statt `E0015` zu melden. Module können ihre Abhängigkeiten selbst laden; `std/seiten.sss` lädt `speicher.sss` mit.
 

@@ -3,6 +3,8 @@
 // Schablonen: Es entsteht eine versteckte Zeigervariable auf das Ziel (der Pfad wird so genau
 // einmal ausgewertet). Jeder sichtbar gemachte Name ist ein Alias-Symbol, dessen Verwendung
 // in `versteckt/name` umgeschrieben wird — Absenkung und Backends kennen dadurch kein »mit«.
+// Ausnahme `mit umgebung…`: dort wird in `ziel/name` umgeschrieben, damit jeder Zugriff die
+// gerade gültige Umgebung liest.
 
 // Schreibt einen Bezeichner, der für einen »mit«-Alias steht, in `basis/name` um
 static void
@@ -170,6 +172,17 @@ sem_mit_eingebettete(SEM_mit_kontext_t* k, SEM_datentyp_t* datentyp, SYN_knoten_
     }
 }
 
+// Beginnt das (bereits analysierte) Ziel bei der impliziten `umgebung`?
+static w32
+sem_mit_liest_umgebung(const SYN_knoten_t* ziel)
+{
+    while (ziel != NULL && ziel->art == AST_KNOTEN_AUSDRUCK_EIGENSCHAFT)
+    {
+        ziel = ziel->ausdruck->eigenschaft.basis;
+    }
+    return ziel != NULL && ziel->symbol != NULL && ziel->symbol->ist_umgebung;
+}
+
 static void
 sem_mit_schablone(SEM_mit_kontext_t* k, SEM_datentyp_t* datentyp, w32 ist_zeiger)
 {
@@ -185,19 +198,23 @@ sem_mit_schablone(SEM_mit_kontext_t* k, SEM_datentyp_t* datentyp, w32 ist_zeiger
     }
     BIS_text_t versteckt = knoten->anweisung->mit.versteckter_name;
 
-    // versteckt |= &ziel.   bzw.   versteckt |= ziel.   wenn das Ziel bereits ein Zeiger ist
-    SYN_knoten_t* init = syn_knoten_klonen(speicher, ziel);
-    if (!ist_zeiger)
+    SYN_knoten_t* wert_basis = ziel;
+    if (!sem_mit_liest_umgebung(ziel))
     {
-        init = syn_ausdruck_unär(speicher, ziel->spanne, AST_AUSDRUCK_UNÄR_ADRESSE, init);
-    }
-    BIS_Feld(SYN_knoten_t*) namen = bis_feld_zgr(speicher, sizeof(SYN_knoten_t));
-    bis_feld_zgr_hinzufügen(speicher, &namen, syn_ausdruck_bezeichner(speicher, spanne, versteckt));
-    SYN_knoten_t* deklaration = syn_deklaration_variable(speicher, spanne, namen, NULL, init);
-    sem_deklaration_analysieren(speicher, semantik, versteckt, deklaration);
-    knoten->anweisung->mit.versteckte_deklaration = syn_anweisung_deklaration(speicher, spanne, deklaration);
+        // versteckt |= &ziel.   bzw.   versteckt |= ziel.   wenn das Ziel bereits ein Zeiger ist
+        SYN_knoten_t* init = syn_knoten_klonen(speicher, ziel);
+        if (!ist_zeiger)
+        {
+            init = syn_ausdruck_unär(speicher, ziel->spanne, AST_AUSDRUCK_UNÄR_ADRESSE, init);
+        }
+        BIS_Feld(SYN_knoten_t*) namen = bis_feld_zgr(speicher, sizeof(SYN_knoten_t));
+        bis_feld_zgr_hinzufügen(speicher, &namen, syn_ausdruck_bezeichner(speicher, spanne, versteckt));
+        SYN_knoten_t* deklaration = syn_deklaration_variable(speicher, spanne, namen, NULL, init);
+        sem_deklaration_analysieren(speicher, semantik, versteckt, deklaration);
+        knoten->anweisung->mit.versteckte_deklaration = syn_anweisung_deklaration(speicher, spanne, deklaration);
 
-    SYN_knoten_t* wert_basis = syn_ausdruck_bezeichner(speicher, spanne, versteckt);
+        wert_basis = syn_ausdruck_bezeichner(speicher, spanne, versteckt);
+    }
 
     // Felder
     sem_datentyp_abschließen(speicher, semantik, datentyp->symbol, datentyp, false);
