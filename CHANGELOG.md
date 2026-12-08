@@ -6,26 +6,13 @@ Das Format orientiert sich an [Keep a Changelog](https://keepachangelog.com/de/1
 
 ## [Unreleased]
 
-### Geändert
-- **`#umgebung`-Felder importierter Module sind sichtbar (`sss-21l`):** auch über mehrere Importstufen, z. B. `mit umgebung/lokalisierung = …` nach `#import "std/ea.sss"`. Dadurch kann `mit umgebung.` mehr Namen sichtbar machen als bisher.
-- **Zuweisung eines Literals ersetzt den ganzen Wert (`sss-c3w`, inkompatibel):** `a = { /y = 1 }.` behielt bisher die übrigen Felder; jetzt bekommen sie ihren Standard bzw. Null. Das Literal darf das Ziel dabei lesen (`a = { /x = a/y; /y = a/x }.`).
-- **Feldstandards wirken (`sss-c3w`):** `x | G32 = 4.` in einer `schablone` wurde geprüft, aber verworfen. Er gilt jetzt wie in Jai bei jeder Standardinitialisierung und muss zur Erstellungszeit feststehen (`E0052`). Beispiel `d/beispiel_feldstandards.sss`.
-- **`mit umgebung` ersetzt `schiebe_umgebung` (`sss-4tx`, inkompatibel):** `mit umgebung/feld = wert { }` und `mit umgebung = neue { }`; die alte Form meldet einen Fehler mit Hinweis. Aus `mit umgebung.` sichtbare Namen lesen jetzt immer die gerade gültige `umgebung`.
-
-### Behoben
-- **Speicherverbrauch des Erstellers (`sss-0ky`):** jedes dynamische Feld legte sofort Platz für 512 Elemente an, auch wenn es leer blieb. Kleine Programme mit `std/ea.sss` brauchten dadurch 400 bis 700 MB, jetzt rund 10 MB. Blöcke wachsen nun ab 8 Elementen; die Testsuite läuft damit auch unter Linux mit 2 GB durch.
-- **`Umgebung` als Teil eines Typs in Modulen (`sss-coh`):** Schablonen, Arrays oder Varianten eines `#import`-Moduls konnten zu klein ausgelegt sein und Nachbarfelder überschreiben. Das ist jetzt ein Fehler (`*Umgebung` verwenden).
-- **`#umgebung`-Standards dürfen Routinen aufrufen (`sss-jkh`):** bisher meldete `#umgebung g | G32 = F().` »Datentypen sind nicht kompatibel«. Beispiel `d/beispiel_umgebung_standard.sss`.
-- **`umgebung` in importierten Modulen (`sss-fjb`):** jedes `#import`-Modul legte seine `#umgebung`-Felder ab Versatz 0 selbst an und las dadurch fremde Felder; ihre Standards wurden nicht gesetzt. Hauptprogramm und Module teilen jetzt einen Aufbau. Gleiche Namen mit verschiedenem Typ sind ein Fehler. Beispiel `d/beispiel_umgebung_module.sss`.
-- **`Umgebung = {}` trägt die `#umgebung`-Standards (`sss-4pk`):** bisher waren die Felder dort null, auch `*dyn`-Felder wie `umgebung/ausgabe`.
-- **`--ir` stürzte ab (`sss-ehn`):** die Ausgabe von `param`, `alloka`, `global.adr` und `ergebnis` las ihre Zahl als Routinennummer.
-- **`#lade` ist idempotent (`sss-b51`):** dieselbe Datei wird je Übersetzungseinheit nur einmal eingebunden, statt `E0015` zu melden. Module können ihre Abhängigkeiten selbst laden; `std/seiten.sss` lädt `speicher.sss` mit.
+## [0.10.0] - 2026-12-08
 
 ### Hinzugefügt
 - **Fäden in VM und REPL (`sss-e92.3`):** `std/parallel.sss` läuft jetzt auch mit `sss programm.sss` und `--repl`, mit echten Betriebssystemfäden und denselben Laufzeitfehlern wie nativ. Erlaubnis wie für fremden Code, in `#!` verboten, gemeinsames Schrittbudget, 64 MiB für Fadenstapel. `Dockerfile.linux` prüft unter Linux. `d/beispiel_parallel.sss` rechnet dafür mit weniger Runden.
 - **Arbeiter-Pool (`sss-7a3`):** `Parallel/Pool` mit `Starten`, `Einreihen`, `Warten` und `Beenden`; Aufgaben sind beliebige Typen mit dem Vertrag `Parallel/Aufgabe`. Ohne Speicheranforderung. Beispiel `d/beispiel_pool.sss`.
 - **Warnung `E0051` (`sss-ydg`):** Aufrufe in `annahme(…)`, die laut Signatur schreiben können (Zeiger oder Sicht ohne `konst`), werden gemeldet, weil sie in `--modus schnell` und `klein` entfallen. Warnungen brechen Bauen, Ausführen und REPL nicht mehr ab.
-- **Fäden, nativ (`sss-e92.2`):** Modul `std/parallel.sss` (`Parallel || #import "std/parallel.sss".`) mit `Starten`, `Warten`, `Sperre`, `Bedingung`, `Schlafen` und `ProzessorAnzahl` unter Windows und Linux. Jeder Faden bekommt eine Kopie der `umgebung`; doppeltes oder vergessenes Warten ist ein Laufzeitfehler. In der VM und in `#!` noch nicht. Beispiel `d/beispiel_parallel.sss`.
+- **Fäden, nativ (`sss-e92.2`):** Modul `std/parallel.sss` (`Parallel || #import "std/parallel.sss".`) mit `Starten`, `Warten`, `Sperre`, `Bedingung`, `Schlafen` und `ProzessorAnzahl` unter Windows und Linux. Jeder Faden bekommt eine Kopie der `umgebung`; doppeltes oder vergessenes Warten ist ein Laufzeitfehler. In `#!` verboten. Beispiel `d/beispiel_parallel.sss`.
 - Typen aus importierten Modulen sind benennbar (`Modul/Typ`), und deren `impl`-Methoden gelten beim Importeur.
 - `SeitenWirt` ist fadensicher.
 - **Atomare Operationen (`sss-e92.1`):** Modul `std/atomar.sss` (`Atomar || #import "std/atomar.sss".`) mit `Laden`, `Speichern`, `Addieren`, `Tauschen`, `TauschenWenn` und `VergleichenTauschen` für `G32`, `N32`, `G64`, `N64`, sequentiell konsistent, in VM und nativ. Beispiel `d/beispiel_atomar.sss`.
@@ -35,10 +22,23 @@ Das Format orientiert sich an [Keep a Changelog](https://keepachangelog.com/de/1
 - **Bedingte Übersetzung, Stufe 1 (`sss-hsd.1`):** `#wenn … { } sonst #wenn … { } sonst { }` auf Dateiebene und in Routinen, ohne eigenen Bereich; `#fehler »…«`; die Konstanten `BETRIEBSSYSTEM` und `ARCHITEKTUR` (vorerst nur in Bedingungen). Verworfene Zweige werden nur geparst. Beispiel `d/beispiel_bedingte_uebersetzung.sss`, Konzept `k/conditional-compilation.md`.
 - **`--ziel windows|linux`:** zusätzlich zu `win64`/`sysv`; ein unbekanntes Ziel ist jetzt auch bei `--check` ein Fehler.
 
+### Geändert (nicht abwärtskompatibel)
+- **Zuweisung eines Literals ersetzt den ganzen Wert (`sss-c3w`, inkompatibel):** `a = { /y = 1 }.` behielt bisher die übrigen Felder; jetzt bekommen sie ihren Standard bzw. Null. Das Literal darf das Ziel dabei lesen (`a = { /x = a/y; /y = a/x }.`).
+- **`mit umgebung` ersetzt `schiebe_umgebung` (`sss-4tx`, inkompatibel):** `mit umgebung/feld = wert { }` und `mit umgebung = neue { }`; die alte Form meldet einen Fehler mit Hinweis. Aus `mit umgebung.` sichtbare Namen lesen jetzt immer die gerade gültige `umgebung`.
+
 ### Geändert
+- **`#umgebung`-Felder importierter Module sind sichtbar (`sss-21l`):** auch über mehrere Importstufen, z. B. `mit umgebung/lokalisierung = …` nach `#import "std/ea.sss"`. Dadurch kann `mit umgebung.` mehr Namen sichtbar machen als bisher.
+- **Feldstandards wirken (`sss-c3w`):** `x | G32 = 4.` in einer `schablone` wurde geprüft, aber verworfen. Er gilt jetzt wie in Jai bei jeder Standardinitialisierung und muss zur Erstellungszeit feststehen (`E0052`). Beispiel `d/beispiel_feldstandards.sss`.
 - `std/c.sss` ist eine normale Datei mit `#wenn`; die Sonderbehandlung im Parser entfällt.
 
 ### Behoben
+- **Speicherverbrauch des Erstellers (`sss-0ky`):** jedes dynamische Feld legte sofort Platz für 512 Elemente an, auch wenn es leer blieb. Kleine Programme mit `std/ea.sss` brauchten dadurch 400 bis 700 MB, jetzt rund 10 MB. Blöcke wachsen nun ab 8 Elementen; die Testsuite läuft damit auch unter Linux mit 2 GB durch.
+- **`Umgebung` als Teil eines Typs in Modulen (`sss-coh`):** Schablonen, Arrays oder Varianten eines `#import`-Moduls konnten zu klein ausgelegt sein und Nachbarfelder überschreiben. Das ist jetzt ein Fehler (`*Umgebung` verwenden).
+- **`#umgebung`-Standards dürfen Routinen aufrufen (`sss-jkh`):** bisher meldete `#umgebung g | G32 = F().` »Datentypen sind nicht kompatibel«. Beispiel `d/beispiel_umgebung_standard.sss`.
+- **`umgebung` in importierten Modulen (`sss-fjb`):** jedes `#import`-Modul legte seine `#umgebung`-Felder ab Versatz 0 selbst an und las dadurch fremde Felder; ihre Standards wurden nicht gesetzt. Hauptprogramm und Module teilen jetzt einen Aufbau. Gleiche Namen mit verschiedenem Typ sind ein Fehler. Beispiel `d/beispiel_umgebung_module.sss`.
+- **`Umgebung = {}` trägt die `#umgebung`-Standards (`sss-4pk`):** bisher waren die Felder dort null, auch `*dyn`-Felder wie `umgebung/ausgabe`.
+- **`--ir` stürzte ab (`sss-ehn`):** die Ausgabe von `param`, `alloka`, `global.adr` und `ergebnis` las ihre Zahl als Routinennummer.
+- **`#lade` ist idempotent (`sss-b51`):** dieselbe Datei wird je Übersetzungseinheit nur einmal eingebunden, statt `E0015` zu melden. Module können ihre Abhängigkeiten selbst laden; `std/seiten.sss` lädt `speicher.sss` mit.
 - Parallele Prüfung (`--threads`) und REPL beachten `--ziel`.
 - Optimierter nativer Code konnte bei Operationen mit Argumentliste (`Atomar/TauschenWenn`) einen Operanden verfälschen.
 - `SeitenWirt` gab in `--modus schnell` und `klein` keinen Speicher frei, weil der Aufruf in `annahme` stand.
@@ -241,7 +241,8 @@ Das Format orientiert sich an [Keep a Changelog](https://keepachangelog.com/de/1
   - Typisierte SSA-IR mit Verifier, Erstellungszeit-Ausführung (`#!`) mit Fuel-Limit, Register-Bytecode-VM und interaktives REPL (`--repl`).
   - 193 automatisierte Prüfungen in `t/qs.c` (grün unter Standard-Build und ASan/UBSan).
 
-[Unreleased]: https://github.com/Urquelle/sss/compare/v0.9.0...HEAD
+[Unreleased]: https://github.com/Urquelle/sss/compare/v0.10.0...HEAD
+[0.10.0]: https://github.com/Urquelle/sss/compare/v0.9.0...v0.10.0
 [0.9.0]: https://github.com/Urquelle/sss/compare/v0.8.0...v0.9.0
 [0.8.0]: https://github.com/Urquelle/sss/compare/v0.7.0...v0.8.0
 [0.7.0]: https://github.com/Urquelle/sss/compare/v0.6.2...v0.7.0
