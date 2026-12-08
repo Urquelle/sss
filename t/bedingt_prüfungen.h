@@ -21,5 +21,6 @@ void bedingt_prüfer_alle_prüfungen_ausführen(SPF_schöpfer_t* schöpfer, Bedi
 Prüfung_Ergebnis bedingt_prüfer_auswahl_prüfen(SPF_schöpfer_t* schöpfer, Bedingt_Prüfer* prüfer);
 Prüfung_Ergebnis bedingt_prüfer_diagnosen_prüfen(SPF_schöpfer_t* schöpfer, Bedingt_Prüfer* prüfer);
 Prüfung_Ergebnis bedingt_prüfer_lauf_prüfen(SPF_schöpfer_t* schöpfer, Bedingt_Prüfer* prüfer);
+Prüfung_Ergebnis bedingt_prüfer_seitenwirt_prüfen(SPF_schöpfer_t* schöpfer, Bedingt_Prüfer* prüfer);
 
 #endif

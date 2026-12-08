@@ -7,6 +7,7 @@ Das Format orientiert sich an [Keep a Changelog](https://keepachangelog.com/de/1
 ## [Unreleased]
 
 ### Hinzugefügt
+- **`SeitenWirt` (`sss-52s`):** neues Modul `std/seiten.sss`, ein `Speicherwirt`, der Seiten direkt mit `VirtualAlloc` bzw. `mmap` holt; Grundlage für `ArenaWirt` u. a. Beispiel `d/beispiel_seitenwirt.sss`.
 - **Bedingte Übersetzung, Stufe 1 (`sss-hsd.1`):** `#wenn … { } sonst #wenn … { } sonst { }` auf Dateiebene und in Routinen, ohne eigenen Bereich; `#fehler »…«`; die Konstanten `BETRIEBSSYSTEM` und `ARCHITEKTUR` (vorerst nur in Bedingungen). Verworfene Zweige werden nur geparst. Beispiel `d/beispiel_bedingte_uebersetzung.sss`, Konzept `k/conditional-compilation.md`.
 - **`--ziel windows|linux`:** zusätzlich zu `win64`/`sysv`; ein unbekanntes Ziel ist jetzt auch bei `--check` ein Fehler.
 

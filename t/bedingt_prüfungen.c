@@ -25,6 +25,7 @@ bedingt_prüfer_alle_prüfungen_ausführen(SPF_schöpfer_t* schöpfer, Bedingt_P
     bedingt_prüfer_prüfung_ausführen(schöpfer, prüfer, bis_text("#wenn wählt den Zweig zum Ziel"), bedingt_prüfer_auswahl_prüfen, ausgabe);
     bedingt_prüfer_prüfung_ausführen(schöpfer, prüfer, bis_text("#wenn/#fehler Diagnosen"), bedingt_prüfer_diagnosen_prüfen, ausgabe);
     bedingt_prüfer_prüfung_ausführen(schöpfer, prüfer, bis_text("#wenn ohne eigenen Bereich in der VM"), bedingt_prüfer_lauf_prüfen, ausgabe);
+    bedingt_prüfer_prüfung_ausführen(schöpfer, prüfer, bis_text("SeitenWirt (std/seiten.sss)"), bedingt_prüfer_seitenwirt_prüfen, ausgabe);
 }
 
 // Prüft Syntax und Semantik für ein Ziel; `teil` == NULL erwartet Fehlerfreiheit
@@ -208,6 +209,56 @@ bedingt_prüfer_lauf_prüfen(SPF_schöpfer_t* schöpfer, Bedingt_Prüfer* prüfe
     TEST_ANNAHME(art != NULL, "VM-Übersetzung");
     SPF_backend_optionen_t opt = {0};
     SPF_backend_ergebnis_t erg = backend.Ausführen(&sp, art, bis_text("Ausführen"), opt);
+    TEST_ANNAHME(erg.erfolgreich, "VM-Ausführung");
+
+    bis_speicher_arena_zerstören(&sp);
+    return prüfung_ergebnis_erfolg();
+}
+
+// Beide Zweige sind fehlerfrei; der Zweig des Hosts läuft in der VM
+Prüfung_Ergebnis
+bedingt_prüfer_seitenwirt_prüfen(SPF_schöpfer_t* schöpfer, Bedingt_Prüfer* prüfer)
+{
+    (void)schöpfer;
+    (void)prüfer;
+    BIS_speicher_t sp = bis_speicher_arena(BIS_SPEICHER_MERKMAL_0);
+    BIS_betriebssystem_t bs = bis_bs();
+
+    const char* quelle =
+        "#lade \"std/speicher.sss\"\n"
+        "#lade \"std/seiten.sss\"\n"
+        "Ausführen || () -> G32\n"
+        "{\n"
+        "  s | SeitenWirt = { /belegt = 0 }.\n"
+        "  b; f |= AnfordernBytes(5000; &s).\n"
+        "  annahme(f == SpeicherFehler/KeinFehler).\n"
+        "  b[4999] = 9.\n"
+        "  annahme(s/Anpassen(b; 8; 8192)).\n"
+        "  annahme(¬s/Anpassen(b; 8; 8193)).\n"
+        "  annahme(¬s/Anpassen(b; 8; 4096)).\n"
+        "  weiche s/Anfordern(8; 8192) { /Etwas(*) => { unerreichbar. } /Nichts => { } }\n"
+        "  weiche s/Anfordern(1152921504606846976; 8) { /Etwas(*) => { unerreichbar. } /Nichts => { } }\n"
+        "  weiche s/Umziehen(b; 8; 9000)\n"
+        "  {\n"
+        "    /Etwas(n) => { annahme(n[4999] == 9). g | []N8 = { /daten = n; /länge = 9000 }. FreigebenBytes(g; &s). }\n"
+        "    /Nichts => { unerreichbar. }\n"
+        "  }\n"
+        "  annahme(s/belegt == 0).\n"
+        "  ergo 0.\n"
+        "}\n";
+
+    TEST_ANNAHME(qs_bedingt_meldet(bs, false, quelle, NULL), "Windows-Zweig");
+    TEST_ANNAHME(qs_bedingt_meldet(bs, true, quelle, NULL), "Linux-Zweig");
+
+    char ausgabe[256];
+    SPF_fremd_t* fremd = spf_fremd_erstellen(&sp);
+    SPF_backend_ergebnis_t erg = qs_fremd_vm_lauf(
+        &sp, bs, quelle, SPF_OPT_STUFE_O0, fremd, ausgabe, (g64)sizeof(ausgabe));
+    spf_fremd_freigeben(fremd);
+    if (!erg.erfolgreich)
+    {
+        fprintf(stderr, "\n  %.*s\n", (int)erg.fehler_text.größe, erg.fehler_text.daten);
+    }
     TEST_ANNAHME(erg.erfolgreich, "VM-Ausführung");
 
     bis_speicher_arena_zerstören(&sp);

@@ -1,0 +1,58 @@
+## Beispielprogramm: Speicher direkt vom Betriebssystem (std/seiten.sss)
+## Ausführen: e/sss d/beispiel_seitenwirt.sss
+## Nativ:     e/sss --backend x64 -o e/seiten.exe d/beispiel_seitenwirt.sss
+
+#lade "std/speicher.sss"
+#lade "std/seiten.sss"
+
+Ausführen || () -> G32
+{
+    seiten | SeitenWirt = { /belegt = 0 }.
+
+    ## 1. Direkt: ein Block über mehrere Seiten
+    block; fehler |= AnfordernBytes(10000; &seiten).
+    annahme(fehler == SpeicherFehler/KeinFehler).
+    annahme(block[9999] == 0). ## frische Seiten sind genullt
+    block[0] = 11.
+    block[9999] = 42.
+
+    ## 10000 und 12000 Bytes brauchen beide 3 Seiten, 20000 nicht
+    annahme(seiten/Anpassen(block; 8; 12000)).
+    annahme(¬seiten/Anpassen(block; 8; 20000)).
+
+    weiche seiten/Umziehen(block; 8; 20000)
+    {
+        /Etwas(neu) =>
+        {
+            annahme(neu[0] == 11 ∧ neu[9999] == 42).
+            neu[19999] = 7.
+            größer | []N8 = { /daten = neu; /länge = 20000 }.
+            FreigebenBytes(größer; &seiten).
+        }
+        /Nichts => { unerreichbar. }
+    }
+
+    ## 2. Eine unerfüllbare Anforderung liefert einen Fehler statt eines Zeigers
+    zu_groß; fehler2 |= AnfordernBytes(1152921504606846976; &seiten).
+    annahme(fehler2 == SpeicherFehler/KeinSpeicher).
+
+    ## 3. Üblicher Einsatz: großer Block vom Betriebssystem, fein aufgeteilt von einer Arena
+    vorrat; fehler3 |= AnfordernBytes(65536; &seiten).
+    annahme(fehler3 == SpeicherFehler/KeinFehler).
+    arena | ArenaWirt = ArenaWirt/Neu(vorrat).
+
+    schiebe_umgebung/speicherwirt = &arena
+    {
+        erstes; fehler4 |= AnfordernBytes(24).
+        zweites; fehler5 |= AnfordernBytes(24).
+        annahme(fehler4 == SpeicherFehler/KeinFehler ∧ fehler5 == SpeicherFehler/KeinFehler).
+        erstes[0] = 1.
+        zweites[0] = 2.
+    }
+    annahme(arena/Belegt() == 48).
+    FreigebenBytes(vorrat; &seiten).
+
+    annahme(seiten/belegt == 0).
+    #ausgabe »SeitenWirt: ok«
+    ergo 0.
+}

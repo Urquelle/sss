@@ -1,0 +1,128 @@
+## Standardmodul: SeitenWirt — holt ganze Seiten direkt vom Betriebssystem
+##
+## Nach »std/speicher.sss« laden:
+##     #lade "std/speicher.sss"
+##     #lade "std/seiten.sss"
+##
+## Jede Anforderung belegt mindestens eine Seite und kostet einen Systemaufruf. Für kleine
+## Anforderungen einen großen Block holen und mit ArenaWirt oder PufferWirt aufteilen.
+## Nicht fadensicher (der Zähler ist ungeschützt).
+
+SEITEN_GRÖSSE || () -> N64 { ergo 4096. }
+
+#wenn BETRIEBSSYSTEM == /Windows
+{
+    SeitenSystem || fremd »kernel32«
+    {
+        VirtualAlloc || (adresse | Option[*N8]; größe | N64; art | N32; schutz | N32) -> Option[[*]N8].
+        VirtualFree  || (adresse | [*]N8; größe | N64; art | N32) -> G32.
+    }
+
+    SeitenHolen || (anzahl | N64) -> Option[[*]N8]
+    {
+        ## MEM_COMMIT | MEM_RESERVE, PAGE_READWRITE
+        ergo SeitenSystem/VirtualAlloc(/Nichts; anzahl; 12288; 4).
+    }
+
+    SeitenZurückgeben || (adresse | [*]N8; anzahl | N64)
+    {
+        ## MEM_RELEASE gibt die ganze Reservierung frei, die Größe muss 0 sein
+        annahme(SeitenSystem/VirtualFree(adresse; 0; 32768) != 0).
+    }
+}
+sonst #wenn BETRIEBSSYSTEM == /Linux
+{
+    SeitenSystem || fremd »c«
+    {
+        mmap   || (adresse | Option[*N8]; größe | N64; schutz | G32; merkmale | G32; datei | G32; versatz | G64) -> [*]N8.
+        msync  || (adresse | [*]N8; größe | N64; merkmale | G32) -> G32.
+        munmap || (adresse | [*]N8; größe | N64) -> G32.
+    }
+
+    SeitenHolen || (anzahl | N64) -> Option[[*]N8]
+    {
+        ## PROT_READ | PROT_WRITE, MAP_PRIVATE | MAP_ANONYMOUS
+        adresse |= SeitenSystem/mmap(/Nichts; anzahl; 3; 34; -1; 0).
+        ## mmap meldet Fehler mit der Adresse -1. Sie liegt auf keiner Seitengrenze, deshalb
+        ## scheitert msync (MS_ASYNC) dafür und gelingt für jede echte Abbildung.
+        wenn SeitenSystem/msync(adresse; SEITEN_GRÖSSE(); 1) != 0
+        {
+            ergo /Nichts.
+        }
+        ergo /Etwas(adresse).
+    }
+
+    SeitenZurückgeben || (adresse | [*]N8; anzahl | N64)
+    {
+        annahme(SeitenSystem/munmap(adresse; anzahl) == 0).
+    }
+}
+sonst
+{
+    #fehler »std/seiten.sss: Plattform nicht unterstützt«
+}
+
+SeitenWirt || schablone
+{
+    belegt | N64. ## Anzahl der noch nicht freigegebenen Blöcke
+}
+
+impl Speicherwirt für SeitenWirt
+{
+    Anfordern || (*ego; anzahl | N64; ausrichtung | N64) -> Option[[*]N8]
+    {
+        wenn anzahl == 0 ∨ ausrichtung > SEITEN_GRÖSSE()
+        {
+            ergo /Nichts.
+        }
+        erg | Option[[*]N8] = SeitenHolen(anzahl).
+        weiche erg
+        {
+            /Etwas(*) => { ego/belegt += 1. }
+            /Nichts => {}
+        }
+        ergo erg.
+    }
+
+    ## Gelingt nur, solange gleich viele Seiten gebraucht werden: so bleibt die Länge,
+    ## mit der später freigegeben wird, passend zum belegten Bereich.
+    Anpassen || (*ego; alt | []N8; ausrichtung | N64; neue_größe | N64) -> Bool
+    {
+        wenn alt/länge == 0 ∨ neue_größe == 0
+        {
+            ergo unwahr.
+        }
+        ergo (alt/länge - 1) : SEITEN_GRÖSSE() == (neue_größe - 1) : SEITEN_GRÖSSE().
+    }
+
+    ## Bei Erfolg ist der alte Block ungültig; bei /Nichts bleibt er erhalten.
+    Umziehen || (*ego; alt | []N8; ausrichtung | N64; neue_größe | N64) -> Option[[*]N8]
+    {
+        wenn ego/Anpassen(alt; ausrichtung; neue_größe)
+        {
+            ergo /Etwas(alt/daten).
+        }
+        neu | Option[[*]N8] = ego/Anfordern(neue_größe; ausrichtung).
+        weiche neu
+        {
+            /Nichts => { ergo /Nichts. }
+            /Etwas(zgr) =>
+            {
+                kopieren | N64 = alt/länge.
+                wenn neue_größe < kopieren
+                {
+                    kopieren = neue_größe.
+                }
+                KopiereBytes(zgr; alt/daten; kopieren).
+                ego/Freigeben(alt; ausrichtung).
+                ergo /Etwas(zgr).
+            }
+        }
+    }
+
+    Freigeben || (*ego; speicher | []N8; ausrichtung | N64)
+    {
+        SeitenZurückgeben(speicher/daten; speicher/länge).
+        ego/belegt -= 1.
+    }
+}

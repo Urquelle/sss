@@ -111,7 +111,7 @@ Inside a generic routine or `schablone`, a condition may use its type and consta
 - Conditions are decided while parsing, which is sufficient for built-in constants. Stage 2 has to move the decision into the resolution rounds of section 5.
 - `BETRIEBSSYSTEM` and `ARCHITEKTUR` exist **only in conditions**. Using them as variant values in ordinary code and `#!` comes with stage 2.
 - `#wenn` is only accepted in a list of statements, not as the single statement after `wenn`, `solange` etc.
-- Linux (SysV) branches are checked with `--ziel linux`; they have not been built or executed on Linux.
+- Linux (SysV) branches were executed on Linux in the VM and natively (Ersteller built with gcc, native objects linked with gcc). The Linux build with Clang has not been run.
 
 ---
 

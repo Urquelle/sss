@@ -539,6 +539,25 @@ sonst
 
 Einzelheiten: [`k/conditional-compilation.md`](k/conditional-compilation.md).
 
+### 13. Speicher direkt vom Betriebssystem (`SeitenWirt`)
+
+```sss
+#lade "std/speicher.sss"
+#lade "std/seiten.sss"   ## nach speicher.sss laden
+
+Ausführen || () -> G32
+{
+    seiten | SeitenWirt = { /belegt = 0 }.
+    vorrat; fehler |= AnfordernBytes(65536; &seiten).
+    annahme(fehler == SpeicherFehler/KeinFehler).
+    arena | ArenaWirt = ArenaWirt/Neu(vorrat).   ## teilt den Block fein auf
+    FreigebenBytes(vorrat; &seiten).
+    ergo 0.
+}
+```
+
+Jede Anforderung belegt mindestens eine Seite (4 KiB) und kostet einen Systemaufruf. Der Wirt ist nicht fadensicher.
+
 ---
 
 ## Ausführbare Beispielprogramme
@@ -547,6 +566,7 @@ Alle Kernfeatures lassen sich direkt mit dem Ersteller ausführen:
 
 | Datei | Inhalt | Aufruf |
 |---|---|---|
+| [`d/beispiel_seitenwirt.sss`](d/beispiel_seitenwirt.sss) | `SeitenWirt` mit `VirtualAlloc`/`mmap`, `ArenaWirt` darauf | `e/sss d/beispiel_seitenwirt.sss` |
 | [`d/beispiel_bedingte_uebersetzung.sss`](d/beispiel_bedingte_uebersetzung.sss) | `#wenn`, `#fehler`, `fremd` je Plattform | `e/sss d/beispiel_bedingte_uebersetzung.sss` |
 | [`d/beispiel_fremd.sss`](d/beispiel_fremd.sss) | `fremd`-Block, C-Laufzeit, `Option[[*]T]`, `std/c.sss` | `e/sss --backend x64 -o e/fremd.exe d/beispiel_fremd.sss` |
 | [`d/beispiel_fremd_bereich.sss`](d/beispiel_fremd_bereich.sss) | Benannter Bereich `C \|\| fremd »c« { … }`, gleiche C-Namen, `mit` | `e/sss --backend x64 -o e/bereich.exe d/beispiel_fremd_bereich.sss` |
