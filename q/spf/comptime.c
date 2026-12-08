@@ -208,6 +208,185 @@ comptime_knoten_sammeln(BIS_speicher_t* speicher, SYN_knoten_t* knoten, SPF_comp
     }
 }
 
+typedef BIS_SegmentFeld(SYN_konstante_t) SPF_comptime_konstanten_t;
+
+typedef struct
+{
+    BIS_speicher_t* speicher;
+    const SPF_backend_ergebnis_t* erg;
+    n64 größe;
+    SPF_comptime_konstanten_t konstanten;
+} SPF_comptime_leser_t;
+
+// Zusammengesetzte Werte liegen im Speicher; alle anderen stehen direkt im Ergebnisregister
+static w32
+comptime_ist_zusammengesetzt(SEM_datentyp_t* dt)
+{
+    return dt != NULL &&
+        (dt->art == SPF_DATENTYP_ART_SCHABLONE ||
+         dt->art == SPF_DATENTYP_ART_FELD ||
+         (dt->art == SPF_DATENTYP_ART_VARIANTE && dt->variante.hat_payload));
+}
+
+static w32 comptime_wert_lesen(SPF_comptime_leser_t* l, SEM_datentyp_t* dt, g64 versatz);
+
+static w32
+comptime_skalar_lesen(SPF_comptime_leser_t* l, SPF_ir_typ_e typ, g64 versatz)
+{
+    g64 breite = spf_ir_typ_byte_größe(typ);
+    if (breite <= 0 || breite > 16 || versatz < 0 || (n64)(versatz + breite) > l->größe)
+    {
+        return false;
+    }
+
+    const n8* quelle = l->erg->ergebnis_speicher + versatz;
+    SYN_konstante_t k = { .versatz = versatz, .ir_typ = (g32)typ };
+    if (spf_ir_typ_ist_dezimal(typ))
+    {
+        if (breite == 4)
+        {
+            d32 v;
+            memcpy(&v, quelle, 4);
+            k.dezimal = (d64)v;
+        }
+        else
+        {
+            memcpy(&k.dezimal, quelle, 8);
+        }
+    }
+    else
+    {
+        // Bitmuster übernehmen; die Konstante wird in derselben Breite zurückgeschrieben
+        memcpy(&k.ganz, quelle, (size_t)(breite > 8 ? 8 : breite));
+        if (breite == 16)
+        {
+            memcpy(&k.hoch, quelle + 8, 8);
+        }
+    }
+
+    if (typ == SPF_IR_TYP_TEXT)
+    {
+        if (k.ganz < 0 || (n64)k.ganz >= l->erg->text_anzahl)
+        {
+            return false;
+        }
+        BIS_text_t t = l->erg->texte[k.ganz];
+        char* kopie = (char*)l->speicher->Anfordern(l->speicher, t.größe + 1);
+        if (t.größe > 0)
+        {
+            memcpy(kopie, t.daten, (size_t)t.größe);
+        }
+        kopie[t.größe] = '\0';
+        k.text = bis_text(kopie);
+    }
+
+    bis_sf_hinzufügen(l->speicher, &l->konstanten, k);
+    return true;
+}
+
+static w32
+comptime_schablone_lesen(SPF_comptime_leser_t* l, SEM_datentyp_t* dt, g64 versatz)
+{
+    g32 anzahl = bis_feld_anzahl(dt->schablone.eigenschaften);
+    for (g32 i = 0; i < anzahl; ++i)
+    {
+        SEM_datentyp_schablone_eigenschaft_t* e =
+            bis_feld_zgr_element(dt->schablone.eigenschaften, i);
+        if (e == NULL || !comptime_wert_lesen(l, e->datentyp, versatz + e->versatz))
+        {
+            return false;
+        }
+    }
+    return true;
+}
+
+// Marke schreiben und nur die Nutzdaten der aktiven Variante übernehmen
+static w32
+comptime_variante_lesen(SPF_comptime_leser_t* l, SEM_datentyp_t* dt, g64 versatz)
+{
+    SPF_ir_typ_e tag_typ = dt->variante.tag_typ != NULL
+        ? spf_ir_typ_von_datentyp(dt->variante.tag_typ) : SPF_IR_TYP_G32;
+    if (!comptime_skalar_lesen(l, tag_typ, versatz))
+    {
+        return false;
+    }
+
+    g64 tag_breite = spf_ir_typ_byte_größe(tag_typ);
+    g64 gelesen = bis_sf_wert(&l->konstanten, bis_sf_anzahl(&l->konstanten) - 1).ganz;
+    n64 maske = tag_breite >= 8 ? ~0ULL : ((1ULL << (tag_breite * 8)) - 1);
+    g64 nutzdaten = versatz + dt->variante.payload_versatz;
+
+    g32 anzahl = bis_feld_anzahl(dt->variante.einträge);
+    for (g32 i = 0; i < anzahl; ++i)
+    {
+        SEM_datentyp_variante_eintrag_t* e = bis_feld_zgr_element(dt->variante.einträge, i);
+        if (((n64)e->tag & maske) != ((n64)gelesen & maske))
+        {
+            continue;
+        }
+        if (e->art == SYN_VARIANTE_EINTRAG_EINZEL)
+        {
+            return comptime_wert_lesen(l, e->einzel_typ, nutzdaten);
+        }
+        if (e->art == SYN_VARIANTE_EINTRAG_TUPEL)
+        {
+            g32 t_anz = bis_feld_anzahl(e->tupel_typen);
+            for (g32 k = 0; k < t_anz; ++k)
+            {
+                SEM_datentyp_t* t_dt = *(SEM_datentyp_t**)bis_feld_zgr_element(e->tupel_typen, k);
+                g64 t_versatz = *(g64*)bis_feld_zgr_element(e->tupel_versätze, k);
+                if (!comptime_wert_lesen(l, t_dt, nutzdaten + t_versatz))
+                {
+                    return false;
+                }
+            }
+            return true;
+        }
+        if (e->art == SYN_VARIANTE_EINTRAG_FELDER && e->felder_schablone != NULL)
+        {
+            return comptime_schablone_lesen(l, e->felder_schablone, nutzdaten);
+        }
+        return true;
+    }
+    return false;
+}
+
+static w32
+comptime_wert_lesen(SPF_comptime_leser_t* l, SEM_datentyp_t* dt, g64 versatz)
+{
+    if (dt == NULL)
+    {
+        return false;
+    }
+    if (dt->art == SPF_DATENTYP_ART_SCHABLONE)
+    {
+        return comptime_schablone_lesen(l, dt, versatz);
+    }
+    if (dt->art == SPF_DATENTYP_ART_FELD)
+    {
+        SEM_datentyp_t* basis = dt->feld.basis;
+        if (basis == NULL || dt->feld.anzahl < 0)
+        {
+            return false;
+        }
+        // Schrittweite wie beim Indexzugriff im Senker
+        g64 schritt = basis->größe > 0 ? basis->größe : spf_ir_typ_byte_größe(spf_ir_typ_von_datentyp(basis));
+        for (g64 i = 0; i < dt->feld.anzahl; ++i)
+        {
+            if (!comptime_wert_lesen(l, basis, versatz + i * schritt))
+            {
+                return false;
+            }
+        }
+        return true;
+    }
+    if (dt->art == SPF_DATENTYP_ART_VARIANTE && dt->variante.hat_payload)
+    {
+        return comptime_variante_lesen(l, dt, versatz);
+    }
+    return comptime_skalar_lesen(l, spf_ir_typ_von_datentyp(dt), versatz);
+}
+
 w32
 spf_comptime_ausführen(
     BIS_speicher_t* speicher,
@@ -257,7 +436,7 @@ spf_comptime_ausführen(
         {
             continue;
         }
-        if (k->wert != NULL)
+        if (k->wert != NULL || k->ist_konstante_bekannt)
         {
             continue; // Bereits gefaltet
         }
@@ -288,6 +467,9 @@ spf_comptime_ausführen(
             continue;
         }
 
+        w32 zusammengesetzt = comptime_ist_zusammengesetzt(k->datentyp);
+        vm_opt.ergebnis_bytes = zusammengesetzt && k->datentyp->größe > 0 ? (n64)k->datentyp->größe : 0;
+
         SPF_backend_ergebnis_t erg = vm.Ausführen(speicher, artefakt, r_name, vm_opt);
         if (!erg.erfolgreich)
         {
@@ -299,6 +481,31 @@ spf_comptime_ausführen(
             SPF_fehler_t* f = spf_fehler(speicher, bis_text(m_kopie), SPF_FEHLER_KENNUNG_AUSDRUCK_NICHT_AUFGELÖST);
             spf_diagnostik_melden_fehler(speicher, diag, k->spanne, f);
             alles_ok = false;
+            continue;
+        }
+
+        if (zusammengesetzt)
+        {
+            SPF_comptime_leser_t leser = { .speicher = speicher, .erg = &erg, .größe = vm_opt.ergebnis_bytes };
+            bis_sf_init(&leser.konstanten);
+            if (vm_opt.ergebnis_bytes > 0 && !comptime_wert_lesen(&leser, k->datentyp, 0))
+            {
+                SPF_fehler_t* f = spf_fehler(speicher,
+                    bis_text("Erstellungszeit-Ausführung (#!): Ergebnis kann nicht übernommen werden."),
+                    SPF_FEHLER_KENNUNG_AUSDRUCK_NICHT_AUFGELÖST);
+                spf_diagnostik_melden_fehler(speicher, diag, k->spanne, f);
+                alles_ok = false;
+                continue;
+            }
+            g32 k_anz = (g32)bis_sf_anzahl(&leser.konstanten);
+            k->konstanten = (SYN_konstante_t*)speicher->Anfordern(
+                speicher, (g64)(k_anz + 1) * (g64)sizeof(SYN_konstante_t));
+            for (g32 j = 0; j < k_anz; ++j)
+            {
+                k->konstanten[j] = bis_sf_wert(&leser.konstanten, j);
+            }
+            k->konstanten_anzahl = k_anz;
+            k->ist_konstante_bekannt = true;
             continue;
         }
 

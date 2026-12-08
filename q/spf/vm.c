@@ -1512,6 +1512,24 @@ vm_routine_ausführen_intern(
                     {
                         erg.rückgabe_text = bis_sf_wert(&prog->texte, (n64)ret_wert.g);
                     }
+                    if (opt->ergebnis_bytes > 0 && start_routine_id != prog->init_routine_id)
+                    {
+                        if (ret_wert.n == 0 || opt->ergebnis_bytes > mem_größe || ret_wert.n > mem_größe - opt->ergebnis_bytes)
+                        {
+                            erg.erfolgreich = false;
+                            erg.fehler_text = bis_text("VM: Ergebnis liegt außerhalb des Speichers");
+                            return erg;
+                        }
+                        erg.ergebnis_speicher = (n8*)speicher->Anfordern(speicher, (g64)opt->ergebnis_bytes);
+                        memcpy(erg.ergebnis_speicher, mem + ret_wert.n, (size_t)opt->ergebnis_bytes);
+                        erg.text_anzahl = bis_sf_anzahl(&prog->texte);
+                        erg.texte = (BIS_text_t*)speicher->Anfordern(
+                            speicher, (g64)(erg.text_anzahl + 1) * (g64)sizeof(BIS_text_t));
+                        for (n64 t = 0; t < erg.text_anzahl; ++t)
+                        {
+                            erg.texte[t] = bis_sf_wert(&prog->texte, t);
+                        }
+                    }
                     return erg;
                 }
 

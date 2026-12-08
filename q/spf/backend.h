@@ -22,6 +22,8 @@ struct SPF_backend_optionen_t
     n64 speicher_größe;
     FILE* ausgabe;
     SPF_ausgabe_puffer_t* ausgabe_puffer;
+    // > 0: Die Startroutine liefert eine Adresse; so viele Bytes dort ins Ergebnis kopieren (nur VM)
+    n64 ergebnis_bytes;
 };
 
 struct SPF_backend_ergebnis_t
@@ -34,6 +36,9 @@ struct SPF_backend_ergebnis_t
     BIS_text_t rückgabe_text;
     n64 schritte_ausgeführt;
     BIS_text_t fehler_text;
+    n8* ergebnis_speicher; // Kopie von `ergebnis_bytes` Bytes
+    BIS_text_t* texte;     // Textwerte im Ergebnisspeicher sind Indizes in diese Liste
+    n64 text_anzahl;
 };
 
 struct SPF_backend_t

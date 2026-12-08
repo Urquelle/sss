@@ -3709,6 +3709,72 @@ sem_ausdruck_analysieren_kern(
 static void
 sem_einbettung_anpassen(BIS_speicher_t* speicher, SEM_t* semantik, SYN_knoten_t* knoten, SEM_datentyp_t* erwartet);
 
+// Grund, warum ein Typ nicht aus '#!' ins Programm übernommen werden kann; NULL, wenn er keine Adresse enthält
+static const char*
+sem_comptime_adresse_suchen(SEM_datentyp_t* dt)
+{
+    const char* zeiger = "'#!' kann keine Adresse in das Programm übernehmen: Der Ergebnistyp enthält einen Zeiger, eine Sicht oder einen '*dyn'-Wert.";
+    if (dt == NULL)
+    {
+        return NULL;
+    }
+    switch (dt->art)
+    {
+        case SPF_DATENTYP_ART_ROUTINE:
+            return "'#!' kann keinen Routinenwert in das Programm übernehmen.";
+        case SPF_DATENTYP_ART_ZEIGER:
+        case SPF_DATENTYP_ART_DYN:
+        case SPF_DATENTYP_ART_VERTRAG:
+            return zeiger;
+        case SPF_DATENTYP_ART_FELD:
+            return dt->feld.anzahl < 0 ? zeiger : sem_comptime_adresse_suchen(dt->feld.basis);
+        case SPF_DATENTYP_ART_SCHABLONE:
+        {
+            if (dt->ist_undurchsichtig)
+            {
+                return zeiger;
+            }
+            g32 anzahl = bis_feld_anzahl(dt->schablone.eigenschaften);
+            for (g32 i = 0; i < anzahl; ++i)
+            {
+                SEM_datentyp_schablone_eigenschaft_t* e =
+                    bis_feld_zgr_element(dt->schablone.eigenschaften, i);
+                const char* grund = e != NULL ? sem_comptime_adresse_suchen(e->datentyp) : NULL;
+                if (grund != NULL)
+                {
+                    return grund;
+                }
+            }
+            return NULL;
+        }
+        case SPF_DATENTYP_ART_VARIANTE:
+        {
+            g32 anzahl = bis_feld_anzahl(dt->variante.einträge);
+            for (g32 i = 0; i < anzahl; ++i)
+            {
+                SEM_datentyp_variante_eintrag_t* e = bis_feld_zgr_element(dt->variante.einträge, i);
+                const char* grund = sem_comptime_adresse_suchen(e->einzel_typ);
+                g32 t_anz = e->art == SYN_VARIANTE_EINTRAG_TUPEL ? bis_feld_anzahl(e->tupel_typen) : 0;
+                for (g32 k = 0; k < t_anz && grund == NULL; ++k)
+                {
+                    grund = sem_comptime_adresse_suchen(*(SEM_datentyp_t**)bis_feld_zgr_element(e->tupel_typen, k));
+                }
+                if (grund == NULL)
+                {
+                    grund = sem_comptime_adresse_suchen(e->felder_schablone);
+                }
+                if (grund != NULL)
+                {
+                    return grund;
+                }
+            }
+            return NULL;
+        }
+        default:
+            return NULL;
+    }
+}
+
 // Ein Routinenname, der nicht direkt aufgerufen wird, ist ein Wert. Er erhält einen Routinentyp ohne
 // Deklaration, damit über den Wert weder Standardwerte noch benamte Argumente gelten.
 static void
@@ -5685,11 +5751,13 @@ sem_ausdruck_analysieren_kern(
             {
                 knoten->datentyp = ausdruck->ausführen.ausdruck->datentyp;
             }
-            // Ein Routinenwert der VM ist im nativen Programm keine Adresse
-            if (Datentyp_Gültig(knoten->datentyp) && knoten->datentyp->art == SPF_DATENTYP_ART_ROUTINE)
+            // Adressen der VM sind im erstellten Programm ungültig
+            const char* grund = Datentyp_Gültig(knoten->datentyp)
+                ? sem_comptime_adresse_suchen(knoten->datentyp) : NULL;
+            if (grund != NULL)
             {
-                spf_diagnostik_melden_fehler_routinenwert(speicher, semantik->diagnostik, knoten->spanne,
-                    bis_text("'#!' kann keinen Routinenwert in das Programm übernehmen."));
+                spf_diagnostik_melden_fehler_comptime_ergebnis(
+                    speicher, semantik->diagnostik, knoten->spanne, bis_text((char*)grund));
                 knoten->datentyp = semantik->typen.ungültig;
             }
         } break;

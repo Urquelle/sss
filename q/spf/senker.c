@@ -801,6 +801,54 @@ senker_ausdruck_mit_zieltyp_senken(SPF_senker_t* s, SYN_knoten_t* expr, SEM_date
 static void
 senker_wert_in_slot_schreiben(SPF_senker_t* s, g32 slot, g32 wert, SEM_datentyp_t* dt);
 
+// Zusammengesetztes #!-Ergebnis: Platz anlegen und jeden skalaren Teil als Konstante hineinschreiben
+static g32
+senker_konstanten_aufbauen(SPF_senker_t* s, SYN_knoten_t* knoten)
+{
+    g32 ziel = senker_emit_alloka(s, senker_datentyp_größe(knoten->datentyp));
+    for (g32 i = 0; i < knoten->konstanten_anzahl; ++i)
+    {
+        const SYN_konstante_t* k = &knoten->konstanten[i];
+        SPF_ir_typ_e typ = (SPF_ir_typ_e)k->ir_typ;
+        g32 wert;
+        if (typ == SPF_IR_TYP_TEXT)
+        {
+            wert = senker_konst_text(s, k->text);
+        }
+        else if (typ == SPF_IR_TYP_BOOL)
+        {
+            wert = senker_konst_bool(s, k->ganz != 0);
+        }
+        else if (spf_ir_typ_ist_dezimal(typ))
+        {
+            wert = senker_konst_dezimal(s, typ, k->dezimal);
+        }
+        else if (spf_ir_typ_ist_128(typ))
+        {
+            wert = senker_konst_128(s, typ, k->ganz, k->hoch);
+        }
+        else
+        {
+            wert = senker_konst_ganz(s, typ, k->ganz);
+        }
+
+        g32 adr = ziel;
+        if (k->versatz != 0)
+        {
+            SPF_ir_anweisung_t off = {
+                .op = SPF_IR_OP_ADRESSE_VERSATZ,
+                .typ = SPF_IR_TYP_ZEIGER,
+                .op1 = ziel,
+                .op2 = SPF_IR_WERT_UNGÜLTIG,
+                .ganz_wert = k->versatz,
+            };
+            adr = senker_emit(s, off, true);
+        }
+        senker_emit_speichern(s, adr, wert, typ);
+    }
+    return ziel;
+}
+
 // Variadische Argumente: Elemente in ein Feld im Rahmen des Aufrufers legen und als `[]T` übergeben
 static g32
 senker_variadisch_senken(SPF_senker_t* s, SYN_knoten_t* knoten)
@@ -2705,6 +2753,10 @@ senker_ausdruck_senken(SPF_senker_t* s, SYN_knoten_t* knoten)
 
         case AST_KNOTEN_AUSDRUCK_AUSFÜHREN:
         {
+            if (knoten->ist_konstante_bekannt)
+            {
+                return senker_konstanten_aufbauen(s, knoten);
+            }
             // Falls Comptime (#!) den Ausdruck bereits zu einer Konstante gefaltet hat:
             if (knoten->wert != NULL)
             {

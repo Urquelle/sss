@@ -818,6 +818,17 @@ struct SYN_anweisung_t
     };
 };
 
+// Ein skalarer Teil eines zur Erstellungszeit berechneten Wertes
+typedef struct SYN_konstante_t
+{
+    g64 versatz;
+    g32 ir_typ; // SPF_ir_typ_e
+    g64 ganz;
+    g64 hoch;   // obere 64 Bit bei G128/N128
+    d64 dezimal;
+    BIS_text_t text;
+} SYN_konstante_t;
+
 struct SYN_knoten_t
 {
     g64 id;
@@ -828,6 +839,10 @@ struct SYN_knoten_t
 
     // @INFO: semantik
     w32 ist_aufruf_ziel; // steht direkt als Aufgerufenes da (sonst wäre ein Routinenname ein Wert)
+    // Zusammengesetztes #!-Ergebnis: Wert aus Konstanten an festen Versätzen
+    w32 ist_konstante_bekannt;
+    g32 konstanten_anzahl;
+    struct SYN_konstante_t* konstanten;
     SEM_symbol_t* symbol;
     struct SEM_datentyp_t* datentyp;
     BIS_wert_t* wert;

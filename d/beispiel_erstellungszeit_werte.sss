@@ -1,0 +1,69 @@
+## Beispielprogramm: zusammengesetzte Werte aus der Erstellungszeit-Ausführung (#!)
+## Aufruf: e/sss d/beispiel_erstellungszeit_werte.sss
+## Nativ:  e/sss --backend x64 -o e/erstellungszeit_werte.exe d/beispiel_erstellungszeit_werte.sss
+
+#lade "std/speicher.sss"
+
+Einstellung || schablone
+{
+    name   | Text.
+    stufe  | G32.
+    faktor | D64.
+}
+
+Form || variante
+{
+    Leer.
+    Kreis | G32.
+    Punkt2D | (G32; G32).
+    Rechteck | { breite | G32. höhe | G32. }.
+}
+
+Quadrattafel || () -> [8]G32
+{
+    t | [8]G32.
+    für i | 0..7 { t[i] = i * i. }
+    ergo t.
+}
+
+Standard || () -> Einstellung
+{
+    ergo { /name = »Standard«; /stufe = 3; /faktor = 1,5 }.
+}
+
+Fenster || () -> Form
+{
+    ergo /Rechteck { /breite = 4; /höhe = 6 }.
+}
+
+Erster || (grenze | G32) -> Option[G32]
+{
+    für i | 1..100
+    {
+        wenn i * i > grenze { ergo /Etwas(i). }
+    }
+    ergo /Nichts.
+}
+
+## Auch globale Variablen erhalten den fertigen Wert
+tafel | [8]G32 = #! Quadrattafel().
+
+Ausführen || () -> G32
+{
+    e | Einstellung = #! Standard().
+    f | Form = #! Fenster().
+    o | Option[G32] = #! Erster(200).
+
+    annahme(tafel[7] == 49).
+    annahme(e/stufe == 3 ∧ e/faktor == 1,5).
+    annahme(weiche f { /Rechteck { /breite = b; /höhe = h } => b * h. sonst => 0. } == 24).
+    weiche o
+    {
+        /Etwas(i) => { annahme(i == 15). }
+        /Nichts => { unerreichbar. }
+    }
+
+    #ausgabe e/name
+    #ausgabe tafel[7]
+    ergo 0.
+}
