@@ -187,13 +187,14 @@ feld_prüfer_g32_am_anfang_block_überlauf_prüfen(BIS_speicher_t *speicher, Fel
     (void)prüfer;
     BIS_Feld(g32) feld = bis_feld_g32(speicher);
 
-    for (g32 i = 0; i < BIS_FELD_BLOCK_MAX_ANZAHL; i++)
+    // erster Block voll
+    for (g32 i = 0; i < BIS_FELD_BLOCK_START_ANZAHL; i++)
     {
         g32 wert = i + 1;
         bis_feld_zgr_hinzufügen(speicher, &feld, &wert);
     }
 
-    TEST_ANNAHME_GL_G32(BIS_FELD_BLOCK_MAX_ANZAHL, feld.anzahl, "Falsche Anzahl vor am_anfang");
+    TEST_ANNAHME_GL_G32(BIS_FELD_BLOCK_START_ANZAHL, feld.anzahl, "Falsche Anzahl vor am_anfang");
     TEST_ANNAHME_GL_G32(1, feld.anzahl_blöcke, "Falsche Anzahl Blöcke vor am_anfang");
 
     g32 neues_element = 999;
@@ -203,8 +204,8 @@ feld_prüfer_g32_am_anfang_block_überlauf_prüfen(BIS_speicher_t *speicher, Fel
     TEST_ANNAHME_GL_G32(999, e0, "Falscher Wert am Anfang nach Blocküberlauf");
     g32 e1 = bis_feld_g32_element(feld, 1);
     TEST_ANNAHME_GL_G32(1, e1, "Falscher Wert an Position 1 nach Blocküberlauf");
-    g32 elast = bis_feld_g32_element(feld, BIS_FELD_BLOCK_MAX_ANZAHL);
-    TEST_ANNAHME_GL_G32(BIS_FELD_BLOCK_MAX_ANZAHL, elast, "Falscher Wert am Ende nach Blocküberlauf");
+    g32 elast = bis_feld_g32_element(feld, BIS_FELD_BLOCK_START_ANZAHL);
+    TEST_ANNAHME_GL_G32(BIS_FELD_BLOCK_START_ANZAHL, elast, "Falscher Wert am Ende nach Blocküberlauf");
 
     return prüfung_ergebnis_erfolg();
 }
@@ -222,7 +223,8 @@ feld_prüfer_mehrblock_zugriff_prüfen(BIS_speicher_t *speicher, Feld_Prüfer *p
     }
 
     TEST_ANNAHME_GL_G32(anzahl, feld.anzahl, "Falsche Elementanzahl über mehrere Blöcke");
-    TEST_ANNAHME_GL_G32(3, feld.anzahl_blöcke, "Falsche Blockanzahl");
+    // 8, 16, 32, 64, 128, 256 und dann Blöcke zu 512
+    TEST_ANNAHME_GL_G32(8, feld.anzahl_blöcke, "Falsche Blockanzahl");
 
     for (g32 i = 0; i < anzahl; ++i)
     {

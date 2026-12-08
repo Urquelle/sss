@@ -3,8 +3,8 @@
 
 #include <string.h>
 
-BIS_feld_block_t*
-bis_feld_block(BIS_speicher_t* speicher, g32 element_größe)
+static BIS_feld_block_t*
+bis_feld_block_mit_anzahl(BIS_speicher_t* speicher, g32 element_größe, g32 max_anzahl)
 {
     if (speicher == NULL || element_größe <= 0)
     {
@@ -19,12 +19,28 @@ bis_feld_block(BIS_speicher_t* speicher, g32 element_größe)
 
     erg->element_größe = element_größe;
     erg->anzahl = 0;
-    erg->max_anzahl = BIS_FELD_BLOCK_MAX_ANZAHL;
+    erg->max_anzahl = max_anzahl;
     erg->daten = speicher->Anfordern(speicher, (g64)erg->element_größe * (g64)erg->max_anzahl);
     erg->vorgänger = NULL;
     erg->nachfolger = NULL;
 
     return erg;
+}
+
+BIS_feld_block_t*
+bis_feld_block(BIS_speicher_t* speicher, g32 element_größe)
+{
+    return bis_feld_block_mit_anzahl(speicher, element_größe, BIS_FELD_BLOCK_START_ANZAHL);
+}
+
+// Nachbar eines vollen Blocks
+static BIS_feld_block_t*
+bis_feld_block_folge(BIS_speicher_t* speicher, const BIS_feld_block_t* voll)
+{
+    g32 anzahl = voll->max_anzahl < BIS_FELD_BLOCK_MAX_ANZAHL / 2
+        ? voll->max_anzahl * 2
+        : BIS_FELD_BLOCK_MAX_ANZAHL;
+    return bis_feld_block_mit_anzahl(speicher, voll->element_größe, anzahl);
 }
 
 void*
@@ -94,7 +110,7 @@ bis_feld_zgr_am_anfang_hinzufügen(BIS_speicher_t* speicher, BIS_feld_t* feld, v
     BIS_feld_block_t* block = feld->anfang;
     if (block->anzahl >= block->max_anzahl)
     {
-        block = bis_feld_block(speicher, block->element_größe);
+        block = bis_feld_block_folge(speicher, block);
         if (block == NULL)
         {
             return NULL;
@@ -177,7 +193,7 @@ bis_feld_anpassen_falls_nötig(BIS_speicher_t* speicher, BIS_feld_t* feld)
         }
         else
         {
-            block = bis_feld_block(speicher, block->element_größe);
+            block = bis_feld_block_folge(speicher, block);
             if (block == NULL)
             {
                 return NULL;

@@ -70,7 +70,7 @@ bash s/c.sh fuzz       # LibFuzzer-Harness bauen & 10s-Smoke-Test auf t/fuzz/cor
 bash s/c.sh ohne-tests # Nur kompilieren
 ```
 
-Linux lässt sich auch von Windows aus prüfen: `docker build -f Dockerfile.linux -t sss-linux .` und `docker run --rm sss-linux`. Mit 2 GB Arbeitsspeicher läuft die vollständige Suite dort derzeit nicht durch: das System beendet sie wegen ihres Speicherverbrauchs (`sss-0ky`).
+Linux lässt sich auch von Windows aus prüfen: `docker build -f Dockerfile.linux -t sss-linux .` und `docker run --rm sss-linux`.
 
 ---
 
