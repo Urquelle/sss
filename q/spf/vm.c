@@ -7,6 +7,7 @@
 #define SPF_VM_STANDARD_MAX_SCHRITTE   10000000ULL
 #define SPF_VM_STANDARD_SPEICHER_GRÖSSE (1024ULL * 1024ULL)
 #define SPF_VM_MAX_AUFRUF_TIEFE        1024
+#define SPF_VM_ROUTINENWERT            (1ULL << 62)
 #define SPF_VM_REGISTER_STAPEL_GRÖSSE  65536
 
 typedef union SPF_vm_wert_t SPF_vm_wert_t;
@@ -1206,6 +1207,11 @@ vm_routine_ausführen_intern(
                 regs[bef->ziel].n = bis_sf_wert(&prog->global_versätze, (n64)bef->imm_ganz);
             } break;
 
+            case SPF_IR_OP_ROUTINE_ADRESSE:
+                // Das Kennzeichen unterscheidet Routine 0 von einem genullten Wert
+                regs[bef->ziel].n = (n64)bef->imm_ganz | SPF_VM_ROUTINENWERT;
+                break;
+
             case SPF_IR_OP_VTABLE_ADRESSE:
             {
                 if (bef->imm_ganz < 0 || (n64)bef->imm_ganz >= bis_sf_anzahl(&prog->vtable_versätze))
@@ -1360,8 +1366,17 @@ vm_routine_ausführen_intern(
             case SPF_IR_OP_AUFRUF:
             case SPF_IR_OP_AUFRUF_INDIREKT:
             {
+                // imm 1: Aufruf über einen Routinenwert; sonst VTable-Eintrag (reine Routine-ID)
+                if (bef->op == SPF_IR_OP_AUFRUF_INDIREKT && bef->imm_ganz == 1 &&
+                    (regs[bef->a].n & SPF_VM_ROUTINENWERT) == 0)
+                {
+                    erg.erfolgreich = false;
+                    erg.schritte_ausgeführt = *schritte_zgr;
+                    erg.fehler_text = bis_text("VM: Aufruf eines leeren Routinenwerts");
+                    return erg;
+                }
                 g32 ziel_id = (bef->op == SPF_IR_OP_AUFRUF_INDIREKT)
-                    ? (g32)regs[bef->a].g
+                    ? (g32)(regs[bef->a].n & ~SPF_VM_ROUTINENWERT)
                     : (g32)bef->imm_ganz;
                 if (ziel_id < 0 || (n64)ziel_id >= bis_sf_anzahl(&prog->routinen))
                 {

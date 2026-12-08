@@ -1376,7 +1376,7 @@ sem_konstante_ganzzahl_auswerten(SYN_knoten_t* knoten, g64* erg)
     }
 }
 
-// Zwei Einträge ohne festen Tag-Typ, einer leer, einer mit genau einem Zeiger (nicht '*dyn')
+// Zwei Einträge ohne festen Tag-Typ, einer leer, einer mit einem Zeiger (nicht '*dyn') oder Routinenwert
 static w32
 sem_variante_nische_anwenden(SEM_datentyp_t* datentyp, SYN_knoten_t* var_ausdruck)
 {
@@ -1396,7 +1396,8 @@ sem_variante_nische_anwenden(SEM_datentyp_t* datentyp, SYN_knoten_t* var_ausdruc
             leer = e;
         }
         else if (e->art == SYN_VARIANTE_EINTRAG_EINZEL && e->einzel_typ != NULL &&
-                 e->einzel_typ->art == SPF_DATENTYP_ART_ZEIGER && !sem_datentyp_ist_dyn_zeiger(e->einzel_typ))
+                 (e->einzel_typ->art == SPF_DATENTYP_ART_ROUTINE ||
+                  (e->einzel_typ->art == SPF_DATENTYP_ART_ZEIGER && !sem_datentyp_ist_dyn_zeiger(e->einzel_typ))))
         {
             voll = e;
         }
@@ -3708,6 +3709,67 @@ sem_ausdruck_analysieren_kern(
 static void
 sem_einbettung_anpassen(BIS_speicher_t* speicher, SEM_t* semantik, SYN_knoten_t* knoten, SEM_datentyp_t* erwartet);
 
+// Ein Routinenname, der nicht direkt aufgerufen wird, ist ein Wert. Er erhält einen Routinentyp ohne
+// Deklaration, damit über den Wert weder Standardwerte noch benamte Argumente gelten.
+static void
+sem_routine_wert_prüfen(BIS_speicher_t* speicher, SEM_t* semantik, SYN_knoten_t* knoten)
+{
+    SEM_symbol_t* symbol = knoten->symbol;
+    if (knoten->ist_aufruf_ziel || symbol == NULL || symbol->art != SYM_ROUTINE ||
+        !Datentyp_Gültig(knoten->datentyp) || knoten->datentyp->art != SPF_DATENTYP_ART_ROUTINE)
+    {
+        return;
+    }
+
+    SEM_datentyp_t* dt = knoten->datentyp;
+    SYN_knoten_t* dekl = dt->deklaration;
+    // Bei Vorwärtsbezügen fehlt die Signatur noch
+    if (!dt->ist_generisch_vorlage && symbol->knoten != NULL &&
+        symbol->knoten->art == AST_KNOTEN_DEKLARATION_ROUTINE &&
+        bis_feld_anzahl(symbol->knoten->deklaration->generik_parameter) == 0)
+    {
+        sem_routine_signatur_vorbereiten(speicher, semantik, symbol, symbol->knoten);
+    }
+    SYN_knoten_t* routine = dekl != NULL && dekl->art == AST_KNOTEN_DEKLARATION_ROUTINE
+        ? dekl->deklaration->routine.ausdruck
+        : NULL;
+    const char* grund = NULL;
+    if (dt->ist_generisch_vorlage || (dekl != NULL && bis_feld_anzahl(dekl->deklaration->generik_parameter) > 0))
+    {
+        grund = "Eine generische Routine kann noch nicht als Wert verwendet werden.";
+    }
+    else if (routine != NULL && routine->ausdruck != NULL)
+    {
+        if (routine->ausdruck->routine.ist_methode)
+        {
+            grund = "Eine Methode kann noch nicht als Wert verwendet werden.";
+        }
+        BIS_feld_t parameter = routine->ausdruck->routine.parameter;
+        for (g32 i = 0; i < bis_feld_anzahl(parameter); ++i)
+        {
+            if (syn_parameter_ist_variadisch(bis_feld_zgr_element(parameter, i)))
+            {
+                grund = "Eine variadische Routine kann noch nicht als Wert verwendet werden.";
+            }
+        }
+        if (bis_feld_anzahl(routine->ausdruck->routine.rückgaben) > 1)
+        {
+            grund = "Eine Routine mit mehreren Rückgabewerten kann noch nicht als Wert verwendet werden.";
+        }
+    }
+    if (grund != NULL)
+    {
+        spf_diagnostik_melden_fehler_routinenwert(speicher, semantik->diagnostik, knoten->spanne, bis_text((char*)grund));
+        knoten->datentyp = semantik->typen.ungültig;
+        return;
+    }
+
+    SEM_datentyp_t* wert = sem_datentyp_routine(speicher, dt->routine.parameter, dt->routine.rückgabe, NULL);
+    wert->routine.rückgaben = dt->routine.rückgaben;
+    wert->routine.rückgabe_namen = dt->routine.rückgabe_namen;
+    knoten->datentyp = wert;
+}
+
 void
 sem_ausdruck_analysieren(
     BIS_speicher_t* speicher,
@@ -3882,12 +3944,14 @@ sem_ausdruck_analysieren_kern(
             knoten->merkmale = merkmale;
             knoten->datentyp = symbol->datentyp;
             knoten->symbol   = symbol;
+            sem_routine_wert_prüfen(speicher, semantik, knoten);
         } break;
 
         case AST_KNOTEN_AUSDRUCK_INDEX:
         {
             Syn_Ausdruck* basis = ausdruck->index.basis;
             Syn_Ausdruck* index = ausdruck->index.index;
+            basis->ist_aufruf_ziel = true; // ob die Instanz ein Wert wäre, entscheidet dieser Knoten
             sem_ausdruck_analysieren(speicher, semantik, basis, NULL);
 
             // Pruefen, ob `basis` eine generische Typ- oder Routinen-Vorlage ist: `Option[g32]`, `Tausche[g32]`
@@ -3904,6 +3968,13 @@ sem_ausdruck_analysieren_kern(
                 }
                 else if (basis->symbol->art == SYM_ROUTINE)
                 {
+                    if (!knoten->ist_aufruf_ziel)
+                    {
+                        spf_diagnostik_melden_fehler_routinenwert(speicher, semantik->diagnostik, knoten->spanne,
+                            bis_text("Eine generische Routine kann noch nicht als Wert verwendet werden."));
+                        knoten->datentyp = semantik->typen.ungültig;
+                        return;
+                    }
                     SEM_datentyp_t* t_arg = NULL;
                     g64 k_arg = 0;
                     w32 ist_k = false;
@@ -4377,6 +4448,10 @@ sem_ausdruck_analysieren_kern(
         {
             Syn_Ausdruck* basis = ausdruck->aufruf.basis;
             sem_mit_umschreiben(speicher, semantik, basis); // vor der Methodenerkennung
+            if (basis != NULL)
+            {
+                basis->ist_aufruf_ziel = true;
+            }
 
             // Pruefen, ob es ein Varianten-Konstruktor ist: Form/Kreis(5,0) oder /Kreis(5,0)
             if (basis != NULL &&
@@ -5062,6 +5137,7 @@ sem_ausdruck_analysieren_kern(
                 eigenschaft->datentyp = mod_sym->datentyp;
                 knoten->symbol = mod_sym;
                 knoten->datentyp = mod_sym->datentyp;
+                sem_routine_wert_prüfen(speicher, semantik, knoten);
                 break;
             }
 
@@ -5608,6 +5684,13 @@ sem_ausdruck_analysieren_kern(
             if (ausdruck->ausführen.ausdruck != NULL)
             {
                 knoten->datentyp = ausdruck->ausführen.ausdruck->datentyp;
+            }
+            // Ein Routinenwert der VM ist im nativen Programm keine Adresse
+            if (Datentyp_Gültig(knoten->datentyp) && knoten->datentyp->art == SPF_DATENTYP_ART_ROUTINE)
+            {
+                spf_diagnostik_melden_fehler_routinenwert(speicher, semantik->diagnostik, knoten->spanne,
+                    bis_text("'#!' kann keinen Routinenwert in das Programm übernehmen."));
+                knoten->datentyp = semantik->typen.ungültig;
             }
         } break;
 

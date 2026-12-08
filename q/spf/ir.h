@@ -91,6 +91,7 @@ typedef enum SPF_ir_op_e
     SPF_IR_OP_ALLOKA,
     SPF_IR_OP_GLOBAL_ADRESSE,
     SPF_IR_OP_VTABLE_ADRESSE,
+    SPF_IR_OP_ROUTINE_ADRESSE, // Routinenwert: ganz_wert = Routine-Index
     SPF_IR_OP_ADRESSE_VERSATZ,
     SPF_IR_OP_ADRESSE_INDEX,
     SPF_IR_OP_LADEN,

@@ -827,6 +827,7 @@ struct SYN_knoten_t
     SPF_spanne_t spanne;
 
     // @INFO: semantik
+    w32 ist_aufruf_ziel; // steht direkt als Aufgerufenes da (sonst wäre ein Routinenname ein Wert)
     SEM_symbol_t* symbol;
     struct SEM_datentyp_t* datentyp;
     BIS_wert_t* wert;

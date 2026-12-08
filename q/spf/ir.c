@@ -228,6 +228,7 @@ spf_ir_op_name(SPF_ir_op_e op)
         case SPF_IR_OP_ALLOKA:          return "alloka";
         case SPF_IR_OP_GLOBAL_ADRESSE:  return "global.adr";
         case SPF_IR_OP_VTABLE_ADRESSE:  return "vtable.adr";
+        case SPF_IR_OP_ROUTINE_ADRESSE: return "routine.adr";
         case SPF_IR_OP_ADRESSE_VERSATZ: return "adr.versatz";
         case SPF_IR_OP_ADRESSE_INDEX:   return "adr.index";
         case SPF_IR_OP_LADEN:           return "laden";
@@ -902,6 +903,14 @@ spf_ir_modul_prüfen(
                         ok = false;
                     }
                 }
+                else if (a->op == SPF_IR_OP_ROUTINE_ADRESSE)
+                {
+                    if (a->ganz_wert < 0 || (n64)a->ganz_wert >= routinen_anzahl)
+                    {
+                        spf_ir_prüf_fehler(speicher, diagnostik, "IR-Verifier: Adresse einer ungültigen Routine-ID");
+                        ok = false;
+                    }
+                }
                 else if (a->op == SPF_IR_OP_VTABLE_ADRESSE)
                 {
                     if (a->ganz_wert < 0 || (n64)a->ganz_wert >= bis_sf_anzahl(&modul->vtables))
@@ -979,7 +988,7 @@ spf_ir_fremd_erreichbar(BIS_speicher_t* speicher, SPF_ir_modul_t* modul, g32 sta
             for (n64 ai = 0; ai < a_anz; ++ai)
             {
                 SPF_ir_anweisung_t* a = bis_sf_element(&b->anweisungen, ai);
-                if (a->op == SPF_IR_OP_AUFRUF)
+                if (a->op == SPF_IR_OP_AUFRUF || a->op == SPF_IR_OP_ROUTINE_ADRESSE)
                 {
                     IR_VORMERKEN(a->ganz_wert);
                 }
@@ -1094,6 +1103,12 @@ spf_ir_modul_ausgeben(SPF_ir_modul_t* modul, FILE* ausgabe)
                     case SPF_IR_OP_ERGEBNIS:
                     case SPF_IR_OP_ALLOKA:
                     case SPF_IR_OP_GLOBAL_ADRESSE:
+                    case SPF_IR_OP_ROUTINE_ADRESSE:
+                    {
+                        SPF_ir_routine_t* zr = bis_sf_element(&modul->routinen, (n64)a->ganz_wert);
+                        fprintf(ausgabe, " @%.*s", (int)zr->name.größe, zr->name.daten);
+                    } break;
+
                     case SPF_IR_OP_VTABLE_ADRESSE:
                         fprintf(ausgabe, " %lld", (long long)a->ganz_wert);
                         break;

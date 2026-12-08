@@ -1653,6 +1653,106 @@ senker_kompositum_in_ziel_senken(SPF_senker_t* s, SYN_knoten_t* knoten, g32 ziel
     }
 }
 
+static w32
+senker_ist_aufruf_über_wert(SYN_knoten_t* knoten)
+{
+    SYN_knoten_t* basis = knoten->ausdruck->aufruf.basis;
+    return basis != NULL && basis->datentyp != NULL && basis->datentyp->art == SPF_DATENTYP_ART_ROUTINE &&
+           !knoten->ausdruck->aufruf.ist_methoden_aufruf &&
+           knoten->ausdruck->aufruf.aufgelöste_routine == NULL &&
+           knoten->ausdruck->aufruf.monomorph_name.größe == 0 &&
+           (basis->symbol == NULL || (basis->symbol->art != SYM_ROUTINE && basis->symbol->art != SYM_DATENTYP));
+}
+
+static g32
+senker_wert_aufruf_senken(SPF_senker_t* s, SYN_knoten_t* knoten)
+{
+    SYN_knoten_t* basis = knoten->ausdruck->aufruf.basis;
+    SEM_datentyp_t* r_dt = basis->datentyp;
+    g32 ziel = senker_ausdruck_senken(s, basis);
+
+    BIS_feld_t argumente = knoten->ausdruck->aufruf.argumente;
+    g32 anzahl = bis_feld_anzahl(argumente);
+    g32* werte = s->speicher->Anfordern(s->speicher, (g64)(anzahl > 0 ? anzahl : 1) * (g64)sizeof(g32));
+    for (g32 i = 0; i < anzahl; ++i)
+    {
+        SEM_datentyp_t* pdt = i < bis_feld_anzahl(r_dt->routine.parameter)
+            ? *(SEM_datentyp_t**)bis_feld_zgr_element(r_dt->routine.parameter, i)
+            : NULL;
+        g32 w = senker_ausdruck_mit_zieltyp_senken(s, bis_feld_zgr_element(argumente, i), pdt);
+        SPF_ir_typ_e pt = spf_ir_typ_von_datentyp(pdt);
+        werte[i] = pt == SPF_IR_TYP_EINHEIT ? w : senker_wert_anpassen(s, w, pt);
+    }
+
+    if (senker_sicherheits_prüfungen_aktiv(s))
+    {
+        SPF_ir_anweisung_t cmp = {
+            .op = SPF_IR_OP_GLEICH,
+            .typ = SPF_IR_TYP_BOOL,
+            .op1 = ziel,
+            .op2 = senker_konst_ganz(s, SPF_IR_TYP_ZEIGER, 0),
+        };
+        g32 ist_leer = senker_emit(s, cmp, true);
+        g32 b_panik = spf_ir_block_hinzufügen(s->speicher, s->aktuelle_routine, bis_text("wert_leer"))->id;
+        g32 b_ok = spf_ir_block_hinzufügen(s->speicher, s->aktuelle_routine, bis_text("wert_ok"))->id;
+        senker_emit_verzweigung(s, ist_leer, b_panik, b_ok);
+        s->aktueller_block = b_panik;
+        senker_emit_panik(s, "Aufruf eines leeren Routinenwerts");
+        s->aktueller_block = b_ok;
+    }
+
+    g32 arg_start = (g32)bis_sf_anzahl(&s->aktuelle_routine->aufruf_argumente);
+    for (g32 i = 0; i < anzahl; ++i)
+    {
+        bis_sf_hinzufügen(s->speicher, &s->aktuelle_routine->aufruf_argumente, werte[i]);
+    }
+
+    g32 slot = senker_ist_aggregat(knoten->datentyp)
+        ? senker_emit_alloka(s, senker_datentyp_größe(knoten->datentyp))
+        : SPF_IR_WERT_UNGÜLTIG;
+    SPF_ir_typ_e rt = spf_ir_typ_von_datentyp(knoten->datentyp);
+    SPF_ir_anweisung_t aufruf = {
+        .op = SPF_IR_OP_AUFRUF_INDIREKT,
+        .typ = rt,
+        .op1 = ziel,
+        .op2 = SPF_IR_WERT_UNGÜLTIG,
+        .ganz_wert = 1, // Aufruf über einen Routinenwert
+        .arg_start = arg_start,
+        .arg_anzahl = anzahl,
+    };
+    g32 ergebnis = senker_emit(s, aufruf, rt != SPF_IR_TYP_EINHEIT);
+    if (slot != SPF_IR_WERT_UNGÜLTIG && ergebnis != SPF_IR_WERT_UNGÜLTIG)
+    {
+        senker_emit_kopieren(s, slot, ergebnis, senker_datentyp_größe(knoten->datentyp));
+        return slot;
+    }
+    return ergebnis;
+}
+
+// Routinenname als Wert (auch `Modul/Routine`); SPF_IR_WERT_UNGÜLTIG, wenn der Knoten keiner ist
+static g32
+senker_routine_wert_senken(SPF_senker_t* s, SYN_knoten_t* knoten)
+{
+    if (knoten == NULL || knoten->ist_aufruf_ziel || knoten->symbol == NULL || knoten->symbol->art != SYM_ROUTINE ||
+        (knoten->art != AST_KNOTEN_AUSDRUCK_BEZEICHNER && knoten->art != AST_KNOTEN_AUSDRUCK_EIGENSCHAFT))
+    {
+        return SPF_IR_WERT_UNGÜLTIG;
+    }
+    SPF_senker_symbol_eintrag_t* e = senker_modul_symbol_suchen(s, knoten->symbol, knoten->symbol->name);
+    if (e == NULL || e->routine_id == SPF_IR_ROUTINE_UNGÜLTIG)
+    {
+        return SPF_IR_WERT_UNGÜLTIG;
+    }
+    SPF_ir_anweisung_t a = {
+        .op = SPF_IR_OP_ROUTINE_ADRESSE,
+        .typ = SPF_IR_TYP_ZEIGER,
+        .op1 = SPF_IR_WERT_UNGÜLTIG,
+        .op2 = SPF_IR_WERT_UNGÜLTIG,
+        .ganz_wert = e->routine_id,
+    };
+    return senker_emit(s, a, true);
+}
+
 static g32
 senker_ausdruck_senken(SPF_senker_t* s, SYN_knoten_t* knoten)
 {
@@ -1664,6 +1764,12 @@ senker_ausdruck_senken(SPF_senker_t* s, SYN_knoten_t* knoten)
     if (knoten == NULL || senker_block_abgeschlossen(s))
     {
         return SPF_IR_WERT_UNGÜLTIG;
+    }
+
+    g32 routine_wert = senker_routine_wert_senken(s, knoten);
+    if (routine_wert != SPF_IR_WERT_UNGÜLTIG)
+    {
+        return routine_wert;
     }
 
     switch (knoten->art)
@@ -2444,6 +2550,12 @@ senker_ausdruck_senken(SPF_senker_t* s, SYN_knoten_t* knoten)
                     return dyn_sicher_slot;
                 }
                 return dyn_res;
+            }
+
+            // 1a. Aufruf über einen Routinenwert (Variable, Parameter, Feld, Rückgabe)
+            if (senker_ist_aufruf_über_wert(knoten))
+            {
+                return senker_wert_aufruf_senken(s, knoten);
             }
 
             // 1b. Explizite skalare Typumwandlung: `n8(x)`, `g64(x)`, `n64(x)`, `d64(x)`, `bool(x)`

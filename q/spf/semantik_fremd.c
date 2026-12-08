@@ -32,6 +32,10 @@ sem_fremd_ist_c_variante(SEM_datentyp_t* dt)
 static const char*
 sem_fremd_zeiger_prüfen(SEM_fremd_prüfung_t* p, SEM_datentyp_t* zeiger, w32 schreibbar)
 {
+    if (zeiger->art != SPF_DATENTYP_ART_ZEIGER)
+    {
+        return "Routinen können noch nicht an C übergeben werden (Callbacks).";
+    }
     SEM_datentyp_t* ziel = zeiger->zeiger.basis;
     if (ziel == NULL)
     {

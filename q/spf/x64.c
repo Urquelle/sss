@@ -1489,6 +1489,11 @@ x64_anweisung_ausgeben(SPF_x64_routine_bau_t* rb, const SPF_ir_anweisung_t* ia)
             x64_wert_speichern_gpr(rb, ia->ziel, SPF_X64_RAX);
         } break;
 
+        case SPF_IR_OP_ROUTINE_ADRESSE:
+            spf_x64_lea_rip_relok(kod, SPF_X64_RAX, rb->mb->routine_symbole[(n64)ia->ganz_wert], 0);
+            x64_wert_speichern_gpr(rb, ia->ziel, SPF_X64_RAX);
+            break;
+
         case SPF_IR_OP_VTABLE_ADRESSE:
         {
             n32 off = rb->mb->vtable_versätze[(n64)ia->ganz_wert];

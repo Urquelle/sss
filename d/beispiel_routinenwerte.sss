@@ -1,0 +1,57 @@
+## Beispielprogramm: Routinen als Werte
+## Aufruf: e/sss d/beispiel_routinenwerte.sss
+## Nativ:  e/sss --backend x64 -o e/routinenwerte.exe d/beispiel_routinenwerte.sss
+
+#lade "std/speicher.sss"
+
+Quadrat || (x | G32) -> G32 { ergo x * x. }
+Doppelt || (x | G32) -> G32 { ergo x + x. }
+
+## Routine als Parameter
+Anwenden || (f | (G32) -> G32; x | G32) -> G32
+{
+    ergo f(x).
+}
+
+## Routine als Rückgabewert
+Wähle || (quadrieren | Bool) -> (G32) -> G32
+{
+    wenn quadrieren
+    {
+        ergo Quadrat.
+    }
+    ergo Doppelt.
+}
+
+## Routinen in einer Schablone; 'nachher' ist optional und genau ein Wort groß
+Schritt || schablone
+{
+    rechne  | (G32) -> G32.
+    nachher | Option[(G32) -> G32].
+}
+
+Führe || (s | *konst Schritt; x | G32) -> G32
+{
+    r |= s/rechne(x).
+    weiche s/nachher
+    {
+        /Etwas(f) => { r = f(r). }
+        /Nichts => { }
+    }
+    ergo r.
+}
+
+Ausführen || () -> G32
+{
+    annahme(Anwenden(Quadrat; 3) == 9).
+    annahme(Wähle(unwahr)(21) == 42).
+
+    s | Schritt.
+    s/rechne = Doppelt.
+    annahme(Führe(&s; 5) == 10).
+    s/nachher = /Etwas(Quadrat).
+    annahme(Führe(&s; 5) == 100).
+
+    #ausgabe »Routinen als Werte funktionieren«
+    ergo 0.
+}

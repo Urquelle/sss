@@ -70,6 +70,10 @@ Nominale Schnittstellen (`vertrag` statt `merkmal`) mit Pflicht-/Default-Methode
 **Generics (`[T]`) & Typ-Aliase (`typ`)**:
 Kontextfreie generische Typen (`Option[T]`, `Feld[T; N | N64]`), generische Routinen (`Tausche || [T](...)`) mit Typ-Inferenz, Standard-Typparametern, `wobei`-Schranken, Definition-Site-Prüfung, Monomorphisierung sowie konkrete und generische Typ-Aliase (`Ganz || typ = G32.`).
 
+**Routinenwert**:
+Eine Routine als Wert vom Typ `(G32) -> G32`: Variable, Parameter, Feld oder Rückgabe. Wie `*T` nie leer; optional als `Option[(…) -> …]` (genau ein Wort). Standardwerte von Parametern gelten beim Aufruf über den Wert nicht. Noch keine Werte: generische, variadische, Methoden und Routinen mit mehreren Rückgabewerten.
+_Avoid_: Funktionszeiger, Closure, Lambda
+
 **Kompositum**:
 Anonymes Strukturliteral mit `/` als Feldzugriff, z.B. `{ /x = 30,5; /y = 1,2 }`.
 _Avoid_: Strukturliteral, struct literal, `{ .x = ... }`
