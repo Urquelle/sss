@@ -299,7 +299,7 @@ spf_repl_zeile_ausführen(
     spf_diagnostik_übernehmen(repl->fspeicher, gesamt_diag, &syntax->diagnostik);
 
     SEM_t* sem = NULL;
-    if (!spf_diagnostik_hat_meldungen(*gesamt_diag))
+    if (!spf_diagnostik_hat_abbruchgrund(*gesamt_diag))
     {
         SEM_zone_t* system = spf_sem_zone(repl->fspeicher, bis_text("system"), NULL);
         sem_system_zone_init(repl->fspeicher, system);
@@ -313,7 +313,7 @@ spf_repl_zeile_ausführen(
     SPF_ausgabe_puffer_t lokaler_puffer = {0};
     bis_sf_init(&lokaler_puffer);
 
-    if (!spf_diagnostik_hat_meldungen(*gesamt_diag))
+    if (!spf_diagnostik_hat_abbruchgrund(*gesamt_diag))
     {
         SPF_comptime_optionen_t ct_opt = {
             .max_schritte = SPF_COMPTIME_STANDARD_FUEL,
@@ -321,11 +321,27 @@ spf_repl_zeile_ausführen(
             .ausgabe_puffer = ausgabe_puffer != NULL ? &lokaler_puffer : NULL,
             .fremd = repl->fremd,
         };
+        // Nur die neuen Meldungen übernehmen: die Warnungen der Semantik sind schon da
+        g32 vorher = bis_feld_anzahl(sem->diagnostik->meldungen);
         spf_comptime_ausführen(repl->fspeicher, &schöpfer, asb, sem, ct_opt);
-        spf_diagnostik_übernehmen(repl->fspeicher, gesamt_diag, sem->diagnostik);
+        for (g32 i = vorher; i < bis_feld_anzahl(sem->diagnostik->meldungen); ++i)
+        {
+            SPF_meldung_t* m = bis_feld_zgr_element(sem->diagnostik->meldungen, i);
+            spf_diagnostik_melden(repl->fspeicher, gesamt_diag, m);
+        }
     }
 
-    if (spf_diagnostik_hat_meldungen(*gesamt_diag))
+    // Warnungen allein halten die Eingabe nicht auf
+    if (spf_diagnostik_hat_meldungen(*gesamt_diag) && !spf_diagnostik_hat_abbruchgrund(*gesamt_diag) && ausgabe != NULL)
+    {
+        for (g32 i = 0; i < bis_feld_anzahl(gesamt_diag->meldungen); ++i)
+        {
+            SPF_meldung_t* m = bis_feld_zgr_element(gesamt_diag->meldungen, i);
+            spf_diagnostik_meldung_ausgeben(*m, ausgabe);
+        }
+    }
+
+    if (spf_diagnostik_hat_abbruchgrund(*gesamt_diag))
     {
         g32 anz = bis_feld_anzahl(gesamt_diag->meldungen);
         erg.fehler_anzahl = anz;

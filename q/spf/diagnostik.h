@@ -47,7 +47,8 @@
     X(SPF_FEHLER_KENNUNG_ROUTINENWERT_FEHLER,                    47, "Routinenwert fehlerhaft")        \
     X(SPF_FEHLER_KENNUNG_COMPTIME_ERGEBNIS_FEHLER,               48, "#!-Ergebnis nicht übernehmbar") \
     X(SPF_FEHLER_KENNUNG_RESERVIERTER_NAME,                      49, "Reservierter Name") \
-    X(SPF_FEHLER_KENNUNG_BEDINGT_FEHLER,                         50, "Bedingte Übersetzung fehlerhaft")
+    X(SPF_FEHLER_KENNUNG_BEDINGT_FEHLER,                         50, "Bedingte Übersetzung fehlerhaft") \
+    X(SPF_FEHLER_KENNUNG_ANNAHME_WIRKUNG,                        51, "Aufruf mit Wirkung in annahme")
 enum
 {
 #define X(N, W, ...) N = W,
@@ -77,6 +78,8 @@ struct SPF_diagnostik_t
 SPF_diagnostik_t* spf_diagnostik(BIS_speicher_t* speicher);
 w32 spf_diagnostik_hat_meldungen(SPF_diagnostik_t diagnostik);
 w32 spf_diagnostik_hat_fehler(SPF_diagnostik_t diagnostik);
+// Gibt es mehr als Warnungen (Fehler oder Hinweise), also Meldungen, die den Lauf beenden?
+w32 spf_diagnostik_hat_abbruchgrund(SPF_diagnostik_t diagnostik);
 w32 spf_diagnostik_hat_meldung(SPF_diagnostik_t diagnostik, g32 kennung);
 
 void spf_diagnostik_melden(BIS_speicher_t* speicher, SPF_diagnostik_t* diagnostik, SPF_meldung_t* meldung);

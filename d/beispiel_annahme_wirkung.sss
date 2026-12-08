@@ -1,0 +1,42 @@
+## Beispielprogramm: Aufrufe mit Wirkung und `annahme` (Warnung E0051)
+## Ausführen: e/sss d/beispiel_annahme_wirkung.sss
+##            e/sss --modus schnell d/beispiel_annahme_wirkung.sss
+##
+## In »schnell« und »klein« entfällt `annahme(…)` samt Ausdruck. Deshalb warnt der Ersteller bei
+## Aufrufen darin, die laut Signatur schreiben können (Zeiger oder Sicht ohne `konst`):
+##
+##     annahme(zähler/Erhöhe() == 1).   ## Warnung: in »schnell« würde nie erhöht
+
+Zähler || schablone
+{
+    stand | G32.
+}
+
+impl Zähler
+{
+    ## schreibt: Ergebnis binden, dann prüfen
+    Erhöhe || (*ego) -> G32
+    {
+        ego/stand += 1.
+        ergo ego/stand.
+    }
+
+    ## liest nur (*konst ego): darf direkt in annahme stehen
+    Stand || (*konst ego) -> G32
+    {
+        ergo ego/stand.
+    }
+}
+
+Ausführen || () -> G32
+{
+    zähler | Zähler.
+
+    erster |= zähler/Erhöhe().
+    annahme(erster == 1).
+    annahme(zähler/Stand() == 1).
+
+    ## wirkt in jedem Modus gleich
+    #ausgabe zähler/Stand()
+    ergo 0.
+}

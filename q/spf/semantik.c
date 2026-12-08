@@ -25,8 +25,10 @@ static void sem_routine_signatur_vorbereiten(BIS_speicher_t* speicher, SEM_t* se
 static w32 sem_ist_format_signatur(BIS_feld_t parameter);
 static void sem_breites_literal_anpassen(BIS_speicher_t* speicher, SEM_t* semantik, SYN_knoten_t* knoten, SEM_datentyp_t* anderer);
 static void sem_format_prüfen(BIS_speicher_t* speicher, SEM_t* semantik, SYN_knoten_t* bündel);
+static void sem_annahme_wirkung_prüfen(BIS_speicher_t* speicher, SEM_t* semantik, SYN_knoten_t* knoten);
 
 #include "spf/semantik_generik.c"
+#include "spf/semantik_annahme.c"
 
 static SEM_datentyp_t*
 sem_system_typ_suchen(SEM_zone_t* system, char* name)
@@ -6529,6 +6531,7 @@ sem_anweisung_analysieren_kern(
                 spf_diagnostik_melden_fehler_datentypen_inkompatibel(
                     speicher, semantik->diagnostik, bed->spanne, semantik->typen.bool_typ, bed->datentyp);
             }
+            sem_annahme_wirkung_prüfen(speicher, semantik, bed);
         } break;
 
         case AST_KNOTEN_ANWEISUNG_UNERREICHBAR:

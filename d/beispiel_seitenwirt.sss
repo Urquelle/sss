@@ -17,8 +17,9 @@ Ausführen || () -> G32
     block[9999] = 42.
 
     ## 10000 und 12000 Bytes brauchen beide 3 Seiten, 20000 nicht
-    annahme(seiten/Anpassen(block; 8; 12000)).
-    annahme(¬seiten/Anpassen(block; 8; 20000)).
+    passt |= seiten/Anpassen(block; 8; 12000).
+    passt_nicht |= ¬seiten/Anpassen(block; 8; 20000).
+    annahme(passt ∧ passt_nicht).
 
     weiche seiten/Umziehen(block; 8; 20000)
     {

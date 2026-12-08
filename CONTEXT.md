@@ -138,7 +138,7 @@ Fremdschnittstelle zur C-ABI der Plattform (`k/ffi.md`): `C || #bibliothek »c«
 _Avoid_: extern, FFI-Block, foreign
 
 **annahme** / **unerreichbar**:
-Laufzeit-Zusicherungen (`annahme(bed).`) und Markierung unerreichbarer Pfade (`unerreichbar.`), aktiv in `Debug`/`ReleaseSicher` und weggelassen in `ReleaseSchnell`/`ReleaseKlein`.
+Laufzeit-Zusicherungen (`annahme(bed).`) und Markierung unerreichbarer Pfade (`unerreichbar.`), aktiv in `Debug`/`ReleaseSicher` und weggelassen in `ReleaseSchnell`/`ReleaseKlein`, samt dem Ausdruck. Ruft er etwas auf, das laut Signatur schreiben kann (Zeiger oder Sicht ohne `konst`), warnt der Ersteller.
 
 **umgebung** / **schiebe_umgebung**:
 Impliziter Thread-/Aufruf-Kontext (analog zu Jais `context`), der per Stack-Rahmen propagiert wird (`thread_index`, `speicherwirt`, `temp_speicherwirt` sowie `#umgebung`-Erweiterungen). Nur lesbar, änderbar ausschließlich lexikalisch per `schiebe_umgebung neue { ... }` oder `schiebe_umgebung/feld = wert { ... }` mit LIFO-Wiederherstellung bei allen Ausstiegen.

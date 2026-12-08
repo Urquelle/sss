@@ -65,7 +65,7 @@ qs_bedingt_meldet(BIS_betriebssystem_t bs, w32 ziel_sysv, const char* quelle, co
             {
                 erg = erg || strstr(text, teil) != NULL;
             }
-            else
+            else if (m->fehler->schwere == SPF_DIAGNOSTIK_SCHWERE_FEHLER)
             {
                 fprintf(stderr, "\n  unerwartete Meldung: %s", text);
             }

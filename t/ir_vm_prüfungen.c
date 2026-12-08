@@ -53,7 +53,7 @@ qs_e2e_ausführen_mit_modus(
     sem_starten(schöpfer, sem, true);
     spf_diagnostik_übernehmen(sp, diag, sem->diagnostik);
 
-    if (spf_diagnostik_hat_meldungen(*diag))
+    if (spf_diagnostik_hat_abbruchgrund(*diag))
     {
         erg.kompilierung_ok = false;
         erg.diagnose_anzahl = bis_feld_anzahl(diag->meldungen);

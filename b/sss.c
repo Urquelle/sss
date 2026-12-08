@@ -92,6 +92,21 @@ sss_diagnosen_ausgeben(SPF_diagnostik_t* diag, FILE* ausgabe)
     }
 }
 
+// Nach `#!`: die Warnungen der Semantik sind bereits ausgegeben
+static void
+sss_diagnosen_ohne_warnungen_ausgeben(SPF_diagnostik_t* diag, FILE* ausgabe)
+{
+    spf_diagnostik_sortieren(diag);
+    for (g32 i = 0; i < bis_feld_anzahl(diag->meldungen); ++i)
+    {
+        SPF_meldung_t* m = bis_feld_zgr_element(diag->meldungen, i);
+        if (m->fehler == NULL || m->fehler->schwere != SPF_DIAGNOSTIK_SCHWERE_WARNUNG)
+        {
+            spf_diagnostik_meldung_ausgeben(*m, ausgabe);
+        }
+    }
+}
+
 static int
 sss_syntaxdatei_erzeugen(BIS_betriebssystem_t* bs, DST_kmd_t* kmd)
 {
@@ -398,7 +413,7 @@ main(int argc, char* argv[])
             schöpfer.fspeicher->Zurücksetzen(schöpfer.fspeicher);
         }
 
-        if (spf_diagnostik_hat_meldungen(*gesamt_diag))
+        if (spf_diagnostik_hat_abbruchgrund(*gesamt_diag))
         {
             sss_diagnosen_ausgeben(gesamt_diag, stderr);
             rückgabe_code = 1;
@@ -413,11 +428,16 @@ main(int argc, char* argv[])
         sem_starten(&schöpfer, semantik, true);
         spf_diagnostik_übernehmen(schöpfer.pspeicher, gesamt_diag, semantik->diagnostik);
 
-        if (spf_diagnostik_hat_meldungen(*gesamt_diag))
+        if (spf_diagnostik_hat_abbruchgrund(*gesamt_diag))
         {
             sss_diagnosen_ausgeben(gesamt_diag, stderr);
             rückgabe_code = 1;
             goto aufräumen;
+        }
+        // nur Warnungen: ausgeben und weitermachen
+        if (spf_diagnostik_hat_meldungen(*gesamt_diag))
+        {
+            sss_diagnosen_ausgeben(gesamt_diag, stderr);
         }
 
         // Compile-Time Execution (#!)
@@ -435,14 +455,14 @@ main(int argc, char* argv[])
         };
         if (!spf_comptime_ausführen(schöpfer.pspeicher, &schöpfer, asb, semantik, ct_opt))
         {
-            sss_diagnosen_ausgeben(semantik->diagnostik, stderr);
+            sss_diagnosen_ohne_warnungen_ausgeben(semantik->diagnostik, stderr);
             rückgabe_code = 1;
             goto aufräumen;
         }
 
         if (übersprungen > 0)
         {
-            sss_diagnosen_ausgeben(semantik->diagnostik, stderr);
+            sss_diagnosen_ohne_warnungen_ausgeben(semantik->diagnostik, stderr);
             // Ohne den Wert würde der Ausdruck erst zur Laufzeit gerechnet
             if (!dst_kmd_gesetzt(&kmd, "check"))
             {

@@ -49,7 +49,8 @@ Ausführen || () -> G32
     }
 
     zahl |= »1234 Rest«.
-    annahme(Wandle(zahl/daten; /Nichts; 10) == 1234).
+    gewandelt |= Wandle(zahl/daten; /Nichts; 10). ## nicht in annahme(…): dort entfiele der Aufruf
+    annahme(gewandelt == 1234).
 
     #ausgabe »Fremde Aufrufe erfolgreich!«
     ergo 0.

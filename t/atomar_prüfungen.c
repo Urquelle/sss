@@ -65,6 +65,7 @@ atomar_prüfer_alle_prüfungen_ausführen(SPF_schöpfer_t* schöpfer, Atomar_Pr�
 {
     atomar_prüfer_prüfung_ausführen(schöpfer, prüfer, bis_text("Atomare Operationen in VM und nativ (-O0/-O2)"), atomar_prüfer_ausführung_prüfen, ausgabe);
     atomar_prüfer_prüfung_ausführen(schöpfer, prüfer, bis_text("#eingebaut & Generik aus Modulen"), atomar_prüfer_diagnosen_prüfen, ausgabe);
+    atomar_prüfer_prüfung_ausführen(schöpfer, prüfer, bis_text("Warnung: Aufruf mit Wirkung in annahme"), atomar_prüfer_annahme_warnung_prüfen, ausgabe);
     atomar_prüfer_prüfung_ausführen(schöpfer, prüfer, bis_text("Typen und Methoden aus importierten Modulen"), atomar_prüfer_modul_typen_prüfen, ausgabe);
     atomar_prüfer_prüfung_ausführen(schöpfer, prüfer, bis_text("Fäden nativ in allen Sicherheitsmodi"), atomar_prüfer_fäden_prüfen, ausgabe);
     atomar_prüfer_prüfung_ausführen(schöpfer, prüfer, bis_text("Fäden: Laufzeitfehler & VM-Meldung"), atomar_prüfer_faden_fehler_prüfen, ausgabe);
@@ -159,6 +160,81 @@ atomar_prüfer_diagnosen_prüfen(SPF_schöpfer_t* schöpfer, Atomar_Prüfer* pr�
         "M || #import \"qs_generik_modul.sss\".\nR || () -> G32 { ergo M/Weiter(1) + M/Zahl(2). }", NULL);
     bis_bs_datei_löschen(&bs, modul);
     TEST_ANNAHME(ok, "Generik aus Modul");
+
+    return prüfung_ergebnis_erfolg();
+}
+
+// Anzahl der annahme-Warnungen; -1 bei Fehlern
+static g32
+qs_annahme_warnungen(BIS_betriebssystem_t bs, const char* quelle)
+{
+    BIS_speicher_t sp = bis_speicher_arena(BIS_SPEICHER_MERKMAL_0);
+    SPF_schöpfer_t sch = spf_schöpfer(&sp, &sp, bs);
+    BIS_text_t datei = bis_text("e/qs_annahme.sss");
+    SPF_lexer_t* lex = spf_lexer(&sp, datei, bis_text((char*)quelle));
+    BIS_Feld(SPF_glied_t*) glieder = spf_lexer_starten(&sch, lex, 0);
+    SPF_syntax_t* syn = spf_syntax(&sch, datei, glieder);
+    SYN_asb_t* asb = spf_syn_starten(syn, 0);
+    SEM_zone_t* system = spf_sem_zone(&sp, bis_text("system"), NULL);
+    SEM_zone_t* global = spf_sem_zone(&sp, bis_text("global"), system);
+    sem_system_zone_init(&sp, system);
+    SEM_t* sem = sem_neu(&sp, asb, system, global);
+    sem_starten(&sch, sem, false);
+
+    g32 erg = spf_diagnostik_hat_fehler(*sem->diagnostik) || spf_diagnostik_hat_fehler(syn->diagnostik) ? -1 : 0;
+    for (g32 i = 0; erg >= 0 && i < bis_feld_anzahl(sem->diagnostik->meldungen); ++i)
+    {
+        SPF_meldung_t* m = bis_feld_zgr_element(sem->diagnostik->meldungen, i);
+        if (m->fehler != NULL && m->fehler->kennung == SPF_FEHLER_KENNUNG_ANNAHME_WIRKUNG)
+        {
+            erg += 1;
+        }
+    }
+    bis_speicher_arena_zerstören(&sp);
+    return erg;
+}
+
+Prüfung_Ergebnis
+atomar_prüfer_annahme_warnung_prüfen(SPF_schöpfer_t* schöpfer, Atomar_Prüfer* prüfer)
+{
+    (void)schöpfer;
+    (void)prüfer;
+    BIS_betriebssystem_t bs = bis_bs();
+
+#define QS_W "A || #import \"std/atomar.sss\".\n" \
+    "S || schablone { n | G32. }\n" \
+    "impl S\n{\n  Zähle || (*ego) -> G32 { ego/n += 1. ergo ego/n. }\n  Lies || (*konst ego) -> G32 { ergo ego/n. }\n}\n"
+
+    static const struct { const char* quelle; g32 warnungen; } fälle[] = {
+        { QS_W "R || (s | *S) { annahme(s/Zähle() == 1). }", 1 },
+        { QS_W "R || () { x | N64. annahme(A/Addieren(&x; 1) == 0). }", 1 },
+        { QS_W "R || (s | *S) { annahme(s/Zähle() == 1 ∧ ¬(s/Zähle() == 2)). }", 2 },
+        { QS_W "C || fremd »c« { memset || (z | [*]N8; w | G32; n | N64) -> [*]N8. }\n"
+               "R || (z | [*]N8) { annahme(C/memset(z; 0; 1) == z). }", 1 },
+        { QS_W "F || (s | []G32) -> G32 { ergo s[0]. }\nR || (s | []G32) { annahme(F(s) == 0). }", 1 },
+        // dieselbe Stelle in mehreren Ausprägungen nur einmal
+        { QS_W "G[T] || (s | *S; x | T) { annahme(s/Zähle() > 0). }\nR || (s | *S) { G(s; 1). G(s; wahr). }", 1 },
+        // lesende Aufrufe, Umwandlungen und gebundene Ergebnisse sind unbedenklich
+        { QS_W "R || (s | *konst S) { annahme(s/Lies() == 0). }", 0 },
+        { QS_W "R || (z | *konst N64) { annahme(A/Laden(z) == 0 ∧ N32(1) == 1). }", 0 },
+        { QS_W "F || (s | []konst G32; n | G32) -> G32 { ergo n. }\nR || (s | []G32) { annahme(F(s; 1) == 1). }", 0 },
+        { QS_W "R || (s | *S) { n |= s/Zähle(). annahme(n == 1). }", 0 },
+    };
+    for (size_t i = 0; i < sizeof(fälle) / sizeof(fälle[0]); ++i)
+    {
+        g32 anzahl = qs_annahme_warnungen(bs, fälle[i].quelle);
+        if (anzahl != fälle[i].warnungen)
+        {
+            fprintf(stderr, "\n  %d statt %d Warnungen: %s\n", anzahl, fälle[i].warnungen, fälle[i].quelle);
+        }
+        TEST_ANNAHME_GL_G32(fälle[i].warnungen, anzahl, "Anzahl der Warnungen");
+    }
+#undef QS_W
+
+    // Die mitgelieferten Module selbst warnen nicht
+    TEST_ANNAHME_GL_G32(0, qs_annahme_warnungen(bs,
+        "#lade \"std/speicher.sss\"\n#lade \"std/seiten.sss\"\n#lade \"std/ea.sss\"\n"
+        "P || #import \"std/parallel.sss\".\nA || #import \"std/atomar.sss\".\n"), "Standardbibliothek");
 
     return prüfung_ergebnis_erfolg();
 }

@@ -597,7 +597,7 @@ Ausführen || () -> G32
 - Bisher nur nativ (`--backend x64`), unter Windows und Linux.
 - Auf jeden Faden genau einmal warten. Datenrennen verhindert der Ersteller nicht.
 - `Parallel/Sperre` und `Parallel/Bedingung` sind genullt sofort benutzbar.
-- Aufrufe mit Wirkung nie in `annahme(…)` schreiben: in `--modus schnell` und `klein` entfällt der ganze Ausdruck.
+- Aufrufe mit Wirkung nie in `annahme(…)` schreiben: in `--modus schnell` und `klein` entfällt der ganze Ausdruck. Der Ersteller warnt, wenn der Aufgerufene einen Zeiger oder eine Sicht ohne `konst` bekommt.
 
 Einzelheiten: [`k/parallel-programming.md`](k/parallel-programming.md).
 

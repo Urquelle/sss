@@ -91,6 +91,21 @@ spf_diagnostik_hat_meldungen(SPF_diagnostik_t diagnostik)
 }
 
 w32
+spf_diagnostik_hat_abbruchgrund(SPF_diagnostik_t diagnostik)
+{
+    g32 anzahl = bis_feld_anzahl(diagnostik.meldungen);
+    for (g32 i = 0; i < anzahl; ++i)
+    {
+        SPF_meldung_t* m = bis_feld_zgr_element(diagnostik.meldungen, i);
+        if (m != NULL && m->fehler != NULL && m->fehler->schwere != SPF_DIAGNOSTIK_SCHWERE_WARNUNG)
+        {
+            return true;
+        }
+    }
+    return false;
+}
+
+w32
 spf_diagnostik_hat_fehler(SPF_diagnostik_t diagnostik)
 {
     g32 anzahl = bis_feld_anzahl(diagnostik.meldungen);
