@@ -42,6 +42,7 @@
 #include "spf/parallel.c"
 #include "spf/lsp.c"
 #include "spf/syntaxdatei.c"
+#include "spf/c_dekl.c"
 #include "spf/repl.c"
 
 static void
@@ -64,6 +65,7 @@ sss_hilfe_ausgeben(void)
         "  -o, --ausgabe <Pfad>  Ausgabedatei für --backend x64 (erforderlich)\n"
         "  -c, --nur-objekt      Bei --backend x64 nur relokierbare Objektdatei (.obj/.o) erzeugen\n"
         "      --bib             Bei --backend x64 eine gemeinsame C-Bibliothek (.dll + .lib / .so) erzeugen\n"
+        "      --dekl <Pfad.h>   C-Header mit Prototypen und Strukturen für alle #export-Routinen schreiben\n"
         "      --ziel <Ziel>     Zielplattform: windows (win64) oder linux (sysv) (Standard: Host)\n"
         "      --modus <Modus>   Sicherheitsprofil: debug (Standard), sicher, schnell, klein\n"
         "      --opt <Stufe>     IR-Optimierung: 0, 1, 2, s (Standard: abgeleitet aus --modus)\n"
@@ -238,6 +240,7 @@ main(int argc, char* argv[])
     dst_kmd_param(&kmd, "opt", "");
     dst_kmd_param(&kmd, "threads", "1");
     dst_kmd_param(&kmd, "syntax", "");
+    dst_kmd_param(&kmd, "dekl", "");
 
     dst_kmd_einlesen(&kmd, argc, argv);
 
@@ -427,7 +430,16 @@ main(int argc, char* argv[])
         sem_system_zone_init(schöpfer.pspeicher, system);
 
         SEM_t* semantik = sem_neu(schöpfer.pspeicher, asb, system, global);
-        w32 braucht_haupt = !dst_kmd_gesetzt(&kmd, "bib") && !dst_kmd_gesetzt(&kmd, "c") && !dst_kmd_gesetzt(&kmd, "nur-objekt");
+        char* dekl_pfad = dst_kmd_gesetzt(&kmd, "dekl") ? dst_kmd_wert(&kmd, "dekl") : "";
+        w32 hat_dekl = dst_kmd_gesetzt(&kmd, "dekl");
+        if (hat_dekl && (dekl_pfad == NULL || dekl_pfad[0] == '\0'))
+        {
+            fprintf(stderr, "Fehler: --dekl erfordert einen Dateipfad (z. B. --dekl bibliothek.h).\n");
+            rückgabe_code = 1;
+            goto aufräumen;
+        }
+
+        w32 braucht_haupt = !dst_kmd_gesetzt(&kmd, "bib") && !dst_kmd_gesetzt(&kmd, "c") && !dst_kmd_gesetzt(&kmd, "nur-objekt") && !hat_dekl;
         sem_starten(&schöpfer, semantik, braucht_haupt);
         spf_diagnostik_übernehmen(schöpfer.pspeicher, gesamt_diag, semantik->diagnostik);
 
@@ -642,9 +654,44 @@ main(int argc, char* argv[])
 
             if (nur_prüfen)
             {
+                if (hat_dekl)
+                {
+                    BIS_text_t header_txt = {0};
+                    if (!spf_c_dekl_erzeugen(schöpfer.pspeicher, semantik, bis_text(dekl_pfad), &header_txt, gesamt_diag))
+                    {
+                        sss_diagnosen_ausgeben(gesamt_diag, stderr);
+                        rückgabe_code = 1;
+                        goto aufräumen;
+                    }
+                    if (!bis_bs_datei_schreiben(&bs, bis_text(dekl_pfad), header_txt))
+                    {
+                        fprintf(stderr, "Fehler: C-Header '%s' konnte nicht geschrieben werden.\n", dekl_pfad);
+                        rückgabe_code = 1;
+                        goto aufräumen;
+                    }
+                    fprintf(stdout, "C-Header erstellt: %s\n", dekl_pfad);
+                }
                 fprintf(stdout, "Prüfung erfolgreich (0 Fehler, x64-Backend: %u Bytes Code).\n",
                     x64_art->statistik.code_bytes);
                 goto aufräumen;
+            }
+
+            if (hat_dekl)
+            {
+                BIS_text_t header_txt = {0};
+                if (!spf_c_dekl_erzeugen(schöpfer.pspeicher, semantik, bis_text(dekl_pfad), &header_txt, gesamt_diag))
+                {
+                    sss_diagnosen_ausgeben(gesamt_diag, stderr);
+                    rückgabe_code = 1;
+                    goto aufräumen;
+                }
+                if (!bis_bs_datei_schreiben(&bs, bis_text(dekl_pfad), header_txt))
+                {
+                    fprintf(stderr, "Fehler: C-Header '%s' konnte nicht geschrieben werden.\n", dekl_pfad);
+                    rückgabe_code = 1;
+                    goto aufräumen;
+                }
+                fprintf(stdout, "C-Header erstellt: %s\n", dekl_pfad);
             }
 
             if (nur_objekt)
@@ -686,6 +733,25 @@ main(int argc, char* argv[])
         {
             fprintf(stderr, "Fehler: --bib erfordert --backend x64.\n");
             rückgabe_code = 1;
+            goto aufräumen;
+        }
+
+        if (hat_dekl)
+        {
+            BIS_text_t header_txt = {0};
+            if (!spf_c_dekl_erzeugen(schöpfer.pspeicher, semantik, bis_text(dekl_pfad), &header_txt, gesamt_diag))
+            {
+                sss_diagnosen_ausgeben(gesamt_diag, stderr);
+                rückgabe_code = 1;
+                goto aufräumen;
+            }
+            if (!bis_bs_datei_schreiben(&bs, bis_text(dekl_pfad), header_txt))
+            {
+                fprintf(stderr, "Fehler: C-Header '%s' konnte nicht geschrieben werden.\n", dekl_pfad);
+                rückgabe_code = 1;
+                goto aufräumen;
+            }
+            fprintf(stdout, "C-Header erstellt: %s\n", dekl_pfad);
             goto aufräumen;
         }
 

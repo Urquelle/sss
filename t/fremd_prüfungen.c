@@ -242,6 +242,7 @@ fremd_prüfer_alle_prüfungen_ausführen(SPF_schöpfer_t* schöpfer, Fremd_Prüf
     fremd_prüfer_prüfung_ausführen(schöpfer, prüfer, bis_text("Fremd: umgebung in R15, Laufzeitzustand je Faden"), fremd_prüfer_umgebung_prüfen, ausgabe);
     fremd_prüfer_prüfung_ausführen(schöpfer, prüfer, bis_text("Fremd: Export-Laufzeit (einmaliges __init, lazy Fäden, Aufräumhook)"), fremd_prüfer_export_laufzeit_prüfen, ausgabe);
     fremd_prüfer_prüfung_ausführen(schöpfer, prüfer, bis_text("Fremd: Export nativ (--bib DLL/.lib, -c statisch, 2. Faden, SysV & Grenzen)"), fremd_prüfer_export_nativ_prüfen, ausgabe);
+    fremd_prüfer_prüfung_ausführen(schöpfer, prüfer, bis_text("Fremd: Export --dekl (C-Header mit structs, Varianten, Option & Clang-Bau)"), fremd_prüfer_export_dekl_prüfen, ausgabe);
 }
 
 // Schablonen als Wert (k/ffi.md 5.4), nativ: Größen 1 bis 24 Byte mit Ganzzahlen, float, double und gemischt,
@@ -2332,6 +2333,228 @@ fremd_prüfer_export_nativ_prüfen(SPF_schöpfer_t* schöpfer, Fremd_Prüfer* pr
 #if defined(_WIN32) || defined(WIN32)
     bis_bs_datei_löschen(&bs, bis_text((char*)lib_pfad));
 #endif
+
+    bis_speicher_arena_zerstören(&sp);
+    return prüfung_ergebnis_erfolg();
+}
+
+// C-Header-Erzeugung (--dekl, k/ffi.md 5.6, sss-uaw.4.4):
+// Verschachtelte Schablonen (umgekehrte Deklarationsreihenfolge -> topologische Sortierung),
+// selbstreferenzierende Knoten, fremd typ, konst/nicht-konst Deduplizierung, feste Arrays,
+// Varianten-Konstanten, Umlaute/C-Schlüsselwörter und echte Clang-Kompilierung gegen den Header.
+static const char qs_dekl_sss_quelle[] =
+    "#lade \"std/speicher.sss\"\n"
+    "Griff || fremd typ.\n"
+    "Rechteck || schablone { ecke | Punkt. größe | Punkt. }\n"
+    "Punkt || schablone { x | D64. y | D64. }\n"
+    "Knoten || schablone { wert | G32. nächster | Option[*konst Knoten]. }\n"
+    "Puffer || schablone { größe | G32. daten | [4]N8. }\n"
+    "Status || variante(G32) { Gut = 0. Fehler = 5. }\n"
+    "PunktSetzen || (p | *Punkt; x | D64; y | D64) #export »punkt_setzen«\n"
+    "{\n"
+    "  p/x = x. p/y = y.\n"
+    "}\n"
+    "RechteckFläche || (r | *konst Rechteck; maß | *konst Punkt) -> D64 #export »rechteck_flaeche«\n"
+    "{\n"
+    "  ergo r/größe/x * r/größe/y + maß/x - maß/x.\n"
+    "}\n"
+    "ListeSumme || (k | Option[*konst Knoten]) -> G32 #export »liste_summe«\n"
+    "{\n"
+    "  s | G32 = 0.\n"
+    "  lauf | Option[*konst Knoten] = k.\n"
+    "  solange wahr\n"
+    "  {\n"
+    "    weiche lauf\n"
+    "    {\n"
+    "      /Etwas(z) => { s = s + z/wert. lauf = z/nächster. }\n"
+    "      /Nichts => { raus. }\n"
+    "    }\n"
+    "  }\n"
+    "  ergo s.\n"
+    "}\n"
+    "PufferSumme || (p | *konst Puffer; größe | G32; default | G32) -> G32 #export »puffer_summe«\n"
+    "{\n"
+    "  a | G32 = p/daten[0]. b | G32 = p/daten[1].\n"
+    "  ergo p/größe + a + b + größe + default.\n"
+    "}\n"
+    "Prüfe || (x | G32) -> Status #export »pruefe«\n"
+    "{\n"
+    "  wenn x < 0 { ergo Status/Fehler. }\n"
+    "  ergo Status/Gut.\n"
+    "}\n"
+    "GriffLeer || (g | Option[*Griff]) -> Option[*Griff] #export »griff_leer«\n"
+    "{\n"
+    "  ergo g.\n"
+    "}\n"
+    "Version || () -> N32 #export »version«\n"
+    "{\n"
+    "  ergo 42.\n"
+    "}\n";
+
+static const char qs_dekl_c_nutzer[] =
+    "#include \"qs_dekl_bib.h\"\n"
+    "#include <stddef.h>\n"
+    "#include <stdio.h>\n"
+    "int main(void)\n"
+    "{\n"
+    "  Punkt p = { 0.0, 0.0 };\n"
+    "  punkt_setzen(&p, 3.0, 4.0);\n"
+    "  if (p.x != 3.0 || p.y != 4.0) return 1;\n"
+    "  Rechteck r = { { 1.0, 2.0 }, { 5.0, 6.0 } };\n"
+    "  if (rechteck_flaeche(&r, &p) != 30.0) return 2;\n"
+    "  Knoten k2 = { 30, NULL };\n"
+    "  Knoten k1 = { 12, &k2 };\n"
+    "  if (liste_summe(&k1) != 42 || liste_summe(NULL) != 0) return 3;\n"
+    "  Puffer pf = { 10, { 1, 2, 3, 4 } };\n"
+    "  if (puffer_summe(&pf, 5, 7) != 25) return 4;\n"
+    "  if (pruefe(-1) != Status_Fehler || pruefe(1) != Status_Gut) return 5;\n"
+    "  if (griff_leer(NULL) != NULL) return 6;\n"
+    "  if (version() != 42u) return 7;\n"
+    "  puts(\"DEKL_OK\");\n"
+    "  return 0;\n"
+    "}\n";
+
+Prüfung_Ergebnis
+fremd_prüfer_export_dekl_prüfen(SPF_schöpfer_t* schöpfer, Fremd_Prüfer* prüfer)
+{
+    (void)schöpfer;
+    (void)prüfer;
+    BIS_speicher_t sp = bis_speicher_arena(BIS_SPEICHER_MERKMAL_0);
+    BIS_betriebssystem_t bs = bis_bs();
+
+    // 1. Direkte Erzeugung über spf_c_dekl_erzeugen und Strukturprüfung
+    {
+        SPF_schöpfer_t sch = spf_schöpfer(&sp, &sp, bs);
+        SPF_diagnostik_t* diag = spf_diagnostik(&sp);
+        SPF_lexer_t* lex = spf_lexer(&sp, bis_text("e/qs_dekl_bib.sss"), bis_text((char*)qs_dekl_sss_quelle));
+        BIS_Feld(SPF_glied_t*) glieder = spf_lexer_starten(&sch, lex, 0);
+        SPF_syntax_t* syn = spf_syntax(&sch, bis_text("e/qs_dekl_bib.sss"), glieder);
+        SYN_asb_t* asb = spf_syn_starten(syn, 0);
+        SEM_zone_t* system = spf_sem_zone(&sp, bis_text("system"), NULL);
+        SEM_zone_t* global = spf_sem_zone(&sp, bis_text("global"), system);
+        sem_system_zone_init(&sp, system);
+        SEM_t* sem = sem_neu(&sp, asb, system, global);
+        sem_starten(&sch, sem, false);
+        TEST_ANNAHME(!spf_diagnostik_hat_fehler(*sem->diagnostik), "Semantik der --dekl-Quelle muss fehlerfrei sein");
+
+        BIS_text_t header = {0};
+        TEST_ANNAHME(spf_c_dekl_erzeugen(&sp, sem, bis_text("e/qs_dekl_bib.h"), &header, diag),
+            "spf_c_dekl_erzeugen muss gelingen");
+        TEST_ANNAHME(strstr(header.daten, "#ifndef SSS_DEKL_QS_DEKL_BIB_H") != NULL, "Include-Guard fehlt");
+        TEST_ANNAHME(strstr(header.daten, "#include <stdint.h>") != NULL, "<stdint.h> fehlt");
+        TEST_ANNAHME(strstr(header.daten, "typedef struct Griff Griff;") != NULL, "Opaker fremd typ fehlt");
+        TEST_ANNAHME(strstr(header.daten, "struct Griff {") == NULL, "Opaker fremd typ darf keinen struct-Rumpf haben");
+        TEST_ANNAHME(strstr(header.daten, "typedef int32_t Status;") != NULL, "Varianten-Typedef fehlt");
+        TEST_ANNAHME(strstr(header.daten, "#define Status_Fehler ((Status)5)") != NULL, "Varianten-Konstante fehlt");
+        TEST_ANNAHME(strstr(header.daten, "uint32_t version(void);") != NULL, "0-Parameter-Prototyp braucht (void)");
+        TEST_ANNAHME(strstr(header.daten, "uint8_t daten[4];") != NULL, "Festes Array in struct fehlt");
+
+        // Topologische Reihenfolge: struct Punkt vor struct Rechteck, und Punkt nur einmal (konst-Deduplizierung)
+        const char* pos_punkt = strstr(header.daten, "struct Punkt {");
+        const char* pos_rechteck = strstr(header.daten, "struct Rechteck {");
+        TEST_ANNAHME(pos_punkt != NULL && pos_rechteck != NULL && pos_punkt < pos_rechteck,
+            "struct Punkt muss vor struct Rechteck definiert werden");
+        TEST_ANNAHME(strstr(pos_punkt + 1, "struct Punkt {") == NULL,
+            "struct Punkt darf trotz *Punkt und *konst Punkt nur einmal erscheinen");
+    }
+
+    // 2. Negativtest: Datei ohne #export liefert Diagnose
+    {
+        SPF_schöpfer_t sch = spf_schöpfer(&sp, &sp, bs);
+        SPF_diagnostik_t* diag = spf_diagnostik(&sp);
+        const char* leer = "Hilfe || (x | G32) -> G32 { ergo x. }\n";
+        SPF_lexer_t* lex = spf_lexer(&sp, bis_text("leer.sss"), bis_text((char*)leer));
+        BIS_Feld(SPF_glied_t*) glieder = spf_lexer_starten(&sch, lex, 0);
+        SPF_syntax_t* syn = spf_syntax(&sch, bis_text("leer.sss"), glieder);
+        SYN_asb_t* asb = spf_syn_starten(syn, 0);
+        SEM_zone_t* system = spf_sem_zone(&sp, bis_text("system"), NULL);
+        SEM_zone_t* global = spf_sem_zone(&sp, bis_text("global"), system);
+        sem_system_zone_init(&sp, system);
+        SEM_t* sem = sem_neu(&sp, asb, system, global);
+        sem_starten(&sch, sem, false);
+
+        BIS_text_t header = {0};
+        TEST_ANNAHME(!spf_c_dekl_erzeugen(&sp, sem, bis_text("leer.h"), &header, diag) && spf_diagnostik_hat_fehler(*diag),
+            "--dekl ohne #export muss Diagnose liefern");
+    }
+
+    // 3. CLI End-to-End: --backend x64 --bib --dekl + Clang -Wall -Wextra -Werror -Wstrict-prototypes + Ausführen
+    {
+        BIS_text_t q_txt = { .daten = (char*)qs_dekl_sss_quelle, .größe = (g32)strlen(qs_dekl_sss_quelle) };
+        BIS_text_t c_txt = { .daten = (char*)qs_dekl_c_nutzer, .größe = (g32)strlen(qs_dekl_c_nutzer) };
+        TEST_ANNAHME(bis_bs_datei_schreiben(&bs, bis_text("e/qs_dekl_bib.sss"), q_txt), "SSS-Quelle schreiben");
+        TEST_ANNAHME(bis_bs_datei_schreiben(&bs, bis_text("e/qs_dekl_nutzer.c"), c_txt), "C-Nutzer schreiben");
+
+#if defined(_WIN32) || defined(WIN32)
+        const char* sss_bin = "e/sss.exe";
+        const char* bib_pfad = "e/qs_dekl_bib.dll";
+        const char* lib_pfad = "e/qs_dekl_bib.lib";
+        const char* nutzer_exe = "e/qs_dekl_nutzer.exe";
+#else
+        const char* sss_bin = "e/sss";
+        const char* bib_pfad = "e/libqs_dekl_bib.so";
+        const char* nutzer_exe = "e/qs_dekl_nutzer";
+#endif
+        if (bis_bs_datei_existiert(&bs, bis_text((char*)sss_bin)))
+        {
+            char ausgabe[4096] = {0};
+            g32 code = -1;
+            const char* cli_args[] = {
+                sss_bin, "--backend", "x64", "--bib", "-o", bib_pfad, "--dekl", "e/qs_dekl_bib.h", "e/qs_dekl_bib.sss"
+            };
+            w32 ok_cli = bis_bs_prozess_ausführen(&bs, cli_args, 9, &code, ausgabe, (g64)sizeof(ausgabe), NULL) && code == 0;
+            if (!ok_cli) fprintf(stderr, "CLI --bib --dekl (code=%d): %s\n", code, ausgabe);
+            TEST_ANNAHME(ok_cli && bis_bs_datei_existiert(&bs, bis_text("e/qs_dekl_bib.h")),
+                "CLI --bib --dekl muss Bibliothek und Header schreiben");
+
+            // Eigenständiges --dekl (ohne --backend x64)
+            ausgabe[0] = '\0';
+            code = -1;
+            const char* solo_args[] = { sss_bin, "--dekl", "e/qs_dekl_solo.h", "e/qs_dekl_bib.sss" };
+            w32 ok_solo = bis_bs_prozess_ausführen(&bs, solo_args, 4, &code, ausgabe, (g64)sizeof(ausgabe), NULL) && code == 0;
+            if (!ok_solo) fprintf(stderr, "CLI --dekl solo (code=%d): %s\n", code, ausgabe);
+            TEST_ANNAHME(ok_solo && bis_bs_datei_existiert(&bs, bis_text("e/qs_dekl_solo.h")),
+                "Eigenständiges --dekl ohne --backend x64 muss Header schreiben");
+            bis_bs_datei_löschen(&bs, bis_text("e/qs_dekl_solo.h"));
+
+            // C-Programm streng gegen den erzeugten Header übersetzen und ausführen
+            ausgabe[0] = '\0';
+            code = -1;
+#if defined(_WIN32) || defined(WIN32)
+            const char* cc_args[] = {
+                "clang", "-std=c17", "-O2", "-Wall", "-Wextra", "-Werror", "-Wstrict-prototypes",
+                "-D_CRT_SECURE_NO_WARNINGS", "-Ie", "e/qs_dekl_nutzer.c", lib_pfad, "-o", nutzer_exe
+            };
+            g32 cc_n = 13;
+#else
+            const char* cc_args[] = {
+                "clang", "-std=c17", "-O2", "-Wall", "-Wextra", "-Werror", "-Wstrict-prototypes",
+                "-pthread", "-Ie", "e/qs_dekl_nutzer.c", bib_pfad, "-Wl,-rpath,$ORIGIN", "-o", nutzer_exe
+            };
+            g32 cc_n = 14;
+#endif
+            w32 ok_cc = bis_bs_prozess_ausführen(&bs, cc_args, cc_n, &code, ausgabe, (g64)sizeof(ausgabe), NULL) && code == 0;
+            if (!ok_cc) fprintf(stderr, "Clang gegen --dekl-Header (code=%d): %s\n", code, ausgabe);
+            TEST_ANNAHME(ok_cc, "C-Programm muss warnungsfrei gegen den --dekl-Header übersetzen");
+
+            ausgabe[0] = '\0';
+            code = -1;
+            const char* run_args[] = { nutzer_exe };
+            w32 ok_run = bis_bs_prozess_ausführen(&bs, run_args, 1, &code, ausgabe, (g64)sizeof(ausgabe), NULL) && code == 0;
+            if (!ok_run) fprintf(stderr, "C-Nutzer --dekl Lauf (code=%d): %s\n", code, ausgabe);
+            TEST_ANNAHME(ok_run && strstr(ausgabe, "DEKL_OK") != NULL,
+                "C-Programm gegen --dekl-Header muss korrekt laufen");
+
+            bis_bs_datei_löschen(&bs, bis_text("e/qs_dekl_bib.h"));
+            bis_bs_datei_löschen(&bs, bis_text((char*)bib_pfad));
+            bis_bs_datei_löschen(&bs, bis_text((char*)nutzer_exe));
+#if defined(_WIN32) || defined(WIN32)
+            bis_bs_datei_löschen(&bs, bis_text((char*)lib_pfad));
+#endif
+        }
+        bis_bs_datei_löschen(&bs, bis_text("e/qs_dekl_bib.sss"));
+        bis_bs_datei_löschen(&bs, bis_text("e/qs_dekl_nutzer.c"));
+    }
 
     bis_speicher_arena_zerstören(&sp);
     return prüfung_ergebnis_erfolg();

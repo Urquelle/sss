@@ -1391,6 +1391,13 @@ senker_schablone_feld_versatz(SEM_datentyp_t* schablone_dt, BIS_text_t name, SEM
     {
         return 0;
     }
+    if (schablone_dt->symbol != NULL && schablone_dt->symbol->datentyp != NULL &&
+        schablone_dt->symbol->datentyp->art == SPF_DATENTYP_ART_SCHABLONE &&
+        bis_feld_anzahl(schablone_dt->symbol->datentyp->schablone.eigenschaften) >
+            bis_feld_anzahl(schablone_dt->schablone.eigenschaften))
+    {
+        schablone_dt = schablone_dt->symbol->datentyp;
+    }
 
     g32 anz = bis_feld_anzahl(schablone_dt->schablone.eigenschaften);
     for (g32 i = 0; i < anz; ++i)

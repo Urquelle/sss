@@ -38,5 +38,6 @@ Prüfung_Ergebnis fremd_prüfer_bibliotheken_prüfen(SPF_schöpfer_t* schöpfer,
 Prüfung_Ergebnis fremd_prüfer_umgebung_prüfen(SPF_schöpfer_t* schöpfer, Fremd_Prüfer* prüfer);
 Prüfung_Ergebnis fremd_prüfer_export_laufzeit_prüfen(SPF_schöpfer_t* schöpfer, Fremd_Prüfer* prüfer);
 Prüfung_Ergebnis fremd_prüfer_export_nativ_prüfen(SPF_schöpfer_t* schöpfer, Fremd_Prüfer* prüfer);
+Prüfung_Ergebnis fremd_prüfer_export_dekl_prüfen(SPF_schöpfer_t* schöpfer, Fremd_Prüfer* prüfer);
 
 #endif
