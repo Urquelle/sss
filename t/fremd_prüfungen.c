@@ -241,6 +241,7 @@ fremd_prüfer_alle_prüfungen_ausführen(SPF_schöpfer_t* schöpfer, Fremd_Prüf
     fremd_prüfer_prüfung_ausführen(schöpfer, prüfer, bis_text("Fremd: Auflösung der Bibliotheksnamen & C-Typen je Ziel"), fremd_prüfer_bibliotheken_prüfen, ausgabe);
     fremd_prüfer_prüfung_ausführen(schöpfer, prüfer, bis_text("Fremd: umgebung in R15, Laufzeitzustand je Faden"), fremd_prüfer_umgebung_prüfen, ausgabe);
     fremd_prüfer_prüfung_ausführen(schöpfer, prüfer, bis_text("Fremd: Export-Laufzeit (einmaliges __init, lazy Fäden, Aufräumhook)"), fremd_prüfer_export_laufzeit_prüfen, ausgabe);
+    fremd_prüfer_prüfung_ausführen(schöpfer, prüfer, bis_text("Fremd: Export nativ (--bib DLL/.lib, -c statisch, 2. Faden, SysV & Grenzen)"), fremd_prüfer_export_nativ_prüfen, ausgabe);
 }
 
 // Schablonen als Wert (k/ffi.md 5.4), nativ: Größen 1 bis 24 Byte mit Ganzzahlen, float, double und gemischt,
@@ -1929,5 +1930,412 @@ fremd_prüfer_export_laufzeit_prüfen(SPF_schöpfer_t* schöpfer, Fremd_Prüfer*
 #endif
     return prüfung_ergebnis_erfolg();
 }
+
+// End-to-End-Prüfung für Export als C-Bibliothek (k/ffi.md 5.6, sss-uaw.4.3):
+// Programm ohne Ausführen, verschiedene C-Typen, __init, #umgebung, fremd, zweiter C-Faden, Panik
+static const char qs_export_sss_bib[] =
+    "#lade \"std/speicher.sss\"\n"
+    "C || fremd »c« { abs || (x | G32) -> G32. }\n"
+    "Punkt || schablone { x | D64. y | D64. }\n"
+    "Status || variante(G32) { Gut = 0. Leer = 7. }\n"
+    "basis | G32 = 100.\n"
+    "#umgebung faktor | G32 = 3.\n"
+    "Verdoppeln || (x | G32) -> G32 { ergo x * 2. }\n"
+    "Addiere || (a | G32; b | G32) -> G32 #export »addiere«\n"
+    "{\n"
+    "  ergo Verdoppeln(a + b) * umgebung/faktor + basis.\n"
+    "}\n"
+    "Schmal || (a | G8; b | N8; c | G16; d | N16) -> G64 #export\n"
+    "{\n"
+    "  x | G64 = a. y | G64 = b. z | G64 = c. w | G64 = d.\n"
+    "  ergo x + y + z + w.\n"
+    "}\n"
+    "Gleit || (a | D32; b | D32) -> D32 #export »gleit«\n"
+    "{\n"
+    "  ergo a + b.\n"
+    "}\n"
+    "Skaliere || (p | *Punkt; f | D64) #export »punkt_skalieren«\n"
+    "{\n"
+    "  p/x = p/x * f.\n"
+    "  p/y = p/y * f.\n"
+    "}\n"
+    "Vielleicht || (p | Option[*konst G32]) -> G32 #export »vielleicht«\n"
+    "{\n"
+    "  weiche p { /Etwas(z) => { ergo *z + 1. } /Nichts => { ergo -1. } }\n"
+    "}\n"
+    "Spiegel || (p | Option[*konst G32]) -> Option[*konst G32] #export »spiegel«\n"
+    "{\n"
+    "  weiche p { /Etwas(z) => { ergo /Etwas(z). } /Nichts => { ergo /Nichts. } }\n"
+    "}\n"
+    "PrüfeStatus || (x | G32) -> Status #export »status«\n"
+    "{\n"
+    "  wenn x == 0 { ergo Status/Leer. }\n"
+    "  ergo Status/Gut.\n"
+    "}\n"
+    "FadenNummer || () -> N32 #export »faden_nummer«\n"
+    "{\n"
+    "  ergo umgebung/thread_index.\n"
+    "}\n"
+    "TextLang || () -> N64 #export »text_lang«\n"
+    "{\n"
+    "  t |= \"Hallo Welt\".\n"
+    "  ergo t/länge.\n"
+    "}\n"
+    "CAbs || (x | G32) -> G32 #export »c_abs«\n"
+    "{\n"
+    "  ergo C/abs(x).\n"
+    "}\n"
+    "Sprengen || () #export »sprengen«\n"
+    "{\n"
+    "  annahme(unwahr).\n"
+    "}\n";
+
+static const char qs_export_c_nutzer[] =
+    "#if defined(_WIN32) || defined(WIN32)\n"
+    "#include <windows.h>\n"
+    "#include <process.h>\n"
+    "#else\n"
+    "#define _DEFAULT_SOURCE\n"
+    "#include <pthread.h>\n"
+    "#endif\n"
+    "#include <stdint.h>\n"
+    "#include <stdio.h>\n"
+    "#include <string.h>\n"
+    "struct Punkt { double x; double y; };\n"
+    "extern int32_t addiere(int32_t a, int32_t b);\n"
+    "extern int64_t Schmal(int8_t a, uint8_t b, int16_t c, uint16_t d);\n"
+    "extern float gleit(float a, float b);\n"
+    "extern void punkt_skalieren(struct Punkt* p, double f);\n"
+    "extern int32_t vielleicht(const int32_t* p);\n"
+    "extern const int32_t* spiegel(const int32_t* p);\n"
+    "extern int32_t status(int32_t x);\n"
+    "extern uint32_t faden_nummer(void);\n"
+    "extern int64_t text_lang(void);\n"
+    "extern int32_t c_abs(int32_t x);\n"
+    "extern void sprengen(void);\n"
+    "static int32_t faden_erg = 0;\n"
+    "static uint32_t faden_idx = 0;\n"
+    "static int64_t faden_text = 0;\n"
+    "#if defined(_WIN32) || defined(WIN32)\n"
+    "static unsigned __stdcall arbeiter(void* arg) {\n"
+    "  (void)arg;\n"
+    "  faden_erg = addiere(3, 4);\n"
+    "  faden_idx = faden_nummer();\n"
+    "  faden_text = text_lang();\n"
+    "  return 0;\n"
+    "}\n"
+    "#else\n"
+    "static void* arbeiter(void* arg) {\n"
+    "  (void)arg;\n"
+    "  faden_erg = addiere(3, 4);\n"
+    "  faden_idx = faden_nummer();\n"
+    "  faden_text = text_lang();\n"
+    "  return NULL;\n"
+    "}\n"
+    "#endif\n"
+    "int main(int argc, char** argv) {\n"
+    "  if (argc > 1 && strcmp(argv[1], \"panik\") == 0) { sprengen(); return 0; }\n"
+    "  if (addiere(2, 5) != 142) return 1;\n"
+    "  if (Schmal(-5, 250, -300, 60000) != 59945) return 2;\n"
+    "  if (gleit(1.5f, 2.25f) != 3.75f) return 3;\n"
+    "  struct Punkt p = { 2.0, -3.5 };\n"
+    "  punkt_skalieren(&p, 4.0);\n"
+    "  if (p.x != 8.0 || p.y != -14.0) return 4;\n"
+    "  int32_t wert = 41;\n"
+    "  if (vielleicht(&wert) != 42 || vielleicht(NULL) != -1) return 5;\n"
+    "  if (spiegel(&wert) != &wert || spiegel(NULL) != NULL) return 11;\n"
+    "  if (status(0) != 7 || status(9) != 0) return 6;\n"
+    "  if (text_lang() != 10) return 7;\n"
+    "  if (c_abs(-77) != 77) return 8;\n"
+    "  uint32_t haupt_idx = faden_nummer();\n"
+    "#if defined(_WIN32) || defined(WIN32)\n"
+    "  HANDLE h = (HANDLE)_beginthreadex(NULL, 0, arbeiter, NULL, 0, NULL);\n"
+    "  if (!h) return 9;\n"
+    "  WaitForSingleObject(h, INFINITE); CloseHandle(h);\n"
+    "#else\n"
+    "  pthread_t t; if (pthread_create(&t, NULL, arbeiter, NULL) != 0) return 9;\n"
+    "  pthread_join(t, NULL);\n"
+    "#endif\n"
+    "  if (faden_erg != 142 || faden_text != 10 || faden_idx == haupt_idx) return 10;\n"
+    "  puts(\"EXPORT_NATIV_OK\");\n"
+    "  return 0;\n"
+    "}\n";
+
+static SPF_ir_modul_t*
+qs_fremd_bib_zu_ir(
+    BIS_speicher_t* sp,
+    BIS_betriebssystem_t bs,
+    BIS_text_t dateiname,
+    BIS_text_t quelltext,
+    SPF_sicherheits_modus_e modus,
+    SPF_opt_stufe_e opt_stufe)
+{
+    SPF_schöpfer_t sch = spf_schöpfer(sp, sp, bs);
+    SPF_diagnostik_t* diag = spf_diagnostik(sp);
+
+    SPF_lexer_t* lex = spf_lexer(sp, dateiname, quelltext);
+    BIS_Feld(SPF_glied_t*) glieder = spf_lexer_starten(&sch, lex, 0);
+    spf_diagnostik_übernehmen(sp, diag, &lex->diagnostik);
+
+    SPF_syntax_t* syn = spf_syntax(&sch, dateiname, glieder);
+    SYN_asb_t* asb = spf_syn_starten(syn, 0);
+    spf_diagnostik_übernehmen(sp, diag, &syn->diagnostik);
+    if (spf_diagnostik_hat_fehler(*diag)) return NULL;
+
+    SEM_zone_t* system = spf_sem_zone(sp, bis_text("system"), NULL);
+    SEM_zone_t* global = spf_sem_zone(sp, bis_text("global"), system);
+    sem_system_zone_init(sp, system);
+    SEM_t* sem = sem_neu(sp, asb, system, global);
+    sem_starten(&sch, sem, false);
+    spf_diagnostik_übernehmen(sp, diag, sem->diagnostik);
+    if (spf_diagnostik_hat_fehler(*diag)) return NULL;
+
+    SPF_comptime_optionen_t ct_opt = { .max_schritte = SPF_COMPTIME_STANDARD_FUEL, .ausgabe = NULL, .ausgabe_puffer = NULL };
+    if (!spf_comptime_ausführen(sp, &sch, asb, sem, ct_opt)) return NULL;
+
+    SPF_senker_t* senker = spf_senker_erstellen(sp);
+    spf_senker_init(sp, senker, &sch, asb, sem);
+    senker->sicherheits_modus = modus;
+    SPF_ir_modul_t* modul = spf_senker_ausführen(senker);
+    if (modul == NULL) return NULL;
+    if (!spf_opt_modul_ausführen(sp, &sch, modul, opt_stufe, diag, NULL)) return NULL;
+    return modul;
+}
+
+Prüfung_Ergebnis
+fremd_prüfer_export_nativ_prüfen(SPF_schöpfer_t* schöpfer, Fremd_Prüfer* prüfer)
+{
+    (void)schöpfer;
+    (void)prüfer;
+    BIS_speicher_t sp = bis_speicher_arena(BIS_SPEICHER_MERKMAL_0);
+    BIS_betriebssystem_t bs = bis_bs();
+
+    BIS_text_t nutzer_txt = {.daten = (char*)qs_export_c_nutzer, .größe = (g32)strlen(qs_export_c_nutzer)};
+    TEST_ANNAHME(bis_bs_datei_schreiben(&bs, bis_text("e/qs_export_nutzer.c"), nutzer_txt), "C-Nutzer schreiben");
+
+    g32 code = -1;
+    char ausgabe[4096] = {0};
+
+#if defined(_WIN32) || defined(WIN32)
+    const char* bib_pfad = "e/qs_export_sss.dll";
+    const char* lib_pfad = "e/qs_export_sss.lib";
+    const char* exp_pfad = "e/qs_export_sss.exp";
+    const char* obj_pfad = "e/qs_export_sss.obj";
+    const char* nutzer_dll_exe = "e/qs_export_nutzer_dll.exe";
+    const char* nutzer_st_exe = "e/qs_export_nutzer_st.exe";
+#else
+    const char* bib_pfad = "e/libqs_export_sss.so";
+    const char* obj_pfad = "e/qs_export_sss.o";
+    const char* nutzer_dll_exe = "e/qs_export_nutzer_dll";
+    const char* nutzer_st_exe = "e/qs_export_nutzer_st";
+#endif
+
+    // 1. --bib mit -O0, -O2 sowie mit der eingebetteten Laufzeit (ohne q/rt/sss_rt.c)
+    const SPF_opt_stufe_e stufen[3] = { SPF_OPT_STUFE_O0, SPF_OPT_STUFE_O2, SPF_OPT_STUFE_O2 };
+    for (g32 i = 0; i < 3; ++i)
+    {
+        BIS_betriebssystem_t lauf_bs = bis_bs();
+        SPF_ir_modul_t* modul = qs_fremd_bib_zu_ir(&sp, lauf_bs, bis_text("e/qs_export_sss.sss"),
+            bis_text((char*)qs_export_sss_bib), SPF_SICHERHEIT_DEBUG, stufen[i]);
+        TEST_ANNAHME(modul != NULL, "IR für Export-Bibliothek fehlt");
+        TEST_ANNAHME_GL_G32(SPF_IR_ROUTINE_UNGÜLTIG, modul->haupt_routine_id, "Bibliothek ohne Ausführen hat keine Hauptroutine");
+
+        SPF_diagnostik_t* diag = spf_diagnostik(&sp);
+        SPF_x64_artefakt_t* art = (SPF_x64_artefakt_t*)spf_x64_übersetzen(&sp, modul, diag);
+        TEST_ANNAHME(art != NULL && !spf_diagnostik_hat_fehler(*diag), "x64-Übersetzung der Export-Bibliothek");
+        TEST_ANNAHME_GL_G32(11, (g32)art->export_anzahl, "Genau 11 Export-Routinen erwartet");
+
+        if (i == 2)
+        {
+            lauf_bs.DateiExistiert = qs_x64_datei_existiert_nie;
+        }
+        TEST_ANNAHME(spf_x64_bibliothek_verknüpfen(&sp, &lauf_bs, art, bis_text((char*)bib_pfad), diag),
+            "Export-Bibliothek mit --bib verknüpfen");
+#if defined(_WIN32) || defined(WIN32)
+        TEST_ANNAHME(bis_bs_datei_existiert(&bs, bis_text((char*)bib_pfad)), "DLL muss erzeugt worden sein");
+        TEST_ANNAHME(bis_bs_datei_existiert(&bs, bis_text((char*)lib_pfad)), "Importbibliothek .lib muss erzeugt worden sein");
+        TEST_ANNAHME(!bis_bs_datei_existiert(&bs, bis_text((char*)exp_pfad)), "Temporäre .exp soll aufgeräumt sein");
+        const char* link_args[] = {
+            "clang", "-std=c17", "-O2", "-fexec-charset=utf-8", "-D_CRT_SECURE_NO_WARNINGS",
+            "e/qs_export_nutzer.c", lib_pfad, "-o", nutzer_dll_exe
+        };
+        g32 link_n = 9;
+#else
+        const char* link_args[] = {
+            "clang", "-std=c17", "-O2", "-fexec-charset=utf-8", "-pthread",
+            "e/qs_export_nutzer.c", bib_pfad, "-Wl,-rpath,$ORIGIN", "-o", nutzer_dll_exe
+        };
+        g32 link_n = 10;
+#endif
+        ausgabe[0] = '\0';
+        code = -1;
+        w32 ok_link = bis_bs_prozess_ausführen(&bs, link_args, link_n, &code, ausgabe, (g64)sizeof(ausgabe), NULL) && code == 0;
+        if (!ok_link) fprintf(stderr, "C-Nutzer Linken (%d): %s\n", i, ausgabe);
+        TEST_ANNAHME(ok_link, "C-Programm gegen exportierte Bibliothek verknüpfen");
+
+        ausgabe[0] = '\0';
+        code = -1;
+        const char* run_args[] = { nutzer_dll_exe };
+        w32 ok_run = bis_bs_prozess_ausführen(&bs, run_args, 1, &code, ausgabe, (g64)sizeof(ausgabe), NULL) && code == 0;
+        if (!ok_run) fprintf(stderr, "C-Nutzer Lauf (%d, code=%d): %s\n", i, code, ausgabe);
+        TEST_ANNAHME(ok_run && strstr(ausgabe, "EXPORT_NATIV_OK") != NULL,
+            "Export-Bibliothek aus C (Haupt- und zweiter Faden) korrekt ausgeführt");
+
+        if (i == 0)
+        {
+            // Laufzeitfehler (annahme) im Export beendet den Prozess mit Exitcode 1
+            ausgabe[0] = '\0';
+            code = -1;
+            const char* panik_args[] = { nutzer_dll_exe, "panik" };
+            TEST_ANNAHME(bis_bs_prozess_ausführen(&bs, panik_args, 2, &code, ausgabe, (g64)sizeof(ausgabe), NULL),
+                "Panik-Lauf starten");
+            TEST_ANNAHME_GL_G32(1, code, "Panik im Export muss Prozess mit Exitcode 1 beenden");
+
+            // 2. Statische Verknüpfung über -c (Objektdatei + sss_rt.c -DSSS_RT_BIBLIOTHEK)
+            TEST_ANNAHME(spf_x64_objekt_schreiben(&bs, art, bis_text((char*)obj_pfad)), "Objektdatei (-c) schreiben");
+#if defined(_WIN32) || defined(WIN32)
+            const char* st_args[] = {
+                "clang", "-std=c17", "-O2", "-fexec-charset=utf-8", "-D_CRT_SECURE_NO_WARNINGS",
+                "-DSSS_RT_BIBLIOTHEK", "-DSSS_RT_OHNE_DLLMAIN",
+                "e/qs_export_nutzer.c", obj_pfad, "q/rt/sss_rt.c", "-o", nutzer_st_exe
+            };
+            g32 st_n = 12;
+#else
+            const char* st_args[] = {
+                "clang", "-std=c17", "-O2", "-fexec-charset=utf-8", "-pthread",
+                "-DSSS_RT_BIBLIOTHEK", "-DSSS_RT_OHNE_DLLMAIN",
+                "e/qs_export_nutzer.c", obj_pfad, "q/rt/sss_rt.c", "-o", nutzer_st_exe
+            };
+            g32 st_n = 12;
+#endif
+            ausgabe[0] = '\0';
+            code = -1;
+            w32 ok_st = bis_bs_prozess_ausführen(&bs, st_args, st_n, &code, ausgabe, (g64)sizeof(ausgabe), NULL) && code == 0;
+            if (!ok_st) fprintf(stderr, "Statisch (-c) Linken: %s\n", ausgabe);
+            TEST_ANNAHME(ok_st, "Statische Verknüpfung über -c Objektdatei");
+
+            ausgabe[0] = '\0';
+            code = -1;
+            const char* st_run[] = { nutzer_st_exe };
+            w32 ok_st_run = bis_bs_prozess_ausführen(&bs, st_run, 1, &code, ausgabe, (g64)sizeof(ausgabe), NULL) && code == 0;
+            if (!ok_st_run) fprintf(stderr, "Statisch (-c) Lauf (code=%d): %s\n", code, ausgabe);
+            TEST_ANNAHME(ok_st_run && strstr(ausgabe, "EXPORT_NATIV_OK") != NULL,
+                "Statisch verknüpfte Export-Objektdatei korrekt ausgeführt");
+        }
+    }
+
+    // 3. CLI: e/sss.exe --backend x64 --bib (ohne Ausführen) und Fehler ohne #export
+    {
+        BIS_text_t sss_txt = {.daten = (char*)qs_export_sss_bib, .größe = (g32)strlen(qs_export_sss_bib)};
+        TEST_ANNAHME(bis_bs_datei_schreiben(&bs, bis_text("e/qs_cli_bib.sss"), sss_txt), "CLI-Bib-Quelle schreiben");
+        const char* ohne_exp = "Hilfe || (x | G32) -> G32 { ergo x + 1. }\n";
+        BIS_text_t ohne_txt = {.daten = (char*)ohne_exp, .größe = (g32)strlen(ohne_exp)};
+        TEST_ANNAHME(bis_bs_datei_schreiben(&bs, bis_text("e/qs_cli_ohne_exp.sss"), ohne_txt), "Quelle ohne Export schreiben");
+#if defined(_WIN32) || defined(WIN32)
+        const char* sss_bin = "e/sss.exe";
+        const char* cli_out = "e/qs_cli_bib.dll";
+        const char* cli_lib = "e/qs_cli_bib.lib";
+#else
+        const char* sss_bin = "e/sss";
+        const char* cli_out = "e/libqs_cli_bib.so";
+#endif
+        if (bis_bs_datei_existiert(&bs, bis_text((char*)sss_bin)))
+        {
+            ausgabe[0] = '\0';
+            code = -1;
+            const char* cli_args[] = { sss_bin, "--backend", "x64", "--bib", "-o", cli_out, "e/qs_cli_bib.sss" };
+            w32 ok_cli = bis_bs_prozess_ausführen(&bs, cli_args, 7, &code, ausgabe, (g64)sizeof(ausgabe), NULL) && code == 0;
+            if (!ok_cli) fprintf(stderr, "CLI --bib (code=%d): %s\n", code, ausgabe);
+            TEST_ANNAHME(ok_cli && bis_bs_datei_existiert(&bs, bis_text((char*)cli_out)), "CLI --bib erzeugt Bibliothek");
+#if defined(_WIN32) || defined(WIN32)
+            TEST_ANNAHME(bis_bs_datei_existiert(&bs, bis_text((char*)cli_lib)), "CLI --bib erzeugt .lib");
+            bis_bs_datei_löschen(&bs, bis_text((char*)cli_lib));
+#endif
+            bis_bs_datei_löschen(&bs, bis_text((char*)cli_out));
+
+            // Ohne #export muss --bib mit Fehler abbrechen
+            ausgabe[0] = '\0';
+            code = -1;
+            const char* leer_args[] = { sss_bin, "--backend", "x64", "--bib", "-o", cli_out, "e/qs_cli_ohne_exp.sss" };
+            TEST_ANNAHME(bis_bs_prozess_ausführen(&bs, leer_args, 7, &code, ausgabe, (g64)sizeof(ausgabe), NULL) && code != 0,
+                "CLI --bib ohne #export muss scheitern");
+        }
+        bis_bs_datei_löschen(&bs, bis_text("e/qs_cli_bib.sss"));
+        bis_bs_datei_löschen(&bs, bis_text("e/qs_cli_ohne_exp.sss"));
+    }
+
+    // 4. SysV-Objektdatei und Registerargument-Grenzen (Win64 <= 4; SysV <= 6 Ganz + <= 8 Dezimal)
+    {
+        const char* q_sysv_ok =
+            "SysVMax || (a | G32; b | G32; c | G32; d | G32; e | G32; f | G32;\n"
+            "  x1 | D64; x2 | D64; x3 | D64; x4 | D64; x5 | D64; x6 | D64; x7 | D64; x8 | D64) -> G32 #export »sysv_max«\n"
+            "{ ergo a + b + c + d + e + f. }\n";
+        SPF_ir_modul_t* m_sysv = qs_fremd_bib_zu_ir(&sp, bs, bis_text("e/qs_sysv_max.sss"),
+            bis_text((char*)q_sysv_ok), SPF_SICHERHEIT_DEBUG, SPF_OPT_STUFE_O0);
+        TEST_ANNAHME(m_sysv != NULL, "IR für SysV-Max fehlt");
+
+        // Auf Win64: 14 Parameter > 4 -> Diagnose
+        SPF_diagnostik_t* d_win = spf_diagnostik(&sp);
+        TEST_ANNAHME(spf_x64_übersetzen_ziel(&sp, m_sysv, SPF_X64_ZIEL_WIN64, d_win) == NULL && spf_diagnostik_hat_fehler(*d_win),
+            "Win64 muss Export mit >4 Parametern ablehnen");
+
+        // Auf SysV: 6 Int + 8 Float erlaubt -> ELF64 mit Export-Symbol 'sysv_max'
+        SPF_diagnostik_t* d_sysv = spf_diagnostik(&sp);
+        SPF_x64_artefakt_t* art_sysv = (SPF_x64_artefakt_t*)spf_x64_übersetzen_ziel(&sp, m_sysv, SPF_X64_ZIEL_SYSV, d_sysv);
+        TEST_ANNAHME(art_sysv != NULL && !spf_diagnostik_hat_fehler(*d_sysv), "SysV muss 6 Int + 8 Float erlauben");
+        TEST_ANNAHME(art_sysv->objekt.größe > 64 && art_sysv->objekt.daten[0] == 0x7F && art_sysv->objekt.daten[1] == 'E',
+            "SysV-Objekt muss gültiges ELF64 sein");
+        // Prüfen, dass 'sysv_max' in der ELF64-Datei steht
+        w32 gefunden = false;
+        for (n64 k = 0; k + 8 <= art_sysv->objekt.größe; ++k)
+        {
+            if (memcmp(art_sysv->objekt.daten + k, "sysv_max", 8) == 0) { gefunden = true; break; }
+        }
+        TEST_ANNAHME(gefunden, "ELF64-Objekt muss Export-Symbol 'sysv_max' enthalten");
+
+        // SysV: 7 Ganzzahl-Parameter -> Diagnose
+        const char* q_sysv_7int =
+            "ZuVielInt || (a | G32; b | G32; c | G32; d | G32; e | G32; f | G32; g | G32) -> G32 #export »zuviel_int«\n"
+            "{ ergo a + g. }\n";
+        SPF_ir_modul_t* m_7i = qs_fremd_bib_zu_ir(&sp, bs, bis_text("e/qs_sysv_7i.sss"),
+            bis_text((char*)q_sysv_7int), SPF_SICHERHEIT_DEBUG, SPF_OPT_STUFE_O0);
+        SPF_diagnostik_t* d_7i = spf_diagnostik(&sp);
+        TEST_ANNAHME(m_7i != NULL && spf_x64_übersetzen_ziel(&sp, m_7i, SPF_X64_ZIEL_SYSV, d_7i) == NULL && spf_diagnostik_hat_fehler(*d_7i),
+            "SysV muss Export mit 7 Ganzzahl-Parametern ablehnen");
+
+        // SysV: 9 Dezimal-Parameter -> Diagnose
+        const char* q_sysv_9flt =
+            "ZuVielFlt || (x1 | D64; x2 | D64; x3 | D64; x4 | D64; x5 | D64; x6 | D64; x7 | D64; x8 | D64; x9 | D64) -> D64 #export »zuviel_flt«\n"
+            "{ ergo x1 + x9. }\n";
+        SPF_ir_modul_t* m_9f = qs_fremd_bib_zu_ir(&sp, bs, bis_text("e/qs_sysv_9f.sss"),
+            bis_text((char*)q_sysv_9flt), SPF_SICHERHEIT_DEBUG, SPF_OPT_STUFE_O0);
+        SPF_diagnostik_t* d_9f = spf_diagnostik(&sp);
+        TEST_ANNAHME(m_9f != NULL && spf_x64_übersetzen_ziel(&sp, m_9f, SPF_X64_ZIEL_SYSV, d_9f) == NULL && spf_diagnostik_hat_fehler(*d_9f),
+            "SysV muss Export mit 9 Dezimal-Parametern ablehnen");
+    }
+
+    // 5. VM: ein Programm mit #export läuft in der VM wie gewohnt
+    {
+        const char* q_vm =
+            "Addiere || (a | G32; b | G32) -> G32 #export »addiere« { ergo a + b. }\n"
+            "Ausführen || () -> G32 { #ausgabe Addiere(20; 22) ergo 0. }\n";
+        char vm_aus[128] = {0};
+        SPF_backend_ergebnis_t erg = qs_fremd_vm_lauf(&sp, bs, q_vm, SPF_OPT_STUFE_O0, NULL, vm_aus, (g64)sizeof(vm_aus));
+        TEST_ANNAHME(erg.erfolgreich && strstr(vm_aus, "42") != NULL, "Programm mit #export muss in der VM normal laufen");
+    }
+
+    bis_bs_datei_löschen(&bs, bis_text("e/qs_export_nutzer.c"));
+    bis_bs_datei_löschen(&bs, bis_text((char*)bib_pfad));
+    bis_bs_datei_löschen(&bs, bis_text((char*)obj_pfad));
+    bis_bs_datei_löschen(&bs, bis_text((char*)nutzer_dll_exe));
+    bis_bs_datei_löschen(&bs, bis_text((char*)nutzer_st_exe));
+#if defined(_WIN32) || defined(WIN32)
+    bis_bs_datei_löschen(&bs, bis_text((char*)lib_pfad));
+#endif
+
+    bis_speicher_arena_zerstören(&sp);
+    return prüfung_ergebnis_erfolg();
+}
+
 
 

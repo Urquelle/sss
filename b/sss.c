@@ -63,6 +63,7 @@ sss_hilfe_ausgeben(void)
         "      --backend <Name>  Backend wählen: vm (Standard), x64 (nativer x86-64-AOT-Ersteller)\n"
         "  -o, --ausgabe <Pfad>  Ausgabedatei für --backend x64 (erforderlich)\n"
         "  -c, --nur-objekt      Bei --backend x64 nur relokierbare Objektdatei (.obj/.o) erzeugen\n"
+        "      --bib             Bei --backend x64 eine gemeinsame C-Bibliothek (.dll + .lib / .so) erzeugen\n"
         "      --ziel <Ziel>     Zielplattform: windows (win64) oder linux (sysv) (Standard: Host)\n"
         "      --modus <Modus>   Sicherheitsprofil: debug (Standard), sicher, schnell, klein\n"
         "      --opt <Stufe>     IR-Optimierung: 0, 1, 2, s (Standard: abgeleitet aus --modus)\n"
@@ -222,6 +223,7 @@ main(int argc, char* argv[])
     dst_kmd_marke(&kmd, "ohne-fremd");
     dst_kmd_marke(&kmd, "c");
     dst_kmd_marke(&kmd, "nur-objekt");
+    dst_kmd_marke(&kmd, "bib");
     dst_kmd_marke(&kmd, "ereignisse");
     dst_kmd_marke(&kmd, "zeit");
     dst_kmd_marke(&kmd, "h");
@@ -425,7 +427,8 @@ main(int argc, char* argv[])
         sem_system_zone_init(schöpfer.pspeicher, system);
 
         SEM_t* semantik = sem_neu(schöpfer.pspeicher, asb, system, global);
-        sem_starten(&schöpfer, semantik, true);
+        w32 braucht_haupt = !dst_kmd_gesetzt(&kmd, "bib") && !dst_kmd_gesetzt(&kmd, "c") && !dst_kmd_gesetzt(&kmd, "nur-objekt");
+        sem_starten(&schöpfer, semantik, braucht_haupt);
         spf_diagnostik_übernehmen(schöpfer.pspeicher, gesamt_diag, semantik->diagnostik);
 
         if (spf_diagnostik_hat_abbruchgrund(*gesamt_diag))
@@ -596,6 +599,14 @@ main(int argc, char* argv[])
 
             w32 nur_prüfen = dst_kmd_gesetzt(&kmd, "check");
             w32 nur_objekt = dst_kmd_gesetzt(&kmd, "c") || dst_kmd_gesetzt(&kmd, "nur-objekt");
+            w32 als_bib = dst_kmd_gesetzt(&kmd, "bib");
+
+            if (als_bib && nur_objekt)
+            {
+                fprintf(stderr, "Fehler: --bib und -c schließen sich aus.\n");
+                rückgabe_code = 1;
+                goto aufräumen;
+            }
 
             if (!nur_prüfen && (ausgabe_pfad == NULL || ausgabe_pfad[0] == '\0'))
             {
@@ -611,7 +622,7 @@ main(int argc, char* argv[])
                 {
                     ir_modul->haupt_routine_id = start_r->id;
                 }
-                else if (!nur_objekt && !nur_prüfen)
+                else if (!nur_objekt && !nur_prüfen && !als_bib)
                 {
                     fprintf(stderr, "Fehler: Startroutine '%s' wurde nicht gefunden.\n", start_name);
                     rückgabe_code = 1;
@@ -649,6 +660,18 @@ main(int argc, char* argv[])
                 goto aufräumen;
             }
 
+            if (als_bib)
+            {
+                if (!spf_x64_bibliothek_verknüpfen(schöpfer.pspeicher, &bs, x64_art, bis_text(ausgabe_pfad), gesamt_diag))
+                {
+                    sss_diagnosen_ausgeben(gesamt_diag, stderr);
+                    rückgabe_code = 1;
+                    goto aufräumen;
+                }
+                fprintf(stdout, "Bibliothek erstellt: %s\n", ausgabe_pfad);
+                goto aufräumen;
+            }
+
             if (!spf_x64_verknüpfen(schöpfer.pspeicher, &bs, x64_art, bis_text(ausgabe_pfad), gesamt_diag))
             {
                 sss_diagnosen_ausgeben(gesamt_diag, stderr);
@@ -656,6 +679,13 @@ main(int argc, char* argv[])
                 goto aufräumen;
             }
             fprintf(stdout, "Ausführbare Datei erstellt: %s\n", ausgabe_pfad);
+            goto aufräumen;
+        }
+
+        if (dst_kmd_gesetzt(&kmd, "bib"))
+        {
+            fprintf(stderr, "Fehler: --bib erfordert --backend x64.\n");
+            rückgabe_code = 1;
             goto aufräumen;
         }
 

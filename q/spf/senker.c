@@ -4770,6 +4770,10 @@ senker_asb_deklarationen_registrieren(SPF_senker_t* s, SYN_asb_t* asb, BIS_text_
             }
 
             SPF_ir_routine_t* r = spf_ir_routine_hinzufügen(s->speicher, s->modul, voll_name, rückgabe);
+            if (r_dt != NULL && r_dt->art == SPF_DATENTYP_ART_ROUTINE)
+            {
+                r->rückgabe_ist_nische = senker_variante_ist_nische(r_dt->routine.rückgabe);
+            }
 
             if (r_dt != NULL && r_dt->art == SPF_DATENTYP_ART_ROUTINE)
             {
@@ -4800,6 +4804,7 @@ senker_asb_deklarationen_registrieren(SPF_senker_t* s, SYN_asb_t* asb, BIS_text_
                     if (pt == SPF_IR_TYP_EINHEIT) pt = SPF_IR_TYP_G32;
                     bis_sf_hinzufügen(s->speicher, &r->parameter_typen, pt);
                     bis_sf_hinzufügen(s->speicher, &r->parameter_namen, pname);
+                    bis_sf_hinzufügen(s->speicher, &r->parameter_nische, senker_variante_ist_nische(pdt));
                 }
             }
 
@@ -4816,6 +4821,16 @@ senker_asb_deklarationen_registrieren(SPF_senker_t* s, SYN_asb_t* asb, BIS_text_
             if (modul_präfix.größe == 0 && bis_text_ist_gleich(voll_name, bis_text("Ausführen")))
             {
                 s->modul->haupt_routine_id = r->id;
+            }
+
+            if (modul_präfix.größe == 0 && r_ausdruck != NULL && r_ausdruck->ausdruck != NULL &&
+                r_ausdruck->ausdruck->routine.ist_export)
+            {
+                r->ist_export = true;
+                r->export_symbol = r_ausdruck->ausdruck->routine.export_name.größe > 0
+                    ? r_ausdruck->ausdruck->routine.export_name
+                    : kurz_name;
+                r->export_spanne = r_ausdruck->ausdruck->routine.export_spanne;
             }
 
             if (dekl->deklaration->ist_fremd)
@@ -4878,6 +4893,7 @@ senker_einzel_routine_registrieren(SPF_senker_t* s, SEM_symbol_t* sym, BIS_text_
     SPF_ir_routine_t* r = spf_ir_routine_hinzufügen(s->speicher, s->modul, voll_name, rückgabe);
     if (r_dt != NULL && r_dt->art == SPF_DATENTYP_ART_ROUTINE)
     {
+        r->rückgabe_ist_nische = senker_variante_ist_nische(r_dt->routine.rückgabe);
         g32 r_anz = bis_feld_anzahl(r_dt->routine.rückgaben);
         for (g32 k = 0; k < r_anz; ++k)
         {
@@ -4903,6 +4919,7 @@ senker_einzel_routine_registrieren(SPF_senker_t* s, SEM_symbol_t* sym, BIS_text_
             if (pt == SPF_IR_TYP_EINHEIT) pt = SPF_IR_TYP_G32;
             bis_sf_hinzufügen(s->speicher, &r->parameter_typen, pt);
             bis_sf_hinzufügen(s->speicher, &r->parameter_namen, pname);
+            bis_sf_hinzufügen(s->speicher, &r->parameter_nische, senker_variante_ist_nische(pdt));
         }
     }
 

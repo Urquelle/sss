@@ -189,6 +189,11 @@ struct SPF_ir_routine_t
     n8 fremd_rückgabe_klassen[2]; // je Achtbyte: 1 = INTEGER (RAX, dann RDX), 2 = SSE (XMM0, dann XMM1)
     BIS_text_t fremd_symbol;
     g32 fremd_bibliothek;   // externe Routine: Index in SPF_ir_modul_t.bibliotheken, sonst -1
+    w32 ist_export;         // `#export` (k/ffi.md 5.6): C-ABI-Einstieg mit Symbol `export_symbol`
+    BIS_text_t export_symbol;
+    SPF_spanne_t export_spanne;
+    BIS_SegmentFeld(w32) parameter_nische; // je Parameter: Option[*T] (SSS: Zeiger auf Slot, C: direkter Zeiger)
+    w32 rückgabe_ist_nische;               // Rückgabe ist Option[*T] (SSS: Zeiger auf Slot, C: direkter Zeiger)
 };
 
 // Eine zu bindende Bibliothek: Grundname oder Pfad samt deklarierender Quelldatei

@@ -39,6 +39,7 @@ struct SPF_x64_modul_bau_t
     n32 texte_daten_relro_versatz;
     n32 texte_längen_rodata_versatz;
     n32 texte_anzahl;
+    n32 modul_info_relro_versatz;
     SPF_x64_statistik_t statistik;
 };
 
@@ -1948,7 +1949,7 @@ x64_routine_übersetzen(SPF_x64_modul_bau_t* mb, SPF_ir_routine_t* routine)
         .name = mb->routine_symbole[routine->id],
         .sektion = SPF_X64_SEKT_TEXT,
         .versatz = start_versatz,
-        .ist_global = true,
+        .ist_global = false,
         .ist_funktion = true,
     };
     bis_sf_hinzufügen(mb->speicher, &mb->symbole, sym);
@@ -2354,6 +2355,7 @@ x64_einstieg_erzeugen(SPF_x64_modul_bau_t* mb, g32 haupt_id)
     {
         spf_x64_call_relok(kod, mb->routine_symbole[mb->modul->init_routine_id]);
     }
+    x64_rt_aufruf_0(kod, "sss_rt_modul_bereit");
 
     // 3. Eintritts-Parameter vorbereiten (wie in VM: 64-Byte-Nullblock für ZEIGER, 0 für Skalare)
     for (g32 p = 0; p < p_anz; ++p)
@@ -2443,12 +2445,13 @@ x64_rückruf_symbol(SPF_x64_modul_bau_t* mb, g32 id)
     return bis_text(name);
 }
 
-// C-ABI-Einstieg für einen Callback auf die SSS-Routine `id`: C ruft ihn mit den Argumenten der Routine.
-// Er sichert die Argumentregister, holt die umgebung des Fadens aus der Laufzeit (und beendet das Programm,
-// wenn der Faden kein SSS ausführt), setzt R15, stellt die Argumente kanonisch wieder her (schmale Ganzzahlen,
-// D32 als double) und ruft die Routine. R15 des Aufrufers bleibt erhalten. Nur Registerargumente.
+// C-ABI-Einstieg für Callbacks (k/ffi.md 5.5) und Exports (k/ffi.md 5.6) auf die SSS-Routine `id`:
+// C ruft ihn mit den Argumenten der Routine. Er sichert die Argumentregister, holt die umgebung des Fadens
+// aus der Laufzeit (Callback: sss_rt_callback_betreten; Export: sss_rt_export_betreten mit Modulbeschreibung),
+// setzt R15, stellt die Argumente kanonisch wieder her (schmale Ganzzahlen, D32 als double) und ruft die
+// Routine. R15 des Aufrufers bleibt erhalten. Nur Registerargumente.
 static void
-x64_rückruf_erzeugen(SPF_x64_modul_bau_t* mb, g32 id)
+x64_c_einstieg_erzeugen(SPF_x64_modul_bau_t* mb, g32 id, BIS_text_t symbol_name, w32 ist_export)
 {
     SPF_x64_kodierer_t* kod = mb->kod;
     SPF_x64_ziel_e ziel = mb->ziel;
@@ -2457,10 +2460,10 @@ x64_rückruf_erzeugen(SPF_x64_modul_bau_t* mb, g32 id)
 
     spf_x64_kod_ausrichten(kod, 16, 0x90);
     SPF_x64_symbol_t sym = {
-        .name = x64_rückruf_symbol(mb, id),
+        .name = symbol_name,
         .sektion = SPF_X64_SEKT_TEXT,
         .versatz = spf_x64_kod_position(kod),
-        .ist_global = true,
+        .ist_global = ist_export,
         .ist_funktion = true,
     };
     bis_sf_hinzufügen(mb->speicher, &mb->symbole, sym);
@@ -2487,7 +2490,15 @@ x64_rückruf_erzeugen(SPF_x64_modul_bau_t* mb, g32 id)
         spf_x64_movsd_mx(kod, SPF_X64_RSP, gleit_basis + 8 * i, (SPF_x64_xmm_e)i);
     }
 
-    spf_x64_call_relok(kod, bis_text("sss_rt_callback_betreten"));
+    if (ist_export)
+    {
+        spf_x64_lea_rip_relok(kod, x64_abi_int_arg_reg(ziel, 0), bis_text(".rdata$r"), (g64)mb->modul_info_relro_versatz);
+        spf_x64_call_relok(kod, bis_text("sss_rt_export_betreten"));
+    }
+    else
+    {
+        spf_x64_call_relok(kod, bis_text("sss_rt_callback_betreten"));
+    }
     spf_x64_mov_rr(kod, SPF_X64_UMGEBUNG, SPF_X64_RAX);
 
     // Argumente zurückholen. Win64 zählt Plätze (Platz k belegt Int- und XMM-Register k), SysV zählt je Klasse.
@@ -2517,14 +2528,29 @@ x64_rückruf_erzeugen(SPF_x64_modul_bau_t* mb, g32 id)
             if (reg < int_max)
             {
                 SPF_x64_reg_e r = x64_abi_int_arg_reg(ziel, reg);
-                spf_x64_mov_rm64(kod, r, SPF_X64_RSP, int_basis + 8 * reg);
-                x64_ganzzahl_kanonisieren(kod, t, r);
+                w32 ist_nische = (n64)k < bis_sf_anzahl(&ziel_r->parameter_nische) &&
+                    bis_sf_wert(&ziel_r->parameter_nische, (n64)k);
+                if (ist_nische)
+                {
+                    // C übergibt den Zeigerwert direkt; SSS erwartet die Adresse des 8-Byte-Option-Slots
+                    spf_x64_lea_rm(kod, r, SPF_X64_RSP, int_basis + 8 * reg);
+                }
+                else
+                {
+                    spf_x64_mov_rm64(kod, r, SPF_X64_RSP, int_basis + 8 * reg);
+                    x64_ganzzahl_kanonisieren(kod, t, r);
+                }
             }
         }
     }
 
     spf_x64_call_relok(kod, mb->routine_symbole[id]);
-    if (ziel_r->rückgabe_typ == SPF_IR_TYP_D32)
+    if (ziel_r->rückgabe_ist_nische)
+    {
+        // SSS liefert die Adresse des 8-Byte-Option-Slots; C erwartet den Zeigerwert direkt
+        spf_x64_mov_rm64(kod, SPF_X64_RAX, SPF_X64_RAX, 0);
+    }
+    else if (ziel_r->rückgabe_typ == SPF_IR_TYP_D32)
     {
         spf_x64_cvtsd2ss(kod, SPF_X64_XMM0, SPF_X64_XMM0);
     }
@@ -2533,6 +2559,56 @@ x64_rückruf_erzeugen(SPF_x64_modul_bau_t* mb, g32 id)
     spf_x64_pop(kod, SPF_X64_UMGEBUNG);
     spf_x64_pop(kod, SPF_X64_RBP);
     spf_x64_ret(kod);
+}
+
+// `sss_init_schale(umgebung)`: C-ABI-Schale für `__init` (setzt R15 und ruft `__init`)
+static void
+x64_init_schale_erzeugen(SPF_x64_modul_bau_t* mb, g32 init_id)
+{
+    SPF_x64_kodierer_t* kod = mb->kod;
+    SPF_x64_ziel_e ziel = mb->ziel;
+
+    spf_x64_kod_ausrichten(kod, 16, 0x90);
+    SPF_x64_symbol_t sym = {
+        .name = bis_text("sss_init_schale"),
+        .sektion = SPF_X64_SEKT_TEXT,
+        .versatz = spf_x64_kod_position(kod),
+        .ist_global = false,
+        .ist_funktion = true,
+    };
+    bis_sf_hinzufügen(mb->speicher, &mb->symbole, sym);
+
+    spf_x64_push(kod, SPF_X64_RBP);
+    spf_x64_mov_rr(kod, SPF_X64_RBP, SPF_X64_RSP);
+    spf_x64_push(kod, SPF_X64_UMGEBUNG);
+    spf_x64_sub_ri32(kod, SPF_X64_RSP, 40);
+    spf_x64_mov_rr(kod, SPF_X64_UMGEBUNG, x64_abi_int_arg_reg(ziel, 0));
+    spf_x64_call_relok(kod, mb->routine_symbole[init_id]);
+    spf_x64_add_ri32(kod, SPF_X64_RSP, 40);
+    spf_x64_pop(kod, SPF_X64_UMGEBUNG);
+    spf_x64_pop(kod, SPF_X64_RBP);
+    spf_x64_ret(kod);
+}
+
+static w32
+x64_export_register_reichen(const SPF_ir_routine_t* r, SPF_x64_ziel_e ziel)
+{
+    g32 ganz = 0;
+    g32 gleit = 0;
+    n64 p_anz = bis_sf_anzahl(&r->parameter_typen);
+    for (n64 k = 0; k < p_anz; ++k)
+    {
+        SPF_ir_typ_e t = bis_sf_wert(&r->parameter_typen, k);
+        if (spf_ir_typ_ist_dezimal(t))
+        {
+            gleit += 1;
+        }
+        else
+        {
+            ganz += 1;
+        }
+    }
+    return (ziel == SPF_X64_ZIEL_SYSV) ? (ganz <= 6 && gleit <= 8) : (ganz + gleit <= 4);
 }
 
 // `sss_faden_schale(routine, daten, umgebung)`: aus C heraus R15 setzen und die SSS-Routine rufen
@@ -2744,13 +2820,39 @@ spf_x64_übersetzen_ziel(
         mb.statistik.routinen_übersetzt += 1;
     }
 
-    // 6. Einstiegsroutine `sss_einstieg` erzeugen (falls Hauptroutine vorhanden)
+    // 6. Einstiegsroutine `sss_einstieg` und `sss_faden_schale` erzeugen
     w32 hat_einstieg = false;
+    n32 export_anzahl = 0;
+    for (n64 ri = 0; ri < rout_anz; ++ri)
+    {
+        SPF_ir_routine_t* r = bis_sf_element(&modul->routinen, ri);
+        if (r->ist_export)
+        {
+            if (!x64_export_register_reichen(r, ziel))
+            {
+                if (diagnostik != NULL)
+                {
+                    char meldung[256];
+                    snprintf(meldung, sizeof(meldung),
+                        "Export '%.*s' hat zu viele Parameter für die Zielplattform: nur Registerargumente werden unterstützt (Win64 höchstens 4, SysV höchstens 6 Ganzzahlen/Zeiger und 8 Dezimalzahlen).",
+                        (int)r->export_symbol.größe, r->export_symbol.daten != NULL ? r->export_symbol.daten : "");
+                    SPF_fehler_t* f = spf_fehler(speicher, x64_text_kopieren(speicher, meldung), SPF_FEHLER_KENNUNG_FREMD_FEHLER);
+                    spf_diagnostik_melden_fehler(speicher, diagnostik, r->export_spanne, f);
+                }
+                return NULL;
+            }
+            export_anzahl += 1;
+        }
+    }
+
     if (modul->haupt_routine_id >= 0 && (n64)modul->haupt_routine_id < rout_anz)
     {
         x64_einstieg_erzeugen(&mb, modul->haupt_routine_id);
-        x64_faden_schale_erzeugen(&mb);
         hat_einstieg = true;
+    }
+    if (hat_einstieg || export_anzahl > 0)
+    {
+        x64_faden_schale_erzeugen(&mb);
     }
 
     // 6b. Einstiege für Callbacks (k/ffi.md 5.5): einer je Zielroutine, auf die RÜCKRUF_ADRESSE zeigt
@@ -2779,7 +2881,73 @@ spf_x64_übersetzen_ziel(
         {
             if (gebraucht[ri])
             {
-                x64_rückruf_erzeugen(&mb, (g32)ri);
+                x64_c_einstieg_erzeugen(&mb, (g32)ri, x64_rückruf_symbol(&mb, (g32)ri), false);
+            }
+        }
+    }
+
+    // 6c. Export-Einstiege und Modulbeschreibung (k/ffi.md 5.6)
+    if (export_anzahl > 0)
+    {
+        w32 hat_init_schale = modul->init_routine_id != SPF_IR_ROUTINE_UNGÜLTIG &&
+            modul->init_routine_id >= 0 && (n64)modul->init_routine_id < rout_anz;
+        if (hat_init_schale)
+        {
+            x64_init_schale_erzeugen(&mb, modul->init_routine_id);
+        }
+
+        mb.modul_info_relro_versatz = x64_dp_ausrichten(&mb.relro, 8);
+        g64 umg_gr = modul->umgebung_größe > 0 ? modul->umgebung_größe : 64;
+        x64_dp_u64(&mb.relro, (n64)umg_gr);
+        x64_dp_u64(&mb.relro, (n64)modul->umgebung_temp_versatz);
+
+        n32 td_off = (n32)bis_sf_anzahl(&mb.relro.bytes);
+        x64_dp_u64(&mb.relro, 0);
+        if (mb.texte_anzahl > 0)
+        {
+            SPF_x64_relok_t rel = {
+                .versatz = td_off,
+                .art = SPF_X64_RELOK_ADDR64,
+                .symbol = bis_text(".rdata$r"),
+                .addend = (g64)mb.texte_daten_relro_versatz,
+            };
+            bis_sf_hinzufügen(speicher, &mb.relro.reloks, rel);
+        }
+
+        n32 tl_off = (n32)bis_sf_anzahl(&mb.relro.bytes);
+        x64_dp_u64(&mb.relro, 0);
+        if (mb.texte_anzahl > 0)
+        {
+            SPF_x64_relok_t rel = {
+                .versatz = tl_off,
+                .art = SPF_X64_RELOK_ADDR64,
+                .symbol = bis_text(".rdata"),
+                .addend = (g64)mb.texte_längen_rodata_versatz,
+            };
+            bis_sf_hinzufügen(speicher, &mb.relro.reloks, rel);
+        }
+
+        x64_dp_u64(&mb.relro, (n64)mb.texte_anzahl);
+
+        n32 init_off = (n32)bis_sf_anzahl(&mb.relro.bytes);
+        x64_dp_u64(&mb.relro, 0);
+        if (hat_init_schale)
+        {
+            SPF_x64_relok_t rel = {
+                .versatz = init_off,
+                .art = SPF_X64_RELOK_ADDR64,
+                .symbol = bis_text("sss_init_schale"),
+                .addend = 0,
+            };
+            bis_sf_hinzufügen(speicher, &mb.relro.reloks, rel);
+        }
+
+        for (n64 ri = 0; ri < rout_anz; ++ri)
+        {
+            SPF_ir_routine_t* r = bis_sf_element(&modul->routinen, ri);
+            if (r->ist_export)
+            {
+                x64_c_einstieg_erzeugen(&mb, (g32)ri, r->export_symbol, true);
             }
         }
     }
@@ -2831,6 +2999,7 @@ spf_x64_übersetzen_ziel(
     SPF_x64_artefakt_t* artefakt = spf_x64_artefakt_erstellen(speicher);
     spf_x64_artefakt_init(artefakt, ziel);
     artefakt->hat_einstieg = hat_einstieg;
+    artefakt->export_anzahl = export_anzahl;
     artefakt->haupt_routine_id = modul->haupt_routine_id;
     artefakt->modul = modul;
 
@@ -3771,12 +3940,53 @@ x64_bibliothek_argument(BIS_speicher_t* speicher, BIS_betriebssystem_t* bs, cons
     return x64_text_kopieren(speicher, puffer);
 }
 
-w32
-spf_x64_verknüpfen(
+#if defined(_WIN32) || defined(WIN32)
+static w32
+x64_def_datei_schreiben(
+    BIS_speicher_t* speicher,
+    BIS_betriebssystem_t* bs,
+    const SPF_ir_modul_t* modul,
+    const char* def_pfad)
+{
+    BIS_SegmentFeld(char) puffer;
+    bis_sf_init(&puffer);
+    const char* kopf = "EXPORTS\r\n";
+    for (const char* p = kopf; *p != '\0'; ++p) bis_sf_hinzufügen(speicher, &puffer, *p);
+
+    n64 rout_anz = modul != NULL ? bis_sf_anzahl(&modul->routinen) : 0;
+    for (n64 ri = 0; ri < rout_anz; ++ri)
+    {
+        SPF_ir_routine_t* r = bis_sf_element((BIS_SegmentFeld(SPF_ir_routine_t)*)&modul->routinen, ri);
+        if (!r->ist_export || r->export_symbol.daten == NULL || r->export_symbol.größe <= 0)
+        {
+            continue;
+        }
+        const char* einr = "    ";
+        for (const char* p = einr; *p != '\0'; ++p) bis_sf_hinzufügen(speicher, &puffer, *p);
+        for (g32 k = 0; k < r->export_symbol.größe; ++k)
+        {
+            bis_sf_hinzufügen(speicher, &puffer, r->export_symbol.daten[k]);
+        }
+        bis_sf_hinzufügen(speicher, &puffer, '\r');
+        bis_sf_hinzufügen(speicher, &puffer, '\n');
+    }
+
+    n64 gr = bis_sf_anzahl(&puffer);
+    char* flach = (char*)speicher->Anfordern(speicher, (g64)(gr + 1));
+    for (n64 i = 0; i < gr; ++i) flach[i] = bis_sf_wert(&puffer, i);
+    flach[gr] = '\0';
+    BIS_text_t txt = { .daten = flach, .größe = (g32)gr, .länge = 0 };
+    return bis_bs_datei_schreiben(bs, bis_text((char*)def_pfad), txt);
+}
+#endif
+
+static w32
+x64_verknüpfen_kern(
     BIS_speicher_t* speicher,
     BIS_betriebssystem_t* bs,
     const SPF_x64_artefakt_t* artefakt,
     BIS_text_t ausgabe_pfad,
+    w32 als_bib,
     SPF_diagnostik_t* diagnostik)
 {
     if (speicher == NULL || bs == NULL || artefakt == NULL ||
@@ -3798,14 +4008,27 @@ spf_x64_verknüpfen(
         return false;
     }
 
-    if (!artefakt->hat_einstieg)
+    if (!als_bib && !artefakt->hat_einstieg)
     {
         if (diagnostik != NULL)
         {
             SPF_fehler_t* f = spf_fehler(
                 speicher,
-                bis_text("x64-Backend: Keine Startroutine zum Verknüpfen vorhanden (für Objektdatei bitte -c verwenden)"),
+                bis_text("x64-Backend: Keine Startroutine zum Verknüpfen vorhanden (für Objektdatei bitte -c, für Bibliothek --bib verwenden)"),
                 SPF_FEHLER_KENNUNG_HAUPTMETHODE_FEHLT);
+            spf_diagnostik_melden_fehler(speicher, diagnostik, (SPF_spanne_t){0}, f);
+        }
+        return false;
+    }
+
+    if (als_bib && artefakt->export_anzahl == 0)
+    {
+        if (diagnostik != NULL)
+        {
+            SPF_fehler_t* f = spf_fehler(
+                speicher,
+                bis_text("x64-Backend: --bib erfordert mindestens eine mit '#export' markierte Routine"),
+                SPF_FEHLER_KENNUNG_FREMD_FEHLER);
             spf_diagnostik_melden_fehler(speicher, diagnostik, (SPF_spanne_t){0}, f);
         }
         return false;
@@ -3855,6 +4078,30 @@ spf_x64_verknüpfen(
     char ziel_cstr[1024];
     snprintf(ziel_cstr, sizeof(ziel_cstr), "%.*s", (int)ausgabe_pfad.größe, ausgabe_pfad.daten);
 
+#if defined(_WIN32) || defined(WIN32)
+    char def_pfad[1040] = {0};
+    char lib_pfad[1040] = {0};
+    char exp_pfad[1040] = {0};
+    if (als_bib)
+    {
+        snprintf(def_pfad, sizeof(def_pfad), "%s.sss_tmp.def", ziel_cstr);
+        size_t zlen = strlen(ziel_cstr);
+        w32 hat_dll = zlen >= 4 && ziel_cstr[zlen - 4] == '.' &&
+            (ziel_cstr[zlen - 3] == 'd' || ziel_cstr[zlen - 3] == 'D') &&
+            (ziel_cstr[zlen - 2] == 'l' || ziel_cstr[zlen - 2] == 'L') &&
+            (ziel_cstr[zlen - 1] == 'l' || ziel_cstr[zlen - 1] == 'L');
+        size_t stamm = hat_dll ? zlen - 4 : zlen;
+        snprintf(lib_pfad, sizeof(lib_pfad), "%.*s.lib", (int)stamm, ziel_cstr);
+        snprintf(exp_pfad, sizeof(exp_pfad), "%.*s.exp", (int)stamm, ziel_cstr);
+        if (!x64_def_datei_schreiben(speicher, bs, artefakt->modul, def_pfad))
+        {
+            bis_bs_datei_löschen(bs, bis_text(obj_pfad));
+            if (rt_temporär) bis_bs_datei_löschen(bs, bis_text(rt_pfad));
+            return false;
+        }
+    }
+#endif
+
     // Bibliotheken der `fremd`-Blöcke
     BIS_text_t bibliotheken[SPF_X64_MAX_BIBLIOTHEKEN];
     g32 bib_anz = 0;
@@ -3882,10 +4129,10 @@ spf_x64_verknüpfen(
                 spf_diagnostik_melden_fehler(speicher, diagnostik, (SPF_spanne_t){0}, f);
             }
             bis_bs_datei_löschen(bs, bis_text(obj_pfad));
-            if (rt_temporär)
-            {
-                bis_bs_datei_löschen(bs, bis_text(rt_pfad));
-            }
+            if (rt_temporär) bis_bs_datei_löschen(bs, bis_text(rt_pfad));
+#if defined(_WIN32) || defined(WIN32)
+            if (als_bib) bis_bs_datei_löschen(bs, bis_text(def_pfad));
+#endif
             return false;
         }
     }
@@ -3900,7 +4147,7 @@ spf_x64_verknüpfen(
     char vcvars_pfad[512];
     if (getenv("LIB") == NULL && x64_win32_vcvars_suchen(bs, vcvars_pfad, (g64)sizeof(vcvars_pfad)))
     {
-        char bat_pfad[1024];
+        char bat_pfad[1040];
         snprintf(bat_pfad, sizeof(bat_pfad), "%.*s.sss_tmp_link.cmd", (int)ausgabe_pfad.größe, ausgabe_pfad.daten);
         char bib_text[8192];
         size_t bib_len = 0;
@@ -3910,20 +4157,30 @@ spf_x64_verknüpfen(
             bib_len += (size_t)snprintf(bib_text + bib_len, sizeof(bib_text) - bib_len, " \"%.*s\"",
                 (int)bibliotheken[k].größe, bibliotheken[k].daten);
         }
+        char dll_text[2200];
+        if (als_bib)
+        {
+            snprintf(dll_text, sizeof(dll_text), " -DSSS_RT_BIBLIOTHEK -shared \"-Wl,/DEF:%s\" \"-Wl,/IMPLIB:%s\"",
+                def_pfad, lib_pfad);
+        }
+        else
+        {
+            dll_text[0] = '\0';
+        }
         char bat_inhalt[16384];
         int bat_len = snprintf(bat_inhalt, sizeof(bat_inhalt),
             "@echo off\r\n"
             "chcp 65001 >nul\r\n" // Pfade in dieser Datei sind UTF-8
             "call \"%s\" >nul 2>&1\r\n"
-            "clang.exe -std=c17 -O2 -fexec-charset=utf-8 -D_CRT_SECURE_NO_WARNINGS \"%s\" \"%s\"%s -o \"%s\"\r\n",
-            vcvars_pfad, obj_pfad, rt_pfad, bib_text, ziel_cstr);
+            "clang.exe -std=c17 -O2 -fexec-charset=utf-8 -D_CRT_SECURE_NO_WARNINGS%s \"%s\" \"%s\"%s -o \"%s\"\r\n",
+            vcvars_pfad, dll_text, obj_pfad, rt_pfad, bib_text, ziel_cstr);
         BIS_text_t bat_txt = { .daten = bat_inhalt, .größe = (g32)(bat_len > 0 ? bat_len : 0), .länge = 0 };
         if (bis_bs_datei_schreiben(bs, bis_text(bat_pfad), bat_txt))
         {
             // INFO: cmd.exe liest '/' im Befehlsnamen als Schalter ("e/x.cmd" -> Befehl "e") und sucht
             // einen Namen ohne Verzeichnis nicht zwingend im aktuellen (NoDefaultCurrentDirectoryInExePath)
             w32 ohne_verzeichnis = strpbrk(bat_pfad, "/\\:") == NULL;
-            char bat_befehl[1030];
+            char bat_befehl[1050];
             snprintf(bat_befehl, sizeof(bat_befehl), "%s%s", ohne_verzeichnis ? ".\\" : "", bat_pfad);
             for (char* z = bat_befehl; *z != '\0'; ++z)
             {
@@ -3941,11 +4198,26 @@ spf_x64_verknüpfen(
     }
     else
     {
-        const char* args[9 + SPF_X64_MAX_BIBLIOTHEKEN] = {
-            "clang.exe", "-std=c17", "-O2", "-fexec-charset=utf-8",
-            "-D_CRT_SECURE_NO_WARNINGS", obj_pfad, rt_pfad
-        };
-        g32 n = 7;
+        char def_arg[1060];
+        char lib_arg[1060];
+        const char* args[16 + SPF_X64_MAX_BIBLIOTHEKEN];
+        g32 n = 0;
+        args[n++] = "clang.exe";
+        args[n++] = "-std=c17";
+        args[n++] = "-O2";
+        args[n++] = "-fexec-charset=utf-8";
+        args[n++] = "-D_CRT_SECURE_NO_WARNINGS";
+        if (als_bib)
+        {
+            snprintf(def_arg, sizeof(def_arg), "-Wl,/DEF:%s", def_pfad);
+            snprintf(lib_arg, sizeof(lib_arg), "-Wl,/IMPLIB:%s", lib_pfad);
+            args[n++] = "-DSSS_RT_BIBLIOTHEK";
+            args[n++] = "-shared";
+            args[n++] = def_arg;
+            args[n++] = lib_arg;
+        }
+        args[n++] = obj_pfad;
+        args[n++] = rt_pfad;
         for (g32 k = 0; k < bib_anz; ++k) args[n++] = bibliotheken[k].daten;
         args[n++] = "-o";
         args[n++] = ziel_cstr;
@@ -3953,10 +4225,22 @@ spf_x64_verknüpfen(
             bs, args, n, &exit_code, linker_ausgabe, (g64)sizeof(linker_ausgabe), NULL);
     }
 #else
-    const char* fest[] = { "clang", "-std=c17", "-O2", "-pthread", "-fexec-charset=utf-8", obj_pfad, rt_pfad };
-    const char* args[sizeof(fest) / sizeof(fest[0]) + 2 + SPF_X64_MAX_BIBLIOTHEKEN];
-    g32 n = (g32)(sizeof(fest) / sizeof(fest[0]));
-    memcpy(args, fest, sizeof(fest));
+    const char* args[16 + SPF_X64_MAX_BIBLIOTHEKEN];
+    g32 n = 0;
+    args[n++] = "clang";
+    args[n++] = "-std=c17";
+    args[n++] = "-O2";
+    args[n++] = "-pthread";
+    args[n++] = "-fexec-charset=utf-8";
+    if (als_bib)
+    {
+        args[n++] = "-DSSS_RT_BIBLIOTHEK";
+        args[n++] = "-shared";
+        args[n++] = "-fPIC";
+        args[n++] = "-fvisibility=hidden";
+    }
+    args[n++] = obj_pfad;
+    args[n++] = rt_pfad;
     for (g32 k = 0; k < bib_anz; ++k) args[n++] = bibliotheken[k].daten;
     args[n++] = "-o";
     args[n++] = ziel_cstr;
@@ -3970,6 +4254,13 @@ spf_x64_verknüpfen(
     {
         bis_bs_datei_löschen(bs, bis_text(rt_pfad));
     }
+#if defined(_WIN32) || defined(WIN32)
+    if (als_bib)
+    {
+        bis_bs_datei_löschen(bs, bis_text(def_pfad));
+        bis_bs_datei_löschen(bs, bis_text(exp_pfad));
+    }
+#endif
 
     if (!gestartet || exit_code != 0)
     {
@@ -3985,4 +4276,26 @@ spf_x64_verknüpfen(
     }
 
     return true;
+}
+
+w32
+spf_x64_verknüpfen(
+    BIS_speicher_t* speicher,
+    BIS_betriebssystem_t* bs,
+    const SPF_x64_artefakt_t* artefakt,
+    BIS_text_t ausgabe_pfad,
+    SPF_diagnostik_t* diagnostik)
+{
+    return x64_verknüpfen_kern(speicher, bs, artefakt, ausgabe_pfad, false, diagnostik);
+}
+
+w32
+spf_x64_bibliothek_verknüpfen(
+    BIS_speicher_t* speicher,
+    BIS_betriebssystem_t* bs,
+    const SPF_x64_artefakt_t* artefakt,
+    BIS_text_t ausgabe_pfad,
+    SPF_diagnostik_t* diagnostik)
+{
+    return x64_verknüpfen_kern(speicher, bs, artefakt, ausgabe_pfad, true, diagnostik);
 }

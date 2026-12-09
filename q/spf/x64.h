@@ -33,6 +33,7 @@ struct SPF_x64_artefakt_t
     SPF_x64_objekt_puffer_t objekt;
     SPF_x64_statistik_t statistik;
     w32 hat_einstieg;
+    n32 export_anzahl;
     g32 haupt_routine_id;
     SPF_ir_modul_t* modul; // für die beim Verknüpfen nötigen Bibliotheken
 };
@@ -66,6 +67,13 @@ w32 spf_x64_objekt_schreiben(
     BIS_text_t objekt_pfad);
 
 w32 spf_x64_verknüpfen(
+    BIS_speicher_t* speicher,
+    BIS_betriebssystem_t* bs,
+    const SPF_x64_artefakt_t* artefakt,
+    BIS_text_t ausgabe_pfad,
+    SPF_diagnostik_t* diagnostik);
+
+w32 spf_x64_bibliothek_verknüpfen(
     BIS_speicher_t* speicher,
     BIS_betriebssystem_t* bs,
     const SPF_x64_artefakt_t* artefakt,

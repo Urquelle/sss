@@ -288,6 +288,7 @@ spf_ir_routine_hinzufügen(
     bis_sf_init(&r->wert_typen);
     bis_sf_init(&r->aufruf_argumente);
     bis_sf_init(&r->parameter_stapel);
+    bis_sf_init(&r->parameter_nische);
     r->nächste_wert_id = 0;
 
     if (name.daten != NULL && name.größe > 0)
@@ -1087,6 +1088,10 @@ spf_ir_modul_ausgeben(SPF_ir_modul_t* modul, FILE* ausgabe)
         if (r->ist_fremd)
         {
             fprintf(ausgabe, "  fremd »%.*s«\n", (int)r->fremd_symbol.größe, r->fremd_symbol.daten);
+        }
+        if (r->ist_export)
+        {
+            fprintf(ausgabe, "  #export »%.*s«\n", (int)r->export_symbol.größe, r->export_symbol.daten);
         }
 
         n64 b_anz = bis_sf_anzahl(&r->blöcke);
