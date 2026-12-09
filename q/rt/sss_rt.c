@@ -142,6 +142,29 @@ sss_rt_umgebung_laden(void)
     return sss_rt_umgebung;
 }
 
+// Callbacks (k/ffi.md 5.5): Jeder fremde Aufruf merkt sich die umgebung des Fadens (R15); der Einstieg eines
+// Callbacks holt sie hier wieder. Ein Faden ohne Arena führt kein SSS aus und kann keinen Callback bedienen.
+static _Thread_local void* sss_rt_umgebung_gemerkt = NULL;
+
+void
+sss_rt_umgebung_merken(void* umgebung)
+{
+    sss_rt_umgebung_gemerkt = umgebung;
+}
+
+void*
+sss_rt_callback_betreten(void)
+{
+    if (sss_rt_arena == NULL)
+    {
+        fprintf(stderr,
+            "Laufzeitfehler: Callback aus einem Faden, der kein SSS ausführt (Callbacks aus fremden Fäden werden noch nicht unterstützt)\n");
+        fflush(stderr);
+        exit(1);
+    }
+    return sss_rt_umgebung_gemerkt != NULL ? sss_rt_umgebung_gemerkt : sss_rt_umgebung;
+}
+
 void
 sss_rt_ergebnis_setzen(int64_t idx, int64_t wert)
 {

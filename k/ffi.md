@@ -297,6 +297,13 @@ C/qsort(zahlen/daten; zahlen/länge; 4; Vergleiche).
 - The entry function (native) is C-ABI: it saves the callee-saved registers, restores `R15`, calls the routine and returns the result by the platform rules. C may use `R15` itself while it calls back, which is why the entry restores it.
 - The pointer stays valid for the lifetime of the program (native) or of the `Schöpfer` (VM). If C keeps it longer, calling it is undefined.
 
+**Implementation notes (native)**
+
+- The call site passes `SPF_IR_OP_RÜCKRUF_ADRESSE` (the routine id) instead of the routine address. The x64 backend creates one entry `sss_rueckruf_<id>` per target routine: it saves the argument registers, calls `sss_rt_callback_betreten` (which returns the saved `umgebung` and ends the program when the thread has no arena), sets `R15`, restores the arguments canonically (narrow integers, `D32` as `double`) and calls the routine. `R15` of the caller comes back on return.
+- If any foreign routine takes a callback, every foreign call saves `R15` first (`SPF_IR_OP_UMGEBUNG_MERKEN` calls `sss_rt_umgebung_merken`, a thread-local store in the runtime). Programs without callbacks pay nothing.
+- The entry passes only register arguments: Win64 four, SysV six integers/pointers and eight floating-point values. More is a diagnostic.
+- Checked on Win64 by running (qsort, bsearch, stored and nullable callbacks, `G8`/`D32`/`D64` arguments, a callback that calls C, a callback from a foreign thread); the SysV entry has not been executed.
+
 **Backends**
 
 Native x64 and the VM bridge are implemented together, for Win64 and SysV. In the VM, an entry created at run time re-enters the interpreter on the same thread with its own register stack.

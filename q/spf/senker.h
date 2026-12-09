@@ -78,6 +78,7 @@ struct SPF_senker_t
     BIS_SegmentFeld(SPF_senker_abschluss_t) final_stapel;
     BIS_SegmentFeld(SPF_senker_markierung_t) markierungen;
     w32 final_aktiv;
+    w32 hat_rückrufe; // eine fremde Routine nimmt einen Callback: jeder fremde Aufruf merkt die umgebung (k/ffi.md 5.5)
     SPF_sicherheits_modus_e sicherheits_modus;
 };
 

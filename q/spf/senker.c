@@ -9,6 +9,9 @@
 static g32 senker_ausdruck_senken(SPF_senker_t* s, SYN_knoten_t* knoten);
 static g32 senker_lwert_adresse(SPF_senker_t* s, SYN_knoten_t* knoten);
 static void senker_anweisung_senken(SPF_senker_t* s, SYN_knoten_t* knoten);
+static w32 senker_ist_rückruf_typ(SEM_datentyp_t* dt);
+static g32 senker_rückruf_argument_senken(SPF_senker_t* s, SYN_knoten_t* arg, SEM_datentyp_t* pdt);
+static void senker_fremd_umgebung_merken(SPF_senker_t* s);
 static g32 senker_c_variadischer_aufruf_senken(SPF_senker_t* s, SYN_knoten_t* knoten, SPF_ir_routine_t* hülle, SEM_datentyp_t* r_dt);
 static void senker_kompositum_in_ziel_senken(SPF_senker_t* s, SYN_knoten_t* knoten, g32 ziel_adr, SEM_datentyp_t* ziel_dt);
 static void senker_standardwerte(SPF_senker_t* s, g32 adr, SEM_datentyp_t* dt);
@@ -2946,7 +2949,15 @@ senker_ausdruck_senken(SPF_senker_t* s, SYN_knoten_t* knoten)
                     SYN_knoten_t* arg = bis_feld_zgr_element(argumente, i);
                     SEM_datentyp_t* pdt = (ziel_dt != NULL && hat_empf + i < bis_feld_anzahl(ziel_dt->routine.parameter))
                         ? *(SEM_datentyp_t**)bis_feld_zgr_element(ziel_dt->routine.parameter, hat_empf + i) : NULL;
-                    g32 w = senker_ausdruck_mit_zieltyp_senken(s, arg, pdt);
+                    g32 w = SPF_IR_WERT_UNGÜLTIG;
+                    if (ziel_r->fremd_symbol.größe > 0 && senker_ist_rückruf_typ(pdt))
+                    {
+                        w = senker_rückruf_argument_senken(s, arg, pdt); // C bekommt den Einstieg, nicht die SSS-Routine
+                    }
+                    if (w == SPF_IR_WERT_UNGÜLTIG)
+                    {
+                        w = senker_ausdruck_mit_zieltyp_senken(s, arg, pdt);
+                    }
                     if ((n64)(hat_empf + i) < bis_sf_anzahl(&ziel_r->parameter_typen))
                     {
                         SPF_ir_typ_e erw = bis_sf_wert(&ziel_r->parameter_typen, (n64)(hat_empf + i));
@@ -3811,6 +3822,96 @@ senker_anweisung_senken(SPF_senker_t* s, SYN_knoten_t* knoten)
     }
 }
 
+// --- Callbacks: C ruft SSS (k/ffi.md 5.5) ---
+
+static w32
+senker_ist_rückruf_typ(SEM_datentyp_t* dt)
+{
+    return dt != NULL && (dt->art == SPF_DATENTYP_ART_ROUTINE ||
+                          (dt->art == SPF_DATENTYP_ART_VARIANTE && dt->variante.ist_nische &&
+                           dt->variante.nische_typ != NULL && dt->variante.nische_typ->art == SPF_DATENTYP_ART_ROUTINE));
+}
+
+// Jeder fremde Aufruf merkt sich die umgebung des Fadens, damit ein Callback sie wiederherstellen kann.
+// Nur nötig, wenn das Programm irgendwo einen Callback übergibt (s->hat_rückrufe).
+static void
+senker_fremd_umgebung_merken(SPF_senker_t* s)
+{
+    if (!s->hat_rückrufe)
+    {
+        return;
+    }
+    SPF_ir_anweisung_t a = {
+        .op = SPF_IR_OP_UMGEBUNG_MERKEN,
+        .typ = SPF_IR_TYP_EINHEIT,
+        .op1 = senker_umgebung_laden(s),
+        .op2 = SPF_IR_WERT_UNGÜLTIG,
+    };
+    senker_emit(s, a, false);
+}
+
+// Argument für einen Routinentyp-Parameter einer fremden Routine: C bekommt den Einstieg, der die benannte
+// Routine als Callback ruft. Bei `Option[…]` liegt er in einem Option-Platz. SPF_IR_WERT_UNGÜLTIG, wenn das
+// Argument keine benannte Routine ist (`/Nichts`): dann gilt der gewöhnliche Weg.
+static g32
+senker_rückruf_argument_senken(SPF_senker_t* s, SYN_knoten_t* arg, SEM_datentyp_t* pdt)
+{
+    w32 ist_option = pdt->art == SPF_DATENTYP_ART_VARIANTE;
+    SYN_knoten_t* benannt = arg;
+    if (ist_option && arg->art == AST_KNOTEN_AUSDRUCK_AUFRUF && arg->ausdruck->aufruf.basis != NULL &&
+        arg->ausdruck->aufruf.basis->art == AST_KNOTEN_AUSDRUCK_VARIANTE_KURZ &&
+        bis_feld_anzahl(arg->ausdruck->aufruf.argumente) == 1)
+    {
+        benannt = bis_feld_zgr_element(arg->ausdruck->aufruf.argumente, 0);
+    }
+    if (benannt == NULL || benannt->symbol == NULL || benannt->symbol->art != SYM_ROUTINE ||
+        (benannt->art != AST_KNOTEN_AUSDRUCK_BEZEICHNER && benannt->art != AST_KNOTEN_AUSDRUCK_EIGENSCHAFT))
+    {
+        return SPF_IR_WERT_UNGÜLTIG;
+    }
+    SPF_senker_symbol_eintrag_t* e = senker_modul_symbol_suchen(s, benannt->symbol, benannt->symbol->name);
+    if (e == NULL || e->routine_id == SPF_IR_ROUTINE_UNGÜLTIG)
+    {
+        return SPF_IR_WERT_UNGÜLTIG;
+    }
+    SPF_ir_anweisung_t a = {
+        .op = SPF_IR_OP_RÜCKRUF_ADRESSE,
+        .typ = SPF_IR_TYP_ZEIGER,
+        .op1 = SPF_IR_WERT_UNGÜLTIG,
+        .op2 = SPF_IR_WERT_UNGÜLTIG,
+        .ganz_wert = e->routine_id,
+    };
+    g32 einstieg = senker_emit(s, a, true);
+    if (!ist_option)
+    {
+        return einstieg;
+    }
+    g32 platz = senker_emit_alloka(s, 8);
+    senker_emit_speichern(s, platz, einstieg, SPF_IR_TYP_ZEIGER);
+    return platz;
+}
+
+// Der Einstieg gibt die Argumente nur in Registern weiter: Win64 vier, SysV sechs Ganzzahlen/Zeiger und acht Fließkommazahlen
+static w32
+senker_rückruf_register_reichen(SPF_senker_t* s, SEM_datentyp_t* routine_dt)
+{
+    g32 ganz = 0;
+    g32 gleit = 0;
+    for (g32 i = 0; i < bis_feld_anzahl(routine_dt->routine.parameter); ++i)
+    {
+        SEM_datentyp_t* pt = *(SEM_datentyp_t**)bis_feld_zgr_element(routine_dt->routine.parameter, i);
+        if (spf_ir_typ_ist_dezimal(spf_ir_typ_von_datentyp(pt)))
+        {
+            gleit += 1;
+        }
+        else
+        {
+            ganz += 1;
+        }
+    }
+    return s->schöpfer->ziel_sysv ? (ganz <= 6 && gleit <= 8) : (ganz + gleit <= 4);
+}
+
 // --- Schablonen als Wert an C (k/ffi.md 5.4) ---
 // Die Hülle zerlegt jede Schablone nach der ABI in Skalare; die externe Routine bekommt nur Skalare.
 // Eine Schablone, die in Registern zurückkommt, landet in einem Puffer: das letzte Aufrufargument.
@@ -4084,9 +4185,14 @@ senker_fremd_anlegen(SPF_senker_t* s, SPF_ir_routine_t* r, SYN_knoten_t* dekl)
                  pdt->variante.nische_typ != NULL && pdt->variante.nische_typ->art == SPF_DATENTYP_ART_ROUTINE));
             if (ist_routine)
             {
-                spf_diagnostik_melden_fehler_fremd(s->speicher, s->diagnostik, dekl->spanne,
-                    bis_text("Ein Callback an eine fremde Routine ist noch nicht umgesetzt (sss-uaw.3.2, sss-uaw.3.3)."));
-                break;
+                s->hat_rückrufe = true;
+                SEM_datentyp_t* cb = pdt->art == SPF_DATENTYP_ART_ROUTINE ? pdt : pdt->variante.nische_typ;
+                if (!senker_rückruf_register_reichen(s, cb))
+                {
+                    spf_diagnostik_melden_fehler_fremd(s->speicher, s->diagnostik, dekl->spanne,
+                        bis_text("Ein Callback hat zu viele Parameter: nur Registerargumente werden weitergegeben "
+                                 "(Win64 vier, SysV sechs Ganzzahlen/Zeiger und acht Fließkommazahlen)."));
+                }
             }
         }
     }
@@ -4289,6 +4395,7 @@ senker_fremd_hülle_wert_senken(
         bis_sf_hinzufügen(s->speicher, &werte, puffer);
     }
 
+    senker_fremd_umgebung_merken(s);
     g32 arg_start = (g32)bis_sf_anzahl(&r->aufruf_argumente);
     g32 anzahl = (g32)bis_sf_anzahl(&werte);
     for (g32 i = 0; i < anzahl; ++i)
@@ -4365,6 +4472,7 @@ senker_fremd_hülle_senken(SPF_senker_t* s, SPF_ir_routine_t* r, SEM_datentyp_t*
         }
     }
 
+    senker_fremd_umgebung_merken(s);
     g32 arg_start = (g32)bis_sf_anzahl(&r->aufruf_argumente);
     for (g32 p = 0; p < p_anz; ++p)
     {
@@ -4425,7 +4533,15 @@ senker_c_variadischer_aufruf_senken(SPF_senker_t* s, SYN_knoten_t* knoten, SPF_i
     {
         SYN_knoten_t* arg = bis_feld_zgr_element(argumente, i);
         SEM_datentyp_t* pdt = *(SEM_datentyp_t**)bis_feld_zgr_element(r_dt->routine.parameter, i);
-        g32 w = senker_ausdruck_mit_zieltyp_senken(s, arg, pdt);
+        g32 w = SPF_IR_WERT_UNGÜLTIG;
+        if (senker_ist_rückruf_typ(pdt))
+        {
+            w = senker_rückruf_argument_senken(s, arg, pdt);
+        }
+        if (w == SPF_IR_WERT_UNGÜLTIG)
+        {
+            w = senker_ausdruck_mit_zieltyp_senken(s, arg, pdt);
+        }
         if (senker_variante_ist_nische(pdt))
         {
             w = senker_emit_laden(s, w, SPF_IR_TYP_ZEIGER);
@@ -4490,6 +4606,7 @@ senker_c_variadischer_aufruf_senken(SPF_senker_t* s, SYN_knoten_t* knoten, SPF_i
         werte[anzahl++] = w;
     }
 
+    senker_fremd_umgebung_merken(s);
     g32 arg_start = (g32)bis_sf_anzahl(&s->aktuelle_routine->aufruf_argumente);
     for (g32 i = 0; i < anzahl; ++i)
     {

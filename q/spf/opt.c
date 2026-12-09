@@ -1862,6 +1862,7 @@ opt_anweisung_ist_rein(const SPF_ir_anweisung_t* a, w32 prüfe_überlauf)
         case SPF_IR_OP_GLOBAL_ADRESSE:
         case SPF_IR_OP_VTABLE_ADRESSE:
         case SPF_IR_OP_ROUTINE_ADRESSE:
+        case SPF_IR_OP_RÜCKRUF_ADRESSE:
         case SPF_IR_OP_ADRESSE_VERSATZ:
         case SPF_IR_OP_ADRESSE_INDEX:
         case SPF_IR_OP_UMGEBUNG_LADEN:

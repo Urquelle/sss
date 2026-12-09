@@ -229,6 +229,7 @@ spf_ir_op_name(SPF_ir_op_e op)
         case SPF_IR_OP_GLOBAL_ADRESSE:  return "global.adr";
         case SPF_IR_OP_VTABLE_ADRESSE:  return "vtable.adr";
         case SPF_IR_OP_ROUTINE_ADRESSE: return "routine.adr";
+        case SPF_IR_OP_RÜCKRUF_ADRESSE: return "rückruf.adr";
         case SPF_IR_OP_ADRESSE_VERSATZ: return "adr.versatz";
         case SPF_IR_OP_ADRESSE_INDEX:   return "adr.index";
         case SPF_IR_OP_LADEN:           return "laden";
@@ -248,6 +249,7 @@ spf_ir_op_name(SPF_ir_op_e op)
         case SPF_IR_OP_AUSGABE:         return "ausgabe";
         case SPF_IR_OP_UMGEBUNG_LADEN:  return "umgebung.laden";
         case SPF_IR_OP_UMGEBUNG_SETZEN: return "umgebung.setzen";
+        case SPF_IR_OP_UMGEBUNG_MERKEN: return "umgebung.merken";
         case SPF_IR_OP_TEXT_LÄNGE:      return "text.länge";
         case SPF_IR_OP_TEXT_DATEN:      return "text.daten";
         case SPF_IR_OP_SPRUNG:          return "sprung";
@@ -916,7 +918,7 @@ spf_ir_modul_prüfen(
                         ok = false;
                     }
                 }
-                else if (a->op == SPF_IR_OP_ROUTINE_ADRESSE)
+                else if (a->op == SPF_IR_OP_ROUTINE_ADRESSE || a->op == SPF_IR_OP_RÜCKRUF_ADRESSE)
                 {
                     if (a->ganz_wert < 0 || (n64)a->ganz_wert >= routinen_anzahl)
                     {
@@ -1006,7 +1008,7 @@ spf_ir_erreichbar(BIS_speicher_t* speicher, SPF_ir_modul_t* modul, g32 start_id,
                 {
                     return r;
                 }
-                if (a->op == SPF_IR_OP_AUFRUF || a->op == SPF_IR_OP_ROUTINE_ADRESSE)
+                if (a->op == SPF_IR_OP_AUFRUF || a->op == SPF_IR_OP_ROUTINE_ADRESSE || a->op == SPF_IR_OP_RÜCKRUF_ADRESSE)
                 {
                     IR_VORMERKEN(a->ganz_wert);
                 }
@@ -1130,6 +1132,7 @@ spf_ir_modul_ausgeben(SPF_ir_modul_t* modul, FILE* ausgabe)
                         fprintf(ausgabe, " %lld", (long long)a->ganz_wert);
                         break;
                     case SPF_IR_OP_ROUTINE_ADRESSE:
+                    case SPF_IR_OP_RÜCKRUF_ADRESSE:
                     {
                         SPF_ir_routine_t* zr = bis_sf_element(&modul->routinen, (n64)a->ganz_wert);
                         fprintf(ausgabe, " @%.*s", (int)zr->name.größe, zr->name.daten);

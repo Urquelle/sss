@@ -156,6 +156,9 @@ static const char qs_fremd_variadisch_programm[] =
 // Schablonen als Wert: C-Quelle und Programm aus einer Formtabelle (t/fremd_wert_daten.inc)
 #include "fremd_wert_daten.inc"
 
+// Callbacks: C-Bibliothek und Programme (t/fremd_rueckruf_daten.inc)
+#include "fremd_rueckruf_daten.inc"
+
 static const char qs_fremd_null_programm[] =
     QS_FREMD_KOPF
     "Ausführen || () -> G32\n"
@@ -226,6 +229,7 @@ fremd_prüfer_alle_prüfungen_ausführen(SPF_schöpfer_t* schöpfer, Fremd_Prüf
     fremd_prüfer_prüfung_ausführen(schöpfer, prüfer, bis_text("Fremd: Schablonen als Wert nativ (1 bis 24 Byte, Ganzzahl/float/double/gemischt, -O0/-O2)"), fremd_prüfer_wert_nativ_prüfen, ausgabe);
     fremd_prüfer_prüfung_ausführen(schöpfer, prüfer, bis_text("Fremd: Schablonen als Wert in der VM (wie nativ, -O0/-O2)"), fremd_prüfer_wert_vm_prüfen, ausgabe);
     fremd_prüfer_prüfung_ausführen(schöpfer, prüfer, bis_text("Fremd: Fehlerkennung der C-Laufzeit (errno), nativ und VM"), fremd_prüfer_fehlerkennung_prüfen, ausgabe);
+    fremd_prüfer_prüfung_ausführen(schöpfer, prüfer, bis_text("Fremd: Callbacks nativ (qsort/bsearch, gespeichert, nullbar, fremder Faden)"), fremd_prüfer_rückruf_nativ_prüfen, ausgabe);
     fremd_prüfer_prüfung_ausführen(schöpfer, prüfer, bis_text("Fremd: variadische C-Funktionen nativ (Promotionen, Spreizung, AL, -O0/-O2)"), fremd_prüfer_variadisch_nativ_prüfen, ausgabe);
     fremd_prüfer_prüfung_ausführen(schöpfer, prüfer, bis_text("Fremd: dieselbe C-Bibliothek in der VM (-O0/-O2)"), fremd_prüfer_vm_prüfen, ausgabe);
     fremd_prüfer_prüfung_ausführen(schöpfer, prüfer, bis_text("Fremd: »#!« mit und ohne Erlaubnis, abweichendes Ziel"), fremd_prüfer_erstellungszeit_prüfen, ausgabe);
@@ -280,6 +284,67 @@ fremd_prüfer_wert_nativ_prüfen(SPF_schöpfer_t* schöpfer, Fremd_Prüfer* prü
 
     bis_bs_datei_löschen(&bs, bis_text("e/qs_fremd_w.c"));
     bis_bs_datei_löschen(&bs, bis_text("e/qs_fremd_w.obj"));
+    qs_fremd_nebendateien_löschen(&bs);
+
+    bis_speicher_arena_zerstören(&sp);
+    return prüfung_ergebnis_erfolg();
+}
+
+// Callbacks (k/ffi.md 5.5), nativ: qsort/bsearch aus der C-Laufzeit, gespeicherte und nullbare Callbacks,
+// schmale Ganzzahlen, D32 und D64, Callback ruft fremden Code; -O0 und -O2. Ein Callback aus einem
+// fremden Faden beendet das Programm mit Meldung und Exitcode 1.
+Prüfung_Ergebnis
+fremd_prüfer_rückruf_nativ_prüfen(SPF_schöpfer_t* schöpfer, Fremd_Prüfer* prüfer)
+{
+    (void)schöpfer;
+    (void)prüfer;
+    BIS_speicher_t sp = bis_speicher_arena(BIS_SPEICHER_MERKMAL_0);
+    BIS_betriebssystem_t bs = bis_bs();
+
+    BIS_text_t inhalt = {.daten = (char*)qs_fremd_rückruf_c_quelle, .größe = (g32)strlen(qs_fremd_rückruf_c_quelle)};
+    TEST_ANNAHME(bis_bs_datei_schreiben(&bs, bis_text("e/qs_fremd_r.c"), inhalt), "C-Quelle schreiben");
+    const char* args[] = {"clang", "-std=c17", "-O2", "-c", "e/qs_fremd_r.c", "-o", "e/qs_fremd_r.obj"};
+    g32 code = -1;
+    char meldungen[2048] = {0};
+    TEST_ANNAHME(bis_bs_prozess_ausführen(&bs, args, 7, &code, meldungen, (g64)sizeof(meldungen), NULL) && code == 0,
+        "C-Bibliothek übersetzen");
+
+#if defined(_WIN32) || defined(WIN32)
+    const char* exe = "e/qs_fremd_r.exe";
+#else
+    const char* exe = "e/qs_fremd_r";
+#endif
+    const SPF_opt_stufe_e stufen[] = {SPF_OPT_STUFE_O0, SPF_OPT_STUFE_O2};
+    for (g32 i = 0; i < 2; ++i)
+    {
+        SPF_ir_modul_t* modul = qs_x64_text_zu_ir(&sp, bs, bis_text("e/qs_fremd_r.sss"),
+            bis_text((char*)qs_fremd_rückruf_programm), SPF_SICHERHEIT_DEBUG, stufen[i]);
+        TEST_ANNAHME(modul != NULL, "IR für das Callback-Programm fehlt");
+        char ausgabe[1024] = {0};
+        code = -1;
+        TEST_ANNAHME(qs_x64_nativ_bauen_und_ausführen(&sp, &bs, modul, exe, &code, ausgabe, (g64)sizeof(ausgabe)),
+            "Callback-Programm verknüpfen");
+        if (code != 0)
+        {
+            fprintf(stderr, "%s\n", ausgabe);
+        }
+        TEST_ANNAHME_GL_G32(0, code, "Callback-Programm muss mit 0 enden");
+        TEST_ANNAHME(strstr(ausgabe, "4711") != NULL, "Ausgabe fehlt");
+    }
+
+    SPF_ir_modul_t* modul = qs_x64_text_zu_ir(&sp, bs, bis_text("e/qs_fremd_r.sss"),
+        bis_text((char*)qs_fremd_rückruf_faden_programm), SPF_SICHERHEIT_DEBUG, SPF_OPT_STUFE_O0);
+    TEST_ANNAHME(modul != NULL, "IR für den Callback aus dem fremden Faden fehlt");
+    char faden_ausgabe[1024] = {0};
+    code = -1;
+    TEST_ANNAHME(qs_x64_nativ_bauen_und_ausführen(&sp, &bs, modul, exe, &code, faden_ausgabe, (g64)sizeof(faden_ausgabe)),
+        "Programm mit Callback aus dem fremden Faden verknüpfen");
+    TEST_ANNAHME_GL_G32(1, code, "Callback aus dem fremden Faden muss das Programm beenden");
+    TEST_ANNAHME(strstr(faden_ausgabe, "kein SSS ausf") != NULL, "Meldung zum fremden Faden fehlt");
+    TEST_ANNAHME(strstr(faden_ausgabe, "4711") == NULL, "Das Programm darf nach dem Fehler nicht weiterlaufen");
+
+    bis_bs_datei_löschen(&bs, bis_text("e/qs_fremd_r.c"));
+    bis_bs_datei_löschen(&bs, bis_text("e/qs_fremd_r.obj"));
     qs_fremd_nebendateien_löschen(&bs);
 
     bis_speicher_arena_zerstören(&sp);

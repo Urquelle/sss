@@ -1838,6 +1838,15 @@ vm_routine_ausführen_intern(
                 rahmen->umgebung_adr = regs[bef->a].n;
                 break;
 
+            case SPF_IR_OP_UMGEBUNG_MERKEN:
+                break; // nur native Einstiege brauchen die gemerkte umgebung
+
+            case SPF_IR_OP_RÜCKRUF_ADRESSE:
+                erg.erfolgreich = false;
+                erg.schritte_ausgeführt = *schritte_zgr;
+                erg.fehler_text = bis_text("VM: Callbacks an fremde Routinen laufen noch nicht in der VM (sss-uaw.3.3); nativ bauen mit --backend x64");
+                return erg;
+
             case SPF_IR_OP_PANIK:
             {
                 erg.erfolgreich = false;

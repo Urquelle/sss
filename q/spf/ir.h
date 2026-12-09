@@ -92,6 +92,7 @@ typedef enum SPF_ir_op_e
     SPF_IR_OP_GLOBAL_ADRESSE,
     SPF_IR_OP_VTABLE_ADRESSE,
     SPF_IR_OP_ROUTINE_ADRESSE, // Routinenwert: ganz_wert = Routine-Index
+    SPF_IR_OP_RÜCKRUF_ADRESSE, // C-Funktionszeiger auf einen Einstieg, der die Routine `ganz_wert` als Callback ruft (k/ffi.md 5.5)
     SPF_IR_OP_ADRESSE_VERSATZ,
     SPF_IR_OP_ADRESSE_INDEX,
     SPF_IR_OP_LADEN,
@@ -116,6 +117,7 @@ typedef enum SPF_ir_op_e
     SPF_IR_OP_AUSGABE,
     SPF_IR_OP_UMGEBUNG_LADEN,
     SPF_IR_OP_UMGEBUNG_SETZEN,
+    SPF_IR_OP_UMGEBUNG_MERKEN, // op1 = umgebung: die Laufzeit merkt sie sich für Callbacks dieses Fadens
 
     // Texte: Ein Text-Wert ist die Nummer im Textpool (0 = leerer Text)
     SPF_IR_OP_TEXT_LÄNGE,   // Länge in Bytes

@@ -319,6 +319,8 @@ x64_abi_int_arg_reg(SPF_x64_ziel_e ziel, g32 idx)
     return (idx >= 0 && idx < 6) ? regs[idx] : SPF_X64_REG_KEIN;
 }
 
+static BIS_text_t x64_rückruf_symbol(SPF_x64_modul_bau_t* mb, g32 id);
+
 static void
 x64_rt_aufruf_0(SPF_x64_kodierer_t* kod, const char* sym)
 {
@@ -1552,6 +1554,16 @@ x64_anweisung_ausgeben(SPF_x64_routine_bau_t* rb, const SPF_ir_anweisung_t* ia)
             x64_wert_speichern_gpr(rb, ia->ziel, SPF_X64_RAX);
             break;
 
+        case SPF_IR_OP_RÜCKRUF_ADRESSE:
+            spf_x64_lea_rip_relok(kod, SPF_X64_RAX, x64_rückruf_symbol(rb->mb, (g32)ia->ganz_wert), 0);
+            x64_wert_speichern_gpr(rb, ia->ziel, SPF_X64_RAX);
+            break;
+
+        case SPF_IR_OP_UMGEBUNG_MERKEN:
+            x64_wert_laden_gpr(rb, ia->op1, SPF_X64_RAX);
+            x64_rt_aufruf_1_int(kod, ziel, "sss_rt_umgebung_merken", SPF_X64_RAX);
+            break;
+
         case SPF_IR_OP_VTABLE_ADRESSE:
         {
             n32 off = rb->mb->vtable_versätze[(n64)ia->ganz_wert];
@@ -2422,6 +2434,107 @@ x64_einstieg_erzeugen(SPF_x64_modul_bau_t* mb, g32 haupt_id)
     spf_x64_ret(kod);
 }
 
+// Symbolname des C-ABI-Einstiegs für Callbacks auf die Routine `id` (k/ffi.md 5.5)
+static BIS_text_t
+x64_rückruf_symbol(SPF_x64_modul_bau_t* mb, g32 id)
+{
+    char* name = mb->speicher->Anfordern(mb->speicher, 40);
+    snprintf(name, 40, "sss_rueckruf_%d", id);
+    return bis_text(name);
+}
+
+// C-ABI-Einstieg für einen Callback auf die SSS-Routine `id`: C ruft ihn mit den Argumenten der Routine.
+// Er sichert die Argumentregister, holt die umgebung des Fadens aus der Laufzeit (und beendet das Programm,
+// wenn der Faden kein SSS ausführt), setzt R15, stellt die Argumente kanonisch wieder her (schmale Ganzzahlen,
+// D32 als double) und ruft die Routine. R15 des Aufrufers bleibt erhalten. Nur Registerargumente.
+static void
+x64_rückruf_erzeugen(SPF_x64_modul_bau_t* mb, g32 id)
+{
+    SPF_x64_kodierer_t* kod = mb->kod;
+    SPF_x64_ziel_e ziel = mb->ziel;
+    SPF_ir_routine_t* ziel_r = bis_sf_element(&mb->modul->routinen, (n64)id);
+    w32 win = ziel == SPF_X64_ZIEL_WIN64;
+
+    spf_x64_kod_ausrichten(kod, 16, 0x90);
+    SPF_x64_symbol_t sym = {
+        .name = x64_rückruf_symbol(mb, id),
+        .sektion = SPF_X64_SEKT_TEXT,
+        .versatz = spf_x64_kod_position(kod),
+        .ist_global = true,
+        .ist_funktion = true,
+    };
+    bis_sf_hinzufügen(mb->speicher, &mb->symbole, sym);
+
+    // Rahmen: Win64 32 Byte Schattenraum, dann 4 Int- und 4 XMM-Plätze; SysV 6 Int- und 8 XMM-Plätze.
+    // Nach push rbp / push r15 steht RSP bei 8 modulo 16, der Rahmen ergänzt auf 16.
+    g32 rahmen = win ? 104 : 120;
+    g32 int_basis = win ? 32 : 0;
+    g32 gleit_basis = win ? 64 : 48;
+    g32 int_max = win ? 4 : 6;
+    g32 gleit_max = win ? 4 : 8;
+
+    spf_x64_push(kod, SPF_X64_RBP);
+    spf_x64_mov_rr(kod, SPF_X64_RBP, SPF_X64_RSP);
+    spf_x64_push(kod, SPF_X64_UMGEBUNG);
+    spf_x64_sub_ri32(kod, SPF_X64_RSP, rahmen);
+
+    for (g32 i = 0; i < int_max; ++i)
+    {
+        spf_x64_mov_mr64(kod, SPF_X64_RSP, int_basis + 8 * i, x64_abi_int_arg_reg(ziel, i));
+    }
+    for (g32 i = 0; i < gleit_max; ++i)
+    {
+        spf_x64_movsd_mx(kod, SPF_X64_RSP, gleit_basis + 8 * i, (SPF_x64_xmm_e)i);
+    }
+
+    spf_x64_call_relok(kod, bis_text("sss_rt_callback_betreten"));
+    spf_x64_mov_rr(kod, SPF_X64_UMGEBUNG, SPF_X64_RAX);
+
+    // Argumente zurückholen. Win64 zählt Plätze (Platz k belegt Int- und XMM-Register k), SysV zählt je Klasse.
+    g32 p_anz = (g32)bis_sf_anzahl(&ziel_r->parameter_typen);
+    g32 ganz_n = 0;
+    g32 gleit_n = 0;
+    for (g32 k = 0; k < p_anz; ++k)
+    {
+        SPF_ir_typ_e t = bis_sf_wert(&ziel_r->parameter_typen, (n64)k);
+        if (spf_ir_typ_ist_dezimal(t))
+        {
+            g32 reg = win ? k : gleit_n;
+            gleit_n += 1;
+            if (reg < gleit_max)
+            {
+                spf_x64_movsd_xm(kod, (SPF_x64_xmm_e)reg, SPF_X64_RSP, gleit_basis + 8 * reg);
+                if (t == SPF_IR_TYP_D32)
+                {
+                    spf_x64_cvtss2sd(kod, (SPF_x64_xmm_e)reg, (SPF_x64_xmm_e)reg);
+                }
+            }
+        }
+        else
+        {
+            g32 reg = win ? k : ganz_n;
+            ganz_n += 1;
+            if (reg < int_max)
+            {
+                SPF_x64_reg_e r = x64_abi_int_arg_reg(ziel, reg);
+                spf_x64_mov_rm64(kod, r, SPF_X64_RSP, int_basis + 8 * reg);
+                x64_ganzzahl_kanonisieren(kod, t, r);
+            }
+        }
+    }
+
+    spf_x64_call_relok(kod, mb->routine_symbole[id]);
+    if (ziel_r->rückgabe_typ == SPF_IR_TYP_D32)
+    {
+        spf_x64_cvtsd2ss(kod, SPF_X64_XMM0, SPF_X64_XMM0);
+    }
+
+    spf_x64_add_ri32(kod, SPF_X64_RSP, rahmen);
+    spf_x64_pop(kod, SPF_X64_UMGEBUNG);
+    spf_x64_pop(kod, SPF_X64_RBP);
+    spf_x64_ret(kod);
+}
+
 // `sss_faden_schale(routine, daten, umgebung)`: aus C heraus R15 setzen und die SSS-Routine rufen
 static void
 x64_faden_schale_erzeugen(SPF_x64_modul_bau_t* mb)
@@ -2640,6 +2753,37 @@ spf_x64_übersetzen_ziel(
         hat_einstieg = true;
     }
 
+    // 6b. Einstiege für Callbacks (k/ffi.md 5.5): einer je Zielroutine, auf die RÜCKRUF_ADRESSE zeigt
+    {
+        n8* gebraucht = (n8*)speicher->Anfordern(speicher, (g64)(rout_anz > 0 ? rout_anz : 1));
+        memset(gebraucht, 0, (size_t)(rout_anz > 0 ? rout_anz : 1));
+        for (n64 ri = 0; ri < rout_anz; ++ri)
+        {
+            SPF_ir_routine_t* r = bis_sf_element(&modul->routinen, ri);
+            n64 b_anz = bis_sf_anzahl(&r->blöcke);
+            for (n64 bi = 0; bi < b_anz; ++bi)
+            {
+                SPF_ir_block_t* blk = bis_sf_element(&r->blöcke, bi);
+                n64 a_anz = bis_sf_anzahl(&blk->anweisungen);
+                for (n64 ai = 0; ai < a_anz; ++ai)
+                {
+                    SPF_ir_anweisung_t* a = bis_sf_element(&blk->anweisungen, ai);
+                    if (a->op == SPF_IR_OP_RÜCKRUF_ADRESSE && a->ganz_wert >= 0 && (n64)a->ganz_wert < rout_anz)
+                    {
+                        gebraucht[a->ganz_wert] = 1;
+                    }
+                }
+            }
+        }
+        for (n64 ri = 0; ri < rout_anz; ++ri)
+        {
+            if (gebraucht[ri])
+            {
+                x64_rückruf_erzeugen(&mb, (g32)ri);
+            }
+        }
+    }
+
     // 7. Flache Sektions- & Relokations-Puffer für den Objektschreiber erstellen
     n32 text_gr = (n32)bis_sf_anzahl(&mb.kod->bytes);
     n8* text_flach = (n8*)speicher->Anfordern(speicher, (g64)(text_gr > 0 ? text_gr : 1));
@@ -2844,6 +2988,12 @@ static const char sss_rt_eingebettet[] =
     "int64_t sss_rt_marke_laden(void){ return (int64_t)sss_sp; }\n"
     "void sss_rt_marke_setzen(int64_t m){ if(m >= 16 && (uint64_t)m <= sss_cap) sss_sp = (uint64_t)m; }\n"
     "void* sss_rt_umgebung_laden(void){ return sss_umg; }\n"
+    "static _Thread_local void* sss_umg_gemerkt = NULL;\n"
+    "void sss_rt_umgebung_merken(void* u){ sss_umg_gemerkt = u; }\n"
+    "void* sss_rt_callback_betreten(void){\n"
+    "  if(!sss_a){ fprintf(stderr, \"Laufzeitfehler: Callback aus einem Faden, der kein SSS ausf\\xC3\\xBChrt (Callbacks aus fremden F\\xC3\\xA4\"\"den werden noch nicht unterst\\xC3\\xBCtzt)\\n\"); fflush(stderr); exit(1); }\n"
+    "  return sss_umg_gemerkt ? sss_umg_gemerkt : sss_umg;\n"
+    "}\n"
     "void sss_rt_ergebnis_setzen(int64_t i, int64_t w){ if(i>=0 && i<32) sss_erg[i] = w; }\n"
     "int64_t sss_rt_ergebnis_laden(int64_t i){ return (i>=0 && i<32) ? sss_erg[i] : 0; }\n"
     "void sss_rt_nullen(void* z, const void* u, int64_t g){ (void)u; if(g<=0) return; if(!z) sss_rt_panik_grund(5); memset(z, 0, (size_t)g); }\n"
