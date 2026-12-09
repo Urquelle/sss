@@ -20,6 +20,36 @@ const bibliothek = Object.fromEntries(
 );
 writeFileSync(join(ziel, 'std.json'), JSON.stringify(bibliothek));
 copyFileSync(join(wurzel, 'd', 'beispiel_playground.sss'), join(ziel, 'start.sss'));
+
+// Schlüsselwörter der Syntaxhervorhebung: einzige Quelle ist q/spf/schlüsselwörter.h
+// (ohne die Wörter, die nur nach '#' etwas bedeuten)
+const kopf = readFileSync(join(wurzel, 'q', 'spf', 'schlüsselwörter.h'), 'utf8');
+const wörter = [...kopf.matchAll(/^\s*X\([\p{L}\w]+,\s*"([^"]+)",\s*(\w+),/gmu)]
+    .filter(([, , kategorie]) => kategorie !== 'SPF_WORT_NUR_DIREKTIVE')
+    .map(([, wort]) => wort);
+if (wörter.length < 20) throw new Error('Schlüsselwörter nicht gefunden in schlüsselwörter.h');
+writeFileSync(join(ziel, 'keywords.json'), JSON.stringify({ wörter }));
+
+// Beispielauswahl: nur Beispiele, die im Browser laufen (kein C, keine Fäden); s/playground_prüfen.mjs führt sie aus
+const BEISPIELE = [
+    ['beispiel_playground.sss', 'Hello, world'],
+    ['beispiel_zahlliterale.sss', 'Number literals'],
+    ['beispiel_schleifen_speicher.sss', 'Loops'],
+    ['beispiel_mehrfach_rueckgabe.sss', 'Multiple return values'],
+    ['beispiel_variante_weiche.sss', 'Variants and weiche'],
+    ['beispiel_vertrag_impl_generiks.sss', 'Contracts and generics'],
+    ['beispiel_mit.sss', 'Using (mit)'],
+    ['beispiel_einbettung.sss', 'Embedding'],
+    ['beispiel_formatierung.sss', 'Formatting'],
+    ['beispiel_text_bytes.sss', 'Text and bytes'],
+    ['beispiel_ganzzahlen_128.sss', '128-bit integers'],
+    ['beispiel_sicht_aus_array.sss', 'Views on arrays'],
+    ['beispiel_sprung_wobei.sss', 'Jumps and bounds (sprung, wobei)'],
+];
+writeFileSync(
+    join(ziel, 'examples.json'),
+    JSON.stringify(BEISPIELE.map(([datei, titel]) => ({ titel, code: readFileSync(join(wurzel, 'd', datei), 'utf8') }))),
+);
 console.log('[SSS] Playground liegt in e/playground/');
 
 const stelle = process.argv.indexOf('--server');

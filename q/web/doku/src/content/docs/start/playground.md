@@ -1,0 +1,23 @@
+---
+title: Playground
+description: Run SSS in the browser.
+sidebar:
+  order: 6
+---
+
+The [playground](../../playground/) runs the compiler in your browser as WebAssembly. Nothing is
+uploaded. Examples with an **Open in playground** link in this documentation start there.
+
+| Feature | How |
+|---|---|
+| Run | **Run** or `Ctrl+Enter`; **Stop** ends a long run |
+| Examples | the **Examples…** list loads one of the bundled programs |
+| Output, IR, Syntax tree | the tabs next to the output; IR and syntax tree come from `--ir` and `--asb` and are created when you open the tab |
+| Errors | compiler messages are listed above the output and underlined in the program; click one to jump to it |
+| Special characters | the buttons above the editor, or `Alt+A` ∧, `Alt+O` ∨, `Alt+N` ¬, `Alt+.` », `Alt+,` « |
+| Share | **Share** copies a link that contains the program (in the part of the address after `#`, so it never reaches a server) |
+| Keyboard | `Tab` indents; press `Escape` first to leave the editor with `Tab` |
+
+Limits: threads and foreign (C) calls are not available, `SeitenWirt` calls the operating system and
+therefore does not work either, and the output of a run is capped at 200,000 bytes. Compiler
+messages are in German.

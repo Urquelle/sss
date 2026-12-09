@@ -13,24 +13,42 @@
     <header>
         <h1>SSS Playground</h1>
         <a href="../">Documentation</a>
+        <label for="beispiele" class="nur-lesegeraet">Example</label>
+        <select id="beispiele"><option value="">Examples…</option></select>
         <button id="start" type="button" aria-keyshortcuts="Control+Enter Meta+Enter">Run <kbd>Ctrl+Enter</kbd></button>
         <button id="stopp" type="button" disabled>Stop</button>
+        <button id="teilen" type="button" title="Copy a link that contains this program">Share</button>
         <p id="status" role="status">Ready</p>
     </header>
     <main>
         <section>
-            <label for="editor">Program</label>
-            <textarea id="editor" spellcheck="false" autocomplete="off" autocapitalize="off" wrap="off"
-                aria-describedby="hinweise"></textarea>
+            <div class="zeile-kopf">
+                <label for="editor">Program</label>
+                <div id="sonderzeichen" role="group" aria-label="Special characters"></div>
+            </div>
+            <div id="kasten">
+                <pre id="hervorhebung" aria-hidden="true"></pre>
+                <textarea id="editor" spellcheck="false" autocomplete="off" autocapitalize="off" wrap="off"
+                    aria-describedby="hinweise"></textarea>
+            </div>
         </section>
         <section>
-            <h2 id="ausgabe-titel">Output</h2>
-            <pre id="ausgabe" tabindex="0" aria-labelledby="ausgabe-titel"></pre>
+            <div id="ansichten" role="tablist" aria-label="Result">
+                <button type="button" role="tab" id="tab-lauf" aria-controls="ausgabe" aria-selected="true">Output</button>
+                <button type="button" role="tab" id="tab-ir" aria-controls="ir" aria-selected="false" tabindex="-1">IR</button>
+                <button type="button" role="tab" id="tab-asb" aria-controls="asb" aria-selected="false" tabindex="-1">Syntax tree</button>
+            </div>
+            <ul id="probleme" aria-label="Problems"></ul>
+            <pre id="ausgabe" role="tabpanel" aria-labelledby="tab-lauf" tabindex="0"></pre>
+            <pre id="ir" role="tabpanel" aria-labelledby="tab-ir" tabindex="0" hidden></pre>
+            <pre id="asb" role="tabpanel" aria-labelledby="tab-asb" tabindex="0" hidden></pre>
         </section>
     </main>
     <footer id="hinweise">
-        The compiler runs in your browser; nothing is uploaded. Compiler messages are in German.
-        Threads and foreign (C) calls are not available here. Press Escape, then Tab to leave the editor.
+        The compiler runs in your browser; nothing is uploaded, and a shared link keeps the program in its
+        address. Compiler messages are in German. Threads and foreign (C) calls are not available here.
+        Alt+A ∧, Alt+O ∨, Alt+N ¬, Alt+. » and Alt+, « insert the special characters. Press Escape, then Tab to
+        leave the editor.
     </footer>
 </body>
 </html>

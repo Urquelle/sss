@@ -20,7 +20,8 @@ async function laden() {
 
 const bereit = laden();
 
-onmessage = async ({ data: quelle }) => {
+// Nachricht: { quelle, optionen } mit Optionen der Kommandozeile (z. B. ['--check', '--ir'])
+onmessage = async ({ data: { quelle, optionen = [] } }) => {
     let geladen;
     try {
         geladen = await bereit;
@@ -34,7 +35,7 @@ onmessage = async ({ data: quelle }) => {
     const beginn = performance.now();
     try {
         const code = await führeAus(geladen.modul, {
-            argumente: ['sss', 'main.sss'],
+            argumente: ['sss', ...optionen, 'main.sss'],
             dateien: new Map([...geladen.dateien, ['/main.sss', new TextEncoder().encode(quelle)]]),
             schreibe(kanal, bytes) {
                 menge += bytes.length;
