@@ -1,7 +1,7 @@
 # Concept: Foreign Function Interface (`fremd`)
 
-**Status:** Designed (grilled); stages 1 and 2 implemented  
-**Related Issues:** `sss-uaw` (FFI), `sss-uaw.1` (stage 1, implemented), `sss-uaw.9` (named area, implemented), `sss-uaw.6` (variadic C functions, designed, section 5.3)
+**Status:** Designed (grilled); stages 1 and 2 and variadic calls (5.3) implemented  
+**Related Issues:** `sss-uaw` (FFI), `sss-uaw.1` (stage 1, implemented), `sss-uaw.9` (named area, implemented), `sss-uaw.6` (variadic C functions, implemented, section 5.3)
 
 ---
 
@@ -168,7 +168,7 @@ The REPL re-runs all stored lines on every input, so side effects of foreign cal
 
 ---
 
-### 5.3 Variadic C functions (designed, `sss-uaw.6`)
+### 5.3 Variadic C functions (implemented, `sss-uaw.6`)
 
 Grilled on 2026-12-09.
 
@@ -201,6 +201,13 @@ C || fremd »c«
 
 **Done when** a self-built shared library with variadic routines (mixed integers and floating point, more arguments than registers, one spread) gives the same results in the VM as natively on Win64 **and** SysV, and an example in `d/` calls `snprintf` (not `printf`) and shows the result through `CTextBytes` and `#ausgabe`.
 
+**Implementation notes**
+
+- The frontend keeps the variable arguments as single arguments. The IR call goes **directly to the external routine** (the wrapper does not know the variable arguments) and has more arguments than `parameter_typen`; `SPF_ir_routine_t.ist_c_variadisch` allows this in the verifier. The compiler promotes each argument (`sem_fremd_c_promotion`) and resolves a spread into its elements.
+- Native x64: on Win64, floating-point arguments in slots 0 to 3 are also copied into the integer register; on SysV, `AL` is set to the number of XMM registers before the call. Checked on the generated SysV object file; foreign calls are executed only on Win64.
+- VM: `aufruf_argument_typen` in the program records the IR type of every call argument; the generic trampoline always loads `AL`.
+- Windows: the UCRT exports no variadic `printf` family (only the `va_list` forms). `d/beispiel_fremd_variadisch.sss` uses `_snprintf` from `msvcrt` there, so it runs in the VM only on Windows.
+
 **Note:** the symbol metadata system (reflection) should expose the "variadic" flag of a foreign signature once it exists.
 
 ---
@@ -217,7 +224,7 @@ C || fremd »c«
 
 ## 7. Later Work
 
-Callbacks (C calls SSS, including foreign threads), export as a C library, `schablone` by value, variadic C functions, per-platform library names, global C variables. Variadic C functions are designed (section 5.3); spreading slices and `..T` parameters (runtime length) is a possible extension.
+Callbacks (C calls SSS, including foreign threads), export as a C library, `schablone` by value, variadic C functions, per-platform library names, global C variables. Variadic C functions are implemented (section 5.3); spreading slices and `..T` parameters (runtime length) is a possible extension.
 
 ---
 

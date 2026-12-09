@@ -21,6 +21,7 @@ typedef struct SPF_fremd_rahmen_t
     n64 stapel[SPF_FREMD_MAX_STAPEL];
     n64 stapel_anzahl;
     n64 bereich; // Bytes auf dem Stapel, Vielfaches von 16
+    n64 gleit_anzahl; // SysV: Zahl der benutzten XMM-Register, für `AL` bei C-variadischen Aufrufen
     n64 erg_ganz;
     n64 erg_gleit;
 } SPF_fremd_rahmen_t;
@@ -114,8 +115,10 @@ fremd_trampolin_bauen(SPF_fremd_t* fremd)
     {
         spf_x64_mov_rm64(k, win ? regs_win[i] : regs_sysv[i], SPF_X64_RBX, F_OFFSET(ganz) + 8 * i);
     }
-    spf_x64_mov_rm64(k, SPF_X64_RAX, SPF_X64_RBX, F_OFFSET(ziel));
-    spf_x64_call_r64(k, SPF_X64_RAX);
+    // AL enthält die Zahl der Vektorregister (SysV, C-variadisch); das schadet nicht-variadischen Aufrufen nicht
+    spf_x64_mov_rm64(k, SPF_X64_R11, SPF_X64_RBX, F_OFFSET(ziel));
+    spf_x64_mov_rm64(k, SPF_X64_RAX, SPF_X64_RBX, F_OFFSET(gleit_anzahl));
+    spf_x64_call_r64(k, SPF_X64_R11);
     spf_x64_mov_mr64(k, SPF_X64_RBX, F_OFFSET(erg_ganz), SPF_X64_RAX);
     spf_x64_movsd_mx(k, SPF_X64_RBX, F_OFFSET(erg_gleit), SPF_X64_XMM0);
 
@@ -386,6 +389,7 @@ spf_fremd_aufrufen(
             return false;
         }
     }
+    r.gleit_anzahl = gleit;
     n64 bytes = r.stapel_anzahl * 8 + (win ? 32 : 0);
     r.bereich = (bytes + 15) & ~(n64)15;
 

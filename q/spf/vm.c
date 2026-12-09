@@ -621,6 +621,7 @@ spf_vm_programm_init(BIS_speicher_t* speicher, SPF_vm_programm_t* programm)
     programm->routinen_nach_name = bis_tabelle_erstellen(speicher);
     bis_tabelle_init(speicher, programm->routinen_nach_name, 32);
     bis_sf_init(&programm->aufruf_argumente);
+    bis_sf_init(&programm->aufruf_argument_typen);
     bis_sf_init(&programm->global_versätze);
     bis_sf_init(&programm->vtable_versätze);
     bis_sf_init(&programm->vtable_einträge);
@@ -716,6 +717,7 @@ spf_vm_übersetzen(BIS_speicher_t* speicher, SPF_ir_modul_t* modul, SPF_diagnost
         vm_r->parameter_anzahl = (g32)bis_sf_anzahl(&ir_r->parameter_typen);
         vm_r->arg_pool_start = (g32)bis_sf_anzahl(&prog->aufruf_argumente);
         vm_r->ist_fremd = ir_r->ist_fremd;
+        vm_r->ist_c_variadisch = ir_r->ist_c_variadisch;
         vm_r->fremd_symbol = ir_r->fremd_symbol;
         vm_r->fremd_bibliothek = ir_r->fremd_bibliothek;
         vm_r->parameter_typen = NULL;
@@ -732,7 +734,11 @@ spf_vm_übersetzen(BIS_speicher_t* speicher, SPF_ir_modul_t* modul, SPF_diagnost
         n64 arg_anz = bis_sf_anzahl(&ir_r->aufruf_argumente);
         for (n64 k = 0; k < arg_anz; ++k)
         {
-            bis_sf_hinzufügen(speicher, &prog->aufruf_argumente, bis_sf_wert(&ir_r->aufruf_argumente, k));
+            g32 arg_wert = bis_sf_wert(&ir_r->aufruf_argumente, k);
+            bis_sf_hinzufügen(speicher, &prog->aufruf_argumente, arg_wert);
+            bis_sf_hinzufügen(speicher, &prog->aufruf_argument_typen,
+                arg_wert >= 0 && (n64)arg_wert < bis_sf_anzahl(&ir_r->wert_typen)
+                    ? bis_sf_wert(&ir_r->wert_typen, (n64)arg_wert) : SPF_IR_TYP_G64);
         }
 
         n64 block_anz = bis_sf_anzahl(&ir_r->blöcke);
@@ -952,7 +958,7 @@ vm_fremd_ausführen(
         return false;
     }
     if (ziel->fremd_bibliothek < 0 || (n64)ziel->fremd_bibliothek >= bis_sf_anzahl(&prog->bibliotheken) ||
-        bef->arg_anzahl != ziel->parameter_anzahl)
+        (ziel->ist_c_variadisch ? bef->arg_anzahl < ziel->parameter_anzahl : bef->arg_anzahl != ziel->parameter_anzahl))
     {
         *meldung = bis_text("VM: Fremde Routine ohne gültige Bibliothek oder Signatur");
         return false;
@@ -983,7 +989,10 @@ vm_fremd_ausführen(
     for (g32 k = 0; k < anzahl; ++k)
     {
         SPF_vm_wert_t wert = regs[bis_sf_wert(&prog->aufruf_argumente, (n64)(bef->arg_start + k))];
-        SPF_ir_typ_e typ = ziel->parameter_typen[k];
+        // Feste Parameter haben ihren Typ in der Signatur; variable Argumente den IR-Typ ihres Werts (schon promotet)
+        SPF_ir_typ_e typ = k < ziel->parameter_anzahl
+            ? ziel->parameter_typen[k]
+            : bis_sf_wert(&prog->aufruf_argument_typen, (n64)(bef->arg_start + k));
         ist_gleit[k] = spf_ir_typ_ist_dezimal(typ) ? 1 : 0;
         werte[k] = wert.n;
         if (typ == SPF_IR_TYP_D32)

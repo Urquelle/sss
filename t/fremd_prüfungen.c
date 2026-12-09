@@ -848,6 +848,22 @@ fremd_prüfer_vm_prüfen(SPF_schöpfer_t* schöpfer, Fremd_Prüfer* prüfer)
         TEST_ANNAHME(strstr(ausgabe, "4711") != NULL, "Ausgabe fehlt");
     }
 
+    // C-variadische Routinen (k/ffi.md 5.3): dieselben Ergebnisse wie nativ
+    const char* va_programm = qs_fremd_für_vm(&sp, qs_fremd_variadisch_programm);
+    for (g32 i = 0; i < 2; ++i)
+    {
+        SPF_fremd_t* va_fremd = spf_fremd_erstellen(&sp);
+        SPF_backend_ergebnis_t va_erg = qs_fremd_vm_lauf(&sp, bs, va_programm, stufen[i], va_fremd, ausgabe, (g64)sizeof(ausgabe));
+        spf_fremd_freigeben(va_fremd);
+        if (!va_erg.erfolgreich)
+        {
+            fprintf(stderr, "\n  %.*s\n", (int)va_erg.fehler_text.größe, va_erg.fehler_text.daten);
+        }
+        TEST_ANNAHME(va_erg.erfolgreich, "VM-Lauf mit variadischen fremden Aufrufen");
+        TEST_ANNAHME_GL_G32(0, (g32)va_erg.rückgabe_ganz, "Rückgabe wie nativ");
+        TEST_ANNAHME(strstr(ausgabe, "4711") != NULL, "Ausgabe fehlt");
+    }
+
     SPF_fremd_t* fremd = spf_fremd_erstellen(&sp);
     SPF_backend_ergebnis_t erg = qs_fremd_vm_lauf(&sp, bs, qs_fremd_für_vm(&sp, qs_fremd_null_programm),
         SPF_OPT_STUFE_O0, fremd, ausgabe, (g64)sizeof(ausgabe));

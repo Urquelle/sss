@@ -1,0 +1,76 @@
+## Beispielprogramm: variadische C-Funktionen mit 'args | ...' (k/ffi.md 5.3)
+## Aufruf: e/sss d/beispiel_fremd_variadisch.sss
+## Nativ (Linux): e/sss --backend x64 -o e/beispiel_fremd_variadisch d/beispiel_fremd_variadisch.sss
+##
+## Die Ausgabe macht SSS selbst (#ausgabe). Von C kommt nur das Formatieren: snprintf schreibt in
+## einen Puffer, CTextBytes macht daraus eine Sicht ohne Kopie, die das Programm mit der Erwartung vergleicht.
+##
+## Unter Windows läuft das Beispiel in der VM (die alte C-Laufzeit »msvcrt« lässt sich nicht nativ binden);
+## unter Linux auch nativ.
+
+#lade "std/c.sss"
+
+## Die UCRT von Windows exportiert keine variadischen printf-Funktionen (nur die va_list-Formen); die
+## alte C-Laufzeit »msvcrt« hat _snprintf. Unter Linux liegt snprintf in libc.
+#wenn BETRIEBSSYSTEM == /Windows
+{
+    C || fremd »msvcrt«
+    {
+        snprintf || (puffer | [*]N8; größe | CGröße; format | [*]konst N8; args | ...) -> G32 = »_snprintf«.
+    }
+}
+sonst
+{
+    C || fremd »c«
+    {
+        snprintf || (puffer | [*]N8; größe | CGröße; format | [*]konst N8; args | ...) -> G32.
+    }
+}
+
+## Gleich, wenn der Puffer genau den erwarteten Text enthält
+Enthält || (puffer | [*]konst N8; erwartet | Text) -> Bool
+{
+    sicht |= CTextBytes(puffer).
+    wenn sicht/länge != erwartet/länge
+    {
+        ergo unwahr.
+    }
+    i | N64 = 0.
+    solange i < sicht/länge
+    {
+        wenn sicht/daten[i] != erwartet/daten[i]
+        {
+            ergo unwahr.
+        }
+        i += 1.
+    }
+    ergo wahr.
+}
+
+Ausführen || () -> G32
+{
+    puffer | [64]N8.
+
+    ## Jedes variable Argument behält seinen Typ; G8 wird zu int, D32 zu double (C-Standardpromotion)
+    klein | G8 = -3.
+    halb | D32 = 1,5.
+    länge |= C/snprintf(puffer/daten; 64; »%d|%5.2f|%s«/daten; klein; halb; »Hallo«/daten).
+    annahme(länge == 14).
+    annahme(Enthält(puffer/daten; »-3| 1.50|Hallo«)).
+    #ausgabe »Promotion: G8 und D32 kommen als int und double an«
+
+    ## Literale: Ganzzahl G32 (zu groß: G64), Kommazahl D64
+    C/snprintf(puffer/daten; 64; »%d %lld %.3f«/daten; 7; 3000000000; 2,25).
+    annahme(Enthält(puffer/daten; »7 3000000000 2.250«)).
+    #ausgabe »Literale: 7 ist G32, 3000000000 ist G64, 2,25 ist D64«
+
+    ## Eine Spreizung nimmt ein Feld fester Länge: jedes Element wird ein eigenes Argument
+    zahlen | [3]G32.
+    zahlen[0] = 10.
+    zahlen[1] = 20.
+    zahlen[2] = 30.
+    C/snprintf(puffer/daten; 64; »%d + %d + %d«/daten; ..zahlen).
+    annahme(Enthält(puffer/daten; »10 + 20 + 30«)).
+    #ausgabe »Spreizung: ..zahlen wird zu drei Argumenten«
+    ergo 0.
+}
