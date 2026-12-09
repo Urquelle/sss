@@ -44,6 +44,7 @@
 #include "spf/syntaxdatei.c"
 #include "spf/c_dekl.c"
 #include "spf/repl.c"
+#include "spf/version.h"
 
 static void
 sss_hilfe_ausgeben(void)
@@ -53,6 +54,7 @@ sss_hilfe_ausgeben(void)
         "Verwendung:\n"
         "  sss.exe [Optionen] <datei.sss> [weitere_dateien.sss ...]\n"
         "  sss.exe -r | --repl\n"
+        "  sss.exe -v | --version\n"
         "  sss.exe --lsp\n"
         "  sss.exe --syntax <Ziel> [-o <Pfad>]\n\n"
         "Optionen:\n"
@@ -75,6 +77,7 @@ sss_hilfe_ausgeben(void)
         "      --ohne-fremd      Nie fremden Code ausführen (»--check« tut das ohnehin nicht)\n"
         "      --ereignisse      Pipeline-Ereignisse mit Zeitstempel protokollieren\n"
         "      --zeit            Ausführungszeit in Millisekunden ausgeben\n"
+        "  -v, --version         Version anzeigen\n"
         "  -h, --hilfe           Diese Hilfe anzeigen\n");
 }
 
@@ -239,6 +242,8 @@ main(int argc, char* argv[])
     dst_kmd_marke(&kmd, "zeit");
     dst_kmd_marke(&kmd, "h");
     dst_kmd_marke(&kmd, "hilfe");
+    dst_kmd_marke(&kmd, "v");
+    dst_kmd_marke(&kmd, "version");
     dst_kmd_param(&kmd, "s", "Ausführen");
     dst_kmd_param(&kmd, "start", "Ausführen");
     dst_kmd_param(&kmd, "backend", "vm");
@@ -285,6 +290,14 @@ main(int argc, char* argv[])
     if (dst_kmd_gesetzt(&kmd, "h") || dst_kmd_gesetzt(&kmd, "hilfe"))
     {
         sss_hilfe_ausgeben();
+        bis_speicher_arena_zerstören(&fspeicher);
+        bis_speicher_arena_zerstören(&pspeicher);
+        return 0;
+    }
+
+    if (dst_kmd_gesetzt(&kmd, "v") || dst_kmd_gesetzt(&kmd, "version"))
+    {
+        fprintf(stdout, "sss %s\n", SPF_VERSION);
         bis_speicher_arena_zerstören(&fspeicher);
         bis_speicher_arena_zerstören(&pspeicher);
         return 0;

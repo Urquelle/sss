@@ -45,6 +45,7 @@ Use `--ohne-fremd` for source you do not trust.
 ## Tools
 
 ```bash
+e/sss --version                             # print the version (also: -v)
 e/sss --repl                                # interactive session (:hilfe, :leeren, :ir, :ende)
 e/sss --lsp                                 # language server over stdio
 e/sss --syntax vim -o syntax/sss.vim        # generate a Vim/Neovim syntax file
@@ -58,6 +59,7 @@ e/sss --syntax json -o syntax.json          # export structured syntax data as J
 | Option | Meaning |
 |---|---|
 | `-h`, `--hilfe` | show the built-in help |
+| `-v`, `--version` | print the version (`sss 0.14.0`) and exit |
 | `-r`, `--repl` | start the interactive session ([REPL](../repl/)) |
 | `--lsp` | start the language server over stdio ([editors](../editors/)) |
 | `--syntax <target>` | print syntax output: `vim` (also `nvim`) or `json` (structured keywords, types, directives, operators, literals); `-o` writes it to a file |

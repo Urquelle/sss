@@ -1,6 +1,8 @@
 // Prüfungen der Fremdschnittstelle (k/ffi.md, Stufe 1)
 #include "fremd_prüfungen.h"
 
+#include "spf/version.h"
+
 #include <stdio.h>
 #include <string.h>
 
@@ -2260,6 +2262,17 @@ fremd_prüfer_export_nativ_prüfen(SPF_schöpfer_t* schöpfer, Fremd_Prüfer* pr
             const char* leer_args[] = { sss_bin, "--backend", "x64", "--bib", "-o", cli_out, "e/qs_cli_ohne_exp.sss" };
             TEST_ANNAHME(bis_bs_prozess_ausführen(&bs, leer_args, 7, &code, ausgabe, (g64)sizeof(ausgabe), NULL) && code != 0,
                 "CLI --bib ohne #export muss scheitern");
+            // --version / -v geben »sss <Version>« aus und beenden sich mit 0
+            const char* ver_schalter[] = { "--version", "-v" };
+            for (g32 vi = 0; vi < 2; ++vi)
+            {
+                ausgabe[0] = '\0';
+                code = -1;
+                const char* ver_args[] = { sss_bin, ver_schalter[vi] };
+                TEST_ANNAHME(bis_bs_prozess_ausführen(&bs, ver_args, 2, &code, ausgabe, (g64)sizeof(ausgabe), NULL) && code == 0 &&
+                             strncmp(ausgabe, "sss " SPF_VERSION, strlen("sss " SPF_VERSION)) == 0,
+                    "CLI --version / -v gibt die Version aus");
+            }
         }
         bis_bs_datei_löschen(&bs, bis_text("e/qs_cli_bib.sss"));
         bis_bs_datei_löschen(&bs, bis_text("e/qs_cli_ohne_exp.sss"));

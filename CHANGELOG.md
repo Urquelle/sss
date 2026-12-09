@@ -6,6 +6,9 @@ Das Format orientiert sich an [Keep a Changelog](https://keepachangelog.com/de/1
 
 ## [Unreleased]
 
+### Hinzugefügt
+- **Versionsanzeige (`sss-fg0`):** `sss --version` und `sss -v` geben `sss <Version>` aus (Version aus `SPF_VERSION` in `q/spf/version.h`, bei Releases mit dem obersten Changelog-Eintrag abzugleichen) und beenden sich mit Code 0; auch in der Hilfe (`-h`) aufgeführt. Prüfung in `t/fremd_prüfungen.c`.
+
 ## [0.14.0] - 2026-12-09
 
 ### Hinzugefügt
