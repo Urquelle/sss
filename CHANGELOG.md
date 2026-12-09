@@ -6,6 +6,8 @@ Das Format orientiert sich an [Keep a Changelog](https://keepachangelog.com/de/1
 
 ## [Unreleased]
 
+## [0.13.0] - 2026-12-09
+
 ### Hinzugefügt
 - **Strukturierte Syntaxdaten als JSON (`sss-qu5`):** `sss --syntax json [-o <Pfad>]` erzeugt maschinenlesbares UTF-8-JSON (`spf_syntaxdatei_json` in `q/spf/syntaxdatei.{h,c}`) mit Schlüsselwörtern nach Kategorie, eingebauten Datentypen, Direktiven, Operatoren, Kommentaren, Textbegrenzungen, Zahlenformat und Präfixen aus derselben Quelle (`q/spf/schlüsselwörter.h`, `q/spf/datentypen.h`) wie `--syntax vim`. Neue Prüfung in `t/lexer_prüfungen.c` (validiert gegen `bis_json_parsen`).
 
