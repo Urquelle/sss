@@ -13,10 +13,17 @@ uploaded. Examples with an **Open in playground** link in this documentation sta
 | Run | **Run** or `Ctrl+Enter`; **Stop** ends a long run |
 | Examples | the **Examples…** list loads one of the bundled programs |
 | Output, IR, Syntax tree | the tabs next to the output; IR and syntax tree come from `--ir` and `--asb` and are created when you open the tab |
-| Errors | compiler messages are listed above the output and underlined in the program; click one to jump to it |
+| Errors | compiler messages are listed above the output and underlined in the program; click one to jump to it. They update about half a second after you stop typing |
+| Hover | rest the mouse on a name to see its type or signature |
+| Completion | `Ctrl+Space`, or automatically after `/` and `#`; `Up` and `Down` choose, `Enter` or `Tab` inserts, `Escape` closes |
 | Special characters | the buttons above the editor, or `Alt+A` ∧, `Alt+O` ∨, `Alt+N` ¬, `Alt+.` », `Alt+,` « |
 | Share | **Share** copies a link that contains the program (in the part of the address after `#`, so it never reaches a server) |
 | Keyboard | `Tab` indents; press `Escape` first to leave the editor with `Tab` |
+
+Errors while typing, hover and completion come from the same language server as in
+[your editor](../editors/). It runs in the browser too: each request starts `sss --lsp` once with the
+whole program and reads the answers, which takes a few milliseconds, so the page needs no server and
+no special browser headers.
 
 Limits: threads and foreign (C) calls are not available, `SeitenWirt` calls the operating system and
 therefore does not work either, and the output of a run is capped at 200,000 bytes. Compiler

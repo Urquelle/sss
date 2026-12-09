@@ -1,5 +1,5 @@
 // Kleiner WASI-Wirt (preview1) für den Ersteller: nur lesbare Dateien im Speicher,
-// leere Standardeingabe. Läuft im Browser und unter Node.
+// Standardeingabe aus `eingabe` (leer, wenn nicht angegeben). Läuft im Browser und unter Node.
 const OK = 0;
 const BADF = 8;
 const INVAL = 28;
@@ -31,14 +31,15 @@ function normalisiere(pfad) {
     return `/${teile.join('/')}`;
 }
 
-// `dateien`: Map von absolutem Pfad auf Uint8Array; `schreibe(kanal, bytes)` mit Kanal 1 oder 2.
+// `dateien`: Map von absolutem Pfad auf Uint8Array; `schreibe(kanal, bytes)` mit Kanal 1 oder 2;
+// `eingabe`: Bytes der Standardeingabe.
 // Liefert den Rückgabewert des Programms.
-export async function führeAus(modul, { argumente, dateien, schreibe }) {
+export async function führeAus(modul, { argumente, dateien, schreibe, eingabe = new Uint8Array(0) }) {
     const kodierer = new TextEncoder();
     const dekodierer = new TextDecoder();
     const argumentBytes = argumente.map((a) => kodierer.encode(`${a}\0`));
     const offene = new Map([
-        [0, { art: ZEICHENGERÄT }],
+        [0, { art: ZEICHENGERÄT, inhalt: eingabe, stelle: 0 }],
         [1, { art: ZEICHENGERÄT }],
         [2, { art: ZEICHENGERÄT }],
         [3, { art: VERZEICHNIS, pfad: '/', vorab: '/' }],

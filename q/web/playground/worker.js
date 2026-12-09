@@ -1,22 +1,9 @@
 // Führt den Ersteller abseits der Seite aus, damit sie bedienbar bleibt und abbrechen kann.
-import { führeAus } from './wasi.js';
+import { führeAus, laden } from './laden.js';
 
 const GRENZE = 200_000; // Bytes Ausgabe je Lauf
 
 class ZuVielAusgabe {}
-
-async function laden() {
-    const [modul, bibliothek] = await Promise.all([
-        WebAssembly.compileStreaming(fetch('sss.wasm')),
-        fetch('std.json').then((a) => {
-            if (!a.ok) throw new Error(`std.json: HTTP ${a.status}`);
-            return a.json();
-        }),
-    ]);
-    const kodierer = new TextEncoder();
-    const dateien = Object.entries(bibliothek).map(([name, text]) => [`/sss/std/${name}`, kodierer.encode(text)]);
-    return { modul, dateien };
-}
 
 const bereit = laden();
 

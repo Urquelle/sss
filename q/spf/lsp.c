@@ -772,7 +772,7 @@ lsp_datentyp_formatieren(BIS_json_schreiber_t* buf, SEM_datentyp_t* dt, g32 tief
             for (g32 i = 0; i < p_anz; ++i)
             {
                 if (i > 0) bis_json_schreiber_cstr(buf, "; ");
-                SEM_datentyp_t* pt = (SEM_datentyp_t*)bis_feld_zgr_element(dt->routine.parameter, i);
+                SEM_datentyp_t* pt = *(SEM_datentyp_t**)bis_feld_zgr_element(dt->routine.parameter, i);
                 lsp_datentyp_formatieren(buf, pt, tiefe + 1);
             }
             bis_json_schreiber_zeichen(buf, ')');
@@ -783,7 +783,7 @@ lsp_datentyp_formatieren(BIS_json_schreiber_t* buf, SEM_datentyp_t* dt, g32 tief
                 for (g32 i = 0; i < r_anz; ++i)
                 {
                     if (i > 0) bis_json_schreiber_cstr(buf, "; ");
-                    SEM_datentyp_t* rt = (SEM_datentyp_t*)bis_feld_zgr_element(dt->routine.rückgaben, i);
+                    SEM_datentyp_t* rt = *(SEM_datentyp_t**)bis_feld_zgr_element(dt->routine.rückgaben, i);
                     lsp_datentyp_formatieren(buf, rt, tiefe + 1);
                 }
                 bis_json_schreiber_zeichen(buf, ')');

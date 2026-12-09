@@ -143,6 +143,22 @@ button.problem {
 button.problem.meldung-warnung, button.problem.meldung-hinweis { border-left-color: var(--warnung); }
 button.problem[disabled] { opacity: 1; cursor: default; }
 button.problem.meldung-fehler, button.problem.meldung-warnung, button.problem.meldung-hinweis { text-decoration: none; }
+/* Language-Server: Hover und Vorschläge */
+#tipp, #vorschlaege {
+    position: absolute;
+    z-index: 2;
+    margin: 0;
+    border: 1px solid var(--rand);
+    border-radius: 6px;
+    background: var(--fläche);
+    box-shadow: 0 4px 14px rgb(0 0 0 / 0.25);
+    font: 0.85rem/1.4 var(--feste);
+}
+#tipp { max-width: min(36rem, 90%); padding: 0.4rem 0.6rem; white-space: pre-wrap; pointer-events: none; }
+#vorschlaege { list-style: none; padding: 0.2rem; max-height: 14rem; min-width: 12rem; overflow: auto; }
+#vorschlaege li { display: flex; gap: 1rem; justify-content: space-between; padding: 0.15rem 0.5rem; border-radius: 4px; cursor: pointer; }
+#vorschlaege li[aria-selected="true"] { background: var(--betont); color: var(--auf-betont); }
+#vorschlaege .art { opacity: 0.7; font-size: 0.75rem; }
 [hidden] { display: none !important; }
 
 @media (max-width: 800px) {

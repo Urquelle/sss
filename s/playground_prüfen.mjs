@@ -114,5 +114,44 @@ prüfe('IR-Ansicht', ir.code === 0 && ir.aus.includes('routine @') && !ir.aus.in
 const asb = await ansicht('--asb');
 prüfe('Syntaxbaum-Ansicht', asb.code === 0 && asb.aus.includes('Anweisung') && !asb.aus.includes('Ergebnis:'), asb.aus + asb.fehler);
 
+// Language-Server im Browser (q/web/playground/lsp.js): jede Anfrage startet »sss --lsp« mit fertiger Eingabe
+const lsp = await import(new URL('../e/playground/lsp.js', import.meta.url));
+async function lspFrage(quelle, anfrage) {
+    const teile = [];
+    const code = await führeAus(modul, {
+        argumente: ['sss', '--lsp'],
+        dateien,
+        eingabe: lsp.sitzung(quelle, anfrage),
+        schreibe: (kanal, bytes) => kanal === 1 && teile.push(bytes),
+    });
+    return { code, nachrichten: lsp.nachrichtenLesen(new Uint8Array(Buffer.concat(teile))) };
+}
+const lspQuelle = 'Punkt || schablone { x | G32. y | G32. }\nSumme || (p | Punkt; f | G32) -> G32 { ergo p/x + f. }\n'
+    + 'Ausführen || () -> G32\n{\n    p | Punkt = { /x = 1; /y = 2 }.\n    q |= Summe(p; 3).\n    ergo nirgends.\n}\n';
+const lspLauf = await lspFrage(lspQuelle);
+const lspDiag = lsp.diagnosen(lspLauf.nachrichten);
+prüfe('LSP Diagnose', lspLauf.code === 0 && lspDiag.length === 1 && lspDiag[0].zeile === 7 && lspDiag[0].spalte === 10
+    && lspDiag[0].kennung === 'E0014' && lspDiag[0].schwere === 'fehler', JSON.stringify(lspDiag));
+const lspOhne = await lspFrage('Ausführen || () -> G32 { ergo 0. }\n');
+prüfe('LSP ohne Diagnose', lsp.diagnosen(lspOhne.nachrichten).length === 0, JSON.stringify(lspOhne.nachrichten));
+const hoverFrage = async (zeile, zeichen) => lsp.hoverText(lsp.antwort((await lspFrage(lspQuelle,
+    { methode: 'textDocument/hover', parameter: { position: { line: zeile, character: zeichen } } })).nachrichten));
+const hSumme = lsp.ohneZäune(await hoverFrage(5, 11));
+prüfe('LSP Hover auf Routine', hSumme === 'routine Summe | (Punkt; G32) -> G32', hSumme);
+const summeZeile = lspQuelle.split('\n')[1];
+const hFeld = lsp.ohneZäune(await hoverFrage(1, summeZeile.indexOf('p/x') + 2));
+prüfe('LSP Hover auf Feld', hFeld.includes('x | G32'), hFeld);
+const vorschlag = async (text, zeile, zeichen) => lsp.vorschläge(lsp.antwort((await lspFrage(text,
+    { methode: 'textDocument/completion', parameter: { position: { line: zeile, character: zeichen } } })).nachrichten));
+const vMitglieder = await vorschlag(lspQuelle.replace('p/x + f', 'p/ + f'), 1, summeZeile.indexOf('p/x') + 2);
+prüfe('LSP Vorschläge für Mitglieder', vMitglieder.map((v) => v.label).sort().join() === 'x,y', JSON.stringify(vMitglieder));
+const vWort = await vorschlag('Ausführen || () -> G32 { er }\n', 0, 27);
+prüfe('LSP Vorschläge für Wörter', vWort.length === 1 && vWort[0].einfügen === 'ergo', JSON.stringify(vWort));
+const vDirektive = await vorschlag('#la\nAusführen || () -> G32 { ergo 0. }\n', 0, 3);
+prüfe('LSP Vorschläge für Direktiven', vDirektive.length === 1 && vDirektive[0].einfügen === 'lade', JSON.stringify(vDirektive));
+// Rahmen mit Umlauten: Content-Length zählt Bytes
+const rahmenBytes = lsp.rahmen({ text: 'Größe »x«' });
+prüfe('LSP Rahmen', lsp.nachrichtenLesen(rahmenBytes)[0].text === 'Größe »x«', 'Rundlauf');
+
 console.log(`${geprüft - fehlschläge} von ${geprüft} Prüfungen erfolgreich.`);
 process.exitCode = fehlschläge === 0 ? 0 : 1;

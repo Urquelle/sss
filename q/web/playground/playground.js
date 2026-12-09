@@ -1,6 +1,7 @@
 import {
     AusgabeFilter, SONDERZEICHEN, ausFragment, diagnosenLesen, inFragment, tokenisieren, wörterMenge, zeilenKürzen,
 } from './hilfen.js';
+import { ARTEN, antwort, diagnosen, hoverText, ohneZäune, vorschläge } from './lsp.js';
 
 const editor = document.getElementById('editor');
 const hervorhebung = document.getElementById('hervorhebung');
@@ -118,9 +119,15 @@ function textGeändert() {
     veraltet.ir = true;
     veraltet.asb = true;
     hervorheben();
+    textVersion += 1;
+    tippVerbergen();
+    liveDiagnosen();
 }
 
-editor.addEventListener('input', textGeändert);
+editor.addEventListener('input', (e) => {
+    textGeändert();
+    vorschlägeNachEingabe(e);
+});
 editor.addEventListener('scroll', gleichlaufen);
 
 // ---------------------------------------------------------------- Ausgabe und Läufe
@@ -280,6 +287,12 @@ for (const { zeichen, taste, name } of SONDERZEICHEN) {
 // Alt + Taste fügt das Zeichen ein; Tab rückt ein, nach Escape verlässt Tab den Editor wie gewohnt
 let tabFrei = false;
 editor.addEventListener('keydown', (e) => {
+    if (vorschlagTaste(e)) return;
+    if (e.ctrlKey && e.key === ' ') {
+        e.preventDefault();
+        vervollständigen();
+        return;
+    }
     if (e.altKey && !e.ctrlKey && !e.metaKey) {
         const treffer = SONDERZEICHEN.find((s) => s.taste === e.key.toLowerCase());
         if (treffer) {
@@ -361,3 +374,206 @@ window.addEventListener('hashchange', () => {
         textGeändert();
     }
 });
+
+// ---------------------------------------------------------------- Language-Server
+
+let lspArbeiter = null;
+let lspNummer = 0;
+const lspOffen = new Map();
+let textVersion = 0;
+
+function lspNeu() {
+    lspArbeiter?.terminate();
+    lspArbeiter = null;
+    for (const f of lspOffen.values()) {
+        clearTimeout(f.zeit);
+        f.auflösen(null);
+    }
+    lspOffen.clear();
+}
+
+// Fragt den Server mit dem aktuellen Text; liefert die Nachrichten oder null bei einem Fehler
+function lspFrage(anfrage) {
+    if (!lspArbeiter) {
+        lspArbeiter = new Worker('lsp-worker.js', { type: 'module' });
+        lspArbeiter.onmessage = ({ data }) => {
+            const f = lspOffen.get(data.nummer);
+            if (!f) return;
+            lspOffen.delete(data.nummer);
+            clearTimeout(f.zeit);
+            f.auflösen(data.fehler ? null : data.nachrichten);
+        };
+        lspArbeiter.onerror = lspNeu;
+    }
+    const nummer = ++lspNummer;
+    return new Promise((auflösen) => {
+        // Antwortet der Server nicht, wird er neu gestartet
+        const zeit = setTimeout(lspNeu, 10000);
+        lspOffen.set(nummer, { auflösen, zeit });
+        lspArbeiter.postMessage({ nummer, quelle: editor.value, anfrage });
+    });
+}
+
+function positionVon(versatz) {
+    const davor = editor.value.slice(0, versatz);
+    const zeile = davor.split('\n').length - 1;
+    return { line: zeile, character: versatz - (davor.lastIndexOf('\n') + 1) };
+}
+
+// Diagnosen beim Tippen: kurz nach der letzten Eingabe
+let diagnoseZeit = 0;
+function liveDiagnosen() {
+    clearTimeout(diagnoseZeit);
+    diagnoseZeit = setTimeout(async () => {
+        const version = textVersion;
+        const nachrichten = await lspFrage(null);
+        if (nachrichten && version === textVersion) problemeAnzeigen(diagnosen(nachrichten));
+    }, 500);
+}
+
+// Maße der Textfläche (Festbreitenschrift), um Mausstellen und Schreibmarke umzurechnen
+function maße() {
+    const cs = getComputedStyle(editor);
+    const leinwand = (maße.leinwand ??= document.createElement('canvas').getContext('2d'));
+    leinwand.font = `${cs.fontSize} ${cs.fontFamily}`;
+    return {
+        breite: leinwand.measureText('M').width,
+        höhe: parseFloat(cs.lineHeight),
+        links: editor.clientLeft + parseFloat(cs.paddingLeft),
+        oben: editor.clientTop + parseFloat(cs.paddingTop),
+    };
+}
+
+// Hover: Typ des Namens unter der Maus, wenn sie kurz ruht
+const tipp = document.getElementById('tipp');
+let hoverZeit = 0;
+let hoverMarke = 0;
+
+function tippVerbergen() {
+    clearTimeout(hoverZeit);
+    hoverMarke += 1;
+    tipp.hidden = true;
+}
+
+async function hover(x, y) {
+    const m = maße();
+    const rahmen = editor.getBoundingClientRect();
+    const zeile = Math.floor((y - rahmen.top - m.oben + editor.scrollTop) / m.höhe);
+    const spalte = Math.floor((x - rahmen.left - m.links + editor.scrollLeft) / m.breite);
+    const text = editor.value.split('\n')[zeile];
+    if (text === undefined || spalte < 0 || spalte >= text.length || /\s/.test(text[spalte])) return;
+    const marke = ++hoverMarke;
+    const nachrichten = await lspFrage({ methode: 'textDocument/hover', parameter: { position: { line: zeile, character: spalte } } });
+    if (!nachrichten || marke !== hoverMarke) return;
+    const inhalt = hoverText(antwort(nachrichten));
+    if (!inhalt) return;
+    tipp.textContent = ohneZäune(inhalt);
+    tipp.hidden = false;
+    const kasten = editor.parentElement.getBoundingClientRect();
+    tipp.style.left = `${Math.max(0, Math.min(x - kasten.left, kasten.width - tipp.offsetWidth))}px`;
+    tipp.style.top = `${y - kasten.top + m.höhe}px`;
+}
+
+editor.addEventListener('mousemove', (e) => {
+    tippVerbergen();
+    hoverZeit = setTimeout(() => hover(e.clientX, e.clientY), 400);
+});
+editor.addEventListener('mouseleave', tippVerbergen);
+editor.addEventListener('scroll', tippVerbergen);
+
+// Vervollständigung: Ctrl+Space oder nach »/« und »#«; der Server filtert nach dem Anfang des Wortes
+const liste = document.getElementById('vorschlaege');
+let vorschläge_ = [];
+let gewählt = 0;
+let vorschlagZeit = 0;
+
+function vorschlägeSchließen() {
+    clearTimeout(vorschlagZeit);
+    vorschläge_ = [];
+    liste.hidden = true;
+    editor.removeAttribute('aria-activedescendant');
+}
+
+function vorschlägeZeigen() {
+    liste.replaceChildren();
+    vorschläge_.forEach((v, i) => {
+        const eintrag = document.createElement('li');
+        eintrag.id = `vorschlag-${i}`;
+        eintrag.setAttribute('role', 'option');
+        eintrag.setAttribute('aria-selected', String(i === gewählt));
+        const name = document.createElement('span');
+        name.textContent = v.label;
+        const art = document.createElement('span');
+        art.className = 'art';
+        art.textContent = v.detail && v.detail !== v.label ? v.detail : (ARTEN[v.art] ?? '');
+        eintrag.append(name, art);
+        eintrag.addEventListener('mousedown', (e) => e.preventDefault());
+        eintrag.addEventListener('click', () => vorschlagÜbernehmen(i));
+        liste.append(eintrag);
+    });
+    editor.setAttribute('aria-activedescendant', `vorschlag-${gewählt}`);
+    const m = maße();
+    const stelle = positionVon(editor.selectionStart);
+    liste.hidden = false;
+    liste.style.left = `${Math.max(0, m.links + stelle.character * m.breite - editor.scrollLeft)}px`;
+    liste.style.top = `${m.oben + (stelle.line + 1) * m.höhe - editor.scrollTop}px`;
+    liste.children[gewählt]?.scrollIntoView({ block: 'nearest' });
+}
+
+async function vervollständigen() {
+    clearTimeout(vorschlagZeit);
+    const version = textVersion;
+    const ort = editor.selectionStart;
+    const nachrichten = await lspFrage({ methode: 'textDocument/completion', parameter: { position: positionVon(ort) } });
+    if (!nachrichten || version !== textVersion || ort !== editor.selectionStart) return;
+    vorschläge_ = vorschläge(antwort(nachrichten)).slice(0, 60);
+    gewählt = 0;
+    if (vorschläge_.length === 0) vorschlägeSchließen();
+    else vorschlägeZeigen();
+}
+
+function vorschlagÜbernehmen(i) {
+    const wahl = vorschläge_[i];
+    if (!wahl) return;
+    const davor = editor.value.slice(0, editor.selectionStart);
+    const anfang = davor.length - /[\p{L}\p{N}_]*$/u.exec(davor)[0].length;
+    vorschlägeSchließen();
+    editor.focus();
+    editor.setSelectionRange(anfang, editor.selectionStart);
+    einfügen(wahl.einfügen);
+}
+
+// Tasten bei geöffneter Liste; true, wenn die Taste verbraucht ist
+function vorschlagTaste(e) {
+    if (liste.hidden) return false;
+    if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
+        gewählt = (gewählt + (e.key === 'ArrowDown' ? 1 : -1) + vorschläge_.length) % vorschläge_.length;
+        vorschlägeZeigen();
+    } else if (e.key === 'Enter' || e.key === 'Tab') {
+        vorschlagÜbernehmen(gewählt);
+    } else if (e.key === 'Escape') {
+        vorschlägeSchließen();
+    } else {
+        return false;
+    }
+    e.preventDefault();
+    return true;
+}
+
+function vorschlägeNachEingabe(e) {
+    if (!liste.hidden) {
+        // Weitertippen verfeinert die Liste
+        clearTimeout(vorschlagZeit);
+        vorschlagZeit = setTimeout(vervollständigen, 60);
+        return;
+    }
+    const davor = editor.value.slice(0, editor.selectionStart - 1);
+    const nachBezeichner = /[\p{L}\p{N}_)\]]$/u.test(davor);
+    const nachZeilenanfang = /(^|\s)$/.test(davor);
+    if ((e.data === '/' && nachBezeichner) || (e.data === '#' && nachZeilenanfang)) vervollständigen();
+}
+
+editor.addEventListener('blur', vorschlägeSchließen);
+
+// Erste Diagnose für das Programm, mit dem die Seite startet
+liveDiagnosen();

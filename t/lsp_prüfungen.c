@@ -251,6 +251,7 @@ lsp_prüfer_hover_und_document_symbol_prüfen(SPF_schöpfer_t* schöpfer, LSP_Pr
     BIS_text_t hv1 = bis_json_text_wert(bis_json_objekt_feld(bis_json_objekt_feld(bis_json_objekt_feld(h1, "result"), "contents"), "value"));
     TEST_ANNAHME(qs_text_enthält(hv1, "routine Summe"), "Hover auf Summe muss routine Summe enthalten");
     TEST_ANNAHME(qs_text_enthält(hv1, "-> G32"), "Hover auf Summe muss Rückgabetyp G32 enthalten");
+    TEST_ANNAHME(qs_text_enthält(hv1, "(Punkt; G32)") && !qs_text_enthält(hv1, "ungültig"), "Hover auf Summe muss die Parametertypen zeigen");
 
     // Hover auf Feld 'x' in 'p/x' (Zeile 3, Zeichen 18)
     BIS_json_wert_t* h2 = qs_lsp_senden(

@@ -29,7 +29,9 @@
             <div id="kasten">
                 <pre id="hervorhebung" aria-hidden="true"></pre>
                 <textarea id="editor" spellcheck="false" autocomplete="off" autocapitalize="off" wrap="off"
-                    aria-describedby="hinweise"></textarea>
+                    aria-describedby="hinweise" aria-controls="vorschlaege" aria-autocomplete="list"></textarea>
+                <div id="tipp" role="tooltip" hidden></div>
+                <ul id="vorschlaege" role="listbox" aria-label="Completions" hidden></ul>
             </div>
         </section>
         <section>
@@ -47,8 +49,8 @@
     <footer id="hinweise">
         The compiler runs in your browser; nothing is uploaded, and a shared link keeps the program in its
         address. Compiler messages are in German. Threads and foreign (C) calls are not available here.
-        Alt+A ∧, Alt+O ∨, Alt+N ¬, Alt+. » and Alt+, « insert the special characters. Press Escape, then Tab to
-        leave the editor.
+        Alt+A ∧, Alt+O ∨, Alt+N ¬, Alt+. » and Alt+, « insert the special characters. Ctrl+Space completes,
+        and hovering shows the type of a name. Press Escape, then Tab to leave the editor.
     </footer>
 </body>
 </html>
