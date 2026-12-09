@@ -6,6 +6,18 @@ Das Format orientiert sich an [Keep a Changelog](https://keepachangelog.com/de/1
 
 ## [Unreleased]
 
+## [0.12.0] - 2026-12-09
+
+### Hinzugefügt
+- **Export als C-Bibliothek (`sss-uaw.4`):** Routinen auf oberster Ebene mit `#export` oder `#export »name«` hinter der Signatur lassen sich mit `--backend x64 --bib` als gemeinsame Bibliothek (`.dll` + `.lib` unter Windows, `.so` unter Linux) oder mit `-c` als relokierbare Objektdatei für statische Verknüpfung erzeugen. `--dekl <datei.h>` schreibt dazu einen C17/C++-Header (`q/spf/c_dekl.c`) mit `<stdint.h>`-Typen, topologisch sortierten `struct`-Definitionen, opaken `fremd typ`-Vorwärtsdeklarationen, Varianten-`typedef`s samt Konstanten und Prototypen. Globale Initialisierungen (`__init`) laufen beim ersten Export-Aufruf genau einmal unter Sperre; jeder aufrufende C-Faden erhält lazy seine eigene Arena samt Kopie der Basis-`umgebung` und räumt sie beim Fadenende automatisch auf (Windows `DLL_THREAD_DETACH`/FLS, Linux `pthread_key`-Destruktor). Programme ohne `Ausführen` sind mit `--bib`, `-c` und `--dekl` gültig. Beispiel `d/beispiel_fremd_export.sss`.
+- **Callbacks: C ruft SSS (`sss-uaw.3`):** Parameter einer `fremd`-Routine dürfen einen Routinentyp (oder `Option[(…) -> T]`) tragen; benannte Routinen der obersten Ebene werden als C-Funktionszeiger übergeben — nativ (`x64`) und in der VM (`vm_fremd.c`). Jeder fremde Aufruf merkt sich `R15`/`umgebung` fadenspezifisch; Laufzeitfehler oder Aufrufe aus einem fremden Faden beenden den Prozess mit klarer Meldung und Exitcode 1. Beispiel `d/beispiel_fremd_callback.sss`.
+- **`errno` über `std/c.sss` (`sss-uaw.8`):** `CFehlerkennung()`, `CFehlerkennungSetzen(wert)` und `CFehler` (`ENOENT`, `EINVAL`, `EDOM`, `ERANGE`) über `_errno` (Windows) bzw. `__errno_location` (Linux) in `d/std/c_fehler.sss`. Beispiel `d/beispiel_fremd_fehlerkennung.sss`.
+- **Schablonen als Wert in `fremd` (`sss-uaw.5`):** C-kompatible `schablone`-Typen gehen per Wert als Parameter und Rückgabe über Win64- und SysV-ABI (nativ und VM-Trampolin). Beispiel `d/beispiel_fremd_schablone_wert.sss`.
+- **Variadische C-Funktionen (`sss-uaw.6`):** `name | ...` als letzter Parameter in `fremd`-Routinen mit C-Standardpromotion (`G8`/`G16` → `int`, `N8`/`N16` → `unsigned int`, `D32` → `double`) und Spreizung fester Felder (`..feld`), nativ (Win64/SysV inkl. `AL`) und in der VM. Beispiel `d/beispiel_fremd_variadisch.sss`.
+
+### Behoben
+- **Selbstreferenzierende `konst`-Schablonen im Senker (`q/spf/senker.c`):** `senker_schablone_feld_versatz` liest das vollständige `symbol->datentyp`, wenn eine während des Schablonenaufbaus entstandene `konst`-Kopie (z. B. `Option[*konst Knoten]` innerhalb von `Knoten`) noch nicht alle Felder enthielt.
+
 ## [0.11.0] - 2026-12-09
 
 ### Hinzugefügt

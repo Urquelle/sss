@@ -18,7 +18,11 @@ const ohneWasm = {
     faeden_vm: fäden,
     fremd,
     fremd_bereich: fremd,
+    fremd_callback: fremd,
     fremd_erstellungszeit: fremd,
+    fremd_fehlerkennung: fremd,
+    fremd_schablone_wert: fremd,
+    fremd_variadisch: fremd,
     fremd_vm: fremd,
     lade_einmal: fremd, // SeitenWirt holt Speicher über mmap
     parallel: fäden,
