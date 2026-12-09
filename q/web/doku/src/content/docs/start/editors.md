@@ -7,6 +7,16 @@ sidebar:
 
 `sss --lsp` is a language server speaking JSON-RPC over stdio.
 
+It provides:
+
+- diagnostics (also for files that are open but not saved: the editor buffer wins over the disk)
+- hover and document symbols (templates, variants, routines, fields)
+- go to definition, including `#import` and `#lade` targets
+- completion for template and module members, `#` directives and keywords
+
+Like `--check`, it never executes foreign code, and `#!` runs in a sandbox with a step limit and no
+console output. References, rename and semantic highlighting are not implemented yet.
+
 ## VS Code
 
 The extension in [`editors/vscode-sss/`](https://github.com/Urquelle/sss/tree/master/editors/vscode-sss)

@@ -60,3 +60,28 @@ Ausführen || () -> G32
 ```
 
 `SeitenWirt` calls C and is therefore not available in the playground.
+
+## Reference
+
+`Speicherwirt` is a contract with four methods:
+
+| Method | Meaning |
+|---|---|
+| `Anfordern(anzahl; ausrichtung) -> Option[[*]N8]` | new block; `/Nichts` when memory is exhausted |
+| `Anpassen(alt; ausrichtung; neue_größe) -> Bool` | resize in place; `unwahr` if that is impossible |
+| `Umziehen(alt; ausrichtung; neue_größe) -> Option[[*]N8]` | resize, possibly moving |
+| `Freigeben(speicher; ausrichtung)` | give the block back |
+
+Callers normally use the helpers instead: `AnfordernBytes(anzahl; wirt) -> (speicher; fehler)` and
+`FreigebenBytes(speicher; wirt)`, where `wirt` defaults to `umgebung/speicherwirt`. Also available:
+`Ausrichten(wert; ausrichtung)` rounds up to a multiple, `KopiereBytes(ziel; quelle; anzahl)` copies.
+
+| Allocator | Methods | Behavior |
+|---|---|---|
+| `PufferWirt` | `Neu(puffer)`, `Zurücksetzen()`, `Belegt()` | serves from one fixed buffer; frees only the last block |
+| `ArenaWirt` | `Neu(puffer)`, `Zurücksetzen()`, `Belegt()` | bump allocation, everything is freed at once by `Zurücksetzen` |
+| `PrüfWirt` | `Neu(basis)`, `HatLeck()`, `Prüfen()` | wraps another allocator and detects leaks and double frees |
+| `SeitenWirt` | | whole pages from the operating system, thread-safe |
+
+`SpeicherFehler` has the members `KeinFehler`, `KeinSpeicher`, `UngültigeGröße`, `Speicherleck`
+and `DoppelteFreigabe`. `Option[T]` has `Nichts` and `Etwas | T`.

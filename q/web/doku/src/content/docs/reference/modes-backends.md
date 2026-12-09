@@ -1,0 +1,50 @@
+---
+title: Modes and backends
+description: Safety profiles, optimization levels and the two backends.
+sidebar:
+  order: 3
+---
+
+## Modes
+
+`--modus` selects a safety profile. It decides which run-time checks stay in the program and, unless
+`--opt` overrides it, how much the IR is optimized.
+
+| Mode | Overflow and `annahme` checks | Optimization |
+|---|---|---|
+| `debug` (default) | on | `0` |
+| `sicher` | on | `2` |
+| `schnell` | removed | `2` |
+| `klein` | removed | `s` (small) |
+
+Checked arithmetic (`+`, `-`, `*`) stops the program on overflow in `debug` and `sicher`; the
+operators `+%`, `-%` and `*%` wrap explicitly in every mode. `annahme(…)` and `unerreichbar` are
+checked in the same two modes and disappear in `schnell` and `klein`.
+
+:::caution
+In `schnell` and `klein` the whole expression inside `annahme(…)` disappears, including calls with
+side effects. Bind the result first (`erg |= Aufruf(). annahme(erg > 0).`). The compiler warns
+(E0051) when the callee can write through a pointer or view that is not `konst`.
+:::
+
+## Optimization levels
+
+`--opt` works on the typed SSA IR: `0` leaves it as lowered, `1` optimizes inside each routine,
+`2` also inlines routines, and `s` inlines with tighter limits to keep the code small. Inspect the result with `--ir`. With `--threads` the IR of different routines is
+optimized in parallel.
+
+## Backends
+
+| Backend | Output | Notes |
+|---|---|---|
+| `vm` (default) | runs the program at once | register bytecode VM; also used for `#!`, the REPL and the language server |
+| `x64` | native x86-64 program or object file | COFF `.obj` and ELF64 `.o`; `--ziel` picks Windows or System V |
+
+```bash
+e/sss --backend x64 --modus schnell -o prog program.sss      # executable
+e/sss --backend x64 -c -o prog.o program.sss                 # object file for your own linker
+e/sss --backend x64 --ziel linux -c -o prog.o program.sss    # cross object
+```
+
+Both backends use the same IR, so a program behaves the same on either. Threads and foreign calls
+in the VM need the same permission; `--ohne-fremd` forbids both.

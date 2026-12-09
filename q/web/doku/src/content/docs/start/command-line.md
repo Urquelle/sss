@@ -48,3 +48,28 @@ e/sss --repl                                # interactive session (:hilfe, :leer
 e/sss --lsp                                 # language server over stdio
 e/sss --syntax vim -o syntax/sss.vim        # generate a Vim/Neovim syntax file
 ```
+
+## All options
+
+`sss [options] <file.sss> [more files.sss …]`
+
+| Option | Meaning |
+|---|---|
+| `-h`, `--hilfe` | show the built-in help |
+| `-r`, `--repl` | start the interactive session ([REPL](../repl/)) |
+| `--lsp` | start the language server over stdio ([editors](../editors/)) |
+| `--syntax <editor>` | print a syntax file; only `vim` (also for Neovim) exists so far; `-o` writes it to a file |
+| `--threads <N>` | worker threads for the parallel pipeline; default 1, 0 chooses automatically |
+| `-s`, `--start <name>` | start routine, default `Ausführen` |
+| `--backend <name>` | `vm` (default) or `x64`, see [Modes and backends](../../reference/modes-backends/) |
+| `-o`, `--ausgabe <path>` | output file; required with `--backend x64` |
+| `-c`, `--nur-objekt` | with `--backend x64`: relocatable object file (`.obj` or `.o`) only |
+| `--ziel <target>` | `windows` (win64) or `linux` (System V); default is the host |
+| `--modus <mode>` | `debug` (default), `sicher`, `schnell`, `klein` |
+| `--opt <level>` | IR optimization `0`, `1`, `2` or `s`; default follows `--modus` |
+| `--ir` | print the typed SSA IR |
+| `--asb` | print the syntax tree |
+| `--check` | lexer, parser, semantics, compile-time execution and IR verifier only |
+| `--ohne-fremd` | never execute foreign code |
+| `--ereignisse` | log pipeline events with time stamps |
+| `--zeit` | print the run time in milliseconds |

@@ -1,0 +1,32 @@
+---
+title: Standard library overview
+description: The modules in d/std and how to load them.
+sidebar:
+  order: 0
+---
+
+The bundled modules live in [`d/std/`](https://github.com/Urquelle/sss/tree/master/d/std). The
+compiler searches them relative to the source file first, then next to the `sss` program. Load a
+module with `#lade "std/name.sss"` (names go into your scope) or import it as a namespace with
+`Name || #import "std/name.sss".` (used as `Name/…`).
+
+| Module | Load as | Contents | Page |
+|---|---|---|---|
+| `std/speicher.sss` | `#lade` | `Speicherwirt` contract, `PufferWirt`, `ArenaWirt`, `PrüfWirt`, `Option[T]`, `SpeicherFehler` | [Allocators](../memory/) |
+| `std/seiten.sss` | `#lade` | `SeitenWirt`: whole pages from the operating system (loads `speicher.sss`) | [Allocators](../memory/) |
+| `std/ea.sss` | `#lade` | `Schreiber`, `Leser`, `PufferSchreiber`, `PufferLeser`, `Konsole`, `Ausgabe`, `AusgabeZeile`, formatting | [Input and output](../io/), [Formatting](../formatting/) |
+| `std/atomar.sss` | `Atomar \|\| #import` | atomic `Laden`, `Speichern`, `Addieren`, `Tauschen`, `TauschenWenn`, `VergleichenTauschen` | [Threads and atomics](../../language/concurrency/) |
+| `std/parallel.sss` | `Parallel \|\| #import` | `Faden`, `Starten`, `Warten`, `Sperre`, `Bedingung`, `Pool`, `Aufgabe`, `Schlafen`, `ProzessorAnzahl` | [Threads and atomics](../../language/concurrency/) |
+| `std/c.sss` | `#lade` | platform-dependent C types (`CGanz`, `CLang`, …) and C string helpers | [C types](../c-types/) |
+| `std/c_win64.sss`, `std/c_sysv.sss`, `std/c_text.sss` | loaded by `c.sss` | the Windows, System V and text parts of `c.sss` | [C types](../c-types/) |
+
+## Conventions
+
+- Types, routines and methods are capitalized (`Schreiber`, `Spüle`), variables and parameters are
+  lowercase.
+- The library never allocates on its own. Buffers, thread handles and pools are supplied by the
+  caller; allocation goes through a `Speicherwirt`.
+- Errors are values: `EaFehler`, `SpeicherFehler` and `FadenFehler` are variants whose first
+  member is `KeinFehler`.
+- Parts that call the operating system (`SeitenWirt`, `Parallel`) are not available in the
+  [playground](../../playground/).
