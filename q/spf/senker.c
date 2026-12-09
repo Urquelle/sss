@@ -3811,6 +3811,252 @@ senker_anweisung_senken(SPF_senker_t* s, SYN_knoten_t* knoten)
     }
 }
 
+// --- Schablonen als Wert an C (k/ffi.md 5.4) ---
+// Die Hülle zerlegt jede Schablone nach der ABI in Skalare; die externe Routine bekommt nur Skalare.
+// Eine Schablone, die in Registern zurückkommt, landet in einem Puffer: das letzte Aufrufargument.
+
+typedef struct senker_fremd_teil_t
+{
+    SPF_ir_typ_e typ;
+    w32 stapel;  // geht immer auf den Stapel (SysV: die Schablone passt nicht in die freien Register)
+    g32 art;     // 0: Skalar, 1: Achtbyte der Schablone, 2: Zeiger auf eine Kopie, 3: ganze kleine Schablone (Win64)
+    g64 versatz; // art 1: Byte-Versatz des Achtbyte
+} senker_fremd_teil_t;
+
+typedef BIS_SegmentFeld(senker_fremd_teil_t) senker_fremd_teile_t;
+
+typedef struct senker_fremd_zähler_t
+{
+    g32 ganz;  // belegte Int-Register (SysV)
+    g32 gleit; // belegte XMM-Register (SysV)
+} senker_fremd_zähler_t;
+
+static w32
+senker_fremd_ist_wert_schablone(SEM_datentyp_t* dt)
+{
+    return dt != NULL && dt->art == SPF_DATENTYP_ART_SCHABLONE && !dt->ist_undurchsichtig;
+}
+
+// Klasse der beiden Achtbyte einer Schablone bis 16 Byte: 1 = INTEGER, 2 = SSE (nur Fließkomma), 0 = leer
+static void
+senker_abi_klassen_sammeln(SEM_datentyp_t* dt, g64 versatz, n8 klassen[2])
+{
+    if (dt == NULL)
+    {
+        return;
+    }
+    if (dt->art == SPF_DATENTYP_ART_FELD)
+    {
+        g64 elem = senker_datentyp_größe(dt->feld.basis);
+        for (g64 k = 0; k < dt->feld.anzahl && k < 16; ++k)
+        {
+            senker_abi_klassen_sammeln(dt->feld.basis, versatz + k * elem, klassen);
+        }
+        return;
+    }
+    if (dt->art == SPF_DATENTYP_ART_SCHABLONE)
+    {
+        g32 felder = bis_feld_anzahl(dt->schablone.eigenschaften);
+        for (g32 i = 0; i < felder; ++i)
+        {
+            SEM_datentyp_schablone_eigenschaft_t* e = bis_feld_zgr_element(dt->schablone.eigenschaften, i);
+            senker_abi_klassen_sammeln(e->datentyp, versatz + e->versatz, klassen);
+        }
+        return;
+    }
+    g64 idx = versatz / 8;
+    if (idx < 0 || idx > 1)
+    {
+        return;
+    }
+    if (dt->art == SPF_DATENTYP_ART_DEZIMAL_ZAHL)
+    {
+        if (klassen[idx] == 0)
+        {
+            klassen[idx] = 2;
+        }
+    }
+    else
+    {
+        klassen[idx] = 1;
+    }
+}
+
+static SPF_ir_typ_e
+senker_fremd_ganz_typ(g64 bytes)
+{
+    return bytes == 1 ? SPF_IR_TYP_N8 : bytes == 2 ? SPF_IR_TYP_N16 : bytes == 4 ? SPF_IR_TYP_N32 : SPF_IR_TYP_N64;
+}
+
+// Teile eines Parameters (ein Skalar oder die Zerlegung einer Schablone) hinten anhängen
+static void
+senker_fremd_zerlegen(
+    SPF_senker_t* s,
+    SEM_datentyp_t* dt,
+    senker_fremd_zähler_t* z,
+    senker_fremd_teile_t* teile)
+{
+    w32 sysv = s->schöpfer->ziel_sysv != 0;
+    if (!senker_fremd_ist_wert_schablone(dt))
+    {
+        senker_fremd_teil_t t = {.typ = spf_ir_typ_von_datentyp(dt), .art = 0};
+        if (t.typ == SPF_IR_TYP_EINHEIT)
+        {
+            t.typ = SPF_IR_TYP_G32;
+        }
+        if (sysv)
+        {
+            g32* belegt = spf_ir_typ_ist_dezimal(t.typ) ? &z->gleit : &z->ganz;
+            g32 grenze = spf_ir_typ_ist_dezimal(t.typ) ? 8 : 6;
+            if (*belegt < grenze)
+            {
+                *belegt += 1;
+            }
+        }
+        bis_sf_hinzufügen(s->speicher, teile, t);
+        return;
+    }
+
+    g64 größe = senker_datentyp_größe(dt);
+    if (!sysv)
+    {
+        senker_fremd_teil_t t = (größe == 1 || größe == 2 || größe == 4 || größe == 8)
+            ? (senker_fremd_teil_t){.typ = senker_fremd_ganz_typ(größe), .art = 3}
+            : (senker_fremd_teil_t){.typ = SPF_IR_TYP_ZEIGER, .art = 2};
+        bis_sf_hinzufügen(s->speicher, teile, t);
+        return;
+    }
+
+    g64 achtbyte = (größe + 7) / 8;
+    n8 klassen[2] = {0, 0};
+    w32 im_speicher = größe > 16;
+    if (!im_speicher)
+    {
+        senker_abi_klassen_sammeln(dt, 0, klassen);
+        g32 ganz = 0;
+        g32 gleit = 0;
+        for (g64 i = 0; i < achtbyte; ++i)
+        {
+            if (klassen[i] == 2)
+            {
+                gleit += 1;
+            }
+            else
+            {
+                ganz += 1;
+            }
+        }
+        im_speicher = z->ganz + ganz > 6 || z->gleit + gleit > 8;
+        if (!im_speicher)
+        {
+            z->ganz += ganz;
+            z->gleit += gleit;
+        }
+    }
+    for (g64 i = 0; i < achtbyte; ++i)
+    {
+        senker_fremd_teil_t t = {
+            .typ = !im_speicher && klassen[i] == 2 ? SPF_IR_TYP_D64 : SPF_IR_TYP_N64,
+            .stapel = im_speicher,
+            .art = 1,
+            .versatz = i * 8,
+        };
+        bis_sf_hinzufügen(s->speicher, teile, t);
+    }
+}
+
+// Rückgabe einer Schablone: 0 = kein Wert-Fall, 1 = in Registern (Klassen, Zahl), 2 = über einen versteckten Zeiger
+static g32
+senker_fremd_rückgabe_plan(SPF_senker_t* s, SEM_datentyp_t* dt, n8 klassen[2], g32* anzahl)
+{
+    if (!senker_fremd_ist_wert_schablone(dt))
+    {
+        return 0;
+    }
+    g64 größe = senker_datentyp_größe(dt);
+    klassen[0] = 0;
+    klassen[1] = 0;
+    if (s->schöpfer->ziel_sysv)
+    {
+        if (größe > 16)
+        {
+            return 2;
+        }
+        senker_abi_klassen_sammeln(dt, 0, klassen);
+        *anzahl = (g32)((größe + 7) / 8);
+        return 1;
+    }
+    if (größe == 1 || größe == 2 || größe == 4 || größe == 8)
+    {
+        klassen[0] = 1;
+        *anzahl = 1;
+        return 1;
+    }
+    return 2;
+}
+
+// Hat die Routine eine Schablone als Wert (Parameter oder Rückgabe)?
+static w32
+senker_fremd_hat_wert_schablone(SEM_datentyp_t* r_dt)
+{
+    if (r_dt == NULL || r_dt->art != SPF_DATENTYP_ART_ROUTINE)
+    {
+        return false;
+    }
+    if (senker_fremd_ist_wert_schablone(r_dt->routine.rückgabe))
+    {
+        return true;
+    }
+    for (g32 i = 0; i < bis_feld_anzahl(r_dt->routine.parameter); ++i)
+    {
+        if (senker_fremd_ist_wert_schablone(*(SEM_datentyp_t**)bis_feld_zgr_element(r_dt->routine.parameter, i)))
+        {
+            return true;
+        }
+    }
+    return false;
+}
+
+// Signatur der externen Routine bei Schablonen als Wert
+static void
+senker_fremd_signatur_zerlegt(SPF_senker_t* s, SPF_ir_routine_t* extern_r, SEM_datentyp_t* r_dt)
+{
+    senker_fremd_zähler_t z = {0, 0};
+    n8 klassen[2];
+    g32 anzahl = 0;
+    g32 plan = senker_fremd_rückgabe_plan(s, r_dt->routine.rückgabe, klassen, &anzahl);
+    if (plan == 2)
+    {
+        // Versteckter Zeiger auf den Ergebnisplatz: erster Parameter
+        extern_r->rückgabe_typ = SPF_IR_TYP_ZEIGER;
+        bis_sf_hinzufügen(s->speicher, &extern_r->parameter_typen, SPF_IR_TYP_ZEIGER);
+        bis_sf_hinzufügen(s->speicher, &extern_r->parameter_namen, bis_text("rückgabe"));
+        bis_sf_hinzufügen(s->speicher, &extern_r->parameter_stapel, (w32)false);
+        z.ganz = 1;
+    }
+    else if (plan == 1)
+    {
+        extern_r->rückgabe_typ = SPF_IR_TYP_EINHEIT;
+        extern_r->fremd_rückgabe_anzahl = anzahl;
+        extern_r->fremd_rückgabe_klassen[0] = klassen[0];
+        extern_r->fremd_rückgabe_klassen[1] = klassen[1];
+    }
+
+    senker_fremd_teile_t teile;
+    bis_sf_init(&teile);
+    for (g32 i = 0; i < bis_feld_anzahl(r_dt->routine.parameter); ++i)
+    {
+        senker_fremd_zerlegen(s, *(SEM_datentyp_t**)bis_feld_zgr_element(r_dt->routine.parameter, i), &z, &teile);
+    }
+    for (n64 i = 0; i < bis_sf_anzahl(&teile); ++i)
+    {
+        senker_fremd_teil_t t = bis_sf_wert(&teile, i);
+        bis_sf_hinzufügen(s->speicher, &extern_r->parameter_typen, t.typ);
+        bis_sf_hinzufügen(s->speicher, &extern_r->parameter_namen, bis_text("teil"));
+        bis_sf_hinzufügen(s->speicher, &extern_r->parameter_stapel, (w32)t.stapel);
+    }
+}
+
 // Externe C-Routine zur Hülle `r` anlegen. Aufrufer sehen nur die Hülle mit SSS-Signatur;
 // `r->fremd_symbol` merkt sich dort den Namen der externen Routine.
 static void
@@ -3823,21 +4069,14 @@ senker_fremd_anlegen(SPF_senker_t* s, SPF_ir_routine_t* r, SYN_knoten_t* dekl)
     SPF_ir_routine_t* extern_r = spf_ir_routine_hinzufügen(s->speicher, s->modul, bis_text(name), r->rückgabe_typ);
     extern_r->ist_fremd = true;
 
-    // Schablonen als Wert (k/ffi.md 5.4): Frontend steht, die Backends noch nicht (sss-uaw.5.2, sss-uaw.5.3)
+    // Schablonen als Wert (k/ffi.md 5.4)
     SEM_datentyp_t* fremd_dt = dekl->deklaration->symbol != NULL ? dekl->deklaration->symbol->datentyp : NULL;
-    if (fremd_dt != NULL && fremd_dt->art == SPF_DATENTYP_ART_ROUTINE)
+    w32 als_wert = senker_fremd_hat_wert_schablone(fremd_dt);
+    if (als_wert && fremd_dt->ist_c_variadisch)
     {
-        w32 als_wert = fremd_dt->routine.rückgabe != NULL && fremd_dt->routine.rückgabe->art == SPF_DATENTYP_ART_SCHABLONE;
-        for (g32 i = 0; i < bis_feld_anzahl(fremd_dt->routine.parameter); ++i)
-        {
-            SEM_datentyp_t* pdt = *(SEM_datentyp_t**)bis_feld_zgr_element(fremd_dt->routine.parameter, i);
-            als_wert = als_wert || (pdt != NULL && pdt->art == SPF_DATENTYP_ART_SCHABLONE && !pdt->ist_undurchsichtig);
-        }
-        if (als_wert)
-        {
-            spf_diagnostik_melden_fehler_fremd(s->speicher, s->diagnostik, dekl->spanne,
-                bis_text("Eine Schablone als Wert in einer fremden Routine ist noch nicht umgesetzt (sss-uaw.5.2, sss-uaw.5.3); übergib einen Zeiger."));
-        }
+        spf_diagnostik_melden_fehler_fremd(s->speicher, s->diagnostik, dekl->spanne,
+            bis_text("Eine Schablone als Wert zusammen mit 'name | ...' ist noch nicht umgesetzt; übergib einen Zeiger."));
+        als_wert = false;
     }
     extern_r->ist_c_variadisch = dekl->deklaration->symbol != NULL && dekl->deklaration->symbol->datentyp != NULL &&
         dekl->deklaration->symbol->datentyp->ist_c_variadisch;
@@ -3846,6 +4085,11 @@ senker_fremd_anlegen(SPF_senker_t* s, SPF_ir_routine_t* r, SYN_knoten_t* dekl)
     r->fremd_symbol = bis_text(name);
 
     n64 p_anz = bis_sf_anzahl(&r->parameter_typen);
+    if (als_wert)
+    {
+        senker_fremd_signatur_zerlegt(s, extern_r, fremd_dt);
+        p_anz = 0;
+    }
     for (n64 p = 0; p < p_anz; ++p)
     {
         bis_sf_hinzufügen(s->speicher, &extern_r->parameter_typen, bis_sf_wert(&r->parameter_typen, p));
@@ -3915,6 +4159,156 @@ senker_fremd_ergebnis_prüfen(SPF_senker_t* s, SEM_datentyp_t* r_dt, BIS_text_t 
     return ergebnis;
 }
 
+// Rumpf der Hülle bei Schablonen als Wert: Parameter in Skalare zerlegen, Ergebnis aus Register oder Zeiger holen
+static void
+senker_fremd_hülle_wert_senken(
+    SPF_senker_t* s, SPF_ir_routine_t* r, SPF_ir_routine_t* extern_r, SEM_datentyp_t* r_dt, BIS_text_t name)
+{
+    senker_fremd_zähler_t z = {0, 0};
+    n8 klassen[2];
+    g32 klassen_anzahl = 0;
+    SEM_datentyp_t* rdt = r_dt->routine.rückgabe;
+    g32 plan = senker_fremd_rückgabe_plan(s, rdt, klassen, &klassen_anzahl);
+    w32 sysv = s->schöpfer->ziel_sysv != 0;
+    g64 ergebnis_größe = plan != 0 ? senker_datentyp_größe(rdt) : 0;
+
+    BIS_SegmentFeld(g32) werte;
+    bis_sf_init(&werte);
+
+    g32 ergebnis_platz = SPF_IR_WERT_UNGÜLTIG;
+    if (plan == 2)
+    {
+        ergebnis_platz = senker_emit_alloka(s, ergebnis_größe);
+        bis_sf_hinzufügen(s->speicher, &werte, ergebnis_platz);
+        z.ganz = 1;
+    }
+
+    g32 p_anz = (g32)bis_sf_anzahl(&r->parameter_typen);
+    for (g32 p = 0; p < p_anz; ++p)
+    {
+        SEM_datentyp_t* pdt = p < bis_feld_anzahl(r_dt->routine.parameter)
+            ? *(SEM_datentyp_t**)bis_feld_zgr_element(r_dt->routine.parameter, p)
+            : NULL;
+        SPF_ir_anweisung_t p_anw = {
+            .op = SPF_IR_OP_PARAMETER,
+            .typ = bis_sf_wert(&r->parameter_typen, (n64)p),
+            .op1 = SPF_IR_WERT_UNGÜLTIG,
+            .op2 = SPF_IR_WERT_UNGÜLTIG,
+            .ganz_wert = p,
+        };
+        g32 w = senker_emit(s, p_anw, true);
+
+        senker_fremd_teile_t teile;
+        bis_sf_init(&teile);
+        senker_fremd_zerlegen(s, pdt, &z, &teile); // zählt auch bei Skalaren die Register mit
+
+        if (!senker_fremd_ist_wert_schablone(pdt))
+        {
+            if (senker_variante_ist_nische(pdt))
+            {
+                w = senker_emit_laden(s, w, SPF_IR_TYP_ZEIGER);
+            }
+            bis_sf_hinzufügen(s->speicher, &werte, w);
+            continue;
+        }
+
+        // `w` ist die Adresse der Schablone
+        g64 größe = senker_datentyp_größe(pdt);
+        g32 basis = w;
+        if (sysv && größe % 8 != 0)
+        {
+            // Das letzte Achtbyte reicht über die Schablone hinaus: aus einer aufgefüllten Kopie lesen
+            g64 aufgefüllt = (größe + 7) / 8 * 8;
+            basis = senker_emit_alloka(s, aufgefüllt);
+            g32 null = senker_konst_ganz(s, SPF_IR_TYP_N64, 0);
+            SPF_ir_anweisung_t letztes = {
+                .op = SPF_IR_OP_ADRESSE_VERSATZ,
+                .typ = SPF_IR_TYP_ZEIGER,
+                .op1 = basis,
+                .op2 = SPF_IR_WERT_UNGÜLTIG,
+                .ganz_wert = aufgefüllt - 8,
+            };
+            senker_emit_speichern(s, senker_emit(s, letztes, true), null, SPF_IR_TYP_N64);
+            senker_emit_kopieren(s, basis, w, größe);
+        }
+        for (n64 k = 0; k < bis_sf_anzahl(&teile); ++k)
+        {
+            senker_fremd_teil_t t = bis_sf_wert(&teile, k);
+            g32 teil_wert;
+            if (t.art == 2)
+            {
+                teil_wert = senker_emit_alloka(s, größe); // C bekommt einen Zeiger auf eine Kopie
+                senker_emit_kopieren(s, teil_wert, w, größe);
+            }
+            else if (t.art == 3)
+            {
+                teil_wert = senker_emit_laden(s, w, t.typ);
+            }
+            else
+            {
+                g32 adresse = basis;
+                if (t.versatz != 0)
+                {
+                    SPF_ir_anweisung_t v = {
+                        .op = SPF_IR_OP_ADRESSE_VERSATZ,
+                        .typ = SPF_IR_TYP_ZEIGER,
+                        .op1 = basis,
+                        .op2 = SPF_IR_WERT_UNGÜLTIG,
+                        .ganz_wert = t.versatz,
+                    };
+                    adresse = senker_emit(s, v, true);
+                }
+                teil_wert = senker_emit_laden(s, adresse, t.typ);
+            }
+            bis_sf_hinzufügen(s->speicher, &werte, teil_wert);
+        }
+    }
+
+    g32 puffer = SPF_IR_WERT_UNGÜLTIG;
+    if (plan == 1)
+    {
+        puffer = senker_emit_alloka(s, 16);
+        bis_sf_hinzufügen(s->speicher, &werte, puffer);
+    }
+
+    g32 arg_start = (g32)bis_sf_anzahl(&r->aufruf_argumente);
+    g32 anzahl = (g32)bis_sf_anzahl(&werte);
+    for (g32 i = 0; i < anzahl; ++i)
+    {
+        bis_sf_hinzufügen(s->speicher, &r->aufruf_argumente, bis_sf_wert(&werte, (n64)i));
+    }
+    SPF_ir_anweisung_t aufruf = {
+        .op = SPF_IR_OP_AUFRUF,
+        .typ = extern_r->rückgabe_typ,
+        .op1 = SPF_IR_WERT_UNGÜLTIG,
+        .op2 = SPF_IR_WERT_UNGÜLTIG,
+        .ganz_wert = extern_r->id,
+        .arg_start = arg_start,
+        .arg_anzahl = anzahl,
+    };
+    w32 hat_wert = extern_r->rückgabe_typ != SPF_IR_TYP_EINHEIT;
+    g32 ergebnis = senker_emit(s, aufruf, hat_wert);
+
+    if (plan == 1)
+    {
+        ergebnis_platz = senker_emit_alloka(s, ergebnis_größe);
+        senker_emit_kopieren(s, ergebnis_platz, puffer, ergebnis_größe);
+        senker_emit_rückgabe(s, ergebnis_platz);
+        return;
+    }
+    if (plan == 2)
+    {
+        senker_emit_rückgabe(s, ergebnis_platz);
+        return;
+    }
+    if (!hat_wert)
+    {
+        senker_emit_rückgabe(s, SPF_IR_WERT_UNGÜLTIG);
+        return;
+    }
+    senker_emit_rückgabe(s, senker_fremd_ergebnis_prüfen(s, r_dt, name, ergebnis));
+}
+
 // Rumpf der Hülle: `Option[*T]` ist im Speicher ein Zeiger, an C geht sein Wert
 static void
 senker_fremd_hülle_senken(SPF_senker_t* s, SPF_ir_routine_t* r, SEM_datentyp_t* r_dt, BIS_text_t name)
@@ -3923,6 +4317,12 @@ senker_fremd_hülle_senken(SPF_senker_t* s, SPF_ir_routine_t* r, SEM_datentyp_t*
     if (extern_r == NULL || r_dt == NULL || r_dt->art != SPF_DATENTYP_ART_ROUTINE)
     {
         senker_emit_rückgabe(s, SPF_IR_WERT_UNGÜLTIG);
+        return;
+    }
+
+    if (senker_fremd_hat_wert_schablone(r_dt) && !r_dt->ist_c_variadisch)
+    {
+        senker_fremd_hülle_wert_senken(s, r, extern_r, r_dt, name);
         return;
     }
 

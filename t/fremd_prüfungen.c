@@ -153,6 +153,9 @@ static const char qs_fremd_variadisch_programm[] =
     "  ergo 0.\n"
     "}\n";
 
+// Schablonen als Wert: C-Quelle und Programm aus einer Formtabelle (t/fremd_wert_daten.inc)
+#include "fremd_wert_daten.inc"
+
 static const char qs_fremd_null_programm[] =
     QS_FREMD_KOPF
     "Ausführen || () -> G32\n"
@@ -220,6 +223,7 @@ void
 fremd_prüfer_alle_prüfungen_ausführen(SPF_schöpfer_t* schöpfer, Fremd_Prüfer* prüfer, FILE* ausgabe)
 {
     fremd_prüfer_prüfung_ausführen(schöpfer, prüfer, bis_text("Fremd: C-Bibliothek nativ (ABI, Layout, Griffe, -O0/-O2)"), fremd_prüfer_nativ_prüfen, ausgabe);
+    fremd_prüfer_prüfung_ausführen(schöpfer, prüfer, bis_text("Fremd: Schablonen als Wert nativ (1 bis 24 Byte, Ganzzahl/float/double/gemischt, -O0/-O2)"), fremd_prüfer_wert_nativ_prüfen, ausgabe);
     fremd_prüfer_prüfung_ausführen(schöpfer, prüfer, bis_text("Fremd: variadische C-Funktionen nativ (Promotionen, Spreizung, AL, -O0/-O2)"), fremd_prüfer_variadisch_nativ_prüfen, ausgabe);
     fremd_prüfer_prüfung_ausführen(schöpfer, prüfer, bis_text("Fremd: dieselbe C-Bibliothek in der VM (-O0/-O2)"), fremd_prüfer_vm_prüfen, ausgabe);
     fremd_prüfer_prüfung_ausführen(schöpfer, prüfer, bis_text("Fremd: »#!« mit und ohne Erlaubnis, abweichendes Ziel"), fremd_prüfer_erstellungszeit_prüfen, ausgabe);
@@ -229,6 +233,55 @@ fremd_prüfer_alle_prüfungen_ausführen(SPF_schöpfer_t* schöpfer, Fremd_Prüf
     fremd_prüfer_prüfung_ausführen(schöpfer, prüfer, bis_text("Fremd: VM erkennt erreichbare fremde Aufrufe"), fremd_prüfer_erreichbarkeit_prüfen, ausgabe);
     fremd_prüfer_prüfung_ausführen(schöpfer, prüfer, bis_text("Fremd: Auflösung der Bibliotheksnamen & C-Typen je Ziel"), fremd_prüfer_bibliotheken_prüfen, ausgabe);
     fremd_prüfer_prüfung_ausführen(schöpfer, prüfer, bis_text("Fremd: umgebung in R15, Laufzeitzustand je Faden"), fremd_prüfer_umgebung_prüfen, ausgabe);
+}
+
+// Schablonen als Wert (k/ffi.md 5.4), nativ: Größen 1 bis 24 Byte mit Ganzzahlen, float, double und gemischt,
+// als Argument, als Rückgabe und beides; -O0 und -O2. C wird mit Clang übersetzt und ist die Referenz.
+Prüfung_Ergebnis
+fremd_prüfer_wert_nativ_prüfen(SPF_schöpfer_t* schöpfer, Fremd_Prüfer* prüfer)
+{
+    (void)schöpfer;
+    (void)prüfer;
+    BIS_speicher_t sp = bis_speicher_arena(BIS_SPEICHER_MERKMAL_0);
+    BIS_betriebssystem_t bs = bis_bs();
+
+    BIS_text_t inhalt = {.daten = (char*)qs_fremd_wert_c_quelle, .größe = (g32)strlen(qs_fremd_wert_c_quelle)};
+    TEST_ANNAHME(bis_bs_datei_schreiben(&bs, bis_text("e/qs_fremd_w.c"), inhalt), "C-Quelle schreiben");
+    const char* args[] = {"clang", "-std=c17", "-O2", "-c", "e/qs_fremd_w.c", "-o", "e/qs_fremd_w.obj"};
+    g32 code = -1;
+    char meldungen[2048] = {0};
+    TEST_ANNAHME(bis_bs_prozess_ausführen(&bs, args, 7, &code, meldungen, (g64)sizeof(meldungen), NULL) && code == 0,
+        "C-Bibliothek übersetzen");
+
+#if defined(_WIN32) || defined(WIN32)
+    const char* exe = "e/qs_fremd_w.exe";
+#else
+    const char* exe = "e/qs_fremd_w";
+#endif
+    const SPF_opt_stufe_e stufen[] = {SPF_OPT_STUFE_O0, SPF_OPT_STUFE_O2};
+    for (g32 i = 0; i < 2; ++i)
+    {
+        SPF_ir_modul_t* modul = qs_x64_text_zu_ir(&sp, bs, bis_text("e/qs_fremd_w.sss"),
+            bis_text((char*)qs_fremd_wert_programm), SPF_SICHERHEIT_DEBUG, stufen[i]);
+        TEST_ANNAHME(modul != NULL, "IR für das Wert-Programm fehlt");
+        char ausgabe[1024] = {0};
+        code = -1;
+        TEST_ANNAHME(qs_x64_nativ_bauen_und_ausführen(&sp, &bs, modul, exe, &code, ausgabe, (g64)sizeof(ausgabe)),
+            "Wert-Programm verknüpfen");
+        if (code != 0)
+        {
+            fprintf(stderr, "%s\n", ausgabe);
+        }
+        TEST_ANNAHME_GL_G32(0, code, "Wert-Programm muss mit 0 enden");
+        TEST_ANNAHME(strstr(ausgabe, "4711") != NULL, "Ausgabe fehlt");
+    }
+
+    bis_bs_datei_löschen(&bs, bis_text("e/qs_fremd_w.c"));
+    bis_bs_datei_löschen(&bs, bis_text("e/qs_fremd_w.obj"));
+    qs_fremd_nebendateien_löschen(&bs);
+
+    bis_speicher_arena_zerstören(&sp);
+    return prüfung_ergebnis_erfolg();
 }
 
 // C-variadische Routinen (k/ffi.md 5.3), nativ: Win64 und SysV (`AL`), -O0 und -O2

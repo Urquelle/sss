@@ -181,6 +181,10 @@ struct SPF_ir_routine_t
     g32 nächste_wert_id;
     w32 ist_fremd;          // externe C-Routine: nur Signatur, keine Blöcke
     w32 ist_c_variadisch;   // externe C-Routine mit `...`: Aufrufe dürfen mehr Argumente als parameter_typen haben
+    // Schablonen als Wert (k/ffi.md 5.4), nur externe Routinen: Der Senker hat sie schon in Skalare zerlegt.
+    BIS_SegmentFeld(w32) parameter_stapel; // je Parameter: geht immer auf den Stapel (SysV: ganze Schablone im Speicher)
+    g32 fremd_rückgabe_anzahl;   // 1 oder 2: eine Schablone kommt in so vielen Achtbyte-Registern zurück
+    n8 fremd_rückgabe_klassen[2]; // je Achtbyte: 1 = INTEGER (RAX, dann RDX), 2 = SSE (XMM0, dann XMM1)
     BIS_text_t fremd_symbol;
     g32 fremd_bibliothek;   // externe Routine: Index in SPF_ir_modul_t.bibliotheken, sonst -1
 };

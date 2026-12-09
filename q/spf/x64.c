@@ -868,10 +868,29 @@ x64_aufruf_ausgeben(SPF_x64_routine_bau_t* rb, const SPF_ir_anweisung_t* ia)
     SPF_x64_ziel_e ziel = rb->mb->ziel;
     SPF_ir_routine_t* r = rb->routine;
 
+    // C-Routinen erwarten D32 als float, SSS rechnet in den Registern mit double
+    SPF_ir_routine_t* fremd = NULL;
+    if (ia->op == SPF_IR_OP_AUFRUF)
+    {
+        SPF_ir_routine_t* zr = bis_sf_element(&rb->mb->modul->routinen, (n64)ia->ganz_wert);
+        fremd = zr->ist_fremd ? zr : NULL;
+    }
+    w32 c_variadisch = fremd != NULL && fremd->ist_c_variadisch;
+    g32 sysv_gleit_regs = 0; // SysV: Zahl der benutzten XMM-Register für `AL`
+
+    // Schablone in Registern als Ergebnis: Das letzte Argument ist der Puffer, es geht nicht an C
+    g32 c_args = ia->arg_anzahl;
+    g32 puffer_wert = -1;
+    if (fremd != NULL && fremd->fremd_rückgabe_anzahl > 0 && c_args > 0)
+    {
+        c_args -= 1;
+        puffer_wert = bis_sf_wert(&r->aufruf_argumente, (n64)(ia->arg_start + c_args));
+    }
+
     g32 anzahl = 0;
     g32* teil_wert = (g32*)rb->mb->speicher->Anfordern(rb->mb->speicher, (g64)(ia->arg_anzahl * 2 + 1) * (g64)sizeof(g32));
     g32* teil_nr = (g32*)rb->mb->speicher->Anfordern(rb->mb->speicher, (g64)(ia->arg_anzahl * 2 + 1) * (g64)sizeof(g32));
-    for (g32 k = 0; k < ia->arg_anzahl; ++k)
+    for (g32 k = 0; k < c_args; ++k)
     {
         g32 aid = bis_sf_wert(&r->aufruf_argumente, (n64)(ia->arg_start + k));
         g32 teile = spf_ir_typ_ist_128(x64_wert_typ(r, aid)) ? 2 : 1;
@@ -882,16 +901,6 @@ x64_aufruf_ausgeben(SPF_x64_routine_bau_t* rb, const SPF_ir_anweisung_t* ia)
             anzahl += 1;
         }
     }
-
-    // C-Routinen erwarten D32 als float, SSS rechnet in den Registern mit double
-    SPF_ir_routine_t* fremd = NULL;
-    if (ia->op == SPF_IR_OP_AUFRUF)
-    {
-        SPF_ir_routine_t* zr = bis_sf_element(&rb->mb->modul->routinen, (n64)ia->ganz_wert);
-        fremd = zr->ist_fremd ? zr : NULL;
-    }
-    w32 c_variadisch = fremd != NULL && fremd->ist_c_variadisch;
-    g32 sysv_gleit_regs = 0; // SysV: Zahl der benutzten XMM-Register für `AL`
 
     // 1. Stapelargumente zuerst ablegen (nutzt nur Scratch RAX / XMM0)
     if (ziel == SPF_X64_ZIEL_WIN64)
@@ -944,26 +953,34 @@ x64_aufruf_ausgeben(SPF_x64_routine_bau_t* rb, const SPF_ir_anweisung_t* ia)
         {
             g32 aid = teil_wert[k];
             SPF_ir_typ_e at = x64_wert_typ(r, aid);
+            w32 zwang = fremd != NULL && (n64)k < bis_sf_anzahl(&fremd->parameter_stapel) &&
+                        bis_sf_wert(&fremd->parameter_stapel, (n64)k) != 0;
             if (spf_ir_typ_ist_dezimal(at))
             {
-                if (flt_idx >= 8)
+                if (zwang || flt_idx >= 8)
                 {
                     x64_wert_laden_xmm(rb, aid, SPF_X64_XMM0);
                     x64_fremd_arg_anpassen(kod, fremd, at, SPF_X64_XMM0);
                     spf_x64_movsd_mx(kod, SPF_X64_RSP, stack_idx * 8, SPF_X64_XMM0);
                     stack_idx += 1;
                 }
-                flt_idx += 1;
+                if (!zwang)
+                {
+                    flt_idx += 1;
+                }
             }
             else
             {
-                if (int_idx >= 6)
+                if (zwang || int_idx >= 6)
                 {
                     x64_teil_laden(rb, aid, teil_nr[k], SPF_X64_RAX);
                     spf_x64_mov_mr64(kod, SPF_X64_RSP, stack_idx * 8, SPF_X64_RAX);
                     stack_idx += 1;
                 }
-                int_idx += 1;
+                if (!zwang)
+                {
+                    int_idx += 1;
+                }
             }
         }
         sysv_gleit_regs = flt_idx < 8 ? flt_idx : 8;
@@ -973,6 +990,11 @@ x64_aufruf_ausgeben(SPF_x64_routine_bau_t* rb, const SPF_ir_anweisung_t* ia)
         {
             g32 aid = teil_wert[k];
             SPF_ir_typ_e at = x64_wert_typ(r, aid);
+            if (fremd != NULL && (n64)k < bis_sf_anzahl(&fremd->parameter_stapel) &&
+                bis_sf_wert(&fremd->parameter_stapel, (n64)k) != 0)
+            {
+                continue; // liegt schon auf dem Stapel
+            }
             if (spf_ir_typ_ist_dezimal(at))
             {
                 if (flt_idx < 8)
@@ -1009,6 +1031,28 @@ x64_aufruf_ausgeben(SPF_x64_routine_bau_t* rb, const SPF_ir_anweisung_t* ia)
     {
         g32 rid = (g32)ia->ganz_wert;
         spf_x64_call_relok(kod, rb->mb->routine_symbole[rid]);
+    }
+
+    // Schablone in Registern: RAX/RDX und XMM0/XMM1 in den Puffer (das Argument lebt über den Aufruf hinweg,
+    // weil der Senker es danach noch liest)
+    if (puffer_wert >= 0)
+    {
+        x64_wert_laden_gpr(rb, puffer_wert, SPF_X64_R11);
+        g32 ganz_n = 0;
+        g32 gleit_n = 0;
+        for (g32 i = 0; i < fremd->fremd_rückgabe_anzahl && i < 2; ++i)
+        {
+            if (fremd->fremd_rückgabe_klassen[i] == 2)
+            {
+                spf_x64_movsd_mx(kod, SPF_X64_R11, 8 * i, gleit_n == 0 ? SPF_X64_XMM0 : SPF_X64_XMM1);
+                gleit_n += 1;
+            }
+            else
+            {
+                spf_x64_mov_mr64(kod, SPF_X64_R11, 8 * i, ganz_n == 0 ? SPF_X64_RAX : SPF_X64_RDX);
+                ganz_n += 1;
+            }
+        }
     }
 
     // C füllt bei schmalen Rückgabetypen nur den unteren Teil des Registers

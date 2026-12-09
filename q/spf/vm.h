@@ -40,6 +40,7 @@ struct SPF_vm_routine_t
     g32 arg_pool_start;
     w32 ist_fremd; // C-Routine
     w32 ist_c_variadisch; // C-Routine mit `...`: Aufrufe haben mehr Argumente als parameter_typen
+    w32 hat_schablonen_wert; // C-Routine mit zerlegter Schablone (Zwangs-Stapel oder Rückgabe in Registern): VM-Brücke folgt
     BIS_text_t fremd_symbol;
     g32 fremd_bibliothek;
     SPF_ir_typ_e* parameter_typen; // nur bei C-Routinen

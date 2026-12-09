@@ -240,6 +240,13 @@ fremd C { Länge || (p | Punkt) -> D32.  Mitte || (a | Punkt; b | Punkt) -> Punk
 - There is no size limit of its own. Stack slots count by ABI against the limit of 256 (section 5.2) and are checked at compile time. The compile-time check counts conservatively, so that it holds for both ABIs: a `schablone` over 8 bytes counts with its size in eightbytes (Win64 needs only one slot, SysV needs its size only above 16 bytes), everything else as one slot.
 - C works on a copy: the callee never changes the SSS value.
 
+**Implementation notes (native)**
+
+- The wrapper (`Hülle`) of a foreign routine takes the `schablone` as an address and splits it into scalars by the ABI; the external routine sees only scalars. A `schablone` that comes back in registers goes through a 16-byte buffer: the last argument of the IR call, which is not passed to C (`fremd_rückgabe_anzahl`, `fremd_rückgabe_klassen`); a result through a hidden pointer is the first parameter.
+- SysV: `parameter_stapel` marks scalars that go on the stack although registers are free, because the whole `schablone` does not fit into the remaining ones.
+- Combining a `schablone` by value with `name | ...` is not implemented yet (diagnostic in the lowering).
+- Checked on Win64 by running; on SysV the generated object file was compared with the register assignment of the C reference (execution on Linux is not possible here).
+
 **Backends**
 
 Native x64 and the VM bridge are implemented together, for Win64 and SysV. The VM caller applies the same classification; the trampoline stays generic.

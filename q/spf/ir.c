@@ -285,6 +285,7 @@ spf_ir_routine_hinzufügen(
     bis_sf_init(&r->blöcke);
     bis_sf_init(&r->wert_typen);
     bis_sf_init(&r->aufruf_argumente);
+    bis_sf_init(&r->parameter_stapel);
     r->nächste_wert_id = 0;
 
     if (name.daten != NULL && name.größe > 0)
@@ -871,9 +872,11 @@ spf_ir_modul_prüfen(
                     else
                     {
                         SPF_ir_routine_t* ziel_r = bis_sf_element(&modul->routinen, (n64)a->ganz_wert);
+                        // Mit Rückgabe in Registern ist das letzte Argument der Puffer für RAX/RDX/XMM0/XMM1 (geht nicht an C)
+                        n64 erwartet = bis_sf_anzahl(&ziel_r->parameter_typen) + (ziel_r->fremd_rückgabe_anzahl > 0 ? 1 : 0);
                         if (ziel_r->ist_c_variadisch
-                                ? (n64)a->arg_anzahl < bis_sf_anzahl(&ziel_r->parameter_typen)
-                                : (n64)a->arg_anzahl != bis_sf_anzahl(&ziel_r->parameter_typen))
+                                ? (n64)a->arg_anzahl < erwartet
+                                : (n64)a->arg_anzahl != erwartet)
                         {
                             spf_ir_prüf_fehler(speicher, diagnostik, "IR-Verifier: Falsche Argumentanzahl bei Aufruf");
                             ok = false;

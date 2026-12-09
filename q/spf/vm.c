@@ -718,6 +718,11 @@ spf_vm_übersetzen(BIS_speicher_t* speicher, SPF_ir_modul_t* modul, SPF_diagnost
         vm_r->arg_pool_start = (g32)bis_sf_anzahl(&prog->aufruf_argumente);
         vm_r->ist_fremd = ir_r->ist_fremd;
         vm_r->ist_c_variadisch = ir_r->ist_c_variadisch;
+        vm_r->hat_schablonen_wert = ir_r->fremd_rückgabe_anzahl > 0;
+        for (n64 sk = 0; sk < bis_sf_anzahl(&ir_r->parameter_stapel); ++sk)
+        {
+            vm_r->hat_schablonen_wert = vm_r->hat_schablonen_wert || bis_sf_wert(&ir_r->parameter_stapel, sk) != 0;
+        }
         vm_r->fremd_symbol = ir_r->fremd_symbol;
         vm_r->fremd_bibliothek = ir_r->fremd_bibliothek;
         vm_r->parameter_typen = NULL;
@@ -955,6 +960,11 @@ vm_fremd_ausführen(
     if (opt->fremd == NULL)
     {
         *meldung = bis_text("VM: Fremder Code ist hier nicht erlaubt (nativ bauen mit --backend x64)");
+        return false;
+    }
+    if (ziel->hat_schablonen_wert)
+    {
+        *meldung = bis_text("VM: Schablonen als Wert in fremden Aufrufen laufen noch nicht in der VM (sss-uaw.5.3); nativ bauen mit --backend x64");
         return false;
     }
     if (ziel->fremd_bibliothek < 0 || (n64)ziel->fremd_bibliothek >= bis_sf_anzahl(&prog->bibliotheken) ||
