@@ -1,7 +1,7 @@
 # Concept: Foreign Function Interface (`fremd`)
 
-**Status:** Designed (grilled); stages 1 and 2 and variadic calls (5.3) implemented  
-**Related Issues:** `sss-uaw` (FFI), `sss-uaw.1` (stage 1, implemented), `sss-uaw.9` (named area, implemented), `sss-uaw.6` (variadic C functions, implemented, section 5.3), `sss-uaw.5` (`schablone` by value, designed, section 5.4)
+**Status:** Designed (grilled); stages 1 and 2, variadic calls (5.3) and `schablone` by value (5.4) implemented  
+**Related Issues:** `sss-uaw` (FFI), `sss-uaw.1` (stage 1, implemented), `sss-uaw.9` (named area, implemented), `sss-uaw.6` (variadic C functions, implemented, section 5.3), `sss-uaw.5` (`schablone` by value, implemented, section 5.4)
 
 ---
 
@@ -212,7 +212,7 @@ C || fremd »c«
 
 ---
 
-### 5.4 `schablone` by value (designed, `sss-uaw.5`)
+### 5.4 `schablone` by value (implemented, `sss-uaw.5`)
 
 Grilled on 2026-12-09.
 
@@ -245,7 +245,8 @@ fremd C { Länge || (p | Punkt) -> D32.  Mitte || (a | Punkt; b | Punkt) -> Punk
 - The wrapper (`Hülle`) of a foreign routine takes the `schablone` as an address and splits it into scalars by the ABI; the external routine sees only scalars. A `schablone` that comes back in registers goes through a 16-byte buffer: the last argument of the IR call, which is not passed to C (`fremd_rückgabe_anzahl`, `fremd_rückgabe_klassen`); a result through a hidden pointer is the first parameter.
 - SysV: `parameter_stapel` marks scalars that go on the stack although registers are free, because the whole `schablone` does not fit into the remaining ones.
 - Combining a `schablone` by value with `name | ...` is not implemented yet (diagnostic in the lowering).
-- Checked on Win64 by running; on SysV the generated object file was compared with the register assignment of the C reference (execution on Linux is not possible here).
+- VM: the caller of the trampoline applies the same plan. `parameter_stapel` becomes a `zwang_stapel` array in `spf_fremd_aufrufen`, and the trampoline also stores `RDX` and `XMM1`; the VM writes the result registers by class into the buffer (a host address).
+- Checked on Win64 by running, natively and in the VM; on SysV the generated object file was compared with the register assignment of the C reference (execution on Linux is not possible here, so the SysV paths of the trampoline are untested).
 
 **Backends**
 
@@ -267,7 +268,7 @@ Native x64 and the VM bridge are implemented together, for Win64 and SysV. The V
 
 ## 7. Later Work
 
-Callbacks (C calls SSS, including foreign threads), export as a C library, `schablone` by value (designed, section 5.4), variadic C functions, per-platform library names, global C variables. Variadic C functions are implemented (section 5.3); spreading slices and `..T` parameters (runtime length) is a possible extension.
+Callbacks (C calls SSS, including foreign threads), export as a C library, per-platform library names, global C variables. Variadic C functions (section 5.3) and `schablone` by value (section 5.4) are implemented; open extensions are spreading slices and `..T` parameters (runtime length), a `schablone` by value together with `name | ...`, and a null check of pointer fields (`sss-16r`).
 
 ---
 

@@ -36,11 +36,35 @@ C || fremd »c«
   is reachable, the VM checks memory accesses only for null, and a crash in C ends `sss` too.
 - Allowed types: `G8`–`G64`, `N8`–`N64`, `D32`, `D64`, pointers (`*T`, `[*]T`, also inside
   `Option[…]`), variants without payload with a fixed tag type (only where C does not write them)
-  and `Einheit` as a result. Structs only by pointer.
+  and `Einheit` as a result. A `schablone` goes by pointer (`*S`) or by value (see below).
 - `text/daten` is null-terminated. The way back is `CTextBytes` from `#lade "std/c.sss"`, which also
   defines `CLang`, `CGröße` and others.
 - `»c«` is the C runtime. Other libraries are searched next to the source file, then in the system
   paths; DLLs are not copied.
+
+## Structs by value
+
+A `schablone` whose fields are all C-compatible can be a parameter and a result by value, as in C.
+SSS follows the platform ABI (Win64 or SysV) for you; the call looks like any other call.
+
+```sss
+DivErgebnis || schablone { quot | G32. rem | G32. }
+
+C || fremd »c«
+{
+    div || (zähler | G32; nenner | G32) -> DivErgebnis.
+}
+
+ergebnis |= C/div(17; 5).      ## ergebnis/quot is 3, ergebnis/rem is 2
+```
+
+- The fields follow the same rules as behind `*`: nested structs and arrays `[N]T` are fine; `Bool`,
+  `Text`, slices and `*dyn` are not. An empty `schablone` is an error.
+- A payload-free variant is allowed as a field in an argument, but not in a returned struct (C could
+  produce a value no variant names).
+- C works on a copy; it never changes your value.
+- Pointer fields of a returned struct are not checked for null. Use `Option[*T]` where C may return null.
+- A struct by value together with `name | ...` (see below) is not supported yet.
 
 ## Variadic C functions
 

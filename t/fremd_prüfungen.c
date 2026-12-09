@@ -168,7 +168,7 @@ static const char qs_fremd_null_programm[] =
 static void
 qs_fremd_nebendateien_löschen(BIS_betriebssystem_t* bs)
 {
-    const char* const dateien[] = {"e/qs_fremd.exp", "e/qs_fremd.lib", "e/qs_fremd_vm.exp", "e/qs_fremd_vm.lib"};
+    const char* const dateien[] = {"e/qs_fremd.exp", "e/qs_fremd.lib", "e/qs_fremd_vm.exp", "e/qs_fremd_vm.lib", "e/qs_fremd_wvm.exp", "e/qs_fremd_wvm.lib"};
     for (size_t i = 0; i < sizeof(dateien) / sizeof(dateien[0]); ++i)
     {
         bis_bs_datei_löschen(bs, bis_text((char*)dateien[i]));
@@ -224,6 +224,7 @@ fremd_prüfer_alle_prüfungen_ausführen(SPF_schöpfer_t* schöpfer, Fremd_Prüf
 {
     fremd_prüfer_prüfung_ausführen(schöpfer, prüfer, bis_text("Fremd: C-Bibliothek nativ (ABI, Layout, Griffe, -O0/-O2)"), fremd_prüfer_nativ_prüfen, ausgabe);
     fremd_prüfer_prüfung_ausführen(schöpfer, prüfer, bis_text("Fremd: Schablonen als Wert nativ (1 bis 24 Byte, Ganzzahl/float/double/gemischt, -O0/-O2)"), fremd_prüfer_wert_nativ_prüfen, ausgabe);
+    fremd_prüfer_prüfung_ausführen(schöpfer, prüfer, bis_text("Fremd: Schablonen als Wert in der VM (wie nativ, -O0/-O2)"), fremd_prüfer_wert_vm_prüfen, ausgabe);
     fremd_prüfer_prüfung_ausführen(schöpfer, prüfer, bis_text("Fremd: variadische C-Funktionen nativ (Promotionen, Spreizung, AL, -O0/-O2)"), fremd_prüfer_variadisch_nativ_prüfen, ausgabe);
     fremd_prüfer_prüfung_ausführen(schöpfer, prüfer, bis_text("Fremd: dieselbe C-Bibliothek in der VM (-O0/-O2)"), fremd_prüfer_vm_prüfen, ausgabe);
     fremd_prüfer_prüfung_ausführen(schöpfer, prüfer, bis_text("Fremd: »#!« mit und ohne Erlaubnis, abweichendes Ziel"), fremd_prüfer_erstellungszeit_prüfen, ausgabe);
@@ -877,6 +878,75 @@ qs_fremd_für_vm(BIS_speicher_t* sp, const char* quelle)
     }
     erg[z] = '\0';
     return erg;
+}
+
+// Schablonen als Wert (k/ffi.md 5.4) in der VM: dieselben 14 Formen und Ergebnisse wie nativ, -O0 und -O2
+Prüfung_Ergebnis
+fremd_prüfer_wert_vm_prüfen(SPF_schöpfer_t* schöpfer, Fremd_Prüfer* prüfer)
+{
+    (void)schöpfer;
+    (void)prüfer;
+    BIS_speicher_t sp = bis_speicher_arena(BIS_SPEICHER_MERKMAL_0);
+    BIS_betriebssystem_t bs = bis_bs();
+
+    BIS_text_t inhalt = {.daten = (char*)qs_fremd_wert_c_quelle, .größe = (g32)strlen(qs_fremd_wert_c_quelle)};
+    TEST_ANNAHME(bis_bs_datei_schreiben(&bs, bis_text("e/qs_fremd_w.c"), inhalt), "C-Quelle schreiben");
+#if defined(_WIN32) || defined(WIN32)
+    const char* args[] = {"clang", "-std=c17", "-O2", "-shared", "e/qs_fremd_w.c", "-o", "e/qs_fremd_wvm.dll"};
+    g32 args_anzahl = 7;
+#else
+    const char* args[] = {"clang", "-std=c17", "-O2", "-shared", "-fPIC", "e/qs_fremd_w.c", "-o", "e/libqs_fremd_wvm.so"};
+    g32 args_anzahl = 8;
+#endif
+    g32 code = -1;
+    char meldungen[2048] = {0};
+    TEST_ANNAHME(bis_bs_prozess_ausführen(&bs, args, args_anzahl, &code, meldungen, (g64)sizeof(meldungen), NULL) && code == 0,
+        "Gemeinsame Bibliothek übersetzen");
+
+    // Der Bibliotheksname im Programm zeigt auf die gemeinsame Bibliothek statt auf die Objektdatei
+    const char* alt = "./qs_fremd_w.obj";
+    const char* neu = "qs_fremd_wvm";
+    size_t länge = strlen(qs_fremd_wert_programm);
+    char* programm = sp.Anfordern(&sp, (g64)länge + 1);
+    size_t z = 0;
+    for (const char* q = qs_fremd_wert_programm; *q != '\0';)
+    {
+        if (strncmp(q, alt, strlen(alt)) == 0)
+        {
+            memcpy(programm + z, neu, strlen(neu));
+            z += strlen(neu);
+            q += strlen(alt);
+        }
+        else
+        {
+            programm[z++] = *q++;
+        }
+    }
+    programm[z] = '\0';
+
+    const SPF_opt_stufe_e stufen[] = {SPF_OPT_STUFE_O0, SPF_OPT_STUFE_O2};
+    char ausgabe[1024];
+    for (g32 i = 0; i < 2; ++i)
+    {
+        SPF_fremd_t* fremd = spf_fremd_erstellen(&sp);
+        SPF_backend_ergebnis_t erg = qs_fremd_vm_lauf(&sp, bs, programm, stufen[i], fremd, ausgabe, (g64)sizeof(ausgabe));
+        spf_fremd_freigeben(fremd);
+        if (!erg.erfolgreich)
+        {
+            fprintf(stderr, "%s%.*s%s", "\n  ", (int)erg.fehler_text.größe, erg.fehler_text.daten, "\n");
+        }
+        TEST_ANNAHME(erg.erfolgreich, "VM-Lauf mit Schablonen als Wert");
+        TEST_ANNAHME_GL_G32(0, (g32)erg.rückgabe_ganz, "Rückgabe wie nativ");
+        TEST_ANNAHME(strstr(ausgabe, "4711") != NULL, "Ausgabe fehlt");
+    }
+
+    bis_bs_datei_löschen(&bs, bis_text("e/qs_fremd_w.c"));
+    bis_bs_datei_löschen(&bs, bis_text("e/qs_fremd_wvm.dll"));
+    bis_bs_datei_löschen(&bs, bis_text("e/libqs_fremd_wvm.so"));
+    qs_fremd_nebendateien_löschen(&bs);
+
+    bis_speicher_arena_zerstören(&sp);
+    return prüfung_ergebnis_erfolg();
 }
 
 Prüfung_Ergebnis

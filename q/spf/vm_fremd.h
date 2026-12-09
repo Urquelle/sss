@@ -31,16 +31,27 @@ void* spf_fremd_symbol(
     BIS_text_t symbol,
     BIS_text_t* fehler);
 
+// Ergebnisregister eines fremden Aufrufs: RAX, XMM0, RDX, XMM1 (die beiden letzten für Schablonen bis 16 Byte)
+typedef struct SPF_fremd_ergebnis_t
+{
+    n64 ganz;
+    n64 gleit;
+    n64 ganz2;
+    n64 gleit2;
+} SPF_fremd_ergebnis_t;
+
 // Ruft `ziel` nach der C-ABI des Hosts. `argumente[i]` sind die Bits des i-ten Werts
-// (D32 als float in den unteren 4 Byte), `ist_gleit[i]` wählt die Registerklasse.
+// (D32 als float in den unteren 4 Byte), `ist_gleit[i]` wählt die Registerklasse. `zwang_stapel`
+// (oder NULL): `zwang_stapel[i]` legt das Argument auf den Stapel, ohne ein Register zu belegen
+// (SysV: eine Schablone, die nicht in die freien Register passt).
 w32 spf_fremd_aufrufen(
     SPF_fremd_t* fremd,
     void* ziel,
     const n64* argumente,
     const n8* ist_gleit,
+    const n8* zwang_stapel,
     g32 anzahl,
-    n64* ergebnis_ganz,
-    n64* ergebnis_gleit,
+    SPF_fremd_ergebnis_t* ergebnis,
     BIS_text_t* fehler);
 
 #endif

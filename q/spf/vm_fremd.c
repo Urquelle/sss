@@ -24,6 +24,8 @@ typedef struct SPF_fremd_rahmen_t
     n64 gleit_anzahl; // SysV: Zahl der benutzten XMM-Register, für `AL` bei C-variadischen Aufrufen
     n64 erg_ganz;
     n64 erg_gleit;
+    n64 erg_ganz2; // RDX
+    n64 erg_gleit2; // XMM1
 } SPF_fremd_rahmen_t;
 
 typedef void (*SPF_fremd_trampolin_fn)(SPF_fremd_rahmen_t*);
@@ -121,6 +123,8 @@ fremd_trampolin_bauen(SPF_fremd_t* fremd)
     spf_x64_call_r64(k, SPF_X64_R11);
     spf_x64_mov_mr64(k, SPF_X64_RBX, F_OFFSET(erg_ganz), SPF_X64_RAX);
     spf_x64_movsd_mx(k, SPF_X64_RBX, F_OFFSET(erg_gleit), SPF_X64_XMM0);
+    spf_x64_mov_mr64(k, SPF_X64_RBX, F_OFFSET(erg_ganz2), SPF_X64_RDX);
+    spf_x64_movsd_mx(k, SPF_X64_RBX, F_OFFSET(erg_gleit2), SPF_X64_XMM1);
 
     spf_x64_lea_rm(k, SPF_X64_RSP, SPF_X64_RBP, -16);
     spf_x64_pop(k, SPF_X64_R12);
@@ -346,9 +350,9 @@ spf_fremd_aufrufen(
     void* ziel,
     const n64* argumente,
     const n8* ist_gleit,
+    const n8* zwang_stapel,
     g32 anzahl,
-    n64* ergebnis_ganz,
-    n64* ergebnis_gleit,
+    SPF_fremd_ergebnis_t* ergebnis,
     BIS_text_t* fehler)
 {
     if (fremd->code == NULL && !fremd_trampolin_bauen(fremd))
@@ -370,6 +374,16 @@ spf_fremd_aufrufen(
             // Win64 zählt Positionen: Platz i belegt Ganzzahl- und Gleitkommaregister i
             r.ganz[i] = argumente[i];
             r.gleit[i] = argumente[i];
+        }
+        else if (!win && zwang_stapel != NULL && zwang_stapel[i])
+        {
+            // Die ganze Schablone liegt auf dem Stapel, die Register bleiben frei
+            if (r.stapel_anzahl >= SPF_FREMD_MAX_STAPEL)
+            {
+                *fehler = bis_text("VM: Zu viele Argumente für einen fremden Aufruf");
+                return false;
+            }
+            r.stapel[r.stapel_anzahl++] = argumente[i];
         }
         else if (!win && ist_gleit[i] && gleit < 8)
         {
@@ -402,7 +416,9 @@ spf_fremd_aufrufen(
     {
         c_leeren(NULL);
     }
-    *ergebnis_ganz = r.erg_ganz;
-    *ergebnis_gleit = r.erg_gleit;
+    ergebnis->ganz = r.erg_ganz;
+    ergebnis->gleit = r.erg_gleit;
+    ergebnis->ganz2 = r.erg_ganz2;
+    ergebnis->gleit2 = r.erg_gleit2;
     return true;
 }

@@ -1,0 +1,47 @@
+## Beispielprogramm: Schablonen als Wert an C (k/ffi.md 5.4)
+## Aufruf: e/sss d/beispiel_fremd_schablone_wert.sss
+## Dasselbe Programm läuft auch nativ: e/sss --backend x64 -o e/beispiel_fremd_schablone_wert.exe d/beispiel_fremd_schablone_wert.sss
+##
+## div und lldiv aus der C-Laufzeit geben eine Schablone als Wert zurück: div_t (8 Byte, zwei int) kommt
+## in einem Register, lldiv_t (16 Byte, zwei long long) je nach Plattform in zwei Registern oder über einen
+## versteckten Zeiger. SSS regelt das nach der ABI; im Programm sieht es aus wie jeder andere Aufruf.
+
+#lade "std/c.sss"
+
+DivErgebnis || schablone
+{
+    quot | G32.    ## Quotient
+    rem  | G32.    ## Rest
+}
+
+LDivErgebnis || schablone
+{
+    quot | G64.
+    rem  | G64.
+}
+
+C || fremd »c«
+{
+    div   || (zähler | G32; nenner | G32) -> DivErgebnis.
+    lldiv || (zähler | G64; nenner | G64) -> LDivErgebnis.
+}
+
+Ausführen || () -> G32
+{
+    klein |= C/div(17; 5).
+    annahme(klein/quot == 3 ∧ klein/rem == 2).
+    #ausgabe klein/quot
+    #ausgabe klein/rem
+
+    groß |= C/lldiv(100000000000; 7).
+    annahme(groß/quot == 14285714285 ∧ groß/rem == 5).
+    #ausgabe groß/quot
+    #ausgabe groß/rem
+
+    ## Negative Werte: der Rest hat das Vorzeichen des Zählers
+    negativ |= C/div(-17; 5).
+    annahme(negativ/quot == -3 ∧ negativ/rem == -2).
+    #ausgabe negativ/quot
+    #ausgabe negativ/rem
+    ergo 0.
+}

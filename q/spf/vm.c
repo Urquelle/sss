@@ -718,10 +718,18 @@ spf_vm_übersetzen(BIS_speicher_t* speicher, SPF_ir_modul_t* modul, SPF_diagnost
         vm_r->arg_pool_start = (g32)bis_sf_anzahl(&prog->aufruf_argumente);
         vm_r->ist_fremd = ir_r->ist_fremd;
         vm_r->ist_c_variadisch = ir_r->ist_c_variadisch;
-        vm_r->hat_schablonen_wert = ir_r->fremd_rückgabe_anzahl > 0;
-        for (n64 sk = 0; sk < bis_sf_anzahl(&ir_r->parameter_stapel); ++sk)
+        vm_r->rückgabe_anzahl = ir_r->fremd_rückgabe_anzahl;
+        vm_r->rückgabe_klassen[0] = ir_r->fremd_rückgabe_klassen[0];
+        vm_r->rückgabe_klassen[1] = ir_r->fremd_rückgabe_klassen[1];
+        vm_r->parameter_stapel = NULL;
+        if (ir_r->ist_fremd && bis_sf_anzahl(&ir_r->parameter_stapel) > 0)
         {
-            vm_r->hat_schablonen_wert = vm_r->hat_schablonen_wert || bis_sf_wert(&ir_r->parameter_stapel, sk) != 0;
+            n64 st_anz = bis_sf_anzahl(&ir_r->parameter_stapel);
+            vm_r->parameter_stapel = speicher->Anfordern(speicher, (g64)st_anz * (g64)sizeof(n8));
+            for (n64 sk = 0; sk < st_anz; ++sk)
+            {
+                vm_r->parameter_stapel[sk] = bis_sf_wert(&ir_r->parameter_stapel, sk) != 0;
+            }
         }
         vm_r->fremd_symbol = ir_r->fremd_symbol;
         vm_r->fremd_bibliothek = ir_r->fremd_bibliothek;
@@ -962,13 +970,9 @@ vm_fremd_ausführen(
         *meldung = bis_text("VM: Fremder Code ist hier nicht erlaubt (nativ bauen mit --backend x64)");
         return false;
     }
-    if (ziel->hat_schablonen_wert)
-    {
-        *meldung = bis_text("VM: Schablonen als Wert in fremden Aufrufen laufen noch nicht in der VM (sss-uaw.5.3); nativ bauen mit --backend x64");
-        return false;
-    }
     if (ziel->fremd_bibliothek < 0 || (n64)ziel->fremd_bibliothek >= bis_sf_anzahl(&prog->bibliotheken) ||
-        (ziel->ist_c_variadisch ? bef->arg_anzahl < ziel->parameter_anzahl : bef->arg_anzahl != ziel->parameter_anzahl))
+        (ziel->ist_c_variadisch ? bef->arg_anzahl < ziel->parameter_anzahl
+                                : bef->arg_anzahl != ziel->parameter_anzahl + (ziel->rückgabe_anzahl > 0 ? 1 : 0)))
     {
         *meldung = bis_text("VM: Fremde Routine ohne gültige Bibliothek oder Signatur");
         return false;
@@ -988,7 +992,8 @@ vm_fremd_ausführen(
         return false;
     }
 
-    g32 anzahl = bef->arg_anzahl;
+    // Mit Schablone in Registern ist das letzte Argument der Puffer für die Ergebnisregister; es geht nicht an C
+    g32 anzahl = bef->arg_anzahl - (ziel->rückgabe_anzahl > 0 ? 1 : 0);
     if (anzahl > SPF_FREMD_MAX_ARGUMENTE)
     {
         *meldung = bis_text("VM: Zu viele Argumente für einen fremden Aufruf");
@@ -996,6 +1001,7 @@ vm_fremd_ausführen(
     }
     n64 werte[SPF_FREMD_MAX_ARGUMENTE];
     n8 ist_gleit[SPF_FREMD_MAX_ARGUMENTE];
+    n8 zwang[SPF_FREMD_MAX_ARGUMENTE];
     for (g32 k = 0; k < anzahl; ++k)
     {
         SPF_vm_wert_t wert = regs[bis_sf_wert(&prog->aufruf_argumente, (n64)(bef->arg_start + k))];
@@ -1004,6 +1010,7 @@ vm_fremd_ausführen(
             ? ziel->parameter_typen[k]
             : bis_sf_wert(&prog->aufruf_argument_typen, (n64)(bef->arg_start + k));
         ist_gleit[k] = spf_ir_typ_ist_dezimal(typ) ? 1 : 0;
+        zwang[k] = ziel->parameter_stapel != NULL && k < ziel->parameter_anzahl ? ziel->parameter_stapel[k] : 0;
         werte[k] = wert.n;
         if (typ == SPF_IR_TYP_D32)
         {
@@ -1022,17 +1029,48 @@ vm_fremd_ausführen(
     {
         fflush(opt->ausgabe);
     }
+    SPF_fremd_ergebnis_t reg = {0, 0, 0, 0};
     n64 ganz = 0;
     n64 gleit = 0;
     SPF_ir_typ_e rückgabe = ziel->rückgabe_typ;
-    if (!spf_fremd_aufrufen(opt->fremd, adresse, werte, ist_gleit, anzahl, &ganz, &gleit, meldung))
+    if (!spf_fremd_aufrufen(opt->fremd, adresse, werte, ist_gleit, zwang, anzahl, &reg, meldung))
     {
         return false;
     }
+    ganz = reg.ganz;
+    gleit = reg.gleit;
     // Während des Aufrufs kann der Lauf abgebrochen und dieser Faden aufgegeben worden sein
     if (faden != NULL && vm_lauf_abgebrochen(faden->lauf))
     {
         return false;
+    }
+
+    if (ziel->rückgabe_anzahl > 0)
+    {
+        // Schablone in Registern: RAX/RDX und XMM0/XMM1 nach Klassen in den Puffer (Host-Adresse, Werte der VM)
+        n8* puffer = (n8*)(uintptr_t)regs[bis_sf_wert(&prog->aufruf_argumente, (n64)(bef->arg_start + anzahl))].n;
+        if (puffer == NULL)
+        {
+            *meldung = bis_text("VM: Ergebnispuffer für eine fremde Schablone fehlt");
+            return false;
+        }
+        g32 ganz_n = 0;
+        g32 gleit_n = 0;
+        for (g32 i = 0; i < ziel->rückgabe_anzahl && i < 2; ++i)
+        {
+            n64 roh;
+            if (ziel->rückgabe_klassen[i] == 2)
+            {
+                roh = gleit_n == 0 ? reg.gleit : reg.gleit2;
+                gleit_n += 1;
+            }
+            else
+            {
+                roh = ganz_n == 0 ? reg.ganz : reg.ganz2;
+                ganz_n += 1;
+            }
+            memcpy(puffer + 8 * i, &roh, sizeof(roh));
+        }
     }
 
     if (rückgabe == SPF_IR_TYP_D32)
