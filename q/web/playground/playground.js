@@ -80,6 +80,19 @@ function stoppen() {
     beenden('Stopped', true);
 }
 
+// Die Doku öffnet lauffähige Beispiele mit #code=<Base64 der UTF-8-Bytes, URL-sicher>
+function ausAdresse() {
+    const treffer = /^#code=([A-Za-z0-9_-]*)$/.exec(location.hash);
+    if (!treffer) return '';
+    try {
+        const roh = atob(treffer[1].replaceAll('-', '+').replaceAll('_', '/'));
+        return new TextDecoder().decode(Uint8Array.from(roh, (z) => z.charCodeAt(0)));
+    } catch {
+        return '';
+    }
+}
+editor.value = ausAdresse();
+
 fetch('start.sss')
     .then((a) => (a.ok ? a.text() : ''))
     .then((text) => {
@@ -104,4 +117,9 @@ editor.addEventListener('keydown', (e) => {
         e.preventDefault();
         editor.setRangeText('    ', editor.selectionStart, editor.selectionEnd, 'end');
     } else if (e.key !== 'Shift') tabFrei = false;
+});
+
+window.addEventListener('hashchange', () => {
+    const text = ausAdresse();
+    if (text !== '' && !läuft) editor.value = text;
 });

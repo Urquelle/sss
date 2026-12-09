@@ -8,8 +8,8 @@ sidebar:
 `mit` ("with") makes the names of a struct (fields, methods, associated functions and constants)
 or of a module visible in the current scope. They are aliases, not copies.
 
-```sss
-M || #import »mathe.sss«
+```sss fragment
+M || #import »mathe.sss«.
 mit M/{Verdopple}.                  ## at file level only for modules
 
 Verschiebe || (mit p | *Punkt; um | G32)
@@ -37,7 +37,7 @@ Ausführen || (parameter | []Text)
 
 A `mit` field embeds another struct, similar to inheritance:
 
-```sss
+```sss fragment
 Spieler || schablone
 {
     mit basis | Entität.            ## spieler/name instead of spieler/basis/name

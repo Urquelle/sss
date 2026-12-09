@@ -36,7 +36,7 @@ for an `Option[*T]` whose value is `/Nichts`.
 | `#lade "file.sss"` | includes the file; each file only once |
 | `Name \|\| #import "file.sss".` | imports the file as a namespace, used as `Name/…` |
 
-```sss
+```sss fragment
 M || #import »mathe.sss«.
 ```
 

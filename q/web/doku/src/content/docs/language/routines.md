@@ -37,7 +37,7 @@ SicherTeilen || (a | G32; b | G32) -> (resultat | G32; fehler | FehlerOpt)
 `oder_ergo` returns early when the last result is an error variant. `final` blocks run on every
 exit, last registered first. `*` discards a value.
 
-```sss
+```sss fragment
 Rechne || (a | G32; b | G32) -> (ergebnis | G32; fehler | FehlerOpt)
 {
     final #ausgabe »Rechne beendet«

@@ -27,6 +27,10 @@ jobs:
         shell: cmd
         run: s\c.bat
 
+      - name: Codebeispiele der Dokumentation übersetzen
+        shell: pwsh
+        run: node s/doku_beispiele.mjs
+
       - name: Beispielprogramme ausführen (Debug & ReleaseSchnell)
         shell: pwsh
         run: |
@@ -126,6 +130,9 @@ jobs:
 
       - name: Erstellen & Testsuite ausführen (Standard)
         run: bash s/c.sh
+
+      - name: Codebeispiele der Dokumentation übersetzen
+        run: node s/doku_beispiele.mjs
 
       - name: Beispielprogramme ausführen (Debug & ReleaseSchnell)
         run: |

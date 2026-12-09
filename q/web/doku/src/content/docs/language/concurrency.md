@@ -52,7 +52,7 @@ Ausführen || () -> G32
 
 A task is any type that implements `Parallel/Aufgabe`.
 
-```sss
+```sss fragment
 impl Parallel/Aufgabe für Auftrag
 {
     Erledige || (*ego) { ego/ergebnis = ego/zahl * ego/zahl. }

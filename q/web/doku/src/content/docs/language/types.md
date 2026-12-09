@@ -31,7 +31,7 @@ Form || variante
 
 Literals name fields with `/`:
 
-```sss
+```sss fragment
 v | Vektor = { /x = 1,0; /y = 2,0; /z = 0,5 }.
 ```
 

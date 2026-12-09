@@ -84,7 +84,7 @@ impl[T] Box[T] wobei T | Anzeige
 
 ## Dynamic dispatch
 
-```sss
+```sss fragment
 Zeige || (b | *dyn Bewertbar) -> G32 { ergo b/Punkte(). }
 ```
 

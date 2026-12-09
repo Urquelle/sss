@@ -50,7 +50,7 @@ Kategorie || (x | G32) -> Text
 
 `wenn` and `solange` also accept one pattern:
 
-```sss
+```sss fragment
 wenn /Kreis(r) = form
 {
     #ausgabe r

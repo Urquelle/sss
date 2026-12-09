@@ -20,6 +20,7 @@ export default defineConfig({
             social: [{ icon: 'github', label: 'GitHub', href: 'https://github.com/Urquelle/sss' }],
             editLink: { baseUrl: 'https://github.com/Urquelle/sss/edit/master/q/web/doku/' },
             customCss: ['./src/styles/sss.css'],
+            head: [{ tag: 'script', attrs: { src: '/sss/playground-link.js', defer: true } }],
             expressiveCode: { shiki: { langs: [{ ...sss, name: 'sss' }] } },
             sidebar: [
                 { label: 'Getting started', items: [{ autogenerate: { directory: 'start' } }] },
