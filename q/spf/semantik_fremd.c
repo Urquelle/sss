@@ -37,7 +37,7 @@ sem_fremd_zeiger_prüfen(SEM_fremd_prüfung_t* p, SEM_datentyp_t* zeiger, w32 sc
 {
     if (zeiger->art != SPF_DATENTYP_ART_ZEIGER)
     {
-        return "Routinen können noch nicht an C übergeben werden (Callbacks).";
+        return "Eine Routine geht nur direkt als Parameter an C (Callback), nicht hinter einem Zeiger oder in einer Schablone.";
     }
     SEM_datentyp_t* ziel = zeiger->zeiger.basis;
     if (ziel == NULL)
@@ -123,6 +123,9 @@ sem_fremd_ziel_prüfen(SEM_fremd_prüfung_t* p, SEM_datentyp_t* dt, w32 schreibb
             return NULL;
         }
 
+        case SPF_DATENTYP_ART_ROUTINE:
+            return "Eine Routine geht nur direkt als Parameter an C (Callback), nicht hinter einem Zeiger oder in einer Schablone.";
+
         case SPF_DATENTYP_ART_BOOL:
             return "'Bool' ist in SSS 4 Byte groß, C '_Bool' 1 Byte; verwende 'N8' oder 'G32'.";
 
@@ -133,6 +136,8 @@ sem_fremd_ziel_prüfen(SEM_fremd_prüfung_t* p, SEM_datentyp_t* dt, w32 schreibb
             return "Dieser Typ hat keine Entsprechung in C.";
     }
 }
+
+static const char* sem_fremd_callback_signatur_prüfen(SEM_fremd_prüfung_t* p, SEM_datentyp_t* dt);
 
 // Eine zurückgegebene Schablone darf keine Variante mit festem Tag-Typ als Wertfeld enthalten (k/ffi.md 4.3, 5.4)
 static const char*
@@ -212,7 +217,14 @@ sem_fremd_wert_prüfen(SEM_fremd_prüfung_t* p, SEM_datentyp_t* dt, w32 ist_rüc
         case SPF_DATENTYP_ART_VARIANTE:
             if (dt->variante.ist_nische)
             {
-                return sem_fremd_zeiger_prüfen(p, dt->variante.nische_typ, true);
+                SEM_datentyp_t* nische = dt->variante.nische_typ;
+                if (Datentyp_Gültig(nische) && nische->art == SPF_DATENTYP_ART_ROUTINE)
+                {
+                    return ist_rückgabe
+                        ? "C kann keine Routine liefern; Funktionszeiger aus C werden noch nicht unterstützt."
+                        : sem_fremd_callback_signatur_prüfen(p, nische);
+                }
+                return sem_fremd_zeiger_prüfen(p, nische, true);
             }
             if (ist_rückgabe && sem_fremd_ist_c_variante(dt))
             {
@@ -246,6 +258,11 @@ sem_fremd_wert_prüfen(SEM_fremd_prüfung_t* p, SEM_datentyp_t* dt, w32 ist_rüc
         case SPF_DATENTYP_ART_FELD:
             return "Felder und Folgen werden an C nur per Zeiger übergeben.";
 
+        case SPF_DATENTYP_ART_ROUTINE:
+            return ist_rückgabe
+                ? "C kann keine Routine liefern; Funktionszeiger aus C werden noch nicht unterstützt."
+                : sem_fremd_callback_signatur_prüfen(p, dt);
+
         default:
             return "Dieser Typ hat keine Entsprechung in C.";
     }
@@ -271,6 +288,118 @@ sem_fremd_melden(
     memcpy(kopie, puffer, länge);
     kopie[länge] = '\0';
     spf_diagnostik_melden_fehler_fremd(speicher, semantik->diagnostik, spanne, bis_text(kopie));
+}
+
+// --- Callbacks: C ruft SSS (k/ffi.md 5.5) ---
+
+static const char* sem_fremd_wert_prüfen(SEM_fremd_prüfung_t* p, SEM_datentyp_t* dt, w32 ist_rückgabe);
+
+static w32
+sem_fremd_ist_wert_schablone_cb(SEM_datentyp_t* dt)
+{
+    return dt != NULL && dt->art == SPF_DATENTYP_ART_SCHABLONE && !dt->ist_undurchsichtig;
+}
+
+// Routinentyp als Parameter einer fremden Routine: ein C-Funktionszeiger. Die Argumente des Callbacks
+// kommen von C (Regeln wie für Ergebnisse von C), sein Ergebnis geht an C (Regeln wie für Argumente).
+static const char*
+sem_fremd_callback_signatur_prüfen(SEM_fremd_prüfung_t* p, SEM_datentyp_t* dt)
+{
+    if (bis_feld_anzahl(dt->routine.rückgaben) > 1)
+    {
+        return "Ein Callback hat höchstens einen Rückgabewert.";
+    }
+    for (g32 i = 0; i < bis_feld_anzahl(dt->routine.parameter); ++i)
+    {
+        SEM_datentyp_t* pt = *(SEM_datentyp_t**)bis_feld_zgr_element(dt->routine.parameter, i);
+        if (!Datentyp_Gültig(pt))
+        {
+            continue;
+        }
+        if (pt->art == SPF_DATENTYP_ART_EINHEIT)
+        {
+            return "Ein Callback-Parameter darf nicht 'Einheit' sein.";
+        }
+        if (pt->art == SPF_DATENTYP_ART_ROUTINE)
+        {
+            return "Ein Callback darf keine Routine als Parameter haben.";
+        }
+        if (sem_fremd_ist_wert_schablone_cb(pt))
+        {
+            return "Eine Schablone als Wert in einem Callback wird noch nicht unterstützt; übergib einen Zeiger.";
+        }
+        const char* grund = sem_fremd_wert_prüfen(p, pt, true);
+        if (grund != NULL)
+        {
+            return grund;
+        }
+    }
+    SEM_datentyp_t* rt = dt->routine.rückgabe;
+    if (Datentyp_Gültig(rt) && rt->art != SPF_DATENTYP_ART_EINHEIT)
+    {
+        if (rt->art == SPF_DATENTYP_ART_ROUTINE)
+        {
+            return "Ein Callback darf keine Routine zurückgeben.";
+        }
+        if (sem_fremd_ist_wert_schablone_cb(rt))
+        {
+            return "Eine Schablone als Wert in einem Callback wird noch nicht unterstützt; übergib einen Zeiger.";
+        }
+        return sem_fremd_wert_prüfen(p, rt, false);
+    }
+    return NULL;
+}
+
+// Argument für einen Routinentyp-Parameter: eine benannte Routine der obersten Ebene, bei `Option[…]` auch
+// `/Nichts` oder `/Etwas(Routine)`. `parameter` ist der Parametertyp der fremden Routine.
+static void
+sem_fremd_callback_argument_prüfen(
+    BIS_speicher_t* speicher, SEM_t* semantik, SYN_knoten_t* argument, SEM_datentyp_t* parameter, BIS_text_t routine)
+{
+    w32 ist_option = parameter->art == SPF_DATENTYP_ART_VARIANTE;
+    if (ist_option && (argument->symbol == semantik->typen.symbol_nichts ||
+                       (argument->art == AST_KNOTEN_AUSDRUCK_VARIANTE_KURZ &&
+                        bis_text_ist_gleich(argument->ausdruck->variante_kurz.name, bis_text("Nichts")))))
+    {
+        return;
+    }
+    SYN_knoten_t* benannt = argument;
+    if (ist_option && argument->art == AST_KNOTEN_AUSDRUCK_AUFRUF && argument->ausdruck->aufruf.basis != NULL &&
+        argument->ausdruck->aufruf.basis->art == AST_KNOTEN_AUSDRUCK_VARIANTE_KURZ &&
+        bis_feld_anzahl(argument->ausdruck->aufruf.argumente) == 1)
+    {
+        benannt = bis_feld_zgr_element(argument->ausdruck->aufruf.argumente, 0);
+    }
+
+    const char* grund = NULL;
+    SEM_symbol_t* symbol = benannt->symbol;
+    if ((benannt->art != AST_KNOTEN_AUSDRUCK_BEZEICHNER && benannt->art != AST_KNOTEN_AUSDRUCK_EIGENSCHAFT) ||
+        !Symbol_Gültig(symbol) || symbol->art != SYM_ROUTINE)
+    {
+        grund = "Als Callback geht nur eine benannte Routine, keine Variable und kein Routinenwert.";
+    }
+    else if (symbol->knoten != NULL && symbol->knoten->deklaration != NULL)
+    {
+        SYN_deklaration_t* dekl = symbol->knoten->deklaration;
+        SYN_knoten_t* r = dekl->routine.ausdruck;
+        if (dekl->ist_fremd)
+        {
+            grund = "Eine fremde Routine kann noch nicht als Callback an C gehen.";
+        }
+        else if (r != NULL && r->ausdruck != NULL && r->ausdruck->routine.ist_methode)
+        {
+            grund = "Eine Methode kann nicht als Callback an C gehen.";
+        }
+        else if ((symbol->datentyp != NULL && symbol->datentyp->ist_generisch_vorlage) ||
+                 bis_feld_anzahl(dekl->generik_parameter) > 0)
+        {
+            grund = "Eine generische Routine kann nicht als Callback an C gehen.";
+        }
+    }
+    if (grund != NULL)
+    {
+        sem_fremd_melden(speicher, semantik, argument->spanne, routine, bis_text("Callback"), grund);
+    }
 }
 
 // Symbolnamen landen unverändert in der Objektdatei

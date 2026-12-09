@@ -199,8 +199,10 @@ routinenwert_prüfer_fehler_prüfen(SPF_schöpfer_t* schöpfer, Routinenwert_Pr�
         { QS_Q "R || () { f | (D64) -> Text = Q. }", "" },
         { QS_Q "R || () { f |= Q. f(1; 2). }", "" },
         { "P || (a | G32; b | G32 = 1) { }\nR || () { f |= P. f(1). }", "" },
-        { "#lade \"std/speicher.sss\"\nC || #bibliothek »c«.\nfremd C { f || (r | Option[(G32) -> G32]). }", "Callbacks" },
-        { "C || #bibliothek »c«.\nfremd C { f || (r | (G32) -> G32). }", "keine Entsprechung" },
+        // Routinen als Parameter einer fremden Routine sind Callbacks (k/ffi.md 5.5)
+        { "#lade \"std/speicher.sss\"\nC || #bibliothek »c«.\nfremd C { f || (r | Option[(G32) -> G32]). }", NULL },
+        { "#lade \"std/speicher.sss\"\nC || #bibliothek »c«.\nfremd C { f || (r | *Option[(G32) -> G32]). }", "nur direkt als Parameter" },
+        { "C || #bibliothek »c«.\nfremd C { f || (r | (G32) -> G32). }", NULL },
         { "T || [X](a | X) -> X { ergo a. }\nR || () -> G32 { ergo T[G32](1) + T(2). }", NULL },
     };
     for (size_t i = 0; i < sizeof(fälle) / sizeof(fälle[0]); ++i)

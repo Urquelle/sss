@@ -4072,6 +4072,24 @@ senker_fremd_anlegen(SPF_senker_t* s, SPF_ir_routine_t* r, SYN_knoten_t* dekl)
     // Schablonen als Wert (k/ffi.md 5.4)
     SEM_datentyp_t* fremd_dt = dekl->deklaration->symbol != NULL ? dekl->deklaration->symbol->datentyp : NULL;
     w32 als_wert = senker_fremd_hat_wert_schablone(fremd_dt);
+
+    // Callbacks (k/ffi.md 5.5): Frontend steht, die Backends noch nicht (sss-uaw.3.2, sss-uaw.3.3)
+    if (fremd_dt != NULL && fremd_dt->art == SPF_DATENTYP_ART_ROUTINE)
+    {
+        for (g32 i = 0; i < bis_feld_anzahl(fremd_dt->routine.parameter); ++i)
+        {
+            SEM_datentyp_t* pdt = *(SEM_datentyp_t**)bis_feld_zgr_element(fremd_dt->routine.parameter, i);
+            w32 ist_routine = pdt != NULL && (pdt->art == SPF_DATENTYP_ART_ROUTINE ||
+                (pdt->art == SPF_DATENTYP_ART_VARIANTE && pdt->variante.ist_nische &&
+                 pdt->variante.nische_typ != NULL && pdt->variante.nische_typ->art == SPF_DATENTYP_ART_ROUTINE));
+            if (ist_routine)
+            {
+                spf_diagnostik_melden_fehler_fremd(s->speicher, s->diagnostik, dekl->spanne,
+                    bis_text("Ein Callback an eine fremde Routine ist noch nicht umgesetzt (sss-uaw.3.2, sss-uaw.3.3)."));
+                break;
+            }
+        }
+    }
     if (als_wert && fremd_dt->ist_c_variadisch)
     {
         spf_diagnostik_melden_fehler_fremd(s->speicher, s->diagnostik, dekl->spanne,

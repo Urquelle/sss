@@ -1,7 +1,7 @@
 # Concept: Foreign Function Interface (`fremd`)
 
 **Status:** Designed (grilled); stages 1 and 2, variadic calls (5.3) and `schablone` by value (5.4) implemented  
-**Related Issues:** `sss-uaw` (FFI), `sss-uaw.1` (stage 1, implemented), `sss-uaw.9` (named area, implemented), `sss-uaw.6` (variadic C functions, implemented, section 5.3), `sss-uaw.5` (`schablone` by value, implemented, section 5.4)
+**Related Issues:** `sss-uaw` (FFI), `sss-uaw.1` (stage 1, implemented), `sss-uaw.9` (named area, implemented), `sss-uaw.6` (variadic C functions, implemented, section 5.3), `sss-uaw.5` (`schablone` by value, implemented, section 5.4), `sss-uaw.3` (callbacks, designed, section 5.5)
 
 ---
 
@@ -9,7 +9,7 @@
 
 SSS calls foreign code through the **platform C ABI** only (Win64, SysV x86-64). Other languages (Rust, Zig, C++, …) are bound through their C exports.
 
-- Stage 1 supports calls **from SSS into C**. Callbacks and exporting SSS routines as a C library come later; the syntax must not block them.
+- Stage 1 supports calls **from SSS into C**. Callbacks (section 5.5) and exporting SSS routines as a C library come later; the syntax must not block them.
 - Declarations are **hand-written**. There is no C header import in the Ersteller.
 - A foreign call looks like any other call. There is no `unsicher` block; the `fremd` declaration is the visible boundary.
 - Foreign routines have no `umgebung`.
@@ -77,7 +77,7 @@ C || fremd »c«
 | payload-free `variante(Tag)` | the tag integer, **argument only** |
 | `-> Einheit` | `void` |
 
-Everything else is a compile error with its own diagnostic: `Text`, `[]T`, `*dyn`, 128-bit integers, multiple return values, `Bool` (4 bytes in SSS, C `_Bool` is 1 byte; write `N8` or `G32`), `..T` parameters. Variadic C functions use the separate form `name | ...` (section 5.3).
+Everything else is a compile error with its own diagnostic (routines only as callbacks, section 5.5): `Text`, `[]T`, `*dyn`, 128-bit integers, multiple return values, `Bool` (4 bytes in SSS, C `_Bool` is 1 byte; write `N8` or `G32`), `..T` parameters. Variadic C functions use the separate form `name | ...` (section 5.3).
 
 ### 4.2 Pointers and null
 
@@ -260,6 +260,51 @@ Native x64 and the VM bridge are implemented together, for Win64 and SysV. The V
 
 ---
 
+### 5.5 Callbacks: C calls SSS (designed, `sss-uaw.3`)
+
+Grilled on 2026-12-09.
+
+**Declaration and call**
+
+```sss
+Vergleiche || (a | *konst G32; b | *konst G32) -> CGanz
+{
+    ergo *a - *b.
+}
+
+C || fremd »c«
+{
+    qsort || (daten | [*]G32; anzahl | CGröße; größe | CGröße; vergleich | (*konst G32; *konst G32) -> CGanz).
+}
+
+C/qsort(zahlen/daten; zahlen/länge; 4; Vergleiche).
+```
+
+- A parameter of a `fremd` routine may have a routine type. It becomes a C function pointer. The routine type is written as in the rest of the language, without parameter names. A nullable function pointer is written `Option[(*konst G32; *konst G32) -> CGanz]`; `/Nichts` is the null pointer.
+- The argument must **name a routine**: an identifier that resolves to a top-level routine with exactly this signature. A routine value from a variable, a method, a generic routine and a routine with several return values are errors with their own diagnostic.
+- The signature must be C-compatible by section 4.1, with this exception for the arguments: they come from C, so the rule for results from C applies. Allowed are integers up to 64 bits, `D32`, `D64`, pointers and `Option` of pointers; variants and `schablone` by value are forbidden. The result may also be `Einheit`.
+- The compiler creates one C-ABI entry for each routine that is passed as a callback.
+
+**Threads**
+
+- Stage 1 covers callbacks on a thread that already runs SSS: synchronous callbacks such as `qsort`, `bsearch` or `sqlite3_exec`, and stored callbacks that C calls later on the same thread.
+- A callback from a foreign thread ends the program with a clear message (the runtime finds no arena for the thread). Registering foreign threads is separate work.
+
+**Runtime behaviour**
+
+- A runtime error in the callback (panic, assertion, null pointer) ends the process at once with the message and exit code 1, natively and in the VM. It cannot unwind through the C frames.
+- The callback sees the `umgebung` the thread had when it last entered foreign code: each foreign call saves `R15` into the thread-local runtime, and the callback entry restores it from there. This also works when C registers a callback and calls it in a later foreign call of the same thread. A change by `schiebe_umgebung` is visible.
+- The entry function (native) is C-ABI: it saves the callee-saved registers, restores `R15`, calls the routine and returns the result by the platform rules. C may use `R15` itself while it calls back, which is why the entry restores it.
+- The pointer stays valid for the lifetime of the program (native) or of the `Schöpfer` (VM). If C keeps it longer, calling it is undefined.
+
+**Backends**
+
+Native x64 and the VM bridge are implemented together, for Win64 and SysV. In the VM, an entry created at run time re-enters the interpreter on the same thread with its own register stack.
+
+**Done when** foreign tests with `qsort` and `bsearch` from the C runtime and a self-built library (stores a callback and calls it later on the same thread) give the same results in the VM as natively on Win64 (SysV as object file), and an example in `d/` sorts with a callback.
+
+---
+
 ## 6. Acceptance Criteria for Stage 1
 
 - An example in `d/` natively calls C runtime routines using pointers, `Text/daten`, `D32`/`D64` and more than four (Win64) or six (SysV) arguments.
@@ -272,7 +317,7 @@ Native x64 and the VM bridge are implemented together, for Win64 and SysV. The V
 
 ## 7. Later Work
 
-Callbacks (C calls SSS, including foreign threads), export as a C library, per-platform library names, global C variables. Variadic C functions (section 5.3) and `schablone` by value (section 5.4) are implemented; open extensions are spreading slices and `..T` parameters (runtime length), a `schablone` by value together with `name | ...`, and a null check of pointer fields (`sss-16r`).
+Callbacks from foreign threads, callbacks with a `schablone` by value, export as a C library, per-platform library names, global C variables. Variadic C functions (section 5.3) and `schablone` by value (section 5.4) are implemented; open extensions are spreading slices and `..T` parameters (runtime length), a `schablone` by value together with `name | ...`, and a null check of pointer fields (`sss-16r`).
 
 ---
 

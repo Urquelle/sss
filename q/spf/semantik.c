@@ -5482,6 +5482,18 @@ sem_ausdruck_analysieren_kern(
                         spf_diagnostik_melden_fehler_datentypen_inkompatibel(
                             speicher, semantik->diagnostik, argument->spanne, parameter, argument->datentyp);
                     }
+                    else if (basis->datentyp->deklaration != NULL && basis->datentyp->deklaration->deklaration != NULL &&
+                             basis->datentyp->deklaration->deklaration->ist_fremd &&
+                             (parameter->art == SPF_DATENTYP_ART_ROUTINE ||
+                              (parameter->art == SPF_DATENTYP_ART_VARIANTE && parameter->variante.ist_nische &&
+                               Datentyp_Gültig(parameter->variante.nische_typ) &&
+                               parameter->variante.nische_typ->art == SPF_DATENTYP_ART_ROUTINE)))
+                    {
+                        // Callback (k/ffi.md 5.5): nur eine benannte Routine
+                        sem_fremd_callback_argument_prüfen(
+                            speicher, semantik, argument, parameter,
+                            Symbol_Gültig(basis->symbol) ? basis->symbol->name : bis_text(""));
+                    }
                 }
             }
 
