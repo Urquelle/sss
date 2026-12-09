@@ -5896,6 +5896,11 @@ sem_ausdruck_analysieren_kern(
             }
 
             g32 anzahl = bis_feld_anzahl(ausdruck->kompositum.eigenschaften);
+            if (ist_slice_ziel && anzahl > 0 && !ausdruck->kompositum.ist_benamt)
+            {
+                spf_diagnostik_melden_fehler_sicht_aus_liste(speicher, semantik->diagnostik, knoten->spanne);
+                return;
+            }
             BIS_tabelle_t* gesehene_felder = bis_tabelle_erstellen(speicher);
             bis_tabelle_init(speicher, gesehene_felder, 16);
 

@@ -301,6 +301,13 @@ spf_diagnostik_melden_fehler_arithmetischen_datentyp_erwartet(BIS_speicher_t* sp
 }
 
 void
+spf_diagnostik_melden_fehler_sicht_aus_liste(BIS_speicher_t* speicher, SPF_diagnostik_t* diagnostik, SPF_spanne_t spanne)
+{
+    SPF_fehler_t* fehler = spf_fehler(speicher, bis_text("Eine Sicht ([]T) kann nicht aus einer Elementliste gebildet werden; verwende ein Array oder { daten = ..., länge = ... }."), SPF_FEHLER_KENNUNG_SICHT_AUS_LISTE);
+    spf_diagnostik_melden_fehler(speicher, diagnostik, spanne, fehler);
+}
+
+void
 spf_diagnostik_melden_fehler_benamte_eigenschaft(BIS_speicher_t* speicher, SPF_diagnostik_t* diagnostik, SPF_spanne_t spanne)
 {
     SPF_fehler_t* fehler = spf_fehler(speicher, bis_text("Benamte Eigenschaften können nur mit Schablonen verwendet werden."), SPF_FEHLER_KENNUNG_BENAMTE_EIGENSCHAFT);
