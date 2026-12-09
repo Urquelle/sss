@@ -230,6 +230,7 @@ fremd_prüfer_alle_prüfungen_ausführen(SPF_schöpfer_t* schöpfer, Fremd_Prüf
     fremd_prüfer_prüfung_ausführen(schöpfer, prüfer, bis_text("Fremd: Schablonen als Wert in der VM (wie nativ, -O0/-O2)"), fremd_prüfer_wert_vm_prüfen, ausgabe);
     fremd_prüfer_prüfung_ausführen(schöpfer, prüfer, bis_text("Fremd: Fehlerkennung der C-Laufzeit (errno), nativ und VM"), fremd_prüfer_fehlerkennung_prüfen, ausgabe);
     fremd_prüfer_prüfung_ausführen(schöpfer, prüfer, bis_text("Fremd: Callbacks nativ (qsort/bsearch, gespeichert, nullbar, fremder Faden)"), fremd_prüfer_rückruf_nativ_prüfen, ausgabe);
+    fremd_prüfer_prüfung_ausführen(schöpfer, prüfer, bis_text("Fremd: Callbacks in der VM (wie nativ, fremder Faden und Fehler beenden den Prozess)"), fremd_prüfer_rückruf_vm_prüfen, ausgabe);
     fremd_prüfer_prüfung_ausführen(schöpfer, prüfer, bis_text("Fremd: variadische C-Funktionen nativ (Promotionen, Spreizung, AL, -O0/-O2)"), fremd_prüfer_variadisch_nativ_prüfen, ausgabe);
     fremd_prüfer_prüfung_ausführen(schöpfer, prüfer, bis_text("Fremd: dieselbe C-Bibliothek in der VM (-O0/-O2)"), fremd_prüfer_vm_prüfen, ausgabe);
     fremd_prüfer_prüfung_ausführen(schöpfer, prüfer, bis_text("Fremd: »#!« mit und ohne Erlaubnis, abweichendes Ziel"), fremd_prüfer_erstellungszeit_prüfen, ausgabe);
@@ -1091,6 +1092,108 @@ fremd_prüfer_fehlerkennung_prüfen(SPF_schöpfer_t* schöpfer, Fremd_Prüfer* p
         TEST_ANNAHME_GL_G32(0, code, "Programm muss mit 0 enden");
         TEST_ANNAHME(strstr(nativ_ausgabe, "4711") != NULL, "Ausgabe fehlt");
     }
+
+    bis_speicher_arena_zerstören(&sp);
+    return prüfung_ergebnis_erfolg();
+}
+
+// Text mit allen Vorkommen von `alt` durch `neu` ersetzen (im Speicher `sp`)
+static char*
+qs_fremd_ersetzen(BIS_speicher_t* sp, const char* quelle, const char* alt, const char* neu)
+{
+    size_t z = 0;
+    char* erg = sp->Anfordern(sp, (g64)(strlen(quelle) + 1) + 4096);
+    for (const char* q = quelle; *q != '\0';)
+    {
+        if (strncmp(q, alt, strlen(alt)) == 0)
+        {
+            memcpy(erg + z, neu, strlen(neu));
+            z += strlen(neu);
+            q += strlen(alt);
+        }
+        else
+        {
+            erg[z++] = *q++;
+        }
+    }
+    erg[z] = '\0';
+    return erg;
+}
+
+// Callbacks (k/ffi.md 5.5) in der VM: dasselbe Programm und dieselben Ergebnisse wie nativ, -O0 und -O2.
+// Ein Callback aus einem fremden Faden und ein Fehler im Callback beenden den Prozess: dafür läuft `sss` selbst.
+Prüfung_Ergebnis
+fremd_prüfer_rückruf_vm_prüfen(SPF_schöpfer_t* schöpfer, Fremd_Prüfer* prüfer)
+{
+    (void)schöpfer;
+    (void)prüfer;
+    BIS_speicher_t sp = bis_speicher_arena(BIS_SPEICHER_MERKMAL_0);
+    BIS_betriebssystem_t bs = bis_bs();
+
+    BIS_text_t inhalt = {.daten = (char*)qs_fremd_rückruf_c_quelle, .größe = (g32)strlen(qs_fremd_rückruf_c_quelle)};
+    TEST_ANNAHME(bis_bs_datei_schreiben(&bs, bis_text("e/qs_fremd_r.c"), inhalt), "C-Quelle schreiben");
+#if defined(_WIN32) || defined(WIN32)
+    const char* args[] = {"clang", "-std=c17", "-O2", "-shared", "e/qs_fremd_r.c", "-o", "e/qs_fremd_rvm.dll"};
+    g32 args_anzahl = 7;
+    const char* sss_exe = "e/sss.exe";
+#else
+    const char* args[] = {"clang", "-std=c17", "-O2", "-shared", "-fPIC", "e/qs_fremd_r.c", "-o", "e/libqs_fremd_rvm.so"};
+    g32 args_anzahl = 8;
+    const char* sss_exe = "e/sss";
+#endif
+    g32 code = -1;
+    char meldungen[2048] = {0};
+    TEST_ANNAHME(bis_bs_prozess_ausführen(&bs, args, args_anzahl, &code, meldungen, (g64)sizeof(meldungen), NULL) && code == 0,
+        "Gemeinsame Bibliothek übersetzen");
+
+    const char* programm = qs_fremd_ersetzen(&sp, qs_fremd_rückruf_programm, "./qs_fremd_r.obj", "qs_fremd_rvm");
+    const SPF_opt_stufe_e stufen[] = {SPF_OPT_STUFE_O0, SPF_OPT_STUFE_O2};
+    char ausgabe[1024];
+    for (g32 i = 0; i < 2; ++i)
+    {
+        SPF_fremd_t* fremd = spf_fremd_erstellen(&sp);
+        SPF_backend_ergebnis_t erg = qs_fremd_vm_lauf(&sp, bs, programm, stufen[i], fremd, ausgabe, (g64)sizeof(ausgabe));
+        spf_fremd_freigeben(fremd);
+        if (!erg.erfolgreich)
+        {
+            fprintf(stderr, "%s%.*s%s", "\n  ", (int)erg.fehler_text.größe, erg.fehler_text.daten, "\n");
+        }
+        TEST_ANNAHME(erg.erfolgreich, "VM-Lauf mit Callbacks");
+        TEST_ANNAHME_GL_G32(0, (g32)erg.rückgabe_ganz, "Rückgabe wie nativ");
+        TEST_ANNAHME(strstr(ausgabe, "4711") != NULL, "Ausgabe fehlt");
+    }
+
+    // Prozessende: fremder Faden und Fehler im Callback
+    static const char fehler_programm[] =
+        "#lade \"std/c.sss\"\n"
+        "Rk || #bibliothek »qs_fremd_rvm«.\n"
+        "fremd Rk { qs_cb_merken || (f | (G32) -> G32).  qs_cb_rufen || (x | G32) -> G32. }\n"
+        "Kaputt || (x | G32) -> G32 { annahme(x == 0). ergo x. }\n"
+        "Ausführen || () -> G32 { qs_cb_merken(Kaputt). qs_cb_rufen(5). #ausgabe 4711 ergo 0. }\n";
+    const char* fälle[][2] = {
+        {qs_fremd_ersetzen(&sp, qs_fremd_rückruf_faden_programm, "./qs_fremd_r.obj", "qs_fremd_rvm"), "kein SSS ausf"},
+        {fehler_programm, "Annahme fehlgeschlagen"},
+    };
+    for (size_t i = 0; i < sizeof(fälle) / sizeof(fälle[0]); ++i)
+    {
+        BIS_text_t text = {.daten = (char*)fälle[i][0], .größe = (g32)strlen(fälle[i][0])};
+        TEST_ANNAHME(bis_bs_datei_schreiben(&bs, bis_text("e/qs_fremd_rf.sss"), text), "Programm schreiben");
+        const char* sss_args[] = {sss_exe, "e/qs_fremd_rf.sss"};
+        char prozess_ausgabe[2048] = {0};
+        code = -1;
+        TEST_ANNAHME(bis_bs_prozess_ausführen(&bs, sss_args, 2, &code, prozess_ausgabe, (g64)sizeof(prozess_ausgabe), NULL),
+            "sss ausführen");
+        TEST_ANNAHME_GL_G32(1, code, "Der Fehler im Callback muss den Prozess mit 1 beenden");
+        TEST_ANNAHME(strstr(prozess_ausgabe, fälle[i][1]) != NULL, "Meldung fehlt");
+        TEST_ANNAHME(strstr(prozess_ausgabe, "4711") == NULL, "Das Programm darf nach dem Fehler nicht weiterlaufen");
+    }
+
+    bis_bs_datei_löschen(&bs, bis_text("e/qs_fremd_r.c"));
+    bis_bs_datei_löschen(&bs, bis_text("e/qs_fremd_rf.sss"));
+    bis_bs_datei_löschen(&bs, bis_text("e/qs_fremd_rvm.dll"));
+    bis_bs_datei_löschen(&bs, bis_text("e/libqs_fremd_rvm.so"));
+    bis_bs_datei_löschen(&bs, bis_text("e/qs_fremd_rvm.exp"));
+    bis_bs_datei_löschen(&bs, bis_text("e/qs_fremd_rvm.lib"));
 
     bis_speicher_arena_zerstören(&sp);
     return prüfung_ergebnis_erfolg();

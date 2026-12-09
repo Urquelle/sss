@@ -1,0 +1,51 @@
+## Beispielprogramm: Callbacks, C ruft SSS (k/ffi.md 5.5)
+## Aufruf: e/sss d/beispiel_fremd_callback.sss
+## Dasselbe Programm läuft auch nativ: e/sss --backend x64 -o e/beispiel_fremd_callback.exe d/beispiel_fremd_callback.sss
+##
+## qsort und bsearch aus der C-Laufzeit bekommen eine SSS-Routine als Vergleich. Als Callback geht nur eine
+## benannte Routine; ihre Signatur muss zu C passen (hier: zwei Zeiger, ein int).
+
+#lade "std/speicher.sss"
+#lade "std/c.sss"
+
+## Aufsteigend vergleichen: negativ, null oder positiv, wie C es erwartet
+Vergleiche || (a | *konst G32; b | *konst G32) -> CGanz
+{
+    wenn *a < *b { ergo -1. }
+    wenn *a > *b { ergo 1. }
+    ergo 0.
+}
+
+C || fremd »c«
+{
+    qsort   || (daten | [*]G32; anzahl | CGröße; größe | CGröße; vergleich | (*konst G32; *konst G32) -> CGanz).
+    bsearch || (schlüssel | *konst G32; daten | [*]konst G32; anzahl | CGröße; größe | CGröße;
+                vergleich | (*konst G32; *konst G32) -> CGanz) -> Option[*konst G32].
+}
+
+Ausführen || () -> G32
+{
+    zahlen | [6]G32.
+    zahlen[0] = 42. zahlen[1] = -7. zahlen[2] = 19. zahlen[3] = 0. zahlen[4] = 5. zahlen[5] = 13.
+
+    C/qsort(zahlen/daten; 6; 4; Vergleiche).
+    annahme(zahlen[0] == -7 ∧ zahlen[1] == 0 ∧ zahlen[2] == 5).
+    annahme(zahlen[3] == 13 ∧ zahlen[4] == 19 ∧ zahlen[5] == 42).
+    #ausgabe zahlen[0]
+    #ausgabe zahlen[5]
+
+    ## bsearch braucht das sortierte Feld und liefert einen Zeiger darauf oder /Nichts
+    gesucht | G32 = 19.
+    weiche C/bsearch(&gesucht; zahlen/daten; 6; 4; Vergleiche)
+    {
+        /Etwas(treffer) => { #ausgabe *treffer }
+        /Nichts => { unerreichbar. }
+    }
+    fehlt | G32 = 20.
+    weiche C/bsearch(&fehlt; zahlen/daten; 6; 4; Vergleiche)
+    {
+        /Etwas(*) => { unerreichbar. }
+        /Nichts => { #ausgabe »20 kommt nicht vor« }
+    }
+    ergo 0.
+}

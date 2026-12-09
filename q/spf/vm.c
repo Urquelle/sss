@@ -1,5 +1,6 @@
 #include "spf/vm.h"
 #include "spf/vm_fremd.h"
+#include "spf/x64_kodierer.h"
 #include "rt/sss_128.h"
 #include "bis/bs.h"
 
@@ -734,7 +735,7 @@ spf_vm_übersetzen(BIS_speicher_t* speicher, SPF_ir_modul_t* modul, SPF_diagnost
         vm_r->fremd_symbol = ir_r->fremd_symbol;
         vm_r->fremd_bibliothek = ir_r->fremd_bibliothek;
         vm_r->parameter_typen = NULL;
-        if (ir_r->ist_fremd && vm_r->parameter_anzahl > 0)
+        if (vm_r->parameter_anzahl > 0)
         {
             vm_r->parameter_typen = speicher->Anfordern(
                 speicher, (g64)vm_r->parameter_anzahl * (g64)sizeof(SPF_ir_typ_e));
@@ -945,6 +946,127 @@ spf_vm_übersetzen(BIS_speicher_t* speicher, SPF_ir_modul_t* modul, SPF_diagnost
 typedef struct SPF_vm_lauf_t SPF_vm_lauf_t;
 typedef struct SPF_vm_faden_t SPF_vm_faden_t;
 
+// --- Callbacks: C ruft SSS (k/ffi.md 5.5) ---
+// Vor jedem fremden Aufruf merkt sich der Faden, ab wo der Interpreter erneut betreten werden darf: hinter dem
+// Registerstapel und dem Rahmenstapel des Aufrufers, mit der umgebung des Aufrufers. Ein Callback aus einem Faden
+// ohne diesen Kontext (ein fremder Faden) beendet das Programm.
+typedef struct vm_rückruf_kontext_t vm_rückruf_kontext_t;
+struct vm_rückruf_kontext_t
+{
+    BIS_speicher_t* speicher;
+    SPF_vm_programm_t* prog;
+    n8* mem;
+    n64 mem_größe;
+    n64* sp_zgr;
+    SPF_vm_wert_t* reg_stapel;      // erster freier Platz
+    SPF_vm_rahmen_t* rahmen_stapel; // erster freier Rahmen
+    g32 reg_kapazität;              // freie Plätze ab reg_stapel
+    g32 rahmen_kapazität;           // freie Rahmen ab rahmen_stapel
+    n64 max_schritte;
+    n64* schritte_zgr;
+    SPF_backend_optionen_t* opt;
+    SPF_vm_faden_t* faden;
+    n64 umgebung_adr;
+    vm_rückruf_kontext_t* vorheriger;
+};
+
+static _Thread_local vm_rückruf_kontext_t* vm_rückruf_kontext = NULL;
+
+static SPF_backend_ergebnis_t vm_routine_ausführen_kern(
+    BIS_speicher_t* speicher, SPF_vm_programm_t* prog, g32 start_routine_id, n8* mem, n64 mem_größe,
+    n64* sp_zgr, n64 standard_umgebung_adr, SPF_vm_wert_t* reg_stapel, SPF_vm_rahmen_t* rahmen_stapel,
+    n64 max_schritte, n64* schritte_zgr, SPF_backend_optionen_t* opt,
+    SPF_vm_faden_t* faden, const SPF_vm_wert_t* argumente, g32 argument_anzahl, g32 reg_kapazität, g32 rahmen_kapazität);
+
+// Ein Fehler im Callback kann nicht durch die C-Rahmen zurück: das Programm endet mit der Meldung
+static void
+vm_rückruf_beenden(BIS_text_t text, FILE* ausgabe)
+{
+    if (ausgabe != NULL)
+    {
+        fflush(ausgabe);
+    }
+    fprintf(stderr, "Laufzeitfehler: %.*s\n", (int)text.größe, text.daten);
+    fflush(stderr);
+    exit(1);
+}
+
+// Der Einstieg aus vm_fremd.c ruft hier hinein, wenn C den Callback auf die Routine `routine_id` ruft
+static void
+vm_rückruf_innen(void* prog_v, g32 routine_id, SPF_fremd_rückruf_args_t* a)
+{
+    vm_rückruf_kontext_t* k = vm_rückruf_kontext;
+    if (k == NULL)
+    {
+        vm_rückruf_beenden(
+            bis_text("Callback aus einem Faden, der kein SSS ausführt (Callbacks aus fremden Fäden werden noch nicht unterstützt)"),
+            NULL);
+    }
+
+    SPF_vm_programm_t* prog = prog_v;
+    SPF_vm_routine_t* r = bis_sf_element(&prog->routinen, (n64)routine_id);
+    w32 win = spf_x64_ziel_host() == SPF_X64_ZIEL_WIN64;
+    g32 anzahl = r->parameter_anzahl < 16 ? r->parameter_anzahl : 16;
+    SPF_vm_wert_t werte[16];
+    memset(werte, 0, sizeof(werte));
+    g32 ganz_n = 0;
+    g32 gleit_n = 0;
+    for (g32 i = 0; i < anzahl; ++i)
+    {
+        SPF_ir_typ_e typ = r->parameter_typen != NULL ? r->parameter_typen[i] : SPF_IR_TYP_G64;
+        if (spf_ir_typ_ist_dezimal(typ))
+        {
+            g32 idx = win ? i : gleit_n;
+            gleit_n += 1;
+            n64 roh = idx < 8 ? a->gleit[idx] : 0;
+            if (typ == SPF_IR_TYP_D32)
+            {
+                d32 kurz = 0.0f;
+                memcpy(&kurz, &roh, sizeof(kurz));
+                werte[i].d = (d64)kurz;
+            }
+            else
+            {
+                memcpy(&werte[i].d, &roh, sizeof(werte[i].d));
+            }
+        }
+        else
+        {
+            g32 idx = win ? i : ganz_n;
+            ganz_n += 1;
+            SPF_vm_wert_t roh = { .n = idx < 6 ? a->ganz[idx] : 0 };
+            werte[i] = vm_wert_wandeln(roh, SPF_IR_TYP_N64, typ); // schmale Typen kanonisch
+        }
+    }
+
+    SPF_backend_optionen_t opt = *k->opt;
+    opt.ergebnis_bytes = 0;
+    SPF_backend_ergebnis_t erg = vm_routine_ausführen_kern(
+        k->speicher, prog, routine_id, k->mem, k->mem_größe, k->sp_zgr, k->umgebung_adr,
+        k->reg_stapel, k->rahmen_stapel, k->max_schritte, k->schritte_zgr, &opt, k->faden,
+        werte, anzahl, k->reg_kapazität, k->rahmen_kapazität);
+    if (!erg.erfolgreich)
+    {
+        vm_rückruf_beenden(erg.fehler_text, k->opt->ausgabe);
+    }
+
+    a->erg_ganz = 0;
+    a->erg_gleit = 0;
+    if (r->rückgabe_typ == SPF_IR_TYP_D32)
+    {
+        d32 kurz = (d32)erg.rückgabe_dezimal;
+        memcpy(&a->erg_gleit, &kurz, sizeof(kurz));
+    }
+    else if (r->rückgabe_typ == SPF_IR_TYP_D64)
+    {
+        memcpy(&a->erg_gleit, &erg.rückgabe_dezimal, sizeof(a->erg_gleit));
+    }
+    else if (r->rückgabe_typ != SPF_IR_TYP_EINHEIT)
+    {
+        a->erg_ganz = (n64)erg.rückgabe_ganz;
+    }
+}
+
 static SPF_backend_ergebnis_t vm_routine_ausführen_intern(
     BIS_speicher_t* speicher, SPF_vm_programm_t* prog, g32 start_routine_id, n8* mem, n64 mem_größe,
     n64* sp_zgr, n64 standard_umgebung_adr, SPF_vm_wert_t* reg_stapel, SPF_vm_rahmen_t* rahmen_stapel,
@@ -1092,8 +1214,10 @@ vm_fremd_ausführen(
     return true;
 }
 
+// Der Interpreter. `reg_kapazität` und `rahmen_kapazität` sind die Plätze ab `reg_stapel` und `rahmen_stapel`: ein
+// Callback betritt ihn erneut hinter dem Stand des Aufrufers, mit mehreren Argumenten.
 static SPF_backend_ergebnis_t
-vm_routine_ausführen_intern(
+vm_routine_ausführen_kern(
     BIS_speicher_t* speicher,
     SPF_vm_programm_t* prog,
     g32 start_routine_id,
@@ -1107,7 +1231,10 @@ vm_routine_ausführen_intern(
     n64* schritte_zgr,
     SPF_backend_optionen_t* opt,
     SPF_vm_faden_t* faden,
-    const SPF_vm_wert_t* argument)
+    const SPF_vm_wert_t* argumente,
+    g32 argument_anzahl,
+    g32 reg_kapazität,
+    g32 rahmen_kapazität)
 {
     SPF_backend_ergebnis_t erg = {0};
     // Ende des eigenen Bereichs für lokale Variablen
@@ -1121,7 +1248,7 @@ vm_routine_ausführen_intern(
     }
 
     SPF_vm_routine_t* start_r = bis_sf_element(&prog->routinen, (n64)start_routine_id);
-    if (start_r->register_anzahl >= SPF_VM_REGISTER_STAPEL_GRÖSSE)
+    if (start_r->register_anzahl + argument_anzahl >= reg_kapazität)
     {
         erg.erfolgreich = false;
         erg.fehler_text = bis_text("VM: Register-Stapelüberlauf");
@@ -1135,10 +1262,10 @@ vm_routine_ausführen_intern(
     n64 prüf_größe = opt->fremd != NULL ? SPF_VM_OHNE_GRENZE : mem_größe;
 
     g32 tiefe = 0;
-    g32 parameter = argument != NULL ? 1 : 0; // Fadenroutinen bekommen genau einen
-    if (parameter > 0)
+    g32 parameter = argument_anzahl; // Fadenroutinen bekommen genau einen, Callbacks so viele wie C übergibt
+    for (g32 pi = 0; pi < parameter; ++pi)
     {
-        reg_stapel[0] = *argument;
+        reg_stapel[pi] = argumente[pi];
     }
     rahmen_stapel[0] = (SPF_vm_rahmen_t){
         .routine_id = start_routine_id,
@@ -1764,7 +1891,7 @@ vm_routine_ausführen_intern(
                     erg.fehler_text = bis_text("VM: Ungültige Routine-ID bei Aufruf");
                     return erg;
                 }
-                if (tiefe + 1 >= SPF_VM_MAX_AUFRUF_TIEFE)
+                if (tiefe + 1 >= rahmen_kapazität)
                 {
                     erg.erfolgreich = false;
                     erg.schritte_ausgeführt = *schritte_zgr;
@@ -1777,7 +1904,19 @@ vm_routine_ausführen_intern(
                 {
                     BIS_text_t meldung = bis_text("");
                     SPF_vm_wert_t ergebnis = { .q = { 0, 0 } };
+                    // Ein Callback betritt den Interpreter hinter diesem Stand, mit der umgebung dieses Rahmens
+                    vm_rückruf_kontext_t kontext = {
+                        .speicher = speicher, .prog = prog, .mem = mem, .mem_größe = mem_größe, .sp_zgr = sp_zgr,
+                        .reg_stapel = reg_stapel + nächster_reg_platz,
+                        .rahmen_stapel = rahmen_stapel + tiefe + 1,
+                        .reg_kapazität = reg_kapazität - nächster_reg_platz,
+                        .rahmen_kapazität = rahmen_kapazität - (tiefe + 1),
+                        .max_schritte = max_schritte, .schritte_zgr = schritte_zgr, .opt = opt, .faden = faden,
+                        .umgebung_adr = rahmen->umgebung_adr, .vorheriger = vm_rückruf_kontext,
+                    };
+                    vm_rückruf_kontext = &kontext;
                     w32 gelungen = vm_fremd_ausführen(prog, ziel_r, bef, regs, opt, &ergebnis, &meldung, faden);
+                    vm_rückruf_kontext = kontext.vorheriger;
                     if (faden != NULL && vm_lauf_abgebrochen(faden->lauf))
                     {
                         // Nichts mehr anfassen: der Aufrufer ist vielleicht schon fort
@@ -1801,7 +1940,7 @@ vm_routine_ausführen_intern(
                 }
                 g32 param_basis = nächster_reg_platz;
                 g32 neu_reg_basis = param_basis + bef->arg_anzahl;
-                if (neu_reg_basis + ziel_r->register_anzahl >= SPF_VM_REGISTER_STAPEL_GRÖSSE)
+                if (neu_reg_basis + ziel_r->register_anzahl >= reg_kapazität)
                 {
                     erg.erfolgreich = false;
                     erg.schritte_ausgeführt = *schritte_zgr;
@@ -1842,10 +1981,30 @@ vm_routine_ausführen_intern(
                 break; // nur native Einstiege brauchen die gemerkte umgebung
 
             case SPF_IR_OP_RÜCKRUF_ADRESSE:
-                erg.erfolgreich = false;
-                erg.schritte_ausgeführt = *schritte_zgr;
-                erg.fehler_text = bis_text("VM: Callbacks an fremde Routinen laufen noch nicht in der VM (sss-uaw.3.3); nativ bauen mit --backend x64");
-                return erg;
+            {
+                BIS_text_t meldung = bis_text("VM: Fremder Code ist hier nicht erlaubt (nativ bauen mit --backend x64)");
+                void* einstieg = NULL;
+                if (opt->fremd != NULL)
+                {
+                    if (faden != NULL)
+                    {
+                        bis_bs_sperre_sperren(&faden->lauf->sperre); // legt ausführbaren Speicher an
+                    }
+                    einstieg = spf_fremd_rückruf_einstieg(opt->fremd, vm_rückruf_innen, prog, (g32)bef->imm_ganz, &meldung);
+                    if (faden != NULL)
+                    {
+                        bis_bs_sperre_entsperren(&faden->lauf->sperre);
+                    }
+                }
+                if (einstieg == NULL)
+                {
+                    erg.erfolgreich = false;
+                    erg.schritte_ausgeführt = *schritte_zgr;
+                    erg.fehler_text = meldung;
+                    return erg;
+                }
+                regs[bef->ziel].n = (n64)(uintptr_t)einstieg;
+            } break;
 
             case SPF_IR_OP_PANIK:
             {
@@ -2096,6 +2255,30 @@ spf_vm_ausführen(
         speicher, prog, start_id,
         mem, mem_größe, &sp, standard_umg, reg_stapel, rahmen_stapel,
         max_schritte, &schritte, &optionen, NULL, NULL);
+}
+
+// Startet eine Routine mit höchstens einem Argument (Fadenroutinen, Hauptroutine) auf frischem Stand
+static SPF_backend_ergebnis_t
+vm_routine_ausführen_intern(
+    BIS_speicher_t* speicher,
+    SPF_vm_programm_t* prog,
+    g32 start_routine_id,
+    n8* mem,
+    n64 mem_größe,
+    n64* sp_zgr,
+    n64 standard_umgebung_adr,
+    SPF_vm_wert_t* reg_stapel,
+    SPF_vm_rahmen_t* rahmen_stapel,
+    n64 max_schritte,
+    n64* schritte_zgr,
+    SPF_backend_optionen_t* opt,
+    SPF_vm_faden_t* faden,
+    const SPF_vm_wert_t* argument)
+{
+    return vm_routine_ausführen_kern(
+        speicher, prog, start_routine_id, mem, mem_größe, sp_zgr, standard_umgebung_adr, reg_stapel,
+        rahmen_stapel, max_schritte, schritte_zgr, opt, faden, argument, argument != NULL ? 1 : 0,
+        SPF_VM_REGISTER_STAPEL_GRÖSSE, SPF_VM_MAX_AUFRUF_TIEFE);
 }
 
 SPF_backend_t

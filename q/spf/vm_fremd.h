@@ -54,4 +54,22 @@ w32 spf_fremd_aufrufen(
     SPF_fremd_ergebnis_t* ergebnis,
     BIS_text_t* fehler);
 
+// Callbacks (k/ffi.md 5.5): C ruft einen Einstieg, der die Argumentregister in `args` legt, `fn` ruft und
+// `erg_ganz` nach RAX, `erg_gleit` nach XMM0 lädt. `ganz`/`gleit` enthalten die Register in ABI-Reihenfolge
+// (Win64: Platz k belegt `ganz[k]` und `gleit[k]`; SysV: je Klasse gezählt).
+typedef struct SPF_fremd_rückruf_args_t
+{
+    n64 ganz[6];
+    n64 gleit[8];
+    n64 erg_ganz;
+    n64 erg_gleit;
+} SPF_fremd_rückruf_args_t;
+
+typedef void (*SPF_fremd_rückruf_fn)(void* prog, g32 routine_id, SPF_fremd_rückruf_args_t* args);
+
+// Zur Laufzeit erzeugter C-Funktionszeiger, der `fn(prog, routine_id, …)` ruft; gilt, bis `fremd` freigegeben
+// wird. NULL mit Meldung in `fehler`, wenn kein ausführbarer Speicher zu bekommen ist.
+void* spf_fremd_rückruf_einstieg(
+    SPF_fremd_t* fremd, SPF_fremd_rückruf_fn fn, void* prog, g32 routine_id, BIS_text_t* fehler);
+
 #endif

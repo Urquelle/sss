@@ -66,6 +66,42 @@ ergebnis |= C/div(17; 5).      ## ergebnis/quot is 3, ergebnis/rem is 2
 - Pointer fields of a returned struct are not checked for null. Use `Option[*T]` where C may return null.
 - A struct by value together with `name | ...` (see below) is not supported yet.
 
+## Callbacks
+
+A parameter of a `fremd` routine may have a routine type. C then gets a function pointer that calls your
+SSS routine.
+
+```sss
+Vergleiche || (a | *konst G32; b | *konst G32) -> CGanz
+{
+    wenn *a < *b { ergo -1. }
+    wenn *a > *b { ergo 1. }
+    ergo 0.
+}
+
+C || fremd »c«
+{
+    qsort || (daten | [*]G32; anzahl | CGröße; größe | CGröße; vergleich | (*konst G32; *konst G32) -> CGanz).
+}
+
+C/qsort(zahlen/daten; zahlen/länge; 4; Vergleiche).
+```
+
+- The argument must **name a routine** of the top level. A variable, a routine value, a method, a generic
+  routine and a foreign routine are errors. A nullable function pointer is an `Option[(…) -> T]`, passed as
+  `/Nichts` or `/Etwas(Routine)`.
+- The arguments of the callback come from C: integers up to 64 bits, `D32`, `D64`, pointers and `Option` of
+  pointers. Variants and structs by value are not allowed there. The result may also be `Einheit`.
+- Only register arguments are passed on: four on Win64, six integers/pointers and eight floating-point values
+  on System V. More is a diagnostic.
+- C may keep the pointer and call it later, on the same thread, in a later foreign call. The callback then sees
+  the `umgebung` the thread had when it last entered foreign code. The pointer is valid until the program
+  (native) or the run (VM) ends.
+- A callback from a thread that does not run SSS (a thread created by C) is not supported yet: the program
+  ends with a message and exit code 1.
+- A runtime error in the callback (panic, assertion, null pointer) cannot unwind through the C frames: the
+  process ends at once with the message and exit code 1, natively and in the VM.
+
 ## Variadic C functions
 
 A C function with `...` ends its parameter list with `name | ...`. The name is only documentation.

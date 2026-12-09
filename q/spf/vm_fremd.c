@@ -45,6 +45,9 @@ struct SPF_fremd_t
     g64 code_größe;
     // fflush der geladenen C-Laufzeit: ihre Puffer sind nicht die des Erstellers
     int (*c_leeren)(void*);
+    void* rückruf_eintritt; // gemeinsamer Einstieg für Callbacks
+    g64 rückruf_eintritt_größe;
+    BIS_SegmentFeld(void*) rückruf_ziele;
     w32 behalten; // ein aufgegebener Faden läuft noch: nicht freigeben
 };
 
@@ -147,6 +150,144 @@ fremd_trampolin_bauen(SPF_fremd_t* fremd)
     return fremd->code != NULL;
 }
 
+// --- Callbacks: C ruft SSS (k/ffi.md 5.5) ---
+// Je Zielroutine ein kleiner Einstieg (lädt R10 mit dem Ziel und springt in einen gemeinsamen Einstieg). Der
+// gemeinsame Einstieg legt die Argumentregister in einen Rahmen und ruft `spf_fremd_rückruf_innen`; danach
+// lädt er RAX und XMM0 aus dem Rahmen.
+
+typedef struct SPF_fremd_rückruf_ziel_t
+{
+    SPF_fremd_rückruf_fn fn;
+    void* prog;
+    g32 routine_id;
+    void* stub;
+} SPF_fremd_rückruf_ziel_t;
+
+#define SPF_FREMD_STUB_GRÖSSE 32
+
+static void
+spf_fremd_rückruf_innen(SPF_fremd_rückruf_ziel_t* ziel, SPF_fremd_rückruf_args_t* args)
+{
+    ziel->fn(ziel->prog, ziel->routine_id, args);
+}
+
+#define R_OFFSET(feld) ((g32)offsetof(SPF_fremd_rückruf_args_t, feld))
+
+static w32
+fremd_rückruf_eintritt_bauen(SPF_fremd_t* fremd)
+{
+    w32 win = spf_x64_ziel_host() == SPF_X64_ZIEL_WIN64;
+    SPF_x64_kodierer_t* k = spf_x64_kodierer_erstellen(fremd->speicher);
+    spf_x64_kodierer_init(fremd->speicher, k);
+    spf_x64_kod_marken_zurücksetzen(k);
+
+    // Win64: 32 Byte Schattenraum, dann der Rahmen; die Summe hält RSP auf 16 ausgerichtet
+    g32 rahmen = 160;
+    g32 basis = win ? 32 : 0;
+    spf_x64_push(k, SPF_X64_RBP);
+    spf_x64_mov_rr(k, SPF_X64_RBP, SPF_X64_RSP);
+    spf_x64_sub_ri32(k, SPF_X64_RSP, rahmen);
+
+    static const SPF_x64_reg_e regs_win[4] = {SPF_X64_RCX, SPF_X64_RDX, SPF_X64_R8, SPF_X64_R9};
+    static const SPF_x64_reg_e regs_sysv[6] = {SPF_X64_RDI, SPF_X64_RSI, SPF_X64_RDX, SPF_X64_RCX, SPF_X64_R8, SPF_X64_R9};
+    for (g32 i = 0; i < (win ? 4 : 6); ++i)
+    {
+        spf_x64_mov_mr64(k, SPF_X64_RSP, basis + R_OFFSET(ganz) + 8 * i, win ? regs_win[i] : regs_sysv[i]);
+    }
+    for (g32 i = 0; i < (win ? 4 : 8); ++i)
+    {
+        spf_x64_movsd_mx(k, SPF_X64_RSP, basis + R_OFFSET(gleit) + 8 * i, (SPF_x64_xmm_e)i);
+    }
+
+    // innen(ziel = R10, args = RSP + basis)
+    spf_x64_mov_rr(k, win ? SPF_X64_RCX : SPF_X64_RDI, SPF_X64_R10);
+    spf_x64_lea_rm(k, win ? SPF_X64_RDX : SPF_X64_RSI, SPF_X64_RSP, basis);
+    spf_x64_mov_ri64(k, SPF_X64_RAX, (g64)(uintptr_t)&spf_fremd_rückruf_innen);
+    spf_x64_call_r64(k, SPF_X64_RAX);
+
+    spf_x64_mov_rm64(k, SPF_X64_RAX, SPF_X64_RSP, basis + R_OFFSET(erg_ganz));
+    spf_x64_movsd_xm(k, SPF_X64_XMM0, SPF_X64_RSP, basis + R_OFFSET(erg_gleit));
+    spf_x64_mov_rr(k, SPF_X64_RSP, SPF_X64_RBP);
+    spf_x64_pop(k, SPF_X64_RBP);
+    spf_x64_ret(k);
+    if (!spf_x64_kod_marken_auflösen(k))
+    {
+        return false;
+    }
+
+    g64 größe = (g64)bis_sf_anzahl(&k->bytes);
+    n8* flach = fremd->speicher->Anfordern(fremd->speicher, größe);
+    for (g64 i = 0; i < größe; ++i)
+    {
+        flach[i] = bis_sf_wert(&k->bytes, (n64)i);
+    }
+    fremd->rückruf_eintritt = bis_bs_code_anlegen(flach, größe);
+    fremd->rückruf_eintritt_größe = größe;
+    return fremd->rückruf_eintritt != NULL;
+}
+
+void*
+spf_fremd_rückruf_einstieg(
+    SPF_fremd_t* fremd, SPF_fremd_rückruf_fn fn, void* prog, g32 routine_id, BIS_text_t* fehler)
+{
+    for (n64 i = 0; i < bis_sf_anzahl(&fremd->rückruf_ziele); ++i)
+    {
+        SPF_fremd_rückruf_ziel_t* z = bis_sf_wert(&fremd->rückruf_ziele, i);
+        if (z->prog == prog && z->routine_id == routine_id && z->fn == fn)
+        {
+            return z->stub;
+        }
+    }
+    if (fremd->rückruf_eintritt == NULL && !fremd_rückruf_eintritt_bauen(fremd))
+    {
+        *fehler = bis_text("VM: Ausführbarer Speicher für Callbacks nicht verfügbar");
+        return NULL;
+    }
+
+    SPF_fremd_rückruf_ziel_t* ziel = fremd->speicher->Anfordern(fremd->speicher, (g64)sizeof(SPF_fremd_rückruf_ziel_t));
+    ziel->fn = fn;
+    ziel->prog = prog;
+    ziel->routine_id = routine_id;
+
+    // mov r10, ziel; mov r11, eintritt; jmp r11
+    n8 stub[SPF_FREMD_STUB_GRÖSSE] = {0};
+    g32 p = 0;
+    g64 wert = (g64)(uintptr_t)ziel;
+    stub[p++] = 0x49;
+    stub[p++] = 0xBA;
+    memcpy(stub + p, &wert, 8);
+    p += 8;
+    wert = (g64)(uintptr_t)fremd->rückruf_eintritt;
+    stub[p++] = 0x49;
+    stub[p++] = 0xBB;
+    memcpy(stub + p, &wert, 8);
+    p += 8;
+    stub[p++] = 0x41;
+    stub[p++] = 0xFF;
+    stub[p++] = 0xE3;
+    ziel->stub = bis_bs_code_anlegen(stub, SPF_FREMD_STUB_GRÖSSE);
+    if (ziel->stub == NULL)
+    {
+        *fehler = bis_text("VM: Ausführbarer Speicher für Callbacks nicht verfügbar");
+        return NULL;
+    }
+    bis_sf_hinzufügen(fremd->speicher, &fremd->rückruf_ziele, ziel);
+    return ziel->stub;
+}
+
+static void
+fremd_rückruf_freigeben(SPF_fremd_t* fremd)
+{
+    for (n64 i = 0; i < bis_sf_anzahl(&fremd->rückruf_ziele); ++i)
+    {
+        SPF_fremd_rückruf_ziel_t* z = bis_sf_wert(&fremd->rückruf_ziele, i);
+        bis_bs_code_freigeben(z->stub, SPF_FREMD_STUB_GRÖSSE);
+    }
+    bis_sf_leeren(&fremd->rückruf_ziele);
+    bis_bs_code_freigeben(fremd->rückruf_eintritt, fremd->rückruf_eintritt_größe);
+    fremd->rückruf_eintritt = NULL;
+}
+
 SPF_fremd_t*
 spf_fremd_erstellen(BIS_speicher_t* speicher)
 {
@@ -158,6 +299,7 @@ spf_fremd_erstellen(BIS_speicher_t* speicher)
     memset(erg, 0, sizeof(SPF_fremd_t));
     erg->speicher = speicher;
     bis_sf_init(&erg->bibliotheken);
+    bis_sf_init(&erg->rückruf_ziele);
     return erg;
 }
 
@@ -195,6 +337,7 @@ spf_fremd_freigeben(SPF_fremd_t* fremd)
         }
     }
     bis_sf_leeren(&fremd->bibliotheken);
+    fremd_rückruf_freigeben(fremd);
     bis_bs_code_freigeben(fremd->code, fremd->code_größe);
     fremd->code = NULL;
     fremd->c_leeren = NULL;

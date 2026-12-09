@@ -1,7 +1,7 @@
 # Concept: Foreign Function Interface (`fremd`)
 
-**Status:** Designed (grilled); stages 1 and 2, variadic calls (5.3) and `schablone` by value (5.4) implemented  
-**Related Issues:** `sss-uaw` (FFI), `sss-uaw.1` (stage 1, implemented), `sss-uaw.9` (named area, implemented), `sss-uaw.6` (variadic C functions, implemented, section 5.3), `sss-uaw.5` (`schablone` by value, implemented, section 5.4), `sss-uaw.3` (callbacks, designed, section 5.5)
+**Status:** Designed (grilled); stages 1 and 2, variadic calls (5.3), `schablone` by value (5.4) and callbacks (5.5) implemented  
+**Related Issues:** `sss-uaw` (FFI), `sss-uaw.1` (stage 1, implemented), `sss-uaw.9` (named area, implemented), `sss-uaw.6` (variadic C functions, implemented, section 5.3), `sss-uaw.5` (`schablone` by value, implemented, section 5.4), `sss-uaw.3` (callbacks, implemented, section 5.5)
 
 ---
 
@@ -260,7 +260,7 @@ Native x64 and the VM bridge are implemented together, for Win64 and SysV. The V
 
 ---
 
-### 5.5 Callbacks: C calls SSS (designed, `sss-uaw.3`)
+### 5.5 Callbacks: C calls SSS (implemented, `sss-uaw.3`)
 
 Grilled on 2026-12-09.
 
@@ -304,6 +304,12 @@ C/qsort(zahlen/daten; zahlen/länge; 4; Vergleiche).
 - The entry passes only register arguments: Win64 four, SysV six integers/pointers and eight floating-point values. More is a diagnostic.
 - Checked on Win64 by running (qsort, bsearch, stored and nullable callbacks, `G8`/`D32`/`D64` arguments, a callback that calls C, a callback from a foreign thread); the SysV entry has not been executed.
 
+**Implementation notes (VM)**
+
+- `SPF_IR_OP_RÜCKRUF_ADRESSE` creates, at run time, a small stub in executable memory (`spf_fremd_rückruf_einstieg`): it loads `R10` with the target and jumps into one shared entry, which stores the argument registers into a frame, calls into the interpreter and loads `RAX` and `XMM0` from the frame. The stubs live as long as the `SPF_fremd_t` object.
+- Before each foreign call the thread records where the interpreter may be entered again: behind the register stack and the frame stack of the caller, with the `umgebung` of the caller's frame (a thread-local context). The interpreter has a core with a start state and several arguments (`vm_routine_ausführen_kern`); the old entry is a thin wrapper.
+- A thread without such a context (a foreign thread) and an error inside the callback end the process with the message (`vm_rückruf_beenden`), as natively. This also holds when the VM runs inside another program, such as a test or the language server.
+
 **Backends**
 
 Native x64 and the VM bridge are implemented together, for Win64 and SysV. In the VM, an entry created at run time re-enters the interpreter on the same thread with its own register stack.
@@ -324,7 +330,7 @@ Native x64 and the VM bridge are implemented together, for Win64 and SysV. In th
 
 ## 7. Later Work
 
-Callbacks from foreign threads, callbacks with a `schablone` by value, export as a C library, per-platform library names, global C variables. Variadic C functions (section 5.3) and `schablone` by value (section 5.4) are implemented; open extensions are spreading slices and `..T` parameters (runtime length), a `schablone` by value together with `name | ...`, and a null check of pointer fields (`sss-16r`).
+Callbacks from foreign threads (`sss-uaw.11`), callbacks with a `schablone` by value, export as a C library, per-platform library names, global C variables. Variadic C functions (section 5.3) and `schablone` by value (section 5.4) are implemented; open extensions are spreading slices and `..T` parameters (runtime length), a `schablone` by value together with `name | ...`, and a null check of pointer fields (`sss-16r`).
 
 ---
 
