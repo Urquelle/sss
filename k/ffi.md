@@ -1,7 +1,7 @@
 # Concept: Foreign Function Interface (`fremd`)
 
-**Status:** Designed (grilled); stages 1 and 2, variadic calls (5.3), `schablone` by value (5.4) and callbacks (5.5) implemented  
-**Related Issues:** `sss-uaw` (FFI), `sss-uaw.1` (stage 1, implemented), `sss-uaw.9` (named area, implemented), `sss-uaw.6` (variadic C functions, implemented, section 5.3), `sss-uaw.5` (`schablone` by value, implemented, section 5.4), `sss-uaw.3` (callbacks, implemented, section 5.5), `sss-uaw.4` (export as a C library, designed, section 5.6)
+**Status:** Designed (grilled); stages 1 and 2, variadic calls (5.3), `schablone` by value (5.4), callbacks (5.5) and export as a C library (5.6) implemented  
+**Related Issues:** `sss-uaw` (FFI), `sss-uaw.1` (stage 1, implemented), `sss-uaw.9` (named area, implemented), `sss-uaw.6` (variadic C functions, implemented, section 5.3), `sss-uaw.5` (`schablone` by value, implemented, section 5.4), `sss-uaw.3` (callbacks, implemented, section 5.5), `sss-uaw.4` (export as a C library, implemented, section 5.6)
 
 ---
 
@@ -318,7 +318,7 @@ Native x64 and the VM bridge are implemented together, for Win64 and SysV. In th
 
 ---
 
-### 5.6 Export as a C library (designed, `sss-uaw.4`)
+### 5.6 Export as a C library (implemented, `sss-uaw.4`)
 
 Grilled on 2026-12-09.
 
@@ -359,6 +359,12 @@ Addiere || (a | G32; b | G32) -> G32 #export »addiere«
 - A runtime error in an exported routine (panic, assertion, null pointer) cannot unwind through the C frames: the process ends at once with the message and exit code 1.
 
 **Done when** a C program built with Clang calls an exported library (also from a second thread) and gets the right results, natively on Win64 (SysV as an object file), and `--dekl` writes a header that this C program compiles against.
+
+**Implementation notes**
+
+- **Runtime (`q/rt/sss_rt.c` and embedded fallback in `q/spf/x64.c`):** `sss_rt_export_betreten(const sss_rt_modul_t* modul)` takes a lock-free fast path once the calling thread has an arena (also keeping reentrant export calls during `__init` deadlock-free). Under a dedicated lock, the first call initializes the text pool, runs `modul->init_routine` (a C-ABI wrapper `sss_init_schale` that loads `R15`), and snapshots the base `umgebung` (with `thread_index = 0` and zeroed `temp_speicherwirt`). Subsequent threads lazily allocate their own 16 MiB arena, copy the base `umgebung` with a unique `thread_index`, and register cleanup (`DllMain` `DLL_THREAD_DETACH` coordinated with `FlsAlloc`/`FlsSetValue` on Windows; `pthread_key_create` destructor on Linux). Compiling with `-DSSS_RT_BIBLIOTHEK` omits `main` and `sss_einstieg`.
+- **Native backend (`q/spf/x64.c`):** Exports share `x64_c_einstieg_erzeugen` with callbacks, passing `sss_modul_info` (48 bytes in `.rdata$r`/`.data.rel.ro`) to `sss_rt_export_betreten` and wrapping/unwrapping `Option[*T]` niche pointers at the boundary. Internal symbols (`sss_fn_*`, `sss_rueckruf_*`, `sss_init_schale`) are emitted with local linkage so ELF64 objects stay PIC-clean for `.so`. `--bib` (`spf_x64_bibliothek_verknüpfen`) generates a temporary `.def` file and `-Wl,/IMPLIB:` on Windows, and links with `-shared -fPIC -fvisibility=hidden` on Linux.
+- **Header generator (`q/spf/c_dekl.c`):** `--dekl <file.h>` collects all top-level exports, deduplicates `const`/non-`const` types canonically, topologically sorts concrete `struct` definitions, emits opaque forward declarations for `fremd typ`, variant `typedef`s + constants, and C17/C++ prototypes. Checked with Clang `-std=c17 -Wall -Wextra -Werror -Wstrict-prototypes` on Win64 (including calls from a second C thread) and as an ELF64 object file on SysV. Example: `d/beispiel_fremd_export.sss`.
 
 ---
 

@@ -71,7 +71,7 @@ ergebnis |= C/div(17; 5).      ## ergebnis/quot is 3, ergebnis/rem is 2
 A parameter of a `fremd` routine may have a routine type. C then gets a function pointer that calls your
 SSS routine.
 
-```sss
+```sss fragment
 Vergleiche || (a | *konst G32; b | *konst G32) -> CGanz
 {
     wenn *a < *b { ergo -1. }
@@ -107,7 +107,7 @@ C/qsort(zahlen/daten; zahlen/länge; 4; Vergleiche).
 A C function with `...` ends its parameter list with `name | ...`. The name is only documentation.
 It may be the only parameter.
 
-```sss
+```sss fragment
 C || fremd »c«
 {
     snprintf || (puffer | [*]N8; größe | CGröße; format | [*]konst N8; args | ...) -> G32.
@@ -127,6 +127,53 @@ C/snprintf(puffer/daten; 64; »%d|%.2f«/daten; klein; 2,5).
 - There is no check of the format string, and `va_list` functions such as `vprintf` are not supported.
 - On Windows the UCRT exports no variadic `printf` family; use `_snprintf` from `msvcrt` (VM only) or
   a library of your own.
+
+## Exporting as a C library
+
+Top-level routines marked with `#export` or `#export »name«` behind their signature can be built into a
+shared C library (`.dll` + `.lib` on Windows, `.so` on Linux) or a relocatable object file (`-c`) for static
+linking.
+
+```sss
+#lade "std/speicher.sss"
+
+Punkt || schablone { x | D64. y | D64. }
+
+Addiere || (a | G32; b | G32) -> G32 #export »addiere«
+{
+    ergo a + b.
+}
+
+PunktSkalieren || (p | *Punkt; f | D64) #export »punkt_skalieren«
+{
+    p/x = p/x * f.
+    p/y = p/y * f.
+}
+```
+
+Build the shared library and a matching C header:
+
+```bash
+e/sss --backend x64 --bib -o e/rechner.dll --dekl e/rechner.h rechner.sss   # Windows (.dll + .lib)
+e/sss --backend x64 --bib -o e/librechner.so --dekl e/rechner.h rechner.sss # Linux (.so)
+e/sss --backend x64 -c -o e/rechner.o --dekl e/rechner.h rechner.sss        # static linking
+```
+
+- Without `»name«`, the SSS routine name is used as the C symbol name. The C name must be an ASCII identifier
+  and must not start with `sss_`. Two exports with the same C name are an error.
+- With `--bib`, `-c` or `--dekl`, a program does not need `Ausführen`. In the VM, `#export` has no effect and
+  a program with `Ausführen` runs as usual.
+- `--dekl <file.h>` generates a C17/C++ header with `<stdint.h>` types, `struct` definitions for pointer targets
+  (topologically sorted, opaque forward declarations for `fremd typ`), variant `typedef`s and constants, and
+  function prototypes.
+- Signatures follow the callback rules: integers up to 64 bits, `D32`, `D64`, pointers and `Option` of pointers;
+  the result may also be `Einheit` or a payload-free variant with a fixed tag type. Only register arguments are
+  allowed (four on Win64; six integers/pointers and eight floating-point values on System V).
+- Global initializers (`__init`) run once at the first export call in the process, guarded by a lock. Each C
+  thread gets its own runtime lazily (arena and a copy of the base `umgebung`) and frees it automatically when
+  the thread exits (`DLL_THREAD_DETACH`/FLS on Windows, `pthread_key` destructor on Linux).
+- A runtime error in an exported routine (panic, failed assertion, null pointer) cannot unwind through C frames
+  and ends the process immediately with the message and exit code 1.
 
 :::note
 The REPL re-runs all stored lines on every input, so side effects of foreign calls repeat.

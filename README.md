@@ -111,6 +111,7 @@ Der Ersteller läuft in einem Web Worker und lässt sich abbrechen; die Ausgabe 
 e/sss d/beispiel_variante_weiche.sss          # Kompilieren und auf der Bytecode-VM ausführen
 e/sss --backend x64 -o e/programm d/beispiel_natives_backend.sss       # Nativ nach x86-64 kompilieren & verknüpfen
 e/sss --backend x64 -c -o e/programm.o d/beispiel_natives_backend.sss  # Nur relokierbare Objektdatei (.obj/.o) erzeugen
+e/sss --backend x64 --bib -o e/bib.dll --dekl e/bib.h d/beispiel_fremd_export.sss # C-Bibliothek (.dll+.lib / .so) & Header
 e/sss --backend x64 --ziel sysv -c -o e/prog.o d/beispiel_natives_backend.sss # Cross-Objekt (win64|sysv)
 e/sss --modus sicher d/beispiel_sicherheit_umgebung_ea.sss  # Sicherheitsprofil wählen (debug|sicher|schnell|klein)
 e/sss --opt 2 --ir d/beispiel_ssa_optimierung.sss           # Optimierungsstufe explizit wählen (0|1|2|s) & SSA-IR zeigen
@@ -545,7 +546,9 @@ C || fremd »c«
 - **REPL:** Sie führt bei jeder Eingabe alle gespeicherten Zeilen erneut aus, Nebenwirkungen fremder Aufrufe wiederholen sich also (etwa bei `n |= C/puts(gruß/daten).`). Eingaben ohne abschließenden `.` werden nicht gespeichert.
 - `--check`, Language-Server und `--ohne-fremd` führen nie fremden Code aus. Ein betroffenes `#!` bleibt unausgewertet (Hinweis); mit `--ohne-fremd` bricht das Bauen oder Ausführen dann ab.
 - Die VM lädt nur DLLs bzw. `.so`; statische Bibliotheken bindet nur `--backend x64`. Ist ein fremder Aufruf erreichbar, prüft die VM Speicherzugriffe nur noch auf null, und ein Absturz in C beendet auch `sss`.
-- Erlaubte Typen: `G8`–`G64`, `N8`–`N64`, `D32`, `D64`, Zeiger (`*T`, `[*]T`, auch in `Option[…]`), Varianten ohne Nutzdaten mit festem Tag-Typ (nur dorthin, wo C nicht schreibt) und `Einheit` als Rückgabe. Schablonen nur per Zeiger.
+- Erlaubte Typen: `G8`–`G64`, `N8`–`N64`, `D32`, `D64`, Zeiger (`*T`, `[*]T`, auch in `Option[…]`), Varianten ohne Nutzdaten mit festem Tag-Typ (nur dorthin, wo C nicht schreibt) und `Einheit` als Rückgabe. Schablonen gehen per Zeiger (`*S`) oder als Wert nach Plattform-ABI (Win64 und SysV).
+- **Variadische C-Funktionen (`name | ...`), Callbacks & `errno`:** Variadische Parameter mit C-Standardpromotion und Array-Spreizung (`..feld`), benannte SSS-Routinen als C-Funktionszeiger-Callbacks (nativ und VM) sowie `CFehlerkennung` / `CFehler` in `std/c.sss`.
+- **Export als C-Bibliothek (`#export`):** Routinen auf oberster Ebene mit `#export` oder `#export »name«` lassen sich mit `--backend x64 --bib` als gemeinsame Bibliothek (`.dll` + `.lib` bzw. `.so`) oder mit `-c` statisch exportieren; `--dekl <datei.h>` erzeugt den passenden C-Header mit `<stdint.h>`-Typen und `struct`-Definitionen. Globale Initialisierungen (`__init`) laufen beim ersten Aufruf genau einmal, jeder aufrufende C-Faden erhält lazy seine eigene Laufzeit mit automatischem Aufräumhook beim Fadenende.
 - `text/daten` ist nullterminiert; zurück führt `CTextBytes` aus `#lade "std/c.sss"`, dort stehen auch `CLang`, `CGröße` u. a.
 - `»c«` ist die C-Laufzeit. Andere Bibliotheken werden neben der Quelldatei und dann in den Systempfaden gesucht; DLLs werden nicht kopiert.
 
@@ -673,6 +676,11 @@ Alle Kernfeatures lassen sich direkt mit dem Ersteller ausführen:
 | [`d/beispiel_fremd_bereich.sss`](d/beispiel_fremd_bereich.sss) | Benannter Bereich `C \|\| fremd »c« { … }`, gleiche C-Namen, `mit` | `e/sss --backend x64 -o e/bereich.exe d/beispiel_fremd_bereich.sss` |
 | [`d/beispiel_fremd_vm.sss`](d/beispiel_fremd_vm.sss) | Fremde C-Aufrufe in der VM, Speicher aus `malloc` | `e/sss d/beispiel_fremd_vm.sss` |
 | [`d/beispiel_fremd_erstellungszeit.sss`](d/beispiel_fremd_erstellungszeit.sss) | Fremde Aufrufe in `#!` | `e/sss d/beispiel_fremd_erstellungszeit.sss` |
+| [`d/beispiel_fremd_variadisch.sss`](d/beispiel_fremd_variadisch.sss) | Variadische C-Funktionen (`name \| ...`), Promotionen & Spreizung | `e/sss d/beispiel_fremd_variadisch.sss` |
+| [`d/beispiel_fremd_schablone_wert.sss`](d/beispiel_fremd_schablone_wert.sss) | Schablonen als Wert nach C-ABI | `e/sss d/beispiel_fremd_schablone_wert.sss` |
+| [`d/beispiel_fremd_fehlerkennung.sss`](d/beispiel_fremd_fehlerkennung.sss) | C-`errno` über `CFehlerkennung` & `CFehler` (`std/c.sss`) | `e/sss d/beispiel_fremd_fehlerkennung.sss` |
+| [`d/beispiel_fremd_callback.sss`](d/beispiel_fremd_callback.sss) | C-Callbacks (`qsort`, `bsearch`) in VM und nativ | `e/sss d/beispiel_fremd_callback.sss` |
+| [`d/beispiel_fremd_export.sss`](d/beispiel_fremd_export.sss) | `#export` als C-Bibliothek (`--bib`, `--dekl`) und direkt ausführbar | `e/sss --backend x64 --bib -o e/export.dll --dekl e/export.h d/beispiel_fremd_export.sss` |
 | [`d/beispiel_umgebung.sss`](d/beispiel_umgebung.sss) | Weitergabe und Wiederherstellung der `umgebung` in VM und nativ | `e/sss d/beispiel_umgebung.sss` |
 | [`d/beispiel_routinenwerte.sss`](d/beispiel_routinenwerte.sss) | Routinen als Parameter, Rückgabe, Feld & `Option` | `e/sss d/beispiel_routinenwerte.sss` |
 | [`d/beispiel_erstellungszeit_werte.sss`](d/beispiel_erstellungszeit_werte.sss) | Tabellen, Schablonen, Varianten & `Option` aus `#!` | `e/sss d/beispiel_erstellungszeit_werte.sss` |
@@ -701,9 +709,9 @@ Alle Kernfeatures lassen sich direkt mit dem Ersteller ausführen:
 |---|---|
 | `q/bis/` (**BIS**) | Arena-Speicher (ASan-Poisoning, Generation-Guard), UTF-8-Text, Hash-Tabelle, String-Interning, `SegmentFeld`, minimaler UTF-8-JSON-Parser/-Schreiber (`json.c`), deterministischer Worker-Pool (`pool.c`), Betriebssystem-, Prozess- & Threading-Abstraktion (`bs_win32.c`, `bs_posix.c`) |
 | `q/dst/` (**DST**) | Dienste wie die Kommandozeilen-Auswertung (`kmd`) |
-| `q/spf/` (**SPF**) | Lexer (`lexer.c`), Pratt-Parser (`syntax.c`), Modulsystem (`modul.c`), Semantik & Generics (`semantik.c`, `semantik_generik.c`, `datentyp.c`), Comptime `#!` (`comptime.c`), aktives Ereignis-System (`ereignis.c`), parallele Multi-Datei-Pipeline (`parallel.c`), Language-Server-Bibliothek (`lsp.c`), Erzeuger der Neovim-Syntaxdatei (`syntaxdatei.c`), typisierte SSA-IR mit Block-Parametern, Verifier & parallelen Optimierungspässen (`ir.c`, `senker.c`, `opt.c`), Backend-Schnittstelle (`backend.h`), Register-Bytecode-VM (`vm.c`), natives x86-64-AOT-Backend (`x64_kodierer.c`, `x64_regalloc.c`, `x64_objekt.c`, `x64.c`) & REPL (`repl.c`) |
-| `q/rt/` (**Laufzeit**) | Kompakte C17-Laufzeitbibliothek (`sss_rt.c`) für nativ kompilierte x86-64-Programme |
-| `b/sss.c` | Ausführbarer Einstiegspunkt (Unity-Build, inkl. `--backend x64`, `-o`, `-c`, `--lsp`, `--syntax vim` & `--threads <N>`) |
+| `q/spf/` (**SPF**) | Lexer (`lexer.c`), Pratt-Parser (`syntax.c`), Modulsystem (`modul.c`), Semantik & Generics (`semantik.c`, `semantik_generik.c`, `datentyp.c`), Comptime `#!` (`comptime.c`), aktives Ereignis-System (`ereignis.c`), parallele Multi-Datei-Pipeline (`parallel.c`), Language-Server-Bibliothek (`lsp.c`), Erzeuger der Neovim-Syntaxdatei (`syntaxdatei.c`) & C-Header-Erzeuger (`c_dekl.c`), typisierte SSA-IR mit Block-Parametern, Verifier & parallelen Optimierungspässen (`ir.c`, `senker.c`, `opt.c`), Backend-Schnittstelle (`backend.h`), Register-Bytecode-VM (`vm.c`), natives x86-64-AOT-Backend (`x64_kodierer.c`, `x64_regalloc.c`, `x64_objekt.c`, `x64.c`) & REPL (`repl.c`) |
+| `q/rt/` (**Laufzeit**) | Kompakte C17-Laufzeitbibliothek (`sss_rt.c`) für nativ kompilierte x86-64-Programme und exportierte C-Bibliotheken |
+| `b/sss.c` | Ausführbarer Einstiegspunkt (Unity-Build, inkl. `--backend x64`, `-o`, `-c`, `--bib`, `--dekl`, `--lsp`, `--syntax vim` & `--threads <N>`) |
 | `t/qs.c` | Vollständige Qualitätssicherung (211 Tests inkl. x86-64-Backend & VM-Parität auf allen 10 Beispielen, Nebenläufigkeit, paralleler Pipeline, JSON, LSP, SSA-Optimierung, Hook-/Ereignis-System, Fuzz-Corpus-Replay & 500 Mutationen, Unity-Build) |
 | `t/fuzz/` | LibFuzzer-Harness (`fuzz_pipeline.c`) & Seed-/Regression-Corpus (`t/fuzz/corpus/`) |
 | `d/std/` | Standardbibliothek (`speicher.sss`, `ea.sss`) |

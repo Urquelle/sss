@@ -1,0 +1,100 @@
+## Beispielprogramm: SSS-Routinen als C-Bibliothek exportieren (k/ffi.md 5.6)
+##
+## Direkt in der VM ausführen (Exports werden dort normal aufgerufen):
+##   e/sss d/beispiel_fremd_export.sss
+##
+## Als gemeinsame C-Bibliothek mit C-Header übersetzen:
+##   Windows: e/sss --backend x64 --bib -o e/beispiel_export.dll --dekl e/beispiel_export.h d/beispiel_fremd_export.sss
+##   Linux:   e/sss --backend x64 --bib -o e/libbeispiel_export.so --dekl e/beispiel_export.h d/beispiel_fremd_export.sss
+##
+## Danach kann ein C-Programm `#include "beispiel_export.h"` einbinden und gegen
+## `e/beispiel_export.lib` (Windows) bzw. `e/libbeispiel_export.so` (Linux) linken.
+## Beim ersten Export-Aufruf im Prozess laufen die globalen Initialisierungen genau einmal;
+## jeder aufrufende C-Faden erhält beim ersten Aufruf automatisch seine eigene Laufzeit.
+
+#lade "std/speicher.sss"
+
+Punkt || schablone
+{
+    x | D64.
+    y | D64.
+}
+
+Knoten || schablone
+{
+    wert     | G32.
+    nächster | Option[*konst Knoten].
+}
+
+Status || variante(G32)
+{
+    Gut    = 0.
+    Fehler = 1.
+}
+
+## Wird beim ersten Export-Aufruf genau einmal initialisiert
+basis | G32 = 100.
+#umgebung faktor | G32 = 2.
+
+Addiere || (a | G32; b | G32) -> G32 #export »addiere«
+{
+    ergo (a + b) * umgebung/faktor + basis.
+}
+
+PunktSkalieren || (p | *Punkt; f | D64) #export »punkt_skalieren«
+{
+    p/x = p/x * f.
+    p/y = p/y * f.
+}
+
+ListeSumme || (kopf | Option[*konst Knoten]) -> G32 #export »liste_summe«
+{
+    summe | G32 = 0.
+    lauf | Option[*konst Knoten] = kopf.
+    solange wahr
+    {
+        weiche lauf
+        {
+            /Etwas(z) =>
+            {
+                summe = summe + z/wert.
+                lauf = z/nächster.
+            }
+            /Nichts => { raus. }
+        }
+    }
+    ergo summe.
+}
+
+PrüfeWert || (x | G32) -> Status #export »pruefe_wert«
+{
+    wenn x < 0
+    {
+        ergo Status/Fehler.
+    }
+    ergo Status/Gut.
+}
+
+## Auch direkt in SSS ausführbar (mit `--bib` ist `Ausführen` optional)
+Ausführen || () -> G32
+{
+    erg |= Addiere(3; 4).
+    annahme(erg == 114).
+    #ausgabe erg
+
+    p | Punkt = { /x = 2,5; /y = -4,0 }.
+    PunktSkalieren(&p; 2,0).
+    annahme(p/x == 5,0 ∧ p/y == -8,0).
+    #ausgabe p/x
+
+    k2 | Knoten = { /wert = 30; /nächster = /Nichts }.
+    k1 | Knoten = { /wert = 12; /nächster = /Etwas(&k2) }.
+    summe |= ListeSumme(/Etwas(&k1)).
+    annahme(summe == 42).
+    annahme(ListeSumme(/Nichts) == 0).
+    #ausgabe summe
+
+    annahme(PrüfeWert(5) == Status/Gut).
+    annahme(PrüfeWert(-1) == Status/Fehler).
+    ergo 0.
+}

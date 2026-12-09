@@ -13,6 +13,7 @@ On Windows the program is `e\sss.exe`.
 e/sss program.sss                           # compile and run on the bytecode VM
 e/sss --backend x64 -o prog program.sss     # compile to a native x86-64 program
 e/sss --backend x64 -c -o prog.o program.sss                # object file only
+e/sss --backend x64 --bib -o lib.dll --dekl lib.h lib.sss   # shared C library (.dll+.lib / .so) and header
 e/sss --backend x64 --ziel sysv -c -o prog.o program.sss    # cross object (win64 or sysv)
 e/sss -s MyRoutine program.sss              # start somewhere else than Ausführen
 ```
@@ -64,6 +65,8 @@ e/sss --syntax vim -o syntax/sss.vim        # generate a Vim/Neovim syntax file
 | `--backend <name>` | `vm` (default) or `x64`, see [Modes and backends](../../reference/modes-backends/) |
 | `-o`, `--ausgabe <path>` | output file; required with `--backend x64` |
 | `-c`, `--nur-objekt` | with `--backend x64`: relocatable object file (`.obj` or `.o`) only |
+| `--bib` | with `--backend x64`: shared C library (`.dll` + `.lib` on Windows, `.so` on Linux) from `#export` routines |
+| `--dekl <path.h>` | write a C header with `<stdint.h>` prototypes and `struct` definitions for all `#export` routines |
 | `--ziel <target>` | `windows` (win64) or `linux` (System V); default is the host |
 | `--modus <mode>` | `debug` (default), `sicher`, `schnell`, `klein` |
 | `--opt <level>` | IR optimization `0`, `1`, `2` or `s`; default follows `--modus` |
