@@ -1443,6 +1443,34 @@ sem_variable_analysieren(
     knoten->datentyp = datentyp;
 }
 
+// INFO: jeder sprung muss auf ein <name>. derselben Routine zeigen
+static void
+sem_sprungmarken_prüfen(BIS_speicher_t* speicher, SEM_t* semantik)
+{
+    g32 sprung_anzahl = bis_feld_anzahl(semantik->marken_sprünge);
+    g32 marken_anzahl = bis_feld_anzahl(semantik->marken_deklariert);
+    for (g32 i = 0; i < sprung_anzahl; ++i)
+    {
+        SYN_knoten_t* sprung = *(SYN_knoten_t**)bis_feld_zgr_element(semantik->marken_sprünge, i);
+        SYN_knoten_t* ziel = sprung->anweisung->sprung.markierung;
+        if (ziel == NULL || ziel->art != AST_KNOTEN_AUSDRUCK_BEZEICHNER)
+        {
+            continue;
+        }
+        BIS_text_t name = SynAusdr_Text(ziel).wert;
+        w32 gefunden = false;
+        for (g32 j = 0; j < marken_anzahl && !gefunden; ++j)
+        {
+            SYN_knoten_t* marke = *(SYN_knoten_t**)bis_feld_zgr_element(semantik->marken_deklariert, j);
+            gefunden = bis_text_ist_gleich(marke->anweisung->markierung.markierung, name);
+        }
+        if (!gefunden)
+        {
+            spf_diagnostik_melden_fehler_unbekannte_marke(speicher, semantik->diagnostik, ziel->spanne, name);
+        }
+    }
+}
+
 void
 sem_routine_analysieren(
     BIS_speicher_t* speicher,
@@ -1479,8 +1507,18 @@ sem_routine_analysieren(
             SEM_datentyp_t* vorher_routine = semantik->aktuelle_routine_typ;
             semantik->aktuelle_routine_rückgabe = rückgabe;
             semantik->aktuelle_routine_typ = datentyp;
+            BIS_Feld(SYN_knoten_t*) vorher_deklariert = semantik->marken_deklariert;
+            BIS_Feld(SYN_knoten_t*) vorher_sprünge = semantik->marken_sprünge;
+            w32 vorher_aktiv = semantik->marken_aktiv;
+            semantik->marken_aktiv = true;
+            semantik->marken_deklariert = bis_feld_zgr(speicher, sizeof(SYN_knoten_t*));
+            semantik->marken_sprünge = bis_feld_zgr(speicher, sizeof(SYN_knoten_t*));
             w32 erg = sem_anweisung_analysieren(
                 speicher, semantik, routine->ausdruck->routine.rumpf, rückgabe);
+            sem_sprungmarken_prüfen(speicher, semantik);
+            semantik->marken_deklariert = vorher_deklariert;
+            semantik->marken_sprünge = vorher_sprünge;
+            semantik->marken_aktiv = vorher_aktiv;
             semantik->aktuelle_routine_rückgabe = vorher_rückgabe;
             semantik->aktuelle_routine_typ = vorher_routine;
 
@@ -6780,7 +6818,21 @@ sem_anweisung_analysieren_kern(
         } break;
 
         case AST_KNOTEN_ANWEISUNG_SPRUNG:
+        {
+            if (semantik->marken_aktiv)
+            {
+                bis_feld_zgr_hinzufügen(speicher, &semantik->marken_sprünge, &knoten);
+            }
+        } break;
+
         case AST_KNOTEN_ANWEISUNG_MARKIERUNG:
+        {
+            if (semantik->marken_aktiv)
+            {
+                bis_feld_zgr_hinzufügen(speicher, &semantik->marken_deklariert, &knoten);
+            }
+        } break;
+
         case AST_KNOTEN_ANWEISUNG_IMPORT:
         case AST_KNOTEN_ANWEISUNG_LADE:
         {

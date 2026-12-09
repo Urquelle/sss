@@ -49,7 +49,9 @@
     X(SPF_FEHLER_KENNUNG_RESERVIERTER_NAME,                      49, "Reservierter Name") \
     X(SPF_FEHLER_KENNUNG_BEDINGT_FEHLER,                         50, "Bedingte Übersetzung fehlerhaft") \
     X(SPF_FEHLER_KENNUNG_ANNAHME_WIRKUNG,                        51, "Aufruf mit Wirkung in annahme")      \
-    X(SPF_FEHLER_KENNUNG_FELDSTANDARD,                           52, "Feldstandard fehlerhaft")     X(SPF_FEHLER_KENNUNG_SICHT_AUS_LISTE,                        53, "Sicht aus Elementliste")
+    X(SPF_FEHLER_KENNUNG_FELDSTANDARD,                           52, "Feldstandard fehlerhaft") \
+    X(SPF_FEHLER_KENNUNG_SICHT_AUS_LISTE,                        53, "Sicht aus Elementliste") \
+    X(SPF_FEHLER_KENNUNG_UNBEKANNTE_MARKE,                       54, "Unbekannte Sprungmarke")
 enum
 {
 #define X(N, W, ...) N = W,
@@ -112,6 +114,7 @@ void spf_diagnostik_melden_fehler_eigenschaft_nicht_in_schablone(BIS_speicher_t*
 void spf_diagnostik_melden_fehler_kompositum_ohne_schablone(BIS_speicher_t* speicher, SPF_diagnostik_t* diagnostik, SPF_spanne_t spanne, struct SEM_datentyp_t* datentyp, struct SYN_knoten_t* muster);
 void spf_diagnostik_melden_fehler_unbekannter_datentyp(BIS_speicher_t* speicher, SPF_diagnostik_t* diagnostik, SPF_spanne_t spanne, BIS_text_t name);
 void spf_diagnostik_melden_fehler_arithmetischen_datentyp_erwartet(BIS_speicher_t* speicher, SPF_diagnostik_t* diagnostik, SPF_spanne_t spanne);
+void spf_diagnostik_melden_fehler_unbekannte_marke(BIS_speicher_t* speicher, SPF_diagnostik_t* diagnostik, SPF_spanne_t spanne, BIS_text_t name);
 void spf_diagnostik_melden_fehler_sicht_aus_liste(BIS_speicher_t* speicher, SPF_diagnostik_t* diagnostik, SPF_spanne_t spanne);
 void spf_diagnostik_melden_fehler_benamte_eigenschaft(BIS_speicher_t* speicher, SPF_diagnostik_t* diagnostik, SPF_spanne_t spanne);
 void spf_diagnostik_melden_fehler_alle_benamt(BIS_speicher_t* speicher, SPF_diagnostik_t* diagnostik, SPF_spanne_t spanne);

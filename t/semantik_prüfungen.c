@@ -124,6 +124,8 @@ semantik_prüfer_alle_prüfungen_ausführen(SPF_schöpfer_t* schöpfer, Semantik
     semantik_prüfer_prüfung_ausführen(schöpfer, prüfer, bis_text("Vorwärtsaufruf Klammer und Logik"), semantik_prüfer_vorwärtsaufruf_und_klammer_prüfen, ausgabe);
     semantik_prüfer_prüfung_ausführen(schöpfer, prüfer, bis_text("Zone über_suche=false Isolation"), semantik_prüfer_zone_über_suche_false_prüfen, ausgabe);
     semantik_prüfer_prüfung_ausführen(schöpfer, prüfer, bis_text("L-Value und Rückgabe-Kontrolle"), semantik_prüfer_lvalue_und_rückgabe_kontrolle_prüfen, ausgabe);
+    semantik_prüfer_prüfung_ausführen(schöpfer, prüfer, bis_text("Sprungmarken müssen in der Routine deklariert sein"), semantik_prüfer_sprungmarken_prüfen, ausgabe);
+    semantik_prüfer_prüfung_ausführen(schöpfer, prüfer, bis_text("Sicht aus Elementliste wird abgelehnt"), semantik_prüfer_sicht_aus_liste_prüfen, ausgabe);
     semantik_prüfer_prüfung_ausführen(schöpfer, prüfer, bis_text("Option Varianten und Eigenschaft"), semantik_prüfer_option_varianten_und_eigenschaft_prüfen, ausgabe);
     semantik_prüfer_prüfung_ausführen(schöpfer, prüfer, bis_text("Variante Layout, Tag-Typ & Fehler"), semantik_prüfer_variante_layout_und_fehler_prüfen, ausgabe);
     semantik_prüfer_prüfung_ausführen(schöpfer, prüfer, bis_text("Weiche Erschöpfung, OR-Bindung & Immutabilität"), semantik_prüfer_weiche_erschöpfung_und_muster_prüfen, ausgabe);
@@ -1189,6 +1191,52 @@ semantik_prüfer_lvalue_und_rückgabe_kontrolle_prüfen(SPF_schöpfer_t* schöpf
     SYN_asb_t* asb3 = semantik_prüfer_asb_erstellen(schöpfer, bis_text("Vollständig || (b | Bool) -> G32 { wenn b { ergo 1. } sonst { ergo 2. } }"));
     SEM_t* sem3 = semantik_prüfer_semantik_ausführen(schöpfer, asb3, false);
     TEST_ANNAHME_GL_G32(0, bis_feld_anzahl(sem3->diagnostik->meldungen), "wenn+sonst mit ergo in beiden Zweigen muss fehlerfrei sein");
+
+    return prüfung_ergebnis_erfolg();
+}
+
+Prüfung_Ergebnis
+semantik_prüfer_sprungmarken_prüfen(SPF_schöpfer_t* schöpfer, Semantik_Prüfer* prüfer)
+{
+    (void)prüfer;
+    // 1. Marke vorhanden: vorwärts und rückwärts
+    SYN_asb_t* asb1 = semantik_prüfer_asb_erstellen(schöpfer, bis_text(
+        "Gut || () -> G32 { i | G32 = 0. <anfang>. i += 1. wenn i < 3 { sprung anfang. } sprung ende. <ende>. ergo i. }"));
+    SEM_t* sem1 = semantik_prüfer_semantik_ausführen(schöpfer, asb1, false);
+    TEST_ANNAHME_GL_G32(0, bis_feld_anzahl(sem1->diagnostik->meldungen), "vorhandene Marken müssen fehlerfrei sein");
+
+    // 2. Marke fehlt (sss-6cb)
+    SYN_asb_t* asb2 = semantik_prüfer_asb_erstellen(schöpfer, bis_text(
+        "Fehlt || () -> G32 { sprung nirgends. ergo 1. }"));
+    SEM_t* sem2 = semantik_prüfer_semantik_ausführen(schöpfer, asb2, false);
+    TEST_ANNAHME_GL_G32(1, spf_diagnostik_hat_meldung(*sem2->diagnostik, SPF_FEHLER_KENNUNG_UNBEKANNTE_MARKE),
+        "sprung auf unbekannte Marke muss gemeldet werden");
+
+    // 3. Marke einer anderen Routine zählt nicht
+    SYN_asb_t* asb3 = semantik_prüfer_asb_erstellen(schöpfer, bis_text(
+        "A || () { <hier>. }\n"
+        "B || () { sprung hier. }\n"));
+    SEM_t* sem3 = semantik_prüfer_semantik_ausführen(schöpfer, asb3, false);
+    TEST_ANNAHME_GL_G32(1, spf_diagnostik_hat_meldung(*sem3->diagnostik, SPF_FEHLER_KENNUNG_UNBEKANNTE_MARKE),
+        "Marken gelten nur innerhalb ihrer Routine");
+
+    return prüfung_ergebnis_erfolg();
+}
+
+Prüfung_Ergebnis
+semantik_prüfer_sicht_aus_liste_prüfen(SPF_schöpfer_t* schöpfer, Semantik_Prüfer* prüfer)
+{
+    (void)prüfer;
+    // sss-u10: unbenannte Elemente an eine Sicht werden abgelehnt, leeres { } bleibt gültig
+    SYN_asb_t* asb1 = semantik_prüfer_asb_erstellen(schöpfer, bis_text("s | []G32 = { 1; 2 }.\n"));
+    SEM_t* sem1 = semantik_prüfer_semantik_ausführen(schöpfer, asb1, false);
+    TEST_ANNAHME_GL_G32(1, spf_diagnostik_hat_meldung(*sem1->diagnostik, SPF_FEHLER_KENNUNG_SICHT_AUS_LISTE),
+        "Elementliste an eine Sicht muss abgelehnt werden");
+
+    SYN_asb_t* asb2 = semantik_prüfer_asb_erstellen(schöpfer, bis_text("s | []G32 = { }.\n"));
+    SEM_t* sem2 = semantik_prüfer_semantik_ausführen(schöpfer, asb2, false);
+    TEST_ANNAHME_GL_G32(0, spf_diagnostik_hat_meldung(*sem2->diagnostik, SPF_FEHLER_KENNUNG_SICHT_AUS_LISTE),
+        "leeres { } an eine Sicht bleibt gültig");
 
     return prüfung_ergebnis_erfolg();
 }

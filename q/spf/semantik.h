@@ -145,6 +145,9 @@ struct SEM_t
     Syn_Deklaration* hauptmethode;
     g32 markierung_index;
     BIS_stapel_t markierungen;
+    w32 marken_aktiv; // INFO: innerhalb einer Routine
+    BIS_Feld(SYN_knoten_t*) marken_deklariert; // INFO: <name>. der aktuellen Routine
+    BIS_Feld(SYN_knoten_t*) marken_sprünge;    // INFO: sprung-Anweisungen der aktuellen Routine
     SEM_weiche_kontext_t* weiche_kontext;
     SEM_datentyp_t* aktuelle_routine_rückgabe;
     SEM_datentyp_t* aktuelle_routine_typ;

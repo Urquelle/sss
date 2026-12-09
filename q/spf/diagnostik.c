@@ -301,6 +301,14 @@ spf_diagnostik_melden_fehler_arithmetischen_datentyp_erwartet(BIS_speicher_t* sp
 }
 
 void
+spf_diagnostik_melden_fehler_unbekannte_marke(BIS_speicher_t* speicher, SPF_diagnostik_t* diagnostik, SPF_spanne_t spanne, BIS_text_t name)
+{
+    BIS_text_t text = spf_diagnostik_formatieren(speicher, "Unbekannte Sprungmarke '%.*s'; eine Marke wird als <name>. in derselben Routine deklariert.", (int)name.größe, name.daten);
+    SPF_fehler_t* fehler = spf_fehler(speicher, text, SPF_FEHLER_KENNUNG_UNBEKANNTE_MARKE);
+    spf_diagnostik_melden_fehler(speicher, diagnostik, spanne, fehler);
+}
+
+void
 spf_diagnostik_melden_fehler_sicht_aus_liste(BIS_speicher_t* speicher, SPF_diagnostik_t* diagnostik, SPF_spanne_t spanne)
 {
     SPF_fehler_t* fehler = spf_fehler(speicher, bis_text("Eine Sicht ([]T) kann nicht aus einer Elementliste gebildet werden; verwende ein Array oder { daten = ..., länge = ... }."), SPF_FEHLER_KENNUNG_SICHT_AUS_LISTE);
