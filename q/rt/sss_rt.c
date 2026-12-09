@@ -392,8 +392,6 @@ sss_rt_text_gleich(int64_t a_id, int64_t b_id)
     return memcmp(sss_rt_texte_daten[a_id], sss_rt_texte_daten[b_id], (size_t)la) == 0 ? 1 : 0;
 }
 
-extern int64_t sss_einstieg(void);
-
 // Länge eines Textes in Bytes
 int64_t
 sss_rt_text_länge(int64_t id)
@@ -447,6 +445,7 @@ typedef struct sss_faden_t
 static sss_faden_t** sss_fäden = NULL;
 static int64_t sss_fäden_anzahl = 0;
 static int64_t sss_fäden_platz = 0;
+static uint32_t sss_nächster_faden_index = 1;
 static _Thread_local int64_t sss_eigene_kennung = 0; // Hauptfaden: 0
 static uint64_t sss_umgebung_größe = 64;
 static int64_t sss_temp_versatz = -1; // Platz von temp_speicherwirt in der umgebung
@@ -545,12 +544,13 @@ sss_rt_faden_starten(void* routine, void* daten, uint64_t stapel_größe, const 
         // Kopie der umgebung vom Startzeitpunkt: eigener thread_index, kein temp_speicherwirt
         memcpy(faden->umgebung, umgebung, (size_t)sss_umgebung_größe);
         faden->kennung = sss_fäden_anzahl + 1;
-        uint32_t index = (uint32_t)faden->kennung;
+        uint32_t index = sss_nächster_faden_index;
         memcpy(faden->umgebung, &index, sizeof(index));
         if (sss_temp_versatz >= 0) memset(faden->umgebung + sss_temp_versatz, 0, 16);
         faden->zustand = SSS_FADEN_OFFEN;
         if (sss_faden_erzeugen(faden, größe))
         {
+            sss_nächster_faden_index += 1;
             sss_fäden[sss_fäden_anzahl++] = faden;
             kennung = faden->kennung;
         }
@@ -595,6 +595,7 @@ sss_rt_faden_warten(int64_t kennung)
     SSS_FADEN_ENTSPERREN();
 }
 
+#if !defined(SSS_RT_BIBLIOTHEK)
 // Beim Ende von `Ausführen`: auf jeden Faden muss gewartet worden sein
 static void
 sss_faden_abschluss(void)
@@ -617,7 +618,306 @@ sss_faden_abschluss(void)
     }
     free(sss_fäden);
 }
+#endif
 // }}}
+
+// Export-Laufzeit (k/ffi.md 5.6) {{{
+// Modulbeschreibung vom x64-Backend (festes 48-Byte-Layout: sechs 8-Byte-Felder).
+typedef struct sss_rt_modul_t
+{
+    int64_t umgebung_größe;
+    int64_t temp_versatz;
+    const char* const* texte_daten;
+    const int64_t* texte_längen;
+    int64_t texte_anzahl;
+    void (*init_routine)(void* umgebung);
+} sss_rt_modul_t;
+
+#if defined(_WIN32) || defined(WIN32)
+static SRWLOCK sss_export_sperre = SRWLOCK_INIT;
+#define SSS_EXPORT_SPERREN()    AcquireSRWLockExclusive(&sss_export_sperre)
+#define SSS_EXPORT_ENTSPERREN() ReleaseSRWLockExclusive(&sss_export_sperre)
+static DWORD sss_fls_slot = FLS_OUT_OF_INDEXES;
+static int sss_fls_bereit = 0;
+static _Thread_local int sss_rt_fremdfaden_besitzt = 0;
+static volatile LONG64 sss_fremdfäden_aktiv = 0;
+#else
+static pthread_mutex_t sss_export_sperre = PTHREAD_MUTEX_INITIALIZER;
+#define SSS_EXPORT_SPERREN()    pthread_mutex_lock(&sss_export_sperre)
+#define SSS_EXPORT_ENTSPERREN() pthread_mutex_unlock(&sss_export_sperre)
+static pthread_key_t sss_fremdfaden_schlüssel;
+static int sss_fremdfaden_schlüssel_bereit = 0;
+static int64_t sss_fremdfäden_aktiv = 0;
+#endif
+
+static int sss_modul_initialisiert = 0;
+static uint8_t* sss_basis_umgebung = NULL;
+
+#if defined(_WIN32) || defined(WIN32)
+static void WINAPI
+sss_fls_destruktor(void* daten)
+{
+    if (daten == NULL)
+    {
+        return;
+    }
+    if (daten == (void*)sss_rt_arena)
+    {
+        sss_rt_arena = NULL;
+        sss_rt_arena_kap = 0;
+        sss_rt_sp = 0;
+        sss_rt_umgebung = NULL;
+        sss_rt_umgebung_gemerkt = NULL;
+        sss_rt_fremdfaden_besitzt = 0;
+    }
+    InterlockedDecrement64(&sss_fremdfäden_aktiv);
+    free(daten);
+}
+#else
+static void
+sss_fremdfaden_destruktor(void* daten)
+{
+    if (daten == NULL)
+    {
+        return;
+    }
+    if (daten == (void*)sss_rt_arena)
+    {
+        sss_rt_arena = NULL;
+        sss_rt_arena_kap = 0;
+        sss_rt_sp = 0;
+        sss_rt_umgebung = NULL;
+        sss_rt_umgebung_gemerkt = NULL;
+    }
+    __atomic_sub_fetch(&sss_fremdfäden_aktiv, 1, __ATOMIC_RELEASE);
+    free(daten);
+}
+#endif
+
+static void
+sss_fremdfaden_schlüssel_sicherstellen(void)
+{
+#if defined(_WIN32) || defined(WIN32)
+    if (!sss_fls_bereit)
+    {
+        sss_fls_slot = FlsAlloc(sss_fls_destruktor);
+        sss_fls_bereit = 1;
+    }
+#else
+    if (!sss_fremdfaden_schlüssel_bereit)
+    {
+        if (pthread_key_create(&sss_fremdfaden_schlüssel, sss_fremdfaden_destruktor) == 0)
+        {
+            sss_fremdfaden_schlüssel_bereit = 1;
+        }
+    }
+#endif
+}
+
+static void
+sss_basis_umgebung_speichern(const void* quelle)
+{
+    uint64_t gr = sss_umgebung_größe > 0 ? sss_umgebung_größe : 64ULL;
+    if (sss_basis_umgebung == NULL)
+    {
+        sss_basis_umgebung = (uint8_t*)calloc(1, (size_t)gr);
+        if (sss_basis_umgebung == NULL)
+        {
+            sss_rt_panik_grund(4);
+        }
+    }
+    if (quelle != NULL)
+    {
+        memcpy(sss_basis_umgebung, quelle, (size_t)gr);
+    }
+    uint32_t null_index = 0;
+    memcpy(sss_basis_umgebung, &null_index, sizeof(null_index));
+    if (sss_temp_versatz >= 0 && (uint64_t)sss_temp_versatz + 16ULL <= gr)
+    {
+        memset(sss_basis_umgebung + sss_temp_versatz, 0, 16);
+    }
+}
+
+static uint32_t
+sss_faden_index_ziehen(void)
+{
+    SSS_FADEN_SPERREN();
+    uint32_t index = sss_nächster_faden_index++;
+    SSS_FADEN_ENTSPERREN();
+    return index;
+}
+
+static void
+sss_fremdfaden_arena_anlegen(uint32_t faden_index, const void* basis)
+{
+    uint64_t kap = SSS_RT_ARENA_GRÖSSE;
+    uint8_t* arena = (uint8_t*)calloc(1, (size_t)kap);
+    if (arena == NULL)
+    {
+        sss_rt_panik_grund(4);
+    }
+    uint64_t umg_gr = sss_umgebung_größe > 0 ? sss_umgebung_größe : 64ULL;
+    uint64_t umg_adr = sss_rt_ausrichten(16ULL, 8ULL);
+    if (umg_adr + umg_gr > kap)
+    {
+        free(arena);
+        sss_rt_panik_grund(4);
+    }
+    uint8_t* umg = arena + umg_adr;
+    if (basis != NULL)
+    {
+        memcpy(umg, basis, (size_t)umg_gr);
+    }
+    memcpy(umg, &faden_index, sizeof(faden_index));
+    if (sss_temp_versatz >= 0 && (uint64_t)sss_temp_versatz + 16ULL <= umg_gr)
+    {
+        memset(umg + sss_temp_versatz, 0, 16);
+    }
+
+    sss_rt_arena = arena;
+    sss_rt_arena_kap = kap;
+    sss_rt_sp = sss_rt_ausrichten(umg_adr + umg_gr, 16ULL);
+    sss_rt_umgebung = umg;
+    sss_rt_umgebung_gemerkt = NULL;
+    memset(sss_rt_ergebnisse, 0, sizeof(sss_rt_ergebnisse));
+    sss_eigene_kennung = 0;
+#if defined(_WIN32) || defined(WIN32)
+    sss_rt_fremdfaden_besitzt = 1;
+    InterlockedIncrement64(&sss_fremdfäden_aktiv);
+#else
+    __atomic_add_fetch(&sss_fremdfäden_aktiv, 1, __ATOMIC_RELEASE);
+#endif
+}
+
+static void
+sss_fremdfaden_hook_registrieren(void)
+{
+#if defined(_WIN32) || defined(WIN32)
+    if (sss_fls_slot != FLS_OUT_OF_INDEXES)
+    {
+        FlsSetValue(sss_fls_slot, sss_rt_arena);
+    }
+#else
+    if (sss_fremdfaden_schlüssel_bereit)
+    {
+        pthread_setspecific(sss_fremdfaden_schlüssel, sss_rt_arena);
+    }
+#endif
+}
+
+// Stellt sicher, dass das Modul genau einmal initialisiert wurde (unter Sperre) und der aktuelle
+// Faden eine eigene Arena samt Kopie der Basis-Umgebung besitzt. Gibt die umgebung für R15 zurück.
+void*
+sss_rt_export_betreten(const sss_rt_modul_t* modul)
+{
+    if (sss_rt_arena != NULL)
+    {
+        return sss_rt_umgebung;
+    }
+
+    SSS_EXPORT_SPERREN();
+    if (!sss_modul_initialisiert)
+    {
+        if (modul == NULL)
+        {
+            SSS_EXPORT_ENTSPERREN();
+            sss_faden_panik("Export ohne Modulbeschreibung aufgerufen");
+        }
+        sss_rt_texte_daten = modul->texte_daten;
+        sss_rt_texte_längen = modul->texte_längen;
+        sss_rt_texte_anzahl = modul->texte_anzahl;
+        sss_umgebung_größe = modul->umgebung_größe > 0 ? (uint64_t)modul->umgebung_größe : 64ULL;
+        sss_temp_versatz = modul->temp_versatz;
+        sss_fremdfaden_schlüssel_sicherstellen();
+
+        sss_fremdfaden_arena_anlegen(0, NULL);
+        if (modul->init_routine != NULL)
+        {
+            modul->init_routine(sss_rt_umgebung);
+        }
+        sss_basis_umgebung_speichern(sss_rt_umgebung);
+        sss_modul_initialisiert = 1;
+        SSS_EXPORT_ENTSPERREN();
+        sss_fremdfaden_hook_registrieren();
+        return sss_rt_umgebung;
+    }
+    SSS_EXPORT_ENTSPERREN();
+
+    uint32_t index = sss_faden_index_ziehen();
+    sss_fremdfaden_arena_anlegen(index, sss_basis_umgebung);
+    sss_fremdfaden_hook_registrieren();
+    return sss_rt_umgebung;
+}
+
+// Nach __init in `sss_einstieg`: Basis-Umgebung sichern, damit fremde Fäden nicht erneut __init rufen
+void
+sss_rt_modul_bereit(void)
+{
+    SSS_EXPORT_SPERREN();
+    if (!sss_modul_initialisiert)
+    {
+        sss_fremdfaden_schlüssel_sicherstellen();
+        if (sss_rt_umgebung != NULL)
+        {
+            sss_basis_umgebung_speichern(sss_rt_umgebung);
+        }
+        sss_modul_initialisiert = 1;
+    }
+    SSS_EXPORT_ENTSPERREN();
+}
+
+int64_t
+sss_rt_fremdfäden_aktiv(void)
+{
+#if defined(_WIN32) || defined(WIN32)
+    return (int64_t)InterlockedCompareExchange64(&sss_fremdfäden_aktiv, 0, 0);
+#else
+    return __atomic_load_n(&sss_fremdfäden_aktiv, __ATOMIC_ACQUIRE);
+#endif
+}
+
+#if (defined(_WIN32) || defined(WIN32)) && defined(SSS_RT_BIBLIOTHEK) && !defined(SSS_RT_OHNE_DLLMAIN)
+BOOL WINAPI
+DllMain(HINSTANCE instanz, DWORD grund, LPVOID reserviert)
+{
+    (void)instanz;
+    if (grund == DLL_THREAD_DETACH)
+    {
+        if (sss_rt_fremdfaden_besitzt)
+        {
+            uint8_t* arena = sss_rt_arena;
+            sss_rt_arena = NULL;
+            sss_rt_arena_kap = 0;
+            sss_rt_sp = 0;
+            sss_rt_umgebung = NULL;
+            sss_rt_umgebung_gemerkt = NULL;
+            sss_rt_fremdfaden_besitzt = 0;
+            if (sss_fls_slot != FLS_OUT_OF_INDEXES)
+            {
+                FlsSetValue(sss_fls_slot, NULL);
+            }
+            InterlockedDecrement64(&sss_fremdfäden_aktiv);
+            free(arena);
+        }
+    }
+    else if (grund == DLL_PROCESS_DETACH && reserviert == NULL)
+    {
+        if (sss_fls_slot != FLS_OUT_OF_INDEXES)
+        {
+            DWORD slot = sss_fls_slot;
+            sss_fls_slot = FLS_OUT_OF_INDEXES;
+            FlsFree(slot);
+        }
+        free(sss_basis_umgebung);
+        sss_basis_umgebung = NULL;
+    }
+    return TRUE;
+}
+#endif
+// }}}
+
+#if !defined(SSS_RT_BIBLIOTHEK)
+extern int64_t sss_einstieg(void);
 
 int
 main(int argc, char** argv)
@@ -632,5 +932,11 @@ main(int argc, char** argv)
         free(sss_rt_arena);
         sss_rt_arena = NULL;
     }
+    if (sss_basis_umgebung != NULL)
+    {
+        free(sss_basis_umgebung);
+        sss_basis_umgebung = NULL;
+    }
     return (int)erg;
 }
+#endif

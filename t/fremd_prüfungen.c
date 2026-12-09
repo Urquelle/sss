@@ -240,6 +240,7 @@ fremd_prüfer_alle_prüfungen_ausführen(SPF_schöpfer_t* schöpfer, Fremd_Prüf
     fremd_prüfer_prüfung_ausführen(schöpfer, prüfer, bis_text("Fremd: VM erkennt erreichbare fremde Aufrufe"), fremd_prüfer_erreichbarkeit_prüfen, ausgabe);
     fremd_prüfer_prüfung_ausführen(schöpfer, prüfer, bis_text("Fremd: Auflösung der Bibliotheksnamen & C-Typen je Ziel"), fremd_prüfer_bibliotheken_prüfen, ausgabe);
     fremd_prüfer_prüfung_ausführen(schöpfer, prüfer, bis_text("Fremd: umgebung in R15, Laufzeitzustand je Faden"), fremd_prüfer_umgebung_prüfen, ausgabe);
+    fremd_prüfer_prüfung_ausführen(schöpfer, prüfer, bis_text("Fremd: Export-Laufzeit (einmaliges __init, lazy Fäden, Aufräumhook)"), fremd_prüfer_export_laufzeit_prüfen, ausgabe);
 }
 
 // Schablonen als Wert (k/ffi.md 5.4), nativ: Größen 1 bis 24 Byte mit Ganzzahlen, float, double und gemischt,
@@ -1500,4 +1501,433 @@ fremd_prüfer_repl_prüfen(SPF_schöpfer_t* schöpfer, Fremd_Prüfer* prüfer)
     bis_speicher_arena_zerstören(&sp);
     return prüfung_ergebnis_erfolg();
 }
+
+// Export-Laufzeit (k/ffi.md 5.6, sss-uaw.4.2): C-Bibliothek, die sss_rt_export_betreten direkt prüft
+static const char qs_export_bib_c_quelle[] =
+    "#if !defined(_WIN32) && !defined(WIN32)\n"
+    "#define _DEFAULT_SOURCE\n"
+    "#include <unistd.h>\n"
+    "#define QS_EXP\n"
+    "#else\n"
+    "#include <windows.h>\n"
+    "#define QS_EXP __declspec(dllexport)\n"
+    "#endif\n"
+    "#include <stdint.h>\n"
+    "#include <string.h>\n"
+    "typedef struct sss_rt_modul_t {\n"
+    "  int64_t umgebung_groesse;\n"
+    "  int64_t temp_versatz;\n"
+    "  const char* const* texte_daten;\n"
+    "  const int64_t* texte_laengen;\n"
+    "  int64_t texte_anzahl;\n"
+    "  void (*init_routine)(void* umgebung);\n"
+    "} sss_rt_modul_t;\n"
+    "extern void* sss_rt_export_betreten(const sss_rt_modul_t* modul);\n"
+    "extern void* sss_rt_alloka(int64_t groesse);\n"
+    "extern int64_t sss_rt_marke_laden(void);\n"
+    "extern void sss_rt_marke_setzen(int64_t marke);\n"
+    "extern void sss_rt_umgebung_merken(void* umgebung);\n"
+    "extern void* sss_rt_callback_betreten(void);\n"
+    "extern int64_t sss_rt_text_l\xC3\xA4""nge(int64_t id);\n"
+    "extern const char* sss_rt_text_daten(int64_t id);\n"
+    "extern int64_t sss_rt_fremdf\xC3\xA4""den_aktiv(void);\n"
+    "void sss_faden_schale(void* r, void* d, void* u) { (void)r; (void)d; (void)u; }\n"
+    "static const char* const qs_texte[] = { \"Hallo\" };\n"
+    "static const int64_t qs_laengen[] = { 5 };\n"
+    "static int64_t qs_init_anzahl = 0;\n"
+    "static int64_t qs_global_wert = 0;\n"
+    "static int qs_reentrant_ok = 0;\n"
+    "static void qs_init(void* umg);\n"
+    "static const sss_rt_modul_t qs_modul = { 64, 24, qs_texte, qs_laengen, 1, qs_init };\n"
+    "static void qs_init(void* umg) {\n"
+    "#if defined(_WIN32) || defined(WIN32)\n"
+    "  InterlockedIncrement64(&qs_init_anzahl);\n"
+    "  Sleep(15);\n"
+    "#else\n"
+    "  __atomic_add_fetch(&qs_init_anzahl, 1, __ATOMIC_SEQ_CST);\n"
+    "  usleep(15000);\n"
+    "#endif\n"
+    "  uint8_t* u = (uint8_t*)umg;\n"
+    "  int64_t temp_spur = 0xCAFE;\n"
+    "  int64_t standard = 7777;\n"
+    "  memcpy(u + 24, &temp_spur, 8);\n"
+    "  memcpy(u + 40, &standard, 8);\n"
+    "  void* erneut = sss_rt_export_betreten(&qs_modul);\n"
+    "  if (erneut == umg) qs_reentrant_ok = 1;\n"
+    "  qs_global_wert = 123456;\n"
+    "}\n"
+    "typedef struct qs_erg_t {\n"
+    "  int64_t global_wert;\n"
+    "  uint32_t faden_index;\n"
+    "  int64_t temp_wert;\n"
+    "  int64_t umg_wert;\n"
+    "  int64_t text_laenge;\n"
+    "  int text_ok;\n"
+    "  int arena_ok;\n"
+    "  int cb_ok;\n"
+    "  int idempotent_ok;\n"
+    "} qs_erg_t;\n"
+    "QS_EXP void qs_export_lesen(qs_erg_t* aus) {\n"
+    "  void* umg = sss_rt_export_betreten(&qs_modul);\n"
+    "  void* umg2 = sss_rt_export_betreten(&qs_modul);\n"
+    "  int64_t marke = sss_rt_marke_laden();\n"
+    "  int64_t* block = (int64_t*)sss_rt_alloka(64);\n"
+    "  block[0] = 4242; block[7] = 9999;\n"
+    "  int arena_ok = (block[0] == 4242 && block[7] == 9999 && sss_rt_marke_laden() > marke);\n"
+    "  sss_rt_marke_setzen(marke);\n"
+    "  arena_ok = arena_ok && (sss_rt_marke_laden() == marke);\n"
+    "  sss_rt_umgebung_merken(umg);\n"
+    "  void* cb_umg = sss_rt_callback_betreten();\n"
+    "  uint8_t* u = (uint8_t*)umg;\n"
+    "  uint32_t idx = 0; int64_t temp = 0; int64_t wert = 0;\n"
+    "  memcpy(&idx, u, 4); memcpy(&temp, u + 24, 8); memcpy(&wert, u + 40, 8);\n"
+    "  const char* td = sss_rt_text_daten(0);\n"
+    "  int64_t tl = sss_rt_text_l\xC3\xA4""nge(0);\n"
+    "  aus->global_wert = qs_global_wert;\n"
+    "  aus->faden_index = idx;\n"
+    "  aus->temp_wert = temp;\n"
+    "  aus->umg_wert = wert;\n"
+    "  aus->text_laenge = tl;\n"
+    "  aus->text_ok = (tl == 5 && memcmp(td, \"Hallo\", 5) == 0);\n"
+    "  aus->arena_ok = arena_ok;\n"
+    "  aus->cb_ok = (cb_umg == umg);\n"
+    "  aus->idempotent_ok = (umg2 == umg);\n"
+    "}\n"
+    "QS_EXP int64_t qs_export_init_anzahl(void) { return qs_init_anzahl; }\n"
+    "QS_EXP int qs_export_reentrant_ok(void) { return qs_reentrant_ok; }\n"
+    "QS_EXP int64_t qs_export_aktive_faeden(void) { return sss_rt_fremdf\xC3\xA4""den_aktiv(); }\n";
+
+static const char qs_export_treiber_c_quelle[] =
+    "#if defined(_WIN32) || defined(WIN32)\n"
+    "#include <windows.h>\n"
+    "#include <process.h>\n"
+    "#else\n"
+    "#define _DEFAULT_SOURCE\n"
+    "#include <dlfcn.h>\n"
+    "#include <pthread.h>\n"
+    "#endif\n"
+    "#include <stdint.h>\n"
+    "#include <stdio.h>\n"
+    "#include <stdlib.h>\n"
+    "typedef struct qs_erg_t {\n"
+    "  int64_t global_wert;\n"
+    "  uint32_t faden_index;\n"
+    "  int64_t temp_wert;\n"
+    "  int64_t umg_wert;\n"
+    "  int64_t text_laenge;\n"
+    "  int text_ok;\n"
+    "  int arena_ok;\n"
+    "  int cb_ok;\n"
+    "  int idempotent_ok;\n"
+    "} qs_erg_t;\n"
+    "typedef void (*fn_lesen_t)(qs_erg_t*);\n"
+    "typedef int64_t (*fn_i64_t)(void);\n"
+    "typedef int (*fn_int_t)(void);\n"
+    "static fn_lesen_t p_lesen = NULL;\n"
+    "static volatile long start_frei = 0;\n"
+    "static qs_erg_t ergebnisse[8];\n"
+    "#if defined(_WIN32) || defined(WIN32)\n"
+    "static unsigned __stdcall arbeiter(void* arg) {\n"
+    "  int k = *(int*)arg;\n"
+    "  while (InterlockedCompareExchange(&start_frei, 0, 0) == 0) { SwitchToThread(); }\n"
+    "  p_lesen(&ergebnisse[k]);\n"
+    "  return 0;\n"
+    "}\n"
+    "#else\n"
+    "static void* arbeiter(void* arg) {\n"
+    "  int k = *(int*)arg;\n"
+    "  while (__atomic_load_n(&start_frei, __ATOMIC_ACQUIRE) == 0) { }\n"
+    "  p_lesen(&ergebnisse[k]);\n"
+    "  return NULL;\n"
+    "}\n"
+    "#endif\n"
+    "static int welle_laufen(int n) {\n"
+    "  int ids[8];\n"
+    "#if defined(_WIN32) || defined(WIN32)\n"
+    "  HANDLE h[8];\n"
+    "  InterlockedExchange(&start_frei, 0);\n"
+    "  for (int i = 0; i < n; ++i) {\n"
+    "    ids[i] = i;\n"
+    "    h[i] = (HANDLE)_beginthreadex(NULL, 0, arbeiter, &ids[i], 0, NULL);\n"
+    "    if (!h[i]) return 10;\n"
+    "  }\n"
+    "  InterlockedExchange(&start_frei, 1);\n"
+    "  for (int i = 0; i < n; ++i) { WaitForSingleObject(h[i], INFINITE); CloseHandle(h[i]); }\n"
+    "#else\n"
+    "  pthread_t t[8];\n"
+    "  __atomic_store_n(&start_frei, 0, __ATOMIC_RELEASE);\n"
+    "  for (int i = 0; i < n; ++i) {\n"
+    "    ids[i] = i;\n"
+    "    if (pthread_create(&t[i], NULL, arbeiter, &ids[i]) != 0) return 10;\n"
+    "  }\n"
+    "  __atomic_store_n(&start_frei, 1, __ATOMIC_RELEASE);\n"
+    "  for (int i = 0; i < n; ++i) pthread_join(t[i], NULL);\n"
+    "#endif\n"
+    "  return 0;\n"
+    "}\n"
+    "int main(int argc, char** argv) {\n"
+    "  if (argc < 2) return 1;\n"
+    "#if defined(_WIN32) || defined(WIN32)\n"
+    "  HMODULE bib = LoadLibraryA(argv[1]);\n"
+    "  if (!bib) { fprintf(stderr, \"LoadLibrary fehlgeschlagen\\n\"); return 2; }\n"
+    "  p_lesen = (fn_lesen_t)GetProcAddress(bib, \"qs_export_lesen\");\n"
+    "  fn_i64_t p_init = (fn_i64_t)GetProcAddress(bib, \"qs_export_init_anzahl\");\n"
+    "  fn_int_t p_re = (fn_int_t)GetProcAddress(bib, \"qs_export_reentrant_ok\");\n"
+    "  fn_i64_t p_aktiv = (fn_i64_t)GetProcAddress(bib, \"qs_export_aktive_faeden\");\n"
+    "#else\n"
+    "  void* bib = dlopen(argv[1], RTLD_NOW);\n"
+    "  if (!bib) { fprintf(stderr, \"dlopen: %s\\n\", dlerror()); return 2; }\n"
+    "  p_lesen = (fn_lesen_t)dlsym(bib, \"qs_export_lesen\");\n"
+    "  fn_i64_t p_init = (fn_i64_t)dlsym(bib, \"qs_export_init_anzahl\");\n"
+    "  fn_int_t p_re = (fn_int_t)dlsym(bib, \"qs_export_reentrant_ok\");\n"
+    "  fn_i64_t p_aktiv = (fn_i64_t)dlsym(bib, \"qs_export_aktive_faeden\");\n"
+    "#endif\n"
+    "  if (!p_lesen || !p_init || !p_re || !p_aktiv) return 3;\n"
+    "  if (welle_laufen(8) != 0) return 4;\n"
+    "  if (p_init() != 1) { fprintf(stderr, \"init=%lld\\n\", (long long)p_init()); return 5; }\n"
+    "  if (p_re() != 1) { fprintf(stderr, \"reentrant=0\\n\"); return 6; }\n"
+    "  int null_anzahl = 0;\n"
+    "  for (int i = 0; i < 8; ++i) {\n"
+    "    qs_erg_t* e = &ergebnisse[i];\n"
+    "    if (e->global_wert != 123456 || e->umg_wert != 7777 || !e->text_ok || !e->arena_ok || !e->cb_ok || !e->idempotent_ok) return 7;\n"
+    "    if (e->faden_index == 0) { null_anzahl++; } else if (e->temp_wert != 0) return 8;\n"
+    "    for (int j = i + 1; j < 8; ++j) if (e->faden_index == ergebnisse[j].faden_index) return 9;\n"
+    "  }\n"
+    "  if (null_anzahl != 1) return 11;\n"
+    "  if (p_aktiv() != 0) { fprintf(stderr, \"aktiv nach welle 1=%lld\\n\", (long long)p_aktiv()); return 12; }\n"
+    "  if (welle_laufen(4) != 0) return 13;\n"
+    "  if (p_init() != 1) return 14;\n"
+    "  if (p_aktiv() != 0) { fprintf(stderr, \"aktiv nach welle 2=%lld\\n\", (long long)p_aktiv()); return 15; }\n"
+    "  qs_erg_t haupt = {0};\n"
+    "  p_lesen(&haupt);\n"
+    "  if (haupt.global_wert != 123456 || haupt.umg_wert != 7777 || haupt.temp_wert != 0 || !haupt.arena_ok) return 16;\n"
+    "  if (p_aktiv() != 1) { fprintf(stderr, \"aktiv haupt=%lld\\n\", (long long)p_aktiv()); return 17; }\n"
+    "#if defined(_WIN32) || defined(WIN32)\n"
+    "  FreeLibrary(bib);\n"
+    "#else\n"
+    "  dlclose(bib);\n"
+    "#endif\n"
+    "  puts(\"EXPORT_DLL_OK\");\n"
+    "  return 0;\n"
+    "}\n";
+
+// Statische Verknüpfung (ohne DllMain) + sss_rt_modul_bereit (Mischfall mit sss_rt_init)
+static const char qs_export_statisch_c_quelle[] =
+    "#if defined(_WIN32) || defined(WIN32)\n"
+    "#include <windows.h>\n"
+    "#include <process.h>\n"
+    "#else\n"
+    "#define _DEFAULT_SOURCE\n"
+    "#include <pthread.h>\n"
+    "#endif\n"
+    "#include <stdint.h>\n"
+    "#include <stdio.h>\n"
+    "#include <string.h>\n"
+    "typedef struct sss_rt_modul_t {\n"
+    "  int64_t umgebung_groesse;\n"
+    "  int64_t temp_versatz;\n"
+    "  const char* const* texte_daten;\n"
+    "  const int64_t* texte_laengen;\n"
+    "  int64_t texte_anzahl;\n"
+    "  void (*init_routine)(void* umgebung);\n"
+    "} sss_rt_modul_t;\n"
+    "extern void sss_rt_init(int64_t ug, const char* const* td, const int64_t* tl, int64_t ta);\n"
+    "extern void sss_rt_faden_vorbereiten(int64_t ug, int64_t tv);\n"
+    "extern void* sss_rt_umgebung_laden(void);\n"
+    "extern void sss_rt_modul_bereit(void);\n"
+    "extern void* sss_rt_export_betreten(const sss_rt_modul_t* modul);\n"
+    "extern void* sss_rt_alloka(int64_t groesse);\n"
+    "extern int64_t sss_rt_fremdf\xC3\xA4""den_aktiv(void);\n"
+    "void sss_faden_schale(void* r, void* d, void* u) { (void)r; (void)d; (void)u; }\n"
+    "static int64_t init_aufrufe = 0;\n"
+    "static void init_fn(void* umg) {\n"
+    "  init_aufrufe += 1;\n"
+    "  int64_t w = 5555;\n"
+    "  memcpy((uint8_t*)umg + 40, &w, 8);\n"
+    "}\n"
+    "static const sss_rt_modul_t modul = { 64, 24, NULL, NULL, 0, init_fn };\n"
+    "static int64_t g_werte[4];\n"
+    "static uint32_t g_indizes[4];\n"
+    "#if defined(_WIN32) || defined(WIN32)\n"
+    "static unsigned __stdcall lauf(void* arg) {\n"
+    "  int k = *(int*)arg;\n"
+    "  void* umg = sss_rt_export_betreten(&modul);\n"
+    "  int64_t* p = (int64_t*)sss_rt_alloka(32); *p = k;\n"
+    "  memcpy(&g_indizes[k], (uint8_t*)umg, 4);\n"
+    "  memcpy(&g_werte[k], (uint8_t*)umg + 40, 8);\n"
+    "  return 0;\n"
+    "}\n"
+    "#else\n"
+    "static void* lauf(void* arg) {\n"
+    "  int k = *(int*)arg;\n"
+    "  void* umg = sss_rt_export_betreten(&modul);\n"
+    "  int64_t* p = (int64_t*)sss_rt_alloka(32); *p = k;\n"
+    "  memcpy(&g_indizes[k], (uint8_t*)umg, 4);\n"
+    "  memcpy(&g_werte[k], (uint8_t*)umg + 40, 8);\n"
+    "  return NULL;\n"
+    "}\n"
+    "#endif\n"
+    "int main(int argc, char** argv) {\n"
+    "  int modus_bereit = (argc > 1 && argv[1][0] == 'b');\n"
+    "  if (modus_bereit) {\n"
+    "    sss_rt_init(64, NULL, NULL, 0);\n"
+    "    sss_rt_faden_vorbereiten(64, 24);\n"
+    "    int64_t w = 8888;\n"
+    "    memcpy((uint8_t*)sss_rt_umgebung_laden() + 40, &w, 8);\n"
+    "    sss_rt_modul_bereit();\n"
+    "  }\n"
+    "  int ids[4];\n"
+    "#if defined(_WIN32) || defined(WIN32)\n"
+    "  HANDLE h[4];\n"
+    "  for (int i = 0; i < 4; ++i) {\n"
+    "    ids[i] = i;\n"
+    "    h[i] = (HANDLE)_beginthreadex(NULL, 0, lauf, &ids[i], 0, NULL);\n"
+    "    if (!h[i]) return 2;\n"
+    "  }\n"
+    "  for (int i = 0; i < 4; ++i) { WaitForSingleObject(h[i], INFINITE); CloseHandle(h[i]); }\n"
+    "#else\n"
+    "  pthread_t t[4];\n"
+    "  for (int i = 0; i < 4; ++i) {\n"
+    "    ids[i] = i;\n"
+    "    if (pthread_create(&t[i], NULL, lauf, &ids[i]) != 0) return 2;\n"
+    "  }\n"
+    "  for (int i = 0; i < 4; ++i) pthread_join(t[i], NULL);\n"
+    "#endif\n"
+    "  if (sss_rt_fremdf\xC3\xA4""den_aktiv() != 0) { fprintf(stderr, \"aktiv=%lld\\n\", (long long)sss_rt_fremdf\xC3\xA4""den_aktiv()); return 3; }\n"
+    "  int64_t erwartet = modus_bereit ? 8888 : 5555;\n"
+    "  if (init_aufrufe != (modus_bereit ? 0 : 1)) { fprintf(stderr, \"init=%lld\\n\", (long long)init_aufrufe); return 4; }\n"
+    "  for (int i = 0; i < 4; ++i) {\n"
+    "    if (g_werte[i] != erwartet) return 5;\n"
+    "    if (modus_bereit && g_indizes[i] == 0) return 6;\n"
+    "    for (int j = i + 1; j < 4; ++j) if (g_indizes[i] == g_indizes[j]) return 7;\n"
+    "  }\n"
+    "  puts(\"EXPORT_STATISCH_OK\");\n"
+    "  return 0;\n"
+    "}\n";
+
+Prüfung_Ergebnis
+fremd_prüfer_export_laufzeit_prüfen(SPF_schöpfer_t* schöpfer, Fremd_Prüfer* prüfer)
+{
+    (void)schöpfer;
+    (void)prüfer;
+    BIS_betriebssystem_t bs = bis_bs();
+
+    BIS_text_t bib_txt = {.daten = (char*)qs_export_bib_c_quelle, .größe = (g32)strlen(qs_export_bib_c_quelle)};
+    BIS_text_t tr_txt = {.daten = (char*)qs_export_treiber_c_quelle, .größe = (g32)strlen(qs_export_treiber_c_quelle)};
+    BIS_text_t st_txt = {.daten = (char*)qs_export_statisch_c_quelle, .größe = (g32)strlen(qs_export_statisch_c_quelle)};
+    BIS_text_t emb_txt = {.daten = (char*)sss_rt_eingebettet, .größe = (g32)(sizeof(sss_rt_eingebettet) - 1)};
+    TEST_ANNAHME(bis_bs_datei_schreiben(&bs, bis_text("e/qs_export_bib.c"), bib_txt), "Export-Bib-Quelle schreiben");
+    TEST_ANNAHME(bis_bs_datei_schreiben(&bs, bis_text("e/qs_export_treiber.c"), tr_txt), "Export-Treiber-Quelle schreiben");
+    TEST_ANNAHME(bis_bs_datei_schreiben(&bs, bis_text("e/qs_export_statisch.c"), st_txt), "Export-Statisch-Quelle schreiben");
+    TEST_ANNAHME(bis_bs_datei_schreiben(&bs, bis_text("e/qs_export_rt_eingebettet.c"), emb_txt), "Eingebettete Laufzeit schreiben");
+
+    g32 code = -1;
+    char meldungen[4096] = {0};
+
+#if defined(_WIN32) || defined(WIN32)
+    const char* treiber_exe = "e/qs_export_treiber.exe";
+    const char* statisch_exe = "e/qs_export_statisch.exe";
+    const char* bib_pfad = "e/qs_export_rt.dll";
+    const char* tr_args[] = {
+        "clang", "-std=c17", "-O2", "-fexec-charset=utf-8", "-D_CRT_SECURE_NO_WARNINGS",
+        "-Wall", "-Wextra", "-Werror", "e/qs_export_treiber.c", "-o", treiber_exe
+    };
+    g32 tr_n = 11;
+#else
+    const char* treiber_exe = "e/qs_export_treiber";
+    const char* statisch_exe = "e/qs_export_statisch";
+    const char* bib_pfad = "./e/libqs_export_rt.so";
+    const char* tr_args[] = {
+        "clang", "-std=c17", "-O2", "-fexec-charset=utf-8", "-pthread",
+        "-Wall", "-Wextra", "-Werror", "e/qs_export_treiber.c", "-ldl", "-o", treiber_exe
+    };
+    g32 tr_n = 12;
+#endif
+    TEST_ANNAHME(bis_bs_prozess_ausführen(&bs, tr_args, tr_n, &code, meldungen, (g64)sizeof(meldungen), NULL) && code == 0,
+        "Export-Treiber übersetzen");
+
+    const char* laufzeiten[2] = { "q/rt/sss_rt.c", "e/qs_export_rt_eingebettet.c" };
+    for (g32 i = 0; i < 2; ++i)
+    {
+        // 1. Dynamische Bibliothek (DLL/.so mit DllMain bzw. pthread_key-Destruktor)
+        meldungen[0] = '\0';
+        code = -1;
+#if defined(_WIN32) || defined(WIN32)
+        const char* dll_args[] = {
+            "clang", "-std=c17", "-O2", "-fexec-charset=utf-8", "-D_CRT_SECURE_NO_WARNINGS",
+            "-DSSS_RT_BIBLIOTHEK", "-Wall", "-Wextra", "-Werror", "-shared",
+            "e/qs_export_bib.c", laufzeiten[i], "-o", bib_pfad
+        };
+        g32 dll_n = 14;
+#else
+        const char* dll_args[] = {
+            "clang", "-std=c17", "-O2", "-fexec-charset=utf-8", "-pthread",
+            "-DSSS_RT_BIBLIOTHEK", "-Wall", "-Wextra", "-Werror", "-shared", "-fPIC",
+            "e/qs_export_bib.c", laufzeiten[i], "-o", "e/libqs_export_rt.so"
+        };
+        g32 dll_n = 15;
+#endif
+        w32 ok_dll = bis_bs_prozess_ausführen(&bs, dll_args, dll_n, &code, meldungen, (g64)sizeof(meldungen), NULL) && code == 0;
+        if (!ok_dll) fprintf(stderr, "DLL-Bau (%s): %s\n", laufzeiten[i], meldungen);
+        TEST_ANNAHME(ok_dll, "Export-Laufzeit als gemeinsame Bibliothek übersetzen");
+
+        meldungen[0] = '\0';
+        code = -1;
+        const char* lauf_args[] = { treiber_exe, bib_pfad };
+        w32 ok_lauf = bis_bs_prozess_ausführen(&bs, lauf_args, 2, &code, meldungen, (g64)sizeof(meldungen), NULL) && code == 0;
+        if (!ok_lauf) fprintf(stderr, "DLL-Lauf (%s, code=%d): %s\n", laufzeiten[i], code, meldungen);
+        TEST_ANNAHME(ok_lauf && strstr(meldungen, "EXPORT_DLL_OK") != NULL,
+            "Export-Laufzeit (DLL/.so): einmaliges __init, lazy Fäden und Aufräumhook");
+
+        // 2. Statische Verknüpfung (ohne DllMain) + sss_rt_modul_bereit
+        meldungen[0] = '\0';
+        code = -1;
+#if defined(_WIN32) || defined(WIN32)
+        const char* st_args[] = {
+            "clang", "-std=c17", "-O2", "-fexec-charset=utf-8", "-D_CRT_SECURE_NO_WARNINGS",
+            "-DSSS_RT_BIBLIOTHEK", "-DSSS_RT_OHNE_DLLMAIN", "-Wall", "-Wextra", "-Werror",
+            "e/qs_export_statisch.c", laufzeiten[i], "-o", statisch_exe
+        };
+        g32 st_n = 14;
+#else
+        const char* st_args[] = {
+            "clang", "-std=c17", "-O2", "-fexec-charset=utf-8", "-pthread",
+            "-DSSS_RT_BIBLIOTHEK", "-DSSS_RT_OHNE_DLLMAIN", "-Wall", "-Wextra", "-Werror",
+            "e/qs_export_statisch.c", laufzeiten[i], "-o", statisch_exe
+        };
+        g32 st_n = 14;
+#endif
+        w32 ok_st = bis_bs_prozess_ausführen(&bs, st_args, st_n, &code, meldungen, (g64)sizeof(meldungen), NULL) && code == 0;
+        if (!ok_st) fprintf(stderr, "Statisch-Bau (%s): %s\n", laufzeiten[i], meldungen);
+        TEST_ANNAHME(ok_st, "Export-Laufzeit statisch übersetzen");
+
+        const char* modi[2] = { "a", "b" };
+        for (g32 m = 0; m < 2; ++m)
+        {
+            meldungen[0] = '\0';
+            code = -1;
+            const char* st_lauf_args[] = { statisch_exe, modi[m] };
+            w32 ok_st_lauf = bis_bs_prozess_ausführen(&bs, st_lauf_args, 2, &code, meldungen, (g64)sizeof(meldungen), NULL) && code == 0;
+            if (!ok_st_lauf) fprintf(stderr, "Statisch-Lauf (%s, modus=%s, code=%d): %s\n", laufzeiten[i], modi[m], code, meldungen);
+            TEST_ANNAHME(ok_st_lauf && strstr(meldungen, "EXPORT_STATISCH_OK") != NULL,
+                "Export-Laufzeit statisch (FLS/Key-Destruktor & sss_rt_modul_bereit)");
+        }
+    }
+
+    bis_bs_datei_löschen(&bs, bis_text("e/qs_export_bib.c"));
+    bis_bs_datei_löschen(&bs, bis_text("e/qs_export_treiber.c"));
+    bis_bs_datei_löschen(&bs, bis_text("e/qs_export_statisch.c"));
+    bis_bs_datei_löschen(&bs, bis_text("e/qs_export_rt_eingebettet.c"));
+    bis_bs_datei_löschen(&bs, bis_text((char*)treiber_exe));
+    bis_bs_datei_löschen(&bs, bis_text((char*)statisch_exe));
+#if defined(_WIN32) || defined(WIN32)
+    bis_bs_datei_löschen(&bs, bis_text("e/qs_export_rt.dll"));
+    bis_bs_datei_löschen(&bs, bis_text("e/qs_export_rt.lib"));
+    bis_bs_datei_löschen(&bs, bis_text("e/qs_export_rt.exp"));
+#else
+    bis_bs_datei_löschen(&bs, bis_text("e/libqs_export_rt.so"));
+#endif
+    return prüfung_ergebnis_erfolg();
+}
+
 

@@ -36,5 +36,6 @@ Prüfung_Ergebnis fremd_prüfer_nische_prüfen(SPF_schöpfer_t* schöpfer, Fremd
 Prüfung_Ergebnis fremd_prüfer_erreichbarkeit_prüfen(SPF_schöpfer_t* schöpfer, Fremd_Prüfer* prüfer);
 Prüfung_Ergebnis fremd_prüfer_bibliotheken_prüfen(SPF_schöpfer_t* schöpfer, Fremd_Prüfer* prüfer);
 Prüfung_Ergebnis fremd_prüfer_umgebung_prüfen(SPF_schöpfer_t* schöpfer, Fremd_Prüfer* prüfer);
+Prüfung_Ergebnis fremd_prüfer_export_laufzeit_prüfen(SPF_schöpfer_t* schöpfer, Fremd_Prüfer* prüfer);
 
 #endif
