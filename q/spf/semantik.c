@@ -5489,7 +5489,7 @@ sem_ausdruck_analysieren_kern(
             {
                 BIS_text_t routine_name = Symbol_Gültig(basis->symbol) ? basis->symbol->name : bis_text("");
                 sem_fremd_variadisch_analysieren(
-                    speicher, semantik, &ausdruck->aufruf.argumente, anzahl_parameter, routine_name);
+                    speicher, semantik, &ausdruck->aufruf.argumente, anzahl_parameter, routine_name, basis->datentyp);
             }
 
             SEM_datentyp_t* rückgabe = basis->datentyp->routine.rückgabe;

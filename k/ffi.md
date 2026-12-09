@@ -1,7 +1,7 @@
 # Concept: Foreign Function Interface (`fremd`)
 
 **Status:** Designed (grilled); stages 1 and 2 and variadic calls (5.3) implemented  
-**Related Issues:** `sss-uaw` (FFI), `sss-uaw.1` (stage 1, implemented), `sss-uaw.9` (named area, implemented), `sss-uaw.6` (variadic C functions, implemented, section 5.3)
+**Related Issues:** `sss-uaw` (FFI), `sss-uaw.1` (stage 1, implemented), `sss-uaw.9` (named area, implemented), `sss-uaw.6` (variadic C functions, implemented, section 5.3), `sss-uaw.5` (`schablone` by value, designed, section 5.4)
 
 ---
 
@@ -94,7 +94,7 @@ No implicit conversion. Pass `t/daten` (`[*]konst N8`); SSS guarantees a null by
 
 ### 4.5 `schablone`
 
-A `schablone` whose fields are all C-compatible has C layout without any marker, and is passed **by pointer only**. A `schablone` containing `Bool`, `Text` or slices is not C-compatible.
+A `schablone` whose fields are all C-compatible has C layout without any marker, and is passed **by pointer** (`*S`), or **by value** (section 5.4). A `schablone` containing `Bool`, `Text` or slices is not C-compatible.
 
 ### 4.6 Platform-dependent C types
 
@@ -212,6 +212,42 @@ C || fremd »c«
 
 ---
 
+### 5.4 `schablone` by value (designed, `sss-uaw.5`)
+
+Grilled on 2026-12-09.
+
+**Declaration**
+
+```sss
+Punkt || schablone { x | D32. y | D32. }
+fremd C { Länge || (p | Punkt) -> D32.  Mitte || (a | Punkt; b | Punkt) -> Punkt. }
+```
+
+- No new syntax: `(s | S)` as parameter and `-> S` as return are allowed in `fremd` routines. The diagnostic "only by pointer" goes away for C-compatible `schablone`s. Argument and return arrive together.
+- An empty `schablone` (no fields) stays an error.
+- Pointers `*S` remain; both forms may be mixed.
+
+**Allowed fields**
+
+- The same rules as for `*S`: C-compatible fields, nested `schablone`s and arrays of fixed length `[N]T`. `Bool`, `Text`, slices and `*dyn` stay forbidden.
+- Payload-free variants are allowed as a field **in arguments only**, not in a returned `schablone` (rule 4.3: C could produce a value no variant names).
+- Pointer fields of a returned `schablone` are not checked for null, as with `*S` that C writes through. Use `Option[*T]` where C may return null. A real check of all pointer fields (by value and by pointer) is separate work.
+
+**ABI**
+
+- **Win64:** a `schablone` of 1, 2, 4 or 8 bytes goes as an integer in the next register, even if it has only floating-point fields. Every other size goes as a pointer to a copy made by the caller. Return: up to 8 bytes in `RAX`, otherwise through a hidden pointer in `RCX` (returned in `RAX`).
+- **SysV:** up to 16 bytes, each eightbyte is classified (INTEGER or SSE); it goes into the next integer or XMM register. If not all of its eightbytes fit into the remaining registers, the whole `schablone` goes on the stack. Over 16 bytes it is copied onto the stack. Return: `RAX`/`RDX`/`XMM0`/`XMM1` by class, otherwise through a hidden pointer in `RDI`.
+- There is no size limit of its own. Stack slots count by ABI against the limit of 256 (section 5.2) and are checked at compile time. The compile-time check counts conservatively, so that it holds for both ABIs: a `schablone` over 8 bytes counts with its size in eightbytes (Win64 needs only one slot, SysV needs its size only above 16 bytes), everything else as one slot.
+- C works on a copy: the callee never changes the SSS value.
+
+**Backends**
+
+Native x64 and the VM bridge are implemented together, for Win64 and SysV. The VM caller applies the same classification; the trampoline stays generic.
+
+**Done when** foreign tests compare the results with Clang as reference: the test builds the same structures in C. Sizes 1, 2, 4, 8, 12, 16 and 24 bytes with integers, `D32`, `D64` and mixed fields (such as `{G32, D32}` in one eightbyte and two `D32` packed in one XMM register); VM and native give the same results on Win64 and, as object file only, on SysV. An example in `d/` calls a C routine with a `schablone` by value.
+
+---
+
 ## 6. Acceptance Criteria for Stage 1
 
 - An example in `d/` natively calls C runtime routines using pointers, `Text/daten`, `D32`/`D64` and more than four (Win64) or six (SysV) arguments.
@@ -224,7 +260,7 @@ C || fremd »c«
 
 ## 7. Later Work
 
-Callbacks (C calls SSS, including foreign threads), export as a C library, `schablone` by value, variadic C functions, per-platform library names, global C variables. Variadic C functions are implemented (section 5.3); spreading slices and `..T` parameters (runtime length) is a possible extension.
+Callbacks (C calls SSS, including foreign threads), export as a C library, `schablone` by value (designed, section 5.4), variadic C functions, per-platform library names, global C variables. Variadic C functions are implemented (section 5.3); spreading slices and `..T` parameters (runtime length) is a possible extension.
 
 ---
 

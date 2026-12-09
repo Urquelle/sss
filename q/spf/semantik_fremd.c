@@ -1,6 +1,9 @@
 // Fremdschnittstelle (k/ffi.md): Prüft jede Routine eines `fremd`-Blocks gegen die C-ABI.
 // Alles, was C nicht genau so versteht, ist hier ein Fehler; spätere Stufen dürfen sich darauf verlassen.
 
+// Höchstzahl der Argumente (feste und variable) eines fremden Aufrufs: so viele Stack-Slots hat das Trampolin
+#define SEM_FREMD_ARGUMENTE_MAX 256
+
 typedef struct SEM_fremd_prüfung_t
 {
     BIS_speicher_t* speicher;
@@ -131,6 +134,61 @@ sem_fremd_ziel_prüfen(SEM_fremd_prüfung_t* p, SEM_datentyp_t* dt, w32 schreibb
     }
 }
 
+// Eine zurückgegebene Schablone darf keine Variante mit festem Tag-Typ als Wertfeld enthalten (k/ffi.md 4.3, 5.4)
+static const char*
+sem_fremd_rückgabe_varianten_prüfen(SEM_datentyp_t* dt)
+{
+    if (!Datentyp_Gültig(dt))
+    {
+        return NULL;
+    }
+    switch (dt->art)
+    {
+        case SPF_DATENTYP_ART_VARIANTE:
+            return dt->variante.ist_nische
+                ? NULL
+                : "C kann unbekannte Werte liefern; die zurückgegebene Schablone darf keine Variante als Feld haben, "
+                  "verwende eine Ganzzahl.";
+
+        case SPF_DATENTYP_ART_FELD:
+            return sem_fremd_rückgabe_varianten_prüfen(dt->feld.basis);
+
+        case SPF_DATENTYP_ART_SCHABLONE:
+        {
+            if (dt->ist_undurchsichtig)
+            {
+                return NULL;
+            }
+            g32 felder = bis_feld_anzahl(dt->schablone.eigenschaften);
+            for (g32 i = 0; i < felder; ++i)
+            {
+                SEM_datentyp_schablone_eigenschaft_t* e = bis_feld_zgr_element(dt->schablone.eigenschaften, i);
+                const char* grund = sem_fremd_rückgabe_varianten_prüfen(e->datentyp);
+                if (grund != NULL)
+                {
+                    return grund;
+                }
+            }
+            return NULL;
+        }
+
+        default:
+            return NULL; // Zeiger: C schreibt hier nichts, was SSS als Wert liest
+    }
+}
+
+// Obergrenze der Stapelplätze (je 8 Byte), die ein Wert in einem fremden Aufruf belegt: eine Schablone
+// zählt mit ihrer Größe, alles andere als ein Platz. Das gilt für beide ABIs (Win64 braucht höchstens einen).
+static g64
+sem_fremd_plätze(SEM_datentyp_t* dt)
+{
+    if (Datentyp_Gültig(dt) && dt->art == SPF_DATENTYP_ART_SCHABLONE && !dt->ist_undurchsichtig && dt->größe > 8)
+    {
+        return (dt->größe + 7) / 8;
+    }
+    return 1;
+}
+
 // Parameter- oder Rückgabetyp einer fremden Routine (Wertübergabe)
 static const char*
 sem_fremd_wert_prüfen(SEM_fremd_prüfung_t* p, SEM_datentyp_t* dt, w32 ist_rückgabe)
@@ -166,9 +224,24 @@ sem_fremd_wert_prüfen(SEM_fremd_prüfung_t* p, SEM_datentyp_t* dt, w32 ist_rüc
             return ist_rückgabe ? NULL : "'Einheit' ist nur als Rückgabetyp ('void') erlaubt.";
 
         case SPF_DATENTYP_ART_SCHABLONE:
-            return dt->ist_undurchsichtig
-                ? NULL // bereits gemeldet
-                : "Schablonen werden an C nur per Zeiger übergeben.";
+        {
+            // Als Wert (k/ffi.md 5.4): gleiche Feldregeln wie hinter '*', leer ist kein C-Typ,
+            // und in einer Rückgabe darf C keine Varianten als Feld schreiben
+            if (dt->ist_undurchsichtig)
+            {
+                return NULL; // bereits gemeldet
+            }
+            if (bis_feld_anzahl(dt->schablone.eigenschaften) == 0)
+            {
+                return "Eine leere Schablone ist kein C-Typ.";
+            }
+            const char* grund = sem_fremd_ziel_prüfen(p, dt, false);
+            if (grund == NULL && ist_rückgabe)
+            {
+                grund = sem_fremd_rückgabe_varianten_prüfen(dt);
+            }
+            return grund;
+        }
 
         case SPF_DATENTYP_ART_FELD:
             return "Felder und Folgen werden an C nur per Zeiger übergeben.";
@@ -285,6 +358,16 @@ sem_fremd_routine_prüfen(BIS_speicher_t* speicher, SEM_t* semantik, Syn_Deklara
     }
 
     SEM_datentyp_t* datentyp = symbol->datentyp;
+    g64 plätze = 0;
+    for (g32 i = 0; i < bis_feld_anzahl(datentyp->routine.parameter); ++i)
+    {
+        plätze += sem_fremd_plätze(*(SEM_datentyp_t**)bis_feld_zgr_element(datentyp->routine.parameter, i));
+    }
+    if (plätze > SEM_FREMD_ARGUMENTE_MAX)
+    {
+        sem_fremd_melden(speicher, semantik, knoten->spanne, name, ohne_stelle,
+            "Zu viele Argumente (höchstens 256 Stack-Plätze).");
+    }
     if (bis_feld_anzahl(datentyp->routine.rückgaben) > 1)
     {
         sem_fremd_melden(speicher, semantik, knoten->spanne, name, ohne_stelle,
@@ -346,9 +429,6 @@ sem_fremd_prüfen(BIS_speicher_t* speicher, SEM_t* semantik)
 
 // --- Variadische C-Funktionen (k/ffi.md 5.3) ---
 
-// Höchstzahl der Argumente (feste und variable) eines fremden Aufrufs: so viele Stack-Slots hat das Trampolin
-#define SEM_FREMD_ARGUMENTE_MAX 256
-
 // C-Standardpromotion eines variablen Arguments: G8/G16 → G32, N8/N16 → N32, D32 → D64
 SEM_datentyp_t*
 sem_fremd_c_promotion(SEM_t* semantik, SEM_datentyp_t* dt)
@@ -384,7 +464,9 @@ sem_fremd_variadisch_typ_prüfen(
     SEM_fremd_prüfung_t p = {.speicher = speicher};
     bis_sf_init(&p.besucht);
     bis_sf_init(&p.besucht_schreibbar);
-    const char* grund = sem_fremd_wert_prüfen(&p, dt, false);
+    const char* grund = dt->art == SPF_DATENTYP_ART_SCHABLONE && !dt->ist_undurchsichtig
+        ? "Eine Schablone als Wert kann noch nicht als variables Argument übergeben werden; übergib einen Zeiger."
+        : sem_fremd_wert_prüfen(&p, dt, false);
     if (grund != NULL)
     {
         sem_fremd_melden(speicher, semantik, spanne, routine, bis_text("variables Argument"), grund);
@@ -403,10 +485,15 @@ sem_fremd_variadisch_analysieren(
     SEM_t* semantik,
     BIS_Feld(SYN_knoten_t)* argumente,
     g32 fest,
-    BIS_text_t routine)
+    BIS_text_t routine,
+    SEM_datentyp_t* r_dt)
 {
     g32 anzahl = bis_feld_anzahl(*argumente);
-    g64 slots = fest;
+    g64 slots = 0;
+    for (g32 i = 0; i < fest; ++i)
+    {
+        slots += sem_fremd_plätze(*(SEM_datentyp_t**)bis_feld_zgr_element(r_dt->routine.parameter, i));
+    }
     for (g32 i = fest; i < anzahl; ++i)
     {
         SYN_knoten_t* arg = bis_feld_zgr_element(*argumente, i);

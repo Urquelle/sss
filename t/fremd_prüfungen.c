@@ -410,8 +410,20 @@ fremd_prüfer_diagnosen_prüfen(SPF_schöpfer_t* schöpfer, Fremd_Prüfer* prüf
         { QS_B "fremd C { f || (a | G32; args | ...). }\nR || () { f(1; wahr). }", "'Bool' ist in SSS 4 Byte" },
         { QS_B "fremd C { f || (a | G32; args | ...). }\nR || (w | ..G32) { f(1; ..w). }", "Felder fester Länge" },
         { QS_B "fremd C { f || (a | G32; args | ...). }\nR || () { z | [2]G32. f(1; ..z; 3). }", "letzte Argument" },
-        { QS_B "S || schablone { a | G32. }\nfremd C { f || (s | S). }", "nur per Zeiger" },
-        { QS_B "S || schablone { a | G32. }\nfremd C { f || () -> S. }", "nur per Zeiger" },
+        // Schablone als Wert (k/ffi.md 5.4)
+        { QS_B "S || schablone { a | G32. b | D32. }\nfremd C { f || (s | S) -> S. g || (a | S; b | S; c | *S) -> D64. }\nR || () { s | S. s = f(s). }", NULL },
+        { QS_B "S || schablone { a | G32. }\nfremd C { f || (s | S). }", NULL },
+        { QS_B "S || schablone { }\nfremd C { f || (s | S). }", "leere Schablone" },
+        { QS_B "S || schablone { }\nfremd C { f || () -> S. }", "leere Schablone" },
+        { QS_B "S || schablone { b | Bool. }\nfremd C { f || (s | S). }", "'Bool' ist in SSS 4 Byte" },
+        { QS_B "S || schablone { t | Text. }\nfremd C { f || () -> S. }", "'Text' wird nicht umgewandelt" },
+        { QS_B "S || schablone { z | []G32. }\nfremd C { f || (s | S). }", "Eine Folge" },
+        { QS_B "V || variante(G32) { A. B. }\nS || schablone { v | V. a | G32. }\nfremd C { f || (s | S). }", NULL },
+        { QS_B "V || variante(G32) { A. B. }\nS || schablone { v | V. a | G32. }\nfremd C { f || () -> S. }", "keine Variante als Feld" },
+        { QS_B "V || variante(G32) { A. B. }\nT || schablone { v | [2]V. }\nS || schablone { t | T. }\nfremd C { f || () -> S. }", "keine Variante als Feld" },
+        { "#lade \"std/speicher.sss\"\n" QS_B "S || schablone { p | Option[*konst G32]. a | G32. }\nfremd C { f || () -> S. }", NULL },
+        { QS_B "S || schablone { a | G32. }\nfremd C { f || (a | G32; args | ...). }\nR || () { s | S. f(1; s). }", "als variables Argument" },
+        { QS_B "S || schablone { a | [40]G64. }\nfremd C { f || (a | S; b | S; c | S; d | S; e | S; g | S; h | S; i | S). }", "Zu viele Argumente" },
         { QS_B "S || schablone { a | Bool. }\nfremd C { f || (s | *S). }", "'Bool' ist in SSS 4 Byte" },
         { QS_B "S || schablone { t | Text. }\nfremd C { f || (s | *konst S). }", "'Text' wird nicht umgewandelt" },
         { QS_B "V || variante(G32) { A. B | G32. }\nfremd C { f || (v | V). }", "festem Tag-Typ" },
@@ -456,6 +468,10 @@ fremd_prüfer_diagnosen_prüfen(SPF_schöpfer_t* schöpfer, Fremd_Prüfer* prüf
 
     for (size_t i = 0; i < sizeof(fälle) / sizeof(fälle[0]); ++i)
     {
+        if (!qs_fremd_meldet(bs, fälle[i][0], fälle[i][1]))
+        {
+            fprintf(stderr, "\n  Fall %zu: erwartet »%s« für:\n%s\n", i, fälle[i][1] != NULL ? fälle[i][1] : "(keine Meldung)", fälle[i][0]);
+        }
         TEST_ANNAHME(qs_fremd_meldet(bs, fälle[i][0], fälle[i][1]), "Diagnose fehlt oder ist falsch");
     }
     return prüfung_ergebnis_erfolg();

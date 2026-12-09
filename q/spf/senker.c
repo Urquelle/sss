@@ -3822,6 +3822,23 @@ senker_fremd_anlegen(SPF_senker_t* s, SPF_ir_routine_t* r, SYN_knoten_t* dekl)
 
     SPF_ir_routine_t* extern_r = spf_ir_routine_hinzufügen(s->speicher, s->modul, bis_text(name), r->rückgabe_typ);
     extern_r->ist_fremd = true;
+
+    // Schablonen als Wert (k/ffi.md 5.4): Frontend steht, die Backends noch nicht (sss-uaw.5.2, sss-uaw.5.3)
+    SEM_datentyp_t* fremd_dt = dekl->deklaration->symbol != NULL ? dekl->deklaration->symbol->datentyp : NULL;
+    if (fremd_dt != NULL && fremd_dt->art == SPF_DATENTYP_ART_ROUTINE)
+    {
+        w32 als_wert = fremd_dt->routine.rückgabe != NULL && fremd_dt->routine.rückgabe->art == SPF_DATENTYP_ART_SCHABLONE;
+        for (g32 i = 0; i < bis_feld_anzahl(fremd_dt->routine.parameter); ++i)
+        {
+            SEM_datentyp_t* pdt = *(SEM_datentyp_t**)bis_feld_zgr_element(fremd_dt->routine.parameter, i);
+            als_wert = als_wert || (pdt != NULL && pdt->art == SPF_DATENTYP_ART_SCHABLONE && !pdt->ist_undurchsichtig);
+        }
+        if (als_wert)
+        {
+            spf_diagnostik_melden_fehler_fremd(s->speicher, s->diagnostik, dekl->spanne,
+                bis_text("Eine Schablone als Wert in einer fremden Routine ist noch nicht umgesetzt (sss-uaw.5.2, sss-uaw.5.3); übergib einen Zeiger."));
+        }
+    }
     extern_r->ist_c_variadisch = dekl->deklaration->symbol != NULL && dekl->deklaration->symbol->datentyp != NULL &&
         dekl->deklaration->symbol->datentyp->ist_c_variadisch;
     extern_r->fremd_symbol = dekl->deklaration->fremd_symbol;
