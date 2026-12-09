@@ -28,5 +28,6 @@ Prüfung_Ergebnis x64_prüfer_eingebettete_laufzeit_prüfen(SPF_schöpfer_t* sch
 Prüfung_Ergebnis x64_prüfer_ausgabe_ohne_verzeichnis_prüfen(SPF_schöpfer_t* schöpfer, X64_Prüfer* prüfer);
 Prüfung_Ergebnis x64_prüfer_alle_beispiele_parität_prüfen(SPF_schöpfer_t* schöpfer, X64_Prüfer* prüfer);
 Prüfung_Ergebnis x64_prüfer_nativ_128_bit_registerpaare_prüfen(SPF_schöpfer_t* schöpfer, X64_Prüfer* prüfer);
+Prüfung_Ergebnis x64_prüfer_debug_ausgabe_parität_prüfen(SPF_schöpfer_t* schöpfer, X64_Prüfer* prüfer);
 
 #endif

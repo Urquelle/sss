@@ -204,6 +204,7 @@ ir_vm_prüfer_alle_prüfungen_ausführen(SPF_schöpfer_t* schöpfer, IR_VM_Prüf
     ir_vm_prüfer_ausführen(schöpfer, prüfer, bis_text("E2E Textformatierung: Platzhalter, Verträge, Lokalisierung & Prüfung"), ir_vm_prüfer_formatierung_prüfen, ausgabe);
     ir_vm_prüfer_ausführen(schöpfer, prüfer, bis_text("E2E Zahlliterale: 64 Bit, D64 & Bereichsprüfung"), ir_vm_prüfer_zahlliterale_prüfen, ausgabe);
     ir_vm_prüfer_ausführen(schöpfer, prüfer, bis_text("E2E N128/G128: Rechnen, Aufrufe, Überlauf & Formatierung"), ir_vm_prüfer_128_bit_prüfen, ausgabe);
+    ir_vm_prüfer_ausführen(schöpfer, prüfer, bis_text("E2E #ausgabe: alle Typen, Struktur, Zyklen & Lokalisierungsfreiheit"), ir_vm_prüfer_debug_ausgabe_prüfen, ausgabe);
 }
 
 Prüfung_Ergebnis
@@ -436,8 +437,8 @@ ir_vm_prüfer_final_defer_lifo_prüfen(SPF_schöpfer_t* schöpfer, IR_VM_Prüfer
         0);
     TEST_ANNAHME_GL_G32(1, e.kompilierung_ok, "final-Kompilierung fehlgeschlagen");
     TEST_ANNAHME_GL_G32(1, e.vm_ergebnis.erfolgreich, "final-Ausführung fehlgeschlagen");
-    TEST_ANNAHME(bis_text_ist_gleich(e.ausgabe_text, bis_text("rumpf\nzwei\neins\n")),
-        "final muss in LIFO-Reihenfolge vor ergo laufen (erwartet: rumpf, zwei, eins)");
+    TEST_ANNAHME(bis_text_ist_gleich(e.ausgabe_text, bis_text("»rumpf«\n»zwei«\n»eins«\n")),
+        "final muss in LIFO-Reihenfolge vor ergo laufen (erwartet: »rumpf«, »zwei«, »eins«)");
 
     return prüfung_ergebnis_erfolg();
 }
@@ -1936,6 +1937,186 @@ ir_vm_prüfer_128_bit_prüfen(SPF_schöpfer_t* schöpfer, IR_VM_Prüfer* prüfer
         TEST_ANNAHME_GL_G32(1, f.kompilierung_ok, fallen[i]);
         TEST_ANNAHME_GL_G32(0, f.vm_ergebnis.erfolgreich, fallen[i]);
     }
+
+    return prüfung_ergebnis_erfolg();
+}
+
+Prüfung_Ergebnis
+ir_vm_prüfer_debug_ausgabe_prüfen(SPF_schöpfer_t* schöpfer, IR_VM_Prüfer* prüfer)
+{
+    (void)prüfer;
+    const char* programm =
+        "#lade \"std/ea.sss\"\n"
+        "Leer || schablone {}\n"
+        "Punkt || schablone { x | G32. y | D64. }\n"
+        "Basis || schablone { id | G32. }\n"
+        "Spieler || schablone { mit basis | Basis. name | Text. leer | Einheit. }\n"
+        "Status || variante(N8) { Ok = 0. Fehler = 7. }\n"
+        "Form || variante {\n"
+        "    Nichts.\n"
+        "    Kreis | D32.\n"
+        "    Paar | (G32; D64).\n"
+        "    Rechteck | { breite | D64. höhe | D64. }.\n"
+        "}\n"
+        "Opt[T] || variante { Nichts. Etwas | T. }\n"
+        "Zähler || vertrag { Stand || (*konst ego) -> G32. }\n"
+        "impl Zähler für Punkt { Stand || (*konst ego) -> G32 { ergo ego/x. } }\n"
+        "Verdopple || (x | G32) -> G32 { ergo x * 2. }\n"
+        "Nix || () {}\n"
+        "MachePunkt || () -> Punkt { #ausgabe »innen« ergo { /x = 1; /y = 2,5 }. }\n"
+        "Ausführen || () -> G32 {\n"
+        "    #ausgabe 42\n"
+        "    #ausgabe -7\n"
+        "    g128 | G128 = -170141183460469231731687303715884105727.\n"
+        "    #ausgabe g128\n"
+        "    f32 | D32 = 3,14.\n"
+        "    d64_g | D64 = 2,0.\n"
+        "    d64_n | D64 = 0,0.\n"
+        "    d64_mn | D64 = -0,0.\n"
+        "    #ausgabe f32\n"
+        "    #ausgabe d64_g\n"
+        "    #ausgabe d64_n\n"
+        "    #ausgabe d64_mn\n"
+        "    groß_d | D64 = 10000000000,0 * 10000000000,0.\n"
+        "    klein_d | D64 = 1,0 : 10000000,0.\n"
+        "    #ausgabe groß_d\n"
+        "    #ausgabe klein_d\n"
+        "    unend | D64 = groß_d.\n"
+        "    für i | 1..5 { unend = unend * unend. }\n"
+        "    #ausgabe unend - unend\n"
+        "    #ausgabe unend\n"
+        "    #ausgabe -unend\n"
+        "    #ausgabe wahr\n"
+        "    #ausgabe unwahr\n"
+        "    #ausgabe nichts\n"
+        "    #ausgabe Nix()\n"
+        "    #ausgabe »«\n"
+        "    #ausgabe »Hallo\\nWelt\\t\\\\\\rEnde«\n"
+        "    l | Leer.\n"
+        "    #ausgabe l\n"
+        "    p | Punkt = { /x = 1; /y = 2,5 }.\n"
+        "    #ausgabe p\n"
+        "    kp | konst Punkt = p.\n"
+        "    #ausgabe kp\n"
+        "    sp | Spieler = { /id = 9; /name = »Äpfel« }.\n"
+        "    #ausgabe sp\n"
+        "    feld | [3]G32 = { 10; 20; 30 }.\n"
+        "    #ausgabe feld\n"
+        "    sicht | []G32 = { /daten = feld/daten + 1; /länge = 2 }.\n"
+        "    #ausgabe sicht\n"
+        "    leer_sicht | []G32.\n"
+        "    #ausgabe leer_sicht\n"
+        "    #ausgabe Status/Ok\n"
+        "    #ausgabe Status/Fehler\n"
+        "    f1 | Form = Form/Nichts.\n"
+        "    f2 | Form = Form/Kreis(2,5).\n"
+        "    f3 | Form = Form/Paar(3; 4,0).\n"
+        "    f4 | Form = Form/Rechteck { /breite = 3,0; /höhe = 4,5 }.\n"
+        "    #ausgabe f1\n"
+        "    #ausgabe f2\n"
+        "    #ausgabe f3\n"
+        "    #ausgabe f4\n"
+        "    z | G32 = 99.\n"
+        "    o1 | Opt[*G32] = Opt[*G32]/Nichts.\n"
+        "    o2 | Opt[*G32] = Opt[*G32]/Etwas(&z).\n"
+        "    #ausgabe o1\n"
+        "    #ausgabe o2\n"
+        "    og | Opt[G32] = Opt[G32]/Etwas(7).\n"
+        "    #ausgabe og\n"
+        "    #ausgabe &p\n"
+        "    mz | [*]G32 = feld/daten.\n"
+        "    mz_null | [*]G32.\n"
+        "    #ausgabe mz\n"
+        "    #ausgabe mz_null\n"
+        "    dz | *dyn Zähler = &p.\n"
+        "    dz_null | *dyn Zähler.\n"
+        "    #ausgabe dz\n"
+        "    #ausgabe dz_null\n"
+        "    rf | (G32) -> G32 = Verdopple.\n"
+        "    rf_leer | (G32) -> G32.\n"
+        "    #ausgabe rf\n"
+        "    #ausgabe rf_leer\n"
+        "    or1 | Opt[(G32) -> G32] = /Etwas(Verdopple).\n"
+        "    #ausgabe or1\n"
+        "    #ausgabe MachePunkt()\n"
+        "    us | Lokalisierung = { /dezimalzeichen = ».«; /tausendertrennzeichen = »,« }.\n"
+        "    mit umgebung/lokalisierung = us {\n"
+        "        q | Punkt = { /x = 1000; /y = 2,5 }.\n"
+        "        #ausgabe q\n"
+        "    }\n"
+        "    ergo 0.\n"
+        "}\n";
+
+    QS_e2e_ergebnis_t e = qs_e2e_isoliert(schöpfer, "debug_ausgabe.sss", programm, SPF_SICHERHEIT_DEBUG);
+    TEST_ANNAHME_GL_G32(1, e.kompilierung_ok, "Debug-Ausgabe: Kompilierung fehlgeschlagen");
+    TEST_ANNAHME_GL_G32(1, e.vm_ergebnis.erfolgreich, "Debug-Ausgabe: Ausführung fehlgeschlagen");
+
+    const char* erwartet =
+        "42\n"
+        "-7\n"
+        "-170141183460469231731687303715884105727\n"
+        "3,14\n"
+        "2,0\n"
+        "0,0\n"
+        "-0,0\n"
+        "1,0e20\n"
+        "1,0e-7\n"
+        "NaN\n"
+        "inf\n"
+        "-inf\n"
+        "wahr\n"
+        "unwahr\n"
+        "nichts\n"
+        "nichts\n"
+        "»«\n"
+        "»Hallo\\nWelt\\t\\\\\\rEnde«\n"
+        "{}\n"
+        "{ /x = 1; /y = 2,5 }\n"
+        "{ /x = 1; /y = 2,5 }\n"
+        "{ /basis = { /id = 9 }; /name = »Äpfel«; /leer = nichts }\n"
+        "{ 10; 20; 30 }\n"
+        "{ 20; 30 }\n"
+        "{}\n"
+        "/Ok\n"
+        "/Fehler\n"
+        "/Nichts\n"
+        "/Kreis(2,5)\n"
+        "/Paar(3; 4,0)\n"
+        "/Rechteck { /breite = 3,0; /höhe = 4,5 }\n"
+        "/Nichts\n"
+        "/Etwas(&99)\n"
+        "/Etwas(7)\n"
+        "&{ /x = 1; /y = 2,5 }\n"
+        "<Mehrfachzeiger>\n"
+        "<Mehrfachzeiger null>\n"
+        "<dyn Zähler>\n"
+        "<dyn Zähler null>\n"
+        "<Routine>\n"
+        "<Routine leer>\n"
+        "/Etwas(<Routine>)\n"
+        "»innen«\n"
+        "{ /x = 1; /y = 2,5 }\n"
+        "{ /x = 1000; /y = 2,5 }\n";
+    TEST_ANNAHME_TXTGL((char*)erwartet, e.ausgabe_text.daten, "Debug-Ausgabe: unerwartete Ausgabe");
+
+    // Zyklischer Zeiger darf nicht endlos laufen, sondern bricht am Tiefenlimit mit `&…` ab
+    const char* zyklus =
+        "#lade \"std/speicher.sss\"\n"
+        "Knoten || schablone { wert | G32. nächster | Option[*konst Knoten]. }\n"
+        "KnotenHilfe || (x | Option[*konst Knoten]) {}\n"
+        "Ausführen || () -> G32 {\n"
+        "    k | Knoten = { /wert = 1; /nächster = /Nichts }.\n"
+        "    k/nächster = /Etwas(&k).\n"
+        "    #ausgabe k\n"
+        "    ergo 0.\n"
+        "}\n";
+    QS_e2e_ergebnis_t ez = qs_e2e_isoliert(schöpfer, "debug_zyklus.sss", zyklus, SPF_SICHERHEIT_DEBUG);
+    TEST_ANNAHME_GL_G32(1, ez.kompilierung_ok, "Zyklus-Kompilierung fehlgeschlagen");
+    TEST_ANNAHME_GL_G32(1, ez.vm_ergebnis.erfolgreich, "Zyklus-Ausführung fehlgeschlagen");
+    TEST_ANNAHME(strstr(ez.ausgabe_text.daten, "{ /wert = 1; /nächster = /Etwas(&{ /wert = 1;") != NULL,
+        "Zyklus-Ausgabe muss Struktur zeigen");
+    TEST_ANNAHME(strstr(ez.ausgabe_text.daten, "&…") != NULL,
+        "Zyklus-Ausgabe muss am Tiefenlimit mit &… abbrechen");
 
     return prüfung_ergebnis_erfolg();
 }

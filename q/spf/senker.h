@@ -54,6 +54,14 @@ struct SPF_senker_abschluss_t
     g32 umgebung_wiederherstellen_adr;
 };
 
+typedef struct SPF_senker_ausgabe_helfer_t SPF_senker_ausgabe_helfer_t;
+struct SPF_senker_ausgabe_helfer_t
+{
+    SEM_datentyp_t* datentyp;
+    g32 routine_id;
+    w32 gesenkt;
+};
+
 struct SPF_senker_t
 {
     BIS_speicher_t* speicher;
@@ -66,6 +74,7 @@ struct SPF_senker_t
 
     // Zuordnungen auf Modulebene (Routinen & Globale ueber alle Module hinweg)
     BIS_SegmentFeld(SPF_senker_symbol_eintrag_t) modul_symbole;
+    BIS_SegmentFeld(SPF_senker_ausgabe_helfer_t) ausgabe_helfer;
 
     // Zustand der aktuell gesenkten Routine
     SPF_ir_routine_t* aktuelle_routine;

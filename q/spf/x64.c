@@ -775,14 +775,14 @@ x64_128_anweisung(SPF_x64_routine_bau_t* rb, const SPF_ir_anweisung_t* ia)
 
         case SPF_IR_OP_AUSGABE:
         {
-            if (ia->ganz_wert != SYN_AUSGABE_WERT)
+            if (ia->ganz_wert != SYN_AUSGABE_WERT && ia->ganz_wert != SYN_AUSGABE_TEIL)
             {
                 return false;
             }
             g32 d = x64_128_operand(rb, ia->op1, 0);
             spf_x64_lea_rm(kod, x64_abi_int_arg_reg(ziel, 0), SPF_X64_RBP, d);
             spf_x64_mov_ri64(kod, x64_abi_int_arg_reg(ziel, 1), vorzeichen ? 1 : 0);
-            x64_rt_aufruf_0(kod, "sss_rt_ausgabe_128");
+            x64_rt_aufruf_0(kod, ia->ganz_wert == SYN_AUSGABE_TEIL ? "sss_rt_ausgabe_teil_128" : "sss_rt_ausgabe_128");
             return true;
         }
 
@@ -1799,36 +1799,56 @@ x64_anweisung_ausgeben(SPF_x64_routine_bau_t* rb, const SPF_ir_anweisung_t* ia)
             break;
 
         case SPF_IR_OP_AUSGABE:
-            if (ia->ganz_wert != SYN_AUSGABE_WERT)
+            if (ia->ganz_wert == SYN_AUSGABE_ANFANG)
+            {
+                x64_rt_aufruf_0(kod, "sss_rt_ausgabe_anfang");
+            }
+            else if (ia->ganz_wert == SYN_AUSGABE_ENDE)
+            {
+                x64_rt_aufruf_0(kod, "sss_rt_ausgabe_ende");
+            }
+            else if (ia->ganz_wert == SYN_AUSGABE_ROH_TEXT)
+            {
+                x64_wert_laden_gpr(rb, ia->op1, SPF_X64_RAX);
+                x64_rt_aufruf_1_int(kod, ziel, "sss_rt_ausgabe_roh_text", SPF_X64_RAX);
+            }
+            else if (ia->ganz_wert == SYN_AUSGABE_ROH || ia->ganz_wert == SYN_AUSGABE_DEZIMAL_BYTES)
             {
                 x64_wert_laden_gpr(rb, ia->op1, SPF_X64_RAX);
                 x64_rt_aufruf_1_int(kod, ziel,
                     ia->ganz_wert == SYN_AUSGABE_ROH ? "sss_rt_roh_ausgabe" : "sss_rt_dezimal_bytes", SPF_X64_RAX);
             }
-            else if (ia->typ == SPF_IR_TYP_TEXT)
-            {
-                x64_wert_laden_gpr(rb, ia->op1, SPF_X64_RAX);
-                x64_rt_aufruf_1_int(kod, ziel, "sss_rt_ausgabe_text", SPF_X64_RAX);
-            }
-            else if (ia->typ == SPF_IR_TYP_BOOL)
-            {
-                x64_wert_laden_gpr(rb, ia->op1, SPF_X64_RAX);
-                x64_rt_aufruf_1_int(kod, ziel, "sss_rt_ausgabe_bool", SPF_X64_RAX);
-            }
-            else if (spf_ir_typ_ist_dezimal(ia->typ))
-            {
-                x64_wert_laden_xmm(rb, ia->op1, SPF_X64_XMM0);
-                spf_x64_call_relok(kod, bis_text("sss_rt_ausgabe_dezimal"));
-            }
-            else if (spf_ir_typ_ist_vorzeichenlos(ia->typ))
-            {
-                x64_wert_laden_gpr(rb, ia->op1, SPF_X64_RAX);
-                x64_rt_aufruf_1_int(kod, ziel, "sss_rt_ausgabe_nat", SPF_X64_RAX);
-            }
             else
             {
-                x64_wert_laden_gpr(rb, ia->op1, SPF_X64_RAX);
-                x64_rt_aufruf_1_int(kod, ziel, "sss_rt_ausgabe_ganz", SPF_X64_RAX);
+                w32 teil = (ia->ganz_wert == SYN_AUSGABE_TEIL);
+                if (ia->typ == SPF_IR_TYP_TEXT)
+                {
+                    x64_wert_laden_gpr(rb, ia->op1, SPF_X64_RAX);
+                    x64_rt_aufruf_1_int(kod, ziel, teil ? "sss_rt_ausgabe_teil_text" : "sss_rt_ausgabe_text", SPF_X64_RAX);
+                }
+                else if (ia->typ == SPF_IR_TYP_BOOL)
+                {
+                    x64_wert_laden_gpr(rb, ia->op1, SPF_X64_RAX);
+                    x64_rt_aufruf_1_int(kod, ziel, teil ? "sss_rt_ausgabe_teil_bool" : "sss_rt_ausgabe_bool", SPF_X64_RAX);
+                }
+                else if (spf_ir_typ_ist_dezimal(ia->typ))
+                {
+                    x64_wert_laden_xmm(rb, ia->op1, SPF_X64_XMM0);
+                    const char* sym = ia->typ == SPF_IR_TYP_D32
+                        ? (teil ? "sss_rt_ausgabe_teil_d32" : "sss_rt_ausgabe_d32")
+                        : (teil ? "sss_rt_ausgabe_teil_d64" : "sss_rt_ausgabe_dezimal");
+                    spf_x64_call_relok(kod, bis_text((char*)sym));
+                }
+                else if (spf_ir_typ_ist_vorzeichenlos(ia->typ))
+                {
+                    x64_wert_laden_gpr(rb, ia->op1, SPF_X64_RAX);
+                    x64_rt_aufruf_1_int(kod, ziel, teil ? "sss_rt_ausgabe_teil_nat" : "sss_rt_ausgabe_nat", SPF_X64_RAX);
+                }
+                else
+                {
+                    x64_wert_laden_gpr(rb, ia->op1, SPF_X64_RAX);
+                    x64_rt_aufruf_1_int(kod, ziel, teil ? "sss_rt_ausgabe_teil_ganz" : "sss_rt_ausgabe_ganz", SPF_X64_RAX);
+                }
             }
             break;
 
@@ -3167,9 +3187,58 @@ static const char sss_rt_eingebettet[] =
     "int64_t sss_rt_ergebnis_laden(int64_t i){ return (i>=0 && i<32) ? sss_erg[i] : 0; }\n"
     "void sss_rt_nullen(void* z, const void* u, int64_t g){ (void)u; if(g<=0) return; if(!z) sss_rt_panik_grund(5); memset(z, 0, (size_t)g); }\n"
     "void sss_rt_kopieren(void* z, const void* q, int64_t g){ if(g<=0) return; if(!z||!q) sss_rt_panik_grund(5); memmove(z, q, (size_t)g); }\n"
-    "void sss_rt_ausgabe_ganz(int64_t w){ printf(\"%lld\\n\", (long long)w); }\n"
-    "void sss_rt_ausgabe_nat(uint64_t w){ printf(\"%llu\\n\", (unsigned long long)w); }\n"
-    "void sss_rt_ausgabe_dezimal(double w){ printf(\"%g\\n\", w); }\n"
+    "void sss_rt_ausgabe_anfang(void){\n"
+    "#if defined(_WIN32) || defined(WIN32)\n"
+    "  _lock_file(stdout);\n"
+    "#else\n"
+    "  flockfile(stdout);\n"
+    "#endif\n"
+    "}\n"
+    "void sss_rt_ausgabe_ende(void){\n"
+    "  fputc('\\n', stdout);\n"
+    "#if defined(_WIN32) || defined(WIN32)\n"
+    "  _unlock_file(stdout);\n"
+    "#else\n"
+    "  funlockfile(stdout);\n"
+    "#endif\n"
+    "}\n"
+    "static void sss_rt_dezimal_debug_text(char* b, double w, int einfach){\n"
+    "  if(w!=w){ strcpy(b, \"NaN\"); return; }\n"
+    "  if(w-w!=0){ strcpy(b, w>0 ? \"inf\" : \"-inf\"); return; }\n"
+    "  uint64_t bits=0; memcpy(&bits, &w, 8);\n"
+    "  int vz=(int)(bits>>63); double aw=vz ? -w : w;\n"
+    "  if(aw==0.0){ strcpy(b, vz ? \"-0,0\" : \"0,0\"); return; }\n"
+    "  char e[48], z[24];\n"
+    "  for(int g=0; g<17; ++g){ snprintf(e, sizeof(e), \"%.*e\", g, aw); double d=strtod(e, NULL); if(einfach ? (float)d==(float)aw : d==aw) break; }\n"
+    "  const char* q=e; int k=0;\n"
+    "  for(; *q!='\\0' && *q!='e' && *q!='E'; ++q) if(*q!='.') z[k++]=*q;\n"
+    "  int x=(*q=='e' || *q=='E') ? atoi(q+1) : 0;\n"
+    "  while(k>1 && z[k-1]=='0') --k;\n"
+    "  int m=0; if(vz) b[m++]='-';\n"
+    "  if(x>=20 || x<-6){\n"
+    "    b[m++]=z[0]; b[m++]=',';\n"
+    "    if(k>1){ for(int i=1; i<k; ++i) b[m++]=z[i]; } else { b[m++]='0'; }\n"
+    "    snprintf(b+m, 24, \"e%d\", x); return;\n"
+    "  }\n"
+    "  if(x<0){\n"
+    "    b[m++]='0'; b[m++]=',';\n"
+    "    for(int i=0; i<-x-1; ++i) b[m++]='0';\n"
+    "    for(int i=0; i<k; ++i) b[m++]=z[i];\n"
+    "  } else {\n"
+    "    for(int i=0; i<=x; ++i) b[m++]=i<k ? z[i] : '0';\n"
+    "    b[m++]=',';\n"
+    "    if(k>x+1){ for(int i=x+1; i<k; ++i) b[m++]=z[i]; } else { b[m++]='0'; }\n"
+    "  }\n"
+    "  b[m]='\\0';\n"
+    "}\n"
+    "void sss_rt_ausgabe_teil_ganz(int64_t w){ printf(\"%lld\", (long long)w); }\n"
+    "void sss_rt_ausgabe_teil_nat(uint64_t w){ printf(\"%llu\", (unsigned long long)w); }\n"
+    "void sss_rt_ausgabe_teil_d32(double w){ char b[64]; sss_rt_dezimal_debug_text(b, w, 1); fputs(b, stdout); }\n"
+    "void sss_rt_ausgabe_teil_d64(double w){ char b[64]; sss_rt_dezimal_debug_text(b, w, 0); fputs(b, stdout); }\n"
+    "void sss_rt_ausgabe_ganz(int64_t w){ sss_rt_ausgabe_anfang(); sss_rt_ausgabe_teil_ganz(w); sss_rt_ausgabe_ende(); }\n"
+    "void sss_rt_ausgabe_nat(uint64_t w){ sss_rt_ausgabe_anfang(); sss_rt_ausgabe_teil_nat(w); sss_rt_ausgabe_ende(); }\n"
+    "void sss_rt_ausgabe_d32(double w){ sss_rt_ausgabe_anfang(); sss_rt_ausgabe_teil_d32(w); sss_rt_ausgabe_ende(); }\n"
+    "void sss_rt_ausgabe_dezimal(double w){ sss_rt_ausgabe_anfang(); sss_rt_ausgabe_teil_d64(w); sss_rt_ausgabe_ende(); }\n"
     "void\n"
     "sss_rt_roh_ausgabe(const uint8_t* sicht)\n"
     "{\n"
@@ -3441,18 +3510,27 @@ static const char sss_rt_eingebettet[] =
     "memcpy(&d, &bits, 8);\n"
     "*ziel = sss_128_von_double(d, (int)vorzeichen);\n"
     "}\n"
-    "void\n"
-    "sss_rt_ausgabe_128(const sss_u128* a, int64_t vorzeichen)\n"
-    "{\n"
-    "char text[48];\n"
-    "sss_128_text(text, *a, (int)vorzeichen);\n"
-    "puts(text);\n"
-    "}\n"
-    "void sss_rt_ausgabe_bool(int64_t w){ fputs(w ? \"wahr\\n\" : \"unwahr\\n\", stdout); }\n"
-    "void sss_rt_ausgabe_text(int64_t id){\n"
+    "void sss_rt_ausgabe_teil_128(const sss_u128* a, int64_t vorzeichen){ char text[48]; sss_128_text(text, *a, (int)vorzeichen); fputs(text, stdout); }\n"
+    "void sss_rt_ausgabe_128(const sss_u128* a, int64_t vorzeichen){ sss_rt_ausgabe_anfang(); sss_rt_ausgabe_teil_128(a, vorzeichen); sss_rt_ausgabe_ende(); }\n"
+    "void sss_rt_ausgabe_teil_bool(int64_t w){ fputs(w ? \"wahr\" : \"unwahr\", stdout); }\n"
+    "void sss_rt_ausgabe_bool(int64_t w){ sss_rt_ausgabe_anfang(); sss_rt_ausgabe_teil_bool(w); sss_rt_ausgabe_ende(); }\n"
+    "void sss_rt_ausgabe_roh_text(int64_t id){\n"
     "  if(id>=0 && id<sss_ta && sss_td && sss_tl && sss_tl[id]>0 && sss_td[id]) fwrite(sss_td[id], 1, (size_t)sss_tl[id], stdout);\n"
-    "  fputc('\\n', stdout);\n"
     "}\n"
+    "void sss_rt_ausgabe_teil_text(int64_t id){\n"
+    "  fwrite(\"\\xC2\\xBB\", 1, 2, stdout);\n"
+    "  if(id>=0 && id<sss_ta && sss_td && sss_tl && sss_tl[id]>0 && sss_td[id]){\n"
+    "    const char* d=sss_td[id]; int64_t n=sss_tl[id], st=0;\n"
+    "    for(int64_t i=0; i<n; ++i){\n"
+    "      const char* er=NULL;\n"
+    "      switch(d[i]){ case '\\n': er=\"\\\\n\"; break; case '\\r': er=\"\\\\r\"; break; case '\\t': er=\"\\\\t\"; break; case '\\0': er=\"\\\\0\"; break; case '\\\\': er=\"\\\\\\\\\"; break; default: break; }\n"
+    "      if(er){ if(i>st) fwrite(d+st, 1, (size_t)(i-st), stdout); fwrite(er, 1, 2, stdout); st=i+1; }\n"
+    "    }\n"
+    "    if(n>st) fwrite(d+st, 1, (size_t)(n-st), stdout);\n"
+    "  }\n"
+    "  fwrite(\"\\xC2\\xAB\", 1, 2, stdout);\n"
+    "}\n"
+    "void sss_rt_ausgabe_text(int64_t id){ sss_rt_ausgabe_anfang(); sss_rt_ausgabe_teil_text(id); sss_rt_ausgabe_ende(); }\n"
     "int64_t sss_rt_text_gleich(int64_t a, int64_t b){\n"
     "  if(a==b) return 1;\n"
     "  if(a<0||b<0||a>=sss_ta||b>=sss_ta||!sss_td||!sss_tl) return 0;\n"

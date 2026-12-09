@@ -49,6 +49,7 @@ x64_prüfer_alle_prüfungen_ausführen(
     x64_prüfer_prüfung_ausführen(schöpfer, prüfer, bis_text("x64 Native E2E Ausführung (-O0/-O2, ABI >6 Args, SSE2, *dyn)"), x64_prüfer_nativ_e2e_und_abi_prüfen, ausgabe);
     x64_prüfer_prüfung_ausführen(schöpfer, prüfer, bis_text("x64 Laufzeit-Sicherheit nativ (Überlauf, Div0 & Umbruch)"), x64_prüfer_nativ_sicherheit_und_fallen_prüfen, ausgabe);
     x64_prüfer_prüfung_ausführen(schöpfer, prüfer, bis_text("x64 N128/G128 nativ: Registerpaare, Aufrufe & Falten (-O0/-O2)"), x64_prüfer_nativ_128_bit_registerpaare_prüfen, ausgabe);
+    x64_prüfer_prüfung_ausführen(schöpfer, prüfer, bis_text("x64 #ausgabe: strukturierte Debug-Ausgabe VM vs. nativ (-O0/-O2)"), x64_prüfer_debug_ausgabe_parität_prüfen, ausgabe);
     x64_prüfer_prüfung_ausführen(schöpfer, prüfer, bis_text("x64 Volle VM-Parität auf allen 10 Beispielprogrammen in d/"), x64_prüfer_alle_beispiele_parität_prüfen, ausgabe);
     x64_prüfer_prüfung_ausführen(schöpfer, prüfer, bis_text("x64 Eingebettete Laufzeit (ohne q/rt/sss_rt.c)"), x64_prüfer_eingebettete_laufzeit_prüfen, ausgabe);
     x64_prüfer_prüfung_ausführen(schöpfer, prüfer, bis_text("x64 Ausgabe ohne Verzeichnisanteil & mit Umlaut"), x64_prüfer_ausgabe_ohne_verzeichnis_prüfen, ausgabe);
@@ -168,7 +169,8 @@ x64_prüfer_eingebettete_laufzeit_prüfen(SPF_schöpfer_t* schöpfer, X64_Prüfe
     SPF_ir_modul_t* modul = qs_x64_text_zu_ir(
         &sp, bs, bis_text("eingebettet.sss"),
         bis_text(
-            "Ausführen || () { a | G32 = 41. #ausgabe a + 1 "
+            "P || schablone { x | G32. y | D64. t | Text. }\n"
+            "Ausführen || () { p | P = { /x = 42; /y = 2,5; /t = »a\\nb« }. #ausgabe p "
             "m | G32 = 2147483647. m = m + 1. #ausgabe m }"),
         SPF_SICHERHEIT_DEBUG, SPF_OPT_STUFE_O0);
     TEST_ANNAHME(modul != NULL, "IR für die eingebettete Laufzeit fehlt");
@@ -184,7 +186,7 @@ x64_prüfer_eingebettete_laufzeit_prüfen(SPF_schöpfer_t* schöpfer, X64_Prüfe
         &sp, &bs, modul, exe, &exit_code, ausgabe_puffer, (g64)sizeof(ausgabe_puffer));
     TEST_ANNAHME(ok, "Verknüpfen mit eingebetteter Laufzeit fehlgeschlagen");
     TEST_ANNAHME_GL_G32(1, exit_code, "Überlauf muss mit Rückgabewert 1 enden");
-    TEST_ANNAHME(strstr(ausgabe_puffer, "42") != NULL, "Ausgabe der eingebetteten Laufzeit fehlt");
+    TEST_ANNAHME(strstr(ausgabe_puffer, "{ /x = 42; /y = 2,5; /t = »a\\nb« }") != NULL, "Ausgabe der eingebetteten Laufzeit fehlt");
     TEST_ANNAHME(strstr(ausgabe_puffer, "Ganzzahl-Überlauf") != NULL, "Meldung mit Umlaut fehlt");
 
     bis_speicher_arena_zerstören(&sp);
@@ -796,6 +798,97 @@ x64_prüfer_nativ_128_bit_registerpaare_prüfen(SPF_schöpfer_t* schöpfer, X64_
             "Natives Bauen/Ausführen fehlgeschlagen");
         TEST_ANNAHME_GL_G32(42, nat_code, "Natives Executable muss Exit-Code 42 liefern");
         TEST_ANNAHME_TXTGL(vm_str, nat_str, "Native Ausgabe muss exakt der VM entsprechen");
+    }
+
+    bis_speicher_arena_zerstören(&sp);
+    return prüfung_ergebnis_erfolg();
+}
+
+Prüfung_Ergebnis
+x64_prüfer_debug_ausgabe_parität_prüfen(SPF_schöpfer_t* schöpfer, X64_Prüfer* prüfer)
+{
+    (void)prüfer;
+    BIS_speicher_t sp = bis_speicher_arena(BIS_SPEICHER_MERKMAL_0);
+
+    const char* quelle =
+        "#lade \"std/speicher.sss\"\n"
+        "Punkt || schablone { x | G32. y | D64. }\n"
+        "Form || variante {\n"
+        "    Leer.\n"
+        "    Kreis | D32.\n"
+        "    Paar | (G32; Text).\n"
+        "    Rechteck | { breite | D64. höhe | D64. }.\n"
+        "}\n"
+        "Knoten || schablone { wert | G32. nächster | Option[*konst Knoten]. }\n"
+        "KnotenHilfe || (x | Option[*konst Knoten]) {}\n"
+        "Zähler || vertrag { Stand || (*konst ego) -> G32. }\n"
+        "impl Zähler für Punkt { Stand || (*konst ego) -> G32 { ergo ego/x. } }\n"
+        "Verdopple || (x | G32) -> G32 { ergo x * 2. }\n"
+        "Ausführen || () -> G32 {\n"
+        "    p | Punkt = { /x = 1; /y = 2,5 }.\n"
+        "    #ausgabe p\n"
+        "    #ausgabe &p\n"
+        "    #ausgabe 2,0\n"
+        "    #ausgabe »a\\nb\\tc\\\\d«\n"
+        "    #ausgabe nichts\n"
+        "    g128 | G128 = -170141183460469231731687303715884105727.\n"
+        "    a | [2]Punkt = { { /x = 1; /y = 2,0 }; { /x = 3; /y = 4,5 } }.\n"
+        "    s | []Punkt = { /daten = a/daten; /länge = 1 }.\n"
+        "    #ausgabe a\n"
+        "    #ausgabe s\n"
+        "    #ausgabe Form/Leer\n"
+        "    #ausgabe Form/Kreis(3,14)\n"
+        "    #ausgabe Form/Paar(7; »Hi«)\n"
+        "    #ausgabe Form/Rechteck { /breite = 1,0; /höhe = 2,5 }\n"
+        "    #ausgabe Option[*Punkt]/Etwas(&p)\n"
+        "    #ausgabe Option[*Punkt]/Nichts\n"
+        "    #ausgabe Option[G128]/Etwas(g128)\n"
+        "    dz | *dyn Zähler = &p.\n"
+        "    #ausgabe dz\n"
+        "    rf | (G32) -> G32 = Verdopple.\n"
+        "    #ausgabe rf\n"
+        "    k | Knoten = { /wert = 5; /nächster = /Nichts }.\n"
+        "    k/nächster = /Etwas(&k).\n"
+        "    #ausgabe k\n"
+        "    ergo 0.\n"
+        "}\n";
+
+    SPF_opt_stufe_e stufen[2] = { SPF_OPT_STUFE_O0, SPF_OPT_STUFE_O2 };
+    for (g32 si = 0; si < 2; ++si)
+    {
+        SPF_ir_modul_t* modul = qs_x64_text_zu_ir(
+            &sp, schöpfer->bs, bis_text("e2e_debug_ausgabe.sss"), bis_text((char*)quelle),
+            SPF_SICHERHEIT_DEBUG, stufen[si]);
+        TEST_ANNAHME_IST_NICHT_NULL(modul, "Debug-Ausgabe-IR fehlgeschlagen");
+
+        SPF_backend_t vm = spf_vm_backend();
+        void* vm_prog = vm.Übersetzen(&sp, modul, NULL);
+        TEST_ANNAHME_IST_NICHT_NULL(vm_prog, "VM-Übersetzung fehlgeschlagen");
+        SPF_ausgabe_puffer_t vm_buf;
+        bis_sf_init(&vm_buf);
+        SPF_backend_optionen_t opt = { .ausgabe = NULL, .ausgabe_puffer = &vm_buf };
+        SPF_backend_ergebnis_t vm_erg = vm.Ausführen(&sp, vm_prog, bis_text("Ausführen"), opt);
+        TEST_ANNAHME(vm_erg.erfolgreich, "VM-Ausführung fehlgeschlagen");
+        char vm_str[4096];
+        n64 vn = bis_sf_anzahl(&vm_buf);
+        for (n64 i = 0; i < vn && i < sizeof(vm_str) - 1; ++i) vm_str[i] = bis_sf_wert(&vm_buf, i);
+        vm_str[vn < sizeof(vm_str) ? vn : sizeof(vm_str) - 1] = '\0';
+
+        g32 nat_code = -1;
+        char nat_str[4096];
+#if defined(_WIN32) || defined(WIN32)
+        const char* exe = "e/qs_x64_debug_ausgabe.exe";
+#else
+        const char* exe = "e/qs_x64_debug_ausgabe";
+#endif
+        TEST_ANNAHME(
+            qs_x64_nativ_bauen_und_ausführen(&sp, &schöpfer->bs, modul, exe, &nat_code, nat_str, (g64)sizeof(nat_str)),
+            "Natives Bauen/Ausführen fehlgeschlagen");
+        TEST_ANNAHME_GL_G32(0, nat_code, "Natives Executable muss Exit-Code 0 liefern");
+        TEST_ANNAHME_TXTGL(vm_str, nat_str, "Native Debug-Ausgabe muss exakt der VM entsprechen");
+        TEST_ANNAHME(strstr(nat_str, "{ /x = 1; /y = 2,5 }\n") != NULL, "Strukturierte Schablonen-Ausgabe fehlt");
+        TEST_ANNAHME(strstr(nat_str, "/Rechteck { /breite = 1,0; /höhe = 2,5 }\n") != NULL, "Varianten-Ausgabe fehlt");
+        TEST_ANNAHME(strstr(nat_str, "&…") != NULL, "Tiefenlimit bei zyklischem Zeiger fehlt");
     }
 
     bis_speicher_arena_zerstören(&sp);

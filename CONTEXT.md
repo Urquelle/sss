@@ -109,8 +109,8 @@ _Avoid_: using, with
 Felder und Instanzmethoden der Basis sind direkt erreichbar, `*Abgeleitet` gilt als `*Basis`, eigene Methoden überdecken statisch. Verträge, assoziierte Funktionen und Konstanten der Basis werden nicht vererbt.
 _Avoid_: Vererbung (als Sprachkonstrukt), Oberklasse, Unterklasse
 
-**ausgabe**:
-Ausgabe auf Standardausgabe.
+**#ausgabe**:
+Debug-Ausgabe auf Standardausgabe: zeigt jeden Wert samt Struktur in Quelltextschreibweise ohne Lokalisierung (z. B. `{ /x = 1; /y = 2,5 }`, `»Text\n«`, `2,0`, `/Kreis(3,14)`, `&wert` mit Tiefenlimit `&…`, `<dyn Vertrag>`, `<Routine>`, `nichts`). Für formatierte Nutzerausgaben dient `std/ea.sss`.
 
 **final**:
 Anweisung die am Ende der aktuellen Zone ausgeführt wird (Deferred Execution, wie `defer` in Go/Rust).

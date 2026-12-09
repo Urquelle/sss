@@ -985,9 +985,13 @@ SYN_knoten_t* syn_anweisung_sprung(BIS_speicher_t* speicher, SPF_spanne_t spanne
 SYN_knoten_t* syn_anweisung_raus(BIS_speicher_t* speicher, SPF_spanne_t spanne);
 SYN_knoten_t* syn_anweisung_markierung(BIS_speicher_t* speicher, SPF_spanne_t spanne, BIS_text_t markierung);
 // `#ausgabe` (Fehlersuche) sowie die internen Operationen der Bibliothek std/ea.sss
-#define SYN_AUSGABE_WERT          0
+#define SYN_AUSGABE_WERT          0 // Einzelwert in Debug-Quelltextschreibweise mit Zeilenumbruch
 #define SYN_AUSGABE_ROH           1 // `#roh_ausgabe sicht`: Bytes unverändert auf die Standardausgabe
 #define SYN_AUSGABE_DEZIMAL_BYTES 2 // `#dezimal_bytes puffer`: Dezimalzahl in Bytes wandeln
+#define SYN_AUSGABE_ANFANG        3 // Ausgabesperre erwerben (Beginn eines zusammengesetzten `#ausgabe`)
+#define SYN_AUSGABE_ENDE          4 // Zeilenumbruch schreiben und Ausgabesperre freigeben
+#define SYN_AUSGABE_ROH_TEXT      5 // Internierten Text (`SPF_IR_TYP_TEXT`) roh ohne »« und ohne '\n' schreiben
+#define SYN_AUSGABE_TEIL          6 // Skalaren Wert in Debug-Quelltextschreibweise ohne '\n' schreiben
 
 SYN_knoten_t* syn_anweisung_ausgabe(BIS_speicher_t* speicher, SPF_spanne_t spanne, SYN_knoten_t* ausdruck);
 SYN_knoten_t* syn_anweisung_wert(BIS_speicher_t* speicher, SPF_spanne_t spanne, SYN_knoten_t* ausdruck);

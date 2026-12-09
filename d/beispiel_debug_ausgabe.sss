@@ -1,0 +1,83 @@
+## Beispielprogramm: Strukturierte Debug-Ausgabe mit `#ausgabe`
+## Aufruf: e/sss d/beispiel_debug_ausgabe.sss
+## Nativ:  e/sss --backend x64 -o e/debug_ausgabe d/beispiel_debug_ausgabe.sss
+
+#lade "std/speicher.sss"
+
+Punkt || schablone
+{
+    x | G32.
+    y | D64.
+}
+
+Form || variante
+{
+    Leer.
+    Kreis | D32.
+    Paar | (G32; Text).
+    Rechteck | { breite | D64. höhe | D64. }.
+}
+
+Knoten || schablone
+{
+    wert | G32.
+    nächster | Option[*konst Knoten].
+}
+
+KnotenHilfe || (k | Option[*konst Knoten]) {}
+
+Zähler || vertrag
+{
+    Stand || (*konst ego) -> G32.
+}
+
+impl Zähler für Punkt
+{
+    Stand || (*konst ego) -> G32 { ergo ego/x. }
+}
+
+Verdopple || (x | G32) -> G32 { ergo x * 2. }
+
+Ausführen || () -> G32
+{
+    ## Skalare in Quelltextschreibweise (ohne Lokalisierung)
+    #ausgabe 42
+    #ausgabe 2,0
+    #ausgabe 2,5
+    #ausgabe »Hallo\nWelt«
+    #ausgabe wahr
+    #ausgabe nichts
+
+    ## Schablonen, Zeiger, Felder und Sichten
+    p | Punkt = { /x = 1; /y = 2,5 }.
+    #ausgabe p
+    #ausgabe &p
+
+    punkte | [2]Punkt = { { /x = 1; /y = 2,0 }; { /x = 3; /y = 4,5 } }.
+    sicht | []Punkt = { /daten = punkte/daten; /länge = 1 }.
+    #ausgabe punkte
+    #ausgabe sicht
+
+    ## Varianten (Einheit, Einzel, Tupel, benamte Felder & Nischen-Option)
+    #ausgabe Form/Leer
+    #ausgabe Form/Kreis(3,14)
+    #ausgabe Form/Paar(7; »SSS«)
+    #ausgabe Form/Rechteck { /breite = 3,0; /höhe = 4,5 }
+    #ausgabe Option[*Punkt]/Etwas(&p)
+    #ausgabe Option[*Punkt]/Nichts
+
+    ## Symbolische Werte (*dyn, Mehrfachzeiger, Routine)
+    dz | *dyn Zähler = &p.
+    mz | [*]Punkt = punkte/daten.
+    rf | (G32) -> G32 = Verdopple.
+    #ausgabe dz
+    #ausgabe mz
+    #ausgabe rf
+
+    ## Verkettete Struktur (und Zyklen brechen am Tiefenlimit mit &… ab)
+    k2 | Knoten = { /wert = 20; /nächster = /Nichts }.
+    k1 | Knoten = { /wert = 10; /nächster = /Etwas(&k2) }.
+    #ausgabe k1
+
+    ergo 0.
+}

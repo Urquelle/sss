@@ -215,21 +215,188 @@ sss_rt_nullen(void* ziel, const void* ungenutzt, int64_t größe)
 }
 
 void
+sss_rt_ausgabe_anfang(void)
+{
+#if defined(_WIN32) || defined(WIN32)
+    _lock_file(stdout);
+#else
+    flockfile(stdout);
+#endif
+}
+
+void
+sss_rt_ausgabe_ende(void)
+{
+    fputc('\n', stdout);
+#if defined(_WIN32) || defined(WIN32)
+    _unlock_file(stdout);
+#else
+    funlockfile(stdout);
+#endif
+}
+
+static void
+sss_rt_dezimal_debug_text(char* b, double w, int einfach)
+{
+    if (w != w)
+    {
+        strcpy(b, "NaN");
+        return;
+    }
+    if (w - w != 0)
+    {
+        strcpy(b, w > 0 ? "inf" : "-inf");
+        return;
+    }
+    uint64_t bits = 0;
+    memcpy(&bits, &w, 8);
+    int vorzeichen = (int)(bits >> 63);
+    double aw = vorzeichen ? -w : w;
+    if (aw == 0.0)
+    {
+        strcpy(b, vorzeichen ? "-0,0" : "0,0");
+        return;
+    }
+    char e[48], z[24];
+    for (int genau = 0; genau < 17; ++genau)
+    {
+        snprintf(e, sizeof(e), "%.*e", genau, aw);
+        double d = strtod(e, NULL);
+        if (einfach ? (float)d == (float)aw : d == aw)
+        {
+            break;
+        }
+    }
+    const char* q = e;
+    int k = 0;
+    for (; *q != '\0' && *q != 'e' && *q != 'E'; ++q)
+    {
+        if (*q != '.')
+        {
+            z[k++] = *q;
+        }
+    }
+    int x = (*q == 'e' || *q == 'E') ? atoi(q + 1) : 0;
+    while (k > 1 && z[k - 1] == '0')
+    {
+        --k;
+    }
+    int m = 0;
+    if (vorzeichen)
+    {
+        b[m++] = '-';
+    }
+    if (x >= 20 || x < -6)
+    {
+        b[m++] = z[0];
+        b[m++] = ',';
+        if (k > 1)
+        {
+            for (int i = 1; i < k; ++i)
+            {
+                b[m++] = z[i];
+            }
+        }
+        else
+        {
+            b[m++] = '0';
+        }
+        snprintf(b + m, 24, "e%d", x);
+        return;
+    }
+    if (x < 0)
+    {
+        b[m++] = '0';
+        b[m++] = ',';
+        for (int i = 0; i < -x - 1; ++i)
+        {
+            b[m++] = '0';
+        }
+        for (int i = 0; i < k; ++i)
+        {
+            b[m++] = z[i];
+        }
+    }
+    else
+    {
+        for (int i = 0; i <= x; ++i)
+        {
+            b[m++] = i < k ? z[i] : '0';
+        }
+        b[m++] = ',';
+        if (k > x + 1)
+        {
+            for (int i = x + 1; i < k; ++i)
+            {
+                b[m++] = z[i];
+            }
+        }
+        else
+        {
+            b[m++] = '0';
+        }
+    }
+    b[m] = '\0';
+}
+
+void
+sss_rt_ausgabe_teil_ganz(int64_t wert)
+{
+    printf("%lld", (long long)wert);
+}
+
+void
+sss_rt_ausgabe_teil_nat(uint64_t wert)
+{
+    printf("%llu", (unsigned long long)wert);
+}
+
+void
+sss_rt_ausgabe_teil_d32(double wert)
+{
+    char b[64];
+    sss_rt_dezimal_debug_text(b, wert, 1);
+    fputs(b, stdout);
+}
+
+void
+sss_rt_ausgabe_teil_d64(double wert)
+{
+    char b[64];
+    sss_rt_dezimal_debug_text(b, wert, 0);
+    fputs(b, stdout);
+}
+
+void
 sss_rt_ausgabe_ganz(int64_t wert)
 {
-    printf("%lld\n", (long long)wert);
+    sss_rt_ausgabe_anfang();
+    sss_rt_ausgabe_teil_ganz(wert);
+    sss_rt_ausgabe_ende();
 }
 
 void
 sss_rt_ausgabe_nat(uint64_t wert)
 {
-    printf("%llu\n", (unsigned long long)wert);
+    sss_rt_ausgabe_anfang();
+    sss_rt_ausgabe_teil_nat(wert);
+    sss_rt_ausgabe_ende();
+}
+
+void
+sss_rt_ausgabe_d32(double wert)
+{
+    sss_rt_ausgabe_anfang();
+    sss_rt_ausgabe_teil_d32(wert);
+    sss_rt_ausgabe_ende();
 }
 
 void
 sss_rt_ausgabe_dezimal(double wert)
 {
-    printf("%g\n", wert);
+    sss_rt_ausgabe_anfang();
+    sss_rt_ausgabe_teil_d64(wert);
+    sss_rt_ausgabe_ende();
 }
 
 void
@@ -327,28 +494,38 @@ sss_rt_128_von_d64(int64_t bits, sss_u128* ziel, int64_t vorzeichen)
 }
 
 void
-sss_rt_ausgabe_128(const sss_u128* a, int64_t vorzeichen)
+sss_rt_ausgabe_teil_128(const sss_u128* a, int64_t vorzeichen)
 {
     char text[48];
     sss_128_text(text, *a, (int)vorzeichen);
-    puts(text);
+    fputs(text, stdout);
+}
+
+void
+sss_rt_ausgabe_128(const sss_u128* a, int64_t vorzeichen)
+{
+    sss_rt_ausgabe_anfang();
+    sss_rt_ausgabe_teil_128(a, vorzeichen);
+    sss_rt_ausgabe_ende();
+}
+
+void
+sss_rt_ausgabe_teil_bool(int64_t wert)
+{
+    fputs(wert != 0 ? "wahr" : "unwahr", stdout);
 }
 
 void
 sss_rt_ausgabe_bool(int64_t wert)
 {
-    fputs(wert != 0 ? "wahr\n" : "unwahr\n", stdout);
+    sss_rt_ausgabe_anfang();
+    sss_rt_ausgabe_teil_bool(wert);
+    sss_rt_ausgabe_ende();
 }
 
 void
-sss_rt_ausgabe_text(int64_t text_id)
+sss_rt_ausgabe_roh_text(int64_t text_id)
 {
-    // Text und Zeilenende bleiben auch bei mehreren Fäden zusammen
-#if defined(_WIN32) || defined(WIN32)
-    _lock_file(stdout);
-#else
-    flockfile(stdout);
-#endif
     if (text_id >= 0 && text_id < sss_rt_texte_anzahl &&
         sss_rt_texte_daten != NULL && sss_rt_texte_längen != NULL)
     {
@@ -358,12 +535,57 @@ sss_rt_ausgabe_text(int64_t text_id)
             fwrite(sss_rt_texte_daten[text_id], 1, (size_t)len, stdout);
         }
     }
-    fputc('\n', stdout);
-#if defined(_WIN32) || defined(WIN32)
-    _unlock_file(stdout);
-#else
-    funlockfile(stdout);
-#endif
+}
+
+void
+sss_rt_ausgabe_teil_text(int64_t text_id)
+{
+    fwrite("\xC2\xBB", 1, 2, stdout);
+    if (text_id >= 0 && text_id < sss_rt_texte_anzahl &&
+        sss_rt_texte_daten != NULL && sss_rt_texte_längen != NULL)
+    {
+        int64_t len = sss_rt_texte_längen[text_id];
+        const char* daten = sss_rt_texte_daten[text_id];
+        if (len > 0 && daten != NULL)
+        {
+            int64_t start = 0;
+            for (int64_t i = 0; i < len; ++i)
+            {
+                const char* ersatz = NULL;
+                switch (daten[i])
+                {
+                    case '\n': ersatz = "\\n"; break;
+                    case '\r': ersatz = "\\r"; break;
+                    case '\t': ersatz = "\\t"; break;
+                    case '\0': ersatz = "\\0"; break;
+                    case '\\': ersatz = "\\\\"; break;
+                    default: break;
+                }
+                if (ersatz != NULL)
+                {
+                    if (i > start)
+                    {
+                        fwrite(daten + start, 1, (size_t)(i - start), stdout);
+                    }
+                    fwrite(ersatz, 1, 2, stdout);
+                    start = i + 1;
+                }
+            }
+            if (len > start)
+            {
+                fwrite(daten + start, 1, (size_t)(len - start), stdout);
+            }
+        }
+    }
+    fwrite("\xC2\xAB", 1, 2, stdout);
+}
+
+void
+sss_rt_ausgabe_text(int64_t text_id)
+{
+    sss_rt_ausgabe_anfang();
+    sss_rt_ausgabe_teil_text(text_id);
+    sss_rt_ausgabe_ende();
 }
 
 int64_t

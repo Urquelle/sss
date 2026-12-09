@@ -6,6 +6,19 @@ Das Format orientiert sich an [Keep a Changelog](https://keepachangelog.com/de/1
 
 ## [Unreleased]
 
+## [0.14.0] - 2026-12-09
+
+### Hinzugefügt
+- **Strukturierte Debug-Ausgabe für `#ausgabe` (`sss-1u2`):** `#ausgabe` gibt jeden SSS-Wert samt Struktur in Quelltextschreibweise ohne Lokalisierung aus — in der Bytecode-VM, nativ (x86-64 inkl. eingebetteter Laufzeit) und unter WebAssembly:
+  - Schablonen (`{ /x = 1; /y = 2,5 }`, leer `{}`), feste Felder und Sichten (`{ 1; 2; 3 }`, leer `{}`), Varianten aller Arten (`/Leer`, `/Kreis(3,14)`, `/Paar(7; »SSS«)`, `/Rechteck { /breite = 3,0; /höhe = 4,5 }` sowie Nischen-`Option[*T]` und `Option[(…) -> …]`) und `Einheit` (`nichts`).
+  - Dezimalzahlen (`D32`/`D64`) immer mit Komma und `,0` bei glatten Werten (`2,0`, `2,5`, `0,0`, `-0,0`, `1,0e20`, `NaN`, `inf`, `-inf`); `Text` immer in `»…«` mit Escapes für `\n`, `\r`, `\t`, `\0`, `\\`.
+  - Einzelzeiger `*T` werden mit Tiefenlimit (16) dereferenziert (`&{ /x = 1; /y = 2,5 }`, bei Zyklen `&…`, bei `fremd typ` `<Zeiger>`, bei Null `<null>`); Mehrfachzeiger (`<Mehrfachzeiger>`), `*dyn Vertrag` (`<dyn Vertrag>`) und Routinenwerte (`<Routine>`) erscheinen symbolisch und plattformunabhängig deterministisch.
+  - Eigene Ausgabesperre (`ausgabe_sperre` in `q/spf/vm_faden.c`, `_lock_file`/`flockfile` nativ) hält mehrteilige `#ausgabe`-Zeilen auch bei parallelen Fäden zusammenhängend und verklemmungsfrei.
+  - Beispielprogramm `d/beispiel_debug_ausgabe.sss`; E2E- und VM/x64-Paritätsprüfungen in `t/ir_vm_prüfungen.c` und `t/x64_prüfungen.c`.
+
+### Geändert (nicht abwärtskompatibel)
+- **`#ausgabe` formatiert `Text` und Dezimalzahlen in Quelltextschreibweise:** `#ausgabe »Hallo«` gibt jetzt `»Hallo«` statt `Hallo` aus, `#ausgabe 2,5` gibt `2,5` statt `2.5` aus und `#ausgabe 2,0` gibt `2,0` statt `2` aus. Für Nutzerausgaben dient `Ausgabe` / `AusgabeZeile` aus `std/ea.sss`.
+
 ## [0.13.0] - 2026-12-09
 
 ### Hinzugefügt

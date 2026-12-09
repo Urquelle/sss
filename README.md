@@ -368,6 +368,8 @@ Ausführen || () -> G32
 
 ### 8. Standardbibliothek: `Speicherwirt` & Gepufferte E/A
 
+- **Textformatierung & Debug-Ausgabe:** `Ausgabe` / `AusgabeZeile` aus `std/ea.sss` für formatierte, lokalisierbare Nutzerausgabe; `#ausgabe <wert>` als Debug-Ausgabe für jeden Wert samt Struktur in Quelltextschreibweise ohne Lokalisierung (z. B. `{ /x = 1; /y = 2,5 }`, `»Hallo\nWelt«`, `/Rechteck { /breite = 3,0; /höhe = 4,5 }`, `&…` bei Zeigerzyklen).
+
 #### Textformatierung
 
 ```sss
@@ -693,6 +695,7 @@ Alle Kernfeatures lassen sich direkt mit dem Ersteller ausführen:
 | [`d/beispiel_vertrag_impl_generiks.sss`](d/beispiel_vertrag_impl_generiks.sss) | `vertrag`, `impl`, Operator-Verträge, `*dyn`, Generics & Const-Generics | `e/sss d/beispiel_vertrag_impl_generiks.sss` |
 | [`d/beispiel_sicherheit_umgebung_ea.sss`](d/beispiel_sicherheit_umgebung_ea.sss) | `konst`, `[*]T`, `+%`, `#umgebung`, `mit umgebung`, `Speicherwirt` & E/A | `e/sss d/beispiel_sicherheit_umgebung_ea.sss` |
 | [`d/beispiel_formatierung.sss`](d/beispiel_formatierung.sss) | Textformatierung, eigene `Formatierbar`-Typen, Lokalisierung | `e/sss d/beispiel_formatierung.sss` |
+| [`d/beispiel_debug_ausgabe.sss`](d/beispiel_debug_ausgabe.sss) | Strukturierte Debug-Ausgabe mit `#ausgabe` für alle Datentypen | `e/sss d/beispiel_debug_ausgabe.sss` |
 | [`d/beispiel_ganzzahlen_128.sss`](d/beispiel_ganzzahlen_128.sss) | `N128`/`G128` in voller Breite, formatiert | `e/sss d/beispiel_ganzzahlen_128.sss` |
 | [`d/beispiel_plattform_pfade.sss`](d/beispiel_plattform_pfade.sss) | Relative Pfadauflösung (`#lade`), UTF-8-Konsole & `--zeit`-Zeitmessung | `e/sss --zeit d/beispiel_plattform_pfade.sss` |
 | [`d/beispiel_robustheit_verschachtelung.sss`](d/beispiel_robustheit_verschachtelung.sss) | Tiefe Verschachtelung, `variante`/`weiche` & Fuzz-Regression | `e/sss d/beispiel_robustheit_verschachtelung.sss` |

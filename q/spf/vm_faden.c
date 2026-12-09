@@ -34,6 +34,7 @@ struct SPF_vm_faden_t
     g32 routine_id;
     n64 kontingent; // noch zugeteilte Schritte
     n64 schritte;
+    w32 ausgabe_gesperrt; // hält gerade `lauf->ausgabe_sperre` für ein mehrteiliges `#ausgabe`
     SPF_vm_wert_t* reg_stapel;
     SPF_vm_rahmen_t* rahmen_stapel;
 };
@@ -48,6 +49,7 @@ struct SPF_vm_lauf_t
     n64 bereich_anfang; // Beginn des Fadenbereichs = Ende des Hauptfaden-Speichers
     SPF_backend_optionen_t opt;
     BIS_sperre_t sperre;
+    BIS_sperre_t ausgabe_sperre; // hält ein mehrteiliges `#ausgabe` zusammenhängend (Reihenfolge: ausgabe_sperre -> sperre)
     BIS_bedingung_t geändert;
     SPF_vm_faden_t** fäden; // Index = Kennung - 1; Einträge bleiben, um doppeltes Warten zu erkennen
     n64 anzahl;
@@ -64,13 +66,24 @@ vm_lauf_abgebrochen(SPF_vm_lauf_t* lauf)
     return __atomic_load_n(&lauf->abbruch, __ATOMIC_ACQUIRE) != 0;
 }
 
-// Gibt die Sperre frei, unter der ein `#ausgabe` zusammenhängend bleibt
+// Sperrt bzw. entsperrt `ausgabe_sperre`, unter der ein `#ausgabe` zusammenhängend bleibt
+static void
+vm_lauf_ausgabe_sperren(SPF_vm_faden_t* faden)
+{
+    if (faden != NULL && !faden->ausgabe_gesperrt)
+    {
+        bis_bs_sperre_sperren(&faden->lauf->ausgabe_sperre);
+        faden->ausgabe_gesperrt = true;
+    }
+}
+
 static void
 vm_lauf_ausgabe_freigeben(SPF_vm_faden_t* faden)
 {
-    if (faden != NULL)
+    if (faden != NULL && faden->ausgabe_gesperrt)
     {
-        bis_bs_sperre_entsperren(&faden->lauf->sperre);
+        faden->ausgabe_gesperrt = false;
+        bis_bs_sperre_entsperren(&faden->lauf->ausgabe_sperre);
     }
 }
 
@@ -161,6 +174,7 @@ vm_faden_einstieg(void* kontext)
         lauf->speicher, lauf->prog, faden->routine_id, lauf->mem, lauf->mem_größe, &faden->sp,
         faden->umgebung_adr, faden->reg_stapel, faden->rahmen_stapel,
         0, &faden->schritte, &lauf->opt, faden, &argument);
+    vm_lauf_ausgabe_freigeben(faden);
 
     if (!erg.erfolgreich && !vm_lauf_abgebrochen(lauf))
     {
@@ -370,6 +384,7 @@ vm_lauf_erstellen(
     lauf->mem = lauf->roh + (SPF_VM_AUSRICHTUNG - (uintptr_t)lauf->roh % SPF_VM_AUSRICHTUNG) % SPF_VM_AUSRICHTUNG;
     memset(lauf->mem, 0, (size_t)lauf->bereich_anfang);
     bis_bs_sperre_init(&lauf->sperre);
+    bis_bs_sperre_init(&lauf->ausgabe_sperre);
     bis_bs_bedingung_init(&lauf->geändert);
     return lauf;
 }
@@ -433,6 +448,7 @@ vm_lauf_abschließen(SPF_vm_lauf_t* lauf, w32 haupt_aufgegeben)
     }
     bis_betriebssystem_speicher_freigeben(lauf->fäden);
     bis_bs_bedingung_zerstören(&lauf->geändert);
+    bis_bs_sperre_zerstören(&lauf->ausgabe_sperre);
     bis_bs_sperre_zerstören(&lauf->sperre);
     bis_betriebssystem_speicher_freigeben(lauf->roh);
     bis_betriebssystem_speicher_freigeben(lauf);
@@ -469,6 +485,7 @@ vm_haupt_einstieg(void* kontext)
             lauf->speicher, lauf->prog, haupt->start_id, lauf->mem, lauf->mem_größe, &sp, faden->umgebung_adr,
             faden->reg_stapel, faden->rahmen_stapel, 0, &faden->schritte, &lauf->opt, faden, NULL);
     }
+    vm_lauf_ausgabe_freigeben(faden);
 
     if (erg.erfolgreich && !vm_lauf_abgebrochen(lauf))
     {

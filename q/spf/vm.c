@@ -1075,6 +1075,174 @@ static SPF_backend_ergebnis_t vm_routine_ausführen_intern(
 
 #include "spf/vm_faden.c"
 
+static void
+vm_ausgabe_schreiben_faden(
+    BIS_speicher_t* speicher,
+    SPF_backend_optionen_t* opt,
+    SPF_vm_faden_t* faden,
+    const char* text,
+    size_t länge)
+{
+    if (länge == 0)
+    {
+        return;
+    }
+    if (faden != NULL)
+    {
+        bis_bs_sperre_sperren(&faden->lauf->sperre);
+        if (!vm_lauf_abgebrochen(faden->lauf))
+        {
+            vm_ausgabe_schreiben(speicher, opt, text, länge);
+        }
+        bis_bs_sperre_entsperren(&faden->lauf->sperre);
+        return;
+    }
+    vm_ausgabe_schreiben(speicher, opt, text, länge);
+}
+
+static void
+vm_dezimal_debug_text(char* b, double w, int einfach)
+{
+    if (w != w)
+    {
+        strcpy(b, "NaN");
+        return;
+    }
+    if (w - w != 0)
+    {
+        strcpy(b, w > 0 ? "inf" : "-inf");
+        return;
+    }
+    uint64_t bits = 0;
+    memcpy(&bits, &w, 8);
+    int vorzeichen = (int)(bits >> 63);
+    double aw = vorzeichen ? -w : w;
+    if (aw == 0.0)
+    {
+        strcpy(b, vorzeichen ? "-0,0" : "0,0");
+        return;
+    }
+    char e[48], z[24];
+    for (int genau = 0; genau < 17; ++genau)
+    {
+        snprintf(e, sizeof(e), "%.*e", genau, aw);
+        double d = strtod(e, NULL);
+        if (einfach ? (float)d == (float)aw : d == aw)
+        {
+            break;
+        }
+    }
+    const char* q = e;
+    int k = 0;
+    for (; *q != '\0' && *q != 'e' && *q != 'E'; ++q)
+    {
+        if (*q != '.')
+        {
+            z[k++] = *q;
+        }
+    }
+    int x = (*q == 'e' || *q == 'E') ? atoi(q + 1) : 0;
+    while (k > 1 && z[k - 1] == '0')
+    {
+        --k;
+    }
+    int m = 0;
+    if (vorzeichen)
+    {
+        b[m++] = '-';
+    }
+    if (x >= 20 || x < -6)
+    {
+        b[m++] = z[0];
+        b[m++] = ',';
+        if (k > 1)
+        {
+            for (int i = 1; i < k; ++i)
+            {
+                b[m++] = z[i];
+            }
+        }
+        else
+        {
+            b[m++] = '0';
+        }
+        snprintf(b + m, 24, "e%d", x);
+        return;
+    }
+    if (x < 0)
+    {
+        b[m++] = '0';
+        b[m++] = ',';
+        for (int i = 0; i < -x - 1; ++i)
+        {
+            b[m++] = '0';
+        }
+        for (int i = 0; i < k; ++i)
+        {
+            b[m++] = z[i];
+        }
+    }
+    else
+    {
+        for (int i = 0; i <= x; ++i)
+        {
+            b[m++] = i < k ? z[i] : '0';
+        }
+        b[m++] = ',';
+        if (k > x + 1)
+        {
+            for (int i = x + 1; i < k; ++i)
+            {
+                b[m++] = z[i];
+            }
+        }
+        else
+        {
+            b[m++] = '0';
+        }
+    }
+    b[m] = '\0';
+}
+
+static void
+vm_ausgabe_text_debug(
+    BIS_speicher_t* speicher,
+    SPF_backend_optionen_t* opt,
+    SPF_vm_faden_t* faden,
+    const char* daten,
+    size_t länge)
+{
+    vm_ausgabe_schreiben_faden(speicher, opt, faden, "\xC2\xBB", 2);
+    size_t start = 0;
+    for (size_t i = 0; i < länge; ++i)
+    {
+        const char* ersatz = NULL;
+        switch (daten[i])
+        {
+            case '\n': ersatz = "\\n"; break;
+            case '\r': ersatz = "\\r"; break;
+            case '\t': ersatz = "\\t"; break;
+            case '\0': ersatz = "\\0"; break;
+            case '\\': ersatz = "\\\\"; break;
+            default: break;
+        }
+        if (ersatz != NULL)
+        {
+            if (i > start)
+            {
+                vm_ausgabe_schreiben_faden(speicher, opt, faden, daten + start, i - start);
+            }
+            vm_ausgabe_schreiben_faden(speicher, opt, faden, ersatz, 2);
+            start = i + 1;
+        }
+    }
+    if (länge > start)
+    {
+        vm_ausgabe_schreiben_faden(speicher, opt, faden, daten + start, länge - start);
+    }
+    vm_ausgabe_schreiben_faden(speicher, opt, faden, "\xC2\xAB", 2);
+}
+
 // Argumente nach den Typen der C-Signatur in Bitmuster wandeln, rufen, Ergebnis zurückwandeln
 static w32
 vm_fremd_ausführen(
@@ -1778,17 +1946,47 @@ vm_routine_ausführen_kern(
 
             case SPF_IR_OP_AUSGABE:
             {
-                if (faden != NULL)
+                if (bef->imm_ganz == SYN_AUSGABE_ANFANG)
                 {
-                    bis_bs_sperre_sperren(&faden->lauf->sperre);
-                    if (vm_lauf_abgebrochen(faden->lauf)) // der Ausgabepuffer gehört dem Aufrufer
+                    vm_lauf_ausgabe_sperren(faden);
+                    break;
+                }
+                if (bef->imm_ganz == SYN_AUSGABE_ENDE)
+                {
+                    vm_ausgabe_schreiben_faden(speicher, opt, faden, "\n", 1);
+                    vm_lauf_ausgabe_freigeben(faden);
+                    break;
+                }
+                if (bef->imm_ganz == SYN_AUSGABE_ROH_TEXT)
+                {
+                    g64 tidx = regs[bef->a].g;
+                    if (tidx >= 0 && (n64)tidx < bis_sf_anzahl(&prog->texte))
                     {
-                        bis_bs_sperre_entsperren(&faden->lauf->sperre);
-                        break;
+                        BIS_text_t t = bis_sf_wert(&prog->texte, (n64)tidx);
+                        if (t.größe > 0 && t.daten != NULL)
+                        {
+                            vm_ausgabe_schreiben_faden(speicher, opt, faden, t.daten, (size_t)t.größe);
+                        }
                     }
+                    break;
+                }
+                if (bef->imm_ganz == SYN_AUSGABE_DEZIMAL_BYTES)
+                {
+                    n64 adr = regs[bef->a].n;
+                    n8* zahl_p = vm_bereich(mem, prüf_größe, adr, 32 + 512);
+                    if (zahl_p == NULL)
+                    {
+                        erg.erfolgreich = false;
+                        erg.schritte_ausgeführt = *schritte_zgr;
+                        erg.fehler_text = bis_text("VM: Ungültiger Speicherzugriff bei der Zahlenwandlung");
+                        return erg;
+                    }
+                    vm_dezimal_bytes(zahl_p);
+                    break;
                 }
                 if (bef->imm_ganz == SYN_AUSGABE_ROH)
                 {
+                    vm_lauf_ausgabe_sperren(faden);
                     n64 sicht = regs[bef->a].n;
                     n64 daten = 0, länge = 0;
                     const n8* sicht_p = vm_bereich(mem, prüf_größe, sicht, 16);
@@ -1808,26 +2006,16 @@ vm_routine_ausführen_kern(
                     }
                     if (länge > 0)
                     {
-                        vm_ausgabe_schreiben(speicher, opt, (const char*)daten_p, (size_t)länge);
+                        vm_ausgabe_schreiben_faden(speicher, opt, faden, (const char*)daten_p, (size_t)länge);
                     }
                     vm_lauf_ausgabe_freigeben(faden);
                     break;
                 }
-                if (bef->imm_ganz == SYN_AUSGABE_DEZIMAL_BYTES)
+
+                w32 komplett = (bef->imm_ganz == SYN_AUSGABE_WERT);
+                if (komplett)
                 {
-                    n64 adr = regs[bef->a].n;
-                    n8* zahl_p = vm_bereich(mem, prüf_größe, adr, 32 + 512);
-                    if (zahl_p == NULL)
-                    {
-                        erg.erfolgreich = false;
-                        erg.schritte_ausgeführt = *schritte_zgr;
-                        erg.fehler_text = bis_text("VM: Ungültiger Speicherzugriff bei der Zahlenwandlung");
-                        vm_lauf_ausgabe_freigeben(faden);
-                        return erg;
-                    }
-                    vm_dezimal_bytes(zahl_p);
-                    vm_lauf_ausgabe_freigeben(faden);
-                    break;
+                    vm_lauf_ausgabe_sperren(faden);
                 }
                 char puffer[128];
                 if (bef->typ == SPF_IR_TYP_TEXT)
@@ -1836,37 +2024,43 @@ vm_routine_ausführen_kern(
                     if (tidx >= 0 && (n64)tidx < bis_sf_anzahl(&prog->texte))
                     {
                         BIS_text_t t = bis_sf_wert(&prog->texte, (n64)tidx);
-                        vm_ausgabe_schreiben(speicher, opt, t.daten, (size_t)t.größe);
+                        vm_ausgabe_text_debug(speicher, opt, faden, t.daten != NULL ? t.daten : "", (size_t)(t.größe > 0 ? t.größe : 0));
                     }
-                    vm_ausgabe_schreiben(speicher, opt, "\n", 1);
+                    else
+                    {
+                        vm_ausgabe_text_debug(speicher, opt, faden, "", 0);
+                    }
                 }
                 else if (bef->typ == SPF_IR_TYP_BOOL)
                 {
-                    const char* s = regs[bef->a].g != 0 ? "wahr\n" : "unwahr\n";
-                    vm_ausgabe_schreiben(speicher, opt, s, strlen(s));
+                    const char* s = regs[bef->a].g != 0 ? "wahr" : "unwahr";
+                    vm_ausgabe_schreiben_faden(speicher, opt, faden, s, strlen(s));
                 }
                 else if (spf_ir_typ_ist_dezimal(bef->typ))
                 {
-                    int n = snprintf(puffer, sizeof(puffer), "%g\n", regs[bef->a].d);
-                    if (n > 0) vm_ausgabe_schreiben(speicher, opt, puffer, (size_t)n);
+                    vm_dezimal_debug_text(puffer, regs[bef->a].d, bef->typ == SPF_IR_TYP_D32);
+                    vm_ausgabe_schreiben_faden(speicher, opt, faden, puffer, strlen(puffer));
                 }
                 else if (spf_ir_typ_ist_128(bef->typ))
                 {
                     sss_128_text(puffer, regs[bef->a].q, bef->typ == SPF_IR_TYP_G128);
-                    vm_ausgabe_schreiben(speicher, opt, puffer, strlen(puffer));
-                    vm_ausgabe_schreiben(speicher, opt, "\n", 1);
+                    vm_ausgabe_schreiben_faden(speicher, opt, faden, puffer, strlen(puffer));
                 }
                 else if (spf_ir_typ_ist_vorzeichenlos(bef->typ))
                 {
-                    int n = snprintf(puffer, sizeof(puffer), "%llu\n", (unsigned long long)regs[bef->a].n);
-                    if (n > 0) vm_ausgabe_schreiben(speicher, opt, puffer, (size_t)n);
+                    int n = snprintf(puffer, sizeof(puffer), "%llu", (unsigned long long)regs[bef->a].n);
+                    if (n > 0) vm_ausgabe_schreiben_faden(speicher, opt, faden, puffer, (size_t)n);
                 }
                 else
                 {
-                    int n = snprintf(puffer, sizeof(puffer), "%lld\n", (long long)regs[bef->a].g);
-                    if (n > 0) vm_ausgabe_schreiben(speicher, opt, puffer, (size_t)n);
+                    int n = snprintf(puffer, sizeof(puffer), "%lld", (long long)regs[bef->a].g);
+                    if (n > 0) vm_ausgabe_schreiben_faden(speicher, opt, faden, puffer, (size_t)n);
                 }
-                vm_lauf_ausgabe_freigeben(faden);
+                if (komplett)
+                {
+                    vm_ausgabe_schreiben_faden(speicher, opt, faden, "\n", 1);
+                    vm_lauf_ausgabe_freigeben(faden);
+                }
             } break;
 
             case SPF_IR_OP_AUFRUF:
