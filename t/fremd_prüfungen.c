@@ -39,7 +39,19 @@ static const char qs_fremd_c_quelle[] =
     "E void qs_zählen(void) { ++qs_zähler; }\n"
     "E i32 qs_stand(void) { return qs_zähler; }\n"
     "E i32* qs_null(void) { return 0; }\n"
-    "E const i32* qs_vielleicht(i32 x) { static i32 w; w = x; return x ? &w : 0; }\n";
+    "E const i32* qs_vielleicht(i32 x) { static i32 w; w = x; return x ? &w : 0; }\n"
+    "E i32 qs_va_ganz(i32 n, ...) { __builtin_va_list a; __builtin_va_start(a, n); i32 s = 0;\n"
+    "  for (i32 i = 0; i < n; ++i) s += __builtin_va_arg(a, i32); __builtin_va_end(a); return s; }\n"
+    "E i64 qs_va_lang(i32 n, ...) { __builtin_va_list a; __builtin_va_start(a, n); i64 s = 0;\n"
+    "  for (i32 i = 0; i < n; ++i) s += __builtin_va_arg(a, i64); __builtin_va_end(a); return s; }\n"
+    "E double qs_va_gleit(i32 n, ...) { __builtin_va_list a; __builtin_va_start(a, n); double s = 0;\n"
+    "  for (i32 i = 0; i < n; ++i) s += __builtin_va_arg(a, double); __builtin_va_end(a); return s; }\n"
+    "E double qs_va_gemischt(i32 n, ...) { __builtin_va_list a; __builtin_va_start(a, n); double s = 0;\n"
+    "  for (i32 i = 0; i < n; ++i) { s += __builtin_va_arg(a, i32); s += 10 * __builtin_va_arg(a, double); }\n"
+    "  __builtin_va_end(a); return s; }\n"
+    "E double qs_va_promo(i32 n, ...) { __builtin_va_list a; __builtin_va_start(a, n);\n"
+    "  i32 x = __builtin_va_arg(a, i32); u32 y = __builtin_va_arg(a, u32); double z = __builtin_va_arg(a, double);\n"
+    "  __builtin_va_end(a); return x + y * 100.0 + z * 10000.0; }\n";
 
 #define QS_FREMD_KOPF \
     "#lade \"std/speicher.sss\"\n" \
@@ -111,6 +123,36 @@ static const char qs_fremd_programm[] =
     "  ergo 0.\n"
     "}\n";
 
+static const char qs_fremd_variadisch_programm[] =
+    "Va || #bibliothek »./qs_fremd_c.obj«.\n"
+    "fremd Va {\n"
+    "  qs_va_ganz || (n | G32; args | ...) -> G32.\n"
+    "  qs_va_lang || (n | G32; args | ...) -> G64.\n"
+    "  qs_va_gleit || (n | G32; args | ...) -> D64.\n"
+    "  qs_va_gemischt || (n | G32; args | ...) -> D64.\n"
+    "  qs_va_promo || (n | G32; args | ...) -> D64.\n"
+    "}\n"
+    "Ausführen || () -> G32\n"
+    "{\n"
+    "  annahme(qs_va_ganz(0) == 0).\n"
+    "  annahme(qs_va_ganz(3; 1; 2; 3) == 6).\n"
+    "  annahme(qs_va_ganz(10; 1; 2; 3; 4; 5; 6; 7; 8; 9; 10) == 55).\n"
+    "  x | G64 = 5.\n"
+    "  annahme(qs_va_lang(3; 3000000000; x; -1) == 3000000004).\n"
+    "  annahme(qs_va_gleit(4; 1,5; 2,5; 3,5; 4,5) == 12,0).\n"
+    "  annahme(qs_va_gemischt(6; 1; 1,5; 2; 2,5; 3; 3,5; 4; 4,5; 5; 5,5; 6; 6,5) == 261,0).\n"
+    "  g | G8 = -1.\n"
+    "  h | N16 = 7.\n"
+    "  d | D32 = 1,5.\n"
+    "  annahme(qs_va_promo(3; g; h; d) == 15699,0).\n"
+    "  f | [4]G32.\n"
+    "  f[0] = 10. f[1] = 20. f[2] = 30. f[3] = 40.\n"
+    "  annahme(qs_va_ganz(4; ..f) == 100).\n"
+    "  annahme(qs_va_ganz(5; 1000; ..f) == 1100).\n"
+    "  #ausgabe 4711\n"
+    "  ergo 0.\n"
+    "}\n";
+
 static const char qs_fremd_null_programm[] =
     QS_FREMD_KOPF
     "Ausführen || () -> G32\n"
@@ -178,6 +220,7 @@ void
 fremd_prüfer_alle_prüfungen_ausführen(SPF_schöpfer_t* schöpfer, Fremd_Prüfer* prüfer, FILE* ausgabe)
 {
     fremd_prüfer_prüfung_ausführen(schöpfer, prüfer, bis_text("Fremd: C-Bibliothek nativ (ABI, Layout, Griffe, -O0/-O2)"), fremd_prüfer_nativ_prüfen, ausgabe);
+    fremd_prüfer_prüfung_ausführen(schöpfer, prüfer, bis_text("Fremd: variadische C-Funktionen nativ (Promotionen, Spreizung, AL, -O0/-O2)"), fremd_prüfer_variadisch_nativ_prüfen, ausgabe);
     fremd_prüfer_prüfung_ausführen(schöpfer, prüfer, bis_text("Fremd: dieselbe C-Bibliothek in der VM (-O0/-O2)"), fremd_prüfer_vm_prüfen, ausgabe);
     fremd_prüfer_prüfung_ausführen(schöpfer, prüfer, bis_text("Fremd: »#!« mit und ohne Erlaubnis, abweichendes Ziel"), fremd_prüfer_erstellungszeit_prüfen, ausgabe);
     fremd_prüfer_prüfung_ausführen(schöpfer, prüfer, bis_text("Fremd: REPL behält Bibliotheken über Zeilen, ohne Erlaubnis nie"), fremd_prüfer_repl_prüfen, ausgabe);
@@ -186,6 +229,53 @@ fremd_prüfer_alle_prüfungen_ausführen(SPF_schöpfer_t* schöpfer, Fremd_Prüf
     fremd_prüfer_prüfung_ausführen(schöpfer, prüfer, bis_text("Fremd: VM erkennt erreichbare fremde Aufrufe"), fremd_prüfer_erreichbarkeit_prüfen, ausgabe);
     fremd_prüfer_prüfung_ausführen(schöpfer, prüfer, bis_text("Fremd: Auflösung der Bibliotheksnamen & C-Typen je Ziel"), fremd_prüfer_bibliotheken_prüfen, ausgabe);
     fremd_prüfer_prüfung_ausführen(schöpfer, prüfer, bis_text("Fremd: umgebung in R15, Laufzeitzustand je Faden"), fremd_prüfer_umgebung_prüfen, ausgabe);
+}
+
+// C-variadische Routinen (k/ffi.md 5.3), nativ: Win64 und SysV (`AL`), -O0 und -O2
+Prüfung_Ergebnis
+fremd_prüfer_variadisch_nativ_prüfen(SPF_schöpfer_t* schöpfer, Fremd_Prüfer* prüfer)
+{
+    (void)schöpfer;
+    (void)prüfer;
+    BIS_speicher_t sp = bis_speicher_arena(BIS_SPEICHER_MERKMAL_0);
+    BIS_betriebssystem_t bs = bis_bs();
+
+    TEST_ANNAHME(qs_fremd_c_quelle_schreiben(&bs), "C-Quelle schreiben");
+    const char* args[] = {"clang", "-std=c17", "-O2", "-c", "e/qs_fremd_c.c", "-o", "e/qs_fremd_c.obj"};
+    g32 code = -1;
+    char meldungen[2048] = {0};
+    TEST_ANNAHME(bis_bs_prozess_ausführen(&bs, args, 7, &code, meldungen, (g64)sizeof(meldungen), NULL) && code == 0,
+        "C-Bibliothek übersetzen");
+
+#if defined(_WIN32) || defined(WIN32)
+    const char* exe = "e/qs_fremd_va.exe";
+#else
+    const char* exe = "e/qs_fremd_va";
+#endif
+    const SPF_opt_stufe_e stufen[] = {SPF_OPT_STUFE_O0, SPF_OPT_STUFE_O2};
+    for (g32 i = 0; i < 2; ++i)
+    {
+        SPF_ir_modul_t* modul = qs_x64_text_zu_ir(&sp, bs, bis_text("e/qs_fremd_va.sss"),
+            bis_text((char*)qs_fremd_variadisch_programm), SPF_SICHERHEIT_DEBUG, stufen[i]);
+        TEST_ANNAHME(modul != NULL, "IR für das variadische Programm fehlt");
+        char ausgabe[1024] = {0};
+        code = -1;
+        TEST_ANNAHME(qs_x64_nativ_bauen_und_ausführen(&sp, &bs, modul, exe, &code, ausgabe, (g64)sizeof(ausgabe)),
+            "Variadisches Programm verknüpfen");
+        if (code != 0)
+        {
+            fprintf(stderr, "%s\n", ausgabe);
+        }
+        TEST_ANNAHME_GL_G32(0, code, "Variadisches Programm muss mit 0 enden");
+        TEST_ANNAHME(strstr(ausgabe, "4711") != NULL, "Ausgabe fehlt");
+    }
+
+    bis_bs_datei_löschen(&bs, bis_text("e/qs_fremd_c.c"));
+    bis_bs_datei_löschen(&bs, bis_text("e/qs_fremd_c.obj"));
+    qs_fremd_nebendateien_löschen(&bs);
+
+    bis_speicher_arena_zerstören(&sp);
+    return prüfung_ergebnis_erfolg();
 }
 
 Prüfung_Ergebnis

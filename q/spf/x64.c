@@ -890,6 +890,8 @@ x64_aufruf_ausgeben(SPF_x64_routine_bau_t* rb, const SPF_ir_anweisung_t* ia)
         SPF_ir_routine_t* zr = bis_sf_element(&rb->mb->modul->routinen, (n64)ia->ganz_wert);
         fremd = zr->ist_fremd ? zr : NULL;
     }
+    w32 c_variadisch = fremd != NULL && fremd->ist_c_variadisch;
+    g32 sysv_gleit_regs = 0; // SysV: Zahl der benutzten XMM-Register für `AL`
 
     // 1. Stapelargumente zuerst ablegen (nutzt nur Scratch RAX / XMM0)
     if (ziel == SPF_X64_ZIEL_WIN64)
@@ -920,6 +922,11 @@ x64_aufruf_ausgeben(SPF_x64_routine_bau_t* rb, const SPF_ir_anweisung_t* ia)
             {
                 x64_wert_laden_xmm(rb, aid, (SPF_x64_xmm_e)k);
                 x64_fremd_arg_anpassen(kod, fremd, at, (SPF_x64_xmm_e)k);
+                if (c_variadisch)
+                {
+                    // Win64: variable Argumente liest der Aufgerufene aus den Int-Registern; Fließkomma steht in beiden
+                    spf_x64_movq_rx(kod, x64_abi_int_arg_reg(ziel, k), (SPF_x64_xmm_e)k);
+                }
             }
             else
             {
@@ -959,6 +966,7 @@ x64_aufruf_ausgeben(SPF_x64_routine_bau_t* rb, const SPF_ir_anweisung_t* ia)
                 int_idx += 1;
             }
         }
+        sysv_gleit_regs = flt_idx < 8 ? flt_idx : 8;
         int_idx = 0;
         flt_idx = 0;
         for (g32 k = 0; k < anzahl; ++k)
@@ -983,6 +991,12 @@ x64_aufruf_ausgeben(SPF_x64_routine_bau_t* rb, const SPF_ir_anweisung_t* ia)
                 int_idx += 1;
             }
         }
+    }
+
+    // SysV: Bei C-variadischen Aufrufen enthält AL die Zahl der benutzten Vektorregister (RAX ist hier kein Argument)
+    if (c_variadisch && ziel != SPF_X64_ZIEL_WIN64)
+    {
+        spf_x64_mov_ri64(kod, SPF_X64_RAX, sysv_gleit_regs);
     }
 
     // 2. Direkter oder indirekter Aufruf

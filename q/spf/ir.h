@@ -180,6 +180,7 @@ struct SPF_ir_routine_t
     BIS_SegmentFeld(g32) aufruf_argumente;
     g32 nächste_wert_id;
     w32 ist_fremd;          // externe C-Routine: nur Signatur, keine Blöcke
+    w32 ist_c_variadisch;   // externe C-Routine mit `...`: Aufrufe dürfen mehr Argumente als parameter_typen haben
     BIS_text_t fremd_symbol;
     g32 fremd_bibliothek;   // externe Routine: Index in SPF_ir_modul_t.bibliotheken, sonst -1
 };

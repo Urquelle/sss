@@ -9,6 +9,7 @@
 static g32 senker_ausdruck_senken(SPF_senker_t* s, SYN_knoten_t* knoten);
 static g32 senker_lwert_adresse(SPF_senker_t* s, SYN_knoten_t* knoten);
 static void senker_anweisung_senken(SPF_senker_t* s, SYN_knoten_t* knoten);
+static g32 senker_c_variadischer_aufruf_senken(SPF_senker_t* s, SYN_knoten_t* knoten, SPF_ir_routine_t* hülle, SEM_datentyp_t* r_dt);
 static void senker_kompositum_in_ziel_senken(SPF_senker_t* s, SYN_knoten_t* knoten, g32 ziel_adr, SEM_datentyp_t* ziel_dt);
 static void senker_standardwerte(SPF_senker_t* s, g32 adr, SEM_datentyp_t* dt);
 static g32 senker_standardwert(SPF_senker_t* s, SEM_datentyp_t* dt, SPF_ir_typ_e ir_typ);
@@ -2680,14 +2681,6 @@ senker_ausdruck_senken(SPF_senker_t* s, SYN_knoten_t* knoten)
         {
             SYN_knoten_t* basis = knoten->ausdruck->aufruf.basis;
 
-            if (basis != NULL && basis->datentyp != NULL && basis->datentyp->art == SPF_DATENTYP_ART_ROUTINE &&
-                basis->datentyp->ist_c_variadisch)
-            {
-                spf_diagnostik_melden_fehler_fremd(s->speicher, s->diagnostik, knoten->spanne,
-                    bis_text("Der Aufruf einer variadischen C-Funktion ('name | ...') ist noch nicht umgesetzt (sss-uaw.6.2, sss-uaw.6.3)."));
-                return SPF_IR_WERT_UNGÜLTIG;
-            }
-
             // Varianten-Konstruktor: Form/Kreis(5,0), /Kreis(5,0), Form/Punkt(1,0; 2,0)
             if (knoten->ausdruck->aufruf.aufgelöste_routine == NULL &&
                 !knoten->ausdruck->aufruf.ist_methoden_aufruf &&
@@ -2890,6 +2883,11 @@ senker_ausdruck_senken(SPF_senker_t* s, SYN_knoten_t* knoten)
 
             SPF_ir_routine_t* ziel_r = bis_sf_element(&s->modul->routinen, (n64)routine_id);
             SEM_datentyp_t* ziel_dt = (mod != NULL) ? mod->datentyp : (ziel_sym != NULL ? ziel_sym->datentyp : NULL);
+            if (ziel_dt != NULL && ziel_dt->art == SPF_DATENTYP_ART_ROUTINE && ziel_dt->ist_c_variadisch &&
+                ziel_r->fremd_symbol.größe > 0)
+            {
+                return senker_c_variadischer_aufruf_senken(s, knoten, ziel_r, ziel_dt);
+            }
             BIS_feld_t argumente = knoten->ausdruck->aufruf.argumente;
             g32 arg_anzahl = bis_feld_anzahl(argumente);
             g32 hat_empf = knoten->ausdruck->aufruf.ist_methoden_aufruf ? 1 : 0;
@@ -3824,6 +3822,8 @@ senker_fremd_anlegen(SPF_senker_t* s, SPF_ir_routine_t* r, SYN_knoten_t* dekl)
 
     SPF_ir_routine_t* extern_r = spf_ir_routine_hinzufügen(s->speicher, s->modul, bis_text(name), r->rückgabe_typ);
     extern_r->ist_fremd = true;
+    extern_r->ist_c_variadisch = dekl->deklaration->symbol != NULL && dekl->deklaration->symbol->datentyp != NULL &&
+        dekl->deklaration->symbol->datentyp->ist_c_variadisch;
     extern_r->fremd_symbol = dekl->deklaration->fremd_symbol;
     extern_r->fremd_bibliothek = -1;
     r->fremd_symbol = bis_text(name);
@@ -3856,6 +3856,46 @@ senker_fremd_anlegen(SPF_senker_t* s, SPF_ir_routine_t* r, SYN_knoten_t* dekl)
     }
     extern_r->fremd_bibliothek = (g32)anz;
     bis_sf_hinzufügen(s->speicher, &s->modul->bibliotheken, eintrag);
+}
+
+// Rückgabe einer fremden Routine: `Option[*T]` landet als Zeiger im Speicher, ein `*T` darf nicht null sein
+static g32
+senker_fremd_ergebnis_prüfen(SPF_senker_t* s, SEM_datentyp_t* r_dt, BIS_text_t name, g32 ergebnis)
+{
+    SPF_ir_routine_t* r = s->aktuelle_routine;
+    SEM_datentyp_t* rdt = r_dt->routine.rückgabe;
+    if (senker_variante_ist_nische(rdt))
+    {
+        g32 slot = senker_emit_alloka(s, 8);
+        senker_emit_speichern(s, slot, ergebnis, SPF_IR_TYP_ZEIGER);
+        ergebnis = slot;
+    }
+    else if (rdt != NULL && rdt->art == SPF_DATENTYP_ART_ZEIGER && senker_sicherheits_prüfungen_aktiv(s))
+    {
+        SPF_ir_anweisung_t cmp = {
+            .op = SPF_IR_OP_GLEICH,
+            .typ = SPF_IR_TYP_BOOL,
+            .op1 = ergebnis,
+            .op2 = senker_konst_ganz(s, SPF_IR_TYP_ZEIGER, 0),
+        };
+        g32 ist_null = senker_emit(s, cmp, true);
+        g32 b_panik = spf_ir_block_hinzufügen(s->speicher, r, bis_text("fremd_null"))->id;
+        g32 b_ok = spf_ir_block_hinzufügen(s->speicher, r, bis_text("fremd_ok"))->id;
+        senker_emit_verzweigung(s, ist_null, b_panik, b_ok);
+
+        s->aktueller_block = b_panik;
+        char puffer[256];
+        snprintf(puffer, sizeof(puffer),
+            "Fremde Routine '%.*s' lieferte null für einen Zeiger, der nicht null sein darf",
+            (int)name.größe, name.daten);
+        g64 länge = (g64)strlen(puffer);
+        char* meldung = s->speicher->Anfordern(s->speicher, länge + 1);
+        memcpy(meldung, puffer, (size_t)länge + 1);
+        senker_emit_panik(s, meldung);
+
+        s->aktueller_block = b_ok;
+    }
+    return ergebnis;
 }
 
 // Rumpf der Hülle: `Option[*T]` ist im Speicher ein Zeiger, an C geht sein Wert
@@ -3912,39 +3952,130 @@ senker_fremd_hülle_senken(SPF_senker_t* s, SPF_ir_routine_t* r, SEM_datentyp_t*
         return;
     }
 
-    SEM_datentyp_t* rdt = r_dt->routine.rückgabe;
-    if (senker_variante_ist_nische(rdt))
-    {
-        g32 slot = senker_emit_alloka(s, 8);
-        senker_emit_speichern(s, slot, ergebnis, SPF_IR_TYP_ZEIGER);
-        ergebnis = slot;
-    }
-    else if (rdt != NULL && rdt->art == SPF_DATENTYP_ART_ZEIGER && senker_sicherheits_prüfungen_aktiv(s))
-    {
-        SPF_ir_anweisung_t cmp = {
-            .op = SPF_IR_OP_GLEICH,
-            .typ = SPF_IR_TYP_BOOL,
-            .op1 = ergebnis,
-            .op2 = senker_konst_ganz(s, SPF_IR_TYP_ZEIGER, 0),
-        };
-        g32 ist_null = senker_emit(s, cmp, true);
-        g32 b_panik = spf_ir_block_hinzufügen(s->speicher, r, bis_text("fremd_null"))->id;
-        g32 b_ok = spf_ir_block_hinzufügen(s->speicher, r, bis_text("fremd_ok"))->id;
-        senker_emit_verzweigung(s, ist_null, b_panik, b_ok);
-
-        s->aktueller_block = b_panik;
-        char puffer[256];
-        snprintf(puffer, sizeof(puffer),
-            "Fremde Routine '%.*s' lieferte null für einen Zeiger, der nicht null sein darf",
-            (int)name.größe, name.daten);
-        g64 länge = (g64)strlen(puffer);
-        char* meldung = s->speicher->Anfordern(s->speicher, länge + 1);
-        memcpy(meldung, puffer, (size_t)länge + 1);
-        senker_emit_panik(s, meldung);
-
-        s->aktueller_block = b_ok;
-    }
+    ergebnis = senker_fremd_ergebnis_prüfen(s, r_dt, name, ergebnis);
     senker_emit_rückgabe(s, ergebnis);
+}
+
+// Aufruf einer C-variadischen Routine (k/ffi.md 5.3). Er geht direkt an die externe Routine: die Hülle
+// kennt die variablen Argumente nicht. Jedes variable Argument wird nach den C-Standardpromotionen
+// übergeben; eine Spreizung `..feld` (`[N]T`, nur als letztes) wird in ihre Elemente aufgelöst.
+static g32
+senker_c_variadischer_aufruf_senken(SPF_senker_t* s, SYN_knoten_t* knoten, SPF_ir_routine_t* hülle, SEM_datentyp_t* r_dt)
+{
+    SPF_ir_routine_t* extern_r = spf_ir_routine_suchen(s->modul, hülle->fremd_symbol);
+    if (extern_r == NULL)
+    {
+        return SPF_IR_WERT_UNGÜLTIG;
+    }
+
+    BIS_feld_t argumente = knoten->ausdruck->aufruf.argumente;
+    g32 arg_anzahl = bis_feld_anzahl(argumente);
+    g32 fest = bis_feld_anzahl(r_dt->routine.parameter);
+
+    // Obergrenze der IR-Argumente: feste + einzelne + Elemente einer Spreizung
+    g64 maximal = arg_anzahl;
+    for (g32 i = fest; i < arg_anzahl; ++i)
+    {
+        SYN_knoten_t* arg = bis_feld_zgr_element(argumente, i);
+        if (arg->art == AST_KNOTEN_AUSDRUCK_VARIADISCH && arg->ausdruck->variadisch.ist_spreizung &&
+            arg->datentyp != NULL && arg->datentyp->art == SPF_DATENTYP_ART_FELD)
+        {
+            maximal += arg->datentyp->feld.anzahl;
+        }
+    }
+    g32* werte = s->speicher->Anfordern(s->speicher, (maximal > 0 ? maximal : 1) * (g64)sizeof(g32));
+    g32 anzahl = 0;
+
+    for (g32 i = 0; i < fest && i < arg_anzahl; ++i)
+    {
+        SYN_knoten_t* arg = bis_feld_zgr_element(argumente, i);
+        SEM_datentyp_t* pdt = *(SEM_datentyp_t**)bis_feld_zgr_element(r_dt->routine.parameter, i);
+        g32 w = senker_ausdruck_mit_zieltyp_senken(s, arg, pdt);
+        if (senker_variante_ist_nische(pdt))
+        {
+            w = senker_emit_laden(s, w, SPF_IR_TYP_ZEIGER);
+        }
+        if ((n64)i < bis_sf_anzahl(&extern_r->parameter_typen))
+        {
+            w = senker_wert_anpassen(s, w, bis_sf_wert(&extern_r->parameter_typen, (n64)i));
+        }
+        werte[anzahl++] = w;
+    }
+
+    for (g32 i = fest; i < arg_anzahl; ++i)
+    {
+        SYN_knoten_t* arg = bis_feld_zgr_element(argumente, i);
+        if (arg->art == AST_KNOTEN_AUSDRUCK_VARIADISCH && arg->ausdruck->variadisch.ist_spreizung)
+        {
+            SYN_knoten_t* folge = bis_feld_zgr_element(arg->ausdruck->variadisch.elemente, 0);
+            SEM_datentyp_t* feld_dt = folge->datentyp;
+            if (feld_dt == NULL || feld_dt->art != SPF_DATENTYP_ART_FELD || feld_dt->feld.anzahl < 0)
+            {
+                continue;
+            }
+            SEM_datentyp_t* elem_dt = feld_dt->feld.basis;
+            g64 elem_größe = senker_datentyp_größe(elem_dt);
+            g32 basis_adr = senker_lwert_adresse(s, folge);
+            if (basis_adr == SPF_IR_WERT_UNGÜLTIG)
+            {
+                basis_adr = senker_ausdruck_senken(s, folge); // Aggregat: der Wert ist seine Adresse
+            }
+            SEM_datentyp_t* konkret = sem_fremd_c_promotion(s->semantik, elem_dt);
+            for (g64 k = 0; k < feld_dt->feld.anzahl; ++k)
+            {
+                SPF_ir_anweisung_t versatz = {
+                    .op = SPF_IR_OP_ADRESSE_VERSATZ,
+                    .typ = SPF_IR_TYP_ZEIGER,
+                    .op1 = basis_adr,
+                    .op2 = SPF_IR_WERT_UNGÜLTIG,
+                    .ganz_wert = k * elem_größe,
+                };
+                g32 adr = senker_emit(s, versatz, true);
+                SPF_ir_typ_e et = senker_variante_ist_nische(elem_dt) ? SPF_IR_TYP_ZEIGER : spf_ir_typ_von_datentyp(elem_dt);
+                g32 w = senker_emit_laden(s, adr, et);
+                if (!senker_variante_ist_nische(elem_dt))
+                {
+                    w = senker_wert_anpassen(s, w, spf_ir_typ_von_datentyp(konkret));
+                }
+                werte[anzahl++] = w;
+            }
+            continue;
+        }
+
+        g32 w = senker_ausdruck_senken(s, arg);
+        SEM_datentyp_t* dt = arg->datentyp;
+        if (senker_variante_ist_nische(dt))
+        {
+            w = senker_emit_laden(s, w, SPF_IR_TYP_ZEIGER);
+        }
+        else
+        {
+            w = senker_wert_anpassen(s, w, spf_ir_typ_von_datentyp(sem_fremd_c_promotion(s->semantik, dt)));
+        }
+        werte[anzahl++] = w;
+    }
+
+    g32 arg_start = (g32)bis_sf_anzahl(&s->aktuelle_routine->aufruf_argumente);
+    for (g32 i = 0; i < anzahl; ++i)
+    {
+        bis_sf_hinzufügen(s->speicher, &s->aktuelle_routine->aufruf_argumente, werte[i]);
+    }
+    SPF_ir_anweisung_t aufruf = {
+        .op = SPF_IR_OP_AUFRUF,
+        .typ = extern_r->rückgabe_typ,
+        .op1 = SPF_IR_WERT_UNGÜLTIG,
+        .op2 = SPF_IR_WERT_UNGÜLTIG,
+        .ganz_wert = extern_r->id,
+        .arg_start = arg_start,
+        .arg_anzahl = anzahl,
+    };
+    w32 hat_wert = extern_r->rückgabe_typ != SPF_IR_TYP_EINHEIT;
+    g32 ergebnis = senker_emit(s, aufruf, hat_wert);
+    if (!hat_wert)
+    {
+        return ergebnis;
+    }
+    return senker_fremd_ergebnis_prüfen(s, r_dt, hülle->name, ergebnis);
 }
 
 // Rumpf einer `#eingebaut`-Routine: Parameter holen, eine IR-Operation, Ergebnis zurückgeben

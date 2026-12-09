@@ -871,7 +871,9 @@ spf_ir_modul_prüfen(
                     else
                     {
                         SPF_ir_routine_t* ziel_r = bis_sf_element(&modul->routinen, (n64)a->ganz_wert);
-                        if ((n64)a->arg_anzahl != bis_sf_anzahl(&ziel_r->parameter_typen))
+                        if (ziel_r->ist_c_variadisch
+                                ? (n64)a->arg_anzahl < bis_sf_anzahl(&ziel_r->parameter_typen)
+                                : (n64)a->arg_anzahl != bis_sf_anzahl(&ziel_r->parameter_typen))
                         {
                             spf_ir_prüf_fehler(speicher, diagnostik, "IR-Verifier: Falsche Argumentanzahl bei Aufruf");
                             ok = false;
