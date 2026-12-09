@@ -2445,7 +2445,19 @@ spf_syn_deklaration_einlesen(BIS_speicher_t* speicher, SPF_syntax_t* syntax, w32
     SPF_glied_t* punkte = (!mit_abschluss && spf_syn_ist(syntax, SPF_GLIED_PUNKT_PUNKT, 0))
         ? spf_syn_weiter(syntax, 1)
         : NULL;
-    SYN_knoten_t* spezifizierung = spf_syn_spezifizierung_einlesen(speicher, syntax);
+    SYN_knoten_t* spezifizierung = NULL;
+    if (punkte != NULL && spf_syn_ist(syntax, SPF_GLIED_PUNKT, 0))
+    {
+        // `name | ...`: variable Argumentzahl einer fremden C-Routine, ohne Typ
+        SPF_glied_t* dritter = spf_syn_weiter(syntax, 1);
+        spezifizierung = syn_spezifizierung_ungültig(speicher, spf_spanne_bereich(punkte->spanne, dritter->spanne));
+        spezifizierung->spezifizierung->ist_c_variadisch = true;
+        punkte = NULL;
+    }
+    else
+    {
+        spezifizierung = spf_syn_spezifizierung_einlesen(speicher, syntax);
+    }
     if (punkte != NULL && Spezifizierung_Gültig(spezifizierung))
     {
         SPF_spanne_t sp = spf_spanne_bereich(punkte->spanne, spezifizierung->spanne);
@@ -3047,6 +3059,17 @@ spf_syn_routine_versuchen(BIS_speicher_t* speicher, SPF_syntax_t* syntax, SPF_gl
         for (g32 i = 0; i < bis_feld_anzahl(parameter); ++i)
         {
             SYN_knoten_t* param = bis_feld_zgr_element(parameter, i);
+            if (syn_parameter_ist_c_variadisch(param))
+            {
+                if (i + 1 < bis_feld_anzahl(parameter) || bis_feld_anzahl(param->deklaration->namen) > 1 ||
+                    Ausdruck_Gültig(param->deklaration->initialisierung))
+                {
+                    spf_diagnostik_melden_fehler_variadisch(
+                        speicher, &syntax->diagnostik, param->spanne,
+                        bis_text("Ein C-variadischer Parameter 'name | ...' muss der letzte sein, genau einen Namen haben und darf keinen Standardwert besitzen."));
+                }
+                continue;
+            }
             if (!syn_parameter_ist_variadisch(param))
             {
                 continue;

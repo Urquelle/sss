@@ -271,8 +271,12 @@ sem_fremd_routine_prüfen(BIS_speicher_t* speicher, SEM_t* semantik, Syn_Deklara
     {
         SYN_knoten_t* pk = bis_feld_zgr_element(parameter, i);
         SYN_knoten_t* pn = bis_feld_zgr_element(pk->deklaration->namen, 0);
+        if (syn_parameter_ist_c_variadisch(pk))
+        {
+            continue; // 'name | ...' (k/ffi.md 5.3); die Argumente prüft der Aufruf
+        }
         const char* grund = syn_parameter_ist_variadisch(pk)
-            ? "Variadische C-Funktionen werden noch nicht unterstützt."
+            ? "'..T' ist kein C-Typ; variadische C-Funktionen deklarierst du mit 'name | ...'."
             : sem_fremd_wert_prüfen(&p, pk->datentyp, false);
         if (grund != NULL)
         {
@@ -337,5 +341,125 @@ sem_fremd_prüfen(BIS_speicher_t* speicher, SEM_t* semantik)
         {
             sem_fremd_routine_prüfen(speicher, semantik, knoten);
         }
+    }
+}
+
+// --- Variadische C-Funktionen (k/ffi.md 5.3) ---
+
+// Höchstzahl der Argumente (feste und variable) eines fremden Aufrufs: so viele Stack-Slots hat das Trampolin
+#define SEM_FREMD_ARGUMENTE_MAX 256
+
+// C-Standardpromotion eines variablen Arguments: G8/G16 → G32, N8/N16 → N32, D32 → D64
+SEM_datentyp_t*
+sem_fremd_c_promotion(SEM_t* semantik, SEM_datentyp_t* dt)
+{
+    if (!Datentyp_Gültig(dt))
+    {
+        return dt;
+    }
+    if (dt->art == SPF_DATENTYP_ART_GANZE_ZAHL && dt->größe < 4)
+    {
+        return sem_datentyp_ist_vorzeichenlos(dt) ? semantik->typen.n32 : semantik->typen.g32;
+    }
+    if (dt->art == SPF_DATENTYP_ART_DEZIMAL_ZAHL && dt->größe == 4)
+    {
+        return semantik->typen.dez64;
+    }
+    return dt;
+}
+
+// Typ eines variablen Arguments prüfen; meldet bei Fehlern und liefert false
+static w32
+sem_fremd_variadisch_typ_prüfen(
+    BIS_speicher_t* speicher,
+    SEM_t* semantik,
+    SPF_spanne_t spanne,
+    BIS_text_t routine,
+    SEM_datentyp_t* dt)
+{
+    if (!Datentyp_Gültig(dt))
+    {
+        return false;
+    }
+    SEM_fremd_prüfung_t p = {.speicher = speicher};
+    bis_sf_init(&p.besucht);
+    bis_sf_init(&p.besucht_schreibbar);
+    const char* grund = sem_fremd_wert_prüfen(&p, dt, false);
+    if (grund != NULL)
+    {
+        sem_fremd_melden(speicher, semantik, spanne, routine, bis_text("variables Argument"), grund);
+        return false;
+    }
+    return true;
+}
+
+// Variable Argumente (ab `fest`) eines Aufrufs einer C-variadischen Routine analysieren und prüfen.
+// Jedes Argument behält seinen Typ (Literale: G32/G64/D64); die Promotion machen die Backends
+// mit `sem_fremd_c_promotion`. Eine Spreizung `..feld` (nur `[N]T`, nur als letztes) bleibt ein
+// `AST_KNOTEN_AUSDRUCK_VARIADISCH`-Knoten mit `ist_spreizung` und dem Feldtyp als Datentyp.
+static void
+sem_fremd_variadisch_analysieren(
+    BIS_speicher_t* speicher,
+    SEM_t* semantik,
+    BIS_Feld(SYN_knoten_t)* argumente,
+    g32 fest,
+    BIS_text_t routine)
+{
+    g32 anzahl = bis_feld_anzahl(*argumente);
+    g64 slots = fest;
+    for (g32 i = fest; i < anzahl; ++i)
+    {
+        SYN_knoten_t* arg = bis_feld_zgr_element(*argumente, i);
+
+        if (arg->art == AST_KNOTEN_AUSDRUCK_VARIADISCH && arg->ausdruck->variadisch.ist_spreizung)
+        {
+            SYN_knoten_t* folge = bis_feld_zgr_element(arg->ausdruck->variadisch.elemente, 0);
+            sem_ausdruck_analysieren(speicher, semantik, folge, NULL);
+            arg->ausdruck->variadisch.ist_gepackt = true;
+            arg->datentyp = folge->datentyp;
+            if (i != anzahl - 1)
+            {
+                sem_fremd_melden(speicher, semantik, arg->spanne, routine, bis_text("variables Argument"),
+                    "Die Spreizung '..feld' muss das letzte Argument sein.");
+                continue;
+            }
+            if (!Datentyp_Gültig(folge->datentyp))
+            {
+                continue;
+            }
+            if (folge->datentyp->art != SPF_DATENTYP_ART_FELD || folge->datentyp->feld.anzahl < 0)
+            {
+                sem_fremd_melden(speicher, semantik, arg->spanne, routine, bis_text("variables Argument"),
+                    "Gespreizt werden nur Felder fester Länge '[N]T'; eine Folge oder ein '..T'-Parameter hat eine Länge zur Laufzeit.");
+                continue;
+            }
+            slots += folge->datentyp->feld.anzahl;
+            sem_fremd_variadisch_typ_prüfen(speicher, semantik, arg->spanne, routine, folge->datentyp->feld.basis);
+            continue;
+        }
+
+        sem_ausdruck_analysieren(speicher, semantik, arg, NULL);
+        SEM_datentyp_t* dt = arg->datentyp;
+        if (Datentyp_Gültig(dt) && (dt->merkmale & SPF_DATENTYP_MERKMAL_UNTYPISIERT) != 0)
+        {
+            // Literal ohne eigenen Typ: Ganzzahl G32 (zu groß: G64), Kommazahl D64
+            SEM_datentyp_t* konkret = dt->art == SPF_DATENTYP_ART_DEZIMAL_ZAHL
+                ? semantik->typen.dez64
+                : sem_typ_konkretisieren(semantik, dt);
+            if (konkret != dt)
+            {
+                sem_ausdruck_analysieren(speicher, semantik, arg, konkret);
+            }
+            dt = arg->datentyp;
+        }
+        sem_fremd_variadisch_typ_prüfen(speicher, semantik, arg->spanne, routine, dt);
+        slots += 1;
+    }
+
+    if (slots > SEM_FREMD_ARGUMENTE_MAX && anzahl > fest)
+    {
+        SYN_knoten_t* erstes = bis_feld_zgr_element(*argumente, fest);
+        sem_fremd_melden(speicher, semantik, erstes->spanne, routine, bis_text("variable Argumente"),
+            "Zu viele Argumente (höchstens 256 Stack-Plätze).");
     }
 }

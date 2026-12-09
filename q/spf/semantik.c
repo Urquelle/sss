@@ -182,6 +182,18 @@ sem_routine_signatur_vorbereiten(
     for (g32 i = 0; i < anzahl_parameter; ++i)
     {
         Syn_Deklaration* p = bis_feld_zgr_element(parameter_liste, i);
+        if (syn_parameter_ist_c_variadisch(p))
+        {
+            // `name | ...`: kein Parameter im Sinne der Typen; nur in fremden Routinen erlaubt
+            if (!SynDekl(knoten)->ist_fremd)
+            {
+                spf_diagnostik_melden_fehler_fremd(speicher, semantik->diagnostik, p->spanne,
+                    bis_text("'name | ...' ist nur in Routinen eines 'fremd'-Blocks erlaubt."));
+            }
+            datentyp->ist_c_variadisch = true;
+            p->datentyp = semantik->typen.ungültig;
+            continue;
+        }
         SEM_datentyp_t* p_dt = sem_spezifizierung_analysieren(
             speicher, semantik, SynDekl(p)->spezifizierung);
 
@@ -3691,6 +3703,10 @@ sem_argumente_vorbereiten(
     g32 arg_anz = bis_feld_anzahl(*argumente);
     if (erw_args <= 0) return;
 
+    if (syn_parameter_ist_c_variadisch(bis_feld_zgr_element(syn_params, erw_args - 1 + param_versatz)))
+    {
+        return; // C-variadisch: die variablen Argumente bleiben einzeln (sem_fremd_variadisch_analysieren)
+    }
     if (!syn_parameter_ist_variadisch(bis_feld_zgr_element(syn_params, erw_args - 1 + param_versatz)))
     {
         if (arg_anz < erw_args)
@@ -4105,7 +4121,8 @@ sem_routine_wert_prüfen(BIS_speicher_t* speicher, SEM_t* semantik, SYN_knoten_t
         BIS_feld_t parameter = routine->ausdruck->routine.parameter;
         for (g32 i = 0; i < bis_feld_anzahl(parameter); ++i)
         {
-            if (syn_parameter_ist_variadisch(bis_feld_zgr_element(parameter, i)))
+            if (syn_parameter_ist_variadisch(bis_feld_zgr_element(parameter, i)) ||
+                syn_parameter_ist_c_variadisch(bis_feld_zgr_element(parameter, i)))
             {
                 grund = "Eine variadische Routine kann noch nicht als Wert verwendet werden.";
             }
@@ -5434,7 +5451,8 @@ sem_ausdruck_analysieren_kern(
             sem_argumente_vorbereiten(speicher, basis->datentyp->deklaration, &ausdruck->aufruf.argumente, knoten->spanne, 0);
             anzahl_argumente = bis_feld_anzahl(ausdruck->aufruf.argumente);
 
-            if (anzahl_parameter != anzahl_argumente)
+            w32 ist_c_variadisch = basis->datentyp->ist_c_variadisch;
+            if (ist_c_variadisch ? anzahl_argumente < anzahl_parameter : anzahl_parameter != anzahl_argumente)
             {
                 spf_diagnostik_melden_fehler_unbekannter_ausdruck(
                     speicher, semantik->diagnostik, knoten->spanne, knoten);
@@ -5465,6 +5483,13 @@ sem_ausdruck_analysieren_kern(
                             speicher, semantik->diagnostik, argument->spanne, parameter, argument->datentyp);
                     }
                 }
+            }
+
+            if (ist_c_variadisch)
+            {
+                BIS_text_t routine_name = Symbol_Gültig(basis->symbol) ? basis->symbol->name : bis_text("");
+                sem_fremd_variadisch_analysieren(
+                    speicher, semantik, &ausdruck->aufruf.argumente, anzahl_parameter, routine_name);
             }
 
             SEM_datentyp_t* rückgabe = basis->datentyp->routine.rückgabe;

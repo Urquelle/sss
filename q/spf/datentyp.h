@@ -86,6 +86,7 @@ struct SEM_datentyp_t
     w32 ist_abgeschlossen;
     w32 ist_generisch_vorlage;
     w32 ist_umgebung; // die (je Modul eigene Sicht auf die) Schablone `Umgebung`
+    w32 ist_c_variadisch; // Routine: letzter Parameter `name | ...` (nur fremde Routinen), nicht in `routine.parameter`
     w32 ist_undurchsichtig; // `fremd typ`: Schablone ohne Inhalt, nur hinter '*' verwendbar
     SEM_datentyp_t* generik_vorlage;
     BIS_text_t monomorph_name;

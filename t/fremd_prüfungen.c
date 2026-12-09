@@ -305,7 +305,21 @@ fremd_prüfer_diagnosen_prüfen(SPF_schöpfer_t* schöpfer, Fremd_Prüfer* prüf
         { QS_B "V || vertrag { M || (*ego). }\nfremd C { f || (z | *dyn V). }", "'*dyn' ist kein C-Typ" },
         { QS_B "fremd C { f || (x | G128). }", "128-Bit" },
         { QS_B "fremd C { f || () -> (G32; G32). }", "nur einen Rückgabewert" },
-        { QS_B "fremd C { f || (x | ..G32). }", "Variadische" },
+        { QS_B "fremd C { f || (x | ..G32). }", "kein C-Typ" },
+        // Variadische C-Funktionen `name | ...` (k/ffi.md 5.3)
+        { QS_B "fremd C { f || (a | G32; args | ...) -> G32. g || (args | ...) -> G32. }\n"
+          "R || () -> G32 { x | G32 = 1. ergo f(x; 2; 3000000000; 2,5; &x) + g() + g(1). }", NULL },
+        { QS_B "fremd C { f || (a | G32; args | ...) -> G32. }\n"
+          "R || () -> G32 { a | [3]G32. ergo f(1; ..a). }", NULL },
+        { QS_B "fremd C { f || (puffer | [*]N8; n | N64; fmt | [*]konst N8; args | ...) -> G32. }\n"
+          "R || () -> G32 { b | [32]N8. ergo f(b/daten; 32; »%d %f«/daten; 1; 2,5). }", NULL },
+        { QS_B "fremd C { f || (args | ...; y | G32). }", "muss der letzte sein" },
+        { QS_B "fremd C { f || (a | ...; b | ...). }", "muss der letzte sein" },
+        { "R || (x | ...) { }", "nur in Routinen eines 'fremd'-Blocks" },
+        { QS_B "fremd C { f || (a | G32; args | ...). }\nR || () { f(1; »a«). }", "'Text' wird nicht umgewandelt" },
+        { QS_B "fremd C { f || (a | G32; args | ...). }\nR || () { f(1; wahr). }", "'Bool' ist in SSS 4 Byte" },
+        { QS_B "fremd C { f || (a | G32; args | ...). }\nR || (w | ..G32) { f(1; ..w). }", "Felder fester Länge" },
+        { QS_B "fremd C { f || (a | G32; args | ...). }\nR || () { z | [2]G32. f(1; ..z; 3). }", "letzte Argument" },
         { QS_B "S || schablone { a | G32. }\nfremd C { f || (s | S). }", "nur per Zeiger" },
         { QS_B "S || schablone { a | G32. }\nfremd C { f || () -> S. }", "nur per Zeiger" },
         { QS_B "S || schablone { a | Bool. }\nfremd C { f || (s | *S). }", "'Bool' ist in SSS 4 Byte" },

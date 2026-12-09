@@ -1,7 +1,7 @@
 # Concept: Foreign Function Interface (`fremd`)
 
 **Status:** Designed (grilled); stages 1 and 2 implemented  
-**Related Issues:** `sss-uaw` (FFI), `sss-uaw.1` (stage 1, implemented), `sss-uaw.9` (named area, implemented)
+**Related Issues:** `sss-uaw` (FFI), `sss-uaw.1` (stage 1, implemented), `sss-uaw.9` (named area, implemented), `sss-uaw.6` (variadic C functions, designed, section 5.3)
 
 ---
 
@@ -77,7 +77,7 @@ C || fremd »c«
 | payload-free `variante(Tag)` | the tag integer, **argument only** |
 | `-> Einheit` | `void` |
 
-Everything else is a compile error with its own diagnostic: `Text`, `[]T`, `*dyn`, 128-bit integers, multiple return values, `Bool` (4 bytes in SSS, C `_Bool` is 1 byte; write `N8` or `G32`), variadics (`..T`).
+Everything else is a compile error with its own diagnostic: `Text`, `[]T`, `*dyn`, 128-bit integers, multiple return values, `Bool` (4 bytes in SSS, C `_Bool` is 1 byte; write `N8` or `G32`), `..T` parameters. Variadic C functions use the separate form `name | ...` (section 5.3).
 
 ### 4.2 Pointers and null
 
@@ -168,6 +168,43 @@ The REPL re-runs all stored lines on every input, so side effects of foreign cal
 
 ---
 
+### 5.3 Variadic C functions (designed, `sss-uaw.6`)
+
+Grilled on 2026-12-09.
+
+**Declaration**
+
+```sss
+C || fremd »c«
+{
+    snprintf || (puffer | *N8, größe | N64, format | [*]konst N8, args | ...) -> G32.
+    Mittel   || (args | ...) -> D64.
+}
+```
+
+- `name | ...` is the last parameter, at most one. `..T` stays the SSS sequence and is still rejected in foreign signatures.
+- It may be the only parameter; no fixed parameter is required.
+- The name is documentation only. A foreign routine has no body, and arguments are passed positionally.
+
+**Arguments at the call**
+
+- Each variable argument keeps its static type. Allowed are the argument types of section 4.1: integers up to 64 bits, `D32`, `D64`, pointers, `Option` of pointers, payload-free variants. Everything else has its own diagnostic (`Bool`, `Text`, slices, `*dyn`, 128-bit integers, `schablone` by value).
+- The compiler applies the C default promotions: `G8`/`G16` → `int`, `N8`/`N16` → `unsigned int`, `D32` → `double`.
+- A literal without its own type is `G32`, or `G64` if it does not fit, and `D64` if it has a decimal comma. This is the only fixed default; write the type explicitly otherwise.
+- Spreading with `..feld` is allowed only for arrays of fixed length `[N]T`, at most once, and last. The elements are treated like single arguments (with promotion). Slices and forwarded `..T` parameters have a runtime length and are a diagnostic.
+- The limit of 256 stack slots (section 5.2) is checked at compile time.
+- There is no `va_list`, so `vprintf`-style routines are not supported. The format string is not checked; the declaration inside `fremd` is the visible boundary.
+
+**Backends**
+
+- Native (x64) and VM bridge are implemented together, for Win64 and SysV. Win64 needs nothing special (positional registers). On SysV, `AL` must hold the number of XMM registers used; the generic trampoline sets `AL` on **every** call, so no second variant is needed.
+
+**Done when** a self-built shared library with variadic routines (mixed integers and floating point, more arguments than registers, one spread) gives the same results in the VM as natively on Win64 **and** SysV, and an example in `d/` calls `snprintf` (not `printf`) and shows the result through `CTextBytes` and `#ausgabe`.
+
+**Note:** the symbol metadata system (reflection) should expose the "variadic" flag of a foreign signature once it exists.
+
+---
+
 ## 6. Acceptance Criteria for Stage 1
 
 - An example in `d/` natively calls C runtime routines using pointers, `Text/daten`, `D32`/`D64` and more than four (Win64) or six (SysV) arguments.
@@ -180,7 +217,7 @@ The REPL re-runs all stored lines on every input, so side effects of foreign cal
 
 ## 7. Later Work
 
-Callbacks (C calls SSS, including foreign threads), export as a C library, `schablone` by value, variadic C functions, per-platform library names, global C variables.
+Callbacks (C calls SSS, including foreign threads), export as a C library, `schablone` by value, variadic C functions, per-platform library names, global C variables. Variadic C functions are designed (section 5.3); spreading slices and `..T` parameters (runtime length) is a possible extension.
 
 ---
 
@@ -196,7 +233,7 @@ Callbacks (C calls SSS, including foreign threads), export as a C library, `scha
 
 ## 9. Compiler Impact Summary
 
-- **Lexer & Parser:** keyword `fremd`, directive `#bibliothek`, `fremd` blocks, `fremd typ`, symbol renaming.
+- **Lexer & Parser:** keyword `fremd`, directive `#bibliothek`, `fremd` blocks, `fremd typ`, symbol renaming, last parameter `name | ...` (5.3).
 - **Semantics:** C-compatibility check for signatures and `schablone`s, opaque types, niche layout for `Option` of pointers.
 - **IR & Backends:** external routines in the IR, symbol relocations and library arguments at link time, null checks on returned `*T`, `D32` ↔ `float` conversion at the boundary (the current x64 call lowering moves decimals as 64-bit values).
 - **Runtime note:** native `umgebung` lives in `R15`; stack arena and return slots are thread-local (`q/rt/sss_rt.c`). Callbacks must set up both on entry from C.

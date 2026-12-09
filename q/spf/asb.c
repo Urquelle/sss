@@ -284,6 +284,15 @@ syn_parameter_ist_variadisch(SYN_knoten_t* parameter)
            parameter->deklaration->spezifizierung->spezifizierung->ist_variadisch;
 }
 
+w32
+syn_parameter_ist_c_variadisch(SYN_knoten_t* parameter)
+{
+    return parameter != NULL && parameter->deklaration != NULL &&
+           parameter->deklaration->spezifizierung != NULL &&
+           parameter->deklaration->spezifizierung->spezifizierung != NULL &&
+           parameter->deklaration->spezifizierung->spezifizierung->ist_c_variadisch;
+}
+
 SYN_knoten_t*
 syn_ausdruck_ausführen(BIS_speicher_t* speicher, SPF_spanne_t spanne, SYN_knoten_t* ausdruck)
 {
@@ -1832,6 +1841,7 @@ syn_knoten_klonen(BIS_speicher_t* speicher, SYN_knoten_t* knoten)
             SYN_spezifizierung_t* z = k->spezifizierung;
             z->ist_konst = q->ist_konst;
             z->ist_variadisch = q->ist_variadisch;
+            z->ist_c_variadisch = q->ist_c_variadisch;
             switch (knoten->art)
             {
                 case AST_KNOTEN_SPEZIFIZIERUNG_BEZEICHNER:

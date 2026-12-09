@@ -502,6 +502,13 @@ main(int argc, char* argv[])
             }
         }
         SPF_ir_modul_t* ir_modul = spf_senker_ausführen(senker);
+        // Fehler des Senkers (z. B. noch nicht umgesetzte Konstrukte) beenden den Lauf, bevor die IR verwendet wird
+        if (spf_diagnostik_hat_fehler(*senker->diagnostik))
+        {
+            sss_diagnosen_ausgeben(senker->diagnostik, stderr);
+            rückgabe_code = 1;
+            goto aufräumen;
+        }
 
         // SSA-IR-Optimierungspipeline (gekoppelt an --modus, ueberschreibbar via --opt <0|1|2|s>)
         SPF_opt_stufe_e opt_stufe = spf_opt_stufe_von_modus(senker->sicherheits_modus);

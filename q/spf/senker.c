@@ -2680,6 +2680,14 @@ senker_ausdruck_senken(SPF_senker_t* s, SYN_knoten_t* knoten)
         {
             SYN_knoten_t* basis = knoten->ausdruck->aufruf.basis;
 
+            if (basis != NULL && basis->datentyp != NULL && basis->datentyp->art == SPF_DATENTYP_ART_ROUTINE &&
+                basis->datentyp->ist_c_variadisch)
+            {
+                spf_diagnostik_melden_fehler_fremd(s->speicher, s->diagnostik, knoten->spanne,
+                    bis_text("Der Aufruf einer variadischen C-Funktion ('name | ...') ist noch nicht umgesetzt (sss-uaw.6.2, sss-uaw.6.3)."));
+                return SPF_IR_WERT_UNGÜLTIG;
+            }
+
             // Varianten-Konstruktor: Form/Kreis(5,0), /Kreis(5,0), Form/Punkt(1,0; 2,0)
             if (knoten->ausdruck->aufruf.aufgelöste_routine == NULL &&
                 !knoten->ausdruck->aufruf.ist_methoden_aufruf &&
@@ -4099,6 +4107,7 @@ senker_asb_deklarationen_registrieren(SPF_senker_t* s, SYN_asb_t* asb, BIS_text_
                 for (g32 p = 0; p < p_anz; ++p)
                 {
                     SYN_knoten_t* pk = bis_feld_zgr_element(params, p);
+                    if (syn_parameter_ist_c_variadisch(pk)) continue; // 'name | ...': kein IR-Parameter
                     SYN_knoten_t* pn = bis_feld_zgr_element(pk->deklaration->namen, 0);
                     BIS_text_t pname = SynAusdr_Text(pn).wert;
                     SEM_datentyp_t* pdt = (pk->symbol != NULL && pk->symbol->datentyp != NULL)
@@ -4202,6 +4211,7 @@ senker_einzel_routine_registrieren(SPF_senker_t* s, SEM_symbol_t* sym, BIS_text_
         for (g32 p = 0; p < p_anz; ++p)
         {
             SYN_knoten_t* pk = bis_feld_zgr_element(params, p);
+            if (syn_parameter_ist_c_variadisch(pk)) continue; // 'name | ...': kein IR-Parameter
             SYN_knoten_t* pn = bis_feld_zgr_element(pk->deklaration->namen, 0);
             BIS_text_t pname = SynAusdr_Text(pn).wert;
             SEM_datentyp_t* pdt = (pk->symbol != NULL && pk->symbol->datentyp != NULL)
@@ -4259,6 +4269,7 @@ senker_einzel_routine_rumpf_senken(SPF_senker_t* s, SPF_ir_routine_t* r, SEM_dat
         for (g32 p = 0; p < p_anz; ++p)
         {
             SYN_knoten_t* pk = bis_feld_zgr_element(params, p);
+            if (syn_parameter_ist_c_variadisch(pk)) continue; // 'name | ...': kein IR-Parameter
             SYN_knoten_t* pn = bis_feld_zgr_element(pk->deklaration->namen, 0);
             BIS_text_t pname = SynAusdr_Text(pn).wert;
             SEM_symbol_t* psym = pk->symbol != NULL ? pk->symbol : pn->symbol;
@@ -4526,6 +4537,7 @@ senker_asb_rümpfe_senken(SPF_senker_t* s, SYN_asb_t* asb, SPF_ir_routine_t* ini
                 for (g32 p = 0; p < p_anz; ++p)
                 {
                     SYN_knoten_t* pk = bis_feld_zgr_element(params, p);
+                    if (syn_parameter_ist_c_variadisch(pk)) continue; // 'name | ...': kein IR-Parameter
                     SYN_knoten_t* pn = bis_feld_zgr_element(pk->deklaration->namen, 0);
                     BIS_text_t pname = SynAusdr_Text(pn).wert;
                     SEM_symbol_t* psym = pk->symbol != NULL ? pk->symbol : pn->symbol;
