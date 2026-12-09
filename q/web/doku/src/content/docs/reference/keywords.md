@@ -27,7 +27,7 @@ sidebar:
 | `solange` | as long as | `while` |
 | `raus` | out | `break` |
 | `weiter` | onward | `continue` |
-| `sprung` | jump | reserved for `goto` |
+| `sprung` | jump | `goto` to a label `<name>.` in the same routine |
 | `ergo` | therefore | `return` |
 | `oder_ergo` | or therefore | return early on error |
 | `wert` | value | result of a block expression |
@@ -43,7 +43,7 @@ sidebar:
 | `dyn` | | dynamic dispatch |
 | `ego` / `Ego` | I, self | `self` / `Self` |
 | `als` | as | bind the whole matched value |
-| `wobei` | where | bounds |
+| `wobei` | where | bounds after a signature, see [bounds](../../language/contracts-generics/#bounds-with-wobei) |
 | `wahr` / `unwahr` | true / untrue | `true` / `false` |
 | `nichts` | nothing | the only value of `Einheit` |
 | `undefiniert` | undefined | leave uninitialized |
@@ -58,9 +58,11 @@ sidebar:
 | `#import` | import a module |
 | `#ausgabe` | print a value |
 | `#umgebung` | add a context field |
+| `#roh_ausgabe` | write a `[]N8` view to standard output unchanged; used by `std/ea.sss` |
+| `#dezimal_bytes` | write the decimal buffer of `std/ea.sss` to standard output; used by that module |
 | `#wenn` / `#fehler` | conditional compilation / compile error |
 | `#bibliothek` | foreign library |
-| `#marke` | annotation |
-| `#eingebaut` | built-in routine, only in the bundled library |
+| `#marke` | annotation on the next statement; recorded in the syntax tree, no effect yet. Not a jump label (see [labels](../../language/basics/#labels-and-sprung)) |
+| `#eingebaut` | marks a routine without a body as implemented by the compiler, after the signature (`Laden[T] \|\| (ziel \| *konst T) -> T #eingebaut.`). Accepted only in the bundled `std` modules; elsewhere it is an error |
 
 A keyword can serve as a name when prefixed with `@`, for example `@wert`.

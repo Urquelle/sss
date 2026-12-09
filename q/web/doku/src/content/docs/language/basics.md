@@ -71,3 +71,26 @@ Ausführen || () -> G32
     }
 }
 ```
+
+## Labels and `sprung`
+
+A label is a name in angle brackets followed by a period. `sprung` jumps to it within the same
+routine, forwards or backwards. Prefer `für`, `solange`, `raus` and `weiter`; `sprung` is for the
+rare case they do not express.
+
+```sss
+Ausführen || () -> G32
+{
+    i | G32 = 0.
+    <schleife>.
+    i += 1.
+    wenn i < 3 { sprung schleife. }
+    ergo i.                          ## 3
+}
+```
+
+:::caution
+`#marke name` is **not** a label. It is an annotation that the parser records on the following
+statement and nothing evaluates yet. A `sprung` to a label that does not exist is currently not
+reported (it compiles to `ergo 0`).
+:::

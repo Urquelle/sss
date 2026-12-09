@@ -62,6 +62,26 @@ Tausche || [T](a | *T; b | *T)
 }
 ```
 
+## Bounds with `wobei`
+
+Bounds can be written inline (`[T | Gleich ∧ Ordnung]`) or after the signature with `wobei`. Each
+bound has the form `Type | Contract ∧ Contract` and several are separated by `;`. `wobei` works on
+routines and on `impl` blocks.
+
+```sss
+Anzeige || vertrag { Zeige || (*ego) -> G32. }
+
+## on a routine
+Doppelt || [T](x | *T) -> G32 wobei T | Anzeige { ergo x/Zeige() * 2. }
+
+## on an impl block
+Box[T] || schablone { inhalt | T. }
+impl[T] Box[T] wobei T | Anzeige
+{
+    Wert || (*ego) -> G32 { ergo ego/inhalt/Zeige(). }
+}
+```
+
 ## Dynamic dispatch
 
 ```sss

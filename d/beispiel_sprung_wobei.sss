@@ -1,0 +1,37 @@
+## Beispielprogramm: Sprungmarke mit sprung und Schranken mit wobei (sss-hlp.4)
+## Ausführen: e/sss d/beispiel_sprung_wobei.sss
+
+Anzeige || vertrag { Zeige || (*ego) -> G32. }
+
+Kiste || schablone { w | G32. }
+impl Anzeige für Kiste { Zeige || (*ego) -> G32 { ergo ego/w. } }
+
+## wobei an einer Routine
+Doppelt || [T](x | *T) -> G32 wobei T | Anzeige { ergo x/Zeige() * 2. }
+
+## wobei an einem impl-Block
+Box[T] || schablone { inhalt | T. }
+impl[T] Box[T] wobei T | Anzeige
+{
+    Wert || (*ego) -> G32 { ergo ego/inhalt/Zeige(). }
+}
+
+Ausführen || () -> G32
+{
+    k | Kiste = { /w = 21 }.
+    d |= Doppelt(&k).
+    annahme(d == 42).
+
+    b | Box[Kiste] = { /inhalt = { /w = 7 } }.
+    w |= b/Wert().
+    annahme(w == 7).
+
+    ## Marke <name>. und sprung (#marke ist keine Sprungmarke)
+    i | G32 = 0.
+    <schleife>.
+    i += 1.
+    wenn i < 3 { sprung schleife. }
+    annahme(i == 3).
+    #ausgabe i
+    ergo 0.
+}
