@@ -50,7 +50,7 @@
       "patterns": [
         {
           "name": "keyword.control.directive.sss",
-          "match": "#(?:import|lade|bibliothek|umgebung|ausgabe|marke|wenn|fehler|eingebaut|!)"
+          "match": "#(?:import|lade|bibliothek|export|umgebung|ausgabe|marke|wenn|fehler|eingebaut|!)"
         }
       ]
     },

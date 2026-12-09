@@ -23,6 +23,7 @@ struct SPF_syntax_t
     g32 rekursion_tiefe;
     w32 tiefe_fehler_gemeldet;
     g32 verworfen_tiefe; // > 0 in einem verworfenen `#wenn`-Zweig
+    g32 export_sperre;   // > 0 in einem Rumpf oder Mitglied: `#export` gilt nur auf der obersten Ebene
     // Per `#lade` eingebundene Dateien der Übersetzungseinheit; geladene Dateien teilen sie sich
     BIS_tabelle_t* geladene;
 };

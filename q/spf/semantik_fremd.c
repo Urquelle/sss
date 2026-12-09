@@ -326,7 +326,7 @@ sem_fremd_callback_signatur_prüfen(SEM_fremd_prüfung_t* p, SEM_datentyp_t* dt)
         }
         if (sem_fremd_ist_wert_schablone_cb(pt))
         {
-            return "Eine Schablone als Wert in einem Callback wird noch nicht unterstützt; übergib einen Zeiger.";
+            return "Eine Schablone als Wert in einem Callback oder Export wird noch nicht unterstützt; übergib einen Zeiger.";
         }
         const char* grund = sem_fremd_wert_prüfen(p, pt, true);
         if (grund != NULL)
@@ -343,7 +343,7 @@ sem_fremd_callback_signatur_prüfen(SEM_fremd_prüfung_t* p, SEM_datentyp_t* dt)
         }
         if (sem_fremd_ist_wert_schablone_cb(rt))
         {
-            return "Eine Schablone als Wert in einem Callback wird noch nicht unterstützt; übergib einen Zeiger.";
+            return "Eine Schablone als Wert in einem Callback oder Export wird noch nicht unterstützt; übergib einen Zeiger.";
         }
         return sem_fremd_wert_prüfen(p, rt, false);
     }
@@ -677,5 +677,129 @@ sem_fremd_variadisch_analysieren(
         SYN_knoten_t* erstes = bis_feld_zgr_element(*argumente, fest);
         sem_fremd_melden(speicher, semantik, erstes->spanne, routine, bis_text("variable Argumente"),
             "Zu viele Argumente (höchstens 256 Stack-Plätze).");
+    }
+}
+
+// --- Export als C-Bibliothek (k/ffi.md 5.6): `#export` hinter der Signatur einer Routine mit Rumpf ---
+
+static void
+sem_export_melden(
+    BIS_speicher_t* speicher, SEM_t* semantik, SPF_spanne_t spanne, BIS_text_t routine, const char* grund)
+{
+    char puffer[512];
+    int n = snprintf(puffer, sizeof(puffer), "Export '%.*s': %s", (int)routine.größe, routine.daten, grund);
+    n64 länge = n < 0 ? 0 : (n >= (int)sizeof(puffer) ? sizeof(puffer) - 1 : (n64)n);
+    char* kopie = speicher->Anfordern(speicher, (g64)länge + 1);
+    memcpy(kopie, puffer, länge);
+    kopie[länge] = '\0';
+    spf_diagnostik_melden_fehler_fremd(speicher, semantik->diagnostik, spanne, bis_text(kopie));
+}
+
+typedef struct SEM_export_eintrag_t
+{
+    BIS_text_t c_name;
+    SPF_spanne_t spanne;
+} SEM_export_eintrag_t;
+
+// Prüft jede Routine der obersten Ebene mit `#export`: Rumpf, keine Methode, keine Generik, Signatur wie bei
+// Callbacks (die Argumente kommen von C), C-Name, keine zwei gleichen C-Namen
+static void
+sem_export_prüfen(BIS_speicher_t* speicher, SEM_t* semantik)
+{
+    BIS_SegmentFeld(SEM_export_eintrag_t) bekannt;
+    bis_sf_init(&bekannt);
+
+    g32 anzahl = bis_feld_anzahl(semantik->asb->anweisungen);
+    for (g32 i = 0; i < anzahl; ++i)
+    {
+        SYN_knoten_t* anweisung = bis_feld_zgr_element(semantik->asb->anweisungen, i);
+        if (anweisung->art != AST_KNOTEN_ANWEISUNG_DEKLARATION)
+        {
+            continue;
+        }
+        Syn_Deklaration* knoten = anweisung->anweisung->deklaration.deklaration;
+        if (knoten == NULL || knoten->art != AST_KNOTEN_DEKLARATION_ROUTINE || knoten->deklaration == NULL)
+        {
+            continue;
+        }
+        SYN_deklaration_t* dekl = knoten->deklaration;
+        SYN_knoten_t* routine = dekl->routine.ausdruck;
+        if (routine == NULL || routine->ausdruck == NULL || !routine->ausdruck->routine.ist_export)
+        {
+            continue;
+        }
+
+        SYN_knoten_t* name_knoten = bis_feld_zgr_element(dekl->namen, 0);
+        BIS_text_t name = SynAusdr_Text(name_knoten).wert;
+        SPF_spanne_t spanne = routine->ausdruck->routine.export_spanne;
+        BIS_text_t c_name = routine->ausdruck->routine.export_name.größe > 0 ? routine->ausdruck->routine.export_name : name;
+
+        const char* grund = NULL;
+        SYN_ausdruck_t* r = routine->ausdruck;
+        if (dekl->ist_fremd)
+        {
+            grund = "Eine fremde Routine hat keinen Rumpf und kann nicht exportiert werden.";
+        }
+        else if (r->routine.rumpf == NULL || r->routine.rumpf->art == AST_KNOTEN_ANWEISUNG_UNGÜLTIG)
+        {
+            grund = "'#export' braucht eine Routine mit Rumpf.";
+        }
+        else if (r->routine.ist_methode)
+        {
+            grund = "Eine Methode kann nicht exportiert werden.";
+        }
+        else if (bis_feld_anzahl(dekl->generik_parameter) > 0 || bis_feld_anzahl(r->routine.generik_parameter) > 0)
+        {
+            grund = "Eine generische Routine kann nicht exportiert werden.";
+        }
+        else if (!sem_fremd_symbol_gültig(c_name))
+        {
+            grund = "Der C-Name muss ein ASCII-Bezeichner sein und darf nicht mit 'sss_' beginnen.";
+        }
+        if (grund != NULL)
+        {
+            sem_export_melden(speicher, semantik, spanne, name, grund);
+            continue;
+        }
+
+        // Signatur: Argumente kommen von C, das Ergebnis geht an C
+        SEM_symbol_t* symbol = dekl->symbol;
+        if (symbol != NULL && symbol->datentyp != NULL && symbol->datentyp->art == SPF_DATENTYP_ART_ROUTINE)
+        {
+            SEM_fremd_prüfung_t p = {.speicher = speicher};
+            bis_sf_init(&p.besucht);
+            bis_sf_init(&p.besucht_schreibbar);
+            BIS_feld_t parameter = r->routine.parameter;
+            for (g32 k = 0; k < bis_feld_anzahl(parameter); ++k)
+            {
+                if (syn_parameter_ist_variadisch(bis_feld_zgr_element(parameter, k)))
+                {
+                    sem_export_melden(speicher, semantik, spanne, name,
+                        "Ein variadischer Parameter '..T' kann nicht exportiert werden; übergib einen Zeiger und die Länge.");
+                    grund = "";
+                }
+            }
+            if (grund == NULL)
+            {
+                grund = sem_fremd_callback_signatur_prüfen(&p, symbol->datentyp);
+                if (grund != NULL)
+                {
+                    sem_export_melden(speicher, semantik, spanne, name, grund);
+                }
+            }
+        }
+
+        // Zwei Exports mit demselben C-Namen
+        for (n64 k = 0; k < bis_sf_anzahl(&bekannt); ++k)
+        {
+            SEM_export_eintrag_t e = bis_sf_wert(&bekannt, k);
+            if (bis_text_ist_gleich(e.c_name, c_name))
+            {
+                sem_export_melden(speicher, semantik, spanne, name, "Der C-Name ist schon für einen anderen Export vergeben.");
+                break;
+            }
+        }
+        SEM_export_eintrag_t neu = {.c_name = c_name, .spanne = spanne};
+        bis_sf_hinzufügen(speicher, &bekannt, neu);
     }
 }

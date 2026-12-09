@@ -710,6 +710,7 @@ static void
 sem_einbettung_alle_methoden_prüfen(BIS_speicher_t* speicher, SEM_t* semantik);
 
 static void sem_fremd_prüfen(BIS_speicher_t* speicher, SEM_t* semantik);
+static void sem_export_prüfen(BIS_speicher_t* speicher, SEM_t* semantik);
 
 void
 sem_starten(SPF_schöpfer_t* schöpfer, SEM_t* semantik, w32 mit_hauptmethode)
@@ -758,6 +759,7 @@ sem_starten(SPF_schöpfer_t* schöpfer, SEM_t* semantik, w32 mit_hauptmethode)
     sem_datentypen_abschließen(schöpfer->pspeicher, semantik);
     // Pass 4+: Fremde Signaturen gegen die C-ABI prüfen (alle Layouts stehen fest)
     sem_fremd_prüfen(schöpfer->pspeicher, semantik);
+    sem_export_prüfen(schöpfer->pspeicher, semantik);
 
     if (mit_hauptmethode)
     {

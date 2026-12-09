@@ -23,6 +23,7 @@ typedef enum SPF_wort_kategorie_e
     X(FINAL,            "final",            SPF_WORT_ANWEISUNG,      0) /* defer */ \
     X(FREMD,            "fremd",            SPF_WORT_DEKLARATION,    0) /* foreign block / opaque type */ \
     X(BIBLIOTHEK,       "bibliothek",       SPF_WORT_NUR_DIREKTIVE,  1) /* foreign library */ \
+    X(EXPORT,           "export",           SPF_WORT_NUR_DIREKTIVE,  1) /* export a routine as a C function */ \
     X(FÜR,              "für",              SPF_WORT_SCHLEIFE,       0) /* for */ \
     X(IMPORT,           "import",           SPF_WORT_NUR_DIREKTIVE,  1) /* import */ \
     X(LADE,             "lade",             SPF_WORT_NUR_DIREKTIVE,  1) /* include */ \

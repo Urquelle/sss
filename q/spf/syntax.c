@@ -9,6 +9,8 @@
 #include "spf/spanne.h"
 #include "spf/schlüsselwörter.h"
 
+static SYN_knoten_t* spf_syn_mitglied_einlesen(BIS_speicher_t* speicher, SPF_syntax_t* syntax, w32 mit_abschluss);
+
 #include <assert.h>
 
 static w32
@@ -494,7 +496,7 @@ spf_syn_vertrag_ausdruck_einlesen(BIS_speicher_t* speicher, SPF_syntax_t* syntax
             continue;
         }
 
-        SYN_knoten_t* mitglied = spf_syn_deklaration_einlesen(speicher, syntax, true);
+        SYN_knoten_t* mitglied = spf_syn_mitglied_einlesen(speicher, syntax, true);
         if (mitglied->art == AST_KNOTEN_DEKLARATION_ROUTINE)
         {
             bis_feld_zgr_hinzufügen(speicher, &methoden, mitglied);
@@ -563,7 +565,7 @@ spf_syn_impl_anweisung_einlesen(BIS_speicher_t* speicher, SPF_syntax_t* syntax)
             continue;
         }
 
-        SYN_knoten_t* mitglied = spf_syn_deklaration_einlesen(speicher, syntax, true);
+        SYN_knoten_t* mitglied = spf_syn_mitglied_einlesen(speicher, syntax, true);
         if (mitglied->art == AST_KNOTEN_DEKLARATION_ROUTINE)
         {
             bis_feld_zgr_hinzufügen(speicher, &methoden, mitglied);
@@ -639,6 +641,7 @@ spf_syntax(SPF_schöpfer_t* schöpfer, BIS_text_t quelle, BIS_Feld(SPF_glied_t*)
     erg->rekursion_tiefe = 0;
     erg->tiefe_fehler_gemeldet = false;
     erg->verworfen_tiefe = 0;
+    erg->export_sperre = 0;
     erg->geladene = NULL;
     erg->diagnostik.meldungen = bis_feld_zgr(schöpfer->pspeicher, sizeof(SPF_meldung_t));
 
@@ -2388,6 +2391,16 @@ spf_syn_raus_anweisung_einlesen(BIS_speicher_t* speicher, SPF_syntax_t* syntax)
 }
 // }}}
 // deklaration {{{
+// Mitglied einer impl, Schablone, eines Vertrags oder einer Variante: `#export` gilt dort nicht
+static SYN_knoten_t*
+spf_syn_mitglied_einlesen(BIS_speicher_t* speicher, SPF_syntax_t* syntax, w32 mit_abschluss)
+{
+    syntax->export_sperre += 1;
+    SYN_knoten_t* erg = spf_syn_deklaration_einlesen(speicher, syntax, mit_abschluss);
+    syntax->export_sperre -= 1;
+    return erg;
+}
+
 SYN_knoten_t*
 spf_syn_deklaration_einlesen(BIS_speicher_t* speicher, SPF_syntax_t* syntax, w32 mit_abschluss)
 {
@@ -2590,7 +2603,7 @@ spf_syn_deklaration_einlesen(BIS_speicher_t* speicher, SPF_syntax_t* syntax, w32
                 SPF_glied_t* mit_wort = spf_syn_ist_schlüsselwort(syntax, SCHLÜSSELWORT_MIT, 0)
                     ? spf_syn_weiter(syntax, 1)
                     : NULL;
-                SYN_knoten_t* eigenschaft = spf_syn_deklaration_einlesen(speicher, syntax, true);
+                SYN_knoten_t* eigenschaft = spf_syn_mitglied_einlesen(speicher, syntax, true);
                 if (eigenschaft == NULL || eigenschaft->art == AST_KNOTEN_DEKLARATION_UNGÜLTIG)
                 {
                     break;
@@ -3144,6 +3157,35 @@ spf_syn_routine_versuchen(BIS_speicher_t* speicher, SPF_syntax_t* syntax, SPF_gl
 
         BIS_Feld(SYN_wobei_schranke_t*) wobei = spf_syn_wobei_einlesen(speicher, syntax);
 
+        // `#export` oder `#export »name«` hinter der Signatur (k/ffi.md 5.6)
+        w32 ist_export = false;
+        BIS_text_t export_name = bis_text("");
+        SPF_spanne_t export_spanne = spf_spanne();
+        if (spf_syn_ist_direktive(syntax, SCHLÜSSELWORT_EXPORT))
+        {
+            SPF_glied_t* raute = spf_syn_weiter(syntax, 2);
+            ist_export = true;
+            export_spanne = raute->spanne;
+            if (syntax->export_sperre > 0)
+            {
+                spf_diagnostik_melden_fehler_fremd(speicher, &syntax->diagnostik, raute->spanne,
+                    bis_text("'#export' gilt nur für eine Routine auf der obersten Ebene."));
+            }
+            if (spf_syn_ist(syntax, SPF_GLIED_TEXT, 0))
+            {
+                SYN_knoten_t* text = spf_syn_basis_ausdruck_einlesen(speicher, syntax);
+                if (text->art == AST_KNOTEN_AUSDRUCK_TEXT && text->ausdruck->text.wert.größe > 0)
+                {
+                    export_name = text->ausdruck->text.wert;
+                }
+                else
+                {
+                    spf_diagnostik_melden_fehler_fremd(speicher, &syntax->diagnostik, text->spanne,
+                        bis_text("Nach '#export' steht der C-Name als Text, z. B. #export »addiere«."));
+                }
+            }
+        }
+
         if (spf_syn_glied(syntax, 0)->art != SPF_GLIED_GKLAMMER_AUF)
         {
             if (bis_feld_anzahl(mit_anweisungen) > 0)
@@ -3164,6 +3206,9 @@ spf_syn_routine_versuchen(BIS_speicher_t* speicher, SPF_syntax_t* syntax, SPF_gl
             erg->ausdruck->routine.wobei_schranken = wobei;
             erg->ausdruck->routine.ist_methode = ist_methode;
             erg->ausdruck->routine.ego_ist_zeiger = ego_ist_zeiger;
+            erg->ausdruck->routine.ist_export = ist_export;
+            erg->ausdruck->routine.export_name = export_name;
+            erg->ausdruck->routine.export_spanne = export_spanne;
 
             return erg;
         }
@@ -3171,7 +3216,9 @@ spf_syn_routine_versuchen(BIS_speicher_t* speicher, SPF_syntax_t* syntax, SPF_gl
         SYN_knoten_t* rumpf = NULL;
         if (spf_syn_glied(syntax, 0)->art == SPF_GLIED_GKLAMMER_AUF)
         {
+            syntax->export_sperre += 1; // Routinen im Rumpf sind nicht auf der obersten Ebene
             rumpf = spf_syn_anweisung_einlesen(speicher, syntax);
+            syntax->export_sperre -= 1;
         }
 
         if (bis_feld_anzahl(mit_anweisungen) > 0 && rumpf != NULL && rumpf->art == AST_KNOTEN_ANWEISUNG_BLOCK)
@@ -3204,6 +3251,9 @@ spf_syn_routine_versuchen(BIS_speicher_t* speicher, SPF_syntax_t* syntax, SPF_gl
             erg->ausdruck->routine.wobei_schranken = wobei;
             erg->ausdruck->routine.ist_methode = ist_methode;
             erg->ausdruck->routine.ego_ist_zeiger = ego_ist_zeiger;
+            erg->ausdruck->routine.ist_export = ist_export;
+            erg->ausdruck->routine.export_name = export_name;
+            erg->ausdruck->routine.export_spanne = export_spanne;
 
             return erg;
         }
@@ -3334,7 +3384,7 @@ spf_syn_bezeichner_ausdruck_einlesen(BIS_speicher_t* speicher, SPF_syntax_t* syn
         BIS_Feld(SYN_knoten_t) eigenschaften = bis_feld_zgr(speicher, sizeof(SYN_knoten_t));
         for (;;)
         {
-            SYN_knoten_t* eigenschaft = spf_syn_deklaration_einlesen(speicher, syntax, false);
+            SYN_knoten_t* eigenschaft = spf_syn_mitglied_einlesen(speicher, syntax, false);
             if (eigenschaft->art == AST_KNOTEN_DEKLARATION_UNGÜLTIG)
             {
                 break;

@@ -1,7 +1,7 @@
 # Concept: Foreign Function Interface (`fremd`)
 
 **Status:** Designed (grilled); stages 1 and 2, variadic calls (5.3), `schablone` by value (5.4) and callbacks (5.5) implemented  
-**Related Issues:** `sss-uaw` (FFI), `sss-uaw.1` (stage 1, implemented), `sss-uaw.9` (named area, implemented), `sss-uaw.6` (variadic C functions, implemented, section 5.3), `sss-uaw.5` (`schablone` by value, implemented, section 5.4), `sss-uaw.3` (callbacks, implemented, section 5.5)
+**Related Issues:** `sss-uaw` (FFI), `sss-uaw.1` (stage 1, implemented), `sss-uaw.9` (named area, implemented), `sss-uaw.6` (variadic C functions, implemented, section 5.3), `sss-uaw.5` (`schablone` by value, implemented, section 5.4), `sss-uaw.3` (callbacks, implemented, section 5.5), `sss-uaw.4` (export as a C library, designed, section 5.6)
 
 ---
 
@@ -9,7 +9,7 @@
 
 SSS calls foreign code through the **platform C ABI** only (Win64, SysV x86-64). Other languages (Rust, Zig, C++, …) are bound through their C exports.
 
-- Stage 1 supports calls **from SSS into C**. Callbacks (section 5.5) and exporting SSS routines as a C library come later; the syntax must not block them.
+- Stage 1 supports calls **from SSS into C**. Callbacks (section 5.5) and exporting SSS routines as a C library (section 5.6) come later; the syntax must not block them.
 - Declarations are **hand-written**. There is no C header import in the Ersteller.
 - A foreign call looks like any other call. There is no `unsicher` block; the `fremd` declaration is the visible boundary.
 - Foreign routines have no `umgebung`.
@@ -318,6 +318,50 @@ Native x64 and the VM bridge are implemented together, for Win64 and SysV. In th
 
 ---
 
+### 5.6 Export as a C library (designed, `sss-uaw.4`)
+
+Grilled on 2026-12-09.
+
+**Declaration**
+
+```sss
+Addiere || (a | G32; b | G32) -> G32 #export »addiere«
+{
+    ergo a + b.
+}
+```
+
+- `#export` or `#export »name«` stands behind the signature, like `#eingebaut`. Without a name the SSS name is the C name.
+- The C name follows the rules of `fremd` (ASCII identifier, must not start with `sss_`). Two exports with the same C name are an error.
+
+**Output**
+
+- The option `--bib` of `--backend x64` creates a shared library: a DLL with an import library (`.dll` and `.lib`) on Windows, a `.so` on Linux.
+- `-c` still creates an object file; it carries the export symbols, so the library can also be linked statically.
+- A program without `Ausführen` is valid with `--bib`.
+- `--dekl <file.h>` writes a C header from the exports: prototypes with `<stdint.h>` types (`G32` → `int32_t`, `D64` → `double`, `*T` → `T*`, `Option[*T]` → a pointer that may be null) and `struct` definitions for the targets of pointers.
+- The VM exports nothing. A program with exports runs in it as usual.
+
+**Signatures**
+
+- The same rules as for callbacks (section 5.5): the arguments come from C, so integers up to 64 bits, `D32`, `D64`, pointers and `Option` of pointers; no variants and no `schablone` by value. The result may also be `Einheit` or a payload-free variant.
+- Only register arguments: Win64 four, SysV six integers/pointers and eight floating-point values.
+- Generic routines, methods, several return values and `Text` are errors with their own diagnostic. Strings go as `[*]konst N8` plus a length.
+
+**Start and threads**
+
+- The global initialisers (`__init`) run exactly once, at the first call of an export in the process (guarded by a lock).
+- The runtime of a thread (arena, `umgebung` as a copy of the base) is created lazily at the first export call of that thread. A hook cleans it up when the thread ends (Windows `DLL_THREAD_DETACH`, Linux key destructor).
+- Any C thread may call exports. The same registration is the basis for callbacks from foreign threads (`sss-uaw.11`).
+
+**Errors**
+
+- A runtime error in an exported routine (panic, assertion, null pointer) cannot unwind through the C frames: the process ends at once with the message and exit code 1.
+
+**Done when** a C program built with Clang calls an exported library (also from a second thread) and gets the right results, natively on Win64 (SysV as an object file), and `--dekl` writes a header that this C program compiles against.
+
+---
+
 ## 6. Acceptance Criteria for Stage 1
 
 - An example in `d/` natively calls C runtime routines using pointers, `Text/daten`, `D32`/`D64` and more than four (Win64) or six (SysV) arguments.
@@ -330,7 +374,7 @@ Native x64 and the VM bridge are implemented together, for Win64 and SysV. In th
 
 ## 7. Later Work
 
-Callbacks from foreign threads (`sss-uaw.11`), callbacks with a `schablone` by value, export as a C library, per-platform library names, global C variables. Variadic C functions (section 5.3) and `schablone` by value (section 5.4) are implemented; open extensions are spreading slices and `..T` parameters (runtime length), a `schablone` by value together with `name | ...`, and a null check of pointer fields (`sss-16r`).
+Callbacks from foreign threads (`sss-uaw.11`), callbacks and exports with a `schablone` by value,  per-platform library names, global C variables. Variadic C functions (section 5.3) and `schablone` by value (section 5.4) are implemented; open extensions are spreading slices and `..T` parameters (runtime length), a `schablone` by value together with `name | ...`, and a null check of pointer fields (`sss-16r`).
 
 ---
 
