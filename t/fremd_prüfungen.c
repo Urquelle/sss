@@ -225,6 +225,7 @@ fremd_prüfer_alle_prüfungen_ausführen(SPF_schöpfer_t* schöpfer, Fremd_Prüf
     fremd_prüfer_prüfung_ausführen(schöpfer, prüfer, bis_text("Fremd: C-Bibliothek nativ (ABI, Layout, Griffe, -O0/-O2)"), fremd_prüfer_nativ_prüfen, ausgabe);
     fremd_prüfer_prüfung_ausführen(schöpfer, prüfer, bis_text("Fremd: Schablonen als Wert nativ (1 bis 24 Byte, Ganzzahl/float/double/gemischt, -O0/-O2)"), fremd_prüfer_wert_nativ_prüfen, ausgabe);
     fremd_prüfer_prüfung_ausführen(schöpfer, prüfer, bis_text("Fremd: Schablonen als Wert in der VM (wie nativ, -O0/-O2)"), fremd_prüfer_wert_vm_prüfen, ausgabe);
+    fremd_prüfer_prüfung_ausführen(schöpfer, prüfer, bis_text("Fremd: Fehlerkennung der C-Laufzeit (errno), nativ und VM"), fremd_prüfer_fehlerkennung_prüfen, ausgabe);
     fremd_prüfer_prüfung_ausführen(schöpfer, prüfer, bis_text("Fremd: variadische C-Funktionen nativ (Promotionen, Spreizung, AL, -O0/-O2)"), fremd_prüfer_variadisch_nativ_prüfen, ausgabe);
     fremd_prüfer_prüfung_ausführen(schöpfer, prüfer, bis_text("Fremd: dieselbe C-Bibliothek in der VM (-O0/-O2)"), fremd_prüfer_vm_prüfen, ausgabe);
     fremd_prüfer_prüfung_ausführen(schöpfer, prüfer, bis_text("Fremd: »#!« mit und ohne Erlaubnis, abweichendes Ziel"), fremd_prüfer_erstellungszeit_prüfen, ausgabe);
@@ -944,6 +945,74 @@ fremd_prüfer_wert_vm_prüfen(SPF_schöpfer_t* schöpfer, Fremd_Prüfer* prüfer
     bis_bs_datei_löschen(&bs, bis_text("e/qs_fremd_wvm.dll"));
     bis_bs_datei_löschen(&bs, bis_text("e/libqs_fremd_wvm.so"));
     qs_fremd_nebendateien_löschen(&bs);
+
+    bis_speicher_arena_zerstören(&sp);
+    return prüfung_ergebnis_erfolg();
+}
+
+// Die Fehlerkennung der C-Laufzeit (errno) über std/c.sss: nativ und in der VM, -O0 und -O2
+Prüfung_Ergebnis
+fremd_prüfer_fehlerkennung_prüfen(SPF_schöpfer_t* schöpfer, Fremd_Prüfer* prüfer)
+{
+    (void)schöpfer;
+    (void)prüfer;
+    BIS_speicher_t sp = bis_speicher_arena(BIS_SPEICHER_MERKMAL_0);
+    BIS_betriebssystem_t bs = bis_bs();
+
+    static const char programm[] =
+        "#lade \"std/c.sss\"\n"
+        "C || fremd »c« { sqrt || (x | D64) -> D64. }\n"
+        "Ausführen || () -> G32\n"
+        "{\n"
+        "  CFehlerkennungSetzen(0).\n"
+        "  annahme(CFehlerkennung() == 0).\n"
+        "  C/sqrt(-1,0).\n"
+        "  annahme(CFehlerkennung() == CFehler/EDOM).\n"
+        "  CFehlerkennungSetzen(CFehler/ERANGE).\n"
+        "  annahme(CFehlerkennung() == 34).\n"
+        "  CFehlerkennungSetzen(CFehler/ENOENT).\n"
+        "  annahme(CFehlerkennung() == 2 ∧ CFehler/EINVAL == 22).\n"
+        "  #ausgabe 4711\n"
+        "  ergo 0.\n"
+        "}\n";
+
+    const SPF_opt_stufe_e stufen[] = {SPF_OPT_STUFE_O0, SPF_OPT_STUFE_O2};
+    char ausgabe[1024];
+    for (g32 i = 0; i < 2; ++i)
+    {
+        SPF_fremd_t* fremd = spf_fremd_erstellen(&sp);
+        SPF_backend_ergebnis_t erg = qs_fremd_vm_lauf(&sp, bs, programm, stufen[i], fremd, ausgabe, (g64)sizeof(ausgabe));
+        spf_fremd_freigeben(fremd);
+        if (!erg.erfolgreich)
+        {
+            fprintf(stderr, "%s%.*s%s", "\n  ", (int)erg.fehler_text.größe, erg.fehler_text.daten, "\n");
+        }
+        TEST_ANNAHME(erg.erfolgreich, "VM-Lauf mit der Fehlerkennung");
+        TEST_ANNAHME_GL_G32(0, (g32)erg.rückgabe_ganz, "Rückgabe 0");
+        TEST_ANNAHME(strstr(ausgabe, "4711") != NULL, "Ausgabe fehlt");
+    }
+
+#if defined(_WIN32) || defined(WIN32)
+    const char* exe = "e/qs_fremd_fehler.exe";
+#else
+    const char* exe = "e/qs_fremd_fehler";
+#endif
+    for (g32 i = 0; i < 2; ++i)
+    {
+        SPF_ir_modul_t* modul = qs_x64_text_zu_ir(
+            &sp, bs, bis_text("e/qs_fremd_fehler.sss"), bis_text((char*)programm), SPF_SICHERHEIT_DEBUG, stufen[i]);
+        TEST_ANNAHME(modul != NULL, "IR für die Fehlerkennung fehlt");
+        char nativ_ausgabe[1024] = {0};
+        g32 code = -1;
+        TEST_ANNAHME(qs_x64_nativ_bauen_und_ausführen(&sp, &bs, modul, exe, &code, nativ_ausgabe, (g64)sizeof(nativ_ausgabe)),
+            "Programm mit der Fehlerkennung verknüpfen");
+        if (code != 0)
+        {
+            fprintf(stderr, "%s\n", nativ_ausgabe);
+        }
+        TEST_ANNAHME_GL_G32(0, code, "Programm muss mit 0 enden");
+        TEST_ANNAHME(strstr(nativ_ausgabe, "4711") != NULL, "Ausgabe fehlt");
+    }
 
     bis_speicher_arena_zerstören(&sp);
     return prüfung_ergebnis_erfolg();

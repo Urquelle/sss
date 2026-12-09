@@ -1,0 +1,31 @@
+## Beispielprogramm: die Fehlerkennung der C-Laufzeit (errno) lesen und setzen
+## Aufruf: e/sss d/beispiel_fremd_fehlerkennung.sss
+## Dasselbe Programm läuft auch nativ: e/sss --backend x64 -o e/beispiel_fremd_fehlerkennung.exe d/beispiel_fremd_fehlerkennung.sss
+##
+## errno ist keine Variable, die man bindet, sondern gehört dem aufrufenden Faden. std/c.sss bietet darum zwei
+## Routinen: CFehlerkennung liest sie, CFehlerkennungSetzen schreibt sie. Die Werte, die auf beiden Plattformen
+## gleich sind, stehen im Namensbereich CFehler (ENOENT, EINVAL, EDOM, ERANGE).
+
+#lade "std/c.sss"
+
+C || fremd »c«
+{
+    sqrt || (x | D64) -> D64.
+}
+
+Ausführen || () -> G32
+{
+    ## Manche C-Funktionen setzen errno nur im Fehlerfall: erst auf 0 setzen, dann rufen, dann sofort lesen
+    CFehlerkennungSetzen(0).
+    C/sqrt(-1,0).
+    kennung |= CFehlerkennung().
+    annahme(kennung == CFehler/EDOM).
+    #ausgabe kennung
+
+    ## Ohne Fehler bleibt die Kennung, wie sie war
+    CFehlerkennungSetzen(0).
+    wurzel |= C/sqrt(81,0).
+    annahme(wurzel == 9,0 ∧ CFehlerkennung() == 0).
+    #ausgabe CFehlerkennung()
+    ergo 0.
+}

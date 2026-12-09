@@ -102,7 +102,11 @@ A standard module provides aliases (`CLang`, `CGröße`, `CZeichen`, …) for ty
 
 ### 4.7 Constants and globals
 
-C constants (`#define`, `enum`) are rewritten by hand with `||` or `variante`. Global C variables (such as `errno`) are not supported yet.
+C constants (`#define`, `enum`) are rewritten by hand with `||` or `variante`. Global C variables are not supported yet (`sss-uaw.8`, grilled on 2026-12-09: only `errno`, see below).
+
+**`errno`** is no variable you can bind: the C runtime hands out its address through a function (Windows: `_errno`, Linux: `__errno_location`), and it belongs to the calling thread. `std/c.sss` loads `std/c_fehler.sss` with `CFehlerkennung() -> CGanz` and `CFehlerkennungSetzen(wert | CGanz)`, written against the platform function with `#wenn BETRIEBSSYSTEM`. The namespace `CFehler` (a `schablone` with associated constants) holds the values that are the same on both platforms: `ENOENT` (2), `EINVAL` (22), `EDOM` (33), `ERANGE` (34). The code must be read right after the C call, before anything else in that thread calls C.
+
+A general language feature for exported data variables (own syntax, `__imp_` import on Windows, a data address in the VM, `#!` and `--check` rules) is separate work, to be done when a concrete library needs it.
 
 ---
 

@@ -1,0 +1,38 @@
+## Standardmodul: die Fehlerkennung der C-Laufzeit (errno)
+## Wird von c_win64.sss und c_sysv.sss geladen, also über #lade "std/c.sss" (Typen wie CGanz stehen dort davor).
+##
+## errno ist unter beiden Plattformen keine Variable, die man bindet: Die C-Laufzeit liefert die Adresse
+## über eine Funktion (Windows: _errno, Linux: __errno_location), und sie gehört dem aufrufenden Faden.
+## Darum gilt: Die Kennung direkt nach dem C-Aufruf lesen, bevor dieser Faden wieder C ruft.
+
+## Namensbereich für die Werte, die auf beiden Plattformen gleich sind (CFehler/ENOENT usw.)
+## Alle anderen Werte unterscheiden sich je Plattform und gehören in die eigene Bibliothek.
+CFehler || schablone { }
+impl CFehler
+{
+    ENOENT | CGanz = 2.     ## Datei oder Verzeichnis fehlt
+    EINVAL | CGanz = 22.    ## ungültiges Argument
+    EDOM   | CGanz = 33.    ## Argument außerhalb des Definitionsbereichs
+    ERANGE | CGanz = 34.    ## Ergebnis außerhalb des Wertebereichs
+}
+
+#wenn BETRIEBSSYSTEM == /Windows
+{
+    CFehlerBereich || fremd »c« { Kennung || () -> *CGanz = »_errno«. }
+}
+sonst
+{
+    CFehlerBereich || fremd »c« { Kennung || () -> *CGanz = »__errno_location«. }
+}
+
+## Die Fehlerkennung des aufrufenden Fadens (errno)
+CFehlerkennung || () -> CGanz
+{
+    ergo *CFehlerBereich/Kennung().
+}
+
+## Setzt die Fehlerkennung des aufrufenden Fadens, z. B. auf 0 vor einem Aufruf, der sie nur im Fehlerfall setzt
+CFehlerkennungSetzen || (wert | CGanz)
+{
+    *CFehlerBereich/Kennung() = wert.
+}
