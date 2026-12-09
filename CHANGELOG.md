@@ -6,13 +6,23 @@ Das Format orientiert sich an [Keep a Changelog](https://keepachangelog.com/de/1
 
 ## [Unreleased]
 
+## [0.11.0] - 2026-12-09
+
 ### Hinzugefügt
+- **Language-Server im Playground (`sss-hlp.8`):** Diagnosen beim Tippen, Hover und Vervollständigung (`Ctrl+Space`, nach `/` und `#`) aus `sss --lsp` im WebAssembly-Modul. Jede Anfrage startet den Server einmal mit fertiger Eingabe, ohne `SharedArrayBuffer`. Neu: `q/web/playground/lsp.js`, `lsp-worker.js`, `laden.js`; der WASI-Wirt nimmt eine Standardeingabe entgegen.
+- **Playground-Komfort (`sss-hlp.7`):** Syntaxhervorhebung (Schlüsselwörter aus `q/spf/schlüsselwörter.h`), Eingabehilfe für ∧ ∨ ¬ » « (Leiste und `Alt`+Taste), Ansichten Output, IR und Syntaxbaum, Beispielauswahl, Share-Link, Meldungen an der Fundstelle. Die deutschen Zeilen »--- Ausführung ---« und »Ergebnis: N« entfallen, überlange Quellzeilen werden gekürzt. Prüfungen in `s/playground_prüfen.mjs`.
+- **Codebeispiele der Dokumentation in CI (`sss-hlp.6`):** `node s/doku_beispiele.mjs` übersetzt jeden `sss`-Block (`fragment` und `fehler` im Codezaun kennzeichnen Ausnahmen); lauffähige Beispiele haben den Knopf »Open in playground« (`#code=` im Adressfragment). Schritt in `ci.yml` für Windows und Linux.
+- **Dokumentation vollständig (`sss-hlp.4`, `sss-hlp.5`):** Sprachreferenz (u. a. `sprung`, `wobei`, `#marke`, `#eingebaut`), Modulübersicht, C-Typen, Referenz zu E/A und Speicher, alle Optionen von `sss --hilfe`, Modi und Backends, REPL, Language-Server und Playground. Beispiele `d/beispiel_sprung_wobei.sss`, `d/beispiel_sicht_aus_array.sss`.
+- **Neue Diagnosen:** E0053 (eine Sicht kann nicht aus einer Elementliste gebildet werden) und E0054 (unbekannte Sprungmarke).
 - **Ersteller als WebAssembly (`sss-hlp.1`):** `s/wasm.sh` bzw. `s\wasm.bat` bauen mit `zig cc` das Modul `e/wasm/sss.wasm` (`wasm32-wasi`) samt `std/`. Eigene Betriebssystemschicht `q/bis/bs_wasm.c`. Fäden und fremder Code werden dort mit klarer Meldung abgewiesen; Diagnosen ohne Terminal-Verknüpfungen. `node s/wasm_prüfen.mjs` vergleicht alle Beispiele nativ und als WebAssembly, auch in CI. Beispiel `d/beispiel_wasm.sss`.
 - **Playground (`sss-hlp.2`):** statische Seite in `q/web/playground/` zum Schreiben, Ausführen und Abbrechen von SSS-Programmen im Browser, mit eigenem kleinem WASI-Wirt ohne fremde Abhängigkeiten. `node s/playground.mjs [--server]` stellt sie in `e/playground/` zusammen. Noch nicht veröffentlicht. Beispiel `d/beispiel_playground.sss`.
 - **Dokumentation (`sss-hlp.3`):** englische Seite mit Astro Starlight in `q/web/doku/`, mit Navigation, Suche, Dunkelmodus, SSS-Hervorhebung und dem Playground. `node s/doku.mjs [--server]` baut sie nach `e/doku/` und prüft alle internen Verweise. Veröffentlichung über `.github/workflows/pages.yml`.
 
 ### Behoben
 - **Stapelverbrauch in Schleifen (`sss-3z9`):** Felder, Schablonen und Zwischenwerte im Schleifenrumpf belegten bei jedem Durchlauf neuen Stapelspeicher bis zum Routinenende (»Speicherüberlauf bei Allokation«), in der VM und nativ. Jetzt nutzt jeder Durchlauf denselben Platz. **Achtung:** Ein Zeiger oder eine Sicht auf einen Wert aus dem Rumpf gilt nur noch bis zum Ende des Durchlaufs. Neue IR-Operation `nullen`. Beispiel `d/beispiel_schleifen_speicher.sss`.
+- **Sicht aus Elementliste (`sss-u10`):** `s | []G32 = { 1; 2 }.` und `s = { 1; 2 }.` ergaben stillschweigend eine leere Sicht, weil die Elemente in den Kopf der Sicht geschrieben wurden. Jetzt meldet der Ersteller E0053; `{ }` und die benannte Form bleiben gültig.
+- **`sprung` auf unbekannte Marke (`sss-6cb`):** wurde still zu `ergo 0` übersetzt. Die Semantik prüft je Routine, dass jeder `sprung` auf ein `<name>.` zeigt (E0054, auch bei `--check` und im LSP).
+- **Language-Server:** Der Hover zeigte bei jeder Routine mit Parametern »(ungültig)« statt der Typen.
 
 ## [0.10.0] - 2026-12-08
 
@@ -249,7 +259,8 @@ Das Format orientiert sich an [Keep a Changelog](https://keepachangelog.com/de/1
   - Typisierte SSA-IR mit Verifier, Erstellungszeit-Ausführung (`#!`) mit Fuel-Limit, Register-Bytecode-VM und interaktives REPL (`--repl`).
   - 193 automatisierte Prüfungen in `t/qs.c` (grün unter Standard-Build und ASan/UBSan).
 
-[Unreleased]: https://github.com/Urquelle/sss/compare/v0.10.0...HEAD
+[Unreleased]: https://github.com/Urquelle/sss/compare/v0.11.0...HEAD
+[0.11.0]: https://github.com/Urquelle/sss/compare/v0.10.0...v0.11.0
 [0.10.0]: https://github.com/Urquelle/sss/compare/v0.9.0...v0.10.0
 [0.9.0]: https://github.com/Urquelle/sss/compare/v0.8.0...v0.9.0
 [0.8.0]: https://github.com/Urquelle/sss/compare/v0.7.0...v0.8.0
