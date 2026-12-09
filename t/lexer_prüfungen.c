@@ -365,6 +365,150 @@ lexer_prüfer_syntaxdatei_prüfen(SPF_schöpfer_t* schöpfer, Lexer_Prüfer* pr�
     return prüfung_ergebnis_erfolg();
 }
 
+static w32
+lexer_prüfer_json_feld_enthält(const BIS_json_wert_t* feld, const char* gesucht)
+{
+    g64 anz = bis_json_feld_anzahl(feld);
+    for (g64 i = 0; i < anz; ++i)
+    {
+        BIS_text_t t = bis_json_text_wert(bis_json_feld_element(feld, i));
+        if (bis_text_ist_gleich(t, bis_text((char*)gesucht)))
+        {
+            return true;
+        }
+    }
+    return false;
+}
+
+static const char*
+lexer_prüfer_kategorie_json_name(SPF_wort_kategorie_e kategorie)
+{
+    switch (kategorie)
+    {
+        case SPF_WORT_BEDINGUNG:      return "bedingung";
+        case SPF_WORT_SCHLEIFE:       return "schleife";
+        case SPF_WORT_SPRUNG:         return "sprung";
+        case SPF_WORT_ANWEISUNG:      return "anweisung";
+        case SPF_WORT_TYPDEKLARATION: return "typdeklaration";
+        case SPF_WORT_DEKLARATION:    return "deklaration";
+        case SPF_WORT_ZUSATZ:         return "zusatz";
+        case SPF_WORT_SELBST:         return "selbst";
+        case SPF_WORT_DATENTYP:       return "datentyp";
+        case SPF_WORT_WAHRHEIT:       return "wahrheit";
+        case SPF_WORT_KONSTANTE:      return "konstante";
+        case SPF_WORT_NUR_DIREKTIVE:  return NULL;
+    }
+    return NULL;
+}
+
+Prüfung_Ergebnis
+lexer_prüfer_syntaxdatei_json_prüfen(SPF_schöpfer_t* schöpfer, Lexer_Prüfer* prüfer)
+{
+    (void)prüfer;
+    spf_syntaxdatei_json(NULL);
+
+    BIS_json_schreiber_t puffer;
+    bis_json_schreiber_init(&puffer, schöpfer->bs);
+    spf_syntaxdatei_json(&puffer);
+    BIS_text_t inhalt = bis_json_schreiber_text(&puffer);
+
+    w32 ok = false;
+    BIS_json_wert_t* wurzel = bis_json_parsen(schöpfer->pspeicher, inhalt, &ok);
+    bis_json_schreiber_zerstören(&puffer);
+
+    TEST_ANNAHME(ok && wurzel != NULL && wurzel->art == BIS_JSON_OBJEKT, "JSON-Syntaxausgabe muss gültiges JSON-Objekt sein");
+    TEST_ANNAHME(
+        bis_text_ist_gleich(bis_json_text_wert(bis_json_objekt_feld(wurzel, "sprache")), bis_text("sss")),
+        "Feld 'sprache' muss 'sss' sein");
+
+    BIS_json_wert_t* sw = bis_json_objekt_feld(wurzel, "schlüsselwörter");
+    BIS_json_wert_t* datentypen = bis_json_objekt_feld(wurzel, "datentypen");
+    BIS_json_wert_t* direktiven = bis_json_objekt_feld(wurzel, "direktiven");
+    BIS_json_wert_t* operatoren = bis_json_objekt_feld(wurzel, "operatoren");
+    BIS_json_wert_t* kommentare = bis_json_objekt_feld(wurzel, "kommentare");
+    BIS_json_wert_t* texte = bis_json_objekt_feld(wurzel, "texte");
+    BIS_json_wert_t* zahlen = bis_json_objekt_feld(wurzel, "zahlen");
+    BIS_json_wert_t* präfixe = bis_json_objekt_feld(wurzel, "präfixe");
+
+    TEST_ANNAHME(sw != NULL && sw->art == BIS_JSON_OBJEKT, "Feld 'schlüsselwörter' muss ein Objekt sein");
+    TEST_ANNAHME(datentypen != NULL && datentypen->art == BIS_JSON_FELD, "Feld 'datentypen' muss ein Feld sein");
+    TEST_ANNAHME(direktiven != NULL && direktiven->art == BIS_JSON_FELD, "Feld 'direktiven' muss ein Feld sein");
+    TEST_ANNAHME(operatoren != NULL && operatoren->art == BIS_JSON_FELD, "Feld 'operatoren' muss ein Feld sein");
+    TEST_ANNAHME(kommentare != NULL && kommentare->art == BIS_JSON_OBJEKT, "Feld 'kommentare' muss ein Objekt sein");
+    TEST_ANNAHME(texte != NULL && texte->art == BIS_JSON_FELD, "Feld 'texte' muss ein Feld sein");
+    TEST_ANNAHME(zahlen != NULL && zahlen->art == BIS_JSON_OBJEKT, "Feld 'zahlen' muss ein Objekt sein");
+    TEST_ANNAHME(präfixe != NULL && präfixe->art == BIS_JSON_OBJEKT, "Feld 'präfixe' muss ein Objekt sein");
+
+    const char* fehlt = NULL;
+    const char* unerwartet = NULL;
+#define PRÜFE_JSON_WORT(NAME, WORT, KATEGORIE, DIREKTIVE)                                                     \
+    {                                                                                                         \
+        const char* kat_name = lexer_prüfer_kategorie_json_name(KATEGORIE);                                   \
+        if (kat_name != NULL)                                                                                 \
+        {                                                                                                     \
+            BIS_json_wert_t* kat_feld = bis_json_objekt_feld(sw, kat_name);                                   \
+            if (!lexer_prüfer_json_feld_enthält(kat_feld, WORT)) { fehlt = WORT; }                            \
+        }                                                                                                     \
+        else                                                                                                  \
+        {                                                                                                     \
+            for (n64 pi = 0; pi < bis_sf_anzahl(&sw->paare); ++pi)                                            \
+            {                                                                                                 \
+                const BIS_json_objekt_paar_t* p = bis_sf_element(&sw->paare, pi);                             \
+                if (lexer_prüfer_json_feld_enthält(p->wert, WORT)) { unerwartet = WORT; }                     \
+            }                                                                                                 \
+        }                                                                                                     \
+        w32 in_dir = lexer_prüfer_json_feld_enthält(direktiven, WORT);                                        \
+        if ((DIREKTIVE) && !in_dir) { fehlt = WORT; }                                                         \
+        if (!(DIREKTIVE) && in_dir) { unerwartet = WORT; }                                                    \
+    }
+#define PRÜFE_JSON_TYP(NAME, ART, MERKMALE, GRÖSSE)                                                           \
+    if (!lexer_prüfer_json_feld_enthält(datentypen, #NAME)) { fehlt = #NAME; }                                \
+    if (lexer_prüfer_json_feld_enthält(bis_json_objekt_feld(sw, "datentyp"), #NAME)) { unerwartet = #NAME; }
+    SPF_SCHLÜSSELWÖRTER(PRÜFE_JSON_WORT)
+    SPF_SYSTEM_DATENTYPEN(PRÜFE_JSON_TYP)
+#undef PRÜFE_JSON_WORT
+#undef PRÜFE_JSON_TYP
+
+    TEST_ANNAHME(fehlt == NULL, "Wort, Direktive oder Datentyp fehlt in der JSON-Syntaxausgabe");
+    TEST_ANNAHME(unerwartet == NULL, "Unerwarteter Eintrag in Schlüsselwörtern oder Direktiven");
+
+    TEST_ANNAHME(lexer_prüfer_json_feld_enthält(operatoren, "||"), "Operator '||' fehlt");
+    TEST_ANNAHME(lexer_prüfer_json_feld_enthält(operatoren, "->"), "Operator '->' fehlt");
+    TEST_ANNAHME(lexer_prüfer_json_feld_enthält(operatoren, "..="), "Operator '..=' fehlt");
+    TEST_ANNAHME(lexer_prüfer_json_feld_enthält(operatoren, "+%"), "Operator '+%' fehlt");
+    TEST_ANNAHME(lexer_prüfer_json_feld_enthält(operatoren, "∧"), "Operator '∧' fehlt");
+    TEST_ANNAHME(lexer_prüfer_json_feld_enthält(operatoren, "∨"), "Operator '∨' fehlt");
+    TEST_ANNAHME(lexer_prüfer_json_feld_enthält(operatoren, "¬"), "Operator '¬' fehlt");
+    TEST_ANNAHME(lexer_prüfer_json_feld_enthält(operatoren, ":"), "Operator ':' fehlt");
+    TEST_ANNAHME(lexer_prüfer_json_feld_enthält(operatoren, "/"), "Operator '/' fehlt");
+
+    TEST_ANNAHME(bis_text_ist_gleich(bis_json_text_wert(bis_json_objekt_feld(kommentare, "zeile")), bis_text("##")), "Zeilenkommentar falsch");
+    TEST_ANNAHME(bis_text_ist_gleich(bis_json_text_wert(bis_json_objekt_feld(kommentare, "block_anfang")), bis_text("##(")), "Blockkommentar-Anfang falsch");
+    TEST_ANNAHME(bis_text_ist_gleich(bis_json_text_wert(bis_json_objekt_feld(kommentare, "block_ende")), bis_text("##)")), "Blockkommentar-Ende falsch");
+    TEST_ANNAHME(bis_json_bool_wert(bis_json_objekt_feld(kommentare, "block_verschachtelbar"), false) == true, "Blockkommentar muss verschachtelbar sein");
+    TEST_ANNAHME(bis_text_ist_gleich(bis_json_text_wert(bis_json_objekt_feld(kommentare, "aktive_zeile")), bis_text("##>")), "Aktive Zeile im Blockkommentar falsch");
+
+    TEST_ANNAHME_GL_G32(2, (g32)bis_json_feld_anzahl(texte), "Es müssen zwei Textbegrenzungen beschrieben sein");
+    BIS_json_wert_t* text0 = bis_json_feld_element(texte, 0);
+    BIS_json_wert_t* text1 = bis_json_feld_element(texte, 1);
+    TEST_ANNAHME(bis_text_ist_gleich(bis_json_text_wert(bis_json_objekt_feld(text0, "anfang")), bis_text("»")), "Guillemet-Anfang falsch");
+    TEST_ANNAHME(bis_text_ist_gleich(bis_json_text_wert(bis_json_objekt_feld(text0, "ende")), bis_text("«")), "Guillemet-Ende falsch");
+    TEST_ANNAHME(bis_text_ist_gleich(bis_json_text_wert(bis_json_objekt_feld(text0, "escape")), bis_text("\\")), "Guillemet-Escape falsch");
+    TEST_ANNAHME(bis_text_ist_gleich(bis_json_text_wert(bis_json_objekt_feld(text1, "anfang")), bis_text("\"")), "Anführungszeichen-Anfang falsch");
+    TEST_ANNAHME(bis_text_ist_gleich(bis_json_text_wert(bis_json_objekt_feld(text1, "ende")), bis_text("\"")), "Anführungszeichen-Ende falsch");
+    TEST_ANNAHME(bis_text_ist_gleich(bis_json_text_wert(bis_json_objekt_feld(text1, "escape")), bis_text("\\")), "Anführungszeichen-Escape falsch");
+
+    TEST_ANNAHME(bis_text_ist_gleich(bis_json_text_wert(bis_json_objekt_feld(zahlen, "dezimaltrenner")), bis_text(",")), "Dezimaltrenner falsch");
+    TEST_ANNAHME(bis_text_ist_gleich(bis_json_text_wert(bis_json_objekt_feld(zahlen, "basistrenner")), bis_text("b")), "Basistrenner falsch");
+    TEST_ANNAHME(bis_text_ist_gleich(bis_json_text_wert(bis_json_objekt_feld(zahlen, "zifferntrenner")), bis_text("_")), "Zifferntrenner falsch");
+
+    TEST_ANNAHME(bis_text_ist_gleich(bis_json_text_wert(bis_json_objekt_feld(präfixe, "direktive")), bis_text("#")), "Direktiven-Präfix falsch");
+    TEST_ANNAHME(bis_text_ist_gleich(bis_json_text_wert(bis_json_objekt_feld(präfixe, "comptime")), bis_text("#!")), "Comptime-Präfix falsch");
+    TEST_ANNAHME(bis_text_ist_gleich(bis_json_text_wert(bis_json_objekt_feld(präfixe, "escape")), bis_text("@")), "Escape-Präfix falsch");
+
+    return prüfung_ergebnis_erfolg();
+}
+
 void
 lexer_prüfer_alle_prüfungen_ausführen(SPF_schöpfer_t* schöpfer, Lexer_Prüfer* prüfer, FILE* ausgabe)
 {
@@ -380,6 +524,7 @@ lexer_prüfer_alle_prüfungen_ausführen(SPF_schöpfer_t* schöpfer, Lexer_Prüf
     lexer_prüfer_ausführen(schöpfer, prüfer, bis_text("Lexer Diagnosen und Interning"), lexer_prüfer_diagnosen_und_interning_prüfen, ausgabe);
     lexer_prüfer_ausführen(schöpfer, prüfer, bis_text("Inklusivbereich ..= und @Escape"), lexer_prüfer_bereich_und_eskapiert_prüfen, ausgabe);
     lexer_prüfer_ausführen(schöpfer, prüfer, bis_text("Syntaxdatei für Neovim"), lexer_prüfer_syntaxdatei_prüfen, ausgabe);
+    lexer_prüfer_ausführen(schöpfer, prüfer, bis_text("Syntaxdatei als JSON"), lexer_prüfer_syntaxdatei_json_prüfen, ausgabe);
 
     fprintf(ausgabe, "\n_prüfungsergebnis: %d/%d Prüfungen bestanden", prüfer->prüfungen_bestanden, prüfer->prüfungen_ausgeführt);
 }

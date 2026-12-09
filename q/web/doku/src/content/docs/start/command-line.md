@@ -48,6 +48,7 @@ Use `--ohne-fremd` for source you do not trust.
 e/sss --repl                                # interactive session (:hilfe, :leeren, :ir, :ende)
 e/sss --lsp                                 # language server over stdio
 e/sss --syntax vim -o syntax/sss.vim        # generate a Vim/Neovim syntax file
+e/sss --syntax json -o syntax.json          # export structured syntax data as JSON
 ```
 
 ## All options
@@ -59,7 +60,7 @@ e/sss --syntax vim -o syntax/sss.vim        # generate a Vim/Neovim syntax file
 | `-h`, `--hilfe` | show the built-in help |
 | `-r`, `--repl` | start the interactive session ([REPL](../repl/)) |
 | `--lsp` | start the language server over stdio ([editors](../editors/)) |
-| `--syntax <editor>` | print a syntax file; only `vim` (also for Neovim) exists so far; `-o` writes it to a file |
+| `--syntax <target>` | print syntax output: `vim` (also `nvim`) or `json` (structured keywords, types, directives, operators, literals); `-o` writes it to a file |
 | `--threads <N>` | worker threads for the parallel pipeline; default 1, 0 chooses automatically |
 | `-s`, `--start <name>` | start routine, default `Ausführen` |
 | `--backend <name>` | `vm` (default) or `x64`, see [Modes and backends](../../reference/modes-backends/) |

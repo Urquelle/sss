@@ -9,10 +9,17 @@ typedef struct SPF_syntaxwort_t
     const char* wort;
     SPF_wort_kategorie_e kategorie;
     w32 ist_direktive;
+    w32 ist_system_datentyp;
 } SPF_syntaxwort_t;
 
-#define SPF_SYNTAXWORT(NAME, WORT, KATEGORIE, DIREKTIVE) { WORT, KATEGORIE, DIREKTIVE },
-#define SPF_SYNTAXTYP(NAME, ART, MERKMALE, GRÖSSE)       { #NAME, SPF_WORT_DATENTYP, 0 },
+typedef struct SPF_syntax_kategorie_t
+{
+    SPF_wort_kategorie_e kategorie;
+    const char* name;
+} SPF_syntax_kategorie_t;
+
+#define SPF_SYNTAXWORT(NAME, WORT, KATEGORIE, DIREKTIVE) { WORT, KATEGORIE, DIREKTIVE, 0 },
+#define SPF_SYNTAXTYP(NAME, ART, MERKMALE, GRÖSSE)       { #NAME, SPF_WORT_DATENTYP, 0, 1 },
 static const SPF_syntaxwort_t spf_syntaxwörter[] =
 {
     SPF_SYSTEM_DATENTYPEN(SPF_SYNTAXTYP)
@@ -22,6 +29,34 @@ static const SPF_syntaxwort_t spf_syntaxwörter[] =
 #undef SPF_SYNTAXTYP
 
 #define SPF_SYNTAXWORT_ANZAHL ((g32)(sizeof(spf_syntaxwörter) / sizeof(spf_syntaxwörter[0])))
+
+static const SPF_syntax_kategorie_t spf_syntax_kategorien[] =
+{
+    { SPF_WORT_BEDINGUNG,      "bedingung" },
+    { SPF_WORT_SCHLEIFE,       "schleife" },
+    { SPF_WORT_SPRUNG,         "sprung" },
+    { SPF_WORT_ANWEISUNG,      "anweisung" },
+    { SPF_WORT_TYPDEKLARATION, "typdeklaration" },
+    { SPF_WORT_DEKLARATION,    "deklaration" },
+    { SPF_WORT_ZUSATZ,         "zusatz" },
+    { SPF_WORT_SELBST,         "selbst" },
+    { SPF_WORT_DATENTYP,       "datentyp" },
+    { SPF_WORT_WAHRHEIT,       "wahrheit" },
+    { SPF_WORT_KONSTANTE,      "konstante" },
+};
+
+#define SPF_SYNTAX_KATEGORIEN_ANZAHL ((g32)(sizeof(spf_syntax_kategorien) / sizeof(spf_syntax_kategorien[0])))
+
+// INFO: Mehrzeichen-Operatoren stehen vor Einzelzeichen (nützlich für längste Übereinstimmung).
+static const char* const spf_syntax_operatoren[] =
+{
+    "||", "|=", "->", "=>", "|>", "<|", "..=", "..", ":=", "==", "!=", "<=", ">=",
+    "+%", "-%", "*%", "+=", "-=", "*=", "%=",
+    "+", "-", "*", "%", "/", ":", "=", "<", ">", "!", "&", "~", "|",
+    "∧", "∨", "¬",
+};
+
+#define SPF_SYNTAX_OPERATOREN_ANZAHL ((g32)(sizeof(spf_syntax_operatoren) / sizeof(spf_syntax_operatoren[0])))
 
 static void
 spf_syntaxdatei_schreiben(BIS_json_schreiber_t* ziel, const char* text)
@@ -190,4 +225,183 @@ spf_syntaxdatei_vim(BIS_json_schreiber_t* ziel)
         "hi def link sssAktivMarke     SpecialComment\n"
         "\n"
         "let b:current_syntax = \"sss\"\n");
+}
+
+static void
+spf_syntaxdatei_json_schlüssel(BIS_json_schreiber_t* ziel, const char* einzug, const char* schlüssel)
+{
+    spf_syntaxdatei_schreiben(ziel, einzug);
+    bis_json_schreiber_schlüssel(ziel, schlüssel);
+    bis_json_schreiber_zeichen(ziel, ' ');
+}
+
+static void
+spf_syntaxdatei_json_text_paar(
+    BIS_json_schreiber_t* ziel,
+    const char* einzug,
+    const char* schlüssel,
+    const char* wert,
+    w32 komma)
+{
+    spf_syntaxdatei_json_schlüssel(ziel, einzug, schlüssel);
+    bis_json_schreiber_str(ziel, bis_text((char*)wert));
+    spf_syntaxdatei_schreiben(ziel, komma ? ",\n" : "\n");
+}
+
+static void
+spf_syntaxdatei_json_kategorie_feld(
+    BIS_json_schreiber_t* ziel,
+    SPF_wort_kategorie_e kategorie)
+{
+    bis_json_schreiber_zeichen(ziel, '[');
+    w32 erstes = true;
+    for (g32 i = 0; i < SPF_SYNTAXWORT_ANZAHL; ++i)
+    {
+        if (spf_syntaxwörter[i].ist_system_datentyp || spf_syntaxwörter[i].kategorie != kategorie)
+        {
+            continue;
+        }
+        if (!erstes)
+        {
+            spf_syntaxdatei_schreiben(ziel, ", ");
+        }
+        bis_json_schreiber_str(ziel, bis_text((char*)spf_syntaxwörter[i].wort));
+        erstes = false;
+    }
+    bis_json_schreiber_zeichen(ziel, ']');
+}
+
+void
+spf_syntaxdatei_json(BIS_json_schreiber_t* ziel)
+{
+    if (ziel == NULL)
+    {
+        return;
+    }
+
+    spf_syntaxdatei_schreiben(ziel, "{\n");
+    spf_syntaxdatei_json_text_paar(ziel, "  ", "sprache", "sss", true);
+
+    // Schlüsselwörter gruppiert nach Kategorie (ohne eingebaute Datentypen und Nur-Direktiven)
+    spf_syntaxdatei_json_schlüssel(ziel, "  ", "schlüsselwörter");
+    spf_syntaxdatei_schreiben(ziel, "{\n");
+    for (g32 k = 0; k < SPF_SYNTAX_KATEGORIEN_ANZAHL; ++k)
+    {
+        spf_syntaxdatei_json_schlüssel(ziel, "    ", spf_syntax_kategorien[k].name);
+        spf_syntaxdatei_json_kategorie_feld(ziel, spf_syntax_kategorien[k].kategorie);
+        spf_syntaxdatei_schreiben(ziel, (k + 1 < SPF_SYNTAX_KATEGORIEN_ANZAHL) ? ",\n" : "\n");
+    }
+    spf_syntaxdatei_schreiben(ziel, "  },\n");
+
+    // Eingebaute Datentypen aus spf/datentypen.h
+    spf_syntaxdatei_json_schlüssel(ziel, "  ", "datentypen");
+    bis_json_schreiber_zeichen(ziel, '[');
+    w32 erster_typ = true;
+    for (g32 i = 0; i < SPF_SYNTAXWORT_ANZAHL; ++i)
+    {
+        if (!spf_syntaxwörter[i].ist_system_datentyp)
+        {
+            continue;
+        }
+        if (!erster_typ)
+        {
+            spf_syntaxdatei_schreiben(ziel, ", ");
+        }
+        bis_json_schreiber_str(ziel, bis_text((char*)spf_syntaxwörter[i].wort));
+        erster_typ = false;
+    }
+    spf_syntaxdatei_schreiben(ziel, "],\n");
+
+    // Direktiven (nach '#')
+    spf_syntaxdatei_json_schlüssel(ziel, "  ", "direktiven");
+    bis_json_schreiber_zeichen(ziel, '[');
+    w32 erste_dir = true;
+    for (g32 i = 0; i < SPF_SYNTAXWORT_ANZAHL; ++i)
+    {
+        if (!spf_syntaxwörter[i].ist_direktive)
+        {
+            continue;
+        }
+        if (!erste_dir)
+        {
+            spf_syntaxdatei_schreiben(ziel, ", ");
+        }
+        bis_json_schreiber_str(ziel, bis_text((char*)spf_syntaxwörter[i].wort));
+        erste_dir = false;
+    }
+    spf_syntaxdatei_schreiben(ziel, "],\n");
+
+    // Operatoren aus spf/lexer.c
+    spf_syntaxdatei_json_schlüssel(ziel, "  ", "operatoren");
+    bis_json_schreiber_zeichen(ziel, '[');
+    for (g32 i = 0; i < SPF_SYNTAX_OPERATOREN_ANZAHL; ++i)
+    {
+        if (i > 0)
+        {
+            spf_syntaxdatei_schreiben(ziel, ", ");
+        }
+        bis_json_schreiber_str(ziel, bis_text((char*)spf_syntax_operatoren[i]));
+    }
+    spf_syntaxdatei_schreiben(ziel, "],\n");
+
+    // Kommentare
+    spf_syntaxdatei_json_schlüssel(ziel, "  ", "kommentare");
+    spf_syntaxdatei_schreiben(ziel, "{\n");
+    spf_syntaxdatei_json_text_paar(ziel, "    ", "zeile", "##", true);
+    spf_syntaxdatei_json_text_paar(ziel, "    ", "block_anfang", "##(", true);
+    spf_syntaxdatei_json_text_paar(ziel, "    ", "block_ende", "##)", true);
+    spf_syntaxdatei_json_schlüssel(ziel, "    ", "block_verschachtelbar");
+    bis_json_schreiber_bool(ziel, true);
+    spf_syntaxdatei_schreiben(ziel, ",\n");
+    spf_syntaxdatei_json_text_paar(ziel, "    ", "aktive_zeile", "##>", false);
+    spf_syntaxdatei_schreiben(ziel, "  },\n");
+
+    // Texte (Guillemets und Anführungszeichen)
+    spf_syntaxdatei_json_schlüssel(ziel, "  ", "texte");
+    spf_syntaxdatei_schreiben(ziel, "[\n");
+    spf_syntaxdatei_schreiben(ziel, "    { ");
+    bis_json_schreiber_schlüssel(ziel, "anfang");
+    bis_json_schreiber_zeichen(ziel, ' ');
+    bis_json_schreiber_str(ziel, bis_text("»"));
+    spf_syntaxdatei_schreiben(ziel, ", ");
+    bis_json_schreiber_schlüssel(ziel, "ende");
+    bis_json_schreiber_zeichen(ziel, ' ');
+    bis_json_schreiber_str(ziel, bis_text("«"));
+    spf_syntaxdatei_schreiben(ziel, ", ");
+    bis_json_schreiber_schlüssel(ziel, "escape");
+    bis_json_schreiber_zeichen(ziel, ' ');
+    bis_json_schreiber_str(ziel, bis_text("\\"));
+    spf_syntaxdatei_schreiben(ziel, " },\n");
+    spf_syntaxdatei_schreiben(ziel, "    { ");
+    bis_json_schreiber_schlüssel(ziel, "anfang");
+    bis_json_schreiber_zeichen(ziel, ' ');
+    bis_json_schreiber_str(ziel, bis_text("\""));
+    spf_syntaxdatei_schreiben(ziel, ", ");
+    bis_json_schreiber_schlüssel(ziel, "ende");
+    bis_json_schreiber_zeichen(ziel, ' ');
+    bis_json_schreiber_str(ziel, bis_text("\""));
+    spf_syntaxdatei_schreiben(ziel, ", ");
+    bis_json_schreiber_schlüssel(ziel, "escape");
+    bis_json_schreiber_zeichen(ziel, ' ');
+    bis_json_schreiber_str(ziel, bis_text("\\"));
+    spf_syntaxdatei_schreiben(ziel, " }\n");
+    spf_syntaxdatei_schreiben(ziel, "  ],\n");
+
+    // Zahlen
+    spf_syntaxdatei_json_schlüssel(ziel, "  ", "zahlen");
+    spf_syntaxdatei_schreiben(ziel, "{\n");
+    spf_syntaxdatei_json_text_paar(ziel, "    ", "dezimaltrenner", ",", true);
+    spf_syntaxdatei_json_text_paar(ziel, "    ", "basistrenner", "b", true);
+    spf_syntaxdatei_json_text_paar(ziel, "    ", "zifferntrenner", "_", false);
+    spf_syntaxdatei_schreiben(ziel, "  },\n");
+
+    // Präfixe
+    spf_syntaxdatei_json_schlüssel(ziel, "  ", "präfixe");
+    spf_syntaxdatei_schreiben(ziel, "{\n");
+    spf_syntaxdatei_json_text_paar(ziel, "    ", "direktive", "#", true);
+    spf_syntaxdatei_json_text_paar(ziel, "    ", "comptime", "#!", true);
+    spf_syntaxdatei_json_text_paar(ziel, "    ", "escape", "@", false);
+    spf_syntaxdatei_schreiben(ziel, "  }\n");
+
+    spf_syntaxdatei_schreiben(ziel, "}\n");
 }

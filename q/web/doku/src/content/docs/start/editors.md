@@ -46,3 +46,15 @@ return {
     root_markers = { '.jj', '.git' },
 }
 ```
+
+## JSON syntax data
+
+For custom editors, playgrounds, or tooling, export the compiler's own syntax metadata as UTF-8 JSON:
+
+```bash
+sss --syntax json -o syntax.json
+```
+
+The JSON object contains `sprache`, `schlüsselwörter` (grouped by category), `datentypen`, `direktiven`,
+`operatoren`, `kommentare`, `texte`, `zahlen`, and `präfixe`, generated directly from the compiler's
+keyword and built-in type tables.

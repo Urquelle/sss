@@ -54,11 +54,11 @@ sss_hilfe_ausgeben(void)
         "  sss.exe [Optionen] <datei.sss> [weitere_dateien.sss ...]\n"
         "  sss.exe -r | --repl\n"
         "  sss.exe --lsp\n"
-        "  sss.exe --syntax vim [-o <Pfad>]\n\n"
+        "  sss.exe --syntax <Ziel> [-o <Pfad>]\n\n"
         "Optionen:\n"
         "  -r, --repl            Interaktive REPL-Sitzung auf der Bytecode-VM starten\n"
         "      --lsp             Language-Server (JSON-RPC über stdio) starten\n"
-        "      --syntax <Editor> Syntaxdatei ausgeben: vim (auch für Neovim); mit -o in eine Datei\n"
+        "      --syntax <Ziel>   Syntaxdatei ausgeben: vim (auch nvim), json; mit -o in eine Datei\n"
         "      --threads <N>     Anzahl Arbeiter-Fäden für parallele Pipeline (Standard: 1, 0 = automatisch)\n"
         "  -s, --start <Name>    Startroutine wählen (Standard: Ausführen)\n"
         "      --backend <Name>  Backend wählen: vm (Standard), x64 (nativer x86-64-AOT-Ersteller)\n"
@@ -113,10 +113,12 @@ sss_diagnosen_ohne_warnungen_ausgeben(SPF_diagnostik_t* diag, FILE* ausgabe)
 static int
 sss_syntaxdatei_erzeugen(BIS_betriebssystem_t* bs, DST_kmd_t* kmd)
 {
-    const char* editor = dst_kmd_wert(kmd, "syntax");
-    if (strcmp(editor, "vim") != 0 && strcmp(editor, "nvim") != 0)
+    const char* ziel = dst_kmd_wert(kmd, "syntax");
+    w32 ist_vim = (strcmp(ziel, "vim") == 0 || strcmp(ziel, "nvim") == 0);
+    w32 ist_json = (strcmp(ziel, "json") == 0);
+    if (!ist_vim && !ist_json)
     {
-        fprintf(stderr, "Fehler: Unbekannter Editor '%s' (erlaubt: vim, nvim).\n", editor);
+        fprintf(stderr, "Fehler: Unbekanntes Syntax-Ziel '%s' (erlaubt: vim, nvim, json).\n", ziel);
         return 1;
     }
 
@@ -124,7 +126,14 @@ sss_syntaxdatei_erzeugen(BIS_betriebssystem_t* bs, DST_kmd_t* kmd)
 
     BIS_json_schreiber_t puffer;
     bis_json_schreiber_init(&puffer, *bs);
-    spf_syntaxdatei_vim(&puffer);
+    if (ist_json)
+    {
+        spf_syntaxdatei_json(&puffer);
+    }
+    else
+    {
+        spf_syntaxdatei_vim(&puffer);
+    }
     BIS_text_t inhalt = bis_json_schreiber_text(&puffer);
 
     int rückgabe_code = 0;

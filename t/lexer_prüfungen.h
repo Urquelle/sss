@@ -28,6 +28,7 @@ Prüfung_Ergebnis lexer_prüfer_nummern_prüfen(SPF_schöpfer_t* schöpfer, Lexe
 Prüfung_Ergebnis lexer_prüfer_bezeichner_prüfen(SPF_schöpfer_t* schöpfer, Lexer_Prüfer* lp);
 Prüfung_Ergebnis lexer_prüfer_text_prüfen(SPF_schöpfer_t* schöpfer, Lexer_Prüfer* lp);
 Prüfung_Ergebnis lexer_prüfer_syntaxdatei_prüfen(SPF_schöpfer_t* schöpfer, Lexer_Prüfer* lp);
+Prüfung_Ergebnis lexer_prüfer_syntaxdatei_json_prüfen(SPF_schöpfer_t* schöpfer, Lexer_Prüfer* lp);
 Prüfung_Ergebnis lexer_prüfer_kommentare_prüfen(SPF_schöpfer_t* schöpfer, Lexer_Prüfer* lp);
 Prüfung_Ergebnis lexer_prüfer_dateiende_prüfen(SPF_schöpfer_t* schöpfer, Lexer_Prüfer* lp);
 Prüfung_Ergebnis lexer_prüfer_exakte_spannen_und_operatoren_prüfen(SPF_schöpfer_t* schöpfer, Lexer_Prüfer* lp);
