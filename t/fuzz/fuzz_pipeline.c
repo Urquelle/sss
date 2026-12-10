@@ -39,6 +39,7 @@
 #include "spf/x64_kodierer.c"
 #include "spf/vm_fremd.c"
 #include "spf/comptime.c"
+#include "spf/bedingt.c"
 
 #include "fuzz/fuzz_kern.h"
 
