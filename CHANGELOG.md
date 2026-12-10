@@ -6,6 +6,11 @@ Das Format orientiert sich an [Keep a Changelog](https://keepachangelog.com/de/1
 
 ## [Unreleased]
 
+## [0.15.1] - 2026-12-10
+
+### Behoben
+- **Fuzz-Programm ließ sich nicht linken (`sss-6i3`):** `t/fuzz/fuzz_pipeline.c` band `spf/bedingt.c` nicht ein, sodass `bash s/c.sh fuzz` seit der bedingten Übersetzung abbrach. Am Ersteller selbst ändert sich nichts.
+
 ## [0.15.0] - 2026-12-10
 
 ### Geändert (nicht abwärtskompatibel)
@@ -307,7 +312,8 @@ Das Format orientiert sich an [Keep a Changelog](https://keepachangelog.com/de/1
   - Typisierte SSA-IR mit Verifier, Erstellungszeit-Ausführung (`#!`) mit Fuel-Limit, Register-Bytecode-VM und interaktives REPL (`--repl`).
   - 193 automatisierte Prüfungen in `t/qs.c` (grün unter Standard-Build und ASan/UBSan).
 
-[Unreleased]: https://github.com/Urquelle/sss/compare/v0.15.0...HEAD
+[Unreleased]: https://github.com/Urquelle/sss/compare/v0.15.1...HEAD
+[0.15.1]: https://github.com/Urquelle/sss/compare/v0.15.0...v0.15.1
 [0.15.0]: https://github.com/Urquelle/sss/compare/v0.14.0...v0.15.0
 [0.14.0]: https://github.com/Urquelle/sss/compare/v0.13.0...v0.14.0
 [0.13.0]: https://github.com/Urquelle/sss/compare/v0.12.0...v0.13.0
