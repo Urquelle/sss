@@ -28,6 +28,7 @@ static void sem_format_prüfen(BIS_speicher_t* speicher, SEM_t* semantik, SYN_kn
 static void sem_annahme_wirkung_prüfen(BIS_speicher_t* speicher, SEM_t* semantik, SYN_knoten_t* knoten);
 
 #include "spf/semantik_generik.c"
+#include "spf/semantik_bedingt.c"
 #include "spf/semantik_annahme.c"
 #include "spf/semantik_standard.c"
 
@@ -700,6 +701,8 @@ sem_init(
     semantik->umgebung_plan->ausrichtung = 8;
     bis_sf_init(&semantik->umgebung_importe);
     semantik->ist_modul = false;
+    semantik->unentschieden = false;
+    semantik->in_definitionsprüfung = 0;
 
     sem_basis_typen_laden(speicher, semantik, system);
 }
@@ -828,6 +831,10 @@ sem_import_impls_übernehmen(BIS_speicher_t* speicher, SEM_t* semantik, SPF_modu
     for (n64 i = 0; i < anzahl; ++i)
     {
         SEM_monomorph_routine_t* eintrag = bis_sf_element(&quelle->monomorph_routinen, i);
+        if (eintrag->verworfen)
+        {
+            continue;
+        }
         if (bis_tabelle_suchen(semantik->monomorph_routinen_cache, eintrag->schlüssel) == NULL)
         {
             SEM_monomorph_routine_t* neu = bis_sf_anfügen(speicher, &semantik->monomorph_routinen);
@@ -1913,6 +1920,7 @@ sem_variante_analysieren(
 
             switch (syn_e->art)
             {
+                case SYN_VARIANTE_EINTRAG_BEDINGT: break; // vorher flachgelegt
                 case SYN_VARIANTE_EINTRAG_EINHEIT:
                 {
                     sem_e->einzel_typ = semantik->typen.einheit;
@@ -2419,6 +2427,7 @@ sem_muster_knoten_analysieren_intern(
 
             switch (eintrag->art)
             {
+                case SYN_VARIANTE_EINTRAG_BEDINGT: break; // vorher flachgelegt
                 case SYN_VARIANTE_EINTRAG_EINHEIT:
                 {
                     if (muster->variante.hat_klammern || muster->variante.hat_felder)
@@ -6349,11 +6358,18 @@ sem_anweisung_analysieren_kern(
             SEM_zone_t* block_zone = spf_sem_zone(speicher, bis_text("block"), semantik->zone);
             sem_zone_betreten(speicher, semantik, block_zone);
             {
-                g32 anzahl_anweisungen = bis_feld_anzahl(anweisung->block.anweisungen);
-                for (g32 i = 0; i < anzahl_anweisungen; ++i)
+                for (g32 i = 0; i < bis_feld_anzahl(anweisung->block.anweisungen);)
                 {
                     Syn_Anweisung* syn_anweisung = bis_feld_zgr_element(anweisung->block.anweisungen, i);
+                    if (syn_anweisung->art == AST_KNOTEN_ANWEISUNG_BEDINGT
+                        || syn_anweisung->art == AST_KNOTEN_ANWEISUNG_FEHLER)
+                    {
+                        // Nur in Ausprägungen: abhängig vom Typ- oder Wertparameter
+                        sem_bedingt_ersetzen(speicher, semantik, &anweisung->block.anweisungen, i);
+                        continue;
+                    }
                     erg = sem_anweisung_analysieren(speicher, semantik, syn_anweisung, ziel_typ) || erg;
+                    ++i;
                 }
             }
             sem_zone_verlassen(semantik);

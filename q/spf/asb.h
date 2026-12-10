@@ -184,7 +184,8 @@ enum
     X(AST_AUSDRUCK_BINÄR_LODER, 15, "Logisches Oder")                 \
     X(AST_AUSDRUCK_BINÄR_ADD_UMBRUCH, 16, "Addition Umbruch")         \
     X(AST_AUSDRUCK_BINÄR_SUB_UMBRUCH, 17, "Subtraktion Umbruch")      \
-    X(AST_AUSDRUCK_BINÄR_MUL_UMBRUCH, 18, "Multiplikation Umbruch")
+    X(AST_AUSDRUCK_BINÄR_MUL_UMBRUCH, 18, "Multiplikation Umbruch")   \
+    X(AST_AUSDRUCK_BINÄR_ERFÜLLT, 19, "Erfüllt Vertrag")
 
 typedef enum AST_ausdruck_binop_e
 {
@@ -220,10 +221,12 @@ typedef enum SYN_variante_eintrag_art_e
     SYN_VARIANTE_EINTRAG_EINZEL  = 1,
     SYN_VARIANTE_EINTRAG_TUPEL   = 2,
     SYN_VARIANTE_EINTRAG_FELDER  = 3,
+    SYN_VARIANTE_EINTRAG_BEDINGT = 4, // `#wenn` bzw. `#fehler` zwischen den Einträgen
 } SYN_variante_eintrag_art_e;
 
 struct SYN_variante_eintrag_t
 {
+    SYN_knoten_t* bedingt; // nur SYN_VARIANTE_EINTRAG_BEDINGT: der Knoten von `#wenn` bzw. `#fehler`
     SPF_spanne_t spanne;
     BIS_text_t name;
     SYN_variante_eintrag_art_e art;
@@ -712,6 +715,9 @@ struct SYN_deklaration_t
             BIS_Feld(SYN_knoten_t*) methoden;
             BIS_Feld(SYN_knoten_t*) assoziierte_typen;
             BIS_Feld(SYN_knoten_t*) assoziierte_konstanten;
+            // Nur mit `#wenn` im `impl`: alle Mitglieder in Quelltextreihenfolge
+            BIS_Feld(SYN_knoten_t*) mitglieder;
+            w32 hat_mitglieder;
         } impl;
     };
 };
@@ -745,6 +751,8 @@ struct SYN_anweisung_t
             // Glieder der beiden Zweige (in der Datei `herkunft` des Knotens)
             g32 dann_anfang, dann_ende;
             g32 sonst_anfang, sonst_ende;
+            w32 abhängig;  // von einem Typ- oder Wertparameter: erst je Ausprägung entschieden
+            w32 varianten; // die Zweige enthalten Einträge einer `variante`, keine Knoten
         } bedingt;
 
         struct

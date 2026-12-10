@@ -14,6 +14,7 @@ const läufer = join(wurzel, 's', 'wasm_lauf.mjs');
 const fäden = /Fäden gibt es auf dieser Plattform \(WebAssembly\) nicht/;
 const fremd = /[Ff]remd.*\(WebAssembly\)/;
 const ohneWasm = {
+    bedingte_generik: fremd,
     bedingte_uebersetzung: fremd,
     faeden_vm: fäden,
     fremd,
@@ -30,7 +31,7 @@ const ohneWasm = {
     seitenwirt: fremd,
 };
 // Hier steht jeder fremde Aufruf in `annahme` und entfällt mit »--modus schnell«
-const schnellOhneFremd = new Set(['bedingte_uebersetzung', 'fremd_bereich']);
+const schnellOhneFremd = new Set(['bedingte_generik', 'bedingte_uebersetzung', 'fremd_bereich']);
 
 function starte(programm, argumente, ordner = wurzel) {
     const l = spawnSync(programm, argumente, { cwd: ordner, encoding: 'utf8', timeout: 60000 });

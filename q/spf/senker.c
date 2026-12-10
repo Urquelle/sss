@@ -5098,7 +5098,7 @@ senker_impls_und_generiks_registrieren(SPF_senker_t* s)
     for (n64 i = 0; i < imp_anz; ++i)
     {
         SEM_impl_eintrag_t* imp = bis_sf_element(&s->semantik->impls, i);
-        if (imp->ist_generisch_vorlage) continue;
+        if (imp->ist_generisch_vorlage || imp->verworfen) continue;
         for (n64 m = 0; m < bis_sf_anzahl(&imp->methoden); ++m)
         {
             SEM_impl_methode_t* me = bis_sf_element(&imp->methoden, m);
@@ -5111,6 +5111,7 @@ senker_impls_und_generiks_registrieren(SPF_senker_t* s)
     for (n64 i = 0; i < mono_anz; ++i)
     {
         SEM_monomorph_routine_t* mr = bis_sf_element(&s->semantik->monomorph_routinen, i);
+        if (mr->verworfen) continue;
         senker_einzel_routine_registrieren(s, mr->symbol, mr->schlüssel, mr->datentyp, mr->deklaration);
     }
 
@@ -5118,7 +5119,7 @@ senker_impls_und_generiks_registrieren(SPF_senker_t* s)
     for (n64 i = 0; i < imp_anz; ++i)
     {
         SEM_impl_eintrag_t* imp = bis_sf_element(&s->semantik->impls, i);
-        if (imp->ist_generisch_vorlage || imp->vertrag_typ == NULL || imp->ziel_typ == NULL) continue;
+        if (imp->ist_generisch_vorlage || imp->verworfen || imp->vertrag_typ == NULL || imp->ziel_typ == NULL) continue;
         if (!imp->vertrag_typ->vertrag.ist_objektsicher) continue;
 
         BIS_text_t vt_name = senker_vtable_name(s->speicher, imp->ziel_typ, imp->vertrag_typ);
@@ -5154,7 +5155,7 @@ senker_impls_und_generiks_senken(SPF_senker_t* s)
     for (n64 i = 0; i < imp_anz; ++i)
     {
         SEM_impl_eintrag_t* imp = bis_sf_element(&s->semantik->impls, i);
-        if (imp->ist_generisch_vorlage) continue;
+        if (imp->ist_generisch_vorlage || imp->verworfen) continue;
         for (n64 m = 0; m < bis_sf_anzahl(&imp->methoden); ++m)
         {
             SEM_impl_methode_t* me = bis_sf_element(&imp->methoden, m);
@@ -5171,6 +5172,7 @@ senker_impls_und_generiks_senken(SPF_senker_t* s)
     for (n64 i = 0; i < mono_anz; ++i)
     {
         SEM_monomorph_routine_t* mr = bis_sf_element(&s->semantik->monomorph_routinen, i);
+        if (mr->verworfen) continue;
         SPF_senker_symbol_eintrag_t* e = senker_modul_symbol_suchen(s, mr->symbol, mr->schlüssel);
         if (e != NULL && e->routine_id != SPF_IR_ROUTINE_UNGÜLTIG)
         {

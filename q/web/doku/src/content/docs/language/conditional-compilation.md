@@ -20,7 +20,8 @@ sonst
 }
 ```
 
-- Works at file level and inside routines. The braces open no new scope.
+- Works at file level, inside routines and in the member lists of `schablone`, `variante`, `impl`
+  and `fremd` blocks. The braces open no new scope.
 - A discarded branch only has to parse; its `#lade`, `#import` and `#!` do not happen.
 - A condition is any `Bool` expression whose value is known at compile time: literals, the built-in
   constants, your own [constants](../compile-time/#constants), calls to your own routines and `#!`.
@@ -28,6 +29,57 @@ sonst
 - `BETRIEBSSYSTEM` (type `Betriebssystem`: `/Windows`, `/Linux`) and `ARCHITEKTUR` (type
   `Architektur`: `/X64`) describe the target: `--ziel windows|linux`, by default the host.
   `--check --ziel linux` checks the Linux branches on Windows. They are ordinary values in all code.
+
+## In types, `impl` and `fremd` blocks
+
+```sss
+MIT_STATISTIK || wahr.
+
+Konto || schablone
+{
+    stand | G32.
+    #wenn MIT_STATISTIK { buchungen | G32. }
+}
+
+impl Konto
+{
+    #wenn MIT_STATISTIK
+    {
+        Buche || (*ego; betrag | G32) { ego/stand += betrag. ego/buchungen += 1. }
+    }
+    sonst
+    {
+        Buche || (*ego; betrag | G32) { ego/stand += betrag. }
+    }
+}
+```
+
+## In generic code
+
+A condition that uses a type or value parameter is decided for each instantiation. Besides constants,
+literals and value parameters it may compare types (`T == G32`, `T != []N8`) and ask whether a type
+implements a contract (`T | Gleich`, `T | Gleich ∧ Ordnung`). Calls are not possible there.
+
+```sss
+Beschreibe || (wert | ?T) -> Text
+{
+    #wenn T == G32 ∨ T == G64 { ergo »Ganzzahl«. }
+    sonst #wenn T == Text { ergo »Text«. }
+    sonst { ergo »etwas anderes«. }
+}
+
+Erstes || (feld | *[?N]G32) -> G32
+{
+    #wenn N < 1 { #fehler »Das Feld braucht mindestens ein Element« }
+    ergo (*feld)[0].
+}
+```
+
+- A generic routine with such a condition is type-checked only per instantiation, not at its
+  definition. An error in a branch shows up when something uses that branch. Other generic routines
+  are checked at the definition as before.
+- `#lade` and `#import` are not allowed in such branches, and a constant (`||`) cannot depend on a
+  parameter.
 
 ## Order of resolution
 

@@ -25,13 +25,21 @@ typedef struct SPF_auflösung_eintrag_t
     SPF_auflösung_zustand_e zustand;
 } SPF_auflösung_eintrag_t;
 
+// Eine Liste, die ein `#wenn` enthält (`art`: SPF_liste_e in syntax.c); `dekl` nur beim `impl`
+typedef struct SPF_auflösung_liste_t
+{
+    g32 art;
+    BIS_feld_t* liste;
+    SYN_knoten_t* dekl;
+} SPF_auflösung_liste_t;
+
 // Alles, was in einer Übersetzungseinheit (mit ihren per `#lade` eingebundenen Dateien) aufzulösen ist
 typedef struct SPF_auflösung_t
 {
     SPF_syntax_t* syntax_für_meldungen; // nimmt beim Flachlegen `#fehler` und `#lade`-Fehler auf
     BIS_SegmentFeld(SPF_auflösung_eintrag_t) bedingte; // alle `#wenn`, äußere vor inneren
     BIS_SegmentFeld(SPF_auflösung_eintrag_t) konstanten;
-    BIS_SegmentFeld(SYN_knoten_t*) blöcke; // `{ … }`, die ein `#wenn` enthalten
+    BIS_SegmentFeld(SPF_auflösung_liste_t) listen;
 } SPF_auflösung_t;
 
 SPF_auflösung_t* spf_auflösung(BIS_speicher_t* speicher);
@@ -39,7 +47,8 @@ SPF_auflösung_t* spf_auflösung(BIS_speicher_t* speicher);
 // Vom Parser aufgerufen
 void spf_auflösung_bedingt_merken(BIS_speicher_t* speicher, SPF_syntax_t* syntax, SYN_knoten_t* knoten);
 void spf_auflösung_entscheidung_übernehmen(SPF_syntax_t* syntax, SYN_knoten_t* knoten);
-void spf_auflösung_block_merken(BIS_speicher_t* speicher, SPF_auflösung_t* auflösung, SYN_knoten_t* block);
+void spf_auflösung_liste_merken(
+    BIS_speicher_t* speicher, SPF_auflösung_t* auflösung, g32 art, BIS_feld_t* liste, SYN_knoten_t* dekl);
 // Beim erneuten Einlesen wird stattdessen der schon berechnete Wert übernommen
 void spf_auflösung_konstante_merken(BIS_speicher_t* speicher, SPF_syntax_t* syntax, SYN_knoten_t* knoten);
 

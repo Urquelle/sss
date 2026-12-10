@@ -59,6 +59,7 @@ struct SEM_impl_eintrag_t
     BIS_SegmentFeld(SEM_impl_assoz_konst_t) assoziierte_konstanten;
     w32 ist_vorbereitet;
     w32 ist_analysiert;
+    w32 verworfen; // wie bei den Routinen-Ausprägungen
 };
 
 struct SEM_monomorph_routine_t
@@ -67,6 +68,7 @@ struct SEM_monomorph_routine_t
     SYN_knoten_t* deklaration;
     SEM_symbol_t* symbol;
     SEM_datentyp_t* datentyp;
+    w32 verworfen; // mit offenen Parametern entstanden und nicht entscheidbar: nicht übersetzen
 };
 
 struct SEM_weiche_kontext_t
@@ -166,6 +168,9 @@ struct SEM_t
     w32 ist_modul; // per `#import` geladen: der Umgebung-Aufbau ist noch nicht vollständig
     BIS_SegmentFeld(SEM_datentyp_t*) umgebung_importe; // `Umgebung`-Sichten der importierten Module
     g32 rekursion_tiefe;
+    // Abhängige `#wenn` (semantik_bedingt.c)
+    w32 unentschieden;           // eine Bedingung hing an offenen Parametern
+    g32 in_definitionsprüfung;   // dort haben auch Wertparameter nur angenommene Werte
     w32 unter_zeiger; // die nächste Spezifizierung ist direktes Ziel eines '*'
 };
 

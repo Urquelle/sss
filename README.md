@@ -573,7 +573,7 @@ sonst
 }
 ```
 
-- Auf Dateiebene und in Routinen. Die Klammern öffnen keinen neuen Bereich.
+- Auf Dateiebene, in Routinen und in `schablone`-, `variante`-, `impl`- und `fremd`-Blöcken. Die Klammern öffnen keinen neuen Bereich.
 - Ein verworfener Zweig muss nur syntaktisch stimmen; sein `#lade`, `#import` und `#!` passieren nicht.
 - Eine Bedingung ist ein beliebiger `Bool`-Ausdruck, dessen Wert zur Übersetzungszeit feststeht: Literale, eingebaute und eigene Konstanten, eigene Routinen und `#!`. Laufzeitwerte und fremder Code sind Fehler.
 - `BETRIEBSSYSTEM` (Typ `Betriebssystem`: `/Windows`, `/Linux`) und `ARCHITEKTUR` (Typ `Architektur`: `/X64`) beschreiben das Ziel: `--ziel windows|linux`, ohne Angabe der Host. `--check --ziel linux` prüft die Linux-Zweige auch unter Windows. Sie sind auch in normalem Code Werte.
@@ -589,6 +589,18 @@ PROTOKOLL || BETRIEBSSYSTEM == /Windows ∧ GRÖSSE > 8.
 
 #wenn PROTOKOLL { Melde || () { #ausgabe »an« } }
 sonst           { Melde || () { } }
+```
+
+#### Generik
+
+Eine Bedingung mit Typ- oder Wertparameter wird je Ausprägung entschieden. Sie darf Typen vergleichen (`T == G32`, `T != Text`) und Verträge prüfen (`T | Gleich`), aber nichts aufrufen. Eine solche Routine wird erst je Ausprägung geprüft; `#lade` und `#import` sind in diesen Zweigen verboten.
+
+```sss
+Beschreibe || (wert | ?T) -> Text
+{
+    #wenn T == G32 { ergo »Ganzzahl«. }
+    sonst { ergo »etwas anderes«. }
+}
 ```
 
 Einzelheiten: [`k/conditional-compilation.md`](k/conditional-compilation.md).
@@ -687,6 +699,7 @@ Alle Kernfeatures lassen sich direkt mit dem Ersteller ausführen:
 | [`d/beispiel_atomar.sss`](d/beispiel_atomar.sss) | `Atomar`: atomare Operationen | `e/sss d/beispiel_atomar.sss` |
 | [`d/beispiel_seitenwirt.sss`](d/beispiel_seitenwirt.sss) | `SeitenWirt` mit `VirtualAlloc`/`mmap`, `ArenaWirt` darauf | `e/sss d/beispiel_seitenwirt.sss` |
 | [`d/beispiel_bedingte_uebersetzung.sss`](d/beispiel_bedingte_uebersetzung.sss) | `#wenn`, `#fehler`, `fremd` je Plattform | `e/sss d/beispiel_bedingte_uebersetzung.sss` |
+| [`d/beispiel_bedingte_generik.sss`](d/beispiel_bedingte_generik.sss) | `#wenn` in Typen, `impl`, `fremd` und Generik | `e/sss d/beispiel_bedingte_generik.sss` |
 | [`d/beispiel_konstanten.sss`](d/beispiel_konstanten.sss) | Eigene Konstanten (`Name \|\| …`) und `#wenn` damit | `e/sss d/beispiel_konstanten.sss` |
 | [`d/beispiel_fremd.sss`](d/beispiel_fremd.sss) | `fremd`-Block, C-Laufzeit, `Option[[*]T]`, `std/c.sss` | `e/sss --backend x64 -o e/fremd.exe d/beispiel_fremd.sss` |
 | [`d/beispiel_fremd_bereich.sss`](d/beispiel_fremd_bereich.sss) | Benannter Bereich `C \|\| fremd »c« { … }`, gleiche C-Namen, `mit` | `e/sss --backend x64 -o e/bereich.exe d/beispiel_fremd_bereich.sss` |

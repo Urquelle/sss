@@ -26,6 +26,7 @@ bedingt_prüfer_alle_prüfungen_ausführen(SPF_schöpfer_t* schöpfer, Bedingt_P
     bedingt_prüfer_prüfung_ausführen(schöpfer, prüfer, bis_text("#wenn/#fehler Diagnosen"), bedingt_prüfer_diagnosen_prüfen, ausgabe);
     bedingt_prüfer_prüfung_ausführen(schöpfer, prüfer, bis_text("#wenn ohne eigenen Bereich in der VM"), bedingt_prüfer_lauf_prüfen, ausgabe);
     bedingt_prüfer_prüfung_ausführen(schöpfer, prüfer, bis_text("#wenn mit eigenen Konstanten und #!"), bedingt_prüfer_konstanten_prüfen, ausgabe);
+    bedingt_prüfer_prüfung_ausführen(schöpfer, prüfer, bis_text("#wenn in Typ-, impl- und fremd-Blöcken und Generik"), bedingt_prüfer_mitglieder_prüfen, ausgabe);
     bedingt_prüfer_prüfung_ausführen(schöpfer, prüfer, bis_text("SeitenWirt (std/seiten.sss)"), bedingt_prüfer_seitenwirt_prüfen, ausgabe);
 }
 
@@ -261,6 +262,149 @@ bedingt_prüfer_konstanten_prüfen(SPF_schöpfer_t* schöpfer, Bedingt_Prüfer* 
         "Konstante aus einem Modul");
     bis_bs_datei_löschen(&bs, modul);
     bis_bs_datei_löschen(&bs, teil);
+
+    return prüfung_ergebnis_erfolg();
+}
+
+// Übersetzt und führt in der VM aus; liefert das Ergebnis oder -1
+static g64
+qs_bedingt_lauf(BIS_betriebssystem_t bs, const char* quelle)
+{
+    BIS_speicher_t sp = bis_speicher_arena(BIS_SPEICHER_MERKMAL_0);
+    g64 erg = -1;
+    SPF_ir_modul_t* ir = qs_x64_text_zu_ir(&sp, bs, bis_text("e/qs_bedingt.sss"),
+        bis_text((char*)quelle), SPF_SICHERHEIT_DEBUG, SPF_OPT_STUFE_O0);
+    if (ir != NULL)
+    {
+        SPF_backend_t vm = spf_vm_backend();
+        void* artefakt = vm.Übersetzen(&sp, ir, spf_diagnostik(&sp));
+        if (artefakt != NULL)
+        {
+            SPF_backend_optionen_t optionen = {0};
+            SPF_backend_ergebnis_t lauf = vm.Ausführen(&sp, artefakt, bis_text("Ausführen"), optionen);
+            erg = lauf.erfolgreich ? lauf.rückgabe_ganz : -1;
+        }
+    }
+    bis_speicher_arena_zerstören(&sp);
+    return erg;
+}
+
+// `#wenn` in `schablone`, `variante`, `impl` und `fremd` sowie je Ausprägung
+Prüfung_Ergebnis
+bedingt_prüfer_mitglieder_prüfen(SPF_schöpfer_t* schöpfer, Bedingt_Prüfer* prüfer)
+{
+    (void)schöpfer;
+    (void)prüfer;
+    BIS_betriebssystem_t bs = bis_bs();
+
+    const char* mitglieder =
+        "VOLL || wahr.\n"
+        "Punkt || schablone { x | G32. #wenn VOLL { y | G32. } sonst { #fehler »nie« } }\n"
+        "Farbe || variante\n"
+        "{\n"
+        "  Rot. #wenn VOLL { Grün. }\n"
+        "  Blau | { a | G32. #wenn VOLL { b | G32. } }.\n"
+        "  #wenn ¬VOLL { Nie. } sonst #wenn VOLL { Gelb. }\n"
+        "}\n"
+        "Zähler || schablone { n | G32. }\n"
+        "impl Zähler\n"
+        "{\n"
+        "  #wenn VOLL { Erhöhe || (*ego) { ego/n += 1. } } sonst { Erhöhe || (*ego) { ego/n += 100. } }\n"
+        "}\n"
+        "C || #bibliothek »c«.\n"
+        "fremd C { #wenn VOLL { abs || (x | G32) -> G32. } sonst { #fehler »nie« } }\n"
+        "Ausführen || () -> G32\n"
+        "{\n"
+        "  p | Punkt = { /x = 1; /y = 2 }.\n"
+        "  f | Farbe = Farbe/Grün.\n"
+        "  g | Farbe = Farbe/Blau { /a = 3; /b = 4 }.\n"
+        "  summe |= weiche g { /Blau { /a = a; /b = b } => a + b. sonst => 0. }.\n"
+        "  z | Zähler = { /n = 0 }.\n"
+        "  z/Erhöhe().\n"
+        "  summe += weiche f { /Grün => 10. sonst => 0. }.\n"
+        "  ergo summe + p/x + p/y + z/n.\n" // 7 + 10 + 3 + 1
+        "}\n";
+    TEST_ANNAHME_GL_G32(21, (g32)qs_bedingt_lauf(bs, mitglieder), "Mitglieder-Listen");
+
+    const char* generik =
+        "Q || vertrag { Quadrat || (*konst ego) -> G32. }\n"
+        "Z || schablone { n | G32. }\n"
+        "impl Q für Z { Quadrat || (*konst ego) -> G32 { ergo ego/n * ego/n. } }\n"
+        "Art || (x | ?T) -> G32\n"
+        "{\n"
+        "  #wenn T == G32 { y | G32 = x + 1. ergo y - x. }\n"
+        "  sonst #wenn T == Text ∨ []N8 == T { ergo 2. }\n"
+        "  sonst { ergo 3. }\n"
+        "}\n"
+        "Wert || (x | *?T) -> G32 { #wenn T | Q { ergo x/Quadrat(). } sonst { ergo 0. } }\n"
+        "Stufe || (f | *[?N]G32) -> G32\n"
+        "{\n"
+        "  GRENZE || 3.\n"
+        "  #wenn N < 2 { #fehler »zu klein« }\n"
+        "  #wenn N > GRENZE { K || 10. ergo K. } sonst { ergo 5. }\n"
+        "}\n"
+        "Weiter || (f | *[?M]G32) -> G32 { ergo Stufe(f). }\n"
+        "Kasten || [T] schablone { w | T. #wenn T == G32 { s | G32. } }\n"
+        "Wahl || [T] variante { Leer. #wenn T == G32 { Zahl | T. } }\n"
+        "impl[T] Kasten[T]\n"
+        "{\n"
+        "  Hole || (*konst ego) -> T { ergo ego/w. }\n"
+        "  #wenn T == G32 { Doppelt || (*konst ego) -> G32 { ergo ego/w * 2. } }\n"
+        "}\n"
+        "Aus || (k | *Kasten[?U]) -> G32 { #wenn U == G32 { ergo k/Doppelt() + k/Hole(). } sonst { ergo 1. } }\n"
+        "Ausführen || () -> G32\n"
+        "{\n"
+        "  z | Z = { /n = 3 }.\n"
+        "  g | G32 = 1.\n"
+        "  klein | [2]G32.\n"
+        "  groß | [5]G32.\n"
+        "  k | Kasten[G32] = { /w = 4; /s = 0 }.\n"
+        "  t | Kasten[Bool] = { /w = wahr }.\n"
+        "  w | Wahl[G32] = Wahl[G32]/Zahl(1).\n"
+        "  v | Wahl[Bool] = Wahl[Bool]/Leer.\n"
+        "  summe |= Art(7) * 1000 + Art(»a«) * 100 + Art(wahr) * 10.\n" // 1230
+        "  summe += Wert(&z) + Wert(&g).\n"                            // 9
+        "  summe += Stufe(&klein) + Weiter(&groß).\n"                 // 15
+        "  summe += Aus(&k) + Aus(&t).\n"                             // 13
+        "  ergo summe.\n"
+        "}\n";
+    TEST_ANNAHME_GL_G32(1267, (g32)qs_bedingt_lauf(bs, generik), "je Ausprägung");
+
+    static const char* const fälle[][2] = {
+        {"N || (x | ?T) { #wenn T != G32 { #fehler »nur G32« } }\nR || () { N(wahr). }", "nur G32"},
+        {"F || (x | ?T) { #wenn T == G32 { y | Text = x. } }\nR || () { F(1). }", "nicht kompatibel"},
+        {"F || (x | ?T) { y | Text = 1. }", "nicht kompatibel"},
+        {"H || () -> Bool { ergo wahr. }\nF || (x | ?T) { #wenn T == G32 ∧ H() { } }\nR || () { F(1). }",
+         "nur Konstanten"},
+        {"F || (x | ?T) { #wenn T == Nix { } }\nR || () { F(1). }", "Nix"},
+        {"F || (x | ?T) { #wenn T { } }\nR || () { F(1). }", "muss Bool sein"},
+        {"F || (x | ?T) { #wenn T == G32 { #lade »x.sss« } }", "abhängigen Zweig"},
+        {"F || (f | *[?N]G32) { K || N * 2. }", "Wertparametern"},
+        {"S || (f | *[?N]G32) { #wenn N < 2 { #fehler »zu klein« } }\nR || () { a | [1]G32. S(&a). }", "zu klein"},
+        {"#wenn G32 | Q { }", "Typparameter"},
+        {"B || [T] schablone { w | T. #wenn T == G32 { s | G32. } }\nR || (b | *B[Bool]) { x |= b/s. }", "'s'"},
+    };
+    for (size_t i = 0; i < sizeof(fälle) / sizeof(fälle[0]); ++i)
+    {
+        TEST_ANNAHME(qs_bedingt_meldet(bs, false, fälle[i][0], fälle[i][1]), "Diagnose fehlt");
+    }
+    // Ohne Ausprägung bleibt eine abhängige Routine ungeprüft
+    TEST_ANNAHME(qs_bedingt_meldet(bs, false,
+        "F || (x | ?T) { y | Text = 1. #wenn T == G32 { #fehler »nie« } }\n", NULL), "abhängig, unbenutzt");
+
+    // Vorlagen aus einem Modul
+    BIS_text_t modul = bis_text("e/qs_bedingt_generik.sss");
+    TEST_ANNAHME(bis_bs_datei_schreiben(&bs, modul, bis_text(
+        "GRENZE || 5.\n"
+        "Art || (x | ?T) -> G32 { #wenn T == G32 ∧ GRENZE > 3 { ergo x + GRENZE. } sonst { ergo 0. } }\n"
+        "Box || [T] schablone { w | T. #wenn T == G32 { n | G32 = 7. } }\n"
+        "impl[T] Box[T] { #wenn T == G32 { N || (*konst ego) -> G32 { ergo ego/n. } } }\n")), "Datei schreiben");
+    TEST_ANNAHME_GL_G32(670, (g32)qs_bedingt_lauf(bs,
+        "M || #import \"qs_bedingt_generik.sss\".\n"
+        "mit M.\n"
+        "Ausführen || () -> G32 { b | Box[G32] = { /w = 1 }. ergo M/Art(1)*100 + b/N()*10 + M/Art(wahr). }\n"),
+        "Generik aus einem Modul");
+    bis_bs_datei_löschen(&bs, modul);
 
     return prüfung_ergebnis_erfolg();
 }

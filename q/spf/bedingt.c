@@ -54,7 +54,7 @@ spf_auflösung(BIS_speicher_t* speicher)
     *erg = (SPF_auflösung_t){0};
     bis_sf_init(&erg->bedingte);
     bis_sf_init(&erg->konstanten);
-    bis_sf_init(&erg->blöcke);
+    bis_sf_init(&erg->listen);
     return erg;
 }
 
@@ -79,17 +79,20 @@ spf_auflösung_entscheidung_übernehmen(SPF_syntax_t* syntax, SYN_knoten_t* knot
         {
             knoten->anweisung->bedingt.entschieden = alt->anweisung->bedingt.entschieden;
             knoten->anweisung->bedingt.wahr = alt->anweisung->bedingt.wahr;
+            knoten->anweisung->bedingt.abhängig = alt->anweisung->bedingt.abhängig;
             return;
         }
     }
 }
 
 void
-spf_auflösung_block_merken(BIS_speicher_t* speicher, SPF_auflösung_t* auflösung, SYN_knoten_t* block)
+spf_auflösung_liste_merken(
+    BIS_speicher_t* speicher, SPF_auflösung_t* auflösung, g32 art, BIS_feld_t* liste, SYN_knoten_t* dekl)
 {
     if (auflösung != NULL)
     {
-        bis_sf_hinzufügen(speicher, &auflösung->blöcke, block);
+        SPF_auflösung_liste_t eintrag = { .art = art, .liste = liste, .dekl = dekl };
+        bis_sf_hinzufügen(speicher, &auflösung->listen, eintrag);
     }
 }
 
@@ -128,7 +131,10 @@ bed_im_bereich(const SPF_syntax_t* datei, g32 anfang, g32 ende, const SYN_knoten
     return knoten->herkunft == datei && knoten->glied_anfang >= anfang && knoten->glied_anfang < ende;
 }
 
-// Liegt der Knoten in keinem verworfenen oder noch offenen Zweig?
+static w32 bed_abhängig(BED_t* b, SYN_knoten_t* knoten);
+
+// Liegt der Knoten in keinem verworfenen oder noch offenen Zweig? Abhängige `#wenn` verwerfen hier
+// nichts: sie entscheidet erst jede Ausprägung.
 static w32
 bed_lebt(BED_t* b, const SYN_knoten_t* knoten)
 {
@@ -141,13 +147,11 @@ bed_lebt(BED_t* b, const SYN_knoten_t* knoten)
         }
         w32 entschieden = w->anweisung->bedingt.entschieden;
         w32 wahr = w->anweisung->bedingt.wahr;
-        if (bed_im_bereich(w->herkunft, w->anweisung->bedingt.dann_anfang, w->anweisung->bedingt.dann_ende, knoten)
-            && !(entschieden && wahr))
-        {
-            return false;
-        }
-        if (bed_im_bereich(w->herkunft, w->anweisung->bedingt.sonst_anfang, w->anweisung->bedingt.sonst_ende, knoten)
-            && !(entschieden && !wahr))
+        w32 im_dann = bed_im_bereich(
+            w->herkunft, w->anweisung->bedingt.dann_anfang, w->anweisung->bedingt.dann_ende, knoten);
+        w32 im_sonst = bed_im_bereich(
+            w->herkunft, w->anweisung->bedingt.sonst_anfang, w->anweisung->bedingt.sonst_ende, knoten);
+        if (((im_dann && !(entschieden && wahr)) || (im_sonst && !(entschieden && !wahr))) && !bed_abhängig(b, w))
         {
             return false;
         }
@@ -158,7 +162,8 @@ bed_lebt(BED_t* b, const SYN_knoten_t* knoten)
 static w32
 bed_offen(BED_t* b, SPF_auflösung_eintrag_t* e)
 {
-    return e->zustand == SPF_AUFLÖSUNG_OFFEN && !e->knoten->anweisung->bedingt.entschieden && bed_lebt(b, e->knoten);
+    return e->zustand == SPF_AUFLÖSUNG_OFFEN && !e->knoten->anweisung->bedingt.entschieden
+        && bed_lebt(b, e->knoten) && !bed_abhängig(b, e->knoten);
 }
 
 // Die Deklaration einer Anweisung, sonst NULL
@@ -242,6 +247,10 @@ bed_zweig_deklariert(BIS_Feld(SYN_knoten_t*) zweig, BIS_text_t name, w32* lädt)
         SYN_knoten_t* k = bis_feld_zgr_element(zweig, i);
         if (k->art == AST_KNOTEN_ANWEISUNG_BEDINGT)
         {
+            if (k->anweisung->bedingt.varianten)
+            {
+                continue;
+            }
             w32 dann = bed_zweig_deklariert(k->anweisung->bedingt.dann, name, lädt);
             w32 sonst = bed_zweig_deklariert(k->anweisung->bedingt.sonst, name, lädt);
             erg = erg || dann || sonst;
@@ -312,6 +321,138 @@ bed_ist_lokale_variable(const SPF_syntax_t* datei, g32 anfang, g32 ende, BIS_tex
             && !(k + 1 < anzahl && bed_glied(datei, k + 1)->art == SPF_GLIED_BALKEN))
         {
             return true;
+        }
+    }
+    return false;
+}
+
+// --- Eigentümer und Parameter -------------------------------------------------------------------
+
+// Anweisung der Dateiebene, in der der Knoten steht; Teile eines `fremd`-Blocks zählen nicht
+static SYN_knoten_t*
+bed_eigentümer(BED_t* b, const SYN_knoten_t* knoten)
+{
+    BIS_Feld(SYN_knoten_t*) anweisungen = b->semantik->asb->anweisungen;
+    for (g32 i = 0; i < bis_feld_anzahl(anweisungen); ++i)
+    {
+        SYN_knoten_t* k = bis_feld_zgr_element(anweisungen, i);
+        SYN_knoten_t* dekl = k->art == AST_KNOTEN_ANWEISUNG_DEKLARATION
+            ? k->anweisung->deklaration.deklaration : NULL;
+        if (dekl != NULL && !dekl->deklaration->ist_fremd && dekl->art != AST_KNOTEN_DEKLARATION_BIBLIOTHEK
+            && k->herkunft != NULL && bed_im_bereich(k->herkunft, k->glied_anfang, k->glied_ende, knoten))
+        {
+            return k;
+        }
+    }
+    return NULL;
+}
+
+static w32
+bed_nennt_parameter(const SYN_deklaration_t* dekl, BIS_text_t name)
+{
+    for (g32 i = 0; i < bis_feld_anzahl(dekl->generik_parameter); ++i)
+    {
+        SYN_generik_param_t* p = bis_feld_zgr_element(dekl->generik_parameter, i);
+        if (bis_text_ist_gleich(p->name, name))
+        {
+            return true;
+        }
+    }
+    return false;
+}
+
+// Ist `name` ein Typ- oder Wertparameter der Deklaration (oder Methode), in der `knoten` steht?
+static w32
+bed_ist_parameter(const SYN_knoten_t* eigentümer, const SYN_knoten_t* knoten, BIS_text_t name)
+{
+    if (eigentümer == NULL || eigentümer->art != AST_KNOTEN_ANWEISUNG_DEKLARATION)
+    {
+        return false;
+    }
+    SYN_knoten_t* dekl = eigentümer->anweisung->deklaration.deklaration;
+    if (bed_nennt_parameter(dekl->deklaration, name))
+    {
+        return true;
+    }
+    BIS_Feld(SYN_knoten_t*) mitglieder = {0};
+    if (dekl->art == AST_KNOTEN_DEKLARATION_IMPL)
+    {
+        mitglieder = dekl->deklaration->impl.hat_mitglieder
+            ? dekl->deklaration->impl.mitglieder : dekl->deklaration->impl.methoden;
+    }
+    else if (dekl->art == AST_KNOTEN_DEKLARATION_SCHABLONE)
+    {
+        mitglieder = dekl->deklaration->schablone.eigenschaften;
+    }
+    for (g32 i = 0; i < bis_feld_anzahl(mitglieder); ++i)
+    {
+        SYN_knoten_t* m = bis_feld_zgr_element(mitglieder, i);
+        if (m->art != AST_KNOTEN_ANWEISUNG_BEDINGT && m->herkunft != NULL
+            && bed_im_bereich(m->herkunft, m->glied_anfang, m->glied_ende, knoten)
+            && bed_nennt_parameter(m->deklaration, name))
+        {
+            return true;
+        }
+    }
+    return false;
+}
+
+// Hängt die Bedingung (oder eine umgebende) von einem Typ- oder Wertparameter ab?
+static w32
+bed_abhängig(BED_t* b, SYN_knoten_t* knoten)
+{
+    if (knoten->anweisung->bedingt.abhängig)
+    {
+        return true;
+    }
+    for (n64 i = 0; i < bis_sf_anzahl(&b->auflösung->bedingte); ++i)
+    {
+        SYN_knoten_t* w = bis_sf_element(&b->auflösung->bedingte, i)->knoten;
+        if (w != knoten
+            && (bed_im_bereich(w->herkunft, w->anweisung->bedingt.dann_anfang, w->anweisung->bedingt.dann_ende, knoten)
+                || bed_im_bereich(
+                    w->herkunft, w->anweisung->bedingt.sonst_anfang, w->anweisung->bedingt.sonst_ende, knoten))
+            && bed_abhängig(b, w))
+        {
+            knoten->anweisung->bedingt.abhängig = true;
+            return true;
+        }
+    }
+    SYN_knoten_t* eigentümer = bed_eigentümer(b, knoten);
+    if (eigentümer == NULL)
+    {
+        return false;
+    }
+    SPF_syntax_t* datei = knoten->herkunft;
+    for (g32 i = knoten->glied_anfang; i < knoten->glied_ende; ++i)
+    {
+        SPF_glied_t* g = bed_glied(datei, i);
+        if (g->art == SPF_GLIED_BEZEICHNER && bed_glied(datei, i - 1)->art != SPF_GLIED_PISA
+            && bed_ist_parameter(eigentümer, knoten, g->text))
+        {
+            knoten->anweisung->bedingt.abhängig = true;
+            return true;
+        }
+    }
+    return false;
+}
+
+// Gilt die Konstante für `von` nicht, weil sie in einem anderen Zweig eines abhängigen `#wenn` steht?
+static w32
+bed_in_fremdem_zweig(BED_t* b, const SYN_knoten_t* konstante, const SYN_knoten_t* von)
+{
+    for (n64 i = 0; i < bis_sf_anzahl(&b->auflösung->bedingte); ++i)
+    {
+        SYN_knoten_t* w = bis_sf_element(&b->auflösung->bedingte, i)->knoten;
+        g32 anfänge[2] = { w->anweisung->bedingt.dann_anfang, w->anweisung->bedingt.sonst_anfang };
+        g32 enden[2] = { w->anweisung->bedingt.dann_ende, w->anweisung->bedingt.sonst_ende };
+        for (g32 z = 0; z < 2; ++z)
+        {
+            if (bed_im_bereich(w->herkunft, anfänge[z], enden[z], konstante)
+                && !bed_im_bereich(w->herkunft, anfänge[z], enden[z], von) && bed_abhängig(b, w))
+            {
+                return true;
+            }
         }
     }
     return false;
@@ -518,7 +659,8 @@ bed_abschluss_bilden(BED_t* b, BED_abschluss_t* a, const SPF_auflösung_eintrag_
             if (e == selbst
                 || !bed_im_bereich(eigentümer->herkunft, eigentümer->glied_anfang, eigentümer->glied_ende, dekl)
                 || !bis_text_ist_gleich(n0->ausdruck->bezeichner.wert, name.name)
-                || !bed_lebt(b, dekl) || bed_ist_auf_dateiebene(b, dekl))
+                || !bed_lebt(b, dekl) || bed_ist_auf_dateiebene(b, dekl)
+                || bed_in_fremdem_zweig(b, dekl, selbst->knoten))
             {
                 continue;
             }
@@ -760,23 +902,6 @@ bed_teilprogramm_ausführen(BED_t* b, BED_abschluss_t* a, SYN_knoten_t* ziel)
     return erg;
 }
 
-// Anweisung der Dateiebene, in der der Knoten steht
-static SYN_knoten_t*
-bed_eigentümer(BED_t* b, const SYN_knoten_t* knoten)
-{
-    BIS_Feld(SYN_knoten_t*) anweisungen = b->semantik->asb->anweisungen;
-    for (g32 i = 0; i < bis_feld_anzahl(anweisungen); ++i)
-    {
-        SYN_knoten_t* k = bis_feld_zgr_element(anweisungen, i);
-        if (k->art != AST_KNOTEN_ANWEISUNG_BEDINGT && k->herkunft != NULL
-            && bed_im_bereich(k->herkunft, k->glied_anfang, k->glied_ende, knoten))
-        {
-            return k;
-        }
-    }
-    return NULL;
-}
-
 // `anfang`/`ende`: Glieder des Ausdrucks bzw. der Konstanten-Deklaration
 static BED_ergebnis_e
 bed_auswerten(
@@ -807,7 +932,16 @@ bed_auswerten(
     for (n64 i = 0; i < direkte; ++i)
     {
         BIS_text_t name = bis_sf_wert(&a.namen, i).name;
-        w32 laufzeit = eigentümer != NULL
+        if (bed_ist_parameter(eigentümer, selbst->knoten, name))
+        {
+            bed_melden(b, ziel->spanne,
+                "Eine Konstante darf nicht von Typ- oder Wertparametern abhängen (»%.*s«).", name);
+            return BED_FEHLER;
+        }
+        // Nur Routinen haben Variablen; Felder einer `schablone` sehen gleich aus
+        SYN_knoten_t* eigene = eigentümer != NULL ? bed_deklaration(eigentümer) : NULL;
+        w32 laufzeit = eigene != NULL
+            && (eigene->art == AST_KNOTEN_DEKLARATION_ROUTINE || eigene->art == AST_KNOTEN_DEKLARATION_IMPL)
             && bed_ist_lokale_variable(eigentümer->herkunft, eigentümer->glied_anfang, eigentümer->glied_ende, name);
         for (n64 j = 0; j < bis_sf_anzahl(&a.elemente); ++j)
         {
@@ -900,6 +1034,20 @@ bed_konstante_auswerten(BED_t* b, SPF_auflösung_eintrag_t* e)
     return erg;
 }
 
+static w32
+bed_hat_typfrage(const SYN_knoten_t* k)
+{
+    switch (k->art)
+    {
+        case AST_KNOTEN_AUSDRUCK_BINÄR:
+            return k->ausdruck->binär.op == AST_AUSDRUCK_BINÄR_ERFÜLLT
+                || bed_hat_typfrage(k->ausdruck->binär.links) || bed_hat_typfrage(k->ausdruck->binär.rechts);
+        case AST_KNOTEN_AUSDRUCK_UNÄR: return bed_hat_typfrage(k->ausdruck->unär.ausdruck);
+        case AST_KNOTEN_AUSDRUCK_KLAMMER: return bed_hat_typfrage(k->ausdruck->klammer.ausdruck);
+        default: return false;
+    }
+}
+
 static BED_ergebnis_e
 bed_bedingung_auswerten(BED_t* b, SPF_auflösung_eintrag_t* e, w32* wahr)
 {
@@ -907,8 +1055,17 @@ bed_bedingung_auswerten(BED_t* b, SPF_auflösung_eintrag_t* e, w32* wahr)
     SPF_syntax_t* datei = knoten->herkunft;
 
     BED_lesestand_t stand = bed_lesen_beginnen(b, datei, knoten->glied_anfang);
+    datei->in_bedingung += 1;
     SYN_knoten_t* ausdruck = spf_syn_ausdruck_einlesen(b->speicher, datei);
+    datei->in_bedingung -= 1;
     bed_lesen_beenden(datei, stand);
+    if (bed_hat_typfrage(ausdruck))
+    {
+        bed_melden(b, ausdruck->spanne,
+            "'T | Vertrag' fragt nach einem Typparameter und steht nur in generischen Deklarationen.%.*s",
+            bis_text(""));
+        return BED_FEHLER;
+    }
     SYN_knoten_t* ziel = ausdruck->art == AST_KNOTEN_AUSDRUCK_AUSFÜHREN
         ? ausdruck
         : syn_ausdruck_ausführen(b->speicher, ausdruck->spanne, ausdruck);
@@ -970,12 +1127,10 @@ bed_flachlegen(BED_t* b)
     asb->anweisungen = ziel;
 
     // Die Liste kann beim Flachlegen wachsen (per `#lade` eingelesene Dateien)
-    for (n64 i = 0; i < bis_sf_anzahl(&b->auflösung->blöcke); ++i)
+    for (n64 i = 0; i < bis_sf_anzahl(&b->auflösung->listen); ++i)
     {
-        SYN_knoten_t* block = bis_sf_wert(&b->auflösung->blöcke, i);
-        BIS_Feld(SYN_knoten_t*) flach = bis_feld_zgr(b->speicher, sizeof(SYN_knoten_t));
-        spf_syn_bedingt_flachlegen(b->speicher, b->auflösung, block->anweisung->block.anweisungen, &flach, false);
-        block->anweisung->block.anweisungen = flach;
+        SPF_auflösung_liste_t l = bis_sf_wert(&b->auflösung->listen, i);
+        spf_syn_liste_flachlegen(b->speicher, b->auflösung, (SPF_liste_e)l.art, l.liste, l.dekl);
     }
 
     b->auflösung->syntax_für_meldungen = NULL;
@@ -1031,7 +1186,11 @@ bed_runden(BED_t* b)
         for (n64 i = 0; i < bis_sf_anzahl(&entschieden); ++i)
         {
             SYN_knoten_t* k = bis_sf_wert(&entschieden, i)->knoten;
-            bed_änderung_prüfen(b, k->anweisung->bedingt.wahr ? k->anweisung->bedingt.dann : k->anweisung->bedingt.sonst);
+            if (!k->anweisung->bedingt.varianten)
+            {
+                bed_änderung_prüfen(
+                    b, k->anweisung->bedingt.wahr ? k->anweisung->bedingt.dann : k->anweisung->bedingt.sonst);
+            }
         }
         if (bis_sf_anzahl(&entschieden) > 0)
         {
@@ -1055,6 +1214,23 @@ bed_runden(BED_t* b)
             }
         }
         return;
+    }
+}
+
+// In abhängigen Zweigen wird je Ausprägung gewählt: dafür ist das Laden von Dateien zu spät
+static void
+bed_laden_verbieten(BED_t* b, BIS_Feld(SYN_knoten_t*) zweig)
+{
+    for (g32 i = 0; i < bis_feld_anzahl(zweig); ++i)
+    {
+        SYN_knoten_t* k = bis_feld_zgr_element(zweig, i);
+        SYN_knoten_t* dekl = bed_deklaration(k);
+        if (k->art == AST_KNOTEN_ANWEISUNG_LADE || k->art == AST_KNOTEN_ANWEISUNG_IMPORT
+            || (dekl != NULL && dekl->art == AST_KNOTEN_DEKLARATION_IMPORT))
+        {
+            bed_melden(b, k->spanne,
+                "#lade und #import stehen nicht in einem vom Parameter abhängigen Zweig.%.*s", bis_text(""));
+        }
     }
 }
 
@@ -1100,11 +1276,21 @@ spf_bedingt_auflösen(SPF_schöpfer_t* schöpfer, SEM_t* semantik)
         }
     }
 
-    // Nach Fehlern unentschiedene `#wenn` entfallen
     for (n64 i = 0; i < bis_sf_anzahl(&auflösung->bedingte); ++i)
     {
         SYN_knoten_t* k = bis_sf_element(&auflösung->bedingte, i)->knoten;
-        if (!k->anweisung->bedingt.entschieden)
+        if (bed_abhängig(&b, k) && !k->anweisung->bedingt.varianten)
+        {
+            bed_laden_verbieten(&b, k->anweisung->bedingt.dann);
+            bed_laden_verbieten(&b, k->anweisung->bedingt.sonst);
+        }
+    }
+
+    // Nach Fehlern unentschiedene `#wenn` entfallen; abhängige bleiben für die Ausprägungen
+    for (n64 i = 0; i < bis_sf_anzahl(&auflösung->bedingte); ++i)
+    {
+        SYN_knoten_t* k = bis_sf_element(&auflösung->bedingte, i)->knoten;
+        if (!k->anweisung->bedingt.entschieden && !bed_abhängig(&b, k))
         {
             k->anweisung->bedingt.entschieden = true;
             k->anweisung->bedingt.wahr = false;

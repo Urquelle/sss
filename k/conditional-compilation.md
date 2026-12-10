@@ -1,6 +1,6 @@
 # Concept: Conditional Compilation (`#wenn`)
 
-**Status:** Designed (grilled); stages 1 and 2 implemented  
+**Status:** Designed (grilled); all three stages implemented  
 **Related Issues:** `sss-hsd` (conditional compilation), `sss-uaw.7` (library names per platform), `sss-e92` (concurrency)
 
 ---
@@ -120,6 +120,14 @@ Inside a generic routine or `schablone`, a condition may use its type and consta
 - Resolution runs before semantic analysis (`q/spf/bedingt.c`). For each condition or constant, the declarations it needs (found by the names in its tokens) are parsed again into a small program, analysed, and the expression is run on the VM. Foreign calls are never allowed there.
 - The parser no longer decides anything; stage 1 conditions go through the same path.
 - Dependencies are over-approximated by name. A condition may therefore wait for a `#wenn` it does not strictly need.
+
+### 9.3 Notes on stage 3
+
+- `#wenn` is accepted in the member lists of `schablone`, `variante` (including the fields of an entry), `impl` and `fremd`, not in `vertrag`.
+- A condition that names a type or value parameter (or sits inside such a branch) is *dependent*. It stays in the syntax tree and is decided on the cloned instantiation (`q/spf/semantik_bedingt.c`).
+- Dependent conditions may use constants, literals, value parameters, `==`/`!=` between types and `T | Vertrag` (with `∧` as in bounds). They cannot call routines or use `#!`.
+- A generic routine whose body (or whose types) cannot be decided with open parameters is not checked at its definition; the diagnostics of that check are discarded and every instantiation is checked.
+- `#lade` and `#import` in dependent branches are errors. Constants (`||`) cannot depend on a parameter.
 
 ---
 

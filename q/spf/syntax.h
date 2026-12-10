@@ -27,6 +27,9 @@ struct SPF_syntax_t
     struct SPF_auflösung_t* auflösung;
     w32 nachlesen;       // erneutes Einlesen: Entscheidungen übernehmen, nichts eintragen
     w32 deklaration_als_anweisung; // die nächste Deklaration darf eine Konstante sein
+    g32 in_bedingung;              // > 0 in der Bedingung von `#wenn`: `T | Vertrag` ist ein Operator
+    BIS_text_t fremd_bibliothek;   // des `fremd`-Blocks, der gerade gelesen wird
+    struct SYN_knoten_t* fremd_bereich;
     g32 export_sperre;   // > 0 in einem Rumpf oder Mitglied: `#export` gilt nur auf der obersten Ebene
     // Per `#lade` eingebundene Dateien der Übersetzungseinheit; geladene Dateien teilen sie sich
     BIS_tabelle_t* geladene;

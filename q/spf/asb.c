@@ -1209,6 +1209,18 @@ syn_anweisung_ausgeben(BIS_speicher_t* speicher, SYN_knoten_t* knoten, g32 tiefe
             syn_ausgabe(ausgabe, "MehrfachBindung\n");
         } break;
 
+        case AST_KNOTEN_ANWEISUNG_BEDINGT:
+        {
+            syn_einschub_ausgeben(speicher, tiefe, ausgabe);
+            syn_ausgabe(ausgabe, "#wenn (je Ausprägung)\n");
+        } break;
+
+        case AST_KNOTEN_ANWEISUNG_FEHLER:
+        {
+            syn_einschub_ausgeben(speicher, tiefe, ausgabe);
+            syn_ausgabe(ausgabe, "#fehler\n");
+        } break;
+
         default: Annahme(!"unbekannte Anweisung");
     }
 
@@ -1701,6 +1713,25 @@ syn_muster_liste_klonen(BIS_speicher_t* speicher, BIS_feld_t liste)
     return erg;
 }
 
+static BIS_Feld(SYN_variante_eintrag_t*)
+syn_variante_liste_klonen(BIS_speicher_t* speicher, BIS_Feld(SYN_variante_eintrag_t*) quelle)
+{
+    BIS_Feld(SYN_variante_eintrag_t*) erg = bis_feld_zgr(speicher, sizeof(SYN_variante_eintrag_t));
+    for (g32 i = 0; i < bis_feld_anzahl(quelle); ++i)
+    {
+        SYN_variante_eintrag_t* ve = bis_feld_zgr_element(quelle, i);
+        SYN_variante_eintrag_t* vek = syn_variante_eintrag(speicher, ve->spanne, ve->name, ve->art);
+        vek->bedingt = syn_knoten_klonen(speicher, ve->bedingt);
+        vek->einzel_typ = syn_knoten_klonen(speicher, ve->einzel_typ);
+        vek->tupel_typen = syn_feld_knoten_klonen(speicher, ve->tupel_typen);
+        vek->felder = syn_feld_knoten_klonen(speicher, ve->felder);
+        vek->diskriminante = syn_knoten_klonen(speicher, ve->diskriminante);
+        vek->hat_ungültige_init = ve->hat_ungültige_init;
+        bis_feld_zgr_hinzufügen(speicher, &erg, vek);
+    }
+    return erg;
+}
+
 SYN_knoten_t*
 syn_knoten_klonen(BIS_speicher_t* speicher, SYN_knoten_t* knoten)
 {
@@ -1802,18 +1833,7 @@ syn_knoten_klonen(BIS_speicher_t* speicher, SYN_knoten_t* knoten)
                 case AST_KNOTEN_AUSDRUCK_VARIANTE:
                 {
                     z->variante.tag_typ = syn_knoten_klonen(speicher, q->variante.tag_typ);
-                    z->variante.einträge = bis_feld_zgr(speicher, sizeof(SYN_variante_eintrag_t));
-                    for (g32 i = 0; i < bis_feld_anzahl(q->variante.einträge); ++i)
-                    {
-                        SYN_variante_eintrag_t* ve = bis_feld_zgr_element(q->variante.einträge, i);
-                        SYN_variante_eintrag_t* vek = syn_variante_eintrag(speicher, ve->spanne, ve->name, ve->art);
-                        vek->einzel_typ = syn_knoten_klonen(speicher, ve->einzel_typ);
-                        vek->tupel_typen = syn_feld_knoten_klonen(speicher, ve->tupel_typen);
-                        vek->felder = syn_feld_knoten_klonen(speicher, ve->felder);
-                        vek->diskriminante = syn_knoten_klonen(speicher, ve->diskriminante);
-                        vek->hat_ungültige_init = ve->hat_ungültige_init;
-                        bis_feld_zgr_hinzufügen(speicher, &z->variante.einträge, vek);
-                    }
+                    z->variante.einträge = syn_variante_liste_klonen(speicher, q->variante.einträge);
                 } break;
                 case AST_KNOTEN_AUSDRUCK_VARIANTE_KURZ:
                     z->variante_kurz.name = q->variante_kurz.name;
@@ -1948,6 +1968,21 @@ syn_knoten_klonen(BIS_speicher_t* speicher, SYN_knoten_t* knoten)
             z->marken = q->marken;
             switch (knoten->art)
             {
+                case AST_KNOTEN_ANWEISUNG_BEDINGT:
+                    // Abhängige `#wenn` werden erst an der geklonten Ausprägung entschieden
+                    z->bedingt = q->bedingt;
+                    z->bedingt.bedingung = syn_knoten_klonen(speicher, q->bedingt.bedingung);
+                    z->bedingt.dann = q->bedingt.varianten
+                        ? syn_variante_liste_klonen(speicher, q->bedingt.dann)
+                        : syn_feld_knoten_klonen(speicher, q->bedingt.dann);
+                    z->bedingt.sonst = q->bedingt.varianten
+                        ? syn_variante_liste_klonen(speicher, q->bedingt.sonst)
+                        : syn_feld_knoten_klonen(speicher, q->bedingt.sonst);
+                    k->herkunft = knoten->herkunft;
+                    break;
+                case AST_KNOTEN_ANWEISUNG_FEHLER:
+                    z->fehler = q->fehler;
+                    break;
                 case AST_KNOTEN_ANWEISUNG_ZUWEISUNG:
                     z->zuweisung.op = q->zuweisung.op;
                     z->zuweisung.links = syn_knoten_klonen(speicher, q->zuweisung.links);

@@ -1,0 +1,118 @@
+## Beispielprogramm: #wenn in Typen, impl, fremd und Generik (k/conditional-compilation.md, Stufe 3)
+## Ausführen:          e/sss d/beispiel_bedingte_generik.sss
+## Linux-Zweig prüfen: e/sss --check --ziel linux d/beispiel_bedingte_generik.sss
+
+## Eigene Konstante, die Felder, Einträge und Methoden ein- und ausschaltet
+MIT_STATISTIK || wahr.
+
+Konto || schablone
+{
+    stand | G32.
+    #wenn MIT_STATISTIK
+    {
+        buchungen | G32.
+    }
+}
+
+Ereignis || variante
+{
+    Eingang | G32.
+    Ausgang | G32.
+    #wenn MIT_STATISTIK
+    {
+        Prüfung.
+    }
+}
+
+impl Konto
+{
+    #wenn MIT_STATISTIK
+    {
+        Buche || (*ego; betrag | G32) { ego/stand += betrag. ego/buchungen += 1. }
+    }
+    sonst
+    {
+        Buche || (*ego; betrag | G32) { ego/stand += betrag. }
+    }
+}
+
+System || #bibliothek »c«.
+
+fremd System
+{
+    #wenn BETRIEBSSYSTEM == /Windows { ProzessKennung || () -> G32 = »_getpid«. }
+    sonst { ProzessKennung || () -> G32 = »getpid«. }
+}
+
+## Je Ausprägung entschieden: jeder Zweig muss nur für seinen Typ gültig sein
+Beschreibe || (wert | ?T) -> Text
+{
+    #wenn T == G32 ∨ T == G64 { ergo »Ganzzahl«. }
+    sonst #wenn T == Text { ergo »Text«. }
+    sonst { ergo »etwas anderes«. }
+}
+
+## Vertragsprüfung mit `T | Vertrag`
+Messbar || vertrag { Maß || (*konst ego) -> G32. }
+Strecke || schablone { meter | G32. }
+impl Messbar für Strecke { Maß || (*konst ego) -> G32 { ergo ego/meter. } }
+
+MaßOderNull || (wert | *?T) -> G32
+{
+    #wenn T | Messbar { ergo wert/Maß(). }
+    sonst { ergo 0. }
+}
+
+## Wertparameter: `#fehler` greift erst bei der Ausprägung, die ihn trifft
+Erstes || (feld | *[?N]G32) -> G32
+{
+    #wenn N < 1 { #fehler »Das Feld braucht mindestens ein Element« }
+    ergo (*feld)[0].
+}
+
+## Felder und Methoden, die es nur für G32 gibt
+Messwert || [T] schablone
+{
+    wert | T.
+    #wenn T == G32 { summe | G64. }
+}
+
+impl[T] Messwert[T]
+{
+    Lies || (*konst ego) -> T { ergo ego/wert. }
+    #wenn T == G32
+    {
+        Verdoppelt || (*konst ego) -> G32 { ergo ego/wert * 2. }
+    }
+}
+
+Ausführen || () -> G32
+{
+    konto | Konto = {}.
+    konto/Buche(40).
+    konto/Buche(2).
+    annahme(konto/stand == 42).
+    #ausgabe konto
+    annahme(ProzessKennung() > 0).
+
+    #ausgabe Beschreibe(1)
+    #ausgabe Beschreibe(»a«)
+    #ausgabe Beschreibe(wahr)
+
+    strecke | Strecke = { /meter = 12 }.
+    zahl | G32 = 3.
+    #ausgabe MaßOderNull(&strecke)
+    #ausgabe MaßOderNull(&zahl)
+
+    feld | [3]G32.
+    feld[0] = 5.
+    #ausgabe Erstes(&feld)
+
+    messwert | Messwert[G32] = { /wert = 21 }.
+    wort | Messwert[Text] = { /wert = »x« }.
+    #ausgabe messwert
+    #ausgabe wort
+    #ausgabe messwert/Verdoppelt()
+    #ausgabe wort/Lies()
+    ergo 0.
+}

@@ -21,6 +21,7 @@ sem_symbol_ungültig(BIS_speicher_t* speicher, SPF_spanne_t spanne, g32 art)
     erg->knoten   = NULL;
     erg->hat_konst_wert = false;
     erg->konst_ganz_wert = 0;
+    erg->ist_platzhalter = false;
     erg->konst_ausdruck = NULL;
 
     return erg;
@@ -71,6 +72,7 @@ sem_symbol_zone(BIS_speicher_t* speicher, SPF_spanne_t spanne, g32 art, g32 stat
     erg->knoten   = NULL;
     erg->hat_konst_wert = false;
     erg->konst_ganz_wert = 0;
+    erg->ist_platzhalter = false;
     erg->konst_ausdruck = NULL;
 
     return erg;

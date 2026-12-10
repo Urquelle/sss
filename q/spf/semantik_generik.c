@@ -8,6 +8,13 @@ static SEM_datentyp_t* sem_generik_typ_instanziieren(
     BIS_Feld(SYN_knoten_t*) syn_args,
     SPF_spanne_t spanne);
 
+static w32 sem_enthält_generik_param(const SEM_datentyp_t* dt, g32 tiefe);
+static w32 sem_hat_abhängiges_wenn(BIS_Feld(SYN_knoten_t*) liste);
+static void sem_bedingt_flachlegen(BIS_speicher_t* speicher, SEM_t* semantik, BIS_Feld(SYN_knoten_t*)* liste);
+static w32 sem_vorlage_hat_abhängiges_wenn(const SYN_knoten_t* dekl);
+static void sem_vorlage_flachlegen(BIS_speicher_t* speicher, SEM_t* semantik, SYN_knoten_t* klon);
+static void sem_meldungen_verwerfen(BIS_speicher_t* speicher, SEM_t* semantik, g32 ab, SPF_spanne_t spanne);
+
 static SEM_monomorph_routine_t* sem_generik_routine_instanziieren(
     BIS_speicher_t* speicher,
     SEM_t* semantik,
@@ -1104,6 +1111,22 @@ sem_impl_für_typ_instanziieren(
             continue;
         }
 
+        // `#wenn` zwischen den Mitgliedern braucht feste Parameter
+        w32 offene_argumente = false;
+        for (g32 k = 0; k < bis_feld_anzahl(ziel_typ->generik_typ_args); ++k)
+        {
+            SEM_datentyp_t* arg = *(SEM_datentyp_t**)bis_feld_zgr_element(ziel_typ->generik_typ_args, k);
+            offene_argumente = offene_argumente || sem_enthält_generik_param(arg, 0);
+        }
+        SYN_knoten_t* vorlage_dekl = vorlage_imp->deklaration;
+        w32 bedingte_mitglieder = vorlage_dekl->deklaration->impl.hat_mitglieder
+            && sem_hat_abhängiges_wenn(vorlage_dekl->deklaration->impl.mitglieder);
+        if (bedingte_mitglieder && (offene_argumente || semantik->in_definitionsprüfung > 0))
+        {
+            semantik->unentschieden = true;
+            continue;
+        }
+
         BIS_feld_t gparams = vorlage_imp->deklaration->deklaration->generik_parameter;
         g32 gp_anz = bis_feld_anzahl(gparams);
         g32 t_anz = bis_feld_anzahl(ziel_typ->generik_typ_args);
@@ -1142,6 +1165,15 @@ sem_impl_für_typ_instanziieren(
             syn_knoten_klonen(speicher, orig->deklaration->impl.vertrag_spez),
             syn_knoten_klonen(speicher, orig->deklaration->impl.ziel_spez),
             kmeth, kat, kak);
+        if (orig->deklaration->impl.hat_mitglieder)
+        {
+            BIS_Feld(SYN_knoten_t*) mitglieder = sem_feld_klonen(speicher, orig->deklaration->impl.mitglieder);
+            SEM_zone_t* vor_bedingt = semantik->zone;
+            semantik->zone = bzone;
+            sem_bedingt_flachlegen(speicher, semantik, &mitglieder);
+            semantik->zone = vor_bedingt;
+            spf_syn_impl_verteilen(speicher, mitglieder, k_impl_dekl);
+        }
 
         SEM_impl_eintrag_t* neu = bis_sf_anfügen(speicher, &semantik->impls);
         memset(neu, 0, sizeof(SEM_impl_eintrag_t));
@@ -1155,8 +1187,18 @@ sem_impl_für_typ_instanziieren(
 
         bis_tabelle_setzen(speicher, semantik->monomorph_impl_cache, cache_key, neu);
 
+        w32 vorher_unentschieden = semantik->unentschieden;
+        semantik->unentschieden = false;
+        g32 meldungen_vorher = bis_feld_anzahl(semantik->diagnostik->meldungen);
         sem_impl_eintrag_vorbereiten(speicher, semantik, neu, bzone);
         sem_impl_eintrag_analysieren(speicher, semantik, neu, bzone);
+        if (semantik->unentschieden)
+        {
+            sem_meldungen_verwerfen(speicher, semantik, meldungen_vorher, orig->spanne);
+            neu->verworfen = true;
+            bis_tabelle_setzen(speicher, semantik->monomorph_impl_cache, cache_key, NULL);
+        }
+        semantik->unentschieden = vorher_unentschieden;
     }
 }
 
@@ -1264,6 +1306,19 @@ sem_generik_typ_instanziieren(
         }
     }
 
+    // Mit offenen Parametern steht nicht fest, welche Zweige zur Vorlage gehören
+    if (sem_vorlage_hat_abhängiges_wenn(dekl))
+    {
+        for (g32 i = 0; i < gp_anz; ++i)
+        {
+            if (ist_konst[i] ? semantik->in_definitionsprüfung > 0 : sem_enthält_generik_param(typ_args[i], 0))
+            {
+                semantik->unentschieden = true;
+                return semantik->typen.ungültig;
+            }
+        }
+    }
+
     // Cache pruefen
     BIS_text_t mname = sem_monomorph_name_bilden(speicher, vorlage_sym->name, typ_args, konst_args, ist_konst, gp_anz);
     SEM_datentyp_t* gecacht = (SEM_datentyp_t*)bis_tabelle_suchen(semantik->monomorph_typen_cache, mname);
@@ -1296,6 +1351,10 @@ sem_generik_typ_instanziieren(
 
     // Fall B: Generische Schablone oder Variante
     SYN_knoten_t* klon = syn_knoten_klonen(speicher, dekl);
+    SEM_zone_t* vor_bedingt = semantik->zone;
+    semantik->zone = bzone;
+    sem_vorlage_flachlegen(speicher, semantik, klon);
+    semantik->zone = vor_bedingt;
     SEM_datentyp_t* neu_dt = (dekl->art == AST_KNOTEN_DEKLARATION_SCHABLONE)
         ? sem_datentyp_schablone(speicher, klon)
         : sem_datentyp_variante(speicher, NULL, klon);
@@ -1422,7 +1481,37 @@ sem_generik_routine_instanziieren(
         nk->ausdruck->bezeichner.wert = schlüssel;
     }
 
+    // Konkrete Typargumente: die Werte sind echt, auch während einer Definitionsprüfung
+    w32 offene_argumente = false;
+    for (g32 i = 0; i < gp_anz; ++i)
+    {
+        offene_argumente = offene_argumente || (ist_konst_mask != NULL && ist_konst_mask[i]
+            ? semantik->in_definitionsprüfung > 0
+            : sem_enthält_generik_param(typ_args[i], 0));
+    }
+    g32 vorher_prüfung = semantik->in_definitionsprüfung;
+    w32 vorher_unentschieden = semantik->unentschieden;
+    if (!offene_argumente)
+    {
+        semantik->in_definitionsprüfung = 0;
+    }
+    semantik->unentschieden = false;
+    g32 meldungen_vorher = bis_feld_anzahl(semantik->diagnostik->meldungen);
+    // Aus einer Definitionsprüfung weitergereichte Werte sind auch hier nur angenommen
+    for (g32 i = 0; offene_argumente && i < gp_anz; ++i)
+    {
+        SYN_generik_param_t* gp = bis_feld_zgr_element(gparams, i);
+        SEM_symbol_t* wert = ist_konst_mask != NULL && ist_konst_mask[i] && semantik->in_definitionsprüfung > 0
+            ? spf_sem_zone_symbol_suchen(bzone, gp->name, false)
+            : NULL;
+        if (wert != NULL)
+        {
+            wert->ist_platzhalter = true;
+        }
+    }
+
     SEM_monomorph_routine_t* eintrag = bis_sf_anfügen(speicher, &semantik->monomorph_routinen);
+    eintrag->verworfen = false;
     eintrag->schlüssel = schlüssel;
     eintrag->deklaration = klon;
     eintrag->symbol = r_sym;
@@ -1438,6 +1527,16 @@ sem_generik_routine_instanziieren(
     sem_routine_analysieren(speicher, semantik, r_sym, klon);
     r_sym->status = SYM_BEHANDELT;
     semantik->zone = vorher_zone;
+
+    if (semantik->unentschieden)
+    {
+        // Erst eine spätere Ausprägung mit festen Parametern prüft den Rumpf
+        sem_meldungen_verwerfen(speicher, semantik, meldungen_vorher, dekl->spanne);
+        eintrag->verworfen = true;
+        bis_tabelle_setzen(speicher, semantik->monomorph_routinen_cache, schlüssel, NULL);
+    }
+    semantik->unentschieden = vorher_unentschieden;
+    semantik->in_definitionsprüfung = vorher_prüfung;
 
     return eintrag;
 }
@@ -1848,6 +1947,11 @@ sem_generik_routine_definition_prüfen(
 
     sem_generik_arten_klären(semantik, symbol, gparams);
 
+    w32 vorher_unentschieden = semantik->unentschieden;
+    semantik->unentschieden = false;
+    semantik->in_definitionsprüfung += 1;
+    g32 meldungen_vorher = bis_feld_anzahl(semantik->diagnostik->meldungen);
+
     SEM_zone_t* def_zone = spf_sem_zone(speicher, bis_text("generik_def"), semantik->global);
     SEM_datentyp_t** param_dts = speicher->Anfordern(speicher, (g64)gp_anz * (g64)sizeof(SEM_datentyp_t*));
 
@@ -1868,6 +1972,7 @@ sem_generik_routine_definition_prüfen(
             SEM_symbol_t ksym = sem_symbol_datentyp(speicher, gp->spanne, SYM_KONSTANTE, SYM_BEHANDELT, gp->name, kdt);
             ksym.hat_konst_wert = true;
             ksym.konst_ganz_wert = 1;
+            ksym.ist_platzhalter = true;
             sem_registrieren_symbol(speicher, semantik, def_zone, ksym.name, &ksym);
             param_dts[i] = kdt;
         }
@@ -1939,6 +2044,14 @@ sem_generik_routine_definition_prüfen(
     semantik->global = vorher_global;
     sem_routine_analysieren(speicher, semantik, &r_sym, klon);
     semantik->zone = vorher_zone;
+
+    // Hängt ein `#wenn` an den Parametern, wird die Routine nur je Ausprägung geprüft
+    if (semantik->unentschieden)
+    {
+        sem_meldungen_verwerfen(speicher, semantik, meldungen_vorher, dekl->spanne);
+    }
+    semantik->unentschieden = vorher_unentschieden;
+    semantik->in_definitionsprüfung -= 1;
 }
 
 static void

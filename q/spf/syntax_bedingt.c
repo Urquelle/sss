@@ -34,11 +34,7 @@ static void spf_syn_element_einlesen(
 
 // `{ … }` eines Zweigs
 static void
-spf_syn_zweig_einlesen(
-    BIS_speicher_t* speicher,
-    SPF_syntax_t* syntax,
-    BIS_Feld(SYN_knoten_t*)* liste,
-    w32 dateiebene)
+spf_syn_zweig_einlesen(BIS_speicher_t* speicher, SPF_syntax_t* syntax, BIS_feld_t* liste, SPF_liste_e art)
 {
     if (!spf_syn_passt(syntax, SPF_GLIED_GKLAMMER_AUF))
     {
@@ -48,18 +44,43 @@ spf_syn_zweig_einlesen(
     }
 
     syntax->bedingt_tiefe += 1;
-    while (!spf_syn_ist(syntax, SPF_GLIED_GKLAMMER_ZU, 0) && !spf_syn_dateiende(syntax))
+    if (art == SPF_LISTE_ANWEISUNGEN || art == SPF_LISTE_DATEI)
     {
-        spf_syn_element_einlesen(speicher, syntax, liste, dateiebene);
+        while (!spf_syn_ist(syntax, SPF_GLIED_GKLAMMER_ZU, 0) && !spf_syn_dateiende(syntax))
+        {
+            spf_syn_element_einlesen(speicher, syntax, liste, art == SPF_LISTE_DATEI);
+        }
+    }
+    else
+    {
+        while (spf_syn_listen_element(speicher, syntax, liste, art))
+        {
+        }
     }
     syntax->bedingt_tiefe -= 1;
 
     spf_syn_erwarte(syntax, SPF_GLIED_GKLAMMER_ZU);
 }
 
+// `#wenn` und `#fehler` stehen in einer `variante` als eigener Eintrag
+static void
+spf_syn_bedingt_anfügen(
+    BIS_speicher_t* speicher, BIS_feld_t* liste, SPF_liste_e art, SYN_knoten_t* knoten)
+{
+    if (art == SPF_LISTE_VARIANTE)
+    {
+        SYN_variante_eintrag_t* eintrag =
+            syn_variante_eintrag(speicher, knoten->spanne, bis_text(""), SYN_VARIANTE_EINTRAG_BEDINGT);
+        eintrag->bedingt = knoten;
+        bis_feld_zgr_hinzufügen(speicher, liste, eintrag);
+        return;
+    }
+    bis_feld_zgr_hinzufügen(speicher, liste, knoten);
+}
+
 // `anfang_glieder`: 2 für `#wenn`, 1 für ein (fehlerhaftes) `wenn` ohne '#'
 static SYN_knoten_t*
-spf_syn_bedingt_einlesen(BIS_speicher_t* speicher, SPF_syntax_t* syntax, w32 dateiebene, g32 anfang_glieder)
+spf_syn_bedingt_einlesen(BIS_speicher_t* speicher, SPF_syntax_t* syntax, g32 art, g32 anfang_glieder)
 {
     SPF_glied_t* anfang = spf_syn_glied(syntax, 0);
     if (!spf_syn_tiefe_betreten(speicher, syntax))
@@ -69,11 +90,20 @@ spf_syn_bedingt_einlesen(BIS_speicher_t* speicher, SPF_syntax_t* syntax, w32 dat
     spf_syn_weiter(syntax, anfang_glieder);
 
     g32 bedingung_anfang = syntax->glied_index;
+    syntax->in_bedingung += 1;
     SYN_knoten_t* bedingung = spf_syn_ausdruck_einlesen(speicher, syntax);
+    syntax->in_bedingung -= 1;
 
     SYN_knoten_t* erg = syn_anweisung_bedingt(speicher, spf_spanne_bereich(anfang->spanne, bedingung->spanne));
     spf_syn_herkunft_setzen(syntax, erg, bedingung_anfang);
     erg->anweisung->bedingt.bedingung = bedingung;
+    erg->anweisung->bedingt.varianten = art == SPF_LISTE_VARIANTE;
+    if (art == SPF_LISTE_VARIANTE)
+    {
+        // Listen speichern ihre Elemente als Kopie: hier sind es Einträge, keine Knoten
+        erg->anweisung->bedingt.dann = bis_feld_zgr(speicher, sizeof(SYN_variante_eintrag_t));
+        erg->anweisung->bedingt.sonst = bis_feld_zgr(speicher, sizeof(SYN_variante_eintrag_t));
+    }
 
     // Eingetragen wird vor den Zweigen: äußere `#wenn` stehen in der Liste vor den inneren
     if (!syntax->nachlesen)
@@ -86,7 +116,7 @@ spf_syn_bedingt_einlesen(BIS_speicher_t* speicher, SPF_syntax_t* syntax, w32 dat
     }
 
     erg->anweisung->bedingt.dann_anfang = syntax->glied_index;
-    spf_syn_zweig_einlesen(speicher, syntax, &erg->anweisung->bedingt.dann, dateiebene);
+    spf_syn_zweig_einlesen(speicher, syntax, &erg->anweisung->bedingt.dann, (SPF_liste_e)art);
     erg->anweisung->bedingt.dann_ende = syntax->glied_index;
 
     if (spf_syn_ist_schlüsselwort(syntax, SCHLÜSSELWORT_SONST, 0))
@@ -103,13 +133,13 @@ spf_syn_bedingt_einlesen(BIS_speicher_t* speicher, SPF_syntax_t* syntax, w32 dat
         if (ohne_raute || spf_syn_ist_direktive(syntax, SCHLÜSSELWORT_WENN))
         {
             syntax->bedingt_tiefe += 1;
-            SYN_knoten_t* weiteres = spf_syn_bedingt_einlesen(speicher, syntax, dateiebene, ohne_raute ? 1 : 2);
+            SYN_knoten_t* weiteres = spf_syn_bedingt_einlesen(speicher, syntax, art, ohne_raute ? 1 : 2);
             syntax->bedingt_tiefe -= 1;
-            bis_feld_zgr_hinzufügen(speicher, &erg->anweisung->bedingt.sonst, weiteres);
+            spf_syn_bedingt_anfügen(speicher, &erg->anweisung->bedingt.sonst, (SPF_liste_e)art, weiteres);
         }
         else
         {
-            spf_syn_zweig_einlesen(speicher, syntax, &erg->anweisung->bedingt.sonst, dateiebene);
+            spf_syn_zweig_einlesen(speicher, syntax, &erg->anweisung->bedingt.sonst, (SPF_liste_e)art);
         }
         erg->anweisung->bedingt.sonst_ende = syntax->glied_index;
     }
@@ -120,7 +150,7 @@ spf_syn_bedingt_einlesen(BIS_speicher_t* speicher, SPF_syntax_t* syntax, w32 dat
 
 // `#fehler »Meldung«`: außerhalb von `#wenn` sofort gemeldet, sonst erst mit dem gewählten Zweig
 static void
-spf_syn_fehler_einlesen(BIS_speicher_t* speicher, SPF_syntax_t* syntax, BIS_Feld(SYN_knoten_t*)* liste)
+spf_syn_fehler_einlesen(BIS_speicher_t* speicher, SPF_syntax_t* syntax, BIS_Feld(SYN_knoten_t*)* liste, g32 art)
 {
     SPF_glied_t* raute = spf_syn_weiter(syntax, 2);
     if (!spf_syn_ist(syntax, SPF_GLIED_TEXT, 0))
@@ -143,7 +173,26 @@ spf_syn_fehler_einlesen(BIS_speicher_t* speicher, SPF_syntax_t* syntax, BIS_Feld
     {
         SYN_knoten_t* erg = syn_anweisung_fehler(speicher, spf_spanne_bereich(raute->spanne, text->spanne));
         erg->anweisung->fehler.meldung = text->text;
-        bis_feld_zgr_hinzufügen(speicher, liste, erg);
+        spf_syn_bedingt_anfügen(speicher, liste, (SPF_liste_e)art, erg);
+    }
+}
+
+// Die Mitglieder eines `fremd`-Blocks reichen für das erneute Einlesen bis zum Blockanfang zurück
+static void
+spf_syn_herkunft_block(SPF_syntax_t* syntax, BIS_Feld(SYN_knoten_t*) liste, g32 ab, g32 anfang)
+{
+    for (g32 i = ab; i < bis_feld_anzahl(liste); ++i)
+    {
+        SYN_knoten_t* k = bis_feld_zgr_element(liste, i);
+        if (k->art == AST_KNOTEN_ANWEISUNG_BEDINGT)
+        {
+            spf_syn_herkunft_block(syntax, k->anweisung->bedingt.dann, 0, anfang);
+            spf_syn_herkunft_block(syntax, k->anweisung->bedingt.sonst, 0, anfang);
+        }
+        else if (k->art != AST_KNOTEN_ANWEISUNG_FEHLER)
+        {
+            spf_syn_herkunft_setzen(syntax, k, anfang);
+        }
     }
 }
 
@@ -157,20 +206,18 @@ spf_syn_element_einlesen(
     {
         g32 vorher_anzahl = bis_feld_anzahl(*liste);
         spf_syn_fremd_block_einlesen(speicher, syntax, liste);
-        for (g32 i = vorher_anzahl; i < bis_feld_anzahl(*liste); ++i)
-        {
-            spf_syn_herkunft_setzen(syntax, bis_feld_zgr_element(*liste, i), vorher_index);
-        }
+        spf_syn_herkunft_block(syntax, *liste, vorher_anzahl, vorher_index);
         return;
     }
     if (spf_syn_ist_direktive(syntax, SCHLÜSSELWORT_WENN))
     {
-        bis_feld_zgr_hinzufügen(speicher, liste, spf_syn_bedingt_einlesen(speicher, syntax, dateiebene, 2));
+        g32 art = dateiebene ? SPF_LISTE_DATEI : SPF_LISTE_ANWEISUNGEN;
+        bis_feld_zgr_hinzufügen(speicher, liste, spf_syn_bedingt_einlesen(speicher, syntax, art, 2));
         return;
     }
     if (spf_syn_ist_direktive(syntax, SCHLÜSSELWORT_FEHLER))
     {
-        spf_syn_fehler_einlesen(speicher, syntax, liste);
+        spf_syn_fehler_einlesen(speicher, syntax, liste, SPF_LISTE_ANWEISUNGEN);
         return;
     }
 
@@ -190,8 +237,53 @@ spf_syn_element_einlesen(
     bis_feld_zgr_hinzufügen(speicher, liste, knoten);
 }
 
+// Ein Element einer Mitglieder-Liste; `unwahr` am Ende der Liste
+static w32
+spf_syn_listen_element(BIS_speicher_t* speicher, SPF_syntax_t* syntax, BIS_feld_t* liste, SPF_liste_e art)
+{
+    if (spf_syn_ist(syntax, SPF_GLIED_GKLAMMER_ZU, 0) || spf_syn_dateiende(syntax))
+    {
+        return false;
+    }
+    if (spf_syn_ist_direktive(syntax, SCHLÜSSELWORT_WENN))
+    {
+        spf_syn_bedingt_anfügen(speicher, liste, art, spf_syn_bedingt_einlesen(speicher, syntax, art, 2));
+        return true;
+    }
+    if (spf_syn_ist_direktive(syntax, SCHLÜSSELWORT_FEHLER))
+    {
+        spf_syn_fehler_einlesen(speicher, syntax, liste, art);
+        return true;
+    }
+    switch (art)
+    {
+        case SPF_LISTE_SCHABLONE: return spf_syn_schablone_mitglied(speicher, syntax, liste);
+        case SPF_LISTE_FELDER: return spf_syn_feld_mitglied(speicher, syntax, liste);
+        case SPF_LISTE_VARIANTE: return spf_syn_variante_mitglied(speicher, syntax, liste);
+        case SPF_LISTE_IMPL: return spf_syn_impl_mitglied(speicher, syntax, liste);
+        case SPF_LISTE_FREMD: return spf_syn_fremd_mitglied(speicher, syntax, liste);
+        case SPF_LISTE_ANWEISUNGEN:
+        case SPF_LISTE_DATEI: break;
+    }
+    return false;
+}
+
+static w32
+spf_syn_hat_bedingt(BIS_Feld(SYN_knoten_t*) liste)
+{
+    for (g32 i = 0; i < bis_feld_anzahl(liste); ++i)
+    {
+        SYN_knoten_t* k = bis_feld_zgr_element(liste, i);
+        if (k->art == AST_KNOTEN_ANWEISUNG_BEDINGT)
+        {
+            return true;
+        }
+    }
+    return false;
+}
+
 // Ersetzt entschiedene `#wenn` durch den gewählten Zweig und führt auf Dateiebene `#lade` aus.
-// `auflösung` == NULL (erneutes Einlesen): Unentschiedenes und `#fehler` entfallen.
+// Abhängige bleiben stehen; ohne `auflösung` (erneutes Einlesen) entfallen Unentschiedenes und `#fehler`.
 static void
 spf_syn_bedingt_flachlegen(
     BIS_speicher_t* speicher,
@@ -212,7 +304,7 @@ spf_syn_bedingt_flachlegen(
                     knoten->anweisung->bedingt.wahr ? knoten->anweisung->bedingt.dann : knoten->anweisung->bedingt.sonst,
                     ziel, dateiebene);
             }
-            else if (auflösung != NULL)
+            else if (auflösung != NULL || knoten->anweisung->bedingt.abhängig)
             {
                 bis_feld_zgr_hinzufügen(speicher, ziel, knoten);
             }
@@ -248,4 +340,88 @@ spf_syn_bedingt_flachlegen(
             bis_feld_zgr_hinzufügen(speicher, ziel, knoten);
         }
     }
+}
+
+static void
+spf_syn_variante_flachlegen(
+    BIS_speicher_t* speicher,
+    struct SPF_auflösung_t* auflösung,
+    BIS_Feld(SYN_variante_eintrag_t*) quelle,
+    BIS_Feld(SYN_variante_eintrag_t*)* ziel)
+{
+    for (g32 i = 0; i < bis_feld_anzahl(quelle); ++i)
+    {
+        SYN_variante_eintrag_t* eintrag = bis_feld_zgr_element(quelle, i);
+        if (eintrag->art != SYN_VARIANTE_EINTRAG_BEDINGT)
+        {
+            if (eintrag->art == SYN_VARIANTE_EINTRAG_FELDER && spf_syn_hat_bedingt(eintrag->felder))
+            {
+                BIS_Feld(SYN_knoten_t*) felder = bis_feld_zgr(speicher, sizeof(SYN_knoten_t));
+                spf_syn_bedingt_flachlegen(speicher, auflösung, eintrag->felder, &felder, false);
+                eintrag->felder = felder;
+            }
+            bis_feld_zgr_hinzufügen(speicher, ziel, eintrag);
+            continue;
+        }
+        SYN_knoten_t* k = eintrag->bedingt;
+        if (k->art == AST_KNOTEN_ANWEISUNG_FEHLER)
+        {
+            if (auflösung != NULL)
+            {
+                spf_syn_bedingt_melden(speicher, auflösung->syntax_für_meldungen, k->spanne,
+                    k->anweisung->fehler.meldung);
+            }
+        }
+        else if (k->anweisung->bedingt.entschieden)
+        {
+            spf_syn_variante_flachlegen(speicher, auflösung,
+                k->anweisung->bedingt.wahr ? k->anweisung->bedingt.dann : k->anweisung->bedingt.sonst, ziel);
+        }
+        else if (auflösung != NULL || k->anweisung->bedingt.abhängig)
+        {
+            bis_feld_zgr_hinzufügen(speicher, ziel, eintrag);
+        }
+    }
+}
+
+// Legt eine gemerkte Liste flach; bei `impl` werden die Mitglieder danach neu verteilt
+static void
+spf_syn_liste_flachlegen(
+    BIS_speicher_t* speicher,
+    struct SPF_auflösung_t* auflösung,
+    SPF_liste_e art,
+    BIS_feld_t* liste,
+    SYN_knoten_t* dekl)
+{
+    BIS_Feld(SYN_knoten_t*) flach = bis_feld_zgr(speicher,
+        art == SPF_LISTE_VARIANTE ? sizeof(SYN_variante_eintrag_t) : sizeof(SYN_knoten_t));
+    if (art == SPF_LISTE_VARIANTE)
+    {
+        spf_syn_variante_flachlegen(speicher, auflösung, *liste, &flach);
+    }
+    else
+    {
+        spf_syn_bedingt_flachlegen(speicher, auflösung, *liste, &flach, false);
+    }
+    *liste = flach;
+    if (art == SPF_LISTE_IMPL)
+    {
+        spf_syn_impl_verteilen(speicher, flach, dekl);
+    }
+}
+
+static void
+spf_syn_liste_abschließen(
+    BIS_speicher_t* speicher, SPF_syntax_t* syntax, SPF_liste_e art, BIS_feld_t* liste, SYN_knoten_t* dekl)
+{
+    if (syntax->nachlesen)
+    {
+        spf_syn_liste_flachlegen(speicher, NULL, art, liste, dekl);
+        return;
+    }
+    if (art == SPF_LISTE_IMPL)
+    {
+        spf_syn_impl_verteilen(speicher, *liste, dekl);
+    }
+    spf_auflösung_liste_merken(speicher, syntax->auflösung, art, liste, dekl);
 }

@@ -1375,7 +1375,7 @@ lsp_mitglied_suchen(
                         {
                             SYN_knoten_t* fk = (SYN_knoten_t*)bis_feld_zgr_element(
                                 dt->deklaration->deklaration->schablone.eigenschaften, f);
-                            if (fk != NULL && fk->deklaration != NULL && bis_feld_anzahl(fk->deklaration->namen) > 0)
+                            if (fk != NULL && fk->kategorie == AST_KNOTEN_KATEGORIE_DEKLARATION && bis_feld_anzahl(fk->deklaration->namen) > 0)
                             {
                                 SYN_knoten_t* fn = (SYN_knoten_t*)bis_feld_zgr_element(fk->deklaration->namen, 0);
                                 if (fn != NULL && fn->ausdruck != NULL &&
@@ -2217,7 +2217,7 @@ lsp_document_symbol_behandeln(
                     {
                         SYN_knoten_t* fk = (SYN_knoten_t*)bis_feld_zgr_element(
                             dekl->deklaration->schablone.eigenschaften, f);
-                        if (fk != NULL && fk->deklaration != NULL && bis_feld_anzahl(fk->deklaration->namen) > 0)
+                        if (fk != NULL && fk->kategorie == AST_KNOTEN_KATEGORIE_DEKLARATION && bis_feld_anzahl(fk->deklaration->namen) > 0)
                         {
                             SYN_knoten_t* fn = (SYN_knoten_t*)bis_feld_zgr_element(fk->deklaration->namen, 0);
                             if (fn != NULL && fn->ausdruck != NULL)
@@ -2243,7 +2243,7 @@ lsp_document_symbol_behandeln(
                         {
                             SYN_variante_eintrag_t* ve =
                                 (SYN_variante_eintrag_t*)bis_feld_zgr_element(va->ausdruck->variante.einträge, v);
-                            if (ve != NULL)
+                            if (ve != NULL && ve->art != SYN_VARIANTE_EINTRAG_BEDINGT)
                             {
                                 lsp_doc_symbol_schreiben(
                                     &kinder, &kind_erstes, dok->quelle,

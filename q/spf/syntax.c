@@ -12,6 +12,31 @@
 
 static SYN_knoten_t* spf_syn_mitglied_einlesen(BIS_speicher_t* speicher, SPF_syntax_t* syntax, w32 mit_abschluss);
 
+// Art einer Folge, in der `#wenn` stehen darf
+typedef enum SPF_liste_e
+{
+    SPF_LISTE_ANWEISUNGEN,
+    SPF_LISTE_DATEI,
+    SPF_LISTE_SCHABLONE,
+    SPF_LISTE_FELDER,
+    SPF_LISTE_VARIANTE,
+    SPF_LISTE_IMPL,
+    SPF_LISTE_FREMD,
+} SPF_liste_e;
+
+static w32 spf_syn_listen_element(BIS_speicher_t* speicher, SPF_syntax_t* syntax, BIS_feld_t* liste, SPF_liste_e art);
+static w32 spf_syn_hat_bedingt(BIS_Feld(SYN_knoten_t*) liste);
+static void spf_syn_liste_abschließen(
+    BIS_speicher_t* speicher, SPF_syntax_t* syntax, SPF_liste_e art, BIS_feld_t* liste, SYN_knoten_t* dekl);
+static void spf_syn_herkunft_setzen(SPF_syntax_t* syntax, SYN_knoten_t* knoten, g32 anfang);
+static void spf_syn_impl_verteilen(BIS_speicher_t* speicher, BIS_Feld(SYN_knoten_t*) mitglieder, SYN_knoten_t* dekl);
+static void spf_syn_bedingt_flachlegen(
+    BIS_speicher_t* speicher,
+    struct SPF_auflösung_t* auflösung,
+    BIS_Feld(SYN_knoten_t*) quelle,
+    BIS_Feld(SYN_knoten_t*)* ziel,
+    w32 dateiebene);
+
 #include <assert.h>
 
 static w32
@@ -681,48 +706,12 @@ spf_syn_impl_anweisung_einlesen(BIS_speicher_t* speicher, SPF_syntax_t* syntax)
     BIS_Feld(SYN_knoten_t*) assoz_typen = bis_feld_zgr(speicher, sizeof(SYN_knoten_t));
     BIS_Feld(SYN_knoten_t*) assoz_konst = bis_feld_zgr(speicher, sizeof(SYN_knoten_t));
 
+    BIS_Feld(SYN_knoten_t*) mitglieder = bis_feld_zgr(speicher, sizeof(SYN_knoten_t));
     while (!spf_syn_ist(syntax, SPF_GLIED_GKLAMMER_ZU, 0) && !spf_syn_dateiende(syntax))
     {
-        g32 vorher_idx = syntax->glied_index;
-        // Assoziierte Typbindung: `Element | typ = g32.` oder `Element || typ = g32.`
-        if (spf_syn_ist(syntax, SPF_GLIED_BEZEICHNER, 0) &&
-            spf_syn_ist(syntax, SPF_GLIED_BALKEN, 1) &&
-            ((spf_syn_ist_schlüsselwort(syntax, SCHLÜSSELWORT_TYP, 2)) ||
-             (spf_syn_ist(syntax, SPF_GLIED_BALKEN, 2) && spf_syn_ist_schlüsselwort(syntax, SCHLÜSSELWORT_TYP, 3))))
+        if (!spf_syn_listen_element(speicher, syntax, &mitglieder, SPF_LISTE_IMPL))
         {
-            SPF_glied_t* ng = spf_syn_weiter(syntax, 1);
-            spf_syn_weiter(syntax, 1); // '|'
-            spf_syn_passt(syntax, SPF_GLIED_BALKEN); // optional zweites '|'
-            spf_syn_weiter(syntax, 1); // 'typ'
-            spf_syn_erwarte(syntax, SPF_GLIED_ZUWEISUNG);
-            SYN_knoten_t* ziel_t = spf_syn_spezifizierung_einlesen(speicher, syntax);
-            SPF_glied_t* pkt = spf_syn_erwarte(syntax, SPF_GLIED_PUNKT);
-            BIS_Feld(Syn_Ausdruck) namen = bis_feld_zgr(speicher, sizeof(SYN_knoten_t));
-            SYN_knoten_t* nk = syn_ausdruck_bezeichner(speicher, ng->spanne, ng->text);
-            bis_feld_zgr_hinzufügen(speicher, &namen, nk);
-            SPF_spanne_t sp = spf_spanne_bereich(ng->spanne, pkt != NULL ? pkt->spanne : ziel_t->spanne);
-            SYN_knoten_t* alias = syn_deklaration_typ_alias(speicher, sp, namen, ziel_t);
-            bis_feld_zgr_hinzufügen(speicher, &assoz_typen, alias);
-            continue;
-        }
-
-        SYN_knoten_t* mitglied = spf_syn_mitglied_einlesen(speicher, syntax, true);
-        spf_syn_methode_ohne_generik_prüfen(speicher, syntax, mitglied);
-        if (mitglied->art == AST_KNOTEN_DEKLARATION_ROUTINE)
-        {
-            bis_feld_zgr_hinzufügen(speicher, &methoden, mitglied);
-        }
-        else if (mitglied->art == AST_KNOTEN_DEKLARATION_TYP_ALIAS)
-        {
-            bis_feld_zgr_hinzufügen(speicher, &assoz_typen, mitglied);
-        }
-        else if (mitglied->art == AST_KNOTEN_DEKLARATION_VARIABLE)
-        {
-            bis_feld_zgr_hinzufügen(speicher, &assoz_konst, mitglied);
-        }
-        else if (syntax->glied_index == vorher_idx)
-        {
-            spf_syn_weiter(syntax, 1);
+            break;
         }
     }
 
@@ -733,6 +722,17 @@ spf_syn_impl_anweisung_einlesen(BIS_speicher_t* speicher, SPF_syntax_t* syntax)
         vertrag_spez, ziel_spez, methoden, assoz_typen, assoz_konst);
     dekl->deklaration->generik_parameter = gparams;
     dekl->deklaration->wobei_schranken = wobei;
+    if (spf_syn_hat_bedingt(mitglieder))
+    {
+        dekl->deklaration->impl.mitglieder = mitglieder;
+        dekl->deklaration->impl.hat_mitglieder = true;
+        spf_syn_liste_abschließen(
+            speicher, syntax, SPF_LISTE_IMPL, &dekl->deklaration->impl.mitglieder, dekl);
+    }
+    else
+    {
+        spf_syn_impl_verteilen(speicher, mitglieder, dekl);
+    }
     return syn_anweisung_deklaration(speicher, dekl->spanne, dekl);
 }
 
@@ -786,6 +786,9 @@ spf_syntax(SPF_schöpfer_t* schöpfer, BIS_text_t quelle, BIS_Feld(SPF_glied_t*)
     erg->auflösung = NULL;
     erg->nachlesen = false;
     erg->deklaration_als_anweisung = false;
+    erg->in_bedingung = 0;
+    erg->fremd_bibliothek = bis_text("");
+    erg->fremd_bereich = NULL;
     erg->export_sperre = 0;
     erg->geladene = NULL;
     erg->markierungen = NULL;
@@ -1033,69 +1036,21 @@ spf_syn_fremd_block_einlesen(
         spf_syn_fremd_anweisung_anfügen(speicher, syntax, anweisungen, bereich);
     }
 
+    BIS_text_t vorher_bibliothek = syntax->fremd_bibliothek;
+    SYN_knoten_t* vorher_bereich = syntax->fremd_bereich;
+    syntax->fremd_bibliothek = bibliothek;
+    syntax->fremd_bereich = bereich;
     while (!spf_syn_ist(syntax, SPF_GLIED_GKLAMMER_ZU, 0) && !spf_syn_dateiende(syntax))
     {
-        g32 vorher_index = syntax->glied_index;
-        SPF_glied_t* anfang = spf_syn_glied(syntax, 0);
-        SYN_knoten_t* dekl = NULL;
-
-        if (spf_syn_ist(syntax, SPF_GLIED_BEZEICHNER, 0)
-        &&  spf_syn_ist(syntax, SPF_GLIED_BALKEN, 1)
-        &&  spf_syn_ist(syntax, SPF_GLIED_BALKEN, 2)
-        &&  spf_syn_ist(syntax, SPF_GLIED_RKLAMMER_AUF, 3))
-        {
-            SPF_glied_t* name = spf_syn_weiter(syntax, 3);
-            SYN_knoten_t* routine = spf_syn_basis_ausdruck_einlesen(speicher, syntax);
-            if (routine->art == AST_KNOTEN_AUSDRUCK_ROUTINE &&
-                (routine->ausdruck->routine.rumpf == NULL ||
-                 routine->ausdruck->routine.rumpf->art == AST_KNOTEN_ANWEISUNG_UNGÜLTIG))
-            {
-                BIS_text_t symbol = name->text;
-                if (spf_syn_passt(syntax, SPF_GLIED_ZUWEISUNG))
-                {
-                    SYN_knoten_t* text = spf_syn_basis_ausdruck_einlesen(speicher, syntax);
-                    if (text->art == AST_KNOTEN_AUSDRUCK_TEXT && text->ausdruck->text.wert.größe > 0)
-                    {
-                        symbol = text->ausdruck->text.wert;
-                    }
-                    else
-                    {
-                        spf_diagnostik_melden_fehler_fremd(speicher, &syntax->diagnostik, text->spanne,
-                            bis_text("Nach '=' steht der C-Name als Text, z. B. = »strlen«."));
-                    }
-                }
-                spf_syn_erwarte(syntax, SPF_GLIED_PUNKT);
-
-                BIS_Feld(Syn_Ausdruck) namen = bis_feld_zgr(speicher, sizeof(Syn_Ausdruck));
-                bis_feld_zgr_hinzufügen(speicher, &namen, syn_ausdruck_bezeichner(speicher, name->spanne, name->text));
-                dekl = syn_deklaration_routine(
-                    speicher, spf_spanne_bereich(anfang->spanne, routine->spanne), namen,
-                    syn_spezifizierung_ungültig(speicher, name->spanne), routine);
-                dekl->deklaration->ist_fremd = true;
-                dekl->deklaration->fremd_bibliothek = bibliothek;
-                dekl->deklaration->fremd_symbol = symbol;
-                dekl->deklaration->ist_fremd_bereich = bereich != NULL;
-                dekl->deklaration->fremd_bibliothek_knoten = bereich;
-            }
-        }
-
-        if (dekl == NULL)
-        {
-            spf_diagnostik_melden_fehler_fremd(speicher, &syntax->diagnostik, anfang->spanne,
-                bis_text("In einem fremd-Block stehen nur Routinen ohne Rumpf: 'Name || (…) -> T.'."));
-            if (syntax->glied_index == vorher_index)
-            {
-                spf_syn_weiter(syntax, 1);
-            }
-            while (!spf_syn_dateiende(syntax) && !spf_syn_ist(syntax, SPF_GLIED_GKLAMMER_ZU, 0)
-                && !spf_syn_passt(syntax, SPF_GLIED_PUNKT))
-            {
-                spf_syn_weiter(syntax, 1);
-            }
-            continue;
-        }
-
-        spf_syn_fremd_anweisung_anfügen(speicher, syntax, anweisungen, dekl);
+        spf_syn_listen_element(speicher, syntax, anweisungen, SPF_LISTE_FREMD);
+    }
+    syntax->fremd_bibliothek = vorher_bibliothek;
+    syntax->fremd_bereich = vorher_bereich;
+    if (syntax->nachlesen && spf_syn_hat_bedingt(*anweisungen))
+    {
+        BIS_Feld(SYN_knoten_t*) flach = bis_feld_zgr(speicher, sizeof(SYN_knoten_t));
+        spf_syn_bedingt_flachlegen(speicher, NULL, *anweisungen, &flach, false);
+        *anweisungen = flach;
     }
     spf_syn_erwarte(syntax, SPF_GLIED_GKLAMMER_ZU);
 }
@@ -1217,6 +1172,299 @@ spf_syn_lade_verarbeiten(SPF_syntax_t* syntax, SYN_knoten_t* knoten, BIS_Feld(SY
     }
 
     spf_modul_lade_beenden(schöpfer);
+}
+
+static w32 spf_syn_ist_routine_spezifizierung(SPF_syntax_t* syntax);
+
+
+static void
+spf_syn_impl_verteilen(BIS_speicher_t* speicher, BIS_Feld(SYN_knoten_t*) mitglieder, SYN_knoten_t* dekl)
+{
+    BIS_Feld(SYN_knoten_t*) methoden = bis_feld_zgr(speicher, sizeof(SYN_knoten_t));
+    BIS_Feld(SYN_knoten_t*) typen = bis_feld_zgr(speicher, sizeof(SYN_knoten_t));
+    BIS_Feld(SYN_knoten_t*) konstanten = bis_feld_zgr(speicher, sizeof(SYN_knoten_t));
+    for (g32 i = 0; i < bis_feld_anzahl(mitglieder); ++i)
+    {
+        SYN_knoten_t* m = bis_feld_zgr_element(mitglieder, i);
+        if (m->art == AST_KNOTEN_DEKLARATION_ROUTINE)
+        {
+            bis_feld_zgr_hinzufügen(speicher, &methoden, m);
+        }
+        else if (m->art == AST_KNOTEN_DEKLARATION_TYP_ALIAS)
+        {
+            bis_feld_zgr_hinzufügen(speicher, &typen, m);
+        }
+        else if (m->art == AST_KNOTEN_DEKLARATION_VARIABLE)
+        {
+            bis_feld_zgr_hinzufügen(speicher, &konstanten, m);
+        }
+    }
+    dekl->deklaration->impl.methoden = methoden;
+    dekl->deklaration->impl.assoziierte_typen = typen;
+    dekl->deklaration->impl.assoziierte_konstanten = konstanten;
+}
+
+// Ein Mitglied eines `impl`; `mitglieder` nimmt Routinen, Typen und Konstanten gemeinsam auf
+static w32
+spf_syn_impl_mitglied(BIS_speicher_t* speicher, SPF_syntax_t* syntax, BIS_Feld(SYN_knoten_t*)* mitglieder)
+{
+    g32 vorher_idx = syntax->glied_index;
+    // Assoziierte Typbindung: `Element | typ = g32.` oder `Element || typ = g32.`
+    if (spf_syn_ist(syntax, SPF_GLIED_BEZEICHNER, 0) &&
+        spf_syn_ist(syntax, SPF_GLIED_BALKEN, 1) &&
+        ((spf_syn_ist_schlüsselwort(syntax, SCHLÜSSELWORT_TYP, 2)) ||
+         (spf_syn_ist(syntax, SPF_GLIED_BALKEN, 2) && spf_syn_ist_schlüsselwort(syntax, SCHLÜSSELWORT_TYP, 3))))
+    {
+        SPF_glied_t* ng = spf_syn_weiter(syntax, 1);
+        spf_syn_weiter(syntax, 1); // '|'
+        spf_syn_passt(syntax, SPF_GLIED_BALKEN); // optional zweites '|'
+        spf_syn_weiter(syntax, 1); // 'typ'
+        spf_syn_erwarte(syntax, SPF_GLIED_ZUWEISUNG);
+        SYN_knoten_t* ziel_t = spf_syn_spezifizierung_einlesen(speicher, syntax);
+        SPF_glied_t* pkt = spf_syn_erwarte(syntax, SPF_GLIED_PUNKT);
+        BIS_Feld(Syn_Ausdruck) namen = bis_feld_zgr(speicher, sizeof(SYN_knoten_t));
+        SYN_knoten_t* nk = syn_ausdruck_bezeichner(speicher, ng->spanne, ng->text);
+        bis_feld_zgr_hinzufügen(speicher, &namen, nk);
+        SPF_spanne_t sp = spf_spanne_bereich(ng->spanne, pkt != NULL ? pkt->spanne : ziel_t->spanne);
+        SYN_knoten_t* alias = syn_deklaration_typ_alias(speicher, sp, namen, ziel_t);
+        bis_feld_zgr_hinzufügen(speicher, mitglieder, alias);
+        return true;
+    }
+
+    SYN_knoten_t* mitglied = spf_syn_mitglied_einlesen(speicher, syntax, true);
+    spf_syn_methode_ohne_generik_prüfen(speicher, syntax, mitglied);
+    if (mitglied->art == AST_KNOTEN_DEKLARATION_ROUTINE || mitglied->art == AST_KNOTEN_DEKLARATION_TYP_ALIAS
+        || mitglied->art == AST_KNOTEN_DEKLARATION_VARIABLE)
+    {
+        // Die Herkunft sagt, in welcher Methode ein `#wenn` steht
+        spf_syn_herkunft_setzen(syntax, mitglied, vorher_idx);
+        bis_feld_zgr_hinzufügen(speicher, mitglieder, mitglied);
+    }
+    else if (syntax->glied_index == vorher_idx)
+    {
+        spf_syn_weiter(syntax, 1);
+    }
+    return true;
+}
+
+// Ein Feld oder eine Methode einer `schablone`; `unwahr` am Ende der Liste
+static w32
+spf_syn_schablone_mitglied(BIS_speicher_t* speicher, SPF_syntax_t* syntax, BIS_Feld(SYN_knoten_t*)* eigenschaften)
+{
+    g32 anfang_index = syntax->glied_index;
+    // `mit basis | Basis.` bettet eine Schablone ein
+    SPF_glied_t* mit_wort = spf_syn_ist_schlüsselwort(syntax, SCHLÜSSELWORT_MIT, 0)
+        ? spf_syn_weiter(syntax, 1)
+        : NULL;
+    SYN_knoten_t* eigenschaft = spf_syn_mitglied_einlesen(speicher, syntax, true);
+    if (eigenschaft == NULL || eigenschaft->art == AST_KNOTEN_DEKLARATION_UNGÜLTIG)
+    {
+        return false;
+    }
+
+    if (mit_wort != NULL)
+    {
+        eigenschaft->deklaration->ist_eingebettet = true;
+        if (eigenschaft->art != AST_KNOTEN_DEKLARATION_VARIABLE ||
+            bis_feld_anzahl(eigenschaft->deklaration->namen) != 1)
+        {
+            spf_diagnostik_melden_fehler_mit(
+                speicher, &syntax->diagnostik, mit_wort->spanne,
+                bis_text("Eine Einbettung hat die Form 'mit name | Schablone.'."));
+        }
+    }
+
+    spf_syn_herkunft_setzen(syntax, eigenschaft, anfang_index);
+    bis_feld_zgr_hinzufügen(speicher, eigenschaften, eigenschaft);
+    return true;
+}
+
+// Ein Feld einer Variante mit Feldern; `unwahr` am Ende der Liste
+static w32
+spf_syn_feld_mitglied(BIS_speicher_t* speicher, SPF_syntax_t* syntax, BIS_Feld(SYN_knoten_t*)* felder)
+{
+    if (spf_syn_ist(syntax, SPF_GLIED_GKLAMMER_ZU, 0) || spf_syn_dateiende(syntax))
+    {
+        return false;
+    }
+    g32 vorher = syntax->glied_index;
+    SYN_knoten_t* feld = spf_syn_deklaration_einlesen(speicher, syntax, true);
+    if (feld == NULL || feld->art == AST_KNOTEN_DEKLARATION_UNGÜLTIG)
+    {
+        if (syntax->glied_index == vorher)
+        {
+            spf_syn_weiter(syntax, 1);
+        }
+        return false;
+    }
+    bis_feld_zgr_hinzufügen(speicher, felder, feld);
+    return true;
+}
+
+// Ein Eintrag einer `variante`; `unwahr` am Ende der Liste
+static w32
+spf_syn_variante_mitglied(
+    BIS_speicher_t* speicher, SPF_syntax_t* syntax, BIS_Feld(SYN_variante_eintrag_t*)* einträge)
+{
+    if (spf_syn_ist(syntax, SPF_GLIED_GKLAMMER_ZU, 0) || spf_syn_dateiende(syntax))
+    {
+        return false;
+    }
+
+    g32 vorher_idx = syntax->glied_index;
+    SPF_glied_t* name_g = spf_syn_erwarte(syntax, SPF_GLIED_BEZEICHNER);
+    if (name_g == NULL)
+    {
+        return false;
+    }
+
+    SYN_variante_eintrag_t* eintrag = syn_variante_eintrag(
+        speicher, name_g->spanne, name_g->text, SYN_VARIANTE_EINTRAG_EINHEIT);
+    SPF_spanne_t ende_sp = name_g->spanne;
+
+    if (spf_syn_passt(syntax, SPF_GLIED_BALKEN))
+    {
+        if (spf_syn_ist(syntax, SPF_GLIED_GKLAMMER_AUF, 0))
+        {
+            eintrag->art = SYN_VARIANTE_EINTRAG_FELDER;
+            eintrag->felder = bis_feld_zgr(speicher, sizeof(SYN_knoten_t));
+            spf_syn_weiter(syntax, 1); // '{'
+            while (spf_syn_listen_element(speicher, syntax, &eintrag->felder, SPF_LISTE_FELDER))
+            {
+            }
+            SPF_glied_t* fzu = spf_syn_erwarte(syntax, SPF_GLIED_GKLAMMER_ZU);
+            if (fzu != NULL)
+            {
+                ende_sp = fzu->spanne;
+            }
+        }
+        else if (spf_syn_ist(syntax, SPF_GLIED_RKLAMMER_AUF, 0) &&
+                 !spf_syn_ist_routine_spezifizierung(syntax))
+        {
+            eintrag->art = SYN_VARIANTE_EINTRAG_TUPEL;
+            eintrag->tupel_typen = bis_feld_zgr(speicher, sizeof(SYN_knoten_t));
+            spf_syn_weiter(syntax, 1); // '('
+            while (!spf_syn_ist(syntax, SPF_GLIED_RKLAMMER_ZU, 0) && !spf_syn_dateiende(syntax))
+            {
+                SYN_knoten_t* spez = spf_syn_spezifizierung_einlesen(speicher, syntax);
+                if (Spezifizierung_Gültig(spez))
+                {
+                    bis_feld_zgr_hinzufügen(speicher, &eintrag->tupel_typen, spez);
+                }
+                if (!spf_syn_passt(syntax, SPF_GLIED_STRICHPUNKT))
+                {
+                    break;
+                }
+            }
+            SPF_glied_t* tzu = spf_syn_erwarte(syntax, SPF_GLIED_RKLAMMER_ZU);
+            if (tzu != NULL)
+            {
+                ende_sp = tzu->spanne;
+            }
+        }
+        else
+        {
+            eintrag->art = SYN_VARIANTE_EINTRAG_EINZEL;
+            eintrag->einzel_typ = spf_syn_spezifizierung_einlesen(speicher, syntax);
+            ende_sp = eintrag->einzel_typ->spanne;
+        }
+
+        if (spf_syn_passt(syntax, SPF_GLIED_ZUWEISUNG))
+        {
+            // Payload-Standardwerte sind nicht erlaubt (eindeutig fuer Diskriminanten)
+            SYN_knoten_t* ungültig_init = spf_syn_ausdruck_einlesen(speicher, syntax);
+            eintrag->hat_ungültige_init = true;
+            ende_sp = ungültig_init->spanne;
+        }
+    }
+    else if (spf_syn_passt(syntax, SPF_GLIED_ZUWEISUNG))
+    {
+        eintrag->diskriminante = spf_syn_ausdruck_einlesen(speicher, syntax);
+        ende_sp = eintrag->diskriminante->spanne;
+    }
+
+    eintrag->spanne = spf_spanne_bereich(name_g->spanne, ende_sp);
+    bis_feld_zgr_hinzufügen(speicher, einträge, eintrag);
+
+    if (!spf_syn_passt(syntax, SPF_GLIED_PUNKT))
+    {
+        if (syntax->glied_index == vorher_idx)
+        {
+            spf_syn_weiter(syntax, 1);
+        }
+        return !spf_syn_ist(syntax, SPF_GLIED_GKLAMMER_ZU, 0);
+    }
+    return true;
+}
+
+// Eine Routine eines `fremd`-Blocks; Bibliothek und Bereich stehen in `syntax`
+static w32
+spf_syn_fremd_mitglied(BIS_speicher_t* speicher, SPF_syntax_t* syntax, BIS_Feld(SYN_knoten_t*)* anweisungen)
+{
+    BIS_text_t bibliothek = syntax->fremd_bibliothek;
+    SYN_knoten_t* bereich = syntax->fremd_bereich;
+    g32 vorher_index = syntax->glied_index;
+    SPF_glied_t* anfang = spf_syn_glied(syntax, 0);
+    SYN_knoten_t* dekl = NULL;
+
+    if (spf_syn_ist(syntax, SPF_GLIED_BEZEICHNER, 0)
+    &&  spf_syn_ist(syntax, SPF_GLIED_BALKEN, 1)
+    &&  spf_syn_ist(syntax, SPF_GLIED_BALKEN, 2)
+    &&  spf_syn_ist(syntax, SPF_GLIED_RKLAMMER_AUF, 3))
+    {
+        SPF_glied_t* name = spf_syn_weiter(syntax, 3);
+        SYN_knoten_t* routine = spf_syn_basis_ausdruck_einlesen(speicher, syntax);
+        if (routine->art == AST_KNOTEN_AUSDRUCK_ROUTINE &&
+            (routine->ausdruck->routine.rumpf == NULL ||
+             routine->ausdruck->routine.rumpf->art == AST_KNOTEN_ANWEISUNG_UNGÜLTIG))
+        {
+            BIS_text_t symbol = name->text;
+            if (spf_syn_passt(syntax, SPF_GLIED_ZUWEISUNG))
+            {
+                SYN_knoten_t* text = spf_syn_basis_ausdruck_einlesen(speicher, syntax);
+                if (text->art == AST_KNOTEN_AUSDRUCK_TEXT && text->ausdruck->text.wert.größe > 0)
+                {
+                    symbol = text->ausdruck->text.wert;
+                }
+                else
+                {
+                    spf_diagnostik_melden_fehler_fremd(speicher, &syntax->diagnostik, text->spanne,
+                        bis_text("Nach '=' steht der C-Name als Text, z. B. = »strlen«."));
+                }
+            }
+            spf_syn_erwarte(syntax, SPF_GLIED_PUNKT);
+
+            BIS_Feld(Syn_Ausdruck) namen = bis_feld_zgr(speicher, sizeof(Syn_Ausdruck));
+            bis_feld_zgr_hinzufügen(speicher, &namen, syn_ausdruck_bezeichner(speicher, name->spanne, name->text));
+            dekl = syn_deklaration_routine(
+                speicher, spf_spanne_bereich(anfang->spanne, routine->spanne), namen,
+                syn_spezifizierung_ungültig(speicher, name->spanne), routine);
+            dekl->deklaration->ist_fremd = true;
+            dekl->deklaration->fremd_bibliothek = bibliothek;
+            dekl->deklaration->fremd_symbol = symbol;
+            dekl->deklaration->ist_fremd_bereich = bereich != NULL;
+            dekl->deklaration->fremd_bibliothek_knoten = bereich;
+        }
+    }
+
+    if (dekl == NULL)
+    {
+        spf_diagnostik_melden_fehler_fremd(speicher, &syntax->diagnostik, anfang->spanne,
+            bis_text("In einem fremd-Block stehen nur Routinen ohne Rumpf: 'Name || (…) -> T.'."));
+        if (syntax->glied_index == vorher_index)
+        {
+            spf_syn_weiter(syntax, 1);
+        }
+        while (!spf_syn_dateiende(syntax) && !spf_syn_ist(syntax, SPF_GLIED_GKLAMMER_ZU, 0)
+            && !spf_syn_passt(syntax, SPF_GLIED_PUNKT))
+        {
+            spf_syn_weiter(syntax, 1);
+        }
+        return true;
+    }
+
+    spf_syn_fremd_anweisung_anfügen(speicher, syntax, anweisungen, dekl);
+    return true;
 }
 
 #include "spf/syntax_bedingt.c"
@@ -1355,9 +1603,9 @@ static void spf_syn_element_einlesen(
 static void spf_syn_bedingt_melden(
     BIS_speicher_t* speicher, SPF_syntax_t* syntax, SPF_spanne_t spanne, BIS_text_t nachricht);
 static SYN_knoten_t* spf_syn_bedingt_einlesen(
-    BIS_speicher_t* speicher, SPF_syntax_t* syntax, w32 dateiebene, g32 anfang_glieder);
+    BIS_speicher_t* speicher, SPF_syntax_t* syntax, g32 art, g32 anfang_glieder);
 static void spf_syn_fehler_einlesen(
-    BIS_speicher_t* speicher, SPF_syntax_t* syntax, BIS_Feld(SYN_knoten_t*)* liste);
+    BIS_speicher_t* speicher, SPF_syntax_t* syntax, BIS_Feld(SYN_knoten_t*)* liste, g32 art);
 
 // Folgt hinter `||` eine Routine, ein Typ oder eine Direktive? Alles andere ist eine Konstante.
 static w32
@@ -1683,7 +1931,7 @@ spf_syn_anweisung_einlesen_kern(BIS_speicher_t* speicher, SPF_syntax_t* syntax)
         }
         else
         {
-            spf_syn_fehler_einlesen(speicher, syntax, NULL);
+            spf_syn_fehler_einlesen(speicher, syntax, NULL, 0);
         }
         anweisung = syn_anweisung_ungültig(speicher, spanne);
     }
@@ -1825,21 +2073,9 @@ spf_syn_block_anweisung_einlesen(BIS_speicher_t* speicher, SPF_syntax_t* syntax)
     SPF_glied_t* klammer_auf = spf_syn_erwarte(syntax, SPF_GLIED_GKLAMMER_AUF);
 
     BIS_Feld(SYN_knoten_t) anweisungen = bis_feld_zgr(speicher, sizeof(SYN_knoten_t));
-    w32 hat_bedingt = false;
     while (!spf_syn_ist(syntax, SPF_GLIED_GKLAMMER_ZU, 0) && !spf_syn_dateiende(syntax))
     {
         spf_syn_element_einlesen(speicher, syntax, &anweisungen, false);
-    }
-    for (g32 i = 0; i < bis_feld_anzahl(anweisungen); ++i)
-    {
-        SYN_knoten_t* a = bis_feld_zgr_element(anweisungen, i);
-        hat_bedingt = hat_bedingt || a->art == AST_KNOTEN_ANWEISUNG_BEDINGT;
-    }
-    if (hat_bedingt && syntax->nachlesen)
-    {
-        BIS_Feld(SYN_knoten_t) flach = bis_feld_zgr(speicher, sizeof(SYN_knoten_t));
-        spf_syn_bedingt_flachlegen(speicher, NULL, anweisungen, &flach, false);
-        anweisungen = flach;
     }
 
     SPF_glied_t* klammer_zu = spf_syn_erwarte(syntax, SPF_GLIED_GKLAMMER_ZU);
@@ -1850,9 +2086,10 @@ spf_syn_block_anweisung_einlesen(BIS_speicher_t* speicher, SPF_syntax_t* syntax)
         speicher,
         spf_spanne_bereich(anfang_spanne, ende_spanne),
         anweisungen);
-    if (hat_bedingt && !syntax->nachlesen)
+    if (spf_syn_hat_bedingt(erg->anweisung->block.anweisungen))
     {
-        spf_auflösung_block_merken(speicher, syntax->auflösung, erg);
+        spf_syn_liste_abschließen(
+            speicher, syntax, SPF_LISTE_ANWEISUNGEN, &erg->anweisung->block.anweisungen, NULL);
     }
 
     return erg;
@@ -2835,31 +3072,8 @@ spf_syn_deklaration_einlesen(BIS_speicher_t* speicher, SPF_syntax_t* syntax, w32
             spf_syn_erwarte(syntax, SPF_GLIED_GKLAMMER_AUF);
             BIS_Feld(Syn_Deklaration*) eigenschaften = bis_feld_zgr(speicher, sizeof(Syn_Deklaration));
 
-            for (;;)
+            while (spf_syn_listen_element(speicher, syntax, &eigenschaften, SPF_LISTE_SCHABLONE))
             {
-                // `mit basis | Basis.` bettet eine Schablone ein
-                SPF_glied_t* mit_wort = spf_syn_ist_schlüsselwort(syntax, SCHLÜSSELWORT_MIT, 0)
-                    ? spf_syn_weiter(syntax, 1)
-                    : NULL;
-                SYN_knoten_t* eigenschaft = spf_syn_mitglied_einlesen(speicher, syntax, true);
-                if (eigenschaft == NULL || eigenschaft->art == AST_KNOTEN_DEKLARATION_UNGÜLTIG)
-                {
-                    break;
-                }
-
-                if (mit_wort != NULL)
-                {
-                    eigenschaft->deklaration->ist_eingebettet = true;
-                    if (eigenschaft->art != AST_KNOTEN_DEKLARATION_VARIABLE ||
-                        bis_feld_anzahl(eigenschaft->deklaration->namen) != 1)
-                    {
-                        spf_diagnostik_melden_fehler_mit(
-                            speicher, &syntax->diagnostik, mit_wort->spanne,
-                            bis_text("Eine Einbettung hat die Form 'mit name | Schablone.'."));
-                    }
-                }
-
-                bis_feld_zgr_hinzufügen(speicher, &eigenschaften, eigenschaft);
             }
 
             SPF_glied_t* klammer_zu = spf_syn_erwarte(syntax, SPF_GLIED_GKLAMMER_ZU);
@@ -2872,6 +3086,11 @@ spf_syn_deklaration_einlesen(BIS_speicher_t* speicher, SPF_syntax_t* syntax, w32
                 eigenschaften);
             erg->deklaration->generik_parameter = gparams;
             erg->deklaration->wobei_schranken = wobei;
+            if (spf_syn_hat_bedingt(erg->deklaration->schablone.eigenschaften))
+            {
+                spf_syn_liste_abschließen(speicher, syntax, SPF_LISTE_SCHABLONE,
+                    &erg->deklaration->schablone.eigenschaften, NULL);
+            }
 
             return erg;
         }
@@ -3052,8 +3271,13 @@ spf_syn_pratt_ausdruck_einlesen_kern(BIS_speicher_t* speicher, SPF_syntax_t* syn
     SYN_knoten_t* links = NULL;
     SPF_glied_t* aktuell = spf_syn_glied(syntax, 0);
 
+    // `[]G32 == T` in einer Bedingung
+    if (syntax->in_bedingung > 0 && spf_syn_ist_nur_typ(syntax))
+    {
+        links = spf_syn_argument_einlesen(speicher, syntax);
+    }
     // Präfix-Unäroperatoren (BP 90: schwächer als Postfix, stärker als * : % + -)
-    if (aktuell->art == SPF_GLIED_MINUS ||
+    else if (aktuell->art == SPF_GLIED_MINUS ||
         aktuell->art == SPF_GLIED_TILDE ||
         aktuell->art == SPF_GLIED_NEGATION ||
         aktuell->art == SPF_GLIED_KAUFMANNSUND ||
@@ -3073,6 +3297,11 @@ spf_syn_pratt_ausdruck_einlesen_kern(BIS_speicher_t* speicher, SPF_syntax_t* syn
     {
         SPF_glied_t* op = spf_syn_glied(syntax, 0);
         g32 bindung = spf_syn_binär_bindungskraft(op->art);
+        // `T | Vertrag` bindet stärker als Vergleiche und ∧
+        if (syntax->in_bedingung > 0 && op->art == SPF_GLIED_BALKEN)
+        {
+            bindung = 65;
+        }
         if (bindung == 0 || bindung < min_bindung)
         {
             break;
@@ -3089,7 +3318,12 @@ spf_syn_pratt_ausdruck_einlesen_kern(BIS_speicher_t* speicher, SPF_syntax_t* syn
         }
         else
         {
-            SYN_knoten_t* rechts = spf_syn_pratt_ausdruck_einlesen(speicher, syntax, bindung + 1);
+            // `T == []G32`: eine Typschreibweise, die kein Ausdruck ist
+            SYN_knoten_t* rechts =
+                syntax->in_bedingung > 0
+                && (op->art == SPF_GLIED_GLEICH || op->art == SPF_GLIED_UNGLEICH) && spf_syn_ist_nur_typ(syntax)
+                    ? spf_syn_argument_einlesen(speicher, syntax)
+                    : spf_syn_pratt_ausdruck_einlesen(speicher, syntax, bindung + 1);
             SPF_spanne_t spanne = spf_spanne_bereich(links->spanne, rechts->spanne);
             links = syn_ausdruck_binär(
                 speicher,
@@ -3721,121 +3955,27 @@ spf_syn_bezeichner_ausdruck_einlesen(BIS_speicher_t* speicher, SPF_syntax_t* syn
         spf_syn_erwarte(syntax, SPF_GLIED_GKLAMMER_AUF);
         BIS_Feld(SYN_variante_eintrag_t*) einträge = bis_feld_zgr(speicher, sizeof(SYN_variante_eintrag_t));
 
-        for (;;)
+        while (spf_syn_listen_element(speicher, syntax, &einträge, SPF_LISTE_VARIANTE))
         {
-            if (spf_syn_ist(syntax, SPF_GLIED_GKLAMMER_ZU, 0) || spf_syn_dateiende(syntax))
-            {
-                break;
-            }
-
-            g32 vorher_idx = syntax->glied_index;
-            SPF_glied_t* name_g = spf_syn_erwarte(syntax, SPF_GLIED_BEZEICHNER);
-            if (name_g == NULL)
-            {
-                break;
-            }
-
-            SYN_variante_eintrag_t* eintrag = syn_variante_eintrag(
-                speicher, name_g->spanne, name_g->text, SYN_VARIANTE_EINTRAG_EINHEIT);
-            SPF_spanne_t ende_sp = name_g->spanne;
-
-            if (spf_syn_passt(syntax, SPF_GLIED_BALKEN))
-            {
-                if (spf_syn_ist(syntax, SPF_GLIED_GKLAMMER_AUF, 0))
-                {
-                    eintrag->art = SYN_VARIANTE_EINTRAG_FELDER;
-                    eintrag->felder = bis_feld_zgr(speicher, sizeof(SYN_knoten_t));
-                    spf_syn_weiter(syntax, 1); // '{'
-                    for (;;)
-                    {
-                        if (spf_syn_ist(syntax, SPF_GLIED_GKLAMMER_ZU, 0) || spf_syn_dateiende(syntax))
-                        {
-                            break;
-                        }
-                        g32 f_vorher = syntax->glied_index;
-                        SYN_knoten_t* feld = spf_syn_deklaration_einlesen(speicher, syntax, true);
-                        if (feld == NULL || feld->art == AST_KNOTEN_DEKLARATION_UNGÜLTIG)
-                        {
-                            if (syntax->glied_index == f_vorher)
-                            {
-                                spf_syn_weiter(syntax, 1);
-                            }
-                            break;
-                        }
-                        bis_feld_zgr_hinzufügen(speicher, &eintrag->felder, feld);
-                    }
-                    SPF_glied_t* fzu = spf_syn_erwarte(syntax, SPF_GLIED_GKLAMMER_ZU);
-                    if (fzu != NULL)
-                    {
-                        ende_sp = fzu->spanne;
-                    }
-                }
-                else if (spf_syn_ist(syntax, SPF_GLIED_RKLAMMER_AUF, 0) &&
-                         !spf_syn_ist_routine_spezifizierung(syntax))
-                {
-                    eintrag->art = SYN_VARIANTE_EINTRAG_TUPEL;
-                    eintrag->tupel_typen = bis_feld_zgr(speicher, sizeof(SYN_knoten_t));
-                    spf_syn_weiter(syntax, 1); // '('
-                    while (!spf_syn_ist(syntax, SPF_GLIED_RKLAMMER_ZU, 0) && !spf_syn_dateiende(syntax))
-                    {
-                        SYN_knoten_t* spez = spf_syn_spezifizierung_einlesen(speicher, syntax);
-                        if (Spezifizierung_Gültig(spez))
-                        {
-                            bis_feld_zgr_hinzufügen(speicher, &eintrag->tupel_typen, spez);
-                        }
-                        if (!spf_syn_passt(syntax, SPF_GLIED_STRICHPUNKT))
-                        {
-                            break;
-                        }
-                    }
-                    SPF_glied_t* tzu = spf_syn_erwarte(syntax, SPF_GLIED_RKLAMMER_ZU);
-                    if (tzu != NULL)
-                    {
-                        ende_sp = tzu->spanne;
-                    }
-                }
-                else
-                {
-                    eintrag->art = SYN_VARIANTE_EINTRAG_EINZEL;
-                    eintrag->einzel_typ = spf_syn_spezifizierung_einlesen(speicher, syntax);
-                    ende_sp = eintrag->einzel_typ->spanne;
-                }
-
-                if (spf_syn_passt(syntax, SPF_GLIED_ZUWEISUNG))
-                {
-                    // Payload-Standardwerte sind nicht erlaubt (eindeutig fuer Diskriminanten)
-                    SYN_knoten_t* ungültig_init = spf_syn_ausdruck_einlesen(speicher, syntax);
-                    eintrag->hat_ungültige_init = true;
-                    ende_sp = ungültig_init->spanne;
-                }
-            }
-            else if (spf_syn_passt(syntax, SPF_GLIED_ZUWEISUNG))
-            {
-                eintrag->diskriminante = spf_syn_ausdruck_einlesen(speicher, syntax);
-                ende_sp = eintrag->diskriminante->spanne;
-            }
-
-            eintrag->spanne = spf_spanne_bereich(name_g->spanne, ende_sp);
-            bis_feld_zgr_hinzufügen(speicher, &einträge, eintrag);
-
-            if (!spf_syn_passt(syntax, SPF_GLIED_PUNKT))
-            {
-                if (syntax->glied_index == vorher_idx)
-                {
-                    spf_syn_weiter(syntax, 1);
-                }
-                if (!spf_syn_ist(syntax, SPF_GLIED_GKLAMMER_ZU, 0))
-                {
-                    continue;
-                }
-                break;
-            }
         }
 
         SPF_glied_t* klammer_zu = spf_syn_erwarte(syntax, SPF_GLIED_GKLAMMER_ZU);
         SPF_spanne_t ende_spanne = klammer_zu != NULL ? klammer_zu->spanne : spf_syn_glied(syntax, 0)->spanne;
         SPF_spanne_t spanne = spf_spanne_bereich(anfang->spanne, ende_spanne);
-        return syn_ausdruck_variante(speicher, spanne, tag_typ, einträge);
+        SYN_knoten_t* erg = syn_ausdruck_variante(speicher, spanne, tag_typ, einträge);
+        w32 hat_bedingt = false;
+        for (g32 i = 0; i < bis_feld_anzahl(einträge); ++i)
+        {
+            SYN_variante_eintrag_t* e = bis_feld_zgr_element(einträge, i);
+            hat_bedingt = hat_bedingt || e->art == SYN_VARIANTE_EINTRAG_BEDINGT
+                || (e->art == SYN_VARIANTE_EINTRAG_FELDER && spf_syn_hat_bedingt(e->felder));
+        }
+        if (hat_bedingt)
+        {
+            spf_syn_liste_abschließen(
+                speicher, syntax, SPF_LISTE_VARIANTE, &erg->ausdruck->variante.einträge, NULL);
+        }
+        return erg;
     }
     else
     {
@@ -4452,6 +4592,7 @@ spf_syn_glied_zu_binär_op(SPF_glied_t* glied)
 {
     switch (glied->art)
     {
+        case SPF_GLIED_BALKEN:         return AST_AUSDRUCK_BINÄR_ERFÜLLT;
         case SPF_GLIED_PLUS:           return AST_AUSDRUCK_BINÄR_ADDITION;
         case SPF_GLIED_MINUS:          return AST_AUSDRUCK_BINÄR_SUBTRAKTION;
         case SPF_GLIED_STERN:          return AST_AUSDRUCK_BINÄR_MULTIPLIKATION;
