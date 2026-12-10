@@ -1077,11 +1077,13 @@ sem_generik_bindungs_zone_erstellen(
             sym.hat_konst_wert = true;
             sym.konst_ganz_wert = konst_args != NULL ? konst_args[i] : 0;
             sem_registrieren_symbol(speicher, semantik, z, sym.name, &sym);
+            sem_verweis_auf(semantik, gp->name, gp->spanne, gp->spanne, SPF_NAME_PARAMETER, kdt);
         }
         else
         {
             SEM_symbol_t sym = sem_symbol_datentyp(speicher, gp->spanne, SYM_DATENTYP, SYM_BEHANDELT, gp->name, typ_args[i]);
             sem_registrieren_symbol(speicher, semantik, z, sym.name, &sym);
+            sem_verweis_auf(semantik, gp->name, gp->spanne, gp->spanne, SPF_NAME_TYPPARAMETER, NULL);
         }
     }
     return z;
@@ -1988,6 +1990,7 @@ sem_generik_routine_definition_prüfen(
             ksym.konst_ganz_wert = 1;
             ksym.ist_platzhalter = true;
             sem_registrieren_symbol(speicher, semantik, def_zone, ksym.name, &ksym);
+            sem_verweis_auf(semantik, gp->name, gp->spanne, gp->spanne, SPF_NAME_PARAMETER, kdt);
             param_dts[i] = kdt;
         }
         else
@@ -2018,6 +2021,7 @@ sem_generik_routine_definition_prüfen(
             SEM_symbol_t tsym = sem_symbol_datentyp(speicher, gp->spanne, SYM_DATENTYP, SYM_BEHANDELT, gp->name, tp);
             SEM_symbol_t* reg = sem_registrieren_symbol(speicher, semantik, def_zone, tsym.name, &tsym);
             tp->symbol = reg;
+            sem_verweis_auf(semantik, gp->name, gp->spanne, gp->spanne, SPF_NAME_TYPPARAMETER, tp);
             param_dts[i] = tp;
         }
     }

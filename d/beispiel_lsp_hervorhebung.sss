@@ -1,0 +1,47 @@
+## Beispielprogramm: Semantische Hervorhebung im Language-Server
+## Ausführen:
+##   e/sss d/beispiel_lsp_hervorhebung.sss
+## Die Grammatik färbt Schlüsselwörter, Zahlen und Texte. Der Language-Server färbt dazu jeden Namen
+## nach seiner Bedeutung; jede Zeile unten nennt, was dort zu sehen ist.
+
+## Vertrag und Methode
+Messbar || vertrag { Maß || (*ego) -> G32. }
+
+## Schablone und Feld
+Quadrat || schablone { seite | G32. }
+
+## Variante und Variantenfälle
+Urteil || variante { Klein. Groß. }
+
+## Konstante (nur lesbar)
+GRENZE || 10.
+
+impl Messbar für Quadrat
+{
+    Maß || (*ego) -> G32 { ergo ego/seite * ego/seite. }
+}
+
+## Routine, Typparameter und Parameter
+Erstes || (a | ?T; b | T) -> T { ergo a. }
+
+Beurteile || (q | *Quadrat) -> Urteil
+{
+    ## »GRENZE« sieht anders aus als die Variable »fläche«
+    fläche | G32 = q/Maß().
+    wenn fläche > GRENZE { ergo /Groß. }
+    ergo /Klein.
+}
+
+## »wert« ist auch ein Schlüsselwort; als Parameter wird es wie jeder andere Parameter gefärbt
+Doppelt || (wert | G32) -> G32 { ergo wert * 2. }
+
+Ausführen || () -> G32
+{
+    q | Quadrat = { /seite = Erstes(4; 9) }.
+    weiche Beurteile(&q)
+    {
+        /Klein => #ausgabe »klein«.
+        /Groß  => #ausgabe Doppelt(q/seite).
+    }
+    ergo 0.
+}

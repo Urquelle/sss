@@ -17,12 +17,12 @@ It provides:
 - document symbols
 - find all references, across every `.sss` file of the workspace
 - rename a declared name, with a check that the program still means the same
+- semantic highlighting
 - completion for template and module members, `#` directives and keywords
 
 Like `--check`, it never executes foreign code, and `#!` runs in a sandbox with a step limit and no
-console output. Semantic highlighting is not implemented yet. Names inside
-`#wenn` branches that are not selected are not analysed, so hover and go to definition do not know
-them.
+console output. Names inside `#wenn` branches that are not selected are not analysed, so hover,
+go to definition and highlighting do not know them.
 
 ## Find references
 
@@ -50,6 +50,21 @@ rename when
 - a file involved has syntax errors
 - the name is built in, or belongs to the bundled library and the file you are in does not
 - the name is also the C name: a `fremd` routine without `= »…«`, or `#export` without a name
+
+## Semantic highlighting
+
+The grammar of the editor colours keywords, numbers and texts. The server adds what only the compiler
+knows, the meaning of each name: type, template, variant, contract, type parameter, routine, method,
+parameter, variable, field, variant case, module and jump label. It marks declarations, read-only
+constants and names from the bundled library. Names that are unknown to the server keep the colour of
+the grammar; this includes names that a file takes from another one which includes it with `#lade`.
+
+In VS Code the colour theme decides whether it uses semantic highlighting. To switch it on for every
+theme:
+
+```json
+"[sss]": { "editor.semanticHighlighting.enabled": true }
+```
 
 ## VS Code
 

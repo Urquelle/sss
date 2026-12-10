@@ -36,5 +36,6 @@ Prüfung_Ergebnis lsp_prüfer_comptime_sandbox_fuel_prüfen(SPF_schöpfer_t* sch
 Prüfung_Ergebnis lsp_prüfer_namensverzeichnis_prüfen(SPF_schöpfer_t* schöpfer, LSP_Prüfer* prüfer);
 Prüfung_Ergebnis lsp_prüfer_referenzen_prüfen(SPF_schöpfer_t* schöpfer, LSP_Prüfer* prüfer);
 Prüfung_Ergebnis lsp_prüfer_umbenennen_prüfen(SPF_schöpfer_t* schöpfer, LSP_Prüfer* prüfer);
+Prüfung_Ergebnis lsp_prüfer_hervorhebung_prüfen(SPF_schöpfer_t* schöpfer, LSP_Prüfer* prüfer);
 
 #endif

@@ -66,6 +66,10 @@ lsp_prüfer_alle_prüfungen_ausführen(
         schöpfer, prüfer,
         bis_text("LSP rename (Vorschau, Konflikte, Bibliothek, C-Namen, unsichere Stellen)"),
         lsp_prüfer_umbenennen_prüfen, ausgabe);
+    lsp_prüfer_prüfung_ausführen(
+        schöpfer, prüfer,
+        bis_text("LSP semanticTokens/full (Arten, Merkmale, UTF-16-Positionen)"),
+        lsp_prüfer_hervorhebung_prüfen, ausgabe);
 }
 
 // Hilfsfunktion: extrahiert den JSON-Körper aus einem Content-Length-Frame
@@ -1027,6 +1031,20 @@ lsp_prüfer_umbenennen_prüfen(SPF_schöpfer_t* schöpfer, LSP_Prüfer* prüfer)
     UMBENENNEN(lokal, "zähler | G32 = 1", 0, "summe");
     ERWARTE("summe", "umbenennen_lokal.sss:3 ", "umbenennen_lokal.sss:4? ", "umbenennen_lokal.sss:5 ");
 
+    // Namen, die zugleich Schlüsselwörter sind, lassen sich umbenennen; die Anweisung selbst nicht
+    const char* wort = "file:///virt/umbenennen_wort.sss";
+    qs_lsp_dokument_öffnen(&sp, &server, wort, bis_text(
+        "A || (wert | G32) -> G32 { ergo wert. }\nImpl || schablone { x | G32. }\n"
+        "impl Impl { B || (*ego) -> G32 { ergo ego/x. } }\n"));
+    roh = qs_lsp_an_stelle(&sp, &server, "prepareRename", wort, "wert |", 0, NULL);
+    TEST_ANNAHME(qs_text_enthält(roh, "\"placeholder\":\"wert\""), "»wert« als Name ist umbenennbar");
+    UMBENENNEN(wort, "wert |", 0, "zahl");
+    ERWARTE("zahl", "umbenennen_wort.sss:1 ", "umbenennen_wort.sss:1 ");
+    roh = qs_lsp_an_stelle(&sp, &server, "prepareRename", wort, "ergo wert", 0, NULL);
+    ABGELEHNT("Schlüsselwörter");
+    roh = qs_lsp_an_stelle(&sp, &server, "prepareRename", wort, "ego/x", 0, NULL);
+    ABGELEHNT("Schlüsselwörter");
+
     // Syntaxfehler
     const char* kaputt = "file:///virt/umbenennen_kaputt.sss";
     qs_lsp_dokument_öffnen(&sp, &server, kaputt, bis_text("A || () -> G32 {\n    zahl | G32 = (1 .\n    ergo zahl.\n}\n"));
@@ -1057,6 +1075,107 @@ lsp_prüfer_umbenennen_prüfen(SPF_schöpfer_t* schöpfer, LSP_Prüfer* prüfer)
 #undef UMBENENNEN
 #undef ERWARTE
 #undef ABGELEHNT
+
+    spf_lsp_server_zerstören(&server);
+    bis_speicher_arena_zerstören(&sp);
+    return prüfung_ergebnis_erfolg();
+}
+
+Prüfung_Ergebnis
+lsp_prüfer_hervorhebung_prüfen(SPF_schöpfer_t* schöpfer, LSP_Prüfer* prüfer)
+{
+    (void)prüfer;
+    BIS_speicher_t sp = bis_speicher_arena(BIS_SPEICHER_MERKMAL_0);
+    SPF_lsp_server_t server;
+    spf_lsp_server_init(&server, schöpfer->bs, 1);
+
+    BIS_json_wert_t* antwort = qs_lsp_senden(
+        &sp, &server, "{\"jsonrpc\":\"2.0\",\"id\":1,\"method\":\"initialize\",\"params\":{}}");
+    BIS_json_wert_t* anbieter = bis_json_objekt_feld(
+        bis_json_objekt_feld(bis_json_objekt_feld(antwort, "result"), "capabilities"), "semanticTokensProvider");
+    BIS_json_wert_t* legende = bis_json_objekt_feld(anbieter, "legend");
+    BIS_json_wert_t* arten = bis_json_objekt_feld(legende, "tokenTypes");
+    BIS_json_wert_t* merkmale = bis_json_objekt_feld(legende, "tokenModifiers");
+    TEST_ANNAHME(bis_json_feld_anzahl(arten) == 13 && bis_json_feld_anzahl(merkmale) == 3, "Legende fehlt");
+
+    // Der Umlaut vor »wert« verschiebt Bytes gegenüber UTF-16-Spalten
+    static const char* quelle =
+        "Zeigbar || vertrag { Wert || (*ego) -> G32. }\n"
+        "Zähler || schablone { stand | G32. }\n"
+        "Farbe || variante { Rot. Blau. }\n"
+        "GRENZE || 3.\n"
+        "impl Zeigbar für Zähler { Wert || (*ego) -> G32 { ergo ego/stand. } }\n"
+        "Gleich_Groß || (a | ?T; b | T) -> T { ergo a. }\n"
+        "Summe || (zähl | Zähler; f | Farbe) -> G32\n"
+        "{\n"
+        "    werk | G32 = Gleich_Groß(GRENZE; zähl/Wert()).\n"
+        "    für i | 0..2 { werk += i + es_gibt_nicht. }\n"
+        "    wenn f == /Rot { werk += 1. }\n"
+        "    ergo werk.\n"
+        "}\n"
+        "Nimm || (wert | G32) -> G32 { ergo wert. }\n";
+    qs_lsp_dokument_öffnen(&sp, &server, "file:///virt/farben.sss", bis_text((char*)quelle));
+
+    antwort = qs_lsp_senden(&sp, &server,
+        "{\"jsonrpc\":\"2.0\",\"id\":2,\"method\":\"textDocument/semanticTokens/full\",\"params\":{"
+        "\"textDocument\":{\"uri\":\"file:///virt/farben.sss\"}}}");
+    BIS_json_wert_t* daten = bis_json_objekt_feld(bis_json_objekt_feld(antwort, "result"), "data");
+    g64 anzahl = bis_json_feld_anzahl(daten);
+    TEST_ANNAHME(anzahl > 0 && anzahl % 5 == 0, "Daten in Fünfergruppen");
+
+    // Zurückrechnen in »zeile:spalte art merkmale«
+    static char alle[16384];
+    g64 n = 0;
+    g64 zeile = 0;
+    g64 spalte = 0;
+    for (g64 i = 0; i < anzahl; i += 5)
+    {
+        g64 w[5];
+        for (g32 k = 0; k < 5; ++k)
+        {
+            w[k] = bis_json_ganz_wert(bis_json_feld_element(daten, i + k), -1);
+        }
+        TEST_ANNAHME(w[0] > 0 || w[1] > 0 || i == 0, "Einträge müssen aufsteigen, ohne Doppelte");
+        zeile += w[0];
+        spalte = w[0] > 0 ? w[1] : spalte + w[1];
+        n += snprintf(alle + n, sizeof(alle) - (size_t)n, "[%d:%d+%d %s %d]",
+            (int)zeile + 1, (int)spalte, (int)w[2],
+            bis_json_text_wert(bis_json_feld_element(arten, w[3])).daten, (int)w[4]);
+    }
+
+    // Zeile (ab 1), Spalte in UTF-16, Länge, Art, Merkmale (1 Deklaration, 2 nur lesbar, 4 mitgeliefert)
+    static const char* const soll[] = {
+        "[1:0+7 interface 1]", "[1:21+4 method 1]", "[1:39+3 type 4]",
+        "[2:0+6 struct 1]", "[2:22+5 property 1]",
+        "[3:0+5 enum 1]", "[3:20+3 enumMember 1]",
+        "[4:0+6 variable 3]",
+        "[5:5+7 interface 0]", "[5:17+6 struct 0]", "[5:26+4 method 1]", "[5:59+5 property 0]",
+        "[6:0+11 function 1]", "[6:16+1 parameter 1]", "[6:21+1 typeParameter 1]", "[6:28+1 typeParameter 0]",
+        "[7:0+5 function 1]", "[7:10+4 parameter 1]",
+        "[9:4+4 variable 1]", "[9:17+11 function 0]", "[9:29+6 variable 2]", "[9:42+4 method 0]",
+        "[10:8+1 variable 1]", "[10:27+1 variable 0]",
+        "[11:9+1 parameter 0]", "[11:15+3 enumMember 0]",
+        // »werk« ist eine Variable
+        "[10:19+4 variable 0]", "[12:9+4 variable 0]",
+        // »wert« ist auch ein Schlüsselwort, hier aber ein Parameter
+        "[14:9+4 parameter 1]", "[14:35+4 parameter 0]",
+    };
+    for (g32 i = 0; i < (g32)(sizeof(soll) / sizeof(soll[0])); ++i)
+    {
+        if (strstr(alle, soll[i]) == NULL)
+        {
+            printf("\n  fehlt %s in %s\n", soll[i], alle);
+            return prüfung_ergebnis_fehlschlag(__FILE__, __LINE__, bis_text("Erwarteter Eintrag fehlt"));
+        }
+    }
+    TEST_ANNAHME(strstr(alle, "[5:36+3 ") == NULL && strstr(alle, "[5:50+3 ") == NULL, "»ego« bleibt als Schlüsselwort bei der Grammatik");
+
+    // Unbekanntes Dokument: leere Daten statt Fehler
+    antwort = qs_lsp_senden(&sp, &server,
+        "{\"jsonrpc\":\"2.0\",\"id\":3,\"method\":\"textDocument/semanticTokens/full\",\"params\":{"
+        "\"textDocument\":{\"uri\":\"file:///virt/gibt_es_nicht.sss\"}}}");
+    daten = bis_json_objekt_feld(bis_json_objekt_feld(antwort, "result"), "data");
+    TEST_ANNAHME(daten != NULL && bis_json_feld_anzahl(daten) == 0, "Leere Daten erwartet");
 
     spf_lsp_server_zerstören(&server);
     bis_speicher_arena_zerstören(&sp);

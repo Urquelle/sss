@@ -56,6 +56,24 @@ lsp_ist_schlüsselwort(BIS_text_t wort)
     return false;
 }
 
+// Manche Schlüsselwörter sind auch als Name erlaubt (`wert`, `typ`): entscheidend ist dann, ob an
+// der Stelle ein deklarierter Name steht. `ego` und `Ego` gibt die Sprache vor.
+static w32
+lsp_name_ist_vorgegeben(const SPF_lsp_dokument_t* dok, BIS_text_t name, g32 von)
+{
+    if (bis_text_ist_gleich(name, bis_text(SCHLÜSSELWORT_EGO)) ||
+        bis_text_ist_gleich(name, bis_text(SCHLÜSSELWORT_EGO_TYP)))
+    {
+        return true;
+    }
+    if (!lsp_ist_schlüsselwort(name))
+    {
+        return false;
+    }
+    const SPF_name_stelle_t* s = spf_verzeichnis_stelle_bei(dok->verzeichnis, dok->quelle->name, von);
+    return s == NULL || s->dekl_datei.daten == NULL;
+}
+
 static w32
 lsp_ist_direktive(const SPF_lsp_dokument_t* dok, g32 von)
 {
@@ -703,7 +721,7 @@ lsp_prepare_rename_behandeln(
 
     if (name.größe > 0)
     {
-        if (lsp_ist_direktive(dok, von) || lsp_ist_schlüsselwort(name))
+        if (lsp_ist_direktive(dok, von) || lsp_name_ist_vorgegeben(dok, name, von))
         {
             lsp_fehler_antworten(server, id, "Schlüsselwörter lassen sich nicht umbenennen.", ausgabe);
             return;
@@ -900,7 +918,7 @@ lsp_rename_behandeln(
     {
         ablehnung = "Hier steht kein Name.";
     }
-    else if (lsp_ist_direktive(dok, von) || lsp_ist_schlüsselwort(name))
+    else if (lsp_ist_direktive(dok, von) || lsp_name_ist_vorgegeben(dok, name, von))
     {
         ablehnung = "Schlüsselwörter lassen sich nicht umbenennen.";
     }
