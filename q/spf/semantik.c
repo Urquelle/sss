@@ -4098,6 +4098,77 @@ sem_globale_mit_registrieren(BIS_speicher_t* speicher, SEM_t* semantik)
 }
 
 /* ausdruck analysieren {{{ */
+static w32
+sem_ist_nutzdaten_variante(SEM_datentyp_t* dt)
+{
+    return dt != NULL && dt->art == SPF_DATENTYP_ART_VARIANTE && dt->variante.hat_payload;
+}
+
+// `/Name` oder `Typ/Name` eines Eintrags ohne Nutzdaten: sein Wert ist allein die Marke
+static w32
+sem_ist_eintrag_ohne_nutzdaten(SYN_knoten_t* knoten, g64* marke)
+{
+    while (knoten != NULL && knoten->art == AST_KNOTEN_AUSDRUCK_KLAMMER)
+    {
+        knoten = knoten->ausdruck->klammer.ausdruck;
+    }
+    if (knoten == NULL || !sem_ist_nutzdaten_variante(knoten->datentyp))
+    {
+        return false;
+    }
+
+    SEM_datentyp_t* dt = knoten->datentyp;
+    g32 index = -1;
+    if (knoten->art == AST_KNOTEN_AUSDRUCK_VARIANTE_KURZ)
+    {
+        index = knoten->ausdruck->variante_kurz.aufgelöster_index;
+    }
+    else if (knoten->art == AST_KNOTEN_AUSDRUCK_EIGENSCHAFT)
+    {
+        SYN_knoten_t* basis = knoten->ausdruck->eigenschaft.basis;
+        SYN_knoten_t* eig = knoten->ausdruck->eigenschaft.eigenschaft;
+        if (basis != NULL && basis->symbol != NULL && basis->symbol->art == SYM_DATENTYP && eig != NULL)
+        {
+            index = sem_datentyp_variante_suchen(dt, SynAusdr_Text(eig).wert);
+        }
+    }
+    if (index < 0 || index >= bis_feld_anzahl(dt->variante.einträge))
+    {
+        return false;
+    }
+
+    SEM_datentyp_variante_eintrag_t* eintrag = bis_feld_zgr_element(dt->variante.einträge, index);
+    *marke = eintrag->tag;
+    return eintrag->art == SYN_VARIANTE_EINTRAG_EINHEIT;
+}
+
+// Ohne 'Gleich'/'Ordnung' gibt es für Varianten mit Nutzdaten keinen Wertvergleich, nur den der Marke
+static void
+sem_variante_vergleich_prüfen(BIS_speicher_t* speicher, SEM_t* semantik, SYN_knoten_t* knoten)
+{
+    if (knoten->ausdruck->binär.op != AST_AUSDRUCK_BINÄR_GLEICH && knoten->ausdruck->binär.op != AST_AUSDRUCK_BINÄR_UNGLEICH)
+    {
+        spf_diagnostik_melden_fehler_variante(
+            speicher, semantik->diagnostik, knoten->spanne,
+            bis_text("Varianten mit Nutzdaten lassen sich nur ordnen, wenn sie 'Ordnung' implementieren."));
+        return;
+    }
+
+    g64 marke = 0;
+    w32 links_fest = sem_ist_eintrag_ohne_nutzdaten(knoten->ausdruck->binär.links, &marke);
+    if (!links_fest && !sem_ist_eintrag_ohne_nutzdaten(knoten->ausdruck->binär.rechts, &marke))
+    {
+        spf_diagnostik_melden_fehler_variante(
+            speicher, semantik->diagnostik, knoten->spanne,
+            bis_text("Varianten mit Nutzdaten lassen sich ohne 'Gleich' nur mit einem Eintrag ohne Nutzdaten "
+                     "vergleichen (x == /Name); für Werte 'Gleich' implementieren oder 'weiche' verwenden."));
+        return;
+    }
+    knoten->ausdruck->binär.marke_vergleichen = true;
+    knoten->ausdruck->binär.marke_links_fest = links_fest;
+    knoten->ausdruck->binär.marke_wert = marke;
+}
+
 static void
 sem_breites_literal_anpassen(BIS_speicher_t* speicher, SEM_t* semantik, SYN_knoten_t* knoten, SEM_datentyp_t* anderer)
 {
@@ -4750,6 +4821,7 @@ sem_ausdruck_analysieren_kern(
         {
             Syn_Ausdruck* links = ausdruck->binär.links;
             Syn_Ausdruck* rechts = ausdruck->binär.rechts;
+            ausdruck->binär.marke_vergleichen = false;
 
             if (ausdruck->binär.op == AST_AUSDRUCK_BINÄR_LUND ||
                 ausdruck->binär.op == AST_AUSDRUCK_BINÄR_LODER)
@@ -4955,6 +5027,10 @@ sem_ausdruck_analysieren_kern(
                 {
                     spf_diagnostik_melden_fehler_datentypen_inkompatibel(
                         speicher, semantik->diagnostik, knoten->spanne, links->datentyp, rechts->datentyp);
+                }
+                else if (sem_ist_nutzdaten_variante(links->datentyp) || sem_ist_nutzdaten_variante(rechts->datentyp))
+                {
+                    sem_variante_vergleich_prüfen(speicher, semantik, knoten);
                 }
 
                 knoten->datentyp = semantik->typen.bool_typ;

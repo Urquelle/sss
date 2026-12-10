@@ -1,0 +1,30 @@
+## Beispielprogramm: '==' auf Varianten mit Nutzdaten (sss-4wk)
+##
+## Ohne 'Gleich' lässt sich ein Wert nur mit einem Eintrag ohne Nutzdaten vergleichen;
+## verglichen wird dann die Marke. Zwei beliebige Werte ('a == b') sind ein Fehler.
+
+Farbe || variante
+{
+    Rot.
+    Grün.
+    Blau | { stufe | G32. }.
+}
+
+Mische || (stufe | G32) -> Farbe
+{
+    wenn stufe == 0 { ergo /Grün. }
+    ergo /Blau { /stufe = stufe }.
+}
+
+Ausführen || (parameter | []Text) -> G32
+{
+    f | Farbe = /Grün.
+    #ausgabe f == Farbe/Grün
+    #ausgabe f == /Rot
+    #ausgabe /Grün != f
+    #ausgabe Mische(0) == /Grün
+    #ausgabe Mische(7) == /Rot
+    #ausgabe Mische(7) != /Grün
+
+    ergo 0.
+}

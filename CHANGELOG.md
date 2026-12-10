@@ -7,6 +7,7 @@ Das Format orientiert sich an [Keep a Changelog](https://keepachangelog.com/de/1
 ## [Unreleased]
 
 ### Geändert (nicht abwärtskompatibel)
+- **Vergleich von Varianten mit Nutzdaten (`sss-4wk`):** `==`/`!=` verglichen bisher die Adressen und lieferten still `unwahr`. Ohne `Gleich` ist nur noch der Vergleich mit einem Eintrag ohne Nutzdaten erlaubt (`x == /Name`, `x != Typ/Name`; verglichen wird die Marke); `a == b` und `<`, `<=`, `>`, `>=` ohne `Gleich` bzw. `Ordnung` sind Fehler. Beispiel `d/beispiel_variante_vergleich.sss`.
 - **Generische Routinen mit `?` statt `[T]` (`sss-nrk`):** `?` markiert die eine Stelle der Signatur, die den Namen bestimmt: `Tausche || (a | *?T; b | *T)`. `Name || [T](…)`, `Name[T] || (…)` und Typargumente beim Aufruf (`Name[G32](…)`) sind Fehler. Konstanten und Werte: `[?N]T`, `?n | G32`; ein Typ als Argument: `?T | typ` (`Neu(Punkt; 10)`); Schranken stehen an der Stelle (`?T | Gleich ∧ Ordnung`, auch eine generische `schablone`). `wobei` schränkt an Routinen nur noch assoziierte Typen ein. Bisher bestimmte das erste passende Argument den Typ, jetzt nur noch das markierte. Typen, `vertrag` und `impl` behalten `[…]`. `std` ist umgestellt; Konzept `k/polymorphism.md`, Beispiel `d/beispiel_polymorphie.sss`.
 
 ### Hinzugefügt

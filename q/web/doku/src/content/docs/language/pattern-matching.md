@@ -46,6 +46,38 @@ Kategorie || (x | G32) -> Text
 }
 ```
 
+## Comparing variants
+
+A `variante` with payload can be compared with an entry that has none; only the tag is compared.
+Comparing two arbitrary values needs an `impl` of `Gleich` (ordering needs `Ordnung`),
+see [contracts and generics](../contracts-generics/).
+
+```sss
+Farbe || variante
+{
+    Rot.
+    Blau | G32.
+}
+
+IstRot || (f | Farbe) -> Bool
+{
+    ergo f == /Rot.
+}
+```
+
+```sss fehler
+Farbe || variante
+{
+    Rot.
+    Blau | G32.
+}
+
+Selbe || (a | Farbe; b | Farbe) -> Bool
+{
+    ergo a == b.
+}
+```
+
 ## Matching a single pattern
 
 `wenn` and `solange` also accept one pattern:

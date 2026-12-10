@@ -708,6 +708,45 @@ ir_vm_prüfer_variante_tagged_union_und_weiche_ausdruck_prüfen(SPF_schöpfer_t*
     TEST_ANNAHME_GL_G32(1, leer.vm_ergebnis.erfolgreich, "Variante mit Einheit: Ausführung fehlgeschlagen");
     TEST_ANNAHME_GL_G32(1111, (g32)leer.vm_ergebnis.rückgabe_ganz, "Variante mit Einheit: Tag und Seiteneffekt");
 
+    // '==' mit Nutzdaten vergleicht die Marke, nicht die Adresse (sss-4wk)
+    QS_e2e_ergebnis_t marken = qs_e2e_ausführen(schöpfer, "variante_vergleich.sss",
+        "Farbe || variante { Rot. Grün. Blau | { a | G32. }. }\n"
+        "Zeig || variante { Leer. Voll | *G32. }\n"
+        "Hole || () -> Farbe { ergo /Grün. }\n"
+        "Ausführen || () -> G32\n"
+        "{\n"
+        "    f | Farbe = Farbe/Grün.\n"
+        "    b | Farbe = /Blau { /a = 1 }.\n"
+        "    x | G32 = 5.\n"
+        "    z | Zeig = /Voll(&x).\n"
+        "    summe | G32 = 0.\n"
+        "    wenn f == Farbe/Grün { summe += 1. }\n"
+        "    wenn /Grün == f { summe += 2. }\n"
+        "    wenn Hole() != /Rot { summe += 4. }\n"
+        "    wenn b != (Farbe/Grün) { summe += 8. }\n"
+        "    wenn z != /Leer { summe += 16. }\n"
+        "    wenn f != /Grün ∨ b == /Rot ∨ z == /Leer { summe += 1000. }\n"
+        "    ergo summe.\n"
+        "}\n",
+        0);
+
+    TEST_ANNAHME_GL_G32(1, marken.kompilierung_ok, "Markenvergleich: Kompilierung fehlgeschlagen");
+    TEST_ANNAHME_GL_G32(1, marken.vm_ergebnis.erfolgreich, "Markenvergleich: Ausführung fehlgeschlagen");
+    TEST_ANNAHME_GL_G32(31, (g32)marken.vm_ergebnis.rückgabe_ganz, "Markenvergleich: falsches Ergebnis");
+
+    // Ohne 'Gleich'/'Ordnung' gibt es keinen Wertvergleich
+    const char* ohne_gleich[] = { "a == b", "a != /Blau { /a = 1 }", "a < b" };
+    for (size_t i = 0; i < sizeof(ohne_gleich) / sizeof(ohne_gleich[0]); ++i)
+    {
+        char quelle[512];
+        snprintf(quelle, sizeof(quelle),
+            "Farbe || variante { Rot. Blau | { a | G32. }. }\n"
+            "Ausführen || () -> G32 { a | Farbe = /Rot. b | Farbe = /Rot. wenn %s { } ergo 0. }\n",
+            ohne_gleich[i]);
+        QS_e2e_ergebnis_t f = qs_e2e_ausführen(schöpfer, "variante_vergleich_fehler.sss", quelle, 0);
+        TEST_ANNAHME_GL_G32(0, f.kompilierung_ok, "Wertvergleich ohne 'Gleich' muss ein Fehler sein");
+    }
+
     // Schreibzugriffe auf 0 Byte große Werte dürfen keinen Nachbarn treffen (sss-hx8)
     QS_e2e_ergebnis_t nachbarn = qs_e2e_ausführen(schöpfer, "einheit_nachbarn.sss",
         "S || schablone { a | G32. e | Einheit. }\n"

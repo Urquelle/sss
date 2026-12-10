@@ -77,6 +77,10 @@ f6 | Form = /Rechteck { /breite = 1,0; /höhe = 2,0 }.
 
 The leading `/` guarantees zero ambiguity between variant names and local pattern-binding variables without depending on letter casing.
 
+### 2.5 Comparison
+
+A payload-bearing `variante` has no built-in value comparison. `==` / `!=` compare the tag when one side is written as a payload-free entry (`x == /Leer`, `x != Form/Leer`). Any other `==` / `!=` requires an `impl` of `Gleich`, and `<`, `<=`, `>`, `>=` require `Ordnung`; otherwise the compiler reports an error. An `impl`, if present, also handles comparisons with payload-free entries.
+
 ---
 
 ## 3. Pattern Matching (`weiche`)

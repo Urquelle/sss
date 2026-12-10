@@ -444,6 +444,10 @@ struct SYN_ausdruck_t
             BIS_text_t operator_methode_name;
             w32 operator_negieren;
             g32 operator_vergleich_op;
+            // '=='/'!=' auf einer Variante mit Nutzdaten: nur die Marke der anderen Seite wird verglichen
+            w32 marke_vergleichen;
+            w32 marke_links_fest; // der Eintrag ohne Nutzdaten steht links
+            g64 marke_wert;
         } binär;
 
         struct

@@ -2365,6 +2365,22 @@ senker_ausdruck_senken(SPF_senker_t* s, SYN_knoten_t* knoten)
                 return senker_emit_laden(s, erg_slot, SPF_IR_TYP_BOOL);
             }
 
+            // Variante mit Nutzdaten gegen Eintrag ohne: Marken vergleichen, nicht die Adressen
+            if (knoten->ausdruck->binär.marke_vergleichen)
+            {
+                SYN_knoten_t* wert = knoten->ausdruck->binär.marke_links_fest
+                    ? knoten->ausdruck->binär.rechts : knoten->ausdruck->binär.links;
+                SPF_ir_typ_e tag_typ = senker_variante_tag_ir_typ(wert->datentyp);
+                g32 tag = senker_variante_tag_laden(s, senker_ausdruck_senken(s, wert), wert->datentyp);
+                SPF_ir_anweisung_t cmp = {
+                    .op = op_art == AST_AUSDRUCK_BINÄR_UNGLEICH ? SPF_IR_OP_UNGLEICH : SPF_IR_OP_GLEICH,
+                    .typ = SPF_IR_TYP_BOOL,
+                    .op1 = tag,
+                    .op2 = senker_konst_ganz(s, tag_typ, knoten->ausdruck->binär.marke_wert),
+                };
+                return senker_emit(s, cmp, true);
+            }
+
             g32 links = senker_ausdruck_senken(s, knoten->ausdruck->binär.links);
             g32 rechts = senker_ausdruck_senken(s, knoten->ausdruck->binär.rechts);
 
