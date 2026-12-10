@@ -62,6 +62,10 @@ lsp_prüfer_alle_prüfungen_ausführen(
         schöpfer, prüfer,
         bis_text("LSP references (Arbeitsordner, #lade-Zusammenhang, Vertragsgruppe, versteckte Ordner)"),
         lsp_prüfer_referenzen_prüfen, ausgabe);
+    lsp_prüfer_prüfung_ausführen(
+        schöpfer, prüfer,
+        bis_text("LSP rename (Vorschau, Konflikte, Bibliothek, C-Namen, unsichere Stellen)"),
+        lsp_prüfer_umbenennen_prüfen, ausgabe);
 }
 
 // Hilfsfunktion: extrahiert den JSON-Körper aus einem Content-Length-Frame
@@ -804,6 +808,255 @@ lsp_prüfer_referenzen_prüfen(SPF_schöpfer_t* schöpfer, LSP_Prüfer* prüfer)
     // Eingebautes hat keine Deklaration und damit keine Verweise
     TEST_ANNAHME(qs_lsp_verweise(&sp, &server, "mod.sss", "G32", 0, true, erg, sizeof(erg)), "Anfrage G32");
     TEST_ANNAHME(erg[0] == '\0', "Eingebaute Namen liefern nichts");
+
+    spf_lsp_server_zerstören(&server);
+    bis_speicher_arena_zerstören(&sp);
+    return prüfung_ergebnis_erfolg();
+}
+
+// Fragt `methode` bei `stelle` (`vor` Bytes dahinter) an und liefert die rohe Antwort des Servers
+static BIS_text_t
+qs_lsp_an_stelle(
+    BIS_speicher_t* sp,
+    SPF_lsp_server_t* server,
+    const char* methode,
+    const char* uri,
+    const char* stelle,
+    g32 vor,
+    const char* neuer_name)
+{
+    SPF_lsp_dokument_t* dok = spf_lsp_dokument_suchen_uri(server, bis_text((char*)uri));
+    if (dok == NULL || dok->quelle == NULL)
+    {
+        return bis_text("");
+    }
+    g32 byte = qs_lsp_versatz(dok->quelle->inhalt.daten, stelle, 0, vor);
+    if (byte < 0)
+    {
+        return bis_text("");
+    }
+    SPF_quelle_position_t pos = spf_quelle_position(dok->quelle, byte);
+    char frage[8192];
+    snprintf(frage, sizeof(frage),
+        "{\"jsonrpc\":\"2.0\",\"id\":9,\"method\":\"textDocument/%s\",\"params\":{"
+        "\"textDocument\":{\"uri\":\"%s\"},\"position\":{\"line\":%d,\"character\":%d},\"newName\":\"%s\"}}",
+        methode, uri, (int)pos.zeile - 1, (int)pos.spalte_utf16 - 1, neuer_name != NULL ? neuer_name : "");
+
+    BIS_json_schreiber_t ausgabe;
+    bis_json_schreiber_init(&ausgabe, server->bs);
+    spf_lsp_nachricht_verarbeiten(server, bis_text(frage), &ausgabe);
+    BIS_text_t roh = bis_json_schreiber_text(&ausgabe);
+    char* kopie = sp->Anfordern(sp, roh.größe + 1);
+    memcpy(kopie, roh.daten, (size_t)roh.größe);
+    kopie[roh.größe] = '\0';
+    bis_json_schreiber_zerstören(&ausgabe);
+    return bis_text(kopie);
+}
+
+// Änderungen eines Umbenennens als »datei:zeile « bzw. »datei:zeile? « (zur Bestätigung)
+static w32
+qs_lsp_änderungen(BIS_speicher_t* sp, BIS_text_t roh, const char* neuer_name, char* erg, g64 erg_größe)
+{
+    BIS_json_wert_t* antwort = qs_lsp_frame_parsen(sp, roh);
+    BIS_json_wert_t* ergebnis = bis_json_objekt_feld(antwort, "result");
+    BIS_json_wert_t* liste = bis_json_objekt_feld(ergebnis, "documentChanges");
+    if (liste == NULL)
+    {
+        return false;
+    }
+
+    g64 n = 0;
+    erg[0] = '\0';
+    for (g64 i = 0; i < bis_json_feld_anzahl(liste); ++i)
+    {
+        BIS_json_wert_t* eintrag = bis_json_feld_element(liste, i);
+        BIS_text_t u = bis_json_text_wert(
+            bis_json_objekt_feld(bis_json_objekt_feld(eintrag, "textDocument"), "uri"));
+        g64 ab = u.größe;
+        while (ab > 0 && u.daten[ab - 1] != '/')
+        {
+            ab -= 1;
+        }
+        BIS_json_wert_t* edits = bis_json_objekt_feld(eintrag, "edits");
+        for (g64 k = 0; k < bis_json_feld_anzahl(edits); ++k)
+        {
+            BIS_json_wert_t* e = bis_json_feld_element(edits, k);
+            BIS_json_wert_t* start = bis_json_objekt_feld(bis_json_objekt_feld(e, "range"), "start");
+            if (!bis_text_ist_gleich(
+                    bis_json_text_wert(bis_json_objekt_feld(e, "newText")), bis_text((char*)neuer_name)))
+            {
+                return false;
+            }
+            n += snprintf(erg + n, (size_t)(erg_größe - n), "%.*s:%d%s ", (int)(u.größe - ab), u.daten + ab,
+                (int)bis_json_ganz_wert(bis_json_objekt_feld(start, "line"), -1) + 1,
+                bis_json_objekt_feld(e, "annotationId") != NULL ? "?" : "");
+            if (n >= erg_größe)
+            {
+                return false;
+            }
+        }
+    }
+    return true;
+}
+
+static void
+qs_lsp_prüfdatei_öffnen(BIS_speicher_t* sp, SPF_lsp_server_t* server, const char* datei, char* uri, g64 uri_größe)
+{
+    char pfad[4096];
+    snprintf(pfad, sizeof(pfad), "t/lsp_arbeitsbereich/%s", datei);
+    char voll[4096];
+    BIS_datei_t inhalt = {0};
+    uri[0] = '\0';
+    if (bis_bs_vollständiger_pfad(pfad, voll, (g64)sizeof(voll)) &&
+        bis_speicher_datei_einlesen(sp, &server->bs, bis_text(voll), &inhalt))
+    {
+        g64 länge = 0;
+        spf_lsp_pfad_zu_uri(bis_text(voll), uri, uri_größe, &länge);
+        qs_lsp_dokument_öffnen(sp, server, uri, inhalt.inhalt);
+    }
+}
+
+Prüfung_Ergebnis
+lsp_prüfer_umbenennen_prüfen(SPF_schöpfer_t* schöpfer, LSP_Prüfer* prüfer)
+{
+    (void)prüfer;
+    BIS_speicher_t sp = bis_speicher_arena(BIS_SPEICHER_MERKMAL_0);
+    SPF_lsp_server_t server;
+    spf_lsp_server_init(&server, schöpfer->bs, 1);
+
+    char voll[4096];
+    char wurzel[4096];
+    g64 länge = 0;
+    TEST_ANNAHME(bis_bs_vollständiger_pfad("t/lsp_arbeitsbereich", voll, (g64)sizeof(voll)), "Prüfordner fehlt");
+    spf_lsp_pfad_zu_uri(bis_text(voll), wurzel, (g64)sizeof(wurzel), &länge);
+    char init[8192];
+    snprintf(init, sizeof(init),
+        "{\"jsonrpc\":\"2.0\",\"id\":1,\"method\":\"initialize\",\"params\":{\"rootUri\":\"%s\",\"capabilities\":"
+        "{\"workspace\":{\"workspaceEdit\":{\"documentChanges\":true,\"changeAnnotationSupport\":{}}}}}}", wurzel);
+    BIS_json_wert_t* antwort = qs_lsp_senden(&sp, &server, init);
+    BIS_json_wert_t* fähigkeiten = bis_json_objekt_feld(bis_json_objekt_feld(antwort, "result"), "capabilities");
+    TEST_ANNAHME(bis_json_objekt_feld(fähigkeiten, "renameProvider") != NULL, "renameProvider muss gemeldet werden");
+
+    char teil[4096], haupt[4096], nutzer[4096];
+    qs_lsp_prüfdatei_öffnen(&sp, &server, "teil.sss", teil, sizeof(teil));
+    qs_lsp_prüfdatei_öffnen(&sp, &server, "haupt.sss", haupt, sizeof(haupt));
+    qs_lsp_prüfdatei_öffnen(&sp, &server, "unter/nutzer.sss", nutzer, sizeof(nutzer));
+
+    char erg[4096];
+    BIS_text_t roh;
+
+#define UMBENENNEN(URI, STELLE, VOR, NEU) \
+    roh = qs_lsp_an_stelle(&sp, &server, "rename", URI, STELLE, VOR, NEU)
+#define ERWARTE(NEU, ...) \
+    do { \
+        static const char* const soll[] = { __VA_ARGS__ }; \
+        TEST_ANNAHME(qs_lsp_änderungen(&sp, roh, NEU, erg, sizeof(erg)), "Antwort ohne Änderungen: " NEU); \
+        TEST_ANNAHME(qs_lsp_genau(erg, soll, (g32)(sizeof(soll) / sizeof(soll[0]))), "Änderungen für " NEU); \
+    } while (false)
+#define ABGELEHNT(TEIL) \
+    do { \
+        if (!qs_text_enthält(roh, "\"error\"") || !qs_text_enthält(roh, TEIL)) \
+        { \
+            printf("\n  %s\n", roh.daten); \
+            return prüfung_ergebnis_fehlschlag(__FILE__, __LINE__, bis_text("Ablehnung erwartet")); \
+        } \
+    } while (false)
+
+    // Erlaubte Fälle, auch aus der eingebundenen Datei heraus und über Module
+    UMBENENNEN(teil, "p | Punkt", 4, "Ort");
+    ERWARTE("Ort", "haupt.sss:2 ", "haupt.sss:8 ", "teil.sss:2 ");
+    UMBENENNEN(haupt, "x | G32", 0, "breite");
+    ERWARTE("breite", "haupt.sss:2 ", "haupt.sss:8 ", "haupt.sss:9 ", "teil.sss:2 ");
+    UMBENENNEN(haupt, "p | Punkt =", 0, "punkt");
+    ERWARTE("punkt", "haupt.sss:8 ", "haupt.sss:9 ", "haupt.sss:9 ");
+    UMBENENNEN(nutzer, "s/Maß", 2, "Umfang");
+    ERWARTE("Umfang", "mod.sss:2 ", "mod.sss:8 ", "nutzer.sss:7 ");
+    // Ein #umgebung-Feld des Moduls zieht beim Importeur mit
+    UMBENENNEN(nutzer, "umgebung/tiefe", 10, "ebene");
+    ERWARTE("ebene", "mod.sss:13 ", "nutzer.sss:10 ");
+
+    roh = qs_lsp_an_stelle(&sp, &server, "prepareRename", haupt, "Doppelt(p)", 0, NULL);
+    TEST_ANNAHME(qs_text_enthält(roh, "\"placeholder\":\"Doppelt\""), "prepareRename liefert den Namen");
+
+    // Konflikte und ungültige Namen
+    UMBENENNEN(haupt, "x | G32", 0, "y");
+    ABGELEHNT("Fehler");
+    UMBENENNEN(haupt, "p | Punkt =", 0, "Doppelt");
+    ABGELEHNT("Doppelt");
+    UMBENENNEN(haupt, "p | Punkt =", 0, "wenn");
+    ABGELEHNT("Bezeichner");
+    UMBENENNEN(haupt, "p | Punkt =", 0, "zwei worte");
+    ABGELEHNT("Bezeichner");
+
+    // Eingebautes
+    roh = qs_lsp_an_stelle(&sp, &server, "prepareRename", haupt, "G32", 0, NULL);
+    ABGELEHNT("Eingebaute");
+    UMBENENNEN(haupt, "G32", 0, "Zahl");
+    ABGELEHNT("keine Deklaration");
+
+    // Mitgelieferte Bibliothek von außen
+    const char* bib = "file:///virt/umbenennen_bib.sss";
+    qs_lsp_dokument_öffnen(&sp, &server, bib, bis_text(
+        "#lade \"std/speicher.sss\"\n"
+        "Nimm || () { a | [16]N8. w | ArenaWirt = ArenaWirt/Neu(a). }\n"));
+    UMBENENNEN(bib, "w | ArenaWirt", 4, "Wirtin");
+    ABGELEHNT("Bibliothek");
+
+    // Nicht gewählter #wenn-Zweig: zur Bestätigung
+    const char* zweig = "file:///virt/umbenennen_zweig.sss";
+    qs_lsp_dokument_öffnen(&sp, &server, zweig, bis_text(
+        "SCHWELLE || 1.\n"
+        "#wenn BETRIEBSSYSTEM == /Nirgends { }\n"
+        "#wenn SCHWELLE == 2\n"
+        "{\n"
+        "    A || () -> G32 { ergo SCHWELLE. }\n"
+        "}\n"
+        "B || () -> G32 { ergo SCHWELLE. }\n"));
+    TEST_ANNAHME(spf_lsp_dokument_suchen_uri(&server, bis_text((char*)zweig)) != NULL, "Zweig-Dokument");
+    UMBENENNEN(zweig, "SCHWELLE ||", 0, "GRENZWERT");
+    ERWARTE("GRENZWERT", "umbenennen_zweig.sss:1 ", "umbenennen_zweig.sss:3 ", "umbenennen_zweig.sss:5? ",
+        "umbenennen_zweig.sss:7 ");
+    TEST_ANNAHME(qs_text_enthält(roh, "needsConfirmation"), "Unsichere Stellen verlangen Bestätigung");
+
+    // Lokale Namen: Treffer anderer Deklarationen bleiben außen vor
+    const char* lokal = "file:///virt/umbenennen_lokal.sss";
+    qs_lsp_dokument_öffnen(&sp, &server, lokal, bis_text(
+        "A || () -> G32\n{\n    zähler | G32 = 1.\n"
+        "    #wenn ARCHITEKTUR != /X64 { zähler += 1. }\n    ergo zähler.\n}\n"
+        "#wenn ARCHITEKTUR != /X64\n{\n    B || () -> G32 { zähler | G32 = 2. ergo zähler. }\n}\n"));
+    UMBENENNEN(lokal, "zähler | G32 = 1", 0, "summe");
+    ERWARTE("summe", "umbenennen_lokal.sss:3 ", "umbenennen_lokal.sss:4? ", "umbenennen_lokal.sss:5 ");
+
+    // Syntaxfehler
+    const char* kaputt = "file:///virt/umbenennen_kaputt.sss";
+    qs_lsp_dokument_öffnen(&sp, &server, kaputt, bis_text("A || () -> G32 {\n    zahl | G32 = (1 .\n    ergo zahl.\n}\n"));
+    UMBENENNEN(kaputt, "zahl | G32", 0, "neu");
+    ABGELEHNT("Syntaxfehler");
+
+    // Der SSS-Name ist zugleich der C-Name
+    const char* fremd = "file:///virt/umbenennen_fremd.sss";
+    qs_lsp_dokument_öffnen(&sp, &server, fremd, bis_text(
+        "C || #bibliothek »c«.\n"
+        "fremd C {\n    abs || (x | G32) -> G32.\n    Betrag || (x | G32) -> G32 = »labs«.\n}\n"
+        "Plus || (a | G32) -> G32 #export { ergo a + abs(a) + Betrag(a). }\n"));
+    UMBENENNEN(fremd, "abs ||", 0, "absolut");
+    ABGELEHNT("C-Name");
+    UMBENENNEN(fremd, "Plus ||", 0, "Summiere");
+    ABGELEHNT("C-Name");
+    UMBENENNEN(fremd, "Betrag ||", 0, "Wert");
+    ERWARTE("Wert", "umbenennen_fremd.sss:4 ", "umbenennen_fremd.sss:6 ");
+
+    // Ohne Bestätigungsmöglichkeit bleiben unsichere Stellen stehen und werden gemeldet
+    server.kann_annotationen = false;
+    UMBENENNEN(zweig, "SCHWELLE ||", 0, "GRENZWERT");
+    TEST_ANNAHME(qs_text_enthält(roh, "\"changes\"") && !qs_text_enthält(roh, "annotationId"),
+        "Ohne Fähigkeit schlichte Änderungen");
+    TEST_ANNAHME(qs_text_enthält(roh, "window/showMessage") && qs_text_enthält(roh, "umbenennen_zweig.sss:5"),
+        "Die ausgelassene Stelle muss gemeldet werden");
+
+#undef UMBENENNEN
+#undef ERWARTE
+#undef ABGELEHNT
 
     spf_lsp_server_zerstören(&server);
     bis_speicher_arena_zerstören(&sp);

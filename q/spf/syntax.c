@@ -881,10 +881,16 @@ spf_syn_aus_bibliothek_einlesen(SPF_schöpfer_t* schöpfer, BIS_text_t dateiname
 static w32
 spf_syn_ist_mitgeliefert(SPF_syntax_t* syntax)
 {
+    return spf_syn_pfad_ist_mitgeliefert(syntax->quelle);
+}
+
+w32
+spf_syn_pfad_ist_mitgeliefert(BIS_text_t pfad)
+{
     char verzeichnis[4096];
     char quelle[4096];
     char datei[4096];
-    int n = snprintf(datei, sizeof(datei), "%.*s", (int)syntax->quelle.größe, syntax->quelle.daten);
+    int n = snprintf(datei, sizeof(datei), "%.*s", (int)pfad.größe, pfad.daten);
     if (n <= 0 || n >= (int)sizeof(datei)
         || !bis_bs_vollständiger_pfad(datei, quelle, (g64)sizeof(quelle))
         || !bis_bs_programm_verzeichnis(verzeichnis, (g64)sizeof(verzeichnis)))
@@ -1421,12 +1427,14 @@ spf_syn_fremd_mitglied(BIS_speicher_t* speicher, SPF_syntax_t* syntax, BIS_Feld(
              routine->ausdruck->routine.rumpf->art == AST_KNOTEN_ANWEISUNG_UNGÜLTIG))
         {
             BIS_text_t symbol = name->text;
+            w32 symbol_ausdrücklich = false;
             if (spf_syn_passt(syntax, SPF_GLIED_ZUWEISUNG))
             {
                 SYN_knoten_t* text = spf_syn_basis_ausdruck_einlesen(speicher, syntax);
                 if (text->art == AST_KNOTEN_AUSDRUCK_TEXT && text->ausdruck->text.wert.größe > 0)
                 {
                     symbol = text->ausdruck->text.wert;
+                    symbol_ausdrücklich = true;
                 }
                 else
                 {
@@ -1445,6 +1453,7 @@ spf_syn_fremd_mitglied(BIS_speicher_t* speicher, SPF_syntax_t* syntax, BIS_Feld(
             dekl->deklaration->fremd_bibliothek = bibliothek;
             dekl->deklaration->fremd_bibliothek_spanne = syntax->fremd_bibliothek_spanne;
             dekl->deklaration->fremd_symbol = symbol;
+            dekl->deklaration->fremd_symbol_ausdrücklich = symbol_ausdrücklich;
             dekl->deklaration->ist_fremd_bereich = bereich != NULL;
             dekl->deklaration->fremd_bibliothek_knoten = bereich;
         }

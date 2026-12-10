@@ -16,10 +16,11 @@ It provides:
   `#lade` targets
 - document symbols
 - find all references, across every `.sss` file of the workspace
+- rename a declared name, with a check that the program still means the same
 - completion for template and module members, `#` directives and keywords
 
 Like `--check`, it never executes foreign code, and `#!` runs in a sandbox with a step limit and no
-console output. Rename and semantic highlighting are not implemented yet. Names inside
+console output. Semantic highlighting is not implemented yet. Names inside
 `#wenn` branches that are not selected are not analysed, so hover and go to definition do not know
 them.
 
@@ -29,6 +30,26 @@ The server reads the workspace folders the editor reports, skipping hidden folde
 `node_modules`. A file that another one includes with `#lade` is analysed as part of the including
 file, so it may use names declared there. A method of a contract, its implementations and the calls
 form one set of references. Built-in names such as `G32` have no declaration and no references.
+
+## Rename
+
+Every name declared in your sources can be renamed: variables, parameters, fields, variant cases,
+methods, types and type parameters, modules, constants and jump labels. In VS Code press `F2`.
+Renaming a method of a contract renames the contract, every implementation and every call.
+
+Some places cannot be assigned to a declaration, for example in a `#wenn` branch that is not
+selected. Places there with the same name appear in the rename preview and are changed only if you
+confirm them. An editor that cannot ask for confirmation leaves them unchanged and lists them.
+
+Before answering, the server applies the change to a copy and analyses it again. It refuses to
+rename when
+
+- a name would then mean something else, or the program would get a new error, for example because
+  the new name is already taken or shadows another one
+- the new name is not a valid identifier or is a keyword
+- a file involved has syntax errors
+- the name is built in, or belongs to the bundled library and the file you are in does not
+- the name is also the C name: a `fremd` routine without `= »…«`, or `#export` without a name
 
 ## VS Code
 

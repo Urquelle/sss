@@ -388,7 +388,8 @@ sem_verträge_und_aliase_vorbereiten(BIS_speicher_t* speicher, SEM_t* semantik)
 // -1: unter diesem Namen steht schon etwas anders Aufgebautes.
 static g64
 sem_umgebung_platz(
-    BIS_speicher_t* speicher, SEM_t* semantik, BIS_text_t name, SEM_datentyp_t* dt, SYN_knoten_t* standard)
+    BIS_speicher_t* speicher, SEM_t* semantik, BIS_text_t name, SEM_datentyp_t* dt, SYN_knoten_t* standard,
+    SPF_spanne_t spanne)
 {
     SEM_umgebung_plan_t* plan = semantik->umgebung_plan;
     for (n64 i = 0; i < bis_sf_anzahl(&plan->felder); ++i)
@@ -409,6 +410,7 @@ sem_umgebung_platz(
         // Der Importeur wird nach seinen Modulen analysiert: sein Standard gilt
         feld->datentyp = dt;
         feld->standard = standard;
+        feld->spanne = spanne;
         return feld->versatz;
     }
 
@@ -418,6 +420,7 @@ sem_umgebung_platz(
         .versatz = sem_datentyp_ausrichten(plan->größe, ausrichtung),
         .datentyp = dt,
         .standard = standard,
+        .spanne = spanne,
     };
     if (ausrichtung > plan->ausrichtung)
     {
@@ -458,8 +461,18 @@ sem_umgebung_importe_übernehmen(BIS_speicher_t* speicher, SEM_t* semantik, SEM_
             {
                 continue;
             }
+            // Der Ort der Deklaration bleibt auch im importierenden Modul bekannt
+            SPF_spanne_t spanne = spf_spanne();
+            for (n64 p = 0; p < bis_sf_anzahl(&semantik->umgebung_plan->felder); ++p)
+            {
+                const SEM_umgebung_feld_t* geplant = bis_sf_element(&semantik->umgebung_plan->felder, p);
+                if (bis_text_ist_gleich(geplant->name, feld->name))
+                {
+                    spanne = geplant->spanne;
+                }
+            }
             SEM_symbol_t fs = sem_symbol_datentyp(
-                speicher, spf_spanne(), SYM_VARIABLE, SYM_BEHANDELT, feld->name, feld->datentyp);
+                speicher, spanne, SYM_VARIABLE, SYM_BEHANDELT, feld->name, feld->datentyp);
             sem_registrieren_symbol(speicher, semantik, u_zone, feld->name, &fs);
         }
     }
@@ -578,7 +591,7 @@ sem_umgebung_typ_synthetisieren(BIS_speicher_t* speicher, SEM_t* semantik)
                     speicher, semantik->diagnostik, nk->spanne, fn);
                 continue;
             }
-            g64 platz = sem_umgebung_platz(speicher, semantik, fn, fdt, init);
+            g64 platz = sem_umgebung_platz(speicher, semantik, fn, fdt, init, nk->spanne);
             if (platz < 0)
             {
                 char puffer[256];
@@ -597,6 +610,7 @@ sem_umgebung_typ_synthetisieren(BIS_speicher_t* speicher, SEM_t* semantik)
             e->versatz = platz;
             SEM_symbol_t fs = sem_symbol_datentyp(speicher, nk->spanne, SYM_VARIABLE, SYM_BEHANDELT, fn, fdt);
             sem_registrieren_symbol(speicher, semantik, u_zone, fn, &fs);
+            sem_verweis_auf(semantik, fn, nk->spanne, nk->spanne, SPF_NAME_FELD, fdt);
         }
     }
 

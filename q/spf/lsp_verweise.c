@@ -18,6 +18,7 @@ typedef struct LSP_datei_t
     w32 enthält_name;
     w32 eingebunden;                     // Ziel eines `#lade`
     BIS_SegmentFeld(g32) lädt;           // Nummern der per `#lade` eingebundenen Dateien
+    BIS_SegmentFeld(g32) importiert;     // Nummern der per `#import` geladenen Module
 } LSP_datei_t;
 
 typedef struct LSP_treffer_t
@@ -29,7 +30,23 @@ typedef struct LSP_treffer_t
     g32 gruppe_datei; // -1: keine Gruppe
     g32 gruppe_von;
     w32 ist_deklaration;
+    w32 neu; // gehört zum zweiten Namen (dem neuen beim Umbenennen)
+    g32 art; // SPF_name_art_e
 } LSP_treffer_t;
+
+// Fehler eines Laufs; die Konfliktprüfung vergleicht sie vor und nach der Änderung
+typedef struct LSP_fehler_t
+{
+    BIS_text_t text;
+    g32 datei;
+    g32 zeile; // 1-basiert
+} LSP_fehler_t;
+
+typedef struct LSP_ort_t
+{
+    g32 datei;
+    g32 von;
+} LSP_ort_t;
 
 typedef struct LSP_suche_t
 {
@@ -39,6 +56,10 @@ typedef struct LSP_suche_t
     BIS_SegmentFeld(LSP_datei_t) dateien;
     BIS_tabelle_t* nummern; // Schlüssel -> Nummer + 1
     BIS_SegmentFeld(LSP_treffer_t) treffer;
+    BIS_text_t namen[2];              // gesuchter Name und beim Umbenennen der neue
+    BIS_SegmentFeld(g32) läufe;       // analysierte oberste Dateien
+    BIS_SegmentFeld(LSP_fehler_t) fehler;
+    BIS_SegmentFeld(LSP_ort_t) c_namen; // Deklarationen, deren Name zugleich der C-Name ist
 } LSP_suche_t;
 
 static BIS_text_t
@@ -139,6 +160,7 @@ lsp_suche_datei(LSP_suche_t* suche, BIS_text_t pfad)
         .schlüssel = schlüssel,
     };
     bis_sf_init(&datei.lädt);
+    bis_sf_init(&datei.importiert);
     g32 nummer = (g32)bis_sf_anzahl(&suche->dateien);
     bis_sf_hinzufügen(suche->speicher, &suche->dateien, datei);
     bis_tabelle_setzen(suche->speicher, suche->nummern, schlüssel, (void*)(intptr_t)(nummer + 1));
@@ -266,12 +288,12 @@ lsp_suche_einbindungen(LSP_suche_t* suche, g32 nummer, BIS_text_t name)
 {
     LSP_datei_t* datei = bis_sf_element(&suche->dateien, nummer);
     lsp_suche_datei_lesen(suche, datei);
-    if (!datei->lesbar)
+    if (!datei->lesbar || datei->inhalt.daten == NULL)
     {
         return;
     }
-    datei->enthält_name = datei->inhalt.daten != NULL && strstr(datei->inhalt.daten, name.daten) != NULL;
-    if (datei->inhalt.daten == NULL || strstr(datei->inhalt.daten, "#lade") == NULL)
+    datei->enthält_name = strstr(datei->inhalt.daten, name.daten) != NULL;
+    if (strstr(datei->inhalt.daten, "#lade") == NULL && strstr(datei->inhalt.daten, "#import") == NULL)
     {
         return;
     }
@@ -283,17 +305,29 @@ lsp_suche_einbindungen(LSP_suche_t* suche, g32 nummer, BIS_text_t name)
         SPF_glied_t* raute = bis_feld_zgr_element(glieder, i);
         SPF_glied_t* wort = bis_feld_zgr_element(glieder, i + 1);
         SPF_glied_t* ziel = bis_feld_zgr_element(glieder, i + 2);
-        if (raute->art != SPF_GLIED_RAUTE || wort->art != SPF_GLIED_BEZEICHNER || ziel->art != SPF_GLIED_TEXT ||
-            !bis_text_ist_gleich(wort->text, bis_text(SCHLÜSSELWORT_LADE)))
+        if (raute->art != SPF_GLIED_RAUTE || wort->art != SPF_GLIED_BEZEICHNER || ziel->art != SPF_GLIED_TEXT)
+        {
+            continue;
+        }
+        w32 ist_lade = bis_text_ist_gleich(wort->text, bis_text(SCHLÜSSELWORT_LADE));
+        if (!ist_lade && !bis_text_ist_gleich(wort->text, bis_text(SCHLÜSSELWORT_IMPORT)))
         {
             continue;
         }
         g32 z = lsp_suche_lade_ziel(suche, datei->pfad, lsp_ohne_anführungszeichen(ziel->text));
-        if (z >= 0 && z != nummer)
+        if (z < 0 || z == nummer)
+        {
+            continue;
+        }
+        if (ist_lade)
         {
             bis_sf_hinzufügen(suche->speicher, &datei->lädt, z);
             LSP_datei_t* eingebunden = bis_sf_element(&suche->dateien, z);
             eingebunden->eingebunden = true;
+        }
+        else
+        {
+            bis_sf_hinzufügen(suche->speicher, &datei->importiert, z);
         }
     }
 }
@@ -320,8 +354,43 @@ lsp_suche_teile_enthalten(LSP_suche_t* suche, g32 nummer, w32* gesehen)
 
 // --- Auswertung ---------------------------------------------------------------------------------
 
+// Routinen, deren SSS-Name zugleich der C-Name ist: `fremd` ohne `= »…«` und `#export` ohne Namen
 static void
-lsp_suche_analysieren(LSP_suche_t* suche, g32 nummer, BIS_text_t name)
+lsp_suche_c_namen(LSP_suche_t* suche, const SPF_lsp_dokument_t* dok)
+{
+    for (g32 i = 0; dok->asb != NULL && i < bis_feld_anzahl(dok->asb->anweisungen); ++i)
+    {
+        SYN_knoten_t* a = bis_feld_zgr_element(dok->asb->anweisungen, i);
+        if (a->art != AST_KNOTEN_ANWEISUNG_DEKLARATION || a->anweisung->deklaration.deklaration == NULL)
+        {
+            continue;
+        }
+        SYN_knoten_t* dekl = a->anweisung->deklaration.deklaration;
+        if (dekl->art != AST_KNOTEN_DEKLARATION_ROUTINE || bis_feld_anzahl(dekl->deklaration->namen) < 1)
+        {
+            continue;
+        }
+        SYN_knoten_t* ausdruck = dekl->deklaration->routine.ausdruck;
+        w32 gebunden = dekl->deklaration->ist_fremd && !dekl->deklaration->fremd_symbol_ausdrücklich;
+        gebunden = gebunden || (ausdruck != NULL && ausdruck->ausdruck != NULL &&
+            ausdruck->ausdruck->routine.ist_export && ausdruck->ausdruck->routine.export_name.größe == 0);
+
+        SYN_knoten_t* name = bis_feld_zgr_element(dekl->deklaration->namen, 0);
+        if (!gebunden || name->spanne.von.quelldatei.daten == NULL ||
+            !bis_text_ist_gleich(name->ausdruck->bezeichner.wert, suche->namen[0]))
+        {
+            continue;
+        }
+        LSP_ort_t ort = {
+            .datei = lsp_suche_datei(suche, name->spanne.von.quelldatei),
+            .von = name->spanne.bis.versatz - (g32)suche->namen[0].größe,
+        };
+        bis_sf_hinzufügen(suche->speicher, &suche->c_namen, ort);
+    }
+}
+
+static void
+lsp_suche_analysieren(LSP_suche_t* suche, g32 nummer)
 {
     LSP_datei_t* datei = bis_sf_element(&suche->dateien, nummer);
     if (!datei->lesbar)
@@ -329,32 +398,33 @@ lsp_suche_analysieren(LSP_suche_t* suche, g32 nummer, BIS_text_t name)
         return;
     }
 
+    BIS_text_t inhalt = datei->inhalt;
+    if (suche->server->ersatz != NULL)
+    {
+        BIS_text_t* neu = bis_tabelle_suchen(suche->server->ersatz, datei->schlüssel);
+        inhalt = neu != NULL ? *neu : inhalt;
+    }
+
     // Eigenes Dokument, das nicht beim Server liegt: Pfad und Text gehören der Suche
     SPF_lsp_dokument_t dok = {
         .aktiv = true,
         .pfad_puffer = datei->pfad.daten,
         .pfad_länge = datei->pfad.größe,
-        .text_puffer = datei->inhalt.daten,
-        .text_länge = datei->inhalt.größe,
+        .text_puffer = inhalt.daten,
+        .text_länge = inhalt.größe,
     };
     lsp_dokument_analysieren(suche->server, &dok, false);
 
-    BIS_text_t letzte_datei = {0};
-    g32 letzte_nummer = -1;
     for (n64 i = 0; dok.verzeichnis != NULL && i < bis_sf_anzahl(&dok.verzeichnis->stellen); ++i)
     {
         const SPF_name_stelle_t* s = bis_sf_element(&dok.verzeichnis->stellen, i);
-        if (!bis_text_ist_gleich(s->name, name))
+        w32 neu = suche->namen[1].größe > 0 && bis_text_ist_gleich(s->name, suche->namen[1]);
+        if (!neu && !bis_text_ist_gleich(s->name, suche->namen[0]))
         {
             continue;
         }
-        if (s->datei.daten != letzte_datei.daten)
-        {
-            letzte_datei = s->datei;
-            letzte_nummer = lsp_suche_datei(suche, s->datei);
-        }
         LSP_treffer_t t = {
-            .datei = letzte_nummer,
+            .datei = lsp_suche_datei(suche, s->datei),
             .von = s->von,
             .bis = s->bis,
             .dekl_datei = s->dekl_datei.daten != NULL ? lsp_suche_datei(suche, s->dekl_datei) : -1,
@@ -362,17 +432,38 @@ lsp_suche_analysieren(LSP_suche_t* suche, g32 nummer, BIS_text_t name)
             .gruppe_datei = s->gruppe_datei.daten != NULL ? lsp_suche_datei(suche, s->gruppe_datei) : -1,
             .gruppe_von = s->gruppe_von,
             .ist_deklaration = s->ist_deklaration,
+            .neu = neu,
+            .art = s->art,
         };
         bis_sf_hinzufügen(suche->speicher, &suche->treffer, t);
     }
+
+    for (g32 i = 0; dok.diagnostik != NULL && i < bis_feld_anzahl(dok.diagnostik->meldungen); ++i)
+    {
+        SPF_meldung_t* m = bis_feld_zgr_element(dok.diagnostik->meldungen, i);
+        if (m->fehler == NULL || m->fehler->schwere != SPF_DIAGNOSTIK_SCHWERE_FEHLER)
+        {
+            continue;
+        }
+        LSP_fehler_t f = {
+            .text = lsp_text_ablegen(suche->speicher, m->fehler->text.daten, m->fehler->text.größe),
+            .datei = m->spanne.von.quelldatei.daten != NULL
+                ? lsp_suche_datei(suche, m->spanne.von.quelldatei) : nummer,
+            .zeile = m->spanne.von.text.daten != NULL
+                ? (g32)spf_quelle_position_aus_text(m->spanne.von.text, m->spanne.von.versatz).zeile : 0,
+        };
+        bis_sf_hinzufügen(suche->speicher, &suche->fehler, f);
+    }
+    lsp_suche_c_namen(suche, &dok);
 
     lsp_dokument_analyse_freigeben(&dok);
 }
 
 // Analysiert alle obersten Dateien, deren Teile den Namen enthalten
 static void
-lsp_suche_ausführen(LSP_suche_t* suche, BIS_text_t name)
+lsp_suche_ausführen(LSP_suche_t* suche)
 {
+    BIS_text_t name = suche->namen[0];
     // Eingebundene Bibliotheksdateien kommen beim Durchlauf hinzu
     for (g32 i = 0; i < (g32)bis_sf_anzahl(&suche->dateien); ++i)
     {
@@ -403,7 +494,8 @@ lsp_suche_ausführen(LSP_suche_t* suche, BIS_text_t name)
             {
                 gedeckt[k] = gedeckt[k] || gesehen[k];
             }
-            lsp_suche_analysieren(suche, i, name);
+            bis_sf_hinzufügen(suche->speicher, &suche->läufe, i);
+            lsp_suche_analysieren(suche, i);
         }
     }
 }
@@ -468,6 +560,116 @@ lsp_name_bei_byte(const SPF_lsp_dokument_t* dok, g32 byte, g32* von)
     return dahinter;
 }
 
+typedef struct LSP_ziele_t
+{
+    g32 datei[8];
+    g32 von[8];
+    g32 anzahl;
+    g32 art;
+} LSP_ziele_t;
+
+// Durchsucht den Arbeitsbereich nach `name` (und `neuer_name`). `eigene` erhält die Nummer des Dokuments.
+static void
+lsp_suche_beginnen(
+    LSP_suche_t* suche,
+    SPF_lsp_server_t* server,
+    BIS_speicher_t* speicher,
+    const SPF_lsp_dokument_t* dok,
+    BIS_text_t name,
+    BIS_text_t neuer_name,
+    g32* eigene)
+{
+    *suche = (LSP_suche_t){ .server = server, .speicher = speicher };
+    suche->schöpfer = spf_schöpfer(speicher, speicher, server->bs);
+    spf_schöpfer_datei_leser_setzen(&suche->schöpfer, lsp_overlay_datei_lesen, server);
+    bis_sf_init(&suche->dateien);
+    bis_sf_init(&suche->treffer);
+    bis_sf_init(&suche->läufe);
+    bis_sf_init(&suche->fehler);
+    bis_sf_init(&suche->c_namen);
+    suche->nummern = bis_tabelle_erstellen(speicher);
+    bis_tabelle_init(speicher, suche->nummern, 256);
+    suche->namen[0] = lsp_text_ablegen(speicher, name.daten, name.größe);
+    suche->namen[1] = lsp_text_ablegen(speicher, neuer_name.daten, neuer_name.größe);
+
+    // Geöffnete Dokumente zuerst, damit ihre Pfade zurückgehen, wie der Editor sie kennt
+    *eigene = -1;
+    for (n64 i = 0; i < bis_sf_anzahl(&server->dokumente); ++i)
+    {
+        SPF_lsp_dokument_t* offen = bis_sf_element(&server->dokumente, i);
+        if (offen->aktiv && offen->pfad_länge > 0)
+        {
+            BIS_text_t pfad = lsp_text_ablegen(speicher, offen->pfad_puffer, offen->pfad_länge);
+            g32 nummer = lsp_suche_datei(suche, pfad);
+            if (offen == dok)
+            {
+                *eigene = nummer;
+            }
+        }
+    }
+    for (n64 i = 0; i < bis_sf_anzahl(&server->ordner); ++i)
+    {
+        lsp_suche_ordner(suche, bis_sf_wert(&server->ordner, i), 0);
+    }
+
+    lsp_suche_ausführen(suche);
+}
+
+// Alle Treffer zusammenhängend, nach Datei und Stelle geordnet
+static LSP_treffer_t*
+lsp_suche_treffer_ordnen(LSP_suche_t* suche, n64* anzahl)
+{
+    *anzahl = bis_sf_anzahl(&suche->treffer);
+    LSP_treffer_t* alle = suche->speicher->Anfordern(
+        suche->speicher, (g64)(*anzahl + 1) * (g64)sizeof(LSP_treffer_t));
+    for (n64 i = 0; i < *anzahl; ++i)
+    {
+        alle[i] = bis_sf_wert(&suche->treffer, i);
+    }
+    qsort(alle, (size_t)*anzahl, sizeof(LSP_treffer_t), lsp_treffer_vergleichen);
+    return alle;
+}
+
+// Was meint der Name unter dem Cursor? Je nach Einbindung kann es mehrere Antworten geben.
+static void
+lsp_suche_ziele(
+    const LSP_treffer_t* alle, n64 anzahl, g32 datei, g32 von, LSP_ziele_t* ziele)
+{
+    *ziele = (LSP_ziele_t){0};
+    for (n64 i = 0; i < anzahl && ziele->anzahl < 8; ++i)
+    {
+        if (alle[i].neu || alle[i].datei != datei || alle[i].von != von || alle[i].dekl_datei < 0)
+        {
+            continue;
+        }
+        lsp_treffer_schlüssel(
+            alle, anzahl, &alle[i], &ziele->datei[ziele->anzahl], &ziele->von[ziele->anzahl]);
+        ziele->art = alle[i].art;
+        ziele->anzahl += 1;
+    }
+}
+
+// Meint der Treffer eines der Ziele?
+static w32
+lsp_treffer_passt(const LSP_treffer_t* alle, n64 anzahl, const LSP_treffer_t* t, const LSP_ziele_t* ziele)
+{
+    if (t->neu || t->dekl_datei < 0)
+    {
+        return false;
+    }
+    g32 datei = 0;
+    g32 von = 0;
+    lsp_treffer_schlüssel(alle, anzahl, t, &datei, &von);
+    for (g32 z = 0; z < ziele->anzahl; ++z)
+    {
+        if (ziele->datei[z] == datei && ziele->von[z] == von)
+        {
+            return true;
+        }
+    }
+    return false;
+}
+
 static void
 lsp_references_behandeln(
     SPF_lsp_server_t* server,
@@ -501,79 +703,22 @@ lsp_references_behandeln(
     if (name.größe > 0)
     {
         BIS_speicher_t speicher = bis_speicher_arena(BIS_SPEICHER_MERKMAL_0);
-        LSP_suche_t suche = { .server = server, .speicher = &speicher };
-        suche.schöpfer = spf_schöpfer(&speicher, &speicher, server->bs);
-        spf_schöpfer_datei_leser_setzen(&suche.schöpfer, lsp_overlay_datei_lesen, server);
-        bis_sf_init(&suche.dateien);
-        bis_sf_init(&suche.treffer);
-        suche.nummern = bis_tabelle_erstellen(&speicher);
-        bis_tabelle_init(&speicher, suche.nummern, 256);
-
-        BIS_text_t such_name = lsp_text_ablegen(&speicher, name.daten, name.größe);
-
-        // Geöffnete Dokumente zuerst, damit ihre Pfade zurückgehen, wie der Editor sie kennt
+        LSP_suche_t suche;
         g32 eigene = -1;
-        for (n64 i = 0; i < bis_sf_anzahl(&server->dokumente); ++i)
-        {
-            SPF_lsp_dokument_t* offen = bis_sf_element(&server->dokumente, i);
-            if (offen->aktiv && offen->pfad_länge > 0)
-            {
-                BIS_text_t pfad = lsp_text_ablegen(&speicher, offen->pfad_puffer, offen->pfad_länge);
-                g32 nummer = lsp_suche_datei(&suche, pfad);
-                if (offen == dok)
-                {
-                    eigene = nummer;
-                }
-            }
-        }
-        for (n64 i = 0; i < bis_sf_anzahl(&server->ordner); ++i)
-        {
-            lsp_suche_ordner(&suche, bis_sf_wert(&server->ordner, i), 0);
-        }
+        lsp_suche_beginnen(&suche, server, &speicher, dok, name, bis_text(""), &eigene);
 
-        lsp_suche_ausführen(&suche, such_name);
-
-        // Zusammenhängend ablegen, nach Datei und Stelle ordnen
-        n64 anzahl = bis_sf_anzahl(&suche.treffer);
-        LSP_treffer_t* alle = speicher.Anfordern(&speicher, (g64)(anzahl + 1) * (g64)sizeof(LSP_treffer_t));
-        for (n64 i = 0; i < anzahl; ++i)
-        {
-            alle[i] = bis_sf_wert(&suche.treffer, i);
-        }
-        qsort(alle, (size_t)anzahl, sizeof(LSP_treffer_t), lsp_treffer_vergleichen);
-
-        // Was meint der Name unter dem Cursor? Je nach Einbindung kann es mehrere Antworten geben.
-        g32 ziel_datei[8];
-        g32 ziel_von[8];
-        g32 ziele = 0;
-        for (n64 i = 0; i < anzahl && ziele < 8; ++i)
-        {
-            if (alle[i].datei != eigene || alle[i].von != name_von || alle[i].dekl_datei < 0)
-            {
-                continue;
-            }
-            lsp_treffer_schlüssel(alle, anzahl, &alle[i], &ziel_datei[ziele], &ziel_von[ziele]);
-            ziele += 1;
-        }
+        n64 anzahl = 0;
+        LSP_treffer_t* alle = lsp_suche_treffer_ordnen(&suche, &anzahl);
+        LSP_ziele_t ziele;
+        lsp_suche_ziele(alle, anzahl, eigene, name_von, &ziele);
 
         g32 geschrieben = 0;
-        for (n64 i = 0; i < anzahl && ziele > 0; ++i)
+        for (n64 i = 0; i < anzahl && ziele.anzahl > 0; ++i)
         {
             const LSP_treffer_t* t = &alle[i];
-            if (t->dekl_datei < 0 || (t->ist_deklaration && !mit_deklaration) ||
-                (i > 0 && alle[i - 1].datei == t->datei && alle[i - 1].von == t->von))
-            {
-                continue;
-            }
-            g32 datei = 0;
-            g32 von = 0;
-            lsp_treffer_schlüssel(alle, anzahl, t, &datei, &von);
-            w32 passt = false;
-            for (g32 z = 0; z < ziele && !passt; ++z)
-            {
-                passt = ziel_datei[z] == datei && ziel_von[z] == von;
-            }
-            if (!passt)
+            if ((t->ist_deklaration && !mit_deklaration) ||
+                (i > 0 && alle[i - 1].datei == t->datei && alle[i - 1].von == t->von) ||
+                !lsp_treffer_passt(alle, anzahl, t, &ziele))
             {
                 continue;
             }

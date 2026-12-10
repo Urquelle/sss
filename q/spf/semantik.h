@@ -124,6 +124,7 @@ typedef struct SEM_umgebung_feld_t
     g64 versatz;
     SEM_datentyp_t* datentyp;      // Typ der setzenden Deklaration
     struct SYN_knoten_t* standard; // Anfangswert beim Programmstart
+    SPF_spanne_t spanne;           // Name in der setzenden Deklaration
 } SEM_umgebung_feld_t;
 
 typedef struct SEM_umgebung_plan_t

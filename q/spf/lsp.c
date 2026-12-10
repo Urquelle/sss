@@ -355,6 +355,8 @@ spf_lsp_dokument_suchen_pfad(SPF_lsp_server_t* server, BIS_text_t pfad)
 }
 
 // Overlay-Dateileser: liefert geöffnete In-Memory-Dokumente vor Festplattendateien
+static BIS_text_t lsp_pfad_schlüssel(BIS_speicher_t* speicher, BIS_text_t pfad);
+
 static w32
 lsp_overlay_datei_lesen(
     BIS_speicher_t* speicher,
@@ -366,6 +368,28 @@ lsp_overlay_datei_lesen(
     if (server == NULL || speicher == NULL || erg == NULL)
     {
         return false;
+    }
+
+    // Konfliktprüfung beim Umbenennen: der geänderte Inhalt geht allem vor
+    if (server->ersatz != NULL)
+    {
+        BIS_text_t* neu = bis_tabelle_suchen(server->ersatz, lsp_pfad_schlüssel(speicher, dateiname));
+        if (neu != NULL)
+        {
+            char* kopie = (char*)speicher->Anfordern(speicher, neu->größe + 1);
+            if (kopie == NULL)
+            {
+                return false;
+            }
+            memcpy(kopie, neu->daten, (size_t)neu->größe);
+            kopie[neu->größe] = '\0';
+            erg->name = dateiname;
+            erg->größe = neu->größe;
+            erg->inhalt = *neu;
+            erg->inhalt.daten = kopie;
+            erg->ist_besitzer = false;
+            return true;
+        }
     }
 
     SPF_lsp_dokument_t* dok = spf_lsp_dokument_suchen_pfad(server, dateiname);
@@ -2264,6 +2288,8 @@ spf_lsp_server_init(SPF_lsp_server_t* server, BIS_betriebssystem_t bs, g32 fäde
     server->arena_aktiv = true;
     bis_sf_init(&server->dokumente);
     bis_sf_init(&server->ordner);
+    server->ersatz = NULL;
+    server->kann_annotationen = false;
     server->fäden = fäden > 0 ? fäden : 1;
     server->comptime_fuel = SPF_LSP_COMPTIME_FUEL;
     server->exit_code = 1; // LSP-Spec: exit ohne vorheriges shutdown -> 1
@@ -2292,6 +2318,7 @@ spf_lsp_server_zerstören(SPF_lsp_server_t* server)
 }
 
 #include "spf/lsp_verweise.c"
+#include "spf/lsp_umbenennen.c"
 
 w32
 spf_lsp_nachricht_verarbeiten(
@@ -2329,6 +2356,7 @@ spf_lsp_nachricht_verarbeiten(
     {
         server->initialisiert = true;
         lsp_arbeitsordner_übernehmen(server, params);
+        lsp_editor_fähigkeiten_übernehmen(server, params);
         BIS_json_schreiber_t body;
         bis_json_schreiber_init(&body, server->bs);
         bis_json_schreiber_cstr(&body, "{\"jsonrpc\":\"2.0\",\"id\":");
@@ -2342,6 +2370,7 @@ spf_lsp_nachricht_verarbeiten(
               "\"hoverProvider\":true,"
               "\"definitionProvider\":true,"
               "\"referencesProvider\":true,"
+              "\"renameProvider\":{\"prepareProvider\":true},"
               "\"completionProvider\":{\"triggerCharacters\":[\"/\",\"#\"]},"
               "\"documentSymbolProvider\":true"
             "}}}");
@@ -2459,6 +2488,14 @@ spf_lsp_nachricht_verarbeiten(
     else if (bis_text_ist_gleich(methode, bis_text("textDocument/references")))
     {
         lsp_references_behandeln(server, id, params, ausgabe);
+    }
+    else if (bis_text_ist_gleich(methode, bis_text("textDocument/prepareRename")))
+    {
+        lsp_prepare_rename_behandeln(server, id, params, ausgabe);
+    }
+    else if (bis_text_ist_gleich(methode, bis_text("textDocument/rename")))
+    {
+        lsp_rename_behandeln(server, id, params, ausgabe);
     }
     else if (bis_text_ist_gleich(methode, bis_text("textDocument/completion")))
     {

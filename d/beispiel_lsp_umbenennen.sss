@@ -1,0 +1,48 @@
+## Beispielprogramm: Umbenennen im Language-Server (F2)
+## Ausführen:
+##   e/sss d/beispiel_lsp_umbenennen.sss
+
+## »Zeigbar/Wert« umbenennen ändert den Vertrag, jede Umsetzung und jeden Aufruf
+Zeigbar || vertrag
+{
+    Wert || (*ego) -> G32.
+}
+
+Zähler || schablone
+{
+    stand | G32.
+}
+
+impl Zeigbar für Zähler
+{
+    Wert || (*ego) -> G32 { ergo ego/stand. }
+}
+
+## Gleichnamig zum Feld »stand«: Umbenennen trennt beides sauber
+SCHRITT || 5.
+
+Erhöhe || (z | *Zähler; stand | G32) { z/stand += stand. }
+
+## In dem nicht gewählten Zweig kann der Ersteller »SCHRITT« nicht zuordnen: Die Stelle erscheint
+## beim Umbenennen in der Vorschau und wird erst nach Bestätigung geändert.
+#wenn ARCHITEKTUR != /X64
+{
+    Anderer || () -> G32 { ergo SCHRITT. }
+}
+
+## Ohne »= …« wäre der SSS-Name zugleich der C-Name und nicht umbenennbar. Hier steht der C-Name
+## ausdrücklich da (= »abs«), deshalb lässt sich »betrag« umbenennen.
+C || #bibliothek »c«.
+
+fremd C
+{
+    betrag || (x | G32) -> G32 = »abs«.
+}
+
+Ausführen || () -> G32
+{
+    z | Zähler = { /stand = 1 }.
+    Erhöhe(&z; SCHRITT).
+    #ausgabe z/Wert()
+    ergo 0.
+}
