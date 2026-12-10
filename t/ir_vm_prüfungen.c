@@ -785,6 +785,41 @@ ir_vm_prüfer_variante_tagged_union_und_weiche_ausdruck_prüfen(SPF_schöpfer_t*
     TEST_ANNAHME_GL_G32(1, gleich.vm_ergebnis.erfolgreich, "Schablone mit 'Gleich': Ausführung fehlgeschlagen");
     TEST_ANNAHME_GL_G32(3, (g32)gleich.vm_ergebnis.rückgabe_ganz, "Schablone mit 'Gleich': falsches Ergebnis");
 
+    // Array-Größen stehen beim Übersetzen fest, sonst Fehler statt still 0 (sss-8re)
+    QS_e2e_ergebnis_t größen = qs_e2e_ausführen(schöpfer, "array_größe.sss",
+        "N || 10.\n"
+        "P || schablone { x | G32. }\n"
+        "impl P\n"
+        "{\n"
+        "    MAX | N64 = 6.\n"
+        "}\n"
+        "Ausführen || () -> G32\n"
+        "{\n"
+        "    a | [N : 2]G32.\n"
+        "    b | [N % 4]G32.\n"
+        "    c | [(N + 1) * 2 - 2]G32.\n"
+        "    d | [P/MAX]G32.\n"
+        "    e | [0]G32.\n"
+        "    ergo G32(a/länge * 10000 + b/länge * 1000 + c/länge * 10 + d/länge + e/länge).\n"
+        "}\n",
+        0);
+
+    TEST_ANNAHME_GL_G32(1, größen.kompilierung_ok, "Konstante Array-Größen: Kompilierung fehlgeschlagen");
+    TEST_ANNAHME_GL_G32(1, größen.vm_ergebnis.erfolgreich, "Konstante Array-Größen: Ausführung fehlgeschlagen");
+    TEST_ANNAHME_GL_G32(52206, (g32)größen.vm_ergebnis.rückgabe_ganz, "Konstante Array-Größen: falsche Längen");
+
+    const char* ohne_größe[] = { "n", "n * 2", "M()", "#! 3 + 4", "-1", "2 - 5", "8 : 0", "G32" };
+    for (size_t i = 0; i < sizeof(ohne_größe) / sizeof(ohne_größe[0]); ++i)
+    {
+        char quelle[512];
+        snprintf(quelle, sizeof(quelle),
+            "M || () -> G32 { ergo 5. }\n"
+            "Ausführen || () -> G32 { n |= 3. f | [%s]G32. ergo 0. }\n",
+            ohne_größe[i]);
+        QS_e2e_ergebnis_t f = qs_e2e_ausführen(schöpfer, "array_größe_fehler.sss", quelle, 0);
+        TEST_ANNAHME_GL_G32(0, f.kompilierung_ok, "Array-Größe ohne festen Wert muss ein Fehler sein");
+    }
+
     // Schreibzugriffe auf 0 Byte große Werte dürfen keinen Nachbarn treffen (sss-hx8)
     QS_e2e_ergebnis_t nachbarn = qs_e2e_ausführen(schöpfer, "einheit_nachbarn.sss",
         "S || schablone { a | G32. e | Einheit. }\n"

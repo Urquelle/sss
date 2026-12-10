@@ -55,6 +55,33 @@ Ausführen || () -> G32
 
 For now the value is a `Bool`, a number, a `Text` or a variant without payload.
 
+### Array sizes
+
+The size in `[N]T` must be known while compiling: numbers, constants (also `Typ/MAX` and constants of
+a module) and arithmetic on them. Variables, calls, `#!` written directly in the brackets and negative
+sizes are errors; bind a computed value to a constant first.
+
+```sss
+Quadrat || (x | G32) -> G32 { ergo x * x. }
+
+FLÄCHE || #! Quadrat(4).
+
+Ausführen || () -> G32
+{
+    feld | [FLÄCHE : 2]G32.
+    ergo 0.
+}
+```
+
+```sss fehler
+Ausführen || () -> G32
+{
+    n |= 3.
+    feld | [n]G32.
+    ergo 0.
+}
+```
+
 ## Modules
 
 | Directive | Effect |

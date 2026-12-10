@@ -1,0 +1,23 @@
+## Beispielprogramm: Array-Größen stehen zur Übersetzungszeit fest (sss-8re)
+##
+## Erlaubt sind Zahlen, Konstanten und Rechnungen damit. Eine Variable, ein Aufruf oder eine
+## negative Größe ist ein Fehler. Werte aus Routinen kommen über eine Konstante.
+
+Quadrat || (x | G32) -> G32 { ergo x * x. }
+
+SEITE  || 4.
+FLÄCHE || #! Quadrat(SEITE).
+
+Ausführen || (parameter | []Text) -> G32
+{
+    feld  | [FLÄCHE]G32.
+    halb  | [FLÄCHE : 2]G32.
+    rest  | [FLÄCHE % 5]G32.
+    rand  | [(SEITE + 2) * (SEITE + 2) - FLÄCHE]G32.
+    #ausgabe feld/länge
+    #ausgabe halb/länge
+    #ausgabe rest/länge
+    #ausgabe rand/länge
+
+    ergo 0.
+}

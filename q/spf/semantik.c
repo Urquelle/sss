@@ -1718,6 +1718,7 @@ sem_konstante_ganzzahl_auswerten(SYN_knoten_t* knoten, g64* erg)
             return true;
 
         case AST_KNOTEN_AUSDRUCK_BEZEICHNER:
+        case AST_KNOTEN_AUSDRUCK_EIGENSCHAFT: // `Typ/MAX`, `Modul/N`
             if (knoten->symbol != NULL && knoten->symbol->hat_konst_wert)
             {
                 if (erg != NULL) *erg = knoten->symbol->konst_ganz_wert;
@@ -1756,6 +1757,19 @@ sem_konstante_ganzzahl_auswerten(SYN_knoten_t* knoten, g64* erg)
                 case AST_AUSDRUCK_BINÄR_ADDITION:       if (erg) *erg = l + r; return true;
                 case AST_AUSDRUCK_BINÄR_SUBTRAKTION:    if (erg) *erg = l - r; return true;
                 case AST_AUSDRUCK_BINÄR_MULTIPLIKATION: if (erg) *erg = l * r; return true;
+                case AST_AUSDRUCK_BINÄR_DIVISION:
+                case AST_AUSDRUCK_BINÄR_MODULO:
+                    if (r == 0 || (r == -1 && l == INT64_MIN)) return false;
+                    if (erg) *erg = knoten->ausdruck->binär.op == AST_AUSDRUCK_BINÄR_DIVISION ? l / r : l % r;
+                    return true;
+                case AST_AUSDRUCK_BINÄR_BIT_VERSATZ_LINKS:
+                    if (l < 0 || r < 0 || r > 62 || l > (INT64_MAX >> r)) return false;
+                    if (erg) *erg = l << r;
+                    return true;
+                case AST_AUSDRUCK_BINÄR_BIT_VERSATZ_RECHTS:
+                    if (l < 0 || r < 0 || r > 63) return false;
+                    if (erg) *erg = l >> r;
+                    return true;
                 default: return false;
             }
         }
@@ -3511,7 +3525,19 @@ sem_spezifizierung_analysieren(
                             speicher, semantik->diagnostik, feld->feld.index->spanne);
                     }
                 }
-                sem_konstante_ganzzahl_auswerten(feld->feld.index, &feste_anzahl);
+                // Ohne feststehende Größe entstünde still eine Sicht oder ein leeres Feld (sss-8re)
+                w32 ist_zahl = index_datentyp != NULL && sem_datentyp_ist_ganzzahl(index_datentyp);
+                w32 steht_fest = sem_konstante_ganzzahl_auswerten(feld->feld.index, &feste_anzahl);
+                if (ist_zahl && (!steht_fest || feste_anzahl < 0))
+                {
+                    spf_diagnostik_melden_fehler_speicher_sicherheit(
+                        speicher, semantik->diagnostik, feld->feld.index->spanne,
+                        bis_text(!steht_fest
+                            ? "Die Array-Größe muss zur Übersetzungszeit feststehen: Zahlen, Konstanten "
+                              "('N || …', auch mit '#!') und Rechnungen damit."
+                            : "Die Array-Größe darf nicht negativ sein."));
+                    return semantik->typen.ungültig;
+                }
             }
 
             erg = sem_datentyp_feld(speicher, basis_datentyp, index_datentyp);
