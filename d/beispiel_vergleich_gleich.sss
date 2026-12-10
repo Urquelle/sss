@@ -1,0 +1,50 @@
+## Beispielprogramm: Schablonen und Felder vergleichen (sss-cdx)
+##
+## '==' auf einer Schablone braucht 'impl' von 'Gleich'. Felder und Sichten lassen sich nicht
+## als Ganzes vergleichen: dafür die Elemente einzeln vergleichen.
+
+Gleich || vertrag
+{
+    IstGleich || (*ego; andere | *Ego) -> Bool.
+}
+
+Punkt || schablone
+{
+    x, y | G32.
+}
+
+impl Gleich für Punkt
+{
+    IstGleich || (*ego; andere | *Punkt) -> Bool
+    {
+        ergo ego/x == andere/x ∧ ego/y == andere/y.
+    }
+}
+
+Gleiche || (a | []G32; b | []G32) -> Bool
+{
+    wenn a/länge != b/länge { ergo unwahr. }
+    i | N64 = 0.
+    solange i < a/länge
+    {
+        wenn a[i] != b[i] { ergo unwahr. }
+        i += 1.
+    }
+    ergo wahr.
+}
+
+Ausführen || (parameter | []Text) -> G32
+{
+    p | Punkt = { /x = 1; /y = 2 }.
+    q | Punkt = { /x = 1; /y = 2 }.
+    #ausgabe p == q
+    #ausgabe p != q
+
+    a | [3]G32 = { 1; 2; 3 }.
+    b | [3]G32 = { 1; 2; 3 }.
+    #ausgabe Gleiche(a; b)
+    b[2] = 4.
+    #ausgabe Gleiche(a; b)
+
+    ergo 0.
+}

@@ -4104,6 +4104,44 @@ sem_ist_nutzdaten_variante(SEM_datentyp_t* dt)
     return dt != NULL && dt->art == SPF_DATENTYP_ART_VARIANTE && dt->variante.hat_payload;
 }
 
+// Schablonen, Felder, Sichten und '*dyn' liegen im Speicher: ihre Operanden sind nur Adressen
+static w32
+sem_ist_aggregat_ohne_vergleich(SEM_datentyp_t* dt)
+{
+    return dt != NULL && (dt->art == SPF_DATENTYP_ART_SCHABLONE || dt->art == SPF_DATENTYP_ART_FELD ||
+                          dt->art == SPF_DATENTYP_ART_DYN || sem_datentyp_ist_dyn_zeiger(dt));
+}
+
+// Ohne 'impl' von 'Gleich'/'Ordnung' (das schon behandelt ist) lassen sich Aggregate nicht vergleichen
+static void
+sem_aggregat_vergleich_melden(BIS_speicher_t* speicher, SEM_t* semantik, SYN_knoten_t* knoten)
+{
+    SEM_datentyp_t* dt = knoten->ausdruck->binär.links->datentyp;
+    if (!sem_ist_aggregat_ohne_vergleich(dt))
+    {
+        dt = knoten->ausdruck->binär.rechts->datentyp;
+    }
+    w32 gleichheit = knoten->ausdruck->binär.op == AST_AUSDRUCK_BINÄR_GLEICH
+        || knoten->ausdruck->binär.op == AST_AUSDRUCK_BINÄR_UNGLEICH;
+
+    const char* text;
+    if (dt->art == SPF_DATENTYP_ART_SCHABLONE)
+    {
+        text = gleichheit
+            ? "Schablonen lassen sich nur vergleichen, wenn sie 'Gleich' implementieren."
+            : "Schablonen lassen sich nur ordnen, wenn sie 'Ordnung' implementieren.";
+    }
+    else if (dt->art == SPF_DATENTYP_ART_FELD)
+    {
+        text = "Felder und Sichten lassen sich nicht als Ganzes vergleichen; die Elemente einzeln vergleichen.";
+    }
+    else
+    {
+        text = "'*dyn'-Werte lassen sich nicht vergleichen.";
+    }
+    spf_diagnostik_melden_fehler_vertrag(speicher, semantik->diagnostik, knoten->spanne, bis_text((char*)text));
+}
+
 // `/Name` oder `Typ/Name` eines Eintrags ohne Nutzdaten: sein Wert ist allein die Marke
 static w32
 sem_ist_eintrag_ohne_nutzdaten(SYN_knoten_t* knoten, g64* marke)
@@ -5031,6 +5069,11 @@ sem_ausdruck_analysieren_kern(
                 else if (sem_ist_nutzdaten_variante(links->datentyp) || sem_ist_nutzdaten_variante(rechts->datentyp))
                 {
                     sem_variante_vergleich_prüfen(speicher, semantik, knoten);
+                }
+                else if (sem_ist_aggregat_ohne_vergleich(links->datentyp) ||
+                         sem_ist_aggregat_ohne_vergleich(rechts->datentyp))
+                {
+                    sem_aggregat_vergleich_melden(speicher, semantik, knoten);
                 }
 
                 knoten->datentyp = semantik->typen.bool_typ;

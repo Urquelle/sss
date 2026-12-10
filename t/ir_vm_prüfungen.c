@@ -747,6 +747,44 @@ ir_vm_prüfer_variante_tagged_union_und_weiche_ausdruck_prüfen(SPF_schöpfer_t*
         TEST_ANNAHME_GL_G32(0, f.kompilierung_ok, "Wertvergleich ohne 'Gleich' muss ein Fehler sein");
     }
 
+    // Aggregate haben ohne 'impl' keinen Vergleich: sonst träfe er die Adressen (sss-cdx)
+    const char* aggregate[] = { "p == p", "p != p", "p < p", "a == a", "s != s", "d == d", "Ist(p; p)" };
+    for (size_t i = 0; i < sizeof(aggregate) / sizeof(aggregate[0]); ++i)
+    {
+        char quelle[768];
+        snprintf(quelle, sizeof(quelle),
+            "Zahl || vertrag { Wert || (*ego) -> G32. }\n"
+            "P || schablone { x | G32. }\n"
+            "impl Zahl für P { Wert || (*ego) -> G32 { ergo ego/x. } }\n"
+            "Ist || (a | ?T; b | T) -> Bool { ergo a == b. }\n"
+            "Ausführen || () -> G32 { p | P = { /x = 1 }. a | [2]G32 = { 1; 2 }. s | []G32 = a. "
+            "d | *dyn Zahl = &p. wenn %s { } ergo 0. }\n",
+            aggregate[i]);
+        QS_e2e_ergebnis_t f = qs_e2e_ausführen(schöpfer, "aggregat_vergleich_fehler.sss", quelle, 0);
+        TEST_ANNAHME_GL_G32(0, f.kompilierung_ok, "Vergleich von Aggregaten ohne 'Gleich' muss ein Fehler sein");
+    }
+
+    QS_e2e_ergebnis_t gleich = qs_e2e_ausführen(schöpfer, "aggregat_gleich.sss",
+        "Gleich || vertrag { IstGleich || (*ego; andere | *Ego) -> Bool. }\n"
+        "P || schablone { x | G32. }\n"
+        "impl Gleich für P { IstGleich || (*ego; andere | *P) -> Bool { ergo ego/x == andere/x. } }\n"
+        "Ist || (a | ?T; b | T) -> Bool { ergo a == b. }\n"
+        "Ausführen || () -> G32\n"
+        "{\n"
+        "    p | P = { /x = 1 }.\n"
+        "    q | P = { /x = 1 }.\n"
+        "    summe | G32 = 0.\n"
+        "    wenn p == q { summe += 1. }\n"
+        "    wenn Ist(p; q) { summe += 2. }\n"
+        "    wenn p != q { summe += 100. }\n"
+        "    ergo summe.\n"
+        "}\n",
+        0);
+
+    TEST_ANNAHME_GL_G32(1, gleich.kompilierung_ok, "Schablone mit 'Gleich': Kompilierung fehlgeschlagen");
+    TEST_ANNAHME_GL_G32(1, gleich.vm_ergebnis.erfolgreich, "Schablone mit 'Gleich': Ausführung fehlgeschlagen");
+    TEST_ANNAHME_GL_G32(3, (g32)gleich.vm_ergebnis.rückgabe_ganz, "Schablone mit 'Gleich': falsches Ergebnis");
+
     // Schreibzugriffe auf 0 Byte große Werte dürfen keinen Nachbarn treffen (sss-hx8)
     QS_e2e_ergebnis_t nachbarn = qs_e2e_ausführen(schöpfer, "einheit_nachbarn.sss",
         "S || schablone { a | G32. e | Einheit. }\n"

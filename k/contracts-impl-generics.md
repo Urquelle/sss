@@ -59,6 +59,8 @@ Iterator || vertrag
 
 Built-in operators (`+`, `-`, `*`, `:`, `%`, `==`, `!=`, `<`, `<=`, `>`, `>=`, `[]`) are overloadable exclusively through fixed standard-library contracts (e.g. `Addierbar`, `Gleich`, `Ordnung`, `Indexierbar`) rather than ad-hoc `operator` syntax.
 
+Aggregates have no built-in comparison. Comparing a `schablone` requires `impl Gleich` (`==`, `!=`) or `Ordnung` (`<`, `<=`, `>`, `>=`); arrays, slices and `*dyn` values cannot be compared at all. Payload-bearing `variante`: see `variante-and-weiche.md` §2.5.
+
 ### 2.3 Dynamic Dispatch (`*dyn Vertrag`) & Object Safety
 
 - `dyn Vertrag` is an **unsized** trait-object type, always accessed behind a pointer or handle (e.g. `*dyn Speicherverwalter`, `*dyn Schreiber`; exact borrowing/ownership pointer forms are finalized in the Memory Safety concept `sss-wy9`).

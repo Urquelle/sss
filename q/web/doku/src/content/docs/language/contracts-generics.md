@@ -32,6 +32,49 @@ Bewertbar || vertrag
 
 `ego` is the receiver, `Ego` the implementing type.
 
+## Comparing values
+
+`==` and `!=` on a `schablone` need an `impl` of `Gleich`, `<`, `<=`, `>` and `>=` one of `Ordnung`.
+Arrays, slices and `*dyn` values cannot be compared as a whole; compare their elements. Variants are
+described under [pattern matching](../pattern-matching/#comparing-variants).
+
+```sss
+Gleich || vertrag
+{
+    IstGleich || (*ego; andere | *Ego) -> Bool.
+}
+
+Punkt || schablone
+{
+    x, y | G32.
+}
+
+impl Gleich für Punkt
+{
+    IstGleich || (*ego; andere | *Punkt) -> Bool
+    {
+        ergo ego/x == andere/x ∧ ego/y == andere/y.
+    }
+}
+
+Selbe || (a | Punkt; b | Punkt) -> Bool
+{
+    ergo a == b.
+}
+```
+
+```sss fehler
+Punkt || schablone
+{
+    x, y | G32.
+}
+
+Selbe || (a | Punkt; b | Punkt) -> Bool
+{
+    ergo a == b.
+}
+```
+
 ## Generics
 
 ```sss
