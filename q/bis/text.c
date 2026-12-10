@@ -211,6 +211,19 @@ bis_text_ist_gleich(BIS_text_t links, BIS_text_t rechts)
     return memcmp(links.daten, rechts.daten, (size_t)links.größe) == 0;
 }
 
+g32
+bis_text_vergleichen(BIS_text_t links, BIS_text_t rechts)
+{
+    g64 gemeinsam = links.größe < rechts.größe ? links.größe : rechts.größe;
+    int v = (gemeinsam > 0 && links.daten != NULL && rechts.daten != NULL)
+        ? memcmp(links.daten, rechts.daten, (size_t)gemeinsam) : 0;
+    if (v != 0)
+    {
+        return v < 0 ? -1 : 1;
+    }
+    return (links.größe > rechts.größe) - (links.größe < rechts.größe);
+}
+
 void
 bis_text_ausgeben(BIS_text_t text, FILE* ausgabe)
 {

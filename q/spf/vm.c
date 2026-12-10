@@ -1683,14 +1683,22 @@ vm_routine_ausführen_kern(
                 {
                     g64 ia = regs[bef->a].g;
                     g64 ib = regs[bef->b].g;
-                    w32 gleich = (ia == ib);
-                    if (!gleich && ia >= 0 && ib >= 0 &&
-                        (n64)ia < bis_sf_anzahl(&prog->texte) && (n64)ib < bis_sf_anzahl(&prog->texte))
+                    w32 gültig = ia >= 0 && ib >= 0 &&
+                        (n64)ia < bis_sf_anzahl(&prog->texte) && (n64)ib < bis_sf_anzahl(&prog->texte);
+                    g32 v = ia == ib ? 0
+                        : !gültig ? (ia < ib ? -1 : 1)
+                        : bis_text_vergleichen(bis_sf_wert(&prog->texte, (n64)ia),
+                                               bis_sf_wert(&prog->texte, (n64)ib));
+                    switch (bef->op)
                     {
-                        gleich = bis_text_ist_gleich(bis_sf_wert(&prog->texte, (n64)ia),
-                                                     bis_sf_wert(&prog->texte, (n64)ib));
+                        case SPF_IR_OP_GLEICH:         r_bool = (v == 0); break;
+                        case SPF_IR_OP_UNGLEICH:       r_bool = (v != 0); break;
+                        case SPF_IR_OP_KLEINER:        r_bool = (v < 0); break;
+                        case SPF_IR_OP_KLEINER_GLEICH: r_bool = (v <= 0); break;
+                        case SPF_IR_OP_GRÖSSER:        r_bool = (v > 0); break;
+                        case SPF_IR_OP_GRÖSSER_GLEICH: r_bool = (v >= 0); break;
+                        default: break;
                     }
-                    r_bool = (bef->op == SPF_IR_OP_GLEICH) ? gleich : !gleich;
                 }
                 else if (spf_ir_typ_ist_vorzeichenlos(op_typ))
                 {

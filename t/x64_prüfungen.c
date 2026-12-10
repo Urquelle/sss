@@ -52,6 +52,7 @@ x64_prüfer_alle_prüfungen_ausführen(
     x64_prüfer_prüfung_ausführen(schöpfer, prüfer, bis_text("x64 #ausgabe: strukturierte Debug-Ausgabe VM vs. nativ (-O0/-O2)"), x64_prüfer_debug_ausgabe_parität_prüfen, ausgabe);
     x64_prüfer_prüfung_ausführen(schöpfer, prüfer, bis_text("x64 Volle VM-Parität auf allen 10 Beispielprogrammen in d/"), x64_prüfer_alle_beispiele_parität_prüfen, ausgabe);
     x64_prüfer_prüfung_ausführen(schöpfer, prüfer, bis_text("x64 Eingebettete Laufzeit (ohne q/rt/sss_rt.c)"), x64_prüfer_eingebettete_laufzeit_prüfen, ausgabe);
+    x64_prüfer_prüfung_ausführen(schöpfer, prüfer, bis_text("x64 Ordnung auf Texten wie in der VM"), x64_prüfer_text_ordnung_prüfen, ausgabe);
     x64_prüfer_prüfung_ausführen(schöpfer, prüfer, bis_text("x64 Ausgabe ohne Verzeichnisanteil & mit Umlaut"), x64_prüfer_ausgabe_ohne_verzeichnis_prüfen, ausgabe);
 }
 
@@ -190,6 +191,73 @@ x64_prüfer_eingebettete_laufzeit_prüfen(SPF_schöpfer_t* schöpfer, X64_Prüfe
     TEST_ANNAHME(strstr(ausgabe_puffer, "Ganzzahl-Überlauf") != NULL, "Meldung mit Umlaut fehlt");
 
     bis_speicher_arena_zerstören(&sp);
+    return prüfung_ergebnis_erfolg();
+}
+
+// Ordnung auf Texten: VM, q/rt/sss_rt.c und eingebettete Laufzeit liefern dasselbe (sss-kwu)
+Prüfung_Ergebnis
+x64_prüfer_text_ordnung_prüfen(SPF_schöpfer_t* schöpfer, X64_Prüfer* prüfer)
+{
+    (void)prüfer;
+    // Bitmaske: 1 '<', 2 '<=', 4 '>', 8 '>='; der Rückgabewert zählt die Abweichungen
+    const char* quelle =
+        "P || schablone { n | Text. }\n"
+        "K || (a | Text; b | Text) -> G32 {\n"
+        "    m | G32 = 0.\n"
+        "    wenn a < b { m += 1. }\n"
+        "    wenn a <= b { m += 2. }\n"
+        "    wenn a > b { m += 4. }\n"
+        "    wenn a >= b { m += 8. }\n"
+        "    ergo m.\n"
+        "}\n"
+        "Ausführen || () -> G32 {\n"
+        "    p | P.\n"
+        "    f | G32 = 0.\n"
+        "    wenn K(»a«; »b«) != 3 { f += 1. }\n"
+        "    wenn K(»b«; »a«) != 12 { f += 1. }\n"
+        "    wenn K(»a«; »a«) != 10 { f += 1. }\n"
+        "    wenn K(»a«; »ab«) != 3 { f += 1. }\n"
+        "    wenn K(»ab«; »a«) != 12 { f += 1. }\n"
+        "    wenn K(»Z«; »a«) != 3 { f += 1. }\n"
+        "    wenn K(»z«; »ä«) != 3 { f += 1. }\n"
+        "    wenn K(»«; »a«) != 3 { f += 1. }\n"
+        "    wenn K(p/n; »«) != 10 { f += 1. }\n"
+        "    ergo f.\n"
+        "}\n";
+
+#if defined(_WIN32) || defined(WIN32)
+    const char* exe = "e/qs_x64_text_ordnung.exe";
+#else
+    const char* exe = "e/qs_x64_text_ordnung";
+#endif
+    for (g32 eingebettet = 0; eingebettet < 2; ++eingebettet)
+    {
+        BIS_speicher_t sp = bis_speicher_arena(BIS_SPEICHER_MERKMAL_0);
+        BIS_betriebssystem_t bs = schöpfer->bs;
+        if (eingebettet)
+        {
+            bs.DateiExistiert = qs_x64_datei_existiert_nie;
+        }
+        SPF_ir_modul_t* modul = qs_x64_text_zu_ir(&sp, bs, bis_text("e/qs_x64_text_ordnung.sss"),
+            bis_text((char*)quelle), SPF_SICHERHEIT_DEBUG, SPF_OPT_STUFE_O2);
+        TEST_ANNAHME(modul != NULL, "Programm muss übersetzen");
+
+        SPF_backend_t vm = spf_vm_backend();
+        void* vm_prog = vm.Übersetzen(&sp, modul, NULL);
+        TEST_ANNAHME(vm_prog != NULL, "VM-Übersetzung fehlgeschlagen");
+        SPF_backend_optionen_t opt = {0};
+        SPF_backend_ergebnis_t vm_erg = vm.Ausführen(&sp, vm_prog, bis_text("Ausführen"), opt);
+        TEST_ANNAHME(vm_erg.erfolgreich, "VM-Ausführung fehlgeschlagen");
+        TEST_ANNAHME_GL_G32(0, (g32)vm_erg.rückgabe_ganz, "Text-Ordnung in der VM falsch");
+
+        g32 exit_code = -1;
+        char ausgabe_puffer[1024] = {0};
+        w32 ok = qs_x64_nativ_bauen_und_ausführen(
+            &sp, &bs, modul, exe, &exit_code, ausgabe_puffer, (g64)sizeof(ausgabe_puffer));
+        TEST_ANNAHME(ok, "Natives Bauen/Ausführen fehlgeschlagen");
+        TEST_ANNAHME_GL_G32(0, exit_code, "Text-Ordnung nativ falsch");
+        bis_speicher_arena_zerstören(&sp);
+    }
     return prüfung_ergebnis_erfolg();
 }
 

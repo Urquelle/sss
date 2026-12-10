@@ -99,7 +99,7 @@ bedingt_prüfer_auswahl_prüfen(SPF_schöpfer_t* schöpfer, Bedingt_Prüfer* pr�
     // Operatoren und Literale
     static const char* const wahre[] = {
         "wahr", "¬unwahr", "wahr ∧ ¬unwahr", "unwahr ∨ wahr", "(1 < 2) ∧ 3 >= 3", "-1 < 0",
-        "»a« == »a«", "»a« != »b«", "ARCHITEKTUR == /X64", "/Windows != BETRIEBSSYSTEM ∨ wahr",
+        "»a« == »a«", "»a« != »b«", "»a« < »b«", "»ab« > »a« ∧ »a« >= »a« ∧ ¬(»b« <= »a«)", "ARCHITEKTUR == /X64", "/Windows != BETRIEBSSYSTEM ∨ wahr",
         "ARCHITEKTUR == /X64 ∧ (BETRIEBSSYSTEM == /Windows ∨ BETRIEBSSYSTEM == /Linux)",
     };
     for (size_t i = 0; i < sizeof(wahre) / sizeof(wahre[0]); ++i)

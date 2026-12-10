@@ -1,0 +1,32 @@
+## Beispielprogramm: Texte ordnen (sss-kwu)
+##
+## '<', '<=', '>', '>=' vergleichen Texte byteweise. Bei UTF-8 ist das die Reihenfolge der
+## Codepunkte, keine sprachliche Sortierung: »Z« < »a« < »ä«.
+
+Kleinster || (namen | []Text) -> Text
+{
+    erg | Text = namen[0].
+    i | N64 = 1.
+    solange i < namen/länge
+    {
+        wenn namen[i] < erg { erg = namen[i]. }
+        i += 1.
+    }
+    ergo erg.
+}
+
+Ausführen || (parameter | []Text) -> G32
+{
+    #ausgabe »a« < »b«
+    #ausgabe »b« < »a«
+    #ausgabe »ab« > »a«
+    #ausgabe »a« <= »a«
+    #ausgabe »Z« < »a«
+    #ausgabe »z« < »ä«
+    #ausgabe »« < »a«
+
+    namen | [3]Text = { »Clara«; »Anton«; »Berta« }.
+    #ausgabe Kleinster(namen)
+
+    ergo 0.
+}

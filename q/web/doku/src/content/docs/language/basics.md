@@ -43,6 +43,9 @@ The built-in types are the signed integers `G8` to `G128`, the unsigned integers
 the floating-point types `D32` and `D64`, `Bool` (`wahr`, `unwahr`), `Text` and `Einheit`
 (its only value is `nichts`).
 
+`==` and `!=` compare the content of two `Text` values. `<`, `<=`, `>` and `>=` order them byte by
+byte, which for UTF-8 is code point order and not a language-aware collation: `»Z« < »a« < »ä«`.
+
 ## Control flow
 
 ```sss

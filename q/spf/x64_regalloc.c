@@ -70,8 +70,13 @@ x64_anweisung_ruft_auf(SPF_ir_routine_t* routine, const SPF_ir_anweisung_t* ia)
         case SPF_IR_OP_PANIK:
             return true;
 
+        // Vergleiche auf Texten rufen die Laufzeit auf
         case SPF_IR_OP_GLEICH:
         case SPF_IR_OP_UNGLEICH:
+        case SPF_IR_OP_KLEINER:
+        case SPF_IR_OP_KLEINER_GLEICH:
+        case SPF_IR_OP_GRÖSSER:
+        case SPF_IR_OP_GRÖSSER_GLEICH:
             if (ia->op1 >= 0 && (n64)ia->op1 < bis_sf_anzahl(&routine->wert_typen) &&
                 bis_sf_wert(&routine->wert_typen, (n64)ia->op1) == SPF_IR_TYP_TEXT)
             {

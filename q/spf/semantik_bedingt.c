@@ -228,6 +228,16 @@ sem_bedingt_vergleichen(
     {
         gleich = bis_text_ist_gleich(l.text, r.text);
     }
+    else if (!gleichheit && l.art == SEM_BEDINGT_TEXT && r.art == SEM_BEDINGT_TEXT)
+    {
+        g32 v = bis_text_vergleichen(l.text, r.text);
+        erg->art = SEM_BEDINGT_BOOL;
+        erg->zahl = op == AST_AUSDRUCK_BINÄR_KLEINER        ? v < 0
+                  : op == AST_AUSDRUCK_BINÄR_KLEINER_GLEICH ? v <= 0
+                  : op == AST_AUSDRUCK_BINÄR_GRÖẞER         ? v > 0
+                                                            : v >= 0;
+        return true;
+    }
     else if ((l.art == SEM_BEDINGT_ZAHL || l.art == SEM_BEDINGT_DEZIMAL)
              && (r.art == SEM_BEDINGT_ZAHL || r.art == SEM_BEDINGT_DEZIMAL))
     {

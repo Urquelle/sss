@@ -1446,11 +1446,26 @@ x64_anweisung_ausgeben(SPF_x64_routine_bau_t* rb, const SPF_ir_anweisung_t* ia)
             {
                 x64_wert_laden_gpr(rb, ia->op1, SPF_X64_RAX);
                 x64_wert_laden_gpr(rb, ia->op2, SPF_X64_R11);
-                x64_rt_aufruf_2_int(kod, ziel, "sss_rt_text_gleich", SPF_X64_RAX, SPF_X64_R11);
-                if (ia->op == SPF_IR_OP_UNGLEICH)
+                if (ia->op == SPF_IR_OP_GLEICH || ia->op == SPF_IR_OP_UNGLEICH)
                 {
+                    x64_rt_aufruf_2_int(kod, ziel, "sss_rt_text_gleich", SPF_X64_RAX, SPF_X64_R11);
+                    if (ia->op == SPF_IR_OP_UNGLEICH)
+                    {
+                        spf_x64_test_rr(kod, SPF_X64_RAX, SPF_X64_RAX);
+                        spf_x64_setcc_r8(kod, SPF_X64_BED_E, SPF_X64_RAX);
+                        spf_x64_movzx_r64_r8(kod, SPF_X64_RAX, SPF_X64_RAX);
+                    }
+                }
+                else
+                {
+                    // Ordnung: -1/0/1 aus der Laufzeit gegen 0 prüfen
+                    x64_rt_aufruf_2_int(kod, ziel, "sss_rt_text_vergleich", SPF_X64_RAX, SPF_X64_R11);
                     spf_x64_test_rr(kod, SPF_X64_RAX, SPF_X64_RAX);
-                    spf_x64_setcc_r8(kod, SPF_X64_BED_E, SPF_X64_RAX);
+                    SPF_x64_bed_e bed = ia->op == SPF_IR_OP_KLEINER        ? SPF_X64_BED_L
+                                      : ia->op == SPF_IR_OP_KLEINER_GLEICH ? SPF_X64_BED_LE
+                                      : ia->op == SPF_IR_OP_GRÖSSER        ? SPF_X64_BED_G
+                                                                           : SPF_X64_BED_GE;
+                    spf_x64_setcc_r8(kod, bed, SPF_X64_RAX);
                     spf_x64_movzx_r64_r8(kod, SPF_X64_RAX, SPF_X64_RAX);
                 }
                 x64_wert_speichern_gpr(rb, ia->ziel, SPF_X64_RAX);
@@ -3537,6 +3552,14 @@ static const char sss_rt_eingebettet[] =
     "  if(sss_tl[a]!=sss_tl[b]) return 0;\n"
     "  if(sss_tl[a]<=0) return 1;\n"
     "  return memcmp(sss_td[a], sss_td[b], (size_t)sss_tl[a])==0 ? 1 : 0;\n"
+    "}\n"
+    "int64_t sss_rt_text_vergleich(int64_t a, int64_t b){\n"
+    "  if(a==b) return 0;\n"
+    "  if(a<0||b<0||a>=sss_ta||b>=sss_ta||!sss_td||!sss_tl) return a<b?-1:1;\n"
+    "  int64_t la=sss_tl[a], lb=sss_tl[b], n=la<lb?la:lb;\n"
+    "  int v = n>0 ? memcmp(sss_td[a], sss_td[b], (size_t)n) : 0;\n"
+    "  if(v!=0) return v<0?-1:1;\n"
+    "  return (la>lb)-(la<lb);\n"
     "}\n"
     "int64_t sss_rt_text_l\xC3\xA4""nge(int64_t id){ return (id>=0 && id<sss_ta && sss_tl) ? sss_tl[id] : 0; }\n"
     "const char* sss_rt_text_daten(int64_t id){ return (id>=0 && id<sss_ta && sss_td && sss_td[id]) ? sss_td[id] : \"\"; }\n"

@@ -614,6 +614,31 @@ sss_rt_text_gleich(int64_t a_id, int64_t b_id)
     return memcmp(sss_rt_texte_daten[a_id], sss_rt_texte_daten[b_id], (size_t)la) == 0 ? 1 : 0;
 }
 
+// -1, 0 oder 1; byteweise, bei UTF-8 also in der Reihenfolge der Codepunkte
+int64_t
+sss_rt_text_vergleich(int64_t a_id, int64_t b_id)
+{
+    if (a_id == b_id)
+    {
+        return 0;
+    }
+    if (a_id < 0 || b_id < 0 ||
+        a_id >= sss_rt_texte_anzahl || b_id >= sss_rt_texte_anzahl ||
+        sss_rt_texte_daten == NULL || sss_rt_texte_längen == NULL)
+    {
+        return a_id < b_id ? -1 : 1;
+    }
+    int64_t la = sss_rt_texte_längen[a_id];
+    int64_t lb = sss_rt_texte_längen[b_id];
+    int64_t gemeinsam = la < lb ? la : lb;
+    int v = gemeinsam > 0 ? memcmp(sss_rt_texte_daten[a_id], sss_rt_texte_daten[b_id], (size_t)gemeinsam) : 0;
+    if (v != 0)
+    {
+        return v < 0 ? -1 : 1;
+    }
+    return (la > lb) - (la < lb);
+}
+
 // Länge eines Textes in Bytes
 int64_t
 sss_rt_text_länge(int64_t id)
