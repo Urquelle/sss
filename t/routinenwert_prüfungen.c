@@ -190,8 +190,8 @@ routinenwert_prüfer_fehler_prüfen(SPF_schöpfer_t* schöpfer, Routinenwert_Pr�
 
 #define QS_Q "Q || (x | G32) -> G32 { ergo x. }\n"
     static const char* const fälle[][2] = {
-        { "T || [X](a | X) -> X { ergo a. }\nR || () { f |= T. }", "generische Routine" },
-        { "T || [X](a | X) -> X { ergo a. }\nR || () { f |= T[G32]. }", "generische Routine" },
+        { "T || (a | ?X) -> X { ergo a. }\nR || () { f |= T. }", "generische Routine" },
+        { "T || (a | ?X) -> X { ergo a. }\nR || () { f |= T[G32]. }", "keine Typargumente" },
         { "V || (w | ..G32) { }\nR || () { f |= V. }", "variadische Routine" },
         { "Z || () -> (G32; G32) { ergo 1; 2. }\nR || () { f |= Z. }", "mehreren Rückgabewerten" },
         { "S || schablone { a | G32. }\nimpl S { M || (*ego) { } }\nR || () { f |= S/M. }", "" },
@@ -203,7 +203,7 @@ routinenwert_prüfer_fehler_prüfen(SPF_schöpfer_t* schöpfer, Routinenwert_Pr�
         { "#lade \"std/speicher.sss\"\nC || #bibliothek »c«.\nfremd C { f || (r | Option[(G32) -> G32]). }", NULL },
         { "#lade \"std/speicher.sss\"\nC || #bibliothek »c«.\nfremd C { f || (r | *Option[(G32) -> G32]). }", "nur direkt als Parameter" },
         { "C || #bibliothek »c«.\nfremd C { f || (r | (G32) -> G32). }", NULL },
-        { "T || [X](a | X) -> X { ergo a. }\nR || () -> G32 { ergo T[G32](1) + T(2). }", NULL },
+        { "T || (a | ?X) -> X { ergo a. }\nR || () -> G32 { ergo T(G32(1)) + T(2). }", NULL },
     };
     for (size_t i = 0; i < sizeof(fälle) / sizeof(fälle[0]); ++i)
     {

@@ -47,7 +47,7 @@ Because `vertrag` methods used via `*dyn Speicherwirt` must stay object-safe (no
 Allocating routines accept an optional allocator parameter defaulting to `umgebung/speicherwirt` — giving callers both zero-boilerplate arena scoping via `mit umgebung` and explicit per-call control:
 
 ```sss
-ErstelleListe || [T](kapazität | N64; wirt | *dyn Speicherwirt = umgebung/speicherwirt)
+ErstelleListe || (?T | typ; kapazität | N64; wirt | *dyn Speicherwirt = umgebung/speicherwirt)
     -> (liste | Liste[T]; fehler | Option[SpeicherFehler])
 ```
 

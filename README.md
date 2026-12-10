@@ -304,8 +304,8 @@ Matrix[T; N | N64] || schablone
     daten | [N]T.
 }
 
-## Generische Routine mit Typ-Inferenz
-Tausche || [T](a | *T; b | *T)
+## Generische Routine: `?` markiert die Stelle, die den Typ bestimmt (Schranken: `?T | Vertrag`)
+Tausche || (a | *?T; b | *T)
 {
     tmp |= *a. *a = *b. *b = tmp.
 }

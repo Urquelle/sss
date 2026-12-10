@@ -1,0 +1,104 @@
+## Beispielprogramm: generische Routinen mit `?` (k/polymorphism.md)
+## Aufruf: e/sss d/beispiel_polymorphie.sss
+## Dasselbe Programm läuft auch nativ: e/sss --backend x64 -o e/beispiel_polymorphie.exe d/beispiel_polymorphie.sss
+##
+## `?` markiert die eine Stelle der Signatur, die den Namen bestimmt. Alle anderen Stellen nennen den
+## Namen ohne `?` und werden dagegen geprüft.
+
+## T kommt aus a; b wird gegen T geprüft
+Tausche || (a | *?T; b | *T)
+{
+    tmp |= *a.
+    *a = *b.
+    *b = tmp.
+}
+
+## Welcher Parameter führt, steht in der Signatur: hier bestimmt b den Typ, ein Literal als a passt sich an
+Groesser || (a | T; b | ?T) -> T
+{
+    wenn a > b { ergo a. }
+    ergo b.
+}
+
+## `[?N]` bindet die Länge eines Arrays, N ist darin eine Konstante vom Typ N64
+Summe || (feld | *[?N]G32) -> G32
+{
+    summe | G32 = 0.
+    für i | 0..N - 1
+    {
+        summe += (*feld)[i].
+    }
+    ergo summe.
+}
+
+## `?n | G32` ist ein Wert, der beim Erstellen feststehen muss: je Wert entsteht eine eigene Routine
+Vielfaches || (x | G32; ?n | G32) -> G32
+{
+    ergo x * n.
+}
+
+## `?T | typ` nimmt einen Typ als Argument; das ist nötig, wenn kein Wert den Typ verrät
+Punkt || schablone { x | G32. y | G32. }
+
+Groesse || (?T | typ; anzahl | N64) -> N64
+{
+    einer | [1]T = {}.
+    ergo anzahl * einer/länge.
+}
+
+## Die Schranke steht an der bestimmenden Stelle: T muss `Anzeige` erfüllen
+Anzeige || vertrag
+{
+    Wert || (*ego) -> G32.
+}
+
+impl Anzeige für Punkt
+{
+    Wert || (*ego) -> G32 { ergo ego/x + ego/y. }
+}
+
+Doppelter_Wert || (a | *?T | Anzeige) -> G32
+{
+    ergo a/Wert() * 2.
+}
+
+## Variadisch: `..?T` bestimmt den Typ aus den variablen Argumenten
+Anzahl || (werte | ..?T) -> N64
+{
+    ergo werte/länge.
+}
+
+Ausführen || () -> G32
+{
+    a, b | G32.
+    a = 1.
+    b = 2.
+    Tausche(&a; &b).
+    #ausgabe a
+    #ausgabe b
+
+    gross | G64 = 3.
+    #ausgabe Groesser(4; gross)
+
+    feld | [3]G32 = {10; 20; 30}.
+    summe |= Summe(&feld).
+    #ausgabe summe
+
+    #ausgabe Vielfaches(7; 3)
+
+    #ausgabe Groesse(Punkt; 5)
+    #ausgabe Groesse(*konst G32; 2)
+
+    p | Punkt = { /x = 4; /y = 5 }.
+    doppelt |= Doppelter_Wert(&p).
+    #ausgabe doppelt
+
+    anzahl |= Anzahl(1; 2; 3).
+    #ausgabe anzahl
+
+    ## Ohne variable Argumente lässt sich T nicht ableiten: eine leere Folge mit Typ spreizen
+    leer | []G32 = {}.
+    keine |= Anzahl(..leer).
+    #ausgabe keine
+    ergo 0.
+}

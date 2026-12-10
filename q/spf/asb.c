@@ -107,6 +107,7 @@ syn_generik_param(
     erg->konst_typ = konst_typ;
     erg->schranken = schranken;
     erg->standard_typ = standard_typ;
+    erg->argument_position = -1;
     return erg;
 }
 
@@ -436,6 +437,14 @@ syn_ausdruck_typ_als(BIS_speicher_t* speicher, SPF_spanne_t spanne, SYN_knoten_t
     SYN_knoten_t* erg = syn_ausdruck(speicher, AST_KNOTEN_AUSDRUCK_TYP_ALS, spanne);
     erg->ausdruck->typ_als.typ_spez = typ_spez;
     erg->ausdruck->typ_als.vertrag_spez = vertrag_spez;
+    return erg;
+}
+
+SYN_knoten_t*
+syn_ausdruck_typ(BIS_speicher_t* speicher, SPF_spanne_t spanne, SYN_knoten_t* spezifizierung)
+{
+    SYN_knoten_t* erg = syn_ausdruck(speicher, AST_KNOTEN_AUSDRUCK_TYP, spanne);
+    erg->ausdruck->typ.spezifizierung = spezifizierung;
     return erg;
 }
 
@@ -1742,6 +1751,12 @@ syn_knoten_klonen(BIS_speicher_t* speicher, SYN_knoten_t* knoten)
                 case AST_KNOTEN_AUSDRUCK_AUFRUF:
                     z->aufruf.basis = syn_knoten_klonen(speicher, q->aufruf.basis);
                     z->aufruf.argumente = syn_feld_knoten_klonen(speicher, q->aufruf.argumente);
+                    z->aufruf.argumente_getrennt = q->aufruf.argumente_getrennt;
+                    if (q->aufruf.argumente_getrennt)
+                    {
+                        z->aufruf.erstellungszeit_argumente =
+                            syn_feld_knoten_klonen(speicher, q->aufruf.erstellungszeit_argumente);
+                    }
                     break;
                 case AST_KNOTEN_AUSDRUCK_AUSFÜHREN:
                     z->ausführen.ausdruck = syn_knoten_klonen(speicher, q->ausführen.ausdruck);
@@ -1829,6 +1844,9 @@ syn_knoten_klonen(BIS_speicher_t* speicher, SYN_knoten_t* knoten)
                     z->typ_als.typ_spez = syn_knoten_klonen(speicher, q->typ_als.typ_spez);
                     z->typ_als.vertrag_spez = syn_knoten_klonen(speicher, q->typ_als.vertrag_spez);
                     break;
+                case AST_KNOTEN_AUSDRUCK_TYP:
+                    z->typ.spezifizierung = syn_knoten_klonen(speicher, q->typ.spezifizierung);
+                    break;
                 case AST_KNOTEN_AUSDRUCK_UNDEFINIERT:
                     break;
                 default:
@@ -1845,6 +1863,8 @@ syn_knoten_klonen(BIS_speicher_t* speicher, SYN_knoten_t* knoten)
             z->ist_konst = q->ist_konst;
             z->ist_variadisch = q->ist_variadisch;
             z->ist_c_variadisch = q->ist_c_variadisch;
+            z->ist_bestimmend = q->ist_bestimmend;
+            z->index_bestimmend = q->index_bestimmend;
             switch (knoten->art)
             {
                 case AST_KNOTEN_SPEZIFIZIERUNG_BEZEICHNER:

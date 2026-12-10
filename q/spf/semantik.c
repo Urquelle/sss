@@ -3208,6 +3208,17 @@ sem_spezifizierung_analysieren(
 
             if (symbol == NULL || symbol->art != SYM_DATENTYP || symbol->datentyp == NULL)
             {
+                // Ein einzelner Großbuchstabe ist üblicherweise ein generischer Name, dem das `?` fehlt
+                if (symbol == NULL && name.größe == 1 && name.daten[0] >= 'A' && name.daten[0] <= 'Z')
+                {
+                    char buf[256];
+                    int n = snprintf(buf, sizeof(buf),
+                        "Unbekannter Datentyp '%.*s'. Soll er generisch sein, steht '?%.*s' an der Stelle, die ihn "
+                        "bestimmt.", (int)name.größe, name.daten, (int)name.größe, name.daten);
+                    spf_diagnostik_melden_fehler_generik(speicher, semantik->diagnostik, knoten->spanne,
+                        sem_text_kopieren(speicher, buf, n > 0 ? (g64)n : 0));
+                    return semantik->typen.ungültig;
+                }
                 spf_diagnostik_melden_fehler_unbekannter_datentyp(
                     speicher, semantik->diagnostik, knoten->spanne, name);
                 return semantik->typen.ungültig;
@@ -4359,45 +4370,11 @@ sem_ausdruck_analysieren_kern(
                 }
                 else if (basis->symbol->art == SYM_ROUTINE)
                 {
-                    if (!knoten->ist_aufruf_ziel)
-                    {
-                        spf_diagnostik_melden_fehler_routinenwert(speicher, semantik->diagnostik, knoten->spanne,
-                            bis_text("Eine generische Routine kann noch nicht als Wert verwendet werden."));
-                        knoten->datentyp = semantik->typen.ungültig;
-                        return;
-                    }
-                    SEM_datentyp_t* t_arg = NULL;
-                    g64 k_arg = 0;
-                    w32 ist_k = false;
-                    BIS_feld_t gparams = basis->symbol->knoten->deklaration->generik_parameter;
-                    if (bis_feld_anzahl(gparams) == 1)
-                    {
-                        SYN_generik_param_t* gp0 = bis_feld_zgr_element(gparams, 0);
-                        ist_k = gp0->ist_konst;
-                    }
-                    if (ist_k)
-                    {
-                        sem_ausdruck_analysieren(speicher, semantik, index, semantik->typen.n64);
-                        sem_konstante_ganzzahl_auswerten(index, &k_arg);
-                        t_arg = semantik->typen.n64;
-                    }
-                    else
-                    {
-                        sem_ausdruck_analysieren(speicher, semantik, index, NULL);
-                        t_arg = index->datentyp;
-                    }
-                    SEM_monomorph_routine_t* mono = sem_generik_routine_instanziieren(
-                        speicher, semantik, basis->symbol, &t_arg, &k_arg, &ist_k, 1, knoten->spanne);
-                    if (mono != NULL)
-                    {
-                        knoten->symbol = mono->symbol;
-                        knoten->datentyp = mono->datentyp;
-                    }
-                    else
-                    {
-                        knoten->datentyp = semantik->typen.ungültig;
-                    }
-                    break;
+                    spf_diagnostik_melden_fehler_generik(
+                        speicher, semantik->diagnostik, knoten->spanne,
+                        bis_text("Routinen nehmen keine Typargumente in []: ein Argument an der '?'-Stelle bestimmt den Typ."));
+                    knoten->datentyp = semantik->typen.ungültig;
+                    return;
                 }
             }
 
@@ -4459,43 +4436,10 @@ sem_ausdruck_analysieren_kern(
                 }
                 else if (basis->symbol->art == SYM_ROUTINE)
                 {
-                    g32 ta_anz = bis_feld_anzahl(targs);
-                    BIS_feld_t gparams = basis->symbol->knoten->deklaration->generik_parameter;
-                    SEM_datentyp_t** typ_a = speicher->Anfordern(speicher, (g64)(ta_anz > 0 ? ta_anz : 1) * (g64)sizeof(SEM_datentyp_t*));
-                    g64* konst_a = speicher->Anfordern(speicher, (g64)(ta_anz > 0 ? ta_anz : 1) * (g64)sizeof(g64));
-                    w32* ist_k = speicher->Anfordern(speicher, (g64)(ta_anz > 0 ? ta_anz : 1) * (g64)sizeof(w32));
-                    for (g32 i = 0; i < ta_anz; ++i)
-                    {
-                        SYN_knoten_t* ak = bis_feld_zgr_element(targs, i);
-                        ist_k[i] = (i < bis_feld_anzahl(gparams)) && ((SYN_generik_param_t*)bis_feld_zgr_element(gparams, i))->ist_konst;
-                        konst_a[i] = 0;
-                        if (ist_k[i])
-                        {
-                            sem_ausdruck_analysieren(speicher, semantik, ak, semantik->typen.n64);
-                            sem_konstante_ganzzahl_auswerten(ak, &konst_a[i]);
-                            typ_a[i] = semantik->typen.n64;
-                        }
-                        else if (ak->kategorie == AST_KNOTEN_KATEGORIE_SPEZIFIZIERUNG)
-                        {
-                            typ_a[i] = sem_spezifizierung_analysieren(speicher, semantik, ak);
-                        }
-                        else
-                        {
-                            sem_ausdruck_analysieren(speicher, semantik, ak, NULL);
-                            typ_a[i] = ak->datentyp;
-                        }
-                    }
-                    SEM_monomorph_routine_t* mono = sem_generik_routine_instanziieren(
-                        speicher, semantik, basis->symbol, typ_a, konst_a, ist_k, ta_anz, knoten->spanne);
-                    if (mono != NULL)
-                    {
-                        knoten->symbol = mono->symbol;
-                        knoten->datentyp = mono->datentyp;
-                    }
-                    else
-                    {
-                        knoten->datentyp = semantik->typen.ungültig;
-                    }
+                    spf_diagnostik_melden_fehler_generik(
+                        speicher, semantik->diagnostik, knoten->spanne,
+                        bis_text("Routinen nehmen keine Typargumente in []: ein Argument an der '?'-Stelle bestimmt den Typ."));
+                    knoten->datentyp = semantik->typen.ungültig;
                     break;
                 }
             }
@@ -4503,6 +4447,14 @@ sem_ausdruck_analysieren_kern(
             spf_diagnostik_melden_fehler_generik(
                 speicher, semantik->diagnostik, knoten->spanne,
                 bis_text("Ausdruck ist keine generische Vorlage."));
+            knoten->datentyp = semantik->typen.ungültig;
+        } break;
+
+        case AST_KNOTEN_AUSDRUCK_TYP:
+        {
+            spf_diagnostik_melden_fehler_generik(
+                speicher, semantik->diagnostik, knoten->spanne,
+                bis_text("Ein Typ steht nur als Argument für einen Parameter '?T | typ'."));
             knoten->datentyp = semantik->typen.ungültig;
         } break;
 
@@ -5340,7 +5292,7 @@ sem_ausdruck_analysieren_kern(
                 return;
             }
 
-            // Fall F: Generische Routine mit Typ-Inferenz: `Tausche(&x; &y)` (ohne explizites `[T]`)
+            // Fall F: Generische Routine: die Argumente an den `?`-Stellen bestimmen die Typen (k/polymorphism.md)
             if (basis != NULL && basis->symbol != NULL && basis->datentyp != NULL &&
                 basis->datentyp->art == SPF_DATENTYP_ART_ROUTINE && basis->datentyp->ist_generisch_vorlage &&
                 basis->symbol->knoten != NULL)
@@ -5350,6 +5302,12 @@ sem_ausdruck_analysieren_kern(
                 BIS_feld_t gparams = gdekl->deklaration->generik_parameter;
                 g32 gp_anz = bis_feld_anzahl(gparams);
                 BIS_feld_t rparams = grausdr->ausdruck->routine.parameter;
+                sem_generik_arten_klären(semantik, basis->symbol, gparams);
+                if (!sem_erstellungszeit_argumente_trennen(speicher, semantik, gparams, ausdruck, knoten->spanne))
+                {
+                    knoten->datentyp = semantik->typen.ungültig;
+                    return;
+                }
                 sem_argumente_vorbereiten(speicher, gdekl, &ausdruck->aufruf.argumente, knoten->spanne, 0);
                 g32 arg_anz = bis_feld_anzahl(ausdruck->aufruf.argumente);
                 if (arg_anz != bis_feld_anzahl(rparams))
@@ -5366,9 +5324,32 @@ sem_ausdruck_analysieren_kern(
                 memset(geb_t, 0, (size_t)gp_anz * sizeof(SEM_datentyp_t*));
                 memset(geb_k, 0, (size_t)gp_anz * sizeof(g64));
                 memset(geb_mask, 0, (size_t)gp_anz * sizeof(w32));
+                g32 erstellungszeit = 0;
+                w32 argument_fehler = false;
                 for (g32 gi = 0; gi < gp_anz; ++gi)
                 {
-                    ist_k[gi] = ((SYN_generik_param_t*)bis_feld_zgr_element(gparams, gi))->ist_konst;
+                    SYN_generik_param_t* gp = bis_feld_zgr_element(gparams, gi);
+                    ist_k[gi] = gp->ist_konst;
+                    if (gp->argument_position < 0)
+                    {
+                        continue;
+                    }
+                    SYN_knoten_t* arg = bis_feld_zgr_element(ausdruck->aufruf.erstellungszeit_argumente, erstellungszeit++);
+                    if (gp->ist_konst)
+                    {
+                        geb_mask[gi] = sem_generik_wert_argument(speicher, semantik, gp, arg, &geb_k[gi]);
+                    }
+                    else
+                    {
+                        geb_t[gi] = sem_generik_typ_argument(speicher, semantik, arg);
+                        geb_mask[gi] = Datentyp_Gültig(geb_t[gi]);
+                    }
+                    argument_fehler = argument_fehler || !geb_mask[gi];
+                }
+                if (argument_fehler)
+                {
+                    knoten->datentyp = semantik->typen.ungültig;
+                    return;
                 }
 
                 for (g32 ai = 0; ai < arg_anz; ++ai)
@@ -5381,13 +5362,19 @@ sem_ausdruck_analysieren_kern(
                         SYN_knoten_t* pspez = pdekl->deklaration->spezifizierung;
                         SYN_knoten_t* espez = arg->ausdruck->variadisch.ist_spreizung
                             ? pspez : pspez->spezifizierung->feld.basis;
-                        for (g32 ei = 0; ei < bis_feld_anzahl(arg->ausdruck->variadisch.elemente); ++ei)
+                        for (g32 ei = 0; sem_generik_hat_markierung(pspez) &&
+                             ei < bis_feld_anzahl(arg->ausdruck->variadisch.elemente); ++ei)
                         {
                             SYN_knoten_t* element = bis_feld_zgr_element(arg->ausdruck->variadisch.elemente, ei);
                             sem_ausdruck_analysieren(speicher, semantik, element, NULL);
                             sem_generik_unifizieren(espez, sem_typ_konkretisieren(semantik, element->datentyp),
                                 gparams, geb_t, geb_k, geb_mask);
                         }
+                        continue;
+                    }
+                    // Nur Argumente an `?`-Stellen bestimmen etwas; die übrigen prüft später ihr Parametertyp
+                    if (!sem_generik_hat_markierung(pdekl->deklaration->spezifizierung))
+                    {
                         continue;
                     }
                     sem_ausdruck_analysieren(speicher, semantik, arg, NULL);
@@ -5400,9 +5387,15 @@ sem_ausdruck_analysieren_kern(
                 {
                     if (!geb_mask[gi])
                     {
+                        SYN_generik_param_t* gp = bis_feld_zgr_element(gparams, gi);
+                        char buf[256];
+                        int n = snprintf(buf, sizeof(buf),
+                            "'%.*s' lässt sich nicht bestimmen: das Argument an der '?%.*s'-Stelle fehlt oder passt "
+                            "nicht (ohne variable Argumente hilft eine leere Folge: '..leer').",
+                            (int)gp->name.größe, gp->name.daten, (int)gp->name.größe, gp->name.daten);
                         spf_diagnostik_melden_fehler_generik(
                             speicher, semantik->diagnostik, knoten->spanne,
-                            bis_text("Generischer Typparameter konnte nicht inferiert werden; bitte explizit [...] angeben."));
+                            sem_text_kopieren(speicher, buf, n > 0 ? (g64)n : 0));
                         alle_gebunden = false;
                     }
                     else if (ist_k[gi])

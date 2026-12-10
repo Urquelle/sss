@@ -76,7 +76,7 @@ For 32- and 64-bit integers (`G32`, `N32`, `G64`, `N64`). All operations are **s
 - A routine the Ersteller implements itself is declared without a body and marked `#eingebaut`:
 
 ```sss
-Addieren[T] || (ziel | *T; wert | T) -> T #eingebaut.
+Addieren || (ziel | *?T; wert | T) -> T #eingebaut.
 ```
 
 - `#eingebaut` is allowed only in modules shipped with the Ersteller.

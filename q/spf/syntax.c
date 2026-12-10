@@ -318,6 +318,145 @@ spf_syn_generik_parameter_einlesen(BIS_speicher_t* speicher, SPF_syntax_t* synta
     return erg;
 }
 
+static void
+spf_syn_generik_fehler(BIS_speicher_t* speicher, SPF_syntax_t* syntax, SPF_spanne_t spanne, char* nachricht)
+{
+    spf_diagnostik_melden_fehler_generik(speicher, &syntax->diagnostik, spanne, bis_text(nachricht));
+}
+
+// Neuer Generik-Parameter aus einer `?`-Markierung (k/polymorphism.md): jeder Name wird genau einmal markiert
+static SYN_generik_param_t*
+spf_syn_markierung_anlegen(
+    BIS_speicher_t* speicher,
+    SPF_syntax_t* syntax,
+    SPF_glied_t* name,
+    w32 ist_konst,
+    SPF_spanne_t spanne)
+{
+    if (syntax->markierungen == NULL)
+    {
+        spf_syn_generik_fehler(speicher, syntax, spanne,
+            "'?' steht nur in den Parametern einer Routine, nicht im Rückgabetyp oder an anderen Stellen.");
+        return NULL;
+    }
+    g32 anzahl = bis_feld_anzahl(*syntax->markierungen);
+    for (g32 i = 0; i < anzahl; ++i)
+    {
+        SYN_generik_param_t* gp = bis_feld_zgr_element(*syntax->markierungen, i);
+        if (bis_text_ist_gleich(gp->name, name->text))
+        {
+            spf_syn_generik_fehler(speicher, syntax, spanne,
+                "Ein Name wird je Signatur nur einmal mit '?' markiert; die anderen Stellen nennen ihn ohne '?'.");
+            return NULL;
+        }
+    }
+    SYN_generik_param_t* gp = syn_generik_param(
+        speicher, spanne, name->text, ist_konst, NULL, bis_feld_zgr(speicher, sizeof(SYN_knoten_t)), NULL);
+    // Das Feld hält eine Kopie; weitere Angaben gehören dorthin
+    return bis_feld_zgr_hinzufügen(speicher, syntax->markierungen, gp);
+}
+
+// `| Vertrag ∧ Vertrag` hinter der bestimmenden Stelle; ohne Parameter (nach einem Fehler) nur überlesen
+static void
+spf_syn_schranken_einlesen(BIS_speicher_t* speicher, SPF_syntax_t* syntax, SYN_generik_param_t* gp)
+{
+    for (;;)
+    {
+        SYN_knoten_t* schranke = spf_syn_spezifizierung_einlesen(speicher, syntax);
+        if (!Spezifizierung_Gültig(schranke))
+        {
+            break;
+        }
+        if (gp != NULL)
+        {
+            bis_feld_zgr_hinzufügen(speicher, &gp->schranken, schranke);
+        }
+        if (!spf_syn_passt(syntax, SPF_GLIED_LUND))
+        {
+            break;
+        }
+    }
+}
+
+// `?T | typ` (Typ als Argument) und `?n | G32` (Wert, der beim Erstellen feststeht): beides wird nicht zum
+// Parameter der Ausprägung, sondern bindet den Namen an der Stelle `position` des Aufrufs
+static void
+spf_syn_erstellungszeit_parameter_einlesen(BIS_speicher_t* speicher, SPF_syntax_t* syntax, g32 position)
+{
+    SPF_glied_t* zeichen = spf_syn_weiter(syntax, 1); // '?'
+    SPF_glied_t* name = spf_syn_weiter(syntax, 1);
+    spf_syn_weiter(syntax, 1); // '|'
+
+    w32 ist_typ = spf_syn_ist_schlüsselwort(syntax, SCHLÜSSELWORT_TYP, 0);
+    SYN_knoten_t* konst_typ = NULL;
+    if (ist_typ)
+    {
+        spf_syn_weiter(syntax, 1); // 'typ'
+    }
+    else
+    {
+        konst_typ = spf_syn_spezifizierung_einlesen(speicher, syntax);
+    }
+
+    SYN_generik_param_t* gp = spf_syn_markierung_anlegen(
+        speicher, syntax, name, !ist_typ, spf_spanne_bereich(zeichen->spanne, name->spanne));
+    if (gp != NULL)
+    {
+        gp->konst_typ = konst_typ;
+        gp->argument_position = position;
+    }
+    if (spf_syn_passt(syntax, SPF_GLIED_BALKEN))
+    {
+        if (!ist_typ)
+        {
+            spf_syn_generik_fehler(speicher, syntax, name->spanne,
+                "Eine Schranke gehört zu einem Typ: '?T | typ | Vertrag' oder 'x | ?T | Vertrag'.");
+        }
+        spf_syn_schranken_einlesen(speicher, syntax, ist_typ ? gp : NULL);
+    }
+    if (spf_syn_passt(syntax, SPF_GLIED_ZUWEISUNG))
+    {
+        spf_syn_generik_fehler(speicher, syntax, name->spanne,
+            "Ein Parameter, der beim Erstellen feststeht, hat keinen Standardwert.");
+        (void)spf_syn_ausdruck_einlesen(speicher, syntax);
+    }
+}
+
+static void
+spf_syn_alte_generik_melden(BIS_speicher_t* speicher, SPF_syntax_t* syntax, SPF_spanne_t spanne)
+{
+    spf_syn_generik_fehler(speicher, syntax, spanne,
+        "Bei Routinen entfällt die Liste [T]: die bestimmende Stelle erhält '?', z. B. (a | *?T), "
+        "ein Typ als Argument ist '?T | typ'.");
+}
+
+// Eine Routine darf mit `wobei` nur assoziierte Typen einschränken; der Name selbst trägt die Schranke am `?`
+static void
+spf_syn_routine_wobei_prüfen(BIS_speicher_t* speicher, SPF_syntax_t* syntax, BIS_Feld(SYN_wobei_schranke_t*) wobei)
+{
+    for (g32 i = 0; i < bis_feld_anzahl(wobei); ++i)
+    {
+        SYN_wobei_schranke_t* ws = bis_feld_zgr_element(wobei, i);
+        if (ws->ziel_spez->art != AST_KNOTEN_SPEZIFIZIERUNG_ASSOZIIERT)
+        {
+            spf_syn_generik_fehler(speicher, syntax, ws->spanne,
+                "'wobei' schränkt bei Routinen nur assoziierte Typen (T/Element) ein; die Schranke von T steht "
+                "an der Stelle: ?T | Vertrag.");
+        }
+    }
+}
+
+static void
+spf_syn_methode_ohne_generik_prüfen(BIS_speicher_t* speicher, SPF_syntax_t* syntax, SYN_knoten_t* mitglied)
+{
+    if (mitglied->art == AST_KNOTEN_DEKLARATION_ROUTINE &&
+        bis_feld_anzahl(mitglied->deklaration->generik_parameter) > 0)
+    {
+        spf_syn_generik_fehler(speicher, syntax, mitglied->spanne,
+            "Methoden mit eigenen generischen Parametern gibt es noch nicht.");
+    }
+}
+
 static BIS_Feld(SYN_wobei_schranke_t*)
 spf_syn_wobei_einlesen(BIS_speicher_t* speicher, SPF_syntax_t* syntax)
 {
@@ -497,6 +636,7 @@ spf_syn_vertrag_ausdruck_einlesen(BIS_speicher_t* speicher, SPF_syntax_t* syntax
         }
 
         SYN_knoten_t* mitglied = spf_syn_mitglied_einlesen(speicher, syntax, true);
+        spf_syn_methode_ohne_generik_prüfen(speicher, syntax, mitglied);
         if (mitglied->art == AST_KNOTEN_DEKLARATION_ROUTINE)
         {
             bis_feld_zgr_hinzufügen(speicher, &methoden, mitglied);
@@ -566,6 +706,7 @@ spf_syn_impl_anweisung_einlesen(BIS_speicher_t* speicher, SPF_syntax_t* syntax)
         }
 
         SYN_knoten_t* mitglied = spf_syn_mitglied_einlesen(speicher, syntax, true);
+        spf_syn_methode_ohne_generik_prüfen(speicher, syntax, mitglied);
         if (mitglied->art == AST_KNOTEN_DEKLARATION_ROUTINE)
         {
             bis_feld_zgr_hinzufügen(speicher, &methoden, mitglied);
@@ -643,6 +784,7 @@ spf_syntax(SPF_schöpfer_t* schöpfer, BIS_text_t quelle, BIS_Feld(SPF_glied_t*)
     erg->verworfen_tiefe = 0;
     erg->export_sperre = 0;
     erg->geladene = NULL;
+    erg->markierungen = NULL;
     erg->diagnostik.meldungen = bis_feld_zgr(schöpfer->pspeicher, sizeof(SPF_meldung_t));
 
     return erg;
@@ -2499,7 +2641,7 @@ spf_syn_deklaration_einlesen(BIS_speicher_t* speicher, SPF_syntax_t* syntax, w32
 
     else if (spf_syn_passt(syntax, SPF_GLIED_BALKEN))
     {
-        // Generische Routine: `Tausche || [T](a | *T; b | *T) { ... }`
+        // Alte Schreibweise `Tausche || [T](…)`: einlesen, damit die Meldung an der Liste steht
         if (spf_syn_ist(syntax, SPF_GLIED_EKLAMMER_AUF, 0))
         {
             gparams = spf_syn_generik_parameter_einlesen(speicher, syntax);
@@ -2511,7 +2653,12 @@ spf_syn_deklaration_einlesen(BIS_speicher_t* speicher, SPF_syntax_t* syntax, w32
             if (knoten->art == AST_KNOTEN_AUSDRUCK_ROUTINE)
             {
                 SYN_ausdruck_t* ausdruck = knoten->ausdruck;
-                ausdruck->routine.generik_parameter = gparams;
+                if (bis_feld_anzahl(gparams) > 0)
+                {
+                    spf_syn_alte_generik_melden(speicher, syntax, anfang->spanne);
+                }
+                gparams = ausdruck->routine.generik_parameter;
+                spf_syn_routine_wobei_prüfen(speicher, syntax, ausdruck->routine.wobei_schranken);
                 if (ausdruck->routine.rumpf == NULL || ausdruck->routine.rumpf->art == AST_KNOTEN_ANWEISUNG_UNGÜLTIG)
                 {
                     if (spf_syn_ist_direktive(syntax, SCHLÜSSELWORT_EINGEBAUT))
@@ -2766,10 +2913,31 @@ spf_syn_pratt_ausdruck_einlesen(BIS_speicher_t* speicher, SPF_syntax_t* syntax, 
     return erg;
 }
 
-// Aufrufargument: Ausdruck oder `..folge` (an einen variadischen Parameter weiterreichen)
+// Beginnt hier eine Typschreibweise, die kein Ausdruck ist (`[4]G32`, `konst T`, `*[*]T`)?
+static w32
+spf_syn_ist_nur_typ(SPF_syntax_t* syntax)
+{
+    g32 k = 0;
+    while (spf_syn_ist(syntax, SPF_GLIED_STERN, k))
+    {
+        k += 1;
+    }
+    return spf_syn_ist(syntax, SPF_GLIED_EKLAMMER_AUF, k) ||
+           spf_syn_ist_schlüsselwort(syntax, SCHLÜSSELWORT_KONST, k) ||
+           spf_syn_ist_schlüsselwort(syntax, SCHLÜSSELWORT_DYN, k);
+}
+
+// Aufrufargument: Ausdruck, Typ (für `?T | typ`) oder `..folge` (an einen variadischen Parameter weiterreichen)
 static SYN_knoten_t*
 spf_syn_argument_einlesen(BIS_speicher_t* speicher, SPF_syntax_t* syntax)
 {
+    if (spf_syn_ist_nur_typ(syntax))
+    {
+        SYN_knoten_t* spez = spf_syn_spezifizierung_einlesen(speicher, syntax);
+        return Spezifizierung_Gültig(spez)
+            ? syn_ausdruck_typ(speicher, spez->spanne, spez)
+            : syn_ausdruck_ungültig(speicher, spez->spanne);
+    }
     if (!spf_syn_ist(syntax, SPF_GLIED_PUNKT_PUNKT, 0))
     {
         return spf_syn_ausdruck_einlesen(speicher, syntax);
@@ -2959,8 +3127,11 @@ spf_syn_postfix_ausdruck_einlesen(BIS_speicher_t* speicher, SPF_syntax_t* syntax
 }
 
 static SYN_knoten_t*
-spf_syn_routine_versuchen(BIS_speicher_t* speicher, SPF_syntax_t* syntax, SPF_glied_t* klammer_auf)
+spf_syn_routine_kern(BIS_speicher_t* speicher, SPF_syntax_t* syntax, SPF_glied_t* klammer_auf)
 {
+    BIS_Feld(SYN_generik_param_t*) markiert = bis_feld_zgr(speicher, sizeof(SYN_generik_param_t));
+    syntax->markierungen = &markiert;
+    g32 stellen = 0; // Parameter im Aufruf, auch die, die nur beim Erstellen existieren
     BIS_Feld(Syn_Deklaration) parameter = bis_feld_zgr(speicher, sizeof(Syn_Deklaration));
     bool könnte_routine_sein = true;
     w32 ist_methode = false;
@@ -3026,6 +3197,19 @@ spf_syn_routine_versuchen(BIS_speicher_t* speicher, SPF_syntax_t* syntax, SPF_gl
                 ist_methode = true;
                 ego_ist_zeiger = false;
             }
+            else if (spf_syn_ist(syntax, SPF_GLIED_FRAGEZEICHEN, 0) &&
+                     spf_syn_ist(syntax, SPF_GLIED_BEZEICHNER, 1) &&
+                     spf_syn_ist(syntax, SPF_GLIED_BALKEN, 2))
+            {
+                g32 vorhanden = bis_feld_anzahl(parameter);
+                if (vorhanden > 0 && syn_parameter_ist_variadisch(bis_feld_zgr_element(parameter, vorhanden - 1)))
+                {
+                    spf_syn_generik_fehler(speicher, syntax, spf_syn_glied(syntax, 0)->spanne,
+                        "Hinter einem variadischen Parameter '..T' steht kein weiterer Parameter.");
+                }
+                spf_syn_erstellungszeit_parameter_einlesen(speicher, syntax, stellen);
+                stellen += 1;
+            }
             else
             {
                 SPF_glied_t* mit_wort = spf_syn_ist_schlüsselwort(syntax, SCHLÜSSELWORT_MIT, 0)
@@ -3040,6 +3224,14 @@ spf_syn_routine_versuchen(BIS_speicher_t* speicher, SPF_syntax_t* syntax, SPF_gl
                 }
 
                 bis_feld_zgr_hinzufügen(speicher, &parameter, param);
+                stellen += 1;
+                SYN_knoten_t* spez = param->deklaration->spezifizierung;
+                if (Spezifizierung_Gültig(spez) && spez->art == AST_KNOTEN_SPEZIFIZIERUNG_BEZEICHNER &&
+                    bis_text_ist_gleich(spez->spezifizierung->bezeichner.name, bis_text(SCHLÜSSELWORT_TYP)))
+                {
+                    spf_syn_generik_fehler(speicher, syntax, spez->spanne,
+                        "Ein Typ als Parameter wird '?T | typ' geschrieben.");
+                }
 
                 if (mit_wort != NULL)
                 {
@@ -3063,6 +3255,7 @@ spf_syn_routine_versuchen(BIS_speicher_t* speicher, SPF_syntax_t* syntax, SPF_gl
             }
         }
     }
+    syntax->markierungen = NULL; // Rückgabetyp und Rumpf markieren nichts
 
     if (könnte_routine_sein
     &&  spf_syn_glied(syntax, 0)->art == SPF_GLIED_RKLAMMER_ZU)
@@ -3204,6 +3397,7 @@ spf_syn_routine_versuchen(BIS_speicher_t* speicher, SPF_syntax_t* syntax, SPF_gl
             );
             erg->ausdruck->routine.rückgaben = rückgaben;
             erg->ausdruck->routine.wobei_schranken = wobei;
+            erg->ausdruck->routine.generik_parameter = markiert;
             erg->ausdruck->routine.ist_methode = ist_methode;
             erg->ausdruck->routine.ego_ist_zeiger = ego_ist_zeiger;
             erg->ausdruck->routine.ist_export = ist_export;
@@ -3249,6 +3443,7 @@ spf_syn_routine_versuchen(BIS_speicher_t* speicher, SPF_syntax_t* syntax, SPF_gl
             );
             erg->ausdruck->routine.rückgaben = rückgaben;
             erg->ausdruck->routine.wobei_schranken = wobei;
+            erg->ausdruck->routine.generik_parameter = markiert;
             erg->ausdruck->routine.ist_methode = ist_methode;
             erg->ausdruck->routine.ego_ist_zeiger = ego_ist_zeiger;
             erg->ausdruck->routine.ist_export = ist_export;
@@ -3261,6 +3456,15 @@ spf_syn_routine_versuchen(BIS_speicher_t* speicher, SPF_syntax_t* syntax, SPF_gl
 
     syntax->glied_index = vorheriger_index;
     return NULL;
+}
+
+static SYN_knoten_t*
+spf_syn_routine_versuchen(BIS_speicher_t* speicher, SPF_syntax_t* syntax, SPF_glied_t* klammer_auf)
+{
+    BIS_feld_t* vorher = syntax->markierungen;
+    SYN_knoten_t* erg = spf_syn_routine_kern(speicher, syntax, klammer_auf);
+    syntax->markierungen = vorher;
+    return erg;
 }
 
 static SYN_knoten_t*
@@ -3734,7 +3938,29 @@ spf_syn_spezifizierung_einlesen(BIS_speicher_t* speicher, SPF_syntax_t* syntax)
 static SYN_knoten_t*
 spf_syn_spezifizierung_einlesen_kern(BIS_speicher_t* speicher, SPF_syntax_t* syntax)
 {
-    if (spf_syn_ist_schlüsselwort(syntax, SCHLÜSSELWORT_KONST, 0))
+    // `?T`: diese Stelle bestimmt T; `| Vertrag` dahinter schränkt ein
+    if (spf_syn_ist(syntax, SPF_GLIED_FRAGEZEICHEN, 0))
+    {
+        SPF_glied_t* zeichen = spf_syn_weiter(syntax, 1);
+        SPF_glied_t* name = spf_syn_erwarte(syntax, SPF_GLIED_BEZEICHNER);
+        if (name == NULL)
+        {
+            spf_syn_generik_fehler(speicher, syntax, zeichen->spanne, "Hinter '?' steht ein Name, z. B. ?T.");
+            return syn_spezifizierung_ungültig(speicher, zeichen->spanne);
+        }
+        SYN_knoten_t* erg = syn_spezifizierung_bezeichner(speicher, name->spanne, name->text);
+        erg->spezifizierung->bezeichner.typ_argumente = bis_feld_zgr(speicher, sizeof(SYN_knoten_t));
+        erg->spezifizierung->ist_bestimmend = true;
+        SYN_generik_param_t* gp = spf_syn_markierung_anlegen(
+            speicher, syntax, name, false, spf_spanne_bereich(zeichen->spanne, name->spanne));
+        if (spf_syn_passt(syntax, SPF_GLIED_BALKEN))
+        {
+            spf_syn_schranken_einlesen(speicher, syntax, gp);
+        }
+        return erg;
+    }
+
+    else if (spf_syn_ist_schlüsselwort(syntax, SCHLÜSSELWORT_KONST, 0))
     {
         SPF_glied_t* sw = spf_syn_weiter(syntax, 1);
         SYN_knoten_t* basis = spf_syn_spezifizierung_einlesen(speicher, syntax);
@@ -3784,7 +4010,21 @@ spf_syn_spezifizierung_einlesen_kern(BIS_speicher_t* speicher, SPF_syntax_t* syn
             return erg;
         }
 
-        SYN_knoten_t* ausdruck = spf_syn_ausdruck_einlesen(speicher, syntax);
+        SYN_knoten_t* ausdruck = NULL;
+        w32 bestimmt_länge = spf_syn_ist(syntax, SPF_GLIED_FRAGEZEICHEN, 0) &&
+                             spf_syn_ist(syntax, SPF_GLIED_BEZEICHNER, 1) &&
+                             spf_syn_ist(syntax, SPF_GLIED_EKLAMMER_ZU, 2);
+        if (bestimmt_länge) // `[?N]T`
+        {
+            SPF_glied_t* zeichen = spf_syn_weiter(syntax, 1);
+            SPF_glied_t* name = spf_syn_weiter(syntax, 1);
+            spf_syn_markierung_anlegen(speicher, syntax, name, true, spf_spanne_bereich(zeichen->spanne, name->spanne));
+            ausdruck = syn_ausdruck_bezeichner(speicher, name->spanne, name->text);
+        }
+        else
+        {
+            ausdruck = spf_syn_ausdruck_einlesen(speicher, syntax);
+        }
         spf_syn_erwarte(syntax, SPF_GLIED_EKLAMMER_ZU);
         SYN_knoten_t* basis = spf_syn_spezifizierung_einlesen(speicher, syntax);
 
@@ -3795,6 +4035,7 @@ spf_syn_spezifizierung_einlesen_kern(BIS_speicher_t* speicher, SPF_syntax_t* syn
             basis,
             ausdruck
         );
+        erg->spezifizierung->index_bestimmend = bestimmt_länge;
 
         return erg;
     }
@@ -3910,7 +4151,25 @@ spf_syn_spezifizierung_einlesen_kern(BIS_speicher_t* speicher, SPF_syntax_t* syn
                 }
                 else
                 {
+                    // `Name[?X]` ohne Schranke: ob X Typ oder Konstante ist, steht erst in der Vorlage
+                    w32 offen = spf_syn_ist(syntax, SPF_GLIED_FRAGEZEICHEN, 0) &&
+                                spf_syn_ist(syntax, SPF_GLIED_BEZEICHNER, 1) &&
+                                (spf_syn_ist(syntax, SPF_GLIED_STRICHPUNKT, 2) ||
+                                 spf_syn_ist(syntax, SPF_GLIED_EKLAMMER_ZU, 2));
                     arg = spf_syn_spezifizierung_einlesen(speicher, syntax);
+                    if (offen && syntax->markierungen != NULL)
+                    {
+                        for (g32 i = 0; i < bis_feld_anzahl(*syntax->markierungen); ++i)
+                        {
+                            SYN_generik_param_t* gp = bis_feld_zgr_element(*syntax->markierungen, i);
+                            if (arg->art == AST_KNOTEN_SPEZIFIZIERUNG_BEZEICHNER &&
+                                bis_text_ist_gleich(gp->name, arg->spezifizierung->bezeichner.name))
+                            {
+                                gp->vorlage_name = name->text;
+                                gp->vorlage_index = bis_feld_anzahl(erg->spezifizierung->bezeichner.typ_argumente);
+                            }
+                        }
+                    }
                 }
                 bis_feld_zgr_hinzufügen(speicher, &erg->spezifizierung->bezeichner.typ_argumente, arg);
                 if (!spf_syn_passt(syntax, SPF_GLIED_STRICHPUNKT))

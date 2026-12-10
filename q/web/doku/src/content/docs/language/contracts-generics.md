@@ -55,24 +55,76 @@ Matrix[T; N | N64] || schablone
     daten | [N]T.
 }
 
-## the type argument is inferred
-Tausche || [T](a | *T; b | *T)
+## a routine is generic when its signature marks a place with `?`
+Tausche || (a | *?T; b | *T)
 {
     tmp |= *a. *a = *b. *b = tmp.
 }
 ```
 
-## Bounds with `wobei`
+Types (`schablone`, `variante`, `vertrag`, `typ`) and `impl` blocks list their parameters in
+`[…]`. Routines do not.
 
-Bounds can be written inline (`[T | Gleich ∧ Ordnung]`) or after the signature with `wobei`. Each
-bound has the form `Type | Contract ∧ Contract` and several are separated by `;`. `wobei` works on
-routines and on `impl` blocks.
+## Generic routines: `?`
+
+`?` marks the **one place** of the signature that determines a name. Every other occurrence is
+written without `?` and is checked against the type found there. The marked parameter need not be the
+first one.
+
+```sss
+## b determines T, so a literal as a adapts to it
+Größer || (a | T; b | ?T) -> T
+{
+    wenn a > b { ergo a. }
+    ergo b.
+}
+
+## the length of an array; N is a constant of type N64
+Länge || (feld | *[?N]?T) -> N64 { ergo N. }
+
+## a value that must be known at creation time (a literal or a constant parameter)
+Vielfaches || (x | G32; ?n | G32) -> G32 { ergo x * n. }
+
+## a type as an argument, for names no value argument reveals: Größe(*G32; 4)
+Größe || (?T | typ; anzahl | N64) -> N64
+{
+    einer | [1]T = {}.
+    ergo anzahl * einer/länge.
+}
+
+## variable arguments determine T
+Anzahl || (werte | ..?T) -> N64 { ergo werte/länge. }
+```
+
+- `?` appears in parameter types only (also nested: `*?T`, `[]?T`, `Option[?T]`, `(G32) -> ?U`), never
+  in the return type. A name is marked exactly once.
+- A routine takes no type arguments in `[]`. To force a type, type the argument:
+  `Größer(0; G64(5))`.
+- An argument for `?T | typ` may be written like any type: `Punkt`, `Liste[G32]`, `*G32`, `[4]G32`,
+  `*konst G32`. For a routine type pass an alias (`Rechner || typ = (G32) -> G32.`).
+- A call without variable arguments cannot determine `T` of `..?T`; spread an empty typed sequence
+  (`Anzahl(..leer)`).
+- Methods cannot declare their own generic parameters yet; they use those of their `impl` block.
+
+## Bounds
+
+A bound stands behind the marked place: `x | *?T | Anzeige`, `a | ?T | Gleich ∧ Ordnung`,
+`?T | typ | Anzeige`. A `vertrag` as bound requires an `impl`; a generic `schablone` or `variante`
+as bound requires `T` to be an instance of it. The body is checked where the routine is defined: an
+unbounded `T` can only be copied and passed on.
+
+`impl` blocks use `wobei` (`Type | Contract ∧ Contract`, several separated by `;`). On a routine
+`wobei` only bounds associated types, which have no marked place of their own.
 
 ```sss
 Anzeige || vertrag { Zeige || (*ego) -> G32. }
+Behälter || vertrag { Element | typ. }
 
 ## on a routine
-Doppelt || [T](x | *T) -> G32 wobei T | Anzeige { ergo x/Zeige() * 2. }
+Doppelt || (x | *?T | Anzeige) -> G32 { ergo x/Zeige() * 2. }
+
+## an associated type
+Prüfe || (a | *?T | Behälter) wobei T/Element | Anzeige { }
 
 ## on an impl block
 Box[T] || schablone { inhalt | T. }

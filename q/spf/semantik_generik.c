@@ -922,6 +922,25 @@ sem_impl_eintrag_analysieren(
     semantik->zone = vorher_zone;
 }
 
+// Nennt die Schranke eine generische `schablone` bzw. `variante` ohne Typargumente? Dann deren Vorlage, sonst NULL.
+static SEM_datentyp_t*
+sem_generik_schranke_vorlage(SEM_t* semantik, SYN_knoten_t* schranke)
+{
+    if (schranke == NULL || schranke->art != AST_KNOTEN_SPEZIFIZIERUNG_BEZEICHNER ||
+        bis_feld_anzahl(schranke->spezifizierung->bezeichner.typ_argumente) > 0)
+    {
+        return NULL;
+    }
+    SEM_symbol_t* symbol = spf_sem_zone_symbol_suchen(
+        semantik->zone, schranke->spezifizierung->bezeichner.name, true);
+    if (symbol == NULL || symbol->art != SYM_DATENTYP || symbol->datentyp == NULL ||
+        !symbol->datentyp->ist_generisch_vorlage || symbol->datentyp->art == SPF_DATENTYP_ART_VERTRAG)
+    {
+        return NULL;
+    }
+    return symbol->datentyp;
+}
+
 static w32
 sem_generik_schranken_prüfen(
     BIS_speicher_t* speicher,
@@ -951,6 +970,22 @@ sem_generik_schranken_prüfen(
         for (g32 s = 0; s < bis_feld_anzahl(gp->schranken); ++s)
         {
             SYN_knoten_t* sc_spez = bis_feld_zgr_element(gp->schranken, s);
+            SEM_datentyp_t* vorlage = sem_generik_schranke_vorlage(semantik, sc_spez);
+            if (vorlage != NULL)
+            {
+                // `?T | Box`: T muss eine Ausprägung von Box sein
+                if (arg_dt->art != SPF_DATENTYP_ART_GENERIK_PARAM && arg_dt->generik_vorlage != vorlage)
+                {
+                    if (!still)
+                    {
+                        spf_diagnostik_melden_fehler_generik(
+                            speicher, semantik->diagnostik, spanne,
+                            bis_text("Typargument ist keine Ausprägung der als Schranke genannten Vorlage."));
+                    }
+                    ok = false;
+                }
+                continue;
+            }
             SEM_datentyp_t* v_dt = sem_spezifizierung_analysieren(speicher, semantik, sc_spez);
             if (Datentyp_Gültig(v_dt) && v_dt->art == SPF_DATENTYP_ART_VERTRAG)
             {
@@ -1407,6 +1442,99 @@ sem_generik_routine_instanziieren(
     return eintrag;
 }
 
+static g32
+sem_generik_index(BIS_Feld(SYN_generik_param_t*) gparams, BIS_text_t name)
+{
+    for (g32 i = 0; i < bis_feld_anzahl(gparams); ++i)
+    {
+        SYN_generik_param_t* gp = bis_feld_zgr_element(gparams, i);
+        if (bis_text_ist_gleich(gp->name, name))
+        {
+            return i;
+        }
+    }
+    return -1;
+}
+
+// `Name[?X]`: ob X ein Typ oder eine Konstante ist, sagt der Parameter der Vorlage `Name`. Mehrfach wirkungslos.
+static void
+sem_generik_arten_klären(SEM_t* semantik, SEM_symbol_t* vorlage_sym, BIS_Feld(SYN_generik_param_t*) gparams)
+{
+    SEM_zone_t* zone = (vorlage_sym != NULL && vorlage_sym->zone != NULL && vorlage_sym->zone->über != NULL)
+        ? vorlage_sym->zone->über
+        : semantik->global;
+    for (g32 i = 0; i < bis_feld_anzahl(gparams); ++i)
+    {
+        SYN_generik_param_t* gp = bis_feld_zgr_element(gparams, i);
+        if (gp->vorlage_name.größe == 0 || gp->ist_konst)
+        {
+            continue;
+        }
+        SEM_symbol_t* typ = spf_sem_zone_symbol_suchen(zone, gp->vorlage_name, true);
+        if (typ == NULL || typ->art != SYM_DATENTYP || typ->knoten == NULL || typ->knoten->deklaration == NULL)
+        {
+            continue;
+        }
+        BIS_feld_t tparams = typ->knoten->deklaration->generik_parameter;
+        if (gp->vorlage_index < bis_feld_anzahl(tparams))
+        {
+            SYN_generik_param_t* tgp = bis_feld_zgr_element(tparams, gp->vorlage_index);
+            if (tgp->ist_konst)
+            {
+                gp->ist_konst = true;
+                gp->konst_typ = tgp->konst_typ;
+            }
+        }
+    }
+}
+
+// Steht in dieser Typschreibweise ein `?`
+static w32
+sem_generik_hat_markierung(SYN_knoten_t* spez)
+{
+    if (spez == NULL || spez->kategorie != AST_KNOTEN_KATEGORIE_SPEZIFIZIERUNG)
+    {
+        return false;
+    }
+    SYN_spezifizierung_t* s = spez->spezifizierung;
+    if (s->ist_bestimmend || s->index_bestimmend)
+    {
+        return true;
+    }
+    switch (spez->art)
+    {
+        case AST_KNOTEN_SPEZIFIZIERUNG_BEZEICHNER:
+            for (g32 i = 0; i < bis_feld_anzahl(s->bezeichner.typ_argumente); ++i)
+            {
+                if (sem_generik_hat_markierung(bis_feld_zgr_element(s->bezeichner.typ_argumente, i)))
+                {
+                    return true;
+                }
+            }
+            return false;
+
+        case AST_KNOTEN_SPEZIFIZIERUNG_ZEIGER:
+            return sem_generik_hat_markierung(s->zeiger.basis);
+
+        case AST_KNOTEN_SPEZIFIZIERUNG_FELD:
+            return sem_generik_hat_markierung(s->feld.basis);
+
+        case AST_KNOTEN_SPEZIFIZIERUNG_ROUTINE:
+            for (g32 i = 0; i < bis_feld_anzahl(s->routine.parameter); ++i)
+            {
+                if (sem_generik_hat_markierung(bis_feld_zgr_element(s->routine.parameter, i)))
+                {
+                    return true;
+                }
+            }
+            return sem_generik_hat_markierung(s->routine.rückgabe);
+
+        default:
+            return false;
+    }
+}
+
+// Bindet die Generik-Parameter aus dem Typ eines Arguments, nur an den mit `?` markierten Stellen
 static void
 sem_generik_unifizieren(
     SYN_knoten_t* param_spez,
@@ -1422,36 +1550,46 @@ sem_generik_unifizieren(
     {
         case AST_KNOTEN_SPEZIFIZIERUNG_BEZEICHNER:
         {
-            BIS_text_t pname = param_spez->spezifizierung->bezeichner.name;
-            g32 gp_anz = bis_feld_anzahl(gparams);
-            for (g32 i = 0; i < gp_anz; ++i)
+            if (param_spez->spezifizierung->ist_bestimmend)
             {
-                SYN_generik_param_t* gp = bis_feld_zgr_element(gparams, i);
-                if (!gp->ist_konst && bis_text_ist_gleich(gp->name, pname))
+                g32 i = sem_generik_index(gparams, param_spez->spezifizierung->bezeichner.name);
+                if (i >= 0 && !gebunden_mask[i] &&
+                    !((SYN_generik_param_t*)bis_feld_zgr_element(gparams, i))->ist_konst)
+                {
+                    gebunden_typen[i] = arg_dt;
+                    gebunden_mask[i] = true;
+                }
+                return;
+            }
+            // Generischer Container wie `Option[?T]` oder `Liste[?T]`
+            BIS_feld_t targs = param_spez->spezifizierung->bezeichner.typ_argumente;
+            g32 ta_anz = bis_feld_anzahl(targs);
+            if (ta_anz == 0 || arg_dt->generik_vorlage == NULL ||
+                bis_feld_anzahl(arg_dt->generik_typ_args) != ta_anz)
+            {
+                return;
+            }
+            for (g32 k = 0; k < ta_anz; ++k)
+            {
+                SYN_knoten_t* ta = bis_feld_zgr_element(targs, k);
+                if (ta->kategorie != AST_KNOTEN_KATEGORIE_SPEZIFIZIERUNG)
+                {
+                    continue;
+                }
+                g32 i = ta->art == AST_KNOTEN_SPEZIFIZIERUNG_BEZEICHNER && ta->spezifizierung->ist_bestimmend
+                    ? sem_generik_index(gparams, ta->spezifizierung->bezeichner.name)
+                    : -1;
+                if (i >= 0 && ((SYN_generik_param_t*)bis_feld_zgr_element(gparams, i))->ist_konst)
                 {
                     if (!gebunden_mask[i])
                     {
-                        gebunden_typen[i] = arg_dt;
+                        gebunden_konst[i] = *(g64*)bis_feld_zgr_element(arg_dt->generik_konst_args, k);
                         gebunden_mask[i] = true;
                     }
-                    return;
+                    continue;
                 }
-            }
-            // Generischer Container wie `Option[T]` oder `Liste[T]`
-            BIS_feld_t targs = param_spez->spezifizierung->bezeichner.typ_argumente;
-            g32 ta_anz = bis_feld_anzahl(targs);
-            if (ta_anz > 0 && arg_dt->generik_vorlage != NULL &&
-                bis_feld_anzahl(arg_dt->generik_typ_args) == ta_anz)
-            {
-                for (g32 k = 0; k < ta_anz; ++k)
-                {
-                    SYN_knoten_t* ta = bis_feld_zgr_element(targs, k);
-                    SEM_datentyp_t* konkret = *(SEM_datentyp_t**)bis_feld_zgr_element(arg_dt->generik_typ_args, k);
-                    if (ta->kategorie == AST_KNOTEN_KATEGORIE_SPEZIFIZIERUNG)
-                    {
-                        sem_generik_unifizieren(ta, konkret, gparams, gebunden_typen, gebunden_konst, gebunden_mask);
-                    }
-                }
+                SEM_datentyp_t* konkret = *(SEM_datentyp_t**)bis_feld_zgr_element(arg_dt->generik_typ_args, k);
+                sem_generik_unifizieren(ta, konkret, gparams, gebunden_typen, gebunden_konst, gebunden_mask);
             }
         } break;
 
@@ -1470,27 +1608,230 @@ sem_generik_unifizieren(
             {
                 sem_generik_unifizieren(param_spez->spezifizierung->feld.basis, arg_dt->feld.basis,
                     gparams, gebunden_typen, gebunden_konst, gebunden_mask);
-                if (Ausdruck_Gültig(param_spez->spezifizierung->feld.index) &&
-                    param_spez->spezifizierung->feld.index->art == AST_KNOTEN_AUSDRUCK_BEZEICHNER &&
-                    arg_dt->feld.anzahl >= 0)
+                if (param_spez->spezifizierung->index_bestimmend && arg_dt->feld.anzahl >= 0)
                 {
-                    BIS_text_t kn = param_spez->spezifizierung->feld.index->ausdruck->bezeichner.wert;
-                    for (g32 i = 0; i < bis_feld_anzahl(gparams); ++i)
+                    g32 i = sem_generik_index(
+                        gparams, param_spez->spezifizierung->feld.index->ausdruck->bezeichner.wert);
+                    if (i >= 0 && !gebunden_mask[i])
                     {
-                        SYN_generik_param_t* gp = bis_feld_zgr_element(gparams, i);
-                        if (gp->ist_konst && bis_text_ist_gleich(gp->name, kn) && !gebunden_mask[i])
-                        {
-                            gebunden_konst[i] = arg_dt->feld.anzahl;
-                            gebunden_mask[i] = true;
-                        }
+                        gebunden_konst[i] = arg_dt->feld.anzahl;
+                        gebunden_mask[i] = true;
                     }
                 }
+            }
+        } break;
+
+        case AST_KNOTEN_SPEZIFIZIERUNG_ROUTINE:
+        {
+            if (arg_dt->art != SPF_DATENTYP_ART_ROUTINE)
+            {
+                return;
+            }
+            BIS_feld_t sp = param_spez->spezifizierung->routine.parameter;
+            for (g32 i = 0; i < bis_feld_anzahl(sp) && i < bis_feld_anzahl(arg_dt->routine.parameter); ++i)
+            {
+                sem_generik_unifizieren(bis_feld_zgr_element(sp, i),
+                    *(SEM_datentyp_t**)bis_feld_zgr_element(arg_dt->routine.parameter, i),
+                    gparams, gebunden_typen, gebunden_konst, gebunden_mask);
+            }
+            if (arg_dt->routine.rückgabe != NULL)
+            {
+                sem_generik_unifizieren(param_spez->spezifizierung->routine.rückgabe, arg_dt->routine.rückgabe,
+                    gparams, gebunden_typen, gebunden_konst, gebunden_mask);
             }
         } break;
 
         default:
             break;
     }
+}
+
+// Löst die Argumente für `?T | typ` und `?n | G32` aus der Argumentliste; je Aufrufknoten genau einmal.
+// Sie stehen danach in der Reihenfolge ihrer Generik-Parameter in `erstellungszeit_argumente`.
+static w32
+sem_erstellungszeit_argumente_trennen(
+    BIS_speicher_t* speicher,
+    SEM_t* semantik,
+    BIS_Feld(SYN_generik_param_t*) gparams,
+    SYN_ausdruck_t* ausdruck,
+    SPF_spanne_t spanne)
+{
+    if (ausdruck->aufruf.argumente_getrennt)
+    {
+        return true;
+    }
+    g32 gp_anz = bis_feld_anzahl(gparams);
+    g32 arg_anz = bis_feld_anzahl(ausdruck->aufruf.argumente);
+    BIS_Feld(SYN_knoten_t*) erstellungszeit = bis_feld_zgr(speicher, sizeof(SYN_knoten_t));
+    w32 gebraucht = false;
+    for (g32 i = 0; i < gp_anz; ++i)
+    {
+        SYN_generik_param_t* gp = bis_feld_zgr_element(gparams, i);
+        if (gp->argument_position < 0)
+        {
+            continue;
+        }
+        gebraucht = true;
+        if (gp->argument_position >= arg_anz)
+        {
+            char buf[256];
+            int n = snprintf(buf, sizeof(buf), "Für den Parameter '?%.*s' fehlt das Argument.",
+                (int)gp->name.größe, gp->name.daten);
+            spf_diagnostik_melden_fehler_generik(
+                speicher, semantik->diagnostik, spanne, sem_text_kopieren(speicher, buf, n > 0 ? (g64)n : 0));
+            return false;
+        }
+        bis_feld_zgr_hinzufügen(
+            speicher, &erstellungszeit, bis_feld_zgr_element(ausdruck->aufruf.argumente, gp->argument_position));
+    }
+    if (!gebraucht)
+    {
+        return true;
+    }
+
+    BIS_Feld(SYN_knoten_t*) übrig = bis_feld_zgr(speicher, sizeof(SYN_knoten_t));
+    for (g32 a = 0; a < arg_anz; ++a)
+    {
+        w32 herausgelöst = false;
+        for (g32 i = 0; i < gp_anz && !herausgelöst; ++i)
+        {
+            herausgelöst = ((SYN_generik_param_t*)bis_feld_zgr_element(gparams, i))->argument_position == a;
+        }
+        if (!herausgelöst)
+        {
+            bis_feld_zgr_hinzufügen(speicher, &übrig, bis_feld_zgr_element(ausdruck->aufruf.argumente, a));
+        }
+    }
+    ausdruck->aufruf.argumente = übrig;
+    ausdruck->aufruf.erstellungszeit_argumente = erstellungszeit;
+    ausdruck->aufruf.argumente_getrennt = true;
+    return true;
+}
+
+// Liest ein Argument als Typ: `Punkt`, `*G32`, `Liste[G32]`, `Modul/Typ` kommen als Ausdruck, der Rest
+// als Typschreibweise. NULL, wenn es kein Typ sein kann.
+static SYN_knoten_t*
+sem_ausdruck_als_typ(BIS_speicher_t* speicher, SYN_knoten_t* knoten)
+{
+    if (knoten == NULL || knoten->kategorie != AST_KNOTEN_KATEGORIE_AUSDRUCK)
+    {
+        return knoten;
+    }
+    SYN_ausdruck_t* a = knoten->ausdruck;
+    switch (knoten->art)
+    {
+        case AST_KNOTEN_AUSDRUCK_TYP:
+            return a->typ.spezifizierung;
+
+        case AST_KNOTEN_AUSDRUCK_KLAMMER:
+            return sem_ausdruck_als_typ(speicher, a->klammer.ausdruck);
+
+        case AST_KNOTEN_AUSDRUCK_BEZEICHNER:
+        {
+            SYN_knoten_t* spez = syn_spezifizierung_bezeichner(speicher, knoten->spanne, a->bezeichner.wert);
+            spez->spezifizierung->bezeichner.typ_argumente = bis_feld_zgr(speicher, sizeof(SYN_knoten_t));
+            return spez;
+        }
+
+        case AST_KNOTEN_AUSDRUCK_UNÄR:
+        {
+            if (a->unär.op != AST_AUSDRUCK_UNÄR_DEREF) return NULL;
+            SYN_knoten_t* basis = sem_ausdruck_als_typ(speicher, a->unär.ausdruck);
+            return basis != NULL ? syn_spezifizierung_zeiger(speicher, knoten->spanne, basis) : NULL;
+        }
+
+        case AST_KNOTEN_AUSDRUCK_INDEX:
+        case AST_KNOTEN_AUSDRUCK_GENERIK_INSTANZ:
+        {
+            w32 ist_index = knoten->art == AST_KNOTEN_AUSDRUCK_INDEX;
+            SYN_knoten_t* basis = ist_index ? a->index.basis : a->generik_instanz.basis;
+            SYN_knoten_t* spez = sem_ausdruck_als_typ(speicher, basis);
+            if (spez == NULL || spez->art != AST_KNOTEN_SPEZIFIZIERUNG_BEZEICHNER)
+            {
+                return NULL;
+            }
+            g32 anzahl = ist_index ? 1 : bis_feld_anzahl(a->generik_instanz.typ_argumente);
+            for (g32 i = 0; i < anzahl; ++i)
+            {
+                SYN_knoten_t* arg = ist_index ? a->index.index : bis_feld_zgr_element(a->generik_instanz.typ_argumente, i);
+                SYN_knoten_t* als_typ = sem_ausdruck_als_typ(speicher, arg);
+                // Konstante Argumente (`Matrix[G32; 4]`) bleiben Ausdrücke
+                bis_feld_zgr_hinzufügen(
+                    speicher, &spez->spezifizierung->bezeichner.typ_argumente, als_typ != NULL ? als_typ : arg);
+            }
+            return spez;
+        }
+
+        case AST_KNOTEN_AUSDRUCK_EIGENSCHAFT:
+        {
+            SYN_knoten_t* basis = sem_ausdruck_als_typ(speicher, a->eigenschaft.basis);
+            SYN_knoten_t* name = a->eigenschaft.eigenschaft;
+            if (basis == NULL || name == NULL || name->art != AST_KNOTEN_AUSDRUCK_BEZEICHNER)
+            {
+                return NULL;
+            }
+            return syn_spezifizierung_assoziiert(
+                speicher, knoten->spanne, basis, NULL, name->ausdruck->bezeichner.wert);
+        }
+
+        default:
+            return NULL;
+    }
+}
+
+// Typ eines Arguments für `?T | typ`
+static SEM_datentyp_t*
+sem_generik_typ_argument(BIS_speicher_t* speicher, SEM_t* semantik, SYN_knoten_t* argument)
+{
+    SYN_knoten_t* spez = sem_ausdruck_als_typ(speicher, argument);
+    if (spez == NULL)
+    {
+        spf_diagnostik_melden_fehler_generik(
+            speicher, semantik->diagnostik, argument->spanne, bis_text("An dieser Stelle wird ein Typ erwartet."));
+        return semantik->typen.ungültig;
+    }
+    return sem_spezifizierung_analysieren(speicher, semantik, spez);
+}
+
+// Wert eines Arguments für `?n | G32`; er muss beim Erstellen feststehen
+static w32
+sem_generik_wert_argument(
+    BIS_speicher_t* speicher,
+    SEM_t* semantik,
+    SYN_generik_param_t* gp,
+    SYN_knoten_t* argument,
+    g64* wert)
+{
+    SEM_datentyp_t* typ = sem_spezifizierung_analysieren(speicher, semantik, gp->konst_typ);
+    if (!Datentyp_Gültig(typ))
+    {
+        return false;
+    }
+    sem_ausdruck_analysieren(speicher, semantik, argument, typ);
+    if (!Datentyp_Gültig(argument->datentyp))
+    {
+        return false;
+    }
+    if (!sem_typ_kompatibel_mit_dyn(semantik, typ, argument->datentyp, false))
+    {
+        spf_diagnostik_melden_fehler_datentypen_inkompatibel(
+            speicher, semantik->diagnostik, argument->spanne, typ, argument->datentyp);
+        return false;
+    }
+    if (argument->symbol != NULL &&
+        (argument->symbol == semantik->typen.symbol_wahr || argument->symbol == semantik->typen.symbol_unwahr))
+    {
+        *wert = argument->symbol == semantik->typen.symbol_wahr;
+        return true;
+    }
+    if (!sem_konstante_ganzzahl_auswerten(argument, wert))
+    {
+        spf_diagnostik_melden_fehler_generik(
+            speicher, semantik->diagnostik, argument->spanne,
+            bis_text("Dieses Argument muss beim Erstellen feststehen (Literal oder Konstanten-Parameter)."));
+        return false;
+    }
+    return true;
 }
 
 static void
@@ -1505,6 +1846,8 @@ sem_generik_routine_definition_prüfen(
     g32 gp_anz = bis_feld_anzahl(gparams);
     if (gp_anz == 0) return;
 
+    sem_generik_arten_klären(semantik, symbol, gparams);
+
     SEM_zone_t* def_zone = spf_sem_zone(speicher, bis_text("generik_def"), semantik->global);
     SEM_datentyp_t** param_dts = speicher->Anfordern(speicher, (g64)gp_anz * (g64)sizeof(SEM_datentyp_t*));
 
@@ -1516,6 +1859,12 @@ sem_generik_routine_definition_prüfen(
             SEM_datentyp_t* kdt = gp->konst_typ != NULL
                 ? sem_spezifizierung_analysieren(speicher, semantik, gp->konst_typ)
                 : semantik->typen.n64;
+            if (Datentyp_Gültig(kdt) && !sem_datentyp_ist_ganzzahl(kdt) && kdt->art != SPF_DATENTYP_ART_BOOL)
+            {
+                spf_diagnostik_melden_fehler_generik(
+                    speicher, semantik->diagnostik, gp->spanne,
+                    bis_text("Beim Erstellen feststehende Werte gibt es nur als Ganzzahl oder Bool."));
+            }
             SEM_symbol_t ksym = sem_symbol_datentyp(speicher, gp->spanne, SYM_KONSTANTE, SYM_BEHANDELT, gp->name, kdt);
             ksym.hat_konst_wert = true;
             ksym.konst_ganz_wert = 1;
@@ -1528,11 +1877,24 @@ sem_generik_routine_definition_prüfen(
             for (g32 s = 0; s < bis_feld_anzahl(gp->schranken); ++s)
             {
                 SYN_knoten_t* sc = bis_feld_zgr_element(gp->schranken, s);
-                SEM_datentyp_t* vdt = sem_spezifizierung_analysieren(speicher, semantik, sc);
-                if (Datentyp_Gültig(vdt) && vdt->art == SPF_DATENTYP_ART_VERTRAG)
+                SEM_zone_t* außen = semantik->zone;
+                semantik->zone = def_zone;
+                // `?T | Box` wird erst am Aufruf geprüft; im Rumpf bleibt T undurchschaut
+                if (sem_generik_schranke_vorlage(semantik, sc) == NULL)
                 {
-                    bis_feld_zgr_hinzufügen(speicher, &tp->generik_param.schranken, &vdt);
+                    SEM_datentyp_t* vdt = sem_spezifizierung_analysieren(speicher, semantik, sc);
+                    if (Datentyp_Gültig(vdt) && vdt->art == SPF_DATENTYP_ART_VERTRAG)
+                    {
+                        bis_feld_zgr_hinzufügen(speicher, &tp->generik_param.schranken, &vdt);
+                    }
+                    else if (Datentyp_Gültig(vdt))
+                    {
+                        spf_diagnostik_melden_fehler_generik(
+                            speicher, semantik->diagnostik, sc->spanne,
+                            bis_text("Eine Schranke ist ein vertrag oder eine generische schablone bzw. variante."));
+                    }
                 }
+                semantik->zone = außen;
             }
             SEM_symbol_t tsym = sem_symbol_datentyp(speicher, gp->spanne, SYM_DATENTYP, SYM_BEHANDELT, gp->name, tp);
             SEM_symbol_t* reg = sem_registrieren_symbol(speicher, semantik, def_zone, tsym.name, &tsym);

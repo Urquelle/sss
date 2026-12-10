@@ -85,6 +85,7 @@ typedef struct SYN_ausdruck_kompositum_eigenschaft_t SYN_ausdruck_kompositum_eig
     X(AST_KNOTEN_AUSDRUCK_TYP_ALS, 71, "Ausdruck TypAls")                \
     X(AST_KNOTEN_AUSDRUCK_UNDEFINIERT, 73, "Ausdruck Undefiniert")       \
     X(AST_KNOTEN_AUSDRUCK_VARIADISCH, 74, "Ausdruck Variadisch")         \
+    X(AST_KNOTEN_AUSDRUCK_TYP, 75, "Ausdruck Typ")                       \
                                                                          \
     X(AST_KNOTEN_SPEZIFIZIERUNG_BEZEICHNER, 30, "Spezifizierung Name")   \
     X(AST_KNOTEN_SPEZIFIZIERUNG_FELD, 31, "Spezifizierung Feld")         \
@@ -358,6 +359,10 @@ struct SYN_generik_param_t
     SYN_knoten_t* konst_typ;
     BIS_Feld(SYN_knoten_t*) schranken;
     SYN_knoten_t* standard_typ;
+    // Nur Routinen (`?`-Markierungen, k/polymorphism.md)
+    g32 argument_position;   // `?T | typ` und `?n | G32`: Stelle im Aufruf, sonst -1
+    BIS_text_t vorlage_name; // `Name[?X]`: ob X Typ oder Konstante ist, sagt die Vorlage `Name`
+    g32 vorlage_index;
 };
 
 struct SYN_wobei_schranke_t
@@ -466,6 +471,9 @@ struct SYN_ausdruck_t
             SEM_symbol_t* aufgelöste_routine;
             BIS_text_t monomorph_name;
             Syn_Ausdruck* empfänger;
+            // `?T | typ` und `?n | G32`: aus `argumente` herausgelöste Argumente, je Generik-Parameter
+            BIS_Feld(SYN_knoten_t*) erstellungszeit_argumente;
+            w32 argumente_getrennt;
             w32 ist_methoden_aufruf;
             w32 auto_ref;
             w32 auto_deref;
@@ -583,6 +591,12 @@ struct SYN_ausdruck_t
             SYN_knoten_t* typ_spez;
             SYN_knoten_t* vertrag_spez;
         } typ_als;
+
+        // Typschreibweise als Argument, die kein Ausdruck ist (`[4]G32`, `*konst G32`)
+        struct
+        {
+            SYN_knoten_t* spezifizierung;
+        } typ;
 #if 0
         struct
         {
@@ -598,6 +612,8 @@ struct SYN_spezifizierung_t
     w32 ist_konst;
     w32 ist_variadisch; // Parameter `..T` (Typ ist dann `[]T`)
     w32 ist_c_variadisch; // Parameter `name | ...` einer fremden Routine (k/ffi.md 5.3); Typ bleibt ungültig
+    w32 ist_bestimmend;    // mit `?` markiert: diese Stelle bindet den Namen
+    w32 index_bestimmend;  // `[?N]T`: die Feldlänge ist markiert
 
     union {
         struct
@@ -936,6 +952,7 @@ w32 syn_parameter_ist_c_variadisch(SYN_knoten_t* parameter);
 SYN_knoten_t* syn_ausdruck_oder_ergo(BIS_speicher_t* speicher, SPF_spanne_t spanne, SYN_knoten_t* ausdruck);
 SYN_knoten_t* syn_ausdruck_vertrag(BIS_speicher_t* speicher, SPF_spanne_t spanne, BIS_Feld(SYN_knoten_t*) super_verträge, BIS_Feld(SYN_knoten_t*) methoden, BIS_Feld(SYN_vertrag_typ_t*) assoziierte_typen, BIS_Feld(SYN_knoten_t*) assoziierte_konstanten);
 SYN_knoten_t* syn_ausdruck_typ_alias(BIS_speicher_t* speicher, SPF_spanne_t spanne, SYN_knoten_t* ziel);
+SYN_knoten_t* syn_ausdruck_typ(BIS_speicher_t* speicher, SPF_spanne_t spanne, SYN_knoten_t* spezifizierung);
 SYN_knoten_t* syn_ausdruck_generik_instanz(BIS_speicher_t* speicher, SPF_spanne_t spanne, SYN_knoten_t* basis, BIS_Feld(SYN_knoten_t*) typ_argumente);
 SYN_knoten_t* syn_ausdruck_typ_als(BIS_speicher_t* speicher, SPF_spanne_t spanne, SYN_knoten_t* typ_spez, SYN_knoten_t* vertrag_spez);
 SYN_knoten_t* syn_ausdruck_undefiniert(BIS_speicher_t* speicher, SPF_spanne_t spanne);

@@ -52,7 +52,7 @@ static const char* const spf_syntax_operatoren[] =
 {
     "||", "|=", "->", "=>", "|>", "<|", "..=", "..", ":=", "==", "!=", "<=", ">=",
     "+%", "-%", "*%", "+=", "-=", "*=", "%=",
-    "+", "-", "*", "%", "/", ":", "=", "<", ">", "!", "&", "~", "|",
+    "+", "-", "*", "%", "/", ":", "=", "<", ">", "!", "&", "~", "|", "?",
     "∧", "∨", "¬",
 };
 
@@ -141,7 +141,7 @@ spf_syntaxdatei_vim(BIS_json_schreiber_t* ziel)
         "syn sync fromstart\n"
         "\n"
         "\" Operatoren\n"
-        "syn match sssOperator \"[-+*%/=<>!&~|]\"\n"
+        "syn match sssOperator \"[-+*%/=<>!&~|?]\"\n"
         "syn match sssOperator \"||\\|->\\|=>\\||>\\|<|\\|\\.\\.=\\|\\.\\.\\|:=\\|==\\|!=\\|<=\\|>=\"\n"
         "syn match sssOperator \"[-+*]%\\|[-+*%]=\"\n"
         "syn match sssOperator \"[∧∨¬]\"\n"

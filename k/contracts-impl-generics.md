@@ -122,6 +122,8 @@ impl Gleich für Vektor
 
 ## 4. Generics (`[T]`)
 
+> **Note:** routines no longer have a `[...]` parameter list; they use `?T` markers, see `k/polymorphism.md` (`sss-nrk`). The list remains for types and `impl` blocks.
+
 ### 4.1 Syntax
 
 Generic parameters appear in postfix square brackets `[...]` separated by `;`:
@@ -145,7 +147,7 @@ Option[T] || variante
 }
 
 ## Generic functions
-Tausche || [T](a | *T; b | *T)
+Tausche || (a | *?T; b | *T)
 {
     tmp |= *a.
     *a = *b.
@@ -153,16 +155,16 @@ Tausche || [T](a | *T; b | *T)
 }
 ```
 
-- **Type inference:** Callers omit explicit type arguments whenever inferable (`Tausche(&x; &y).`), and may pass them explicitly without ambiguity (`Tausche[G32](&x; &y).`).
+- **Type inference:** A routine takes no type arguments in `[...]`; the argument at the marked place determines the type (`Tausche(&x; &y).`).
 - **Default type parameters:** Allowed on type definitions, e.g. `Liste[T; A = StandardSpeicher]`.
 
 ### 4.2 Contract Bounds & `wobei` Clauses
 
 - Inline bounds use `|` and `∧` (matching SSS's declaration and logical-AND syntax):
   ```sss
-  Sortiere || [T | Gleich ∧ Ordnung](daten | []T) { ## ... }
+  Sortiere || (daten | []?T | Gleich ∧ Ordnung) { ## ... }
   ```
-- Complex bounds (e.g. constraints on associated types or multiple parameters) use a trailing `wobei` clause:
+- `wobei` stands on `impl` blocks; on routines it only bounds associated types:
   ```sss
   impl[T] Anzeige für Liste[T] wobei T | Anzeige
   {

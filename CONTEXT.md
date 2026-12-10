@@ -68,7 +68,7 @@ _Avoid_: option, enum, union, Tagged Union
 Nominale Schnittstellen (`vertrag` statt `merkmal`) mit Pflicht-/Default-Methoden, assoziierten Typen (`Element | typ.`), assoziierten Konstanten, Super-Verträgen (`|`, `∧`), Objektsicherheitsprüfung für Fat-Pointer-Dispatch (`*dyn Vertrag`) sowie getrennten `impl`-Blöcken (`impl Typ`, `impl Vertrag für Typ`, `Ego`/`ego`, UFCS `(Typ als Vertrag)/...`).
 
 **Generics (`[T]`) & Typ-Aliase (`typ`)**:
-Kontextfreie generische Typen (`Option[T]`, `Feld[T; N | N64]`), generische Routinen (`Tausche || [T](...)`) mit Typ-Inferenz, Standard-Typparametern, `wobei`-Schranken, Definition-Site-Prüfung, Monomorphisierung sowie konkrete und generische Typ-Aliase (`Ganz || typ = G32.`).
+Kontextfreie generische Typen (`Option[T]`, `Feld[T; N | N64]`), generische Routinen mit `?`-Markierungen (`Tausche || (a | *?T; b | *T)`, Schranke `?T | Vertrag`, Typ als Argument `?T | typ`), Standard-Typparametern, `wobei` an `impl`-Blöcken, Definition-Site-Prüfung, Monomorphisierung sowie konkrete und generische Typ-Aliase (`Ganz || typ = G32.`).
 
 **Routinenwert**:
 Eine Routine als Wert vom Typ `(G32) -> G32`: Variable, Parameter, Feld oder Rückgabe. Wie `*T` nie leer; optional als `Option[(…) -> …]` (genau ein Wort). Standardwerte von Parametern gelten beim Aufruf über den Wert nicht. Noch keine Werte: generische, variadische, Methoden und Routinen mit mehreren Rückgabewerten.

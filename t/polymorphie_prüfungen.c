@@ -1,0 +1,198 @@
+// Prüfungen für `?`-Parameter (k/polymorphism.md, sss-nrk). Nutzt die Hilfen aus x64_ und fremd_prüfungen.c.
+#include "polymorphie_prüfungen.h"
+
+#include <stdio.h>
+#include <string.h>
+
+static const char qs_polymorphie_programm[] =
+    "Anzeige || vertrag { Zeige || (*ego) -> G32. }\n"
+    "Zahl || schablone { wert | G32. }\n"
+    "impl Anzeige für Zahl { Zeige || (*ego) -> G32 { ergo ego/wert. } }\n"
+    "Hat || vertrag { Element | typ. }\n"
+    "impl Hat für Zahl { Element || typ = Zahl. }\n"
+    "Box[T] || schablone { inhalt | T. }\n"
+    "Matrix[T; N | N64] || schablone { daten | [N]T. }\n"
+    "Punkt || schablone { x | G32. y | G32. }\n"
+    "Rechner || typ = (G32) -> G32.\n"
+    "Tausche || (a | *?T; b | *T) { t |= *a. *a = *b. *b = t. }\n"
+    "Größer  || (a | T; b | ?T) -> T { wenn a > b { ergo a. } ergo b. }\n"
+    "Länge   || (feld | *[?N]?T) -> N64 { ergo N. }\n"
+    "Weiter  || (feld | *[?N]?T) -> N64 { ergo Länge(feld) + Fest(N). }\n"
+    "Fest    || (?n | N64) -> N64 { ergo n. }\n"
+    "Breite  || (m | *Matrix[?T; ?N]) -> N64 { ergo N. }\n"
+    "Hole    || (b | *Box[?T]) -> T { ergo b/inhalt. }\n"
+    "Doppelt || (x | *?T | Anzeige) -> G32 { ergo x/Zeige() * 2. }\n"
+    "Assoz   || (x | *?T | Hat) -> G32 wobei T/Element | Anzeige { ergo 5. }\n"
+    "Größe   || (?T | typ; anzahl | N64) -> N64 { feld | []T = {}. ergo anzahl + feld/länge. }\n"
+    "Innen   || (?T | typ; x | T) -> T { ergo x. }\n"
+    "Mitte   || (a | ?T) -> T { ergo Innen(T; a). }\n"
+    "Erzeuge || (?T | typ | Anzeige) -> G32 { ergo 1. }\n"
+    "Mal     || (x | G32; ?n | G32) -> G32 { ergo x * n. }\n"
+    "Wähle   || (?b | Bool) -> G32 { wenn b { ergo 1. } ergo 0. }\n"
+    "Anzahl  || (werte | ..?T) -> N64 { ergo werte/länge. }\n"
+    "Wende   || (f | (G32) -> ?U; x | G32) -> U { ergo f(x). }\n"
+    "NurBox  || (b | *?B | Box) -> G32 { ergo 7. }\n"
+    "Verdopple || (x | G32) -> G32 { ergo x * 2. }\n"
+    "Ausführen || () -> G32\n"
+    "{\n"
+    "  a, b | G32. a = 1. b = 2. Tausche(&a; &b). annahme(a == 2 ∧ b == 1).\n"
+    "  x | G64 = 3.\n"
+    "  annahme(Größer(4; x) == 4).\n"
+    "  annahme(Größer(9; G64(5)) == 9).\n"
+    "  f | [3]G32 = {1; 2; 3}.\n"
+    "  n |= Länge(&f). annahme(n == 3).\n"
+    "  w |= Weiter(&f). annahme(w == 6).\n"
+    "  m | Matrix[G32; 4] = {}.\n"
+    "  br |= Breite(&m). annahme(br == 4).\n"
+    "  bx | Box[G32] = { /inhalt = 11 }.\n"
+    "  h |= Hole(&bx). annahme(h == 11).\n"
+    "  z | Zahl = { /wert = 21 }.\n"
+    "  d |= Doppelt(&z). annahme(d == 42).\n"
+    "  s |= Assoz(&z). annahme(s == 5).\n"
+    "  annahme(Größe(G32; 1) == 1).\n"
+    "  annahme(Größe(Punkt; 2) == 2).\n"
+    "  annahme(Größe(Box[G32]; 3) == 3).\n"
+    "  annahme(Größe(*G32; 4) == 4).\n"
+    "  annahme(Größe([4]G32; 5) == 5).\n"
+    "  annahme(Größe([]G32; 6) == 6).\n"
+    "  annahme(Größe(*konst G32; 7) == 7).\n"
+    "  annahme(Größe(Rechner; 8) == 8).\n"
+    "  annahme(Mitte(12) == 12).\n"
+    "  annahme(Erzeuge(Zahl) == 1).\n"
+    "  annahme(Mal(5; 4) == 20).\n"
+    "  annahme(Wähle(wahr) == 1 ∧ Wähle(unwahr) == 0).\n"
+    "  i |= Anzahl(1; 2; 3). annahme(i == 3).\n"
+    "  leer | []G32 = {}.\n"
+    "  j |= Anzahl(..leer). annahme(j == 0).\n"
+    "  annahme(Wende(Verdopple; 8) == 16).\n"
+    "  k |= NurBox(&bx). annahme(k == 7).\n"
+    "  #ausgabe 2718\n"
+    "  ergo 0.\n"
+    "}\n";
+
+static void
+polymorphie_prüfer_prüfung_ausführen(
+    SPF_schöpfer_t* schöpfer,
+    Polymorphie_Prüfer* prüfer,
+    BIS_text_t name,
+    Polymorphie_Prüfung* prüfung,
+    FILE* ausgabe)
+{
+    QS_AUSGABE(prüfung(schöpfer, prüfer));
+}
+
+Polymorphie_Prüfer
+polymorphie_prüfer(void)
+{
+    Polymorphie_Prüfer erg = {0};
+    return erg;
+}
+
+void
+polymorphie_prüfer_alle_prüfungen_ausführen(SPF_schöpfer_t* schöpfer, Polymorphie_Prüfer* prüfer, FILE* ausgabe)
+{
+    polymorphie_prüfer_prüfung_ausführen(schöpfer, prüfer, bis_text("?-Parameter in VM und nativ (-O0/-O2)"), polymorphie_prüfer_ausführung_prüfen, ausgabe);
+    polymorphie_prüfer_prüfung_ausführen(schöpfer, prüfer, bis_text("?-Parameter: Diagnosen"), polymorphie_prüfer_fehler_prüfen, ausgabe);
+}
+
+Prüfung_Ergebnis
+polymorphie_prüfer_ausführung_prüfen(SPF_schöpfer_t* schöpfer, Polymorphie_Prüfer* prüfer)
+{
+    (void)schöpfer;
+    (void)prüfer;
+    BIS_speicher_t sp = bis_speicher_arena(BIS_SPEICHER_MERKMAL_0);
+    BIS_betriebssystem_t bs = bis_bs();
+#if defined(_WIN32) || defined(WIN32)
+    const char* exe = "e/qs_polymorphie.exe";
+#else
+    const char* exe = "e/qs_polymorphie";
+#endif
+
+    const SPF_opt_stufe_e stufen[] = {SPF_OPT_STUFE_O0, SPF_OPT_STUFE_O2};
+    for (g32 i = 0; i < 2; ++i)
+    {
+        SPF_ir_modul_t* modul = qs_x64_text_zu_ir(
+            &sp, bs, bis_text("e/qs_polymorphie.sss"), bis_text((char*)qs_polymorphie_programm),
+            SPF_SICHERHEIT_DEBUG, stufen[i]);
+        TEST_ANNAHME(modul != NULL, "IR fehlt");
+
+        char ausgabe[1024] = {0};
+        g32 code = -1;
+        TEST_ANNAHME(qs_x64_nativ_bauen_und_ausführen(&sp, &bs, modul, exe, &code, ausgabe, (g64)sizeof(ausgabe)),
+            "Verknüpfen");
+        if (code != 0)
+        {
+            fprintf(stderr, "%s\n", ausgabe);
+        }
+        TEST_ANNAHME_GL_G32(0, code, "Natives Programm muss mit 0 enden");
+        TEST_ANNAHME(strstr(ausgabe, "2718") != NULL, "Ausgabe fehlt");
+
+        SPF_diagnostik_t* diag = spf_diagnostik(&sp);
+        SPF_backend_t backend = spf_vm_backend();
+        void* art = backend.Übersetzen(&sp, modul, diag);
+        TEST_ANNAHME(art != NULL, "VM-Übersetzung");
+        SPF_ausgabe_puffer_t puffer;
+        bis_sf_init(&puffer);
+        SPF_backend_optionen_t opt = {.ausgabe_puffer = &puffer};
+        SPF_backend_ergebnis_t erg = backend.Ausführen(&sp, art, bis_text("Ausführen"), opt);
+        if (!erg.erfolgreich)
+        {
+            fprintf(stderr, "%.*s\n", (int)erg.fehler_text.größe, erg.fehler_text.daten);
+        }
+        TEST_ANNAHME(erg.erfolgreich, "VM-Ausführung");
+        TEST_ANNAHME(bis_sf_anzahl(&puffer) >= 4, "VM-Ausgabe fehlt");
+    }
+
+    bis_speicher_arena_zerstören(&sp);
+    return prüfung_ergebnis_erfolg();
+}
+
+Prüfung_Ergebnis
+polymorphie_prüfer_fehler_prüfen(SPF_schöpfer_t* schöpfer, Polymorphie_Prüfer* prüfer)
+{
+    (void)schöpfer;
+    (void)prüfer;
+    BIS_speicher_t sp = bis_speicher_arena(BIS_SPEICHER_MERKMAL_0);
+    BIS_betriebssystem_t bs = bis_bs();
+
+#define QS_A "A || vertrag { Z || (*ego). }\n"
+    static const char* const fälle[][2] = {
+        { "F || (a | ?T; b | ?T) { }", "nur einmal" },
+        { "F || (a | ?T) -> ?U { ergo a. }", "nicht im Rückgabetyp" },
+        { "x | ?T = 1.", "nur in den Parametern" },
+        { "F || (a | ?) { }", "Hinter '?' steht ein Name" },
+        { "F || [T](a | T) { }", "entfällt die Liste [T]" },
+        { "F[T] || (a | T) { }", "entfällt die Liste [T]" },
+        { "F || (a | T) { }", "Soll er generisch sein" },
+        { QS_A "F || (a | ?T) wobei T | A { }", "nur assoziierte Typen" },
+        { "F || (?n | G32) { }\nG || () { x | G32 = 1. F(x). }", "beim Erstellen feststehen" },
+        { "F || (?n | D64) { }", "nur als Ganzzahl oder Bool" },
+        { "F || (?T | typ = G32) { }", "keinen Standardwert" },
+        { "F || (T | typ) { }", "'?T | typ' geschrieben" },
+        { "F || (werte | ..?T; ?U | typ) { }", "Hinter einem variadischen Parameter" },
+        { "F || (?T | typ) { }\nG || () { F(). }", "fehlt das Argument" },
+        { "F || (?T | typ) { }\nG || () { F(5). }", "ein Typ erwartet" },
+        { "F || (x | G32) { }\nG || () { F([4]G32). }", "Ein Typ steht nur" },
+        { "F || (a | ?T) { }\nG || () { F[G32](1). }", "keine Typargumente" },
+        { "F || (werte | ..?T) { }\nG || () { F(). }", "lässt sich nicht bestimmen" },
+        { "F || (?T | typ; a | T) { }\nG || () { F(G32; »x«). }", "" },
+        { "F || (a | ?T | G32) { }", "Eine Schranke ist ein vertrag" },
+        { "Box[T] || schablone { i | T. }\nF || (b | *?B | Box) { }\nG || () { x | G32 = 1. F(&x). }", "keine Ausprägung" },
+        { QS_A "F || (a | *?T | A) { }\nG || () { x | G32 = 1. F(&x). }", "Vertragsschranke" },
+        { "S || schablone { v | G32. }\nimpl S { F || (*ego; y | ?U) { } }", "Methoden mit eigenen generischen" },
+        { "F || (a | ?T) { a/Zeige(). }", "keine Vertragsschranke" },
+    };
+    for (size_t i = 0; i < sizeof(fälle) / sizeof(fälle[0]); ++i)
+    {
+        // "" steht für: irgendein Fehler
+        if (!qs_fremd_meldet(bs, fälle[i][0], fälle[i][1]))
+        {
+            fprintf(stderr, "Fall %d: %s\n", (int)i, fälle[i][0]);
+            TEST_ANNAHME(false, "Diagnose fehlt oder ist falsch");
+        }
+    }
+#undef QS_A
+
+    bis_speicher_arena_zerstören(&sp);
+    return prüfung_ergebnis_erfolg();
+}

@@ -6,6 +6,9 @@ Das Format orientiert sich an [Keep a Changelog](https://keepachangelog.com/de/1
 
 ## [Unreleased]
 
+### Geändert (nicht abwärtskompatibel)
+- **Generische Routinen mit `?` statt `[T]` (`sss-nrk`):** `?` markiert die eine Stelle der Signatur, die den Namen bestimmt: `Tausche || (a | *?T; b | *T)`. `Name || [T](…)`, `Name[T] || (…)` und Typargumente beim Aufruf (`Name[G32](…)`) sind Fehler. Konstanten und Werte: `[?N]T`, `?n | G32`; ein Typ als Argument: `?T | typ` (`Neu(Punkt; 10)`); Schranken stehen an der Stelle (`?T | Gleich ∧ Ordnung`, auch eine generische `schablone`). `wobei` schränkt an Routinen nur noch assoziierte Typen ein. Bisher bestimmte das erste passende Argument den Typ, jetzt nur noch das markierte. Typen, `vertrag` und `impl` behalten `[…]`. `std` ist umgestellt; Konzept `k/polymorphism.md`, Beispiel `d/beispiel_polymorphie.sss`.
+
 ### Hinzugefügt
 - **Versionsanzeige (`sss-fg0`):** `sss --version` und `sss -v` geben `sss <Version>` aus (Version aus `SPF_VERSION` in `q/spf/version.h`, bei Releases mit dem obersten Changelog-Eintrag abzugleichen) und beenden sich mit Code 0; auch in der Hilfe (`-h`) aufgeführt. Prüfung in `t/fremd_prüfungen.c`.
 

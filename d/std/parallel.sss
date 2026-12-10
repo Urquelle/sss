@@ -16,12 +16,12 @@ Faden || schablone
     kennung | N64. ## 0: kein Faden
 }
 
-FadenAnlegen[T]  || (routine | (*T); daten | *T; stapel | N64) -> N64 #eingebaut.
+FadenAnlegen  || (routine | (*T); daten | *?T; stapel | N64) -> N64 #eingebaut.
 FadenAbwarten    || (kennung | N64) #eingebaut.
 
 ## Startet `routine(daten)` in einem neuen Faden. Der Aufrufer sorgt dafür, dass `daten` lange
 ## genug leben. `stapel`: Platz für die lokalen Variablen des Fadens in Bytes.
-Starten[T] || (routine | (*T); daten | *T; stapel | N64 = 1048576) -> (faden | Faden; fehler | FadenFehler)
+Starten || (routine | (*T); daten | *?T; stapel | N64 = 1048576) -> (faden | Faden; fehler | FadenFehler)
 {
     faden/kennung = FadenAnlegen(routine; daten; stapel).
     wenn faden/kennung == 0

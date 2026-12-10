@@ -229,6 +229,11 @@ spf_lexer_glied_einlesen(BIS_speicher_t* speicher, SPF_lexer_t* lexer, BIS_feld_
         spf_lexer_raute_einlesen(speicher, lexer, glieder, anfang);
     }
 
+    else if (z.codepunkt == '?')
+    {
+        spf_lexer_einfaches_glied_einlesen(speicher, lexer, glieder, SPF_GLIED_FRAGEZEICHEN, anfang);
+    }
+
     else if (z.codepunkt == '!')
     {
         spf_lexer_ausrufezeichen_einlesen(speicher, lexer, glieder, anfang);

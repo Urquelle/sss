@@ -131,7 +131,7 @@ atomar_prüfer_diagnosen_prüfen(SPF_schöpfer_t* schöpfer, Atomar_Prüfer* pr�
 
 #define QS_A "Atomar || #import \"std/atomar.sss\".\n"
     static const char* const fälle[][2] = {
-        {"F[T] || (a | *T) -> T #eingebaut.", "nur in den mitgelieferten"},
+        {"F || (a | *?T) -> T #eingebaut.", "nur in den mitgelieferten"},
         {QS_A "R || () { x | N8. Atomar/Laden(&x). }", "nur für G32, N32, G64 und N64"},
         {QS_A "R || () { x | D64. Atomar/Laden(&x). }", "nur für G32, N32, G64 und N64"},
         {QS_A "R || () { x | G128. Atomar/Laden(&x). }", "nur für G32, N32, G64 und N64"},
@@ -153,10 +153,10 @@ atomar_prüfer_diagnosen_prüfen(SPF_schöpfer_t* schöpfer, Atomar_Prüfer* pr�
     // Eine generische Modulroutine sieht die Namen ihres Moduls
     BIS_text_t modul = bis_text("e/qs_generik_modul.sss");
     TEST_ANNAHME(bis_bs_datei_schreiben(&bs, modul, bis_text(
-        "Gleich[T] || (x | T) -> T { ergo x. }\n"
+        "Gleich || (x | ?T) -> T { ergo x. }\n"
         "Fest || () -> G32 { ergo 1. }\n"
-        "Weiter[T] || (x | T) -> T { ergo Gleich(x). }\n"
-        "Zahl[T] || (x | T) -> G32 { ergo Fest(). }\n")), "Datei schreiben");
+        "Weiter || (x | ?T) -> T { ergo Gleich(x). }\n"
+        "Zahl || (x | ?T) -> G32 { ergo Fest(). }\n")), "Datei schreiben");
     w32 ok = qs_fremd_meldet(bs,
         "M || #import \"qs_generik_modul.sss\".\nR || () -> G32 { ergo M/Weiter(1) + M/Zahl(2). }", NULL);
     bis_bs_datei_löschen(&bs, modul);
@@ -214,7 +214,7 @@ atomar_prüfer_annahme_warnung_prüfen(SPF_schöpfer_t* schöpfer, Atomar_Prüfe
                "R || (z | [*]N8) { annahme(C/memset(z; 0; 1) == z). }", 1 },
         { QS_W "F || (s | []G32) -> G32 { ergo s[0]. }\nR || (s | []G32) { annahme(F(s) == 0). }", 1 },
         // dieselbe Stelle in mehreren Ausprägungen nur einmal
-        { QS_W "G[T] || (s | *S; x | T) { annahme(s/Zähle() > 0). }\nR || (s | *S) { G(s; 1). G(s; wahr). }", 1 },
+        { QS_W "G || (s | *S; x | ?T) { annahme(s/Zähle() > 0). }\nR || (s | *S) { G(s; 1). G(s; wahr). }", 1 },
         // lesende Aufrufe, Umwandlungen und gebundene Ergebnisse sind unbedenklich
         { QS_W "R || (s | *konst S) { annahme(s/Lies() == 0). }", 0 },
         { QS_W "R || (z | *konst N64) { annahme(A/Laden(z) == 0 ∧ N32(1) == 1). }", 0 },
@@ -252,7 +252,7 @@ atomar_prüfer_modul_typen_prüfen(SPF_schöpfer_t* schöpfer, Atomar_Prüfer* p
     TEST_ANNAHME(bis_bs_datei_schreiben(&bs, modul, bis_text(
         "F || variante(N8) { A. B. }\n"
         "S || schablone { f | F. n | G32. }\n"
-        "G[T] || (x | T) -> T { ergo x. }\n"
+        "G || (x | ?T) -> T { ergo x. }\n"
         "impl S { Setze || (*ego) { ego/f = /B. ego/n = G(7). } }\n"
         "Sieben || () -> G32 { ergo G(7). }\n")), "Datei schreiben");
 

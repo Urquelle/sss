@@ -38,6 +38,7 @@ typedef struct SPF_glied_t     SPF_glied_t;
     X(SPF_GLIED_FOLGERUNG,         27, "Folgerung") \
     X(SPF_GLIED_DREIECK_RECHTS,    28, "Dreieck Rechts") \
     X(SPF_GLIED_DREIECK_LINKS,     29, "Dreieck Links") \
+    X(SPF_GLIED_FRAGEZEICHEN,      36, "Fragezeichen") \
     \
     X(SPF_GLIED_KLEINER,           30, "Kleiner") \
     X(SPF_GLIED_KLEINER_GLEICH,    31, "Kleinergleich") \

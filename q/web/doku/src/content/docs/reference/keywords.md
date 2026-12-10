@@ -43,7 +43,7 @@ sidebar:
 | `dyn` | | dynamic dispatch |
 | `ego` / `Ego` | I, self | `self` / `Self` |
 | `als` | as | bind the whole matched value |
-| `wobei` | where | bounds after a signature, see [bounds](../../language/contracts-generics/#bounds-with-wobei) |
+| `wobei` | where | bounds on `impl` blocks and on associated types, see [bounds](../../language/contracts-generics/#bounds) |
 | `wahr` / `unwahr` | true / untrue | `true` / `false` |
 | `nichts` | nothing | the only value of `Einheit` |
 | `undefiniert` | undefined | leave uninitialized |
@@ -64,6 +64,6 @@ sidebar:
 | `#bibliothek` | foreign library |
 | `#export` | exports a routine with a body as a C function, after the signature, optionally with the C name (`Addiere \|\| (a \| G32; b \| G32) -> G32 #export »addiere« { … }`); see [calling C](../../language/ffi/) |
 | `#marke` | annotation on the next statement; recorded in the syntax tree, no effect yet. Not a jump label (see [labels](../../language/basics/#labels-and-sprung)) |
-| `#eingebaut` | marks a routine without a body as implemented by the compiler, after the signature (`Laden[T] \|\| (ziel \| *konst T) -> T #eingebaut.`). Accepted only in the bundled `std` modules; elsewhere it is an error |
+| `#eingebaut` | marks a routine without a body as implemented by the compiler, after the signature (`Laden \|\| (ziel \| *konst ?T) -> T #eingebaut.`). Accepted only in the bundled `std` modules; elsewhere it is an error |
 
 A keyword can serve as a name when prefixed with `@`, for example `@wert`.

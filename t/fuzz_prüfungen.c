@@ -154,7 +154,7 @@ fuzz_prüfer_deterministische_mutationen_prüfen(BIS_speicher_t* speicher, BIS_b
         "Ausführen || () -> G32 { x | G32 = 1 + 2 * 3. wenn x > 0 { ergo x. } ergo 0. }",
         "Form || variante { Leer. Kreis | D32. } F || (f | Form) -> G32 { ergo weiche f { /Leer => 0. sonst => 1. }. }",
         "T || vertrag { Wert || (*konst ego) -> G32. } S || schablone { a | G32. } impl T für S { Wert || (*konst ego) -> G32 { ergo ego/a. } }",
-        "Id || [T](x | T) -> T { ergo x. } Ausführen || () -> G32 { ergo Id(42). }",
+        "Id || (x | ?T) -> T { ergo x. } Ausführen || () -> G32 { ergo Id(42). }",
         "#umgebung stufe | G32 = 1. Ausführen || () -> G32 { mit umgebung/stufe = 2 { annahme(umgebung/stufe == 2). } ergo #! (3 + 4). }",
     };
     size_t basis_anzahl = sizeof(basis) / sizeof(basis[0]);

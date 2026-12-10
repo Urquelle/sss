@@ -543,7 +543,7 @@ fremd_prüfer_diagnosen_prüfen(SPF_schöpfer_t* schöpfer, Fremd_Prüfer* prüf
         { "A || (a | G32) -> G32 #export.", "braucht eine Routine mit Rumpf" },
         { "S || schablone { a | G32. }\nimpl S { M || () -> G32 #export { ergo 1. } }", "nur für eine Routine auf der obersten Ebene" },
         { "R || () { Q || () #export { } }", "nur für eine Routine auf der obersten Ebene" },
-        { "T || [X](a | X) -> X #export { ergo a. }", "generische Routine" },
+        { "T || (a | ?X) -> X #export { ergo a. }", "generische Routine" },
         { "A || (t | Text) #export { }", "'Text' wird nicht umgewandelt" },
         { "A || (b | Bool) #export { }", "'Bool' ist in SSS 4 Byte" },
         { "A || () -> Bool #export { ergo wahr. }", "'Bool' ist in SSS 4 Byte" },

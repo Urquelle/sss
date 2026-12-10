@@ -26,6 +26,8 @@ struct SPF_syntax_t
     g32 export_sperre;   // > 0 in einem Rumpf oder Mitglied: `#export` gilt nur auf der obersten Ebene
     // Per `#lade` eingebundene Dateien der Übersetzungseinheit; geladene Dateien teilen sie sich
     BIS_tabelle_t* geladene;
+    // `?`-Markierungen der Parameterliste, die gerade gelesen wird; sonst NULL (dort ist `?` ein Fehler)
+    BIS_feld_t* markierungen;
 };
 
 SPF_syntax_t* spf_syntax(SPF_schöpfer_t* schöpfer, BIS_text_t quelle, BIS_Feld(SPF_glied_t*) glieder);
