@@ -178,7 +178,7 @@ ir_vm_prüfer_alle_prüfungen_ausführen(SPF_schöpfer_t* schöpfer, IR_VM_Prüf
     ir_vm_prüfer_ausführen(schöpfer, prüfer, bis_text("E2E Kontrollfluss, Für, Solange & Weiche"), ir_vm_prüfer_kontrollfluss_und_weiche_prüfen, ausgabe);
     ir_vm_prüfer_ausführen(schöpfer, prüfer, bis_text("E2E Rekursion (Fakultät & Fibonacci)"), ir_vm_prüfer_rekursion_fakultät_und_fibonacci_prüfen, ausgabe);
     ir_vm_prüfer_ausführen(schöpfer, prüfer, bis_text("E2E Schablonen, Komposita & Mutation"), ir_vm_prüfer_schablonen_kompositum_und_mutation_prüfen, ausgabe);
-    ir_vm_prüfer_ausführen(schöpfer, prüfer, bis_text("E2E Arrays, Index & Zeiger (& / *)"), ir_vm_prüfer_arrays_und_zeiger_prüfen, ausgabe);
+    ir_vm_prüfer_ausführen(schöpfer, prüfer, bis_text("E2E Felder, Index & Zeiger (& / *)"), ir_vm_prüfer_felder_und_zeiger_prüfen, ausgabe);
     ir_vm_prüfer_ausführen(schöpfer, prüfer, bis_text("E2E final (Defer) LIFO-Ausführung"), ir_vm_prüfer_final_defer_lifo_prüfen, ausgabe);
     ir_vm_prüfer_ausführen(schöpfer, prüfer, bis_text("E2E Modulübergreifender Funktionsaufruf"), ir_vm_prüfer_modul_übergreifend_ausführen_prüfen, ausgabe);
     ir_vm_prüfer_ausführen(schöpfer, prüfer, bis_text("E2E Compile-Time Execution (#!) & Fuel"), ir_vm_prüfer_comptime_ausführen_und_fuel_prüfen, ausgabe);
@@ -397,10 +397,10 @@ ir_vm_prüfer_schablonen_kompositum_und_mutation_prüfen(SPF_schöpfer_t* schöp
 }
 
 Prüfung_Ergebnis
-ir_vm_prüfer_arrays_und_zeiger_prüfen(SPF_schöpfer_t* schöpfer, IR_VM_Prüfer* prüfer)
+ir_vm_prüfer_felder_und_zeiger_prüfen(SPF_schöpfer_t* schöpfer, IR_VM_Prüfer* prüfer)
 {
     (void)prüfer;
-    QS_e2e_ergebnis_t e = qs_e2e_ausführen(schöpfer, "arrays.sss",
+    QS_e2e_ergebnis_t e = qs_e2e_ausführen(schöpfer, "felder.sss",
         "Ausführen || () -> G32 {\n"
         "    a | [5]G32.\n"
         "    für i | 0..4 {\n"
@@ -416,9 +416,9 @@ ir_vm_prüfer_arrays_und_zeiger_prüfen(SPF_schöpfer_t* schöpfer, IR_VM_Prüfe
         "}\n",
         0);
     // 10+20+30+40+50 = 150, +5 via Zeiger = 155
-    TEST_ANNAHME_GL_G32(1, e.kompilierung_ok, "Arrays/Zeiger-Kompilierung fehlgeschlagen");
-    TEST_ANNAHME_GL_G32(1, e.vm_ergebnis.erfolgreich, "Arrays/Zeiger-Ausführung fehlgeschlagen");
-    TEST_ANNAHME_GL_G32(155, (g32)e.vm_ergebnis.rückgabe_ganz, "Arrays/Zeiger Ergebnis muss 155 sein");
+    TEST_ANNAHME_GL_G32(1, e.kompilierung_ok, "Felder/Zeiger-Kompilierung fehlgeschlagen");
+    TEST_ANNAHME_GL_G32(1, e.vm_ergebnis.erfolgreich, "Felder/Zeiger-Ausführung fehlgeschlagen");
+    TEST_ANNAHME_GL_G32(155, (g32)e.vm_ergebnis.rückgabe_ganz, "Felder/Zeiger Ergebnis muss 155 sein");
 
     return prüfung_ergebnis_erfolg();
 }
@@ -785,8 +785,8 @@ ir_vm_prüfer_variante_tagged_union_und_weiche_ausdruck_prüfen(SPF_schöpfer_t*
     TEST_ANNAHME_GL_G32(1, gleich.vm_ergebnis.erfolgreich, "Schablone mit 'Gleich': Ausführung fehlgeschlagen");
     TEST_ANNAHME_GL_G32(3, (g32)gleich.vm_ergebnis.rückgabe_ganz, "Schablone mit 'Gleich': falsches Ergebnis");
 
-    // Array-Größen stehen beim Übersetzen fest, sonst Fehler statt still 0 (sss-8re)
-    QS_e2e_ergebnis_t größen = qs_e2e_ausführen(schöpfer, "array_größe.sss",
+    // Feldgrößen stehen beim Übersetzen fest, sonst Fehler statt still 0 (sss-8re)
+    QS_e2e_ergebnis_t größen = qs_e2e_ausführen(schöpfer, "feld_größe.sss",
         "N || 10.\n"
         "P || schablone { x | G32. }\n"
         "impl P\n"
@@ -804,9 +804,9 @@ ir_vm_prüfer_variante_tagged_union_und_weiche_ausdruck_prüfen(SPF_schöpfer_t*
         "}\n",
         0);
 
-    TEST_ANNAHME_GL_G32(1, größen.kompilierung_ok, "Konstante Array-Größen: Kompilierung fehlgeschlagen");
-    TEST_ANNAHME_GL_G32(1, größen.vm_ergebnis.erfolgreich, "Konstante Array-Größen: Ausführung fehlgeschlagen");
-    TEST_ANNAHME_GL_G32(52206, (g32)größen.vm_ergebnis.rückgabe_ganz, "Konstante Array-Größen: falsche Längen");
+    TEST_ANNAHME_GL_G32(1, größen.kompilierung_ok, "Konstante Feldgrößen: Kompilierung fehlgeschlagen");
+    TEST_ANNAHME_GL_G32(1, größen.vm_ergebnis.erfolgreich, "Konstante Feldgrößen: Ausführung fehlgeschlagen");
+    TEST_ANNAHME_GL_G32(52206, (g32)größen.vm_ergebnis.rückgabe_ganz, "Konstante Feldgrößen: falsche Längen");
 
     const char* ohne_größe[] = { "n", "n * 2", "M()", "#! 3 + 4", "-1", "2 - 5", "8 : 0", "G32" };
     for (size_t i = 0; i < sizeof(ohne_größe) / sizeof(ohne_größe[0]); ++i)
@@ -816,8 +816,8 @@ ir_vm_prüfer_variante_tagged_union_und_weiche_ausdruck_prüfen(SPF_schöpfer_t*
             "M || () -> G32 { ergo 5. }\n"
             "Ausführen || () -> G32 { n |= 3. f | [%s]G32. ergo 0. }\n",
             ohne_größe[i]);
-        QS_e2e_ergebnis_t f = qs_e2e_ausführen(schöpfer, "array_größe_fehler.sss", quelle, 0);
-        TEST_ANNAHME_GL_G32(0, f.kompilierung_ok, "Array-Größe ohne festen Wert muss ein Fehler sein");
+        QS_e2e_ergebnis_t f = qs_e2e_ausführen(schöpfer, "feld_größe_fehler.sss", quelle, 0);
+        TEST_ANNAHME_GL_G32(0, f.kompilierung_ok, "Feldgröße ohne festen Wert muss ein Fehler sein");
     }
 
     // Schreibzugriffe auf 0 Byte große Werte dürfen keinen Nachbarn treffen (sss-hx8)
@@ -1352,7 +1352,7 @@ ir_vm_prüfer_feldstandards_prüfen(SPF_schöpfer_t* schöpfer, IR_VM_Prüfer* p
         { QS_L "A || schablone { innen | L = { /x = 9 }. }\n"
           "Ausführen || () -> G32 { a | A. b | A = { /innen = {} }. ergo a/innen/x * 10 + b/innen/x. }\n",
           94, "verschachtelt" },
-        { QS_L "Ausführen || () -> G32 { a | [7]L. s | G32 = 0. für i | 0..6 { s += a[i]/x. } ergo s. }\n", 28, "Array" },
+        { QS_L "Ausführen || () -> G32 { a | [7]L. s | G32 = 0. für i | 0..6 { s += a[i]/x. } ergo s. }\n", 28, "Feld" },
         { QS_L "g | L.\nAusführen || () -> G32 { ergo g/x. }\n", 4, "global" },
         { QS_L "M || () -> (a | L; n | G32) { ergo n = 1. }\n"
           "Ausführen || () -> G32 { a; n |= M(). ergo a/x * 10 + n. }\n", 41, "benannte Rückgabe" },

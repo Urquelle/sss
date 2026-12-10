@@ -2602,7 +2602,7 @@ sem_muster_knoten_analysieren_intern(
             {
                 spf_diagnostik_melden_fehler_variante(
                     speicher, semantik->diagnostik, muster->spanne,
-                    bis_text("Feld-Muster '[...]' erfordert einen Feld-/Array-Typ."));
+                    bis_text("Feld-Muster '[...]' erfordert einen Feld-Typ."));
                 return;
             }
             g32 elem_anz = bis_feld_anzahl(muster->sammlung.elemente);
@@ -2613,7 +2613,7 @@ sem_muster_knoten_analysieren_intern(
                 {
                     spf_diagnostik_melden_fehler_variante(
                         speicher, semantik->diagnostik, muster->spanne,
-                        bis_text("Länge des Feld-Musters stimmt nicht mit der Array-Größe überein."));
+                        bis_text("Länge des Feld-Musters stimmt nicht mit der Feldgröße überein."));
                 }
             }
             for (g32 k = 0; k < elem_anz; ++k)
@@ -3533,9 +3533,9 @@ sem_spezifizierung_analysieren(
                     spf_diagnostik_melden_fehler_speicher_sicherheit(
                         speicher, semantik->diagnostik, feld->feld.index->spanne,
                         bis_text(!steht_fest
-                            ? "Die Array-Größe muss zur Übersetzungszeit feststehen: Zahlen, Konstanten "
+                            ? "Die Feldgröße muss zur Übersetzungszeit feststehen: Zahlen, Konstanten "
                               "('N || …', auch mit '#!') und Rechnungen damit."
-                            : "Die Array-Größe darf nicht negativ sein."));
+                            : "Die Feldgröße darf nicht negativ sein."));
                     return semantik->typen.ungültig;
                 }
             }
@@ -3808,7 +3808,7 @@ sem_ist_konst_lwert(SYN_knoten_t* knoten)
             if (basis->datentyp->art == SPF_DATENTYP_ART_FELD)
             {
                 if (sem_datentyp_ist_konst(basis->datentyp->feld.basis)) return true;
-                // Feste Arrays [N]T liegen direkt im Besitzer; Slices []T referenzieren Puffer
+                // Feste Felder [N]T liegen direkt im Besitzer; Slices []T referenzieren Puffer
                 if (basis->datentyp->feld.anzahl >= 0)
                 {
                     return sem_ist_konst_lwert(basis);
@@ -5910,7 +5910,7 @@ sem_ausdruck_analysieren_kern(
                 ziel_dt = ziel_dt->zeiger.basis;
             }
 
-            // Eingebaute Eigenschaften fuer Slices []T, feste Arrays [N]T und text: /länge, /daten
+            // Eingebaute Eigenschaften fuer Slices []T, feste Felder [N]T und text: /länge, /daten
             if (ziel_dt->art == SPF_DATENTYP_ART_FELD)
             {
                 if (bis_text_ist_gleich(name, bis_text("länge")))

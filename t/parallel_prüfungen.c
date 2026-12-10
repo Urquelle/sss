@@ -321,7 +321,7 @@ parallel_prüfer_json_parser_und_schreiber_prüfen(SPF_schöpfer_t* schöpfer, P
         "UTF-8/Unicode-Surrogate-Dekodierung im JSON-Parser fehlgeschlagen");
 
     BIS_json_wert_t* liste = bis_json_objekt_feld(params, "liste");
-    TEST_ANNAHME_GL_G32(5, bis_json_feld_anzahl(liste), "Array-Länge falsch");
+    TEST_ANNAHME_GL_G32(5, bis_json_feld_anzahl(liste), "Feldlänge falsch");
     TEST_ANNAHME_GL_G32(true, bis_json_bool_wert(bis_json_feld_element(liste, 0), false), "Element 0 muss true sein");
     TEST_ANNAHME_GL_G32(false, bis_json_bool_wert(bis_json_feld_element(liste, 1), true), "Element 1 muss false sein");
     TEST_ANNAHME_GL_G32(BIS_JSON_NULL, bis_json_feld_element(liste, 2)->art, "Element 2 muss null sein");

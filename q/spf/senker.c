@@ -32,7 +32,7 @@ senker_ist_aggregat(SEM_datentyp_t* dt)
            sem_datentyp_ist_dyn_zeiger(dt);
 }
 
-// Typen ohne Speicher (Einheit, Schablonen und feste Arrays daraus): nichts laden, speichern oder kopieren
+// Typen ohne Speicher (Einheit, Schablonen und feste Felder daraus): nichts laden, speichern oder kopieren
 static w32
 senker_ist_größenlos(SEM_datentyp_t* dt)
 {
@@ -815,7 +815,7 @@ senker_ausdruck_mit_zieltyp_senken(SPF_senker_t* s, SYN_knoten_t* expr, SEM_date
     {
         return senker_dyn_fat_pointer_bauen(s, w, expr->datentyp->zeiger.basis, ziel_dt->zeiger.basis->dyn.vertrag);
     }
-    // Implizite Sicht-Umwandlung: festes Array [N]T -> Slice []T ({ daten: w, länge: N })
+    // Implizite Sicht-Umwandlung: festes Feld [N]T -> Slice []T ({ daten: w, länge: N })
     if (expr != NULL && ziel_dt != NULL &&
         ziel_dt->art == SPF_DATENTYP_ART_FELD && ziel_dt->feld.anzahl == -1 &&
         expr->datentyp != NULL && expr->datentyp->art == SPF_DATENTYP_ART_FELD &&
@@ -1614,7 +1614,7 @@ senker_lwert_adresse(SPF_senker_t* s, SYN_knoten_t* knoten)
             g32 idx_wert = senker_ausdruck_senken(s, idx_knoten);
             idx_wert = senker_wert_anpassen(s, idx_wert, SPF_IR_TYP_G64);
 
-            // Laufzeit-Grenzenpruefung (Debug / ReleaseSicher) fuer Arrays [N]T und Slices []T
+            // Laufzeit-Grenzenpruefung (Debug / ReleaseSicher) fuer Felder [N]T und Slices []T
             if (länge_wert != SPF_IR_WERT_UNGÜLTIG && senker_sicherheits_prüfungen_aktiv(s))
             {
                 g32 idx_u = senker_wert_anpassen(s, idx_wert, SPF_IR_TYP_N64);
@@ -1784,9 +1784,9 @@ senker_umgebung_standardwerte(SPF_senker_t* s, g32 adr, SEM_datentyp_t* dt, cons
     }
 }
 
-// Füllt die Elemente `ab`..Ende eines Arrays: eines aufbauen, dann in Verdopplungsschritten kopieren
+// Füllt die Elemente `ab`..Ende eines Feldes: eines aufbauen, dann in Verdopplungsschritten kopieren
 static void
-senker_array_standardwerte(SPF_senker_t* s, g32 adr, SEM_datentyp_t* dt, g64 ab)
+senker_feld_standardwerte(SPF_senker_t* s, g32 adr, SEM_datentyp_t* dt, g64 ab)
 {
     g64 anzahl = dt->feld.anzahl - ab;
     if (anzahl <= 0 || !senker_hat_standardwerte(dt->feld.basis))
@@ -1813,7 +1813,7 @@ senker_standardwerte(SPF_senker_t* s, g32 adr, SEM_datentyp_t* dt)
     }
     if (dt->art == SPF_DATENTYP_ART_FELD)
     {
-        senker_array_standardwerte(s, adr, dt, 0);
+        senker_feld_standardwerte(s, adr, dt, 0);
         return;
     }
     if (dt->ist_umgebung)
@@ -1849,7 +1849,7 @@ senker_kompositum_standardwerte(SPF_senker_t* s, SYN_knoten_t* knoten, g32 ziel_
     g32 anz = bis_feld_anzahl(angaben);
     if (ziel_dt->art == SPF_DATENTYP_ART_FELD)
     {
-        senker_array_standardwerte(s, ziel_adr, ziel_dt, anz);
+        senker_feld_standardwerte(s, ziel_adr, ziel_dt, anz);
         return;
     }
     if (ziel_dt->ist_umgebung)
@@ -2534,7 +2534,7 @@ senker_ausdruck_senken(SPF_senker_t* s, SYN_knoten_t* knoten)
                 }
             }
 
-            // Eingebaute Eigenschaften fuer feste Arrays [N]T: /länge (Konstante) und /daten (Basiszeiger)
+            // Eingebaute Eigenschaften fuer feste Felder [N]T: /länge (Konstante) und /daten (Basiszeiger)
             if (basis != NULL && basis->datentyp != NULL)
             {
                 SEM_datentyp_t* bdt = basis->datentyp;

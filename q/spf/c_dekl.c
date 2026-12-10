@@ -456,7 +456,7 @@ c_dekl_skalar_typname(SEM_datentyp_t* dt)
     return "void";
 }
 
-// Formatiert einen C-Deklarator rekursiv von innen nach außen (inkl. const, Mehrfachzeiger und Arrays [N]T).
+// Formatiert einen C-Deklarator rekursiv von innen nach außen (inkl. const, Mehrfachzeiger und Felder [N]T).
 static BIS_text_t
 c_dekl_deklarator_bauen(SPF_c_dekl_bauer_t* b, SEM_datentyp_t* dt, BIS_text_t innen, w32 top_level_konst, w32 erzwinge_konst)
 {
@@ -551,7 +551,7 @@ c_dekl_deklarator_bauen(SPF_c_dekl_bauer_t* b, SEM_datentyp_t* dt, BIS_text_t in
     return c_dekl_puffer_abschließen(&p);
 }
 
-// Topologische Ausgabe der struct-Definitionen (nur Wert-Abhängigkeiten: eingebettete Schablonen und Arrays)
+// Topologische Ausgabe der struct-Definitionen (nur Wert-Abhängigkeiten: eingebettete Schablonen und Felder)
 static void c_dekl_schablone_ausgeben(SPF_c_dekl_bauer_t* b, SPF_c_dekl_typ_eintrag_t* eintrag);
 
 static void

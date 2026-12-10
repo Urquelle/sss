@@ -163,7 +163,7 @@ Rechne || (x | G32; y | G32) -> G32
 
 `schablone` definiert benannte Produkt-Typen (Structs), `variante` vereint Enums und Tagged Unions mit optionalem Tag-Typ (`variante(N8)`) und expliziten Diskriminanten.
 
-Felder können wie in Jai einen Standard haben (`x | G32 = 4.`). Er gilt überall, wo ein Wert nicht angegeben wird: `a | L.`, `{}`, ausgelassene Felder im Literal und Array-Elemente; `undefiniert` initialisiert nicht. Der Standard muss zur Erstellungszeit feststehen (Literal oder `#!`). Die Zuweisung eines Literals ersetzt den ganzen Wert.
+Felder können wie in Jai einen Standard haben (`x | G32 = 4.`). Er gilt überall, wo ein Wert nicht angegeben wird: `a | L.`, `{}`, ausgelassene Felder im Literal und Elemente fester Felder; `undefiniert` initialisiert nicht. Der Standard muss zur Erstellungszeit feststehen (Literal oder `#!`). Die Zuweisung eines Literals ersetzt den ganzen Wert.
 
 ```sss
 Vektor || schablone
@@ -460,7 +460,7 @@ Ausführen || () -> G32
 }
 ```
 
-Das Ergebnis darf eine Zahl, ein `Bool`, ein `Text` oder daraus zusammengesetzt sein (Schablone, Array, Variante, `Option`, auch verschachtelt). Enthält der Ergebnistyp irgendwo einen Zeiger, eine Sicht, einen `*dyn`-Wert oder eine Routine, ist das ein Fehler, weil Adressen der Erstellungszeit im Programm ungültig sind. Das gilt auch für `Option[*T]` mit dem Wert `/Nichts`.
+Das Ergebnis darf eine Zahl, ein `Bool`, ein `Text` oder daraus zusammengesetzt sein (Schablone, Feld, Variante, `Option`, auch verschachtelt). Enthält der Ergebnistyp irgendwo einen Zeiger, eine Sicht, einen `*dyn`-Wert oder eine Routine, ist das ein Fehler, weil Adressen der Erstellungszeit im Programm ungültig sind. Das gilt auch für `Option[*T]` mit dem Wert `/Nichts`.
 
 ### 10. Namen sichtbar machen (`mit`)
 
@@ -549,7 +549,7 @@ C || fremd »c«
 - `--check`, Language-Server und `--ohne-fremd` führen nie fremden Code aus. Ein betroffenes `#!` bleibt unausgewertet (Hinweis); mit `--ohne-fremd` bricht das Bauen oder Ausführen dann ab.
 - Die VM lädt nur DLLs bzw. `.so`; statische Bibliotheken bindet nur `--backend x64`. Ist ein fremder Aufruf erreichbar, prüft die VM Speicherzugriffe nur noch auf null, und ein Absturz in C beendet auch `sss`.
 - Erlaubte Typen: `G8`–`G64`, `N8`–`N64`, `D32`, `D64`, Zeiger (`*T`, `[*]T`, auch in `Option[…]`), Varianten ohne Nutzdaten mit festem Tag-Typ (nur dorthin, wo C nicht schreibt) und `Einheit` als Rückgabe. Schablonen gehen per Zeiger (`*S`) oder als Wert nach Plattform-ABI (Win64 und SysV).
-- **Variadische C-Funktionen (`name | ...`), Callbacks & `errno`:** Variadische Parameter mit C-Standardpromotion und Array-Spreizung (`..feld`), benannte SSS-Routinen als C-Funktionszeiger-Callbacks (nativ und VM) sowie `CFehlerkennung` / `CFehler` in `std/c.sss`.
+- **Variadische C-Funktionen (`name | ...`), Callbacks & `errno`:** Variadische Parameter mit C-Standardpromotion und Feldspreizung (`..feld`), benannte SSS-Routinen als C-Funktionszeiger-Callbacks (nativ und VM) sowie `CFehlerkennung` / `CFehler` in `std/c.sss`.
 - **Export als C-Bibliothek (`#export`):** Routinen auf oberster Ebene mit `#export` oder `#export »name«` lassen sich mit `--backend x64 --bib` als gemeinsame Bibliothek (`.dll` + `.lib` bzw. `.so`) oder mit `-c` statisch exportieren; `--dekl <datei.h>` erzeugt den passenden C-Header mit `<stdint.h>`-Typen und `struct`-Definitionen. Globale Initialisierungen (`__init`) laufen beim ersten Aufruf genau einmal, jeder aufrufende C-Faden erhält lazy seine eigene Laufzeit mit automatischem Aufräumhook beim Fadenende.
 - `text/daten` ist nullterminiert; zurück führt `CTextBytes` aus `#lade "std/c.sss"`, dort stehen auch `CLang`, `CGröße` u. a.
 - `»c«` ist die C-Laufzeit. Andere Bibliotheken werden neben der Quelldatei und dann in den Systempfaden gesucht; DLLs werden nicht kopiert.
@@ -581,7 +581,7 @@ sonst
 
 #### Eigene Konstanten
 
-`Name || Ausdruck.` steht zur Übersetzungszeit fest (`#!` ist eingeschlossen), gilt auch als Array-Größe und kann nicht zugewiesen werden. Bisher nur einfache Werte: `Bool`, Zahlen, `Text`, Varianten ohne Nutzdaten.
+`Name || Ausdruck.` steht zur Übersetzungszeit fest (`#!` ist eingeschlossen), gilt auch als Feldgröße und kann nicht zugewiesen werden. Bisher nur einfache Werte: `Bool`, Zahlen, `Text`, Varianten ohne Nutzdaten.
 
 ```sss
 GRÖSSE    || 8 * 2.

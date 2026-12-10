@@ -5,7 +5,7 @@
 #include "bis/speicher.h"
 
 /*
- * Arena-basiertes Segment-Array mit Compile-Time-Typpruefung (C17 / Clang):
+ * Arena-basiertes Segment-Feld mit Compile-Time-Typpruefung (C17 / Clang):
  * - O(1)-Indexzugriff ueber Bit-Scan ohne Block-Traversierung
  * - Exponentiell wachsende Segmente (8, 16, 32, ... Elemente)
  * - 100 % Zeiger-Stabilitaet (Segmente werden niemals verschoben oder kopiert)

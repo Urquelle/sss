@@ -2475,7 +2475,7 @@ spf_syn_muster_basis_einlesen(BIS_speicher_t* speicher, SPF_syntax_t* syntax)
         return erg;
     }
 
-    // 8. Feld-/Array-Muster: [a; b; ..]
+    // 8. Feld-Muster: [a; b; ..]
     if (g->art == SPF_GLIED_EKLAMMER_AUF)
     {
         SPF_glied_t* auf = spf_syn_weiter(syntax, 1);

@@ -2353,7 +2353,7 @@ fremd_prüfer_export_nativ_prüfen(SPF_schöpfer_t* schöpfer, Fremd_Prüfer* pr
 
 // C-Header-Erzeugung (--dekl, k/ffi.md 5.6, sss-uaw.4.4):
 // Verschachtelte Schablonen (umgekehrte Deklarationsreihenfolge -> topologische Sortierung),
-// selbstreferenzierende Knoten, fremd typ, konst/nicht-konst Deduplizierung, feste Arrays,
+// selbstreferenzierende Knoten, fremd typ, konst/nicht-konst Deduplizierung, feste Felder,
 // Varianten-Konstanten, Umlaute/C-Schlüsselwörter und echte Clang-Kompilierung gegen den Header.
 static const char qs_dekl_sss_quelle[] =
     "#lade \"std/speicher.sss\"\n"
@@ -2503,7 +2503,7 @@ fremd_prüfer_export_dekl_prüfen(SPF_schöpfer_t* schöpfer, Fremd_Prüfer* pr�
         TEST_ANNAHME(strstr(header.daten, "typedef int32_t Status;") != NULL, "Varianten-Typedef fehlt");
         TEST_ANNAHME(strstr(header.daten, "#define Status_Fehler ((Status)5)") != NULL, "Varianten-Konstante fehlt");
         TEST_ANNAHME(strstr(header.daten, "uint32_t version(void);") != NULL, "0-Parameter-Prototyp braucht (void)");
-        TEST_ANNAHME(strstr(header.daten, "uint8_t daten[4];") != NULL, "Festes Array in struct fehlt");
+        TEST_ANNAHME(strstr(header.daten, "uint8_t daten[4];") != NULL, "Festes Feld in struct fehlt");
 
         // Topologische Reihenfolge: struct Punkt vor struct Rechteck, und Punkt nur einmal (konst-Deduplizierung)
         const char* pos_punkt = strstr(header.daten, "struct Punkt {");

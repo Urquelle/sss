@@ -43,7 +43,7 @@ const BEISPIELE = [
     ['beispiel_formatierung.sss', 'Formatting'],
     ['beispiel_text_bytes.sss', 'Text and bytes'],
     ['beispiel_ganzzahlen_128.sss', '128-bit integers'],
-    ['beispiel_sicht_aus_array.sss', 'Views on arrays'],
+    ['beispiel_sicht_aus_feld.sss', 'Views on arrays'],
     ['beispiel_sprung_wobei.sss', 'Jumps and bounds (sprung, wobei)'],
 ];
 writeFileSync(

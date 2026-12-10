@@ -6,17 +6,23 @@ Das Format orientiert sich an [Keep a Changelog](https://keepachangelog.com/de/1
 
 ## [Unreleased]
 
+## [0.15.0] - 2026-12-10
+
 ### Geändert (nicht abwärtskompatibel)
 - **Vergleich von Varianten mit Nutzdaten (`sss-4wk`):** `==`/`!=` verglichen bisher die Adressen und lieferten still `unwahr`. Ohne `Gleich` ist nur noch der Vergleich mit einem Eintrag ohne Nutzdaten erlaubt (`x == /Name`, `x != Typ/Name`; verglichen wird die Marke); `a == b` und `<`, `<=`, `>`, `>=` ohne `Gleich` bzw. `Ordnung` sind Fehler. Beispiel `d/beispiel_variante_vergleich.sss`.
 - **Vergleich von Schablonen, Feldern, Sichten und `*dyn` (`sss-cdx`):** Diese Vergleiche verglichen bisher Adressen und lieferten still falsche Ergebnisse. Sie sind jetzt Fehler; Schablonen brauchen `impl` von `Gleich` bzw. `Ordnung`, Felder und Sichten werden elementweise verglichen. Beispiel `d/beispiel_vergleich_gleich.sss`.
-- **Ordnung auf `Text` (`sss-kwu`):** `<`, `<=`, `>`, `>=` lieferten bei verschiedenen Texten immer `wahr` (VM) bzw. das Ergebnis von `==` (nativ). Sie vergleichen jetzt byteweise, bei UTF-8 also in der Reihenfolge der Codepunkte (keine sprachliche Sortierung); auch in `#wenn`. Beispiel `d/beispiel_text_vergleich.sss`.
-- **Array-Größen müssen feststehen (`sss-8re`):** `[n]G32` mit einer Variablen, einem Aufruf, `#! …` oder einer negativen Zahl wurde ohne Diagnose angenommen (meist als Feld der Länge 0); das ist jetzt ein Fehler (für berechnete Werte eine Konstante verwenden: `N || #! F().`). `:`, `%`, Bitverschiebungen (`<|`, `|>`) und qualifizierte Konstanten (`Typ/MAX`, `Modul/N`), die ebenfalls 0 ergaben, werden jetzt berechnet. Beispiel `d/beispiel_array_groesse.sss`.
+- **Feldgrößen müssen feststehen (`sss-8re`):** `[n]G32` mit einer Variablen, einem Aufruf, `#! …` oder einer negativen Zahl wurde ohne Diagnose angenommen (meist als Feld der Länge 0); das ist jetzt ein Fehler (für berechnete Werte eine Konstante verwenden: `N || #! F().`). `:`, `%`, Bitverschiebungen (`<|`, `|>`) und qualifizierte Konstanten (`Typ/MAX`, `Modul/N`), die ebenfalls 0 ergaben, werden jetzt berechnet. Beispiel `d/beispiel_feld_groesse.sss`.
 - **Generische Routinen mit `?` statt `[T]` (`sss-nrk`):** `?` markiert die eine Stelle der Signatur, die den Namen bestimmt: `Tausche || (a | *?T; b | *T)`. `Name || [T](…)`, `Name[T] || (…)` und Typargumente beim Aufruf (`Name[G32](…)`) sind Fehler. Konstanten und Werte: `[?N]T`, `?n | G32`; ein Typ als Argument: `?T | typ` (`Neu(Punkt; 10)`); Schranken stehen an der Stelle (`?T | Gleich ∧ Ordnung`, auch eine generische `schablone`). `wobei` schränkt an Routinen nur noch assoziierte Typen ein. Bisher bestimmte das erste passende Argument den Typ, jetzt nur noch das markierte. Typen, `vertrag` und `impl` behalten `[…]`. `std` ist umgestellt; Konzept `k/polymorphism.md`, Beispiel `d/beispiel_polymorphie.sss`.
 
 ### Hinzugefügt
 - **Bedingte Übersetzung, Stufe 3 (`sss-hsd.3`):** `#wenn` und `#fehler` stehen auch in den Mitglieder-Listen von `schablone`, `variante` (samt Feldern eines Eintrags), `impl` und `fremd`. Bedingungen mit Typ- oder Wertparametern werden je Ausprägung entschieden und dürfen Typen vergleichen (`T == []N8`) und Verträge prüfen (`T | Gleich ∧ Ordnung`). Generische Routinen mit solchen Bedingungen werden nur je Ausprägung geprüft; `#lade`/`#import` in diesen Zweigen sind Fehler. Beispiel `d/beispiel_bedingte_generik.sss`.
-- **Übersetzungszeit-Konstanten und Bedingte Übersetzung, Stufe 2 (`sss-hsd.2`):** `Name || Ausdruck.` deklariert eine Konstante (Bool, Zahl, Text, Variante ohne Nutzdaten), auch lokal und als Array-Größe. Bedingungen von `#wenn` dürfen eigene Konstanten, eigene Routinen und `#!` verwenden und werden unabhängig von der Reihenfolge in Runden entschieden (`q/spf/bedingt.c`); Zyklen, fremder Code und Laufzeitwerte sind Fehler. `BETRIEBSSYSTEM` und `ARCHITEKTUR` sind auch in normalem Code Werte der eingebauten Typen `Betriebssystem` und `Architektur`. `x == /Name` bestimmt die Kurzform jetzt aus der anderen Seite. Beispiel `d/beispiel_konstanten.sss`.
+- **Übersetzungszeit-Konstanten und Bedingte Übersetzung, Stufe 2 (`sss-hsd.2`):** `Name || Ausdruck.` deklariert eine Konstante (Bool, Zahl, Text, Variante ohne Nutzdaten), auch lokal und als Feldgröße. Bedingungen von `#wenn` dürfen eigene Konstanten, eigene Routinen und `#!` verwenden und werden unabhängig von der Reihenfolge in Runden entschieden (`q/spf/bedingt.c`); Zyklen, fremder Code und Laufzeitwerte sind Fehler. `BETRIEBSSYSTEM` und `ARCHITEKTUR` sind auch in normalem Code Werte der eingebauten Typen `Betriebssystem` und `Architektur`. `x == /Name` bestimmt die Kurzform jetzt aus der anderen Seite. Beispiel `d/beispiel_konstanten.sss`.
 - **Versionsanzeige (`sss-fg0`):** `sss --version` und `sss -v` geben `sss <Version>` aus (Version aus `SPF_VERSION` in `q/spf/version.h`, bei Releases mit dem obersten Changelog-Eintrag abzugleichen) und beenden sich mit Code 0; auch in der Hilfe (`-h`) aufgeführt. Prüfung in `t/fremd_prüfungen.c`.
+
+### Behoben
+- **Ordnung auf `Text` (`sss-kwu`):** `<`, `<=`, `>`, `>=` lieferten bei verschiedenen Texten immer `wahr` (VM) bzw. das Ergebnis von `==` (nativ). Sie vergleichen jetzt byteweise, bei UTF-8 also in der Reihenfolge der Codepunkte (keine sprachliche Sortierung); auch in `#wenn`. Beispiel `d/beispiel_text_vergleich.sss`.
+- **Varianten ohne Nutzdaten wie `Option[Einheit]` (`sss-7od`):** Der Konstruktor `/Etwas(nichts)` speicherte eine Adresse statt des Tags und schrieb über die Variable hinaus; `weiche` traf danach keinen Arm. Beispiel `d/beispiel_variante_einheit.sss`.
+- **`Einheit`-Werte in Schablonen, Tupeln, Feldern und hinter Zeigern (`sss-hx8`):** Sie wurden mit 4 oder 8 Byte gespeichert und überschrieben Nachbarwerte; sie belegen jetzt 0 Byte. Beispiel `d/beispiel_einheit_felder.sss`.
 
 ## [0.14.0] - 2026-12-09
 
@@ -54,7 +60,7 @@ Das Format orientiert sich an [Keep a Changelog](https://keepachangelog.com/de/1
 - **Language-Server im Playground (`sss-hlp.8`):** Diagnosen beim Tippen, Hover und Vervollständigung (`Ctrl+Space`, nach `/` und `#`) aus `sss --lsp` im WebAssembly-Modul. Jede Anfrage startet den Server einmal mit fertiger Eingabe, ohne `SharedArrayBuffer`. Neu: `q/web/playground/lsp.js`, `lsp-worker.js`, `laden.js`; der WASI-Wirt nimmt eine Standardeingabe entgegen.
 - **Playground-Komfort (`sss-hlp.7`):** Syntaxhervorhebung (Schlüsselwörter aus `q/spf/schlüsselwörter.h`), Eingabehilfe für ∧ ∨ ¬ » « (Leiste und `Alt`+Taste), Ansichten Output, IR und Syntaxbaum, Beispielauswahl, Share-Link, Meldungen an der Fundstelle. Die deutschen Zeilen »--- Ausführung ---« und »Ergebnis: N« entfallen, überlange Quellzeilen werden gekürzt. Prüfungen in `s/playground_prüfen.mjs`.
 - **Codebeispiele der Dokumentation in CI (`sss-hlp.6`):** `node s/doku_beispiele.mjs` übersetzt jeden `sss`-Block (`fragment` und `fehler` im Codezaun kennzeichnen Ausnahmen); lauffähige Beispiele haben den Knopf »Open in playground« (`#code=` im Adressfragment). Schritt in `ci.yml` für Windows und Linux.
-- **Dokumentation vollständig (`sss-hlp.4`, `sss-hlp.5`):** Sprachreferenz (u. a. `sprung`, `wobei`, `#marke`, `#eingebaut`), Modulübersicht, C-Typen, Referenz zu E/A und Speicher, alle Optionen von `sss --hilfe`, Modi und Backends, REPL, Language-Server und Playground. Beispiele `d/beispiel_sprung_wobei.sss`, `d/beispiel_sicht_aus_array.sss`.
+- **Dokumentation vollständig (`sss-hlp.4`, `sss-hlp.5`):** Sprachreferenz (u. a. `sprung`, `wobei`, `#marke`, `#eingebaut`), Modulübersicht, C-Typen, Referenz zu E/A und Speicher, alle Optionen von `sss --hilfe`, Modi und Backends, REPL, Language-Server und Playground. Beispiele `d/beispiel_sprung_wobei.sss`, `d/beispiel_sicht_aus_feld.sss`.
 - **Neue Diagnosen:** E0053 (eine Sicht kann nicht aus einer Elementliste gebildet werden) und E0054 (unbekannte Sprungmarke).
 - **Ersteller als WebAssembly (`sss-hlp.1`):** `s/wasm.sh` bzw. `s\wasm.bat` bauen mit `zig cc` das Modul `e/wasm/sss.wasm` (`wasm32-wasi`) samt `std/`. Eigene Betriebssystemschicht `q/bis/bs_wasm.c`. Fäden und fremder Code werden dort mit klarer Meldung abgewiesen; Diagnosen ohne Terminal-Verknüpfungen. `node s/wasm_prüfen.mjs` vergleicht alle Beispiele nativ und als WebAssembly, auch in CI. Beispiel `d/beispiel_wasm.sss`.
 - **Playground (`sss-hlp.2`):** statische Seite in `q/web/playground/` zum Schreiben, Ausführen und Abbrechen von SSS-Programmen im Browser, mit eigenem kleinem WASI-Wirt ohne fremde Abhängigkeiten. `node s/playground.mjs [--server]` stellt sie in `e/playground/` zusammen. Noch nicht veröffentlicht. Beispiel `d/beispiel_playground.sss`.
@@ -93,7 +99,7 @@ Das Format orientiert sich an [Keep a Changelog](https://keepachangelog.com/de/1
 
 ### Behoben
 - **Speicherverbrauch des Erstellers (`sss-0ky`):** jedes dynamische Feld legte sofort Platz für 512 Elemente an, auch wenn es leer blieb. Kleine Programme mit `std/ea.sss` brauchten dadurch 400 bis 700 MB, jetzt rund 10 MB. Blöcke wachsen nun ab 8 Elementen; die Testsuite läuft damit auch unter Linux mit 2 GB durch.
-- **`Umgebung` als Teil eines Typs in Modulen (`sss-coh`):** Schablonen, Arrays oder Varianten eines `#import`-Moduls konnten zu klein ausgelegt sein und Nachbarfelder überschreiben. Das ist jetzt ein Fehler (`*Umgebung` verwenden).
+- **`Umgebung` als Teil eines Typs in Modulen (`sss-coh`):** Schablonen, Felder oder Varianten eines `#import`-Moduls konnten zu klein ausgelegt sein und Nachbarfelder überschreiben. Das ist jetzt ein Fehler (`*Umgebung` verwenden).
 - **`#umgebung`-Standards dürfen Routinen aufrufen (`sss-jkh`):** bisher meldete `#umgebung g | G32 = F().` »Datentypen sind nicht kompatibel«. Beispiel `d/beispiel_umgebung_standard.sss`.
 - **`umgebung` in importierten Modulen (`sss-fjb`):** jedes `#import`-Modul legte seine `#umgebung`-Felder ab Versatz 0 selbst an und las dadurch fremde Felder; ihre Standards wurden nicht gesetzt. Hauptprogramm und Module teilen jetzt einen Aufbau. Gleiche Namen mit verschiedenem Typ sind ein Fehler. Beispiel `d/beispiel_umgebung_module.sss`.
 - **`Umgebung = {}` trägt die `#umgebung`-Standards (`sss-4pk`):** bisher waren die Felder dort null, auch `*dyn`-Felder wie `umgebung/ausgabe`.
@@ -128,7 +134,7 @@ Das Format orientiert sich an [Keep a Changelog](https://keepachangelog.com/de/1
 
 ### Behoben
 - **Reservierte Namen (`sss-n7u`):** Variablen oder Parameter namens `nichts`, `wahr`, `unwahr` oder `undefiniert` lieferten still den Literalwert. Solche Namen sind jetzt überall ein Fehler; mit `@` (z. B. `@nichts`) bleiben sie möglich. Beispiel `d/beispiel_reservierte_namen.sss`.
-- **Zusammengesetzte `#!`-Ergebnisse (`sss-7nz`):** Schablonen, Arrays, Varianten mit Nutzdaten und `Option` lieferten still falsche Werte und brachten native Programme zum Absturz; sie werden jetzt auch verschachtelt übernommen. Ergebnistypen mit Zeigern, Sichten, `*dyn` oder Routinen sind ein Fehler. Beispiel `d/beispiel_erstellungszeit_werte.sss`.
+- **Zusammengesetzte `#!`-Ergebnisse (`sss-7nz`):** Schablonen, Felder, Varianten mit Nutzdaten und `Option` lieferten still falsche Werte und brachten native Programme zum Absturz; sie werden jetzt auch verschachtelt übernommen. Ergebnistypen mit Zeigern, Sichten, `*dyn` oder Routinen sind ein Fehler. Beispiel `d/beispiel_erstellungszeit_werte.sss`.
 - **Routinen als Werte (`sss-5j4`):** Aufrufe über Routinenwerte lieferten still 0. Sie funktionieren jetzt in VM und nativ (auch `Option[(…) -> …]`); ein genullter Wert führt zur Panik, nicht unterstützte Routinen zur Fehlermeldung. Beispiel `d/beispiel_routinenwerte.sss`.
 
 ### Geändert (nicht abwärtskompatibel)
@@ -301,7 +307,11 @@ Das Format orientiert sich an [Keep a Changelog](https://keepachangelog.com/de/1
   - Typisierte SSA-IR mit Verifier, Erstellungszeit-Ausführung (`#!`) mit Fuel-Limit, Register-Bytecode-VM und interaktives REPL (`--repl`).
   - 193 automatisierte Prüfungen in `t/qs.c` (grün unter Standard-Build und ASan/UBSan).
 
-[Unreleased]: https://github.com/Urquelle/sss/compare/v0.11.0...HEAD
+[Unreleased]: https://github.com/Urquelle/sss/compare/v0.15.0...HEAD
+[0.15.0]: https://github.com/Urquelle/sss/compare/v0.14.0...v0.15.0
+[0.14.0]: https://github.com/Urquelle/sss/compare/v0.13.0...v0.14.0
+[0.13.0]: https://github.com/Urquelle/sss/compare/v0.12.0...v0.13.0
+[0.12.0]: https://github.com/Urquelle/sss/compare/v0.11.0...v0.12.0
 [0.11.0]: https://github.com/Urquelle/sss/compare/v0.10.0...v0.11.0
 [0.10.0]: https://github.com/Urquelle/sss/compare/v0.9.0...v0.10.0
 [0.9.0]: https://github.com/Urquelle/sss/compare/v0.8.0...v0.9.0
