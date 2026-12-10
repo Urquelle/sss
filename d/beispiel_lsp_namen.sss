@@ -1,0 +1,53 @@
+## Beispielprogramm: Namen im Language-Server (Hover und »Gehe zu Definition«)
+## Ausführen:
+##   e/sss d/beispiel_lsp_namen.sss
+## Im Editor führt »Gehe zu Definition« von jeder Verwendung zur genau gemeinten Deklaration,
+## auch wenn mehrere Deklarationen gleich heißen.
+
+Messbar || vertrag
+{
+    Maß || (*ego) -> G32.
+}
+
+Punkt || schablone
+{
+    x | G32.
+    y | G32.
+}
+
+impl Messbar für Punkt
+{
+    ## »Maß« hier gehört zum Vertrag; »ego/x« meint das Feld
+    Maß || (*ego) -> G32 { ergo ego/x + ego/y. }
+}
+
+Form || variante
+{
+    Kreis | G32.
+    Leer.
+}
+
+GRENZE || 10.
+
+## Der Parameter »x« heißt wie das Feld »x«
+Summe || (p | Punkt; x | G32) -> G32
+{
+    q | Punkt = { /x = x; /y = p/x }.          ## links das Feld, rechts der Parameter
+    f | Form = /Kreis(q/x).
+    erg | G32 = weiche f
+    {
+        /Kreis(x) => x.                        ## die Bindung überdeckt den Parameter
+        /Leer     => GRENZE.
+    }.
+    für i | 0..2 { erg += i. }
+    ergo erg + q/Maß() + q/y.                  ## Aufruf führt zur Umsetzung
+}
+
+Ausführen || () -> G32
+{
+    p | Punkt = { /x = 1; /y = 2 }.
+    summe | G32 = Summe(p; GRENZE).
+    #ausgabe summe
+    annahme(summe == 25).
+    ergo 0.
+}

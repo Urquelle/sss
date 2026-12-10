@@ -839,6 +839,7 @@ bed_teilprogramm_ausführen(BED_t* b, BED_abschluss_t* a, SYN_knoten_t* ziel)
 
     SEM_zone_t* global = spf_sem_zone(sp, bis_text("global"), b->semantik->system);
     SEM_t* sem = sem_neu(sp, asb, b->semantik->system, global);
+    sem->verzeichnis = b->semantik->verzeichnis; // Konstanten und Bedingungen liest nur dieser Lauf
     sem_starten(sch, sem, false);
     sem->zone = sem->global;
     sem_ausdruck_analysieren(sp, sem, ziel, NULL);

@@ -280,6 +280,7 @@ lsp_dokument_analyse_freigeben(SPF_lsp_dokument_t* dok)
     dok->asb = NULL;
     dok->semantik = NULL;
     dok->diagnostik = NULL;
+    dok->verzeichnis = NULL;
 }
 
 static void
@@ -548,6 +549,8 @@ lsp_dokument_analysieren(SPF_lsp_server_t* server, SPF_lsp_dokument_t* dok)
     sem_system_zone_init(sp, system);
 
     dok->semantik = sem_neu(sp, dok->asb, system, global);
+    dok->verzeichnis = spf_verzeichnis(sp);
+    dok->semantik->verzeichnis = dok->verzeichnis;
     sem_starten(&dok->schöpfer, dok->semantik, false);
     spf_diagnostik_übernehmen(sp, dok->diagnostik, dok->semantik->diagnostik);
 
@@ -568,6 +571,10 @@ lsp_dokument_analysieren(SPF_lsp_server_t* server, SPF_lsp_dokument_t* dok)
         spf_diagnostik_übernehmen(sp, dok->diagnostik, ct_diag);
         dok->semantik->diagnostik = vorher_diag;
     }
+
+    // Auch nach `#!`: dort werden weitere Routinen analysiert
+    dok->semantik->verzeichnis = NULL;
+    spf_verzeichnis_abschließen(dok->verzeichnis, &dok->schöpfer, pfad, inhalt);
 
     spf_diagnostik_sortieren(dok->diagnostik);
 }
@@ -875,6 +882,7 @@ typedef struct LSP_fund_t
     BIS_text_t art_bezeichnung;
     SEM_datentyp_t* datentyp;
     SPF_spanne_t ziel_spanne;
+    const SPF_name_stelle_t* stelle; // Vorkommen aus dem Namensverzeichnis, sonst NULL
     BIS_text_t ziel_datei;
     w32 hat_ziel_datei;
 } LSP_fund_t;
@@ -1276,190 +1284,17 @@ lsp_ist_überdeckt(const SPF_lsp_dokument_t* dok, SEM_datentyp_t** kette, g32 in
     return false;
 }
 
-static w32
-lsp_mitglied_suchen(
-    SPF_lsp_dokument_t* dok,
-    g32 cursor_byte,
-    BIS_text_t basis_name,
-    BIS_text_t mitglied_name,
-    LSP_fund_t* fund)
+static const char*
+lsp_stelle_art_bezeichnung(const SPF_name_stelle_t* stelle)
 {
-    if (dok == NULL || dok->semantik == NULL)
+    // Typen genauer benennen
+    if (stelle->art == SPF_NAME_TYP && stelle->datentyp != NULL)
     {
-        return false;
+        if (stelle->datentyp->art == SPF_DATENTYP_ART_SCHABLONE) return "schablone";
+        if (stelle->datentyp->art == SPF_DATENTYP_ART_VARIANTE)  return "variante";
+        if (stelle->datentyp->art == SPF_DATENTYP_ART_VERTRAG)   return "vertrag";
     }
-
-    // Basis zuerst lokal, dann global suchen
-    LSP_fund_t basis = {0};
-    SEM_symbol_t* basis_sym = NULL;
-    if (!lsp_lokal_suchen(dok, cursor_byte, basis_name, &basis))
-    {
-        basis_sym = spf_sem_zone_symbol_suchen(dok->semantik->global, basis_name, true);
-        if (basis_sym != NULL)
-        {
-            basis.gefunden = true;
-            basis.name = basis_sym->name;
-            basis.datentyp = basis_sym->datentyp;
-        }
-    }
-
-    if (!basis.gefunden)
-    {
-        return false;
-    }
-
-    // Fall 1: #import-Modul (modul/symbol)
-    if (basis_sym != NULL && basis_sym->art == SYM_MODUL && basis_sym->zone != NULL)
-    {
-        SEM_symbol_t* msym = spf_sem_zone_symbol_suchen(basis_sym->zone, mitglied_name, false);
-        if (msym != NULL)
-        {
-            fund->gefunden = true;
-            fund->name = msym->name;
-            fund->art_bezeichnung = bis_text((char*)lsp_symbol_art_bezeichnung(msym));
-            fund->datentyp = msym->datentyp;
-            fund->ziel_spanne = msym->spanne;
-            if (msym->spanne.von.quelldatei.daten != NULL && msym->spanne.von.quelldatei.größe > 0)
-            {
-                fund->ziel_datei = msym->spanne.von.quelldatei;
-                fund->hat_ziel_datei = true;
-            }
-            return true;
-        }
-    }
-
-    SEM_datentyp_t* dt = basis.datentyp;
-    if (dt != NULL && dt->art == SPF_DATENTYP_ART_ZEIGER)
-    {
-        dt = dt->zeiger.basis;
-    }
-
-    // Mitglieder eingebetteter Schablonen
-    if (dt != NULL)
-    {
-        SEM_datentyp_t* kette[LSP_KETTE_MAX];
-        g32 k_anz = lsp_schablonen_kette(dt, kette);
-        for (g32 k = 0; k < k_anz; ++k)
-        {
-            if (lsp_hat_mitglied(dok, kette[k], mitglied_name))
-            {
-                dt = kette[k];
-                break;
-            }
-        }
-    }
-
-    // Fall 2: Schablonen-Feld
-    if (dt != NULL && dt->art == SPF_DATENTYP_ART_SCHABLONE)
-    {
-        g32 e_anz = bis_feld_anzahl(dt->schablone.eigenschaften);
-        for (g32 i = 0; i < e_anz; ++i)
-        {
-            SEM_datentyp_schablone_eigenschaft_t* e =
-                (SEM_datentyp_schablone_eigenschaft_t*)bis_feld_zgr_element(dt->schablone.eigenschaften, i);
-            if (e != NULL && bis_text_ist_gleich(e->name, mitglied_name))
-            {
-                fund->gefunden = true;
-                fund->name = e->name;
-                fund->art_bezeichnung = bis_text("feld");
-                fund->datentyp = e->datentyp;
-                if (dt->deklaration != NULL)
-                {
-                    fund->ziel_spanne = dt->deklaration->spanne;
-                    // Exakte Feldspanne in Schablonen-Deklaration suchen
-                    if (dt->deklaration->art == AST_KNOTEN_DEKLARATION_SCHABLONE &&
-                        dt->deklaration->deklaration != NULL)
-                    {
-                        g32 f_anz = bis_feld_anzahl(dt->deklaration->deklaration->schablone.eigenschaften);
-                        for (g32 f = 0; f < f_anz; ++f)
-                        {
-                            SYN_knoten_t* fk = (SYN_knoten_t*)bis_feld_zgr_element(
-                                dt->deklaration->deklaration->schablone.eigenschaften, f);
-                            if (fk != NULL && fk->kategorie == AST_KNOTEN_KATEGORIE_DEKLARATION && bis_feld_anzahl(fk->deklaration->namen) > 0)
-                            {
-                                SYN_knoten_t* fn = (SYN_knoten_t*)bis_feld_zgr_element(fk->deklaration->namen, 0);
-                                if (fn != NULL && fn->ausdruck != NULL &&
-                                    bis_text_ist_gleich(fn->ausdruck->bezeichner.wert, mitglied_name))
-                                {
-                                    fund->ziel_spanne = fn->spanne;
-                                    break;
-                                }
-                            }
-                        }
-                    }
-                    if (fund->ziel_spanne.von.quelldatei.daten != NULL && fund->ziel_spanne.von.quelldatei.größe > 0)
-                    {
-                        fund->ziel_datei = fund->ziel_spanne.von.quelldatei;
-                        fund->hat_ziel_datei = true;
-                    }
-                }
-                return true;
-            }
-        }
-    }
-
-    // Fall 3: Varianten-Eintrag (Farbe/Rot)
-    if (dt != NULL && dt->art == SPF_DATENTYP_ART_VARIANTE)
-    {
-        g32 v_idx = sem_datentyp_variante_suchen(dt, mitglied_name);
-        if (v_idx >= 0)
-        {
-            SEM_datentyp_variante_eintrag_t* ve =
-                (SEM_datentyp_variante_eintrag_t*)bis_feld_zgr_element(dt->variante.einträge, v_idx);
-            fund->gefunden = true;
-            fund->name = ve->name;
-            fund->art_bezeichnung = bis_text("variante");
-            fund->datentyp = dt;
-            if (dt->deklaration != NULL)
-            {
-                fund->ziel_spanne = dt->deklaration->spanne;
-                if (fund->ziel_spanne.von.quelldatei.daten != NULL && fund->ziel_spanne.von.quelldatei.größe > 0)
-                {
-                    fund->ziel_datei = fund->ziel_spanne.von.quelldatei;
-                    fund->hat_ziel_datei = true;
-                }
-            }
-            return true;
-        }
-    }
-
-    // Fall 4: impl-Methode auf dem Zieltyp
-    if (dt != NULL)
-    {
-        n64 imp_anz = bis_sf_anzahl(&dok->semantik->impls);
-        for (n64 i = 0; i < imp_anz; ++i)
-        {
-            SEM_impl_eintrag_t* imp = bis_sf_element(&dok->semantik->impls, i);
-            if (imp == NULL || imp->ziel_typ != dt)
-            {
-                continue;
-            }
-            n64 m_anz = bis_sf_anzahl(&imp->methoden);
-            for (n64 j = 0; j < m_anz; ++j)
-            {
-                SEM_impl_methode_t* m = bis_sf_element(&imp->methoden, j);
-                if (m != NULL && bis_text_ist_gleich(m->name, mitglied_name))
-                {
-                    fund->gefunden = true;
-                    fund->name = m->name;
-                    fund->art_bezeichnung = bis_text("methode");
-                    fund->datentyp = m->symbol != NULL ? m->symbol->datentyp : NULL;
-                    if (m->deklaration != NULL)
-                    {
-                        fund->ziel_spanne = m->deklaration->spanne;
-                        if (fund->ziel_spanne.von.quelldatei.daten != NULL && fund->ziel_spanne.von.quelldatei.größe > 0)
-                        {
-                            fund->ziel_datei = fund->ziel_spanne.von.quelldatei;
-                            fund->hat_ziel_datei = true;
-                        }
-                    }
-                    return true;
-                }
-            }
-        }
-    }
-
-    return false;
+    return spf_name_art_bezeichnung(stelle->art);
 }
 
 static w32
@@ -1532,45 +1367,24 @@ lsp_symbol_an_position_auflösen(
         return false;
     }
 
-    // Sonderfall: Mitgliedszugriff `basis/mitglied`
-    if (idx >= 2)
+    // Alles Weitere hat die Semantik beim Auflösen im Namensverzeichnis festgehalten
+    const SPF_name_stelle_t* stelle = spf_verzeichnis_stelle_bei(dok->verzeichnis, dok->quelle->name, byte_pos);
+    if (stelle == NULL)
     {
-        SPF_glied_t* trenner = (SPF_glied_t*)bis_feld_zgr_element(dok->glieder, idx - 1);
-        SPF_glied_t* links = (SPF_glied_t*)bis_feld_zgr_element(dok->glieder, idx - 2);
-        if (trenner != NULL && trenner->art == SPF_GLIED_PISA &&
-            links != NULL && links->art == SPF_GLIED_BEZEICHNER)
-        {
-            if (lsp_mitglied_suchen(dok, byte_pos, links->text, g->text, fund))
-            {
-                return true;
-            }
-        }
+        return false;
     }
 
-    // 1. Lokal in umschließender Routine suchen
-    if (lsp_lokal_suchen(dok, byte_pos, g->text, fund))
+    fund->gefunden = true;
+    fund->name = stelle->name;
+    fund->stelle = stelle;
+    fund->datentyp = stelle->datentyp;
+    fund->art_bezeichnung = bis_text((char*)lsp_stelle_art_bezeichnung(stelle));
+    if (stelle->dekl_datei.daten != NULL)
     {
-        return true;
+        fund->ziel_datei = stelle->dekl_datei;
+        fund->hat_ziel_datei = true;
     }
-
-    // 2. Global + System-Zone suchen
-    SEM_symbol_t* sym = spf_sem_zone_symbol_suchen(dok->semantik->global, g->text, true);
-    if (sym != NULL)
-    {
-        fund->gefunden = true;
-        fund->name = sym->name;
-        fund->art_bezeichnung = bis_text((char*)lsp_symbol_art_bezeichnung(sym));
-        fund->datentyp = sym->datentyp;
-        fund->ziel_spanne = sym->spanne;
-        if (sym->spanne.von.quelldatei.daten != NULL && sym->spanne.von.quelldatei.größe > 0)
-        {
-            fund->ziel_datei = sym->spanne.von.quelldatei;
-            fund->hat_ziel_datei = true;
-        }
-        return true;
-    }
-
-    return false;
+    return true;
 }
 
 // --- LSP Handler: hover, definition, completion, documentSymbol ---
@@ -1664,6 +1478,22 @@ lsp_definition_behandeln(
 
     w32 hat_ort = fund.gefunden &&
         (fund.hat_ziel_datei || !spf_spanne_ist_leer(fund.ziel_spanne));
+    // Der Name an der Deklaration, in deren Datei
+    BIS_datei_t ziel = {0};
+    BIS_speicher_t ziel_speicher = {0};
+    w32 hat_stelle = hat_ort && fund.stelle != NULL;
+    if (hat_stelle)
+    {
+        ziel_speicher = bis_speicher_arena(BIS_SPEICHER_MERKMAL_0);
+        if (lsp_pfade_gleich(fund.ziel_datei, dok->quelle->name))
+        {
+            ziel.inhalt = dok->quelle->inhalt;
+        }
+        else
+        {
+            hat_ort = spf_schöpfer_datei_einlesen(&dok->schöpfer, &ziel_speicher, fund.ziel_datei, &ziel);
+        }
+    }
 
     if (!hat_ort)
     {
@@ -1685,7 +1515,14 @@ lsp_definition_behandeln(
         bis_json_schreiber_cstr(&body, "{\"uri\":");
         bis_json_schreiber_str(&body, ziel_uri);
         bis_json_schreiber_cstr(&body, ",\"range\":");
-        if (spf_spanne_ist_leer(fund.ziel_spanne))
+        if (hat_stelle)
+        {
+            SPF_quelle_position_t von = spf_quelle_position_aus_text(ziel.inhalt, fund.stelle->dekl_von);
+            SPF_quelle_position_t bis = spf_quelle_position_aus_text(ziel.inhalt, fund.stelle->dekl_bis);
+            lsp_bereich_schreiben(
+                &body, von.zeile - 1, von.spalte_utf16 - 1, bis.zeile - 1, bis.spalte_utf16 - 1);
+        }
+        else if (spf_spanne_ist_leer(fund.ziel_spanne))
         {
             lsp_bereich_schreiben(&body, 0, 0, 0, 0);
         }
@@ -1699,6 +1536,10 @@ lsp_definition_behandeln(
     bis_json_schreiber_zeichen(&body, '}');
     lsp_frame_anhängen(ausgabe, &body);
     bis_json_schreiber_zerstören(&body);
+    if (hat_stelle)
+    {
+        bis_speicher_arena_zerstören(&ziel_speicher);
+    }
 }
 
 static w32

@@ -29,6 +29,7 @@ struct SPF_syntax_t
     w32 deklaration_als_anweisung; // die nächste Deklaration darf eine Konstante sein
     g32 in_bedingung;              // > 0 in der Bedingung von `#wenn`: `T | Vertrag` ist ein Operator
     BIS_text_t fremd_bibliothek;   // des `fremd`-Blocks, der gerade gelesen wird
+    SPF_spanne_t fremd_bibliothek_spanne;
     struct SYN_knoten_t* fremd_bereich;
     g32 export_sperre;   // > 0 in einem Rumpf oder Mitglied: `#export` gilt nur auf der obersten Ebene
     // Per `#lade` eingebundene Dateien der Übersetzungseinheit; geladene Dateien teilen sie sich

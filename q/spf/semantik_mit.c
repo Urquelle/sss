@@ -284,6 +284,51 @@ sem_mit_schablone(SEM_mit_kontext_t* k, SEM_datentyp_t* datentyp, w32 ist_zeiger
     sem_mit_eingebettete(k, datentyp, wert_basis, 0);
 }
 
+// Ein Name der Auswahlliste meint ein Mitglied des Ziels: Modulname, Feld oder Methode
+static void
+sem_mit_auswahl_verweisen(SEM_t* semantik, SYN_knoten_t* ziel, BIS_text_t name, SPF_spanne_t anker)
+{
+    if (semantik->verzeichnis == NULL)
+    {
+        return;
+    }
+    if (ziel->symbol != NULL && ziel->symbol->art == SYM_MODUL && ziel->symbol->zone != NULL)
+    {
+        sem_verweis(semantik, anker, spf_sem_zone_symbol_suchen(ziel->symbol->zone, name, false));
+        return;
+    }
+
+    SEM_datentyp_t* datentyp = ziel->datentyp;
+    if (datentyp != NULL && datentyp->art == SPF_DATENTYP_ART_ZEIGER)
+    {
+        datentyp = datentyp->zeiger.basis;
+    }
+    if (!Datentyp_Gültig(datentyp))
+    {
+        return;
+    }
+    sem_verweis_glied(semantik, datentyp, name, anker);
+
+    for (n64 i = 0; i < bis_sf_anzahl(&semantik->impls); ++i)
+    {
+        SEM_impl_eintrag_t* impl = bis_sf_element(&semantik->impls, i);
+        if (impl->ist_generisch_vorlage || impl->ziel_typ == NULL ||
+            !sem_datentyp_ist_gleich_nominal(impl->ziel_typ, datentyp))
+        {
+            continue;
+        }
+        for (n64 m = 0; m < bis_sf_anzahl(&impl->methoden); ++m)
+        {
+            SEM_impl_methode_t* methode = bis_sf_element(&impl->methoden, m);
+            if (bis_text_ist_gleich(methode->name, name))
+            {
+                sem_verweis_auf(semantik, name, anker, methode->deklaration->spanne, SPF_NAME_METHODE,
+                    methode->symbol != NULL ? methode->symbol->datentyp : NULL);
+            }
+        }
+    }
+}
+
 static void
 sem_mit_analysieren(BIS_speicher_t* speicher, SEM_t* semantik, SYN_knoten_t* knoten, w32 auf_dateiebene)
 {
@@ -356,6 +401,10 @@ sem_mit_analysieren(BIS_speicher_t* speicher, SEM_t* semantik, SYN_knoten_t* kno
         if (!bis_tabelle_enthält(k.eingeführt, name))
         {
             sem_mit_fehler(speicher, semantik, a->spanne, "mit: Das Ziel hat keinen Namen '%.*s'.", name);
+        }
+        else
+        {
+            sem_mit_auswahl_verweisen(semantik, ziel, name, a->spanne);
         }
     }
 }

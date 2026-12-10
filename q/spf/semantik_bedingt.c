@@ -420,6 +420,7 @@ sem_bedingt_auswerten(
                     speicher, semantik->diagnostik, knoten->spanne, name);
                 return false;
             }
+            sem_verweis(semantik, knoten->spanne, symbol);
             return sem_bedingt_symbol(speicher, semantik, knoten, symbol, erg);
         }
 
@@ -466,6 +467,8 @@ sem_bedingt_auswerten(
                 SEM_symbol_t* s = spf_sem_zone_symbol_suchen(b->zone, name->ausdruck->bezeichner.wert, false);
                 if (s != NULL)
                 {
+                    sem_verweis(semantik, basis->spanne, b);
+                    sem_verweis(semantik, name->spanne, s);
                     return sem_bedingt_symbol(speicher, semantik, knoten, s, erg);
                 }
             }
@@ -474,6 +477,8 @@ sem_bedingt_auswerten(
             {
                 erg->art = SEM_BEDINGT_VARIANTE;
                 erg->typ = b->datentyp;
+                sem_verweis(semantik, basis->spanne, b);
+                sem_verweis_glied(semantik, b->datentyp, name->ausdruck->bezeichner.wert, name->spanne);
                 return sem_bedingt_marke(
                     speicher, semantik, knoten, b->datentyp, name->ausdruck->bezeichner.wert, &erg->zahl);
             }

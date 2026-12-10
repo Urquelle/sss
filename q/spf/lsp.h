@@ -41,6 +41,7 @@ struct SPF_lsp_dokument_t
     SEM_t* semantik;
     SPF_schöpfer_t schöpfer;
     SPF_diagnostik_t* diagnostik;
+    SPF_verzeichnis_t* verzeichnis;
 };
 
 struct SPF_lsp_server_t

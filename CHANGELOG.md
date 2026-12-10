@@ -6,6 +6,9 @@ Das Format orientiert sich an [Keep a Changelog](https://keepachangelog.com/de/1
 
 ## [Unreleased]
 
+### Geändert
+- **Language-Server: Hover und »Gehe zu Definition« aus dem Namensverzeichnis (`sss-3lv.1`):** Die Semantik hält jetzt fest, welcher Name an welcher Stelle welche Deklaration meint (`q/spf/verzeichnis.c`, nur im Language-Server aktiv). Bisher bildete der Server die Sichtbarkeitsregeln selbst nach und kannte nur einen Teil der Namen. Neu erfasst sind unter anderem Felder in Komposita und Mustern, Variantenfälle, Methodenaufrufe, Vertragsmethoden, Typparameter, Sprungmarken und Namen in `#wenn`-Bedingungen und Konstanten; »Gehe zu Definition« markiert den deklarierten Namen statt der ganzen Deklaration. Namen in nicht gewählten `#wenn`-Zweigen bleiben unbekannt. Beispiel `d/beispiel_lsp_namen.sss`.
+
 ## [0.15.1] - 2026-12-10
 
 ### Behoben

@@ -10,6 +10,7 @@
 #include "spf/schöpfer.h"
 #include "spf/symbol.h"
 #include "spf/zone.h"
+#include "spf/verzeichnis.h"
 
 #define SEM_MAX_TIEFE 64
 
@@ -37,10 +38,12 @@ struct SEM_impl_assoz_typ_t
 {
     BIS_text_t name;
     SEM_datentyp_t* datentyp;
+    SPF_spanne_t spanne;
 };
 
 struct SEM_impl_assoz_konst_t
 {
+    SPF_spanne_t spanne;
     BIS_text_t name;
     SEM_datentyp_t* datentyp;
     g64 wert;
@@ -172,6 +175,7 @@ struct SEM_t
     w32 unentschieden;           // eine Bedingung hing an offenen Parametern
     g32 in_definitionsprüfung;   // dort haben auch Wertparameter nur angenommene Werte
     w32 unter_zeiger; // die nächste Spezifizierung ist direktes Ziel eines '*'
+    SPF_verzeichnis_t* verzeichnis; // nur im Language-Server gesetzt, sonst NULL
 };
 
 SEM_t* sem_neu(BIS_speicher_t* speicher, SYN_asb_t* syn_asb, SEM_zone_t* system, SEM_zone_t* global);
@@ -179,6 +183,21 @@ void sem_init(BIS_speicher_t* speicher, SEM_t* semantik, SYN_asb_t* asb, SEM_zon
 BIS_text_t sem_markierung_neu(BIS_speicher_t* speicher, SEM_t* semantik, BIS_text_t markierung);
 void sem_starten(SPF_schöpfer_t* schöpfer, SEM_t* semantik, w32 mit_hauptmethode);
 void sem_system_zone_init(BIS_speicher_t* speicher, SEM_zone_t* zone);
+
+// Namensverzeichnis: an `anker` (Anfang des Knotens) meint der Name von `symbol` dessen Deklaration
+void sem_verweis(SEM_t* semantik, SPF_spanne_t anker, const SEM_symbol_t* symbol);
+// Wie `sem_verweis`, mit eigenem Namen, Art und Deklarationsanker (Felder, Methoden, Marken)
+void sem_verweis_auf(SEM_t* semantik, BIS_text_t name, SPF_spanne_t anker, SPF_spanne_t dekl_anker, g32 art, SEM_datentyp_t* datentyp);
+
+// Feld bzw. Variantenfall `name` von `datentyp` an `anker`
+void sem_verweis_glied(SEM_t* semantik, const SEM_datentyp_t* datentyp, BIS_text_t name, SPF_spanne_t anker);
+
+// Die bei `anker` deklarierte Methode gehört zur Vertragsmethode bei `gruppe_anker`
+void sem_verweis_gruppe(SEM_t* semantik, BIS_text_t name, SPF_spanne_t anker, SPF_spanne_t gruppe_anker);
+
+// Für Typangaben, die nie ausgewertet werden (Köpfe generischer `impl`, Typ einer Konstanten):
+// schlägt die Namen nur nach. `generik` sind die Parameter, die darin vorkommen dürfen, oder NULL.
+void sem_verweise_typ(SEM_t* semantik, SYN_knoten_t* spez, const BIS_feld_t* generik, g32 tiefe);
 
 SEM_symbol_t* sem_registrieren_symbol(BIS_speicher_t* speicher, SEM_t* semantik, SEM_zone_t* zone, BIS_text_t name, SEM_symbol_t* symbol);
 

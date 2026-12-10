@@ -341,6 +341,7 @@ sem_vertrag_analysieren(
             }
         }
 
+        sem_verweis_auf(semantik, mname, nk->spanne, nk->spanne, SPF_NAME_METHODE, NULL);
         bis_feld_zgr_hinzufügen(speicher, &dt->vertrag.methoden, vm);
     }
 
@@ -703,7 +704,8 @@ sem_impl_eintrag_vorbereiten(
         SYN_knoten_t* nk = bis_feld_zgr_element(at_dekl->deklaration->namen, 0);
         BIS_text_t aname = SynAusdr_Text(nk).wert;
         SEM_datentyp_t* adt = sem_spezifizierung_analysieren(speicher, semantik, at_dekl->deklaration->typ_alias.ziel);
-        SEM_impl_assoz_typ_t eintrag = { .name = aname, .datentyp = adt };
+        SEM_impl_assoz_typ_t eintrag = { .name = aname, .datentyp = adt, .spanne = nk->spanne };
+        sem_verweis_auf(semantik, aname, nk->spanne, nk->spanne, SPF_NAME_TYP, adt);
         bis_sf_hinzufügen(speicher, &impl->assoziierte_typen, eintrag);
     }
 
@@ -722,7 +724,9 @@ sem_impl_eintrag_vorbereiten(
             sem_ausdruck_analysieren(speicher, semantik, ak_dekl->deklaration->initialisierung, kdt);
             hat_w = sem_konstante_ganzzahl_auswerten(ak_dekl->deklaration->initialisierung, &kwert);
         }
-        SEM_impl_assoz_konst_t ke = { .name = kname, .datentyp = kdt, .wert = kwert, .hat_wert = hat_w };
+        SEM_impl_assoz_konst_t ke = {
+            .spanne = nk->spanne, .name = kname, .datentyp = kdt, .wert = kwert, .hat_wert = hat_w };
+        sem_verweis_auf(semantik, kname, nk->spanne, nk->spanne, SPF_NAME_KONSTANTE, kdt);
         bis_sf_hinzufügen(speicher, &impl->assoziierte_konstanten, ke);
     }
 
@@ -752,6 +756,15 @@ sem_impl_eintrag_vorbereiten(
         m_dekl->datentyp = m_dt;
         m_dekl->deklaration->symbol = m_sym;
         nk->symbol = m_sym;
+        sem_verweis_auf(semantik, mname, nk->spanne, nk->spanne, SPF_NAME_METHODE, m_dt);
+        for (g32 v = 0; impl->vertrag_typ != NULL && v < bis_feld_anzahl(impl->vertrag_typ->vertrag.methoden); ++v)
+        {
+            SEM_datentyp_vertrag_methode_t* vm = bis_feld_zgr_element(impl->vertrag_typ->vertrag.methoden, v);
+            if (bis_text_ist_gleich(vm->name, mname))
+            {
+                sem_verweis_gruppe(semantik, mname, nk->spanne, vm->deklaration->spanne);
+            }
+        }
 
         // Signatur mit impl_zone als Elternzone vorbereiten (damit Ego & Generik-Parameter sichtbar sind!)
         SEM_zone_t* ges_global = semantik->global;
@@ -1048,8 +1061,7 @@ sem_generik_bindungs_zone_erstellen(
     SEM_datentyp_t** typ_args,
     g64* konst_args,
     w32* ist_konst_mask,
-    g32 arg_anz,
-    SPF_spanne_t spanne)
+    g32 arg_anz)
 {
     SEM_zone_t* z = spf_sem_zone(speicher, bis_text("generik_instanz"), semantik->global);
     g32 gp_anz = bis_feld_anzahl(gparams);
@@ -1061,14 +1073,14 @@ sem_generik_bindungs_zone_erstellen(
             SEM_datentyp_t* kdt = gp->konst_typ != NULL
                 ? sem_spezifizierung_analysieren(speicher, semantik, gp->konst_typ)
                 : semantik->typen.n64;
-            SEM_symbol_t sym = sem_symbol_datentyp(speicher, spanne, SYM_KONSTANTE, SYM_BEHANDELT, gp->name, kdt);
+            SEM_symbol_t sym = sem_symbol_datentyp(speicher, gp->spanne, SYM_KONSTANTE, SYM_BEHANDELT, gp->name, kdt);
             sym.hat_konst_wert = true;
             sym.konst_ganz_wert = konst_args != NULL ? konst_args[i] : 0;
             sem_registrieren_symbol(speicher, semantik, z, sym.name, &sym);
         }
         else
         {
-            SEM_symbol_t sym = sem_symbol_datentyp(speicher, spanne, SYM_DATENTYP, SYM_BEHANDELT, gp->name, typ_args[i]);
+            SEM_symbol_t sym = sem_symbol_datentyp(speicher, gp->spanne, SYM_DATENTYP, SYM_BEHANDELT, gp->name, typ_args[i]);
             sem_registrieren_symbol(speicher, semantik, z, sym.name, &sym);
         }
     }
@@ -1144,7 +1156,7 @@ sem_impl_für_typ_instanziieren(
         }
 
         SEM_zone_t* bzone = sem_generik_bindungs_zone_erstellen(
-            speicher, semantik, gparams, typ_args, konst_args, ist_konst, gp_anz, vorlage_imp->deklaration->spanne);
+            speicher, semantik, gparams, typ_args, konst_args, ist_konst, gp_anz);
 
         // Bedingte wobei-Schranken still pruefen (wenn nicht erfuellt, gilt dieses bedingte impl fuer diesen Typ nicht)
         w32 schranken_ok = sem_generik_schranken_prüfen(
@@ -1265,6 +1277,7 @@ sem_generik_typ_instanziieren(
             else if (arg_k->art == AST_KNOTEN_SPEZIFIZIERUNG_BEZEICHNER)
             {
                 SEM_symbol_t* ksym = sem_bezeichner_analysieren(speicher, semantik, arg_k->spezifizierung->bezeichner.name);
+                sem_verweis(semantik, arg_k->spanne, ksym);
                 if (ksym != NULL && ksym->hat_konst_wert)
                 {
                     kw = ksym->konst_ganz_wert;
@@ -1289,6 +1302,7 @@ sem_generik_typ_instanziieren(
             else if (arg_k->art == AST_KNOTEN_AUSDRUCK_BEZEICHNER)
             {
                 SEM_symbol_t* ts = sem_bezeichner_analysieren(speicher, semantik, arg_k->ausdruck->bezeichner.wert);
+                sem_verweis(semantik, arg_k->spanne, ts);
                 adt = (ts != NULL && ts->art == SYM_DATENTYP) ? ts->datentyp : semantik->typen.ungültig;
             }
             else
@@ -1329,7 +1343,7 @@ sem_generik_typ_instanziieren(
 
     // Bindungszone & Schranken pruefen
     SEM_zone_t* bzone = sem_generik_bindungs_zone_erstellen(
-        speicher, semantik, gparams, typ_args, konst_args, ist_konst, gp_anz, spanne);
+        speicher, semantik, gparams, typ_args, konst_args, ist_konst, gp_anz);
     sem_generik_schranken_prüfen(
         speicher, semantik, gparams, dekl->deklaration->wobei_schranken,
         typ_args, ist_konst, gp_anz, bzone, spanne, false);
@@ -1437,7 +1451,7 @@ sem_generik_routine_instanziieren(
         semantik->global = vorlage_sym->zone->über;
     }
     SEM_zone_t* bzone = sem_generik_bindungs_zone_erstellen(
-        speicher, semantik, gparams, typ_args, konst_args, ist_konst_mask, gp_anz, spanne);
+        speicher, semantik, gparams, typ_args, konst_args, ist_konst_mask, gp_anz);
     semantik->global = aufrufer_global;
     sem_generik_schranken_prüfen(
         speicher, semantik, gparams, dekl->deklaration->wobei_schranken,

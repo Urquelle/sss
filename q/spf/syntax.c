@@ -1020,7 +1020,9 @@ spf_syn_fremd_block_einlesen(
     }
     else if (spf_syn_ist(syntax, SPF_GLIED_BEZEICHNER, 0))
     {
-        bibliothek = spf_syn_weiter(syntax, 1)->text;
+        SPF_glied_t* name = spf_syn_weiter(syntax, 1);
+        bibliothek = name->text;
+        syntax->fremd_bibliothek_spanne = name->spanne;
     }
     if (bibliothek.größe == 0 || !spf_syn_passt(syntax, SPF_GLIED_GKLAMMER_AUF))
     {
@@ -1441,6 +1443,7 @@ spf_syn_fremd_mitglied(BIS_speicher_t* speicher, SPF_syntax_t* syntax, BIS_Feld(
                 syn_spezifizierung_ungültig(speicher, name->spanne), routine);
             dekl->deklaration->ist_fremd = true;
             dekl->deklaration->fremd_bibliothek = bibliothek;
+            dekl->deklaration->fremd_bibliothek_spanne = syntax->fremd_bibliothek_spanne;
             dekl->deklaration->fremd_symbol = symbol;
             dekl->deklaration->ist_fremd_bereich = bereich != NULL;
             dekl->deklaration->fremd_bibliothek_knoten = bereich;

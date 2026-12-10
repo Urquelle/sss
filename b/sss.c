@@ -41,6 +41,7 @@
 #include "spf/comptime.c"
 #include "spf/bedingt.c"
 #include "spf/parallel.c"
+#include "spf/verzeichnis.c"
 #include "spf/lsp.c"
 #include "spf/syntaxdatei.c"
 #include "spf/c_dekl.c"

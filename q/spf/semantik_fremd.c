@@ -442,6 +442,7 @@ sem_fremd_routine_prüfen(BIS_speicher_t* speicher, SEM_t* semantik, Syn_Deklara
         else
         {
             dekl->fremd_bibliothek_knoten = bibliothek->knoten;
+            sem_verweis(semantik, dekl->fremd_bibliothek_spanne, bibliothek);
         }
     }
 

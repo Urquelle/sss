@@ -679,6 +679,7 @@ struct SYN_deklaration_t
     BIS_text_t fremd_bibliothek; // Routine: SSS-Name der Bibliothek; `#bibliothek`: Grundname oder Pfad
     BIS_text_t fremd_symbol;     // C-Name der Routine
     SYN_knoten_t* fremd_bibliothek_knoten; // Routine: zugehörige `#bibliothek` (setzt die Semantik, beim Bereich der Parser)
+    SPF_spanne_t fremd_bibliothek_spanne;  // Routine: Ort des Namens nach `fremd`
     w32 ist_fremd_bereich;       // `Name || fremd »…« { … }`: Bibliothek mit eigenem Namensbereich bzw. Routine darin
 
     union {

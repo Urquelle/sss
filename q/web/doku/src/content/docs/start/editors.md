@@ -10,12 +10,17 @@ sidebar:
 It provides:
 
 - diagnostics (also for files that are open but not saved: the editor buffer wins over the disk)
-- hover and document symbols (templates, variants, routines, fields)
-- go to definition, including `#import` and `#lade` targets
+- hover on any name: variables, parameters, fields, variant cases, methods, types and type
+  parameters, modules and jump labels
+- go to definition on the same names (the target is the declared name), including `#import` and
+  `#lade` targets
+- document symbols
 - completion for template and module members, `#` directives and keywords
 
 Like `--check`, it never executes foreign code, and `#!` runs in a sandbox with a step limit and no
-console output. References, rename and semantic highlighting are not implemented yet.
+console output. References, rename and semantic highlighting are not implemented yet. Names inside
+`#wenn` branches that are not selected are not analysed, so hover and go to definition do not know
+them.
 
 ## VS Code
 

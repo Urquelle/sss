@@ -3,6 +3,9 @@
 #include <stdio.h>
 #include <string.h>
 
+#include "spf/schlüsselwörter.h"
+#include "spf/syntax.h"
+
 LSP_Prüfer
 lsp_prüfer(void)
 {
@@ -51,6 +54,10 @@ lsp_prüfer_alle_prüfungen_ausführen(
         schöpfer, prüfer,
         bis_text("LSP #! Comptime-Sandbox (Fuel-Limit 10.000 & keine stdout-Ausgabe)"),
         lsp_prüfer_comptime_sandbox_fuel_prüfen, ausgabe);
+    lsp_prüfer_prüfung_ausführen(
+        schöpfer, prüfer,
+        bis_text("LSP Namensverzeichnis (Überdeckung, Mitglieder, Vertragsgruppe, Abdeckung)"),
+        lsp_prüfer_namensverzeichnis_prüfen, ausgabe);
 }
 
 // Hilfsfunktion: extrahiert den JSON-Körper aus einem Content-Length-Frame
@@ -479,6 +486,160 @@ lsp_prüfer_comptime_sandbox_fuel_prüfen(SPF_schöpfer_t* schöpfer, LSP_Prüfe
     TEST_ANNAHME_IST_NICHT_NULL(d, "publishDiagnostics nach Fuel-Abbruch erwartet");
     BIS_json_wert_t* diags = bis_json_objekt_feld(bis_json_objekt_feld(d, "params"), "diagnostics");
     TEST_ANNAHME(bis_json_feld_anzahl(diags) >= 1, "Fuel-Überschreitung im LSP-#! muss als Diagnose gemeldet werden");
+
+    spf_lsp_server_zerstören(&server);
+    bis_speicher_arena_zerstören(&sp);
+    return prüfung_ergebnis_erfolg();
+}
+
+// Byte-Versatz des Namens, der `vor` Zeichen hinter dem Beginn des `nummer`-ten Vorkommens von `stelle` steht
+static g32
+qs_lsp_versatz(const char* quelle, const char* stelle, g32 nummer, g32 vor)
+{
+    const char* ab = quelle;
+    for (g32 i = 0; i <= nummer; ++i)
+    {
+        ab = strstr(i == 0 ? ab : ab + 1, stelle);
+        if (ab == NULL)
+        {
+            return -1;
+        }
+    }
+    return (g32)(ab - quelle) + vor;
+}
+
+static SPF_lsp_dokument_t*
+qs_lsp_dokument_öffnen(BIS_speicher_t* sp, SPF_lsp_server_t* server, const char* uri, BIS_text_t text)
+{
+    BIS_json_schreiber_t s;
+    bis_json_schreiber_init(&s, server->bs);
+    bis_json_schreiber_cstr(&s, "{\"jsonrpc\":\"2.0\",\"method\":\"textDocument/didOpen\",\"params\":{"
+        "\"textDocument\":{\"uri\":");
+    bis_json_schreiber_str(&s, bis_text((char*)uri));
+    bis_json_schreiber_cstr(&s, ",\"languageId\":\"sss\",\"version\":1,\"text\":");
+    bis_json_schreiber_str(&s, text);
+    bis_json_schreiber_cstr(&s, "}}}");
+    qs_lsp_senden(sp, server, bis_json_schreiber_text(&s).daten);
+    bis_json_schreiber_zerstören(&s);
+    return spf_lsp_dokument_suchen_uri(server, bis_text((char*)uri));
+}
+
+static w32
+qs_lsp_ist_schlüsselwort(BIS_text_t wort)
+{
+#define X(NAME, WORT, KATEGORIE, DIREKTIVE) \
+    if (bis_text_ist_gleich(wort, bis_text(WORT))) return true;
+    SPF_SCHLÜSSELWÖRTER(X)
+#undef X
+    return false;
+}
+
+// Anzahl der Bezeichner des Dokuments, zu denen das Verzeichnis nichts weiß
+static g32
+qs_lsp_ohne_eintrag(const SPF_lsp_dokument_t* dok)
+{
+    g32 offen = 0;
+    for (g32 i = 0; i < bis_feld_anzahl(dok->glieder); ++i)
+    {
+        SPF_glied_t* g = bis_feld_zgr_element(dok->glieder, i);
+        if (g->art != SPF_GLIED_BEZEICHNER || (!g->ist_eskapiert && qs_lsp_ist_schlüsselwort(g->text)))
+        {
+            continue;
+        }
+        if (i > 0 && ((SPF_glied_t*)bis_feld_zgr_element(dok->glieder, i - 1))->art == SPF_GLIED_RAUTE)
+        {
+            continue; // Direktive
+        }
+        if (spf_verzeichnis_stelle_bei(
+                dok->verzeichnis, dok->quelle->name, g->spanne.bis.versatz - (g32)g->text.größe) == NULL)
+        {
+            offen += 1;
+        }
+    }
+    return offen;
+}
+
+Prüfung_Ergebnis
+lsp_prüfer_namensverzeichnis_prüfen(SPF_schöpfer_t* schöpfer, LSP_Prüfer* prüfer)
+{
+    (void)prüfer;
+    BIS_speicher_t sp = bis_speicher_arena(BIS_SPEICHER_MERKMAL_0);
+    SPF_lsp_server_t server;
+    spf_lsp_server_init(&server, schöpfer->bs, 1);
+
+    static const char* quelle =
+        "Messbar || vertrag { Maß || (*ego) -> G32. }\n"
+        "Punkt || schablone { x | G32. y | G32. }\n"
+        "impl Messbar für Punkt {\n"
+        "    Maß || (*ego) -> G32 { ergo ego/x. }\n"
+        "}\n"
+        "Form || variante { Kreis | G32. Leer. }\n"
+        "GRENZE || 10.\n"
+        "Summe || (p | Punkt; x | G32) -> G32\n"
+        "{\n"
+        "    q | Punkt = { /x = x; /y = p/x }.\n"
+        "    f | Form = /Kreis(q/x).\n"
+        "    erg | G32 = weiche f { /Kreis(x) => x. /Leer => GRENZE. }.\n"
+        "    für i | 0..2 { erg += i. }\n"
+        "    ergo erg + q/Maß() + q/y.\n"
+        "}\n";
+
+    SPF_lsp_dokument_t* dok = qs_lsp_dokument_öffnen(&sp, &server, "file:///virt/verz.sss", bis_text((char*)quelle));
+    TEST_ANNAHME(dok != NULL && dok->verzeichnis != NULL, "Dokument muss ein Namensverzeichnis haben");
+
+    // Verwendung (Text, Nummer, Versatz zum Namen) -> Deklaration (Text, Nummer, Versatz zum Namen)
+    static const struct
+    {
+        const char* stelle; g32 nummer; g32 vor;
+        const char* ziel;   g32 ziel_nummer; g32 ziel_vor;
+        g32 art;
+        const char* meldung;
+    } fälle[] = {
+        { "/x = x", 0, 1, "x | G32. y", 0, 0, SPF_NAME_FELD, "Feldname im Kompositum meint das Feld" },
+        { "/x = x", 0, 5, "x | G32) ->", 0, 0, SPF_NAME_PARAMETER, "Wert im Kompositum meint den Parameter" },
+        { "p/x", 0, 2, "x | G32. y", 0, 0, SPF_NAME_FELD, "p/x meint das Feld" },
+        { "=> x.", 0, 3, "/Kreis(x)", 0, 7, SPF_NAME_KONSTANTE, "Musterbindung überdeckt den Parameter" },
+        { "q/Maß()", 0, 2, "Maß || (*ego) -> G32 {", 0, 0, SPF_NAME_METHODE, "Aufruf meint die Umsetzung" },
+        { "/Kreis(q", 0, 1, "Kreis | G32. Leer", 0, 0, SPF_NAME_VARIANTENFALL, "Konstruktor meint den Fall" },
+        { "/Leer =>", 0, 1, "Leer. }", 0, 0, SPF_NAME_VARIANTENFALL, "Muster meint den Fall" },
+        { "GRENZE. }", 0, 0, "GRENZE || 10", 0, 0, SPF_NAME_KONSTANTE, "Konstante" },
+        { "erg += i", 0, 7, "für i", 0, 5, SPF_NAME_VARIABLE, "Laufvariable" },
+        { "für Punkt", 0, 5, "Punkt || schablone", 0, 0, SPF_NAME_TYP, "Zieltyp eines impl" },
+        { "impl Messbar", 0, 5, "Messbar || vertrag", 0, 0, SPF_NAME_TYP, "Vertrag eines impl" },
+    };
+
+    for (g32 i = 0; i < (g32)(sizeof(fälle) / sizeof(fälle[0])); ++i)
+    {
+        g32 an = qs_lsp_versatz(quelle, fälle[i].stelle, fälle[i].nummer, fälle[i].vor);
+        g32 ziel = qs_lsp_versatz(quelle, fälle[i].ziel, fälle[i].ziel_nummer, fälle[i].ziel_vor);
+        const SPF_name_stelle_t* s = spf_verzeichnis_stelle_bei(dok->verzeichnis, dok->quelle->name, an);
+        TEST_ANNAHME(an >= 0 && ziel >= 0 && s != NULL, (char*)fälle[i].meldung);
+        TEST_ANNAHME(s->dekl_von == ziel && s->art == fälle[i].art, (char*)fälle[i].meldung);
+    }
+
+    // Die Umsetzung gehört zur Vertragsmethode, ein Aufruf damit auch
+    const SPF_name_stelle_t* aufruf = spf_verzeichnis_stelle_bei(
+        dok->verzeichnis, dok->quelle->name, qs_lsp_versatz(quelle, "q/Maß()", 0, 2));
+    TEST_ANNAHME(aufruf != NULL && aufruf->gruppe_datei.daten != NULL &&
+        aufruf->gruppe_von == qs_lsp_versatz(quelle, "Maß", 0, 0), "Vertragsmethode muss die Gruppe bilden");
+
+    TEST_ANNAHME_GL_G32(0, qs_lsp_ohne_eintrag(dok), "Jeder Bezeichner braucht einen Eintrag");
+
+    // Abdeckung an großen Dateien der Bibliothek
+    static const char* const bibliothek[] = { "std/ea.sss", "std/speicher.sss", "std/atomar.sss" };
+    for (g32 i = 0; i < 3; ++i)
+    {
+        BIS_datei_t datei = {0};
+        BIS_text_t pfad = {0};
+        TEST_ANNAHME(spf_syn_aus_bibliothek_einlesen(schöpfer, bis_text((char*)bibliothek[i]), &datei, &pfad),
+            "Bibliotheksdatei muss auffindbar sein");
+        char uri[4096];
+        g64 länge = 0;
+        TEST_ANNAHME(spf_lsp_pfad_zu_uri(pfad, uri, (g64)sizeof(uri), &länge), "Pfad als URI");
+        SPF_lsp_dokument_t* b = qs_lsp_dokument_öffnen(&sp, &server, uri, datei.inhalt);
+        TEST_ANNAHME(b != NULL, "Bibliotheksdatei muss sich öffnen lassen");
+        TEST_ANNAHME_GL_G32(0, qs_lsp_ohne_eintrag(b), "Bibliothek: jeder Bezeichner braucht einen Eintrag");
+    }
 
     spf_lsp_server_zerstören(&server);
     bis_speicher_arena_zerstören(&sp);
