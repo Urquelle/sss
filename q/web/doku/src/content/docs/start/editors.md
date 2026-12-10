@@ -33,8 +33,68 @@ form one set of references. Built-in names such as `G32` have no declaration and
 ## VS Code
 
 The extension in [`editors/vscode-sss/`](https://github.com/Urquelle/sss/tree/master/editors/vscode-sss)
-provides TextMate highlighting and starts the language server. Configure it with `sss.lsp.path`
-and `sss.lsp.threads`.
+provides TextMate highlighting and starts the language server. It is not published in the
+marketplace: you build it from the repository.
+
+### Requirements
+
+- VS Code 1.85 or newer
+- Node.js with npm
+- a built `sss` executable ([building](../building/))
+
+### Build the package
+
+```bash
+cd editors/vscode-sss
+npm ci
+npx @vscode/vsce package --allow-missing-repository --skip-license
+```
+
+`npm ci` installs the language client the extension needs. The last command creates
+`sss-lsp-<version>.vsix` in the same folder; `npx` asks once before it downloads the packaging tool.
+The two options keep it from stopping to ask about a missing repository field and licence file.
+
+### Install
+
+```bash
+code --install-extension sss-lsp-0.2.0.vsix --force
+```
+
+Use the file name the build printed. `--force` also replaces an installed copy with the same version
+number, so the same command updates the extension. Then run **Developer: Reload Window**. Without a
+terminal, choose **Extensions: Install from VSIX…** in the command palette. To remove the extension:
+
+```bash
+code --uninstall-extension urquelle.sss-lsp
+```
+
+### Work on the extension
+
+To try changes without packaging, run `npm ci` once and start VS Code with the folder as a
+development extension. Use absolute paths:
+
+```bash
+code --extensionDevelopmentPath=<repository>/editors/vscode-sss <repository>
+```
+
+After editing `extension.js` or the grammar, run **Developer: Reload Window** in that window.
+
+### Settings
+
+The extension starts the first server it finds:
+
+1. the path in `sss.lsp.path` (`${workspaceFolder}` is replaced)
+2. `e/sss.exe` or `e/sss` in the first workspace folder
+3. `sss` on the `PATH`
+
+| Setting | Meaning |
+|---|---|
+| `sss.lsp.path` | path to the `sss` executable |
+| `sss.lsp.threads` | number of worker threads (`--threads`); `0` keeps the default |
+| `sss.lsp.trace.server` | log the messages between editor and server: `off`, `messages`, `verbose` |
+
+After you have rebuilt `sss`, run **SSS: Language-Server neu starten** so that the editor uses the
+new executable.
 
 ## Neovim and Vim
 
