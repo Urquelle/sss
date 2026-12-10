@@ -34,5 +34,6 @@ Prüfung_Ergebnis lsp_prüfer_definition_inkl_import_und_lade_prüfen(SPF_schöp
 Prüfung_Ergebnis lsp_prüfer_completion_kontext_prüfen(SPF_schöpfer_t* schöpfer, LSP_Prüfer* prüfer);
 Prüfung_Ergebnis lsp_prüfer_comptime_sandbox_fuel_prüfen(SPF_schöpfer_t* schöpfer, LSP_Prüfer* prüfer);
 Prüfung_Ergebnis lsp_prüfer_namensverzeichnis_prüfen(SPF_schöpfer_t* schöpfer, LSP_Prüfer* prüfer);
+Prüfung_Ergebnis lsp_prüfer_referenzen_prüfen(SPF_schöpfer_t* schöpfer, LSP_Prüfer* prüfer);
 
 #endif

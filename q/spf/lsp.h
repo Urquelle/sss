@@ -50,6 +50,7 @@ struct SPF_lsp_server_t
     BIS_speicher_t dauer_speicher;
     w32 arena_aktiv;
     BIS_SegmentFeld(SPF_lsp_dokument_t) dokumente;
+    BIS_SegmentFeld(BIS_text_t) ordner; // Arbeitsordner aus `initialize`
     g32 fäden;
     n64 comptime_fuel;
     w32 initialisiert;

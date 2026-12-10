@@ -475,7 +475,7 @@ lsp_dokument_öffnen_oder_aktualisieren(
 }
 
 static void
-lsp_dokument_analysieren(SPF_lsp_server_t* server, SPF_lsp_dokument_t* dok)
+lsp_dokument_analysieren(SPF_lsp_server_t* server, SPF_lsp_dokument_t* dok, w32 mit_comptime)
 {
     if (server == NULL || dok == NULL || !dok->aktiv)
     {
@@ -555,7 +555,7 @@ lsp_dokument_analysieren(SPF_lsp_server_t* server, SPF_lsp_dokument_t* dok)
     spf_diagnostik_übernehmen(sp, dok->diagnostik, dok->semantik->diagnostik);
 
     // 4. Sandboxed #! Erstellungszeit-Ausführung (Fuel-Limit 10.000, Ausgabe gepuffert, nie auf stdout!)
-    if (!spf_diagnostik_hat_fehler(*dok->diagnostik))
+    if (mit_comptime && !spf_diagnostik_hat_fehler(*dok->diagnostik))
     {
         SPF_ausgabe_puffer_t ausgabe_puffer;
         bis_sf_init(&ausgabe_puffer);
@@ -2263,6 +2263,7 @@ spf_lsp_server_init(SPF_lsp_server_t* server, BIS_betriebssystem_t bs, g32 fäde
     server->dauer_speicher = bis_speicher_arena(BIS_SPEICHER_MERKMAL_0);
     server->arena_aktiv = true;
     bis_sf_init(&server->dokumente);
+    bis_sf_init(&server->ordner);
     server->fäden = fäden > 0 ? fäden : 1;
     server->comptime_fuel = SPF_LSP_COMPTIME_FUEL;
     server->exit_code = 1; // LSP-Spec: exit ohne vorheriges shutdown -> 1
@@ -2289,6 +2290,8 @@ spf_lsp_server_zerstören(SPF_lsp_server_t* server)
         server->arena_aktiv = false;
     }
 }
+
+#include "spf/lsp_verweise.c"
 
 w32
 spf_lsp_nachricht_verarbeiten(
@@ -2325,6 +2328,7 @@ spf_lsp_nachricht_verarbeiten(
     if (bis_text_ist_gleich(methode, bis_text("initialize")))
     {
         server->initialisiert = true;
+        lsp_arbeitsordner_übernehmen(server, params);
         BIS_json_schreiber_t body;
         bis_json_schreiber_init(&body, server->bs);
         bis_json_schreiber_cstr(&body, "{\"jsonrpc\":\"2.0\",\"id\":");
@@ -2337,6 +2341,7 @@ spf_lsp_nachricht_verarbeiten(
               "\"textDocumentSync\":{\"openClose\":true,\"change\":1,\"save\":{\"includeText\":true}},"
               "\"hoverProvider\":true,"
               "\"definitionProvider\":true,"
+              "\"referencesProvider\":true,"
               "\"completionProvider\":{\"triggerCharacters\":[\"/\",\"#\"]},"
               "\"documentSymbolProvider\":true"
             "}}}");
@@ -2373,7 +2378,7 @@ spf_lsp_nachricht_verarbeiten(
         SPF_lsp_dokument_t* dok = lsp_dokument_öffnen_oder_aktualisieren(server, uri, text, version);
         if (dok != NULL)
         {
-            lsp_dokument_analysieren(server, dok);
+            lsp_dokument_analysieren(server, dok, true);
             lsp_diagnosen_senden(server, uri, dok, ausgabe);
         }
     }
@@ -2412,7 +2417,7 @@ spf_lsp_nachricht_verarbeiten(
 
         if (dok != NULL)
         {
-            lsp_dokument_analysieren(server, dok);
+            lsp_dokument_analysieren(server, dok, true);
             lsp_diagnosen_senden(server, uri, dok, ausgabe);
         }
     }
@@ -2428,7 +2433,7 @@ spf_lsp_nachricht_verarbeiten(
         }
         if (dok != NULL)
         {
-            lsp_dokument_analysieren(server, dok);
+            lsp_dokument_analysieren(server, dok, true);
             lsp_diagnosen_senden(server, uri, dok, ausgabe);
         }
     }
@@ -2450,6 +2455,10 @@ spf_lsp_nachricht_verarbeiten(
     else if (bis_text_ist_gleich(methode, bis_text("textDocument/definition")))
     {
         lsp_definition_behandeln(server, id, params, ausgabe);
+    }
+    else if (bis_text_ist_gleich(methode, bis_text("textDocument/references")))
+    {
+        lsp_references_behandeln(server, id, params, ausgabe);
     }
     else if (bis_text_ist_gleich(methode, bis_text("textDocument/completion")))
     {

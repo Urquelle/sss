@@ -1,5 +1,6 @@
 #include "bis/bs.h"
 
+#include <dirent.h>
 #include <dlfcn.h>
 #include <errno.h>
 #include <fcntl.h>
@@ -565,5 +566,40 @@ bis_bs_hat_fremden_code(void)
 w32
 bis_bs_hat_verknüpfungen(void)
 {
+    return true;
+}
+
+w32
+bis_bs_verzeichnis_auflisten(const char* pfad, BIS_Verzeichnis_Besuch* besuchen, void* kontext)
+{
+    if (pfad == NULL || pfad[0] == '\0' || besuchen == NULL)
+    {
+        return false;
+    }
+
+    DIR* verzeichnis = opendir(pfad);
+    if (verzeichnis == NULL)
+    {
+        return false;
+    }
+
+    for (struct dirent* eintrag = readdir(verzeichnis); eintrag != NULL; eintrag = readdir(verzeichnis))
+    {
+        const char* name = eintrag->d_name;
+        if (strcmp(name, ".") == 0 || strcmp(name, "..") == 0)
+        {
+            continue;
+        }
+        char voll[4096];
+        struct stat info;
+        int n = snprintf(voll, sizeof(voll), "%s/%s", pfad, name);
+        if (n <= 0 || n >= (int)sizeof(voll) || lstat(voll, &info) != 0)
+        {
+            continue;
+        }
+        besuchen(name, S_ISDIR(info.st_mode) ? true : false, kontext);
+    }
+
+    closedir(verzeichnis);
     return true;
 }

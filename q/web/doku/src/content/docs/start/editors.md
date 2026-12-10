@@ -15,12 +15,20 @@ It provides:
 - go to definition on the same names (the target is the declared name), including `#import` and
   `#lade` targets
 - document symbols
+- find all references, across every `.sss` file of the workspace
 - completion for template and module members, `#` directives and keywords
 
 Like `--check`, it never executes foreign code, and `#!` runs in a sandbox with a step limit and no
-console output. References, rename and semantic highlighting are not implemented yet. Names inside
+console output. Rename and semantic highlighting are not implemented yet. Names inside
 `#wenn` branches that are not selected are not analysed, so hover and go to definition do not know
 them.
+
+## Find references
+
+The server reads the workspace folders the editor reports, skipping hidden folders and
+`node_modules`. A file that another one includes with `#lade` is analysed as part of the including
+file, so it may use names declared there. A method of a contract, its implementations and the calls
+form one set of references. Built-in names such as `G32` have no declaration and no references.
 
 ## VS Code
 

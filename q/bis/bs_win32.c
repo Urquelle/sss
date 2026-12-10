@@ -1052,3 +1052,51 @@ bis_bs_hat_verknüpfungen(void)
 {
     return true;
 }
+
+w32
+bis_bs_verzeichnis_auflisten(const char* pfad, BIS_Verzeichnis_Besuch* besuchen, void* kontext)
+{
+    if (pfad == NULL || pfad[0] == '\0' || besuchen == NULL)
+    {
+        return false;
+    }
+
+    char muster[4096];
+    int n = snprintf(muster, sizeof(muster), "%s\\*", pfad);
+    if (n <= 0 || n >= (int)sizeof(muster))
+    {
+        return false;
+    }
+    WCHAR* muster_weit = bis_win32_utf8_zu_weit(bis_text(muster));
+    if (muster_weit == NULL)
+    {
+        return false;
+    }
+
+    WIN32_FIND_DATAW eintrag;
+    HANDLE suche = FindFirstFileW(muster_weit, &eintrag);
+    bis_betriebssystem_speicher_freigeben(muster_weit);
+    if (suche == INVALID_HANDLE_VALUE)
+    {
+        return false;
+    }
+
+    do
+    {
+        char name[1024];
+        if (!bis_win32_weit_zu_utf8(eintrag.cFileName, name, (g64)sizeof(name)) ||
+            strcmp(name, ".") == 0 || strcmp(name, "..") == 0)
+        {
+            continue;
+        }
+        w32 ist_verzeichnis = (eintrag.dwFileAttributes & FILE_ATTRIBUTE_DIRECTORY) != 0;
+        if (ist_verzeichnis && (eintrag.dwFileAttributes & FILE_ATTRIBUTE_REPARSE_POINT) != 0)
+        {
+            continue;
+        }
+        besuchen(name, ist_verzeichnis, kontext);
+    } while (FindNextFileW(suche, &eintrag));
+
+    FindClose(suche);
+    return true;
+}

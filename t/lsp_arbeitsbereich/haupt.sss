@@ -1,0 +1,10 @@
+## Oberste Datei: bindet »teil.sss« ein, das ohne diese Datei nicht gültig wäre
+Punkt || schablone { x | G32. y | G32. }
+
+#lade "teil.sss"
+
+Ausführen || () -> G32
+{
+    p | Punkt = { /x = 1; /y = 2 }.
+    ergo Doppelt(p) + p/x.
+}

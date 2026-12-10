@@ -1,0 +1,33 @@
+## Beispielprogramm: Verweise im Language-Server (»Alle Verweise suchen«)
+## Ausführen:
+##   e/sss d/beispiel_lsp_verweise.sss
+## Im Editor listet »Alle Verweise suchen« die Stellen aus allen .sss-Dateien des Arbeitsordners.
+## »d/lsp_verweise/teil.sss« ist allein nicht gültig; der Server liest sie im Zusammenhang
+## dieser Datei, die sie einbindet.
+
+Messbar || vertrag
+{
+    ## Verweise: der Vertrag, jede Umsetzung und jeder Aufruf
+    Maß || (*ego) -> G32.
+}
+
+Strecke || schablone
+{
+    länge | G32.
+}
+
+impl Messbar für Strecke
+{
+    Maß || (*ego) -> G32 { ergo ego/länge. }
+}
+
+#lade "lsp_verweise/teil.sss"
+
+Ausführen || () -> G32
+{
+    s | Strecke = { /länge = 3 }.
+    #ausgabe s/Maß()
+    doppelt | G32 = Verdoppelt(&s).
+    annahme(doppelt == 6).
+    ergo 0.
+}

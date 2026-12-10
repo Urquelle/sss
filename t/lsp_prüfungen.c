@@ -58,6 +58,10 @@ lsp_prüfer_alle_prüfungen_ausführen(
         schöpfer, prüfer,
         bis_text("LSP Namensverzeichnis (Überdeckung, Mitglieder, Vertragsgruppe, Abdeckung)"),
         lsp_prüfer_namensverzeichnis_prüfen, ausgabe);
+    lsp_prüfer_prüfung_ausführen(
+        schöpfer, prüfer,
+        bis_text("LSP references (Arbeitsordner, #lade-Zusammenhang, Vertragsgruppe, versteckte Ordner)"),
+        lsp_prüfer_referenzen_prüfen, ausgabe);
 }
 
 // Hilfsfunktion: extrahiert den JSON-Körper aus einem Content-Length-Frame
@@ -640,6 +644,166 @@ lsp_prüfer_namensverzeichnis_prüfen(SPF_schöpfer_t* schöpfer, LSP_Prüfer* p
         TEST_ANNAHME(b != NULL, "Bibliotheksdatei muss sich öffnen lassen");
         TEST_ANNAHME_GL_G32(0, qs_lsp_ohne_eintrag(b), "Bibliothek: jeder Bezeichner braucht einen Eintrag");
     }
+
+    spf_lsp_server_zerstören(&server);
+    bis_speicher_arena_zerstören(&sp);
+    return prüfung_ergebnis_erfolg();
+}
+
+// Öffnet eine Datei des Prüf-Arbeitsbereichs und fragt die Verweise auf den Namen bei `stelle` an.
+// Ergebnis: die Fundstellen als »datei:zeile«, durch Leerzeichen getrennt und sortiert wie geliefert.
+static w32
+qs_lsp_verweise(
+    BIS_speicher_t* sp,
+    SPF_lsp_server_t* server,
+    const char* datei,
+    const char* stelle,
+    g32 vor,
+    w32 mit_deklaration,
+    char* erg,
+    g64 erg_größe)
+{
+    char pfad[4096];
+    snprintf(pfad, sizeof(pfad), "t/lsp_arbeitsbereich/%s", datei);
+    char voll[4096];
+    BIS_datei_t inhalt = {0};
+    if (!bis_bs_vollständiger_pfad(pfad, voll, (g64)sizeof(voll)) ||
+        !bis_speicher_datei_einlesen(sp, &server->bs, bis_text(voll), &inhalt))
+    {
+        return false;
+    }
+    char uri[4096];
+    g64 uri_länge = 0;
+    spf_lsp_pfad_zu_uri(bis_text(voll), uri, (g64)sizeof(uri), &uri_länge);
+    qs_lsp_dokument_öffnen(sp, server, uri, inhalt.inhalt);
+
+    g32 byte = qs_lsp_versatz(inhalt.inhalt.daten, stelle, 0, vor);
+    if (byte < 0)
+    {
+        return false;
+    }
+    SPF_quelle_position_t pos = spf_quelle_position_aus_text(inhalt.inhalt, byte);
+    char frage[8192];
+    snprintf(frage, sizeof(frage),
+        "{\"jsonrpc\":\"2.0\",\"id\":7,\"method\":\"textDocument/references\",\"params\":{"
+        "\"textDocument\":{\"uri\":\"%s\"},\"position\":{\"line\":%d,\"character\":%d},"
+        "\"context\":{\"includeDeclaration\":%s}}}",
+        uri, (int)pos.zeile - 1, (int)pos.spalte_utf16 - 1, mit_deklaration ? "true" : "false");
+
+    BIS_json_wert_t* antwort = qs_lsp_senden(sp, server, frage);
+    BIS_json_wert_t* liste = bis_json_objekt_feld(antwort, "result");
+    if (liste == NULL)
+    {
+        return false;
+    }
+
+    g64 n = 0;
+    erg[0] = '\0';
+    for (g64 i = 0; i < bis_json_feld_anzahl(liste); ++i)
+    {
+        BIS_json_wert_t* ort = bis_json_feld_element(liste, i);
+        BIS_text_t u = bis_json_text_wert(bis_json_objekt_feld(ort, "uri"));
+        BIS_json_wert_t* start = bis_json_objekt_feld(bis_json_objekt_feld(ort, "range"), "start");
+        g64 ab = u.größe;
+        while (ab > 0 && u.daten[ab - 1] != '/')
+        {
+            ab -= 1;
+        }
+        n += snprintf(erg + n, (size_t)(erg_größe - n), "%.*s:%d ", (int)(u.größe - ab), u.daten + ab,
+            (int)bis_json_ganz_wert(bis_json_objekt_feld(start, "line"), -1) + 1);
+        if (n >= erg_größe)
+        {
+            return false;
+        }
+    }
+    return true;
+}
+
+// Genau die erwarteten Fundstellen, in beliebiger Reihenfolge
+static w32
+qs_lsp_genau(const char* erhalten, const char* const* erwartet, g32 anzahl)
+{
+    g32 gezählt = 0;
+    for (const char* z = erhalten; *z != '\0'; ++z)
+    {
+        gezählt += *z == ' ';
+    }
+    for (g32 i = 0; i < anzahl; ++i)
+    {
+        g32 vorkommen = 0;
+        g32 soll = 0;
+        for (const char* z = strstr(erhalten, erwartet[i]); z != NULL; z = strstr(z + 1, erwartet[i]))
+        {
+            vorkommen += 1;
+        }
+        for (g32 k = 0; k < anzahl; ++k)
+        {
+            soll += strcmp(erwartet[i], erwartet[k]) == 0;
+        }
+        if (vorkommen != soll)
+        {
+            printf("\n  erwartet »%s« %dx, erhalten: %s\n", erwartet[i], (int)soll, erhalten);
+            return false;
+        }
+    }
+    if (gezählt != anzahl)
+    {
+        printf("\n  erwartet %d Fundstellen, erhalten: %s\n", (int)anzahl, erhalten);
+    }
+    return gezählt == anzahl;
+}
+
+Prüfung_Ergebnis
+lsp_prüfer_referenzen_prüfen(SPF_schöpfer_t* schöpfer, LSP_Prüfer* prüfer)
+{
+    (void)prüfer;
+    BIS_speicher_t sp = bis_speicher_arena(BIS_SPEICHER_MERKMAL_0);
+    SPF_lsp_server_t server;
+    spf_lsp_server_init(&server, schöpfer->bs, 1);
+
+    char voll[4096];
+    char uri[4096];
+    g64 uri_länge = 0;
+    TEST_ANNAHME(bis_bs_vollständiger_pfad("t/lsp_arbeitsbereich", voll, (g64)sizeof(voll)), "Prüfordner fehlt");
+    spf_lsp_pfad_zu_uri(bis_text(voll), uri, (g64)sizeof(uri), &uri_länge);
+    char init[8192];
+    snprintf(init, sizeof(init),
+        "{\"jsonrpc\":\"2.0\",\"id\":1,\"method\":\"initialize\",\"params\":{\"rootUri\":\"%s\"}}", uri);
+    BIS_json_wert_t* antwort = qs_lsp_senden(&sp, &server, init);
+    BIS_json_wert_t* fähigkeiten = bis_json_objekt_feld(bis_json_objekt_feld(antwort, "result"), "capabilities");
+    TEST_ANNAHME(bis_json_bool_wert(bis_json_objekt_feld(fähigkeiten, "referencesProvider"), false),
+        "referencesProvider muss gemeldet werden");
+
+    char erg[4096];
+
+    // Aus der eingebundenen Datei heraus: ihr Name »Punkt« steht in der einbindenden
+    TEST_ANNAHME(qs_lsp_verweise(&sp, &server, "teil.sss", "p | Punkt", 4, true, erg, sizeof(erg)), "Anfrage Punkt");
+    static const char* const punkt[] = { "haupt.sss:2 ", "haupt.sss:8 ", "teil.sss:2 " };
+    TEST_ANNAHME(qs_lsp_genau(erg, punkt, 3), "Punkt: Deklaration und beide Verwendungen");
+
+    TEST_ANNAHME(qs_lsp_verweise(&sp, &server, "haupt.sss", "x | G32", 0, true, erg, sizeof(erg)), "Anfrage x");
+    static const char* const feld[] = { "haupt.sss:2 ", "haupt.sss:8 ", "haupt.sss:9 ", "teil.sss:2 " };
+    TEST_ANNAHME(qs_lsp_genau(erg, feld, 4), "Feld x in beiden Dateien");
+
+    TEST_ANNAHME(qs_lsp_verweise(&sp, &server, "haupt.sss", "p | Punkt =", 0, true, erg, sizeof(erg)), "Anfrage p");
+    static const char* const lokal[] = { "haupt.sss:8 ", "haupt.sss:9 ", "haupt.sss:9 " };
+    TEST_ANNAHME(qs_lsp_genau(erg, lokal, 3), "Lokale Variable p bleibt in ihrer Routine");
+
+    TEST_ANNAHME(qs_lsp_verweise(&sp, &server, "unter/nutzer.sss", "s/Maß", 2, true, erg, sizeof(erg)), "Anfrage Maß");
+    static const char* const methode[] = { "mod.sss:2 ", "mod.sss:8 ", "nutzer.sss:7 " };
+    TEST_ANNAHME(qs_lsp_genau(erg, methode, 3), "Vertragsmethode: Vertrag, Umsetzung und Aufruf");
+
+    TEST_ANNAHME(qs_lsp_verweise(&sp, &server, "mod.sss", "GRENZE", 0, true, erg, sizeof(erg)), "Anfrage GRENZE");
+    static const char* const grenze[] = { "mod.sss:11 ", "nutzer.sss:7 " };
+    TEST_ANNAHME(qs_lsp_genau(erg, grenze, 2), "GRENZE: ohne den versteckten Ordner");
+
+    TEST_ANNAHME(qs_lsp_verweise(&sp, &server, "mod.sss", "GRENZE", 0, false, erg, sizeof(erg)), "Anfrage GRENZE");
+    static const char* const ohne[] = { "nutzer.sss:7 " };
+    TEST_ANNAHME(qs_lsp_genau(erg, ohne, 1), "Ohne Deklaration");
+
+    // Eingebautes hat keine Deklaration und damit keine Verweise
+    TEST_ANNAHME(qs_lsp_verweise(&sp, &server, "mod.sss", "G32", 0, true, erg, sizeof(erg)), "Anfrage G32");
+    TEST_ANNAHME(erg[0] == '\0', "Eingebaute Namen liefern nichts");
 
     spf_lsp_server_zerstören(&server);
     bis_speicher_arena_zerstören(&sp);
