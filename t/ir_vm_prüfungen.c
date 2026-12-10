@@ -686,6 +686,28 @@ ir_vm_prüfer_variante_tagged_union_und_weiche_ausdruck_prüfen(SPF_schöpfer_t*
     TEST_ANNAHME_GL_G32(1, e.vm_ergebnis.erfolgreich, "Variante/Weiche-Ausdruck Ausfuehrung fehlgeschlagen");
     TEST_ANNAHME_GL_G32(139, (g32)e.vm_ergebnis.rückgabe_ganz, "Variante/Weiche-Ausdruck Ergebnis muss 139 sein");
 
+    // Nutzdaten ohne Größe: der Konstruktor muss den Tag liefern, nicht eine Adresse (sss-7od)
+    QS_e2e_ergebnis_t leer = qs_e2e_ausführen(schöpfer, "variante_einheit.sss",
+        "Opt[T] || variante { Nichts. Etwas | T. }\n"
+        "Zähle || (n | *G32) { *n += 1. }\n"
+        "Ausführen || () -> G32\n"
+        "{\n"
+        "    n | G32 = 0.\n"
+        "    summe | G32 = 0.\n"
+        "    a | Opt[Einheit] = /Etwas(nichts).\n"
+        "    b | Opt[Einheit] = Opt[Einheit]/Etwas(Zähle(&n)).\n"
+        "    c | Opt[Einheit] = /Nichts.\n"
+        "    weiche a { /Etwas(*) => { summe += 1. } /Nichts => { } }\n"
+        "    weiche b { /Etwas(x) => { summe += 10. } /Nichts => { } }\n"
+        "    weiche c { /Etwas(*) => { } /Nichts => { summe += 100. } }\n"
+        "    ergo summe + n * 1000.\n"
+        "}\n",
+        0);
+
+    TEST_ANNAHME_GL_G32(1, leer.kompilierung_ok, "Variante mit Einheit: Kompilierung fehlgeschlagen");
+    TEST_ANNAHME_GL_G32(1, leer.vm_ergebnis.erfolgreich, "Variante mit Einheit: Ausführung fehlgeschlagen");
+    TEST_ANNAHME_GL_G32(1111, (g32)leer.vm_ergebnis.rückgabe_ganz, "Variante mit Einheit: Tag und Seiteneffekt");
+
     return prüfung_ergebnis_erfolg();
 }
 

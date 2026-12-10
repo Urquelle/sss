@@ -1083,6 +1083,22 @@ senker_muster_prüfen(
             senker_emit_verzweigung(s, tag_ok, b_pay->id, fail_block);
             s->aktueller_block = b_pay->id;
 
+            // Ohne Nutzdaten ist ziel_wert der Tag: keine Adresse bilden, nichts laden
+            if (!var_dt->variante.hat_payload)
+            {
+                if (eintrag->art == SYN_VARIANTE_EINTRAG_EINZEL)
+                {
+                    SYN_muster_knoten_t* sub = bis_feld_zgr_element(muster->variante.positionale, 0);
+                    senker_muster_prüfen(
+                        s, sub, senker_konst_nichts(s), eintrag->einzel_typ, ok_block, fail_block);
+                }
+                else
+                {
+                    senker_emit_sprung(s, ok_block);
+                }
+                break;
+            }
+
             SPF_ir_anweisung_t p_off = {
                 .op = SPF_IR_OP_ADRESSE_VERSATZ,
                 .typ = SPF_IR_TYP_ZEIGER,
@@ -2722,6 +2738,19 @@ senker_ausdruck_senken(SPF_senker_t* s, SYN_knoten_t* knoten)
                 }
 
                 SEM_datentyp_variante_eintrag_t* eintrag = bis_feld_zgr_element(var_dt->variante.einträge, vidx);
+
+                // Ohne Nutzdaten (z. B. Option[Einheit]) ist der Wert der Tag selbst, keine Adresse.
+                // Die Argumente werden dennoch ausgewertet (Seiteneffekte).
+                if (!var_dt->variante.hat_payload)
+                {
+                    BIS_feld_t leere_argumente = knoten->ausdruck->aufruf.argumente;
+                    for (g32 k = 0; k < bis_feld_anzahl(leere_argumente); ++k)
+                    {
+                        (void)senker_ausdruck_senken(s, bis_feld_zgr_element(leere_argumente, k));
+                    }
+                    return senker_variante_einheit_erzeugen(s, var_dt, vidx);
+                }
+
                 g32 adr = senker_emit_alloka(s, senker_datentyp_größe(var_dt));
                 SPF_ir_typ_e tag_typ = senker_variante_tag_ir_typ(var_dt);
                 if (!senker_variante_ist_nische(var_dt))

@@ -1,0 +1,30 @@
+## Beispielprogramm: Variante, deren Nutzdaten keinen Speicher belegen (Option[Einheit])
+
+Option[T] || variante
+{
+    Nichts.
+    Etwas | T.
+}
+
+Speichern || ()
+{
+    #ausgabe »gespeichert«
+}
+
+Ausführen || (parameter | []Text) -> G32
+{
+    ## Das Argument wird ausgeführt, der Wert besteht nur aus dem Tag
+    ergebnis | Option[Einheit] = /Etwas(Speichern()).
+    #ausgabe ergebnis
+
+    weiche ergebnis
+    {
+        /Etwas(*) => { #ausgabe »erledigt« }
+        /Nichts => { unerreichbar. }
+    }
+
+    leer | Option[Einheit] = /Nichts.
+    #ausgabe leer
+
+    ergo 0.
+}
