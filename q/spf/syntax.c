@@ -3,6 +3,7 @@
 #include "bis/feld.h"
 #include "bis/text.h"
 #include "spf/asb.h"
+#include "spf/bedingt.h"
 #include "spf/fehler.h"
 #include "spf/glied.h"
 #include "spf/lexer.h"
@@ -781,7 +782,10 @@ spf_syntax(SPF_schöpfer_t* schöpfer, BIS_text_t quelle, BIS_Feld(SPF_glied_t*)
     erg->glied_index = 0;
     erg->rekursion_tiefe = 0;
     erg->tiefe_fehler_gemeldet = false;
-    erg->verworfen_tiefe = 0;
+    erg->bedingt_tiefe = 0;
+    erg->auflösung = NULL;
+    erg->nachlesen = false;
+    erg->deklaration_als_anweisung = false;
     erg->export_sperre = 0;
     erg->geladene = NULL;
     erg->markierungen = NULL;
@@ -1201,6 +1205,7 @@ spf_syn_lade_verarbeiten(SPF_syntax_t* syntax, SYN_knoten_t* knoten, BIS_Feld(SY
 
     SPF_syntax_t* syn_neu = spf_syntax(schöpfer, geladener_pfad, glieder);
     syn_neu->geladene = syntax->geladene;
+    syn_neu->auflösung = syntax->auflösung;
     SYN_asb_t* asb = spf_syn_starten(syn_neu, 0);
     spf_diagnostik_übernehmen(schöpfer->pspeicher, &syntax->diagnostik, &syn_neu->diagnostik);
 
@@ -1239,8 +1244,13 @@ spf_syn_starten(SPF_syntax_t* syntax, g32 index)
     }
 
     w32 wurzel_lade_gepusht = spf_modul_wurzel_lade_beginnen(schöpfer, syntax->quelle);
+    if (syntax->auflösung == NULL)
+    {
+        syntax->auflösung = spf_auflösung(schöpfer->pspeicher);
+    }
+    erg->auflösung = syntax->auflösung;
 
-    // Erst die ganze Datei einlesen, dann `#wenn` auflösen und `#lade` ausführen
+    // Erst die ganze Datei einlesen, dann `#lade` ausführen; `#wenn` entscheidet erst die Auflösung
     BIS_Feld(SYN_knoten_t*) eingelesen = bis_feld_zgr(schöpfer->pspeicher, sizeof(SYN_knoten_t));
     for (;;)
     {
@@ -1265,10 +1275,14 @@ spf_syn_starten(SPF_syntax_t* syntax, g32 index)
             spf_syn_synchronisieren(syntax);
             continue;
         }
+        spf_syn_herkunft_setzen(syntax, knoten, vorher_index);
         bis_feld_zgr_hinzufügen(schöpfer->pspeicher, &eingelesen, knoten);
     }
 
-    spf_syn_bedingt_auflösen(schöpfer->pspeicher, syntax, eingelesen, &erg->anweisungen, true);
+    SPF_syntax_t* vorher_meldungen = syntax->auflösung->syntax_für_meldungen;
+    syntax->auflösung->syntax_für_meldungen = syntax;
+    spf_syn_bedingt_flachlegen(schöpfer->pspeicher, syntax->auflösung, eingelesen, &erg->anweisungen, true);
+    syntax->auflösung->syntax_für_meldungen = vorher_meldungen;
 
     if (wurzel_lade_gepusht)
     {
@@ -1338,14 +1352,57 @@ spf_syn_ist_fremd_bereich(SPF_syntax_t* syntax);
 static w32 spf_syn_ist_direktive(SPF_syntax_t* syntax, const char* wort);
 static void spf_syn_element_einlesen(
     BIS_speicher_t* speicher, SPF_syntax_t* syntax, BIS_Feld(SYN_knoten_t*)* liste, w32 dateiebene);
-static void spf_syn_bedingt_auflösen(
-    BIS_speicher_t* speicher, SPF_syntax_t* syntax, BIS_Feld(SYN_knoten_t*) quelle,
-    BIS_Feld(SYN_knoten_t*)* ziel, w32 dateiebene);
 static void spf_syn_bedingt_melden(
     BIS_speicher_t* speicher, SPF_syntax_t* syntax, SPF_spanne_t spanne, BIS_text_t nachricht);
 static SYN_knoten_t* spf_syn_bedingt_einlesen(
     BIS_speicher_t* speicher, SPF_syntax_t* syntax, w32 dateiebene, g32 anfang_glieder);
-static SYN_knoten_t* spf_syn_fehler_einlesen(BIS_speicher_t* speicher, SPF_syntax_t* syntax);
+static void spf_syn_fehler_einlesen(
+    BIS_speicher_t* speicher, SPF_syntax_t* syntax, BIS_Feld(SYN_knoten_t*)* liste);
+
+// Folgt hinter `||` eine Routine, ein Typ oder eine Direktive? Alles andere ist eine Konstante.
+static w32
+spf_syn_ist_typ_form(SPF_syntax_t* syntax)
+{
+    return spf_syn_ist(syntax, SPF_GLIED_RKLAMMER_AUF, 0)
+        || spf_syn_ist(syntax, SPF_GLIED_EKLAMMER_AUF, 0)
+        || (spf_syn_ist(syntax, SPF_GLIED_RAUTE, 0) && !spf_syn_ist(syntax, SPF_GLIED_AUSRUFEZEICHEN, 1))
+        || spf_syn_ist_schlüsselwort(syntax, SCHLÜSSELWORT_VARIANTE, 0)
+        || spf_syn_ist_schlüsselwort(syntax, SCHLÜSSELWORT_VERTRAG, 0)
+        || spf_syn_ist_schlüsselwort(syntax, SCHLÜSSELWORT_TYP, 0)
+        || spf_syn_ist_schlüsselwort(syntax, SCHLÜSSELWORT_SCHABLONE, 0)
+        || spf_syn_ist_schlüsselwort(syntax, SCHLÜSSELWORT_FREMD, 0);
+}
+
+// `Name || Ausdruck.`: der Ausdruck steht in einem »#!«-Knoten und wird bei der Auflösung ausgewertet
+static SYN_knoten_t*
+spf_syn_konstante_einlesen(
+    BIS_speicher_t* speicher,
+    SPF_syntax_t* syntax,
+    SPF_glied_t* anfang,
+    g32 anfang_index,
+    BIS_Feld(Syn_Ausdruck) namen)
+{
+    SYN_knoten_t* ausdruck = spf_syn_ausdruck_einlesen(speicher, syntax);
+    if (ausdruck->art != AST_KNOTEN_AUSDRUCK_AUSFÜHREN)
+    {
+        ausdruck = syn_ausdruck_ausführen(speicher, ausdruck->spanne, ausdruck);
+    }
+    spf_syn_erwarte(syntax, SPF_GLIED_PUNKT);
+
+    SPF_spanne_t spanne = spf_spanne_bereich(anfang->spanne, ausdruck->spanne);
+    if (bis_feld_anzahl(namen) != 1)
+    {
+        spf_syn_bedingt_melden(speicher, syntax, spanne, bis_text("Eine Konstante hat genau einen Namen."));
+        return syn_deklaration_ungültig(speicher, spanne);
+    }
+    SYN_knoten_t* erg = syn_deklaration(speicher, AST_KNOTEN_DEKLARATION_KONSTANTE, spanne, namen,
+        syn_spezifizierung_ungültig(speicher, spanne), ausdruck);
+    erg->herkunft = syntax;
+    erg->glied_anfang = anfang_index;
+    erg->glied_ende = syntax->glied_index;
+    spf_auflösung_konstante_merken(speicher, syntax, erg);
+    return erg;
+}
 
 // Beginnt der Pfad bei `umgebung`?
 static w32
@@ -1619,11 +1676,14 @@ spf_syn_anweisung_einlesen_kern(BIS_speicher_t* speicher, SPF_syntax_t* syntax)
             bis_text("#wenn und #fehler stehen nur in einer Folge von Anweisungen, z. B. zwischen '{' und '}'."));
         if (spf_syn_ist_direktive(syntax, SCHLÜSSELWORT_WENN))
         {
+            w32 nachlesen = syntax->nachlesen;
+            syntax->nachlesen = true;
             spf_syn_bedingt_einlesen(speicher, syntax, false, 2);
+            syntax->nachlesen = nachlesen;
         }
         else
         {
-            spf_syn_fehler_einlesen(speicher, syntax);
+            spf_syn_fehler_einlesen(speicher, syntax, NULL);
         }
         anweisung = syn_anweisung_ungültig(speicher, spanne);
     }
@@ -1753,6 +1813,7 @@ spf_syn_anweisung_einlesen_kern(BIS_speicher_t* speicher, SPF_syntax_t* syntax)
 SYN_knoten_t*
 spf_syn_deklaration_anweisung_einlesen(BIS_speicher_t* speicher, SPF_syntax_t* syntax)
 {
+    syntax->deklaration_als_anweisung = true;
     SYN_knoten_t* deklaration = spf_syn_deklaration_einlesen(speicher, syntax, true);
     SYN_knoten_t* erg = syn_anweisung_deklaration(speicher, deklaration->spanne, deklaration);
     return erg;
@@ -1763,13 +1824,23 @@ spf_syn_block_anweisung_einlesen(BIS_speicher_t* speicher, SPF_syntax_t* syntax)
 {
     SPF_glied_t* klammer_auf = spf_syn_erwarte(syntax, SPF_GLIED_GKLAMMER_AUF);
 
-    BIS_Feld(SYN_knoten_t) eingelesen = bis_feld_zgr(speicher, sizeof(SYN_knoten_t));
+    BIS_Feld(SYN_knoten_t) anweisungen = bis_feld_zgr(speicher, sizeof(SYN_knoten_t));
+    w32 hat_bedingt = false;
     while (!spf_syn_ist(syntax, SPF_GLIED_GKLAMMER_ZU, 0) && !spf_syn_dateiende(syntax))
     {
-        spf_syn_element_einlesen(speicher, syntax, &eingelesen, false);
+        spf_syn_element_einlesen(speicher, syntax, &anweisungen, false);
     }
-    BIS_Feld(SYN_knoten_t) anweisungen = bis_feld_zgr(speicher, sizeof(SYN_knoten_t));
-    spf_syn_bedingt_auflösen(speicher, syntax, eingelesen, &anweisungen, false);
+    for (g32 i = 0; i < bis_feld_anzahl(anweisungen); ++i)
+    {
+        SYN_knoten_t* a = bis_feld_zgr_element(anweisungen, i);
+        hat_bedingt = hat_bedingt || a->art == AST_KNOTEN_ANWEISUNG_BEDINGT;
+    }
+    if (hat_bedingt && syntax->nachlesen)
+    {
+        BIS_Feld(SYN_knoten_t) flach = bis_feld_zgr(speicher, sizeof(SYN_knoten_t));
+        spf_syn_bedingt_flachlegen(speicher, NULL, anweisungen, &flach, false);
+        anweisungen = flach;
+    }
 
     SPF_glied_t* klammer_zu = spf_syn_erwarte(syntax, SPF_GLIED_GKLAMMER_ZU);
     SPF_spanne_t anfang_spanne = klammer_auf != NULL ? klammer_auf->spanne : spf_spanne();
@@ -1779,6 +1850,10 @@ spf_syn_block_anweisung_einlesen(BIS_speicher_t* speicher, SPF_syntax_t* syntax)
         speicher,
         spf_spanne_bereich(anfang_spanne, ende_spanne),
         anweisungen);
+    if (hat_bedingt && !syntax->nachlesen)
+    {
+        spf_auflösung_block_merken(speicher, syntax->auflösung, erg);
+    }
 
     return erg;
 }
@@ -2547,6 +2622,10 @@ SYN_knoten_t*
 spf_syn_deklaration_einlesen(BIS_speicher_t* speicher, SPF_syntax_t* syntax, w32 mit_abschluss)
 {
     SPF_glied_t* anfang = spf_syn_glied(syntax, 0);
+    g32 anfang_index = syntax->glied_index;
+    // Nur eine Deklaration als Anweisung kann eine Konstante sein (kein Mitglied, kein Parameter)
+    w32 ist_anweisung = syntax->deklaration_als_anweisung;
+    syntax->deklaration_als_anweisung = false;
     BIS_Feld(Syn_Ausdruck) namen = bis_feld_zgr(speicher, sizeof(Syn_Ausdruck));
     BIS_Feld(SYN_generik_param_t*) gparams = bis_feld_zgr(speicher, sizeof(SYN_generik_param_t));
 
@@ -2647,9 +2726,21 @@ spf_syn_deklaration_einlesen(BIS_speicher_t* speicher, SPF_syntax_t* syntax, w32
             gparams = spf_syn_generik_parameter_einlesen(speicher, syntax);
         }
 
+        if (ist_anweisung && !spf_syn_ist_typ_form(syntax))
+        {
+            return spf_syn_konstante_einlesen(speicher, syntax, anfang, anfang_index, namen);
+        }
+
         if (spf_syn_ist(syntax, SPF_GLIED_RKLAMMER_AUF, 0))
         {
+            g32 vor_klammer = syntax->glied_index;
             SYN_knoten_t* knoten = spf_syn_basis_ausdruck_einlesen(speicher, syntax);
+            // `(1 + 2) * 3` ist ein Wert, keine Routine
+            if (ist_anweisung && knoten->art != AST_KNOTEN_AUSDRUCK_ROUTINE && knoten->art != AST_KNOTEN_AUSDRUCK_VARIANTE)
+            {
+                syntax->glied_index = vor_klammer;
+                return spf_syn_konstante_einlesen(speicher, syntax, anfang, anfang_index, namen);
+            }
             if (knoten->art == AST_KNOTEN_AUSDRUCK_ROUTINE)
             {
                 SYN_ausdruck_t* ausdruck = knoten->ausdruck;

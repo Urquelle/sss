@@ -535,6 +535,8 @@ lsp_dokument_analysieren(SPF_lsp_server_t* server, SPF_lsp_dokument_t* dok)
     dok->glieder = spf_lexer_starten(&dok->schöpfer, lexer, 0);
     spf_diagnostik_übernehmen(sp, dok->diagnostik, &lexer->diagnostik);
 
+    dok->schöpfer.max_schritte = server->comptime_fuel > 0 ? server->comptime_fuel : SPF_LSP_COMPTIME_FUEL;
+
     // 2. Parser (inkl. #lade über In-Memory-Overlay)
     SPF_syntax_t* syntax = spf_syntax(&dok->schöpfer, pfad, dok->glieder);
     dok->asb = spf_syn_starten(syntax, 0);

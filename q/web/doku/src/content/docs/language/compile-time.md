@@ -29,6 +29,32 @@ The result may be a number, a `Bool`, a `Text` or composed of these (struct, arr
 anywhere is an error, because compile-time addresses mean nothing in the program. This also holds
 for an `Option[*T]` whose value is `/Nichts`.
 
+## Constants
+
+`Name || expression.` declares a constant. Its value is computed while compiling (`#!` is implied),
+so it may call your own routines, but not foreign code. A constant works in conditions of
+[`#wenn`](../conditional-compilation/), as an array size and wherever a value is allowed. It cannot
+be assigned to and has no address. Constants are allowed at file level (in any order) and inside
+routines (visible after the declaration).
+
+```sss
+Verdopple || (x | G32) -> G32 { ergo x * 2. }
+
+BASIS    || 8.
+GRÖSSE   || Verdopple(BASIS).
+PROGRAMM || »Beispiel«.
+
+Ausführen || () -> G32
+{
+    puffer | [GRÖSSE]G32.
+    LETZTER || GRÖSSE - 1.
+    puffer[LETZTER] = BASIS.
+    ergo 0.
+}
+```
+
+For now the value is a `Bool`, a number, a `Text` or a variant without payload.
+
 ## Modules
 
 | Directive | Effect |

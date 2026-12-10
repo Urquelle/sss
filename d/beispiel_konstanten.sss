@@ -1,0 +1,53 @@
+## Beispielprogramm: eigene Konstanten und #wenn damit (k/conditional-compilation.md, Stufe 2)
+## Ausführen: e/sss d/beispiel_konstanten.sss
+
+Verdopple || (x | G32) -> G32 { ergo x * 2. }
+
+Stufe || variante { Entwicklung. Auslieferung. }
+
+## `Name || Ausdruck.` steht zur Übersetzungszeit fest
+BASIS    || 8.
+GRÖSSE   || #! Verdopple(BASIS).
+MODUS    || Stufe/Entwicklung.
+PROTOKOLL || MODUS == /Entwicklung ∧ GRÖSSE > BASIS.
+PROGRAMM || »Konstanten«.
+
+## Die Reihenfolge ist egal: HILFE steht erst nach dem nächsten #wenn fest
+#wenn HILFE == 1
+{
+    Melde || (t | Text) { #ausgabe t }
+}
+sonst
+{
+    Melde || (t | Text) { }
+}
+
+#wenn PROTOKOLL
+{
+    HILFE || 1.
+}
+sonst
+{
+    HILFE || 0.
+}
+
+Ausführen || () -> G32
+{
+    ## Konstanten gelten auch als Array-Größe
+    puffer | [GRÖSSE]G32.
+    annahme(puffer/länge == 16).
+
+    ## Lokale Konstanten
+    LETZTER || GRÖSSE - 1.
+    puffer[LETZTER] = BASIS.
+
+    Melde(PROGRAMM).
+    #ausgabe GRÖSSE
+    #ausgabe puffer[LETZTER]
+
+    ## BETRIEBSSYSTEM und ARCHITEKTUR sind Werte der Typen Betriebssystem und Architektur
+    system | Betriebssystem = BETRIEBSSYSTEM.
+    wenn system == /Windows { #ausgabe »Ziel: Windows« } sonst { #ausgabe »Ziel: Linux« }
+    wenn ARCHITEKTUR == /X64 { #ausgabe »Ziel: x64« }
+    ergo 0.
+}

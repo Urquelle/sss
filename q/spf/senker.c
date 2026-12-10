@@ -2085,6 +2085,12 @@ senker_ausdruck_senken(SPF_senker_t* s, SYN_knoten_t* knoten)
         return routine_wert;
     }
 
+    if (knoten->symbol != NULL && knoten->symbol->konst_ausdruck != NULL &&
+        (knoten->art == AST_KNOTEN_AUSDRUCK_BEZEICHNER || knoten->art == AST_KNOTEN_AUSDRUCK_EIGENSCHAFT))
+    {
+        return senker_ausdruck_senken(s, knoten->symbol->konst_ausdruck);
+    }
+
     switch (knoten->art)
     {
         case AST_KNOTEN_AUSDRUCK_GANZZAHL:

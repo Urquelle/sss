@@ -1,6 +1,6 @@
 # Concept: Conditional Compilation (`#wenn`)
 
-**Status:** Designed (grilled); stage 1 implemented  
+**Status:** Designed (grilled); stages 1 and 2 implemented  
 **Related Issues:** `sss-hsd` (conditional compilation), `sss-uaw.7` (library names per platform), `sss-e92` (concurrency)
 
 ---
@@ -112,6 +112,14 @@ Inside a generic routine or `schablone`, a condition may use its type and consta
 - `BETRIEBSSYSTEM` and `ARCHITEKTUR` exist **only in conditions**. Using them as variant values in ordinary code and `#!` comes with stage 2.
 - `#wenn` is only accepted in a list of statements, not as the single statement after `wenn`, `solange` etc.
 - Linux (SysV) branches were executed on Linux in the VM and natively (Ersteller built with gcc, native objects linked with gcc). The Linux build with Clang has not been run.
+
+### 9.2 Notes on stage 2
+
+- User constants are a new declaration, `Name || expression.`; the value is a `Bool`, number, `Text` or variant without payload. Composite values are later work.
+- The built-in variants are the types `Betriebssystem` and `Architektur`.
+- Resolution runs before semantic analysis (`q/spf/bedingt.c`). For each condition or constant, the declarations it needs (found by the names in its tokens) are parsed again into a small program, analysed, and the expression is run on the VM. Foreign calls are never allowed there.
+- The parser no longer decides anything; stage 1 conditions go through the same path.
+- Dependencies are over-approximated by name. A condition may therefore wait for a `#wenn` it does not strictly need.
 
 ---
 

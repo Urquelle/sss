@@ -22,7 +22,11 @@ struct SPF_syntax_t
     g32 glied_index;
     g32 rekursion_tiefe;
     w32 tiefe_fehler_gemeldet;
-    g32 verworfen_tiefe; // > 0 in einem verworfenen `#wenn`-Zweig
+    g32 bedingt_tiefe;   // > 0 in einem Zweig von `#wenn`
+    // Übersetzungseinheit: Liste aller `#wenn` und Konstanten; geladene Dateien teilen sie sich
+    struct SPF_auflösung_t* auflösung;
+    w32 nachlesen;       // erneutes Einlesen: Entscheidungen übernehmen, nichts eintragen
+    w32 deklaration_als_anweisung; // die nächste Deklaration darf eine Konstante sein
     g32 export_sperre;   // > 0 in einem Rumpf oder Mitglied: `#export` gilt nur auf der obersten Ebene
     // Per `#lade` eingebundene Dateien der Übersetzungseinheit; geladene Dateien teilen sie sich
     BIS_tabelle_t* geladene;

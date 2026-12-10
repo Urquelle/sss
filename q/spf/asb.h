@@ -105,6 +105,7 @@ typedef struct SYN_ausdruck_kompositum_eigenschaft_t SYN_ausdruck_kompositum_eig
     X(AST_KNOTEN_DEKLARATION_UMGEBUNG_FELD, 48, "Deklaration UmgebungFeld") \
     X(AST_KNOTEN_DEKLARATION_BIBLIOTHEK, 49, "Deklaration Bibliothek")   \
     X(AST_KNOTEN_DEKLARATION_FREMD_TYP, 80, "Deklaration FremdTyp")      \
+    X(AST_KNOTEN_DEKLARATION_KONSTANTE, 83, "Deklaration Konstante")     \
                                                                          \
     X(AST_KNOTEN_ANWEISUNG_ZUWEISUNG, 50, "Anweisung Zuweisung")         \
     X(AST_KNOTEN_ANWEISUNG_WENN, 51, "Anweisung Wenn")                   \
@@ -392,6 +393,7 @@ struct SYN_asb_t
     BIS_text_t dateiname;
     BIS_Feld(Syn_Anweisung) anweisungen;
     struct BIS_tabelle_t* geladene; // per `#lade` eingebundene Dateien (auch für eingespeisten Quelltext)
+    struct SPF_auflösung_t* auflösung; // `#wenn` und Konstanten der Übersetzungseinheit, sonst NULL
 };
 
 struct SYN_ausdruck_kompositum_eigenschaft_t
@@ -740,6 +742,9 @@ struct SYN_anweisung_t
             BIS_Feld(SYN_knoten_t*) sonst;
             w32 entschieden;
             w32 wahr;
+            // Glieder der beiden Zweige (in der Datei `herkunft` des Knotens)
+            g32 dann_anfang, dann_ende;
+            g32 sonst_anfang, sonst_ende;
         } bedingt;
 
         struct
@@ -901,6 +906,11 @@ struct SYN_knoten_t
     SEM_symbol_t* symbol;
     struct SEM_datentyp_t* datentyp;
     BIS_wert_t* wert;
+
+    // Quellstelle in Gliedern, um den Knoten erneut einzulesen (Auflösung von `#wenn` und Konstanten).
+    // Bei `#wenn` ist es die Bedingung, sonst die ganze Anweisung.
+    struct SPF_syntax_t* herkunft;
+    g32 glied_anfang, glied_ende;
 
     union
     {

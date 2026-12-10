@@ -1930,6 +1930,10 @@ syn_knoten_klonen(BIS_speicher_t* speicher, SYN_knoten_t* knoten)
                 case AST_KNOTEN_DEKLARATION_TYP_ALIAS:
                     z->typ_alias.ziel = syn_knoten_klonen(speicher, q->typ_alias.ziel);
                     break;
+                case AST_KNOTEN_DEKLARATION_KONSTANTE:
+                    z->initialisierung->wert = q->initialisierung->wert;
+                    z->initialisierung->datentyp = q->initialisierung->datentyp;
+                    break;
                 default:
                     break;
             }

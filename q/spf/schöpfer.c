@@ -34,6 +34,8 @@ spf_schöpfer(BIS_speicher_t* pspeicher, BIS_speicher_t* fspeicher, BIS_betriebs
         .nächste_knoten_id = 0,
         .pool = NULL,
         .fäden = 1,
+        .max_schritte = 0,
+        .auflösung_tiefe = 0,
 #if defined(_WIN32) || defined(WIN32)
         .ziel_sysv = false,
 #else
@@ -443,6 +445,7 @@ spf_schöpfer_eingespeiste_quelltexte_verarbeiten(
 
             SPF_syntax_t* syntax = spf_syntax(schöpfer, eintrag->name, glieder);
             syntax->geladene = ziel_asb->geladene;
+            syntax->auflösung = ziel_asb->auflösung;
             SYN_asb_t* zusatz_asb = spf_syn_starten(syntax, 0);
             if (diagnostik != NULL)
             {

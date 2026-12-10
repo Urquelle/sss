@@ -39,6 +39,7 @@
 #include "spf/x64_objekt.c"
 #include "spf/x64.c"
 #include "spf/comptime.c"
+#include "spf/bedingt.c"
 #include "spf/parallel.c"
 #include "spf/lsp.c"
 #include "spf/syntaxdatei.c"

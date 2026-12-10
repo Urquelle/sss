@@ -25,6 +25,7 @@ bedingt_prüfer_alle_prüfungen_ausführen(SPF_schöpfer_t* schöpfer, Bedingt_P
     bedingt_prüfer_prüfung_ausführen(schöpfer, prüfer, bis_text("#wenn wählt den Zweig zum Ziel"), bedingt_prüfer_auswahl_prüfen, ausgabe);
     bedingt_prüfer_prüfung_ausführen(schöpfer, prüfer, bis_text("#wenn/#fehler Diagnosen"), bedingt_prüfer_diagnosen_prüfen, ausgabe);
     bedingt_prüfer_prüfung_ausführen(schöpfer, prüfer, bis_text("#wenn ohne eigenen Bereich in der VM"), bedingt_prüfer_lauf_prüfen, ausgabe);
+    bedingt_prüfer_prüfung_ausführen(schöpfer, prüfer, bis_text("#wenn mit eigenen Konstanten und #!"), bedingt_prüfer_konstanten_prüfen, ausgabe);
     bedingt_prüfer_prüfung_ausführen(schöpfer, prüfer, bis_text("SeitenWirt (std/seiten.sss)"), bedingt_prüfer_seitenwirt_prüfen, ausgabe);
 }
 
@@ -161,11 +162,24 @@ bedingt_prüfer_diagnosen_prüfen(SPF_schöpfer_t* schöpfer, Bedingt_Prüfer* p
         {"#wenn 1 { }", "muss Bool sein"},
         {"#wenn BETRIEBSSYSTEM { }", "muss Bool sein"},
         {"#wenn BETRIEBSSYSTEM == /Haiku { }", "Haiku"},
-        {"#wenn BETRIEBSSYSTEM == 1 { }", "nicht vergleichbar"},
-        {"#wenn ¬1 { }", "erwartet Bool"},
-        {"x | G32 = 1.\n#wenn x == 1 { }", "nur BETRIEBSSYSTEM"},
-        {"#wenn #! 1 == 1 { }", "nur BETRIEBSSYSTEM"},
-        {"R || (a | Bool) { #wenn a { } }", "nur BETRIEBSSYSTEM"},
+        {"#wenn BETRIEBSSYSTEM == 1 { }", "nicht kompatibel"},
+        {"#wenn ¬1 { }", "nicht kompatibel"},
+        {"x | G32 = 1.\n#wenn x == 1 { }", "»x« steht erst zur Laufzeit fest"},
+        {"x | G32 = 1.\nA || x.", "»x« steht erst zur Laufzeit fest"},
+        {"R || (a | Bool) { #wenn a { } }", "»a« steht erst zur Laufzeit fest"},
+        {"R || () { b |= wahr. #wenn b { } }", "»b« steht erst zur Laufzeit fest"},
+        {"A || B.\nB || A.", "hängt von sich selbst ab"},
+        {"#wenn X == 1 { Y || 1. }\n#wenn Y == 1 { X || 1. }", "Zyklus in #wenn"},
+        {"#wenn ¬(Z == 1) { Z || 1. }", "ihr eigener Zweig"},
+        {"C || #bibliothek »c«.\nfremd C { abs || (x | G32) -> G32. }\nA || abs(1).", "fremden Code"},
+        {"C || #bibliothek »c«.\nfremd C { abs || (x | G32) -> G32. }\n"
+         "F || () -> Bool { ergo abs(1) == 1. }\n#wenn F() { }", "fremden Code"},
+        {"V || variante { Zahl | G32. Nichts. }\nA || V/Nichts.", "nur einfache Werte"},
+        {"F || () -> G32 { annahme(unwahr). ergo 1. }\nA || F().", "Annahme fehlgeschlagen"},
+        {"L || () -> G32 { solange wahr { } ergo 1. }\n#wenn L() == 1 { }", "Fuel"},
+        {"A || 1.\nA || 2.", "bereits vorhanden"},
+        {"A || 1.\nR || () { A = 2. }", "Zuweisung an eine Konstante"},
+        {"#wenn Unbekannt { }", "Unbekannt"},
         {"#wenn wahr a | G32.", "'{'"},
         {"#wenn unwahr { } sonst wenn wahr { }", "'sonst #wenn'"},
         {"R || () { wenn wahr #wenn wahr { } }", "nur in einer Folge"},
@@ -180,6 +194,73 @@ bedingt_prüfer_diagnosen_prüfen(SPF_schöpfer_t* schöpfer, Bedingt_Prüfer* p
     // 'fehler' und 'wenn' bleiben ohne '#' wie bisher
     TEST_ANNAHME(qs_bedingt_meldet(bs, false, "R || () { fehler |= 1. wenn fehler == 1 { } }", NULL),
         "'fehler' ist ein normaler Name");
+
+    return prüfung_ergebnis_erfolg();
+}
+
+// Eigene Konstanten (`Name || …`) und Bedingungen, die in Runden entschieden werden
+static const char* const bedingt_konstanten_quelle =
+    "Doppelt || (x | G32) -> G32 { ergo x * 2. }\n"
+    "Farbe || variante { Rot. Blau. }\n"
+    "A || 5.\n"
+    "B || A + 1.\n"
+    "C || #! Doppelt(A).\n"
+    "GRUND || Farbe/Blau.\n"
+    "KLAMMER || (A + 1) * 100.\n"
+    "NAME || »sss«.\n"
+    // Die erste Bedingung wartet auf die zweite: ihr Zweig deklariert SPÄT
+    "#wenn SPÄT == 3 ∧ C == 10 { Früh || () -> G32 { ergo 1. } } sonst { #fehler »falsch« }\n"
+    "#wenn A == 5 { SPÄT || 3. }\n"
+    "Ausführen || () -> G32\n"
+    "{\n"
+    "  f | [A]G32.\n"
+    "  LOKAL || B * 2.\n"
+    "  summe |= 0.\n"
+    "  #wenn LOKAL > 11 ∧ GRUND == /Blau { summe += LOKAL. } sonst { summe = -1000. }\n"
+    "  #wenn BETRIEBSSYSTEM == /Linux { summe += 0. }\n"
+    "  wenn GRUND != /Rot { summe += KLAMMER. }\n"
+    "  wenn BETRIEBSSYSTEM == /Windows ∨ BETRIEBSSYSTEM == /Linux { summe += Früh(). }\n"
+    "  annahme(NAME/länge == 3).\n"
+    "  annahme(f/länge == 5).\n"
+    "  ergo summe + C - 571.\n" // 12 + 600 + 1 + 10 - 571 = 52
+    "}\n";
+
+Prüfung_Ergebnis
+bedingt_prüfer_konstanten_prüfen(SPF_schöpfer_t* schöpfer, Bedingt_Prüfer* prüfer)
+{
+    (void)schöpfer;
+    (void)prüfer;
+    BIS_betriebssystem_t bs = bis_bs();
+    TEST_ANNAHME(qs_bedingt_meldet(bs, false, bedingt_konstanten_quelle, NULL), "Konstanten unter Windows");
+    TEST_ANNAHME(qs_bedingt_meldet(bs, true, bedingt_konstanten_quelle, NULL), "Konstanten unter Linux");
+
+    BIS_speicher_t sp = bis_speicher_arena(BIS_SPEICHER_MERKMAL_0);
+    SPF_ir_modul_t* ir = qs_x64_text_zu_ir(&sp, bs, bis_text("e/qs_bedingt.sss"),
+        bis_text((char*)bedingt_konstanten_quelle), SPF_SICHERHEIT_DEBUG, SPF_OPT_STUFE_O0);
+    TEST_ANNAHME(ir != NULL, "IR fehlt");
+    SPF_backend_t vm = spf_vm_backend();
+    void* artefakt = vm.Übersetzen(&sp, ir, spf_diagnostik(&sp));
+    TEST_ANNAHME(artefakt != NULL, "VM-Übersetzung");
+    SPF_backend_optionen_t optionen = {0};
+    SPF_backend_ergebnis_t lauf = vm.Ausführen(&sp, artefakt, bis_text("Ausführen"), optionen);
+    TEST_ANNAHME(lauf.erfolgreich && lauf.rückgabe_ganz == 52, "Konstanten in der VM");
+    bis_speicher_arena_zerstören(&sp);
+
+    // Konstanten und Bedingungen über `#import` und `#lade`
+    BIS_text_t modul = bis_text("e/qs_bedingt_modul.sss");
+    BIS_text_t teil = bis_text("e/qs_bedingt_nach.sss");
+    TEST_ANNAHME(bis_bs_datei_schreiben(&bs, modul, bis_text("SIEBEN || 7.\n")), "Datei schreiben");
+    TEST_ANNAHME(bis_bs_datei_schreiben(&bs, teil,
+        bis_text("#wenn AN { Nach || () -> G32 { ergo SIEBEN. } }\n")), "Datei schreiben");
+    TEST_ANNAHME(qs_bedingt_meldet(bs, false,
+        "#import \"qs_bedingt_modul.sss\".\n"
+        "M || #import \"qs_bedingt_modul.sss\".\n"
+        "AN || wahr.\n"
+        "#wenn SIEBEN == 7 ∧ M/SIEBEN == 7 { #lade \"qs_bedingt_nach.sss\" }\n"
+        "R || () -> G32 { f | [SIEBEN]G32. ergo Nach(). }\n", NULL),
+        "Konstante aus einem Modul");
+    bis_bs_datei_löschen(&bs, modul);
+    bis_bs_datei_löschen(&bs, teil);
 
     return prüfung_ergebnis_erfolg();
 }

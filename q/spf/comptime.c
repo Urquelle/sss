@@ -114,6 +114,8 @@ comptime_knoten_sammeln(BIS_speicher_t* speicher, SYN_knoten_t* knoten, SPF_comp
         {
             if (knoten->deklaration == NULL) return;
             SYN_deklaration_t* d = knoten->deklaration;
+            // `Name || …` wertet die Auflösung aus (spf/bedingt.c)
+            if (knoten->art == AST_KNOTEN_DEKLARATION_KONSTANTE) return;
             comptime_knoten_sammeln(speicher, d->spezifizierung, liste);
             comptime_knoten_sammeln(speicher, d->initialisierung, liste);
             if (knoten->art == AST_KNOTEN_DEKLARATION_ROUTINE)
@@ -436,7 +438,14 @@ spf_comptime_ausführen(
 
     SPF_comptime_liste_t arbeitsliste = {0};
     bis_sf_init(&arbeitsliste);
-    comptime_feld_sammeln(speicher, asb->anweisungen, &arbeitsliste);
+    if (optionen.nur != NULL)
+    {
+        comptime_knoten_sammeln(speicher, optionen.nur, &arbeitsliste);
+    }
+    else
+    {
+        comptime_feld_sammeln(speicher, asb->anweisungen, &arbeitsliste);
+    }
 
     n64 anzahl = bis_sf_anzahl(&arbeitsliste);
     if (anzahl == 0)

@@ -709,6 +709,10 @@ sem_globale_mit_registrieren(BIS_speicher_t* speicher, SEM_t* semantik);
 static void
 sem_einbettung_alle_methoden_prüfen(BIS_speicher_t* speicher, SEM_t* semantik);
 
+static void sem_vorspann_registrieren(SPF_schöpfer_t* schöpfer, SEM_zone_t* system);
+static void sem_konstante_registrieren(
+    BIS_speicher_t* speicher, SEM_t* semantik, SEM_zone_t* zone, SYN_knoten_t* dekl_knoten);
+static void sem_konstanten_registrieren(BIS_speicher_t* speicher, SEM_t* semantik);
 static void sem_fremd_prüfen(BIS_speicher_t* speicher, SEM_t* semantik);
 static void sem_export_prüfen(BIS_speicher_t* speicher, SEM_t* semantik);
 
@@ -736,10 +740,15 @@ sem_starten(SPF_schöpfer_t* schöpfer, SEM_t* semantik, w32 mit_hauptmethode)
         }
     }
 
+    // Pass 0: eingebaute Konstanten, dann `#wenn` und `Name || …` auflösen
+    sem_vorspann_registrieren(schöpfer, semantik->system);
+    spf_bedingt_auflösen(schöpfer, semantik);
+
     // Pass 1: Importe
     sem_importe_registrieren(schöpfer, semantik);
     // Pass 2: Alle Top-Level-Deklarationen registrieren
     sem_deklarationen_registrieren(schöpfer->pspeicher, semantik);
+    sem_konstanten_registrieren(schöpfer->pspeicher, semantik);
     // Pass 2+: »mit« auf Dateiebene (Typen aus Modulen müssen vor den Signaturen sichtbar sein)
     sem_globale_mit_registrieren(schöpfer->pspeicher, semantik);
     // Pass 2a: Typ-Aliase & Vertraege aufloesen
@@ -981,6 +990,12 @@ sem_deklarationen_registrieren(BIS_speicher_t* speicher, SEM_t* semantik)
             continue;
         }
 
+        // Konstanten folgen im zweiten Durchgang: ihr Typ kann eine Variante weiter unten sein
+        if (dekl_knoten->art == AST_KNOTEN_DEKLARATION_KONSTANTE)
+        {
+            continue;
+        }
+
         // #umgebung-Erweiterungen sammeln (werden in Pass 2a+ in Umgebung aufgenommen)
         if (dekl_knoten->art == AST_KNOTEN_DEKLARATION_UMGEBUNG_FELD)
         {
@@ -1209,6 +1224,133 @@ sem_deklarationen_registrieren(BIS_speicher_t* speicher, SEM_t* semantik)
     }
 }
 
+// `Name || …`: der Wert steht schon fest (spf/bedingt.c). Der Typ einfacher Werte auch; Varianten
+// werden bei Bedarf analysiert, weil ihr Typ erst in dieser Semantik entsteht.
+static void
+sem_konstante_registrieren(BIS_speicher_t* speicher, SEM_t* semantik, SEM_zone_t* zone, SYN_knoten_t* dekl_knoten)
+{
+    SYN_knoten_t* name_knoten = bis_feld_zgr_element(dekl_knoten->deklaration->namen, 0);
+    SYN_knoten_t* wert = dekl_knoten->deklaration->initialisierung;
+    BIS_text_t name = SynAusdr_Text(name_knoten).wert;
+
+    SEM_symbol_t symbol = sem_symbol_datentyp(
+        speicher, dekl_knoten->spanne, SYM_KONSTANTE, SYM_UNBEHANDELT, name, NULL);
+    symbol.knoten = dekl_knoten;
+    symbol.konst_ausdruck = wert;
+
+    if (wert->wert == NULL)
+    {
+        symbol.status = SYM_BEHANDELT; // nicht auswertbar, bereits gemeldet
+        symbol.datentyp = semantik->typen.ungültig;
+    }
+    else if (wert->datentyp->art != SPF_DATENTYP_ART_VARIANTE)
+    {
+        symbol.status = SYM_BEHANDELT;
+        symbol.datentyp = wert->datentyp;
+        if (wert->datentyp->art == SPF_DATENTYP_ART_GANZE_ZAHL && wert->wert->art == BIS_WERT_ART_GANZZAHL)
+        {
+            symbol.hat_konst_wert = true;
+            symbol.konst_ganz_wert = wert->wert->wert_g64;
+        }
+    }
+
+    SEM_symbol_t* reg = sem_registrieren_symbol(speicher, semantik, zone, name, &symbol);
+    if (reg == NULL)
+    {
+        spf_diagnostik_melden_fehler_bezeichner_bereits_vorhanden(
+            speicher, semantik->diagnostik, dekl_knoten->spanne, name);
+        return;
+    }
+    name_knoten->symbol = reg;
+    dekl_knoten->deklaration->symbol = reg;
+    dekl_knoten->symbol = reg;
+}
+
+static void
+sem_konstante_analysieren(BIS_speicher_t* speicher, SEM_t* semantik, SEM_symbol_t* symbol, SYN_knoten_t* knoten)
+{
+    SYN_knoten_t* wert = knoten->deklaration->initialisierung;
+    // Die Auflösung hat den Wert mit dem Typ ihres Teilprogramms versehen: neu bestimmen
+    wert->datentyp = NULL;
+    sem_ausdruck_analysieren(speicher, semantik, wert, NULL);
+    symbol->datentyp = Datentyp_Gültig(wert->datentyp) ? wert->datentyp : semantik->typen.ungültig;
+    knoten->datentyp = symbol->datentyp;
+}
+
+// Eingebaute Typen und Konstanten zum Ziel (k/conditional-compilation.md Abschnitt 6)
+static void
+sem_vorspann_registrieren(SPF_schöpfer_t* schöpfer, SEM_zone_t* system)
+{
+    if (spf_sem_zone_symbol_suchen(system, bis_text("BETRIEBSSYSTEM"), false) != NULL)
+    {
+        return;
+    }
+    BIS_speicher_t* speicher = schöpfer->pspeicher;
+    BIS_text_t quelle = bis_text("<vorspann>");
+    SPF_lexer_t* lexer = spf_lexer(speicher, quelle, bis_text(
+        "Betriebssystem || variante { Windows. Linux. }\nArchitektur || variante { X64. }\n"));
+    BIS_kette_eintrag_t* empfänger = schöpfer->empfänger.stamm;
+    schöpfer->empfänger.stamm = NULL;
+    SPF_syntax_t* syntax = spf_syntax(schöpfer, quelle, spf_lexer_starten(schöpfer, lexer, 0));
+
+    SYN_asb_t* asb = speicher->Anfordern(speicher, sizeof(SYN_asb_t));
+    *asb = (SYN_asb_t){0};
+    asb->dateiname = quelle;
+    asb->anweisungen = bis_feld_zgr(speicher, sizeof(SYN_knoten_t));
+    while (!spf_syn_dateiende(syntax))
+    {
+        spf_syn_element_einlesen(speicher, syntax, &asb->anweisungen, true);
+    }
+
+    SEM_zone_t* global = spf_sem_zone(speicher, quelle, system);
+    SEM_t* sem = sem_neu(speicher, asb, system, global);
+    sem_deklarationen_registrieren(speicher, sem);
+    sem_symbole_analysieren(speicher, sem, false);
+    sem_datentypen_abschließen(speicher, sem);
+    schöpfer->empfänger.stamm = empfänger;
+
+    static const char* const namen[][3] = {
+        { "Betriebssystem", "BETRIEBSSYSTEM", NULL },
+        { "Architektur", "ARCHITEKTUR", NULL },
+    };
+    const char* werte[] = { schöpfer->ziel_sysv ? "Linux" : "Windows", "X64" };
+    for (g32 i = 0; i < 2; ++i)
+    {
+        SEM_symbol_t* typ = spf_sem_zone_symbol_suchen(global, bis_text((char*)namen[i][0]), false);
+        spf_sem_zone_symbol_registrieren(speicher, system, typ->name, typ);
+
+        BIS_text_t name = bis_text((char*)namen[i][1]);
+        g32 index = sem_datentyp_variante_suchen(typ->datentyp, bis_text((char*)werte[i]));
+        SEM_datentyp_variante_eintrag_t* eintrag = bis_feld_zgr_element(typ->datentyp->variante.einträge, index);
+
+        SYN_knoten_t* kurz = syn_ausdruck_variante_kurz(speicher, spf_spanne(), bis_text((char*)werte[i]));
+        SYN_knoten_t* wert = syn_ausdruck_ausführen(speicher, spf_spanne(), kurz);
+        wert->datentyp = typ->datentyp;
+        wert->wert = bis_wert_g64(speicher, eintrag->tag);
+
+        SEM_symbol_t symbol = sem_symbol_datentyp(
+            speicher, spf_spanne(), SYM_KONSTANTE, SYM_BEHANDELT, name, typ->datentyp);
+        symbol.konst_ausdruck = wert;
+        spf_sem_zone_symbol_registrieren(speicher, system, name, &symbol);
+    }
+}
+
+static void
+sem_konstanten_registrieren(BIS_speicher_t* speicher, SEM_t* semantik)
+{
+    g32 anzahl = bis_feld_anzahl(semantik->asb->anweisungen);
+    for (g32 i = 0; i < anzahl; ++i)
+    {
+        Syn_Anweisung* knoten = bis_feld_zgr_element(semantik->asb->anweisungen, i);
+        if (knoten->art == AST_KNOTEN_ANWEISUNG_DEKLARATION
+            && knoten->anweisung->deklaration.deklaration != NULL
+            && knoten->anweisung->deklaration.deklaration->art == AST_KNOTEN_DEKLARATION_KONSTANTE)
+        {
+            sem_konstante_registrieren(speicher, semantik, semantik->zone, knoten->anweisung->deklaration.deklaration);
+        }
+    }
+}
+
 void
 sem_symbole_analysieren(BIS_speicher_t* speicher, SEM_t* semantik, w32 mit_hauptmethode)
 {
@@ -1325,6 +1467,11 @@ sem_symbol_analysieren(BIS_speicher_t* speicher, SEM_t* semantik,
                 symbol->datentyp = Datentyp_Gültig(zdt) ? zdt : semantik->typen.ungültig;
                 knoten->datentyp = symbol->datentyp;
             }
+        } break;
+
+        case AST_KNOTEN_DEKLARATION_KONSTANTE:
+        {
+            sem_konstante_analysieren(speicher, semantik, symbol, knoten);
         } break;
 
         case AST_KNOTEN_DEKLARATION_IMPL:
@@ -3086,6 +3233,16 @@ sem_deklaration_analysieren(
     SYN_deklaration_t* deklaration = knoten->deklaration;
     switch (knoten->art)
     {
+        case AST_KNOTEN_DEKLARATION_KONSTANTE:
+        {
+            sem_konstante_registrieren(speicher, semantik, semantik->zone, knoten);
+            if (knoten->symbol != NULL && knoten->symbol->status == SYM_UNBEHANDELT)
+            {
+                knoten->symbol->status = SYM_BEHANDELT;
+                sem_konstante_analysieren(speicher, semantik, knoten->symbol, knoten);
+            }
+        } break;
+
         case AST_KNOTEN_DEKLARATION_VARIABLE:
         {
             Syn_Spezifizierung* spezifizierung = deklaration->spezifizierung;
@@ -3418,7 +3575,8 @@ sem_bezeichner_analysieren(BIS_speicher_t* speicher, SEM_t* semantik, BIS_text_t
     if (erg != NULL && erg->status == SYM_UNBEHANDELT && erg->knoten != NULL)
     {
         // On-Demand-Aufloesung fuer Vorwaertsreferenzen (Variablen, Schablonen, Optionen)
-        if (erg->art == SYM_VARIABLE || erg->art == SYM_DATENTYP)
+        if (erg->art == SYM_VARIABLE || erg->art == SYM_DATENTYP
+            || (erg->art == SYM_KONSTANTE && erg->knoten->art == AST_KNOTEN_DEKLARATION_KONSTANTE))
         {
             SEM_zone_t* gesicherte_zone = semantik->zone;
             semantik->zone = semantik->global;
@@ -3562,6 +3720,7 @@ sem_ist_adressierbar(SEM_t* semantik, SYN_knoten_t* knoten)
     if (knoten->art == AST_KNOTEN_AUSDRUCK_BEZEICHNER && knoten->symbol != NULL &&
         knoten->symbol->art == SYM_KONSTANTE &&
         !knoten->symbol->hat_konst_wert &&
+        knoten->symbol->konst_ausdruck == NULL &&
         knoten->symbol != semantik->typen.symbol_wahr &&
         knoten->symbol != semantik->typen.symbol_unwahr &&
         knoten->symbol != semantik->typen.symbol_nichts)
@@ -4604,8 +4763,20 @@ sem_ausdruck_analysieren_kern(
                 break;
             }
 
-            sem_ausdruck_analysieren(speicher, semantik, links, NULL);
-            sem_ausdruck_analysieren(speicher, semantik, rechts, NULL);
+            // `x == /Name`: die Kurzform nimmt den Typ der anderen Seite an
+            w32 gleichheit = ausdruck->binär.op == AST_AUSDRUCK_BINÄR_GLEICH
+                || ausdruck->binär.op == AST_AUSDRUCK_BINÄR_UNGLEICH;
+            if (gleichheit && links->art == AST_KNOTEN_AUSDRUCK_VARIANTE_KURZ)
+            {
+                sem_ausdruck_analysieren(speicher, semantik, rechts, NULL);
+                sem_ausdruck_analysieren(speicher, semantik, links, rechts->datentyp);
+            }
+            else
+            {
+                sem_ausdruck_analysieren(speicher, semantik, links, NULL);
+                sem_ausdruck_analysieren(speicher, semantik, rechts,
+                    gleichheit && rechts->art == AST_KNOTEN_AUSDRUCK_VARIANTE_KURZ ? links->datentyp : NULL);
+            }
 
             // Ein breites Literal nimmt den Typ des anderen Operanden an (mit Bereichsprüfung)
             sem_breites_literal_anpassen(speicher, semantik, links, rechts->datentyp);
@@ -6679,7 +6850,13 @@ sem_anweisung_analysieren_kern(
 
                 if (!sem_ist_lwert(links))
                 {
-                    if (links->art == AST_KNOTEN_AUSDRUCK_BEZEICHNER && links->symbol != NULL &&
+                    if (links->symbol != NULL && links->symbol->konst_ausdruck != NULL)
+                    {
+                        spf_diagnostik_melden_fehler_speicher_sicherheit(
+                            speicher, semantik->diagnostik, links->spanne,
+                            bis_text("Zuweisung an eine Konstante ist nicht erlaubt."));
+                    }
+                    else if (links->art == AST_KNOTEN_AUSDRUCK_BEZEICHNER && links->symbol != NULL &&
                         links->symbol->art == SYM_KONSTANTE &&
                         (links->symbol->ist_parameter || sem_datentyp_ist_konst(links->datentyp)))
                     {

@@ -119,8 +119,11 @@ Anweisung die am Ende der aktuellen Zone ausgeführt wird (Deferred Execution, w
 Direktiven zum Einbinden externer Module (`#lade`, `#import`), zur Ausführung von Code zur Erstellungszeit (`#!`) sowie zum Erweitern der impliziten `Umgebung`-Struktur (`#umgebung feld | Typ = standard.`). `#lade` bindet jede Datei je Übersetzungseinheit nur einmal ein (verglichen nach vollständigem Pfad); jedes `#import`-Modul ist eine eigene Einheit. Zyklen bleiben ein Fehler.
 
 **#wenn** / **#fehler**:
-Bedingte Übersetzung (`k/conditional-compilation.md`): `#wenn bedingung { … } sonst #wenn … { … } sonst { … }` übernimmt zur Erstellungszeit genau einen Zweig, ohne einen neuen Bereich zu öffnen; `#fehler »…«` bricht im gewählten Zweig ab. `BETRIEBSSYSTEM` (`/Windows`, `/Linux`) und `ARCHITEKTUR` (`/X64`) beschreiben das Ziel (`--ziel`).
+Bedingte Übersetzung (`k/conditional-compilation.md`): `#wenn bedingung { … } sonst #wenn … { … } sonst { … }` übernimmt zur Erstellungszeit genau einen Zweig, ohne einen neuen Bereich zu öffnen; `#fehler »…«` bricht im gewählten Zweig ab. `BETRIEBSSYSTEM` (`/Windows`, `/Linux`) und `ARCHITEKTUR` (`/X64`) beschreiben das Ziel (`--ziel`). Die Auflösung läuft in Runden vor der Semantik (`q/spf/bedingt.c`), unabhängig von der Reihenfolge im Quelltext.
 _Avoid_: #if, Präprozessor
+
+**Konstante**:
+`Name || Ausdruck.` — ein zur Übersetzungszeit ausgewerteter einfacher Wert ohne Speicherplatz. Nicht zu verwechseln mit `konst` (schreibgeschützter Zugriff zur Laufzeit).
 
 **#eingebaut** / **Atomar**:
 `#eingebaut` markiert in mitgelieferten Modulen eine Routine ohne Rumpf, die der Ersteller selbst umsetzt. `std/atomar.sss` stellt so die atomaren Operationen bereit (`k/parallel-programming.md`).

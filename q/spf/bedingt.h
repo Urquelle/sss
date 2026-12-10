@@ -1,0 +1,50 @@
+#ifndef __SPF_BEDINGT_H__
+#define __SPF_BEDINGT_H__
+
+// Auflösung von `#wenn` und Übersetzungszeit-Konstanten (k/conditional-compilation.md)
+
+#include "bis/definitionen.h"
+#include "bis/segment_feld.h"
+#include "spf/asb.h"
+#include "spf/schöpfer.h"
+#include "spf/syntax.h"
+
+#define SPF_AUFLÖSUNG_MAX_TIEFE 8
+
+typedef enum SPF_auflösung_zustand_e
+{
+    SPF_AUFLÖSUNG_OFFEN,
+    SPF_AUFLÖSUNG_LÄUFT,
+    SPF_AUFLÖSUNG_FERTIG,
+    SPF_AUFLÖSUNG_FEHLER,
+} SPF_auflösung_zustand_e;
+
+typedef struct SPF_auflösung_eintrag_t
+{
+    SYN_knoten_t* knoten;
+    SPF_auflösung_zustand_e zustand;
+} SPF_auflösung_eintrag_t;
+
+// Alles, was in einer Übersetzungseinheit (mit ihren per `#lade` eingebundenen Dateien) aufzulösen ist
+typedef struct SPF_auflösung_t
+{
+    SPF_syntax_t* syntax_für_meldungen; // nimmt beim Flachlegen `#fehler` und `#lade`-Fehler auf
+    BIS_SegmentFeld(SPF_auflösung_eintrag_t) bedingte; // alle `#wenn`, äußere vor inneren
+    BIS_SegmentFeld(SPF_auflösung_eintrag_t) konstanten;
+    BIS_SegmentFeld(SYN_knoten_t*) blöcke; // `{ … }`, die ein `#wenn` enthalten
+} SPF_auflösung_t;
+
+SPF_auflösung_t* spf_auflösung(BIS_speicher_t* speicher);
+
+// Vom Parser aufgerufen
+void spf_auflösung_bedingt_merken(BIS_speicher_t* speicher, SPF_syntax_t* syntax, SYN_knoten_t* knoten);
+void spf_auflösung_entscheidung_übernehmen(SPF_syntax_t* syntax, SYN_knoten_t* knoten);
+void spf_auflösung_block_merken(BIS_speicher_t* speicher, SPF_auflösung_t* auflösung, SYN_knoten_t* block);
+// Beim erneuten Einlesen wird stattdessen der schon berechnete Wert übernommen
+void spf_auflösung_konstante_merken(BIS_speicher_t* speicher, SPF_syntax_t* syntax, SYN_knoten_t* knoten);
+
+// Entscheidet alle `#wenn` und wertet alle Konstanten aus; vor den Pässen der Semantik
+struct SEM_t;
+void spf_bedingt_auflösen(SPF_schöpfer_t* schöpfer, struct SEM_t* semantik);
+
+#endif

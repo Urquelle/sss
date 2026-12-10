@@ -19,6 +19,7 @@ struct SPF_comptime_optionen_t
     // NULL (Standard): »#!«, das fremden Code erreicht, bleibt unausgewertet und wird als Hinweis gemeldet
     struct SPF_fremd_t* fremd;
     n64* übersprungen; // optional: erhält die Anzahl der unausgewerteten »#!«
+    SYN_knoten_t* nur; // optional: nur dieses »#!« (und die darin liegenden) auswerten
 };
 
 w32 spf_comptime_ausführen(
