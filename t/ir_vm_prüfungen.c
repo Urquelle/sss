@@ -708,6 +708,31 @@ ir_vm_prüfer_variante_tagged_union_und_weiche_ausdruck_prüfen(SPF_schöpfer_t*
     TEST_ANNAHME_GL_G32(1, leer.vm_ergebnis.erfolgreich, "Variante mit Einheit: Ausführung fehlgeschlagen");
     TEST_ANNAHME_GL_G32(1111, (g32)leer.vm_ergebnis.rückgabe_ganz, "Variante mit Einheit: Tag und Seiteneffekt");
 
+    // Schreibzugriffe auf 0 Byte große Werte dürfen keinen Nachbarn treffen (sss-hx8)
+    QS_e2e_ergebnis_t nachbarn = qs_e2e_ausführen(schöpfer, "einheit_nachbarn.sss",
+        "S || schablone { a | G32. e | Einheit. }\n"
+        "Leer || schablone { e | Einheit. }\n"
+        "M || schablone { l | Leer. a | G32. }\n"
+        "MS || () -> S { ergo { /a = 4; /e = nichts }. }\n"
+        "Ausführen || () -> G32\n"
+        "{\n"
+        "    g | [2]S.\n"
+        "    g[1]/a = 5.\n"
+        "    g[0] = { /a = 7; /e = nichts }.\n"
+        "    g[0]/e = nichts.\n"
+        "    m | [2]M.\n"
+        "    m[1]/a = 3.\n"
+        "    leer | Leer = { /e = nichts }.\n"
+        "    m[0]/l = leer.\n"
+        "    s | S = #! MS().\n"
+        "    ergo g[0]/a * 1000 + g[1]/a * 100 + m[1]/a * 10 + s/a.\n"
+        "}\n",
+        0);
+
+    TEST_ANNAHME_GL_G32(1, nachbarn.kompilierung_ok, "Einheit in Feldern: Kompilierung fehlgeschlagen");
+    TEST_ANNAHME_GL_G32(1, nachbarn.vm_ergebnis.erfolgreich, "Einheit in Feldern: Ausführung fehlgeschlagen");
+    TEST_ANNAHME_GL_G32(7534, (g32)nachbarn.vm_ergebnis.rückgabe_ganz, "Einheit in Feldern: Nachbarwert überschrieben");
+
     return prüfung_ergebnis_erfolg();
 }
 

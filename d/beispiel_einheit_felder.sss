@@ -1,0 +1,22 @@
+## Beispielprogramm: Einheit in Feldern und Folgen belegt keinen Speicher
+
+Box[T] || schablone
+{
+    wert | T.
+    nummer | G32.
+}
+
+Ausführen || (parameter | []Text) -> G32
+{
+    ## `wert` ist hier 0 Byte groß; Schreiben darauf lässt die Nachbarn unverändert
+    boxen | [2]Box[Einheit].
+    boxen[1]/nummer = 2.
+    boxen[0] = { /wert = nichts; /nummer = 1 }.
+    boxen[0]/wert = nichts.
+    #ausgabe boxen
+
+    zahlen | Box[G32] = { /wert = 40; /nummer = 3 }.
+    #ausgabe zahlen
+
+    ergo 0.
+}

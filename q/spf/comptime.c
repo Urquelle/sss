@@ -362,6 +362,11 @@ comptime_wert_lesen(SPF_comptime_leser_t* l, SEM_datentyp_t* dt, g64 versatz)
     {
         return false;
     }
+    // Einheit belegt keinen Speicher: nichts zu lesen
+    if (dt->art == SPF_DATENTYP_ART_EINHEIT)
+    {
+        return true;
+    }
     if (dt->art == SPF_DATENTYP_ART_SCHABLONE)
     {
         return comptime_schablone_lesen(l, dt, versatz);
