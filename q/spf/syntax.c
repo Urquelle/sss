@@ -949,7 +949,7 @@ spf_syn_eingebaut_einlesen(
     BIS_speicher_t* speicher, SPF_syntax_t* syntax, SYN_knoten_t* routine, BIS_Feld(Syn_Ausdruck) namen)
 {
     static const char* const bekannt[] = { "Laden", "Speichern", "Addieren", "Tauschen", "TauschenWenn",
-                                           "FadenAnlegen", "FadenAbwarten", "Info" };
+                                           "FadenAnlegen", "FadenAbwarten", "Info", "Dahinter", "Umdeuten" };
     SPF_glied_t* raute = spf_syn_weiter(syntax, 2);
     const char* meldung = NULL;
     if (!spf_syn_ist_mitgeliefert(syntax))
@@ -975,6 +975,28 @@ spf_syn_eingebaut_einlesen(
     {
         spf_diagnostik_melden_fehler_fremd(speicher, &syntax->diagnostik, raute->spanne, bis_text((char*)meldung));
     }
+}
+
+// `schablone #eingebaut`: eine Schablone, die der Ersteller kennt; bisher nur `Beliebig`
+static w32
+spf_syn_eingebaute_schablone_einlesen(BIS_speicher_t* speicher, SPF_syntax_t* syntax, BIS_Feld(Syn_Ausdruck) namen)
+{
+    SPF_glied_t* raute = spf_syn_weiter(syntax, 2);
+    Syn_Ausdruck* name = bis_feld_zgr_element(namen, 0);
+    const char* meldung = NULL;
+    if (!spf_syn_ist_mitgeliefert(syntax))
+    {
+        meldung = "#eingebaut ist nur in den mitgelieferten Modulen erlaubt.";
+    }
+    else if (name == NULL || !bis_text_ist_gleich(name->ausdruck->bezeichner.wert, bis_text("Beliebig")))
+    {
+        meldung = "Diese eingebaute Schablone kennt der Ersteller nicht.";
+    }
+    if (meldung != NULL)
+    {
+        spf_diagnostik_melden_fehler_fremd(speicher, &syntax->diagnostik, raute->spanne, bis_text((char*)meldung));
+    }
+    return meldung == NULL;
 }
 
 // `Name || fremd »bibliothek« { … }`; `Name || fremd typ.` gehört nicht dazu
@@ -3142,6 +3164,8 @@ spf_syn_deklaration_einlesen(BIS_speicher_t* speicher, SPF_syntax_t* syntax, w32
             SPF_glied_t* schlüsselwort = spf_syn_weiter(syntax, 1);
             (void)schlüsselwort;
             BIS_Feld(SYN_wobei_schranke_t*) wobei = spf_syn_wobei_einlesen(speicher, syntax);
+            w32 ist_beliebig = spf_syn_ist_direktive(syntax, SCHLÜSSELWORT_EINGEBAUT)
+                && spf_syn_eingebaute_schablone_einlesen(speicher, syntax, namen);
             spf_syn_erwarte(syntax, SPF_GLIED_GKLAMMER_AUF);
             BIS_Feld(Syn_Deklaration*) eigenschaften = bis_feld_zgr(speicher, sizeof(Syn_Deklaration));
 
@@ -3159,6 +3183,7 @@ spf_syn_deklaration_einlesen(BIS_speicher_t* speicher, SPF_syntax_t* syntax, w32
                 eigenschaften);
             erg->deklaration->generik_parameter = gparams;
             erg->deklaration->wobei_schranken = wobei;
+            erg->deklaration->ist_beliebig = ist_beliebig;
             if (spf_syn_hat_bedingt(erg->deklaration->schablone.eigenschaften))
             {
                 spf_syn_liste_abschließen(speicher, syntax, SPF_LISTE_SCHABLONE,

@@ -448,6 +448,14 @@ sem_typ_kompatibel_mit_dyn(SEM_t* semantik, SEM_datentyp_t* ziel, SEM_datentyp_t
     {
         return true;
     }
+    // `*T` wird zu `Selbst/Beliebig`; `nichts` (`*Einheit`) und `*dyn` nicht
+    if (sem_datentyp_ist_beliebig(ziel) && quelle != NULL && quelle->art == SPF_DATENTYP_ART_ZEIGER &&
+        !quelle->zeiger.ist_mehrfach && quelle->zeiger.basis != NULL &&
+        quelle->zeiger.basis->art != SPF_DATENTYP_ART_DYN &&
+        quelle->zeiger.basis->art != SPF_DATENTYP_ART_EINHEIT)
+    {
+        return true;
+    }
     if (sem_datentyp_ist_dyn_zeiger(ziel) &&
         quelle != NULL && quelle->art == SPF_DATENTYP_ART_ZEIGER &&
         quelle->zeiger.basis != NULL)

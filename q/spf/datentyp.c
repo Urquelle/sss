@@ -402,6 +402,14 @@ sem_datentyp_variante_suchen(SEM_datentyp_t* variante, BIS_text_t name)
     return -1;
 }
 
+w32
+sem_datentyp_ist_beliebig(const SEM_datentyp_t* datentyp)
+{
+    return datentyp != NULL && datentyp->art == SPF_DATENTYP_ART_SCHABLONE && datentyp->deklaration != NULL &&
+        datentyp->deklaration->kategorie == AST_KNOTEN_KATEGORIE_DEKLARATION &&
+        datentyp->deklaration->deklaration != NULL && datentyp->deklaration->deklaration->ist_beliebig;
+}
+
 SEM_datentyp_kompatibilität_e
 sem_datentypen_kompatibel(SEM_datentyp_t* ziel, SEM_datentyp_t* quelle, w32 implizit)
 {
@@ -628,8 +636,8 @@ sem_datentypen_kompatibel(SEM_datentyp_t* ziel, SEM_datentyp_t* quelle, w32 impl
                 return SPF_DATENTYP_KOMPATIBILITÄT_KOMPATIBEL;
             }
 
-            // Strukturelle Kompatibilitaet fuer anonyme Komposita
-            if ((quelle->merkmale & SPF_DATENTYP_MERKMAL_ANONYM) != 0 &&
+            // Strukturelle Kompatibilitaet fuer anonyme Komposita; `Beliebig` lässt sich so nicht bauen
+            if ((quelle->merkmale & SPF_DATENTYP_MERKMAL_ANONYM) != 0 && !sem_datentyp_ist_beliebig(ziel) &&
                 ziel->symbol != NULL && ziel->symbol->zone != NULL)
             {
                 g32 anzahl_elemente = bis_feld_anzahl(quelle->schablone.eigenschaften);

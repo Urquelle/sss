@@ -1,7 +1,7 @@
 // Tabellen der Selbstwahrnehmung (k/introspection.md): Je beschriebenem Symbol ein globaler
 // `Selbst/Symbol`, den eine eigene Routine füllt. `__init` ruft sie vor allem anderen auf. So
 // brauchen VM und natives Backend keine eigenen Konstantendaten, und es gibt nur Tabellen zu
-// Symbolen, die ein `Info` erreicht.
+// Symbolen, die ein `Info`, ein `Beliebig` oder ein `Dahinter` erreicht.
 
 static BIS_text_t
 senker_selbst_text(SPF_senker_t* s, const char* inhalt, g64 größe)
@@ -173,6 +173,19 @@ senker_selbst_eintrag(SPF_senker_t* s, SEM_datentyp_t* typ, SEM_symbol_t* routin
     return neu.global_id;
 }
 
+// `zeiger` ist ein `*konst Selbst/Symbol`: Daraus kennt der Senker die Schablone `Symbol`
+static void
+senker_selbst_verwenden(SPF_senker_t* s, SEM_datentyp_t* zeiger, SPF_spanne_t spanne, const char* was)
+{
+    if (s->selbst_symbol == NULL)
+    {
+        s->selbst_symbol = senker_selbst_voll(sem_datentyp_ohne_konst(s->speicher, zeiger->zeiger.basis));
+    }
+    SPF_senker_selbst_verwendung_t verwendung = {
+        .routine_id = s->aktuelle_routine->id, .spanne = spanne, .was = was };
+    bis_sf_hinzufügen(s->speicher, &s->selbst_verwendungen, verwendung);
+}
+
 static g32
 senker_selbst_info(SPF_senker_t* s, SYN_knoten_t* knoten)
 {
@@ -181,12 +194,7 @@ senker_selbst_info(SPF_senker_t* s, SYN_knoten_t* knoten)
     {
         return SPF_IR_WERT_UNGÜLTIG;
     }
-    if (s->selbst_symbol == NULL)
-    {
-        s->selbst_symbol = senker_selbst_voll(sem_datentyp_ohne_konst(s->speicher, ergebnis->zeiger.basis));
-    }
-    SPF_senker_selbst_verwendung_t verwendung = { .routine_id = s->aktuelle_routine->id, .spanne = knoten->spanne };
-    bis_sf_hinzufügen(s->speicher, &s->selbst_verwendungen, verwendung);
+    senker_selbst_verwenden(s, ergebnis, knoten->spanne, "»Info«");
     return senker_global_adresse(s, senker_selbst_eintrag(
         s, knoten->ausdruck->aufruf.info_datentyp, knoten->ausdruck->aufruf.info_routine));
 }
@@ -295,6 +303,7 @@ senker_selbst_feldangabe(
     senker_selbst_verweis(s, adr, dt, "typ", typ);
     senker_selbst_ganz(s, adr, dt, "versatz", versatz);
     senker_selbst_bool(s, adr, dt, "eingebettet", eingebettet);
+    senker_selbst_bool(s, adr, dt, "konstant", sem_datentyp_ist_konst(typ));
 }
 
 // Felder einer Schablone als `[]Feldangabe` an `adr`, Abstände um `ab` verschoben
@@ -499,6 +508,7 @@ senker_selbst_füllen(SPF_senker_t* s, SPF_senker_selbst_t eintrag)
             else
             {
                 senker_selbst_ganz(s, daten, e->felder_schablone, "länge", dt->feld.anzahl);
+                senker_selbst_bool(s, daten, e->felder_schablone, "konstant", sem_datentyp_ist_konst(dt->feld.basis));
             }
         } break;
         case SPF_DATENTYP_ART_SCHABLONE:
@@ -508,6 +518,15 @@ senker_selbst_füllen(SPF_senker_t* s, SPF_senker_selbst_t eintrag)
         } break;
         case SPF_DATENTYP_ART_VARIANTE:
         {
+            // Für `AktiverEintrag`: Breite der Kennzahl; mit Nische gibt es keine
+            if (!dt->variante.ist_nische)
+            {
+                SEM_datentyp_t* kennzahl = dt->variante.tag_typ;
+                senker_selbst_ganz(s, adr, symbol, "kennzahl_größe",
+                    spf_ir_typ_byte_größe(senker_variante_tag_ir_typ(dt)));
+                senker_selbst_bool(s, adr, symbol, "kennzahl_vorzeichen",
+                    kennzahl == NULL || !sem_datentyp_ist_vorzeichenlos(kennzahl));
+            }
             g32 daten = senker_selbst_art(s, art_adr, art, "Variante", &e);
             senker_selbst_einträge(s, daten, e->einzel_typ, dt);
         } break;
@@ -524,6 +543,98 @@ senker_selbst_füllen(SPF_senker_t* s, SPF_senker_selbst_t eintrag)
         default:
             break;
     }
+}
+
+// `Beliebig` auf dem Stapel: Adresse, Beschreibung und ob geschrieben werden darf
+static g32
+senker_selbst_beliebig_füllen(
+    SPF_senker_t* s, SEM_datentyp_t* beliebig_dt, g32 daten_zgr, g32 symbol_adr, w32 veränderlich)
+{
+    g32 adr = senker_emit_alloka(s, beliebig_dt->größe);
+    senker_emit_speichern(s, senker_selbst_feld(s, adr, beliebig_dt, "daten", NULL), daten_zgr, SPF_IR_TYP_ZEIGER);
+    senker_emit_speichern(s, senker_selbst_feld(s, adr, beliebig_dt, "typ", NULL), symbol_adr, SPF_IR_TYP_ZEIGER);
+    // Der Platz kann aus einem früheren Schleifendurchlauf belegt sein: immer schreiben
+    senker_emit_speichern(s, senker_selbst_feld(s, adr, beliebig_dt, "veränderlich", NULL),
+        senker_konst_bool(s, veränderlich), SPF_IR_TYP_BOOL);
+    return adr;
+}
+
+// Der vollständige Typ `Beliebig`; vermerkt die Verwendung
+static SEM_datentyp_t*
+senker_selbst_beliebig_typ(SPF_senker_t* s, SEM_datentyp_t* dt, SPF_spanne_t spanne, const char* was)
+{
+    SEM_datentyp_t* voll = senker_selbst_voll(sem_datentyp_ohne_konst(s->speicher, dt));
+    SEM_datentyp_t* typ_feld = NULL;
+    (void)senker_schablone_feld_versatz(voll, bis_text("typ"), &typ_feld);
+    senker_selbst_verwenden(s, typ_feld, spanne, was);
+    return voll;
+}
+
+static g32
+senker_selbst_beliebig(
+    SPF_senker_t* s, g32 daten_zgr, SEM_datentyp_t* basis_dt, SPF_spanne_t spanne, SEM_datentyp_t* beliebig_dt)
+{
+    SEM_datentyp_t* dt = senker_selbst_beliebig_typ(s, beliebig_dt, spanne, "»Beliebig«");
+    g32 symbol = senker_global_adresse(s, senker_selbst_eintrag(s, basis_dt, NULL));
+    return senker_selbst_beliebig_füllen(s, dt, daten_zgr, symbol, !sem_datentyp_ist_konst(basis_dt));
+}
+
+// `Dahinter(d)`: Die Methodentabelle nennt den Typ. Je Ausprägung des Vertrags ein Vergleich.
+static g32
+senker_selbst_dahinter(SPF_senker_t* s, SYN_knoten_t* knoten)
+{
+    SYN_knoten_t* arg = bis_feld_zgr_element(knoten->ausdruck->aufruf.argumente, 0);
+    SEM_datentyp_t* dyn_dt = arg->datentyp->zeiger.basis;
+    SEM_datentyp_t* vertrag = dyn_dt->dyn.vertrag;
+    SEM_datentyp_t* dt = senker_selbst_beliebig_typ(s, knoten->datentyp, knoten->spanne, "»Dahinter«");
+
+    g32 paar = senker_ausdruck_senken(s, arg); // { Daten, Methodentabelle }
+    g32 daten = senker_emit_laden(s, paar, SPF_IR_TYP_ZEIGER);
+    g32 tabelle = senker_emit_laden(s, senker_adresse_versetzen(s, paar, 8), SPF_IR_TYP_ZEIGER);
+
+    g32 symbol_platz = senker_emit_alloka(s, 8);
+    SPF_ir_block_t* b_ende = spf_ir_block_hinzufügen(s->speicher, s->aktuelle_routine, bis_text("dahinter_ende"));
+    g32 ende = b_ende->id;
+    for (n64 i = 0; i < bis_sf_anzahl(&s->semantik->impls); ++i)
+    {
+        SEM_impl_eintrag_t* imp = bis_sf_element(&s->semantik->impls, i);
+        if (imp->ist_generisch_vorlage || imp->verworfen || imp->vertrag_typ != vertrag || imp->ziel_typ == NULL)
+        {
+            continue;
+        }
+        SPF_ir_vtable_t* vt = spf_ir_vtable_suchen(s->modul, senker_vtable_name(s->speicher, imp->ziel_typ, vertrag));
+        if (vt == NULL)
+        {
+            continue;
+        }
+        SPF_ir_anweisung_t adresse = {
+            .op = SPF_IR_OP_VTABLE_ADRESSE,
+            .typ = SPF_IR_TYP_ZEIGER,
+            .op1 = SPF_IR_WERT_UNGÜLTIG,
+            .op2 = SPF_IR_WERT_UNGÜLTIG,
+            .ganz_wert = vt->id,
+        };
+        SPF_ir_anweisung_t vergleich = {
+            .op = SPF_IR_OP_GLEICH,
+            .typ = SPF_IR_TYP_BOOL,
+            .op1 = tabelle,
+            .op2 = senker_emit(s, adresse, true),
+        };
+        g32 gleich = senker_emit(s, vergleich, true);
+        g32 ja = spf_ir_block_hinzufügen(s->speicher, s->aktuelle_routine, bis_text("dahinter_ja"))->id;
+        g32 weiter = spf_ir_block_hinzufügen(s->speicher, s->aktuelle_routine, bis_text("dahinter_weiter"))->id;
+        senker_emit_verzweigung(s, gleich, ja, weiter);
+        s->aktueller_block = ja;
+        senker_emit_speichern(s, symbol_platz,
+            senker_global_adresse(s, senker_selbst_eintrag(s, imp->ziel_typ, NULL)), SPF_IR_TYP_ZEIGER);
+        senker_emit_sprung(s, ende);
+        s->aktueller_block = weiter;
+    }
+    senker_emit_sprung(s, ende);
+    s->aktueller_block = ende;
+
+    return senker_selbst_beliebig_füllen(s, dt, daten,
+        senker_emit_laden(s, symbol_platz, SPF_IR_TYP_ZEIGER), !sem_datentyp_ist_konst(dyn_dt));
 }
 
 // Hängt an die offene Routine einen Aufruf von `ziel` an
@@ -638,15 +749,25 @@ spf_senker_selbst_prüfen(SPF_senker_t* s, BIS_text_t start_name)
     n8* erreicht = spf_ir_laufzeit_routinen(
         s->speicher, s->modul, start != NULL ? start->id : SPF_IR_ROUTINE_UNGÜLTIG);
 
+    // Stellen in std/selbst (`Info` in `Als`) nur nennen, wenn das Programm selbst keine hat
+    const SYN_knoten_t* modul = s->selbst_symbol != NULL ? s->selbst_symbol->deklaration : NULL;
     w32 ok = true;
-    for (n64 i = 0; erreicht != NULL && i < bis_sf_anzahl(&s->selbst_verwendungen); ++i)
+    for (g32 durchgang = 0; durchgang < 2 && ok; ++durchgang)
     {
-        SPF_senker_selbst_verwendung_t* v = bis_sf_element(&s->selbst_verwendungen, i);
-        if (erreicht[v->routine_id])
+        for (n64 i = 0; erreicht != NULL && i < bis_sf_anzahl(&s->selbst_verwendungen); ++i)
         {
+            SPF_senker_selbst_verwendung_t* v = bis_sf_element(&s->selbst_verwendungen, i);
+            w32 im_modul = modul != NULL &&
+                bis_text_ist_gleich(v->spanne.von.quelldatei, modul->spanne.von.quelldatei);
+            if (!erreicht[v->routine_id] || im_modul != (durchgang == 1))
+            {
+                continue;
+            }
             spf_diagnostik_melden_fehler_generik(s->speicher, s->diagnostik, v->spanne,
-                bis_text("»Info« wird hier zur Laufzeit gebraucht, aber »--ohne-sw« schaltet die "
-                         "Selbstwahrnehmung zur Laufzeit ab (abfangen mit »#wenn SELBSTWAHRNEHMUNG«)."));
+                senker_selbst_verbinden(s, v->was,
+                    bis_text(" wird hier zur Laufzeit gebraucht, aber »--ohne-sw« schaltet die "
+                             "Selbstwahrnehmung zur Laufzeit ab (abfangen mit »#wenn SELBSTWAHRNEHMUNG«)."),
+                    "", bis_text("")));
             ok = false;
         }
     }

@@ -805,10 +805,19 @@ senker_dyn_fat_pointer_bauen(SPF_senker_t* s, g32 daten_zgr, SEM_datentyp_t* que
     return fp_adr;
 }
 
+static g32 senker_selbst_beliebig(
+    SPF_senker_t* s, g32 daten_zgr, SEM_datentyp_t* basis_dt, SPF_spanne_t spanne, SEM_datentyp_t* beliebig_dt);
+
 static g32
 senker_ausdruck_mit_zieltyp_senken(SPF_senker_t* s, SYN_knoten_t* expr, SEM_datentyp_t* ziel_dt)
 {
     g32 w = senker_ausdruck_senken(s, expr);
+    // `*T` wird zu `Selbst/Beliebig` (k/introspection.md Abschnitt 5)
+    if (expr != NULL && sem_datentyp_ist_beliebig(ziel_dt) &&
+        expr->datentyp != NULL && expr->datentyp->art == SPF_DATENTYP_ART_ZEIGER)
+    {
+        return senker_selbst_beliebig(s, w, expr->datentyp->zeiger.basis, expr->spanne, ziel_dt);
+    }
     if (expr != NULL && sem_datentyp_ist_dyn_zeiger(ziel_dt) &&
         expr->datentyp != NULL && !sem_datentyp_ist_dyn_zeiger(expr->datentyp) &&
         expr->datentyp->art == SPF_DATENTYP_ART_ZEIGER)
@@ -2232,6 +2241,7 @@ senker_routine_wert_senken(SPF_senker_t* s, SYN_knoten_t* knoten)
 }
 
 static g32 senker_selbst_info(SPF_senker_t* s, SYN_knoten_t* knoten);
+static g32 senker_selbst_dahinter(SPF_senker_t* s, SYN_knoten_t* knoten);
 
 static g32
 senker_ausdruck_senken(SPF_senker_t* s, SYN_knoten_t* knoten)
@@ -2879,6 +2889,16 @@ senker_ausdruck_senken(SPF_senker_t* s, SYN_knoten_t* knoten)
             if (knoten->ausdruck->aufruf.ist_info)
             {
                 return senker_selbst_info(s, knoten);
+            }
+            if (knoten->ausdruck->aufruf.ist_dahinter)
+            {
+                return senker_selbst_dahinter(s, knoten);
+            }
+            if (knoten->ausdruck->aufruf.ist_umdeuten)
+            {
+                // Zur Laufzeit dieselbe Adresse
+                return senker_ausdruck_senken(
+                    s, bis_feld_zgr_element(knoten->ausdruck->aufruf.argumente, 0));
             }
 
             SYN_knoten_t* basis = knoten->ausdruck->aufruf.basis;

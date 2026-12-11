@@ -17,7 +17,7 @@ module with `#lade "std/name.sss"` (names go into your scope) or import it as a 
 | `std/ea.sss` | `#lade` | `Schreiber`, `Leser`, `PufferSchreiber`, `PufferLeser`, `Konsole`, `Ausgabe`, `AusgabeZeile`, formatting | [Input and output](../io/), [Formatting](../formatting/) |
 | `std/atomar.sss` | `Atomar \|\| #import` | atomic `Laden`, `Speichern`, `Addieren`, `Tauschen`, `TauschenWenn`, `VergleichenTauschen` | [Threads and atomics](../../language/concurrency/) |
 | `std/parallel.sss` | `Parallel \|\| #import` | `Faden`, `Starten`, `Warten`, `Sperre`, `Bedingung`, `Pool`, `Aufgabe`, `Schlafen`, `ProzessorAnzahl` | [Threads and atomics](../../language/concurrency/) |
-| `std/selbst.sss` | `Selbst \|\| #import` | `Info`, `Symbol` and the metadata of types and routines | [Introspection](../../language/introspection/) |
+| `std/selbst.sss` | `Selbst \|\| #import` | `Info`, `Symbol` and the metadata of types and routines, `Beliebig` for values of any type | [Introspection](../../language/introspection/) |
 | `std/c.sss` | `#lade` | platform-dependent C types (`CGanz`, `CLang`, …) and C string helpers | [C types](../c-types/) |
 | `std/c_win64.sss`, `std/c_sysv.sss`, `std/c_text.sss`, `std/c_fehler.sss` | loaded by `c.sss` | the Windows, System V, text and error-code (`errno`) parts of `c.sss` | [C types](../c-types/) |
 

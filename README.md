@@ -716,7 +716,8 @@ Ausführen || () -> G32
 - Gilt in `#!`, in der VM und nativ. Nur beschriebene Symbole bekommen Tabellen.
 - `--ohne-sw` schaltet die Metadaten zur Laufzeit ab: `#!` darf `Info` weiter nutzen, jede erreichbare Laufzeitverwendung ist ein Fehler, und `SELBSTWAHRNEHMUNG` ist `unwahr`.
 - `#marke a, b` vor Deklarationen, Feldern, Einträgen und Parametern hängt Namen an, die `Info` in `marken` meldet; an anderen Stellen ist es ein Fehler.
-- Noch nicht: Verträge, Module, Methoden, `Beliebig`, Typ hinter `*dyn`, `Info` in abhängigen `#wenn`.
+- `Selbst/Beliebig` ist ein Zeiger auf einen Wert samt Beschreibung. Es entsteht aus `&name`, wo `Beliebig` erwartet ist (auch bei `..Beliebig`), seine Felder sind nur lesbar. Zugriff mit `Als`, `AlsVeränderlich`, `Länge`, `Feld`, `Element`, `Ziel`, `AktiverEintrag`, `AlsGanzzahl` und `AlsDezimalzahl`; `Selbst/Dahinter(d)` liefert das Objekt hinter einem `*dyn`.
+- Noch nicht: Verträge, Module, Methoden, `Info` in abhängigen `#wenn`.
 
 Einzelheiten: [`k/introspection.md`](k/introspection.md).
 
@@ -729,6 +730,7 @@ Alle Kernfeatures lassen sich direkt mit dem Ersteller ausführen:
 | Datei | Inhalt | Aufruf |
 |---|---|---|
 | [`d/beispiel_selbstwahrnehmung.sss`](d/beispiel_selbstwahrnehmung.sss) | `Selbst/Info`: Metadaten von Typen und Routinen, `--ohne-sw` | `e/sss d/beispiel_selbstwahrnehmung.sss` |
+| [`d/beispiel_beliebig.sss`](d/beispiel_beliebig.sss) | `Selbst/Beliebig` und `Selbst/Dahinter`: Werte beliebigen Typs | `e/sss d/beispiel_beliebig.sss` |
 | [`d/beispiel_pool.sss`](d/beispiel_pool.sss) | Arbeiter-Pool mit zwei Aufgabenarten | `e/sss d/beispiel_pool.sss` |
 | [`d/beispiel_parallel.sss`](d/beispiel_parallel.sss) | Fäden, `Sperre`, `Bedingung`, `umgebung` je Faden | `e/sss d/beispiel_parallel.sss` |
 | [`d/beispiel_atomar.sss`](d/beispiel_atomar.sss) | `Atomar`: atomare Operationen | `e/sss d/beispiel_atomar.sss` |

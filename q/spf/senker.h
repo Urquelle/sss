@@ -72,12 +72,13 @@ struct SPF_senker_selbst_t
     SEM_symbol_t* routine;
 };
 
-// Ein `Selbst/Info` im Programm, für die Prüfung von `--ohne-sw`
+// Eine Stelle, die Metadaten braucht (`Info`, `Beliebig`, `Dahinter`), für die Prüfung von `--ohne-sw`
 typedef struct SPF_senker_selbst_verwendung_t SPF_senker_selbst_verwendung_t;
 struct SPF_senker_selbst_verwendung_t
 {
     g32 routine_id;
     SPF_spanne_t spanne;
+    const char* was; // so heißt die Stelle in der Meldung
 };
 
 struct SPF_senker_t

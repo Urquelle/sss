@@ -10,16 +10,29 @@ sem_marken_übernehmen(SEM_datentyp_t* schablone, SYN_knoten_t* eigenschaft)
     e->marken = eigenschaft->deklaration->marken;
 }
 
-static w32
-sem_selbst_ist_info(const SEM_symbol_t* symbol)
+// `Info`, `Dahinter` und `Umdeuten` setzt die Semantik am Aufruf um; sonst SYN_EINGEBAUT_KEINE
+static g32
+sem_selbst_eingebaut(const SEM_symbol_t* symbol)
 {
     if (symbol == NULL || symbol->art != SYM_ROUTINE || symbol->knoten == NULL ||
         symbol->knoten->deklaration == NULL)
     {
-        return false;
+        return SYN_EINGEBAUT_KEINE;
     }
     SYN_knoten_t* routine = symbol->knoten->deklaration->routine.ausdruck;
-    return routine != NULL && routine->ausdruck != NULL && routine->ausdruck->routine.eingebaut == SYN_EINGEBAUT_INFO;
+    if (routine == NULL || routine->ausdruck == NULL)
+    {
+        return SYN_EINGEBAUT_KEINE;
+    }
+    g32 eingebaut = routine->ausdruck->routine.eingebaut;
+    return eingebaut >= SYN_EINGEBAUT_INFO ? eingebaut : SYN_EINGEBAUT_KEINE;
+}
+
+// Steht `ort` in derselben Datei wie die Deklaration `dekl`? Nur dort darf `Selbst` an sich selbst bauen.
+static w32
+sem_selbst_ist_modul_datei(SPF_spanne_t ort, const SYN_knoten_t* dekl)
+{
+    return dekl != NULL && bis_text_ist_gleich(ort.von.quelldatei, dekl->spanne.von.quelldatei);
 }
 
 // Der Name am Anfang von `a/b`, `a[i]` und `*a`; er entscheidet, ob der Ausdruck ein Typ oder ein Wert ist
@@ -141,26 +154,30 @@ sem_selbst_argument_analysieren(BIS_speicher_t* speicher, SEM_t* semantik, SYN_k
     }
 }
 
-static void
-sem_selbst_info_analysieren(BIS_speicher_t* speicher, SEM_t* semantik, SYN_knoten_t* knoten)
+// Der Ergebnistyp steht in der Signatur und wird in den Namen des Moduls aufgelöst
+static SEM_datentyp_t*
+sem_selbst_ergebnis_typ(BIS_speicher_t* speicher, SEM_t* semantik, SEM_symbol_t* routine)
 {
-    SYN_ausdruck_t* aufruf = knoten->ausdruck;
-
-    // Der Ergebnistyp steht in der Signatur und wird in den Namen des Moduls aufgelöst
-    SEM_symbol_t* info = aufruf->aufruf.basis->symbol;
-    SYN_knoten_t* signatur = info->knoten->deklaration->routine.ausdruck;
+    SYN_knoten_t* signatur = routine->knoten->deklaration->routine.ausdruck;
     SYN_knoten_t* spez = syn_knoten_klonen(speicher, signatur->ausdruck->routine.rückgabe);
     SEM_zone_t* vorher_zone = semantik->zone;
     SEM_zone_t* vorher_global = semantik->global;
-    if (info->zone != NULL && info->zone->über != NULL)
+    if (routine->zone != NULL && routine->zone->über != NULL)
     {
-        semantik->zone = info->zone->über;
-        semantik->global = info->zone->über;
+        semantik->zone = routine->zone->über;
+        semantik->global = routine->zone->über;
     }
     SEM_datentyp_t* ergebnis = sem_spezifizierung_analysieren(speicher, semantik, spez);
     semantik->zone = vorher_zone;
     semantik->global = vorher_global;
-    knoten->datentyp = ergebnis;
+    return ergebnis;
+}
+
+static void
+sem_selbst_info_analysieren(BIS_speicher_t* speicher, SEM_t* semantik, SYN_knoten_t* knoten)
+{
+    SYN_ausdruck_t* aufruf = knoten->ausdruck;
+    knoten->datentyp = sem_selbst_ergebnis_typ(speicher, semantik, aufruf->aufruf.basis->symbol);
 
     // Mehrfaches Analysieren desselben Aufrufs ist wirkungslos
     if (aufruf->aufruf.ist_info)
@@ -186,4 +203,112 @@ sem_selbst_info_analysieren(BIS_speicher_t* speicher, SEM_t* semantik, SYN_knote
     aufruf->aufruf.erstellungszeit_argumente = aufruf->aufruf.argumente;
     aufruf->aufruf.argumente = bis_feld_zgr(speicher, sizeof(SYN_knoten_t));
     aufruf->aufruf.ist_info = true;
+}
+
+static void
+sem_selbst_dahinter_analysieren(BIS_speicher_t* speicher, SEM_t* semantik, SYN_knoten_t* knoten)
+{
+    SYN_ausdruck_t* aufruf = knoten->ausdruck;
+    knoten->datentyp = sem_selbst_ergebnis_typ(speicher, semantik, aufruf->aufruf.basis->symbol);
+    if (bis_feld_anzahl(aufruf->aufruf.argumente) != 1)
+    {
+        sem_selbst_melden(speicher, semantik, knoten->spanne,
+            "»Dahinter« erwartet genau ein Argument: einen '*dyn'-Wert.");
+        knoten->datentyp = semantik->typen.ungültig;
+        return;
+    }
+    SYN_knoten_t* arg = bis_feld_zgr_element(aufruf->aufruf.argumente, 0);
+    sem_ausdruck_analysieren(speicher, semantik, arg, NULL);
+    if (!Datentyp_Gültig(arg->datentyp))
+    {
+        knoten->datentyp = semantik->typen.ungültig;
+        return;
+    }
+    if (!sem_datentyp_ist_dyn_zeiger(arg->datentyp))
+    {
+        sem_selbst_melden(speicher, semantik, arg->spanne, "»Dahinter« erwartet einen Wert vom Typ '*dyn Vertrag'.");
+        knoten->datentyp = semantik->typen.ungültig;
+        return;
+    }
+    aufruf->aufruf.ist_dahinter = true;
+}
+
+// `Umdeuten(T; adresse)`: das Typargument verlässt die Argumente, das Ergebnis ist `*T`
+static void
+sem_selbst_umdeuten_analysieren(BIS_speicher_t* speicher, SEM_t* semantik, SYN_knoten_t* knoten)
+{
+    SYN_ausdruck_t* aufruf = knoten->ausdruck;
+    SEM_symbol_t* routine = aufruf->aufruf.basis->symbol;
+    if (!sem_selbst_ist_modul_datei(knoten->spanne, routine->knoten))
+    {
+        sem_selbst_melden(speicher, semantik, knoten->spanne,
+            "»Umdeuten« ist dem Modul std/selbst vorbehalten; für Werte gibt es »Als«.");
+        knoten->datentyp = semantik->typen.ungültig;
+        return;
+    }
+    BIS_Feld(SYN_knoten_t*) argumente = aufruf->aufruf.ist_umdeuten
+        ? aufruf->aufruf.erstellungszeit_argumente
+        : aufruf->aufruf.argumente;
+    if (bis_feld_anzahl(argumente) != 2)
+    {
+        sem_selbst_melden(speicher, semantik, knoten->spanne, "»Umdeuten« erwartet einen Typ und eine Adresse.");
+        knoten->datentyp = semantik->typen.ungültig;
+        return;
+    }
+    SEM_datentyp_t* typ = sem_generik_typ_argument(speicher, semantik, bis_feld_zgr_element(argumente, 0));
+    if (!Datentyp_Gültig(typ))
+    {
+        knoten->datentyp = semantik->typen.ungültig;
+        return;
+    }
+    knoten->datentyp = sem_datentyp_zeiger(speicher, typ);
+    if (aufruf->aufruf.ist_umdeuten)
+    {
+        return;
+    }
+    SYN_knoten_t* adresse = bis_feld_zgr_element(argumente, 1);
+    sem_ausdruck_analysieren(speicher, semantik, adresse, NULL);
+    aufruf->aufruf.erstellungszeit_argumente = argumente;
+    aufruf->aufruf.argumente = bis_feld_zgr(speicher, sizeof(SYN_knoten_t));
+    bis_feld_zgr_hinzufügen(speicher, &aufruf->aufruf.argumente, adresse);
+    aufruf->aufruf.ist_umdeuten = true;
+}
+
+// Aufruf einer eingebauten Routine aus std/selbst; `unwahr`, wenn `basis` keine ist
+static w32
+sem_selbst_aufruf_analysieren(BIS_speicher_t* speicher, SEM_t* semantik, SYN_knoten_t* knoten, SEM_symbol_t* basis)
+{
+    switch (sem_selbst_eingebaut(basis))
+    {
+        case SYN_EINGEBAUT_INFO: sem_selbst_info_analysieren(speicher, semantik, knoten); return true;
+        case SYN_EINGEBAUT_DAHINTER: sem_selbst_dahinter_analysieren(speicher, semantik, knoten); return true;
+        case SYN_EINGEBAUT_UMDEUTEN: sem_selbst_umdeuten_analysieren(speicher, semantik, knoten); return true;
+        default: return false;
+    }
+}
+
+// Wo `Beliebig` erwartet ist, wird nur ein Zeiger umgewandelt: sonst mit Hinweis ablehnen
+static void
+sem_selbst_beliebig_prüfen(
+    BIS_speicher_t* speicher, SEM_t* semantik, SYN_knoten_t* knoten, SEM_datentyp_t* erwartet)
+{
+    if (!sem_datentyp_ist_beliebig(erwartet) || knoten == NULL || !Datentyp_Gültig(knoten->datentyp) ||
+        sem_datentyp_ist_beliebig(knoten->datentyp))
+    {
+        return;
+    }
+    if (sem_datentyp_ist_dyn_zeiger(knoten->datentyp))
+    {
+        sem_selbst_melden(speicher, semantik, knoten->spanne,
+            "Ein '*dyn'-Wert wird nicht von selbst zu »Beliebig«; »Selbst/Dahinter(…)« liefert das Objekt dahinter.");
+    }
+    else if (knoten->datentyp->art != SPF_DATENTYP_ART_ZEIGER)
+    {
+        sem_selbst_melden(speicher, semantik, knoten->spanne, "»Beliebig« entsteht aus einem Zeiger: »&name«.");
+    }
+    else
+    {
+        return;
+    }
+    knoten->datentyp = semantik->typen.ungültig;
 }

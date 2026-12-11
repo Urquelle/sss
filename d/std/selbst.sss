@@ -6,6 +6,9 @@
 ## und liefert die Beschreibung als `*konst Selbst/Symbol`. Das Argument wird nicht ausgewertet.
 ## Derselbe Typ ergibt denselben Zeiger. Die Tabellen füllt der Ersteller vor dem Programmstart.
 ## Mit `--ohne-sw` geht `Info` nur noch zur Erstellungszeit (`#!`).
+##
+## `Beliebig` ist ein Zeiger auf einen Wert samt dessen Beschreibung. Es entsteht von selbst aus
+## `&name`, wo `Beliebig` erwartet ist, und aus `Selbst/Dahinter(…)`. Seine Felder sind nur lesbar.
 
 Symbol || schablone
 {
@@ -13,6 +16,8 @@ Symbol || schablone
     größe       | N64.       ## Bytes; 0, wenn das Symbol kein Typ ist
     ausrichtung | N64.       ## 0, wenn das Symbol kein Typ ist
     marken      | []Text.
+    kennzahl_größe      | N64.   ## Bytes der Kennzahl einer `variante`; 0 ohne eigene Kennzahl
+    kennzahl_vorzeichen | Bool.
     art         | Art.
 }
 
@@ -24,7 +29,7 @@ Art || variante
     Text.
     Einheit.
     Zeiger      | { ziel | *konst Symbol. konstant | Bool. mehrfach | Bool. }.
-    Feld        | { element | *konst Symbol. länge | N64. }.
+    Feld        | { element | *konst Symbol. länge | N64. konstant | Bool. }.
     Sicht       | { element | *konst Symbol. konstant | Bool. }.
     Schablone   | []Feldangabe.
     Variante    | []Eintrag.
@@ -40,6 +45,7 @@ Feldangabe || schablone
     typ         | *konst Symbol.
     versatz     | N64.                   ## Bytes ab Wertanfang
     eingebettet | Bool.                  ## durch `mit` eingebettet
+    konstant    | Bool.                  ## als `konst` deklariert
     marken      | []Text.
 }
 
@@ -74,3 +80,218 @@ Ergebnis || schablone
 
 ## Der Parameter steht für »Typ, Routine oder Name«; der Ersteller setzt den Aufruf selbst um.
 Info || (?T | typ) -> *konst Symbol #eingebaut.
+
+## Ein Wert beliebigen Typs
+Beliebig || schablone #eingebaut
+{
+    daten        | konst [*]konst N8.
+    typ          | konst *konst Symbol.
+    veränderlich | konst Bool.           ## aus veränderlichem Zugriff entstanden
+}
+
+## Der Aufbau einer Sicht im Speicher
+Sichtkopf || schablone
+{
+    daten | konst [*]konst N8.
+    länge | N64.
+}
+
+## Ein Zeiger im Speicher
+Zeigerzelle || schablone
+{
+    zeiger | konst [*]konst N8.
+}
+
+## Liest eine Adresse als Zeiger auf `T`. Ungeprüft und deshalb nur in diesem Modul erlaubt.
+Umdeuten || (?T | typ; adresse | [*]konst N8) -> *T #eingebaut.
+
+## Das Objekt hinter einem `*dyn Vertrag`
+Dahinter || (d | ?T) -> Beliebig #eingebaut.
+
+## Der Wert als `T`. Passt der Typ nicht, bricht das Programm ab (`wert/typ` vorher vergleichen).
+Als || (?T | typ; wert | Beliebig) -> *konst T
+{
+    annahme(wert/typ == Info(T)).
+    ergo Umdeuten(T; wert/daten).
+}
+
+## Wie `Als`, aber zum Schreiben. Bricht auch ab, wenn der Wert `konst` war.
+AlsVeränderlich || (?T | typ; wert | Beliebig) -> *T
+{
+    annahme(wert/veränderlich).
+    annahme(wert/typ == Info(T)).
+    ergo Umdeuten(T; wert/daten).
+}
+
+## Die Zahl, auf die `daten` zeigt; für die Routinen darunter
+LeseGanzzahl || (daten | [*]konst N8; größe | N64; vorzeichen | Bool) -> G128
+{
+    wenn vorzeichen
+    {
+        wenn größe == 1 { ergo *Umdeuten(G8; daten). }
+        wenn größe == 2 { ergo *Umdeuten(G16; daten). }
+        wenn größe == 4 { ergo *Umdeuten(G32; daten). }
+        wenn größe == 8 { ergo *Umdeuten(G64; daten). }
+        ergo *Umdeuten(G128; daten).
+    }
+    wenn größe == 1 { ergo *Umdeuten(N8; daten). }
+    wenn größe == 2 { ergo *Umdeuten(N16; daten). }
+    wenn größe == 4 { ergo *Umdeuten(N32; daten). }
+    wenn größe == 8 { ergo *Umdeuten(N64; daten). }
+    ## N128: Was nicht in G128 passt, bricht ab
+    zahl | G128 = *Umdeuten(G128; daten).
+    annahme(zahl >= 0).
+    ergo zahl.
+}
+
+## Der Zahlenwert einer Ganzzahl, gleich wie breit
+AlsGanzzahl || (wert | Beliebig) -> G128
+{
+    weiche wert/typ/art
+    {
+        /Ganzzahl { /vorzeichen } => { ergo LeseGanzzahl(wert/daten; wert/typ/größe; vorzeichen). }
+        sonst => {}
+    }
+    unerreichbar.
+}
+
+## Der Wert einer Dezimalzahl
+AlsDezimalzahl || (wert | Beliebig) -> D64
+{
+    weiche wert/typ/art
+    {
+        /Dezimalzahl =>
+        {
+            wenn wert/typ/größe == 4 { ergo *Umdeuten(D32; wert/daten). }
+            ergo *Umdeuten(D64; wert/daten).
+        }
+        sonst => {}
+    }
+    unerreichbar.
+}
+
+## Stelle des aktiven Eintrags einer `variante` in `/Variante(einträge)`
+AktiverEintrag || (wert | Beliebig) -> N64
+{
+    weiche wert/typ/art
+    {
+        /Variante(einträge) =>
+        {
+            wenn wert/typ/kennzahl_größe == 0
+            {
+                ## Ohne eigene Kennzahl: Der Nullzeiger steht für den Eintrag ohne Nutzdaten
+                adresse | N64 = *Umdeuten(N64; wert/daten).
+                i | N64 = 0.
+                solange i < einträge/länge
+                {
+                    ohne_daten | Bool = einträge[i]/felder/länge == 0.
+                    wenn adresse == 0 ∧ ohne_daten { ergo i. }
+                    wenn adresse != 0 ∧ ¬ohne_daten { ergo i. }
+                    i += 1.
+                }
+            }
+            sonst
+            {
+                zahl | G128 = LeseGanzzahl(wert/daten; wert/typ/kennzahl_größe; wert/typ/kennzahl_vorzeichen).
+                i | N64 = 0.
+                solange i < einträge/länge
+                {
+                    kennzahl | G128 = einträge[i]/kennzahl.
+                    wenn kennzahl == zahl { ergo i. }
+                    i += 1.
+                }
+            }
+        }
+        sonst => {}
+    }
+    unerreichbar.
+}
+
+## Anzahl der Felder oder Elemente; bei einer `variante` die Felder des aktiven Eintrags
+Länge || (wert | Beliebig) -> N64
+{
+    weiche wert/typ/art
+    {
+        /Schablone(felder) => { ergo felder/länge. }
+        /Variante(einträge) => { ergo einträge[AktiverEintrag(wert)]/felder/länge. }
+        /Feld { /länge; .. } => { ergo länge. }
+        /Sicht { .. } =>
+        {
+            kopf | *Sichtkopf = Umdeuten(Sichtkopf; wert/daten).
+            ergo kopf/länge.
+        }
+        sonst => {}
+    }
+    unerreichbar.
+}
+
+## Das `i`-te Feld einer Schablone oder der Nutzdaten des aktiven Varianteneintrags
+Feld || (wert | Beliebig; i | N64) -> Beliebig
+{
+    weiche wert/typ/art
+    {
+        /Schablone(felder) =>
+        {
+            f | Feldangabe = felder[i].
+            ergo { /daten = wert/daten + f/versatz; /typ = f/typ; /veränderlich = wert/veränderlich ∧ ¬f/konstant }.
+        }
+        /Variante(einträge) =>
+        {
+            f | Feldangabe = einträge[AktiverEintrag(wert)]/felder[i].
+            ergo { /daten = wert/daten + f/versatz; /typ = f/typ; /veränderlich = wert/veränderlich ∧ ¬f/konstant }.
+        }
+        sonst => {}
+    }
+    unerreichbar.
+}
+
+## Das `i`-te Element eines Felds oder einer Sicht
+Element || (wert | Beliebig; i | N64) -> Beliebig
+{
+    weiche wert/typ/art
+    {
+        /Feld { /element; /länge; /konstant } =>
+        {
+            annahme(i < länge).
+            ergo
+            {
+                /daten = wert/daten + i * element/größe;
+                /typ = element;
+                /veränderlich = wert/veränderlich ∧ ¬konstant
+            }.
+        }
+        /Sicht { /element; /konstant } =>
+        {
+            kopf | *Sichtkopf = Umdeuten(Sichtkopf; wert/daten).
+            annahme(i < kopf/länge).
+            ergo
+            {
+                /daten = kopf/daten + i * element/größe;
+                /typ = element;
+                /veränderlich = wert/veränderlich ∧ ¬konstant
+            }.
+        }
+        sonst => {}
+    }
+    unerreichbar.
+}
+
+## Das, worauf ein Zeiger zeigt. Für `*dyn` gibt es `Dahinter`.
+Ziel || (wert | Beliebig) -> Beliebig
+{
+    weiche wert/typ/art
+    {
+        /Zeiger { /ziel; /konstant; .. } =>
+        {
+            weiche ziel/art
+            {
+                /Dyn { .. } => { unerreichbar. }
+                sonst => {}
+            }
+            zelle | *Zeigerzelle = Umdeuten(Zeigerzelle; wert/daten).
+            ergo { /daten = zelle/zeiger; /typ = ziel; /veränderlich = wert/veränderlich ∧ ¬konstant }.
+        }
+        sonst => {}
+    }
+    unerreichbar.
+}

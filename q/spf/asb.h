@@ -488,6 +488,8 @@ struct SYN_ausdruck_t
             w32 ist_info;
             struct SEM_datentyp_t* info_datentyp;
             struct SEM_symbol_t* info_routine;
+            w32 ist_dahinter; // `Selbst/Dahinter(d)`
+            w32 ist_umdeuten; // `Umdeuten(T; adresse)`: nur das Wertargument bleibt
             w32 ist_methoden_aufruf;
             w32 auto_ref;
             w32 auto_deref;
@@ -677,6 +679,7 @@ struct SYN_deklaration_t
     SEM_symbol_t* symbol;
     w32 ist_eingebettet; // Schablonenfeld mit vorangestelltem »mit«
     BIS_Feld(SYN_marke_t*) marken; // `#marke` davor (k/introspection.md Abschnitt 6)
+    w32 ist_beliebig; // `schablone #eingebaut`: `Selbst/Beliebig`
     BIS_Feld(SYN_generik_param_t*) generik_parameter;
     BIS_Feld(SYN_wobei_schranke_t*) wobei_schranken;
 
@@ -746,6 +749,8 @@ typedef enum SYN_eingebaut_e
     SYN_EINGEBAUT_FADEN_ANLEGEN,
     SYN_EINGEBAUT_FADEN_ABWARTEN,
     SYN_EINGEBAUT_INFO, // `Selbst/Info`: setzt die Semantik am Aufruf um (k/introspection.md)
+    SYN_EINGEBAUT_DAHINTER, // `Selbst/Dahinter`: das Objekt hinter einem `*dyn`
+    SYN_EINGEBAUT_UMDEUTEN, // nur in std/selbst: eine Adresse als `*T` lesen
 } SYN_eingebaut_e;
 
 struct SYN_anweisung_t

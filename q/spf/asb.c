@@ -1941,6 +1941,7 @@ syn_knoten_klonen(BIS_speicher_t* speicher, SYN_knoten_t* knoten)
             SYN_deklaration_t* z = k->deklaration;
             z->ist_eingebettet = q->ist_eingebettet;
             z->marken = q->marken;
+            z->ist_beliebig = q->ist_beliebig;
             switch (knoten->art)
             {
                 case AST_KNOTEN_DEKLARATION_ROUTINE:

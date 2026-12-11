@@ -123,7 +123,7 @@ Bedingte Übersetzung (`k/conditional-compilation.md`): `#wenn bedingung { … }
 _Avoid_: #if, Präprozessor
 
 **Selbstwahrnehmung** (`Selbst/Info`):
-Zugriff auf die Metadaten eines Typs oder einer Routine als gewöhnliche Daten (`*konst Selbst/Symbol` aus `std/selbst.sss`), zur Erstellungszeit und zur Laufzeit; `--ohne-sw` schaltet die Laufzeitverwendung ab (`k/introspection.md`).
+Zugriff auf die Metadaten eines Typs oder einer Routine als gewöhnliche Daten (`*konst Selbst/Symbol` aus `std/selbst.sss`), zur Erstellungszeit und zur Laufzeit; `--ohne-sw` schaltet die Laufzeitverwendung ab (`k/introspection.md`). `Selbst/Beliebig` verbindet einen Zeiger mit dem Symbol seines Typs und macht den Wert damit zugänglich.
 _Avoid_: Reflexion, Introspektion, RTTI
 
 **Konstante**:

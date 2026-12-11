@@ -1,0 +1,156 @@
+## Beispielprogramm: `Selbst/Beliebig` und `Selbst/Dahinter` (k/introspection.md Abschnitt 5)
+## Ausführen: e/sss d/beispiel_beliebig.sss
+## Nativ:     e/sss --backend x64 -o e/beliebig.exe d/beispiel_beliebig.sss
+
+Selbst || #import "std/selbst.sss".
+#lade "std/ea.sss"
+
+Farbe || variante { Rot. Grün. Blau. }
+Form || variante { Kreis | { radius | G32. }. Rechteck | { breite | G32. höhe | G32. }. }
+
+Figur || schablone
+{
+    name   | Text.
+    farbe  | Farbe.
+    form   | Form.
+    punkte | [3]G32.
+    aktiv  | Bool.
+    #marke nicht_speichern
+    zwischenwert | G32.
+}
+
+Zeichenbar || vertrag { Zeichne || (*ego). }
+impl Zeichenbar für Figur { Zeichne || (*ego) { AusgabeZeile(»Figur {}«; ego/name). } }
+
+Hat_Marke || (marken | []Text; name | Text) -> Bool
+{
+    für marke | marken
+    {
+        wenn marke == name { ergo wahr. }
+    }
+    ergo unwahr.
+}
+
+## Eine Routine für jeden Typ: Was ein Wert ist, steht in `w/typ`
+Zeige || (w | Selbst/Beliebig)
+{
+    weiche w/typ/art
+    {
+        /Ganzzahl { .. } => { Ausgabe(»{}«; Selbst/AlsGanzzahl(w)). }
+        /Wahrheitswert => { Ausgabe(»{}«; *Selbst/Als(Bool; w)). }
+        /Text => { Ausgabe(»"{}"«; *Selbst/Als(Text; w)). }
+        /Schablone(felder) =>
+        {
+            Ausgabe(»{{«).
+            trenner | Text = »«.
+            i | N64 = 0.
+            solange i < felder/länge
+            {
+                wenn ¬Hat_Marke(felder[i]/marken; »nicht_speichern«)
+                {
+                    Ausgabe(»{}{} = «; trenner; felder[i]/name).
+                    Zeige(Selbst/Feld(w; i)).
+                    trenner = »; «.
+                }
+                i += 1.
+            }
+            Ausgabe(»}}«).
+        }
+        /Variante(einträge) =>
+        {
+            Ausgabe(»/{}«; einträge[Selbst/AktiverEintrag(w)]/name).
+            i | N64 = 0.
+            solange i < Selbst/Länge(w)
+            {
+                Ausgabe(» «).
+                Zeige(Selbst/Feld(w; i)).
+                i += 1.
+            }
+        }
+        /Feld { .. } => { Zeige_Elemente(w). }
+        /Sicht { .. } => { Zeige_Elemente(w). }
+        /Zeiger { .. } => { Zeige(Selbst/Ziel(w)). }
+        sonst => { Ausgabe(»<{}>«; w/typ/name). }
+    }
+}
+
+Zeige_Elemente || (w | Selbst/Beliebig)
+{
+    Ausgabe(»[«).
+    i | N64 = 0.
+    solange i < Selbst/Länge(w)
+    {
+        wenn i > 0 { Ausgabe(»; «). }
+        Zeige(Selbst/Element(w; i)).
+        i += 1.
+    }
+    Ausgabe(»]«).
+}
+
+## Schreiben geht nur, wenn das `Beliebig` aus veränderlichem Zugriff stammt
+Verdopple_Zahlen || (w | Selbst/Beliebig)
+{
+    wenn w/typ == Selbst/Info(G32)
+    {
+        zahl | *G32 = Selbst/AlsVeränderlich(G32; w).
+        *zahl = *zahl * 2.
+        ergo.
+    }
+    weiche w/typ/art
+    {
+        /Feld { .. } =>
+        {
+            i | N64 = 0.
+            solange i < Selbst/Länge(w)
+            {
+                Verdopple_Zahlen(Selbst/Element(w; i)).
+                i += 1.
+            }
+        }
+        sonst => {}
+    }
+}
+
+## `&` bleibt Pflicht; das `Beliebig` entsteht dann von selbst
+Alle || (werte | ..Selbst/Beliebig)
+{
+    für w | werte
+    {
+        Zeige(w).
+        AusgabeZeile(» ({})«; w/typ/name).
+    }
+}
+
+## `*dyn` verbirgt den Typ; `Dahinter` nennt ihn und gibt Zugriff auf das Objekt
+Zeige_Objekt || (objekt | *dyn Zeichenbar)
+{
+    objekt/Zeichne().
+    dahinter | Selbst/Beliebig = Selbst/Dahinter(objekt).
+    Ausgabe(»  {}: «; dahinter/typ/name).
+    Zeige(dahinter).
+    AusgabeZeile(»«).
+}
+
+Ausführen || () -> G32
+{
+    figur | Figur = { /name = »Fenster«; /farbe = /Blau; /form = /Rechteck { /breite = 3; /höhe = 4 }; /aktiv = wahr }.
+    figur/punkte[0] = 1.
+    figur/punkte[1] = 2.
+    figur/punkte[2] = 3.
+    figur/zwischenwert = 99.
+
+    Zeige_Objekt(&figur).
+
+    zahl | G32 = 21.
+    Alle(&zahl; &figur/name; &figur/form).
+
+    Verdopple_Zahlen(&figur/punkte).
+    annahme(figur/punkte[2] == 6).
+    annahme(Selbst/Feld(&figur; 3)/veränderlich).
+
+    fest | konst G32 = 5.
+    w | Selbst/Beliebig = &fest.
+    annahme(¬w/veränderlich).
+    annahme(*Selbst/Als(G32; w) == 5).
+    ergo 0.
+}

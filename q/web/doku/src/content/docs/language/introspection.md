@@ -1,6 +1,6 @@
 ---
 title: Introspection
-description: Reading the metadata of types and routines with Selbst/Info, at compile time and at run time.
+description: Reading the metadata of types and routines with Selbst/Info, and working with values of any type through Selbst/Beliebig.
 sidebar:
   order: 9
 ---
@@ -50,6 +50,7 @@ and passed on. The same type gives the same pointer, so `==` compares types.
 | Field | Content |
 |---|---|
 | `name` | the type as written, or the name of the routine |
+| `kennzahl_größe`, `kennzahl_vorzeichen` | the discriminant of a `variante`; size 0 if it has none |
 | `größe`, `ausrichtung` | in bytes; 0 for routines |
 | `marken` | the names given with [`#marke`](#marks-marke) |
 | `art` | a `variante` that tells what the symbol is |
@@ -59,13 +60,102 @@ and passed on. The same type gives the same pointer, so `==` compares types.
 | `/Ganzzahl` | `vorzeichen` |
 | `/Dezimalzahl`, `/Wahrheitswert`, `/Text`, `/Einheit` | none |
 | `/Zeiger` | `ziel`, `konstant`, `mehrfach` |
-| `/Feld` | `element`, `länge` |
+| `/Feld` | `element`, `länge`, `konstant` |
 | `/Sicht` | `element`, `konstant` |
-| `/Schablone` | `[]Feldangabe`: `name`, `typ`, `versatz`, `eingebettet`, `marken` |
+| `/Schablone` | `[]Feldangabe`: `name`, `typ`, `versatz`, `eingebettet`, `konstant`, `marken` |
 | `/Variante` | `[]Eintrag`: `name`, `kennzahl`, `felder`, `marken` |
 | `/Routinentyp`, `/Routine` | `Signatur`: `parameter`, `ergebnisse`, `variadisch`, `fremd` |
 | `/Dyn` | `vertrag` |
 | `/Vertrag` | none yet |
+
+## Values of any type: `Beliebig`
+
+A `Selbst/Beliebig` is a pointer to a value together with the description of its type. Where a
+`Beliebig` is expected, `&name` becomes one by itself, also for `..Beliebig`:
+
+```sss
+Selbst || #import "std/selbst.sss".
+
+Punkt || schablone { x, y | G32. }
+
+Zeige || (w | Selbst/Beliebig)
+{
+    weiche w/typ/art
+    {
+        /Ganzzahl { .. } => { #ausgabe Selbst/AlsGanzzahl(w) }
+        /Schablone(felder) =>
+        {
+            i | N64 = 0.
+            solange i < felder/länge
+            {
+                #ausgabe felder[i]/name
+                Zeige(Selbst/Feld(w; i)).
+                i += 1.
+            }
+        }
+        sonst => { #ausgabe w/typ/name }
+    }
+}
+
+Verdopple || (w | Selbst/Beliebig)
+{
+    zahl | *G32 = Selbst/AlsVeränderlich(G32; w).
+    *zahl = *zahl * 2.
+}
+
+Ausführen || () -> G32
+{
+    p | Punkt = { /x = 3; /y = 4 }.
+    Verdopple(Selbst/Feld(&p; 0)).
+    Zeige(&p).                      ## »x« 6 »y« 4
+    ergo 0.
+}
+```
+
+| Routine | Result |
+|---|---|
+| `Als(T; w)` | `*konst T`; `w/typ` must be `T` |
+| `AlsVeränderlich(T; w)` | `*T`; the value must not be `konst` |
+| `Länge(w)` | number of fields or elements |
+| `Feld(w; i)` | field of a `schablone` or of the active entry of a `variante` |
+| `Element(w; i)` | element of an array or slice |
+| `Ziel(w)` | what a pointer points to |
+| `AktiverEintrag(w)` | index of the active entry of a `variante` |
+| `AlsGanzzahl(w)`, `AlsDezimalzahl(w)` | the number as `G128` or `D64` |
+
+- A wrong type, a wrong kind or an index out of range aborts the program. Compare
+  `w/typ == Selbst/Info(T)` or look at `w/typ/art` first if you are not sure.
+- `w/veränderlich` is false if the `Beliebig` was made from a `*konst` pointer, for example from a
+  parameter or a `konst` variable. What you reach through it is then read only too.
+- The fields `daten`, `typ` and `veränderlich` can be read but not changed, and there is no
+  literal for a `Beliebig`.
+- The active entry of a `variante` cannot be changed through a `Beliebig` yet.
+
+## The type behind `*dyn`
+
+`Selbst/Dahinter(d)` gives a `Beliebig` for the object behind a `*dyn Vertrag`:
+
+```sss
+Selbst || #import "std/selbst.sss".
+
+Zeigbar || vertrag { Zeige || (*ego). }
+Punkt || schablone { x, y | G32. }
+impl Zeigbar für Punkt { Zeige || (*ego) { #ausgabe ego/x } }
+
+Nenne || (d | *dyn Zeigbar)
+{
+    #ausgabe Selbst/Dahinter(d)/typ/name
+}
+
+Ausführen || () -> G32
+{
+    p | Punkt.
+    Nenne(&p).                      ## »Punkt«
+    ergo 0.
+}
+```
+
+`Selbst/Info(d)` describes the static type `*dyn Zeigbar`.
 
 ## Marks: `#marke`
 
@@ -129,6 +219,5 @@ Ausführen || () -> G32
 
 ## Not yet available
 
-Contracts, modules, methods and calls in dependent `#wenn` conditions come later, as do values
-of any type (`Beliebig`) and the type behind a `*dyn`. Routine bodies are not described, and
-nothing can be called through metadata.
+Contracts, modules, methods and calls in dependent `#wenn` conditions come later. Routine bodies
+are not described, and nothing can be called through metadata.

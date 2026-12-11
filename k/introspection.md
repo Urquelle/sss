@@ -1,6 +1,6 @@
 # Concept: Introspection (Selbstwahrnehmung)
 
-**Status:** Designed (grilled on 2026-12-11); stages 1 and 2 implemented  
+**Status:** Designed (grilled on 2026-12-11); stages 1 to 3 implemented  
 **Related Issues:** `sss-2e7` (this concept), `sss-eeo` (contracts on metadata), `sss-x3d` (`#marke` has no effect), `sss-uaw.6` (variadic flag, `k/ffi.md` 5.3)
 
 ---
@@ -91,13 +91,45 @@ Not included: routine bodies. Nothing can be **called** through metadata.
 
 ## 5. Values: `Beliebig`
 
-- `Beliebig` (like Jai's `Any`) combines a pointer to a value with its `*konst Symbol`. Through it, fields and elements can be read and written.
+`Selbst/Beliebig` (like Jai's `Any`) combines a pointer to a value with its `*konst Symbol`.
+
+```sss
+Beliebig || schablone #eingebaut
+{
+    daten        | konst [*]konst N8.
+    typ          | konst *konst Symbol.
+    veränderlich | konst Bool.
+}
+```
+
 - A `*T` converts to `Beliebig` on its own where `Beliebig` is expected, as for `*dyn`: `Zeige(&punkt)`, also with `..Beliebig`. The `&` stays mandatory.
-- Writing is only possible if the `Beliebig` was made from a mutable access.
+- A `Beliebig` cannot be forged. Its fields are read only, there is no literal for it, and it cannot be embedded with `mit`. Whole values can be copied.
 
-### 5.1 Type behind `*dyn Vertrag`
+### 5.1 Writing
 
-The type behind a `*dyn Vertrag` can be queried at run time. The method table gets a pointer to the `Symbol`.
+There is **one** type, not a writable and a read-only one. `veränderlich` is false if the pointer it came from was `*konst`. Reading is always possible; writing needs `AlsVeränderlich`, which aborts on a `konst` value. Two types would find the mistake at creation time but double every access routine. `konst` on a `Beliebig` itself could not carry this, as it does not reach through pointer fields (`sss-90s`).
+
+What is reached from a `Beliebig` (field, element, pointer target) is writable only if the outer one is and the field, slice or pointer on the way is not `konst`.
+
+### 5.2 Routines
+
+| Routine | Result |
+|---|---|
+| `Als(T; w)` | `*konst T`; aborts if `w/typ` is not `T` |
+| `AlsVeränderlich(T; w)` | `*T`; also aborts if the value was `konst` |
+| `Länge(w)` | number of fields or elements |
+| `Feld(w; i)` | field of a `schablone`, or of the payload of the active entry of a `variante` |
+| `Element(w; i)` | element of an array or slice |
+| `Ziel(w)` | what a pointer points to |
+| `AktiverEintrag(w)` | index of the active entry in `/Variante` |
+| `AlsGanzzahl(w)`, `AlsDezimalzahl(w)` | the number as `G128` or `D64` |
+| `Dahinter(d)` | a `Beliebig` for the object behind a `*dyn` |
+
+A wrong kind, a wrong type or an index out of range aborts, like a bounds check; there is no `Option` result, since `Option` is not built in. A program that is unsure compares `w/typ` or looks at `w/typ/art` first. Changing the active entry of a `variante` is not possible yet (`sss-2e7.5`).
+
+### 5.3 Type behind `*dyn Vertrag`
+
+`Selbst/Info(d)` keeps describing the static type `*dyn Vertrag`. `Selbst/Dahinter(d)` gives the object: its `typ` is the type behind, and the routines above give access. A `*dyn` does not convert to `Beliebig` on its own.
 
 ---
 
@@ -150,9 +182,16 @@ Each is a separate concept or ticket:
 
 ---
 
-## 10. Open Details
+## 10. Implementation Notes (stage 3)
+
+- Almost all routines of `Beliebig` are SSS code in `std/selbst.sss`. The compiler adds only the conversion from `*T`, `Dahinter`, and `Umdeuten`, an unchecked cast that only this module may call.
+- `Dahinter` needs no change to method tables or backends: at the call site the table pointer is compared with the table of every `impl` of the contract. Without a `Dahinter` in the program no tables are created for those types.
+- `Symbol` carries `kennzahl_größe` and `kennzahl_vorzeichen` for `AktiverEintrag`; `Feldangabe` and `/Feld` carry `konstant`.
+
+---
+
+## 11. Open Details
 
 To be settled when the stage is implemented:
 
-- The routines of `Beliebig`.
 - The order of symbols in a module list (source order is the obvious choice).

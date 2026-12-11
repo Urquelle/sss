@@ -28,9 +28,12 @@ static w32 sem_ist_format_signatur(BIS_feld_t parameter);
 static void sem_breites_literal_anpassen(BIS_speicher_t* speicher, SEM_t* semantik, SYN_knoten_t* knoten, SEM_datentyp_t* anderer);
 static void sem_format_prüfen(BIS_speicher_t* speicher, SEM_t* semantik, SYN_knoten_t* bündel);
 static void sem_annahme_wirkung_prüfen(BIS_speicher_t* speicher, SEM_t* semantik, SYN_knoten_t* knoten);
-static w32 sem_selbst_ist_info(const SEM_symbol_t* symbol);
+static w32 sem_selbst_ist_modul_datei(SPF_spanne_t ort, const SYN_knoten_t* dekl);
 static void sem_marken_übernehmen(SEM_datentyp_t* schablone, SYN_knoten_t* eigenschaft);
-static void sem_selbst_info_analysieren(BIS_speicher_t* speicher, SEM_t* semantik, SYN_knoten_t* knoten);
+static w32 sem_selbst_aufruf_analysieren(
+    BIS_speicher_t* speicher, SEM_t* semantik, SYN_knoten_t* knoten, SEM_symbol_t* basis);
+static void sem_selbst_beliebig_prüfen(
+    BIS_speicher_t* speicher, SEM_t* semantik, SYN_knoten_t* knoten, SEM_datentyp_t* erwartet);
 
 #include "spf/semantik_generik.c"
 #include "spf/semantik_bedingt.c"
@@ -2269,7 +2272,13 @@ sem_schablone_analysieren(
 
                 if (eigenschaft->deklaration->ist_eingebettet)
                 {
-                    if (feld_dt->art == SPF_DATENTYP_ART_SCHABLONE && feld_dt != datentyp)
+                    if (sem_datentyp_ist_beliebig(feld_dt))
+                    {
+                        spf_diagnostik_melden_fehler_mit(
+                            speicher, semantik->diagnostik, eigenschaft->spanne,
+                            bis_text("mit: »Selbst/Beliebig« lässt sich nicht einbetten."));
+                    }
+                    else if (feld_dt->art == SPF_DATENTYP_ART_SCHABLONE && feld_dt != datentyp)
                     {
                         g32 letztes = bis_feld_anzahl(datentyp->schablone.eigenschaften) - 1;
                         SEM_datentyp_schablone_eigenschaft_t* e =
@@ -4660,8 +4669,14 @@ sem_ausdruck_analysieren(
         return;
     }
 
+    // `Beliebig` hilft keinem Teilausdruck beim Ableiten seines Typs: `&x` entsteht für sich und wird
+    // erst als Ganzes umgewandelt. Nur das Kompositum muss den Zieltyp sehen, um abgelehnt zu werden.
+    SEM_datentyp_t* innen_erwartet =
+        sem_datentyp_ist_beliebig(erwarteter_datentyp) && ziel->art != AST_KNOTEN_AUSDRUCK_KOMPOSITUM
+            ? NULL
+            : erwarteter_datentyp;
     semantik->rekursion_tiefe += 1;
-    sem_ausdruck_analysieren_kern(speicher, semantik, ziel, erwarteter_datentyp);
+    sem_ausdruck_analysieren_kern(speicher, semantik, ziel, innen_erwartet);
     semantik->rekursion_tiefe -= 1;
 
     SYN_knoten_t* k = wurzel;
@@ -4675,6 +4690,7 @@ sem_ausdruck_analysieren(
     }
 
     sem_einbettung_anpassen(speicher, semantik, wurzel, erwarteter_datentyp);
+    sem_selbst_beliebig_prüfen(speicher, semantik, wurzel, erwarteter_datentyp);
 }
 
 static void
@@ -5376,7 +5392,7 @@ sem_ausdruck_analysieren_kern(
                         SYN_knoten_t* arg = bis_feld_zgr_element(ausdruck->aufruf.argumente, 0);
                         sem_ausdruck_analysieren(speicher, semantik, arg, eintrag->einzel_typ);
                         if (Datentyp_Gültig(eintrag->einzel_typ) && Datentyp_Gültig(arg->datentyp) &&
-                            !sem_datentypen_kompatibel(eintrag->einzel_typ, arg->datentyp, false))
+                            !sem_typ_kompatibel_mit_dyn(semantik, eintrag->einzel_typ, arg->datentyp, false))
                         {
                             spf_diagnostik_melden_fehler_datentypen_inkompatibel(
                                 speicher, semantik->diagnostik, arg->spanne, eintrag->einzel_typ, arg->datentyp);
@@ -5399,7 +5415,7 @@ sem_ausdruck_analysieren_kern(
                             SYN_knoten_t* arg = bis_feld_zgr_element(ausdruck->aufruf.argumente, k);
                             sem_ausdruck_analysieren(speicher, semantik, arg, t_dt);
                             if (Datentyp_Gültig(t_dt) && Datentyp_Gültig(arg->datentyp) &&
-                                !sem_datentypen_kompatibel(t_dt, arg->datentyp, false))
+                                !sem_typ_kompatibel_mit_dyn(semantik, t_dt, arg->datentyp, false))
                             {
                                 spf_diagnostik_melden_fehler_datentypen_inkompatibel(
                                     speicher, semantik->diagnostik, arg->spanne, t_dt, arg->datentyp);
@@ -5800,10 +5816,9 @@ sem_ausdruck_analysieren_kern(
                 return;
             }
 
-            // `Selbst/Info`: Das Argument ist ein Typ, eine Routine oder ein Name (k/introspection.md)
-            if (basis != NULL && sem_selbst_ist_info(basis->symbol))
+            // `Selbst/Info`, `Dahinter` und `Umdeuten` (k/introspection.md)
+            if (basis != NULL && sem_selbst_aufruf_analysieren(speicher, semantik, knoten, basis->symbol))
             {
-                sem_selbst_info_analysieren(speicher, semantik, knoten);
                 return;
             }
 
@@ -6486,6 +6501,17 @@ sem_ausdruck_analysieren_kern(
                 break;
             }
 
+            // Ein zusammengesetztes `Beliebig` könnte Typ und Adresse beliebig paaren
+            if (sem_datentyp_ist_beliebig(ziel_dt) &&
+                !sem_selbst_ist_modul_datei(knoten->spanne, ziel_dt->deklaration))
+            {
+                spf_diagnostik_melden_fehler_generik(speicher, semantik->diagnostik, knoten->spanne,
+                    bis_text("»Selbst/Beliebig« lässt sich nicht zusammensetzen; es entsteht aus »&name« "
+                             "oder aus »Selbst/Dahinter«."));
+                knoten->datentyp = semantik->typen.ungültig;
+                return;
+            }
+
             w32 ist_slice_ziel = (ziel_dt->art == SPF_DATENTYP_ART_FELD && ziel_dt->feld.anzahl == -1);
             if (ausdruck->kompositum.ist_benamt && ziel_dt->art != SPF_DATENTYP_ART_SCHABLONE && !ist_slice_ziel)
             {
@@ -6981,7 +7007,7 @@ sem_anweisung_analysieren_kern(
                     sem_verweis_rückgabe(semantik, r_typ, gefunden, e->spanne);
                     sem_ausdruck_analysieren(speicher, semantik, e->ausdruck, slot_dt);
                     if (Datentyp_Gültig(slot_dt) && Datentyp_Gültig(e->ausdruck->datentyp) &&
-                        !sem_datentypen_kompatibel(slot_dt, e->ausdruck->datentyp, false))
+                        !sem_typ_kompatibel_mit_dyn(semantik, slot_dt, e->ausdruck->datentyp, false))
                     {
                         spf_diagnostik_melden_fehler_datentypen_inkompatibel(
                             speicher, semantik->diagnostik, e->ausdruck->spanne, slot_dt, e->ausdruck->datentyp);
@@ -7006,7 +7032,7 @@ sem_anweisung_analysieren_kern(
                     SEM_datentyp_t* slot_dt = *(SEM_datentyp_t**)bis_feld_zgr_element(r_typ->routine.rückgaben, i);
                     sem_ausdruck_analysieren(speicher, semantik, e->ausdruck, slot_dt);
                     if (Datentyp_Gültig(slot_dt) && Datentyp_Gültig(e->ausdruck->datentyp) &&
-                        !sem_datentypen_kompatibel(slot_dt, e->ausdruck->datentyp, false))
+                        !sem_typ_kompatibel_mit_dyn(semantik, slot_dt, e->ausdruck->datentyp, false))
                     {
                         spf_diagnostik_melden_fehler_datentypen_inkompatibel(
                             speicher, semantik->diagnostik, e->ausdruck->spanne, slot_dt, e->ausdruck->datentyp);

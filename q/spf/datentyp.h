@@ -214,6 +214,7 @@ SEM_datentyp_t* sem_datentyp_dyn(BIS_speicher_t* speicher, SEM_datentyp_t* vertr
 SEM_datentyp_t* sem_datentyp_generik_param(BIS_speicher_t* speicher, BIS_text_t name, g32 index);
 SEM_datentyp_t* sem_datentyp_ungültig(BIS_speicher_t* speicher, SYN_spezifizierung_t* spezifizierung);
 w32 sem_datentyp_ist_dyn_zeiger(SEM_datentyp_t* datentyp);
+w32 sem_datentyp_ist_beliebig(const SEM_datentyp_t* datentyp); // `Selbst/Beliebig`
 
 g64 sem_datentyp_ausrichten(g64 wert, g64 ausrichtung);
 w32 sem_datentyp_ist_arithmetisch(SEM_datentyp_t* datentyp);

@@ -21,6 +21,8 @@ void selbst_prüfer_alle_prüfungen_ausführen(SPF_schöpfer_t* schöpfer, Selbs
 Prüfung_Ergebnis selbst_prüfer_ausführung_prüfen(SPF_schöpfer_t* schöpfer, Selbst_Prüfer* prüfer);
 Prüfung_Ergebnis selbst_prüfer_fehler_prüfen(SPF_schöpfer_t* schöpfer, Selbst_Prüfer* prüfer);
 Prüfung_Ergebnis selbst_prüfer_schalter_prüfen(SPF_schöpfer_t* schöpfer, Selbst_Prüfer* prüfer);
+Prüfung_Ergebnis selbst_prüfer_beliebig_prüfen(SPF_schöpfer_t* schöpfer, Selbst_Prüfer* prüfer);
+Prüfung_Ergebnis selbst_prüfer_abbruch_prüfen(SPF_schöpfer_t* schöpfer, Selbst_Prüfer* prüfer);
 Prüfung_Ergebnis selbst_prüfer_marken_prüfen(SPF_schöpfer_t* schöpfer, Selbst_Prüfer* prüfer);
 Prüfung_Ergebnis selbst_prüfer_selbstbezug_prüfen(SPF_schöpfer_t* schöpfer, Selbst_Prüfer* prüfer);
 
