@@ -1,0 +1,98 @@
+## Beispielprogramm: Selbstwahrnehmung mit `Selbst/Info` (k/introspection.md, sss-2e7.1)
+## Ausführen:                   e/sss d/beispiel_selbstwahrnehmung.sss
+## Nativ:                       e/sss --backend x64 -o e/selbstwahrnehmung.exe d/beispiel_selbstwahrnehmung.sss
+## Ohne Metadaten zur Laufzeit: e/sss --ohne-sw d/beispiel_selbstwahrnehmung.sss
+
+Selbst || #import "std/selbst.sss".
+
+Punkt || schablone { x, y | D32. }
+
+Form || variante
+{
+    Leer.
+    Kreis    | G32.
+    Rechteck | { breite | G32. höhe | G32. }.
+}
+
+Skaliere || (p | *Punkt; faktor | D32) -> Bool
+{
+    p/x *= faktor.
+    p/y *= faktor.
+    ergo wahr.
+}
+
+## Läuft immer: `#!` fragt die Metadaten schon beim Erstellen ab
+Anzahl_Felder || () -> N64
+{
+    weiche Selbst/Info(Punkt)/art
+    {
+        /Schablone(felder) => { ergo felder/länge. }
+        sonst => {}
+    }
+    ergo 0.
+}
+
+FELDER || #! Anzahl_Felder().
+
+#wenn SELBSTWAHRNEHMUNG
+{
+    ## Eine Routine für jedes Symbol: der Typ `*konst Selbst/Symbol` ist immer derselbe
+    Beschreibe || (s | *konst Selbst/Symbol)
+    {
+        #ausgabe s/name
+        weiche s/art
+        {
+            /Schablone(felder) =>
+            {
+                für f | felder
+                {
+                    #ausgabe f/name
+                    #ausgabe f/typ/name
+                    #ausgabe f/versatz
+                }
+            }
+            /Variante(einträge) =>
+            {
+                für e | einträge { #ausgabe e/name }
+            }
+            /Routine(r) =>
+            {
+                für p | r/parameter
+                {
+                    #ausgabe p/name
+                    #ausgabe p/typ/name
+                }
+                für e | r/ergebnisse { #ausgabe e/typ/name }
+            }
+            sonst => {}
+        }
+    }
+
+    ## `Info` nimmt auch einen Typparameter oder einen Namen (dann dessen statischen Typ)
+    Typname || (wert | ?T) -> Text
+    {
+        ergo Selbst/Info(T)/name.
+    }
+
+    Zeige || ()
+    {
+        Beschreibe(Selbst/Info(Punkt)).
+        Beschreibe(Selbst/Info(Form)).
+        Beschreibe(Selbst/Info(Skaliere)).
+
+        werte | [3]N16.
+        #ausgabe Selbst/Info(werte)/name
+        #ausgabe Selbst/Info(werte)/größe
+        #ausgabe Typname(werte[0])
+        ## Derselbe Typ ergibt denselben Zeiger
+        annahme(Selbst/Info(werte[0]) == Selbst/Info(N16)).
+    }
+}
+
+Ausführen || () -> G32
+{
+    annahme(FELDER == 2).
+    #wenn SELBSTWAHRNEHMUNG { Zeige(). }
+    sonst { #ausgabe »ohne Selbstwahrnehmung« }
+    ergo 0.
+}

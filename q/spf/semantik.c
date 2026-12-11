@@ -28,6 +28,8 @@ static w32 sem_ist_format_signatur(BIS_feld_t parameter);
 static void sem_breites_literal_anpassen(BIS_speicher_t* speicher, SEM_t* semantik, SYN_knoten_t* knoten, SEM_datentyp_t* anderer);
 static void sem_format_prüfen(BIS_speicher_t* speicher, SEM_t* semantik, SYN_knoten_t* bündel);
 static void sem_annahme_wirkung_prüfen(BIS_speicher_t* speicher, SEM_t* semantik, SYN_knoten_t* knoten);
+static w32 sem_selbst_ist_info(const SEM_symbol_t* symbol);
+static void sem_selbst_info_analysieren(BIS_speicher_t* speicher, SEM_t* semantik, SYN_knoten_t* knoten);
 
 #include "spf/semantik_generik.c"
 #include "spf/semantik_bedingt.c"
@@ -1339,6 +1341,20 @@ sem_vorspann_registrieren(SPF_schöpfer_t* schöpfer, SEM_zone_t* system)
     sem_symbole_analysieren(speicher, sem, false);
     sem_datentypen_abschließen(speicher, sem);
     schöpfer->empfänger.stamm = empfänger;
+
+    // `SELBSTWAHRNEHMUNG`: falsch mit »--ohne-sw« (k/introspection.md)
+    const char* literal = schöpfer->ohne_sw ? SCHLÜSSELWORT_UNWAHR : SCHLÜSSELWORT_WAHR;
+    SEM_symbol_t* literal_symbol = spf_sem_zone_symbol_suchen(system, bis_text((char*)literal), false);
+    SYN_knoten_t* wahrheit = syn_ausdruck_bezeichner(speicher, spf_spanne(), bis_text((char*)literal));
+    wahrheit->symbol = literal_symbol;
+    wahrheit->datentyp = literal_symbol->datentyp;
+    wahrheit->wert = bis_wert_w32(speicher, !schöpfer->ohne_sw);
+
+    BIS_text_t sw = bis_text("SELBSTWAHRNEHMUNG");
+    SEM_symbol_t wahrnehmung = sem_symbol_datentyp(
+        speicher, spf_spanne(), SYM_KONSTANTE, SYM_BEHANDELT, sw, literal_symbol->datentyp);
+    wahrnehmung.konst_ausdruck = wahrheit;
+    spf_sem_zone_symbol_registrieren(speicher, system, sw, &wahrnehmung);
 
     static const char* const namen[][3] = {
         { "Betriebssystem", "BETRIEBSSYSTEM", NULL },
@@ -3642,6 +3658,14 @@ sem_spezifizierung_analysieren(
 
             if (Ausdruck_Gültig(feld->feld.index))
             {
+                // `[N]T` braucht die Größe von T: ein noch offener Typ enthielte sich selbst
+                if (basis_datentyp != NULL && basis_datentyp->status == SPF_DATENTYP_STATUS_IN_BEHANDLUNG &&
+                    (basis_datentyp->art == SPF_DATENTYP_ART_SCHABLONE ||
+                     basis_datentyp->art == SPF_DATENTYP_ART_VARIANTE))
+                {
+                    spf_diagnostik_melden_fehler_zirkuläre_abhängigkeit(speicher, semantik->diagnostik, knoten->spanne);
+                    return semantik->typen.ungültig;
+                }
                 sem_ausdruck_analysieren(speicher, semantik, feld->feld.index, semantik->typen.g64);
                 if (Datentyp_Gültig(feld->feld.index->datentyp))
                 {
@@ -3734,7 +3758,11 @@ SEM_symbol_t*
 sem_bezeichner_analysieren(BIS_speicher_t* speicher, SEM_t* semantik, BIS_text_t bezeichner)
 {
     SEM_symbol_t* erg = spf_sem_zone_symbol_suchen(semantik->zone, bezeichner, true);
-    if (erg != NULL && erg->status == SYM_UNBEHANDELT && erg->knoten != NULL)
+    // Ein Typ, der gerade über seinen Datentyp abgeschlossen wird, darf sich selbst nennen (`*Knoten`):
+    // ihn erneut anzustoßen meldete einen Zyklus. Ob er sich als Wert enthält, prüft der Abschluss.
+    w32 wird_abgeschlossen = erg != NULL && erg->art == SYM_DATENTYP && erg->datentyp != NULL &&
+        erg->datentyp->status == SPF_DATENTYP_STATUS_IN_BEHANDLUNG;
+    if (erg != NULL && erg->status == SYM_UNBEHANDELT && erg->knoten != NULL && !wird_abgeschlossen)
     {
         // On-Demand-Aufloesung fuer Vorwaertsreferenzen (Variablen, Schablonen, Optionen)
         if (erg->art == SYM_VARIABLE || erg->art == SYM_DATENTYP
@@ -3797,14 +3825,20 @@ sem_datentyp_abschließen(
         case SPF_DATENTYP_ART_VARIANTE:
         {
             SEM_symbol_t* typ_sym = datentyp->symbol != NULL ? datentyp->symbol : symbol;
-            sem_variante_analysieren(speicher, semantik, typ_sym, datentyp->deklaration);
+            // Hinter einem Zeiger darf eine `variante` auf sich selbst verweisen
+            if (!(basis_eines_zeigers && datentyp->status == SPF_DATENTYP_STATUS_IN_BEHANDLUNG))
+            {
+                sem_variante_analysieren(speicher, semantik, typ_sym, datentyp->deklaration);
+            }
         } break;
 
         case SPF_DATENTYP_ART_FELD:
         {
             if (datentyp->feld.basis != NULL)
             {
-                sem_datentyp_abschließen(speicher, semantik, datentyp->feld.basis->symbol, datentyp->feld.basis, false);
+                // Eine Sicht `[]T` verweist nur auf ihre Elemente
+                sem_datentyp_abschließen(speicher, semantik, datentyp->feld.basis->symbol, datentyp->feld.basis,
+                    datentyp->feld.anzahl < 0);
             }
             datentyp->ist_abgeschlossen = true;
         } break;
@@ -4228,6 +4262,7 @@ sem_binär_ergebnis_typ(SEM_t* semantik, SEM_datentyp_t* links, SEM_datentyp_t* 
 #include "spf/semantik_einbettung.c"
 #include "spf/semantik_mit.c"
 #include "spf/semantik_fremd.c"
+#include "spf/semantik_selbst.c"
 #include "spf/semantik_format.c"
 
 static void
@@ -5758,6 +5793,13 @@ sem_ausdruck_analysieren_kern(
                         speicher, semantik->diagnostik, arg->spanne, basis->datentyp, arg->datentyp);
                 }
                 knoten->datentyp = basis->datentyp;
+                return;
+            }
+
+            // `Selbst/Info`: Das Argument ist ein Typ, eine Routine oder ein Name (k/introspection.md)
+            if (basis != NULL && sem_selbst_ist_info(basis->symbol))
+            {
+                sem_selbst_info_analysieren(speicher, semantik, knoten);
                 return;
             }
 

@@ -77,6 +77,7 @@ sss_hilfe_ausgeben(void)
         "      --asb             Abstrakten Syntaxbaum (ASB) ausgeben\n"
         "      --check           Nur prüfen (Lexer, Parser, Semantik, Comptime, IR-Verifier)\n"
         "      --ohne-fremd      Nie fremden Code ausführen (»--check« tut das ohnehin nicht)\n"
+        "      --ohne-sw         Keine Selbstwahrnehmung zur Laufzeit (»Selbst/Info« nur noch in »#!«)\n"
         "      --ereignisse      Pipeline-Ereignisse mit Zeitstempel protokollieren\n"
         "      --zeit            Ausführungszeit in Millisekunden ausgeben\n"
         "  -v, --version         Version anzeigen\n"
@@ -237,6 +238,7 @@ main(int argc, char* argv[])
     dst_kmd_marke(&kmd, "asb");
     dst_kmd_marke(&kmd, "check");
     dst_kmd_marke(&kmd, "ohne-fremd");
+    dst_kmd_marke(&kmd, "ohne-sw");
     dst_kmd_marke(&kmd, "c");
     dst_kmd_marke(&kmd, "nur-objekt");
     dst_kmd_marke(&kmd, "bib");
@@ -308,6 +310,9 @@ main(int argc, char* argv[])
     int rückgabe_code = 0;
     // Erlaubnis für fremden Code; bleibt bei »--check« und »--ohne-fremd« NULL
     SPF_fremd_t* fremd_erlaubnis = NULL;
+
+    // Wie das Ziel muss auch das vor dem Einlesen feststehen (`#wenn SELBSTWAHRNEHMUNG`)
+    schöpfer.ohne_sw = dst_kmd_gesetzt(&kmd, "ohne-sw");
 
     // Die Zielplattform muss vor dem Einlesen feststehen (`#wenn`)
     if (dst_kmd_gesetzt(&kmd, "ziel"))
@@ -540,7 +545,19 @@ main(int argc, char* argv[])
                 }
             }
         }
+        char* start_name = "Ausführen";
+        if (dst_kmd_gesetzt(&kmd, "start"))
+        {
+            start_name = dst_kmd_wert(&kmd, "start");
+        }
+        else if (dst_kmd_gesetzt(&kmd, "s"))
+        {
+            start_name = dst_kmd_wert(&kmd, "s");
+        }
+
         SPF_ir_modul_t* ir_modul = spf_senker_ausführen(senker);
+        // Vor der Optimierung: das Einbetten verschiebt Aufrufe in andere Routinen
+        spf_senker_selbst_prüfen(senker, bis_text(start_name != NULL ? start_name : ""));
         // Fehler des Senkers (z. B. noch nicht umgesetzte Konstrukte) beenden den Lauf, bevor die IR verwendet wird
         if (spf_diagnostik_hat_fehler(*senker->diagnostik))
         {
@@ -609,16 +626,6 @@ main(int argc, char* argv[])
         if (dst_kmd_gesetzt(&kmd, "ziel"))
         {
             x64_ziel = schöpfer.ziel_sysv ? SPF_X64_ZIEL_SYSV : SPF_X64_ZIEL_WIN64;
-        }
-
-        char* start_name = "Ausführen";
-        if (dst_kmd_gesetzt(&kmd, "start"))
-        {
-            start_name = dst_kmd_wert(&kmd, "start");
-        }
-        else if (dst_kmd_gesetzt(&kmd, "s"))
-        {
-            start_name = dst_kmd_wert(&kmd, "s");
         }
 
         if (nutze_x64)

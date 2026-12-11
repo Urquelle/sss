@@ -122,6 +122,10 @@ Direktiven zum Einbinden externer Module (`#lade`, `#import`), zur Ausführung v
 Bedingte Übersetzung (`k/conditional-compilation.md`): `#wenn bedingung { … } sonst #wenn … { … } sonst { … }` übernimmt zur Erstellungszeit genau einen Zweig, ohne einen neuen Bereich zu öffnen; `#fehler »…«` bricht im gewählten Zweig ab. `BETRIEBSSYSTEM` (`/Windows`, `/Linux`) und `ARCHITEKTUR` (`/X64`) beschreiben das Ziel (`--ziel`). Die Auflösung läuft in Runden vor der Semantik (`q/spf/bedingt.c`), unabhängig von der Reihenfolge im Quelltext. Bedingungen mit Typ- oder Wertparametern (**abhängig**) bleiben stehen und werden je Ausprägung entschieden (`q/spf/semantik_bedingt.c`); sie dürfen Typen vergleichen und `T | Vertrag` fragen.
 _Avoid_: #if, Präprozessor
 
+**Selbstwahrnehmung** (`Selbst/Info`):
+Zugriff auf die Metadaten eines Typs oder einer Routine als gewöhnliche Daten (`*konst Selbst/Symbol` aus `std/selbst.sss`), zur Erstellungszeit und zur Laufzeit; `--ohne-sw` schaltet die Laufzeitverwendung ab (`k/introspection.md`).
+_Avoid_: Reflexion, Introspektion, RTTI
+
 **Konstante**:
 `Name || Ausdruck.` — ein zur Übersetzungszeit ausgewerteter einfacher Wert ohne Speicherplatz. Nicht zu verwechseln mit `konst` (schreibgeschützter Zugriff zur Laufzeit).
 

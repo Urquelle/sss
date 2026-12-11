@@ -1,0 +1,73 @@
+## Standardmodul: Selbstwahrnehmung (k/introspection.md)
+##
+## Einbinden mit:  Selbst || #import "std/selbst.sss".
+##
+## `Selbst/Info(…)` nimmt einen Typ, eine Routine oder einen Namen (dann gilt dessen statischer Typ)
+## und liefert die Beschreibung als `*konst Selbst/Symbol`. Das Argument wird nicht ausgewertet.
+## Derselbe Typ ergibt denselben Zeiger. Die Tabellen füllt der Ersteller vor dem Programmstart.
+## Mit `--ohne-sw` geht `Info` nur noch zur Erstellungszeit (`#!`).
+
+Symbol || schablone
+{
+    name        | Text.
+    größe       | N64.       ## Bytes; 0, wenn das Symbol kein Typ ist
+    ausrichtung | N64.       ## 0, wenn das Symbol kein Typ ist
+    marken      | []Text.
+    art         | Art.
+}
+
+Art || variante
+{
+    Ganzzahl    | { vorzeichen | Bool. }.
+    Dezimalzahl.
+    Wahrheitswert.
+    Text.
+    Einheit.
+    Zeiger      | { ziel | *konst Symbol. konstant | Bool. mehrfach | Bool. }.
+    Feld        | { element | *konst Symbol. länge | N64. }.
+    Sicht       | { element | *konst Symbol. konstant | Bool. }.
+    Schablone   | []Feldangabe.
+    Variante    | []Eintrag.
+    Routinentyp | Signatur.   ## Typ eines Routinenwerts
+    Routine     | Signatur.   ## eine deklarierte Routine
+    Dyn         | { vertrag | *konst Symbol. }.
+    Vertrag.
+}
+
+Feldangabe || schablone
+{
+    name        | Text.                  ## leer bei Nutzdaten ohne Namen
+    typ         | *konst Symbol.
+    versatz     | N64.                   ## Bytes ab Wertanfang
+    eingebettet | Bool.                  ## durch `mit` eingebettet
+}
+
+Eintrag || schablone
+{
+    name     | Text.
+    kennzahl | G64.
+    felder   | []Feldangabe.             ## Nutzdaten, sonst leer
+}
+
+Signatur || schablone
+{
+    parameter  | []Parameter.
+    ergebnisse | []Ergebnis.
+    variadisch | Bool.                   ## letzter Parameter `..T` oder `name | ...`
+    fremd      | Bool.
+}
+
+Parameter || schablone
+{
+    name | Text.                         ## leer bei Routinentypen
+    typ  | *konst Symbol.
+}
+
+Ergebnis || schablone
+{
+    name | Text.                         ## leer ohne benannte Rückgabe
+    typ  | *konst Symbol.
+}
+
+## Der Parameter steht für »Typ, Routine oder Name«; der Ersteller setzt den Aufruf selbst um.
+Info || (?T | typ) -> *konst Symbol #eingebaut.

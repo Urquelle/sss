@@ -483,6 +483,10 @@ struct SYN_ausdruck_t
             // `?T | typ` und `?n | G32`: aus `argumente` herausgelöste Argumente, je Generik-Parameter
             BIS_Feld(SYN_knoten_t*) erstellungszeit_argumente;
             w32 argumente_getrennt;
+            // `Selbst/Info(…)`: der beschriebene Typ oder die beschriebene Routine
+            w32 ist_info;
+            struct SEM_datentyp_t* info_datentyp;
+            struct SEM_symbol_t* info_routine;
             w32 ist_methoden_aufruf;
             w32 auto_ref;
             w32 auto_deref;
@@ -739,6 +743,7 @@ typedef enum SYN_eingebaut_e
     SYN_EINGEBAUT_TAUSCHEN_WENN,
     SYN_EINGEBAUT_FADEN_ANLEGEN,
     SYN_EINGEBAUT_FADEN_ABWARTEN,
+    SYN_EINGEBAUT_INFO, // `Selbst/Info`: setzt die Semantik am Aufruf um (k/introspection.md)
 } SYN_eingebaut_e;
 
 struct SYN_anweisung_t

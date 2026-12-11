@@ -62,6 +62,24 @@ struct SPF_senker_ausgabe_helfer_t
     w32 gesenkt;
 };
 
+// Eine Tabelle der Selbstwahrnehmung: Typ oder Routine samt ihrem globalen `Selbst/Symbol`
+typedef struct SPF_senker_selbst_t SPF_senker_selbst_t;
+struct SPF_senker_selbst_t
+{
+    BIS_text_t schlüssel;
+    g32 global_id;
+    SEM_datentyp_t* typ;
+    SEM_symbol_t* routine;
+};
+
+// Ein `Selbst/Info` im Programm, für die Prüfung von `--ohne-sw`
+typedef struct SPF_senker_selbst_verwendung_t SPF_senker_selbst_verwendung_t;
+struct SPF_senker_selbst_verwendung_t
+{
+    g32 routine_id;
+    SPF_spanne_t spanne;
+};
+
 struct SPF_senker_t
 {
     BIS_speicher_t* speicher;
@@ -75,6 +93,13 @@ struct SPF_senker_t
     // Zuordnungen auf Modulebene (Routinen & Globale ueber alle Module hinweg)
     BIS_SegmentFeld(SPF_senker_symbol_eintrag_t) modul_symbole;
     BIS_SegmentFeld(SPF_senker_ausgabe_helfer_t) ausgabe_helfer;
+
+    // Selbstwahrnehmung (q/spf/senker_selbst.c)
+    BIS_SegmentFeld(SPF_senker_selbst_t) selbst;
+    BIS_SegmentFeld(SPF_senker_selbst_verwendung_t) selbst_verwendungen;
+    SEM_datentyp_t* selbst_symbol; // die Schablone `Selbst/Symbol`
+    n64 selbst_gefüllt;
+    g32 selbst_init_id;
 
     // Zustand der aktuell gesenkten Routine
     SPF_ir_routine_t* aktuelle_routine;
@@ -100,6 +125,10 @@ void spf_senker_init(
     SEM_t* semantik);
 
 SPF_ir_modul_t* spf_senker_ausführen(SPF_senker_t* senker);
+
+// Mit »--ohne-sw«: meldet jedes `Selbst/Info`, das von `start_name`, `__init` oder einem Export aus
+// erreichbar ist, und liefert dann falsch
+w32 spf_senker_selbst_prüfen(SPF_senker_t* senker, BIS_text_t start_name);
 
 // Hilfsfunktion fuer Comptime (#!): senkt einen einzelnen Ausdruck als Hilfsroutine in das Modul
 SPF_ir_routine_t* spf_senker_ausdruck_routine_hinzufügen(

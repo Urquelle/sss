@@ -962,9 +962,10 @@ spf_ir_modul_prüfen(
     return ok;
 }
 
-// Erste statisch erreichbare Routine, die fremd ist bzw. bei `fäden` einen Faden startet
+// Erste statisch erreichbare Routine, die fremd ist bzw. bei `fäden` einen Faden startet. Mit
+// `markierung` wird stattdessen alles Erreichbare samt Exporten markiert.
 static SPF_ir_routine_t*
-spf_ir_erreichbar(BIS_speicher_t* speicher, SPF_ir_modul_t* modul, g32 start_id, w32 fäden)
+spf_ir_erreichbar(BIS_speicher_t* speicher, SPF_ir_modul_t* modul, g32 start_id, w32 fäden, n8** markierung)
 {
     n64 anzahl = modul != NULL ? bis_sf_anzahl(&modul->routinen) : 0;
     if (anzahl == 0)
@@ -989,11 +990,23 @@ spf_ir_erreichbar(BIS_speicher_t* speicher, SPF_ir_modul_t* modul, g32 start_id,
 
     IR_VORMERKEN(start_id);
     IR_VORMERKEN(modul->init_routine_id);
+    if (markierung != NULL)
+    {
+        for (n64 i = 0; i < anzahl; ++i)
+        {
+            SPF_ir_routine_t* r = bis_sf_element(&modul->routinen, i);
+            if (r->ist_export)
+            {
+                IR_VORMERKEN((g32)i);
+            }
+        }
+        *markierung = gesehen;
+    }
 
     while (offen_anz > 0)
     {
         SPF_ir_routine_t* r = bis_sf_element(&modul->routinen, (n64)offen[--offen_anz]);
-        if (!fäden && r->ist_fremd)
+        if (markierung == NULL && !fäden && r->ist_fremd)
         {
             return r;
         }
@@ -1033,13 +1046,21 @@ spf_ir_erreichbar(BIS_speicher_t* speicher, SPF_ir_modul_t* modul, g32 start_id,
 SPF_ir_routine_t*
 spf_ir_fremd_erreichbar(BIS_speicher_t* speicher, SPF_ir_modul_t* modul, g32 start_id)
 {
-    return spf_ir_erreichbar(speicher, modul, start_id, false);
+    return spf_ir_erreichbar(speicher, modul, start_id, false, NULL);
+}
+
+n8*
+spf_ir_laufzeit_routinen(BIS_speicher_t* speicher, SPF_ir_modul_t* modul, g32 start_id)
+{
+    n8* markierung = NULL;
+    spf_ir_erreichbar(speicher, modul, start_id, false, &markierung);
+    return markierung;
 }
 
 w32
 spf_ir_fäden_erreichbar(BIS_speicher_t* speicher, SPF_ir_modul_t* modul, g32 start_id)
 {
-    return spf_ir_erreichbar(speicher, modul, start_id, true) != NULL;
+    return spf_ir_erreichbar(speicher, modul, start_id, true, NULL) != NULL;
 }
 
 void

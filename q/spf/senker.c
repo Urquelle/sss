@@ -2231,6 +2231,8 @@ senker_routine_wert_senken(SPF_senker_t* s, SYN_knoten_t* knoten)
     return senker_emit(s, a, true);
 }
 
+static g32 senker_selbst_info(SPF_senker_t* s, SYN_knoten_t* knoten);
+
 static g32
 senker_ausdruck_senken(SPF_senker_t* s, SYN_knoten_t* knoten)
 {
@@ -2874,6 +2876,11 @@ senker_ausdruck_senken(SPF_senker_t* s, SYN_knoten_t* knoten)
 
         case AST_KNOTEN_AUSDRUCK_AUFRUF:
         {
+            if (knoten->ausdruck->aufruf.ist_info)
+            {
+                return senker_selbst_info(s, knoten);
+            }
+
             SYN_knoten_t* basis = knoten->ausdruck->aufruf.basis;
 
             // Varianten-Konstruktor: Form/Kreis(5,0), /Kreis(5,0), Form/Punkt(1,0; 2,0)
@@ -6260,6 +6267,8 @@ senker_ausgabe_helfer_senken(SPF_senker_t* s)
     }
 }
 
+#include "spf/senker_selbst.c"
+
 SPF_senker_t*
 spf_senker_erstellen(BIS_speicher_t* speicher)
 {
@@ -6300,6 +6309,9 @@ spf_senker_init(
 
     bis_sf_init(&senker->modul_symbole);
     bis_sf_init(&senker->ausgabe_helfer);
+    bis_sf_init(&senker->selbst);
+    bis_sf_init(&senker->selbst_verwendungen);
+    senker->selbst_init_id = SPF_IR_ROUTINE_UNGÜLTIG;
     bis_sf_init(&senker->lokale_symbole);
     bis_sf_init(&senker->rückgabe_slots);
     bis_sf_init(&senker->schleifen);
@@ -6508,6 +6520,8 @@ spf_senker_ausführen(SPF_senker_t* senker)
     // Hilfsroutinen für strukturiertes `#ausgabe` senken (inkl. verschachtelter Typen)
     senker_ausgabe_helfer_senken(senker);
 
+    senker_selbst_abschließen(senker);
+
     // Sicherstellen, dass jede deklarierte Signatur-Routine mindestens einen Block besitzt
     n64 r_anz = bis_sf_anzahl(&senker->modul->routinen);
     for (n64 i = 0; i < r_anz; ++i)
@@ -6564,6 +6578,7 @@ spf_senker_ausdruck_routine_hinzufügen(
     }
     senker_ausgabe_helfer_senken(senker);
     senker_schleifen_allokas_hochziehen(senker, r);
+    senker_selbst_abschließen(senker);
     for (n64 i = helfer_vorher; i < bis_sf_anzahl(&senker->ausgabe_helfer); ++i)
     {
         SPF_senker_ausgabe_helfer_t* h = bis_sf_element(&senker->ausgabe_helfer, i);

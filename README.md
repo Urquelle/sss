@@ -117,6 +117,7 @@ e/sss --modus sicher d/beispiel_sicherheit_umgebung_ea.sss  # Sicherheitsprofil 
 e/sss --opt 2 --ir d/beispiel_ssa_optimierung.sss           # Optimierungsstufe explizit wählen (0|1|2|s) & SSA-IR zeigen
 e/sss --ir d/beispiel_mehrfach_rueckgabe.sss  # Typisierte SSA-IR ausgeben
 e/sss --asb d/test_prog.sss                   # Abstrakten Syntaxbaum (ASB) ausgeben
+e/sss --ohne-sw d/beispiel_selbstwahrnehmung.sss # Ohne Metadaten zur Laufzeit
 e/sss --check d/test_prog.sss                 # Nur prüfen (Lexer, Parser, Semantik, #!, IR-Verifier)
 e/sss --check --threads 4 a.sss b.sss         # Parallele Multi-Datei-Prüfung (Stufe 1)
 e/sss --modus schnell --threads 4 d/beispiel_lsp_parallel.sss # Parallele Routine-IR-Optimierung (Stufe 2)
@@ -686,6 +687,37 @@ Die Warteschlange fasst 64 Aufgaben, danach wartet `Einreihen`. Aus einer Aufgab
 
 Einzelheiten: [`k/parallel-programming.md`](k/parallel-programming.md).
 
+### 16. Selbstwahrnehmung (`Selbst/Info`)
+
+```sss
+Selbst || #import "std/selbst.sss".
+
+Punkt || schablone { x, y | D32. }
+
+Zeige || (s | *konst Selbst/Symbol)
+{
+    #ausgabe s/name
+    weiche s/art
+    {
+        /Schablone(felder) => { für f | felder { #ausgabe f/name #ausgabe f/typ/name } }
+        sonst => {}
+    }
+}
+
+Ausführen || () -> G32
+{
+    Zeige(Selbst/Info(Punkt)).
+    ergo 0.
+}
+```
+
+- `Selbst/Info(…)` nimmt einen Typ, eine Routine oder einen Namen (dann dessen statischen Typ) und liefert `*konst Selbst/Symbol`. Das Argument wird nicht ausgewertet; derselbe Typ ergibt denselben Zeiger.
+- Gilt in `#!`, in der VM und nativ. Nur beschriebene Symbole bekommen Tabellen.
+- `--ohne-sw` schaltet die Metadaten zur Laufzeit ab: `#!` darf `Info` weiter nutzen, jede erreichbare Laufzeitverwendung ist ein Fehler, und `SELBSTWAHRNEHMUNG` ist `unwahr`.
+- Noch nicht: Verträge, Module, Methoden, `#marke`, `Beliebig`, Typ hinter `*dyn`, `Info` in abhängigen `#wenn`.
+
+Einzelheiten: [`k/introspection.md`](k/introspection.md).
+
 ---
 
 ## Ausführbare Beispielprogramme
@@ -694,6 +726,7 @@ Alle Kernfeatures lassen sich direkt mit dem Ersteller ausführen:
 
 | Datei | Inhalt | Aufruf |
 |---|---|---|
+| [`d/beispiel_selbstwahrnehmung.sss`](d/beispiel_selbstwahrnehmung.sss) | `Selbst/Info`: Metadaten von Typen und Routinen, `--ohne-sw` | `e/sss d/beispiel_selbstwahrnehmung.sss` |
 | [`d/beispiel_pool.sss`](d/beispiel_pool.sss) | Arbeiter-Pool mit zwei Aufgabenarten | `e/sss d/beispiel_pool.sss` |
 | [`d/beispiel_parallel.sss`](d/beispiel_parallel.sss) | Fäden, `Sperre`, `Bedingung`, `umgebung` je Faden | `e/sss d/beispiel_parallel.sss` |
 | [`d/beispiel_atomar.sss`](d/beispiel_atomar.sss) | `Atomar`: atomare Operationen | `e/sss d/beispiel_atomar.sss` |

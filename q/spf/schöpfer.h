@@ -49,6 +49,7 @@ struct SPF_schöpfer_t
     g32 fäden;
     n64 max_schritte;    // Schrittgrenze für Konstanten und `#wenn` (0: Standard)
     g32 auflösung_tiefe; // verschachtelte Auflösung (Module in Teilprogrammen)
+    w32 ohne_sw;   // »--ohne-sw«: keine Selbstwahrnehmung zur Laufzeit (k/introspection.md)
     w32 ziel_sysv; // Ziel (sysv = Linux): bestimmt BETRIEBSSYSTEM in `#wenn` und die Aufrufkonvention
     SPF_datei_leser_fn datei_leser;
     void* datei_leser_kontext;

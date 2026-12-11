@@ -1,6 +1,6 @@
 # Concept: Introspection (Selbstwahrnehmung)
 
-**Status:** Designed (grilled on 2026-12-11), not implemented  
+**Status:** Designed (grilled on 2026-12-11); stage 1 implemented  
 **Related Issues:** `sss-2e7` (this concept), `sss-eeo` (contracts on metadata), `sss-x3d` (`#marke` has no effect), `sss-uaw.6` (variadic flag, `k/ffi.md` 5.3)
 
 ---
@@ -52,7 +52,7 @@ Symbol || schablone
 }
 ```
 
-`Art` is one flat `variante`. It has entries for the basic types, `/Schablone`, `/Variante`, `/Feld`, `/Sicht`, `/Zeiger`, routine types, `/Routine`, `/Vertrag` and `/Modul`. Field types, parameter types and element types are again `*konst Symbol`.
+`Art` is one flat `variante`. It has entries for the basic types, `/Schablone`, `/Variante`, `/Feld`, `/Sicht`, `/Zeiger`, `/Routinentyp`, `/Routine`, `/Dyn`, `/Vertrag` and (from stage 4) `/Modul`. Field types, parameter types and element types are again `*konst Symbol`. The exact payloads are declared in `d/std/selbst.sss`.
 
 ### 3.1 What is described
 
@@ -60,7 +60,7 @@ Symbol || schablone
 |---|---|
 | `schablone` | fields (name, type, offset, embedded by `mit`), methods, implemented contracts |
 | `variante` | entries (name, discriminant, payload), methods, implemented contracts |
-| array, slice, pointer | element or target type; length; `konst`, optional |
+| array, slice, pointer | element or target type; length; `konst`, many-pointer. `Option[…]` is an ordinary `variante` |
 | routine | parameters (name, type), results, variadic, foreign |
 | `vertrag` | methods, associated types and constants, super contracts |
 | module | its symbols |
@@ -140,10 +140,19 @@ Each is a separate concept or ticket:
 
 ---
 
-## 9. Open Details
+## 9. Implementation Notes (stage 1)
+
+- `Info` is declared as `Info || (?T | typ) -> *konst Symbol #eingebaut.`; the semantic analysis replaces the call (`q/spf/semantik_selbst.c`).
+- The Ersteller fills the tables with ordinary IR: one global per symbol and a routine per table, called by `__selbst_init` from `__init` (`q/spf/senker_selbst.c`). Backends need nothing new.
+- Field offsets and entry tags are taken from the declarations in `std/selbst.sss`, not hard-coded.
+- `--ohne-sw` is checked on the IR before optimization: every `Info` in a routine reachable from the start routine, `__init` or an export is an error.
+- `--check` runs the same check. The language server does not know the switch.
+
+---
+
+## 10. Open Details
 
 To be settled when the stage is implemented:
 
-- The exact payload of each `Art` entry (section 3 fixes the content, not the field names).
 - The routines of `Beliebig`.
 - The order of symbols in a module list (source order is the obvious choice).

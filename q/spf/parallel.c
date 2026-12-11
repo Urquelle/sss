@@ -95,6 +95,7 @@ spf_parallel_datei_aufgabe(g32 aufgabe_index, g32 arbeiter_index, void* kontext)
     if (ctx->haupt_schöpfer != NULL)
     {
         lokal_schöpfer.ziel_sysv = ctx->haupt_schöpfer->ziel_sysv;
+        lokal_schöpfer.ohne_sw = ctx->haupt_schöpfer->ohne_sw;
         lokal_schöpfer.datei_leser = ctx->haupt_schöpfer->datei_leser;
         lokal_schöpfer.datei_leser_kontext = ctx->haupt_schöpfer->datei_leser_kontext;
     }
