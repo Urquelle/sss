@@ -67,6 +67,18 @@ Ausführen || () -> G32
     }
     annahme(bis_drei == 1).
 
+    ## Der Zähler hat den Typ der Grenzen: bei einer N64-Grenze zählt er in N64
+    n | N64 = 3.
+    zähler | N64 = 0.
+    für i | 0..n { zähler += i. }
+    für i | 1..=n { zähler += i. }
+    für i | n..5 { zähler += i. }       ## ein Literal nimmt den Typ der anderen Grenze an
+    annahme(zähler == 3 + 6 + 7).
+    klein | N8 = 255.
+    zählung | N64 = 0.
+    für i | 253..=klein { zählung += 1. }
+    annahme(zählung == 3).
+
     texte | [2]Text = { »Welt«; »Schleife« }.
     für t | texte { #ausgabe t }
     #ausgabe gesamt

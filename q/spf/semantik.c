@@ -6734,8 +6734,36 @@ sem_ausdruck_analysieren_kern(
 
         case AST_KNOTEN_AUSDRUCK_REIHE:
         {
-            sem_ausdruck_analysieren(speicher, semantik, ausdruck->reihe.min, semantik->typen.g32);
-            sem_ausdruck_analysieren(speicher, semantik, ausdruck->reihe.max, semantik->typen.g32);
+            // Der Typ des Bereichs ist der der Grenzen; ein Literal nimmt den der anderen Grenze an,
+            // zwei Literale ergeben G32
+            Syn_Ausdruck* gmin = ausdruck->reihe.min;
+            Syn_Ausdruck* gmax = ausdruck->reihe.max;
+            sem_ausdruck_analysieren(speicher, semantik, gmin, NULL);
+            sem_ausdruck_analysieren(speicher, semantik, gmax, NULL);
+            if (Datentyp_Gültig(gmin->datentyp) && Datentyp_Gültig(gmax->datentyp) &&
+                sem_datentyp_ist_ganzzahl(gmin->datentyp) && sem_datentyp_ist_ganzzahl(gmax->datentyp))
+            {
+                w32 min_offen = (gmin->datentyp->merkmale & SPF_DATENTYP_MERKMAL_UNTYPISIERT) != 0;
+                w32 max_offen = (gmax->datentyp->merkmale & SPF_DATENTYP_MERKMAL_UNTYPISIERT) != 0;
+                if (min_offen && !max_offen)
+                {
+                    sem_ausdruck_analysieren(speicher, semantik, gmin, gmax->datentyp);
+                }
+                else if (!min_offen && max_offen)
+                {
+                    sem_ausdruck_analysieren(speicher, semantik, gmax, gmin->datentyp);
+                }
+                else if (min_offen && max_offen)
+                {
+                    sem_ausdruck_analysieren(speicher, semantik, gmin, semantik->typen.g32);
+                    sem_ausdruck_analysieren(speicher, semantik, gmax, semantik->typen.g32);
+                }
+                else if (!sem_datentypen_kompatibel(gmin->datentyp, gmax->datentyp, false))
+                {
+                    spf_diagnostik_melden_fehler_datentypen_inkompatibel(
+                        speicher, semantik->diagnostik, gmax->spanne, gmin->datentyp, gmax->datentyp);
+                }
+            }
 
             if (Datentyp_Gültig(ausdruck->reihe.min->datentyp) &&
                 !sem_datentyp_ist_ganzzahl(ausdruck->reihe.min->datentyp))
@@ -6750,7 +6778,10 @@ sem_ausdruck_analysieren_kern(
                     speicher, semantik->diagnostik, ausdruck->reihe.max->spanne);
             }
 
-            knoten->datentyp = semantik->typen.g32;
+            knoten->datentyp = Datentyp_Gültig(ausdruck->reihe.min->datentyp) &&
+                    sem_datentyp_ist_ganzzahl(ausdruck->reihe.min->datentyp)
+                ? sem_typ_konkretisieren(semantik, ausdruck->reihe.min->datentyp)
+                : semantik->typen.g32;
         } break;
 
         case AST_KNOTEN_AUSDRUCK_AUSFÜHREN:

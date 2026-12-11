@@ -252,6 +252,7 @@ ir_vm_prüfer_alle_prüfungen_ausführen(SPF_schöpfer_t* schöpfer, IR_VM_Prüf
     ir_vm_prüfer_ausführen(schöpfer, prüfer, bis_text("E2E Benamte Rückgabe, Zero-Init, oder_ergo & final"), ir_vm_prüfer_benamte_rückgabe_und_oder_ergo_prüfen, ausgabe);
     ir_vm_prüfer_ausführen(schöpfer, prüfer, bis_text("E2E Standardwerte von Rückgaben"), ir_vm_prüfer_rückgabe_standards_prüfen, ausgabe);
     ir_vm_prüfer_ausführen(schöpfer, prüfer, bis_text("E2E Anfangswert einer Variante und Zuweisung vor dem Lesen"), ir_vm_prüfer_anfangswert_variante_prüfen, ausgabe);
+    ir_vm_prüfer_ausführen(schöpfer, prüfer, bis_text("E2E Typ des Zählers eines Bereichs"), ir_vm_prüfer_bereich_typ_prüfen, ausgabe);
     ir_vm_prüfer_ausführen(schöpfer, prüfer, bis_text("E2E impl, vertrag, Default-Methoden, UFCS, Operatoren & *dyn"), ir_vm_prüfer_impl_vertrag_und_dyn_dispatch_prüfen, ausgabe);
     ir_vm_prüfer_ausführen(schöpfer, prüfer, bis_text("E2E Generics, Monomorphisierung, Const-Generics & typ-Aliase"), ir_vm_prüfer_generiks_monomorph_und_typ_alias_prüfen, ausgabe);
     ir_vm_prüfer_ausführen(schöpfer, prüfer, bis_text("E2E Speichersicherheit, Umbruch-Arithmetik & Modi"), ir_vm_prüfer_speicher_sicherheit_und_modi_prüfen, ausgabe);
@@ -1166,6 +1167,50 @@ ir_vm_prüfer_anfangswert_variante_prüfen(SPF_schöpfer_t* schöpfer, IR_VM_Pr�
     TEST_ANNAHME_GL_G32(1, e.kompilierung_ok, "Anfangswert einer Variante: Kompilierung fehlgeschlagen");
     TEST_ANNAHME_GL_G32(1, e.vm_ergebnis.erfolgreich, "Anfangswert einer Variante: Ausführung fehlgeschlagen");
     TEST_ANNAHME_GL_G32(42, (g32)e.vm_ergebnis.rückgabe_ganz, "Anfangswert einer Variante: Ergebnis");
+
+    return prüfung_ergebnis_erfolg();
+}
+
+Prüfung_Ergebnis
+ir_vm_prüfer_bereich_typ_prüfen(SPF_schöpfer_t* schöpfer, IR_VM_Prüfer* prüfer)
+{
+    (void)prüfer;
+    // Der Zähler hat den Typ der Grenzen (sss-38n)
+    QS_e2e_ergebnis_t e = qs_e2e_ausführen(schöpfer, "bereich_typ.sss",
+        "Nimm64 || (i | N64) -> N64 { ergo i. }\n"
+        "Nimm32 || (i | G32) -> G32 { ergo i. }\n"
+        "Nimm8 || (i | N8) -> N8 { ergo i. }\n"
+        "Ausführen || () -> G32 {\n"
+        "    n | N64 = 3. a | N64 = 1. g | G64 = -2. klein | N8 = 255. summe | N64 = 0.\n"
+        "    für i | 0..n { summe += Nimm64(i). }\n"          // 0+1+2 = 3
+        "    für i | a..n { summe += Nimm64(i). }\n"          // 1+2 = 3
+        "    für i | a..=n { summe += Nimm64(i). }\n"         // 1+2+3 = 6
+        "    für i | 2..=n { summe += Nimm64(i). }\n"         // 2+3 = 5
+        "    für i | n..5 { summe += Nimm64(i). }\n"          // 3+4 = 7
+        "    annahme(summe == 24).\n"
+        "    zähler | G32 = 0.\n"
+        "    für i | 0..4 { zähler += Nimm32(i). }\n"         // zwei Literale: G32, 0+1+2+3
+        "    für i | g..=g + 3 { zähler += G32(i). }\n"       // G64, -2-1+0+1
+        "    annahme(zähler == 6 - 2).\n"
+        "    anzahl | N64 = 0.\n"
+        "    für i | 250..=klein { anzahl += 1. wenn Nimm8(i) == 255 { raus. } }\n"
+        "    annahme(anzahl == 6).\n"
+        "    ergo 42.\n"
+        "}\n",
+        0);
+    TEST_ANNAHME_GL_G32(1, e.kompilierung_ok, "Bereichstyp: Kompilierung fehlgeschlagen");
+    TEST_ANNAHME_GL_G32(1, e.vm_ergebnis.erfolgreich, "Bereichstyp: Ausführung fehlgeschlagen");
+    TEST_ANNAHME_GL_G32(42, (g32)e.vm_ergebnis.rückgabe_ganz, "Bereichstyp: Ergebnis");
+
+    // Grenzen verschiedener Typen sind ein Fehler
+    QS_e2e_ergebnis_t f = qs_e2e_ausführen(schöpfer, "bereich_gemischt.sss",
+        "Ausführen || () -> G32 { a | G32 = 0. n | N64 = 3. für i | a..n { } ergo 0. }\n", 0);
+    TEST_ANNAHME_GL_G32(0, f.kompilierung_ok, "Grenzen verschiedener Typen müssen scheitern");
+    // Das alte Verhalten: Eine G32-Grenze und ein Literal bleiben G32
+    QS_e2e_ergebnis_t g = qs_e2e_ausführen(schöpfer, "bereich_g32.sss",
+        "Ausführen || () -> G32 { a | G32 = 0. s | G32 = 0. für i | a..4 { s += i. } ergo s. }\n", 0);
+    TEST_ANNAHME_GL_G32(1, g.kompilierung_ok, "G32-Grenze und Literal: Kompilierung fehlgeschlagen");
+    TEST_ANNAHME_GL_G32(6, (g32)g.vm_ergebnis.rückgabe_ganz, "G32-Grenze und Literal: Ergebnis");
 
     return prüfung_ergebnis_erfolg();
 }

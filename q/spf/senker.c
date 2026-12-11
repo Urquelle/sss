@@ -1708,10 +1708,16 @@ senker_für_senken(SPF_senker_t* s, SYN_anweisung_t* anw)
     g32 elemente = SPF_IR_WERT_UNGÜLTIG;
     if (ist_reihe)
     {
-        anfang = senker_ausdruck_senken(s, quelle->ausdruck->reihe.min);
-        grenze = senker_ausdruck_senken(s, quelle->ausdruck->reihe.max);
+        // Der Zähler hat den Typ des Bereichs (den der Grenzen), nicht den des ersten Werts
+        SEM_datentyp_t* reihe_dt = quell_dt != NULL && sem_datentyp_ist_ganzzahl(quell_dt) ? quell_dt : NULL;
+        anfang = senker_ausdruck_mit_zieltyp_senken(s, quelle->ausdruck->reihe.min, reihe_dt);
+        grenze = senker_ausdruck_mit_zieltyp_senken(s, quelle->ausdruck->reihe.max, reihe_dt);
         idx_typ = SPF_IR_TYP_G32;
-        if (spf_ir_typ_ist_ganzzahl(senker_wert_typ(s, anfang)))
+        if (reihe_dt != NULL && spf_ir_typ_ist_ganzzahl(spf_ir_typ_von_datentyp(reihe_dt)))
+        {
+            idx_typ = spf_ir_typ_von_datentyp(reihe_dt);
+        }
+        else if (spf_ir_typ_ist_ganzzahl(senker_wert_typ(s, anfang)))
         {
             idx_typ = senker_wert_typ(s, anfang);
         }

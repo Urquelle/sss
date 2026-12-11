@@ -96,6 +96,10 @@ Zeige || (feld | []G32)
 Ranges mean the same in a loop as in a [pattern](../pattern-matching/): `a..b` is half-open and
 `a..=b` is inclusive. A range whose start is not below its end runs zero times.
 
+The counter has the type of the bounds: for `n | N64`, `für i | 0..n` counts in `N64`. A literal
+takes the type of the other bound, two literals give `G32`, and two bounds of different types are an
+error.
+
 An element is a read-only copy. To change the elements, loop over the index instead
 (`für i | 0..feld/länge`). The place and the length of the sequence are fixed when the loop
 starts. A `für` loop does not run over a number, a `Text` or any other value; this is an error.
