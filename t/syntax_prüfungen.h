@@ -74,6 +74,7 @@ Prüfung_Ergebnis syntax_prüfer_pratt_präzedenz_und_postfix_prüfen(SPF_schöp
 Prüfung_Ergebnis syntax_prüfer_logik_und_klammer_eindeutig_prüfen(SPF_schöpfer_t* schöpfer, Syntax_Prüfer* prüfer);
 Prüfung_Ergebnis syntax_prüfer_mehrfach_deklaration_und_für_prüfen(SPF_schöpfer_t* schöpfer, Syntax_Prüfer* prüfer);
 Prüfung_Ergebnis syntax_prüfer_fehler_erholung_und_ereignisse_prüfen(SPF_schöpfer_t* schöpfer, Syntax_Prüfer* prüfer);
+Prüfung_Ergebnis syntax_prüfer_fehlender_ausdruck_prüfen(SPF_schöpfer_t* schöpfer, Syntax_Prüfer* prüfer);
 void syntax_prüfer_alle_prüfungen_ausführen(SPF_schöpfer_t* schöpfer, Syntax_Prüfer* prüfer, FILE* ausgabe);
 
 #endif

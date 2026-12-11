@@ -116,6 +116,7 @@ void spf_diagnostik_meldung_ausgeben(SPF_meldung_t m, FILE* ausgabe);
 void spf_diagnostik_datei_verknüpfung_ausgeben(char* dateiname, g32 versatz, FILE* ausgabe);
 
 void spf_diagnostik_melden_fehler_hauptmethode_fehlt(BIS_speicher_t* speicher, SPF_diagnostik_t* diagnostik, BIS_text_t name);
+void spf_diagnostik_melden_fehler_ausdruck_erwartet(BIS_speicher_t* speicher, SPF_diagnostik_t* diagnostik, SPF_spanne_t spanne, struct SPF_glied_t* glied);
 void spf_diagnostik_melden_fehler_glied_erwartet(BIS_speicher_t* speicher, SPF_diagnostik_t* diagnostik, SPF_spanne_t spanne, g32 erwartet, struct SPF_glied_t* glied);
 void spf_diagnostik_melden_fehler_datei_einlesen(BIS_speicher_t* speicher, SPF_diagnostik_t* diagnostik, BIS_text_t dateiname);
 void spf_diagnostik_melden_fehler_ungültiger_ausdruck(BIS_speicher_t* speicher, SPF_diagnostik_t* diagnostik, SPF_spanne_t spanne, struct SYN_knoten_t* ausdruck);

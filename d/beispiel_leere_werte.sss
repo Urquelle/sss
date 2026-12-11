@@ -1,0 +1,40 @@
+## Beispielprogramm: Wo ein Ausdruck stehen muss, meldet der Ersteller sein Fehlen
+## Ausführen:
+##   e/sss d/beispiel_leere_werte.sss
+## Jede der auskommentierten Zeilen ist ein Fehler »Ausdruck erwartet«. Früher galt dort ein
+## fehlender Anfangswert stillschweigend als nicht angegeben, und ein leerer Eintrag in { … }
+## verschwand und schob die folgenden nach vorn.
+
+Punkt || schablone
+{
+    x | G32 = 1.        ## Feldstandard; nicht erlaubt: x | G32 = .
+    y | G32.
+}
+
+## nicht erlaubt: Verschiebe || (p | *Punkt; um | G32 = ) { }
+Verschiebe || (p | *Punkt; um | G32 = 2)
+{
+    p/x += um.
+}
+
+## Die Länge einer Sicht und der Wert hinter »ergo« dürfen fehlen
+Summe || (werte | []G32) -> G32
+{
+    summe | G32 = 0.    ## nicht erlaubt: summe | G32 = .
+    für i | 0..werte/länge - 1 { summe += werte[i]. }
+    ergo summe.
+}
+
+Nichts_Tun || () { ergo. }
+
+Ausführen || () -> G32
+{
+    p | Punkt = { /y = 3; }.      ## ein Trennzeichen am Ende ist erlaubt
+    Verschiebe(&p).
+    Nichts_Tun().
+    feld | [3]G32 = { 1; 2; 3 }.  ## nicht erlaubt: { ; 2; 3 }
+    gesamt | G32 = Summe(feld) + p/x + p/y.
+    #ausgabe gesamt
+    annahme(gesamt == 12).
+    ergo 0.
+}

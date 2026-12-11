@@ -6597,8 +6597,11 @@ sem_ausdruck_analysieren_kern(
 
         default:
         {
-            spf_diagnostik_melden_fehler_unbekannter_ausdruck(
-                speicher, semantik->diagnostik, knoten->spanne, knoten);
+            if (!knoten->fehler_gemeldet)
+            {
+                spf_diagnostik_melden_fehler_unbekannter_ausdruck(
+                    speicher, semantik->diagnostik, knoten->spanne, knoten);
+            }
             knoten->datentyp = semantik->typen.ungültig;
         } break;
     }

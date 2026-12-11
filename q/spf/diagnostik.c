@@ -392,6 +392,17 @@ spf_diagnostik_melden_fehler_glied_erwartet(BIS_speicher_t* speicher, SPF_diagno
 }
 
 void
+spf_diagnostik_melden_fehler_ausdruck_erwartet(
+    BIS_speicher_t* speicher, SPF_diagnostik_t* diagnostik, SPF_spanne_t spanne, struct SPF_glied_t* glied)
+{
+    BIS_text_t text = glied != NULL
+        ? spf_diagnostik_formatieren(speicher, "Ausdruck erwartet, aber '%s' erhalten.", spf_glied_art_name(glied->art))
+        : bis_text("Ausdruck erwartet.");
+    SPF_fehler_t* fehler = spf_fehler(speicher, text, SPF_FEHLER_KENNUNG_UNGÜLTIGER_AUSDRUCK);
+    spf_diagnostik_melden_fehler(speicher, diagnostik, spanne, fehler);
+}
+
+void
 spf_diagnostik_melden_fehler_bezeichner_bereits_vorhanden(BIS_speicher_t* speicher, SPF_diagnostik_t* diagnostik,
     SPF_spanne_t spanne, BIS_text_t bezeichner)
 {

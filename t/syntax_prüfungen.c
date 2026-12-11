@@ -917,6 +917,70 @@ syntax_prüfer_fehler_erholung_und_ereignisse_prüfen(SPF_schöpfer_t* schöpfer
     return prüfung_ergebnis_erfolg();
 }
 
+// Anzahl der Meldungen »Ausdruck erwartet« beim Einlesen von `quelle`
+static g32
+syntax_prüfer_fehlende_ausdrücke(SPF_schöpfer_t* schöpfer, const char* quelle)
+{
+    SPF_lexer_t* lexer = spf_lexer(schöpfer->pspeicher, bis_text("leer.sss"), bis_text((char*)quelle));
+    SPF_syntax_t* syntax =
+        spf_syntax(schöpfer, bis_text("leer.sss"), spf_lexer_starten(schöpfer, lexer, 0));
+    spf_syn_starten(syntax, 0);
+
+    g32 erg = 0;
+    for (g32 i = 0; i < bis_feld_anzahl(syntax->diagnostik.meldungen); ++i)
+    {
+        SPF_meldung_t* m = bis_feld_zgr_element(syntax->diagnostik.meldungen, i);
+        erg += m->fehler->kennung == SPF_FEHLER_KENNUNG_UNGÜLTIGER_AUSDRUCK;
+    }
+    return erg;
+}
+
+Prüfung_Ergebnis
+syntax_prüfer_fehlender_ausdruck_prüfen(SPF_schöpfer_t* schöpfer, Syntax_Prüfer* prüfer)
+{
+    (void)prüfer;
+    // Früher galt jeder dieser Anfangswerte stillschweigend als nicht angegeben
+    static const char* const fehlt[] = {
+        "x | G32 = .",
+        "A || () { x | G32 = . }",
+        "A || (a | G32 = ) { }",
+        "S || schablone { x | G32 = . }",
+        "V || variante { A = . }",
+        // Der leere Eintrag verschwand und schob die folgenden nach vorn
+        "x | [2]G32 = { ; 7 }.",
+        "A || () { x = 1 + . }",
+        // Je Zeile nur eine Meldung
+        "A || () { x | G32 = ,. }",
+    };
+    for (g32 i = 0; i < (g32)(sizeof(fehlt) / sizeof(fehlt[0])); ++i)
+    {
+        if (syntax_prüfer_fehlende_ausdrücke(schöpfer, fehlt[i]) != 1)
+        {
+            printf("\n  %s\n", fehlt[i]);
+            return prüfung_ergebnis_fehlschlag(__FILE__, __LINE__, bis_text("Genau eine Meldung erwartet"));
+        }
+    }
+
+    // Hier fehlt nichts
+    static const char* const gültig[] = {
+        "x | []G32.",
+        "A || (a | []konst N8) -> [][]G32 { }",
+        "x | [2]G32 = { 1; 2; }.",
+        "A || () { ergo. }",
+        "A || (x | G32) -> G32 { ergo x. }",
+    };
+    for (g32 i = 0; i < (g32)(sizeof(gültig) / sizeof(gültig[0])); ++i)
+    {
+        if (syntax_prüfer_fehlende_ausdrücke(schöpfer, gültig[i]) != 0)
+        {
+            printf("\n  %s\n", gültig[i]);
+            return prüfung_ergebnis_fehlschlag(__FILE__, __LINE__, bis_text("Keine Meldung erwartet"));
+        }
+    }
+
+    return prüfung_ergebnis_erfolg();
+}
+
 void
 syntax_prüfer_alle_prüfungen_ausführen(SPF_schöpfer_t* schöpfer, Syntax_Prüfer* prüfer, FILE* ausgabe)
 {
@@ -960,6 +1024,7 @@ syntax_prüfer_alle_prüfungen_ausführen(SPF_schöpfer_t* schöpfer, Syntax_Pr�
     syntax_prüfer_prüfung_ausführen(schöpfer, prüfer, bis_text("Markierung-Anweisung"), syntax_prüfer_markierung_anweisung_prüfen, ausgabe);
     syntax_prüfer_prüfung_ausführen(schöpfer, prüfer, bis_text("Mehrfach-Deklaration und Für ohne Index"), syntax_prüfer_mehrfach_deklaration_und_für_prüfen, ausgabe);
     syntax_prüfer_prüfung_ausführen(schöpfer, prüfer, bis_text("Fehler-Recovery und Event-Dispatch"), syntax_prüfer_fehler_erholung_und_ereignisse_prüfen, ausgabe);
+    syntax_prüfer_prüfung_ausführen(schöpfer, prüfer, bis_text("Fehlender Ausdruck wird gemeldet"), syntax_prüfer_fehlender_ausdruck_prüfen, ausgabe);
 
     fprintf(ausgabe, "\n--- Spezifizierung Prüfungen ---\n");
 

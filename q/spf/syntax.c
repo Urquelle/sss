@@ -3999,6 +3999,32 @@ spf_syn_bezeichner_ausdruck_einlesen(BIS_speicher_t* speicher, SPF_syntax_t* syn
     }
 }
 
+// Steht in der Zeile von `spanne` schon ein Fehler? Beim Aufsetzen nach einem Fehler liest der Parser
+// Glied für Glied weiter; ein weiteres »Ausdruck erwartet« sagt dort nichts Neues.
+static w32
+spf_syn_zeile_schon_gemeldet(const SPF_syntax_t* syntax, SPF_spanne_t spanne)
+{
+    g32 anzahl = bis_feld_anzahl(syntax->diagnostik.meldungen);
+    if (anzahl < 1 || spanne.von.text.daten == NULL)
+    {
+        return false;
+    }
+    SPF_meldung_t* letzte = bis_feld_zgr_element(syntax->diagnostik.meldungen, anzahl - 1);
+    if (letzte->fehler->schwere != SPF_DIAGNOSTIK_SCHWERE_FEHLER ||
+        letzte->spanne.von.versatz > spanne.von.versatz)
+    {
+        return false;
+    }
+    for (g32 i = letzte->spanne.von.versatz; i < spanne.von.versatz; ++i)
+    {
+        if (spanne.von.text.daten[i] == '\n')
+        {
+            return false;
+        }
+    }
+    return true;
+}
+
 SYN_knoten_t*
 spf_syn_basis_ausdruck_einlesen(BIS_speicher_t* speicher, SPF_syntax_t* syntax)
 {
@@ -4158,7 +4184,15 @@ spf_syn_basis_ausdruck_einlesen(BIS_speicher_t* speicher, SPF_syntax_t* syntax)
         } break;
     }
 
-    return syn_ausdruck_ungültig(speicher, spf_syn_glied(syntax, 0)->spanne);
+    // Hier muss ein Ausdruck stehen: sofort melden, sonst gälte etwa ein fehlender Anfangswert als keiner
+    SPF_glied_t* statt = spf_syn_glied(syntax, 0);
+    if (!spf_syn_zeile_schon_gemeldet(syntax, statt->spanne))
+    {
+        spf_diagnostik_melden_fehler_ausdruck_erwartet(speicher, &syntax->diagnostik, statt->spanne, statt);
+    }
+    SYN_knoten_t* ungültig = syn_ausdruck_ungültig(speicher, statt->spanne);
+    ungültig->fehler_gemeldet = true;
+    return ungültig;
 }
 // }}}
 // spezifizierung {{{
@@ -4263,6 +4297,11 @@ spf_syn_spezifizierung_einlesen_kern(BIS_speicher_t* speicher, SPF_syntax_t* syn
             SPF_glied_t* name = spf_syn_weiter(syntax, 1);
             spf_syn_markierung_anlegen(speicher, syntax, name, true, spf_spanne_bereich(zeichen->spanne, name->spanne));
             ausdruck = syn_ausdruck_bezeichner(speicher, name->spanne, name->text);
+        }
+        else if (spf_syn_ist(syntax, SPF_GLIED_EKLAMMER_ZU, 0))
+        {
+            // `[]T`: eine Sicht, die Länge fehlt mit Absicht
+            ausdruck = syn_ausdruck_ungültig(speicher, spf_syn_glied(syntax, 0)->spanne);
         }
         else
         {
