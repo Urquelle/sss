@@ -182,6 +182,7 @@ struct SEM_datentyp_schablone_eigenschaft_t
     BIS_text_t name;
     w32 ist_eingebettet;
     struct SYN_knoten_t* standard; // Feldstandard (Erstellungszeit-Wert) oder NULL
+    BIS_feld_t marken;             // `#marke` am Feld (SYN_marke_t*)
 };
 
 struct SEM_datentyp_variante_eintrag_t
@@ -195,6 +196,7 @@ struct SEM_datentyp_variante_eintrag_t
     SEM_datentyp_t* felder_schablone;
     g64 payload_größe;
     g64 payload_ausrichtung;
+    BIS_feld_t marken; // `#marke` am Eintrag (SYN_marke_t*)
 };
 
 SEM_datentyp_t* sem_datentyp(BIS_speicher_t* speicher, g32 art, g64 größe, w32 ist_abgeschlossen, g32 merkmale);

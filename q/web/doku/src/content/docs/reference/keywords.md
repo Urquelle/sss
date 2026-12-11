@@ -63,7 +63,7 @@ sidebar:
 | `#wenn` / `#fehler` | conditional compilation / compile error |
 | `#bibliothek` | foreign library |
 | `#export` | exports a routine with a body as a C function, after the signature, optionally with the C name (`Addiere \|\| (a \| G32; b \| G32) -> G32 #export »addiere« { … }`); see [calling C](../../language/ffi/) |
-| `#marke` | annotation on the next statement; recorded in the syntax tree, no effect yet. Not a jump label (see [labels](../../language/basics/#labels-and-sprung)) |
+| `#marke` | names attached to a declaration, field, entry or parameter, read through [`Selbst/Info`](../../language/introspection/#marks-marke). Not a jump label (see [labels](../../language/basics/#labels-and-sprung)) |
 | `#eingebaut` | marks a routine without a body as implemented by the compiler, after the signature (`Laden \|\| (ziel \| *konst ?T) -> T #eingebaut.`). Accepted only in the bundled `std` modules; elsewhere it is an error |
 
 A keyword can serve as a name when prefixed with `@`, for example `@wert`.

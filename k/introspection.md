@@ -1,6 +1,6 @@
 # Concept: Introspection (Selbstwahrnehmung)
 
-**Status:** Designed (grilled on 2026-12-11); stage 1 implemented  
+**Status:** Designed (grilled on 2026-12-11); stages 1 and 2 implemented  
 **Related Issues:** `sss-2e7` (this concept), `sss-eeo` (contracts on metadata), `sss-x3d` (`#marke` has no effect), `sss-uaw.6` (variadic flag, `k/ffi.md` 5.3)
 
 ---
@@ -103,7 +103,7 @@ The type behind a `*dyn Vertrag` can be queried at run time. The method table ge
 
 ## 6. `#marke`
 
-`#marke` exists in the parser today and has no effect (`sss-x3d`). It becomes the way to attach notes that `Info` reports in `marken`.
+`#marke` attaches names that `Info` reports in `marken` (`Symbol`, `Feldangabe`, `Eintrag`, `Parameter`). Before stage 2 it was accepted before statements and had no effect (`sss-x3d`).
 
 - Allowed before declarations (`schablone`, `variante`, `vertrag`, routine), fields, variant entries and parameters.
 - Before an ordinary statement it is an error with a hint to the jump label `<name>.`.

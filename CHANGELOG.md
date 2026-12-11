@@ -7,10 +7,12 @@ Das Format orientiert sich an [Keep a Changelog](https://keepachangelog.com/de/1
 ## [Unreleased]
 
 ### Geändert (nicht abwärtskompatibel)
+- **`#marke` vor Anweisungen ist ein Fehler (`sss-x3d`):** Bisher wurde die Marke angenommen und hatte keine Wirkung. Eine Sprungmarke wird `<name>.` geschrieben.
 - **`a..b` ist auch in `für`-Schleifen halboffen (`sss-gl3`):** Bisher schloss `für i | a..b` das Ende ein, `..` und `..=` bedeuteten dasselbe. Jetzt gilt wie in `weiche`-Mustern: `a..b` endet vor `b`, `a..=b` schließt `b` ein. **Bestehende Schleifen laufen ohne Meldung einmal weniger.** Umstellen: `a..b` wird `a..=b`, `a..b - 1` wird `a..b`. Außerdem enden Schleifen mit `..=` bis zum größten Wert des Typs (`250..=255` bei `N8`), statt endlos zu laufen.
 
 ### Hinzugefügt
 - **Selbstwahrnehmung, Stufe 1 (`sss-2e7.1`):** `Selbst/Info(…)` aus `std/selbst.sss` liefert zu einem Typ, einer Routine oder einem Namen ein `*konst Selbst/Symbol` (Name, Größe, Ausrichtung, Felder, Einträge, Signatur), zur Erstellungszeit, in der VM und nativ. Neuer Schalter `--ohne-sw` und Konstante `SELBSTWAHRNEHMUNG`. Konzept `k/introspection.md`, Beispiel `d/beispiel_selbstwahrnehmung.sss`.
+- **Selbstwahrnehmung, Stufe 2: `#marke` (`sss-2e7.2`):** `#marke a, b` steht vor `schablone`, `variante`, `vertrag`, Routinen, Feldern, Varianteneinträgen und Parametern; `Selbst/Info` meldet die Namen in `marken`.
 - **`für` über Felder und Sichten (`sss-lzv`):** `für w | feld { … }` bzw. `für feld { … es … }` läuft über die Elemente eines `[N]T` oder `[]T`, auch in generischen Routinen, zur Erstellungszeit und nativ. Der Laufname ist eine schreibgeschützte Kopie. Beispiel `d/beispiel_fuer_schleifen.sss`.
 - **Language-Server: Schnellkorrekturen (`sss-3lv.5`):** `textDocument/codeAction` ergänzt fehlende Zweige einer `weiche` (die Meldung kennt jetzt alle, nicht nur den ersten) und `..` in unvollständigen Mustern, ersetzt unbekannte Namen, Typen und Mitglieder durch ähnliche und ergänzt das passende `#lade` aus Bibliothek oder Arbeitsordner. Beispiel `d/beispiel_lsp_korrekturen.sss`.
 - **Language-Server: Semantische Hervorhebung (`sss-3lv.4`):** `textDocument/semanticTokens/full` sagt dem Editor, wofür jeder Name steht (Typ, Schablone, Variante, Vertrag, Typparameter, Routine, Methode, Parameter, Variable, Feld, Variantenfall, Modul, Sprungmarke) mit den Merkmalen Deklaration, nur lesbar und mitgeliefert. Beispiel `d/beispiel_lsp_hervorhebung.sss`.

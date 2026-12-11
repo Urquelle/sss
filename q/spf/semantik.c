@@ -29,6 +29,7 @@ static void sem_breites_literal_anpassen(BIS_speicher_t* speicher, SEM_t* semant
 static void sem_format_prüfen(BIS_speicher_t* speicher, SEM_t* semantik, SYN_knoten_t* bündel);
 static void sem_annahme_wirkung_prüfen(BIS_speicher_t* speicher, SEM_t* semantik, SYN_knoten_t* knoten);
 static w32 sem_selbst_ist_info(const SEM_symbol_t* symbol);
+static void sem_marken_übernehmen(SEM_datentyp_t* schablone, SYN_knoten_t* eigenschaft);
 static void sem_selbst_info_analysieren(BIS_speicher_t* speicher, SEM_t* semantik, SYN_knoten_t* knoten);
 
 #include "spf/semantik_generik.c"
@@ -1975,6 +1976,7 @@ sem_variante_analysieren(
 
             SEM_datentyp_variante_eintrag_t* sem_e = sem_datentyp_variante_eintrag(
                 speicher, syn_e->name, syn_e->art, tag_wert);
+            sem_e->marken = syn_e->marken;
 
             switch (syn_e->art)
             {
@@ -2080,6 +2082,7 @@ sem_variante_analysieren(
                                     speicher, semantik->diagnostik, fn_knoten->spanne, fn);
                                 continue;
                             }
+                            sem_marken_übernehmen(f_schablone, f_dekl);
                             SEM_symbol_t fs = sem_symbol_datentyp(
                                 speicher, fn_knoten->spanne, SYM_VARIABLE, SYM_BEHANDELT, fn, f_dt);
                             sem_registrieren_symbol(speicher, semantik, f_zone, fn, &fs);
@@ -2257,6 +2260,7 @@ sem_schablone_analysieren(
 
                 versatz += feld_dt->größe;
 
+                sem_marken_übernehmen(datentyp, eigenschaft);
                 sem_feldstandard_übernehmen(speicher, semantik, datentyp, eigenschaft, name_idx == 0);
                 if (name_idx == 0)
                 {

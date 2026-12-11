@@ -1,6 +1,15 @@
 // `Selbst/Info(…)` (k/introspection.md): Das Argument ist ein Typ, eine Routine oder ein Name, dessen
 // statischer Typ gilt. Es wird nicht ausgewertet; der Senker legt die Tabelle zum Symbol an.
 
+// Hängt die Marken der Felddeklaration an das zuletzt hinzugefügte Feld
+static void
+sem_marken_übernehmen(SEM_datentyp_t* schablone, SYN_knoten_t* eigenschaft)
+{
+    g32 letztes = bis_feld_anzahl(schablone->schablone.eigenschaften) - 1;
+    SEM_datentyp_schablone_eigenschaft_t* e = bis_feld_zgr_element(schablone->schablone.eigenschaften, letztes);
+    e->marken = eigenschaft->deklaration->marken;
+}
+
 static w32
 sem_selbst_ist_info(const SEM_symbol_t* symbol)
 {

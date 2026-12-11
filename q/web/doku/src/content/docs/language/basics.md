@@ -117,7 +117,7 @@ Ausführen || () -> G32
 ```
 
 :::caution
-`#marke name` is **not** a label. It is an annotation that the parser records on the following
-statement and nothing evaluates yet. A `sprung` must name a label of the same routine; otherwise
-the compiler reports error E0054 (unknown jump label).
+`#marke name` is **not** a label. It is an [annotation](../introspection/#marks-marke) on a
+declaration, field, entry or parameter, and an error before a statement. A `sprung` must name a
+label of the same routine; otherwise the compiler reports error E0054 (unknown jump label).
 :::

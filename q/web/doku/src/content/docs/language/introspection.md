@@ -51,7 +51,7 @@ and passed on. The same type gives the same pointer, so `==` compares types.
 |---|---|
 | `name` | the type as written, or the name of the routine |
 | `größe`, `ausrichtung` | in bytes; 0 for routines |
-| `marken` | reserved for `#marke`, currently empty |
+| `marken` | the names given with [`#marke`](#marks-marke) |
 | `art` | a `variante` that tells what the symbol is |
 
 | `art` | Payload |
@@ -61,11 +61,50 @@ and passed on. The same type gives the same pointer, so `==` compares types.
 | `/Zeiger` | `ziel`, `konstant`, `mehrfach` |
 | `/Feld` | `element`, `länge` |
 | `/Sicht` | `element`, `konstant` |
-| `/Schablone` | `[]Feldangabe`: `name`, `typ`, `versatz`, `eingebettet` |
-| `/Variante` | `[]Eintrag`: `name`, `kennzahl`, `felder` |
+| `/Schablone` | `[]Feldangabe`: `name`, `typ`, `versatz`, `eingebettet`, `marken` |
+| `/Variante` | `[]Eintrag`: `name`, `kennzahl`, `felder`, `marken` |
 | `/Routinentyp`, `/Routine` | `Signatur`: `parameter`, `ergebnisse`, `variadisch`, `fremd` |
 | `/Dyn` | `vertrag` |
 | `/Vertrag` | none yet |
+
+## Marks: `#marke`
+
+`#marke` attaches names to a declaration. A program reads them through `Info` and gives them
+whatever meaning it likes, for example which fields to leave out when saving.
+
+```sss
+Selbst || #import "std/selbst.sss".
+
+#marke tabelle
+Konto || schablone
+{
+    stand | G32.
+    #marke nicht_speichern
+    zwischenwert | G32.
+}
+
+Gespeicherte || (s | *konst Selbst/Symbol)
+{
+    weiche s/art
+    {
+        /Schablone(felder) => { für f | felder { wenn f/marken/länge == 0 { #ausgabe f/name } } }
+        sonst => {}
+    }
+}
+
+Ausführen || () -> G32
+{
+    Gespeicherte(Selbst/Info(Konto)).                ## »stand«
+    #ausgabe Selbst/Info(Konto)/marken[0]            ## »tabelle«
+    ergo 0.
+}
+```
+
+- Marks stand before a `schablone`, `variante`, `vertrag` or routine, a field, a variant entry or a
+  parameter. Anywhere else they are an error.
+- Several names are separated by commas (`#marke a, b`); several lines add up.
+- A mark is a name only; it has no value.
+- An instance of a generic type carries the marks of its template.
 
 ## Switching it off
 

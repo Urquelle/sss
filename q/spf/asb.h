@@ -236,6 +236,7 @@ struct SYN_variante_eintrag_t
     SYN_knoten_t* diskriminante;
     w32 hat_ungültige_init;
     SEM_symbol_t* symbol;
+    BIS_Feld(SYN_marke_t*) marken; // `#marke` vor dem Eintrag
 };
 
 typedef enum SYN_muster_art_e
@@ -675,6 +676,7 @@ struct SYN_deklaration_t
     SYN_knoten_t* initialisierung;
     SEM_symbol_t* symbol;
     w32 ist_eingebettet; // Schablonenfeld mit vorangestelltem »mit«
+    BIS_Feld(SYN_marke_t*) marken; // `#marke` davor (k/introspection.md Abschnitt 6)
     BIS_Feld(SYN_generik_param_t*) generik_parameter;
     BIS_Feld(SYN_wobei_schranke_t*) wobei_schranken;
 
@@ -748,8 +750,6 @@ typedef enum SYN_eingebaut_e
 
 struct SYN_anweisung_t
 {
-    BIS_Feld(SYN_marke_t) marken;
-
     union {
         // `#wenn`: wird vor der Semantik durch den gewählten Zweig ersetzt
         struct

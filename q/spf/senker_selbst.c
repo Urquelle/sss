@@ -230,6 +230,37 @@ senker_selbst_name(SPF_senker_t* s, g32 adr, SEM_datentyp_t* dt, const char* nam
     senker_emit_speichern(s, ziel, senker_konst_text(s, wert), SPF_IR_TYP_TEXT);
 }
 
+static g32 senker_selbst_sicht(SPF_senker_t* s, g32 adr, SEM_datentyp_t* element, g64 anzahl);
+
+// `marken | []Text` aus den `#marke`-Namen einer Deklaration
+static void
+senker_selbst_marken(SPF_senker_t* s, g32 adr, SEM_datentyp_t* dt, BIS_feld_t marken)
+{
+    g32 anzahl = bis_feld_anzahl(marken);
+    if (anzahl == 0)
+    {
+        return;
+    }
+    SEM_datentyp_t* sicht_dt = NULL;
+    g32 sicht = senker_selbst_feld(s, adr, dt, "marken", &sicht_dt);
+    SEM_datentyp_t* element = sicht_dt->feld.basis;
+    g32 daten = senker_selbst_sicht(s, sicht, element, anzahl);
+    for (g32 i = 0; i < anzahl; ++i)
+    {
+        SYN_marke_t* marke = bis_feld_zgr_element(marken, i);
+        g32 ziel = senker_adresse_versetzen(s, daten, i * senker_datentyp_größe(element));
+        senker_emit_speichern(s, ziel, senker_konst_text(s, marke->wert), SPF_IR_TYP_TEXT);
+    }
+}
+
+static BIS_feld_t
+senker_selbst_dekl_marken(SYN_knoten_t* dekl)
+{
+    return dekl != NULL && dekl->kategorie == AST_KNOTEN_KATEGORIE_DEKLARATION
+        ? dekl->deklaration->marken
+        : (BIS_feld_t){0};
+}
+
 // Feld `name` auf die Tabelle des Typs `typ` zeigen lassen
 static void
 senker_selbst_verweis(SPF_senker_t* s, g32 adr, SEM_datentyp_t* dt, const char* name, SEM_datentyp_t* typ)
@@ -256,8 +287,10 @@ senker_selbst_sicht(SPF_senker_t* s, g32 adr, SEM_datentyp_t* element, g64 anzah
 
 static void
 senker_selbst_feldangabe(
-    SPF_senker_t* s, g32 adr, SEM_datentyp_t* dt, BIS_text_t name, SEM_datentyp_t* typ, g64 versatz, w32 eingebettet)
+    SPF_senker_t* s, g32 adr, SEM_datentyp_t* dt, BIS_text_t name, SEM_datentyp_t* typ, g64 versatz, w32 eingebettet,
+    BIS_feld_t marken)
 {
+    senker_selbst_marken(s, adr, dt, marken);
     senker_selbst_name(s, adr, dt, "name", name);
     senker_selbst_verweis(s, adr, dt, "typ", typ);
     senker_selbst_ganz(s, adr, dt, "versatz", versatz);
@@ -276,7 +309,7 @@ senker_selbst_felder(SPF_senker_t* s, g32 adr, SEM_datentyp_t* sicht, SEM_datent
     {
         SEM_datentyp_schablone_eigenschaft_t* e = bis_feld_zgr_element(quelle->schablone.eigenschaften, i);
         senker_selbst_feldangabe(s, senker_adresse_versetzen(s, daten, i * schritt), element,
-            e->name, e->datentyp, ab + e->versatz, e->ist_eingebettet);
+            e->name, e->datentyp, ab + e->versatz, e->ist_eingebettet, e->marken);
     }
 }
 
@@ -294,6 +327,7 @@ senker_selbst_einträge(SPF_senker_t* s, g32 adr, SEM_datentyp_t* sicht, SEM_dat
         g32 ziel = senker_adresse_versetzen(s, daten, i * schritt);
         senker_selbst_name(s, ziel, element, "name", e->name);
         senker_selbst_ganz(s, ziel, element, "kennzahl", e->tag);
+        senker_selbst_marken(s, ziel, element, e->marken);
 
         SEM_datentyp_t* felder_dt = NULL;
         g32 felder = senker_selbst_feld(s, ziel, element, "felder", &felder_dt);
@@ -301,7 +335,7 @@ senker_selbst_einträge(SPF_senker_t* s, g32 adr, SEM_datentyp_t* sicht, SEM_dat
         if (e->art == SYN_VARIANTE_EINTRAG_EINZEL)
         {
             g32 eins = senker_selbst_sicht(s, felder, angabe, 1);
-            senker_selbst_feldangabe(s, eins, angabe, bis_text(""), e->einzel_typ, ab, false);
+            senker_selbst_feldangabe(s, eins, angabe, bis_text(""), e->einzel_typ, ab, false, (BIS_feld_t){0});
         }
         else if (e->art == SYN_VARIANTE_EINTRAG_TUPEL)
         {
@@ -311,7 +345,7 @@ senker_selbst_einträge(SPF_senker_t* s, g32 adr, SEM_datentyp_t* sicht, SEM_dat
             {
                 senker_selbst_feldangabe(s, senker_adresse_versetzen(s, werte, k * senker_datentyp_größe(angabe)),
                     angabe, bis_text(""), *(SEM_datentyp_t**)bis_feld_zgr_element(e->tupel_typen, k),
-                    ab + *(g64*)bis_feld_zgr_element(e->tupel_versätze, k), false);
+                    ab + *(g64*)bis_feld_zgr_element(e->tupel_versätze, k), false, (BIS_feld_t){0});
             }
         }
         else if (e->art == SYN_VARIANTE_EINTRAG_FELDER && e->felder_schablone != NULL)
@@ -347,6 +381,7 @@ senker_selbst_signatur(SPF_senker_t* s, g32 adr, SEM_datentyp_t* signatur, SEM_d
         {
             SYN_knoten_t* name = bis_feld_zgr_element(p->deklaration->namen, 0);
             senker_selbst_name(s, ziel, element, "name", SynAusdr_Text(name).wert);
+            senker_selbst_marken(s, ziel, element, p->deklaration->marken);
             variadisch = variadisch || syn_parameter_ist_variadisch(p);
         }
         senker_selbst_verweis(s, ziel, element, "typ",
@@ -403,6 +438,7 @@ senker_selbst_füllen(SPF_senker_t* s, SPF_senker_selbst_t eintrag)
     if (eintrag.routine != NULL)
     {
         senker_selbst_name(s, adr, symbol, "name", eintrag.routine->name);
+        senker_selbst_marken(s, adr, symbol, senker_selbst_dekl_marken(eintrag.routine->knoten));
         g32 daten = senker_selbst_art(s, art_adr, art, "Routine", &e);
         senker_selbst_signatur(s, daten, senker_selbst_voll(e->einzel_typ),
             eintrag.routine->datentyp, eintrag.routine->knoten);
@@ -415,6 +451,12 @@ senker_selbst_füllen(SPF_senker_t* s, SPF_senker_selbst_t eintrag)
     {
         senker_selbst_art(s, art_adr, art, "Vertrag", &e);
         return;
+    }
+    if (dt->art == SPF_DATENTYP_ART_SCHABLONE || dt->art == SPF_DATENTYP_ART_VARIANTE)
+    {
+        // Eine Ausprägung trägt die Marken ihrer Vorlage
+        SEM_datentyp_t* vorlage = dt->generik_vorlage != NULL ? dt->generik_vorlage : dt;
+        senker_selbst_marken(s, adr, symbol, senker_selbst_dekl_marken(vorlage->deklaration));
     }
     // Einheit, undurchsichtige und leere Schablonen belegen nichts
     g64 größe = dt->größe;

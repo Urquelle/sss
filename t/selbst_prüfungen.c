@@ -1,4 +1,4 @@
-// Prüfungen der Selbstwahrnehmung (k/introspection.md, sss-2e7.1) und des Selbstbezugs über Zeiger
+// Prüfungen der Selbstwahrnehmung (k/introspection.md, sss-2e7.1 und .2) und des Selbstbezugs über Zeiger
 // (sss-gil). Nutzt die Hilfen aus x64_ und fremd_prüfungen.c.
 #include "selbst_prüfungen.h"
 
@@ -15,6 +15,15 @@ static const char qs_selbst_programm[] =
     "Knoten || schablone { wert | G32. nächster | Option[*Knoten]. }\n"
     "Liste[T] || schablone { daten | []T. anzahl | N64. }\n"
     "Rechner || typ = (G32; D64) -> Bool.\n"
+    "#marke tabelle, alt\n"
+    "Konto || schablone { #marke geheim\n stand | G32. #marke a\n #marke b\n x, y | G32. offen | G32. }\n"
+    "#marke wahlweise\n"
+    "Wahl || variante { #marke leer\n Nein. Ja | { #marke breit breite | G32. }. }\n"
+    "#marke vorlage\n"
+    "Kiste[T] || schablone { #marke inhalt wert | T. }\n"
+    "#marke wichtig\n"
+    "Merke || (#marke streng, geheim passwort | Text; offen | G32) { }\n"
+    "#wenn SELBSTWAHRNEHMUNG { #marke gewählt\n Gewählt || schablone { x | G32. } }\n"
     "Teile || (a | G32; b | *konst Punkt) -> (ganz | G32; rest | G32) { ganz = a. rest = a. ergo. }\n"
     "Summe || (werte | ..G32) -> G32 { ergo 0. }\n"
     "Name || (?T | typ) -> Text { ergo Selbst/Info(T)/name. }\n"
@@ -69,6 +78,19 @@ static const char qs_selbst_programm[] =
     "  n |= #! Zahl().\n"
     "  m |= #! Selbst/Info([3]G64)/größe.\n"
     "  annahme(n == 8 ∧ m == 24 ∧ Selbst/Info([3]G64)/größe == 24).\n"
+    "  ko |= Selbst/Info(Konto).\n"
+    "  kf |= Felder(ko).\n"
+    "  annahme(ko/marken/länge == 2 ∧ ko/marken[0] == »tabelle« ∧ ko/marken[1] == »alt«).\n"
+    "  annahme(kf[0]/marken[0] == »geheim« ∧ kf[1]/marken/länge == 2 ∧ kf[2]/marken[1] == »b« ∧ kf[3]/marken/länge == 0).\n"
+    "  wa |= Einträge(Selbst/Info(Wahl)).\n"
+    "  annahme(Selbst/Info(Wahl)/marken[0] == »wahlweise« ∧ wa[0]/marken[0] == »leer« ∧ wa[1]/marken/länge == 0).\n"
+    "  annahme(wa[1]/felder[0]/marken[0] == »breit«).\n"
+    "  ki |= Selbst/Info(Kiste[G32]).\n"
+    "  annahme(ki/marken[0] == »vorlage« ∧ Felder(ki)[0]/marken[0] == »inhalt«).\n"
+    "  mk |= Selbst/Info(Merke).\n"
+    "  ms |= Signatur(mk).\n"
+    "  annahme(mk/marken[0] == »wichtig« ∧ ms/parameter[0]/marken/länge == 2 ∧ ms/parameter[1]/marken/länge == 0).\n"
+    "  annahme(Selbst/Info(Gewählt)/marken[0] == »gewählt«).\n"
     "  #wenn SELBSTWAHRNEHMUNG { #ausgabe 2718 }\n"
     "  ergo 0.\n"
     "}\n";
@@ -97,6 +119,7 @@ selbst_prüfer_alle_prüfungen_ausführen(SPF_schöpfer_t* schöpfer, Selbst_Pr�
     selbst_prüfer_prüfung_ausführen(schöpfer, prüfer, bis_text("Selbstwahrnehmung in VM und nativ (-O0/-O2)"), selbst_prüfer_ausführung_prüfen, ausgabe);
     selbst_prüfer_prüfung_ausführen(schöpfer, prüfer, bis_text("Selbstwahrnehmung: Diagnosen"), selbst_prüfer_fehler_prüfen, ausgabe);
     selbst_prüfer_prüfung_ausführen(schöpfer, prüfer, bis_text("Selbstwahrnehmung: --ohne-sw"), selbst_prüfer_schalter_prüfen, ausgabe);
+    selbst_prüfer_prüfung_ausführen(schöpfer, prüfer, bis_text("#marke: erlaubte und verbotene Stellen"), selbst_prüfer_marken_prüfen, ausgabe);
     selbst_prüfer_prüfung_ausführen(schöpfer, prüfer, bis_text("Selbstbezug über Zeiger und Sicht, Zyklen als Wert"), selbst_prüfer_selbstbezug_prüfen, ausgabe);
 }
 
@@ -242,6 +265,44 @@ selbst_prüfer_schalter_prüfen(SPF_schöpfer_t* schöpfer, Selbst_Prüfer* prü
     TEST_ANNAHME_GL_G32(1, qs_selbst_ohne_sw(bs, QS_SW
         "g | Text = Selbst/Info(G64)/name.\n"
         "Ausführen || () -> G32 { ergo 0. }"), "global");
+
+    return prüfung_ergebnis_erfolg();
+}
+
+Prüfung_Ergebnis
+selbst_prüfer_marken_prüfen(SPF_schöpfer_t* schöpfer, Selbst_Prüfer* prüfer)
+{
+    (void)schöpfer;
+    (void)prüfer;
+    BIS_betriebssystem_t bs = bis_bs();
+
+    static const char* const verboten[] = {
+        "F || () { #marke a\n x |= 1. }",
+        "F || () { x |= 1.\n #marke a\n }",
+        "F || () { #marke a\n <b>. }",
+        "#marke a\nx | G32 = 1.",
+        "#marke a\nN || 4.",
+        "#marke a\nG || typ = G32.",
+        "#marke a\nP || schablone { }\n#marke b\nimpl P { }",
+        "#marke a\nC || #bibliothek »c«.",
+        "C || #bibliothek »c«.\n#marke a\nfremd C { M || () -> G32. }",
+        "#marke a\n#wenn wahr { }",
+        "P || schablone { x | G32.\n #marke a\n }",
+        "P || schablone {\n #marke a\n #wenn wahr { x | G32. } }",
+        "V || variante { A.\n #marke a\n }",
+        "V || vertrag { #marke a\n E | typ. }",
+        "F || (#marke a ?T | typ) { }",
+        "F || () { }\n#marke a\n",
+    };
+    for (size_t i = 0; i < sizeof(verboten) / sizeof(verboten[0]); ++i)
+    {
+        TEST_ANNAHME(qs_fremd_meldet(bs, verboten[i], "steht nur vor"), "Marke an dieser Stelle ist ein Fehler");
+    }
+    TEST_ANNAHME(qs_fremd_meldet(bs, "#marke 5\nP || schablone { }", "steht ein Name"), "Marke ohne Namen");
+    TEST_ANNAHME(qs_fremd_meldet(bs,
+        "C || #bibliothek »c«.\nfremd C { #marke a\n M || () -> G32. }\n"
+        "V || vertrag { #marke b\n N || (*ego). }\nS || schablone { }\nimpl S { #marke c\n O || () { } }", NULL),
+        "Marken an fremden Routinen und Methoden sind erlaubt");
 
     return prüfung_ergebnis_erfolg();
 }

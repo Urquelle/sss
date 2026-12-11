@@ -603,6 +603,12 @@ spf_syn_ist_generik_instanz_klammer(SPF_syntax_t* syntax)
     return false;
 }
 
+static void spf_syn_marke_melden(
+    BIS_speicher_t* speicher, SPF_syntax_t* syntax, SPF_spanne_t spanne, const char* text);
+static void spf_syn_marken_verboten(BIS_speicher_t* speicher, SPF_syntax_t* syntax, BIS_Feld(SYN_marke_t*) marken);
+static void spf_syn_marken_anhängen(
+    BIS_speicher_t* speicher, SPF_syntax_t* syntax, SYN_knoten_t* dekl, BIS_Feld(SYN_marke_t*) marken);
+
 static SYN_knoten_t*
 spf_syn_vertrag_ausdruck_einlesen(BIS_speicher_t* speicher, SPF_syntax_t* syntax)
 {
@@ -632,11 +638,13 @@ spf_syn_vertrag_ausdruck_einlesen(BIS_speicher_t* speicher, SPF_syntax_t* syntax
     while (!spf_syn_ist(syntax, SPF_GLIED_GKLAMMER_ZU, 0) && !spf_syn_dateiende(syntax))
     {
         g32 vorher_idx = syntax->glied_index;
+        BIS_Feld(SYN_marke_t*) marken = spf_syn_marken_einlesen(speicher, syntax);
         // Assoziierter Typ: `Element | typ.` oder `Element | typ | Schranke.`
         if (spf_syn_ist(syntax, SPF_GLIED_BEZEICHNER, 0) &&
             spf_syn_ist(syntax, SPF_GLIED_BALKEN, 1) &&
             spf_syn_ist_schlüsselwort(syntax, SCHLÜSSELWORT_TYP, 2))
         {
+            spf_syn_marken_verboten(speicher, syntax, marken);
             SPF_glied_t* ng = spf_syn_weiter(syntax, 1);
             spf_syn_weiter(syntax, 2); // '|' 'typ'
             BIS_Feld(SYN_knoten_t*) schranken = bis_feld_zgr(speicher, sizeof(SYN_knoten_t));
@@ -663,6 +671,7 @@ spf_syn_vertrag_ausdruck_einlesen(BIS_speicher_t* speicher, SPF_syntax_t* syntax
 
         SYN_knoten_t* mitglied = spf_syn_mitglied_einlesen(speicher, syntax, true);
         spf_syn_methode_ohne_generik_prüfen(speicher, syntax, mitglied);
+        spf_syn_marken_anhängen(speicher, syntax, mitglied, marken);
         if (mitglied->art == AST_KNOTEN_DEKLARATION_ROUTINE)
         {
             bis_feld_zgr_hinzufügen(speicher, &methoden, mitglied);
@@ -1214,7 +1223,9 @@ spf_syn_impl_verteilen(BIS_speicher_t* speicher, BIS_Feld(SYN_knoten_t*) mitglie
 
 // Ein Mitglied eines `impl`; `mitglieder` nimmt Routinen, Typen und Konstanten gemeinsam auf
 static w32
-spf_syn_impl_mitglied(BIS_speicher_t* speicher, SPF_syntax_t* syntax, BIS_Feld(SYN_knoten_t*)* mitglieder)
+spf_syn_impl_mitglied(
+    BIS_speicher_t* speicher, SPF_syntax_t* syntax, BIS_Feld(SYN_knoten_t*)* mitglieder,
+    BIS_Feld(SYN_marke_t*) marken)
 {
     g32 vorher_idx = syntax->glied_index;
     // Assoziierte Typbindung: `Element | typ = g32.` oder `Element || typ = g32.`
@@ -1223,6 +1234,7 @@ spf_syn_impl_mitglied(BIS_speicher_t* speicher, SPF_syntax_t* syntax, BIS_Feld(S
         ((spf_syn_ist_schlüsselwort(syntax, SCHLÜSSELWORT_TYP, 2)) ||
          (spf_syn_ist(syntax, SPF_GLIED_BALKEN, 2) && spf_syn_ist_schlüsselwort(syntax, SCHLÜSSELWORT_TYP, 3))))
     {
+        spf_syn_marken_verboten(speicher, syntax, marken);
         SPF_glied_t* ng = spf_syn_weiter(syntax, 1);
         spf_syn_weiter(syntax, 1); // '|'
         spf_syn_passt(syntax, SPF_GLIED_BALKEN); // optional zweites '|'
@@ -1244,6 +1256,7 @@ spf_syn_impl_mitglied(BIS_speicher_t* speicher, SPF_syntax_t* syntax, BIS_Feld(S
     if (mitglied->art == AST_KNOTEN_DEKLARATION_ROUTINE || mitglied->art == AST_KNOTEN_DEKLARATION_TYP_ALIAS
         || mitglied->art == AST_KNOTEN_DEKLARATION_VARIABLE)
     {
+        spf_syn_marken_anhängen(speicher, syntax, mitglied, marken);
         // Die Herkunft sagt, in welcher Methode ein `#wenn` steht
         spf_syn_herkunft_setzen(syntax, mitglied, vorher_idx);
         bis_feld_zgr_hinzufügen(speicher, mitglieder, mitglied);
@@ -1257,7 +1270,9 @@ spf_syn_impl_mitglied(BIS_speicher_t* speicher, SPF_syntax_t* syntax, BIS_Feld(S
 
 // Ein Feld oder eine Methode einer `schablone`; `unwahr` am Ende der Liste
 static w32
-spf_syn_schablone_mitglied(BIS_speicher_t* speicher, SPF_syntax_t* syntax, BIS_Feld(SYN_knoten_t*)* eigenschaften)
+spf_syn_schablone_mitglied(
+    BIS_speicher_t* speicher, SPF_syntax_t* syntax, BIS_Feld(SYN_knoten_t*)* eigenschaften,
+    BIS_Feld(SYN_marke_t*) marken)
 {
     g32 anfang_index = syntax->glied_index;
     // `mit basis | Basis.` bettet eine Schablone ein
@@ -1282,6 +1297,7 @@ spf_syn_schablone_mitglied(BIS_speicher_t* speicher, SPF_syntax_t* syntax, BIS_F
         }
     }
 
+    eigenschaft->deklaration->marken = marken;
     spf_syn_herkunft_setzen(syntax, eigenschaft, anfang_index);
     bis_feld_zgr_hinzufügen(speicher, eigenschaften, eigenschaft);
     return true;
@@ -1289,7 +1305,8 @@ spf_syn_schablone_mitglied(BIS_speicher_t* speicher, SPF_syntax_t* syntax, BIS_F
 
 // Ein Feld einer Variante mit Feldern; `unwahr` am Ende der Liste
 static w32
-spf_syn_feld_mitglied(BIS_speicher_t* speicher, SPF_syntax_t* syntax, BIS_Feld(SYN_knoten_t*)* felder)
+spf_syn_feld_mitglied(
+    BIS_speicher_t* speicher, SPF_syntax_t* syntax, BIS_Feld(SYN_knoten_t*)* felder, BIS_Feld(SYN_marke_t*) marken)
 {
     if (spf_syn_ist(syntax, SPF_GLIED_GKLAMMER_ZU, 0) || spf_syn_dateiende(syntax))
     {
@@ -1305,6 +1322,7 @@ spf_syn_feld_mitglied(BIS_speicher_t* speicher, SPF_syntax_t* syntax, BIS_Feld(S
         }
         return false;
     }
+    feld->deklaration->marken = marken;
     bis_feld_zgr_hinzufügen(speicher, felder, feld);
     return true;
 }
@@ -1312,7 +1330,8 @@ spf_syn_feld_mitglied(BIS_speicher_t* speicher, SPF_syntax_t* syntax, BIS_Feld(S
 // Ein Eintrag einer `variante`; `unwahr` am Ende der Liste
 static w32
 spf_syn_variante_mitglied(
-    BIS_speicher_t* speicher, SPF_syntax_t* syntax, BIS_Feld(SYN_variante_eintrag_t*)* einträge)
+    BIS_speicher_t* speicher, SPF_syntax_t* syntax, BIS_Feld(SYN_variante_eintrag_t*)* einträge,
+    BIS_Feld(SYN_marke_t*) marken)
 {
     if (spf_syn_ist(syntax, SPF_GLIED_GKLAMMER_ZU, 0) || spf_syn_dateiende(syntax))
     {
@@ -1328,6 +1347,7 @@ spf_syn_variante_mitglied(
 
     SYN_variante_eintrag_t* eintrag = syn_variante_eintrag(
         speicher, name_g->spanne, name_g->text, SYN_VARIANTE_EINTRAG_EINHEIT);
+    eintrag->marken = marken;
     SPF_spanne_t ende_sp = name_g->spanne;
 
     if (spf_syn_passt(syntax, SPF_GLIED_BALKEN))
@@ -1407,7 +1427,9 @@ spf_syn_variante_mitglied(
 
 // Eine Routine eines `fremd`-Blocks; Bibliothek und Bereich stehen in `syntax`
 static w32
-spf_syn_fremd_mitglied(BIS_speicher_t* speicher, SPF_syntax_t* syntax, BIS_Feld(SYN_knoten_t*)* anweisungen)
+spf_syn_fremd_mitglied(
+    BIS_speicher_t* speicher, SPF_syntax_t* syntax, BIS_Feld(SYN_knoten_t*)* anweisungen,
+    BIS_Feld(SYN_marke_t*) marken)
 {
     BIS_text_t bibliothek = syntax->fremd_bibliothek;
     SYN_knoten_t* bereich = syntax->fremd_bereich;
@@ -1456,6 +1478,7 @@ spf_syn_fremd_mitglied(BIS_speicher_t* speicher, SPF_syntax_t* syntax, BIS_Feld(
             dekl->deklaration->fremd_symbol_ausdrücklich = symbol_ausdrücklich;
             dekl->deklaration->ist_fremd_bereich = bereich != NULL;
             dekl->deklaration->fremd_bibliothek_knoten = bereich;
+            dekl->deklaration->marken = marken;
         }
     }
 
@@ -1561,45 +1584,70 @@ spf_syn_starten(SPF_syntax_t* syntax, g32 index)
     return erg;
 }
 
+// `#marke a, b`, auch über mehrere Zeilen; ohne Marke ein leeres Feld
 BIS_Feld(SYN_marke_t *)
 spf_syn_marken_einlesen(BIS_speicher_t* speicher, SPF_syntax_t* syntax)
 {
-    BIS_Feld(SYN_marke_t*) erg = bis_feld_zgr(speicher, sizeof(SYN_marke_t*));
-    SPF_glied_t* anfang = spf_syn_glied(syntax, 0);
-    SPF_glied_t* glied = anfang;
-
-    if (glied->art != SPF_GLIED_RAUTE)
+    BIS_Feld(SYN_marke_t*) erg = bis_feld_zgr(speicher, sizeof(SYN_marke_t)); // die Liste kopiert ihre Elemente
+    while (spf_syn_ist(syntax, SPF_GLIED_RAUTE, 0) && spf_syn_ist(syntax, SPF_GLIED_BEZEICHNER, 1) &&
+           bis_text_ist_gleich(spf_syn_glied(syntax, 1)->text, bis_text(SCHLÜSSELWORT_MARKE)))
     {
-        return erg;
-    }
-
-    SPF_glied_t* bezeichner = spf_syn_glied(syntax, 1);
-    if (!spf_syn_ist(syntax, SPF_GLIED_BEZEICHNER, 1) ||
-        !bis_text_ist_gleich(bezeichner->text, bis_text(SCHLÜSSELWORT_MARKE)))
-    {
-        return erg;
-    }
-
-    spf_syn_weiter(syntax, 2);
-
-    for (;;)
-    {
-        SYN_knoten_t* knoten = spf_syn_ausdruck_einlesen(speicher, syntax);
-        if (knoten->art != AST_KNOTEN_AUSDRUCK_BEZEICHNER)
+        SPF_glied_t* raute = spf_syn_weiter(syntax, 2);
+        for (;;)
         {
-            break;
-        }
-
-        SYN_ausdruck_t* ausdruck = knoten->ausdruck;
-        bis_feld_zgr_hinzufügen(speicher, &erg, syn_marke(speicher, knoten->spanne, ausdruck->bezeichner.wert));
-
-        if (!spf_syn_passt(syntax, SPF_GLIED_KOMMA))
-        {
-            break;
+            if (!spf_syn_ist(syntax, SPF_GLIED_BEZEICHNER, 0))
+            {
+                spf_syn_marke_melden(speicher, syntax, raute->spanne, "Nach '#marke' steht ein Name.");
+                break;
+            }
+            SPF_glied_t* name = spf_syn_weiter(syntax, 1);
+            bis_feld_zgr_hinzufügen(speicher, &erg, syn_marke(speicher, name->spanne, name->text));
+            if (!spf_syn_passt(syntax, SPF_GLIED_KOMMA))
+            {
+                break;
+            }
         }
     }
-
     return erg;
+}
+
+static void
+spf_syn_marke_melden(BIS_speicher_t* speicher, SPF_syntax_t* syntax, SPF_spanne_t spanne, const char* text)
+{
+    spf_diagnostik_melden_fehler(speicher, &syntax->diagnostik, spanne,
+        spf_fehler(speicher, bis_text((char*)text), SPF_FEHLER_KENNUNG_UNGÜLTIGE_DEKLARATION));
+}
+
+// Marken an einer Stelle, an der es keine gibt
+static void
+spf_syn_marken_verboten(BIS_speicher_t* speicher, SPF_syntax_t* syntax, BIS_Feld(SYN_marke_t*) marken)
+{
+    if (bis_feld_anzahl(marken) > 0)
+    {
+        SYN_marke_t* erste = bis_feld_zgr_element(marken, 0);
+        spf_syn_marke_melden(speicher, syntax, erste->spanne,
+            "'#marke' steht nur vor schablone, variante, vertrag, Routinen, Feldern, Einträgen und Parametern; "
+            "eine Sprungmarke wird '<name>.' geschrieben.");
+    }
+}
+
+// Marken an die Deklaration `dekl` hängen
+static void
+spf_syn_marken_anhängen(
+    BIS_speicher_t* speicher, SPF_syntax_t* syntax, SYN_knoten_t* dekl, BIS_Feld(SYN_marke_t*) marken)
+{
+    if (bis_feld_anzahl(marken) == 0)
+    {
+        return;
+    }
+    if (dekl != NULL && dekl->kategorie == AST_KNOTEN_KATEGORIE_DEKLARATION &&
+        (dekl->art == AST_KNOTEN_DEKLARATION_ROUTINE || dekl->art == AST_KNOTEN_DEKLARATION_SCHABLONE ||
+         dekl->art == AST_KNOTEN_DEKLARATION_VARIANTE || dekl->art == AST_KNOTEN_DEKLARATION_VERTRAG))
+    {
+        dekl->deklaration->marken = marken;
+        return;
+    }
+    spf_syn_marken_verboten(speicher, syntax, marken);
 }
 
 // anweisung {{{
@@ -1791,6 +1839,17 @@ static SYN_knoten_t*
 spf_syn_anweisung_einlesen_kern(BIS_speicher_t* speicher, SPF_syntax_t* syntax)
 {
     BIS_Feld(SYN_marke_t*) marken = spf_syn_marken_einlesen(speicher, syntax);
+
+    // Am Ende einer Folge und vor `fremd`, `#wenn` und `#fehler` steht nichts, das eine Marke trägt;
+    // was folgt, liest die Folge im nächsten Schritt
+    if (bis_feld_anzahl(marken) > 0 &&
+        (spf_syn_ist(syntax, SPF_GLIED_GKLAMMER_ZU, 0) || spf_syn_dateiende(syntax) ||
+         spf_syn_ist_direktive(syntax, SCHLÜSSELWORT_WENN) || spf_syn_ist_direktive(syntax, SCHLÜSSELWORT_FEHLER) ||
+         spf_syn_ist_schlüsselwort(syntax, SCHLÜSSELWORT_FREMD, 0) || spf_syn_ist_fremd_bereich(syntax)))
+    {
+        spf_syn_marken_verboten(speicher, syntax, marken);
+        return syn_anweisung_ungültig(speicher, spf_syn_glied(syntax, 0)->spanne);
+    }
 
     SYN_knoten_t* anweisung = NULL;
     SPF_glied_t* aktuelles_glied = spf_syn_glied(syntax, 0);
@@ -2064,7 +2123,9 @@ spf_syn_anweisung_einlesen_kern(BIS_speicher_t* speicher, SPF_syntax_t* syntax)
         anweisung = syn_anweisung_ungültig(speicher, spf_syn_glied(syntax, 0)->spanne);
     }
 
-    anweisung->anweisung->marken = marken;
+    spf_syn_marken_anhängen(speicher, syntax,
+        anweisung->art == AST_KNOTEN_ANWEISUNG_DEKLARATION ? anweisung->anweisung->deklaration.deklaration : NULL,
+        marken);
     spf_schöpfer_syntax_knoten_erstellt(syntax->schöpfer, syntax->quelle, anweisung);
 
     return anweisung;
@@ -3480,6 +3541,8 @@ spf_syn_routine_kern(BIS_speicher_t* speicher, SPF_syntax_t* syntax, SPF_glied_t
     {
         for (;;)
         {
+            BIS_Feld(SYN_marke_t*) marken = spf_syn_marken_einlesen(speicher, syntax);
+            g32 vor_marken = bis_feld_anzahl(parameter);
             // Empfaenger-Kurzformen: `(*ego)`, `(*konst ego)` oder `(ego)` als erster Parameter
             if (bis_feld_anzahl(parameter) == 0 &&
                 spf_syn_ist(syntax, SPF_GLIED_STERN, 0) &&
@@ -3584,6 +3647,16 @@ spf_syn_routine_kern(BIS_speicher_t* speicher, SPF_syntax_t* syntax, SPF_glied_t
                         bis_feld_zgr_hinzufügen(speicher, &mit_anweisungen, mit);
                     }
                 }
+            }
+
+            if (bis_feld_anzahl(parameter) > vor_marken)
+            {
+                SYN_knoten_t* letzter = bis_feld_zgr_element(parameter, vor_marken);
+                letzter->deklaration->marken = marken;
+            }
+            else
+            {
+                spf_syn_marken_verboten(speicher, syntax, marken); // `?T | typ` gibt es zur Laufzeit nicht
             }
 
             if (!spf_syn_passt(syntax, SPF_GLIED_STRICHPUNKT))

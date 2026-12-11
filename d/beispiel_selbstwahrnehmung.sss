@@ -1,11 +1,17 @@
-## Beispielprogramm: Selbstwahrnehmung mit `Selbst/Info` (k/introspection.md, sss-2e7.1)
+## Beispielprogramm: Selbstwahrnehmung mit `Selbst/Info` und `#marke` (k/introspection.md)
 ## Ausführen:                   e/sss d/beispiel_selbstwahrnehmung.sss
 ## Nativ:                       e/sss --backend x64 -o e/selbstwahrnehmung.exe d/beispiel_selbstwahrnehmung.sss
 ## Ohne Metadaten zur Laufzeit: e/sss --ohne-sw d/beispiel_selbstwahrnehmung.sss
 
 Selbst || #import "std/selbst.sss".
 
-Punkt || schablone { x, y | D32. }
+#marke tabelle
+Punkt || schablone
+{
+    x, y | D32.
+    #marke nicht_speichern
+    abstand | D32.
+}
 
 Form || variante
 {
@@ -36,6 +42,24 @@ FELDER || #! Anzahl_Felder().
 
 #wenn SELBSTWAHRNEHMUNG
 {
+    ## Wertet eine eigene Marke aus: Felder mit `nicht_speichern` bleiben weg
+    Gespeicherte || (s | *konst Selbst/Symbol)
+    {
+        weiche s/art
+        {
+            /Schablone(felder) =>
+            {
+                für f | felder
+                {
+                    weglassen | Bool = unwahr.
+                    für m | f/marken { wenn m == »nicht_speichern« { weglassen = wahr. } }
+                    wenn ¬weglassen { #ausgabe f/name }
+                }
+            }
+            sonst => {}
+        }
+    }
+
     ## Eine Routine für jedes Symbol: der Typ `*konst Selbst/Symbol` ist immer derselbe
     Beschreibe || (s | *konst Selbst/Symbol)
     {
@@ -79,6 +103,8 @@ FELDER || #! Anzahl_Felder().
         Beschreibe(Selbst/Info(Punkt)).
         Beschreibe(Selbst/Info(Form)).
         Beschreibe(Selbst/Info(Skaliere)).
+        #ausgabe Selbst/Info(Punkt)/marken[0]
+        Gespeicherte(Selbst/Info(Punkt)).
 
         werte | [3]N16.
         #ausgabe Selbst/Info(werte)/name
@@ -91,7 +117,7 @@ FELDER || #! Anzahl_Felder().
 
 Ausführen || () -> G32
 {
-    annahme(FELDER == 2).
+    annahme(FELDER == 3).
     #wenn SELBSTWAHRNEHMUNG { Zeige(). }
     sonst { #ausgabe »ohne Selbstwahrnehmung« }
     ergo 0.

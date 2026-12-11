@@ -245,6 +245,16 @@ spf_syn_listen_element(BIS_speicher_t* speicher, SPF_syntax_t* syntax, BIS_feld_
     {
         return false;
     }
+    BIS_Feld(SYN_marke_t*) marken = spf_syn_marken_einlesen(speicher, syntax);
+    if (spf_syn_ist(syntax, SPF_GLIED_GKLAMMER_ZU, 0) || spf_syn_dateiende(syntax))
+    {
+        spf_syn_marken_verboten(speicher, syntax, marken);
+        return false;
+    }
+    if (spf_syn_ist_direktive(syntax, SCHLÜSSELWORT_WENN) || spf_syn_ist_direktive(syntax, SCHLÜSSELWORT_FEHLER))
+    {
+        spf_syn_marken_verboten(speicher, syntax, marken);
+    }
     if (spf_syn_ist_direktive(syntax, SCHLÜSSELWORT_WENN))
     {
         spf_syn_bedingt_anfügen(speicher, liste, art, spf_syn_bedingt_einlesen(speicher, syntax, art, 2));
@@ -257,11 +267,11 @@ spf_syn_listen_element(BIS_speicher_t* speicher, SPF_syntax_t* syntax, BIS_feld_
     }
     switch (art)
     {
-        case SPF_LISTE_SCHABLONE: return spf_syn_schablone_mitglied(speicher, syntax, liste);
-        case SPF_LISTE_FELDER: return spf_syn_feld_mitglied(speicher, syntax, liste);
-        case SPF_LISTE_VARIANTE: return spf_syn_variante_mitglied(speicher, syntax, liste);
-        case SPF_LISTE_IMPL: return spf_syn_impl_mitglied(speicher, syntax, liste);
-        case SPF_LISTE_FREMD: return spf_syn_fremd_mitglied(speicher, syntax, liste);
+        case SPF_LISTE_SCHABLONE: return spf_syn_schablone_mitglied(speicher, syntax, liste, marken);
+        case SPF_LISTE_FELDER: return spf_syn_feld_mitglied(speicher, syntax, liste, marken);
+        case SPF_LISTE_VARIANTE: return spf_syn_variante_mitglied(speicher, syntax, liste, marken);
+        case SPF_LISTE_IMPL: return spf_syn_impl_mitglied(speicher, syntax, liste, marken);
+        case SPF_LISTE_FREMD: return spf_syn_fremd_mitglied(speicher, syntax, liste, marken);
         case SPF_LISTE_ANWEISUNGEN:
         case SPF_LISTE_DATEI: break;
     }

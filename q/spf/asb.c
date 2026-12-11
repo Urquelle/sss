@@ -1729,6 +1729,7 @@ syn_variante_liste_klonen(BIS_speicher_t* speicher, BIS_Feld(SYN_variante_eintra
         vek->felder = syn_feld_knoten_klonen(speicher, ve->felder);
         vek->diskriminante = syn_knoten_klonen(speicher, ve->diskriminante);
         vek->hat_ungültige_init = ve->hat_ungültige_init;
+        vek->marken = ve->marken;
         bis_feld_zgr_hinzufügen(speicher, &erg, vek);
     }
     return erg;
@@ -1939,6 +1940,7 @@ syn_knoten_klonen(BIS_speicher_t* speicher, SYN_knoten_t* knoten)
                 syn_knoten_klonen(speicher, q->initialisierung));
             SYN_deklaration_t* z = k->deklaration;
             z->ist_eingebettet = q->ist_eingebettet;
+            z->marken = q->marken;
             switch (knoten->art)
             {
                 case AST_KNOTEN_DEKLARATION_ROUTINE:
@@ -1968,7 +1970,6 @@ syn_knoten_klonen(BIS_speicher_t* speicher, SYN_knoten_t* knoten)
             SYN_knoten_t* k = syn_anweisung(speicher, knoten->art, knoten->spanne);
             SYN_anweisung_t* q = knoten->anweisung;
             SYN_anweisung_t* z = k->anweisung;
-            z->marken = q->marken;
             switch (knoten->art)
             {
                 case AST_KNOTEN_ANWEISUNG_BEDINGT:

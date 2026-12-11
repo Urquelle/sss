@@ -692,7 +692,8 @@ Einzelheiten: [`k/parallel-programming.md`](k/parallel-programming.md).
 ```sss
 Selbst || #import "std/selbst.sss".
 
-Punkt || schablone { x, y | D32. }
+Punkt || schablone { x, y | D32. #marke nicht_speichern
+                     z | D32. }
 
 Zeige || (s | *konst Selbst/Symbol)
 {
@@ -714,7 +715,8 @@ Ausführen || () -> G32
 - `Selbst/Info(…)` nimmt einen Typ, eine Routine oder einen Namen (dann dessen statischen Typ) und liefert `*konst Selbst/Symbol`. Das Argument wird nicht ausgewertet; derselbe Typ ergibt denselben Zeiger.
 - Gilt in `#!`, in der VM und nativ. Nur beschriebene Symbole bekommen Tabellen.
 - `--ohne-sw` schaltet die Metadaten zur Laufzeit ab: `#!` darf `Info` weiter nutzen, jede erreichbare Laufzeitverwendung ist ein Fehler, und `SELBSTWAHRNEHMUNG` ist `unwahr`.
-- Noch nicht: Verträge, Module, Methoden, `#marke`, `Beliebig`, Typ hinter `*dyn`, `Info` in abhängigen `#wenn`.
+- `#marke a, b` vor Deklarationen, Feldern, Einträgen und Parametern hängt Namen an, die `Info` in `marken` meldet; an anderen Stellen ist es ein Fehler.
+- Noch nicht: Verträge, Module, Methoden, `Beliebig`, Typ hinter `*dyn`, `Info` in abhängigen `#wenn`.
 
 Einzelheiten: [`k/introspection.md`](k/introspection.md).
 
