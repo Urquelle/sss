@@ -70,10 +70,6 @@ senker_selbst_typ_text(SPF_senker_t* s, SEM_datentyp_t* dt, w32 schlüssel, g32 
                 snprintf(puffer, sizeof(puffer), "[]");
             }
             BIS_text_t element = senker_selbst_typ_text(s, basis, schlüssel, tiefe + 1);
-            if (sem_datentyp_ist_konst(basis))
-            {
-                element = senker_selbst_verbinden(s, "konst ", element, "", leer);
-            }
             return senker_selbst_verbinden(s, puffer, element, "", leer);
         }
         case SPF_DATENTYP_ART_ROUTINE:
@@ -167,7 +163,7 @@ senker_selbst_schlüssel(SPF_senker_t* s, const char* art, const void* was)
 static g32
 senker_selbst_typ_eintrag(SPF_senker_t* s, SEM_datentyp_t* typ)
 {
-    typ = senker_selbst_voll(sem_datentyp_ohne_konst(s->speicher, typ));
+    typ = senker_selbst_voll(typ);
     return senker_selbst_anlegen(s, (SPF_senker_selbst_t){
         .schlüssel = senker_selbst_typ_text(s, typ, true, 0), .typ = typ });
 }
@@ -222,7 +218,7 @@ senker_selbst_verwenden(SPF_senker_t* s, SEM_datentyp_t* zeiger, SPF_spanne_t sp
 {
     if (s->selbst_symbol == NULL)
     {
-        s->selbst_symbol = senker_selbst_voll(sem_datentyp_ohne_konst(s->speicher, zeiger->zeiger.basis));
+        s->selbst_symbol = senker_selbst_voll(zeiger->zeiger.basis);
     }
     SPF_senker_selbst_verwendung_t verwendung = {
         .routine_id = s->aktuelle_routine->id, .spanne = spanne, .was = was };
@@ -346,7 +342,6 @@ senker_selbst_feldangabe(
     senker_selbst_verweis(s, adr, dt, "typ", typ);
     senker_selbst_ganz(s, adr, dt, "versatz", versatz);
     senker_selbst_bool(s, adr, dt, "eingebettet", eingebettet);
-    senker_selbst_bool(s, adr, dt, "konstant", sem_datentyp_ist_konst(typ));
 }
 
 // Felder einer Schablone als `[]Feldangabe` an `adr`, Abstände um `ab` verschoben
@@ -580,7 +575,7 @@ senker_selbst_methoden(SPF_senker_t* s, g32 adr, SEM_datentyp_t* symbol, BIS_tex
         SEM_impl_eintrag_t* imp = bis_sf_element(&quelle->impls, i);
         if (imp->ist_generisch_vorlage || imp->verworfen || imp->ziel_typ == NULL ||
             !bis_text_ist_gleich(schlüssel, senker_selbst_typ_text(s,
-                senker_selbst_voll(sem_datentyp_ohne_konst(s->speicher, imp->ziel_typ)), true, 0)))
+                senker_selbst_voll(imp->ziel_typ), true, 0)))
         {
             continue;
         }
@@ -837,7 +832,6 @@ senker_selbst_füllen(SPF_senker_t* s, SPF_senker_selbst_t eintrag)
         {
             g32 daten = senker_selbst_art(s, art_adr, art, "Zeiger", &e);
             senker_selbst_verweis(s, daten, e->felder_schablone, "ziel", dt->zeiger.basis);
-            senker_selbst_bool(s, daten, e->felder_schablone, "konstant", sem_datentyp_ist_konst(dt->zeiger.basis));
             senker_selbst_bool(s, daten, e->felder_schablone, "mehrfach", dt->zeiger.ist_mehrfach);
         } break;
         case SPF_DATENTYP_ART_FELD:
@@ -845,14 +839,9 @@ senker_selbst_füllen(SPF_senker_t* s, SPF_senker_selbst_t eintrag)
             w32 ist_sicht = dt->feld.anzahl < 0;
             g32 daten = senker_selbst_art(s, art_adr, art, ist_sicht ? "Sicht" : "Feld", &e);
             senker_selbst_verweis(s, daten, e->felder_schablone, "element", dt->feld.basis);
-            if (ist_sicht)
-            {
-                senker_selbst_bool(s, daten, e->felder_schablone, "konstant", sem_datentyp_ist_konst(dt->feld.basis));
-            }
-            else
+            if (!ist_sicht)
             {
                 senker_selbst_ganz(s, daten, e->felder_schablone, "länge", dt->feld.anzahl);
-                senker_selbst_bool(s, daten, e->felder_schablone, "konstant", sem_datentyp_ist_konst(dt->feld.basis));
             }
         } break;
         case SPF_DATENTYP_ART_SCHABLONE:
@@ -892,14 +881,11 @@ senker_selbst_füllen(SPF_senker_t* s, SPF_senker_selbst_t eintrag)
 // `Beliebig` auf dem Stapel: Adresse, Beschreibung und ob geschrieben werden darf
 static g32
 senker_selbst_beliebig_füllen(
-    SPF_senker_t* s, SEM_datentyp_t* beliebig_dt, g32 daten_zgr, g32 symbol_adr, w32 veränderlich)
+    SPF_senker_t* s, SEM_datentyp_t* beliebig_dt, g32 daten_zgr, g32 symbol_adr)
 {
     g32 adr = senker_emit_alloka(s, beliebig_dt->größe);
     senker_emit_speichern(s, senker_selbst_feld(s, adr, beliebig_dt, "daten", NULL), daten_zgr, SPF_IR_TYP_ZEIGER);
     senker_emit_speichern(s, senker_selbst_feld(s, adr, beliebig_dt, "typ", NULL), symbol_adr, SPF_IR_TYP_ZEIGER);
-    // Der Platz kann aus einem früheren Schleifendurchlauf belegt sein: immer schreiben
-    senker_emit_speichern(s, senker_selbst_feld(s, adr, beliebig_dt, "veränderlich", NULL),
-        senker_konst_bool(s, veränderlich), SPF_IR_TYP_BOOL);
     return adr;
 }
 
@@ -907,7 +893,7 @@ senker_selbst_beliebig_füllen(
 static SEM_datentyp_t*
 senker_selbst_beliebig_typ(SPF_senker_t* s, SEM_datentyp_t* dt, SPF_spanne_t spanne, const char* was)
 {
-    SEM_datentyp_t* voll = senker_selbst_voll(sem_datentyp_ohne_konst(s->speicher, dt));
+    SEM_datentyp_t* voll = senker_selbst_voll(dt);
     SEM_datentyp_t* typ_feld = NULL;
     (void)senker_schablone_feld_versatz(voll, bis_text("typ"), &typ_feld);
     senker_selbst_verwenden(s, typ_feld, spanne, was);
@@ -920,7 +906,7 @@ senker_selbst_beliebig(
 {
     SEM_datentyp_t* dt = senker_selbst_beliebig_typ(s, beliebig_dt, spanne, "»Beliebig«");
     g32 symbol = senker_global_adresse(s, senker_selbst_eintrag(s, basis_dt, NULL));
-    return senker_selbst_beliebig_füllen(s, dt, daten_zgr, symbol, !sem_datentyp_ist_konst(basis_dt));
+    return senker_selbst_beliebig_füllen(s, dt, daten_zgr, symbol);
 }
 
 // `Dahinter(d)`: Die Methodentabelle nennt den Typ. Je Ausprägung des Vertrags ein Vergleich.
@@ -978,7 +964,7 @@ senker_selbst_dahinter(SPF_senker_t* s, SYN_knoten_t* knoten)
     s->aktueller_block = ende;
 
     return senker_selbst_beliebig_füllen(s, dt, daten,
-        senker_emit_laden(s, symbol_platz, SPF_IR_TYP_ZEIGER), !sem_datentyp_ist_konst(dyn_dt));
+        senker_emit_laden(s, symbol_platz, SPF_IR_TYP_ZEIGER));
 }
 
 // Hängt an die offene Routine einen Aufruf von `ziel` an

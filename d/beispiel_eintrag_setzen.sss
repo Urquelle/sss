@@ -49,13 +49,13 @@ Fülle || (w | Selbst/Beliebig; zahlen | []G32)
         feld | Selbst/Beliebig = Selbst/Feld(w; i).
         wenn feld/typ == Selbst/Info(G32) ∧ i < zahlen/länge
         {
-            *Selbst/AlsVeränderlich(G32; feld) = zahlen[i].
+            *Selbst/Als(G32; feld) = zahlen[i].
         }
         i += 1.
     }
 }
 
-Zeige || (f | *konst Form)
+Zeige || (f | *Form)
 {
     weiche *f
     {

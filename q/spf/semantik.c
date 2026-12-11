@@ -1703,11 +1703,6 @@ sem_variable_analysieren(
         sem_fehler_wert_fehlt(speicher, semantik, knoten->spanne, "Der Wert der globalen Variable", symbol->name);
     }
 
-    if (sem_datentyp_ist_konst(datentyp))
-    {
-        symbol->art = SYM_KONSTANTE;
-    }
-
     symbol->datentyp = datentyp;
     knoten->symbol = symbol;
     knoten->datentyp = datentyp;
@@ -3535,9 +3530,8 @@ sem_deklaration_analysieren(
                 datentyp = semantik->typen.ungültig;
             }
 
-            enum SEM_symbol_art_e sym_art = sem_datentyp_ist_konst(datentyp) ? SYM_KONSTANTE : SYM_VARIABLE;
             SEM_symbol_t sym = sem_symbol_datentyp(
-                speicher, knoten->spanne, sym_art, SYM_BEHANDELT, name, datentyp);
+                speicher, knoten->spanne, SYM_VARIABLE, SYM_BEHANDELT, name, datentyp);
 
             SEM_symbol_t* sym_zgr = sem_registrieren_symbol(speicher, semantik, semantik->zone, sym.name, &sym);
             if (!sym_zgr)
@@ -3821,11 +3815,6 @@ sem_spezifizierung_analysieren(
         } break;
     }
 
-    if (spezifizierung->ist_konst && Datentyp_Gültig(erg))
-    {
-        erg = sem_datentyp_mit_konst(speicher, erg);
-    }
-
     return erg;
 }
 
@@ -4005,82 +3994,74 @@ sem_ist_adressierbar(SEM_t* semantik, SYN_knoten_t* knoten)
     return false;
 }
 
+// Liegt die Stelle in einem unveränderlichen Wert? Unveränderlich sind Wertparameter, Konstanten und das Element
+// einer »für«-Schleife samt allem, was direkt in ihnen liegt. Hinter Zeigern und Sichten darf immer geschrieben werden.
 static w32
-sem_ist_konst_lwert(SYN_knoten_t* knoten)
+sem_ist_beliebig_feld(SYN_knoten_t* knoten)
+{
+    while (knoten != NULL && knoten->art == AST_KNOTEN_AUSDRUCK_KLAMMER && knoten->ausdruck != NULL)
+    {
+        knoten = knoten->ausdruck->klammer.ausdruck;
+    }
+    if (knoten == NULL || knoten->art != AST_KNOTEN_AUSDRUCK_EIGENSCHAFT || knoten->ausdruck == NULL)
+    {
+        return false;
+    }
+    SYN_knoten_t* basis = knoten->ausdruck->eigenschaft.basis;
+    SEM_datentyp_t* dt = basis != NULL ? basis->datentyp : NULL;
+    if (dt != NULL && dt->art == SPF_DATENTYP_ART_ZEIGER)
+    {
+        dt = dt->zeiger.basis;
+    }
+    return dt != NULL && sem_datentyp_ist_beliebig(dt);
+}
+
+static w32
+sem_ist_unveränderlich(SYN_knoten_t* knoten)
 {
     if (knoten == NULL) return false;
 
     if (knoten->art == AST_KNOTEN_AUSDRUCK_BEZEICHNER)
     {
-        if (knoten->symbol != NULL && knoten->symbol->art == SYM_KONSTANTE)
-        {
-            return true;
-        }
-        return sem_datentyp_ist_konst(knoten->datentyp);
-    }
-
-    if (knoten->art == AST_KNOTEN_AUSDRUCK_UNÄR &&
-        knoten->ausdruck != NULL &&
-        knoten->ausdruck->unär.op == AST_AUSDRUCK_UNÄR_DEREF)
-    {
-        SYN_knoten_t* op = knoten->ausdruck->unär.ausdruck;
-        if (op != NULL && op->datentyp != NULL && op->datentyp->art == SPF_DATENTYP_ART_ZEIGER)
-        {
-            return sem_datentyp_ist_konst(op->datentyp->zeiger.basis);
-        }
-        return false;
+        return knoten->symbol != NULL && knoten->symbol->art == SYM_KONSTANTE;
     }
 
     if (knoten->art == AST_KNOTEN_AUSDRUCK_INDEX && knoten->ausdruck != NULL)
     {
         SYN_knoten_t* basis = knoten->ausdruck->index.basis;
-        if (sem_datentyp_ist_konst(knoten->datentyp)) return true;
-        if (basis != NULL && basis->datentyp != NULL)
-        {
-            if (basis->datentyp->art == SPF_DATENTYP_ART_ZEIGER)
-            {
-                return sem_datentyp_ist_konst(basis->datentyp->zeiger.basis);
-            }
-            if (basis->datentyp->art == SPF_DATENTYP_ART_FELD)
-            {
-                if (sem_datentyp_ist_konst(basis->datentyp->feld.basis)) return true;
-                // Feste Felder [N]T liegen direkt im Besitzer; Slices []T referenzieren Puffer
-                if (basis->datentyp->feld.anzahl >= 0)
-                {
-                    return sem_ist_konst_lwert(basis);
-                }
-                return false;
-            }
-        }
-        return false;
+        // Feste Felder [N]T liegen direkt im Besitzer; Sichten []T verweisen auf fremden Speicher
+        return basis != NULL && basis->datentyp != NULL && basis->datentyp->art == SPF_DATENTYP_ART_FELD &&
+            basis->datentyp->feld.anzahl >= 0 && sem_ist_unveränderlich(basis);
     }
 
     if (knoten->art == AST_KNOTEN_AUSDRUCK_EIGENSCHAFT && knoten->ausdruck != NULL)
     {
         SYN_knoten_t* basis = knoten->ausdruck->eigenschaft.basis;
-        if (sem_datentyp_ist_konst(knoten->datentyp)) return true;
-        if (basis != NULL && basis->datentyp != NULL)
+        if (basis == NULL || basis->datentyp == NULL)
         {
-            if (basis->datentyp->art == SPF_DATENTYP_ART_ZEIGER)
-            {
-                return sem_datentyp_ist_konst(basis->datentyp->zeiger.basis);
-            }
-            if (basis->datentyp->art == SPF_DATENTYP_ART_FELD && basis->datentyp->feld.anzahl >= 0)
-            {
-                return true; // /länge und /daten auf [N]T sind nicht beschreibbar
-            }
-            if (basis->datentyp->art == SPF_DATENTYP_ART_TEXT)
-            {
-                return true;
-            }
-            return sem_ist_konst_lwert(basis);
+            return false;
         }
-        return false;
+        SEM_datentyp_t* dt = basis->datentyp;
+        SEM_datentyp_t* besitzer = dt->art == SPF_DATENTYP_ART_ZEIGER ? dt->zeiger.basis : dt;
+        // Die Felder von `Beliebig` halten Wert und Typ zusammen; wer sie änderte, könnte den Typ fälschen
+        if (besitzer != NULL && sem_datentyp_ist_beliebig(besitzer))
+        {
+            return true;
+        }
+        if (dt->art == SPF_DATENTYP_ART_ZEIGER)
+        {
+            return basis->symbol != NULL && basis->symbol->zeigt_unveränderlich;
+        }
+        if ((dt->art == SPF_DATENTYP_ART_FELD && dt->feld.anzahl >= 0) || dt->art == SPF_DATENTYP_ART_TEXT)
+        {
+            return true; // /länge und /daten sind nicht beschreibbar
+        }
+        return sem_ist_unveränderlich(basis);
     }
 
     if (knoten->art == AST_KNOTEN_AUSDRUCK_KLAMMER && knoten->ausdruck != NULL)
     {
-        return sem_ist_konst_lwert(knoten->ausdruck->klammer.ausdruck);
+        return sem_ist_unveränderlich(knoten->ausdruck->klammer.ausdruck);
     }
 
     return false;
@@ -5099,10 +5080,13 @@ sem_ausdruck_analysieren_kern(
                     }
                     else
                     {
-                        SEM_datentyp_t* ziel_t = sem_ist_konst_lwert(operand)
-                            ? sem_datentyp_mit_konst(speicher, operand->datentyp)
-                            : operand->datentyp;
-                        knoten->datentyp = sem_datentyp_zeiger(speicher, ziel_t);
+                        if (sem_ist_beliebig_feld(operand))
+                        {
+                            spf_diagnostik_melden_fehler_speicher_sicherheit(
+                                speicher, semantik->diagnostik, knoten->spanne,
+                                bis_text("Von den Feldern eines 'Beliebig' gibt es keine Adresse."));
+                        }
+                        knoten->datentyp = sem_datentyp_zeiger(speicher, operand->datentyp);
                     }
                 } break;
 
@@ -5811,25 +5795,6 @@ sem_ausdruck_analysieren_kern(
                                 knoten->datentyp = semantik->typen.ungültig;
                                 return;
                             }
-                            // Pruefen, ob veränderliche (*ego)-Methode auf konst-Empfänger aufgerufen wird
-                            if (gef_m->ego_ist_zeiger && bis_feld_anzahl(mdt->routine.parameter) > 0)
-                            {
-                                SEM_datentyp_t* ego_pdt = *(SEM_datentyp_t**)bis_feld_zgr_element(mdt->routine.parameter, 0);
-                                w32 ego_ist_konst = (ego_pdt != NULL && ego_pdt->art == SPF_DATENTYP_ART_ZEIGER &&
-                                                     sem_datentyp_ist_konst(ego_pdt->zeiger.basis));
-                                if (!ego_ist_konst)
-                                {
-                                    w32 eb_konst = (eb->datentyp->art == SPF_DATENTYP_ART_ZEIGER)
-                                        ? sem_datentyp_ist_konst(eb->datentyp->zeiger.basis)
-                                        : sem_ist_konst_lwert(eb);
-                                    if (eb_konst)
-                                    {
-                                        spf_diagnostik_melden_fehler_speicher_sicherheit(
-                                            speicher, semantik->diagnostik, knoten->spanne,
-                                            bis_text("Veränderliche (*ego)-Methode darf nicht auf einem schreibgeschützten (konst) Wert aufgerufen werden."));
-                                    }
-                                }
-                            }
                             for (g32 ai = 0; ai < arg_anz; ++ai)
                             {
                                 SEM_datentyp_t* pdt = *(SEM_datentyp_t**)bis_feld_zgr_element(mdt->routine.parameter, ai + 1);
@@ -6198,10 +6163,6 @@ sem_ausdruck_analysieren_kern(
                 if (bis_text_ist_gleich(name, bis_text("daten")))
                 {
                     SEM_datentyp_t* elem = ziel_dt->feld.basis;
-                    if (ziel_dt->feld.anzahl >= 0 && sem_ist_konst_lwert(basis))
-                    {
-                        elem = sem_datentyp_mit_konst(speicher, elem);
-                    }
                     SEM_datentyp_t* ddt = sem_datentyp_mehrfach_zeiger(speicher, elem);
                     knoten->datentyp = ddt;
                     eigenschaft->datentyp = ddt;
@@ -6218,7 +6179,7 @@ sem_ausdruck_analysieren_kern(
                 }
                 if (bis_text_ist_gleich(name, bis_text("daten")))
                 {
-                    SEM_datentyp_t* ddt = sem_datentyp_mehrfach_zeiger(speicher, sem_datentyp_mit_konst(speicher, semantik->typen.n8));
+                    SEM_datentyp_t* ddt = sem_datentyp_mehrfach_zeiger(speicher, semantik->typen.n8);
                     knoten->datentyp = ddt;
                     eigenschaft->datentyp = ddt;
                     break;
@@ -7448,7 +7409,7 @@ sem_anweisung_analysieren_kern(
                     }
                     else if (links->art == AST_KNOTEN_AUSDRUCK_BEZEICHNER && links->symbol != NULL &&
                         links->symbol->art == SYM_KONSTANTE &&
-                        (links->symbol->ist_parameter || sem_datentyp_ist_konst(links->datentyp)))
+                        links->symbol->ist_parameter)
                     {
                         spf_diagnostik_melden_fehler_speicher_sicherheit(
                             speicher, semantik->diagnostik, links->spanne,
@@ -7460,11 +7421,11 @@ sem_anweisung_analysieren_kern(
                             speicher, semantik->diagnostik, links->spanne, links);
                     }
                 }
-                else if (sem_ist_konst_lwert(links))
+                else if (sem_ist_unveränderlich(links))
                 {
                     spf_diagnostik_melden_fehler_speicher_sicherheit(
                         speicher, semantik->diagnostik, links->spanne,
-                        bis_text("Schreibzugriff auf schreibgeschützte (konst) Speicherstelle nicht erlaubt."));
+                        bis_text("Schreiben in einen unveränderlichen Wert (Parameter, Konstante, »für«-Element oder Feld von 'Beliebig') ist nicht erlaubt."));
                 }
             }
             else if (links->datentyp == NULL)

@@ -24,22 +24,22 @@ static const char qs_selbst_programm[] =
     "#marke wichtig\n"
     "Merke || (#marke streng, geheim passwort | Text; offen | G32) { }\n"
     "#wenn SELBSTWAHRNEHMUNG { #marke gewählt\n Gewählt || schablone { x | G32. } }\n"
-    "Teile || (a | G32; b | *konst Punkt) -> (ganz | G32; rest | G32) { ergo ganz = a; rest = a. }\n"
+    "Teile || (a | G32; b | *Punkt) -> (ganz | G32; rest | G32) { ergo ganz = a; rest = a. }\n"
     "Summe || (werte | ..G32) -> G32 { ergo 0. }\n"
     "Name || (?T | typ) -> Text { ergo Selbst/Info(T)/name. }\n"
     "Zahl || () -> N64 { ergo Selbst/Info(Punkt)/größe. }\n"
     "global | Text = Selbst/Info(Punkt)/name.\n"
-    "Felder || (s | *konst Selbst/Symbol) -> []Selbst/Feldangabe\n"
+    "Felder || (s | *Selbst/Symbol) -> []Selbst/Feldangabe\n"
     "{\n"
     "  weiche s/art { /Schablone(f) => { ergo f. } sonst => {} }\n"
     "  leer | []Selbst/Feldangabe = {}. ergo leer.\n"
     "}\n"
-    "Einträge || (s | *konst Selbst/Symbol) -> []Selbst/Eintrag\n"
+    "Einträge || (s | *Selbst/Symbol) -> []Selbst/Eintrag\n"
     "{\n"
     "  weiche s/art { /Variante(e) => { ergo e. } sonst => {} }\n"
     "  leer | []Selbst/Eintrag = {}. ergo leer.\n"
     "}\n"
-    "Signatur || (s | *konst Selbst/Symbol) -> Selbst/Signatur\n"
+    "Signatur || (s | *Selbst/Symbol) -> Selbst/Signatur\n"
     "{\n"
     "  weiche s/art { /Routine(r) => { ergo r. } /Routinentyp(r) => { ergo r. } sonst => {} }\n"
     "  leer | Selbst/Signatur = {}. ergo leer.\n"
@@ -61,7 +61,7 @@ static const char qs_selbst_programm[] =
     "  l |= Selbst/Info(Liste[G32]).\n"
     "  annahme(l/name == »Liste[G32]« ∧ Felder(l)[0]/typ/name == »[]G32«).\n"
     "  t |= Signatur(Selbst/Info(Teile)).\n"
-    "  annahme(t/parameter/länge == 2 ∧ t/parameter[1]/name == »b« ∧ t/parameter[1]/typ/name == »*konst Punkt«).\n"
+    "  annahme(t/parameter/länge == 2 ∧ t/parameter[1]/name == »b« ∧ t/parameter[1]/typ/name == »*Punkt«).\n"
     "  annahme(t/ergebnisse/länge == 2 ∧ t/ergebnisse[1]/name == »rest« ∧ ¬t/variadisch ∧ ¬t/fremd).\n"
     "  annahme(Signatur(Selbst/Info(Summe))/variadisch).\n"
     "  r |= Signatur(Selbst/Info(Rechner)).\n"
@@ -70,7 +70,6 @@ static const char qs_selbst_programm[] =
     "  zq |= &q.\n"
     "  werte | [4]N16.\n"
     "  annahme(Selbst/Info(q) == p ∧ Selbst/Info(*zq) == p ∧ Selbst/Info(zq) == Selbst/Info(*Punkt)).\n"
-    "  annahme(Selbst/Info(zq) != Selbst/Info(*konst Punkt)).\n"
     "  annahme(Selbst/Info(q/x)/name == »D32« ∧ Selbst/Info(werte[0])/name == »N16«).\n"
     "  annahme(Selbst/Info(werte)/name == »[4]N16« ∧ Selbst/Info([*]N8)/name == »[*]N8«).\n"
     "  annahme(Selbst/Info(Selbst/Symbol)/name == »Symbol«).\n"
@@ -104,7 +103,7 @@ static const char qs_selbst_beliebig[] =
     "Paar[T] || schablone { a, b | T. }\n"
     "Basis || schablone { id | G32. }\n"
     "Kind || schablone { mit basis | Basis. extra | G32. }\n"
-    "Konto || schablone { stand | G32. nummer | konst G32. werte | []G32. nur_lesen | []konst G32. ziel | *G32. }\n"
+    "Konto || schablone { stand | G32. nummer | G32. werte | []G32. nur_lesen | []G32. ziel | *G32. }\n"
     "Halter || schablone { w | Selbst/Beliebig. n | G32. }\n"
     "Zeigbar || vertrag { Zeige || (*ego). }\n"
     "Kiste[T] || schablone { wert | T. }\n"
@@ -127,9 +126,8 @@ static const char qs_selbst_beliebig[] =
     "Weiter || (werte | ..Selbst/Beliebig) -> N64 { ergo Zähle(..werte). }\n"
     "Typname || (d | *dyn Zeigbar) -> Text { ergo Selbst/Dahinter(d)/typ/name. }\n"
     "Marke || (d | *dyn Leer) -> Text { ergo Selbst/Dahinter(d)/typ/name. }\n"
-    "Nur_Lesen || (d | *konst dyn Zeigbar) -> Bool { w | Selbst/Beliebig = Selbst/Dahinter(d). ergo ¬w/veränderlich. }\n"
     "Alle || (teile | ..*dyn Zeigbar) -> Text { ergo Typname(teile[1]). }\n"
-    "Schreibe || (w | Selbst/Beliebig) { p | *G32 = Selbst/AlsVeränderlich(G32; w). *p = *p + 100. }\n"
+    "Schreibe || (w | Selbst/Beliebig) { p | *G32 = Selbst/Als(G32; w). *p = *p + 100. }\n"
     "Generisch || (wert | ?T) -> Text { lokal | T = wert. w | Selbst/Beliebig = &lokal. ergo w/typ/name. }\n"
     "Anzahl || () -> N64 { p | Paar[G32]. ergo Selbst/Länge(&p). }\n"
     "FELDER || #! Anzahl().\n"
@@ -166,16 +164,13 @@ static const char qs_selbst_beliebig[] =
     "  konto | Konto = { /stand = 1; /nummer = 2; /werte = zahlen; /nur_lesen = zahlen; /ziel = &zahl }.\n"
     "  kw | Selbst/Beliebig = &konto.\n"
     "  annahme(Selbst/Länge(kw) == 5 ∧ Selbst/Länge(Selbst/Feld(kw; 2)) == 3).\n"
-    "  annahme(Selbst/Feld(kw; 0)/veränderlich ∧ ¬Selbst/Feld(kw; 1)/veränderlich).\n"
-    "  annahme(Selbst/Element(Selbst/Feld(kw; 2); 0)/veränderlich).\n"
-    "  annahme(¬Selbst/Element(Selbst/Feld(kw; 3); 0)/veränderlich).\n"
     "  Schreibe(Selbst/Feld(kw; 0)). Schreibe(Selbst/Element(Selbst/Feld(kw; 2); 1)).\n"
     "  Schreibe(Selbst/Ziel(Selbst/Feld(kw; 4))). Schreibe(Selbst/Element(&sicht; 2)).\n"
     "  annahme(konto/stand == 101 ∧ zahlen[1] == 100 ∧ zahl == 101 ∧ zahlen[2] == 100).\n"
-    "  fest | konst Konto = konto. annahme(¬Selbst/Feld(&fest; 0)/veränderlich).\n"
+    "  fest | Konto = konto. annahme(Selbst/Länge(&fest) == 5).\n"
     "  kiste | Kiste[G32] = { /wert = 3 }. n8 | Kiste[N8].\n"
     "  annahme(Typname(&kiste) == »Kiste[G32]« ∧ Typname(&x) == »G32« ∧ Alle(&kiste; &n8) == »Kiste[N8]«).\n"
-    "  annahme(Alle(&n8; 5) == »G32« ∧ Nur_Lesen(&kiste)).\n"
+    "  annahme(Alle(&n8; 5) == »G32«).\n"
     "  ea | A. eb | B. annahme(Marke(&ea) == »A« ∧ Marke(&eb) == »B«).\n"
     "  #ausgabe 2718\n"
     "  ergo 0.\n"
@@ -194,7 +189,7 @@ static const char qs_selbst_setzen[] =
     "  Rechne | (G32) -> G32. Vielleicht | Option[*G32]. Tief | { z | *G32. }. Sicht | []*G32. }\n"
     "Breit || variante(N16) { Aus = 3. An = 700. }\n"
     "Vorz || variante(G16) { Minus = -2. Plus = 7. }\n"
-    "Einträge || (s | *konst Selbst/Symbol) -> []Selbst/Eintrag\n"
+    "Einträge || (s | *Selbst/Symbol) -> []Selbst/Eintrag\n"
     "{\n"
     "  weiche s/art { /Variante(e) => { ergo e. } sonst => {} }\n"
     "  leer | []Selbst/Eintrag = {}. ergo leer.\n"
@@ -210,7 +205,7 @@ static const char qs_selbst_setzen[] =
     "  annahme(¬e[10]/setzbar ∧ e[11]/setzbar ∧ ¬e[12]/setzbar ∧ e[13]/setzbar ∧ e[5]/anfang/länge == 0).\n"
     "  Setze(&d; 2). annahme(Selbst/AktiverEintrag(&d) == 2).\n"
     "  annahme(Wert(Selbst/Feld(Selbst/Feld(&d; 0); 0)) == 80 ∧ Wert(Selbst/Feld(&d; 1)) == 0).\n"
-    "  *Selbst/AlsVeränderlich(N8; Selbst/Feld(&d; 1)) = 9.\n"
+    "  *Selbst/Als(N8; Selbst/Feld(&d; 1)) = 9.\n"
     "  weiche d { /Paar(s; n) => { annahme(s/port == 80 ∧ s/rechne(4) == 8 ∧ n == 9). } sonst => { unerreichbar. } }\n"
     "  Setze(&d; 2). annahme(Wert(Selbst/Feld(&d; 1)) == 0).\n"
     "  Setze(&d; 3). annahme(Wert(Selbst/Feld(Selbst/Element(Selbst/Feld(&d; 0); 1); 0)) == 80).\n"
@@ -274,7 +269,7 @@ static const char qs_selbst_stufe4[] =
     "}\n"
     "Zahl || (?n | N64) -> Bool { #wenn Selbst/Info([4]G8)/größe == n { ergo wahr. } sonst { ergo unwahr. } }\n"
     "Halter[T] || schablone { wert | T.\n #wenn Selbst/HatFeld(T; »id«) { schlüssel | G32. } }\n"
-    "Namen || (s | *konst Selbst/Symbol) -> N64\n"
+    "Namen || (s | *Selbst/Symbol) -> N64\n"
     "{\n"
     "  weiche s/art { /Modul(m) => { ergo m/länge. } sonst => {} }\n"
     "  ergo 0.\n"
@@ -419,7 +414,7 @@ selbst_prüfer_fehler_prüfen(SPF_schöpfer_t* schöpfer, Selbst_Prüfer* prüfe
     (void)prüfer;
     BIS_betriebssystem_t bs = bis_bs();
 
-#define QS_G(A) QS_SW "V || vertrag { M || (*konst ego) -> G32. }\nListe[T] || schablone { d | []T. }\n" \
+#define QS_G(A) QS_SW "V || vertrag { M || (*ego) -> G32. }\nListe[T] || schablone { d | []T. }\n" \
     "Id || (x | ?T) -> T { ergo x. }\nF || () -> G32 { ergo 1. }\nG || () { a |= Selbst/Info(" A "). }"
     static const char* const fälle[][2] = {
         { QS_G("V/Fehlt"), "nicht" },
@@ -555,8 +550,8 @@ selbst_prüfer_beliebig_prüfen(SPF_schöpfer_t* schöpfer, Selbst_Prüfer* prü
         { QS_BEL("w | Selbst/Beliebig = { /typ = Selbst/Info(G64) }."), "lässt sich nicht zusammensetzen" },
         { QS_BEL("w | Selbst/Beliebig = { }."), "lässt sich nicht zusammensetzen" },
         { QS_BEL("a | = { /typ = Selbst/Info(G64) }. w | Selbst/Beliebig = a."), "entsteht aus einem Zeiger" },
-        { QS_BEL("w | Selbst/Beliebig = &x. w/typ = Selbst/Info(G64)."), "schreibgeschützt" },
-        { QS_BEL("w | Selbst/Beliebig = &x. w/veränderlich = wahr."), "schreibgeschützt" },
+        { QS_BEL("w | Selbst/Beliebig = &x. w/typ = Selbst/Info(G64)."), "unveränderlichen Wert" },
+        { QS_BEL("w | Selbst/Beliebig = &x. q |= &w/typ."), "keine Adresse" },
         { QS_BEL("q | *G64 = Selbst/Umdeuten(G64; (&x))."), "vorbehalten" },
         { QS_BEL("N(p)."), "entsteht aus einem Zeiger" },
         { QS_BEL("N(5)."), "entsteht aus einem Zeiger" },
@@ -583,14 +578,10 @@ selbst_prüfer_abbruch_prüfen(SPF_schöpfer_t* schöpfer, Selbst_Prüfer* prüf
     (void)prüfer;
     BIS_betriebssystem_t bs = bis_bs();
 
-#define QS_ABB(A) QS_SW "Option[T] || variante { Nichts. Etwas | T. }\n" "K || schablone { a | konst G32. }\n" \
-    "S || (w | Selbst/Beliebig) { p |= Selbst/AlsVeränderlich(G32; w). *p = 1. }\n" \
-    "P || (n | G32) { S(&n). }\n" \
+#define QS_ABB(A) QS_SW "Option[T] || variante { Nichts. Etwas | T. }\n" "K || schablone { a | G32. }\n" \
+    "S || (w | Selbst/Beliebig) { p |= Selbst/Als(G32; w). *p = 1. }\n" \
     "Ausführen || () -> G32 { x | G32. k | K. w | [2]G32. " A " ergo 0. }"
     static const char* const fälle[] = {
-        QS_ABB("c | konst G32 = 3. S(&c)."),
-        QS_ABB("P(3)."),
-        QS_ABB("S(Selbst/Feld(&k; 0))."),
         QS_ABB("p |= Selbst/Als(G64; &x)."),
         QS_ABB("S(Selbst/Element(&w; 2))."),
         QS_ABB("S(Selbst/Feld(&k; 1))."),
@@ -598,7 +589,6 @@ selbst_prüfer_abbruch_prüfen(SPF_schöpfer_t* schöpfer, Selbst_Prüfer* prüf
         QS_ABB("S(Selbst/Ziel(&x))."),
         QS_ABB("Selbst/SetzeEintrag(&x; 0)."),
         QS_ABB("o | Option[G32]. Selbst/SetzeEintrag(&o; 2)."),
-        QS_ABB("o | konst Option[G32] = /Nichts. Selbst/SetzeEintrag(&o; 0)."),
         QS_ABB("o | Option[*G32] = /Nichts. Selbst/SetzeEintrag(&o; 1)."),
     };
     for (size_t i = 0; i < sizeof(fälle) / sizeof(fälle[0]); ++i)
@@ -669,9 +659,9 @@ selbst_prüfer_selbstbezug_prüfen(SPF_schöpfer_t* schöpfer, Selbst_Prüfer* p
     // Keine Routine nennt die Typen in ihrer Signatur: so trat der falsche Zyklus auf
     static const char* const erlaubt[] = {
         "K || schablone { w | G32. n | *K. }",
-        "K || schablone { w | G32. n | *konst K. }",
+        "K || schablone { w | G32. n | *K. }",
         "K || schablone { n | []K. m | [*]K. }",
-        "Option[T] || variante { Nichts. Etwas | T. }\nK || schablone { n | Option[*konst K]. }",
+        "Option[T] || variante { Nichts. Etwas | T. }\nK || schablone { n | Option[*K]. }",
         "S || schablone { a | A. }\nA || variante { Z | { z | *S. }. N. }",
         "S || schablone { a | A. }\nA || variante { L | []F. N. }\nF || schablone { t | *S. }",
         "A || variante { Z | *A. N. }",

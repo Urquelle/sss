@@ -55,7 +55,7 @@ static const char qs_polymorphie_programm[] =
     "  annahme(Größe(*G32; 4) == 4).\n"
     "  annahme(Größe([4]G32; 5) == 5).\n"
     "  annahme(Größe([]G32; 6) == 6).\n"
-    "  annahme(Größe(*konst G32; 7) == 7).\n"
+    "  annahme(Größe(*G32; 7) == 7).\n"
     "  annahme(Größe(Rechner; 8) == 8).\n"
     "  annahme(Mitte(12) == 12).\n"
     "  annahme(Erzeuge(Zahl) == 1).\n"

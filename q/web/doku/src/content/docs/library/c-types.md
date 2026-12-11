@@ -62,13 +62,13 @@ A `Text` already ends in a zero byte, so passing `text/daten` to C needs no conv
 direction has two helpers:
 
 - `CTextLänge(zeiger)` is the length in bytes without the terminating zero byte.
-- `CTextBytes(zeiger)` is a view (`[]konst N8`) on the bytes behind the pointer, without a copy. It
+- `CTextBytes(zeiger)` is a view (`[]N8`) on the bytes behind the pointer, without a copy. It
   is valid as long as C keeps the memory alive.
 
 ```sss
 #lade "std/c.sss"
 
-Zähle || (zeiger | [*]konst N8) -> CGröße
+Zähle || (zeiger | [*]N8) -> CGröße
 {
     ergo CTextLänge(zeiger).
 }

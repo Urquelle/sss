@@ -5,7 +5,7 @@
 ## Für G32, N32, G64 und N64. Alle Operationen sind sequentiell konsistent.
 ## Addieren läuft bei Überlauf um.
 
-Laden        || (ziel | *konst ?T) -> T #eingebaut.
+Laden        || (ziel | *?T) -> T #eingebaut.
 Speichern    || (ziel | *?T; wert | T) #eingebaut.
 Addieren     || (ziel | *?T; wert | T) -> T #eingebaut.   ## liefert den alten Wert
 Tauschen     || (ziel | *?T; wert | T) -> T #eingebaut.   ## liefert den alten Wert

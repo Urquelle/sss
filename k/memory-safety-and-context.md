@@ -11,7 +11,7 @@ SSS adopts a **pragmatic Zig/Odin/Jai memory safety model** — prioritizing exp
 
 Rather than restricting arena, graph, or ECS patterns with affine lifetime checking, SSS prevents entire classes of bugs through:
 - Safe defaults (zero-initialization, non-null pointers, bounds-checked slices, exhaustive `weiche`, read-only parameters, `final` deferred cleanup).
-- Explicit pointer distinctions (`*T`, `[]T`, `[*]T`) and read-only qualifiers (`konst`).
+- Explicit pointer distinctions (`*T`, `[]T`, `[*]T`) and immutable parameters.
 - Configurable Zig-style build safety modes with a leak-/UAF-detecting default debug allocator (`PrüfWirt`).
 - Thread-safe, Jai-style implicit execution context (`umgebung`) passed down the call stack.
 
@@ -30,14 +30,14 @@ Rather than restricting arena, graph, or ECS patterns with affine lifetime check
   puffer | [4096]N8 = undefiniert.
   ```
 
-### 2.2 Mutability & `konst`
+### 2.2 Mutability
 
 - **Local variables:** Mutable by default (`a | G32 = 5.`).
 - **Compile-time constants:** Declared with `||` (`MAX || 100.`).
-- **Runtime read-only bindings & views:** Qualified with **`konst`**:
-  - Read-only local variable: `x | konst G32 = Berechne().`
-  - Read-only pointer / slice: `*konst T`, `[]konst T`, `[*]konst T`.
-- **Function parameters:** Immutable by default (like Zig/Odin/Jai); mutating caller state requires a mutable pointer (`*T`) or slice (`[]T`).
+- **No `const` qualifier (decided 2026-12-12, `sss-fi4`, as in Jai):** There is no `konst T`, `*konst T` or `[]konst T`. An earlier deep `konst` (`sss-90s`) was removed again with it.
+- **Immutable:** value parameters, the element of a `für` loop and `Name || …` constants, including everything stored directly in them (fields, elements of `[N]T`, the hidden alias of a `mit` on them). Behind a pointer or slice writing is always allowed, also when it is stored in a parameter. `&param` yields an ordinary `*T` that reaches the parameter's own copy.
+- **Data in static memory** (text literal bytes, `Selbst/Info` descriptions) is not protected by the type system; writing to it is undefined.
+- **Mutating caller state** requires a pointer (`*T`) or slice (`[]T`).
 
 ### 2.3 Pointer & Slice Separation (Zig-Style)
 
@@ -45,9 +45,9 @@ Normal pointers and slices are **always non-null**. Optional pointers are repres
 
 | Type | Meaning | Null? | Bounds-checked? | Pointer arithmetic? |
 |---|---|---|---|---|
-| `*T` / `*konst T` | Single-item pointer | Never (`Option[*T]`) | N/A | Forbidden |
-| `[]T` / `[]konst T` | Slice (`{ daten; länge }`) | Never | Yes (in safe modes) | Indexing only |
-| `[*]T` / `[*]konst T` | Many-item pointer (allocator internals & C FFI) | Never (`Option[[*]T]`) | No | Explicit |
+| `*T` | Single-item pointer | Never (`Option[*T]`) | N/A | Forbidden |
+| `[]T` | Slice (`{ daten; länge }`) | Never | Yes (in safe modes) | Indexing only |
+| `[*]T` | Many-item pointer (allocator internals & C FFI) | Never (`Option[[*]T]`) | No | Explicit |
 
 ### 2.4 Build Safety Modes & Runtime Checks
 
@@ -134,6 +134,6 @@ Modules can then access `umgebung/anfrage_id` directly and override it with `mit
 
 ## 4. Compiler Impact Summary
 
-- **Lexer & Parser:** Add keywords `konst`, `undefiniert`, `annahme`, `unerreichbar`; directive `#umgebung`; pointer syntax `[*]T`; wrapping operators `+%`, `-%`, `*%`.
-- **Semantics:** Enforce default zero-init (unless `undefiniert`), read-only parameter & `konst` checking, non-null pointer rules, forbid pointer arithmetic on `*T`, aggregate `#umgebung` declarations into the program's `Umgebung` struct layout before routine lowering.
+- **Lexer & Parser:** Add keywords `undefiniert`, `annahme`, `unerreichbar`; directive `#umgebung`; pointer syntax `[*]T`; wrapping operators `+%`, `-%`, `*%`.
+- **Semantics:** Enforce default zero-init (unless `undefiniert`), immutable parameter checking, non-null pointer rules, forbid pointer arithmetic on `*T`, aggregate `#umgebung` declarations into the program's `Umgebung` struct layout before routine lowering.
 - **IR & Backends:** Carry `umgebung` implicitly from caller to callee (VM frame, native `R15`; no change to routine signatures); emit bounds/overflow traps conditional on build mode; lower `mit umgebung … =` to local copy + scope binding.

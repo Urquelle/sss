@@ -105,7 +105,7 @@ sem_bedingt_typ_gleich(SEM_datentyp_t* a, SEM_datentyp_t* b)
     {
         return true;
     }
-    if (a == NULL || b == NULL || a->art != b->art || sem_datentyp_ist_konst(a) != sem_datentyp_ist_konst(b))
+    if (a == NULL || b == NULL || a->art != b->art)
     {
         return false;
     }

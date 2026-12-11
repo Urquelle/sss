@@ -142,7 +142,7 @@ atomar_prüfer_diagnosen_prüfen(SPF_schöpfer_t* schöpfer, Atomar_Prüfer* pr�
         TEST_ANNAHME(qs_fremd_meldet(bs, fälle[i][0], fälle[i][1]), "Diagnose fehlt");
     }
     // Lesen geht auch über *konst
-    TEST_ANNAHME(qs_fremd_meldet(bs, QS_A "R || (z | *konst N64) -> N64 { ergo Atomar/Laden(z). }", NULL),
+    TEST_ANNAHME(qs_fremd_meldet(bs, QS_A "R || (z | *N64) -> N64 { ergo Atomar/Laden(z). }", NULL),
         "Laden über *konst");
     // Zweimaliges Einbinden unter verschiedenen Namen liefert dasselbe Modul
     TEST_ANNAHME(qs_fremd_meldet(bs,
@@ -204,7 +204,7 @@ atomar_prüfer_annahme_warnung_prüfen(SPF_schöpfer_t* schöpfer, Atomar_Prüfe
 
 #define QS_W "A || #import \"std/atomar.sss\".\n" \
     "S || schablone { n | G32. }\n" \
-    "impl S\n{\n  Zähle || (*ego) -> G32 { ego/n += 1. ergo ego/n. }\n  Lies || (*konst ego) -> G32 { ergo ego/n. }\n}\n"
+    "impl S\n{\n  Zähle || (*ego) -> G32 { ego/n += 1. ergo ego/n. }\n  Lies || (*ego) -> G32 { ergo ego/n. }\n}\n"
 
     static const struct { const char* quelle; g32 warnungen; } fälle[] = {
         { QS_W "R || (s | *S) { annahme(s/Zähle() == 1). }", 1 },
@@ -215,10 +215,12 @@ atomar_prüfer_annahme_warnung_prüfen(SPF_schöpfer_t* schöpfer, Atomar_Prüfe
         { QS_W "F || (s | []G32) -> G32 { ergo s[0]. }\nR || (s | []G32) { annahme(F(s) == 0). }", 1 },
         // dieselbe Stelle in mehreren Ausprägungen nur einmal
         { QS_W "G || (s | *S; x | ?T) { annahme(s/Zähle() > 0). }\nR || (s | *S) { G(s; 1). G(s; wahr). }", 1 },
-        // lesende Aufrufe, Umwandlungen und gebundene Ergebnisse sind unbedenklich
-        { QS_W "R || (s | *konst S) { annahme(s/Lies() == 0). }", 0 },
-        { QS_W "R || (z | *konst N64) { annahme(A/Laden(z) == 0 ∧ N32(1) == 1). }", 0 },
-        { QS_W "F || (s | []konst G32; n | G32) -> G32 { ergo n. }\nR || (s | []G32) { annahme(F(s; 1) == 1). }", 0 },
+        // maßgeblich ist die Signatur: auch wer nur liest, bekommt einen Zeiger (sss-v16)
+        { QS_W "R || (s | *S) { annahme(s/Lies() == 0). }", 1 },
+        { QS_W "R || (z | *N64) { annahme(A/Laden(z) == 0). }", 1 },
+        // Umwandlungen, Werte und gebundene Ergebnisse sind unbedenklich
+        { QS_W "R || () { annahme(N32(1) == 1). }", 0 },
+        { QS_W "F || (n | G32) -> G32 { ergo n. }\nR || () { annahme(F(1) == 1). }", 0 },
         { QS_W "R || (s | *S) { n |= s/Zähle(). annahme(n == 1). }", 0 },
     };
     for (size_t i = 0; i < sizeof(fälle) / sizeof(fälle[0]); ++i)

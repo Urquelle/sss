@@ -1,5 +1,5 @@
 // Warnung bei Aufrufen mit Wirkung in `annahme(…)`: In »schnell« und »klein« entfällt der ganze
-// Ausdruck. Maßstab ist die Signatur: wer einen Zeiger oder eine Sicht ohne `konst` bekommt, kann
+// Ausdruck. Maßstab ist die Signatur: wer einen Zeiger oder eine Sicht bekommt, kann
 // schreiben. Wirkungen ohne solchen Parameter (z. B. eine globale Variable) werden nicht erkannt.
 // Wird von semantik.c eingebunden.
 
@@ -13,10 +13,10 @@ sem_typ_erlaubt_schreiben(SEM_datentyp_t* typ, g32 tiefe)
     switch (typ->art)
     {
         case SPF_DATENTYP_ART_ZEIGER:
-            return !sem_datentyp_ist_konst(typ->zeiger.basis);
+            return true;
         case SPF_DATENTYP_ART_FELD:
             // nur Sichten `[]T`; ein Feld fester Größe wird als Kopie übergeben
-            return typ->feld.anzahl < 0 && !sem_datentyp_ist_konst(typ->feld.basis);
+            return typ->feld.anzahl < 0;
         case SPF_DATENTYP_ART_VARIANTE:
         {
             // `Option[*T]` und ähnliche

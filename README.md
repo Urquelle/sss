@@ -26,7 +26,7 @@ Der Ersteller ist in **C17 (Clang)** geschrieben, nutzt eine arena-basierte, zus
   - [3. Erschöpfender Musterabgleich (`weiche`)](#3-erschöpfender-musterabgleich-weiche)
   - [4. Mehrfach-Rückgabewerte, `oder_ergo` & `final`](#4-mehrfach-rückgabewerte-oder_ergo--final)
   - [5. Verträge (`vertrag`), `impl`, `*dyn` & Generics (`[T]`)](#5-verträge-vertrag-impl-dyn--generics-t)
-  - [6. Speichersicherheit (`konst`, `[*]T`, `+%`, Modi)](#6-speichersicherheit-konst-t--modi)
+  - [6. Speichersicherheit (`[*]T`, `+%`, Modi)](#6-speichersicherheit-t--modi)
   - [7. Implizite Umgebung (`umgebung`, `#umgebung`, `mit umgebung`)](#7-implizite-umgebung-umgebung-umgebung-mit-umgebung)
   - [8. Standardbibliothek: `Speicherwirt` & Gepufferte E/A](#8-standardbibliothek-speicherwirt--gepufferte-ea)
   - [9. Erstellungszeit-Ausführung (`#!`) & Module (`#import` / `#lade`)](#9-erstellungszeit-ausführung--module-import--lade)
@@ -315,10 +315,10 @@ Tausche || (a | *?T; b | *T)
 Zeige || (b | *dyn Bewertbar) -> G32 { ergo b/Punkte(). }
 ```
 
-### 6. Speichersicherheit (`konst`, `[*]T`, `+%`, Modi)
+### 6. Speichersicherheit (`[*]T`, `+%`, Modi)
 
 - **Null-Initialisierung als Standard** — explizites Opt-out per `undefiniert` (nur mit explizitem Typ).
-- **Tiefe Unveränderlichkeit (`konst`)** — `konst T`, `*konst T`, `[]konst T`, `[*]konst T`, `(*konst ego)`; Routine-Parameter sind standardmäßig unveränderlich.
+- **Unveränderlich ohne `konst` (wie Jai)** — Wertparameter, das Element einer `für`-Schleife und `Name || …`-Konstanten lassen sich nicht ändern, auch nicht ihre Felder oder die Elemente eines `[N]T` darin. Hinter Zeigern und Sichten darf immer geschrieben werden. Die Bytes eines Textliterals (`text/daten`) zu ändern ist undefiniert (die VM ändert das Literal überall, nativ stürzt das Programm ab). Beispiel [`d/beispiel_unveraenderlich.sss`](d/beispiel_unveraenderlich.sss).
 - **Einzelzeiger `*T` vs. Mehrfachzeiger `[*]T`** — `*T` ist strikt nicht-null und erlaubt keine Zeigerarithmetik oder Indizierung; nur `[*]T` unterstützt Zeigerarithmetik.
 - **Geprüfte Arithmetik & Umbruch-Operatoren** — `+`, `-`, `*` prüfen in `Debug`/`ReleaseSicher` auf Überlauf; expliziter Umbruch nutzt `+%`, `-%`, `*%`.
 - **Laufzeit-Zusicherungen** — `annahme(bed).` und `unerreichbar.` prüfen in `Debug`/`ReleaseSicher` und entfallen in `ReleaseSchnell`/`ReleaseKlein`.
@@ -331,7 +331,7 @@ Ausführen || () -> G32
     roh | [16]N8 = undefiniert.          ## explizit uninitialisiert
     roh[0] = 42.
 
-    grenze | konst N8 = 250.
+    grenze | N8 = 250.
     umgebrochen | N8 = grenze +% 10.     ## 4 (bewusster Umbruch)
     annahme(umgebrochen == 4).
 
@@ -488,7 +488,7 @@ Ausführen || (parameter | []Text)
 - Hinter `mit` steht nur ein Name oder Pfad; der Pfad wird genau einmal ausgewertet. Ausnahme: Namen aus `mit umgebung.` lesen immer die gerade gültige `umgebung`.
 - `mit pfad/{a; b}.` macht nur die genannten Namen sichtbar.
 - Jeder Namenskonflikt (lokal, global oder durch ein zweites `mit`) ist ein Fehler.
-- `konst` und unveränderliche Wertparameter bleiben schreibgeschützt.
+- Unveränderliche Wertparameter bleiben schreibgeschützt.
 - Namen aus `mit` auf Dateiebene werden nicht an Importeure weitergereicht.
 
 #### Einbettung in Schablonen
@@ -512,7 +512,7 @@ impl Spieler
 }
 ```
 
-- `*Spieler` wird ohne Umwandlung als `*Entität` akzeptiert (nur Zeiger, `konst` bleibt erhalten).
+- `*Spieler` wird ohne Umwandlung als `*Entität` akzeptiert (nur Zeiger).
 - Initialisierung flach (`{ /name = »A«; /punkte = 3 }`) oder über das Feld (`{ /basis = { /name = »A« } }`).
 - Mehrere Basen sind erlaubt; doppelte Namen und derselbe Basistyp zweimal sind Fehler.
 - Methodenaufrufe sind statisch: eine Methode der Basis ruft nie die der abgeleiteten Schablone auf.
@@ -531,7 +531,7 @@ Datenbank || fremd typ.             ## undurchsichtig, nur hinter '*'
 fremd SQLite
 {
     Version  || () -> G32 = »sqlite3_libversion_number«.
-    Öffne    || (name | [*]konst N8; db | *Option[*Datenbank]) -> G32 = »sqlite3_open«.
+    Öffne    || (name | [*]N8; db | *Option[*Datenbank]) -> G32 = »sqlite3_open«.
 }
 ```
 
@@ -665,7 +665,7 @@ Ausführen || () -> G32
 - In der VM gilt dieselbe Erlaubnis wie für fremden Code (`--ohne-fremd` verbietet Fäden). Alle Fäden teilen sich 10 Millionen Schritte und zusätzlich 64 MiB für ihre Stapel. In REPL und Bibliothek wird ein nach einem Fehler hängender Faden nach 2 Sekunden aufgegeben; Verklemmungen werden nicht erkannt.
 - Auf jeden Faden genau einmal warten. Datenrennen verhindert der Ersteller nicht.
 - `Parallel/Sperre` und `Parallel/Bedingung` sind genullt sofort benutzbar.
-- Aufrufe mit Wirkung nie in `annahme(…)` schreiben: in `--modus schnell` und `klein` entfällt der ganze Ausdruck. Der Ersteller warnt, wenn der Aufgerufene einen Zeiger oder eine Sicht ohne `konst` bekommt.
+- Aufrufe mit Wirkung nie in `annahme(…)` schreiben: in `--modus schnell` und `klein` entfällt der ganze Ausdruck. Der Ersteller warnt, wenn der Aufgerufene einen Zeiger oder eine Sicht bekommt.
 
 **Arbeiter-Pool:** Aufgaben sind beliebige Typen, die `Parallel/Aufgabe` erfüllen.
 
@@ -695,7 +695,7 @@ Selbst || #import "std/selbst.sss".
 Punkt || schablone { x, y | D32. #marke nicht_speichern
                      z | D32. }
 
-Zeige || (s | *konst Selbst/Symbol)
+Zeige || (s | *Selbst/Symbol)
 {
     #ausgabe s/name
     weiche s/art
@@ -712,11 +712,11 @@ Ausführen || () -> G32
 }
 ```
 
-- `Selbst/Info(…)` nimmt einen Typ, eine Routine oder einen Namen (dann dessen statischen Typ) und liefert `*konst Selbst/Symbol`. Das Argument wird nicht ausgewertet; derselbe Typ ergibt denselben Zeiger.
+- `Selbst/Info(…)` nimmt einen Typ, eine Routine oder einen Namen (dann dessen statischen Typ) und liefert `*Selbst/Symbol`. Das Argument wird nicht ausgewertet; derselbe Typ ergibt denselben Zeiger.
 - Gilt in `#!`, in der VM und nativ. Nur beschriebene Symbole bekommen Tabellen.
 - `--ohne-sw` schaltet die Metadaten zur Laufzeit ab: `#!` darf `Info` weiter nutzen, jede erreichbare Laufzeitverwendung ist ein Fehler, und `SELBSTWAHRNEHMUNG` ist `unwahr`.
 - `#marke a, b` vor Deklarationen, Feldern, Einträgen und Parametern hängt Namen an, die `Info` in `marken` meldet; an anderen Stellen ist es ein Fehler.
-- `Selbst/Beliebig` ist ein Zeiger auf einen Wert samt Beschreibung. Es entsteht aus `&name`, wo `Beliebig` erwartet ist (auch bei `..Beliebig`), seine Felder sind nur lesbar. Zugriff mit `Als`, `AlsVeränderlich`, `Länge`, `Feld`, `Element`, `Ziel`, `AktiverEintrag`, `AlsGanzzahl` und `AlsDezimalzahl`; `Selbst/Dahinter(d)` liefert das Objekt hinter einem `*dyn`.
+- `Selbst/Beliebig` ist ein Zeiger auf einen Wert samt Beschreibung. Es entsteht aus `&name`, wo `Beliebig` erwartet ist (auch bei `..Beliebig`), seine Felder sind nur lesbar. Zugriff mit `Als`, `Länge`, `Feld`, `Element`, `Ziel`, `AktiverEintrag`, `AlsGanzzahl` und `AlsDezimalzahl`; `Selbst/Dahinter(d)` liefert das Objekt hinter einem `*dyn`.
 - `Info` beschreibt auch Verträge (`Ego` und assoziierte Typen als Platzhalter), Module und Methoden (`Typ/Name`); `Selbst/EigenesModul()` das eigene Programm. Jeder Typ nennt seine `methoden` und `verträge`.
 - `HatFeld`, `HatEintrag`, `HatMethode`, `HatMarke` und `FeldTyp` fragen einen Typ, auch in abhängigen `#wenn`.
 
@@ -759,7 +759,8 @@ Alle Kernfeatures lassen sich direkt mit dem Ersteller ausführen:
 | [`d/beispiel_variante_weiche.sss`](d/beispiel_variante_weiche.sss) | `variante`, Tagged Unions, `weiche`-Ausdruck, Bereiche, `wert`, `@`-Escape | `e/sss d/beispiel_variante_weiche.sss` |
 | [`d/beispiel_mehrfach_rueckgabe.sss`](d/beispiel_mehrfach_rueckgabe.sss) | Mehrfach-Rückgabewerte, benamtes `ergo`, `*`, `final` & `oder_ergo` | `e/sss d/beispiel_mehrfach_rueckgabe.sss` |
 | [`d/beispiel_vertrag_impl_generiks.sss`](d/beispiel_vertrag_impl_generiks.sss) | `vertrag`, `impl`, Operator-Verträge, `*dyn`, Generics & Const-Generics | `e/sss d/beispiel_vertrag_impl_generiks.sss` |
-| [`d/beispiel_sicherheit_umgebung_ea.sss`](d/beispiel_sicherheit_umgebung_ea.sss) | `konst`, `[*]T`, `+%`, `#umgebung`, `mit umgebung`, `Speicherwirt` & E/A | `e/sss d/beispiel_sicherheit_umgebung_ea.sss` |
+| [`d/beispiel_sicherheit_umgebung_ea.sss`](d/beispiel_sicherheit_umgebung_ea.sss) | `[*]T`, `+%`, `#umgebung`, `mit umgebung`, `Speicherwirt` & E/A | `e/sss d/beispiel_sicherheit_umgebung_ea.sss` |
+| [`d/beispiel_unveraenderlich.sss`](d/beispiel_unveraenderlich.sss) | Unveränderliche Parameter, Schreiben durch Zeiger und Sichten | `e/sss d/beispiel_unveraenderlich.sss` |
 | [`d/beispiel_formatierung.sss`](d/beispiel_formatierung.sss) | Textformatierung, eigene `Formatierbar`-Typen, Lokalisierung | `e/sss d/beispiel_formatierung.sss` |
 | [`d/beispiel_debug_ausgabe.sss`](d/beispiel_debug_ausgabe.sss) | Strukturierte Debug-Ausgabe mit `#ausgabe` für alle Datentypen | `e/sss d/beispiel_debug_ausgabe.sss` |
 | [`d/beispiel_ganzzahlen_128.sss`](d/beispiel_ganzzahlen_128.sss) | `N128`/`G128` in voller Breite, formatiert | `e/sss d/beispiel_ganzzahlen_128.sss` |

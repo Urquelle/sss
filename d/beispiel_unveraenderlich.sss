@@ -1,0 +1,37 @@
+## Beispielprogramm: Unveränderlich ohne `konst`, wie in Jai (sss-fi4)
+## Ausführen: e/sss d/beispiel_unveraenderlich.sss
+## Nativ:     e/sss --backend x64 -o e/unveraenderlich.exe d/beispiel_unveraenderlich.sss
+
+#lade "std/ea.sss"
+
+Zähler || schablone { stand | G32. protokoll | *G32. }
+
+## Ein Wertparameter lässt sich nicht ändern (`z/stand = 1.` wäre ein Fehler). Hinter seinem Zeiger darf man schreiben.
+Melde || (z | Zähler) { *z/protokoll += z/stand. }
+
+## Wer den Wert des Aufrufers ändern will, bekommt einen Zeiger
+Erhöhe || (z | *Zähler) { z/stand += 1. }
+
+## `&` auf einen Parameter erreicht nur dessen eigene Kopie
+Probiere || (z | Zähler) -> G32
+{
+    kopie | *Zähler = &z.
+    kopie/stand += 100.
+    ergo z/stand.
+}
+
+Ausführen || () -> G32
+{
+    summe | G32 = 0.
+    z | Zähler = { /stand = 10; /protokoll = &summe }.
+
+    Erhöhe(&z).
+    Melde(z).
+    annahme(z/stand == 11 ∧ summe == 11).
+
+    neu | G32 = Probiere(z).
+    annahme(neu == 111 ∧ z/stand == 11).
+
+    AusgabeZeile(»unveränderlich: ok«).
+    ergo 0.
+}

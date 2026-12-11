@@ -14,7 +14,7 @@ The model follows Jai: metadata is ordinary data, readable at creation time and 
 ```sss
 Selbst || #import "std/selbst.sss".
 
-Zeige || (s | *konst Selbst/Symbol)
+Zeige || (s | *Selbst/Symbol)
 {
     weiche s/art
     {
@@ -35,7 +35,7 @@ Zeige(Selbst/Info(Punkt)).
 - It accepts a type, a routine, a method (`Type/Name`), a `schablone`, a `variante`, a `vertrag`, a module, or a value. A value yields the symbol of its **static** type.
 - `Selbst/EigenesModul()` describes the module the call stands in, with everything it includes by `#lade`.
 - Accepting every symbol is a special rule of this built-in routine; routines written in SSS cannot do it.
-- The result is always `*konst Selbst/Symbol`, so it can be stored and passed to any routine.
+- The result is always `*Selbst/Symbol`, so it can be stored and passed to any routine.
 - The same symbol gives the same pointer, across modules. Comparing pointers compares types. There is no separate value type for types.
 
 ---
@@ -52,12 +52,12 @@ Symbol || schablone
     kennzahl_größe      | N64.   ## for `AktiverEintrag`
     kennzahl_vorzeichen | Bool.
     methoden    | []Methode.
-    verträge    | []*konst Symbol.
+    verträge    | []*Symbol.
     art         | Art.
 }
 ```
 
-`Art` is one flat `variante`. It has entries for the basic types, `/Schablone`, `/Variante`, `/Feld`, `/Sicht`, `/Zeiger`, `/Routinentyp`, `/Routine`, `/Dyn`, `/Vertrag`, `/Platzhalter`, `/Modul` and `/Generisch`. Field types, parameter types and element types are again `*konst Symbol`. The exact payloads are declared in `d/std/selbst.sss`.
+`Art` is one flat `variante`. It has entries for the basic types, `/Schablone`, `/Variante`, `/Feld`, `/Sicht`, `/Zeiger`, `/Routinentyp`, `/Routine`, `/Dyn`, `/Vertrag`, `/Platzhalter`, `/Modul` and `/Generisch`. Field types, parameter types and element types are again `*Symbol`. The exact payloads are declared in `d/std/selbst.sss`.
 
 ### 3.1 What is described
 
@@ -65,7 +65,7 @@ Symbol || schablone
 |---|---|
 | `schablone` | fields (name, type, offset, embedded by `mit`), methods, implemented contracts |
 | `variante` | entries (name, discriminant, payload), methods, implemented contracts |
-| array, slice, pointer | element or target type; length; `konst`, many-pointer. `Option[…]` is an ordinary `variante` |
+| array, slice, pointer | element or target type; length; many-pointer. `Option[…]` is an ordinary `variante` |
 | routine | parameters (name, type), results, variadic, foreign |
 | `vertrag` | methods, associated types and constants, super contracts |
 | module | its symbols |
@@ -101,14 +101,13 @@ Not included: routine bodies. Nothing can be **called** through metadata.
 
 ## 5. Values: `Beliebig`
 
-`Selbst/Beliebig` (like Jai's `Any`) combines a pointer to a value with its `*konst Symbol`.
+`Selbst/Beliebig` (like Jai's `Any`) combines a pointer to a value with its `*Symbol`.
 
 ```sss
 Beliebig || schablone #eingebaut
 {
-    daten        | konst [*]konst N8.
-    typ          | konst *konst Symbol.
-    veränderlich | konst Bool.
+    daten        | [*]N8.
+    typ          | *Symbol.
 }
 ```
 
@@ -117,16 +116,13 @@ Beliebig || schablone #eingebaut
 
 ### 5.1 Writing
 
-There is **one** type, not a writable and a read-only one. `veränderlich` is false if the pointer it came from was `*konst`. Reading is always possible; writing needs `AlsVeränderlich`, which aborts on a `konst` value. Two types would find the mistake at creation time but double every access routine. `konst` on a `Beliebig` itself could not carry this, as it does not reach through pointer fields (`sss-90s`).
-
-What is reached from a `Beliebig` (field, element, pointer target) is writable only if the outer one is and the field, slice or pointer on the way is not `konst`.
+`Als` returns `*T`; reading and writing go through the same pointer. Without a `const` qualifier (`sss-fi4`) there is nothing a `Beliebig` would have to remember about writability. The fields `daten` and `typ` cannot be changed and their address cannot be taken, otherwise the type could be forged.
 
 ### 5.2 Routines
 
 | Routine | Result |
 |---|---|
-| `Als(T; w)` | `*konst T`; aborts if `w/typ` is not `T` |
-| `AlsVeränderlich(T; w)` | `*T`; also aborts if the value was `konst` |
+| `Als(T; w)` | `*T`; aborts if `w/typ` is not `T` |
 | `Länge(w)` | number of fields or elements |
 | `Feld(w; i)` | field of a `schablone`, or of the payload of the active entry of a `variante` |
 | `Element(w; i)` | element of an array or slice |
@@ -194,7 +190,7 @@ Each is a separate concept or ticket:
 
 ## 9. Implementation Notes (stage 1)
 
-- `Info` is declared as `Info || (?T | typ) -> *konst Symbol #eingebaut.`; the semantic analysis replaces the call (`q/spf/semantik_selbst.c`).
+- `Info` is declared as `Info || (?T | typ) -> *Symbol #eingebaut.`; the semantic analysis replaces the call (`q/spf/semantik_selbst.c`).
 - The Ersteller fills the tables with ordinary IR: one global per symbol and a routine per table, called by `__selbst_init` from `__init` (`q/spf/senker_selbst.c`). Backends need nothing new.
 - Field offsets and entry tags are taken from the declarations in `std/selbst.sss`, not hard-coded.
 - `--ohne-sw` is checked on the IR before optimization: every `Info` in a routine reachable from the start routine, `__init` or an export is an error.

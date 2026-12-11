@@ -840,6 +840,15 @@ spf_syn_tiefe_betreten(BIS_speicher_t* speicher, SPF_syntax_t* syntax)
     return true;
 }
 
+// `konst` gibt es nicht (wie in Jai); die Meldung sagt, was stattdessen zu schreiben ist
+static void
+spf_syn_konst_melden(BIS_speicher_t* speicher, SPF_syntax_t* syntax, SPF_spanne_t spanne)
+{
+    SPF_fehler_t* fehler = spf_fehler(speicher,
+        bis_text("'konst' gibt es nicht; schreibe den Typ ohne 'konst'."), SPF_FEHLER_KENNUNG_UNGÜLTIGE_SPEZIFIZIERUNG);
+    spf_diagnostik_melden_fehler(speicher, &syntax->diagnostik, spanne, fehler);
+}
+
 static void
 spf_syn_tiefe_verlassen(SPF_syntax_t* syntax)
 {
@@ -3578,13 +3587,12 @@ spf_syn_routine_kern(BIS_speicher_t* speicher, SPF_syntax_t* syntax, SPF_glied_t
                  spf_syn_ist(syntax, SPF_GLIED_RKLAMMER_ZU, 3)))
             {
                 SPF_glied_t* st = spf_syn_weiter(syntax, 1);
-                spf_syn_weiter(syntax, 1); // 'konst'
+                spf_syn_konst_melden(speicher, syntax, spf_syn_weiter(syntax, 1)->spanne);
                 SPF_glied_t* eg = spf_syn_weiter(syntax, 1);
                 SPF_spanne_t sp = spf_spanne_bereich(st->spanne, eg->spanne);
                 BIS_Feld(Syn_Ausdruck) enamen = bis_feld_zgr(speicher, sizeof(SYN_knoten_t));
                 bis_feld_zgr_hinzufügen(speicher, &enamen, syn_ausdruck_bezeichner(speicher, eg->spanne, eg->text));
                 SYN_knoten_t* ego_basis = syn_spezifizierung_bezeichner(speicher, eg->spanne, bis_text(SCHLÜSSELWORT_EGO_TYP));
-                ego_basis->spezifizierung->ist_konst = true;
                 SYN_knoten_t* espez = syn_spezifizierung_zeiger(speicher, sp, ego_basis);
                 SYN_knoten_t* param = syn_deklaration_variable(speicher, sp, enamen, espez, syn_ausdruck_ungültig(speicher, sp));
                 bis_feld_zgr_hinzufügen(speicher, &parameter, param);
@@ -4352,8 +4360,7 @@ spf_syn_spezifizierung_einlesen_kern(BIS_speicher_t* speicher, SPF_syntax_t* syn
         {
             return syn_spezifizierung_ungültig(speicher, sw->spanne);
         }
-        basis->spezifizierung->ist_konst = true;
-        basis->spanne = spf_spanne_bereich(sw->spanne, basis->spanne);
+        spf_syn_konst_melden(speicher, syntax, sw->spanne);
         return basis;
     }
 

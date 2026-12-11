@@ -62,7 +62,7 @@
         },
         {
           "name": "keyword.other.declaration.sss",
-          "match": "(?<![\\p{L}\\p{N}_])(?:schablone|variante|vertrag|impl|typ|wobei|als|konst|dyn|undefiniert|umgebung|ego|Ego|fremd)(?![\\p{L}\\p{N}_])"
+          "match": "(?<![\\p{L}\\p{N}_])(?:schablone|variante|vertrag|impl|typ|wobei|als|dyn|undefiniert|umgebung|ego|Ego|fremd)(?![\\p{L}\\p{N}_])"
         }
       ]
     },

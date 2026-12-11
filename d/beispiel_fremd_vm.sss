@@ -6,10 +6,10 @@
 
 C || fremd »c«
 {
-    puts   || (zeile | [*]konst N8) -> CGanz.
+    puts   || (zeile | [*]N8) -> CGanz.
     malloc || (anzahl | CGröße) -> [*]N8.
     memset || (ziel | [*]N8; wert | CGanz; anzahl | CGröße) -> [*]N8.
-    strlen || (zeichen | [*]konst N8) -> CGröße.
+    strlen || (zeichen | [*]N8) -> CGröße.
     free   || (zeiger | [*]N8).
     sqrt   || (x | D64) -> D64.
 }

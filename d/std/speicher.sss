@@ -37,7 +37,7 @@ Ausrichten || (wert | N64; ausrichtung | N64) -> N64
     ergo wert + (ausrichtung - rest).
 }
 
-KopiereBytes || (ziel | [*]N8; quelle | [*]konst N8; anzahl | N64)
+KopiereBytes || (ziel | [*]N8; quelle | [*]N8; anzahl | N64)
 {
     i | N64 = 0.
     solange i < anzahl
@@ -89,7 +89,7 @@ impl PufferWirt
         ego/letzte_größe = 0.
     }
 
-    Belegt || (*konst ego) -> N64
+    Belegt || (*ego) -> N64
     {
         ergo ego/versatz.
     }
@@ -179,7 +179,7 @@ impl ArenaWirt
         ego/anforderungen = 0.
     }
 
-    Belegt || (*konst ego) -> N64
+    Belegt || (*ego) -> N64
     {
         ergo ego/versatz.
     }
@@ -246,12 +246,12 @@ impl PrüfWirt
         ergo { /basis = basis; /aktive_anforderungen = 0; /gesamt_anforderungen = 0; /gesamt_freigaben = 0; /doppel_freigaben = 0 }.
     }
 
-    HatLeck || (*konst ego) -> Bool
+    HatLeck || (*ego) -> Bool
     {
         ergo ego/aktive_anforderungen != 0.
     }
 
-    Prüfen || (*konst ego) -> SpeicherFehler
+    Prüfen || (*ego) -> SpeicherFehler
     {
         wenn ego/doppel_freigaben > 0
         {

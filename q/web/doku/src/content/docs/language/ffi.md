@@ -14,7 +14,7 @@ Datenbank || fremd typ.             ## opaque, only behind '*'
 fremd SQLite
 {
     Version  || () -> G32 = »sqlite3_libversion_number«.
-    Öffne    || (name | [*]konst N8; db | *Option[*Datenbank]) -> G32 = »sqlite3_open«.
+    Öffne    || (name | [*]N8; db | *Option[*Datenbank]) -> G32 = »sqlite3_open«.
 }
 ```
 
@@ -72,7 +72,7 @@ A parameter of a `fremd` routine may have a routine type. C then gets a function
 SSS routine.
 
 ```sss fragment
-Vergleiche || (a | *konst G32; b | *konst G32) -> CGanz
+Vergleiche || (a | *G32; b | *G32) -> CGanz
 {
     wenn *a < *b { ergo -1. }
     wenn *a > *b { ergo 1. }
@@ -81,7 +81,7 @@ Vergleiche || (a | *konst G32; b | *konst G32) -> CGanz
 
 C || fremd »c«
 {
-    qsort || (daten | [*]G32; anzahl | CGröße; größe | CGröße; vergleich | (*konst G32; *konst G32) -> CGanz).
+    qsort || (daten | [*]G32; anzahl | CGröße; größe | CGröße; vergleich | (*G32; *G32) -> CGanz).
 }
 
 C/qsort(zahlen/daten; zahlen/länge; 4; Vergleiche).
@@ -110,7 +110,7 @@ It may be the only parameter.
 ```sss fragment
 C || fremd »c«
 {
-    snprintf || (puffer | [*]N8; größe | CGröße; format | [*]konst N8; args | ...) -> G32.
+    snprintf || (puffer | [*]N8; größe | CGröße; format | [*]N8; args | ...) -> G32.
 }
 
 klein | G8 = -3.

@@ -123,11 +123,11 @@ Bedingte Übersetzung (`k/conditional-compilation.md`): `#wenn bedingung { … }
 _Avoid_: #if, Präprozessor
 
 **Selbstwahrnehmung** (`Selbst/Info`):
-Zugriff auf die Metadaten eines Typs oder einer Routine als gewöhnliche Daten (`*konst Selbst/Symbol` aus `std/selbst.sss`), zur Erstellungszeit und zur Laufzeit; `--ohne-sw` schaltet die Laufzeitverwendung ab (`k/introspection.md`). `Selbst/Beliebig` verbindet einen Zeiger mit dem Symbol seines Typs und macht den Wert damit zugänglich.
+Zugriff auf die Metadaten eines Typs oder einer Routine als gewöhnliche Daten (`*Selbst/Symbol` aus `std/selbst.sss`), zur Erstellungszeit und zur Laufzeit; `--ohne-sw` schaltet die Laufzeitverwendung ab (`k/introspection.md`). `Selbst/Beliebig` verbindet einen Zeiger mit dem Symbol seines Typs und macht den Wert damit zugänglich.
 _Avoid_: Reflexion, Introspektion, RTTI
 
 **Konstante**:
-`Name || Ausdruck.` — ein zur Übersetzungszeit ausgewerteter einfacher Wert ohne Speicherplatz. Nicht zu verwechseln mit `konst` (schreibgeschützter Zugriff zur Laufzeit).
+`Name || Ausdruck.` — ein zur Übersetzungszeit ausgewerteter einfacher Wert ohne Speicherplatz. SSS hat kein `konst` als Typqualifizierer.
 
 **#eingebaut** / **Atomar**:
 `#eingebaut` markiert in mitgelieferten Modulen eine Routine ohne Rumpf, die der Ersteller selbst umsetzt. `std/atomar.sss` stellt so die atomaren Operationen bereit (`k/parallel-programming.md`).
@@ -137,15 +137,15 @@ _Avoid_: intrinsic, extern
 Umschließende Routine oder Struktur um etwas Bestehendes, z. B. die Einstiegsschale eines Fadens.
 _Avoid_: Hülle, Wrapper
 
-**konst** / **undefiniert** / **`[*]T`** / **`+%`/`-%`/`*%`**:
-Speichersicherheits-Konstrukte (Block 3): tiefe Lese-Qualifizierung (`konst T`, `*konst T`, `[]konst T`, `[*]konst T`, `(*konst ego)`), unveränderliche Routine-Parameter als Standard, Null-Initialisierung als Standard mit explizitem Opt-out `undefiniert`, strikte Trennung von Einzelzeigern (`*T`, nicht-null, keine Zeigerarithmetik) und Mehrfachzeigern (`[*]T`), explizite Umbruch-Arithmetik (`+%`, `-%`, `*%`) sowie geprüfter Überlauf und Index-Grenzenprüfung in `Debug`/`ReleaseSicher` (`--modus <debug|sicher|schnell|klein>`).
+**Unveränderlichkeit** / **undefiniert** / **`[*]T`** / **`+%`/`-%`/`*%`**:
+Speichersicherheits-Konstrukte (Block 3): unveränderliche Wertparameter, `für`-Elemente und Konstanten ohne `konst` im Typsystem (wie Jai; hinter Zeigern und Sichten darf immer geschrieben werden), Null-Initialisierung als Standard mit explizitem Opt-out `undefiniert`, strikte Trennung von Einzelzeigern (`*T`, nicht-null, keine Zeigerarithmetik) und Mehrfachzeigern (`[*]T`), explizite Umbruch-Arithmetik (`+%`, `-%`, `*%`) sowie geprüfter Überlauf und Index-Grenzenprüfung in `Debug`/`ReleaseSicher` (`--modus <debug|sicher|schnell|klein>`).
 
 **fremd** / **#bibliothek**:
 Fremdschnittstelle zur C-ABI der Plattform (`k/ffi.md`): `C || #bibliothek »c«.` benennt eine Bibliothek, `fremd C { Name || (…) -> T = »symbol«. }` deklariert Routinen ohne Rumpf, `Name || fremd typ.` einen undurchsichtigen Typ. `C || fremd »c« { … }` ist ein benannter Bereich (Bibliothek und Namensraum, Zugriff `C/abs` oder »mit C.«). Ausführbar nativ, im VM-Lauf, in `#!` und in der REPL; die VM erlaubt es nur, wenn ein `SPF_fremd_t` in den Backend-Optionen liegt. `Option[*T]` ist genau ein Zeiger.
 _Avoid_: extern, FFI-Block, foreign
 
 **annahme** / **unerreichbar**:
-Laufzeit-Zusicherungen (`annahme(bed).`) und Markierung unerreichbarer Pfade (`unerreichbar.`), aktiv in `Debug`/`ReleaseSicher` und weggelassen in `ReleaseSchnell`/`ReleaseKlein`, samt dem Ausdruck. Ruft er etwas auf, das laut Signatur schreiben kann (Zeiger oder Sicht ohne `konst`), warnt der Ersteller.
+Laufzeit-Zusicherungen (`annahme(bed).`) und Markierung unerreichbarer Pfade (`unerreichbar.`), aktiv in `Debug`/`ReleaseSicher` und weggelassen in `ReleaseSchnell`/`ReleaseKlein`, samt dem Ausdruck. Ruft er etwas auf, das laut Signatur schreiben kann (es bekommt einen Zeiger oder eine Sicht), warnt der Ersteller.
 
 **umgebung** / **mit umgebung**:
 Impliziter Thread-/Aufruf-Kontext (analog zu Jais `context`), der per Stack-Rahmen propagiert wird (`thread_index`, `speicherwirt`, `temp_speicherwirt` sowie `#umgebung`-Erweiterungen). Ein neu gebildeter `Umgebung`-Wert (`{}`) trägt die `#umgebung`-Standards, die eingebauten Felder sind null. Nur lesbar, änderbar ausschließlich lexikalisch per `mit umgebung = neue { ... }` oder `mit umgebung/feld = wert { ... }` mit LIFO-Wiederherstellung bei allen Ausstiegen. `mit umgebung.` macht die Felder als Namen sichtbar; sie lesen immer die gerade gültige `umgebung`.

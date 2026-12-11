@@ -72,7 +72,7 @@ C || fremd »c«
 |---|---|
 | `G8`–`G64`, `N8`–`N64` | fixed-width integers (`int` is written `G32`) |
 | `D32`, `D64` | `float`, `double` |
-| `*T`, `[*]T`, also `konst` | pointer |
+| `*T`, `[*]T` | pointer |
 | `Option[*T]`, `Option[[*]T]` | nullable pointer |
 | payload-free `variante(Tag)` | the tag integer, **argument only** |
 | `-> Einheit` | `void` |
@@ -86,11 +86,11 @@ Everything else is a compile error with its own diagnostic (routines only as cal
 
 ### 4.3 Variants
 
-C can produce values that no variant names. Variants are therefore forbidden wherever C could write them: as return values, behind non-`konst` pointers, and in `schablone`s passed that way. Declare an integer and convert it with a check, so `weiche` stays exhaustive.
+C can produce values that no variant names. Variants are therefore forbidden wherever C could write them: as return values, behind any pointer, and in `schablone`s passed that way. Declare an integer and convert it with a check, so `weiche` stays exhaustive.
 
 ### 4.4 Text
 
-No implicit conversion. Pass `t/daten` (`[*]konst N8`); SSS guarantees a null byte after the bytes. The way back is `CTextBytes` (`std/c.sss`), a `[]konst N8` view without copying. It does not produce a `Text`, because a `Text` is an index into the compile-time text pool.
+No implicit conversion. Pass `t/daten` (`[*]N8`); SSS guarantees a null byte after the bytes. The way back is `CTextBytes` (`std/c.sss`), a `[]N8` view without copying. It does not produce a `Text`, because a `Text` is an index into the compile-time text pool.
 
 ### 4.5 `schablone`
 
@@ -181,7 +181,7 @@ Grilled on 2026-12-09.
 ```sss
 C || fremd »c«
 {
-    snprintf || (puffer | *N8, größe | N64, format | [*]konst N8, args | ...) -> G32.
+    snprintf || (puffer | *N8, größe | N64, format | [*]N8, args | ...) -> G32.
     Mittel   || (args | ...) -> D64.
 }
 ```
@@ -267,20 +267,20 @@ Grilled on 2026-12-09.
 **Declaration and call**
 
 ```sss
-Vergleiche || (a | *konst G32; b | *konst G32) -> CGanz
+Vergleiche || (a | *G32; b | *G32) -> CGanz
 {
     ergo *a - *b.
 }
 
 C || fremd »c«
 {
-    qsort || (daten | [*]G32; anzahl | CGröße; größe | CGröße; vergleich | (*konst G32; *konst G32) -> CGanz).
+    qsort || (daten | [*]G32; anzahl | CGröße; größe | CGröße; vergleich | (*G32; *G32) -> CGanz).
 }
 
 C/qsort(zahlen/daten; zahlen/länge; 4; Vergleiche).
 ```
 
-- A parameter of a `fremd` routine may have a routine type. It becomes a C function pointer. The routine type is written as in the rest of the language, without parameter names. A nullable function pointer is written `Option[(*konst G32; *konst G32) -> CGanz]`; `/Nichts` is the null pointer.
+- A parameter of a `fremd` routine may have a routine type. It becomes a C function pointer. The routine type is written as in the rest of the language, without parameter names. A nullable function pointer is written `Option[(*G32; *G32) -> CGanz]`; `/Nichts` is the null pointer.
 - The argument must **name a routine**: an identifier that resolves to a top-level routine with exactly this signature. A routine value from a variable, a method, a generic routine and a routine with several return values are errors with their own diagnostic.
 - The signature must be C-compatible by section 4.1, with this exception for the arguments: they come from C, so the rule for results from C applies. Allowed are integers up to 64 bits, `D32`, `D64`, pointers and `Option` of pointers; variants and `schablone` by value are forbidden. The result may also be `Einheit`.
 - The compiler creates one C-ABI entry for each routine that is passed as a callback.
@@ -346,7 +346,7 @@ Addiere || (a | G32; b | G32) -> G32 #export »addiere«
 
 - The same rules as for callbacks (section 5.5): the arguments come from C, so integers up to 64 bits, `D32`, `D64`, pointers and `Option` of pointers; no variants and no `schablone` by value. The result may also be `Einheit` or a payload-free variant.
 - Only register arguments: Win64 four, SysV six integers/pointers and eight floating-point values.
-- Generic routines, methods, several return values and `Text` are errors with their own diagnostic. Strings go as `[*]konst N8` plus a length.
+- Generic routines, methods, several return values and `Text` are errors with their own diagnostic. Strings go as `[*]N8` plus a length.
 
 **Start and threads**
 

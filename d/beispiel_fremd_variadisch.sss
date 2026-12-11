@@ -16,19 +16,19 @@
 {
     C || fremd »msvcrt«
     {
-        snprintf || (puffer | [*]N8; größe | CGröße; format | [*]konst N8; args | ...) -> G32 = »_snprintf«.
+        snprintf || (puffer | [*]N8; größe | CGröße; format | [*]N8; args | ...) -> G32 = »_snprintf«.
     }
 }
 sonst
 {
     C || fremd »c«
     {
-        snprintf || (puffer | [*]N8; größe | CGröße; format | [*]konst N8; args | ...) -> G32.
+        snprintf || (puffer | [*]N8; größe | CGröße; format | [*]N8; args | ...) -> G32.
     }
 }
 
 ## Gleich, wenn der Puffer genau den erwarteten Text enthält
-Enthält || (puffer | [*]konst N8; erwartet | Text) -> Bool
+Enthält || (puffer | [*]N8; erwartet | Text) -> Bool
 {
     sicht |= CTextBytes(puffer).
     wenn sicht/länge != erwartet/länge

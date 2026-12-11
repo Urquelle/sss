@@ -211,6 +211,11 @@ sem_mit_schablone(SEM_mit_kontext_t* k, SEM_datentyp_t* datentyp, w32 ist_zeiger
         bis_feld_zgr_hinzufügen(speicher, &namen, syn_ausdruck_bezeichner(speicher, spanne, versteckt));
         SYN_knoten_t* deklaration = syn_deklaration_variable(speicher, spanne, namen, NULL, init);
         sem_deklaration_analysieren(speicher, semantik, versteckt, deklaration);
+        // Der Zeiger darf nicht entsperren, was über den Namen unveränderlich ist (Wertparameter, »für«-Element)
+        if (!ist_zeiger && deklaration->symbol != NULL)
+        {
+            deklaration->symbol->zeigt_unveränderlich = sem_ist_unveränderlich(ziel);
+        }
         knoten->anweisung->mit.versteckte_deklaration = syn_anweisung_deklaration(speicher, spanne, deklaration);
 
         wert_basis = syn_ausdruck_bezeichner(speicher, spanne, versteckt);

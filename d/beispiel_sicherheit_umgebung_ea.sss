@@ -36,7 +36,7 @@ PufferFüllenUndSummieren || (anzahl | N64; wirt | *dyn Speicherwirt = umgebung/
 
 Ausführen || () -> G32
 {
-    ## 1. Null-Initialisierung, undefiniert, konst & Umbruch-Arithmetik
+    ## 1. Null-Initialisierung, undefiniert & Umbruch-Arithmetik
     null_wert | G32.
     annahme(null_wert == 0).
 
@@ -44,7 +44,7 @@ Ausführen || () -> G32
     roh[0] = 42.
     annahme(roh[0] == 42).
 
-    grenze | konst N8 = 250.
+    grenze | N8 = 250.
     umgebrochen | N8 = grenze +% 10.
     annahme(umgebrochen == 4).
 

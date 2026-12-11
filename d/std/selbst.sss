@@ -3,7 +3,7 @@
 ## Einbinden mit:  Selbst || #import "std/selbst.sss".
 ##
 ## `Selbst/Info(…)` nimmt einen Typ, eine Routine, eine Methode (`Typ/Name`), einen Vertrag, ein Modul
-## oder einen Namen (dann gilt dessen statischer Typ) und liefert die Beschreibung als `*konst Selbst/Symbol`. Das Argument wird nicht ausgewertet.
+## oder einen Namen (dann gilt dessen statischer Typ) und liefert die Beschreibung als `*Selbst/Symbol`. Das Argument wird nicht ausgewertet.
 ## Derselbe Typ ergibt denselben Zeiger. Die Tabellen füllt der Ersteller vor dem Programmstart.
 ## Mit `--ohne-sw` geht `Info` nur noch zur Erstellungszeit (`#!`).
 ##
@@ -19,7 +19,7 @@ Symbol || schablone
     kennzahl_größe      | N64.   ## Bytes der Kennzahl einer `variante`; 0 ohne eigene Kennzahl
     kennzahl_vorzeichen | Bool.
     methoden    | []Methode.             ## aus allen `impl` des Typs
-    verträge    | []*konst Symbol.       ## die er laut `impl … für` erfüllt
+    verträge    | []*Symbol.       ## die er laut `impl … für` erfüllt
     art         | Art.
 }
 
@@ -30,24 +30,24 @@ Art || variante
     Wahrheitswert.
     Text.
     Einheit.
-    Zeiger      | { ziel | *konst Symbol. konstant | Bool. mehrfach | Bool. }.
-    Feld        | { element | *konst Symbol. länge | N64. konstant | Bool. }.
-    Sicht       | { element | *konst Symbol. konstant | Bool. }.
+    Zeiger      | { ziel | *Symbol. mehrfach | Bool. }.
+    Feld        | { element | *Symbol. länge | N64. }.
+    Sicht       | { element | *Symbol. }.
     Schablone   | []Feldangabe.
     Variante    | []Eintrag.
     Routinentyp | Signatur.   ## Typ eines Routinenwerts
     Routine     | Signatur.   ## eine deklarierte Routine
-    Dyn         | { vertrag | *konst Symbol. }.
+    Dyn         | { vertrag | *Symbol. }.
     Vertrag     | Vertragsangaben.
     Platzhalter.                         ## `Ego` oder ein assoziierter Typ in einem Vertrag
-    Modul       | []*konst Symbol.       ## Typen, Routinen und Verträge in Quelltextreihenfolge
+    Modul       | []*Symbol.       ## Typen, Routinen und Verträge in Quelltextreihenfolge
     Generisch.                           ## noch ohne Typargumente: nur der Name steht fest
 }
 
 Methode || schablone
 {
     name     | Text.
-    signatur | *konst Symbol.            ## `/Routine`
+    signatur | *Symbol.            ## `/Routine`
     vertrag  | Text.                     ## leer bei eigenen Methoden
     marken   | []Text.
 }
@@ -57,16 +57,15 @@ Vertragsangaben || schablone
     methoden    | []Methode.
     typen       | []Text.                ## assoziierte Typen
     konstanten  | []Ergebnis.            ## assoziierte Konstanten: Name und Typ
-    oberverträge | []*konst Symbol.
+    oberverträge | []*Symbol.
 }
 
 Feldangabe || schablone
 {
     name        | Text.                  ## leer bei Nutzdaten ohne Namen
-    typ         | *konst Symbol.
+    typ         | *Symbol.
     versatz     | N64.                   ## Bytes ab Wertanfang
     eingebettet | Bool.                  ## durch `mit` eingebettet
-    konstant    | Bool.                  ## als `konst` deklariert
     marken      | []Text.
 }
 
@@ -77,7 +76,7 @@ Eintrag || schablone
     felder   | []Feldangabe.             ## Nutzdaten, sonst leer
     marken   | []Text.
     setzbar  | Bool.                     ## `SetzeEintrag` kann dorthin wechseln
-    anfang   | []konst N8.               ## Bytes des ganzen Werts nach dem Wechsel; leer, wenn nicht setzbar
+    anfang   | []N8.               ## Bytes des ganzen Werts nach dem Wechsel; leer, wenn nicht setzbar
 }
 
 Signatur || schablone
@@ -91,21 +90,21 @@ Signatur || schablone
 Parameter || schablone
 {
     name   | Text.                       ## leer bei Routinentypen
-    typ    | *konst Symbol.
+    typ    | *Symbol.
     marken | []Text.
 }
 
 Ergebnis || schablone
 {
     name | Text.                         ## leer ohne benannte Rückgabe
-    typ  | *konst Symbol.
+    typ  | *Symbol.
 }
 
 ## Der Parameter steht für »Typ, Routine oder Name«; der Ersteller setzt den Aufruf selbst um.
-Info || (?T | typ) -> *konst Symbol #eingebaut.
+Info || (?T | typ) -> *Symbol #eingebaut.
 
 ## Das Modul, in dem der Aufruf steht, samt allem, was es mit `#lade` einbindet
-EigenesModul || () -> *konst Symbol #eingebaut.
+EigenesModul || () -> *Symbol #eingebaut.
 
 ## Fragen an einen Typ, auch in abhängigen `#wenn`
 
@@ -149,7 +148,7 @@ HatMarke || (?T | typ; name | Text) -> Bool
 }
 
 ## Der Typ eines Felds; bricht ab, wenn es das Feld nicht gibt (vorher `HatFeld` fragen)
-FeldTyp || (?T | typ; name | Text) -> *konst Symbol
+FeldTyp || (?T | typ; name | Text) -> *Symbol
 {
     weiche Info(T)/art
     {
@@ -165,47 +164,38 @@ FeldTyp || (?T | typ; name | Text) -> *konst Symbol
 ## Ein Wert beliebigen Typs
 Beliebig || schablone #eingebaut
 {
-    daten        | konst [*]konst N8.
-    typ          | konst *konst Symbol.
-    veränderlich | konst Bool.           ## aus veränderlichem Zugriff entstanden
+    daten        | [*]N8.
+    typ          | *Symbol.
 }
 
 ## Der Aufbau einer Sicht im Speicher
 Sichtkopf || schablone
 {
-    daten | konst [*]konst N8.
+    daten | [*]N8.
     länge | N64.
 }
 
 ## Ein Zeiger im Speicher
 Zeigerzelle || schablone
 {
-    zeiger | konst [*]konst N8.
+    zeiger | [*]N8.
 }
 
 ## Liest eine Adresse als Zeiger auf `T`. Ungeprüft und deshalb nur in diesem Modul erlaubt.
-Umdeuten || (?T | typ; adresse | [*]konst N8) -> *T #eingebaut.
+Umdeuten || (?T | typ; adresse | [*]N8) -> *T #eingebaut.
 
 ## Das Objekt hinter einem `*dyn Vertrag`
 Dahinter || (d | ?T) -> Beliebig #eingebaut.
 
 ## Der Wert als `T`. Passt der Typ nicht, bricht das Programm ab (`wert/typ` vorher vergleichen).
-Als || (?T | typ; wert | Beliebig) -> *konst T
+Als || (?T | typ; wert | Beliebig) -> *T
 {
-    annahme(wert/typ == Info(T)).
-    ergo Umdeuten(T; wert/daten).
-}
-
-## Wie `Als`, aber zum Schreiben. Bricht auch ab, wenn der Wert `konst` war.
-AlsVeränderlich || (?T | typ; wert | Beliebig) -> *T
-{
-    annahme(wert/veränderlich).
     annahme(wert/typ == Info(T)).
     ergo Umdeuten(T; wert/daten).
 }
 
 ## Die Zahl, auf die `daten` zeigt; für die Routinen darunter
-LeseGanzzahl || (daten | [*]konst N8; größe | N64; vorzeichen | Bool) -> G128
+LeseGanzzahl || (daten | [*]N8; größe | N64; vorzeichen | Bool) -> G128
 {
     wenn vorzeichen
     {
@@ -290,7 +280,7 @@ AktiverEintrag || (wert | Beliebig) -> N64
 
 ## Wechselt den aktiven Eintrag einer `variante`; `i` ist die Stelle in `/Variante(einträge)`. Die Nutzdaten
 ## stehen danach wie in einer Variable ohne Anfangswert (null bzw. Feldstandards) und lassen sich über
-## `Feld` füllen. Bricht ab, wenn der Wert `konst` war oder der Eintrag nicht `setzbar` ist, weil null
+## `Feld` füllen. Bricht ab, wenn der Eintrag nicht `setzbar` ist, weil null
 ## für seine Nutzdaten kein gültiger Wert ist (`*T`, `[*]T`, `*dyn`, Routinenwert).
 ## Zeiger, die vorher in die Nutzdaten geholt wurden, dürfen nicht mehr benutzt werden.
 SetzeEintrag || (wert | Beliebig; i | N64)
@@ -299,8 +289,7 @@ SetzeEintrag || (wert | Beliebig; i | N64)
     {
         /Variante(einträge) =>
         {
-            annahme(wert/veränderlich).
-            eintrag | Eintrag = einträge[i].
+                        eintrag | Eintrag = einträge[i].
             annahme(eintrag/setzbar).
             j | N64 = 0.
             solange j < eintrag/anfang/länge
@@ -341,12 +330,12 @@ Feld || (wert | Beliebig; i | N64) -> Beliebig
         /Schablone(felder) =>
         {
             f | Feldangabe = felder[i].
-            ergo { /daten = wert/daten + f/versatz; /typ = f/typ; /veränderlich = wert/veränderlich ∧ ¬f/konstant }.
+            ergo { /daten = wert/daten + f/versatz; /typ = f/typ }.
         }
         /Variante(einträge) =>
         {
             f | Feldangabe = einträge[AktiverEintrag(wert)]/felder[i].
-            ergo { /daten = wert/daten + f/versatz; /typ = f/typ; /veränderlich = wert/veränderlich ∧ ¬f/konstant }.
+            ergo { /daten = wert/daten + f/versatz; /typ = f/typ }.
         }
         sonst => {}
     }
@@ -358,25 +347,23 @@ Element || (wert | Beliebig; i | N64) -> Beliebig
 {
     weiche wert/typ/art
     {
-        /Feld { /element; /länge; /konstant } =>
+        /Feld { /element; /länge } =>
         {
             annahme(i < länge).
             ergo
             {
                 /daten = wert/daten + i * element/größe;
-                /typ = element;
-                /veränderlich = wert/veränderlich ∧ ¬konstant
+                /typ = element
             }.
         }
-        /Sicht { /element; /konstant } =>
+        /Sicht { /element } =>
         {
             kopf | *Sichtkopf = Umdeuten(Sichtkopf; wert/daten).
             annahme(i < kopf/länge).
             ergo
             {
                 /daten = kopf/daten + i * element/größe;
-                /typ = element;
-                /veränderlich = wert/veränderlich ∧ ¬konstant
+                /typ = element
             }.
         }
         sonst => {}
@@ -389,7 +376,7 @@ Ziel || (wert | Beliebig) -> Beliebig
 {
     weiche wert/typ/art
     {
-        /Zeiger { /ziel; /konstant; .. } =>
+        /Zeiger { /ziel; .. } =>
         {
             weiche ziel/art
             {
@@ -397,7 +384,7 @@ Ziel || (wert | Beliebig) -> Beliebig
                 sonst => {}
             }
             zelle | *Zeigerzelle = Umdeuten(Zeigerzelle; wert/daten).
-            ergo { /daten = zelle/zeiger; /typ = ziel; /veränderlich = wert/veränderlich ∧ ¬konstant }.
+            ergo { /daten = zelle/zeiger; /typ = ziel }.
         }
         sonst => {}
     }

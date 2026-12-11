@@ -6,6 +6,9 @@ Das Format orientiert sich an [Keep a Changelog](https://keepachangelog.com/de/1
 
 ## [Unreleased]
 
+### Geändert (nicht abwärtskompatibel)
+- **`konst` entfernt, wie in Jai (`sss-fi4`):** `konst T`, `*konst T`, `[]konst T`, `[*]konst T` und `(*konst ego)` gibt es nicht mehr; der Ersteller meldet »'konst' gibt es nicht; schreibe den Typ ohne 'konst'.« Unveränderlich sind nur noch Wertparameter, das Element einer `für`-Schleife und `Name || …`-Konstanten samt allem, was direkt in ihnen liegt (auch über `mit`); hinter Zeigern und Sichten darf immer geschrieben werden. `(*ego)`-Methoden laufen auf jedem Wert. In `std/selbst.sss` entfallen `AlsVeränderlich`, `Beliebig/veränderlich` und die Angabe `konstant`; `Als` liefert `*T`, die Felder von `Beliebig` bleiben gesperrt. An der C-Grenze sind Varianten hinter jedem Zeiger verboten, `--dekl` schreibt kein `const` mehr. Die Warnung `E0051` trifft jetzt jeden Aufruf mit Zeiger- oder Sichtparameter (`sss-v16`). Schreiben in Textliterale oder `Selbst`-Beschreibungen ist undefiniert. **Umstellen:** `konst` überall streichen. Die unveröffentlichte tiefe Regel aus `sss-90s` ist damit zurückgenommen. Beispiel `d/beispiel_unveraenderlich.sss`.
+
 ## [0.16.0] - 2026-12-11
 
 ### Geändert (nicht abwärtskompatibel)

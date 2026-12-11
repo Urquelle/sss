@@ -1885,7 +1885,6 @@ syn_knoten_klonen(BIS_speicher_t* speicher, SYN_knoten_t* knoten)
             SYN_knoten_t* k = syn_spezifizierung(speicher, knoten->art, knoten->spanne);
             SYN_spezifizierung_t* q = knoten->spezifizierung;
             SYN_spezifizierung_t* z = k->spezifizierung;
-            z->ist_konst = q->ist_konst;
             z->ist_variadisch = q->ist_variadisch;
             z->ist_c_variadisch = q->ist_c_variadisch;
             z->ist_bestimmend = q->ist_bestimmend;

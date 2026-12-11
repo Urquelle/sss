@@ -23,7 +23,7 @@ Punkt || schablone
 Knoten || schablone
 {
     wert     | G32.
-    nächster | Option[*konst Knoten].
+    nächster | Option[*Knoten].
 }
 
 Status || variante(G32)
@@ -47,10 +47,10 @@ PunktSkalieren || (p | *Punkt; f | D64) #export »punkt_skalieren«
     p/y = p/y * f.
 }
 
-ListeSumme || (kopf | Option[*konst Knoten]) -> G32 #export »liste_summe«
+ListeSumme || (kopf | Option[*Knoten]) -> G32 #export »liste_summe«
 {
     summe | G32 = 0.
-    lauf | Option[*konst Knoten] = kopf.
+    lauf | Option[*Knoten] = kopf.
     solange wahr
     {
         weiche lauf

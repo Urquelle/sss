@@ -88,7 +88,7 @@ Generic bodies are still type-checked **at the definition** against their bounds
 
 - The parser turns every `?` into the generic parameter list that `[…]` used to produce, so definition-site checking, monomorphization and the backends are unchanged. Only inference changed: it binds at marked places alone (`SYN_spezifizierung_t.ist_bestimmend`).
 - `?T | typ` and `?n | …` never become parameters of the instance. The call removes their arguments (`aufruf.erstellungszeit_argumente`) by position.
-- Arguments that are no expression (`[4]G32`, `konst T`, `*[*]T`) are parsed as `AST_KNOTEN_AUSDRUCK_TYP`; the others are reinterpreted as types when the parameter is `typ`.
+- Arguments that are no expression (`[4]G32`, `T`, `*[*]T`) are parsed as `AST_KNOTEN_AUSDRUCK_TYP`; the others are reinterpreted as types when the parameter is `typ`.
 - Whether `?X` in `Name[?X]` is a type or a constant comes from the declaration of `Name`.
 
 ---

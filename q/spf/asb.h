@@ -626,7 +626,6 @@ struct SYN_ausdruck_t
 struct SYN_spezifizierung_t
 {
     g64 größe;
-    w32 ist_konst;
     w32 ist_variadisch; // Parameter `..T` (Typ ist dann `[]T`)
     w32 ist_c_variadisch; // Parameter `name | ...` einer fremden Routine (k/ffi.md 5.3); Typ bleibt ungültig
     w32 ist_bestimmend;    // mit `?` markiert: diese Stelle bindet den Namen

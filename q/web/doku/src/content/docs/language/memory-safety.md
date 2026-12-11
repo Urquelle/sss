@@ -1,6 +1,6 @@
 ---
 title: Memory safety
-description: Initialization, read-only types, pointers, arithmetic and assertions.
+description: Initialization, immutability, pointers, arithmetic and assertions.
 sidebar:
   order: 6
 ---
@@ -9,8 +9,8 @@ sidebar:
   zero, with the field defaults. Pointers, `*dyn` and routine values are never empty, so a value of
   such a type needs a value before it is read (see below). Opt out with `undefiniert` (an explicit
   type is required).
-- **Deep read-only types:** `konst T`, `*konst T`, `[]konst T`, `[*]konst T`, `(*konst ego)`.
-  Routine parameters cannot be modified by default.
+- **Immutable parameters.** A value parameter cannot be modified, and neither can the element of a `für`
+  loop or a `Name || …` constant. There is no `const` qualifier, as in Jai (see [What is immutable](#what-is-immutable)).
 - **Two kinds of pointers.** `*T` is never null and allows neither arithmetic nor indexing.
   Only `[*]T` supports pointer arithmetic.
 - **Checked arithmetic.** `+`, `-` and `*` check for overflow in the modes `debug` and `sicher`.
@@ -25,7 +25,7 @@ Ausführen || () -> G32
     roh | [16]N8 = undefiniert.          ## explicitly uninitialized
     roh[0] = 42.
 
-    grenze | konst N8 = 250.
+    grenze | N8 = 250.
     umgebrochen | N8 = grenze +% 10.     ## 4, wrapped on purpose
     annahme(umgebrochen == 4).
 
@@ -40,6 +40,47 @@ Ausführen || () -> G32
 :::caution
 Never put a call with side effects inside `annahme(…)`: the whole expression disappears in
 `schnell` and `klein`. The compiler warns when the called routine receives a writable pointer or slice.
+:::
+
+## What is immutable
+
+SSS has no `konst` type qualifier. Three things cannot be changed: value parameters, the element of a
+`für` loop and `Name || …` constants, including everything stored directly in them (fields, elements of
+an array `[N]T`). Behind a pointer or a view you may always write, also when it is stored in a parameter.
+
+```sss
+W || schablone { zahl | G32. ziel | *G32. }
+
+Setze || (w | W; zeiger | *W)
+{
+    *w/ziel = 1.          ## behind a pointer: allowed
+    zeiger/zahl = 2.      ## the caller's value, through a pointer: allowed
+}
+
+Ausführen || () -> G32
+{
+    x | G32 = 0.
+    w | W = { /zahl = 0; /ziel = &x }.
+    Setze(w; &w).
+    annahme(x == 1 ∧ w/zahl == 2).
+    ergo 0.
+}
+```
+
+Writing into the parameter itself is an error (`E0042`):
+
+```sss fehler
+W || schablone { zahl | G32. }
+
+Setze || (w | W) { w/zahl = 1. }
+```
+
+The address of a parameter is an ordinary `*T`. Writing through it changes the parameter's own copy, never
+the caller's value.
+
+:::caution
+The bytes of a text literal are reachable through `text/daten`. Writing to them is undefined: the VM changes
+the literal everywhere, a native program crashes. The same holds for the descriptions from `Selbst/Info`.
 :::
 
 ## Values without a start value

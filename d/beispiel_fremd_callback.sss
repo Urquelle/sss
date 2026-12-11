@@ -9,7 +9,7 @@
 #lade "std/c.sss"
 
 ## Aufsteigend vergleichen: negativ, null oder positiv, wie C es erwartet
-Vergleiche || (a | *konst G32; b | *konst G32) -> CGanz
+Vergleiche || (a | *G32; b | *G32) -> CGanz
 {
     wenn *a < *b { ergo -1. }
     wenn *a > *b { ergo 1. }
@@ -18,9 +18,9 @@ Vergleiche || (a | *konst G32; b | *konst G32) -> CGanz
 
 C || fremd »c«
 {
-    qsort   || (daten | [*]G32; anzahl | CGröße; größe | CGröße; vergleich | (*konst G32; *konst G32) -> CGanz).
-    bsearch || (schlüssel | *konst G32; daten | [*]konst G32; anzahl | CGröße; größe | CGröße;
-                vergleich | (*konst G32; *konst G32) -> CGanz) -> Option[*konst G32].
+    qsort   || (daten | [*]G32; anzahl | CGröße; größe | CGröße; vergleich | (*G32; *G32) -> CGanz).
+    bsearch || (schlüssel | *G32; daten | [*]G32; anzahl | CGröße; größe | CGröße;
+                vergleich | (*G32; *G32) -> CGanz) -> Option[*G32].
 }
 
 Ausführen || () -> G32

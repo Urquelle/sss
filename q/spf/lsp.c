@@ -709,11 +709,6 @@ lsp_datentyp_formatieren(BIS_json_schreiber_t* buf, SEM_datentyp_t* dt, g32 tief
         return;
     }
 
-    if (sem_datentyp_ist_konst(dt) && dt->art != SPF_DATENTYP_ART_ZEIGER && dt->art != SPF_DATENTYP_ART_FELD)
-    {
-        bis_json_schreiber_cstr(buf, "konst ");
-    }
-
     switch (dt->art)
     {
         case SPF_DATENTYP_ART_GANZE_ZAHL:
@@ -744,10 +739,6 @@ lsp_datentyp_formatieren(BIS_json_schreiber_t* buf, SEM_datentyp_t* dt, g32 tief
             break;
         case SPF_DATENTYP_ART_ZEIGER:
             bis_json_schreiber_cstr(buf, dt->zeiger.ist_mehrfach ? "[*]" : "*");
-            if (sem_datentyp_ist_konst(dt->zeiger.basis))
-            {
-                bis_json_schreiber_cstr(buf, "konst ");
-            }
             lsp_datentyp_formatieren(buf, dt->zeiger.basis, tiefe + 1);
             break;
         case SPF_DATENTYP_ART_FELD:
@@ -1957,7 +1948,7 @@ lsp_completion_behandeln(
                 "schablone", "variante", "vertrag", "impl", "typ",
                 "weiche", "wenn", "sonst", "für", "solange",
                 "ergo", "oder_ergo", "wert", "raus", "weiter", "final", "mit",
-                "konst", "undefiniert", "umgebung",
+                "undefiniert", "umgebung",
                 "ausgabe", "annahme", "unerreichbar", "wahr", "unwahr", "nichts",
             };
             g32 kw_anz = (g32)(sizeof(schlüsselwörter) / sizeof(schlüsselwörter[0]));

@@ -327,9 +327,9 @@ bedingt_prüfer_mitglieder_prüfen(SPF_schöpfer_t* schöpfer, Bedingt_Prüfer* 
     TEST_ANNAHME_GL_G32(21, (g32)qs_bedingt_lauf(bs, mitglieder), "Mitglieder-Listen");
 
     const char* generik =
-        "Q || vertrag { Quadrat || (*konst ego) -> G32. }\n"
+        "Q || vertrag { Quadrat || (*ego) -> G32. }\n"
         "Z || schablone { n | G32. }\n"
-        "impl Q für Z { Quadrat || (*konst ego) -> G32 { ergo ego/n * ego/n. } }\n"
+        "impl Q für Z { Quadrat || (*ego) -> G32 { ergo ego/n * ego/n. } }\n"
         "Art || (x | ?T) -> G32\n"
         "{\n"
         "  #wenn T == G32 { y | G32 = x + 1. ergo y - x. }\n"
@@ -348,8 +348,8 @@ bedingt_prüfer_mitglieder_prüfen(SPF_schöpfer_t* schöpfer, Bedingt_Prüfer* 
         "Wahl || [T] variante { Leer. #wenn T == G32 { Zahl | T. } }\n"
         "impl[T] Kasten[T]\n"
         "{\n"
-        "  Hole || (*konst ego) -> T { ergo ego/w. }\n"
-        "  #wenn T == G32 { Doppelt || (*konst ego) -> G32 { ergo ego/w * 2. } }\n"
+        "  Hole || (*ego) -> T { ergo ego/w. }\n"
+        "  #wenn T == G32 { Doppelt || (*ego) -> G32 { ergo ego/w * 2. } }\n"
         "}\n"
         "Aus || (k | *Kasten[?U]) -> G32 { #wenn U == G32 { ergo k/Doppelt() + k/Hole(). } sonst { ergo 1. } }\n"
         "Ausführen || () -> G32\n"
@@ -399,7 +399,7 @@ bedingt_prüfer_mitglieder_prüfen(SPF_schöpfer_t* schöpfer, Bedingt_Prüfer* 
         "GRENZE || 5.\n"
         "Art || (x | ?T) -> G32 { #wenn T == G32 ∧ GRENZE > 3 { ergo x + GRENZE. } sonst { ergo 0. } }\n"
         "Box || [T] schablone { w | T. #wenn T == G32 { n | G32 = 7. } }\n"
-        "impl[T] Box[T] { #wenn T == G32 { N || (*konst ego) -> G32 { ergo ego/n. } } }\n")), "Datei schreiben");
+        "impl[T] Box[T] { #wenn T == G32 { N || (*ego) -> G32 { ergo ego/n. } } }\n")), "Datei schreiben");
     TEST_ANNAHME_GL_G32(670, (g32)qs_bedingt_lauf(bs,
         "M || #import \"qs_bedingt_generik.sss\".\n"
         "mit M.\n"

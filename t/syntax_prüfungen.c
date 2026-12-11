@@ -964,7 +964,7 @@ syntax_prüfer_fehlender_ausdruck_prüfen(SPF_schöpfer_t* schöpfer, Syntax_Pr�
     // Hier fehlt nichts
     static const char* const gültig[] = {
         "x | []G32.",
-        "A || (a | []konst N8) -> [][]G32 { }",
+        "A || (a | []N8) -> [][]G32 { }",
         "x | [2]G32 = { 1; 2; }.",
         "A || () { ergo. }",
         "A || (x | G32) -> G32 { ergo x. }",

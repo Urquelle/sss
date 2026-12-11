@@ -110,9 +110,9 @@ fuzz_prüfer_pathologische_eingaben_prüfen(BIS_speicher_t* speicher, BIS_betrie
         "#! solange wahr { }",
         "#umgebung x | =",
         "Ausführen || () -> G32 { weiche x { /A => 1. /B(a; b) wenn => { wert } sonst => } }",
-        "impl Vertrag für { F || (*konst ego) -> [T] { ergo (1 +% 2) oder_ergo. } }",
+        "impl Vertrag für { F || (*ego) -> [T] { ergo (1 +% 2) oder_ergo. } }",
         "mit umgebung/unbekannt = 1 { schiebe_umgebung { annahme(1). unerreichbar. } }",
-        "😈👨‍⚕️🙉 | [*]konst *dyn [4]G32 = undefiniert.",
+        "😈👨‍⚕️🙉 | [*]*dyn [4]G32 = undefiniert.",
         "0x 0b 999999999999999999999999999999 1,2,3 1..=..2",
     };
 
@@ -153,7 +153,7 @@ fuzz_prüfer_deterministische_mutationen_prüfen(BIS_speicher_t* speicher, BIS_b
     const char* basis[] = {
         "Ausführen || () -> G32 { x | G32 = 1 + 2 * 3. wenn x > 0 { ergo x. } ergo 0. }",
         "Form || variante { Leer. Kreis | D32. } F || (f | Form) -> G32 { ergo weiche f { /Leer => 0. sonst => 1. }. }",
-        "T || vertrag { Wert || (*konst ego) -> G32. } S || schablone { a | G32. } impl T für S { Wert || (*konst ego) -> G32 { ergo ego/a. } }",
+        "T || vertrag { Wert || (*ego) -> G32. } S || schablone { a | G32. } impl T für S { Wert || (*ego) -> G32 { ergo ego/a. } }",
         "Id || (x | ?T) -> T { ergo x. } Ausführen || () -> G32 { ergo Id(42). }",
         "#umgebung stufe | G32 = 1. Ausführen || () -> G32 { mit umgebung/stufe = 2 { annahme(umgebung/stufe == 2). } ergo #! (3 + 4). }",
     };

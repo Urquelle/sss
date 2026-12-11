@@ -21,19 +21,19 @@ Form || variante
 Knoten || schablone
 {
     wert | G32.
-    nächster | Option[*konst Knoten].
+    nächster | Option[*Knoten].
 }
 
-KnotenHilfe || (k | Option[*konst Knoten]) {}
+KnotenHilfe || (k | Option[*Knoten]) {}
 
 Zähler || vertrag
 {
-    Stand || (*konst ego) -> G32.
+    Stand || (*ego) -> G32.
 }
 
 impl Zähler für Punkt
 {
-    Stand || (*konst ego) -> G32 { ergo ego/x. }
+    Stand || (*ego) -> G32 { ergo ego/x. }
 }
 
 Verdopple || (x | G32) -> G32 { ergo x * 2. }

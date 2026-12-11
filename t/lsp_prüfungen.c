@@ -1360,7 +1360,7 @@ lsp_prüfer_korrekturen_prüfen(SPF_schöpfer_t* schöpfer, LSP_Prüfer* prüfer
     BEHEBT("»brete« durch »breite«",
         "P || schablone { breite | G32. }\nA || (p | P) -> G32 { ergo p/brete. }\n");
     BEHEBT("»Flache« durch »Fläche«",
-        "P || schablone { b | G32. }\nimpl P { Fläche || (*konst ego) -> G32 { ergo ego/b. } }\n"
+        "P || schablone { b | G32. }\nimpl P { Fläche || (*ego) -> G32 { ergo ego/b. } }\n"
         "A || (p | P) -> G32 { ergo p/Flache(). }\n");
     BEHEBT("»Rott« durch »Rot«", "F || variante { Rot. Blau. }\nA || () { f | F = /Rott. }\n");
 

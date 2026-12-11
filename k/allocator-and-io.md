@@ -40,7 +40,7 @@ Because `vertrag` methods used via `*dyn Speicherwirt` must stay object-safe (no
 - `Feld[T](anzahl | N64) -> ([]T; Option[SpeicherFehler])`
 - `FeldAnpassen[T](feld | []T; neue_anzahl | N64) -> ([]T; Option[SpeicherFehler])`
 - `FeldFreigeben[T](feld | []T)`
-- `Dupliziere[T](daten | []konst T) -> ([]T; Option[SpeicherFehler])`
+- `Dupliziere[T](daten | []T) -> ([]T; Option[SpeicherFehler])`
 
 ### 1.3 Default-Context Parameter Convention
 
@@ -83,7 +83,7 @@ IoFehler || variante
 SchreiberQuelle || vertrag
 {
     ## Drain buffered slices (plus optional trailing splat count) to the underlying sink
-    Leeren || (*ego; daten | [][]konst N8; wiederholung | N64) -> (geschrieben | N64; fehler | Option[IoFehler]).
+    Leeren || (*ego; daten | [][]N8; wiederholung | N64) -> (geschrieben | N64; fehler | Option[IoFehler]).
 }
 
 Schreiber || schablone
@@ -95,7 +95,7 @@ Schreiber || schablone
 ```
 
 High-level methods on `impl Schreiber`:
-- `SchreibeAlle || (*ego; daten | []konst N8) -> Option[IoFehler]`
+- `SchreibeAlle || (*ego; daten | []N8) -> Option[IoFehler]`
 - `SchreibeByte || (*ego; b | N8) -> Option[IoFehler]`
 - `SchreibeText || (*ego; t | Text) -> Option[IoFehler]`
 - `Formatiere || (*ego; ...)` *(integrated with #22 Text Formatting)*
@@ -122,7 +122,7 @@ Leser || schablone
 High-level methods on `impl Leser`:
 - `LeseGenau || (*ego; ziel | []N8) -> Option[IoFehler]`
 - `LeseBis || (*ego; trenner | N8; wirt | *dyn Speicherwirt = umgebung/speicherwirt) -> (daten | []N8; fehler | Option[IoFehler])`
-- `Spähe || (*ego; anzahl | N64) -> (ansicht | []konst N8; fehler | Option[IoFehler])` *(zero-copy peek)*
+- `Spähe || (*ego; anzahl | N64) -> (ansicht | []N8; fehler | Option[IoFehler])` *(zero-copy peek)*
 - `Überspringe || (*ego; anzahl | N64) -> Option[IoFehler]`
 - `StreameZu || (*ego; ziel | *Schreiber) -> (bytes | N64; fehler | Option[IoFehler])`
 

@@ -208,7 +208,6 @@ sem_einbettung_anpassen(BIS_speicher_t* speicher, SEM_t* semantik, SYN_knoten_t*
         return;
     }
 
-    w32 ist_konst = sem_datentyp_ist_konst(quelle);
     SYN_knoten_t* wert = speicher->Anfordern(speicher, sizeof(SYN_knoten_t));
     *wert = *knoten;
 
@@ -225,7 +224,7 @@ sem_einbettung_anpassen(BIS_speicher_t* speicher, SEM_t* semantik, SYN_knoten_t*
     }
 
     SYN_knoten_t* adresse = syn_ausdruck_unär(speicher, knoten->spanne, AST_AUSDRUCK_UNÄR_ADRESSE, wert);
-    adresse->datentyp = sem_datentyp_zeiger(speicher, ist_konst ? sem_datentyp_mit_konst(speicher, aktuell) : aktuell);
+    adresse->datentyp = sem_datentyp_zeiger(speicher, aktuell);
     *knoten = *adresse;
 }
 

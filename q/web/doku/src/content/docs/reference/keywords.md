@@ -39,7 +39,6 @@ sidebar:
 
 | Keyword | Literally | Meaning |
 |---|---|---|
-| `konst` | constant | read-only |
 | `dyn` | | dynamic dispatch |
 | `ego` / `Ego` | I, self | `self` / `Self` |
 | `als` | as | bind the whole matched value |
@@ -64,6 +63,6 @@ sidebar:
 | `#bibliothek` | foreign library |
 | `#export` | exports a routine with a body as a C function, after the signature, optionally with the C name (`Addiere \|\| (a \| G32; b \| G32) -> G32 #export »addiere« { … }`); see [calling C](../../language/ffi/) |
 | `#marke` | names attached to a declaration, field, entry or parameter, read through [`Selbst/Info`](../../language/introspection/#marks-marke). Not a jump label (see [labels](../../language/basics/#labels-and-sprung)) |
-| `#eingebaut` | marks a routine without a body as implemented by the compiler, after the signature (`Laden \|\| (ziel \| *konst ?T) -> T #eingebaut.`). Accepted only in the bundled `std` modules; elsewhere it is an error |
+| `#eingebaut` | marks a routine without a body as implemented by the compiler, after the signature (`Laden \|\| (ziel \| *?T) -> T #eingebaut.`). Accepted only in the bundled `std` modules; elsewhere it is an error |
 
 A keyword can serve as a name when prefixed with `@`, for example `@wert`.

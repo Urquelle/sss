@@ -57,6 +57,7 @@ struct SEM_symbol_t
     w32 ist_mit_alias;              // durch »mit« sichtbar gemacht, wird nicht weitergereicht
     w32 ist_implizit;               // ohne Deklaration im Quelltext (`es` einer `für`-Schleife)
     w32 ist_laufelement;            // Element eines Feldes oder einer Sicht in einer `für`-Schleife
+    w32 zeigt_unveränderlich;       // versteckter Zeiger eines »mit« auf einen unveränderlichen Wert
     struct SYN_knoten_t* mit_basis; // != NULL: Bezeichner steht für `mit_basis/name`
     w32 ist_platzhalter; // Wertparameter bei der Definitionsprüfung: der Wert ist nur angenommen
     struct SYN_knoten_t* konst_ausdruck; // `Name || …`: der ausgewertete Wert als »#!«-Knoten

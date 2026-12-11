@@ -53,9 +53,9 @@ Beschreibe || (wert | ?T) -> Text
 }
 
 ## Vertragsprüfung mit `T | Vertrag`
-Messbar || vertrag { Maß || (*konst ego) -> G32. }
+Messbar || vertrag { Maß || (*ego) -> G32. }
 Strecke || schablone { meter | G32. }
-impl Messbar für Strecke { Maß || (*konst ego) -> G32 { ergo ego/meter. } }
+impl Messbar für Strecke { Maß || (*ego) -> G32 { ergo ego/meter. } }
 
 MaßOderNull || (wert | *?T) -> G32
 {
@@ -79,10 +79,10 @@ Messwert || [T] schablone
 
 impl[T] Messwert[T]
 {
-    Lies || (*konst ego) -> T { ergo ego/wert. }
+    Lies || (*ego) -> T { ergo ego/wert. }
     #wenn T == G32
     {
-        Verdoppelt || (*konst ego) -> G32 { ergo ego/wert * 2. }
+        Verdoppelt || (*ego) -> G32 { ergo ego/wert * 2. }
     }
 }
 

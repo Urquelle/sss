@@ -16,7 +16,7 @@ Selbst || #import "std/selbst.sss".
 
 Punkt || schablone { x, y | D32. }
 
-Zeige || (s | *konst Selbst/Symbol)
+Zeige || (s | *Selbst/Symbol)
 {
     #ausgabe s/name
     weiche s/art
@@ -44,7 +44,7 @@ Ausführen || () -> G32
 - a module imported with `#import`; `Selbst/EigenesModul()` describes your own,
 - a name, field or element, which yields its **static** type.
 
-The argument is not evaluated. The result is always `*konst Selbst/Symbol`, so it can be stored
+The argument is not evaluated. The result is always `*Selbst/Symbol`, so it can be stored
 and passed on. The same type gives the same pointer, so `==` compares types.
 
 ## `Symbol`
@@ -72,7 +72,7 @@ and passed on. The same type gives the same pointer, so `==` compares types.
 | `/Dyn` | `vertrag` |
 | `/Vertrag` | `methoden`, `typen`, `konstanten`, `oberverträge` |
 | `/Platzhalter` | none: `Ego` or an associated type inside a contract |
-| `/Modul` | `[]*konst Symbol`: types, routines and contracts in source order |
+| `/Modul` | `[]*Symbol`: types, routines and contracts in source order |
 | `/Generisch` | none: a generic declaration without type arguments, with name and marks only |
 
 ## Values of any type: `Beliebig`
@@ -106,7 +106,7 @@ Zeige || (w | Selbst/Beliebig)
 
 Verdopple || (w | Selbst/Beliebig)
 {
-    zahl | *G32 = Selbst/AlsVeränderlich(G32; w).
+    zahl | *G32 = Selbst/Als(G32; w).
     *zahl = *zahl * 2.
 }
 
@@ -121,8 +121,7 @@ Ausführen || () -> G32
 
 | Routine | Result |
 |---|---|
-| `Als(T; w)` | `*konst T`; `w/typ` must be `T` |
-| `AlsVeränderlich(T; w)` | `*T`; the value must not be `konst` |
+| `Als(T; w)` | `*T`; `w/typ` must be `T` |
 | `Länge(w)` | number of fields or elements |
 | `Feld(w; i)` | field of a `schablone` or of the active entry of a `variante` |
 | `Element(w; i)` | element of an array or slice |
@@ -133,9 +132,8 @@ Ausführen || () -> G32
 
 - A wrong type, a wrong kind or an index out of range aborts the program. Compare
   `w/typ == Selbst/Info(T)` or look at `w/typ/art` first if you are not sure.
-- `w/veränderlich` is false if the `Beliebig` was made from a `*konst` pointer, for example from a
-  parameter or a `konst` variable. What you reach through it is then read only too.
-- The fields `daten`, `typ` and `veränderlich` can be read but not changed, and there is no
+- The pointer from `Als` can be used to read and to write the value.
+- The fields `daten` and `typ` can be read but not changed, and there is no
   literal for a `Beliebig`.
 
 ### Changing the entry of a `variante`
@@ -164,7 +162,7 @@ Lies || (w | Selbst/Beliebig; name | Text; zahlen | []G32)
                     k | N64 = 0.
                     solange k < Selbst/Länge(w)
                     {
-                        *Selbst/AlsVeränderlich(G32; Selbst/Feld(w; k)) = zahlen[k].
+                        *Selbst/Als(G32; Selbst/Feld(w; k)) = zahlen[k].
                         k += 1.
                     }
                 }
@@ -187,7 +185,7 @@ Ausführen || () -> G32
 }
 ```
 
-- It aborts if the value is `konst`, if `i` is out of range or if the entry is not `setzbar`.
+- It aborts if `i` is out of range or if the entry is not `setzbar`.
 - An entry is not `setzbar` if zero is no valid value for its payload: `*T`, `[*]T`, `*dyn`,
   routine values or `Beliebig`, also inside fields and inside a nested `variante` (which starts as its
   entry 0 or its first entry). A field default makes such a field valid. `Option[*T]` can be switched
@@ -238,7 +236,7 @@ Konto || schablone
     zwischenwert | G32.
 }
 
-Gespeicherte || (s | *konst Selbst/Symbol)
+Gespeicherte || (s | *Selbst/Symbol)
 {
     weiche s/art
     {

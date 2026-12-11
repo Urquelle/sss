@@ -456,9 +456,9 @@ c_dekl_skalar_typname(SEM_datentyp_t* dt)
     return "void";
 }
 
-// Formatiert einen C-Deklarator rekursiv von innen nach außen (inkl. const, Mehrfachzeiger und Felder [N]T).
+// Formatiert einen C-Deklarator rekursiv von innen nach außen (Mehrfachzeiger und Felder [N]T).
 static BIS_text_t
-c_dekl_deklarator_bauen(SPF_c_dekl_bauer_t* b, SEM_datentyp_t* dt, BIS_text_t innen, w32 top_level_konst, w32 erzwinge_konst)
+c_dekl_deklarator_bauen(SPF_c_dekl_bauer_t* b, SEM_datentyp_t* dt, BIS_text_t innen)
 {
     if (!Datentyp_Gültig(dt))
     {
@@ -472,31 +472,25 @@ c_dekl_deklarator_bauen(SPF_c_dekl_bauer_t* b, SEM_datentyp_t* dt, BIS_text_t in
     // Option[*T] / Option[[*]T] ist in C genau der darunterliegende Zeiger
     if (dt->art == SPF_DATENTYP_ART_VARIANTE && dt->variante.ist_nische)
     {
-        return c_dekl_deklarator_bauen(b, dt->variante.nische_typ, innen, top_level_konst, erzwinge_konst);
+        return c_dekl_deklarator_bauen(b, dt->variante.nische_typ, innen);
     }
 
     if (dt->art == SPF_DATENTYP_ART_ZEIGER)
     {
         SEM_datentyp_t* ziel = dt->zeiger.basis;
-        w32 zeiger_konst = (top_level_konst && sem_datentyp_ist_konst(dt)) || erzwinge_konst;
         w32 ziel_ist_feld = Datentyp_Gültig(ziel) && ziel->art == SPF_DATENTYP_ART_FELD;
 
         SPF_c_dekl_puffer_t neu = { .speicher = b->speicher };
         bis_sf_init(&neu.zeichen);
         if (ziel_ist_feld) c_dekl_zeichen(&neu, '(');
         c_dekl_zeichen(&neu, '*');
-        if (zeiger_konst)
-        {
-            c_dekl_cstr(&neu, "const");
-            if (innen.größe > 0) c_dekl_zeichen(&neu, ' ');
-        }
-        else if (innen.größe > 0 && innen.daten[0] != '*' && innen.daten[0] != '(' && innen.daten[0] != '[' && !ziel_ist_feld)
+        if (innen.größe > 0 && innen.daten[0] != '*' && innen.daten[0] != '(' && innen.daten[0] != '[' && !ziel_ist_feld)
         {
             c_dekl_zeichen(&neu, ' ');
         }
         c_dekl_text(&neu, innen);
         if (ziel_ist_feld) c_dekl_zeichen(&neu, ')');
-        return c_dekl_deklarator_bauen(b, ziel, c_dekl_puffer_abschließen(&neu), true, false);
+        return c_dekl_deklarator_bauen(b, ziel, c_dekl_puffer_abschließen(&neu));
     }
 
     if (dt->art == SPF_DATENTYP_ART_FELD)
@@ -507,16 +501,11 @@ c_dekl_deklarator_bauen(SPF_c_dekl_bauer_t* b, SEM_datentyp_t* dt, BIS_text_t in
         c_dekl_zeichen(&neu, '[');
         c_dekl_g64(&neu, dt->feld.anzahl > 0 ? dt->feld.anzahl : 1);
         c_dekl_zeichen(&neu, ']');
-        w32 feld_konst = erzwinge_konst || (top_level_konst && sem_datentyp_ist_konst(dt));
-        return c_dekl_deklarator_bauen(b, dt->feld.basis, c_dekl_puffer_abschließen(&neu), top_level_konst, feld_konst);
+        return c_dekl_deklarator_bauen(b, dt->feld.basis, c_dekl_puffer_abschließen(&neu));
     }
 
     SPF_c_dekl_puffer_t p = { .speicher = b->speicher };
     bis_sf_init(&p.zeichen);
-    if (erzwinge_konst || (top_level_konst && sem_datentyp_ist_konst(dt)))
-    {
-        c_dekl_cstr(&p, "const ");
-    }
 
     if (dt->art == SPF_DATENTYP_ART_SCHABLONE)
     {
@@ -601,7 +590,7 @@ c_dekl_schablone_ausgeben(SPF_c_dekl_bauer_t* b, SPF_c_dekl_typ_eintrag_t* eintr
     {
         SEM_datentyp_schablone_eigenschaft_t* e = bis_feld_zgr_element(s->schablone.eigenschaften, i);
         BIS_text_t fname = c_dekl_bezeichner_bereinigen(b->speicher, e->name, "_feld");
-        BIS_text_t dekl = c_dekl_deklarator_bauen(b, e->datentyp, fname, true, false);
+        BIS_text_t dekl = c_dekl_deklarator_bauen(b, e->datentyp, fname);
         c_dekl_cstr(&b->aus, "    ");
         c_dekl_text(&b->aus, dekl);
         c_dekl_cstr(&b->aus, ";\n");
@@ -811,7 +800,7 @@ spf_c_dekl_erzeugen(
                     pname = c_dekl_bezeichner_bereinigen(speicher, bis_text(ers), "p");
                 }
                 // Bei Top-Level-Parametern kein äußeres `const` auf Wertparametern (nur auf Zeigerzielen)
-                BIS_text_t pdekl = c_dekl_deklarator_bauen(&b, pt, pname, false, false);
+                BIS_text_t pdekl = c_dekl_deklarator_bauen(&b, pt, pname);
                 c_dekl_text(&param_p, pdekl);
                 if (c_dekl_ist_option_zeiger(pt))
                 {
@@ -821,7 +810,7 @@ spf_c_dekl_erzeugen(
         }
         c_dekl_zeichen(&param_p, ')');
 
-        BIS_text_t proto = c_dekl_deklarator_bauen(&b, r_dt->routine.rückgabe, c_dekl_puffer_abschließen(&param_p), false, false);
+        BIS_text_t proto = c_dekl_deklarator_bauen(&b, r_dt->routine.rückgabe, c_dekl_puffer_abschließen(&param_p));
         c_dekl_text(&b.aus, proto);
         c_dekl_zeichen(&b.aus, ';');
         if (c_dekl_ist_option_zeiger(r_dt->routine.rückgabe))

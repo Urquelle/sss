@@ -30,7 +30,7 @@ Ausführen || (parameter | []Text)
   always read the currently active context.
 - `mit pfad/{a; b}.` exposes only the listed names.
 - Any name clash (local, global or from a second `mit`) is an error.
-- `konst` values and value parameters stay read-only.
+- Value parameters stay immutable.
 - File-level `mit` names are not passed on to importers.
 
 ## Embedding
@@ -54,7 +54,7 @@ impl Spieler
 }
 ```
 
-- `*Spieler` is accepted as `*Entität` without a cast (pointers only; `konst` is kept).
+- `*Spieler` is accepted as `*Entität` without a cast (pointers only).
 - Initialize flat (`{ /name = »A«; /punkte = 3 }`) or through the field
   (`{ /basis = { /name = »A« } }`).
 - Several bases are allowed; duplicate names and the same base twice are errors.

@@ -87,12 +87,12 @@ Zeige_Elemente || (w | Selbst/Beliebig)
     Ausgabe(»]«).
 }
 
-## Schreiben geht nur, wenn das `Beliebig` aus veränderlichem Zugriff stammt
+## `Als` liefert einen Zeiger, durch den sich der Wert auch ändern lässt
 Verdopple_Zahlen || (w | Selbst/Beliebig)
 {
     wenn w/typ == Selbst/Info(G32)
     {
-        zahl | *G32 = Selbst/AlsVeränderlich(G32; w).
+        zahl | *G32 = Selbst/Als(G32; w).
         *zahl = *zahl * 2.
         ergo.
     }
@@ -146,11 +146,9 @@ Ausführen || () -> G32
 
     Verdopple_Zahlen(&figur/punkte).
     annahme(figur/punkte[2] == 6).
-    annahme(Selbst/Feld(&figur; 3)/veränderlich).
-
-    fest | konst G32 = 5.
+    fest | G32 = 5.
     w | Selbst/Beliebig = &fest.
-    annahme(¬w/veränderlich).
-    annahme(*Selbst/Als(G32; w) == 5).
+    *Selbst/Als(G32; w) += 1.
+    annahme(fest == 6).
     ergo 0.
 }

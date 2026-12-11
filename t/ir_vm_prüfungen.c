@@ -261,9 +261,9 @@ ir_vm_prüfer_alle_prüfungen_ausführen(SPF_schöpfer_t* schöpfer, IR_VM_Prüf
     ir_vm_prüfer_ausführen(schöpfer, prüfer, bis_text("E2E Feldstandards wie in Jai"), ir_vm_prüfer_feldstandards_prüfen, ausgabe);
     ir_vm_prüfer_ausführen(schöpfer, prüfer, bis_text("E2E Speicherwirt (Arena/Prüf) & Gepufferte E/A"), ir_vm_prüfer_speicherwirt_und_ea_prüfen, ausgabe);
     ir_vm_prüfer_ausführen(schöpfer, prüfer, bis_text("E2E mit: Felder, Methoden, Konstanten, Parameter & Module"), ir_vm_prüfer_mit_felder_methoden_parameter_und_module_prüfen, ausgabe);
-    ir_vm_prüfer_ausführen(schöpfer, prüfer, bis_text("E2E mit: Konflikte, Auswahl, Dateiebene & konst"), ir_vm_prüfer_mit_fehlerfälle_prüfen, ausgabe);
+    ir_vm_prüfer_ausführen(schöpfer, prüfer, bis_text("E2E mit: Konflikte, Auswahl, Dateiebene & Parameter"), ir_vm_prüfer_mit_fehlerfälle_prüfen, ausgabe);
     ir_vm_prüfer_ausführen(schöpfer, prüfer, bis_text("E2E mit-Einbettung: Zugriff, Methoden, Zeigerumwandlung & Initialisierung"), ir_vm_prüfer_einbettung_prüfen, ausgabe);
-    ir_vm_prüfer_ausführen(schöpfer, prüfer, bis_text("E2E mit-Einbettung: Dopplungen, konst, Werte & Verträge"), ir_vm_prüfer_einbettung_fehlerfälle_prüfen, ausgabe);
+    ir_vm_prüfer_ausführen(schöpfer, prüfer, bis_text("E2E mit-Einbettung: Dopplungen, Werte & Verträge"), ir_vm_prüfer_einbettung_fehlerfälle_prüfen, ausgabe);
     ir_vm_prüfer_ausführen(schöpfer, prüfer, bis_text("E2E Text: /länge, /daten & leerer Standardtext"), ir_vm_prüfer_text_bytes_prüfen, ausgabe);
     ir_vm_prüfer_ausführen(schöpfer, prüfer, bis_text("E2E Variable Argumentzahl: ..T, ..folge & *dyn Verpackung"), ir_vm_prüfer_variadisch_prüfen, ausgabe);
     ir_vm_prüfer_ausführen(schöpfer, prüfer, bis_text("E2E Textformatierung: Platzhalter, Verträge, Lokalisierung & Prüfung"), ir_vm_prüfer_formatierung_prüfen, ausgabe);
@@ -1923,7 +1923,7 @@ ir_vm_prüfer_einbettung_prüfen(SPF_schöpfer_t* schöpfer, IR_VM_Prüfer* prü
         "    Doppelt || (*ego) -> G32 { ergo ego/Wert() * 2. }\n" /* statisch: Wert der Basis */
         "}\n"
         "impl Spieler { Wert || (*ego) -> G32 { ergo ego/basis/Wert() + 100. } }\n"
-        "Lies || (e | *konst Entität) -> G32 { ergo e/nummer. }\n"
+        "Lies || (e | *Entität) -> G32 { ergo e/nummer. }\n"
         "Setze || (p | *Position) { p/y = 20. }\n"
         "AlsBasis || (s | *Spieler) -> *Entität { ergo s. }\n"
         "Fern || schablone { mit e | Entität. }\n"
@@ -1983,9 +1983,6 @@ ir_vm_prüfer_einbettung_fehlerfälle_prüfen(SPF_schöpfer_t* schöpfer, IR_VM_
         "S || schablone { mit a | A. } F || (a | A) { } Ausführen || () { s | S. F(s). }",
         /* *Basis wird nicht zu *Abgeleitet */
         "S || schablone { mit a | A. } F || (s | *S) { } Ausführen || () { a | A. F(&a). }",
-        /* konst darf nicht verloren gehen */
-        "S || schablone { mit a | A. } F || (a | *A) { } G || (s | *konst S) { F(s). } Ausführen || () { }",
-        "S || schablone { mit a | A. } G || (s | *konst S) { s/x = 1. } Ausführen || () { }",
         /* eingebettetes Feld doppelt initialisiert */
         "S || schablone { mit a | A. } Ausführen || () { v | A. s | S = { /a = v; /x = 1 }. }",
         "S || schablone { mit a | A. } Ausführen || () { s | S = { /a = { /x = 1 }; /x = 2 }. }",
@@ -2126,7 +2123,7 @@ ir_vm_prüfer_formatierung_prüfen(SPF_schöpfer_t* schöpfer, IR_VM_Prüfer* pr
         "P || schablone { x | G32. }\n"
         "impl Formatierbar für P\n"
         "{\n"
-        "    Formatiere || (*konst ego; ziel | *dyn SchreiberQuelle; angabe | Formatangabe) -> EaFehler\n"
+        "    Formatiere || (*ego; ziel | *dyn SchreiberQuelle; angabe | Formatangabe) -> EaFehler\n"
         "    {\n"
         "        ergo ziel/Schreibe(»P({})«; ego/x).\n"
         "    }\n"
@@ -2317,8 +2314,8 @@ ir_vm_prüfer_debug_ausgabe_prüfen(SPF_schöpfer_t* schöpfer, IR_VM_Prüfer* p
         "    Rechteck | { breite | D64. höhe | D64. }.\n"
         "}\n"
         "Opt[T] || variante { Nichts. Etwas | T. }\n"
-        "Zähler || vertrag { Stand || (*konst ego) -> G32. }\n"
-        "impl Zähler für Punkt { Stand || (*konst ego) -> G32 { ergo ego/x. } }\n"
+        "Zähler || vertrag { Stand || (*ego) -> G32. }\n"
+        "impl Zähler für Punkt { Stand || (*ego) -> G32 { ergo ego/x. } }\n"
         "Verdopple || (x | G32) -> G32 { ergo x * 2. }\n"
         "Nix || () {}\n"
         "MachePunkt || () -> Punkt { #ausgabe »innen« ergo { /x = 1; /y = 2,5 }. }\n"
@@ -2354,7 +2351,7 @@ ir_vm_prüfer_debug_ausgabe_prüfen(SPF_schöpfer_t* schöpfer, IR_VM_Prüfer* p
         "    #ausgabe l\n"
         "    p | Punkt = { /x = 1; /y = 2,5 }.\n"
         "    #ausgabe p\n"
-        "    kp | konst Punkt = p.\n"
+        "    kp | Punkt = p.\n"
         "    #ausgabe kp\n"
         "    sp | Spieler = { /id = 9; /name = »Äpfel« }.\n"
         "    #ausgabe sp\n"
@@ -2460,8 +2457,8 @@ ir_vm_prüfer_debug_ausgabe_prüfen(SPF_schöpfer_t* schöpfer, IR_VM_Prüfer* p
     // Zyklischer Zeiger darf nicht endlos laufen, sondern bricht am Tiefenlimit mit `&…` ab
     const char* zyklus =
         "#lade \"std/speicher.sss\"\n"
-        "Knoten || schablone { wert | G32. nächster | Option[*konst Knoten]. }\n"
-        "KnotenHilfe || (x | Option[*konst Knoten]) {}\n"
+        "Knoten || schablone { wert | G32. nächster | Option[*Knoten]. }\n"
+        "KnotenHilfe || (x | Option[*Knoten]) {}\n"
         "Ausführen || () -> G32 {\n"
         "    k | Knoten = { /wert = 1; /nächster = /Nichts }.\n"
         "    k/nächster = /Etwas(&k).\n"

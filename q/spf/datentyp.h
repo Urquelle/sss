@@ -71,7 +71,6 @@ typedef enum SEM_datentyp_merkmale_e
     SPF_DATENTYP_MERKMAL_INTRINSISCH   = 4,
     SPF_DATENTYP_MERKMAL_VORZEICHENLOS = 8,
     SPF_DATENTYP_MERKMAL_UNTYPISIERT   = 16,
-    SPF_DATENTYP_MERKMAL_KONST         = 32,
 } SEM_datentyp_merkmale_e;
 
 struct SEM_datentyp_t
@@ -208,10 +207,7 @@ SEM_datentyp_t* sem_datentyp_variante(BIS_speicher_t* speicher, SEM_datentyp_t* 
 SEM_datentyp_t* sem_datentyp_feld(BIS_speicher_t* speicher, SEM_datentyp_t* basis, SEM_datentyp_t* index);
 SEM_datentyp_t* sem_datentyp_zeiger(BIS_speicher_t* speicher, SEM_datentyp_t* basis);
 SEM_datentyp_t* sem_datentyp_mehrfach_zeiger(BIS_speicher_t* speicher, SEM_datentyp_t* basis);
-SEM_datentyp_t* sem_datentyp_mit_konst(BIS_speicher_t* speicher, SEM_datentyp_t* basis);
-SEM_datentyp_t* sem_datentyp_ohne_konst(BIS_speicher_t* speicher, SEM_datentyp_t* basis);
-w32 sem_datentyp_ist_konst(SEM_datentyp_t* datentyp);
-// Vor dem Abschluss erstellte `konst`-Sichten kennen die Felder noch nicht: der volle Typ
+// Das vollständige `symbol->datentyp` zu einer während des Aufbaus entstandenen Kopie einer Schablone oder Variante
 SEM_datentyp_t* sem_datentyp_voll(SEM_datentyp_t* datentyp);
 // Ist null ein gültiger Wert von `datentyp`? Mit `standards` zählen die Feldstandards, wie sie eine
 // Variable ohne Anfangswert bekommt. In den Nutzdaten einer inneren Variante gelten sie nicht.

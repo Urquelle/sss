@@ -3,7 +3,7 @@
 ##            e/sss --modus schnell d/beispiel_annahme_wirkung.sss
 ##
 ## In »schnell« und »klein« entfällt `annahme(…)` samt Ausdruck. Deshalb warnt der Ersteller bei
-## Aufrufen darin, die laut Signatur schreiben können (Zeiger oder Sicht ohne `konst`):
+## Aufrufen darin, die laut Signatur schreiben können (Zeiger oder Sicht):
 ##
 ##     annahme(zähler/Erhöhe() == 1).   ## Warnung: in »schnell« würde nie erhöht
 
@@ -21,8 +21,8 @@ impl Zähler
         ergo ego/stand.
     }
 
-    ## liest nur (*konst ego): darf direkt in annahme stehen
-    Stand || (*konst ego) -> G32
+    ## liest nur (*ego): darf direkt in annahme stehen
+    Stand || (*ego) -> G32
     {
         ergo ego/stand.
     }

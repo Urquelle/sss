@@ -48,7 +48,7 @@ sem_fremd_zeiger_prüfen(SEM_fremd_prüfung_t* p, SEM_datentyp_t* zeiger, w32 sc
     {
         return "'*dyn' ist kein C-Typ.";
     }
-    return sem_fremd_ziel_prüfen(p, ziel, schreibbar && !sem_datentyp_ist_konst(ziel));
+    return sem_fremd_ziel_prüfen(p, ziel, schreibbar);
 }
 
 // Typ, der im Speicher liegt, den C liest (und bei `schreibbar` beschreibt)
@@ -76,7 +76,7 @@ sem_fremd_ziel_prüfen(SEM_fremd_prüfung_t* p, SEM_datentyp_t* dt, w32 schreibb
             {
                 return "Eine Folge '[]T' ist kein C-Typ; übergib einen Zeiger '[*]T' und die Länge.";
             }
-            return sem_fremd_ziel_prüfen(p, dt->feld.basis, schreibbar && !sem_datentyp_ist_konst(dt->feld.basis));
+            return sem_fremd_ziel_prüfen(p, dt->feld.basis, schreibbar);
 
         case SPF_DATENTYP_ART_VARIANTE:
             if (dt->variante.ist_nische)
@@ -89,7 +89,7 @@ sem_fremd_ziel_prüfen(SEM_fremd_prüfung_t* p, SEM_datentyp_t* dt, w32 schreibb
                 return "Nur Varianten ohne Nutzdaten mit festem Tag-Typ (z. B. 'variante(G32)') sind C-Typen.";
             }
             return schreibbar
-                ? "C könnte hier unbekannte Variantenwerte schreiben; verwende 'konst' oder eine Ganzzahl."
+                ? "C könnte hier unbekannte Variantenwerte schreiben; verwende eine Ganzzahl."
                 : NULL;
 
         case SPF_DATENTYP_ART_SCHABLONE:
@@ -113,8 +113,7 @@ sem_fremd_ziel_prüfen(SEM_fremd_prüfung_t* p, SEM_datentyp_t* dt, w32 schreibb
             for (g32 i = 0; i < felder; ++i)
             {
                 SEM_datentyp_schablone_eigenschaft_t* e = bis_feld_zgr_element(dt->schablone.eigenschaften, i);
-                const char* grund = sem_fremd_ziel_prüfen(
-                    p, e->datentyp, schreibbar && !sem_datentyp_ist_konst(e->datentyp));
+                const char* grund = sem_fremd_ziel_prüfen(p, e->datentyp, schreibbar);
                 if (grund != NULL)
                 {
                     return grund;
@@ -130,7 +129,7 @@ sem_fremd_ziel_prüfen(SEM_fremd_prüfung_t* p, SEM_datentyp_t* dt, w32 schreibb
             return "'Bool' ist in SSS 4 Byte groß, C '_Bool' 1 Byte; verwende 'N8' oder 'G32'.";
 
         case SPF_DATENTYP_ART_TEXT:
-            return "'Text' wird nicht umgewandelt; übergib 'text/daten' ('[*]konst N8').";
+            return "'Text' wird nicht umgewandelt; übergib 'text/daten' ('[*]N8').";
 
         default:
             return "Dieser Typ hat keine Entsprechung in C.";
@@ -211,7 +210,7 @@ sem_fremd_wert_prüfen(SEM_fremd_prüfung_t* p, SEM_datentyp_t* dt, w32 ist_rüc
             return sem_fremd_ziel_prüfen(p, dt, false);
 
         case SPF_DATENTYP_ART_ZEIGER:
-            // Ob C schreiben darf, entscheidet allein 'konst' am Zeigerziel
+            // C darf durch jeden Zeiger schreiben
             return sem_fremd_zeiger_prüfen(p, dt, true);
 
         case SPF_DATENTYP_ART_VARIANTE:

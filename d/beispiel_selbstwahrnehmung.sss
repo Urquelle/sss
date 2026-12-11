@@ -43,7 +43,7 @@ FELDER || #! Anzahl_Felder().
 #wenn SELBSTWAHRNEHMUNG
 {
     ## Wertet eine eigene Marke aus: Felder mit `nicht_speichern` bleiben weg
-    Gespeicherte || (s | *konst Selbst/Symbol)
+    Gespeicherte || (s | *Selbst/Symbol)
     {
         weiche s/art
         {
@@ -60,8 +60,8 @@ FELDER || #! Anzahl_Felder().
         }
     }
 
-    ## Eine Routine für jedes Symbol: der Typ `*konst Selbst/Symbol` ist immer derselbe
-    Beschreibe || (s | *konst Selbst/Symbol)
+    ## Eine Routine für jedes Symbol: der Typ `*Selbst/Symbol` ist immer derselbe
+    Beschreibe || (s | *Selbst/Symbol)
     {
         #ausgabe s/name
         weiche s/art

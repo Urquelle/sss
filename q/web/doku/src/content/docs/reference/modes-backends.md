@@ -24,7 +24,7 @@ checked in the same two modes and disappear in `schnell` and `klein`.
 :::caution
 In `schnell` and `klein` the whole expression inside `annahme(…)` disappears, including calls with
 side effects. Bind the result first (`erg |= Aufruf(). annahme(erg > 0).`). The compiler warns
-(E0051) when the callee can write through a pointer or view that is not `konst`.
+(E0051) when the callee takes a pointer or view, through which it could write.
 :::
 
 ## Optimization levels
