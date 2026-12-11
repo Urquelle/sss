@@ -4,6 +4,81 @@
 #include "spf/zone.h"
 #include <string.h>
 
+SEM_datentyp_t*
+sem_datentyp_voll(SEM_datentyp_t* dt)
+{
+    if (dt != NULL && !dt->ist_umgebung &&
+        (dt->art == SPF_DATENTYP_ART_SCHABLONE || dt->art == SPF_DATENTYP_ART_VARIANTE) &&
+        dt->symbol != NULL && dt->symbol->datentyp != NULL && dt->symbol->datentyp != dt &&
+        dt->symbol->datentyp->art == dt->art && dt->symbol->datentyp->größe >= dt->größe)
+    {
+        return dt->symbol->datentyp;
+    }
+    return dt;
+}
+
+w32
+sem_datentyp_nullbar(SEM_datentyp_t* dt, w32 standards)
+{
+    dt = sem_datentyp_voll(dt);
+    if (dt == NULL)
+    {
+        return true;
+    }
+    switch (dt->art)
+    {
+        case SPF_DATENTYP_ART_ZEIGER:
+        case SPF_DATENTYP_ART_ROUTINE:
+        case SPF_DATENTYP_ART_DYN:
+            return false;
+        case SPF_DATENTYP_ART_FELD: // eine Sicht (Anzahl < 0) ist genullt leer
+            return dt->feld.anzahl <= 0 || sem_datentyp_nullbar(dt->feld.basis, standards);
+        case SPF_DATENTYP_ART_SCHABLONE:
+            if (dt->ist_umgebung)
+            {
+                return false;
+            }
+            for (g32 i = 0; i < bis_feld_anzahl(dt->schablone.eigenschaften); ++i)
+            {
+                SEM_datentyp_schablone_eigenschaft_t* e = bis_feld_zgr_element(dt->schablone.eigenschaften, i);
+                if (!(standards && e->standard != NULL) && !sem_datentyp_nullbar(e->datentyp, standards))
+                {
+                    return false;
+                }
+            }
+            return true;
+        case SPF_DATENTYP_ART_VARIANTE:
+            if (dt->variante.ist_nische)
+            {
+                return true; // null ist die leere Variante
+            }
+            for (g32 i = 0; i < bis_feld_anzahl(dt->variante.einträge); ++i)
+            {
+                SEM_datentyp_variante_eintrag_t* e = bis_feld_zgr_element(dt->variante.einträge, i);
+                if (e->tag != 0)
+                {
+                    continue;
+                }
+                if (e->art == SYN_VARIANTE_EINTRAG_EINZEL)
+                {
+                    return sem_datentyp_nullbar(e->einzel_typ, false);
+                }
+                for (g32 k = 0; e->art == SYN_VARIANTE_EINTRAG_TUPEL && k < bis_feld_anzahl(e->tupel_typen); ++k)
+                {
+                    if (!sem_datentyp_nullbar(*(SEM_datentyp_t**)bis_feld_zgr_element(e->tupel_typen, k), false))
+                    {
+                        return false;
+                    }
+                }
+                return e->art != SYN_VARIANTE_EINTRAG_FELDER || e->felder_schablone == NULL ||
+                    sem_datentyp_nullbar(e->felder_schablone, false);
+            }
+            return false; // keine Kennzahl 0
+        default:
+            return true;
+    }
+}
+
 g64
 sem_datentyp_ausrichten(g64 wert, g64 ausrichtung)
 {
@@ -164,7 +239,7 @@ sem_datentyp_routine(BIS_speicher_t* speicher, BIS_Feld(SEM_datentyp_t*) paramet
     erg->routine.rückgabe = rückgabe;
     erg->routine.rückgaben = bis_feld_zgr(speicher, sizeof(SEM_datentyp_t*));
     erg->routine.rückgabe_namen = bis_feld_zgr(speicher, sizeof(BIS_text_t));
-    erg->routine.alle_rückgaben_benamt = false;
+    erg->routine.rückgabe_standards = bis_feld_zgr(speicher, sizeof(SYN_knoten_t*));
 
     return erg;
 }

@@ -1,0 +1,49 @@
+## Beispielprogramm: Standardwerte benannter Rückgaben (k/multiple-return-values.md)
+## Ausführen: e/sss d/beispiel_rueckgabe_standards.sss
+## Nativ:     e/sss --backend x64 -o e/rueckgabe_standards.exe d/beispiel_rueckgabe_standards.sss
+
+#lade "std/ea.sss"
+
+LeseFehler || variante { Kein. ZuKurz. Ungültig. }
+
+Punkt || schablone { x | G32 = 4. y | G32. }
+
+## Der Name ist keine Variable; `ergo` darf genau die Rückgaben auslassen, die einen Standard haben
+Lies || (zeichen | Text) -> (zahl | G32 = 0; punkt | Punkt = {}; fehler | LeseFehler = /Kein)
+{
+    wenn zeichen/länge == 0 { ergo fehler = /ZuKurz. }
+    wenn zeichen == »?« { ergo fehler = /Ungültig. }
+    ergo zahl = G32(zeichen/länge); punkt = { /y = 7 }.
+}
+
+## Alle Rückgaben haben einen Standard: bloßes `ergo.` und ein Rumpf ohne `ergo` sind erlaubt
+Leer || () -> (n | G32 = 11; ok | Bool = wahr) { ergo. }
+Ohne_Ergo || () -> (n | G32 = 12; ok | Bool = unwahr) { }
+
+## `oder_ergo` füllt die übrigen Rückgaben mit dem Standard (hier `punkt`) oder mit null (`zahl`)
+Doppelt || (zeichen | Text) -> (zahl | G32; punkt | Punkt = {}; fehler | LeseFehler = /Kein)
+{
+    z; * |= Lies(zeichen) oder_ergo.
+    ergo z * 2.
+}
+
+Ausführen || () -> G32
+{
+    z; p; f |= Lies(»abc«).
+    AusgabeZeile(»{} {} {}«; z; p/x; p/y).        ## 3 4 7
+    annahme(z == 3 ∧ p/x == 4 ∧ p/y == 7 ∧ f == /Kein).
+
+    z; p; f = Lies(»«).
+    annahme(z == 0 ∧ p/x == 4 ∧ p/y == 0 ∧ f == /ZuKurz).
+
+    n; ok |= Leer().
+    n2; ok2 |= Ohne_Ergo().
+    annahme(n == 11 ∧ ok ∧ n2 == 12 ∧ ¬ok2).
+
+    d; dp; df |= Doppelt(»abcd«).
+    annahme(d == 8 ∧ dp/x == 4 ∧ df == /Kein).
+    d; dp; df = Doppelt(»«).
+    annahme(d == 0 ∧ dp/x == 4 ∧ df == /ZuKurz).
+    AusgabeZeile(»ok«).
+    ergo 0.
+}

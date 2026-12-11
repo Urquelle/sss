@@ -15,7 +15,6 @@ TauschenWenn || (ziel | *?T; erwartet | T; neu | T) -> T #eingebaut.
 
 VergleichenTauschen || (ziel | *?T; erwartet | T; neu | T) -> (alt | T; erfolg | Bool)
 {
-    alt = TauschenWenn(ziel; erwartet; neu).
-    erfolg = alt == erwartet.
-    ergo.
+    vorher |= TauschenWenn(ziel; erwartet; neu).
+    ergo vorher; vorher == erwartet.
 }

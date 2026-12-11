@@ -24,12 +24,12 @@ Teile || (a | G64; b | G64) -> (G64; G64)
     ergo a : b; a % b.
 }
 
-## Named multiple return values (auto zero-initialized on entry)
-LeseDatei || (pfad | Text) -> (daten | []N8; fehler | Option[IoFehler])
+## Named multiple return values; a result may have a default (as in Jai)
+LeseDatei || (pfad | Text) -> (daten | []N8 = {}; fehler | Option[IoFehler] = /Nichts)
 {
     wenn pfad/Länge() == 0
     {
-        ## Named return: sets `fehler`, leaves `daten` at its zero-initialized value
+        ## Named return: sets `fehler`, `daten` keeps its default
         ergo fehler = /Etwas(/NichtGefunden).
     }
 
@@ -38,12 +38,16 @@ LeseDatei || (pfad | Text) -> (daten | []N8; fehler | Option[IoFehler])
 }
 ```
 
+A name is documentation and the key for `ergo name = …`. It is **not a variable** inside the routine; the body declares its own variables. A default (`name | Typ = wert`) follows the type and must be known at creation time, like a field default (`k/memory-safety-and-context.md` 2.1).
+
 ### 2.2 Returning Values (`ergo`)
 
 Three forms of `ergo` are valid in a multi-return routine:
-1. **Positional:** `ergo a; b.` — supplies every return slot in order.
-2. **Named assignment return** (requires named return slots): `ergo fehler = /Etwas(/Ungültig).` or `ergo daten = buf; fehler = /Nichts.` — sets the named slot(s); any omitted named slot retains its current value (default zero-initialized on function entry).
-3. **Bare `ergo.`** (when all return slots are named): returns the current values of all named return variables.
+1. **Positional:** `ergo a; b.` — supplies the return slots in order. Trailing slots may be left out if they have a default.
+2. **Named assignment return** (requires named return slots): `ergo fehler = /Etwas(/Ungültig).` or `ergo daten = buf; fehler = /Nichts.` — sets the named slots; every other slot takes its default.
+3. **Bare `ergo.`**: returns the defaults of all slots (every slot needs one).
+
+A slot that `ergo` leaves out and that has no default is an error, also for `G32`. A routine whose slots all have a default may end without `ergo`. Named and positional entries cannot be mixed in one `ergo`.
 
 ### 2.3 Call-Site Destructuring & Discarding
 
@@ -61,7 +65,7 @@ daten; * |= LeseDatei(»config.txt«).
 
 ### 2.4 Error Propagation Shorthand (`oder_ergo`)
 
-For Odin-style `(wert; fehler)` error handling, an optional propagation postfix `oder_ergo` may short-circuit when the trailing `Option[E]` slot is `/Etwas(f)`:
+For Odin-style `(wert; fehler)` error handling, an optional propagation postfix `oder_ergo` may short-circuit when the trailing `Option[E]` slot is `/Etwas(f)`. The remaining slots of the routine it leaves take their default, otherwise null. If null is no valid value for such a slot (`*T`, `[*]T`, `*dyn`, routine values), it needs a default or `oder_ergo` is an error:
 
 ```sss
 daten |= LeseDatei(pfad) oder_ergo.
@@ -94,5 +98,5 @@ daten |= LeseDatei(pfad) oder_ergo.
 ## 5. Compiler Impact Summary
 
 - **Parser & AST (`q/spf/syntax.c`, `q/spf/asb.h`):** Parenthesized multi-return list `-> (T1; T2)` with optional `name | Typ`; multi-operand & named `ergo`; multi-target binding `a; b |= ...` with `*` discard; optional `oder_ergo`.
-- **Semantics (`q/spf/semantik.c`, `q/spf/datentyp.h`):** Multi-return routine type signature; named return local variables auto-zero-initialized in routine scope; call-site arity & type checks.
+- **Semantics (`q/spf/semantik.c`, `q/spf/datentyp.h`):** Multi-return routine type signature with the default of each slot (`routine.rückgabe_standards`); named slots are no variables; `ergo` checks that omitted slots have a default; call-site arity & type checks.
 - **IR & VM (`q/spf/ir.h`, `q/spf/senker.c`, `q/spf/vm.c`):** Multi-value `IR_OP_ERGO` & call result extraction; register-slot return passing in the VM.

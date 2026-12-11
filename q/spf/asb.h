@@ -335,6 +335,7 @@ struct SYN_rückgabe_eintrag_t
     SPF_spanne_t spanne;
     BIS_text_t name;
     SYN_knoten_t* spezifizierung;
+    SYN_knoten_t* standard; // `= wert` hinter dem Typ oder NULL
     SEM_symbol_t* symbol;
 };
 

@@ -1824,6 +1824,7 @@ syn_knoten_klonen(BIS_speicher_t* speicher, SYN_knoten_t* knoten)
                         SYN_rückgabe_eintrag_t* re = bis_feld_zgr_element(q->routine.rückgaben, i);
                         SYN_rückgabe_eintrag_t* rek = syn_rückgabe_eintrag(
                             speicher, re->spanne, re->name, syn_knoten_klonen(speicher, re->spezifizierung));
+                        rek->standard = re->standard != NULL ? syn_knoten_klonen(speicher, re->standard) : NULL;
                         bis_feld_zgr_hinzufügen(speicher, &z->routine.rückgaben, rek);
                     }
                     z->routine.rumpf = syn_knoten_klonen(speicher, q->routine.rumpf);
@@ -1913,6 +1914,7 @@ syn_knoten_klonen(BIS_speicher_t* speicher, SYN_knoten_t* knoten)
                         SYN_rückgabe_eintrag_t* re = bis_feld_zgr_element(q->routine.rückgaben, i);
                         SYN_rückgabe_eintrag_t* rek = syn_rückgabe_eintrag(
                             speicher, re->spanne, re->name, syn_knoten_klonen(speicher, re->spezifizierung));
+                        rek->standard = re->standard != NULL ? syn_knoten_klonen(speicher, re->standard) : NULL;
                         bis_feld_zgr_hinzufügen(speicher, &z->routine.rückgaben, rek);
                     }
                 } break;

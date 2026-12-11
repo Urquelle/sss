@@ -155,7 +155,7 @@ impl Leser
         ergo n; err.
     }
 
-    LeseByte || (*ego) -> (b | N8; fehler | EaFehler)
+    LeseByte || (*ego) -> (b | N8 = 0; fehler | EaFehler = /KeinFehler)
     {
         wenn ego/such >= ego/ende
         {
@@ -165,10 +165,9 @@ impl Leser
                 ergo fehler = /EndeDerDatei.
             }
         }
-        b = ego/puffer[ego/such].
+        byte | N8 = ego/puffer[ego/such].
         ego/such += 1.
-        fehler = /KeinFehler.
-        ergo.
+        ergo byte.
     }
 
     LeseGenau || (*ego; ziel | []N8) -> EaFehler
@@ -188,7 +187,7 @@ impl Leser
         ergo /KeinFehler.
     }
 
-    LeseN32 || (*ego) -> (zahl | N32; fehler | EaFehler)
+    LeseN32 || (*ego) -> (zahl | N32; fehler | EaFehler = /KeinFehler)
     {
         b0 |= ego/LeseByte() oder_ergo.
         b1 |= ego/LeseByte() oder_ergo.
@@ -198,9 +197,7 @@ impl Leser
         w1 | N32 = b1.
         w2 | N32 = b2.
         w3 | N32 = b3.
-        zahl = w0 + w1 * 256 + w2 * 65536 + w3 * 16777216.
-        fehler = /KeinFehler.
-        ergo.
+        ergo w0 + w1 * 256 + w2 * 65536 + w3 * 16777216.
     }
 }
 
@@ -558,8 +555,7 @@ LesePlatzhalter || (t | []konst N8; ab | N64; angabe | *Formatangabe) -> (nummer
 {
     i | N64 = ab.
     n; nach_n |= LeseZahl(t; i).
-    nummer = n.
-    hat_nummer = nach_n > i.
+    hat_nummer | Bool = nach_n > i.
     i = nach_n.
     angabe/basis = 10.
 
@@ -631,8 +627,7 @@ LesePlatzhalter || (t | []konst N8; ab | N64; angabe | *Formatangabe) -> (nummer
         wenn t[i] == 98  { angabe/basis = 2. i += 1. }                               ## b
     }
 
-    danach = i + 1.                         ## '}'
-    ergo.
+    ergo n; hat_nummer; i + 1.              ## danach: hinter '}'
 }
 
 SchreibeFormatiert || (ziel | *dyn SchreiberQuelle; format | Text; werte | ..*dyn Formatierbar) -> EaFehler

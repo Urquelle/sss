@@ -119,7 +119,7 @@ struct SEM_datentyp_t
             SEM_datentyp_t* rückgabe;
             BIS_Feld(SEM_datentyp_t*) rückgaben; // speichert SEM_datentyp_t* (Zeiger!)
             BIS_Feld(BIS_text_t) rückgabe_namen;
-            w32 alle_rückgaben_benamt;
+            BIS_Feld(SYN_knoten_t*) rückgabe_standards; // je Rückgabe der Standard oder NULL
         } routine;
 
         struct
@@ -211,6 +211,11 @@ SEM_datentyp_t* sem_datentyp_mehrfach_zeiger(BIS_speicher_t* speicher, SEM_daten
 SEM_datentyp_t* sem_datentyp_mit_konst(BIS_speicher_t* speicher, SEM_datentyp_t* basis);
 SEM_datentyp_t* sem_datentyp_ohne_konst(BIS_speicher_t* speicher, SEM_datentyp_t* basis);
 w32 sem_datentyp_ist_konst(SEM_datentyp_t* datentyp);
+// Vor dem Abschluss erstellte `konst`-Sichten kennen die Felder noch nicht: der volle Typ
+SEM_datentyp_t* sem_datentyp_voll(SEM_datentyp_t* datentyp);
+// Ist null ein gültiger Wert von `datentyp`? Mit `standards` zählen die Feldstandards, wie sie eine
+// Variable ohne Anfangswert bekommt. In den Nutzdaten einer inneren Variante gelten sie nicht.
+w32 sem_datentyp_nullbar(SEM_datentyp_t* datentyp, w32 standards);
 SEM_datentyp_t* sem_datentyp_schablone(BIS_speicher_t* speicher, SYN_knoten_t* deklaration);
 SEM_datentyp_t* sem_datentyp_vertrag(BIS_speicher_t* speicher, SYN_knoten_t* deklaration);
 SEM_datentyp_t* sem_datentyp_dyn(BIS_speicher_t* speicher, SEM_datentyp_t* vertrag);

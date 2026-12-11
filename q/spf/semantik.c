@@ -22,6 +22,12 @@
 
 static void sem_verweise_impl_kopf(SEM_t* semantik, SYN_deklaration_t* deklaration);
 static void sem_verweis_rückgabe(SEM_t* semantik, const SEM_datentyp_t* routine_typ, g32 index, SPF_spanne_t anker);
+static w32 sem_ist_erstellungszeit_wert(SEM_t* semantik, SYN_knoten_t* knoten);
+static w32 sem_rückgabe_hat_standard(const SEM_datentyp_t* routine_typ, g32 index);
+static w32 sem_rückgabe_hat_standards(const SEM_datentyp_t* routine_typ);
+static w32 sem_rückgabe_alle_standards(const SEM_datentyp_t* routine_typ);
+static void sem_ergo_auslassen_melden(BIS_speicher_t* speicher, SEM_t* semantik, const SEM_datentyp_t* routine_typ,
+    BIS_feld_t einträge, g32 modus, SPF_spanne_t spanne);
 static w32 sem_konstante_ganzzahl_auswerten(SYN_knoten_t* knoten, g64* erg);
 static void sem_routine_signatur_vorbereiten(BIS_speicher_t* speicher, SEM_t* semantik, SEM_symbol_t* symbol, Syn_Deklaration* knoten);
 static w32 sem_ist_format_signatur(BIS_feld_t parameter);
@@ -273,7 +279,6 @@ sem_routine_signatur_vorbereiten(
 
     if (r_anz > 0)
     {
-        w32 alle_benamt = true;
         for (g32 r = 0; r < r_anz; ++r)
         {
             SYN_rückgabe_eintrag_t* re = bis_feld_zgr_element(syn_rückgaben, r);
@@ -291,25 +296,46 @@ sem_routine_signatur_vorbereiten(
             bis_feld_zgr_hinzufügen(speicher, &datentyp->routine.rückgaben, &r_dt);
             bis_feld_zgr_hinzufügen(speicher, &datentyp->routine.rückgabe_namen, &re->name);
 
+            // Standardwert: steht zur Erstellungszeit fest, `ergo` darf die Rückgabe dann auslassen
+            SYN_knoten_t* standard = NULL;
+            if (Ausdruck_Gültig(re->standard))
+            {
+                sem_ausdruck_analysieren(speicher, semantik, re->standard, r_dt);
+                if (Datentyp_Gültig(r_dt) && Datentyp_Gültig(re->standard->datentyp) &&
+                    !sem_typ_kompatibel_mit_dyn(semantik, r_dt, re->standard->datentyp, false))
+                {
+                    spf_diagnostik_melden_fehler_datentypen_inkompatibel(
+                        speicher, semantik->diagnostik, re->standard->spanne, r_dt, re->standard->datentyp);
+                }
+                else if (!sem_ist_erstellungszeit_wert(semantik, re->standard))
+                {
+                    spf_diagnostik_melden_fehler_generik(speicher, semantik->diagnostik, re->standard->spanne,
+                        bis_text("Der Standardwert einer Rückgabe muss zur Erstellungszeit feststehen."));
+                }
+                else
+                {
+                    standard = re->standard;
+                }
+            }
+            bis_feld_zgr_hinzufügen(speicher, &datentyp->routine.rückgabe_standards, &standard);
+
+            // Der Name ist keine Variable; er dient der Dokumentation und `ergo name = …`
             if (re->name.größe > 0)
             {
-                SEM_symbol_t rsym = sem_symbol_datentyp(
-                    speicher, re->spanne, SYM_VARIABLE, SYM_BEHANDELT, re->name, r_dt);
-                SEM_symbol_t* reg = sem_registrieren_symbol(speicher, semantik, symbol->zone, rsym.name, &rsym);
-                if (reg == NULL)
+                for (g32 v = 0; v < r; ++v)
                 {
-                    spf_diagnostik_melden_fehler_bezeichner_bereits_vorhanden(
-                        speicher, semantik->diagnostik, re->spanne, re->name);
+                    SYN_rückgabe_eintrag_t* vorher = bis_feld_zgr_element(syn_rückgaben, v);
+                    if (bis_text_ist_gleich(vorher->name, re->name))
+                    {
+                        spf_diagnostik_melden_fehler_bezeichner_bereits_vorhanden(
+                            speicher, semantik->diagnostik, re->spanne, re->name);
+                        break;
+                    }
                 }
-                re->symbol = reg;
-            }
-            else
-            {
-                alle_benamt = false;
+                sem_verweis_auf(semantik, re->name, re->spanne, re->spanne, SPF_NAME_VARIABLE, NULL);
             }
         }
 
-        datentyp->routine.alle_rückgaben_benamt = alle_benamt;
         rückgabe = *(SEM_datentyp_t**)bis_feld_zgr_element(datentyp->routine.rückgaben, 0);
     }
     else if (Spezifizierung_Gültig(SynAusdr_Routine(routine).rückgabe))
@@ -322,6 +348,8 @@ sem_routine_signatur_vorbereiten(
         bis_feld_zgr_hinzufügen(speicher, &datentyp->routine.rückgaben, &rückgabe);
         BIS_text_t leer = bis_text("");
         bis_feld_zgr_hinzufügen(speicher, &datentyp->routine.rückgabe_namen, &leer);
+        SYN_knoten_t* kein_standard = NULL;
+        bis_feld_zgr_hinzufügen(speicher, &datentyp->routine.rückgabe_standards, &kein_standard);
     }
 
     datentyp->routine.rückgabe = rückgabe;
@@ -1747,7 +1775,9 @@ sem_routine_analysieren(
             semantik->aktuelle_routine_rückgabe = vorher_rückgabe;
             semantik->aktuelle_routine_typ = vorher_routine;
 
-            if (!erg && Datentyp_Gültig(rückgabe) && rückgabe->art != SPF_DATENTYP_ART_EINHEIT)
+            // Haben alle Rückgaben einen Standardwert, darf der Rumpf ohne `ergo` enden
+            if (!erg && Datentyp_Gültig(rückgabe) && rückgabe->art != SPF_DATENTYP_ART_EINHEIT &&
+                !sem_rückgabe_alle_standards(datentyp))
             {
                 SPF_spanne_t spanne = Spezifizierung_Gültig(routine->ausdruck->routine.rückgabe)
                     ? routine->ausdruck->routine.rückgabe->spanne
@@ -4642,6 +4672,7 @@ sem_routine_wert_prüfen(BIS_speicher_t* speicher, SEM_t* semantik, SYN_knoten_t
     SEM_datentyp_t* wert = sem_datentyp_routine(speicher, dt->routine.parameter, dt->routine.rückgabe, NULL);
     wert->routine.rückgaben = dt->routine.rückgaben;
     wert->routine.rückgabe_namen = dt->routine.rückgabe_namen;
+    wert->routine.rückgabe_standards = dt->routine.rückgabe_standards;
     knoten->datentyp = wert;
 }
 
@@ -6403,6 +6434,25 @@ sem_ausdruck_analysieren_kern(
                 spf_diagnostik_melden_fehler_datentypen_inkompatibel(
                     speicher, semantik->diagnostik, knoten->spanne, umg_fehler_dt, fehler_dt);
             }
+            // Die übrigen Rückgaben füllt `oder_ergo` mit ihrem Standard, sonst mit null
+            for (g32 r = 0; r < umg_k - 1; ++r)
+            {
+                SEM_datentyp_t* r_dt = *(SEM_datentyp_t**)bis_feld_zgr_element(umg->routine.rückgaben, r);
+                if (!sem_rückgabe_hat_standard(umg, r) && Datentyp_Gültig(r_dt) && !sem_datentyp_nullbar(r_dt, true))
+                {
+                    BIS_text_t rn = *(BIS_text_t*)bis_feld_zgr_element(umg->routine.rückgabe_namen, r);
+                    char nummer[32];
+                    snprintf(nummer, sizeof(nummer), "Nr. %d", r + 1);
+                    BIS_text_t bezeichnung = rn.größe > 0 ? rn : bis_text(nummer);
+                    char text[256];
+                    snprintf(text, sizeof(text), "»oder_ergo« muss die Rückgabe »%.*s« dieser Routine füllen, "
+                        "aber null ist dafür kein gültiger Wert. Gib ihr einen Standardwert.",
+                        (int)bezeichnung.größe, bezeichnung.daten);
+                    char* kopie = speicher->Anfordern(speicher, (g64)strlen(text) + 1);
+                    memcpy(kopie, text, strlen(text) + 1);
+                    spf_diagnostik_melden_fehler_generik(speicher, semantik->diagnostik, knoten->spanne, bis_text(kopie));
+                }
+            }
 
             if (k >= 2)
             {
@@ -6955,16 +7005,23 @@ sem_anweisung_analysieren_kern(
             BIS_feld_t einträge = anweisung->res.einträge;
             g32 e_anz = bis_feld_anzahl(einträge);
 
-            // Fall 1: Nacktes `ergo.` (gueltig bei EINHEIT oder wenn alle Rueckgaben benamt sind)
+            // Fall 1: Nacktes `ergo.` (gültig bei EINHEIT oder wenn jede Rückgabe einen Standardwert hat)
             if (e_anz == 0 && !Ausdruck_Gültig(anweisung->res.ausdruck))
             {
-                if (erw_anz > 0 && !(r_typ != NULL && r_typ->routine.alle_rückgaben_benamt))
+                if (erw_anz > 0)
                 {
                     SEM_datentyp_t* z0 = *(SEM_datentyp_t**)bis_feld_zgr_element(r_typ->routine.rückgaben, 0);
                     if (Datentyp_Gültig(z0) && z0->art != SPF_DATENTYP_ART_EINHEIT)
                     {
-                        spf_diagnostik_melden_fehler_datentypen_inkompatibel(
-                            speicher, semantik->diagnostik, knoten->spanne, z0, semantik->typen.einheit);
+                        if (sem_rückgabe_hat_standards(r_typ))
+                        {
+                            sem_ergo_auslassen_melden(speicher, semantik, r_typ, einträge, 0, knoten->spanne);
+                        }
+                        else
+                        {
+                            spf_diagnostik_melden_fehler_datentypen_inkompatibel(
+                                speicher, semantik->diagnostik, knoten->spanne, z0, semantik->typen.einheit);
+                        }
                     }
                 }
                 else if (erw_anz == 0 && Datentyp_Gültig(ziel_typ) && ziel_typ->art != SPF_DATENTYP_ART_EINHEIT)
@@ -7022,17 +7079,22 @@ sem_anweisung_analysieren_kern(
                             speicher, semantik->diagnostik, e->ausdruck->spanne, slot_dt, e->ausdruck->datentyp);
                     }
                 }
+                sem_ergo_auslassen_melden(speicher, semantik, r_typ, einträge, 1, knoten->spanne);
                 erg = true;
                 break;
             }
 
-            // Fall 3: Positionale Mehrfach-Rueckgabe `ergo a; b.`
+            // Fall 3: Positionale Mehrfach-Rueckgabe `ergo a; b.`; hinten dürfen Rückgaben mit Standardwert fehlen
             if (e_anz > 1 || erw_anz > 1)
             {
-                if (e_anz != erw_anz)
+                if (e_anz > erw_anz)
                 {
                     spf_diagnostik_melden_fehler_ungültiger_ausdruck(
                         speicher, semantik->diagnostik, knoten->spanne, knoten);
+                }
+                else
+                {
+                    sem_ergo_auslassen_melden(speicher, semantik, r_typ, einträge, 2, knoten->spanne);
                 }
                 g32 min_anz = e_anz < erw_anz ? e_anz : erw_anz;
                 for (g32 i = 0; i < min_anz; ++i)
@@ -7587,6 +7649,78 @@ sem_verweis_glied(SEM_t* semantik, const SEM_datentyp_t* datentyp, BIS_text_t na
         return;
     }
     sem_verweis(semantik, anker, spf_sem_zone_symbol_suchen(datentyp->symbol->zone, name, false));
+}
+
+// Hat die Rückgabe `index` einen Standardwert?
+static w32
+sem_rückgabe_hat_standard(const SEM_datentyp_t* routine_typ, g32 index)
+{
+    return index < bis_feld_anzahl(routine_typ->routine.rückgabe_standards) &&
+        *(SYN_knoten_t**)bis_feld_zgr_element(routine_typ->routine.rückgabe_standards, index) != NULL;
+}
+
+static w32
+sem_rückgabe_hat_standards(const SEM_datentyp_t* routine_typ)
+{
+    for (g32 i = 0; i < bis_feld_anzahl(routine_typ->routine.rückgaben); ++i)
+    {
+        if (sem_rückgabe_hat_standard(routine_typ, i))
+        {
+            return true;
+        }
+    }
+    return false;
+}
+
+static w32
+sem_rückgabe_alle_standards(const SEM_datentyp_t* routine_typ)
+{
+    g32 n = bis_feld_anzahl(routine_typ->routine.rückgaben);
+    for (g32 i = 0; i < n; ++i)
+    {
+        if (!sem_rückgabe_hat_standard(routine_typ, i))
+        {
+            return false;
+        }
+    }
+    return n > 0;
+}
+
+// `ergo` nennt nicht jede Rückgabe: Die ausgelassenen brauchen einen Standardwert.
+// `modus`: 0/1 `ergo.` und `ergo name = …` (nach Namen), 2 positional (die ersten Einträge zählen)
+static void
+sem_ergo_auslassen_melden(BIS_speicher_t* speicher, SEM_t* semantik, const SEM_datentyp_t* routine_typ,
+    BIS_feld_t einträge, g32 modus, SPF_spanne_t spanne)
+{
+    g32 n = bis_feld_anzahl(routine_typ->routine.rückgaben);
+    g32 e_anz = bis_feld_anzahl(einträge);
+    for (g32 r = 0; r < n; ++r)
+    {
+        BIS_text_t name = *(BIS_text_t*)bis_feld_zgr_element(routine_typ->routine.rückgabe_namen, r);
+        w32 genannt = false;
+        if (modus == 2)
+        {
+            genannt = r < e_anz;
+        }
+        for (g32 i = 0; modus != 2 && i < e_anz && !genannt; ++i)
+        {
+            SYN_ergo_eintrag_t* e = bis_feld_zgr_element(einträge, i);
+            genannt = e->ist_benamt && name.größe > 0 && bis_text_ist_gleich(name, e->name);
+        }
+        if (genannt || sem_rückgabe_hat_standard(routine_typ, r))
+        {
+            continue;
+        }
+        char nummer[32];
+        snprintf(nummer, sizeof(nummer), "Nr. %d", r + 1);
+        BIS_text_t bezeichnung = name.größe > 0 ? name : bis_text(nummer);
+        char text[256];
+        snprintf(text, sizeof(text), "»ergo« lässt die Rückgabe »%.*s« aus, sie hat keinen Standardwert.",
+            (int)bezeichnung.größe, bezeichnung.daten);
+        char* kopie = speicher->Anfordern(speicher, (g64)strlen(text) + 1);
+        memcpy(kopie, text, strlen(text) + 1);
+        spf_diagnostik_melden_fehler_generik(speicher, semantik->diagnostik, spanne, bis_text(kopie));
+    }
 }
 
 // Benannter Rückgabewert `ergo name = …` der laufenden Routine

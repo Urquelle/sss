@@ -15,6 +15,5 @@ CTextLänge || (zeiger | [*]konst N8) -> N64
 ## Sicht auf die Bytes hinter dem Zeiger, ohne Kopie. Sie gilt, solange C den Speicher behält.
 CTextBytes || (zeiger | [*]konst N8) -> (bytes | []konst N8)
 {
-    bytes = { /daten = zeiger; /länge = CTextLänge(zeiger) }.
-    ergo.
+    ergo { /daten = zeiger; /länge = CTextLänge(zeiger) }.
 }

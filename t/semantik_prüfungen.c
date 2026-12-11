@@ -1376,12 +1376,12 @@ semantik_prüfer_mehrfach_rückgabe_und_oder_ergo_prüfen(SPF_schöpfer_t* schö
         "Teile || (a | G64; b | G64) -> (G64; G64) {\n"
         "    ergo a : b; a % b.\n"
         "}\n"
-        "Sicher || (a | G32; b | G32) -> (resultat | G32; fehler | FehlerOpt) {\n"
+        "Sicher || (a | G32; b | G32) -> (resultat | G32 = 0; fehler | FehlerOpt = /Nichts) {\n"
         "    wenn b == 0 { ergo fehler = /Etwas(1). }\n"
-        "    resultat = a : b.\n"
-        "    ergo.\n"
+        "    ergo a : b.\n"
         "}\n"
-        "Hülle || (a | G32; b | G32) -> (erg | G32; fehler | FehlerOpt) {\n"
+        "Leer || () -> (n | G32 = 3; ok | Bool = wahr) { ergo. }\n"
+        "Hülle || (a | G32; b | G32) -> (erg | G32; fehler | FehlerOpt = /Nichts) {\n"
         "    v |= Sicher(a; b) oder_ergo.\n"
         "    ergo erg = v.\n"
         "}\n"
@@ -1404,8 +1404,8 @@ semantik_prüfer_mehrfach_rückgabe_und_oder_ergo_prüfen(SPF_schöpfer_t* schö
         "Falsch || () -> (G64; G64) { ergo 1. }\n"
         "Ausführen || () -> G32 { ergo 0. }\n"));
     SEM_t* sem2 = semantik_prüfer_semantik_ausführen(schöpfer, asb2, true);
-    TEST_ANNAHME_GL_G32(1, spf_diagnostik_hat_meldung(*sem2->diagnostik, SPF_FEHLER_KENNUNG_UNGÜLTIGER_AUSDRUCK),
-        "Zu wenige Rueckgabewerte in ergo muessen Fehler melden");
+    TEST_ANNAHME_GL_G32(1, spf_diagnostik_hat_meldung(*sem2->diagnostik, SPF_FEHLER_KENNUNG_GENERIK_FEHLER),
+        "Zu wenige Rueckgabewerte in ergo ohne Standardwert muessen Fehler melden");
 
     // 3. Unbekannter benamter Rueckgabe-Slot & Mischen von benamt/positional
     SYN_asb_t* asb3 = semantik_prüfer_asb_erstellen(schöpfer, bis_text(
@@ -1450,6 +1450,50 @@ semantik_prüfer_mehrfach_rückgabe_und_oder_ergo_prüfen(SPF_schöpfer_t* schö
     SEM_t* sem5 = semantik_prüfer_semantik_ausführen(schöpfer, asb5, true);
     TEST_ANNAHME_GL_G32(1, spf_diagnostik_hat_meldung(*sem5->diagnostik, SPF_FEHLER_KENNUNG_DATENTYPEN_INKOMPATIBEL),
         "Inkompatibler Fehlertyp bei oder_ergo muss Fehler melden");
+
+    // 6. Rückgaben sind keine Variablen; ausgelassene brauchen einen Standardwert; Standards stehen zur Erstellungszeit fest
+    static const char* const ohne_standard[] = {
+        "F || () -> (a | G32; b | G32 = 0) { ergo b = 1. }\nAusführen || () -> G32 { ergo 0. }\n",
+        "F || () -> (a | G32; b | G32 = 0) { ergo. }\nAusführen || () -> G32 { ergo 0. }\n",
+        "F || () -> (a | G32; b | G32) { ergo 1. }\nAusführen || () -> G32 { ergo 0. }\n",
+        "F || () -> (a | G32 = 0; b | G32 = 0) { ergo a = 1. }\nG || () -> (G32; G32) { ergo 1. }\n"
+        "Ausführen || () -> G32 { ergo 0. }\n",
+        "F || () -> (a | G32; b | G32 = 0) { a = 1. ergo b = 1. }\nAusführen || () -> G32 { ergo 0. }\n",
+        "G || () -> G32 { ergo 1. }\nF || () -> (a | G32 = G(); b | G32) { ergo a; 1. }\n"
+        "Ausführen || () -> G32 { ergo 0. }\n",
+        "F || () -> (a | G32 = nichts; b | G32) { ergo 1; 2. }\nAusführen || () -> G32 { ergo 0. }\n",
+        "F || () -> (a | G32; a | G32) { ergo 1; 2. }\nAusführen || () -> G32 { ergo 0. }\n",
+    };
+    static const g32 erwartet_fehler[] = {1, 1, 1, 1, 1, 1, 1, 1};
+    for (g32 i = 0; i < (g32)(sizeof(ohne_standard) / sizeof(ohne_standard[0])); ++i)
+    {
+        SYN_asb_t* asb = semantik_prüfer_asb_erstellen(schöpfer, bis_text((char*)ohne_standard[i]));
+        SEM_t* sem = semantik_prüfer_semantik_ausführen(schöpfer, asb, true);
+        TEST_ANNAHME_IST_NICHT_NULL(sem, "Semantik fehlgeschlagen");
+        TEST_ANNAHME(bis_feld_anzahl(sem->diagnostik->meldungen) >= erwartet_fehler[i],
+            "Diese Rückgaben müssen einen Fehler melden");
+    }
+
+    // 7. oder_ergo füllt die übrigen Rückgaben: Standard, sonst null; ein Zeiger hat beides nicht
+    SYN_asb_t* asb7 = semantik_prüfer_asb_erstellen(schöpfer, bis_text(
+        "Fehler || variante { Nichts. Kaputt. }\n"
+        "F || () -> (G32; Fehler) { ergo 1; /Nichts. }\n"
+        "g | G32.\n"
+        "Gut || () -> (n | G32; z | *G32 = &g; fehler | Fehler = /Nichts) { x |= F() oder_ergo. ergo x; &g. }\n"
+        "Ausführen || () -> G32 { ergo 0. }\n"));
+    SEM_t* sem7 = semantik_prüfer_semantik_ausführen(schöpfer, asb7, true);
+    TEST_ANNAHME_IST_NICHT_NULL(sem7, "Semantik fehlgeschlagen");
+    TEST_ANNAHME(bis_feld_anzahl(sem7->diagnostik->meldungen) >= 1,
+        "Ein Standardwert mit Adresse steht nicht zur Erstellungszeit fest");
+    SYN_asb_t* asb8 = semantik_prüfer_asb_erstellen(schöpfer, bis_text(
+        "Fehler || variante { Nichts. Kaputt. }\n"
+        "F || () -> (G32; Fehler) { ergo 1; /Nichts. }\n"
+        "G || (p | *G32) -> (z | *G32; fehler | Fehler) { x |= F() oder_ergo. ergo p; /Nichts. }\n"
+        "Ausführen || () -> G32 { ergo 0. }\n"));
+    SEM_t* sem8 = semantik_prüfer_semantik_ausführen(schöpfer, asb8, true);
+    TEST_ANNAHME_IST_NICHT_NULL(sem8, "Semantik fehlgeschlagen");
+    TEST_ANNAHME_GL_G32(1, spf_diagnostik_hat_meldung(*sem8->diagnostik, SPF_FEHLER_KENNUNG_GENERIK_FEHLER),
+        "oder_ergo kann einen Zeiger ohne Standardwert nicht füllen");
 
     return prüfung_ergebnis_erfolg();
 }

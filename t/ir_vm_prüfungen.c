@@ -250,6 +250,7 @@ ir_vm_prüfer_alle_prüfungen_ausführen(SPF_schöpfer_t* schöpfer, IR_VM_Prüf
     ir_vm_prüfer_ausführen(schöpfer, prüfer, bis_text("E2E weiche Bereiche, Text, Schablone, OR-Binding & wenn/solange"), ir_vm_prüfer_weiche_bereiche_text_schablone_und_kurzformen_prüfen, ausgabe);
     ir_vm_prüfer_ausführen(schöpfer, prüfer, bis_text("E2E Mehrfach-Rückgabe in Registern, Bindung & * Verwerfen"), ir_vm_prüfer_mehrfach_rückgabe_register_und_bindung_prüfen, ausgabe);
     ir_vm_prüfer_ausführen(schöpfer, prüfer, bis_text("E2E Benamte Rückgabe, Zero-Init, oder_ergo & final"), ir_vm_prüfer_benamte_rückgabe_und_oder_ergo_prüfen, ausgabe);
+    ir_vm_prüfer_ausführen(schöpfer, prüfer, bis_text("E2E Standardwerte von Rückgaben"), ir_vm_prüfer_rückgabe_standards_prüfen, ausgabe);
     ir_vm_prüfer_ausführen(schöpfer, prüfer, bis_text("E2E impl, vertrag, Default-Methoden, UFCS, Operatoren & *dyn"), ir_vm_prüfer_impl_vertrag_und_dyn_dispatch_prüfen, ausgabe);
     ir_vm_prüfer_ausführen(schöpfer, prüfer, bis_text("E2E Generics, Monomorphisierung, Const-Generics & typ-Aliase"), ir_vm_prüfer_generiks_monomorph_und_typ_alias_prüfen, ausgabe);
     ir_vm_prüfer_ausführen(schöpfer, prüfer, bis_text("E2E Speichersicherheit, Umbruch-Arithmetik & Modi"), ir_vm_prüfer_speicher_sicherheit_und_modi_prüfen, ausgabe);
@@ -1026,20 +1027,19 @@ ir_vm_prüfer_benamte_rückgabe_und_oder_ergo_prüfen(SPF_schöpfer_t* schöpfer
         "    Etwas | G32.\n"
         "}\n"
         "final_zähler | G32 = 0.\n"
-        "SicherTeilen || (a | G32; b | G32) -> (resultat | G32; fehler | FehlerOpt) {\n"
+        "SicherTeilen || (a | G32; b | G32) -> (resultat | G32 = 0; fehler | FehlerOpt = /Nichts) {\n"
         "    wenn b == 0 {\n"
         "        ergo fehler = /Etwas(99).\n"
         "    }\n"
-        "    resultat = a : b.\n"
-        "    ergo.\n"
+        "    ergo a : b.\n"
         "}\n"
-        "SicherDivMod || (a | G32; b | G32) -> (q | G32; r | G32; fehler | FehlerOpt) {\n"
+        "SicherDivMod || (a | G32; b | G32) -> (q | G32 = 0; r | G32 = 0; fehler | FehlerOpt = /Nichts) {\n"
         "    wenn b == 0 {\n"
         "        ergo fehler = /Etwas(77).\n"
         "    }\n"
         "    ergo q = a : b; r = a % b.\n"
         "}\n"
-        "Rechne || (a | G32; b | G32; c | G32) -> (ergebnis | G32; fehler | FehlerOpt) {\n"
+        "Rechne || (a | G32; b | G32; c | G32) -> (ergebnis | G32; fehler | FehlerOpt = /Nichts) {\n"
         "    final final_zähler += 1.\n"
         "    x |= SicherTeilen(a; b) oder_ergo.\n"
         "    q; r |= SicherDivMod(x; c) oder_ergo.\n"
@@ -1074,6 +1074,47 @@ ir_vm_prüfer_benamte_rückgabe_und_oder_ergo_prüfen(SPF_schöpfer_t* schöpfer
     TEST_ANNAHME_GL_G32(1, e.kompilierung_ok, "Benamte Rueckgabe & oder_ergo Kompilierung fehlgeschlagen");
     TEST_ANNAHME_GL_G32(1, e.vm_ergebnis.erfolgreich, "Benamte Rueckgabe & oder_ergo Ausfuehrung fehlgeschlagen");
     TEST_ANNAHME_GL_G32(339, (g32)e.vm_ergebnis.rückgabe_ganz, "Benamte Rueckgabe & oder_ergo Ergebnis muss 339 sein");
+
+    return prüfung_ergebnis_erfolg();
+}
+
+Prüfung_Ergebnis
+ir_vm_prüfer_rückgabe_standards_prüfen(SPF_schöpfer_t* schöpfer, IR_VM_Prüfer* prüfer)
+{
+    (void)prüfer;
+    QS_e2e_ergebnis_t e = qs_e2e_ausführen(schöpfer, "rueckgabe_standards.sss",
+        "Fehler || variante { Nichts. Kaputt. }\n"
+        "Punkt || schablone { x | G32 = 4. y | G32. }\n"
+        "Doppelt || (z | G32) -> G32 { ergo z * 2. }\n"
+        "Teilen || (a | G32; b | G32) -> (ergebnis | G32 = -1; fehler | Fehler = /Nichts) {\n"
+        "    wenn b == 0 { ergo fehler = /Kaputt. }\n"
+        "    ergo a : b.\n"
+        "}\n"
+        "Alles || () -> (n | G32 = 7; p | Punkt = {}; f | (G32) -> G32 = Doppelt; t | Text = »hallo«) { ergo. }\n"
+        "Nur_Zwei || () -> (n | G32 = 7; p | Punkt = {}) { ergo p = { /y = 5 }. }\n"
+        "Ende_ohne_ergo || () -> (n | G32 = 11; f | Fehler = /Kaputt) { }\n"
+        "Nur_Name || () -> (x | G32; y | G32 = 9) { ergo x = 1. }\n"
+        "Reihenfolge || () -> (a | G32; b | G32; c | G32 = 100) { ergo c = 3; b = 2; a = 1. }\n"
+        "Weiter || (a | G32) -> (n | G32; fehler | Fehler = /Nichts) { v |= Teilen(a; 2) oder_ergo. ergo v + 1. }\n"
+        "Weiter0 || (a | G32) -> (n | G32; fehler | Fehler = /Nichts) { v |= Teilen(a; 0) oder_ergo. ergo v + 1. }\n"
+        "Ausführen || () -> G32 {\n"
+        "    summe | G32 = 0.\n"
+        "    e1; f1 |= Teilen(10; 2). annahme(e1 == 5 ∧ f1 == /Nichts).\n"
+        "    e2; f2 |= Teilen(10; 0). annahme(e2 == -1 ∧ f2 == /Kaputt).\n"
+        "    n; p; f; t |= Alles(). annahme(n == 7 ∧ p/x == 4 ∧ p/y == 0 ∧ f(3) == 6 ∧ t == »hallo«).\n"
+        "    n2; p2 |= Nur_Zwei(). annahme(n2 == 7 ∧ p2/x == 4 ∧ p2/y == 5).\n"
+        "    n3; f3 |= Ende_ohne_ergo(). annahme(n3 == 11 ∧ f3 == /Kaputt).\n"
+        "    x; y |= Nur_Name(). annahme(x == 1 ∧ y == 9).\n"
+        "    a; b; c |= Reihenfolge(). annahme(a == 1 ∧ b == 2 ∧ c == 3).\n"
+        "    w; wf |= Weiter(9). annahme(w == 5 ∧ wf == /Nichts).\n"
+        "    w0; wf0 |= Weiter0(9). annahme(w0 == 0 ∧ wf0 == /Kaputt).\n"
+        "    ergo 42.\n"
+        "}\n",
+        0);
+
+    TEST_ANNAHME_GL_G32(1, e.kompilierung_ok, "Standardwerte von Rückgaben: Kompilierung fehlgeschlagen");
+    TEST_ANNAHME_GL_G32(1, e.vm_ergebnis.erfolgreich, "Standardwerte von Rückgaben: Ausführung fehlgeschlagen");
+    TEST_ANNAHME_GL_G32(42, (g32)e.vm_ergebnis.rückgabe_ganz, "Standardwerte von Rückgaben: Ergebnis");
 
     return prüfung_ergebnis_erfolg();
 }
@@ -1416,7 +1457,7 @@ ir_vm_prüfer_feldstandards_prüfen(SPF_schöpfer_t* schöpfer, IR_VM_Prüfer* p
           94, "verschachtelt" },
         { QS_L "Ausführen || () -> G32 { a | [7]L. s | G32 = 0. für i | 0..7 { s += a[i]/x. } ergo s. }\n", 28, "Feld" },
         { QS_L "g | L.\nAusführen || () -> G32 { ergo g/x. }\n", 4, "global" },
-        { QS_L "M || () -> (a | L; n | G32) { ergo n = 1. }\n"
+        { QS_L "M || () -> (a | L = {}; n | G32) { ergo n = 1. }\n"
           "Ausführen || () -> G32 { a; n |= M(). ergo a/x * 10 + n. }\n", 41, "benannte Rückgabe" },
         { "Q || () -> G32 { ergo 8. }\nK[T] || schablone { wert | T. marke | G32 = #! Q(). }\n"
           "Ausführen || () -> G32 { a | K[G32]. ergo a/marke. }\n", 8, "generisch mit #!" },

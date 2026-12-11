@@ -24,7 +24,7 @@ static const char qs_selbst_programm[] =
     "#marke wichtig\n"
     "Merke || (#marke streng, geheim passwort | Text; offen | G32) { }\n"
     "#wenn SELBSTWAHRNEHMUNG { #marke gewählt\n Gewählt || schablone { x | G32. } }\n"
-    "Teile || (a | G32; b | *konst Punkt) -> (ganz | G32; rest | G32) { ganz = a. rest = a. ergo. }\n"
+    "Teile || (a | G32; b | *konst Punkt) -> (ganz | G32; rest | G32) { ergo ganz = a; rest = a. }\n"
     "Summe || (werte | ..G32) -> G32 { ergo 0. }\n"
     "Name || (?T | typ) -> Text { ergo Selbst/Info(T)/name. }\n"
     "Zahl || () -> N64 { ergo Selbst/Info(Punkt)/größe. }\n"

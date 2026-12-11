@@ -2010,6 +2010,48 @@ senker_standardwert(SPF_senker_t* s, SEM_datentyp_t* dt, SPF_ir_typ_e ir_typ)
     return wert;
 }
 
+// Wert der Rückgabe `index` der laufenden Routine, wenn `ergo` sie nicht nennt: ihr Standardwert,
+// sonst null (so füllt auch `oder_ergo` die übrigen Rückgaben)
+static g32
+senker_rückgabe_standardwert(SPF_senker_t* s, SEM_datentyp_t* routine_dt, g32 index)
+{
+    SEM_datentyp_t* dt = *(SEM_datentyp_t**)bis_feld_zgr_element(routine_dt->routine.rückgaben, index);
+    SYN_knoten_t* standard = index < bis_feld_anzahl(routine_dt->routine.rückgabe_standards)
+        ? *(SYN_knoten_t**)bis_feld_zgr_element(routine_dt->routine.rückgabe_standards, index)
+        : NULL;
+    if (standard != NULL)
+    {
+        return senker_ausdruck_mit_zieltyp_senken(s, standard, dt);
+    }
+    return senker_standardwert(s, dt, spf_ir_typ_von_datentyp(dt));
+}
+
+// Ende des Rumpfs ohne `ergo`: Haben alle Rückgaben einen Standardwert, werden sie geliefert
+static void
+senker_rückgabe_ende(SPF_senker_t* s)
+{
+    SEM_datentyp_t* r_dt = s->aktuelle_routine_dt;
+    g32 n = r_dt != NULL ? bis_feld_anzahl(r_dt->routine.rückgaben) : 0;
+    w32 alle = n > 0 && bis_feld_anzahl(r_dt->routine.rückgabe_standards) == n;
+    for (g32 r = 0; alle && r < n; ++r)
+    {
+        alle = *(SYN_knoten_t**)bis_feld_zgr_element(r_dt->routine.rückgabe_standards, r) != NULL;
+    }
+    if (!alle)
+    {
+        senker_final_ausführen_bis(s, 0);
+        senker_emit_rückgabe(s, SPF_IR_WERT_UNGÜLTIG);
+        return;
+    }
+    g32* vals = (g32*)s->speicher->Anfordern(s->speicher, (g64)n * (g64)sizeof(g32));
+    for (g32 r = 0; r < n; ++r)
+    {
+        vals[r] = senker_rückgabe_standardwert(s, r_dt, r);
+    }
+    senker_final_ausführen_bis(s, 0);
+    senker_emit_mehrfach_rückgabe(s, vals, n);
+}
+
 // Standards für alles, was ein Kompositum nicht selbst angibt
 static void
 senker_kompositum_standardwerte(SPF_senker_t* s, SYN_knoten_t* knoten, g32 ziel_adr, SEM_datentyp_t* ziel_dt)
@@ -2873,8 +2915,7 @@ senker_ausdruck_senken(SPF_senker_t* s, SYN_knoten_t* knoten)
                 g32* ret_vals = (g32*)s->speicher->Anfordern(s->speicher, (g64)umg_k * (g64)sizeof(g32));
                 for (g32 r = 0; r < umg_k - 1; ++r)
                 {
-                    SEM_datentyp_t* rdt = *(SEM_datentyp_t**)bis_feld_zgr_element(s->aktuelle_routine_dt->routine.rückgaben, r);
-                    ret_vals[r] = senker_standardwert(s, rdt, spf_ir_typ_von_datentyp(rdt));
+                    ret_vals[r] = senker_rückgabe_standardwert(s, s->aktuelle_routine_dt, r);
                 }
                 ret_vals[umg_k - 1] = err_val;
                 senker_emit_mehrfach_rückgabe(s, ret_vals, umg_k);
@@ -3638,7 +3679,7 @@ senker_anweisung_senken(SPF_senker_t* s, SYN_knoten_t* knoten)
             BIS_feld_t einträge = anw->res.einträge;
             g32 e_anz = bis_feld_anzahl(einträge);
 
-            // Benamte Rueckgabe: `ergo a = 10; b = 20.` oder nacktes `ergo.` mit benamten Rueckgaben
+            // Mehrere Rückgaben oder ausgelassene mit Standardwert: `ergo a = 10; b = 20.`, `ergo a; b.`, `ergo.`
             w32 hat_benamt = false;
             for (g32 i = 0; i < e_anz; ++i)
             {
@@ -3649,57 +3690,51 @@ senker_anweisung_senken(SPF_senker_t* s, SYN_knoten_t* knoten)
                     break;
                 }
             }
+            w32 nackt = e_anz == 0 && !syn_ausdruck_gültig(anw->res.ausdruck) && erw_anz > 0;
 
-            if (hat_benamt || (e_anz == 0 && !syn_ausdruck_gültig(anw->res.ausdruck) && erw_anz > 0 && bis_sf_anzahl(&s->rückgabe_slots) == (n64)erw_anz))
+            if (hat_benamt || nackt || e_anz > 1 || (erw_anz > 1 && e_anz >= 1))
             {
+                g32* vals = (g32*)s->speicher->Anfordern(s->speicher, (g64)(erw_anz > 0 ? erw_anz : 1) * (g64)sizeof(g32));
+                n8* gesetzt = (n8*)s->speicher->Anfordern(s->speicher, (g64)(erw_anz > 0 ? erw_anz : 1));
+                memset(gesetzt, 0, (size_t)(erw_anz > 0 ? erw_anz : 1));
                 for (g32 i = 0; i < e_anz; ++i)
                 {
                     SYN_ergo_eintrag_t* e = bis_feld_zgr_element(einträge, i);
-                    if (e == NULL || !e->ist_benamt) continue;
-                    for (n64 r = 0; r < bis_sf_anzahl(&s->rückgabe_slots); ++r)
+                    if (e == NULL)
                     {
-                        SPF_senker_symbol_eintrag_t* rs = bis_sf_element(&s->rückgabe_slots, r);
-                        if (rs->name.größe > 0 && bis_text_ist_gleich(rs->name, e->name))
+                        continue;
+                    }
+                    g32 ziel = i;
+                    if (hat_benamt)
+                    {
+                        ziel = -1;
+                        for (g32 r = 0; r < erw_anz; ++r)
                         {
-                            g32 w = senker_ausdruck_mit_zieltyp_senken(s, e->ausdruck, rs->datentyp);
-                            senker_wert_in_slot_schreiben(s, rs->wert_id, w, rs->datentyp);
-                            break;
+                            BIS_text_t rn = *(BIS_text_t*)bis_feld_zgr_element(r_dt->routine.rückgabe_namen, r);
+                            if (e->ist_benamt && rn.größe > 0 && bis_text_ist_gleich(rn, e->name))
+                            {
+                                ziel = r;
+                                break;
+                            }
                         }
                     }
+                    if (ziel < 0 || ziel >= erw_anz)
+                    {
+                        continue;
+                    }
+                    SEM_datentyp_t* sdt = *(SEM_datentyp_t**)bis_feld_zgr_element(r_dt->routine.rückgaben, ziel);
+                    vals[ziel] = senker_ausdruck_mit_zieltyp_senken(s, e->ausdruck, sdt);
+                    gesetzt[ziel] = 1;
                 }
-
-                senker_final_ausführen_bis(s, 0);
-                g32* vals = (g32*)s->speicher->Anfordern(s->speicher, (g64)(erw_anz > 0 ? erw_anz : 1) * (g64)sizeof(g32));
                 for (g32 r = 0; r < erw_anz; ++r)
                 {
-                    SPF_senker_symbol_eintrag_t* rs = bis_sf_element(&s->rückgabe_slots, (n64)r);
-                    if (rs->wert_id != SPF_IR_WERT_UNGÜLTIG)
+                    if (!gesetzt[r])
                     {
-                        vals[r] = senker_wert_laden(s, rs->wert_id, rs->datentyp);
+                        vals[r] = senker_rückgabe_standardwert(s, r_dt, r);
                     }
-                    else
-                    {
-                        SEM_datentyp_t* sdt = *(SEM_datentyp_t**)bis_feld_zgr_element(r_dt->routine.rückgaben, r);
-                        vals[r] = senker_standardwert(s, sdt, spf_ir_typ_von_datentyp(sdt));
-                    }
-                }
-                senker_emit_mehrfach_rückgabe(s, vals, erw_anz);
-                break;
-            }
-
-            // Positionale Mehrfach-Rueckgabe: `ergo a; b.`
-            if (e_anz > 1)
-            {
-                g32* vals = (g32*)s->speicher->Anfordern(s->speicher, (g64)e_anz * (g64)sizeof(g32));
-                for (g32 i = 0; i < e_anz; ++i)
-                {
-                    SYN_ergo_eintrag_t* e = bis_feld_zgr_element(einträge, i);
-                    SEM_datentyp_t* sdt = (r_dt != NULL && i < bis_feld_anzahl(r_dt->routine.rückgaben))
-                        ? *(SEM_datentyp_t**)bis_feld_zgr_element(r_dt->routine.rückgaben, i) : NULL;
-                    vals[i] = senker_ausdruck_mit_zieltyp_senken(s, e->ausdruck, sdt);
                 }
                 senker_final_ausführen_bis(s, 0);
-                senker_emit_mehrfach_rückgabe(s, vals, e_anz);
+                senker_emit_mehrfach_rückgabe(s, vals, erw_anz);
                 break;
             }
 
@@ -3837,8 +3872,7 @@ senker_anweisung_senken(SPF_senker_t* s, SYN_knoten_t* knoten)
                     g32* ret_vals = (g32*)s->speicher->Anfordern(s->speicher, (g64)umg_k * (g64)sizeof(g32));
                     for (g32 r = 0; r < umg_k - 1; ++r)
                     {
-                        SEM_datentyp_t* rdt = *(SEM_datentyp_t**)bis_feld_zgr_element(s->aktuelle_routine_dt->routine.rückgaben, r);
-                        ret_vals[r] = senker_standardwert(s, rdt, spf_ir_typ_von_datentyp(rdt));
+                        ret_vals[r] = senker_rückgabe_standardwert(s, s->aktuelle_routine_dt, r);
                     }
                     ret_vals[umg_k - 1] = err_val;
                     senker_emit_mehrfach_rückgabe(s, ret_vals, umg_k);
@@ -5104,7 +5138,6 @@ senker_einzel_routine_rumpf_senken(SPF_senker_t* s, SPF_ir_routine_t* r, SEM_dat
     s->aktuelle_routine = r;
     s->aktuelle_routine_dt = r_dt;
     bis_sf_leeren(&s->lokale_symbole);
-    bis_sf_leeren(&s->rückgabe_slots);
     bis_sf_leeren(&s->schleifen);
     bis_sf_leeren(&s->final_stapel);
     bis_sf_leeren(&s->markierungen);
@@ -5167,39 +5200,6 @@ senker_einzel_routine_rumpf_senken(SPF_senker_t* s, SPF_ir_routine_t* r, SEM_dat
             bis_sf_hinzufügen(s->speicher, &s->lokale_symbole, pe);
         }
 
-        BIS_feld_t syn_rückgaben = r_ausdruck->ausdruck->routine.rückgaben;
-        g32 r_anz = bis_feld_anzahl(syn_rückgaben);
-        for (g32 ri = 0; ri < r_anz; ++ri)
-        {
-            SYN_rückgabe_eintrag_t* re = bis_feld_zgr_element(syn_rückgaben, ri);
-            SEM_datentyp_t* rdt_e = (r_dt != NULL && ri < bis_feld_anzahl(r_dt->routine.rückgaben))
-                ? *(SEM_datentyp_t**)bis_feld_zgr_element(r_dt->routine.rückgaben, ri) : NULL;
-            g32 rslot = SPF_IR_WERT_UNGÜLTIG;
-            if (re->name.größe > 0)
-            {
-                rslot = senker_emit_alloka(s, senker_datentyp_größe(rdt_e));
-                senker_standardwerte(s, rslot, rdt_e);
-                SPF_senker_symbol_eintrag_t rlok = {
-                    .symbol = re->symbol,
-                    .name = re->name,
-                    .wert_id = rslot,
-                    .global_id = -1,
-                    .routine_id = SPF_IR_ROUTINE_UNGÜLTIG,
-                    .datentyp = rdt_e,
-                };
-                bis_sf_hinzufügen(s->speicher, &s->lokale_symbole, rlok);
-            }
-            SPF_senker_symbol_eintrag_t rse = {
-                .symbol = re->symbol,
-                .name = re->name,
-                .wert_id = rslot,
-                .global_id = -1,
-                .routine_id = SPF_IR_ROUTINE_UNGÜLTIG,
-                .datentyp = rdt_e,
-            };
-            bis_sf_hinzufügen(s->speicher, &s->rückgabe_slots, rse);
-        }
-
         if (r_ausdruck->ausdruck->routine.rumpf != NULL)
         {
             senker_anweisung_senken(s, r_ausdruck->ausdruck->routine.rumpf);
@@ -5208,8 +5208,7 @@ senker_einzel_routine_rumpf_senken(SPF_senker_t* s, SPF_ir_routine_t* r, SEM_dat
 
     if (!senker_block_abgeschlossen(s))
     {
-        senker_final_ausführen_bis(s, 0);
-        senker_emit_rückgabe(s, SPF_IR_WERT_UNGÜLTIG);
+        senker_rückgabe_ende(s);
     }
 
     n64 b_anz = bis_sf_anzahl(&r->blöcke);
@@ -5367,8 +5366,7 @@ senker_asb_rümpfe_senken(SPF_senker_t* s, SYN_asb_t* asb, SPF_ir_routine_t* ini
             s->aktuelle_routine = r;
             s->aktuelle_routine_dt = eintrag->datentyp;
             bis_sf_leeren(&s->lokale_symbole);
-            bis_sf_leeren(&s->rückgabe_slots);
-            bis_sf_leeren(&s->schleifen);
+                    bis_sf_leeren(&s->schleifen);
             bis_sf_leeren(&s->final_stapel);
             bis_sf_leeren(&s->markierungen);
             s->final_aktiv = false;
@@ -5437,41 +5435,6 @@ senker_asb_rümpfe_senken(SPF_senker_t* s, SYN_asb_t* asb, SPF_ir_routine_t* ini
                     bis_sf_hinzufügen(s->speicher, &s->lokale_symbole, pe);
                 }
 
-                // Benamte Rueckgabe-Variablen automatisch null-initialisiert anlegen
-                BIS_feld_t syn_rückgaben = r_ausdruck->ausdruck->routine.rückgaben;
-                g32 r_anz = bis_feld_anzahl(syn_rückgaben);
-                for (g32 ri = 0; ri < r_anz; ++ri)
-                {
-                    SYN_rückgabe_eintrag_t* re = bis_feld_zgr_element(syn_rückgaben, ri);
-                    SEM_datentyp_t* rdt = (s->aktuelle_routine_dt != NULL && ri < bis_feld_anzahl(s->aktuelle_routine_dt->routine.rückgaben))
-                        ? *(SEM_datentyp_t**)bis_feld_zgr_element(s->aktuelle_routine_dt->routine.rückgaben, ri)
-                        : NULL;
-                    g32 rslot = SPF_IR_WERT_UNGÜLTIG;
-                    if (re->name.größe > 0)
-                    {
-                        rslot = senker_emit_alloka(s, senker_datentyp_größe(rdt));
-                        senker_standardwerte(s, rslot, rdt);
-                        SPF_senker_symbol_eintrag_t rlok = {
-                            .symbol = re->symbol,
-                            .name = re->name,
-                            .wert_id = rslot,
-                            .global_id = -1,
-                            .routine_id = SPF_IR_ROUTINE_UNGÜLTIG,
-                            .datentyp = rdt,
-                        };
-                        bis_sf_hinzufügen(s->speicher, &s->lokale_symbole, rlok);
-                    }
-                    SPF_senker_symbol_eintrag_t rse = {
-                        .symbol = re->symbol,
-                        .name = re->name,
-                        .wert_id = rslot,
-                        .global_id = -1,
-                        .routine_id = SPF_IR_ROUTINE_UNGÜLTIG,
-                        .datentyp = rdt,
-                    };
-                    bis_sf_hinzufügen(s->speicher, &s->rückgabe_slots, rse);
-                }
-
                 // Rumpf senken
                 if (r_ausdruck->ausdruck->routine.rumpf != NULL)
                 {
@@ -5482,8 +5445,7 @@ senker_asb_rümpfe_senken(SPF_senker_t* s, SYN_asb_t* asb, SPF_ir_routine_t* ini
             // Impliziter Abschluss, falls letzter Block noch keinen Terminator hat
             if (!senker_block_abgeschlossen(s))
             {
-                senker_final_ausführen_bis(s, 0);
-                senker_emit_rückgabe(s, SPF_IR_WERT_UNGÜLTIG);
+                senker_rückgabe_ende(s);
             }
 
             // Garantiere, dass jeder Basisblock der Routine sauber mit einem Terminator endet
@@ -5945,7 +5907,6 @@ senker_ausgabe_helfer_rumpf_senken(SPF_senker_t* s, SPF_senker_ausgabe_helfer_t*
     s->aktuelle_routine = r;
     s->aktuelle_routine_dt = NULL;
     bis_sf_leeren(&s->lokale_symbole);
-    bis_sf_leeren(&s->rückgabe_slots);
     bis_sf_leeren(&s->schleifen);
     bis_sf_leeren(&s->weichen);
     bis_sf_leeren(&s->final_stapel);
@@ -6339,7 +6300,6 @@ spf_senker_init(
     bis_sf_init(&senker->selbst_verwendungen);
     senker->selbst_init_id = SPF_IR_ROUTINE_UNGÜLTIG;
     bis_sf_init(&senker->lokale_symbole);
-    bis_sf_init(&senker->rückgabe_slots);
     bis_sf_init(&senker->schleifen);
     bis_sf_init(&senker->weichen);
     bis_sf_init(&senker->final_stapel);

@@ -47,7 +47,7 @@ KopiereBytes || (ziel | [*]N8; quelle | [*]konst N8; anzahl | N64)
     }
 }
 
-AnfordernBytes || (anzahl | N64; wirt | *dyn Speicherwirt = umgebung/speicherwirt) -> (speicher | []N8; fehler | SpeicherFehler)
+AnfordernBytes || (anzahl | N64; wirt | *dyn Speicherwirt = umgebung/speicherwirt) -> (speicher | []N8 = {}; fehler | SpeicherFehler = /KeinFehler)
 {
     wenn anzahl == 0
     {
@@ -57,12 +57,7 @@ AnfordernBytes || (anzahl | N64; wirt | *dyn Speicherwirt = umgebung/speicherwir
     weiche res
     {
         /Nichts => { ergo fehler = /KeinSpeicher. }
-        /Etwas(zgr) =>
-        {
-            speicher = { /daten = zgr; /länge = anzahl }.
-            fehler = /KeinFehler.
-            ergo.
-        }
+        /Etwas(zgr) => { ergo { /daten = zgr; /länge = anzahl }. }
     }
 }
 

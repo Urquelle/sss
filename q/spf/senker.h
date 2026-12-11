@@ -112,7 +112,6 @@ struct SPF_senker_t
     SEM_datentyp_t* aktuelle_routine_dt;
     g32 aktueller_block;
     BIS_SegmentFeld(SPF_senker_symbol_eintrag_t) lokale_symbole;
-    BIS_SegmentFeld(SPF_senker_symbol_eintrag_t) rückgabe_slots;
     BIS_SegmentFeld(SPF_senker_schleife_t) schleifen;
     BIS_SegmentFeld(SPF_senker_weiche_kontext_t) weichen;
     BIS_SegmentFeld(SPF_senker_abschluss_t) final_stapel;

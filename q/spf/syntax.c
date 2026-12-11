@@ -3745,8 +3745,16 @@ spf_syn_routine_kern(BIS_speicher_t* speicher, SPF_syntax_t* syntax, SPF_glied_t
                         rname = ng->text;
                     }
                     SYN_knoten_t* rspez = spf_syn_spezifizierung_einlesen(speicher, syntax);
+                    SYN_knoten_t* rstandard = NULL;
+                    SPF_spanne_t rende = rspez->spanne;
+                    if (spf_syn_passt(syntax, SPF_GLIED_ZUWEISUNG))
+                    {
+                        rstandard = spf_syn_ausdruck_einlesen(speicher, syntax);
+                        rende = rstandard->spanne;
+                    }
                     SYN_rückgabe_eintrag_t* re = syn_rückgabe_eintrag(
-                        speicher, spf_spanne_bereich(ranf, rspez->spanne), rname, rspez);
+                        speicher, spf_spanne_bereich(ranf, rende), rname, rspez);
+                    re->standard = rstandard;
                     bis_feld_zgr_hinzufügen(speicher, &rückgaben, re);
                     if (!spf_syn_passt(syntax, SPF_GLIED_STRICHPUNKT))
                     {

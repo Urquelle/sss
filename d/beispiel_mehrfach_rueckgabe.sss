@@ -1,4 +1,4 @@
-## Beispielprogramm: Mehrfach-Rückgabewerte in Registern, benamtes ergo & oder_ergo
+## Beispielprogramm: Mehrfach-Rückgabewerte in Registern, benamtes ergo, Standardwerte & oder_ergo
 
 FehlerOpt || variante
 {
@@ -25,21 +25,21 @@ PunktUndSumme || (x | G32; y | G32) -> (Punkt; G32)
     ergo p; x + y.
 }
 
-## 3. Benamte Mehrfach-Rueckgabe (automatisch null-initialisiert)
-SicherTeilen || (a | G32; b | G32) -> (resultat | G32; fehler | FehlerOpt)
+## 3. Benamte Rückgaben mit Standardwerten. Die Namen sind keine Variablen im Rumpf;
+## `ergo` darf genau die Rückgaben auslassen, die einen Standardwert haben.
+SicherTeilen || (a | G32; b | G32) -> (resultat | G32 = 0; fehler | FehlerOpt = /Nichts)
 {
     wenn b == 0
     {
-        ## Setzt nur fehler; resultat bleibt automatisch 0
+        ## Setzt nur fehler; resultat behält seinen Standard 0
         ergo fehler = /Etwas(404).
     }
-    resultat = a : b.
-    ## Nacktes ergo gibt alle benamten Rueckgabevariablen zurueck
-    ergo.
+    ## Positional genügt der erste Wert; fehler bleibt /Nichts
+    ergo a : b.
 }
 
 ## 4. Dreifach-Rueckgabe mit Fehler-Slot
-SicherDivMod || (a | G32; b | G32) -> (q | G32; r | G32; fehler | FehlerOpt)
+SicherDivMod || (a | G32; b | G32) -> (q | G32 = 0; r | G32 = 0; fehler | FehlerOpt = /Nichts)
 {
     wenn b == 0
     {
@@ -49,7 +49,7 @@ SicherDivMod || (a | G32; b | G32) -> (q | G32; r | G32; fehler | FehlerOpt)
 }
 
 ## 5. Fehler-Propagierung mit oder_ergo und final (Defer)
-Rechne || (a | G32; b | G32; c | G32) -> (ergebnis | G32; fehler | FehlerOpt)
+Rechne || (a | G32; b | G32; c | G32) -> (ergebnis | G32; fehler | FehlerOpt = /Nichts)
 {
     final #ausgabe »Rechne beendet (final)«
     x |= SicherTeilen(a; b) oder_ergo.
