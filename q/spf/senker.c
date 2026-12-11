@@ -1763,9 +1763,10 @@ senker_für_senken(SPF_senker_t* s, SYN_anweisung_t* anw)
     senker_emit_sprung(s, b_kopf->id);
 
     s->aktueller_block = b_kopf->id;
-    // Bereiche schließen ihr Ende ein, Elemente zählen bis vor die Länge
+    // `a..=b` schließt das Ende ein; `a..b` und die Elemente zählen bis davor
+    w32 mit_ende = ist_reihe && quelle->ausdruck->reihe.inklusiv;
     SPF_ir_anweisung_t vergl = {
-        .op = ist_reihe ? SPF_IR_OP_KLEINER_GLEICH : SPF_IR_OP_KLEINER,
+        .op = mit_ende ? SPF_IR_OP_KLEINER_GLEICH : SPF_IR_OP_KLEINER,
         .typ = SPF_IR_TYP_BOOL,
         .op1 = senker_emit_laden(s, idx_slot, idx_typ),
         .op2 = grenze,
@@ -1804,6 +1805,20 @@ senker_für_senken(SPF_senker_t* s, SYN_anweisung_t* anw)
     senker_emit_sprung(s, b_schritt->id);
 
     s->aktueller_block = b_schritt->id;
+    if (mit_ende)
+    {
+        // Nach dem letzten Wert nicht mehr hochzählen: er kann der größte seines Typs sein
+        SPF_ir_anweisung_t letzter = {
+            .op = SPF_IR_OP_GLEICH,
+            .typ = SPF_IR_TYP_BOOL,
+            .op1 = senker_emit_laden(s, idx_slot, idx_typ),
+            .op2 = grenze,
+        };
+        g32 fertig = senker_emit(s, letzter, true);
+        SPF_ir_block_t* b_weiter = spf_ir_block_hinzufügen(s->speicher, s->aktuelle_routine, bis_text("für_weiter"));
+        senker_emit_verzweigung(s, fertig, b_ende->id, b_weiter->id);
+        s->aktueller_block = b_weiter->id;
+    }
     g32 stand = senker_emit_laden(s, idx_slot, idx_typ);
     SPF_ir_anweisung_t inc = {
         .op = SPF_IR_OP_ADD,

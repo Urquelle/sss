@@ -39,7 +39,7 @@ Summe || (p | Punkt; x | G32) -> G32
         /Kreis(x) => x.                        ## die Bindung überdeckt den Parameter
         /Leer     => GRENZE.
     }.
-    für i | 0..2 { erg += i. }
+    für i | 0..=2 { erg += i. }
     ergo erg + q/Maß() + q/y.                  ## Aufruf führt zur Umsetzung
 }
 

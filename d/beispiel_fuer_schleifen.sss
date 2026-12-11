@@ -47,12 +47,12 @@ Ausführen || () -> G32
     ## Ohne Namen heißt das Element »es«, auch bei einem Bereich
     summe | G32 = 0.
     für feld { summe += es. }
-    für 1..3 { summe += es. }          ## Bereiche schließen ihr Ende ein
+    für 1..=3 { summe += es. }         ## »..=« schließt das Ende ein, »..« nicht
     annahme(summe == 12).
 
     ## Elemente sind Kopien und schreibgeschützt; zum Ändern läuft die Schleife über den Index
     punkte | [2]Punkt = { { /x = 1; /y = 2 }; { /x = 3; /y = 4 } }.
-    für i | 0..punkte/länge - 1 { punkte[i]/x *= 10. }
+    für i | 0..punkte/länge { punkte[i]/x *= 10. }
     gesamt | G32 = 0.
     für p | punkte { gesamt += p/x + p/y. }
     annahme(gesamt == 46).

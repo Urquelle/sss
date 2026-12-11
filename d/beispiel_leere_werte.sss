@@ -21,7 +21,7 @@ Verschiebe || (p | *Punkt; um | G32 = 2)
 Summe || (werte | []G32) -> G32
 {
     summe | G32 = 0.    ## nicht erlaubt: summe | G32 = .
-    für i | 0..werte/länge - 1 { summe += werte[i]. }
+    für i | 0..werte/länge { summe += werte[i]. }
     ergo summe.
 }
 

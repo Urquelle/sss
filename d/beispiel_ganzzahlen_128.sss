@@ -6,7 +6,7 @@
 Fakultät || (n | N64) -> N128
 {
     erg | N128 = 1.
-    für i | 1..n
+    für i | 1..=n
     {
         erg = erg * N128(i).
     }
@@ -23,7 +23,7 @@ Ausführen || (parameter | []Text)
     AusgabeZeile(»{} {}«; größtes; vorab).
 
     größte | G128 = 1.
-    für i | 1..126
+    für i | 1..=126
     {
         größte = größte * 2.
     }

@@ -6,6 +6,9 @@ Das Format orientiert sich an [Keep a Changelog](https://keepachangelog.com/de/1
 
 ## [Unreleased]
 
+### Geändert (nicht abwärtskompatibel)
+- **`a..b` ist auch in `für`-Schleifen halboffen (`sss-gl3`):** Bisher schloss `für i | a..b` das Ende ein, `..` und `..=` bedeuteten dasselbe. Jetzt gilt wie in `weiche`-Mustern: `a..b` endet vor `b`, `a..=b` schließt `b` ein. **Bestehende Schleifen laufen ohne Meldung einmal weniger.** Umstellen: `a..b` wird `a..=b`, `a..b - 1` wird `a..b`. Außerdem enden Schleifen mit `..=` bis zum größten Wert des Typs (`250..=255` bei `N8`), statt endlos zu laufen.
+
 ### Hinzugefügt
 - **`für` über Felder und Sichten (`sss-lzv`):** `für w | feld { … }` bzw. `für feld { … es … }` läuft über die Elemente eines `[N]T` oder `[]T`, auch in generischen Routinen, zur Erstellungszeit und nativ. Der Laufname ist eine schreibgeschützte Kopie. Beispiel `d/beispiel_fuer_schleifen.sss`.
 - **Language-Server: Schnellkorrekturen (`sss-3lv.5`):** `textDocument/codeAction` ergänzt fehlende Zweige einer `weiche` (die Meldung kennt jetzt alle, nicht nur den ersten) und `..` in unvollständigen Mustern, ersetzt unbekannte Namen, Typen und Mitglieder durch ähnliche und ergänzt das passende `#lade` aus Bibliothek oder Arbeitsordner. Beispiel `d/beispiel_lsp_korrekturen.sss`.

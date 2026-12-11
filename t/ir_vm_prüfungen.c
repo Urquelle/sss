@@ -161,8 +161,8 @@ ir_vm_prüfer_für_über_sammlungen_prüfen(SPF_schöpfer_t* schöpfer, IR_VM_Pr
         "    für w | f { s += w. }\n"            // 6
         "    s += Sicht(f).\n"                   // 12
         "    für f { s += es. }\n"               // 18
-        "    für 1..3 { s += es. }\n"            // 24
-        "    für i | (1..3) { s += i. }\n"       // 30
+        "    für 1..=3 { s += es. }\n"            // 24
+        "    für i | (1..=3) { s += i. }\n"       // 30
         "    leer | []G32.\n"
         "    für w | leer { s += 1000. }\n"
         "    für a | f { für b | f { s += a * b. } }\n" // 30 + 36
@@ -171,6 +171,27 @@ ir_vm_prüfer_für_über_sammlungen_prüfen(SPF_schöpfer_t* schöpfer, IR_VM_Pr
         0);
     TEST_ANNAHME_GL_G32(1, e.kompilierung_ok, "Schleifen über Sammlungen müssen übersetzen");
     TEST_ANNAHME_GL_G32(66, (g32)e.vm_ergebnis.rückgabe_ganz, "Summe aller Schleifen");
+
+    // `a..b` ist halboffen, `a..=b` schließt das Ende ein, auch beim größten Wert eines Typs
+    QS_e2e_ergebnis_t g = qs_e2e_ausführen(schöpfer, "für_grenzen.sss",
+        "Zähle || (a | N8; b | N8) -> G32 { n | G32 = 0. für i | a..=b { n += 1. } ergo n. }\n"
+        "Ausführen || () -> G32\n"
+        "{\n"
+        "    s | G32 = 0.\n"
+        "    für i | 0..4 { s += 1. }\n"                     // 4
+        "    für i | 0..=4 { s += 10. }\n"                   // 54
+        "    für i | 3..3 { s += 1000. }\n"
+        "    für i | 5..0 { s += 1000. }\n"
+        "    für i | 5..=0 { s += 1000. }\n"
+        "    für i | 3..=3 { s += 100. }\n"                  // 154
+        "    s += Zähle(250; 255) * 1000.\n"                 // 6154
+        "    für i | 0..=9 { wenn i == 9 { weiter. } }\n"    // `weiter` im letzten Durchgang
+        "    ergo s.\n"
+        "}\n",
+        100000);
+    TEST_ANNAHME_GL_G32(1, g.kompilierung_ok, "Bereiche müssen übersetzen");
+    TEST_ANNAHME_GL_G32(1, g.vm_ergebnis.erfolgreich, "Bereichsschleifen müssen enden");
+    TEST_ANNAHME_GL_G32(6154, (g32)g.vm_ergebnis.rückgabe_ganz, "Grenzen der Bereiche");
 
     static const char* const fehlerhaft[] = {
         "Ausführen || () { n | G32 = 3. für i | n { } }",
@@ -357,7 +378,7 @@ ir_vm_prüfer_kontrollfluss_und_weiche_prüfen(SPF_schöpfer_t* schöpfer, IR_VM
         "Farbe || variante { Rot. Grün. Blau. }\n"
         "Ausführen || () -> G32 {\n"
         "    summe | G32 = 0.\n"
-        "    für i | 1..10 {\n"
+        "    für i | 1..=10 {\n"
         "        wenn i == 5 { weiter. }\n"
         "        wenn i == 9 { raus. }\n"
         "        summe += i.\n"
@@ -444,11 +465,11 @@ ir_vm_prüfer_felder_und_zeiger_prüfen(SPF_schöpfer_t* schöpfer, IR_VM_Prüfe
     QS_e2e_ergebnis_t e = qs_e2e_ausführen(schöpfer, "felder.sss",
         "Ausführen || () -> G32 {\n"
         "    a | [5]G32.\n"
-        "    für i | 0..4 {\n"
+        "    für i | 0..5 {\n"
         "        a[i] = (i + 1) * 10.\n"
         "    }\n"
         "    summe | G32 = 0.\n"
-        "    für i | 0..4 {\n"
+        "    für i | 0..5 {\n"
         "        summe += a[i].\n"
         "    }\n"
         "    z | *G32 = &summe.\n"
@@ -1393,7 +1414,7 @@ ir_vm_prüfer_feldstandards_prüfen(SPF_schöpfer_t* schöpfer, IR_VM_Prüfer* p
         { QS_L "A || schablone { innen | L = { /x = 9 }. }\n"
           "Ausführen || () -> G32 { a | A. b | A = { /innen = {} }. ergo a/innen/x * 10 + b/innen/x. }\n",
           94, "verschachtelt" },
-        { QS_L "Ausführen || () -> G32 { a | [7]L. s | G32 = 0. für i | 0..6 { s += a[i]/x. } ergo s. }\n", 28, "Feld" },
+        { QS_L "Ausführen || () -> G32 { a | [7]L. s | G32 = 0. für i | 0..7 { s += a[i]/x. } ergo s. }\n", 28, "Feld" },
         { QS_L "g | L.\nAusführen || () -> G32 { ergo g/x. }\n", 4, "global" },
         { QS_L "M || () -> (a | L; n | G32) { ergo n = 1. }\n"
           "Ausführen || () -> G32 { a; n |= M(). ergo a/x * 10 + n. }\n", 41, "benannte Rückgabe" },
@@ -1932,7 +1953,7 @@ ir_vm_prüfer_variadisch_prüfen(SPF_schöpfer_t* schöpfer, IR_VM_Prüfer* prü
         "    annahme(d/Nimm(10; 20) == 33 ∧ d/Nimm() == 3).\n"
         "    annahme(s/Nimm(4) == 7 ∧ Sammler/Nimm(&s; 4; 5) == 12 ∧ ÜberSchranke(&s) == 6).\n"
         "    summe | G32 = 0.\n"
-        "    für i | 0..3 { summe = summe + Gesamt(i; i). }\n"
+        "    für i | 0..=3 { summe = summe + Gesamt(i; i). }\n"
         "    ergo summe.\n"
         "}\n", SPF_SICHERHEIT_DEBUG);
     TEST_ANNAHME_GL_G32(1, e.kompilierung_ok, "Variadisch: Kompilierung fehlgeschlagen");
@@ -2093,7 +2114,7 @@ ir_vm_prüfer_128_bit_prüfen(SPF_schöpfer_t* schöpfer, IR_VM_Prüfer* prüfer
         "{\n"
         "    eins | N128 = 1.\n"
         "    x | N128 = eins.\n"
-        "    für i | 1..100 { x = x + x. }\n"
+        "    für i | 1..=100 { x = x + x. }\n"
         "    y | G128 = 0 - G128(x).\n"
         "    annahme(x > 18446744073709551615 ∧ y < 0 ∧ y : 1024 < -1).\n"
         "    s; p |= Misch(1; x; 2; y).\n"
@@ -2101,7 +2122,7 @@ ir_vm_prüfer_128_bit_prüfen(SPF_schöpfer_t* schöpfer, IR_VM_Prüfer* prüfer
         "    AusgabeZeile(»{} {}«; x; y).\n"
         "    AusgabeZeile(»{} {:x}«; x : 3 * 3 + x % 3; x - 1).\n"
         "    g | G128 = 1.\n"
-        "    für i | 1..126 { g = g * 2. }\n"
+        "    für i | 1..=126 { g = g * 2. }\n"
         "    groß | G128 = g - 1 + g.\n"
         "    AusgabeZeile(»{} {}«; groß; 0 - groß - 1).\n"
         "    a | N128 = 340282366920938463463374607431768211455.\n"
@@ -2128,7 +2149,7 @@ ir_vm_prüfer_128_bit_prüfen(SPF_schöpfer_t* schöpfer, IR_VM_Prüfer* prüfer
 
     const char* fallen[] = {
         "Ausführen || () { a | N128 = 0. a = a - 1. }\n",
-        "Ausführen || () { a | G128 = 1. für i | 1..130 { a = a * 2. } }\n",
+        "Ausführen || () { a | G128 = 1. für i | 1..=130 { a = a * 2. } }\n",
         "Ausführen || () { a | N128 = 1. b | N128 = 0. c |= a : b. }\n",
     };
     for (g32 i = 0; i < (g32)(sizeof(fallen) / sizeof(fallen[0])); ++i)
@@ -2182,7 +2203,7 @@ ir_vm_prüfer_debug_ausgabe_prüfen(SPF_schöpfer_t* schöpfer, IR_VM_Prüfer* p
         "    #ausgabe groß_d\n"
         "    #ausgabe klein_d\n"
         "    unend | D64 = groß_d.\n"
-        "    für i | 1..5 { unend = unend * unend. }\n"
+        "    für i | 1..=5 { unend = unend * unend. }\n"
         "    #ausgabe unend - unend\n"
         "    #ausgabe unend\n"
         "    #ausgabe -unend\n"

@@ -261,7 +261,7 @@ parallel_prüfer_stufe2_ir_opt_determinismus_prüfen(SPF_schöpfer_t* schöpfer,
         "Hilf1 || (x | G32) -> G32 { t | G32 = 2 + 3. tot | G32 = 99 * 99. ergo x + t. }\n"
         "Hilf2 || (n | G32) -> G32 {\n"
         "    s | G32 = 0.\n"
-        "    für i | 0..n { s += i. }\n"
+        "    für i | 0..=n { s += i. }\n"
         "    ergo s.\n"
         "}\n"
         "Hilf3 || (a | G32; b | G32) -> G32 {\n"

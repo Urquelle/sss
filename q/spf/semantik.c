@@ -6784,7 +6784,7 @@ sem_anweisung_analysieren_kern(
                     spf_diagnostik_melden_fehler(speicher, semantik->diagnostik, anweisung->für.bedingung->spanne,
                         spf_fehler(speicher,
                             bis_text(sem_datentyp_ist_ganzzahl(quell_dt)
-                                ? "»für« läuft nicht über eine Zahl; für 0 bis n - 1 steht der Bereich 0..n - 1."
+                                ? "»für« läuft nicht über eine Zahl; für 0 bis n - 1 steht der Bereich 0..n."
                                 : "»für« braucht einen Bereich (a..b), ein Feld oder eine Sicht."),
                             SPF_FEHLER_KENNUNG_UNGÜLTIGER_BEREICH_ANWEISUNG));
                 }
@@ -7225,7 +7225,7 @@ sem_anweisung_analysieren_kern(
                         spf_diagnostik_melden_fehler_speicher_sicherheit(
                             speicher, semantik->diagnostik, links->spanne,
                             bis_text("Das Element einer »für«-Schleife ist schreibgeschützt; zum Ändern läuft die "
-                                     "Schleife über den Index (0..länge - 1)."));
+                                     "Schleife über den Index (0..länge)."));
                     }
                     else if (links->art == AST_KNOTEN_AUSDRUCK_BEZEICHNER && links->symbol != NULL &&
                         links->symbol->art == SYM_KONSTANTE &&

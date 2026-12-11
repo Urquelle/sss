@@ -414,7 +414,7 @@ atomar_prüfer_vm_fäden_prüfen(SPF_schöpfer_t* schöpfer, Atomar_Prüfer* pr�
     SPF_backend_ergebnis_t viele = qs_faden_vm(bs,
         QS_P "Ausführen || () -> G32 {\n"
              "  z | G32. n | G32 = 0.\n"
-             "  für i | 0..199 { f; e |= P/Starten(A; &z). wenn e == P/FadenFehler/KeinFehler { n += 1. P/Warten(&f). } }\n"
+             "  für i | 0..200 { f; e |= P/Starten(A; &z). wenn e == P/FadenFehler/KeinFehler { n += 1. P/Warten(&f). } }\n"
              "  g; h |= P/Starten(A; &z; 1152921504606846976).\n"
              "  annahme(h == P/FadenFehler/StartFehlgeschlagen ∧ g/kennung == 0).\n"
              "  ergo n.\n"

@@ -22,7 +22,7 @@ Form || variante
 Quadrattafel || () -> [8]G32
 {
     t | [8]G32.
-    für i | 0..7 { t[i] = i * i. }
+    für i | 0..8 { t[i] = i * i. }
     ergo t.
 }
 
@@ -38,7 +38,7 @@ Fenster || () -> Form
 
 Erster || (grenze | G32) -> Option[G32]
 {
-    für i | 1..100
+    für i | 1..=100
     {
         wenn i * i > grenze { ergo /Etwas(i). }
     }

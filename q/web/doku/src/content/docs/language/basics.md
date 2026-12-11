@@ -84,15 +84,19 @@ or element; without a name it is called `es`.
 Zeige || (feld | []G32)
 {
     summe | G32 = 0.
-    für i | 0..3 { summe += i. }          ## 0, 1, 2, 3: a `für` loop includes both ends of its range
+    für i | 0..3 { summe += i. }          ## 0, 1, 2: `a..b` stops before `b`
+    für i | 0..=3 { summe += i. }         ## 0, 1, 2, 3: `a..=b` includes `b`
     für wert | feld { summe += wert. }    ## each element of a `[N]T` or `[]T`
     für feld { summe += es. }             ## without a name
     #ausgabe summe
 }
 ```
 
+Ranges mean the same in a loop as in a [pattern](../pattern-matching/): `a..b` is half-open and
+`a..=b` is inclusive. A range whose start is not below its end runs zero times.
+
 An element is a read-only copy. To change the elements, loop over the index instead
-(`für i | 0..feld/länge - 1`). The place and the length of the sequence are fixed when the loop
+(`für i | 0..feld/länge`). The place and the length of the sequence are fixed when the loop
 starts. A `für` loop does not run over a number, a `Text` or any other value; this is an error.
 
 ## Labels and `sprung`
