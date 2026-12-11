@@ -70,6 +70,10 @@ lsp_prüfer_alle_prüfungen_ausführen(
         schöpfer, prüfer,
         bis_text("LSP semanticTokens/full (Arten, Merkmale, UTF-16-Positionen)"),
         lsp_prüfer_hervorhebung_prüfen, ausgabe);
+    lsp_prüfer_prüfung_ausführen(
+        schöpfer, prüfer,
+        bis_text("LSP codeAction (Zweige, .., ähnliche Namen, #lade; danach fehlerfrei)"),
+        lsp_prüfer_korrekturen_prüfen, ausgabe);
 }
 
 // Hilfsfunktion: extrahiert den JSON-Körper aus einem Content-Length-Frame
@@ -1177,6 +1181,229 @@ lsp_prüfer_hervorhebung_prüfen(SPF_schöpfer_t* schöpfer, LSP_Prüfer* prüfe
     daten = bis_json_objekt_feld(bis_json_objekt_feld(antwort, "result"), "data");
     TEST_ANNAHME(daten != NULL && bis_json_feld_anzahl(daten) == 0, "Leere Daten erwartet");
 
+    spf_lsp_server_zerstören(&server);
+    bis_speicher_arena_zerstören(&sp);
+    return prüfung_ergebnis_erfolg();
+}
+
+typedef struct QS_korrektur_t
+{
+    BIS_text_t text; // Quelltext nach Anwenden der Korrektur
+    g32 angebote;
+} QS_korrektur_t;
+
+// Fragt die Korrekturen für das ganze Dokument an und wendet die erste an, deren Titel `titel` enthält.
+// Ohne passendes Angebot bleibt `text` leer; `titel_liste` erhält alle Angebote.
+static QS_korrektur_t
+qs_lsp_korrektur(
+    BIS_speicher_t* sp,
+    SPF_lsp_server_t* server,
+    const char* uri,
+    const char* titel,
+    char* titel_liste,
+    g64 liste_größe)
+{
+    QS_korrektur_t erg = {0};
+    SPF_lsp_dokument_t* dok = spf_lsp_dokument_suchen_uri(server, bis_text((char*)uri));
+    if (dok == NULL || dok->quelle == NULL)
+    {
+        return erg;
+    }
+    char frage[4096];
+    snprintf(frage, sizeof(frage),
+        "{\"jsonrpc\":\"2.0\",\"id\":5,\"method\":\"textDocument/codeAction\",\"params\":{\"textDocument\":{"
+        "\"uri\":\"%s\"},\"range\":{\"start\":{\"line\":0,\"character\":0},\"end\":{\"line\":999,"
+        "\"character\":0}},\"context\":{\"diagnostics\":[]}}}", uri);
+    BIS_json_wert_t* liste = bis_json_objekt_feld(qs_lsp_senden(sp, server, frage), "result");
+
+    g64 n = 0;
+    titel_liste[0] = '\0';
+    erg.angebote = (g32)bis_json_feld_anzahl(liste);
+    BIS_json_wert_t* edits = NULL;
+    for (g64 i = 0; i < bis_json_feld_anzahl(liste); ++i)
+    {
+        BIS_json_wert_t* a = bis_json_feld_element(liste, i);
+        BIS_text_t t = bis_json_text_wert(bis_json_objekt_feld(a, "title"));
+        n += snprintf(titel_liste + n, (size_t)(liste_größe - n), "[%.*s]", (int)t.größe, t.daten);
+        if (edits == NULL && strstr(t.daten, titel) != NULL)
+        {
+            edits = bis_json_objekt_feld(
+                bis_json_objekt_feld(bis_json_objekt_feld(a, "edit"), "changes"), uri);
+        }
+    }
+    if (edits == NULL)
+    {
+        return erg;
+    }
+
+    // Von hinten anwenden, damit die vorderen Positionen gelten
+    const BIS_text_t inhalt = dok->quelle->inhalt;
+    char* neu = sp->Anfordern(sp, inhalt.größe + 8192);
+    memcpy(neu, inhalt.daten, (size_t)inhalt.größe);
+    g64 größe = inhalt.größe;
+    g32 grenze = INT32_MAX;
+    for (g64 runde = 0; runde < bis_json_feld_anzahl(edits); ++runde)
+    {
+        g32 beste_von = -1;
+        g32 beste_bis = 0;
+        BIS_text_t ersatz = {0};
+        for (g64 i = 0; i < bis_json_feld_anzahl(edits); ++i)
+        {
+            BIS_json_wert_t* e = bis_json_feld_element(edits, i);
+            BIS_json_wert_t* r = bis_json_objekt_feld(e, "range");
+            g32 stellen[2];
+            for (g32 k = 0; k < 2; ++k)
+            {
+                BIS_json_wert_t* p = bis_json_objekt_feld(r, k == 0 ? "start" : "end");
+                stellen[k] = spf_lsp_position_zu_byte(dok->quelle,
+                    (g32)bis_json_ganz_wert(bis_json_objekt_feld(p, "line"), 0),
+                    (g32)bis_json_ganz_wert(bis_json_objekt_feld(p, "character"), 0));
+            }
+            if (stellen[0] < grenze && stellen[0] > beste_von)
+            {
+                beste_von = stellen[0];
+                beste_bis = stellen[1];
+                ersatz = bis_json_text_wert(bis_json_objekt_feld(e, "newText"));
+            }
+        }
+        if (beste_von < 0)
+        {
+            break;
+        }
+        memmove(neu + beste_von + ersatz.größe, neu + beste_bis, (size_t)(größe - beste_bis));
+        memcpy(neu + beste_von, ersatz.daten, (size_t)ersatz.größe);
+        größe += ersatz.größe - (beste_bis - beste_von);
+        grenze = beste_von;
+    }
+    neu[größe] = '\0';
+    erg.text = bis_text(neu);
+    return erg;
+}
+
+static g32
+qs_lsp_fehlerzahl(const SPF_lsp_dokument_t* dok)
+{
+    g32 erg = 0;
+    for (g32 i = 0; dok != NULL && i < bis_feld_anzahl(dok->diagnostik->meldungen); ++i)
+    {
+        SPF_meldung_t* m = bis_feld_zgr_element(dok->diagnostik->meldungen, i);
+        erg += m->fehler->schwere == SPF_DIAGNOSTIK_SCHWERE_FEHLER;
+    }
+    return erg;
+}
+
+// Öffnet `quelle`, wendet die Korrektur an und verlangt danach ein fehlerfreies Dokument
+static w32
+qs_lsp_behebt(
+    BIS_speicher_t* sp, SPF_lsp_server_t* server, const char* uri, const char* quelle, const char* titel)
+{
+    SPF_lsp_dokument_t* dok = qs_lsp_dokument_öffnen(sp, server, uri, bis_text((char*)quelle));
+    if (qs_lsp_fehlerzahl(dok) == 0)
+    {
+        printf("\n  Quelle hat keinen Fehler: %s\n", quelle);
+        return false;
+    }
+    char liste[4096];
+    QS_korrektur_t k = qs_lsp_korrektur(sp, server, uri, titel, liste, sizeof(liste));
+    if (k.text.größe == 0)
+    {
+        printf("\n  »%s« nicht angeboten, nur: %s\n", titel, liste);
+        return false;
+    }
+    dok = qs_lsp_dokument_öffnen(sp, server, uri, k.text);
+    if (qs_lsp_fehlerzahl(dok) != 0)
+    {
+        printf("\n  Nach »%s« noch fehlerhaft:\n%s\n", titel, k.text.daten);
+        return false;
+    }
+    return true;
+}
+
+Prüfung_Ergebnis
+lsp_prüfer_korrekturen_prüfen(SPF_schöpfer_t* schöpfer, LSP_Prüfer* prüfer)
+{
+    (void)prüfer;
+    BIS_speicher_t sp = bis_speicher_arena(BIS_SPEICHER_MERKMAL_0);
+    SPF_lsp_server_t server;
+    spf_lsp_server_init(&server, schöpfer->bs, 1);
+
+    BIS_json_wert_t* antwort = qs_lsp_senden(
+        &sp, &server, "{\"jsonrpc\":\"2.0\",\"id\":1,\"method\":\"initialize\",\"params\":{}}");
+    TEST_ANNAHME(bis_json_objekt_feld(bis_json_objekt_feld(bis_json_objekt_feld(antwort, "result"),
+        "capabilities"), "codeActionProvider") != NULL, "codeActionProvider muss gemeldet werden");
+
+    const char* uri = "file:///virt/korrektur.sss";
+#define BEHEBT(TITEL, QUELLE) \
+    TEST_ANNAHME(qs_lsp_behebt(&sp, &server, uri, QUELLE, TITEL), "Korrektur " TITEL)
+
+    // Fehlende Zweige: alle Arten von Nutzdaten, der letzte Zweig ohne Punkt
+    BEHEBT("Fehlende Zweige",
+        "F || variante { Leer. Kreis | G32. Paar | (G32; G32). Feld | { a | G32. b | G32. }. }\n"
+        "A || (f | F) -> G32\n{\n    ergo weiche f\n    {\n        /Leer => 1\n    }.\n}\n");
+    BEHEBT("Fehlende Zweige",
+        "F || variante { Rot. Blau. }\nA || (f | F) { weiche f { /Rot => { } } }\n");
+    BEHEBT("Fehlende Zweige", "A || (b | Bool) -> G32 { weiche b { wahr => ergo 1. } ergo 0. }\n");
+    BEHEBT("Fehlende Zweige", "A || (n | G32) -> G32 { ergo weiche n { 1 => 2. }. }\n");
+    BEHEBT("Fehlende Zweige", "A || (b | Bool) { weiche b {\n    } }\n");
+
+    // `..` im Muster
+    BEHEBT("..",
+        "F || variante { Feld | { a | G32. b | G32. }. }\n"
+        "A || (f | F) -> G32 { weiche f { /Feld { /a = x } => ergo x. } ergo 0. }\n");
+    BEHEBT("..",
+        "P || schablone { a | G32. b | G32. }\n"
+        "A || (p | P) -> G32 { weiche p { { /a = x; } => ergo x. } ergo 0. }\n");
+
+    // Ähnliche Namen: Variable, Datentyp, Feld, Methode, Modulmitglied
+    BEHEBT("»zahler« durch »zähler«", "A || () -> G32 { zähler | G32 = 1. ergo zahler. }\n");
+    BEHEBT("»Punk« durch »Punkt«", "Punkt || schablone { x | G32. }\nA || (p | Punk) { }\n");
+    BEHEBT("»brete« durch »breite«",
+        "P || schablone { breite | G32. }\nA || (p | P) -> G32 { ergo p/brete. }\n");
+    BEHEBT("»Flache« durch »Fläche«",
+        "P || schablone { b | G32. }\nimpl P { Fläche || (*konst ego) -> G32 { ergo ego/b. } }\n"
+        "A || (p | P) -> G32 { ergo p/Flache(). }\n");
+    BEHEBT("»Rott« durch »Rot«", "F || variante { Rot. Blau. }\nA || () { f | F = /Rott. }\n");
+
+    // Passendes #lade: Bibliothek, auch über die einbindende Datei
+    BEHEBT("#lade \"std/speicher.sss\"",
+        "## Kopf\n\nA || () { puffer | [64]N8. w | ArenaWirt = ArenaWirt/Neu(puffer). }\n");
+    BEHEBT("#lade \"std/c.sss\"", "A || (n | CGanz) -> CGanz { ergo n. }\n");
+    // Generische Deklaration der Bibliothek
+    BEHEBT("#lade \"std/speicher.sss\"", "A || (o | Option[G32]) { }\n");
+
+    // Die Zeile landet hinter vorhandenen Einbindungen
+    qs_lsp_dokument_öffnen(&sp, &server, uri, bis_text(
+        "## Kopf\n#lade \"std/c.sss\"\n\nA || () { puffer | [64]N8. w | ArenaWirt = ArenaWirt/Neu(puffer). }\n"));
+    char liste[4096];
+    QS_korrektur_t k = qs_lsp_korrektur(&sp, &server, uri, "std/speicher.sss", liste, sizeof(liste));
+    TEST_ANNAHME(k.text.größe > 0 && qs_text_enthält(k.text, "#lade \"std/c.sss\"\n#lade \"std/speicher.sss\"\n"),
+        "#lade gehört hinter die vorhandenen");
+
+    // Nichts Ähnliches und nirgends deklariert: kein Angebot
+    qs_lsp_dokument_öffnen(&sp, &server, uri, bis_text("A || () -> G32 { ergo völlig_unbekannt_xyz. }\n"));
+    k = qs_lsp_korrektur(&sp, &server, uri, "x", liste, sizeof(liste));
+    TEST_ANNAHME_GL_G32(0, k.angebote, "Ohne Kandidaten kein Angebot");
+
+    // Aus dem Arbeitsordner: relativer Pfad; Programme werden nicht vorgeschlagen
+    char voll[4096];
+    char wurzel[4096];
+    g64 länge = 0;
+    TEST_ANNAHME(bis_bs_vollständiger_pfad("t/lsp_arbeitsbereich", voll, (g64)sizeof(voll)), "Prüfordner fehlt");
+    spf_lsp_pfad_zu_uri(bis_text(voll), wurzel, (g64)sizeof(wurzel), &länge);
+    char init[8192];
+    snprintf(init, sizeof(init),
+        "{\"jsonrpc\":\"2.0\",\"id\":1,\"method\":\"initialize\",\"params\":{\"rootUri\":\"%s\"}}", wurzel);
+    qs_lsp_senden(&sp, &server, init);
+
+    char neu[4200];
+    snprintf(neu, sizeof(neu), "%s/unter/neu.sss", wurzel);
+    TEST_ANNAHME(qs_lsp_behebt(&sp, &server, neu, "A || () -> G32 { ergo GRENZE. }\n", "#lade \"../mod.sss\""),
+        "Relativer Pfad aus dem Arbeitsordner");
+    qs_lsp_dokument_öffnen(&sp, &server, neu, bis_text("A || (p | Punkt) { }\n"));
+    k = qs_lsp_korrektur(&sp, &server, neu, "haupt.sss", liste, sizeof(liste));
+    TEST_ANNAHME(k.text.größe == 0, "Ein Programm mit »Ausführen« wird nicht geladen");
+
+#undef BEHEBT
     spf_lsp_server_zerstören(&server);
     bis_speicher_arena_zerstören(&sp);
     return prüfung_ergebnis_erfolg();

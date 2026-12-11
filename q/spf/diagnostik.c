@@ -1,6 +1,7 @@
 #include "spf/diagnostik.h"
 #include "spf/glied.h"
 #include "spf/quelle.h"
+#include "spf/symbol.h"
 #include "bis/bs.h"
 #include "bis/feld.h"
 
@@ -80,7 +81,27 @@ spf_meldung(BIS_speicher_t* speicher, SPF_spanne_t spanne, SPF_fehler_t* fehler)
 
     erg->spanne = spanne;
     erg->fehler = fehler;
+    erg->korrektur = NULL;
 
+    return erg;
+}
+
+SPF_korrektur_t*
+spf_diagnostik_korrektur(BIS_speicher_t* speicher, SPF_diagnostik_t* diagnostik, g32 art)
+{
+    if (speicher == NULL || diagnostik == NULL || bis_feld_anzahl(diagnostik->meldungen) < 1)
+    {
+        return NULL;
+    }
+    SPF_meldung_t* meldung = bis_feld_zgr_element(
+        diagnostik->meldungen, bis_feld_anzahl(diagnostik->meldungen) - 1);
+    SPF_korrektur_t* erg = speicher->Anfordern(speicher, sizeof(SPF_korrektur_t));
+    if (meldung == NULL || erg == NULL)
+    {
+        return NULL;
+    }
+    *erg = (SPF_korrektur_t){ .art = art };
+    meldung->korrektur = erg;
     return erg;
 }
 
@@ -275,12 +296,23 @@ spf_diagnostik_melden_fehler_eigenschaft_nicht_in_schablone(BIS_speicher_t* spei
     struct SEM_symbol_t* schablone,
     BIS_text_t eigenschaft)
 {
-    (void)schablone;
     BIS_text_t text = (eigenschaft.daten != NULL && eigenschaft.größe > 0)
         ? spf_diagnostik_formatieren(speicher, "Eigenschaft '%.*s' wurde in der Schablone nicht gefunden.", (int)eigenschaft.größe, eigenschaft.daten)
         : bis_text("Eigenschaft konnte in der Schablone nicht gefunden werden.");
     SPF_fehler_t* fehler = spf_fehler(speicher, text, SPF_FEHLER_KENNUNG_EIGENSCHAFT_NICHT_GEFUNDEN);
     spf_diagnostik_melden_fehler(speicher, diagnostik, spanne, fehler);
+
+    if (schablone != NULL && schablone->zone != NULL)
+    {
+        SPF_korrektur_t* k = spf_diagnostik_korrektur(speicher, diagnostik, SPF_KORREKTUR_NAME);
+        if (k != NULL)
+        {
+            k->name = eigenschaft;
+            k->zone = schablone->zone;
+            k->datentyp = schablone->datentyp;
+            k->nur_zone = true;
+        }
+    }
 }
 
 void

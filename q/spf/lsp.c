@@ -2320,6 +2320,7 @@ spf_lsp_server_zerstören(SPF_lsp_server_t* server)
 #include "spf/lsp_verweise.c"
 #include "spf/lsp_umbenennen.c"
 #include "spf/lsp_hervorhebung.c"
+#include "spf/lsp_korrekturen.c"
 
 w32
 spf_lsp_nachricht_verarbeiten(
@@ -2372,6 +2373,7 @@ spf_lsp_nachricht_verarbeiten(
               "\"definitionProvider\":true,"
               "\"referencesProvider\":true,"
               "\"renameProvider\":{\"prepareProvider\":true},"
+              "\"codeActionProvider\":{\"codeActionKinds\":[\"quickfix\"]},"
               "\"semanticTokensProvider\":{\"legend\":{\"tokenTypes\":[" LSP_TOKEN_ARTEN "],"
                 "\"tokenModifiers\":[" LSP_TOKEN_MERKMALE "]},\"full\":true},"
               "\"completionProvider\":{\"triggerCharacters\":[\"/\",\"#\"]},"
@@ -2491,6 +2493,10 @@ spf_lsp_nachricht_verarbeiten(
     else if (bis_text_ist_gleich(methode, bis_text("textDocument/references")))
     {
         lsp_references_behandeln(server, id, params, ausgabe);
+    }
+    else if (bis_text_ist_gleich(methode, bis_text("textDocument/codeAction")))
+    {
+        lsp_code_action_behandeln(server, id, params, ausgabe);
     }
     else if (bis_text_ist_gleich(methode, bis_text("textDocument/semanticTokens/full")))
     {

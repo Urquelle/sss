@@ -200,6 +200,10 @@ void sem_verweis_gruppe(SEM_t* semantik, BIS_text_t name, SPF_spanne_t anker, SP
 // schlägt die Namen nur nach. `generik` sind die Parameter, die darin vorkommen dürfen, oder NULL.
 void sem_verweise_typ(SEM_t* semantik, SYN_knoten_t* spez, const BIS_feld_t* generik, g32 tiefe);
 
+// Merkt zur eben gemeldeten »unbekannt«-Meldung, wo nach `name` gesucht wurde
+void sem_korrektur_name(
+    BIS_speicher_t* speicher, SEM_t* semantik, SEM_zone_t* zone, BIS_text_t name, w32 nur_typen);
+
 SEM_symbol_t* sem_registrieren_symbol(BIS_speicher_t* speicher, SEM_t* semantik, SEM_zone_t* zone, BIS_text_t name, SEM_symbol_t* symbol);
 
 void sem_importe_registrieren(SPF_schöpfer_t* schöpfer, SEM_t* semantik);

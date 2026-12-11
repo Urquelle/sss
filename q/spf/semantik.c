@@ -2443,6 +2443,7 @@ sem_muster_knoten_analysieren_intern(
                 {
                     spf_diagnostik_melden_fehler_unbekannter_datentyp(
                         speicher, semantik->diagnostik, muster->spanne, muster->variante.typ_name);
+                    sem_korrektur_name(speicher, semantik, semantik->zone, muster->variante.typ_name, true);
                     return;
                 }
                 var_dt = typ_sym->datentyp;
@@ -2564,6 +2565,7 @@ sem_muster_knoten_analysieren_intern(
                         spf_diagnostik_melden_fehler_variante(
                             speicher, semantik->diagnostik, muster->spanne,
                             bis_text("Nicht alle Felder der Variante gematcht; nutze '..' um übrige Felder zu ignorieren."));
+                        spf_diagnostik_korrektur(speicher, semantik->diagnostik, SPF_KORREKTUR_REST);
                     }
                 } break;
             }
@@ -2580,6 +2582,7 @@ sem_muster_knoten_analysieren_intern(
                 {
                     spf_diagnostik_melden_fehler_unbekannter_datentyp(
                         speicher, semantik->diagnostik, muster->spanne, muster->schablone.typ_name);
+                    sem_korrektur_name(speicher, semantik, semantik->zone, muster->schablone.typ_name, true);
                     return;
                 }
                 schablone = tsym->datentyp;
@@ -2630,6 +2633,7 @@ sem_muster_knoten_analysieren_intern(
                 spf_diagnostik_melden_fehler_variante(
                     speicher, semantik->diagnostik, muster->spanne,
                     bis_text("Nicht alle Felder der Schablone gematcht; nutze '..' um übrige Felder zu ignorieren."));
+                spf_diagnostik_korrektur(speicher, semantik->diagnostik, SPF_KORREKTUR_REST);
             }
         } break;
 
@@ -3028,6 +3032,59 @@ sem_sammle_varianten_abdeckung(
 }
 
 static void
+sem_fall_merken(BIS_speicher_t* speicher, SPF_korrektur_t* k, BIS_text_t muster)
+{
+    BIS_text_t* ablage = speicher->Anfordern(speicher, sizeof(BIS_text_t));
+    if (ablage != NULL)
+    {
+        *ablage = muster;
+        bis_feld_zgr_hinzufügen(speicher, &k->fälle, ablage);
+    }
+}
+
+// Das Muster, das einen Variantenfall samt beliebiger Nutzdaten trifft
+static void
+sem_fehlenden_fall_merken(BIS_speicher_t* speicher, SPF_korrektur_t* k, const SEM_datentyp_variante_eintrag_t* e)
+{
+    g64 platz = e->name.größe + 16 +
+        (e->art == SYN_VARIANTE_EINTRAG_TUPEL ? 3 * (g64)bis_feld_anzahl(e->tupel_typen) : 0);
+    char* text = speicher->Anfordern(speicher, platz);
+    if (text == NULL)
+    {
+        return;
+    }
+    int n = snprintf(text, (size_t)platz, "/%.*s", (int)e->name.größe, e->name.daten);
+    if (e->art == SYN_VARIANTE_EINTRAG_EINZEL)
+    {
+        n += snprintf(text + n, (size_t)(platz - n), "(*)");
+    }
+    else if (e->art == SYN_VARIANTE_EINTRAG_TUPEL)
+    {
+        for (g32 i = 0; i < bis_feld_anzahl(e->tupel_typen); ++i)
+        {
+            n += snprintf(text + n, (size_t)(platz - n), "%s*", i == 0 ? "(" : "; ");
+        }
+        n += snprintf(text + n, (size_t)(platz - n), ")");
+    }
+    else if (e->art == SYN_VARIANTE_EINTRAG_FELDER)
+    {
+        n += snprintf(text + n, (size_t)(platz - n), " { .. }");
+    }
+    sem_fall_merken(speicher, k, bis_text(text));
+}
+
+static void
+sem_sonst_korrektur(BIS_speicher_t* speicher, SEM_t* semantik)
+{
+    SPF_korrektur_t* k = spf_diagnostik_korrektur(speicher, semantik->diagnostik, SPF_KORREKTUR_FÄLLE);
+    if (k != NULL)
+    {
+        k->fälle = bis_feld_zgr(speicher, sizeof(BIS_text_t));
+        sem_fall_merken(speicher, k, bis_text(SCHLÜSSELWORT_SONST));
+    }
+}
+
+static void
 sem_weiche_erschöpfung_prüfen(
     BIS_speicher_t* speicher,
     SEM_t* semantik,
@@ -3079,6 +3136,20 @@ sem_weiche_erschöpfung_prüfen(
                 SEM_datentyp_variante_eintrag_t* fehlend = bis_feld_zgr_element(scrutinee_dt->variante.einträge, v);
                 spf_diagnostik_melden_fehler_weiche_nicht_erschöpfend(
                     speicher, semantik->diagnostik, spanne, fehlend->name);
+                SPF_korrektur_t* k = spf_diagnostik_korrektur(speicher, semantik->diagnostik, SPF_KORREKTUR_FÄLLE);
+                if (k == NULL)
+                {
+                    return;
+                }
+                k->fälle = bis_feld_zgr(speicher, sizeof(BIS_text_t));
+                for (g32 w = v; w < var_anz; ++w)
+                {
+                    if (!abgedeckt[w])
+                    {
+                        sem_fehlenden_fall_merken(
+                            speicher, k, bis_feld_zgr_element(scrutinee_dt->variante.einträge, w));
+                    }
+                }
                 return;
             }
         }
@@ -3105,6 +3176,16 @@ sem_weiche_erschöpfung_prüfen(
         {
             spf_diagnostik_melden_fehler_weiche_nicht_erschöpfend(
                 speicher, semantik->diagnostik, spanne, bis_text("unwahr"));
+        }
+        if (!hat_wahr || !hat_unwahr)
+        {
+            SPF_korrektur_t* k = spf_diagnostik_korrektur(speicher, semantik->diagnostik, SPF_KORREKTUR_FÄLLE);
+            if (k != NULL)
+            {
+                k->fälle = bis_feld_zgr(speicher, sizeof(BIS_text_t));
+                if (!hat_wahr) sem_fall_merken(speicher, k, bis_text("wahr"));
+                if (!hat_unwahr) sem_fall_merken(speicher, k, bis_text("unwahr"));
+            }
         }
         return;
     }
@@ -3170,12 +3251,14 @@ sem_weiche_erschöpfung_prüfen(
 
         spf_diagnostik_melden_fehler_weiche_nicht_erschöpfend(
             speicher, semantik->diagnostik, spanne, bis_text("sonst-Zweig fehlt"));
+        sem_sonst_korrektur(speicher, semantik);
         return;
     }
 
     // Alle anderen Typen (text, dezimalzahl, schablone mit eingeschraenkten Feldern, ...) erfordern sonst
     spf_diagnostik_melden_fehler_weiche_nicht_erschöpfend(
         speicher, semantik->diagnostik, spanne, bis_text("sonst-Zweig fehlt"));
+    sem_sonst_korrektur(speicher, semantik);
 }
 
 static SEM_datentyp_t*
@@ -3439,6 +3522,7 @@ sem_spezifizierung_analysieren(
                 }
                 spf_diagnostik_melden_fehler_unbekannter_datentyp(
                     speicher, semantik->diagnostik, knoten->spanne, name);
+                sem_korrektur_name(speicher, semantik, semantik->zone, name, true);
                 return semantik->typen.ungültig;
             }
 
@@ -3516,6 +3600,7 @@ sem_spezifizierung_analysieren(
                     {
                         spf_diagnostik_melden_fehler_unbekannter_datentyp(
                             speicher, semantik->diagnostik, knoten->spanne, name);
+                        sem_korrektur_name(speicher, semantik, modul->zone, name, true);
                         return semantik->typen.ungültig;
                     }
                     erg = typ->datentyp;
@@ -4678,6 +4763,7 @@ sem_ausdruck_analysieren_kern(
             {
                 spf_diagnostik_melden_fehler_unbekannter_bezeichner(
                     speicher, semantik->diagnostik, knoten->spanne, ausdruck->bezeichner.wert);
+                sem_korrektur_name(speicher, semantik, semantik->zone, ausdruck->bezeichner.wert, false);
                 knoten->datentyp = semantik->typen.ungültig;
                 return;
             }
@@ -5917,6 +6003,7 @@ sem_ausdruck_analysieren_kern(
                 {
                     spf_diagnostik_melden_fehler_unbekannter_bezeichner(
                         speicher, semantik->diagnostik, eigenschaft->spanne, name);
+                    sem_korrektur_name(speicher, semantik, basis->symbol->zone, name, false);
                     knoten->datentyp = semantik->typen.ungültig;
                     return;
                 }
@@ -6953,6 +7040,7 @@ sem_anweisung_analysieren_kern(
                     {
                         spf_diagnostik_melden_fehler_unbekannter_bezeichner(
                             speicher, semantik->diagnostik, ziel->spanne, ziel->name);
+                        sem_korrektur_name(speicher, semantik, semantik->zone, ziel->name, false);
                         continue;
                     }
                     if (vorh->mit_basis != NULL)
@@ -7504,6 +7592,20 @@ sem_verweis_auf(
         return;
     }
     spf_verzeichnis_melden(semantik->verzeichnis, name, anker, dekl_anker, art, datentyp);
+}
+
+void
+sem_korrektur_name(
+    BIS_speicher_t* speicher, SEM_t* semantik, SEM_zone_t* zone, BIS_text_t name, w32 nur_typen)
+{
+    SPF_korrektur_t* k = spf_diagnostik_korrektur(speicher, semantik->diagnostik, SPF_KORREKTUR_NAME);
+    if (k != NULL)
+    {
+        k->name = name;
+        k->zone = zone;
+        k->nur_typen = nur_typen;
+        k->nur_zone = zone != semantik->zone;
+    }
 }
 
 void

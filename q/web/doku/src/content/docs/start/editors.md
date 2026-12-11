@@ -18,6 +18,7 @@ It provides:
 - find all references, across every `.sss` file of the workspace
 - rename a declared name, with a check that the program still means the same
 - semantic highlighting
+- quick fixes for some errors
 - completion for template and module members, `#` directives and keywords
 
 Like `--check`, it never executes foreign code, and `#!` runs in a sandbox with a step limit and no
@@ -65,6 +66,20 @@ theme:
 ```json
 "[sss]": { "editor.semanticHighlighting.enabled": true }
 ```
+
+## Quick fixes
+
+In VS Code place the cursor on the underlined code and press `Ctrl+.`.
+
+| Error | Quick fix |
+|---|---|
+| a `weiche` is not exhaustive | add all missing arms, with `unerreichbar.` as their body |
+| a pattern does not name all fields | add `..` |
+| an unknown name, type or member | replace it with a similar name that exists |
+| an unknown name or type that is declared elsewhere | add the `#lade` line for the library file or the file of the workspace that declares it |
+
+Files that declare `Ausführen` are programs and are not offered for `#lade`. Refactorings such as
+extracting a routine are not implemented.
 
 ## VS Code
 

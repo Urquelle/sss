@@ -418,6 +418,7 @@ sem_bedingt_auswerten(
             {
                 spf_diagnostik_melden_fehler_unbekannter_bezeichner(
                     speicher, semantik->diagnostik, knoten->spanne, name);
+                sem_korrektur_name(speicher, semantik, semantik->zone, name, false);
                 return false;
             }
             sem_verweis(semantik, knoten->spanne, symbol);

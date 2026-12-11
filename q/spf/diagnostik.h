@@ -64,12 +64,33 @@ struct SYN_knoten_t;
 struct SYN_spezifizierung_t;
 struct SEM_datentyp_t;
 struct SEM_symbol_t;
+struct SEM_zone_t;
+
+// Angaben, aus denen der Language-Server zu einer Meldung eine Schnellkorrektur bildet
+typedef enum SPF_korrektur_art_e
+{
+    SPF_KORREKTUR_NAME,  // unbekannter Name: ähnlichen vorschlagen oder `#lade` ergänzen
+    SPF_KORREKTUR_FÄLLE, // `weiche`: fehlende Zweige
+    SPF_KORREKTUR_REST,  // Muster ohne `..`
+} SPF_korrektur_art_e;
+
+typedef struct SPF_korrektur_t
+{
+    g32 art;
+    BIS_text_t name;                 // NAME: der unbekannte Name
+    struct SEM_zone_t* zone;         // NAME: wo gesucht wurde (samt umgebenden Zonen)
+    struct SEM_datentyp_t* datentyp; // NAME: gesucht war ein Mitglied dieses Typs
+    w32 nur_typen;                   // NAME: gesucht war ein Datentyp
+    w32 nur_zone;                    // NAME: Mitglied eines Moduls oder Typs, nicht die umgebenden Zonen
+    BIS_feld_t fälle;                // FÄLLE: die fehlenden Muster (BIS_text_t)
+} SPF_korrektur_t;
 
 typedef struct SPF_meldung_t SPF_meldung_t;
 struct SPF_meldung_t
 {
     SPF_spanne_t spanne;
     SPF_fehler_t* fehler;
+    SPF_korrektur_t* korrektur; // NULL: keine Schnellkorrektur
 };
 
 typedef struct SPF_diagnostik_t SPF_diagnostik_t;
@@ -135,6 +156,8 @@ void spf_diagnostik_melden_fehler_mit(BIS_speicher_t* speicher, SPF_diagnostik_t
 void spf_diagnostik_melden_fehler_speicher_sicherheit(BIS_speicher_t* speicher, SPF_diagnostik_t* diagnostik, SPF_spanne_t spanne, BIS_text_t nachricht);
 
 SPF_meldung_t* spf_meldung(BIS_speicher_t* speicher, SPF_spanne_t spanne, SPF_fehler_t* fehler);
+// Heftet die Korrektur an die zuletzt gemeldete Meldung und liefert sie zum Ausfüllen
+SPF_korrektur_t* spf_diagnostik_korrektur(BIS_speicher_t* speicher, SPF_diagnostik_t* diagnostik, g32 art);
 
 #endif
 

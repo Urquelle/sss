@@ -1,0 +1,39 @@
+## Beispielprogramm: Schnellkorrekturen im Language-Server
+## Ausführen:
+##   e/sss d/beispiel_lsp_korrekturen.sss
+## Die Datei ist fehlerfrei. Jeder Abschnitt nennt, was man ändern kann, um eine Korrektur zu sehen
+## (in VS Code: Glühbirne oder Strg+.).
+
+## Ohne diese Zeile bietet der Server an, »#lade "std/speicher.sss"« zu ergänzen
+#lade "std/speicher.sss"
+
+Form || variante
+{
+    Leer.
+    Kreis    | G32.
+    Rechteck | { breite | G32. höhe | G32. }.
+}
+
+Fläche || (f | Form) -> G32
+{
+    ## Einen Zweig löschen: »Fehlende Zweige ergänzen«
+    ergo weiche f
+    {
+        /Leer => 0.
+        /Kreis(radius) => 3 * radius * radius.
+        ## Das »..« löschen: »Übrige Felder mit .. übergehen«
+        /Rechteck { /breite = seite; .. } => seite * seite.
+    }.
+}
+
+Ausführen || () -> G32
+{
+    puffer | [64]N8.
+    arena | ArenaWirt = ArenaWirt/Neu(puffer).
+
+    ## Hier »flächeninhalt« falsch schreiben, etwa »flächeninhlat«: ähnlicher Name wird angeboten
+    flächeninhalt | G32 = Fläche(/Kreis(2)) + Fläche(/Rechteck { /breite = 3; /höhe = 4 }).
+    #ausgabe flächeninhalt
+    annahme(flächeninhalt == 21).
+    ergo 0.
+}
