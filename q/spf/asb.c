@@ -1984,6 +1984,8 @@ syn_knoten_klonen(BIS_speicher_t* speicher, SYN_knoten_t* knoten)
                         ? syn_variante_liste_klonen(speicher, q->bedingt.sonst)
                         : syn_feld_knoten_klonen(speicher, q->bedingt.sonst);
                     k->herkunft = knoten->herkunft;
+                    k->glied_anfang = knoten->glied_anfang;
+                    k->glied_ende = knoten->glied_ende;
                     break;
                 case AST_KNOTEN_ANWEISUNG_FEHLER:
                     z->fehler = q->fehler;

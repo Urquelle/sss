@@ -2,8 +2,8 @@
 ##
 ## Einbinden mit:  Selbst || #import "std/selbst.sss".
 ##
-## `Selbst/Info(…)` nimmt einen Typ, eine Routine oder einen Namen (dann gilt dessen statischer Typ)
-## und liefert die Beschreibung als `*konst Selbst/Symbol`. Das Argument wird nicht ausgewertet.
+## `Selbst/Info(…)` nimmt einen Typ, eine Routine, eine Methode (`Typ/Name`), einen Vertrag, ein Modul
+## oder einen Namen (dann gilt dessen statischer Typ) und liefert die Beschreibung als `*konst Selbst/Symbol`. Das Argument wird nicht ausgewertet.
 ## Derselbe Typ ergibt denselben Zeiger. Die Tabellen füllt der Ersteller vor dem Programmstart.
 ## Mit `--ohne-sw` geht `Info` nur noch zur Erstellungszeit (`#!`).
 ##
@@ -18,6 +18,8 @@ Symbol || schablone
     marken      | []Text.
     kennzahl_größe      | N64.   ## Bytes der Kennzahl einer `variante`; 0 ohne eigene Kennzahl
     kennzahl_vorzeichen | Bool.
+    methoden    | []Methode.             ## aus allen `impl` des Typs
+    verträge    | []*konst Symbol.       ## die er laut `impl … für` erfüllt
     art         | Art.
 }
 
@@ -36,7 +38,26 @@ Art || variante
     Routinentyp | Signatur.   ## Typ eines Routinenwerts
     Routine     | Signatur.   ## eine deklarierte Routine
     Dyn         | { vertrag | *konst Symbol. }.
-    Vertrag.
+    Vertrag     | Vertragsangaben.
+    Platzhalter.                         ## `Ego` oder ein assoziierter Typ in einem Vertrag
+    Modul       | []*konst Symbol.       ## Typen, Routinen und Verträge in Quelltextreihenfolge
+    Generisch.                           ## noch ohne Typargumente: nur der Name steht fest
+}
+
+Methode || schablone
+{
+    name     | Text.
+    signatur | *konst Symbol.            ## `/Routine`
+    vertrag  | Text.                     ## leer bei eigenen Methoden
+    marken   | []Text.
+}
+
+Vertragsangaben || schablone
+{
+    methoden    | []Methode.
+    typen       | []Text.                ## assoziierte Typen
+    konstanten  | []Ergebnis.            ## assoziierte Konstanten: Name und Typ
+    oberverträge | []*konst Symbol.
 }
 
 Feldangabe || schablone
@@ -80,6 +101,64 @@ Ergebnis || schablone
 
 ## Der Parameter steht für »Typ, Routine oder Name«; der Ersteller setzt den Aufruf selbst um.
 Info || (?T | typ) -> *konst Symbol #eingebaut.
+
+## Das Modul, in dem der Aufruf steht, samt allem, was es mit `#lade` einbindet
+EigenesModul || () -> *konst Symbol #eingebaut.
+
+## Fragen an einen Typ, auch in abhängigen `#wenn`
+
+HatFeld || (?T | typ; name | Text) -> Bool
+{
+    weiche Info(T)/art
+    {
+        /Schablone(felder) =>
+        {
+            für feld | felder { wenn feld/name == name { ergo wahr. } }
+        }
+        sonst => {}
+    }
+    ergo unwahr.
+}
+
+HatEintrag || (?T | typ; name | Text) -> Bool
+{
+    weiche Info(T)/art
+    {
+        /Variante(einträge) =>
+        {
+            für eintrag | einträge { wenn eintrag/name == name { ergo wahr. } }
+        }
+        sonst => {}
+    }
+    ergo unwahr.
+}
+
+HatMethode || (?T | typ; name | Text) -> Bool
+{
+    für methode | Info(T)/methoden { wenn methode/name == name { ergo wahr. } }
+    ergo unwahr.
+}
+
+## Trägt der Typ die Marke `#marke name`?
+HatMarke || (?T | typ; name | Text) -> Bool
+{
+    für marke | Info(T)/marken { wenn marke == name { ergo wahr. } }
+    ergo unwahr.
+}
+
+## Der Typ eines Felds; bricht ab, wenn es das Feld nicht gibt (vorher `HatFeld` fragen)
+FeldTyp || (?T | typ; name | Text) -> *konst Symbol
+{
+    weiche Info(T)/art
+    {
+        /Schablone(felder) =>
+        {
+            für feld | felder { wenn feld/name == name { ergo feld/typ. } }
+        }
+        sonst => {}
+    }
+    unerreichbar.
+}
 
 ## Ein Wert beliebigen Typs
 Beliebig || schablone #eingebaut

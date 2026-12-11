@@ -484,10 +484,10 @@ struct SYN_ausdruck_t
             // `?T | typ` und `?n | G32`: aus `argumente` herausgelöste Argumente, je Generik-Parameter
             BIS_Feld(SYN_knoten_t*) erstellungszeit_argumente;
             w32 argumente_getrennt;
-            // `Selbst/Info(…)`: der beschriebene Typ oder die beschriebene Routine
+            // `Selbst/Info(…)`: der beschriebene Typ oder die beschriebene Routine bzw. das Modul
             w32 ist_info;
             struct SEM_datentyp_t* info_datentyp;
-            struct SEM_symbol_t* info_routine;
+            struct SEM_symbol_t* info_symbol;
             w32 ist_dahinter; // `Selbst/Dahinter(d)`
             w32 ist_umdeuten; // `Umdeuten(T; adresse)`: nur das Wertargument bleibt
             w32 ist_methoden_aufruf;
@@ -751,6 +751,7 @@ typedef enum SYN_eingebaut_e
     SYN_EINGEBAUT_INFO, // `Selbst/Info`: setzt die Semantik am Aufruf um (k/introspection.md)
     SYN_EINGEBAUT_DAHINTER, // `Selbst/Dahinter`: das Objekt hinter einem `*dyn`
     SYN_EINGEBAUT_UMDEUTEN, // nur in std/selbst: eine Adresse als `*T` lesen
+    SYN_EINGEBAUT_EIGENES_MODUL, // `Selbst/EigenesModul()`
 } SYN_eingebaut_e;
 
 struct SYN_anweisung_t

@@ -61,13 +61,227 @@ sem_selbst_wurzel(SYN_knoten_t* knoten)
     return knoten;
 }
 
+// Die Deklaration einer Anweisung der obersten Ebene, sonst NULL
+static SYN_knoten_t*
+sem_selbst_deklaration(SYN_knoten_t* k)
+{
+    return k->art == AST_KNOTEN_ANWEISUNG_DEKLARATION ? k->anweisung->deklaration.deklaration : NULL;
+}
+
+// Modul (Syntaxbaum und globale Zone), in dessen Datei `quelldatei` die oberste Ebene steht; `#lade`
+// gehört zum ladenden Modul
+static void
+sem_selbst_modul_zu_datei(SEM_t* semantik, BIS_text_t quelldatei, SYN_asb_t** asb, SEM_zone_t** zone)
+{
+    SPF_modul_speicher_t* ms = semantik->schöpfer != NULL ? semantik->schöpfer->module : NULL;
+    for (n64 m = 0; ms != NULL && m < bis_sf_anzahl(&ms->module); ++m)
+    {
+        SPF_modul_t* modul = bis_sf_element(&ms->module, m);
+        for (g32 i = 0; modul->asb != NULL && i < bis_feld_anzahl(modul->asb->anweisungen); ++i)
+        {
+            SYN_knoten_t* k = bis_feld_zgr_element(modul->asb->anweisungen, i);
+            if (bis_text_ist_gleich(k->spanne.von.quelldatei, quelldatei))
+            {
+                *asb = modul->asb;
+                *zone = modul->zone;
+                return;
+            }
+        }
+    }
+    *asb = semantik->asb;
+    *zone = semantik->global;
+}
+
 static void
 sem_selbst_melden(BIS_speicher_t* speicher, SEM_t* semantik, SPF_spanne_t spanne, const char* text)
 {
     spf_diagnostik_melden_fehler_generik(speicher, semantik->diagnostik, spanne, bis_text((char*)text));
 }
 
-// Trägt Typ oder Routine am Aufruf ein; bei einem Fehler bleibt beides leer
+// Löst die Signaturen eines Vertrags für die Beschreibung auf: `Ego` und die assoziierten Typen sind
+// Platzhalter. Meldungen bleiben aus; was nicht auflösbar ist, fehlt in der Beschreibung.
+static void
+sem_selbst_vertrag_beschreiben(BIS_speicher_t* speicher, SEM_t* semantik, SEM_datentyp_t* vertrag)
+{
+    if (vertrag == NULL || vertrag->art != SPF_DATENTYP_ART_VERTRAG || vertrag->vertrag.beschrieben ||
+        vertrag->deklaration == NULL)
+    {
+        return;
+    }
+    vertrag->vertrag.beschrieben = true;
+    vertrag->vertrag.konstanten_typen = bis_feld_zgr(speicher, sizeof(SEM_datentyp_t*));
+
+    SYN_asb_t* asb = NULL;
+    SEM_zone_t* global = NULL;
+    sem_selbst_modul_zu_datei(semantik, vertrag->deklaration->spanne.von.quelldatei, &asb, &global);
+
+    SEM_zone_t* vorher_zone = semantik->zone;
+    SEM_zone_t* vorher_global = semantik->global;
+    SPF_diagnostik_t* diagnostik = semantik->diagnostik;
+    SPF_verzeichnis_t* verzeichnis = semantik->verzeichnis;
+    semantik->diagnostik = spf_diagnostik(speicher);
+    semantik->verzeichnis = NULL;
+
+    SEM_zone_t* zone = spf_sem_zone(speicher, bis_text("vertrag_beschreibung"), global);
+    semantik->zone = zone;
+    semantik->global = zone;
+
+    g32 typen = bis_feld_anzahl(vertrag->vertrag.assoziierte_typen);
+    for (g32 i = -1; i < typen; ++i)
+    {
+        BIS_text_t name = i < 0
+            ? bis_text(SCHLÜSSELWORT_EGO_TYP)
+            : ((SEM_datentyp_vertrag_typ_t*)bis_feld_zgr_element(vertrag->vertrag.assoziierte_typen, i))->name;
+        SEM_symbol_t platzhalter = sem_symbol_datentyp(speicher, vertrag->deklaration->spanne, SYM_DATENTYP,
+            SYM_BEHANDELT, name, sem_datentyp_generik_param(speicher, name, 0));
+        sem_registrieren_symbol(speicher, semantik, zone, name, &platzhalter);
+    }
+
+    for (g32 i = 0; i < bis_feld_anzahl(vertrag->vertrag.methoden); ++i)
+    {
+        SEM_datentyp_vertrag_methode_t* vm = bis_feld_zgr_element(vertrag->vertrag.methoden, i);
+        if (bis_feld_anzahl(vm->deklaration->deklaration->generik_parameter) > 0)
+        {
+            continue; // eigene Typparameter: nur der Name steht fest
+        }
+        SYN_knoten_t* sk = syn_knoten_klonen(speicher, vm->deklaration);
+        BIS_Feld(SEM_datentyp_t*) parameter = bis_feld_zgr(speicher, sizeof(SEM_datentyp_t*));
+        SEM_datentyp_t* signatur = sem_datentyp_routine(speicher, parameter, NULL, sk);
+        signatur->status = SPF_DATENTYP_STATUS_UNBEHANDELT;
+        SEM_symbol_t symbol = sem_symbol_datentyp(
+            speicher, sk->spanne, SYM_ROUTINE, SYM_UNBEHANDELT, vm->name, signatur);
+        symbol.zone = spf_sem_zone(speicher, vm->name, zone);
+        sem_routine_signatur_vorbereiten(speicher, semantik, &symbol, sk);
+        vm->signatur = signatur;
+    }
+
+    for (g32 i = 0; i < bis_feld_anzahl(vertrag->vertrag.assoziierte_konstanten); ++i)
+    {
+        SYN_knoten_t* konstante = bis_feld_zgr_element(vertrag->vertrag.assoziierte_konstanten, i);
+        SYN_knoten_t* spez = syn_knoten_klonen(speicher, konstante->deklaration->spezifizierung);
+        SEM_datentyp_t* typ = sem_spezifizierung_analysieren(speicher, semantik, spez);
+        bis_feld_zgr_hinzufügen(speicher, &vertrag->vertrag.konstanten_typen, &typ);
+    }
+
+    semantik->diagnostik = diagnostik;
+    semantik->verzeichnis = verzeichnis;
+    semantik->zone = vorher_zone;
+    semantik->global = vorher_global;
+
+    for (g32 i = 0; i < bis_feld_anzahl(vertrag->vertrag.super_verträge); ++i)
+    {
+        sem_selbst_vertrag_beschreiben(
+            speicher, semantik, *(SEM_datentyp_t**)bis_feld_zgr_element(vertrag->vertrag.super_verträge, i));
+    }
+}
+
+static void
+sem_selbst_verträge_im_baum(BIS_speicher_t* speicher, SEM_t* semantik, SYN_asb_t* asb, SEM_zone_t* zone)
+{
+    for (g32 i = 0; asb != NULL && zone != NULL && i < bis_feld_anzahl(asb->anweisungen); ++i)
+    {
+        SYN_knoten_t* k = sem_selbst_deklaration(bis_feld_zgr_element(asb->anweisungen, i));
+        if (k == NULL || k->art != AST_KNOTEN_DEKLARATION_VERTRAG)
+        {
+            continue;
+        }
+        SYN_knoten_t* name = bis_feld_zgr_element(k->deklaration->namen, 0);
+        SEM_symbol_t* symbol = spf_sem_zone_symbol_suchen(zone, SynAusdr_Text(name).wert, false);
+        if (symbol != NULL && symbol->art == SYM_DATENTYP)
+        {
+            sem_selbst_vertrag_beschreiben(speicher, semantik, symbol->datentyp);
+        }
+    }
+}
+
+// Am Ende der Analyse: Ist `std/selbst` geladen, kann jeder Vertrag in einer Tabelle landen (über
+// `impl`, `*dyn` oder ein Modul), also müssen alle Signaturen aufgelöst sein
+static void
+sem_selbst_abschluss(BIS_speicher_t* speicher, SEM_t* semantik)
+{
+    SPF_modul_speicher_t* ms = semantik->schöpfer != NULL ? semantik->schöpfer->module : NULL;
+    if (semantik->ist_modul || ms == NULL)
+    {
+        return;
+    }
+    w32 selbst = false;
+    for (n64 m = 0; m < bis_sf_anzahl(&ms->module) && !selbst; ++m)
+    {
+        SPF_modul_t* modul = bis_sf_element(&ms->module, m);
+        BIS_text_t ende = bis_text("selbst.sss");
+        BIS_text_t datei = modul->dateiname;
+        selbst = datei.größe >= ende.größe &&
+            memcmp(datei.daten + datei.größe - ende.größe, ende.daten, (size_t)ende.größe) == 0;
+    }
+    if (!selbst)
+    {
+        return;
+    }
+    sem_selbst_verträge_im_baum(speicher, semantik, semantik->asb, semantik->global);
+    for (n64 m = 0; m < bis_sf_anzahl(&ms->module); ++m)
+    {
+        SPF_modul_t* modul = bis_sf_element(&ms->module, m);
+        sem_selbst_verträge_im_baum(speicher, semantik, modul->asb, modul->zone);
+    }
+}
+
+// `Typ/Methode`: die Routine der Methode; `unwahr`, wenn `arg` nicht so aussieht
+static w32
+sem_selbst_methode_analysieren(BIS_speicher_t* speicher, SEM_t* semantik, SYN_knoten_t* knoten, SYN_knoten_t* arg)
+{
+    if (arg->art != AST_KNOTEN_AUSDRUCK_EIGENSCHAFT)
+    {
+        return false;
+    }
+    SYN_knoten_t* basis = arg->ausdruck->eigenschaft.basis;
+    SYN_knoten_t* name = arg->ausdruck->eigenschaft.eigenschaft;
+    if (name->art != AST_KNOTEN_AUSDRUCK_BEZEICHNER)
+    {
+        return false;
+    }
+    // Nur nachsehen, ob die Basis ein Typ ist
+    SYN_knoten_t* probe = syn_knoten_klonen(speicher, basis);
+    probe->ist_aufruf_ziel = true;
+    SPF_diagnostik_t* diagnostik = semantik->diagnostik;
+    SPF_verzeichnis_t* verzeichnis = semantik->verzeichnis;
+    semantik->diagnostik = spf_diagnostik(speicher);
+    semantik->verzeichnis = NULL;
+    sem_ausdruck_analysieren(speicher, semantik, probe, NULL);
+    semantik->diagnostik = diagnostik;
+    semantik->verzeichnis = verzeichnis;
+    if (probe->symbol == NULL || probe->symbol->art != SYM_DATENTYP || !Datentyp_Gültig(probe->datentyp) ||
+        probe->datentyp->art == SPF_DATENTYP_ART_VERTRAG || probe->datentyp->ist_generisch_vorlage)
+    {
+        return false;
+    }
+    w32 mehrdeutig = false;
+    SEM_impl_methode_t* methode = sem_methode_für_typ_suchen(
+        speicher, semantik, probe->datentyp, name->ausdruck->bezeichner.wert, NULL, NULL, &mehrdeutig);
+    if (mehrdeutig)
+    {
+        sem_selbst_melden(speicher, semantik, arg->spanne,
+            "Mehrere Verträge haben eine Methode dieses Namens; die Methoden stehen in »Info(Typ)/methoden«.");
+        return true;
+    }
+    if (methode == NULL || methode->symbol == NULL)
+    {
+        return false;
+    }
+    if (methode->symbol->datentyp != NULL && methode->symbol->datentyp->ist_generisch_vorlage)
+    {
+        sem_selbst_melden(speicher, semantik, arg->spanne,
+            "Eine generische Routine hat erst als Ausprägung eine Signatur, die »Info« beschreiben kann.");
+        return true;
+    }
+    // Für Verweise im Language-Server wie jeder andere Typname analysieren
+    basis->ist_aufruf_ziel = true;
+    sem_ausdruck_analysieren(speicher, semantik, basis, NULL);
+    sem_verweis(semantik, name->spanne, methode->symbol);
+    knoten->ausdruck->aufruf.info_symbol = methode->symbol;
+    return true;
+}
+
+// Trägt Typ, Routine oder Modul am Aufruf ein; bei einem Fehler bleibt alles leer
 static void
 sem_selbst_argument_analysieren(BIS_speicher_t* speicher, SEM_t* semantik, SYN_knoten_t* knoten, SYN_knoten_t* arg)
 {
@@ -75,6 +289,11 @@ sem_selbst_argument_analysieren(BIS_speicher_t* speicher, SEM_t* semantik, SYN_k
     while (arg->art == AST_KNOTEN_AUSDRUCK_KLAMMER && arg->ausdruck != NULL)
     {
         arg = arg->ausdruck->klammer.ausdruck;
+    }
+
+    if (sem_selbst_methode_analysieren(speicher, semantik, knoten, arg))
+    {
+        return;
     }
 
     SYN_knoten_t* wurzel = sem_selbst_wurzel(arg);
@@ -104,7 +323,7 @@ sem_selbst_argument_analysieren(BIS_speicher_t* speicher, SEM_t* semantik, SYN_k
         SEM_symbol_t* symbol = arg->symbol;
         if (symbol != NULL && symbol->art == SYM_MODUL)
         {
-            sem_selbst_melden(speicher, semantik, arg->spanne, "»Info« beschreibt noch keine Module.");
+            aufruf->aufruf.info_symbol = symbol;
             return;
         }
         if (symbol != NULL && symbol->art == SYM_ROUTINE)
@@ -115,7 +334,7 @@ sem_selbst_argument_analysieren(BIS_speicher_t* speicher, SEM_t* semantik, SYN_k
                     "Eine generische Routine hat erst als Ausprägung eine Signatur, die »Info« beschreiben kann.");
                 return;
             }
-            aufruf->aufruf.info_routine = symbol;
+            aufruf->aufruf.info_symbol = symbol;
             return;
         }
         if (!Datentyp_Gültig(arg->datentyp))
@@ -143,14 +362,17 @@ sem_selbst_argument_analysieren(BIS_speicher_t* speicher, SEM_t* semantik, SYN_k
     SEM_datentyp_t* typ = aufruf->aufruf.info_datentyp;
     if (typ != NULL && typ->art == SPF_DATENTYP_ART_VERTRAG)
     {
-        sem_selbst_melden(speicher, semantik, arg->spanne, "»Info« beschreibt noch keine Verträge.");
-        aufruf->aufruf.info_datentyp = NULL;
+        sem_selbst_vertrag_beschreiben(speicher, semantik, typ);
     }
     else if (typ != NULL && typ->ist_generisch_vorlage)
     {
         sem_selbst_melden(speicher, semantik, arg->spanne,
             "Ein generischer Typ braucht Typargumente, damit »Info« ihn beschreiben kann.");
         aufruf->aufruf.info_datentyp = NULL;
+    }
+    else if (typ != NULL && typ->generik_vorlage != NULL)
+    {
+        sem_impl_für_typ_instanziieren(speicher, semantik, typ); // damit `methoden` vollständig ist
     }
 }
 
@@ -194,7 +416,7 @@ sem_selbst_info_analysieren(BIS_speicher_t* speicher, SEM_t* semantik, SYN_knote
 
     SYN_knoten_t* arg = bis_feld_zgr_element(aufruf->aufruf.argumente, 0);
     sem_selbst_argument_analysieren(speicher, semantik, knoten, arg);
-    if (aufruf->aufruf.info_datentyp == NULL && aufruf->aufruf.info_routine == NULL)
+    if (aufruf->aufruf.info_datentyp == NULL && aufruf->aufruf.info_symbol == NULL)
     {
         knoten->datentyp = semantik->typen.ungültig;
         return;
@@ -274,6 +496,38 @@ sem_selbst_umdeuten_analysieren(BIS_speicher_t* speicher, SEM_t* semantik, SYN_k
     aufruf->aufruf.ist_umdeuten = true;
 }
 
+// `EigenesModul()`: wie `Info(Modul)` für das Modul, in dessen Datei der Aufruf steht
+static void
+sem_selbst_eigenes_modul_analysieren(BIS_speicher_t* speicher, SEM_t* semantik, SYN_knoten_t* knoten)
+{
+    SYN_ausdruck_t* aufruf = knoten->ausdruck;
+    knoten->datentyp = sem_selbst_ergebnis_typ(speicher, semantik, aufruf->aufruf.basis->symbol);
+    if (aufruf->aufruf.ist_info)
+    {
+        return;
+    }
+    if (bis_feld_anzahl(aufruf->aufruf.argumente) != 0)
+    {
+        sem_selbst_melden(speicher, semantik, knoten->spanne, "»EigenesModul« erwartet kein Argument.");
+        knoten->datentyp = semantik->typen.ungültig;
+        return;
+    }
+    if (semantik->ist_teilprogramm)
+    {
+        sem_selbst_melden(speicher, semantik, knoten->spanne,
+            "»EigenesModul« steht in »#wenn« und Konstanten nicht zur Verfügung: Das Modul ist dort noch "
+            "unvollständig.");
+        knoten->datentyp = semantik->typen.ungültig;
+        return;
+    }
+    SYN_asb_t* asb = NULL;
+    SEM_zone_t* zone = NULL;
+    sem_selbst_modul_zu_datei(semantik, knoten->spanne.von.quelldatei, &asb, &zone);
+    aufruf->aufruf.info_symbol =
+        sem_symbol_zone(speicher, knoten->spanne, SYM_MODUL, SYM_BEHANDELT, zone->name, zone);
+    aufruf->aufruf.ist_info = true;
+}
+
 // Aufruf einer eingebauten Routine aus std/selbst; `unwahr`, wenn `basis` keine ist
 static w32
 sem_selbst_aufruf_analysieren(BIS_speicher_t* speicher, SEM_t* semantik, SYN_knoten_t* knoten, SEM_symbol_t* basis)
@@ -283,6 +537,9 @@ sem_selbst_aufruf_analysieren(BIS_speicher_t* speicher, SEM_t* semantik, SYN_kno
         case SYN_EINGEBAUT_INFO: sem_selbst_info_analysieren(speicher, semantik, knoten); return true;
         case SYN_EINGEBAUT_DAHINTER: sem_selbst_dahinter_analysieren(speicher, semantik, knoten); return true;
         case SYN_EINGEBAUT_UMDEUTEN: sem_selbst_umdeuten_analysieren(speicher, semantik, knoten); return true;
+        case SYN_EINGEBAUT_EIGENES_MODUL:
+            sem_selbst_eigenes_modul_analysieren(speicher, semantik, knoten);
+            return true;
         default: return false;
     }
 }

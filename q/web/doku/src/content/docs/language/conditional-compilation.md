@@ -57,8 +57,31 @@ impl Konto
 ## In generic code
 
 A condition that uses a type or value parameter is decided for each instantiation. Besides constants,
-literals and value parameters it may compare types (`T == G32`, `T != []N8`) and ask whether a type
-implements a contract (`T | Gleich`, `T | Gleich ∧ Ordnung`). Calls are not possible there.
+literals and value parameters it may compare types (`T == G32`, `T != []N8`), ask whether a type
+implements a contract (`T | Gleich`, `T | Gleich ∧ Ordnung`) and call routines like any other
+condition, for example the questions of [introspection](../introspection/#in-generic-code):
+
+```sss
+Selbst || #import "std/selbst.sss".
+
+Punkt || schablone { id | G32. }
+Frei || schablone { x | G32. }
+
+Kennung || (ding | *?T) -> G32
+{
+    #wenn Selbst/HatFeld(T; »id«) { ergo ding/id. }
+    sonst { ergo 0. }
+}
+
+Ausführen || () -> G32
+{
+    p | Punkt = { /id = 7 }.
+    f | Frei.
+    #ausgabe Kennung(&p)             ## 7
+    #ausgabe Kennung(&f)             ## 0
+    ergo 0.
+}
+```
 
 ```sss
 Beschreibe || (wert | ?T) -> Text

@@ -1,6 +1,6 @@
 # Concept: Introspection (Selbstwahrnehmung)
 
-**Status:** Designed (grilled on 2026-12-11); stages 1 to 3 implemented  
+**Status:** Designed (grilled on 2026-12-11); all four stages implemented  
 **Related Issues:** `sss-2e7` (this concept), `sss-eeo` (contracts on metadata), `sss-x3d` (`#marke` has no effect), `sss-uaw.6` (variadic flag, `k/ffi.md` 5.3)
 
 ---
@@ -32,7 +32,8 @@ Zeige(Selbst/Info(Punkt)).
 ## 2. Access: `Selbst/Info`
 
 - `Info` is an `#eingebaut` routine in `std/selbst.sss`. There is no new syntax and no reserved name.
-- It accepts a type, a routine, a `schablone`, a `variante`, a `vertrag`, a module, or a value. A value yields the symbol of its **static** type.
+- It accepts a type, a routine, a method (`Type/Name`), a `schablone`, a `variante`, a `vertrag`, a module, or a value. A value yields the symbol of its **static** type.
+- `Selbst/EigenesModul()` describes the module the call stands in, with everything it includes by `#lade`.
 - Accepting every symbol is a special rule of this built-in routine; routines written in SSS cannot do it.
 - The result is always `*konst Selbst/Symbol`, so it can be stored and passed to any routine.
 - The same symbol gives the same pointer, across modules. Comparing pointers compares types. There is no separate value type for types.
@@ -48,11 +49,15 @@ Symbol || schablone
     größe       | N64.     ## 0 if the symbol is not a type
     ausrichtung | N64.     ## 0 if the symbol is not a type
     marken      | []Text.
+    kennzahl_größe      | N64.   ## for `AktiverEintrag`
+    kennzahl_vorzeichen | Bool.
+    methoden    | []Methode.
+    verträge    | []*konst Symbol.
     art         | Art.
 }
 ```
 
-`Art` is one flat `variante`. It has entries for the basic types, `/Schablone`, `/Variante`, `/Feld`, `/Sicht`, `/Zeiger`, `/Routinentyp`, `/Routine`, `/Dyn`, `/Vertrag` and (from stage 4) `/Modul`. Field types, parameter types and element types are again `*konst Symbol`. The exact payloads are declared in `d/std/selbst.sss`.
+`Art` is one flat `variante`. It has entries for the basic types, `/Schablone`, `/Variante`, `/Feld`, `/Sicht`, `/Zeiger`, `/Routinentyp`, `/Routine`, `/Dyn`, `/Vertrag`, `/Platzhalter`, `/Modul` and `/Generisch`. Field types, parameter types and element types are again `*konst Symbol`. The exact payloads are declared in `d/std/selbst.sss`.
 
 ### 3.1 What is described
 
@@ -67,11 +72,16 @@ Symbol || schablone
 
 Not included: routine bodies. Nothing can be **called** through metadata.
 
+- `methoden` and `verträge` are fields of `Symbol`, not part of `/Schablone`: any type with an `impl` has them. A method names itself, its signature (a `/Routine` symbol, the same pointer as `Info(Type/Name)`), the contract it comes from and its marks.
+- A contract signature is not made of real types: `Ego` and associated types appear as `/Platzhalter` symbols with their name, and `*Ego` is a pointer to one.
+- A module lists its `schablone`, `variante`, `vertrag` and routine declarations in source order. Variables, constants, aliases, `#import`s and built-in routines are left out, so that one module does not pull in half the library.
+
 ### 3.2 Generics
 
 - `Info(Liste[G32])` describes the instance.
 - `Info(Liste)` without type arguments is an error.
-- In the symbol list of a module, uninstantiated generics appear with their name and the flag `generisch` only.
+- In the symbol list of a module, uninstantiated generics appear with their name, their marks and `art = /Generisch`.
+- A generic `impl` contributes methods to the instances for which the program uses it.
 
 ---
 
@@ -79,7 +89,7 @@ Not included: routine bodies. Nothing can be **called** through metadata.
 
 - `Info` works in `#!`, in the VM and natively.
 - Only tables that are reachable (from `Info`, `Beliebig` or `*dyn`) become part of the program. `Info` of a module pulls in all its symbols.
-- `Info` and helpers such as `Selbst/HatFeld(T; »id«)` are allowed in **dependent `#wenn` conditions**. This is an exception to `k/conditional-compilation.md` 9.3, which forbids calls there.
+- **Dependent `#wenn` conditions** may call anything other conditions may call: `Info`, the helpers `HatFeld`, `HatEintrag`, `HatMethode`, `HatMarke`, `FeldTyp`, and the program's own routines. This lifts the restriction of `k/conditional-compilation.md` 9.3.
 
 ### 4.1 Switch `--ohne-sw`
 
@@ -190,8 +200,9 @@ Each is a separate concept or ticket:
 
 ---
 
-## 11. Open Details
+## 11. Implementation Notes (stage 4)
 
-To be settled when the stage is implemented:
-
-- The order of symbols in a module list (source order is the obvious choice).
+- Contract signatures have no types of their own, so they are resolved once more with placeholders for `Ego` and the associated types (`q/spf/semantik_selbst.c`). This happens only if `std/selbst` is loaded.
+- A dependent condition is still split by the evaluator of `q/spf/semantik_bedingt.c` at `∧`, `∨`, `¬` and parentheses. A part that contains a call runs as a small program on the VM, like other conditions (`q/spf/bedingt.c`), with the type and value parameters of the instance bound to the real types. `∧` and `∨` stop at the left side if it decides, so that `HatFeld(T; »x«) ∧ FeldTyp(T; »x«) == …` works.
+- `EigenesModul` is an error in `#wenn` and constants, because the module is incomplete there.
+- A table is found by the place of the declaration, not by its node, so that the small program and the main program agree on types.

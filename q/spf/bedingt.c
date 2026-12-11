@@ -460,6 +460,18 @@ bed_in_fremdem_zweig(BED_t* b, const SYN_knoten_t* konstante, const SYN_knoten_t
 
 // --- Meldungen ----------------------------------------------------------------------------------
 
+// Wie die übrigen Meldungen abhängiger Bedingungen: Definitionsprüfung und Ausprägung melden nur einmal
+static void
+bed_melden_semantik(SEM_t* semantik, SPF_spanne_t spanne, const char* format, BIS_text_t name)
+{
+    BIS_speicher_t* sp = semantik->schöpfer->pspeicher;
+    char puffer[512];
+    snprintf(puffer, sizeof(puffer), format, (int)name.größe, name.größe > 0 ? name.daten : "");
+    char* kopie = sp->Anfordern(sp, (g64)strlen(puffer) + 1);
+    strcpy(kopie, puffer);
+    sem_bedingt_melden(sp, semantik, spanne, kopie);
+}
+
 static void
 bed_melden(BED_t* b, SPF_spanne_t spanne, const char* format, BIS_text_t name)
 {
@@ -771,8 +783,9 @@ bed_fehler_übertragen(BED_t* b, SPF_diagnostik_t* quelle, SPF_spanne_t ziel, w3
 }
 
 // Baut das Teilprogramm, prüft `ziel` und führt es aus. Bei Erfolg trägt `ziel` Wert und Typ.
+// `bindungen` (oder NULL): Typ- und Wertparameter eines abhängigen `#wenn`, für `ziel` sichtbar
 static BED_ergebnis_e
-bed_teilprogramm_ausführen(BED_t* b, BED_abschluss_t* a, SYN_knoten_t* ziel)
+bed_teilprogramm_ausführen(BED_t* b, BED_abschluss_t* a, SYN_knoten_t* ziel, SEM_zone_t* bindungen)
 {
     BIS_speicher_t* sp = b->speicher;
     SPF_schöpfer_t* sch = b->schöpfer;
@@ -840,8 +853,16 @@ bed_teilprogramm_ausführen(BED_t* b, BED_abschluss_t* a, SYN_knoten_t* ziel)
     SEM_zone_t* global = spf_sem_zone(sp, bis_text("global"), b->semantik->system);
     SEM_t* sem = sem_neu(sp, asb, b->semantik->system, global);
     sem->verzeichnis = b->semantik->verzeichnis; // Konstanten und Bedingungen liest nur dieser Lauf
+    sem->ist_teilprogramm = true;
+    sem->haupt = bindungen != NULL ? b->semantik : NULL;
+    sem->bedingt_tiefe = b->semantik->bedingt_tiefe + 1;
     sem_starten(sch, sem, false);
     sem->zone = sem->global;
+    if (bindungen != NULL)
+    {
+        bindungen->über = sem->global;
+        sem->zone = bindungen;
+    }
     sem_ausdruck_analysieren(sp, sem, ziel, NULL);
 
     BED_ergebnis_e erg = BED_OK;
@@ -964,7 +985,7 @@ bed_auswerten(
         }
     }
 
-    erg = bed_teilprogramm_ausführen(b, &a, ziel);
+    erg = bed_teilprogramm_ausführen(b, &a, ziel, NULL);
     if (erg == BED_OK)
     {
         for (n64 i = 0; i < bis_sf_anzahl(&a.namen); ++i)
@@ -1301,4 +1322,149 @@ spf_bedingt_auflösen(SPF_schöpfer_t* schöpfer, SEM_t* semantik)
     bed_flachlegen(&b);
 
     schöpfer->auflösung_tiefe -= 1;
+}
+
+// --- Abhängige Bedingungen mit Aufrufen ---------------------------------------------------------
+
+// Was in den Zonen zwischen `semantik->zone` und der globalen Zone des Moduls steht, sind die Parameter
+// der Ausprägung und lokale Namen: Typen und Konstanten gehen in `bindungen`, Variablen nicht
+static w32
+bed_parameter_binden(
+    SEM_t* semantik, SEM_zone_t* modul, SEM_zone_t* bindungen, BED_namen_t* namen, SYN_knoten_t* ausdruck,
+    BED_texte_t* lokale)
+{
+    BIS_speicher_t* sp = semantik->schöpfer->pspeicher;
+    for (SEM_zone_t* z = semantik->zone; z != NULL && z != modul && z != semantik->system; z = z->über)
+    {
+        for (g32 i = 0; i < bis_feld_anzahl(z->symbole); ++i)
+        {
+            SEM_symbol_t* symbol = spf_sem_zone_symbol(z, i);
+            for (n64 n = 0; n < bis_sf_anzahl(namen); ++n)
+            {
+                if (bis_text_ist_gleich(((BED_name_t*)bis_sf_element(namen, n))->name, symbol->name) &&
+                    (symbol->ist_platzhalter || (symbol->art == SYM_DATENTYP && Datentyp_Gültig(symbol->datentyp) &&
+                                                    sem_enthält_generik_param(symbol->datentyp, 0))))
+                {
+                    semantik->unentschieden = true;
+                    return false;
+                }
+            }
+        }
+    }
+    for (SEM_zone_t* z = semantik->zone; z != NULL && z != modul && z != semantik->system; z = z->über)
+    {
+        for (g32 i = 0; i < bis_feld_anzahl(z->symbole); ++i)
+        {
+            SEM_symbol_t* symbol = spf_sem_zone_symbol(z, i);
+            if (spf_sem_zone_symbol_suchen(bindungen, symbol->name, false) != NULL)
+            {
+                continue; // die innere Zone verdeckt
+            }
+            bis_sf_hinzufügen(sp, lokale, symbol->name);
+            w32 gefragt = false;
+            for (n64 n = 0; n < bis_sf_anzahl(namen) && !gefragt; ++n)
+            {
+                gefragt = bis_text_ist_gleich(((BED_name_t*)bis_sf_element(namen, n))->name, symbol->name);
+            }
+            if (symbol->art == SYM_DATENTYP && Datentyp_Gültig(symbol->datentyp))
+            {
+                if (sem_enthält_generik_param(symbol->datentyp, 0))
+                {
+                    continue; // nicht gefragt, sonst oben offen gelassen
+                }
+                if (symbol->datentyp->symbol != NULL)
+                {
+                    sem_datentyp_abschließen(sp, semantik, symbol->datentyp->symbol, symbol->datentyp, false);
+                }
+                if (symbol->datentyp->generik_vorlage != NULL)
+                {
+                    sem_impl_für_typ_instanziieren(sp, semantik, symbol->datentyp);
+                }
+            }
+            else if (!symbol->hat_konst_wert && symbol->konst_ausdruck == NULL)
+            {
+                if (gefragt)
+                {
+                    bed_melden_semantik(semantik, ausdruck->spanne,
+                        "Der Wert muss zur Übersetzungszeit feststehen; »%.*s« steht erst zur Laufzeit fest.",
+                        symbol->name);
+                    return false;
+                }
+                continue;
+            }
+            SEM_symbol_t kopie = *symbol;
+            spf_sem_zone_symbol_registrieren(sp, bindungen, kopie.name, &kopie);
+        }
+    }
+    return true;
+}
+
+static SYN_knoten_t*
+spf_bedingt_abhängig_ausführen(SEM_t* semantik, SYN_knoten_t* ausdruck)
+{
+    SYN_knoten_t* wenn = semantik->bedingt_wenn;
+    SPF_schöpfer_t* sch = semantik->schöpfer;
+    if (wenn == NULL || wenn->herkunft == NULL || sch == NULL || semantik->bedingt_tiefe >= 8)
+    {
+        bed_melden_semantik(semantik, ausdruck->spanne,
+            "Diese Bedingung ruft sich selbst auf oder lässt sich hier nicht ausführen.%.*s", bis_text(""));
+        return NULL;
+    }
+    BIS_speicher_t* sp = sch->pspeicher;
+
+    SYN_asb_t* asb = NULL;
+    SEM_zone_t* modul = NULL;
+    sem_selbst_modul_zu_datei(semantik, wenn->spanne.von.quelldatei, &asb, &modul);
+    SEM_t sicht = *semantik;
+    sicht.asb = asb;
+
+    SPF_auflösung_t auflösung = {0};
+    bis_sf_init(&auflösung.konstanten);
+    bis_sf_init(&auflösung.bedingte);
+    BED_t b = { .schöpfer = sch, .speicher = sp, .semantik = &sicht, .auflösung = &auflösung };
+    bis_sf_init(&b.benutzt);
+
+    // Alle Namen der Bedingung; die Parameter bindet die Ausprägung, den Rest liefern die Deklarationen
+    BED_namen_t namen = {0};
+    bis_sf_init(&namen);
+    bed_namen_sammeln(&b, &namen, wenn->herkunft, wenn->glied_anfang, wenn->glied_ende, true);
+
+    SEM_zone_t* bindungen = spf_sem_zone(sp, bis_text("abhängig"), NULL);
+    BED_texte_t lokale = {0};
+    bis_sf_init(&lokale);
+    if (!bed_parameter_binden(semantik, modul, bindungen, &namen, ausdruck, &lokale))
+    {
+        return NULL;
+    }
+    // Beschreibungen, die das Teilprogramm aus dem Hauptprogramm braucht
+    sem_selbst_verträge_im_baum(sp, semantik, asb, modul);
+
+    BED_abschluss_t a = {0};
+    bis_sf_init(&a.namen);
+    bis_sf_init(&a.elemente);
+    bis_sf_init(&a.lokale);
+    for (n64 n = 0; n < bis_sf_anzahl(&namen); ++n)
+    {
+        BED_name_t name = bis_sf_wert(&namen, n);
+        w32 lokal = false;
+        for (n64 i = 0; i < bis_sf_anzahl(&lokale) && !lokal; ++i)
+        {
+            BIS_text_t anderer = bis_sf_wert(&lokale, i);
+            lokal = bis_text_ist_gleich(anderer, name.name);
+        }
+        if (!lokal)
+        {
+            bis_sf_hinzufügen(sp, &a.namen, name);
+        }
+    }
+
+    SPF_auflösung_eintrag_t selbst = { .knoten = ausdruck };
+    SYN_knoten_t* ziel = syn_ausdruck_ausführen(sp, ausdruck->spanne, syn_knoten_klonen(sp, ausdruck));
+    if (bed_abschluss_bilden(&b, &a, &selbst, NULL) != BED_OK ||
+        bed_teilprogramm_ausführen(&b, &a, ziel, bindungen) != BED_OK ||
+        ziel->wert == NULL || ziel->datentyp == NULL)
+    {
+        return NULL;
+    }
+    return ziel;
 }

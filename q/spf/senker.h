@@ -62,14 +62,19 @@ struct SPF_senker_ausgabe_helfer_t
     w32 gesenkt;
 };
 
-// Eine Tabelle der Selbstwahrnehmung: Typ oder Routine samt ihrem globalen `Selbst/Symbol`
+// Eine Tabelle der Selbstwahrnehmung: Was beschrieben wird, samt dem globalen `Selbst/Symbol`.
+// Genau eines von `typ`, `signatur`, `modul` und `generisch` ist gesetzt.
 typedef struct SPF_senker_selbst_t SPF_senker_selbst_t;
 struct SPF_senker_selbst_t
 {
     BIS_text_t schlüssel;
     g32 global_id;
     SEM_datentyp_t* typ;
-    SEM_symbol_t* routine;
+    SEM_datentyp_t* signatur; // Routine, Methode oder Vertragsmethode
+    SEM_zone_t* modul;
+    w32 generisch;
+    BIS_text_t name;          // Routine und generisches Symbol
+    SYN_knoten_t* dekl;       // für Marken und Parameternamen
 };
 
 // Eine Stelle, die Metadaten braucht (`Info`, `Beliebig`, `Dahinter`), für die Prüfung von `--ohne-sw`

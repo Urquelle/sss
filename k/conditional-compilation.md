@@ -125,7 +125,7 @@ Inside a generic routine or `schablone`, a condition may use its type and consta
 
 - `#wenn` is accepted in the member lists of `schablone`, `variante` (including the fields of an entry), `impl` and `fremd`, not in `vertrag`.
 - A condition that names a type or value parameter (or sits inside such a branch) is *dependent*. It stays in the syntax tree and is decided on the cloned instantiation (`q/spf/semantik_bedingt.c`).
-- Dependent conditions may use constants, literals, value parameters, `==`/`!=` between types and `T | Vertrag` (with `∧` as in bounds). They cannot call routines or use `#!`.
+- Dependent conditions may use constants, literals, value parameters, `==`/`!=` between types and `T | Vertrag` (with `∧` as in bounds). Since `sss-2e7.4` they may also call routines and use `#!`: such a part runs on the VM with the parameters of the instance bound (`k/introspection.md` section 11). A runtime value is an error, as in other conditions.
 - A generic routine whose body (or whose types) cannot be decided with open parameters is not checked at its definition; the diagnostics of that check are discarded and every instantiation is checked.
 - `#lade` and `#import` in dependent branches are errors. Constants (`||`) cannot depend on a parameter.
 

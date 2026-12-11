@@ -39,7 +39,9 @@ Ausführen || () -> G32
 
 - a type, including type notations such as `*Punkt`, `[4]G32` or `Liste[G32]` and a type
   parameter `T`,
-- a routine,
+- a routine, or a method as `Type/Name`,
+- a `vertrag`,
+- a module imported with `#import`; `Selbst/EigenesModul()` describes your own,
 - a name, field or element, which yields its **static** type.
 
 The argument is not evaluated. The result is always `*konst Selbst/Symbol`, so it can be stored
@@ -53,6 +55,8 @@ and passed on. The same type gives the same pointer, so `==` compares types.
 | `kennzahl_größe`, `kennzahl_vorzeichen` | the discriminant of a `variante`; size 0 if it has none |
 | `größe`, `ausrichtung` | in bytes; 0 for routines |
 | `marken` | the names given with [`#marke`](#marks-marke) |
+| `methoden` | from every `impl` of the type: `name`, `signatur`, `vertrag`, `marken` |
+| `verträge` | the contracts the type implements |
 | `art` | a `variante` that tells what the symbol is |
 
 | `art` | Payload |
@@ -66,7 +70,10 @@ and passed on. The same type gives the same pointer, so `==` compares types.
 | `/Variante` | `[]Eintrag`: `name`, `kennzahl`, `felder`, `marken` |
 | `/Routinentyp`, `/Routine` | `Signatur`: `parameter`, `ergebnisse`, `variadisch`, `fremd` |
 | `/Dyn` | `vertrag` |
-| `/Vertrag` | none yet |
+| `/Vertrag` | `methoden`, `typen`, `konstanten`, `oberverträge` |
+| `/Platzhalter` | none: `Ego` or an associated type inside a contract |
+| `/Modul` | `[]*konst Symbol`: types, routines and contracts in source order |
+| `/Generisch` | none: a generic declaration without type arguments, with name and marks only |
 
 ## Values of any type: `Beliebig`
 
@@ -196,6 +203,101 @@ Ausführen || () -> G32
 - A mark is a name only; it has no value.
 - An instance of a generic type carries the marks of its template.
 
+## Contracts and methods
+
+```sss
+Selbst || #import "std/selbst.sss".
+
+Beschreibbar || vertrag { Beschreibe || (*ego). }
+Konto || schablone { stand | G32. }
+impl Beschreibbar für Konto { Beschreibe || (*ego) { #ausgabe ego/stand } }
+
+Ausführen || () -> G32
+{
+    konto |= Selbst/Info(Konto).
+    für m | konto/methoden { #ausgabe m/name #ausgabe m/vertrag }   ## »Beschreibe« »Beschreibbar«
+    für v | konto/verträge { #ausgabe v/name }                      ## »Beschreibbar«
+    ergo 0.
+}
+```
+
+The signature of a contract method contains `Ego` and associated types, which are no real types
+yet. They appear as `/Platzhalter` symbols; `*Ego` is a pointer to one.
+
+## Modules
+
+`Info(Name)` of an imported module and `Selbst/EigenesModul()` list the module's `schablone`,
+`variante`, `vertrag` and routine declarations. Variables, constants, imports and built-in routines
+are left out. Your own module includes everything you `#lade`.
+
+```sss
+Selbst || #import "std/selbst.sss".
+
+#marke prüfung
+Prüfe_Eins || () {}
+
+Ausführen || () -> G32
+{
+    weiche Selbst/EigenesModul()/art
+    {
+        /Modul(symbole) =>
+        {
+            für s | symbole { für marke | s/marken { wenn marke == »prüfung« { #ausgabe s/name } } }
+        }
+        sonst => {}
+    }
+    ergo 0.
+}
+```
+
+Nothing can be called through metadata, so such a list is for reports and checks.
+`EigenesModul` is not available in `#wenn` and constants, where the module is still incomplete.
+
+## In generic code
+
+`HatFeld`, `HatEintrag`, `HatMethode`, `HatMarke` and `FeldTyp` ask a type about itself. In a
+`#wenn` that depends on a type parameter, they decide which code exists for an instance; the branch
+that is not chosen is not compiled.
+
+```sss
+Selbst || #import "std/selbst.sss".
+
+Punkt || schablone { id | G32. }
+Notiz || schablone { text | Text. }
+
+Zeige || (ding | *?T)
+{
+    #wenn Selbst/HatFeld(T; »id«) ∧ Selbst/FeldTyp(T; »id«) == Selbst/Info(G32)
+    {
+        #ausgabe ding/id
+    }
+    sonst
+    {
+        #ausgabe »ohne Kennung«
+    }
+}
+
+Ausführen || () -> G32
+{
+    p | Punkt = { /id = 7 }.
+    n | Notiz.
+    Zeige(&p).                        ## 7
+    Zeige(&n).                        ## »ohne Kennung«
+    ergo 0.
+}
+```
+
+| Routine | Question |
+|---|---|
+| `HatFeld(T; »name«)` | is there a field of this name? |
+| `HatEintrag(T; »name«)` | does the `variante` have this entry? |
+| `HatMethode(T; »name«)` | does an `impl` give it this method? |
+| `HatMarke(T; »name«)` | does the declaration carry `#marke name`? |
+| `FeldTyp(T; »name«)` | the type of the field; ask `HatFeld` first |
+
+Conditions may call your own routines too, so anything you can compute from `Selbst/Info(T)` can
+decide a branch. `∧` and `∨` do not evaluate their right side if the left one already decides.
+
 ## Switching it off
 
 With `--ohne-sw` a program has no metadata at run time. `Info` still works in `#!`; every other
@@ -217,7 +319,7 @@ Ausführen || () -> G32
 }
 ```
 
-## Not yet available
+## Not available
 
-Contracts, modules, methods and calls in dependent `#wenn` conditions come later. Routine bodies
-are not described, and nothing can be called through metadata.
+Routine bodies are not described, nothing can be called through metadata, and code cannot be
+generated from it yet.

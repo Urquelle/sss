@@ -4786,6 +4786,12 @@ senker_c_variadischer_aufruf_senken(SPF_senker_t* s, SYN_knoten_t* knoten, SPF_i
 static void
 senker_eingebaut_senken(SPF_senker_t* s, SPF_ir_routine_t* r, g32 eingebaut)
 {
+    // Die Routinen der Selbstwahrnehmung setzt die Semantik am Aufruf um; ihr Rumpf läuft nie
+    if (eingebaut >= SYN_EINGEBAUT_INFO)
+    {
+        senker_emit_rückgabe(s, senker_konst_nichts(s));
+        return;
+    }
     g32 werte[3] = { SPF_IR_WERT_UNGÜLTIG, SPF_IR_WERT_UNGÜLTIG, SPF_IR_WERT_UNGÜLTIG };
     g32 p_anz = (g32)bis_sf_anzahl(&r->parameter_typen);
     for (g32 p = 0; p < p_anz && p < 3; ++p)

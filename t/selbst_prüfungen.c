@@ -1,4 +1,4 @@
-// Prüfungen der Selbstwahrnehmung (k/introspection.md, sss-2e7.1 bis .3) und des Selbstbezugs über Zeiger
+// Prüfungen der Selbstwahrnehmung (k/introspection.md, sss-2e7.1 bis .4) und des Selbstbezugs über Zeiger
 // (sss-gil). Nutzt die Hilfen aus x64_ und fremd_prüfungen.c.
 #include "selbst_prüfungen.h"
 
@@ -181,6 +181,106 @@ static const char qs_selbst_beliebig[] =
     "  ergo 0.\n"
     "}\n";
 
+// Methoden, Verträge, Module und abhängige `#wenn`
+static const char qs_selbst_stufe4[] =
+    QS_SW
+    "Ordnung || vertrag { Kleiner || (*ego; andere | *Ego) -> Bool. }\n"
+    "Zeigbar || vertrag | Ordnung\n"
+    "{\n"
+    "  Element | typ.\n"
+    "  GRÖSSE | N64.\n"
+    "  #marke wichtig\n"
+    "  Zeige || (*ego) -> Element.\n"
+    "}\n"
+    "Punkt || schablone { id | G32. x | G32. }\n"
+    "Frei || schablone { x | G32. }\n"
+    "#marke tabelle\n"
+    "Konto || schablone { stand | G64. }\n"
+    "Kiste[T] || schablone { wert | T. }\n"
+    "Form || variante { Kreis. Rechteck. }\n"
+    "impl Punkt { #marke laut\n Länge || (*ego; faktor | G32) -> G32 { ergo ego/x * faktor. } }\n"
+    "impl Ordnung für Punkt { Kleiner || (*ego; andere | *Ego) -> Bool { ergo ego/x < andere/x. } }\n"
+    "Merkbar || vertrag { Merke || (*ego). }\n"
+    "impl Merkbar für Konto { Merke || (*ego) { } }\n"
+    "impl[T] Merkbar für Kiste[T] { Merke || (*ego) { } }\n"
+    "Zahlfelder || (?T | typ) -> N64\n"
+    "{\n"
+    "  n | N64 = 0.\n"
+    "  weiche Selbst/Info(T)/art\n"
+    "  {\n"
+    "    /Schablone(felder) => { für f | felder { weiche f/typ/art { /Ganzzahl { .. } => { n += 1. } sonst => {} } } }\n"
+    "    sonst => {}\n"
+    "  }\n"
+    "  ergo n.\n"
+    "}\n"
+    "Prüfe || (w | *?T) -> G32\n"
+    "{\n"
+    "  summe | G32 = 0.\n"
+    "  #wenn Selbst/HatFeld(T; »id«) { summe += w/id. }\n"
+    "  #wenn Selbst/HatFeld(T; »id«) ∧ Selbst/FeldTyp(T; »id«) == Selbst/Info(G32) { summe += 10. }\n"
+    "  #wenn Selbst/HatMarke(T; »tabelle«) { summe += 100. }\n"
+    "  #wenn Selbst/HatMethode(T; »Merke«) { w/Merke(). summe += 1000. }\n"
+    "  #wenn Zahlfelder(T) == 2 { summe += 10000. }\n"
+    "  #wenn T | Merkbar ∧ Selbst/Info(T)/größe == 8 { summe += 100000. }\n"
+    "  #wenn Selbst/Info(T) == Selbst/Info(Frei) ∨ ¬Selbst/HatFeld(T; »x«) { summe += 1000000. }\n"
+    "  ergo summe.\n"
+    "}\n"
+    "Zahl || (?n | N64) -> Bool { #wenn Selbst/Info([4]G8)/größe == n { ergo wahr. } sonst { ergo unwahr. } }\n"
+    "Halter[T] || schablone { wert | T.\n #wenn Selbst/HatFeld(T; »id«) { schlüssel | G32. } }\n"
+    "Namen || (s | *konst Selbst/Symbol) -> N64\n"
+    "{\n"
+    "  weiche s/art { /Modul(m) => { ergo m/länge. } sonst => {} }\n"
+    "  ergo 0.\n"
+    "}\n"
+    "Ausführen || () -> G32\n"
+    "{\n"
+    "  p |= Selbst/Info(Punkt).\n"
+    "  annahme(p/methoden/länge == 2 ∧ p/verträge/länge == 1 ∧ p/verträge[0]/name == »Ordnung«).\n"
+    "  annahme(p/methoden[0]/name == »Länge« ∧ p/methoden[0]/vertrag == »« ∧ p/methoden[0]/marken[0] == »laut«).\n"
+    "  annahme(p/methoden[1]/name == »Kleiner« ∧ p/methoden[1]/vertrag == »Ordnung«).\n"
+    "  annahme(Selbst/Info(Punkt/Länge) == p/methoden[0]/signatur).\n"
+    "  weiche Selbst/Info(Punkt/Länge)/art\n"
+    "  {\n"
+    "    /Routine(r) => { annahme(r/parameter/länge == 2 ∧ r/parameter[0]/typ == Selbst/Info(*Punkt)). }\n"
+    "    sonst => { unerreichbar. }\n"
+    "  }\n"
+    "  annahme(Selbst/Info(Kiste[G32])/methoden/länge == 1).\n"
+    "  v |= Selbst/Info(Zeigbar).\n"
+    "  weiche v/art\n"
+    "  {\n"
+    "    /Vertrag(a) =>\n"
+    "    {\n"
+    "      annahme(a/methoden/länge == 1 ∧ a/methoden[0]/name == »Zeige« ∧ a/methoden[0]/marken[0] == »wichtig«).\n"
+    "      annahme(a/typen[0] == »Element« ∧ a/konstanten[0]/name == »GRÖSSE«).\n"
+    "      annahme(a/konstanten[0]/typ == Selbst/Info(N64) ∧ a/oberverträge[0] == p/verträge[0]).\n"
+    "      weiche a/methoden[0]/signatur/art\n"
+    "      {\n"
+    "        /Routine(r) => { annahme(r/parameter[0]/typ/name == »*Ego« ∧ r/ergebnisse[0]/typ/name == »Element«). }\n"
+    "        sonst => { unerreichbar. }\n"
+    "      }\n"
+    "    }\n"
+    "    sonst => { unerreichbar. }\n"
+    "  }\n"
+    "  eigen |= Selbst/EigenesModul().\n"
+    "  annahme(eigen == Selbst/EigenesModul() ∧ Namen(eigen) == 14 ∧ Namen(Selbst/Info(Selbst)) > 20).\n"
+    "  weiche eigen/art\n"
+    "  {\n"
+    "    /Modul(m) => { annahme(m[0]/name == »Ordnung« ∧ m[2] == p ∧ m[5]/name == »Kiste«).\n"
+    "      weiche m[5]/art { /Generisch => {} sonst => { unerreichbar. } } }\n"
+    "    sonst => { unerreichbar. }\n"
+    "  }\n"
+    "  punkt | Punkt = { /id = 7; /x = 1 }. frei | Frei. konto | Konto. kiste | Kiste[G32].\n"
+    "  annahme(Prüfe(&punkt) == 10017).\n"
+    "  annahme(Prüfe(&frei) == 1000000).\n"
+    "  annahme(Prüfe(&konto) == 1101100).\n"
+    "  annahme(Prüfe(&kiste) == 1001000).\n"
+    "  annahme(Zahl(4) ∧ ¬Zahl(5)).\n"
+    "  mit_id | Halter[Punkt]. ohne | Halter[Frei].\n"
+    "  annahme(Selbst/Länge(&mit_id) == 2 ∧ Selbst/Länge(&ohne) == 1).\n"
+    "  #ausgabe 2718\n"
+    "  ergo 0.\n"
+    "}\n";
+
 static void
 selbst_prüfer_prüfung_ausführen(
     SPF_schöpfer_t* schöpfer,
@@ -205,6 +305,7 @@ selbst_prüfer_alle_prüfungen_ausführen(SPF_schöpfer_t* schöpfer, Selbst_Pr�
     selbst_prüfer_prüfung_ausführen(schöpfer, prüfer, bis_text("Selbstwahrnehmung in VM und nativ (-O0/-O2)"), selbst_prüfer_ausführung_prüfen, ausgabe);
     selbst_prüfer_prüfung_ausführen(schöpfer, prüfer, bis_text("Selbstwahrnehmung: Diagnosen"), selbst_prüfer_fehler_prüfen, ausgabe);
     selbst_prüfer_prüfung_ausführen(schöpfer, prüfer, bis_text("Selbstwahrnehmung: --ohne-sw"), selbst_prüfer_schalter_prüfen, ausgabe);
+    selbst_prüfer_prüfung_ausführen(schöpfer, prüfer, bis_text("Abhängige #wenn mit Aufrufen: Diagnosen"), selbst_prüfer_bedingt_prüfen, ausgabe);
     selbst_prüfer_prüfung_ausführen(schöpfer, prüfer, bis_text("Selbst/Beliebig und Dahinter: Diagnosen"), selbst_prüfer_beliebig_prüfen, ausgabe);
     selbst_prüfer_prüfung_ausführen(schöpfer, prüfer, bis_text("Selbst/Beliebig: Abbruch bei falschem Zugriff"), selbst_prüfer_abbruch_prüfen, ausgabe);
     selbst_prüfer_prüfung_ausführen(schöpfer, prüfer, bis_text("#marke: erlaubte und verbotene Stellen"), selbst_prüfer_marken_prüfen, ausgabe);
@@ -225,8 +326,8 @@ selbst_prüfer_ausführung_prüfen(SPF_schöpfer_t* schöpfer, Selbst_Prüfer* p
 #endif
 
     const SPF_opt_stufe_e stufen[] = {SPF_OPT_STUFE_O0, SPF_OPT_STUFE_O2};
-    const char* const programme[] = {qs_selbst_programm, qs_selbst_beliebig};
-    for (g32 i = 0; i < 4; ++i)
+    const char* const programme[] = {qs_selbst_programm, qs_selbst_beliebig, qs_selbst_stufe4};
+    for (g32 i = 0; i < 6; ++i)
     {
         SPF_ir_modul_t* modul = qs_x64_text_zu_ir(
             &sp, bs, bis_text("e/qs_selbst.sss"), bis_text((char*)programme[i / 2]),
@@ -274,8 +375,7 @@ selbst_prüfer_fehler_prüfen(SPF_schöpfer_t* schöpfer, Selbst_Prüfer* prüfe
 #define QS_G(A) QS_SW "V || vertrag { M || (*konst ego) -> G32. }\nListe[T] || schablone { d | []T. }\n" \
     "Id || (x | ?T) -> T { ergo x. }\nF || () -> G32 { ergo 1. }\nG || () { a |= Selbst/Info(" A "). }"
     static const char* const fälle[][2] = {
-        { QS_G("Selbst"), "noch keine Module" },
-        { QS_G("V"), "noch keine Verträge" },
+        { QS_G("V/Fehlt"), "nicht" },
         { QS_G("Liste"), "braucht Typargumente" },
         { QS_G("Id"), "erst als Ausprägung" },
         { QS_G("1 + 2"), "nicht ausgewertet" },
@@ -365,6 +465,32 @@ selbst_prüfer_schalter_prüfen(SPF_schöpfer_t* schöpfer, Selbst_Prüfer* prü
     TEST_ANNAHME_GL_G32(0, qs_selbst_ohne_sw(bs, QS_SW
         "Ausführen || () -> G32 { x | G32.\n"
         "  #wenn SELBSTWAHRNEHMUNG { p |= Selbst/Als(G32; &x). } ergo 0. }"), "hinter #wenn");
+
+    return prüfung_ergebnis_erfolg();
+}
+
+Prüfung_Ergebnis
+selbst_prüfer_bedingt_prüfen(SPF_schöpfer_t* schöpfer, Selbst_Prüfer* prüfer)
+{
+    (void)schöpfer;
+    (void)prüfer;
+    BIS_betriebssystem_t bs = bis_bs();
+
+#define QS_BED(A) QS_SW "P || schablone { x | G32. }\n" A "\nR || () { p | P. F(&p). }"
+    static const char* const fälle[][2] = {
+        { QS_BED("F || (w | *?T) { #wenn Selbst/FeldTyp(T; »id«) == Selbst/Info(G32) { } }"), "fehlgeschlagen" },
+        { QS_BED("F || (w | *?T) { n | N64 = 4. #wenn Selbst/Info(T)/größe == n { } }"), "erst zur Laufzeit" },
+        { QS_BED("F || (w | *?T) { #wenn Gibtsnicht(T) { } }"), "Gibtsnicht" },
+        { QS_BED("F || (w | *?T) { #wenn Selbst/Info(T)/größe { } }"), "muss Bool sein" },
+        { QS_BED("F || (w | *?T) { #wenn Selbst/EigenesModul()/größe == 0 { } }"), "noch unvollständig" },
+        { QS_BED("G || (?T | typ) -> Bool { #wenn G(T) { ergo wahr. } ergo unwahr. }\n"
+                 "F || (w | *?T) { x |= G(T). }"), "ruft sich selbst auf" },
+    };
+    for (size_t i = 0; i < sizeof(fälle) / sizeof(fälle[0]); ++i)
+    {
+        TEST_ANNAHME(qs_fremd_meldet(bs, fälle[i][0], fälle[i][1]), "Diagnose fehlt oder ist falsch");
+    }
+#undef QS_BED
 
     return prüfung_ergebnis_erfolg();
 }

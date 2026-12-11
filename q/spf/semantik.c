@@ -29,6 +29,10 @@ static void sem_breites_literal_anpassen(BIS_speicher_t* speicher, SEM_t* semant
 static void sem_format_prüfen(BIS_speicher_t* speicher, SEM_t* semantik, SYN_knoten_t* bündel);
 static void sem_annahme_wirkung_prüfen(BIS_speicher_t* speicher, SEM_t* semantik, SYN_knoten_t* knoten);
 static w32 sem_selbst_ist_modul_datei(SPF_spanne_t ort, const SYN_knoten_t* dekl);
+static void sem_selbst_abschluss(BIS_speicher_t* speicher, SEM_t* semantik);
+// In spf/bedingt.c: Teilausdruck mit Aufrufen eines abhängigen `#wenn` ausführen; liefert den Knoten
+// mit Wert und Typ, NULL bei Fehler oder noch offenen Parametern
+static SYN_knoten_t* spf_bedingt_abhängig_ausführen(SEM_t* semantik, SYN_knoten_t* ausdruck);
 static void sem_marken_übernehmen(SEM_datentyp_t* schablone, SYN_knoten_t* eigenschaft);
 static w32 sem_selbst_aufruf_analysieren(
     BIS_speicher_t* speicher, SEM_t* semantik, SYN_knoten_t* knoten, SEM_symbol_t* basis);
@@ -750,6 +754,10 @@ sem_starten(SPF_schöpfer_t* schöpfer, SEM_t* semantik, w32 mit_hauptmethode)
     BIS_text_t quelle = (semantik != NULL && semantik->asb != NULL)
         ? semantik->asb->dateiname
         : bis_text("");
+    if (semantik != NULL)
+    {
+        semantik->schöpfer = schöpfer;
+    }
 
     if (spf_schöpfer_semantik_begonnen(schöpfer, quelle, semantik, semantik != NULL ? semantik->asb : NULL,
             semantik != NULL ? semantik->diagnostik : NULL) == SPF_EREIGNIS_ANTWORT_ABBRECHEN ||
@@ -794,6 +802,7 @@ sem_starten(SPF_schöpfer_t* schöpfer, SEM_t* semantik, w32 mit_hauptmethode)
     sem_alle_impls_analysieren(schöpfer->pspeicher, semantik);
     // Pass 4: Offene Datentypen abschliessen
     sem_datentypen_abschließen(schöpfer->pspeicher, semantik);
+    sem_selbst_abschluss(schöpfer->pspeicher, semantik);
     // Pass 4+: Fremde Signaturen gegen die C-ABI prüfen (alle Layouts stehen fest)
     sem_fremd_prüfen(schöpfer->pspeicher, semantik);
     sem_export_prüfen(schöpfer->pspeicher, semantik);

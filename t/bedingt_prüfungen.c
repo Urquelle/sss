@@ -374,8 +374,9 @@ bedingt_prüfer_mitglieder_prüfen(SPF_schöpfer_t* schöpfer, Bedingt_Prüfer* 
         {"N || (x | ?T) { #wenn T != G32 { #fehler »nur G32« } }\nR || () { N(wahr). }", "nur G32"},
         {"F || (x | ?T) { #wenn T == G32 { y | Text = x. } }\nR || () { F(1). }", "nicht kompatibel"},
         {"F || (x | ?T) { y | Text = 1. }", "nicht kompatibel"},
-        {"H || () -> Bool { ergo wahr. }\nF || (x | ?T) { #wenn T == G32 ∧ H() { } }\nR || () { F(1). }",
-         "nur Konstanten"},
+        {"H || (n | G32) -> Bool { ergo wahr. }\nF || (x | ?T; n | G32) { #wenn T == G32 ∧ H(n) { } }\n"
+         "R || () { F(1; 2). }",
+         "erst zur Laufzeit"},
         {"F || (x | ?T) { #wenn T == Nix { } }\nR || () { F(1). }", "Nix"},
         {"F || (x | ?T) { #wenn T { } }\nR || () { F(1). }", "muss Bool sein"},
         {"F || (x | ?T) { #wenn T == G32 { #lade »x.sss« } }", "abhängigen Zweig"},

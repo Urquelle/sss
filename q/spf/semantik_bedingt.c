@@ -2,8 +2,9 @@
 // Wird von semantik.c eingebunden.
 //
 // Solche Bedingungen bleiben im Syntaxbaum stehen und werden an der geklonten Ausprägung entschieden:
-// ihre Parameter sind dort in der Zone gebunden. Erlaubt sind Konstanten, Literale, Wertparameter,
-// Typvergleiche und `T | Vertrag`; Aufrufe nicht.
+// ihre Parameter sind dort in der Zone gebunden. Konstanten, Literale, Wertparameter, Typvergleiche und
+// `T | Vertrag` entscheidet der Auswerter hier; ein Teilausdruck mit Aufrufen läuft wie in anderen
+// Bedingungen als kleines Programm auf der VM (spf/bedingt.c).
 //
 // Mit offenen Parametern (Definitionsprüfung) lässt sich nichts entscheiden. Dann wird
 // `semantik->unentschieden` gesetzt, und die Meldungen dieser Prüfung werden verworfen: die Routine
@@ -322,6 +323,61 @@ sem_bedingt_vertrag(
     return true;
 }
 
+// Steht in `knoten` ein Aufruf? Dann entscheidet ihn die VM
+static w32
+sem_bedingt_hat_aufruf(const SYN_knoten_t* knoten)
+{
+    if (knoten == NULL || knoten->ausdruck == NULL)
+    {
+        return false;
+    }
+    switch (knoten->art)
+    {
+        case AST_KNOTEN_AUSDRUCK_AUFRUF:
+        case AST_KNOTEN_AUSDRUCK_AUSFÜHREN: return true;
+        case AST_KNOTEN_AUSDRUCK_BINÄR:
+            return sem_bedingt_hat_aufruf(knoten->ausdruck->binär.links) ||
+                sem_bedingt_hat_aufruf(knoten->ausdruck->binär.rechts);
+        case AST_KNOTEN_AUSDRUCK_UNÄR: return sem_bedingt_hat_aufruf(knoten->ausdruck->unär.ausdruck);
+        case AST_KNOTEN_AUSDRUCK_KLAMMER: return sem_bedingt_hat_aufruf(knoten->ausdruck->klammer.ausdruck);
+        case AST_KNOTEN_AUSDRUCK_INDEX:
+            return sem_bedingt_hat_aufruf(knoten->ausdruck->index.basis) ||
+                sem_bedingt_hat_aufruf(knoten->ausdruck->index.index);
+        case AST_KNOTEN_AUSDRUCK_EIGENSCHAFT: return sem_bedingt_hat_aufruf(knoten->ausdruck->eigenschaft.basis);
+        default: return false;
+    }
+}
+
+// Wert eines auf der VM ausgeführten Teilausdrucks
+static w32
+sem_bedingt_vm(SEM_t* semantik, SYN_knoten_t* knoten, SEM_bedingt_wert_t* erg)
+{
+    SYN_knoten_t* ziel = spf_bedingt_abhängig_ausführen(semantik, knoten);
+    if (ziel == NULL)
+    {
+        return false;
+    }
+    BIS_wert_t* wert = ziel->wert;
+    if (ziel->datentyp->art == SPF_DATENTYP_ART_VARIANTE)
+    {
+        erg->art = SEM_BEDINGT_VARIANTE;
+        erg->typ = ziel->datentyp;
+        erg->zahl = wert->wert_g64;
+        return true;
+    }
+    switch (wert->art)
+    {
+        case BIS_WERT_ART_WAHRHEITSWERT: erg->art = SEM_BEDINGT_BOOL; erg->zahl = wert->wert_w32 != 0; break;
+        case BIS_WERT_ART_DEZIMALZAHL: erg->art = SEM_BEDINGT_DEZIMAL; erg->dezimal = wert->wert_d64; break;
+        case BIS_WERT_ART_TEXT: erg->art = SEM_BEDINGT_TEXT; erg->text = wert->wert_txt; break;
+        default:
+            erg->art = ziel->datentyp->art == SPF_DATENTYP_ART_BOOL ? SEM_BEDINGT_BOOL : SEM_BEDINGT_ZAHL;
+            erg->zahl = wert->wert_g64;
+            break;
+    }
+    return true;
+}
+
 static w32
 sem_bedingt_binär(
     BIS_speicher_t* speicher, SEM_t* semantik, SYN_knoten_t* knoten, SEM_bedingt_wert_t* erg)
@@ -329,8 +385,19 @@ sem_bedingt_binär(
     g32 op = knoten->ausdruck->binär.op;
     SEM_bedingt_wert_t l = {0};
     SEM_bedingt_wert_t r = {0};
-    if (!sem_bedingt_auswerten(speicher, semantik, knoten->ausdruck->binär.links, &l) ||
-        !sem_bedingt_auswerten(speicher, semantik, knoten->ausdruck->binär.rechts, &r))
+    if (!sem_bedingt_auswerten(speicher, semantik, knoten->ausdruck->binär.links, &l))
+    {
+        return false;
+    }
+    // Ein Aufruf rechts darf sich auf die linke Seite verlassen: `HatFeld(T; »x«) ∧ FeldTyp(T; »x«) == …`
+    if (l.art == SEM_BEDINGT_BOOL && l.subjekt == NULL &&
+        ((op == AST_AUSDRUCK_BINÄR_LUND && !l.zahl) || (op == AST_AUSDRUCK_BINÄR_LODER && l.zahl)) &&
+        sem_bedingt_hat_aufruf(knoten->ausdruck->binär.rechts))
+    {
+        *erg = l;
+        return true;
+    }
+    if (!sem_bedingt_auswerten(speicher, semantik, knoten->ausdruck->binär.rechts, &r))
     {
         return false;
     }
@@ -401,6 +468,16 @@ static w32
 sem_bedingt_auswerten(
     BIS_speicher_t* speicher, SEM_t* semantik, SYN_knoten_t* knoten, SEM_bedingt_wert_t* erg)
 {
+    // `∧`, `∨`, `¬` und Klammern zerlegt der Auswerter selbst, damit daneben `T | Vertrag` stehen kann
+    w32 verknüpfung = knoten->art == AST_KNOTEN_AUSDRUCK_KLAMMER ||
+        (knoten->art == AST_KNOTEN_AUSDRUCK_BINÄR && (knoten->ausdruck->binär.op == AST_AUSDRUCK_BINÄR_LUND ||
+            knoten->ausdruck->binär.op == AST_AUSDRUCK_BINÄR_LODER)) ||
+        (knoten->art == AST_KNOTEN_AUSDRUCK_UNÄR && knoten->ausdruck->unär.op == AST_AUSDRUCK_UNÄR_NEGIERUNG);
+    if (!verknüpfung && sem_bedingt_hat_aufruf(knoten))
+    {
+        return sem_bedingt_vm(semantik, knoten, erg);
+    }
+
     switch (knoten->art)
     {
         case AST_KNOTEN_AUSDRUCK_BEZEICHNER:
@@ -522,7 +599,7 @@ sem_bedingt_auswerten(
 
     sem_bedingt_melden(speicher, semantik, knoten->spanne,
         "In einer vom Parameter abhängigen Bedingung sind nur Konstanten, Literale, Wertparameter, "
-        "Typvergleiche und 'T | Vertrag' erlaubt.");
+        "Typvergleiche, 'T | Vertrag' und Aufrufe erlaubt.");
     return false;
 }
 
@@ -532,7 +609,11 @@ sem_bedingt_entscheiden(BIS_speicher_t* speicher, SEM_t* semantik, SYN_knoten_t*
 {
     SYN_knoten_t* bedingung = knoten->anweisung->bedingt.bedingung;
     SEM_bedingt_wert_t wert = {0};
-    if (!sem_bedingt_auswerten(speicher, semantik, bedingung, &wert))
+    SYN_knoten_t* vorher = semantik->bedingt_wenn;
+    semantik->bedingt_wenn = knoten;
+    w32 entschieden = sem_bedingt_auswerten(speicher, semantik, bedingung, &wert);
+    semantik->bedingt_wenn = vorher;
+    if (!entschieden)
     {
         return false;
     }

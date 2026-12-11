@@ -142,6 +142,12 @@ typedef struct SEM_umgebung_plan_t
 
 struct SEM_t
 {
+    struct SPF_schöpfer_t* schöpfer; // setzt sem_starten
+    // Teilprogramm einer Bedingung oder Konstante (spf/bedingt.c); `haupt` bei abhängigem `#wenn`
+    w32 ist_teilprogramm;
+    SEM_t* haupt;
+    SYN_knoten_t* bedingt_wenn; // das abhängige `#wenn`, das gerade entschieden wird
+    g32 bedingt_tiefe;
     SEM_zone_t* zone;
     SEM_zone_t* system;
     SEM_zone_t* global;

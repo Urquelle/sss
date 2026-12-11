@@ -1,0 +1,116 @@
+## Beispielprogramm: Methoden, Verträge, Module und Fragen in abhängigen `#wenn` (k/introspection.md)
+## Ausführen: e/sss d/beispiel_metadaten.sss
+## Nativ:     e/sss --backend x64 -o e/metadaten.exe d/beispiel_metadaten.sss
+
+Selbst || #import "std/selbst.sss".
+
+Beschreibbar || vertrag
+{
+    Beschreibe || (*ego).
+}
+
+Konto || schablone
+{
+    id    | G32.
+    stand | G64.
+}
+
+impl Beschreibbar für Konto
+{
+    Beschreibe || (*ego) { #ausgabe ego/stand }
+}
+
+Notiz || schablone
+{
+    text | Text.
+}
+
+## `Selbst/HatFeld` und Verwandte gelten auch dort, wo der Typ erst bei der Ausprägung feststeht.
+## Der nicht gewählte Zweig wird nicht übersetzt: `Notiz` hat weder `id` noch `Beschreibe`.
+Zeige || (ding | *?T)
+{
+    #ausgabe Selbst/Info(T)/name
+    #wenn Selbst/HatFeld(T; »id«) ∧ Selbst/FeldTyp(T; »id«) == Selbst/Info(G32)
+    {
+        #ausgabe ding/id
+    }
+    sonst
+    {
+        #ausgabe »ohne Kennung«
+    }
+    #wenn Selbst/HatMethode(T; »Beschreibe«) { ding/Beschreibe(). }
+    #wenn Textfelder(T) > 0 { #ausgabe »enthält Text« }
+}
+
+## Auch eigene Routinen laufen in der Bedingung, hier mit einer Schleife über die Felder
+Textfelder || (?T | typ) -> N64
+{
+    anzahl | N64 = 0.
+    weiche Selbst/Info(T)/art
+    {
+        /Schablone(felder) =>
+        {
+            für feld | felder
+            {
+                weiche feld/typ/art { /Text => { anzahl += 1. } sonst => {} }
+            }
+        }
+        sonst => {}
+    }
+    ergo anzahl.
+}
+
+## Methoden und erfüllte Verträge stehen an jedem Typ
+Zeige_Methoden || (s | *konst Selbst/Symbol)
+{
+    für methode | s/methoden
+    {
+        #ausgabe methode/name
+        #ausgabe methode/vertrag
+    }
+    für vertrag | s/verträge { #ausgabe vertrag/name }
+}
+
+## Alle Routinen des eigenen Programms, die `#marke prüfung` tragen
+Zeige_Prüfungen || ()
+{
+    weiche Selbst/EigenesModul()/art
+    {
+        /Modul(symbole) =>
+        {
+            für s | symbole
+            {
+                für marke | s/marken
+                {
+                    wenn marke == »prüfung« { #ausgabe s/name }
+                }
+            }
+        }
+        sonst => {}
+    }
+}
+
+#marke prüfung
+Prüfe_Konto || () {}
+
+#marke prüfung
+Prüfe_Notiz || () {}
+
+Ausführen || () -> G32
+{
+    konto | Konto = { /id = 7; /stand = 100 }.
+    notiz | Notiz = { /text = »Hallo« }.
+    Zeige(&konto).
+    Zeige(&notiz).
+
+    Zeige_Methoden(Selbst/Info(Konto)).
+    Zeige_Prüfungen().
+
+    ## Ein Vertrag nennt seine Methoden mit `Ego` als Platzhalter
+    weiche Selbst/Info(Beschreibbar)/art
+    {
+        /Vertrag(angaben) => { annahme(angaben/methoden[0]/name == »Beschreibe«). }
+        sonst => { unerreichbar. }
+    }
+    ergo 0.
+}

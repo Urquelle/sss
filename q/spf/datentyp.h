@@ -142,6 +142,8 @@ struct SEM_datentyp_t
             BIS_Feld(SEM_datentyp_vertrag_typ_t*) assoziierte_typen;
             BIS_Feld(SYN_knoten_t*) assoziierte_konstanten;
             w32 ist_objektsicher;
+            w32 beschrieben; // Selbstwahrnehmung: Signaturen und Konstantentypen sind aufgelöst
+            BIS_Feld(SEM_datentyp_t*) konstanten_typen;
             BIS_text_t objektsicher_grund;
         } vertrag;
 
@@ -167,6 +169,7 @@ struct SEM_datentyp_vertrag_methode_t
     w32 ist_methode;
     w32 ego_ist_zeiger;
     g32 vtable_index;
+    SEM_datentyp_t* signatur; // nur für die Selbstwahrnehmung: mit Platzhalter `Ego` aufgelöst
 };
 
 struct SEM_datentyp_vertrag_typ_t

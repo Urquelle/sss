@@ -594,7 +594,7 @@ sonst           { Melde || () { } }
 
 #### Generik
 
-Eine Bedingung mit Typ- oder Wertparameter wird je Ausprägung entschieden. Sie darf Typen vergleichen (`T == G32`, `T != Text`) und Verträge prüfen (`T | Gleich`), aber nichts aufrufen. Eine solche Routine wird erst je Ausprägung geprüft; `#lade` und `#import` sind in diesen Zweigen verboten.
+Eine Bedingung mit Typ- oder Wertparameter wird je Ausprägung entschieden. Sie darf Typen vergleichen (`T == G32`, `T != Text`), Verträge prüfen (`T | Gleich`) und wie andere Bedingungen Routinen aufrufen (etwa `Selbst/HatFeld(T; »id«)`). Eine solche Routine wird erst je Ausprägung geprüft; `#lade` und `#import` sind in diesen Zweigen verboten.
 
 ```sss
 Beschreibe || (wert | ?T) -> Text
@@ -717,7 +717,8 @@ Ausführen || () -> G32
 - `--ohne-sw` schaltet die Metadaten zur Laufzeit ab: `#!` darf `Info` weiter nutzen, jede erreichbare Laufzeitverwendung ist ein Fehler, und `SELBSTWAHRNEHMUNG` ist `unwahr`.
 - `#marke a, b` vor Deklarationen, Feldern, Einträgen und Parametern hängt Namen an, die `Info` in `marken` meldet; an anderen Stellen ist es ein Fehler.
 - `Selbst/Beliebig` ist ein Zeiger auf einen Wert samt Beschreibung. Es entsteht aus `&name`, wo `Beliebig` erwartet ist (auch bei `..Beliebig`), seine Felder sind nur lesbar. Zugriff mit `Als`, `AlsVeränderlich`, `Länge`, `Feld`, `Element`, `Ziel`, `AktiverEintrag`, `AlsGanzzahl` und `AlsDezimalzahl`; `Selbst/Dahinter(d)` liefert das Objekt hinter einem `*dyn`.
-- Noch nicht: Verträge, Module, Methoden, `Info` in abhängigen `#wenn`.
+- `Info` beschreibt auch Verträge (`Ego` und assoziierte Typen als Platzhalter), Module und Methoden (`Typ/Name`); `Selbst/EigenesModul()` das eigene Programm. Jeder Typ nennt seine `methoden` und `verträge`.
+- `HatFeld`, `HatEintrag`, `HatMethode`, `HatMarke` und `FeldTyp` fragen einen Typ, auch in abhängigen `#wenn`.
 
 Einzelheiten: [`k/introspection.md`](k/introspection.md).
 
@@ -731,6 +732,7 @@ Alle Kernfeatures lassen sich direkt mit dem Ersteller ausführen:
 |---|---|---|
 | [`d/beispiel_selbstwahrnehmung.sss`](d/beispiel_selbstwahrnehmung.sss) | `Selbst/Info`: Metadaten von Typen und Routinen, `--ohne-sw` | `e/sss d/beispiel_selbstwahrnehmung.sss` |
 | [`d/beispiel_beliebig.sss`](d/beispiel_beliebig.sss) | `Selbst/Beliebig` und `Selbst/Dahinter`: Werte beliebigen Typs | `e/sss d/beispiel_beliebig.sss` |
+| [`d/beispiel_metadaten.sss`](d/beispiel_metadaten.sss) | Methoden, Verträge, Module und Fragen in abhängigen `#wenn` | `e/sss d/beispiel_metadaten.sss` |
 | [`d/beispiel_pool.sss`](d/beispiel_pool.sss) | Arbeiter-Pool mit zwei Aufgabenarten | `e/sss d/beispiel_pool.sss` |
 | [`d/beispiel_parallel.sss`](d/beispiel_parallel.sss) | Fäden, `Sperre`, `Bedingung`, `umgebung` je Faden | `e/sss d/beispiel_parallel.sss` |
 | [`d/beispiel_atomar.sss`](d/beispiel_atomar.sss) | `Atomar`: atomare Operationen | `e/sss d/beispiel_atomar.sss` |
