@@ -1670,6 +1670,156 @@ senker_adresse_versetzen(SPF_senker_t* s, g32 adr, g64 versatz)
     return senker_emit(s, a, true);
 }
 
+// `für` läuft über einen Bereich (die Zahl zählt) oder über Feld bzw. Sicht (ein Zähler wählt das
+// Element, dessen Kopie unter dem Laufnamen steht)
+static void
+senker_für_senken(SPF_senker_t* s, SYN_anweisung_t* anw)
+{
+    SYN_knoten_t* quelle = anw->für.bedingung;
+    while (quelle != NULL && quelle->art == AST_KNOTEN_AUSDRUCK_KLAMMER)
+    {
+        quelle = quelle->ausdruck->klammer.ausdruck;
+    }
+    if (quelle == NULL)
+    {
+        return;
+    }
+    w32 ist_reihe = quelle->art == AST_KNOTEN_AUSDRUCK_REIHE;
+    SEM_datentyp_t* quell_dt = quelle->datentyp;
+    if (!ist_reihe && (quell_dt == NULL || quell_dt->art != SPF_DATENTYP_ART_FELD))
+    {
+        return; // die Semantik hat den Fehler gemeldet
+    }
+
+    n64 vorher_symbole = bis_sf_anzahl(&s->lokale_symbole);
+
+    SPF_ir_typ_e idx_typ = SPF_IR_TYP_N64;
+    g32 anfang = SPF_IR_WERT_UNGÜLTIG;
+    g32 grenze = SPF_IR_WERT_UNGÜLTIG; // Bereich: letzter Wert, sonst Anzahl der Elemente
+    g32 elemente = SPF_IR_WERT_UNGÜLTIG;
+    if (ist_reihe)
+    {
+        anfang = senker_ausdruck_senken(s, quelle->ausdruck->reihe.min);
+        grenze = senker_ausdruck_senken(s, quelle->ausdruck->reihe.max);
+        idx_typ = SPF_IR_TYP_G32;
+        if (spf_ir_typ_ist_ganzzahl(senker_wert_typ(s, anfang)))
+        {
+            idx_typ = senker_wert_typ(s, anfang);
+        }
+        anfang = senker_wert_anpassen(s, anfang, idx_typ);
+        grenze = senker_wert_anpassen(s, grenze, idx_typ);
+    }
+    else
+    {
+        // Ort und Länge stehen beim Betreten der Schleife fest
+        g32 adr = senker_lwert_adresse(s, quelle);
+        if (adr == SPF_IR_WERT_UNGÜLTIG)
+        {
+            adr = senker_ausdruck_senken(s, quelle);
+        }
+        if (quell_dt->feld.anzahl == -1)
+        {
+            elemente = senker_emit_laden(s, adr, SPF_IR_TYP_ZEIGER);
+            grenze = senker_emit_laden(s, senker_adresse_versetzen(s, adr, 8), SPF_IR_TYP_N64);
+        }
+        else
+        {
+            elemente = adr;
+            grenze = senker_konst_ganz(s, SPF_IR_TYP_N64, quell_dt->feld.anzahl);
+        }
+        anfang = senker_konst_ganz(s, SPF_IR_TYP_N64, 0);
+    }
+
+    g32 idx_slot = senker_emit_alloka(s, spf_ir_typ_byte_größe(idx_typ));
+    senker_emit_speichern(s, idx_slot, anfang, idx_typ);
+
+    // Der Laufname: bei einem Bereich der Zähler selbst, sonst ein eigener Platz für das Element
+    SEM_symbol_t* sym = anw->für.laufsymbol;
+    g32 element_slot = SPF_IR_WERT_UNGÜLTIG;
+    SEM_datentyp_t* element_dt = ist_reihe || sym == NULL ? NULL : quell_dt->feld.basis;
+    if (element_dt != NULL)
+    {
+        g64 größe = senker_datentyp_größe(element_dt);
+        element_slot = senker_emit_alloka(s, größe > 0 ? größe : 1);
+    }
+    if (sym != NULL)
+    {
+        SPF_senker_symbol_eintrag_t eintrag = {
+            .symbol = sym,
+            .name = sym->name,
+            .wert_id = ist_reihe ? idx_slot : element_slot,
+            .global_id = -1,
+            .routine_id = SPF_IR_ROUTINE_UNGÜLTIG,
+            .datentyp = sym->datentyp,
+        };
+        bis_sf_hinzufügen(s->speicher, &s->lokale_symbole, eintrag);
+    }
+
+    SPF_ir_block_t* b_kopf    = spf_ir_block_hinzufügen(s->speicher, s->aktuelle_routine, bis_text("für_kopf"));
+    SPF_ir_block_t* b_rumpf   = spf_ir_block_hinzufügen(s->speicher, s->aktuelle_routine, bis_text("für_rumpf"));
+    SPF_ir_block_t* b_schritt = spf_ir_block_hinzufügen(s->speicher, s->aktuelle_routine, bis_text("für_schritt"));
+    SPF_ir_block_t* b_ende    = spf_ir_block_hinzufügen(s->speicher, s->aktuelle_routine, bis_text("für_ende"));
+
+    senker_emit_sprung(s, b_kopf->id);
+
+    s->aktueller_block = b_kopf->id;
+    // Bereiche schließen ihr Ende ein, Elemente zählen bis vor die Länge
+    SPF_ir_anweisung_t vergl = {
+        .op = ist_reihe ? SPF_IR_OP_KLEINER_GLEICH : SPF_IR_OP_KLEINER,
+        .typ = SPF_IR_TYP_BOOL,
+        .op1 = senker_emit_laden(s, idx_slot, idx_typ),
+        .op2 = grenze,
+    };
+    g32 weiter_gehen = senker_emit(s, vergl, true);
+    senker_emit_verzweigung(s, weiter_gehen, b_rumpf->id, b_ende->id);
+
+    SPF_senker_schleife_t sch = {
+        .weiter_block = b_schritt->id,
+        .raus_block = b_ende->id,
+        .final_tiefe = bis_sf_anzahl(&s->final_stapel),
+    };
+    bis_sf_hinzufügen(s->speicher, &s->schleifen, sch);
+
+    s->aktueller_block = b_rumpf->id;
+    if (element_dt != NULL && !senker_ist_größenlos(element_dt))
+    {
+        SPF_ir_anweisung_t wahl = {
+            .op = SPF_IR_OP_ADRESSE_INDEX,
+            .typ = SPF_IR_TYP_ZEIGER,
+            .op1 = elemente,
+            .op2 = senker_wert_anpassen(s, senker_emit_laden(s, idx_slot, idx_typ), SPF_IR_TYP_G64),
+            .ganz_wert = senker_datentyp_größe(element_dt),
+        };
+        g32 element_adr = senker_emit(s, wahl, true);
+        if (senker_ist_aggregat(element_dt))
+        {
+            senker_emit_kopieren(s, element_slot, element_adr, senker_datentyp_größe(element_dt));
+        }
+        else
+        {
+            senker_wert_in_slot_schreiben(s, element_slot, senker_wert_laden(s, element_adr, element_dt), element_dt);
+        }
+    }
+    senker_anweisung_senken(s, anw->für.rumpf);
+    senker_emit_sprung(s, b_schritt->id);
+
+    s->aktueller_block = b_schritt->id;
+    g32 stand = senker_emit_laden(s, idx_slot, idx_typ);
+    SPF_ir_anweisung_t inc = {
+        .op = SPF_IR_OP_ADD,
+        .typ = idx_typ,
+        .op1 = stand,
+        .op2 = senker_konst_ganz(s, idx_typ, 1),
+    };
+    g32 neu = senker_emit(s, inc, true);
+    senker_emit_speichern(s, idx_slot, neu, idx_typ);
+    senker_emit_sprung(s, b_kopf->id);
+
+    bis_sf_entfernen_ende(&s->schleifen);
+    s->lokale_symbole.basis.anzahl = vorher_symbole;
+    s->aktueller_block = b_ende->id;
+}
+
 static void
 senker_ausdruck_in_ziel_senken(SPF_senker_t* s, SYN_knoten_t* ausdruck, g32 adr, SEM_datentyp_t* dt)
 {
@@ -3393,85 +3543,7 @@ senker_anweisung_senken(SPF_senker_t* s, SYN_knoten_t* knoten)
 
         case AST_KNOTEN_ANWEISUNG_FÜR:
         {
-            SYN_knoten_t* bed_knoten = anw->für.bedingung;
-            if (bed_knoten == NULL || bed_knoten->art != AST_KNOTEN_AUSDRUCK_REIHE)
-            {
-                break;
-            }
-
-            n64 vorher_symbole = bis_sf_anzahl(&s->lokale_symbole);
-
-            g32 min_wert = senker_ausdruck_senken(s, bed_knoten->ausdruck->reihe.min);
-            g32 max_wert = senker_ausdruck_senken(s, bed_knoten->ausdruck->reihe.max);
-            SPF_ir_typ_e idx_typ = SPF_IR_TYP_G32;
-            if (spf_ir_typ_ist_ganzzahl(senker_wert_typ(s, min_wert)))
-            {
-                idx_typ = senker_wert_typ(s, min_wert);
-            }
-            min_wert = senker_wert_anpassen(s, min_wert, idx_typ);
-            max_wert = senker_wert_anpassen(s, max_wert, idx_typ);
-
-            g32 idx_slot = senker_emit_alloka(s, spf_ir_typ_byte_größe(idx_typ));
-            senker_emit_speichern(s, idx_slot, min_wert, idx_typ);
-
-            if (anw->für.index != NULL && anw->für.index->art == AST_KNOTEN_AUSDRUCK_BEZEICHNER)
-            {
-                SPF_senker_symbol_eintrag_t eintrag = {
-                    .symbol = anw->für.index->symbol,
-                    .name = SynAusdr_Text(anw->für.index).wert,
-                    .wert_id = idx_slot,
-                    .global_id = -1,
-                    .routine_id = SPF_IR_ROUTINE_UNGÜLTIG,
-                    .datentyp = anw->für.index->datentyp,
-                };
-                bis_sf_hinzufügen(s->speicher, &s->lokale_symbole, eintrag);
-            }
-
-            SPF_ir_block_t* b_kopf    = spf_ir_block_hinzufügen(s->speicher, s->aktuelle_routine, bis_text("für_kopf"));
-            SPF_ir_block_t* b_rumpf   = spf_ir_block_hinzufügen(s->speicher, s->aktuelle_routine, bis_text("für_rumpf"));
-            SPF_ir_block_t* b_schritt = spf_ir_block_hinzufügen(s->speicher, s->aktuelle_routine, bis_text("für_schritt"));
-            SPF_ir_block_t* b_ende    = spf_ir_block_hinzufügen(s->speicher, s->aktuelle_routine, bis_text("für_ende"));
-
-            senker_emit_sprung(s, b_kopf->id);
-
-            s->aktueller_block = b_kopf->id;
-            g32 akt = senker_emit_laden(s, idx_slot, idx_typ);
-            SPF_ir_anweisung_t vergl = {
-                .op = SPF_IR_OP_KLEINER_GLEICH,
-                .typ = SPF_IR_TYP_BOOL,
-                .op1 = akt,
-                .op2 = max_wert,
-            };
-            g32 weiter_gehen = senker_emit(s, vergl, true);
-            senker_emit_verzweigung(s, weiter_gehen, b_rumpf->id, b_ende->id);
-
-            SPF_senker_schleife_t sch = {
-                .weiter_block = b_schritt->id,
-                .raus_block = b_ende->id,
-                .final_tiefe = bis_sf_anzahl(&s->final_stapel),
-            };
-            bis_sf_hinzufügen(s->speicher, &s->schleifen, sch);
-
-            s->aktueller_block = b_rumpf->id;
-            senker_anweisung_senken(s, anw->für.rumpf);
-            senker_emit_sprung(s, b_schritt->id);
-
-            s->aktueller_block = b_schritt->id;
-            g32 akt2 = senker_emit_laden(s, idx_slot, idx_typ);
-            g32 eins = senker_konst_ganz(s, idx_typ, 1);
-            SPF_ir_anweisung_t inc = {
-                .op = SPF_IR_OP_ADD,
-                .typ = idx_typ,
-                .op1 = akt2,
-                .op2 = eins,
-            };
-            g32 neu = senker_emit(s, inc, true);
-            senker_emit_speichern(s, idx_slot, neu, idx_typ);
-            senker_emit_sprung(s, b_kopf->id);
-
-            bis_sf_entfernen_ende(&s->schleifen);
-            s->lokale_symbole.basis.anzahl = vorher_symbole;
-            s->aktueller_block = b_ende->id;
+            senker_für_senken(s, anw);
         } break;
 
         case AST_KNOTEN_ANWEISUNG_WEICHE:

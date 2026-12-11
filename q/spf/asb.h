@@ -784,8 +784,9 @@ struct SYN_anweisung_t
         struct
         {
             SYN_knoten_t* index;
-            SYN_knoten_t* bedingung;
+            SYN_knoten_t* bedingung; // Bereich, Feld oder Sicht
             SYN_knoten_t* rumpf;
+            SEM_symbol_t* laufsymbol; // setzt die Semantik: der Name bzw. das namenlose `es`
         } für;
 
         struct

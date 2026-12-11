@@ -6752,17 +6752,41 @@ sem_anweisung_analysieren_kern(
 
             // Bedingung in der aeusseren Zone analysieren, um Elementtyp fuer die Laufvariable zu bestimmen
             sem_ausdruck_analysieren(speicher, semantik, anweisung->für.bedingung, NULL);
-            SEM_datentyp_t* lauf_dt = semantik->typen.g32;
-            if (anweisung->für.bedingung != NULL && Datentyp_Gültig(anweisung->für.bedingung->datentyp))
+            SYN_knoten_t* quelle = anweisung->für.bedingung;
+            while (quelle != NULL && quelle->art == AST_KNOTEN_AUSDRUCK_KLAMMER)
             {
-                if (anweisung->für.bedingung->datentyp->art == SPF_DATENTYP_ART_FELD &&
-                    anweisung->für.bedingung->datentyp->feld.basis != NULL)
+                quelle = quelle->ausdruck->klammer.ausdruck;
+            }
+            SEM_datentyp_t* lauf_dt = semantik->typen.g32;
+            // Über Felder und Sichten läuft ein schreibgeschütztes Element, über Bereiche eine Zahl
+            w32 ist_element = false;
+            if (quelle != NULL && Datentyp_Gültig(anweisung->für.bedingung->datentyp))
+            {
+                SEM_datentyp_t* quell_dt = anweisung->für.bedingung->datentyp;
+                if (quelle->art == AST_KNOTEN_AUSDRUCK_REIHE)
                 {
-                    lauf_dt = anweisung->für.bedingung->datentyp->feld.basis;
+                    lauf_dt = sem_typ_konkretisieren(semantik, quell_dt);
+                }
+                else if (quell_dt->art == SPF_DATENTYP_ART_FELD && quell_dt->feld.basis != NULL)
+                {
+                    lauf_dt = quell_dt->feld.basis;
+                    ist_element = true;
+                }
+                else if (quell_dt->art == SPF_DATENTYP_ART_GENERIK_PARAM)
+                {
+                    // `?T` bei der Definitionsprüfung: erst die Ausprägung kennt die Quelle
+                    lauf_dt = quell_dt;
+                    ist_element = true;
                 }
                 else
                 {
-                    lauf_dt = sem_typ_konkretisieren(semantik, anweisung->für.bedingung->datentyp);
+                    lauf_dt = semantik->typen.ungültig;
+                    spf_diagnostik_melden_fehler(speicher, semantik->diagnostik, anweisung->für.bedingung->spanne,
+                        spf_fehler(speicher,
+                            bis_text(sem_datentyp_ist_ganzzahl(quell_dt)
+                                ? "»für« läuft nicht über eine Zahl; für 0 bis n - 1 steht der Bereich 0..n - 1."
+                                : "»für« braucht einen Bereich (a..b), ein Feld oder eine Sicht."),
+                            SPF_FEHLER_KENNUNG_UNGÜLTIGER_BEREICH_ANWEISUNG));
                 }
             }
 
@@ -6779,7 +6803,9 @@ sem_anweisung_analysieren_kern(
                     {
                         BIS_text_t index_name = anweisung->für.index->ausdruck->bezeichner.wert;
                         SEM_symbol_t index_sym = sem_symbol_datentyp(
-                            speicher, anweisung->für.index->spanne, SYM_VARIABLE, SYM_BEHANDELT, index_name, lauf_dt);
+                            speicher, anweisung->für.index->spanne, ist_element ? SYM_KONSTANTE : SYM_VARIABLE,
+                            SYM_BEHANDELT, index_name, lauf_dt);
+                        index_sym.ist_laufelement = ist_element;
                         SEM_symbol_t* reg = sem_registrieren_symbol(
                             speicher, semantik, semantik->zone, index_name, &index_sym);
                         if (!reg)
@@ -6789,15 +6815,19 @@ sem_anweisung_analysieren_kern(
                         }
                         anweisung->für.index->symbol = reg;
                         anweisung->für.index->datentyp = lauf_dt;
+                        anweisung->für.laufsymbol = reg;
                     }
                 }
                 else
                 {
                     BIS_text_t index_name = bis_text("es");
                     SEM_symbol_t index_sym = sem_symbol_datentyp(
-                        speicher, knoten->spanne, SYM_VARIABLE, SYM_BEHANDELT, index_name, lauf_dt);
+                        speicher, knoten->spanne, ist_element ? SYM_KONSTANTE : SYM_VARIABLE, SYM_BEHANDELT,
+                        index_name, lauf_dt);
                     index_sym.ist_implizit = true;
-                    sem_registrieren_symbol(speicher, semantik, semantik->zone, index_name, &index_sym);
+                    index_sym.ist_laufelement = ist_element;
+                    anweisung->für.laufsymbol =
+                        sem_registrieren_symbol(speicher, semantik, semantik->zone, index_name, &index_sym);
                 }
 
                 BIS_paar_text_t paar = bis_paar_text(weiter_markierung, raus_markierung);
@@ -7188,6 +7218,14 @@ sem_anweisung_analysieren_kern(
                         spf_diagnostik_melden_fehler_speicher_sicherheit(
                             speicher, semantik->diagnostik, links->spanne,
                             bis_text("Zuweisung an eine Konstante ist nicht erlaubt."));
+                    }
+                    else if (links->art == AST_KNOTEN_AUSDRUCK_BEZEICHNER && links->symbol != NULL &&
+                        links->symbol->ist_laufelement)
+                    {
+                        spf_diagnostik_melden_fehler_speicher_sicherheit(
+                            speicher, semantik->diagnostik, links->spanne,
+                            bis_text("Das Element einer »für«-Schleife ist schreibgeschützt; zum Ändern läuft die "
+                                     "Schleife über den Index (0..länge - 1)."));
                     }
                     else if (links->art == AST_KNOTEN_AUSDRUCK_BEZEICHNER && links->symbol != NULL &&
                         links->symbol->art == SYM_KONSTANTE &&

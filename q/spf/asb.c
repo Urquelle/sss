@@ -785,6 +785,7 @@ syn_anweisung_für(BIS_speicher_t* speicher, SPF_spanne_t spanne, SYN_knoten_t* 
     SYN_knoten_t* erg = syn_anweisung(speicher, AST_KNOTEN_ANWEISUNG_FÜR, spanne);
     erg->anweisung->für.index = index;
     erg->anweisung->für.bedingung = bedingung;
+    erg->anweisung->für.laufsymbol = NULL;
     erg->anweisung->für.rumpf = rumpf;
     return erg;
 }

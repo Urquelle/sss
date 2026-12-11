@@ -1,0 +1,74 @@
+## Beispielprogramm: »für« über Bereiche, Felder und Sichten
+## Ausführen:
+##   e/sss d/beispiel_fuer_schleifen.sss
+
+Punkt || schablone
+{
+    x | G32.
+    y | G32.
+}
+
+## Eine Sicht: Der Name steht nacheinander für jedes Element
+Summe || (werte | []G32) -> G32
+{
+    summe | G32 = 0.
+    für wert | werte { summe += wert. }
+    ergo summe.
+}
+
+## Generisch: Die Quelle ist erst je Ausprägung bekannt
+Anzahl || (folge | ?T) -> G32
+{
+    n | G32 = 0.
+    für es_wird_nur_gezählt | folge { n += 1. }
+    ergo n.
+}
+
+## Auch zur Erstellungszeit
+Quadratsumme || () -> G32
+{
+    zahlen | [4]G32 = { 1; 2; 3; 4 }.
+    summe | G32 = 0.
+    für z | zahlen { summe += z * z. }
+    ergo summe.
+}
+
+QUADRATE || #! Quadratsumme().
+
+Ausführen || () -> G32
+{
+    feld | [3]G32 = { 1; 2; 3 }.
+    gezählt | G32 = Anzahl(feld).
+    gerechnet | G32 = Summe(feld).
+    annahme(gerechnet == 6).
+    annahme(gezählt == 3).
+    annahme(QUADRATE == 30).
+
+    ## Ohne Namen heißt das Element »es«, auch bei einem Bereich
+    summe | G32 = 0.
+    für feld { summe += es. }
+    für 1..3 { summe += es. }          ## Bereiche schließen ihr Ende ein
+    annahme(summe == 12).
+
+    ## Elemente sind Kopien und schreibgeschützt; zum Ändern läuft die Schleife über den Index
+    punkte | [2]Punkt = { { /x = 1; /y = 2 }; { /x = 3; /y = 4 } }.
+    für i | 0..punkte/länge - 1 { punkte[i]/x *= 10. }
+    gesamt | G32 = 0.
+    für p | punkte { gesamt += p/x + p/y. }
+    annahme(gesamt == 46).
+
+    ## »weiter« und »raus« wirken wie bei Bereichen
+    bis_drei | G32 = 0.
+    für w | feld
+    {
+        wenn w == 2 { weiter. }
+        wenn w == 3 { raus. }
+        bis_drei += w.
+    }
+    annahme(bis_drei == 1).
+
+    texte | [2]Text = { »Welt«; »Schleife« }.
+    für t | texte { #ausgabe t }
+    #ausgabe gesamt
+    ergo 0.
+}

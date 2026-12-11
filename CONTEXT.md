@@ -92,7 +92,7 @@ _Avoid_: Format-String, IoFehler
 Bedingte Ausführung.
 
 **solange** / **für**:
-Schleifenkonstrukte.
+Schleifenkonstrukte. `für` läuft über einen Bereich, ein Feld oder eine Sicht; ohne Namen heißt die Laufvariable `es`. Über Felder und Sichten ist sie eine schreibgeschützte Kopie des Elements.
 
 **raus** / **weiter** / **ergo** / **oder_ergo** / **wert**:
 Sprunganweisungen: `raus` = aktuelle Schleife verlassen (break), `weiter` = nächste Schleifeniteration (continue), `ergo` = einen oder mehrere (positionale oder benamte) Rückgabewerte einer Routine festlegen (return), `oder_ergo` = Postfix-Fehlerpropagierung bei abschließendem `variante`-Fehlerwert, `wert` = Ergebnis eines Block-Arms in `weiche` liefern.

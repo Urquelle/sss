@@ -56,6 +56,7 @@ struct SEM_symbol_t
     g32 format_rolle; // 1 = Formattext-Parameter, 2 = zugehörige Werte (`..*dyn Formatierbar`)
     w32 ist_mit_alias;              // durch »mit« sichtbar gemacht, wird nicht weitergereicht
     w32 ist_implizit;               // ohne Deklaration im Quelltext (`es` einer `für`-Schleife)
+    w32 ist_laufelement;            // Element eines Feldes oder einer Sicht in einer `für`-Schleife
     struct SYN_knoten_t* mit_basis; // != NULL: Bezeichner steht für `mit_basis/name`
     w32 ist_platzhalter; // Wertparameter bei der Definitionsprüfung: der Wert ist nur angenommen
     struct SYN_knoten_t* konst_ausdruck; // `Name || …`: der ausgewertete Wert als »#!«-Knoten

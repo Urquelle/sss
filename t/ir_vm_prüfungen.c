@@ -147,6 +147,46 @@ qs_e2e_isoliert(
     return erg;
 }
 
+static Prüfung_Ergebnis
+ir_vm_prüfer_für_über_sammlungen_prüfen(SPF_schöpfer_t* schöpfer, IR_VM_Prüfer* prüfer)
+{
+    (void)prüfer;
+    // Früher liefen diese Schleifen nie (Feld, Sicht, Klammern) oder sahen »es« nicht
+    QS_e2e_ergebnis_t e = qs_e2e_ausführen(schöpfer, "für.sss",
+        "Sicht || (w | []G32) -> G32 { s | G32 = 0. für x | w { s += x. } ergo s. }\n"
+        "Ausführen || () -> G32\n"
+        "{\n"
+        "    f | [3]G32 = { 1; 2; 3 }.\n"
+        "    s | G32 = 0.\n"
+        "    für w | f { s += w. }\n"            // 6
+        "    s += Sicht(f).\n"                   // 12
+        "    für f { s += es. }\n"               // 18
+        "    für 1..3 { s += es. }\n"            // 24
+        "    für i | (1..3) { s += i. }\n"       // 30
+        "    leer | []G32.\n"
+        "    für w | leer { s += 1000. }\n"
+        "    für a | f { für b | f { s += a * b. } }\n" // 30 + 36
+        "    ergo s.\n"
+        "}\n",
+        0);
+    TEST_ANNAHME_GL_G32(1, e.kompilierung_ok, "Schleifen über Sammlungen müssen übersetzen");
+    TEST_ANNAHME_GL_G32(66, (g32)e.vm_ergebnis.rückgabe_ganz, "Summe aller Schleifen");
+
+    static const char* const fehlerhaft[] = {
+        "Ausführen || () { n | G32 = 3. für i | n { } }",
+        "Ausführen || () { t | Text = »a«. für z | t { } }",
+        "Ausführen || () { a | [2]G32. für w | a { w = 5. } }",
+        "Ausführen || () { a | [2]G32. für a { es = 5. } }",
+    };
+    for (g32 i = 0; i < (g32)(sizeof(fehlerhaft) / sizeof(fehlerhaft[0])); ++i)
+    {
+        QS_e2e_ergebnis_t f = qs_e2e_ausführen(schöpfer, "für_fehler.sss", fehlerhaft[i], 0);
+        TEST_ANNAHME_GL_G32(0, f.kompilierung_ok, "Fehlerhafte Schleife muss abgelehnt werden");
+    }
+
+    return prüfung_ergebnis_erfolg();
+}
+
 IR_VM_Prüfer
 ir_vm_prüfer(void)
 {
@@ -176,6 +216,7 @@ ir_vm_prüfer_alle_prüfungen_ausführen(SPF_schöpfer_t* schöpfer, IR_VM_Prüf
     ir_vm_prüfer_ausführen(schöpfer, prüfer, bis_text("E2E Arithmetik, Dezimalzahlen & Zuweisungsops"), ir_vm_prüfer_arithmetik_und_dezimal_prüfen, ausgabe);
     ir_vm_prüfer_ausführen(schöpfer, prüfer, bis_text("E2E Short-Circuit Logik (∧, ∨, ¬)"), ir_vm_prüfer_short_circuit_logik_prüfen, ausgabe);
     ir_vm_prüfer_ausführen(schöpfer, prüfer, bis_text("E2E Kontrollfluss, Für, Solange & Weiche"), ir_vm_prüfer_kontrollfluss_und_weiche_prüfen, ausgabe);
+    ir_vm_prüfer_ausführen(schöpfer, prüfer, bis_text("E2E für über Feld, Sicht, Bereich und »es«"), ir_vm_prüfer_für_über_sammlungen_prüfen, ausgabe);
     ir_vm_prüfer_ausführen(schöpfer, prüfer, bis_text("E2E Rekursion (Fakultät & Fibonacci)"), ir_vm_prüfer_rekursion_fakultät_und_fibonacci_prüfen, ausgabe);
     ir_vm_prüfer_ausführen(schöpfer, prüfer, bis_text("E2E Schablonen, Komposita & Mutation"), ir_vm_prüfer_schablonen_kompositum_und_mutation_prüfen, ausgabe);
     ir_vm_prüfer_ausführen(schöpfer, prüfer, bis_text("E2E Felder, Index & Zeiger (& / *)"), ir_vm_prüfer_felder_und_zeiger_prüfen, ausgabe);

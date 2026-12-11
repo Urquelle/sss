@@ -75,6 +75,26 @@ Ausführen || () -> G32
 }
 ```
 
+### `für` loops
+
+`für` runs over a range, a fixed array or a slice. The name before `|` stands for the current number
+or element; without a name it is called `es`.
+
+```sss
+Zeige || (feld | []G32)
+{
+    summe | G32 = 0.
+    für i | 0..3 { summe += i. }          ## 0, 1, 2, 3: a `für` loop includes both ends of its range
+    für wert | feld { summe += wert. }    ## each element of a `[N]T` or `[]T`
+    für feld { summe += es. }             ## without a name
+    #ausgabe summe
+}
+```
+
+An element is a read-only copy. To change the elements, loop over the index instead
+(`für i | 0..feld/länge - 1`). The place and the length of the sequence are fixed when the loop
+starts. A `für` loop does not run over a number, a `Text` or any other value; this is an error.
+
 ## Labels and `sprung`
 
 A label is a name in angle brackets followed by a period. `sprung` jumps to it within the same
