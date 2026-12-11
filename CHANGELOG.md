@@ -6,6 +6,8 @@ Das Format orientiert sich an [Keep a Changelog](https://keepachangelog.com/de/1
 
 ## [Unreleased]
 
+## [0.16.0] - 2026-12-11
+
 ### Geändert (nicht abwärtskompatibel)
 - **Zähler eines Bereichs hat den Typ der Grenzen (`sss-38n`):** `für i | 0..n` mit `n | N64` zählt in `N64` (vorher immer `G32`, sodass `Nimm(i)` mit einem `N64`-Parameter scheiterte). Ein Literal nimmt den Typ der anderen Grenze an, zwei Literale ergeben `G32`; Grenzen verschiedener Typen sind ein Fehler. Code, der die Laufvariable als `G32` brauchte, während die Grenze `N64` war (`für i | 0..feld/länge`), muss umgestellt werden. Beispiel `d/beispiel_fuer_schleifen.sss`.
 - **Kein ungültiger Nullwert mehr (`sss-fja`):** `*T`, `[*]T`, `*dyn`, Routinenwerte und `Beliebig` sind nie leer. Ein Wert solchen Typs (auch ein `schablone` oder Feld, das einen enthält und kein Feldstandard) darf nicht mehr still als null beginnen: Eine globale Variable ohne Wert, ein im Literal ausgelassenes Feld oder Element (`{ /n = 1 }`, `{}`) und `x | T.` in einer Ausprägung sind Fehler. Eine lokale Variable darf ohne Wert deklariert werden; eine Flussanalyse verlangt, dass sie vor jedem Lesen auf jedem Weg zugewiesen ist (Felder einer Schablone einzeln, Feldelemente nur als Ganzes). `&x` oder ein Methodenaufruf vor der Zuweisung ist nur eine Warnung; danach gilt `x` als zugewiesen. In Routinen mit Sprungmarken braucht die Variable gleich einen Wert. **Umstellen:** einen Wert angeben, einen Feldstandard setzen oder `= undefiniert` schreiben. Eine `variante` ohne Eintrag mit Kennzahl 0 beginnt als ihr erster Eintrag (vorher: Kennzahl 0 ohne Eintrag). Beispiel `d/beispiel_wert_vor_lesen.sss`.
@@ -341,7 +343,8 @@ Das Format orientiert sich an [Keep a Changelog](https://keepachangelog.com/de/1
   - Typisierte SSA-IR mit Verifier, Erstellungszeit-Ausführung (`#!`) mit Fuel-Limit, Register-Bytecode-VM und interaktives REPL (`--repl`).
   - 193 automatisierte Prüfungen in `t/qs.c` (grün unter Standard-Build und ASan/UBSan).
 
-[Unreleased]: https://github.com/Urquelle/sss/compare/v0.15.1...HEAD
+[Unreleased]: https://github.com/Urquelle/sss/compare/v0.16.0...HEAD
+[0.16.0]: https://github.com/Urquelle/sss/compare/v0.15.1...v0.16.0
 [0.15.1]: https://github.com/Urquelle/sss/compare/v0.15.0...v0.15.1
 [0.15.0]: https://github.com/Urquelle/sss/compare/v0.14.0...v0.15.0
 [0.14.0]: https://github.com/Urquelle/sss/compare/v0.13.0...v0.14.0
