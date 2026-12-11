@@ -30,7 +30,8 @@ sidebar:
 ## Declarations and literals
 
 Identifiers are full UTF-8, including umlauts and emoji. Variables are zero-initialized
-unless you write `= undefiniert`.
+unless you write `= undefiniert`. Where zero is no valid value (pointers, routine values), the
+variable needs a value before it is read; see [Memory safety](../memory-safety/).
 
 ```sss
 größe | G32 = 42.

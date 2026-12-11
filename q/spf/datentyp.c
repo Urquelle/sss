@@ -17,6 +17,45 @@ sem_datentyp_voll(SEM_datentyp_t* dt)
     return dt;
 }
 
+SEM_datentyp_variante_eintrag_t*
+sem_variante_standardeintrag(SEM_datentyp_t* dt)
+{
+    dt = sem_datentyp_voll(dt);
+    if (dt == NULL || dt->art != SPF_DATENTYP_ART_VARIANTE || dt->variante.ist_nische ||
+        bis_feld_anzahl(dt->variante.einträge) == 0)
+    {
+        return NULL;
+    }
+    for (g32 i = 0; i < bis_feld_anzahl(dt->variante.einträge); ++i)
+    {
+        SEM_datentyp_variante_eintrag_t* e = bis_feld_zgr_element(dt->variante.einträge, i);
+        if (e->tag == 0)
+        {
+            return NULL;
+        }
+    }
+    return bis_feld_zgr_element(dt->variante.einträge, 0);
+}
+
+// Ist null ein gültiger Wert für die Nutzdaten dieses Eintrags?
+static w32
+sem_variante_eintrag_nullbar(SEM_datentyp_variante_eintrag_t* e, w32 standards)
+{
+    if (e->art == SYN_VARIANTE_EINTRAG_EINZEL)
+    {
+        return sem_datentyp_nullbar(e->einzel_typ, standards);
+    }
+    for (g32 k = 0; e->art == SYN_VARIANTE_EINTRAG_TUPEL && k < bis_feld_anzahl(e->tupel_typen); ++k)
+    {
+        if (!sem_datentyp_nullbar(*(SEM_datentyp_t**)bis_feld_zgr_element(e->tupel_typen, k), standards))
+        {
+            return false;
+        }
+    }
+    return e->art != SYN_VARIANTE_EINTRAG_FELDER || e->felder_schablone == NULL ||
+        sem_datentyp_nullbar(e->felder_schablone, standards);
+}
+
 w32
 sem_datentyp_nullbar(SEM_datentyp_t* dt, w32 standards)
 {
@@ -36,7 +75,7 @@ sem_datentyp_nullbar(SEM_datentyp_t* dt, w32 standards)
         case SPF_DATENTYP_ART_SCHABLONE:
             if (dt->ist_umgebung)
             {
-                return false;
+                return true; // ein neuer Wert trägt die `#umgebung`-Standards
             }
             for (g32 i = 0; i < bis_feld_anzahl(dt->schablone.eigenschaften); ++i)
             {
@@ -48,32 +87,27 @@ sem_datentyp_nullbar(SEM_datentyp_t* dt, w32 standards)
             }
             return true;
         case SPF_DATENTYP_ART_VARIANTE:
-            if (dt->variante.ist_nische)
+        {
+            if (dt->variante.ist_nische || bis_feld_anzahl(dt->variante.einträge) == 0)
             {
                 return true; // null ist die leere Variante
+            }
+            // Ohne Eintrag mit Kennzahl 0 gilt der erste Eintrag, samt Standards seiner Nutzdaten
+            SEM_datentyp_variante_eintrag_t* erster = sem_variante_standardeintrag(dt);
+            if (erster != NULL)
+            {
+                return sem_variante_eintrag_nullbar(erster, true);
             }
             for (g32 i = 0; i < bis_feld_anzahl(dt->variante.einträge); ++i)
             {
                 SEM_datentyp_variante_eintrag_t* e = bis_feld_zgr_element(dt->variante.einträge, i);
-                if (e->tag != 0)
+                if (e->tag == 0)
                 {
-                    continue;
+                    return sem_variante_eintrag_nullbar(e, false);
                 }
-                if (e->art == SYN_VARIANTE_EINTRAG_EINZEL)
-                {
-                    return sem_datentyp_nullbar(e->einzel_typ, false);
-                }
-                for (g32 k = 0; e->art == SYN_VARIANTE_EINTRAG_TUPEL && k < bis_feld_anzahl(e->tupel_typen); ++k)
-                {
-                    if (!sem_datentyp_nullbar(*(SEM_datentyp_t**)bis_feld_zgr_element(e->tupel_typen, k), false))
-                    {
-                        return false;
-                    }
-                }
-                return e->art != SYN_VARIANTE_EINTRAG_FELDER || e->felder_schablone == NULL ||
-                    sem_datentyp_nullbar(e->felder_schablone, false);
             }
-            return false; // keine Kennzahl 0
+            return true;
+        }
         default:
             return true;
     }

@@ -251,6 +251,7 @@ ir_vm_prüfer_alle_prüfungen_ausführen(SPF_schöpfer_t* schöpfer, IR_VM_Prüf
     ir_vm_prüfer_ausführen(schöpfer, prüfer, bis_text("E2E Mehrfach-Rückgabe in Registern, Bindung & * Verwerfen"), ir_vm_prüfer_mehrfach_rückgabe_register_und_bindung_prüfen, ausgabe);
     ir_vm_prüfer_ausführen(schöpfer, prüfer, bis_text("E2E Benamte Rückgabe, Zero-Init, oder_ergo & final"), ir_vm_prüfer_benamte_rückgabe_und_oder_ergo_prüfen, ausgabe);
     ir_vm_prüfer_ausführen(schöpfer, prüfer, bis_text("E2E Standardwerte von Rückgaben"), ir_vm_prüfer_rückgabe_standards_prüfen, ausgabe);
+    ir_vm_prüfer_ausführen(schöpfer, prüfer, bis_text("E2E Anfangswert einer Variante und Zuweisung vor dem Lesen"), ir_vm_prüfer_anfangswert_variante_prüfen, ausgabe);
     ir_vm_prüfer_ausführen(schöpfer, prüfer, bis_text("E2E impl, vertrag, Default-Methoden, UFCS, Operatoren & *dyn"), ir_vm_prüfer_impl_vertrag_und_dyn_dispatch_prüfen, ausgabe);
     ir_vm_prüfer_ausführen(schöpfer, prüfer, bis_text("E2E Generics, Monomorphisierung, Const-Generics & typ-Aliase"), ir_vm_prüfer_generiks_monomorph_und_typ_alias_prüfen, ausgabe);
     ir_vm_prüfer_ausführen(schöpfer, prüfer, bis_text("E2E Speichersicherheit, Umbruch-Arithmetik & Modi"), ir_vm_prüfer_speicher_sicherheit_und_modi_prüfen, ausgabe);
@@ -641,7 +642,7 @@ ir_vm_prüfer_laufzeit_sicherheit_prüfen(SPF_schöpfer_t* schöpfer, IR_VM_Prü
     QS_e2e_ergebnis_t e3 = qs_e2e_ausführen(schöpfer, "null_feld.sss",
         "S || schablone { a | G64. b | G64. }\n"
         "Ausführen || () -> G32 {\n"
-        "    z | *S.\n"
+        "    z | *S = undefiniert.\n"
         "    x |= z/b.\n"
         "    ergo 0.\n"
         "}\n",
@@ -1115,6 +1116,56 @@ ir_vm_prüfer_rückgabe_standards_prüfen(SPF_schöpfer_t* schöpfer, IR_VM_Prü
     TEST_ANNAHME_GL_G32(1, e.kompilierung_ok, "Standardwerte von Rückgaben: Kompilierung fehlgeschlagen");
     TEST_ANNAHME_GL_G32(1, e.vm_ergebnis.erfolgreich, "Standardwerte von Rückgaben: Ausführung fehlgeschlagen");
     TEST_ANNAHME_GL_G32(42, (g32)e.vm_ergebnis.rückgabe_ganz, "Standardwerte von Rückgaben: Ergebnis");
+
+    return prüfung_ergebnis_erfolg();
+}
+
+Prüfung_Ergebnis
+ir_vm_prüfer_anfangswert_variante_prüfen(SPF_schöpfer_t* schöpfer, IR_VM_Prüfer* prüfer)
+{
+    (void)prüfer;
+    QS_e2e_ergebnis_t e = qs_e2e_ausführen(schöpfer, "anfangswert_variante.sss",
+        "Innen || variante { A = 5. B = 6. }\n"
+        "Klein || variante(N8) { Aus = 3. An = 200. }\n"
+        "Mit_Null || variante { Leer. Voll | G32. }\n"
+        "Halter || schablone { i | Innen. k | Klein. m | Mit_Null. n | G32. }\n"
+        "global_innen | Innen.\n"
+        "Gib || (p | *G32) -> G32 { ergo *p. }\n"
+        "Wähle || (c | Bool; a | *G32; b | *G32) -> G32 {\n"
+        "    x | *G32.\n"
+        "    wenn c { x = a. } sonst { x = b. }\n"
+        "    ergo Gib(x).\n"
+        "}\n"
+        "Schleife || (a | *G32) -> G32 {\n"
+        "    x | *G32.\n"
+        "    solange wahr { x = a. raus. }\n"
+        "    ergo *x.\n"
+        "}\n"
+        "Feldweise || (a | *G32) -> G32 {\n"
+        "    h | Gemischt.\n"
+        "    h/z = a.\n"
+        "    h/n = 4.\n"
+        "    ergo *h/z + h/n.\n"
+        "}\n"
+        "Gemischt || schablone { z | *G32. n | G32. }\n"
+        "Ausführen || () -> G32 {\n"
+        "    i | Innen. k | Klein. ws | [3]Innen. h | Halter.\n"
+        "    annahme(i == /A ∧ k == /Aus ∧ ws[2] == /A ∧ h/i == /A ∧ h/k == /Aus ∧ h/m == /Leer).\n"
+        "    annahme(global_innen == /A).\n"
+        "    h2 | Halter = { /n = 7 }.\n"
+        "    annahme(h2/i == /A ∧ h2/k == /Aus ∧ h2/n == 7).\n"
+        "    ws2 | [2]Halter.\n"
+        "    annahme(ws2[1]/i == /A).\n"
+        "    a | G32 = 10. b | G32 = 20.\n"
+        "    annahme(Wähle(wahr; &a; &b) == 10 ∧ Wähle(unwahr; &a; &b) == 20).\n"
+        "    annahme(Schleife(&a) == 10 ∧ Feldweise(&b) == 24).\n"
+        "    ergo 42.\n"
+        "}\n",
+        0);
+
+    TEST_ANNAHME_GL_G32(1, e.kompilierung_ok, "Anfangswert einer Variante: Kompilierung fehlgeschlagen");
+    TEST_ANNAHME_GL_G32(1, e.vm_ergebnis.erfolgreich, "Anfangswert einer Variante: Ausführung fehlgeschlagen");
+    TEST_ANNAHME_GL_G32(42, (g32)e.vm_ergebnis.rückgabe_ganz, "Anfangswert einer Variante: Ergebnis");
 
     return prüfung_ergebnis_erfolg();
 }
@@ -2287,15 +2338,15 @@ ir_vm_prüfer_debug_ausgabe_prüfen(SPF_schöpfer_t* schöpfer, IR_VM_Prüfer* p
         "    #ausgabe og\n"
         "    #ausgabe &p\n"
         "    mz | [*]G32 = feld/daten.\n"
-        "    mz_null | [*]G32.\n"
+        "    mz_null | [*]G32 = undefiniert.\n"
         "    #ausgabe mz\n"
         "    #ausgabe mz_null\n"
         "    dz | *dyn Zähler = &p.\n"
-        "    dz_null | *dyn Zähler.\n"
+        "    dz_null | *dyn Zähler = undefiniert.\n"
         "    #ausgabe dz\n"
         "    #ausgabe dz_null\n"
         "    rf | (G32) -> G32 = Verdopple.\n"
-        "    rf_leer | (G32) -> G32.\n"
+        "    rf_leer | (G32) -> G32 = undefiniert.\n"
         "    #ausgabe rf\n"
         "    #ausgabe rf_leer\n"
         "    or1 | Opt[(G32) -> G32] = /Etwas(Verdopple).\n"

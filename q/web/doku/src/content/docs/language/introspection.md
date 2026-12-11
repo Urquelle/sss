@@ -189,8 +189,9 @@ Ausführen || () -> G32
 
 - It aborts if the value is `konst`, if `i` is out of range or if the entry is not `setzbar`.
 - An entry is not `setzbar` if zero is no valid value for its payload: `*T`, `[*]T`, `*dyn`,
-  routine values, `Beliebig` or a `variante` without an entry of discriminant 0, also inside
-  fields. A field default makes such a field valid. `Option[*T]` can be switched to `/Nichts` only.
+  routine values or `Beliebig`, also inside fields and inside a nested `variante` (which starts as its
+  entry 0 or its first entry). A field default makes such a field valid. `Option[*T]` can be switched
+  to `/Nichts` only.
 - `anfang` holds the bytes the value has after switching; it is empty if the entry is not `setzbar`.
 - Switching to the entry that is already active resets its payload.
 - A pointer or `Beliebig` into the payload that you got before switching must not be used afterwards.

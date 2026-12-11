@@ -1,0 +1,73 @@
+## Beispielprogramm: Werte ohne Anfangswert und die Zuweisung vor dem Lesen (k/memory-safety-and-context.md 2.1)
+## Ausführen: e/sss d/beispiel_wert_vor_lesen.sss
+## Nativ:     e/sss --backend x64 -o e/wert_vor_lesen.exe d/beispiel_wert_vor_lesen.sss
+
+#lade "std/ea.sss"
+
+## Zeiger, `*dyn` und Routinenwerte sind nie leer: Null wäre kein gültiger Wert.
+Halter || schablone { ziel | *G32. zahl | G32. }
+
+## Ein Feldstandard macht ein Feld wieder gültig, auch für einen Routinenwert
+Verdopple || (x | G32) -> G32 { ergo x * 2. }
+Werkzeug || schablone { rechne | (G32) -> G32 = Verdopple. stärke | G32. }
+
+## Ohne Eintrag mit Kennzahl 0 beginnt eine Variante als ihr erster Eintrag
+Stufe || variante { Niedrig = 5. Hoch = 9. }
+
+## Eine Variable darf ohne Wert deklariert werden, wenn jeder Weg sie vor dem Lesen zuweist
+Wähle || (hoch | Bool; a | *G32; b | *G32) -> G32
+{
+    x | *G32.
+    wenn hoch { x = a. } sonst { x = b. }
+    ergo *x.
+}
+
+## `solange wahr` mit `raus` läuft mindestens einmal bis zum `raus`
+Erstes || (werte | []G32) -> G32
+{
+    gefunden | *konst G32.
+    i | N64 = 0.
+    solange wahr
+    {
+        gefunden = &werte[i].
+        raus.
+    }
+    ergo *gefunden.
+}
+
+## Felder einer Schablone werden einzeln verfolgt
+Baue || (z | *G32) -> G32
+{
+    h | Halter.
+    h/zahl = 4.         ## ein nullbares Feld braucht keine Zuweisung
+    h/ziel = z.
+    ergo *h/ziel + h/zahl.
+}
+
+Ausführen || () -> G32
+{
+    a | G32 = 10.
+    b | G32 = 20.
+    annahme(Wähle(wahr; &a; &b) == 10 ∧ Wähle(unwahr; &a; &b) == 20).
+
+    zahlen | [3]G32 = { 7; 8; 9 }.
+    annahme(Erstes(zahlen) == 7).
+    gebaut |= Baue(&b).
+    annahme(gebaut == 24).
+
+    w | Werkzeug.
+    annahme(w/rechne(21) == 42 ∧ w/stärke == 0).
+
+    s | Stufe.
+    annahme(s == /Niedrig).
+    stufen | [2]Stufe.
+    annahme(stufen[1] == /Niedrig).
+
+    ## Wer die Prüfung bewusst umgeht, schreibt `undefiniert`; der Wert gehört dann dem Programm
+    roh | *G32 = undefiniert.
+    roh = &a.
+    annahme(*roh == 10).
+
+    AusgabeZeile(»ok«).
+    ergo 0.
+}

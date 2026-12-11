@@ -412,27 +412,7 @@ senker_selbst_anfang(SPF_senker_t* s, g32 adr, SEM_datentyp_t* element, SEM_date
     {
         return; // die leere Variante ist der Nullzeiger
     }
-    SPF_ir_typ_e tag = senker_variante_tag_ir_typ(variante);
-    senker_emit_speichern(s, bild, senker_konst_ganz(s, tag, e->tag), tag);
-
-    g64 ab = variante->variante.payload_versatz;
-    if (e->art == SYN_VARIANTE_EINTRAG_EINZEL)
-    {
-        senker_standardwerte(s, senker_adresse_versetzen(s, bild, ab), senker_selbst_voll(e->einzel_typ));
-    }
-    else if (e->art == SYN_VARIANTE_EINTRAG_TUPEL)
-    {
-        for (g32 k = 0; k < bis_feld_anzahl(e->tupel_typen); ++k)
-        {
-            g64 versatz = ab + *(g64*)bis_feld_zgr_element(e->tupel_versätze, k);
-            senker_standardwerte(s, senker_adresse_versetzen(s, bild, versatz),
-                senker_selbst_voll(*(SEM_datentyp_t**)bis_feld_zgr_element(e->tupel_typen, k)));
-        }
-    }
-    else if (e->art == SYN_VARIANTE_EINTRAG_FELDER && e->felder_schablone != NULL)
-    {
-        senker_standardwerte(s, senker_adresse_versetzen(s, bild, ab), senker_selbst_voll(e->felder_schablone));
-    }
+    senker_variante_eintrag_schreiben(s, bild, variante, e);
 }
 
 static void

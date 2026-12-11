@@ -216,6 +216,9 @@ SEM_datentyp_t* sem_datentyp_voll(SEM_datentyp_t* datentyp);
 // Ist null ein gültiger Wert von `datentyp`? Mit `standards` zählen die Feldstandards, wie sie eine
 // Variable ohne Anfangswert bekommt. In den Nutzdaten einer inneren Variante gelten sie nicht.
 w32 sem_datentyp_nullbar(SEM_datentyp_t* datentyp, w32 standards);
+// Der Eintrag, der als Anfangswert einer Variante gilt, wenn keiner die Kennzahl 0 trägt: der erste
+// deklarierte. NULL, wenn null gilt (Eintrag mit Kennzahl 0, Nische oder keine Einträge).
+SEM_datentyp_variante_eintrag_t* sem_variante_standardeintrag(SEM_datentyp_t* variante);
 SEM_datentyp_t* sem_datentyp_schablone(BIS_speicher_t* speicher, SYN_knoten_t* deklaration);
 SEM_datentyp_t* sem_datentyp_vertrag(BIS_speicher_t* speicher, SYN_knoten_t* deklaration);
 SEM_datentyp_t* sem_datentyp_dyn(BIS_speicher_t* speicher, SEM_datentyp_t* vertrag);

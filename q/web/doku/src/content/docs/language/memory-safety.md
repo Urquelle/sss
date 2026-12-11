@@ -5,7 +5,10 @@ sidebar:
   order: 6
 ---
 
-- **Zero initialization by default.** Opt out with `undefiniert` (an explicit type is required).
+- **Zero initialization by default, if zero is a valid value.** A declaration without a value starts as
+  zero, with the field defaults. Pointers, `*dyn` and routine values are never empty, so a value of
+  such a type needs a value before it is read (see below). Opt out with `undefiniert` (an explicit
+  type is required).
 - **Deep read-only types:** `konst T`, `*konst T`, `[]konst T`, `[*]konst T`, `(*konst ego)`.
   Routine parameters cannot be modified by default.
 - **Two kinds of pointers.** `*T` is never null and allows neither arithmetic nor indexing.
@@ -38,6 +41,45 @@ Ausführen || () -> G32
 Never put a call with side effects inside `annahme(…)`: the whole expression disappears in
 `schnell` and `klein`. The compiler warns when the called routine receives a writable pointer or slice.
 :::
+
+## Values without a start value
+
+Zero is a valid value for numbers, `Bool`, `Text`, slices, `Option[*T]`, a `schablone` made of such
+fields and a `variante` (see below). It is not for `*T`, `[*]T`, `*dyn`, routine values, `Beliebig`
+or a `schablone` or array that contains one. For these the compiler checks the following.
+
+```sss
+Halter || schablone { ziel | *G32. n | G32. }
+
+Wähle || (c | Bool; a | *G32; b | *G32) -> G32
+{
+    x | *G32.                          ## allowed without a value ...
+    wenn c { x = a. } sonst { x = b. } ## ... if every path assigns it before it is read
+    ergo *x.
+}
+
+Ausführen || () -> G32
+{
+    z | G32 = 5.
+    h | Halter.
+    h/ziel = &z.                       ## fields are followed one by one
+    ergo Wähle(wahr; h/ziel; &z).
+}
+```
+
+- A local variable of such a type may be declared without a value. Reading it on a path where it
+  was not assigned is an error. A loop body counts as possibly never run; `solange wahr` with a
+  `raus` counts as run. Fields of a `schablone` are followed one by one, the elements of an array
+  `[n]T` only as a whole.
+- `&x`, or a method call on `x`, before the first assignment is only a warning, because the routine
+  may fill the value in. `x` counts as assigned afterwards.
+- In a routine with jump labels the paths cannot be followed; there the variable needs a value at once.
+- A global variable, a field omitted in a literal (`{ /n = 1 }`, `{}`) and an array element omitted
+  in a literal need a value, or for the field a default, unless zero is valid for them.
+- `x | *G32 = undefiniert.` opts out of all checks.
+
+A `variante` starts as its entry with discriminant 0. If none has it, the first declared entry
+is the start value: `V || variante { A = 5. B = 6. }` starts as `/A`.
 
 ## Values inside loops
 

@@ -42,7 +42,7 @@ Punkt || schablone { x | G32. y | G32. }
 
 Groesse || (?T | typ; anzahl | N64) -> N64
 {
-    einer | [1]T = {}.
+    einer | [1]T = undefiniert.   ## nur die Länge zählt; für einen Zeiger wäre {} kein gültiger Wert
     ergo anzahl * einer/länge.
 }
 

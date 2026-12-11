@@ -51,7 +51,8 @@
     X(SPF_FEHLER_KENNUNG_ANNAHME_WIRKUNG,                        51, "Aufruf mit Wirkung in annahme")      \
     X(SPF_FEHLER_KENNUNG_FELDSTANDARD,                           52, "Feldstandard fehlerhaft") \
     X(SPF_FEHLER_KENNUNG_SICHT_AUS_LISTE,                        53, "Sicht aus Elementliste") \
-    X(SPF_FEHLER_KENNUNG_UNBEKANNTE_MARKE,                       54, "Unbekannte Sprungmarke")
+    X(SPF_FEHLER_KENNUNG_UNBEKANNTE_MARKE,                       54, "Unbekannte Sprungmarke") \
+    X(SPF_FEHLER_KENNUNG_ADRESSE_VOR_WERT,                       55, "Adresse einer Variablen ohne Wert")
 enum
 {
 #define X(N, W, ...) N = W,

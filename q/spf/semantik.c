@@ -23,6 +23,20 @@
 static void sem_verweise_impl_kopf(SEM_t* semantik, SYN_deklaration_t* deklaration);
 static void sem_verweis_rückgabe(SEM_t* semantik, const SEM_datentyp_t* routine_typ, g32 index, SPF_spanne_t anker);
 static w32 sem_ist_erstellungszeit_wert(SEM_t* semantik, SYN_knoten_t* knoten);
+
+// Ein Wert fehlt, und null ist für den Typ kein gültiger Wert (*T, *dyn, Routinenwert, …)
+static void
+sem_fehler_wert_fehlt(BIS_speicher_t* speicher, SEM_t* semantik, SPF_spanne_t spanne, const char* was, BIS_text_t name)
+{
+    char text[320];
+    snprintf(text, sizeof(text),
+        "%s%s%.*s%s fehlt: Null ist dafür kein gültiger Wert (Zeiger, »*dyn« und Routinenwerte sind nie leer). "
+        "Gib einen Wert oder einen Feldstandard an.",
+        was, name.größe > 0 ? " »" : "", (int)name.größe, name.größe > 0 ? name.daten : "", name.größe > 0 ? "«" : "");
+    char* kopie = speicher->Anfordern(speicher, (g64)strlen(text) + 1);
+    memcpy(kopie, text, strlen(text) + 1);
+    spf_diagnostik_melden_fehler_generik(speicher, semantik->diagnostik, spanne, bis_text(kopie));
+}
 static w32 sem_rückgabe_hat_standard(const SEM_datentyp_t* routine_typ, g32 index);
 static w32 sem_rückgabe_hat_standards(const SEM_datentyp_t* routine_typ);
 static w32 sem_rückgabe_alle_standards(const SEM_datentyp_t* routine_typ);
@@ -49,6 +63,7 @@ static void sem_selbst_beliebig_prüfen(
 #include "spf/semantik_bedingt.c"
 #include "spf/semantik_annahme.c"
 #include "spf/semantik_standard.c"
+#include "spf/semantik_zuweisung.c"
 
 static SEM_datentyp_t*
 sem_system_typ_suchen(SEM_zone_t* system, char* name)
@@ -1682,6 +1697,12 @@ sem_variable_analysieren(
         datentyp = semantik->typen.ungültig;
     }
 
+    // Eine globale Variable ohne Wert beginnt genullt; das muss ein gültiger Wert sein
+    if (!Ausdruck_Gültig(init) && Datentyp_Gültig(datentyp) && !sem_datentyp_nullbar(datentyp, true))
+    {
+        sem_fehler_wert_fehlt(speicher, semantik, knoten->spanne, "Der Wert der globalen Variable", symbol->name);
+    }
+
     if (sem_datentyp_ist_konst(datentyp))
     {
         symbol->art = SYM_KONSTANTE;
@@ -1769,6 +1790,8 @@ sem_routine_analysieren(
             w32 erg = sem_anweisung_analysieren(
                 speicher, semantik, routine->ausdruck->routine.rumpf, rückgabe);
             sem_sprungmarken_prüfen(speicher, semantik);
+            sem_zuweisung_prüfen(speicher, semantik, routine->ausdruck->routine.rumpf,
+                bis_feld_anzahl(semantik->marken_deklariert) > 0 || bis_feld_anzahl(semantik->marken_sprünge) > 0);
             semantik->marken_deklariert = vorher_deklariert;
             semantik->marken_sprünge = vorher_sprünge;
             semantik->marken_aktiv = vorher_aktiv;
@@ -6684,6 +6707,28 @@ sem_ausdruck_analysieren_kern(
                             speicher, semantik->diagnostik, e->ausdruck->spanne, erw_feld, e->ausdruck->datentyp);
                     }
                 }
+            }
+
+            // Ausgelassene Felder bekommen ihren Standard oder null; ist null kein gültiger Wert, fehlt etwas
+            if (ziel_dt->art == SPF_DATENTYP_ART_SCHABLONE && !ziel_dt->ist_umgebung)
+            {
+                g32 felder_anz = bis_feld_anzahl(ziel_dt->schablone.eigenschaften);
+                for (g32 f = 0; f < felder_anz; ++f)
+                {
+                    SEM_datentyp_schablone_eigenschaft_t* se = bis_feld_zgr_element(ziel_dt->schablone.eigenschaften, f);
+                    w32 gegeben = ausdruck->kompositum.ist_benamt ? bis_tabelle_enthält(gesehene_felder, se->name) : f < anzahl;
+                    if (!gegeben && se->standard == NULL && Datentyp_Gültig(se->datentyp) &&
+                        !sem_datentyp_nullbar(se->datentyp, true))
+                    {
+                        sem_fehler_wert_fehlt(speicher, semantik, knoten->spanne, "Das Feld", se->name);
+                    }
+                }
+            }
+            else if (ziel_dt->art == SPF_DATENTYP_ART_FELD && ziel_dt->feld.anzahl > anzahl &&
+                     !ausdruck->kompositum.ist_benamt && Datentyp_Gültig(ziel_dt->feld.basis) &&
+                     !sem_datentyp_nullbar(ziel_dt->feld.basis, true))
+            {
+                sem_fehler_wert_fehlt(speicher, semantik, knoten->spanne, "Ein Element des Felds", bis_text(""));
             }
         } break;
 

@@ -1869,6 +1869,10 @@ senker_hat_standardwerte(SEM_datentyp_t* dt)
     {
         return false;
     }
+    if (dt->art == SPF_DATENTYP_ART_VARIANTE)
+    {
+        return sem_variante_standardeintrag(dt) != NULL; // null ist kein Eintrag: der erste gilt
+    }
     if (dt->art == SPF_DATENTYP_ART_FELD)
     {
         return dt->feld.anzahl > 0 && senker_hat_standardwerte(dt->feld.basis);
@@ -1977,12 +1981,46 @@ senker_feld_standardwerte(SPF_senker_t* s, g32 adr, SEM_datentyp_t* dt, g64 ab)
     }
 }
 
+// Schreibt Kennzahl und Standards der Nutzdaten des Eintrags `e` in genullten Speicher einer Variante
+static void
+senker_variante_eintrag_schreiben(
+    SPF_senker_t* s, g32 adr, SEM_datentyp_t* var_dt, SEM_datentyp_variante_eintrag_t* e)
+{
+    var_dt = sem_datentyp_voll(var_dt);
+    SPF_ir_typ_e tag = senker_variante_tag_ir_typ(var_dt);
+    senker_emit_speichern(s, adr, senker_konst_ganz(s, tag, e->tag), tag);
+
+    g64 ab = var_dt->variante.payload_versatz;
+    if (e->art == SYN_VARIANTE_EINTRAG_EINZEL)
+    {
+        senker_standardwerte(s, senker_adresse_versetzen(s, adr, ab), sem_datentyp_voll(e->einzel_typ));
+    }
+    else if (e->art == SYN_VARIANTE_EINTRAG_TUPEL)
+    {
+        for (g32 k = 0; k < bis_feld_anzahl(e->tupel_typen); ++k)
+        {
+            g64 versatz = ab + *(g64*)bis_feld_zgr_element(e->tupel_versätze, k);
+            senker_standardwerte(s, senker_adresse_versetzen(s, adr, versatz),
+                sem_datentyp_voll(*(SEM_datentyp_t**)bis_feld_zgr_element(e->tupel_typen, k)));
+        }
+    }
+    else if (e->art == SYN_VARIANTE_EINTRAG_FELDER && e->felder_schablone != NULL)
+    {
+        senker_standardwerte(s, senker_adresse_versetzen(s, adr, ab), sem_datentyp_voll(e->felder_schablone));
+    }
+}
+
 // Schreibt die Feldstandards in genullten Speicher vom Typ `dt`
 static void
 senker_standardwerte(SPF_senker_t* s, g32 adr, SEM_datentyp_t* dt)
 {
     if (!senker_hat_standardwerte(dt))
     {
+        return;
+    }
+    if (dt->art == SPF_DATENTYP_ART_VARIANTE)
+    {
+        senker_variante_eintrag_schreiben(s, adr, dt, sem_variante_standardeintrag(dt));
         return;
     }
     if (dt->art == SPF_DATENTYP_ART_FELD)
@@ -2005,6 +2043,11 @@ senker_standardwerte(SPF_senker_t* s, g32 adr, SEM_datentyp_t* dt)
 static g32
 senker_standardwert(SPF_senker_t* s, SEM_datentyp_t* dt, SPF_ir_typ_e ir_typ)
 {
+    SEM_datentyp_variante_eintrag_t* erster = dt != NULL ? sem_variante_standardeintrag(dt) : NULL;
+    if (erster != NULL && !senker_ist_aggregat(dt))
+    {
+        return senker_konst_ganz(s, ir_typ, erster->tag); // Variante ohne Nutzdaten: nur die Kennzahl
+    }
     g32 wert = senker_nullwert(s, dt, ir_typ);
     senker_standardwerte(s, wert, dt);
     return wert;

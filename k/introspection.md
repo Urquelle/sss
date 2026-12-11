@@ -148,7 +148,7 @@ A generic deserializer cannot build a value of an unknown type first, so `SetzeE
 
 - The payload then looks like a variable without a value: zeroed, with the field defaults. This also happens if the entry was active before.
 - It aborts if `w` is not writable, the index is out of range or the entry is not `setzbar`.
-- `Eintrag/setzbar` is false if zero is no valid value for the payload: `*T`, `[*]T`, `*dyn`, routine values, `Beliebig` or a `variante` without an entry of discriminant 0, at any depth. A field default makes such a field valid; defaults do not apply inside a nested `variante`. A niche `variante` (`Option[*T]`) can only be switched to the empty entry.
+- `Eintrag/setzbar` is false if zero is no valid value for the payload: `*T`, `[*]T`, `*dyn`, routine values, or `Beliebig`, at any depth. A field default makes such a field valid. A nested `variante` starts as its entry with discriminant 0, or as its first entry if there is none (`k/memory-safety-and-context.md` 2.1); its payload must be valid too. A niche `variante` (`Option[*T]`) can only be switched to the empty entry.
 - Pointers into the payload taken before the switch must not be used afterwards. A plain assignment `v = /Anders` has the same gap; closing it is memory safety work.
 
 ---

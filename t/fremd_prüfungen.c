@@ -1318,7 +1318,7 @@ fremd_prüfer_vm_prüfen(SPF_schöpfer_t* schöpfer, Fremd_Prüfer* prüfer)
     const char* null_feld =
         "C || fremd »c« { abs || (x | G32) -> G32. }\n"
         "S || schablone { a | G64. b | G64. }\n"
-        "Ausführen || () -> G32 { x |= C/abs(-1). z | *S. y |= z/b. ergo 0. }\n";
+        "Ausführen || () -> G32 { x |= C/abs(-1). z | *S = undefiniert. y |= z/b. ergo 0. }\n";
     erg = qs_fremd_vm_lauf(&sp, bs, null_feld, SPF_OPT_STUFE_O0, fremd, ausgabe, (g64)sizeof(ausgabe));
     TEST_ANNAHME(!erg.erfolgreich && qs_fremd_text_enthält(erg.fehler_text, "Speicherzugriff"), "Nullseite");
 

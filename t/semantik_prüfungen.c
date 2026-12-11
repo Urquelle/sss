@@ -130,6 +130,7 @@ semantik_prüfer_alle_prüfungen_ausführen(SPF_schöpfer_t* schöpfer, Semantik
     semantik_prüfer_prüfung_ausführen(schöpfer, prüfer, bis_text("Variante Layout, Tag-Typ & Fehler"), semantik_prüfer_variante_layout_und_fehler_prüfen, ausgabe);
     semantik_prüfer_prüfung_ausführen(schöpfer, prüfer, bis_text("Weiche Erschöpfung, OR-Bindung & Immutabilität"), semantik_prüfer_weiche_erschöpfung_und_muster_prüfen, ausgabe);
     semantik_prüfer_prüfung_ausführen(schöpfer, prüfer, bis_text("Mehrfach-Rückgabe, benamtes ergo & oder_ergo"), semantik_prüfer_mehrfach_rückgabe_und_oder_ergo_prüfen, ausgabe);
+    semantik_prüfer_prüfung_ausführen(schöpfer, prüfer, bis_text("Werte ohne Anfangswert: nullbare Typen, Zuweisung vor dem Lesen"), semantik_prüfer_wert_vor_lesen_prüfen, ausgabe);
     semantik_prüfer_prüfung_ausführen(schöpfer, prüfer, bis_text("Vertrag, impl, dyn, Generics & Typ-Aliase"), semantik_prüfer_vertrag_impl_und_generiks_prüfen, ausgabe);
     semantik_prüfer_prüfung_ausführen(schöpfer, prüfer, bis_text("Speichersicherheit, konst, [*]T & Umgebung"), semantik_prüfer_speicher_sicherheit_und_umgebung_prüfen, ausgabe);
 }
@@ -684,7 +685,7 @@ Prüfung_Ergebnis
 semantik_prüfer_zeiger_spezifizierung_prüfen(SPF_schöpfer_t* schöpfer, Semantik_Prüfer* prüfer)
 {
     (void)prüfer;
-    SYN_asb_t* asb = semantik_prüfer_asb_erstellen(schöpfer, bis_text("Zeiger | *G32."));
+    SYN_asb_t* asb = semantik_prüfer_asb_erstellen(schöpfer, bis_text("Zeiger | *G32 = undefiniert."));
 
     SEM_t* sem_asb = semantik_prüfer_semantik_ausführen(schöpfer, asb, false);
     TEST_ANNAHME_IST_NICHT_NULL(sem_asb, FEHLER_SEMANTIK_UNBEKANNTER_AUSDRUCK);
@@ -722,7 +723,7 @@ Prüfung_Ergebnis
 semantik_prüfer_routine_spezifizierung_prüfen(SPF_schöpfer_t* schöpfer, Semantik_Prüfer* prüfer)
 {
     (void)prüfer;
-    SYN_asb_t* asb = semantik_prüfer_asb_erstellen(schöpfer, bis_text("Callback | (G32) -> G32."));
+    SYN_asb_t* asb = semantik_prüfer_asb_erstellen(schöpfer, bis_text("Callback | (G32) -> G32 = undefiniert."));
 
     SEM_t* sem_asb = semantik_prüfer_semantik_ausführen(schöpfer, asb, false);
     TEST_ANNAHME_IST_NICHT_NULL(sem_asb, FEHLER_SEMANTIK_UNBEKANNTER_AUSDRUCK);
@@ -1050,15 +1051,15 @@ semantik_prüfer_datentypen_kompatibel_prüfen(SPF_schöpfer_t* schöpfer, Seman
     SYN_asb_t* asb = semantik_prüfer_asb_erstellen(schöpfer, bis_text(
         "a | G8 = 5.\n"
         "b | N16 = 42.\n"
-        "z1 | *G32.\n"
-        "z2 | *Text.\n"
-        "ze | *Einheit.\n"
+        "z1 | *G32 = undefiniert.\n"
+        "z2 | *Text = undefiniert.\n"
+        "ze | *Einheit = undefiniert.\n"
         "f4 | [4]G32.\n"
         "f8 | [8]G32.\n"
         "fs | []G32.\n"
         "ft | []Text.\n"
-        "r1 | (G32) -> G32.\n"
-        "r2 | (G32) -> Text.\n"));
+        "r1 | (G32) -> G32 = undefiniert.\n"
+        "r2 | (G32) -> Text = undefiniert.\n"));
     SEM_t* sem = semantik_prüfer_semantik_ausführen(schöpfer, asb, false);
     TEST_ANNAHME_IST_NICHT_NULL(sem, "Semantik fehlgeschlagen");
     TEST_ANNAHME_GL_G32(0, bis_feld_anzahl(sem->diagnostik->meldungen), "Untypisierte Literale und Basis-Deklarationen dürfen keine Fehler erzeugen");
@@ -1494,6 +1495,123 @@ semantik_prüfer_mehrfach_rückgabe_und_oder_ergo_prüfen(SPF_schöpfer_t* schö
     TEST_ANNAHME_IST_NICHT_NULL(sem8, "Semantik fehlgeschlagen");
     TEST_ANNAHME_GL_G32(1, spf_diagnostik_hat_meldung(*sem8->diagnostik, SPF_FEHLER_KENNUNG_GENERIK_FEHLER),
         "oder_ergo kann einen Zeiger ohne Standardwert nicht füllen");
+
+    return prüfung_ergebnis_erfolg();
+}
+
+// sss-fja: Ein Wert ohne Anfangswert muss null als gültigen Wert haben, sonst muss er vor dem Lesen zugewiesen sein
+Prüfung_Ergebnis
+semantik_prüfer_wert_vor_lesen_prüfen(SPF_schöpfer_t* schöpfer, Semantik_Prüfer* prüfer)
+{
+    (void)prüfer;
+#define QW_K \
+    "S || schablone { z | *G32. n | G32. }\n" \
+    "T || schablone { s | S. k | *G32. }\n" \
+    "Id || (x | G32) -> G32 { ergo x. }\n" \
+    "Ok || schablone { f | (G32) -> G32 = Id. }\n" \
+    "FüS || (p | *S) { }\n" \
+    "PM || schablone { z | *G32. }\n" \
+    "impl PM { Init || (*ego) { } }\n" \
+    "W || variante { A = 5. B = 6. }\n" \
+    "g | G32 = 1.\n"
+    // Gültig: keine Meldung
+    static const char* const gültig[] = {
+        "Ausführen || (c | Bool) -> G32 { a | G32 = 1. b | G32 = 2. x | *G32. wenn c { x = &a. } sonst { x = &b. } ergo *x. }",
+        "Ausführen || () -> G32 { a | G32 = 1. x | *G32. x = &a. ergo *x. }",
+        "Ausführen || (c | Bool) -> G32 { a | G32 = 1. b | G32 = 2. x | *G32. weiche c { wahr => { x = &a. } unwahr => { x = &b. } } ergo *x. }",
+        "Ausführen || (c | Bool) -> G32 { a | G32 = 1. x | *G32. wenn c { ergo 0. } x = &a. ergo *x. }",
+        "Ausführen || () -> G32 { a | G32 = 1. x | *G32. solange wahr { x = &a. raus. } ergo *x. }",
+        "Ausführen || () -> G32 { a | G32 = 1. s | S. s/z = &a. ergo *s/z + s/n. }",
+        "Ausführen || () -> G32 { a | G32 = 1. t | T. t/s/z = &a. t/k = &a. ergo *t/s/z + *t/k. }",
+        "Ausführen || () -> G32 { a | G32 = 1. s | S. s = { /z = &a }. ergo *s/z. }",
+        "Ausführen || () -> G32 { x | *G32 = undefiniert. ergo 0. }",
+        "Ausführen || () -> G32 { x | *G32. ergo 0. }",
+        "Ausführen || () -> G32 { o | Ok. ergo o/f(1). }",
+        "Ausführen || () -> G32 { w | W. weiche w { /A => { ergo 1. } /B => { ergo 2. } } }",
+        "Ausführen || () -> G32 { a | [3]G32. a[0] = 1. ergo a[0]. }",
+        "Ausführen || () -> G32 { a | G32 = 1. s | S. s/z = &a. t | S = s. ergo *t/z. }",
+        ("F || (p | *G32) -> (*G32; G32) { ergo p; 1. }\n"
+         "Ausführen || () -> G32 { a | G32 = 1. x | *G32. n | G32. x; n = F(&a). ergo n. }"),
+    };
+    for (size_t i = 0; i < sizeof(gültig) / sizeof(gültig[0]); ++i)
+    {
+        char* text = schöpfer->pspeicher->Anfordern(schöpfer->pspeicher, 512 + strlen(gültig[i]));
+        snprintf(text, 512 + strlen(gültig[i]), "%s%s\n", QW_K, gültig[i]);
+        SYN_asb_t* asb = semantik_prüfer_asb_erstellen(schöpfer, bis_text(text));
+        SEM_t* sem = semantik_prüfer_semantik_ausführen(schöpfer, asb, true);
+        TEST_ANNAHME_IST_NICHT_NULL(sem, "Semantik fehlgeschlagen");
+        if (bis_feld_anzahl(sem->diagnostik->meldungen) != 0)
+        {
+            fprintf(stderr, "\n  gültiger Fall %zu: %.*s\n", i, (int)strlen(gültig[i]), gültig[i]);
+        }
+        TEST_ANNAHME_GL_G32(0, bis_feld_anzahl(sem->diagnostik->meldungen), "Gültiger Fall darf nichts melden");
+    }
+
+    // Fehler: null ist kein gültiger Wert, oder die Zuweisung fehlt auf einem Weg
+    static const char* const fehler[] = {
+        "Ausführen || () -> G32 { x | *G32. ergo *x. }",
+        "Ausführen || (c | Bool) -> G32 { a | G32 = 1. x | *G32. wenn c { x = &a. } ergo *x. }",
+        "Ausführen || () -> G32 { a | G32 = 1. x | *G32. solange unwahr { x = &a. } ergo *x. }",
+        "Ausführen || () -> G32 { a | G32 = 1. s | S. s/n = 3. ergo *s/z. }",
+        "Ausführen || () -> G32 { s | S. t | S = s. ergo 0. }",
+        "Ausführen || () -> G32 { a | G32 = 1. t | T. t/s/z = &a. ergo *t/k. }",
+        "Ausführen || () -> G32 { a | [2]*G32. a[0] = &g. ergo *a[0]. }",
+        "Ausführen || () -> G32 { x | *G32. <ende>. ergo 0. }",
+        "Ausführen || () -> G32 { s | S = { /n = 1 }. ergo 0. }",
+        "Ausführen || () -> G32 { s | S = {}. ergo 0. }",
+        "Ausführen || () -> G32 { a | [2]*G32 = { &g }. ergo 0. }",
+        "F || (?T | typ) { x | T. y |= x. }\nAusführen || () -> G32 { F(*G32). ergo 0. }",
+        "Ausführen || () -> G32 { x | *G32 = nichts. ergo 0. }",
+    };
+    for (size_t i = 0; i < sizeof(fehler) / sizeof(fehler[0]); ++i)
+    {
+        char* text = schöpfer->pspeicher->Anfordern(schöpfer->pspeicher, 512 + strlen(fehler[i]));
+        snprintf(text, 512 + strlen(fehler[i]), "%s%s\n", QW_K, fehler[i]);
+        SYN_asb_t* asb = semantik_prüfer_asb_erstellen(schöpfer, bis_text(text));
+        SEM_t* sem = semantik_prüfer_semantik_ausführen(schöpfer, asb, true);
+        TEST_ANNAHME_IST_NICHT_NULL(sem, "Semantik fehlgeschlagen");
+        if (bis_feld_anzahl(sem->diagnostik->meldungen) == 0)
+        {
+            fprintf(stderr, "\n  Fehlerfall %zu: %.*s\n", i, (int)strlen(fehler[i]), fehler[i]);
+        }
+        TEST_ANNAHME(bis_feld_anzahl(sem->diagnostik->meldungen) >= 1, "Dieser Fall muss einen Fehler melden");
+    }
+
+    // Globale Variablen brauchen einen Wert, wenn null ungültig ist
+    static const char* const global[] = {
+        "x | *G32.\nAusführen || () -> G32 { ergo 0. }\n",
+        "S || schablone { z | *G32. }\nx | S.\nAusführen || () -> G32 { ergo 0. }\n",
+        "x | (G32) -> G32.\nAusführen || () -> G32 { ergo 0. }\n",
+    };
+    for (size_t i = 0; i < sizeof(global) / sizeof(global[0]); ++i)
+    {
+        SYN_asb_t* asb = semantik_prüfer_asb_erstellen(schöpfer, bis_text((char*)global[i]));
+        SEM_t* sem = semantik_prüfer_semantik_ausführen(schöpfer, asb, true);
+        TEST_ANNAHME_IST_NICHT_NULL(sem, "Semantik fehlgeschlagen");
+        TEST_ANNAHME_GL_G32(1, spf_diagnostik_hat_meldung(*sem->diagnostik, SPF_FEHLER_KENNUNG_GENERIK_FEHLER),
+            "Globale Variable ohne Wert muss einen Fehler melden");
+    }
+
+    // `&x` und Methodenaufrufe vor der Zuweisung: Warnung, kein Fehler; danach gilt `x` als zugewiesen
+    static const char* const warnung[] = {
+        "Ausführen || () -> G32 { s | S. FüS(&s). ergo 0. }",
+        "Ausführen || () -> G32 { s | S. FüS(&s). ergo s/n. }",
+        "Ausführen || () -> G32 { p | PM. p/Init(). ergo 0. }",
+        "Ausführen || () -> G32 { a | [2]S. FüS(&a[1]). ergo 0. }",
+    };
+    for (size_t i = 0; i < sizeof(warnung) / sizeof(warnung[0]); ++i)
+    {
+        char* text = schöpfer->pspeicher->Anfordern(schöpfer->pspeicher, 512 + strlen(warnung[i]));
+        snprintf(text, 512 + strlen(warnung[i]), "%s%s\n", QW_K, warnung[i]);
+        SYN_asb_t* asb = semantik_prüfer_asb_erstellen(schöpfer, bis_text(text));
+        SEM_t* sem = semantik_prüfer_semantik_ausführen(schöpfer, asb, true);
+        TEST_ANNAHME_IST_NICHT_NULL(sem, "Semantik fehlgeschlagen");
+        TEST_ANNAHME_GL_G32(1, spf_diagnostik_hat_meldung(*sem->diagnostik, SPF_FEHLER_KENNUNG_ADRESSE_VOR_WERT),
+            "Adresse vor der Zuweisung muss warnen");
+        TEST_ANNAHME_GL_G32(0, spf_diagnostik_hat_meldung(*sem->diagnostik, SPF_FEHLER_KENNUNG_GENERIK_FEHLER),
+            "Adresse vor der Zuweisung ist nur eine Warnung");
+    }
+#undef QW_K
 
     return prüfung_ergebnis_erfolg();
 }
