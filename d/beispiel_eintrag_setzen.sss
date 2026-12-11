@@ -1,0 +1,94 @@
+## Beispielprogramm: den Eintrag einer `variante` über `Selbst/Beliebig` wechseln (k/introspection.md 5.4)
+## Ausführen: e/sss d/beispiel_eintrag_setzen.sss
+## Nativ:     e/sss --backend x64 -o e/eintrag_setzen.exe d/beispiel_eintrag_setzen.sss
+
+Selbst || #import "std/selbst.sss".
+#lade "std/ea.sss"
+
+Stil || schablone { dicke | G32 = 2. gefüllt | Bool. }
+
+Form || variante
+{
+    Leer.
+    Kreis | { radius | G32. stil | Stil. }.
+    Rechteck | { breite | G32. höhe | G32. }.
+    Verweis | *G32.
+}
+
+## Ein kleiner Deserialisierer: Eintrag nach Namen wählen, dann die Ganzzahlfelder der Reihe nach füllen
+Lies || (w | Selbst/Beliebig; name | Text; zahlen | []G32) -> Bool
+{
+    weiche w/typ/art
+    {
+        /Variante(einträge) =>
+        {
+            i | N64 = 0.
+            solange i < einträge/länge
+            {
+                ## Für `*G32` ist null kein Wert: solche Einträge sind nicht setzbar
+                wenn einträge[i]/name == name ∧ einträge[i]/setzbar
+                {
+                    Selbst/SetzeEintrag(w; i).
+                    Fülle(w; zahlen).
+                    ergo wahr.
+                }
+                i += 1.
+            }
+        }
+        sonst => {}
+    }
+    ergo unwahr.
+}
+
+## Nicht angegebene Felder behalten ihren Anfangswert (hier den Standard aus `Stil`)
+Fülle || (w | Selbst/Beliebig; zahlen | []G32)
+{
+    i | N64 = 0.
+    solange i < Selbst/Länge(w)
+    {
+        feld | Selbst/Beliebig = Selbst/Feld(w; i).
+        wenn feld/typ == Selbst/Info(G32) ∧ i < zahlen/länge
+        {
+            *Selbst/AlsVeränderlich(G32; feld) = zahlen[i].
+        }
+        i += 1.
+    }
+}
+
+Zeige || (f | *konst Form)
+{
+    weiche *f
+    {
+        /Leer => { AusgabeZeile(»leer«). }
+        /Kreis { /radius; /stil } => { AusgabeZeile(»Kreis {}, Strich {}«; radius; stil/dicke). }
+        /Rechteck { /breite; /höhe } => { AusgabeZeile(»Rechteck {} x {}«; breite; höhe). }
+        /Verweis(z) => { AusgabeZeile(»Verweis {}«; *z). }
+    }
+}
+
+Ausführen || () -> G32
+{
+    zahlen | [2]G32.
+    zahlen[0] = 3.
+    zahlen[1] = 4.
+
+    form | Form = /Leer.
+    gelesen | Bool = Lies(&form; »Rechteck«; zahlen).
+    annahme(gelesen).
+    Zeige(&form).
+
+    gelesen = Lies(&form; »Kreis«; zahlen).
+    annahme(gelesen).
+    Zeige(&form).
+    weiche form
+    {
+        /Kreis { /radius; /stil } => { annahme(radius == 3 ∧ stil/dicke == 2 ∧ ¬stil/gefüllt). }
+        sonst => { unerreichbar. }
+    }
+
+    ## Ein nicht setzbarer Eintrag lässt den Wert unverändert
+    gelesen = Lies(&form; »Verweis«; zahlen).
+    annahme(¬gelesen).
+    Zeige(&form).
+    ergo 0.
+}

@@ -67,7 +67,7 @@ and passed on. The same type gives the same pointer, so `==` compares types.
 | `/Feld` | `element`, `länge`, `konstant` |
 | `/Sicht` | `element`, `konstant` |
 | `/Schablone` | `[]Feldangabe`: `name`, `typ`, `versatz`, `eingebettet`, `konstant`, `marken` |
-| `/Variante` | `[]Eintrag`: `name`, `kennzahl`, `felder`, `marken` |
+| `/Variante` | `[]Eintrag`: `name`, `kennzahl`, `felder`, `marken`, `setzbar`, `anfang` |
 | `/Routinentyp`, `/Routine` | `Signatur`: `parameter`, `ergebnisse`, `variadisch`, `fremd` |
 | `/Dyn` | `vertrag` |
 | `/Vertrag` | `methoden`, `typen`, `konstanten`, `oberverträge` |
@@ -128,6 +128,7 @@ Ausführen || () -> G32
 | `Element(w; i)` | element of an array or slice |
 | `Ziel(w)` | what a pointer points to |
 | `AktiverEintrag(w)` | index of the active entry of a `variante` |
+| `SetzeEintrag(w; i)` | switches a `variante` to entry `i` |
 | `AlsGanzzahl(w)`, `AlsDezimalzahl(w)` | the number as `G128` or `D64` |
 
 - A wrong type, a wrong kind or an index out of range aborts the program. Compare
@@ -136,7 +137,63 @@ Ausführen || () -> G32
   parameter or a `konst` variable. What you reach through it is then read only too.
 - The fields `daten`, `typ` and `veränderlich` can be read but not changed, and there is no
   literal for a `Beliebig`.
-- The active entry of a `variante` cannot be changed through a `Beliebig` yet.
+
+### Changing the entry of a `variante`
+
+`SetzeEintrag(w; i)` switches the value to the entry at position `i` in `/Variante`. The payload
+then looks like a variable declared without a value, zeroed and with the field defaults, and is
+filled through `Feld`. This is what a deserializer needs:
+
+```sss
+Selbst || #import "std/selbst.sss".
+
+Form || variante { Leer. Rechteck | { breite | G32. höhe | G32. }. }
+
+Lies || (w | Selbst/Beliebig; name | Text; zahlen | []G32)
+{
+    weiche w/typ/art
+    {
+        /Variante(einträge) =>
+        {
+            i | N64 = 0.
+            solange i < einträge/länge
+            {
+                wenn einträge[i]/name == name
+                {
+                    Selbst/SetzeEintrag(w; i).
+                    k | N64 = 0.
+                    solange k < Selbst/Länge(w)
+                    {
+                        *Selbst/AlsVeränderlich(G32; Selbst/Feld(w; k)) = zahlen[k].
+                        k += 1.
+                    }
+                }
+                i += 1.
+            }
+        }
+        sonst => {}
+    }
+}
+
+Ausführen || () -> G32
+{
+    form | Form = /Leer.
+    maße | [2]G32.
+    maße[0] = 3.
+    maße[1] = 4.
+    Lies(&form; »Rechteck«; maße).
+    weiche form { /Rechteck { /breite; /höhe } => { #ausgabe breite * höhe } sonst => {} }   ## 12
+    ergo 0.
+}
+```
+
+- It aborts if the value is `konst`, if `i` is out of range or if the entry is not `setzbar`.
+- An entry is not `setzbar` if zero is no valid value for its payload: `*T`, `[*]T`, `*dyn`,
+  routine values, `Beliebig` or a `variante` without an entry of discriminant 0, also inside
+  fields. A field default makes such a field valid. `Option[*T]` can be switched to `/Nichts` only.
+- `anfang` holds the bytes the value has after switching; it is empty if the entry is not `setzbar`.
+- Switching to the entry that is already active resets its payload.
+- A pointer or `Beliebig` into the payload that you got before switching must not be used afterwards.
 
 ## The type behind `*dyn`
 

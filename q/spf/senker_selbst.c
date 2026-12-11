@@ -373,6 +373,136 @@ senker_selbst_felder(SPF_senker_t* s, g32 adr, SEM_datentyp_t* sicht, SEM_datent
     }
 }
 
+// Ist null ein gültiger Wert von `dt`? Mit `standards` zählen die Feldstandards, wie sie eine Variable
+// ohne Anfangswert bekommt. In den Nutzdaten einer inneren Variante gelten sie nicht.
+static w32
+senker_selbst_setzbar(SEM_datentyp_t* dt, w32 standards)
+{
+    dt = senker_selbst_voll(dt);
+    switch (dt->art)
+    {
+        case SPF_DATENTYP_ART_ZEIGER:
+        case SPF_DATENTYP_ART_ROUTINE:
+        case SPF_DATENTYP_ART_DYN:
+            return false;
+        case SPF_DATENTYP_ART_FELD: // eine Sicht (Anzahl < 0) ist genullt leer
+            return dt->feld.anzahl <= 0 || senker_selbst_setzbar(dt->feld.basis, standards);
+        case SPF_DATENTYP_ART_SCHABLONE:
+            if (dt->ist_umgebung)
+            {
+                return false;
+            }
+            for (g32 i = 0; i < bis_feld_anzahl(dt->schablone.eigenschaften); ++i)
+            {
+                SEM_datentyp_schablone_eigenschaft_t* e = bis_feld_zgr_element(dt->schablone.eigenschaften, i);
+                if (!(standards && e->standard != NULL) && !senker_selbst_setzbar(e->datentyp, standards))
+                {
+                    return false;
+                }
+            }
+            return true;
+        case SPF_DATENTYP_ART_VARIANTE:
+            if (dt->variante.ist_nische)
+            {
+                return true; // null ist die leere Variante
+            }
+            for (g32 i = 0; i < bis_feld_anzahl(dt->variante.einträge); ++i)
+            {
+                SEM_datentyp_variante_eintrag_t* e = bis_feld_zgr_element(dt->variante.einträge, i);
+                if (e->tag != 0)
+                {
+                    continue;
+                }
+                if (e->art == SYN_VARIANTE_EINTRAG_EINZEL)
+                {
+                    return senker_selbst_setzbar(e->einzel_typ, false);
+                }
+                for (g32 k = 0; e->art == SYN_VARIANTE_EINTRAG_TUPEL && k < bis_feld_anzahl(e->tupel_typen); ++k)
+                {
+                    if (!senker_selbst_setzbar(*(SEM_datentyp_t**)bis_feld_zgr_element(e->tupel_typen, k), false))
+                    {
+                        return false;
+                    }
+                }
+                return e->art != SYN_VARIANTE_EINTRAG_FELDER || e->felder_schablone == NULL ||
+                    senker_selbst_setzbar(e->felder_schablone, false);
+            }
+            return false; // keine Kennzahl 0
+        default:
+            return true;
+    }
+}
+
+// Darf `SetzeEintrag` zu diesem Eintrag wechseln?
+static w32
+senker_selbst_eintrag_setzbar(SEM_datentyp_t* variante, SEM_datentyp_variante_eintrag_t* e)
+{
+    if (variante->variante.ist_nische)
+    {
+        return e->tag == variante->variante.nische_leer_tag;
+    }
+    if (e->art == SYN_VARIANTE_EINTRAG_EINZEL)
+    {
+        return senker_selbst_setzbar(e->einzel_typ, true);
+    }
+    if (e->art == SYN_VARIANTE_EINTRAG_TUPEL)
+    {
+        for (g32 k = 0; k < bis_feld_anzahl(e->tupel_typen); ++k)
+        {
+            if (!senker_selbst_setzbar(*(SEM_datentyp_t**)bis_feld_zgr_element(e->tupel_typen, k), true))
+            {
+                return false;
+            }
+        }
+        return true;
+    }
+    return e->art != SYN_VARIANTE_EINTRAG_FELDER || e->felder_schablone == NULL ||
+        senker_selbst_setzbar(e->felder_schablone, true);
+}
+
+// `setzbar` und `anfang`: ein Abbild der Variante mit diesem Eintrag, das `SetzeEintrag` kopiert
+static void
+senker_selbst_anfang(SPF_senker_t* s, g32 adr, SEM_datentyp_t* element, SEM_datentyp_t* variante,
+    SEM_datentyp_variante_eintrag_t* e)
+{
+    if (!senker_selbst_eintrag_setzbar(variante, e))
+    {
+        return;
+    }
+    senker_selbst_bool(s, adr, element, "setzbar", true);
+
+    g64 größe = variante->größe > 0 ? variante->größe
+        : spf_ir_typ_byte_größe(spf_ir_typ_von_datentyp(variante));
+    SEM_datentyp_t* sicht_dt = NULL;
+    g32 sicht = senker_selbst_feld(s, adr, element, "anfang", &sicht_dt);
+    g32 bild = senker_selbst_sicht(s, sicht, sicht_dt->feld.basis, größe);
+    if (variante->variante.ist_nische)
+    {
+        return; // die leere Variante ist der Nullzeiger
+    }
+    SPF_ir_typ_e tag = senker_variante_tag_ir_typ(variante);
+    senker_emit_speichern(s, bild, senker_konst_ganz(s, tag, e->tag), tag);
+
+    g64 ab = variante->variante.payload_versatz;
+    if (e->art == SYN_VARIANTE_EINTRAG_EINZEL)
+    {
+        senker_standardwerte(s, senker_adresse_versetzen(s, bild, ab), senker_selbst_voll(e->einzel_typ));
+    }
+    else if (e->art == SYN_VARIANTE_EINTRAG_TUPEL)
+    {
+        for (g32 k = 0; k < bis_feld_anzahl(e->tupel_typen); ++k)
+        {
+            g64 versatz = ab + *(g64*)bis_feld_zgr_element(e->tupel_versätze, k);
+            senker_standardwerte(s, senker_adresse_versetzen(s, bild, versatz),
+                senker_selbst_voll(*(SEM_datentyp_t**)bis_feld_zgr_element(e->tupel_typen, k)));
+        }
+    }
+    else if (e->art == SYN_VARIANTE_EINTRAG_FELDER && e->felder_schablone != NULL)
+    {
+        senker_standardwerte(s, senker_adresse_versetzen(s, bild, ab), senker_selbst_voll(e->felder_schablone));
+    }
+}
+
 static void
 senker_selbst_einträge(SPF_senker_t* s, g32 adr, SEM_datentyp_t* sicht, SEM_datentyp_t* variante)
 {
@@ -388,6 +518,7 @@ senker_selbst_einträge(SPF_senker_t* s, g32 adr, SEM_datentyp_t* sicht, SEM_dat
         senker_selbst_name(s, ziel, element, "name", e->name);
         senker_selbst_ganz(s, ziel, element, "kennzahl", e->tag);
         senker_selbst_marken(s, ziel, element, e->marken);
+        senker_selbst_anfang(s, ziel, element, variante, e);
 
         SEM_datentyp_t* felder_dt = NULL;
         g32 felder = senker_selbst_feld(s, ziel, element, "felder", &felder_dt);

@@ -76,6 +76,8 @@ Eintrag || schablone
     kennzahl | G64.
     felder   | []Feldangabe.             ## Nutzdaten, sonst leer
     marken   | []Text.
+    setzbar  | Bool.                     ## `SetzeEintrag` kann dorthin wechseln
+    anfang   | []konst N8.               ## Bytes des ganzen Werts nach dem Wechsel; leer, wenn nicht setzbar
 }
 
 Signatur || schablone
@@ -280,6 +282,33 @@ AktiverEintrag || (wert | Beliebig) -> N64
                     i += 1.
                 }
             }
+        }
+        sonst => {}
+    }
+    unerreichbar.
+}
+
+## Wechselt den aktiven Eintrag einer `variante`; `i` ist die Stelle in `/Variante(einträge)`. Die Nutzdaten
+## stehen danach wie in einer Variable ohne Anfangswert (null bzw. Feldstandards) und lassen sich über
+## `Feld` füllen. Bricht ab, wenn der Wert `konst` war oder der Eintrag nicht `setzbar` ist, weil null
+## für seine Nutzdaten kein gültiger Wert ist (`*T`, `[*]T`, `*dyn`, Routinenwert).
+## Zeiger, die vorher in die Nutzdaten geholt wurden, dürfen nicht mehr benutzt werden.
+SetzeEintrag || (wert | Beliebig; i | N64)
+{
+    weiche wert/typ/art
+    {
+        /Variante(einträge) =>
+        {
+            annahme(wert/veränderlich).
+            eintrag | Eintrag = einträge[i].
+            annahme(eintrag/setzbar).
+            j | N64 = 0.
+            solange j < eintrag/anfang/länge
+            {
+                *Umdeuten(N8; wert/daten + j) = eintrag/anfang[j].
+                j += 1.
+            }
+            ergo.
         }
         sonst => {}
     }

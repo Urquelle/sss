@@ -132,14 +132,24 @@ What is reached from a `Beliebig` (field, element, pointer target) is writable o
 | `Element(w; i)` | element of an array or slice |
 | `Ziel(w)` | what a pointer points to |
 | `AktiverEintrag(w)` | index of the active entry in `/Variante` |
+| `SetzeEintrag(w; i)` | switches a `variante` to the entry at index `i` (section 5.4) |
 | `AlsGanzzahl(w)`, `AlsDezimalzahl(w)` | the number as `G128` or `D64` |
 | `Dahinter(d)` | a `Beliebig` for the object behind a `*dyn` |
 
-A wrong kind, a wrong type or an index out of range aborts, like a bounds check; there is no `Option` result, since `Option` is not built in. A program that is unsure compares `w/typ` or looks at `w/typ/art` first. Changing the active entry of a `variante` is not possible yet (`sss-2e7.5`).
+A wrong kind, a wrong type or an index out of range aborts, like a bounds check; there is no `Option` result, since `Option` is not built in. A program that is unsure compares `w/typ` or looks at `w/typ/art` first.
 
 ### 5.3 Type behind `*dyn Vertrag`
 
 `Selbst/Info(d)` keeps describing the static type `*dyn Vertrag`. `Selbst/Dahinter(d)` gives the object: its `typ` is the type behind, and the routines above give access. A `*dyn` does not convert to `Beliebig` on its own.
+
+### 5.4 Changing the active entry (`sss-2e7.5`)
+
+A generic deserializer cannot build a value of an unknown type first, so `SetzeEintrag(w; i)` switches in place and the payload is filled afterwards through `Feld(w; i)`. The entry is chosen by index, as in `AktiverEintrag`.
+
+- The payload then looks like a variable without a value: zeroed, with the field defaults. This also happens if the entry was active before.
+- It aborts if `w` is not writable, the index is out of range or the entry is not `setzbar`.
+- `Eintrag/setzbar` is false if zero is no valid value for the payload: `*T`, `[*]T`, `*dyn`, routine values, `Beliebig` or a `variante` without an entry of discriminant 0, at any depth. A field default makes such a field valid; defaults do not apply inside a nested `variante`. A niche `variante` (`Option[*T]`) can only be switched to the empty entry.
+- Pointers into the payload taken before the switch must not be used afterwards. A plain assignment `v = /Anders` has the same gap; closing it is memory safety work.
 
 ---
 
@@ -197,6 +207,7 @@ Each is a separate concept or ticket:
 - Almost all routines of `Beliebig` are SSS code in `std/selbst.sss`. The compiler adds only the conversion from `*T`, `Dahinter`, and `Umdeuten`, an unchecked cast that only this module may call.
 - `Dahinter` needs no change to method tables or backends: at the call site the table pointer is compared with the table of every `impl` of the contract. Without a `Dahinter` in the program no tables are created for those types.
 - `Symbol` carries `kennzahl_größe` and `kennzahl_vorzeichen` for `AktiverEintrag`; `Feldangabe` and `/Feld` carry `konstant`.
+- `SetzeEintrag` is SSS code too: it copies `Eintrag/anfang`, an image of the whole value that the Ersteller builds next to the table (`senker_selbst_anfang`). Backends need nothing new.
 
 ---
 

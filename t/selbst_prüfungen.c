@@ -181,6 +181,52 @@ static const char qs_selbst_beliebig[] =
     "  ergo 0.\n"
     "}\n";
 
+// `SetzeEintrag`: Kennzahlen, Feldstandards, nicht setzbare Einträge
+static const char qs_selbst_setzen[] =
+    QS_SW
+    "Option[T] || variante { Nichts. Etwas | T. }\n"
+    "Server || schablone { port | G32 = 80. aktiv | Bool. rechne | (G32) -> G32 = Doppelt. }\n"
+    "Doppelt || (x | G32) -> G32 { ergo x * 2. }\n"
+    "Innen || variante { A = 5. B = 6. }\n"
+    "Null_Zuerst || variante { Aus. An | G32. }\n"
+    "Ding || variante { Leer. Zahl | G64. Paar | (Server; N8). Viele | [2]Server. Kasten | { s | Server. t | Text. }.\n"
+    "  Zeiger | *G32. Mehr | [*]N8. Wert | Selbst/Beliebig. Fremd | Innen. Gut | Null_Zuerst.\n"
+    "  Rechne | (G32) -> G32. Vielleicht | Option[*G32]. Tief | { z | *G32. }. Sicht | []*G32. }\n"
+    "Breit || variante(N16) { Aus = 3. An = 700. }\n"
+    "Vorz || variante(G16) { Minus = -2. Plus = 7. }\n"
+    "Einträge || (s | *konst Selbst/Symbol) -> []Selbst/Eintrag\n"
+    "{\n"
+    "  weiche s/art { /Variante(e) => { ergo e. } sonst => {} }\n"
+    "  leer | []Selbst/Eintrag = {}. ergo leer.\n"
+    "}\n"
+    "Setze || (w | Selbst/Beliebig; i | N64) { Selbst/SetzeEintrag(w; i). }\n"
+    "Wert || (w | Selbst/Beliebig) -> G128 { ergo Selbst/AlsGanzzahl(w). }\n"
+    "Ausführen || () -> G32\n"
+    "{\n"
+    "  d | Ding = /Zahl(-1).\n"
+    "  e |= Einträge(Selbst/Info(Ding)).\n"
+    "  annahme(e[0]/setzbar ∧ e[1]/setzbar ∧ e[2]/setzbar ∧ e[3]/setzbar ∧ e[4]/setzbar).\n"
+    "  annahme(¬e[5]/setzbar ∧ ¬e[6]/setzbar ∧ ¬e[7]/setzbar ∧ ¬e[8]/setzbar ∧ e[9]/setzbar).\n"
+    "  annahme(¬e[10]/setzbar ∧ e[11]/setzbar ∧ ¬e[12]/setzbar ∧ e[13]/setzbar ∧ e[5]/anfang/länge == 0).\n"
+    "  Setze(&d; 2). annahme(Selbst/AktiverEintrag(&d) == 2).\n"
+    "  annahme(Wert(Selbst/Feld(Selbst/Feld(&d; 0); 0)) == 80 ∧ Wert(Selbst/Feld(&d; 1)) == 0).\n"
+    "  *Selbst/AlsVeränderlich(N8; Selbst/Feld(&d; 1)) = 9.\n"
+    "  weiche d { /Paar(s; n) => { annahme(s/port == 80 ∧ s/rechne(4) == 8 ∧ n == 9). } sonst => { unerreichbar. } }\n"
+    "  Setze(&d; 2). annahme(Wert(Selbst/Feld(&d; 1)) == 0).\n"
+    "  Setze(&d; 3). annahme(Wert(Selbst/Feld(Selbst/Element(Selbst/Feld(&d; 0); 1); 0)) == 80).\n"
+    "  Setze(&d; 4). annahme(Wert(Selbst/Feld(Selbst/Feld(&d; 0); 0)) == 80).\n"
+    "  annahme(*Selbst/Als(Text; Selbst/Feld(&d; 1)) == »«).\n"
+    "  Setze(&d; 1). annahme(Wert(Selbst/Feld(&d; 0)) == 0).\n"
+    "  Setze(&d; 0). annahme(Selbst/Länge(&d) == 0).\n"
+    "  b | Breit = /Aus. Setze(&b; 1). annahme(b == /An). Setze(&b; 0). annahme(b == /Aus).\n"
+    "  v | Vorz = /Plus. Setze(&v; 0). annahme(v == /Minus).\n"
+    "  zahl | G32 = 1. o | Option[*G32] = /Etwas(&zahl). Setze(&o; 0). annahme(o == /Nichts).\n"
+    "  n |= #! Einträge(Selbst/Info(Ding))[2]/anfang/länge.\n"
+    "  annahme(n == Selbst/Info(Ding)/größe).\n"
+    "  #ausgabe 2718\n"
+    "  ergo 0.\n"
+    "}\n";
+
 // Methoden, Verträge, Module und abhängige `#wenn`
 static const char qs_selbst_stufe4[] =
     QS_SW
@@ -326,8 +372,8 @@ selbst_prüfer_ausführung_prüfen(SPF_schöpfer_t* schöpfer, Selbst_Prüfer* p
 #endif
 
     const SPF_opt_stufe_e stufen[] = {SPF_OPT_STUFE_O0, SPF_OPT_STUFE_O2};
-    const char* const programme[] = {qs_selbst_programm, qs_selbst_beliebig, qs_selbst_stufe4};
-    for (g32 i = 0; i < 6; ++i)
+    const char* const programme[] = {qs_selbst_programm, qs_selbst_beliebig, qs_selbst_stufe4, qs_selbst_setzen};
+    for (g32 i = 0; i < 8; ++i)
     {
         SPF_ir_modul_t* modul = qs_x64_text_zu_ir(
             &sp, bs, bis_text("e/qs_selbst.sss"), bis_text((char*)programme[i / 2]),
@@ -536,7 +582,7 @@ selbst_prüfer_abbruch_prüfen(SPF_schöpfer_t* schöpfer, Selbst_Prüfer* prüf
     (void)prüfer;
     BIS_betriebssystem_t bs = bis_bs();
 
-#define QS_ABB(A) QS_SW "K || schablone { a | konst G32. }\n" \
+#define QS_ABB(A) QS_SW "Option[T] || variante { Nichts. Etwas | T. }\n" "K || schablone { a | konst G32. }\n" \
     "S || (w | Selbst/Beliebig) { p |= Selbst/AlsVeränderlich(G32; w). *p = 1. }\n" \
     "P || (n | G32) { S(&n). }\n" \
     "Ausführen || () -> G32 { x | G32. k | K. w | [2]G32. " A " ergo 0. }"
@@ -549,6 +595,10 @@ selbst_prüfer_abbruch_prüfen(SPF_schöpfer_t* schöpfer, Selbst_Prüfer* prüf
         QS_ABB("S(Selbst/Feld(&k; 1))."),
         QS_ABB("S(Selbst/Feld(&x; 0))."),
         QS_ABB("S(Selbst/Ziel(&x))."),
+        QS_ABB("Selbst/SetzeEintrag(&x; 0)."),
+        QS_ABB("o | Option[G32]. Selbst/SetzeEintrag(&o; 2)."),
+        QS_ABB("o | konst Option[G32] = /Nichts. Selbst/SetzeEintrag(&o; 0)."),
+        QS_ABB("o | Option[*G32] = /Nichts. Selbst/SetzeEintrag(&o; 1)."),
     };
     for (size_t i = 0; i < sizeof(fälle) / sizeof(fälle[0]); ++i)
     {
