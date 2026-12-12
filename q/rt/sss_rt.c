@@ -53,6 +53,16 @@ sss_rt_panik_grund(int64_t grund)
 }
 
 void
+sss_rt_leck_melden(int64_t offen, int64_t doppelt)
+{
+    if (offen == 0 && doppelt == 0) return;
+    fflush(stdout);
+    if (offen != 0) fprintf(stderr, "Warnung: Speicherleck, nicht freigegebene Blöcke aus umgebung/speicherwirt: %lld\n", (long long)offen);
+    if (doppelt != 0) fprintf(stderr, "Warnung: Doppelte Freigaben über umgebung/speicherwirt: %lld\n", (long long)doppelt);
+    fflush(stderr);
+}
+
+void
 sss_rt_panik(int64_t text_id)
 {
     if (text_id >= 0 && text_id < sss_rt_texte_anzahl &&

@@ -60,6 +60,7 @@ x64_anweisung_ruft_auf(SPF_ir_routine_t* routine, const SPF_ir_anweisung_t* ia)
         case SPF_IR_OP_NULLEN:
         case SPF_IR_OP_FADEN_STARTEN:
         case SPF_IR_OP_FADEN_WARTEN:
+        case SPF_IR_OP_LECK_MELDEN:
         case SPF_IR_OP_AUSGABE:
         case SPF_IR_OP_UMGEBUNG_LADEN:
         case SPF_IR_OP_UMGEBUNG_SETZEN:

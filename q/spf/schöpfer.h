@@ -51,6 +51,7 @@ struct SPF_schöpfer_t
     g32 auflösung_tiefe; // verschachtelte Auflösung (Module in Teilprogrammen)
     w32 ohne_sw;   // »--ohne-sw«: keine Selbstwahrnehmung zur Laufzeit (k/introspection.md)
     w32 ziel_sysv; // Ziel (sysv = Linux): bestimmt BETRIEBSSYSTEM in `#wenn` und die Aufrufkonvention
+    g32 sicherheits_modus; // SPF_sicherheits_modus_e aus »--modus«: bestimmt SICHERHEITSMODUS
     SPF_datei_leser_fn datei_leser;
     void* datei_leser_kontext;
 };

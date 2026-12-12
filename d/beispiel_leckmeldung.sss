@@ -1,0 +1,32 @@
+## Beispielprogramm: im Modus »debug« meldet der Standardwirt, was nicht freigegeben wurde
+## Ausführen: e/sss d/beispiel_leckmeldung.sss              (eine Warnung auf stderr)
+## Ohne:      e/sss --modus schnell d/beispiel_leckmeldung.sss
+## Nativ:     e/sss --backend x64 -o e/leckmeldung.exe d/beispiel_leckmeldung.sss
+
+#lade "std/speicher.sss"
+
+Ausführen || () -> G32
+{
+    ## Freigegeben: zählt nicht
+    a; fehler |= AnfordernBytes(16).
+    final FreigebenBytes(a).   ## »final« läuft noch vor der Prüfung am Ende
+    annahme(fehler == SpeicherFehler/KeinFehler).
+
+    ## Aus temp_speicherwirt: wird nicht geprüft
+    t; fehler_t |= AnfordernBytes(16; umgebung/temp_speicherwirt).
+    annahme(fehler_t == SpeicherFehler/KeinFehler).
+
+    ## Absichtlich nie freigegeben: »Speicherleck, … : 1«
+    vergessen; fehler_v |= AnfordernBytes(16).
+    annahme(fehler_v == SpeicherFehler/KeinFehler).
+
+    #wenn SICHERHEITSMODUS == /Debug
+    {
+        #ausgabe »Leckmeldung folgt«
+    }
+    sonst
+    {
+        #ausgabe »keine Prüfung in diesem Modus«
+    }
+    ergo 0.
+}

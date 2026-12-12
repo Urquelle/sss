@@ -52,7 +52,7 @@ Normal pointers and slices are **always non-null**. Optional pointers are repres
 ### 2.4 Build Safety Modes & Runtime Checks
 
 SSS provides four Zig-style compilation safety profiles:
-- **`Debug`** (default): All safety checks enabled; default `umgebung/speicherwirt` is `PrüfWirt` (debug GPA with leak & use-after-free detection). *Not yet implemented:* every mode starts with `SeitenWirt` (3.2).
+- **`Debug`** (default): All safety checks enabled; default `umgebung/speicherwirt` is `PrüfWirt` (debug GPA with leak & use-after-free detection). Leaks and double frees are reported (3.2); use-after-free faults because `SeitenWirt` releases its pages at once.
 - **`ReleaseSicher`**: Optimized builds with runtime safety checks kept active.
 - **`ReleaseSchnell`**: Maximum runtime performance; bounds & overflow checks may be stripped.
 - **`ReleaseKlein`**: Optimized for binary size.
@@ -93,7 +93,7 @@ Umgebung || schablone
 }
 ```
 
-**Default allocator** (`sss-2cw`). `speicherwirt` and `temp_speicherwirt` exist when `std/speicher.sss` is loaded, and then point to one `SeitenWirt` from program start on, including global initializers, new `Umgebung` values and new threads. The library sets this with `#umgebung` declarations under the built-in names, which only shipped modules may do. `SeitenWirt` calls the operating system, so it counts as foreign code once reachable code reads one of the two fields: then the VM needs permission and a `#!` is skipped without it. Errors before a run (`--ohne-fremd`, WebAssembly) ignore it; a program that really allocates with it there stops at run time. A program with its own `Speicherwirt` contract and without the library has no default.
+**Default allocator** (`sss-2cw`). `speicherwirt` and `temp_speicherwirt` exist when `std/speicher.sss` is loaded, and then point to one `SeitenWirt` from program start on, including global initializers, new `Umgebung` values and new threads. In `Debug` mode `speicherwirt` is a `PrüfWirt` over that `SeitenWirt` (`sss-o4d`): when `Ausführen` returns, after its `final` statements, open blocks and double frees are written to stderr; exit code and stdout stay unchanged. A panic or a library (`--bib`) reports nothing. The library sets this with `#umgebung` declarations under the built-in names, which only shipped modules may do. `SeitenWirt` calls the operating system, so it counts as foreign code once reachable code reads one of the two fields: then the VM needs permission and a `#!` is skipped without it. Errors before a run (`--ohne-fremd`, WebAssembly) ignore it; a program that really allocates with it there stops at run time. A program with its own `Speicherwirt` contract and without the library has no default.
 
 ### 3.3 Replacing the Context (`mit umgebung`)
 

@@ -1712,9 +1712,44 @@ ir_vm_prüfer_umgebung_und_mit_umgebung_prüfen(SPF_schöpfer_t* schöpfer, IR_V
     void* artefakt = vm.Übersetzen(sp, wirt.ir_modul, spf_diagnostik(sp));
     TEST_ANNAHME(artefakt != NULL, "Standard-Speicherwirt: VM-Übersetzung");
     SPF_fremd_t* fremd = spf_fremd_erstellen(sp);
-    SPF_backend_optionen_t wirt_opt = { .fremd = fremd };
+    FILE* warnungen = tmpfile();
+    TEST_ANNAHME(warnungen != NULL, "Standard-Speicherwirt: Datei für Warnungen");
+    SPF_backend_optionen_t wirt_opt = { .fremd = fremd, .warnung_ausgabe = warnungen };
     SPF_backend_ergebnis_t wirt_erg = vm.Ausführen(sp, artefakt, bis_text("Ausführen"), wirt_opt);
     spf_fremd_freigeben(fremd);
+    // Die drei Aufrufe von Länge geben nie frei; der Block aus temp_speicherwirt zählt nicht
+    char warnung[256] = {0};
+    rewind(warnungen);
+    size_t gelesen = fread(warnung, 1, sizeof(warnung) - 1, warnungen);
+    fclose(warnungen);
+    TEST_ANNAHME(gelesen > 0 && strstr(warnung, "Speicherleck") != NULL && strstr(warnung, "umgebung/speicherwirt: 3") != NULL,
+        "Im Modus debug muss der PrüfWirt das Leck melden");
+
+    // Eine Freigabe ohne offene Anforderung wird gemeldet; der Standard liegt über dem SeitenWirt
+    QS_e2e_ergebnis_t doppelt = qs_e2e_ausführen(schöpfer, "umgebung_doppelt.sss",
+        "#lade \"std/speicher.sss\"\n"
+        "Ausführen || () -> G32 {\n"
+        "    b; f |= AnfordernBytes(8).\n"
+        "    final FreigebenBytes(b).\n"
+        "    FreigebenBytes(b).\n"
+        "    ergo 0.\n"
+        "}\n",
+        0);
+    TEST_ANNAHME_GL_G32(1, doppelt.kompilierung_ok, "Doppelte Freigabe: Kompilierung fehlgeschlagen");
+    artefakt = vm.Übersetzen(sp, doppelt.ir_modul, spf_diagnostik(sp));
+    fremd = spf_fremd_erstellen(sp);
+    warnungen = tmpfile();
+    TEST_ANNAHME(artefakt != NULL && warnungen != NULL, "Doppelte Freigabe: Vorbereitung");
+    SPF_backend_optionen_t doppelt_opt = { .fremd = fremd, .warnung_ausgabe = warnungen };
+    SPF_backend_ergebnis_t doppelt_erg = vm.Ausführen(sp, artefakt, bis_text("Ausführen"), doppelt_opt);
+    spf_fremd_freigeben(fremd);
+    memset(warnung, 0, sizeof(warnung));
+    rewind(warnungen);
+    gelesen = fread(warnung, 1, sizeof(warnung) - 1, warnungen);
+    fclose(warnungen);
+    TEST_ANNAHME(doppelt_erg.erfolgreich, "Doppelte Freigabe: VM-Ausführung");
+    TEST_ANNAHME(gelesen > 0 && strstr(warnung, "Doppelte Freigaben") != NULL && strstr(warnung, "Speicherleck") == NULL,
+        "Im Modus debug muss die doppelte Freigabe gemeldet werden");
     TEST_ANNAHME(wirt_erg.erfolgreich, "Standard-Speicherwirt: VM-Ausführung");
     TEST_ANNAHME_GL_G32(80808 * 10 + 3, (g32)wirt_erg.rückgabe_ganz, "Standard-Speicherwirt muss überall gesetzt sein");
 

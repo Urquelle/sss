@@ -22,6 +22,7 @@ struct SPF_backend_optionen_t
     n64 speicher_größe;
     FILE* ausgabe;
     SPF_ausgabe_puffer_t* ausgabe_puffer;
+    FILE* warnung_ausgabe; // NULL: stderr
     // > 0: Die Startroutine liefert eine Adresse; so viele Bytes dort ins Ergebnis kopieren (nur VM)
     n64 ergebnis_bytes;
     // NULL (Standard): fremder Code wird nie ausgeführt. Sonst erlaubt (nur VM, k/ffi.md 5.2)

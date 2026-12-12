@@ -1843,6 +1843,26 @@ vm_routine_ausführen_kern(
                 }
             } break;
 
+            case SPF_IR_OP_LECK_MELDEN:
+            {
+                FILE* ziel = opt->warnung_ausgabe != NULL ? opt->warnung_ausgabe : stderr;
+                if (regs[bef->a].n != 0 || regs[bef->b].n != 0)
+                {
+                    fflush(stdout);
+                }
+                if (regs[bef->a].n != 0)
+                {
+                    fprintf(ziel, "Warnung: Speicherleck, nicht freigegebene Blöcke aus umgebung/speicherwirt: %lld\n",
+                        (long long)regs[bef->a].n);
+                }
+                if (regs[bef->b].n != 0)
+                {
+                    fprintf(ziel, "Warnung: Doppelte Freigaben über umgebung/speicherwirt: %lld\n",
+                        (long long)regs[bef->b].n);
+                }
+                fflush(ziel);
+            } break;
+
             case SPF_IR_OP_FADEN_STARTEN:
             case SPF_IR_OP_FADEN_WARTEN:
             {

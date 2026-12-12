@@ -73,8 +73,9 @@ sonst
 |---|---|
 | `BETRIEBSSYSTEM` | `/Windows`, `/Linux` |
 | `ARCHITEKTUR` | `/X64` |
+| `SICHERHEITSMODUS` | `/Debug`, `/Sicher`, `/Schnell`, `/Klein` (from `--modus`; LSP and REPL see `/Debug`) |
 
-Both are built-in variants. They always describe the **target**, also in `#!`, VM runs and the REPL. Further constants (such as the safety mode) are added only when needed.
+Both are built-in variants. They always describe the **target**, also in `#!`, VM runs and the REPL. `SICHERHEITSMODUS` was added for the default allocator (`sss-o4d`); further constants are added only when needed. It does not describe the target but the build.
 
 ### 6.1 Target selection
 

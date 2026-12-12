@@ -29,6 +29,8 @@ sonst
 - `BETRIEBSSYSTEM` (type `Betriebssystem`: `/Windows`, `/Linux`) and `ARCHITEKTUR` (type
   `Architektur`: `/X64`) describe the target: `--ziel windows|linux`, by default the host.
   `--check --ziel linux` checks the Linux branches on Windows. They are ordinary values in all code.
+- `SICHERHEITSMODUS` (type `Sicherheitsmodus`: `/Debug`, `/Sicher`, `/Schnell`, `/Klein`) is the
+  `--modus` of the build. The language server and the REPL see `/Debug`.
 
 ## In types, `impl` and `fremd` blocks
 

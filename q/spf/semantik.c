@@ -1432,7 +1432,8 @@ sem_vorspann_registrieren(SPF_schöpfer_t* schöpfer, SEM_zone_t* system)
     BIS_speicher_t* speicher = schöpfer->pspeicher;
     BIS_text_t quelle = bis_text("<vorspann>");
     SPF_lexer_t* lexer = spf_lexer(speicher, quelle, bis_text(
-        "Betriebssystem || variante { Windows. Linux. }\nArchitektur || variante { X64. }\n"));
+        "Betriebssystem || variante { Windows. Linux. }\nArchitektur || variante { X64. }\n"
+        "Sicherheitsmodus || variante { Debug. Sicher. Schnell. Klein. }\n"));
     BIS_kette_eintrag_t* empfänger = schöpfer->empfänger.stamm;
     schöpfer->empfänger.stamm = NULL;
     SPF_syntax_t* syntax = spf_syntax(schöpfer, quelle, spf_lexer_starten(schöpfer, lexer, 0));
@@ -1470,9 +1471,12 @@ sem_vorspann_registrieren(SPF_schöpfer_t* schöpfer, SEM_zone_t* system)
     static const char* const namen[][3] = {
         { "Betriebssystem", "BETRIEBSSYSTEM", NULL },
         { "Architektur", "ARCHITEKTUR", NULL },
+        { "Sicherheitsmodus", "SICHERHEITSMODUS", NULL },
     };
-    const char* werte[] = { schöpfer->ziel_sysv ? "Linux" : "Windows", "X64" };
-    for (g32 i = 0; i < 2; ++i)
+    static const char* const modi[] = { "Debug", "Sicher", "Schnell", "Klein" }; // wie SPF_sicherheits_modus_e
+    const char* werte[] = {
+        schöpfer->ziel_sysv ? "Linux" : "Windows", "X64", modi[schöpfer->sicherheits_modus & 3] };
+    for (g32 i = 0; i < 3; ++i)
     {
         SEM_symbol_t* typ = spf_sem_zone_symbol_suchen(global, bis_text((char*)namen[i][0]), false);
         spf_sem_zone_symbol_registrieren(speicher, system, typ->name, typ);

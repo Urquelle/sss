@@ -58,7 +58,7 @@ Provided by the standard library:
 - **`ArenaWirt`** — Fast bump/arena allocator with `Marke()` and `Zurücksetzen()` (mirroring `q/bis/speicher.h`).
 - **`SeitenWirt`** (`std/seiten.sss`) — Whole pages from the operating system (`VirtualAlloc` / `mmap`), selected with `#wenn`. Backing allocator for the others and the default of `umgebung/speicherwirt`; page granularity, thread-safe. It lives in `std/speicher.sss` (the OS calls in `std/seiten_system.sss`); `std/seiten.sss` only loads that. `Umziehen` frees the old block on success. SSS cannot compare a pointer with the integer -1, so a failed `mmap` is detected with `msync`.
 - **`PufferWirt`** — Fixed-buffer allocator backed by a caller-supplied stack or static `[]N8` slice.
-- **`PrüfWirt`** — Debug general-purpose allocator with leak, double-free, and use-after-free detection (planned default in `Debug` builds).
+- **`PrüfWirt`** — Debug general-purpose allocator with leak, double-free, and use-after-free detection (default of `umgebung/speicherwirt` in `Debug` builds; counters are atomic, so threads may share it).
 - **`SystemWirt`** — C `malloc`/`free` bridge for FFI interop and release builds.
 
 ---

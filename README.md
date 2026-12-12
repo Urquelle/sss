@@ -345,7 +345,7 @@ Ausführen || () -> G32
 
 ### 7. Implizite Umgebung (`umgebung`, `#umgebung`, `mit umgebung`)
 
-`umgebung` ist ein impliziter, per Aufrufrahmen propagierter Kontext (u. a. `thread_index`, `speicherwirt`, `temp_speicherwirt`). Mit `#lade "std/speicher.sss"` zeigen beide Speicherwirte ab Programmstart auf einen `SeitenWirt` (Seiten vom Betriebssystem), auch in neuen `Umgebung`-Werten und Fäden. Er lässt sich modular über `#umgebung` erweitern und ausschließlich lexikalisch per `mit umgebung/feld = wert { }` bzw. `mit umgebung = neue { }` ersetzen — mit garantierter LIFO-Wiederherstellung bei jedem Ausstieg (`ergo`, `raus`, `weiter`, `oder_ergo`):
+`umgebung` ist ein impliziter, per Aufrufrahmen propagierter Kontext (u. a. `thread_index`, `speicherwirt`, `temp_speicherwirt`). Mit `#lade "std/speicher.sss"` zeigen beide Speicherwirte ab Programmstart auf einen `SeitenWirt` (Seiten vom Betriebssystem), auch in neuen `Umgebung`-Werten und Fäden. Im Modus `debug` zählt davor ein `PrüfWirt`: offene Blöcke aus `umgebung/speicherwirt` meldet das Programm am Ende auf stderr. Er lässt sich modular über `#umgebung` erweitern und ausschließlich lexikalisch per `mit umgebung/feld = wert { }` bzw. `mit umgebung = neue { }` ersetzen — mit garantierter LIFO-Wiederherstellung bei jedem Ausstieg (`ergo`, `raus`, `weiter`, `oder_ergo`):
 
 ```sss
 #umgebung protokoll_stufe | G32 = 1.
@@ -578,6 +578,7 @@ sonst
 - Ein verworfener Zweig muss nur syntaktisch stimmen; sein `#lade`, `#import` und `#!` passieren nicht.
 - Eine Bedingung ist ein beliebiger `Bool`-Ausdruck, dessen Wert zur Übersetzungszeit feststeht: Literale, eingebaute und eigene Konstanten, eigene Routinen und `#!`. Laufzeitwerte und fremder Code sind Fehler.
 - `BETRIEBSSYSTEM` (Typ `Betriebssystem`: `/Windows`, `/Linux`) und `ARCHITEKTUR` (Typ `Architektur`: `/X64`) beschreiben das Ziel: `--ziel windows|linux`, ohne Angabe der Host. `--check --ziel linux` prüft die Linux-Zweige auch unter Windows. Sie sind auch in normalem Code Werte.
+- `SICHERHEITSMODUS` (`/Debug`, `/Sicher`, `/Schnell`, `/Klein`) ist der `--modus` des Baus; LSP und REPL sehen `/Debug`.
 - Die Reihenfolge im Quelltext ist egal: eine Bedingung wartet auf das `#wenn`, das einen benötigten Namen einführt. Warten Bedingungen aufeinander, ist das ein Fehler.
 
 #### Eigene Konstanten
@@ -737,6 +738,7 @@ Alle Kernfeatures lassen sich direkt mit dem Ersteller ausführen:
 | [`d/beispiel_atomar.sss`](d/beispiel_atomar.sss) | `Atomar`: atomare Operationen | `e/sss d/beispiel_atomar.sss` |
 | [`d/beispiel_seitenwirt.sss`](d/beispiel_seitenwirt.sss) | `SeitenWirt` mit `VirtualAlloc`/`mmap`, `ArenaWirt` darauf | `e/sss d/beispiel_seitenwirt.sss` |
 | [`d/beispiel_standardwirt.sss`](d/beispiel_standardwirt.sss) | `umgebung/speicherwirt` ab Programmstart, in `{}` und in Fäden | `e/sss d/beispiel_standardwirt.sss` |
+| [`d/beispiel_leckmeldung.sss`](d/beispiel_leckmeldung.sss) | Leckmeldung im Modus `debug`, `SICHERHEITSMODUS` | `e/sss d/beispiel_leckmeldung.sss` |
 | [`d/beispiel_bedingte_uebersetzung.sss`](d/beispiel_bedingte_uebersetzung.sss) | `#wenn`, `#fehler`, `fremd` je Plattform | `e/sss d/beispiel_bedingte_uebersetzung.sss` |
 | [`d/beispiel_bedingte_generik.sss`](d/beispiel_bedingte_generik.sss) | `#wenn` in Typen, `impl`, `fremd` und Generik | `e/sss d/beispiel_bedingte_generik.sss` |
 | [`d/beispiel_konstanten.sss`](d/beispiel_konstanten.sss) | Eigene Konstanten (`Name \|\| …`) und `#wenn` damit | `e/sss d/beispiel_konstanten.sss` |

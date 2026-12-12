@@ -1762,6 +1762,12 @@ x64_anweisung_ausgeben(SPF_x64_routine_bau_t* rb, const SPF_ir_anweisung_t* ia)
             x64_rt_aufruf_1_int(kod, ziel, "sss_rt_faden_warten", SPF_X64_RAX);
             break;
 
+        case SPF_IR_OP_LECK_MELDEN:
+            x64_wert_laden_gpr(rb, ia->op1, SPF_X64_RAX);
+            x64_wert_laden_gpr(rb, ia->op2, SPF_X64_R11);
+            x64_rt_aufruf_2_int(kod, ziel, "sss_rt_leck_melden", SPF_X64_RAX, SPF_X64_R11);
+            break;
+
         case SPF_IR_OP_NULLEN:
             if (ia->ganz_wert > 0)
             {
@@ -3166,6 +3172,15 @@ static const char sss_rt_eingebettet[] =
     "  else if(g==4) m=\"Laufzeitfehler: Speicher\\xC3\\xBC\"\"berlauf bei Allokation\";\n"
     "  else if(g==5) m=\"Laufzeitfehler: Ung\\xC3\\xBCltiger Speicherzugriff\";\n"
     "  fprintf(stderr, \"%s\\n\", m); fflush(stderr); exit(1);\n"
+    "}\n"
+    "void\n"
+    "sss_rt_leck_melden(int64_t offen, int64_t doppelt)\n"
+    "{\n"
+    "    if (offen == 0 && doppelt == 0) return;\n"
+    "    fflush(stdout);\n"
+    "    if (offen != 0) fprintf(stderr, \"Warnung: Speicherleck, nicht freigegebene Blöcke aus umgebung/speicherwirt: %lld\\n\", (long long)offen);\n"
+    "    if (doppelt != 0) fprintf(stderr, \"Warnung: Doppelte Freigaben über umgebung/speicherwirt: %lld\\n\", (long long)doppelt);\n"
+    "    fflush(stderr);\n"
     "}\n"
     "void sss_rt_panik(int64_t id){\n"
     "  if(id>=0 && id<sss_ta && sss_td && sss_tl) fprintf(stderr, \"Laufzeitfehler: %.*s\\n\", (int)sss_tl[id], sss_td[id]?sss_td[id]:\"\");\n"

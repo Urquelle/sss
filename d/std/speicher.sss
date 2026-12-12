@@ -232,6 +232,10 @@ impl Speicherwirt für ArenaWirt
 }
 
 ## 3. PrüfWirt (TestingAllocator — erkennt Speicherlecks und Doppelfreigaben)
+## Die Zähler werden atomar geändert, damit Fäden sich einen PrüfWirt teilen können. Ob er selbst
+## fadensicher ist, hängt von seinem Unterbau ab.
+SpeicherAtomar || #import "std/atomar.sss".
+
 PrüfWirt || schablone
 {
     basis | *dyn Speicherwirt.
@@ -276,8 +280,8 @@ impl Speicherwirt für PrüfWirt
         {
             /Etwas(*) =>
             {
-                ego/aktive_anforderungen += 1.
-                ego/gesamt_anforderungen += 1.
+                SpeicherAtomar/Addieren(&ego/aktive_anforderungen; 1).
+                SpeicherAtomar/Addieren(&ego/gesamt_anforderungen; 1).
             }
             /Nichts => {}
         }
@@ -296,13 +300,14 @@ impl Speicherwirt für PrüfWirt
 
     Freigeben || (*ego; speicher | []N8; ausrichtung | N64)
     {
-        wenn ego/aktive_anforderungen <= 0
+        vorher |= SpeicherAtomar/Addieren(&ego/aktive_anforderungen; -1).
+        wenn vorher <= 0
         {
-            ego/doppel_freigaben += 1.
+            SpeicherAtomar/Addieren(&ego/aktive_anforderungen; 1).
+            SpeicherAtomar/Addieren(&ego/doppel_freigaben; 1).
             ergo.
         }
-        ego/aktive_anforderungen -= 1.
-        ego/gesamt_freigaben += 1.
+        SpeicherAtomar/Addieren(&ego/gesamt_freigaben; 1).
         ego/basis/Freigeben(speicher; ausrichtung).
     }
 }
@@ -312,8 +317,6 @@ impl Speicherwirt für PrüfWirt
 ## Jede Anforderung belegt mindestens eine Seite und kostet einen Systemaufruf. Für kleine
 ## Anforderungen einen großen Block holen und mit ArenaWirt oder PufferWirt aufteilen.
 ## Fadensicher: der Zähler wird atomar geändert, die Systemaufrufe sind es ohnehin.
-
-SeitenAtomar || #import "std/atomar.sss".
 
 SeitenWirt || schablone
 {
@@ -331,7 +334,7 @@ impl Speicherwirt für SeitenWirt
         erg | Option[[*]N8] = SeitenHolen(anzahl).
         weiche erg
         {
-            /Etwas(*) => { SeitenAtomar/Addieren(&ego/belegt; 1). }
+            /Etwas(*) => { SpeicherAtomar/Addieren(&ego/belegt; 1). }
             /Nichts => {}
         }
         ergo erg.
@@ -376,11 +379,34 @@ impl Speicherwirt für SeitenWirt
     Freigeben || (*ego; speicher | []N8; ausrichtung | N64)
     {
         SeitenZurückgeben(speicher/daten; speicher/länge).
-        SeitenAtomar/Addieren(&ego/belegt; 18446744073709551615). ## Umlauf: entspricht -1
+        SpeicherAtomar/Addieren(&ego/belegt; 18446744073709551615). ## Umlauf: entspricht -1
     }
 }
 
 ## Standard von »umgebung/speicherwirt« und »umgebung/temp_speicherwirt«
 standard_wirt | SeitenWirt = { /belegt = 0 }.
-#umgebung speicherwirt      | *dyn Speicherwirt = &standard_wirt.
 #umgebung temp_speicherwirt | *dyn Speicherwirt = &standard_wirt.
+#umgebung speicherwirt      | *dyn Speicherwirt = &standard_wirt.
+
+## Im Modus »debug« zählt ein PrüfWirt die Anforderungen über »umgebung/speicherwirt«. Am Ende von
+## »Ausführen« meldet der Ersteller offene Blöcke und doppelte Freigaben auf stderr.
+## Die zweite Deklaration von »speicherwirt« ersetzt die erste.
+#wenn SICHERHEITSMODUS == /Debug
+{
+    standard_prüfwirt | PrüfWirt = undefiniert.
+
+    StandardPrüfwirt || (basis | *dyn Speicherwirt) -> *dyn Speicherwirt
+    {
+        standard_prüfwirt = PrüfWirt/Neu(basis).
+        ergo &standard_prüfwirt.
+    }
+
+    #umgebung speicherwirt | *dyn Speicherwirt = StandardPrüfwirt(&standard_wirt).
+
+    LeckMelden || (offen | G64; doppelt | N64) #eingebaut.
+
+    StandardWirtAbschluss || ()
+    {
+        LeckMelden(standard_prüfwirt/aktive_anforderungen; standard_prüfwirt/doppel_freigaben).
+    }
+}

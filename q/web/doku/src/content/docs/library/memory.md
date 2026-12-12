@@ -73,6 +73,16 @@ Ausführen || () -> G32
 }
 ```
 
+In `--modus debug` (the default), `umgebung/speicherwirt` also counts requests. After the `final`
+statements of `Ausführen` the program writes a warning to stderr if blocks are still open:
+
+```text
+Warnung: Speicherleck, nicht freigegebene Blöcke aus umgebung/speicherwirt: 1
+```
+
+Output and exit code stay the same, and `temp_speicherwirt` is not checked. `--modus sicher`,
+`schnell` and `klein` do not check.
+
 For many small requests, put an arena in its place with `mit umgebung/speicherwirt = …`.
 `SeitenWirt` calls C. In the playground and with `--ohne-fremd` a request to it stops the program,
 so use `PufferWirt` or `ArenaWirt` there.
@@ -96,7 +106,7 @@ Callers normally use the helpers instead: `AnfordernBytes(anzahl; wirt) -> (spei
 |---|---|---|
 | `PufferWirt` | `Neu(puffer)`, `Zurücksetzen()`, `Belegt()` | serves from one fixed buffer; frees only the last block |
 | `ArenaWirt` | `Neu(puffer)`, `Zurücksetzen()`, `Belegt()` | bump allocation, everything is freed at once by `Zurücksetzen` |
-| `PrüfWirt` | `Neu(basis)`, `HatLeck()`, `Prüfen()` | wraps another allocator and detects leaks and double frees |
+| `PrüfWirt` | `Neu(basis)`, `HatLeck()`, `Prüfen()` | wraps another allocator and detects leaks and double frees; counters are atomic |
 | `SeitenWirt` | | whole pages from the operating system, thread-safe |
 
 `SpeicherFehler` has the members `KeinFehler`, `KeinSpeicher`, `UngültigeGröße`, `Speicherleck`

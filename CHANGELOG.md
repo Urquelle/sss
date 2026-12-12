@@ -6,6 +6,10 @@ Das Format orientiert sich an [Keep a Changelog](https://keepachangelog.com/de/1
 
 ## [Unreleased]
 
+### Hinzugefügt
+- **Leckmeldung im Modus `debug` (`sss-o4d`):** `umgebung/speicherwirt` ist dort ein `PrüfWirt` über dem `SeitenWirt`. Nach den `final`-Anweisungen von `Ausführen` schreibt das Programm offene Blöcke und doppelte Freigaben als Warnung nach stderr; Ausgabe und Rückgabewert bleiben unverändert. `temp_speicherwirt` wird nicht geprüft. Die Zähler von `PrüfWirt` sind jetzt atomar. Beispiel `d/beispiel_leckmeldung.sss`.
+- **Konstante `SICHERHEITSMODUS`:** `/Debug`, `/Sicher`, `/Schnell`, `/Klein` nach `--modus`, für `#wenn`.
+
 ### Behoben
 - **`umgebung/speicherwirt` ist nie mehr leer (`sss-2cw`):** `speicherwirt` und `temp_speicherwirt` waren ab Programmstart null, ein `AnfordernBytes(16)` ohne `mit umgebung` brach mit einem ungültigen Speicherzugriff ab. Mit `#lade "std/speicher.sss"` zeigen beide jetzt auf einen `SeitenWirt`: schon für globale Initialisierungen, in neuen `Umgebung`-Werten (`{}`) und in neuen Fäden (die weiterhin nie den `temp_speicherwirt` des Erzeugers bekommen). `SeitenWirt` steht deshalb in `std/speicher.sss`; `#lade "std/seiten.sss"` gilt weiter. Er zählt erst als fremder Code, wenn erreichbarer Code eines der beiden Felder liest: dann braucht die VM die Erlaubnis, und ein `#!` wird ohne sie nicht ausgewertet. Mit `--ohne-fremd` und in WebAssembly bricht erst eine tatsächliche Anforderung beim Standardwirt ab. Beispiel `d/beispiel_standardwirt.sss`.
 - **Fehlender Super-Vertrag wird gemeldet (`sss-fbm`):** Mit `B || vertrag | A` wurde `impl B für D` auch ohne `impl A für D` angenommen, weil die Prüfung die eigene `impl` als Erfüllung zählte. Jetzt meldet der Ersteller »»impl B für D« verlangt auch »impl A für D«.« Die `impl` von `A` darf an beliebiger Stelle stehen; generische `impl` werden je Ausprägung geprüft. **Umstellen:** die fehlende `impl` ergänzen. Beispiel `d/beispiel_super_vertrag.sss`.

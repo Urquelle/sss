@@ -89,7 +89,7 @@ Addieren || (ziel | *?T; wert | T) -> T #eingebaut.
 - A new thread receives a **copy of `umgebung`** taken at the start, with its own `thread_index` and the **default `temp_speicherwirt`** (thread-safe `SeitenWirt`, empty without `std/speicher.sss`), never the creator's temporary allocator. `speicherwirt` is shared; its thread safety is the programmer's responsibility.
 - `thread_index`: main thread 0, each new thread the next number, never reused.
 - Global variables are shared. There are no thread-local variables.
-- Only `SeitenWirt` becomes thread-safe (atomic counter). `ArenaWirt`, `PufferWirt` and `PrüfWirt` stay as they are. A locking **Schale** around an arbitrary allocator is later work.
+- `SeitenWirt` is thread-safe (atomic counter), and so are the counters of `PrüfWirt` (`sss-o4d`), which makes the `Debug` default safe to share. `ArenaWirt` and `PufferWirt` stay as they are. A locking **Schale** around an arbitrary allocator is later work.
 - Each single `#ausgabe` stays contiguous; no ordering is promised.
 
 ---

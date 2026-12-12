@@ -314,6 +314,27 @@ main(int argc, char* argv[])
     // Wie das Ziel muss auch das vor dem Einlesen feststehen (`#wenn SELBSTWAHRNEHMUNG`)
     schöpfer.ohne_sw = dst_kmd_gesetzt(&kmd, "ohne-sw");
 
+    // Auch der Sicherheitsmodus (`#wenn SICHERHEITSMODUS`)
+    if (dst_kmd_gesetzt(&kmd, "modus"))
+    {
+        char* modus_str = dst_kmd_wert(&kmd, "modus");
+        if (modus_str != NULL)
+        {
+            if (strcmp(modus_str, "sicher") == 0 || strcmp(modus_str, "ReleaseSicher") == 0)
+            {
+                schöpfer.sicherheits_modus = SPF_SICHERHEIT_RELEASE_SICHER;
+            }
+            else if (strcmp(modus_str, "schnell") == 0 || strcmp(modus_str, "ReleaseSchnell") == 0)
+            {
+                schöpfer.sicherheits_modus = SPF_SICHERHEIT_RELEASE_SCHNELL;
+            }
+            else if (strcmp(modus_str, "klein") == 0 || strcmp(modus_str, "ReleaseKlein") == 0)
+            {
+                schöpfer.sicherheits_modus = SPF_SICHERHEIT_RELEASE_KLEIN;
+            }
+        }
+    }
+
     // Die Zielplattform muss vor dem Einlesen feststehen (`#wenn`)
     if (dst_kmd_gesetzt(&kmd, "ziel"))
     {
@@ -522,29 +543,7 @@ main(int argc, char* argv[])
         // AST -> typisierte SSA-IR
         SPF_senker_t* senker = spf_senker_erstellen(schöpfer.pspeicher);
         spf_senker_init(schöpfer.pspeicher, senker, &schöpfer, asb, semantik);
-        if (dst_kmd_gesetzt(&kmd, "modus"))
-        {
-            char* modus_str = dst_kmd_wert(&kmd, "modus");
-            if (modus_str != NULL)
-            {
-                if (strcmp(modus_str, "sicher") == 0 || strcmp(modus_str, "ReleaseSicher") == 0)
-                {
-                    senker->sicherheits_modus = SPF_SICHERHEIT_RELEASE_SICHER;
-                }
-                else if (strcmp(modus_str, "schnell") == 0 || strcmp(modus_str, "ReleaseSchnell") == 0)
-                {
-                    senker->sicherheits_modus = SPF_SICHERHEIT_RELEASE_SCHNELL;
-                }
-                else if (strcmp(modus_str, "klein") == 0 || strcmp(modus_str, "ReleaseKlein") == 0)
-                {
-                    senker->sicherheits_modus = SPF_SICHERHEIT_RELEASE_KLEIN;
-                }
-                else
-                {
-                    senker->sicherheits_modus = SPF_SICHERHEIT_DEBUG;
-                }
-            }
-        }
+        senker->sicherheits_modus = (SPF_sicherheits_modus_e)schöpfer.sicherheits_modus;
         char* start_name = "Ausführen";
         if (dst_kmd_gesetzt(&kmd, "start"))
         {

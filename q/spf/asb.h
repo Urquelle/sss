@@ -748,6 +748,7 @@ typedef enum SYN_eingebaut_e
     SYN_EINGEBAUT_TAUSCHEN_WENN,
     SYN_EINGEBAUT_FADEN_ANLEGEN,
     SYN_EINGEBAUT_FADEN_ABWARTEN,
+    SYN_EINGEBAUT_LECK_MELDEN, // nur in std/speicher: Warnung auf stderr
     SYN_EINGEBAUT_INFO, // `Selbst/Info`: setzt die Semantik am Aufruf um (k/introspection.md)
     SYN_EINGEBAUT_DAHINTER, // `Selbst/Dahinter`: das Objekt hinter einem `*dyn`
     SYN_EINGEBAUT_UMDEUTEN, // nur in std/selbst: eine Adresse als `*T` lesen

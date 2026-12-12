@@ -243,6 +243,7 @@ spf_ir_op_name(SPF_ir_op_e op)
         case SPF_IR_OP_ATOMAR_TAUSCHEN_WENN: return "atomar.tauschen_wenn";
         case SPF_IR_OP_FADEN_STARTEN:       return "faden.starten";
         case SPF_IR_OP_FADEN_WARTEN:        return "faden.warten";
+        case SPF_IR_OP_LECK_MELDEN:         return "leck.melden";
         case SPF_IR_OP_AUFRUF:          return "aufruf";
         case SPF_IR_OP_AUFRUF_INDIREKT: return "aufruf.indirekt";
         case SPF_IR_OP_ERGEBNIS:        return "ergebnis";
@@ -1001,7 +1002,8 @@ spf_ir_erreichbar(
     // Der Anfangswert von umgebung/speicherwirt zählt erst, wenn erreichbarer Code das Feld liest:
     // sonst gälte jedes Programm mit std/speicher.sss als fremd (k/memory-safety-and-context.md)
     w32 standardwirt_gelesen = false;
-    g64 standard_vtable = -1;
+    g32 zurückgestellt[4];
+    g32 zurückgestellt_anz = 0;
 
     IR_VORMERKEN(start_id);
     IR_VORMERKEN(modul->init_routine_id);
@@ -1047,17 +1049,22 @@ spf_ir_erreichbar(
                 {
                     if (a->standard_wirt && markierung == NULL)
                     {
-                        standard_vtable = mit_standardwirt ? a->ganz_wert : -1;
+                        if (mit_standardwirt && zurückgestellt_anz < 4)
+                        {
+                            zurückgestellt[zurückgestellt_anz++] = (g32)a->ganz_wert;
+                        }
                         continue;
                     }
                     IR_VTABLE_VORMERKEN(a->ganz_wert);
                 }
             }
         }
-        if (offen_anz == 0 && standardwirt_gelesen && standard_vtable >= 0)
+        if (offen_anz == 0 && standardwirt_gelesen)
         {
-            IR_VTABLE_VORMERKEN(standard_vtable);
-            standard_vtable = -1;
+            while (zurückgestellt_anz > 0)
+            {
+                IR_VTABLE_VORMERKEN(zurückgestellt[--zurückgestellt_anz]);
+            }
         }
     }
 #undef IR_VORMERKEN

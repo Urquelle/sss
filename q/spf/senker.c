@@ -646,6 +646,18 @@ senker_final_ausführen_bis(SPF_senker_t* s, n64 ziel_tiefe)
         {
             senker_anweisung_senken(s, eintrag.final_anweisung);
         }
+        else if (eintrag.ruft_abschluss)
+        {
+            SPF_ir_anweisung_t aufruf = {
+                .op = SPF_IR_OP_AUFRUF,
+                .typ = SPF_IR_TYP_EINHEIT,
+                .op1 = SPF_IR_WERT_UNGÜLTIG,
+                .op2 = SPF_IR_WERT_UNGÜLTIG,
+                .ganz_wert = s->abschluss_routine - 1,
+                .arg_start = (g32)bis_sf_anzahl(&s->aktuelle_routine->aufruf_argumente),
+            };
+            senker_emit(s, aufruf, false);
+        }
         else if (eintrag.umgebung_wiederherstellen_adr != SPF_IR_WERT_UNGÜLTIG)
         {
             senker_umgebung_setzen(s, eintrag.umgebung_wiederherstellen_adr);
@@ -4975,6 +4987,18 @@ senker_eingebaut_senken(SPF_senker_t* s, SPF_ir_routine_t* r, g32 eingebaut)
         senker_emit_rückgabe(s, kennung);
         return;
     }
+    if (eingebaut == SYN_EINGEBAUT_LECK_MELDEN)
+    {
+        SPF_ir_anweisung_t melden = {
+            .op = SPF_IR_OP_LECK_MELDEN,
+            .typ = SPF_IR_TYP_EINHEIT,
+            .op1 = werte[0],
+            .op2 = werte[1],
+        };
+        senker_emit(s, melden, false);
+        senker_emit_rückgabe(s, SPF_IR_WERT_UNGÜLTIG);
+        return;
+    }
     if (eingebaut == SYN_EINGEBAUT_FADEN_ABWARTEN)
     {
         SPF_ir_anweisung_t warten = {
@@ -5130,6 +5154,12 @@ senker_asb_deklarationen_registrieren(SPF_senker_t* s, SYN_asb_t* asb, BIS_text_
                 .datentyp = r_dt,
             };
             bis_sf_hinzufügen(s->speicher, &s->modul_symbole, eintrag);
+
+            if (bis_text_ist_gleich(SynAusdr_Text(name_knoten).wert, bis_text("StandardWirtAbschluss")) &&
+                spf_syn_pfad_ist_mitgeliefert(dekl->spanne.von.quelldatei))
+            {
+                s->abschluss_routine = r->id + 1;
+            }
 
             if (modul_präfix.größe == 0 && bis_text_ist_gleich(voll_name, bis_text("Ausführen")))
             {
@@ -5556,6 +5586,16 @@ senker_asb_rümpfe_senken(SPF_senker_t* s, SYN_asb_t* asb, SPF_ir_routine_t* ini
                     bis_sf_hinzufügen(s->speicher, &s->lokale_symbole, pe);
                 }
 
+                // Als erster Eintrag läuft die Speicherprüfung nach allen `final` der Startroutine
+                if (r->id == s->modul->haupt_routine_id && s->abschluss_routine > 0)
+                {
+                    SPF_senker_abschluss_t abschluss = {
+                        .umgebung_wiederherstellen_adr = SPF_IR_WERT_UNGÜLTIG,
+                        .ruft_abschluss = true,
+                    };
+                    bis_sf_hinzufügen(s->speicher, &s->final_stapel, abschluss);
+                }
+
                 // Rumpf senken
                 if (r_ausdruck->ausdruck->routine.rumpf != NULL)
                 {
@@ -5602,6 +5642,12 @@ senker_asb_rümpfe_senken(SPF_senker_t* s, SYN_asb_t* asb, SPF_ir_routine_t* ini
                 BIS_text_t name = SynAusdr_Text(nk).wert;
                 SPF_senker_symbol_eintrag_t* ge = senker_modul_symbol_suchen(s, sym, name);
                 if (ge == NULL || ge->global_id < 0)
+                {
+                    continue;
+                }
+
+                // `undefiniert` schreibt nichts: die Standard-umgebung kann den Wert schon gesetzt haben
+                if (!ohne_wert && init->art == AST_KNOTEN_AUSDRUCK_UNDEFINIERT)
                 {
                     continue;
                 }
