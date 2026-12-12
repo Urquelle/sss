@@ -110,6 +110,7 @@ typedef enum SPF_ir_op_e
     SPF_IR_OP_FADEN_STARTEN,        // op1 = Routinenwert, op2 = Daten, Argument 0 = Stapelgröße; liefert die Kennung
     SPF_IR_OP_FADEN_WARTEN,         // op1 = Kennung
     SPF_IR_OP_LECK_MELDEN,          // op1 = offene Blöcke, op2 = doppelte Freigaben (nur wenn ungleich 0)
+    SPF_IR_OP_WERKBANK,             // Ruf in den Ersteller (nur VM): ganz_wert = SPF_werkbank_ruf_e, alles in den Argumenten
 
     // Aufruf & I/O & Umgebung
     SPF_IR_OP_AUFRUF,
@@ -307,6 +308,8 @@ w32 spf_ir_modul_prüfen(
 
 // Erste fremde Routine, die von `start_id` (oder der Initialisierung) statisch erreichbar ist, sonst NULL.
 // Der Standard-Speicherwirt zählt mit, sobald erreichbarer Code umgebung/speicherwirt liest.
+// Erste von `start_id` erreichbare Routine, die eine Werkbank benutzt, sonst NULL
+SPF_ir_routine_t* spf_ir_werkbank_erreichbar(BIS_speicher_t* speicher, SPF_ir_modul_t* modul, g32 start_id);
 SPF_ir_routine_t* spf_ir_fremd_erreichbar(BIS_speicher_t* speicher, SPF_ir_modul_t* modul, g32 start_id);
 // Ohne den Standard-Speicherwirt: für Fehler vor dem Lauf. Ob er wirklich anfordert, zeigt erst der Lauf.
 SPF_ir_routine_t* spf_ir_fremd_ausdrücklich_erreichbar(BIS_speicher_t* speicher, SPF_ir_modul_t* modul, g32 start_id);

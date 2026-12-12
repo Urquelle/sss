@@ -1,0 +1,411 @@
+#include "spf/bau.h"
+
+#include "bis/bs.h"
+#include "spf/asb.h"
+#include "spf/c_dekl.h"
+#include "spf/comptime.h"
+#include "spf/lexer.h"
+#include "spf/opt.h"
+#include "spf/semantik.h"
+#include "spf/senker.h"
+#include "spf/syntax.h"
+#include "spf/vm.h"
+#include "spf/vm_fremd.h"
+#include "spf/x64.h"
+
+#include <stdarg.h>
+#include <string.h>
+
+static void
+bau_melden(const SPF_bau_einstellungen_t* e, SPF_diagnostik_t* diag, w32 mit_warnungen)
+{
+    if (diag == NULL || e->Melden == NULL)
+    {
+        return;
+    }
+    spf_diagnostik_sortieren(diag);
+    for (g32 i = 0; i < bis_feld_anzahl(diag->meldungen); ++i)
+    {
+        SPF_meldung_t* m = bis_feld_zgr_element(diag->meldungen, i);
+        if (mit_warnungen || m->fehler == NULL || m->fehler->schwere != SPF_DIAGNOSTIK_SCHWERE_WARNUNG)
+        {
+            e->Melden(e->melden_kontext, m);
+        }
+    }
+}
+
+static SPF_bau_ergebnis_t
+bau_gescheitert(void)
+{
+    SPF_bau_ergebnis_t erg = { .art = SPF_BAU_FEHLER };
+    return erg;
+}
+
+// Ein Fehler ohne Quellstelle
+static SPF_bau_ergebnis_t
+bau_fehler(SPF_schöpfer_t* schöpfer, const char* format, ...)
+{
+    SPF_bau_ergebnis_t erg = { .art = SPF_BAU_FEHLER };
+    char puffer[1024];
+    va_list liste;
+    va_start(liste, format);
+    int n = vsnprintf(puffer, sizeof(puffer), format, liste);
+    va_end(liste);
+    if (n > 0)
+    {
+        g64 länge = n < (int)sizeof(puffer) ? n : (int)sizeof(puffer) - 1;
+        char* kopie = schöpfer->pspeicher->Anfordern(schöpfer->pspeicher, länge + 1);
+        memcpy(kopie, puffer, (size_t)länge);
+        kopie[länge] = '\0';
+        erg.meldung = bis_text(kopie);
+    }
+    return erg;
+}
+
+// Die Diagnosen ausgeben und abbrechen
+static SPF_bau_ergebnis_t
+bau_abbruch(const SPF_bau_einstellungen_t* e, SPF_diagnostik_t* diag)
+{
+    bau_melden(e, diag, true);
+    return bau_gescheitert();
+}
+
+static w32
+bau_dekl_schreiben(
+    SPF_schöpfer_t* schöpfer, const SPF_bau_einstellungen_t* e, SEM_t* semantik, SPF_diagnostik_t* diag,
+    SPF_bau_ergebnis_t* fehler)
+{
+    BIS_text_t header = {0};
+    if (!spf_c_dekl_erzeugen(schöpfer->pspeicher, semantik, bis_text((char*)e->dekl), &header, diag))
+    {
+        *fehler = bau_abbruch(e, diag);
+        return false;
+    }
+    if (!bis_bs_datei_schreiben(&schöpfer->bs, bis_text((char*)e->dekl), header))
+    {
+        *fehler = bau_fehler(schöpfer, "C-Header '%s' konnte nicht geschrieben werden.", e->dekl);
+        return false;
+    }
+    return true;
+}
+
+static SPF_bau_ergebnis_t
+bau_x64(
+    SPF_schöpfer_t* schöpfer, const SPF_bau_einstellungen_t* e, SEM_t* semantik, SPF_ir_modul_t* modul,
+    SPF_diagnostik_t* diag, BIS_text_t dateiname, const char* start)
+{
+    SPF_bau_ergebnis_t erg = { .x64 = true };
+    w32 hat_ausgabe = e->ausgabe != NULL && e->ausgabe[0] != '\0';
+    if (e->bib && e->nur_objekt)
+    {
+        return bau_fehler(schöpfer, "--bib und -c schließen sich aus.");
+    }
+    if (!e->nur_prüfen && !hat_ausgabe)
+    {
+        return bau_fehler(schöpfer, "--backend x64 erfordert eine Ausgabedatei über -o <datei>.");
+    }
+    if (start[0] != '\0')
+    {
+        SPF_ir_routine_t* start_r = spf_ir_routine_suchen(modul, bis_text((char*)start));
+        if (start_r != NULL)
+        {
+            modul->haupt_routine_id = start_r->id;
+        }
+        else if (!e->nur_objekt && !e->nur_prüfen && !e->bib)
+        {
+            return bau_fehler(schöpfer, "Startroutine '%s' wurde nicht gefunden.", start);
+        }
+    }
+    if (spf_ir_werkbank_erreichbar(schöpfer->pspeicher, modul, modul->haupt_routine_id) != NULL)
+    {
+        return bau_fehler(schöpfer,
+            "Das Programm benutzt eine Werkbank. Die gibt es nur in »#!« und im VM-Lauf, nicht in nativ "
+            "gebauten Programmen.");
+    }
+
+    SPF_x64_ziel_e ziel = spf_x64_ziel_host();
+    if (e->ziel_gesetzt)
+    {
+        ziel = schöpfer->ziel_sysv ? SPF_X64_ZIEL_SYSV : SPF_X64_ZIEL_WIN64;
+    }
+    spf_schöpfer_phase(schöpfer, SPF_EREIGNIS_ART_BACKEND_BEGONNEN, dateiname);
+    SPF_backend_t backend = spf_x64_backend_für_ziel(ziel);
+    SPF_x64_artefakt_t* art = backend.Übersetzen(schöpfer->pspeicher, modul, diag);
+    spf_schöpfer_phase(schöpfer, SPF_EREIGNIS_ART_BACKEND_BEENDET, dateiname);
+    if (art == NULL)
+    {
+        return bau_abbruch(e, diag);
+    }
+    if (spf_schöpfer_ist_abgebrochen(schöpfer))
+    {
+        return bau_gescheitert();
+    }
+
+    if (e->dekl != NULL)
+    {
+        SPF_bau_ergebnis_t fehler;
+        if (!bau_dekl_schreiben(schöpfer, e, semantik, diag, &fehler))
+        {
+            return fehler;
+        }
+        erg.dekl_geschrieben = true;
+    }
+    if (e->nur_prüfen)
+    {
+        erg.art = SPF_BAU_GEPRÜFT;
+        erg.bytes = art->statistik.code_bytes;
+        return erg;
+    }
+    if (e->nur_objekt)
+    {
+        if (!spf_x64_objekt_schreiben(&schöpfer->bs, art, bis_text((char*)e->ausgabe)))
+        {
+            return bau_fehler(schöpfer, "Objektdatei '%s' konnte nicht geschrieben werden.", e->ausgabe);
+        }
+        erg.art = SPF_BAU_OBJEKT;
+        erg.bytes = art->objekt.größe;
+        return erg;
+    }
+
+    spf_schöpfer_phase(schöpfer, SPF_EREIGNIS_ART_LINKEN_BEGONNEN, dateiname);
+    if (spf_schöpfer_ist_abgebrochen(schöpfer))
+    {
+        return bau_gescheitert();
+    }
+    BIS_text_t ausgabe = bis_text((char*)e->ausgabe);
+    w32 gelungen = e->bib
+        ? spf_x64_bibliothek_verknüpfen(schöpfer->pspeicher, &schöpfer->bs, art, ausgabe, diag)
+        : spf_x64_verknüpfen(schöpfer->pspeicher, &schöpfer->bs, art, ausgabe, diag);
+    spf_schöpfer_phase(schöpfer, SPF_EREIGNIS_ART_LINKEN_BEENDET, dateiname);
+    if (!gelungen)
+    {
+        return bau_abbruch(e, diag);
+    }
+    erg.art = e->bib ? SPF_BAU_BIBLIOTHEK : SPF_BAU_PROGRAMM;
+    return erg;
+}
+
+SPF_bau_ergebnis_t
+spf_bau_übersetzen(
+    SPF_schöpfer_t* schöpfer,
+    const SPF_bau_einstellungen_t* e,
+    BIS_text_t dateiname,
+    const BIS_text_t* inhalt)
+{
+    const char* start = e->start != NULL ? e->start : "Ausführen";
+    BIS_datei_t datei = {0};
+    if (inhalt != NULL)
+    {
+        datei.inhalt = *inhalt;
+    }
+    else if (!bis_speicher_datei_einlesen(schöpfer->pspeicher, &schöpfer->bs, dateiname, &datei))
+    {
+        return bau_fehler(schöpfer, "Datei '%s' konnte nicht eingelesen werden.", dateiname.daten);
+    }
+
+    SPF_diagnostik_t* diag = spf_diagnostik(schöpfer->pspeicher);
+
+    SPF_lexer_t* lexer = spf_lexer(schöpfer->pspeicher, dateiname, datei.inhalt);
+    BIS_Feld(SPF_glied_t*) glieder = spf_lexer_starten(schöpfer, lexer, 0);
+    spf_diagnostik_übernehmen(schöpfer->pspeicher, diag, &lexer->diagnostik);
+
+    SPF_syntax_t* syntax = spf_syntax(schöpfer, dateiname, glieder);
+    SYN_asb_t* asb = spf_syn_starten(syntax, 0);
+    spf_diagnostik_übernehmen(schöpfer->pspeicher, diag, &syntax->diagnostik);
+
+    if (e->asb_ausgabe != NULL)
+    {
+        fprintf(e->asb_ausgabe, "Ausgabe des ASB:\n\n");
+        syn_asb_ausgeben(schöpfer->fspeicher, asb, e->asb_ausgabe);
+        schöpfer->fspeicher->Zurücksetzen(schöpfer->fspeicher);
+    }
+    if (spf_diagnostik_hat_abbruchgrund(*diag))
+    {
+        return bau_abbruch(e, diag);
+    }
+    if (spf_schöpfer_ist_abgebrochen(schöpfer))
+    {
+        return bau_gescheitert();
+    }
+
+    SEM_zone_t* system = spf_sem_zone(schöpfer->pspeicher, bis_text("system"), NULL);
+    SEM_zone_t* global = spf_sem_zone(schöpfer->pspeicher, bis_text("global"), system);
+    sem_system_zone_init(schöpfer->pspeicher, system);
+
+    SEM_t* semantik = sem_neu(schöpfer->pspeicher, asb, system, global);
+    w32 braucht_haupt = !e->bib && !e->nur_objekt && e->dekl == NULL;
+    sem_starten(schöpfer, semantik, braucht_haupt);
+    spf_diagnostik_übernehmen(schöpfer->pspeicher, diag, semantik->diagnostik);
+
+    if (spf_diagnostik_hat_abbruchgrund(*diag))
+    {
+        return bau_abbruch(e, diag);
+    }
+    // nur Warnungen: ausgeben und weitermachen
+    if (spf_diagnostik_hat_meldungen(*diag))
+    {
+        bau_melden(e, diag, true);
+    }
+    if (spf_schöpfer_ist_abgebrochen(schöpfer))
+    {
+        return bau_gescheitert();
+    }
+
+    // Erstellungszeit-Ausführung (#!)
+    n64 übersprungen = 0;
+    SPF_comptime_optionen_t ct_opt = {
+        .max_schritte = SPF_COMPTIME_STANDARD_FUEL,
+        .ausgabe = e->programm_ausgabe,
+        .fremd = e->nur_prüfen ? NULL : e->fremd,
+        .werkbank = e->nur_prüfen ? NULL : e->werkbank,
+        .übersprungen = &übersprungen,
+    };
+    if (!spf_comptime_ausführen(schöpfer->pspeicher, schöpfer, asb, semantik, ct_opt))
+    {
+        bau_melden(e, semantik->diagnostik, false);
+        return bau_gescheitert();
+    }
+    if (übersprungen > 0)
+    {
+        bau_melden(e, semantik->diagnostik, false);
+        // Ohne den Wert würde der Ausdruck erst zur Laufzeit gerechnet
+        if (!e->nur_prüfen)
+        {
+            return bau_fehler(schöpfer, "Zum Bauen oder Ausführen fehlt der Wert eines »#!«; %s.",
+                bis_bs_hat_fremden_code()
+                    ? "ohne »--ohne-fremd« wird es ausgewertet"
+                    : "fremde Aufrufe gibt es auf dieser Plattform (WebAssembly) nicht");
+        }
+    }
+    if (spf_schöpfer_ist_abgebrochen(schöpfer))
+    {
+        return bau_gescheitert();
+    }
+
+    // AST -> typisierte SSA-IR
+    SPF_senker_t* senker = spf_senker_erstellen(schöpfer->pspeicher);
+    spf_senker_init(schöpfer->pspeicher, senker, schöpfer, asb, semantik);
+    senker->sicherheits_modus = (SPF_sicherheits_modus_e)schöpfer->sicherheits_modus;
+
+    SPF_ir_modul_t* modul = spf_senker_ausführen(senker);
+    // Vor der Optimierung: das Einbetten verschiebt Aufrufe in andere Routinen
+    spf_senker_selbst_prüfen(senker, bis_text((char*)start));
+    // Fehler des Senkers (z. B. noch nicht umgesetzte Konstrukte) beenden den Lauf, bevor die IR verwendet wird
+    if (spf_diagnostik_hat_fehler(*senker->diagnostik))
+    {
+        return bau_abbruch(e, senker->diagnostik);
+    }
+
+    // SSA-IR-Optimierungspipeline (gekoppelt an den Sicherheitsmodus, überschreibbar)
+    SPF_opt_stufe_e opt_stufe = e->opt >= 0
+        ? (SPF_opt_stufe_e)e->opt
+        : spf_opt_stufe_von_modus(senker->sicherheits_modus);
+    if (modul == NULL || !spf_opt_modul_ausführen(schöpfer->pspeicher, schöpfer, modul, opt_stufe, diag, NULL))
+    {
+        return bau_abbruch(e, diag);
+    }
+    if (e->ir_ausgabe != NULL)
+    {
+        fprintf(e->ir_ausgabe, "--- SSA-IR ---\n");
+        spf_ir_modul_ausgeben(modul, e->ir_ausgabe);
+    }
+    if (spf_schöpfer_ist_abgebrochen(schöpfer))
+    {
+        return bau_gescheitert();
+    }
+
+    if (e->x64)
+    {
+        return bau_x64(schöpfer, e, semantik, modul, diag, dateiname, start);
+    }
+    if (e->bib)
+    {
+        return bau_fehler(schöpfer, "--bib erfordert --backend x64.");
+    }
+
+    SPF_bau_ergebnis_t erg = { .dateiname = dateiname, .start = start };
+    if (e->dekl != NULL)
+    {
+        SPF_bau_ergebnis_t fehler;
+        if (!bau_dekl_schreiben(schöpfer, e, semantik, diag, &fehler))
+        {
+            return fehler;
+        }
+        erg.art = SPF_BAU_DEKL;
+        erg.dekl_geschrieben = true;
+        return erg;
+    }
+
+    // IR-Verifier & Bytecode-Übersetzung über SPF_backend_t
+    spf_schöpfer_phase(schöpfer, SPF_EREIGNIS_ART_BACKEND_BEGONNEN, dateiname);
+    SPF_backend_t backend = spf_vm_backend();
+    erg.artefakt = backend.Übersetzen(schöpfer->pspeicher, modul, diag);
+    spf_schöpfer_phase(schöpfer, SPF_EREIGNIS_ART_BACKEND_BEENDET, dateiname);
+    if (erg.artefakt == NULL)
+    {
+        return bau_abbruch(e, diag);
+    }
+    if (e->nur_prüfen)
+    {
+        erg.art = SPF_BAU_GEPRÜFT;
+        return erg;
+    }
+
+    SPF_ir_routine_t* start_r = spf_ir_routine_suchen(modul, bis_text((char*)start));
+    g32 start_id = start_r != NULL ? start_r->id : modul->haupt_routine_id;
+    // Vor den fremden Routinen prüfen: die Fadenbibliothek ruft selbst fremden Code
+    if (!bis_bs_hat_fäden() && spf_ir_fäden_erreichbar(schöpfer->pspeicher, modul, start_id))
+    {
+        return bau_fehler(schöpfer,
+            "Das Programm startet Fäden. Fäden gibt es auf dieser Plattform (WebAssembly) nicht.");
+    }
+    SPF_ir_routine_t* fremd = spf_ir_fremd_ausdrücklich_erreichbar(schöpfer->pspeicher, modul, start_id);
+    if (fremd != NULL && !bis_bs_hat_fremden_code())
+    {
+        return bau_fehler(schöpfer,
+            "Die fremde Routine »%.*s« ist von '%s' aus erreichbar, aber fremde Aufrufe gibt es "
+            "auf dieser Plattform (WebAssembly) nicht.",
+            (int)fremd->fremd_symbol.größe, fremd->fremd_symbol.daten, start);
+    }
+    if (fremd != NULL && schöpfer->ziel_sysv != (spf_x64_ziel_host() == SPF_X64_ZIEL_SYSV))
+    {
+        return bau_fehler(schöpfer,
+            "Die fremde Routine »%.*s« ist erreichbar, aber das Ziel (--ziel %s) weicht vom Host (%s) ab. "
+            "In der VM laufen fremde Aufrufe nur für den Host.",
+            (int)fremd->fremd_symbol.größe, fremd->fremd_symbol.daten,
+            schöpfer->ziel_sysv ? "sysv" : "win64", schöpfer->ziel_sysv ? "win64" : "sysv");
+    }
+    if (fremd != NULL && e->fremd == NULL)
+    {
+        return bau_fehler(schöpfer,
+            "Die fremde Routine »%.*s« ist von '%s' aus erreichbar, aber »--ohne-fremd« verbietet fremden Code.",
+            (int)fremd->fremd_symbol.größe, fremd->fremd_symbol.daten, start);
+    }
+    erg.art = SPF_BAU_BEREIT;
+    return erg;
+}
+
+SPF_backend_ergebnis_t
+spf_bau_ausführen(
+    SPF_schöpfer_t* schöpfer,
+    const SPF_bau_einstellungen_t* e,
+    const SPF_bau_ergebnis_t* ergebnis,
+    w32 beende_prozess)
+{
+    SPF_backend_ergebnis_t erg = {0};
+    BIS_text_t start = bis_text((char*)ergebnis->start);
+    if (spf_schöpfer_ausführung_begonnen(schöpfer, ergebnis->dateiname, start) == SPF_EREIGNIS_ANTWORT_ABBRECHEN ||
+        spf_schöpfer_ist_abgebrochen(schöpfer))
+    {
+        return erg;
+    }
+    SPF_backend_optionen_t vm_opt = {
+        .ausgabe = e->programm_ausgabe,
+        .fremd = e->fremd,
+        .werkbank = e->werkbank,
+        .beende_prozess = beende_prozess,
+    };
+    erg = spf_vm_backend().Ausführen(schöpfer->pspeicher, ergebnis->artefakt, start, vm_opt);
+    spf_schöpfer_ausführung_beendet(schöpfer, ergebnis->dateiname, start, erg.erfolgreich, erg.rückgabe_ganz);
+    return erg;
+}

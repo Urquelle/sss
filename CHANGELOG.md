@@ -6,6 +6,15 @@ Das Format orientiert sich an [Keep a Changelog](https://keepachangelog.com/de/1
 
 ## [Unreleased]
 
+## [0.18.0] - 2026-12-12
+
+### Hinzugefügt
+- **Werkbank (`sss-5cq`):** `#lade "std/werkbank.sss"`. Code erzeugt mit `NeueWerkbank` eine Schale um den gesamten Ersteller, setzt deren `einstellungen` (alle Schalter der Übersetzung), fügt Dateien hinzu und baut mit `Baue()`, auch zu einer ausführbaren Datei (`/X64`). `Abonniere(Behandle; &zustand)` meldet Phasen, Diagnosen und `Fertig`; die Antwort `Weiter`, `Verbraucht` oder `Abbrechen` steuert den Bau. Verfügbar in `#!` und im VM-Lauf, höchstens 8 Ebenen tief. Eine Werkbank hat eigene Rechte: ein äußeres `--ohne-fremd` gilt in ihr nicht. `--check` und Language-Server werten ein `#!`, das eine Werkbank benutzt, nicht aus. Beispiele `d/beispiel_werkbank.sss` und `d/beispiel_werkbank_exe.sss`, Konzept `k/workbench.md`.
+- **Ereignisse für Backend und Linken:** `--ereignisse` protokolliert zusätzlich `BACKEND_*` und `LINKEN_*`.
+
+### Geändert
+- Kommandozeile und Werkbank übersetzen über denselben Ablauf (`q/spf/bau.c`, vorher in `b/sss.c`). Ausgaben und Meldungen der Kommandozeile bleiben gleich.
+
 ## [0.17.0] - 2026-12-12
 
 ### Hinzugefügt

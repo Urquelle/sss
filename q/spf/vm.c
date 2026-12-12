@@ -1073,6 +1073,104 @@ static SPF_backend_ergebnis_t vm_routine_ausführen_intern(
     n64 max_schritte, n64* schritte_zgr, SPF_backend_optionen_t* opt,
     SPF_vm_faden_t* faden, const SPF_vm_wert_t* argument);
 
+// --- Rufe in den Ersteller (Werkbank) ---
+// Texte, die zur Laufzeit entstehen, liegen hinter den globalen Daten und bleiben bis zum Ende des Laufs gültig
+#define SPF_VM_TEXTBEREICH_GRÖSSE (1024 * 1024)
+
+typedef struct
+{
+    vm_rückruf_kontext_t kontext; // Stand, hinter dem der Interpreter erneut betreten wird
+    n64* text_ende;               // erster freier Platz im Textbereich
+    n64 text_grenze;
+} vm_sicht_t;
+
+static BIS_text_t
+vm_sicht_text_lesen(SPF_vm_sicht_t* sicht, n64 wert)
+{
+    vm_sicht_t* v = sicht->vm;
+    SPF_vm_programm_t* prog = v->kontext.prog;
+    if ((g64)wert < 0 || wert >= (n64)bis_sf_anzahl(&prog->texte))
+    {
+        return bis_text("");
+    }
+    return bis_sf_wert(&prog->texte, (n64)wert);
+}
+
+static w32
+vm_sicht_text_anlegen(SPF_vm_sicht_t* sicht, BIS_text_t text, n64* wert)
+{
+    vm_sicht_t* v = sicht->vm;
+    SPF_vm_programm_t* prog = v->kontext.prog;
+    *wert = 0;
+    if (text.größe <= 0 || text.daten == NULL)
+    {
+        return true;
+    }
+    n64 anzahl = bis_sf_anzahl(&prog->texte);
+    for (n64 i = 0; i < anzahl; ++i)
+    {
+        if (bis_text_ist_gleich(bis_sf_wert(&prog->texte, i), text))
+        {
+            *wert = i;
+            return true;
+        }
+    }
+    n64 versatz = *v->text_ende;
+    if (versatz + (n64)text.größe + 1 > v->text_grenze)
+    {
+        return false;
+    }
+    char* kopie = (char*)v->kontext.speicher->Anfordern(v->kontext.speicher, (g64)text.größe + 1);
+    if (kopie == NULL)
+    {
+        return false;
+    }
+    memcpy(kopie, text.daten, (size_t)text.größe);
+    kopie[text.größe] = '\0';
+    memcpy(v->kontext.mem + versatz, kopie, (size_t)text.größe + 1);
+    *v->text_ende = versatz + (n64)text.größe + 1;
+    bis_sf_hinzufügen(v->kontext.speicher, &prog->texte, bis_text(kopie));
+    bis_sf_hinzufügen(v->kontext.speicher, &prog->text_versätze, versatz);
+    *wert = anzahl;
+    return true;
+}
+
+static w32
+vm_sicht_rufen(
+    SPF_vm_sicht_t* sicht, n64 routinenwert, const n64* argumente, g32 anzahl, n64* ergebnis, BIS_text_t* fehler)
+{
+    vm_sicht_t* v = sicht->vm;
+    vm_rückruf_kontext_t* k = &v->kontext;
+    g64 id = (g64)(routinenwert & ~SPF_VM_ROUTINENWERT);
+    if ((routinenwert & SPF_VM_ROUTINENWERT) == 0 || id < 0 || id >= (g64)bis_sf_anzahl(&k->prog->routinen))
+    {
+        *fehler = bis_text("VM: Aufruf eines leeren Routinenwerts");
+        return false;
+    }
+    SPF_vm_wert_t werte[2];
+    memset(werte, 0, sizeof(werte));
+    for (g32 i = 0; i < anzahl && i < 2; ++i)
+    {
+        werte[i].n = argumente[i];
+    }
+    SPF_backend_optionen_t opt = *k->opt;
+    opt.ergebnis_bytes = 0;
+    SPF_backend_ergebnis_t erg = vm_routine_ausführen_kern(
+        k->speicher, k->prog, (g32)id, k->mem, k->mem_größe, k->sp_zgr, k->umgebung_adr,
+        k->reg_stapel, k->rahmen_stapel, k->max_schritte, k->schritte_zgr, &opt, k->faden,
+        werte, anzahl < 2 ? anzahl : 2, k->reg_kapazität, k->rahmen_kapazität);
+    if (!erg.erfolgreich)
+    {
+        *fehler = erg.fehler_text;
+        return false;
+    }
+    if (ergebnis != NULL)
+    {
+        *ergebnis = (n64)erg.rückgabe_ganz;
+    }
+    return true;
+}
+
 #include "spf/vm_faden.c"
 
 static void
@@ -1863,6 +1961,66 @@ vm_routine_ausführen_kern(
                 fflush(ziel);
             } break;
 
+            case SPF_IR_OP_WERKBANK:
+            {
+                BIS_text_t meldung = bis_text("VM: Die Werkbank steht hier nicht zur Verfügung");
+                if (faden != NULL)
+                {
+                    meldung = bis_text("VM: Die Werkbank geht noch nicht in einem Programm, das Fäden startet");
+                }
+                if (opt->werkbank == NULL || faden != NULL)
+                {
+                    erg.erfolgreich = false;
+                    erg.schritte_ausgeführt = *schritte_zgr;
+                    erg.fehler_text = meldung;
+                    return erg;
+                }
+                n64 argumente[3] = {0};
+                for (g32 k = 0; k < bef->arg_anzahl && k < 3; ++k)
+                {
+                    argumente[k] = regs[bis_sf_wert(&prog->aufruf_argumente, (n64)(bef->arg_start + k))].n;
+                }
+                // Das Ende des Textbereichs steht in seinen ersten 8 Byte
+                n64* text_ende = (n64*)(mem + prog->globale_bytes);
+                if (*text_ende == 0)
+                {
+                    *text_ende = prog->globale_bytes + 8;
+                }
+                vm_sicht_t v = {
+                    .kontext = {
+                        .speicher = speicher, .prog = prog, .mem = mem, .mem_größe = mem_größe, .sp_zgr = sp_zgr,
+                        .reg_stapel = reg_stapel + nächster_reg_platz,
+                        .rahmen_stapel = rahmen_stapel + tiefe + 1,
+                        .reg_kapazität = reg_kapazität - nächster_reg_platz,
+                        .rahmen_kapazität = rahmen_kapazität - (tiefe + 1),
+                        .max_schritte = max_schritte, .schritte_zgr = schritte_zgr, .opt = opt, .faden = faden,
+                        .umgebung_adr = rahmen->umgebung_adr,
+                    },
+                    .text_ende = text_ende,
+                    .text_grenze = prog->globale_bytes + SPF_VM_TEXTBEREICH_GRÖSSE,
+                };
+                SPF_vm_sicht_t sicht = {
+                    .vm = &v,
+                    .TextLesen = vm_sicht_text_lesen,
+                    .TextAnlegen = vm_sicht_text_anlegen,
+                    .Rufen = vm_sicht_rufen,
+                };
+                n64 ergebnis = 0;
+                if (!opt->werkbank->Ausführen(opt->werkbank->kontext, &sicht, (g32)bef->imm_ganz,
+                        argumente, bef->arg_anzahl, &ergebnis, &meldung))
+                {
+                    erg.erfolgreich = false;
+                    erg.schritte_ausgeführt = *schritte_zgr;
+                    erg.fehler_text = meldung;
+                    return erg;
+                }
+                if (bef->ziel != SPF_IR_WERT_UNGÜLTIG)
+                {
+                    regs[bef->ziel] = (SPF_vm_wert_t){ .q = { 0, 0 } };
+                    regs[bef->ziel].n = ergebnis;
+                }
+            } break;
+
             case SPF_IR_OP_FADEN_STARTEN:
             case SPF_IR_OP_FADEN_WARTEN:
             {
@@ -2402,6 +2560,16 @@ spf_vm_ausführen(
         mem_größe = prog->globale_bytes + 4096;
     }
 
+    n64 text_bereich = 0;
+    for (n64 i = 0; i < bis_sf_anzahl(&prog->befehle) && text_bereich == 0; ++i)
+    {
+        if (((SPF_vm_befehl_t*)bis_sf_element(&prog->befehle, i))->op == SPF_IR_OP_WERKBANK)
+        {
+            text_bereich = SPF_VM_TEXTBEREICH_GRÖSSE;
+        }
+    }
+    mem_größe += text_bereich;
+
     SPF_vm_lauf_t* lauf = NULL;
     n8* mem = NULL;
     if (mit_fäden)
@@ -2448,7 +2616,8 @@ spf_vm_ausführen(
     SPF_vm_rahmen_t* rahmen_stapel = (SPF_vm_rahmen_t*)speicher->Anfordern(
         speicher, (g64)SPF_VM_MAX_AUFRUF_TIEFE * (g64)sizeof(SPF_vm_rahmen_t));
 
-    n64 sp = prog->globale_bytes;
+    // Der Textbereich liegt zwischen den globalen Daten und dem Stapel
+    n64 sp = prog->globale_bytes + text_bereich;
     n64 umg_größe = prog->umgebung_größe > 0 ? (n64)prog->umgebung_größe : 64;
     n64 standard_umg_adr = vm_ausrichten(sp, 8);
     sp = vm_ausrichten(standard_umg_adr + umg_größe, 16);

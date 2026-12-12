@@ -491,6 +491,7 @@ struct SYN_ausdruck_t
             struct SEM_symbol_t* info_symbol;
             w32 ist_dahinter; // `Selbst/Dahinter(d)`
             w32 ist_umdeuten; // `Umdeuten(T; adresse)`: nur das Wertargument bleibt
+            w32 ist_abonniere; // `bank/Abonniere(…)` (spf/semantik_werkbank.c)
             w32 ist_methoden_aufruf;
             w32 auto_ref;
             w32 auto_deref;
@@ -753,6 +754,16 @@ typedef enum SYN_eingebaut_e
     SYN_EINGEBAUT_DAHINTER, // `Selbst/Dahinter`: das Objekt hinter einem `*dyn`
     SYN_EINGEBAUT_UMDEUTEN, // nur in std/selbst: eine Adresse als `*T` lesen
     SYN_EINGEBAUT_EIGENES_MODUL, // `Selbst/EigenesModul()`
+    // Nur in std/werkbank; Reihenfolge wie SPF_werkbank_ruf_e
+    SYN_EINGEBAUT_WERKBANK_NEU,
+    SYN_EINGEBAUT_WERKBANK_ZERSTÖREN,
+    SYN_EINGEBAUT_WERKBANK_DATEI,
+    SYN_EINGEBAUT_WERKBANK_TEXT,
+    SYN_EINGEBAUT_WERKBANK_ZAHL,
+    SYN_EINGEBAUT_WERKBANK_BAUEN,
+    SYN_EINGEBAUT_WERKBANK_EREIGNIS_ZAHL,
+    SYN_EINGEBAUT_WERKBANK_EREIGNIS_TEXT,
+    SYN_EINGEBAUT_WERKBANK_ABONNIERE, // `bank/Abonniere(…)`: setzt der Senker am Aufruf um
 } SYN_eingebaut_e;
 
 struct SYN_anweisung_t

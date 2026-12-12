@@ -4558,6 +4558,7 @@ sem_binär_ergebnis_typ(SEM_t* semantik, SEM_datentyp_t* links, SEM_datentyp_t* 
 #include "spf/semantik_mit.c"
 #include "spf/semantik_fremd.c"
 #include "spf/semantik_selbst.c"
+#include "spf/semantik_werkbank.c"
 #include "spf/semantik_format.c"
 
 static void
@@ -6024,6 +6025,20 @@ sem_ausdruck_analysieren_kern(
                         if (gef_m != NULL && gef_m->symbol != NULL && gef_m->ist_methode)
                         {
                             SEM_datentyp_t* mdt = gef_m->symbol->datentyp;
+                            if (sem_selbst_eingebaut(gef_m->symbol) == SYN_EINGEBAUT_WERKBANK_ABONNIERE)
+                            {
+                                ausdruck->aufruf.ist_abonniere = true;
+                                ausdruck->aufruf.ist_methoden_aufruf = true;
+                                ausdruck->aufruf.empfänger = eb;
+                                ausdruck->aufruf.auto_ref = eb->datentyp->art != SPF_DATENTYP_ART_ZEIGER;
+                                ausdruck->aufruf.aufgelöste_routine = gef_m->symbol;
+                                sem_verweis_auf(semantik, mname, ef->spanne, gef_m->deklaration->spanne,
+                                    SPF_NAME_METHODE, mdt);
+                                basis->datentyp = mdt;
+                                basis->symbol = gef_m->symbol;
+                                sem_werkbank_abonniere_analysieren(speicher, semantik, knoten, mdt);
+                                return;
+                            }
                             g32 erw_args = bis_feld_anzahl(mdt->routine.parameter) - 1;
                             g32 arg_anz = bis_feld_anzahl(ausdruck->aufruf.argumente);
                             sem_argumente_vorbereiten(speicher, gef_m->deklaration, &ausdruck->aufruf.argumente, knoten->spanne, 1);

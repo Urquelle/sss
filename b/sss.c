@@ -46,6 +46,8 @@
 #include "spf/syntaxdatei.c"
 #include "spf/c_dekl.c"
 #include "spf/repl.c"
+#include "spf/bau.c"
+#include "spf/werkbank.c"
 #include "spf/version.h"
 
 static void
@@ -101,19 +103,11 @@ sss_diagnosen_ausgeben(SPF_diagnostik_t* diag, FILE* ausgabe)
     }
 }
 
-// Nach `#!`: die Warnungen der Semantik sind bereits ausgegeben
 static void
-sss_diagnosen_ohne_warnungen_ausgeben(SPF_diagnostik_t* diag, FILE* ausgabe)
+sss_melden(void* kontext, SPF_meldung_t* meldung)
 {
-    spf_diagnostik_sortieren(diag);
-    for (g32 i = 0; i < bis_feld_anzahl(diag->meldungen); ++i)
-    {
-        SPF_meldung_t* m = bis_feld_zgr_element(diag->meldungen, i);
-        if (m->fehler == NULL || m->fehler->schwere != SPF_DIAGNOSTIK_SCHWERE_WARNUNG)
-        {
-            spf_diagnostik_meldung_ausgeben(*m, ausgabe);
-        }
-    }
+    (void)kontext;
+    spf_diagnostik_meldung_ausgeben(*meldung, stderr);
 }
 
 static int
@@ -181,6 +175,10 @@ sss_ereignis_art_name(n32 art)
         case SPF_EREIGNIS_ART_AUSFÜHRUNG_BEENDET:        return "AUSFUEHRUNG_BEENDET";
         case SPF_EREIGNIS_ART_DIAGNOSE_GEMELDET:         return "DIAGNOSE";
         case SPF_EREIGNIS_ART_QUELLTEXT_EINGESPEIST:     return "QUELLTEXT_EINGESPEIST";
+        case SPF_EREIGNIS_ART_BACKEND_BEGONNEN:          return "BACKEND_BEGONNEN";
+        case SPF_EREIGNIS_ART_BACKEND_BEENDET:           return "BACKEND_BEENDET";
+        case SPF_EREIGNIS_ART_LINKEN_BEGONNEN:           return "LINKEN_BEGONNEN";
+        case SPF_EREIGNIS_ART_LINKEN_BEENDET:            return "LINKEN_BEENDET";
         default:                                         return NULL;
     }
 }
@@ -310,6 +308,7 @@ main(int argc, char* argv[])
     int rückgabe_code = 0;
     // Erlaubnis für fremden Code; bleibt bei »--check« und »--ohne-fremd« NULL
     SPF_fremd_t* fremd_erlaubnis = NULL;
+    SPF_werkbank_dienst_t* werkbank = NULL;
 
     // Wie das Ziel muss auch das vor dem Einlesen feststehen (`#wenn SELBSTWAHRNEHMUNG`)
     schöpfer.ohne_sw = dst_kmd_gesetzt(&kmd, "ohne-sw");
@@ -448,43 +447,6 @@ main(int argc, char* argv[])
         }
 
         BIS_text_t dateiname = bis_text(dst_kmd_freier_wert(&kmd, 0));
-        BIS_datei_t datei = {0};
-        if (!bis_speicher_datei_einlesen(schöpfer.pspeicher, &schöpfer.bs, dateiname, &datei))
-        {
-            fprintf(stderr, "Fehler: Datei '%s' konnte nicht eingelesen werden.\n", dateiname.daten);
-            rückgabe_code = 1;
-            goto aufräumen;
-        }
-
-        SPF_diagnostik_t* gesamt_diag = spf_diagnostik(schöpfer.pspeicher);
-
-        SPF_lexer_t* lexer = spf_lexer(schöpfer.pspeicher, dateiname, datei.inhalt);
-        BIS_Feld(SPF_glied_t*) glieder = spf_lexer_starten(&schöpfer, lexer, 0);
-        spf_diagnostik_übernehmen(schöpfer.pspeicher, gesamt_diag, &lexer->diagnostik);
-
-        SPF_syntax_t* syntax = spf_syntax(&schöpfer, dateiname, glieder);
-        SYN_asb_t* asb = spf_syn_starten(syntax, 0);
-        spf_diagnostik_übernehmen(schöpfer.pspeicher, gesamt_diag, &syntax->diagnostik);
-
-        if (dst_kmd_gesetzt(&kmd, "asb"))
-        {
-            fprintf(stdout, "Ausgabe des ASB:\n\n");
-            syn_asb_ausgeben(schöpfer.fspeicher, asb, stdout);
-            schöpfer.fspeicher->Zurücksetzen(schöpfer.fspeicher);
-        }
-
-        if (spf_diagnostik_hat_abbruchgrund(*gesamt_diag))
-        {
-            sss_diagnosen_ausgeben(gesamt_diag, stderr);
-            rückgabe_code = 1;
-            goto aufräumen;
-        }
-
-        SEM_zone_t* system = spf_sem_zone(schöpfer.pspeicher, bis_text("system"), NULL);
-        SEM_zone_t* global = spf_sem_zone(schöpfer.pspeicher, bis_text("global"), system);
-        sem_system_zone_init(schöpfer.pspeicher, system);
-
-        SEM_t* semantik = sem_neu(schöpfer.pspeicher, asb, system, global);
         char* dekl_pfad = dst_kmd_gesetzt(&kmd, "dekl") ? dst_kmd_wert(&kmd, "dekl") : "";
         w32 hat_dekl = dst_kmd_gesetzt(&kmd, "dekl");
         if (hat_dekl && (dekl_pfad == NULL || dekl_pfad[0] == '\0'))
@@ -494,61 +456,6 @@ main(int argc, char* argv[])
             goto aufräumen;
         }
 
-        w32 braucht_haupt = !dst_kmd_gesetzt(&kmd, "bib") && !dst_kmd_gesetzt(&kmd, "c") && !dst_kmd_gesetzt(&kmd, "nur-objekt") && !hat_dekl;
-        sem_starten(&schöpfer, semantik, braucht_haupt);
-        spf_diagnostik_übernehmen(schöpfer.pspeicher, gesamt_diag, semantik->diagnostik);
-
-        if (spf_diagnostik_hat_abbruchgrund(*gesamt_diag))
-        {
-            sss_diagnosen_ausgeben(gesamt_diag, stderr);
-            rückgabe_code = 1;
-            goto aufräumen;
-        }
-        // nur Warnungen: ausgeben und weitermachen
-        if (spf_diagnostik_hat_meldungen(*gesamt_diag))
-        {
-            sss_diagnosen_ausgeben(gesamt_diag, stderr);
-        }
-
-        // Compile-Time Execution (#!)
-        if (!dst_kmd_gesetzt(&kmd, "check") && !dst_kmd_gesetzt(&kmd, "ohne-fremd") && bis_bs_hat_fremden_code())
-        {
-            fremd_erlaubnis = spf_fremd_erstellen(schöpfer.pspeicher);
-        }
-        n64 übersprungen = 0;
-        SPF_comptime_optionen_t ct_opt = {
-            .max_schritte = SPF_COMPTIME_STANDARD_FUEL,
-            .ausgabe = stdout,
-            .ausgabe_puffer = NULL,
-            .fremd = fremd_erlaubnis,
-            .übersprungen = &übersprungen,
-        };
-        if (!spf_comptime_ausführen(schöpfer.pspeicher, &schöpfer, asb, semantik, ct_opt))
-        {
-            sss_diagnosen_ohne_warnungen_ausgeben(semantik->diagnostik, stderr);
-            rückgabe_code = 1;
-            goto aufräumen;
-        }
-
-        if (übersprungen > 0)
-        {
-            sss_diagnosen_ohne_warnungen_ausgeben(semantik->diagnostik, stderr);
-            // Ohne den Wert würde der Ausdruck erst zur Laufzeit gerechnet
-            if (!dst_kmd_gesetzt(&kmd, "check"))
-            {
-                fprintf(stderr, "Fehler: Zum Bauen oder Ausführen fehlt der Wert eines »#!«; %s.\n",
-                    bis_bs_hat_fremden_code()
-                        ? "ohne »--ohne-fremd« wird es ausgewertet"
-                        : "fremde Aufrufe gibt es auf dieser Plattform (WebAssembly) nicht");
-                rückgabe_code = 1;
-                goto aufräumen;
-            }
-        }
-
-        // AST -> typisierte SSA-IR
-        SPF_senker_t* senker = spf_senker_erstellen(schöpfer.pspeicher);
-        spf_senker_init(schöpfer.pspeicher, senker, &schöpfer, asb, semantik);
-        senker->sicherheits_modus = (SPF_sicherheits_modus_e)schöpfer.sicherheits_modus;
         char* start_name = "Ausführen";
         if (dst_kmd_gesetzt(&kmd, "start"))
         {
@@ -559,19 +466,7 @@ main(int argc, char* argv[])
             start_name = dst_kmd_wert(&kmd, "s");
         }
 
-        SPF_ir_modul_t* ir_modul = spf_senker_ausführen(senker);
-        // Vor der Optimierung: das Einbetten verschiebt Aufrufe in andere Routinen
-        spf_senker_selbst_prüfen(senker, bis_text(start_name != NULL ? start_name : ""));
-        // Fehler des Senkers (z. B. noch nicht umgesetzte Konstrukte) beenden den Lauf, bevor die IR verwendet wird
-        if (spf_diagnostik_hat_fehler(*senker->diagnostik))
-        {
-            sss_diagnosen_ausgeben(senker->diagnostik, stderr);
-            rückgabe_code = 1;
-            goto aufräumen;
-        }
-
-        // SSA-IR-Optimierungspipeline (gekoppelt an --modus, ueberschreibbar via --opt <0|1|2|s>)
-        SPF_opt_stufe_e opt_stufe = spf_opt_stufe_von_modus(senker->sicherheits_modus);
+        g32 opt_stufe = -1; // aus »--modus«
         if (dst_kmd_gesetzt(&kmd, "opt"))
         {
             char* opt_str = dst_kmd_wert(&kmd, "opt");
@@ -595,23 +490,9 @@ main(int argc, char* argv[])
                 }
             }
         }
-        if (ir_modul == NULL || !spf_opt_modul_ausführen(
-                schöpfer.pspeicher, &schöpfer, ir_modul, opt_stufe, gesamt_diag, NULL))
-        {
-            sss_diagnosen_ausgeben(gesamt_diag, stderr);
-            rückgabe_code = 1;
-            goto aufräumen;
-        }
-
-        if (dst_kmd_gesetzt(&kmd, "ir"))
-        {
-            fprintf(stdout, "--- SSA-IR ---\n");
-            spf_ir_modul_ausgeben(ir_modul, stdout);
-        }
 
         // Backend-Auswahl (vm oder x64)
         w32 nutze_x64 = false;
-        SPF_x64_ziel_e x64_ziel = spf_x64_ziel_host();
         if (dst_kmd_gesetzt(&kmd, "backend"))
         {
             char* b_str = dst_kmd_wert(&kmd, "backend");
@@ -626,253 +507,98 @@ main(int argc, char* argv[])
                 goto aufräumen;
             }
         }
-        // `--ziel` ist oben geprüft und im Schöpfer festgehalten
-        if (dst_kmd_gesetzt(&kmd, "ziel"))
+        char* ausgabe_pfad = "";
+        if (dst_kmd_gesetzt(&kmd, "o"))
         {
-            x64_ziel = schöpfer.ziel_sysv ? SPF_X64_ZIEL_SYSV : SPF_X64_ZIEL_WIN64;
+            ausgabe_pfad = dst_kmd_wert(&kmd, "o");
+        }
+        else if (dst_kmd_gesetzt(&kmd, "ausgabe"))
+        {
+            ausgabe_pfad = dst_kmd_wert(&kmd, "ausgabe");
         }
 
-        if (nutze_x64)
+        if (!dst_kmd_gesetzt(&kmd, "check") && !dst_kmd_gesetzt(&kmd, "ohne-fremd") && bis_bs_hat_fremden_code())
         {
-            char* ausgabe_pfad = "";
-            if (dst_kmd_gesetzt(&kmd, "o"))
-            {
-                ausgabe_pfad = dst_kmd_wert(&kmd, "o");
-            }
-            else if (dst_kmd_gesetzt(&kmd, "ausgabe"))
-            {
-                ausgabe_pfad = dst_kmd_wert(&kmd, "ausgabe");
-            }
-
-            w32 nur_prüfen = dst_kmd_gesetzt(&kmd, "check");
-            w32 nur_objekt = dst_kmd_gesetzt(&kmd, "c") || dst_kmd_gesetzt(&kmd, "nur-objekt");
-            w32 als_bib = dst_kmd_gesetzt(&kmd, "bib");
-
-            if (als_bib && nur_objekt)
-            {
-                fprintf(stderr, "Fehler: --bib und -c schließen sich aus.\n");
-                rückgabe_code = 1;
-                goto aufräumen;
-            }
-
-            if (!nur_prüfen && (ausgabe_pfad == NULL || ausgabe_pfad[0] == '\0'))
-            {
-                fprintf(stderr, "Fehler: --backend x64 erfordert eine Ausgabedatei über -o <datei>.\n");
-                rückgabe_code = 1;
-                goto aufräumen;
-            }
-
-            if (start_name != NULL && start_name[0] != '\0')
-            {
-                SPF_ir_routine_t* start_r = spf_ir_routine_suchen(ir_modul, bis_text(start_name));
-                if (start_r != NULL)
-                {
-                    ir_modul->haupt_routine_id = start_r->id;
-                }
-                else if (!nur_objekt && !nur_prüfen && !als_bib)
-                {
-                    fprintf(stderr, "Fehler: Startroutine '%s' wurde nicht gefunden.\n", start_name);
-                    rückgabe_code = 1;
-                    goto aufräumen;
-                }
-            }
-
-            SPF_backend_t backend = spf_x64_backend_für_ziel(x64_ziel);
-            SPF_x64_artefakt_t* x64_art = (SPF_x64_artefakt_t*)backend.Übersetzen(
-                schöpfer.pspeicher, ir_modul, gesamt_diag);
-            if (x64_art == NULL)
-            {
-                sss_diagnosen_ausgeben(gesamt_diag, stderr);
-                rückgabe_code = 1;
-                goto aufräumen;
-            }
-
-            if (nur_prüfen)
-            {
-                if (hat_dekl)
-                {
-                    BIS_text_t header_txt = {0};
-                    if (!spf_c_dekl_erzeugen(schöpfer.pspeicher, semantik, bis_text(dekl_pfad), &header_txt, gesamt_diag))
-                    {
-                        sss_diagnosen_ausgeben(gesamt_diag, stderr);
-                        rückgabe_code = 1;
-                        goto aufräumen;
-                    }
-                    if (!bis_bs_datei_schreiben(&bs, bis_text(dekl_pfad), header_txt))
-                    {
-                        fprintf(stderr, "Fehler: C-Header '%s' konnte nicht geschrieben werden.\n", dekl_pfad);
-                        rückgabe_code = 1;
-                        goto aufräumen;
-                    }
-                    fprintf(stdout, "C-Header erstellt: %s\n", dekl_pfad);
-                }
-                fprintf(stdout, "Prüfung erfolgreich (0 Fehler, x64-Backend: %u Bytes Code).\n",
-                    x64_art->statistik.code_bytes);
-                goto aufräumen;
-            }
-
-            if (hat_dekl)
-            {
-                BIS_text_t header_txt = {0};
-                if (!spf_c_dekl_erzeugen(schöpfer.pspeicher, semantik, bis_text(dekl_pfad), &header_txt, gesamt_diag))
-                {
-                    sss_diagnosen_ausgeben(gesamt_diag, stderr);
-                    rückgabe_code = 1;
-                    goto aufräumen;
-                }
-                if (!bis_bs_datei_schreiben(&bs, bis_text(dekl_pfad), header_txt))
-                {
-                    fprintf(stderr, "Fehler: C-Header '%s' konnte nicht geschrieben werden.\n", dekl_pfad);
-                    rückgabe_code = 1;
-                    goto aufräumen;
-                }
-                fprintf(stdout, "C-Header erstellt: %s\n", dekl_pfad);
-            }
-
-            if (nur_objekt)
-            {
-                if (!spf_x64_objekt_schreiben(&bs, x64_art, bis_text(ausgabe_pfad)))
-                {
-                    fprintf(stderr, "Fehler: Objektdatei '%s' konnte nicht geschrieben werden.\n", ausgabe_pfad);
-                    rückgabe_code = 1;
-                    goto aufräumen;
-                }
-                fprintf(stdout, "Objektdatei erstellt: %s (%llu Bytes)\n",
-                    ausgabe_pfad, (unsigned long long)x64_art->objekt.größe);
-                goto aufräumen;
-            }
-
-            if (als_bib)
-            {
-                if (!spf_x64_bibliothek_verknüpfen(schöpfer.pspeicher, &bs, x64_art, bis_text(ausgabe_pfad), gesamt_diag))
-                {
-                    sss_diagnosen_ausgeben(gesamt_diag, stderr);
-                    rückgabe_code = 1;
-                    goto aufräumen;
-                }
-                fprintf(stdout, "Bibliothek erstellt: %s\n", ausgabe_pfad);
-                goto aufräumen;
-            }
-
-            if (!spf_x64_verknüpfen(schöpfer.pspeicher, &bs, x64_art, bis_text(ausgabe_pfad), gesamt_diag))
-            {
-                sss_diagnosen_ausgeben(gesamt_diag, stderr);
-                rückgabe_code = 1;
-                goto aufräumen;
-            }
-            fprintf(stdout, "Ausführbare Datei erstellt: %s\n", ausgabe_pfad);
-            goto aufräumen;
+            fremd_erlaubnis = spf_fremd_erstellen(schöpfer.pspeicher);
         }
+        werkbank = spf_werkbank_dienst_erstellen(schöpfer.pspeicher);
+        spf_werkbank_dienst_init(schöpfer.pspeicher, werkbank, bs, stdout, stderr);
 
-        if (dst_kmd_gesetzt(&kmd, "bib"))
-        {
-            fprintf(stderr, "Fehler: --bib erfordert --backend x64.\n");
-            rückgabe_code = 1;
-            goto aufräumen;
-        }
-
-        if (hat_dekl)
-        {
-            BIS_text_t header_txt = {0};
-            if (!spf_c_dekl_erzeugen(schöpfer.pspeicher, semantik, bis_text(dekl_pfad), &header_txt, gesamt_diag))
-            {
-                sss_diagnosen_ausgeben(gesamt_diag, stderr);
-                rückgabe_code = 1;
-                goto aufräumen;
-            }
-            if (!bis_bs_datei_schreiben(&bs, bis_text(dekl_pfad), header_txt))
-            {
-                fprintf(stderr, "Fehler: C-Header '%s' konnte nicht geschrieben werden.\n", dekl_pfad);
-                rückgabe_code = 1;
-                goto aufräumen;
-            }
-            fprintf(stdout, "C-Header erstellt: %s\n", dekl_pfad);
-            goto aufräumen;
-        }
-
-        // IR-Verifier & Bytecode-Übersetzung über SPF_backend_t
-        SPF_backend_t backend = spf_vm_backend();
-        void* artefakt = backend.Übersetzen(schöpfer.pspeicher, ir_modul, gesamt_diag);
-        if (artefakt == NULL)
-        {
-            sss_diagnosen_ausgeben(gesamt_diag, stderr);
-            rückgabe_code = 1;
-            goto aufräumen;
-        }
-
-        if (dst_kmd_gesetzt(&kmd, "check"))
-        {
-            fprintf(stdout, "Pruefung erfolgreich (0 Fehler).\n");
-            goto aufräumen;
-        }
-
-        SPF_ir_routine_t* start_r = spf_ir_routine_suchen(ir_modul, bis_text(start_name));
-        g32 start_id = start_r != NULL ? start_r->id : ir_modul->haupt_routine_id;
-        // Vor den fremden Routinen prüfen: die Fadenbibliothek ruft selbst fremden Code
-        if (!bis_bs_hat_fäden() && spf_ir_fäden_erreichbar(schöpfer.pspeicher, ir_modul, start_id))
-        {
-            fprintf(stderr, "Fehler: Das Programm startet Fäden. Fäden gibt es auf dieser Plattform (WebAssembly) nicht.\n");
-            rückgabe_code = 1;
-            goto aufräumen;
-        }
-        SPF_ir_routine_t* fremd = spf_ir_fremd_ausdrücklich_erreichbar(schöpfer.pspeicher, ir_modul, start_id);
-        if (fremd != NULL && !bis_bs_hat_fremden_code())
-        {
-            fprintf(stderr,
-                "Fehler: Die fremde Routine »%.*s« ist von '%s' aus erreichbar, aber fremde Aufrufe gibt es "
-                "auf dieser Plattform (WebAssembly) nicht.\n",
-                (int)fremd->fremd_symbol.größe, fremd->fremd_symbol.daten, start_name);
-            rückgabe_code = 1;
-            goto aufräumen;
-        }
-        if (fremd != NULL && schöpfer.ziel_sysv != (spf_x64_ziel_host() == SPF_X64_ZIEL_SYSV))
-        {
-            fprintf(stderr,
-                "Fehler: Die fremde Routine »%.*s« ist erreichbar, aber das Ziel (--ziel %s) weicht vom Host (%s) ab. "
-                "In der VM laufen fremde Aufrufe nur für den Host.\n",
-                (int)fremd->fremd_symbol.größe, fremd->fremd_symbol.daten,
-                schöpfer.ziel_sysv ? "sysv" : "win64", schöpfer.ziel_sysv ? "win64" : "sysv");
-            rückgabe_code = 1;
-            goto aufräumen;
-        }
-        if (fremd != NULL && fremd_erlaubnis == NULL)
-        {
-            fprintf(stderr,
-                "Fehler: Die fremde Routine »%.*s« ist von '%s' aus erreichbar, aber »--ohne-fremd« verbietet fremden Code.\n",
-                (int)fremd->fremd_symbol.größe, fremd->fremd_symbol.daten, start_name);
-            rückgabe_code = 1;
-            goto aufräumen;
-        }
-
-        fprintf(stdout, "\n--- Ausführung ---\n");
-        if (spf_schöpfer_ausführung_begonnen(&schöpfer, dateiname, bis_text(start_name)) == SPF_EREIGNIS_ANTWORT_ABBRECHEN ||
-            spf_schöpfer_ist_abgebrochen(&schöpfer))
-        {
-            rückgabe_code = 1;
-            goto aufräumen;
-        }
-        SPF_backend_optionen_t vm_opt = {
-            .max_schritte = 0,
-            .speicher_größe = 0,
-            .ausgabe = stdout,
-            .ausgabe_puffer = NULL,
+        // Die Standardwerkbank: der Lauf der Kommandozeile
+        SPF_bau_einstellungen_t einstellungen = {
+            .start = start_name,
+            .x64 = nutze_x64,
+            .ziel_gesetzt = dst_kmd_gesetzt(&kmd, "ziel"), // oben geprüft und im Schöpfer festgehalten
+            .ausgabe = ausgabe_pfad,
+            .nur_objekt = dst_kmd_gesetzt(&kmd, "c") || dst_kmd_gesetzt(&kmd, "nur-objekt"),
+            .bib = dst_kmd_gesetzt(&kmd, "bib"),
+            .dekl = hat_dekl ? dekl_pfad : NULL,
+            .nur_prüfen = dst_kmd_gesetzt(&kmd, "check"),
+            .opt = opt_stufe,
+            .asb_ausgabe = dst_kmd_gesetzt(&kmd, "asb") ? stdout : NULL,
+            .ir_ausgabe = dst_kmd_gesetzt(&kmd, "ir") ? stdout : NULL,
+            .programm_ausgabe = stdout,
             .fremd = fremd_erlaubnis,
-            .beende_prozess = true,
+            .werkbank = &werkbank->dienst,
+            .Melden = sss_melden,
         };
-        SPF_backend_ergebnis_t erg = backend.Ausführen(schöpfer.pspeicher, artefakt, bis_text(start_name), vm_opt);
-        spf_schöpfer_ausführung_beendet(&schöpfer, dateiname, bis_text(start_name), erg.erfolgreich, erg.rückgabe_ganz);
-        if (!erg.erfolgreich)
-        {
-            fprintf(stderr, "Laufzeitfehler: %.*s\n",
-                (int)erg.fehler_text.größe, erg.fehler_text.daten != NULL ? erg.fehler_text.daten : "");
-            rückgabe_code = 1;
-            goto aufräumen;
-        }
 
-        fprintf(stdout, "\nErgebnis: %lld\n", (long long)erg.rückgabe_ganz);
+        SPF_bau_ergebnis_t erg = spf_bau_übersetzen(&schöpfer, &einstellungen, dateiname, NULL);
+        if (erg.dekl_geschrieben)
+        {
+            fprintf(stdout, "C-Header erstellt: %s\n", dekl_pfad);
+        }
+        switch (erg.art)
+        {
+            case SPF_BAU_FEHLER:
+                if (erg.meldung.größe > 0)
+                {
+                    fprintf(stderr, "Fehler: %.*s\n", (int)erg.meldung.größe, erg.meldung.daten);
+                }
+                rückgabe_code = 1;
+                break;
+            case SPF_BAU_GEPRÜFT:
+                if (erg.x64)
+                {
+                    fprintf(stdout, "Prüfung erfolgreich (0 Fehler, x64-Backend: %u Bytes Code).\n", (unsigned)erg.bytes);
+                }
+                else
+                {
+                    fprintf(stdout, "Pruefung erfolgreich (0 Fehler).\n");
+                }
+                break;
+            case SPF_BAU_OBJEKT:
+                fprintf(stdout, "Objektdatei erstellt: %s (%llu Bytes)\n", ausgabe_pfad, (unsigned long long)erg.bytes);
+                break;
+            case SPF_BAU_BIBLIOTHEK:
+                fprintf(stdout, "Bibliothek erstellt: %s\n", ausgabe_pfad);
+                break;
+            case SPF_BAU_PROGRAMM:
+                fprintf(stdout, "Ausführbare Datei erstellt: %s\n", ausgabe_pfad);
+                break;
+            case SPF_BAU_DEKL:
+                break;
+            case SPF_BAU_BEREIT:
+            {
+                fprintf(stdout, "\n--- Ausführung ---\n");
+                SPF_backend_ergebnis_t lauf = spf_bau_ausführen(&schöpfer, &einstellungen, &erg, true);
+                if (!lauf.erfolgreich)
+                {
+                    if (!spf_schöpfer_ist_abgebrochen(&schöpfer))
+                    {
+                        fprintf(stderr, "Laufzeitfehler: %.*s\n",
+                            (int)lauf.fehler_text.größe, lauf.fehler_text.daten != NULL ? lauf.fehler_text.daten : "");
+                    }
+                    rückgabe_code = 1;
+                    break;
+                }
+                fprintf(stdout, "\nErgebnis: %lld\n", (long long)lauf.rückgabe_ganz);
+            } break;
+        }
     }
 
 aufräumen:
+    spf_werkbank_dienst_freigeben(werkbank);
     spf_fremd_freigeben(fremd_erlaubnis);
     if (pool != NULL)
     {

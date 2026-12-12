@@ -515,6 +515,20 @@ spf_comptime_ausführen(
         // Vor der Ausführung entscheiden: ein »#!« läuft ganz oder gar nicht
         vm_opt.fremd = NULL;
         vm_opt.fäden_verboten = true;
+        vm_opt.werkbank = optionen.werkbank;
+        SPF_ir_routine_t* mit_werkbank = spf_ir_werkbank_erreichbar(speicher, modul, r->id);
+        if (mit_werkbank != NULL && optionen.werkbank == NULL)
+        {
+            comptime_fremd_melden(speicher, diag, k->spanne, SPF_DIAGNOSTIK_SCHWERE_HINWEIS,
+                "»#!« nicht ausgewertet: »%.*s« benutzt eine Werkbank, und die gibt es hier nicht "
+                "(»--check«, Language-Server, REPL).",
+                mit_werkbank->name);
+            if (optionen.übersprungen != NULL)
+            {
+                *optionen.übersprungen += 1;
+            }
+            continue;
+        }
         SPF_ir_routine_t* nach_außen = spf_ir_fremd_erreichbar(speicher, modul, r->id);
         if (nach_außen != NULL)
         {

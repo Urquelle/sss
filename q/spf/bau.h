@@ -1,0 +1,76 @@
+#ifndef __SPF_BAU_H__
+#define __SPF_BAU_H__
+
+#include "bis/definitionen.h"
+#include "bis/speicher.h"
+#include "bis/text.h"
+#include "spf/backend.h"
+#include "spf/diagnostik.h"
+#include "spf/schöpfer.h"
+
+#include <stdio.h>
+
+// Der Ablauf vom Quelltext bis zum Ergebnis. Die Kommandozeile und jede Werkbank laufen hierüber
+// (k/workbench.md). Ziel, Sicherheitsmodus, »--ohne-sw« und der Arbeiterpool stehen im Schöpfer.
+
+typedef struct SPF_bau_einstellungen_t SPF_bau_einstellungen_t;
+struct SPF_bau_einstellungen_t
+{
+    const char* start;   // NULL: Ausführen
+    w32 x64;             // sonst die Bytecode-VM
+    w32 ziel_gesetzt;    // »--ziel«: das x64-Ziel folgt dem Schöpfer statt dem Rechner
+    const char* ausgabe; // NULL oder leer: keine
+    w32 nur_objekt;
+    w32 bib;
+    const char* dekl;    // NULL: kein C-Header
+    w32 nur_prüfen;
+    g32 opt;             // SPF_opt_stufe_e; -1: aus dem Sicherheitsmodus
+    FILE* asb_ausgabe;   // NULL: nicht ausgeben
+    FILE* ir_ausgabe;
+    FILE* programm_ausgabe; // Ausgaben von »#!« und des VM-Laufs
+    struct SPF_fremd_t* fremd; // Erlaubnis für fremden Code; NULL: keiner
+    SPF_vm_dienst_t* werkbank; // NULL: keine Werkbank. »nur_prüfen« benutzt sie nie
+    // Jede Meldung, die der Anwender sehen soll
+    void (*Melden)(void* kontext, SPF_meldung_t* meldung);
+    void* melden_kontext;
+};
+
+typedef enum SPF_bau_art_e
+{
+    SPF_BAU_FEHLER = 0,
+    SPF_BAU_GEPRÜFT,
+    SPF_BAU_DEKL, // nur der C-Header
+    SPF_BAU_OBJEKT,
+    SPF_BAU_BIBLIOTHEK,
+    SPF_BAU_PROGRAMM,
+    SPF_BAU_BEREIT, // für die VM übersetzt; `spf_bau_ausführen` startet es
+} SPF_bau_art_e;
+
+typedef struct SPF_bau_ergebnis_t SPF_bau_ergebnis_t;
+struct SPF_bau_ergebnis_t
+{
+    SPF_bau_art_e art;
+    BIS_text_t meldung; // Fehler ohne Diagnose, sonst leer
+    w32 dekl_geschrieben;
+    w32 x64;            // bei GEPRÜFT: das x64-Backend hat übersetzt
+    n64 bytes;          // Codegröße (x64, GEPRÜFT) oder Objektgröße
+    void* artefakt;     // nur BEREIT
+    BIS_text_t dateiname;
+    const char* start;
+};
+
+// `inhalt` NULL: die Datei `dateiname` lesen
+SPF_bau_ergebnis_t spf_bau_übersetzen(
+    SPF_schöpfer_t* schöpfer,
+    const SPF_bau_einstellungen_t* einstellungen,
+    BIS_text_t dateiname,
+    const BIS_text_t* inhalt);
+
+// Nur nach SPF_BAU_BEREIT
+SPF_backend_ergebnis_t spf_bau_ausführen(
+    SPF_schöpfer_t* schöpfer,
+    const SPF_bau_einstellungen_t* einstellungen,
+    const SPF_bau_ergebnis_t* ergebnis,
+    w32 beende_prozess);
+
+#endif

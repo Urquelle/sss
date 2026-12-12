@@ -32,6 +32,7 @@ Der Ersteller ist in **C17 (Clang)** geschrieben, nutzt eine arena-basierte, zus
   - [9. Erstellungszeit-Ausführung (`#!`) & Module (`#import` / `#lade`)](#9-erstellungszeit-ausführung--module-import--lade)
   - [10. Namen sichtbar machen (`mit`)](#10-namen-sichtbar-machen-mit)
   - [11. Fremdschnittstelle zu C (`fremd`)](#11-fremdschnittstelle-zu-c-fremd)
+  - [17. Werkbank (`std/werkbank.sss`)](#17-werkbank-stdwerkbanksss)
 - [Ausführbare Beispielprogramme](#ausführbare-beispielprogramme)
 - [Architektur & Pipeline](#architektur--pipeline)
 - [CI/CD & Releases](#cicd--releases)
@@ -57,7 +58,7 @@ SSS trennt syntaktische Rollen eindeutig — ohne mehrdeutige Mehrfachbelegung v
 
 ## Erstellen & Prüfen (C17 mit Clang)
 
-Das Projekt nutzt einen schnellen Unity-Build (`b/sss.c` für den Ersteller, `t/qs.c` für die Testsuite mit aktuell **210 Prüfungen**, strikt `-Wall -Wextra -Werror` ohne `-Wno-*`-Ausnahmen):
+Das Projekt nutzt einen schnellen Unity-Build (`b/sss.c` für den Ersteller, `t/qs.c` für die Testsuite mit aktuell **297 Prüfungen**, strikt `-Wall -Wextra -Werror` ohne `-Wno-*`-Ausnahmen):
 
 ### Windows (Clang / MSVC-SDK)
 ```bat
@@ -722,6 +723,52 @@ Ausführen || () -> G32
 
 Einzelheiten: [`k/introspection.md`](k/introspection.md).
 
+### 17. Werkbank (`std/werkbank.sss`)
+
+Jede Übersetzung läuft in einer **Werkbank**, einer Schale um den gesamten Ersteller. Ein Bauskript erzeugt eine weitere, baut darin das eigentliche Programm und lässt sich benachrichtigen.
+
+```sss
+#lade "std/werkbank.sss"
+
+Zähler || schablone { fehler | G32. }
+
+Behandle || (z | *Zähler; e | Ereignis) -> Antwort
+{
+    weiche e
+    {
+        /Diagnose(m) => { z/fehler = z/fehler + 1. #ausgabe m/text }
+        sonst => { }
+    }
+    ergo /Weiter.                      ## oder /Verbraucht, /Abbrechen
+}
+
+Bauen || () -> Bool
+{
+    z | Zähler.
+    bank |= NeueWerkbank(»spiel«).
+    final bank/Zerstöre().
+    bank/einstellungen/backend = /X64.
+    bank/einstellungen/ausgabe = »spiel.exe«.
+    bank/FügeDateiHinzu(»spiel.sss«).
+    bank/Abonniere(Behandle; &z).
+    ergo bank/Baue().
+}
+
+Ausführen || () -> G32
+{
+    gebaut |= #! Bauen().              ## die exe entsteht beim Übersetzen des Bauskripts
+    wenn ¬gebaut { ergo 1. }
+    ergo 0.
+}
+```
+
+- `einstellungen` hat für jeden Schalter der Übersetzung ein Feld, mit den Standardwerten der Kommandozeile. Mit `/Vm` (Standard) führt `Baue` die Startroutine aus.
+- Ereignisse: `PhaseBegonnen`, `PhaseBeendet`, `Diagnose`, `Fertig`.
+- Werkbänke gibt es nur in `#!` und im VM-Lauf, noch nicht in nativ gebauten Programmen. `--check` und der Language-Server werten ein solches `#!` nicht aus.
+- **Eigene Rechte:** ein äußeres `--ohne-fremd` gilt in der Werkbank nicht; dafür gibt es `einstellungen/ohne_fremd`.
+
+Einzelheiten: [`k/workbench.md`](k/workbench.md).
+
 ---
 
 ## Ausführbare Beispielprogramme
@@ -733,6 +780,8 @@ Alle Kernfeatures lassen sich direkt mit dem Ersteller ausführen:
 | [`d/beispiel_selbstwahrnehmung.sss`](d/beispiel_selbstwahrnehmung.sss) | `Selbst/Info`: Metadaten von Typen und Routinen, `--ohne-sw` | `e/sss d/beispiel_selbstwahrnehmung.sss` |
 | [`d/beispiel_beliebig.sss`](d/beispiel_beliebig.sss) | `Selbst/Beliebig` und `Selbst/Dahinter`: Werte beliebigen Typs | `e/sss d/beispiel_beliebig.sss` |
 | [`d/beispiel_metadaten.sss`](d/beispiel_metadaten.sss) | Methoden, Verträge, Module und Fragen in abhängigen `#wenn` | `e/sss d/beispiel_metadaten.sss` |
+| [`d/beispiel_werkbank.sss`](d/beispiel_werkbank.sss) | Werkbank: Bauskript mit Abo, Diagnosen | `e/sss d/beispiel_werkbank.sss` |
+| [`d/beispiel_werkbank_exe.sss`](d/beispiel_werkbank_exe.sss) | Werkbank: ausführbare Datei aus `#!` | `e/sss d/beispiel_werkbank_exe.sss` |
 | [`d/beispiel_pool.sss`](d/beispiel_pool.sss) | Arbeiter-Pool mit zwei Aufgabenarten | `e/sss d/beispiel_pool.sss` |
 | [`d/beispiel_parallel.sss`](d/beispiel_parallel.sss) | Fäden, `Sperre`, `Bedingung`, `umgebung` je Faden | `e/sss d/beispiel_parallel.sss` |
 | [`d/beispiel_atomar.sss`](d/beispiel_atomar.sss) | `Atomar`: atomare Operationen | `e/sss d/beispiel_atomar.sss` |
@@ -782,10 +831,10 @@ Alle Kernfeatures lassen sich direkt mit dem Ersteller ausführen:
 |---|---|
 | `q/bis/` (**BIS**) | Arena-Speicher (ASan-Poisoning, Generation-Guard), UTF-8-Text, Hash-Tabelle, String-Interning, `SegmentFeld`, minimaler UTF-8-JSON-Parser/-Schreiber (`json.c`), deterministischer Worker-Pool (`pool.c`), Betriebssystem-, Prozess- & Threading-Abstraktion (`bs_win32.c`, `bs_posix.c`) |
 | `q/dst/` (**DST**) | Dienste wie die Kommandozeilen-Auswertung (`kmd`) |
-| `q/spf/` (**SPF**) | Lexer (`lexer.c`), Pratt-Parser (`syntax.c`), Modulsystem (`modul.c`), Semantik & Generics (`semantik.c`, `semantik_generik.c`, `datentyp.c`), Comptime `#!` (`comptime.c`), aktives Ereignis-System (`ereignis.c`), parallele Multi-Datei-Pipeline (`parallel.c`), Language-Server-Bibliothek (`lsp.c`), Erzeuger der Syntaxdateien für Neovim/Vim und JSON (`syntaxdatei.c`) & C-Header-Erzeuger (`c_dekl.c`), typisierte SSA-IR mit Block-Parametern, Verifier & parallelen Optimierungspässen (`ir.c`, `senker.c`, `opt.c`), Backend-Schnittstelle (`backend.h`), Register-Bytecode-VM (`vm.c`), natives x86-64-AOT-Backend (`x64_kodierer.c`, `x64_regalloc.c`, `x64_objekt.c`, `x64.c`) & REPL (`repl.c`) |
+| `q/spf/` (**SPF**) | Lexer (`lexer.c`), Pratt-Parser (`syntax.c`), Modulsystem (`modul.c`), Semantik & Generics (`semantik.c`, `semantik_generik.c`, `datentyp.c`), Comptime `#!` (`comptime.c`), aktives Ereignis-System (`ereignis.c`), Übersetzungsablauf (`bau.c`), Werkbänke (`werkbank.c`), parallele Multi-Datei-Pipeline (`parallel.c`), Language-Server-Bibliothek (`lsp.c`), Erzeuger der Syntaxdateien für Neovim/Vim und JSON (`syntaxdatei.c`) & C-Header-Erzeuger (`c_dekl.c`), typisierte SSA-IR mit Block-Parametern, Verifier & parallelen Optimierungspässen (`ir.c`, `senker.c`, `opt.c`), Backend-Schnittstelle (`backend.h`), Register-Bytecode-VM (`vm.c`), natives x86-64-AOT-Backend (`x64_kodierer.c`, `x64_regalloc.c`, `x64_objekt.c`, `x64.c`) & REPL (`repl.c`) |
 | `q/rt/` (**Laufzeit**) | Kompakte C17-Laufzeitbibliothek (`sss_rt.c`) für nativ kompilierte x86-64-Programme und exportierte C-Bibliotheken |
 | `b/sss.c` | Ausführbarer Einstiegspunkt (Unity-Build, inkl. `--backend x64`, `-o`, `-c`, `--bib`, `--dekl`, `--lsp`, `--syntax vim|json` & `--threads <N>`) |
-| `t/qs.c` | Vollständige Qualitätssicherung (211 Tests inkl. x86-64-Backend & VM-Parität auf allen 10 Beispielen, Nebenläufigkeit, paralleler Pipeline, JSON, LSP, SSA-Optimierung, Hook-/Ereignis-System, Fuzz-Corpus-Replay & 500 Mutationen, Unity-Build) |
+| `t/qs.c` | Vollständige Qualitätssicherung (297 Tests inkl. Werkbank, x86-64-Backend & VM-Parität auf allen 10 Beispielen, Nebenläufigkeit, paralleler Pipeline, JSON, LSP, SSA-Optimierung, Hook-/Ereignis-System, Fuzz-Corpus-Replay & 500 Mutationen, Unity-Build) |
 | `t/fuzz/` | LibFuzzer-Harness (`fuzz_pipeline.c`) & Seed-/Regression-Corpus (`t/fuzz/corpus/`) |
 | `d/std/` | Standardbibliothek (`speicher.sss`, `ea.sss`) |
 

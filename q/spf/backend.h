@@ -16,6 +16,41 @@ typedef struct SPF_backend_t          SPF_backend_t;
 
 typedef BIS_SegmentFeld(char) SPF_ausgabe_puffer_t;
 
+// Rufe von SSS in den Ersteller (k/workbench.md); die Reihenfolge entspricht SYN_EINGEBAUT_WERKBANK_*
+typedef enum SPF_werkbank_ruf_e
+{
+    SPF_WERKBANK_NEU = 0,        // (name) -> Kennung
+    SPF_WERKBANK_ZERSTÖREN,      // (kennung)
+    SPF_WERKBANK_DATEI,          // (kennung; pfad)
+    SPF_WERKBANK_TEXT,           // (kennung; feld; text): Einstellung setzen
+    SPF_WERKBANK_ZAHL,           // (kennung; feld; zahl): Einstellung setzen
+    SPF_WERKBANK_BAUEN,          // (kennung; fülle; platz) -> Bool
+    SPF_WERKBANK_EREIGNIS_ZAHL,  // (kennung; feld) -> G64: aus dem laufenden Ereignis
+    SPF_WERKBANK_EREIGNIS_TEXT,  // (kennung; feld) -> Text
+    SPF_WERKBANK_ABONNIERE,      // (kennung; routine; zustand)
+} SPF_werkbank_ruf_e;
+
+// Was die laufende VM dem Dienst hinter einem Ruf anbietet; gilt nur während dieses Rufs
+typedef struct SPF_vm_sicht_t SPF_vm_sicht_t;
+struct SPF_vm_sicht_t
+{
+    void* vm;
+    BIS_text_t (*TextLesen)(SPF_vm_sicht_t* sicht, n64 wert);
+    // Legt `text` für den Rest des Laufs ab; `unwahr`, wenn der Textbereich voll ist
+    w32 (*TextAnlegen)(SPF_vm_sicht_t* sicht, BIS_text_t text, n64* wert);
+    // Ruft den Routinenwert mit höchstens zwei Argumenten; `unwahr` mit Meldung bei einem Laufzeitfehler
+    w32 (*Rufen)(SPF_vm_sicht_t* sicht, n64 routinenwert, const n64* argumente, g32 anzahl,
+        n64* ergebnis, BIS_text_t* fehler);
+};
+
+typedef struct SPF_vm_dienst_t SPF_vm_dienst_t;
+struct SPF_vm_dienst_t
+{
+    void* kontext;
+    w32 (*Ausführen)(void* kontext, SPF_vm_sicht_t* sicht, g32 ruf, const n64* argumente, g32 anzahl,
+        n64* ergebnis, BIS_text_t* fehler);
+};
+
 struct SPF_backend_optionen_t
 {
     n64 max_schritte;
@@ -27,6 +62,8 @@ struct SPF_backend_optionen_t
     n64 ergebnis_bytes;
     // NULL (Standard): fremder Code wird nie ausgeführt. Sonst erlaubt (nur VM, k/ffi.md 5.2)
     struct SPF_fremd_t* fremd;
+    // NULL (Standard): keine Werkbank. Sonst nimmt dieser Dienst ihre Rufe entgegen (nur VM)
+    SPF_vm_dienst_t* werkbank;
     // Fäden (nur VM) brauchen dieselbe Erlaubnis wie fremder Code: `fremd` != NULL
     w32 fäden_verboten; // trotz Erlaubnis nie, z. B. in `#!`
     w32 beende_prozess; // Fehler in einem Lauf mit Fäden beendet den Prozess (Kommandozeile)

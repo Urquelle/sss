@@ -244,6 +244,7 @@ spf_ir_op_name(SPF_ir_op_e op)
         case SPF_IR_OP_FADEN_STARTEN:       return "faden.starten";
         case SPF_IR_OP_FADEN_WARTEN:        return "faden.warten";
         case SPF_IR_OP_LECK_MELDEN:         return "leck.melden";
+        case SPF_IR_OP_WERKBANK:            return "werkbank";
         case SPF_IR_OP_AUFRUF:          return "aufruf";
         case SPF_IR_OP_AUFRUF_INDIREKT: return "aufruf.indirekt";
         case SPF_IR_OP_ERGEBNIS:        return "ergebnis";
@@ -1090,6 +1091,28 @@ spf_ir_laufzeit_routinen(BIS_speicher_t* speicher, SPF_ir_modul_t* modul, g32 st
     n8* markierung = NULL;
     spf_ir_erreichbar(speicher, modul, start_id, false, true, &markierung);
     return markierung;
+}
+
+SPF_ir_routine_t*
+spf_ir_werkbank_erreichbar(BIS_speicher_t* speicher, SPF_ir_modul_t* modul, g32 start_id)
+{
+    n8* markierung = spf_ir_laufzeit_routinen(speicher, modul, start_id);
+    for (n64 i = 0; markierung != NULL && i < bis_sf_anzahl(&modul->routinen); ++i)
+    {
+        SPF_ir_routine_t* r = bis_sf_element(&modul->routinen, i);
+        for (n64 b = 0; markierung[i] && b < bis_sf_anzahl(&r->blöcke); ++b)
+        {
+            SPF_ir_block_t* block = bis_sf_element(&r->blöcke, b);
+            for (n64 a = 0; a < bis_sf_anzahl(&block->anweisungen); ++a)
+            {
+                if (((SPF_ir_anweisung_t*)bis_sf_element(&block->anweisungen, a))->op == SPF_IR_OP_WERKBANK)
+                {
+                    return r;
+                }
+            }
+        }
+    }
+    return NULL;
 }
 
 w32

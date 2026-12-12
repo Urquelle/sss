@@ -42,6 +42,10 @@ typedef enum SPF_ereignis_art_e
     SPF_EREIGNIS_ART_AUSFÜHRUNG_BEENDET         = 16,
     SPF_EREIGNIS_ART_DIAGNOSE_GEMELDET          = 17,
     SPF_EREIGNIS_ART_QUELLTEXT_EINGESPEIST      = 18,
+    SPF_EREIGNIS_ART_BACKEND_BEGONNEN           = 19,
+    SPF_EREIGNIS_ART_BACKEND_BEENDET            = 20,
+    SPF_EREIGNIS_ART_LINKEN_BEGONNEN            = 21,
+    SPF_EREIGNIS_ART_LINKEN_BEENDET             = 22,
 } SPF_ereignis_art_e;
 
 typedef struct SPF_ereignis_t           SPF_ereignis_t;

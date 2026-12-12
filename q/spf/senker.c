@@ -1,6 +1,7 @@
 #include "spf/senker.h"
 
 #include "bis/wert.h"
+#include "spf/backend.h"
 #include "spf/modul.h"
 #include "spf/schlüsselwörter.h"
 
@@ -8,6 +9,7 @@
 
 static g32 senker_ausdruck_senken(SPF_senker_t* s, SYN_knoten_t* knoten);
 static g32 senker_lwert_adresse(SPF_senker_t* s, SYN_knoten_t* knoten);
+static g32 senker_werkbank_abonniere(SPF_senker_t* s, SYN_knoten_t* knoten);
 static void senker_anweisung_senken(SPF_senker_t* s, SYN_knoten_t* knoten);
 static w32 senker_ist_rückruf_typ(SEM_datentyp_t* dt);
 static g32 senker_rückruf_argument_senken(SPF_senker_t* s, SYN_knoten_t* arg, SEM_datentyp_t* pdt);
@@ -3034,6 +3036,11 @@ senker_ausdruck_senken(SPF_senker_t* s, SYN_knoten_t* knoten)
 
             SYN_knoten_t* basis = knoten->ausdruck->aufruf.basis;
 
+            if (knoten->ausdruck->aufruf.ist_abonniere)
+            {
+                return senker_werkbank_abonniere(s, knoten);
+            }
+
             // Varianten-Konstruktor: Form/Kreis(5,0), /Kreis(5,0), Form/Punkt(1,0; 2,0)
             if (knoten->ausdruck->aufruf.aufgelöste_routine == NULL &&
                 !knoten->ausdruck->aufruf.ist_methoden_aufruf &&
@@ -4906,6 +4913,52 @@ senker_c_variadischer_aufruf_senken(SPF_senker_t* s, SYN_knoten_t* knoten, SPF_i
     return senker_fremd_ergebnis_prüfen(s, r_dt, hülle->name, ergebnis);
 }
 
+// Ruf in den Ersteller (std/werkbank); alle Werte stehen in den Argumenten
+static g32
+senker_werkbank_ruf(SPF_senker_t* s, g32 ruf, const g32* werte, g32 anzahl, SPF_ir_typ_e typ)
+{
+    g32 arg_start = (g32)bis_sf_anzahl(&s->aktuelle_routine->aufruf_argumente);
+    for (g32 i = 0; i < anzahl; ++i)
+    {
+        bis_sf_hinzufügen(s->speicher, &s->aktuelle_routine->aufruf_argumente, werte[i]);
+    }
+    SPF_ir_anweisung_t a = {
+        .op = SPF_IR_OP_WERKBANK,
+        .typ = typ,
+        .op1 = SPF_IR_WERT_UNGÜLTIG,
+        .op2 = SPF_IR_WERT_UNGÜLTIG,
+        .ganz_wert = ruf,
+        .arg_start = arg_start,
+        .arg_anzahl = anzahl,
+    };
+    return senker_emit(s, a, typ != SPF_IR_TYP_EINHEIT);
+}
+
+// `bank/Abonniere(behandle; zustand)`: die Kennung ist das erste Feld der Werkbank
+static g32
+senker_werkbank_abonniere(SPF_senker_t* s, SYN_knoten_t* knoten)
+{
+    SYN_knoten_t* empf = knoten->ausdruck->aufruf.empfänger;
+    g32 adr = knoten->ausdruck->aufruf.auto_ref ? senker_lwert_adresse(s, empf) : senker_ausdruck_senken(s, empf);
+    if (adr == SPF_IR_WERT_UNGÜLTIG)
+    {
+        adr = senker_ausdruck_senken(s, empf);
+    }
+    BIS_feld_t argumente = knoten->ausdruck->aufruf.argumente;
+    if (bis_feld_anzahl(argumente) != 2)
+    {
+        return SPF_IR_WERT_UNGÜLTIG;
+    }
+    SYN_knoten_t* behandle = bis_feld_zgr_element(argumente, 0);
+    SYN_knoten_t* zustand = bis_feld_zgr_element(argumente, 1);
+    g32 werte[3];
+    werte[0] = senker_emit_laden(s, adr, SPF_IR_TYP_G64);
+    werte[1] = senker_ausdruck_mit_zieltyp_senken(s, behandle, behandle->datentyp);
+    werte[2] = senker_ausdruck_senken(s, zustand);
+    senker_werkbank_ruf(s, SPF_WERKBANK_ABONNIERE, werte, 3, SPF_IR_TYP_EINHEIT);
+    return SPF_IR_WERT_UNGÜLTIG;
+}
+
 // Rumpf einer `#eingebaut`-Routine: Parameter holen, eine IR-Operation, Ergebnis zurückgeben
 // Die umgebung, die ein neuer Faden kopiert: temp_speicherwirt nie vom Erzeuger (eine Arena wäre
 // nicht fadensicher), sondern wie beim Programmstart. Gibt die bisherige umgebung zurück.
@@ -4947,7 +5000,28 @@ senker_faden_umgebung_setzen(SPF_senker_t* s)
 static void
 senker_eingebaut_senken(SPF_senker_t* s, SPF_ir_routine_t* r, g32 eingebaut)
 {
-    // Die Routinen der Selbstwahrnehmung setzt die Semantik am Aufruf um; ihr Rumpf läuft nie
+    if (eingebaut >= SYN_EINGEBAUT_WERKBANK_NEU && eingebaut < SYN_EINGEBAUT_WERKBANK_ABONNIERE)
+    {
+        g32 p_anz = (g32)bis_sf_anzahl(&r->parameter_typen);
+        g32 parameter[3] = { SPF_IR_WERT_UNGÜLTIG, SPF_IR_WERT_UNGÜLTIG, SPF_IR_WERT_UNGÜLTIG };
+        for (g32 p = 0; p < p_anz && p < 3; ++p)
+        {
+            SPF_ir_anweisung_t p_anw = {
+                .op = SPF_IR_OP_PARAMETER,
+                .typ = bis_sf_wert(&r->parameter_typen, (n64)p),
+                .op1 = SPF_IR_WERT_UNGÜLTIG,
+                .op2 = SPF_IR_WERT_UNGÜLTIG,
+                .ganz_wert = p,
+            };
+            parameter[p] = senker_emit(s, p_anw, true);
+        }
+        w32 hat_wert = r->rückgabe_typ != SPF_IR_TYP_EINHEIT;
+        g32 ergebnis = senker_werkbank_ruf(
+            s, eingebaut - SYN_EINGEBAUT_WERKBANK_NEU, parameter, p_anz, r->rückgabe_typ);
+        senker_emit_rückgabe(s, hat_wert ? ergebnis : SPF_IR_WERT_UNGÜLTIG);
+        return;
+    }
+    // Die Routinen der Selbstwahrnehmung und »Abonniere« setzt der Aufruf um; ihr Rumpf läuft nie
     if (eingebaut >= SYN_EINGEBAUT_INFO)
     {
         senker_emit_rückgabe(s, senker_konst_nichts(s));

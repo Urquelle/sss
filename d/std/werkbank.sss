@@ -1,0 +1,215 @@
+## Standardmodul: Werkbank (k/workbench.md)
+##
+## Einbinden mit:  #lade "std/werkbank.sss"
+##
+## Eine Werkbank ist eine Schale um den gesamten Ersteller, mit eigenen Einstellungen, Rechten und Diagnosen.
+## Werkbänke gibt es nur in »#!« und im VM-Lauf, nicht in nativ gebauten Programmen.
+##
+##     bank |= NeueWerkbank(»spiel«).
+##     final bank/Zerstöre().
+##     bank/einstellungen/backend = /X64.
+##     bank/einstellungen/ausgabe = »spiel.exe«.
+##     bank/FügeDateiHinzu(»q/spiel.sss«).
+##     bank/Abonniere(Behandle; &zustand).   ## Behandle || (z | *Zustand; e | Ereignis) -> Antwort
+##     erfolg |= bank/Baue().
+
+Backend || variante { Vm. X64. }
+Zielplattform || variante { Rechner. Windows. Linux. }
+Modus || variante { Debug. Sicher. Schnell. Klein. }
+Optimierung || variante { NachModus. Keine. Eins. Zwei. Größe. }
+
+## Die Schalter der Kommandozeile; die Standardwerte sind dieselben
+Einstellungen || schablone
+{
+    start              | Text = »Ausführen«.
+    backend            | Backend = /Vm.
+    ausgabe            | Text = »«.             ## Zieldatei für /X64
+    nur_objekt         | Bool = unwahr.
+    bib                | Bool = unwahr.
+    dekl               | Text = »«.             ## Pfad des C-Headers
+    ziel               | Zielplattform = /Rechner.
+    modus              | Modus = /Debug.
+    opt                | Optimierung = /NachModus.
+    fäden              | G32 = 1.
+    nur_prüfen         | Bool = unwahr.         ## wie »--check«
+    ohne_fremd         | Bool = unwahr.         ## gilt nur für diese Werkbank
+    ohne_sw            | Bool = unwahr.
+    asb                | Bool = unwahr.
+    ir                 | Bool = unwahr.
+    arbeitsverzeichnis | Text = »«.             ## leer: das des Prozesses
+}
+
+Phase || variante { Lexen. Parsen. Semantik. Erstellungszeit. IR. Optimierung. Ausführung. Backend. Linken. }
+Schwere || variante { Fehler. Warnung. Hinweis. }
+
+## Antwort eines Abonnenten. »Verbraucht«: spätere Abonnenten entfallen, eine Diagnose wird nicht ausgegeben.
+## »Abbrechen«: der Bau endet und »Baue« liefert unwahr.
+Antwort || variante { Weiter. Verbraucht. Abbrechen. }
+
+## Alle Texte in einem Ereignis gelten nur während des Rückrufs
+Abschnitt || schablone
+{
+    phase | Phase.
+    datei | Text.
+}
+
+Meldung || schablone
+{
+    schwere | Schwere.
+    datei   | Text.      ## leer ohne Quellstelle
+    zeile   | G32.
+    spalte  | G32.
+    text    | Text.
+}
+
+Fertigmeldung || schablone
+{
+    erfolg       | Bool.
+    ausgabe      | Text.     ## erzeugte Datei, sonst leer
+    hat_rückgabe | Bool.     ## lief die Startroutine?
+    rückgabe     | G64.
+}
+
+Ereignis || variante
+{
+    PhaseBegonnen | Abschnitt.
+    PhaseBeendet  | Abschnitt.
+    Diagnose      | Meldung.
+    Fertig        | Fertigmeldung.
+}
+
+## --- Rufe in den Ersteller ---
+
+WerkbankNeu           || (name | Text) -> G64 #eingebaut.
+WerkbankZerstören     || (kennung | G64) #eingebaut.
+WerkbankDatei         || (kennung | G64; pfad | Text) #eingebaut.
+WerkbankText          || (kennung | G64; feld | G32; wert | Text) #eingebaut.
+WerkbankZahl          || (kennung | G64; feld | G32; wert | G64) #eingebaut.
+WerkbankBauen         || (kennung | G64; fülle | (*Ereignis; G64); platz | *Ereignis) -> Bool #eingebaut.
+WerkbankEreignisZahl  || (kennung | G64; feld | G32) -> G64 #eingebaut.
+WerkbankEreignisText  || (kennung | G64; feld | G32) -> Text #eingebaut.
+
+WerkbankPhase || (zahl | G64) -> Phase
+{
+    ergo weiche zahl
+    {
+        0 => /Lexen.
+        1 => /Parsen.
+        2 => /Semantik.
+        3 => /Erstellungszeit.
+        4 => /IR.
+        5 => /Optimierung.
+        6 => /Ausführung.
+        7 => /Backend.
+        sonst => /Linken.
+    }.
+}
+
+## Ruft der Ersteller vor den Abonnenten: das laufende Ereignis als Wert nach `ziel` schreiben
+WerkbankEreignis || (ziel | *Ereignis; kennung | G64)
+{
+    art |= WerkbankEreignisZahl(kennung; 0).
+    wenn art == 0 ∨ art == 1
+    {
+        abschnitt | Abschnitt.
+        abschnitt/phase = WerkbankPhase(WerkbankEreignisZahl(kennung; 1)).
+        abschnitt/datei = WerkbankEreignisText(kennung; 0).
+        wenn art == 0 { *ziel = /PhaseBegonnen(abschnitt). }
+        sonst { *ziel = /PhaseBeendet(abschnitt). }
+    }
+    sonst wenn art == 2
+    {
+        meldung | Meldung.
+        meldung/schwere = weiche WerkbankEreignisZahl(kennung; 1)
+        {
+            0 => /Fehler.
+            1 => /Warnung.
+            sonst => /Hinweis.
+        }.
+        meldung/zeile = G32(WerkbankEreignisZahl(kennung; 2)).
+        meldung/spalte = G32(WerkbankEreignisZahl(kennung; 3)).
+        meldung/datei = WerkbankEreignisText(kennung; 0).
+        meldung/text = WerkbankEreignisText(kennung; 1).
+        *ziel = /Diagnose(meldung).
+    }
+    sonst
+    {
+        fertig | Fertigmeldung.
+        fertig/erfolg = WerkbankEreignisZahl(kennung; 4) != 0.
+        fertig/rückgabe = WerkbankEreignisZahl(kennung; 5).
+        fertig/hat_rückgabe = WerkbankEreignisZahl(kennung; 6) != 0.
+        fertig/ausgabe = WerkbankEreignisText(kennung; 1).
+        *ziel = /Fertig(fertig).
+    }
+}
+
+Werkbank || schablone
+{
+    kennung       | G64.
+    einstellungen | Einstellungen.
+}
+
+## Höchstens 8 Ebenen ineinander
+NeueWerkbank || (name | Text) -> Werkbank
+{
+    neu | Werkbank = {}.
+    neu/kennung = WerkbankNeu(name).
+    ergo neu.
+}
+
+WerkbankWahr || (wert | Bool) -> G64
+{
+    wenn wert { ergo 1. }
+    ergo 0.
+}
+
+impl Werkbank
+{
+    Zerstöre || (*ego)
+    {
+        WerkbankZerstören(ego/kennung).
+    }
+
+    ## Mehrere Dateien bilden ein Programm, als stünden sie nacheinander in »#lade«
+    FügeDateiHinzu || (*ego; pfad | Text)
+    {
+        WerkbankDatei(ego/kennung; pfad).
+    }
+
+    ## `Abonniere(Behandle; &zustand)`: `Behandle || (z | *Z; e | Ereignis) -> Antwort` zum Zustand `z | *Z`.
+    ## Die Abonnenten werden in der Reihenfolge ihres Abos gerufen; der Zustand muss bis zum Ende von »Baue« leben.
+    Abonniere || (*ego; behandle | (*N8; Ereignis) -> Antwort; zustand | *N8) #eingebaut.
+
+    ## Übersetzt nach den Einstellungen; mit /Vm läuft danach die Startroutine. Liefert unwahr bei Fehlern.
+    Baue || (*ego) -> Bool
+    {
+        kennung |= ego/kennung.
+        e |= &ego/einstellungen.
+        WerkbankText(kennung; 0; e/start).
+        WerkbankText(kennung; 1; e/ausgabe).
+        WerkbankText(kennung; 2; e/dekl).
+        WerkbankText(kennung; 3; e/arbeitsverzeichnis).
+        WerkbankZahl(kennung; 0; weiche e/backend { /Vm => 0. /X64 => 1. }).
+        WerkbankZahl(kennung; 1; weiche e/ziel { /Rechner => 0. /Windows => 1. /Linux => 2. }).
+        WerkbankZahl(kennung; 2; weiche e/modus { /Debug => 0. /Sicher => 1. /Schnell => 2. /Klein => 3. }).
+        WerkbankZahl(kennung; 3; weiche e/opt
+        {
+            /NachModus => 0.
+            /Keine => 1.
+            /Eins => 2.
+            /Zwei => 3.
+            /Größe => 4.
+        }).
+        WerkbankZahl(kennung; 4; G64(e/fäden)).
+        WerkbankZahl(kennung; 5; WerkbankWahr(e/nur_objekt)).
+        WerkbankZahl(kennung; 6; WerkbankWahr(e/bib)).
+        WerkbankZahl(kennung; 7; WerkbankWahr(e/ohne_fremd)).
+        WerkbankZahl(kennung; 8; WerkbankWahr(e/ohne_sw)).
+        WerkbankZahl(kennung; 9; WerkbankWahr(e/nur_prüfen)).
+        WerkbankZahl(kennung; 10; WerkbankWahr(e/asb)).
+        WerkbankZahl(kennung; 11; WerkbankWahr(e/ir)).
+
+        platz | Ereignis.
+        ergo WerkbankBauen(kennung; WerkbankEreignis; &platz).
+    }
+}

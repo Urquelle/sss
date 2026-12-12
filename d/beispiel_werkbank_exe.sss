@@ -1,0 +1,50 @@
+## Beispielprogramm: Werkbank, eine ausführbare Datei zur Erstellungszeit bauen (k/workbench.md)
+## Aufruf aus dem Projektverzeichnis: e/sss d/beispiel_werkbank_exe.sss
+## Erzeugt e/beispiel_werkbank_ziel(.exe). Gelinkt wird wie bei »--backend x64« mit clang.
+
+#lade "std/werkbank.sss"
+
+#wenn BETRIEBSSYSTEM == /Windows
+{
+    ZIELDATEI || »../e/beispiel_werkbank_ziel.exe«.
+}
+sonst
+{
+    ZIELDATEI || »../e/beispiel_werkbank_ziel«.
+}
+
+Zustand || schablone { gelinkt | Bool. }
+
+Behandle || (z | *Zustand; e | Ereignis) -> Antwort
+{
+    weiche e
+    {
+        /PhaseBeendet(a) => { weiche a/phase { /Linken => { z/gelinkt = wahr. } sonst => { } } }
+        sonst => { }
+    }
+    ergo /Weiter.
+}
+
+Bauen || () -> Bool
+{
+    z | Zustand.
+    bank |= NeueWerkbank(»exe«).
+    final bank/Zerstöre().
+    bank/einstellungen/arbeitsverzeichnis = »d«.
+    bank/einstellungen/backend = /X64.
+    bank/einstellungen/modus = /Schnell.
+    bank/einstellungen/ausgabe = ZIELDATEI.
+    bank/FügeDateiHinzu(»werkbank_ziel.sss«).
+    bank/Abonniere(Behandle; &z).
+    erfolg |= bank/Baue().
+    ergo erfolg ∧ z/gelinkt.
+}
+
+Ausführen || () -> G32
+{
+    ## Gebaut wird während der Übersetzung dieses Skripts; zur Laufzeit steht nur noch das Ergebnis da
+    gebaut |= #! Bauen().
+    #ausgabe gebaut
+    wenn ¬gebaut { ergo 1. }
+    ergo 0.
+}

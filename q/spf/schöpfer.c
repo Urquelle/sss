@@ -664,6 +664,22 @@ spf_schöpfer_ir_generierung_beendet(
 }
 
 SPF_ereignis_antwort_e
+spf_schöpfer_phase(SPF_schöpfer_t* schöpfer, n32 art, BIS_text_t quelle)
+{
+    if (schöpfer == NULL || schöpfer->empfänger.stamm == NULL)
+    {
+        return SPF_EREIGNIS_ANTWORT_WEITER;
+    }
+    SPF_ereignis_t* ereignis = spf_ereignis_erstellen(schöpfer->fspeicher);
+    if (ereignis == NULL)
+    {
+        return SPF_EREIGNIS_ANTWORT_WEITER;
+    }
+    spf_ereignis_init(ereignis, art, quelle);
+    return spf_schöpfer_alle_benachrichtigen(schöpfer, ereignis);
+}
+
+SPF_ereignis_antwort_e
 spf_schöpfer_ir_optimierung_begonnen(
     SPF_schöpfer_t* schöpfer,
     BIS_text_t quelle,

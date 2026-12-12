@@ -1893,6 +1893,11 @@ x64_anweisung_ausgeben(SPF_x64_routine_bau_t* rb, const SPF_ir_anweisung_t* ia)
             x64_rt_aufruf_1_imm(kod, ziel, "sss_rt_panik", ia->ganz_wert);
             break;
 
+        // Nur in unerreichbaren Routinen: erreichbare weist spf/bau.c vorher ab
+        case SPF_IR_OP_WERKBANK:
+            x64_rt_aufruf_1_imm(kod, ziel, "sss_rt_panik", 0);
+            break;
+
         case SPF_IR_OP_SPRUNG:
             x64_parallel_kopien_ausgeben(rb, ia->block_dann, ia->arg_start, ia->arg_anzahl);
             spf_x64_jmp_marke(kod, rb->block_marken[ia->block_dann]);

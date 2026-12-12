@@ -137,6 +137,10 @@ _Avoid_: intrinsic, extern
 Umschließende Routine oder Struktur um etwas Bestehendes, z. B. die Einstiegsschale eines Fadens.
 _Avoid_: Hülle, Wrapper
 
+**Werkbank** (`std/werkbank.sss`, `k/workbench.md`):
+Schale um den gesamten Ersteller mit eigenen Einstellungen, Rechten und Diagnosen. Jede Übersetzung läuft in einer Werkbank, standardmäßig in der **Standardwerkbank**; Code kann weitere erzeugen und deren **Ereignisse** abonnieren.
+_Avoid_: Workspace, Arbeitsbereich
+
 **Unveränderlichkeit** / **undefiniert** / **`[*]T`** / **`+%`/`-%`/`*%`**:
 Speichersicherheits-Konstrukte (Block 3): unveränderliche Wertparameter, `für`-Elemente und Konstanten ohne `konst` im Typsystem (wie Jai; hinter Zeigern und Sichten darf immer geschrieben werden), Null-Initialisierung als Standard mit explizitem Opt-out `undefiniert`, strikte Trennung von Einzelzeigern (`*T`, nicht-null, keine Zeigerarithmetik) und Mehrfachzeigern (`[*]T`), explizite Umbruch-Arithmetik (`+%`, `-%`, `*%`) sowie geprüfter Überlauf und Index-Grenzenprüfung in `Debug`/`ReleaseSicher` (`--modus <debug|sicher|schnell|klein>`).
 

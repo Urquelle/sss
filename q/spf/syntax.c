@@ -1043,7 +1043,9 @@ spf_syn_eingebaut_einlesen(
 {
     static const char* const bekannt[] = { "Laden", "Speichern", "Addieren", "Tauschen", "TauschenWenn",
                                            "FadenAnlegen", "FadenAbwarten", "LeckMelden", "Info", "Dahinter", "Umdeuten",
-                                           "EigenesModul" };
+                                           "EigenesModul", "WerkbankNeu", "WerkbankZerstören", "WerkbankDatei",
+                                           "WerkbankText", "WerkbankZahl", "WerkbankBauen",
+                                           "WerkbankEreignisZahl", "WerkbankEreignisText", "Abonniere" };
     SPF_glied_t* raute = spf_syn_weiter(syntax, 2);
     const char* meldung = NULL;
     if (!spf_syn_ist_mitgeliefert(syntax))

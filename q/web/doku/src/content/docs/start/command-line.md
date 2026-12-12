@@ -78,5 +78,5 @@ e/sss --syntax json -o syntax.json          # export structured syntax data as J
 | `--check` | lexer, parser, semantics, compile-time execution and IR verifier only |
 | `--ohne-fremd` | never execute foreign code |
 | `--ohne-sw` | no metadata at run time, see [Introspection](../../language/introspection/) |
-| `--ereignisse` | log pipeline events with time stamps |
+| `--ereignisse` | log pipeline events with time stamps; code can receive them from a [workbench](../../language/workbench/) |
 | `--zeit` | print the run time in milliseconds |

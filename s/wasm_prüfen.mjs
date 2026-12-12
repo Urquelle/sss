@@ -32,6 +32,8 @@ const ohneWasm = {
     seitenwirt: fremd,
     standardwirt: fäden,
 };
+// Bauen eine ausführbare Datei und brauchen dafür den Linker des Rechners
+const nurNativ = new Set(['werkbank_exe']);
 // Hier steht jeder fremde Aufruf in `annahme` und entfällt mit »--modus schnell«
 const schnellOhneFremd = new Set(['bedingte_generik', 'bedingte_uebersetzung', 'fremd_bereich']);
 
@@ -58,6 +60,7 @@ function prüfe(name, bedingung, einzelheit) {
 const beispiele = readdirSync(join(wurzel, 'd')).filter((n) => /^beispiel_.*\.sss$/.test(n)).sort();
 for (const datei of beispiele) {
     const name = datei.slice('beispiel_'.length, -'.sss'.length);
+    if (nurNativ.has(name)) continue;
     for (const modus of ['debug', 'schnell']) {
         const erwartet = modus === 'schnell' && schnellOhneFremd.has(name) ? undefined : ohneWasm[name];
         const argumente = ['--modus', modus, `d/${datei}`];

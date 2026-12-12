@@ -108,6 +108,9 @@ SPF_ereignis_antwort_e spf_schöpfer_ir_optimierung_beendet(SPF_schöpfer_t* sch
 SPF_ereignis_antwort_e spf_schöpfer_ausführung_begonnen(SPF_schöpfer_t* schöpfer, BIS_text_t quelle, BIS_text_t routine_name);
 SPF_ereignis_antwort_e spf_schöpfer_ausführung_beendet(SPF_schöpfer_t* schöpfer, BIS_text_t quelle, BIS_text_t routine_name, w32 erfolgreich, g64 rückgabe_ganz);
 
+// Phase ohne eigene Nutzdaten (Backend, Linken)
+SPF_ereignis_antwort_e spf_schöpfer_phase(SPF_schöpfer_t* schöpfer, n32 art, BIS_text_t quelle);
+
 SPF_ereignis_antwort_e spf_schöpfer_diagnose_melden(SPF_schöpfer_t* schöpfer, SPF_diagnostik_t* diagnostik, SPF_meldung_t* meldung);
 
 #endif

@@ -1,0 +1,94 @@
+---
+title: Workbenches
+description: Build programs from SSS code and get notified by the compiler.
+sidebar:
+  order: 13
+---
+
+A **workbench** (`Werkbank`) is a shell around the whole compiler, with its own settings, rights
+and diagnostics. Every compilation runs in one. A build script creates another one, compiles the
+real program in it and subscribes to what the compiler does there.
+
+## A build script
+
+```sss
+#lade "std/werkbank.sss"
+
+Zähler || schablone { fehler | G32. }
+
+Behandle || (z | *Zähler; e | Ereignis) -> Antwort
+{
+    weiche e
+    {
+        /Diagnose(m) => { z/fehler = z/fehler + 1. #ausgabe m/text }
+        sonst => { }
+    }
+    ergo /Weiter.
+}
+
+Bauen || () -> Bool
+{
+    z | Zähler.
+    bank |= NeueWerkbank(»spiel«).
+    final bank/Zerstöre().
+    bank/einstellungen/backend = /X64.
+    bank/einstellungen/ausgabe = »spiel.exe«.
+    bank/FügeDateiHinzu(»spiel.sss«).
+    bank/Abonniere(Behandle; &z).
+    ergo bank/Baue().
+}
+
+Ausführen || () -> G32
+{
+    gebaut |= #! Bauen().        ## the executable is written while this script is compiled
+    wenn ¬gebaut { ergo 1. }
+    ergo 0.
+}
+```
+
+`bank/Abonniere(Behandle; &z)` takes a routine `(*Z; Ereignis) -> Antwort` and a pointer to its
+state `*Z`. Routines cannot capture variables, so everything a subscriber remembers lives in that
+state.
+
+## Settings
+
+`bank/einstellungen` has a field for every command line switch that affects translation, with the
+same defaults:
+
+| Field | Switch |
+|---|---|
+| `start` | `--start` |
+| `backend` (`/Vm`, `/X64`) | `--backend` |
+| `ausgabe` | `-o` |
+| `nur_objekt`, `bib`, `dekl` | `-c`, `--bib`, `--dekl` |
+| `ziel` (`/Rechner`, `/Windows`, `/Linux`) | `--ziel` |
+| `modus` (`/Debug`, `/Sicher`, `/Schnell`, `/Klein`) | `--modus` |
+| `opt` (`/NachModus`, `/Keine`, `/Eins`, `/Zwei`, `/Größe`) | `--opt` |
+| `fäden` | `--threads` |
+| `nur_prüfen` | `--check` |
+| `ohne_fremd`, `ohne_sw` | `--ohne-fremd`, `--ohne-sw` |
+| `asb`, `ir` | `--asb`, `--ir` |
+| `arbeitsverzeichnis` | base for relative paths; the process directory does not change |
+
+With the default backend `/Vm`, `Baue` runs the start routine of the program it built. Several
+`FügeDateiHinzu` calls form one program.
+
+## Events
+
+| `Ereignis` | Payload |
+|---|---|
+| `PhaseBegonnen`, `PhaseBeendet` | `phase` (`Lexen`, `Parsen`, `Semantik`, `Erstellungszeit`, `IR`, `Optimierung`, `Ausführung`, `Backend`, `Linken`), `datei` |
+| `Diagnose` | `schwere`, `datei`, `zeile`, `spalte`, `text` |
+| `Fertig` | `erfolg`, `ausgabe`, `hat_rückgabe`, `rückgabe` |
+
+A subscriber answers with `/Weiter`, `/Verbraucht` (later subscribers are skipped and a diagnostic
+is not printed) or `/Abbrechen` (the build ends and `Baue` returns false). Texts in an event are
+valid only during the call.
+
+## Limits
+
+- Workbenches exist in `#!` and in the VM run. Native programs cannot create them yet.
+- `--check` and the language server do not evaluate a `#!` that uses a workbench.
+- A workbench has its own rights: `--ohne-fremd` for the outer run does **not** apply inside. Set
+  `einstellungen/ohne_fremd` if the program in the workbench must not run foreign code.
+- Linking needs `clang`, as with `--backend x64` on the command line.

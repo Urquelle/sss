@@ -44,6 +44,8 @@
 #include "spf/syntaxdatei.c"
 #include "spf/c_dekl.c"
 #include "spf/repl.c"
+#include "spf/bau.c"
+#include "spf/werkbank.c"
 
 #include "speicher_prüfungen.c"
 #include "bs_prüfungen.c"
@@ -71,6 +73,7 @@
 #include "parallel_prüfungen.c"
 #include "lsp_prüfungen.c"
 #include "fuzz_prüfungen.c"
+#include "werkbank_prüfungen.c"
 
 int main(void)
 {
@@ -186,6 +189,10 @@ int main(void)
     Fuzz_Prüfer fz_prüfer = fuzz_prüfer();
     fuzz_prüfer_alle_prüfungen_ausführen(&speicher, &bs, &fz_prüfer, stdout);
 
+    fprintf(stdout, "\n--- Werkbank ---\n");
+    Werkbank_Prüfer wb_pr = werkbank_prüfer();
+    werkbank_prüfer_alle_prüfungen_ausführen(&bs, &wb_pr, stdout);
+
     int gesamt_ausgeführt =
         sp_prüfer.prüfungen_ausgeführt +
         os_prüfer.prüfungen_ausgeführt +
@@ -212,7 +219,8 @@ int main(void)
         op_prüfer.prüfungen_ausgeführt +
         par_prüfer.prüfungen_ausgeführt +
         ls_prüfer.prüfungen_ausgeführt +
-        fz_prüfer.prüfungen_ausgeführt;
+        fz_prüfer.prüfungen_ausgeführt +
+        wb_pr.prüfungen_ausgeführt;
 
     int gesamt_bestanden =
         sp_prüfer.prüfungen_bestanden +
@@ -240,7 +248,8 @@ int main(void)
         op_prüfer.prüfungen_bestanden +
         par_prüfer.prüfungen_bestanden +
         ls_prüfer.prüfungen_bestanden +
-        fz_prüfer.prüfungen_bestanden;
+        fz_prüfer.prüfungen_bestanden +
+        wb_pr.prüfungen_bestanden;
 
     n64 ende_ns = bis_bs_zeit_ns(&bs);
     fprintf(stdout, "\n========================================\n");
