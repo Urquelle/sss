@@ -6,6 +6,8 @@ Das Format orientiert sich an [Keep a Changelog](https://keepachangelog.com/de/1
 
 ## [Unreleased]
 
+## [0.17.0] - 2026-12-12
+
 ### Hinzugefügt
 - **Leckmeldung im Modus `debug` (`sss-o4d`):** `umgebung/speicherwirt` ist dort ein `PrüfWirt` über dem `SeitenWirt`. Nach den `final`-Anweisungen von `Ausführen` schreibt das Programm offene Blöcke und doppelte Freigaben als Warnung nach stderr; Ausgabe und Rückgabewert bleiben unverändert. `temp_speicherwirt` wird nicht geprüft. Die Zähler von `PrüfWirt` sind jetzt atomar. Beispiel `d/beispiel_leckmeldung.sss`.
 - **Konstante `SICHERHEITSMODUS`:** `/Debug`, `/Sicher`, `/Schnell`, `/Klein` nach `--modus`, für `#wenn`.
@@ -361,7 +363,8 @@ Das Format orientiert sich an [Keep a Changelog](https://keepachangelog.com/de/1
   - Typisierte SSA-IR mit Verifier, Erstellungszeit-Ausführung (`#!`) mit Fuel-Limit, Register-Bytecode-VM und interaktives REPL (`--repl`).
   - 193 automatisierte Prüfungen in `t/qs.c` (grün unter Standard-Build und ASan/UBSan).
 
-[Unreleased]: https://github.com/Urquelle/sss/compare/v0.16.0...HEAD
+[Unreleased]: https://github.com/Urquelle/sss/compare/v0.17.0...HEAD
+[0.17.0]: https://github.com/Urquelle/sss/compare/v0.16.0...v0.17.0
 [0.16.0]: https://github.com/Urquelle/sss/compare/v0.15.1...v0.16.0
 [0.15.1]: https://github.com/Urquelle/sss/compare/v0.15.0...v0.15.1
 [0.15.0]: https://github.com/Urquelle/sss/compare/v0.14.0...v0.15.0
