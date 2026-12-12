@@ -93,6 +93,30 @@ repl_ist_nur_ausdruck_kandidat(BIS_text_t getrimmt)
     return true;
 }
 
+// Bei Deklarationen und Anweisungen darf der Schlusspunkt fehlen; Parser und Verlauf brauchen ihn.
+// Er kommt auf eine eigene Zeile, damit ihn kein Kommentar verschluckt.
+static BIS_text_t
+repl_mit_schlusspunkt(SPF_schöpfer_t* schöpfer, BIS_speicher_t* speicher, BIS_text_t eingabe)
+{
+    SPF_lexer_t* lexer = spf_lexer(speicher, bis_text("<repl>"), eingabe);
+    BIS_Feld(SPF_glied_t*) glieder = spf_lexer_starten(schöpfer, lexer, 0);
+    g32 anzahl = bis_feld_anzahl(glieder); // das letzte Glied ist das Dateiende
+    if (anzahl < 2)
+    {
+        return eingabe;
+    }
+    SPF_glied_t* letztes = bis_feld_zgr_element(glieder, anzahl - 2);
+    if (letztes->art == SPF_GLIED_PUNKT || letztes->art == SPF_GLIED_GKLAMMER_ZU)
+    {
+        return eingabe;
+    }
+
+    char* buf = (char*)speicher->Anfordern(speicher, eingabe.größe + 3);
+    memcpy(buf, eingabe.daten, (size_t)eingabe.größe);
+    memcpy(buf + eingabe.größe, "\n.", 3);
+    return bis_text(buf);
+}
+
 static char*
 repl_quelltext_bauen(
     BIS_speicher_t* speicher,
@@ -283,6 +307,7 @@ spf_repl_zeile_ausführen(
     else
     {
         // Pruefe ob Eingabe selbst eine Deklaration/Routine/Typ ist -> auf Top-Level
+        getrimmt = repl_mit_schlusspunkt(&schöpfer, repl->fspeicher, getrimmt);
         quelltext = repl_quelltext_bauen(repl->fspeicher, repl, getrimmt, bis_text(""));
         in_verlauf_speichern = true;
     }

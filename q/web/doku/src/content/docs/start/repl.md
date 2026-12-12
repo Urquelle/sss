@@ -9,8 +9,9 @@ sidebar:
 e/sss --repl
 ```
 
-Type a statement or declaration ending in a period to run it. Input without the final period is
-evaluated but not kept.
+Type a statement or declaration and end it with a period. A bare expression without the period is
+evaluated and printed. A declaration may also omit the period; an assignment such as `x = 4.` needs
+it.
 
 | Command | Meaning |
 |---|---|

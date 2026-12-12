@@ -59,7 +59,7 @@ spf_syn_zweig_einlesen(BIS_speicher_t* speicher, SPF_syntax_t* syntax, BIS_feld_
     }
     syntax->bedingt_tiefe -= 1;
 
-    spf_syn_erwarte(syntax, SPF_GLIED_GKLAMMER_ZU);
+    spf_syn_erwarte(speicher, syntax, SPF_GLIED_GKLAMMER_ZU);
 }
 
 // `#wenn` und `#fehler` stehen in einer `variante` als eigener Eintrag

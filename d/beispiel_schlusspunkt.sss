@@ -1,0 +1,24 @@
+## Der Punkt schließt jede Anweisung, jedes Feld und jeden Eintrag ab, auch den letzten vor '}'.
+## Fehlt er, meldet der Ersteller »Glied 'Punkt' erwartet«. Zeilen, die in eine
+## 'schablone', 'variante' oder 'impl' nicht passen, sind ebenfalls ein Fehler.
+
+Punkt || schablone { x | G32. y | G32. }
+
+Form || variante
+{
+    Kreis | G32.
+    Leer.
+}
+
+impl Punkt
+{
+    Summe || (*ego) -> G32 { ergo ego/x + ego/y. }
+}
+
+Ausführen || () -> G32
+{
+    p | Punkt = { /x = 3; /y = 4 }.
+    f | Form = /Kreis(p/Summe()).
+    wenn /Kreis(r) = f { #ausgabe r }
+    ergo 0.
+}

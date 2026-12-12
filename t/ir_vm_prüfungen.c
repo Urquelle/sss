@@ -694,6 +694,15 @@ ir_vm_prüfer_repl_sitzung_und_fehler_reset_prüfen(SPF_schöpfer_t* schöpfer, 
     bis_sf_hinzufügen(&repl_ps, &puf, '\0');
     TEST_ANNAHME(0 == strcmp(&bis_sf_wert(&puf, 0), "30\n"), "REPL muss nach Fehler-Reset '30\\n' ausgeben");
 
+    // Der Schlusspunkt darf fehlen, auch vor einem Kommentar; die Deklaration bleibt erhalten
+    SPF_repl_ergebnis_t o1 = spf_repl_zeile_ausführen(repl, bis_text("y | G32 = 1 ## ohne Punkt"), NULL, &puf);
+    TEST_ANNAHME_GL_G32(1, o1.erfolgreich, "REPL Deklaration ohne Schlusspunkt fehlgeschlagen");
+    bis_sf_leeren(&puf);
+    SPF_repl_ergebnis_t o2 = spf_repl_zeile_ausführen(repl, bis_text("y + x"), NULL, &puf);
+    TEST_ANNAHME_GL_G32(1, o2.erfolgreich, "REPL muss die Deklaration ohne Punkt behalten");
+    bis_sf_hinzufügen(&repl_ps, &puf, '\0');
+    TEST_ANNAHME(0 == strcmp(&bis_sf_wert(&puf, 0), "11\n"), "REPL muss '11\\n' ausgeben");
+
     // 5. :leeren und :ende
     SPF_repl_ergebnis_t r6 = spf_repl_zeile_ausführen(repl, bis_text(":leeren"), NULL, NULL);
     TEST_ANNAHME_GL_G32(1, r6.erfolgreich, ":leeren fehlgeschlagen");

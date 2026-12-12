@@ -1024,6 +1024,52 @@ syntax_prüfer_vertrag_fehler_prüfen(SPF_schöpfer_t* schöpfer, Syntax_Prüfer
     return prüfung_ergebnis_erfolg();
 }
 
+Prüfung_Ergebnis
+syntax_prüfer_fehlende_glieder_prüfen(SPF_schöpfer_t* schöpfer, Syntax_Prüfer* prüfer)
+{
+    (void)prüfer;
+    // Fehlende Glieder und unpassende Zeilen gingen früher stillschweigend durch
+    static const char* const fehler[] = {
+        "S || schablone { x | G32 y | G32 }",
+        "A || () { x | G32 = 1 y | G32 = 2 }",
+        "A || () { x = 1. x = 2 x = 3. }",
+        "A || () { raus }",
+        "A || () { x | G32 = 1.",
+        "A || () { f(1; 2 }",
+        "V || variante { A B. }",
+        "S || schablone { 5. x | G32. }",
+        "V || variante { 5. A. }",
+        "V || variante { A | { 5. x | G32. } }",
+        "impl S { 5 + }",
+        "impl S { W || variante { A. } M || (*ego) { } }",
+    };
+    for (g32 i = 0; i < (g32)(sizeof(fehler) / sizeof(fehler[0])); ++i)
+    {
+        if (syntax_prüfer_meldungen(schöpfer, fehler[i]) != 1)
+        {
+            printf("\n  %s\n", fehler[i]);
+            return prüfung_ergebnis_fehlschlag(__FILE__, __LINE__, bis_text("Genau eine Meldung erwartet"));
+        }
+    }
+
+    // `name[…]` ist ohne folgendes '|' ein Index, keine Parameterliste
+    static const char* const gültig[] = {
+        "A || () { stufen | [2]G32. stufen[1] = 3. f(stufen[1] == 3). }",
+        "Liste[T] || schablone { x | T. }",
+        "V || variante { A. B | G32. C | { x | G32. } }",
+    };
+    for (g32 i = 0; i < (g32)(sizeof(gültig) / sizeof(gültig[0])); ++i)
+    {
+        if (syntax_prüfer_meldungen(schöpfer, gültig[i]) != 0)
+        {
+            printf("\n  %s\n", gültig[i]);
+            return prüfung_ergebnis_fehlschlag(__FILE__, __LINE__, bis_text("Keine Meldung erwartet"));
+        }
+    }
+
+    return prüfung_ergebnis_erfolg();
+}
+
 void
 syntax_prüfer_alle_prüfungen_ausführen(SPF_schöpfer_t* schöpfer, Syntax_Prüfer* prüfer, FILE* ausgabe)
 {
@@ -1069,6 +1115,7 @@ syntax_prüfer_alle_prüfungen_ausführen(SPF_schöpfer_t* schöpfer, Syntax_Pr�
     syntax_prüfer_prüfung_ausführen(schöpfer, prüfer, bis_text("Fehler-Recovery und Event-Dispatch"), syntax_prüfer_fehler_erholung_und_ereignisse_prüfen, ausgabe);
     syntax_prüfer_prüfung_ausführen(schöpfer, prüfer, bis_text("Fehlender Ausdruck wird gemeldet"), syntax_prüfer_fehlender_ausdruck_prüfen, ausgabe);
     syntax_prüfer_prüfung_ausführen(schöpfer, prüfer, bis_text("Fehler in Vertrag und impl-Kopf werden gemeldet"), syntax_prüfer_vertrag_fehler_prüfen, ausgabe);
+    syntax_prüfer_prüfung_ausführen(schöpfer, prüfer, bis_text("Fehlende Glieder und unpassende Zeilen werden gemeldet"), syntax_prüfer_fehlende_glieder_prüfen, ausgabe);
 
     fprintf(ausgabe, "\n--- Spezifizierung Prüfungen ---\n");
 

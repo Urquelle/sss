@@ -223,7 +223,7 @@ Kategorie || (x | G32) -> Text
 Einzelmuster-Kurzformen:
 ```sss
 wenn /Kreis(r) = form { #ausgabe r }
-solange /Etwas(x) = nächste { ## ... }
+solange /Etwas(x) = nächste { ##( ... ##) }
 ```
 
 ### 4. Mehrfach-Rückgabewerte, `oder_ergo` & `final`
