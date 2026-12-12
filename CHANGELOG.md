@@ -6,6 +6,8 @@ Das Format orientiert sich an [Keep a Changelog](https://keepachangelog.com/de/1
 
 ## [Unreleased]
 
+## [0.20.0] - 2026-12-12
+
 ### Hinzugefügt
 - **Dokumentationskommentare (`sss-v1v`):** `##*` für eine Zeile, `##(* … ##)` für einen Block, direkt vor der Deklaration (ohne Leerzeile) oder in ihrer Zeile dahinter; der Inhalt ist Markdown. Der Language-Server zeigt den Text bei Hover und Vervollständigung, auch für Namen aus anderen Dateien; eine Umsetzung ohne eigenen Text zeigt den der Vertragsmethode. Die Standardmodule sind damit beschrieben. Vim- und VS-Code-Hervorhebung kennen beide Formen, `sss --syntax json` nennt sie unter `kommentare`. Für den Ersteller bleiben es gewöhnliche Kommentare. Beispiel `d/beispiel_dokumentation.sss`.
 
@@ -380,7 +382,8 @@ Das Format orientiert sich an [Keep a Changelog](https://keepachangelog.com/de/1
   - Typisierte SSA-IR mit Verifier, Erstellungszeit-Ausführung (`#!`) mit Fuel-Limit, Register-Bytecode-VM und interaktives REPL (`--repl`).
   - 193 automatisierte Prüfungen in `t/qs.c` (grün unter Standard-Build und ASan/UBSan).
 
-[Unreleased]: https://github.com/Urquelle/sss/compare/v0.19.0...HEAD
+[Unreleased]: https://github.com/Urquelle/sss/compare/v0.20.0...HEAD
+[0.20.0]: https://github.com/Urquelle/sss/compare/v0.19.0...v0.20.0
 [0.19.0]: https://github.com/Urquelle/sss/compare/v0.18.0...v0.19.0
 [0.18.0]: https://github.com/Urquelle/sss/compare/v0.17.0...v0.18.0
 [0.17.0]: https://github.com/Urquelle/sss/compare/v0.16.0...v0.17.0
