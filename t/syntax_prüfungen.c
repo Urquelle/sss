@@ -981,6 +981,49 @@ syntax_prüfer_fehlender_ausdruck_prüfen(SPF_schöpfer_t* schöpfer, Syntax_Pr�
     return prüfung_ergebnis_erfolg();
 }
 
+static g32
+syntax_prüfer_meldungen(SPF_schöpfer_t* schöpfer, const char* quelle)
+{
+    SPF_lexer_t* lexer = spf_lexer(schöpfer->pspeicher, bis_text("vertrag.sss"), bis_text((char*)quelle));
+    SPF_syntax_t* syntax =
+        spf_syntax(schöpfer, bis_text("vertrag.sss"), spf_lexer_starten(schöpfer, lexer, 0));
+    spf_syn_starten(syntax, 0);
+    return bis_feld_anzahl(syntax->diagnostik.meldungen);
+}
+
+Prüfung_Ergebnis
+syntax_prüfer_vertrag_fehler_prüfen(SPF_schöpfer_t* schöpfer, Syntax_Prüfer* prüfer)
+{
+    (void)prüfer;
+    // Früher wurde alles Unpassende stillschweigend übergangen
+    static const char* const fehler[] = {
+        "C || vertrag : Ober { }",
+        "C || vertrag : Ober ∧ Zweiter { M || (*ego). }",
+        "C || vertrag Ober { }",
+        "C || vertrag { 5 + }",
+        "C || vertrag { E : typ. M || (*ego). }",
+        "C || vertrag { E | typ : Ober. M || (*ego). }",
+        "C || vertrag { ",
+        "impl S : Ober { }",
+    };
+    for (g32 i = 0; i < (g32)(sizeof(fehler) / sizeof(fehler[0])); ++i)
+    {
+        if (syntax_prüfer_meldungen(schöpfer, fehler[i]) != 1)
+        {
+            printf("\n  %s\n", fehler[i]);
+            return prüfung_ergebnis_fehlschlag(__FILE__, __LINE__, bis_text("Genau eine Meldung erwartet"));
+        }
+    }
+
+    if (syntax_prüfer_meldungen(schöpfer,
+            "C || vertrag | A ∧ B { E | typ | A. n | G32. M || (*ego). N || (*ego) -> G32 { ergo 0. } }") != 0)
+    {
+        return prüfung_ergebnis_fehlschlag(__FILE__, __LINE__, bis_text("Keine Meldung erwartet"));
+    }
+
+    return prüfung_ergebnis_erfolg();
+}
+
 void
 syntax_prüfer_alle_prüfungen_ausführen(SPF_schöpfer_t* schöpfer, Syntax_Prüfer* prüfer, FILE* ausgabe)
 {
@@ -1025,6 +1068,7 @@ syntax_prüfer_alle_prüfungen_ausführen(SPF_schöpfer_t* schöpfer, Syntax_Pr�
     syntax_prüfer_prüfung_ausführen(schöpfer, prüfer, bis_text("Mehrfach-Deklaration und Für ohne Index"), syntax_prüfer_mehrfach_deklaration_und_für_prüfen, ausgabe);
     syntax_prüfer_prüfung_ausführen(schöpfer, prüfer, bis_text("Fehler-Recovery und Event-Dispatch"), syntax_prüfer_fehler_erholung_und_ereignisse_prüfen, ausgabe);
     syntax_prüfer_prüfung_ausführen(schöpfer, prüfer, bis_text("Fehlender Ausdruck wird gemeldet"), syntax_prüfer_fehlender_ausdruck_prüfen, ausgabe);
+    syntax_prüfer_prüfung_ausführen(schöpfer, prüfer, bis_text("Fehler in Vertrag und impl-Kopf werden gemeldet"), syntax_prüfer_vertrag_fehler_prüfen, ausgabe);
 
     fprintf(ausgabe, "\n--- Spezifizierung Prüfungen ---\n");
 

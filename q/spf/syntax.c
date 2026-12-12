@@ -609,12 +609,56 @@ static void spf_syn_marken_verboten(BIS_speicher_t* speicher, SPF_syntax_t* synt
 static void spf_syn_marken_anhängen(
     BIS_speicher_t* speicher, SPF_syntax_t* syntax, SYN_knoten_t* dekl, BIS_Feld(SYN_marke_t*) marken);
 
+// Wie `spf_syn_erwarte`, meldet aber das fehlende Glied
+static SPF_glied_t*
+spf_syn_verlange(BIS_speicher_t* speicher, SPF_syntax_t* syntax, SPF_glied_art_e art)
+{
+    SPF_glied_t* erg = spf_syn_erwarte(syntax, art);
+    if (erg == NULL)
+    {
+        SPF_glied_t* g = spf_syn_glied(syntax, 0);
+        spf_diagnostik_melden_fehler_glied_erwartet(speicher, &syntax->diagnostik, g->spanne, art, g);
+    }
+    return erg;
+}
+
+// Nach einem Fehler im Rumpf eines Vertrags: hinter das nächste '.' oder '{ … }', höchstens vor die schließende '}'
+static void
+spf_syn_vertrag_mitglied_überspringen(SPF_syntax_t* syntax)
+{
+    g32 tiefe = 0;
+    while (!spf_syn_dateiende(syntax))
+    {
+        g32 art = spf_syn_glied(syntax, 0)->art;
+        if (art == SPF_GLIED_GKLAMMER_ZU && tiefe == 0)
+        {
+            return;
+        }
+        spf_syn_weiter(syntax, 1);
+        tiefe += art == SPF_GLIED_GKLAMMER_AUF ? 1 : art == SPF_GLIED_GKLAMMER_ZU ? -1 : 0;
+        if (tiefe == 0 && (art == SPF_GLIED_PUNKT || art == SPF_GLIED_GKLAMMER_ZU))
+        {
+            return;
+        }
+    }
+}
+
 static SYN_knoten_t*
 spf_syn_vertrag_ausdruck_einlesen(BIS_speicher_t* speicher, SPF_syntax_t* syntax)
 {
     SPF_glied_t* anfang = spf_syn_weiter(syntax, 1); // 'vertrag'
     BIS_Feld(SYN_knoten_t*) super_verträge = bis_feld_zgr(speicher, sizeof(SYN_knoten_t));
-    if (spf_syn_passt(syntax, SPF_GLIED_BALKEN))
+    w32 hat_ober = spf_syn_passt(syntax, SPF_GLIED_BALKEN);
+    if (!hat_ober && spf_syn_ist(syntax, SPF_GLIED_DOPPELPUNKT, 0))
+    {
+        // trotzdem als Obervertrag lesen, damit keine Folgefehler entstehen
+        SPF_fehler_t* fehler = spf_fehler(speicher,
+            bis_text("Ein Obervertrag steht hinter '|', nicht hinter ':': 'vertrag | Ober'."),
+            SPF_FEHLER_KENNUNG_GLIED_ERWARTET);
+        spf_diagnostik_melden_fehler(speicher, &syntax->diagnostik, spf_syn_weiter(syntax, 1)->spanne, fehler);
+        hat_ober = true;
+    }
+    if (hat_ober)
     {
         for (;;)
         {
@@ -630,7 +674,15 @@ spf_syn_vertrag_ausdruck_einlesen(BIS_speicher_t* speicher, SPF_syntax_t* syntax
         }
     }
 
-    spf_syn_erwarte(syntax, SPF_GLIED_GKLAMMER_AUF);
+    if (spf_syn_verlange(speicher, syntax, SPF_GLIED_GKLAMMER_AUF) == NULL)
+    {
+        while (!spf_syn_ist(syntax, SPF_GLIED_GKLAMMER_AUF, 0) && !spf_syn_ist(syntax, SPF_GLIED_PUNKT, 0) &&
+               !spf_syn_dateiende(syntax))
+        {
+            spf_syn_weiter(syntax, 1);
+        }
+        spf_syn_passt(syntax, SPF_GLIED_GKLAMMER_AUF);
+    }
     BIS_Feld(SYN_knoten_t*) methoden = bis_feld_zgr(speicher, sizeof(SYN_knoten_t));
     BIS_Feld(SYN_vertrag_typ_t*) assoz_typen = bis_feld_zgr(speicher, sizeof(SYN_vertrag_typ_t));
     BIS_Feld(SYN_knoten_t*) assoz_konst = bis_feld_zgr(speicher, sizeof(SYN_knoten_t));
@@ -662,13 +714,16 @@ spf_syn_vertrag_ausdruck_einlesen(BIS_speicher_t* speicher, SPF_syntax_t* syntax
                     if (!spf_syn_passt(syntax, SPF_GLIED_LUND)) break;
                 }
             }
-            SPF_glied_t* pkt = spf_syn_erwarte(syntax, SPF_GLIED_PUNKT);
+            SPF_glied_t* pkt = spf_syn_verlange(speicher, syntax, SPF_GLIED_PUNKT);
             if (pkt != NULL) ende = pkt->spanne;
+            else spf_syn_vertrag_mitglied_überspringen(syntax);
             SYN_vertrag_typ_t* vt = syn_vertrag_typ(speicher, spf_spanne_bereich(ng->spanne, ende), ng->text, schranken);
             bis_feld_zgr_hinzufügen(speicher, &assoz_typen, vt);
             continue;
         }
 
+        SPF_spanne_t anfang_mitglied = spf_syn_glied(syntax, 0)->spanne;
+        g32 meldungen = bis_feld_anzahl(syntax->diagnostik.meldungen);
         SYN_knoten_t* mitglied = spf_syn_mitglied_einlesen(speicher, syntax, true);
         spf_syn_methode_ohne_generik_prüfen(speicher, syntax, mitglied);
         spf_syn_marken_anhängen(speicher, syntax, mitglied, marken);
@@ -680,13 +735,23 @@ spf_syn_vertrag_ausdruck_einlesen(BIS_speicher_t* speicher, SPF_syntax_t* syntax
         {
             bis_feld_zgr_hinzufügen(speicher, &assoz_konst, mitglied);
         }
-        else if (syntax->glied_index == vorher_idx)
+        else
         {
-            spf_syn_weiter(syntax, 1);
+            if (bis_feld_anzahl(syntax->diagnostik.meldungen) == meldungen)
+            {
+                SPF_fehler_t* fehler = spf_fehler(speicher,
+                    bis_text("In einem Vertrag stehen nur Methoden, assoziierte Typen ('Name | typ.') und Konstanten ('Name | Typ.')."),
+                    SPF_FEHLER_KENNUNG_GLIED_ERWARTET);
+                spf_diagnostik_melden_fehler(speicher, &syntax->diagnostik, anfang_mitglied, fehler);
+            }
+            if (syntax->glied_index == vorher_idx || !spf_syn_ist(syntax, SPF_GLIED_GKLAMMER_ZU, 0))
+            {
+                spf_syn_vertrag_mitglied_überspringen(syntax);
+            }
         }
     }
 
-    SPF_glied_t* zu = spf_syn_erwarte(syntax, SPF_GLIED_GKLAMMER_ZU);
+    SPF_glied_t* zu = spf_syn_verlange(speicher, syntax, SPF_GLIED_GKLAMMER_ZU);
     SPF_spanne_t ende = zu != NULL ? zu->spanne : spf_syn_glied(syntax, 0)->spanne;
     return syn_ausdruck_vertrag(speicher, spf_spanne_bereich(anfang->spanne, ende), super_verträge, methoden, assoz_typen, assoz_konst);
 }
@@ -710,7 +775,7 @@ spf_syn_impl_anweisung_einlesen(BIS_speicher_t* speicher, SPF_syntax_t* syntax)
 
     BIS_Feld(SYN_wobei_schranke_t*) wobei = spf_syn_wobei_einlesen(speicher, syntax);
 
-    spf_syn_erwarte(syntax, SPF_GLIED_GKLAMMER_AUF);
+    spf_syn_verlange(speicher, syntax, SPF_GLIED_GKLAMMER_AUF);
     BIS_Feld(SYN_knoten_t*) methoden = bis_feld_zgr(speicher, sizeof(SYN_knoten_t));
     BIS_Feld(SYN_knoten_t*) assoz_typen = bis_feld_zgr(speicher, sizeof(SYN_knoten_t));
     BIS_Feld(SYN_knoten_t*) assoz_konst = bis_feld_zgr(speicher, sizeof(SYN_knoten_t));

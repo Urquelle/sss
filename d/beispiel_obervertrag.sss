@@ -1,0 +1,36 @@
+## Obervertrag: er steht hinter '|', mehrere werden mit '∧' verbunden.
+## 'Protokoll || vertrag : Name' ist ein Fehler.
+
+Name || vertrag
+{
+    Kennung || (*ego) -> G32.
+}
+
+Alter || vertrag
+{
+    Jahre || (*ego) -> G32.
+}
+
+Protokoll || vertrag | Name ∧ Alter
+{
+    Zeige || (*ego)
+    {
+        kennung |= ego/Kennung().
+        jahre |= ego/Jahre().
+        #ausgabe kennung
+        #ausgabe jahre
+    }
+}
+
+Person || schablone { nummer | G32. jahre | G32. }
+
+impl Name für Person  { Kennung || (*ego) -> G32 { ergo ego/nummer. } }
+impl Alter für Person { Jahre || (*ego) -> G32 { ergo ego/jahre. } }
+impl Protokoll für Person { }
+
+Ausführen || () -> G32
+{
+    anna | Person = { /nummer = 7; /jahre = 30 }.
+    anna/Zeige().
+    ergo 0.
+}
