@@ -6,6 +6,8 @@ Das Format orientiert sich an [Keep a Changelog](https://keepachangelog.com/de/1
 
 ## [Unreleased]
 
+## [0.19.0] - 2026-12-12
+
 ### Geändert
 - **Werkbank im Modul `Ersteller` (`sss-1ql`):** `std/werkbank.sss` heißt jetzt `std/ersteller.sss`. Namen und Verhalten der Werkbank bleiben. **Umstellen:** `#lade "std/werkbank.sss"` durch `#lade "std/ersteller.sss"` ersetzen.
 
@@ -375,7 +377,9 @@ Das Format orientiert sich an [Keep a Changelog](https://keepachangelog.com/de/1
   - Typisierte SSA-IR mit Verifier, Erstellungszeit-Ausführung (`#!`) mit Fuel-Limit, Register-Bytecode-VM und interaktives REPL (`--repl`).
   - 193 automatisierte Prüfungen in `t/qs.c` (grün unter Standard-Build und ASan/UBSan).
 
-[Unreleased]: https://github.com/Urquelle/sss/compare/v0.17.0...HEAD
+[Unreleased]: https://github.com/Urquelle/sss/compare/v0.19.0...HEAD
+[0.19.0]: https://github.com/Urquelle/sss/compare/v0.18.0...v0.19.0
+[0.18.0]: https://github.com/Urquelle/sss/compare/v0.17.0...v0.18.0
 [0.17.0]: https://github.com/Urquelle/sss/compare/v0.16.0...v0.17.0
 [0.16.0]: https://github.com/Urquelle/sss/compare/v0.15.1...v0.16.0
 [0.15.1]: https://github.com/Urquelle/sss/compare/v0.15.0...v0.15.1
