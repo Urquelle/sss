@@ -59,6 +59,9 @@ static w32 sem_selbst_aufruf_analysieren(
 static void sem_selbst_beliebig_prüfen(
     BIS_speicher_t* speicher, SEM_t* semantik, SYN_knoten_t* knoten, SEM_datentyp_t* erwartet);
 
+static SEM_symbol_t* sem_zeigerziel_analysieren(BIS_speicher_t* speicher, SEM_t* semantik, BIS_text_t name);
+static void sem_instanz_fertigstellen(BIS_speicher_t* speicher, SEM_t* semantik, SEM_datentyp_t* datentyp);
+static void sem_layout_aufschieben(BIS_speicher_t* speicher, SEM_t* semantik, SEM_datentyp_t* datentyp);
 #include "spf/semantik_generik.c"
 #include "spf/semantik_bedingt.c"
 #include "spf/semantik_annahme.c"
@@ -807,6 +810,10 @@ sem_init(
     bis_sf_init(&semantik->monomorph_routinen);
     semantik->monomorph_typen_cache = bis_tabelle_erstellen(speicher);
     bis_tabelle_init(speicher, semantik->monomorph_typen_cache, 32);
+    semantik->aufgeschoben = bis_feld_zgr(speicher, sizeof(SEM_datentyp_t*));
+    semantik->aufgeschoben_erledigt = 0;
+    semantik->layout_tiefe = 0;
+    semantik->hinter_zeiger = false;
     semantik->monomorph_routinen_cache = bis_tabelle_erstellen(speicher);
     bis_tabelle_init(speicher, semantik->monomorph_routinen_cache, 32);
     semantik->monomorph_impl_cache = bis_tabelle_erstellen(speicher);
@@ -1981,6 +1988,38 @@ sem_variante_nische_anwenden(SEM_datentyp_t* datentyp, SYN_knoten_t* var_ausdruc
     return true;
 }
 
+static void
+sem_layout_aufschieben(BIS_speicher_t* speicher, SEM_t* semantik, SEM_datentyp_t* datentyp)
+{
+    bis_feld_zgr_hinzufügen(speicher, &semantik->aufgeschoben, &datentyp);
+}
+
+// Nach dem äußersten Layout sind die zurückgestellten Zeigerziele an der Reihe
+static void
+sem_layout_beenden(BIS_speicher_t* speicher, SEM_t* semantik)
+{
+    if (--semantik->layout_tiefe > 0)
+    {
+        return;
+    }
+    while (semantik->aufgeschoben_erledigt < bis_feld_anzahl(semantik->aufgeschoben))
+    {
+        SEM_datentyp_t* dt = *(SEM_datentyp_t**)bis_feld_zgr_element(
+            semantik->aufgeschoben, semantik->aufgeschoben_erledigt++);
+        if (dt->generik_vorlage != NULL)
+        {
+            sem_instanz_fertigstellen(speicher, semantik, dt);
+        }
+        else if (dt->status != SPF_DATENTYP_STATUS_BEHANDELT && dt->symbol != NULL && dt->symbol->knoten != NULL)
+        {
+            SEM_zone_t* gesicherte_zone = semantik->zone;
+            semantik->zone = semantik->global;
+            sem_symbol_analysieren(speicher, semantik, dt->symbol, dt->symbol->knoten);
+            semantik->zone = gesicherte_zone;
+        }
+    }
+}
+
 void
 sem_variante_analysieren(
     BIS_speicher_t* speicher,
@@ -2018,6 +2057,14 @@ sem_variante_analysieren(
         datentyp->status = SPF_DATENTYP_STATUS_BEHANDELT;
         datentyp->ist_abgeschlossen = true;
         return;
+    }
+
+    semantik->layout_tiefe++;
+    SEM_zone_t* aufrufer_zone = semantik->zone;
+    if (datentyp->bindungs_zone != NULL)
+    {
+        semantik->zone = datentyp->bindungs_zone;
+        symbol->zone->über = semantik->zone;
     }
 
     // Optionaler expliziter Tag-Typ: variante(n8) { ... }
@@ -2293,6 +2340,8 @@ sem_variante_analysieren(
 
     datentyp->status = SPF_DATENTYP_STATUS_BEHANDELT;
     datentyp->ist_abgeschlossen = true;
+    semantik->zone = aufrufer_zone;
+    sem_layout_beenden(speicher, semantik);
 }
 
 static void
@@ -2329,7 +2378,20 @@ sem_schablone_analysieren(
         return;
     }
 
+    // Hinter einem Zeiger braucht es das Layout noch nicht (`zirkularität_ignorieren`)
+    if (zirkularität_ignorieren && semantik->layout_tiefe > 0)
+    {
+        sem_layout_aufschieben(speicher, semantik, datentyp);
+        return;
+    }
+
     datentyp->status = SPF_DATENTYP_STATUS_IN_BEHANDLUNG;
+    semantik->layout_tiefe++;
+    SEM_zone_t* aufrufer_zone = semantik->zone;
+    if (datentyp->bindungs_zone != NULL)
+    {
+        semantik->zone = datentyp->bindungs_zone;
+    }
 
     g64 versatz = 0;
     g64 max_ausrichtung = 1;
@@ -2419,6 +2481,8 @@ sem_schablone_analysieren(
     datentyp->größe = sem_datentyp_ausrichten(versatz, max_ausrichtung);
     datentyp->status = SPF_DATENTYP_STATUS_BEHANDELT;
     datentyp->ist_abgeschlossen = true;
+    semantik->zone = aufrufer_zone;
+    sem_layout_beenden(speicher, semantik);
 }
 
 typedef struct SEM_muster_bindung_eintrag_t
@@ -3644,12 +3708,16 @@ sem_spezifizierung_analysieren(
     SEM_datentyp_t* erg = semantik->typen.ungültig;
     w32 unter_zeiger = semantik->unter_zeiger;
     semantik->unter_zeiger = false;
+    w32 hinter_zeiger = semantik->hinter_zeiger;
+    semantik->hinter_zeiger = false;
     switch (knoten->art)
     {
         case AST_KNOTEN_SPEZIFIZIERUNG_BEZEICHNER:
         {
             BIS_text_t name = spezifizierung->bezeichner.name;
-            SEM_symbol_t* symbol = sem_bezeichner_analysieren(speicher, semantik, name);
+            SEM_symbol_t* symbol = hinter_zeiger
+                ? sem_zeigerziel_analysieren(speicher, semantik, name)
+                : sem_bezeichner_analysieren(speicher, semantik, name);
 
             if (symbol == NULL || symbol->art != SYM_DATENTYP || symbol->datentyp == NULL)
             {
@@ -3682,10 +3750,12 @@ sem_spezifizierung_analysieren(
                         bis_text("Nicht-generischer Typ akzeptiert keine Typargumente."));
                     return semantik->typen.ungültig;
                 }
+                semantik->hinter_zeiger = hinter_zeiger;
                 erg = sem_generik_typ_instanziieren(speicher, semantik, symbol, targs, knoten->spanne);
             }
             else if (symbol->datentyp->ist_generisch_vorlage)
             {
+                semantik->hinter_zeiger = hinter_zeiger;
                 erg = sem_generik_typ_instanziieren(speicher, semantik, symbol, targs, knoten->spanne);
             }
             else
@@ -3780,6 +3850,7 @@ sem_spezifizierung_analysieren(
         case AST_KNOTEN_SPEZIFIZIERUNG_FELD:
         {
             SYN_spezifizierung_t* feld = spezifizierung;
+            semantik->hinter_zeiger = !Ausdruck_Gültig(feld->feld.index); // Sicht
             SEM_datentyp_t* basis_datentyp = sem_spezifizierung_analysieren(speicher, semantik, feld->feld.basis);
             SEM_datentyp_t* index_datentyp = NULL;
             g64 feste_anzahl = -1;
@@ -3835,6 +3906,7 @@ sem_spezifizierung_analysieren(
         case AST_KNOTEN_SPEZIFIZIERUNG_ZEIGER:
         {
             semantik->unter_zeiger = !spezifizierung->zeiger.ist_mehrfach;
+            semantik->hinter_zeiger = true;
             SEM_datentyp_t* basis_datentyp =
                 sem_spezifizierung_analysieren(speicher, semantik, spezifizierung->zeiger.basis);
             erg = spezifizierung->zeiger.ist_mehrfach
@@ -3900,6 +3972,25 @@ sem_bezeichner_analysieren(BIS_speicher_t* speicher, SEM_t* semantik, BIS_text_t
     return erg;
 }
 
+// Wie `sem_bezeichner_analysieren` für den Namen hinter '*': während eines Layouts wird eine
+// noch offene 'schablone' oder 'variante' nur vorgemerkt (sss-2ul)
+static SEM_symbol_t*
+sem_zeigerziel_analysieren(BIS_speicher_t* speicher, SEM_t* semantik, BIS_text_t name)
+{
+    if (semantik->layout_tiefe > 0)
+    {
+        SEM_symbol_t* sym = spf_sem_zone_symbol_suchen(semantik->zone, name, true);
+        if (sym != NULL && sym->art == SYM_DATENTYP && sym->status == SYM_UNBEHANDELT && sym->knoten != NULL &&
+            sym->datentyp != NULL && !sym->datentyp->ist_generisch_vorlage &&
+            (sym->datentyp->art == SPF_DATENTYP_ART_SCHABLONE || sym->datentyp->art == SPF_DATENTYP_ART_VARIANTE))
+        {
+            sem_layout_aufschieben(speicher, semantik, sym->datentyp);
+            return sym;
+        }
+    }
+    return sem_bezeichner_analysieren(speicher, semantik, name);
+}
+
 void
 sem_datentypen_abschließen(BIS_speicher_t* speicher, SEM_t* semantik)
 {
@@ -3949,7 +4040,11 @@ sem_datentyp_abschließen(
         {
             SEM_symbol_t* typ_sym = datentyp->symbol != NULL ? datentyp->symbol : symbol;
             // Hinter einem Zeiger darf eine `variante` auf sich selbst verweisen
-            if (!(basis_eines_zeigers && datentyp->status == SPF_DATENTYP_STATUS_IN_BEHANDLUNG))
+            if (basis_eines_zeigers && datentyp->status == SPF_DATENTYP_STATUS_UNBEHANDELT && semantik->layout_tiefe > 0)
+            {
+                sem_layout_aufschieben(speicher, semantik, datentyp);
+            }
+            else if (!(basis_eines_zeigers && datentyp->status == SPF_DATENTYP_STATUS_IN_BEHANDLUNG))
             {
                 sem_variante_analysieren(speicher, semantik, typ_sym, datentyp->deklaration);
             }

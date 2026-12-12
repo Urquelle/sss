@@ -1788,6 +1788,50 @@ semantik_prüfer_vertrag_impl_und_generiks_prüfen(SPF_schöpfer_t* schöpfer, S
     TEST_ANNAHME_GL_G32(1, bis_feld_anzahl(sem7->diagnostik->meldungen),
         "Unbekannter Zieltyp einer impl darf nur einmal gemeldet werden");
 
+    // 8. Hinter Zeiger und Sicht darf ein Typ auf den zeigen, der ihn als Wert enthält (sss-2ul)
+    static char* zeigerziele[] = {
+        "Box || [T] schablone { w | T. }\n"
+        "K || schablone { b | *Box[K]. s | []Box[K]. m | [*]Box[K]. d | **Box[Box[K]]. }\n"
+        "Ausführen || () -> G32 { ergo 0. }\n",
+
+        "K || schablone { b | *L. s | []L. }\n"
+        "L || schablone { k | K. }\n"
+        "Ausführen || () -> G32 { ergo 0. }\n",
+
+        "V || variante { leer. a | *W. }\n"
+        "W || schablone { v | V. }\n"
+        "Ausführen || () -> G32 { ergo 0. }\n",
+    };
+    for (g32 i = 0; i < 3; ++i)
+    {
+        SYN_asb_t* asb = semantik_prüfer_asb_erstellen(schöpfer, bis_text(zeigerziele[i]));
+        SEM_t* sem = semantik_prüfer_semantik_ausführen(schöpfer, asb, true);
+        TEST_ANNAHME_GL_G32(0, bis_feld_anzahl(sem->diagnostik->meldungen),
+            "Ein Zeigerziel darf den umschließenden Typ als Wert enthalten");
+    }
+
+    // 9. Wird die zurückgestellte Ausprägung doch als Wert gebraucht, bleibt es ein Zyklus
+    static char* zeigerziele_zyklus[] = {
+        "Box || [T] schablone { w | T. }\n"
+        "K || schablone { b | *Box[K]. c | Box[K]. }\n"
+        "Ausführen || () -> G32 { ergo 0. }\n",
+
+        "Box || [T] schablone { w | T. }\n"
+        "K || schablone { b | *Box[K]. c | [3]Box[K]. }\n"
+        "Ausführen || () -> G32 { ergo 0. }\n",
+
+        "K || schablone { b | *L. }\n"
+        "L || schablone { k | K. j | L. }\n"
+        "Ausführen || () -> G32 { ergo 0. }\n",
+    };
+    for (g32 i = 0; i < 3; ++i)
+    {
+        SYN_asb_t* asb = semantik_prüfer_asb_erstellen(schöpfer, bis_text(zeigerziele_zyklus[i]));
+        SEM_t* sem = semantik_prüfer_semantik_ausführen(schöpfer, asb, true);
+        TEST_ANNAHME_GL_G32(1, spf_diagnostik_hat_meldung(*sem->diagnostik, SPF_FEHLER_KENNUNG_ZIRKULÄRE_ABHÄNGIGKEIT),
+            "Ein Typ, der sich als Wert enthält, bleibt ein Fehler");
+    }
+
     return prüfung_ergebnis_erfolg();
 }
 

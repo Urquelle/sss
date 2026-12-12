@@ -88,6 +88,7 @@ struct SEM_datentyp_t
     w32 ist_c_variadisch; // Routine: letzter Parameter `name | ...` (nur fremde Routinen), nicht in `routine.parameter`
     w32 ist_undurchsichtig; // `fremd typ`: Schablone ohne Inhalt, nur hinter '*' verwendbar
     SEM_datentyp_t* generik_vorlage;
+    struct SEM_zone_t* bindungs_zone; // Ausprägung: Zone der Typargumente für ein zurückgestelltes Layout
     BIS_text_t monomorph_name;
     BIS_Feld(SEM_datentyp_t*) generik_typ_args;
     BIS_Feld(g64) generik_konst_args;

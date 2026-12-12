@@ -185,6 +185,10 @@ struct SEM_t
     w32 unentschieden;           // eine Bedingung hing an offenen Parametern
     g32 in_definitionsprüfung;   // dort haben auch Wertparameter nur angenommene Werte
     w32 unter_zeiger; // die nächste Spezifizierung ist direktes Ziel eines '*'
+    w32 hinter_zeiger; // die nächste Spezifizierung braucht kein Layout ('*', '[*]', '[]')
+    g32 layout_tiefe; // laufende Layouts von 'schablone' und 'variante'
+    BIS_Feld(SEM_datentyp_t*) aufgeschoben; // Zeigerziele, deren Layout auf deren Ende wartet
+    g32 aufgeschoben_erledigt;
     SPF_verzeichnis_t* verzeichnis; // nur im Language-Server gesetzt, sonst NULL
 };
 

@@ -1,0 +1,41 @@
+## Beispielprogramm: Hinter einem Zeiger darf ein Typ stehen, der den eigenen Typ als Wert enthält
+## Ausführen: e/sss d/beispiel_zeiger_auf_umschliessenden_typ.sss
+
+Box || [T] schablone { inhalt | T. nummer | G32. }
+
+impl[T] Box[T]
+{
+    Nummer || (*ego) -> G32 { ergo ego/nummer. }
+}
+
+## `Box[Knoten]` enthält `Knoten`, `Knoten` zeigt nur darauf
+Knoten || schablone { hülle | *Box[Knoten]. wert | G32. }
+
+## Dasselbe ohne Generik: `Blatt` darf vor `Ast` stehen
+Blatt || schablone { ast | *Ast. }
+Ast   || schablone { blatt | Blatt. länge | G32. }
+
+Ausführen || () -> G32
+{
+    knoten | Knoten = undefiniert.
+    knoten/wert = 7.
+    box | Box[Knoten] = undefiniert.
+    box/nummer = 5.
+    box/inhalt = knoten.
+    knoten/hülle = &box.
+
+    ast | Ast = undefiniert.
+    ast/länge = 3.
+    ast/blatt/ast = &ast.
+
+    nummer |= knoten/hülle/Nummer().
+    inneres |= knoten/hülle/inhalt/wert.
+    länge |= ast/blatt/ast/länge.
+    annahme(nummer == 5).
+    annahme(inneres == 7).
+    annahme(länge == 3).
+    #ausgabe nummer
+    #ausgabe inneres
+    #ausgabe länge
+    ergo 0.
+}

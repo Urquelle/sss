@@ -1270,6 +1270,25 @@ sem_impl_für_typ_instanziieren(
     }
 }
 
+// Layout (falls noch offen) und generische impl-Blöcke einer Ausprägung
+static void
+sem_instanz_fertigstellen(BIS_speicher_t* speicher, SEM_t* semantik, SEM_datentyp_t* datentyp)
+{
+    if (datentyp->status != SPF_DATENTYP_STATUS_BEHANDELT)
+    {
+        if (datentyp->art == SPF_DATENTYP_ART_SCHABLONE)
+        {
+            sem_schablone_analysieren(speicher, semantik, datentyp->symbol, datentyp->symbol->knoten, false);
+        }
+        else
+        {
+            sem_variante_analysieren(speicher, semantik, datentyp->symbol, datentyp->symbol->knoten);
+        }
+    }
+    datentyp->symbol->status = SYM_BEHANDELT;
+    sem_impl_für_typ_instanziieren(speicher, semantik, datentyp);
+}
+
 static SEM_datentyp_t*
 sem_generik_typ_instanziieren(
     BIS_speicher_t* speicher,
@@ -1287,6 +1306,9 @@ sem_generik_typ_instanziieren(
     BIS_feld_t gparams = dekl->deklaration->generik_parameter;
     g32 gp_anz = bis_feld_anzahl(gparams);
     g32 arg_anz = bis_feld_anzahl(syn_args);
+    // Hinter einem Zeiger warten auch die Typargumente nicht auf ihr Layout
+    w32 hinter_zeiger = semantik->hinter_zeiger;
+    semantik->hinter_zeiger = false;
 
     if (arg_anz > gp_anz)
     {
@@ -1353,11 +1375,14 @@ sem_generik_typ_instanziieren(
             SEM_datentyp_t* adt = NULL;
             if (arg_k->kategorie == AST_KNOTEN_KATEGORIE_SPEZIFIZIERUNG)
             {
+                semantik->hinter_zeiger = hinter_zeiger;
                 adt = sem_spezifizierung_analysieren(speicher, semantik, arg_k);
             }
             else if (arg_k->art == AST_KNOTEN_AUSDRUCK_BEZEICHNER)
             {
-                SEM_symbol_t* ts = sem_bezeichner_analysieren(speicher, semantik, arg_k->ausdruck->bezeichner.wert);
+                SEM_symbol_t* ts = hinter_zeiger
+                    ? sem_zeigerziel_analysieren(speicher, semantik, arg_k->ausdruck->bezeichner.wert)
+                    : sem_bezeichner_analysieren(speicher, semantik, arg_k->ausdruck->bezeichner.wert);
                 sem_verweis(semantik, arg_k->spanne, ts);
                 adt = (ts != NULL && ts->art == SYM_DATENTYP) ? ts->datentyp : semantik->typen.ungültig;
             }
@@ -1394,6 +1419,11 @@ sem_generik_typ_instanziieren(
     SEM_datentyp_t* gecacht = (SEM_datentyp_t*)bis_tabelle_suchen(semantik->monomorph_typen_cache, mname);
     if (gecacht != NULL)
     {
+        // Zurückgestellt, jetzt aber als Wert gebraucht
+        if (!hinter_zeiger && gecacht->bindungs_zone != NULL && gecacht->status == SPF_DATENTYP_STATUS_UNBEHANDELT)
+        {
+            sem_datentyp_abschließen(speicher, semantik, gecacht->symbol, gecacht, false);
+        }
         return gecacht;
     }
 
@@ -1448,21 +1478,15 @@ sem_generik_typ_instanziieren(
     // VOR Analyse cachen fuer rekursive generische Typen (z. B. Liste[T] { naechster | *Liste[T]. })
     bis_tabelle_setzen(speicher, semantik->monomorph_typen_cache, mname, neu_dt);
 
-    SEM_zone_t* vorher = semantik->zone;
-    semantik->zone = bzone;
-    if (dekl->art == AST_KNOTEN_DEKLARATION_SCHABLONE)
+    neu_dt->bindungs_zone = bzone;
+    if (hinter_zeiger && semantik->layout_tiefe > 0)
     {
-        sem_schablone_analysieren(speicher, semantik, neu_sym, klon, false);
+        sem_layout_aufschieben(speicher, semantik, neu_dt);
     }
     else
     {
-        sem_variante_analysieren(speicher, semantik, neu_sym, klon);
+        sem_instanz_fertigstellen(speicher, semantik, neu_dt);
     }
-    neu_sym->status = SYM_BEHANDELT;
-    semantik->zone = vorher;
-
-    // Passende generische impl-Bloecke fuer diesen Typ instanziieren
-    sem_impl_für_typ_instanziieren(speicher, semantik, neu_dt);
 
     return neu_dt;
 }
