@@ -389,15 +389,20 @@ main(int argc, char* argv[])
 
         fprintf(stdout, "SSS REPL (Bytecode-VM) - Tippe :hilfe fuer Befehle, :ende zum Beenden.\n");
         char zeile_puffer[4096];
+        w32 fortsetzung = false;
         while (!repl->beenden)
         {
-            fprintf(stdout, ">> ");
+            fprintf(stdout, fortsetzung ? ".. " : ">> ");
             fflush(stdout);
             if (!bis_bs_konsole_zeile_lesen(&bs, zeile_puffer, (g64)sizeof(zeile_puffer), NULL))
             {
                 break;
             }
-            spf_repl_zeile_ausführen(repl, bis_text(zeile_puffer), stdout, NULL);
+            fortsetzung = spf_repl_zeile_ausführen(repl, bis_text(zeile_puffer), stdout, NULL).unvollständig;
+        }
+        if (!repl->beenden)
+        {
+            spf_repl_abschließen(repl, stdout, NULL);
         }
     }
     else

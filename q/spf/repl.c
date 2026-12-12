@@ -58,55 +58,135 @@ repl_trimmen(BIS_text_t text)
     return erg;
 }
 
-static w32
-repl_ist_nur_ausdruck_kandidat(BIS_text_t getrimmt)
+// Was die REPL über eine Eingabe wissen muss, aus der Gliederfolge gelesen.
+// Texte und Kommentare zählen so nicht mit.
+typedef struct repl_befund_t
 {
-    if (getrimmt.größe <= 0)
-    {
-        return false;
-    }
+    w32 leer;        // nur Leerraum und Kommentare
+    w32 offen;       // offene Klammer, offener Text oder Blockkommentar
+    w32 rumpf_fehlt; // Deklarationskopf, dem der Rumpf '{ ... }' noch fehlt
+    w32 definition;  // '||' außerhalb aller Klammern
+    w32 balken;      // '|', '|>' oder '<|'
+    w32 zuweisung;   // '=', '+=', ... außerhalb aller Klammern
+    g32 erstes;
+    g32 zweites;
+    g32 letztes;
+} repl_befund_t;
 
-    // Deklarationen, Bloecke, Kontrollfluss oder Praeprozessor-Anweisungen sind keine Ausdruecke
-    char letztes = getrimmt.daten[getrimmt.größe - 1];
-    if (letztes == '.' || letztes == '}')
+static repl_befund_t
+repl_untersuchen(SPF_repl_t* repl, BIS_text_t eingabe)
+{
+    repl_befund_t erg = {0};
+
+    BIS_speicher_marke_t marke = bis_speicher_marke(repl->fspeicher);
+    SPF_schöpfer_t schöpfer = spf_schöpfer(repl->fspeicher, repl->fspeicher, repl->bs);
+    SPF_lexer_t* lexer = spf_lexer(repl->fspeicher, bis_text("<repl>"), eingabe);
+    BIS_Feld(SPF_glied_t*) glieder = spf_lexer_starten(&schöpfer, lexer, 0);
+
+    g32 anzahl = bis_feld_anzahl(glieder) - 1; // das letzte Glied ist das Dateiende
+    g32 tiefe = 0;
+    w32 geschweift = false;
+    w32 pfeil = false;
+    w32 rumpf_wort = false;
+    g32 vorher = SPF_GLIED_ENDE;
+
+    for (g32 i = 0; i < anzahl; ++i)
     {
-        return false;
-    }
-    if (getrimmt.daten[0] == '#')
-    {
-        // #! Ausdruck ist ein Ausdruck, #ausgabe/#import/#lade nicht
-        if (getrimmt.größe >= 2 && getrimmt.daten[1] == '!')
+        SPF_glied_t* glied = bis_feld_zgr_element(glieder, i);
+        switch (glied->art)
         {
-            return true;
+            case SPF_GLIED_GKLAMMER_AUF:
+                geschweift = true;
+                tiefe += 1;
+                break;
+            case SPF_GLIED_RKLAMMER_AUF:
+            case SPF_GLIED_EKLAMMER_AUF:
+                tiefe += 1;
+                break;
+            case SPF_GLIED_GKLAMMER_ZU:
+            case SPF_GLIED_RKLAMMER_ZU:
+            case SPF_GLIED_EKLAMMER_ZU:
+                tiefe -= 1;
+                break;
+            case SPF_GLIED_BALKEN:
+                erg.balken = true;
+                if (tiefe == 0 && vorher == SPF_GLIED_BALKEN)
+                {
+                    erg.definition = true;
+                }
+                break;
+            case SPF_GLIED_DREIECK_RECHTS:
+            case SPF_GLIED_DREIECK_LINKS:
+                erg.balken = true;
+                break;
+            case SPF_GLIED_ZUWEISUNG:
+            case SPF_GLIED_ZUWEISUNG_PLUS:
+            case SPF_GLIED_ZUWEISUNG_MINUS:
+            case SPF_GLIED_ZUWEISUNG_STERN:
+            case SPF_GLIED_ZUWEISUNG_PISA:
+            case SPF_GLIED_ZUWEISUNG_PROZENT:
+            case SPF_GLIED_ZUWEISUNG_DOPPELPUNKT:
+                if (tiefe == 0)
+                {
+                    erg.zuweisung = true;
+                }
+                break;
+            case SPF_GLIED_PFEIL:
+                pfeil = true;
+                break;
+            case SPF_GLIED_BEZEICHNER:
+                if (bis_text_ist_gleich(glied->text, bis_text("schablone")) ||
+                    bis_text_ist_gleich(glied->text, bis_text("variante")) ||
+                    bis_text_ist_gleich(glied->text, bis_text("vertrag")) ||
+                    (i == 0 && bis_text_ist_gleich(glied->text, bis_text("impl"))))
+                {
+                    rumpf_wort = true;
+                }
+                break;
+            default:
+                break;
         }
-        return false;
-    }
-
-    for (g64 i = 0; i < getrimmt.größe; ++i)
-    {
-        if (getrimmt.daten[i] == '|')
+        if (i == 0)
         {
-            return false;
+            erg.erstes = glied->art;
+        }
+        if (i == 1)
+        {
+            erg.zweites = glied->art;
+        }
+        erg.letztes = glied->art;
+        vorher = glied->art;
+    }
+
+    erg.leer = anzahl <= 0;
+    erg.offen = tiefe > 0;
+    // Diese Kennung meldet der Lexer nur für offene Texte und Blockkommentare
+    for (g32 i = 0; i < bis_feld_anzahl(lexer->diagnostik.meldungen); ++i)
+    {
+        SPF_meldung_t* m = bis_feld_zgr_element(lexer->diagnostik.meldungen, i);
+        if (m->fehler->kennung == SPF_FEHLER_KENNUNG_GLIED_ERWARTET)
+        {
+            erg.offen = true;
         }
     }
 
-    return true;
+    w32 kopf = erg.definition
+        ? (pfeil || rumpf_wort || erg.letztes == SPF_GLIED_RKLAMMER_ZU)
+        : rumpf_wort && erg.erstes == SPF_GLIED_BEZEICHNER;
+    erg.rumpf_fehlt = kopf && !geschweift && erg.letztes != SPF_GLIED_PUNKT;
+
+    bis_speicher_bis_marke_zurücksetzen(repl->fspeicher, marke);
+    return erg;
 }
 
 // Bei Deklarationen und Anweisungen darf der Schlusspunkt fehlen; Parser und Verlauf brauchen ihn.
 // Er kommt auf eine eigene Zeile, damit ihn kein Kommentar verschluckt.
 static BIS_text_t
-repl_mit_schlusspunkt(SPF_schöpfer_t* schöpfer, BIS_speicher_t* speicher, BIS_text_t eingabe)
+repl_mit_schlusspunkt(BIS_speicher_t* speicher, BIS_text_t eingabe, repl_befund_t befund)
 {
-    SPF_lexer_t* lexer = spf_lexer(speicher, bis_text("<repl>"), eingabe);
-    BIS_Feld(SPF_glied_t*) glieder = spf_lexer_starten(schöpfer, lexer, 0);
-    g32 anzahl = bis_feld_anzahl(glieder); // das letzte Glied ist das Dateiende
-    if (anzahl < 2)
-    {
-        return eingabe;
-    }
-    SPF_glied_t* letztes = bis_feld_zgr_element(glieder, anzahl - 2);
-    if (letztes->art == SPF_GLIED_PUNKT || letztes->art == SPF_GLIED_GKLAMMER_ZU)
+    // Nach '}' endet eine Deklaration von selbst, eine Zuweisung wie 'p = P { ... }' nicht
+    if (befund.leer || befund.letztes == SPF_GLIED_PUNKT ||
+        (befund.letztes == SPF_GLIED_GKLAMMER_ZU && (befund.definition || !befund.zuweisung)))
     {
         return eingabe;
     }
@@ -205,6 +285,7 @@ spf_repl_init(
     repl->fspeicher = fspeicher;
     repl->bs = bs;
     bis_sf_init(&repl->verlauf);
+    bis_sf_init(&repl->offen);
     repl->zeige_ir = false;
     repl->beenden = false;
     repl->max_schritte = 1000000ULL;
@@ -215,67 +296,19 @@ spf_repl_init(
 #endif
 }
 
-SPF_repl_ergebnis_t
-spf_repl_zeile_ausführen(
+// Übersetzt und führt eine vollständige, getrimmte Eingabe aus.
+static SPF_repl_ergebnis_t
+repl_eingabe_ausführen(
     SPF_repl_t* repl,
-    BIS_text_t zeile,
+    BIS_text_t getrimmt,
     FILE* ausgabe,
     SPF_ausgabe_puffer_t* ausgabe_puffer)
 {
     SPF_repl_ergebnis_t erg = {0};
-    if (repl == NULL || repl->fspeicher == NULL)
-    {
-        return erg;
-    }
-
-    BIS_text_t getrimmt = repl_trimmen(zeile);
-    if (getrimmt.größe == 0)
+    repl_befund_t befund = repl_untersuchen(repl, getrimmt);
+    if (befund.leer && !befund.offen)
     {
         erg.erfolgreich = true;
-        return erg;
-    }
-
-    // REPL-Kommandos beginnen mit ':'
-    if (getrimmt.daten[0] == ':')
-    {
-        erg.ist_befehl = true;
-        erg.erfolgreich = true;
-
-        if (bis_text_ist_gleich(getrimmt, bis_text(":ende")) ||
-            bis_text_ist_gleich(getrimmt, bis_text(":q")) ||
-            bis_text_ist_gleich(getrimmt, bis_text(":beenden")))
-        {
-            repl->beenden = true;
-            erg.beenden = true;
-            return erg;
-        }
-        if (bis_text_ist_gleich(getrimmt, bis_text(":leeren")))
-        {
-            bis_sf_leeren(&repl->verlauf);
-            repl_text_ausgeben(repl->pspeicher, ausgabe, ausgabe_puffer, "REPL-Verlauf geleert.\n");
-            return erg;
-        }
-        if (bis_text_ist_gleich(getrimmt, bis_text(":ir")))
-        {
-            repl->zeige_ir = !repl->zeige_ir;
-            repl_text_ausgeben(repl->pspeicher, ausgabe, ausgabe_puffer,
-                repl->zeige_ir ? "IR-Ausgabe aktiviert.\n" : "IR-Ausgabe deaktiviert.\n");
-            return erg;
-        }
-        if (bis_text_ist_gleich(getrimmt, bis_text(":hilfe")))
-        {
-            repl_text_ausgeben(repl->pspeicher, ausgabe, ausgabe_puffer,
-                "SSS REPL-Befehle:\n"
-                "  :hilfe   - Diese Hilfe anzeigen\n"
-                "  :leeren  - Verlauf (Variablen & Routinen) zuruecksetzen\n"
-                "  :ir      - SSA-IR Ausgabe ein-/ausschalten\n"
-                "  :ende    - REPL beenden (auch :q)\n");
-            return erg;
-        }
-
-        repl_text_ausgeben(repl->pspeicher, ausgabe, ausgabe_puffer,
-            "Unbekannter Befehl. Tippe :hilfe fuer eine Uebersicht.\n");
-        erg.erfolgreich = false;
         return erg;
     }
 
@@ -284,7 +317,10 @@ spf_repl_zeile_ausführen(
     SPF_schöpfer_t schöpfer = spf_schöpfer(repl->fspeicher, repl->fspeicher, repl->bs);
     schöpfer.ziel_sysv = repl->ziel_sysv;
 
-    w32 ausdruck_modus = repl_ist_nur_ausdruck_kandidat(getrimmt);
+    // Deklarationen, Zuweisungen, Blöcke und '#'-Anweisungen sind keine Ausdrücke; '#!' ist einer
+    w32 ausdruck_modus = !befund.balken && !befund.zuweisung &&
+        befund.letztes != SPF_GLIED_PUNKT && befund.letztes != SPF_GLIED_GKLAMMER_ZU &&
+        (befund.erstes != SPF_GLIED_RAUTE || befund.zweites == SPF_GLIED_AUSRUFEZEICHEN);
     w32 ist_ausgabe_anweisung = (getrimmt.größe >= 8 && strncmp(getrimmt.daten, "#ausgabe", 8) == 0);
     w32 in_verlauf_speichern = false;
 
@@ -292,12 +328,12 @@ spf_repl_zeile_ausführen(
     if (ausdruck_modus)
     {
         // Ausdruck direkt auswerten und ausgeben: #ausgabe (<eingabe>)
+        // Die Klammer steht auf eigener Zeile, damit sie kein Kommentar verschluckt
         g64 rlen = 10 + getrimmt.größe + 2;
         char* rumpf = (char*)repl->fspeicher->Anfordern(repl->fspeicher, rlen + 1);
         memcpy(rumpf, "#ausgabe (", 10);
         memcpy(rumpf + 10, getrimmt.daten, (size_t)getrimmt.größe);
-        rumpf[10 + getrimmt.größe] = ')';
-        rumpf[11 + getrimmt.größe] = '\0';
+        memcpy(rumpf + 10 + getrimmt.größe, "\n)", 3);
         quelltext = repl_quelltext_bauen(repl->fspeicher, repl, bis_text(""), bis_text(rumpf));
     }
     else if (ist_ausgabe_anweisung)
@@ -307,7 +343,7 @@ spf_repl_zeile_ausführen(
     else
     {
         // Pruefe ob Eingabe selbst eine Deklaration/Routine/Typ ist -> auf Top-Level
-        getrimmt = repl_mit_schlusspunkt(&schöpfer, repl->fspeicher, getrimmt);
+        getrimmt = repl_mit_schlusspunkt(repl->fspeicher, getrimmt, befund);
         quelltext = repl_quelltext_bauen(repl->fspeicher, repl, getrimmt, bis_text(""));
         in_verlauf_speichern = true;
     }
@@ -442,4 +478,191 @@ spf_repl_zeile_ausführen(
     bis_speicher_bis_marke_zurücksetzen(repl->fspeicher, marke);
     erg.erfolgreich = true;
     return erg;
+}
+
+static void
+repl_offene_verwerfen(SPF_repl_t* repl)
+{
+    bis_sf_leeren(&repl->offen);
+    repl->wartet_auf_rumpf = false;
+}
+
+static BIS_text_t
+repl_offene_kopieren(SPF_repl_t* repl)
+{
+    n64 anzahl = bis_sf_anzahl(&repl->offen);
+    char* buf = (char*)repl->fspeicher->Anfordern(repl->fspeicher, (g64)anzahl + 1);
+    for (n64 i = 0; i < anzahl; ++i)
+    {
+        buf[i] = bis_sf_wert(&repl->offen, i);
+    }
+    buf[anzahl] = '\0';
+    return bis_text(buf);
+}
+
+SPF_repl_ergebnis_t
+spf_repl_abschließen(
+    SPF_repl_t* repl,
+    FILE* ausgabe,
+    SPF_ausgabe_puffer_t* ausgabe_puffer)
+{
+    SPF_repl_ergebnis_t erg = {0};
+    if (repl == NULL || repl->fspeicher == NULL)
+    {
+        return erg;
+    }
+    if (bis_sf_anzahl(&repl->offen) == 0)
+    {
+        erg.erfolgreich = true;
+        return erg;
+    }
+
+    BIS_speicher_marke_t marke = bis_speicher_marke(repl->fspeicher);
+    BIS_text_t eingabe = repl_offene_kopieren(repl);
+    repl_offene_verwerfen(repl);
+    erg = repl_eingabe_ausführen(repl, repl_trimmen(eingabe), ausgabe, ausgabe_puffer);
+    bis_speicher_bis_marke_zurücksetzen(repl->fspeicher, marke);
+    return erg;
+}
+
+static w32
+repl_ist_befehl(BIS_text_t text)
+{
+    static const char* befehle[] = {
+        ":ende", ":q", ":beenden", ":leeren", ":ir", ":hilfe", ":abbrechen",
+    };
+    for (size_t i = 0; i < sizeof(befehle) / sizeof(befehle[0]); ++i)
+    {
+        if (bis_text_ist_gleich(text, bis_text((char*)befehle[i])))
+        {
+            return true;
+        }
+    }
+    return false;
+}
+
+SPF_repl_ergebnis_t
+spf_repl_zeile_ausführen(
+    SPF_repl_t* repl,
+    BIS_text_t zeile,
+    FILE* ausgabe,
+    SPF_ausgabe_puffer_t* ausgabe_puffer)
+{
+    SPF_repl_ergebnis_t erg = {0};
+    if (repl == NULL || repl->fspeicher == NULL)
+    {
+        return erg;
+    }
+
+    BIS_text_t getrimmt = repl_trimmen(zeile);
+    w32 ist_offen = bis_sf_anzahl(&repl->offen) > 0;
+    if (getrimmt.größe == 0 && !ist_offen)
+    {
+        erg.erfolgreich = true;
+        return erg;
+    }
+
+    // REPL-Kommandos beginnen mit ':'. In einer Fortsetzung gelten nur die bekannten
+    // (':' ist auch die Division) und sie verwerfen die offene Eingabe.
+    if (getrimmt.größe > 0 && getrimmt.daten[0] == ':' && (!ist_offen || repl_ist_befehl(getrimmt)))
+    {
+        repl_offene_verwerfen(repl);
+        erg.ist_befehl = true;
+        erg.erfolgreich = true;
+
+        if (bis_text_ist_gleich(getrimmt, bis_text(":ende")) ||
+            bis_text_ist_gleich(getrimmt, bis_text(":q")) ||
+            bis_text_ist_gleich(getrimmt, bis_text(":beenden")))
+        {
+            repl->beenden = true;
+            erg.beenden = true;
+            return erg;
+        }
+        if (bis_text_ist_gleich(getrimmt, bis_text(":abbrechen")))
+        {
+            return erg;
+        }
+        if (bis_text_ist_gleich(getrimmt, bis_text(":leeren")))
+        {
+            bis_sf_leeren(&repl->verlauf);
+            repl_text_ausgeben(repl->pspeicher, ausgabe, ausgabe_puffer, "REPL-Verlauf geleert.\n");
+            return erg;
+        }
+        if (bis_text_ist_gleich(getrimmt, bis_text(":ir")))
+        {
+            repl->zeige_ir = !repl->zeige_ir;
+            repl_text_ausgeben(repl->pspeicher, ausgabe, ausgabe_puffer,
+                repl->zeige_ir ? "IR-Ausgabe aktiviert.\n" : "IR-Ausgabe deaktiviert.\n");
+            return erg;
+        }
+        if (bis_text_ist_gleich(getrimmt, bis_text(":hilfe")))
+        {
+            repl_text_ausgeben(repl->pspeicher, ausgabe, ausgabe_puffer,
+                "SSS REPL-Befehle:\n"
+                "  :hilfe   - Diese Hilfe anzeigen\n"
+                "  :leeren  - Verlauf (Variablen & Routinen) zuruecksetzen\n"
+                "  :ir      - SSA-IR Ausgabe ein-/ausschalten\n"
+                "  :abbrechen - offene mehrzeilige Eingabe verwerfen\n"
+                "  :ende    - REPL beenden (auch :q)\n");
+            return erg;
+        }
+
+        repl_text_ausgeben(repl->pspeicher, ausgabe, ausgabe_puffer,
+            "Unbekannter Befehl. Tippe :hilfe fuer eine Uebersicht.\n");
+        erg.erfolgreich = false;
+        return erg;
+    }
+
+    w32 vorher_erfolgreich = true;
+    g32 vorher_fehler = 0;
+    if (repl->wartet_auf_rumpf)
+    {
+        // Eine Leerzeile oder eine Zeile, die nicht mit '{' beginnt, beendet den Kopf ohne Rumpf
+        repl_befund_t neu = repl_untersuchen(repl, getrimmt);
+        if (getrimmt.größe == 0 || (!neu.leer && neu.erstes != SPF_GLIED_GKLAMMER_AUF))
+        {
+            erg = spf_repl_abschließen(repl, ausgabe, ausgabe_puffer);
+            if (getrimmt.größe == 0)
+            {
+                return erg;
+            }
+            vorher_erfolgreich = erg.erfolgreich;
+            vorher_fehler = erg.fehler_anzahl;
+            ist_offen = false;
+        }
+    }
+
+    // Folgezeilen behalten ihre Einrückung, sie kann Teil eines Textes sein
+    BIS_text_t teil = ist_offen ? zeile : getrimmt;
+    while (teil.größe > 0 && (teil.daten[teil.größe - 1] == '\n' || teil.daten[teil.größe - 1] == '\r'))
+    {
+        teil.größe -= 1;
+    }
+    if (ist_offen)
+    {
+        bis_sf_hinzufügen(repl->pspeicher, &repl->offen, '\n');
+    }
+    for (g64 i = 0; i < teil.größe; ++i)
+    {
+        bis_sf_hinzufügen(repl->pspeicher, &repl->offen, teil.daten[i]);
+    }
+
+    BIS_speicher_marke_t marke = bis_speicher_marke(repl->fspeicher);
+    repl_befund_t befund = repl_untersuchen(repl, repl_offene_kopieren(repl));
+    bis_speicher_bis_marke_zurücksetzen(repl->fspeicher, marke);
+
+    SPF_repl_ergebnis_t letztes = {0};
+    if (befund.offen || befund.rumpf_fehlt)
+    {
+        repl->wartet_auf_rumpf = befund.rumpf_fehlt && !befund.offen;
+        letztes.erfolgreich = true;
+        letztes.unvollständig = true;
+    }
+    else
+    {
+        letztes = spf_repl_abschließen(repl, ausgabe, ausgabe_puffer);
+    }
+    letztes.erfolgreich = letztes.erfolgreich && vorher_erfolgreich;
+    letztes.fehler_anzahl += vorher_fehler;
+    return letztes;
 }

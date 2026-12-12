@@ -703,6 +703,62 @@ ir_vm_prüfer_repl_sitzung_und_fehler_reset_prüfen(SPF_schöpfer_t* schöpfer, 
     bis_sf_hinzufügen(&repl_ps, &puf, '\0');
     TEST_ANNAHME(0 == strcmp(&bis_sf_wert(&puf, 0), "11\n"), "REPL muss '11\\n' ausgeben");
 
+    // Eine Zuweisung braucht keinen Schlusspunkt, auch nicht mit Kommentar oder '{ }' am Ende
+    static const char* zuweisungen[] = { "y = 4", "y += 2 ## mehr", "y = 6. ## Punkt vor Kommentar", "## nur Kommentar" };
+    for (size_t i = 0; i < sizeof(zuweisungen) / sizeof(zuweisungen[0]); ++i)
+    {
+        SPF_repl_ergebnis_t z = spf_repl_zeile_ausführen(repl, bis_text((char*)zuweisungen[i]), NULL, &puf);
+        TEST_ANNAHME_GL_G32(1, z.erfolgreich, "REPL Zuweisung ohne Schlusspunkt fehlgeschlagen");
+    }
+    bis_sf_leeren(&puf);
+    spf_repl_zeile_ausführen(repl, bis_text("y + 1 ## Kommentar am Ausdruck"), NULL, &puf);
+    bis_sf_hinzufügen(&repl_ps, &puf, '\0');
+    TEST_ANNAHME(0 == strcmp(&bis_sf_wert(&puf, 0), "7\n"), "REPL muss '7\\n' ausgeben");
+
+    // Mehrzeilig: offene Klammern und Köpfe ohne Rumpf warten auf Folgezeilen
+    static const struct { const char* zeile; w32 unvollständig; } folge[] = {
+        { "Punkt || schablone\n", true },
+        { "## Kommentar zwischen Kopf und Rumpf\n", true },
+        { "{\n", true },
+        { "    a | G32.\n", true },
+        { "}\n", false },
+        { "Plus || (p | Punkt;\n", true },
+        { "    n | G32) -> G32\n", true },
+        { "{\n", true },
+        { "\n", true },
+        { "    ergo p/a + n.\n", true },
+        { "}\n", false },
+        { "p | Punkt = {\n", true },
+        { "    /a = 40 }\n", false },
+        { "p = {\n", true },
+        { "    /a = 30 }\n", false },
+        { "Zwei || (a | G32)\n", true },
+        { "\n", false }, // Leerzeile beendet einen Kopf ohne Rumpf
+        { "K || (2 + 3)\n", true },
+        { "y = K\n", false }, // ebenso eine Zeile, die nicht mit '{' beginnt
+        { "f | G32 = (1 +\n", true },
+        { ":abbrechen", false },
+    };
+    for (size_t i = 0; i < sizeof(folge) / sizeof(folge[0]); ++i)
+    {
+        SPF_repl_ergebnis_t f = spf_repl_zeile_ausführen(repl, bis_text((char*)folge[i].zeile), NULL, &puf);
+        TEST_ANNAHME_GL_G32(folge[i].unvollständig, f.unvollständig, "REPL Fortsetzung falsch erkannt");
+        if (i != 16) // 'Zwei' ohne Rumpf ist ein Fehler
+        {
+            TEST_ANNAHME_GL_G32(1, f.erfolgreich, "REPL mehrzeilige Eingabe fehlgeschlagen");
+        }
+    }
+    bis_sf_leeren(&puf);
+    spf_repl_zeile_ausführen(repl, bis_text("Plus(p; y)"), NULL, &puf);
+    bis_sf_hinzufügen(&repl_ps, &puf, '\0');
+    TEST_ANNAHME(0 == strcmp(&bis_sf_wert(&puf, 0), "35\n"), "REPL muss '35\\n' ausgeben");
+
+    // Am Ende der Eingabe wird Offenes ausgeführt, wie es ist
+    SPF_repl_ergebnis_t a1 = spf_repl_zeile_ausführen(repl, bis_text("Plus(p;"), NULL, NULL);
+    TEST_ANNAHME_GL_G32(1, a1.unvollständig, "REPL offener Aufruf muss warten");
+    SPF_repl_ergebnis_t a2 = spf_repl_abschließen(repl, NULL, NULL);
+    TEST_ANNAHME_GL_G32(0, a2.erfolgreich, "REPL offener Aufruf muss beim Abschluss scheitern");
+
     // 5. :leeren und :ende
     SPF_repl_ergebnis_t r6 = spf_repl_zeile_ausführen(repl, bis_text(":leeren"), NULL, NULL);
     TEST_ANNAHME_GL_G32(1, r6.erfolgreich, ":leeren fehlgeschlagen");

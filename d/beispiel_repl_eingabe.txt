@@ -1,0 +1,23 @@
+## Eingabe für die REPL: e\sss.exe --repl < d\beispiel_repl_eingabe.txt
+## Erwartete Ausgabe (ohne Prompts): 42, 7, 45
+Punkt || schablone
+{
+    x | G32.
+}
+p | Punkt = {
+    /x = 40 }
+p/x + 2
+
+## Zuweisungen brauchen keinen Schlusspunkt
+z | G32 = 1
+z = 4
+z += 3
+z
+
+Summe || (a | G32;
+          b | G32) -> G32
+{
+    ergo a + b.
+}
+Summe(p/x;
+      5) ## Ausdruck über zwei Zeilen

@@ -19,6 +19,8 @@ struct SPF_repl_t
     BIS_speicher_t* fspeicher;
     BIS_betriebssystem_t bs;
     BIS_SegmentFeld(char) verlauf;
+    BIS_SegmentFeld(char) offen; // angefangene mehrzeilige Eingabe
+    w32 wartet_auf_rumpf;        // die offene Eingabe ist ein Kopf ohne '{ ... }'
     w32 zeige_ir;
     w32 beenden;
     n64 max_schritte;
@@ -34,6 +36,7 @@ struct SPF_repl_ergebnis_t
     w32 beenden;
     w32 ist_befehl;
     g32 fehler_anzahl;
+    w32 unvollständig; // die Eingabe wartet auf Folgezeilen
 };
 
 SPF_repl_t* spf_repl_erstellen(BIS_speicher_t* pspeicher);
@@ -46,6 +49,12 @@ void spf_repl_init(
 SPF_repl_ergebnis_t spf_repl_zeile_ausführen(
     SPF_repl_t* repl,
     BIS_text_t zeile,
+    FILE* ausgabe,
+    SPF_ausgabe_puffer_t* ausgabe_puffer);
+
+// Führt eine noch offene Eingabe aus, so wie sie ist (Ende der Eingabe).
+SPF_repl_ergebnis_t spf_repl_abschließen(
+    SPF_repl_t* repl,
     FILE* ausgabe,
     SPF_ausgabe_puffer_t* ausgabe_puffer);
 
