@@ -6,6 +6,9 @@ Das Format orientiert sich an [Keep a Changelog](https://keepachangelog.com/de/1
 
 ## [Unreleased]
 
+### Geändert
+- **Werkbank im Modul `Ersteller` (`sss-1ql`):** `std/werkbank.sss` heißt jetzt `std/ersteller.sss`. Namen und Verhalten der Werkbank bleiben. **Umstellen:** `#lade "std/werkbank.sss"` durch `#lade "std/ersteller.sss"` ersetzen.
+
 ## [0.18.0] - 2026-12-12
 
 ### Hinzugefügt

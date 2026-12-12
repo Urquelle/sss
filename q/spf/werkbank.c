@@ -10,7 +10,7 @@
 
 #include <string.h>
 
-// Felder der Einstellungen; die Nummern vergibt std/werkbank.sss
+// Felder der Einstellungen; die Nummern vergibt std/ersteller.sss
 enum
 {
     WB_TEXT_START,
@@ -37,7 +37,7 @@ enum
     WB_ZAHL_ANZAHL,
 };
 
-// Ereignisarten, wie std/werkbank.sss sie liest
+// Ereignisarten, wie std/ersteller.sss sie liest
 enum
 {
     WB_EREIGNIS_PHASE_BEGONNEN,
@@ -46,7 +46,7 @@ enum
     WB_EREIGNIS_FERTIG,
 };
 
-// Reihenfolge wie `Phase` in std/werkbank.sss
+// Reihenfolge wie `Phase` in std/ersteller.sss
 enum
 {
     WB_PHASE_LEXEN,
@@ -60,7 +60,7 @@ enum
     WB_PHASE_LINKEN,
 };
 
-// Wie `Antwort` in std/werkbank.sss
+// Wie `Antwort` in std/ersteller.sss
 enum
 {
     WB_ANTWORT_WEITER,

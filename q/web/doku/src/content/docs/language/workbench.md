@@ -12,7 +12,7 @@ real program in it and subscribes to what the compiler does there.
 ## A build script
 
 ```sss
-#lade "std/werkbank.sss"
+#lade "std/ersteller.sss"
 
 Zähler || schablone { fehler | G32. }
 

@@ -9,7 +9,7 @@
 
 #include <stdio.h>
 
-// Werkbänke (k/workbench.md): der Dienst hinter std/werkbank.sss. Ein Dienst gehört zu einer laufenden
+// Werkbänke (k/workbench.md): der Dienst hinter std/ersteller.sss. Ein Dienst gehört zu einer laufenden
 // Übersetzung und hält deren Werkbänke; jede Werkbank baut mit einem eigenen Schöpfer und Dienst.
 
 // So tief dürfen Werkbänke ineinander liegen

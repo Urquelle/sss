@@ -10,7 +10,7 @@
 Every compilation runs in a workbench, by default the **standard workbench** of the command line. A workbench is a shell around the whole Ersteller: own settings, own rights, own diagnostics. Code can create further workbenches (at most 8 levels deep) and subscribes only to those. There is no handle to the own workbench: `#!` runs after the semantic analysis of its own program, so most of its events are already past.
 
 ```sss
-#lade "std/werkbank.sss"
+#lade "std/ersteller.sss"
 
 bank |= NeueWerkbank(»spiel«).
 final bank/Zerstöre().
@@ -58,7 +58,7 @@ erfolg |= bank/Baue().
 
 ## 5. Implementation
 
-- `std/werkbank.sss` calls into the Ersteller with `#eingebaut` routines that pass only numbers and texts. The Ersteller knows no SSS layout: `WerkbankEreignis` builds the `variante` from the fields.
+- `std/ersteller.sss` calls into the Ersteller with `#eingebaut` routines that pass only numbers and texts. The Ersteller knows no SSS layout: `WerkbankEreignis` builds the `variante` from the fields.
 - One IR operation (`SPF_IR_OP_WERKBANK`) carries all calls. The VM hands them to a service (`SPF_vm_dienst_t`), which may call SSS routines back on the same interpreter.
 - `spf/bau.c` is the pipeline from source to result; command line and workbench both use it. `spf/werkbank.c` is the service.
 - `bank/Abonniere(behandle; &zustand)` is checked by the Ersteller (`spf/semantik_werkbank.c`), because methods cannot have type parameters yet.

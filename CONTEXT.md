@@ -137,7 +137,7 @@ _Avoid_: intrinsic, extern
 Umschließende Routine oder Struktur um etwas Bestehendes, z. B. die Einstiegsschale eines Fadens.
 _Avoid_: Hülle, Wrapper
 
-**Werkbank** (`std/werkbank.sss`, `k/workbench.md`):
+**Werkbank** (`std/ersteller.sss`, `k/workbench.md`):
 Schale um den gesamten Ersteller mit eigenen Einstellungen, Rechten und Diagnosen. Jede Übersetzung läuft in einer Werkbank, standardmäßig in der **Standardwerkbank**; Code kann weitere erzeugen und deren **Ereignisse** abonnieren.
 _Avoid_: Workspace, Arbeitsbereich
 

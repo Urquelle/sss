@@ -754,7 +754,7 @@ typedef enum SYN_eingebaut_e
     SYN_EINGEBAUT_DAHINTER, // `Selbst/Dahinter`: das Objekt hinter einem `*dyn`
     SYN_EINGEBAUT_UMDEUTEN, // nur in std/selbst: eine Adresse als `*T` lesen
     SYN_EINGEBAUT_EIGENES_MODUL, // `Selbst/EigenesModul()`
-    // Nur in std/werkbank; Reihenfolge wie SPF_werkbank_ruf_e
+    // Nur in std/ersteller; Reihenfolge wie SPF_werkbank_ruf_e
     SYN_EINGEBAUT_WERKBANK_NEU,
     SYN_EINGEBAUT_WERKBANK_ZERSTÖREN,
     SYN_EINGEBAUT_WERKBANK_DATEI,

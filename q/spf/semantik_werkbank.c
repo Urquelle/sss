@@ -7,7 +7,7 @@ sem_werkbank_melden(BIS_speicher_t* speicher, SEM_t* semantik, SPF_spanne_t span
     spf_diagnostik_melden_fehler_vertrag(speicher, semantik->diagnostik, spanne, bis_text((char*)meldung));
 }
 
-// `signatur` ist die von »Abonniere« in std/werkbank.sss: (*Werkbank; (*N8; Ereignis) -> Antwort; *N8).
+// `signatur` ist die von »Abonniere« in std/ersteller.sss: (*Werkbank; (*N8; Ereignis) -> Antwort; *N8).
 // An die Stelle von `*N8` tritt der Zeigertyp des übergebenen Zustands.
 static void
 sem_werkbank_abonniere_analysieren(

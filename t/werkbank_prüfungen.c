@@ -19,7 +19,7 @@ static const char qs_wb_ziel[] =
 
 // Zustand, Abonnent und Werkbank; die Fälle setzen die Rümpfe ein
 #define QS_WB_KOPF                                                                                   \
-    "#lade \"std/werkbank.sss\"\n"                                                                   \
+    "#lade \"std/ersteller.sss\"\n"                                                                   \
     "Z || schablone { n | G32. art | G32. bank | Werkbank. }\n"                                     \
     "B || (z | *Z; e | Ereignis) -> Antwort\n"                                                       \
     "{\n"                                                                                            \
@@ -235,7 +235,7 @@ werkbank_prüfer_grenzen_prüfen(BIS_betriebssystem_t* bs)
         "  ergo 0.\n"
         "}\n";
     static const char tief[] =
-        "#lade \"std/werkbank.sss\"\n"
+        "#lade \"std/ersteller.sss\"\n"
         "Ausführen || () -> G32\n"
         "{\n"
         "  bank |= NeueWerkbank(»w«).\n"

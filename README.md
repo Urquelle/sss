@@ -32,7 +32,7 @@ Der Ersteller ist in **C17 (Clang)** geschrieben, nutzt eine arena-basierte, zus
   - [9. Erstellungszeit-Ausführung (`#!`) & Module (`#import` / `#lade`)](#9-erstellungszeit-ausführung--module-import--lade)
   - [10. Namen sichtbar machen (`mit`)](#10-namen-sichtbar-machen-mit)
   - [11. Fremdschnittstelle zu C (`fremd`)](#11-fremdschnittstelle-zu-c-fremd)
-  - [17. Werkbank (`std/werkbank.sss`)](#17-werkbank-stdwerkbanksss)
+  - [17. Werkbank (`std/ersteller.sss`)](#17-werkbank-stderstellersss)
 - [Ausführbare Beispielprogramme](#ausführbare-beispielprogramme)
 - [Architektur & Pipeline](#architektur--pipeline)
 - [CI/CD & Releases](#cicd--releases)
@@ -723,12 +723,12 @@ Ausführen || () -> G32
 
 Einzelheiten: [`k/introspection.md`](k/introspection.md).
 
-### 17. Werkbank (`std/werkbank.sss`)
+### 17. Werkbank (`std/ersteller.sss`)
 
 Jede Übersetzung läuft in einer **Werkbank**, einer Schale um den gesamten Ersteller. Ein Bauskript erzeugt eine weitere, baut darin das eigentliche Programm und lässt sich benachrichtigen.
 
 ```sss
-#lade "std/werkbank.sss"
+#lade "std/ersteller.sss"
 
 Zähler || schablone { fehler | G32. }
 

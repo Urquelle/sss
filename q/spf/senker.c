@@ -4913,7 +4913,7 @@ senker_c_variadischer_aufruf_senken(SPF_senker_t* s, SYN_knoten_t* knoten, SPF_i
     return senker_fremd_ergebnis_prüfen(s, r_dt, hülle->name, ergebnis);
 }
 
-// Ruf in den Ersteller (std/werkbank); alle Werte stehen in den Argumenten
+// Ruf in den Ersteller (std/ersteller); alle Werte stehen in den Argumenten
 static g32
 senker_werkbank_ruf(SPF_senker_t* s, g32 ruf, const g32* werte, g32 anzahl, SPF_ir_typ_e typ)
 {
