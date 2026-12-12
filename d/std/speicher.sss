@@ -68,7 +68,7 @@ FreigebenBytes || (speicher | []N8; wirt | *dyn Speicherwirt = umgebung/speicher
     wirt/Freigeben(speicher; 8).
 }
 
-## 1. PufferWirt (FixedBufferAllocator — allokiert aus festem Puffer)
+##* 1. PufferWirt (FixedBufferAllocator — allokiert aus festem Puffer)
 PufferWirt || schablone
 {
     puffer | []N8.
@@ -160,7 +160,7 @@ impl Speicherwirt für PufferWirt
     }
 }
 
-## 2. ArenaWirt (ArenaAllocator — schnelle Bump-Allokation mit Sammelfreigabe)
+##* 2. ArenaWirt (ArenaAllocator — schnelle Bump-Allokation mit Sammelfreigabe)
 ArenaWirt || schablone
 {
     puffer | []N8.
@@ -231,9 +231,9 @@ impl Speicherwirt für ArenaWirt
     }
 }
 
-## 3. PrüfWirt (TestingAllocator — erkennt Speicherlecks und Doppelfreigaben)
-## Die Zähler werden atomar geändert, damit Fäden sich einen PrüfWirt teilen können. Ob er selbst
-## fadensicher ist, hängt von seinem Unterbau ab.
+##* 3. PrüfWirt (TestingAllocator — erkennt Speicherlecks und Doppelfreigaben)
+##* Die Zähler werden atomar geändert, damit Fäden sich einen PrüfWirt teilen können. Ob er selbst
+##* fadensicher ist, hängt von seinem Unterbau ab.
 SpeicherAtomar || #import "std/atomar.sss".
 
 PrüfWirt || schablone
@@ -320,7 +320,7 @@ impl Speicherwirt für PrüfWirt
 
 SeitenWirt || schablone
 {
-    belegt | N64. ## Anzahl der noch nicht freigegebenen Blöcke
+    belegt | N64. ##* Anzahl der noch nicht freigegebenen Blöcke
 }
 
 impl Speicherwirt für SeitenWirt
@@ -340,8 +340,8 @@ impl Speicherwirt für SeitenWirt
         ergo erg.
     }
 
-    ## Gelingt nur, solange gleich viele Seiten gebraucht werden: so bleibt die Länge,
-    ## mit der später freigegeben wird, passend zum belegten Bereich.
+    ##* Gelingt nur, solange gleich viele Seiten gebraucht werden: so bleibt die Länge,
+    ##* mit der später freigegeben wird, passend zum belegten Bereich.
     Anpassen || (*ego; alt | []N8; ausrichtung | N64; neue_größe | N64) -> Bool
     {
         wenn alt/länge == 0 ∨ neue_größe == 0
@@ -351,7 +351,7 @@ impl Speicherwirt für SeitenWirt
         ergo (alt/länge - 1) : SEITEN_GRÖSSE() == (neue_größe - 1) : SEITEN_GRÖSSE().
     }
 
-    ## Bei Erfolg ist der alte Block ungültig; bei /Nichts bleibt er erhalten.
+    ##* Bei Erfolg ist der alte Block ungültig; bei /Nichts bleibt er erhalten.
     Umziehen || (*ego; alt | []N8; ausrichtung | N64; neue_größe | N64) -> Option[[*]N8]
     {
         wenn ego/Anpassen(alt; ausrichtung; neue_größe)
@@ -383,7 +383,7 @@ impl Speicherwirt für SeitenWirt
     }
 }
 
-## Standard von »umgebung/speicherwirt« und »umgebung/temp_speicherwirt«
+##* Standard von »umgebung/speicherwirt« und »umgebung/temp_speicherwirt«
 standard_wirt | SeitenWirt = { /belegt = 0 }.
 #umgebung temp_speicherwirt | *dyn Speicherwirt = &standard_wirt.
 #umgebung speicherwirt      | *dyn Speicherwirt = &standard_wirt.

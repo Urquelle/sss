@@ -16,9 +16,18 @@
     "comments": {
       "patterns": [
         {
+          "name": "comment.block.documentation.sss",
+          "begin": "##\\(\\*",
+          "end": "##\\)"
+        },
+        {
           "name": "comment.block.sss",
           "begin": "##\\(",
           "end": "##\\)"
+        },
+        {
+          "name": "comment.line.documentation.sss",
+          "match": "##\\*.*$"
         },
         {
           "name": "comment.line.double-hash.sss",

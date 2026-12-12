@@ -1,4 +1,5 @@
 #include "lsp_prüfungen.h"
+#include "spf/dokumentation.h"
 
 #include <stdio.h>
 #include <string.h>
@@ -74,6 +75,10 @@ lsp_prüfer_alle_prüfungen_ausführen(
         schöpfer, prüfer,
         bis_text("LSP codeAction (Zweige, .., ähnliche Namen, #lade; danach fehlerfrei)"),
         lsp_prüfer_korrekturen_prüfen, ausgabe);
+    lsp_prüfer_prüfung_ausführen(
+        schöpfer, prüfer,
+        bis_text("LSP Dokumentationskommentare (Zuordnung, Block, Hover, Completion, Modul)"),
+        lsp_prüfer_dokumentation_prüfen, ausgabe);
 }
 
 // Hilfsfunktion: extrahiert den JSON-Körper aus einem Content-Length-Frame
@@ -1404,6 +1409,161 @@ lsp_prüfer_korrekturen_prüfen(SPF_schöpfer_t* schöpfer, LSP_Prüfer* prüfer
     TEST_ANNAHME(k.text.größe == 0, "Ein Programm mit »Ausführen« wird nicht geladen");
 
 #undef BEHEBT
+    spf_lsp_server_zerstören(&server);
+    bis_speicher_arena_zerstören(&sp);
+    return prüfung_ergebnis_erfolg();
+}
+
+// Dokumentation zum ersten Vorkommen von `suche` (beginnt mit dem Namen)
+static w32
+qs_dok_ist(BIS_speicher_t* sp, const SPF_dok_datei_t* datei, const char* suche, const char* erwartet)
+{
+    const char* stelle = strstr(datei->inhalt.daten, suche);
+    if (stelle == NULL) return false;
+    BIS_text_t text = spf_dokumentation_zu(sp, datei, (g32)(stelle - datei->inhalt.daten));
+    return bis_text_ist_gleich(text, bis_text((char*)erwartet));
+}
+
+Prüfung_Ergebnis
+lsp_prüfer_dokumentation_prüfen(SPF_schöpfer_t* schöpfer, LSP_Prüfer* prüfer)
+{
+    (void)prüfer;
+    BIS_speicher_t sp = bis_speicher_arena(BIS_SPEICHER_MERKMAL_0);
+
+    // 1. Zuordnung der Kommentare zu Namen
+    SPF_dok_datei_t datei;
+    spf_dokumentation_lesen(&sp, &datei, bis_text(
+        "##* eins\r\n"
+        "##*\r\n"
+        "##*   - zwei\r\n"
+        "A || 1.\n"
+        "##* lose\n"
+        "\n"
+        "B || 2.\n"
+        "##* unterbrochen\n"
+        "## gewöhnlich\n"
+        "C || 3.\n"
+        "D || 4.   ##* dahinter\n"
+        "E || 5.\n"
+        "##(* Kopf\n"
+        "    erste\n"
+        "      tiefer\n"
+        "\n"
+        "    ##( innen ##)\n"
+        "##)\n"
+        "F || 6.\n"
+        "##(* kurz ##) G || 7.\n"
+        "x, y | G32.   ##* beide\n"
+        "R || (p | G32) { }   ##* Routine\n"
+        "s |= »##* kein Kommentar«.\n"
+        "H || 8.\n"
+        "##(\n"
+        "##* im Block\n"
+        "##)\n"
+        "I || 9.\n"
+        "##*davor\n"
+        "mit ort | Ort.   ##(* und dahinter ##)\n"));
+
+    TEST_ANNAHME(qs_dok_ist(&sp, &datei, "A ||", "eins\n\n  - zwei"), "Zeilen davor gehören zusammen");
+    TEST_ANNAHME(qs_dok_ist(&sp, &datei, "B ||", ""), "Leerzeile trennt");
+    TEST_ANNAHME(qs_dok_ist(&sp, &datei, "C ||", ""), "Gewöhnlicher Kommentar trennt");
+    TEST_ANNAHME(qs_dok_ist(&sp, &datei, "D ||", "dahinter"), "Kommentar am Zeilenende");
+    TEST_ANNAHME(qs_dok_ist(&sp, &datei, "E ||", ""), "Kommentar am Zeilenende gilt nicht für die nächste Zeile");
+    TEST_ANNAHME(qs_dok_ist(&sp, &datei, "F ||", "Kopf\nerste\n  tiefer\n\n##( innen ##)"), "Block ohne Einrückung");
+    TEST_ANNAHME(qs_dok_ist(&sp, &datei, "G ||", "kurz"), "Block in derselben Zeile davor");
+    TEST_ANNAHME(qs_dok_ist(&sp, &datei, "x, y", "beide"), "Erster Name einer Mehrfach-Deklaration");
+    TEST_ANNAHME(qs_dok_ist(&sp, &datei, "y | G32", "beide"), "Zweiter Name einer Mehrfach-Deklaration");
+    TEST_ANNAHME(qs_dok_ist(&sp, &datei, "p | G32", ""), "Parameter in der Zeile der Routine");
+    TEST_ANNAHME(qs_dok_ist(&sp, &datei, "H ||", ""), "»##*« in einem Text");
+    TEST_ANNAHME(qs_dok_ist(&sp, &datei, "I ||", ""), "»##*« in einem Blockkommentar");
+    TEST_ANNAHME(qs_dok_ist(&sp, &datei, "ort |", "davor\nund dahinter"), "Davor und dahinter bei »mit«");
+
+    // 2. Hover und Completion, auch für Namen aus einer anderen Datei
+    SPF_lsp_server_t server;
+    spf_lsp_server_init(&server, schöpfer->bs, 1);
+
+    qs_lsp_senden(
+        &sp, &server,
+        "{\"jsonrpc\":\"2.0\",\"method\":\"textDocument/didOpen\",\"params\":{\"textDocument\":{"
+        "\"uri\":\"file:///tmp/dok_modul.sss\",\"languageId\":\"sss\",\"version\":1,"
+        "\"text\":\"##(* Ein Punkt\\n    der Ebene ##)\\n"
+        "Punkt || schablone\\n{\\n"
+        "    x | G32.   ##* nach rechts\\n"
+        "}\\n"
+        "Maß || vertrag\\n{\\n"
+        "    ##* Länge in Punkten\\n"
+        "    Länge || (ego) -> G32.\\n"
+        "}\\n"
+        "impl Maß für Punkt\\n{\\n"
+        "    Länge || (ego) -> G32 { ergo ego/x. }\\n"
+        "}\\n\"}}}");
+
+    // Zeile 1: ##* Startet hier
+    // Zeile 2: Ausführen || () -> G32 {
+    // Zeile 3:     p | Punkt.
+    // Zeile 4:     ergo p/x + p/Länge().
+    BIS_json_wert_t* auf = qs_lsp_senden(
+        &sp, &server,
+        "{\"jsonrpc\":\"2.0\",\"method\":\"textDocument/didOpen\",\"params\":{\"textDocument\":{"
+        "\"uri\":\"file:///tmp/dok_haupt.sss\",\"languageId\":\"sss\",\"version\":1,"
+        "\"text\":\"#lade \\\"dok_modul.sss\\\"\\n"
+        "##* Startet hier\\n"
+        "Ausführen || () -> G32 {\\n"
+        "    p | Punkt.\\n"
+        "    ergo p/x + p/Länge().\\n"
+        "}\\n\"}}}");
+    TEST_ANNAHME_GL_G32(
+        0, bis_json_feld_anzahl(bis_json_objekt_feld(bis_json_objekt_feld(auf, "params"), "diagnostics")),
+        "Dokument muss fehlerfrei sein");
+
+    struct { g32 zeile, zeichen; const char* erwartet; } hover[] = {
+        { 2, 1,  "Startet hier" },
+        { 3, 9,  "Ein Punkt\nder Ebene" },
+        { 4, 11, "nach rechts" },
+        { 4, 17, "Länge in Punkten" }, // Umsetzung erbt von der Vertragsmethode
+    };
+    for (g32 i = 0; i < (g32)(sizeof(hover) / sizeof(hover[0])); ++i)
+    {
+        char anfrage[512];
+        snprintf(
+            anfrage, sizeof(anfrage),
+            "{\"jsonrpc\":\"2.0\",\"id\":20,\"method\":\"textDocument/hover\",\"params\":{"
+            "\"textDocument\":{\"uri\":\"file:///tmp/dok_haupt.sss\"},\"position\":{\"line\":%d,\"character\":%d}}}",
+            hover[i].zeile, hover[i].zeichen);
+        BIS_json_wert_t* h = qs_lsp_senden(&sp, &server, anfrage);
+        BIS_text_t wert = bis_json_text_wert(bis_json_objekt_feld(bis_json_objekt_feld(bis_json_objekt_feld(h, "result"), "contents"), "value"));
+        TEST_ANNAHME(qs_text_enthält(wert, hover[i].erwartet), (char*)hover[i].erwartet);
+    }
+
+    // Completion hinter »p/« und global
+    struct { g32 zeile, zeichen; const char* name; const char* erwartet; } liste[] = {
+        { 4, 11, "x", "nach rechts" },
+        { 3, 4,  "Punkt", "Ein Punkt\nder Ebene" },
+        { 3, 4,  "Ausführen", "Startet hier" },
+    };
+    for (g32 i = 0; i < (g32)(sizeof(liste) / sizeof(liste[0])); ++i)
+    {
+        char anfrage[512];
+        snprintf(
+            anfrage, sizeof(anfrage),
+            "{\"jsonrpc\":\"2.0\",\"id\":21,\"method\":\"textDocument/completion\",\"params\":{"
+            "\"textDocument\":{\"uri\":\"file:///tmp/dok_haupt.sss\"},\"position\":{\"line\":%d,\"character\":%d}}}",
+            liste[i].zeile, liste[i].zeichen);
+        BIS_json_wert_t* c = qs_lsp_senden(&sp, &server, anfrage);
+        BIS_json_wert_t* items = bis_json_objekt_feld(bis_json_objekt_feld(c, "result"), "items");
+        w32 gefunden = false;
+        for (g32 k = 0; k < (g32)bis_json_feld_anzahl(items); ++k)
+        {
+            BIS_json_wert_t* e = bis_json_feld_element(items, k);
+            if (bis_text_ist_gleich(bis_json_text_wert(bis_json_objekt_feld(e, "label")), bis_text((char*)liste[i].name)))
+            {
+                BIS_text_t wert = bis_json_text_wert(bis_json_objekt_feld(bis_json_objekt_feld(e, "documentation"), "value"));
+                gefunden = bis_text_ist_gleich(wert, bis_text((char*)liste[i].erwartet));
+            }
+        }
+        TEST_ANNAHME(gefunden, (char*)liste[i].name);
+    }
+
     spf_lsp_server_zerstören(&server);
     bis_speicher_arena_zerstören(&sp);
     return prüfung_ergebnis_erfolg();

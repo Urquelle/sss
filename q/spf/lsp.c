@@ -1,4 +1,5 @@
 #include "spf/lsp.h"
+#include "spf/dokumentation.h"
 
 #include "spf/comptime.h"
 #include "spf/lexer.h"
@@ -1402,6 +1403,117 @@ lsp_symbol_an_position_auflösen(
     return true;
 }
 
+// --- Dokumentationskommentare ---
+
+typedef struct LSP_dok_datei_t
+{
+    BIS_text_t name;
+    SPF_dok_datei_t kommentare;
+} LSP_dok_datei_t;
+
+// Je Anfrage: jede Datei wird höchstens einmal gelesen
+typedef struct LSP_dok_t
+{
+    SPF_lsp_dokument_t* dok;
+    BIS_speicher_t speicher;
+    BIS_SegmentFeld(LSP_dok_datei_t) dateien;
+} LSP_dok_t;
+
+static void
+lsp_dok_öffnen(LSP_dok_t* doku, SPF_lsp_dokument_t* dok)
+{
+    doku->dok = dok;
+    doku->speicher = bis_speicher_arena(BIS_SPEICHER_MERKMAL_0);
+    bis_sf_init(&doku->dateien);
+}
+
+static void
+lsp_dok_schließen(LSP_dok_t* doku)
+{
+    bis_speicher_arena_zerstören(&doku->speicher);
+}
+
+// Dokumentation der Deklaration, deren Name in `datei` bei `name_von` steht
+static BIS_text_t
+lsp_dok_text(LSP_dok_t* doku, BIS_text_t datei, g32 name_von)
+{
+    LSP_dok_datei_t* gelesen = NULL;
+    for (n64 i = 0; gelesen == NULL && i < bis_sf_anzahl(&doku->dateien); ++i)
+    {
+        LSP_dok_datei_t* d = bis_sf_element(&doku->dateien, i);
+        if (lsp_pfade_gleich(d->name, datei))
+        {
+            gelesen = d;
+        }
+    }
+    if (gelesen == NULL)
+    {
+        BIS_datei_t quelle = {0};
+        if (lsp_pfade_gleich(datei, doku->dok->quelle->name))
+        {
+            quelle.inhalt = doku->dok->quelle->inhalt;
+        }
+        else if (!spf_schöpfer_datei_einlesen(&doku->dok->schöpfer, &doku->speicher, datei, &quelle))
+        {
+            return (BIS_text_t){0};
+        }
+        LSP_dok_datei_t neu = { .name = datei };
+        spf_dokumentation_lesen(&doku->speicher, &neu.kommentare, quelle.inhalt);
+        bis_sf_hinzufügen(&doku->speicher, &doku->dateien, neu);
+        gelesen = bis_sf_letztes(&doku->dateien);
+    }
+    return spf_dokumentation_zu(&doku->speicher, &gelesen->kommentare, name_von);
+}
+
+// Dokumentation zu `name`: erste Deklaration dieses Namens ab `anker`; `art` 0 lässt jede zu
+static BIS_text_t
+lsp_dok_ab(LSP_dok_t* doku, BIS_text_t name, SPF_spanne_t anker, g32 art)
+{
+    const SPF_verzeichnis_t* verzeichnis = doku->dok->verzeichnis;
+    if (verzeichnis == NULL || anker.von.quelldatei.daten == NULL)
+    {
+        return (BIS_text_t){0};
+    }
+
+    const SPF_name_stelle_t* dekl = NULL;
+    for (n64 i = 0; i < bis_sf_anzahl(&verzeichnis->stellen); ++i)
+    {
+        const SPF_name_stelle_t* s = bis_sf_element(&verzeichnis->stellen, i);
+        if (s->ist_deklaration && s->von >= anker.von.versatz && (dekl == NULL || s->von < dekl->von) &&
+            (art == 0 || s->art == art) && bis_text_ist_gleich(s->name, name) &&
+            lsp_pfade_gleich(s->datei, anker.von.quelldatei))
+        {
+            dekl = s;
+        }
+    }
+    return dekl != NULL ? lsp_dok_text(doku, dekl->datei, dekl->von) : (BIS_text_t){0};
+}
+
+static BIS_text_t
+lsp_dok_symbol(LSP_dok_t* doku, const SEM_symbol_t* sym)
+{
+    return sym != NULL ? lsp_dok_ab(doku, sym->name, sym->spanne, 0) : (BIS_text_t){0};
+}
+
+// Feld oder Variantenfall von `datentyp`
+static BIS_text_t
+lsp_dok_mitglied(LSP_dok_t* doku, const SEM_datentyp_t* datentyp, BIS_text_t name, g32 art)
+{
+    if (datentyp->generik_vorlage != NULL)
+    {
+        datentyp = datentyp->generik_vorlage;
+    }
+    if (datentyp->deklaration != NULL)
+    {
+        return lsp_dok_ab(doku, name, datentyp->deklaration->spanne, art);
+    }
+    if (datentyp->symbol != NULL)
+    {
+        return lsp_dok_ab(doku, name, datentyp->symbol->spanne, art);
+    }
+    return (BIS_text_t){0};
+}
+
 // --- LSP Handler: hover, definition, completion, documentSymbol ---
 
 static void
@@ -1452,6 +1564,24 @@ lsp_hover_behandeln(
             lsp_datentyp_formatieren(&md, fund.datentyp, 0);
         }
         bis_json_schreiber_cstr(&md, "\n```");
+
+        LSP_dok_t doku;
+        lsp_dok_öffnen(&doku, dok);
+        if (fund.stelle != NULL && fund.stelle->dekl_datei.daten != NULL)
+        {
+            BIS_text_t text = lsp_dok_text(&doku, fund.stelle->dekl_datei, fund.stelle->dekl_von);
+            // Eine Umsetzung ohne eigenen Text erbt den der Vertragsmethode
+            if (text.größe == 0 && fund.stelle->gruppe_datei.daten != NULL)
+            {
+                text = lsp_dok_text(&doku, fund.stelle->gruppe_datei, fund.stelle->gruppe_von);
+            }
+            if (text.größe > 0)
+            {
+                bis_json_schreiber_cstr(&md, "\n\n");
+                bis_json_schreiber_roh(&md, text.daten, text.größe);
+            }
+        }
+        lsp_dok_schließen(&doku);
 
         bis_json_schreiber_cstr(&body, "{\"contents\":{\"kind\":\"markdown\",\"value\":");
         bis_json_schreiber_str(&body, bis_json_schreiber_text(&md));
@@ -1590,7 +1720,8 @@ lsp_completion_eintrag_schreiben(
     w32* erstes,
     BIS_text_t label,
     g32 kind,
-    BIS_text_t detail)
+    BIS_text_t detail,
+    BIS_text_t doku)
 {
     if (!(*erstes)) bis_json_schreiber_zeichen(body, ',');
     *erstes = false;
@@ -1603,6 +1734,12 @@ lsp_completion_eintrag_schreiben(
     {
         bis_json_schreiber_cstr(body, ",\"detail\":");
         bis_json_schreiber_str(body, detail);
+    }
+    if (doku.größe > 0)
+    {
+        bis_json_schreiber_cstr(body, ",\"documentation\":{\"kind\":\"markdown\",\"value\":");
+        bis_json_schreiber_str(body, doku);
+        bis_json_schreiber_zeichen(body, '}');
     }
     bis_json_schreiber_zeichen(body, '}');
 }
@@ -1640,6 +1777,7 @@ lsp_completion_mit_namen(
     BIS_text_t präfix,
     BIS_json_schreiber_t* body,
     w32* erstes,
+    LSP_dok_t* doku,
     g32 tiefe)
 {
     if (knoten == NULL || knoten->anweisung == NULL || tiefe > 64 ||
@@ -1670,25 +1808,26 @@ lsp_completion_mit_namen(
                         bis_json_schreiber_init(&det, server->bs);
                         if (sym->datentyp != NULL) lsp_datentyp_formatieren(&det, sym->datentyp, 0);
                         lsp_completion_eintrag_schreiben(
-                            body, erstes, sym->name, lsp_completion_kind_für_symbol(sym), bis_json_schreiber_text(&det));
+                            body, erstes, sym->name, lsp_completion_kind_für_symbol(sym), bis_json_schreiber_text(&det),
+                            lsp_dok_symbol(doku, sym));
                         bis_json_schreiber_zerstören(&det);
                     }
                 }
-                lsp_completion_mit_namen(server, a, cursor_byte, präfix, body, erstes, tiefe + 1);
+                lsp_completion_mit_namen(server, a, cursor_byte, präfix, body, erstes, doku, tiefe + 1);
             }
         } break;
         case AST_KNOTEN_ANWEISUNG_WENN:
-            lsp_completion_mit_namen(server, knoten->anweisung->wenn.rumpf, cursor_byte, präfix, body, erstes, tiefe + 1);
-            lsp_completion_mit_namen(server, knoten->anweisung->wenn.alternative, cursor_byte, präfix, body, erstes, tiefe + 1);
+            lsp_completion_mit_namen(server, knoten->anweisung->wenn.rumpf, cursor_byte, präfix, body, erstes, doku, tiefe + 1);
+            lsp_completion_mit_namen(server, knoten->anweisung->wenn.alternative, cursor_byte, präfix, body, erstes, doku, tiefe + 1);
             break;
         case AST_KNOTEN_ANWEISUNG_SOLANGE:
-            lsp_completion_mit_namen(server, knoten->anweisung->solange.rumpf, cursor_byte, präfix, body, erstes, tiefe + 1);
+            lsp_completion_mit_namen(server, knoten->anweisung->solange.rumpf, cursor_byte, präfix, body, erstes, doku, tiefe + 1);
             break;
         case AST_KNOTEN_ANWEISUNG_FÜR:
-            lsp_completion_mit_namen(server, knoten->anweisung->für.rumpf, cursor_byte, präfix, body, erstes, tiefe + 1);
+            lsp_completion_mit_namen(server, knoten->anweisung->für.rumpf, cursor_byte, präfix, body, erstes, doku, tiefe + 1);
             break;
         case AST_KNOTEN_ANWEISUNG_SCHIEBE_UMGEBUNG:
-            lsp_completion_mit_namen(server, knoten->anweisung->schiebe_umgebung.rumpf, cursor_byte, präfix, body, erstes, tiefe + 1);
+            lsp_completion_mit_namen(server, knoten->anweisung->schiebe_umgebung.rumpf, cursor_byte, präfix, body, erstes, doku, tiefe + 1);
             break;
         default:
             break;
@@ -1745,6 +1884,9 @@ lsp_completion_behandeln(
             .länge = 0,
         };
 
+        LSP_dok_t doku;
+        lsp_dok_öffnen(&doku, dok);
+
         // Direktiven-Vervollständigung nach '#'
         if (p_start > 0 && src[p_start - 1] == '#')
         {
@@ -1754,7 +1896,7 @@ lsp_completion_behandeln(
                 BIS_text_t d = bis_text((char*)direktiven[i]);
                 if (lsp_präfix_passt(d, präfix))
                 {
-                    lsp_completion_eintrag_schreiben(&body, &erstes, d, 14, bis_text("Direktive"));
+                    lsp_completion_eintrag_schreiben(&body, &erstes, d, 14, bis_text("Direktive"), (BIS_text_t){0});
                 }
             }
         }
@@ -1806,7 +1948,8 @@ lsp_completion_behandeln(
                         bis_json_schreiber_init(&det, server->bs);
                         if (ms->datentyp != NULL) lsp_datentyp_formatieren(&det, ms->datentyp, 0);
                         lsp_completion_eintrag_schreiben(
-                            &body, &erstes, ms->name, lsp_completion_kind_für_symbol(ms), bis_json_schreiber_text(&det));
+                            &body, &erstes, ms->name, lsp_completion_kind_für_symbol(ms), bis_json_schreiber_text(&det),
+                            lsp_dok_symbol(&doku, ms));
                         bis_json_schreiber_zerstören(&det);
                     }
                 }
@@ -1833,7 +1976,9 @@ lsp_completion_behandeln(
                                 BIS_json_schreiber_t det;
                                 bis_json_schreiber_init(&det, server->bs);
                                 if (e->datentyp != NULL) lsp_datentyp_formatieren(&det, e->datentyp, 0);
-                                lsp_completion_eintrag_schreiben(&body, &erstes, e->name, 5, bis_json_schreiber_text(&det));
+                                lsp_completion_eintrag_schreiben(
+                                    &body, &erstes, e->name, 5, bis_json_schreiber_text(&det),
+                                    lsp_dok_mitglied(&doku, dt, e->name, SPF_NAME_FELD));
                                 bis_json_schreiber_zerstören(&det);
                             }
                         }
@@ -1847,7 +1992,9 @@ lsp_completion_behandeln(
                                 (SEM_datentyp_variante_eintrag_t*)bis_feld_zgr_element(dt->variante.einträge, i);
                             if (ve != NULL && lsp_präfix_passt(ve->name, präfix))
                             {
-                                lsp_completion_eintrag_schreiben(&body, &erstes, ve->name, 20, bis_text("Variante"));
+                                lsp_completion_eintrag_schreiben(
+                                    &body, &erstes, ve->name, 20, bis_text("Variante"),
+                                    lsp_dok_mitglied(&doku, dt, ve->name, SPF_NAME_VARIANTENFALL));
                             }
                         }
                     }
@@ -1872,7 +2019,11 @@ lsp_completion_behandeln(
                                     {
                                         lsp_datentyp_formatieren(&det, m->symbol->datentyp, 0);
                                     }
-                                    lsp_completion_eintrag_schreiben(&body, &erstes, m->name, 2, bis_json_schreiber_text(&det));
+                                    lsp_completion_eintrag_schreiben(
+                                        &body, &erstes, m->name, 2, bis_json_schreiber_text(&det),
+                                        m->deklaration != NULL
+                                            ? lsp_dok_ab(&doku, m->name, m->deklaration->spanne, 0)
+                                            : lsp_dok_symbol(&doku, m->symbol));
                                     bis_json_schreiber_zerstören(&det);
                                 }
                             }
@@ -1906,7 +2057,8 @@ lsp_completion_behandeln(
                             bis_json_schreiber_init(&det, server->bs);
                             if (p->datentyp != NULL) lsp_datentyp_formatieren(&det, p->datentyp, 0);
                             lsp_completion_eintrag_schreiben(
-                                &body, &erstes, nk->ausdruck->bezeichner.wert, 6, bis_json_schreiber_text(&det));
+                                &body, &erstes, nk->ausdruck->bezeichner.wert, 6, bis_json_schreiber_text(&det),
+                                lsp_dok_ab(&doku, nk->ausdruck->bezeichner.wert, nk->spanne, 0));
                             bis_json_schreiber_zerstören(&det);
                         }
                     }
@@ -1914,7 +2066,7 @@ lsp_completion_behandeln(
 
                 // 1b. Durch »mit« sichtbare Namen
                 lsp_completion_mit_namen(
-                    server, rausdr->ausdruck->routine.rumpf, byte_pos, präfix, &body, &erstes, 0);
+                    server, rausdr->ausdruck->routine.rumpf, byte_pos, präfix, &body, &erstes, &doku, 0);
             }
 
             // 2. Globale & System-Symbole
@@ -1937,7 +2089,8 @@ lsp_completion_behandeln(
                         bis_json_schreiber_init(&det, server->bs);
                         if (sym->datentyp != NULL) lsp_datentyp_formatieren(&det, sym->datentyp, 0);
                         lsp_completion_eintrag_schreiben(
-                            &body, &erstes, sym->name, lsp_completion_kind_für_symbol(sym), bis_json_schreiber_text(&det));
+                            &body, &erstes, sym->name, lsp_completion_kind_für_symbol(sym), bis_json_schreiber_text(&det),
+                            lsp_dok_symbol(&doku, sym));
                         bis_json_schreiber_zerstören(&det);
                     }
                 }
@@ -1957,10 +2110,12 @@ lsp_completion_behandeln(
                 BIS_text_t kw = bis_text((char*)schlüsselwörter[i]);
                 if (lsp_präfix_passt(kw, präfix))
                 {
-                    lsp_completion_eintrag_schreiben(&body, &erstes, kw, 14, bis_text("Schlüsselwort"));
+                    lsp_completion_eintrag_schreiben(&body, &erstes, kw, 14, bis_text("Schlüsselwort"), (BIS_text_t){0});
                 }
             }
         }
+
+        lsp_dok_schließen(&doku);
     }
 
     bis_json_schreiber_cstr(&body, "]}}");

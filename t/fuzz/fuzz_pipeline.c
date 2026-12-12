@@ -32,6 +32,7 @@
 #include "spf/asb.c"
 #include "spf/syntax.c"
 #include "spf/verzeichnis.c"
+#include "spf/dokumentation.c"
 #include "spf/semantik.c"
 #include "spf/ir.c"
 #include "spf/opt.c"

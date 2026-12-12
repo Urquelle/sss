@@ -25,6 +25,11 @@ Like `--check`, it never executes foreign code, and `#!` runs in a sandbox with 
 console output. Names inside `#wenn` branches that are not selected are not analysed, so hover,
 go to definition and highlighting do not know them.
 
+## Documentation
+
+Hover and completion show the [documentation comments](../../language/basics/#documentation-comments)
+(`##*`, `##(* … ##)`) of a name below its type.
+
 ## Find references
 
 The server reads the workspace folders the editor reports, skipping hidden folders and

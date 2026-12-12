@@ -6,6 +6,9 @@ Das Format orientiert sich an [Keep a Changelog](https://keepachangelog.com/de/1
 
 ## [Unreleased]
 
+### Hinzugefügt
+- **Dokumentationskommentare (`sss-v1v`):** `##*` für eine Zeile, `##(* … ##)` für einen Block, direkt vor der Deklaration (ohne Leerzeile) oder in ihrer Zeile dahinter; der Inhalt ist Markdown. Der Language-Server zeigt den Text bei Hover und Vervollständigung, auch für Namen aus anderen Dateien; eine Umsetzung ohne eigenen Text zeigt den der Vertragsmethode. Die Standardmodule sind damit beschrieben. Vim- und VS-Code-Hervorhebung kennen beide Formen, `sss --syntax json` nennt sie unter `kommentare`. Für den Ersteller bleiben es gewöhnliche Kommentare. Beispiel `d/beispiel_dokumentation.sss`.
+
 ## [0.19.0] - 2026-12-12
 
 ### Geändert

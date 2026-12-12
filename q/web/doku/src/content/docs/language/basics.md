@@ -27,6 +27,40 @@ sidebar:
 ##)
 ```
 
+### Documentation comments
+
+A `*` after the comment mark turns a comment into documentation: `##*` for a line and
+`##(* … ##)` for a block. The text is Markdown. The [language server](../../start/editors/) shows
+it on hover and in completion, also for declarations from other files.
+
+```sss
+##(* A point of the plane.
+
+     The origin is at the top left.
+##)
+Point || schablone
+{
+    x | G32.          ##* pixels to the right
+    y | G32.          ##* pixels downwards
+}
+
+##* Adds two points.
+##* Wraps around on overflow.
+Add || (a | Point; b | Point) -> Point
+{
+    ergo { /x = a/x + b/x; /y = a/y + b/y }.
+}
+```
+
+A documentation comment belongs to a declaration when it stands
+
+- directly before it, with no blank line and no ordinary comment in between, or
+- on the line of the name, behind the code.
+
+It applies to the declaration whose name comes first on its line (`x, y | G32.` documents both
+names). To document a parameter, put it on its own line. In a block the common indentation is
+removed. A method implementation without its own text shows that of the contract method.
+
 ## Declarations and literals
 
 Identifiers are full UTF-8, including umlauts and emoji. Variables are zero-initialized

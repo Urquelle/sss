@@ -18,35 +18,35 @@ Zielplattform || variante { Rechner. Windows. Linux. }
 Modus || variante { Debug. Sicher. Schnell. Klein. }
 Optimierung || variante { NachModus. Keine. Eins. Zwei. Größe. }
 
-## Die Schalter der Kommandozeile; die Standardwerte sind dieselben
+##* Die Schalter der Kommandozeile; die Standardwerte sind dieselben
 Einstellungen || schablone
 {
     start              | Text = »Ausführen«.
     backend            | Backend = /Vm.
-    ausgabe            | Text = »«.             ## Zieldatei für /X64
+    ausgabe            | Text = »«.             ##* Zieldatei für /X64
     nur_objekt         | Bool = unwahr.
     bib                | Bool = unwahr.
-    dekl               | Text = »«.             ## Pfad des C-Headers
+    dekl               | Text = »«.             ##* Pfad des C-Headers
     ziel               | Zielplattform = /Rechner.
     modus              | Modus = /Debug.
     opt                | Optimierung = /NachModus.
     fäden              | G32 = 1.
-    nur_prüfen         | Bool = unwahr.         ## wie »--check«
-    ohne_fremd         | Bool = unwahr.         ## gilt nur für diese Werkbank
+    nur_prüfen         | Bool = unwahr.         ##* wie »--check«
+    ohne_fremd         | Bool = unwahr.         ##* gilt nur für diese Werkbank
     ohne_sw            | Bool = unwahr.
     asb                | Bool = unwahr.
     ir                 | Bool = unwahr.
-    arbeitsverzeichnis | Text = »«.             ## leer: das des Prozesses
+    arbeitsverzeichnis | Text = »«.             ##* leer: das des Prozesses
 }
 
 Phase || variante { Lexen. Parsen. Semantik. Erstellungszeit. IR. Optimierung. Ausführung. Backend. Linken. }
 Schwere || variante { Fehler. Warnung. Hinweis. }
 
-## Antwort eines Abonnenten. »Verbraucht«: spätere Abonnenten entfallen, eine Diagnose wird nicht ausgegeben.
-## »Abbrechen«: der Bau endet und »Baue« liefert unwahr.
+##* Antwort eines Abonnenten. »Verbraucht«: spätere Abonnenten entfallen, eine Diagnose wird nicht ausgegeben.
+##* »Abbrechen«: der Bau endet und »Baue« liefert unwahr.
 Antwort || variante { Weiter. Verbraucht. Abbrechen. }
 
-## Alle Texte in einem Ereignis gelten nur während des Rückrufs
+##* Alle Texte in einem Ereignis gelten nur während des Rückrufs
 Abschnitt || schablone
 {
     phase | Phase.
@@ -56,7 +56,7 @@ Abschnitt || schablone
 Meldung || schablone
 {
     schwere | Schwere.
-    datei   | Text.      ## leer ohne Quellstelle
+    datei   | Text.      ##* leer ohne Quellstelle
     zeile   | G32.
     spalte  | G32.
     text    | Text.
@@ -65,8 +65,8 @@ Meldung || schablone
 Fertigmeldung || schablone
 {
     erfolg       | Bool.
-    ausgabe      | Text.     ## erzeugte Datei, sonst leer
-    hat_rückgabe | Bool.     ## lief die Startroutine?
+    ausgabe      | Text.     ##* erzeugte Datei, sonst leer
+    hat_rückgabe | Bool.     ##* lief die Startroutine?
     rückgabe     | G64.
 }
 
@@ -105,7 +105,7 @@ WerkbankPhase || (zahl | G64) -> Phase
     }.
 }
 
-## Ruft der Ersteller vor den Abonnenten: das laufende Ereignis als Wert nach `ziel` schreiben
+##* Ruft der Ersteller vor den Abonnenten: das laufende Ereignis als Wert nach `ziel` schreiben
 WerkbankEreignis || (ziel | *Ereignis; kennung | G64)
 {
     art |= WerkbankEreignisZahl(kennung; 0).
@@ -149,7 +149,7 @@ Werkbank || schablone
     einstellungen | Einstellungen.
 }
 
-## Höchstens 8 Ebenen ineinander
+##* Höchstens 8 Ebenen ineinander
 NeueWerkbank || (name | Text) -> Werkbank
 {
     neu | Werkbank = {}.
@@ -170,17 +170,17 @@ impl Werkbank
         WerkbankZerstören(ego/kennung).
     }
 
-    ## Mehrere Dateien bilden ein Programm, als stünden sie nacheinander in »#lade«
+    ##* Mehrere Dateien bilden ein Programm, als stünden sie nacheinander in »#lade«
     FügeDateiHinzu || (*ego; pfad | Text)
     {
         WerkbankDatei(ego/kennung; pfad).
     }
 
-    ## `Abonniere(Behandle; &zustand)`: `Behandle || (z | *Z; e | Ereignis) -> Antwort` zum Zustand `z | *Z`.
-    ## Die Abonnenten werden in der Reihenfolge ihres Abos gerufen; der Zustand muss bis zum Ende von »Baue« leben.
+    ##* `Abonniere(Behandle; &zustand)`: `Behandle || (z | *Z; e | Ereignis) -> Antwort` zum Zustand `z | *Z`.
+    ##* Die Abonnenten werden in der Reihenfolge ihres Abos gerufen; der Zustand muss bis zum Ende von »Baue« leben.
     Abonniere || (*ego; behandle | (*N8; Ereignis) -> Antwort; zustand | *N8) #eingebaut.
 
-    ## Übersetzt nach den Einstellungen; mit /Vm läuft danach die Startroutine. Liefert unwahr bei Fehlern.
+    ##* Übersetzt nach den Einstellungen; mit /Vm läuft danach die Startroutine. Liefert unwahr bei Fehlern.
     Baue || (*ego) -> Bool
     {
         kennung |= ego/kennung.

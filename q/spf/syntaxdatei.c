@@ -193,10 +193,13 @@ spf_syntaxdatei_vim(BIS_json_schreiber_t* ziel)
         "syn region sssText start=+\"+ skip=+\\\\.+ end=+\"+ contains=sssEscape,@Spell\n"
         "\n"
         "\" Kommentare: ## Zeile, ##( Block, verschachtelbar ##)\n"
+        "\" Dokumentation: ##* Zeile, ##(* Block ##)\n"
         "\" Zeilen mit ##> innerhalb eines Blocks sind aktiver Code.\n"
         "syn keyword sssAufgabe AUFGABE INFO ACHTUNG FEHLER TODO contained\n"
         "syn match   sssKommentar \"##.*$\" contains=sssAufgabe,@Spell\n"
         "syn region  sssBlockKommentar start=\"##(\" end=\"##)\" contains=sssBlockKommentar,sssAktiveZeile,sssAufgabe,@Spell\n"
+        "syn match   sssDokumentation \"##\\*.*$\" contains=sssAufgabe,@Spell\n"
+        "syn region  sssDokumentation start=\"##(\\*\" end=\"##)\" contains=sssBlockKommentar,sssAktiveZeile,sssAufgabe,@Spell\n"
         "syn region  sssAktiveZeile matchgroup=sssAktivMarke start=\"##>\" end=\"$\" contained keepend contains=TOP\n"
         "\n"
         "hi def link sssOperator       Operator\n"
@@ -223,6 +226,7 @@ spf_syntaxdatei_vim(BIS_json_schreiber_t* ziel)
         "hi def link sssKommentar      Comment\n"
         "hi def link sssBlockKommentar Comment\n"
         "hi def link sssAktivMarke     SpecialComment\n"
+        "hi def link sssDokumentation  SpecialComment\n"
         "\n"
         "let b:current_syntax = \"sss\"\n");
 }
@@ -350,6 +354,8 @@ spf_syntaxdatei_json(BIS_json_schreiber_t* ziel)
     spf_syntaxdatei_json_text_paar(ziel, "    ", "zeile", "##", true);
     spf_syntaxdatei_json_text_paar(ziel, "    ", "block_anfang", "##(", true);
     spf_syntaxdatei_json_text_paar(ziel, "    ", "block_ende", "##)", true);
+    spf_syntaxdatei_json_text_paar(ziel, "    ", "dokumentation_zeile", "##*", true);
+    spf_syntaxdatei_json_text_paar(ziel, "    ", "dokumentation_block", "##(*", true);
     spf_syntaxdatei_json_schlüssel(ziel, "    ", "block_verschachtelbar");
     bis_json_schreiber_bool(ziel, true);
     spf_syntaxdatei_schreiben(ziel, ",\n");

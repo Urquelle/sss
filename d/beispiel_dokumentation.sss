@@ -1,0 +1,45 @@
+##(
+    Beispielprogramm: Dokumentationskommentare
+    Ausführen: e/sss d/beispiel_dokumentation.sss
+    Im Editor zeigen Hover und Vervollständigung die Texte aus »##*« und »##(* … ##)«.
+##)
+
+##(* Ein Rechteck in Pixeln.
+
+     Die Ecke links oben ist der Ursprung.
+##)
+Rechteck || schablone
+{
+    breite | G32.            ##* nach rechts
+    höhe   | G32.            ##* nach unten
+}
+
+##* Alles, was eine Fläche hat
+Fläche || vertrag
+{
+    ##* Inhalt in Quadratpixeln
+    Inhalt || (ego) -> G32.
+}
+
+impl Fläche für Rechteck
+{
+    ## Ohne eigenen Text: Hover zeigt den der Vertragsmethode
+    Inhalt || (ego) -> G32 { ergo ego/breite * ego/höhe. }
+}
+
+##* Liefert das größere der beiden Rechtecke.
+##* Bei Gleichstand ist es `a`.
+Größeres || (a | Rechteck; b | Rechteck) -> Rechteck
+{
+    wenn b/Inhalt() > a/Inhalt() { ergo b. }
+    ergo a.
+}
+
+Ausführen || () -> G32
+{
+    klein | Rechteck = { /breite = 2; /höhe = 3 }.
+    groß  | Rechteck = { /breite = 4; /höhe = 5 }.
+    erg |= Größeres(klein; groß).
+    #ausgabe erg/Inhalt().
+    ergo 0.
+}

@@ -13,14 +13,14 @@ FadenFehler || variante(N8)
 
 Faden || schablone
 {
-    kennung | N64. ## 0: kein Faden
+    kennung | N64. ##* 0: kein Faden
 }
 
 FadenAnlegen  || (routine | (*T); daten | *?T; stapel | N64) -> N64 #eingebaut.
 FadenAbwarten    || (kennung | N64) #eingebaut.
 
-## Startet `routine(daten)` in einem neuen Faden. Der Aufrufer sorgt dafür, dass `daten` lange
-## genug leben. `stapel`: Platz für die lokalen Variablen des Fadens in Bytes.
+##* Startet `routine(daten)` in einem neuen Faden. Der Aufrufer sorgt dafür, dass `daten` lange
+##* genug leben. `stapel`: Platz für die lokalen Variablen des Fadens in Bytes.
 Starten || (routine | (*T); daten | *?T; stapel | N64 = 1048576) -> (faden | Faden; fehler | FadenFehler = /KeinFehler)
 {
     neu | Faden.
@@ -39,7 +39,7 @@ Warten || (faden | *Faden)
 
 #wenn BETRIEBSSYSTEM == /Windows
 {
-    ## Genullt sofort benutzbar (SRWLOCK_INIT, CONDITION_VARIABLE_INIT)
+    ##* Genullt sofort benutzbar (SRWLOCK_INIT, CONDITION_VARIABLE_INIT)
     Sperre    || schablone { roh | N64. }
     Bedingung || schablone { roh | N64. }
 
@@ -62,8 +62,8 @@ Warten || (faden | *Faden)
 
     impl Bedingung
     {
-        ## Gibt die Sperre frei, schläft bis zum Wecken und hält sie danach wieder.
-        ## Kann auch ohne Wecken zurückkehren: die Bedingung in einer Schleife prüfen.
+        ##* Gibt die Sperre frei, schläft bis zum Wecken und hält sie danach wieder.
+        ##* Kann auch ohne Wecken zurückkehren: die Bedingung in einer Schleife prüfen.
         Warten     || (*ego; sperre | *Sperre)
         {
             ## Nie in annahme(…) aufrufen: im Modus »schnell« entfällt der ganze Ausdruck
@@ -75,11 +75,11 @@ Warten || (faden | *Faden)
     }
 
     Schlafen         || (millisekunden | N32) { System/Sleep(millisekunden). }
-    ProzessorAnzahl  || () -> N32 { ergo System/GetActiveProcessorCount(65535). } ## alle Gruppen
+    ProzessorAnzahl  || () -> N32 { ergo System/GetActiveProcessorCount(65535). } ##* alle Gruppen
 }
 sonst #wenn BETRIEBSSYSTEM == /Linux
 {
-    ## Größen von pthread_mutex_t und pthread_cond_t (glibc, x86-64); genullt = Anfangswert
+    ##* Größen von pthread_mutex_t und pthread_cond_t (glibc, x86-64); genullt = Anfangswert
     Sperre    || schablone { roh | [5]N64. }
     Bedingung || schablone { roh | [6]N64. }
 
@@ -96,7 +96,7 @@ sonst #wenn BETRIEBSSYSTEM == /Linux
 
     impl Sperre
     {
-        ## Aufrufe nie in annahme(…): im Modus »schnell« entfällt der ganze Ausdruck
+        ##* Aufrufe nie in annahme(…): im Modus »schnell« entfällt der ganze Ausdruck
         Sperren    || (*ego) { fehler |= System/pthread_mutex_lock(ego). annahme(fehler == 0). }
         Entsperren || (*ego) { fehler |= System/pthread_mutex_unlock(ego). annahme(fehler == 0). }
     }
@@ -123,7 +123,7 @@ sonst #wenn BETRIEBSSYSTEM == /Linux
             rest -= stück.
         }
     }
-    ProzessorAnzahl  || () -> N32 { ergo N32(System/sysconf(84)). } ## _SC_NPROCESSORS_ONLN
+    ProzessorAnzahl  || () -> N32 { ergo N32(System/sysconf(84)). } ##* _SC_NPROCESSORS_ONLN
 }
 sonst
 {
@@ -159,15 +159,15 @@ PoolPlatz || variante
 Pool || schablone
 {
     sperre    | Sperre.
-    eingang   | Bedingung. ## eine Aufgabe wartet oder der Pool endet
-    platz     | Bedingung. ## in der Schlange ist wieder Platz
-    erledigt  | Bedingung. ## keine Aufgabe mehr offen
+    eingang   | Bedingung. ##* eine Aufgabe wartet oder der Pool endet
+    platz     | Bedingung. ##* in der Schlange ist wieder Platz
+    erledigt  | Bedingung. ##* keine Aufgabe mehr offen
     schlange  | [64]PoolPlatz.
     anfang    | N64.
-    wartend   | N64.       ## Aufgaben in der Schlange
-    offen     | N64.       ## in der Schlange oder in Arbeit
+    wartend   | N64.       ##* Aufgaben in der Schlange
+    offen     | N64.       ##* in der Schlange oder in Arbeit
     ende      | Bool.
-    fäden     | []Faden.   ## leer: nicht gestartet
+    fäden     | []Faden.   ##* leer: nicht gestartet
 }
 
 PoolArbeiter || (pool | *Pool)
@@ -209,8 +209,8 @@ PoolArbeiter || (pool | *Pool)
 
 impl Pool
 {
-    ## Startet je Griff einen Arbeiter. Scheitert einer, werden die gestarteten wieder beendet.
-    ## Die Arbeiter bekommen die umgebung vom Zeitpunkt dieses Aufrufs.
+    ##* Startet je Griff einen Arbeiter. Scheitert einer, werden die gestarteten wieder beendet.
+    ##* Die Arbeiter bekommen die umgebung vom Zeitpunkt dieses Aufrufs.
     Starten || (*ego; fäden | []Faden) -> FadenFehler
     {
         annahme(fäden/länge > 0 ∧ ego/fäden/länge == 0).
@@ -233,7 +233,7 @@ impl Pool
         ergo /KeinFehler.
     }
 
-    ## Reiht eine Aufgabe ein; wartet, solange die Schlange voll ist
+    ##* Reiht eine Aufgabe ein; wartet, solange die Schlange voll ist
     Einreihen || (*ego; aufgabe | *dyn Aufgabe)
     {
         annahme(ego/fäden/länge > 0).
@@ -249,7 +249,7 @@ impl Pool
         ego/sperre/Entsperren().
     }
 
-    ## Kehrt zurück, wenn alle eingereihten Aufgaben erledigt sind
+    ##* Kehrt zurück, wenn alle eingereihten Aufgaben erledigt sind
     Warten || (*ego)
     {
         ego/sperre/Sperren().
@@ -260,7 +260,7 @@ impl Pool
         ego/sperre/Entsperren().
     }
 
-    ## Erledigt die restlichen Aufgaben und beendet die Arbeiter; danach erneut startbar
+    ##* Erledigt die restlichen Aufgaben und beendet die Arbeiter; danach erneut startbar
     Beenden || (*ego)
     {
         ego/sperre/Sperren().

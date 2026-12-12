@@ -18,7 +18,7 @@ SuchBasis || variante(N8)
     Ende.
 }
 
-## Ziel jeder Ausgabe. Schreibe und SchreibeZeile prüfen den Formattext zur Erstellungszeit.
+##* Ziel jeder Ausgabe. Schreibe und SchreibeZeile prüfen den Formattext zur Erstellungszeit.
 SchreiberQuelle || vertrag
 {
     SchreibeRoh || (*ego; daten | []N8) -> (anzahl | N64; fehler | EaFehler).
@@ -35,8 +35,8 @@ SchreiberQuelle || vertrag
     }
 }
 
-## Eigene Typen werden mit 'impl Formatierbar für T' ausgebbar.
-## Breite und Ausrichtung übernimmt die Bibliothek; die Angabe steht zur Verfügung.
+##* Eigene Typen werden mit 'impl Formatierbar für T' ausgebbar.
+##* Breite und Ausrichtung übernimmt die Bibliothek; die Angabe steht zur Verfügung.
 Formatierbar || vertrag
 {
     Formatiere || (*ego; ziel | *dyn SchreiberQuelle; angabe | Formatangabe) -> EaFehler.
@@ -53,7 +53,7 @@ Suchbar || vertrag
     Position || (*ego) -> N64.
 }
 
-## Gepufferter Schreiber: Puffer liegt direkt in der Schablone (ohne eigene Allokation)
+##* Gepufferter Schreiber: Puffer liegt direkt in der Schablone (ohne eigene Allokation)
 Schreiber || schablone
 {
     quelle | *dyn SchreiberQuelle.
@@ -130,7 +130,7 @@ impl Schreiber
     }
 }
 
-## Gepufferter Leser: Puffer liegt direkt in der Schablone
+##* Gepufferter Leser: Puffer liegt direkt in der Schablone
 Leser || schablone
 {
     quelle | *dyn LeserQuelle.
@@ -201,7 +201,7 @@ impl Leser
     }
 }
 
-## In-Memory Schreiber-Quelle (implementiert SchreiberQuelle und Suchbar)
+##* In-Memory Schreiber-Quelle (implementiert SchreiberQuelle und Suchbar)
 PufferSchreiber || schablone
 {
     ziel | []N8.
@@ -277,7 +277,7 @@ impl Suchbar für PufferSchreiber
     }
 }
 
-## In-Memory Leser-Quelle (implementiert LeserQuelle und Suchbar)
+##* In-Memory Leser-Quelle (implementiert LeserQuelle und Suchbar)
 PufferLeser || schablone
 {
     quelle | []N8.
@@ -356,25 +356,25 @@ Ausrichtung || variante(N8)
 Formatangabe || schablone
 {
     ausrichtung | Ausrichtung.
-    füllung | [4]N8.          ## ein UTF-8-Zeichen
-    füll_länge | N64.         ## 0: Leerzeichen
-    breite | N64.             ## in Zeichen, 0: keine
+    füllung | [4]N8.          ##* ein UTF-8-Zeichen
+    füll_länge | N64.         ##* 0: Leerzeichen
+    breite | N64.             ##* in Zeichen, 0: keine
     hat_genauigkeit | Bool.
     genauigkeit | N64.
     vorzeichen | Bool.
     nullen | Bool.
-    basis | N64.              ## 10, 16, 8 oder 2
+    basis | N64.              ##* 10, 16, 8 oder 2
     großbuchstaben | Bool.
 }
 
-## Vorgabe wie in Deutschland: Komma, keine Tausendertrennung
+##* Vorgabe wie in Deutschland: Komma, keine Tausendertrennung
 Lokalisierung || schablone
 {
     dezimalzeichen | Text.
     tausendertrennzeichen | Text.
 }
 
-## Standardausgabe
+##* Standardausgabe
 Konsole || schablone
 {
     geschrieben | N64.
@@ -395,7 +395,7 @@ standard_konsole | Konsole.
 #umgebung ausgabe | *dyn SchreiberQuelle = &standard_konsole.
 #umgebung lokalisierung | Lokalisierung = { /dezimalzeichen = »,«; /tausendertrennzeichen = »« }.
 
-## Formatierte Ausgabe nach umgebung/ausgabe; Fehler werden verworfen
+##* Formatierte Ausgabe nach umgebung/ausgabe; Fehler werden verworfen
 Ausgabe || (format | Text; werte | ..*dyn Formatierbar)
 {
     fehler | EaFehler = SchreibeFormatiert(umgebung/ausgabe; format; ..werte).
@@ -440,7 +440,7 @@ SchreibeZeilenende || (ziel | *dyn SchreiberQuelle) -> EaFehler
     ergo SchreibeBytes(ziel; ende).
 }
 
-## Fortsetzungsbytes (10xxxxxx) zählen nicht als eigenes Zeichen
+##* Fortsetzungsbytes (10xxxxxx) zählen nicht als eigenes Zeichen
 Zeichenanzahl || (daten | []N8) -> N64
 {
     erg | N64 = 0.
@@ -456,7 +456,7 @@ Zeichenanzahl || (daten | []N8) -> N64
     ergo erg.
 }
 
-## Zählt die Zeichen einer Ausgabe, ohne sie zu schreiben
+##* Zählt die Zeichen einer Ausgabe, ohne sie zu schreiben
 Zählschreiber || schablone
 {
     zeichen | N64.
@@ -499,7 +499,7 @@ SchreibeFüllung || (ziel | *dyn SchreiberQuelle; angabe | Formatangabe; anzahl 
     ergo /KeinFehler.
 }
 
-## Wert mit Breite und Ausrichtung schreiben
+##* Wert mit Breite und Ausrichtung schreiben
 SchreibeWert || (ziel | *dyn SchreiberQuelle; was | *dyn Formatierbar; angabe | Formatangabe) -> EaFehler
 {
     wenn angabe/breite == 0
@@ -533,7 +533,7 @@ IstAusrichtungszeichen || (b | N8) -> Bool
     ergo b == 60 ∨ b == 62 ∨ b == 94.   ## < > ^
 }
 
-## Zahl ab 'ab' lesen; liefert die Stelle dahinter
+##* Zahl ab 'ab' lesen; liefert die Stelle dahinter
 LeseZahl || (t | []N8; ab | N64) -> (zahl | N64; danach | N64)
 {
     i | N64 = ab.
@@ -550,7 +550,7 @@ LeseZahl || (t | []N8; ab | N64) -> (zahl | N64; danach | N64)
     ergo erg; i.
 }
 
-## Platzhalter hinter '{' lesen. Der Ersteller hat den Formattext bereits geprüft.
+##* Platzhalter hinter '{' lesen. Der Ersteller hat den Formattext bereits geprüft.
 LesePlatzhalter || (t | []N8; ab | N64; angabe | *Formatangabe) -> (nummer | N64; hat_nummer | Bool; danach | N64)
 {
     i | N64 = ab.
@@ -674,7 +674,7 @@ SchreibeFormatiert || (ziel | *dyn SchreiberQuelle; format | Text; werte | ..*dy
     ergo SchreibeBytes(ziel; rest).
 }
 
-## Vorzeichen, Nullen und die Rechtsbündigkeit von Zahlen
+##* Vorzeichen, Nullen und die Rechtsbündigkeit von Zahlen
 SchreibeZahl || (ziel | *dyn SchreiberQuelle; negativ | Bool; ziffern | []N8; angabe | Formatangabe) -> EaFehler
 {
     zeichen | [1]N8.
@@ -724,7 +724,7 @@ SchreibeZahl || (ziel | *dyn SchreiberQuelle; negativ | Bool; ziffern | []N8; an
     ergo SchreibeBytes(ziel; ziffern).
 }
 
-## Ziffern und Tausendertrennzeichen von hinten in den Puffer legen; liefert den Anfang
+##* Ziffern und Tausendertrennzeichen von hinten in den Puffer legen; liefert den Anfang
 LegeZiffern || (puffer | []N8; ende | N64; zahl | N128; basis | N64; groß | Bool; trenner | []N8) -> N64
 {
     pos | N64 = ende.
@@ -783,7 +783,7 @@ SchreibeBetrag || (ziel | *dyn SchreiberQuelle; negativ | Bool; betrag | N128; a
     ergo SchreibeZahl(ziel; negativ; ziffern; angabe).
 }
 
-## Wie in Rust: x, o und b zeigen negative Zahlen als Zweierkomplement ihrer Breite
+##* Wie in Rust: x, o und b zeigen negative Zahlen als Zweierkomplement ihrer Breite
 SchreibeGanz || (ziel | *dyn SchreiberQuelle; zahl | G128; bits | N64; angabe | Formatangabe) -> EaFehler
 {
     wenn zahl >= 0
@@ -810,12 +810,12 @@ SchreibeGanz || (ziel | *dyn SchreiberQuelle; zahl | G128; bits | N64; angabe | 
     ergo SchreibeBetrag(ziel; unwahr; muster; angabe).
 }
 
-## Aufbau ist dem Ersteller bekannt (#dezimal_bytes)
+##* Aufbau ist dem Ersteller bekannt (#dezimal_bytes)
 Dezimalpuffer || schablone
 {
     zahl | D64.
-    stellen | G64.      ## -1: kürzeste eindeutige Darstellung
-    einfach | N64.      ## 1: Wert war D32
+    stellen | G64.      ##* -1: kürzeste eindeutige Darstellung
+    einfach | N64.      ##* 1: Wert war D32
     länge | N64.
     bytes | [512]N8.
 }
