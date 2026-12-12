@@ -965,7 +965,8 @@ spf_ir_modul_prüfen(
 // Erste statisch erreichbare Routine, die fremd ist bzw. bei `fäden` einen Faden startet. Mit
 // `markierung` wird stattdessen alles Erreichbare samt Exporten markiert.
 static SPF_ir_routine_t*
-spf_ir_erreichbar(BIS_speicher_t* speicher, SPF_ir_modul_t* modul, g32 start_id, w32 fäden, n8** markierung)
+spf_ir_erreichbar(
+    BIS_speicher_t* speicher, SPF_ir_modul_t* modul, g32 start_id, w32 fäden, w32 mit_standardwirt, n8** markierung)
 {
     n64 anzahl = modul != NULL ? bis_sf_anzahl(&modul->routinen) : 0;
     if (anzahl == 0)
@@ -987,6 +988,20 @@ spf_ir_erreichbar(BIS_speicher_t* speicher, SPF_ir_modul_t* modul, g32 start_id,
             offen[offen_anz++] = (g32)id_;                         \
         }                                                          \
     } while (0)
+#define IR_VTABLE_VORMERKEN(ID)                                                \
+    do                                                                         \
+    {                                                                          \
+        SPF_ir_vtable_t* vt_ = bis_sf_element(&modul->vtables, (n64)(ID));     \
+        for (n64 m_ = 0; m_ < bis_sf_anzahl(&vt_->methoden_ids); ++m_)         \
+        {                                                                      \
+            IR_VORMERKEN(bis_sf_wert(&vt_->methoden_ids, m_));                 \
+        }                                                                      \
+    } while (0)
+
+    // Der Anfangswert von umgebung/speicherwirt zählt erst, wenn erreichbarer Code das Feld liest:
+    // sonst gälte jedes Programm mit std/speicher.sss als fremd (k/memory-safety-and-context.md)
+    w32 standardwirt_gelesen = false;
+    g64 standard_vtable = -1;
 
     IR_VORMERKEN(start_id);
     IR_VORMERKEN(modul->init_routine_id);
@@ -1006,6 +1021,7 @@ spf_ir_erreichbar(BIS_speicher_t* speicher, SPF_ir_modul_t* modul, g32 start_id,
     while (offen_anz > 0)
     {
         SPF_ir_routine_t* r = bis_sf_element(&modul->routinen, (n64)offen[--offen_anz]);
+        standardwirt_gelesen = standardwirt_gelesen || r->liest_standardwirt;
         if (markierung == NULL && !fäden && r->ist_fremd)
         {
             return r;
@@ -1029,38 +1045,50 @@ spf_ir_erreichbar(BIS_speicher_t* speicher, SPF_ir_modul_t* modul, g32 start_id,
                 else if (a->op == SPF_IR_OP_VTABLE_ADRESSE &&
                          a->ganz_wert >= 0 && (n64)a->ganz_wert < bis_sf_anzahl(&modul->vtables))
                 {
-                    SPF_ir_vtable_t* vt = bis_sf_element(&modul->vtables, (n64)a->ganz_wert);
-                    n64 m_anz = bis_sf_anzahl(&vt->methoden_ids);
-                    for (n64 m = 0; m < m_anz; ++m)
+                    if (a->standard_wirt && markierung == NULL)
                     {
-                        IR_VORMERKEN(bis_sf_wert(&vt->methoden_ids, m));
+                        standard_vtable = mit_standardwirt ? a->ganz_wert : -1;
+                        continue;
                     }
+                    IR_VTABLE_VORMERKEN(a->ganz_wert);
                 }
             }
         }
+        if (offen_anz == 0 && standardwirt_gelesen && standard_vtable >= 0)
+        {
+            IR_VTABLE_VORMERKEN(standard_vtable);
+            standard_vtable = -1;
+        }
     }
 #undef IR_VORMERKEN
+#undef IR_VTABLE_VORMERKEN
     return NULL;
 }
 
 SPF_ir_routine_t*
 spf_ir_fremd_erreichbar(BIS_speicher_t* speicher, SPF_ir_modul_t* modul, g32 start_id)
 {
-    return spf_ir_erreichbar(speicher, modul, start_id, false, NULL);
+    return spf_ir_erreichbar(speicher, modul, start_id, false, true, NULL);
+}
+
+SPF_ir_routine_t*
+spf_ir_fremd_ausdrücklich_erreichbar(BIS_speicher_t* speicher, SPF_ir_modul_t* modul, g32 start_id)
+{
+    return spf_ir_erreichbar(speicher, modul, start_id, false, false, NULL);
 }
 
 n8*
 spf_ir_laufzeit_routinen(BIS_speicher_t* speicher, SPF_ir_modul_t* modul, g32 start_id)
 {
     n8* markierung = NULL;
-    spf_ir_erreichbar(speicher, modul, start_id, false, &markierung);
+    spf_ir_erreichbar(speicher, modul, start_id, false, true, &markierung);
     return markierung;
 }
 
 w32
 spf_ir_fäden_erreichbar(BIS_speicher_t* speicher, SPF_ir_modul_t* modul, g32 start_id)
 {
-    return spf_ir_erreichbar(speicher, modul, start_id, true, NULL) != NULL;
+    return spf_ir_erreichbar(speicher, modul, start_id, true, false, NULL) != NULL;
 }
 
 void

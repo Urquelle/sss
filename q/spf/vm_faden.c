@@ -284,16 +284,11 @@ vm_faden_starten(
         faden->sp = block + umg_platz;
         faden->sp_grenze = block + block_größe;
 
-        // Kopie der umgebung vom Startzeitpunkt: eigener thread_index, kein temp_speicherwirt
+        // Kopie der umgebung vom Startzeitpunkt: eigener thread_index, den Rest wie beim Aufrufer
         n8* umg = lauf->mem + block;
         memcpy(umg, umg_quelle, (size_t)umg_größe);
         n32 index = (n32)faden->kennung;
         memcpy(umg, &index, sizeof(index));
-        g64 temp = lauf->prog->modul->umgebung_temp_versatz;
-        if (temp >= 0 && (n64)temp + 16 <= umg_größe)
-        {
-            memset(umg + temp, 0, 16);
-        }
 
         // Vor dem Start eintragen: der neue Faden sieht sich selbst
         lauf->fäden[lauf->anzahl++] = faden;

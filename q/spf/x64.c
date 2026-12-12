@@ -2379,7 +2379,6 @@ x64_einstieg_erzeugen(SPF_x64_modul_bau_t* mb, g32 haupt_id)
     spf_x64_mov_ri64(kod, a3, (g64)mb->texte_anzahl);
     spf_x64_call_relok(kod, bis_text("sss_rt_init"));
     spf_x64_mov_ri64(kod, a0, umg_gr);
-    spf_x64_mov_ri64(kod, a1, mb->modul->umgebung_temp_versatz);
     spf_x64_call_relok(kod, bis_text("sss_rt_faden_vorbereiten"));
     x64_rt_aufruf_0(kod, "sss_rt_umgebung_laden");
     spf_x64_mov_rr(kod, SPF_X64_UMGEBUNG, SPF_X64_RAX);
@@ -2934,7 +2933,6 @@ spf_x64_übersetzen_ziel(
         mb.modul_info_relro_versatz = x64_dp_ausrichten(&mb.relro, 8);
         g64 umg_gr = modul->umgebung_größe > 0 ? modul->umgebung_größe : 64;
         x64_dp_u64(&mb.relro, (n64)umg_gr);
-        x64_dp_u64(&mb.relro, (n64)modul->umgebung_temp_versatz);
 
         n32 td_off = (n32)bis_sf_anzahl(&mb.relro.bytes);
         x64_dp_u64(&mb.relro, 0);
@@ -3596,7 +3594,6 @@ static const char sss_rt_eingebettet[] =
     "static uint32_t sss_nächster_faden_index = 1;\n"
     "static _Thread_local int64_t sss_eigene_kennung = 0;\n"
     "static uint64_t sss_umgebung_größe = 64;\n"
-    "static int64_t sss_temp_versatz = -1;\n"
     "static void\n"
     "sss_faden_panik(const char* meldung)\n"
     "{\n"
@@ -3605,10 +3602,9 @@ static const char sss_rt_eingebettet[] =
     "    exit(1);\n"
     "}\n"
     "void\n"
-    "sss_rt_faden_vorbereiten(int64_t umgebung_größe, int64_t temp_versatz)\n"
+    "sss_rt_faden_vorbereiten(int64_t umgebung_größe)\n"
     "{\n"
     "    sss_umgebung_größe = umgebung_größe > 0 ? (uint64_t)umgebung_größe : 64;\n"
-    "    sss_temp_versatz = temp_versatz;\n"
     "}\n"
     "static void\n"
     "sss_faden_laufen(sss_faden_t* faden)\n"
@@ -3683,7 +3679,6 @@ static const char sss_rt_eingebettet[] =
     "        faden->kennung = sss_fäden_anzahl + 1;\n"
     "        uint32_t index = sss_nächster_faden_index;\n"
     "        memcpy(faden->umgebung, &index, sizeof(index));\n"
-    "        if (sss_temp_versatz >= 0) memset(faden->umgebung + sss_temp_versatz, 0, 16);\n"
     "        faden->zustand = SSS_FADEN_OFFEN;\n"
     "        if (sss_faden_erzeugen(faden, größe))\n"
     "        {\n"
@@ -3753,7 +3748,6 @@ static const char sss_rt_eingebettet[] =
     "typedef struct sss_rt_modul_t\n"
     "{\n"
     "    int64_t umgebung_größe;\n"
-    "    int64_t temp_versatz;\n"
     "    const char* const* texte_daten;\n"
     "    const int64_t* texte_längen;\n"
     "    int64_t texte_anzahl;\n"
@@ -3828,7 +3822,6 @@ static const char sss_rt_eingebettet[] =
     "    if (quelle != NULL) memcpy(sss_basis_umgebung, quelle, (size_t)gr);\n"
     "    uint32_t null_index = 0;\n"
     "    memcpy(sss_basis_umgebung, &null_index, sizeof(null_index));\n"
-    "    if (sss_temp_versatz >= 0 && (uint64_t)sss_temp_versatz + 16ULL <= gr) memset(sss_basis_umgebung + sss_temp_versatz, 0, 16);\n"
     "}\n"
     "static uint32_t\n"
     "sss_faden_index_ziehen(void)\n"
@@ -3850,7 +3843,6 @@ static const char sss_rt_eingebettet[] =
     "    uint8_t* umg = arena + umg_adr;\n"
     "    if (basis != NULL) memcpy(umg, basis, (size_t)umg_gr);\n"
     "    memcpy(umg, &faden_index, sizeof(faden_index));\n"
-    "    if (sss_temp_versatz >= 0 && (uint64_t)sss_temp_versatz + 16ULL <= umg_gr) memset(umg + sss_temp_versatz, 0, 16);\n"
     "    sss_a = arena; sss_cap = kap; sss_sp = sss_al(umg_adr + umg_gr, 16ULL);\n"
     "    sss_umg = umg; sss_umg_gemerkt = NULL; memset(sss_erg, 0, sizeof(sss_erg)); sss_eigene_kennung = 0;\n"
     "#if defined(_WIN32) || defined(WIN32)\n"
@@ -3879,7 +3871,6 @@ static const char sss_rt_eingebettet[] =
     "        if (modul == NULL) { SSS_EXPORT_ENTSPERREN(); sss_faden_panik(\"Export ohne Modulbeschreibung aufgerufen\"); }\n"
     "        sss_td = modul->texte_daten; sss_tl = modul->texte_längen; sss_ta = modul->texte_anzahl;\n"
     "        sss_umgebung_größe = modul->umgebung_größe > 0 ? (uint64_t)modul->umgebung_größe : 64ULL;\n"
-    "        sss_temp_versatz = modul->temp_versatz;\n"
     "        sss_fremdfaden_schlüssel_sicherstellen();\n"
     "        sss_fremdfaden_arena_anlegen(0, NULL);\n"
     "        if (modul->init_routine != NULL) modul->init_routine(sss_umg);\n"

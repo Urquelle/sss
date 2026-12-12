@@ -484,6 +484,53 @@ sem_umgebung_platz(
     return neu.versatz;
 }
 
+// Die Standardbibliothek gibt den eingebauten Speicherwirt-Feldern ihren Anfangswert, mit
+// `#umgebung`-Deklarationen unter deren Namen. Sie behalten ihren festen Platz.
+static w32
+sem_umgebung_eingebauten_standard_setzen(
+    BIS_speicher_t* speicher, SEM_t* semantik, SYN_knoten_t* dekl, BIS_text_t name, SPF_spanne_t spanne,
+    SEM_datentyp_t* dt)
+{
+    g64 versatz;
+    if (bis_text_ist_gleich(name, bis_text("speicherwirt")))
+    {
+        versatz = SEM_UMGEBUNG_SPEICHERWIRT_VERSATZ;
+    }
+    else if (bis_text_ist_gleich(name, bis_text("temp_speicherwirt")))
+    {
+        versatz = SEM_UMGEBUNG_TEMP_SPEICHERWIRT_VERSATZ;
+    }
+    else
+    {
+        return false;
+    }
+    if (!spf_syn_pfad_ist_mitgeliefert(dekl->spanne.von.quelldatei))
+    {
+        return false; // in Programmen bleibt es eine doppelte Eigenschaft
+    }
+
+    SEM_umgebung_feld_t neu = {
+        .name = name,
+        .versatz = versatz,
+        .datentyp = dt,
+        .standard = dekl->deklaration->initialisierung,
+        .spanne = spanne,
+        .eingebaut = true,
+    };
+    SEM_umgebung_plan_t* plan = semantik->umgebung_plan;
+    for (n64 i = 0; i < bis_sf_anzahl(&plan->felder); ++i)
+    {
+        SEM_umgebung_feld_t* feld = bis_sf_element(&plan->felder, i);
+        if (bis_text_ist_gleich(feld->name, name))
+        {
+            *feld = neu;
+            return true;
+        }
+    }
+    bis_sf_hinzufügen(speicher, &plan->felder, neu);
+    return true;
+}
+
 // In einem Modul kann die `Umgebung` noch wachsen, nachdem ein sie enthaltender Typ schon
 // ausgelegt ist; seine Versätze wären dann falsch. Dort ist nur ein Zeiger möglich.
 static void
@@ -638,6 +685,11 @@ sem_umgebung_typ_synthetisieren(BIS_speicher_t* speicher, SEM_t* semantik)
         {
             SYN_knoten_t* nk = bis_feld_zgr_element(dekl->deklaration->namen, ni);
             BIS_text_t fn = nk->ausdruck->bezeichner.wert;
+            if (sem_umgebung_eingebauten_standard_setzen(speicher, semantik, dekl, fn, nk->spanne, fdt))
+            {
+                sem_verweis_auf(semantik, fn, nk->spanne, nk->spanne, SPF_NAME_FELD, fdt);
+                continue;
+            }
             if (!sem_datentyp_schablone_eigenschaft_hinzufügen(speicher, u_dt, fdt, 0, fn))
             {
                 spf_diagnostik_melden_fehler_eigenschaft_bereits_vorhanden(

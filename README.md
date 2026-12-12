@@ -87,7 +87,7 @@ node s/wasm_prüfen.mjs                  # alle Beispiele nativ und als WebAssem
 ```
 
 - Der Wirt blendet den Ordner mit `std/` als `/sss` ein.
-- Fäden und fremder Code (`fremd`) gibt es dort nicht; der Ersteller meldet das als Fehler. Auch `std/seiten.sss` und `std/parallel.sss` brauchen sie.
+- Fäden und fremder Code (`fremd`) gibt es dort nicht; der Ersteller meldet das als Fehler. Auch `SeitenWirt` (also der Standard von `umgebung/speicherwirt`) und `std/parallel.sss` brauchen sie.
 - `#wenn` sieht als Ziel Linux.
 - Diagnosen erscheinen ohne Terminal-Verknüpfungen.
 - `s\c.bat` löscht `e/` und damit auch `e/wasm/`; danach neu bauen.
@@ -345,7 +345,7 @@ Ausführen || () -> G32
 
 ### 7. Implizite Umgebung (`umgebung`, `#umgebung`, `mit umgebung`)
 
-`umgebung` ist ein impliziter, per Aufrufrahmen propagierter Kontext (u. a. `thread_index`, `speicherwirt`, `temp_speicherwirt`). Er lässt sich modular über `#umgebung` erweitern und ausschließlich lexikalisch per `mit umgebung/feld = wert { }` bzw. `mit umgebung = neue { }` ersetzen — mit garantierter LIFO-Wiederherstellung bei jedem Ausstieg (`ergo`, `raus`, `weiter`, `oder_ergo`):
+`umgebung` ist ein impliziter, per Aufrufrahmen propagierter Kontext (u. a. `thread_index`, `speicherwirt`, `temp_speicherwirt`). Mit `#lade "std/speicher.sss"` zeigen beide Speicherwirte ab Programmstart auf einen `SeitenWirt` (Seiten vom Betriebssystem), auch in neuen `Umgebung`-Werten und Fäden. Er lässt sich modular über `#umgebung` erweitern und ausschließlich lexikalisch per `mit umgebung/feld = wert { }` bzw. `mit umgebung = neue { }` ersetzen — mit garantierter LIFO-Wiederherstellung bei jedem Ausstieg (`ergo`, `raus`, `weiter`, `oder_ergo`):
 
 ```sss
 #umgebung protokoll_stufe | G32 = 1.
@@ -610,7 +610,6 @@ Einzelheiten: [`k/conditional-compilation.md`](k/conditional-compilation.md).
 
 ```sss
 #lade "std/speicher.sss"
-#lade "std/seiten.sss"   ## lädt speicher.sss selbst mit
 
 Ausführen || () -> G32
 {
@@ -623,7 +622,7 @@ Ausführen || () -> G32
 }
 ```
 
-Jede Anforderung belegt mindestens eine Seite (4 KiB) und kostet einen Systemaufruf. Der Wirt ist fadensicher.
+Jede Anforderung belegt mindestens eine Seite (4 KiB) und kostet einen Systemaufruf. Der Wirt ist fadensicher. Er ist der Standard von `umgebung/speicherwirt`; für viele kleine Anforderungen mit `mit umgebung/speicherwirt = …` eine Arena einsetzen.
 
 ### 14. Atomare Operationen (`Atomar`)
 
@@ -737,6 +736,7 @@ Alle Kernfeatures lassen sich direkt mit dem Ersteller ausführen:
 | [`d/beispiel_parallel.sss`](d/beispiel_parallel.sss) | Fäden, `Sperre`, `Bedingung`, `umgebung` je Faden | `e/sss d/beispiel_parallel.sss` |
 | [`d/beispiel_atomar.sss`](d/beispiel_atomar.sss) | `Atomar`: atomare Operationen | `e/sss d/beispiel_atomar.sss` |
 | [`d/beispiel_seitenwirt.sss`](d/beispiel_seitenwirt.sss) | `SeitenWirt` mit `VirtualAlloc`/`mmap`, `ArenaWirt` darauf | `e/sss d/beispiel_seitenwirt.sss` |
+| [`d/beispiel_standardwirt.sss`](d/beispiel_standardwirt.sss) | `umgebung/speicherwirt` ab Programmstart, in `{}` und in Fäden | `e/sss d/beispiel_standardwirt.sss` |
 | [`d/beispiel_bedingte_uebersetzung.sss`](d/beispiel_bedingte_uebersetzung.sss) | `#wenn`, `#fehler`, `fremd` je Plattform | `e/sss d/beispiel_bedingte_uebersetzung.sss` |
 | [`d/beispiel_bedingte_generik.sss`](d/beispiel_bedingte_generik.sss) | `#wenn` in Typen, `impl`, `fremd` und Generik | `e/sss d/beispiel_bedingte_generik.sss` |
 | [`d/beispiel_konstanten.sss`](d/beispiel_konstanten.sss) | Eigene Konstanten (`Name \|\| …`) und `#wenn` damit | `e/sss d/beispiel_konstanten.sss` |

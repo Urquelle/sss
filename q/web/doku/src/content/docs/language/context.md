@@ -8,6 +8,10 @@ sidebar:
 `umgebung` ("environment") is a context passed implicitly from caller to callee. It holds among
 other things `thread_index`, `speicherwirt` (allocator) and `temp_speicherwirt`.
 
+With `#lade "std/speicher.sss"` both allocators point to a [`SeitenWirt`](../../library/memory/)
+from program start on, also in global initializers, in a new `Umgebung` value (`{}`) and in new
+threads. A new thread never gets the creator's `temp_speicherwirt`.
+
 Programs add fields with `#umgebung`. A value is replaced only lexically, with
 `mit umgebung/field = value { }` or `mit umgebung = new { }`, and restored on every way out
 (`ergo`, `raus`, `weiter`, `oder_ergo`).

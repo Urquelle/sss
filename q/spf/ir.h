@@ -156,6 +156,7 @@ struct SPF_ir_anweisung_t
     g32 arg_anzahl;      // Anzahl Argumente
     g32 sonst_arg_start; // Startindex in routine->aufruf_argumente fuer VERZWEIGUNG-Sonst
     g32 sonst_arg_anzahl;// Anzahl Argumente fuer VERZWEIGUNG-Sonst
+    w32 standard_wirt;   // VTABLE_ADRESSE aus dem Anfangswert von umgebung/speicherwirt
 };
 
 struct SPF_ir_block_t
@@ -171,6 +172,7 @@ struct SPF_ir_block_t
 
 struct SPF_ir_routine_t
 {
+    w32 liest_standardwirt; // liest speicherwirt oder temp_speicherwirt der umgebung
     g32 id;
     BIS_text_t name;
     SPF_ir_typ_e rückgabe_typ;
@@ -233,7 +235,6 @@ struct SPF_ir_modul_t
     g32 haupt_routine_id;
     g32 init_routine_id;
     SPF_sicherheits_modus_e sicherheits_modus;
-    g64 umgebung_temp_versatz; // Platz von temp_speicherwirt in der umgebung, sonst -1
     g64 umgebung_größe;
 };
 
@@ -303,8 +304,11 @@ w32 spf_ir_modul_prüfen(
     SPF_ir_modul_t* modul,
     SPF_diagnostik_t* diagnostik);
 
-// Erste fremde Routine, die von `start_id` (oder der Initialisierung) statisch erreichbar ist, sonst NULL
+// Erste fremde Routine, die von `start_id` (oder der Initialisierung) statisch erreichbar ist, sonst NULL.
+// Der Standard-Speicherwirt zählt mit, sobald erreichbarer Code umgebung/speicherwirt liest.
 SPF_ir_routine_t* spf_ir_fremd_erreichbar(BIS_speicher_t* speicher, SPF_ir_modul_t* modul, g32 start_id);
+// Ohne den Standard-Speicherwirt: für Fehler vor dem Lauf. Ob er wirklich anfordert, zeigt erst der Lauf.
+SPF_ir_routine_t* spf_ir_fremd_ausdrücklich_erreichbar(BIS_speicher_t* speicher, SPF_ir_modul_t* modul, g32 start_id);
 // Je Routine, ob sie zur Laufzeit von `start_id`, der Initialisierung oder einem Export erreichbar ist
 n8* spf_ir_laufzeit_routinen(BIS_speicher_t* speicher, SPF_ir_modul_t* modul, g32 start_id);
 // Ob von dort ein Fadenstart statisch erreichbar ist

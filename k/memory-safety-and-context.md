@@ -52,7 +52,7 @@ Normal pointers and slices are **always non-null**. Optional pointers are repres
 ### 2.4 Build Safety Modes & Runtime Checks
 
 SSS provides four Zig-style compilation safety profiles:
-- **`Debug`** (default): All safety checks enabled; default `umgebung/speicherwirt` is `PrüfWirt` (debug GPA with leak & use-after-free detection).
+- **`Debug`** (default): All safety checks enabled; default `umgebung/speicherwirt` is `PrüfWirt` (debug GPA with leak & use-after-free detection). *Not yet implemented:* every mode starts with `SeitenWirt` (3.2).
 - **`ReleaseSicher`**: Optimized builds with runtime safety checks kept active.
 - **`ReleaseSchnell`**: Maximum runtime performance; bounds & overflow checks may be stripped.
 - **`ReleaseKlein`**: Optimized for binary size.
@@ -93,6 +93,8 @@ Umgebung || schablone
 }
 ```
 
+**Default allocator** (`sss-2cw`). `speicherwirt` and `temp_speicherwirt` exist when `std/speicher.sss` is loaded, and then point to one `SeitenWirt` from program start on, including global initializers, new `Umgebung` values and new threads. The library sets this with `#umgebung` declarations under the built-in names, which only shipped modules may do. `SeitenWirt` calls the operating system, so it counts as foreign code once reachable code reads one of the two fields: then the VM needs permission and a `#!` is skipped without it. Errors before a run (`--ohne-fremd`, WebAssembly) ignore it; a program that really allocates with it there stops at run time. A program with its own `Speicherwirt` contract and without the library has no default.
+
 ### 3.3 Replacing the Context (`mit umgebung`)
 
 Like Jai's `push_context`, callers override `umgebung` strictly within a lexical scope so temporary allocators or loggers never leak past the block:
@@ -121,7 +123,7 @@ When execution leaves the block (including via `ergo` or `raus`), the previous `
 
 Analogous to Jai's `#add_context`, any module may append typed fields to `Umgebung` at compile time. All files of a program share one layout; equal names share one slot and must have the same type, and the importer's default wins over the module's. A file sees the fields it declares or `#lade`s itself and those of the modules it `#import`s, including their imports; its own declaration takes precedence. Because the layout may still grow while an imported module is analysed, such a module cannot use `Umgebung` as part of another type (field, array, `variante`); `*Umgebung` works.
 
-A default with an explicit type may call routines; it is evaluated once at program start, in declaration order. Every added field **must** specify a default initializer so default-constructed `Umgebung` instances remain valid everywhere. A new `Umgebung` value (`neue | Umgebung.`, `{}`, omitted fields) carries these defaults: they are evaluated once at program start and copied from there. The built-in fields are zero in a new value, as at program start.
+A default with an explicit type may call routines; it is evaluated once at program start, in declaration order. Every added field **must** specify a default initializer so default-constructed `Umgebung` instances remain valid everywhere. A new `Umgebung` value (`neue | Umgebung.`, `{}`, omitted fields) carries these defaults: they are evaluated once at program start and copied from there. The built-in fields of a new value are the ones from program start (3.2).
 
 ```sss
 #umgebung anfrage_id | N64 = 0.

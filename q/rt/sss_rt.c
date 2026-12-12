@@ -695,7 +695,6 @@ static int64_t sss_fäden_platz = 0;
 static uint32_t sss_nächster_faden_index = 1;
 static _Thread_local int64_t sss_eigene_kennung = 0; // Hauptfaden: 0
 static uint64_t sss_umgebung_größe = 64;
-static int64_t sss_temp_versatz = -1; // Platz von temp_speicherwirt in der umgebung
 
 static void
 sss_faden_panik(const char* meldung)
@@ -706,10 +705,9 @@ sss_faden_panik(const char* meldung)
 }
 
 void
-sss_rt_faden_vorbereiten(int64_t umgebung_größe, int64_t temp_versatz)
+sss_rt_faden_vorbereiten(int64_t umgebung_größe)
 {
     sss_umgebung_größe = umgebung_größe > 0 ? (uint64_t)umgebung_größe : 64;
-    sss_temp_versatz = temp_versatz;
 }
 
 static void
@@ -788,12 +786,11 @@ sss_rt_faden_starten(void* routine, void* daten, uint64_t stapel_größe, const 
     }
     if (faden->stapel != NULL && faden->umgebung != NULL && sss_fäden_anzahl < sss_fäden_platz)
     {
-        // Kopie der umgebung vom Startzeitpunkt: eigener thread_index, kein temp_speicherwirt
+        // Kopie der umgebung vom Startzeitpunkt: eigener thread_index
         memcpy(faden->umgebung, umgebung, (size_t)sss_umgebung_größe);
         faden->kennung = sss_fäden_anzahl + 1;
         uint32_t index = sss_nächster_faden_index;
         memcpy(faden->umgebung, &index, sizeof(index));
-        if (sss_temp_versatz >= 0) memset(faden->umgebung + sss_temp_versatz, 0, 16);
         faden->zustand = SSS_FADEN_OFFEN;
         if (sss_faden_erzeugen(faden, größe))
         {
@@ -869,11 +866,10 @@ sss_faden_abschluss(void)
 // }}}
 
 // Export-Laufzeit (k/ffi.md 5.6) {{{
-// Modulbeschreibung vom x64-Backend (festes 48-Byte-Layout: sechs 8-Byte-Felder).
+// Modulbeschreibung vom x64-Backend (festes 40-Byte-Layout: fünf 8-Byte-Felder).
 typedef struct sss_rt_modul_t
 {
     int64_t umgebung_größe;
-    int64_t temp_versatz;
     const char* const* texte_daten;
     const int64_t* texte_längen;
     int64_t texte_anzahl;
@@ -979,10 +975,6 @@ sss_basis_umgebung_speichern(const void* quelle)
     }
     uint32_t null_index = 0;
     memcpy(sss_basis_umgebung, &null_index, sizeof(null_index));
-    if (sss_temp_versatz >= 0 && (uint64_t)sss_temp_versatz + 16ULL <= gr)
-    {
-        memset(sss_basis_umgebung + sss_temp_versatz, 0, 16);
-    }
 }
 
 static uint32_t
@@ -1016,10 +1008,6 @@ sss_fremdfaden_arena_anlegen(uint32_t faden_index, const void* basis)
         memcpy(umg, basis, (size_t)umg_gr);
     }
     memcpy(umg, &faden_index, sizeof(faden_index));
-    if (sss_temp_versatz >= 0 && (uint64_t)sss_temp_versatz + 16ULL <= umg_gr)
-    {
-        memset(umg + sss_temp_versatz, 0, 16);
-    }
 
     sss_rt_arena = arena;
     sss_rt_arena_kap = kap;
@@ -1074,7 +1062,6 @@ sss_rt_export_betreten(const sss_rt_modul_t* modul)
         sss_rt_texte_längen = modul->texte_längen;
         sss_rt_texte_anzahl = modul->texte_anzahl;
         sss_umgebung_größe = modul->umgebung_größe > 0 ? (uint64_t)modul->umgebung_größe : 64ULL;
-        sss_temp_versatz = modul->temp_versatz;
         sss_fremdfaden_schlüssel_sicherstellen();
 
         sss_fremdfaden_arena_anlegen(0, NULL);

@@ -2257,6 +2257,7 @@ opt_aufruf_einbetten(
     n64 z_block_anz = bis_sf_anzahl(&ziel->blöcke);
     g32* block_karte = (g32*)speicher->Anfordern(
         speicher, (g64)(z_block_anz > 0 ? z_block_anz : 1) * (g64)sizeof(g32));
+    aufrufer->liest_standardwirt = aufrufer->liest_standardwirt || ziel->liest_standardwirt;
     for (n64 bi = 0; bi < z_block_anz; ++bi)
     {
         SPF_ir_block_t* klon = spf_ir_block_hinzufügen(speicher, aufrufer, bis_text("inline"));

@@ -41,12 +41,11 @@ Ausführen || () -> G32
 
 ## Pages from the operating system
 
-`SeitenWirt` in `std/seiten.sss` gets memory directly from the operating system. Each request takes
+`SeitenWirt` gets memory directly from the operating system. Each request takes
 at least one page (4 KiB) and costs a system call. It is thread-safe.
 
 ```sss
 #lade "std/speicher.sss"
-#lade "std/seiten.sss"
 
 Ausführen || () -> G32
 {
@@ -59,7 +58,24 @@ Ausführen || () -> G32
 }
 ```
 
-`SeitenWirt` calls C and is therefore not available in the playground.
+It is the default of `umgebung/speicherwirt` and `umgebung/temp_speicherwirt`, so allocating works
+without setting anything up:
+
+```sss
+#lade "std/speicher.sss"
+
+Ausführen || () -> G32
+{
+    block; fehler |= AnfordernBytes(16).   ## one page from the operating system
+    annahme(fehler == SpeicherFehler/KeinFehler).
+    FreigebenBytes(block).
+    ergo 0.
+}
+```
+
+For many small requests, put an arena in its place with `mit umgebung/speicherwirt = …`.
+`SeitenWirt` calls C. In the playground and with `--ohne-fremd` a request to it stops the program,
+so use `PufferWirt` or `ArenaWirt` there.
 
 ## Reference
 

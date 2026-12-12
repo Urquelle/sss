@@ -9,6 +9,7 @@
 #include "spf/senker.h"
 #include "spf/syntax.h"
 #include "spf/vm.h"
+#include "spf/vm_fremd.h"
 #include "spf/zone.h"
 
 #include <math.h>
@@ -1691,6 +1692,44 @@ ir_vm_prüfer_umgebung_und_mit_umgebung_prüfen(SPF_schöpfer_t* schöpfer, IR_V
         0);
     TEST_ANNAHME_GL_G32(1, aufruf.kompilierung_ok, "#umgebung mit Aufruf: Kompilierung fehlgeschlagen");
     TEST_ANNAHME_GL_G32(1521, (g32)aufruf.vm_ergebnis.rückgabe_ganz, "#umgebung-Standard wird einmal ausgewertet");
+
+    // std/speicher.sss gibt speicherwirt und temp_speicherwirt einen Standard: ab Programmstart,
+    // schon für globale Initialisierungen, und in neu gebildeten Werten
+    QS_e2e_ergebnis_t wirt = qs_e2e_ausführen(schöpfer, "umgebung_wirt.sss",
+        "#lade \"std/speicher.sss\"\n"
+        "Länge || () -> N64 { b; f |= AnfordernBytes(8). annahme(f == SpeicherFehler/KeinFehler). ergo b/länge. }\n"
+        "start | N64 = Länge().\n"
+        "Ausführen || () -> G32 {\n"
+        "    sum | N64 = start * 100 + Länge().\n"
+        "    mit umgebung = {} { sum = sum * 100 + Länge(). }\n"
+        "    t; f |= AnfordernBytes(3; umgebung/temp_speicherwirt).\n"
+        "    ergo G32(sum * 10 + t/länge).\n"
+        "}\n",
+        0);
+    TEST_ANNAHME_GL_G32(1, wirt.kompilierung_ok, "Standard-Speicherwirt: Kompilierung fehlgeschlagen");
+    BIS_speicher_t* sp = schöpfer->pspeicher;
+    SPF_backend_t vm = spf_vm_backend();
+    void* artefakt = vm.Übersetzen(sp, wirt.ir_modul, spf_diagnostik(sp));
+    TEST_ANNAHME(artefakt != NULL, "Standard-Speicherwirt: VM-Übersetzung");
+    SPF_fremd_t* fremd = spf_fremd_erstellen(sp);
+    SPF_backend_optionen_t wirt_opt = { .fremd = fremd };
+    SPF_backend_ergebnis_t wirt_erg = vm.Ausführen(sp, artefakt, bis_text("Ausführen"), wirt_opt);
+    spf_fremd_freigeben(fremd);
+    TEST_ANNAHME(wirt_erg.erfolgreich, "Standard-Speicherwirt: VM-Ausführung");
+    TEST_ANNAHME_GL_G32(80808 * 10 + 3, (g32)wirt_erg.rückgabe_ganz, "Standard-Speicherwirt muss überall gesetzt sein");
+
+    // Nur wer den Wirt aus der umgebung liest, gilt als fremd; vor dem Lauf zählt er nie
+    QS_e2e_ergebnis_t ohne = qs_e2e_ausführen(schöpfer, "umgebung_ohne_wirt.sss",
+        "#lade \"std/speicher.sss\"\n"
+        "Ausführen || () -> G32 { ergo 0. }\n",
+        0);
+    TEST_ANNAHME_GL_G32(1, ohne.kompilierung_ok, "Ohne Speicherwirt: Kompilierung fehlgeschlagen");
+    TEST_ANNAHME(spf_ir_fremd_erreichbar(sp, ohne.ir_modul, ohne.ir_modul->haupt_routine_id) == NULL,
+        "Ein ungenutzter Standard-Speicherwirt macht das Programm nicht fremd");
+    TEST_ANNAHME(spf_ir_fremd_erreichbar(sp, wirt.ir_modul, wirt.ir_modul->haupt_routine_id) != NULL,
+        "Wer den Standard-Speicherwirt liest, erreicht fremden Code");
+    TEST_ANNAHME(spf_ir_fremd_ausdrücklich_erreichbar(sp, wirt.ir_modul, wirt.ir_modul->haupt_routine_id) == NULL,
+        "Vor dem Lauf zählt der Standard-Speicherwirt nicht");
 
     const char* abgelehnt[] = {
         "#umgebung stufe | G32 = 1.\nAusführen || () -> G32 { schiebe_umgebung/stufe = 3 { } ergo 0. }\n",

@@ -1,0 +1,77 @@
+## Beispielprogramm: umgebung/speicherwirt ist ab Programmstart gesetzt
+## Ausführen: e/sss d/beispiel_standardwirt.sss
+## Nativ:     e/sss --backend x64 -o e/standardwirt.exe d/beispiel_standardwirt.sss
+
+#lade "std/speicher.sss"
+Parallel || #import "std/parallel.sss".
+
+## Schon globale Initialisierungen dürfen anfordern
+BLOCKGRÖSSE || () -> N64
+{
+    block; fehler |= AnfordernBytes(64).
+    annahme(fehler == SpeicherFehler/KeinFehler).
+    größe | N64 = block/länge.
+    FreigebenBytes(block).
+    ergo größe.
+}
+
+start_größe | N64 = BLOCKGRÖSSE().
+
+Ergebnis || schablone { wert | G32. }
+
+Arbeite || (ergebnis | *Ergebnis)
+{
+    ## Auch ein neuer Faden hat beide Wirte, temp_speicherwirt wie beim Programmstart
+    block; fehler |= AnfordernBytes(32; umgebung/temp_speicherwirt).
+    annahme(fehler == SpeicherFehler/KeinFehler).
+    block[0] = 7.
+    ergebnis/wert = G32(block[0]).
+    FreigebenBytes(block; umgebung/temp_speicherwirt).
+}
+
+Ausführen || () -> G32
+{
+    annahme(start_größe == 64).
+
+    ## 1. Ohne »mit umgebung«: der SeitenWirt holt Seiten vom Betriebssystem
+    block; fehler |= AnfordernBytes(16).
+    annahme(fehler == SpeicherFehler/KeinFehler).
+    block[15] = 42.
+    annahme(block[15] == 42).
+    FreigebenBytes(block).
+
+    ## 2. Ein neu gebildeter Umgebung-Wert trägt denselben Standard
+    mit umgebung = {}
+    {
+        neu; f |= AnfordernBytes(8).
+        annahme(f == SpeicherFehler/KeinFehler).
+        FreigebenBytes(neu).
+    }
+
+    ## 3. Wie gewohnt ersetzbar
+    puffer | [64]N8.
+    arena | ArenaWirt = ArenaWirt/Neu(puffer).
+    mit umgebung/speicherwirt = &arena
+    {
+        a; f |= AnfordernBytes(8).
+        annahme(f == SpeicherFehler/KeinFehler).
+    }
+    belegt |= arena/Belegt().
+    annahme(belegt == 8).
+
+    ## 4. Fäden
+    ergebnis | Ergebnis = { /wert = 0 }.
+    ## Er bekommt nie den temp_speicherwirt des Erzeugers: eine Arena wäre nicht fadensicher
+    mit umgebung/temp_speicherwirt = &arena
+    {
+        faden; faden_fehler |= Parallel/Starten(Arbeite; &ergebnis).
+        annahme(faden_fehler == Parallel/FadenFehler/KeinFehler).
+        Parallel/Warten(&faden).
+    }
+    annahme(ergebnis/wert == 7).
+    belegt = arena/Belegt().
+    annahme(belegt == 8).   ## die Arena hat der Faden nicht angerührt
+
+    #ausgabe »Standard-Speicherwirt: ok«
+    ergo 0.
+}

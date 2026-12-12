@@ -29,6 +29,7 @@ const ohneWasm = {
     parallel: fäden,
     pool: fäden,
     seitenwirt: fremd,
+    standardwirt: fäden,
 };
 // Hier steht jeder fremde Aufruf in `annahme` und entfällt mit »--modus schnell«
 const schnellOhneFremd = new Set(['bedingte_generik', 'bedingte_uebersetzung', 'fremd_bereich']);

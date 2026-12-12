@@ -148,11 +148,11 @@ _Avoid_: extern, FFI-Block, foreign
 Laufzeit-Zusicherungen (`annahme(bed).`) und Markierung unerreichbarer Pfade (`unerreichbar.`), aktiv in `Debug`/`ReleaseSicher` und weggelassen in `ReleaseSchnell`/`ReleaseKlein`, samt dem Ausdruck. Ruft er etwas auf, das laut Signatur schreiben kann (es bekommt einen Zeiger oder eine Sicht), warnt der Ersteller.
 
 **umgebung** / **mit umgebung**:
-Impliziter Thread-/Aufruf-Kontext (analog zu Jais `context`), der per Stack-Rahmen propagiert wird (`thread_index`, `speicherwirt`, `temp_speicherwirt` sowie `#umgebung`-Erweiterungen). Ein neu gebildeter `Umgebung`-Wert (`{}`) trägt die `#umgebung`-Standards, die eingebauten Felder sind null. Nur lesbar, änderbar ausschließlich lexikalisch per `mit umgebung = neue { ... }` oder `mit umgebung/feld = wert { ... }` mit LIFO-Wiederherstellung bei allen Ausstiegen. `mit umgebung.` macht die Felder als Namen sichtbar; sie lesen immer die gerade gültige `umgebung`.
+Impliziter Thread-/Aufruf-Kontext (analog zu Jais `context`), der per Stack-Rahmen propagiert wird (`thread_index`, `speicherwirt`, `temp_speicherwirt` sowie `#umgebung`-Erweiterungen). Ein neu gebildeter `Umgebung`-Wert (`{}`) trägt die `#umgebung`-Standards. `speicherwirt` und `temp_speicherwirt` zeigen ab Programmstart auf den `SeitenWirt` aus `std/speicher.sss` (**Standardwirt**); er zählt erst als fremder Code, wenn erreichbarer Code das Feld liest. Nur lesbar, änderbar ausschließlich lexikalisch per `mit umgebung = neue { ... }` oder `mit umgebung/feld = wert { ... }` mit LIFO-Wiederherstellung bei allen Ausstiegen. `mit umgebung.` macht die Felder als Namen sichtbar; sie lesen immer die gerade gültige `umgebung`.
 _Avoid_: schiebe_umgebung
 
 **Speicherwirt** (`d/std/speicher.sss`) & **Gepufferte E/A** (`d/std/ea.sss`):
-Standardbibliothek nach Zig-Vorbild: `Speicherwirt`-Vertrag (`Anfordern`, `Anpassen`, `Umziehen`, `Freigeben`) mit `PufferWirt`, `ArenaWirt` und `PrüfWirt` (Leck-Erkennung); gepufferte E/A mit `SchreiberQuelle`, `LeserQuelle`, `Suchbar`, `Schreiber`, `Leser`, `PufferSchreiber`, `PufferLeser` ohne globale Allokationen.
+Standardbibliothek nach Zig-Vorbild: `Speicherwirt`-Vertrag (`Anfordern`, `Anpassen`, `Umziehen`, `Freigeben`) mit `PufferWirt`, `ArenaWirt`, `PrüfWirt` (Leck-Erkennung) und `SeitenWirt` (Seiten vom Betriebssystem, Standardwirt); gepufferte E/A mit `SchreiberQuelle`, `LeserQuelle`, `Suchbar`, `Schreiber`, `Leser`, `PufferSchreiber`, `PufferLeser` ohne globale Allokationen.
 
 ## Compiler-Architektur
 

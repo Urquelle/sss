@@ -1,5 +1,7 @@
 ## Standardmodul: Speicher & Speicherwirt (Zig-Stil Allokator-Vertrag)
 
+#lade "seiten_system.sss"
+
 Option[T] || variante
 {
     Nichts.
@@ -304,3 +306,81 @@ impl Speicherwirt für PrüfWirt
         ego/basis/Freigeben(speicher; ausrichtung).
     }
 }
+
+## 4. SeitenWirt (PageAllocator — holt ganze Seiten direkt vom Betriebssystem)
+##
+## Jede Anforderung belegt mindestens eine Seite und kostet einen Systemaufruf. Für kleine
+## Anforderungen einen großen Block holen und mit ArenaWirt oder PufferWirt aufteilen.
+## Fadensicher: der Zähler wird atomar geändert, die Systemaufrufe sind es ohnehin.
+
+SeitenAtomar || #import "std/atomar.sss".
+
+SeitenWirt || schablone
+{
+    belegt | N64. ## Anzahl der noch nicht freigegebenen Blöcke
+}
+
+impl Speicherwirt für SeitenWirt
+{
+    Anfordern || (*ego; anzahl | N64; ausrichtung | N64) -> Option[[*]N8]
+    {
+        wenn anzahl == 0 ∨ ausrichtung > SEITEN_GRÖSSE()
+        {
+            ergo /Nichts.
+        }
+        erg | Option[[*]N8] = SeitenHolen(anzahl).
+        weiche erg
+        {
+            /Etwas(*) => { SeitenAtomar/Addieren(&ego/belegt; 1). }
+            /Nichts => {}
+        }
+        ergo erg.
+    }
+
+    ## Gelingt nur, solange gleich viele Seiten gebraucht werden: so bleibt die Länge,
+    ## mit der später freigegeben wird, passend zum belegten Bereich.
+    Anpassen || (*ego; alt | []N8; ausrichtung | N64; neue_größe | N64) -> Bool
+    {
+        wenn alt/länge == 0 ∨ neue_größe == 0
+        {
+            ergo unwahr.
+        }
+        ergo (alt/länge - 1) : SEITEN_GRÖSSE() == (neue_größe - 1) : SEITEN_GRÖSSE().
+    }
+
+    ## Bei Erfolg ist der alte Block ungültig; bei /Nichts bleibt er erhalten.
+    Umziehen || (*ego; alt | []N8; ausrichtung | N64; neue_größe | N64) -> Option[[*]N8]
+    {
+        wenn ego/Anpassen(alt; ausrichtung; neue_größe)
+        {
+            ergo /Etwas(alt/daten).
+        }
+        neu | Option[[*]N8] = ego/Anfordern(neue_größe; ausrichtung).
+        weiche neu
+        {
+            /Nichts => { ergo /Nichts. }
+            /Etwas(zgr) =>
+            {
+                kopieren | N64 = alt/länge.
+                wenn neue_größe < kopieren
+                {
+                    kopieren = neue_größe.
+                }
+                KopiereBytes(zgr; alt/daten; kopieren).
+                ego/Freigeben(alt; ausrichtung).
+                ergo /Etwas(zgr).
+            }
+        }
+    }
+
+    Freigeben || (*ego; speicher | []N8; ausrichtung | N64)
+    {
+        SeitenZurückgeben(speicher/daten; speicher/länge).
+        SeitenAtomar/Addieren(&ego/belegt; 18446744073709551615). ## Umlauf: entspricht -1
+    }
+}
+
+## Standard von »umgebung/speicherwirt« und »umgebung/temp_speicherwirt«
+standard_wirt | SeitenWirt = { /belegt = 0 }.
+#umgebung speicherwirt      | *dyn Speicherwirt = &standard_wirt.
+#umgebung temp_speicherwirt | *dyn Speicherwirt = &standard_wirt.

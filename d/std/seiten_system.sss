@@ -1,0 +1,58 @@
+## Standardmodul: Seiten vom Betriebssystem (Unterbau des SeitenWirts in »std/speicher.sss«)
+
+SEITEN_GRÖSSE || () -> N64 { ergo 4096. }
+
+#wenn BETRIEBSSYSTEM == /Windows
+{
+    SeitenSystem || fremd »kernel32«
+    {
+        VirtualAlloc || (adresse | Option[*N8]; größe | N64; art | N32; schutz | N32) -> Option[[*]N8].
+        VirtualFree  || (adresse | [*]N8; größe | N64; art | N32) -> G32.
+    }
+
+    SeitenHolen || (anzahl | N64) -> Option[[*]N8]
+    {
+        ## MEM_COMMIT | MEM_RESERVE, PAGE_READWRITE
+        ergo SeitenSystem/VirtualAlloc(/Nichts; anzahl; 12288; 4).
+    }
+
+    SeitenZurückgeben || (adresse | [*]N8; anzahl | N64)
+    {
+        ## MEM_RELEASE gibt die ganze Reservierung frei, die Größe muss 0 sein
+        ## Nie in annahme(…) aufrufen: im Modus »schnell« entfällt der ganze Ausdruck
+        gut |= SeitenSystem/VirtualFree(adresse; 0; 32768).
+        annahme(gut != 0).
+    }
+}
+sonst #wenn BETRIEBSSYSTEM == /Linux
+{
+    SeitenSystem || fremd »c«
+    {
+        mmap   || (adresse | Option[*N8]; größe | N64; schutz | G32; merkmale | G32; datei | G32; versatz | G64) -> [*]N8.
+        msync  || (adresse | [*]N8; größe | N64; merkmale | G32) -> G32.
+        munmap || (adresse | [*]N8; größe | N64) -> G32.
+    }
+
+    SeitenHolen || (anzahl | N64) -> Option[[*]N8]
+    {
+        ## PROT_READ | PROT_WRITE, MAP_PRIVATE | MAP_ANONYMOUS
+        adresse |= SeitenSystem/mmap(/Nichts; anzahl; 3; 34; -1; 0).
+        ## mmap meldet Fehler mit der Adresse -1. Sie liegt auf keiner Seitengrenze, deshalb
+        ## scheitert msync (MS_ASYNC) dafür und gelingt für jede echte Abbildung.
+        wenn SeitenSystem/msync(adresse; SEITEN_GRÖSSE(); 1) != 0
+        {
+            ergo /Nichts.
+        }
+        ergo /Etwas(adresse).
+    }
+
+    SeitenZurückgeben || (adresse | [*]N8; anzahl | N64)
+    {
+        fehler |= SeitenSystem/munmap(adresse; anzahl).
+        annahme(fehler == 0).
+    }
+}
+sonst
+{
+    #fehler »std/speicher.sss: Plattform nicht unterstützt«
+}

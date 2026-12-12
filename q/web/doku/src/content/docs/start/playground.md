@@ -25,6 +25,6 @@ Errors while typing, hover and completion come from the same language server as 
 whole program and reads the answers, which takes a few milliseconds, so the page needs no server and
 no special browser headers.
 
-Limits: threads and foreign (C) calls are not available, `SeitenWirt` calls the operating system and
+Limits: threads and foreign (C) calls are not available, `SeitenWirt` (the default of `umgebung/speicherwirt`) calls the operating system and
 therefore does not work either, and the output of a run is capped at 200,000 bytes. Compiler
 messages are in German.

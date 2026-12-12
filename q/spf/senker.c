@@ -104,8 +104,35 @@ senker_emit(SPF_senker_t* s, SPF_ir_anweisung_t anw, w32 mit_ziel)
         anw.ziel = SPF_IR_WERT_UNGÜLTIG;
     }
 
+    anw.standard_wirt = s->senkt_standard_wirt && anw.op == SPF_IR_OP_VTABLE_ADRESSE;
     spf_ir_anweisung_anfügen(s->speicher, s->aktuelle_routine, s->aktueller_block, anw);
     return anw.ziel;
+}
+
+// Merkt an der Routine, dass sie einen Speicherwirt aus der umgebung liest (spf_ir_fremd_erreichbar)
+static void
+senker_standardwirt_zugriff_merken(SPF_senker_t* s, const SYN_knoten_t* knoten)
+{
+    if (knoten == NULL || knoten->art != AST_KNOTEN_AUSDRUCK_EIGENSCHAFT || s->aktuelle_routine == NULL)
+    {
+        return;
+    }
+    const SYN_knoten_t* basis = knoten->ausdruck->eigenschaft.basis;
+    const SYN_knoten_t* eig = knoten->ausdruck->eigenschaft.eigenschaft;
+    SEM_datentyp_t* dt = basis != NULL ? basis->datentyp : NULL;
+    if (dt != NULL && dt->art == SPF_DATENTYP_ART_ZEIGER)
+    {
+        dt = dt->zeiger.basis;
+    }
+    if (dt == NULL || dt->art != SPF_DATENTYP_ART_SCHABLONE || !dt->ist_umgebung || eig == NULL)
+    {
+        return;
+    }
+    BIS_text_t name = eig->ausdruck->bezeichner.wert;
+    if (bis_text_ist_gleich(name, bis_text("speicherwirt")) || bis_text_ist_gleich(name, bis_text("temp_speicherwirt")))
+    {
+        s->aktuelle_routine->liest_standardwirt = true;
+    }
 }
 
 static g32
@@ -1471,6 +1498,7 @@ senker_lwert_adresse(SPF_senker_t* s, SYN_knoten_t* knoten)
     {
         return SPF_IR_WERT_UNGÜLTIG;
     }
+    senker_standardwirt_zugriff_merken(s, knoten);
 
     switch (knoten->art)
     {
@@ -2337,6 +2365,7 @@ static g32 senker_selbst_dahinter(SPF_senker_t* s, SYN_knoten_t* knoten);
 static g32
 senker_ausdruck_senken(SPF_senker_t* s, SYN_knoten_t* knoten)
 {
+    senker_standardwirt_zugriff_merken(s, knoten);
     while (knoten != NULL && knoten->art == AST_KNOTEN_AUSDRUCK_KLAMMER && knoten->ausdruck != NULL)
     {
         knoten = knoten->ausdruck->klammer.ausdruck;
@@ -4866,6 +4895,43 @@ senker_c_variadischer_aufruf_senken(SPF_senker_t* s, SYN_knoten_t* knoten, SPF_i
 }
 
 // Rumpf einer `#eingebaut`-Routine: Parameter holen, eine IR-Operation, Ergebnis zurückgeben
+// Die umgebung, die ein neuer Faden kopiert: temp_speicherwirt nie vom Erzeuger (eine Arena wäre
+// nicht fadensicher), sondern wie beim Programmstart. Gibt die bisherige umgebung zurück.
+static g32
+senker_faden_umgebung_setzen(SPF_senker_t* s)
+{
+    SEM_datentyp_t* u_dt = s->semantik != NULL ? s->semantik->umgebung_typ : NULL;
+    if (u_dt == NULL)
+    {
+        return SPF_IR_WERT_UNGÜLTIG;
+    }
+    g64 größe = senker_datentyp_größe(u_dt);
+    g32 alt = senker_umgebung_laden(s);
+    g32 neu = senker_emit_alloka(s, größe);
+    senker_emit_kopieren(s, neu, alt, größe);
+
+    g32 temp = senker_adresse_versetzen(s, neu, SEM_UMGEBUNG_TEMP_SPEICHERWIRT_VERSATZ);
+    if (s->standard_umgebung > 0)
+    {
+        // Ohne Standardwirt steht dort null
+        senker_emit_kopieren(s, temp, senker_adresse_versetzen(
+            s, senker_global_adresse(s, s->standard_umgebung - 1), SEM_UMGEBUNG_TEMP_SPEICHERWIRT_VERSATZ), 16);
+    }
+    else
+    {
+        SPF_ir_anweisung_t nullen = {
+            .op = SPF_IR_OP_NULLEN,
+            .typ = SPF_IR_TYP_EINHEIT,
+            .op1 = temp,
+            .op2 = SPF_IR_WERT_UNGÜLTIG,
+            .ganz_wert = 16,
+        };
+        senker_emit(s, nullen, false);
+    }
+    senker_umgebung_setzen(s, neu);
+    return alt;
+}
+
 static void
 senker_eingebaut_senken(SPF_senker_t* s, SPF_ir_routine_t* r, g32 eingebaut)
 {
@@ -4891,6 +4957,7 @@ senker_eingebaut_senken(SPF_senker_t* s, SPF_ir_routine_t* r, g32 eingebaut)
 
     if (eingebaut == SYN_EINGEBAUT_FADEN_ANLEGEN)
     {
+        g32 alt_umg_adr = senker_faden_umgebung_setzen(s);
         SPF_ir_anweisung_t start = {
             .op = SPF_IR_OP_FADEN_STARTEN,
             .typ = r->rückgabe_typ,
@@ -4900,7 +4967,12 @@ senker_eingebaut_senken(SPF_senker_t* s, SPF_ir_routine_t* r, g32 eingebaut)
             .arg_anzahl = 1,
         };
         bis_sf_hinzufügen(s->speicher, &r->aufruf_argumente, werte[2]);
-        senker_emit_rückgabe(s, senker_emit(s, start, true));
+        g32 kennung = senker_emit(s, start, true);
+        if (alt_umg_adr != SPF_IR_WERT_UNGÜLTIG)
+        {
+            senker_umgebung_setzen(s, alt_umg_adr);
+        }
+        senker_emit_rückgabe(s, kennung);
         return;
     }
     if (eingebaut == SYN_EINGEBAUT_FADEN_ABWARTEN)
@@ -6451,6 +6523,32 @@ senker_schleifen_allokas_hochziehen(SPF_senker_t* s, SPF_ir_routine_t* r)
     bis_sf_hinzufügen(s->speicher, &einstieg->anweisungen, sprung);
 }
 
+// Anfangswerte von speicherwirt und temp_speicherwirt in der laufenden und der Standard-umgebung
+static void
+senker_umgebung_eingebaute_setzen(SPF_senker_t* s)
+{
+    if (s->standard_umgebung <= 0)
+    {
+        return;
+    }
+    SEM_umgebung_plan_t* plan = s->semantik->umgebung_plan;
+    for (n64 i = 0; i < bis_sf_anzahl(&plan->felder); ++i)
+    {
+        SEM_umgebung_feld_t* feld = bis_sf_element(&plan->felder, i);
+        if (!feld->eingebaut)
+        {
+            continue;
+        }
+        g32 adr = senker_adresse_versetzen(s, senker_umgebung_laden(s), feld->versatz);
+        s->senkt_standard_wirt = true;
+        senker_ausdruck_in_ziel_senken(s, feld->standard, adr, feld->datentyp);
+        s->senkt_standard_wirt = false;
+        senker_emit_kopieren(s,
+            senker_adresse_versetzen(s, senker_global_adresse(s, s->standard_umgebung - 1), feld->versatz),
+            adr, senker_datentyp_größe(feld->datentyp));
+    }
+}
+
 SPF_ir_modul_t*
 spf_senker_ausführen(SPF_senker_t* senker)
 {
@@ -6499,6 +6597,12 @@ spf_senker_ausführen(SPF_senker_t* senker)
     g32 init_block_id = init_b->id;
     senker->modul->init_routine_id = init_r->id;
 
+    // Die Speicherwirte zuerst: schon globale Initialisierungen dürfen anfordern
+    senker->aktuelle_routine = init_r;
+    senker->aktueller_block = init_block_id;
+    senker_umgebung_eingebaute_setzen(senker);
+    init_block_id = senker->aktueller_block;
+
     // Pass 2: Alle Routinenruempfe & globale Initialisierungen senken
     if (senker->schöpfer != NULL && senker->schöpfer->module != NULL)
     {
@@ -6520,9 +6624,6 @@ spf_senker_ausführen(SPF_senker_t* senker)
     senker->modul->umgebung_größe = (senker->semantik != NULL && senker->semantik->umgebung_typ != NULL)
         ? senker->semantik->umgebung_typ->größe
         : 64;
-    senker->modul->umgebung_temp_versatz = (senker->semantik != NULL && senker->semantik->umgebung_typ != NULL)
-        ? SEM_UMGEBUNG_TEMP_SPEICHERWIRT_VERSATZ
-        : -1;
 
     // #umgebung-Standardwerte in __init initialisieren (Hauptprogramm und alle Module)
     senker->aktuelle_routine = init_r;
@@ -6535,7 +6636,8 @@ spf_senker_ausführen(SPF_senker_t* senker)
         {
             SEM_umgebung_feld_t* feld = bis_sf_element(&plan->felder, i);
             SYN_knoten_t* init = feld->standard;
-            if (init == NULL || !syn_ausdruck_gültig(init) || init->art == AST_KNOTEN_AUSDRUCK_UNDEFINIERT)
+            if (feld->eingebaut || init == NULL || !syn_ausdruck_gültig(init) ||
+                init->art == AST_KNOTEN_AUSDRUCK_UNDEFINIERT)
             {
                 continue;
             }

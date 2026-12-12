@@ -12,8 +12,8 @@ module with `#lade "std/name.sss"` (names go into your scope) or import it as a 
 
 | Module | Load as | Contents | Page |
 |---|---|---|---|
-| `std/speicher.sss` | `#lade` | `Speicherwirt` contract, `PufferWirt`, `ArenaWirt`, `PrüfWirt`, `Option[T]`, `SpeicherFehler` | [Allocators](../memory/) |
-| `std/seiten.sss` | `#lade` | `SeitenWirt`: whole pages from the operating system (loads `speicher.sss`) | [Allocators](../memory/) |
+| `std/speicher.sss` | `#lade` | `Speicherwirt` contract, `PufferWirt`, `ArenaWirt`, `PrüfWirt`, `SeitenWirt`, `Option[T]`, `SpeicherFehler` | [Allocators](../memory/) |
+| `std/seiten.sss` | `#lade` | only loads `speicher.sss`, which holds `SeitenWirt` | [Allocators](../memory/) |
 | `std/ea.sss` | `#lade` | `Schreiber`, `Leser`, `PufferSchreiber`, `PufferLeser`, `Konsole`, `Ausgabe`, `AusgabeZeile`, formatting | [Input and output](../io/), [Formatting](../formatting/) |
 | `std/atomar.sss` | `Atomar \|\| #import` | atomic `Laden`, `Speichern`, `Addieren`, `Tauschen`, `TauschenWenn`, `VergleichenTauschen` | [Threads and atomics](../../language/concurrency/) |
 | `std/parallel.sss` | `Parallel \|\| #import` | `Faden`, `Starten`, `Warten`, `Sperre`, `Bedingung`, `Pool`, `Aufgabe`, `Schlafen`, `ProzessorAnzahl` | [Threads and atomics](../../language/concurrency/) |

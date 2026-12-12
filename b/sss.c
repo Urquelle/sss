@@ -811,7 +811,7 @@ main(int argc, char* argv[])
             rückgabe_code = 1;
             goto aufräumen;
         }
-        SPF_ir_routine_t* fremd = spf_ir_fremd_erreichbar(schöpfer.pspeicher, ir_modul, start_id);
+        SPF_ir_routine_t* fremd = spf_ir_fremd_ausdrücklich_erreichbar(schöpfer.pspeicher, ir_modul, start_id);
         if (fremd != NULL && !bis_bs_hat_fremden_code())
         {
             fprintf(stderr,
