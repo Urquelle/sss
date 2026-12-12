@@ -1701,6 +1701,45 @@ semantik_prüfer_vertrag_impl_und_generiks_prüfen(SPF_schöpfer_t* schöpfer, S
     TEST_ANNAHME_GL_G32(1, spf_diagnostik_hat_meldung(*sem5->diagnostik, SPF_FEHLER_KENNUNG_VERTRAG_FEHLER),
         "Mehrdeutiger Methodenaufruf aus zwei Vertraegen muss Vertragsfehler melden");
 
+    // 6. Die impl darf hinter der Signatur stehen, die die Schranke prüft (auch wenn sie selbst
+    //    eine beschränkte Ausprägung als Ziel hat oder die Schablone sich selbst hinter Box nennt)
+    static char* schranke_vor_impl[] = {
+        "V || vertrag { W || (*ego) -> G32. }\n"
+        "Box || [T | V] schablone { w | T. }\n"
+        "Z || schablone { x | G32. }\n"
+        "Lies || (b | *Box[Box[Z]]) -> G32 { ergo b/w/w/x. }\n"
+        "impl V für Box[Z] { W || (*ego) -> G32 { ergo ego/w/x. } }\n"
+        "impl V für Z { W || (*ego) -> G32 { ergo ego/x. } }\n"
+        "Ausführen || () -> G32 { ergo 0. }\n",
+
+        "V || vertrag { W || (*ego) -> G32. }\n"
+        "Box || [T] schablone wobei T | V { w | T. }\n"
+        "Z || schablone { x | G32. }\n"
+        "Lies || (b | *Box[Z]) -> G32 { ergo b/w/W(). }\n"
+        "impl V für Z { W || (*ego) -> G32 { ergo ego/x. } }\n"
+        "Ausführen || () -> G32 { ergo 0. }\n",
+    };
+    for (g32 i = 0; i < 2; ++i)
+    {
+        SYN_asb_t* asb = semantik_prüfer_asb_erstellen(schöpfer, bis_text(schranke_vor_impl[i]));
+        SEM_t* sem = semantik_prüfer_semantik_ausführen(schöpfer, asb, true);
+        TEST_ANNAHME_GL_G32(0, bis_feld_anzahl(sem->diagnostik->meldungen),
+            "Eine spätere impl muss die Vertragsschranke in der Signatur erfüllen");
+    }
+
+    // 7. Die Suche nach der späteren impl meldet Unbekanntes nicht ein zweites Mal
+    SYN_asb_t* asb7 = semantik_prüfer_asb_erstellen(schöpfer, bis_text(
+        "V || vertrag { W || (*ego) -> G32. }\n"
+        "Box || [T | V] schablone { w | T. }\n"
+        "Z || schablone { x | G32. }\n"
+        "Lies || (b | *Box[Z]) -> G32 { ergo 0. }\n"
+        "impl V für Gibtsnicht { W || (*ego) -> G32 { ergo 1. } }\n"
+        "impl V für Z { W || (*ego) -> G32 { ergo ego/x. } }\n"
+        "Ausführen || () -> G32 { ergo 0. }\n"));
+    SEM_t* sem7 = semantik_prüfer_semantik_ausführen(schöpfer, asb7, true);
+    TEST_ANNAHME_GL_G32(1, bis_feld_anzahl(sem7->diagnostik->meldungen),
+        "Unbekannter Zieltyp einer impl darf nur einmal gemeldet werden");
+
     return prüfung_ergebnis_erfolg();
 }
 

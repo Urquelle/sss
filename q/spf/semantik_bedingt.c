@@ -269,40 +269,6 @@ sem_bedingt_vergleichen(
     return true;
 }
 
-// Wie bei den Schranken, aber auch vor dem Vorbereiten der `impl`: eine Signatur kann einen Typ
-// ausprägen, dessen `impl` noch nicht erfasst ist, und die Antwort darf davon nicht abhängen.
-static w32
-sem_bedingt_implementiert(BIS_speicher_t* speicher, SEM_t* semantik, SEM_datentyp_t* typ, SEM_datentyp_t* vertrag)
-{
-    if (sem_typ_implementiert_vertrag(semantik, typ, vertrag))
-    {
-        return true;
-    }
-    w32 erg = false;
-    for (n64 i = 0; i < bis_sf_anzahl(&semantik->impls) && !erg; ++i)
-    {
-        SEM_impl_eintrag_t* imp = bis_sf_element(&semantik->impls, i);
-        if (imp->ist_generisch_vorlage || imp->ist_vorbereitet)
-        {
-            continue;
-        }
-        SYN_knoten_t* vspez = imp->deklaration->deklaration->impl.vertrag_spez;
-        SYN_knoten_t* zspez = imp->deklaration->deklaration->impl.ziel_spez;
-        if (!Spezifizierung_Gültig(vspez) || !Spezifizierung_Gültig(zspez))
-        {
-            continue;
-        }
-        SEM_zone_t* vorher = semantik->zone;
-        semantik->zone = semantik->global;
-        SEM_datentyp_t* v = sem_spezifizierung_analysieren(speicher, semantik, syn_knoten_klonen(speicher, vspez));
-        SEM_datentyp_t* z = sem_spezifizierung_analysieren(speicher, semantik, syn_knoten_klonen(speicher, zspez));
-        semantik->zone = vorher;
-        erg = Datentyp_Gültig(v) && Datentyp_Gültig(z) && v->art == SPF_DATENTYP_ART_VERTRAG
-            && sem_datentyp_ist_gleich_nominal(z, typ) && sem_vertrag_hat_super(v, vertrag);
-    }
-    return erg;
-}
-
 static w32
 sem_bedingt_vertrag(
     BIS_speicher_t* speicher,
@@ -318,7 +284,7 @@ sem_bedingt_vertrag(
         return false;
     }
     erg->art = SEM_BEDINGT_BOOL;
-    erg->zahl = sem_bedingt_implementiert(speicher, semantik, typ, vertrag.typ);
+    erg->zahl = sem_schranke_erfüllt(speicher, semantik, typ, vertrag.typ);
     erg->subjekt = typ;
     return true;
 }

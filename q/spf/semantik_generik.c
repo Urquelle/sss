@@ -964,6 +964,72 @@ sem_generik_schranke_vorlage(SEM_t* semantik, SYN_knoten_t* schranke)
     return symbol->datentyp;
 }
 
+// Typ aus dem Kopf einer noch nicht erfassten `impl`. Ein bloßer Name wird nur nachgeschlagen: ihn zu
+// analysieren stieße die Felder seiner Schablone an, die genau diese `impl` brauchen können, und
+// meldete Unbekanntes ein zweites Mal
+static SEM_datentyp_t*
+sem_impl_kopf_typ(BIS_speicher_t* speicher, SEM_t* semantik, SYN_knoten_t* spez)
+{
+    if (spez->art == AST_KNOTEN_SPEZIFIZIERUNG_BEZEICHNER &&
+        bis_feld_anzahl(spez->spezifizierung->bezeichner.typ_argumente) == 0)
+    {
+        SEM_symbol_t* symbol = spf_sem_zone_symbol_suchen(semantik->global, spez->spezifizierung->bezeichner.name, true);
+        if (symbol == NULL)
+        {
+            return NULL;
+        }
+        if (symbol->art == SYM_DATENTYP && symbol->datentyp != NULL &&
+            (symbol->knoten == NULL || symbol->knoten->art != AST_KNOTEN_DEKLARATION_TYP_ALIAS))
+        {
+            return symbol->datentyp;
+        }
+    }
+    SEM_zone_t* vorher = semantik->zone;
+    semantik->zone = semantik->global;
+    SEM_datentyp_t* typ = sem_spezifizierung_analysieren(speicher, semantik, syn_knoten_klonen(speicher, spez));
+    semantik->zone = vorher;
+    return typ;
+}
+
+// Wie sem_typ_implementiert_vertrag, findet aber auch noch nicht vorbereitete `impl`: eine Signatur
+// kann einen Typ ausprägen, bevor dessen `impl` erfasst ist, und die Antwort darf davon nicht abhängen.
+// Gilt für Vertragsschranken und `#wenn T | Vertrag`.
+static w32
+sem_schranke_erfüllt(BIS_speicher_t* speicher, SEM_t* semantik, SEM_datentyp_t* typ, SEM_datentyp_t* vertrag)
+{
+    if (sem_typ_implementiert_vertrag(semantik, typ, vertrag))
+    {
+        return true;
+    }
+    w32 erg = false;
+    for (n64 i = 0; i < bis_sf_anzahl(&semantik->impls) && !erg; ++i)
+    {
+        SEM_impl_eintrag_t* imp = bis_sf_element(&semantik->impls, i);
+        // `wird_gesucht`: `impl V für Box[Z]` prägt beim Vergleich Box[Z] aus, was wieder hierher führt
+        // Vollständig erfasste hat die Suche oben gesehen; eine gerade entstehende zählt hier noch
+        if (imp->ist_generisch_vorlage || (imp->ziel_typ != NULL && imp->vertrag_typ != NULL) || imp->wird_gesucht)
+        {
+            continue;
+        }
+        SYN_knoten_t* vspez = imp->deklaration->deklaration->impl.vertrag_spez;
+        SYN_knoten_t* zspez = imp->deklaration->deklaration->impl.ziel_spez;
+        if (!Spezifizierung_Gültig(vspez) || !Spezifizierung_Gültig(zspez))
+        {
+            continue;
+        }
+        imp->wird_gesucht = true;
+        SEM_datentyp_t* v = sem_impl_kopf_typ(speicher, semantik, vspez);
+        // Das Ziel erst auswerten, wenn der Vertrag passt
+        if (Datentyp_Gültig(v) && v->art == SPF_DATENTYP_ART_VERTRAG && sem_vertrag_hat_super(v, vertrag))
+        {
+            SEM_datentyp_t* z = sem_impl_kopf_typ(speicher, semantik, zspez);
+            erg = Datentyp_Gültig(z) && sem_datentyp_ist_gleich_nominal(z, typ);
+        }
+        imp->wird_gesucht = false;
+    }
+    return erg;
+}
+
 static w32
 sem_generik_schranken_prüfen(
     BIS_speicher_t* speicher,
@@ -1012,7 +1078,7 @@ sem_generik_schranken_prüfen(
             SEM_datentyp_t* v_dt = sem_spezifizierung_analysieren(speicher, semantik, sc_spez);
             if (Datentyp_Gültig(v_dt) && v_dt->art == SPF_DATENTYP_ART_VERTRAG)
             {
-                if (!sem_typ_implementiert_vertrag(semantik, arg_dt, v_dt))
+                if (!sem_schranke_erfüllt(speicher, semantik, arg_dt, v_dt))
                 {
                     if (!still)
                     {
@@ -1038,7 +1104,7 @@ sem_generik_schranken_prüfen(
             SEM_datentyp_t* v_dt = sem_spezifizierung_analysieren(speicher, semantik, sc_spez);
             if (Datentyp_Gültig(v_dt) && v_dt->art == SPF_DATENTYP_ART_VERTRAG)
             {
-                if (!sem_typ_implementiert_vertrag(semantik, ziel_dt, v_dt))
+                if (!sem_schranke_erfüllt(speicher, semantik, ziel_dt, v_dt))
                 {
                     if (!still)
                     {

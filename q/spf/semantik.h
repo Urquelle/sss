@@ -61,6 +61,7 @@ struct SEM_impl_eintrag_t
     BIS_SegmentFeld(SEM_impl_assoz_typ_t) assoziierte_typen;
     BIS_SegmentFeld(SEM_impl_assoz_konst_t) assoziierte_konstanten;
     w32 ist_vorbereitet;
+    w32 wird_gesucht; // Rekursionsschutz von sem_schranke_erfüllt
     w32 ist_analysiert;
     w32 verworfen; // wie bei den Routinen-Ausprägungen
 };

@@ -1,0 +1,23 @@
+## Beispielprogramm: Eine Vertragsschranke gilt unabhängig davon, wo die `impl` steht
+## Ausführen: e/sss d/beispiel_schranke_vor_impl.sss
+
+Messbar || vertrag { Maß || (*ego) -> G32. }
+
+Box || [T | Messbar] schablone { inhalt | T. }
+
+Strecke || schablone { meter | G32. }
+
+## Die Signatur prägt Box[Strecke] aus, bevor die `impl` unten erfasst ist
+Länge || (box | *Box[Strecke]) -> G32 { ergo box/inhalt/Maß(). }
+
+impl Messbar für Strecke { Maß || (*ego) -> G32 { ergo ego/meter. } }
+
+Ausführen || () -> G32
+{
+    box | Box[Strecke] = {}.
+    box/inhalt/meter = 12.
+    länge |= Länge(&box).
+    annahme(länge == 12).
+    #ausgabe länge
+    ergo 0.
+}
