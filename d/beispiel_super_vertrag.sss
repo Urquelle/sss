@@ -1,0 +1,35 @@
+## Super-Vertrag: 'Ordnung || vertrag | Gleich' verlangt zu 'impl Ordnung' auch 'impl Gleich'.
+## Die verlangte impl darf an beliebiger Stelle stehen, auch dahinter.
+
+Gleich || vertrag
+{
+    IstGleich || (*ego; andere | *Ego) -> Bool.
+}
+
+Ordnung || vertrag | Gleich
+{
+    Vergleiche || (*ego; andere | *Ego) -> G32.
+}
+
+Alter || schablone { jahre | G32. }
+
+impl Ordnung für Alter
+{
+    Vergleiche || (*ego; andere | *Ego) -> G32 { ergo ego/jahre - andere/jahre. }
+}
+
+## Ohne diesen Block meldet der Ersteller:
+## »impl Ordnung für Alter« verlangt auch »impl Gleich für Alter«.
+impl Gleich für Alter
+{
+    IstGleich || (*ego; andere | *Ego) -> Bool { ergo ego/jahre == andere/jahre. }
+}
+
+Ausführen || () -> G32
+{
+    anna | Alter = { /jahre = 30 }.
+    ben | Alter = { /jahre = 41 }.
+    #ausgabe anna < ben
+    #ausgabe anna == ben
+    ergo 0.
+}

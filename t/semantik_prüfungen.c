@@ -1661,6 +1661,54 @@ semantik_prüfer_vertrag_impl_und_generiks_prüfen(SPF_schöpfer_t* schöpfer, S
     TEST_ANNAHME_GL_G32(1, spf_diagnostik_hat_meldung(*sem2->diagnostik, SPF_FEHLER_KENNUNG_VERTRAG_FEHLER),
         "Fehlende Pflicht-Methode und Super-Vertrag muessen Vertragsfehler melden");
 
+    // 2b. Super-Vertrag: die impl darf ihn nicht selbst erfüllen, die verlangte darf überall stehen
+    #define SUPER_KOPF "A || vertrag { a || (*ego) -> G32. }\n" \
+                       "B || vertrag | A { b || (*ego) -> G32. }\n" \
+                       "C || vertrag | B { c || (*ego) -> G32. }\n" \
+                       "D || schablone { x | G32. }\n" \
+                       "Box[T] || schablone { w | T. }\n"
+    #define SUPER_A "impl A für D { a || (*ego) -> G32 { ergo 1. } }\n"
+    #define SUPER_B "impl B für D { b || (*ego) -> G32 { ergo 2. } }\n"
+    #define SUPER_C "impl C für D { c || (*ego) -> G32 { ergo 3. } }\n"
+    #define BOX_A "impl[T] A für Box[T] { a || (*ego) -> G32 { ergo 1. } }\n"
+    #define BOX_B "impl[T] B für Box[T] { b || (*ego) -> G32 { ergo 2. } }\n"
+    #define SUPER_NUTZE "Nutze || (k | *Box[D]) -> G32 { ergo k/b(). }\n"
+    #define SUPER_ENDE "Ausführen || () -> G32 { ergo 0. }\n"
+    static const struct { char* quelle; g32 fehler; } super_fälle[] = {
+        { SUPER_KOPF SUPER_B SUPER_ENDE, 1 },
+        { SUPER_KOPF SUPER_B SUPER_A SUPER_ENDE, 0 },
+        // Je fehlende Stufe genau eine Meldung
+        { SUPER_KOPF SUPER_C SUPER_ENDE, 1 },
+        { SUPER_KOPF SUPER_C SUPER_B SUPER_ENDE, 1 },
+        { SUPER_KOPF SUPER_C SUPER_A SUPER_ENDE, 1 },
+        { SUPER_KOPF SUPER_C SUPER_B SUPER_A SUPER_ENDE, 0 },
+        // Generisch: je Ausprägung geprüft, die Vorlage des Super-Vertrags darf später stehen
+        { SUPER_KOPF BOX_B SUPER_NUTZE SUPER_ENDE, 1 },
+        { SUPER_KOPF BOX_B BOX_A SUPER_NUTZE SUPER_ENDE, 0 },
+        { SUPER_KOPF BOX_B "impl A für Box[D] { a || (*ego) -> G32 { ergo 1. } }\n" SUPER_NUTZE SUPER_ENDE, 0 },
+        // Bedingte impl des Super-Vertrags: nur dort erfüllt, wo die Bedingung gilt
+        { SUPER_KOPF BOX_B "impl[T] A für Box[T] wobei T | A { a || (*ego) -> G32 { ergo 1. } }\n"
+          SUPER_NUTZE SUPER_ENDE, 1 },
+        { SUPER_KOPF BOX_B "impl[T] A für Box[T] wobei T | A { a || (*ego) -> G32 { ergo 1. } }\n"
+          SUPER_A SUPER_NUTZE SUPER_ENDE, 0 },
+        // Offene Parameter in der Definitionsprüfung sind noch kein Fehler
+        { SUPER_KOPF BOX_B BOX_A "Innen || (k | *Box[?T]) -> G32 { ergo k/b(). }\n" SUPER_ENDE, 0 },
+    };
+    for (g32 i = 0; i < (g32)(sizeof(super_fälle) / sizeof(super_fälle[0])); ++i)
+    {
+        SYN_asb_t* asb = semantik_prüfer_asb_erstellen(schöpfer, bis_text(super_fälle[i].quelle));
+        SEM_t* sem = semantik_prüfer_semantik_ausführen(schöpfer, asb, true);
+        TEST_ANNAHME_GL_G32(super_fälle[i].fehler, bis_feld_anzahl(sem->diagnostik->meldungen), super_fälle[i].quelle);
+    }
+    #undef SUPER_KOPF
+    #undef SUPER_A
+    #undef SUPER_B
+    #undef SUPER_C
+    #undef BOX_A
+    #undef BOX_B
+    #undef SUPER_NUTZE
+    #undef SUPER_ENDE
+
     // 3. Nicht objektsicherer Vertrag mit dyn (by-value Ego Rueckgabe) -> SPF_FEHLER_KENNUNG_VERTRAG_FEHLER
     SYN_asb_t* asb3 = semantik_prüfer_asb_erstellen(schöpfer, bis_text(
         "Klonbar || vertrag { Klon || (*ego) -> Ego. }\n"

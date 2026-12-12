@@ -856,6 +856,7 @@ sem_starten(SPF_schöpfer_t* schöpfer, SEM_t* semantik, w32 mit_hauptmethode)
         {
             spf_diagnostik_melden_fehler_hauptmethode_fehlt(
                 schöpfer->pspeicher, semantik->diagnostik, bis_text(SSS_HAUPTMETHODE));
+            sem_super_verträge_prüfen(schöpfer->pspeicher, semantik);
             spf_schöpfer_semantik_beendet(schöpfer, quelle, semantik, semantik->asb, semantik->diagnostik);
             return;
         }
@@ -867,6 +868,8 @@ sem_starten(SPF_schöpfer_t* schöpfer, SEM_t* semantik, w32 mit_hauptmethode)
         sem_globale_anweisungen_analysieren(schöpfer->pspeicher, semantik);
     }
 
+    // Erst hier stehen auch die Ausprägungen aus globalen Anweisungen fest
+    sem_super_verträge_prüfen(schöpfer->pspeicher, semantik);
     spf_schöpfer_semantik_beendet(schöpfer, quelle, semantik, semantik->asb, semantik->diagnostik);
 }
 

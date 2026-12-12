@@ -32,6 +32,33 @@ Bewertbar || vertrag
 
 `ego` is the receiver, `Ego` the implementing type.
 
+`Ordnung || vertrag | Gleich` requires `Gleich`: a type with `impl Ordnung` also needs its own
+`impl Gleich`, which may stand anywhere in the program. Generic `impl` blocks are checked for every
+concrete type they are used with.
+
+```sss fehler
+Gleich || vertrag
+{
+    IstGleich || (*ego; andere | *Ego) -> Bool.
+}
+
+Ordnung || vertrag | Gleich
+{
+    Vergleiche || (*ego; andere | *Ego) -> G32.
+}
+
+Alter || schablone
+{
+    jahre | G32.
+}
+
+## error: »impl Gleich für Alter« is missing
+impl Ordnung für Alter
+{
+    Vergleiche || (*ego; andere | *Ego) -> G32 { ergo ego/jahre - andere/jahre. }
+}
+```
+
 ## Comparing values
 
 `==` and `!=` on a `schablone` need an `impl` of `Gleich`, `<`, `<=`, `>` and `>=` one of `Ordnung`.

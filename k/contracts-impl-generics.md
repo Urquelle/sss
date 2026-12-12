@@ -26,7 +26,7 @@ A `vertrag` declaration may contain:
 2. **Default methods** (with body `{ ... }`, overridable in `impl`).
 3. **Associated types** (`Element | typ.`).
 4. **Associated constants** (`MAX | N64.`).
-5. **Super-contracts** (composition via `|` and `∧`, without using `:` which is division in SSS).
+5. **Super-contracts** (composition via `|` and `∧`, without using `:` which is division in SSS). An `impl` of the sub-contract requires its own `impl` of every direct super-contract for the same type; it may stand anywhere, and generic `impl` blocks are checked per concrete type.
 
 Self-reference keywords:
 - **`Ego`** — the implementing type (analogous to Rust `Self`).

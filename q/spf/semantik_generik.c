@@ -672,21 +672,6 @@ sem_impl_eintrag_vorbereiten(
         }
     }
 
-    // Super-Vertraege pruefen
-    if (impl->vertrag_typ != NULL)
-    {
-        for (g32 s = 0; s < bis_feld_anzahl(impl->vertrag_typ->vertrag.super_verträge); ++s)
-        {
-            SEM_datentyp_t* sv = *(SEM_datentyp_t**)bis_feld_zgr_element(impl->vertrag_typ->vertrag.super_verträge, s);
-            if (!sem_typ_implementiert_vertrag(semantik, impl->ziel_typ, sv))
-            {
-                spf_diagnostik_melden_fehler_vertrag(
-                    speicher, semantik->diagnostik, dekl->spanne,
-                    bis_text("Zieltyp implementiert nicht den erforderlichen Super-Vertrag."));
-            }
-        }
-    }
-
     // Impl-Zone mit `Ego -> ziel_typ`
     SEM_zone_t* impl_zone = spf_sem_zone(speicher, bis_text("impl"), basis_zone);
     SEM_symbol_t ego_sym = sem_symbol_datentyp(
@@ -2151,6 +2136,45 @@ sem_alle_impls_vorbereiten(BIS_speicher_t* speicher, SEM_t* semantik)
         if (!imp->ist_generisch_vorlage)
         {
             sem_impl_eintrag_vorbereiten(speicher, semantik, imp, NULL);
+        }
+    }
+}
+
+// Läuft erst, wenn alle `impl` und Ausprägungen feststehen: die Lage in der Datei darf nicht zählen.
+// Verlangt eine eigene `impl` des Super-Vertrags, denn die des Sub-Vertrags liefert dessen Methoden nicht.
+static void
+sem_super_verträge_prüfen(BIS_speicher_t* speicher, SEM_t* semantik)
+{
+    for (n64 i = 0; i < bis_sf_anzahl(&semantik->impls); ++i)
+    {
+        SEM_impl_eintrag_t* imp = bis_sf_element(&semantik->impls, i);
+        // Aus Modulen übernommene sind dort schon geprüft. Mit offenen Parametern kann eine bedingte
+        // `impl` des Super-Vertrags noch fehlen; die konkreten Ausprägungen werden geprüft
+        if (imp->super_geprüft || imp->ist_generisch_vorlage || imp->verworfen || imp->ziel_typ == NULL ||
+            imp->vertrag_typ == NULL || imp->vertrag_typ->art != SPF_DATENTYP_ART_VERTRAG ||
+            sem_enthält_generik_param(imp->ziel_typ, 0))
+        {
+            continue;
+        }
+        imp->super_geprüft = true;
+        BIS_feld_t supers = imp->vertrag_typ->vertrag.super_verträge;
+        for (g32 s = 0; s < bis_feld_anzahl(supers); ++s)
+        {
+            SEM_datentyp_t* sv = *(SEM_datentyp_t**)bis_feld_zgr_element(supers, s);
+            if (sem_impl_suchen(semantik, imp->ziel_typ, sv) != NULL)
+            {
+                continue;
+            }
+            BIS_text_t sn = sem_typ_kurzname(speicher, sv);
+            BIS_text_t zn = sem_typ_kurzname(speicher, imp->ziel_typ);
+            BIS_text_t vn = sem_typ_kurzname(speicher, imp->vertrag_typ);
+            char buf[512];
+            int n = snprintf(buf, sizeof(buf), "»impl %.*s für %.*s« verlangt auch »impl %.*s für %.*s«.",
+                (int)vn.größe, vn.daten, (int)zn.größe, zn.daten,
+                (int)sn.größe, sn.daten, (int)zn.größe, zn.daten);
+            spf_diagnostik_melden_fehler_vertrag(
+                speicher, semantik->diagnostik, imp->deklaration->spanne,
+                sem_text_kopieren(speicher, buf, n > 0 ? (g64)strlen(buf) : 0));
         }
     }
 }

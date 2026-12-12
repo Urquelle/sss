@@ -64,6 +64,7 @@ struct SEM_impl_eintrag_t
     w32 wird_gesucht; // Rekursionsschutz von sem_schranke_erfüllt
     w32 ist_analysiert;
     w32 verworfen; // wie bei den Routinen-Ausprägungen
+    w32 super_geprüft; // Super-Verträge geprüft, auch bei aus Modulen übernommenen
 };
 
 struct SEM_monomorph_routine_t

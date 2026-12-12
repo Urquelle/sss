@@ -7,6 +7,7 @@ Das Format orientiert sich an [Keep a Changelog](https://keepachangelog.com/de/1
 ## [Unreleased]
 
 ### Behoben
+- **Fehlender Super-Vertrag wird gemeldet (`sss-fbm`):** Mit `B || vertrag | A` wurde `impl B für D` auch ohne `impl A für D` angenommen, weil die Prüfung die eigene `impl` als Erfüllung zählte. Jetzt meldet der Ersteller »»impl B für D« verlangt auch »impl A für D«.« Die `impl` von `A` darf an beliebiger Stelle stehen; generische `impl` werden je Ausprägung geprüft. **Umstellen:** die fehlende `impl` ergänzen. Beispiel `d/beispiel_super_vertrag.sss`.
 - **Vertragsschranke vor der `impl` (`sss-29o`):** `Lies || (b | *Box[Z])` mit `Box || [T | V] schablone` meldete »Typargument erfüllt die erforderliche Vertragsschranke nicht.«, wenn `impl V für Z` erst später in der Datei stand. Die Schranken suchen jetzt wie `#wenn T | V` auch in den noch nicht erfassten `impl`. Beispiel `d/beispiel_schranke_vor_impl.sss`.
 
 ### Geändert (nicht abwärtskompatibel)
