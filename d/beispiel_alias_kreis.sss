@@ -1,0 +1,29 @@
+## Beispielprogramm: Ein Typ-Alias darf über einen Zeiger auf sich zurückführen
+## Ausführen: e/sss d/beispiel_alias_kreis.sss
+
+## `Knoten` und `Reihe` führen über `Liste` und deren Zeiger auf sich selbst zurück
+Knoten || typ = Eintrag.
+Reihe  || typ = [3]Eintrag.
+
+Eintrag || schablone {
+    liste | Liste.
+    wert  | G32.
+}
+
+Liste || schablone {
+    kopf  | *Knoten.
+    reihe | *Reihe.
+}
+
+Ausführen || () -> G32 {
+    einzeln | Knoten = undefiniert.
+    drei    | Reihe = undefiniert.
+    einzeln/wert = 30.
+    drei[2]/wert = 12.
+
+    liste | Liste = undefiniert.
+    liste/kopf = &einzeln.
+    liste/reihe = &drei.
+
+    ergo liste/kopf/wert + (*liste/reihe)[2]/wert.
+}

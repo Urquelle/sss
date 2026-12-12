@@ -61,6 +61,8 @@ static void sem_selbst_beliebig_prüfen(
 
 static SEM_symbol_t* sem_zeigerziel_analysieren(BIS_speicher_t* speicher, SEM_t* semantik, BIS_text_t name);
 static void sem_instanz_fertigstellen(BIS_speicher_t* speicher, SEM_t* semantik, SEM_datentyp_t* datentyp);
+static w32 sem_alias_ist_offen(BIS_speicher_t* speicher, SEM_t* semantik, SEM_symbol_t* symbol, SPF_spanne_t spanne);
+static void sem_alias_auflösen(BIS_speicher_t* speicher, SEM_t* semantik, SEM_symbol_t* symbol, SYN_knoten_t* ziel);
 static void sem_layout_aufschieben(BIS_speicher_t* speicher, SEM_t* semantik, SEM_datentyp_t* datentyp);
 #include "spf/semantik_generik.c"
 #include "spf/semantik_bedingt.c"
@@ -426,10 +428,8 @@ sem_verträge_und_aliase_vorbereiten(BIS_speicher_t* speicher, SEM_t* semantik)
             if (sym->status == SYM_UNBEHANDELT)
             {
                 sym->status = SYM_IN_BEHANDLUNG;
-                SEM_datentyp_t* zdt = sem_spezifizierung_analysieren(speicher, semantik, dekl->deklaration->typ_alias.ziel);
-                sym->datentyp = Datentyp_Gültig(zdt) ? zdt : semantik->typen.ungültig;
+                sem_alias_auflösen(speicher, semantik, sym, dekl->deklaration->typ_alias.ziel);
                 dekl->datentyp = sym->datentyp;
-                sym->status = SYM_BEHANDELT;
             }
         }
         else if (dekl->art == AST_KNOTEN_DEKLARATION_VERTRAG && dekl->deklaration->symbol != NULL)
@@ -1632,8 +1632,7 @@ sem_symbol_analysieren(BIS_speicher_t* speicher, SEM_t* semantik,
         {
             if (bis_feld_anzahl(knoten->deklaration->generik_parameter) == 0)
             {
-                SEM_datentyp_t* zdt = sem_spezifizierung_analysieren(speicher, semantik, knoten->deklaration->typ_alias.ziel);
-                symbol->datentyp = Datentyp_Gültig(zdt) ? zdt : semantik->typen.ungültig;
+                sem_alias_auflösen(speicher, semantik, symbol, knoten->deklaration->typ_alias.ziel);
                 knoten->datentyp = symbol->datentyp;
             }
         } break;
@@ -2022,6 +2021,33 @@ sem_layout_beenden(BIS_speicher_t* speicher, SEM_t* semantik)
             semantik->zone = gesicherte_zone;
         }
     }
+}
+
+// Wer einen Alias nennt, während dessen Ziel bestimmt wird, steht in einem Kreis aus Aliasen
+static w32
+sem_alias_ist_offen(BIS_speicher_t* speicher, SEM_t* semantik, SEM_symbol_t* symbol, SPF_spanne_t spanne)
+{
+    if (symbol->status != SYM_IN_BEHANDLUNG || symbol->knoten == NULL ||
+        symbol->knoten->art != AST_KNOTEN_DEKLARATION_TYP_ALIAS ||
+        bis_feld_anzahl(symbol->knoten->deklaration->generik_parameter) > 0)
+    {
+        return false;
+    }
+    spf_diagnostik_melden_fehler_zirkuläre_abhängigkeit(speicher, semantik->diagnostik, spanne);
+    return true;
+}
+
+// Ein Alias benennt sein Ziel nur: das Layout wartet wie hinter '*', sonst träfe ein `*Alias` im
+// Ziel auf den noch offenen Alias (sss-6e3). Er muss vor den zurückgestellten Layouts feststehen.
+static void
+sem_alias_auflösen(BIS_speicher_t* speicher, SEM_t* semantik, SEM_symbol_t* symbol, SYN_knoten_t* ziel)
+{
+    semantik->layout_tiefe++;
+    semantik->hinter_zeiger = true;
+    SEM_datentyp_t* zdt = sem_spezifizierung_analysieren(speicher, semantik, ziel);
+    symbol->datentyp = Datentyp_Gültig(zdt) ? zdt : semantik->typen.ungültig;
+    symbol->status = SYM_BEHANDELT;
+    sem_layout_beenden(speicher, semantik);
 }
 
 // Ein festes Feld als Typargument kann noch ohne Größe sein (es stand hinter einem Zeiger). Vor dem
@@ -3635,7 +3661,8 @@ sem_deklaration_analysieren(
             if (Spezifizierung_Gültig(spezifizierung))
             {
                 dt_spez = sem_spezifizierung_analysieren(speicher, semantik, spezifizierung);
-                if (dt_spez != NULL && dt_spez->symbol != NULL)
+                // Ein Feld hat kein Symbol, über einen Alias kann es aber noch unvermessen sein
+                if (dt_spez != NULL && (dt_spez->symbol != NULL || dt_spez->art == SPF_DATENTYP_ART_FELD))
                 {
                     sem_datentyp_abschließen(speicher, semantik, dt_spez->symbol, dt_spez, false);
                 }
@@ -3769,6 +3796,10 @@ sem_spezifizierung_analysieren(
             }
 
             sem_verweis(semantik, knoten->spanne, symbol);
+            if (sem_alias_ist_offen(speicher, semantik, symbol, knoten->spanne))
+            {
+                return semantik->typen.ungültig;
+            }
 
             BIS_feld_t targs = spezifizierung->bezeichner.typ_argumente;
             if (bis_feld_anzahl(targs) > 0)
@@ -3965,6 +3996,7 @@ sem_spezifizierung_analysieren(
             for (g32 i = 0; i < anzahl_parameter; ++i)
             {
                 SYN_knoten_t* param = bis_feld_zgr_element(spezifizierung->routine.parameter, i);
+                semantik->hinter_zeiger = hinter_zeiger;
                 SEM_datentyp_t* param_datentyp = sem_spezifizierung_analysieren(speicher, semantik, param);
                 if (param_datentyp == NULL)
                 {
@@ -3975,6 +4007,7 @@ sem_spezifizierung_analysieren(
 
             if (Spezifizierung_Gültig(spezifizierung->routine.rückgabe))
             {
+                semantik->hinter_zeiger = hinter_zeiger;
                 rückgabe = sem_spezifizierung_analysieren(speicher, semantik, spezifizierung->routine.rückgabe);
             }
 

@@ -1846,6 +1846,57 @@ semantik_prüfer_vertrag_impl_und_generiks_prüfen(SPF_schöpfer_t* schöpfer, S
             "Ein Typ, der sich als Wert enthält, bleibt ein Fehler");
     }
 
+    // 10. Ein `*Alias` in einem Kreis zeigt auf das Ziel des Alias, nicht auf einen Platzhalter (sss-6e3)
+    static char* alias_kreise[] = {
+        ("A || typ = L.\n"
+        "L || schablone { k | K. z | G32. }\n"
+        "K || schablone { b | *A. }\n"
+        "Ausführen || () -> G32 { l | L = undefiniert. k | K = undefiniert. k/b = &l. ergo k/b/z. }\n"),
+
+        ("A || typ = [3]L.\n"
+        "L || schablone { k | K. z | G32. }\n"
+        "K || schablone { b | *A. }\n"
+        "Ausführen || () -> G32 { a | A = undefiniert. k | K = undefiniert. k/b = &a. ergo (*k/b)[1]/z. }\n"),
+
+        // Generische Ausprägung und generischer Alias
+        ("Box || [T] schablone { w | T. }\n"
+        "Liste || [T] typ = Box[T].\n"
+        "A || typ = Box[L].\n"
+        "L || schablone { k | K. z | G32. }\n"
+        "K || schablone { b | *A. n | *Liste[K]. }\n"
+        "Ausführen || () -> G32 { a | A = undefiniert. k | K = undefiniert. k/b = &a. ergo k/b/w/z. }\n"),
+
+        // Routinentypen brauchen die Layouts ihrer Parameter und Rückgabe nicht
+        ("F || typ = (*L; [2]L) -> L.\n"
+        "L || schablone { f | F. g | *F. }\n"
+        "Ausführen || () -> G32 { ergo 0. }\n"),
+    };
+    for (g32 i = 0; i < 4; ++i)
+    {
+        SYN_asb_t* asb = semantik_prüfer_asb_erstellen(schöpfer, bis_text(alias_kreise[i]));
+        SEM_t* sem = semantik_prüfer_semantik_ausführen(schöpfer, asb, true);
+        TEST_ANNAHME_GL_G32(0, bis_feld_anzahl(sem->diagnostik->meldungen),
+            "Ein Alias in einem Kreis über Zeiger ist zulässig");
+    }
+
+    // 11. Kreise nur aus Aliasen und Wert-Zyklen über einen Alias werden gemeldet
+    static char* alias_zyklus[] = {
+        "A || typ = A.\nAusführen || () -> G32 { ergo 0. }\n",
+        "A || typ = *B.\nB || typ = *A.\nAusführen || () -> G32 { ergo 0. }\n",
+        ("Box || [T] schablone { w | T. }\n"
+        "A || typ = Box[*A].\n"
+        "Ausführen || () -> G32 { ergo 0. }\n"),
+        "A || typ = L.\nL || schablone { x | A. }\nAusführen || () -> G32 { ergo 0. }\n",
+        "A || typ = [2]L.\nL || schablone { x | A. }\nAusführen || () -> G32 { ergo 0. }\n",
+    };
+    for (g32 i = 0; i < 5; ++i)
+    {
+        SYN_asb_t* asb = semantik_prüfer_asb_erstellen(schöpfer, bis_text(alias_zyklus[i]));
+        SEM_t* sem = semantik_prüfer_semantik_ausführen(schöpfer, asb, true);
+        TEST_ANNAHME_GL_G32(1, spf_diagnostik_hat_meldung(*sem->diagnostik, SPF_FEHLER_KENNUNG_ZIRKULÄRE_ABHÄNGIGKEIT),
+            "Ein Alias-Kreis ohne Ende bleibt ein Fehler");
+    }
+
     return prüfung_ergebnis_erfolg();
 }
 

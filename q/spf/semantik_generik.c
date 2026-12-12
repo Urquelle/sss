@@ -1384,7 +1384,8 @@ sem_generik_typ_instanziieren(
                     ? sem_zeigerziel_analysieren(speicher, semantik, arg_k->ausdruck->bezeichner.wert)
                     : sem_bezeichner_analysieren(speicher, semantik, arg_k->ausdruck->bezeichner.wert);
                 sem_verweis(semantik, arg_k->spanne, ts);
-                adt = (ts != NULL && ts->art == SYM_DATENTYP) ? ts->datentyp : semantik->typen.ungültig;
+                adt = (ts != NULL && ts->art == SYM_DATENTYP && !sem_alias_ist_offen(speicher, semantik, ts, arg_k->spanne))
+                    ? ts->datentyp : semantik->typen.ungültig;
             }
             else
             {
@@ -1440,6 +1441,7 @@ sem_generik_typ_instanziieren(
         SEM_zone_t* vorher = semantik->zone;
         semantik->zone = bzone;
         SYN_knoten_t* ziel_klon = syn_knoten_klonen(speicher, dekl->deklaration->typ_alias.ziel);
+        semantik->hinter_zeiger = hinter_zeiger; // `*Alias[T]` braucht kein Layout
         SEM_datentyp_t* erg = sem_spezifizierung_analysieren(speicher, semantik, ziel_klon);
         semantik->zone = vorher;
         if (Datentyp_Gültig(erg))
