@@ -1790,19 +1790,26 @@ semantik_prüfer_vertrag_impl_und_generiks_prüfen(SPF_schöpfer_t* schöpfer, S
 
     // 8. Hinter Zeiger und Sicht darf ein Typ auf den zeigen, der ihn als Wert enthält (sss-2ul)
     static char* zeigerziele[] = {
-        "Box || [T] schablone { w | T. }\n"
+        ("Box || [T] schablone { w | T. }\n"
         "K || schablone { b | *Box[K]. s | []Box[K]. m | [*]Box[K]. d | **Box[Box[K]]. }\n"
-        "Ausführen || () -> G32 { ergo 0. }\n",
+        "Ausführen || () -> G32 { ergo 0. }\n"),
 
-        "K || schablone { b | *L. s | []L. }\n"
+        ("K || schablone { b | *L. s | []L. }\n"
         "L || schablone { k | K. }\n"
-        "Ausführen || () -> G32 { ergo 0. }\n",
+        "Ausführen || () -> G32 { ergo 0. }\n"),
 
-        "V || variante { leer. a | *W. }\n"
+        ("V || variante { leer. a | *W. }\n"
         "W || schablone { v | V. }\n"
-        "Ausführen || () -> G32 { ergo 0. }\n",
+        "Ausführen || () -> G32 { ergo 0. }\n"),
+
+        // Feste Felder hinter '*', auch als Typargument (sss-5jp)
+        ("Box || [T] schablone { w | T. }\n"
+        "K || schablone { a | *[3]L. b | *[2][3]L. c | *[3]K. d | *[2]Box[K]. e | *Box[[3]M]. f | Box[[3]M]. }\n"
+        "L || schablone { k | K. }\n"
+        "M || schablone { z | G32. q | *[2]K. }\n"
+        "Ausführen || () -> G32 { ergo 0. }\n"),
     };
-    for (g32 i = 0; i < 3; ++i)
+    for (g32 i = 0; i < 4; ++i)
     {
         SYN_asb_t* asb = semantik_prüfer_asb_erstellen(schöpfer, bis_text(zeigerziele[i]));
         SEM_t* sem = semantik_prüfer_semantik_ausführen(schöpfer, asb, true);
@@ -1812,19 +1819,26 @@ semantik_prüfer_vertrag_impl_und_generiks_prüfen(SPF_schöpfer_t* schöpfer, S
 
     // 9. Wird die zurückgestellte Ausprägung doch als Wert gebraucht, bleibt es ein Zyklus
     static char* zeigerziele_zyklus[] = {
-        "Box || [T] schablone { w | T. }\n"
+        ("Box || [T] schablone { w | T. }\n"
         "K || schablone { b | *Box[K]. c | Box[K]. }\n"
-        "Ausführen || () -> G32 { ergo 0. }\n",
+        "Ausführen || () -> G32 { ergo 0. }\n"),
 
-        "Box || [T] schablone { w | T. }\n"
+        ("Box || [T] schablone { w | T. }\n"
         "K || schablone { b | *Box[K]. c | [3]Box[K]. }\n"
-        "Ausführen || () -> G32 { ergo 0. }\n",
+        "Ausführen || () -> G32 { ergo 0. }\n"),
 
-        "K || schablone { b | *L. }\n"
+        ("K || schablone { b | *L. }\n"
         "L || schablone { k | K. j | L. }\n"
-        "Ausführen || () -> G32 { ergo 0. }\n",
+        "Ausführen || () -> G32 { ergo 0. }\n"),
+
+        ("K || schablone { a | *[3]L. b | [3]L. }\n"
+        "L || schablone { k | K. }\n"
+        "Ausführen || () -> G32 { ergo 0. }\n"),
+
+        ("K || schablone { a | *[3]K. b | [3]K. }\n"
+        "Ausführen || () -> G32 { ergo 0. }\n"),
     };
-    for (g32 i = 0; i < 3; ++i)
+    for (g32 i = 0; i < 5; ++i)
     {
         SYN_asb_t* asb = semantik_prüfer_asb_erstellen(schöpfer, bis_text(zeigerziele_zyklus[i]));
         SEM_t* sem = semantik_prüfer_semantik_ausführen(schöpfer, asb, true);

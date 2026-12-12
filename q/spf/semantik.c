@@ -2006,7 +2006,11 @@ sem_layout_beenden(BIS_speicher_t* speicher, SEM_t* semantik)
     {
         SEM_datentyp_t* dt = *(SEM_datentyp_t**)bis_feld_zgr_element(
             semantik->aufgeschoben, semantik->aufgeschoben_erledigt++);
-        if (dt->generik_vorlage != NULL)
+        if (dt->art == SPF_DATENTYP_ART_FELD)
+        {
+            sem_datentyp_abschließen(speicher, semantik, NULL, dt, false);
+        }
+        else if (dt->generik_vorlage != NULL)
         {
             sem_instanz_fertigstellen(speicher, semantik, dt);
         }
@@ -2016,6 +2020,30 @@ sem_layout_beenden(BIS_speicher_t* speicher, SEM_t* semantik)
             semantik->zone = semantik->global;
             sem_symbol_analysieren(speicher, semantik, dt->symbol, dt->symbol->knoten);
             semantik->zone = gesicherte_zone;
+        }
+    }
+}
+
+// Ein festes Feld als Typargument kann noch ohne Größe sein (es stand hinter einem Zeiger). Vor dem
+// Layout der Ausprägung wird es vermessen, außer sein Element entsteht gerade: dann zeigt sie nur darauf.
+static void
+sem_typargumente_vermessen(BIS_speicher_t* speicher, SEM_t* semantik, SEM_datentyp_t* ausprägung)
+{
+    for (g32 i = 0; i < bis_feld_anzahl(ausprägung->generik_typ_args); ++i)
+    {
+        SEM_datentyp_t* arg = *(SEM_datentyp_t**)bis_feld_zgr_element(ausprägung->generik_typ_args, i);
+        if (arg == NULL || arg->art != SPF_DATENTYP_ART_FELD || arg->ist_abgeschlossen)
+        {
+            continue;
+        }
+        SEM_datentyp_t* element = arg;
+        while (element != NULL && element->art == SPF_DATENTYP_ART_FELD && element->feld.anzahl >= 0)
+        {
+            element = element->feld.basis;
+        }
+        if (element != NULL && element->status != SPF_DATENTYP_STATUS_IN_BEHANDLUNG)
+        {
+            sem_datentyp_abschließen(speicher, semantik, NULL, arg, false);
         }
     }
 }
@@ -2065,6 +2093,7 @@ sem_variante_analysieren(
     {
         semantik->zone = datentyp->bindungs_zone;
         symbol->zone->über = semantik->zone;
+        sem_typargumente_vermessen(speicher, semantik, datentyp);
     }
 
     // Optionaler expliziter Tag-Typ: variante(n8) { ... }
@@ -2391,6 +2420,7 @@ sem_schablone_analysieren(
     if (datentyp->bindungs_zone != NULL)
     {
         semantik->zone = datentyp->bindungs_zone;
+        sem_typargumente_vermessen(speicher, semantik, datentyp);
     }
 
     g64 versatz = 0;
@@ -3850,7 +3880,8 @@ sem_spezifizierung_analysieren(
         case AST_KNOTEN_SPEZIFIZIERUNG_FELD:
         {
             SYN_spezifizierung_t* feld = spezifizierung;
-            semantik->hinter_zeiger = !Ausdruck_Gültig(feld->feld.index); // Sicht
+            // Elemente einer Sicht und eines Feldes hinter '*' brauchen noch kein Layout
+            semantik->hinter_zeiger = hinter_zeiger || !Ausdruck_Gültig(feld->feld.index);
             SEM_datentyp_t* basis_datentyp = sem_spezifizierung_analysieren(speicher, semantik, feld->feld.basis);
             SEM_datentyp_t* index_datentyp = NULL;
             g64 feste_anzahl = -1;
@@ -3858,7 +3889,8 @@ sem_spezifizierung_analysieren(
             if (Ausdruck_Gültig(feld->feld.index))
             {
                 // `[N]T` braucht die Größe von T: ein noch offener Typ enthielte sich selbst
-                if (basis_datentyp != NULL && basis_datentyp->status == SPF_DATENTYP_STATUS_IN_BEHANDLUNG &&
+                if (!hinter_zeiger && basis_datentyp != NULL &&
+                    basis_datentyp->status == SPF_DATENTYP_STATUS_IN_BEHANDLUNG &&
                     (basis_datentyp->art == SPF_DATENTYP_ART_SCHABLONE ||
                      basis_datentyp->art == SPF_DATENTYP_ART_VARIANTE))
                 {
@@ -3900,6 +3932,16 @@ sem_spezifizierung_analysieren(
                     erg->größe = feste_anzahl * basis_datentyp->größe;
                 }
                 sem_umgebung_als_teil_prüfen(speicher, semantik, basis_datentyp, knoten->spanne);
+                // Hinter '*' folgt die Größe, sobald das Element angelegt ist (sss-5jp)
+                if (hinter_zeiger && semantik->layout_tiefe > 0 && basis_datentyp != NULL &&
+                    !basis_datentyp->ist_abgeschlossen &&
+                    (basis_datentyp->art == SPF_DATENTYP_ART_SCHABLONE ||
+                     basis_datentyp->art == SPF_DATENTYP_ART_VARIANTE ||
+                     basis_datentyp->art == SPF_DATENTYP_ART_FELD))
+                {
+                    erg->ist_abgeschlossen = false;
+                    sem_layout_aufschieben(speicher, semantik, erg);
+                }
             }
         } break;
 
@@ -4052,11 +4094,21 @@ sem_datentyp_abschließen(
 
         case SPF_DATENTYP_ART_FELD:
         {
+            // Ein noch nicht vermessenes Feld hinter '*' wartet in `aufgeschoben`
+            if (basis_eines_zeigers && datentyp->feld.anzahl >= 0)
+            {
+                break;
+            }
             if (datentyp->feld.basis != NULL)
             {
                 // Eine Sicht `[]T` verweist nur auf ihre Elemente
                 sem_datentyp_abschließen(speicher, semantik, datentyp->feld.basis->symbol, datentyp->feld.basis,
                     datentyp->feld.anzahl < 0);
+                if (datentyp->feld.anzahl >= 0)
+                {
+                    datentyp->ausrichtung = datentyp->feld.basis->ausrichtung;
+                    datentyp->größe = datentyp->feld.anzahl * datentyp->feld.basis->größe;
+                }
             }
             datentyp->ist_abgeschlossen = true;
         } break;

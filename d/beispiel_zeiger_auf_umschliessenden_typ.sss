@@ -15,6 +15,10 @@ Knoten || schablone { hülle | *Box[Knoten]. wert | G32. }
 Blatt || schablone { ast | *Ast. }
 Ast   || schablone { blatt | Blatt. länge | G32. }
 
+## Auch ein Zeiger auf ein festes Feld: `Zelle` enthält `Raster`, `Raster` zeigt auf drei Zellen
+Raster || schablone { zellen | *[3]Zelle. }
+Zelle  || schablone { raster | Raster. punkte | G32. }
+
 Ausführen || () -> G32
 {
     knoten | Knoten = undefiniert.
@@ -28,14 +32,22 @@ Ausführen || () -> G32
     ast/länge = 3.
     ast/blatt/ast = &ast.
 
+    zellen | [3]Zelle = undefiniert.
+    zellen[2]/punkte = 9.
+    raster | Raster = undefiniert.
+    raster/zellen = &zellen.
+
+    punkte |= (*raster/zellen)[2]/punkte.
     nummer |= knoten/hülle/Nummer().
     inneres |= knoten/hülle/inhalt/wert.
     länge |= ast/blatt/ast/länge.
     annahme(nummer == 5).
     annahme(inneres == 7).
     annahme(länge == 3).
+    annahme(punkte == 9).
     #ausgabe nummer
     #ausgabe inneres
     #ausgabe länge
+    #ausgabe punkte
     ergo 0.
 }
