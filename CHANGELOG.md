@@ -6,6 +6,8 @@ Das Format orientiert sich an [Keep a Changelog](https://keepachangelog.com/de/1
 
 ## [Unreleased]
 
+## [0.23.0] - 2026-12-13
+
 ### Geändert (nicht abwärtskompatibel)
 - **`ergo F().` reicht alle Werte weiter (`sss-g3l`):** Liefert `F` mehrere Werte und gibt die Routine mehrere zurück, gehen alle in die Rückgaben, auch mit `oder_ergo` und in Klammern. Vorher kam nur der erste an, die übrigen bekamen still ihren Standardwert. **Umstellen:** Wer nur den ersten will, bindet ihn (`a; * |= F(). ergo a.`). Unpassende Typen und zu viele Werte sind jetzt Fehler. Beispiel `d/beispiel_ergo_weiterreichen.sss`.
 
@@ -426,7 +428,8 @@ Das Format orientiert sich an [Keep a Changelog](https://keepachangelog.com/de/1
   - Typisierte SSA-IR mit Verifier, Erstellungszeit-Ausführung (`#!`) mit Fuel-Limit, Register-Bytecode-VM und interaktives REPL (`--repl`).
   - 193 automatisierte Prüfungen in `t/qs.c` (grün unter Standard-Build und ASan/UBSan).
 
-[Unreleased]: https://github.com/Urquelle/sss/compare/v0.22.0...HEAD
+[Unreleased]: https://github.com/Urquelle/sss/compare/v0.23.0...HEAD
+[0.23.0]: https://github.com/Urquelle/sss/compare/v0.22.0...v0.23.0
 [0.22.0]: https://github.com/Urquelle/sss/compare/v0.21.0...v0.22.0
 [0.21.0]: https://github.com/Urquelle/sss/compare/v0.20.0...v0.21.0
 [0.20.0]: https://github.com/Urquelle/sss/compare/v0.19.0...v0.20.0
