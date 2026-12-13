@@ -30,6 +30,7 @@ senker_ist_aggregat(SEM_datentyp_t* dt)
     }
     return dt->art == SPF_DATENTYP_ART_SCHABLONE ||
            dt->art == SPF_DATENTYP_ART_FELD ||
+           dt->art == SPF_DATENTYP_ART_TEXT ||
            (dt->art == SPF_DATENTYP_ART_VARIANTE && dt->variante.hat_payload) ||
            sem_datentyp_ist_dyn_zeiger(dt);
 }
@@ -191,18 +192,51 @@ senker_konst_bool(SPF_senker_t* s, w32 wert)
     return senker_emit(s, a, true);
 }
 
+static g32 senker_emit_alloka(SPF_senker_t* s, g64 byte_größe);
+static void senker_emit_kopieren(SPF_senker_t* s, g32 ziel_adr, g32 quell_adr, g64 byte_größe);
+
+// Adresse des unveränderlichen Verbunds eines Textes aus dem Textpool; nur lesen, nie als Wert weitergeben
 static g32
-senker_konst_text(SPF_senker_t* s, BIS_text_t text)
+senker_text_pool_adresse(SPF_senker_t* s, BIS_text_t text)
 {
     g32 idx = spf_ir_text_internieren(s->speicher, s->modul, text);
     SPF_ir_anweisung_t a = {
         .op = SPF_IR_OP_KONST_TEXT,
-        .typ = SPF_IR_TYP_TEXT,
+        .typ = SPF_IR_TYP_ZEIGER,
         .op1 = SPF_IR_WERT_UNGÜLTIG,
         .op2 = SPF_IR_WERT_UNGÜLTIG,
         .ganz_wert = idx,
     };
     return senker_emit(s, a, true);
+}
+
+// Text-Wert: eine eigene Kopie, denn wie jeder Verbund darf er über Zeiger überschrieben werden
+static g32
+senker_konst_text(SPF_senker_t* s, BIS_text_t text)
+{
+    g32 quelle = senker_text_pool_adresse(s, text);
+    g32 ziel = senker_emit_alloka(s, 16);
+    senker_emit_kopieren(s, ziel, quelle, 16);
+    return ziel;
+}
+
+// `a op b` für zwei Text-Werte (byteweise, bei UTF-8 in der Reihenfolge der Codepunkte)
+static g32
+senker_text_vergleich(SPF_senker_t* s, SPF_ir_op_e op, g32 a, g32 b)
+{
+    SPF_ir_anweisung_t vergleich = {
+        .op = SPF_IR_OP_TEXT_VERGLEICHEN,
+        .typ = SPF_IR_TYP_G32,
+        .op1 = a,
+        .op2 = b,
+    };
+    SPF_ir_anweisung_t gegen_null = {
+        .op = op,
+        .typ = SPF_IR_TYP_BOOL,
+        .op1 = senker_emit(s, vergleich, true),
+        .op2 = senker_konst_ganz(s, SPF_IR_TYP_G32, 0),
+    };
+    return senker_emit(s, gegen_null, true);
 }
 
 static g32
@@ -354,10 +388,6 @@ senker_nullwert(SPF_senker_t* s, SEM_datentyp_t* dt, SPF_ir_typ_e ir_typ)
     {
         return senker_konst_bool(s, false);
     }
-    if (ir_typ == SPF_IR_TYP_TEXT)
-    {
-        return senker_konst_text(s, bis_text(""));
-    }
     if (ir_typ == SPF_IR_TYP_ZEIGER)
     {
         return senker_konst_nichts(s);
@@ -463,9 +493,9 @@ senker_emit_rückgabe(SPF_senker_t* s, g32 wert_id)
             {
                 erg = senker_konst_bool(s, false);
             }
-            else if (s->aktuelle_routine->rückgabe_typ == SPF_IR_TYP_TEXT)
+            else if (s->aktuelle_routine_dt != NULL && senker_ist_aggregat(s->aktuelle_routine_dt->routine.rückgabe))
             {
-                erg = senker_konst_text(s, bis_text(""));
+                erg = senker_emit_alloka(s, senker_datentyp_größe(s->aktuelle_routine_dt->routine.rückgabe));
             }
             else if (s->aktuelle_routine->rückgabe_typ == SPF_IR_TYP_ZEIGER)
             {
@@ -950,7 +980,7 @@ senker_konstanten_aufbauen(SPF_senker_t* s, SYN_knoten_t* knoten)
         g32 wert;
         if (typ == SPF_IR_TYP_TEXT)
         {
-            wert = senker_konst_text(s, k->text);
+            wert = senker_text_pool_adresse(s, k->text);
         }
         else if (typ == SPF_IR_TYP_BOOL)
         {
@@ -981,7 +1011,14 @@ senker_konstanten_aufbauen(SPF_senker_t* s, SYN_knoten_t* knoten)
             };
             adr = senker_emit(s, off, true);
         }
-        senker_emit_speichern(s, adr, wert, typ);
+        if (typ == SPF_IR_TYP_TEXT)
+        {
+            senker_emit_kopieren(s, adr, wert, 16);
+        }
+        else
+        {
+            senker_emit_speichern(s, adr, wert, typ);
+        }
     }
     return ziel;
 }
@@ -1119,6 +1156,11 @@ senker_muster_prüfen(
         case SYN_MUSTER_LITERAL:
         {
             g32 lit = senker_ausdruck_senken(s, muster->literal.ausdruck);
+            if (ziel_dt != NULL && ziel_dt->art == SPF_DATENTYP_ART_TEXT)
+            {
+                senker_emit_verzweigung(s, senker_text_vergleich(s, SPF_IR_OP_GLEICH, ziel_wert, lit), ok_block, fail_block);
+                break;
+            }
             SPF_ir_typ_e zt = senker_wert_typ(s, ziel_wert);
             lit = senker_wert_anpassen(s, lit, zt);
             SPF_ir_anweisung_t gl = {
@@ -2567,6 +2609,18 @@ senker_kompositum_in_ziel_senken(SPF_senker_t* s, SYN_knoten_t* knoten, g32 ziel
                 }
             }
         }
+        else if (ziel_dt != NULL && ziel_dt->art == SPF_DATENTYP_ART_TEXT)
+        {
+            if (bis_text_ist_gleich(e->name, bis_text("länge")))
+            {
+                versatz = 8;
+                feld_dt = s->semantik != NULL ? s->semantik->typen.n64 : e->ausdruck->datentyp;
+            }
+            else
+            {
+                feld_dt = e->ausdruck->datentyp; // [*]N8 an Versatz 0
+            }
+        }
         else if (ziel_dt != NULL && ziel_dt->art == SPF_DATENTYP_ART_FELD)
         {
             if (ziel_dt->feld.anzahl == -1 && e->ist_benamt)
@@ -3128,6 +3182,12 @@ senker_ausdruck_senken(SPF_senker_t* s, SYN_knoten_t* knoten)
                 default: break;
             }
 
+            if (erg_typ == SPF_IR_TYP_BOOL && lk_ast != NULL && lk_ast->datentyp != NULL &&
+                lk_ast->datentyp->art == SPF_DATENTYP_ART_TEXT)
+            {
+                return senker_text_vergleich(s, ir_op, links, rechts);
+            }
+
             SPF_ir_anweisung_t a = {
                 .op = ir_op,
                 .typ = erg_typ,
@@ -3171,18 +3231,10 @@ senker_ausdruck_senken(SPF_senker_t* s, SYN_knoten_t* knoten)
                 w32 ist_länge = bis_text_ist_gleich(feld_name, bis_text("länge"));
                 if (tdt->art == SPF_DATENTYP_ART_TEXT && (ist_länge || bis_text_ist_gleich(feld_name, bis_text("daten"))))
                 {
+                    // Sowohl der Wert als auch ein `*Text` sind die Adresse des Verbunds
                     g32 text = senker_ausdruck_senken(s, basis);
-                    if (über_zeiger)
-                    {
-                        text = senker_emit_laden(s, text, SPF_IR_TYP_TEXT);
-                    }
-                    SPF_ir_anweisung_t a = {
-                        .op = ist_länge ? SPF_IR_OP_TEXT_LÄNGE : SPF_IR_OP_TEXT_DATEN,
-                        .typ = ist_länge ? SPF_IR_TYP_N64 : SPF_IR_TYP_ZEIGER,
-                        .op1 = text,
-                        .op2 = SPF_IR_WERT_UNGÜLTIG,
-                    };
-                    return senker_emit(s, a, true);
+                    return senker_emit_laden(s, senker_adresse_versetzen(s, text, ist_länge ? 8 : 0),
+                        ist_länge ? SPF_IR_TYP_N64 : SPF_IR_TYP_ZEIGER);
                 }
             }
 
@@ -6376,15 +6428,7 @@ senker_ausgabe_roh_text(SPF_senker_t* s, BIS_text_t text)
     {
         return;
     }
-    g32 tid = spf_ir_text_internieren(s->speicher, s->modul, text);
-    SPF_ir_anweisung_t k = {
-        .op = SPF_IR_OP_KONST_TEXT,
-        .typ = SPF_IR_TYP_TEXT,
-        .op1 = SPF_IR_WERT_UNGÜLTIG,
-        .op2 = SPF_IR_WERT_UNGÜLTIG,
-        .ganz_wert = tid,
-    };
-    g32 w = senker_emit(s, k, true);
+    g32 w = senker_text_pool_adresse(s, text);
     SPF_ir_anweisung_t a = {
         .op = SPF_IR_OP_AUSGABE,
         .typ = SPF_IR_TYP_TEXT,
@@ -6527,7 +6571,7 @@ senker_ausgabe_wert_teil(SPF_senker_t* s, g32 wert, SEM_datentyp_t* dt, g32 tief
             }
             SPF_ir_anweisung_t a = {
                 .op = SPF_IR_OP_AUSGABE,
-                .typ = senker_wert_typ(s, wert),
+                .typ = dt->art == SPF_DATENTYP_ART_TEXT ? SPF_IR_TYP_TEXT : senker_wert_typ(s, wert),
                 .op1 = wert,
                 .op2 = SPF_IR_WERT_UNGÜLTIG,
                 .ganz_wert = SYN_AUSGABE_TEIL,
@@ -6634,7 +6678,7 @@ senker_ausgabe_anweisung_senken(SPF_senker_t* s, SYN_knoten_t* ausdruck)
     {
         SPF_ir_anweisung_t a = {
             .op = SPF_IR_OP_AUSGABE,
-            .typ = senker_wert_typ(s, wert),
+            .typ = dt->art == SPF_DATENTYP_ART_TEXT ? SPF_IR_TYP_TEXT : senker_wert_typ(s, wert),
             .op1 = wert,
             .op2 = SPF_IR_WERT_UNGÜLTIG,
             .ganz_wert = SYN_AUSGABE_WERT,

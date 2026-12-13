@@ -64,6 +64,7 @@ struct SPF_vm_programm_t
     BIS_SegmentFeld(n64) global_versätze;
     BIS_SegmentFeld(n64) vtable_versätze;
     BIS_SegmentFeld(n64) text_versätze;
+    n64 text_verbunde; // je Text im Pool ein Verbund { daten; länge } ab diesem Versatz
     BIS_SegmentFeld(SPF_vm_vtable_init_t) vtable_einträge;
     BIS_SegmentFeld(BIS_text_t) texte;
     n64 globale_bytes;

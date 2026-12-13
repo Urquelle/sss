@@ -12,8 +12,9 @@ module with `#lade "std/name.sss"` (names go into your scope) or import it as a 
 
 | Module | Load as | Contents | Page |
 |---|---|---|---|
-| `std/speicher.sss` | `#lade` | `Speicherwirt` contract, `PufferWirt`, `ArenaWirt`, `PrüfWirt`, `SeitenWirt`, `Option[T]`, `SpeicherFehler` | [Allocators](../memory/) |
-| `std/seiten.sss` | `#lade` | only loads `speicher.sss`, which holds `SeitenWirt` | [Allocators](../memory/) |
+| `std/kern.sss` | `Kern \|\| #import` | `Option`, `Fehler`, `Vergleich`, `Streuer`, the contracts for operators, indexing, iteration and hashing, `Tausche`, `Min`, `Max`, `Begrenze` | |
+| `std/speicher.sss` | `#lade` | `Speicherwirt` contract, `Haldenwirt`, `Pufferwirt`, `Arenawirt`, `Prüfwirt`, `Systemspeicherwirt`, allocation helpers | [Allocators](../memory/) |
+| `std/seiten.sss` | `#lade` | only loads `speicher.sss`, which holds `Systemspeicherwirt` | [Allocators](../memory/) |
 | `std/ea.sss` | `#lade` | `Schreiber`, `Leser`, `PufferSchreiber`, `PufferLeser`, `Konsole`, `Ausgabe`, `AusgabeZeile`, formatting | [Input and output](../io/), [Formatting](../formatting/) |
 | `std/atomar.sss` | `Atomar \|\| #import` | atomic `Laden`, `Speichern`, `Addieren`, `Tauschen`, `TauschenWenn`, `VergleichenTauschen` | [Threads and atomics](../../language/concurrency/) |
 | `std/parallel.sss` | `Parallel \|\| #import` | `Faden`, `Starten`, `Warten`, `Sperre`, `Bedingung`, `Pool`, `Aufgabe`, `Schlafen`, `ProzessorAnzahl` | [Threads and atomics](../../language/concurrency/) |
@@ -28,7 +29,7 @@ module with `#lade "std/name.sss"` (names go into your scope) or import it as a 
   lowercase.
 - The library never allocates on its own. Buffers, thread handles and pools are supplied by the
   caller; allocation goes through a `Speicherwirt`.
-- Errors are values: `EaFehler`, `SpeicherFehler` and `FadenFehler` are variants whose first
+- Errors are values: all standard modules use the variant `Fehler` from `std/kern.sss`, whose first
   member is `KeinFehler`.
-- Parts that call the operating system (`SeitenWirt`, `Parallel`) are not available in the
+- Parts that call the operating system (`Haldenwirt`, `Systemspeicherwirt`, `Parallel`) are not available in the
   [playground](../../playground/).

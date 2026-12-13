@@ -76,12 +76,12 @@ struct SPF_backend_ergebnis_t
     g64 rückgabe_ganz;
     g64 rückgabe_hoch; // obere 64 Bit bei G128/N128
     d64 rückgabe_dezimal;
-    BIS_text_t rückgabe_text;
     n64 schritte_ausgeführt;
     BIS_text_t fehler_text;
     n8* ergebnis_speicher; // Kopie von `ergebnis_bytes` Bytes
-    BIS_text_t* texte;     // Textwerte im Ergebnisspeicher sind Indizes in diese Liste
-    n64 text_anzahl;
+    // Mit `ergebnis_bytes`: der Speicher des Laufs, um den Bytes der Texte im Ergebnis zu folgen
+    n8* vm_speicher;
+    n64 vm_speicher_größe; // 0: ohne Grenze (fremder Code war erlaubt)
 };
 
 struct SPF_backend_t

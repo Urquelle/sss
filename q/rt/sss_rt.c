@@ -562,136 +562,80 @@ sss_rt_ausgabe_bool(int64_t wert)
     sss_rt_ausgabe_ende();
 }
 
-void
-sss_rt_ausgabe_roh_text(int64_t text_id)
+// Ein `Text`-Wert liegt wie `[]N8` als Verbund im Speicher; die Funktionen bekommen seine Adresse
+typedef struct
 {
-    if (text_id >= 0 && text_id < sss_rt_texte_anzahl &&
-        sss_rt_texte_daten != NULL && sss_rt_texte_längen != NULL)
+    const char* daten;
+    int64_t länge;
+} sss_rt_text_t;
+
+void
+sss_rt_ausgabe_roh_text(const sss_rt_text_t* text)
+{
+    if (text != NULL && text->länge > 0 && text->daten != NULL)
     {
-        int64_t len = sss_rt_texte_längen[text_id];
-        if (len > 0 && sss_rt_texte_daten[text_id] != NULL)
-        {
-            fwrite(sss_rt_texte_daten[text_id], 1, (size_t)len, stdout);
-        }
+        fwrite(text->daten, 1, (size_t)text->länge, stdout);
     }
 }
 
 void
-sss_rt_ausgabe_teil_text(int64_t text_id)
+sss_rt_ausgabe_teil_text(const sss_rt_text_t* text)
 {
     fwrite("\xC2\xBB", 1, 2, stdout);
-    if (text_id >= 0 && text_id < sss_rt_texte_anzahl &&
-        sss_rt_texte_daten != NULL && sss_rt_texte_längen != NULL)
+    if (text != NULL && text->länge > 0 && text->daten != NULL)
     {
-        int64_t len = sss_rt_texte_längen[text_id];
-        const char* daten = sss_rt_texte_daten[text_id];
-        if (len > 0 && daten != NULL)
+        int64_t len = text->länge;
+        const char* daten = text->daten;
+        int64_t start = 0;
+        for (int64_t i = 0; i < len; ++i)
         {
-            int64_t start = 0;
-            for (int64_t i = 0; i < len; ++i)
+            const char* ersatz = NULL;
+            switch (daten[i])
             {
-                const char* ersatz = NULL;
-                switch (daten[i])
-                {
-                    case '\n': ersatz = "\\n"; break;
-                    case '\r': ersatz = "\\r"; break;
-                    case '\t': ersatz = "\\t"; break;
-                    case '\0': ersatz = "\\0"; break;
-                    case '\\': ersatz = "\\\\"; break;
-                    default: break;
-                }
-                if (ersatz != NULL)
-                {
-                    if (i > start)
-                    {
-                        fwrite(daten + start, 1, (size_t)(i - start), stdout);
-                    }
-                    fwrite(ersatz, 1, 2, stdout);
-                    start = i + 1;
-                }
+                case '\n': ersatz = "\\n"; break;
+                case '\r': ersatz = "\\r"; break;
+                case '\t': ersatz = "\\t"; break;
+                case '\0': ersatz = "\\0"; break;
+                case '\\': ersatz = "\\\\"; break;
+                default: break;
             }
-            if (len > start)
+            if (ersatz != NULL)
             {
-                fwrite(daten + start, 1, (size_t)(len - start), stdout);
+                if (i > start)
+                {
+                    fwrite(daten + start, 1, (size_t)(i - start), stdout);
+                }
+                fwrite(ersatz, 1, 2, stdout);
+                start = i + 1;
             }
+        }
+        if (len > start)
+        {
+            fwrite(daten + start, 1, (size_t)(len - start), stdout);
         }
     }
     fwrite("\xC2\xAB", 1, 2, stdout);
 }
 
 void
-sss_rt_ausgabe_text(int64_t text_id)
+sss_rt_ausgabe_text(const sss_rt_text_t* text)
 {
     sss_rt_ausgabe_anfang();
-    sss_rt_ausgabe_teil_text(text_id);
+    sss_rt_ausgabe_teil_text(text);
     sss_rt_ausgabe_ende();
-}
-
-int64_t
-sss_rt_text_gleich(int64_t a_id, int64_t b_id)
-{
-    if (a_id == b_id)
-    {
-        return 1;
-    }
-    if (a_id < 0 || b_id < 0 ||
-        a_id >= sss_rt_texte_anzahl || b_id >= sss_rt_texte_anzahl ||
-        sss_rt_texte_daten == NULL || sss_rt_texte_längen == NULL)
-    {
-        return 0;
-    }
-    int64_t la = sss_rt_texte_längen[a_id];
-    int64_t lb = sss_rt_texte_längen[b_id];
-    if (la != lb)
-    {
-        return 0;
-    }
-    if (la <= 0)
-    {
-        return 1;
-    }
-    return memcmp(sss_rt_texte_daten[a_id], sss_rt_texte_daten[b_id], (size_t)la) == 0 ? 1 : 0;
 }
 
 // -1, 0 oder 1; byteweise, bei UTF-8 also in der Reihenfolge der Codepunkte
 int64_t
-sss_rt_text_vergleich(int64_t a_id, int64_t b_id)
+sss_rt_text_vergleich(const sss_rt_text_t* a, const sss_rt_text_t* b)
 {
-    if (a_id == b_id)
-    {
-        return 0;
-    }
-    if (a_id < 0 || b_id < 0 ||
-        a_id >= sss_rt_texte_anzahl || b_id >= sss_rt_texte_anzahl ||
-        sss_rt_texte_daten == NULL || sss_rt_texte_längen == NULL)
-    {
-        return a_id < b_id ? -1 : 1;
-    }
-    int64_t la = sss_rt_texte_längen[a_id];
-    int64_t lb = sss_rt_texte_längen[b_id];
-    int64_t gemeinsam = la < lb ? la : lb;
-    int v = gemeinsam > 0 ? memcmp(sss_rt_texte_daten[a_id], sss_rt_texte_daten[b_id], (size_t)gemeinsam) : 0;
+    int64_t gemeinsam = a->länge < b->länge ? a->länge : b->länge;
+    int v = gemeinsam > 0 ? memcmp(a->daten, b->daten, (size_t)gemeinsam) : 0;
     if (v != 0)
     {
         return v < 0 ? -1 : 1;
     }
-    return (la > lb) - (la < lb);
-}
-
-// Länge eines Textes in Bytes
-int64_t
-sss_rt_text_länge(int64_t id)
-{
-    return (id >= 0 && id < sss_rt_texte_anzahl && sss_rt_texte_längen != NULL) ? sss_rt_texte_längen[id] : 0;
-}
-
-// Zeiger auf die UTF-8-Bytes eines Textes
-const char*
-sss_rt_text_daten(int64_t id)
-{
-    return (id >= 0 && id < sss_rt_texte_anzahl && sss_rt_texte_daten != NULL && sss_rt_texte_daten[id] != NULL)
-        ? sss_rt_texte_daten[id]
-        : "";
+    return (a->länge > b->länge) - (a->länge < b->länge);
 }
 
 

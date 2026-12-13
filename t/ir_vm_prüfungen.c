@@ -143,7 +143,6 @@ qs_e2e_isoliert(
     erg.ausgabe_text = bis_text(text);
     erg.ir_modul = NULL;
     erg.vm_ergebnis.fehler_text = bis_text("");
-    erg.vm_ergebnis.rückgabe_text = bis_text("");
     bis_speicher_arena_zerstören(&eigener);
     return erg;
 }

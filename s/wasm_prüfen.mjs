@@ -31,6 +31,7 @@ const ohneWasm = {
     pool: fäden,
     seitenwirt: fremd,
     standardwirt: fäden,
+    stdlib_stufe1: /Fremder Code ist hier nicht erlaubt/, // Haldenwirt ruft das Betriebssystem
 };
 // Bauen eine ausführbare Datei und brauchen dafür den Linker des Rechners
 const nurNativ = new Set(['werkbank_exe']);

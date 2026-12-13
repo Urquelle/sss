@@ -553,7 +553,7 @@ C || fremd »c«
 - Erlaubte Typen: `G8`–`G64`, `N8`–`N64`, `D32`, `D64`, Zeiger (`*T`, `[*]T`, auch in `Option[…]`), Varianten ohne Nutzdaten mit festem Tag-Typ (nur dorthin, wo C nicht schreibt) und `Einheit` als Rückgabe. Schablonen gehen per Zeiger (`*S`) oder als Wert nach Plattform-ABI (Win64 und SysV).
 - **Variadische C-Funktionen (`name | ...`), Callbacks & `errno`:** Variadische Parameter mit C-Standardpromotion und Feldspreizung (`..feld`), benannte SSS-Routinen als C-Funktionszeiger-Callbacks (nativ und VM) sowie `CFehlerkennung` / `CFehler` in `std/c.sss`.
 - **Export als C-Bibliothek (`#export`):** Routinen auf oberster Ebene mit `#export` oder `#export »name«` lassen sich mit `--backend x64 --bib` als gemeinsame Bibliothek (`.dll` + `.lib` bzw. `.so`) oder mit `-c` statisch exportieren; `--dekl <datei.h>` erzeugt den passenden C-Header mit `<stdint.h>`-Typen und `struct`-Definitionen. Globale Initialisierungen (`__init`) laufen beim ersten Aufruf genau einmal, jeder aufrufende C-Faden erhält lazy seine eigene Laufzeit mit automatischem Aufräumhook beim Fadenende.
-- `text/daten` ist nullterminiert; zurück führt `CTextBytes` aus `#lade "std/c.sss"`, dort stehen auch `CLang`, `CGröße` u. a.
+- Hinter den Bytes eines Textliterals steht ein Nullbyte, `text/daten` ist dann ein C-Text; ein zur Laufzeit gebauter Text (`{ /daten = …; /länge = … }`) muss nicht abgeschlossen sein. Zurück führt `CTextBytes` aus `#lade "std/c.sss"`, dort stehen auch `CLang`, `CGröße` u. a.
 - `»c«` ist die C-Laufzeit. Andere Bibliotheken werden neben der Quelldatei und dann in den Systempfaden gesucht; DLLs werden nicht kopiert.
 
 Einzelheiten: [`k/ffi.md`](k/ffi.md).
@@ -808,6 +808,7 @@ Alle Kernfeatures lassen sich direkt mit dem Ersteller ausführen:
 | [`d/beispiel_mit.sss`](d/beispiel_mit.sss) | `mit` als Anweisung, vor Parametern, für Module & mit Auswahlliste | `e/sss d/beispiel_mit.sss` |
 | [`d/beispiel_einbettung.sss`](d/beispiel_einbettung.sss) | Einbettung mit `mit`: geerbte Felder & Methoden, Zeigerumwandlung, flache Initialisierung | `e/sss d/beispiel_einbettung.sss` |
 | [`d/beispiel_text_bytes.sss`](d/beispiel_text_bytes.sss) | UTF-8-Bytes eines Textes über `/länge` (Bytes) und `/daten` | `e/sss d/beispiel_text_bytes.sss` |
+| [`d/beispiel_text_laufzeit.sss`](d/beispiel_text_laufzeit.sss) | Texte zur Laufzeit aus Bytes erzeugen (`{ /daten; /länge }`), Ausschnitte ohne Kopie | `e/sss d/beispiel_text_laufzeit.sss` |
 | [`d/beispiel_variante_weiche.sss`](d/beispiel_variante_weiche.sss) | `variante`, Tagged Unions, `weiche`-Ausdruck, Bereiche, `wert`, `@`-Escape | `e/sss d/beispiel_variante_weiche.sss` |
 | [`d/beispiel_mehrfach_rueckgabe.sss`](d/beispiel_mehrfach_rueckgabe.sss) | Mehrfach-Rückgabewerte, benamtes `ergo`, `*`, `final` & `oder_ergo` | `e/sss d/beispiel_mehrfach_rueckgabe.sss` |
 | [`d/beispiel_vertrag_impl_generiks.sss`](d/beispiel_vertrag_impl_generiks.sss) | `vertrag`, `impl`, Operator-Verträge, `*dyn`, Generics & Const-Generics | `e/sss d/beispiel_vertrag_impl_generiks.sss` |

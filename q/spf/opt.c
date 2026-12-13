@@ -97,11 +97,6 @@ opt_null_konstante(SPF_ir_typ_e typ, g32 ziel)
     {
         a.op = SPF_IR_OP_KONST_DEZIMAL;
     }
-    else if (typ == SPF_IR_TYP_TEXT)
-    {
-        a.op = SPF_IR_OP_KONST_TEXT;
-        a.ganz_wert = 0;
-    }
     else if (typ == SPF_IR_TYP_EINHEIT)
     {
         a.op = SPF_IR_OP_KONST_NICHTS;
@@ -1839,8 +1834,6 @@ opt_anweisung_ist_rein(const SPF_ir_anweisung_t* a, w32 prüfe_überlauf)
         case SPF_IR_OP_KONST_NICHTS:
         case SPF_IR_OP_PARAMETER:
         case SPF_IR_OP_KOPIE:
-        case SPF_IR_OP_TEXT_LÄNGE:
-        case SPF_IR_OP_TEXT_DATEN:
         case SPF_IR_OP_WANDELN:
         case SPF_IR_OP_ADD_UMBRUCH:
         case SPF_IR_OP_SUB_UMBRUCH:

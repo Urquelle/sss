@@ -20,7 +20,7 @@ Ausführen || (parameter | []Text)
 - The format string has to be a literal; the number and kind of arguments are checked at compile
   time. The same applies to any routine where a `Text` stands directly before `..*dyn Formatierbar`.
 - Any `SchreiberQuelle` is a target (`ziel/Schreibe(...)`, `ziel/SchreibeZeile(...)` return an
-  `EaFehler`). `Ausgabe` and `AusgabeZeile` write to `umgebung/ausgabe`, by default the console.
+  `Fehler`). `Ausgabe` and `AusgabeZeile` write to `umgebung/ausgabe`, by default the console.
 - For your own types, write `impl Formatierbar für T`.
 - `umgebung/lokalisierung` chooses the decimal and thousands separators (default: comma, no grouping).
 - Not yet possible: producing new texts, and format strings assembled at run time.

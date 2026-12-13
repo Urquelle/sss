@@ -37,6 +37,7 @@ struct SPF_x64_modul_bau_t
     BIS_text_t* routine_symbole;
     BIS_SegmentFeld(SPF_x64_symbol_t) symbole;
     n32 texte_daten_relro_versatz;
+    n32 texte_verbunde_relro_versatz; // je Text { daten; länge }
     n32 texte_längen_rodata_versatz;
     n32 texte_anzahl;
     n32 modul_info_relro_versatz;
@@ -1215,8 +1216,20 @@ x64_anweisung_ausgeben(SPF_x64_routine_bau_t* rb, const SPF_ir_anweisung_t* ia)
     switch (ia->op)
     {
         case SPF_IR_OP_KONST_GANZ:
-        case SPF_IR_OP_KONST_TEXT:
             spf_x64_mov_ri64(kod, SPF_X64_RAX, ia->ganz_wert);
+            x64_wert_speichern_gpr(rb, ia->ziel, SPF_X64_RAX);
+            break;
+
+        case SPF_IR_OP_KONST_TEXT:
+            spf_x64_lea_rip_relok(kod, SPF_X64_RAX, bis_text(".rdata$r"),
+                (g64)rb->mb->texte_verbunde_relro_versatz + ia->ganz_wert * 16);
+            x64_wert_speichern_gpr(rb, ia->ziel, SPF_X64_RAX);
+            break;
+
+        case SPF_IR_OP_TEXT_VERGLEICHEN:
+            x64_wert_laden_gpr(rb, ia->op1, SPF_X64_RAX);
+            x64_wert_laden_gpr(rb, ia->op2, SPF_X64_R11);
+            x64_rt_aufruf_2_int(kod, ziel, "sss_rt_text_vergleich", SPF_X64_RAX, SPF_X64_R11);
             x64_wert_speichern_gpr(rb, ia->ziel, SPF_X64_RAX);
             break;
 
@@ -1440,34 +1453,6 @@ x64_anweisung_ausgeben(SPF_x64_routine_bau_t* rb, const SPF_ir_anweisung_t* ia)
                     spf_x64_setcc_r8(kod, SPF_X64_BED_AE, SPF_X64_RAX);
                 }
                 spf_x64_movzx_r64_r8(kod, SPF_X64_RAX, SPF_X64_RAX);
-                x64_wert_speichern_gpr(rb, ia->ziel, SPF_X64_RAX);
-            }
-            else if (op_typ == SPF_IR_TYP_TEXT)
-            {
-                x64_wert_laden_gpr(rb, ia->op1, SPF_X64_RAX);
-                x64_wert_laden_gpr(rb, ia->op2, SPF_X64_R11);
-                if (ia->op == SPF_IR_OP_GLEICH || ia->op == SPF_IR_OP_UNGLEICH)
-                {
-                    x64_rt_aufruf_2_int(kod, ziel, "sss_rt_text_gleich", SPF_X64_RAX, SPF_X64_R11);
-                    if (ia->op == SPF_IR_OP_UNGLEICH)
-                    {
-                        spf_x64_test_rr(kod, SPF_X64_RAX, SPF_X64_RAX);
-                        spf_x64_setcc_r8(kod, SPF_X64_BED_E, SPF_X64_RAX);
-                        spf_x64_movzx_r64_r8(kod, SPF_X64_RAX, SPF_X64_RAX);
-                    }
-                }
-                else
-                {
-                    // Ordnung: -1/0/1 aus der Laufzeit gegen 0 prüfen
-                    x64_rt_aufruf_2_int(kod, ziel, "sss_rt_text_vergleich", SPF_X64_RAX, SPF_X64_R11);
-                    spf_x64_test_rr(kod, SPF_X64_RAX, SPF_X64_RAX);
-                    SPF_x64_bed_e bed = ia->op == SPF_IR_OP_KLEINER        ? SPF_X64_BED_L
-                                      : ia->op == SPF_IR_OP_KLEINER_GLEICH ? SPF_X64_BED_LE
-                                      : ia->op == SPF_IR_OP_GRÖSSER        ? SPF_X64_BED_G
-                                                                           : SPF_X64_BED_GE;
-                    spf_x64_setcc_r8(kod, bed, SPF_X64_RAX);
-                    spf_x64_movzx_r64_r8(kod, SPF_X64_RAX, SPF_X64_RAX);
-                }
                 x64_wert_speichern_gpr(rb, ia->ziel, SPF_X64_RAX);
             }
             else
@@ -1919,14 +1904,6 @@ x64_anweisung_ausgeben(SPF_x64_routine_bau_t* rb, const SPF_ir_anweisung_t* ia)
 
         case SPF_IR_OP_UMGEBUNG_SETZEN:
             x64_wert_laden_gpr(rb, ia->op1, SPF_X64_UMGEBUNG);
-            break;
-
-        case SPF_IR_OP_TEXT_LÄNGE:
-        case SPF_IR_OP_TEXT_DATEN:
-            x64_wert_laden_gpr(rb, ia->op1, SPF_X64_RAX);
-            x64_rt_aufruf_1_int(kod, ziel,
-                ia->op == SPF_IR_OP_TEXT_LÄNGE ? "sss_rt_text_länge" : "sss_rt_text_daten", SPF_X64_RAX);
-            x64_wert_speichern_gpr(rb, ia->ziel, SPF_X64_RAX);
             break;
 
         case SPF_IR_OP_PANIK:
@@ -2849,6 +2826,23 @@ spf_x64_übersetzen_ziel(
             };
             bis_sf_hinzufügen(speicher, &mb.relro.reloks, rel);
         }
+
+        // Verbunde der Text-Werte: KONST_TEXT liefert ihre Adresse
+        mb.texte_verbunde_relro_versatz = x64_dp_ausrichten(&mb.relro, 8);
+        for (n64 i = 0; i < text_anz; ++i)
+        {
+            BIS_text_t t = bis_sf_wert(&modul->texte, i);
+            n32 slot_off = (n32)bis_sf_anzahl(&mb.relro.bytes);
+            x64_dp_u64(&mb.relro, 0);
+            x64_dp_u64(&mb.relro, (n64)(t.größe > 0 ? t.größe : 0));
+            SPF_x64_relok_t rel = {
+                .versatz = slot_off,
+                .art = SPF_X64_RELOK_ADDR64,
+                .symbol = bis_text(".rdata"),
+                .addend = (g64)text_offs[i],
+            };
+            bis_sf_hinzufügen(speicher, &mb.relro.reloks, rel);
+        }
     }
 
     // 4. VTables in .rdata$r / .data.rel.ro (echte 64-Bit-Funktionszeiger!)
@@ -3589,13 +3583,14 @@ static const char sss_rt_eingebettet[] =
     "void sss_rt_ausgabe_128(const sss_u128* a, int64_t vorzeichen){ sss_rt_ausgabe_anfang(); sss_rt_ausgabe_teil_128(a, vorzeichen); sss_rt_ausgabe_ende(); }\n"
     "void sss_rt_ausgabe_teil_bool(int64_t w){ fputs(w ? \"wahr\" : \"unwahr\", stdout); }\n"
     "void sss_rt_ausgabe_bool(int64_t w){ sss_rt_ausgabe_anfang(); sss_rt_ausgabe_teil_bool(w); sss_rt_ausgabe_ende(); }\n"
-    "void sss_rt_ausgabe_roh_text(int64_t id){\n"
-    "  if(id>=0 && id<sss_ta && sss_td && sss_tl && sss_tl[id]>0 && sss_td[id]) fwrite(sss_td[id], 1, (size_t)sss_tl[id], stdout);\n"
+    "typedef struct { const char* daten; int64_t laenge; } sss_rt_text_t;\n"
+    "void sss_rt_ausgabe_roh_text(const sss_rt_text_t* t){\n"
+    "  if(t && t->laenge>0 && t->daten) fwrite(t->daten, 1, (size_t)t->laenge, stdout);\n"
     "}\n"
-    "void sss_rt_ausgabe_teil_text(int64_t id){\n"
+    "void sss_rt_ausgabe_teil_text(const sss_rt_text_t* t){\n"
     "  fwrite(\"\\xC2\\xBB\", 1, 2, stdout);\n"
-    "  if(id>=0 && id<sss_ta && sss_td && sss_tl && sss_tl[id]>0 && sss_td[id]){\n"
-    "    const char* d=sss_td[id]; int64_t n=sss_tl[id], st=0;\n"
+    "  if(t && t->laenge>0 && t->daten){\n"
+    "    const char* d=t->daten; int64_t n=t->laenge, st=0;\n"
     "    for(int64_t i=0; i<n; ++i){\n"
     "      const char* er=NULL;\n"
     "      switch(d[i]){ case '\\n': er=\"\\\\n\"; break; case '\\r': er=\"\\\\r\"; break; case '\\t': er=\"\\\\t\"; break; case '\\0': er=\"\\\\0\"; break; case '\\\\': er=\"\\\\\\\\\"; break; default: break; }\n"
@@ -3605,24 +3600,13 @@ static const char sss_rt_eingebettet[] =
     "  }\n"
     "  fwrite(\"\\xC2\\xAB\", 1, 2, stdout);\n"
     "}\n"
-    "void sss_rt_ausgabe_text(int64_t id){ sss_rt_ausgabe_anfang(); sss_rt_ausgabe_teil_text(id); sss_rt_ausgabe_ende(); }\n"
-    "int64_t sss_rt_text_gleich(int64_t a, int64_t b){\n"
-    "  if(a==b) return 1;\n"
-    "  if(a<0||b<0||a>=sss_ta||b>=sss_ta||!sss_td||!sss_tl) return 0;\n"
-    "  if(sss_tl[a]!=sss_tl[b]) return 0;\n"
-    "  if(sss_tl[a]<=0) return 1;\n"
-    "  return memcmp(sss_td[a], sss_td[b], (size_t)sss_tl[a])==0 ? 1 : 0;\n"
-    "}\n"
-    "int64_t sss_rt_text_vergleich(int64_t a, int64_t b){\n"
-    "  if(a==b) return 0;\n"
-    "  if(a<0||b<0||a>=sss_ta||b>=sss_ta||!sss_td||!sss_tl) return a<b?-1:1;\n"
-    "  int64_t la=sss_tl[a], lb=sss_tl[b], n=la<lb?la:lb;\n"
-    "  int v = n>0 ? memcmp(sss_td[a], sss_td[b], (size_t)n) : 0;\n"
+    "void sss_rt_ausgabe_text(const sss_rt_text_t* t){ sss_rt_ausgabe_anfang(); sss_rt_ausgabe_teil_text(t); sss_rt_ausgabe_ende(); }\n"
+    "int64_t sss_rt_text_vergleich(const sss_rt_text_t* a, const sss_rt_text_t* b){\n"
+    "  int64_t la=a->laenge, lb=b->laenge, n=la<lb?la:lb;\n"
+    "  int v = n>0 ? memcmp(a->daten, b->daten, (size_t)n) : 0;\n"
     "  if(v!=0) return v<0?-1:1;\n"
     "  return (la>lb)-(la<lb);\n"
     "}\n"
-    "int64_t sss_rt_text_l\xC3\xA4""nge(int64_t id){ return (id>=0 && id<sss_ta && sss_tl) ? sss_tl[id] : 0; }\n"
-    "const char* sss_rt_text_daten(int64_t id){ return (id>=0 && id<sss_ta && sss_td && sss_td[id]) ? sss_td[id] : \"\"; }\n"
     // Fäden: aus q/rt/sss_rt.c übernommen (Abschnitt »Fäden«)
     "#if defined(_WIN32) || defined(WIN32)\n"
     "#include <process.h>\n"

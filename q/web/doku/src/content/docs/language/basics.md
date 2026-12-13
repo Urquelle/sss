@@ -81,6 +81,15 @@ the floating-point types `D32` and `D64`, `Bool` (`wahr`, `unwahr`), `Text` and 
 `==` and `!=` compare the content of two `Text` values. `<`, `<=`, `>` and `>=` order them byte by
 byte, which for UTF-8 is code point order and not a language-aware collation: `»Z« < »a« < »ä«`.
 
+A `Text` does not own its bytes. Like a view `[]N8` it is a pair: `/daten` points to the UTF-8 bytes,
+`/länge` is their number. A zeroed `Text` is empty. The compound `{ /daten = …; /länge = … }` makes a
+text from bytes at run time without copying them, so it is valid only as long as the bytes are:
+
+```sss
+bytes | [3]N8 = { 83; 83; 83 }.
+name | Text = { /daten = bytes/daten; /länge = 3 }.    ## »SSS«
+```
+
 ## Control flow
 
 ```sss

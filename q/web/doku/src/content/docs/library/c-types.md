@@ -58,8 +58,9 @@ Other exported C variables cannot be bound yet.
 
 ## C strings
 
-A `Text` already ends in a zero byte, so passing `text/daten` to C needs no conversion. The other
-direction has two helpers:
+A text literal is followed by a zero byte, so passing its `daten` to C needs no conversion. A text
+built from bytes at run time (`{ /daten = …; /länge = … }`, also a part of another text) need not be
+terminated; copy it and add the zero byte first. The other direction has two helpers:
 
 - `CTextLänge(zeiger)` is the length in bytes without the terminating zero byte.
 - `CTextBytes(zeiger)` is a view (`[]N8`) on the bytes behind the pointer, without a copy. It

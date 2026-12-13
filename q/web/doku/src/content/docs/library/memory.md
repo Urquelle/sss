@@ -12,7 +12,7 @@ takes the allocator from `umgebung/speicherwirt` unless the caller passes anothe
 #lade "std/speicher.sss"
 
 PufferSummieren || (anzahl | N64; wirt | *dyn Speicherwirt = umgebung/speicherwirt)
-    -> (summe | G64; fehler | SpeicherFehler)
+    -> (summe | G64; fehler | Fehler)
 {
     block |= AnfordernBytes(anzahl; wirt) oder_ergo.
     final FreigebenBytes(block; wirt).
@@ -26,8 +26,8 @@ Ausführen || () -> G32
 {
     ## a buffer allocator, wrapped by a leak detector
     speicher_roh | [256]N8.
-    puffer_wirt |= PufferWirt/Neu(speicher_roh).
-    prüf_wirt |= PrüfWirt/Neu(&puffer_wirt).
+    puffer_wirt |= Pufferwirt/Neu(speicher_roh).
+    prüf_wirt |= Prüfwirt/Neu(&puffer_wirt).
 
     mit umgebung/speicherwirt = &prüf_wirt
     {
@@ -39,9 +39,27 @@ Ausführen || () -> G32
 }
 ```
 
+## The standard allocator
+
+`umgebung/speicherwirt` and `umgebung/temp_speicherwirt` start out as a `Haldenwirt`, which uses the
+heap of the operating system (`HeapAlloc` on Windows, `malloc` on Linux). So allocating works without
+setting anything up:
+
+```sss
+#lade "std/speicher.sss"
+
+Ausführen || () -> G32
+{
+    block; fehler |= AnfordernBytes(16).
+    annahme(fehler == Fehler/KeinFehler).
+    FreigebenBytes(block).
+    ergo 0.
+}
+```
+
 ## Pages from the operating system
 
-`SeitenWirt` gets memory directly from the operating system. Each request takes
+`Systemspeicherwirt` gets memory directly from the operating system. Each request takes
 at least one page (4 KiB) and costs a system call. It is thread-safe.
 
 ```sss
@@ -49,26 +67,11 @@ at least one page (4 KiB) and costs a system call. It is thread-safe.
 
 Ausführen || () -> G32
 {
-    seiten | SeitenWirt = { /belegt = 0 }.
+    seiten | Systemspeicherwirt = { /belegt = 0 }.
     vorrat; fehler |= AnfordernBytes(65536; &seiten).
-    annahme(fehler == SpeicherFehler/KeinFehler).
-    arena | ArenaWirt = ArenaWirt/Neu(vorrat).   ## divides the block
+    annahme(fehler == Fehler/KeinFehler).
+    arena | Arenawirt = Arenawirt/Neu(vorrat).   ## divides the block
     FreigebenBytes(vorrat; &seiten).
-    ergo 0.
-}
-```
-
-It is the default of `umgebung/speicherwirt` and `umgebung/temp_speicherwirt`, so allocating works
-without setting anything up:
-
-```sss
-#lade "std/speicher.sss"
-
-Ausführen || () -> G32
-{
-    block; fehler |= AnfordernBytes(16).   ## one page from the operating system
-    annahme(fehler == SpeicherFehler/KeinFehler).
-    FreigebenBytes(block).
     ergo 0.
 }
 ```
@@ -84,8 +87,8 @@ Output and exit code stay the same, and `temp_speicherwirt` is not checked. `--m
 `schnell` and `klein` do not check.
 
 For many small requests, put an arena in its place with `mit umgebung/speicherwirt = …`.
-`SeitenWirt` calls C. In the playground and with `--ohne-fremd` a request to it stops the program,
-so use `PufferWirt` or `ArenaWirt` there.
+`Haldenwirt` and `Systemspeicherwirt` call C. In the playground and with `--ohne-fremd` a request to
+them stops the program, so use `Pufferwirt` or `Arenawirt` there.
 
 ## Reference
 
@@ -98,16 +101,25 @@ so use `PufferWirt` or `ArenaWirt` there.
 | `Umziehen(alt; ausrichtung; neue_größe) -> Option[[*]N8]` | resize, possibly moving |
 | `Freigeben(speicher; ausrichtung)` | give the block back |
 
-Callers normally use the helpers instead: `AnfordernBytes(anzahl; wirt) -> (speicher; fehler)` and
-`FreigebenBytes(speicher; wirt)`, where `wirt` defaults to `umgebung/speicherwirt`. Also available:
-`Ausrichten(wert; ausrichtung)` rounds up to a multiple, `KopiereBytes(ziel; quelle; anzahl)` copies.
+Callers normally use the helpers instead. `wirt` defaults to `umgebung/speicherwirt`:
+
+| Helper | Result |
+|---|---|
+| `AnfordernBytes(anzahl; wirt)`, `FreigebenBytes(speicher; wirt)` | a byte view `[]N8` |
+| `Anfordern(T; wirt)`, `Freigeben(zeiger; wirt)` | one zeroed value, `Option[*T]` |
+| `FeldAnfordern(T; anzahl; wirt)`, `FeldAnpassen(feld; anzahl; wirt)`, `FeldFreigeben(feld; wirt)` | a view `[]T`; new elements are zeroed |
+| `Dupliziere(sicht; wirt)` | an independent copy of a view |
+
+Every helper that can fail also returns a `Fehler`. `Ausrichten(wert; ausrichtung)` rounds up to a
+multiple, `KopiereBytes(ziel; quelle; anzahl)` copies.
 
 | Allocator | Methods | Behavior |
 |---|---|---|
-| `PufferWirt` | `Neu(puffer)`, `Zurücksetzen()`, `Belegt()` | serves from one fixed buffer; frees only the last block |
-| `ArenaWirt` | `Neu(puffer)`, `Zurücksetzen()`, `Belegt()` | bump allocation, everything is freed at once by `Zurücksetzen` |
-| `PrüfWirt` | `Neu(basis)`, `HatLeck()`, `Prüfen()` | wraps another allocator and detects leaks and double frees; counters are atomic |
-| `SeitenWirt` | | whole pages from the operating system, thread-safe |
+| `Haldenwirt` | | the heap of the operating system, thread-safe, the standard |
+| `Pufferwirt` | `Neu(puffer)`, `Zurücksetzen()`, `Belegt()` | serves from one fixed buffer; frees only the last block |
+| `Arenawirt` | `Neu(puffer)`, `Zurücksetzen()`, `Marke()`, `ZurückAuf(marke)`, `Belegt()` | bump allocation, everything is freed at once by `Zurücksetzen` or back to a mark |
+| `Prüfwirt` | `Neu(basis)`, `HatLeck()`, `Prüfen()` | wraps another allocator and detects leaks and double frees; counters are atomic |
+| `Systemspeicherwirt` | | whole pages from the operating system, thread-safe |
 
-`SpeicherFehler` has the members `KeinFehler`, `KeinSpeicher`, `UngültigeGröße`, `Speicherleck`
-and `DoppelteFreigabe`. `Option[T]` has `Nichts` and `Etwas | T`.
+`Prüfen()` returns a `Prüfergebnis`: `InOrdnung`, `Speicherleck` or `DoppelteFreigabe`. `Fehler` and
+`Option[T]` (`Nichts`, `Etwas | T`) come from `std/kern.sss`.

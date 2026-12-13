@@ -90,7 +90,7 @@ C can produce values that no variant names. Variants are therefore forbidden whe
 
 ### 4.4 Text
 
-No implicit conversion. Pass `t/daten` (`[*]N8`); SSS guarantees a null byte after the bytes. The way back is `CTextBytes` (`std/c.sss`), a `[]N8` view without copying. It does not produce a `Text`, because a `Text` is an index into the compile-time text pool.
+No implicit conversion. Pass `t/daten` (`[*]N8`). Only text literals are guaranteed to be followed by a null byte. The way back is `CTextBytes` (`std/c.sss`), a `[]N8` view without copying. A `Text` can be built from such a view with `{ /daten = …; /länge = … }`.
 
 ### 4.5 `schablone`
 

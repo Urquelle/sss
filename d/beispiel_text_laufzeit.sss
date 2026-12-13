@@ -1,0 +1,45 @@
+## Beispielprogramm: Texte zur Laufzeit erzeugen
+## Ein `Text` ist wie `[]N8` ein Verbund { daten; länge } und zeigt auf UTF-8-Bytes, ohne sie zu besitzen.
+## Aufruf: e/sss d/beispiel_text_laufzeit.sss
+## Nativ:  e/sss --backend x64 -o e/text_laufzeit.exe d/beispiel_text_laufzeit.sss
+
+## Die Bytes `von..bis` eines Textes, ohne Kopie
+Ausschnitt || (t | Text; von | N64; bis | N64) -> Text
+{
+    ergo { /daten = t/daten + von; /länge = bis - von }.
+}
+
+## Zerlegt an der ersten Leerstelle
+Wörter || (t | Text) -> (erstes | Text; rest | Text)
+{
+    daten |= t/daten.
+    für i | 0..t/länge
+    {
+        wenn daten[i] == 32
+        {
+            ergo Ausschnitt(t; 0; i); Ausschnitt(t; i + 1; t/länge).
+        }
+    }
+    ergo t; »«.
+}
+
+Ausführen || () -> G32
+{
+    erstes; rest |= Wörter(»Hallo Welt«).
+    #ausgabe erstes                          ## »Hallo«
+    #ausgabe rest                            ## »Welt«
+    #ausgabe rest == »Welt«                  ## wahr
+    #ausgabe erstes < rest                   ## wahr
+
+    ## Auch aus eigenen Bytes: der Text gilt nur so lange wie das Feld
+    bytes | [3]N8 = { 83; 83; 83 }.
+    name | Text = { /daten = bytes/daten; /länge = 3 }.
+    #ausgabe name                            ## »SSS«
+    bytes[0] = 65.
+    #ausgabe name                            ## »ASS«: derselbe Speicher
+
+    ## Erstellungszeit und Laufzeit rechnen gleich
+    mitte | Text = #! Ausschnitt(»abcdef«; 2; 4).
+    #ausgabe mitte                           ## »cd«
+    ergo 0.
+}

@@ -370,7 +370,6 @@ vm_speicher_lesen(n8* mem, n64 mem_größe, n64 adr, SPF_ir_typ_e typ, SPF_vm_we
         case SPF_IR_TYP_G64:
         case SPF_IR_TYP_N64:
         case SPF_IR_TYP_ZEIGER:
-        case SPF_IR_TYP_TEXT:
             memcpy(&erg->n, p, 8);
             break;
         case SPF_IR_TYP_D64:
@@ -439,7 +438,6 @@ vm_speicher_schreiben(n8* mem, n64 mem_größe, n64 adr, SPF_ir_typ_e typ, SPF_v
         case SPF_IR_TYP_G64:
         case SPF_IR_TYP_N64:
         case SPF_IR_TYP_ZEIGER:
-        case SPF_IR_TYP_TEXT:
             memcpy(p, &wert.n, 8);
             break;
         case SPF_IR_TYP_D64:
@@ -449,6 +447,28 @@ vm_speicher_schreiben(n8* mem, n64 mem_größe, n64 adr, SPF_ir_typ_e typ, SPF_v
             return false;
     }
     return true;
+}
+
+// Bytes und Länge des Text-Verbunds an `adr`; `unwahr`, wenn er oder seine Bytes außerhalb liegen
+static w32
+vm_text_lesen(n8* mem, n64 mem_größe, n64 adr, const char** daten, n64* länge)
+{
+    const n8* verbund = vm_bereich(mem, mem_größe, adr, 16);
+    if (verbund == NULL)
+    {
+        return false;
+    }
+    n64 werte[2];
+    memcpy(werte, verbund, sizeof(werte));
+    *daten = "";
+    *länge = werte[1];
+    if (werte[1] == 0)
+    {
+        return true;
+    }
+    const n8* bytes = vm_bereich(mem, mem_größe, werte[0], werte[1]);
+    *daten = (const char*)bytes;
+    return bytes != NULL;
 }
 
 // Atomare Operation auf einer 32- oder 64-Bit-Ganzzahl; `alt` erhält den vorherigen Wert
@@ -702,6 +722,10 @@ spf_vm_übersetzen(BIS_speicher_t* speicher, SPF_ir_modul_t* modul, SPF_diagnost
         bis_sf_hinzufügen(speicher, &prog->text_versätze, versatz);
         versatz += (n64)bis_sf_wert(&prog->texte, i).größe + 1;
     }
+    // 2d. Text-Verbunde { daten; länge }; Werte schreibt der Start des Laufs
+    versatz = vm_ausrichten(versatz, 8);
+    prog->text_verbunde = versatz;
+    versatz += text_anz * 16;
     prog->globale_bytes = vm_ausrichten(versatz, 16);
 
     // 3. Routinen in flachen Bytecode linearisieren und Sprungziele patchen
@@ -1088,50 +1112,52 @@ static BIS_text_t
 vm_sicht_text_lesen(SPF_vm_sicht_t* sicht, n64 wert)
 {
     vm_sicht_t* v = sicht->vm;
-    SPF_vm_programm_t* prog = v->kontext.prog;
-    if ((g64)wert < 0 || wert >= (n64)bis_sf_anzahl(&prog->texte))
+    const char* daten = NULL;
+    n64 länge = 0;
+    // Wie in vm_routine_ausführen_kern: mit fremdem Code liegen Texte auch außerhalb des VM-Speichers
+    n64 grenze = v->kontext.opt->fremd != NULL ? SPF_VM_OHNE_GRENZE : v->kontext.mem_größe;
+    if (!vm_text_lesen(v->kontext.mem, grenze, wert, &daten, &länge) || länge == 0 || länge > 0x7FFFFFFF)
     {
         return bis_text("");
     }
-    return bis_sf_wert(&prog->texte, (n64)wert);
+    return (BIS_text_t){ .daten = (char*)daten, .größe = (g32)länge, .länge = (g32)länge };
 }
 
+// Legt Verbund und Bytes im Textbereich ab: { daten; länge; Bytes; 0 }, gleiche Texte nur einmal
 static w32
 vm_sicht_text_anlegen(SPF_vm_sicht_t* sicht, BIS_text_t text, n64* wert)
 {
     vm_sicht_t* v = sicht->vm;
     SPF_vm_programm_t* prog = v->kontext.prog;
-    *wert = 0;
+    n8* mem = v->kontext.mem;
     if (text.größe <= 0 || text.daten == NULL)
     {
+        *wert = vm_adresse(mem, prog->text_verbunde); // Nummer 0 im Pool ist der leere Text
         return true;
     }
-    n64 anzahl = bis_sf_anzahl(&prog->texte);
-    for (n64 i = 0; i < anzahl; ++i)
+    n64 länge = (n64)text.größe;
+    for (n64 versatz = prog->globale_bytes + 8; versatz + 16 <= *v->text_ende;)
     {
-        if (bis_text_ist_gleich(bis_sf_wert(&prog->texte, i), text))
+        n64 alt_länge = 0;
+        memcpy(&alt_länge, mem + versatz + 8, 8);
+        if (alt_länge == länge && memcmp(mem + versatz + 16, text.daten, (size_t)länge) == 0)
         {
-            *wert = i;
+            *wert = vm_adresse(mem, versatz);
             return true;
         }
+        versatz = vm_ausrichten(versatz + 16 + alt_länge + 1, 8);
     }
-    n64 versatz = *v->text_ende;
-    if (versatz + (n64)text.größe + 1 > v->text_grenze)
+    n64 versatz = vm_ausrichten(*v->text_ende, 8);
+    if (versatz + 16 + länge + 1 > v->text_grenze)
     {
         return false;
     }
-    char* kopie = (char*)v->kontext.speicher->Anfordern(v->kontext.speicher, (g64)text.größe + 1);
-    if (kopie == NULL)
-    {
-        return false;
-    }
-    memcpy(kopie, text.daten, (size_t)text.größe);
-    kopie[text.größe] = '\0';
-    memcpy(v->kontext.mem + versatz, kopie, (size_t)text.größe + 1);
-    *v->text_ende = versatz + (n64)text.größe + 1;
-    bis_sf_hinzufügen(v->kontext.speicher, &prog->texte, bis_text(kopie));
-    bis_sf_hinzufügen(v->kontext.speicher, &prog->text_versätze, versatz);
-    *wert = anzahl;
+    n64 kopf[2] = { vm_adresse(mem, versatz + 16), länge };
+    memcpy(mem + versatz, kopf, sizeof(kopf));
+    memcpy(mem + versatz + 16, text.daten, (size_t)länge);
+    mem[versatz + 16 + länge] = 0;
+    *v->text_ende = versatz + 16 + länge + 1;
+    *wert = vm_adresse(mem, versatz);
     return true;
 }
 
@@ -1610,7 +1636,7 @@ vm_routine_ausführen_kern(
                 break;
 
             case SPF_IR_OP_KONST_TEXT:
-                regs[bef->ziel].g = bef->imm_ganz;
+                regs[bef->ziel].n = vm_adresse(mem, prog->text_verbunde + (n64)bef->imm_ganz * 16);
                 break;
 
             case SPF_IR_OP_KONST_NICHTS:
@@ -1774,27 +1800,6 @@ vm_routine_ausführen_kern(
                         case SPF_IR_OP_KLEINER_GLEICH: r_bool = (la <= rb); break;
                         case SPF_IR_OP_GRÖSSER:        r_bool = (la > rb); break;
                         case SPF_IR_OP_GRÖSSER_GLEICH: r_bool = (la >= rb); break;
-                        default: break;
-                    }
-                }
-                else if (op_typ == SPF_IR_TYP_TEXT)
-                {
-                    g64 ia = regs[bef->a].g;
-                    g64 ib = regs[bef->b].g;
-                    w32 gültig = ia >= 0 && ib >= 0 &&
-                        (n64)ia < bis_sf_anzahl(&prog->texte) && (n64)ib < bis_sf_anzahl(&prog->texte);
-                    g32 v = ia == ib ? 0
-                        : !gültig ? (ia < ib ? -1 : 1)
-                        : bis_text_vergleichen(bis_sf_wert(&prog->texte, (n64)ia),
-                                               bis_sf_wert(&prog->texte, (n64)ib));
-                    switch (bef->op)
-                    {
-                        case SPF_IR_OP_GLEICH:         r_bool = (v == 0); break;
-                        case SPF_IR_OP_UNGLEICH:       r_bool = (v != 0); break;
-                        case SPF_IR_OP_KLEINER:        r_bool = (v < 0); break;
-                        case SPF_IR_OP_KLEINER_GLEICH: r_bool = (v <= 0); break;
-                        case SPF_IR_OP_GRÖSSER:        r_bool = (v > 0); break;
-                        case SPF_IR_OP_GRÖSSER_GLEICH: r_bool = (v >= 0); break;
                         default: break;
                     }
                 }
@@ -2182,17 +2187,22 @@ vm_routine_ausführen_kern(
                 regs[bef->ziel].g = vgl_erg;
             } break;
 
-            case SPF_IR_OP_TEXT_LÄNGE:
-            case SPF_IR_OP_TEXT_DATEN:
+            case SPF_IR_OP_TEXT_VERGLEICHEN:
             {
-                g64 tidx = regs[bef->a].g;
-                if (tidx < 0 || (n64)tidx >= bis_sf_anzahl(&prog->texte))
+                const char* a_daten = NULL;
+                const char* b_daten = NULL;
+                n64 a_länge = 0, b_länge = 0;
+                if (!vm_text_lesen(mem, prüf_größe, regs[bef->a].n, &a_daten, &a_länge) ||
+                    !vm_text_lesen(mem, prüf_größe, regs[bef->b].n, &b_daten, &b_länge))
                 {
-                    tidx = 0;
+                    erg.erfolgreich = false;
+                    erg.schritte_ausgeführt = *schritte_zgr;
+                    erg.fehler_text = bis_text("VM: Ungültiger Speicherzugriff beim Textvergleich");
+                    return erg;
                 }
-                regs[bef->ziel].n = bef->op == SPF_IR_OP_TEXT_LÄNGE
-                    ? (n64)bis_sf_wert(&prog->texte, (n64)tidx).größe
-                    : vm_adresse(mem, bis_sf_wert(&prog->text_versätze, (n64)tidx));
+                n64 gemeinsam = a_länge < b_länge ? a_länge : b_länge;
+                int v = gemeinsam > 0 ? memcmp(a_daten, b_daten, (size_t)gemeinsam) : 0;
+                regs[bef->ziel].g = v != 0 ? (v < 0 ? -1 : 1) : (a_länge > b_länge) - (a_länge < b_länge);
             } break;
 
             case SPF_IR_OP_AUSGABE:
@@ -2210,14 +2220,11 @@ vm_routine_ausführen_kern(
                 }
                 if (bef->imm_ganz == SYN_AUSGABE_ROH_TEXT)
                 {
-                    g64 tidx = regs[bef->a].g;
-                    if (tidx >= 0 && (n64)tidx < bis_sf_anzahl(&prog->texte))
+                    const char* daten = NULL;
+                    n64 länge = 0;
+                    if (vm_text_lesen(mem, prüf_größe, regs[bef->a].n, &daten, &länge) && länge > 0)
                     {
-                        BIS_text_t t = bis_sf_wert(&prog->texte, (n64)tidx);
-                        if (t.größe > 0 && t.daten != NULL)
-                        {
-                            vm_ausgabe_schreiben_faden(speicher, opt, faden, t.daten, (size_t)t.größe);
-                        }
+                        vm_ausgabe_schreiben_faden(speicher, opt, faden, daten, (size_t)länge);
                     }
                     break;
                 }
@@ -2264,6 +2271,16 @@ vm_routine_ausführen_kern(
                 }
 
                 w32 komplett = (bef->imm_ganz == SYN_AUSGABE_WERT);
+                const char* text_daten = NULL;
+                n64 text_länge = 0;
+                if (bef->typ == SPF_IR_TYP_TEXT &&
+                    !vm_text_lesen(mem, prüf_größe, regs[bef->a].n, &text_daten, &text_länge))
+                {
+                    erg.erfolgreich = false;
+                    erg.schritte_ausgeführt = *schritte_zgr;
+                    erg.fehler_text = bis_text("VM: Ungültiger Speicherzugriff bei der Ausgabe eines Textes");
+                    return erg;
+                }
                 if (komplett)
                 {
                     vm_lauf_ausgabe_sperren(faden);
@@ -2271,16 +2288,7 @@ vm_routine_ausführen_kern(
                 char puffer[128];
                 if (bef->typ == SPF_IR_TYP_TEXT)
                 {
-                    g64 tidx = regs[bef->a].g;
-                    if (tidx >= 0 && (n64)tidx < bis_sf_anzahl(&prog->texte))
-                    {
-                        BIS_text_t t = bis_sf_wert(&prog->texte, (n64)tidx);
-                        vm_ausgabe_text_debug(speicher, opt, faden, t.daten != NULL ? t.daten : "", (size_t)(t.größe > 0 ? t.größe : 0));
-                    }
-                    else
-                    {
-                        vm_ausgabe_text_debug(speicher, opt, faden, "", 0);
-                    }
+                    vm_ausgabe_text_debug(speicher, opt, faden, text_daten, (size_t)text_länge);
                 }
                 else if (bef->typ == SPF_IR_TYP_BOOL)
                 {
@@ -2517,11 +2525,6 @@ vm_routine_ausführen_kern(
                     erg.rückgabe_ganz = ret_wert.g;
                     erg.rückgabe_hoch = (g64)ret_wert.q.hi;
                     erg.rückgabe_dezimal = ret_wert.d;
-                    if (erg.rückgabe_typ == SPF_IR_TYP_TEXT &&
-                        ret_wert.g >= 0 && (n64)ret_wert.g < bis_sf_anzahl(&prog->texte))
-                    {
-                        erg.rückgabe_text = bis_sf_wert(&prog->texte, (n64)ret_wert.g);
-                    }
                     if (opt->ergebnis_bytes > 0 && start_routine_id != prog->init_routine_id)
                     {
                         const n8* ergebnis_p = vm_bereich(mem, mem_größe, ret_wert.n, opt->ergebnis_bytes);
@@ -2533,13 +2536,8 @@ vm_routine_ausführen_kern(
                         }
                         erg.ergebnis_speicher = (n8*)speicher->Anfordern(speicher, (g64)opt->ergebnis_bytes);
                         memcpy(erg.ergebnis_speicher, ergebnis_p, (size_t)opt->ergebnis_bytes);
-                        erg.text_anzahl = bis_sf_anzahl(&prog->texte);
-                        erg.texte = (BIS_text_t*)speicher->Anfordern(
-                            speicher, (g64)(erg.text_anzahl + 1) * (g64)sizeof(BIS_text_t));
-                        for (n64 t = 0; t < erg.text_anzahl; ++t)
-                        {
-                            erg.texte[t] = bis_sf_wert(&prog->texte, t);
-                        }
+                        erg.vm_speicher = mem;
+                        erg.vm_speicher_größe = prüf_größe;
                     }
                     return erg;
                 }
@@ -2673,6 +2671,12 @@ spf_vm_ausführen(
         if (t.größe > 0 && ziel + (n64)t.größe < mem_größe)
         {
             memcpy(mem + ziel, t.daten, (size_t)t.größe);
+        }
+        n64 verbund = prog->text_verbunde + i * 16;
+        if (verbund + 16 <= mem_größe)
+        {
+            n64 werte[2] = { vm_adresse(mem, ziel), t.größe > 0 ? (n64)t.größe : 0 };
+            memcpy(mem + verbund, werte, sizeof(werte));
         }
     }
 

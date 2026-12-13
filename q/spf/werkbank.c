@@ -624,8 +624,9 @@ werkbank_ausführen(
     if (ruf == SPF_WERKBANK_EREIGNIS_TEXT)
     {
         // Die Texte eines Ereignisses gibt es nur, solange gebaut wird
-        if (bank->läuft &&
-            !sicht->TextAnlegen(sicht, argumente[1] == 0 ? bank->ereignis.datei : bank->ereignis.text, ergebnis))
+        BIS_text_t text = !bank->läuft ? bis_text("")
+            : argumente[1] == 0 ? bank->ereignis.datei : bank->ereignis.text;
+        if (!sicht->TextAnlegen(sicht, text, ergebnis))
         {
             *fehler = bis_text("Werkbank: der Platz für Texte aus Ereignissen ist erschöpft");
             return false;

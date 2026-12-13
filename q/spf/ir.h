@@ -124,9 +124,9 @@ typedef enum SPF_ir_op_e
     SPF_IR_OP_UMGEBUNG_SETZEN,
     SPF_IR_OP_UMGEBUNG_MERKEN, // op1 = umgebung: die Laufzeit merkt sie sich für Callbacks dieses Fadens
 
-    // Texte: Ein Text-Wert ist die Nummer im Textpool (0 = leerer Text)
-    SPF_IR_OP_TEXT_LÄNGE,   // Länge in Bytes
-    SPF_IR_OP_TEXT_DATEN,   // Zeiger auf die UTF-8-Bytes (nur lesbar)
+    // Texte: Ein Text-Wert ist wie `[]N8` ein Verbund { daten | [*]N8; länge | N64 }; in Registern
+    // steht seine Adresse. KONST_TEXT liefert die eines unveränderlichen Verbunds aus dem Textpool.
+    SPF_IR_OP_TEXT_VERGLEICHEN, // op1 = Adresse A, op2 = Adresse B -> G32 (-1, 0, 1), byteweise
 
     // Terminatoren (immer genau einer am Blockende)
     SPF_IR_OP_SPRUNG,

@@ -234,6 +234,44 @@ comptime_ist_zusammengesetzt(SEM_datentyp_t* dt)
          (dt->art == SPF_DATENTYP_ART_VARIANTE && dt->variante.hat_payload));
 }
 
+// Bytes des Text-Verbunds bei `versatz` im Ergebnis aus dem Speicher des Laufs kopieren
+static w32
+comptime_text_kopieren(
+    BIS_speicher_t* speicher, const SPF_backend_ergebnis_t* erg, n64 versatz, n64 größe, BIS_text_t* text)
+{
+    if (erg->ergebnis_speicher == NULL || versatz + 16 > größe)
+    {
+        return false;
+    }
+    n64 werte[2]; // daten, länge
+    memcpy(werte, erg->ergebnis_speicher + versatz, sizeof(werte));
+    n64 länge = werte[1];
+    if (länge > 0x7FFFFFFF)
+    {
+        return false;
+    }
+    if (länge > 0 && erg->vm_speicher_größe != 0)
+    {
+        n64 ab = werte[0] - (n64)(uintptr_t)erg->vm_speicher;
+        if (länge > erg->vm_speicher_größe || ab > erg->vm_speicher_größe - länge)
+        {
+            return false;
+        }
+    }
+    else if (länge > 0 && werte[0] == 0)
+    {
+        return false;
+    }
+    char* kopie = (char*)speicher->Anfordern(speicher, (g64)länge + 1);
+    if (länge > 0)
+    {
+        memcpy(kopie, (const void*)(uintptr_t)werte[0], (size_t)länge);
+    }
+    kopie[länge] = '\0';
+    *text = (BIS_text_t){ .daten = kopie, .größe = (g32)länge, .länge = (g32)länge };
+    return true;
+}
+
 static w32 comptime_wert_lesen(SPF_comptime_leser_t* l, SEM_datentyp_t* dt, g64 versatz);
 
 static w32
@@ -268,22 +306,6 @@ comptime_skalar_lesen(SPF_comptime_leser_t* l, SPF_ir_typ_e typ, g64 versatz)
         {
             memcpy(&k.hoch, quelle + 8, 8);
         }
-    }
-
-    if (typ == SPF_IR_TYP_TEXT)
-    {
-        if (k.ganz < 0 || (n64)k.ganz >= l->erg->text_anzahl)
-        {
-            return false;
-        }
-        BIS_text_t t = l->erg->texte[k.ganz];
-        char* kopie = (char*)l->speicher->Anfordern(l->speicher, t.größe + 1);
-        if (t.größe > 0)
-        {
-            memcpy(kopie, t.daten, (size_t)t.größe);
-        }
-        kopie[t.größe] = '\0';
-        k.text = bis_text(kopie);
     }
 
     bis_sf_hinzufügen(l->speicher, &l->konstanten, k);
@@ -394,6 +416,16 @@ comptime_wert_lesen(SPF_comptime_leser_t* l, SEM_datentyp_t* dt, g64 versatz)
     if (dt->art == SPF_DATENTYP_ART_VARIANTE && dt->variante.hat_payload)
     {
         return comptime_variante_lesen(l, dt, versatz);
+    }
+    if (dt->art == SPF_DATENTYP_ART_TEXT)
+    {
+        SYN_konstante_t k = { .versatz = versatz, .ir_typ = (g32)SPF_IR_TYP_TEXT };
+        if (versatz < 0 || !comptime_text_kopieren(l->speicher, l->erg, (n64)versatz, (n64)l->größe, &k.text))
+        {
+            return false;
+        }
+        bis_sf_hinzufügen(l->speicher, &l->konstanten, k);
+        return true;
     }
     return comptime_skalar_lesen(l, spf_ir_typ_von_datentyp(dt), versatz);
 }
@@ -558,7 +590,8 @@ spf_comptime_ausführen(
         }
 
         w32 zusammengesetzt = comptime_ist_zusammengesetzt(k->datentyp);
-        vm_opt.ergebnis_bytes = zusammengesetzt && k->datentyp->größe > 0 ? (n64)k->datentyp->größe : 0;
+        w32 ist_text = k->datentyp != NULL && k->datentyp->art == SPF_DATENTYP_ART_TEXT;
+        vm_opt.ergebnis_bytes = (zusammengesetzt || ist_text) && k->datentyp->größe > 0 ? (n64)k->datentyp->größe : 0;
 
         SPF_backend_ergebnis_t erg = vm.Ausführen(speicher, artefakt, r_name, vm_opt);
         if (!erg.erfolgreich)
@@ -600,23 +633,27 @@ spf_comptime_ausführen(
         }
 
         // Ergebnis als konstanten BIS_wert_t im AST ablegen
-        if (erg.rückgabe_typ == SPF_IR_TYP_BOOL)
+        if (ist_text)
+        {
+            BIS_text_t text = bis_text("");
+            if (!comptime_text_kopieren(speicher, &erg, 0, vm_opt.ergebnis_bytes, &text))
+            {
+                SPF_fehler_t* f = spf_fehler(speicher,
+                    bis_text("Erstellungszeit-Ausführung (#!): Ergebnis kann nicht übernommen werden."),
+                    SPF_FEHLER_KENNUNG_AUSDRUCK_NICHT_AUFGELÖST);
+                spf_diagnostik_melden_fehler(speicher, diag, k->spanne, f);
+                alles_ok = false;
+                continue;
+            }
+            k->wert = bis_wert_text(speicher, text);
+        }
+        else if (erg.rückgabe_typ == SPF_IR_TYP_BOOL)
         {
             k->wert = bis_wert_w32(speicher, erg.rückgabe_ganz != 0);
         }
         else if (spf_ir_typ_ist_dezimal(erg.rückgabe_typ))
         {
             k->wert = bis_wert_d64(speicher, erg.rückgabe_dezimal);
-        }
-        else if (erg.rückgabe_typ == SPF_IR_TYP_TEXT)
-        {
-            char* tk = (char*)speicher->Anfordern(speicher, erg.rückgabe_text.größe + 1);
-            if (erg.rückgabe_text.größe > 0)
-            {
-                memcpy(tk, erg.rückgabe_text.daten, (size_t)erg.rückgabe_text.größe);
-            }
-            tk[erg.rückgabe_text.größe] = '\0';
-            k->wert = bis_wert_text(speicher, bis_text(tk));
         }
         else if (erg.rückgabe_typ != SPF_IR_TYP_EINHEIT)
         {

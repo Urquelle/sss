@@ -84,9 +84,6 @@ spf_ir_typ_von_datentyp(SEM_datentyp_t* dt)
         case SPF_DATENTYP_ART_DEZIMAL_ZAHL:
             return dt->größe <= 4 ? SPF_IR_TYP_D32 : SPF_IR_TYP_D64;
 
-        case SPF_DATENTYP_ART_TEXT:
-            return SPF_IR_TYP_TEXT;
-
         case SPF_DATENTYP_ART_VARIANTE:
             if (dt->variante.hat_payload)
             {
@@ -97,6 +94,7 @@ spf_ir_typ_von_datentyp(SEM_datentyp_t* dt)
                 : SPF_IR_TYP_G32;
 
         case SPF_DATENTYP_ART_ZEIGER:
+        case SPF_DATENTYP_ART_TEXT:
         case SPF_DATENTYP_ART_SCHABLONE:
         case SPF_DATENTYP_ART_FELD:
         case SPF_DATENTYP_ART_ROUTINE:
@@ -255,8 +253,7 @@ spf_ir_op_name(SPF_ir_op_e op)
         case SPF_IR_OP_UMGEBUNG_LADEN:  return "umgebung.laden";
         case SPF_IR_OP_UMGEBUNG_SETZEN: return "umgebung.setzen";
         case SPF_IR_OP_UMGEBUNG_MERKEN: return "umgebung.merken";
-        case SPF_IR_OP_TEXT_LÄNGE:      return "text.länge";
-        case SPF_IR_OP_TEXT_DATEN:      return "text.daten";
+        case SPF_IR_OP_TEXT_VERGLEICHEN: return "text.vergleichen";
         case SPF_IR_OP_SPRUNG:          return "sprung";
         case SPF_IR_OP_VERZWEIGUNG:     return "verzweigung";
         case SPF_IR_OP_RÜCKGABE:        return "ergo";

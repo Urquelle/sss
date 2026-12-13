@@ -34,7 +34,7 @@ Ausführen || () -> G32
 {
     ergebnis | N64.
     faden; fehler |= Parallel/Starten(Arbeite; &ergebnis).
-    annahme(fehler == Parallel/FadenFehler/KeinFehler).
+    annahme(fehler == Parallel/Fehler/KeinFehler).
     Parallel/Warten(&faden).
     annahme(ergebnis == 42).
     ergo 0.

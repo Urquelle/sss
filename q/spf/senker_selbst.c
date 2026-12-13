@@ -274,7 +274,7 @@ senker_selbst_name(SPF_senker_t* s, g32 adr, SEM_datentyp_t* dt, const char* nam
         return;
     }
     g32 ziel = senker_selbst_feld(s, adr, dt, name, NULL);
-    senker_emit_speichern(s, ziel, senker_konst_text(s, wert), SPF_IR_TYP_TEXT);
+    senker_emit_kopieren(s, ziel, senker_text_pool_adresse(s, wert), 16);
 }
 
 static g32 senker_selbst_sicht(SPF_senker_t* s, g32 adr, SEM_datentyp_t* element, g64 anzahl);
@@ -296,7 +296,7 @@ senker_selbst_marken(SPF_senker_t* s, g32 adr, SEM_datentyp_t* dt, BIS_feld_t ma
     {
         SYN_marke_t* marke = bis_feld_zgr_element(marken, i);
         g32 ziel = senker_adresse_versetzen(s, daten, i * senker_datentyp_größe(element));
-        senker_emit_speichern(s, ziel, senker_konst_text(s, marke->wert), SPF_IR_TYP_TEXT);
+        senker_emit_kopieren(s, ziel, senker_text_pool_adresse(s, marke->wert), 16);
     }
 }
 
@@ -656,9 +656,9 @@ senker_selbst_vertrag(SPF_senker_t* s, g32 adr, SEM_datentyp_t* angaben, SEM_dat
     for (g32 i = 0; i < anzahl; ++i)
     {
         SEM_datentyp_vertrag_typ_t* t = bis_feld_zgr_element(vertrag->vertrag.assoziierte_typen, i);
-        senker_emit_speichern(s,
+        senker_emit_kopieren(s,
             senker_adresse_versetzen(s, daten, i * senker_datentyp_größe(sicht_dt->feld.basis)),
-            senker_konst_text(s, t->name), SPF_IR_TYP_TEXT);
+            senker_text_pool_adresse(s, t->name), 16);
     }
 
     anzahl = bis_feld_anzahl(vertrag->vertrag.konstanten_typen);

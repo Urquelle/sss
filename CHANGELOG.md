@@ -6,6 +6,9 @@ Das Format orientiert sich an [Keep a Changelog](https://keepachangelog.com/de/1
 
 ## [Unreleased]
 
+### Geändert (nicht abwärtskompatibel)
+- **`Text` ist ein echter Laufzeitwert (`sss-ng5.9`, Haken H6):** Statt einer Nummer in eine Texttabelle ist ein `Text` wie `[]N8` ein 16-Byte-Verbund `{ daten | [*]N8; länge | N64 }`, in VM, x86-64-Backend, `#!` und Werkbank. `{ /daten = …; /länge = … }` erzeugt Texte zur Laufzeit; Beispiel `d/beispiel_text_laufzeit.sss`. **Umstellen:** Das Nullbyte hinter den Bytes ist nur noch bei Literalen zugesichert, und `/daten` eines genullten Textes ist jetzt ein Nullzeiger (vorher zeigte er auf ein Nullbyte); vor der Übergabe an C gegebenenfalls kopieren und abschließen.
+
 ## [0.21.0] - 2026-12-13
 
 ### Hinzugefügt

@@ -7028,7 +7028,9 @@ sem_ausdruck_analysieren_kern(
                 return;
             }
 
-            w32 ist_slice_ziel = (ziel_dt->art == SPF_DATENTYP_ART_FELD && ziel_dt->feld.anzahl == -1);
+            // `[]T` und `Text` sind Verbunde { daten; länge } und werden mit genau diesen Namen gebaut
+            w32 ist_slice_ziel = (ziel_dt->art == SPF_DATENTYP_ART_FELD && ziel_dt->feld.anzahl == -1)
+                || ziel_dt->art == SPF_DATENTYP_ART_TEXT;
             if (ausdruck->kompositum.ist_benamt && ziel_dt->art != SPF_DATENTYP_ART_SCHABLONE && !ist_slice_ziel)
             {
                 spf_diagnostik_melden_fehler_benamte_eigenschaft(speicher, semantik->diagnostik, knoten->spanne);
@@ -7075,7 +7077,8 @@ sem_ausdruck_analysieren_kern(
                         SEM_datentyp_t* erw_feld = NULL;
                         if (bis_text_ist_gleich(e->name, bis_text("daten")))
                         {
-                            erw_feld = sem_datentyp_mehrfach_zeiger(speicher, ziel_dt->feld.basis);
+                            erw_feld = sem_datentyp_mehrfach_zeiger(speicher,
+                                ziel_dt->art == SPF_DATENTYP_ART_TEXT ? semantik->typen.n8 : ziel_dt->feld.basis);
                         }
                         else if (bis_text_ist_gleich(e->name, bis_text("länge")))
                         {

@@ -37,7 +37,7 @@ Ausführen || () -> G32
 | `SchreiberQuelle` | `SchreibeRoh(daten) -> (anzahl; fehler)`; provided: `Schreibe`, `SchreibeZeile` | where bytes go |
 | `LeserQuelle` | `LeseRoh(ziel) -> (anzahl; fehler)` | where bytes come from |
 | `Suchbar` | `Springe(versatz; basis) -> (position; fehler)`, `Position()` | random access; `basis` is a `SuchBasis` (`Anfang`, `Aktuell`, `Ende`) |
-| `Formatierbar` | `Formatiere(ziel; angabe) -> EaFehler` | a value that `{}` can print |
+| `Formatierbar` | `Formatiere(ziel; angabe) -> Fehler` | a value that `{}` can print |
 
 ## Types
 
@@ -51,7 +51,7 @@ Ausführen || () -> G32
 | `Zählschreiber` | counts what would be written without writing it |
 | `Formatangabe` | parsed placeholder: alignment, fill, width, precision, sign, zero padding, base, upper case |
 | `Lokalisierung` | `dezimalzeichen` and `tausendertrennzeichen` (default: comma, none) |
-| `EaFehler` | `KeinFehler`, `EndeDerDatei`, `UnerwartetesEnde`, `PufferVoll`, `UngültigePosition`, `SchreibFehler`, `LeseFehler` |
+| `Fehler` | the error type of all standard modules (`std/kern.sss`); I/O uses `KeinFehler`, `EndeDerDatei`, `UnerwartetesEnde`, `PufferVoll`, `UngültigePosition`, `SchreibFehler`, `LeseFehler` |
 
 `Formatierbar` is implemented for `G8`–`G128`, `N8`–`N128`, `D32`, `D64`, `Text` and `Bool`.
 
