@@ -13,6 +13,8 @@
 #include "spf/verzeichnis.h"
 
 #define SEM_MAX_TIEFE 64
+// So viele 'impl'-Rümpfe werden höchstens ineinander geprüft; weitere werden nachgeholt
+#define SEM_MAX_IMPL_RÜMPFE 16
 // Steckt eine Vorlage öfter in ihren eigenen Typargumenten (oder stecken dort mehr Zeiger und Felder
 // ineinander), gilt das als endlose generische Rekursion
 #define SEM_MAX_GENERIK_SCHACHTELUNG 32
@@ -205,6 +207,8 @@ struct SEM_t
     w32 ist_modul; // per `#import` geladen: der Umgebung-Aufbau ist noch nicht vollständig
     BIS_SegmentFeld(SEM_datentyp_t*) umgebung_importe; // `Umgebung`-Sichten der importierten Module
     g32 rekursion_tiefe;
+    g32 impl_rumpf_tiefe; // ineinander laufende Prüfungen von 'impl'-Rümpfen
+    w32 impl_nachholen;   // die vorgemerkten Rümpfe werden gerade abgearbeitet
     // Abhängige `#wenn` (semantik_bedingt.c)
     w32 unentschieden;           // eine Bedingung hing an offenen Parametern
     g32 in_definitionsprüfung;   // dort haben auch Wertparameter nur angenommene Werte

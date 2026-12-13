@@ -1,0 +1,592 @@
+## Standardmodul: Fenster des Betriebssystems (Unterbau von »std/fenster.sss«)
+
+#wenn BETRIEBSSYSTEM == /Windows
+{
+    ## Aufbau wie in C (x64)
+    FensterKlasse || schablone   ## WNDCLASSEXW
+    {
+        größe       | N32.
+        stil        | N32.
+        prozedur    | Option[[*]N8].
+        klasse_mehr | G32.
+        fenster_mehr | G32.
+        programm    | Option[[*]N8].
+        symbol      | Option[[*]N8].
+        zeiger      | Option[[*]N8].
+        hintergrund | Option[[*]N8].
+        menü        | Option[[*]N16].
+        name        | Option[[*]N16].
+        symbol_klein | Option[[*]N8].
+    }
+
+    FensterNachricht || schablone   ## MSG
+    {
+        fenster   | Option[[*]N8].
+        nachricht | N32.
+        wparam    | N64.
+        lparam    | G64.
+        zeit      | N32.
+        x, y      | G32.
+    }
+
+    FensterRechteck || schablone { links, oben, rechts, unten | G32. }
+
+    FensterPunkt || schablone { x, y | G32. }
+
+    FensterMalangaben || schablone   ## PAINTSTRUCT, hier nur durchgereicht
+    {
+        hdc  | Option[[*]N8].
+        rest | [16]N32.
+    }
+
+    FensterBildkopf || schablone   ## BITMAPINFOHEADER mit drei Farbmasken
+    {
+        größe     | N32.
+        breite    | G32.
+        höhe      | G32.
+        ebenen    | N16.
+        bits      | N16.
+        verfahren | N32.
+        bytes     | N32.
+        x_je_meter, y_je_meter | G32.
+        farben, wichtige       | N32.
+        masken    | [3]N32.
+    }
+
+    FensterOs || fremd »user32«
+    {
+        RegisterClassExW              || (klasse | *FensterKlasse) -> N16.
+        CreateWindowExW               || (merkmale | N32; klasse | [*]N16; titel | [*]N16; stil | N32; x | G32; y | G32;
+                                          breite | G32; höhe | G32; eltern | Option[[*]N8]; menü | Option[[*]N8];
+                                          programm | Option[[*]N8]; daten | Option[[*]N8]) -> Option[[*]N8].
+        DestroyWindow                 || (hwnd | [*]N8) -> G32.
+        DefWindowProcW                || (hwnd | [*]N8; nachricht | N32; wparam | N64; lparam | G64) -> G64.
+        ## -4: GWLP_WNDPROC
+        SetWindowLongPtrW             || (hwnd | [*]N8; stelle | G32; prozedur | ([*]N8; N32; N64; G64) -> G64) -> N64.
+        ShowWindow                    || (hwnd | [*]N8; wie | G32) -> G32.
+        SetWindowPos                  || (hwnd | [*]N8; davor | Option[[*]N8]; x | G32; y | G32; breite | G32; höhe | G32; merkmale | N32) -> G32.
+        GetClientRect                 || (hwnd | [*]N8; rechteck | *FensterRechteck) -> G32.
+        AdjustWindowRectExForDpi      || (rechteck | *FensterRechteck; stil | N32; menü | G32; merkmale | N32; dpi | N32) -> G32.
+        GetDpiForWindow               || (hwnd | [*]N8) -> N32.
+        SetProcessDpiAwarenessContext || (kontext | G64) -> G32.
+        LoadCursorW                   || (programm | Option[[*]N8]; kennung | N64) -> Option[[*]N8].
+        PeekMessageW                  || (nachricht | *FensterNachricht; hwnd | Option[[*]N8]; von | N32; bis | N32; entfernen | N32) -> G32.
+        WaitMessage                   || () -> G32.
+        TranslateMessage              || (nachricht | *FensterNachricht) -> G32.
+        DispatchMessageW              || (nachricht | *FensterNachricht) -> G64.
+        GetKeyState                   || (taste | G32) -> G16.
+        SetCapture                    || (hwnd | [*]N8) -> Option[[*]N8].
+        ReleaseCapture                || () -> G32.
+        ScreenToClient                || (hwnd | [*]N8; punkt | *FensterPunkt) -> G32.
+        GetDC                         || (hwnd | [*]N8) -> Option[[*]N8].
+        ReleaseDC                     || (hwnd | [*]N8; dc | [*]N8) -> G32.
+        BeginPaint                    || (hwnd | [*]N8; angaben | *FensterMalangaben) -> Option[[*]N8].
+        EndPaint                      || (hwnd | [*]N8; angaben | *FensterMalangaben) -> G32.
+        FillRect                      || (dc | [*]N8; rechteck | *FensterRechteck; pinsel | [*]N8) -> G32.
+    }
+
+    FensterGdi || fremd »gdi32«
+    {
+        SetStretchBltMode || (dc | [*]N8; art | G32) -> G32.
+        GetStockObject    || (nummer | G32) -> [*]N8.
+        StretchDIBits     || (dc | [*]N8; x | G32; y | G32; breite | G32; höhe | G32;
+                              quelle_x | G32; quelle_y | G32; quelle_breite | G32; quelle_höhe | G32;
+                              bits | [*]Farbe; kopf | *FensterBildkopf; farbart | N32; verknüpfung | N32) -> G32.
+    }
+
+    FensterKern || fremd »kernel32«
+    {
+        GetModuleHandleW || (name | Option[[*]N16]) -> Option[[*]N8].
+        GetProcAddress   || (modul | [*]N8; name | [*]N8) -> Option[[*]N8].
+        RtlMoveMemory    || (ziel | [*]Farbe; quelle | [*]Farbe; bytes | N64).
+    }
+
+    FensterOsVorhanden || () -> Bool { ergo wahr. }
+
+    ## Alle offenen Fenster: die Fensterprozedur findet darüber den Zustand zum Griff
+    fenster_erstes | Option[*FensterZustand] = /Nichts.
+
+    FensterOsKopieren || (ziel | [*]Farbe; quelle | [*]Farbe; bytes | N64)
+    {
+        FensterKern/RtlMoveMemory(ziel; quelle; bytes).
+    }
+
+    FensterOsHwnd || (z | *FensterZustand) -> Option[[*]N8]
+    {
+        weiche z/griff
+        {
+            /Win32 { /hwnd = h; /hinstance = * } => { ergo /Etwas(h). }
+            sonst     => { ergo /Nichts. }
+        }
+        ergo /Nichts.
+    }
+
+    ## ---------------------------------------------------------------------------
+    ## Öffnen und Schließen
+    ## ---------------------------------------------------------------------------
+
+    ## Meldet die Fensterklasse an und liefert den Modulgriff des Programms. Die Klasse bekommt die
+    ## Standardprozedur; jedes Fenster setzt danach seine eigene.
+    FensterOsKlasse || (name | [*]N16) -> (programm | Option[[*]N8] = /Nichts; fehler | Fehler = /KeinFehler)
+    {
+        bibliothek | Liste[N16] = {}.
+        final bibliothek/Freigeben().
+        status | Fehler = OsWeit(»user32.dll«; &bibliothek).
+        wenn status/IstFehler() { ergo /Nichts; status. }
+        b | []N16 = bibliothek/Sicht().
+        programm | Option[[*]N8] = FensterKern/GetModuleHandleW(/Nichts).
+
+        klasse | FensterKlasse = {}.
+        klasse/größe = 80.
+        klasse/stil = 3.   ## CS_VREDRAW, CS_HREDRAW
+        klasse/programm = programm.
+        klasse/zeiger = FensterOs/LoadCursorW(/Nichts; 32512).   ## Pfeil
+        klasse/name = /Etwas(name).
+        weiche FensterKern/GetModuleHandleW(/Etwas(b/daten))
+        {
+            /Nichts     => { ergo /Nichts; OsFehler(). }
+            /Etwas(u32) =>
+            {
+                funktion | Text = »DefWindowProcW«.
+                klasse/prozedur = FensterKern/GetProcAddress(u32; funktion/daten).
+            }
+        }
+        wenn FensterOs/RegisterClassExW(&klasse) == 0
+        {
+            code |= OsZeichen/GetLastError().
+            wenn code != 1410 { ergo /Nichts; /System(G64(code)). }   ## schon angemeldet
+        }
+        ergo programm.
+    }
+
+    FensterOsÖffnen || (z | *FensterZustand; titel | Text; breite | N64; höhe | N64; sichtbar | Bool) -> Fehler
+    {
+        name | Liste[N16] = {}.
+        final name/Freigeben().
+        OsWeit(»SSSFenster«; &name) oder_ergo.
+        weit | Liste[N16] = {}.
+        final weit/Freigeben().
+        OsWeit(titel; &weit) oder_ergo.
+        n | []N16 = name/Sicht().
+        t | []N16 = weit/Sicht().
+
+        ## DPI-bewusst je Bildschirm (V2); ab dem zweiten Fenster ohne Wirkung
+        FensterOs/SetProcessDpiAwarenessContext(-4).
+
+        programm; status |= FensterOsKlasse(n/daten).
+        wenn status/IstFehler() { ergo status. }
+        stil | N32 = 13565952.   ## WS_OVERLAPPEDWINDOW
+        ## CW_USEDEFAULT als Stelle; die Größe folgt, sobald die Auflösung des Bildschirms feststeht
+        vorgabe | G32 = -2147483647 - 1.
+        erzeugt | Option[[*]N8] = FensterOs/CreateWindowExW(0; n/daten; t/daten; stil; vorgabe; vorgabe;
+            vorgabe; vorgabe; /Nichts; /Nichts; programm; /Nichts).
+        weiche erzeugt
+        {
+            /Nichts      => { ergo OsFehler(). }
+            /Etwas(hwnd) =>
+            {
+                modul | [*]N8 = hwnd.
+                weiche programm
+                {
+                    /Nichts   => {}
+                    /Etwas(p) => { modul = p. }
+                }
+                z/griff = /Win32 { /hwnd = hwnd; /hinstance = modul }.
+                z/nächstes = fenster_erstes.
+                fenster_erstes = /Etwas(z).
+                FensterOs/SetWindowLongPtrW(hwnd; -4; FensterProzedur).
+
+                r | FensterRechteck = { /rechts = G32(breite); /unten = G32(höhe) }.
+                FensterOs/AdjustWindowRectExForDpi(&r; stil; 0; 0; FensterOs/GetDpiForWindow(hwnd)).
+                ## SWP_NOMOVE, SWP_NOZORDER, SWP_NOACTIVATE
+                FensterOs/SetWindowPos(hwnd; /Nichts; 0; 0; r/rechts - r/links; r/unten - r/oben; 22).
+
+                fläche | FensterRechteck = {}.
+                FensterOs/GetClientRect(hwnd; &fläche).
+                z/breite = N64(fläche/rechts).
+                z/höhe = N64(fläche/unten).
+                z/ereignisse/Leeren().
+                wenn sichtbar { FensterOs/ShowWindow(hwnd; 5). }
+                ergo /KeinFehler.
+            }
+        }
+        ergo /KeinFehler.
+    }
+
+    FensterOsSchließen || (z | *FensterZustand)
+    {
+        weiche FensterOsHwnd(z)
+        {
+            /Nichts      => {}
+            /Etwas(hwnd) => { FensterOs/DestroyWindow(hwnd). }
+        }
+        ## Erst danach aus der Liste: beim Zerstören kommen noch Nachrichten
+        weiche fenster_erstes
+        {
+            /Nichts   => {}
+            /Etwas(a) =>
+            {
+                wenn a == z
+                {
+                    fenster_erstes = z/nächstes.
+                    ergo.
+                }
+                vorher | *FensterZustand = a.
+                solange wahr
+                {
+                    weiche vorher/nächstes
+                    {
+                        /Nichts   => { raus. }
+                        /Etwas(n) =>
+                        {
+                            wenn n == z
+                            {
+                                vorher/nächstes = z/nächstes.
+                                ergo.
+                            }
+                            vorher = n.
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    ## ---------------------------------------------------------------------------
+    ## Nachrichtenschleife und Zeichnen
+    ## ---------------------------------------------------------------------------
+
+    ##* Verteilt alle anstehenden Nachrichten an die Fenster
+    FensterOsAbholen || ()
+    {
+        n | FensterNachricht = {}.
+        solange FensterOs/PeekMessageW(&n; /Nichts; 0; 0; 1) != 0
+        {
+            FensterOs/TranslateMessage(&n).
+            FensterOs/DispatchMessageW(&n).
+        }
+    }
+
+    FensterOsWarten || ()
+    {
+        FensterOs/WaitMessage().
+    }
+
+    FensterOsZeichneIn || (z | *FensterZustand; hwnd | [*]N8; dc | [*]N8)
+    {
+        fläche | FensterRechteck = {}.
+        FensterOs/GetClientRect(hwnd; &fläche).
+        wenn z/bild_breite == 0
+        {
+            FensterOs/FillRect(dc; &fläche; FensterGdi/GetStockObject(4)).   ## BLACK_BRUSH
+            ergo.
+        }
+        kopf | FensterBildkopf = {}.
+        kopf/größe = 40.
+        kopf/breite = G32(z/bild_breite).
+        kopf/höhe = 0 - G32(z/bild_höhe).   ## negativ: oberste Zeile zuerst
+        kopf/ebenen = 1.
+        kopf/bits = 32.
+        ## BI_BITFIELDS: die Masken beschreiben die Anordnung von `Farbe`, ohne Umrechnung
+        kopf/verfahren = 3.
+        kopf/masken[0] = 255.
+        kopf/masken[1] = 65280.
+        kopf/masken[2] = 16711680.
+        pixel | []Farbe = z/bild/Sicht().
+        FensterGdi/SetStretchBltMode(dc; 3).   ## COLORONCOLOR: nächster Nachbar
+        FensterGdi/StretchDIBits(dc; 0; 0; fläche/rechts; fläche/unten;
+            0; 0; kopf/breite; G32(z/bild_höhe); pixel/daten; &kopf; 0; 13369376).   ## SRCCOPY
+    }
+
+    FensterOsZeichnen || (z | *FensterZustand)
+    {
+        weiche FensterOsHwnd(z)
+        {
+            /Nichts      => {}
+            /Etwas(hwnd) =>
+            {
+                weiche FensterOs/GetDC(hwnd)
+                {
+                    /Nichts    => {}
+                    /Etwas(dc) =>
+                    {
+                        FensterOsZeichneIn(z; hwnd; dc).
+                        FensterOs/ReleaseDC(hwnd; dc).
+                    }
+                }
+            }
+        }
+    }
+
+    ## ---------------------------------------------------------------------------
+    ## Fensterprozedur
+    ## ---------------------------------------------------------------------------
+
+    ## Die 32 unteren Bits als zwei Zahlen mit Vorzeichen (x, y der Maus)
+    FensterHälften || (wert | G64) -> (unten | G32; oben | G32)
+    {
+        v | G64 = wert % 4294967296.
+        wenn v < 0 { v += 4294967296. }
+        unten | G64 = v % 65536.
+        oben | G64 = v : 65536.
+        wenn unten >= 32768 { unten -= 65536. }
+        wenn oben >= 32768 { oben -= 65536. }
+        ergo G32(unten); G32(oben).
+    }
+
+    FensterMelde || (z | *FensterZustand; ereignis | Ereignis)
+    {
+        z/ereignisse/SchiebeHinten(ereignis).
+    }
+
+    FensterTaste || (code | N64) -> Taste
+    {
+        weiche code
+        {
+            65 => { ergo /A. } 66 => { ergo /B. } 67 => { ergo /C. } 68 => { ergo /D. }
+            69 => { ergo /E. } 70 => { ergo /F. } 71 => { ergo /G. } 72 => { ergo /H. }
+            73 => { ergo /I. } 74 => { ergo /J. } 75 => { ergo /K. } 76 => { ergo /L. }
+            77 => { ergo /M. } 78 => { ergo /N. } 79 => { ergo /O. } 80 => { ergo /P. }
+            81 => { ergo /Q. } 82 => { ergo /R. } 83 => { ergo /S. } 84 => { ergo /T. }
+            85 => { ergo /U. } 86 => { ergo /V. } 87 => { ergo /W. } 88 => { ergo /X. }
+            89 => { ergo /Y. } 90 => { ergo /Z. }
+            48 => { ergo /Ziffer0. } 49 => { ergo /Ziffer1. } 50 => { ergo /Ziffer2. }
+            51 => { ergo /Ziffer3. } 52 => { ergo /Ziffer4. } 53 => { ergo /Ziffer5. }
+            54 => { ergo /Ziffer6. } 55 => { ergo /Ziffer7. } 56 => { ergo /Ziffer8. }
+            57 => { ergo /Ziffer9. }
+            96 => { ergo /Num0. } 97 => { ergo /Num1. } 98 => { ergo /Num2. } 99 => { ergo /Num3. }
+            100 => { ergo /Num4. } 101 => { ergo /Num5. } 102 => { ergo /Num6. }
+            103 => { ergo /Num7. } 104 => { ergo /Num8. } 105 => { ergo /Num9. }
+            106 => { ergo /NumMal. } 107 => { ergo /NumPlus. } 109 => { ergo /NumMinus. }
+            110 => { ergo /NumKomma. } 111 => { ergo /NumGeteilt. }
+            112 => { ergo /F1. } 113 => { ergo /F2. } 114 => { ergo /F3. } 115 => { ergo /F4. }
+            116 => { ergo /F5. } 117 => { ergo /F6. } 118 => { ergo /F7. } 119 => { ergo /F8. }
+            120 => { ergo /F9. } 121 => { ergo /F10. } 122 => { ergo /F11. } 123 => { ergo /F12. }
+            13 => { ergo /Eingabe. } 27 => { ergo /Escape. } 32 => { ergo /Leertaste. }
+            9 => { ergo /Tabulator. } 8 => { ergo /Rücktaste. } 45 => { ergo /Einfügen. }
+            46 => { ergo /Entfernen. } 36 => { ergo /Pos1. } 35 => { ergo /Ende. }
+            33 => { ergo /BildAuf. } 34 => { ergo /BildAb. }
+            37 => { ergo /Links. } 39 => { ergo /Rechts. } 38 => { ergo /Hoch. } 40 => { ergo /Runter. }
+            16 => { ergo /Umschalt. } 17 => { ergo /Strg. } 18 => { ergo /Alt. } 20 => { ergo /Feststell. }
+            sonst => { ergo /Unbekannt. }
+        }
+        ergo /Unbekannt.
+    }
+
+    FensterTastendruck || (wparam | N64; lparam | G64) -> Tastenereignis
+    {
+        v | G64 = lparam % 4294967296.
+        wenn v < 0 { v += 4294967296. }
+        ergo {
+            /taste = FensterTaste(wparam);
+            /umschalt = FensterOs/GetKeyState(16) < 0;
+            /strg = FensterOs/GetKeyState(17) < 0;
+            /alt = FensterOs/GetKeyState(18) < 0;
+            /wiederholt = (v : 1073741824) % 2 == 1
+        }.
+    }
+
+    ## Meldet den Knopf und fängt die Maus, solange einer gehalten wird
+    FensterKnopf || (z | *FensterZustand; hwnd | [*]N8; knopf | Mausknopf; bit | N32; gedrückt | Bool; lparam | G64)
+    {
+        x; y |= FensterHälften(lparam).
+        gehalten | Bool = (z/knöpfe : bit) % 2 == 1.
+        wenn gedrückt
+        {
+            wenn z/knöpfe == 0 { FensterOs/SetCapture(hwnd). }
+            wenn ¬gehalten { z/knöpfe += bit. }
+        }
+        sonst wenn gehalten
+        {
+            z/knöpfe -= bit.
+            wenn z/knöpfe == 0 { FensterOs/ReleaseCapture(). }
+        }
+        FensterMelde(z; /MausTaste({ /knopf = knopf; /gedrückt = gedrückt; /x = x; /y = y })).
+    }
+
+    FensterZeichen || (z | *FensterZustand; einheit | N64)
+    {
+        e | N32 = N32(einheit % 65536).
+        wenn e >= 55296 ∧ e < 56320
+        {
+            z/ersatz = e.
+            ergo.
+        }
+        zeichen | N32 = e.
+        wenn e >= 56320 ∧ e < 57344
+        {
+            wenn z/ersatz == 0 { ergo. }
+            zeichen = 65536 + (z/ersatz - 55296) * 1024 + (e - 56320).
+        }
+        z/ersatz = 0.
+        wenn zeichen < 32 ∨ zeichen == 127 { ergo. }
+        FensterMelde(z; /TextEingabe(zeichen)).
+    }
+
+    ## Liefert `unwahr`, wenn die Standardprozedur die Nachricht bearbeiten soll
+    FensterBearbeite || (z | *FensterZustand; hwnd | [*]N8; nachricht | N32; wparam | N64; lparam | G64) -> (fertig | Bool; ergebnis | G64)
+    {
+        weiche nachricht
+        {
+            5 =>   ## WM_SIZE
+            {
+                ## Zwei Hälften ohne Vorzeichen
+                b | N64 = N64(lparam % 65536).
+                h | N64 = N64((lparam : 65536) % 65536).
+                wenn b != z/breite ∨ h != z/höhe
+                {
+                    z/breite = b.
+                    z/höhe = h.
+                    FensterMelde(z; /GrößeGeändert { /breite = b; /höhe = h }).
+                }
+                ergo wahr; 0.
+            }
+            7 => { FensterMelde(z; /Fokus(wahr)). ergo wahr; 0. }     ## WM_SETFOCUS
+            8 => { FensterMelde(z; /Fokus(unwahr)). ergo wahr; 0. }   ## WM_KILLFOCUS
+            2 => { z/offen = unwahr. ergo wahr; 0. }                  ## WM_DESTROY
+            16 =>   ## WM_CLOSE
+            {
+                z/offen = unwahr.
+                FensterMelde(z; /Schließen).
+                ergo wahr; 0.
+            }
+            15 =>   ## WM_PAINT
+            {
+                angaben | FensterMalangaben = {}.
+                weiche FensterOs/BeginPaint(hwnd; &angaben)
+                {
+                    /Nichts    => {}
+                    /Etwas(dc) => { FensterOsZeichneIn(z; hwnd; dc). }
+                }
+                FensterOs/EndPaint(hwnd; &angaben).
+                ergo wahr; 0.
+            }
+            20 => { ergo wahr; 1. }   ## WM_ERASEBKGND: WM_PAINT füllt alles, sonst flackert es
+            792 =>                    ## WM_PRINTCLIENT: in einen fremden Zeichenkontext malen
+            {
+                ## wparam ist der Zeichenkontext
+                FensterMaleInKontext(z; hwnd; wparam).
+                ergo wahr; 0.
+            }
+            256 => { FensterMelde(z; /TasteGedrückt(FensterTastendruck(wparam; lparam))). ergo wahr; 0. }
+            257 => { FensterMelde(z; /TasteLosgelassen(FensterTastendruck(wparam; lparam))). ergo wahr; 0. }
+            ## Mit Alt: melden und weiterreichen, damit Alt+F4 schließt
+            260 => { FensterMelde(z; /TasteGedrückt(FensterTastendruck(wparam; lparam))). }
+            261 => { FensterMelde(z; /TasteLosgelassen(FensterTastendruck(wparam; lparam))). }
+            258 => { FensterZeichen(z; wparam). ergo wahr; 0. }   ## WM_CHAR
+            262 => { wenn wparam != 32 { ergo wahr; 0. } }        ## WM_SYSCHAR: kein Warnton
+            274 =>                                                ## WM_SYSCOMMAND
+            {
+                ## SC_KEYMENU: Alt oder F10 allein hielten sonst im Menümodus an
+                wenn (wparam : 16) * 16 == 61696 ∧ lparam != 32 { ergo wahr; 0. }
+            }
+            512 =>   ## WM_MOUSEMOVE
+            {
+                x; y |= FensterHälften(lparam).
+                FensterMelde(z; /MausBewegt { /x = x; /y = y }).
+                ergo wahr; 0.
+            }
+            513 => { FensterKnopf(z; hwnd; /Links; 1; wahr; lparam). ergo wahr; 0. }
+            514 => { FensterKnopf(z; hwnd; /Links; 1; unwahr; lparam). ergo wahr; 0. }
+            516 => { FensterKnopf(z; hwnd; /Rechts; 2; wahr; lparam). ergo wahr; 0. }
+            517 => { FensterKnopf(z; hwnd; /Rechts; 2; unwahr; lparam). ergo wahr; 0. }
+            519 => { FensterKnopf(z; hwnd; /Mitte; 4; wahr; lparam). ergo wahr; 0. }
+            520 => { FensterKnopf(z; hwnd; /Mitte; 4; unwahr; lparam). ergo wahr; 0. }
+            523 =>   ## WM_XBUTTONDOWN
+            {
+                wenn wparam : 65536 == 1 { FensterKnopf(z; hwnd; /Zurück; 8; wahr; lparam). }
+                sonst { FensterKnopf(z; hwnd; /Vor; 16; wahr; lparam). }
+                ergo wahr; 1.
+            }
+            524 =>
+            {
+                wenn wparam : 65536 == 1 { FensterKnopf(z; hwnd; /Zurück; 8; unwahr; lparam). }
+                sonst { FensterKnopf(z; hwnd; /Vor; 16; unwahr; lparam). }
+                ergo wahr; 1.
+            }
+            533 => { z/knöpfe = 0. }   ## WM_CAPTURECHANGED
+            522 => { FensterRad(z; hwnd; wparam; lparam; unwahr). ergo wahr; 0. }
+            526 => { FensterRad(z; hwnd; wparam; lparam; wahr). ergo wahr; 0. }
+            sonst => {}
+        }
+        ergo unwahr; 0.
+    }
+
+    FensterRad || (z | *FensterZustand; hwnd | [*]N8; wparam | N64; lparam | G64; waagerecht | Bool)
+    {
+        ## Die Stelle kommt in Bildschirmkoordinaten
+        x; y |= FensterHälften(lparam).
+        p | FensterPunkt = { /x = x; /y = y }.
+        FensterOs/ScreenToClient(hwnd; &p).
+        drehung | G64 = G64((wparam : 65536) % 65536).
+        wenn drehung >= 32768 { drehung -= 65536. }
+        rasten | D32 = D32(drehung) : 120,0.
+        r | Radereignis = { /x = p/x; /y = p/y }.
+        wenn waagerecht { r/dx = rasten. }
+        sonst { r/dy = rasten. }
+        FensterMelde(z; /MausRad(r)).
+    }
+
+    ## WM_PRINTCLIENT bringt den Zeichenkontext als Zahl; so bleibt er ein Griff
+    FensterMalKontext || fremd »kernel32«
+    {
+        RtlMoveMemory || (ziel | *Option[[*]N8]; quelle | *N64; bytes | N64).
+    }
+
+    FensterMaleInKontext || (z | *FensterZustand; hwnd | [*]N8; wert | N64)
+    {
+        dc | Option[[*]N8] = /Nichts.
+        quelle | N64 = wert.
+        FensterMalKontext/RtlMoveMemory(&dc; &quelle; 8).
+        weiche dc
+        {
+            /Nichts    => {}
+            /Etwas(k)  => { FensterOsZeichneIn(z; hwnd; k). }
+        }
+    }
+
+    FensterProzedur || (hwnd | [*]N8; nachricht | N32; wparam | N64; lparam | G64) -> G64
+    {
+        lauf | Option[*FensterZustand] = fenster_erstes.
+        solange wahr
+        {
+            weiche lauf
+            {
+                /Nichts   => { raus. }
+                /Etwas(z) =>
+                {
+                    weiche FensterOsHwnd(z)
+                    {
+                        /Nichts  => {}
+                        /Etwas(h) =>
+                        {
+                            wenn h == hwnd
+                            {
+                                fertig; ergebnis |= FensterBearbeite(z; hwnd; nachricht; wparam; lparam).
+                                wenn fertig { ergo ergebnis. }
+                                raus.
+                            }
+                        }
+                    }
+                    lauf = z/nächstes.
+                }
+            }
+        }
+        ergo FensterOs/DefWindowProcW(hwnd; nachricht; wparam; lparam).
+    }
+}
+sonst
+{
+    ## Noch kein Backend (X11: sss-heb.5): `Öffnen` schlägt fehl, mehr wird nie erreicht
+    FensterOsVorhanden || () -> Bool { ergo unwahr. }
+    FensterOsÖffnen || (z | *FensterZustand; titel | Text; breite | N64; höhe | N64; sichtbar | Bool) -> Fehler
+    {
+        ergo /NichtUnterstützt.
+    }
+
+    FensterOsSchließen || (z | *FensterZustand) {}
+    FensterOsAbholen || () {}
+    FensterOsWarten || () {}
+    FensterOsZeichnen || (z | *FensterZustand) {}
+    FensterOsKopieren || (ziel | [*]Farbe; quelle | [*]Farbe; bytes | N64) {}
+}

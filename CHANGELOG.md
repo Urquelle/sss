@@ -7,6 +7,7 @@ Das Format orientiert sich an [Keep a Changelog](https://keepachangelog.com/de/1
 ## [Unreleased]
 
 ### Hinzugefügt
+- **`std/fenster.sss` (`sss-heb.2`), Windows x64, in der VM und nativ:** `Fenster` mit eigener Ereignisschlange (`NächstesEreignis`, `WarteAufEreignis`), `variante Ereignis` und `Taste`, Anzeige eines `Bild`es mit nächstem Nachbarn (`Zeige`), Maße in echten Pixeln, mehrere Fenster, `Oberflächengriff`. Auf anderen Zielen liefert `Öffnen` den Fehler `NichtUnterstützt` (X11: `sss-heb.5`). Beispiel `d/beispiel_fenster.sss`, ein Fenster zum Malen.
 - **`std/grafik/bild.sss` (`sss-heb.1`, erster Schritt der Stufe 5):** `Farbe` und `Bild` (RGBA8, Ursprung oben links), BMP (24/32 Bit) und PPM (P6) lesen und schreiben, in VM, nativ und WebAssembly. Konzept der ganzen Stufe in `k/stdlib.md` 7. Beispiel `d/beispiel_bild.sss`.
 - **Standardbibliothek Stufe 4 (`sss-ng5.8`)**, in VM, nativ und WebAssembly:
   - `std/mathe.sss`: `Wurzel`, Winkelfunktionen, `Potenz`, `Exp`, Logarithmen, `Abs`, `Boden`, `Decke`, `Runde`, `Mische` für `D32` und `D64` (`#eingebaut`), `PI`, `TAU`, `E` sowie `Vek2`, `Vek3`, `Vek4`, `Mat4` und `Quat` (rechtshändig, Tiefe 0..1).
@@ -16,6 +17,7 @@ Das Format orientiert sich an [Keep a Changelog](https://keepachangelog.com/de/1
   - Beispiel `d/beispiel_mathe_zufall_json.sss`.
 
 ### Behoben
+- **Generische `impl`-Rümpfe wurden in tiefer Verschachtelung stumm abgeschnitten:** Entstand eine Ausprägung mitten im Rumpf einer anderen, zählte dessen Ausdruckstiefe mit; jenseits von 64 wurden Ausdrücke ohne Diagnose ungültig, sichtbar als scheinbar unsinnige Fehler in `std/sammlung/ring.sss`. Jeder Rumpf zählt nun für sich.
 - **Variante mit `Liste` oder `Tabelle` ihrer selbst (`sss-2vb`):** `W || variante { N. F | Liste[W]. }` meldete »Zirkuläre Abhängigkeit«. Die `impl`-Blöcke solcher Ausprägungen warten jetzt, bis das Layout von `W` steht.
 - **`Tabelle[Textwirt; …]` in Routinensignaturen (`sss-1j7`):** Die Methoden der Ausprägung wurden geprüft, bevor die `impl` des Schlüsseltyps erfasst waren (»Streue nicht gefunden«).
 

@@ -1,0 +1,88 @@
+## Beispielprogramm: std/fenster — ein Fenster zum Malen (k/stdlib.md 7.3)
+## Aufruf: e/sss d/beispiel_fenster.sss
+## Nativ:  e/sss --backend x64 -o e/beispiel_fenster.exe d/beispiel_fenster.sss
+##
+## Mit gehaltener linker Maustaste malen, C leert das Bild, Escape oder der Schließen-Knopf beendet.
+## Fenster gibt es zurzeit nur unter Windows.
+
+#lade "std/fenster.sss"
+
+## Das gemalte Bild ist kleiner als das Fenster: `Zeige` streckt es, die Pixel bleiben scharf
+Leinwand || schablone
+{
+    bild     | Bild.
+    malt     | Bool.
+    fertig   | Bool.
+}
+
+Male || (l | *Leinwand; f | *Fenster; x | G32; y | G32)
+{
+    breite; höhe |= f/Größe().
+    wenn x < 0 ∨ y < 0 ∨ N64(x) >= breite ∨ N64(y) >= höhe { ergo. }
+    bx | N64 = N64(x) * l/bild/breite : breite.
+    by | N64 = N64(y) * l/bild/höhe : höhe.
+    l/bild/Setze(bx; by; Farbe/Rgb(255; 200; 40)).
+}
+
+Behandle || (l | *Leinwand; f | *Fenster; e | *Ereignis)
+{
+    weiche *e
+    {
+        /Schließen => { l/fertig = wahr. }
+        /TasteGedrückt(t) =>
+        {
+            wenn t/taste == /Escape { l/fertig = wahr. }
+            wenn t/taste == /C { l/bild/Fülle(Farbe/Rgb(30; 30; 60)). }
+        }
+        /MausTaste(m) =>
+        {
+            wenn m/knopf == /Links
+            {
+                l/malt = m/gedrückt.
+                wenn m/gedrückt { Male(l; f; m/x; m/y). }
+            }
+        }
+        /MausBewegt { /x = x; /y = y } =>
+        {
+            wenn l/malt { Male(l; f; x; y). }
+        }
+        sonst => {}
+    }
+}
+
+Ausführen || () -> G32
+{
+    f; fehler |= Fenster/Öffnen(»SSS malt«; 640; 480).
+    wenn fehler == /NichtUnterstützt
+    {
+        AusgabeZeile(»Fenster gibt es auf dieser Plattform noch nicht.«).
+        ergo 0.
+    }
+    öffnen_gut | Bool = fehler/IstOk().
+    annahme(öffnen_gut).
+    final f/Freigeben().
+
+    l | Leinwand = {}.
+    l/bild = Bild/Neu(160; 120; Farbe/Rgb(30; 30; 60)).
+    final l/bild/Freigeben().
+    ## Ein Muster, damit auch ohne Maus etwas zu sehen ist
+    für i | N64(0)..N64(120)
+    {
+        l/bild/Setze(i + 20; i; Farbe/Rgb(80; 220; 120)).
+        l/bild/Setze(139 - i; i; Farbe/Rgb(80; 160; 255)).
+    }
+
+    solange ¬l/fertig
+    {
+        fehler_zeigen | Fehler = f/Zeige(&l/bild).
+        gezeigt | Bool = fehler_zeigen/IstOk().
+        annahme(gezeigt).
+
+        ## Ohne Animation reicht Warten: erst ein Ereignis, dann alle weiteren, die schon anstehen
+        e | Ereignis = {}.
+        wenn f/WarteAufEreignis(&e) { Behandle(&l; &f; &e). }
+        solange f/NächstesEreignis(&e) { Behandle(&l; &f; &e). }
+    }
+    AusgabeZeile(»Fenster geschlossen.«).
+    ergo 0.
+}

@@ -178,6 +178,10 @@ _Avoid_: StringBuilder, TextBauer
 RGBA8-Pixelpuffer mit Ursprung oben links (y nach unten), aus `Farbe { r, g, b, a }` ohne vormultipliziertes Alpha; liest und schreibt BMP und PPM über Bytes und `SchreiberQuelle`, ohne selbst Dateien zu kennen.
 _Avoid_: Image, Bitmap (für den Typ)
 
+**Fenster** (`d/std/fenster.sss`, `k/stdlib.md` 7.3):
+Fenster des Betriebssystems mit eigener Ereignisschlange (`variante Ereignis`), nur im Hauptfaden. Alle Maße sind echte Pixel, `Zeige` streckt ein `Bild` mit nächstem Nachbarn auf die Fläche; eine Kopie des Werts meint dasselbe Fenster. Zurzeit nur Windows.
+_Avoid_: Window, GUI-Handle
+
 **Grafikeinheit** (`d/std/grafik/`, `k/stdlib.md` 7.4):
 Plattformübergreifender Low-Level-GPU-Vertrag der Standardbibliothek mit Wert-Griffen (Generation), ohne eigenes Hauptbild: gezeichnet wird in Texturen, ein Fenster liefert sie über eine **Oberfläche**. Shader sind gewöhnliches SSS (`impl Shader`); Backends sind die `Softwaregrafikeinheit` (3D-Software-Rasterizer) und später D3D12 und Vulkan.
 _Avoid_: GrafikGerät, GraphicsDevice

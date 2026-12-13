@@ -155,6 +155,8 @@ Eigene Issues: X11 für `Fenster`; Shader-Übersetzer (HLSL, später SPIR-V) und
 
 ### 7.3 `Fenster` (`std/fenster.sss`, `fenster_system.sss`)
 
+**Für Windows umgesetzt (`sss-heb.2`).** Festlegungen: `Öffnen` hat `sichtbar = wahr` als Standardargument (unsichtbar für Prüfungen), dazu `Größe()`. Das Fenster hält eine Kopie des gezeigten Bildes und zeichnet sie selbst nach; Alpha zählt nicht. Beim Wechsel der Bildschirmauflösung bleibt die Größe in Pixeln. Ohne Backend liefert `Öffnen` `NichtUnterstützt`, bevor etwas angefordert wird.
+
 - Mehrere Fenster, jedes mit eigenen Ereignissen, alle nur im Hauptfaden.
 - `fenster/NächstesEreignis(&e)` blockiert nicht und liefert `unwahr`, wenn nichts ansteht; `fenster/WarteAufEreignis(&e)` blockiert. Die Rahmenschleife läuft `solange fenster/IstOffen()`.
 - Ereignisse: `Schließen`, `GrößeGeändert`, `TasteGedrückt`, `TasteLosgelassen`, `TextEingabe`, `MausBewegt`, `MausTaste`, `MausRad`, `Fokus`.

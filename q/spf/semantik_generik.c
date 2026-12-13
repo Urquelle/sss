@@ -1366,13 +1366,23 @@ sem_impl_eintrag_analysieren(
     {
         return;
     }
-    impl->ist_analysiert = true;
 
     // Eine vorgemerkte Ausprägung sieht ihre Typargumente, auch wenn sie erst am Ende drankommt
     if (extra_zone == NULL)
     {
         extra_zone = impl->bindungs_zone;
     }
+    if (semantik->impl_rumpf_tiefe >= SEM_MAX_IMPL_RÜMPFE && semantik->in_definitionsprüfung == 0)
+    {
+        impl->bindungs_zone = extra_zone;
+        if (!impl->rumpf_ausstehend)
+        {
+            impl->rumpf_ausstehend = true;
+            semantik->impl_ausstehend += 1;
+        }
+        return;
+    }
+    impl->ist_analysiert = true;
     SEM_zone_t* basis_zone = extra_zone != NULL
         ? extra_zone
         : (impl->modul_zone != NULL ? impl->modul_zone : semantik->global);
@@ -1388,6 +1398,11 @@ sem_impl_eintrag_analysieren(
     semantik->aktuelles_ego_typ = impl->ziel_typ;
     semantik->aktuelles_impl = impl;
     semantik->zone = impl_zone;
+    // Der Rumpf entsteht oft mitten in einem anderen; dessen Ausdruckstiefe zählt nicht mit, sonst
+    // schneidet `SEM_MAX_TIEFE` ihn stumm ab
+    g32 vorher_tiefe = semantik->rekursion_tiefe;
+    semantik->rekursion_tiefe = 0;
+    semantik->impl_rumpf_tiefe += 1;
 
     n64 anz = bis_sf_anzahl(&impl->methoden);
     for (n64 i = 0; i < anz; ++i)
@@ -1402,6 +1417,14 @@ sem_impl_eintrag_analysieren(
     semantik->aktuelles_ego_typ = vorher_ego;
     semantik->aktuelles_impl = vorher_impl;
     semantik->zone = vorher_zone;
+    semantik->rekursion_tiefe = vorher_tiefe;
+    semantik->impl_rumpf_tiefe -= 1;
+
+    if (semantik->impl_rumpf_tiefe == 0 && !semantik->impl_nachholen && semantik->impl_vorbereitungen == 0 &&
+        semantik->impl_ausstehend > 0)
+    {
+        sem_impl_ausstehende_analysieren(speicher, semantik);
+    }
 }
 
 // Nennt die Schranke eine generische `schablone` bzw. `variante` ohne Typargumente? Dann deren Vorlage, sonst NULL.
@@ -1807,17 +1830,29 @@ sem_impl_für_typ_instanziieren(
 static void
 sem_impl_ausstehende_analysieren(BIS_speicher_t* speicher, SEM_t* semantik)
 {
-    for (n64 i = 0; i < bis_sf_anzahl(&semantik->impls) && semantik->impl_ausstehend > 0; ++i)
+    // An der Grenze holt sie die äußerste Prüfung nach
+    if (semantik->impl_rumpf_tiefe >= SEM_MAX_IMPL_RÜMPFE)
     {
-        SEM_impl_eintrag_t* imp = bis_sf_element(&semantik->impls, i);
-        if (!imp->rumpf_ausstehend)
-        {
-            continue;
-        }
-        imp->rumpf_ausstehend = false;
-        semantik->impl_ausstehend -= 1;
-        sem_impl_eintrag_analysieren(speicher, semantik, imp, imp->bindungs_zone);
+        return;
     }
+    w32 vorher_nachholen = semantik->impl_nachholen;
+    semantik->impl_nachholen = true;
+    // Dabei können auch weiter vorn stehende Einträge wieder vorgemerkt werden
+    while (semantik->impl_ausstehend > 0)
+    {
+        for (n64 i = 0; i < bis_sf_anzahl(&semantik->impls) && semantik->impl_ausstehend > 0; ++i)
+        {
+            SEM_impl_eintrag_t* imp = bis_sf_element(&semantik->impls, i);
+            if (!imp->rumpf_ausstehend)
+            {
+                continue;
+            }
+            imp->rumpf_ausstehend = false;
+            semantik->impl_ausstehend -= 1;
+            sem_impl_eintrag_analysieren(speicher, semantik, imp, imp->bindungs_zone);
+        }
+    }
+    semantik->impl_nachholen = vorher_nachholen;
 }
 
 // Steckt in einem Typargument ein Wert, dessen 'schablone' oder 'variante' gerade vermessen wird?

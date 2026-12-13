@@ -1,0 +1,247 @@
+## Prüfprogramm zu std/fenster.sss: ein unsichtbares Fenster, dem es selbst Nachrichten schickt
+
+#lade "std/fenster.sss"
+#lade "std/prüf.sss"
+
+#wenn BETRIEBSSYSTEM == /Windows
+{
+    Prüfer || fremd »user32«
+    {
+        PostMessageW || (hwnd | [*]N8; nachricht | N32; wparam | N64; lparam | G64) -> G32.
+        SendMessageW || (hwnd | [*]N8; nachricht | N32; wparam | N64; lparam | G64) -> G64.
+        SetWindowPos || (hwnd | [*]N8; davor | Option[[*]N8]; x | G32; y | G32; breite | G32; höhe | G32; merkmale | N32) -> G32.
+        GetDC        || (hwnd | Option[[*]N8]) -> [*]N8.
+        ReleaseDC    || (hwnd | Option[[*]N8]; dc | [*]N8) -> G32.
+    }
+
+    Zeichnung || fremd »gdi32«
+    {
+        CreateCompatibleDC     || (dc | [*]N8) -> [*]N8.
+        CreateCompatibleBitmap || (dc | [*]N8; breite | G32; höhe | G32) -> [*]N8.
+        SelectObject           || (dc | [*]N8; ding | [*]N8) -> [*]N8.
+        GetPixel               || (dc | [*]N8; x | G32; y | G32) -> N32.
+        DeleteObject           || (ding | [*]N8) -> G32.
+        DeleteDC               || (dc | [*]N8) -> G32.
+    }
+
+    Zeiger || fremd »kernel32«
+    {
+        RtlMoveMemory || (ziel | *N64; quelle | *[*]N8; bytes | N64).
+    }
+
+    ## Alle anstehenden Ereignisse abholen; liefert das letzte, das nicht vom Fokus handelt
+    Leeren || (f | *Fenster) -> (anzahl | N64; letztes | Ereignis)
+    {
+        anzahl | N64 = 0.
+        letztes | Ereignis = /Keines.
+        e | Ereignis = {}.
+        solange f/NächstesEreignis(&e)
+        {
+            weiche e
+            {
+                /Fokus(*) => {}
+                sonst     => { anzahl += 1. letztes = e. }
+            }
+        }
+        ergo anzahl; letztes.
+    }
+
+    Nächstes || (f | *Fenster) -> Ereignis
+    {
+        e | Ereignis = {}.
+        solange f/NächstesEreignis(&e)
+        {
+            weiche e
+            {
+                /Fokus(*) => {}
+                sonst     => { ergo e. }
+            }
+        }
+        ergo /Keines.
+    }
+
+    PrüfeFenster || (hwnd | [*]N8; f | *Fenster)
+    {
+        breite; höhe |= f/Größe().
+        PrüfeGleich(breite; 200).
+        PrüfeGleich(höhe; 100).
+        PrüfeWahr(f/IstOffen()).
+        Leeren(f).
+
+        ## Tasten: WM_KEYDOWN erzeugt über TranslateMessage auch die Texteingabe
+        Prüfer/PostMessageW(hwnd; 256; 112; 1).   ## F1
+        weiche Nächstes(f)
+        {
+            /TasteGedrückt(t) =>
+            {
+                PrüfeWahr(t/taste == /F1).
+                PrüfeWahr(¬t/wiederholt).
+            }
+            sonst => { StdKern/Panik(»TasteGedrückt erwartet«). }
+        }
+        Prüfer/PostMessageW(hwnd; 257; 37; 1).
+        weiche Nächstes(f)
+        {
+            /TasteLosgelassen(t) => { PrüfeWahr(t/taste == /Links). }
+            sonst => { StdKern/Panik(»TasteLosgelassen erwartet«). }
+        }
+
+        ## Zeichen, auch als UTF-16-Ersatzpaar (U+1F600); Steuerzeichen entfallen
+        Prüfer/PostMessageW(hwnd; 258; 228; 1).
+        weiche Nächstes(f)
+        {
+            /TextEingabe(z) => { PrüfeGleich(z; 228). }
+            sonst => { StdKern/Panik(»TextEingabe erwartet«). }
+        }
+        Prüfer/PostMessageW(hwnd; 258; 8; 1).
+        Prüfer/PostMessageW(hwnd; 258; 55357; 1).
+        Prüfer/PostMessageW(hwnd; 258; 56832; 1).
+        weiche Nächstes(f)
+        {
+            /TextEingabe(z) => { PrüfeGleich(z; 128512). }
+            sonst => { StdKern/Panik(»Ersatzpaar erwartet«). }
+        }
+
+        ## Maus: x = 5, y = -3
+        stelle | G64 = 4294770693.   ## 5 und 65533 in zwei Hälften
+        Prüfer/PostMessageW(hwnd; 512; 0; stelle).
+        weiche Nächstes(f)
+        {
+            /MausBewegt { /x = mx; /y = my } => { PrüfeGleich(mx; 5). PrüfeGleich(my; -3). }
+            sonst => { StdKern/Panik(»MausBewegt erwartet«). }
+        }
+        Prüfer/PostMessageW(hwnd; 516; 2; 589831).   ## x = 7, y = 9
+        Prüfer/PostMessageW(hwnd; 517; 0; 589831).
+        weiche Nächstes(f)
+        {
+            /MausTaste(m) => { PrüfeWahr(m/knopf == /Rechts). PrüfeWahr(m/gedrückt). PrüfeGleich(m/y; 9). }
+            sonst => { StdKern/Panik(»MausTaste erwartet«). }
+        }
+        weiche Nächstes(f)
+        {
+            /MausTaste(m) => { PrüfeWahr(¬m/gedrückt). }
+            sonst => { StdKern/Panik(»MausTaste erwartet«). }
+        }
+        ## Rad: eine Raste zum Benutzer hin (-120)
+        Prüfer/PostMessageW(hwnd; 522; 4287102976; 0).
+        weiche Nächstes(f)
+        {
+            /MausRad(r) => { PrüfeWahr(r/dy == -1,0). PrüfeWahr(r/dx == 0,0). }
+            sonst => { StdKern/Panik(»MausRad erwartet«). }
+        }
+
+        ## Größe: SetWindowPos meldet sie sofort über die Fensterprozedur
+        Prüfer/SetWindowPos(hwnd; /Nichts; 0; 0; 400; 300; 22).
+        anzahl; letztes |= Leeren(f).
+        PrüfeGleich(anzahl; 1).
+        neu_breite; neu_höhe |= f/Größe().
+        weiche letztes
+        {
+            /GrößeGeändert { /breite = gb; /höhe = gh } =>
+            {
+                PrüfeGleich(gb; neu_breite).
+                PrüfeGleich(gh; neu_höhe).
+                PrüfeWahr(gb > 200 ∧ gh > 100).
+            }
+            sonst => { StdKern/Panik(»GrößeGeändert erwartet«). }
+        }
+
+        ## Schließen lässt das Fenster bestehen
+        Prüfer/PostMessageW(hwnd; 16; 0; 0).
+        weiche Nächstes(f)
+        {
+            /Schließen => {}
+            sonst => { StdKern/Panik(»Schließen erwartet«). }
+        }
+        PrüfeWahr(¬f/IstOffen()).
+        f/OffenHalten().
+        PrüfeWahr(f/IstOffen()).
+
+        ## Warten kehrt zurück, sobald etwas ansteht
+        Prüfer/PostMessageW(hwnd; 16; 0; 0).
+        e | Ereignis = {}.
+        PrüfeWahr(f/WarteAufEreignis(&e)).
+    }
+
+    ## Zeigt ein 2x1-Bild und liest die gestreckten Pixel aus einem Speicherkontext zurück
+    PrüfeAnzeige || (hwnd | [*]N8; f | *Fenster)
+    {
+        b | Bild = Bild/Neu(2; 1).
+        final b/Freigeben().
+        b/Setze(0; 0; Farbe/Rgb(200; 20; 30)).
+        b/Setze(1; 0; Farbe/Rgb(10; 220; 40)).
+        PrüfeWahr(f/Zeige(&b)/IstOk()).
+
+        breite; höhe |= f/Größe().
+        schirm | [*]N8 = Prüfer/GetDC(/Nichts).
+        dc | [*]N8 = Zeichnung/CreateCompatibleDC(schirm).
+        fläche | [*]N8 = Zeichnung/CreateCompatibleBitmap(schirm; G32(breite); G32(höhe)).
+        alt | [*]N8 = Zeichnung/SelectObject(dc; fläche).
+
+        ziel | N64 = 0.
+        griff | [*]N8 = dc.
+        Zeiger/RtlMoveMemory(&ziel; &griff; 8).
+        Prüfer/SendMessageW(hwnd; 792; ziel; 4).
+        ## COLORREF: Rot unten
+        PrüfeGleich(Zeichnung/GetPixel(dc; 2; 2); 200 + 20 * 256 + 30 * 65536).
+        PrüfeGleich(Zeichnung/GetPixel(dc; G32(breite) - 3; G32(höhe) - 3); 10 + 220 * 256 + 40 * 65536).
+
+        Zeichnung/SelectObject(dc; alt).
+        Zeichnung/DeleteObject(fläche).
+        Zeichnung/DeleteDC(dc).
+        Prüfer/ReleaseDC(/Nichts; schirm).
+    }
+
+    Hauptteil || ()
+    {
+        f; fehler |= Fenster/Öffnen(»Prüfung ä«; 200; 100; unwahr).
+        PrüfeWahr(fehler/IstOk()).
+        zweites; fehler2 |= Fenster/Öffnen(»zweites«; 50; 50; unwahr).
+        PrüfeWahr(fehler2/IstOk()).
+
+        weiche f/Oberfläche()
+        {
+            /Win32 { /hwnd = hwnd; /hinstance = * } =>
+            {
+                PrüfeFenster(hwnd; &f).
+                PrüfeAnzeige(hwnd; &f).
+            }
+            sonst => { StdKern/Panik(»Win32-Griff erwartet«). }
+        }
+        ## Die Ereignisse gehören je einem Fenster
+        anzahl; letztes |= Leeren(&zweites).
+        PrüfeGleich(anzahl; 0).
+
+        ## In beliebiger Reihenfolge schließen; danach ist das Fenster leer
+        f/Freigeben().
+        PrüfeWahr(¬f/IstOffen()).
+        e | Ereignis = {}.
+        PrüfeWahr(¬f/NächstesEreignis(&e)).
+        PrüfeWahr(¬f/WarteAufEreignis(&e)).
+        b | Bild = Bild/Neu(1; 1).
+        final b/Freigeben().
+        PrüfeWahr(f/Zeige(&b) == /UngültigesArgument).
+        PrüfeWahr(zweites/IstOffen()).
+        zweites/Freigeben().
+
+        groß; zu_groß |= Fenster/Öffnen(»x«; 0; 10; unwahr).
+        PrüfeWahr(zu_groß == /UngültigeGröße).
+        PrüfeWahr(¬groß/IstOffen()).
+    }
+}
+sonst
+{
+    Hauptteil || ()
+    {
+        f; fehler |= Fenster/Öffnen(»x«; 10; 10; unwahr).
+        PrüfeWahr(fehler == /NichtUnterstützt).
+        PrüfeWahr(¬f/IstOffen()).
+    }
+}
+
+Ausführen || () -> G32
+{
+    Hauptteil().
+    AusgabeZeile(»1618«).
+    ergo 0.
+}

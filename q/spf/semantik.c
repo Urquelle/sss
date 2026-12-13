@@ -838,6 +838,8 @@ sem_init(
     semantik->aufgeschoben = bis_feld_zgr(speicher, sizeof(SEM_datentyp_t*));
     semantik->aufgeschoben_erledigt = 0;
     semantik->layout_tiefe = 0;
+    semantik->impl_rumpf_tiefe = 0;
+    semantik->impl_nachholen = false;
     semantik->hinter_zeiger = false;
     semantik->monomorph_routinen_cache = bis_tabelle_erstellen(speicher);
     bis_tabelle_init(speicher, semantik->monomorph_routinen_cache, 32);

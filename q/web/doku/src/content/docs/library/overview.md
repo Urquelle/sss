@@ -21,6 +21,7 @@ module with `#lade "std/name.sss"` (names go into your scope) or import it as a 
 | `std/zufall.sss` | `#lade` or `#import` | `Zufall` (xoshiro256++), ranges, `Mischen` | [Math and random numbers](../math/) |
 | `std/json.sss` | `#lade` | `JsonLese`, `JsonWert`, `JsonSchreibe`, `JsonSchreiber` | [JSON](../json/) |
 | `std/grafik/bild.sss` | `#lade` | `Bild`, `Farbe`, reading and writing BMP and PPM | [Images](../graphics/) |
+| `std/fenster.sss` | `#lade` | `Fenster`, `Ereignis`, `Taste`, showing a `Bild` in a window (Windows) | [Windows](../window/) |
 | `std/prüf.sss` | `#lade` | `PrüfeWahr`, `PrüfeGleich`, `PrüfeNahe`, `PrüfeFehler` for test programs | |
 | `std/ea.sss` | `#lade` | `Schreiber`, `Leser`, `PufferSchreiber`, `PufferLeser`, `Konsole`, `StandardEingabe`, `StandardFehler`, `Ausgabe`, `AusgabeZeile`, formatting | [Input and output](../io/), [Formatting](../formatting/) |
 | `std/datei.sss` | `#lade` | `Datei`, `Verzeichnis`, `Dateiinfo` | [Files, time and system](../system/) |
@@ -61,5 +62,5 @@ Ausführen || () -> G32
 - Errors are values: all standard modules use the variant `Fehler` from `std/kern.sss`, whose first
   member is `KeinFehler`.
 - Parts that call the operating system (`Haldenwirt`, `Systemspeicherwirt`, `Parallel`, standard input
-  and error, files, time and system) are not available in the
+  and error, files, time and system, windows) are not available in the
   [playground](../../playground/).

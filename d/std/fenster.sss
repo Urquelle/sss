@@ -1,0 +1,297 @@
+## Standardmodul: Fenster — Fenster, Ereignisse und Anzeige eines Bildes (k/stdlib.md 7.3)
+##
+## Einbinden mit:  #lade "std/fenster.sss"
+##
+## Alle Maße sind echte Pixel (das Programm ist DPI-bewusst), der Ursprung liegt oben links, y nach
+## unten. Mehrere Fenster sind möglich, jedes mit eigenen Ereignissen; alle gehören dem Hauptfaden.
+## Zurzeit nur unter Windows: anderswo liefert `Fenster/Öffnen` den Fehler `NichtUnterstützt`.
+##
+##     f; fehler |= Fenster/Öffnen(»Titel«; 640; 480).
+##     final f/Freigeben().
+##     solange f/IstOffen()
+##     {
+##         e | Ereignis = {}.
+##         solange f/NächstesEreignis(&e) { … }
+##         f/Zeige(&bild).
+##     }
+
+#lade "grafik/bild.sss"
+#lade "sammlung/ring.sss"
+#lade "system_gemeinsam.sss"
+
+##* Taste nach der Tastaturbelegung: `/Z` ist die mit Z beschriftete Taste. Welches Zeichen eine
+##* Taste schreibt, sagt nur `TextEingabe`; Umlaute und Satzzeichen sind hier `/Unbekannt`.
+Taste || variante
+{
+    Unbekannt.
+    A. B. C. D. E. F. G. H. I. J. K. L. M. N. O. P. Q. R. S. T. U. V. W. X. Y. Z.
+    Ziffer0. Ziffer1. Ziffer2. Ziffer3. Ziffer4. Ziffer5. Ziffer6. Ziffer7. Ziffer8. Ziffer9.
+    Num0. Num1. Num2. Num3. Num4. Num5. Num6. Num7. Num8. Num9.
+    NumPlus. NumMinus. NumMal. NumGeteilt. NumKomma.
+    F1. F2. F3. F4. F5. F6. F7. F8. F9. F10. F11. F12.
+    Eingabe. Escape. Leertaste. Tabulator. Rücktaste. Einfügen. Entfernen.
+    Pos1. Ende. BildAuf. BildAb.
+    Links. Rechts. Hoch. Runter.
+    Umschalt. Strg. Alt. Feststell.
+}
+
+##* Knopf der Maus
+Mausknopf || variante
+{
+    Links.
+    Mitte.
+    Rechts.
+    Zurück.
+    Vor.
+}
+
+##* Tastendruck; `wiederholt` meldet die selbsttätige Wiederholung einer gehaltenen Taste
+Tastenereignis || schablone
+{
+    taste      | Taste.
+    umschalt   | Bool.
+    strg       | Bool.
+    alt        | Bool.
+    wiederholt | Bool.
+}
+
+##* Gedrückter oder losgelassener Mausknopf an der Stelle des Zeigers
+Mausereignis || schablone
+{
+    knopf    | Mausknopf.
+    gedrückt | Bool.
+    x, y     | G32.
+}
+
+##* Gedrehtes Mausrad in Rasten: `dy` > 0 ist vom Benutzer weg, `dx` > 0 nach rechts
+Radereignis || schablone
+{
+    dx, dy | D32.
+    x, y   | G32.
+}
+
+Ereignis || variante
+{
+    Keines.
+    ##* Der Schließen-Knopf oder Alt+F4; das Fenster bleibt bis `Freigeben` bestehen
+    Schließen.
+    ##* Neue Größe der Fensterfläche; minimiert ist sie 0 mal 0
+    GrößeGeändert   | { breite | N64. höhe | N64. }.
+    TasteGedrückt   | Tastenereignis.
+    TasteLosgelassen | Tastenereignis.
+    ##* Ein geschriebenes Zeichen (Unicode), ohne Steuerzeichen
+    TextEingabe     | Zeichen.
+    ##* Zeiger bewegt; bei gehaltenem Knopf auch außerhalb der Fläche (dann negativ oder zu groß)
+    MausBewegt      | { x | G32. y | G32. }.
+    MausTaste       | Mausereignis.
+    MausRad         | Radereignis.
+    ##* `wahr`: Das Fenster bekommt die Tastatur
+    Fokus           | Bool.
+}
+
+##* Was eine Grafikeinheit braucht, um in das Fenster zu zeichnen
+Oberflächengriff || variante
+{
+    Ohne.
+    Win32 | { hwnd | [*]N8. hinstance | [*]N8. }.
+    X11   | { anzeige | [*]N8. fenster | N64. }.
+}
+
+## Zustand eines Fensters; er liegt fest im Speicher, `Fenster` ist nur der Verweis darauf
+FensterZustand || schablone
+{
+    nächstes    | Option[*FensterZustand].
+    griff       | Oberflächengriff.
+    ereignisse  | Ring[Ereignis].
+    bild        | Liste[Farbe].   ## Kopie des gezeigten Bildes zum Nachzeichnen
+    bild_breite | N64.
+    bild_höhe   | N64.
+    breite      | N64.
+    höhe        | N64.
+    wirt        | Option[*dyn Speicherwirt].
+    ersatz      | N32.            ## erste Hälfte eines UTF-16-Ersatzpaars
+    knöpfe      | N32.            ## gehaltene Mausknöpfe, ein Bit je Knopf
+    offen       | Bool.
+}
+
+##* Ein Fenster; `f/Freigeben()` schließt es. Eine Kopie meint dasselbe Fenster.
+Fenster || schablone
+{
+    zustand | Option[*FensterZustand].
+}
+
+#lade "fenster_system.sss"
+
+impl Fenster
+{
+    ##* Öffnet ein Fenster mit einer Fläche von `breite` mal `höhe` Pixeln; `sichtbar = unwahr`
+    ##* lässt es unsichtbar, etwa für Prüfungen.
+    ##* Fehler: `UngültigeGröße`, `UngültigesArgument`, `KeinSpeicher`, `NichtUnterstützt`, `System`
+    Öffnen || (titel | Text; breite | N64; höhe | N64; sichtbar | Bool = wahr;
+               wirt | *dyn Speicherwirt = umgebung/speicherwirt) -> (fenster | Ego = {}; fehler | Fehler = /KeinFehler)
+    {
+        wenn umgebung/thread_index != 0 { StdKern/Panik(»Fenster: nur im Hauptfaden«). }
+        leer | Ego = {}.
+        wenn breite == 0 ∨ höhe == 0 ∨ breite > BILD_SEITE_MAX ∨ höhe > BILD_SEITE_MAX
+        {
+            ergo leer; /UngültigeGröße.
+        }
+        ## Ohne Backend nichts anfordern: so läuft das auch in WebAssembly
+        wenn ¬FensterOsVorhanden() { ergo leer; /NichtUnterstützt. }
+        angefordert; status |= Anfordern(FensterZustand; wirt).
+        weiche angefordert
+        {
+            /Nichts   => { ergo leer; status. }
+            /Etwas(z) =>
+            {
+                z/wirt = /Etwas(wirt).
+                z/ereignisse = Ring[Ereignis]/Neu(wirt).
+                z/bild = Liste[Farbe]/Neu(wirt).
+                z/offen = wahr.
+                geöffnet | Fehler = FensterOsÖffnen(z; titel; breite; höhe; sichtbar).
+                wenn geöffnet/IstFehler()
+                {
+                    z/ereignisse/Freigeben().
+                    Freigeben(z; wirt).
+                    ergo leer; geöffnet.
+                }
+                leer/zustand = /Etwas(z).
+                ergo leer.
+            }
+        }
+        ergo leer; /KeinSpeicher.
+    }
+
+    ##* `wahr`, bis der Benutzer schließen will oder das Fenster freigegeben ist
+    IstOffen || (*ego) -> Bool
+    {
+        weiche ego/zustand
+        {
+            /Nichts   => { ergo unwahr. }
+            /Etwas(z) => { ergo z/offen. }
+        }
+    }
+
+    ##* Verwirft den Wunsch zu schließen, etwa nach einer Rückfrage
+    OffenHalten || (*ego)
+    {
+        weiche ego/zustand
+        {
+            /Nichts   => {}
+            /Etwas(z) => { z/offen = wahr. }
+        }
+    }
+
+    ##* Holt das nächste Ereignis, ohne zu warten; `unwahr`, wenn keines ansteht
+    NächstesEreignis || (*ego; ereignis | *Ereignis) -> Bool
+    {
+        weiche ego/zustand
+        {
+            /Nichts   => { ergo unwahr. }
+            /Etwas(z) =>
+            {
+                wenn z/ereignisse/IstLeer() { FensterOsAbholen(). }
+                weiche z/ereignisse/NimmVorne()
+                {
+                    /Nichts   => { ergo unwahr. }
+                    /Etwas(e) =>
+                    {
+                        *ereignis = e.
+                        ergo wahr.
+                    }
+                }
+            }
+        }
+        ergo unwahr.
+    }
+
+    ##* Wartet auf das nächste Ereignis; `unwahr` nur ohne Fenster
+    WarteAufEreignis || (*ego; ereignis | *Ereignis) -> Bool
+    {
+        solange wahr
+        {
+            wenn ego/NächstesEreignis(ereignis) { ergo wahr. }
+            weiche ego/zustand
+            {
+                /Nichts   => { ergo unwahr. }
+                /Etwas(*) => { FensterOsWarten(). }
+            }
+        }
+        ergo unwahr.
+    }
+
+    ##* Größe der Fensterfläche in Pixeln
+    Größe || (*ego) -> (breite | N64; höhe | N64)
+    {
+        weiche ego/zustand
+        {
+            /Nichts   => { ergo 0; 0. }
+            /Etwas(z) => { ergo z/breite; z/höhe. }
+        }
+        ergo 0; 0.
+    }
+
+    ##* Zeigt das Bild, mit nächstem Nachbarn auf die Fensterfläche gestreckt; Alpha zählt nicht.
+    ##* Das Fenster behält eine Kopie und zeichnet sie bei Bedarf selbst nach.
+    ##* Fehler: `UngültigeGröße` (leeres Bild), `UngültigesArgument` (kein Fenster), `KeinSpeicher`
+    Zeige || (*ego; bild | *Bild) -> Fehler
+    {
+        weiche ego/zustand
+        {
+            /Nichts   => { ergo /UngültigesArgument. }
+            /Etwas(z) =>
+            {
+                wenn bild/breite == 0 ∨ bild/höhe == 0 { ergo /UngültigeGröße. }
+                anzahl | N64 = bild/breite * bild/höhe.
+                wenn z/bild/länge != anzahl
+                {
+                    z/bild/Leeren().
+                    z/bild/VersucheReserviere(anzahl) oder_ergo.
+                    für i | 0..anzahl { z/bild/Anhängen({}). }
+                }
+                z/bild_breite = bild/breite.
+                z/bild_höhe = bild/höhe.
+                quelle | []Farbe = bild/Pixel().
+                ziel | []Farbe = z/bild/Sicht().
+                FensterOsKopieren(ziel/daten; quelle/daten; anzahl * 4).
+                FensterOsZeichnen(z).
+                ergo /KeinFehler.
+            }
+        }
+        ergo /UngültigesArgument.
+    }
+
+    ##* Der Griff des Betriebssystems, `/Ohne` nach `Freigeben`
+    Oberfläche || (*ego) -> Oberflächengriff
+    {
+        weiche ego/zustand
+        {
+            /Nichts   => { ergo /Ohne. }
+            /Etwas(z) => { ergo z/griff. }
+        }
+        ergo /Ohne.
+    }
+}
+
+impl StdKern/MitFreigabe für Fenster
+{
+    Freigeben || (*ego)
+    {
+        weiche ego/zustand
+        {
+            /Nichts   => {}
+            /Etwas(z) =>
+            {
+                FensterOsSchließen(z).
+                z/ereignisse/Freigeben().
+                z/bild/Freigeben().
+                weiche z/wirt
+                {
+                    /Nichts      => {}
+                    /Etwas(wirt) => { Freigeben(z; wirt). }
+                }
+            }
+        }
+        ego/zustand = /Nichts.
+    }
+}
