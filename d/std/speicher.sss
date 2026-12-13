@@ -164,7 +164,9 @@ FeldAnpassen || (alt | []?T; neue_anzahl | N64; wirt | *dyn Speicherwirt = umgeb
     }
     wenn alt/länge == 0
     {
-        ergo FeldAnfordern(T; neue_anzahl; wirt).
+        ## Beide Werte einzeln weiterreichen: »ergo F().« gäbe nur den ersten zurück
+        neu_feld; neu_fehler |= FeldAnfordern(T; neue_anzahl; wirt).
+        ergo neu_feld; neu_fehler.
     }
     elem_größe | N64 = TypGröße(T).
     wenn elem_größe == 0
@@ -205,6 +207,21 @@ FeldFreigeben || (feld | []?T; wirt | *dyn Speicherwirt = umgebung/speicherwirt)
     ausr | N64 = TypAusrichtung(T).
     bytes | []N8 = { /daten = ZeigerAlsBytes(feld/daten); /länge = feld/länge * elem_größe }.
     wirt/Freigeben(bytes; ausr).
+}
+
+##* Füllt den Wert hinter `ziel` mit Nullbytes
+Nullen || (ziel | *?T)
+{
+    SpeicherSetzen(ZeigerAlsBytes(ziel); 0; TypGröße(T)).
+}
+
+##* Verschiebt `anzahl` Elemente von `quelle` nach `ziel`; die Bereiche dürfen sich überlappen
+ElementeVerschieben || (ziel | [*]?T; quelle | [*]T; anzahl | N64)
+{
+    wenn anzahl > 0
+    {
+        SpeicherVerschieben(ZeigerAlsBytes(ziel); ZeigerAlsBytes(quelle); anzahl * TypGröße(T)).
+    }
 }
 
 ##* Legt eine unabhängige Kopie einer Sicht `[]T` an

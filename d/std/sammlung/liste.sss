@@ -1,0 +1,282 @@
+## Standardmodul: Liste[T] — zusammenhängendes, wachsendes Feld (k/stdlib.md 4.1)
+##
+## Einbinden mit:  #lade "std/sammlung/liste.sss"
+
+#lade "gemeinsam.sss"
+
+##* Wachsendes Feld. Genullt (`l | Liste[G32].`) ist sie leer und sofort benutzbar; den Speicher
+##* gibt `l/Freigeben()` zurück.
+Liste[T] || schablone
+{
+    daten     | Option[[*]T].
+    länge     | N64.
+    kapazität | N64.
+    wirt      | Option[*dyn Speicherwirt].
+}
+
+##* Liefert die Elemente einer Liste nacheinander
+ListenIterator[T] || schablone
+{
+    rest | []T.
+    i    | N64.
+}
+
+impl[T] StdKern/Iterator für ListenIterator[T]
+{
+    Element || typ = T.
+
+    Nächstes || (*ego) -> Option[T]
+    {
+        wenn ego/i >= ego/rest/länge { ergo /Nichts. }
+        ego/i += 1.
+        ergo /Etwas(ego/rest[ego/i - 1]).
+    }
+}
+
+impl[T] Liste[T]
+{
+    ##* Leere Liste, die `wirt` benutzt
+    Neu || (wirt | *dyn Speicherwirt = umgebung/speicherwirt) -> Ego
+    {
+        neu | Ego = {}.
+        neu/wirt = /Etwas(wirt).
+        ergo neu.
+    }
+
+    MitKapazität || (kapazität | N64; wirt | *dyn Speicherwirt = umgebung/speicherwirt) -> Ego
+    {
+        neu | Ego = {}.
+        neu/wirt = /Etwas(wirt).
+        neu/Reserviere(kapazität).
+        ergo neu.
+    }
+
+    ## Der ganze angeforderte Block
+    Block || (*ego) -> []T
+    {
+        weiche ego/daten
+        {
+            /Etwas(d) => { ergo { /daten = d; /länge = ego/kapazität }. }
+            /Nichts   => { ergo {}. }
+        }
+    }
+
+    ##* Die Elemente als Sicht; gilt, bis die Liste wächst oder freigegeben wird
+    Sicht || (*ego) -> []T
+    {
+        weiche ego/daten
+        {
+            /Etwas(d) => { ergo { /daten = d; /länge = ego/länge }. }
+            /Nichts   => { ergo {}. }
+        }
+    }
+
+    IstLeer || (*ego) -> Bool
+    {
+        ergo ego/länge == 0.
+    }
+
+    ##* Sorgt für Platz für `anzahl` Elemente
+    VersucheReserviere || (*ego; anzahl | N64) -> Fehler
+    {
+        wenn anzahl <= ego/kapazität { ergo /KeinFehler. }
+        neu_kapazität | N64 = SammlungWachstum(ego/kapazität; anzahl).
+        neu; fehler |= FeldAnpassen(ego/Block(); neu_kapazität; SammlungWirt(&ego/wirt)).
+        weiche fehler
+        {
+            /KeinFehler => {}
+            sonst       => { ergo fehler. }
+        }
+        ego/daten = /Etwas(neu/daten).
+        ego/kapazität = neu_kapazität.
+        ergo /KeinFehler.
+    }
+
+    Reserviere || (*ego; anzahl | N64)
+    {
+        SammlungPrüfe(ego/VersucheReserviere(anzahl)).
+    }
+
+    VersucheAnhängen || (*ego; wert | T) -> Fehler
+    {
+        ego/VersucheReserviere(ego/länge + 1) oder_ergo.
+        block | []T = ego/Block().
+        block[ego/länge] = wert.
+        ego/länge += 1.
+        ergo /KeinFehler.
+    }
+
+    Anhängen || (*ego; wert | T)
+    {
+        SammlungPrüfe(ego/VersucheAnhängen(wert)).
+    }
+
+    ##* Hängt alle `werte` an; sie dürfen aus der Liste selbst stammen
+    VersucheAnhängenAlle || (*ego; werte | []T) -> Fehler
+    {
+        ## Wachsen verschiebt den Block: eine Sicht in die eigene Liste als Versatz merken
+        aus_mir | Bool = unwahr.
+        versatz | N64 = 0.
+        vorher | []T = ego/Sicht().
+        für i | 0..vorher/länge
+        {
+            wenn vorher/daten + i == werte/daten
+            {
+                aus_mir = wahr.
+                versatz = i.
+                raus.
+            }
+        }
+        ego/VersucheReserviere(ego/länge + werte/länge) oder_ergo.
+        block | []T = ego/Block().
+        quelle | [*]T = werte/daten.
+        wenn aus_mir { quelle = block/daten + versatz. }
+        wenn werte/länge > 0
+        {
+            ElementeVerschieben(block/daten + ego/länge; quelle; werte/länge).
+        }
+        ego/länge += werte/länge.
+        ergo /KeinFehler.
+    }
+
+    AnhängenAlle || (*ego; werte | []T)
+    {
+        SammlungPrüfe(ego/VersucheAnhängenAlle(werte)).
+    }
+
+    ##* Fügt `wert` vor Stelle `stelle` ein (`stelle == länge` hängt an)
+    VersucheEinfügen || (*ego; stelle | N64; wert | T) -> Fehler
+    {
+        wenn stelle > ego/länge { ergo /UngültigePosition. }
+        ego/VersucheReserviere(ego/länge + 1) oder_ergo.
+        block | []T = ego/Block().
+        wenn stelle < ego/länge
+        {
+            ElementeVerschieben(block/daten + stelle + 1; block/daten + stelle; ego/länge - stelle).
+        }
+        block[stelle] = wert.
+        ego/länge += 1.
+        ergo /KeinFehler.
+    }
+
+    Einfügen || (*ego; stelle | N64; wert | T)
+    {
+        fehler | Fehler = ego/VersucheEinfügen(stelle; wert).
+        weiche fehler
+        {
+            /UngültigePosition => { StdKern/Panik(»Liste: Stelle hinter dem Ende«). }
+            sonst              => { SammlungPrüfe(fehler). }
+        }
+    }
+
+    ##* Entfernt das Element an `stelle` und rückt die folgenden nach
+    Entfernen || (*ego; stelle | N64) -> T
+    {
+        wenn stelle >= ego/länge { StdKern/Panik(»Liste: Stelle außerhalb der Liste«). }
+        block | []T = ego/Block().
+        heraus | T = block[stelle].
+        wenn stelle + 1 < ego/länge
+        {
+            ElementeVerschieben(block/daten + stelle; block/daten + stelle + 1; ego/länge - stelle - 1).
+        }
+        ego/länge -= 1.
+        ergo heraus.
+    }
+
+    ##* Entfernt das Element an `stelle` und setzt das letzte an seinen Platz (ohne Nachrücken)
+    EntfernenTausch || (*ego; stelle | N64) -> T
+    {
+        wenn stelle >= ego/länge { StdKern/Panik(»Liste: Stelle außerhalb der Liste«). }
+        block | []T = ego/Block().
+        heraus | T = block[stelle].
+        ego/länge -= 1.
+        block[stelle] = block[ego/länge].
+        ergo heraus.
+    }
+
+    ##* Nimmt das letzte Element heraus
+    Pop || (*ego) -> Option[T]
+    {
+        wenn ego/länge == 0 { ergo /Nichts. }
+        ego/länge -= 1.
+        block | []T = ego/Block().
+        ergo /Etwas(block[ego/länge]).
+    }
+
+    Hole || (*ego; stelle | N64) -> Option[T]
+    {
+        wenn stelle >= ego/länge { ergo /Nichts. }
+        block | []T = ego/Block().
+        ergo /Etwas(block[stelle]).
+    }
+
+    HoleZeiger || (*ego; stelle | N64) -> Option[*T]
+    {
+        wenn stelle >= ego/länge { ergo /Nichts. }
+        block | []T = ego/Block().
+        ergo /Etwas(&block[stelle]).
+    }
+
+    ##* Entfernt alle Elemente und behält den Speicher
+    Leeren || (*ego)
+    {
+        ego/länge = 0.
+    }
+
+    ##* Eigene Liste mit denselben Elementen (flache Kopie der Elemente)
+    VersucheKlone || (*ego) -> (kopie | Ego = {}; fehler | Fehler = /KeinFehler)
+    {
+        neu | Ego = {}.
+        neu/wirt = /Etwas(SammlungWirt(&ego/wirt)).
+        status | Fehler = neu/VersucheAnhängenAlle(ego/Sicht()).
+        ergo neu; status.
+    }
+}
+
+impl[T] StdKern/MitIndex[N64] für Liste[T]
+{
+    Element || typ = T.
+
+    Index || (*ego; stelle | N64) -> *T
+    {
+        annahme(stelle < ego/länge).
+        block | []T = ego/Block().
+        ergo &block[stelle].
+    }
+}
+
+impl[T] StdKern/MitIteration für Liste[T]
+{
+    Iter || typ = ListenIterator[T].
+
+    Iterator || (*ego) -> ListenIterator[T]
+    {
+        ergo { /rest = ego/Sicht(); /i = 0 }.
+    }
+}
+
+impl[T] StdKern/MitFreigabe für Liste[T]
+{
+    ##* Gibt den Speicher zurück; die Liste ist danach leer und wieder benutzbar
+    Freigeben || (*ego)
+    {
+        weiche ego/daten
+        {
+            /Etwas(d) => { FeldFreigeben(ego/Block(); SammlungWirt(&ego/wirt)). }
+            /Nichts   => {}
+        }
+        ego/daten = /Nichts.
+        ego/länge = 0.
+        ego/kapazität = 0.
+    }
+}
+
+impl[T] StdKern/MitKlon für Liste[T]
+{
+    Klone || (*ego) -> Ego
+    {
+        kopie; fehler |= ego/VersucheKlone().
+        SammlungPrüfe(fehler).
+        ergo kopie.
+    }
+}

@@ -1044,7 +1044,7 @@ spf_syn_eingebaut_einlesen(
     static const char* const bekannt[] = { "Laden", "Speichern", "Addieren", "Tauschen", "TauschenWenn",
                                            "FadenAnlegen", "FadenAbwarten", "LeckMelden",
                                            "SpeicherKopieren", "SpeicherVerschieben", "SpeicherSetzen",
-                                           "SpeicherVergleichen", "Info", "Dahinter", "Umdeuten",
+                                           "SpeicherVergleichen", "Panik", "Info", "Dahinter", "Umdeuten",
                                            "EigenesModul", "BytesAlsZeiger", "BytesAlsMehrfach", "ZeigerAlsBytes",
                                            "TypGröße", "TypAusrichtung", "WerkbankNeu", "WerkbankZerstören", "WerkbankDatei",
                                            "WerkbankText", "WerkbankZahl", "WerkbankBauen",

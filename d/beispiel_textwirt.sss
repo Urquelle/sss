@@ -1,0 +1,67 @@
+## Beispielprogramm: Texte zusammensetzen, durchsuchen und Zahlen lesen (std/text.sss)
+## Aufruf: e/sss d/beispiel_textwirt.sss
+## Nativ:  e/sss --backend x64 -o e/textwirt.exe d/beispiel_textwirt.sss
+
+#lade "std/text.sss"
+
+Zeigen || ()
+{
+    ## Teilen und Zuschneiden kopieren nichts
+    daten | Text = » name = SSS ; jahr = 2026 ; ungültig «.
+    für feld | daten/Teile(»;«)
+    {
+        sauber | Text = feld/Zuschneiden().
+        weiche sauber/Finde(»=«)
+        {
+            /Etwas(i) =>
+            {
+                links | Text = sauber/Teiltext(0; i).
+                rechts | Text = sauber/Teiltext(i + 1; sauber/länge).
+                AusgabeZeile(»[{}] -> [{}]«; links/Zuschneiden(); rechts/Zuschneiden()).
+            }
+            /Nichts => { AusgabeZeile(»ohne Gleichheitszeichen: {}«; sauber). }
+        }
+    }
+
+    ## Ein Textwirt wächst beim Anhängen und ist eine SchreiberQuelle
+    bericht | Textwirt.
+    final bericht/Freigeben().
+    bericht/AnhängenText(»Summe:«).
+    summe | G64.
+    zahlen | Text = »12;30;-7«.
+    für stück | zahlen/Teile(»;«)
+    {
+        zahl; fehler |= LeseG64(stück).
+        annahme(fehler == /KeinFehler).
+        summe += zahl.
+    }
+    status |= bericht/Schreibe(» {:>5}«; summe).
+    annahme(status == /KeinFehler).
+    bericht/AnhängenZeichen(8364).                 ## €
+    AusgabeZeile(»{}«; bericht).
+
+    preis; fehler |= LeseD64(»3,75«).              ## Komma wie im Quelltext
+    annahme(fehler == /KeinFehler).
+    AusgabeZeile(»doppelt: {:.2}«; preis * 2,0).
+
+    ## Zeichen sind Codepunkte, `länge` zählt Bytes
+    wort | Text = »Grüße«.
+    anzahl | N64.
+    für zeichen | wort/Zeichen() { anzahl += 1. }
+    AusgabeZeile(»{}: {} Zeichen, {} Bytes«; wort; anzahl; wort/länge).
+
+    neu | Textwirt = Ersetze(»ein Baum, ein Haus«; »ein«; »kein«).
+    final neu/Freigeben().
+    AusgabeZeile(»{}«; neu).
+}
+
+Ausführen || () -> G32
+{
+    speicher | [8192]N8.
+    arena | Arenawirt = Arenawirt/Neu(speicher).
+    mit umgebung/speicherwirt = &arena
+    {
+        Zeigen().
+    }
+    ergo 0.
+}

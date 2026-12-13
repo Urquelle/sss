@@ -1,0 +1,26 @@
+#ifndef __QS_STDLIB_PRÜFUNGEN_H__
+#define __QS_STDLIB_PRÜFUNGEN_H__
+
+#include "spf/schöpfer.h"
+#include "makros.h"
+
+#include <stdio.h>
+
+typedef struct Stdlib_Prüfer Stdlib_Prüfer;
+typedef Prüfung_Ergebnis (Stdlib_Prüfung)(SPF_schöpfer_t* schöpfer, Stdlib_Prüfer* prüfer);
+
+struct Stdlib_Prüfer
+{
+    int prüfungen_ausgeführt;
+    int prüfungen_bestanden;
+};
+
+Stdlib_Prüfer stdlib_prüfer(void);
+void stdlib_prüfer_alle_prüfungen_ausführen(SPF_schöpfer_t* schöpfer, Stdlib_Prüfer* prüfer, FILE* ausgabe);
+
+Prüfung_Ergebnis stdlib_prüfer_text_werte_prüfen(SPF_schöpfer_t* schöpfer, Stdlib_Prüfer* prüfer);
+Prüfung_Ergebnis stdlib_prüfer_sammlungen_prüfen(SPF_schöpfer_t* schöpfer, Stdlib_Prüfer* prüfer);
+Prüfung_Ergebnis stdlib_prüfer_text_modul_prüfen(SPF_schöpfer_t* schöpfer, Stdlib_Prüfer* prüfer);
+Prüfung_Ergebnis stdlib_prüfer_abbruch_prüfen(SPF_schöpfer_t* schöpfer, Stdlib_Prüfer* prüfer);
+
+#endif

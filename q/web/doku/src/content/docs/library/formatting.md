@@ -23,4 +23,5 @@ Ausführen || (parameter | []Text)
   `Fehler`). `Ausgabe` and `AusgabeZeile` write to `umgebung/ausgabe`, by default the console.
 - For your own types, write `impl Formatierbar für T`.
 - `umgebung/lokalisierung` chooses the decimal and thousands separators (default: comma, no grouping).
-- Not yet possible: producing new texts, and format strings assembled at run time.
+- New texts come from `FormatiereText` and `Textwirt` in [`std/text.sss`](../text/).
+- Not yet possible: format strings assembled at run time.

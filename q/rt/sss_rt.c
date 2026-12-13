@@ -625,6 +625,16 @@ sss_rt_ausgabe_text(const sss_rt_text_t* text)
     sss_rt_ausgabe_ende();
 }
 
+// »Panik(meldung)«: die Meldung ist zur Laufzeit ein beliebiger Text
+void
+sss_rt_panik_text(const sss_rt_text_t* text)
+{
+    fflush(stdout);
+    fprintf(stderr, "Laufzeitfehler: %.*s\n", (int)text->länge, text->länge > 0 ? text->daten : "");
+    fflush(stderr);
+    exit(1);
+}
+
 // -1, 0 oder 1; byteweise, bei UTF-8 also in der Reihenfolge der Codepunkte
 int64_t
 sss_rt_text_vergleich(const sss_rt_text_t* a, const sss_rt_text_t* b)

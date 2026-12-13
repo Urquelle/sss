@@ -1,0 +1,72 @@
+## Prüfprogramm (t/stdlib_prüfungen.c): Text als Laufzeitwert { daten; länge } (sss-ng5.9)
+
+#lade "std/speicher.sss"
+
+Person || schablone { name | Text. spitz | Text = »ohne«. alter | G32. }
+Wert || variante { Nichts. Name | Text. Paar | { a | Text. b | Text. }. }
+
+global_gruß | Text = »Hallo Welt«.
+global_fest | Text = #! Stück(»abcdef«; 1; 4).
+
+Stück || (t | Text; von | N64; bis | N64) -> Text
+{
+    ergo { /daten = t/daten + von; /länge = bis - von }.
+}
+
+Zwei || () -> (a | Text; b | Text) { ergo »eins«; »zwei«. }
+Erstes || (xs | []?T) -> T { ergo xs[0]. }
+Wirkt || (p | *Text) { *p = »überschrieben«. }
+Leer || () -> Text { t | Text. ergo t. }
+
+Ausführen || () -> G32
+{
+    s | Text = Stück(global_gruß; 6; 10).
+    annahme(s == »Welt« ∧ s != »Wel« ∧ s < »Zeta« ∧ »abc« < »abd« ∧ s/länge == 4).
+    annahme(global_fest == »bcd« ∧ »abc«/länge == 3).
+    annahme(Leer() == »« ∧ Leer()/länge == 0).
+    annahme(weiche s { »Welt« => 1. sonst => 0. } == 1).
+
+    p | Person = { /name = s; /alter = 4 }.
+    annahme(p/spitz == »ohne«).
+    #ausgabe p
+    Wirkt(&p/name).
+    q | *Person = &p.
+    annahme(q/name == »überschrieben« ∧ q/name/länge == 14).
+
+    texte | [3]Text = { »c«; »a«; »b« }.
+    sicht | []Text = texte.
+    annahme(Erstes(sicht) == »c«).
+    summe | N64.
+    für t | texte { summe += t/länge. }
+    annahme(summe == 3).
+
+    w | Wert = /Name(Stück(»0123456«; 2; 5)).
+    weiche w { /Name(n) => { annahme(n == »234«). } sonst => { unerreichbar. } }
+    w = /Paar { /a = »l«; /b = s }.
+    weiche w { /Paar { /a = x; /b = y } => { annahme(x == »l« ∧ y == »Welt«). } sonst => { unerreichbar. } }
+
+    a; b |= Zwei().
+    annahme(a == »eins« ∧ b == »zwei«).
+
+    u | Text = s.
+    s = »neu«.
+    annahme(u == »Welt« ∧ s == »neu«).
+
+    bytes | [3]N8 = { N8(88); N8(89); N8(90) }.
+    laufzeit | Text = { /daten = bytes/daten; /länge = 3 }.
+    annahme(laufzeit == »XYZ«).
+    bytes[0] = 65.
+    annahme(laufzeit == »AYZ«).
+    #ausgabe laufzeit
+
+    ## Viele Durchläufe: Textwerte belegen ihren Stapelplatz nur einmal
+    viel | N64.
+    für i | 0..50000
+    {
+        lit | Text = »zwölf«.
+        viel += lit/länge + Stück(lit; 0; 1)/länge.
+    }
+    annahme(viel == 350000).
+    #ausgabe 1618
+    ergo 0.
+}

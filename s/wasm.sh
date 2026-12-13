@@ -20,4 +20,4 @@ echo "[SSS] Erstelle e/wasm/sss.wasm (C17 / zig cc)..."
     -Iq b/sss.c -o e/wasm/sss.wasm
 
 # Der Wirt blendet e/wasm als /sss ein; dort liegt die mitgelieferte Bibliothek
-cp d/std/*.sss "$Z/std/"
+cp -r d/std/. "$Z/std/"

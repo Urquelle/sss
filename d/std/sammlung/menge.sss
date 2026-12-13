@@ -1,0 +1,161 @@
+## Standardmodul: Menge[T] — Streumenge (k/stdlib.md 4.1)
+##
+## Einbinden mit:  #lade "std/sammlung/menge.sss"
+
+#lade "tabelle.sss"
+
+##* Jedes Element höchstens einmal. Genullt ist sie leer und sofort benutzbar.
+Menge[T] || schablone
+{
+    tabelle | Tabelle[T; N8].
+    länge   | N64.
+}
+
+MengenIterator[T] || schablone
+{
+    schlüssel | SchlüsselIterator[T; N8].
+}
+
+impl[T] StdKern/Iterator für MengenIterator[T]
+{
+    Element || typ = T.
+
+    Nächstes || (*ego) -> Option[T]
+    {
+        ergo ego/schlüssel/Nächstes().
+    }
+}
+
+impl[T] Menge[T] wobei T | StdKern/Gleich ∧ StdKern/MitStreuung
+{
+    Neu || (wirt | *dyn Speicherwirt = umgebung/speicherwirt) -> Ego
+    {
+        neu | Ego = {}.
+        neu/tabelle/wirt = /Etwas(wirt).
+        ergo neu.
+    }
+
+    ##* Nimmt `element` auf; `neu` ist `unwahr`, wenn es schon enthalten war
+    VersucheEinfügen || (*ego; element | T) -> (neu | Bool = unwahr; fehler | Fehler = /KeinFehler)
+    {
+        wenn ego/tabelle/Enthält(element) { ergo. }
+        status | Fehler = ego/tabelle/VersucheSetze(element; 0).
+        weiche status
+        {
+            /KeinFehler =>
+            {
+                ego/länge += 1.
+                ergo wahr.
+            }
+            sonst => {}
+        }
+        ergo unwahr; status.
+    }
+
+    ##* Nimmt `element` auf; `unwahr`, wenn es schon enthalten war
+    Einfügen || (*ego; element | T) -> Bool
+    {
+        neu; fehler |= ego/VersucheEinfügen(element).
+        SammlungPrüfe(fehler).
+        ergo neu.
+    }
+
+    Enthält || (*ego; element | T) -> Bool
+    {
+        ergo ego/tabelle/Enthält(element).
+    }
+
+    ##* `wahr`, wenn das Element enthalten war
+    Entfernen || (*ego; element | T) -> Bool
+    {
+        weiche ego/tabelle/Entfernen(element)
+        {
+            /Etwas(*) =>
+            {
+                ego/länge -= 1.
+                ergo wahr.
+            }
+            /Nichts => { ergo unwahr. }
+        }
+    }
+
+    IstLeer || (*ego) -> Bool
+    {
+        ergo ego/länge == 0.
+    }
+
+    Leeren || (*ego)
+    {
+        ego/tabelle/Leeren().
+        ego/länge = 0.
+    }
+
+    Elemente || (*ego) -> MengenIterator[T]
+    {
+        ergo { /schlüssel = ego/tabelle/Schlüssel() }.
+    }
+
+    ##* Neue Menge mit den Elementen beider Mengen
+    Vereinigung || (*ego; andere | *Ego) -> Ego
+    {
+        neu | Ego = {}.
+        neu/tabelle/wirt = /Etwas(SammlungWirt(&ego/tabelle/wirt)).
+        für e | ego/Elemente() { neu/Einfügen(e). }
+        für e | andere/Elemente() { neu/Einfügen(e). }
+        ergo neu.
+    }
+
+    ##* Neue Menge mit den Elementen, die in beiden Mengen sind
+    Schnitt || (*ego; andere | *Ego) -> Ego
+    {
+        neu | Ego = {}.
+        neu/tabelle/wirt = /Etwas(SammlungWirt(&ego/tabelle/wirt)).
+        für e | ego/Elemente()
+        {
+            wenn andere/Enthält(e) { neu/Einfügen(e). }
+        }
+        ergo neu.
+    }
+
+    ##* Neue Menge mit den Elementen dieser Menge, die nicht in `andere` sind
+    Differenz || (*ego; andere | *Ego) -> Ego
+    {
+        neu | Ego = {}.
+        neu/tabelle/wirt = /Etwas(SammlungWirt(&ego/tabelle/wirt)).
+        für e | ego/Elemente()
+        {
+            wenn ¬andere/Enthält(e) { neu/Einfügen(e). }
+        }
+        ergo neu.
+    }
+}
+
+impl[T] StdKern/MitIteration für Menge[T] wobei T | StdKern/Gleich ∧ StdKern/MitStreuung
+{
+    Iter || typ = MengenIterator[T].
+
+    Iterator || (*ego) -> MengenIterator[T]
+    {
+        ergo ego/Elemente().
+    }
+}
+
+impl[T] StdKern/MitFreigabe für Menge[T] wobei T | StdKern/Gleich ∧ StdKern/MitStreuung
+{
+    Freigeben || (*ego)
+    {
+        ego/tabelle/Freigeben().
+        ego/länge = 0.
+    }
+}
+
+impl[T] StdKern/MitKlon für Menge[T] wobei T | StdKern/Gleich ∧ StdKern/MitStreuung
+{
+    Klone || (*ego) -> Ego
+    {
+        neu | Ego = {}.
+        neu/tabelle = ego/tabelle/Klone().
+        neu/länge = ego/länge.
+        ergo neu.
+    }
+}

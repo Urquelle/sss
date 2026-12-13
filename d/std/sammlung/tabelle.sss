@@ -1,0 +1,382 @@
+## Standardmodul: Tabelle[K; W] — Streutabelle mit offener Adressierung (k/stdlib.md 4.1)
+##
+## Einbinden mit:  #lade "std/sammlung/tabelle.sss"
+##
+## Robin Hood mit Zurückschieben beim Entfernen: keine Grabsteine, kurze Suchketten.
+## Schlüssel erfüllen `Gleich` und `MitStreuung`.
+
+#lade "gemeinsam.sss"
+
+##* Ein belegter oder freier Platz der Tabelle
+TabellenPlatz[K; W] || schablone
+{
+    streuwert | N64.
+    abstand   | N64.   ##* 0: frei, sonst Abstand vom Wunschplatz + 1
+    schlüssel | K.
+    wert      | W.
+}
+
+##* Ein Eintrag, wie ihn die Iteration liefert
+Paar[K; W] || schablone
+{
+    schlüssel | K.
+    wert      | W.
+}
+
+##* Schlüssel nach Wert. Genullt ist sie leer und sofort benutzbar; `t/Freigeben()` gibt den
+##* Speicher zurück. `t[k]` legt einen fehlenden Schlüssel mit genulltem Wert an.
+Tabelle[K; W] || schablone
+{
+    plätze   | Option[[*]TabellenPlatz[K; W]].
+    länge    | N64.
+    anzahl_plätze | N64.   ##* 0 oder eine Zweierpotenz
+    wirt     | Option[*dyn Speicherwirt].
+}
+
+TabellenIterator[K; W] || schablone
+{
+    plätze | []TabellenPlatz[K; W].
+    i      | N64.
+}
+
+impl[K; W] StdKern/Iterator für TabellenIterator[K; W]
+{
+    Element || typ = Paar[K; W].
+
+    Nächstes || (*ego) -> Option[Paar[K; W]]
+    {
+        solange ego/i < ego/plätze/länge
+        {
+            stelle | N64 = ego/i.
+            ego/i += 1.
+            wenn ego/plätze[stelle]/abstand != 0
+            {
+                ergo /Etwas({ /schlüssel = ego/plätze[stelle]/schlüssel; /wert = ego/plätze[stelle]/wert }).
+            }
+        }
+        ergo /Nichts.
+    }
+}
+
+SchlüsselIterator[K; W] || schablone
+{
+    paare | TabellenIterator[K; W].
+}
+
+impl[K; W] StdKern/Iterator für SchlüsselIterator[K; W]
+{
+    Element || typ = K.
+
+    Nächstes || (*ego) -> Option[K]
+    {
+        weiche ego/paare/Nächstes()
+        {
+            /Etwas(p) => { ergo /Etwas(p/schlüssel). }
+            /Nichts   => { ergo /Nichts. }
+        }
+    }
+}
+
+WerteIterator[K; W] || schablone
+{
+    paare | TabellenIterator[K; W].
+}
+
+impl[K; W] StdKern/Iterator für WerteIterator[K; W]
+{
+    Element || typ = W.
+
+    Nächstes || (*ego) -> Option[W]
+    {
+        weiche ego/paare/Nächstes()
+        {
+            /Etwas(p) => { ergo /Etwas(p/wert). }
+            /Nichts   => { ergo /Nichts. }
+        }
+    }
+}
+
+impl[K; W] Tabelle[K; W] wobei K | StdKern/Gleich ∧ StdKern/MitStreuung
+{
+    Neu || (wirt | *dyn Speicherwirt = umgebung/speicherwirt) -> Ego
+    {
+        neu | Ego = {}.
+        neu/wirt = /Etwas(wirt).
+        ergo neu.
+    }
+
+    Block || (*ego) -> []TabellenPlatz[K; W]
+    {
+        weiche ego/plätze
+        {
+            /Etwas(p) => { ergo { /daten = p; /länge = ego/anzahl_plätze }. }
+            /Nichts   => { ergo {}. }
+        }
+    }
+
+    Streuwert || (*ego; schlüssel | K) -> N64
+    {
+        streuer | StdKern/Streuer = {}.
+        schlüssel_kopie | K = schlüssel.
+        schlüssel_kopie/Streue(&streuer).
+        ergo streuer/Ergebnis().
+    }
+
+    ## Platz des Schlüssels oder `anzahl_plätze`, wenn er fehlt
+    Suche || (*ego; schlüssel | K) -> N64
+    {
+        wenn ego/länge == 0 { ergo ego/anzahl_plätze. }
+        plätze | []TabellenPlatz[K; W] = ego/Block().
+        streuwert | N64 = ego/Streuwert(schlüssel).
+        stelle | N64 = streuwert % ego/anzahl_plätze.
+        abstand | N64 = 1.
+        solange wahr
+        {
+            ## Ein ärmerer Eintrag steht nie hinter einem reicheren: dann fehlt der Schlüssel
+            wenn plätze[stelle]/abstand < abstand { ergo ego/anzahl_plätze. }
+            wenn plätze[stelle]/streuwert == streuwert ∧ plätze[stelle]/schlüssel == schlüssel
+            {
+                ergo stelle.
+            }
+            stelle = (stelle + 1) % ego/anzahl_plätze.
+            abstand += 1.
+        }
+        ergo ego/anzahl_plätze.
+    }
+
+    ## Setzt einen Eintrag, dessen Schlüssel sicher fehlt, in eine Tabelle mit freiem Platz und
+    ## liefert seinen Platz
+    Lege || (*ego; neu | TabellenPlatz[K; W]) -> N64
+    {
+        plätze | []TabellenPlatz[K; W] = ego/Block().
+        unterwegs | TabellenPlatz[K; W] = neu.
+        unterwegs/abstand = 1.
+        stelle | N64 = neu/streuwert % ego/anzahl_plätze.
+        ergebnis | N64 = ego/anzahl_plätze.
+        solange wahr
+        {
+            wenn plätze[stelle]/abstand == 0
+            {
+                plätze[stelle] = unterwegs.
+                wenn ergebnis == ego/anzahl_plätze { ergebnis = stelle. }
+                ergo ergebnis.
+            }
+            wenn plätze[stelle]/abstand < unterwegs/abstand
+            {
+                ## Der reichere Eintrag weicht und sucht sich weiter hinten einen Platz
+                verdrängt | TabellenPlatz[K; W] = plätze[stelle].
+                plätze[stelle] = unterwegs.
+                wenn ergebnis == ego/anzahl_plätze { ergebnis = stelle. }
+                unterwegs = verdrängt.
+            }
+            stelle = (stelle + 1) % ego/anzahl_plätze.
+            unterwegs/abstand += 1.
+        }
+        ergo ergebnis.
+    }
+
+    ##* Sorgt für Platz für `anzahl` Einträge (höchstens 7/8 belegt)
+    VersucheReserviere || (*ego; anzahl | N64) -> Fehler
+    {
+        wenn anzahl * 8 <= ego/anzahl_plätze * 7 { ergo /KeinFehler. }
+        neu_anzahl | N64 = ego/anzahl_plätze.
+        wenn neu_anzahl < 8 { neu_anzahl = 8. }
+        solange anzahl * 8 > neu_anzahl * 7 { neu_anzahl *= 2. }
+
+        wirt | *dyn Speicherwirt = SammlungWirt(&ego/wirt).
+        neu; fehler |= FeldAnfordern(TabellenPlatz[K; W]; neu_anzahl; wirt).
+        weiche fehler
+        {
+            /KeinFehler => {}
+            sonst       => { ergo fehler. }
+        }
+        alt | []TabellenPlatz[K; W] = ego/Block().
+        ego/plätze = /Etwas(neu/daten).
+        ego/anzahl_plätze = neu_anzahl.
+        für i | 0..alt/länge
+        {
+            wenn alt[i]/abstand != 0 { ego/Lege(alt[i]). }
+        }
+        FeldFreigeben(alt; wirt).
+        ergo /KeinFehler.
+    }
+
+    Reserviere || (*ego; anzahl | N64)
+    {
+        SammlungPrüfe(ego/VersucheReserviere(anzahl)).
+    }
+
+    ##* Setzt den Wert des Schlüssels; ein vorhandener Eintrag wird überschrieben
+    VersucheSetze || (*ego; schlüssel | K; wert_neu | W) -> Fehler
+    {
+        stelle | N64 = ego/Suche(schlüssel).
+        wenn stelle < ego/anzahl_plätze
+        {
+            plätze | []TabellenPlatz[K; W] = ego/Block().
+            plätze[stelle]/wert = wert_neu.
+            ergo /KeinFehler.
+        }
+        ego/VersucheReserviere(ego/länge + 1) oder_ergo.
+        neu | TabellenPlatz[K; W] = { /streuwert = ego/Streuwert(schlüssel); /abstand = 1; /schlüssel = schlüssel; /wert = wert_neu }.
+        ego/Lege(neu).
+        ego/länge += 1.
+        ergo /KeinFehler.
+    }
+
+    Setze || (*ego; schlüssel | K; wert_neu | W)
+    {
+        SammlungPrüfe(ego/VersucheSetze(schlüssel; wert_neu)).
+    }
+
+    Hole || (*ego; schlüssel | K) -> Option[W]
+    {
+        stelle | N64 = ego/Suche(schlüssel).
+        wenn stelle == ego/anzahl_plätze { ergo /Nichts. }
+        plätze | []TabellenPlatz[K; W] = ego/Block().
+        ergo /Etwas(plätze[stelle]/wert).
+    }
+
+    ##* Zeiger auf den Wert; gilt bis zum nächsten Einfügen oder Entfernen
+    HoleZeiger || (*ego; schlüssel | K) -> Option[*W]
+    {
+        stelle | N64 = ego/Suche(schlüssel).
+        wenn stelle == ego/anzahl_plätze { ergo /Nichts. }
+        plätze | []TabellenPlatz[K; W] = ego/Block().
+        ergo /Etwas(&plätze[stelle]/wert).
+    }
+
+    Enthält || (*ego; schlüssel | K) -> Bool
+    {
+        ergo ego/Suche(schlüssel) < ego/anzahl_plätze.
+    }
+
+    ##* Entfernt den Schlüssel und liefert seinen Wert
+    Entfernen || (*ego; schlüssel | K) -> Option[W]
+    {
+        stelle | N64 = ego/Suche(schlüssel).
+        wenn stelle == ego/anzahl_plätze { ergo /Nichts. }
+        plätze | []TabellenPlatz[K; W] = ego/Block().
+        heraus | W = plätze[stelle]/wert.
+        ## Die folgenden Einträge rücken auf, bis ein freier oder einer am Wunschplatz kommt
+        folgend | N64 = (stelle + 1) % ego/anzahl_plätze.
+        solange plätze[folgend]/abstand > 1
+        {
+            plätze[stelle] = plätze[folgend].
+            plätze[stelle]/abstand -= 1.
+            stelle = folgend.
+            folgend = (folgend + 1) % ego/anzahl_plätze.
+        }
+        plätze[stelle]/abstand = 0.
+        ego/länge -= 1.
+        ergo /Etwas(heraus).
+    }
+
+    IstLeer || (*ego) -> Bool
+    {
+        ergo ego/länge == 0.
+    }
+
+    ##* Entfernt alle Einträge und behält den Speicher
+    Leeren || (*ego)
+    {
+        plätze | []TabellenPlatz[K; W] = ego/Block().
+        für i | 0..plätze/länge { plätze[i]/abstand = 0. }
+        ego/länge = 0.
+    }
+
+    Einträge || (*ego) -> TabellenIterator[K; W]
+    {
+        ergo { /plätze = ego/Block(); /i = 0 }.
+    }
+
+    Schlüssel || (*ego) -> SchlüsselIterator[K; W]
+    {
+        ergo { /paare = ego/Einträge() }.
+    }
+
+    Werte || (*ego) -> WerteIterator[K; W]
+    {
+        ergo { /paare = ego/Einträge() }.
+    }
+
+    VersucheKlone || (*ego) -> (kopie | Ego = {}; fehler | Fehler = /KeinFehler)
+    {
+        neu | Ego = {}.
+        neu/wirt = /Etwas(SammlungWirt(&ego/wirt)).
+        status | Fehler = neu/VersucheReserviere(ego/länge).
+        plätze | []TabellenPlatz[K; W] = ego/Block().
+        weiche status
+        {
+            /KeinFehler =>
+            {
+                für i | 0..plätze/länge
+                {
+                    wenn plätze[i]/abstand != 0
+                    {
+                        neu/Lege(plätze[i]).
+                        neu/länge += 1.
+                    }
+                }
+            }
+            sonst => {}
+        }
+        ergo neu; status.
+    }
+}
+
+impl[K; W] StdKern/MitIndex[K] für Tabelle[K; W] wobei K | StdKern/Gleich ∧ StdKern/MitStreuung
+{
+    Element || typ = W.
+
+    Index || (*ego; schlüssel | K) -> *W
+    {
+        stelle | N64 = ego/Suche(schlüssel).
+        wenn stelle == ego/anzahl_plätze
+        {
+            SammlungPrüfe(ego/VersucheReserviere(ego/länge + 1)).
+            neu | TabellenPlatz[K; W] = undefiniert.
+            Nullen(&neu).
+            neu/streuwert = ego/Streuwert(schlüssel).
+            neu/schlüssel = schlüssel.
+            stelle = ego/Lege(neu).
+            ego/länge += 1.
+        }
+        plätze | []TabellenPlatz[K; W] = ego/Block().
+        ergo &plätze[stelle]/wert.
+    }
+}
+
+impl[K; W] StdKern/MitIteration für Tabelle[K; W] wobei K | StdKern/Gleich ∧ StdKern/MitStreuung
+{
+    Iter || typ = TabellenIterator[K; W].
+
+    Iterator || (*ego) -> TabellenIterator[K; W]
+    {
+        ergo ego/Einträge().
+    }
+}
+
+impl[K; W] StdKern/MitFreigabe für Tabelle[K; W] wobei K | StdKern/Gleich ∧ StdKern/MitStreuung
+{
+    Freigeben || (*ego)
+    {
+        weiche ego/plätze
+        {
+            /Etwas(*) => { FeldFreigeben(ego/Block(); SammlungWirt(&ego/wirt)). }
+            /Nichts   => {}
+        }
+        ego/plätze = /Nichts.
+        ego/anzahl_plätze = 0.
+        ego/länge = 0.
+    }
+}
+
+impl[K; W] StdKern/MitKlon für Tabelle[K; W] wobei K | StdKern/Gleich ∧ StdKern/MitStreuung
+{
+    Klone || (*ego) -> Ego
+    {
+        kopie; fehler |= ego/VersucheKlone().
+        SammlungPrüfe(fehler).
+        ergo kopie.
+    }
+}

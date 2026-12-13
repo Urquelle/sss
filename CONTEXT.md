@@ -46,6 +46,14 @@ _Avoid_: string, String
 Vordefinierter Wahrheitswerttyp.
 _Avoid_: boolean
 
+**Textwirt**:
+Besitzender, wachsender UTF-8-Text aus `std/text.sss`; `AlsText()` leiht seinen Inhalt als `TEXT`.
+_Avoid_: StringBuilder, Textpuffer
+
+**Sammlung**:
+`Liste`, `Tabelle`, `Menge` oder `Ring` aus `std/sammlung/`: besitzt ihren Speicherblock und hält ihren `Speicherwirt` fest.
+_Avoid_: Container, Collection
+
 **EINHEIT**:
 Typ mit einem einzigen Wert (`nichts`). Wie `unit` in anderen Sprachen.
 _Avoid_: void

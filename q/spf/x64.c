@@ -1907,7 +1907,15 @@ x64_anweisung_ausgeben(SPF_x64_routine_bau_t* rb, const SPF_ir_anweisung_t* ia)
             break;
 
         case SPF_IR_OP_PANIK:
-            x64_rt_aufruf_1_imm(kod, ziel, "sss_rt_panik", ia->ganz_wert);
+            if (ia->op1 != SPF_IR_WERT_UNGÜLTIG)
+            {
+                x64_wert_laden_gpr(rb, ia->op1, SPF_X64_RAX);
+                x64_rt_aufruf_1_int(kod, ziel, "sss_rt_panik_text", SPF_X64_RAX);
+            }
+            else
+            {
+                x64_rt_aufruf_1_imm(kod, ziel, "sss_rt_panik", ia->ganz_wert);
+            }
             break;
 
         // Nur in unerreichbaren Routinen: erreichbare weist spf/bau.c vorher ab
@@ -3601,6 +3609,9 @@ static const char sss_rt_eingebettet[] =
     "  fwrite(\"\\xC2\\xAB\", 1, 2, stdout);\n"
     "}\n"
     "void sss_rt_ausgabe_text(const sss_rt_text_t* t){ sss_rt_ausgabe_anfang(); sss_rt_ausgabe_teil_text(t); sss_rt_ausgabe_ende(); }\n"
+    "void sss_rt_panik_text(const sss_rt_text_t* t){\n"
+    "  fflush(stdout); fprintf(stderr, \"Laufzeitfehler: %.*s\\n\", (int)t->laenge, t->laenge>0 ? t->daten : \"\"); fflush(stderr); exit(1);\n"
+    "}\n"
     "int64_t sss_rt_text_vergleich(const sss_rt_text_t* a, const sss_rt_text_t* b){\n"
     "  int64_t la=a->laenge, lb=b->laenge, n=la<lb?la:lb;\n"
     "  int v = n>0 ? memcmp(a->daten, b->daten, (size_t)n) : 0;\n"

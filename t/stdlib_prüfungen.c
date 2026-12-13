@@ -1,0 +1,192 @@
+#include "stdlib_prüfungen.h"
+
+// Die Programme liegen als SSS-Dateien in t/stdlib/; jedes endet bei Erfolg mit der Ausgabe 1618
+static BIS_text_t
+qs_stdlib_datei_lesen(BIS_speicher_t* sp, const char* pfad)
+{
+    FILE* datei = fopen(pfad, "rb");
+    if (datei == NULL)
+    {
+        return bis_text("");
+    }
+    fseek(datei, 0, SEEK_END);
+    long größe = ftell(datei);
+    fseek(datei, 0, SEEK_SET);
+    char* inhalt = (char*)sp->Anfordern(sp, (g64)größe + 1);
+    size_t gelesen = fread(inhalt, 1, (size_t)(größe > 0 ? größe : 0), datei);
+    fclose(datei);
+    inhalt[gelesen] = '\0';
+    return bis_text(inhalt);
+}
+
+static const char*
+qs_stdlib_exe(void)
+{
+#if defined(_WIN32) || defined(WIN32)
+    return "e/qs_stdlib.exe";
+#else
+    return "e/qs_stdlib";
+#endif
+}
+
+static Prüfung_Ergebnis
+qs_stdlib_programm_prüfen(const char* pfad)
+{
+    static const struct { SPF_sicherheits_modus_e modus; SPF_opt_stufe_e stufe; } läufe[] = {
+        { SPF_SICHERHEIT_DEBUG, SPF_OPT_STUFE_O0 },
+        { SPF_SICHERHEIT_DEBUG, SPF_OPT_STUFE_O2 },
+        { SPF_SICHERHEIT_RELEASE_SCHNELL, SPF_OPT_STUFE_O2 },
+    };
+    BIS_speicher_t sp = bis_speicher_arena(BIS_SPEICHER_MERKMAL_0);
+    BIS_betriebssystem_t bs = bis_bs();
+    BIS_text_t quelltext = qs_stdlib_datei_lesen(&sp, pfad);
+    TEST_ANNAHME(quelltext.größe > 0, "Prüfprogramm fehlt (aus dem Wurzelverzeichnis starten)");
+
+    for (size_t i = 0; i < sizeof(läufe) / sizeof(läufe[0]); ++i)
+    {
+        SPF_ir_modul_t* modul = qs_x64_text_zu_ir(
+            &sp, bs, bis_text((char*)pfad), quelltext, läufe[i].modus, läufe[i].stufe);
+        TEST_ANNAHME(modul != NULL, "IR fehlt");
+
+        SPF_diagnostik_t* diag = spf_diagnostik(&sp);
+        SPF_backend_t backend = spf_vm_backend();
+        void* art = backend.Übersetzen(&sp, modul, diag);
+        TEST_ANNAHME(art != NULL, "VM-Übersetzung");
+        SPF_ausgabe_puffer_t puffer;
+        bis_sf_init(&puffer);
+        // »fremd«: der Standardwirt ruft das Betriebssystem
+        SPF_backend_optionen_t opt = {.ausgabe_puffer = &puffer, .fremd = spf_fremd_erstellen(&sp)};
+        SPF_backend_ergebnis_t erg = backend.Ausführen(&sp, art, bis_text("Ausführen"), opt);
+        spf_fremd_freigeben(opt.fremd);
+        if (!erg.erfolgreich)
+        {
+            fprintf(stderr, "%.*s\n", (int)erg.fehler_text.größe, erg.fehler_text.daten);
+        }
+        TEST_ANNAHME(erg.erfolgreich, "VM-Ausführung");
+        TEST_ANNAHME(bis_sf_anzahl(&puffer) > 0, "VM-Ausgabe fehlt");
+
+        char ausgabe[1024] = {0};
+        g32 code = -1;
+        TEST_ANNAHME(qs_x64_nativ_bauen_und_ausführen(
+            &sp, &bs, modul, qs_stdlib_exe(), &code, ausgabe, (g64)sizeof(ausgabe)), "Verknüpfen");
+        if (code != 0)
+        {
+            fprintf(stderr, "%s\n", ausgabe);
+        }
+        TEST_ANNAHME_GL_G32(0, code, "Natives Programm muss mit 0 enden");
+        TEST_ANNAHME(strstr(ausgabe, "1618") != NULL, "Ausgabe fehlt");
+    }
+
+    bis_speicher_arena_zerstören(&sp);
+    return prüfung_ergebnis_erfolg();
+}
+
+Prüfung_Ergebnis
+stdlib_prüfer_text_werte_prüfen(SPF_schöpfer_t* schöpfer, Stdlib_Prüfer* prüfer)
+{
+    (void)schöpfer;
+    (void)prüfer;
+    return qs_stdlib_programm_prüfen("t/stdlib/text_werte.sss");
+}
+
+Prüfung_Ergebnis
+stdlib_prüfer_sammlungen_prüfen(SPF_schöpfer_t* schöpfer, Stdlib_Prüfer* prüfer)
+{
+    (void)schöpfer;
+    (void)prüfer;
+    return qs_stdlib_programm_prüfen("t/stdlib/sammlungen.sss");
+}
+
+Prüfung_Ergebnis
+stdlib_prüfer_text_modul_prüfen(SPF_schöpfer_t* schöpfer, Stdlib_Prüfer* prüfer)
+{
+    (void)schöpfer;
+    (void)prüfer;
+    return qs_stdlib_programm_prüfen("t/stdlib/text_modul.sss");
+}
+
+// »Panik« und Speichermangel müssen in jedem Modus anhalten, anders als »annahme«
+Prüfung_Ergebnis
+stdlib_prüfer_abbruch_prüfen(SPF_schöpfer_t* schöpfer, Stdlib_Prüfer* prüfer)
+{
+    (void)schöpfer;
+    (void)prüfer;
+    static const struct { const char* quelltext; const char* meldung; } fälle[] = {
+        { "Kern || #import \"std/kern.sss\".\n"
+          "Ausführen || () -> G32 { t | Text = »selbst gebaut«. Kern/Panik(t). ergo 0. }\n",
+          "selbst gebaut" },
+        { "#lade \"std/sammlung.sss\"\n"
+          "Ausführen || () -> G32 { l | Liste[G32]. l/Anhängen(1). w |= l/Entfernen(5). ergo w. }\n",
+          "Stelle außerhalb der Liste" },
+        { "#lade \"std/sammlung.sss\"\n"
+          "Ausführen || () -> G32 { m | [32]N8. p | Pufferwirt = Pufferwirt/Neu(m).\n"
+          "    l | Liste[G64] = Liste[G64]/Neu(&p). für i | 0..100 { l/Anhängen(G64(i)). } ergo 0. }\n",
+          "kein Speicher" },
+        { "#lade \"std/text.sss\"\n"
+          "Ausführen || () -> G32 { t | Text = »ab«. u | Text = t/Teiltext(1; 9). ergo G32(u/länge). }\n",
+          "Teiltext" },
+    };
+    static const SPF_sicherheits_modus_e modi[] = { SPF_SICHERHEIT_DEBUG, SPF_SICHERHEIT_RELEASE_SCHNELL };
+
+    BIS_speicher_t sp = bis_speicher_arena(BIS_SPEICHER_MERKMAL_0);
+    BIS_betriebssystem_t bs = bis_bs();
+    for (size_t i = 0; i < sizeof(fälle) / sizeof(fälle[0]); ++i)
+    {
+        for (size_t m = 0; m < sizeof(modi) / sizeof(modi[0]); ++m)
+        {
+            SPF_ir_modul_t* modul = qs_x64_text_zu_ir(
+                &sp, bs, bis_text("e/qs_stdlib_abbruch.sss"), bis_text((char*)fälle[i].quelltext),
+                modi[m], SPF_OPT_STUFE_O2);
+            TEST_ANNAHME(modul != NULL, "IR fehlt");
+
+            SPF_diagnostik_t* diag = spf_diagnostik(&sp);
+            SPF_backend_t backend = spf_vm_backend();
+            void* art = backend.Übersetzen(&sp, modul, diag);
+            TEST_ANNAHME(art != NULL, "VM-Übersetzung");
+            SPF_backend_optionen_t opt = {.fremd = spf_fremd_erstellen(&sp)};
+            SPF_backend_ergebnis_t erg = backend.Ausführen(&sp, art, bis_text("Ausführen"), opt);
+            spf_fremd_freigeben(opt.fremd);
+            TEST_ANNAHME(!erg.erfolgreich, "VM muss anhalten");
+            char meldung[256] = {0};
+            snprintf(meldung, sizeof(meldung), "%.*s", (int)erg.fehler_text.größe, erg.fehler_text.daten);
+            TEST_ANNAHME(strstr(meldung, fälle[i].meldung) != NULL, "VM meldet etwas anderes");
+
+            char ausgabe[1024] = {0};
+            g32 code = -1;
+            TEST_ANNAHME(qs_x64_nativ_bauen_und_ausführen(
+                &sp, &bs, modul, qs_stdlib_exe(), &code, ausgabe, (g64)sizeof(ausgabe)), "Verknüpfen");
+            TEST_ANNAHME_GL_G32(1, code, "Natives Programm muss mit 1 enden");
+            TEST_ANNAHME(strstr(ausgabe, fälle[i].meldung) != NULL, "Nativ fehlt die Meldung");
+        }
+    }
+
+    bis_speicher_arena_zerstören(&sp);
+    return prüfung_ergebnis_erfolg();
+}
+
+static void
+stdlib_prüfer_prüfung_ausführen(
+    SPF_schöpfer_t* schöpfer,
+    Stdlib_Prüfer* prüfer,
+    BIS_text_t name,
+    Stdlib_Prüfung* prüfung,
+    FILE* ausgabe)
+{
+    QS_AUSGABE(prüfung(schöpfer, prüfer));
+}
+
+Stdlib_Prüfer
+stdlib_prüfer(void)
+{
+    Stdlib_Prüfer erg = {0};
+    return erg;
+}
+
+void
+stdlib_prüfer_alle_prüfungen_ausführen(SPF_schöpfer_t* schöpfer, Stdlib_Prüfer* prüfer, FILE* ausgabe)
+{
+    stdlib_prüfer_prüfung_ausführen(schöpfer, prüfer, bis_text("Text als Laufzeitwert in VM und nativ"), stdlib_prüfer_text_werte_prüfen, ausgabe);
+    stdlib_prüfer_prüfung_ausführen(schöpfer, prüfer, bis_text("std/sammlung: Liste, Tabelle, Menge, Ring, Algorithmen"), stdlib_prüfer_sammlungen_prüfen, ausgabe);
+    stdlib_prüfer_prüfung_ausführen(schöpfer, prüfer, bis_text("std/text: Textwirt, Suchen, Teilen, Zahlen lesen"), stdlib_prüfer_text_modul_prüfen, ausgabe);
+    stdlib_prüfer_prüfung_ausführen(schöpfer, prüfer, bis_text("Panik und Speichermangel in jedem Modus"), stdlib_prüfer_abbruch_prüfen, ausgabe);
+}

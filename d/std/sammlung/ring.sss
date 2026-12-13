@@ -1,0 +1,212 @@
+## Standardmodul: Ring[T] — doppelseitige Warteschlange im Ringpuffer (k/stdlib.md 4.1)
+##
+## Einbinden mit:  #lade "std/sammlung/ring.sss"
+
+#lade "gemeinsam.sss"
+
+##* Vorne und hinten in konstanter Zeit. Genullt ist er leer und sofort benutzbar; `r[0]` ist das
+##* vorderste Element.
+Ring[T] || schablone
+{
+    daten     | Option[[*]T].
+    kapazität | N64.
+    anfang    | N64.   ##* Platz des vordersten Elements
+    länge     | N64.
+    wirt      | Option[*dyn Speicherwirt].
+}
+
+RingIterator[T] || schablone
+{
+    block  | []T.
+    anfang | N64.
+    länge  | N64.
+    i      | N64.
+}
+
+impl[T] StdKern/Iterator für RingIterator[T]
+{
+    Element || typ = T.
+
+    Nächstes || (*ego) -> Option[T]
+    {
+        wenn ego/i >= ego/länge { ergo /Nichts. }
+        stelle | N64 = (ego/anfang + ego/i) % ego/block/länge.
+        ego/i += 1.
+        ergo /Etwas(ego/block[stelle]).
+    }
+}
+
+impl[T] Ring[T]
+{
+    Neu || (wirt | *dyn Speicherwirt = umgebung/speicherwirt) -> Ego
+    {
+        neu | Ego = {}.
+        neu/wirt = /Etwas(wirt).
+        ergo neu.
+    }
+
+    Block || (*ego) -> []T
+    {
+        weiche ego/daten
+        {
+            /Etwas(d) => { ergo { /daten = d; /länge = ego/kapazität }. }
+            /Nichts   => { ergo {}. }
+        }
+    }
+
+    ## Platz im Block für die Stelle `i` von vorne; nur bei `kapazität > 0` aufrufen
+    Platz || (*ego; i | N64) -> N64
+    {
+        ergo (ego/anfang + i) % ego/kapazität.
+    }
+
+    IstLeer || (*ego) -> Bool
+    {
+        ergo ego/länge == 0.
+    }
+
+    ##* Sorgt für Platz für `anzahl` Elemente
+    VersucheReserviere || (*ego; anzahl | N64) -> Fehler
+    {
+        wenn anzahl <= ego/kapazität { ergo /KeinFehler. }
+        neu_kapazität | N64 = SammlungWachstum(ego/kapazität; anzahl).
+        wirt | *dyn Speicherwirt = SammlungWirt(&ego/wirt).
+        neu; fehler |= FeldAnfordern(T; neu_kapazität; wirt).
+        weiche fehler
+        {
+            /KeinFehler => {}
+            sonst       => { ergo fehler. }
+        }
+        ## Der neue Block beginnt wieder mit dem vordersten Element
+        alt | []T = ego/Block().
+        für i | 0..ego/länge { neu[i] = alt[ego/Platz(i)]. }
+        FeldFreigeben(alt; wirt).
+        ego/daten = /Etwas(neu/daten).
+        ego/kapazität = neu_kapazität.
+        ego/anfang = 0.
+        ergo /KeinFehler.
+    }
+
+    Reserviere || (*ego; anzahl | N64)
+    {
+        SammlungPrüfe(ego/VersucheReserviere(anzahl)).
+    }
+
+    VersucheSchiebeHinten || (*ego; element | T) -> Fehler
+    {
+        ego/VersucheReserviere(ego/länge + 1) oder_ergo.
+        block | []T = ego/Block().
+        block[ego/Platz(ego/länge)] = element.
+        ego/länge += 1.
+        ergo /KeinFehler.
+    }
+
+    SchiebeHinten || (*ego; element | T)
+    {
+        SammlungPrüfe(ego/VersucheSchiebeHinten(element)).
+    }
+
+    VersucheSchiebeVorne || (*ego; element | T) -> Fehler
+    {
+        ego/VersucheReserviere(ego/länge + 1) oder_ergo.
+        ego/anfang = (ego/anfang + ego/kapazität - 1) % ego/kapazität.
+        block | []T = ego/Block().
+        block[ego/anfang] = element.
+        ego/länge += 1.
+        ergo /KeinFehler.
+    }
+
+    SchiebeVorne || (*ego; element | T)
+    {
+        SammlungPrüfe(ego/VersucheSchiebeVorne(element)).
+    }
+
+    NimmVorne || (*ego) -> Option[T]
+    {
+        wenn ego/länge == 0 { ergo /Nichts. }
+        block | []T = ego/Block().
+        stelle | N64 = ego/anfang.
+        ego/anfang = ego/Platz(1).
+        ego/länge -= 1.
+        ergo /Etwas(block[stelle]).
+    }
+
+    NimmHinten || (*ego) -> Option[T]
+    {
+        wenn ego/länge == 0 { ergo /Nichts. }
+        ego/länge -= 1.
+        block | []T = ego/Block().
+        ergo /Etwas(block[ego/Platz(ego/länge)]).
+    }
+
+    Leeren || (*ego)
+    {
+        ego/länge = 0.
+        ego/anfang = 0.
+    }
+
+    VersucheKlone || (*ego) -> (kopie | Ego = {}; fehler | Fehler = /KeinFehler)
+    {
+        neu | Ego = {}.
+        neu/wirt = /Etwas(SammlungWirt(&ego/wirt)).
+        status | Fehler = neu/VersucheReserviere(ego/länge).
+        weiche status
+        {
+            /KeinFehler =>
+            {
+                block | []T = ego/Block().
+                für i | 0..ego/länge { neu/SchiebeHinten(block[ego/Platz(i)]). }
+            }
+            sonst => {}
+        }
+        ergo neu; status.
+    }
+}
+
+impl[T] StdKern/MitIndex[N64] für Ring[T]
+{
+    Element || typ = T.
+
+    Index || (*ego; stelle | N64) -> *T
+    {
+        annahme(stelle < ego/länge).
+        block | []T = ego/Block().
+        ergo &block[ego/Platz(stelle)].
+    }
+}
+
+impl[T] StdKern/MitIteration für Ring[T]
+{
+    Iter || typ = RingIterator[T].
+
+    Iterator || (*ego) -> RingIterator[T]
+    {
+        ergo { /block = ego/Block(); /anfang = ego/anfang; /länge = ego/länge; /i = 0 }.
+    }
+}
+
+impl[T] StdKern/MitFreigabe für Ring[T]
+{
+    Freigeben || (*ego)
+    {
+        weiche ego/daten
+        {
+            /Etwas(*) => { FeldFreigeben(ego/Block(); SammlungWirt(&ego/wirt)). }
+            /Nichts   => {}
+        }
+        ego/daten = /Nichts.
+        ego/kapazität = 0.
+        ego/anfang = 0.
+        ego/länge = 0.
+    }
+}
+
+impl[T] StdKern/MitKlon für Ring[T]
+{
+    Klone || (*ego) -> Ego
+    {
+        kopie; fehler |= ego/VersucheKlone().
+        SammlungPrüfe(fehler).
+        ergo kopie.
+    }
+}

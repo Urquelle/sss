@@ -442,6 +442,31 @@ Ausführen || () -> G32
 }
 ```
 
+#### Sammlungen & Text (`std/sammlung.sss`, `std/text.sss`)
+
+`Liste[T]`, `Tabelle[K; W]`, `Menge[T]` und `Ring[T]` sind genullt sofort benutzbar, halten den Speicherwirt ihrer ersten Anforderung fest und werden mit `Freigeben()` zurückgegeben. Ohne Speicher halten `Anhängen`, `Setze` & Co. in jedem Modus an; die `Versuche…`-Formen liefern stattdessen einen `Fehler`. `std/text.sss` bringt den besitzenden `Textwirt`, Suchen/Zuschneiden/Teilen auf `Text` ohne Kopie und das Lesen von Zahlen:
+
+```sss
+#lade "std/sammlung.sss"
+#lade "std/text.sss"
+
+Ausführen || () -> G32
+{
+    häufigkeit | Tabelle[Text; G32].
+    final häufigkeit/Freigeben().
+    satz | Text = »ja nein ja«.
+    für wort | satz/Teile(» «) { häufigkeit[wort] += 1. }
+
+    bericht | Textwirt.
+    final bericht/Freigeben().
+    fehler |= bericht/Schreibe(»ja: {}«; häufigkeit[»ja«]).
+    AusgabeZeile(»{}«; bericht).                    ## ja: 2
+    ergo 0.
+}
+```
+
+Beispiele: [`d/beispiel_sammlungen.sss`](d/beispiel_sammlungen.sss), [`d/beispiel_textwirt.sss`](d/beispiel_textwirt.sss).
+
 ### 9. Erstellungszeit-Ausführung (`#!`) & Module (`#import` / `#lade`)
 
 Ausdrücke nach `#!` werden bereits während der Erstellung auf der Bytecode-VM (mit Fuel-Limit) ausgewertet und als Konstanten gefaltet:
@@ -786,6 +811,8 @@ Alle Kernfeatures lassen sich direkt mit dem Ersteller ausführen:
 | [`d/beispiel_parallel.sss`](d/beispiel_parallel.sss) | Fäden, `Sperre`, `Bedingung`, `umgebung` je Faden | `e/sss d/beispiel_parallel.sss` |
 | [`d/beispiel_atomar.sss`](d/beispiel_atomar.sss) | `Atomar`: atomare Operationen | `e/sss d/beispiel_atomar.sss` |
 | [`d/beispiel_stdlib_stufe1.sss`](d/beispiel_stdlib_stufe1.sss) | Standardbibliothek Stufe 1 (`std/kern.sss`, `Haldenwirt`, `MitIndex`, `Iterator`/`MitIteration`, `oder_ergo` mit `Aus`/`Option`) | `e/sss d/beispiel_stdlib_stufe1.sss` |
+| [`d/beispiel_sammlungen.sss`](d/beispiel_sammlungen.sss) | `Liste`, `Tabelle`, `Menge`, `Ring`, Sortieren und Suchen (`std/sammlung.sss`) | `e/sss d/beispiel_sammlungen.sss` |
+| [`d/beispiel_textwirt.sss`](d/beispiel_textwirt.sss) | `Textwirt`, Teilen, Zuschneiden, Ersetzen, Zahlen lesen (`std/text.sss`) | `e/sss d/beispiel_textwirt.sss` |
 | [`d/beispiel_seitenwirt.sss`](d/beispiel_seitenwirt.sss) | `Systemspeicherwirt` mit `VirtualAlloc`/`mmap`, `Arenawirt` darauf | `e/sss d/beispiel_seitenwirt.sss` |
 | [`d/beispiel_standardwirt.sss`](d/beispiel_standardwirt.sss) | `umgebung/speicherwirt` ab Programmstart, in `{}` und in Fäden | `e/sss d/beispiel_standardwirt.sss` |
 | [`d/beispiel_leckmeldung.sss`](d/beispiel_leckmeldung.sss) | Leckmeldung im Modus `debug`, `SICHERHEITSMODUS` | `e/sss d/beispiel_leckmeldung.sss` |

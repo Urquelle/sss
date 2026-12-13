@@ -67,6 +67,7 @@
 #include "polymorphie_prüfungen.c"
 #include "selbst_prüfungen.c"
 #include "erstellungszeit_prüfungen.c"
+#include "stdlib_prüfungen.c"
 #include "namen_prüfungen.c"
 #include "bedingt_prüfungen.c"
 #include "atomar_prüfungen.c"
@@ -162,6 +163,10 @@ int main(void)
     Erstellungszeit_Prüfer ez_pr = erstellungszeit_prüfer();
     erstellungszeit_prüfer_alle_prüfungen_ausführen(&schöpfer, &ez_pr, stdout);
 
+    fprintf(stdout, "\n--- Standardbibliothek-Prüfungen ---\n");
+    Stdlib_Prüfer sl_pr = stdlib_prüfer();
+    stdlib_prüfer_alle_prüfungen_ausführen(&schöpfer, &sl_pr, stdout);
+
     fprintf(stdout, "\n--- Namen-Prüfungen ---\n");
     Namen_Prüfer namen_pr = namen_prüfer();
     namen_prüfer_alle_prüfungen_ausführen(&schöpfer, &namen_pr, stdout);
@@ -214,6 +219,7 @@ int main(void)
         poly_pr.prüfungen_ausgeführt +
         selbst_pr.prüfungen_ausgeführt +
         ez_pr.prüfungen_ausgeführt +
+        sl_pr.prüfungen_ausgeführt +
         namen_pr.prüfungen_ausgeführt +
         bed_pr.prüfungen_ausgeführt +
         atom_pr.prüfungen_ausgeführt +
@@ -243,6 +249,7 @@ int main(void)
         poly_pr.prüfungen_bestanden +
         selbst_pr.prüfungen_bestanden +
         ez_pr.prüfungen_bestanden +
+        sl_pr.prüfungen_bestanden +
         namen_pr.prüfungen_bestanden +
         bed_pr.prüfungen_bestanden +
         atom_pr.prüfungen_bestanden +

@@ -1,0 +1,84 @@
+## Beispielprogramm: Sammlungen aus std/sammlung.sss
+## Aufruf: e/sss d/beispiel_sammlungen.sss
+## Nativ:  e/sss --backend x64 -o e/sammlungen.exe d/beispiel_sammlungen.sss
+
+#lade "std/sammlung.sss"
+#lade "std/ea.sss"
+
+Absteigend || (a | *G32; b | *G32) -> G32 { ergo *b - *a. }
+
+## Der Speicher kommt hier aus einem festen Puffer: so läuft das Beispiel auch im Playground.
+## Ohne »mit« nehmen die Sammlungen den Standardwirt (Halde des Betriebssystems).
+Zeigen || ()
+{
+    ## Liste: wächst von selbst; `l[i]` liest und schreibt
+    zahlen | Liste[G32].
+    final zahlen/Freigeben().
+    für i | 1..=5 { zahlen/Anhängen(i * i). }
+    zahlen[0] = 100.
+    zahlen/Einfügen(1; 7).
+    #ausgabe zahlen/Sicht()                        ## { 100; 7; 4; 9; 16; 25 }
+
+    Sortieren(zahlen/Sicht()).
+    #ausgabe zahlen/Sicht()                        ## { 4; 7; 9; 16; 25; 100 }
+    stelle; gefunden |= BinärSuche(zahlen/Sicht(); 16).
+    AusgabeZeile(»16 an Stelle {}: {}«; stelle; gefunden).
+    SortierenMit(zahlen/Sicht(); Absteigend).
+    #ausgabe zahlen[0]                             ## 100
+
+    ## Tabelle: `t[k]` legt einen fehlenden Schlüssel mit genulltem Wert an
+    häufigkeit | Tabelle[Text; G32].
+    final häufigkeit/Freigeben().
+    wörter | [6]Text = { »ja«; »nein«; »ja«; »ja«; »vielleicht«; »nein« }.
+    für wort | wörter { häufigkeit[wort] += 1. }
+    AusgabeZeile(»ja: {}, verschiedene Wörter: {}«; häufigkeit[»ja«]; häufigkeit/länge).
+    weiche häufigkeit/Hole(»nie«)
+    {
+        /Etwas(*) => { unerreichbar. }
+        /Nichts   => { AusgabeZeile(»das Wort nie kam nicht vor«). }
+    }
+
+    ## Menge
+    gerade | Menge[G32].
+    klein | Menge[G32].
+    final gerade/Freigeben().
+    final klein/Freigeben().
+    für i | 0..10 { gerade/Einfügen(i * 2). }
+    für i | 0..10 { klein/Einfügen(i). }
+    beide | Menge[G32] = gerade/Schnitt(&klein).
+    final beide/Freigeben().
+    AusgabeZeile(»gerade und kleiner 10: {}«; beide/länge).
+
+    ## Ring: Warteschlange mit zwei Enden
+    schlange | Ring[Text].
+    final schlange/Freigeben().
+    schlange/SchiebeHinten(»zweite«).
+    schlange/SchiebeHinten(»dritte«).
+    schlange/SchiebeVorne(»erste«).
+    für auftrag | schlange { Ausgabe(»{} «; auftrag). }
+    AusgabeZeile(»«).
+    weiche schlange/NimmVorne()
+    {
+        /Etwas(auftrag) => { AusgabeZeile(»erledigt: {}«; auftrag). }
+        /Nichts         => { unerreichbar. }
+    }
+
+    ## »Versuche…« meldet Speichermangel, statt anzuhalten
+    winzig | [64]N8.
+    puffer | Pufferwirt = Pufferwirt/Neu(winzig).
+    fest | Liste[G64] = Liste[G64]/Neu(&puffer).
+    n | G64.
+    solange fest/VersucheAnhängen(n) == /KeinFehler { n += 1. }
+    AusgabeZeile(»in 64 Bytes passten {} Zahlen«; n).
+}
+
+Ausführen || () -> G32
+{
+    speicher | [16384]N8.
+    arena | Arenawirt = Arenawirt/Neu(speicher).
+    mit umgebung/speicherwirt = &arena
+    {
+        Zeigen().
+    }
+    ergo 0.
+}

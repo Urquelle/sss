@@ -5592,6 +5592,18 @@ senker_eingebaut_senken(SPF_senker_t* s, SPF_ir_routine_t* r, g32 eingebaut)
         senker_emit_rückgabe(s, kennung);
         return;
     }
+    if (eingebaut == SYN_EINGEBAUT_PANIK)
+    {
+        // Anders als »annahme« entfällt das in keinem Modus
+        SPF_ir_anweisung_t panik = {
+            .op = SPF_IR_OP_PANIK,
+            .typ = SPF_IR_TYP_EINHEIT,
+            .op1 = werte[0], // Adresse des Text-Verbunds
+            .op2 = SPF_IR_WERT_UNGÜLTIG,
+        };
+        senker_emit(s, panik, false);
+        return;
+    }
     if (eingebaut == SYN_EINGEBAUT_LECK_MELDEN)
     {
         SPF_ir_anweisung_t melden = {

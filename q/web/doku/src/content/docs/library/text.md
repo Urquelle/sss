@@ -1,0 +1,74 @@
+---
+title: Text
+description: Textwirt, searching, splitting and parsing numbers.
+sidebar:
+  order: 6
+---
+
+A `Text` is a view on UTF-8 bytes and does not own them. `#lade "std/text.sss"` adds methods on
+`Text`, the owning type `Textwirt` and routines that parse numbers. Positions and lengths count
+bytes.
+
+```sss
+#lade "std/text.sss"
+
+Ausführen || () -> G32
+{
+    zeile | Text = »name = SSS«.
+    weiche zeile/Finde(»=«)
+    {
+        /Etwas(i) =>
+        {
+            links | Text = zeile/Teiltext(0; i).
+            AusgabeZeile(»[{}]«; links/Zuschneiden()).   ## [name]
+        }
+        /Nichts => {}
+    }
+
+    bericht | Textwirt.
+    final bericht/Freigeben().
+    fehler |= bericht/Schreibe(»{} Punkte«; 42).
+    AusgabeZeile(»{}«; bericht).                        ## 42 Punkte
+    ergo 0.
+}
+```
+
+## Methods on Text
+
+None of these copies: the results are parts of the original and valid as long as it is.
+
+| Method | Result |
+|---|---|
+| `Teiltext(von; bis)` | the bytes `von..bis` |
+| `Finde(teil)`, `FindeRückwärts(teil)` | `Option[N64]` |
+| `Enthält`, `StartetMit`, `EndetMit` | `Bool` |
+| `Zuschneiden`, `ZuschneidenLinks`, `ZuschneidenRechts` | without spaces, tabs and line ends |
+| `Teile(trenner)` | iterator over the parts; `»a,,b«` gives `a`, an empty text and `b` |
+| `Zeilen()` | iterator over the lines, without `\n` or `\r\n` |
+| `Zeichen()` | iterator over the code points (`Zeichen` is `N32`); invalid bytes give U+FFFD |
+
+A method needs a variable or field in front of the `/`; a literal does not work there.
+
+## Textwirt
+
+`Textwirt` is a growing UTF-8 text that owns its bytes. A zeroed one is empty. A zero byte always
+follows the content.
+
+- `AnhängenText(t)`, `AnhängenZeichen(c)`, `Leeren()`
+- it is a `SchreiberQuelle`: `tw/Schreibe(»{}«; x)` appends formatted output; `FormatiereIn` does the same
+- `AlsText()` is the content as `Text`, valid until the `Textwirt` grows or is freed
+- `Freigeben()`, `Klone()`, and it can be printed with `{}` and used as a key
+
+`Versuche…` forms return a `Fehler` where memory is limited. See
+[Collections](../collections/) for how the allocator is chosen.
+
+`Ersetze(t; alt; neu)`, `Verbinde(teile; trenner)` and `FormatiereText(format; werte…)` return a new
+`Textwirt` that you free. `FormatiereTemp(format; werte…)` returns a `Text` from
+`umgebung/temp_speicherwirt`.
+
+## Parsing
+
+`LeseG64`, `LeseN64`, `LeseD64` and `LeseBool` return `(wert; fehler)`. The whole text has to be
+the value, without surrounding spaces. `fehler` is `UngültigesFormat` or `UngültigeGröße`.
+`LeseD64` expects a decimal comma, as in source code (`-3,5`, `1,5e-3`), and no thousands
+separators. `LeseBool` accepts `wahr` and `unwahr`.

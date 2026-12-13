@@ -1,0 +1,165 @@
+## Prüfprogramm (t/stdlib_prüfungen.c): std/text (sss-ng5.6)
+
+#lade "std/text.sss"
+#lade "std/sammlung.sss"
+
+Stelle || (o | Option[N64]) -> G64
+{
+    ergo weiche o { /Etwas(i) => G64(i). /Nichts => -1. }.
+}
+
+SuchenPrüfen || ()
+{
+    t | Text = »  Hallo schöne Welt  «.
+    z | Text = t/Zuschneiden().
+    annahme(z == »Hallo schöne Welt«).
+    links | Text = t/ZuschneidenLinks().
+    rechts | Text = t/ZuschneidenRechts().
+    annahme(links == »Hallo schöne Welt  « ∧ rechts == »  Hallo schöne Welt«).
+    erste | Option[N64] = z/Finde(»l«).
+    letzte | Option[N64] = z/FindeRückwärts(»l«).
+    keine | Option[N64] = z/Finde(»x«).
+    annahme(Stelle(erste) == 2 ∧ Stelle(letzte) == 16 ∧ Stelle(keine) == -1).
+    hat |= z/Enthält(»schön«).
+    anfang |= z/StartetMit(»Hall«).
+    ende |= z/EndetMit(»Welt«).
+    falsch |= z/EndetMit(»Weg«).
+    annahme(hat ∧ anfang ∧ ende ∧ ¬falsch).
+    teil | Text = z/Teiltext(6; 13).
+    annahme(teil == »schöne«).
+}
+
+TeilenPrüfen || ()
+{
+    teile | Liste[Text].
+    final teile/Freigeben().
+    csv | Text = »a,,b,«.
+    für s | csv/Teile(»,«) { teile/Anhängen(s). }
+    annahme(teile/länge == 4 ∧ teile[0] == »a« ∧ teile[1] == »« ∧ teile[2] == »b« ∧ teile[3] == »«).
+    teile/Leeren().
+    text | Text = »eins\r\nzwei\n\ndrei\n«.
+    für s | text/Zeilen() { teile/Anhängen(s). }
+    annahme(teile/länge == 4 ∧ teile[0] == »eins« ∧ teile[1] == »zwei« ∧ teile[2] == »« ∧ teile[3] == »drei«).
+
+    uni | Text = »aä€😀«.
+    codes | Liste[N32].
+    final codes/Freigeben().
+    für c | uni/Zeichen() { codes/Anhängen(c). }
+    annahme(codes/länge == 4 ∧ codes[0] == 97 ∧ codes[1] == 228 ∧ codes[2] == 8364 ∧ codes[3] == 128512).
+
+    ## Ungültiges UTF-8 ergibt Ersatzzeichen, ohne über das Ende zu lesen
+    bytes | [3]N8 = { 195; 40; 226 }.
+    kaputt | Text = { /daten = bytes/daten; /länge = 3 }.
+    codes/Leeren().
+    für c | kaputt/Zeichen() { codes/Anhängen(c). }
+    annahme(codes/länge == 3 ∧ codes[0] == 65533 ∧ codes[1] == 40 ∧ codes[2] == 65533).
+}
+
+WirtPrüfen || ()
+{
+    uni | Text = »aä€😀«.
+    tw | Textwirt.
+    final tw/Freigeben().
+    annahme(tw/AlsText() == »« ∧ tw/IstLeer()).
+    für c | uni/Zeichen() { tw/AnhängenZeichen(c). }
+    annahme(tw/AlsText() == uni).
+    inhalt | Text = tw/AlsText().
+    daten |= inhalt/daten.
+    annahme(daten[inhalt/länge] == 0).
+
+    ## Sich selbst anhängen, auch über ein Wachsen hinweg
+    tw/Leeren().
+    tw/AnhängenText(»ab«).
+    für i | 0..3 { tw/AnhängenText(tw/AlsText()). }
+    annahme(tw/AlsText() == »abababababababab«).
+
+    tw/Leeren().
+    fehler |= tw/Schreibe(»{} + {} = {:>4}|«; 2; 3; 2 + 3).
+    annahme(fehler == /KeinFehler).
+    fehler = tw/FormatiereIn(» {:.2}«; 1,5).
+    annahme(tw/AlsText() == »2 + 3 =    5| 1,50«).
+
+    k | Textwirt = tw/Klone().
+    final k/Freigeben().
+    annahme(k/IstGleich(&tw)).
+    k/AnhängenText(»!«).
+    annahme(k/Vergleiche(&tw) == 1).
+
+    e | Textwirt = Ersetze(»ein Haus, ein Baum«; »ein«; »kein«).
+    annahme(e/AlsText() == »kein Haus, kein Baum«).
+    teile | [3]Text = { »x«; »y«; »z« }.
+    v | Textwirt = Verbinde(teile; » - «).
+    annahme(v/AlsText() == »x - y - z«).
+    f | Textwirt = FormatiereText(»{}={}«; »n«; 42).
+    annahme(f/AlsText() == »n=42«).
+    e/Freigeben().
+    v/Freigeben().
+    f/Freigeben().
+
+    ## Zu kleiner Puffer: »Versuche…« meldet den Mangel
+    klein | [16]N8.
+    puffer | Pufferwirt = Pufferwirt/Neu(klein).
+    b | Textwirt = Textwirt/Neu(&puffer).
+    fehler = b/VersucheAnhängenText(»passt«).
+    annahme(fehler == /KeinFehler).
+    fehler = b/VersucheAnhängenText(»passt ganz sicher nicht mehr hinein«).
+    annahme(fehler == /KeinSpeicher ∧ b/AlsText() == »passt«).
+}
+
+G64Prüfen || (t | Text; wert | G64; fehler | Fehler)
+{
+    g; f |= LeseG64(t).
+    annahme(g == wert ∧ f == fehler).
+}
+
+N64Prüfen || (t | Text; wert | N64; fehler | Fehler)
+{
+    n; f |= LeseN64(t).
+    annahme(n == wert ∧ f == fehler).
+}
+
+D64Prüfen || (t | Text; wert | D64; fehler | Fehler)
+{
+    d; f |= LeseD64(t).
+    annahme(d == wert ∧ f == fehler).
+}
+
+LesenPrüfen || ()
+{
+    G64Prüfen(»0«; 0; /KeinFehler).
+    G64Prüfen(»-17«; -17; /KeinFehler).
+    G64Prüfen(»+5«; 5; /KeinFehler).
+    G64Prüfen(»9223372036854775807«; 9223372036854775807; /KeinFehler).
+    G64Prüfen(»-9223372036854775808«; -9223372036854775807 - 1; /KeinFehler).
+    G64Prüfen(»9223372036854775808«; 0; /UngültigeGröße).
+    G64Prüfen(»«; 0; /UngültigesFormat).
+    G64Prüfen(»-«; 0; /UngültigesFormat).
+    G64Prüfen(»12a«; 0; /UngültigesFormat).
+    G64Prüfen(» 1«; 0; /UngültigesFormat).
+    N64Prüfen(»18446744073709551615«; 18446744073709551615; /KeinFehler).
+    N64Prüfen(»18446744073709551616«; 0; /UngültigeGröße).
+    N64Prüfen(»-1«; 0; /UngültigesFormat).
+    D64Prüfen(»3,5«; 3,5; /KeinFehler).
+    D64Prüfen(»-0,1«; -0,1; /KeinFehler).
+    D64Prüfen(»1e3«; 1000,0; /KeinFehler).
+    D64Prüfen(»2,5e-3«; 0,0025; /KeinFehler).
+    D64Prüfen(»,5«; 0,5; /KeinFehler).
+    D64Prüfen(»1e400«; 0,0; /UngültigeGröße).
+    D64Prüfen(»1.5«; 0,0; /UngültigesFormat).
+    D64Prüfen(»e5«; 0,0; /UngültigesFormat).
+    D64Prüfen(»1e«; 0,0; /UngültigesFormat).
+    w; f |= LeseBool(»wahr«).
+    annahme(w ∧ f == /KeinFehler).
+    w; f = LeseBool(»ja«).
+    annahme(¬w ∧ f == /UngültigesFormat).
+}
+
+Ausführen || () -> G32
+{
+    SuchenPrüfen().
+    TeilenPrüfen().
+    WirtPrüfen().
+    LesenPrüfen().
+    #ausgabe 1618
+    ergo 0.
+}

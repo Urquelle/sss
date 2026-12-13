@@ -127,6 +127,7 @@ typedef enum SPF_ir_op_e
     // Texte: Ein Text-Wert ist wie `[]N8` ein Verbund { daten | [*]N8; länge | N64 }; in Registern
     // steht seine Adresse. KONST_TEXT liefert die eines unveränderlichen Verbunds aus dem Textpool.
     SPF_IR_OP_TEXT_VERGLEICHEN, // op1 = Adresse A, op2 = Adresse B -> G32 (-1, 0, 1), byteweise
+    // PANIK: Meldung ist der Text an op1, sonst die Nummer `ganz_wert` im Textpool
 
     // Terminatoren (immer genau einer am Blockende)
     SPF_IR_OP_SPRUNG,

@@ -1,0 +1,199 @@
+## Standardmodul: Algorithmen auf Sichten (k/stdlib.md 4.1)
+##
+## Einbinden mit:  #lade "std/sammlung/algorithmen.sss"
+##
+## Arbeiten auf jeder Sicht `[]T`, also auch auf festen Feldern und auf `liste/Sicht()`.
+
+#lade "../kern_import.sss"
+
+## Unter dieser Länge sortiert das Einfügen schneller als das Teilen
+SORTIERE_DURCH_EINFÜGEN || 16.
+
+## Ein Vergleich als Vertrag: so gibt es den Sortierer nur einmal (Routinenwerte sind nie generisch)
+Reihung[T] || vertrag
+{
+    Vor || (*ego; a | *T; b | *T) -> Bool.   ##* gehört `a` vor `b`?
+}
+
+NachOrdnung[T] || schablone { ohne | N8. }
+
+impl[T] Reihung[T] für NachOrdnung[T] wobei T | StdKern/Ordnung
+{
+    Vor || (*ego; a | *T; b | *T) -> Bool
+    {
+        ergo a/Vergleiche(b) < 0.
+    }
+}
+
+NachRoutine[T] || schablone { vergleiche | (*T; *T) -> G32. }
+
+impl[T] Reihung[T] für NachRoutine[T]
+{
+    Vor || (*ego; a | *T; b | *T) -> Bool
+    {
+        ergo ego/vergleiche(a; b) < 0.
+    }
+}
+
+## ---------------------------------------------------------------------------
+## Sortieren mit eigenem Vergleich
+## ---------------------------------------------------------------------------
+
+##* Sortiert aufsteigend nach `vergleiche(a; b)`: negativ, wenn `a` vor `b` gehört. Nicht stabil.
+SortierenMit || (sicht | []?T; vergleiche | (*T; *T) -> G32)
+{
+    nach | NachRoutine[T] = { /vergleiche = vergleiche }.
+    SortierenNach(sicht; &nach).
+}
+
+SortierenNach || (sicht | []?T; nach | *?V | Reihung[T])
+{
+    ## Teilen wird nach 2·log2(n) Ebenen abgebrochen, dann sortiert die Halde (Introsort)
+    tiefe | G32 = 0.
+    n | N64 = sicht/länge.
+    solange n > 1
+    {
+        n = n : 2.
+        tiefe += 2.
+    }
+    SortiereTeil(sicht; 0; sicht/länge; nach; tiefe).
+}
+
+SortiereTeil || (sicht | []?T; von | N64; bis | N64; nach | *?V | Reihung[T]; tiefe | G32)
+{
+    unten | N64 = von.
+    oben | N64 = bis.
+    rest | G32 = tiefe.
+    solange oben - unten > SORTIERE_DURCH_EINFÜGEN
+    {
+        wenn rest == 0
+        {
+            HaldenSortiere(sicht; unten; oben; nach).
+            ergo.
+        }
+        rest -= 1.
+        mitte | N64 = SortierTeilung(sicht; unten; oben; nach).
+        ## Die kleinere Seite rekursiv, die größere in der Schleife: der Stapel bleibt flach
+        wenn mitte - unten < oben - mitte - 1
+        {
+            SortiereTeil(sicht; unten; mitte; nach; rest).
+            unten = mitte + 1.
+        }
+        sonst
+        {
+            SortiereTeil(sicht; mitte + 1; oben; nach; rest).
+            oben = mitte.
+        }
+    }
+    für i | unten + 1..oben
+    {
+        j | N64 = i.
+        solange j > unten ∧ nach/Vor(&sicht[j]; &sicht[j - 1])
+        {
+            StdKern/Tausche(&sicht[j]; &sicht[j - 1]).
+            j -= 1.
+        }
+    }
+}
+
+## Teilt um den Median aus erstem, mittlerem und letztem Element und liefert dessen Endplatz
+SortierTeilung || (sicht | []?T; von | N64; bis | N64; nach | *?V | Reihung[T]) -> N64
+{
+    mitte | N64 = von + (bis - von) : 2.
+    ende | N64 = bis - 1.
+    wenn nach/Vor(&sicht[mitte]; &sicht[von]) { StdKern/Tausche(&sicht[mitte]; &sicht[von]). }
+    wenn nach/Vor(&sicht[ende]; &sicht[von]) { StdKern/Tausche(&sicht[ende]; &sicht[von]). }
+    wenn nach/Vor(&sicht[mitte]; &sicht[ende]) { StdKern/Tausche(&sicht[mitte]; &sicht[ende]). }
+    grenze | N64 = von.
+    für i | von..ende
+    {
+        wenn nach/Vor(&sicht[i]; &sicht[ende])
+        {
+            StdKern/Tausche(&sicht[i]; &sicht[grenze]).
+            grenze += 1.
+        }
+    }
+    StdKern/Tausche(&sicht[grenze]; &sicht[ende]).
+    ergo grenze.
+}
+
+HaldenSortiere || (sicht | []?T; von | N64; bis | N64; nach | *?V | Reihung[T])
+{
+    anzahl | N64 = bis - von.
+    start | N64 = anzahl : 2.
+    solange start > 0
+    {
+        start -= 1.
+        SenkeEin(sicht; von; start; anzahl; nach).
+    }
+    solange anzahl > 1
+    {
+        anzahl -= 1.
+        StdKern/Tausche(&sicht[von]; &sicht[von + anzahl]).
+        SenkeEin(sicht; von; 0; anzahl; nach).
+    }
+}
+
+SenkeEin || (sicht | []?T; von | N64; start | N64; anzahl | N64; nach | *?V | Reihung[T])
+{
+    wurzel | N64 = start.
+    solange wurzel * 2 + 1 < anzahl
+    {
+        kind | N64 = wurzel * 2 + 1.
+        wenn kind + 1 < anzahl ∧ nach/Vor(&sicht[von + kind]; &sicht[von + kind + 1]) { kind += 1. }
+        wenn ¬nach/Vor(&sicht[von + wurzel]; &sicht[von + kind]) { ergo. }
+        StdKern/Tausche(&sicht[von + wurzel]; &sicht[von + kind]).
+        wurzel = kind.
+    }
+}
+
+## ---------------------------------------------------------------------------
+## Natürliche Ordnung
+## ---------------------------------------------------------------------------
+
+##* Sortiert aufsteigend nach `Ordnung`. Nicht stabil.
+Sortieren || (sicht | []?T | StdKern/Ordnung)
+{
+    nach | NachOrdnung[T] = {}.
+    SortierenNach(sicht; &nach).
+}
+
+##* Sucht `gesucht` in einer aufsteigend sortierten Sicht. `stelle` ist sein Platz oder, wenn es
+##* fehlt, der Platz, an dem es eingefügt werden müsste.
+BinärSuche || (sicht | []?T | StdKern/Ordnung; gesucht | T) -> (stelle | N64; gefunden | Bool)
+{
+    unten | N64 = 0.
+    oben | N64 = sicht/länge.
+    solange unten < oben
+    {
+        mitte | N64 = unten + (oben - unten) : 2.
+        ergebnis | G32 = sicht[mitte]/Vergleiche(&gesucht).
+        wenn ergebnis == 0 { ergo mitte; wahr. }
+        wenn ergebnis < 0 { unten = mitte + 1. }
+        sonst { oben = mitte. }
+    }
+    ergo unten; unwahr.
+}
+
+##* Kehrt die Reihenfolge um
+Umkehren || (sicht | []?T)
+{
+    i | N64 = 0.
+    j | N64 = sicht/länge.
+    solange i + 1 < j
+    {
+        j -= 1.
+        StdKern/Tausche(&sicht[i]; &sicht[j]).
+        i += 1.
+    }
+}
+
+##* Platz des ersten Elements, das `gesucht` gleicht
+Finde || (sicht | []?T | StdKern/Gleich; gesucht | T) -> Option[N64]
+{
+    für i | 0..sicht/länge
+    {
+        wenn sicht[i]/IstGleich(&gesucht) { ergo /Etwas(i). }
+    }
+    ergo /Nichts.
+}

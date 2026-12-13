@@ -2463,7 +2463,21 @@ vm_routine_ausführen_kern(
             {
                 erg.erfolgreich = false;
                 erg.schritte_ausgeführt = *schritte_zgr;
-                if (bef->imm_ganz >= 0 && (n64)bef->imm_ganz < bis_sf_anzahl(&prog->texte))
+                const char* meldung = NULL;
+                n64 meldung_länge = 0;
+                if (bef->a != SPF_IR_WERT_UNGÜLTIG &&
+                    vm_text_lesen(mem, prüf_größe, regs[bef->a].n, &meldung, &meldung_länge) &&
+                    meldung_länge < 0x10000)
+                {
+                    // Eigene Kopie: die Bytes leben nur so lange wie der Lauf
+                    char* kopie = (char*)speicher->Anfordern(speicher, (g64)meldung_länge + 1);
+                    memcpy(kopie, meldung, (size_t)meldung_länge);
+                    kopie[meldung_länge] = '\0';
+                    erg.fehler_text = (BIS_text_t){
+                        .daten = kopie, .größe = (g32)meldung_länge, .länge = (g32)meldung_länge };
+                }
+                else if (bef->a == SPF_IR_WERT_UNGÜLTIG &&
+                         bef->imm_ganz >= 0 && (n64)bef->imm_ganz < bis_sf_anzahl(&prog->texte))
                 {
                     erg.fehler_text = bis_sf_wert(&prog->texte, (n64)bef->imm_ganz);
                 }

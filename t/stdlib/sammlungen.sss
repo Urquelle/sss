@@ -1,0 +1,241 @@
+## Prüfprogramm (t/stdlib_prüfungen.c): std/sammlung (sss-ng5.6)
+
+#lade "std/sammlung.sss"
+
+Punkt || schablone { x | G32. y | G32. }
+impl StdKern/Gleich für Punkt
+{
+    IstGleich || (*ego; andere | *Punkt) -> Bool { ergo ego/x == andere/x ∧ ego/y == andere/y. }
+}
+impl StdKern/MitStreuung für Punkt
+{
+    Streue || (*ego; streuer | *StdKern/Streuer)
+    {
+        streuer/SchreibeG64(G64(ego/x)).
+        streuer/SchreibeG64(G64(ego/y)).
+    }
+}
+
+Absteigend || (a | *G32; b | *G32) -> G32 { ergo *b - *a. }
+
+IstSortiert || (sicht | []G32) -> Bool
+{
+    für i | 1..sicht/länge { wenn sicht[i - 1] > sicht[i] { ergo unwahr. } }
+    ergo wahr.
+}
+
+ListePrüfen || ()
+{
+    l | Liste[G32].
+    final l/Freigeben().
+    annahme(l/IstLeer() ∧ l/Sicht()/länge == 0).
+    für i | 0..20 { l/Anhängen(i). }
+    annahme(l/länge == 20 ∧ l/kapazität == 32).
+    l[0] += 100.
+    l/Einfügen(1; 55).
+    annahme(l[0] == 100 ∧ l[1] == 55 ∧ l[2] == 1 ∧ l/länge == 21).
+    heraus |= l/Entfernen(2).
+    annahme(heraus == 1 ∧ l[2] == 2).
+    heraus = l/EntfernenTausch(0).
+    annahme(heraus == 100 ∧ l[0] == 19 ∧ l/länge == 19).
+    annahme(weiche l/Pop() { /Etwas(v) => v. /Nichts => -1. } == 18).
+    annahme(weiche l/Hole(1000) { /Etwas(*) => unwahr. /Nichts => wahr. }).
+    fehler |= l/VersucheEinfügen(1000; 1).
+    annahme(fehler == /UngültigePosition).
+    ## Aus sich selbst anhängen, auch über ein Wachsen hinweg
+    l/AnhängenAlle(l/Sicht()).
+    annahme(l/länge == 36 ∧ l[18] == l[0] ∧ l[35] == l[17]).
+    summe | N64.
+    für x | l { summe += N64(x). }
+    annahme(summe == 452).
+
+    ## Ein Element der eigenen Liste anhängen, während sie wächst
+    t | Liste[Text].
+    für i | 0..8 { t/Anhängen(»a«). }
+    t[0] = »z«.
+    t/Anhängen(t[0]).
+    annahme(t/länge == 9 ∧ t[8] == »z«).
+    k | Liste[Text] = t/Klone().
+    t[0] = »y«.
+    annahme(k[0] == »z« ∧ t[0] == »y«).
+    t/Freigeben().
+    k/Freigeben().
+    annahme(t/länge == 0 ∧ t/kapazität == 0).
+
+    ## Fester Puffer: »Versuche…« meldet den Mangel
+    klein | [64]N8.
+    puffer | Pufferwirt = Pufferwirt/Neu(klein).
+    b | Liste[G64] = Liste[G64]/Neu(&puffer).
+    n | G32.
+    solange b/VersucheAnhängen(G64(n)) == /KeinFehler { n += 1. }
+    annahme(n == 8 ∧ b/länge == 8 ∧ b[7] == 7).
+}
+
+TabellePrüfen || ()
+{
+    t | Tabelle[Text; G32].
+    final t/Freigeben().
+    wörter | [7]Text = { »a«; »b«; »a«; »c«; »a«; »b«; »d« }.
+    für w | wörter { t[w] += 1. }
+    annahme(t/länge == 4 ∧ t[»a«] == 3).
+    annahme(weiche t/Hole(»b«) { /Etwas(v) => v. /Nichts => 0. } == 2).
+    annahme(weiche t/Hole(»zz«) { /Etwas(*) => unwahr. /Nichts => wahr. }).
+    heraus | Option[G32] = t/Entfernen(»a«).
+    annahme(weiche heraus { /Etwas(v) => v. /Nichts => 0. } == 3).
+    drin |= t/Enthält(»a«).
+    annahme(¬drin ∧ t/länge == 3).
+    summe | G32.
+    für p | t { summe += p/wert. }
+    annahme(summe == 4).
+
+    ## Einfügen und Entfernen gegen ein Feld geprüft
+    z | Tabelle[N64; N64].
+    da | [200]Bool.
+    für i | 0..2000
+    {
+        k | N64 = (N64(i) * 7919) % 200.
+        wenn i % 3 == 0
+        {
+            weg | Option[N64] = z/Entfernen(k).
+            weiche weg
+            {
+                /Etwas(v) => { annahme(da[k] ∧ v == k * 3). }
+                /Nichts   => { annahme(¬da[k]). }
+            }
+            da[k] = unwahr.
+        }
+        sonst
+        {
+            z/Setze(k; k * 3).
+            da[k] = wahr.
+        }
+    }
+    anzahl | N64.
+    für k | 0..200
+    {
+        drin = z/Enthält(N64(k)).
+        annahme(drin == da[k]).
+        wenn da[k] { anzahl += 1. annahme(z[N64(k)] == N64(k) * 3). }
+    }
+    annahme(anzahl == z/länge).
+    kopie | Tabelle[N64; N64] = z/Klone().
+    z/Leeren().
+    annahme(z/länge == 0 ∧ kopie/länge == anzahl).
+    z/Freigeben().
+    kopie/Freigeben().
+
+    p | Tabelle[Punkt; Text].
+    ort | Punkt = { /x = 1; /y = 2 }.
+    anderer | Punkt = { /x = 2; /y = 1 }.
+    p[ort] = »eins zwei«.
+    p/Setze(anderer; »zwei eins«).
+    annahme(p/länge == 2 ∧ p[ort] == »eins zwei« ∧ p[anderer] == »zwei eins«).
+    quer | G32.
+    für s | p/Schlüssel() { quer += s/x * 10 + s/y. }
+    annahme(quer == 33).
+    p/Freigeben().
+}
+
+MengePrüfen || ()
+{
+    a | Menge[G32].
+    b | Menge[G32].
+    für i | 0..10 { a/Einfügen(i). }
+    für i | 5..15 { b/Einfügen(i). }
+    neu |= a/Einfügen(3).
+    annahme(¬neu ∧ a/länge == 10).
+    v | Menge[G32] = a/Vereinigung(&b).
+    s | Menge[G32] = a/Schnitt(&b).
+    d | Menge[G32] = a/Differenz(&b).
+    annahme(v/länge == 15 ∧ s/länge == 5 ∧ d/länge == 5).
+    summe | G32.
+    für e | d { summe += e. }
+    annahme(summe == 10).
+    neu = d/Entfernen(0).
+    drin |= d/Enthält(0).
+    annahme(neu ∧ ¬drin ∧ d/länge == 4).
+    a/Freigeben().
+    b/Freigeben().
+    v/Freigeben().
+    s/Freigeben().
+    d/Freigeben().
+}
+
+RingPrüfen || ()
+{
+    r | Ring[G32].
+    final r/Freigeben().
+    für i | 0..6
+    {
+        r/SchiebeHinten(i).
+        r/SchiebeVorne(-i).
+    }
+    annahme(r/länge == 12 ∧ r[0] == -5 ∧ r[11] == 5 ∧ r[5] == 0 ∧ r[6] == 0).
+    stelle | G32 = -5.
+    n | G32.
+    für e | r { n += 1. }
+    annahme(n == 12).
+    annahme(weiche r/NimmVorne() { /Etwas(v) => v. /Nichts => 99. } == -5).
+    annahme(weiche r/NimmHinten() { /Etwas(v) => v. /Nichts => 99. } == 5).
+    r[0] = 100.
+    k | Ring[G32] = r/Klone().
+    annahme(k/länge == 10 ∧ k[0] == 100 ∧ k[9] == 4).
+    solange ¬r/IstLeer() { r/NimmVorne(). }
+    annahme(weiche r/NimmVorne() { /Etwas(*) => unwahr. /Nichts => wahr. }).
+    k/Freigeben().
+}
+
+AlgorithmenPrüfen || ()
+{
+    feld | [10]G32 = { 5; 3; 9; 1; 4; 1; 8; 2; 7; 6 }.
+    Sortieren(feld).
+    annahme(IstSortiert(feld) ∧ feld[0] == 1 ∧ feld[9] == 9).
+    stelle; gefunden |= BinärSuche(feld; 7).
+    annahme(gefunden ∧ feld[stelle] == 7).
+    stelle; gefunden = BinärSuche(feld; 100).
+    annahme(¬gefunden ∧ stelle == 10).
+    Umkehren(feld).
+    annahme(feld[0] == 9).
+    annahme(weiche Finde(feld; 4) { /Etwas(i) => i. /Nichts => 99. } == 5).
+    Umkehren(feld).
+    SortierenMit(feld; Absteigend).
+    annahme(feld[0] == 9 ∧ feld[9] == 1).
+
+    texte | [4]Text = { »birne«; »apfel«; »zitrone«; »Apfel« }.
+    Sortieren(texte).
+    annahme(texte[0] == »Apfel« ∧ texte[1] == »apfel« ∧ texte[3] == »zitrone«).
+
+    ## Länger als die Einfügeschwelle: zufällig, schon sortiert, umgekehrt, alle gleich
+    lang | [200]G32.
+    zustand | N64 = 12345.
+    summe | G64.
+    für i | 0..200
+    {
+        zustand = (zustand *% 6364136223846793005) +% 1.
+        lang[i] = G32((zustand : 4294967296) % 1000).
+        summe += G64(lang[i]).
+    }
+    Sortieren(lang).
+    danach | G64.
+    für x | lang { danach += G64(x). }
+    annahme(IstSortiert(lang) ∧ danach == summe).
+    Sortieren(lang).
+    annahme(IstSortiert(lang)).
+    Umkehren(lang).
+    Sortieren(lang).
+    annahme(IstSortiert(lang)).
+    für i | 0..200 { lang[i] = 7. }
+    Sortieren(lang).
+    annahme(IstSortiert(lang)).
+}
+
+Ausführen || () -> G32
+{
+    ListePrüfen().
+    TabellePrüfen().
+    MengePrüfen().
+    RingPrüfen().
+    AlgorithmenPrüfen().
+    #ausgabe 1618
+    ergo 0.
+}

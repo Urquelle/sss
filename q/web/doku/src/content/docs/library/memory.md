@@ -122,4 +122,5 @@ multiple, `KopiereBytes(ziel; quelle; anzahl)` copies.
 | `Systemspeicherwirt` | | whole pages from the operating system, thread-safe |
 
 `Prüfen()` returns a `Prüfergebnis`: `InOrdnung`, `Speicherleck` or `DoppelteFreigabe`. `Fehler` and
-`Option[T]` (`Nichts`, `Etwas | T`) come from `std/kern.sss`.
+`Option[T]` (`Nichts`, `Etwas | T`) come from `std/kern.sss`, as does `Panik(meldung)`, which stops the
+program in every mode.

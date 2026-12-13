@@ -1,0 +1,688 @@
+## Standardmodul: Text — Textwirt, Suchen, Teilen und Zahlen lesen (k/stdlib.md 4.2)
+##
+## Einbinden mit:  #lade "std/text.sss"
+##
+## Ein `Text` besitzt seine Bytes nicht. Alles, was Ausschnitte liefert, kopiert nicht; die
+## Ergebnisse gelten so lange wie der Ausgangstext. Stellen und Längen zählen Bytes.
+
+#lade "sammlung/gemeinsam.sss"
+#lade "ea.sss"
+
+##* Ein Unicode-Codepunkt
+Zeichen || typ = N32.
+
+## Ersatzzeichen U+FFFD für ungültiges UTF-8 und ungültige Codepunkte
+ERSATZZEICHEN || 65533.
+
+## ---------------------------------------------------------------------------
+## Iteratoren
+## ---------------------------------------------------------------------------
+
+##* Die Codepunkte eines Textes
+ZeichenIterator || schablone
+{
+    text   | Text.
+    stelle | N64.
+}
+
+##* Die Zeilen eines Textes ohne `\n` bzw. `\r\n`
+ZeilenIterator || schablone
+{
+    text   | Text.
+    stelle | N64.
+}
+
+##* Die Teile eines Textes zwischen den Trennern
+TeileIterator || schablone
+{
+    text    | Text.
+    trenner | Text.
+    stelle  | N64.
+    fertig  | Bool.
+}
+
+## ---------------------------------------------------------------------------
+## Allokationsfreie Methoden auf Text
+## ---------------------------------------------------------------------------
+
+## Passt `teil` an der Stelle `ab`? Nur aufrufen, wenn er dort ganz hineinpasst
+TextPasst || (t | Text; ab | N64; teil | Text) -> Bool
+{
+    wenn teil/länge == 0 { ergo wahr. }
+    ergo SpeicherVergleichen(t/daten + ab; teil/daten; teil/länge) == 0.
+}
+
+IstLeerraum || (byte | N8) -> Bool
+{
+    ergo byte == 32 ∨ byte == 9 ∨ byte == 10 ∨ byte == 13.
+}
+
+impl Text
+{
+    ##* Die Bytes `von..bis` ohne Kopie
+    Teiltext || (*ego; von | N64; bis | N64) -> Text
+    {
+        wenn von > bis ∨ bis > ego/länge { StdKern/Panik(»Teiltext: Grenzen außerhalb des Textes«). }
+        wenn von == bis { ergo »«. }
+        ergo { /daten = ego/daten + von; /länge = bis - von }.
+    }
+
+    ##* Erste Stelle von `teil`
+    Finde || (*ego; teil | Text) -> Option[N64]
+    {
+        wenn teil/länge > ego/länge { ergo /Nichts. }
+        für i | 0..=ego/länge - teil/länge
+        {
+            wenn TextPasst(*ego; i; teil) { ergo /Etwas(i). }
+        }
+        ergo /Nichts.
+    }
+
+    ##* Letzte Stelle von `teil`
+    FindeRückwärts || (*ego; teil | Text) -> Option[N64]
+    {
+        wenn teil/länge > ego/länge { ergo /Nichts. }
+        i | N64 = ego/länge - teil/länge.
+        solange wahr
+        {
+            wenn TextPasst(*ego; i; teil) { ergo /Etwas(i). }
+            wenn i == 0 { ergo /Nichts. }
+            i -= 1.
+        }
+        ergo /Nichts.
+    }
+
+    Enthält || (*ego; teil | Text) -> Bool
+    {
+        weiche ego/Finde(teil)
+        {
+            /Etwas(*) => { ergo wahr. }
+            /Nichts   => { ergo unwahr. }
+        }
+    }
+
+    StartetMit || (*ego; anfang | Text) -> Bool
+    {
+        ergo anfang/länge <= ego/länge ∧ TextPasst(*ego; 0; anfang).
+    }
+
+    EndetMit || (*ego; ende | Text) -> Bool
+    {
+        ergo ende/länge <= ego/länge ∧ TextPasst(*ego; ego/länge - ende/länge; ende).
+    }
+
+    ##* Ohne Leerzeichen, Tabulatoren und Zeilenenden am Anfang
+    ZuschneidenLinks || (*ego) -> Text
+    {
+        bytes | []N8 = { /daten = ego/daten; /länge = ego/länge }.
+        von | N64 = 0.
+        solange von < bytes/länge ∧ IstLeerraum(bytes[von]) { von += 1. }
+        ergo ego/Teiltext(von; ego/länge).
+    }
+
+    ##* Ohne Leerzeichen, Tabulatoren und Zeilenenden am Ende
+    ZuschneidenRechts || (*ego) -> Text
+    {
+        bytes | []N8 = { /daten = ego/daten; /länge = ego/länge }.
+        bis | N64 = bytes/länge.
+        solange bis > 0 ∧ IstLeerraum(bytes[bis - 1]) { bis -= 1. }
+        ergo ego/Teiltext(0; bis).
+    }
+
+    Zuschneiden || (*ego) -> Text
+    {
+        links | Text = ego/ZuschneidenLinks().
+        ergo links/ZuschneidenRechts().
+    }
+
+    ##* Die Codepunkte nacheinander: `für z | t/Zeichen() { }`
+    Zeichen || (*ego) -> ZeichenIterator
+    {
+        ergo { /text = *ego; /stelle = 0 }.
+    }
+
+    ##* Die Zeilen nacheinander; ein Zeilenende am Schluss ergibt keine leere Zeile
+    Zeilen || (*ego) -> ZeilenIterator
+    {
+        ergo { /text = *ego; /stelle = 0 }.
+    }
+
+    ##* Die Teile zwischen den Trennern; `»a,,b«` ergibt »a«, »« und »b«
+    Teile || (*ego; trenner | Text) -> TeileIterator
+    {
+        wenn trenner/länge == 0 { StdKern/Panik(»Teile: der Trenner ist leer«). }
+        ergo { /text = *ego; /trenner = trenner; /stelle = 0; /fertig = unwahr }.
+    }
+}
+
+impl StdKern/Iterator für ZeichenIterator
+{
+    Element || typ = Zeichen.
+
+    Nächstes || (*ego) -> Option[Zeichen]
+    {
+        wenn ego/stelle >= ego/text/länge { ergo /Nichts. }
+        bytes | []N8 = { /daten = ego/text/daten; /länge = ego/text/länge }.
+        erstes | N32 = N32(bytes[ego/stelle]).
+        ego/stelle += 1.
+        wenn erstes < 128 { ergo /Etwas(erstes). }
+
+        folge | N64 = 0.
+        wert_bisher | N32 = 0.
+        kleinster | N32 = 0.
+        wenn erstes >= 194 ∧ erstes < 224 { folge = 1. wert_bisher = erstes - 192. kleinster = 128. }
+        sonst wenn erstes >= 224 ∧ erstes < 240 { folge = 2. wert_bisher = erstes - 224. kleinster = 2048. }
+        sonst wenn erstes >= 240 ∧ erstes < 245 { folge = 3. wert_bisher = erstes - 240. kleinster = 65536. }
+        sonst { ergo /Etwas(ERSATZZEICHEN). }
+
+        für i | 0..folge
+        {
+            wenn ego/stelle >= bytes/länge { ergo /Etwas(ERSATZZEICHEN). }
+            byte | N32 = N32(bytes[ego/stelle]).
+            wenn byte < 128 ∨ byte >= 192 { ergo /Etwas(ERSATZZEICHEN). }
+            wert_bisher = wert_bisher * 64 + (byte - 128).
+            ego/stelle += 1.
+        }
+        ## Überlange Formen, Ersatzpaar-Hälften und zu große Werte sind ungültig
+        wenn wert_bisher < kleinster ∨ wert_bisher > 1114111 ∨ (wert_bisher >= 55296 ∧ wert_bisher < 57344)
+        {
+            ergo /Etwas(ERSATZZEICHEN).
+        }
+        ergo /Etwas(wert_bisher).
+    }
+}
+
+impl StdKern/Iterator für ZeilenIterator
+{
+    Element || typ = Text.
+
+    Nächstes || (*ego) -> Option[Text]
+    {
+        wenn ego/stelle >= ego/text/länge { ergo /Nichts. }
+        bytes | []N8 = { /daten = ego/text/daten; /länge = ego/text/länge }.
+        von | N64 = ego/stelle.
+        bis | N64 = von.
+        solange bis < bytes/länge ∧ bytes[bis] != 10 { bis += 1. }
+        ego/stelle = bis + 1.
+        wenn bis > von ∧ bytes[bis - 1] == 13 { bis -= 1. }
+        ergo /Etwas(ego/text/Teiltext(von; bis)).
+    }
+}
+
+impl StdKern/Iterator für TeileIterator
+{
+    Element || typ = Text.
+
+    Nächstes || (*ego) -> Option[Text]
+    {
+        wenn ego/fertig { ergo /Nichts. }
+        von | N64 = ego/stelle.
+        rest | Text = ego/text/Teiltext(von; ego/text/länge).
+        weiche rest/Finde(ego/trenner)
+        {
+            /Etwas(i) =>
+            {
+                ego/stelle = von + i + ego/trenner/länge.
+                ergo /Etwas(rest/Teiltext(0; i)).
+            }
+            /Nichts =>
+            {
+                ego/fertig = wahr.
+                ergo /Etwas(rest).
+            }
+        }
+    }
+}
+
+## ---------------------------------------------------------------------------
+## Textwirt
+## ---------------------------------------------------------------------------
+
+##* Besitzender, wachsender UTF-8-Text. Genullt ist er leer und sofort benutzbar; hinter den Bytes
+##* steht immer ein Nullbyte. `tw/Freigeben()` gibt den Speicher zurück. Er ist eine
+##* `SchreiberQuelle`: `tw/Schreibe(»{} Punkte«; n)` hängt formatiert an.
+Textwirt || schablone
+{
+    daten     | Option[[*]N8].
+    länge     | N64.
+    kapazität | N64.   ##* Platz einschließlich des Nullbytes
+    wirt      | Option[*dyn Speicherwirt].
+}
+
+impl Textwirt
+{
+    Neu || (wirt | *dyn Speicherwirt = umgebung/speicherwirt) -> Ego
+    {
+        neu | Ego = {}.
+        neu/wirt = /Etwas(wirt).
+        ergo neu.
+    }
+
+    ## Der ganze angeforderte Block
+    Block || (*ego) -> []N8
+    {
+        weiche ego/daten
+        {
+            /Etwas(d) => { ergo { /daten = d; /länge = ego/kapazität }. }
+            /Nichts   => { ergo {}. }
+        }
+    }
+
+    ##* Der Inhalt als `Text`, ohne Kopie; gilt, bis der Textwirt wächst oder freigegeben wird
+    AlsText || (*ego) -> Text
+    {
+        wenn ego/länge == 0 { ergo »«. }
+        block | []N8 = ego/Block().
+        ergo { /daten = block/daten; /länge = ego/länge }.
+    }
+
+    IstLeer || (*ego) -> Bool
+    {
+        ergo ego/länge == 0.
+    }
+
+    ##* Sorgt für Platz für `anzahl` Bytes Inhalt
+    VersucheReserviere || (*ego; anzahl | N64) -> Fehler
+    {
+        wenn anzahl < ego/kapazität { ergo /KeinFehler. }
+        neu_kapazität | N64 = SammlungWachstum(ego/kapazität; anzahl + 1).
+        neu; fehler |= FeldAnpassen(ego/Block(); neu_kapazität; SammlungWirt(&ego/wirt)).
+        weiche fehler
+        {
+            /KeinFehler => {}
+            sonst       => { ergo fehler. }
+        }
+        ego/daten = /Etwas(neu/daten).
+        ego/kapazität = neu_kapazität.
+        ergo /KeinFehler.
+    }
+
+    Reserviere || (*ego; anzahl | N64)
+    {
+        SammlungPrüfe(ego/VersucheReserviere(anzahl)).
+    }
+
+    ##* Hängt die Bytes an; sie dürfen aus dem Textwirt selbst stammen
+    VersucheAnhängenBytes || (*ego; bytes | []N8) -> Fehler
+    {
+        wenn bytes/länge == 0 { ergo /KeinFehler. }
+        ## Wachsen verschiebt den Block: eine Sicht in den eigenen Inhalt als Versatz merken
+        aus_mir | Bool = unwahr.
+        versatz | N64 = 0.
+        vorher | []N8 = ego/Block().
+        für i | 0..ego/länge
+        {
+            wenn vorher/daten + i == bytes/daten
+            {
+                aus_mir = wahr.
+                versatz = i.
+                raus.
+            }
+        }
+        ego/VersucheReserviere(ego/länge + bytes/länge) oder_ergo.
+        block | []N8 = ego/Block().
+        quelle | [*]N8 = bytes/daten.
+        wenn aus_mir { quelle = block/daten + versatz. }
+        SpeicherVerschieben(block/daten + ego/länge; quelle; bytes/länge).
+        ego/länge += bytes/länge.
+        block[ego/länge] = 0.
+        ergo /KeinFehler.
+    }
+
+    VersucheAnhängenText || (*ego; t | Text) -> Fehler
+    {
+        bytes | []N8 = { /daten = t/daten; /länge = t/länge }.
+        ergo ego/VersucheAnhängenBytes(bytes).
+    }
+
+    AnhängenText || (*ego; t | Text)
+    {
+        SammlungPrüfe(ego/VersucheAnhängenText(t)).
+    }
+
+    ##* Hängt den Codepunkt als UTF-8 an; ungültige werden zu U+FFFD
+    VersucheAnhängenZeichen || (*ego; zeichen | Zeichen) -> Fehler
+    {
+        c | N32 = zeichen.
+        wenn c > 1114111 ∨ (c >= 55296 ∧ c < 57344) { c = ERSATZZEICHEN. }
+        puffer | [4]N8.
+        n | N64 = 0.
+        wenn c < 128
+        {
+            puffer[0] = N8(c).
+            n = 1.
+        }
+        sonst wenn c < 2048
+        {
+            puffer[0] = N8(192 + c : 64).
+            puffer[1] = N8(128 + c % 64).
+            n = 2.
+        }
+        sonst wenn c < 65536
+        {
+            puffer[0] = N8(224 + c : 4096).
+            puffer[1] = N8(128 + (c : 64) % 64).
+            puffer[2] = N8(128 + c % 64).
+            n = 3.
+        }
+        sonst
+        {
+            puffer[0] = N8(240 + c : 262144).
+            puffer[1] = N8(128 + (c : 4096) % 64).
+            puffer[2] = N8(128 + (c : 64) % 64).
+            puffer[3] = N8(128 + c % 64).
+            n = 4.
+        }
+        bytes | []N8 = { /daten = puffer/daten; /länge = n }.
+        ergo ego/VersucheAnhängenBytes(bytes).
+    }
+
+    AnhängenZeichen || (*ego; zeichen | Zeichen)
+    {
+        SammlungPrüfe(ego/VersucheAnhängenZeichen(zeichen)).
+    }
+
+    ##* Hängt formatiert an (wie `AusgabeZeile`, ohne Zeilenende)
+    FormatiereIn || (*ego; format | Text; werte | ..*dyn Formatierbar) -> Fehler
+    {
+        ergo SchreibeFormatiert(ego; format; ..werte).
+    }
+
+    ##* Leert den Inhalt und behält den Speicher
+    Leeren || (*ego)
+    {
+        ego/länge = 0.
+        block | []N8 = ego/Block().
+        wenn block/länge > 0 { block[0] = 0. }
+    }
+
+    VersucheKlone || (*ego) -> (kopie | Ego = {}; fehler | Fehler = /KeinFehler)
+    {
+        neu | Ego = {}.
+        neu/wirt = /Etwas(SammlungWirt(&ego/wirt)).
+        status | Fehler = neu/VersucheAnhängenText(ego/AlsText()).
+        ergo neu; status.
+    }
+}
+
+impl SchreiberQuelle für Textwirt
+{
+    SchreibeRoh || (*ego; daten | []N8) -> (anzahl | N64; fehler | Fehler)
+    {
+        status | Fehler = ego/VersucheAnhängenBytes(daten).
+        weiche status
+        {
+            /KeinFehler => { ergo daten/länge; status. }
+            sonst       => { ergo 0; status. }
+        }
+    }
+}
+
+impl Formatierbar für Textwirt
+{
+    Formatiere || (*ego; ziel | *dyn SchreiberQuelle; angabe | Formatangabe) -> Fehler
+    {
+        t | Text = ego/AlsText().
+        ergo t/Formatiere(ziel; angabe).
+    }
+}
+
+impl StdKern/Gleich für Textwirt
+{
+    IstGleich || (*ego; andere | *Textwirt) -> Bool
+    {
+        ergo ego/AlsText() == andere/AlsText().
+    }
+}
+
+impl StdKern/Ordnung für Textwirt
+{
+    Vergleiche || (*ego; andere | *Textwirt) -> G32
+    {
+        a | Text = ego/AlsText().
+        b | Text = andere/AlsText().
+        wenn a < b { ergo -1. }
+        wenn a > b { ergo 1. }
+        ergo 0.
+    }
+}
+
+impl StdKern/MitStreuung für Textwirt
+{
+    Streue || (*ego; streuer | *StdKern/Streuer)
+    {
+        streuer/SchreibeText(ego/AlsText()).
+    }
+}
+
+impl StdKern/MitFreigabe für Textwirt
+{
+    Freigeben || (*ego)
+    {
+        weiche ego/daten
+        {
+            /Etwas(*) => { FeldFreigeben(ego/Block(); SammlungWirt(&ego/wirt)). }
+            /Nichts   => {}
+        }
+        ego/daten = /Nichts.
+        ego/länge = 0.
+        ego/kapazität = 0.
+    }
+}
+
+impl StdKern/MitKlon für Textwirt
+{
+    Klone || (*ego) -> Ego
+    {
+        kopie; fehler |= ego/VersucheKlone().
+        SammlungPrüfe(fehler).
+        ergo kopie.
+    }
+}
+
+## ---------------------------------------------------------------------------
+## Erzeugende Operationen
+## ---------------------------------------------------------------------------
+
+##* Neuer Text, in dem jedes Vorkommen von `alt` durch `neu` ersetzt ist
+Ersetze || (t | Text; alt | Text; neu | Text; wirt | *dyn Speicherwirt = umgebung/speicherwirt) -> Textwirt
+{
+    erg | Textwirt = Textwirt/Neu(wirt).
+    wenn alt/länge == 0
+    {
+        erg/AnhängenText(t).
+        ergo erg.
+    }
+    stücke | TeileIterator = t/Teile(alt).
+    erstes | Bool = wahr.
+    für stück | stücke
+    {
+        wenn ¬erstes { erg/AnhängenText(neu). }
+        erg/AnhängenText(stück).
+        erstes = unwahr.
+    }
+    ergo erg.
+}
+
+##* Neuer Text aus allen `teile`, dazwischen jeweils `trenner`
+Verbinde || (teile | []Text; trenner | Text; wirt | *dyn Speicherwirt = umgebung/speicherwirt) -> Textwirt
+{
+    erg | Textwirt = Textwirt/Neu(wirt).
+    für i | 0..teile/länge
+    {
+        wenn i > 0 { erg/AnhängenText(trenner). }
+        erg/AnhängenText(teile[i]).
+    }
+    ergo erg.
+}
+
+##* Neuer Textwirt mit dem formatierten Text, aus `umgebung/speicherwirt`
+FormatiereText || (format | Text; werte | ..*dyn Formatierbar) -> Textwirt
+{
+    erg | Textwirt = {}.
+    SammlungPrüfe(SchreibeFormatiert(&erg; format; ..werte)).
+    ergo erg.
+}
+
+##* Formatierter Text aus `umgebung/temp_speicherwirt`; er gilt, bis dieser Wirt seinen Speicher
+##* zurücknimmt, und wird nicht einzeln freigegeben
+FormatiereTemp || (format | Text; werte | ..*dyn Formatierbar) -> Text
+{
+    erg | Textwirt = Textwirt/Neu(umgebung/temp_speicherwirt).
+    SammlungPrüfe(SchreibeFormatiert(&erg; format; ..werte)).
+    ergo erg/AlsText().
+}
+
+## ---------------------------------------------------------------------------
+## Zahlen und Wahrheitswerte lesen
+## ---------------------------------------------------------------------------
+## Der ganze Text muss die Zahl sein, ohne Leerraum (vorher `Zuschneiden`).
+## Fehler: `UngültigesFormat` (keine Zahl) oder `UngültigeGröße` (passt nicht in den Typ).
+
+## Ziffern ab `von` bis zum Ende des Textes
+LeseZiffern || (bytes | []N8; von | N64) -> (wert | N64; fehler | Fehler)
+{
+    wenn von >= bytes/länge { ergo 0; /UngültigesFormat. }
+    summe | N64 = 0.
+    für i | von..bytes/länge
+    {
+        wenn bytes[i] < 48 ∨ bytes[i] > 57 { ergo 0; /UngültigesFormat. }
+        ziffer | N64 = N64(bytes[i] - 48).
+        ## 18446744073709551615 ist der größte Wert
+        wenn summe > 1844674407370955161 ∨ (summe == 1844674407370955161 ∧ ziffer > 5)
+        {
+            ergo 0; /UngültigeGröße.
+        }
+        summe = summe * 10 + ziffer.
+    }
+    ergo summe; /KeinFehler.
+}
+
+LeseN64 || (t | Text) -> (wert | N64; fehler | Fehler)
+{
+    bytes | []N8 = { /daten = t/daten; /länge = t/länge }.
+    von | N64 = 0.
+    wenn bytes/länge > 0 ∧ bytes[0] == 43 { von = 1. }
+    zahl; status |= LeseZiffern(bytes; von).
+    ergo zahl; status.
+}
+
+LeseG64 || (t | Text) -> (wert | G64; fehler | Fehler)
+{
+    bytes | []N8 = { /daten = t/daten; /länge = t/länge }.
+    negativ | Bool = bytes/länge > 0 ∧ bytes[0] == 45.
+    von | N64 = 0.
+    wenn negativ ∨ (bytes/länge > 0 ∧ bytes[0] == 43) { von = 1. }
+    betrag; status |= LeseZiffern(bytes; von).
+    weiche status
+    {
+        /KeinFehler => {}
+        sonst       => { ergo 0; status. }
+    }
+    wenn negativ
+    {
+        wenn betrag > 9223372036854775808 { ergo 0; /UngültigeGröße. }
+        wenn betrag == 9223372036854775808 { ergo -9223372036854775807 - 1; /KeinFehler. }
+        ergo -G64(betrag); /KeinFehler.
+    }
+    wenn betrag > 9223372036854775807 { ergo 0; /UngültigeGröße. }
+    ergo G64(betrag); /KeinFehler.
+}
+
+##* Dezimalzahl mit Komma wie im Quelltext (`-3,5`, `1,5e-3`), ohne Tausendertrennzeichen.
+##* Bis 15 Ziffern und Zehnerpotenzen bis 22 ist das Ergebnis korrekt gerundet.
+LeseD64 || (t | Text) -> (wert | D64; fehler | Fehler)
+{
+    bytes | []N8 = { /daten = t/daten; /länge = t/länge }.
+    i | N64 = 0.
+    negativ | Bool = unwahr.
+    wenn bytes/länge > 0 ∧ (bytes[0] == 43 ∨ bytes[0] == 45)
+    {
+        negativ = bytes[0] == 45.
+        i = 1.
+    }
+    mantisse | N64 = 0.
+    exponent | G64 = 0.
+    ziffern | N64 = 0.
+    nach_komma | Bool = unwahr.
+    solange i < bytes/länge
+    {
+        b | N8 = bytes[i].
+        wenn b >= 48 ∧ b <= 57
+        {
+            ziffern += 1.
+            wenn mantisse < 100000000000000000
+            {
+                mantisse = mantisse * 10 + N64(b - 48).
+                wenn nach_komma { exponent -= 1. }
+            }
+            sonst wenn ¬nach_komma
+            {
+                exponent += 1.   ## weitere Stellen ändern nur noch die Größe
+            }
+        }
+        sonst wenn b == 44 ∧ ¬nach_komma
+        {
+            nach_komma = wahr.
+        }
+        sonst
+        {
+            raus.
+        }
+        i += 1.
+    }
+    wenn ziffern == 0 { ergo 0,0; /UngültigesFormat. }
+
+    wenn i < bytes/länge
+    {
+        wenn bytes[i] != 101 ∧ bytes[i] != 69 { ergo 0,0; /UngültigesFormat. }
+        i += 1.
+        e_negativ | Bool = unwahr.
+        wenn i < bytes/länge ∧ (bytes[i] == 43 ∨ bytes[i] == 45)
+        {
+            e_negativ = bytes[i] == 45.
+            i += 1.
+        }
+        wenn i >= bytes/länge { ergo 0,0; /UngültigesFormat. }
+        e | G64 = 0.
+        solange i < bytes/länge
+        {
+            wenn bytes[i] < 48 ∨ bytes[i] > 57 { ergo 0,0; /UngültigesFormat. }
+            wenn e < 100000 { e = e * 10 + G64(bytes[i] - 48). }
+            i += 1.
+        }
+        wenn e_negativ { exponent -= e. }
+        sonst { exponent += e. }
+    }
+
+    zahl | D64 = D64(mantisse).
+    ## Mit einer einzigen Potenz multiplizieren oder teilen: so wird nur einmal gerundet
+    potenz | D64 = 1,0.
+    schritte | G64 = exponent.
+    wenn schritte < 0 { schritte = -schritte. }
+    solange schritte > 308
+    {
+        wenn exponent < 0 { zahl = zahl : 10,0. }
+        sonst { zahl = zahl * 10,0. }
+        schritte -= 1.
+        wenn zahl == 0,0 { raus. }
+    }
+    wenn zahl != 0,0
+    {
+        für k | 0..schritte { potenz = potenz * 10,0. }
+        wenn exponent < 0 { zahl = zahl : potenz. }
+        sonst { zahl = zahl * potenz. }
+    }
+    ## Unendlich heißt: passt nicht in D64 (unendlich - unendlich ist keine Zahl)
+    wenn zahl - zahl != 0,0 { ergo 0,0; /UngültigeGröße. }
+    wenn negativ { zahl = -zahl. }
+    ergo zahl; /KeinFehler.
+}
+
+##* »wahr« oder »unwahr«
+LeseBool || (t | Text) -> (wert | Bool; fehler | Fehler)
+{
+    wenn t == »wahr« { ergo wahr; /KeinFehler. }
+    wenn t == »unwahr« { ergo unwahr; /KeinFehler. }
+    ergo unwahr; /UngültigesFormat.
+}

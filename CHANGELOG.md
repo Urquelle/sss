@@ -6,8 +6,21 @@ Das Format orientiert sich an [Keep a Changelog](https://keepachangelog.com/de/1
 
 ## [Unreleased]
 
+## [0.22.0] - 2026-12-13
+
+### Hinzugefügt
+- **Standardbibliothek Stufe 2 (`sss-ng5.6`):**
+  - `std/sammlung.sss` bzw. `std/sammlung/`: `Liste[T]`, `Tabelle[K; W]` (Robin Hood), `Menge[T]`, `Ring[T]` mit verzögert gebundenem `Speicherwirt`, `MitIndex`/`MitIteration`/`MitFreigabe`/`MitKlon` und `Versuche…`-Formen, sowie `Sortieren`, `SortierenMit`, `BinärSuche`, `Finde`, `Umkehren` auf Sichten. Beispiel `d/beispiel_sammlungen.sss`.
+  - `std/text.sss`: `Textwirt`, `Zeichen`, Methoden auf `Text` (`Finde`, `Zuschneiden`, `Teile`, `Zeilen`, `Zeichen`, `Teiltext` …), `Ersetze`, `Verbinde`, `FormatiereText`, `FormatiereTemp`, `LeseG64`/`LeseN64`/`LeseD64`/`LeseBool`. Beispiel `d/beispiel_textwirt.sss`.
+  - `std/kern.sss`: `Panik(meldung)` (`#eingebaut`) hält in jedem Modus an. `std/speicher.sss`: `Nullen`, `ElementeVerschieben`.
+
 ### Geändert (nicht abwärtskompatibel)
 - **`Text` ist ein echter Laufzeitwert (`sss-ng5.9`, Haken H6):** Statt einer Nummer in eine Texttabelle ist ein `Text` wie `[]N8` ein 16-Byte-Verbund `{ daten | [*]N8; länge | N64 }`, in VM, x86-64-Backend, `#!` und Werkbank. `{ /daten = …; /länge = … }` erzeugt Texte zur Laufzeit; Beispiel `d/beispiel_text_laufzeit.sss`. **Umstellen:** Das Nullbyte hinter den Bytes ist nur noch bei Literalen zugesichert, und `/daten` eines genullten Textes ist jetzt ein Nullzeiger (vorher zeigte er auf ein Nullbyte); vor der Übergabe an C gegebenenfalls kopieren und abschließen.
+
+### Behoben
+- **`FeldAnpassen` verschluckte Speichermangel (`std/speicher.sss`):** Der erste Block wurde mit `ergo FeldAnfordern(…).` weitergereicht, was nur den ersten Rückgabewert liefert; der Aufrufer sah `KeinFehler` und eine leere Sicht. Die Ursache im Ersteller ist offen (`sss-g3l`).
+- Vier Beispiele der Doku nutzten die Namen von vor Stufe 1; `beispiel_stdlib_stufe1` fehlte in der Ausnahmeliste der WebAssembly-Prüfung (beides ließ die CI zu 0.21.0 scheitern).
+- `sss --version` meldete in 0.21.0 noch 0.20.0.
 
 ## [0.21.0] - 2026-12-13
 
@@ -405,7 +418,9 @@ Das Format orientiert sich an [Keep a Changelog](https://keepachangelog.com/de/1
   - Typisierte SSA-IR mit Verifier, Erstellungszeit-Ausführung (`#!`) mit Fuel-Limit, Register-Bytecode-VM und interaktives REPL (`--repl`).
   - 193 automatisierte Prüfungen in `t/qs.c` (grün unter Standard-Build und ASan/UBSan).
 
-[Unreleased]: https://github.com/Urquelle/sss/compare/v0.20.0...HEAD
+[Unreleased]: https://github.com/Urquelle/sss/compare/v0.22.0...HEAD
+[0.22.0]: https://github.com/Urquelle/sss/compare/v0.21.0...v0.22.0
+[0.21.0]: https://github.com/Urquelle/sss/compare/v0.20.0...v0.21.0
 [0.20.0]: https://github.com/Urquelle/sss/compare/v0.19.0...v0.20.0
 [0.19.0]: https://github.com/Urquelle/sss/compare/v0.18.0...v0.19.0
 [0.18.0]: https://github.com/Urquelle/sss/compare/v0.17.0...v0.18.0

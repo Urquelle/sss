@@ -1,0 +1,39 @@
+## Interne Hilfsdatei der Sammlungen und des Textwirts (k/stdlib.md): der verzögert gebundene
+## Speicherwirt und das Wachsen.
+
+#lade "../kern_import.sss"
+#lade "../speicher.sss"
+
+##* Liefert den Wirt eines besitzenden Werts. Beim ersten Mal wird `umgebung/speicherwirt`
+##* festgehalten, damit Wachsen und Freigeben denselben Wirt treffen.
+SammlungWirt || (wirt | *Option[*dyn Speicherwirt]) -> *dyn Speicherwirt
+{
+    weiche *wirt
+    {
+        /Etwas(w) => { ergo w. }
+        /Nichts   => {}
+    }
+    neu | *dyn Speicherwirt = umgebung/speicherwirt.
+    *wirt = /Etwas(neu).
+    ergo neu.
+}
+
+##* Neue Kapazität: mindestens `nötig`, sonst das Doppelte, nie unter 8
+SammlungWachstum || (kapazität | N64; nötig | N64) -> N64
+{
+    neu | N64 = kapazität * 2.
+    wenn neu < 8 { neu = 8. }
+    wenn neu < nötig { neu = nötig. }
+    ergo neu.
+}
+
+##* Die Standardmethoden der Sammlungen halten an, wenn eine `Versuche…`-Operation scheitert
+SammlungPrüfe || (fehler | Fehler)
+{
+    weiche fehler
+    {
+        /KeinFehler     => {}
+        /KeinSpeicher   => { StdKern/Panik(»Sammlung: kein Speicher«). }
+        sonst           => { StdKern/Panik(»Sammlung: die Operation ist fehlgeschlagen«). }
+    }
+}

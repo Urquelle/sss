@@ -15,8 +15,13 @@ rmSync(ziel, { recursive: true, force: true });
 mkdirSync(ziel, { recursive: true });
 for (const name of readdirSync(quelle)) copyFileSync(join(quelle, name), join(ziel, name));
 copyFileSync(join(wasm, 'sss.wasm'), join(ziel, 'sss.wasm'));
+// Auch Unterordner wie std/sammlung; die Namen immer mit '/'
 const bibliothek = Object.fromEntries(
-    readdirSync(join(wasm, 'std')).sort().map((n) => [n, readFileSync(join(wasm, 'std', n), 'utf8')]),
+    readdirSync(join(wasm, 'std'), { recursive: true })
+        .filter((n) => n.endsWith('.sss'))
+        .map((n) => n.replaceAll('\\', '/'))
+        .sort()
+        .map((n) => [n, readFileSync(join(wasm, 'std', n), 'utf8')]),
 );
 writeFileSync(join(ziel, 'std.json'), JSON.stringify(bibliothek));
 copyFileSync(join(wurzel, 'd', 'beispiel_playground.sss'), join(ziel, 'start.sss'));
