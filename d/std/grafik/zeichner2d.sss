@@ -4,19 +4,19 @@
 ##
 ##     z; f |= Zeichner2D/Neu(&soft).
 ##     final z/Freigeben().
-##     soft/RahmenBeginnen().
+##     soft/EinzelbildBeginnen().
 ##     z/Beginne(ziel; /Etwas(Farbe/Rgb(0; 0; 0))).
 ##     z/Rechteck(10; 10; 100; 40; Farbe/Rgb(200; 60; 60)).
 ##     z/Schreibe(16; 26; »Grüße«; Farbe/Rgb(255; 255; 255)).
 ##     status | Fehler = z/Beende().
-##     soft/RahmenBeenden().
+##     soft/EinzelbildBeenden().
 ##
 ## Koordinaten sind Pixel des Ziels, der Ursprung liegt oben links, y läuft nach unten. Ganze Zahlen
 ## bezeichnen die Ecken zwischen den Pixeln: Ein 1 breiter waagrechter Strich deckt genau eine
 ## Zeile, wenn er bei y + 0,5 verläuft. Gemischt wird nach Alpha, ohne Kantenglättung.
 ##
 ## Zwischen `Beginne` und `Beende` wird nur gesammelt; erst `Beende` zeichnet, in der Reihenfolge der
-## Aufrufe und in einem Durchgang. `Beende` muss deshalb in einem Rahmen der Grafikeinheit stehen.
+## Aufrufe und in einem Durchgang. `Beende` muss deshalb in einem Einzelbild der Grafikeinheit stehen.
 
 #lade "einheit.sss"
 #lade "../text.sss"
@@ -331,7 +331,7 @@ impl Zeichner2D
         ego/stände/Leeren().
     }
 
-    ##* Zeichnet alles Gesammelte; innerhalb eines Rahmens, außerhalb eines Durchgangs.
+    ##* Zeichnet alles Gesammelte; innerhalb eines Einzelbilds, außerhalb eines Durchgangs.
     ##* Fehler: `KeinSpeicher`, `UngültigeGröße` (zu viele Formen für einen Puffer); dann ist nichts gezeichnet
     Beende || (*ego) -> Fehler
     {

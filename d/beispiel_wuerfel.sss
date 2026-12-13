@@ -188,7 +188,7 @@ Laufen || (einheit | *dyn Grafikeinheit; fenster | *Fenster) -> Fehler
         matrix | Mat4 = projektion/Mal(sicht).
         shader/matrix = matrix/Mal(welt).
 
-        einheit/RahmenBeginnen().
+        einheit/EinzelbildBeginnen().
         durchgang | Durchgang = { /farbe = ziel; /tiefe = /Etwas(tiefe);
                                   /farbe_leeren = /Etwas(Farbe/Rgb(20; 24; 32)); /tiefe_leeren = /Etwas(1) }.
         einheit/DurchgangBeginnen(&durchgang).
@@ -198,7 +198,7 @@ Laufen || (einheit | *dyn Grafikeinheit; fenster | *Fenster) -> Fehler
         einheit/SetzeBindungen(0; textur; abtaster).
         einheit/ZeichneIndiziert(36).
         einheit/DurchgangBeenden().
-        einheit/RahmenBeenden().
+        einheit/EinzelbildBeenden().
         gezeigt | Fehler = einheit/Präsentieren(fläche).
         wenn gezeigt/IstNio() { ergo gezeigt. }
     }

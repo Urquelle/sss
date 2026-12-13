@@ -126,7 +126,7 @@ SoftBindung || schablone
 
 SoftZustand || schablone
 {
-    im_rahmen     | Bool.
+    im_einzelbild     | Bool.
     im_durchgang  | Bool.
     ziele         | Durchgang.
     sichtfeld     | Sichtfeld.
@@ -530,10 +530,10 @@ impl Softwaregrafikeinheit
         wenn ¬ego/zustand/im_durchgang { StdKern/Panik(»Grafikeinheit: nur in einem Durchgang erlaubt«). }
     }
 
-    Rahmenprüfung || (*ego)
+    Einzelbildprüfung || (*ego)
     {
         wenn ego/zustand/im_durchgang { StdKern/Panik(»Grafikeinheit: der Durchgang ist noch nicht beendet«). }
-        wenn ego/zustand/im_rahmen { StdKern/Panik(»Grafikeinheit: der Rahmen ist noch nicht beendet«). }
+        wenn ego/zustand/im_einzelbild { StdKern/Panik(»Grafikeinheit: das Einzelbild ist noch nicht beendet«). }
     }
 
     Textur || (*ego; t | Texturgriff) -> *SoftTextur
@@ -916,7 +916,7 @@ impl Grafikeinheit für Softwaregrafikeinheit
 
     GrößeSetzen || (*ego; oberfläche | Oberfläche; breite | N64; höhe | N64) -> Fehler
     {
-        ego/Rahmenprüfung().
+        ego/Einzelbildprüfung().
         o | *SoftOberfläche = ego/oberflächen/Zeiger(oberfläche/kennung; oberfläche/generation).
         t | *SoftTextur = ego/Textur(o/textur).
         wenn t/breite == breite ∧ t/höhe == höhe { ergo /KeinFehler. }
@@ -936,7 +936,7 @@ impl Grafikeinheit für Softwaregrafikeinheit
 
     Präsentieren || (*ego; oberfläche | Oberfläche) -> Fehler
     {
-        ego/Rahmenprüfung().
+        ego/Einzelbildprüfung().
         o | *SoftOberfläche = ego/oberflächen/Zeiger(oberfläche/kennung; oberfläche/generation).
         t | *SoftTextur = ego/Textur(o/textur).
         ergo o/fenster/Zeige(&t/bild).
@@ -944,20 +944,20 @@ impl Grafikeinheit für Softwaregrafikeinheit
 
     ZerstöreOberfläche || (*ego; oberfläche | Oberfläche)
     {
-        ego/Rahmenprüfung().
+        ego/Einzelbildprüfung().
         o | SoftOberfläche = ego/oberflächen/Entferne(oberfläche/kennung; oberfläche/generation).
         ego/VerwerfeTextur(o/textur).
     }
 
-    RahmenBeginnen || (*ego)
+    EinzelbildBeginnen || (*ego)
     {
-        ego/Rahmenprüfung().
-        ego/zustand/im_rahmen = wahr.
+        ego/Einzelbildprüfung().
+        ego/zustand/im_einzelbild = wahr.
     }
 
     DurchgangBeginnen || (*ego; durchgang | *Durchgang)
     {
-        wenn ¬ego/zustand/im_rahmen { StdKern/Panik(»Grafikeinheit: Durchgang außerhalb eines Rahmens«). }
+        wenn ¬ego/zustand/im_einzelbild { StdKern/Panik(»Grafikeinheit: Durchgang außerhalb eines Einzelbilds«). }
         wenn ego/zustand/im_durchgang { StdKern/Panik(»Grafikeinheit: der Durchgang ist noch nicht beendet«). }
         farbe | *SoftTextur = ego/Textur(durchgang/farbe).
         weiche farbe/format
@@ -999,7 +999,7 @@ impl Grafikeinheit für Softwaregrafikeinheit
             }
         }
         z | SoftZustand = {}.
-        z/im_rahmen = wahr.
+        z/im_einzelbild = wahr.
         z/im_durchgang = wahr.
         z/ziele = *durchgang.
         z/sichtfeld = { /x = 0; /y = 0; /breite = D32(breite); /höhe = D32(höhe) }.
@@ -1074,11 +1074,11 @@ impl Grafikeinheit für Softwaregrafikeinheit
         ego/zustand/im_durchgang = unwahr.
     }
 
-    RahmenBeenden || (*ego)
+    EinzelbildBeenden || (*ego)
     {
-        wenn ¬ego/zustand/im_rahmen { StdKern/Panik(»Grafikeinheit: kein Rahmen begonnen«). }
+        wenn ¬ego/zustand/im_einzelbild { StdKern/Panik(»Grafikeinheit: kein Einzelbild begonnen«). }
         wenn ego/zustand/im_durchgang { StdKern/Panik(»Grafikeinheit: der Durchgang ist noch nicht beendet«). }
-        ego/zustand/im_rahmen = unwahr.
+        ego/zustand/im_einzelbild = unwahr.
     }
 
     Freigeben || (*ego)

@@ -22,7 +22,7 @@ Zeichnen || (einheit | *dyn Grafikeinheit)
     PrüfeFehler(g; /KeinFehler).
     final z/Freigeben().
 
-    einheit/RahmenBeginnen().
+    einheit/EinzelbildBeginnen().
     z/Beginne(ziel; /Etwas(Farbe/Rgb(0; 0; 0))).
     z/Rechteck(2; 2; 20; 12; Farbe/Rgb(200; 60; 60)).
     z/Kreis(40; 16; 9; Farbe/Rgb(0; 200; 0)).
@@ -30,7 +30,7 @@ Zeichnen || (einheit | *dyn Grafikeinheit)
     z/Schreibe(2; 22; »Grüße«; Farbe/Rgb(255; 255; 0)).
     status | Fehler = z/Beende().
     PrüfeFehler(status; /KeinFehler).
-    einheit/RahmenBeenden().
+    einheit/EinzelbildBeenden().
 }
 
 Ausführen || () -> G32
@@ -49,7 +49,7 @@ the drawer. `Freigeben` returns them.
 
 `Beginne(ziel; leeren)` starts a picture on an `Rgba8` texture. Without `leeren` the content stays.
 The calls that follow only collect vertices. `Beende()` draws them in one pass, in the order of the
-calls, so it must stand inside `RahmenBeginnen` … `RahmenBeenden`. To show the picture in a window,
+calls, so it must stand inside `EinzelbildBeginnen` … `EinzelbildBeenden`. To show the picture in a window,
 use `AktuelleTextur(fläche)` as the target and call `Präsentieren` after the frame.
 
 ## Coordinates and colours

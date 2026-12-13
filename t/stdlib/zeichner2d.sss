@@ -20,7 +20,7 @@ Rot     || () -> Farbe { ergo Farbe/Rgb(200; 60; 60). }
 
 Anfangen || (b | *Bühne)
 {
-    b/einheit/RahmenBeginnen().
+    b/einheit/EinzelbildBeginnen().
     b/z/Beginne(b/ziel; /Etwas(Schwarz())).
 }
 
@@ -29,7 +29,7 @@ Fertig || (b | *Bühne) -> Bild
 {
     status | Fehler = b/z/Beende().
     PrüfeFehler(status; /KeinFehler).
-    b/einheit/RahmenBeenden().
+    b/einheit/EinzelbildBeenden().
     bild; f |= b/einheit/LeseTextur(b/ziel).
     PrüfeFehler(f; /KeinFehler).
     ergo bild.
@@ -230,7 +230,7 @@ FolgePrüfen || (b | *Bühne)
     bild | Bild = Fertig(b).
     bild/Freigeben().
 
-    b/einheit/RahmenBeginnen().
+    b/einheit/EinzelbildBeginnen().
     b/z/Beginne(b/ziel).
     für i | 0..100 { b/z/Rechteck(D32(i % 32); D32(4 + i : 32); 1; 1; Rot()). }
     bild = Fertig(b).

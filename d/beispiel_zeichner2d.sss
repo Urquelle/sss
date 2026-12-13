@@ -49,7 +49,7 @@ Zeichnen || (einheit | *dyn Grafikeinheit)
     grün  | Farbe = Farbe/Rgb(0; 200; 0).
     rot   | Farbe = Farbe/Rgb(220; 0; 0).
 
-    einheit/RahmenBeginnen().
+    einheit/EinzelbildBeginnen().
     z/Beginne(ziel; /Etwas(Farbe/Rgb(0; 0; 0))).
 
     z/Schreibe(1; 1; »Grüße!«; weiß).
@@ -72,7 +72,7 @@ Zeichnen || (einheit | *dyn Grafikeinheit)
 
     status | Fehler = z/Beende().
     PrüfeFehler(status; /KeinFehler).
-    einheit/RahmenBeenden().
+    einheit/EinzelbildBeenden().
 
     bild; i |= einheit/LeseTextur(ziel).
     PrüfeFehler(i; /KeinFehler).

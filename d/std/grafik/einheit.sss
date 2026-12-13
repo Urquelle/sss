@@ -4,7 +4,7 @@
 ##
 ## Ressourcen sind Wert-Griffe mit Generation: Ein zerstörter Griff bleibt ungültig, auch wenn der
 ## Platz neu belegt wird. Gezeichnet wird immer in Texturen; ein Fenster bekommt eine `Oberfläche`,
-## die je Rahmen die Farbtextur liefert. Der Ursprung von Texturen, Sichtfeld und Schnittbereich liegt
+## die je Einzelbild die Farbtextur liefert. Der Ursprung von Texturen, Sichtfeld und Schnittbereich liegt
 ## oben links, der Clip-Raum hat y nach oben und die Tiefe 0..1, Vorderseiten laufen gegen den
 ## Uhrzeigersinn.
 ##
@@ -323,13 +323,13 @@ Grafikeinheit || vertrag
     ##* Nach `/GrößeGeändert`: ruft das Programm. Die bisherige Farbtextur wird ungültig.
     ##* Fehler: `UngültigeGröße` (auch 0 beim Minimieren; dann bleibt alles, wie es war), `KeinSpeicher`
     GrößeSetzen || (*ego; oberfläche | Oberfläche; breite | N64; höhe | N64) -> Fehler.
-    ##* Die Farbtextur, in die dieser Rahmen zeichnet
+    ##* Die Farbtextur, in die dieses Einzelbild zeichnet
     AktuelleTextur || (*ego; oberfläche | Oberfläche) -> Texturgriff.
-    ##* Zeigt die Farbtextur im Fenster; außerhalb eines Rahmens
+    ##* Zeigt die Farbtextur im Fenster; außerhalb eines Einzelbilds
     Präsentieren || (*ego; oberfläche | Oberfläche) -> Fehler.
     ZerstöreOberfläche || (*ego; oberfläche | Oberfläche).
 
-    RahmenBeginnen || (*ego).
+    EinzelbildBeginnen || (*ego).
     ##* Beginnt mit Sichtfeld und Schnittbereich über das ganze Ziel und ohne gesetzte Ressourcen
     DurchgangBeginnen || (*ego; durchgang | *Durchgang).
     SetzeSichtfeld || (*ego; sichtfeld | Sichtfeld).
@@ -344,7 +344,7 @@ Grafikeinheit || vertrag
     ##* Wie `Zeichne`, die Scheitelnummern stehen im Indexpuffer; `basis` kommt dazu
     ZeichneIndiziert || (*ego; anzahl | N64; erster | N64 = 0; basis | G64 = 0).
     DurchgangBeenden || (*ego).
-    RahmenBeenden || (*ego).
+    EinzelbildBeenden || (*ego).
 
     ##* Gibt alle Ressourcen der Einheit zurück
     Freigeben || (*ego).

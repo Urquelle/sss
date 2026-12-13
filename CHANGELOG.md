@@ -6,6 +6,9 @@ Das Format orientiert sich an [Keep a Changelog](https://keepachangelog.com/de/1
 
 ## [Unreleased]
 
+### Geändert
+- **Ein Frame heißt Einzelbild (`sss-heb.6`):** `Grafikeinheit/RahmenBeginnen` und `RahmenBeenden` heißen jetzt `EinzelbildBeginnen` und `EinzelbildBeenden`, ebenso die Meldungen der `Softwaregrafikeinheit`.
+
 ## [0.25.0] - 2026-12-13
 
 ### Hinzugefügt

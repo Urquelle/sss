@@ -95,7 +95,7 @@ Zeichnen || (einheit | *dyn Grafikeinheit)
     rohr; h |= einheit/ErstelleRohrleitung(&beschreibung).
     PrüfeFehler(h; /KeinFehler).
 
-    einheit/RahmenBeginnen().
+    einheit/EinzelbildBeginnen().
     durchgang | Durchgang = {}.
     durchgang/farbe = ziel.
     durchgang/farbe_leeren = /Etwas(Farbe/Rgb(0; 0; 0)).
@@ -103,7 +103,7 @@ Zeichnen || (einheit | *dyn Grafikeinheit)
     einheit/SetzeRohrleitung(rohr).
     einheit/Zeichne(3).
     einheit/DurchgangBeenden().
-    einheit/RahmenBeenden().
+    einheit/EinzelbildBeenden().
 
     bild; i |= einheit/LeseTextur(ziel).
     PrüfeFehler(i; /KeinFehler).

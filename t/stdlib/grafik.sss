@@ -142,7 +142,7 @@ Puffer || (b | *Bühne; punkte | []Punkt) -> Puffergriff
 
 Beginne || (b | *Bühne)
 {
-    b/soft/RahmenBeginnen().
+    b/soft/EinzelbildBeginnen().
     durchgang | Durchgang = { /farbe = b/ziel; /tiefe = /Etwas(b/tiefe);
                               /farbe_leeren = /Etwas(Farbe/Rgb(0; 0; 0)); /tiefe_leeren = /Etwas(1) }.
     b/soft/DurchgangBeginnen(&durchgang).
@@ -151,7 +151,7 @@ Beginne || (b | *Bühne)
 Ende || (b | *Bühne)
 {
     b/soft/DurchgangBeenden().
-    b/soft/RahmenBeenden().
+    b/soft/EinzelbildBeenden().
 }
 
 ## Zeichnet `punkte` mit der Rohrleitung in einen frischen Durchgang
@@ -550,13 +550,13 @@ SchnittstellePrüfen || (einheit | *dyn Grafikeinheit)
 {
     t; f |= einheit/ErstelleTextur(/Rgba8; 3; 2).
     PrüfeFehler(f; /KeinFehler).
-    einheit/RahmenBeginnen().
+    einheit/EinzelbildBeginnen().
     durchgang | Durchgang = {}.
     durchgang/farbe = t.
     durchgang/farbe_leeren = /Etwas(Farbe/Rgb(1; 2; 3)).
     einheit/DurchgangBeginnen(&durchgang).
     einheit/DurchgangBeenden().
-    einheit/RahmenBeenden().
+    einheit/EinzelbildBeenden().
     bild; g |= einheit/LeseTextur(t).
     PrüfeFarbe(&bild; 2; 1; 1; 2; 3; »geleert«).
     bild/Freigeben().
@@ -581,13 +581,13 @@ OberflächePrüfen || (b | *Bühne)
     PrüfeGleich(breite; fenster_breite; »Breite wie das Fenster«).
     PrüfeGleich(höhe; fenster_höhe; »Höhe wie das Fenster«).
 
-    b/soft/RahmenBeginnen().
+    b/soft/EinzelbildBeginnen().
     durchgang | Durchgang = {}.
     durchgang/farbe = t.
     durchgang/farbe_leeren = /Etwas(Farbe/Rgb(10; 20; 30)).
     b/soft/DurchgangBeginnen(&durchgang).
     b/soft/DurchgangBeenden().
-    b/soft/RahmenBeenden().
+    b/soft/EinzelbildBeenden().
     PrüfeFehler(b/soft/Präsentieren(fläche); /KeinFehler).
 
     PrüfeFehler(b/soft/GrößeSetzen(fläche; 0; 0); /UngültigeGröße).
