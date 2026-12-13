@@ -20,5 +20,6 @@ void polymorphie_prüfer_alle_prüfungen_ausführen(SPF_schöpfer_t* schöpfer, 
 
 Prüfung_Ergebnis polymorphie_prüfer_ausführung_prüfen(SPF_schöpfer_t* schöpfer, Polymorphie_Prüfer* prüfer);
 Prüfung_Ergebnis polymorphie_prüfer_fehler_prüfen(SPF_schöpfer_t* schöpfer, Polymorphie_Prüfer* prüfer);
+Prüfung_Ergebnis polymorphie_prüfer_modul_generik_prüfen(SPF_schöpfer_t* schöpfer, Polymorphie_Prüfer* prüfer);
 
 #endif

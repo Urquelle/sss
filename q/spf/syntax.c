@@ -4416,6 +4416,64 @@ spf_syn_spezifizierung_einlesen(BIS_speicher_t* speicher, SPF_syntax_t* syntax)
     return erg;
 }
 
+static void
+spf_syn_spezifizierung_typ_argumente_einlesen(
+    BIS_speicher_t* speicher,
+    SPF_syntax_t* syntax,
+    SYN_knoten_t* vorlage,
+    BIS_text_t vorlage_name,
+    BIS_Feld(SYN_knoten_t*)* typ_argumente)
+{
+    if (!spf_syn_passt(syntax, SPF_GLIED_EKLAMMER_AUF))
+    {
+        return;
+    }
+    while (!spf_syn_ist(syntax, SPF_GLIED_EKLAMMER_ZU, 0) && !spf_syn_dateiende(syntax))
+    {
+        SYN_knoten_t* arg = NULL;
+        SPF_glied_t* g0 = spf_syn_glied(syntax, 0);
+        if (g0->art == SPF_GLIED_GANZZAHL || g0->art == SPF_GLIED_MINUS ||
+            spf_syn_ist_schlüsselwort(syntax, SCHLÜSSELWORT_WAHR, 0) ||
+            spf_syn_ist_schlüsselwort(syntax, SCHLÜSSELWORT_UNWAHR, 0))
+        {
+            arg = spf_syn_ausdruck_einlesen(speicher, syntax);
+        }
+        else
+        {
+            // `Name[?X]` bzw. `Modul/Name[?X]` ohne Schranke: ob X Typ oder Konstante ist, steht erst in der Vorlage
+            w32 offen = spf_syn_ist(syntax, SPF_GLIED_FRAGEZEICHEN, 0) &&
+                        spf_syn_ist(syntax, SPF_GLIED_BEZEICHNER, 1) &&
+                        (spf_syn_ist(syntax, SPF_GLIED_STRICHPUNKT, 2) ||
+                         spf_syn_ist(syntax, SPF_GLIED_EKLAMMER_ZU, 2));
+            arg = spf_syn_spezifizierung_einlesen(speicher, syntax);
+            if (offen && syntax->markierungen != NULL)
+            {
+                for (g32 i = 0; i < bis_feld_anzahl(*syntax->markierungen); ++i)
+                {
+                    SYN_generik_param_t* gp = bis_feld_zgr_element(*syntax->markierungen, i);
+                    if (arg->art == AST_KNOTEN_SPEZIFIZIERUNG_BEZEICHNER &&
+                        bis_text_ist_gleich(gp->name, arg->spezifizierung->bezeichner.name))
+                    {
+                        gp->vorlage_name = vorlage_name;
+                        gp->vorlage_spez = vorlage;
+                        gp->vorlage_index = bis_feld_anzahl(*typ_argumente);
+                    }
+                }
+            }
+        }
+        bis_feld_zgr_hinzufügen(speicher, typ_argumente, arg);
+        if (!spf_syn_passt(syntax, SPF_GLIED_STRICHPUNKT))
+        {
+            break;
+        }
+    }
+    SPF_glied_t* zu = spf_syn_erwarte(speicher, syntax, SPF_GLIED_EKLAMMER_ZU);
+    if (zu != NULL)
+    {
+        vorlage->spanne = spf_spanne_bereich(vorlage->spanne, zu->spanne);
+    }
+}
+
 static SYN_knoten_t*
 spf_syn_spezifizierung_einlesen_kern(BIS_speicher_t* speicher, SPF_syntax_t* syntax)
 {
@@ -4622,60 +4680,18 @@ spf_syn_spezifizierung_einlesen_kern(BIS_speicher_t* speicher, SPF_syntax_t* syn
         erg->spezifizierung->bezeichner.typ_argumente = bis_feld_zgr(speicher, sizeof(SYN_knoten_t));
 
         // Optionale Generik-Argumente: `Liste[T]`, `Option[g32]`, `Matrix[d32; 4]`
-        if (spf_syn_passt(syntax, SPF_GLIED_EKLAMMER_AUF))
-        {
-            while (!spf_syn_ist(syntax, SPF_GLIED_EKLAMMER_ZU, 0) && !spf_syn_dateiende(syntax))
-            {
-                SYN_knoten_t* arg = NULL;
-                SPF_glied_t* g0 = spf_syn_glied(syntax, 0);
-                if (g0->art == SPF_GLIED_GANZZAHL || g0->art == SPF_GLIED_MINUS ||
-                    spf_syn_ist_schlüsselwort(syntax, SCHLÜSSELWORT_WAHR, 0) ||
-                    spf_syn_ist_schlüsselwort(syntax, SCHLÜSSELWORT_UNWAHR, 0))
-                {
-                    arg = spf_syn_ausdruck_einlesen(speicher, syntax);
-                }
-                else
-                {
-                    // `Name[?X]` ohne Schranke: ob X Typ oder Konstante ist, steht erst in der Vorlage
-                    w32 offen = spf_syn_ist(syntax, SPF_GLIED_FRAGEZEICHEN, 0) &&
-                                spf_syn_ist(syntax, SPF_GLIED_BEZEICHNER, 1) &&
-                                (spf_syn_ist(syntax, SPF_GLIED_STRICHPUNKT, 2) ||
-                                 spf_syn_ist(syntax, SPF_GLIED_EKLAMMER_ZU, 2));
-                    arg = spf_syn_spezifizierung_einlesen(speicher, syntax);
-                    if (offen && syntax->markierungen != NULL)
-                    {
-                        for (g32 i = 0; i < bis_feld_anzahl(*syntax->markierungen); ++i)
-                        {
-                            SYN_generik_param_t* gp = bis_feld_zgr_element(*syntax->markierungen, i);
-                            if (arg->art == AST_KNOTEN_SPEZIFIZIERUNG_BEZEICHNER &&
-                                bis_text_ist_gleich(gp->name, arg->spezifizierung->bezeichner.name))
-                            {
-                                gp->vorlage_name = name->text;
-                                gp->vorlage_index = bis_feld_anzahl(erg->spezifizierung->bezeichner.typ_argumente);
-                            }
-                        }
-                    }
-                }
-                bis_feld_zgr_hinzufügen(speicher, &erg->spezifizierung->bezeichner.typ_argumente, arg);
-                if (!spf_syn_passt(syntax, SPF_GLIED_STRICHPUNKT))
-                {
-                    break;
-                }
-            }
-            SPF_glied_t* zu = spf_syn_erwarte(speicher, syntax, SPF_GLIED_EKLAMMER_ZU);
-            if (zu != NULL)
-            {
-                erg->spanne = spf_spanne_bereich(name->spanne, zu->spanne);
-            }
-        }
+        spf_syn_spezifizierung_typ_argumente_einlesen(
+            speicher, syntax, erg, name->text, &erg->spezifizierung->bezeichner.typ_argumente);
 
-        // Optionaler assoziierter Typ: `Ego/Element`, `T/Element`
+        // Optionaler assoziierter Typ oder Modultyp: `Ego/Element`, `T/Element`, `Modul/Typ`, `Modul/Typ[T; N]`
         while (spf_syn_ist(syntax, SPF_GLIED_PISA, 0) && spf_syn_ist(syntax, SPF_GLIED_BEZEICHNER, 1))
         {
             spf_syn_weiter(syntax, 1); // '/'
             SPF_glied_t* feld = spf_syn_weiter(syntax, 1);
             erg = syn_spezifizierung_assoziiert(
                 speicher, spf_spanne_bereich(erg->spanne, feld->spanne), erg, NULL, feld->text);
+            spf_syn_spezifizierung_typ_argumente_einlesen(
+                speicher, syntax, erg, feld->text, &erg->spezifizierung->assoziiert.typ_argumente);
         }
 
         return erg;

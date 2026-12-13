@@ -368,6 +368,7 @@ struct SYN_generik_param_t
     // Nur Routinen (`?`-Markierungen, k/polymorphism.md)
     g32 argument_position;   // `?T | typ` und `?n | G32`: Stelle im Aufruf, sonst -1
     BIS_text_t vorlage_name; // `Name[?X]`: ob X Typ oder Konstante ist, sagt die Vorlage `Name`
+    struct SYN_knoten_t* vorlage_spez; // `Name[?X]` bzw. `Modul/Name[?X]`: volle Vorlagen-Spezifizierung
     g32 vorlage_index;
 };
 
@@ -668,6 +669,7 @@ struct SYN_spezifizierung_t
             SYN_knoten_t* basis_spez;
             SYN_knoten_t* vertrag_spez;
             BIS_text_t name;
+            BIS_Feld(SYN_knoten_t*) typ_argumente;
         } assoziiert;
     };
 };

@@ -1,0 +1,43 @@
+## Beispielprogramm: Generische Typen aus Modulen (`Modul/Typ[T]`, sss-p7o)
+## Ausführen: e/sss d/beispiel_modul_generik.sss
+## Nativ:     e/sss --backend x64 -o e/beispiel_modul_generik.exe d/beispiel_modul_generik.sss
+
+G || #import "modul_generik_ring.sss".
+
+Breite || (r | *G/Ring[?T; ?N]) -> N64
+{
+    ergo N.
+}
+
+HoleErsten || (r | *G/Ring[?T; ?N]) -> T
+{
+    ergo r/Erster().
+}
+
+Größe || (?T | typ; anzahl | N64) -> N64
+{
+    leer | []T = {}.
+    ergo anzahl + leer/länge.
+}
+
+Ausführen || () -> G32
+{
+    r1 | G/Ring[G32; 3] = G/Mache().
+    r2 | G/Ring[G64; G/STANDARD] = { /daten = {100; 200; 300}; /kopf = { /id = 2 } }.
+    r3 | G/Ring3[G32] = r1.
+    o  | G/Opt[G32] = /Voll(r3/kopf/id).
+
+    kap |= r1/Kapazität().
+    br  |= Breite(&r1).
+    e1  |= HoleErsten(&r1).
+    e2  |= HoleErsten(&r2).
+    gr  |= Größe(G/Ring[G32; 3]; 5).
+    annahme(kap == 3 ∧ br == 3).
+    annahme(e1 == 10 ∧ e2 == 100 ∧ gr == 5).
+
+    erg | G32 = weiche o { /Voll(v) => v. /Leer => 0. }.
+    annahme(erg == 7).
+
+    #ausgabe »Modul/Typ[T]: ok«
+    ergo 0.
+}

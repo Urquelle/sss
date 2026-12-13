@@ -807,6 +807,7 @@ sem_init(
     semantik->aktuelles_ego_typ = NULL;
     semantik->aktuelles_impl = NULL;
     bis_sf_init(&semantik->impls);
+    bis_sf_init(&semantik->monomorph_typen);
     bis_sf_init(&semantik->monomorph_routinen);
     semantik->monomorph_typen_cache = bis_tabelle_erstellen(speicher);
     bis_tabelle_init(speicher, semantik->monomorph_typen_cache, 32);
@@ -963,6 +964,22 @@ sem_import_impls_übernehmen(BIS_speicher_t* speicher, SEM_t* semantik, SPF_modu
         {
             SEM_impl_eintrag_t* neu = bis_sf_anfügen(speicher, &semantik->impls);
             *neu = *eintrag;
+        }
+    }
+
+    anzahl = bis_sf_anzahl(&quelle->monomorph_typen);
+    for (n64 i = 0; i < anzahl; ++i)
+    {
+        SEM_monomorph_typ_t* eintrag = bis_sf_element(&quelle->monomorph_typen, i);
+        if (eintrag->datentyp == NULL)
+        {
+            continue;
+        }
+        if (bis_tabelle_suchen(semantik->monomorph_typen_cache, eintrag->schlüssel) == NULL)
+        {
+            SEM_monomorph_typ_t* neu = bis_sf_anfügen(speicher, &semantik->monomorph_typen);
+            *neu = *eintrag;
+            bis_tabelle_setzen(speicher, semantik->monomorph_typen_cache, neu->schlüssel, neu->datentyp);
         }
     }
 
@@ -1134,6 +1151,7 @@ sem_deklarationen_registrieren(BIS_speicher_t* speicher, SEM_t* semantik)
             imp->modul_quelle = dekl_knoten->spanne.von.quelldatei.größe > 0
                 ? dekl_knoten->spanne.von.quelldatei
                 : (semantik->asb != NULL ? semantik->asb->dateiname : bis_text(""));
+            imp->modul_zone = semantik->global;
             bis_sf_init(&imp->methoden);
             bis_sf_init(&imp->assoziierte_typen);
             bis_sf_init(&imp->assoziierte_konstanten);
@@ -1231,6 +1249,7 @@ sem_deklarationen_registrieren(BIS_speicher_t* speicher, SEM_t* semantik)
                 {
                     SEM_datentyp_t* datentyp = sem_datentyp_schablone(speicher, dekl_knoten);
                     datentyp->ist_generisch_vorlage = (bis_feld_anzahl(deklaration->generik_parameter) > 0);
+                    datentyp->modul_zone = semantik->zone;
                     SEM_symbol_t symbol = sem_symbol_datentyp(
                         speicher, dekl_knoten->spanne, SYM_DATENTYP, SYM_UNBEHANDELT, name, datentyp);
                     symbol.knoten = dekl_knoten;
@@ -1255,6 +1274,7 @@ sem_deklarationen_registrieren(BIS_speicher_t* speicher, SEM_t* semantik)
                 {
                     SEM_datentyp_t* datentyp = sem_datentyp_variante(speicher, NULL, dekl_knoten);
                     datentyp->ist_generisch_vorlage = (bis_feld_anzahl(deklaration->generik_parameter) > 0);
+                    datentyp->modul_zone = semantik->zone;
                     SEM_symbol_t symbol = sem_symbol_datentyp(
                         speicher, dekl_knoten->spanne, SYM_DATENTYP, SYM_UNBEHANDELT, name, datentyp);
                     symbol.knoten = dekl_knoten;
@@ -1279,6 +1299,7 @@ sem_deklarationen_registrieren(BIS_speicher_t* speicher, SEM_t* semantik)
                 {
                     SEM_datentyp_t* datentyp = sem_datentyp_vertrag(speicher, dekl_knoten);
                     datentyp->ist_generisch_vorlage = (bis_feld_anzahl(deklaration->generik_parameter) > 0);
+                    datentyp->modul_zone = semantik->zone;
                     SEM_symbol_t symbol = sem_symbol_datentyp(
                         speicher, dekl_knoten->spanne, SYM_DATENTYP, SYM_UNBEHANDELT, name, datentyp);
                     symbol.knoten = dekl_knoten;
@@ -1304,6 +1325,7 @@ sem_deklarationen_registrieren(BIS_speicher_t* speicher, SEM_t* semantik)
                     SEM_datentyp_t* datentyp = sem_datentyp(speicher, SPF_DATENTYP_ART_EINHEIT, 0, false, SPF_DATENTYP_MERKMAL_0);
                     datentyp->deklaration = dekl_knoten;
                     datentyp->ist_generisch_vorlage = (bis_feld_anzahl(deklaration->generik_parameter) > 0);
+                    datentyp->modul_zone = semantik->zone;
                     SEM_symbol_t symbol = sem_symbol_datentyp(
                         speicher, dekl_knoten->spanne, SYM_DATENTYP, SYM_UNBEHANDELT, name, datentyp);
                     symbol.knoten = dekl_knoten;
@@ -3859,28 +3881,58 @@ sem_spezifizierung_analysieren(
 
         case AST_KNOTEN_SPEZIFIZIERUNG_ASSOZIIERT:
         {
-            // `Modul/Typ`: ein Typ aus einem importierten Modul
+            // `Modul/Typ` bzw. `Modul/Typ[T; N]` (auch verschachtelt `A/B/Typ[T]`): Typ aus einem importierten Modul
             SYN_knoten_t* basis_spez = spezifizierung->assoziiert.basis_spez;
-            if (basis_spez != NULL && basis_spez->art == AST_KNOTEN_SPEZIFIZIERUNG_BEZEICHNER &&
-                !Spezifizierung_Gültig(spezifizierung->assoziiert.vertrag_spez))
+            if (!Spezifizierung_Gültig(spezifizierung->assoziiert.vertrag_spez))
             {
-                SEM_symbol_t* modul = sem_bezeichner_analysieren(
-                    speicher, semantik, basis_spez->spezifizierung->bezeichner.name);
-                if (modul != NULL && modul->art == SYM_MODUL && modul->zone != NULL)
+                SEM_symbol_t* modul = sem_spezifizierung_modul_suchen(semantik, semantik->zone, basis_spez, false);
+                if (modul != NULL && modul->zone != NULL)
                 {
+                    sem_spezifizierung_modul_suchen(semantik, semantik->zone, basis_spez, true);
                     BIS_text_t name = spezifizierung->assoziiert.name;
                     SEM_symbol_t* typ = spf_sem_zone_symbol_suchen(modul->zone, name, false);
-                    if (typ == NULL || typ->art != SYM_DATENTYP || typ->datentyp == NULL ||
-                        typ->datentyp->ist_generisch_vorlage)
+                    if (typ == NULL || typ->art != SYM_DATENTYP || typ->datentyp == NULL)
                     {
                         spf_diagnostik_melden_fehler_unbekannter_datentyp(
                             speicher, semantik->diagnostik, knoten->spanne, name);
                         sem_korrektur_name(speicher, semantik, modul->zone, name, true);
                         return semantik->typen.ungültig;
                     }
-                    erg = typ->datentyp;
-                    sem_verweis(semantik, basis_spez->spanne, modul);
                     sem_verweis(semantik, knoten->spanne, typ);
+                    if (sem_alias_ist_offen(speicher, semantik, typ, knoten->spanne))
+                    {
+                        return semantik->typen.ungültig;
+                    }
+
+                    BIS_feld_t targs = spezifizierung->assoziiert.typ_argumente;
+                    if (bis_feld_anzahl(targs) > 0)
+                    {
+                        if (!typ->datentyp->ist_generisch_vorlage)
+                        {
+                            spf_diagnostik_melden_fehler_generik(
+                                speicher, semantik->diagnostik, knoten->spanne,
+                                bis_text("Nicht-generischer Typ akzeptiert keine Typargumente."));
+                            return semantik->typen.ungültig;
+                        }
+                        semantik->hinter_zeiger = hinter_zeiger;
+                        erg = sem_generik_typ_instanziieren(speicher, semantik, typ, targs, knoten->spanne);
+                    }
+                    else if (typ->datentyp->ist_generisch_vorlage)
+                    {
+                        semantik->hinter_zeiger = hinter_zeiger;
+                        erg = sem_generik_typ_instanziieren(speicher, semantik, typ, targs, knoten->spanne);
+                    }
+                    else
+                    {
+                        erg = typ->datentyp;
+                    }
+                    if (erg != NULL && erg->ist_undurchsichtig && !unter_zeiger)
+                    {
+                        spf_diagnostik_melden_fehler_fremd(
+                            speicher, semantik->diagnostik, knoten->spanne,
+                            bis_text("Ein undurchsichtiger Typ ('fremd typ') ist nur direkt hinter '*' erlaubt."));
+                        return semantik->typen.ungültig;
+                    }
                     break;
                 }
             }
@@ -3904,6 +3956,20 @@ sem_spezifizierung_analysieren(
                     speicher, semantik->diagnostik, knoten->spanne,
                     bis_text("Assoziierter Typ wurde auf diesem Typ nicht gefunden."));
                 return semantik->typen.ungültig;
+            }
+            if (bis_feld_anzahl(spezifizierung->assoziiert.typ_argumente) > 0)
+            {
+                if (!adt->ist_generisch_vorlage || adt->symbol == NULL)
+                {
+                    spf_diagnostik_melden_fehler_generik(
+                        speicher, semantik->diagnostik, knoten->spanne,
+                        bis_text("Nicht-generischer Typ akzeptiert keine Typargumente."));
+                    return semantik->typen.ungültig;
+                }
+                semantik->hinter_zeiger = hinter_zeiger;
+                erg = sem_generik_typ_instanziieren(
+                    speicher, semantik, adt->symbol, spezifizierung->assoziiert.typ_argumente, knoten->spanne);
+                break;
             }
             erg = adt;
         } break;
@@ -8119,6 +8185,26 @@ sem_verweise_typ(SEM_t* semantik, SYN_knoten_t* spez, const BIS_feld_t* generik,
         case AST_KNOTEN_SPEZIFIZIERUNG_DYN:
             sem_verweise_typ(semantik, s->dyn.vertrag_spez, generik, tiefe + 1);
             break;
+
+        case AST_KNOTEN_SPEZIFIZIERUNG_ASSOZIIERT:
+        {
+            SEM_symbol_t* modul = !Spezifizierung_Gültig(s->assoziiert.vertrag_spez)
+                ? sem_spezifizierung_modul_suchen(semantik, semantik->zone, s->assoziiert.basis_spez, true)
+                : NULL;
+            if (modul != NULL && modul->zone != NULL)
+            {
+                sem_verweis(semantik, spez->spanne, spf_sem_zone_symbol_suchen(modul->zone, s->assoziiert.name, false));
+            }
+            else
+            {
+                sem_verweise_typ(semantik, s->assoziiert.basis_spez, generik, tiefe + 1);
+                sem_verweise_typ(semantik, s->assoziiert.vertrag_spez, generik, tiefe + 1);
+            }
+            for (g32 i = 0; i < bis_feld_anzahl(s->assoziiert.typ_argumente); ++i)
+            {
+                sem_verweise_typ(semantik, bis_feld_zgr_element(s->assoziiert.typ_argumente, i), generik, tiefe + 1);
+            }
+        } break;
 
         default:
             break;

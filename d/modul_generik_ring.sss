@@ -1,0 +1,33 @@
+## Hilfsmodul für d/beispiel_modul_generik.sss: generische Typen aus einem Modul
+
+STANDARD || 3.
+
+Kopf || schablone
+{
+    id | G32.
+}
+
+Ring[T; N | N64] || schablone
+{
+    daten | [N]T.
+    kopf  | Kopf.
+}
+
+impl[T; N | N64] Ring[T; N]
+{
+    Kapazität || (*ego) -> N64 { ergo N. }
+    Erster    || (*ego) -> T   { ergo ego/daten[0]. }
+}
+
+Opt[T] || variante
+{
+    Leer.
+    Voll | T.
+}
+
+Ring3[T] || typ = Ring[T; 3].
+
+Mache || () -> Ring[G32; 3]
+{
+    ergo { /daten = {10; 20; 30}; /kopf = { /id = 7 } }.
+}

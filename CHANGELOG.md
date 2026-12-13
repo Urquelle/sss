@@ -6,6 +6,9 @@ Das Format orientiert sich an [Keep a Changelog](https://keepachangelog.com/de/1
 
 ## [Unreleased]
 
+### Behoben
+- **Generische Typen aus Modulen (`sss-p7o`):** `Modul/Typ[T]` (z. B. `G/Ring[G32; 3]`, auch verschachtelt `A/B/Typ[T]`, mit Konstanten-Argumenten wie `G/GRÖSSE`, Standard-Argumenten, assoziierten Typen, `?`-Unifizierung `G/Ring[?T; ?N]`, Schranke `?R | G/Ring` und als Argument für `?T | typ`) wird in Typangaben jetzt eingelesen und aufgelöst statt als `E0030 Unbekannter Datentyp` abgelehnt zu werden. Ausprägungen generischer Modultypen nutzen den Namensbereich ihres Ursprungsmoduls, teilen ihre Typ-Identität über Modulgrenzen und trennen gleichnamige Vorlagen verschiedener Module sauber im Cache. Beispiel `d/beispiel_modul_generik.sss`.
+
 ## [0.20.0] - 2026-12-12
 
 ### Hinzugefügt

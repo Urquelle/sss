@@ -107,6 +107,7 @@ modul_prüfer_alle_prüfungen_ausführen(SPF_schöpfer_t* schöpfer, Modul_Prüf
     modul_prüfer_ausführen(schöpfer, prüfer, bis_text("Modul #import Zyklenprüfung (Selbst & Indirekt)"), modul_prüfer_import_zyklen_prüfen, ausgabe);
     modul_prüfer_ausführen(schöpfer, prüfer, bis_text("Modul #lade relativ und Zyklenprüfung"), modul_prüfer_lade_relativ_und_zyklen_prüfen, ausgabe);
     modul_prüfer_ausführen(schöpfer, prüfer, bis_text("Modul Fehler-Propagation und fehlende Datei"), modul_prüfer_fehler_propagation_und_fehlende_datei_prüfen, ausgabe);
+    modul_prüfer_ausführen(schöpfer, prüfer, bis_text("Modul Generische Typen: Modul/Typ[T] (sss-p7o)"), modul_prüfer_generische_typen_aus_modulen_prüfen, ausgabe);
 }
 
 Prüfung_Ergebnis
@@ -394,6 +395,129 @@ modul_prüfer_fehler_propagation_und_fehlende_datei_prüfen(SPF_schöpfer_t* sch
     SEM_t* sem2 = qs_modul_analysieren(&lokal, "app2.sss", "X || #import »existiert_nicht.sss«.\n", false, NULL);
     TEST_ANNAHME_GL_G32(1, spf_diagnostik_hat_meldung(*sem2->diagnostik, SPF_FEHLER_KENNUNG_DATEI_EINLESEN),
         "Fehlende Import-Datei muss DATEI_EINLESEN melden");
+
+    return prüfung_ergebnis_erfolg();
+}
+
+Prüfung_Ergebnis
+modul_prüfer_generische_typen_aus_modulen_prüfen(SPF_schöpfer_t* schöpfer, Modul_Prüfer* prüfer)
+{
+    (void)prüfer;
+    QS_virtuelle_datei_t dateien[] = {
+        {
+            .pfad = "gen/ring.sss",
+            .inhalt =
+                "GRÖSSE || 3.\n"
+                "Kopf || schablone { id | G32. }\n"
+                "Punkt || schablone { x | G32. y | G32. }\n"
+                "Behälter || vertrag { Element | typ. }\n"
+                "Ring[T; N | N64] || schablone { daten | [N]T. kopf | Kopf. }\n"
+                "impl[T; N | N64] Ring[T; N]\n"
+                "{\n"
+                "    Kapazität || (*ego) -> N64 { ergo N. }\n"
+                "}\n"
+                "impl[T; N | N64] Behälter für Ring[T; N]\n"
+                "{\n"
+                "    Element || typ = T.\n"
+                "}\n"
+                "Box[T = G32] || schablone { wert | T. }\n"
+                "Opt[T] || variante { Leer. Voll | T. }\n"
+                "Ring3[T] || typ = Ring[T; 3].\n"
+                "Mache || () -> Ring[G32; 3] { ergo { /daten = {1; 2; 3}; /kopf = { /id = 9 } }. }\n",
+            .lese_anzahl = 0,
+        },
+        {
+            .pfad = "gen/wrapper.sss",
+            .inhalt = "G || #import »ring.sss«.\n",
+            .lese_anzahl = 0,
+        },
+        {
+            .pfad = "gen/anderes.sss",
+            .inhalt = "Ring[T] || schablone { anderes | T. }\n",
+            .lese_anzahl = 0,
+        },
+    };
+    SPF_schöpfer_t lokal = qs_modul_schöpfer_neu(schöpfer->pspeicher, dateien, 3);
+
+    // 1. Gültige Typangaben: Modul/Typ[T; N], verschachtelt A/G/Typ[T; N], Konstanten-Arg, Standard-Arg,
+    //    assoziierter Typ, ?-Unifizierung, Typ-Argument für ?T | typ, gleichnamige Vorlage in anderem Modul
+    SEM_t* sem_ok = qs_modul_analysieren(
+        &lokal,
+        "gen/haupt.sss",
+        "G || #import »ring.sss«.\n"
+        "W || #import »wrapper.sss«.\n"
+        "A || #import »anderes.sss«.\n"
+        "Zeige || vertrag { Wert || (*ego) -> G32. }\n"
+        "impl[T; N | N64] Zeige für G/Ring[T; N]\n"
+        "{\n"
+        "    Wert || (*ego) -> G32 { ergo ego/kopf/id. }\n"
+        "}\n"
+        "Breite || (r | *G/Ring[?T; ?N]) -> N64 { ergo N. }\n"
+        "NurRing || (r | *?R | G/Ring) -> G32 { ergo 1. }\n"
+        "Größe || (?T | typ; n | N64) -> N64 { f | []T = {}. ergo n + f/länge. }\n"
+        "PrüfeTyp || (?T | typ) -> G32 { #wenn T == G/Ring[G32; 3] { ergo 1. } sonst { ergo 0. } }\n"
+        "Ausführen || () -> G32\n"
+        "{\n"
+        "    r1 | G/Ring[G32; 3] = G/Mache().\n"
+        "    r2 | W/G/Ring[G32; G/GRÖSSE] = r1.\n"
+        "    r3 | G/Ring3[G32] = r2.\n"
+        "    e  | G/Ring[G32; 3]/Element = r3/daten[0].\n"
+        "    b  | G/Box = { /wert = e }.\n"
+        "    o  | G/Opt[G32] = /Voll(b/wert).\n"
+        "    a  | A/Ring[G32] = { /anderes = 5 }.\n"
+        "    z  | *G/Ring[G32; 3] = &r1.\n"
+        "    n1 |= Breite(&r1) + z/Kapazität() + Größe(G/Ring[G32; 3]; 1).\n"
+        "    n2 |= NurRing(&r1) + r1/Wert() + PrüfeTyp(G/Ring[G32; 3]).\n"
+        "    ergo G32(n1) + n2 + a/anderes.\n"
+        "}\n",
+        true,
+        NULL);
+    TEST_ANNAHME_GL_G32(0, bis_feld_anzahl(sem_ok->diagnostik->meldungen),
+        "Modul/Typ[T; N] samt Methoden, ?-Unifizierung, Standard- und Konstanten-Argumenten muss fehlerfrei sein");
+
+    // 2. Fehler: Nicht-generischer Modultyp mit Typargumenten
+    SEM_t* sem_f1 = qs_modul_analysieren(
+        &lokal,
+        "gen/f1.sss",
+        "G || #import »ring.sss«.\n"
+        "Ausführen || () -> G32 { p | G/Punkt[G32] = {}. ergo 0. }\n",
+        true,
+        NULL);
+    TEST_ANNAHME_GL_G32(1, spf_diagnostik_hat_meldung(*sem_f1->diagnostik, SPF_FEHLER_KENNUNG_GENERIK_FEHLER),
+        "Nicht-generischer Modultyp mit Typargumenten muss GENERIK-Fehler melden");
+
+    // 3. Fehler: Generischer Modultyp ohne erforderliche Typargumente
+    SEM_t* sem_f2 = qs_modul_analysieren(
+        &lokal,
+        "gen/f2.sss",
+        "G || #import »ring.sss«.\n"
+        "Ausführen || () -> G32 { r | G/Ring = {}. ergo 0. }\n",
+        true,
+        NULL);
+    TEST_ANNAHME_GL_G32(1, spf_diagnostik_hat_meldung(*sem_f2->diagnostik, SPF_FEHLER_KENNUNG_GENERIK_FEHLER),
+        "Generischer Modultyp ohne erforderliche Typargumente muss GENERIK-Fehler melden");
+
+    // 4. Fehler: Zu viele Typargumente bei Modultyp
+    SEM_t* sem_f3 = qs_modul_analysieren(
+        &lokal,
+        "gen/f3.sss",
+        "G || #import »ring.sss«.\n"
+        "Ausführen || () -> G32 { r | G/Ring[G32; 3; 4] = {}. ergo 0. }\n",
+        true,
+        NULL);
+    TEST_ANNAHME_GL_G32(1, spf_diagnostik_hat_meldung(*sem_f3->diagnostik, SPF_FEHLER_KENNUNG_GENERIK_FEHLER),
+        "Zu viele Typargumente bei Modultyp müssen GENERIK-Fehler melden");
+
+    // 5. Fehler: Unbekannter Modultyp mit Typargumenten
+    SEM_t* sem_f4 = qs_modul_analysieren(
+        &lokal,
+        "gen/f4.sss",
+        "G || #import »ring.sss«.\n"
+        "Ausführen || () -> G32 { r | G/Unbekannt[G32] = {}. ergo 0. }\n",
+        true,
+        NULL);
+    TEST_ANNAHME_GL_G32(1, spf_diagnostik_hat_meldung(*sem_f4->diagnostik, SPF_FEHLER_KENNUNG_UNBEKANNTER_DATENTYP),
+        "Unbekannter Modultyp mit Typargumenten muss UNBEKANNTER_DATENTYP melden");
 
     return prüfung_ergebnis_erfolg();
 }

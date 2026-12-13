@@ -93,6 +93,7 @@ polymorphie_prüfer_alle_prüfungen_ausführen(SPF_schöpfer_t* schöpfer, Polym
 {
     polymorphie_prüfer_prüfung_ausführen(schöpfer, prüfer, bis_text("?-Parameter in VM und nativ (-O0/-O2)"), polymorphie_prüfer_ausführung_prüfen, ausgabe);
     polymorphie_prüfer_prüfung_ausführen(schöpfer, prüfer, bis_text("?-Parameter: Diagnosen"), polymorphie_prüfer_fehler_prüfen, ausgabe);
+    polymorphie_prüfer_prüfung_ausführen(schöpfer, prüfer, bis_text("Generische Typen aus Modulen: Modul/Typ[T] in VM und nativ"), polymorphie_prüfer_modul_generik_prüfen, ausgabe);
 }
 
 Prüfung_Ergebnis
@@ -193,6 +194,99 @@ polymorphie_prüfer_fehler_prüfen(SPF_schöpfer_t* schöpfer, Polymorphie_Prüf
     }
 #undef QS_A
 
+    bis_speicher_arena_zerstören(&sp);
+    return prüfung_ergebnis_erfolg();
+}
+
+Prüfung_Ergebnis
+polymorphie_prüfer_modul_generik_prüfen(SPF_schöpfer_t* schöpfer, Polymorphie_Prüfer* prüfer)
+{
+    (void)schöpfer;
+    (void)prüfer;
+    BIS_speicher_t sp = bis_speicher_arena(BIS_SPEICHER_MERKMAL_0);
+    BIS_betriebssystem_t bs = bis_bs();
+
+    BIS_text_t modul_pfad = bis_text("e/qs_p7o_ring.sss");
+    TEST_ANNAHME(bis_bs_datei_schreiben(&bs, modul_pfad, bis_text(
+        "STANDARD || 3.\n"
+        "Kopf || schablone { id | G32. }\n"
+        "Ring[T; N | N64] || schablone { daten | [N]T. kopf | Kopf. }\n"
+        "impl[T; N | N64] Ring[T; N]\n"
+        "{\n"
+        "    Kapazität || (*ego) -> N64 { ergo N. }\n"
+        "    Erster    || (*ego) -> T   { ergo ego/daten[0]. }\n"
+        "}\n"
+        "Opt[T] || variante { Leer. Voll | T. }\n"
+        "Ring3[T] || typ = Ring[T; 3].\n"
+        "Mache || () -> Ring[G32; 3] { ergo { /daten = {10; 20; 30}; /kopf = { /id = 7 } }. }\n")),
+        "Moduldatei schreiben");
+
+    const char* quelle =
+        "G || #import \"qs_p7o_ring.sss\".\n"
+        "Breite || (r | *G/Ring[?T; ?N]) -> N64 { ergo N. }\n"
+        "HoleErsten || (r | *G/Ring[?T; ?N]) -> T { ergo r/Erster(). }\n"
+        "Größe || (?T | typ; n | N64) -> N64 { f | []T = {}. ergo n + f/länge. }\n"
+        "Ausführen || () -> G32\n"
+        "{\n"
+        "    r | G/Ring[G32; 3] = G/Mache().\n"
+        "    r2 | G/Ring[G64; G/STANDARD] = { /daten = {100; 200; 300}; /kopf = { /id = 2 } }.\n"
+        "    r3 | G/Ring3[G32] = r.\n"
+        "    o | G/Opt[G32] = /Voll(r3/kopf/id).\n"
+        "    annahme(r/Kapazität() == 3 ∧ Breite(&r) == 3).\n"
+        "    annahme(HoleErsten(&r) == 10 ∧ HoleErsten(&r2) == 100).\n"
+        "    annahme(r2/Kapazität() == 3 ∧ Größe(G/Ring[G32; 3]; 5) == 5).\n"
+        "    erg | G32 = weiche o { /Voll(v) => v. /Leer => 0. }.\n"
+        "    annahme(erg == 7).\n"
+        "    #ausgabe 4242\n"
+        "    ergo 0.\n"
+        "}\n";
+
+#if defined(_WIN32) || defined(WIN32)
+    const char* exe = "e/qs_p7o.exe";
+#else
+    const char* exe = "e/qs_p7o";
+#endif
+
+    const SPF_opt_stufe_e stufen[] = {SPF_OPT_STUFE_O0, SPF_OPT_STUFE_O2};
+    for (g32 i = 0; i < 2; ++i)
+    {
+        SPF_ir_modul_t* modul = qs_x64_text_zu_ir(
+            &sp, bs, bis_text("e/qs_p7o_haupt.sss"), bis_text((char*)quelle),
+            SPF_SICHERHEIT_DEBUG, stufen[i]);
+        if (modul == NULL)
+        {
+            bis_bs_datei_löschen(&bs, modul_pfad);
+        }
+        TEST_ANNAHME(modul != NULL, "IR fehlt");
+
+        char ausgabe[1024] = {0};
+        g32 code = -1;
+        TEST_ANNAHME(qs_x64_nativ_bauen_und_ausführen(&sp, &bs, modul, exe, &code, ausgabe, (g64)sizeof(ausgabe)),
+            "Verknüpfen");
+        if (code != 0)
+        {
+            fprintf(stderr, "%s\n", ausgabe);
+        }
+        TEST_ANNAHME_GL_G32(0, code, "Natives Programm muss mit 0 enden");
+        TEST_ANNAHME(strstr(ausgabe, "4242") != NULL, "Ausgabe fehlt");
+
+        SPF_diagnostik_t* diag = spf_diagnostik(&sp);
+        SPF_backend_t backend = spf_vm_backend();
+        void* art = backend.Übersetzen(&sp, modul, diag);
+        TEST_ANNAHME(art != NULL, "VM-Übersetzung");
+        SPF_ausgabe_puffer_t puffer;
+        bis_sf_init(&puffer);
+        SPF_backend_optionen_t opt = {.ausgabe_puffer = &puffer};
+        SPF_backend_ergebnis_t erg = backend.Ausführen(&sp, art, bis_text("Ausführen"), opt);
+        if (!erg.erfolgreich)
+        {
+            fprintf(stderr, "%.*s\n", (int)erg.fehler_text.größe, erg.fehler_text.daten);
+        }
+        TEST_ANNAHME(erg.erfolgreich, "VM-Ausführung");
+        TEST_ANNAHME(bis_sf_anzahl(&puffer) >= 4, "VM-Ausgabe fehlt");
+    }
+
+    bis_bs_datei_löschen(&bs, modul_pfad);
     bis_speicher_arena_zerstören(&sp);
     return prüfung_ergebnis_erfolg();
 }

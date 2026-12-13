@@ -168,6 +168,86 @@ sem_methode_ir_name_bilden(
     return sem_text_kopieren(speicher, buf, n > 0 ? (g64)n : 0);
 }
 
+static SEM_symbol_t*
+sem_spezifizierung_modul_suchen(
+    SEM_t* semantik,
+    SEM_zone_t* zone,
+    SYN_knoten_t* spez,
+    w32 verweise_melden)
+{
+    if (spez == NULL || zone == NULL || spez->spezifizierung == NULL)
+    {
+        return NULL;
+    }
+    if (spez->art == AST_KNOTEN_SPEZIFIZIERUNG_BEZEICHNER)
+    {
+        if (bis_feld_anzahl(spez->spezifizierung->bezeichner.typ_argumente) > 0)
+        {
+            return NULL;
+        }
+        SEM_symbol_t* sym = spf_sem_zone_symbol_suchen(zone, spez->spezifizierung->bezeichner.name, true);
+        if (sym != NULL && sym->art == SYM_MODUL && sym->zone != NULL)
+        {
+            if (verweise_melden)
+            {
+                sem_verweis(semantik, spez->spanne, sym);
+            }
+            return sym;
+        }
+        return NULL;
+    }
+    if (spez->art == AST_KNOTEN_SPEZIFIZIERUNG_ASSOZIIERT)
+    {
+        if (Spezifizierung_Gültig(spez->spezifizierung->assoziiert.vertrag_spez) ||
+            bis_feld_anzahl(spez->spezifizierung->assoziiert.typ_argumente) > 0)
+        {
+            return NULL;
+        }
+        SEM_symbol_t* basis = sem_spezifizierung_modul_suchen(
+            semantik, zone, spez->spezifizierung->assoziiert.basis_spez, verweise_melden);
+        if (basis == NULL || basis->zone == NULL)
+        {
+            return NULL;
+        }
+        SEM_symbol_t* sym = spf_sem_zone_symbol_suchen(basis->zone, spez->spezifizierung->assoziiert.name, false);
+        if (sym != NULL && sym->art == SYM_MODUL && sym->zone != NULL)
+        {
+            if (verweise_melden)
+            {
+                sem_verweis(semantik, spez->spanne, sym);
+            }
+            return sym;
+        }
+        return NULL;
+    }
+    return NULL;
+}
+
+static SEM_symbol_t*
+sem_spezifizierung_symbol_suchen(SEM_t* semantik, SEM_zone_t* zone, SYN_knoten_t* spez)
+{
+    if (spez == NULL || zone == NULL || spez->spezifizierung == NULL)
+    {
+        return NULL;
+    }
+    if (spez->art == AST_KNOTEN_SPEZIFIZIERUNG_BEZEICHNER)
+    {
+        return spf_sem_zone_symbol_suchen(zone, spez->spezifizierung->bezeichner.name, true);
+    }
+    if (spez->art == AST_KNOTEN_SPEZIFIZIERUNG_ASSOZIIERT &&
+        !Spezifizierung_Gültig(spez->spezifizierung->assoziiert.vertrag_spez))
+    {
+        SEM_symbol_t* modul = sem_spezifizierung_modul_suchen(
+            semantik, zone, spez->spezifizierung->assoziiert.basis_spez, false);
+        if (modul == NULL || modul->zone == NULL)
+        {
+            return NULL;
+        }
+        return spf_sem_zone_symbol_suchen(modul->zone, spez->spezifizierung->assoziiert.name, false);
+    }
+    return NULL;
+}
+
 static w32
 sem_spez_enthaelt_wert_ego(SYN_knoten_t* spez, w32 hinter_zeiger)
 {
@@ -181,6 +261,24 @@ sem_spez_enthaelt_wert_ego(SYN_knoten_t* spez, w32 hinter_zeiger)
                 return !hinter_zeiger;
             }
             BIS_feld_t targs = spez->spezifizierung->bezeichner.typ_argumente;
+            for (g32 i = 0; i < bis_feld_anzahl(targs); ++i)
+            {
+                SYN_knoten_t* a = bis_feld_zgr_element(targs, i);
+                if (a->kategorie == AST_KNOTEN_KATEGORIE_SPEZIFIZIERUNG &&
+                    sem_spez_enthaelt_wert_ego(a, false))
+                {
+                    return true;
+                }
+            }
+            return false;
+        }
+        case AST_KNOTEN_SPEZIFIZIERUNG_ASSOZIIERT:
+        {
+            if (sem_spez_enthaelt_wert_ego(spez->spezifizierung->assoziiert.basis_spez, false))
+            {
+                return true;
+            }
+            BIS_feld_t targs = spez->spezifizierung->assoziiert.typ_argumente;
             for (g32 i = 0; i < bis_feld_anzahl(targs); ++i)
             {
                 SYN_knoten_t* a = bis_feld_zgr_element(targs, i);
@@ -617,7 +715,9 @@ sem_impl_eintrag_vorbereiten(
     impl->ist_vorbereitet = true;
 
     SYN_knoten_t* dekl = impl->deklaration;
-    SEM_zone_t* basis_zone = extra_zone != NULL ? extra_zone : semantik->global;
+    SEM_zone_t* basis_zone = extra_zone != NULL
+        ? extra_zone
+        : (impl->modul_zone != NULL ? impl->modul_zone : semantik->global);
 
     SEM_zone_t* vorher_zone = semantik->zone;
     semantik->zone = basis_zone;
@@ -901,7 +1001,9 @@ sem_impl_eintrag_analysieren(
     }
     impl->ist_analysiert = true;
 
-    SEM_zone_t* basis_zone = extra_zone != NULL ? extra_zone : semantik->global;
+    SEM_zone_t* basis_zone = extra_zone != NULL
+        ? extra_zone
+        : (impl->modul_zone != NULL ? impl->modul_zone : semantik->global);
     SEM_zone_t* impl_zone = spf_sem_zone(speicher, bis_text("impl_rumpf"), basis_zone);
     SEM_symbol_t ego_sym = sem_symbol_datentyp(
         speicher, impl->deklaration->spanne, SYM_DATENTYP, SYM_BEHANDELT, bis_text(SCHLÜSSELWORT_EGO_TYP), impl->ziel_typ);
@@ -934,13 +1036,29 @@ sem_impl_eintrag_analysieren(
 static SEM_datentyp_t*
 sem_generik_schranke_vorlage(SEM_t* semantik, SYN_knoten_t* schranke)
 {
-    if (schranke == NULL || schranke->art != AST_KNOTEN_SPEZIFIZIERUNG_BEZEICHNER ||
-        bis_feld_anzahl(schranke->spezifizierung->bezeichner.typ_argumente) > 0)
+    if (schranke == NULL || schranke->spezifizierung == NULL)
     {
         return NULL;
     }
-    SEM_symbol_t* symbol = spf_sem_zone_symbol_suchen(
-        semantik->zone, schranke->spezifizierung->bezeichner.name, true);
+    if (schranke->art == AST_KNOTEN_SPEZIFIZIERUNG_BEZEICHNER)
+    {
+        if (bis_feld_anzahl(schranke->spezifizierung->bezeichner.typ_argumente) > 0)
+        {
+            return NULL;
+        }
+    }
+    else if (schranke->art == AST_KNOTEN_SPEZIFIZIERUNG_ASSOZIIERT)
+    {
+        if (bis_feld_anzahl(schranke->spezifizierung->assoziiert.typ_argumente) > 0)
+        {
+            return NULL;
+        }
+    }
+    else
+    {
+        return NULL;
+    }
+    SEM_symbol_t* symbol = sem_spezifizierung_symbol_suchen(semantik, semantik->zone, schranke);
     if (symbol == NULL || symbol->art != SYM_DATENTYP || symbol->datentyp == NULL ||
         !symbol->datentyp->ist_generisch_vorlage || symbol->datentyp->art == SPF_DATENTYP_ART_VERTRAG)
     {
@@ -953,12 +1071,17 @@ sem_generik_schranke_vorlage(SEM_t* semantik, SYN_knoten_t* schranke)
 // analysieren stieße die Felder seiner Schablone an, die genau diese `impl` brauchen können, und
 // meldete Unbekanntes ein zweites Mal
 static SEM_datentyp_t*
-sem_impl_kopf_typ(BIS_speicher_t* speicher, SEM_t* semantik, SYN_knoten_t* spez)
+sem_impl_kopf_typ(BIS_speicher_t* speicher, SEM_t* semantik, SEM_zone_t* basis_zone, SYN_knoten_t* spez)
 {
-    if (spez->art == AST_KNOTEN_SPEZIFIZIERUNG_BEZEICHNER &&
-        bis_feld_anzahl(spez->spezifizierung->bezeichner.typ_argumente) == 0)
+    SEM_zone_t* zone = basis_zone != NULL ? basis_zone : semantik->global;
+    w32 ohne_targs = (spez->art == AST_KNOTEN_SPEZIFIZIERUNG_BEZEICHNER &&
+                      bis_feld_anzahl(spez->spezifizierung->bezeichner.typ_argumente) == 0) ||
+                     (spez->art == AST_KNOTEN_SPEZIFIZIERUNG_ASSOZIIERT &&
+                      !Spezifizierung_Gültig(spez->spezifizierung->assoziiert.vertrag_spez) &&
+                      bis_feld_anzahl(spez->spezifizierung->assoziiert.typ_argumente) == 0);
+    if (ohne_targs)
     {
-        SEM_symbol_t* symbol = spf_sem_zone_symbol_suchen(semantik->global, spez->spezifizierung->bezeichner.name, true);
+        SEM_symbol_t* symbol = sem_spezifizierung_symbol_suchen(semantik, zone, spez);
         if (symbol == NULL)
         {
             return NULL;
@@ -970,7 +1093,7 @@ sem_impl_kopf_typ(BIS_speicher_t* speicher, SEM_t* semantik, SYN_knoten_t* spez)
         }
     }
     SEM_zone_t* vorher = semantik->zone;
-    semantik->zone = semantik->global;
+    semantik->zone = zone;
     SEM_datentyp_t* typ = sem_spezifizierung_analysieren(speicher, semantik, syn_knoten_klonen(speicher, spez));
     semantik->zone = vorher;
     return typ;
@@ -1003,11 +1126,11 @@ sem_schranke_erfüllt(BIS_speicher_t* speicher, SEM_t* semantik, SEM_datentyp_t*
             continue;
         }
         imp->wird_gesucht = true;
-        SEM_datentyp_t* v = sem_impl_kopf_typ(speicher, semantik, vspez);
+        SEM_datentyp_t* v = sem_impl_kopf_typ(speicher, semantik, imp->modul_zone, vspez);
         // Das Ziel erst auswerten, wenn der Vertrag passt
         if (Datentyp_Gültig(v) && v->art == SPF_DATENTYP_ART_VERTRAG && sem_vertrag_hat_super(v, vertrag))
         {
-            SEM_datentyp_t* z = sem_impl_kopf_typ(speicher, semantik, zspez);
+            SEM_datentyp_t* z = sem_impl_kopf_typ(speicher, semantik, imp->modul_zone, zspez);
             erg = Datentyp_Gültig(z) && sem_datentyp_ist_gleich_nominal(z, typ);
         }
         imp->wird_gesucht = false;
@@ -1166,8 +1289,23 @@ sem_impl_für_typ_instanziieren(
         if (!vorlage_imp->ist_generisch_vorlage || vorlage_imp->deklaration == NULL) continue;
 
         SYN_knoten_t* zspez = vorlage_imp->deklaration->deklaration->impl.ziel_spez;
-        if (zspez == NULL || zspez->art != AST_KNOTEN_SPEZIFIZIERUNG_BEZEICHNER) continue;
-        if (!bis_text_ist_gleich(zspez->spezifizierung->bezeichner.name, vorlage_name)) continue;
+        if (zspez == NULL ||
+            (zspez->art != AST_KNOTEN_SPEZIFIZIERUNG_BEZEICHNER &&
+             zspez->art != AST_KNOTEN_SPEZIFIZIERUNG_ASSOZIIERT))
+        {
+            continue;
+        }
+        SEM_zone_t* imp_zone = vorlage_imp->modul_zone != NULL ? vorlage_imp->modul_zone : semantik->global;
+        SEM_symbol_t* z_sym = sem_spezifizierung_symbol_suchen(semantik, imp_zone, zspez);
+        if (z_sym != NULL && z_sym->art == SYM_DATENTYP && z_sym->datentyp != NULL)
+        {
+            if (z_sym->datentyp != ziel_typ->generik_vorlage) continue;
+        }
+        else if (zspez->art != AST_KNOTEN_SPEZIFIZIERUNG_BEZEICHNER ||
+                 !bis_text_ist_gleich(zspez->spezifizierung->bezeichner.name, vorlage_name))
+        {
+            continue;
+        }
 
         // Cache-Schluessel: "<impl_idx>:<monomorph_name>"
         char kbuf[512];
@@ -1211,8 +1349,11 @@ sem_impl_für_typ_instanziieren(
             konst_args[k] = *(g64*)bis_feld_zgr_element(ziel_typ->generik_konst_args, k);
         }
 
+        SEM_zone_t* aufrufer_global = semantik->global;
+        semantik->global = imp_zone;
         SEM_zone_t* bzone = sem_generik_bindungs_zone_erstellen(
             speicher, semantik, gparams, typ_args, konst_args, ist_konst, gp_anz);
+        semantik->global = aufrufer_global;
 
         // Bedingte wobei-Schranken still pruefen (wenn nicht erfuellt, gilt dieses bedingte impl fuer diesen Typ nicht)
         w32 schranken_ok = sem_generik_schranken_prüfen(
@@ -1249,6 +1390,7 @@ sem_impl_für_typ_instanziieren(
         neu->ziel_typ = ziel_typ;
         neu->ist_generisch_vorlage = false;
         neu->modul_quelle = vorlage_imp->modul_quelle;
+        neu->modul_zone = vorlage_imp->modul_zone;
         bis_sf_init(&neu->methoden);
         bis_sf_init(&neu->assoziierte_typen);
         bis_sf_init(&neu->assoziierte_konstanten);
@@ -1339,6 +1481,13 @@ sem_generik_typ_instanziieren(
             return semantik->typen.ungültig;
         }
 
+        // Standard-Argumente stammen aus dem Modul der Vorlage, ausdrückliche vom Aufrufer
+        SEM_zone_t* arg_vorher_zone = semantik->zone;
+        if (i >= arg_anz && vorlage_sym->datentyp != NULL && vorlage_sym->datentyp->modul_zone != NULL)
+        {
+            semantik->zone = vorlage_sym->datentyp->modul_zone;
+        }
+
         if (gp->ist_konst)
         {
             g64 kw = 0;
@@ -1352,9 +1501,23 @@ sem_generik_typ_instanziieren(
                         bis_text("Konstanten-Generik-Argument muss zur Übersetzungszeit bekannt sein."));
                 }
             }
-            else if (arg_k->art == AST_KNOTEN_SPEZIFIZIERUNG_BEZEICHNER)
+            else if (arg_k->art == AST_KNOTEN_SPEZIFIZIERUNG_BEZEICHNER ||
+                     arg_k->art == AST_KNOTEN_SPEZIFIZIERUNG_ASSOZIIERT)
             {
-                SEM_symbol_t* ksym = sem_bezeichner_analysieren(speicher, semantik, arg_k->spezifizierung->bezeichner.name);
+                SEM_symbol_t* ksym = NULL;
+                if (arg_k->art == AST_KNOTEN_SPEZIFIZIERUNG_BEZEICHNER)
+                {
+                    ksym = sem_bezeichner_analysieren(speicher, semantik, arg_k->spezifizierung->bezeichner.name);
+                }
+                else
+                {
+                    SEM_symbol_t* mod = sem_spezifizierung_modul_suchen(
+                        semantik, semantik->zone, arg_k->spezifizierung->assoziiert.basis_spez, true);
+                    if (mod != NULL && mod->zone != NULL)
+                    {
+                        ksym = spf_sem_zone_symbol_suchen(mod->zone, arg_k->spezifizierung->assoziiert.name, false);
+                    }
+                }
                 sem_verweis(semantik, arg_k->spanne, ksym);
                 if (ksym != NULL && ksym->hat_konst_wert)
                 {
@@ -1394,12 +1557,14 @@ sem_generik_typ_instanziieren(
             }
             if (!Datentyp_Gültig(adt))
             {
+                semantik->zone = arg_vorher_zone;
                 spf_diagnostik_melden_fehler_unbekannter_datentyp(
                     speicher, semantik->diagnostik, arg_k->spanne, bis_text("Typargument"));
                 return semantik->typen.ungültig;
             }
             typ_args[i] = adt;
         }
+        semantik->zone = arg_vorher_zone;
     }
 
     // Mit offenen Parametern steht nicht fest, welche Zweige zur Vorlage gehören
@@ -1415,9 +1580,13 @@ sem_generik_typ_instanziieren(
         }
     }
 
-    // Cache pruefen
+    // Cache pruefen (Vorlagen-Zeiger trennt gleichnamige Typen aus verschiedenen Modulen)
     BIS_text_t mname = sem_monomorph_name_bilden(speicher, vorlage_sym->name, typ_args, konst_args, ist_konst, gp_anz);
-    SEM_datentyp_t* gecacht = (SEM_datentyp_t*)bis_tabelle_suchen(semantik->monomorph_typen_cache, mname);
+    char cache_buf[640];
+    int cache_len = snprintf(cache_buf, sizeof(cache_buf), "%p:%.*s",
+        (void*)vorlage_sym->datentyp, (int)mname.größe, mname.daten);
+    BIS_text_t cache_schlüssel = sem_text_kopieren(speicher, cache_buf, cache_len > 0 ? (g64)cache_len : 0);
+    SEM_datentyp_t* gecacht = (SEM_datentyp_t*)bis_tabelle_suchen(semantik->monomorph_typen_cache, cache_schlüssel);
     if (gecacht != NULL)
     {
         // Zurückgestellt, jetzt aber als Wert gebraucht
@@ -1425,12 +1594,22 @@ sem_generik_typ_instanziieren(
         {
             sem_datentyp_abschließen(speicher, semantik, gecacht->symbol, gecacht, false);
         }
+        else if (gecacht->status == SPF_DATENTYP_STATUS_BEHANDELT && gecacht->generik_vorlage != NULL)
+        {
+            sem_impl_für_typ_instanziieren(speicher, semantik, gecacht);
+        }
         return gecacht;
     }
 
-    // Bindungszone & Schranken pruefen
+    // Bindungszone & Schranken pruefen (die Vorlage sieht die Namen ihres eigenen Moduls)
+    SEM_zone_t* aufrufer_global = semantik->global;
+    if (vorlage_sym->datentyp != NULL && vorlage_sym->datentyp->modul_zone != NULL)
+    {
+        semantik->global = vorlage_sym->datentyp->modul_zone;
+    }
     SEM_zone_t* bzone = sem_generik_bindungs_zone_erstellen(
         speicher, semantik, gparams, typ_args, konst_args, ist_konst, gp_anz);
+    semantik->global = aufrufer_global;
     sem_generik_schranken_prüfen(
         speicher, semantik, gparams, dekl->deklaration->wobei_schranken,
         typ_args, ist_konst, gp_anz, bzone, spanne, false);
@@ -1446,7 +1625,9 @@ sem_generik_typ_instanziieren(
         semantik->zone = vorher;
         if (Datentyp_Gültig(erg))
         {
-            bis_tabelle_setzen(speicher, semantik->monomorph_typen_cache, mname, erg);
+            bis_tabelle_setzen(speicher, semantik->monomorph_typen_cache, cache_schlüssel, erg);
+            SEM_monomorph_typ_t eintrag = { .schlüssel = cache_schlüssel, .datentyp = erg };
+            bis_sf_hinzufügen(speicher, &semantik->monomorph_typen, eintrag);
         }
         return erg;
     }
@@ -1461,6 +1642,7 @@ sem_generik_typ_instanziieren(
         ? sem_datentyp_schablone(speicher, klon)
         : sem_datentyp_variante(speicher, NULL, klon);
     neu_dt->generik_vorlage = vorlage_sym->datentyp;
+    neu_dt->modul_zone = vorlage_sym->datentyp != NULL ? vorlage_sym->datentyp->modul_zone : NULL;
     neu_dt->monomorph_name = mname;
     neu_dt->generik_typ_args = bis_feld_zgr(speicher, sizeof(SEM_datentyp_t*));
     neu_dt->generik_konst_args = bis_feld_zgr(speicher, sizeof(g64));
@@ -1478,7 +1660,9 @@ sem_generik_typ_instanziieren(
     klon->datentyp = neu_dt;
 
     // VOR Analyse cachen fuer rekursive generische Typen (z. B. Liste[T] { naechster | *Liste[T]. })
-    bis_tabelle_setzen(speicher, semantik->monomorph_typen_cache, mname, neu_dt);
+    bis_tabelle_setzen(speicher, semantik->monomorph_typen_cache, cache_schlüssel, neu_dt);
+    SEM_monomorph_typ_t typ_eintrag = { .schlüssel = cache_schlüssel, .datentyp = neu_dt };
+    bis_sf_hinzufügen(speicher, &semantik->monomorph_typen, typ_eintrag);
 
     neu_dt->bindungs_zone = bzone;
     if (hinter_zeiger && semantik->layout_tiefe > 0)
@@ -1661,11 +1845,13 @@ sem_generik_arten_klären(SEM_t* semantik, SEM_symbol_t* vorlage_sym, BIS_Feld(S
     for (g32 i = 0; i < bis_feld_anzahl(gparams); ++i)
     {
         SYN_generik_param_t* gp = bis_feld_zgr_element(gparams, i);
-        if (gp->vorlage_name.größe == 0 || gp->ist_konst)
+        if ((gp->vorlage_spez == NULL && gp->vorlage_name.größe == 0) || gp->ist_konst)
         {
             continue;
         }
-        SEM_symbol_t* typ = spf_sem_zone_symbol_suchen(zone, gp->vorlage_name, true);
+        SEM_symbol_t* typ = gp->vorlage_spez != NULL
+            ? sem_spezifizierung_symbol_suchen(semantik, zone, gp->vorlage_spez)
+            : spf_sem_zone_symbol_suchen(zone, gp->vorlage_name, true);
         if (typ == NULL || typ->art != SYM_DATENTYP || typ->knoten == NULL || typ->knoten->deklaration == NULL)
         {
             continue;
@@ -1708,6 +1894,21 @@ sem_generik_hat_markierung(SYN_knoten_t* spez)
             }
             return false;
 
+        case AST_KNOTEN_SPEZIFIZIERUNG_ASSOZIIERT:
+            if (sem_generik_hat_markierung(s->assoziiert.basis_spez) ||
+                sem_generik_hat_markierung(s->assoziiert.vertrag_spez))
+            {
+                return true;
+            }
+            for (g32 i = 0; i < bis_feld_anzahl(s->assoziiert.typ_argumente); ++i)
+            {
+                if (sem_generik_hat_markierung(bis_feld_zgr_element(s->assoziiert.typ_argumente, i)))
+                {
+                    return true;
+                }
+            }
+            return false;
+
         case AST_KNOTEN_SPEZIFIZIERUNG_ZEIGER:
             return sem_generik_hat_markierung(s->zeiger.basis);
 
@@ -1726,6 +1927,53 @@ sem_generik_hat_markierung(SYN_knoten_t* spez)
 
         default:
             return false;
+    }
+}
+
+static void sem_generik_unifizieren(
+    SYN_knoten_t* param_spez,
+    SEM_datentyp_t* arg_dt,
+    BIS_Feld(SYN_generik_param_t*) gparams,
+    SEM_datentyp_t** gebunden_typen,
+    g64* gebunden_konst,
+    w32* gebunden_mask);
+
+static void
+sem_generik_unifizieren_targs(
+    BIS_feld_t targs,
+    SEM_datentyp_t* arg_dt,
+    BIS_Feld(SYN_generik_param_t*) gparams,
+    SEM_datentyp_t** gebunden_typen,
+    g64* gebunden_konst,
+    w32* gebunden_mask)
+{
+    g32 ta_anz = bis_feld_anzahl(targs);
+    if (ta_anz == 0 || arg_dt->generik_vorlage == NULL ||
+        bis_feld_anzahl(arg_dt->generik_typ_args) != ta_anz)
+    {
+        return;
+    }
+    for (g32 k = 0; k < ta_anz; ++k)
+    {
+        SYN_knoten_t* ta = bis_feld_zgr_element(targs, k);
+        if (ta->kategorie != AST_KNOTEN_KATEGORIE_SPEZIFIZIERUNG)
+        {
+            continue;
+        }
+        g32 i = ta->art == AST_KNOTEN_SPEZIFIZIERUNG_BEZEICHNER && ta->spezifizierung->ist_bestimmend
+            ? sem_generik_index(gparams, ta->spezifizierung->bezeichner.name)
+            : -1;
+        if (i >= 0 && ((SYN_generik_param_t*)bis_feld_zgr_element(gparams, i))->ist_konst)
+        {
+            if (!gebunden_mask[i])
+            {
+                gebunden_konst[i] = *(g64*)bis_feld_zgr_element(arg_dt->generik_konst_args, k);
+                gebunden_mask[i] = true;
+            }
+            continue;
+        }
+        SEM_datentyp_t* konkret = *(SEM_datentyp_t**)bis_feld_zgr_element(arg_dt->generik_typ_args, k);
+        sem_generik_unifizieren(ta, konkret, gparams, gebunden_typen, gebunden_konst, gebunden_mask);
     }
 }
 
@@ -1757,35 +2005,17 @@ sem_generik_unifizieren(
                 return;
             }
             // Generischer Container wie `Option[?T]` oder `Liste[?T]`
-            BIS_feld_t targs = param_spez->spezifizierung->bezeichner.typ_argumente;
-            g32 ta_anz = bis_feld_anzahl(targs);
-            if (ta_anz == 0 || arg_dt->generik_vorlage == NULL ||
-                bis_feld_anzahl(arg_dt->generik_typ_args) != ta_anz)
-            {
-                return;
-            }
-            for (g32 k = 0; k < ta_anz; ++k)
-            {
-                SYN_knoten_t* ta = bis_feld_zgr_element(targs, k);
-                if (ta->kategorie != AST_KNOTEN_KATEGORIE_SPEZIFIZIERUNG)
-                {
-                    continue;
-                }
-                g32 i = ta->art == AST_KNOTEN_SPEZIFIZIERUNG_BEZEICHNER && ta->spezifizierung->ist_bestimmend
-                    ? sem_generik_index(gparams, ta->spezifizierung->bezeichner.name)
-                    : -1;
-                if (i >= 0 && ((SYN_generik_param_t*)bis_feld_zgr_element(gparams, i))->ist_konst)
-                {
-                    if (!gebunden_mask[i])
-                    {
-                        gebunden_konst[i] = *(g64*)bis_feld_zgr_element(arg_dt->generik_konst_args, k);
-                        gebunden_mask[i] = true;
-                    }
-                    continue;
-                }
-                SEM_datentyp_t* konkret = *(SEM_datentyp_t**)bis_feld_zgr_element(arg_dt->generik_typ_args, k);
-                sem_generik_unifizieren(ta, konkret, gparams, gebunden_typen, gebunden_konst, gebunden_mask);
-            }
+            sem_generik_unifizieren_targs(
+                param_spez->spezifizierung->bezeichner.typ_argumente,
+                arg_dt, gparams, gebunden_typen, gebunden_konst, gebunden_mask);
+        } break;
+
+        case AST_KNOTEN_SPEZIFIZIERUNG_ASSOZIIERT:
+        {
+            // Generischer Container aus einem Modul: `G/Ring[?T; ?N]`
+            sem_generik_unifizieren_targs(
+                param_spez->spezifizierung->assoziiert.typ_argumente,
+                arg_dt, gparams, gebunden_typen, gebunden_konst, gebunden_mask);
         } break;
 
         case AST_KNOTEN_SPEZIFIZIERUNG_ZEIGER:
@@ -1941,7 +2171,16 @@ sem_ausdruck_als_typ(BIS_speicher_t* speicher, SYN_knoten_t* knoten)
             w32 ist_index = knoten->art == AST_KNOTEN_AUSDRUCK_INDEX;
             SYN_knoten_t* basis = ist_index ? a->index.basis : a->generik_instanz.basis;
             SYN_knoten_t* spez = sem_ausdruck_als_typ(speicher, basis);
-            if (spez == NULL || spez->art != AST_KNOTEN_SPEZIFIZIERUNG_BEZEICHNER)
+            BIS_feld_t* ziel_targs = NULL;
+            if (spez != NULL && spez->art == AST_KNOTEN_SPEZIFIZIERUNG_BEZEICHNER)
+            {
+                ziel_targs = &spez->spezifizierung->bezeichner.typ_argumente;
+            }
+            else if (spez != NULL && spez->art == AST_KNOTEN_SPEZIFIZIERUNG_ASSOZIIERT)
+            {
+                ziel_targs = &spez->spezifizierung->assoziiert.typ_argumente;
+            }
+            else
             {
                 return NULL;
             }
@@ -1952,8 +2191,9 @@ sem_ausdruck_als_typ(BIS_speicher_t* speicher, SYN_knoten_t* knoten)
                 SYN_knoten_t* als_typ = sem_ausdruck_als_typ(speicher, arg);
                 // Konstante Argumente (`Matrix[G32; 4]`) bleiben Ausdrücke
                 bis_feld_zgr_hinzufügen(
-                    speicher, &spez->spezifizierung->bezeichner.typ_argumente, als_typ != NULL ? als_typ : arg);
+                    speicher, ziel_targs, als_typ != NULL ? als_typ : arg);
             }
+            spez->spanne = knoten->spanne;
             return spez;
         }
 

@@ -20,6 +20,7 @@ typedef struct SEM_impl_methode_t      SEM_impl_methode_t;
 typedef struct SEM_impl_assoz_typ_t    SEM_impl_assoz_typ_t;
 typedef struct SEM_impl_assoz_konst_t  SEM_impl_assoz_konst_t;
 typedef struct SEM_impl_eintrag_t      SEM_impl_eintrag_t;
+typedef struct SEM_monomorph_typ_t     SEM_monomorph_typ_t;
 typedef struct SEM_monomorph_routine_t SEM_monomorph_routine_t;
 typedef struct SEM_t                   SEM_t;
 
@@ -57,6 +58,7 @@ struct SEM_impl_eintrag_t
     SEM_datentyp_t* ziel_typ;
     w32 ist_generisch_vorlage;
     BIS_text_t modul_quelle;
+    SEM_zone_t* modul_zone;
     BIS_SegmentFeld(SEM_impl_methode_t) methoden;
     BIS_SegmentFeld(SEM_impl_assoz_typ_t) assoziierte_typen;
     BIS_SegmentFeld(SEM_impl_assoz_konst_t) assoziierte_konstanten;
@@ -65,6 +67,12 @@ struct SEM_impl_eintrag_t
     w32 ist_analysiert;
     w32 verworfen; // wie bei den Routinen-Ausprägungen
     w32 super_geprüft; // Super-Verträge geprüft, auch bei aus Modulen übernommenen
+};
+
+struct SEM_monomorph_typ_t
+{
+    BIS_text_t schlüssel;
+    SEM_datentyp_t* datentyp;
 };
 
 struct SEM_monomorph_routine_t
@@ -169,6 +177,7 @@ struct SEM_t
     SEM_datentyp_t* aktuelles_ego_typ;
     SEM_impl_eintrag_t* aktuelles_impl;
     BIS_SegmentFeld(SEM_impl_eintrag_t) impls;
+    BIS_SegmentFeld(SEM_monomorph_typ_t) monomorph_typen;
     BIS_SegmentFeld(SEM_monomorph_routine_t) monomorph_routinen;
     BIS_tabelle_t* monomorph_typen_cache;
     BIS_tabelle_t* monomorph_routinen_cache;

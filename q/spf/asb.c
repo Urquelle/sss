@@ -534,6 +534,7 @@ syn_spezifizierung_assoziiert(
     erg->spezifizierung->assoziiert.basis_spez = basis_spez;
     erg->spezifizierung->assoziiert.vertrag_spez = vertrag_spez;
     erg->spezifizierung->assoziiert.name = name;
+    erg->spezifizierung->assoziiert.typ_argumente = bis_feld_zgr(speicher, sizeof(SYN_knoten_t));
     return erg;
 }
 // }}}
@@ -1573,6 +1574,14 @@ syn_spezifizierung_ausgeben(BIS_speicher_t* speicher, SYN_knoten_t* knoten, g32 
             syn_ausgabe(ausgabe, "Routine\n");
         } break;
 
+        case AST_KNOTEN_SPEZIFIZIERUNG_ASSOZIIERT:
+        {
+            syn_einschub_ausgeben(speicher, tiefe + 1, ausgabe);
+            syn_ausgabe(ausgabe, "Assoziiert\n");
+            syn_einschub_ausgeben(speicher, tiefe + 2, ausgabe);
+            bis_text_ausgeben(spezifizierung->assoziiert.name, ausgabe);
+        } break;
+
         case AST_KNOTEN_SPEZIFIZIERUNG_UNGÜLTIG:
         {
             syn_einschub_ausgeben(speicher, tiefe+1, ausgabe);
@@ -1924,6 +1933,7 @@ syn_knoten_klonen(BIS_speicher_t* speicher, SYN_knoten_t* knoten)
                     z->assoziiert.basis_spez = syn_knoten_klonen(speicher, q->assoziiert.basis_spez);
                     z->assoziiert.vertrag_spez = syn_knoten_klonen(speicher, q->assoziiert.vertrag_spez);
                     z->assoziiert.name = q->assoziiert.name;
+                    z->assoziiert.typ_argumente = syn_feld_knoten_klonen(speicher, q->assoziiert.typ_argumente);
                     break;
                 default:
                     break;
