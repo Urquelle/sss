@@ -887,6 +887,7 @@ struct SYN_anweisung_t
         {
             SYN_knoten_t* ausdruck;
             BIS_Feld(SYN_ergo_eintrag_t*) einträge;
+            g32 weiterreichen; // Semantik: `ergo F().` reicht so viele Werte des Aufrufs weiter (sonst 0)
         } res;
 
         struct

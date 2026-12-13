@@ -37,6 +37,10 @@ SicherTeilen || (a | G32; b | G32) -> (resultat | G32 = 0; fehler | FehlerOpt = 
   `ergo a.` with the trailing results missing, and for a bare `ergo.`, which returns all defaults.
   Leaving out any other result is an error.
 - A routine whose results all have defaults may end without `ergo`.
+- `ergo F().`, where `F` returns several values, passes all of them on, in order. The routine needs
+  at least as many results, with matching types, and defaults for any behind them. This also works
+  with `oder_ergo` (`ergo F() oder_ergo.` passes on the values without the error). A routine with a
+  single result takes the first value.
 - `oder_ergo` fills the remaining results of the routine it leaves with their defaults, otherwise
   with null. If null is no valid value (for example `*T`), give the result a default.
 

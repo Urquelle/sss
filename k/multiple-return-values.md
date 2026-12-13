@@ -49,6 +49,8 @@ Three forms of `ergo` are valid in a multi-return routine:
 
 A slot that `ergo` leaves out and that has no default is an error, also for `G32`. A routine whose slots all have a default may end without `ergo`. Named and positional entries cannot be mixed in one `ergo`.
 
+A single call that returns several values, as the only entry of `ergo` in a multi-return routine, **passes all of them on**: `ergo F().`, also in parentheses or with `oder_ergo` (which removes the error slot). The call's values fill the slots from the front with compatible types; slots behind them need a default, and more values than slots is an error. In a routine with a single result, `ergo F().` takes the first value.
+
 ### 2.3 Call-Site Destructuring & Discarding
 
 ```sss

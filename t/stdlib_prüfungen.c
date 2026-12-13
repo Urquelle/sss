@@ -164,6 +164,36 @@ stdlib_prüfer_abbruch_prüfen(SPF_schöpfer_t* schöpfer, Stdlib_Prüfer* prüf
     return prüfung_ergebnis_erfolg();
 }
 
+Prüfung_Ergebnis
+stdlib_prüfer_ergo_weiterreichen_prüfen(SPF_schöpfer_t* schöpfer, Stdlib_Prüfer* prüfer)
+{
+    (void)schöpfer;
+    (void)prüfer;
+    Prüfung_Ergebnis erg = qs_stdlib_programm_prüfen("t/stdlib/ergo_weiterreichen.sss");
+    if (!erg.erfolg)
+    {
+        return erg;
+    }
+
+    BIS_betriebssystem_t bs = bis_bs();
+#define QS_DREI "Drei || () -> (a | G32 = 0; b | G32 = 0; c | G32 = 0) { ergo 1; 2; 3. }\n"
+    static const char* const fälle[][2] = {
+        { QS_DREI "R || () -> (a | G32 = 0; b | G32 = 0) { ergo Drei(). }", "nicht 3 Werte weiterreichen" },
+        { "M || () -> (a | G32 = 0; t | Text = »«) { ergo 1; »x«. }\n"
+          "R || () -> (a | G32 = 0; b | G32 = 0) { ergo M(). }", "nicht kompatibel" },
+        { "P || () -> (a | G32 = 0; b | G32 = 0) { ergo 1; 2. }\n"
+          "R || () -> (a | G32; b | G32; c | G32) { ergo P(). }", "lässt die Rückgabe »c« aus" },
+        { "F || () -> (a | [3]G32; b | G32) { f | [3]G32. ergo f; 1. }\n"
+          "R || () -> (a | []G32 = {}; b | G32 = 0) { ergo F(). }", "nicht kompatibel" },
+    };
+#undef QS_DREI
+    for (size_t i = 0; i < sizeof(fälle) / sizeof(fälle[0]); ++i)
+    {
+        TEST_ANNAHME(qs_fremd_meldet(bs, fälle[i][0], fälle[i][1]), "Diagnose fehlt oder ist falsch");
+    }
+    return prüfung_ergebnis_erfolg();
+}
+
 static void
 stdlib_prüfer_prüfung_ausführen(
     SPF_schöpfer_t* schöpfer,
@@ -189,4 +219,5 @@ stdlib_prüfer_alle_prüfungen_ausführen(SPF_schöpfer_t* schöpfer, Stdlib_Pr�
     stdlib_prüfer_prüfung_ausführen(schöpfer, prüfer, bis_text("std/sammlung: Liste, Tabelle, Menge, Ring, Algorithmen"), stdlib_prüfer_sammlungen_prüfen, ausgabe);
     stdlib_prüfer_prüfung_ausführen(schöpfer, prüfer, bis_text("std/text: Textwirt, Suchen, Teilen, Zahlen lesen"), stdlib_prüfer_text_modul_prüfen, ausgabe);
     stdlib_prüfer_prüfung_ausführen(schöpfer, prüfer, bis_text("Panik und Speichermangel in jedem Modus"), stdlib_prüfer_abbruch_prüfen, ausgabe);
+    stdlib_prüfer_prüfung_ausführen(schöpfer, prüfer, bis_text("»ergo F().« reicht alle Werte weiter"), stdlib_prüfer_ergo_weiterreichen_prüfen, ausgabe);
 }

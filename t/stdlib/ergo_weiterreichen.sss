@@ -1,0 +1,96 @@
+## Prüfprogramm (t/stdlib_prüfungen.c): »ergo F().« reicht alle Werte weiter (sss-g3l)
+
+#lade "std/speicher.sss"
+
+Fehlschlag || variante { Keiner. Null. Text | Text. }
+Person || schablone { name | Text. alter | G32. }
+
+Teilen || (a | G32; b | G32) -> (q | G32 = 0; r | G32 = 0; fehler | Fehlschlag = /Keiner)
+{
+    wenn b == 0 { ergo fehler = /Text(»durch null«). }
+    ergo a : b; a % b.
+}
+
+Weiter || (a | G32; b | G32) -> (G32; G32; Fehlschlag) { ergo Teilen(a; b). }
+
+NurErfolg || (a | G32; b | G32) -> (q | G32 = 0; r | G32 = 0; fehler | Fehlschlag = /Keiner)
+{
+    ergo Teilen(a; b) oder_ergo.
+}
+
+Daten || () -> (p | Person; gruß | Text; zahlen | [2]G64; anzahl | G32; bruch | G32)
+{
+    z | [2]G64 = { 11; 12 }.
+    ergo { /name = »Ada«; /alter = 36 }; »hallo«; z; -7; 3.
+}
+
+## Verbunde, Verbreiterung (G32 -> G64, G32 -> D64), Standardwert am Ende und ein rufendes »final«
+Breiter || () -> (p | Person; gruß | Text; zahlen | [2]G64; anzahl | G64; bruch | D64; zusatz | Text = »Standard«)
+{
+    final { q; r; f |= Teilen(100; 7). }
+    ergo Daten().
+}
+
+Paar || (a | ?T; b | T) -> (erster | T; zweiter | T) { ergo a; b. }
+Getauscht || (a | ?T; b | T) -> (erster | T; zweiter | T) { ergo (Paar(b; a)). }
+
+Quelle || vertrag
+{
+    Liefere || (*ego) -> (wert | G32; rest | Text).
+}
+Kiste || schablone { wert | G32. }
+impl Quelle für Kiste
+{
+    Liefere || (*ego) -> (wert | G32; rest | Text) { ergo ego/wert; »Kiste«. }
+}
+UeberDyn || (q | *dyn Quelle) -> (wert | G32; rest | Text) { ergo q/Liefere(). }
+UeberTyp || (k | *Kiste) -> (wert | G32; rest | Text) { ergo k/Liefere(). }
+
+In_Schleife || (n | G32) -> (summe | G32; rest | G32)
+{
+    für i | 0..n
+    {
+        wenn i == n - 1 { ergo Paar(i; n). }
+    }
+    ergo 0; 0.
+}
+
+Ausführen || () -> G32
+{
+    q; r; f |= Weiter(17; 5).
+    annahme(q == 3 ∧ r == 2).
+    annahme(weiche f { /Keiner => wahr. sonst => unwahr. }).
+    q; r; f = Weiter(1; 0).
+    weiche f { /Text(t) => { annahme(t == »durch null«). } sonst => { unerreichbar. } }
+    q; r; f = NurErfolg(23; 4).
+    annahme(q == 5 ∧ r == 3).
+    q; r; f = NurErfolg(1; 0).
+    annahme(q == 0 ∧ r == 0).
+    weiche f { /Text(t) => { annahme(t == »durch null«). } sonst => { unerreichbar. } }
+
+    p; gruß; zahlen; anzahl; bruch; zusatz |= Breiter().
+    annahme(p/name == »Ada« ∧ p/alter == 36 ∧ gruß == »hallo« ∧ zahlen[0] == 11 ∧ zahlen[1] == 12).
+    annahme(anzahl == -7 ∧ bruch == 3,0 ∧ zusatz == »Standard«).
+
+    x; y |= Getauscht(»eins«; »zwei«).
+    annahme(x == »zwei« ∧ y == »eins«).
+
+    k | Kiste = { /wert = 41 }.
+    w; rest |= UeberDyn(&k).
+    annahme(w == 41 ∧ rest == »Kiste«).
+    w; rest = UeberTyp(&k).
+    annahme(w == 41 ∧ rest == »Kiste«).
+
+    s; t |= In_Schleife(5).
+    annahme(s == 4 ∧ t == 5).
+
+    ## FeldAnpassen reicht (feld; fehler) der ersten Anforderung weiter
+    speicher | [8]N8.
+    eng | Pufferwirt = Pufferwirt/Neu(speicher).
+    leer | []G32.
+    feld; fehler |= FeldAnpassen(leer; 4; &eng).
+    annahme(fehler == /KeinSpeicher ∧ feld/länge == 0).
+
+    #ausgabe 1618
+    ergo 0.
+}

@@ -3990,6 +3990,153 @@ senker_lokale_variable_senken(SPF_senker_t* s, SYN_knoten_t* dekl_knoten)
     }
 }
 
+// Direkt nach einem Aufruf mit `oder_ergo` und mehreren Rückgaben: Ist der letzte Wert ein Fehler, kehrt
+// die Routine mit ihm zurück; danach geht es im Erfolgsblock weiter. `err_sicher_slot` ist vor dem
+// Aufruf angelegt, wenn der Fehler ein Verbund ist.
+static void
+senker_oder_ergo_fehler_prüfen(
+    SPF_senker_t* s, SYN_knoten_t* oder_ergo, SEM_datentyp_t* callee_dt, SEM_datentyp_t* err_dt,
+    g32 err_sicher_slot)
+{
+    g32 k = bis_feld_anzahl(callee_dt->routine.rückgaben);
+    if (err_dt == NULL)
+    {
+        err_dt = *(SEM_datentyp_t**)bis_feld_zgr_element(callee_dt->routine.rückgaben, k - 1);
+    }
+    g32 err_val = senker_emit_ergebnis(s, k - 1, spf_ir_typ_von_datentyp(err_dt));
+
+    SPF_ir_typ_e tag_typ = senker_variante_tag_ir_typ(err_dt);
+    g32 tag_val = err_dt->variante.hat_payload
+        ? senker_variante_tag_laden(s, err_val, err_dt)
+        : senker_wert_anpassen(s, err_val, tag_typ);
+    SPF_ir_anweisung_t cmp = {
+        .op = SPF_IR_OP_UNGLEICH,
+        .typ = SPF_IR_TYP_BOOL,
+        .op1 = tag_val,
+        .op2 = senker_konst_ganz(s, tag_typ, 0),
+    };
+    g32 ist_fehler = senker_emit(s, cmp, true);
+
+    SPF_ir_block_t* b_fehler = spf_ir_block_hinzufügen(s->speicher, s->aktuelle_routine, bis_text("oder_ergo_fehler"));
+    g32 fehler_block = b_fehler->id;
+    SPF_ir_block_t* b_ok     = spf_ir_block_hinzufügen(s->speicher, s->aktuelle_routine, bis_text("oder_ergo_ok"));
+    g32 ok_block = b_ok->id;
+    senker_emit_verzweigung(s, ist_fehler, fehler_block, ok_block);
+
+    s->aktueller_block = fehler_block;
+    if (err_sicher_slot != SPF_IR_WERT_UNGÜLTIG)
+    {
+        senker_emit_kopieren(s, err_sicher_slot, err_val, senker_datentyp_größe(err_dt));
+        err_val = err_sicher_slot;
+    }
+    g32 umg_k = (s->aktuelle_routine_dt != NULL)
+        ? bis_feld_anzahl(s->aktuelle_routine_dt->routine.rückgaben)
+        : 1;
+    SEM_datentyp_t* umg_err_dt = (s->aktuelle_routine_dt != NULL && umg_k >= 1)
+        ? *(SEM_datentyp_t**)bis_feld_zgr_element(s->aktuelle_routine_dt->routine.rückgaben, umg_k - 1)
+        : err_dt;
+    err_val = senker_oder_ergo_wandeln(
+        s, err_val, umg_err_dt,
+        oder_ergo->ausdruck->oder_ergo.wandle_sym,
+        oder_ergo->ausdruck->oder_ergo.wandle_name);
+    senker_final_ausführen_bis(s, 0);
+    if (umg_k <= 1)
+    {
+        senker_emit_rückgabe(s, err_val);
+    }
+    else
+    {
+        g32* ret_vals = (g32*)s->speicher->Anfordern(s->speicher, (g64)umg_k * (g64)sizeof(g32));
+        for (g32 r = 0; r < umg_k - 1; ++r)
+        {
+            ret_vals[r] = senker_rückgabe_standardwert(s, s->aktuelle_routine_dt, r);
+        }
+        ret_vals[umg_k - 1] = err_val;
+        senker_emit_mehrfach_rückgabe(s, ret_vals, umg_k);
+    }
+
+    s->aktueller_block = ok_block;
+}
+
+static SYN_knoten_t*
+senker_ohne_klammern(SYN_knoten_t* knoten)
+{
+    while (knoten != NULL && knoten->art == AST_KNOTEN_AUSDRUCK_KLAMMER && knoten->ausdruck != NULL)
+    {
+        knoten = knoten->ausdruck->klammer.ausdruck;
+    }
+    return knoten;
+}
+
+// `ergo F().` mit mehreren Werten (die Semantik hat Anzahl und Typen geprüft)
+static void
+senker_ergo_weiterreichen(SPF_senker_t* s, SYN_anweisung_t* anw)
+{
+    SEM_datentyp_t* r_dt = s->aktuelle_routine_dt;
+    g32 erw_anz = bis_feld_anzahl(r_dt->routine.rückgaben);
+    g32 werte = anw->res.weiterreichen;
+    SYN_ergo_eintrag_t* eintrag = bis_feld_zgr_element(anw->res.einträge, 0);
+    SYN_knoten_t* quelle = senker_ohne_klammern(eintrag->ausdruck);
+    w32 ist_oder_ergo = quelle->art == AST_KNOTEN_AUSDRUCK_ODER_ERGO;
+    SYN_knoten_t* aufruf = ist_oder_ergo ? senker_ohne_klammern(quelle->ausdruck->oder_ergo.ausdruck) : quelle;
+    SEM_datentyp_t* callee_dt = aufruf->ausdruck->aufruf.basis->datentyp;
+
+    g32* vals = (g32*)s->speicher->Anfordern(s->speicher, (g64)erw_anz * (g64)sizeof(g32));
+    g32* plätze = (g32*)s->speicher->Anfordern(s->speicher, (g64)werte * (g64)sizeof(g32));
+    // Verbunde kommen als Adressen in den Stapel des Gerufenen: eigene Plätze vor dem Aufruf anlegen
+    for (g32 i = 0; i < werte; ++i)
+    {
+        SEM_datentyp_t* ziel = *(SEM_datentyp_t**)bis_feld_zgr_element(r_dt->routine.rückgaben, i);
+        plätze[i] = senker_ist_aggregat(ziel)
+            ? senker_emit_alloka(s, senker_datentyp_größe(ziel))
+            : SPF_IR_WERT_UNGÜLTIG;
+    }
+    SEM_datentyp_t* err_dt = NULL;
+    g32 err_sicher_slot = SPF_IR_WERT_UNGÜLTIG;
+    if (ist_oder_ergo)
+    {
+        g32 k = bis_feld_anzahl(callee_dt->routine.rückgaben);
+        err_dt = *(SEM_datentyp_t**)bis_feld_zgr_element(callee_dt->routine.rückgaben, k - 1);
+        if (senker_ist_aggregat(err_dt))
+        {
+            err_sicher_slot = senker_emit_alloka(s, senker_datentyp_größe(err_dt));
+        }
+    }
+
+    (void)senker_ausdruck_senken(s, aufruf);
+    if (senker_block_abgeschlossen(s))
+    {
+        return;
+    }
+
+    // Die Rückgaberegister sofort auslesen, mit den Typen des Gerufenen
+    for (g32 i = 0; i < werte; ++i)
+    {
+        SEM_datentyp_t* q = *(SEM_datentyp_t**)bis_feld_zgr_element(callee_dt->routine.rückgaben, i);
+        vals[i] = senker_emit_ergebnis(s, i, spf_ir_typ_von_datentyp(q));
+    }
+    if (ist_oder_ergo)
+    {
+        senker_oder_ergo_fehler_prüfen(s, quelle, callee_dt, err_dt, err_sicher_slot);
+    }
+    for (g32 i = 0; i < werte; ++i)
+    {
+        if (plätze[i] != SPF_IR_WERT_UNGÜLTIG)
+        {
+            SEM_datentyp_t* ziel = *(SEM_datentyp_t**)bis_feld_zgr_element(r_dt->routine.rückgaben, i);
+            senker_emit_kopieren(s, plätze[i], vals[i], senker_datentyp_größe(ziel));
+            vals[i] = plätze[i];
+        }
+    }
+    // Erst jetzt: Standardwerte dürfen rufen und den Stapel des Gerufenen überschreiben
+    for (g32 r = werte; r < erw_anz; ++r)
+    {
+        vals[r] = senker_rückgabe_standardwert(s, r_dt, r);
+    }
+    senker_final_ausführen_bis(s, 0);
+    senker_emit_mehrfach_rückgabe(s, vals, erw_anz);
+}
+
 static void
 senker_anweisung_senken(SPF_senker_t* s, SYN_knoten_t* knoten)
 {
@@ -4300,6 +4447,12 @@ senker_anweisung_senken(SPF_senker_t* s, SYN_knoten_t* knoten)
             BIS_feld_t einträge = anw->res.einträge;
             g32 e_anz = bis_feld_anzahl(einträge);
 
+            if (anw->res.weiterreichen >= 2)
+            {
+                senker_ergo_weiterreichen(s, anw);
+                break;
+            }
+
             // Mehrere Rückgaben oder ausgelassene mit Standardwert: `ergo a = 10; b = 20.`, `ergo a; b.`, `ergo.`
             w32 hat_benamt = false;
             for (g32 i = 0; i < e_anz; ++i)
@@ -4451,62 +4604,8 @@ senker_anweisung_senken(SPF_senker_t* s, SYN_knoten_t* knoten)
 
             if (ist_oder_ergo && aufruf != NULL && aufruf->ausdruck->aufruf.basis != NULL)
             {
-                SEM_datentyp_t* callee_dt = aufruf->ausdruck->aufruf.basis->datentyp;
-                g32 k = bis_feld_anzahl(callee_dt->routine.rückgaben);
-                SEM_datentyp_t* err_dt = err_dt_vorab != NULL
-                    ? err_dt_vorab
-                    : *(SEM_datentyp_t**)bis_feld_zgr_element(callee_dt->routine.rückgaben, k - 1);
-                g32 err_val = senker_emit_ergebnis(s, k - 1, spf_ir_typ_von_datentyp(err_dt));
-
-                SPF_ir_typ_e tag_typ = senker_variante_tag_ir_typ(err_dt);
-                g32 tag_val = err_dt->variante.hat_payload
-                    ? senker_variante_tag_laden(s, err_val, err_dt)
-                    : senker_wert_anpassen(s, err_val, tag_typ);
-                SPF_ir_anweisung_t cmp = {
-                    .op = SPF_IR_OP_UNGLEICH,
-                    .typ = SPF_IR_TYP_BOOL,
-                    .op1 = tag_val,
-                    .op2 = senker_konst_ganz(s, tag_typ, 0),
-                };
-                g32 ist_fehler = senker_emit(s, cmp, true);
-
-                SPF_ir_block_t* b_fehler = spf_ir_block_hinzufügen(s->speicher, s->aktuelle_routine, bis_text("oder_ergo_fehler"));
-                SPF_ir_block_t* b_ok     = spf_ir_block_hinzufügen(s->speicher, s->aktuelle_routine, bis_text("oder_ergo_ok"));
-                senker_emit_verzweigung(s, ist_fehler, b_fehler->id, b_ok->id);
-
-                s->aktueller_block = b_fehler->id;
-                if (err_sicher_slot != SPF_IR_WERT_UNGÜLTIG)
-                {
-                    senker_emit_kopieren(s, err_sicher_slot, err_val, senker_datentyp_größe(err_dt));
-                    err_val = err_sicher_slot;
-                }
-                g32 umg_k = (s->aktuelle_routine_dt != NULL)
-                    ? bis_feld_anzahl(s->aktuelle_routine_dt->routine.rückgaben)
-                    : 1;
-                SEM_datentyp_t* umg_err_dt = (s->aktuelle_routine_dt != NULL && umg_k >= 1)
-                    ? *(SEM_datentyp_t**)bis_feld_zgr_element(s->aktuelle_routine_dt->routine.rückgaben, umg_k - 1)
-                    : err_dt;
-                err_val = senker_oder_ergo_wandeln(
-                    s, err_val, umg_err_dt,
-                    rhs->ausdruck->oder_ergo.wandle_sym,
-                    rhs->ausdruck->oder_ergo.wandle_name);
-                senker_final_ausführen_bis(s, 0);
-                if (umg_k <= 1)
-                {
-                    senker_emit_rückgabe(s, err_val);
-                }
-                else
-                {
-                    g32* ret_vals = (g32*)s->speicher->Anfordern(s->speicher, (g64)umg_k * (g64)sizeof(g32));
-                    for (g32 r = 0; r < umg_k - 1; ++r)
-                    {
-                        ret_vals[r] = senker_rückgabe_standardwert(s, s->aktuelle_routine_dt, r);
-                    }
-                    ret_vals[umg_k - 1] = err_val;
-                    senker_emit_mehrfach_rückgabe(s, ret_vals, umg_k);
-                }
-
-                s->aktueller_block = b_ok->id;
+                senker_oder_ergo_fehler_prüfen(
+                    s, rhs, aufruf->ausdruck->aufruf.basis->datentyp, err_dt_vorab, err_sicher_slot);
             }
 
             for (g32 i = 0; i < z_anz; ++i)

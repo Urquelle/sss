@@ -1,0 +1,94 @@
+## Beispielprogramm: »ergo F().« reicht alle Werte eines Aufrufs weiter
+## Aufruf: e/sss d/beispiel_ergo_weiterreichen.sss
+## Nativ:  e/sss --backend x64 -o e/ergo_weiterreichen.exe d/beispiel_ergo_weiterreichen.sss
+
+#lade "std/speicher.sss"
+
+Fehlschlag || variante { Keiner. Null. Text | Text. }
+
+Person || schablone
+{
+    name | Text.
+    alter | G32.
+}
+
+Teilen || (a | G32; b | G32) -> (q | G32 = 0; r | G32 = 0; fehler | Fehlschlag = /Keiner)
+{
+    wenn b == 0 { ergo fehler = /Null. }
+    ergo a : b; a % b.
+}
+
+## Alle drei Werte, auch der Fehler
+Weiter || (a | G32; b | G32) -> (G32; G32; Fehlschlag)
+{
+    ergo Teilen(a; b).
+}
+
+## Mit »oder_ergo« kehrt der Fehler sofort zurück; die übrigen Werte gehen weiter
+NurErfolg || (a | G32; b | G32) -> (q | G32 = 0; r | G32 = 0; fehler | Fehlschlag = /Keiner)
+{
+    ergo Teilen(a; b) oder_ergo.
+}
+
+## Verbunde (Schablone, Text, Sicht) und eine Zahl, die dabei breiter wird
+Daten || () -> (p | Person; gruß | Text; zahlen | []N8; anzahl | G32)
+{
+    ergo { /name = »Ada«; /alter = 36 }; »hallo«; {}; 7.
+}
+
+Breiter || () -> (p | Person; gruß | Text; zahlen | []N8; anzahl | G64; zusatz | Text = »Standard«)
+{
+    ## Ein »final« darf zwischendurch rufen, die Werte bleiben erhalten
+    final { rest; m; f |= Teilen(100; 7). }
+    ergo Daten().                      ## »zusatz« bekommt seinen Standardwert
+}
+
+Paar || (a | ?T; b | T) -> (erster | T; zweiter | T)
+{
+    ergo a; b.
+}
+
+Getauscht || (a | ?T; b | T) -> (erster | T; zweiter | T)
+{
+    ergo (Paar(b; a)).                 ## auch in Klammern und generisch
+}
+
+## Die Bibliothek reicht so »(feld; fehler)« weiter
+Vier || (wirt | *dyn Speicherwirt) -> (feld | []G32 = {}; fehler | Fehler = /KeinFehler)
+{
+    ergo FeldAnfordern(G32; 4; wirt).
+}
+
+Ausführen || () -> G32
+{
+    q; r; f |= Weiter(17; 5).
+    annahme(q == 3 ∧ r == 2 ∧ weiche f { /Keiner => wahr. sonst => unwahr. }).
+    q; r; f = Weiter(1; 0).
+    annahme(weiche f { /Null => wahr. sonst => unwahr. }).
+    q; r; f = NurErfolg(23; 4).
+    #ausgabe q                         ## 5
+    #ausgabe r                         ## 3
+    q; r; f = NurErfolg(1; 0).
+    #ausgabe f                         ## /Null
+    #ausgabe q                         ## 0
+
+    p; gruß; zahlen; anzahl; zusatz |= Breiter().
+    #ausgabe p                         ## { /name = »Ada«; /alter = 36 }
+    #ausgabe gruß                      ## »hallo«
+    #ausgabe anzahl                    ## 7
+    #ausgabe zusatz                    ## »Standard«
+
+    x; y |= Getauscht(»eins«; »zwei«).
+    #ausgabe x                         ## »zwei«
+    #ausgabe y                         ## »eins«
+
+    speicher | [64]N8.
+    puffer | Pufferwirt = Pufferwirt/Neu(speicher).
+    feld; fehler |= Vier(&puffer).
+    #ausgabe feld/länge                ## 4
+    klein | [8]N8.
+    eng | Pufferwirt = Pufferwirt/Neu(klein).
+    feld; fehler = Vier(&eng).
+    #ausgabe fehler                    ## /KeinSpeicher
+    ergo 0.
+}

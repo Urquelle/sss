@@ -42,7 +42,10 @@ static w32 sem_rückgabe_hat_standard(const SEM_datentyp_t* routine_typ, g32 ind
 static w32 sem_rückgabe_hat_standards(const SEM_datentyp_t* routine_typ);
 static w32 sem_rückgabe_alle_standards(const SEM_datentyp_t* routine_typ);
 static void sem_ergo_auslassen_melden(BIS_speicher_t* speicher, SEM_t* semantik, const SEM_datentyp_t* routine_typ,
-    BIS_feld_t einträge, g32 modus, SPF_spanne_t spanne);
+    BIS_feld_t einträge, g32 modus, g32 werte, SPF_spanne_t spanne);
+static g32 sem_aufruf_werte(SYN_knoten_t* knoten, SEM_datentyp_t** aufruf_dt);
+static void sem_ergo_weiterreichen(BIS_speicher_t* speicher, SEM_t* semantik, const SEM_datentyp_t* routine_typ,
+    BIS_feld_t einträge, const SEM_datentyp_t* aufruf_dt, g32 werte, SPF_spanne_t spanne);
 static w32 sem_konstante_ganzzahl_auswerten(SYN_knoten_t* knoten, g64* erg);
 static void sem_routine_signatur_vorbereiten(BIS_speicher_t* speicher, SEM_t* semantik, SEM_symbol_t* symbol, Syn_Deklaration* knoten);
 static w32 sem_ist_format_signatur(BIS_feld_t parameter);
@@ -7585,6 +7588,7 @@ sem_anweisung_analysieren_kern(
             g32 erw_anz = (r_typ != NULL) ? bis_feld_anzahl(r_typ->routine.rückgaben) : 0;
             BIS_feld_t einträge = anweisung->res.einträge;
             g32 e_anz = bis_feld_anzahl(einträge);
+            anweisung->res.weiterreichen = 0;
 
             // Fall 1: Nacktes `ergo.` (gültig bei EINHEIT oder wenn jede Rückgabe einen Standardwert hat)
             if (e_anz == 0 && !Ausdruck_Gültig(anweisung->res.ausdruck))
@@ -7596,7 +7600,7 @@ sem_anweisung_analysieren_kern(
                     {
                         if (sem_rückgabe_hat_standards(r_typ))
                         {
-                            sem_ergo_auslassen_melden(speicher, semantik, r_typ, einträge, 0, knoten->spanne);
+                            sem_ergo_auslassen_melden(speicher, semantik, r_typ, einträge, 0, 0, knoten->spanne);
                         }
                         else
                         {
@@ -7660,14 +7664,31 @@ sem_anweisung_analysieren_kern(
                             speicher, semantik->diagnostik, e->ausdruck->spanne, slot_dt, e->ausdruck->datentyp);
                     }
                 }
-                sem_ergo_auslassen_melden(speicher, semantik, r_typ, einträge, 1, knoten->spanne);
+                sem_ergo_auslassen_melden(speicher, semantik, r_typ, einträge, 1, 0, knoten->spanne);
                 erg = true;
                 break;
             }
 
-            // Fall 3: Positionale Mehrfach-Rueckgabe `ergo a; b.`; hinten dürfen Rückgaben mit Standardwert fehlen
+            // Fall 3: Positionale Mehrfach-Rueckgabe `ergo a; b.`; hinten dürfen Rückgaben mit Standardwert fehlen.
+            // Ein einzelner Aufruf mit mehreren Werten (`ergo F().`) reicht alle weiter.
             if (e_anz > 1 || erw_anz > 1)
             {
+                w32 einzeln = e_anz == 1 && erw_anz > 1;
+                if (einzeln)
+                {
+                    SYN_ergo_eintrag_t* e = bis_feld_zgr_element(einträge, 0);
+                    SEM_datentyp_t* slot_dt = *(SEM_datentyp_t**)bis_feld_zgr_element(r_typ->routine.rückgaben, 0);
+                    sem_ausdruck_analysieren(speicher, semantik, e->ausdruck, slot_dt);
+                    SEM_datentyp_t* aufruf_dt = NULL;
+                    g32 werte = sem_aufruf_werte(e->ausdruck, &aufruf_dt);
+                    if (werte >= 2)
+                    {
+                        sem_ergo_weiterreichen(speicher, semantik, r_typ, einträge, aufruf_dt, werte, e->ausdruck->spanne);
+                        anweisung->res.weiterreichen = werte <= erw_anz ? werte : 0;
+                        erg = true;
+                        break;
+                    }
+                }
                 if (e_anz > erw_anz)
                 {
                     spf_diagnostik_melden_fehler_ungültiger_ausdruck(
@@ -7675,14 +7696,17 @@ sem_anweisung_analysieren_kern(
                 }
                 else
                 {
-                    sem_ergo_auslassen_melden(speicher, semantik, r_typ, einträge, 2, knoten->spanne);
+                    sem_ergo_auslassen_melden(speicher, semantik, r_typ, einträge, 2, e_anz, knoten->spanne);
                 }
                 g32 min_anz = e_anz < erw_anz ? e_anz : erw_anz;
                 for (g32 i = 0; i < min_anz; ++i)
                 {
                     SYN_ergo_eintrag_t* e = bis_feld_zgr_element(einträge, i);
                     SEM_datentyp_t* slot_dt = *(SEM_datentyp_t**)bis_feld_zgr_element(r_typ->routine.rückgaben, i);
-                    sem_ausdruck_analysieren(speicher, semantik, e->ausdruck, slot_dt);
+                    if (!einzeln)
+                    {
+                        sem_ausdruck_analysieren(speicher, semantik, e->ausdruck, slot_dt);
+                    }
                     if (Datentyp_Gültig(slot_dt) && Datentyp_Gültig(e->ausdruck->datentyp) &&
                         !sem_typ_kompatibel_mit_dyn(semantik, slot_dt, e->ausdruck->datentyp, false))
                     {
@@ -8268,10 +8292,10 @@ sem_rückgabe_alle_standards(const SEM_datentyp_t* routine_typ)
 }
 
 // `ergo` nennt nicht jede Rückgabe: Die ausgelassenen brauchen einen Standardwert.
-// `modus`: 0/1 `ergo.` und `ergo name = …` (nach Namen), 2 positional (die ersten Einträge zählen)
+// `modus`: 0/1 `ergo.` und `ergo name = …` (nach Namen), 2 positional (die ersten `werte` Rückgaben sind belegt)
 static void
 sem_ergo_auslassen_melden(BIS_speicher_t* speicher, SEM_t* semantik, const SEM_datentyp_t* routine_typ,
-    BIS_feld_t einträge, g32 modus, SPF_spanne_t spanne)
+    BIS_feld_t einträge, g32 modus, g32 werte, SPF_spanne_t spanne)
 {
     g32 n = bis_feld_anzahl(routine_typ->routine.rückgaben);
     g32 e_anz = bis_feld_anzahl(einträge);
@@ -8281,7 +8305,7 @@ sem_ergo_auslassen_melden(BIS_speicher_t* speicher, SEM_t* semantik, const SEM_d
         w32 genannt = false;
         if (modus == 2)
         {
-            genannt = r < e_anz;
+            genannt = r < werte;
         }
         for (g32 i = 0; modus != 2 && i < e_anz && !genannt; ++i)
         {
@@ -8302,6 +8326,85 @@ sem_ergo_auslassen_melden(BIS_speicher_t* speicher, SEM_t* semantik, const SEM_d
         memcpy(kopie, text, strlen(text) + 1);
         spf_diagnostik_melden_fehler_generik(speicher, semantik->diagnostik, spanne, bis_text(kopie));
     }
+}
+
+// So viele Werte liefert der Ausdruck als Aufruf mit mehreren Rückgaben (auch in Klammern und mit
+// `oder_ergo`, das den Fehler abzieht); 1 für alles andere. `aufruf_dt` ist dann der Typ der Routine.
+static g32
+sem_aufruf_werte(SYN_knoten_t* knoten, SEM_datentyp_t** aufruf_dt)
+{
+    w32 ohne_fehler = false;
+    while (knoten != NULL && knoten->ausdruck != NULL &&
+           (knoten->art == AST_KNOTEN_AUSDRUCK_KLAMMER || knoten->art == AST_KNOTEN_AUSDRUCK_ODER_ERGO))
+    {
+        if (knoten->art == AST_KNOTEN_AUSDRUCK_KLAMMER)
+        {
+            knoten = knoten->ausdruck->klammer.ausdruck;
+        }
+        else if (!ohne_fehler)
+        {
+            ohne_fehler = true;
+            knoten = knoten->ausdruck->oder_ergo.ausdruck;
+        }
+        else
+        {
+            return 1;
+        }
+    }
+    if (knoten == NULL || knoten->art != AST_KNOTEN_AUSDRUCK_AUFRUF || knoten->ausdruck == NULL ||
+        knoten->ausdruck->aufruf.basis == NULL)
+    {
+        return 1;
+    }
+    SEM_datentyp_t* dt = knoten->ausdruck->aufruf.basis->datentyp;
+    if (!Datentyp_Gültig(dt) || dt->art != SPF_DATENTYP_ART_ROUTINE)
+    {
+        return 1;
+    }
+    g32 werte = bis_feld_anzahl(dt->routine.rückgaben) - (ohne_fehler ? 1 : 0);
+    if (werte < 2)
+    {
+        return 1;
+    }
+    *aufruf_dt = dt;
+    return werte;
+}
+
+// `ergo F().`: jeder Wert des Aufrufs geht in die Rückgabe an seiner Stelle
+static void
+sem_ergo_weiterreichen(BIS_speicher_t* speicher, SEM_t* semantik, const SEM_datentyp_t* routine_typ,
+    BIS_feld_t einträge, const SEM_datentyp_t* aufruf_dt, g32 werte, SPF_spanne_t spanne)
+{
+    g32 erwartet = bis_feld_anzahl(routine_typ->routine.rückgaben);
+    if (werte > erwartet)
+    {
+        char text[256];
+        snprintf(text, sizeof(text),
+            "»ergo« kann nicht %d Werte weiterreichen, die Routine gibt nur %d zurück; die Werte erst binden.",
+            werte, erwartet);
+        char* kopie = speicher->Anfordern(speicher, (g64)strlen(text) + 1);
+        memcpy(kopie, text, strlen(text) + 1);
+        spf_diagnostik_melden_fehler_generik(speicher, semantik->diagnostik, spanne, bis_text(kopie));
+        return;
+    }
+
+    for (g32 i = 0; i < werte; ++i)
+    {
+        SEM_datentyp_t* ziel = *(SEM_datentyp_t**)bis_feld_zgr_element(routine_typ->routine.rückgaben, i);
+        SEM_datentyp_t* quelle = *(SEM_datentyp_t**)bis_feld_zgr_element(aufruf_dt->routine.rückgaben, i);
+        if (!Datentyp_Gültig(ziel) || !Datentyp_Gültig(quelle))
+        {
+            continue;
+        }
+        // Der Wert wird unverändert übernommen: aus `[N]T` entsteht dabei keine Sicht `[]T`
+        w32 andere_form = ziel->art == SPF_DATENTYP_ART_FELD && quelle->art == SPF_DATENTYP_ART_FELD &&
+            ziel->feld.anzahl != quelle->feld.anzahl;
+        if (andere_form || !sem_datentypen_kompatibel(ziel, quelle, false))
+        {
+            spf_diagnostik_melden_fehler_datentypen_inkompatibel(speicher, semantik->diagnostik, spanne, ziel, quelle);
+        }
+    }
+    sem_ergo_auslassen_melden(speicher, semantik, routine_typ, einträge, 2, werte, spanne);
 }
 
 // Benannter Rückgabewert `ergo name = …` der laufenden Routine

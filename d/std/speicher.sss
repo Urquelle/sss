@@ -164,9 +164,7 @@ FeldAnpassen || (alt | []?T; neue_anzahl | N64; wirt | *dyn Speicherwirt = umgeb
     }
     wenn alt/länge == 0
     {
-        ## Beide Werte einzeln weiterreichen: »ergo F().« gäbe nur den ersten zurück
-        neu_feld; neu_fehler |= FeldAnfordern(T; neue_anzahl; wirt).
-        ergo neu_feld; neu_fehler.
+        ergo FeldAnfordern(T; neue_anzahl; wirt).
     }
     elem_größe | N64 = TypGröße(T).
     wenn elem_größe == 0

@@ -6,6 +6,9 @@ Das Format orientiert sich an [Keep a Changelog](https://keepachangelog.com/de/1
 
 ## [Unreleased]
 
+### Geändert (nicht abwärtskompatibel)
+- **`ergo F().` reicht alle Werte weiter (`sss-g3l`):** Liefert `F` mehrere Werte und gibt die Routine mehrere zurück, gehen alle in die Rückgaben, auch mit `oder_ergo` und in Klammern. Vorher kam nur der erste an, die übrigen bekamen still ihren Standardwert. **Umstellen:** Wer nur den ersten will, bindet ihn (`a; * |= F(). ergo a.`). Unpassende Typen und zu viele Werte sind jetzt Fehler. Beispiel `d/beispiel_ergo_weiterreichen.sss`.
+
 ## [0.22.0] - 2026-12-13
 
 ### Hinzugefügt
