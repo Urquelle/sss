@@ -5770,6 +5770,30 @@ senker_eingebaut_senken(SPF_senker_t* s, SPF_ir_routine_t* r, g32 eingebaut)
         senker_emit_rückgabe(s, ergebnis);
         return;
     }
+    if (eingebaut == SYN_EINGEBAUT_BIT_XODER || (eingebaut >= SYN_EINGEBAUT_WURZEL && eingebaut <= SYN_EINGEBAUT_POTENZ))
+    {
+        w32 ist_xoder = eingebaut == SYN_EINGEBAUT_BIT_XODER;
+        SPF_ir_anweisung_t rechnung = {
+            .op = ist_xoder ? SPF_IR_OP_BIT_XOR : SPF_IR_OP_MATHE,
+            .typ = r->rückgabe_typ,
+            .op1 = werte[0],
+            .op2 = werte[1],
+            .ganz_wert = ist_xoder ? 0 : eingebaut - SYN_EINGEBAUT_WURZEL,
+        };
+        g32 ergebnis = senker_emit(s, rechnung, true);
+        senker_emit_rückgabe(s, ergebnis);
+        return;
+    }
+    if (eingebaut == SYN_EINGEBAUT_MISCHE)
+    {
+        SPF_ir_anweisung_t abstand = { .op = SPF_IR_OP_SUB, .typ = r->rückgabe_typ, .op1 = werte[1], .op2 = werte[0] };
+        SPF_ir_anweisung_t anteil = { .op = SPF_IR_OP_MUL, .typ = r->rückgabe_typ,
+            .op1 = senker_emit(s, abstand, true), .op2 = werte[2] };
+        SPF_ir_anweisung_t summe = { .op = SPF_IR_OP_ADD, .typ = r->rückgabe_typ,
+            .op1 = werte[0], .op2 = senker_emit(s, anteil, true) };
+        senker_emit_rückgabe(s, senker_emit(s, summe, true));
+        return;
+    }
     if (eingebaut == SYN_EINGEBAUT_SPEICHER_VERGLEICHEN)
     {
         SPF_ir_anweisung_t vgl = {

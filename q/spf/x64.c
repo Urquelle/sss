@@ -1802,6 +1802,43 @@ x64_anweisung_ausgeben(SPF_x64_routine_bau_t* rb, const SPF_ir_anweisung_t* ia)
             x64_wert_speichern_gpr(rb, ia->ziel, SPF_X64_RAX);
             break;
 
+        case SPF_IR_OP_MATHE:
+        {
+            // Reihenfolge wie SPF_mathe_e; alle nehmen und liefern double
+            static const char* const symbole[SPF_MATHE_ANZAHL] = {
+                "sss_rt_mathe_wurzel",
+                "sss_rt_mathe_sin",
+                "sss_rt_mathe_kos",
+                "sss_rt_mathe_tan",
+                "sss_rt_mathe_asin",
+                "sss_rt_mathe_akos",
+                "sss_rt_mathe_atan",
+                "sss_rt_mathe_exp",
+                "sss_rt_mathe_log",
+                "sss_rt_mathe_log2",
+                "sss_rt_mathe_log10",
+                "sss_rt_mathe_boden",
+                "sss_rt_mathe_decke",
+                "sss_rt_mathe_runde",
+                "sss_rt_mathe_abs",
+                "sss_rt_mathe_atan2",
+                "sss_rt_mathe_potenz",
+            };
+            x64_wert_laden_xmm(rb, ia->op1, SPF_X64_XMM0);
+            if (ia->op2 != SPF_IR_WERT_UNGÜLTIG)
+            {
+                x64_wert_laden_xmm(rb, ia->op2, SPF_X64_XMM1);
+            }
+            x64_rt_aufruf_0(kod, symbole[ia->ganz_wert]);
+            if (ia->typ == SPF_IR_TYP_D32)
+            {
+                spf_x64_cvtsd2ss(kod, SPF_X64_XMM0, SPF_X64_XMM0);
+                spf_x64_cvtss2sd(kod, SPF_X64_XMM0, SPF_X64_XMM0);
+            }
+            x64_wert_speichern_xmm(rb, ia->ziel, SPF_X64_XMM0);
+            break;
+        }
+
         case SPF_IR_OP_SPEICHER_VERGLEICHEN:
             x64_wert_laden_gpr(rb, ia->op1, SPF_X64_RAX);
             spf_x64_push(kod, SPF_X64_RAX);
@@ -3201,6 +3238,7 @@ spf_x64_objekt_schreiben(
 // falls sss außerhalb des Quellverzeichnisses (ohne q/rt/sss_rt.c) ausgeführt wird.
 static const char sss_rt_eingebettet[] =
     "#if !defined(_WIN32) && !defined(WIN32)\n#define _DEFAULT_SOURCE\n#endif\n"
+    "#include <math.h>\n"
     "#include <stdint.h>\n"
     "#include <stdio.h>\n"
     "#include <stdlib.h>\n"
@@ -3270,6 +3308,23 @@ static const char sss_rt_eingebettet[] =
     "void sss_rt_kopieren(void* z, const void* q, int64_t g){ if(g<=0) return; if(!z||!q) sss_rt_panik_grund(5); memmove(z, q, (size_t)g); }\n"
     "void sss_rt_speicher_setzen(void* z, int64_t w, int64_t g){ if(g<=0) return; if(!z) sss_rt_panik_grund(5); memset(z, (int)(w&0xFF), (size_t)g); }\n"
     "int64_t sss_rt_speicher_vergleichen(const void* a, const void* b, int64_t g){ if(g<=0) return 0; if(!a||!b) sss_rt_panik_grund(5); int r=memcmp(a, b, (size_t)g); return r<0 ? -1 : (r>0 ? 1 : 0); }\n"
+    "double sss_rt_mathe_wurzel(double x){ return sqrt(x); }\n"
+    "double sss_rt_mathe_sin(double x){ return sin(x); }\n"
+    "double sss_rt_mathe_kos(double x){ return cos(x); }\n"
+    "double sss_rt_mathe_tan(double x){ return tan(x); }\n"
+    "double sss_rt_mathe_asin(double x){ return asin(x); }\n"
+    "double sss_rt_mathe_akos(double x){ return acos(x); }\n"
+    "double sss_rt_mathe_atan(double x){ return atan(x); }\n"
+    "double sss_rt_mathe_exp(double x){ return exp(x); }\n"
+    "double sss_rt_mathe_log(double x){ return log(x); }\n"
+    "double sss_rt_mathe_log2(double x){ return log2(x); }\n"
+    "double sss_rt_mathe_log10(double x){ return log10(x); }\n"
+    "double sss_rt_mathe_boden(double x){ return floor(x); }\n"
+    "double sss_rt_mathe_decke(double x){ return ceil(x); }\n"
+    "double sss_rt_mathe_runde(double x){ return round(x); }\n"
+    "double sss_rt_mathe_abs(double x){ return fabs(x); }\n"
+    "double sss_rt_mathe_atan2(double x, double y){ return atan2(x, y); }\n"
+    "double sss_rt_mathe_potenz(double x, double y){ return pow(x, y); }\n"
     "void sss_rt_ausgabe_anfang(void){\n"
     "#if defined(_WIN32) || defined(WIN32)\n"
     "  _lock_file(stdout);\n"
@@ -4397,6 +4452,7 @@ x64_verknüpfen_kern(
     args[n++] = obj_pfad;
     args[n++] = rt_pfad;
     for (g32 k = 0; k < bib_anz; ++k) args[n++] = bibliotheken[k].daten;
+    args[n++] = "-lm"; // die Laufzeit rechnet für std/mathe
     args[n++] = "-o";
     args[n++] = ziel_cstr;
     gestartet = bis_bs_prozess_ausführen(

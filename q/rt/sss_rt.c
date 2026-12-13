@@ -4,6 +4,7 @@
 #define _DEFAULT_SOURCE // pthread und flockfile bei -std=c17
 #endif
 #include "sss_128.h"
+#include <math.h>
 #include <stdint.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -251,6 +252,108 @@ sss_rt_speicher_vergleichen(const void* a, const void* b, int64_t größe)
     }
     int r = memcmp(a, b, (size_t)größe);
     return r < 0 ? -1 : (r > 0 ? 1 : 0);
+}
+
+double
+sss_rt_mathe_wurzel(double x)
+{
+    return sqrt(x);
+}
+
+double
+sss_rt_mathe_sin(double x)
+{
+    return sin(x);
+}
+
+double
+sss_rt_mathe_kos(double x)
+{
+    return cos(x);
+}
+
+double
+sss_rt_mathe_tan(double x)
+{
+    return tan(x);
+}
+
+double
+sss_rt_mathe_asin(double x)
+{
+    return asin(x);
+}
+
+double
+sss_rt_mathe_akos(double x)
+{
+    return acos(x);
+}
+
+double
+sss_rt_mathe_atan(double x)
+{
+    return atan(x);
+}
+
+double
+sss_rt_mathe_exp(double x)
+{
+    return exp(x);
+}
+
+double
+sss_rt_mathe_log(double x)
+{
+    return log(x);
+}
+
+double
+sss_rt_mathe_log2(double x)
+{
+    return log2(x);
+}
+
+double
+sss_rt_mathe_log10(double x)
+{
+    return log10(x);
+}
+
+double
+sss_rt_mathe_boden(double x)
+{
+    return floor(x);
+}
+
+double
+sss_rt_mathe_decke(double x)
+{
+    return ceil(x);
+}
+
+double
+sss_rt_mathe_runde(double x)
+{
+    return round(x);
+}
+
+double
+sss_rt_mathe_abs(double x)
+{
+    return fabs(x);
+}
+
+double
+sss_rt_mathe_atan2(double x, double y)
+{
+    return atan2(x, y);
+}
+
+double
+sss_rt_mathe_potenz(double x, double y)
+{
+    return pow(x, y);
 }
 
 void

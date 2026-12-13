@@ -4,6 +4,7 @@
 #include "rt/sss_128.h"
 #include "bis/bs.h"
 
+#include <math.h>
 #include <stdio.h>
 #include <stdint.h>
 #include <stdlib.h>
@@ -469,6 +470,34 @@ vm_text_lesen(n8* mem, n64 mem_größe, n64 adr, const char** daten, n64* länge
     const n8* bytes = vm_bereich(mem, mem_größe, werte[0], werte[1]);
     *daten = (const char*)bytes;
     return bytes != NULL;
+}
+
+// SPF_IR_OP_MATHE: gerechnet wird in double, D32 rundet der Aufrufer
+static d64
+vm_mathe(SPF_mathe_e funktion, d64 x, d64 y)
+{
+    switch (funktion)
+    {
+        case SPF_MATHE_WURZEL: return sqrt(x);
+        case SPF_MATHE_SIN: return sin(x);
+        case SPF_MATHE_KOS: return cos(x);
+        case SPF_MATHE_TAN: return tan(x);
+        case SPF_MATHE_ASIN: return asin(x);
+        case SPF_MATHE_AKOS: return acos(x);
+        case SPF_MATHE_ATAN: return atan(x);
+        case SPF_MATHE_EXP: return exp(x);
+        case SPF_MATHE_LOG: return log(x);
+        case SPF_MATHE_LOG2: return log2(x);
+        case SPF_MATHE_LOG10: return log10(x);
+        case SPF_MATHE_BODEN: return floor(x);
+        case SPF_MATHE_DECKE: return ceil(x);
+        case SPF_MATHE_RUNDE: return round(x);
+        case SPF_MATHE_ABS: return fabs(x);
+        case SPF_MATHE_ATAN2: return atan2(x, y);
+        case SPF_MATHE_POTENZ: return pow(x, y);
+        case SPF_MATHE_ANZAHL: break;
+    }
+    return 0.0;
 }
 
 // Atomare Operation auf einer 32- oder 64-Bit-Ganzzahl; `alt` erhält den vorherigen Wert
@@ -2181,6 +2210,13 @@ vm_routine_ausführen_kern(
                     memcpy(ziel_p, opt->argumente.daten, (size_t)anzahl);
                 }
                 regs[bef->ziel].n = länge;
+            } break;
+
+            case SPF_IR_OP_MATHE:
+            {
+                d64 y = bef->b == SPF_IR_WERT_UNGÜLTIG ? 0.0 : regs[bef->b].d;
+                d64 wert = vm_mathe((SPF_mathe_e)bef->imm_ganz, regs[bef->a].d, y);
+                regs[bef->ziel].d = bef->typ == SPF_IR_TYP_D32 ? (d64)(d32)wert : wert;
             } break;
 
             case SPF_IR_OP_SPEICHER_VERGLEICHEN:

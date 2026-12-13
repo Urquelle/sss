@@ -311,6 +311,38 @@ stdlib_prüfer_generik_grenzen_prüfen(SPF_schöpfer_t* schöpfer, Stdlib_Prüfe
     return prüfung_ergebnis_erfolg();
 }
 
+Prüfung_Ergebnis
+stdlib_prüfer_mathe_prüfen(SPF_schöpfer_t* schöpfer, Stdlib_Prüfer* prüfer)
+{
+    (void)schöpfer;
+    (void)prüfer;
+    return qs_stdlib_programm_prüfen("t/stdlib/mathe.sss");
+}
+
+Prüfung_Ergebnis
+stdlib_prüfer_zufall_prüfen(SPF_schöpfer_t* schöpfer, Stdlib_Prüfer* prüfer)
+{
+    (void)schöpfer;
+    (void)prüfer;
+    return qs_stdlib_programm_prüfen("t/stdlib/zufall.sss");
+}
+
+Prüfung_Ergebnis
+stdlib_prüfer_json_prüfen(SPF_schöpfer_t* schöpfer, Stdlib_Prüfer* prüfer)
+{
+    (void)schöpfer;
+    (void)prüfer;
+    return qs_stdlib_programm_prüfen("t/stdlib/json.sss");
+}
+
+Prüfung_Ergebnis
+stdlib_prüfer_pruef_prüfen(SPF_schöpfer_t* schöpfer, Stdlib_Prüfer* prüfer)
+{
+    (void)schöpfer;
+    (void)prüfer;
+    return qs_stdlib_programm_prüfen("t/stdlib/pruef.sss");
+}
+
 static void
 stdlib_prüfer_prüfung_ausführen(
     SPF_schöpfer_t* schöpfer,
@@ -341,4 +373,8 @@ stdlib_prüfer_alle_prüfungen_ausführen(SPF_schöpfer_t* schöpfer, Stdlib_Pr�
     stdlib_prüfer_prüfung_ausführen(schöpfer, prüfer, bis_text("»ergo F().« reicht alle Werte weiter"), stdlib_prüfer_ergo_weiterreichen_prüfen, ausgabe);
     stdlib_prüfer_prüfung_ausführen(schöpfer, prüfer, bis_text("Generische Signaturen mit dem eigenen Typ"), stdlib_prüfer_generik_signatur_prüfen, ausgabe);
     stdlib_prüfer_prüfung_ausführen(schöpfer, prüfer, bis_text("Endlose und tief verschachtelte Generik"), stdlib_prüfer_generik_grenzen_prüfen, ausgabe);
+    stdlib_prüfer_prüfung_ausführen(schöpfer, prüfer, bis_text("std/mathe: Skalare, Vektoren, Matrizen, Quaternionen"), stdlib_prüfer_mathe_prüfen, ausgabe);
+    stdlib_prüfer_prüfung_ausführen(schöpfer, prüfer, bis_text("std/zufall: xoshiro256++, Bereiche, Mischen"), stdlib_prüfer_zufall_prüfen, ausgabe);
+    stdlib_prüfer_prüfung_ausführen(schöpfer, prüfer, bis_text("std/json: Lesen, Schreiben, Fehler, Speicher"), stdlib_prüfer_json_prüfen, ausgabe);
+    stdlib_prüfer_prüfung_ausführen(schöpfer, prüfer, bis_text("std/prüf: Prüfhelfer"), stdlib_prüfer_pruef_prüfen, ausgabe);
 }

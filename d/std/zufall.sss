@@ -1,0 +1,110 @@
+## Standardmodul: Zufall — deterministische Pseudozufallszahlen, xoshiro256++ (k/stdlib.md 6)
+##
+## Einbinden mit:  #lade "std/zufall.sss"   oder   Z || #import "std/zufall.sss".
+##
+## Gleiche Saat, gleiche Folge: in der VM, nativ, unter Windows, Linux und WebAssembly.
+## Nicht für Schlüssel oder andere Geheimnisse geeignet.
+
+#lade "kern_import.sss"
+
+BitXoder || (a | N64; b | N64) -> N64 #eingebaut.
+
+##* Der Zustand des Generators. Mit `AusSaat` anlegen: genullt liefert er immer 0.
+Zufall || schablone
+{
+    zustand | [4]N64.
+}
+
+## Ein Schritt von SplitMix64: verteilt eine Saat auf den Zustand
+ZufallStreue || (stand | *N64) -> N64
+{
+    *stand = *stand +% 11400714819323198485.
+    z | N64 = *stand.
+    z = BitXoder(z; z |> 30) *% 13787848793156543929.
+    z = BitXoder(z; z |> 27) *% 10723151780598845931.
+    ergo BitXoder(z; z |> 31).
+}
+
+ZufallDrehe || (x | N64; um | N64) -> N64
+{
+    ergo (x <| um) +% (x |> (64 - um)).
+}
+
+impl Zufall
+{
+    AusSaat || (saat | N64) -> Zufall
+    {
+        stand | N64 = saat.
+        z | Zufall = {}.
+        für i | 0..4 { z/zustand[i] = ZufallStreue(&stand). }
+        ergo z.
+    }
+
+    ##* Die nächsten 64 zufälligen Bits
+    NächsteN64 || (*ego) -> N64
+    {
+        ergebnis | N64 = ZufallDrehe(ego/zustand[0] +% ego/zustand[3]; 23) +% ego/zustand[0].
+        t | N64 = ego/zustand[1] <| 17.
+        ego/zustand[2] = BitXoder(ego/zustand[2]; ego/zustand[0]).
+        ego/zustand[3] = BitXoder(ego/zustand[3]; ego/zustand[1]).
+        ego/zustand[1] = BitXoder(ego/zustand[1]; ego/zustand[2]).
+        ego/zustand[0] = BitXoder(ego/zustand[0]; ego/zustand[3]).
+        ego/zustand[2] = BitXoder(ego/zustand[2]; t).
+        ego/zustand[3] = ZufallDrehe(ego/zustand[3]; 45).
+        ergo ergebnis.
+    }
+
+    ##* Gleichverteilt in `0..grenze`; `grenze` 0 steht für den ganzen Bereich von N64
+    Unter || (*ego; grenze | N64) -> N64
+    {
+        wenn grenze == 0 { ergo ego/NächsteN64(). }
+        ## Die ersten 2^64 mod grenze Werte verwerfen, sonst kämen kleine Reste öfter vor
+        rest | N64 = (0 -% grenze) % grenze.
+        solange wahr
+        {
+            r | N64 = ego/NächsteN64().
+            wenn r >= rest { ergo r % grenze. }
+        }
+        ergo 0.
+    }
+
+    ##* Gleichverteilt in `von..bis` (ohne `bis`)
+    BereichG64 || (*ego; von | G64; bis | G64) -> G64
+    {
+        wenn von >= bis { StdKern/Panik(»BereichG64: der Bereich ist leer«). }
+        spanne | N64 = N64(bis) -% N64(von).
+        ergo G64(N64(von) +% ego/Unter(spanne)).
+    }
+
+    ##* Gleichverteilt in `0..1` (ohne 1), mit 53 Bit
+    NächsteD64 || (*ego) -> D64
+    {
+        oben | N64 = ego/NächsteN64() |> 11.
+        ergo D64(oben) : 9007199254740992,0.
+    }
+
+    ##* Gleichverteilt in `von..bis` (ohne `bis`)
+    BereichD64 || (*ego; von | D64; bis | D64) -> D64
+    {
+        wenn ¬(von < bis) { StdKern/Panik(»BereichD64: der Bereich ist leer«). }
+        anteil | D64 = ego/NächsteD64().
+        x | D64 = von + (bis - von) * anteil.
+        ## Runden kann genau `bis` ergeben
+        wenn x >= bis { ergo von. }
+        ergo x.
+    }
+}
+
+##* Bringt die Elemente in eine zufällige Reihenfolge (Fisher-Yates)
+Mischen || (z | *Zufall; werte | []?T)
+{
+    i | N64 = werte/länge.
+    solange i > 1
+    {
+        i -= 1.
+        j | N64 = z/Unter(i + 1).
+        tmp | T = werte[i].
+        werte[i] = werte[j].
+        werte[j] = tmp.
+    }
+}

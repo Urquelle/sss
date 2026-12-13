@@ -1820,6 +1820,35 @@ sem_impl_ausstehende_analysieren(BIS_speicher_t* speicher, SEM_t* semantik)
     }
 }
 
+// Steckt in einem Typargument ein Wert, dessen 'schablone' oder 'variante' gerade vermessen wird?
+// `*W` braucht kein Layout von `W` und zählt nicht.
+static w32
+sem_argument_im_layout(SEM_datentyp_t* dt, g32 tiefe)
+{
+    if (dt == NULL || tiefe > SEM_MAX_GENERIK_SCHACHTELUNG)
+    {
+        return false;
+    }
+    if ((dt->art == SPF_DATENTYP_ART_SCHABLONE || dt->art == SPF_DATENTYP_ART_VARIANTE) &&
+        dt->status == SPF_DATENTYP_STATUS_IN_BEHANDLUNG)
+    {
+        return true;
+    }
+    if (dt->art == SPF_DATENTYP_ART_FELD)
+    {
+        return sem_argument_im_layout(dt->feld.basis, tiefe + 1);
+    }
+    g32 anz = dt->generik_vorlage != NULL ? bis_feld_anzahl(dt->generik_typ_args) : 0;
+    for (g32 i = 0; i < anz; ++i)
+    {
+        if (sem_argument_im_layout(*(SEM_datentyp_t**)bis_feld_zgr_element(dt->generik_typ_args, i), tiefe + 1))
+        {
+            return true;
+        }
+    }
+    return false;
+}
+
 // Layout (falls noch offen) und generische impl-Blöcke einer Ausprägung
 static void
 sem_instanz_fertigstellen(BIS_speicher_t* speicher, SEM_t* semantik, SEM_datentyp_t* datentyp)
@@ -1840,10 +1869,18 @@ sem_instanz_fertigstellen(BIS_speicher_t* speicher, SEM_t* semantik, SEM_datenty
         }
     }
     datentyp->symbol->status = SYM_BEHANDELT;
-    if (datentyp->art != SPF_DATENTYP_ART_VERTRAG)
+    if (datentyp->art == SPF_DATENTYP_ART_VERTRAG)
     {
-        sem_impl_für_typ_instanziieren(speicher, semantik, datentyp);
+        return;
     }
+    // `variante W { F | Liste[W]. }`: die Signaturen aus `impl[T] Liste[T]` nehmen Werte von `W`
+    // und warten deshalb, bis dessen Layout steht (sss-2vb)
+    if (semantik->layout_tiefe > 0 && sem_argument_im_layout(datentyp, 0))
+    {
+        sem_layout_aufschieben(speicher, semantik, datentyp);
+        return;
+    }
+    sem_impl_für_typ_instanziieren(speicher, semantik, datentyp);
 }
 
 static SEM_datentyp_t*
@@ -2198,6 +2235,17 @@ sem_generik_routine_instanziieren(
         {
             spf_diagnostik_melden_fehler_fremd(speicher, semantik->diagnostik, spanne,
                 bis_text("Atomare Operationen gibt es nur für G32, N32, G64 und N64."));
+        }
+    }
+    else if (routine_ausdruck != NULL && routine_ausdruck->ausdruck != NULL &&
+        routine_ausdruck->ausdruck->routine.eingebaut >= SYN_EINGEBAUT_MISCHE &&
+        routine_ausdruck->ausdruck->routine.eingebaut <= SYN_EINGEBAUT_POTENZ)
+    {
+        SEM_datentyp_t* t = typ_args[0];
+        if (t != NULL && t->art != SPF_DATENTYP_ART_GENERIK_PARAM && t->art != SPF_DATENTYP_ART_DEZIMAL_ZAHL)
+        {
+            spf_diagnostik_melden_fehler_fremd(speicher, semantik->diagnostik, spanne,
+                bis_text("Mathematische Funktionen gibt es nur für D32 und D64."));
         }
     }
 

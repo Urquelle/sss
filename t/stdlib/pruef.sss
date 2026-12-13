@@ -1,0 +1,21 @@
+## Prüfprogramm (t/stdlib_prüfungen.c): std/prüf (sss-ng5.8); das Scheitern prüft t/stdlib_prüfungen.c
+
+#lade "std/prüf.sss"
+
+Punkt || schablone { x | G32. }
+impl StdKern/Gleich für Punkt { IstGleich || (*ego; andere | *Punkt) -> Bool { ergo ego/x == andere/x. } }
+
+Ausführen || () -> G32
+{
+    PrüfeWahr(wahr).
+    PrüfeGleich(1; 1).
+    PrüfeGleich(»a«; »a«; »Text«).
+    a | Punkt = { /x = 1 }.
+    PrüfeGleich(a; a; »eigener Typ«).
+    PrüfeNahe(0,1 + 0,2; 0,3).
+    PrüfeNahe(1,0; 1,5; »weite Toleranz«; 1,0).
+    PrüfeFehler(/KeinFehler; /KeinFehler).
+    PrüfeFehler(/NichtGefunden; /NichtGefunden).
+    #ausgabe 1618
+    ergo 0.
+}

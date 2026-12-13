@@ -1,0 +1,235 @@
+## Prüfprogramm (t/stdlib_prüfungen.c): std/json (sss-ng5.8)
+
+#lade "std/json.sss"
+#lade "std/speicher.sss"
+#lade "std/prüf.sss"
+
+## Liest, schreibt und vergleicht mit der erwarteten Ausgabe
+Rund || (ein | Text; aus | Text; wirt | *dyn Speicherwirt)
+{
+    baum; fehler; * |= JsonLese(ein; wirt).
+    PrüfeFehler(fehler; /KeinFehler; ein).
+    text | Textwirt = Textwirt/Neu(wirt).
+    PrüfeFehler(JsonSchreibe(&text; &baum); /KeinFehler; ein).
+    PrüfeGleich(text/AlsText(); aus; ein).
+    text/Freigeben().
+    baum/Freigeben().
+}
+
+Kaputt || (ein | Text; erwartet | Fehler; wirt | *dyn Speicherwirt)
+{
+    baum; fehler; * |= JsonLese(ein; wirt).
+    PrüfeFehler(fehler; erwartet; ein).
+    PrüfeWahr(baum/IstNull(); ein).
+}
+
+LesenPrüfen || (wirt | *dyn Speicherwirt)
+{
+    Rund(»null«; »null«; wirt).
+    Rund(» true «; »true«; wirt).
+    Rund(»false«; »false«; wirt).
+    Rund(»0«; »0«; wirt).
+    Rund(»-17«; »-17«; wirt).
+    Rund(»9223372036854775807«; »9223372036854775807«; wirt).
+    Rund(»-9223372036854775808«; »-9223372036854775808«; wirt).
+    Rund(»1.5«; »1.5«; wirt).
+    Rund(»-0.125e2«; »-12.5«; wirt).
+    Rund(»2.0«; »2.0«; wirt).
+    Rund(»1E3«; »1000.0«; wirt).
+    Rund(»0.1«; »0.1«; wirt).
+    Rund(»[]«; »[]«; wirt).
+    Rund(»{}«; »{}«; wirt).
+    Rund(»[1, [2, [3]], {}]«; »[1,[2,[3]],{}]«; wirt).
+    Rund(»{ "a" : [true, null] }«; »{"a":[true,null]}«; wirt).
+    Rund(»{"a":1,"a":{"b":"c"}}«; »{"a":{"b":"c"}}«; wirt).
+    Rund(»"Größe 😀"«; »"Größe 😀"«; wirt).
+    Rund(»"\\u0041\\u00e4\\ud83d\\ude00"«; »"Aä😀"«; wirt).
+    Rund(»"\\" \\\\ \\/ \\b\\f\\n\\r\\t"«; »"\\" \\\\ / \\b\\f\\n\\r\\t"«; wirt).
+    Rund(»"\\u0001\\u001f"«; »"\\u0001\\u001f"«; wirt).
+
+    Kaputt(»«; /UnerwartetesEnde; wirt).
+    Kaputt(»[1,«; /UnerwartetesEnde; wirt).
+    Kaputt(»"offen«; /UnerwartetesEnde; wirt).
+    Kaputt(»[1,]«; /UngültigesFormat; wirt).
+    Kaputt(»[1 2]«; /UngültigesFormat; wirt).
+    Kaputt(»{"a":1,}«; /UngültigesFormat; wirt).
+    Kaputt(»{"a" 1}«; /UngültigesFormat; wirt).
+    Kaputt(»{a:1}«; /UngültigesFormat; wirt).
+    Kaputt(»{"a":[1,{"b":}]}«; /UngültigesFormat; wirt).
+    Kaputt(»01«; /UngültigesFormat; wirt).
+    Kaputt(»1.«; /UngültigesFormat; wirt).
+    Kaputt(».5«; /UngültigesFormat; wirt).
+    Kaputt(»+1«; /UngültigesFormat; wirt).
+    Kaputt(»tru«; /UngültigesFormat; wirt).
+    Kaputt(»1 x«; /UngültigesFormat; wirt).
+    Kaputt(»"\\q"«; /UngültigesFormat; wirt).
+    Kaputt(»"\\u12"«; /UngültigesFormat; wirt).
+    Kaputt(»"\\ud800"«; /UngültigesFormat; wirt).
+    Kaputt(»"\\udc00"«; /UngültigesFormat; wirt).
+    Kaputt(»"Zeile
+"«; /UngültigesFormat; wirt).
+    Kaputt(»1e999«; /UngültigeGröße; wirt).
+
+    ## Höchstens 128 Ebenen
+    tief | Textwirt = Textwirt/Neu(wirt).
+    für i | 0..128 { tief/AnhängenText(»[«). }
+    für i | 0..128 { tief/AnhängenText(»]«). }
+    baum; fehler; * |= JsonLese(tief/AlsText(); wirt).
+    PrüfeFehler(fehler; /KeinFehler; »128 Ebenen«).
+    baum/Freigeben().
+    tief/Leeren().
+    für i | 0..129 { tief/AnhängenText(»[«). }
+    Kaputt(tief/AlsText(); /UngültigeGröße; wirt).
+    tief/Freigeben().
+
+    zu_weit; fehler_stelle; stelle |= JsonLese(»[1, x]«; wirt).
+    PrüfeFehler(fehler_stelle; /UngültigesFormat; »Stelle«).
+    PrüfeGleich(stelle; 4; »Stelle«).
+}
+
+ZugriffPrüfen || (wirt | *dyn Speicherwirt)
+{
+    baum; fehler; * |= JsonLese(»{"name":"SSS","zahlen":[1,2.5,3],"an":true,"":0}«; wirt).
+    PrüfeFehler(fehler; /KeinFehler).
+    PrüfeGleich(baum/Länge(); 4).
+
+    weiche baum/Glied(»name«)
+    {
+        /Etwas(w) =>
+        {
+            weiche w/AlsText()
+            {
+                /Etwas(t) => { PrüfeGleich(t; »SSS«; »AlsText«). }
+                /Nichts   => { PrüfeWahr(unwahr; »name ist kein Text«). }
+            }
+        }
+        /Nichts => { PrüfeWahr(unwahr; »name fehlt«). }
+    }
+
+    weiche baum/Glied(»zahlen«)
+    {
+        /Etwas(z) =>
+        {
+            PrüfeGleich(z/Länge(); 3).
+            summe | D64 = 0.
+            für i | 0..z/Länge()
+            {
+                weiche z/Element(i)
+                {
+                    /Etwas(e) =>
+                    {
+                        weiche e/AlsZahl()
+                        {
+                            /Etwas(x) => { summe += x. }
+                            /Nichts   => { PrüfeWahr(unwahr; »keine Zahl«). }
+                        }
+                    }
+                    /Nichts => { PrüfeWahr(unwahr; »Element fehlt«). }
+                }
+            }
+            PrüfeNahe(summe; 6,5; »Summe«).
+            weiche z/Element(3) { /Nichts => {} /Etwas(*) => { PrüfeWahr(unwahr; »Element 3«). } }
+        }
+        /Nichts => { PrüfeWahr(unwahr; »zahlen fehlt«). }
+    }
+
+    weiche baum/Glied(»«) { /Etwas(*) => {} /Nichts => { PrüfeWahr(unwahr; »leerer Name«). } }
+    weiche baum/Glied(»nie«) { /Nichts => {} /Etwas(*) => { PrüfeWahr(unwahr; »nie«). } }
+    PrüfeWahr(¬baum/IstNull()).
+
+    baum/Freigeben().
+    PrüfeWahr(baum/IstNull(); »nach Freigeben«).
+}
+
+SchreiberPrüfen || (wirt | *dyn Speicherwirt)
+{
+    text | Textwirt = Textwirt/Neu(wirt).
+    final text/Freigeben().
+
+    s | JsonSchreiber = JsonSchreiber/Neu(&text).
+    s/ObjektAnfang().
+    s/Schlüssel(»id«). s/Ganzzahl(-5).
+    s/Schlüssel(»liste«).
+    s/FeldAnfang().
+    s/Zeichenkette(»a"b«).
+    s/Zahl(3,0).
+    s/Wahrheit(unwahr).
+    s/Null().
+    s/ObjektAnfang(). s/ObjektEnde().
+    s/FeldEnde().
+    s/ObjektEnde().
+    PrüfeFehler(s/Ergebnis(); /KeinFehler; »Schreiber«).
+    PrüfeGleich(text/AlsText(); »{"id":-5,"liste":["a\\"b",3.0,false,null,{}]}«; »Schreiber«).
+
+    ## Die Lokalisierung ändert JSON nicht
+    text/Leeren().
+    mit umgebung/lokalisierung = { /dezimalzeichen = »,«; /tausendertrennzeichen = ».« }
+    {
+        l | JsonSchreiber = JsonSchreiber/Neu(&text).
+        l/FeldAnfang(). l/Ganzzahl(1234567). l/Zahl(1234,5). l/FeldEnde().
+    }
+    PrüfeGleich(text/AlsText(); »[1234567,1234.5]«; »Lokalisierung«).
+
+    ## Falsche Reihenfolge bleibt als Fehler stehen
+    text/Leeren().
+    a | JsonSchreiber = JsonSchreiber/Neu(&text).
+    a/ObjektAnfang(). a/Ganzzahl(1).
+    PrüfeFehler(a/Ergebnis(); /UngültigePosition; »Wert ohne Name«).
+    b | JsonSchreiber = JsonSchreiber/Neu(&text).
+    b/FeldAnfang(). b/Schlüssel(»x«).
+    PrüfeFehler(b/Ergebnis(); /UngültigePosition; »Name im Feld«).
+    c | JsonSchreiber = JsonSchreiber/Neu(&text).
+    c/FeldAnfang(). c/ObjektEnde().
+    PrüfeFehler(c/Ergebnis(); /UngültigePosition; »falsche Klammer«).
+    d | JsonSchreiber = JsonSchreiber/Neu(&text).
+    d/Null(). d/Null().
+    PrüfeFehler(d/Ergebnis(); /UngültigePosition; »zweiter Wert«).
+    e | JsonSchreiber = JsonSchreiber/Neu(&text).
+    e/FeldAnfang().
+    PrüfeFehler(e/Ergebnis(); /UnerwartetesEnde; »offen«).
+    f | JsonSchreiber = JsonSchreiber/Neu(&text).
+    groß | D64 = 10,0.
+    für i | 0..400 { groß = groß * 10,0. }
+    f/Zahl(groß).
+    PrüfeFehler(f/Ergebnis(); /UngültigesFormat; »unendlich«).
+
+    ## Ein voller Puffer meldet sich
+    platz | [4]N8.
+    klein | PufferSchreiber = PufferSchreiber/Neu(platz).
+    g | JsonSchreiber = JsonSchreiber/Neu(&klein).
+    g/Zeichenkette(»zu lang«).
+    PrüfeWahr(¬g/status/IstOk(); »voller Puffer«).
+
+    ## »{}« gibt das JSON aus
+    baum; fehler; * |= JsonLese(»[1]«; wirt).
+    text/Leeren().
+    text/Schreibe(»= {}«; baum).
+    PrüfeGleich(text/AlsText(); »= [1]«; »Formatierbar«).
+    baum/Freigeben().
+}
+
+## Geht der Speicher mitten im Lesen aus, kommt ein Fehler und nichts bleibt belegt
+KnappPrüfen || ()
+{
+    für größe | 1..40
+    {
+        block | [2048]N8.
+        teil | []N8 = { /daten = block/daten; /länge = N64(größe) * 48 }.
+        puffer | Pufferwirt = Pufferwirt/Neu(teil).
+        baum; fehler; * |= JsonLese(»{"a":["bcd",{"e":[1,2,3]}],"f":"g"}«; &puffer).
+        wenn fehler/IstOk() { baum/Freigeben(). }
+        sonst { PrüfeFehler(fehler; /KeinSpeicher; »knapp«). }
+    }
+}
+
+Ausführen || () -> G32
+{
+    prüfwirt | Prüfwirt = Prüfwirt/Neu(umgebung/speicherwirt).
+    LesenPrüfen(&prüfwirt).
+    ZugriffPrüfen(&prüfwirt).
+    SchreiberPrüfen(&prüfwirt).
+    PrüfeWahr(prüfwirt/Prüfen() == /InOrdnung; »Lecks«).
+    KnappPrüfen().
+    #ausgabe 1618
+    ergo 0.
+}

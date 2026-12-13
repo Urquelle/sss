@@ -1,0 +1,97 @@
+## Beispielprogramm: std/mathe.sss, std/zufall.sss, std/json.sss und std/prüf.sss
+## Aufruf: e/sss d/beispiel_mathe_zufall_json.sss
+## Nativ:  e/sss --backend x64 -o e/mathe_zufall_json.exe d/beispiel_mathe_zufall_json.sss
+
+#lade "std/mathe.sss"
+#lade "std/zufall.sss"
+#lade "std/json.sss"
+#lade "std/prüf.sss"
+
+## Skalare für D32 und D64, Vektoren und Matrizen in D32
+Rechnen || ()
+{
+    AusgabeZeile(»Wurzel aus 2: {:.6}, Sinus von 30°: {:.2}«; Wurzel(2,0); Sin(PI : 6,0)).
+
+    x | Vek3 = { /x = 1; /y = 0; /z = 0 }.
+    y | Vek3 = { /x = 0; /y = 1; /z = 0 }.
+    #ausgabe x/Kreuz(y)                          ## { /x = 0,0; /y = 0,0; /z = 1,0 }
+    #ausgabe x + y
+
+    ## Zuerst wirkt die rechte Matrix: drehen, dann verschieben
+    hoch | Vek3 = { /x = 0; /y = 0; /z = 1 }.
+    drehung | Quat = Quat/AusAchse(hoch; PI : 2,0).
+    schub | Vek3 = { /x = 10; /y = 0; /z = 0 }.
+    modell | Mat4 = Mat4/Verschiebung(schub) * drehung/AlsMat4().
+    ort | Vek3 = modell/MalPunkt(x).
+    AusgabeZeile(»gedreht und verschoben: {:.2} / {:.2} / {:.2}«; ort/x; ort/y; ort/z).
+    PrüfeNahe(D64(ort/x); 10,0; »x«).
+    PrüfeNahe(D64(ort/y); 1,0; »y«).
+}
+
+## Gleiche Saat, gleiche Folge: auf jedem Rechner dasselbe Ergebnis
+Würfeln || ()
+{
+    zufall | Zufall = Zufall/AusSaat(2026).
+    würfe | [8]G64 = undefiniert.
+    für i | 0..8 { würfe[i] = zufall/BereichG64(1; 7). }
+    #ausgabe würfe
+
+    karten | [10]G32 = { 1; 2; 3; 4; 5; 6; 7; 8; 9; 10 }.
+    Mischen(&zufall; karten).
+    #ausgabe karten
+}
+
+Json || ()
+{
+    baum; fehler; stelle |= JsonLese(»{"name":"SSS","stufen":[1,2,3,4],"fertig":false}«).
+    PrüfeFehler(fehler; /KeinFehler; »lesen«).
+    final baum/Freigeben().
+
+    weiche baum/Glied(»name«)
+    {
+        /Etwas(glied) =>
+        {
+            weiche glied/AlsText()
+            {
+                /Etwas(t) => { AusgabeZeile(»name: {}«; t). }
+                /Nichts   => {}
+            }
+        }
+        /Nichts => {}
+    }
+    weiche baum/Glied(»stufen«)
+    {
+        /Etwas(stufen) => { AusgabeZeile(»stufen: {}«; *stufen). }   ## »{}« gibt JSON aus
+        /Nichts => {}
+    }
+
+    ## Fehler sind Werte; `stelle` zeigt auf das Byte
+    kaputt; grund; ab |= JsonLese(»[1, 2,]«).
+    PrüfeFehler(grund; /UngültigesFormat; »hängendes Komma«).
+    AusgabeZeile(»Fehler an Stelle {}«; ab).
+
+    ## Stück für Stück schreiben, ohne einen Baum zu bauen
+    text | Textwirt.
+    final text/Freigeben().
+    s | JsonSchreiber = JsonSchreiber/Neu(&text).
+    s/ObjektAnfang().
+    s/Schlüssel(»pi«). s/Zahl(PI).
+    s/Schlüssel(»zeichen«). s/Zeichenkette(»a"b«).
+    s/ObjektEnde().
+    PrüfeFehler(s/Ergebnis(); /KeinFehler; »schreiben«).
+    AusgabeZeile(»{}«; text/AlsText()).
+}
+
+Ausführen || () -> G32
+{
+    ## Aus einem festen Puffer: so läuft das Beispiel auch im Playground
+    speicher | [32768]N8.
+    arena | Arenawirt = Arenawirt/Neu(speicher).
+    mit umgebung/speicherwirt = &arena
+    {
+        Rechnen().
+        Würfeln().
+        Json().
+    }
+    ergo 0.
+}

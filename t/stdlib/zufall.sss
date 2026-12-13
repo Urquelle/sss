@@ -1,0 +1,61 @@
+## Prüfprogramm (t/stdlib_prüfungen.c): std/zufall (sss-ng5.8)
+
+Z || #import "std/zufall.sss".
+#lade "std/prüf.sss"
+
+Ausführen || () -> G32
+{
+    ## Referenzwerte von xoshiro256++ mit SplitMix64-Saat 42, unabhängig nachgerechnet
+    z | Z/Zufall = Z/Zufall/AusSaat(42).
+    PrüfeGleich(z/NächsteN64(); 15021278609987233951; »Wert 1«).
+    PrüfeGleich(z/NächsteN64(); 5881210131331364753; »Wert 2«).
+    PrüfeGleich(z/NächsteN64(); 18149643915985481100; »Wert 3«).
+    PrüfeGleich(z/NächsteN64(); 12933668939759105464; »Wert 4«).
+
+    a | Z/Zufall = Z/Zufall/AusSaat(7).
+    b | Z/Zufall = Z/Zufall/AusSaat(7).
+    für i | 0..100 { PrüfeGleich(a/NächsteN64(); b/NächsteN64(); »gleiche Saat«). }
+
+    gesehen | [6]G32 = { 0; 0; 0; 0; 0; 0 }.
+    für i | 0..6000
+    {
+        w |= a/BereichG64(-2; 4).
+        PrüfeWahr(w >= -2 ∧ w < 4; »BereichG64 Grenzen«).
+        gesehen[N64(w + 2)] += 1.
+    }
+    für anzahl | gesehen { PrüfeWahr(anzahl > 850 ∧ anzahl < 1150; »BereichG64 gleichverteilt«). }
+
+    ## Der ganze Bereich von G64
+    für i | 0..100
+    {
+        w |= a/BereichG64(-9223372036854775807 - 1; 9223372036854775807).
+        PrüfeWahr(w < 9223372036854775807; »großer Bereich«).
+    }
+    PrüfeGleich(a/Unter(1); 0; »Unter 1«).
+
+    summe | D64 = 0.
+    für i | 0..1000
+    {
+        x |= a/BereichD64(2,0; 3,0).
+        PrüfeWahr(x >= 2,0 ∧ x < 3,0; »BereichD64 Grenzen«).
+        summe += x.
+    }
+    PrüfeNahe(summe : 1000,0; 2,5; »BereichD64 Mittel«; 0,05).
+
+    feld | [20]G32 = undefiniert.
+    für i | 0..20 { feld[i] = G32(i). }
+    Z/Mischen(&a; feld).
+    da | [20]Bool = undefiniert.
+    für i | 0..20 { da[i] = unwahr. }
+    verschoben | G32 = 0.
+    für i | 0..20
+    {
+        wenn feld[i] != G32(i) { verschoben += 1. }
+        PrüfeWahr(¬da[N64(feld[i])]; »Mischen verdoppelt nichts«).
+        da[N64(feld[i])] = wahr.
+    }
+    PrüfeWahr(verschoben > 10; »Mischen mischt«).
+
+    #ausgabe 1618
+    ergo 0.
+}

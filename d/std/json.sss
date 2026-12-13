@@ -1,0 +1,761 @@
+## Standardmodul: JSON — Lesen in einen Baum und Schreiben in jede `SchreiberQuelle` (k/stdlib.md 6)
+##
+## Einbinden mit:  #lade "std/json.sss"
+##
+## Lesen folgt RFC 8259: genau ein Wert, keine Kommentare, keine hängenden Kommas. Bytes in
+## Zeichenketten werden unverändert übernommen. Die Glieder eines Objekts liegen in einer
+## `Tabelle`: ihre Reihenfolge ist nicht die der Eingabe, und bei doppeltem Namen gilt der letzte.
+
+#lade "text.sss"
+#lade "sammlung/tabelle.sss"
+
+##* Höchste Schachtelung von Feldern und Objekten, beim Lesen und beim Schreiben
+JSON_TIEFE || 128.
+
+##* Ein JSON-Wert. Er besitzt seinen Inhalt; `w/Freigeben()` gibt den ganzen Baum zurück.
+JsonWert || variante
+{
+    Null.
+    Wahrheit     | Bool.
+    Ganzzahl     | G64.      ##* Zahl ohne Komma und Exponent, die in G64 passt
+    Zahl         | D64.
+    Zeichenkette | Textwirt.
+    Feld         | Liste[JsonWert].
+    Objekt       | Tabelle[Textwirt; JsonWert].
+}
+
+## ---------------------------------------------------------------------------
+## Zugriff
+## ---------------------------------------------------------------------------
+
+impl JsonWert
+{
+    IstNull || (*ego) -> Bool
+    {
+        weiche *ego
+        {
+            /Null => { ergo wahr. }
+            sonst => { ergo unwahr. }
+        }
+    }
+
+    AlsWahrheit || (*ego) -> Option[Bool]
+    {
+        weiche *ego
+        {
+            /Wahrheit(b) => { ergo /Etwas(b). }
+            sonst        => { ergo /Nichts. }
+        }
+    }
+
+    AlsGanzzahl || (*ego) -> Option[G64]
+    {
+        weiche *ego
+        {
+            /Ganzzahl(n) => { ergo /Etwas(n). }
+            sonst        => { ergo /Nichts. }
+        }
+    }
+
+    ##* Jede Zahl als D64, auch eine Ganzzahl
+    AlsZahl || (*ego) -> Option[D64]
+    {
+        weiche *ego
+        {
+            /Ganzzahl(n) => { ergo /Etwas(D64(n)). }
+            /Zahl(x)     => { ergo /Etwas(x). }
+            sonst        => { ergo /Nichts. }
+        }
+    }
+
+    ##* Der Text einer Zeichenkette, ohne Kopie
+    AlsText || (*ego) -> Option[Text]
+    {
+        weiche *ego
+        {
+            /Zeichenkette(t) =>
+            {
+                kopie | Textwirt = t.
+                ergo /Etwas(kopie/AlsText()).
+            }
+            sonst => { ergo /Nichts. }
+        }
+    }
+
+    ##* Zahl der Elemente eines Felds oder der Glieder eines Objekts, sonst 0
+    Länge || (*ego) -> N64
+    {
+        weiche *ego
+        {
+            /Feld(f)   => { ergo f/länge. }
+            /Objekt(o) => { ergo o/länge. }
+            sonst      => { ergo 0. }
+        }
+    }
+
+    ##* Das Element eines Felds an `stelle`
+    Element || (*ego; stelle | N64) -> Option[*JsonWert]
+    {
+        weiche *ego
+        {
+            /Feld(f) =>
+            {
+                feld | Liste[JsonWert] = f.
+                ergo feld/HoleZeiger(stelle).
+            }
+            sonst => { ergo /Nichts. }
+        }
+    }
+
+    ##* Der Wert des Glieds `name` eines Objekts
+    Glied || (*ego; name | Text) -> Option[*JsonWert]
+    {
+        weiche *ego
+        {
+            /Objekt(o) =>
+            {
+                objekt | Tabelle[Textwirt; JsonWert] = o.
+                ## Ein Schlüssel, der den Namen nur leiht: er wird nie freigegeben
+                schlüssel | Textwirt = {}.
+                wenn name/länge > 0 { schlüssel/daten = /Etwas(name/daten). }
+                schlüssel/länge = name/länge.
+                schlüssel/kapazität = name/länge.
+                ergo objekt/HoleZeiger(schlüssel).
+            }
+            sonst => { ergo /Nichts. }
+        }
+    }
+}
+
+impl StdKern/MitFreigabe für JsonWert
+{
+    ##* Gibt den ganzen Baum zurück; danach ist der Wert /Null
+    Freigeben || (*ego)
+    {
+        weiche *ego
+        {
+            /Zeichenkette(t) =>
+            {
+                kopie | Textwirt = t.
+                kopie/Freigeben().
+            }
+            /Feld(f) =>
+            {
+                feld | Liste[JsonWert] = f.
+                für i | 0..feld/länge { feld[i]/Freigeben(). }
+                feld/Freigeben().
+            }
+            /Objekt(o) =>
+            {
+                objekt | Tabelle[Textwirt; JsonWert] = o.
+                für paar | objekt/Einträge()
+                {
+                    schlüssel | Textwirt = paar/schlüssel.
+                    wert_alt | JsonWert = paar/wert.
+                    schlüssel/Freigeben().
+                    wert_alt/Freigeben().
+                }
+                objekt/Freigeben().
+            }
+            sonst => {}
+        }
+        *ego = /Null.
+    }
+}
+
+## ---------------------------------------------------------------------------
+## Lesen
+## ---------------------------------------------------------------------------
+
+JsonLeser || schablone
+{
+    text   | []N8.
+    stelle | N64.
+    tiefe  | N64.
+    wirt   | *dyn Speicherwirt.
+}
+
+impl JsonLeser
+{
+    ## Das Byte an der Stelle, am Ende 0
+    Blick || (*ego) -> N8
+    {
+        wenn ego/stelle >= ego/text/länge { ergo 0. }
+        ergo ego/text[ego/stelle].
+    }
+
+    Leerraum || (*ego)
+    {
+        solange ego/stelle < ego/text/länge ∧ IstLeerraum(ego/text[ego/stelle]) { ego/stelle += 1. }
+    }
+
+    Nimm || (*ego; byte | N8) -> Bool
+    {
+        wenn ego/stelle >= ego/text/länge ∨ ego/text[ego/stelle] != byte { ergo unwahr. }
+        ego/stelle += 1.
+        ergo wahr.
+    }
+
+    Ziffern || (*ego) -> N64
+    {
+        anzahl | N64 = 0.
+        solange ego/Blick() >= 48 ∧ ego/Blick() <= 57
+        {
+            ego/stelle += 1.
+            anzahl += 1.
+        }
+        ergo anzahl.
+    }
+
+    Wort || (*ego; wort | Text) -> Fehler
+    {
+        für i | 0..wort/länge
+        {
+            wenn ¬ego/Nimm(Textbytes(wort)[i]) { ergo /UngültigesFormat. }
+        }
+        ergo /KeinFehler.
+    }
+
+    ## Vier Hexadezimalziffern hinter `\u`
+    Hex || (*ego) -> (zahl | N32; fehler | Fehler)
+    {
+        summe | N32 = 0.
+        für i | 0..4
+        {
+            b | N8 = ego/Blick().
+            ziffer | N32 = 0.
+            wenn b >= 48 ∧ b <= 57 { ziffer = N32(b) - 48. }
+            sonst wenn b >= 65 ∧ b <= 70 { ziffer = N32(b) - 55. }
+            sonst wenn b >= 97 ∧ b <= 102 { ziffer = N32(b) - 87. }
+            sonst { ergo 0; /UngültigesFormat. }
+            summe = summe * 16 + ziffer.
+            ego/stelle += 1.
+        }
+        ergo summe; /KeinFehler.
+    }
+
+    Fluchtfolge || (*ego; ziel | *Textwirt) -> Fehler
+    {
+        b | N8 = ego/Blick().
+        ego/stelle += 1.
+        zeichen | N32 = 0.
+        wenn b == 34 ∨ b == 92 ∨ b == 47 { zeichen = N32(b). }
+        sonst wenn b == 98  { zeichen = 8. }
+        sonst wenn b == 102 { zeichen = 12. }
+        sonst wenn b == 110 { zeichen = 10. }
+        sonst wenn b == 114 { zeichen = 13. }
+        sonst wenn b == 116 { zeichen = 9. }
+        sonst wenn b == 117
+        {
+            erstes; fehler |= ego/Hex().
+            wenn ¬fehler/IstOk() { ergo fehler. }
+            zeichen = erstes.
+            ## Ein Ersatzpaar steht für ein Zeichen oberhalb von U+FFFF; einzeln ist es ungültig
+            wenn erstes >= 56320 ∧ erstes < 57344 { ergo /UngültigesFormat. }
+            wenn erstes >= 55296 ∧ erstes < 56320
+            {
+                wenn ¬ego/Nimm(92) ∨ ¬ego/Nimm(117) { ergo /UngültigesFormat. }
+                zweites; fehler2 |= ego/Hex().
+                wenn ¬fehler2/IstOk() { ergo fehler2. }
+                wenn zweites < 56320 ∨ zweites >= 57344 { ergo /UngültigesFormat. }
+                zeichen = 65536 + (erstes - 55296) * 1024 + (zweites - 56320).
+            }
+        }
+        sonst { ergo /UngültigesFormat. }
+        ergo ziel/VersucheAnhängenZeichen(zeichen).
+    }
+
+    ## Liest ab dem Anführungszeichen; `ziel` gehört bei einem Fehler weiter dem Aufrufer
+    Zeichenkette || (*ego; ziel | *Textwirt) -> Fehler
+    {
+        wenn ¬ego/Nimm(34) { ergo /UngültigesFormat. }
+        von | N64 = ego/stelle.
+        solange wahr
+        {
+            wenn ego/stelle >= ego/text/länge { ergo /UnerwartetesEnde. }
+            b | N8 = ego/text[ego/stelle].
+            wenn b < 32 { ergo /UngültigesFormat. }
+            wenn b == 34 ∨ b == 92
+            {
+                stück | []N8 = { /daten = ego/text/daten + von; /länge = ego/stelle - von }.
+                ziel/VersucheAnhängenBytes(stück) oder_ergo.
+                ego/stelle += 1.
+                wenn b == 34 { ergo /KeinFehler. }
+                ego/Fluchtfolge(ziel) oder_ergo.
+                von = ego/stelle.
+                weiter.
+            }
+            ego/stelle += 1.
+        }
+        ergo /KeinFehler.
+    }
+
+    Zahlwert || (*ego; ziel | *JsonWert) -> Fehler
+    {
+        von | N64 = ego/stelle.
+        minus |= ego/Nimm(45).
+        wenn ¬ego/Nimm(48)
+        {
+            wenn ego/Ziffern() == 0 { ergo /UngültigesFormat. }
+        }
+        ganz | Bool = wahr.
+        wenn ego/Nimm(46)
+        {
+            ganz = unwahr.
+            wenn ego/Ziffern() == 0 { ergo /UngültigesFormat. }
+        }
+        wenn ego/Blick() == 101 ∨ ego/Blick() == 69
+        {
+            ganz = unwahr.
+            ego/stelle += 1.
+            wenn ego/Blick() == 43 ∨ ego/Blick() == 45 { ego/stelle += 1. }
+            wenn ego/Ziffern() == 0 { ergo /UngültigesFormat. }
+        }
+
+        ## `LeseD64` erwartet ein Komma als Dezimalzeichen
+        schrift | Textwirt = Textwirt/Neu(ego/wirt).
+        final schrift/Freigeben().
+        stück | []N8 = { /daten = ego/text/daten + von; /länge = ego/stelle - von }.
+        schrift/VersucheAnhängenBytes(stück) oder_ergo.
+        block | []N8 = schrift/Block().
+        für i | 0..schrift/länge
+        {
+            wenn block[i] == 46 { block[i] = 44. }
+        }
+
+        wenn ganz
+        {
+            n; fehler_ganz |= LeseG64(schrift/AlsText()).
+            wenn fehler_ganz/IstOk()
+            {
+                *ziel = /Ganzzahl(n).
+                ergo /KeinFehler.
+            }
+        }
+        x; fehler |= LeseD64(schrift/AlsText()).
+        wenn ¬fehler/IstOk() { ergo fehler. }
+        *ziel = /Zahl(x).
+        ergo /KeinFehler.
+    }
+
+    Feldwert || (*ego; ziel | *JsonWert) -> Fehler
+    {
+        feld | Liste[JsonWert] = Liste[JsonWert]/Neu(ego/wirt).
+        ego/stelle += 1.
+        ego/Leerraum().
+        fehler | Fehler = /KeinFehler.
+        wenn ¬ego/Nimm(93)
+        {
+            solange wahr
+            {
+                element | JsonWert = /Null.
+                fehler = ego/Wert(&element).
+                wenn fehler/IstOk() { fehler = feld/VersucheAnhängen(element). }
+                wenn ¬fehler/IstOk()
+                {
+                    element/Freigeben().
+                    raus.
+                }
+                ego/Leerraum().
+                wenn ego/Nimm(93) { raus. }
+                wenn ¬ego/Nimm(44)
+                {
+                    fehler = /UngültigesFormat.
+                    raus.
+                }
+            }
+        }
+        ## Auch ein halbes Feld geht an `ziel`, damit `Freigeben` es findet
+        *ziel = /Feld(feld).
+        ergo fehler.
+    }
+
+    Objektwert || (*ego; ziel | *JsonWert) -> Fehler
+    {
+        objekt | Tabelle[Textwirt; JsonWert] = Tabelle[Textwirt; JsonWert]/Neu(ego/wirt).
+        ego/stelle += 1.
+        ego/Leerraum().
+        fehler | Fehler = /KeinFehler.
+        wenn ¬ego/Nimm(125)
+        {
+            solange wahr
+            {
+                name | Textwirt = Textwirt/Neu(ego/wirt).
+                wert_neu | JsonWert = /Null.
+                ego/Leerraum().
+                fehler = ego/Zeichenkette(&name).
+                wenn fehler/IstOk()
+                {
+                    ego/Leerraum().
+                    wenn ¬ego/Nimm(58) { fehler = /UngültigesFormat. }
+                }
+                wenn fehler/IstOk() { fehler = ego/Wert(&wert_neu). }
+                wenn fehler/IstOk()
+                {
+                    weiche objekt/HoleZeiger(name)
+                    {
+                        /Etwas(alt) =>
+                        {
+                            alt/Freigeben().
+                            *alt = wert_neu.
+                            name/Freigeben().
+                        }
+                        /Nichts => { fehler = objekt/VersucheSetze(name; wert_neu). }
+                    }
+                }
+                wenn ¬fehler/IstOk()
+                {
+                    name/Freigeben().
+                    wert_neu/Freigeben().
+                    raus.
+                }
+                ego/Leerraum().
+                wenn ego/Nimm(125) { raus. }
+                wenn ¬ego/Nimm(44)
+                {
+                    fehler = /UngültigesFormat.
+                    raus.
+                }
+            }
+        }
+        *ziel = /Objekt(objekt).
+        ergo fehler.
+    }
+
+    Wert || (*ego; ziel | *JsonWert) -> Fehler
+    {
+        ego/Leerraum().
+        wenn ego/stelle >= ego/text/länge { ergo /UnerwartetesEnde. }
+        b | N8 = ego/Blick().
+        wenn b == 34
+        {
+            t | Textwirt = Textwirt/Neu(ego/wirt).
+            fehler |= ego/Zeichenkette(&t).
+            wenn ¬fehler/IstOk()
+            {
+                t/Freigeben().
+                ergo fehler.
+            }
+            *ziel = /Zeichenkette(t).
+            ergo /KeinFehler.
+        }
+        wenn b == 91 ∨ b == 123
+        {
+            wenn ego/tiefe >= JSON_TIEFE { ergo /UngültigeGröße. }
+            ego/tiefe += 1.
+            fehler | Fehler = /KeinFehler.
+            wenn b == 91 { fehler = ego/Feldwert(ziel). }
+            sonst        { fehler = ego/Objektwert(ziel). }
+            ego/tiefe -= 1.
+            ergo fehler.
+        }
+        wenn b == 45 ∨ (b >= 48 ∧ b <= 57) { ergo ego/Zahlwert(ziel). }
+        wenn b == 116
+        {
+            ego/Wort(»true«) oder_ergo.
+            *ziel = /Wahrheit(wahr).
+            ergo /KeinFehler.
+        }
+        wenn b == 102
+        {
+            ego/Wort(»false«) oder_ergo.
+            *ziel = /Wahrheit(unwahr).
+            ergo /KeinFehler.
+        }
+        wenn b == 110
+        {
+            ego/Wort(»null«) oder_ergo.
+            *ziel = /Null.
+            ergo /KeinFehler.
+        }
+        ergo /UngültigesFormat.
+    }
+}
+
+##* Liest genau einen JSON-Wert aus `text`. Bei einem Fehler ist `baum` /Null, nichts bleibt
+##* belegt, und `stelle` zeigt auf das Byte, an dem es nicht weiterging.
+JsonLese || (text | Text; wirt | *dyn Speicherwirt = umgebung/speicherwirt)
+    -> (baum | JsonWert = /Null; fehler | Fehler = /KeinFehler; stelle | N64)
+{
+    leser | JsonLeser = { /text = Textbytes(text); /stelle = 0; /tiefe = 0; /wirt = wirt }.
+    ergebnis | JsonWert = /Null.
+    status | Fehler = leser/Wert(&ergebnis).
+    wenn status/IstOk()
+    {
+        leser/Leerraum().
+        wenn leser/stelle < leser/text/länge { status = /UngültigesFormat. }
+    }
+    wenn ¬status/IstOk()
+    {
+        ergebnis/Freigeben().
+        ergo /Null; status; leser/stelle.
+    }
+    ergo ergebnis; status; leser/stelle.
+}
+
+## ---------------------------------------------------------------------------
+## Schreiben
+## ---------------------------------------------------------------------------
+
+##* Schreibt JSON Stück für Stück ohne Zwischenraum in eine `SchreiberQuelle`. Der erste Fehler
+##* bleibt stehen und macht alle weiteren Aufrufe wirkungslos; `Ergebnis()` meldet ihn.
+JsonSchreiber || schablone
+{
+    ziel           | *dyn SchreiberQuelle.
+    status         | Fehler.
+    tiefe          | N64.
+    nach_schlüssel | Bool.
+    ist_objekt     | [129]Bool.
+    gefüllt        | [129]Bool.
+}
+
+impl JsonSchreiber
+{
+    Neu || (ziel | *dyn SchreiberQuelle) -> JsonSchreiber
+    {
+        ergo { /ziel = ziel }.
+    }
+
+    Melde || (*ego; fehler | Fehler)
+    {
+        wenn ego/status/IstOk() { ego/status = fehler. }
+    }
+
+    Roh || (*ego; bytes | []N8)
+    {
+        wenn ego/status/IstOk() { ego/status = SchreibeBytes(ego/ziel; bytes). }
+    }
+
+    ## Vor jedem Wert: prüft, ob hier einer stehen darf, und setzt das Komma
+    VorWert || (*ego) -> Bool
+    {
+        wenn ¬ego/status/IstOk() { ergo unwahr. }
+        wenn ego/nach_schlüssel
+        {
+            ego/nach_schlüssel = unwahr.
+            ergo wahr.
+        }
+        ## In einem Objekt kommt erst der Name; außerhalb jeder Klammer nur ein Wert
+        wenn ego/ist_objekt[ego/tiefe] ∨ (ego/tiefe == 0 ∧ ego/gefüllt[0])
+        {
+            ego/Melde(/UngültigePosition).
+            ergo unwahr.
+        }
+        wenn ego/gefüllt[ego/tiefe] { ego/Roh(Textbytes(»,«)). }
+        ego/gefüllt[ego/tiefe] = wahr.
+        ergo wahr.
+    }
+
+    Öffne || (*ego; klammer | Text; objekt | Bool)
+    {
+        wenn ¬ego/VorWert() { ergo. }
+        wenn ego/tiefe >= JSON_TIEFE
+        {
+            ego/Melde(/UngültigeGröße).
+            ergo.
+        }
+        ego/tiefe += 1.
+        ego/ist_objekt[ego/tiefe] = objekt.
+        ego/gefüllt[ego/tiefe] = unwahr.
+        ego/Roh(Textbytes(klammer)).
+    }
+
+    Schließe || (*ego; klammer | Text; objekt | Bool)
+    {
+        wenn ego/tiefe == 0 ∨ ego/nach_schlüssel ∨ ego/ist_objekt[ego/tiefe] != objekt
+        {
+            ego/Melde(/UngültigePosition).
+            ergo.
+        }
+        ego/tiefe -= 1.
+        ego/Roh(Textbytes(klammer)).
+    }
+
+    FeldAnfang   || (*ego) { ego/Öffne(»[«; unwahr). }
+    FeldEnde     || (*ego) { ego/Schließe(»]«; unwahr). }
+    ObjektAnfang || (*ego) { ego/Öffne(»{«; wahr). }
+    ObjektEnde   || (*ego) { ego/Schließe(»}«; wahr). }
+
+    ## Anführungszeichen und Fluchtfolgen, ohne Komma
+    Gequotet || (*ego; t | Text)
+    {
+        bytes | []N8 = Textbytes(t).
+        ego/Roh(Textbytes(»"«)).
+        von | N64 = 0.
+        für i | 0..bytes/länge
+        {
+            b | N8 = bytes[i].
+            wenn b >= 32 ∧ b != 34 ∧ b != 92 { weiter. }
+            stück | []N8 = { /daten = bytes/daten + von; /länge = i - von }.
+            ego/Roh(stück).
+            von = i + 1.
+            wenn b == 34       { ego/Roh(Textbytes(»\\"«)). }
+            sonst wenn b == 92 { ego/Roh(Textbytes(»\\\\«)). }
+            sonst wenn b == 8  { ego/Roh(Textbytes(»\\b«)). }
+            sonst wenn b == 9  { ego/Roh(Textbytes(»\\t«)). }
+            sonst wenn b == 10 { ego/Roh(Textbytes(»\\n«)). }
+            sonst wenn b == 12 { ego/Roh(Textbytes(»\\f«)). }
+            sonst wenn b == 13 { ego/Roh(Textbytes(»\\r«)). }
+            sonst
+            {
+                folge | [6]N8 = { 92; 117; 48; 48; 48; 48 }.
+                wenn b >= 16 { folge[4] = 49. }
+                rest | N8 = b % 16.
+                wenn rest < 10 { folge[5] = 48 + rest. }
+                sonst          { folge[5] = 87 + rest. }
+                ego/Roh(folge).
+            }
+        }
+        rest_stück | []N8 = { /daten = bytes/daten + von; /länge = bytes/länge - von }.
+        ego/Roh(rest_stück).
+        ego/Roh(Textbytes(»"«)).
+    }
+
+    ##* Der Name des nächsten Glieds eines Objekts
+    Schlüssel || (*ego; name | Text)
+    {
+        wenn ¬ego/status/IstOk() { ergo. }
+        wenn ¬ego/ist_objekt[ego/tiefe] ∨ ego/nach_schlüssel
+        {
+            ego/Melde(/UngültigePosition).
+            ergo.
+        }
+        wenn ego/gefüllt[ego/tiefe] { ego/Roh(Textbytes(»,«)). }
+        ego/gefüllt[ego/tiefe] = wahr.
+        ego/Gequotet(name).
+        ego/Roh(Textbytes(»:«)).
+        ego/nach_schlüssel = wahr.
+    }
+
+    Zeichenkette || (*ego; t | Text)
+    {
+        wenn ego/VorWert() { ego/Gequotet(t). }
+    }
+
+    Null || (*ego)
+    {
+        wenn ego/VorWert() { ego/Roh(Textbytes(»null«)). }
+    }
+
+    Wahrheit || (*ego; b | Bool)
+    {
+        wenn ¬ego/VorWert() { ergo. }
+        wenn b { ego/Roh(Textbytes(»true«)). }
+        sonst  { ego/Roh(Textbytes(»false«)). }
+    }
+
+    ## Unabhängig von `umgebung/lokalisierung`
+    Ganzzahl || (*ego; n | G64)
+    {
+        wenn ¬ego/VorWert() { ergo. }
+        puffer | [24]N8.
+        pos | N64 = 24.
+        betrag | N64 = N64(n).
+        wenn n < 0 { betrag = 0 -% betrag. }
+        solange wahr
+        {
+            pos -= 1.
+            puffer[pos] = N8(48 + betrag % 10).
+            betrag = betrag : 10.
+            wenn betrag == 0 { raus. }
+        }
+        wenn n < 0
+        {
+            pos -= 1.
+            puffer[pos] = 45.
+        }
+        ziffern | []N8 = { /daten = puffer/daten + pos; /länge = 24 - pos }.
+        ego/Roh(ziffern).
+    }
+
+    ##* Kürzeste eindeutige Darstellung; NaN und unendlich gibt es in JSON nicht
+    Zahl || (*ego; x | D64)
+    {
+        wenn x - x != 0
+        {
+            ego/Melde(/UngültigesFormat).
+            ergo.
+        }
+        wenn ¬ego/VorWert() { ergo. }
+        roh | Dezimalpuffer.
+        roh/zahl = x.
+        roh/einfach = 0.
+        roh/stellen = 0 - 1.
+        #dezimal_bytes roh.
+        ziffern | []N8 = { /daten = roh/bytes/daten; /länge = roh/länge }.
+        ego/Roh(ziffern).
+        ## Eine Zahl bleibt beim Wiederlesen eine `Zahl`, keine `Ganzzahl`
+        ganz | Bool = wahr.
+        für b | ziffern
+        {
+            wenn b == 46 ∨ b == 101 { ganz = unwahr. }
+        }
+        wenn ganz { ego/Roh(Textbytes(».0«)). }
+    }
+
+    ##* Ein ganzer Baum
+    Wert || (*ego; w | *JsonWert)
+    {
+        weiche *w
+        {
+            /Null            => { ego/Null(). }
+            /Wahrheit(b)     => { ego/Wahrheit(b). }
+            /Ganzzahl(n)     => { ego/Ganzzahl(n). }
+            /Zahl(x)         => { ego/Zahl(x). }
+            /Zeichenkette(t) =>
+            {
+                kopie | Textwirt = t.
+                ego/Zeichenkette(kopie/AlsText()).
+            }
+            /Feld(f) =>
+            {
+                feld | Liste[JsonWert] = f.
+                ego/FeldAnfang().
+                für i | 0..feld/länge
+                {
+                    wenn ¬ego/status/IstOk() { raus. }
+                    ego/Wert(&feld[i]).
+                }
+                ego/FeldEnde().
+            }
+            /Objekt(o) =>
+            {
+                objekt | Tabelle[Textwirt; JsonWert] = o.
+                ego/ObjektAnfang().
+                für paar | objekt/Einträge()
+                {
+                    wenn ¬ego/status/IstOk() { raus. }
+                    name | Textwirt = paar/schlüssel.
+                    glied | JsonWert = paar/wert.
+                    ego/Schlüssel(name/AlsText()).
+                    ego/Wert(&glied).
+                }
+                ego/ObjektEnde().
+            }
+        }
+    }
+
+    ##* Der erste Fehler; eine noch offene Klammer ist `UnerwartetesEnde`
+    Ergebnis || (*ego) -> Fehler
+    {
+        wenn ego/status/IstOk() ∧ (ego/tiefe > 0 ∨ ¬ego/gefüllt[0]) { ergo /UnerwartetesEnde. }
+        ergo ego/status.
+    }
+}
+
+##* Schreibt `wert` ohne Zwischenraum in `ziel`
+JsonSchreibe || (ziel | *dyn SchreiberQuelle; baum | *JsonWert) -> Fehler
+{
+    s | JsonSchreiber = JsonSchreiber/Neu(ziel).
+    s/Wert(baum).
+    ergo s/Ergebnis().
+}
+
+impl Formatierbar für JsonWert
+{
+    ##* `Schreibe(»{}«; baum)` gibt das JSON des Baums aus
+    Formatiere || (*ego; ziel | *dyn SchreiberQuelle; angabe | Formatangabe) -> Fehler
+    {
+        ergo JsonSchreibe(ziel; ego).
+    }
+}

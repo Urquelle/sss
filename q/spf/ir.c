@@ -237,6 +237,7 @@ spf_ir_op_name(SPF_ir_op_e op)
         case SPF_IR_OP_SPEICHER_KOPIEREN:    return "speicher.kopieren";
         case SPF_IR_OP_SPEICHER_SETZEN:      return "speicher.setzen";
         case SPF_IR_OP_SPEICHER_VERGLEICHEN: return "speicher.vergleichen";
+        case SPF_IR_OP_MATHE:                return "mathe";
         case SPF_IR_OP_ATOMAR_LADEN:        return "atomar.laden";
         case SPF_IR_OP_ATOMAR_SPEICHERN:    return "atomar.speichern";
         case SPF_IR_OP_ATOMAR_ADDIEREN:     return "atomar.addieren";

@@ -914,6 +914,9 @@ sem_starten(SPF_schöpfer_t* schöpfer, SEM_t* semantik, w32 mit_hauptmethode)
     sem_konstanten_registrieren(schöpfer->pspeicher, semantik);
     // Pass 2+: »mit« auf Dateiebene (Typen aus Modulen müssen vor den Signaturen sichtbar sein)
     sem_globale_mit_registrieren(schöpfer->pspeicher, semantik);
+    // Signaturen lassen generische Ausprägungen entstehen. Deren Methodenrümpfe warten, bis alle `impl`
+    // erfasst sind: `-> Tabelle[K; W]` braucht sonst `impl MitStreuung für K`, bevor es da ist (sss-1j7)
+    semantik->impl_vorbereitungen += 1;
     // Pass 2a: Typ-Aliase & Vertraege aufloesen
     sem_verträge_und_aliase_vorbereiten(schöpfer->pspeicher, semantik);
     // Pass 2a+: Umgebung-Schablone synthetisieren
@@ -921,6 +924,11 @@ sem_starten(SPF_schöpfer_t* schöpfer, SEM_t* semantik, w32 mit_hauptmethode)
     // Pass 2b: Routine-Signaturen & impl-Signaturen vor Ruempfen aufloesen
     sem_routine_signaturen_analysieren(schöpfer->pspeicher, semantik);
     sem_alle_impls_vorbereiten(schöpfer->pspeicher, semantik);
+    semantik->impl_vorbereitungen -= 1;
+    if (semantik->impl_vorbereitungen == 0 && semantik->impl_ausstehend > 0)
+    {
+        sem_impl_ausstehende_analysieren(schöpfer->pspeicher, semantik);
+    }
     sem_umgebung_standardwerte_analysieren(schöpfer->pspeicher, semantik);
     // Pass 2b+: Methodennamen eingebetteter Schablonen prüfen
     sem_einbettung_alle_methoden_prüfen(schöpfer->pspeicher, semantik);

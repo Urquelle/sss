@@ -767,6 +767,27 @@ typedef enum SYN_eingebaut_e
     SYN_EINGEBAUT_SPEICHER_VERGLEICHEN,
     SYN_EINGEBAUT_PANIK, // hält in jedem Modus mit einer Meldung an
     SYN_EINGEBAUT_PROGRAMM_ARGUMENTE, // nur VM: die Argumente hinter »--« (std/system)
+    SYN_EINGEBAUT_BIT_XODER, // nur in std/zufall: exklusives Oder auf N64
+    // Mathematik auf D32/D64 (std/mathe)
+    SYN_EINGEBAUT_MISCHE, // a + (b - a) * anteil; ohne eigene IR-Operation
+    // ab hier Reihenfolge wie SPF_mathe_e
+    SYN_EINGEBAUT_WURZEL,
+    SYN_EINGEBAUT_SIN,
+    SYN_EINGEBAUT_KOS,
+    SYN_EINGEBAUT_TAN,
+    SYN_EINGEBAUT_ASIN,
+    SYN_EINGEBAUT_AKOS,
+    SYN_EINGEBAUT_ATAN,
+    SYN_EINGEBAUT_EXP,
+    SYN_EINGEBAUT_LOG,
+    SYN_EINGEBAUT_LOG2,
+    SYN_EINGEBAUT_LOG10,
+    SYN_EINGEBAUT_BODEN,
+    SYN_EINGEBAUT_DECKE,
+    SYN_EINGEBAUT_RUNDE,
+    SYN_EINGEBAUT_ABS,
+    SYN_EINGEBAUT_ATAN2,
+    SYN_EINGEBAUT_POTENZ,
     SYN_EINGEBAUT_INFO, // `Selbst/Info`: setzt die Semantik am Aufruf um (k/introspection.md)
     SYN_EINGEBAUT_DAHINTER, // `Selbst/Dahinter`: das Objekt hinter einem `*dyn`
     SYN_EINGEBAUT_UMDEUTEN, // nur in std/selbst: eine Adresse als `*T` lesen

@@ -1,0 +1,184 @@
+## Prüfprogramm (t/stdlib_prüfungen.c): std/mathe (sss-ng5.8)
+
+#lade "std/mathe.sss"
+#lade "std/prüf.sss"
+
+SkalarePrüfen || ()
+{
+    zwei | D64 = 2,0.
+    PrüfeNahe(Wurzel(zwei); 1,4142135623730951; »Wurzel«; 0,000000000001).
+    PrüfeNahe(Sin(PI : 6,0); 0,5; »Sin«).
+    PrüfeNahe(Kos(PI); -1,0; »Kos«).
+    PrüfeNahe(Tan(PI : 4,0); 1,0; »Tan«).
+    PrüfeNahe(Asin(1,0); PI : 2,0; »Asin«).
+    PrüfeNahe(Akos(0,0); PI : 2,0; »Akos«).
+    PrüfeNahe(Atan(1,0); PI : 4,0; »Atan«).
+    PrüfeNahe(Atan2(1,0; -1,0); 3,0 * PI : 4,0; »Atan2«).
+    PrüfeNahe(Potenz(2,0; 10,0); 1024,0; »Potenz«).
+    PrüfeNahe(Exp(1,0); E; »Exp«).
+    PrüfeNahe(Log(E); 1,0; »Log«).
+    PrüfeNahe(Log2(8,0); 3,0; »Log2«).
+    PrüfeNahe(Log10(1000,0); 3,0; »Log10«).
+    PrüfeNahe(Abs(-3,5); 3,5; »Abs«).
+    PrüfeNahe(Boden(-1,5); -2,0; »Boden«).
+    PrüfeNahe(Decke(-1,5); -1,0; »Decke«).
+    PrüfeNahe(Runde(-2,5); -3,0; »Runde«).
+    PrüfeNahe(Mische(2,0; 6,0; 0,25); 3,0; »Mische«).
+
+    ## D32 rundet auf 24 Bit
+    a | D32 = 2,0.
+    w | D32 = Wurzel(a).
+    PrüfeNahe(D64(w); 1,41421353816986; »Wurzel D32«; 0,000000001).
+    anders | D64 = D64(w) - Wurzel(zwei).
+    PrüfeWahr(anders != 0; »D32 ist nicht D64«).
+
+    ## Zur Erstellungszeit dasselbe wie zur Laufzeit
+    fest |= #! Potenz(3,0; 4,0).
+    PrüfeNahe(fest; 81,0; »#!«).
+}
+
+VektorenPrüfen || ()
+{
+    x | Vek3 = { /x = 1; /y = 0; /z = 0 }.
+    y | Vek3 = { /x = 0; /y = 1; /z = 0 }.
+    z | Vek3 = x/Kreuz(y).
+    PrüfeWahr(z/x == 0 ∧ z/y == 0 ∧ z/z == 1; »Kreuz ist rechtshändig«).
+
+    a | Vek3 = { /x = 1; /y = 2; /z = 3 }.
+    b | Vek3 = { /x = 4; /y = 5; /z = 6 }.
+    summe | Vek3 = a + b.
+    PrüfeWahr(summe/x == 5 ∧ summe/y == 7 ∧ summe/z == 9; »Vek3 +«).
+    unterschied | Vek3 = b - a.
+    PrüfeWahr(unterschied/x == 3 ∧ unterschied/y == 3 ∧ unterschied/z == 3; »Vek3 -«).
+    mal | Vek3 = a * b.
+    PrüfeWahr(mal/x == 4 ∧ mal/y == 10 ∧ mal/z == 18; »Vek3 *«).
+    PrüfeWahr(a == a ∧ a != b; »Vek3 ==«).
+    PrüfeNahe(D64(a/Punkt(b)); 32,0; »Punkt«).
+
+    v | Vek2 = { /x = 3; /y = 4 }.
+    PrüfeNahe(D64(v/Länge()); 5,0; »Länge«).
+    n | Vek2 = v/Normalisiert().
+    PrüfeNahe(D64(n/Länge()); 1,0; »Normalisiert«).
+    null | Vek3.
+    null_n | Vek3 = null/Normalisiert().
+    PrüfeWahr(null_n == null; »Nullvektor bleibt null«).
+
+    h | Vek4 = a/AlsVek4(1).
+    PrüfeWahr(h/w == 1 ∧ h/Xyz() == a; »Vek4«).
+}
+
+NaheVek || (v | Vek3; x | D64; y | D64; z | D64; name | Text)
+{
+    PrüfeNahe(D64(v/x); x; name; 0,00001).
+    PrüfeNahe(D64(v/y); y; name; 0,00001).
+    PrüfeNahe(D64(v/z); z; name; 0,00001).
+}
+
+NaheMat || (a | Mat4; b | Mat4; name | Text)
+{
+    für i | 0..16 { PrüfeNahe(D64(a/werte[i]); D64(b/werte[i]); name; 0,00001). }
+}
+
+MatrizenPrüfen || ()
+{
+    viertel | D32 = PI : 2,0.
+    x | Vek3 = { /x = 1; /y = 0; /z = 0 }.
+    y | Vek3 = { /x = 0; /y = 1; /z = 0 }.
+    z | Vek3 = { /x = 0; /y = 0; /z = 1 }.
+
+    rx | Mat4 = Mat4/DrehungX(viertel).
+    ry | Mat4 = Mat4/DrehungY(viertel).
+    rz | Mat4 = Mat4/DrehungZ(viertel).
+    NaheVek(rx/MalPunkt(y); 0,0; 0,0; 1,0; »DrehungX«).
+    NaheVek(ry/MalPunkt(z); 1,0; 0,0; 0,0; »DrehungY«).
+    NaheVek(rz/MalPunkt(x); 0,0; 1,0; 0,0; »DrehungZ«).
+
+    um | Vek3 = { /x = 1; /y = 2; /z = 3 }.
+    schieben | Mat4 = Mat4/Verschiebung(um).
+    NaheVek(schieben/MalPunkt(x); 2,0; 2,0; 3,0; »Verschiebung«).
+    NaheVek(schieben/MalRichtung(x); 1,0; 0,0; 0,0; »Richtung ohne Verschiebung«).
+
+    ## Zuerst wirkt die rechte Matrix
+    beides | Mat4 = schieben * rz.
+    NaheVek(beides/MalPunkt(x); 1,0; 3,0; 3,0; »Mat4 *«).
+
+    zurück | Mat4.
+    weiche beides/Invertiert()
+    {
+        /Etwas(m) => { zurück = m. }
+        /Nichts   => { PrüfeWahr(unwahr; »Invertiert liefert nichts«). }
+    }
+    NaheMat(beides * zurück; Mat4/Identität(); »M · M⁻¹«).
+
+    flach | Vek3 = { /x = 1; /y = 1; /z = 0 }.
+    platt | Mat4 = Mat4/Skalierung(flach).
+    weiche platt/Invertiert()
+    {
+        /Etwas(*) => { PrüfeWahr(unwahr; »singuläre Matrix invertiert«). }
+        /Nichts   => {}
+    }
+
+    t | Mat4 = schieben/Transponiert().
+    PrüfeWahr(t/werte[3] == 1 ∧ t/werte[7] == 2 ∧ t/werte[11] == 3; »Transponiert«).
+
+    ## Tiefe 0 an der nahen, 1 an der fernen Ebene; die Kamera blickt nach -z
+    p | Mat4 = Mat4/Perspektive(viertel; 2,0; 1,0; 10,0).
+    nah | Vek3 = { /x = 0; /y = 0; /z = -1 }.
+    fern | Vek3 = { /x = 0; /y = 0; /z = -10 }.
+    ecke | Vek3 = { /x = 2; /y = 1; /z = -1 }.
+    NaheVek(p/Projiziere(nah); 0,0; 0,0; 0,0; »Perspektive nah«).
+    NaheVek(p/Projiziere(fern); 0,0; 0,0; 1,0; »Perspektive fern«).
+    NaheVek(p/Projiziere(ecke); 1,0; 1,0; 0,0; »Perspektive Ecke«).
+
+    l | Mat4 = Mat4/PerspektiveLinks(viertel; 2,0; 1,0; 10,0).
+    nah/z = 1. fern/z = 10.
+    NaheVek(l/Projiziere(nah); 0,0; 0,0; 0,0; »PerspektiveLinks nah«).
+    NaheVek(l/Projiziere(fern); 0,0; 0,0; 1,0; »PerspektiveLinks fern«).
+
+    o | Mat4 = Mat4/Orthogonal(-2,0; 6,0; -1,0; 3,0; 1,0; 10,0).
+    unten | Vek3 = { /x = -2; /y = -1; /z = -1 }.
+    oben | Vek3 = { /x = 6; /y = 3; /z = -10 }.
+    NaheVek(o/Projiziere(unten); -1,0; -1,0; 0,0; »Orthogonal nah«).
+    NaheVek(o/Projiziere(oben); 1,0; 1,0; 1,0; »Orthogonal fern«).
+
+    auge | Vek3 = { /x = 3; /y = 0; /z = 0 }.
+    mitte | Vek3 = {}.
+    sicht | Mat4 = Mat4/BlickAuf(auge; mitte; y).
+    NaheVek(sicht/MalPunkt(mitte); 0,0; 0,0; -3,0; »BlickAuf Ziel«).
+    NaheVek(sicht/MalPunkt(auge); 0,0; 0,0; 0,0; »BlickAuf Auge«).
+    NaheVek(sicht/MalPunkt(z); -1,0; 0,0; -3,0; »BlickAuf rechts«).
+}
+
+QuaternionenPrüfen || ()
+{
+    viertel | D32 = PI : 2,0.
+    x | Vek3 = { /x = 1; /y = 0; /z = 0 }.
+    z | Vek3 = { /x = 0; /y = 0; /z = 5 }.
+
+    q | Quat = Quat/AusAchse(z; viertel).
+    NaheVek(q/Drehe(x); 0,0; 1,0; 0,0; »Quat dreht«).
+    m | Mat4 = q/AlsMat4().
+    NaheMat(m; Mat4/DrehungZ(viertel); »Quat als Mat4«).
+
+    halb | Quat = q * q.
+    NaheVek(halb/Drehe(x); -1,0; 0,0; 0,0; »Quat *«).
+    k | Quat = q/Konjugiert().
+    zurück | Quat = k * q.
+    NaheVek(zurück/Drehe(x); 1,0; 0,0; 0,0; »Konjugiert«).
+
+    eins | Quat = Quat/Identität().
+    mitte | Quat = eins/Kugelmische(q; 0,5).
+    NaheVek(mitte/Drehe(x); 0,7071068; 0,7071068; 0,0; »Kugelmische«).
+    fast | Quat = eins/Kugelmische(eins; 0,5).
+    NaheVek(fast/Drehe(x); 1,0; 0,0; 0,0; »Kugelmische gleich«).
+}
+
+Ausführen || () -> G32
+{
+    SkalarePrüfen().
+    VektorenPrüfen().
+    MatrizenPrüfen().
+    QuaternionenPrüfen().
+    #ausgabe 1618
+    ergo 0.
+}

@@ -6,6 +6,18 @@ Das Format orientiert sich an [Keep a Changelog](https://keepachangelog.com/de/1
 
 ## [Unreleased]
 
+### Hinzugefügt
+- **Standardbibliothek Stufe 4 (`sss-ng5.8`)**, in VM, nativ und WebAssembly:
+  - `std/mathe.sss`: `Wurzel`, Winkelfunktionen, `Potenz`, `Exp`, Logarithmen, `Abs`, `Boden`, `Decke`, `Runde`, `Mische` für `D32` und `D64` (`#eingebaut`), `PI`, `TAU`, `E` sowie `Vek2`, `Vek3`, `Vek4`, `Mat4` und `Quat` (rechtshändig, Tiefe 0..1).
+  - `std/zufall.sss`: `Zufall` (xoshiro256++) mit `AusSaat`, `NächsteN64`, `Unter`, `BereichG64`, `BereichD64` und `Mischen`.
+  - `std/json.sss`: `JsonLese` in einen `JsonWert`-Baum, `JsonSchreibe` und der stückweise `JsonSchreiber`; höchstens 128 Ebenen.
+  - `std/prüf.sss`: `PrüfeWahr`, `PrüfeGleich`, `PrüfeNahe`, `PrüfeFehler`.
+  - Beispiel `d/beispiel_mathe_zufall_json.sss`.
+
+### Behoben
+- **Variante mit `Liste` oder `Tabelle` ihrer selbst (`sss-2vb`):** `W || variante { N. F | Liste[W]. }` meldete »Zirkuläre Abhängigkeit«. Die `impl`-Blöcke solcher Ausprägungen warten jetzt, bis das Layout von `W` steht.
+- **`Tabelle[Textwirt; …]` in Routinensignaturen (`sss-1j7`):** Die Methoden der Ausprägung wurden geprüft, bevor die `impl` des Schlüsseltyps erfasst waren (»Streue nicht gefunden«).
+
 ### Geändert (nicht abwärtskompatibel)
 - **Standardargumente gelten dort, wo die Routine deklariert ist (`sss-qvo`):** Vorher wurden ihre Namen beim Aufrufer gesucht. Eine gleichnamige Variable dort änderte still den Wert, und eine lokale Variable `umgebung` ließ jeden Aufruf mit `wirt = umgebung/speicherwirt` an `std/speicher.sss` scheitern. `umgebung` in einem Standardwert bleibt die beim Aufruf gültige. **Umstellen:** Wer sich auf Namen des Aufrufers verlassen hat, übergibt das Argument ausdrücklich. Beispiel `d/beispiel_standardargumente.sss`.
 

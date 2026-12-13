@@ -17,6 +17,10 @@ module with `#lade "std/name.sss"` (names go into your scope) or import it as a 
 | `std/seiten.sss` | `#lade` | only loads `speicher.sss`, which holds `Systemspeicherwirt` | [Allocators](../memory/) |
 | `std/sammlung.sss` | `#lade` | `Liste`, `Tabelle`, `Menge`, `Ring`, sorting and searching | [Collections](../collections/) |
 | `std/text.sss` | `#lade` | `Textwirt`, searching and splitting `Text`, parsing numbers | [Text](../text/) |
+| `std/mathe.sss` | `#lade` or `#import` | scalar functions, `Vek2`, `Vek3`, `Vek4`, `Mat4`, `Quat` | [Math and random numbers](../math/) |
+| `std/zufall.sss` | `#lade` or `#import` | `Zufall` (xoshiro256++), ranges, `Mischen` | [Math and random numbers](../math/) |
+| `std/json.sss` | `#lade` | `JsonLese`, `JsonWert`, `JsonSchreibe`, `JsonSchreiber` | [JSON](../json/) |
+| `std/prüf.sss` | `#lade` | `PrüfeWahr`, `PrüfeGleich`, `PrüfeNahe`, `PrüfeFehler` for test programs | |
 | `std/ea.sss` | `#lade` | `Schreiber`, `Leser`, `PufferSchreiber`, `PufferLeser`, `Konsole`, `StandardEingabe`, `StandardFehler`, `Ausgabe`, `AusgabeZeile`, formatting | [Input and output](../io/), [Formatting](../formatting/) |
 | `std/datei.sss` | `#lade` | `Datei`, `Verzeichnis`, `Dateiinfo` | [Files, time and system](../system/) |
 | `std/pfad.sss` | `#lade` | `Pfad`: join, split and normalize paths | [Files, time and system](../system/) |
@@ -28,6 +32,24 @@ module with `#lade "std/name.sss"` (names go into your scope) or import it as a 
 | `std/ersteller.sss` | `#lade` | calls into the compiler: `Werkbank`, `NeueWerkbank`, `Einstellungen`, `Ereignis` | [Workbenches](../../language/workbench/) |
 | `std/c.sss` | `#lade` | platform-dependent C types (`CGanz`, `CLang`, …) and C string helpers | [C types](../c-types/) |
 | `std/c_win64.sss`, `std/c_sysv.sss`, `std/c_text.sss`, `std/c_fehler.sss` | loaded by `c.sss` | the Windows, System V, text and error-code (`errno`) parts of `c.sss` | [C types](../c-types/) |
+
+## Test helpers
+
+`std/prüf.sss` stops the program with `Prüfung gescheitert`, after printing the name of the check
+and both values. Unlike `annahme` these checks run in every build mode.
+
+```sss
+#lade "std/prüf.sss"
+
+Ausführen || () -> G32
+{
+    PrüfeWahr(1 < 2; »order«).
+    PrüfeGleich(2 + 2; 4; »sum«).          ## integers, Bool, Text and every type with Gleich
+    PrüfeNahe(0,1 + 0,2; 0,3; »decimal«).  ## D32 and D64
+    PrüfeFehler(/KeinFehler; /KeinFehler).
+    ergo 0.
+}
+```
 
 ## Conventions
 

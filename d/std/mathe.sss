@@ -1,0 +1,626 @@
+## Standardmodul: Mathe — Skalarfunktionen, Vektoren, Matrizen und Quaternionen (k/stdlib.md 6)
+##
+## Einbinden mit:  Mathe || #import "std/mathe.sss".   oder   #lade "std/mathe.sss"
+##
+## Die Skalarfunktionen gelten für D32 und D64, Winkel stehen im Bogenmaß. Vektoren, Matrizen und
+## Quaternionen rechnen in D32. Koordinaten sind rechtshändig, die Tiefe läuft von 0 bis 1.
+## Matrizen liegen spaltenweise: `m/werte[spalte * 4 + zeile]`, Vektoren werden rechts angehängt.
+
+#lade "kern_import.sss"
+
+PI  || 3,141592653589793.
+TAU || 6,283185307179586.
+E   || 2,718281828459045.
+
+## ---------------------------------------------------------------------------
+## Skalare
+## ---------------------------------------------------------------------------
+
+Wurzel || (x | ?T) -> T #eingebaut.
+Sin    || (x | ?T) -> T #eingebaut.
+Kos    || (x | ?T) -> T #eingebaut.
+Tan    || (x | ?T) -> T #eingebaut.
+Asin   || (x | ?T) -> T #eingebaut.
+Akos   || (x | ?T) -> T #eingebaut.
+Atan   || (x | ?T) -> T #eingebaut.
+Atan2  || (y | ?T; x | T) -> T #eingebaut.      ##* Winkel des Punkts (x; y), -PI..PI
+Potenz || (basis | ?T; exponent | T) -> T #eingebaut.
+Exp    || (x | ?T) -> T #eingebaut.
+Log    || (x | ?T) -> T #eingebaut.             ##* natürlicher Logarithmus
+Log2   || (x | ?T) -> T #eingebaut.
+Log10  || (x | ?T) -> T #eingebaut.
+Abs    || (x | ?T) -> T #eingebaut.
+Boden  || (x | ?T) -> T #eingebaut.             ##* nächstkleinere ganze Zahl
+Decke  || (x | ?T) -> T #eingebaut.             ##* nächstgrößere ganze Zahl
+Runde  || (x | ?T) -> T #eingebaut.             ##* kaufmännisch: die Hälfte geht weg von null
+Mische || (a | ?T; b | T; anteil | T) -> T #eingebaut.   ##* a + (b - a) * anteil
+
+## ---------------------------------------------------------------------------
+## Typen
+## ---------------------------------------------------------------------------
+
+Vek2 || schablone { x, y | D32. }
+Vek3 || schablone { x, y, z | D32. }
+Vek4 || schablone { x, y, z, w | D32. }
+
+##* 4×4-Matrix, spaltenweise
+Mat4 || schablone { werte | [16]D32. }
+
+##* Drehung als Quaternion; x, y, z ist der Vektorteil
+Quat || schablone { x, y, z, w | D32. }
+
+## ---------------------------------------------------------------------------
+## Vek2
+## ---------------------------------------------------------------------------
+
+impl Vek2
+{
+    Plus || (*ego; andere | Vek2) -> Vek2
+    {
+        ergo { /x = ego/x + andere/x; /y = ego/y + andere/y }.
+    }
+
+    Minus || (*ego; andere | Vek2) -> Vek2
+    {
+        ergo { /x = ego/x - andere/x; /y = ego/y - andere/y }.
+    }
+
+    Mal || (*ego; andere | Vek2) -> Vek2
+    {
+        ergo { /x = ego/x * andere/x; /y = ego/y * andere/y }.
+    }
+
+    Skaliere || (*ego; faktor | D32) -> Vek2
+    {
+        ergo { /x = ego/x * faktor; /y = ego/y * faktor }.
+    }
+
+    Punkt || (*ego; andere | Vek2) -> D32
+    {
+        ergo ego/x * andere/x + ego/y * andere/y.
+    }
+
+    Länge || (*ego) -> D32
+    {
+        ergo Wurzel(ego/x * ego/x + ego/y * ego/y).
+    }
+
+    ##* Länge 1 in derselben Richtung; der Nullvektor bleibt null
+    Normalisiert || (*ego) -> Vek2
+    {
+        länge | D32 = ego/Länge().
+        wenn länge == 0 { ergo *ego. }
+        ergo ego/Skaliere(1 : länge).
+    }
+
+    Abstand || (*ego; andere | Vek2) -> D32
+    {
+        d | Vek2 = ego/Minus(andere).
+        ergo d/Länge().
+    }
+
+    Mischen || (*ego; andere | Vek2; anteil | D32) -> Vek2
+    {
+        ergo { /x = Mische(ego/x; andere/x; anteil); /y = Mische(ego/y; andere/y; anteil) }.
+    }
+}
+
+impl StdKern/Addierbar für Vek2 { Addiere || (*ego; andere | *Vek2) -> Vek2 { ergo ego/Plus(*andere). } }
+impl StdKern/Subtrahierbar für Vek2 { Subtrahiere || (*ego; andere | *Vek2) -> Vek2 { ergo ego/Minus(*andere). } }
+impl StdKern/Multiplizierbar für Vek2 { Multipliziere || (*ego; andere | *Vek2) -> Vek2 { ergo ego/Mal(*andere). } }
+impl StdKern/Gleich für Vek2
+{
+    IstGleich || (*ego; andere | *Vek2) -> Bool { ergo ego/x == andere/x ∧ ego/y == andere/y. }
+}
+
+## ---------------------------------------------------------------------------
+## Vek3
+## ---------------------------------------------------------------------------
+
+impl Vek3
+{
+    Plus || (*ego; andere | Vek3) -> Vek3
+    {
+        ergo { /x = ego/x + andere/x; /y = ego/y + andere/y; /z = ego/z + andere/z }.
+    }
+
+    Minus || (*ego; andere | Vek3) -> Vek3
+    {
+        ergo { /x = ego/x - andere/x; /y = ego/y - andere/y; /z = ego/z - andere/z }.
+    }
+
+    Mal || (*ego; andere | Vek3) -> Vek3
+    {
+        ergo { /x = ego/x * andere/x; /y = ego/y * andere/y; /z = ego/z * andere/z }.
+    }
+
+    Skaliere || (*ego; faktor | D32) -> Vek3
+    {
+        ergo { /x = ego/x * faktor; /y = ego/y * faktor; /z = ego/z * faktor }.
+    }
+
+    Punkt || (*ego; andere | Vek3) -> D32
+    {
+        ergo ego/x * andere/x + ego/y * andere/y + ego/z * andere/z.
+    }
+
+    ##* Kreuzprodukt, rechtshändig: x × y = z
+    Kreuz || (*ego; andere | Vek3) -> Vek3
+    {
+        ergo { /x = ego/y * andere/z - ego/z * andere/y;
+               /y = ego/z * andere/x - ego/x * andere/z;
+               /z = ego/x * andere/y - ego/y * andere/x }.
+    }
+
+    Länge || (*ego) -> D32
+    {
+        ergo Wurzel(ego/x * ego/x + ego/y * ego/y + ego/z * ego/z).
+    }
+
+    ##* Länge 1 in derselben Richtung; der Nullvektor bleibt null
+    Normalisiert || (*ego) -> Vek3
+    {
+        länge | D32 = ego/Länge().
+        wenn länge == 0 { ergo *ego. }
+        ergo ego/Skaliere(1 : länge).
+    }
+
+    Abstand || (*ego; andere | Vek3) -> D32
+    {
+        d | Vek3 = ego/Minus(andere).
+        ergo d/Länge().
+    }
+
+    Mischen || (*ego; andere | Vek3; anteil | D32) -> Vek3
+    {
+        ergo { /x = Mische(ego/x; andere/x; anteil);
+               /y = Mische(ego/y; andere/y; anteil);
+               /z = Mische(ego/z; andere/z; anteil) }.
+    }
+
+    AlsVek4 || (*ego; w | D32) -> Vek4
+    {
+        ergo { /x = ego/x; /y = ego/y; /z = ego/z; /w = w }.
+    }
+}
+
+impl StdKern/Addierbar für Vek3 { Addiere || (*ego; andere | *Vek3) -> Vek3 { ergo ego/Plus(*andere). } }
+impl StdKern/Subtrahierbar für Vek3 { Subtrahiere || (*ego; andere | *Vek3) -> Vek3 { ergo ego/Minus(*andere). } }
+impl StdKern/Multiplizierbar für Vek3 { Multipliziere || (*ego; andere | *Vek3) -> Vek3 { ergo ego/Mal(*andere). } }
+impl StdKern/Gleich für Vek3
+{
+    IstGleich || (*ego; andere | *Vek3) -> Bool { ergo ego/x == andere/x ∧ ego/y == andere/y ∧ ego/z == andere/z. }
+}
+
+## ---------------------------------------------------------------------------
+## Vek4
+## ---------------------------------------------------------------------------
+
+impl Vek4
+{
+    Plus || (*ego; andere | Vek4) -> Vek4
+    {
+        ergo { /x = ego/x + andere/x; /y = ego/y + andere/y; /z = ego/z + andere/z; /w = ego/w + andere/w }.
+    }
+
+    Minus || (*ego; andere | Vek4) -> Vek4
+    {
+        ergo { /x = ego/x - andere/x; /y = ego/y - andere/y; /z = ego/z - andere/z; /w = ego/w - andere/w }.
+    }
+
+    Mal || (*ego; andere | Vek4) -> Vek4
+    {
+        ergo { /x = ego/x * andere/x; /y = ego/y * andere/y; /z = ego/z * andere/z; /w = ego/w * andere/w }.
+    }
+
+    Skaliere || (*ego; faktor | D32) -> Vek4
+    {
+        ergo { /x = ego/x * faktor; /y = ego/y * faktor; /z = ego/z * faktor; /w = ego/w * faktor }.
+    }
+
+    Punkt || (*ego; andere | Vek4) -> D32
+    {
+        ergo ego/x * andere/x + ego/y * andere/y + ego/z * andere/z + ego/w * andere/w.
+    }
+
+    Länge || (*ego) -> D32
+    {
+        ergo Wurzel(ego/x * ego/x + ego/y * ego/y + ego/z * ego/z + ego/w * ego/w).
+    }
+
+    ##* Länge 1 in derselben Richtung; der Nullvektor bleibt null
+    Normalisiert || (*ego) -> Vek4
+    {
+        länge | D32 = ego/Länge().
+        wenn länge == 0 { ergo *ego. }
+        ergo ego/Skaliere(1 : länge).
+    }
+
+    Mischen || (*ego; andere | Vek4; anteil | D32) -> Vek4
+    {
+        ergo { /x = Mische(ego/x; andere/x; anteil);
+               /y = Mische(ego/y; andere/y; anteil);
+               /z = Mische(ego/z; andere/z; anteil);
+               /w = Mische(ego/w; andere/w; anteil) }.
+    }
+
+    Xyz || (*ego) -> Vek3
+    {
+        ergo { /x = ego/x; /y = ego/y; /z = ego/z }.
+    }
+}
+
+impl StdKern/Addierbar für Vek4 { Addiere || (*ego; andere | *Vek4) -> Vek4 { ergo ego/Plus(*andere). } }
+impl StdKern/Subtrahierbar für Vek4 { Subtrahiere || (*ego; andere | *Vek4) -> Vek4 { ergo ego/Minus(*andere). } }
+impl StdKern/Multiplizierbar für Vek4 { Multipliziere || (*ego; andere | *Vek4) -> Vek4 { ergo ego/Mal(*andere). } }
+impl StdKern/Gleich für Vek4
+{
+    IstGleich || (*ego; andere | *Vek4) -> Bool
+    {
+        ergo ego/x == andere/x ∧ ego/y == andere/y ∧ ego/z == andere/z ∧ ego/w == andere/w.
+    }
+}
+
+## ---------------------------------------------------------------------------
+## Mat4
+## ---------------------------------------------------------------------------
+
+impl Mat4
+{
+    Identität || () -> Mat4
+    {
+        r | Mat4 = {}.
+        r/werte[0] = 1. r/werte[5] = 1. r/werte[10] = 1. r/werte[15] = 1.
+        ergo r.
+    }
+
+    ##* Matrixprodukt `ego · andere`: auf einen Vektor wirkt zuerst `andere`
+    Mal || (*ego; andere | Mat4) -> Mat4
+    {
+        r | Mat4 = {}.
+        für s | 0..4
+        {
+            für z | 0..4
+            {
+                summe | D32 = 0.
+                für k | 0..4 { summe += ego/werte[k * 4 + z] * andere/werte[s * 4 + k]. }
+                r/werte[s * 4 + z] = summe.
+            }
+        }
+        ergo r.
+    }
+
+    Plus || (*ego; andere | Mat4) -> Mat4
+    {
+        r | Mat4 = {}.
+        für i | 0..16 { r/werte[i] = ego/werte[i] + andere/werte[i]. }
+        ergo r.
+    }
+
+    Minus || (*ego; andere | Mat4) -> Mat4
+    {
+        r | Mat4 = {}.
+        für i | 0..16 { r/werte[i] = ego/werte[i] - andere/werte[i]. }
+        ergo r.
+    }
+
+    MalVek4 || (*ego; v | Vek4) -> Vek4
+    {
+        ergo { /x = ego/werte[0] * v/x + ego/werte[4] * v/y + ego/werte[8]  * v/z + ego/werte[12] * v/w;
+               /y = ego/werte[1] * v/x + ego/werte[5] * v/y + ego/werte[9]  * v/z + ego/werte[13] * v/w;
+               /z = ego/werte[2] * v/x + ego/werte[6] * v/y + ego/werte[10] * v/z + ego/werte[14] * v/w;
+               /w = ego/werte[3] * v/x + ego/werte[7] * v/y + ego/werte[11] * v/z + ego/werte[15] * v/w }.
+    }
+
+    ##* Bildet einen Ort ab (mit Verschiebung), ohne durch w zu teilen
+    MalPunkt || (*ego; p | Vek3) -> Vek3
+    {
+        r | Vek4 = ego/MalVek4(p/AlsVek4(1)).
+        ergo r/Xyz().
+    }
+
+    ##* Bildet eine Richtung ab (ohne Verschiebung)
+    MalRichtung || (*ego; richtung | Vek3) -> Vek3
+    {
+        r | Vek4 = ego/MalVek4(richtung/AlsVek4(0)).
+        ergo r/Xyz().
+    }
+
+    ##* Bildet einen Ort ab und teilt durch w (perspektivische Teilung)
+    Projiziere || (*ego; p | Vek3) -> Vek3
+    {
+        r | Vek4 = ego/MalVek4(p/AlsVek4(1)).
+        wenn r/w == 0 { ergo r/Xyz(). }
+        ergo { /x = r/x : r/w; /y = r/y : r/w; /z = r/z : r/w }.
+    }
+
+    Transponiert || (*ego) -> Mat4
+    {
+        r | Mat4 = {}.
+        für s | 0..4
+        {
+            für z | 0..4 { r/werte[s * 4 + z] = ego/werte[z * 4 + s]. }
+        }
+        ergo r.
+    }
+
+    ##* Die Umkehrmatrix, oder /Nichts, wenn die Determinante null ist
+    Invertiert || (*ego) -> Option[Mat4]
+    {
+        m | [16]D32 = ego/werte.
+        s0 | D32 = m[0] * m[5] - m[4] * m[1].
+        s1 | D32 = m[0] * m[6] - m[4] * m[2].
+        s2 | D32 = m[0] * m[7] - m[4] * m[3].
+        s3 | D32 = m[1] * m[6] - m[5] * m[2].
+        s4 | D32 = m[1] * m[7] - m[5] * m[3].
+        s5 | D32 = m[2] * m[7] - m[6] * m[3].
+        c5 | D32 = m[10] * m[15] - m[14] * m[11].
+        c4 | D32 = m[9] * m[15] - m[13] * m[11].
+        c3 | D32 = m[9] * m[14] - m[13] * m[10].
+        c2 | D32 = m[8] * m[15] - m[12] * m[11].
+        c1 | D32 = m[8] * m[14] - m[12] * m[10].
+        c0 | D32 = m[8] * m[13] - m[12] * m[9].
+
+        det | D32 = s0 * c5 - s1 * c4 + s2 * c3 + s3 * c2 - s4 * c1 + s5 * c0.
+        wenn det == 0 { ergo /Nichts. }
+        d | D32 = 1 : det.
+
+        r | Mat4 = {}.
+        r/werte[0]  = ( m[5]  * c5 - m[6]  * c4 + m[7]  * c3) * d.
+        r/werte[1]  = (-m[1]  * c5 + m[2]  * c4 - m[3]  * c3) * d.
+        r/werte[2]  = ( m[13] * s5 - m[14] * s4 + m[15] * s3) * d.
+        r/werte[3]  = (-m[9]  * s5 + m[10] * s4 - m[11] * s3) * d.
+        r/werte[4]  = (-m[4]  * c5 + m[6]  * c2 - m[7]  * c1) * d.
+        r/werte[5]  = ( m[0]  * c5 - m[2]  * c2 + m[3]  * c1) * d.
+        r/werte[6]  = (-m[12] * s5 + m[14] * s2 - m[15] * s1) * d.
+        r/werte[7]  = ( m[8]  * s5 - m[10] * s2 + m[11] * s1) * d.
+        r/werte[8]  = ( m[4]  * c4 - m[5]  * c2 + m[7]  * c0) * d.
+        r/werte[9]  = (-m[0]  * c4 + m[1]  * c2 - m[3]  * c0) * d.
+        r/werte[10] = ( m[12] * s4 - m[13] * s2 + m[15] * s0) * d.
+        r/werte[11] = (-m[8]  * s4 + m[9]  * s2 - m[11] * s0) * d.
+        r/werte[12] = (-m[4]  * c3 + m[5]  * c1 - m[6]  * c0) * d.
+        r/werte[13] = ( m[0]  * c3 - m[1]  * c1 + m[2]  * c0) * d.
+        r/werte[14] = (-m[12] * s3 + m[13] * s1 - m[14] * s0) * d.
+        r/werte[15] = ( m[8]  * s3 - m[9]  * s1 + m[10] * s0) * d.
+        ergo /Etwas(r).
+    }
+
+    Verschiebung || (um | Vek3) -> Mat4
+    {
+        r | Mat4 = Mat4/Identität().
+        r/werte[12] = um/x. r/werte[13] = um/y. r/werte[14] = um/z.
+        ergo r.
+    }
+
+    Skalierung || (um | Vek3) -> Mat4
+    {
+        r | Mat4 = {}.
+        r/werte[0] = um/x. r/werte[5] = um/y. r/werte[10] = um/z. r/werte[15] = 1.
+        ergo r.
+    }
+
+    ##* Dreht y nach z
+    DrehungX || (winkel | D32) -> Mat4
+    {
+        s | D32 = Sin(winkel).
+        c | D32 = Kos(winkel).
+        r | Mat4 = Mat4/Identität().
+        r/werte[5] = c. r/werte[6] = s. r/werte[9] = -s. r/werte[10] = c.
+        ergo r.
+    }
+
+    ##* Dreht z nach x
+    DrehungY || (winkel | D32) -> Mat4
+    {
+        s | D32 = Sin(winkel).
+        c | D32 = Kos(winkel).
+        r | Mat4 = Mat4/Identität().
+        r/werte[0] = c. r/werte[2] = -s. r/werte[8] = s. r/werte[10] = c.
+        ergo r.
+    }
+
+    ##* Dreht x nach y
+    DrehungZ || (winkel | D32) -> Mat4
+    {
+        s | D32 = Sin(winkel).
+        c | D32 = Kos(winkel).
+        r | Mat4 = Mat4/Identität().
+        r/werte[0] = c. r/werte[1] = s. r/werte[4] = -s. r/werte[5] = c.
+        ergo r.
+    }
+
+    ##* Zentralprojektion, rechtshändig (Blick entlang -z), Tiefe 0 bei `nah` bis 1 bei `fern`.
+    ##* `blickwinkel` ist der senkrechte Öffnungswinkel, `seitenverhältnis` Breite : Höhe.
+    Perspektive || (blickwinkel | D32; seitenverhältnis | D32; nah | D32; fern | D32) -> Mat4
+    {
+        f | D32 = 1 : Tan(blickwinkel * 0,5).
+        r | Mat4 = {}.
+        r/werte[0] = f : seitenverhältnis.
+        r/werte[5] = f.
+        r/werte[10] = fern : (nah - fern).
+        r/werte[11] = -1.
+        r/werte[14] = nah * fern : (nah - fern).
+        ergo r.
+    }
+
+    ##* Wie `Perspektive`, aber linkshändig (Blick entlang +z)
+    PerspektiveLinks || (blickwinkel | D32; seitenverhältnis | D32; nah | D32; fern | D32) -> Mat4
+    {
+        r | Mat4 = Mat4/Perspektive(blickwinkel; seitenverhältnis; nah; fern).
+        r/werte[10] = -r/werte[10].
+        r/werte[11] = 1.
+        ergo r.
+    }
+
+    ##* Parallelprojektion, rechtshändig, Tiefe 0 bei `nah` bis 1 bei `fern`
+    Orthogonal || (links | D32; rechts | D32; unten | D32; oben | D32; nah | D32; fern | D32) -> Mat4
+    {
+        r | Mat4 = {}.
+        r/werte[0] = 2 : (rechts - links).
+        r/werte[5] = 2 : (oben - unten).
+        r/werte[10] = 1 : (nah - fern).
+        r/werte[12] = (rechts + links) : (links - rechts).
+        r/werte[13] = (oben + unten) : (unten - oben).
+        r/werte[14] = nah : (nah - fern).
+        r/werte[15] = 1.
+        ergo r.
+    }
+
+    ##* Sichtmatrix: Kamera in `auge`, Blick auf `ziel`, `oben` zeigt im Bild nach oben
+    BlickAuf || (auge | Vek3; ziel | Vek3; oben | Vek3) -> Mat4
+    {
+        richtung | Vek3 = ziel/Minus(auge).
+        f | Vek3 = richtung/Normalisiert().
+        seite | Vek3 = f/Kreuz(oben).
+        s | Vek3 = seite/Normalisiert().
+        u | Vek3 = s/Kreuz(f).
+
+        r | Mat4 = {}.
+        r/werte[0] = s/x. r/werte[4] = s/y. r/werte[8]  = s/z. r/werte[12] = -s/Punkt(auge).
+        r/werte[1] = u/x. r/werte[5] = u/y. r/werte[9]  = u/z. r/werte[13] = -u/Punkt(auge).
+        r/werte[2] = -f/x. r/werte[6] = -f/y. r/werte[10] = -f/z. r/werte[14] = f/Punkt(auge).
+        r/werte[15] = 1.
+        ergo r.
+    }
+}
+
+impl StdKern/Addierbar für Mat4 { Addiere || (*ego; andere | *Mat4) -> Mat4 { ergo ego/Plus(*andere). } }
+impl StdKern/Subtrahierbar für Mat4 { Subtrahiere || (*ego; andere | *Mat4) -> Mat4 { ergo ego/Minus(*andere). } }
+impl StdKern/Multiplizierbar für Mat4 { Multipliziere || (*ego; andere | *Mat4) -> Mat4 { ergo ego/Mal(*andere). } }
+impl StdKern/Gleich für Mat4
+{
+    IstGleich || (*ego; andere | *Mat4) -> Bool
+    {
+        für i | 0..16
+        {
+            wenn ego/werte[i] != andere/werte[i] { ergo unwahr. }
+        }
+        ergo wahr.
+    }
+}
+
+## ---------------------------------------------------------------------------
+## Quat
+## ---------------------------------------------------------------------------
+
+impl Quat
+{
+    Identität || () -> Quat
+    {
+        ergo { /x = 0; /y = 0; /z = 0; /w = 1 }.
+    }
+
+    ##* Drehung um `achse` (beliebiger Länge) um `winkel`, gegen den Uhrzeigersinn
+    AusAchse || (achse | Vek3; winkel | D32) -> Quat
+    {
+        a | Vek3 = achse/Normalisiert().
+        s | D32 = Sin(winkel * 0,5).
+        ergo { /x = a/x * s; /y = a/y * s; /z = a/z * s; /w = Kos(winkel * 0,5) }.
+    }
+
+    ##* Hamilton-Produkt `ego · andere`: auf einen Vektor wirkt zuerst `andere`
+    Mal || (*ego; andere | Quat) -> Quat
+    {
+        ergo { /x = ego/w * andere/x + ego/x * andere/w + ego/y * andere/z - ego/z * andere/y;
+               /y = ego/w * andere/y - ego/x * andere/z + ego/y * andere/w + ego/z * andere/x;
+               /z = ego/w * andere/z + ego/x * andere/y - ego/y * andere/x + ego/z * andere/w;
+               /w = ego/w * andere/w - ego/x * andere/x - ego/y * andere/y - ego/z * andere/z }.
+    }
+
+    Plus || (*ego; andere | Quat) -> Quat
+    {
+        ergo { /x = ego/x + andere/x; /y = ego/y + andere/y; /z = ego/z + andere/z; /w = ego/w + andere/w }.
+    }
+
+    Minus || (*ego; andere | Quat) -> Quat
+    {
+        ergo { /x = ego/x - andere/x; /y = ego/y - andere/y; /z = ego/z - andere/z; /w = ego/w - andere/w }.
+    }
+
+    Skaliere || (*ego; faktor | D32) -> Quat
+    {
+        ergo { /x = ego/x * faktor; /y = ego/y * faktor; /z = ego/z * faktor; /w = ego/w * faktor }.
+    }
+
+    Punkt || (*ego; andere | Quat) -> D32
+    {
+        ergo ego/x * andere/x + ego/y * andere/y + ego/z * andere/z + ego/w * andere/w.
+    }
+
+    ##* Die Gegendrehung eines Quaternions der Länge 1
+    Konjugiert || (*ego) -> Quat
+    {
+        ergo { /x = -ego/x; /y = -ego/y; /z = -ego/z; /w = ego/w }.
+    }
+
+    ##* Länge 1; das Null-Quaternion wird zur Identität
+    Normalisiert || (*ego) -> Quat
+    {
+        länge | D32 = Wurzel(ego/x * ego/x + ego/y * ego/y + ego/z * ego/z + ego/w * ego/w).
+        wenn länge == 0 { ergo Quat/Identität(). }
+        ergo ego/Skaliere(1 : länge).
+    }
+
+    ##* Dreht `v`; das Quaternion muss Länge 1 haben
+    Drehe || (*ego; v | Vek3) -> Vek3
+    {
+        q | Vek3 = { /x = ego/x; /y = ego/y; /z = ego/z }.
+        quer | Vek3 = q/Kreuz(v).
+        t | Vek3 = quer/Skaliere(2).
+        anteil_w | Vek3 = t/Skaliere(ego/w).
+        anteil_q | Vek3 = q/Kreuz(t).
+        summe | Vek3 = v/Plus(anteil_w).
+        ergo summe/Plus(anteil_q).
+    }
+
+    AlsMat4 || (*ego) -> Mat4
+    {
+        x | D32 = ego/x. y | D32 = ego/y. z | D32 = ego/z. w | D32 = ego/w.
+        r | Mat4 = Mat4/Identität().
+        r/werte[0] = 1 - 2 * (y * y + z * z).
+        r/werte[1] = 2 * (x * y + w * z).
+        r/werte[2] = 2 * (x * z - w * y).
+        r/werte[4] = 2 * (x * y - w * z).
+        r/werte[5] = 1 - 2 * (x * x + z * z).
+        r/werte[6] = 2 * (y * z + w * x).
+        r/werte[8] = 2 * (x * z + w * y).
+        r/werte[9] = 2 * (y * z - w * x).
+        r/werte[10] = 1 - 2 * (x * x + y * y).
+        ergo r.
+    }
+
+    ##* Kugelinterpolation auf dem kürzeren Weg; beide Quaternionen haben Länge 1
+    Kugelmische || (*ego; ziel | Quat; anteil | D32) -> Quat
+    {
+        kosinus | D32 = ego/Punkt(ziel).
+        b | Quat = ziel.
+        wenn kosinus < 0
+        {
+            kosinus = -kosinus.
+            b = ziel/Skaliere(-1).
+        }
+        ## Fast gleich gerichtet: geradlinig mischen, sonst würde durch nahe null geteilt
+        wenn kosinus > 0,9995
+        {
+            gerade | Quat = { /x = Mische(ego/x; b/x; anteil); /y = Mische(ego/y; b/y; anteil);
+                              /z = Mische(ego/z; b/z; anteil); /w = Mische(ego/w; b/w; anteil) }.
+            ergo gerade/Normalisiert().
+        }
+        winkel | D32 = Akos(kosinus).
+        sinus | D32 = Sin(winkel).
+        von | Quat = ego/Skaliere(Sin((1 - anteil) * winkel) : sinus).
+        nach | Quat = b/Skaliere(Sin(anteil * winkel) : sinus).
+        ergo von/Plus(nach).
+    }
+}
+
+impl StdKern/Addierbar für Quat { Addiere || (*ego; andere | *Quat) -> Quat { ergo ego/Plus(*andere). } }
+impl StdKern/Subtrahierbar für Quat { Subtrahiere || (*ego; andere | *Quat) -> Quat { ergo ego/Minus(*andere). } }
+impl StdKern/Multiplizierbar für Quat { Multipliziere || (*ego; andere | *Quat) -> Quat { ergo ego/Mal(*andere). } }
+impl StdKern/Gleich für Quat
+{
+    IstGleich || (*ego; andere | *Quat) -> Bool
+    {
+        ergo ego/x == andere/x ∧ ego/y == andere/y ∧ ego/z == andere/z ∧ ego/w == andere/w.
+    }
+}

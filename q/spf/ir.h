@@ -102,6 +102,7 @@ typedef enum SPF_ir_op_e
     SPF_IR_OP_SPEICHER_KOPIEREN,    // op1 = Ziel, op2 = Quelle, Argument 0 = Bytegröße (memmove)
     SPF_IR_OP_SPEICHER_SETZEN,      // op1 = Ziel, op2 = Bytewert, Argument 0 = Bytegröße (memset)
     SPF_IR_OP_SPEICHER_VERGLEICHEN, // op1 = A, op2 = B, Argument 0 = Bytegröße -> G32 (-1, 0, 1)
+    SPF_IR_OP_MATHE,                // op1 = x, op2 = y (nur zweistellig), ganz_wert = SPF_mathe_e; D32/D64
 
     // Atomar, sequentiell konsistent: op1 = Adresse, op2 = Wert bzw. erwarteter Wert
     SPF_IR_OP_ATOMAR_LADEN,
@@ -136,6 +137,29 @@ typedef enum SPF_ir_op_e
     SPF_IR_OP_PANIK,
     SPF_IR_OP_PROGRAMM_ARGUMENTE,   // op1 = Ziel, op2 = Platz; liefert die Bytes der VM-Argumente, nativ 0
 } SPF_ir_op_e;
+
+// Funktionen von SPF_IR_OP_MATHE; ab SPF_MATHE_ATAN2 zweistellig
+typedef enum SPF_mathe_e
+{
+    SPF_MATHE_WURZEL,
+    SPF_MATHE_SIN,
+    SPF_MATHE_KOS,
+    SPF_MATHE_TAN,
+    SPF_MATHE_ASIN,
+    SPF_MATHE_AKOS,
+    SPF_MATHE_ATAN,
+    SPF_MATHE_EXP,
+    SPF_MATHE_LOG,
+    SPF_MATHE_LOG2,
+    SPF_MATHE_LOG10,
+    SPF_MATHE_BODEN,
+    SPF_MATHE_DECKE,
+    SPF_MATHE_RUNDE,
+    SPF_MATHE_ABS,
+    SPF_MATHE_ATAN2,
+    SPF_MATHE_POTENZ,
+    SPF_MATHE_ANZAHL,
+} SPF_mathe_e;
 
 typedef struct SPF_ir_anweisung_t SPF_ir_anweisung_t;
 typedef struct SPF_ir_block_t     SPF_ir_block_t;
