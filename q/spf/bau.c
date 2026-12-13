@@ -399,7 +399,9 @@ spf_bau_ausführen(
     {
         return erg;
     }
+    // Ein Programm läuft so lange, wie es will; Grenzen gelten nur für `#!`, LSP und REPL
     SPF_backend_optionen_t vm_opt = {
+        .max_schritte = SPF_VM_OHNE_SCHRITTGRENZE,
         .ausgabe = e->programm_ausgabe,
         .fremd = e->fremd,
         .werkbank = e->werkbank,

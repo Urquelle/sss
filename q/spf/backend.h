@@ -51,9 +51,12 @@ struct SPF_vm_dienst_t
         n64* ergebnis, BIS_text_t* fehler);
 };
 
+// Für `max_schritte`: keine Grenze (gewöhnlicher Programmlauf)
+#define SPF_VM_OHNE_SCHRITTGRENZE UINT64_MAX
+
 struct SPF_backend_optionen_t
 {
-    n64 max_schritte;
+    n64 max_schritte; // 0: Standardgrenze der VM
     n64 speicher_größe;
     FILE* ausgabe;
     SPF_ausgabe_puffer_t* ausgabe_puffer;

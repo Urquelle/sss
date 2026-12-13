@@ -1,0 +1,28 @@
+## Beispielprogramm: lange Läufe in der VM (sss-v46)
+##     e/sss d/beispiel_lange_laeufe.sss
+##
+## Ein Programm läuft so lange, wie es will: Hier sind es mehr als zehn Millionen Befehle. Eine
+## Schrittgrenze gilt nur dort, wo der Ersteller selbst Code ausführt (`#!`, `#wenn`, LSP, REPL).
+
+IstPrim || (n | G32) -> Bool
+{
+    wenn n < 2 { ergo unwahr. }
+    teiler | G32 = 2.
+    solange teiler * teiler <= n
+    {
+        wenn n % teiler == 0 { ergo unwahr. }
+        teiler += 1.
+    }
+    ergo wahr.
+}
+
+Ausführen || () -> G32
+{
+    anzahl | G32 = 0.
+    für n | G32(0)..100000
+    {
+        wenn IstPrim(n) { anzahl += 1. }
+    }
+    #ausgabe anzahl
+    ergo 0.
+}

@@ -170,8 +170,7 @@ The `Fenster` variable must live as long as the surface.
 ## Speed
 
 The software rasterizer runs on one thread and promises no frame rate. It is fluid only in native
-programs. In the VM it is meant for small images: a run of `sss program.sss` stops after a fixed
-number of instructions, which a few tens of thousands of shaded pixels use up.
+programs. In the VM it is meant for small images.
 
 ```bash
 sss --backend x64 -o wuerfel.exe d/beispiel_wuerfel.sss

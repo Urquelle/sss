@@ -303,6 +303,24 @@ werkbank_prüfer_grenzen_prüfen(BIS_betriebssystem_t* bs)
     return prüfung_ergebnis_erfolg();
 }
 
+// Die Schrittgrenze der VM gilt nicht für den gewöhnlichen Lauf (sss-v46)
+Prüfung_Ergebnis
+werkbank_prüfer_lange_läufe_prüfen(BIS_betriebssystem_t* bs)
+{
+    char ausgabe[QS_WB_AUSGABE_GRÖSSE];
+    g32 code = -1;
+
+    TEST_ANNAHME(qs_wb_schreiben(bs, "e/qs_wb_lang.sss",
+        "Ausführen || () -> G32 { n | G32 = 0. für i | 0..5000000 { n += 1. } ergo n : 1000000. }\n"),
+        "Quelle schreiben");
+    const char* args[] = { "e/qs_wb_lang.sss" };
+    TEST_ANNAHME(qs_wb_lauf(bs, args, 1, &code, ausgabe) && code == 0, "Lauf mit über 10 Mio. Befehlen");
+    TEST_ANNAHME(strstr(ausgabe, "Ergebnis: 5") != NULL, "Ergebnis des langen Laufs");
+
+    bis_bs_datei_löschen(bs, bis_text("e/qs_wb_lang.sss"));
+    return prüfung_ergebnis_erfolg();
+}
+
 static void
 werkbank_prüfer_prüfung_ausführen(
     BIS_betriebssystem_t* bs, Werkbank_Prüfer* prüfer, BIS_text_t name, Werkbank_Prüfung* prüfung, FILE* ausgabe)
@@ -324,4 +342,5 @@ werkbank_prüfer_alle_prüfungen_ausführen(BIS_betriebssystem_t* bs, Werkbank_P
     werkbank_prüfer_prüfung_ausführen(bs, prüfer, bis_text("Werkbank: exe aus zwei Dateien über »#!«"), werkbank_prüfer_exe_prüfen, ausgabe);
     werkbank_prüfer_prüfung_ausführen(bs, prüfer, bis_text("Werkbank: Diagnosen, Verbraucht und Abbrechen"), werkbank_prüfer_antworten_prüfen, ausgabe);
     werkbank_prüfer_prüfung_ausführen(bs, prüfer, bis_text("Werkbank: --check, Rechte, nativ, Sperre, Tiefe, Typen"), werkbank_prüfer_grenzen_prüfen, ausgabe);
+    werkbank_prüfer_prüfung_ausführen(bs, prüfer, bis_text("Kommandozeile: Lauf ohne Schrittgrenze"), werkbank_prüfer_lange_läufe_prüfen, ausgabe);
 }
