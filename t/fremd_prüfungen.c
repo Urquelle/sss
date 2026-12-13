@@ -1853,9 +1853,9 @@ fremd_prüfer_export_laufzeit_prüfen(SPF_schöpfer_t* schöpfer, Fremd_Prüfer*
         const char* dll_args[] = {
             "clang", "-std=c17", "-O2", "-fexec-charset=utf-8", "-pthread",
             "-DSSS_RT_BIBLIOTHEK", "-Wall", "-Wextra", "-Werror", "-shared", "-fPIC",
-            "e/qs_export_bib.c", laufzeiten[i], "-o", "e/libqs_export_rt.so"
+            "e/qs_export_bib.c", laufzeiten[i], "-lm", "-o", "e/libqs_export_rt.so"
         };
-        g32 dll_n = 15;
+        g32 dll_n = 16;
 #endif
         w32 ok_dll = bis_bs_prozess_ausführen(&bs, dll_args, dll_n, &code, meldungen, (g64)sizeof(meldungen), NULL) && code == 0;
         if (!ok_dll) fprintf(stderr, "DLL-Bau (%s): %s\n", laufzeiten[i], meldungen);
@@ -1883,9 +1883,9 @@ fremd_prüfer_export_laufzeit_prüfen(SPF_schöpfer_t* schöpfer, Fremd_Prüfer*
         const char* st_args[] = {
             "clang", "-std=c17", "-O2", "-fexec-charset=utf-8", "-pthread",
             "-DSSS_RT_BIBLIOTHEK", "-DSSS_RT_OHNE_DLLMAIN", "-Wall", "-Wextra", "-Werror",
-            "e/qs_export_statisch.c", laufzeiten[i], "-o", statisch_exe
+            "e/qs_export_statisch.c", laufzeiten[i], "-lm", "-o", statisch_exe
         };
-        g32 st_n = 14;
+        g32 st_n = 15;
 #endif
         w32 ok_st = bis_bs_prozess_ausführen(&bs, st_args, st_n, &code, meldungen, (g64)sizeof(meldungen), NULL) && code == 0;
         if (!ok_st) fprintf(stderr, "Statisch-Bau (%s): %s\n", laufzeiten[i], meldungen);
@@ -2193,9 +2193,9 @@ fremd_prüfer_export_nativ_prüfen(SPF_schöpfer_t* schöpfer, Fremd_Prüfer* pr
             const char* st_args[] = {
                 "clang", "-std=c17", "-O2", "-fexec-charset=utf-8", "-pthread",
                 "-DSSS_RT_BIBLIOTHEK", "-DSSS_RT_OHNE_DLLMAIN",
-                "e/qs_export_nutzer.c", obj_pfad, "q/rt/sss_rt.c", "-o", nutzer_st_exe
+                "e/qs_export_nutzer.c", obj_pfad, "q/rt/sss_rt.c", "-lm", "-o", nutzer_st_exe
             };
-            g32 st_n = 12;
+            g32 st_n = 13;
 #endif
             ausgabe[0] = '\0';
             code = -1;
