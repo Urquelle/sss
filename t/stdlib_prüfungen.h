@@ -24,5 +24,6 @@ Prüfung_Ergebnis stdlib_prüfer_text_modul_prüfen(SPF_schöpfer_t* schöpfer, 
 Prüfung_Ergebnis stdlib_prüfer_abbruch_prüfen(SPF_schöpfer_t* schöpfer, Stdlib_Prüfer* prüfer);
 Prüfung_Ergebnis stdlib_prüfer_ergo_weiterreichen_prüfen(SPF_schöpfer_t* schöpfer, Stdlib_Prüfer* prüfer);
 Prüfung_Ergebnis stdlib_prüfer_generik_signatur_prüfen(SPF_schöpfer_t* schöpfer, Stdlib_Prüfer* prüfer);
+Prüfung_Ergebnis stdlib_prüfer_generik_grenzen_prüfen(SPF_schöpfer_t* schöpfer, Stdlib_Prüfer* prüfer);
 
 #endif

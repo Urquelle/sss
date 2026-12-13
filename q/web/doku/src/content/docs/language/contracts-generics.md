@@ -176,6 +176,11 @@ Anzahl || (werte | ..?T) -> N64 { ergo werte/länge. }
   (`Anzahl(..leer)`).
 - Methods cannot declare their own generic parameters yet; they use those of their `impl` block.
 
+Every combination of type arguments is compiled on its own. A type or routine that asks for itself
+with ever deeper arguments (`Verpackt() -> Kiste[Kiste[T]]`) has no end and is an error from 32
+levels on. Behind a `*` such nesting is allowed (`höher | *Stufe[Stufe[T]]`), because only what is
+used gets laid out.
+
 ## Bounds
 
 A bound stands behind the marked place: `x | *?T | Anzeige`, `a | ?T | Gleich ∧ Ordnung`,

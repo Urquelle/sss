@@ -10,6 +10,8 @@ Das Format orientiert sich an [Keep a Changelog](https://keepachangelog.com/de/1
 - **`ergo F().` reicht alle Werte weiter (`sss-g3l`):** Liefert `F` mehrere Werte und gibt die Routine mehrere zurück, gehen alle in die Rückgaben, auch mit `oder_ergo` und in Klammern. Vorher kam nur der erste an, die übrigen bekamen still ihren Standardwert. **Umstellen:** Wer nur den ersten will, bindet ihn (`a; * |= F(). ergo a.`). Unpassende Typen und zu viele Werte sind jetzt Fehler. Beispiel `d/beispiel_ergo_weiterreichen.sss`.
 
 ### Behoben
+- **Absturz bei endloser generischer Rekursion (`sss-0w2`):** Verlangte sich ein Typ oder eine Routine mit immer tiefer geschachtelten Typargumenten (`Verpackt() -> Kiste[Kiste[T]]`), lief der Ersteller bis zum Stapelüberlauf. Er meldet das jetzt ab 32 Ebenen. Nur hinter `*` bleibt solche Verschachtelung gültig (`d/beispiel_generik_verschachtelt.sss`).
+- **Pufferüberlauf bei langen Typnamen:** Die Namen generischer Ausprägungen, Zeiger-, Feld- und Methodennamen schrieben bzw. lasen über feste Puffer hinaus. Sehr lange Ausprägungsnamen werden jetzt mit Prüfsumme gekürzt.
 - **Generik: eigene Instanz in der Signatur (`sss-2ax`):** Nannte eine Methode im `impl[T]`-Block den Typ selbst (`Neu || () -> Kiste[T]`), fanden Vertrags-`impl` und spätere Aufrufe die Methoden dahinter nicht (`E0023`). Ihre Rümpfe werden jetzt erst geprüft, wenn der Block vollständig erfasst ist. Beispiel `d/beispiel_generik_eigener_typ.sss`.
 
 ## [0.22.0] - 2026-12-13

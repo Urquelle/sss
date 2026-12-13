@@ -13,6 +13,14 @@
 #include "spf/verzeichnis.h"
 
 #define SEM_MAX_TIEFE 64
+// Steckt eine Vorlage öfter in ihren eigenen Typargumenten (oder stecken dort mehr Zeiger und Felder
+// ineinander), gilt das als endlose generische Rekursion
+#define SEM_MAX_GENERIK_SCHACHTELUNG 32
+// Obergrenze aller Typ-Ausprägungen: verzweigende Rekursionen wüchsen sonst exponentiell
+#define SEM_MAX_AUSPRÄGUNGEN 10000
+// Aufgeschobene Layouts arbeiten sich ineinander ab, je wartendem Eintrag eine Ebene Stapel; darüber
+// hinaus erledigt die schon laufende Schleife den Rest
+#define SEM_MAX_LAYOUT_KETTE 64
 
 typedef struct SEM_basis_typen_t       SEM_basis_typen_t;
 typedef struct SEM_weiche_kontext_t    SEM_weiche_kontext_t;
@@ -187,6 +195,8 @@ struct SEM_t
     BIS_tabelle_t* monomorph_impl_cache;
     g32 impl_vorbereitungen; // laufende `sem_impl_eintrag_vorbereiten`: solange keine Rümpfe prüfen
     g32 impl_ausstehend;     // Einträge mit `rumpf_ausstehend`
+    w32 generik_endlos;      // gemeldet; danach entstehen keine tiefen Ausprägungen mehr
+    g32 layout_kette;        // ineinander laufende Abarbeitungen in sem_layout_beenden
     SEM_datentyp_t* umgebung_typ;
     SEM_symbol_t* umgebung_typ_symbol;
     SEM_symbol_t* umgebung_symbol;

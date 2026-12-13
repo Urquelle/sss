@@ -69,6 +69,18 @@ sem_text_kopieren(BIS_speicher_t* speicher, const char* s, g64 len)
     return (BIS_text_t){ .daten = buf, .größe = len, .länge = 0 };
 }
 
+// Zwei Texte hintereinander, in voller Länge
+static BIS_text_t
+sem_texte_verbinden(BIS_speicher_t* speicher, BIS_text_t erster, BIS_text_t zweiter)
+{
+    g64 länge = (g64)erster.größe + (g64)zweiter.größe;
+    char* buf = (char*)speicher->Anfordern(speicher, länge + 1);
+    memcpy(buf, erster.daten, (size_t)erster.größe);
+    memcpy(buf + erster.größe, zweiter.daten, (size_t)zweiter.größe);
+    buf[länge] = '\0';
+    return (BIS_text_t){ .daten = buf, .größe = länge, .länge = 0 };
+}
+
 static BIS_text_t
 sem_typ_kurzname(BIS_speicher_t* speicher, SEM_datentyp_t* dt)
 {
@@ -83,27 +95,21 @@ sem_typ_kurzname(BIS_speicher_t* speicher, SEM_datentyp_t* dt)
     }
     if (dt->art == SPF_DATENTYP_ART_ZEIGER && dt->zeiger.basis != NULL)
     {
-        BIS_text_t b = sem_typ_kurzname(speicher, dt->zeiger.basis);
-        char buf[256];
-        const char* pfx = dt->zeiger.ist_mehrfach ? "[*]" : "*";
-        int n = snprintf(buf, sizeof(buf), "%s%.*s", pfx, (int)b.größe, b.daten);
-        return sem_text_kopieren(speicher, buf, n > 0 ? (g64)n : 0);
+        return sem_texte_verbinden(speicher, bis_text(dt->zeiger.ist_mehrfach ? "[*]" : "*"),
+            sem_typ_kurzname(speicher, dt->zeiger.basis));
     }
     if (dt->art == SPF_DATENTYP_ART_FELD && dt->feld.basis != NULL)
     {
-        BIS_text_t b = sem_typ_kurzname(speicher, dt->feld.basis);
-        char buf[256];
-        int n = (dt->feld.anzahl >= 0)
-            ? snprintf(buf, sizeof(buf), "[%lld]%.*s", (long long)dt->feld.anzahl, (int)b.größe, b.daten)
-            : snprintf(buf, sizeof(buf), "[]%.*s", (int)b.größe, b.daten);
-        return sem_text_kopieren(speicher, buf, n > 0 ? (g64)n : 0);
+        char anzahl[32] = "[]";
+        if (dt->feld.anzahl >= 0)
+        {
+            snprintf(anzahl, sizeof(anzahl), "[%lld]", (long long)dt->feld.anzahl);
+        }
+        return sem_texte_verbinden(speicher, bis_text(anzahl), sem_typ_kurzname(speicher, dt->feld.basis));
     }
     if (dt->art == SPF_DATENTYP_ART_DYN && dt->dyn.vertrag != NULL)
     {
-        BIS_text_t v = sem_typ_kurzname(speicher, dt->dyn.vertrag);
-        char buf[256];
-        int n = snprintf(buf, sizeof(buf), "dyn_%.*s", (int)v.größe, v.daten);
-        return sem_text_kopieren(speicher, buf, n > 0 ? (g64)n : 0);
+        return sem_texte_verbinden(speicher, bis_text("dyn_"), sem_typ_kurzname(speicher, dt->dyn.vertrag));
     }
     if (dt->art == SPF_DATENTYP_ART_GENERIK_PARAM)
     {
@@ -112,6 +118,11 @@ sem_typ_kurzname(BIS_speicher_t* speicher, SEM_datentyp_t* dt)
     return bis_text("typ");
 }
 
+// Längere Ausprägungsnamen werden gekürzt: `P[X; X]` verdoppelt sich je Ebene
+#define SEM_MAX_AUSPRÄGUNGSNAME 400
+
+// `Vorlage[Arg; …]`. Ein langer Name endet in einer Prüfsumme über den ganzen, denn er ist auch der
+// Schlüssel im Zwischenspeicher der Ausprägungen
 static BIS_text_t
 sem_monomorph_name_bilden(
     BIS_speicher_t* speicher,
@@ -121,26 +132,192 @@ sem_monomorph_name_bilden(
     w32* ist_konst_mask,
     g32 anz)
 {
-    char buf[512];
-    int pos = snprintf(buf, sizeof(buf), "%.*s[", (int)basis_name.größe, basis_name.daten);
-    for (g32 i = 0; i < anz && pos < (int)sizeof(buf) - 16; ++i)
+    BIS_text_t name = sem_texte_verbinden(speicher, basis_name, bis_text("["));
+    for (g32 i = 0; i < anz; ++i)
     {
-        if (i > 0)
-        {
-            pos += snprintf(buf + pos, sizeof(buf) - (size_t)pos, ";");
-        }
+        char zahl[32];
+        BIS_text_t teil;
         if (ist_konst_mask != NULL && ist_konst_mask[i])
         {
-            pos += snprintf(buf + pos, sizeof(buf) - (size_t)pos, "%lld", (long long)konst_args[i]);
+            snprintf(zahl, sizeof(zahl), "%lld", (long long)konst_args[i]);
+            teil = bis_text(zahl);
         }
         else
         {
-            BIS_text_t tn = sem_typ_kurzname(speicher, typ_args[i]);
-            pos += snprintf(buf + pos, sizeof(buf) - (size_t)pos, "%.*s", (int)tn.größe, tn.daten);
+            teil = sem_typ_kurzname(speicher, typ_args[i]);
+        }
+        if (i > 0)
+        {
+            name = sem_texte_verbinden(speicher, name, bis_text(";"));
+        }
+        name = sem_texte_verbinden(speicher, name, teil);
+    }
+    name = sem_texte_verbinden(speicher, name, bis_text("]"));
+    if (name.größe <= SEM_MAX_AUSPRÄGUNGSNAME)
+    {
+        return name;
+    }
+
+    n64 summe = 14695981039346656037ULL; // FNV-1a
+    for (g64 i = 0; i < name.größe; ++i)
+    {
+        summe = (summe ^ (n8)name.daten[i]) * 1099511628211ULL;
+    }
+    g64 schnitt = SEM_MAX_AUSPRÄGUNGSNAME - 24;
+    while (schnitt > 0 && ((n8)name.daten[schnitt] & 0xC0) == 0x80)
+    {
+        schnitt -= 1; // nicht mitten in einem UTF-8-Zeichen
+    }
+    char ende[32];
+    snprintf(ende, sizeof(ende), "~%016llx", (unsigned long long)summe);
+    return sem_texte_verbinden(speicher, sem_text_kopieren(speicher, name.daten, schnitt), bis_text(ende));
+}
+
+// Misst, wie tief sich Typargumente schachteln: wie oft sich eine Vorlage entlang eines Pfads
+// wiederholt, oder wie viele Zeiger, Felder und Routinentypen dort ineinander stecken
+typedef struct
+{
+    const SEM_datentyp_t* nur; // nur diese Vorlage zählen; NULL: jede für sich
+    const SEM_datentyp_t* pfad[SEM_MAX_GENERIK_SCHACHTELUNG * 2 + 2];
+    g32 länge;
+    g32 zeiger;
+    g32 budget; // besuchte Knoten; `Paar[X; X]` verdoppelt sich je Ebene
+    g32 tiefste;
+} SEM_schachtelung_t;
+
+static g32
+sem_schachtelung_im_pfad(const SEM_schachtelung_t* m, const SEM_datentyp_t* vorlage)
+{
+    g32 anzahl = 0;
+    for (g32 i = 0; i < m->länge; ++i)
+    {
+        anzahl += m->pfad[i] == vorlage ? 1 : 0;
+    }
+    return anzahl;
+}
+
+static void
+sem_schachtelung_messen(SEM_schachtelung_t* m, const SEM_datentyp_t* dt, g32 ebene)
+{
+    if (dt == NULL)
+    {
+        return;
+    }
+    if (ebene > SEM_MAX_GENERIK_SCHACHTELUNG * 2 || --m->budget < 0)
+    {
+        m->tiefste = SEM_MAX_GENERIK_SCHACHTELUNG;
+        return;
+    }
+
+    g32 gefunden = 0;
+    if (dt->grenz_vorlage != NULL)
+    {
+        // Er steht für die nicht ausgelegte Kette seiner Vorlage
+        if (m->nur == NULL || m->nur == dt->grenz_vorlage)
+        {
+            gefunden = dt->grenz_tiefe + sem_schachtelung_im_pfad(m, dt->grenz_vorlage);
         }
     }
-    pos += snprintf(buf + pos, sizeof(buf) - (size_t)pos, "]");
-    return sem_text_kopieren(speicher, buf, pos > 0 ? (g64)pos : 0);
+    else if (dt->generik_vorlage != NULL)
+    {
+        w32 zählt = m->nur == NULL || m->nur == dt->generik_vorlage;
+        if (zählt)
+        {
+            gefunden = 1 + sem_schachtelung_im_pfad(m, dt->generik_vorlage);
+            m->pfad[m->länge++] = dt->generik_vorlage;
+        }
+        for (g32 i = 0; i < bis_feld_anzahl(dt->generik_typ_args) && m->budget >= 0; ++i)
+        {
+            sem_schachtelung_messen(
+                m, *(SEM_datentyp_t**)bis_feld_zgr_element(dt->generik_typ_args, i), ebene + 1);
+        }
+        m->länge -= zählt ? 1 : 0;
+    }
+    else
+    {
+        SEM_datentyp_t* innen = NULL;
+        switch (dt->art)
+        {
+            case SPF_DATENTYP_ART_ZEIGER: innen = dt->zeiger.basis; break;
+            case SPF_DATENTYP_ART_FELD:   innen = dt->feld.basis; break;
+            case SPF_DATENTYP_ART_DYN:    innen = dt->dyn.vertrag; break;
+            case SPF_DATENTYP_ART_ROUTINE:
+            {
+                innen = dt->routine.rückgabe;
+                m->zeiger += 1;
+                for (g32 i = 0; i < bis_feld_anzahl(dt->routine.parameter); ++i)
+                {
+                    sem_schachtelung_messen(
+                        m, *(SEM_datentyp_t**)bis_feld_zgr_element(dt->routine.parameter, i), ebene + 1);
+                }
+                m->zeiger -= 1;
+            } break;
+            default: return;
+        }
+        m->zeiger += 1;
+        gefunden = m->zeiger;
+        sem_schachtelung_messen(m, innen, ebene + 1);
+        m->zeiger -= 1;
+    }
+    m->tiefste = gefunden > m->tiefste ? gefunden : m->tiefste;
+}
+
+// Größte Tiefe über alle Typargumente; `nur` wie in `SEM_schachtelung_t`
+static g32
+sem_argumente_schachtelung(
+    const SEM_datentyp_t* nur, SEM_datentyp_t** typ_args, const w32* ist_konst, g32 anzahl)
+{
+    SEM_schachtelung_t messung = { .nur = nur, .budget = 10000 };
+    for (g32 i = 0; i < anzahl; ++i)
+    {
+        if (ist_konst == NULL || !ist_konst[i])
+        {
+            sem_schachtelung_messen(&messung, typ_args[i], 0);
+        }
+    }
+    return messung.tiefste;
+}
+
+// Darf diese neue Ausprägung mit Argumenten der Tiefe `tiefe` entstehen? Eine Routine oder ein Typ, der
+// sich immer wieder tiefer geschachtelt selbst verlangt, liefe sonst, bis der Stapel überläuft
+static w32
+sem_ausprägung_erlaubt(
+    BIS_speicher_t* speicher, SEM_t* semantik, BIS_text_t vorlage, g32 tiefe, SPF_spanne_t spanne)
+{
+    // Nach der Meldung reicht wenig Tiefe für den übrigen Code; Verzweigungen wüchsen sonst weiter
+    if (semantik->generik_endlos && tiefe >= 4)
+    {
+        return false;
+    }
+    w32 zu_viele = bis_sf_anzahl(&semantik->monomorph_typen) >= SEM_MAX_AUSPRÄGUNGEN;
+    if (tiefe < SEM_MAX_GENERIK_SCHACHTELUNG && !zu_viele)
+    {
+        return true;
+    }
+    if (semantik->generik_endlos)
+    {
+        return false;
+    }
+
+    semantik->generik_endlos = true;
+    char text[320];
+    if (zu_viele)
+    {
+        snprintf(text, sizeof(text),
+            "Endlose generische Rekursion: mehr als %d Ausprägungen generischer Typen, zuletzt »%.*s«.",
+            SEM_MAX_AUSPRÄGUNGEN, (int)vorlage.größe, vorlage.daten);
+    }
+    else
+    {
+        snprintf(text, sizeof(text),
+            "Endlose generische Rekursion: »%.*s« verlangt sich mit immer tiefer geschachtelten "
+            "Typargumenten (Grenze %d).",
+            (int)vorlage.größe, vorlage.daten, SEM_MAX_GENERIK_SCHACHTELUNG);
+    }
+    char* kopie = speicher->Anfordern(speicher, (g64)strlen(text) + 1);
+    memcpy(kopie, text, strlen(text) + 1);
+    spf_diagnostik_melden_fehler_generik(speicher, semantik->diagnostik, spanne, bis_text(kopie));
+    return false;
 }
 
 static BIS_text_t
@@ -150,24 +327,13 @@ sem_methode_ir_name_bilden(
     SEM_datentyp_t* vertrag_typ,
     BIS_text_t methoden_name)
 {
-    BIS_text_t zn = sem_typ_kurzname(speicher, ziel_typ);
-    char buf[512];
-    int n = 0;
+    BIS_text_t name = sem_texte_verbinden(speicher, sem_typ_kurzname(speicher, ziel_typ), bis_text("::"));
     if (vertrag_typ != NULL)
     {
-        BIS_text_t vn = sem_typ_kurzname(speicher, vertrag_typ);
-        n = snprintf(buf, sizeof(buf), "%.*s::%.*s::%.*s",
-            (int)zn.größe, zn.daten,
-            (int)vn.größe, vn.daten,
-            (int)methoden_name.größe, methoden_name.daten);
+        name = sem_texte_verbinden(speicher, name, sem_typ_kurzname(speicher, vertrag_typ));
+        name = sem_texte_verbinden(speicher, name, bis_text("::"));
     }
-    else
-    {
-        n = snprintf(buf, sizeof(buf), "%.*s::%.*s",
-            (int)zn.größe, zn.daten,
-            (int)methoden_name.größe, methoden_name.daten);
-    }
-    return sem_text_kopieren(speicher, buf, n > 0 ? (g64)n : 0);
+    return sem_texte_verbinden(speicher, name, methoden_name);
 }
 
 static SEM_symbol_t*
@@ -1699,6 +1865,8 @@ sem_generik_typ_instanziieren(
     // Hinter einem Zeiger warten auch die Typargumente nicht auf ihr Layout
     w32 hinter_zeiger = semantik->hinter_zeiger;
     semantik->hinter_zeiger = false;
+    w32 unter_zeiger = semantik->unter_zeiger; // direktes Ziel eines '*'
+    semantik->unter_zeiger = false;
 
     if (arg_anz > gp_anz)
     {
@@ -1806,8 +1974,11 @@ sem_generik_typ_instanziieren(
             if (!Datentyp_Gültig(adt))
             {
                 semantik->zone = arg_vorher_zone;
-                spf_diagnostik_melden_fehler_unbekannter_datentyp(
-                    speicher, semantik->diagnostik, arg_k->spanne, bis_text("Typargument"));
+                if (!semantik->generik_endlos) // sonst nur eine Folge der schon gemeldeten Rekursion
+                {
+                    spf_diagnostik_melden_fehler_unbekannter_datentyp(
+                        speicher, semantik->diagnostik, arg_k->spanne, bis_text("Typargument"));
+                }
                 return semantik->typen.ungültig;
             }
             typ_args[i] = adt;
@@ -1847,6 +2018,34 @@ sem_generik_typ_instanziieren(
             sem_impl_für_typ_instanziieren(speicher, semantik, gecacht);
         }
         return gecacht;
+    }
+
+    g32 tiefe = sem_argumente_schachtelung(vorlage_sym->datentyp, typ_args, ist_konst, gp_anz);
+    // Verschachtelt sich ein Typ nur hinter Zeigern (`*K[K[T]]`), ist das gültig: an der Grenze steht
+    // dort ein undurchsichtiger Platzhalter, den niemand auslegt. Verzweigen die Ketten (`*Z[Z[T]]`
+    // und `*Z[H[T]]`), greift vorher die Obergrenze aller Ausprägungen und meldet es
+    if (unter_zeiger && dekl->art != AST_KNOTEN_DEKLARATION_TYP_ALIAS && !semantik->generik_endlos &&
+        bis_sf_anzahl(&semantik->monomorph_typen) < SEM_MAX_AUSPRÄGUNGEN &&
+        sem_argumente_schachtelung(NULL, typ_args, ist_konst, gp_anz) >= SEM_MAX_GENERIK_SCHACHTELUNG)
+    {
+        SEM_datentyp_t* offen = sem_datentyp_schablone(speicher, dekl);
+        offen->ist_undurchsichtig = true;
+        offen->status = SPF_DATENTYP_STATUS_BEHANDELT;
+        offen->ist_abgeschlossen = true;
+        offen->monomorph_name = mname;
+        offen->grenz_vorlage = vorlage_sym->datentyp;
+        offen->grenz_tiefe = tiefe + 1;
+        offen->modul_zone = vorlage_sym->datentyp != NULL ? vorlage_sym->datentyp->modul_zone : NULL;
+        SEM_symbol_t* offen_sym = speicher->Anfordern(speicher, sizeof(SEM_symbol_t));
+        *offen_sym = sem_symbol_datentyp(speicher, dekl->spanne, SYM_DATENTYP, SYM_BEHANDELT, mname, offen);
+        offen_sym->knoten = dekl;
+        offen->symbol = offen_sym;
+        bis_tabelle_setzen(speicher, semantik->monomorph_typen_cache, cache_schlüssel, offen);
+        return offen;
+    }
+    if (!sem_ausprägung_erlaubt(speicher, semantik, vorlage_sym->name, tiefe, spanne))
+    {
+        return semantik->typen.ungültig;
     }
 
     // Bindungszone & Schranken pruefen (die Vorlage sieht die Namen ihres eigenen Moduls)
@@ -1958,6 +2157,18 @@ sem_generik_routine_instanziieren(
     if (gecacht != NULL)
     {
         return gecacht;
+    }
+
+    g32 tiefe = sem_argumente_schachtelung(NULL, typ_args, ist_konst_mask, gp_anz);
+    // Jede Ausprägung analysiert ihren Rumpf im Aufruf darüber. Wachsen dabei die Typen, wird die
+    // Rekursion gemeldet, bevor die Grenze der Ausdruckstiefe den Rumpf stumm abschneidet
+    if (tiefe >= 4 && semantik->rekursion_tiefe >= SEM_MAX_TIEFE - 16)
+    {
+        tiefe = SEM_MAX_GENERIK_SCHACHTELUNG;
+    }
+    if (!sem_ausprägung_erlaubt(speicher, semantik, vorlage_sym->name, tiefe, spanne))
+    {
+        return NULL;
     }
 
     // Der Rumpf sieht die Namen der Datei, die die Vorlage deklariert, nicht die des Aufrufers

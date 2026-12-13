@@ -218,6 +218,49 @@ stdlib_prüfer_generik_signatur_prüfen(SPF_schöpfer_t* schöpfer, Stdlib_Prüf
     return prüfung_ergebnis_erfolg();
 }
 
+Prüfung_Ergebnis
+stdlib_prüfer_generik_grenzen_prüfen(SPF_schöpfer_t* schöpfer, Stdlib_Prüfer* prüfer)
+{
+    (void)schöpfer;
+    (void)prüfer;
+    Prüfung_Ergebnis erg = qs_stdlib_programm_prüfen("t/stdlib/generik_grenzen.sss");
+    if (!erg.erfolg)
+    {
+        return erg;
+    }
+
+    // Endlose Ausprägungen sind ein Fehler, kein Absturz
+    BIS_betriebssystem_t bs = bis_bs();
+    static const char* const fälle[] = {
+        // Eigene Signatur mit immer tieferem Typ
+        "K[T] || schablone { x | T. }\n"
+        "impl[T] K[T] { V || (*ego) -> K[K[T]] { ergo {}. } }\n"
+        "R || () { k | K[G32]. }\n",
+        // Zwei Typen im Wechsel
+        "A[T] || schablone { x | T. }\nB[T] || schablone { y | T. }\n"
+        "impl[T] A[T] { Zu || (*ego) -> B[A[T]] { ergo {}. } }\n"
+        "impl[T] B[T] { Zu || (*ego) -> A[B[T]] { ergo {}. } }\n"
+        "R || () { a | A[G32]. }\n",
+        // Generische Routine, die sich mit tieferem Typ ruft
+        "K[T] || schablone { x | T. }\n"
+        "F || (x | ?T; n | G32) -> G32 { k | K[T] = { /x = x }. wenn n > 0 { ergo F(k; n - 1). } ergo n. }\n"
+        "R || () { z |= F(1; 3). }\n",
+        // Verzweigte Ketten hinter Zeigern: unendlich viele verschiedene Typen
+        "H[T] || schablone { x | T. }\n"
+        "Z[T] || schablone { x | T. a | *Z[Z[T]]. b | *Z[H[T]]. }\n"
+        "R || () { z | Z[G32] = undefiniert. }\n",
+        // Jede Ebene verdoppelt den Typ
+        "P[A; B] || schablone { a | A. b | B. }\nK[T] || schablone { x | T. }\n"
+        "impl[T] K[T] { D || (*ego) -> K[P[T; T]] { ergo {}. } }\n"
+        "R || () { k | K[G32]. }\n",
+    };
+    for (size_t i = 0; i < sizeof(fälle) / sizeof(fälle[0]); ++i)
+    {
+        TEST_ANNAHME(qs_fremd_meldet(bs, fälle[i], "Endlose generische Rekursion"), "Diagnose fehlt");
+    }
+    return prüfung_ergebnis_erfolg();
+}
+
 static void
 stdlib_prüfer_prüfung_ausführen(
     SPF_schöpfer_t* schöpfer,
@@ -245,4 +288,5 @@ stdlib_prüfer_alle_prüfungen_ausführen(SPF_schöpfer_t* schöpfer, Stdlib_Pr�
     stdlib_prüfer_prüfung_ausführen(schöpfer, prüfer, bis_text("Panik und Speichermangel in jedem Modus"), stdlib_prüfer_abbruch_prüfen, ausgabe);
     stdlib_prüfer_prüfung_ausführen(schöpfer, prüfer, bis_text("»ergo F().« reicht alle Werte weiter"), stdlib_prüfer_ergo_weiterreichen_prüfen, ausgabe);
     stdlib_prüfer_prüfung_ausführen(schöpfer, prüfer, bis_text("Generische Signaturen mit dem eigenen Typ"), stdlib_prüfer_generik_signatur_prüfen, ausgabe);
+    stdlib_prüfer_prüfung_ausführen(schöpfer, prüfer, bis_text("Endlose und tief verschachtelte Generik"), stdlib_prüfer_generik_grenzen_prüfen, ausgabe);
 }

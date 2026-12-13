@@ -93,6 +93,10 @@ struct SEM_datentyp_t
     BIS_text_t monomorph_name;
     BIS_Feld(SEM_datentyp_t*) generik_typ_args;
     BIS_Feld(g64) generik_konst_args;
+    // Undurchsichtiger Platzhalter an der Grenze endloser Ausprägungen (nur hinter `*`): seine Vorlage
+    // und wie oft sie bis dahin in sich selbst steckte
+    SEM_datentyp_t* grenz_vorlage;
+    g32 grenz_tiefe;
 
     union
     {

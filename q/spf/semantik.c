@@ -2039,6 +2039,11 @@ sem_layout_beenden(BIS_speicher_t* speicher, SEM_t* semantik)
     {
         return;
     }
+    if (semantik->layout_kette >= SEM_MAX_LAYOUT_KETTE)
+    {
+        return; // eine äußere Schleife arbeitet die Liste weiter ab
+    }
+    semantik->layout_kette += 1;
     while (semantik->aufgeschoben_erledigt < bis_feld_anzahl(semantik->aufgeschoben))
     {
         SEM_datentyp_t* dt = *(SEM_datentyp_t**)bis_feld_zgr_element(
@@ -2059,6 +2064,7 @@ sem_layout_beenden(BIS_speicher_t* speicher, SEM_t* semantik)
             semantik->zone = gesicherte_zone;
         }
     }
+    semantik->layout_kette -= 1;
 }
 
 // Wer einen Alias nennt, während dessen Ziel bestimmt wird, steht in einem Kreis aus Aliasen
@@ -3850,11 +3856,13 @@ sem_spezifizierung_analysieren(
                     return semantik->typen.ungültig;
                 }
                 semantik->hinter_zeiger = hinter_zeiger;
+                semantik->unter_zeiger = unter_zeiger;
                 erg = sem_generik_typ_instanziieren(speicher, semantik, symbol, targs, knoten->spanne);
             }
             else if (symbol->datentyp->ist_generisch_vorlage)
             {
                 semantik->hinter_zeiger = hinter_zeiger;
+                semantik->unter_zeiger = unter_zeiger;
                 erg = sem_generik_typ_instanziieren(speicher, semantik, symbol, targs, knoten->spanne);
             }
             else
@@ -3931,11 +3939,13 @@ sem_spezifizierung_analysieren(
                             return semantik->typen.ungültig;
                         }
                         semantik->hinter_zeiger = hinter_zeiger;
+                        semantik->unter_zeiger = unter_zeiger;
                         erg = sem_generik_typ_instanziieren(speicher, semantik, typ, targs, knoten->spanne);
                     }
                     else if (typ->datentyp->ist_generisch_vorlage)
                     {
                         semantik->hinter_zeiger = hinter_zeiger;
+                        semantik->unter_zeiger = unter_zeiger;
                         erg = sem_generik_typ_instanziieren(speicher, semantik, typ, targs, knoten->spanne);
                     }
                     else
@@ -3983,6 +3993,7 @@ sem_spezifizierung_analysieren(
                     return semantik->typen.ungültig;
                 }
                 semantik->hinter_zeiger = hinter_zeiger;
+                semantik->unter_zeiger = unter_zeiger;
                 erg = sem_generik_typ_instanziieren(
                     speicher, semantik, adt->symbol, spezifizierung->assoziiert.typ_argumente, knoten->spanne);
                 break;

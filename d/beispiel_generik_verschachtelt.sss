@@ -1,0 +1,26 @@
+## Beispielprogramm: Typen, die sich hinter Zeigern mit verschachtelten Argumenten nennen
+## Aufruf: e/sss d/beispiel_generik_verschachtelt.sss
+## Nativ:  e/sss --backend x64 -o e/generik_verschachtelt.exe d/beispiel_generik_verschachtelt.sss
+
+#lade "std/kern_import.sss"
+
+## Hinter »*« ist `Stufe[Stufe[T]]` gültig: ausgelegt wird nur, was gebraucht wird. Dasselbe als
+## Wert (`-> Stufe[Stufe[T]]`) wäre endlos und ist ein Fehler.
+Stufe[T] || schablone
+{
+    inhalt | T.
+    höher  | Option[*Stufe[Stufe[T]]].
+}
+
+Ausführen || () -> G32
+{
+    erste | Stufe[G32] = { /inhalt = 7 }.
+    zweite | Stufe[Stufe[G32]] = { /inhalt = erste }.
+    unten | Stufe[G32] = { /inhalt = 1; /höher = /Etwas(&zweite) }.
+    weiche unten/höher
+    {
+        /Etwas(oben) => { #ausgabe oben/inhalt/inhalt }   ## 7
+        /Nichts      => { unerreichbar. }
+    }
+    ergo 0.
+}

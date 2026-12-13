@@ -1,0 +1,33 @@
+## Prüfprogramm (t/stdlib_prüfungen.c): gültige verschachtelte Generik an den Grenzen (sss-0w2)
+
+P[A; B] || schablone { a | A. b | B. }
+Halter[T] || schablone { x | T. }
+impl[T] Halter[T] { Gib || (*ego) -> T { ergo ego/x. } }
+D[T] || typ = P[T; T].
+
+## Hinter »*« darf sich ein Typ endlos verschachteln, auch über Felder
+Stufe[T] || schablone { inhalt | T. höher | *Stufe[Stufe[T]]. }
+Reihe[T] || schablone { x | T. weiter | *Reihe[[2]T]. }
+impl[T] Halter[T] { Tiefer || (*ego) -> *Halter[Halter[T]] { ergo undefiniert. } }
+
+Ausführen || () -> G32
+{
+    s | Stufe[G32] = undefiniert.
+    s/inhalt = 5.
+    r | Reihe[G32] = undefiniert.
+    r/x = 7.
+    annahme(s/inhalt + r/x == 12).
+
+    ## Lange Ausprägungsnamen bleiben verschieden
+    a | D[D[D[D[D[D[D[D[Halter[G32]]]]]]]]].
+    b | D[D[D[D[D[D[D[D[Halter[G64]]]]]]]]].
+    a/a/a/a/a/a/a/a/a/x = 3.
+    b/a/a/a/a/a/a/a/a/x = 4.
+    von_a | G32 = a/a/a/a/a/a/a/a/a/Gib().
+    von_b | G64 = b/a/a/a/a/a/a/a/a/Gib().
+    andere | G64 = b/b/b/b/b/b/b/b/b/Gib().
+    annahme(von_a == 3 ∧ von_b == 4 ∧ andere == 0).
+
+    #ausgabe 1618
+    ergo 0.
+}
