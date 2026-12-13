@@ -55,7 +55,7 @@ Fehler || variante
 
 impl Fehler
 {
-    IstOk || (*ego) -> Bool
+    IstIo || (*ego) -> Bool
     {
         weiche *ego
         {
@@ -64,9 +64,9 @@ impl Fehler
         }
     }
 
-    IstFehler || (*ego) -> Bool
+    IstNio || (*ego) -> Bool
     {
-        ergo ¬ego/IstOk().
+        ergo ¬ego/IstIo().
     }
 
     Kennung || (*ego) -> N8

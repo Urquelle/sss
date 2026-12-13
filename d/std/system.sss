@@ -89,7 +89,7 @@ ProzessStarten || (argumente | []Text) -> (prozess | Prozess = {}; fehler | Fehl
     erg | Prozess = {}.
     wenn argumente/länge == 0 { ergo erg; /UngültigesArgument. }
     griff; status |= SystemOsStarten(argumente).
-    wenn status/IstFehler() { ergo erg; status. }
+    wenn status/IstNio() { ergo erg; status. }
     erg/griff = griff.
     erg/läuft = wahr.
     ergo erg.

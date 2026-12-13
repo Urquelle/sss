@@ -198,7 +198,7 @@ SchreiberPrüfen || (wirt | *dyn Speicherwirt)
     klein | PufferSchreiber = PufferSchreiber/Neu(platz).
     g | JsonSchreiber = JsonSchreiber/Neu(&klein).
     g/Zeichenkette(»zu lang«).
-    PrüfeWahr(¬g/status/IstOk(); »voller Puffer«).
+    PrüfeWahr(¬g/status/IstIo(); »voller Puffer«).
 
     ## »{}« gibt das JSON aus
     baum; fehler; * |= JsonLese(»[1]«; wirt).
@@ -217,7 +217,7 @@ KnappPrüfen || ()
         teil | []N8 = { /daten = block/daten; /länge = N64(größe) * 48 }.
         puffer | Pufferwirt = Pufferwirt/Neu(teil).
         baum; fehler; * |= JsonLese(»{"a":["bcd",{"e":[1,2,3]}],"f":"g"}«; &puffer).
-        wenn fehler/IstOk() { baum/Freigeben(). }
+        wenn fehler/IstIo() { baum/Freigeben(). }
         sonst { PrüfeFehler(fehler; /KeinSpeicher; »knapp«). }
     }
 }

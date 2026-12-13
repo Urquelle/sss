@@ -248,7 +248,7 @@ impl JsonLeser
         sonst wenn b == 117
         {
             erstes; fehler |= ego/Hex().
-            wenn ¬fehler/IstOk() { ergo fehler. }
+            wenn ¬fehler/IstIo() { ergo fehler. }
             zeichen = erstes.
             ## Ein Ersatzpaar steht für ein Zeichen oberhalb von U+FFFF; einzeln ist es ungültig
             wenn erstes >= 56320 ∧ erstes < 57344 { ergo /UngültigesFormat. }
@@ -256,7 +256,7 @@ impl JsonLeser
             {
                 wenn ¬ego/Nimm(92) ∨ ¬ego/Nimm(117) { ergo /UngültigesFormat. }
                 zweites; fehler2 |= ego/Hex().
-                wenn ¬fehler2/IstOk() { ergo fehler2. }
+                wenn ¬fehler2/IstIo() { ergo fehler2. }
                 wenn zweites < 56320 ∨ zweites >= 57344 { ergo /UngültigesFormat. }
                 zeichen = 65536 + (erstes - 55296) * 1024 + (zweites - 56320).
             }
@@ -326,14 +326,14 @@ impl JsonLeser
         wenn ganz
         {
             n; fehler_ganz |= LeseG64(schrift/AlsText()).
-            wenn fehler_ganz/IstOk()
+            wenn fehler_ganz/IstIo()
             {
                 *ziel = /Ganzzahl(n).
                 ergo /KeinFehler.
             }
         }
         x; fehler |= LeseD64(schrift/AlsText()).
-        wenn ¬fehler/IstOk() { ergo fehler. }
+        wenn ¬fehler/IstIo() { ergo fehler. }
         *ziel = /Zahl(x).
         ergo /KeinFehler.
     }
@@ -350,8 +350,8 @@ impl JsonLeser
             {
                 element | JsonWert = /Null.
                 fehler = ego/Wert(&element).
-                wenn fehler/IstOk() { fehler = feld/VersucheAnhängen(element). }
-                wenn ¬fehler/IstOk()
+                wenn fehler/IstIo() { fehler = feld/VersucheAnhängen(element). }
+                wenn ¬fehler/IstIo()
                 {
                     element/Freigeben().
                     raus.
@@ -384,13 +384,13 @@ impl JsonLeser
                 wert_neu | JsonWert = /Null.
                 ego/Leerraum().
                 fehler = ego/Zeichenkette(&name).
-                wenn fehler/IstOk()
+                wenn fehler/IstIo()
                 {
                     ego/Leerraum().
                     wenn ¬ego/Nimm(58) { fehler = /UngültigesFormat. }
                 }
-                wenn fehler/IstOk() { fehler = ego/Wert(&wert_neu). }
-                wenn fehler/IstOk()
+                wenn fehler/IstIo() { fehler = ego/Wert(&wert_neu). }
+                wenn fehler/IstIo()
                 {
                     weiche objekt/HoleZeiger(name)
                     {
@@ -403,7 +403,7 @@ impl JsonLeser
                         /Nichts => { fehler = objekt/VersucheSetze(name; wert_neu). }
                     }
                 }
-                wenn ¬fehler/IstOk()
+                wenn ¬fehler/IstIo()
                 {
                     name/Freigeben().
                     wert_neu/Freigeben().
@@ -431,7 +431,7 @@ impl JsonLeser
         {
             t | Textwirt = Textwirt/Neu(ego/wirt).
             fehler |= ego/Zeichenkette(&t).
-            wenn ¬fehler/IstOk()
+            wenn ¬fehler/IstIo()
             {
                 t/Freigeben().
                 ergo fehler.
@@ -480,12 +480,12 @@ JsonLese || (text | Text; wirt | *dyn Speicherwirt = umgebung/speicherwirt)
     leser | JsonLeser = { /text = Textbytes(text); /stelle = 0; /tiefe = 0; /wirt = wirt }.
     ergebnis | JsonWert = /Null.
     status | Fehler = leser/Wert(&ergebnis).
-    wenn status/IstOk()
+    wenn status/IstIo()
     {
         leser/Leerraum().
         wenn leser/stelle < leser/text/länge { status = /UngültigesFormat. }
     }
-    wenn ¬status/IstOk()
+    wenn ¬status/IstIo()
     {
         ergebnis/Freigeben().
         ergo /Null; status; leser/stelle.
@@ -518,18 +518,18 @@ impl JsonSchreiber
 
     Melde || (*ego; fehler | Fehler)
     {
-        wenn ego/status/IstOk() { ego/status = fehler. }
+        wenn ego/status/IstIo() { ego/status = fehler. }
     }
 
     Roh || (*ego; bytes | []N8)
     {
-        wenn ego/status/IstOk() { ego/status = SchreibeBytes(ego/ziel; bytes). }
+        wenn ego/status/IstIo() { ego/status = SchreibeBytes(ego/ziel; bytes). }
     }
 
     ## Vor jedem Wert: prüft, ob hier einer stehen darf, und setzt das Komma
     VorWert || (*ego) -> Bool
     {
-        wenn ¬ego/status/IstOk() { ergo unwahr. }
+        wenn ¬ego/status/IstIo() { ergo unwahr. }
         wenn ego/nach_schlüssel
         {
             ego/nach_schlüssel = unwahr.
@@ -614,7 +614,7 @@ impl JsonSchreiber
     ##* Der Name des nächsten Glieds eines Objekts
     Schlüssel || (*ego; name | Text)
     {
-        wenn ¬ego/status/IstOk() { ergo. }
+        wenn ¬ego/status/IstIo() { ergo. }
         wenn ¬ego/ist_objekt[ego/tiefe] ∨ ego/nach_schlüssel
         {
             ego/Melde(/UngültigePosition).
@@ -713,7 +713,7 @@ impl JsonSchreiber
                 ego/FeldAnfang().
                 für i | 0..feld/länge
                 {
-                    wenn ¬ego/status/IstOk() { raus. }
+                    wenn ¬ego/status/IstIo() { raus. }
                     ego/Wert(&feld[i]).
                 }
                 ego/FeldEnde().
@@ -724,7 +724,7 @@ impl JsonSchreiber
                 ego/ObjektAnfang().
                 für paar | objekt/Einträge()
                 {
-                    wenn ¬ego/status/IstOk() { raus. }
+                    wenn ¬ego/status/IstIo() { raus. }
                     name | Textwirt = paar/schlüssel.
                     glied | JsonWert = paar/wert.
                     ego/Schlüssel(name/AlsText()).
@@ -738,7 +738,7 @@ impl JsonSchreiber
     ##* Der erste Fehler; eine noch offene Klammer ist `UnerwartetesEnde`
     Ergebnis || (*ego) -> Fehler
     {
-        wenn ego/status/IstOk() ∧ (ego/tiefe > 0 ∨ ¬ego/gefüllt[0]) { ergo /UnerwartetesEnde. }
+        wenn ego/status/IstIo() ∧ (ego/tiefe > 0 ∨ ¬ego/gefüllt[0]) { ergo /UnerwartetesEnde. }
         ergo ego/status.
     }
 }

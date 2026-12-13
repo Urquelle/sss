@@ -22,16 +22,16 @@ Ausführen || () -> G32
 
     ## 3. Schreiben: eine Datei ist eine SchreiberQuelle
     datei; öffnen |= Datei/Erstellen(ort).
-    wenn öffnen/IstFehler() { ergo 1. }
+    wenn öffnen/IstNio() { ergo 1. }
     final datei/Freigeben().
     schreiben | Fehler = datei/SchreibeZeile(»Hallo, {}!«; name).
-    wenn schreiben/IstFehler() { ergo 1. }
+    wenn schreiben/IstNio() { ergo 1. }
     schreiben = datei/SchreibeZeile(»zweite Zeile«).
-    wenn schreiben/IstFehler() { ergo 1. }
+    wenn schreiben/IstNio() { ergo 1. }
 
     ## 4. Zurück an den Anfang und Zeile für Zeile lesen
     position; springen |= datei/Springe(0; /Anfang).
-    wenn springen/IstFehler() { ergo 1. }
+    wenn springen/IstNio() { ergo 1. }
     puffer | [64]N8.
     leser | Leser = Leser/Neu(&datei; puffer).
     zeile | Textwirt = {}.
@@ -39,13 +39,13 @@ Ausführen || () -> G32
     solange wahr
     {
         gefunden; lesen |= LeseZeile(&leser; &zeile).
-        wenn lesen/IstFehler() { ergo 1. }
+        wenn lesen/IstNio() { ergo 1. }
         wenn ¬gefunden { raus. }
         AusgabeZeile(»gelesen: {}«; zeile/AlsText()).
     }
 
     info; abfrage |= Datei/Info(ort).
-    wenn abfrage/IstFehler() { ergo 1. }
+    wenn abfrage/IstNio() { ergo 1. }
     AusgabeZeile(»Größe: {} Bytes«; info/größe).
 
     ## 5. Fehler sind Kern/Fehler; die Fehlerausgabe ist eine SchreiberQuelle
@@ -58,7 +58,7 @@ Ausführen || () -> G32
 
     ## 6. Ein Verzeichnis durchlaufen
     einträge; aufzählen |= Verzeichnis/Einträge(»d/std/sammlung«).
-    wenn aufzählen/IstFehler() { ergo 1. }
+    wenn aufzählen/IstNio() { ergo 1. }
     final einträge/Freigeben().
     module | G32 = 0.
     für eintrag | einträge
@@ -84,7 +84,7 @@ Ausführen || () -> G32
         befehl[0] = »sh«. befehl[1] = »-c«. befehl[2] = »exit 3«.
     }
     prozess; start |= ProzessStarten(befehl).
-    wenn start/IstFehler() { ergo 1. }
+    wenn start/IstNio() { ergo 1. }
     code; ende |= prozess/Warten().
     AusgabeZeile(»Prozess endete mit {}«; code).
 

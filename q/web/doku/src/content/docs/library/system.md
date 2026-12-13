@@ -22,12 +22,12 @@ the code of the operating system for everything else. Paths and names are UTF-8.
 Ausführen || () -> G32
 {
     datei; fehler |= Datei/Erstellen(»notiz.txt«).
-    wenn fehler/IstFehler() { ergo 1. }
+    wenn fehler/IstNio() { ergo 1. }
     final datei/Freigeben().
     geschrieben | Fehler = datei/SchreibeZeile(»{} Punkte«; 3).
 
     inhalt; lesefehler |= Datei/LeseAlles(»notiz.txt«).
-    wenn lesefehler/IstFehler() { ergo 1. }
+    wenn lesefehler/IstNio() { ergo 1. }
     final inhalt/Freigeben().
     AusgabeZeile(»{} Bytes«; inhalt/länge).
     ergo 0.
@@ -57,7 +57,7 @@ level. `Verzeichnis/Einträge(pfad)` opens a directory for one pass in no partic
 Ausführen || () -> G32
 {
     einträge; fehler |= Verzeichnis/Einträge(».«).
-    wenn fehler/IstFehler() { ergo 1. }
+    wenn fehler/IstNio() { ergo 1. }
     final einträge/Freigeben().
     für eintrag | einträge
     {

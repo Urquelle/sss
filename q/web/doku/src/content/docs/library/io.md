@@ -50,7 +50,7 @@ Ausführen || () -> G32
     solange wahr
     {
         gefunden; fehler |= LeseZeile(&leser; &zeile).
-        wenn fehler/IstFehler()
+        wenn fehler/IstNio()
         {
             gemeldet | Fehler = fehlerausgabe/SchreibeZeile(»Lesen fehlgeschlagen«).
             ergo 1.

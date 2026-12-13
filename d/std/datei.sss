@@ -54,7 +54,7 @@ impl Datei
         }
         griff; status |= DateiOsÖffnen(pfad; nummer).
         neu | Ego = {}.
-        wenn status/IstFehler() { ergo neu; status. }
+        wenn status/IstNio() { ergo neu; status. }
         neu/griff = griff.
         neu/offen = wahr.
         ergo neu.
@@ -65,7 +65,7 @@ impl Datei
     {
         griff; status |= DateiOsÖffnen(pfad; 4).
         neu | Ego = {}.
-        wenn status/IstFehler() { ergo neu; status. }
+        wenn status/IstNio() { ergo neu; status. }
         neu/griff = griff.
         neu/offen = wahr.
         ergo neu.
@@ -84,14 +84,14 @@ impl Datei
     {
         erg | Liste[N8] = {}.
         d; status |= Datei/Öffnen(pfad).
-        wenn status/IstFehler() { ergo erg; status. }
+        wenn status/IstNio() { ergo erg; status. }
         final d/Schließen().
         block | [4096]N8.
         solange wahr
         {
             sicht | []N8 = { /daten = block/daten; /länge = 4096 }.
             n; lesefehler |= DateiOsLies(d/griff; sicht).
-            wenn lesefehler/IstFehler()
+            wenn lesefehler/IstNio()
             {
                 erg/Freigeben().
                 ergo erg; lesefehler.
@@ -99,7 +99,7 @@ impl Datei
             wenn n == 0 { raus. }
             stück | []N8 = { /daten = block/daten; /länge = n }.
             voll | Fehler = erg/VersucheAnhängenAlle(stück).
-            wenn voll/IstFehler()
+            wenn voll/IstNio()
             {
                 erg/Freigeben().
                 ergo erg; voll.
@@ -112,14 +112,14 @@ impl Datei
     SchreibeAlles || (pfad | Text; daten | []N8) -> Fehler
     {
         d; status |= Datei/Öffnen(pfad; /Schreiben).
-        wenn status/IstFehler() { ergo status. }
+        wenn status/IstNio() { ergo status. }
         final d/Schließen().
         versatz | N64 = 0.
         solange versatz < daten/länge
         {
             teil | []N8 = { /daten = daten/daten + versatz; /länge = daten/länge - versatz }.
             n; schreibfehler |= DateiOsSchreibe(d/griff; teil).
-            wenn schreibfehler/IstFehler() { ergo schreibfehler. }
+            wenn schreibfehler/IstNio() { ergo schreibfehler. }
             wenn n == 0 { ergo /SchreibFehler. }
             versatz += n.
         }
@@ -131,7 +131,7 @@ impl Datei
     {
         größe; art; geändert; status |= DateiOsInfo(pfad).
         erg | Dateiinfo = {}.
-        wenn status/IstFehler() { ergo erg; status. }
+        wenn status/IstNio() { ergo erg; status. }
         erg/größe = größe.
         erg/art = /Datei.
         wenn art == 1 { erg/art = /Verzeichnis. }
@@ -144,7 +144,7 @@ impl Datei
     Existiert || (pfad | Text) -> Bool
     {
         größe; art; geändert; status |= DateiOsInfo(pfad).
-        ergo status/IstOk().
+        ergo status/IstIo().
     }
 
     ##* Löscht eine Datei (Verzeichnisse: `Verzeichnis/Löschen`)

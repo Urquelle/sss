@@ -132,7 +132,7 @@
         bibliothek | Liste[N16] = {}.
         final bibliothek/Freigeben().
         status | Fehler = OsWeit(»user32.dll«; &bibliothek).
-        wenn status/IstFehler() { ergo /Nichts; status. }
+        wenn status/IstNio() { ergo /Nichts; status. }
         b | []N16 = bibliothek/Sicht().
         programm | Option[[*]N8] = FensterKern/GetModuleHandleW(/Nichts).
 
@@ -174,7 +174,7 @@
         FensterOs/SetProcessDpiAwarenessContext(-4).
 
         programm; status |= FensterOsKlasse(n/daten).
-        wenn status/IstFehler() { ergo status. }
+        wenn status/IstNio() { ergo status. }
         stil | N32 = 13565952.   ## WS_OVERLAPPEDWINDOW
         ## CW_USEDEFAULT als Stelle; die Größe folgt, sobald die Auflösung des Bildschirms feststeht
         vorgabe | G32 = -2147483647 - 1.

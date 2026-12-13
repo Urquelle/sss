@@ -17,7 +17,7 @@ Elsewhere `Fenster/Öffnen` returns `NichtUnterstützt`, so portable programs st
 Ausführen || () -> G32
 {
     f; fehler |= Fenster/Öffnen(»Hello«; 640; 480).
-    wenn fehler/IstFehler() { ergo 1. }
+    wenn fehler/IstNio() { ergo 1. }
     final f/Freigeben().
 
     bild | Bild = Bild/Neu(160; 120; Farbe/Rgb(0; 0; 96)).

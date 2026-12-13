@@ -74,7 +74,7 @@ ProgrammArgumente || (ziel | [*]N8; platz | N64) -> N64 #eingebaut.
         weit_name | Liste[N16] = {}.
         final weit_name/Freigeben().
         status | Fehler = OsWeit(name; &weit_name).
-        wenn status/IstFehler() { ergo unwahr. }
+        wenn status/IstNio() { ergo unwahr. }
         n | []N16 = weit_name/Sicht().
         ## Die Größe kann sich zwischen den Aufrufen ändern: wiederholen
         puffer | Liste[N16] = {}.
@@ -91,7 +91,7 @@ ProgrammArgumente || (ziel | [*]N8; platz | N64) -> N64 #eingebaut.
             wenn N64(länge) < platz
             {
                 gewandelt | Fehler = OsVonWeit(sicht/daten; N64(länge); ziel).
-                ergo gewandelt/IstOk().
+                ergo gewandelt/IstIo().
             }
             platz = N64(länge) + 1.
         }
@@ -168,7 +168,7 @@ ProgrammArgumente || (ziel | [*]N8; platz | N64) -> N64 #eingebaut.
         weit | Liste[N16] = {}.
         final weit/Freigeben().
         status | Fehler = OsWeit(zeile/AlsText(); &weit).
-        wenn status/IstFehler() { ergo 0; status. }
+        wenn status/IstNio() { ergo 0; status. }
         sicht | []N16 = weit/Sicht().
         start | SystemStartdaten = {}.
         start/größe = 104.
@@ -206,7 +206,7 @@ sonst
     SystemOsArgumente || (block | *Textwirt) -> Fehler
     {
         inhalt; status |= Datei/LeseAlles(»/proc/self/cmdline«).
-        wenn status/IstFehler() { ergo status. }
+        wenn status/IstNio() { ergo status. }
         final inhalt/Freigeben().
         ergo block/VersucheAnhängenBytes(inhalt/Sicht()).
     }
@@ -216,7 +216,7 @@ sonst
         c | Liste[N8] = {}.
         final c/Freigeben().
         status | Fehler = OsText(name; &c).
-        wenn status/IstFehler() { ergo unwahr. }
+        wenn status/IstNio() { ergo unwahr. }
         n | []N8 = c/Sicht().
         weiche SystemOs/getenv(n/daten)
         {
@@ -227,7 +227,7 @@ sonst
                 solange z[länge] != 0 { länge += 1. }
                 bytes | []N8 = { /daten = z; /länge = länge }.
                 angehängt | Fehler = ziel/VersucheAnhängenBytes(bytes).
-                ergo angehängt/IstOk().
+                ergo angehängt/IstIo().
             }
         }
     }
@@ -261,7 +261,7 @@ sonst
         }
         ## Genullt angefordert: der letzte Eintrag bleibt der Nullzeiger
         zeiger; status |= FeldAnfordern([*]N8; anzahl + 1).
-        wenn status/IstFehler() { ergo {}; status. }
+        wenn status/IstNio() { ergo {}; status. }
         k | N64 = 0.
         anfang | N64 = 0.
         für i | 0..block/länge
@@ -283,17 +283,17 @@ sonst
         für i | 0..argumente/länge
         {
             status | Fehler = OsText(argumente[i]; &block).
-            wenn status/IstFehler() { ergo 0; status. }
+            wenn status/IstNio() { ergo 0; status. }
         }
         variablen; u_status |= Datei/LeseAlles(»/proc/self/environ«).
-        wenn u_status/IstFehler() { ergo 0; u_status. }
+        wenn u_status/IstNio() { ergo 0; u_status. }
         final variablen/Freigeben().
 
         argv; a_status |= SystemZeigerliste(block/Sicht()).
-        wenn a_status/IstFehler() { ergo 0; a_status. }
+        wenn a_status/IstNio() { ergo 0; a_status. }
         final FeldFreigeben(argv).
         envp; e_status |= SystemZeigerliste(variablen/Sicht()).
-        wenn e_status/IstFehler() { ergo 0; e_status. }
+        wenn e_status/IstNio() { ergo 0; e_status. }
         final FeldFreigeben(envp).
 
         ## Die eigene gepufferte Ausgabe zuerst, sonst steht sie hinter der des neuen Prozesses

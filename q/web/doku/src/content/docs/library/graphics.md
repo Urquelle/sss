@@ -64,16 +64,16 @@ Ausführen || () -> G32
     final bild/Freigeben().
 
     datei; fehler |= Datei/Erstellen(»rot.bmp«).
-    wenn fehler/IstFehler() { ergo 1. }
+    wenn fehler/IstNio() { ergo 1. }
     final datei/Schließen().
     status | Fehler = bild/SchreibeBmp(&datei).
-    wenn status/IstFehler() { ergo 1. }
+    wenn status/IstNio() { ergo 1. }
 
     inhalt; lesefehler |= Datei/LeseAlles(»rot.bmp«).
-    wenn lesefehler/IstFehler() { ergo 1. }
+    wenn lesefehler/IstNio() { ergo 1. }
     final inhalt/Freigeben().
     zurück; formatfehler |= Bild/Lese(inhalt/Sicht()).
-    wenn formatfehler/IstFehler() { ergo 1. }
+    wenn formatfehler/IstNio() { ergo 1. }
     final zurück/Freigeben().
     #ausgabe zurück/IstGleich(&bild)
     ergo 0.

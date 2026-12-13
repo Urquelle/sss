@@ -170,7 +170,7 @@
         final b/Freigeben().
         b/Setze(0; 0; Farbe/Rgb(200; 20; 30)).
         b/Setze(1; 0; Farbe/Rgb(10; 220; 40)).
-        PrüfeWahr(f/Zeige(&b)/IstOk()).
+        PrüfeWahr(f/Zeige(&b)/IstIo()).
 
         breite; höhe |= f/Größe().
         schirm | [*]N8 = Prüfer/GetDC(/Nichts).
@@ -195,9 +195,9 @@
     Hauptteil || ()
     {
         f; fehler |= Fenster/Öffnen(»Prüfung ä«; 200; 100; unwahr).
-        PrüfeWahr(fehler/IstOk()).
+        PrüfeWahr(fehler/IstIo()).
         zweites; fehler2 |= Fenster/Öffnen(»zweites«; 50; 50; unwahr).
-        PrüfeWahr(fehler2/IstOk()).
+        PrüfeWahr(fehler2/IstIo()).
 
         weiche f/Oberfläche()
         {

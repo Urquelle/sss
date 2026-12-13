@@ -90,7 +90,7 @@ impl Bild
         neu/pixel = Liste[Farbe]/Neu(wirt).
         anzahl | N64 = breite * höhe.
         status | Fehler = neu/pixel/VersucheReserviere(anzahl).
-        wenn status/IstFehler() { ergo neu; status. }
+        wenn status/IstNio() { ergo neu; status. }
         für i | 0..anzahl
         {
             neu/pixel/Anhängen(farbe).
@@ -158,7 +158,7 @@ impl Bild
     {
         neu | Ego = {}.
         pixel; status |= ego/pixel/VersucheKlone().
-        wenn status/IstFehler() { ergo neu; status. }
+        wenn status/IstNio() { ergo neu; status. }
         neu/pixel = pixel.
         neu/breite = ego/breite.
         neu/höhe = ego/höhe.
@@ -306,7 +306,7 @@ impl StdKern/MitKlon für Bild
     Klone || (*ego) -> Ego
     {
         kopie; fehler |= ego/VersucheKlone().
-        wenn fehler/IstFehler() { StdKern/Panik(»Bild: kein Speicher«). }
+        wenn fehler/IstNio() { StdKern/Panik(»Bild: kein Speicher«). }
         ergo kopie.
     }
 }
@@ -381,7 +381,7 @@ LeseBmp || (d | []N8; wirt | *dyn Speicherwirt) -> (bild | Bild = {}; fehler | F
     }
 
     bild; status |= Bild/VersucheNeu(breite; höhe; {}; wirt).
-    wenn status/IstFehler() { ergo leer; status. }
+    wenn status/IstNio() { ergo leer; status. }
     für y | 0..höhe
     {
         quelle | N64 = y.
@@ -447,7 +447,7 @@ LesePpm || (d | []N8; wirt | *dyn Speicherwirt) -> (bild | Bild = {}; fehler | F
     wenn d/länge - stelle < breite * höhe * 3 { ergo leer; /UngültigesFormat. }
 
     bild; status |= Bild/VersucheNeu(breite; höhe; {}; wirt).
-    wenn status/IstFehler() { ergo leer; status. }
+    wenn status/IstNio() { ergo leer; status. }
     alle | []Farbe = bild/Pixel().
     für i | 0..alle/länge
     {

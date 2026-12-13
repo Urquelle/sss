@@ -58,7 +58,7 @@ Ausführen || () -> G32
         AusgabeZeile(»Fenster gibt es auf dieser Plattform noch nicht.«).
         ergo 0.
     }
-    öffnen_gut | Bool = fehler/IstOk().
+    öffnen_gut | Bool = fehler/IstIo().
     annahme(öffnen_gut).
     final f/Freigeben().
 
@@ -75,7 +75,7 @@ Ausführen || () -> G32
     solange ¬l/fertig
     {
         fehler_zeigen | Fehler = f/Zeige(&l/bild).
-        gezeigt | Bool = fehler_zeigen/IstOk().
+        gezeigt | Bool = fehler_zeigen/IstIo().
         annahme(gezeigt).
 
         ## Ohne Animation reicht Warten: erst ein Ereignis, dann alle weiteren, die schon anstehen

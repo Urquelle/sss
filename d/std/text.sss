@@ -715,7 +715,7 @@ LeseZeile || (leser | *Leser; ziel | *Textwirt) -> (gefunden | Bool; fehler | Fe
         solange i < leser/ende ∧ leser/puffer[i] != 10 { i += 1. }
         stück | []N8 = { /daten = leser/puffer/daten + leser/such; /länge = i - leser/such }.
         angehängt | Fehler = ziel/VersucheAnhängenBytes(stück).
-        wenn angehängt/IstFehler() { ergo etwas; angehängt. }
+        wenn angehängt/IstNio() { ergo etwas; angehängt. }
         etwas = wahr.
         wenn i < leser/ende
         {

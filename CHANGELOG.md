@@ -23,6 +23,7 @@ Das Format orientiert sich an [Keep a Changelog](https://keepachangelog.com/de/1
 - **`Tabelle[Textwirt; …]` in Routinensignaturen (`sss-1j7`):** Die Methoden der Ausprägung wurden geprüft, bevor die `impl` des Schlüsseltyps erfasst waren (»Streue nicht gefunden«).
 
 ### Geändert (nicht abwärtskompatibel)
+- **`Fehler/IstOk` und `Fehler/IstFehler` heißen `IstIo` und `IstNio` (`sss-dfg`):** »in Ordnung« und »nicht in Ordnung«. **Umstellen:** beide Namen ersetzen.
 - **Standardargumente gelten dort, wo die Routine deklariert ist (`sss-qvo`):** Vorher wurden ihre Namen beim Aufrufer gesucht. Eine gleichnamige Variable dort änderte still den Wert, und eine lokale Variable `umgebung` ließ jeden Aufruf mit `wirt = umgebung/speicherwirt` an `std/speicher.sss` scheitern. `umgebung` in einem Standardwert bleibt die beim Aufruf gültige. **Umstellen:** Wer sich auf Namen des Aufrufers verlassen hat, übergibt das Argument ausdrücklich. Beispiel `d/beispiel_standardargumente.sss`.
 
 ## [0.24.0] - 2026-12-13

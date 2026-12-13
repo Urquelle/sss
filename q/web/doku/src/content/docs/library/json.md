@@ -20,7 +20,7 @@ returns the tree, the error and the byte position where reading stopped. On an e
 Ausführen || () -> G32
 {
     baum; fehler; stelle |= JsonLese(»{"name":"SSS","stufe":4}«).
-    wenn fehler/IstFehler() { ergo 1. }
+    wenn fehler/IstNio() { ergo 1. }
     final baum/Freigeben().
 
     weiche baum/Glied(»stufe«)
@@ -79,7 +79,7 @@ Ausführen || () -> G32
     s/Null().
     s/FeldEnde().
     s/ObjektEnde().
-    wenn s/Ergebnis()/IstFehler() { ergo 1. }
+    wenn s/Ergebnis()/IstNio() { ergo 1. }
 
     AusgabeZeile(»{}«; text/AlsText()).   ## {"werte":[1,2.5,true,null]}
     ergo 0.

@@ -46,7 +46,7 @@
         weit | Liste[N16] = {}.
         final weit/Freigeben().
         status | Fehler = OsWeit(pfad; &weit).
-        wenn status/IstFehler() { ergo 0; status. }
+        wenn status/IstNio() { ergo 0; status. }
         name | []N16 = weit/Sicht().
         zugriff | N32 = 2147483648.   ## GENERIC_READ
         wie | N32 = 3.                ## OPEN_EXISTING
@@ -102,7 +102,7 @@
         weit | Liste[N16] = {}.
         final weit/Freigeben().
         status | Fehler = OsWeit(pfad; &weit).
-        wenn status/IstFehler() { ergo 0; 0; 0; status. }
+        wenn status/IstNio() { ergo 0; 0; 0; status. }
         name | []N16 = weit/Sicht().
         ## Die ersten 36 Bytes von WIN32_FIND_DATAW sind wie WIN32_FILE_ATTRIBUTE_DATA
         daten | DateiSuchdaten.
@@ -270,7 +270,7 @@ sonst
         c | Liste[N8] = {}.
         final c/Freigeben().
         status | Fehler = OsText(pfad; &c).
-        wenn status/IstFehler() { ergo 0; status. }
+        wenn status/IstNio() { ergo 0; status. }
         name | []N8 = c/Sicht().
         ## O_CLOEXEC, damit gestartete Prozesse die Datei nicht erben
         merkmale | G32 = 524288.
@@ -316,7 +316,7 @@ sonst
         c | Liste[N8] = {}.
         final c/Freigeben().
         status | Fehler = OsText(pfad; &c).
-        wenn status/IstFehler() { ergo 0; 0; 0; status. }
+        wenn status/IstNio() { ergo 0; 0; 0; status. }
         name | []N8 = c/Sicht().
         s | DateiStat.
         wenn DateiOs/stat(name/daten; &s) != 0 { ergo 0; 0; 0; OsFehler(). }
