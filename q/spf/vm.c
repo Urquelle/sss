@@ -2163,6 +2163,26 @@ vm_routine_ausführen_kern(
                 }
             } break;
 
+            case SPF_IR_OP_PROGRAMM_ARGUMENTE:
+            {
+                n64 länge = (n64)opt->argumente.größe;
+                n64 platz = regs[bef->b].n;
+                n64 anzahl = länge < platz ? länge : platz;
+                if (anzahl > 0)
+                {
+                    n8* ziel_p = vm_bereich(mem, prüf_größe, regs[bef->a].n, anzahl);
+                    if (ziel_p == NULL)
+                    {
+                        erg.erfolgreich = false;
+                        erg.schritte_ausgeführt = *schritte_zgr;
+                        erg.fehler_text = bis_text("VM: Ungültiger Speicherzugriff bei ProgrammArgumente");
+                        return erg;
+                    }
+                    memcpy(ziel_p, opt->argumente.daten, (size_t)anzahl);
+                }
+                regs[bef->ziel].n = länge;
+            } break;
+
             case SPF_IR_OP_SPEICHER_VERGLEICHEN:
             {
                 n64 a_adr = regs[bef->a].n;

@@ -5758,6 +5758,18 @@ senker_eingebaut_senken(SPF_senker_t* s, SPF_ir_routine_t* r, g32 eingebaut)
         senker_emit_rückgabe(s, SPF_IR_WERT_UNGÜLTIG);
         return;
     }
+    if (eingebaut == SYN_EINGEBAUT_PROGRAMM_ARGUMENTE)
+    {
+        SPF_ir_anweisung_t argumente = {
+            .op = SPF_IR_OP_PROGRAMM_ARGUMENTE,
+            .typ = r->rückgabe_typ,
+            .op1 = werte[0],
+            .op2 = werte[1],
+        };
+        g32 ergebnis = senker_emit(s, argumente, true);
+        senker_emit_rückgabe(s, ergebnis);
+        return;
+    }
     if (eingebaut == SYN_EINGEBAUT_SPEICHER_VERGLEICHEN)
     {
         SPF_ir_anweisung_t vgl = {

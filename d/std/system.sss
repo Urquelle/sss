@@ -1,0 +1,108 @@
+## Standardmodul: Programmargumente, Umgebung und Prozesse (k/stdlib.md 5)
+##
+## Einbinden mit:  #lade "std/system.sss"
+
+#lade "system_system.sss"
+
+## Die Argumente leben bis zum Programmende: ein eigener Haldenwirt, damit der Prüfwirt sie nicht
+## als Leck meldet
+system_wirt     | Haldenwirt.
+system_block    | Textwirt.
+system_liste    | Liste[Text].
+system_gelesen  | Bool.
+
+SystemArgumenteLesen || ()
+{
+    system_block/wirt = /Etwas(&system_wirt).
+    system_liste/wirt = /Etwas(&system_wirt).
+    probe | [1]N8.
+    länge | N64 = ProgrammArgumente(probe/daten; 0).
+    wenn länge > 0
+    {
+        für i | 0..länge { system_block/AnhängenZeichen(0). }
+        block | []N8 = system_block/Block().
+        ProgrammArgumente(block/daten; länge).
+    }
+    sonst
+    {
+        status | Fehler = SystemOsArgumente(&system_block).
+        SammlungPrüfe(status).
+    }
+    alles | Text = system_block/AlsText().
+    bytes | []N8 = { /daten = alles/daten; /länge = alles/länge }.
+    anfang | N64 = 0.
+    für i | 0..bytes/länge
+    {
+        wenn bytes[i] == 0
+        {
+            system_liste/Anhängen(alles/Teiltext(anfang; i)).
+            anfang = i + 1.
+        }
+    }
+    system_gelesen = wahr.
+}
+
+##* Die Argumente des Programms; an Stelle 0 steht der Programmname. In der VM sind das die
+##* Quelldatei und alles hinter `--`: `sss programm.sss -- a b`. Die Sicht gilt bis zum Programmende.
+##* Den ersten Aufruf vor dem Start weiterer Fäden machen.
+Argumente || () -> []Text
+{
+    wenn ¬system_gelesen { SystemArgumenteLesen(). }
+    ergo system_liste/Sicht().
+}
+
+##* Wert der Umgebungsvariable oder `/Nichts`; der `Textwirt` gehört dem Aufrufer
+Umgebungsvariable || (name | Text) -> Option[Textwirt]
+{
+    erg | Textwirt = {}.
+    wenn SystemOsUmgebung(name; &erg) { ergo /Etwas(erg). }
+    erg/Freigeben().
+    ergo /Nichts.
+}
+
+##* Das aktuelle Verzeichnis des Prozesses; der `Textwirt` gehört dem Aufrufer
+Arbeitsverzeichnis || () -> (pfad | Textwirt = {}; fehler | Fehler = /KeinFehler)
+{
+    erg | Textwirt = {}.
+    status | Fehler = SystemOsArbeitsverzeichnis(&erg).
+    ergo erg; status.
+}
+
+##* Beendet das Programm sofort mit dem Rückgabewert; `final` läuft nicht mehr
+Beenden || (code | G32)
+{
+    SystemOsBeenden(code).
+}
+
+##* Ein gestarteter Prozess; auf jeden genau einmal warten
+Prozess || schablone
+{
+    griff  | N64.
+    läuft  | Bool.
+}
+
+##* Startet `argumente[0]` (über `PATH` gesucht) mit den übrigen Argumenten, ohne Shell. Umgebung,
+##* Verzeichnis und Standardein-/ausgabe erbt der Prozess. Unter Windows liest ein `.bat`- oder
+##* `.cmd`-Ziel die Argumente nach eigenen Regeln: dorthin keine fremden Eingaben geben.
+ProzessStarten || (argumente | []Text) -> (prozess | Prozess = {}; fehler | Fehler = /KeinFehler)
+{
+    erg | Prozess = {}.
+    wenn argumente/länge == 0 { ergo erg; /UngültigesArgument. }
+    griff; status |= SystemOsStarten(argumente).
+    wenn status/IstFehler() { ergo erg; status. }
+    erg/griff = griff.
+    erg/läuft = wahr.
+    ergo erg.
+}
+
+impl Prozess
+{
+    ##* Wartet auf das Ende und liefert den Rückgabewert
+    Warten || (*ego) -> (code | G32; fehler | Fehler)
+    {
+        wenn ¬ego/läuft { ergo 0; /UngültigesArgument. }
+        ego/läuft = unwahr.
+        code; status |= SystemOsWarten(ego/griff).
+        ergo code; status.
+    }
+}

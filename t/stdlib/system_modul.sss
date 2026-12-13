@@ -1,0 +1,238 @@
+## Prüfprogramm zu std/datei.sss, std/pfad.sss, std/zeit.sss, std/system.sss und dem Ausbau von std/ea.sss
+## Endet bei Erfolg mit der Ausgabe 1618. Arbeitet in e/qs_dateien und räumt wieder auf.
+
+#lade "std/system.sss"
+#lade "std/pfad.sss"
+
+Prüfe || (gut | Bool; was | Text)
+{
+    wenn ¬gut
+    {
+        AusgabeZeile(»fehlgeschlagen: {}«; was).
+        StdKern/Panik(was).
+    }
+}
+
+PfadeSindGleich || (w | Textwirt; erwartet | Text)
+{
+    wenn w/AlsText() != erwartet
+    {
+        AusgabeZeile(»Pfad {} statt {}«; w/AlsText(); erwartet).
+        StdKern/Panik(»Pfad«).
+    }
+    w/Freigeben().
+}
+
+PfadePrüfen || ()
+{
+    PfadeSindGleich(Pfad/Verbinde(»a«; »b«); »a/b«).
+    PfadeSindGleich(Pfad/Verbinde(»a/«; »b«); »a/b«).
+    PfadeSindGleich(Pfad/Verbinde(»a«; »/b«); »/b«).
+    PfadeSindGleich(Pfad/Verbinde(»«; »b«); »b«).
+    PfadeSindGleich(Pfad/Verbinde(»C:«; »x«); »C:x«).
+    Prüfe(Pfad/Dateiname(»a/b.txt«) == »b.txt«; »Dateiname«).
+    Prüfe(Pfad/Dateiname(»a\\b\\«) == »b«; »Dateiname mit Trenner am Ende«).
+    Prüfe(Pfad/Dateiname(»/«) == »«; »Dateiname der Wurzel«).
+    Prüfe(Pfad/Stamm(»a/b.tar.gz«) == »b.tar«; »Stamm«).
+    Prüfe(Pfad/Erweiterung(»a/b.tar.gz«) == »gz«; »Erweiterung«).
+    Prüfe(Pfad/Erweiterung(».profil«) == »«; »versteckte Datei«).
+    Prüfe(Pfad/Erweiterung(»..«) == »«; »..«).
+    Prüfe(Pfad/Elternverzeichnis(»a/b/c«) == »a/b«; »Elternverzeichnis«).
+    Prüfe(Pfad/Elternverzeichnis(»/a«) == »/«; »Elternverzeichnis unter der Wurzel«).
+    Prüfe(Pfad/Elternverzeichnis(»C:/a«) == »C:/«; »Elternverzeichnis unter dem Laufwerk«).
+    Prüfe(Pfad/Elternverzeichnis(»a«) == »«; »Elternverzeichnis eines Namens«).
+    Prüfe(Pfad/IstAbsolut(»/a«) ∧ Pfad/IstAbsolut(»C:\\a«) ∧ Pfad/IstAbsolut(»//server/frei«); »absolut«).
+    Prüfe(¬Pfad/IstAbsolut(»a/b«) ∧ ¬Pfad/IstAbsolut(»C:a«) ∧ ¬Pfad/IstAbsolut(»«); »relativ«).
+    PfadeSindGleich(Pfad/Normalisiere(»a//./b/../c/«); »a/c«).
+    PfadeSindGleich(Pfad/Normalisiere(»../../x«); »../../x«).
+    PfadeSindGleich(Pfad/Normalisiere(»/../x«); »/x«).
+    PfadeSindGleich(Pfad/Normalisiere(»C:\\a\\..\\b«); »C:/b«).
+    PfadeSindGleich(Pfad/Normalisiere(»a/..«); ».«).
+}
+
+ZeitPrüfen || ()
+{
+    d | Dauer = Dauer/AusSekunden(2).
+    Prüfe(d/AlsMillisekunden() == 2000; »Dauer«).
+    Prüfe(d/AlsSekunden() == 2,0; »Dauer in Sekunden«).
+    u | Uhr = Uhr/Starten().
+    v | Dauer = u/Vergangen().
+    Prüfe(v/nanos >= 0; »Uhr läuft rückwärts«).
+    jetzt | Zeitpunkt = Zeitpunkt/Jetzt().
+    ## nach 2025 und vor 2100
+    Prüfe(jetzt/UnixSekunden() > 1735689600 ∧ jetzt/UnixSekunden() < 4102444800; »Zeitpunkt«).
+    früh | Zeitpunkt = Zeitpunkt/AusUnixSekunden(-1).
+    Prüfe(früh/UnixSekunden() == -1; »vor 1970«).
+}
+
+Aufräumen || ()
+{
+    f | Fehler = Datei/Löschen(»e/qs_dateien/ä b.txt«).
+    f = Datei/Löschen(»e/qs_dateien/neu.txt«).
+    f = Verzeichnis/Löschen(»e/qs_dateien/unter«).
+    f = Verzeichnis/Löschen(»e/qs_dateien«).
+}
+
+DateienPrüfen || ()
+{
+    Aufräumen().
+    Prüfe(Verzeichnis/Anlegen(»e/qs_dateien«) == /KeinFehler; »Anlegen«).
+    Prüfe(Verzeichnis/Anlegen(»e/qs_dateien«) == /BereitsVorhanden; »Anlegen zweimal«).
+    Prüfe(Verzeichnis/Anlegen(»e/qs_dateien/unter«) == /KeinFehler; »Unterverzeichnis«).
+
+    name | Text = »e/qs_dateien/ä b.txt«.
+    inhalt | Text = »eins\nzwei\r\n\ndrei«.
+    Prüfe(¬Datei/Existiert(name); »Existiert vorher«).
+    bytes | []N8 = { /daten = inhalt/daten; /länge = inhalt/länge }.
+    Prüfe(Datei/SchreibeAlles(name; bytes) == /KeinFehler; »SchreibeAlles«).
+    Prüfe(Datei/Existiert(name); »Existiert nachher«).
+
+    gelesen; lf |= Datei/LeseAlles(name).
+    Prüfe(lf == /KeinFehler ∧ gelesen/länge == inhalt/länge; »LeseAlles«).
+    Prüfe(SpeicherVergleichen(gelesen/Sicht()/daten; inhalt/daten; inhalt/länge) == 0; »Inhalt«).
+    gelesen/Freigeben().
+
+    info; inf |= Datei/Info(name).
+    Prüfe(inf == /KeinFehler ∧ info/größe == inhalt/länge ∧ info/art == /Datei; »Info«).
+    jetzt | Zeitpunkt = Zeitpunkt/Jetzt().
+    alter | Dauer = jetzt/Seit(info/geändert).
+    Prüfe(alter/nanos < 600000000000 ∧ alter/nanos > -600000000000; »Änderungszeit«).
+    vinfo; vf |= Datei/Info(»e/qs_dateien«).
+    Prüfe(vf == /KeinFehler ∧ vinfo/art == /Verzeichnis; »Info Verzeichnis«).
+
+    ## Zeilenweise lesen
+    d; öf |= Datei/Öffnen(name).
+    Prüfe(öf == /KeinFehler; »Öffnen«).
+    puffer | [3]N8.    ## kleiner als eine Zeile
+    leser | Leser = Leser/Neu(&d; puffer).
+    zeile | Textwirt = {}.
+    alle | Textwirt = {}.
+    anzahl | G32 = 0.
+    solange wahr
+    {
+        gefunden; zf |= LeseZeile(&leser; &zeile).
+        Prüfe(zf == /KeinFehler; »LeseZeile«).
+        wenn ¬gefunden { raus. }
+        anzahl += 1.
+        alle/AnhängenText(zeile/AlsText()).
+        alle/AnhängenText(»|«).
+    }
+    Prüfe(anzahl == 4 ∧ alle/AlsText() == »eins|zwei||drei|«; »Zeilen«).
+
+    ## Springen und den Rest lesen
+    pos; sf |= d/Springe(5; /Anfang).
+    Prüfe(sf == /KeinFehler ∧ pos == 5 ∧ d/Position() == 5; »Springe«).
+    leser = Leser/Neu(&d; puffer).
+    rest | Liste[N8] = {}.
+    Prüfe(LeseAlles(&leser; &rest) == /KeinFehler ∧ rest/länge == inhalt/länge - 5; »LeseAlles vom Leser«).
+    Prüfe(d/Schließen() == /KeinFehler ∧ d/Schließen() == /KeinFehler; »Schließen«).
+    rest/Freigeben().
+    zeile/Freigeben().
+    alle/Freigeben().
+
+    ## Anhängen, formatiert schreiben, umbenennen
+    a; af |= Datei/Öffnen(name; /Anhängen).
+    Prüfe(af == /KeinFehler; »Anhängen öffnen«).
+    Prüfe(a/SchreibeZeile(» {}«; 42) == /KeinFehler; »SchreibeZeile«).
+    a/Freigeben().
+    Prüfe(Datei/Umbenennen(name; »e/qs_dateien/neu.txt«) == /KeinFehler; »Umbenennen«).
+    ganz; gf |= Datei/LeseAlles(»e/qs_dateien/neu.txt«).
+    Prüfe(gf == /KeinFehler ∧ ganz/länge == inhalt/länge + 4; »nach dem Anhängen«).
+    ganz/Freigeben().
+
+    ## Verzeichnis aufzählen
+    einträge; ef |= Verzeichnis/Einträge(»e/qs_dateien«).
+    Prüfe(ef == /KeinFehler; »Einträge«).
+    dateien | G32 = 0.
+    verzeichnisse | G32 = 0.
+    für e | einträge
+    {
+        wenn e/art == /Datei { Prüfe(e/name == »neu.txt«; »Name der Datei«). dateien += 1. }
+        wenn e/art == /Verzeichnis { Prüfe(e/name == »unter«; »Name des Verzeichnisses«). verzeichnisse += 1. }
+    }
+    Prüfe(dateien == 1 ∧ verzeichnisse == 1; »Anzahl der Einträge«).
+    ## Ein zweiter Durchlauf findet nichts mehr und fasst den geschlossenen Griff nicht an
+    für e | einträge { Prüfe(unwahr; »zweiter Durchlauf«). }
+    einträge/Freigeben().
+
+    ## Fehler
+    keine; kf |= Datei/Öffnen(»e/qs_dateien/fehlt«).
+    Prüfe(kf == /NichtGefunden ∧ ¬keine/offen; »Öffnen ohne Datei«).
+    Prüfe(Datei/Löschen(»e/qs_dateien/fehlt«) == /NichtGefunden; »Löschen ohne Datei«).
+    keins; nf |= Verzeichnis/Einträge(»e/qs_dateien/fehlt«).
+    Prüfe(nf == /NichtGefunden; »Einträge ohne Verzeichnis«).
+    ## Zur Laufzeit gebaut: im Literal endet ein Text am ersten Nullbyte
+    roh | [12]N8.
+    für i | 0..12 { roh[i] = 46. }
+    roh[5] = 0.
+    mit_null | Text = { /daten = roh/daten; /länge = 12 }.
+    z; zf |= Datei/Öffnen(mit_null).
+    Prüfe(zf == /UngültigesArgument ∧ ¬Datei/Existiert(mit_null); »Nullbyte im Pfad«).
+    Aufräumen().
+    Prüfe(¬Datei/Existiert(»e/qs_dateien«); »Aufräumen«).
+}
+
+SystemPrüfen || ()
+{
+    arg | []Text = Argumente().
+    Prüfe(arg/länge >= 1; »Argumente«).
+    Prüfe(Argumente()/länge == arg/länge; »Argumente zweimal«).
+
+    pfadwert | Option[Textwirt] = Umgebungsvariable(»PATH«).
+    weiche pfadwert
+    {
+        /Etwas(w) =>
+        {
+            Prüfe(w/länge > 0; »PATH leer«).
+            w/Freigeben().
+        }
+        /Nichts => { Prüfe(unwahr; »PATH fehlt«). }
+    }
+    weiche Umgebungsvariable(»SSS_GIBT_ES_NICHT«)
+    {
+        /Etwas(*) => { Prüfe(unwahr; »Variable, die es nicht gibt«). }
+        /Nichts   => {}
+    }
+
+    cwd; cf |= Arbeitsverzeichnis().
+    Prüfe(cf == /KeinFehler ∧ Pfad/IstAbsolut(cwd/AlsText()); »Arbeitsverzeichnis«).
+    cwd/Freigeben().
+
+    befehl | [3]Text.
+    #wenn BETRIEBSSYSTEM == /Windows
+    {
+        befehl[0] = »cmd«.
+        befehl[1] = »/c«.
+        befehl[2] = »exit 7«.
+    }
+    sonst
+    {
+        befehl[0] = »sh«.
+        befehl[1] = »-c«.
+        befehl[2] = »exit 7«.
+    }
+    p; sf |= ProzessStarten(befehl).
+    Prüfe(sf == /KeinFehler; »ProzessStarten«).
+    code; wf |= p/Warten().
+    Prüfe(wf == /KeinFehler ∧ code == 7; »Rückgabewert des Prozesses«).
+    nochmal; nf |= p/Warten().
+    Prüfe(nf == /UngültigesArgument; »zweimal warten«).
+
+    fehlt | [1]Text.
+    fehlt[0] = »sss-gibt-es-nicht«.
+    q; qf |= ProzessStarten(fehlt).
+    Prüfe(qf == /NichtGefunden; »Programm fehlt«).
+
+    f | StandardFehler.
+    Prüfe(f/SchreibeZeile(»{}«; »Gruß an die Fehlerausgabe«) == /KeinFehler; »StandardFehler«).
+}
+
+Ausführen || () -> G32
+{
+    PfadePrüfen().
+    ZeitPrüfen().
+    DateienPrüfen().
+    SystemPrüfen().
+    AusgabeZeile(»{}«; 1618).
+    ergo 0.
+}

@@ -404,6 +404,7 @@ spf_bau_ausführen(
         .fremd = e->fremd,
         .werkbank = e->werkbank,
         .beende_prozess = beende_prozess,
+        .argumente = e->argumente,
     };
     erg = spf_vm_backend().Ausführen(schöpfer->pspeicher, ergebnis->artefakt, start, vm_opt);
     spf_schöpfer_ausführung_beendet(schöpfer, ergebnis->dateiname, start, erg.erfolgreich, erg.rückgabe_ganz);

@@ -6,6 +6,16 @@ Das Format orientiert sich an [Keep a Changelog](https://keepachangelog.com/de/1
 
 ## [Unreleased]
 
+### Hinzugefügt
+- **Standardbibliothek Stufe 3 (`sss-ng5.7`)**, für Windows x64 und Linux x64, in der VM und nativ (nicht in WebAssembly):
+  - `std/ea.sss`: `StandardEingabe` (`LeserQuelle`) und `StandardFehler` (`SchreiberQuelle`); `std/text.sss`: `LeseZeile` und `LeseAlles`.
+  - `std/datei.sss`: `Datei` (Schreiber, Leser, `Suchbar`) mit `Zugriffsart`, `LeseAlles`, `SchreibeAlles`, `Info`, `Existiert`, `Löschen`, `Umbenennen`, sowie `Verzeichnis/Anlegen`, `Löschen`, `Einträge`.
+  - `std/pfad.sss`: `Pfad/Verbinde`, `Normalisiere`, `Dateiname`, `Stamm`, `Erweiterung`, `Elternverzeichnis`, `IstAbsolut`.
+  - `std/zeit.sss`: `Dauer`, monotone `Uhr`, `Zeitpunkt`.
+  - `std/system.sss`: `Argumente`, `Umgebungsvariable`, `Arbeitsverzeichnis`, `Beenden`, `ProzessStarten` und `Prozess/Warten`.
+  - Beispiel `d/beispiel_dateisystem.sss`.
+- **Programmargumente in der VM:** `sss programm.sss -- a b` reicht alles hinter `--` an das Programm (`Argumente()`).
+
 ## [0.23.0] - 2026-12-13
 
 ### Geändert (nicht abwärtskompatibel)

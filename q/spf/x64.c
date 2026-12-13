@@ -1796,6 +1796,12 @@ x64_anweisung_ausgeben(SPF_x64_routine_bau_t* rb, const SPF_ir_anweisung_t* ia)
             spf_x64_call_relok(kod, bis_text("sss_rt_speicher_setzen"));
             break;
 
+        case SPF_IR_OP_PROGRAMM_ARGUMENTE:
+            // Ein natives Programm fragt das Betriebssystem selbst
+            spf_x64_xor_r32_r32(kod, SPF_X64_RAX, SPF_X64_RAX);
+            x64_wert_speichern_gpr(rb, ia->ziel, SPF_X64_RAX);
+            break;
+
         case SPF_IR_OP_SPEICHER_VERGLEICHEN:
             x64_wert_laden_gpr(rb, ia->op1, SPF_X64_RAX);
             spf_x64_push(kod, SPF_X64_RAX);

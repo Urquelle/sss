@@ -58,6 +58,7 @@ e/sss --syntax json -o syntax.json          # export structured syntax data as J
 
 | Option | Meaning |
 |---|---|
+| `-- <arguments>` | everything after `--` goes to the program, see `Argumente()` in [Files, time and system](../../library/system/) |
 | `-h`, `--hilfe` | show the built-in help |
 | `-v`, `--version` | print the version (`sss 0.23.0`) and exit |
 | `-r`, `--repl` | start the interactive session ([REPL](../repl/)) |

@@ -1,0 +1,310 @@
+## Standardmodul: Dateien und Verzeichnisse (k/stdlib.md 5)
+##
+## Einbinden mit:  #lade "std/datei.sss"
+##
+## Pfade sind UTF-8; `/` geht auf beiden Plattformen. Fehler sind `Kern/Fehler`: `NichtGefunden`,
+## `ZugriffVerweigert`, `BereitsVorhanden`, sonst `System(code)` mit dem Code des Betriebssystems.
+
+#lade "datei_system.sss"
+#lade "zeit.sss"
+
+##* Wie eine Datei geöffnet wird
+Zugriffsart || variante(N8)
+{
+    Lesen.          ##* muss vorhanden sein
+    Schreiben.      ##* neu anlegen oder leeren
+    Anhängen.       ##* anlegen, falls sie fehlt; jedes Schreiben geht ans Ende
+    LesenSchreiben. ##* muss vorhanden sein
+}
+
+Dateiart || variante(N8)
+{
+    Datei.
+    Verzeichnis.
+    Sonstiges.
+}
+
+##* Angaben zu einem Eintrag des Dateisystems
+Dateiinfo || schablone
+{
+    größe    | N64.       ##* Bytes; 0 bei Verzeichnissen und Sonstigem
+    art      | Dateiart.
+    geändert | Zeitpunkt. ##* letzte Änderung des Inhalts
+}
+
+##* Eine offene Datei. `datei/Schließen()` oder `final datei/Freigeben().` gibt den Griff zurück.
+Datei || schablone
+{
+    griff | N64.
+    offen | Bool.
+}
+
+impl Datei
+{
+    ##* Öffnet die Datei
+    Öffnen || (pfad | Text; art | Zugriffsart = /Lesen) -> (datei | Ego = {}; fehler | Fehler = /KeinFehler)
+    {
+        nummer | N8 = 0.
+        weiche art
+        {
+            /Lesen          => { nummer = 0. }
+            /Schreiben      => { nummer = 1. }
+            /Anhängen       => { nummer = 2. }
+            /LesenSchreiben => { nummer = 3. }
+        }
+        griff; status |= DateiOsÖffnen(pfad; nummer).
+        neu | Ego = {}.
+        wenn status/IstFehler() { ergo neu; status. }
+        neu/griff = griff.
+        neu/offen = wahr.
+        ergo neu.
+    }
+
+    ##* Legt die Datei neu an (oder leert sie), zum Lesen und Schreiben
+    Erstellen || (pfad | Text) -> (datei | Ego = {}; fehler | Fehler = /KeinFehler)
+    {
+        griff; status |= DateiOsÖffnen(pfad; 4).
+        neu | Ego = {}.
+        wenn status/IstFehler() { ergo neu; status. }
+        neu/griff = griff.
+        neu/offen = wahr.
+        ergo neu.
+    }
+
+    ##* Schließt die Datei; mehrfaches Schließen ist harmlos
+    Schließen || (*ego) -> Fehler
+    {
+        wenn ¬ego/offen { ergo /KeinFehler. }
+        ego/offen = unwahr.
+        ergo DateiOsSchließen(ego/griff).
+    }
+
+    ##* Der ganze Inhalt einer Datei; die Liste gehört dem Aufrufer
+    LeseAlles || (pfad | Text) -> (inhalt | Liste[N8] = {}; fehler | Fehler = /KeinFehler)
+    {
+        erg | Liste[N8] = {}.
+        d; status |= Datei/Öffnen(pfad).
+        wenn status/IstFehler() { ergo erg; status. }
+        final d/Schließen().
+        block | [4096]N8.
+        solange wahr
+        {
+            sicht | []N8 = { /daten = block/daten; /länge = 4096 }.
+            n; lesefehler |= DateiOsLies(d/griff; sicht).
+            wenn lesefehler/IstFehler()
+            {
+                erg/Freigeben().
+                ergo erg; lesefehler.
+            }
+            wenn n == 0 { raus. }
+            stück | []N8 = { /daten = block/daten; /länge = n }.
+            voll | Fehler = erg/VersucheAnhängenAlle(stück).
+            wenn voll/IstFehler()
+            {
+                erg/Freigeben().
+                ergo erg; voll.
+            }
+        }
+        ergo erg.
+    }
+
+    ##* Ersetzt den Inhalt der Datei durch `daten` und legt sie an, falls sie fehlt
+    SchreibeAlles || (pfad | Text; daten | []N8) -> Fehler
+    {
+        d; status |= Datei/Öffnen(pfad; /Schreiben).
+        wenn status/IstFehler() { ergo status. }
+        final d/Schließen().
+        versatz | N64 = 0.
+        solange versatz < daten/länge
+        {
+            teil | []N8 = { /daten = daten/daten + versatz; /länge = daten/länge - versatz }.
+            n; schreibfehler |= DateiOsSchreibe(d/griff; teil).
+            wenn schreibfehler/IstFehler() { ergo schreibfehler. }
+            wenn n == 0 { ergo /SchreibFehler. }
+            versatz += n.
+        }
+        ergo d/Schließen().
+    }
+
+    ##* Größe, Art und Änderungszeit; folgt Verknüpfungen
+    Info || (pfad | Text) -> (info | Dateiinfo = {}; fehler | Fehler = /KeinFehler)
+    {
+        größe; art; geändert; status |= DateiOsInfo(pfad).
+        erg | Dateiinfo = {}.
+        wenn status/IstFehler() { ergo erg; status. }
+        erg/größe = größe.
+        erg/art = /Datei.
+        wenn art == 1 { erg/art = /Verzeichnis. }
+        wenn art == 2 { erg/art = /Sonstiges. }
+        erg/geändert = { /nanos = geändert }.
+        ergo erg.
+    }
+
+    ##* Gibt es unter dem Pfad eine Datei oder ein Verzeichnis?
+    Existiert || (pfad | Text) -> Bool
+    {
+        größe; art; geändert; status |= DateiOsInfo(pfad).
+        ergo status/IstOk().
+    }
+
+    ##* Löscht eine Datei (Verzeichnisse: `Verzeichnis/Löschen`)
+    Löschen || (pfad | Text) -> Fehler
+    {
+        ergo DateiOsLöschen(pfad).
+    }
+
+    ##* Benennt um oder verschiebt auf demselben Laufwerk; eine vorhandene Zieldatei wird ersetzt
+    Umbenennen || (von | Text; nach | Text) -> Fehler
+    {
+        ergo DateiOsUmbenennen(von; nach).
+    }
+}
+
+impl LeserQuelle für Datei
+{
+    LeseRoh || (*ego; ziel | []N8) -> (anzahl | N64; fehler | Fehler)
+    {
+        wenn ¬ego/offen { ergo 0; /LeseFehler. }
+        wenn ziel/länge == 0 { ergo 0; /KeinFehler. }
+        n; status |= DateiOsLies(ego/griff; ziel).
+        ergo n; status.
+    }
+}
+
+impl SchreiberQuelle für Datei
+{
+    SchreibeRoh || (*ego; daten | []N8) -> (anzahl | N64; fehler | Fehler)
+    {
+        wenn ¬ego/offen { ergo 0; /SchreibFehler. }
+        wenn daten/länge == 0 { ergo 0; /KeinFehler. }
+        n; status |= DateiOsSchreibe(ego/griff; daten).
+        ergo n; status.
+    }
+}
+
+impl Suchbar für Datei
+{
+    Springe || (*ego; versatz | G64; basis | SuchBasis) -> (position | N64; fehler | Fehler)
+    {
+        wenn ¬ego/offen { ergo 0; /UngültigePosition. }
+        ab | N32 = 0.
+        weiche basis
+        {
+            /Anfang  => { ab = 0. }
+            /Aktuell => { ab = 1. }
+            /Ende    => { ab = 2. }
+        }
+        n; status |= DateiOsSpringe(ego/griff; versatz; ab).
+        ergo n; status.
+    }
+
+    Position || (*ego) -> N64
+    {
+        wenn ¬ego/offen { ergo 0. }
+        n; status |= DateiOsSpringe(ego/griff; 0; 1).
+        ergo n.
+    }
+}
+
+impl StdKern/MitFreigabe für Datei
+{
+    Freigeben || (*ego)
+    {
+        fehler | Fehler = ego/Schließen().
+    }
+}
+
+## ---------------------------------------------------------------------------
+## Verzeichnisse
+## ---------------------------------------------------------------------------
+
+##* Ein Eintrag eines Verzeichnisses
+Verzeichniseintrag || schablone
+{
+    name | Text.      ##* ohne Verzeichnis; gilt bis zum nächsten Eintrag
+    art  | Dateiart.
+}
+
+##* Ein offenes Verzeichnis. `für e | einträge { }` läuft einmal in beliebiger Reihenfolge über die
+##* Einträge, ohne `.` und `..`; `final einträge/Freigeben().` gibt den Griff zurück, auch nach `raus`.
+Verzeichnisinhalt || schablone
+{
+    suche | DateiSuche.
+}
+
+##* Der Iterator von `Verzeichnisinhalt`; er zeigt auf ihn, damit es nur einen Griff gibt
+Verzeichnisiterator || schablone
+{
+    inhalt | *Verzeichnisinhalt.
+}
+
+impl StdKern/Iterator für Verzeichnisiterator
+{
+    Element || typ = Verzeichniseintrag.
+
+    Nächstes || (*ego) -> Option[Verzeichniseintrag]
+    {
+        solange wahr
+        {
+            länge; art |= DateiOsSucheWeiter(&ego/inhalt/suche).
+            wenn länge == 0
+            {
+                DateiOsSucheSchließen(&ego/inhalt/suche).
+                raus.
+            }
+            name | Text = { /daten = ego/inhalt/suche/name/daten; /länge = länge }.
+            wenn name == ».« ∨ name == »..« { weiter. }
+            eintrag | Verzeichniseintrag = {}.
+            eintrag/name = name.
+            eintrag/art = /Datei.
+            wenn art == 1 { eintrag/art = /Verzeichnis. }
+            wenn art == 2 { eintrag/art = /Sonstiges. }
+            ergo /Etwas(eintrag).
+        }
+        ergo /Nichts.
+    }
+}
+
+impl StdKern/MitIteration für Verzeichnisinhalt
+{
+    Iter || typ = Verzeichnisiterator.
+
+    Iterator || (*ego) -> Verzeichnisiterator
+    {
+        ergo { /inhalt = ego }.
+    }
+}
+
+impl StdKern/MitFreigabe für Verzeichnisinhalt
+{
+    Freigeben || (*ego)
+    {
+        DateiOsSucheSchließen(&ego/suche).
+    }
+}
+
+##* Namensbereich für Verzeichnis-Operationen
+Verzeichnis || schablone { }
+
+impl Verzeichnis
+{
+    ##* Legt ein Verzeichnis an; das übergeordnete muss vorhanden sein
+    Anlegen || (pfad | Text) -> Fehler
+    {
+        ergo DateiOsVerzeichnisAnlegen(pfad).
+    }
+
+    ##* Löscht ein leeres Verzeichnis
+    Löschen || (pfad | Text) -> Fehler
+    {
+        ergo DateiOsVerzeichnisLöschen(pfad).
+    }
+
+    ##* Öffnet das Verzeichnis zum Durchlaufen
+    Einträge || (pfad | Text) -> (einträge | Verzeichnisinhalt = {}; fehler | Fehler = /KeinFehler)
+    {
+        neu | Verzeichnisinhalt = {}.
+        status | Fehler = DateiOsSucheÖffnen(pfad; &neu/suche).
+        ergo neu; status.
+    }
+}

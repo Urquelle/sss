@@ -1,0 +1,228 @@
+## Standardmodul: Pfade als Texte bearbeiten (k/stdlib.md 5)
+##
+## Einbinden mit:  #lade "std/pfad.sss"
+##
+## Reine Textverarbeitung ohne Blick ins Dateisystem. `/` und `\` trennen auf jeder Plattform;
+## neu erzeugte Pfade nutzen `/`, das auch Windows versteht. Zurückgegebene `Text`e sind
+## Ausschnitte des Arguments.
+
+#lade "text.sss"
+
+PfadTrenner || (b | N8) -> Bool
+{
+    ergo b == 47 ∨ b == 92.
+}
+
+PfadBytes || (t | Text) -> []N8
+{
+    ergo { /daten = t/daten; /länge = t/länge }.
+}
+
+## Bytes der Wurzel: »/«, »C:«, »C:/« oder »//server/freigabe/«; 0 bei relativen Pfaden
+PfadWurzel || (p | []N8) -> N64
+{
+    wenn p/länge >= 2
+    {
+        b | N8 = p[0].
+        wenn p[1] == 58 ∧ ((b >= 65 ∧ b <= 90) ∨ (b >= 97 ∧ b <= 122))   ## »C:«
+        {
+            wenn p/länge >= 3
+            {
+                wenn PfadTrenner(p[2]) { ergo 3. }
+            }
+            ergo 2.
+        }
+        wenn PfadTrenner(p[0]) ∧ PfadTrenner(p[1])
+        {
+            ## »//server/freigabe«: beide Namen gehören zur Wurzel
+            i | N64 = 2.
+            namen | N64 = 0.
+            solange i < p/länge ∧ namen < 2
+            {
+                wenn PfadTrenner(p[i]) { namen += 1. }
+                i += 1.
+            }
+            ergo i.
+        }
+    }
+    wenn p/länge >= 1
+    {
+        wenn PfadTrenner(p[0]) { ergo 1. }
+    }
+    ergo 0.
+}
+
+## Ende ohne die Trenner am Schluss, aber nie in die Wurzel hinein
+PfadEnde || (p | []N8; wurzel | N64) -> N64
+{
+    ende | N64 = p/länge.
+    solange ende > wurzel
+    {
+        wenn ¬PfadTrenner(p[ende - 1]) { raus. }
+        ende -= 1.
+    }
+    ergo ende.
+}
+
+## Beginn des letzten Namens in p[..ende]
+PfadNamensanfang || (p | []N8; wurzel | N64; ende | N64) -> N64
+{
+    i | N64 = ende.
+    solange i > wurzel
+    {
+        wenn PfadTrenner(p[i - 1]) { raus. }
+        i -= 1.
+    }
+    ergo i.
+}
+
+## Stelle des Punktes, der die Erweiterung beginnt, sonst die Länge des Namens.
+## Ein Punkt am Anfang (».profil«) und die Namen ».« und »..« haben keine Erweiterung.
+PfadPunkt || (name | []N8) -> N64
+{
+    wenn name/länge == 2
+    {
+        wenn name[0] == 46 ∧ name[1] == 46 { ergo name/länge. }
+    }
+    i | N64 = name/länge.
+    solange i > 1
+    {
+        wenn name[i - 1] == 46 { ergo i - 1. }
+        i -= 1.
+    }
+    ergo name/länge.
+}
+
+##* Namensbereich für Pfad-Operationen
+Pfad || schablone { }
+
+impl Pfad
+{
+    ##* Beginnt `p` an einer Wurzel (»/«, »C:/«, »//server/freigabe«)?
+    IstAbsolut || (p | Text) -> Bool
+    {
+        bytes | []N8 = PfadBytes(p).
+        wurzel | N64 = PfadWurzel(bytes).
+        ## »C:x« ist relativ zum aktuellen Verzeichnis des Laufwerks
+        wenn wurzel == 2
+        {
+            wenn bytes[1] == 58 { ergo unwahr. }
+        }
+        ergo wurzel > 0.
+    }
+
+    ##* `a` und `b` mit `/` dazwischen; ist `b` absolut, gilt nur `b`
+    Verbinde || (a | Text; b | Text) -> Textwirt
+    {
+        erg | Textwirt = {}.
+        wenn a/länge == 0 ∨ Pfad/IstAbsolut(b)
+        {
+            erg/AnhängenText(b).
+            ergo erg.
+        }
+        erg/AnhängenText(a).
+        wenn b/länge == 0 { ergo erg. }
+        bytes | []N8 = PfadBytes(a).
+        ## »C:« + »x« bleibt »C:x«
+        wenn ¬PfadTrenner(bytes[bytes/länge - 1]) ∧ ¬(PfadWurzel(bytes) == 2 ∧ bytes/länge == 2)
+        {
+            erg/AnhängenText(»/«).
+        }
+        erg/AnhängenText(b).
+        ergo erg.
+    }
+
+    ##* Der letzte Name: »a/b.txt« → »b.txt«, »a/b/« → »b«, »/« → »«
+    Dateiname || (p | Text) -> Text
+    {
+        bytes | []N8 = PfadBytes(p).
+        wurzel | N64 = PfadWurzel(bytes).
+        ende | N64 = PfadEnde(bytes; wurzel).
+        ergo p/Teiltext(PfadNamensanfang(bytes; wurzel; ende); ende).
+    }
+
+    ##* Der Dateiname ohne Erweiterung: »a/b.tar.gz« → »b.tar«
+    Stamm || (p | Text) -> Text
+    {
+        name | Text = Pfad/Dateiname(p).
+        ergo name/Teiltext(0; PfadPunkt(PfadBytes(name))).
+    }
+
+    ##* Die Erweiterung ohne Punkt: »a/b.tar.gz« → »gz«, ».profil« → »«
+    Erweiterung || (p | Text) -> Text
+    {
+        name | Text = Pfad/Dateiname(p).
+        punkt | N64 = PfadPunkt(PfadBytes(name)).
+        wenn punkt >= name/länge { ergo »«. }
+        ergo name/Teiltext(punkt + 1; name/länge).
+    }
+
+    ##* Alles vor dem letzten Namen: »a/b/c« → »a/b«, »/a« → »/«, »a« → »«
+    Elternverzeichnis || (p | Text) -> Text
+    {
+        bytes | []N8 = PfadBytes(p).
+        wurzel | N64 = PfadWurzel(bytes).
+        ende | N64 = PfadEnde(bytes; wurzel).
+        anfang | N64 = PfadNamensanfang(bytes; wurzel; ende).
+        kopf | []N8 = { /daten = bytes/daten; /länge = anfang }.
+        ergo p/Teiltext(0; PfadEnde(kopf; wurzel)).
+    }
+
+    ##* Vereinheitlicht: `/` als Trenner, ohne doppelte Trenner und ».«; »..« wird aufgelöst,
+    ##* ohne das Dateisystem zu fragen (Verknüpfungen beachtet das nicht). Leer wird ».«.
+    Normalisiere || (p | Text) -> Textwirt
+    {
+        bytes | []N8 = PfadBytes(p).
+        wurzel | N64 = PfadWurzel(bytes).
+        namen | Liste[Text] = {}.
+        final namen/Freigeben().
+        absolut | Bool = Pfad/IstAbsolut(p).
+        i | N64 = wurzel.
+        solange i < bytes/länge
+        {
+            von | N64 = i.
+            solange i < bytes/länge
+            {
+                wenn PfadTrenner(bytes[i]) { raus. }
+                i += 1.
+            }
+            name | Text = p/Teiltext(von; i).
+            i += 1.
+            wenn name/länge == 0 ∨ name == ».« { weiter. }
+            wenn name == »..«
+            {
+                wenn namen/länge > 0
+                {
+                    letzter | Text = namen[namen/länge - 1].
+                    wenn letzter != »..«
+                    {
+                        namen/Pop().
+                        weiter.
+                    }
+                }
+                ## Über die Wurzel hinaus geht es nicht
+                wenn absolut { weiter. }
+            }
+            namen/Anhängen(name).
+        }
+
+        erg | Textwirt = {}.
+        für k | 0..wurzel
+        {
+            z | N32 = N32(bytes[k]).
+            wenn z == 92 { z = 47. }
+            ## Die Wurzel ist ASCII oder UTF-8 eines Servernamens: Byte für Byte übernehmen
+            einzel | [1]N8.
+            einzel[0] = N8(z).
+            stück | []N8 = { /daten = einzel/daten; /länge = 1 }.
+            SammlungPrüfe(erg/VersucheAnhängenBytes(stück)).
+        }
+        für k | 0..namen/länge
+        {
+            wenn k > 0 { erg/AnhängenText(»/«). }
+            erg/AnhängenText(namen[k]).
+        }
+        wenn erg/länge == 0 { erg/AnhängenText(».«). }
+        ergo erg.
+    }
+}

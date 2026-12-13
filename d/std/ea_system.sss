@@ -1,0 +1,114 @@
+## Standardmodul: Standardeingabe und Standardfehler vom Betriebssystem (Unterbau von »std/ea.sss«)
+
+#wenn BETRIEBSSYSTEM == /Windows
+{
+    EaOs || fremd »kernel32«
+    {
+        GetStdHandle        || (welche | N32) -> N64.
+        ReadFile            || (griff | N64; ziel | [*]N8; anzahl | N32; gelesen | *N32; überlappt | Option[*N8]) -> G32.
+        WriteFile           || (griff | N64; daten | [*]N8; anzahl | N32; geschrieben | *N32; überlappt | Option[*N8]) -> G32.
+        GetConsoleMode      || (griff | N64; merkmale | *N32) -> G32.
+        ReadConsoleW        || (griff | N64; ziel | [*]N16; anzahl | N32; gelesen | *N32; steuerung | Option[*N8]) -> G32.
+        WideCharToMultiByte || (seite | N32; merkmale | N32; weit | [*]N16; weit_anzahl | N32; ziel | [*]N8; platz | N32;
+                                ersatz | Option[*N8]; benutzt | Option[*N32]) -> G32.
+        GetLastError        || () -> N32.
+    }
+
+    ## Die Konsole liefert nur über ReadConsoleW verlässlich Umlaute; hier landen sie als UTF-8
+    EaOsKonsoleFüllen || (ego | *StandardEingabe; griff | N64) -> Fehler
+    {
+        weit | [256]N16.
+        gelesen | N32 = 0.
+        wenn EaOs/ReadConsoleW(griff; weit/daten; 255; &gelesen; /Nichts) == 0 { ergo /LeseFehler. }
+        ego/anfang = 0.
+        ego/ende = 0.
+        ## Strg+Z am Zeilenanfang beendet die Eingabe
+        wenn gelesen == 0 { ergo /KeinFehler. }
+        wenn weit[0] == 26 { ergo /KeinFehler. }
+        ## Ein Ersatzpaar nicht zwischen zwei Aufrufen trennen
+        letztes | N16 = weit[gelesen - 1].
+        wenn letztes >= 55296 ∧ letztes < 56320
+        {
+            mehr | N32 = 0.
+            wenn EaOs/ReadConsoleW(griff; weit/daten + gelesen; 1; &mehr; /Nichts) == 0 { ergo /LeseFehler. }
+            gelesen += mehr.
+        }
+        ## CP_UTF8 = 65001
+        bytes |= EaOs/WideCharToMultiByte(65001; 0; weit/daten; gelesen; ego/rest/daten; 1024; /Nichts; /Nichts).
+        wenn bytes <= 0 { ergo /LeseFehler. }
+        ego/ende = N64(bytes).
+        ergo /KeinFehler.
+    }
+
+    EaOsLies || (ego | *StandardEingabe; ziel | []N8) -> (anzahl | N64; fehler | Fehler)
+    {
+        wenn ziel/länge == 0 { ergo 0; /KeinFehler. }
+        griff |= EaOs/GetStdHandle(4294967286).   ## STD_INPUT_HANDLE
+        merkmale | N32 = 0.
+        wenn EaOs/GetConsoleMode(griff; &merkmale) != 0
+        {
+            wenn ego/anfang >= ego/ende
+            {
+                status | Fehler = EaOsKonsoleFüllen(ego; griff).
+                wenn status/IstFehler() { ergo 0; status. }
+            }
+            n | N64 = 0.
+            solange n < ziel/länge ∧ ego/anfang < ego/ende
+            {
+                ziel[n] = ego/rest[ego/anfang].
+                ego/anfang += 1.
+                n += 1.
+            }
+            ergo n; /KeinFehler.
+        }
+        wunsch | N32 = 1073741824.
+        wenn ziel/länge < 1073741824 { wunsch = N32(ziel/länge). }
+        gelesen | N32 = 0.
+        wenn EaOs/ReadFile(griff; ziel/daten; wunsch; &gelesen; /Nichts) == 0
+        {
+            ## ERROR_BROKEN_PIPE: der Schreiber der Pipe ist fertig
+            wenn EaOs/GetLastError() == 109 { ergo 0; /KeinFehler. }
+            ergo 0; /LeseFehler.
+        }
+        ergo N64(gelesen); /KeinFehler.
+    }
+
+    EaOsFehlerAusgeben || (daten | []N8) -> (anzahl | N64; fehler | Fehler)
+    {
+        wenn daten/länge == 0 { ergo 0; /KeinFehler. }
+        griff |= EaOs/GetStdHandle(4294967284).   ## STD_ERROR_HANDLE
+        wunsch | N32 = 1073741824.
+        wenn daten/länge < 1073741824 { wunsch = N32(daten/länge). }
+        geschrieben | N32 = 0.
+        wenn EaOs/WriteFile(griff; daten/daten; wunsch; &geschrieben; /Nichts) == 0 { ergo 0; /SchreibFehler. }
+        ergo N64(geschrieben); /KeinFehler.
+    }
+}
+sonst #wenn BETRIEBSSYSTEM == /Linux
+{
+    EaOs || fremd »c«
+    {
+        read  || (datei | G32; ziel | [*]N8; anzahl | N64) -> G64.
+        write || (datei | G32; daten | [*]N8; anzahl | N64) -> G64.
+    }
+
+    EaOsLies || (ego | *StandardEingabe; ziel | []N8) -> (anzahl | N64; fehler | Fehler)
+    {
+        wenn ziel/länge == 0 { ergo 0; /KeinFehler. }
+        n |= EaOs/read(0; ziel/daten; ziel/länge).
+        wenn n < 0 { ergo 0; /LeseFehler. }
+        ergo N64(n); /KeinFehler.
+    }
+
+    EaOsFehlerAusgeben || (daten | []N8) -> (anzahl | N64; fehler | Fehler)
+    {
+        wenn daten/länge == 0 { ergo 0; /KeinFehler. }
+        n |= EaOs/write(2; daten/daten; daten/länge).
+        wenn n < 0 { ergo 0; /SchreibFehler. }
+        ergo N64(n); /KeinFehler.
+    }
+}
+sonst
+{
+    #fehler »std/ea.sss: Plattform nicht unterstützt«
+}

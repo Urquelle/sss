@@ -17,7 +17,11 @@ module with `#lade "std/name.sss"` (names go into your scope) or import it as a 
 | `std/seiten.sss` | `#lade` | only loads `speicher.sss`, which holds `Systemspeicherwirt` | [Allocators](../memory/) |
 | `std/sammlung.sss` | `#lade` | `Liste`, `Tabelle`, `Menge`, `Ring`, sorting and searching | [Collections](../collections/) |
 | `std/text.sss` | `#lade` | `Textwirt`, searching and splitting `Text`, parsing numbers | [Text](../text/) |
-| `std/ea.sss` | `#lade` | `Schreiber`, `Leser`, `PufferSchreiber`, `PufferLeser`, `Konsole`, `Ausgabe`, `AusgabeZeile`, formatting | [Input and output](../io/), [Formatting](../formatting/) |
+| `std/ea.sss` | `#lade` | `Schreiber`, `Leser`, `PufferSchreiber`, `PufferLeser`, `Konsole`, `StandardEingabe`, `StandardFehler`, `Ausgabe`, `AusgabeZeile`, formatting | [Input and output](../io/), [Formatting](../formatting/) |
+| `std/datei.sss` | `#lade` | `Datei`, `Verzeichnis`, `Dateiinfo` | [Files, time and system](../system/) |
+| `std/pfad.sss` | `#lade` | `Pfad`: join, split and normalize paths | [Files, time and system](../system/) |
+| `std/zeit.sss` | `#lade` | `Dauer`, `Uhr`, `Zeitpunkt` | [Files, time and system](../system/) |
+| `std/system.sss` | `#lade` | `Argumente`, `Umgebungsvariable`, `Arbeitsverzeichnis`, `Beenden`, `ProzessStarten` | [Files, time and system](../system/) |
 | `std/atomar.sss` | `Atomar \|\| #import` | atomic `Laden`, `Speichern`, `Addieren`, `Tauschen`, `TauschenWenn`, `VergleichenTauschen` | [Threads and atomics](../../language/concurrency/) |
 | `std/parallel.sss` | `Parallel \|\| #import` | `Faden`, `Starten`, `Warten`, `Sperre`, `Bedingung`, `Pool`, `Aufgabe`, `Schlafen`, `ProzessorAnzahl` | [Threads and atomics](../../language/concurrency/) |
 | `std/selbst.sss` | `Selbst \|\| #import` | `Info`, `Symbol` and the metadata of types and routines, `Beliebig` for values of any type | [Introspection](../../language/introspection/) |
@@ -33,5 +37,6 @@ module with `#lade "std/name.sss"` (names go into your scope) or import it as a 
   caller; allocation goes through a `Speicherwirt`.
 - Errors are values: all standard modules use the variant `Fehler` from `std/kern.sss`, whose first
   member is `KeinFehler`.
-- Parts that call the operating system (`Haldenwirt`, `Systemspeicherwirt`, `Parallel`) are not available in the
+- Parts that call the operating system (`Haldenwirt`, `Systemspeicherwirt`, `Parallel`, standard input
+  and error, files, time and system) are not available in the
   [playground](../../playground/).

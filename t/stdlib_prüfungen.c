@@ -105,6 +105,56 @@ stdlib_prüfer_text_modul_prüfen(SPF_schöpfer_t* schöpfer, Stdlib_Prüfer* pr
     return qs_stdlib_programm_prüfen("t/stdlib/text_modul.sss");
 }
 
+Prüfung_Ergebnis
+stdlib_prüfer_system_modul_prüfen(SPF_schöpfer_t* schöpfer, Stdlib_Prüfer* prüfer)
+{
+    (void)schöpfer;
+    (void)prüfer;
+    return qs_stdlib_programm_prüfen("t/stdlib/system_modul.sss");
+}
+
+// In der VM kommen die Argumente des Programms vom Ersteller, nicht vom Betriebssystem
+Prüfung_Ergebnis
+stdlib_prüfer_argumente_prüfen(SPF_schöpfer_t* schöpfer, Stdlib_Prüfer* prüfer)
+{
+    (void)schöpfer;
+    (void)prüfer;
+    BIS_speicher_t sp = bis_speicher_arena(BIS_SPEICHER_MERKMAL_0);
+    BIS_betriebssystem_t bs = bis_bs();
+    SPF_ir_modul_t* modul = qs_x64_text_zu_ir(
+        &sp, bs, bis_text("e/qs_stdlib_argumente.sss"),
+        bis_text("#lade \"std/system.sss\"\n"
+                 "Ausführen || () -> G32 { a | []Text = Argumente(). für i | 0..a/länge { AusgabeZeile(»[{}]«; a[i]). } ergo 0. }\n"),
+        SPF_SICHERHEIT_DEBUG, SPF_OPT_STUFE_O2);
+    TEST_ANNAHME(modul != NULL, "IR fehlt");
+
+    SPF_diagnostik_t* diag = spf_diagnostik(&sp);
+    SPF_backend_t backend = spf_vm_backend();
+    void* art = backend.Übersetzen(&sp, modul, diag);
+    TEST_ANNAHME(art != NULL, "VM-Übersetzung");
+    SPF_ausgabe_puffer_t puffer;
+    bis_sf_init(&puffer);
+    static char block[] = "programm\0eins\0\0zwei drei";
+    SPF_backend_optionen_t opt = {
+        .ausgabe_puffer = &puffer,
+        .fremd = spf_fremd_erstellen(&sp),
+        .argumente = {.daten = block, .größe = sizeof(block), .länge = sizeof(block)},
+    };
+    SPF_backend_ergebnis_t erg = backend.Ausführen(&sp, art, bis_text("Ausführen"), opt);
+    spf_fremd_freigeben(opt.fremd);
+    TEST_ANNAHME(erg.erfolgreich, "VM-Ausführung");
+
+    static const char* const erwartet = "[programm]\n[eins]\n[]\n[zwei drei]\n";
+    TEST_ANNAHME(bis_sf_anzahl(&puffer) == (n64)strlen(erwartet), "Argumente");
+    for (size_t i = 0; i < strlen(erwartet); ++i)
+    {
+        TEST_ANNAHME(bis_sf_wert(&puffer, i) == erwartet[i], "Argumente");
+    }
+
+    bis_speicher_arena_zerstören(&sp);
+    return prüfung_ergebnis_erfolg();
+}
+
 // »Panik« und Speichermangel müssen in jedem Modus anhalten, anders als »annahme«
 Prüfung_Ergebnis
 stdlib_prüfer_abbruch_prüfen(SPF_schöpfer_t* schöpfer, Stdlib_Prüfer* prüfer)
@@ -285,6 +335,8 @@ stdlib_prüfer_alle_prüfungen_ausführen(SPF_schöpfer_t* schöpfer, Stdlib_Pr�
     stdlib_prüfer_prüfung_ausführen(schöpfer, prüfer, bis_text("Text als Laufzeitwert in VM und nativ"), stdlib_prüfer_text_werte_prüfen, ausgabe);
     stdlib_prüfer_prüfung_ausführen(schöpfer, prüfer, bis_text("std/sammlung: Liste, Tabelle, Menge, Ring, Algorithmen"), stdlib_prüfer_sammlungen_prüfen, ausgabe);
     stdlib_prüfer_prüfung_ausführen(schöpfer, prüfer, bis_text("std/text: Textwirt, Suchen, Teilen, Zahlen lesen"), stdlib_prüfer_text_modul_prüfen, ausgabe);
+    stdlib_prüfer_prüfung_ausführen(schöpfer, prüfer, bis_text("std/datei, pfad, zeit, system und Standardfehler"), stdlib_prüfer_system_modul_prüfen, ausgabe);
+    stdlib_prüfer_prüfung_ausführen(schöpfer, prüfer, bis_text("Programmargumente in der VM"), stdlib_prüfer_argumente_prüfen, ausgabe);
     stdlib_prüfer_prüfung_ausführen(schöpfer, prüfer, bis_text("Panik und Speichermangel in jedem Modus"), stdlib_prüfer_abbruch_prüfen, ausgabe);
     stdlib_prüfer_prüfung_ausführen(schöpfer, prüfer, bis_text("»ergo F().« reicht alle Werte weiter"), stdlib_prüfer_ergo_weiterreichen_prüfen, ausgabe);
     stdlib_prüfer_prüfung_ausführen(schöpfer, prüfer, bis_text("Generische Signaturen mit dem eigenen Typ"), stdlib_prüfer_generik_signatur_prüfen, ausgabe);

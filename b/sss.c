@@ -57,7 +57,7 @@ sss_hilfe_ausgeben(void)
     fprintf(stdout,
         "SSS Ersteller & Bytecode-VM\n"
         "Verwendung:\n"
-        "  sss.exe [Optionen] <datei.sss> [weitere_dateien.sss ...]\n"
+        "  sss.exe [Optionen] <datei.sss> [weitere_dateien.sss ...] [-- Programmargumente]\n"
         "  sss.exe -r | --repl\n"
         "  sss.exe -v | --version\n"
         "  sss.exe --lsp\n"
@@ -259,7 +259,17 @@ main(int argc, char* argv[])
     dst_kmd_param(&kmd, "syntax", "");
     dst_kmd_param(&kmd, "dekl", "");
 
-    dst_kmd_einlesen(&kmd, argc, argv);
+    // Alles hinter »--« gehört dem Programm, nicht dem Ersteller
+    int eigene = argc;
+    for (int i = 1; i < argc; ++i)
+    {
+        if (strcmp(argv[i], "--") == 0)
+        {
+            eigene = i;
+            break;
+        }
+    }
+    dst_kmd_einlesen(&kmd, eigene, argv);
 
     g32 fäden = 1;
     if (dst_kmd_gesetzt(&kmd, "threads"))
@@ -522,6 +532,24 @@ main(int argc, char* argv[])
         {
             fremd_erlaubnis = spf_fremd_erstellen(schöpfer.pspeicher);
         }
+        // Wie nativ: zuerst der Programmname (hier die Quelldatei), dann die Argumente hinter »--«
+        const char* programm = dst_kmd_freier_wert(&kmd, 0);
+        size_t block_größe = strlen(programm) + 1;
+        for (int i = eigene + 1; i < argc; ++i)
+        {
+            block_größe += strlen(argv[i]) + 1;
+        }
+        BIS_text_t block = {.größe = (g64)block_größe, .länge = (g64)block_größe};
+        block.daten = pspeicher.Anfordern(&pspeicher, block.größe);
+        size_t stelle = strlen(programm) + 1;
+        memcpy(block.daten, programm, stelle);
+        for (int i = eigene + 1; i < argc; ++i)
+        {
+            size_t n = strlen(argv[i]) + 1;
+            memcpy(block.daten + stelle, argv[i], n);
+            stelle += n;
+        }
+
         werkbank = spf_werkbank_dienst_erstellen(schöpfer.pspeicher);
         spf_werkbank_dienst_init(schöpfer.pspeicher, werkbank, bs, stdout, stderr);
 
@@ -539,6 +567,7 @@ main(int argc, char* argv[])
             .asb_ausgabe = dst_kmd_gesetzt(&kmd, "asb") ? stdout : NULL,
             .ir_ausgabe = dst_kmd_gesetzt(&kmd, "ir") ? stdout : NULL,
             .programm_ausgabe = stdout,
+            .argumente = block,
             .fremd = fremd_erlaubnis,
             .werkbank = &werkbank->dienst,
             .Melden = sss_melden,

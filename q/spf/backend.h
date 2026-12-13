@@ -67,6 +67,8 @@ struct SPF_backend_optionen_t
     // Fäden (nur VM) brauchen dieselbe Erlaubnis wie fremder Code: `fremd` != NULL
     w32 fäden_verboten; // trotz Erlaubnis nie, z. B. in `#!`
     w32 beende_prozess; // Fehler in einem Lauf mit Fäden beendet den Prozess (Kommandozeile)
+    // Programmargumente wie in /proc/self/cmdline: jedes mit Nullbyte; leer: die des Betriebssystems
+    BIS_text_t argumente;
 };
 
 struct SPF_backend_ergebnis_t

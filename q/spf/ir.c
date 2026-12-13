@@ -258,6 +258,7 @@ spf_ir_op_name(SPF_ir_op_e op)
         case SPF_IR_OP_VERZWEIGUNG:     return "verzweigung";
         case SPF_IR_OP_RÜCKGABE:        return "ergo";
         case SPF_IR_OP_PANIK:           return "panik";
+        case SPF_IR_OP_PROGRAMM_ARGUMENTE:  return "programm.argumente";
         default:                        return "ungültig";
     }
 }

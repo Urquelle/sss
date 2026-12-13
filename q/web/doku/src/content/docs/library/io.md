@@ -1,6 +1,6 @@
 ---
 title: Buffered input and output
-description: Schreiber and Leser.
+description: Schreiber, Leser, standard input and standard error.
 sidebar:
   order: 3
 ---
@@ -29,6 +29,43 @@ Ausführen || () -> G32
     ergo 0.
 }
 ```
+
+## Standard input and standard error
+
+`StandardEingabe` is a `LeserQuelle`, `StandardFehler` an unbuffered `SchreiberQuelle`; a zeroed
+value of either is ready to use. `#lade "std/text.sss"` adds reading whole lines and whole
+sources.
+
+```sss
+#lade "std/text.sss"
+
+Ausführen || () -> G32
+{
+    eingabe | StandardEingabe.
+    fehlerausgabe | StandardFehler.
+    puffer | [256]N8.
+    leser | Leser = Leser/Neu(&eingabe; puffer).
+    zeile | Textwirt = {}.
+    final zeile/Freigeben().
+    solange wahr
+    {
+        gefunden; fehler |= LeseZeile(&leser; &zeile).
+        wenn fehler/IstFehler()
+        {
+            gemeldet | Fehler = fehlerausgabe/SchreibeZeile(»Lesen fehlgeschlagen«).
+            ergo 1.
+        }
+        wenn ¬gefunden { raus. }
+        AusgabeZeile(»{}«; zeile/AlsText()).
+    }
+    ergo 0.
+}
+```
+
+- `LeseZeile(leser; ziel)` replaces the content of the `Textwirt` with the next line without `\n`
+  or `\r\n`; `gefunden` is `unwahr` at the end of the input.
+- `LeseAlles(leser; ziel)` appends everything that is left to a `Liste[N8]`.
+- Files are sources and targets of the same kind, see [Files, time and system](../system/).
 
 ## Contracts
 

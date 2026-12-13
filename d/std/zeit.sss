@@ -1,0 +1,74 @@
+## Standardmodul: Dauer, monotone Uhr und Zeitpunkte (k/stdlib.md 5)
+##
+## Einbinden mit:  #lade "std/zeit.sss"
+##
+## Alles zählt Nanosekunden in G64; das reicht für rund 292 Jahre.
+
+#lade "zeit_system.sss"
+
+##* Eine Zeitspanne
+Dauer || schablone
+{
+    nanos | G64.
+}
+
+impl Dauer
+{
+    AusNanosekunden  || (n | G64) -> Dauer { ergo { /nanos = n }. }
+    AusMikrosekunden || (n | G64) -> Dauer { ergo { /nanos = n * 1000 }. }
+    AusMillisekunden || (n | G64) -> Dauer { ergo { /nanos = n * 1000000 }. }
+    AusSekunden      || (n | G64) -> Dauer { ergo { /nanos = n * 1000000000 }. }
+
+    AlsNanosekunden  || (*ego) -> G64 { ergo ego/nanos. }
+    AlsMillisekunden || (*ego) -> G64 { ergo ego/nanos : 1000000. }
+    AlsSekunden      || (*ego) -> D64 { ergo D64(ego/nanos) : 1000000000,0. }
+}
+
+##* Monotone Stoppuhr: für Messungen, unabhängig davon, ob jemand die Systemzeit verstellt
+Uhr || schablone
+{
+    beginn | G64.
+}
+
+impl Uhr
+{
+    Starten || () -> Uhr { ergo { /beginn = ZeitOsMonoton() }. }
+
+    ##* Zeit seit `Starten` bzw. dem letzten `Neustarten`
+    Vergangen || (*ego) -> Dauer { ergo { /nanos = ZeitOsMonoton() - ego/beginn }. }
+
+    ##* Liefert die vergangene Zeit und beginnt neu
+    Neustarten || (*ego) -> Dauer
+    {
+        jetzt | G64 = ZeitOsMonoton().
+        seit | Dauer = { /nanos = jetzt - ego/beginn }.
+        ego/beginn = jetzt.
+        ergo seit.
+    }
+}
+
+##* Ein Zeitpunkt in UTC, als Nanosekunden seit 1970-01-01
+Zeitpunkt || schablone
+{
+    nanos | G64.
+}
+
+impl Zeitpunkt
+{
+    Jetzt || () -> Zeitpunkt { ergo { /nanos = ZeitOsUnix() }. }
+
+    AusUnixSekunden || (sekunden | G64) -> Zeitpunkt { ergo { /nanos = sekunden * 1000000000 }. }
+
+    ##* Ganze Sekunden seit 1970, abgerundet
+    UnixSekunden || (*ego) -> G64
+    {
+        s | G64 = ego/nanos : 1000000000.
+        wenn ego/nanos < 0 ∧ ego/nanos % 1000000000 != 0 { s -= 1. }
+        ergo s.
+    }
+
+    UnixNanosekunden || (*ego) -> G64 { ergo ego/nanos. }
+
+    ##* Zeit von `früher` bis hierher; negativ, wenn `früher` später liegt
+    Seit || (*ego; früher | Zeitpunkt) -> Dauer { ergo { /nanos = ego/nanos - früher/nanos }. }
+}

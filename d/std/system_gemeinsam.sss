@@ -1,0 +1,105 @@
+## Interne Hilfsdatei von Dateisystem und System: Texte für das Betriebssystem und dessen Fehler
+
+#lade "kern_import.sss"
+#lade "text.sss"
+
+##* Kopie mit abschließendem Nullbyte; ein Nullbyte mitten im Text ist `UngültigesArgument`,
+##* sonst würde das Betriebssystem still einen kürzeren Namen sehen
+OsText || (t | Text; ziel | *Liste[N8]) -> Fehler
+{
+    bytes | []N8 = { /daten = t/daten; /länge = t/länge }.
+    für i | 0..bytes/länge
+    {
+        wenn bytes[i] == 0 { ergo /UngültigesArgument. }
+    }
+    ziel/VersucheAnhängenAlle(bytes) oder_ergo.
+    ergo ziel/VersucheAnhängen(0).
+}
+
+#wenn BETRIEBSSYSTEM == /Windows
+{
+    OsZeichen || fremd »kernel32«
+    {
+        MultiByteToWideChar || (seite | N32; merkmale | N32; text | [*]N8; anzahl | G32; ziel | Option[[*]N16]; platz | G32) -> G32.
+        WideCharToMultiByte || (seite | N32; merkmale | N32; weit | [*]N16; weit_anzahl | G32; ziel | Option[[*]N8]; platz | G32;
+                                ersatz | Option[*N8]; benutzt | Option[*N32]) -> G32.
+        GetLastError        || () -> N32.
+    }
+
+    ##* UTF-8 nach UTF-16 mit abschließender 0
+    OsWeit || (t | Text; ziel | *Liste[N16]) -> Fehler
+    {
+        bytes | Liste[N8] = {}.
+        final bytes/Freigeben().
+        OsText(t; &bytes) oder_ergo.
+        roh | []N8 = bytes/Sicht().
+        ## -1: bis einschließlich Nullbyte; MB_ERR_INVALID_CHARS
+        nötig |= OsZeichen/MultiByteToWideChar(65001; 8; roh/daten; -1; /Nichts; 0).
+        wenn nötig <= 0 { ergo /UngültigesFormat. }
+        ziel/Leeren().
+        ziel/VersucheReserviere(N64(nötig)) oder_ergo.
+        für i | 0..N64(nötig) { ziel/VersucheAnhängen(0) oder_ergo. }
+        block | []N16 = ziel/Sicht().
+        geschrieben |= OsZeichen/MultiByteToWideChar(65001; 8; roh/daten; -1; /Etwas(block/daten); nötig).
+        wenn geschrieben != nötig { ergo /UngültigesFormat. }
+        ergo /KeinFehler.
+    }
+
+    ##* Hängt `anzahl` UTF-16-Einheiten als UTF-8 an; einzelne Ersatzzeichen werden zu U+FFFD
+    OsVonWeit || (weit | [*]N16; anzahl | N64; ziel | *Textwirt) -> Fehler
+    {
+        wenn anzahl == 0 { ergo /KeinFehler. }
+        nötig |= OsZeichen/WideCharToMultiByte(65001; 0; weit; G32(anzahl); /Nichts; 0; /Nichts; /Nichts).
+        wenn nötig <= 0 { ergo /UngültigesFormat. }
+        bytes | Liste[N8] = {}.
+        final bytes/Freigeben().
+        für i | 0..N64(nötig) { bytes/VersucheAnhängen(0) oder_ergo. }
+        block | []N8 = bytes/Sicht().
+        geschrieben |= OsZeichen/WideCharToMultiByte(65001; 0; weit; G32(anzahl); /Etwas(block/daten); nötig; /Nichts; /Nichts).
+        wenn geschrieben != nötig { ergo /UngültigesFormat. }
+        ergo ziel/VersucheAnhängenBytes(block).
+    }
+
+    ##* Länge einer mit 0 abgeschlossenen UTF-16-Zeichenkette
+    OsWeitLänge || (weit | [*]N16) -> N64
+    {
+        n | N64 = 0.
+        solange weit[n] != 0 { n += 1. }
+        ergo n.
+    }
+
+    ##* Der Fehler des letzten Windows-Aufrufs dieses Fadens; direkt danach lesen
+    OsFehler || () -> Fehler
+    {
+        code |= OsZeichen/GetLastError().
+        wenn code == 2 ∨ code == 3 { ergo /NichtGefunden. }
+        wenn code == 5 ∨ code == 32 { ergo /ZugriffVerweigert. }
+        wenn code == 80 ∨ code == 183 { ergo /BereitsVorhanden. }
+        ergo /System(G64(code)).
+    }
+}
+sonst #wenn BETRIEBSSYSTEM == /Linux
+{
+    #lade "c.sss"
+
+    ##* Der Fehler aus einer errno-Kennung
+    OsFehlerAus || (kennung | CGanz) -> Fehler
+    {
+        wenn kennung == CFehler/ENOENT { ergo /NichtGefunden. }
+        ## EPERM, EACCES
+        wenn kennung == 1 ∨ kennung == 13 { ergo /ZugriffVerweigert. }
+        ## EEXIST
+        wenn kennung == 17 { ergo /BereitsVorhanden. }
+        ergo /System(G64(kennung)).
+    }
+
+    ##* Der Fehler des letzten C-Aufrufs dieses Fadens; direkt danach lesen
+    OsFehler || () -> Fehler
+    {
+        ergo OsFehlerAus(CFehlerkennung()).
+    }
+}
+sonst
+{
+    #fehler »std: Plattform für Dateisystem und System nicht unterstützt«
+}

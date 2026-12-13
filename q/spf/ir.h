@@ -134,6 +134,7 @@ typedef enum SPF_ir_op_e
     SPF_IR_OP_VERZWEIGUNG,
     SPF_IR_OP_RÜCKGABE,
     SPF_IR_OP_PANIK,
+    SPF_IR_OP_PROGRAMM_ARGUMENTE,   // op1 = Ziel, op2 = Platz; liefert die Bytes der VM-Argumente, nativ 0
 } SPF_ir_op_e;
 
 typedef struct SPF_ir_anweisung_t SPF_ir_anweisung_t;

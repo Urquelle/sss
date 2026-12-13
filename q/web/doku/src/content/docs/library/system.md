@@ -1,0 +1,155 @@
+---
+title: Files, time and system
+description: Datei, Verzeichnis, Pfad, Dauer, Uhr, Zeitpunkt, program arguments and processes.
+sidebar:
+  order: 7
+---
+
+These modules talk to the operating system on Windows x64 and Linux x64, in the VM and in native
+programs. They are not available in the [playground](../../start/playground/). Errors are
+`Fehler` values: `NichtGefunden`, `ZugriffVerweigert`, `BereitsVorhanden`, and `System(code)` with
+the code of the operating system for everything else. Paths and names are UTF-8.
+
+## Files
+
+`#lade "std/datei.sss"`. A `Datei` is a `SchreiberQuelle`, a `LeserQuelle` and `Suchbar`, so
+`Schreiber`, `Leser` and formatting work on it (see [Input and output](../io/)). Writing to a
+`Datei` is not buffered.
+
+```sss
+#lade "std/datei.sss"
+
+Ausführen || () -> G32
+{
+    datei; fehler |= Datei/Erstellen(»notiz.txt«).
+    wenn fehler/IstFehler() { ergo 1. }
+    final datei/Freigeben().
+    geschrieben | Fehler = datei/SchreibeZeile(»{} Punkte«; 3).
+
+    inhalt; lesefehler |= Datei/LeseAlles(»notiz.txt«).
+    wenn lesefehler/IstFehler() { ergo 1. }
+    final inhalt/Freigeben().
+    AusgabeZeile(»{} Bytes«; inhalt/länge).
+    ergo 0.
+}
+```
+
+| Call | Meaning |
+|---|---|
+| `Datei/Öffnen(pfad; art)` | open; `art` is a `Zugriffsart`: `Lesen` (default), `Schreiben` (create or truncate), `Anhängen`, `LesenSchreiben` |
+| `Datei/Erstellen(pfad)` | create or truncate, for reading and writing |
+| `datei/Schließen()`, `datei/Freigeben()` | close; closing twice is harmless |
+| `Datei/LeseAlles(pfad)` | the whole content as `Liste[N8]`, owned by the caller |
+| `Datei/SchreibeAlles(pfad; daten)` | replace the content with a `[]N8` |
+| `Datei/Info(pfad)` | `Dateiinfo`: `größe`, `art` (`Datei`, `Verzeichnis`, `Sonstiges`), `geändert` (`Zeitpunkt`) |
+| `Datei/Existiert(pfad)` | `Bool` |
+| `Datei/Löschen(pfad)`, `Datei/Umbenennen(von; nach)` | renaming replaces an existing file |
+
+## Directories
+
+`Verzeichnis/Anlegen(pfad)` and `Verzeichnis/Löschen(pfad)` (empty directories only) work on one
+level. `Verzeichnis/Einträge(pfad)` opens a directory for one pass in no particular order, without
+`.` and `..`. The `name` of an entry is valid until the next step.
+
+```sss
+#lade "std/datei.sss"
+
+Ausführen || () -> G32
+{
+    einträge; fehler |= Verzeichnis/Einträge(».«).
+    wenn fehler/IstFehler() { ergo 1. }
+    final einträge/Freigeben().
+    für eintrag | einträge
+    {
+        AusgabeZeile(»{}«; eintrag/name).
+    }
+    ergo 0.
+}
+```
+
+## Paths
+
+`#lade "std/pfad.sss"` only processes text and never looks at the file system. `/` and `\` both
+separate; new paths use `/`. Returned `Text` values are slices of the argument.
+
+```sss
+#lade "std/pfad.sss"
+
+Ausführen || () -> G32
+{
+    pfad | Textwirt = Pfad/Verbinde(»daten«; »bericht.tar.gz«).
+    final pfad/Freigeben().
+    AusgabeZeile(»{}«; Pfad/Stamm(pfad/AlsText())).          ## bericht.tar
+    AusgabeZeile(»{}«; Pfad/Erweiterung(pfad/AlsText())).    ## gz
+    ergo 0.
+}
+```
+
+| Call | Result |
+|---|---|
+| `Pfad/Verbinde(a; b)` | `a/b` as `Textwirt`; an absolute `b` wins |
+| `Pfad/Normalisiere(p)` | `Textwirt` without `.`, doubled separators and resolvable `..` |
+| `Pfad/Dateiname(p)`, `Pfad/Stamm(p)`, `Pfad/Erweiterung(p)` | last name, name without extension, extension without the dot |
+| `Pfad/Elternverzeichnis(p)` | everything before the last name |
+| `Pfad/IstAbsolut(p)` | starts at a root (`/`, `C:/`, `//server/share`) |
+
+## Time
+
+`#lade "std/zeit.sss"`. All values count nanoseconds in `G64`.
+
+```sss
+#lade "std/zeit.sss"
+#lade "std/ea.sss"
+
+Ausführen || () -> G32
+{
+    uhr | Uhr = Uhr/Starten().              ## monotonic, for measuring
+    dauer | Dauer = uhr/Vergangen().
+    jetzt | Zeitpunkt = Zeitpunkt/Jetzt().  ## UTC
+    AusgabeZeile(»{} ms, {} s seit 1970«; dauer/AlsMillisekunden(); jetzt/UnixSekunden()).
+    ergo 0.
+}
+```
+
+`Dauer` has `AusNanosekunden`, `AusMikrosekunden`, `AusMillisekunden`, `AusSekunden` and
+`AlsNanosekunden`, `AlsMillisekunden`, `AlsSekunden` (`D64`). `Zeitpunkt` has `AusUnixSekunden`,
+`UnixSekunden`, `UnixNanosekunden` and `Seit(früher)`.
+
+## Program and processes
+
+`#lade "std/system.sss"`.
+
+```sss
+#lade "std/system.sss"
+
+Ausführen || () -> G32
+{
+    für argument | Argumente()
+    {
+        AusgabeZeile(»{}«; argument).
+    }
+    weiche Umgebungsvariable(»HOME«)
+    {
+        /Etwas(heim) =>
+        {
+            AusgabeZeile(»{}«; heim).
+            heim/Freigeben().
+        }
+        /Nichts => {}
+    }
+    ergo 0.
+}
+```
+
+| Call | Meaning |
+|---|---|
+| `Argumente()` | `[]Text`; position 0 is the program name. In the VM pass them after `--`: `sss program.sss -- a b` |
+| `Umgebungsvariable(name)` | `Option[Textwirt]` |
+| `Arbeitsverzeichnis()` | `(Textwirt; Fehler)` |
+| `Beenden(code)` | end the program at once; `final` blocks do not run |
+| `ProzessStarten(argumente)` | `(Prozess; Fehler)`: run `argumente[0]`, searched in `PATH`, without a shell |
+| `prozess/Warten()` | `(code; Fehler)`; wait exactly once |
+
+A started process inherits environment, working directory and standard streams. On Windows a
+`.bat` or `.cmd` target parses its arguments by its own rules, so never pass untrusted input to
+one.

@@ -1,0 +1,93 @@
+## Beispielprogramm: Dateien, Verzeichnisse, Pfade, Zeit und System (std/datei.sss, std/pfad.sss,
+## std/zeit.sss, std/system.sss, std/ea.sss)
+## Ausführen: e/sss d/beispiel_dateisystem.sss -- Ada
+## Nativ:     e/sss --backend x64 -o e/dateisystem.exe d/beispiel_dateisystem.sss
+##            e/dateisystem.exe Ada
+
+#lade "std/system.sss"
+#lade "std/pfad.sss"
+
+Ausführen || () -> G32
+{
+    ## 1. Argumente: an Stelle 0 der Programmname
+    argumente | []Text = Argumente().
+    name | Text = »Welt«.
+    wenn argumente/länge > 1 { name = argumente[1]. }
+
+    ## 2. Pfade sind reine Textverarbeitung
+    pfad | Textwirt = Pfad/Verbinde(»e«; »beispiel_dateisystem.txt«).
+    final pfad/Freigeben().
+    ort | Text = pfad/AlsText().
+    AusgabeZeile(»Datei: {} (Stamm {}, Erweiterung {})«; ort; Pfad/Stamm(ort); Pfad/Erweiterung(ort)).
+
+    ## 3. Schreiben: eine Datei ist eine SchreiberQuelle
+    datei; öffnen |= Datei/Erstellen(ort).
+    wenn öffnen/IstFehler() { ergo 1. }
+    final datei/Freigeben().
+    schreiben | Fehler = datei/SchreibeZeile(»Hallo, {}!«; name).
+    wenn schreiben/IstFehler() { ergo 1. }
+    schreiben = datei/SchreibeZeile(»zweite Zeile«).
+    wenn schreiben/IstFehler() { ergo 1. }
+
+    ## 4. Zurück an den Anfang und Zeile für Zeile lesen
+    position; springen |= datei/Springe(0; /Anfang).
+    wenn springen/IstFehler() { ergo 1. }
+    puffer | [64]N8.
+    leser | Leser = Leser/Neu(&datei; puffer).
+    zeile | Textwirt = {}.
+    final zeile/Freigeben().
+    solange wahr
+    {
+        gefunden; lesen |= LeseZeile(&leser; &zeile).
+        wenn lesen/IstFehler() { ergo 1. }
+        wenn ¬gefunden { raus. }
+        AusgabeZeile(»gelesen: {}«; zeile/AlsText()).
+    }
+
+    info; abfrage |= Datei/Info(ort).
+    wenn abfrage/IstFehler() { ergo 1. }
+    AusgabeZeile(»Größe: {} Bytes«; info/größe).
+
+    ## 5. Fehler sind Kern/Fehler; die Fehlerausgabe ist eine SchreiberQuelle
+    fehlt; warum |= Datei/LeseAlles(»e/gibt_es_nicht«).
+    wenn warum == /NichtGefunden
+    {
+        fehlerausgabe | StandardFehler.
+        schreiben = fehlerausgabe/SchreibeZeile(»e/gibt_es_nicht fehlt, wie erwartet«).
+    }
+
+    ## 6. Ein Verzeichnis durchlaufen
+    einträge; aufzählen |= Verzeichnis/Einträge(»d/std/sammlung«).
+    wenn aufzählen/IstFehler() { ergo 1. }
+    final einträge/Freigeben().
+    module | G32 = 0.
+    für eintrag | einträge
+    {
+        wenn Pfad/Erweiterung(eintrag/name) == »sss« { module += 1. }
+    }
+    AusgabeZeile(»Module in d/std/sammlung: {}«; module).
+
+    ## 7. Zeit: monotone Uhr für Messungen, Zeitpunkt für das Datum
+    uhr | Uhr = Uhr/Starten().
+    dauer | Dauer = uhr/Vergangen().
+    jetzt | Zeitpunkt = Zeitpunkt/Jetzt().
+    AusgabeZeile(»Uhr läuft vorwärts: {}, nach 2025: {}«; dauer/nanos >= 0; jetzt/UnixSekunden() > 1735689600).
+
+    ## 8. Einen Prozess ohne Shell starten und auf seinen Rückgabewert warten
+    befehl | [3]Text.
+    #wenn BETRIEBSSYSTEM == /Windows
+    {
+        befehl[0] = »cmd«. befehl[1] = »/c«. befehl[2] = »exit 3«.
+    }
+    sonst
+    {
+        befehl[0] = »sh«. befehl[1] = »-c«. befehl[2] = »exit 3«.
+    }
+    prozess; start |= ProzessStarten(befehl).
+    wenn start/IstFehler() { ergo 1. }
+    code; ende |= prozess/Warten().
+    AusgabeZeile(»Prozess endete mit {}«; code).
+
+    wenn Datei/Löschen(ort) != /KeinFehler { ergo 1. }
+    ergo 0.
+}

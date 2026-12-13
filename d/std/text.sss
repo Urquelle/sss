@@ -6,6 +6,7 @@
 ## Ergebnisse gelten so lange wie der Ausgangstext. Stellen und Längen zählen Bytes.
 
 #lade "sammlung/gemeinsam.sss"
+#lade "sammlung/liste.sss"
 #lade "ea.sss"
 
 ##* Ein Unicode-Codepunkt
@@ -685,4 +686,75 @@ LeseBool || (t | Text) -> (wert | Bool; fehler | Fehler)
     wenn t == »wahr« { ergo wahr; /KeinFehler. }
     wenn t == »unwahr« { ergo unwahr; /KeinFehler. }
     ergo unwahr; /UngültigesFormat.
+}
+
+## ---------------------------------------------------------------------------
+## Zeilenweise und vollständig lesen (k/stdlib.md 5)
+## ---------------------------------------------------------------------------
+
+##* Liest die nächste Zeile ohne `\n` bzw. `\r\n` nach `ziel` (bisheriger Inhalt wird verworfen).
+##* `gefunden` ist `unwahr`, wenn die Eingabe zu Ende ist.
+LeseZeile || (leser | *Leser; ziel | *Textwirt) -> (gefunden | Bool; fehler | Fehler)
+{
+    ziel/Leeren().
+    etwas | Bool = unwahr.
+    solange wahr
+    {
+        wenn leser/such >= leser/ende
+        {
+            n; status |= leser/Nachfüllen().
+            weiche status
+            {
+                /KeinFehler   => {}
+                /EndeDerDatei => {}
+                sonst         => { ergo etwas; status. }
+            }
+            wenn n == 0 { raus. }
+        }
+        i | N64 = leser/such.
+        solange i < leser/ende ∧ leser/puffer[i] != 10 { i += 1. }
+        stück | []N8 = { /daten = leser/puffer/daten + leser/such; /länge = i - leser/such }.
+        angehängt | Fehler = ziel/VersucheAnhängenBytes(stück).
+        wenn angehängt/IstFehler() { ergo etwas; angehängt. }
+        etwas = wahr.
+        wenn i < leser/ende
+        {
+            leser/such = i + 1.
+            raus.
+        }
+        leser/such = i.
+    }
+    wenn ziel/länge > 0
+    {
+        block | []N8 = ziel/Block().
+        wenn block[ziel/länge - 1] == 13
+        {
+            ziel/länge -= 1.
+            block[ziel/länge] = 0.
+        }
+    }
+    ergo etwas; /KeinFehler.
+}
+
+##* Hängt alles bis zum Ende der Quelle an `ziel` an
+LeseAlles || (leser | *Leser; ziel | *Liste[N8]) -> Fehler
+{
+    solange wahr
+    {
+        wenn leser/such >= leser/ende
+        {
+            n; status |= leser/Nachfüllen().
+            weiche status
+            {
+                /KeinFehler   => {}
+                /EndeDerDatei => {}
+                sonst         => { ergo status. }
+            }
+            wenn n == 0 { raus. }
+        }
+        stück | []N8 = { /daten = leser/puffer/daten + leser/such; /länge = leser/ende - leser/such }.
+        ziel/VersucheAnhängenAlle(stück) oder_ergo.
+        leser/such = leser/ende.
+    }
+    ergo /KeinFehler.
 }

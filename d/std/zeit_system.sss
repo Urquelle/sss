@@ -1,0 +1,55 @@
+## Standardmodul: Uhren des Betriebssystems (Unterbau von »std/zeit.sss«)
+
+#wenn BETRIEBSSYSTEM == /Windows
+{
+    ZeitOs || fremd »kernel32«
+    {
+        QueryPerformanceCounter   || (ziel | *G64) -> G32.
+        QueryPerformanceFrequency || (ziel | *G64) -> G32.
+        GetSystemTimeAsFileTime   || (ziel | *G64).
+    }
+
+    ##* Nanosekunden einer Uhr, die nie zurückspringt
+    ZeitOsMonoton || () -> G64
+    {
+        stand | G64 = 0.
+        frequenz | G64 = 1.
+        ZeitOs/QueryPerformanceFrequency(&frequenz).
+        ZeitOs/QueryPerformanceCounter(&stand).
+        ## Getrennt rechnen, damit stand * 1e9 nicht überläuft
+        ergo (stand : frequenz) * 1000000000 + (stand % frequenz) * 1000000000 : frequenz.
+    }
+
+    ##* Nanosekunden seit 1970-01-01 UTC
+    ZeitOsUnix || () -> G64
+    {
+        ## FILETIME: 100 ns seit 1601
+        ticks | G64 = 0.
+        ZeitOs/GetSystemTimeAsFileTime(&ticks).
+        ergo (ticks - 116444736000000000) * 100.
+    }
+}
+sonst #wenn BETRIEBSSYSTEM == /Linux
+{
+    ZeitSpanne || schablone { sekunden | G64. nanos | G64. }
+
+    ZeitOs || fremd »c«
+    {
+        clock_gettime || (uhr | G32; ziel | *ZeitSpanne) -> G32.
+    }
+
+    ZeitOsLesen || (uhr | G32) -> G64
+    {
+        z | ZeitSpanne = {}.
+        fehler |= ZeitOs/clock_gettime(uhr; &z).
+        wenn fehler != 0 { ergo 0. }
+        ergo z/sekunden * 1000000000 + z/nanos.
+    }
+
+    ZeitOsMonoton || () -> G64 { ergo ZeitOsLesen(1). }   ## CLOCK_MONOTONIC
+    ZeitOsUnix    || () -> G64 { ergo ZeitOsLesen(0). }   ## CLOCK_REALTIME
+}
+sonst
+{
+    #fehler »std/zeit.sss: Plattform nicht unterstützt«
+}

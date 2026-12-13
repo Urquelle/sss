@@ -107,11 +107,14 @@ Alle dynamischen Sammlungen nutzen verzögert gebundene `Option[*dyn Speicherwir
 
 ## 5. Ausbaustufe 3 — E/A, Dateisystem, Zeit & System
 
-- **`std/ea.sss` (Ausbau):** `StandardEingabe` (`LeserQuelle`), `StandardFehler` (`SchreiberQuelle`), `LeseZeile(*Leser; *Textwirt) -> (gefunden | Bool; fehler | Fehler)`, `LeseAlles(*Leser; *Liste[N8]) -> Fehler`.
-- **`std/datei.sss` & `std/datei_system.sss`:** `Datei` (Win32-`HANDLE` / Linux-`fd`, erfüllt `LeserQuelle`, `SchreiberQuelle`, `Suchbar`, `MitFreigabe`), `Öffnen`/`Erstellen`/`Schließen`, `LeseAlles(pfad) -> (Liste[N8]; Fehler)`, `SchreibeAlles(pfad; []N8) -> Fehler`, `Existiert`, `Löschen`, `Umbenennen`, `VerzeichnisAnlegen`, `VerzeichnisEinträge` (Iterator), `Dateiinfo` (Größe, Typ, Änderungszeit).
-- **`std/pfad.sss`:** Plattformneutrale Pfad-Helfer (`Verbinde`, `Dateiname`, `Stamm`, `Erweiterung`, `Elternverzeichnis`, `IstAbsolut`, `Normalisiere` — unterstützt `/` und `\`).
-- **`std/zeit.sss` & `std/zeit_system.sss`:** `Dauer` (Nanosekunden als `G64`, mit `AusSekunden`/`AusMillisekunden`/`AlsSekunden`), monotone `Uhr` (`QueryPerformanceCounter` / `clock_gettime(CLOCK_MONOTONIC)`), UTC-`Zeitpunkt` (`Jetzt()`, Unix-Sekunden/-Nanosekunden).
-- **`std/system.sss` & `std/system_system.sss`:** `Argumente() -> []Text`, `Umgebungsvariable(name) -> Option[Textwirt]`, `Arbeitsverzeichnis() -> (Textwirt; Fehler)`, `Beenden(code | G32)`, `ProzessStarten(...)`.
+**Umgesetzt (`sss-ng5.7`).**
+
+- **`std/ea.sss` (Ausbau):** `StandardEingabe` (`LeserQuelle`), `StandardFehler` (`SchreiberQuelle`); Unterbau `ea_system.sss`. `LeseZeile(*Leser; *Textwirt) -> (gefunden | Bool; fehler | Fehler)` und `LeseAlles(*Leser; *Liste[N8]) -> Fehler` stehen in `std/text.sss`, damit `ea.sss` ohne `Textwirt` und `Liste` auskommt.
+- **`std/datei.sss` & `std/datei_system.sss`:** `Datei` (Win32-`HANDLE` / Linux-`fd`, erfüllt `LeserQuelle`, `SchreiberQuelle`, `Suchbar`, `MitFreigabe`) mit `Öffnen(pfad; Zugriffsart)`, `Erstellen`, `Schließen`, `LeseAlles`, `SchreibeAlles`, `Info` (`Dateiinfo`: Größe, `Dateiart`, Änderungszeit), `Existiert`, `Löschen`, `Umbenennen`; `Verzeichnis/Anlegen`, `Löschen`, `Einträge` (liefert `Verzeichnisinhalt` mit `MitIteration`, damit es nur einen Griff gibt).
+- **`std/pfad.sss`:** `Pfad/Verbinde`, `Normalisiere`, `Dateiname`, `Stamm`, `Erweiterung`, `Elternverzeichnis`, `IstAbsolut` — reine Textverarbeitung, `/` und `\`.
+- **`std/zeit.sss` & `std/zeit_system.sss`:** `Dauer` (Nanosekunden als `G64`), monotone `Uhr`, UTC-`Zeitpunkt`.
+- **`std/system.sss` & `std/system_system.sss`:** `Argumente() -> []Text`, `Umgebungsvariable(name) -> Option[Textwirt]`, `Arbeitsverzeichnis() -> (Textwirt; Fehler)`, `Beenden(code | G32)`, `ProzessStarten([]Text) -> (Prozess; Fehler)`, `Prozess/Warten()`.
+- **Argumente in der VM:** Die Kommandozeile des Betriebssystems gehört dort dem Ersteller. `sss programm.sss -- a b` reicht sie über den eingebauten Zugriff `ProgrammArgumente` an das Programm; nativ liefert er 0 und die Bibliothek fragt das Betriebssystem.
 
 ---
 

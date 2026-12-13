@@ -467,6 +467,16 @@ Ausführen || () -> G32
 
 Beispiele: [`d/beispiel_sammlungen.sss`](d/beispiel_sammlungen.sss), [`d/beispiel_textwirt.sss`](d/beispiel_textwirt.sss).
 
+#### Dateien, Zeit & System (`std/datei.sss`, `std/pfad.sss`, `std/zeit.sss`, `std/system.sss`)
+
+Dateien sind `SchreiberQuelle`, `LeserQuelle` und `Suchbar`; dazu kommen Verzeichnisse, Pfade als reine Textverarbeitung, `Dauer`/`Uhr`/`Zeitpunkt`, Umgebungsvariablen, Prozesse ohne Shell und `StandardEingabe`/`StandardFehler`. Fehler sind `Fehler` aus `std/kern.sss`. Programmargumente liefert `Argumente()`; in der VM stehen sie hinter `--`:
+
+```bash
+e/sss d/beispiel_dateisystem.sss -- Ada
+```
+
+Beispiel: [`d/beispiel_dateisystem.sss`](d/beispiel_dateisystem.sss). Diese Module brauchen das Betriebssystem und laufen deshalb nicht in WebAssembly.
+
 ### 9. Erstellungszeit-Ausführung (`#!`) & Module (`#import` / `#lade`)
 
 Ausdrücke nach `#!` werden bereits während der Erstellung auf der Bytecode-VM (mit Fuel-Limit) ausgewertet und als Konstanten gefaltet:

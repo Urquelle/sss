@@ -1,0 +1,321 @@
+## Standardmodul: Argumente, Umgebung und Prozesse vom Betriebssystem (Unterbau von »std/system.sss«)
+
+#lade "system_gemeinsam.sss"
+#lade "datei.sss"
+
+## Argumente des VM-Laufs (hinter »sss datei.sss --«), jedes mit Nullbyte; liefert die Bytes insgesamt.
+## Nativ immer 0: dort gilt die Kommandozeile des Betriebssystems.
+ProgrammArgumente || (ziel | [*]N8; platz | N64) -> N64 #eingebaut.
+
+#wenn BETRIEBSSYSTEM == /Windows
+{
+    SystemStartdaten || schablone
+    {
+        größe | N32.
+        rest  | [25]N32.   ##* STARTUPINFOW, alles 0: Konsole und Standardgriffe erben
+    }
+
+    SystemProzessdaten || schablone
+    {
+        prozess | N64.
+        faden   | N64.
+        nummern | [2]N32.
+    }
+
+    SystemOs || fremd »kernel32«
+    {
+        GetCommandLineW         || () -> [*]N16.
+        LocalFree               || (speicher | [*][*]N16) -> N64.
+        GetEnvironmentVariableW || (name | [*]N16; ziel | Option[[*]N16]; platz | N32) -> N32.
+        GetCurrentDirectoryW    || (platz | N32; ziel | Option[[*]N16]) -> N32.
+        CreateProcessW          || (programm | Option[[*]N16]; zeile | [*]N16; prozessschutz | Option[*N8];
+                                    fadenschutz | Option[*N8]; erben | G32; merkmale | N32; umgebung | Option[*N8];
+                                    verzeichnis | Option[[*]N16]; start | *SystemStartdaten; prozess | *SystemProzessdaten) -> G32.
+        WaitForSingleObject     || (griff | N64; millisekunden | N32) -> N32.
+        GetExitCodeProcess      || (griff | N64; code | *N32) -> G32.
+        CloseHandle             || (griff | N64) -> G32.
+    }
+
+    SystemShell || fremd »shell32«
+    {
+        CommandLineToArgvW || (zeile | [*]N16; anzahl | *G32) -> Option[[*][*]N16].
+    }
+
+    SystemCLaufzeit || fremd »c«
+    {
+        exit   || (code | G32).
+        fflush || (strom | Option[*N8]) -> G32.
+    }
+
+    ## Jedes Argument als UTF-8 mit Nullbyte nach `block`
+    SystemOsArgumente || (block | *Textwirt) -> Fehler
+    {
+        anzahl | G32 = 0.
+        liste |= SystemShell/CommandLineToArgvW(SystemOs/GetCommandLineW(); &anzahl).
+        weiche liste
+        {
+            /Nichts       => { ergo OsFehler(). }
+            /Etwas(werte) =>
+            {
+                final SystemOs/LocalFree(werte).
+                für i | 0..N64(anzahl)
+                {
+                    eintrag | [*]N16 = werte[i].
+                    OsVonWeit(eintrag; OsWeitLänge(eintrag); block) oder_ergo.
+                    block/VersucheAnhängenZeichen(0) oder_ergo.
+                }
+            }
+        }
+        ergo /KeinFehler.
+    }
+
+    SystemOsUmgebung || (name | Text; ziel | *Textwirt) -> Bool
+    {
+        weit_name | Liste[N16] = {}.
+        final weit_name/Freigeben().
+        status | Fehler = OsWeit(name; &weit_name).
+        wenn status/IstFehler() { ergo unwahr. }
+        n | []N16 = weit_name/Sicht().
+        ## Die Größe kann sich zwischen den Aufrufen ändern: wiederholen
+        puffer | Liste[N16] = {}.
+        final puffer/Freigeben().
+        platz | N64 = 64.
+        solange wahr
+        {
+            puffer/Leeren().
+            für i | 0..platz { puffer/Anhängen(0). }
+            sicht | []N16 = puffer/Sicht().
+            länge |= SystemOs/GetEnvironmentVariableW(n/daten; /Etwas(sicht/daten); N32(platz)).
+            ## ERROR_ENVVAR_NOT_FOUND; eine leere Variable liefert auch 0
+            wenn länge == 0 ∧ OsZeichen/GetLastError() == 203 { ergo unwahr. }
+            wenn N64(länge) < platz
+            {
+                gewandelt | Fehler = OsVonWeit(sicht/daten; N64(länge); ziel).
+                ergo gewandelt/IstOk().
+            }
+            platz = N64(länge) + 1.
+        }
+        ergo unwahr.
+    }
+
+    SystemOsArbeitsverzeichnis || (ziel | *Textwirt) -> Fehler
+    {
+        puffer | Liste[N16] = {}.
+        final puffer/Freigeben().
+        platz | N64 = 260.
+        solange wahr
+        {
+            puffer/Leeren().
+            für i | 0..platz { puffer/Anhängen(0). }
+            sicht | []N16 = puffer/Sicht().
+            länge |= SystemOs/GetCurrentDirectoryW(N32(platz); /Etwas(sicht/daten)).
+            wenn länge == 0 { ergo OsFehler(). }
+            wenn N64(länge) < platz { ergo OsVonWeit(sicht/daten; N64(länge); ziel). }
+            platz = N64(länge) + 1.
+        }
+        ergo /KeinFehler.
+    }
+
+    SystemOsBeenden || (code | G32)
+    {
+        SystemCLaufzeit/exit(code).
+    }
+
+    ## Ein Argument so anhängen, wie CommandLineToArgvW und die C-Laufzeit es zurücklesen
+    SystemZitiere || (zeile | *Textwirt; t | Text)
+    {
+        bytes | []N8 = { /daten = t/daten; /länge = t/länge }.
+        zitieren | Bool = bytes/länge == 0.
+        für i | 0..bytes/länge
+        {
+            wenn bytes[i] == 32 ∨ bytes[i] == 9 ∨ bytes[i] == 34 { zitieren = wahr. }
+        }
+        wenn ¬zitieren
+        {
+            zeile/AnhängenText(t).
+            ergo.
+        }
+        zeile/AnhängenZeichen(34).
+        schräge | N64 = 0.
+        für i | 0..bytes/länge
+        {
+            b | N8 = bytes[i].
+            wenn b == 92
+            {
+                schräge += 1.
+                weiter.
+            }
+            ## Vor einem Anführungszeichen zählt jeder Rückstrich doppelt
+            wenn b == 34 { schräge = schräge * 2 + 1. }
+            für k | 0..schräge { zeile/AnhängenZeichen(92). }
+            schräge = 0.
+            einzel | []N8 = { /daten = bytes/daten + i; /länge = 1 }.
+            SammlungPrüfe(zeile/VersucheAnhängenBytes(einzel)).
+        }
+        für k | 0..schräge * 2 { zeile/AnhängenZeichen(92). }
+        zeile/AnhängenZeichen(34).
+    }
+
+    SystemOsStarten || (argumente | []Text) -> (griff | N64; fehler | Fehler)
+    {
+        zeile | Textwirt = {}.
+        final zeile/Freigeben().
+        für i | 0..argumente/länge
+        {
+            wenn i > 0 { zeile/AnhängenZeichen(32). }
+            SystemZitiere(&zeile; argumente[i]).
+        }
+        weit | Liste[N16] = {}.
+        final weit/Freigeben().
+        status | Fehler = OsWeit(zeile/AlsText(); &weit).
+        wenn status/IstFehler() { ergo 0; status. }
+        sicht | []N16 = weit/Sicht().
+        start | SystemStartdaten = {}.
+        start/größe = 104.
+        daten | SystemProzessdaten = {}.
+        ## Die eigene gepufferte Ausgabe zuerst, sonst steht sie hinter der des neuen Prozesses
+        SystemCLaufzeit/fflush(/Nichts).
+        gut |= SystemOs/CreateProcessW(/Nichts; sicht/daten; /Nichts; /Nichts; 1; 0; /Nichts; /Nichts; &start; &daten).
+        wenn gut == 0 { ergo 0; OsFehler(). }
+        SystemOs/CloseHandle(daten/faden).
+        ergo daten/prozess; /KeinFehler.
+    }
+
+    SystemOsWarten || (griff | N64) -> (code | G32; fehler | Fehler)
+    {
+        wenn SystemOs/WaitForSingleObject(griff; 4294967295) != 0 { ergo 0; OsFehler(). }
+        code | N32 = 0.
+        wenn SystemOs/GetExitCodeProcess(griff; &code) == 0 { ergo 0; OsFehler(). }
+        SystemOs/CloseHandle(griff).
+        ergo G32(code); /KeinFehler.
+    }
+}
+sonst
+{
+    SystemOs || fremd »c«
+    {
+        getenv       || (name | [*]N8) -> Option[[*]N8].
+        getcwd       || (ziel | [*]N8; platz | N64) -> Option[[*]N8].
+        exit         || (code | G32).
+        fflush       || (strom | Option[*N8]) -> G32.
+        posix_spawnp || (nummer | *G32; programm | [*]N8; aktionen | Option[*N8]; merkmale | Option[*N8];
+                         argumente | [*][*]N8; umgebung | [*][*]N8) -> G32.
+        waitpid      || (nummer | G32; zustand | *G32; merkmale | G32) -> G32.
+    }
+
+    SystemOsArgumente || (block | *Textwirt) -> Fehler
+    {
+        inhalt; status |= Datei/LeseAlles(»/proc/self/cmdline«).
+        wenn status/IstFehler() { ergo status. }
+        final inhalt/Freigeben().
+        ergo block/VersucheAnhängenBytes(inhalt/Sicht()).
+    }
+
+    SystemOsUmgebung || (name | Text; ziel | *Textwirt) -> Bool
+    {
+        c | Liste[N8] = {}.
+        final c/Freigeben().
+        status | Fehler = OsText(name; &c).
+        wenn status/IstFehler() { ergo unwahr. }
+        n | []N8 = c/Sicht().
+        weiche SystemOs/getenv(n/daten)
+        {
+            /Nichts       => { ergo unwahr. }
+            /Etwas(z)     =>
+            {
+                länge | N64 = 0.
+                solange z[länge] != 0 { länge += 1. }
+                bytes | []N8 = { /daten = z; /länge = länge }.
+                angehängt | Fehler = ziel/VersucheAnhängenBytes(bytes).
+                ergo angehängt/IstOk().
+            }
+        }
+    }
+
+    SystemOsArbeitsverzeichnis || (ziel | *Textwirt) -> Fehler
+    {
+        puffer | [4096]N8.
+        weiche SystemOs/getcwd(puffer/daten; 4096)
+        {
+            /Nichts   => { ergo OsFehler(). }
+            /Etwas(*) => {}
+        }
+        länge | N64 = 0.
+        solange puffer[länge] != 0 { länge += 1. }
+        bytes | []N8 = { /daten = puffer/daten; /länge = länge }.
+        ergo ziel/VersucheAnhängenBytes(bytes).
+    }
+
+    SystemOsBeenden || (code | G32)
+    {
+        SystemOs/exit(code).
+    }
+
+    ## Zeiger auf die durch Nullbytes getrennten Texte in `block`, mit Nullzeiger am Ende
+    SystemZeigerliste || (block | []N8) -> (liste | [][*]N8 = {}; fehler | Fehler = /KeinFehler)
+    {
+        anzahl | N64 = 0.
+        für i | 0..block/länge
+        {
+            wenn block[i] == 0 { anzahl += 1. }
+        }
+        ## Genullt angefordert: der letzte Eintrag bleibt der Nullzeiger
+        zeiger; status |= FeldAnfordern([*]N8; anzahl + 1).
+        wenn status/IstFehler() { ergo {}; status. }
+        k | N64 = 0.
+        anfang | N64 = 0.
+        für i | 0..block/länge
+        {
+            wenn block[i] == 0
+            {
+                zeiger[k] = block/daten + anfang.
+                k += 1.
+                anfang = i + 1.
+            }
+        }
+        ergo zeiger.
+    }
+
+    SystemOsStarten || (argumente | []Text) -> (griff | N64; fehler | Fehler)
+    {
+        block | Liste[N8] = {}.
+        final block/Freigeben().
+        für i | 0..argumente/länge
+        {
+            status | Fehler = OsText(argumente[i]; &block).
+            wenn status/IstFehler() { ergo 0; status. }
+        }
+        variablen; u_status |= Datei/LeseAlles(»/proc/self/environ«).
+        wenn u_status/IstFehler() { ergo 0; u_status. }
+        final variablen/Freigeben().
+
+        argv; a_status |= SystemZeigerliste(block/Sicht()).
+        wenn a_status/IstFehler() { ergo 0; a_status. }
+        final FeldFreigeben(argv).
+        envp; e_status |= SystemZeigerliste(variablen/Sicht()).
+        wenn e_status/IstFehler() { ergo 0; e_status. }
+        final FeldFreigeben(envp).
+
+        ## Die eigene gepufferte Ausgabe zuerst, sonst steht sie hinter der des neuen Prozesses
+        SystemOs/fflush(/Nichts).
+        nummer | G32 = 0.
+        ergebnis |= SystemOs/posix_spawnp(&nummer; argv[0]; /Nichts; /Nichts; argv/daten; envp/daten).
+        wenn ergebnis != 0 { ergo 0; OsFehlerAus(ergebnis). }
+        ergo N64(nummer); /KeinFehler.
+    }
+
+    SystemOsWarten || (griff | N64) -> (code | G32; fehler | Fehler)
+    {
+        zustand | G32 = 0.
+        solange wahr
+        {
+            wenn SystemOs/waitpid(G32(griff); &zustand; 0) >= 0 { raus. }
+            ## EINTR: noch einmal
+            wenn CFehlerkennung() != 4 { ergo 0; OsFehler(). }
+        }
+        signal | G32 = zustand % 128.
+        ## Wie die Shell: 128 + Signalnummer, wenn ein Signal den Prozess beendet hat
+        wenn signal != 0 { ergo 128 + signal; /KeinFehler. }
+        ergo (zustand : 256) % 256; /KeinFehler.
+    }
+}

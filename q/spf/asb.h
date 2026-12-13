@@ -766,6 +766,7 @@ typedef enum SYN_eingebaut_e
     SYN_EINGEBAUT_SPEICHER_SETZEN,
     SYN_EINGEBAUT_SPEICHER_VERGLEICHEN,
     SYN_EINGEBAUT_PANIK, // hält in jedem Modus mit einer Meldung an
+    SYN_EINGEBAUT_PROGRAMM_ARGUMENTE, // nur VM: die Argumente hinter »--« (std/system)
     SYN_EINGEBAUT_INFO, // `Selbst/Info`: setzt die Semantik am Aufruf um (k/introspection.md)
     SYN_EINGEBAUT_DAHINTER, // `Selbst/Dahinter`: das Objekt hinter einem `*dyn`
     SYN_EINGEBAUT_UMDEUTEN, // nur in std/selbst: eine Adresse als `*T` lesen

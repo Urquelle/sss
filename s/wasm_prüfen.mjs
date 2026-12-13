@@ -16,6 +16,7 @@ const fremd = /[Ff]remd.*\(WebAssembly\)/;
 const ohneWasm = {
     bedingte_generik: fremd,
     bedingte_uebersetzung: fremd,
+    dateisystem: fremd, // Dateien, Uhr und Prozesse kommen vom Betriebssystem
     faeden_vm: fäden,
     fremd,
     fremd_bereich: fremd,
