@@ -67,6 +67,9 @@ struct SEM_impl_eintrag_t
     w32 ist_analysiert;
     w32 verworfen; // wie bei den Routinen-Ausprägungen
     w32 super_geprüft; // Super-Verträge geprüft, auch bei aus Modulen übernommenen
+    // Ausprägung, deren Rümpfe noch zu prüfen sind, weil sie beim Vorbereiten eines `impl` entstand
+    w32 rumpf_ausstehend;
+    SEM_zone_t* bindungs_zone; // ihre Typargumente
 };
 
 struct SEM_monomorph_typ_t
@@ -182,6 +185,8 @@ struct SEM_t
     BIS_tabelle_t* monomorph_typen_cache;
     BIS_tabelle_t* monomorph_routinen_cache;
     BIS_tabelle_t* monomorph_impl_cache;
+    g32 impl_vorbereitungen; // laufende `sem_impl_eintrag_vorbereiten`: solange keine Rümpfe prüfen
+    g32 impl_ausstehend;     // Einträge mit `rumpf_ausstehend`
     SEM_datentyp_t* umgebung_typ;
     SEM_symbol_t* umgebung_typ_symbol;
     SEM_symbol_t* umgebung_symbol;

@@ -1,0 +1,48 @@
+## Beispielprogramm: Methoden eines generischen Typs dürfen ihn in Signaturen nennen
+## Aufruf: e/sss d/beispiel_generik_eigener_typ.sss
+## Nativ:  e/sss --backend x64 -o e/generik_eigener_typ.exe d/beispiel_generik_eigener_typ.sss
+
+Kern || #import "std/kern.sss".
+
+Kiste[T] || schablone { inhalt | T. }
+Paar[A; B] || schablone { a | A. b | B. }
+
+impl[T] Kiste[T]
+{
+    ## »Kiste[T]« und »Ego« bedeuten hier dasselbe
+    Neu || (inhalt | T) -> Kiste[T] { ergo { /inhalt = inhalt }. }
+
+    Lies || (*ego) -> T { ergo ego/inhalt. }
+}
+
+impl[T] Kern/MitKlon für Kiste[T]
+{
+    Klone || (*ego) -> Kiste[T] { ergo { /inhalt = ego/Lies() }. }
+}
+
+impl[A; B] Paar[A; B]
+{
+    Getauscht || (*ego) -> Paar[B; A] { ergo { /a = ego/b; /b = ego/a }. }
+
+    Zurück || (*ego) -> Paar[A; B]
+    {
+        anders | Paar[B; A] = ego/Getauscht().
+        ergo anders/Getauscht().
+    }
+}
+
+Ausführen || () -> G32
+{
+    zahl | Kiste[G32] = Kiste[G32]/Neu(20).
+    kopie | Kiste[G32] = zahl/Klone().
+    #ausgabe kopie/Lies()                  ## 20
+
+    wort | Kiste[Text] = Kiste[Text]/Neu(»ja«).
+    zweites | Kiste[Text] = wort/Klone().
+    #ausgabe zweites/Lies()                ## »ja«
+
+    paar | Paar[G32; Text] = { /a = 7; /b = »sieben« }.
+    zurück | Paar[G32; Text] = paar/Zurück().
+    #ausgabe zurück                        ## { /a = 7; /b = »sieben« }
+    ergo 0.
+}

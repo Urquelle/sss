@@ -194,6 +194,30 @@ stdlib_prüfer_ergo_weiterreichen_prüfen(SPF_schöpfer_t* schöpfer, Stdlib_Pr�
     return prüfung_ergebnis_erfolg();
 }
 
+Prüfung_Ergebnis
+stdlib_prüfer_generik_signatur_prüfen(SPF_schöpfer_t* schöpfer, Stdlib_Prüfer* prüfer)
+{
+    (void)schöpfer;
+    (void)prüfer;
+    Prüfung_Ergebnis erg = qs_stdlib_programm_prüfen("t/stdlib/generik_signatur.sss");
+    if (!erg.erfolg)
+    {
+        return erg;
+    }
+
+    // Auch ein vorgemerkter Rumpf wird geprüft
+    BIS_betriebssystem_t bs = bis_bs();
+    static const char* const quelltext =
+        "Kiste[T] || schablone { inhalt | T. }\n"
+        "Halter[T] || schablone { x | T. }\n"
+        "impl[T] Kiste[T] { Neu || () -> Kiste[T] { ergo {}. } Lies || (*ego) -> T { ergo ego/inhalt. } }\n"
+        "impl[T] Halter[T] { Gib || (*ego) -> G32 { z | G32 = »kein«. ergo z. } }\n"
+        "impl[T] Kiste[T] { Halte || () -> Halter[T] { ergo {}. } }\n"
+        "R || () { k | Kiste[G32] = Kiste[G32]/Neu(). }\n";
+    TEST_ANNAHME(qs_fremd_meldet(bs, quelltext, "nicht kompatibel"), "Fehler im vorgemerkten Rumpf fehlt");
+    return prüfung_ergebnis_erfolg();
+}
+
 static void
 stdlib_prüfer_prüfung_ausführen(
     SPF_schöpfer_t* schöpfer,
@@ -220,4 +244,5 @@ stdlib_prüfer_alle_prüfungen_ausführen(SPF_schöpfer_t* schöpfer, Stdlib_Pr�
     stdlib_prüfer_prüfung_ausführen(schöpfer, prüfer, bis_text("std/text: Textwirt, Suchen, Teilen, Zahlen lesen"), stdlib_prüfer_text_modul_prüfen, ausgabe);
     stdlib_prüfer_prüfung_ausführen(schöpfer, prüfer, bis_text("Panik und Speichermangel in jedem Modus"), stdlib_prüfer_abbruch_prüfen, ausgabe);
     stdlib_prüfer_prüfung_ausführen(schöpfer, prüfer, bis_text("»ergo F().« reicht alle Werte weiter"), stdlib_prüfer_ergo_weiterreichen_prüfen, ausgabe);
+    stdlib_prüfer_prüfung_ausführen(schöpfer, prüfer, bis_text("Generische Signaturen mit dem eigenen Typ"), stdlib_prüfer_generik_signatur_prüfen, ausgabe);
 }

@@ -36,6 +36,8 @@ static void sem_impl_eintrag_vorbereiten(
     SEM_impl_eintrag_t* impl,
     SEM_zone_t* extra_zone);
 
+static void sem_impl_ausstehende_analysieren(BIS_speicher_t* speicher, SEM_t* semantik);
+
 static void sem_impl_eintrag_analysieren(
     BIS_speicher_t* speicher,
     SEM_t* semantik,
@@ -1199,6 +1201,11 @@ sem_impl_eintrag_analysieren(
     }
     impl->ist_analysiert = true;
 
+    // Eine vorgemerkte Ausprägung sieht ihre Typargumente, auch wenn sie erst am Ende drankommt
+    if (extra_zone == NULL)
+    {
+        extra_zone = impl->bindungs_zone;
+    }
     SEM_zone_t* basis_zone = extra_zone != NULL
         ? extra_zone
         : (impl->modul_zone != NULL ? impl->modul_zone : semantik->global);
@@ -1598,8 +1605,22 @@ sem_impl_für_typ_instanziieren(
         w32 vorher_unentschieden = semantik->unentschieden;
         semantik->unentschieden = false;
         g32 meldungen_vorher = bis_feld_anzahl(semantik->diagnostik->meldungen);
+        semantik->impl_vorbereitungen += 1;
         sem_impl_eintrag_vorbereiten(speicher, semantik, neu, bzone);
-        sem_impl_eintrag_analysieren(speicher, semantik, neu, bzone);
+        semantik->impl_vorbereitungen -= 1;
+        // Nennt eine Signatur ihre eigene Ausprägung (`-> Kiste[T]`), läuft dies mitten im Vorbereiten
+        // eines `impl`, dem noch Methoden fehlen: die Rümpfe warten, bis es vollständig ist
+        if (semantik->impl_vorbereitungen > 0 && semantik->in_definitionsprüfung == 0 &&
+            !offene_argumente && !semantik->unentschieden)
+        {
+            neu->rumpf_ausstehend = true;
+            neu->bindungs_zone = bzone;
+            semantik->impl_ausstehend += 1;
+        }
+        else
+        {
+            sem_impl_eintrag_analysieren(speicher, semantik, neu, bzone);
+        }
         if (semantik->unentschieden)
         {
             sem_meldungen_verwerfen(speicher, semantik, meldungen_vorher, orig->spanne);
@@ -1607,6 +1628,28 @@ sem_impl_für_typ_instanziieren(
             bis_tabelle_setzen(speicher, semantik->monomorph_impl_cache, cache_key, NULL);
         }
         semantik->unentschieden = vorher_unentschieden;
+    }
+
+    if (semantik->impl_vorbereitungen == 0 && semantik->impl_ausstehend > 0)
+    {
+        sem_impl_ausstehende_analysieren(speicher, semantik);
+    }
+}
+
+// Die vorgemerkten Rümpfe prüfen; dabei dürfen weitere Ausprägungen entstehen
+static void
+sem_impl_ausstehende_analysieren(BIS_speicher_t* speicher, SEM_t* semantik)
+{
+    for (n64 i = 0; i < bis_sf_anzahl(&semantik->impls) && semantik->impl_ausstehend > 0; ++i)
+    {
+        SEM_impl_eintrag_t* imp = bis_sf_element(&semantik->impls, i);
+        if (!imp->rumpf_ausstehend)
+        {
+            continue;
+        }
+        imp->rumpf_ausstehend = false;
+        semantik->impl_ausstehend -= 1;
+        sem_impl_eintrag_analysieren(speicher, semantik, imp, imp->bindungs_zone);
     }
 }
 
