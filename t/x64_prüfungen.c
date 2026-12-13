@@ -223,6 +223,11 @@ x64_prüfer_text_ordnung_prüfen(SPF_schöpfer_t* schöpfer, X64_Prüfer* prüfe
         "    wenn K(»z«; »ä«) != 3 { f += 1. }\n"
         "    wenn K(»«; »a«) != 3 { f += 1. }\n"
         "    wenn K(p/n; »«) != 10 { f += 1. }\n"
+        // Nullbytes gehören zum Text und zählen mit (sss-1tw)
+        "    wenn »ab\\0cd«/länge != 5 { f += 1. }\n"
+        "    wenn K(»ab\\0cd«; »ab\\0ce«) != 3 { f += 1. }\n"
+        "    wenn K(»a\\0«; »a«) != 12 { f += 1. }\n"
+        "    wenn K(»\\0a«; »\\0b«) != 3 { f += 1. }\n"
         "    ergo f.\n"
         "}\n";
 

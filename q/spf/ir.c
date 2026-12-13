@@ -407,7 +407,9 @@ spf_ir_text_internieren(BIS_speicher_t* speicher, SPF_ir_modul_t* modul, BIS_tex
         memcpy(kopie, text.daten, (size_t)text.größe);
     }
     kopie[text.größe] = '\0';
-    BIS_text_t dauerhaft = bis_text(kopie);
+    // Nicht bis_text(): Texte dürfen Nullbytes enthalten, maßgeblich ist die Größe
+    BIS_text_t dauerhaft = { .daten = kopie, .größe = text.größe };
+    dauerhaft.länge = bis_text_länge(dauerhaft);
 
     bis_sf_hinzufügen(speicher, &modul->texte, dauerhaft);
     g32 idx = (g32)(bis_sf_anzahl(&modul->texte) - 1);

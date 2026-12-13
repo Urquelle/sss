@@ -16,6 +16,9 @@ Das Format orientiert sich an [Keep a Changelog](https://keepachangelog.com/de/1
   - Beispiel `d/beispiel_dateisystem.sss`.
 - **Programmargumente in der VM:** `sss programm.sss -- a b` reicht alles hinter `--` an das Programm (`Argumente()`).
 
+### Behoben
+- **Textliteral mit `\0` wurde abgeschnitten (`sss-1tw`):** `»ab\0cd«` hatte in der VM und nativ die Länge 2 statt 5, Vergleiche und Ausgabe endeten am Nullbyte.
+
 ## [0.23.0] - 2026-12-13
 
 ### Geändert (nicht abwärtskompatibel)

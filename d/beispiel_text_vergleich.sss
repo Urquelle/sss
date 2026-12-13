@@ -25,6 +25,10 @@ Ausführen || (parameter | []Text) -> G32
     #ausgabe »z« < »ä«
     #ausgabe »« < »a«
 
+    ## Auch Nullbytes ('\0') gehören zum Text: Länge 5, und nach ihnen wird weiter verglichen
+    #ausgabe »ab\0cd«/länge
+    #ausgabe »ab\0cd« < »ab\0ce«
+
     namen | [3]Text = { »Clara«; »Anton«; »Berta« }.
     #ausgabe Kleinster(namen)
 

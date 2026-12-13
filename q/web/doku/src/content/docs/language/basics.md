@@ -78,6 +78,9 @@ The built-in types are the signed integers `G8` to `G128`, the unsigned integers
 the floating-point types `D32` and `D64`, `Bool` (`wahr`, `unwahr`), `Text` and `Einheit`
 (its only value is `nichts`).
 
+A text literal knows the escapes `\n`, `\r`, `\t`, `\0`, `\\` and `\"`. A zero byte is an ordinary
+part of the text: `»ab\0cd«/länge` is 5. Only C functions that expect a zero-terminated string stop there.
+
 `==` and `!=` compare the content of two `Text` values. `<`, `<=`, `>` and `>=` order them byte by
 byte, which for UTF-8 is code point order and not a language-aware collation: `»Z« < »a« < »ä«`.
 
