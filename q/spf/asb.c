@@ -163,6 +163,7 @@ syn_knoten(BIS_speicher_t* speicher, g32 art, g32 kategorie, SPF_spanne_t spanne
     erg->symbol = NULL;
     erg->datentyp = NULL;
     erg->fehler_gemeldet = false;
+    erg->herkunft_zone = NULL;
     return erg;
 }
 // ausdruck {{{
@@ -1756,6 +1757,7 @@ syn_knoten_klonen(BIS_speicher_t* speicher, SYN_knoten_t* knoten)
             SYN_knoten_t* k = syn_ausdruck(speicher, knoten->art, knoten->spanne);
             k->merkmale = 0;
             k->fehler_gemeldet = knoten->fehler_gemeldet;
+            k->herkunft_zone = knoten->herkunft_zone;
             SYN_ausdruck_t* q = knoten->ausdruck;
             SYN_ausdruck_t* z = k->ausdruck;
             switch (knoten->art)

@@ -187,6 +187,25 @@ sem_basis_typen_laden(BIS_speicher_t* speicher, SEM_t* semantik, SEM_zone_t* sys
     semantik->typen.symbol_nichts = spf_sem_zone_symbol_suchen(system, bis_text(SCHLÜSSELWORT_NICHTS), false);
 }
 
+void
+sem_standardwerte_herkunft_merken(SYN_knoten_t* routine_dekl, SEM_zone_t* zone)
+{
+    if (routine_dekl == NULL || routine_dekl->deklaration == NULL) return;
+    SYN_knoten_t* routine = routine_dekl->deklaration->routine.ausdruck;
+    if (routine == NULL || routine->ausdruck == NULL) return;
+
+    BIS_feld_t parameter = routine->ausdruck->routine.parameter;
+    for (g32 i = 0; i < bis_feld_anzahl(parameter); ++i)
+    {
+        SYN_knoten_t* p = bis_feld_zgr_element(parameter, i);
+        if (p != NULL && p->deklaration != NULL && Ausdruck_Gültig(p->deklaration->initialisierung) &&
+            p->deklaration->initialisierung->herkunft_zone == NULL)
+        {
+            p->deklaration->initialisierung->herkunft_zone = zone;
+        }
+    }
+}
+
 static void
 sem_routine_signatur_vorbereiten(
     BIS_speicher_t* speicher,
@@ -216,6 +235,7 @@ sem_routine_signatur_vorbereiten(
         symbol->zone = spf_sem_zone(speicher, symbol->name, semantik->global);
     }
     symbol->zone->über = semantik->global;
+    sem_standardwerte_herkunft_merken(knoten, semantik->global);
 
     BIS_feld_t parameter_liste = routine->ausdruck->routine.parameter;
     g32 anzahl_parameter = bis_feld_anzahl(parameter_liste);
@@ -1247,6 +1267,8 @@ sem_deklarationen_registrieren(BIS_speicher_t* speicher, SEM_t* semantik)
                     name_knoten->symbol = reg;
                     dekl_knoten->symbol = reg;
                     dekl_knoten->datentyp = datentyp;
+                    // Generische Vorlagen bekommen keine eigene Signatur, nur diese
+                    sem_standardwerte_herkunft_merken(dekl_knoten, ziel_zone);
                 } break;
 
                 case AST_KNOTEN_DEKLARATION_SCHABLONE:
@@ -5052,9 +5074,15 @@ sem_ausdruck_analysieren(
         sem_datentyp_ist_beliebig(erwarteter_datentyp) && ziel->art != AST_KNOTEN_AUSDRUCK_KOMPOSITUM
             ? NULL
             : erwarteter_datentyp;
+    SEM_zone_t* aufrufer_zone = semantik->zone;
+    if (wurzel->herkunft_zone != NULL)
+    {
+        semantik->zone = wurzel->herkunft_zone;
+    }
     semantik->rekursion_tiefe += 1;
     sem_ausdruck_analysieren_kern(speicher, semantik, ziel, innen_erwartet);
     semantik->rekursion_tiefe -= 1;
+    semantik->zone = aufrufer_zone;
 
     SYN_knoten_t* k = wurzel;
     while (k != ziel && k != NULL && k->art == AST_KNOTEN_AUSDRUCK_KLAMMER && k->ausdruck != NULL)

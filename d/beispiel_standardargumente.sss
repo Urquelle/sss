@@ -1,0 +1,34 @@
+## Beispielprogramm: Standardargumente gelten dort, wo die Routine deklariert ist
+## Ausführen: e/sss d/beispiel_standardargumente.sss
+## Nativ:     e/sss --backend x64 -o e/standardargumente.exe d/beispiel_standardargumente.sss
+
+#lade "std/speicher.sss"
+Modul || #import "standardargumente_modul.sss".
+
+Ausführen || () -> G32
+{
+    ## Gleichnamige Variablen des Aufrufers ändern die Standardwerte nicht
+    SCHRITT  | G32 = 1.
+    umgebung | G32 = 3.
+
+    annahme(Modul/Erhöhe(1) == 101).
+    annahme(Modul/Erhöhe(1; SCHRITT) == 2).
+
+    ## Auch nicht, wenn der Standardwert »umgebung« nennt
+    block; fehler | = AnfordernBytes(8).
+    annahme(fehler == Fehler/KeinFehler).
+    FreigebenBytes(block).
+
+    summe | Modul/Summe = {}.
+    zähler | *dyn Modul/Zähler = &summe.
+    stand |= zähler/Weiter().
+    annahme(stand == 100).
+
+    ## »umgebung« im Standardwert ist die, die beim Aufruf gilt
+    annahme(Modul/Vervielfache(5) == 10).
+    mit umgebung/faktor = 3 { annahme(Modul/Vervielfache(5) == 15). }
+
+    annahme(umgebung == 3).
+    #ausgabe »Standardargumente: ok«
+    ergo 0.
+}

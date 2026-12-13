@@ -6,6 +6,9 @@ Das Format orientiert sich an [Keep a Changelog](https://keepachangelog.com/de/1
 
 ## [Unreleased]
 
+### Geändert (nicht abwärtskompatibel)
+- **Standardargumente gelten dort, wo die Routine deklariert ist (`sss-qvo`):** Vorher wurden ihre Namen beim Aufrufer gesucht. Eine gleichnamige Variable dort änderte still den Wert, und eine lokale Variable `umgebung` ließ jeden Aufruf mit `wirt = umgebung/speicherwirt` an `std/speicher.sss` scheitern. `umgebung` in einem Standardwert bleibt die beim Aufruf gültige. **Umstellen:** Wer sich auf Namen des Aufrufers verlassen hat, übergibt das Argument ausdrücklich. Beispiel `d/beispiel_standardargumente.sss`.
+
 ## [0.24.0] - 2026-12-13
 
 ### Hinzugefügt

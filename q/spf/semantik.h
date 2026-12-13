@@ -260,6 +260,9 @@ w32 sem_typ_implementiert_vertrag(SEM_t* semantik, SEM_datentyp_t* typ, SEM_date
 SEM_impl_eintrag_t* sem_impl_suchen(SEM_t* semantik, SEM_datentyp_t* typ, SEM_datentyp_t* vertrag);
 w32 sem_typ_kompatibel_mit_dyn(SEM_t* semantik, SEM_datentyp_t* ziel, SEM_datentyp_t* quelle, w32 implizit);
 
+// Die Namen eines Standardwerts gelten dort, wo die Routine deklariert ist, nicht beim Aufrufer.
+// `umgebung` bleibt dabei die zur Laufzeit gerade gültige. Die erste Deklaration zählt.
+void sem_standardwerte_herkunft_merken(SYN_knoten_t* routine_dekl, SEM_zone_t* zone);
 w32 sem_anweisung_analysieren(BIS_speicher_t* speicher, SEM_t* semantik, SYN_knoten_t* knoten, SEM_datentyp_t* über);
 void sem_deklaration_analysieren(BIS_speicher_t* speicher, SEM_t* semantik, BIS_text_t name, SYN_knoten_t* knoten);
 SEM_datentyp_t* sem_spezifizierung_analysieren(BIS_speicher_t* speicher, SEM_t* semantik, SYN_knoten_t* spezifizierung);

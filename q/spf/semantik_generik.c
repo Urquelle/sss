@@ -654,6 +654,7 @@ sem_vertrag_analysieren(
         memset(vm, 0, sizeof(SEM_datentyp_vertrag_methode_t));
         vm->name = mname;
         vm->deklaration = m_dekl;
+        sem_standardwerte_herkunft_merken(m_dekl, semantik->zone);
         vm->hat_standard_rumpf = (rausdr != NULL && Anweisung_Gültig(rausdr->ausdruck->routine.rumpf));
         vm->ist_methode = (rausdr != NULL && rausdr->ausdruck->routine.ist_methode);
         vm->ego_ist_zeiger = (rausdr != NULL && rausdr->ausdruck->routine.ego_ist_zeiger);

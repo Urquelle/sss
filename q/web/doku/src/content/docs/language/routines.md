@@ -44,6 +44,31 @@ SicherTeilen || (a | G32; b | G32) -> (resultat | G32 = 0; fehler | FehlerOpt = 
 - `oder_ergo` fills the remaining results of the routine it leaves with their defaults, otherwise
   with null. If null is no valid value (for example `*T`), give the result a default.
 
+## Default arguments
+
+A parameter may have a default after its type. A call that leaves the argument out evaluates the
+default at that call.
+
+```sss
+SCHRITT || 100.
+
+Erhöhe || (x | G32; um | G32 = SCHRITT) -> G32
+{
+    ergo x + um.
+}
+
+Zähle || () -> G32
+{
+    SCHRITT | G32 = 1.
+    ergo Erhöhe(SCHRITT).    ## 101: only the argument is the local, the default is the constant
+}
+```
+
+Names in a default mean what they mean where the routine is declared; variables of the caller are
+not visible to it. `umgebung` is the one in effect at the call, so
+`wirt | *dyn Speicherwirt = umgebung/speicherwirt` follows `mit umgebung/speicherwirt`
+(see [The context](../context/)).
+
 ## Propagating errors and cleaning up
 
 `oder_ergo` returns early when the last result is an error variant. `final` blocks run on every

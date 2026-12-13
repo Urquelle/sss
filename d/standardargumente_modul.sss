@@ -1,0 +1,31 @@
+## Modul für d/beispiel_standardargumente.sss: Die Standardargumente nennen Namen dieses Moduls
+
+SCHRITT || 100.
+
+#umgebung faktor | G32 = 2.
+
+Erhöhe || (x | G32; um | G32 = SCHRITT) -> G32
+{
+    ergo x + um.
+}
+
+Vervielfache || (x | G32; mal | G32 = umgebung/faktor) -> G32
+{
+    ergo x * mal.
+}
+
+Zähler || vertrag
+{
+    Weiter || (*ego; um | G32 = SCHRITT) -> G32.
+}
+
+Summe || schablone { wert | G32. }
+
+impl Zähler für Summe
+{
+    Weiter || (*ego; um | G32) -> G32
+    {
+        ego/wert += um.
+        ergo ego/wert.
+    }
+}

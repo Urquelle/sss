@@ -967,6 +967,8 @@ struct SYN_knoten_t
     // @INFO: semantik
     w32 ist_aufruf_ziel; // steht direkt als Aufgerufenes da (sonst wäre ein Routinenname ein Wert)
     w32 fehler_gemeldet; // ungültiger Ausdruck, den schon der Parser gemeldet hat
+    // Standardargument: Namensraum der Deklaration, in dem seine Namen gelten; sonst NULL
+    struct SEM_zone_t* herkunft_zone;
     // Zusammengesetztes #!-Ergebnis: Wert aus Konstanten an festen Versätzen
     w32 ist_konstante_bekannt;
     g32 konstanten_anzahl;

@@ -1746,6 +1746,29 @@ ir_vm_prüfer_umgebung_und_mit_umgebung_prüfen(SPF_schöpfer_t* schöpfer, IR_V
     TEST_ANNAHME_GL_G32(1, module.kompilierung_ok, "umgebung über Module: Kompilierung fehlgeschlagen");
     TEST_ANNAHME_GL_G32(52120541, (g32)module.vm_ergebnis.rückgabe_ganz, "Module müssen dieselbe umgebung sehen");
 
+    // Standardargumente gelten im Namensraum der Deklaration, `umgebung` darin beim Aufruf (sss-qvo)
+    QS_e2e_ergebnis_t standard = qs_e2e_ausführen(schöpfer, "d/standardargumente_haupt.sss",
+        "Modul || #import \"standardargumente_modul.sss\".\n"
+        "GRENZE || 7.\n"
+        "Lies || (x | G32 = GRENZE) -> G32 { ergo x. }\n"
+        "Gen || (?T | typ; x | G32 = GRENZE) -> G32 { ergo x. }\n"
+        "Ausführen || () -> G32 {\n"
+        "    GRENZE | G32 = 1.\n"
+        "    SCHRITT | G32 = 1.\n"
+        "    umgebung | G32 = 3.\n"
+        "    s | Modul/Summe = {}.\n"
+        "    v | *dyn Modul/Zähler = &s.\n"
+        "    stand |= v/Weiter().\n"                                        // 100
+        "    sum | G32 = Lies() * 1000 + Gen(G32) * 100 + Modul/Erhöhe(1) + stand.\n" // 7901
+        "    sum = sum * 100 + Modul/Vervielfache(5).\n"                   // 790110
+        "    mit umgebung/faktor = 3 { sum = sum * 100 + Modul/Vervielfache(5). }\n" // 79011015
+        "    ergo sum * 10 + umgebung.\n"                                   // 790110153
+        "}\n",
+        0);
+    TEST_ANNAHME_GL_G32(1, standard.kompilierung_ok, "Standardargumente: Kompilierung fehlgeschlagen");
+    TEST_ANNAHME_GL_G32(790110153, (g32)standard.vm_ergebnis.rückgabe_ganz,
+        "Standardargumente dürfen die Namen des Aufrufers nicht sehen");
+
     // #umgebung-Standards dürfen Routinen aufrufen; ausgewertet wird einmal beim Start
     QS_e2e_ergebnis_t aufruf = qs_e2e_ausführen(schöpfer, "umgebung_aufruf.sss",
         "z | G32.\n"
