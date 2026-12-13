@@ -3,10 +3,12 @@
 ##     e/sss --backend x64 -o e/wuerfel.exe d/beispiel_wuerfel.sss
 ##     e/wuerfel.exe
 ##
-## Flüssig nur nativ: Ein Software-Rasterer ist in der VM viel zu langsam. Die Pfeiltasten drehen,
-## Escape schließt. Die Oberfläche hat die halbe Auflösung des Fensters und wird beim Zeigen gestreckt.
+## Gezeichnet wird mit D3D12, ohne D3D12 auf dem Rechner. Der Software-Rasterer ist nur nativ flüssig,
+## in der VM viel zu langsam. Die Pfeiltasten drehen, Escape schließt. Die Oberfläche hat die halbe
+## Auflösung des Fensters und wird beim Zeigen gestreckt.
 
 #lade "std/grafik/software.sss"
+#lade "std/grafik/d3d12.sss"
 #lade "std/zeit.sss"
 
 Ecke || schablone
@@ -214,6 +216,22 @@ Ausführen || () -> G32
         ergo 0.
     }
     final fenster/Freigeben().
+
+    karte; g |= D3D12Grafikeinheit/Neu().
+    wenn g/IstIo()
+    {
+        final karte/Freigeben().
+        #ausgabe »gezeichnet mit D3D12«
+        ergebnis | Fehler = Laufen(&karte; &fenster).
+        weiche ergebnis
+        {
+            /KeinFehler => { ergo 0. }
+            /NichtUnterstützt => {}     ## keine Oberfläche auf der Grafikkarte: dann auf dem Rechner
+            sonst => { ergo 1. }
+        }
+    }
+
+    #ausgabe »gezeichnet auf dem Rechner«
     soft | Softwaregrafikeinheit = Softwaregrafikeinheit/Neu().
     final soft/Freigeben().
     fehler | Fehler = Laufen(&soft; &fenster).

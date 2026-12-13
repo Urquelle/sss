@@ -1,0 +1,510 @@
+## Prüfprogramm (t/stdlib_prüfungen.c): die D3D12Grafikeinheit (sss-heb.9)
+## Dieselben Szenen zeichnet die Softwaregrafikeinheit und D3D12 auf WARP; die Bilder müssen bis auf
+## eine kleine Toleranz gleich sein. Die Prüfschicht von D3D12 darf dabei nichts melden.
+
+#lade "std/grafik/software.sss"
+#lade "std/grafik/d3d12.sss"
+#lade "std/grafik/zeichner2d.sss"
+#lade "std/prüf.sss"
+
+BREITE || 64.
+HÖHE   || 48.
+
+Ecke || schablone { x, y, z | D32. u, v | D32. }
+
+Texturshader || schablone { matrix | Mat4. }
+
+impl Shader für Texturshader
+{
+    Scheitel || (*ego; ein | *Scheiteleingabe) -> Scheitelausgabe
+    {
+        aus | Scheitelausgabe = {}.
+        ort | Vek4 = ein/werte[0].
+        aus/ort = ego/matrix/MalVek4(ort).
+        aus/werte[0] = ein/werte[1].
+        ergo aus.
+    }
+
+    Fragment || (*ego; ein | *Fragmenteingabe) -> Option[Vek4]
+    {
+        v | Vek4 = ein/werte[0].
+        ergo /Etwas(ein/Abtaste(0; { /x = v/x; /y = v/y })).
+    }
+}
+
+## Farbe je Scheitel, gefärbt mit einer Uniform; Pixel links von `ab` fallen weg
+Farbshader || schablone
+{
+    färbung | Vek4.
+    schub   | Vek2.
+    ab      | D32.
+}
+
+impl Shader für Farbshader
+{
+    Scheitel || (*ego; ein | *Scheiteleingabe) -> Scheitelausgabe
+    {
+        aus | Scheitelausgabe = {}.
+        ort | Vek4 = ein/werte[0].
+        aus/ort = { /x = ort/x + ego/schub/x; /y = ort/y + ego/schub/y; /z = 0,5; /w = 1 }.
+        aus/werte[0] = ein/werte[1].
+        ergo aus.
+    }
+
+    Fragment || (*ego; ein | *Fragmenteingabe) -> Option[Vek4]
+    {
+        wenn ein/ort/x < ego/ab { ergo /Nichts. }
+        farbe | Vek4 = ein/werte[0].
+        ergo /Etwas(farbe/Mal(ego/färbung)).
+    }
+}
+
+## Ein Dreieck je drei Scheitelnummern, nur aus der Nummer berechnet
+Nummernshader || schablone { höhe | D32. }
+
+impl Shader für Nummernshader
+{
+    Scheitel || (*ego; ein | *Scheiteleingabe) -> Scheitelausgabe
+    {
+        aus | Scheitelausgabe = {}.
+        ecke | N32 = ein/nummer % 3.
+        dreieck | N32 = ein/nummer : 3.
+        x | D32 = D32(dreieck) * 0,6 - 0,95.
+        y | D32 = ego/höhe - 0,35.
+        wenn ecke == 1 { x += 0,6. }
+        wenn ecke == 2 { y = ego/höhe + 0,35. x += 0,3. }
+        aus/ort = { /x = x; /y = y; /z = 0,5; /w = 1 }.
+        aus/werte[0] = { /x = D32(dreieck) : 4; /y = 1 - D32(dreieck) : 4; /z = 0,5; /w = 1 }.
+        ergo aus.
+    }
+
+    Fragment || (*ego; ein | *Fragmenteingabe) -> Option[Vek4]
+    {
+        ergo /Etwas(ein/werte[0]).
+    }
+}
+
+## Liest eine Tiefentextur und ein Muster, linear gefiltert
+Lesershader || schablone { dehnung | D32. }
+
+impl Shader für Lesershader
+{
+    Scheitel || (*ego; ein | *Scheiteleingabe) -> Scheitelausgabe
+    {
+        aus | Scheitelausgabe = {}.
+        ort | Vek4 = ein/werte[0].
+        aus/ort = { /x = ort/x; /y = ort/y; /z = 0; /w = 1 }.
+        aus/werte[0] = ein/werte[1].
+        ergo aus.
+    }
+
+    Fragment || (*ego; ein | *Fragmenteingabe) -> Option[Vek4]
+    {
+        v | Vek4 = ein/werte[0].
+        tiefe | Vek4 = ein/Abtaste(0; { /x = v/x; /y = v/y }).
+        muster | Vek4 = ein/Abtaste(1; { /x = v/x * ego/dehnung; /y = v/y * ego/dehnung }).
+        ergo /Etwas({ /x = tiefe/x; /y = muster/y; /z = muster/z; /w = 1 }).
+    }
+}
+
+Bunt || schablone { x, y | D32. farbe | Farbe. }
+
+Muster || () -> Bild
+{
+    muster | Bild = Bild/Neu(4; 4).
+    für y | N64(0)..4
+    {
+        für x | N64(0)..4
+        {
+            c | Farbe = Farbe/Rgb(240; 200; 80).
+            wenn (x + y) % 2 == 1 { c = Farbe/Rgb(40; 90; 160). }
+            muster/Setze(x; y; c).
+        }
+    }
+    ergo muster.
+}
+
+## Zwei texturierte Vierecke, die sich in der Tiefe durchdringen, mit Indexpuffer und perspektivischer Kamera
+SzeneTiefe || (einheit | *dyn Grafikeinheit) -> Bild
+{
+    ecken | [8]Ecke = {}.
+    ecken[0] = { /x = -1; /y = -1; /z = 0; /u = 0; /v = 1 }.
+    ecken[1] = { /x = 1; /y = -1; /z = 0; /u = 1; /v = 1 }.
+    ecken[2] = { /x = 1; /y = 1; /z = 0; /u = 1; /v = 0 }.
+    ecken[3] = { /x = -1; /y = 1; /z = 0; /u = 0; /v = 0 }.
+    ecken[4] = { /x = -1; /y = -0,5; /z = -1; /u = 0; /v = 2 }.
+    ecken[5] = { /x = 1; /y = -0,5; /z = 1; /u = 2; /v = 2 }.
+    ecken[6] = { /x = 1; /y = 0,5; /z = 1; /u = 2; /v = 0 }.
+    ecken[7] = { /x = -1; /y = 0,5; /z = -1; /u = 0; /v = 0 }.
+    indizes | [12]N16 = { 0; 1; 2; 0; 2; 3; 4; 5; 6; 4; 6; 7 }.
+    es | []Ecke = { /daten = ecken/daten; /länge = 8 }.
+    is | []N16 = { /daten = indizes/daten; /länge = 12 }.
+
+    ep; f |= einheit/ErstellePuffer(8 * TypGröße(Ecke)).
+    einheit/SchreibePuffer(ep; AlsBytes(es)).
+    ip; g |= einheit/ErstellePuffer(24).
+    einheit/SchreibePuffer(ip; AlsBytes(is)).
+    muster | Bild = Muster().
+    final muster/Freigeben().
+    textur; h |= einheit/ErstelleTextur(/Rgba8; 4; 4).
+    einheit/SchreibeTextur(textur; &muster).
+    abtaster; i |= einheit/ErstelleAbtaster({ /filter = /Nächster; /rand = /Wiederholen }).
+
+    shader | Texturshader = {}.
+    projektion | Mat4 = Mat4/Perspektive(1,0; D32(BREITE) : D32(HÖHE); 0,5; 10).
+    sicht | Mat4 = Mat4/BlickAuf({ /x = 0,5; /y = 0,5; /z = 3 }; { /x = 0; /y = 0; /z = 0 }; { /x = 0; /y = 1; /z = 0 }).
+    shader/matrix = projektion/Mal(sicht).
+    griff; j |= einheit/ErstelleShader(&shader).
+    b | Rohrleitungsbeschreibung = {}.
+    b/shader = griff.
+    b/layout/abstand = TypGröße(Ecke).
+    b/layout/Attribut(/Zahl3; 0).
+    b/layout/Attribut(/Zahl2; 12).
+    b/übergaben = 1.
+    b/tiefentest = wahr.
+    rohr; k |= einheit/ErstelleRohrleitung(&b).
+    ziel; l |= einheit/ErstelleTextur(/Rgba8; BREITE; HÖHE).
+    tiefe; m |= einheit/ErstelleTextur(/Tiefe32F; BREITE; HÖHE).
+
+    einheit/EinzelbildBeginnen().
+    d | Durchgang = { /farbe = ziel; /tiefe = /Etwas(tiefe); /farbe_leeren = /Etwas(Farbe/Rgb(10; 20; 30)); /tiefe_leeren = /Etwas(1) }.
+    einheit/DurchgangBeginnen(&d).
+    einheit/SetzeRohrleitung(rohr).
+    einheit/SetzeScheitelpuffer(ep).
+    einheit/SetzeIndexpuffer(ip; /Kurz).
+    einheit/SetzeBindungen(0; textur; abtaster).
+    einheit/ZeichneIndiziert(12).
+    einheit/DurchgangBeenden().
+    einheit/EinzelbildBeenden().
+    bild; n |= einheit/LeseTextur(ziel).
+    einheit/ZerstöreRohrleitung(rohr).
+    einheit/ZerstöreShader(griff).
+    einheit/ZerstöreTextur(textur).
+    einheit/ZerstöreTextur(tiefe).
+    einheit/ZerstöreTextur(ziel).
+    einheit/ZerstörePuffer(ep).
+    einheit/ZerstörePuffer(ip).
+    ergo bild.
+}
+
+## Mischung, Farbattribut ohne Indexpuffer, Sichtfeld, Schnittbereich, verworfene Pixel; dazwischen ändern
+## sich Uniforms und Puffer, und jedes Zeichnen muss seinen eigenen Stand sehen
+SzeneFarben || (einheit | *dyn Grafikeinheit) -> Bild
+{
+    bunt | [6]Bunt = {}.
+    bunt[0] = { /x = -0,9; /y = -0,8; /farbe = { /r = 255; /g = 0; /b = 0; /a = 255 } }.
+    bunt[1] = { /x = 0,6; /y = -0,7; /farbe = { /r = 0; /g = 255; /b = 0; /a = 255 } }.
+    bunt[2] = { /x = 0; /y = 0,9; /farbe = { /r = 0; /g = 0; /b = 255; /a = 128 } }.
+    bunt[3] = { /x = -0,2; /y = -0,9; /farbe = { /r = 255; /g = 255; /b = 0; /a = 200 } }.
+    bunt[4] = { /x = 0,9; /y = 0,1; /farbe = { /r = 0; /g = 255; /b = 255; /a = 100 } }.
+    bunt[5] = { /x = -0,8; /y = 0,7; /farbe = { /r = 255; /g = 0; /b = 255; /a = 60 } }.
+    alle | []Bunt = { /daten = bunt/daten; /länge = 6 }.
+
+    puffer; f |= einheit/ErstellePuffer(6 * TypGröße(Bunt)).
+    einheit/SchreibePuffer(puffer; AlsBytes(alle)).
+    shader | Farbshader = {}.
+    shader/färbung = { /x = 1; /y = 1; /z = 1; /w = 1 }.
+    griff; j |= einheit/ErstelleShader(&shader).
+    b | Rohrleitungsbeschreibung = {}.
+    b/shader = griff.
+    b/layout/abstand = TypGröße(Bunt).
+    b/layout/Attribut(/Zahl2; 0).
+    b/layout/Attribut(/Farbe8; 8).
+    b/übergaben = 1.
+    b/mischung = wahr.
+    rohr; k |= einheit/ErstelleRohrleitung(&b).
+    ziel; l |= einheit/ErstelleTextur(/Rgba8; BREITE; HÖHE).
+
+    einheit/EinzelbildBeginnen().
+    d | Durchgang = { /farbe = ziel; /tiefe = /Nichts; /farbe_leeren = /Etwas(Farbe/Rgb(30; 30; 30)); /tiefe_leeren = /Nichts }.
+    einheit/DurchgangBeginnen(&d).
+    einheit/SetzeRohrleitung(rohr).
+    einheit/SetzeScheitelpuffer(puffer).
+    einheit/Zeichne(6).
+
+    ## Andere Uniforms, ein Sichtfeld und ein Schnittbereich
+    shader/färbung = { /x = 0,5; /y = 1; /z = 0,25; /w = 1 }.
+    shader/schub = { /x = 0,3; /y = 0,1 }.
+    shader/ab = 30.
+    einheit/SetzeSichtfeld({ /x = 8; /y = 4; /breite = 40; /höhe = 30 }).
+    einheit/SetzeSchnittbereich({ /x = 12; /y = 6; /breite = 30; /höhe = 20 }).
+    einheit/Zeichne(3; 3).
+
+    ## Neuer Inhalt für denselben Puffer: das Zeichnen davor behält den alten
+    bunt[0]/farbe = { /r = 255; /g = 255; /b = 255; /a = 255 }.
+    bunt[0]/x = -1.
+    einheit/SchreibePuffer(puffer; AlsBytes(alle)).
+    shader/ab = 0.
+    shader/schub = { /x = -0,3; /y = 0 }.
+    einheit/SetzeSichtfeld({ /x = 0; /y = 0; /breite = D32(BREITE); /höhe = D32(HÖHE) }).
+    einheit/SetzeSchnittbereich({ /x = 0; /y = 0; /breite = 20; /höhe = 48 }).
+    einheit/Zeichne(3).
+    einheit/DurchgangBeenden().
+    einheit/EinzelbildBeenden().
+
+    bild; n |= einheit/LeseTextur(ziel).
+    ergo bild.
+}
+
+## Scheitelnummern mit `erster` und `basis`, Indizes in 32 Bit
+SzeneNummern || (einheit | *dyn Grafikeinheit) -> Bild
+{
+    indizes | [9]N32 = { 0; 1; 2; 3; 4; 5; 0; 1; 2 }.
+    is | []N32 = { /daten = indizes/daten; /länge = 9 }.
+    ip; g |= einheit/ErstellePuffer(36).
+    einheit/SchreibePuffer(ip; AlsBytes(is)).
+    shader | Nummernshader = { /höhe = 0,5 }.
+    griff; j |= einheit/ErstelleShader(&shader).
+    b | Rohrleitungsbeschreibung = {}.
+    b/shader = griff.
+    b/übergaben = 1.
+    rohr; k |= einheit/ErstelleRohrleitung(&b).
+    ziel; l |= einheit/ErstelleTextur(/Rgba8; BREITE; HÖHE).
+
+    einheit/EinzelbildBeginnen().
+    d | Durchgang = { /farbe = ziel; /tiefe = /Nichts; /farbe_leeren = /Etwas(Farbe/Rgb(0; 0; 0)); /tiefe_leeren = /Nichts }.
+    einheit/DurchgangBeginnen(&d).
+    einheit/SetzeRohrleitung(rohr).
+    einheit/Zeichne(3; 3).                  ## Nummern 3, 4, 5
+    shader/höhe = -0,3.
+    einheit/SetzeIndexpuffer(ip).
+    einheit/ZeichneIndiziert(3; 3; 3).      ## Indizes 3, 4, 5 und Basis 3: Nummern 6, 7, 8
+    shader/höhe = 0.
+    einheit/ZeichneIndiziert(3; 6; 0).      ## Nummern 0, 1, 2
+    einheit/DurchgangBeenden().
+    einheit/EinzelbildBeenden().
+    bild; n |= einheit/LeseTextur(ziel).
+    ergo bild.
+}
+
+## Erst eine schräge Fläche in eine Tiefentextur, dann diese und ein Muster linear lesen; die zweite
+## Hälfte läuft falsch herum und fällt der Rückseiten-Ausblendung zum Opfer
+SzeneLesen || (einheit | *dyn Grafikeinheit) -> Bild
+{
+    ecken | [10]Ecke = {}.
+    ecken[0] = { /x = -0,8; /y = -0,8; /z = 0,1; /u = 0; /v = 1 }.
+    ecken[1] = { /x = 0,8; /y = -0,8; /z = 0,9; /u = 1; /v = 1 }.
+    ecken[2] = { /x = 0; /y = 0,8; /z = 0,5; /u = 0,5; /v = 0 }.
+    ecken[3] = { /x = -1; /y = -1; /z = 0; /u = 0; /v = 1 }.
+    ecken[4] = { /x = 1; /y = -1; /z = 0; /u = 1; /v = 1 }.
+    ecken[5] = { /x = -1; /y = 1; /z = 0; /u = 0; /v = 0 }.
+    ## im Uhrzeigersinn
+    ecken[6] = { /x = 1; /y = 1; /z = 0; /u = 1; /v = 0 }.
+    ecken[7] = { /x = 1; /y = -1; /z = 0; /u = 1; /v = 1 }.
+    ecken[8] = { /x = -1; /y = 1; /z = 0; /u = 0; /v = 0 }.
+    es | []Ecke = { /daten = ecken/daten; /länge = 10 }.
+    ep; f |= einheit/ErstellePuffer(10 * TypGröße(Ecke)).
+    einheit/SchreibePuffer(ep; AlsBytes(es)).
+
+    muster | Bild = Muster().
+    final muster/Freigeben().
+    textur; h |= einheit/ErstelleTextur(/Rgba8; 4; 4).
+    einheit/SchreibeTextur(textur; &muster).
+    linear; i |= einheit/ErstelleAbtaster({ /filter = /Linear; /rand = /Wiederholen }).
+    geklemmt; i2 |= einheit/ErstelleAbtaster({ /filter = /Linear; /rand = /Klemmen }).
+    tiefe; m |= einheit/ErstelleTextur(/Tiefe32F; BREITE; HÖHE).
+    vorbild; v |= einheit/ErstelleTextur(/Rgba8; BREITE; HÖHE).
+    ziel; l |= einheit/ErstelleTextur(/Rgba8; BREITE; HÖHE).
+
+    texturshader | Texturshader = { /matrix = Mat4/Identität() }.
+    tg; j |= einheit/ErstelleShader(&texturshader).
+    b | Rohrleitungsbeschreibung = {}.
+    b/shader = tg.
+    b/layout/abstand = TypGröße(Ecke).
+    b/layout/Attribut(/Zahl3; 0).
+    b/layout/Attribut(/Zahl2; 12).
+    b/übergaben = 1.
+    b/tiefentest = wahr.
+    schräg; k |= einheit/ErstelleRohrleitung(&b).
+    leser | Lesershader = { /dehnung = 2,5 }.
+    lg; j2 |= einheit/ErstelleShader(&leser).
+    b/shader = lg.
+    b/tiefentest = unwahr.
+    b/rückseiten_ausblenden = wahr.
+    lesen; k2 |= einheit/ErstelleRohrleitung(&b).
+
+    einheit/EinzelbildBeginnen().
+    erst | Durchgang = { /farbe = vorbild; /tiefe = /Etwas(tiefe); /farbe_leeren = /Etwas(Farbe/Rgb(0; 0; 0)); /tiefe_leeren = /Etwas(1) }.
+    einheit/DurchgangBeginnen(&erst).
+    einheit/SetzeRohrleitung(schräg).
+    einheit/SetzeScheitelpuffer(ep).
+    einheit/SetzeBindungen(0; textur; linear).
+    einheit/Zeichne(3).
+    einheit/DurchgangBeenden().
+    dann | Durchgang = { /farbe = ziel; /tiefe = /Nichts; /farbe_leeren = /Etwas(Farbe/Rgb(90; 0; 90)); /tiefe_leeren = /Nichts }.
+    einheit/DurchgangBeginnen(&dann).
+    einheit/SetzeRohrleitung(lesen).
+    einheit/SetzeScheitelpuffer(ep).
+    einheit/SetzeBindungen(0; tiefe; geklemmt).
+    einheit/SetzeBindungen(1; textur; linear).
+    einheit/Zeichne(6; 3).
+    einheit/DurchgangBeenden().
+    einheit/EinzelbildBeenden().
+    bild; n |= einheit/LeseTextur(ziel).
+    ergo bild.
+}
+
+## Zeichner2D liegt ganz auf dem Vertrag: Formen, Text, eine Textur mit Mischung
+SzeneZeichner || (einheit | *dyn Grafikeinheit) -> Bild
+{
+    ziel; f |= einheit/ErstelleTextur(/Rgba8; BREITE; HÖHE).
+    zeichner; g |= Zeichner2D/Neu(einheit).
+    PrüfeFehler(g; /KeinFehler).
+    final zeichner/Freigeben().
+    einheit/EinzelbildBeginnen().
+    zeichner/Beginne(ziel; /Etwas(Farbe/Rgb(0; 0; 40))).
+    zeichner/Rechteck(4; 4; 20; 12; Farbe/Rgb(200; 60; 60)).
+    zeichner/Rechteck(14; 10; 20; 12; { /r = 60; /g = 200; /b = 60; /a = 128 }).
+    zeichner/Kreis(44; 14; 9; Farbe/Rgb(240; 240; 80)).
+    zeichner/Schreibe(6; 28; »SSS!«; Farbe/Rgb(255; 255; 255)).
+    zeichner/Linie(4; 44; 60; 30; Farbe/Rgb(80; 160; 255); 3).
+    status | Fehler = zeichner/Beende().
+    PrüfeFehler(status; /KeinFehler).
+    einheit/EinzelbildBeenden().
+    bild; n |= einheit/LeseTextur(ziel).
+    ergo bild.
+}
+
+## Zählt Pixel, die in einem Kanal um mehr als 2 abweichen; höchstens eines von zweihundert darf das.
+## Gleiche leere Bilder zählen nicht: ein Zehntel muss sich vom ersten Pixel unterscheiden.
+Vergleiche || (name | Text; a | *Bild; b | *Bild)
+{
+    PrüfeGleich(a/breite; b/breite).
+    PrüfeGleich(a/höhe; b/höhe).
+    abweichend | N64 = 0.
+    größte | G32 = 0.
+    erste | N64 = 0.
+    pa | []Farbe = a/Pixel().
+    pb | []Farbe = b/Pixel().
+    für i | 0..pa/länge
+    {
+        u | [4]G32.
+        u[0] = G32(pa[i]/r) - G32(pb[i]/r).
+        u[1] = G32(pa[i]/g) - G32(pb[i]/g).
+        u[2] = G32(pa[i]/b) - G32(pb[i]/b).
+        u[3] = G32(pa[i]/a) - G32(pb[i]/a).
+        groß | G32 = 0.
+        für k | 0..4
+        {
+            d | G32 = u[k].
+            wenn d < 0 { d = -d. }
+            wenn d > groß { groß = d. }
+        }
+        wenn groß > größte { größte = groß. }
+        wenn groß > 2
+        {
+            wenn abweichend == 0 { erste = i. }
+            abweichend += 1.
+        }
+    }
+    gezeichnet | N64 = 0.
+    für i | 0..pa/länge
+    {
+        wenn pa[i]/r != pa[0]/r ∨ pa[i]/g != pa[0]/g ∨ pa[i]/b != pa[0]/b { gezeichnet += 1. }
+    }
+    PrüfeWahr(gezeichnet * 10 >= pa/länge; name).
+    wenn abweichend * 200 > pa/länge
+    {
+        #ausgabe name
+        #ausgabe abweichend
+        #ausgabe größte
+        #ausgabe erste
+        #ausgabe pa[erste]
+        #ausgabe pb[erste]
+    }
+    PrüfeWahr(abweichend * 200 <= pa/länge; name).
+}
+
+## Oberfläche an einem unsichtbaren Fenster: zeigen, Größe ändern, wieder zeigen
+PrüfeOberfläche || (einheit | *dyn Grafikeinheit)
+{
+    fenster; f |= Fenster/Öffnen(»SSS«; 120; 80; unwahr).
+    PrüfeFehler(f; /KeinFehler).
+    final fenster/Freigeben().
+    oberfläche; g |= einheit/ErstelleOberfläche(&fenster).
+    ## In einer Sitzung ohne Desktop (Dienste) gibt es keine Swapchain
+    weiche g
+    {
+        /NichtUnterstützt => { ergo. }
+        sonst => {}
+    }
+    PrüfeFehler(g; /KeinFehler).
+    für runde | N64(0)..3
+    {
+        ziel | Texturgriff = einheit/AktuelleTextur(oberfläche).
+        einheit/EinzelbildBeginnen().
+        d | Durchgang = { /farbe = ziel; /tiefe = /Nichts; /farbe_leeren = /Etwas(Farbe/Rgb(10; 200; 30)); /tiefe_leeren = /Nichts }.
+        einheit/DurchgangBeginnen(&d).
+        einheit/DurchgangBeenden().
+        einheit/EinzelbildBeenden().
+        gezeigt | Fehler = einheit/Präsentieren(oberfläche).
+        PrüfeFehler(gezeigt; /KeinFehler).
+        bild; l |= einheit/LeseTextur(ziel).
+        pixel | []Farbe = bild/Pixel().
+        PrüfeGleich(pixel[0]/g; N8(200)).
+        bild/Freigeben().
+        neu | Fehler = einheit/GrößeSetzen(oberfläche; 40 + runde * 8; 30).
+        PrüfeFehler(neu; /KeinFehler).
+    }
+    breite; höhe |= einheit/TexturGröße(einheit/AktuelleTextur(oberfläche)).
+    PrüfeGleich(breite; N64(56)).
+    PrüfeGleich(höhe; N64(30)).
+    einheit/ZerstöreOberfläche(oberfläche).
+}
+
+Ausführen || () -> G32
+{
+    gpu; f |= D3D12Grafikeinheit/Neu(wahr; wahr).
+    wenn BETRIEBSSYSTEM_IST_WINDOWS()
+    {
+        PrüfeFehler(f; /KeinFehler).
+        soft | Softwaregrafikeinheit = Softwaregrafikeinheit/Neu().
+        final soft/Freigeben().
+        final gpu/Freigeben().
+
+        a1 | Bild = SzeneTiefe(&soft).
+        final a1/Freigeben().
+        b1 | Bild = SzeneTiefe(&gpu).
+        final b1/Freigeben().
+        Vergleiche(»Tiefe und Textur«; &a1; &b1).
+        a2 | Bild = SzeneFarben(&soft).
+        final a2/Freigeben().
+        b2 | Bild = SzeneFarben(&gpu).
+        final b2/Freigeben().
+        Vergleiche(»Mischung und Zustände«; &a2; &b2).
+        a3 | Bild = SzeneZeichner(&soft).
+        final a3/Freigeben().
+        b3 | Bild = SzeneZeichner(&gpu).
+        final b3/Freigeben().
+        Vergleiche(»Zeichner2D«; &a3; &b3).
+        a4 | Bild = SzeneNummern(&soft).
+        final a4/Freigeben().
+        b4 | Bild = SzeneNummern(&gpu).
+        final b4/Freigeben().
+        Vergleiche(»Scheitelnummern«; &a4; &b4).
+        a5 | Bild = SzeneLesen(&soft).
+        final a5/Freigeben().
+        b5 | Bild = SzeneLesen(&gpu).
+        final b5/Freigeben().
+        Vergleiche(»Tiefe lesen, linear, Rückseiten«; &a5; &b5).
+        PrüfeOberfläche(&gpu).
+
+        n |= gpu/Prüfmeldungen().
+        PrüfeGleich(n; N64(0)).
+    }
+    sonst
+    {
+        PrüfeFehler(f; /NichtUnterstützt).
+    }
+    #ausgabe 1618
+    ergo 0.
+}
+
+#wenn BETRIEBSSYSTEM == /Windows
+{
+    BETRIEBSSYSTEM_IST_WINDOWS || () -> Bool { ergo wahr. }
+}
+sonst
+{
+    BETRIEBSSYSTEM_IST_WINDOWS || () -> Bool { ergo unwahr. }
+}

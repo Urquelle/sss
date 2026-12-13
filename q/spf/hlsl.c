@@ -1820,7 +1820,11 @@ spf_hlsl_übersetzen(const SPF_hlsl_auftrag_t* auftrag)
     hlsl_schreibe(&h, &q, "// Erzeugt von SSS aus '%.*s'\n", (int)shader->symbol->name.größe, shader->symbol->name.daten);
     hlsl_schreibe(&h, &q, "cbuffer sss_b0 : register(b0) { uint4 sss_u[%lld]; };\n", (long long)(worte > 0 ? worte : 1));
     hlsl_schreibe(&h, &q, "cbuffer sss_b1 : register(b1) { uint sss_basis; uint sss_uebergaben; };\n");
-    hlsl_schreibe(&h, &q, "Texture2D sss_t[4] : register(t0);\nSamplerState sss_s[4] : register(s0);\n\n");
+    hlsl_schreibe(&h, &q, "Texture2D sss_t[4] : register(t0);\nSamplerState sss_s[4] : register(s0);\n");
+    // Die Wurzelsignatur im Shader selbst: das Backend braucht keine eigene Beschreibung
+    hlsl_schreibe(&h, &q, "#define SSS_WURZEL \"RootFlags(ALLOW_INPUT_ASSEMBLER_INPUT_LAYOUT), CBV(b0), RootConstants(num32BitConstants=2, b1), \" \\\n"
+        "    \"DescriptorTable(SRV(t0, numDescriptors=4), visibility=SHADER_VISIBILITY_PIXEL), \" \\\n"
+        "    \"DescriptorTable(Sampler(s0, numDescriptors=4), visibility=SHADER_VISIBILITY_PIXEL)\"\n\n");
     // `Option[Vek4]` ist immer da: `Fragment` liefert sie
     hlsl_schreibe(&h, &q,
         "struct sss_option { uint hat; float4 wert; };\n"
@@ -1838,7 +1842,7 @@ spf_hlsl_übersetzen(const SPF_hlsl_auftrag_t* auftrag)
     {
         hlsl_schreibe(&h, &q, "    float4 w%d : W%d;\n", i, i);
     }
-    hlsl_schreibe(&h, &q, "};\n\nsss_uebergang sss_vs(");
+    hlsl_schreibe(&h, &q, "};\n\n[RootSignature(SSS_WURZEL)]\nsss_uebergang sss_vs(");
     for (g32 i = 0; i < 8; ++i)
     {
         hlsl_schreibe(&h, &q, "float4 a%d : A%d, ", i, i);
@@ -1857,7 +1861,7 @@ spf_hlsl_übersetzen(const SPF_hlsl_auftrag_t* auftrag)
     }
     hlsl_schreibe(&h, &q, "    return u;\n}\n\n");
 
-    hlsl_schreibe(&h, &q, "float4 sss_ps(sss_uebergang u) : SV_Target\n{\n    sss_laden();\n");
+    hlsl_schreibe(&h, &q, "[RootSignature(SSS_WURZEL)]\nfloat4 sss_ps(sss_uebergang u) : SV_Target\n{\n    sss_laden();\n");
     hlsl_schreibe(&h, &q, "    %s ein = (%s)0;\n", fein_typ, fein_typ);
     // In D3D ist SV_Position.w das w des Clip-Raums; SSS erwartet 1 : w
     hlsl_schreibe(&h, &q, "    ein.f_ort = float4(u.ort.xyz, 1.0 / u.ort.w);\n");

@@ -78,6 +78,20 @@ Scheitelattribut || schablone
     versatz | N64.
 }
 
+##* Bytes, die ein Attribut im Scheitel belegt
+AttributGröße || (format | Attributformat) -> N64
+{
+    weiche format
+    {
+        /Zahl1  => { ergo 4. }
+        /Zahl2  => { ergo 8. }
+        /Zahl3  => { ergo 12. }
+        /Zahl4  => { ergo 16. }
+        /Farbe8 => { ergo 4. }
+    }
+    ergo 0.
+}
+
 ##* Aufbau eines Scheitels: `abstand` Bytes je Scheitel; das i-te Attribut landet in `ein/werte[i]`
 Scheitellayout || schablone
 {

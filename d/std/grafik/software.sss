@@ -11,86 +11,7 @@
 ## flüssig ist es nur nativ übersetzt.
 
 #lade "einheit.sss"
-
-## ---------------------------------------------------------------------------
-## Griffliste: Plätze mit Generation
-## ---------------------------------------------------------------------------
-
-Griffeintrag[T] || schablone
-{
-    generation | N32.
-    belegt     | Bool.
-    wert       | T.
-}
-
-## `kennung` ist die Stelle + 1, damit ein genullter Griff nie gilt
-Griffliste[T] || schablone
-{
-    einträge | Liste[Griffeintrag[T]].
-    frei     | Liste[N32].
-}
-
-impl[T] Griffliste[T]
-{
-    VersucheLege || (*ego; wert | T; wirt | *dyn Speicherwirt)
-        -> (kennung | N32 = 0; generation | N32 = 0; fehler | Fehler = /KeinFehler)
-    {
-        wenn ego/einträge/länge == 0
-        {
-            ego/einträge = Liste[Griffeintrag[T]]/Neu(wirt).
-            ego/frei = Liste[N32]/Neu(wirt).
-        }
-        weiche ego/frei/Pop()
-        {
-            /Etwas(k) =>
-            {
-                e | *Griffeintrag[T] = &ego/einträge[N64(k) - 1].
-                e/belegt = wahr.
-                e/wert = wert.
-                ergo k; e/generation; /KeinFehler.
-            }
-            /Nichts   => {}
-        }
-        neu | Griffeintrag[T] = { /generation = 1; /belegt = wahr; /wert = wert }.
-        status | Fehler = ego/einträge/VersucheAnhängen(neu).
-        wenn status/IstNio() { ergo 0; 0; status. }
-        ergo N32(ego/einträge/länge); 1; /KeinFehler.
-    }
-
-    Gilt || (*ego; kennung | N32; generation | N32) -> Bool
-    {
-        wenn kennung == 0 ∨ N64(kennung) > ego/einträge/länge { ergo unwahr. }
-        e | *Griffeintrag[T] = &ego/einträge[N64(kennung) - 1].
-        ergo e/belegt ∧ e/generation == generation.
-    }
-
-    ## Der Wert hinter dem Griff; gilt, bis die Liste wächst
-    Zeiger || (*ego; kennung | N32; generation | N32) -> *T
-    {
-        wenn ¬ego/Gilt(kennung; generation)
-        {
-            StdKern/Panik(»Grafikeinheit: ungültiger oder veralteter Griff«).
-        }
-        e | *Griffeintrag[T] = &ego/einträge[N64(kennung) - 1].
-        ergo &e/wert.
-    }
-
-    Entferne || (*ego; kennung | N32; generation | N32) -> T
-    {
-        alter | *T = ego/Zeiger(kennung; generation).
-        e | *Griffeintrag[T] = &ego/einträge[N64(kennung) - 1].
-        e/belegt = unwahr.
-        e/generation = e/generation +% 1.
-        ego/frei/Anhängen(kennung).
-        ergo *alter.
-    }
-
-    Leeren || (*ego)
-    {
-        ego/einträge/Freigeben().
-        ego/frei/Freigeben().
-    }
-}
+#lade "griffliste.sss"
 
 ## ---------------------------------------------------------------------------
 ## Zustand
@@ -462,19 +383,6 @@ RasterBeschneide || (auftrag | *Rasterauftrag; ein | *Fragmenteingabe; drei | []
 ## ---------------------------------------------------------------------------
 ## Scheitel holen
 ## ---------------------------------------------------------------------------
-
-AttributGröße || (format | Attributformat) -> N64
-{
-    weiche format
-    {
-        /Zahl1  => { ergo 4. }
-        /Zahl2  => { ergo 8. }
-        /Zahl3  => { ergo 12. }
-        /Zahl4  => { ergo 16. }
-        /Farbe8 => { ergo 4. }
-    }
-    ergo 0.
-}
 
 ## `bytes` beginnt beim Scheitel
 AttributLies || (format | Attributformat; bytes | []N8) -> Vek4

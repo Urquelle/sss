@@ -1,0 +1,95 @@
+## Beispielprogramm: dieselbe Zeichnung auf dem Rechner und auf der Grafikkarte (std/grafik/d3d12)
+## Was die `Grafikeinheit` nimmt, weiß nicht, wer dahinter zeichnet.
+##     e/sss d/beispiel_d3d12.sss
+## Außerhalb von Windows zeichnet nur der Rechner.
+
+#lade "std/grafik/software.sss"
+#lade "std/grafik/d3d12.sss"
+#lade "std/grafik/zeichner2d.sss"
+
+BREITE || 64.
+HÖHE   || 32.
+
+Zeichnen || (einheit | *dyn Grafikeinheit) -> (bild | Bild = {}; fehler | Fehler = /KeinFehler)
+{
+    keins | Bild = {}.
+    ziel; f |= einheit/ErstelleTextur(/Rgba8; BREITE; HÖHE).
+    wenn f/IstNio() { ergo keins; f. }
+    final einheit/ZerstöreTextur(ziel).
+    zeichner; g |= Zeichner2D/Neu(einheit).
+    wenn g/IstNio() { ergo keins; g. }
+    final zeichner/Freigeben().
+
+    einheit/EinzelbildBeginnen().
+    zeichner/Beginne(ziel; /Etwas(Farbe/Rgb(20; 24; 32))).
+    zeichner/Rechteck(4; 4; 24; 20; Farbe/Rgb(200; 60; 60)).
+    zeichner/Kreis(44; 14; 10; Farbe/Rgb(240; 200; 80)).
+    zeichner/Schreibe(6; 22; »SSS«; Farbe/Rgb(255; 255; 255)).
+    status | Fehler = zeichner/Beende().
+    einheit/EinzelbildBeenden().
+    wenn status/IstNio() { ergo keins; status. }
+
+    bild; h |= einheit/LeseTextur(ziel).
+    ergo bild; h.
+}
+
+## Größte Abweichung eines Farbanteils zwischen zwei gleich großen Bildern
+Abweichung || (a | *Bild; b | *Bild) -> G32
+{
+    größte | G32 = 0.
+    pa | []Farbe = a/Pixel().
+    pb | []Farbe = b/Pixel().
+    für i | 0..pa/länge
+    {
+        u | [3]G32.
+        u[0] = G32(pa[i]/r) - G32(pb[i]/r).
+        u[1] = G32(pa[i]/g) - G32(pb[i]/g).
+        u[2] = G32(pa[i]/b) - G32(pb[i]/b).
+        für k | 0..3
+        {
+            d | G32 = u[k].
+            wenn d < 0 { d = -d. }
+            wenn d > größte { größte = d. }
+        }
+    }
+    ergo größte.
+}
+
+Vorführen || () -> G32
+{
+    rechner | Softwaregrafikeinheit = Softwaregrafikeinheit/Neu().
+    final rechner/Freigeben().
+    auf_dem_rechner; f |= Zeichnen(&rechner).
+    wenn f/IstNio() { ergo 1. }
+    final auf_dem_rechner/Freigeben().
+    #ausgabe »auf dem Rechner gezeichnet«
+
+    ## `software = wahr` nimmt WARP und braucht keine Grafikkarte
+    karte; g |= D3D12Grafikeinheit/Neu(wahr).
+    wenn g/IstNio()
+    {
+        #ausgabe »D3D12 gibt es hier nicht«
+        ergo 0.
+    }
+    final karte/Freigeben().
+    auf_der_karte; h |= Zeichnen(&karte).
+    wenn h/IstNio() { ergo 1. }
+    final auf_der_karte/Freigeben().
+    gleich | Bool = Abweichung(&auf_dem_rechner; &auf_der_karte) <= 2.
+    #ausgabe »D3D12 zeichnet dasselbe:«
+    #ausgabe gleich
+    ergo 0.
+}
+
+Ausführen || () -> G32
+{
+    ## Aus einem festen Puffer: so läuft das Beispiel auch im Playground (WebAssembly hat keine Halde)
+    speicher | [262144]N8.
+    arena | Arenawirt = Arenawirt/Neu(speicher).
+    ergebnis | G32 = 0.
+    mit umgebung/speicherwirt = &arena
+    {
+        ergebnis = Vorführen().
+    }
+    ergo ergebnis.
+}

@@ -395,7 +395,7 @@ UnbekanntTabelle || schablone
 - A call goes through a wrapper `fremdzeiger::<n>` (one per written signature) whose first parameter is the address. It marshals like the wrapper of a `fremd` routine and calls an external routine without symbol (`ist_c_zeiger`); the address is `op1` of that call. The wrapper bodies are lowered last.
 - Null is checked in the wrapper (`debug` and `sicher`) and, in the VM, always. A `fremd (…)` returned by a `fremd` routine is checked for null like `*T`.
 - Reachability, the permission for foreign code and the dropped bounds checks of the VM count such a call like any foreign call.
-- SysV is built along but not executed here.
+- Executed on Win64 and on Linux (`Dockerfile.linux`): the tests of `t/fremd_zeiger_daten.inc` pass on both, natively and in the VM.
 
 ---
 

@@ -185,6 +185,32 @@ invalid. A smaller surface than the window is stretched, which is a cheap way to
 
 The `Fenster` variable must live as long as the surface.
 
+## Drawing on the graphics card (Windows)
+
+`std/grafik/d3d12.sss` provides `D3D12Grafikeinheit`, the same contract on D3D12. A program that draws
+through `*dyn Grafikeinheit` does not change.
+
+```sss fragment
+#lade "std/grafik/d3d12.sss"
+
+karte; f |= D3D12Grafikeinheit/Neu().
+wenn f/IstNio() { … }                      ## no D3D12 here: /NichtUnterstützt
+final karte/Freigeben().
+einheit | *dyn Grafikeinheit = &karte.
+```
+
+- `Neu(software = wahr)` uses WARP, the rasterizer of Microsoft that needs no graphics card;
+  `prüfschicht = wahr` turns on the D3D12 debug layer, and `Prüfmeldungen()` returns and prints its errors.
+- Outside Windows, and on a machine without D3D12, `Neu` returns `NichtUnterstützt`.
+- Shaders are translated to HLSL at compile time (see above) and compiled by `D3DCompile` when they are
+  created. At the end of each frame the program waits for the graphics card.
+- A surface is a DXGI swap chain; a smaller surface than the window is stretched with filtering. Without a
+  desktop (a service session) `ErstelleOberfläche` returns `NichtUnterstützt`. A lost device comes back
+  from `Präsentieren` as `GrafikFehler`; the unit can then only be freed.
+- Vertex attributes must start at multiples of 4, and textures are at most 16384 pixels wide and high.
+
+Example: [`d/beispiel_d3d12.sss`](https://github.com/Urquelle/sss/blob/master/d/beispiel_d3d12.sss).
+
 ## Speed
 
 The software rasterizer runs on one thread and promises no frame rate. It is fluid only in native

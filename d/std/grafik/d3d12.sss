@@ -1,0 +1,1624 @@
+## Standardmodul: die `Grafikeinheit` auf der Grafikkarte über D3D12 (k/stdlib.md 7.6)
+##
+## Einbinden mit:  #lade "std/grafik/d3d12.sss"
+##
+##     g; f |= D3D12Grafikeinheit/Neu().
+##     wenn f/IstNio() { … }                  ## ohne D3D12: /NichtUnterstützt
+##     final g/Freigeben().
+##     einheit | *dyn Grafikeinheit = &g.
+##
+## Sie verhält sich wie die `Softwaregrafikeinheit`: dieselben Regeln, dieselben Programmierfehler. Die
+## Shader übersetzt der Ersteller nach HLSL (`hlsl.sss`), `D3DCompile` übersetzt sie beim Anlegen. Am Ende
+## jedes Einzelbilds wird auf die Grafikkarte gewartet. Außerhalb von Windows liefert `Neu` den Fehler
+## `NichtUnterstützt`.
+
+#lade "hlsl.sss"
+#lade "griffliste.sss"
+#lade "d3d12_system.sss"
+
+#wenn BETRIEBSSYSTEM == /Windows
+{
+    ## Größte Kantenlänge einer Textur in D3D12
+    D3D_SEITE_MAX      || 16384.
+    D3D_KONSTANTEN     || 4194304.   ## Bytes für die Uniforms einer Abgabe
+    D3D_LESESICHTEN    || 4096.      ## Plätze für Texturbindungen einer Abgabe
+    D3D_ABTASTERSÄTZE  || 256.       ## jede Kombination aus vier Abtasterarten
+
+    D3dPuffer || schablone
+    {
+        ressource | *DxRessource.
+        speicher  | [*]N8.       ## dauerhaft abgebildet
+        schatten  | Liste[N32].  ## Kopie auf dem Rechner, um Indizes zu prüfen
+        größe     | N64.
+        benutzt   | N64.         ## Abgabe, die ihn zuletzt las
+    }
+
+    D3dTextur || schablone
+    {
+        format       | Texturformat.
+        ressource    | *DxRessource.
+        zustand      | G32.
+        breite, höhe | N64.
+        geliehen     | Bool.     ## gehört einer Oberfläche
+        benutzt      | N64.
+    }
+
+    D3dShader || schablone
+    {
+        shader | *dyn Shader.
+        vs     | *DxBlob.
+        ps     | *DxBlob.
+    }
+
+    D3dRohr || schablone
+    {
+        beschreibung | Rohrleitungsbeschreibung.
+        mit_tiefe    | Option[*DxRohr].  ## Ziel mit Tiefentextur
+        ohne_tiefe   | Option[*DxRohr].
+        benutzt      | N64.
+    }
+
+    D3dOberfläche || schablone
+    {
+        fenster | *Fenster.
+        textur  | Texturgriff.
+        kette   | *DxKette.
+    }
+
+    D3dBindung || schablone
+    {
+        textur   | Texturgriff.
+        abtaster | Abtastergriff.
+    }
+
+    D3dZustand || schablone
+    {
+        im_einzelbild | Bool.
+        im_durchgang  | Bool.
+        ziele         | Durchgang.
+        sichtfeld     | Sichtfeld.
+        bereich       | Schnittbereich.
+        rohrleitung   | Option[Rohrleitungsgriff].
+        scheitel      | Option[Puffergriff].
+        scheitel_ab   | N64.
+        index         | Option[Puffergriff].
+        index_art     | Indexart.
+        bindungen     | [4]Option[D3dBindung].
+    }
+
+    ## Alles, was `Neu` anlegt
+    D3dKern || schablone
+    {
+        einstiege | DxEinstiege.
+        fabrik    | *DxFabrik.
+        gerät     | *DxGerät.
+        schlange  | *DxSchlange.
+        vergeber  | *DxVergeber.
+        liste     | *DxListe.
+        zaun      | *DxZaun.
+        ereignis  | [*]N8.
+        meldungen | Option[*DxMeldungen].
+        wurzel    | Option[*DxWurzel].
+        ziel_haufen, tiefen_haufen, lese_haufen, abtaster_haufen | *DxHaufen.
+        lese_schritt, abtaster_schritt | N64.
+        ziel_stelle, tiefen_stelle     | DxStelle.
+        lese_stelle, abtaster_stelle   | DxStelle.
+        lese_gpu, abtaster_gpu         | DxGpuStelle.
+        konstanten          | *DxRessource.
+        konstanten_speicher | [*]N8.
+        konstanten_ort      | N64.
+        leer                | *DxRessource.  ## ein Scheitel (0;0;0;1) für fehlende Attribute
+    }
+
+    ##* Die `Grafikeinheit` auf der Grafikkarte. `g/Freigeben()` gibt alle Ressourcen zurück.
+    D3D12Grafikeinheit || schablone
+    {
+        kern          | Option[*D3dKern].
+        puffer        | Griffliste[D3dPuffer].
+        texturen      | Griffliste[D3dTextur].
+        abtaster      | Griffliste[Abtasterbeschreibung].
+        shader        | Griffliste[D3dShader].
+        rohrleitungen | Griffliste[D3dRohr].
+        oberflächen   | Griffliste[D3dOberfläche].
+        zustand       | D3dZustand.
+        wirt          | Option[*dyn Speicherwirt].
+        abgabe        | N64.    ## Nummer der laufenden Befehlsliste
+        zaun_wert     | N64.
+        aufgezeichnet | Bool.
+        konstanten_ab | N64.
+        lese_ab       | N64.
+        verloren      | Bool.
+    }
+
+    ## Hält bei einem Fehler an, der nur ein Fehler in dieser Einheit oder im Treiber sein kann
+    D3dGut || (ergebnis | G32; was | Text)
+    {
+        wenn ergebnis >= 0 { ergo. }
+        #ausgabe was
+        #ausgabe ergebnis
+        StdKern/Panik(»D3D12-Aufruf gescheitert«).
+    }
+
+    ## `E_OUTOFMEMORY` wird zu `KeinSpeicher`, alles andere zu `GrafikFehler`
+    D3dFehler || (ergebnis | G32) -> Fehler
+    {
+        wenn ergebnis >= 0 { ergo /KeinFehler. }
+        wenn ergebnis == -2147024882 { ergo /KeinSpeicher. }
+        ergo /GrafikFehler.
+    }
+
+    ## Die Fehlerausgabe von `D3DCompile` (ein Programmfehler im Übersetzer)
+    D3dBlobText || (blob | *DxBlob) -> Text
+    {
+        anfang |= blob/tabelle/GetBufferPointer(blob).
+        länge |= blob/tabelle/GetBufferSize(blob).
+        ergo { /daten = anfang; /länge = länge }.
+    }
+
+    D3dÜbersetze || (kern | *D3dKern; quelle | Text; einstieg | [*]N8; ziel | [*]N8) -> *DxBlob
+    {
+        code | Option[*DxBlob] = /Nichts.
+        meldungen | Option[*DxBlob] = /Nichts.
+        ergebnis |= kern/einstiege/übersetze(quelle/daten; quelle/länge; /Nichts; /Nichts; /Nichts; einstieg; ziel; 0; 0; &code; &meldungen).
+        weiche meldungen
+        {
+            /Etwas(m) =>
+            {
+                wenn ergebnis < 0
+                {
+                    text | Text = D3dBlobText(m).
+                    #ausgabe text
+                    #ausgabe quelle
+                }
+                rest |= m/tabelle/Release(m).
+            }
+            /Nichts => {}
+        }
+        D3dGut(ergebnis; »D3DCompile lehnt die übersetzte Quelle ab«).
+        weiche code
+        {
+            /Etwas(c) => { ergo c. }
+            /Nichts => {}
+        }
+        StdKern/Panik(»D3DCompile lieferte keinen Code«).
+        unerreichbar.
+    }
+
+    D3dHaufen || (gerät | *DxGerät; art | G32; anzahl | N32; sichtbar | Bool) -> *DxHaufen
+    {
+        beschreibung | DxHaufenArt = { /art = art; /anzahl = anzahl }.
+        wenn sichtbar { beschreibung/merkmale = 1. }
+        kennung | DxGuid = DxKennungHaufen().
+        haufen | Option[*DxHaufen] = /Nichts.
+        D3dGut(gerät/tabelle/CreateDescriptorHeap(gerät; &beschreibung; &kennung; &haufen); »CreateDescriptorHeap«).
+        weiche haufen
+        {
+            /Etwas(h) => { ergo h. }
+            /Nichts => {}
+        }
+        StdKern/Panik(»D3D12: kein Haufen«).
+        unerreichbar.
+    }
+
+    D3dPufferArt || (größe | N64) -> DxRessourcenArt
+    {
+        ergo { /dimension = 1; /ausrichtung = 0; /breite = größe; /höhe = 1; /tiefe = 1; /stufen = 1; /format = 0;
+               /muster = 1; /güte = 0; /anordnung = 1; /merkmale = 0 }.
+    }
+
+    ## `art`: 1 = Grafikspeicher, 2 = Hochladen, 3 = Zurücklesen
+    D3dRessource || (gerät | *DxGerät; art | G32; beschreibung | *DxRessourcenArt; zustand | G32)
+        -> (ressource | Option[*DxRessource] = /Nichts; fehler | Fehler = /KeinFehler)
+    {
+        halde | DxHaldenArt = { /art = art; /seiten = 0; /speicher = 0; /erzeuger = 1; /sichtbar = 1 }.
+        kennung | DxGuid = DxKennungRessource().
+        ressource | Option[*DxRessource] = /Nichts.
+        ergebnis |= gerät/tabelle/CreateCommittedResource(gerät; &halde; 0; beschreibung; zustand; /Nichts; &kennung; &ressource).
+        ergo ressource; D3dFehler(ergebnis).
+    }
+
+    D3dBilde || (ressource | *DxRessource) -> [*]N8
+    {
+        ## Gelesen wird nichts: der Bereich ist leer
+        bereich | DxBereich = { /anfang = 0; /ende = 0 }.
+        daten | Option[[*]N8] = /Nichts.
+        D3dGut(ressource/tabelle/Map(ressource; 0; /Etwas(&bereich); &daten); »Map«).
+        weiche daten
+        {
+            /Etwas(d) => { ergo d. }
+            /Nichts => {}
+        }
+        StdKern/Panik(»D3D12: Puffer lässt sich nicht abbilden«).
+        unerreichbar.
+    }
+
+    D3dEntferne || (ressource | *DxRessource)
+    {
+        rest |= ressource/tabelle/Release(ressource).
+    }
+
+    D3dAbtasterArt || (art | Abtasterbeschreibung) -> DxAbtasterArt
+    {
+        d | DxAbtasterArt = { /filter = 0; /u = 3; /v = 3; /w = 3; /verschiebung = 0; /anisotropie = 1; /vergleich = 1;
+                              /rand = {}; /stufe_min = 0; /stufe_max = 0 }.
+        weiche art/filter
+        {
+            /Nächster => {}
+            /Linear => { d/filter = 21. }
+        }
+        weiche art/rand
+        {
+            /Klemmen => {}
+            /Wiederholen => { d/u = 1. d/v = 1. d/w = 1. }
+        }
+        ergo d.
+    }
+
+    impl D3D12Grafikeinheit
+    {
+        ##* `software` nimmt WARP, den Rasterizer von Microsoft ohne Grafikkarte; `prüfschicht` die
+        ##* Debugschicht von D3D12, falls installiert. Fehler: `NichtUnterstützt`, `GrafikFehler`
+        Neu || (software | Bool = unwahr; prüfschicht | Bool = unwahr; wirt | *dyn Speicherwirt = umgebung/speicherwirt)
+            -> (einheit | Ego = {}; fehler | Fehler = /KeinFehler)
+        {
+            keine | Ego = {}.
+            geholt | Option[DxEinstiege] = DxEinstiegeHolen().
+            wenn ¬DxDa(geholt) { ergo keine; /NichtUnterstützt. }
+            einstiege | DxEinstiege = DxWert(geholt).
+            wenn prüfschicht
+            {
+                weiche einstiege/prüfschicht
+                {
+                    /Etwas(holen) =>
+                    {
+                        kennung | DxGuid = DxKennungDebug().
+                        debug | Option[*DxDebug] = /Nichts.
+                        wenn holen(&kennung; &debug) >= 0
+                        {
+                            weiche debug
+                            {
+                                /Etwas(d) =>
+                                {
+                                    d/tabelle/EnableDebugLayer(d).
+                                    rest |= d/tabelle/Release(d).
+                                }
+                                /Nichts => {}
+                            }
+                        }
+                    }
+                    /Nichts => {}
+                }
+            }
+            kennung_fabrik | DxGuid = DxKennungFabrik().
+            fabrik | Option[*DxFabrik] = /Nichts.
+            wenn einstiege/fabrik(0; &kennung_fabrik; &fabrik) < 0 { ergo keine; /NichtUnterstützt. }
+            adapter | Option[*DxAdapter] = /Nichts.
+            wenn software
+            {
+                weiche fabrik
+                {
+                    /Etwas(f) =>
+                    {
+                        ka | DxGuid = DxKennungAdapter().
+                        wenn f/tabelle/EnumWarpAdapter(f; &ka; &adapter) < 0 { ergo keine; /NichtUnterstützt. }
+                    }
+                    /Nichts => { ergo keine; /NichtUnterstützt. }
+                }
+            }
+            kennung_gerät | DxGuid = DxKennungGerät().
+            gerät_neu | Option[*DxGerät] = /Nichts.
+            wenn einstiege/gerät(adapter; 45056; &kennung_gerät; &gerät_neu) < 0 { ergo keine; /NichtUnterstützt. }
+            weiche adapter
+            {
+                /Etwas(a) => { rest |= a/tabelle/Release(a). }
+                /Nichts => {}
+            }
+            weiche fabrik
+            {
+                /Etwas(f) =>
+                {
+                    weiche gerät_neu
+                    {
+                        /Etwas(g) => { ergo Ego/Aufbauen(einstiege; f; g; prüfschicht; wirt). }
+                        /Nichts => {}
+                    }
+                }
+                /Nichts => {}
+            }
+            ergo keine; /NichtUnterstützt.
+        }
+
+        ## Warteschlange, Befehlsliste, Zaun, Haufen und die festen Puffer
+        Aufbauen || (einstiege | DxEinstiege; fabrik | *DxFabrik; gerät | *DxGerät; prüfschicht | Bool;
+                     wirt | *dyn Speicherwirt) -> (einheit | Ego = {}; fehler | Fehler = /KeinFehler)
+        {
+            keine | Ego = {}.
+            schlangen_art | DxSchlangenArt = {}.
+            k_schlange | DxGuid = DxKennungSchlange().
+            schlange | Option[*DxSchlange] = /Nichts.
+            D3dGut(gerät/tabelle/CreateCommandQueue(gerät; &schlangen_art; &k_schlange; &schlange); »CreateCommandQueue«).
+            k_vergeber | DxGuid = DxKennungVergeber().
+            vergeber | Option[*DxVergeber] = /Nichts.
+            D3dGut(gerät/tabelle/CreateCommandAllocator(gerät; 0; &k_vergeber; &vergeber); »CreateCommandAllocator«).
+            k_liste | DxGuid = DxKennungListe().
+            liste | Option[*DxListe] = /Nichts.
+            weiche vergeber
+            {
+                /Etwas(v) => { D3dGut(gerät/tabelle/CreateCommandList(gerät; 0; 0; v; /Nichts; &k_liste; &liste); »CreateCommandList«). }
+                /Nichts => {}
+            }
+            k_zaun | DxGuid = DxKennungZaun().
+            zaun | Option[*DxZaun] = /Nichts.
+            D3dGut(gerät/tabelle/CreateFence(gerät; 0; 0; &k_zaun; &zaun); »CreateFence«).
+            ereignis | Option[[*]N8] = DxSystem/NeuesEreignis(/Nichts; 0; 0; /Nichts).
+            wenn ¬DxDa(schlange) ∨ ¬DxDa(vergeber) ∨ ¬DxDa(liste) ∨ ¬DxDa(zaun) ∨ ¬DxDa(ereignis)
+            {
+                ergo keine; /GrafikFehler.
+            }
+
+            meldungen | Option[*DxMeldungen] = /Nichts.
+            wenn prüfschicht
+            {
+                k_meldungen | DxGuid = DxKennungMeldungen().
+                wenn gerät/tabelle/QueryInterface(gerät; &k_meldungen; &meldungen) < 0 { meldungen = /Nichts. }
+            }
+
+            angelegt; af |= Anfordern(D3dKern; wirt).
+            wenn af/IstNio() { ergo keine; af. }
+            kern | *D3dKern = DxWert(angelegt).
+            ziel_haufen | *DxHaufen = D3dHaufen(gerät; 2; 1; unwahr).
+            tiefen_haufen | *DxHaufen = D3dHaufen(gerät; 3; 1; unwahr).
+            lese_haufen | *DxHaufen = D3dHaufen(gerät; 0; D3D_LESESICHTEN; wahr).
+            abtaster_haufen | *DxHaufen = D3dHaufen(gerät; 1; D3D_ABTASTERSÄTZE * 4; wahr).
+
+            konstanten_art | DxRessourcenArt = D3dPufferArt(D3D_KONSTANTEN).
+            konstanten; kf |= D3dRessource(gerät; 2; &konstanten_art; 2755).
+            leer_art | DxRessourcenArt = D3dPufferArt(16).
+            leer; lf |= D3dRessource(gerät; 2; &leer_art; 2755).
+            wenn kf/IstNio() ∨ lf/IstNio() { ergo keine; /KeinSpeicher. }
+
+            weiche schlange
+            {
+                /Etwas(x) => { kern/schlange = x. }
+                /Nichts => {}
+            }
+            kern/einstiege = einstiege.
+            kern/fabrik = fabrik.
+            kern/gerät = gerät.
+            kern/vergeber = DxWert(vergeber).
+            kern/liste = DxWert(liste).
+            kern/zaun = DxWert(zaun).
+            kern/ereignis = DxWert(ereignis).
+            kern/meldungen = meldungen.
+            kern/ziel_haufen = ziel_haufen.
+            kern/tiefen_haufen = tiefen_haufen.
+            kern/lese_haufen = lese_haufen.
+            kern/abtaster_haufen = abtaster_haufen.
+            kern/lese_schritt = N64(gerät/tabelle/GetDescriptorHandleIncrementSize(gerät; 0)).
+            kern/abtaster_schritt = N64(gerät/tabelle/GetDescriptorHandleIncrementSize(gerät; 1)).
+            ziel_haufen/tabelle/GetCPUDescriptorHandleForHeapStart(ziel_haufen; &kern/ziel_stelle).
+            tiefen_haufen/tabelle/GetCPUDescriptorHandleForHeapStart(tiefen_haufen; &kern/tiefen_stelle).
+            lese_haufen/tabelle/GetCPUDescriptorHandleForHeapStart(lese_haufen; &kern/lese_stelle).
+            abtaster_haufen/tabelle/GetCPUDescriptorHandleForHeapStart(abtaster_haufen; &kern/abtaster_stelle).
+            lese_haufen/tabelle/GetGPUDescriptorHandleForHeapStart(lese_haufen; &kern/lese_gpu).
+            abtaster_haufen/tabelle/GetGPUDescriptorHandleForHeapStart(abtaster_haufen; &kern/abtaster_gpu).
+            kern/konstanten = DxWert(konstanten).
+            kern/konstanten_speicher = D3dBilde(kern/konstanten).
+            kern/konstanten_ort = kern/konstanten/tabelle/GetGPUVirtualAddress(kern/konstanten).
+            kern/leer = DxWert(leer).
+            null_scheitel | [4]D32.
+            null_scheitel[3] = 1.
+            leer_speicher | [*]N8 = D3dBilde(kern/leer).
+            null_bytes | []N8 = ObjektAlsBytes(&null_scheitel).
+            SpeicherKopieren(leer_speicher; null_bytes/daten; 16).
+
+            ## Jeder Satz aus vier Abtastern steht fertig da: ein Zeichnen wählt nur noch seinen
+            für satz | N64(0)..D3D_ABTASTERSÄTZE
+            {
+                teiler | N64 = 1.
+                für platz | N64(0)..4
+                {
+                    art_nummer | N64 = (satz : teiler) % 4.
+                    teiler *= 4.
+                    art | Abtasterbeschreibung = {}.
+                    wenn art_nummer : 2 == 1 { art/filter = /Linear. }
+                    wenn art_nummer % 2 == 1 { art/rand = /Wiederholen. }
+                    beschreibung | DxAbtasterArt = D3dAbtasterArt(art).
+                    stelle | DxStelle = { /wert = kern/abtaster_stelle/wert + (satz * 4 + platz) * kern/abtaster_schritt }.
+                    gerät/tabelle/CreateSampler(gerät; &beschreibung; stelle).
+                }
+            }
+
+            neu | Ego = {}.
+            neu/kern = /Etwas(kern).
+            neu/wirt = /Etwas(wirt).
+            neu/abgabe = 1.
+            ergo neu; /KeinFehler.
+        }
+
+        Wirt || (*ego) -> *dyn Speicherwirt
+        {
+            ergo SammlungWirt(&ego/wirt).
+        }
+
+        Kern || (*ego) -> *D3dKern
+        {
+            weiche ego/kern
+            {
+                /Etwas(k) => { ergo k. }
+                /Nichts => {}
+            }
+            StdKern/Panik(»Grafikeinheit: D3D12 ist nicht angelegt oder schon freigegeben«).
+            unerreichbar.
+        }
+
+        ##* Fehler und Abbrüche der Prüfschicht seit dem letzten Ruf; sie werden dabei ausgegeben
+        Prüfmeldungen || (*ego) -> N64
+        {
+            kern | *D3dKern = ego/Kern().
+            fehler | N64 = 0.
+            weiche kern/meldungen
+            {
+                /Etwas(m) =>
+                {
+                    anzahl |= m/tabelle/GetNumStoredMessages(m).
+                    für i | N64(0)..anzahl
+                    {
+                        platz | DxMeldungsPlatz = {}.
+                        größe | N64 = TypGröße(DxMeldungsPlatz).
+                        wenn m/tabelle/GetMessage(m; i; /Etwas(&platz/meldung); &größe) >= 0 ∧ platz/meldung/schwere <= 1
+                        {
+                            fehler += 1.
+                            länge | N64 = platz/meldung/länge.
+                            wenn länge > 0 { länge -= 1. }
+                            text | Text = { /daten = DxWert(platz/meldung/text); /länge = länge }.
+                            #ausgabe text
+                        }
+                    }
+                    m/tabelle/ClearStoredMessages(m).
+                }
+                /Nichts => {}
+            }
+            ergo fehler.
+        }
+
+        ## Die Befehlsliste, in die der nächste Befehl kommt
+        Aufnehmen || (*ego) -> *DxListe
+        {
+            kern | *D3dKern = ego/Kern().
+            ego/aufgezeichnet = wahr.
+            ergo kern/liste.
+        }
+
+        ## Gibt die Befehlsliste ab und wartet, bis die Grafikkarte fertig ist
+        Abgeben || (*ego)
+        {
+            wenn ¬ego/aufgezeichnet { ergo. }
+            kern | *D3dKern = ego/Kern().
+            D3dGut(kern/liste/tabelle/Close(kern/liste); »Close«).
+            eine | [1]*DxListe = { kern/liste }.
+            kern/schlange/tabelle/ExecuteCommandLists(kern/schlange; 1; eine/daten).
+            ego/zaun_wert += 1.
+            ergebnis |= kern/schlange/tabelle/Signal(kern/schlange; kern/zaun; ego/zaun_wert).
+            wenn ergebnis < 0 { ego/verloren = wahr. }
+            sonst
+            {
+                wenn kern/zaun/tabelle/GetCompletedValue(kern/zaun) < ego/zaun_wert
+                {
+                    D3dGut(kern/zaun/tabelle/SetEventOnCompletion(kern/zaun; ego/zaun_wert; kern/ereignis); »SetEventOnCompletion«).
+                    rest |= DxSystem/Warte(kern/ereignis; 4294967295).
+                }
+            }
+            wenn kern/gerät/tabelle/GetDeviceRemovedReason(kern/gerät) < 0 { ego/verloren = wahr. }
+            wenn ¬ego/verloren
+            {
+                D3dGut(kern/vergeber/tabelle/Reset(kern/vergeber); »Reset des Vergebers«).
+                D3dGut(kern/liste/tabelle/Reset(kern/liste; kern/vergeber; /Nichts); »Reset der Liste«).
+            }
+            ego/aufgezeichnet = unwahr.
+            ego/abgabe += 1.
+            ego/konstanten_ab = 0.
+            ego/lese_ab = 0.
+        }
+
+        ## Wechselt den Zustand einer Textur (`D3D12_RESOURCE_STATES`)
+        Wechsle || (*ego; textur | *D3dTextur; neu | G32)
+        {
+            textur/benutzt = ego/abgabe.
+            wenn textur/zustand == neu { ergo. }
+            ego/Schranke(textur/ressource; textur/zustand; neu).
+            textur/zustand = neu.
+        }
+
+        Schranke || (*ego; ressource | *DxRessource; vorher | G32; nachher | G32)
+        {
+            liste | *DxListe = ego/Aufnehmen().
+            schranke | DxSchranke = { /art = 0; /merkmale = 0; /ressource = ressource; /teil = 4294967295;
+                                      /vorher = vorher; /nachher = nachher }.
+            liste/tabelle/ResourceBarrier(liste; 1; &schranke).
+        }
+
+        Durchgangsprüfung || (*ego)
+        {
+            wenn ¬ego/zustand/im_durchgang { StdKern/Panik(»Grafikeinheit: nur in einem Durchgang erlaubt«). }
+        }
+
+        Einzelbildprüfung || (*ego)
+        {
+            wenn ego/zustand/im_durchgang { StdKern/Panik(»Grafikeinheit: der Durchgang ist noch nicht beendet«). }
+            wenn ego/zustand/im_einzelbild { StdKern/Panik(»Grafikeinheit: das Einzelbild ist noch nicht beendet«). }
+        }
+
+        Textur || (*ego; t | Texturgriff) -> *D3dTextur
+        {
+            ergo ego/texturen/Zeiger(t/kennung; t/generation).
+        }
+
+        NeueTextur || (*ego; format | Texturformat; breite | N64; höhe | N64; geliehen | Bool)
+            -> (textur | Texturgriff = {}; fehler | Fehler = /KeinFehler)
+        {
+            keine | Texturgriff = {}.
+            wenn breite == 0 ∨ höhe == 0 ∨ breite > D3D_SEITE_MAX ∨ höhe > D3D_SEITE_MAX
+            {
+                ergo keine; /UngültigeGröße.
+            }
+            kern | *D3dKern = ego/Kern().
+            art | DxRessourcenArt = { /dimension = 3; /ausrichtung = 0; /breite = breite; /höhe = N32(höhe);
+                                      /tiefe = 1; /stufen = 1; /format = 28; /muster = 1; /güte = 0;
+                                      /anordnung = 0; /merkmale = 1 }.
+            zustand | G32 = 4.           ## RENDER_TARGET
+            weiche format
+            {
+                /Rgba8 => {}
+                /Tiefe32F =>
+                {
+                    art/format = 39.      ## R32_TYPELESS
+                    art/merkmale = 2.     ## ALLOW_DEPTH_STENCIL
+                    zustand = 16.         ## DEPTH_WRITE
+                }
+            }
+            ressource; f |= D3dRessource(kern/gerät; 1; &art; zustand).
+            wenn f/IstNio() { ergo keine; f. }
+            t | D3dTextur = { /format = format; /ressource = DxWert(ressource); /zustand = zustand;
+                              /breite = breite; /höhe = höhe; /geliehen = geliehen; /benutzt = ego/abgabe }.
+            k; g; gelegt |= ego/texturen/VersucheLege(t; ego/Wirt()).
+            wenn gelegt/IstNio()
+            {
+                D3dEntferne(t/ressource).
+                ergo keine; gelegt.
+            }
+            ## Neu heißt: Farben 0, Tiefen 1
+            liste | *DxListe = ego/Aufnehmen().
+            weiche format
+            {
+                /Rgba8 =>
+                {
+                    kern/gerät/tabelle/CreateRenderTargetView(kern/gerät; t/ressource; /Nichts; kern/ziel_stelle).
+                    null | [4]D32.
+                    liste/tabelle/ClearRenderTargetView(liste; kern/ziel_stelle; null/daten; 0; /Nichts).
+                }
+                /Tiefe32F =>
+                {
+                    ego/TiefenSicht(t/ressource).
+                    liste/tabelle/ClearDepthStencilView(liste; kern/tiefen_stelle; 1; 1; 0; 0; /Nichts).
+                }
+            }
+            ergo { /kennung = k; /generation = g }; /KeinFehler.
+        }
+
+        TiefenSicht || (*ego; ressource | *DxRessource)
+        {
+            kern | *D3dKern = ego/Kern().
+            sicht | DxTiefenSicht = { /format = 40; /dimension = 3; /merkmale = 0; /rest = {} }.
+            kern/gerät/tabelle/CreateDepthStencilView(kern/gerät; ressource; &sicht; kern/tiefen_stelle).
+        }
+
+        VerwerfeTextur || (*ego; textur | Texturgriff)
+        {
+            t | *D3dTextur = ego/Textur(textur).
+            wenn t/benutzt == ego/abgabe { ego/Abgeben(). }
+            alt | D3dTextur = ego/texturen/Entferne(textur/kennung; textur/generation).
+            D3dEntferne(alt/ressource).
+        }
+
+        ## Kopiert zwischen einer Textur und einem Puffer mit Zeilen von `zeile` Bytes
+        Kopierorte || (*ego; textur | *DxRessource; puffer | *DxRessource; breite | N64; höhe | N64; zeile | N64)
+            -> (in_textur | DxKopierOrt; in_puffer | DxKopierOrt)
+        {
+            a | DxKopierOrt = { /ressource = textur; /art = 0; /versatz = 0; /format = 0; /breite = 0; /höhe = 0;
+                                /tiefe = 0; /zeile = 0 }.
+            b | DxKopierOrt = { /ressource = puffer; /art = 1; /versatz = 0; /format = 28; /breite = N32(breite);
+                                /höhe = N32(höhe); /tiefe = 1; /zeile = N32(zeile) }.
+            ergo a; b.
+        }
+
+        Raster || (*ego; anzahl | N64; erster | N64; indiziert | Bool; basis | G64)
+        {
+            ego/Durchgangsprüfung().
+            kern | *D3dKern = ego/Kern().
+            z | *D3dZustand = &ego/zustand.
+            rohr_griff | Rohrleitungsgriff = {}.
+            weiche z/rohrleitung
+            {
+                /Nichts   => { StdKern/Panik(»Grafikeinheit: keine Rohrleitung gesetzt«). }
+                /Etwas(r) => { rohr_griff = r. }
+            }
+            rohr | *D3dRohr = ego/rohrleitungen/Zeiger(rohr_griff/kennung; rohr_griff/generation).
+            b | *Rohrleitungsbeschreibung = &rohr/beschreibung.
+            sh | *D3dShader = ego/shader/Zeiger(b/shader/kennung; b/shader/generation).
+
+            ## Die Puffer, aus denen gelesen wird
+            ecken | Option[*D3dPuffer] = /Nichts.
+            ecke_ende | N64 = 0.
+            wenn b/layout/anzahl > 0
+            {
+                weiche z/scheitel
+                {
+                    /Nichts   => { StdKern/Panik(»Grafikeinheit: kein Scheitelpuffer gesetzt«). }
+                    /Etwas(p) => { ecken = /Etwas(ego/puffer/Zeiger(p/kennung; p/generation)). }
+                }
+                für i | 0..b/layout/anzahl
+                {
+                    a | Scheitelattribut = b/layout/attribute[i].
+                    ende | N64 = a/versatz + AttributGröße(a/format).
+                    wenn ende > ecke_ende { ecke_ende = ende. }
+                }
+            }
+            folge | Option[*D3dPuffer] = /Nichts.
+            folge_breite | N64 = 4.
+            wenn indiziert
+            {
+                weiche z/index
+                {
+                    /Nichts   => { StdKern/Panik(»Grafikeinheit: kein Indexpuffer gesetzt«). }
+                    /Etwas(p) => { folge = /Etwas(ego/puffer/Zeiger(p/kennung; p/generation)). }
+                }
+                weiche z/index_art
+                {
+                    /Voll => {}
+                    /Kurz => { folge_breite = 2. }
+                }
+                stellen | N64 = DxWert(folge)/größe : folge_breite.
+                wenn erster > stellen ∨ anzahl > stellen - erster
+                {
+                    StdKern/Panik(»Grafikeinheit: Zeichnen hinter das Ende des Indexpuffers«).
+                }
+            }
+
+            ## Kein Scheitel darf vor dem Anfang oder hinter dem Ende liegen
+            gezeichnet | N64 = anzahl - anzahl % 3.
+            wenn gezeichnet == 0 { ergo. }
+            kleinste | G64 = G64(erster).
+            größte | G64 = G64(erster + gezeichnet - 1).
+            weiche folge
+            {
+                /Etwas(p) =>
+                {
+                    worte | []N32 = p/schatten/Sicht().
+                    bytes | []N8 = AlsBytes(worte).
+                    für i | N64(0)..gezeichnet
+                    {
+                        roh | N64 = 0.
+                        wenn folge_breite == 4 { roh = LeseWert(N32; bytes; (erster + i) * 4). }
+                        sonst { roh = LeseWert(N16; bytes; (erster + i) * 2). }
+                        nummer | G64 = G64(roh) + basis.
+                        wenn i == 0 ∨ nummer < kleinste { kleinste = nummer. }
+                        wenn i == 0 ∨ nummer > größte { größte = nummer. }
+                    }
+                }
+                /Nichts => {}
+            }
+            wenn kleinste < 0 { StdKern/Panik(»Grafikeinheit: Scheitelnummer unter null«). }
+            weiche ecken
+            {
+                /Etwas(p) =>
+                {
+                    anfang | N64 = z/scheitel_ab + N64(größte) * b/layout/abstand.
+                    wenn anfang > p/größe ∨ p/größe - anfang < ecke_ende
+                    {
+                        StdKern/Panik(»Grafikeinheit: Scheitel hinter dem Ende des Scheitelpuffers«).
+                    }
+                }
+                /Nichts => {}
+            }
+
+            ## Die Ziele
+            farbe | *D3dTextur = ego/Textur(z/ziele/farbe).
+            tiefe | Option[*D3dTextur] = /Nichts.
+            weiche z/ziele/tiefe
+            {
+                /Etwas(t) => { tiefe = /Etwas(ego/Textur(t)). }
+                /Nichts => {}
+            }
+            wenn b/tiefentest ∧ ¬DxDa(tiefe) { StdKern/Panik(»Grafikeinheit: Tiefentest ohne Tiefentextur im Durchgang«). }
+            für i | 0..4
+            {
+                weiche z/bindungen[i]
+                {
+                    /Nichts   => {}
+                    /Etwas(bindung) =>
+                    {
+                        ego/Textur(bindung/textur).
+                        ego/abtaster/Zeiger(bindung/abtaster/kennung; bindung/abtaster/generation).
+                        zugleich | Bool = bindung/textur/kennung == z/ziele/farbe/kennung.
+                        weiche z/ziele/tiefe
+                        {
+                            /Etwas(t) => { wenn bindung/textur/kennung == t/kennung { zugleich = wahr. } }
+                            /Nichts => {}
+                        }
+                        wenn zugleich { StdKern/Panik(»Grafikeinheit: das Ziel des Durchgangs ist zugleich gebunden«). }
+                    }
+                }
+            }
+
+            ## Platz für Uniforms und Bindungen; reicht er nicht, wird zuerst abgegeben
+            uniforms | []N8 = {}.
+            roh_uniforms |= sh/shader/HlslUniforms().
+            uniforms = roh_uniforms.
+            konstanten_größe | N64 = (uniforms/länge + 255) : 256 * 256.
+            wenn konstanten_größe == 0 { konstanten_größe = 256. }
+            wenn konstanten_größe > D3D_KONSTANTEN { StdKern/Panik(»Grafikeinheit: die Uniforms sind zu groß«). }
+            wenn ego/konstanten_ab + konstanten_größe > D3D_KONSTANTEN ∨ ego/lese_ab + 4 > D3D_LESESICHTEN
+            {
+                ego/Abgeben().
+            }
+
+            wurzel | *DxWurzel = ego/Wurzel(sh/vs).
+            zustand_rohr | *DxRohr = ego/Rohr(rohr; sh; DxDa(tiefe)).
+            liste | *DxListe = ego/Aufnehmen().
+
+            ego/Wechsle(farbe; 4).
+            weiche tiefe
+            {
+                /Etwas(t) => { ego/Wechsle(t; 16). }
+                /Nichts => {}
+            }
+            lese_ab | N64 = ego/lese_ab.
+            ego/lese_ab += 4.
+            abtaster_satz | N64 = 0.
+            stellenwert | N64 = 1.
+            für i | N64(0)..4
+            {
+                sicht | DxLeseSicht = { /format = 28; /dimension = 4; /zuordnung = 5768; /füll = 0; /stufe_ab = 0;
+                                        /stufen = 1; /ebene = 0; /stufe_min = 0; /rest = {} }.
+                ressource | Option[*DxRessource] = /Nichts.
+                weiche z/bindungen[i]
+                {
+                    /Etwas(bindung) =>
+                    {
+                        t | *D3dTextur = ego/Textur(bindung/textur).
+                        ego/Wechsle(t; 128).
+                        ressource = /Etwas(t/ressource).
+                        weiche t/format
+                        {
+                            /Rgba8 => {}
+                            /Tiefe32F => { sicht/format = 41. }
+                        }
+                        art | Abtasterbeschreibung = *ego/abtaster/Zeiger(bindung/abtaster/kennung; bindung/abtaster/generation).
+                        nummer | N64 = 0.
+                        weiche art/filter { /Nächster => {} /Linear => { nummer += 2. } }
+                        weiche art/rand { /Klemmen => {} /Wiederholen => { nummer += 1. } }
+                        abtaster_satz += nummer * stellenwert.
+                    }
+                    /Nichts => {}
+                }
+                stellenwert *= 4.
+                stelle | DxStelle = { /wert = kern/lese_stelle/wert + (lese_ab + i) * kern/lese_schritt }.
+                kern/gerät/tabelle/CreateShaderResourceView(kern/gerät; ressource; &sicht; stelle).
+            }
+
+            SpeicherKopieren(kern/konstanten_speicher + ego/konstanten_ab; uniforms/daten; uniforms/länge).
+            konstanten_ort | N64 = kern/konstanten_ort + ego/konstanten_ab.
+            ego/konstanten_ab += konstanten_größe.
+
+            haufen | [2]*DxHaufen = { kern/lese_haufen; kern/abtaster_haufen }.
+            liste/tabelle/SetDescriptorHeaps(liste; 2; haufen/daten).
+            liste/tabelle/SetGraphicsRootSignature(liste; wurzel).
+            liste/tabelle/SetPipelineState(liste; zustand_rohr).
+            liste/tabelle/SetGraphicsRootConstantBufferView(liste; 0; konstanten_ort).
+            zahlen | [2]N32.
+            zahlen[0] = N32(G32(basis)).
+            wenn ¬indiziert { zahlen[0] = N32(erster). }
+            zahlen[1] = N32(b/übergaben).
+            liste/tabelle/SetGraphicsRoot32BitConstants(liste; 1; 2; zahlen/daten; 0).
+            lese_gpu | DxGpuStelle = { /wert = kern/lese_gpu/wert + lese_ab * kern/lese_schritt }.
+            liste/tabelle/SetGraphicsRootDescriptorTable(liste; 2; lese_gpu).
+            abtaster_gpu | DxGpuStelle = { /wert = kern/abtaster_gpu/wert + abtaster_satz * 4 * kern/abtaster_schritt }.
+            liste/tabelle/SetGraphicsRootDescriptorTable(liste; 3; abtaster_gpu).
+            liste/tabelle/IASetPrimitiveTopology(liste; 4).
+
+            s | Sichtfeld = z/sichtfeld.
+            sichtfeld | DxSichtfeld = { /x = s/x; /y = s/y; /breite = s/breite; /höhe = s/höhe; /nah = 0; /fern = 1 }.
+            liste/tabelle/RSSetViewports(liste; 1; &sichtfeld).
+            breite | N64 = farbe/breite.
+            höhe | N64 = farbe/höhe.
+            x0 | N64 = z/bereich/x.
+            y0 | N64 = z/bereich/y.
+            wenn x0 > breite { x0 = breite. }
+            wenn y0 > höhe { y0 = höhe. }
+            x1 | N64 = breite.
+            y1 | N64 = höhe.
+            wenn z/bereich/breite < breite - x0 { x1 = x0 + z/bereich/breite. }
+            wenn z/bereich/höhe < höhe - y0 { y1 = y0 + z/bereich/höhe. }
+            rechteck | DxRechteck = { /links = G32(x0); /oben = G32(y0); /rechts = G32(x1); /unten = G32(y1) }.
+            liste/tabelle/RSSetScissorRects(liste; 1; &rechteck).
+
+            sichten | [2]DxScheitelSicht.
+            sichten[1] = { /ort = kern/leer/tabelle/GetGPUVirtualAddress(kern/leer); /größe = 16; /abstand = 0 }.
+            weiche ecken
+            {
+                /Etwas(p) =>
+                {
+                    p/benutzt = ego/abgabe.
+                    wenn z/scheitel_ab < p/größe
+                    {
+                        sichten[0] = { /ort = p/ressource/tabelle/GetGPUVirtualAddress(p/ressource) + z/scheitel_ab;
+                                       /größe = N32(p/größe - z/scheitel_ab); /abstand = N32(b/layout/abstand) }.
+                    }
+                }
+                /Nichts => {}
+            }
+            liste/tabelle/IASetVertexBuffers(liste; 0; 2; sichten/daten).
+
+            kern/gerät/tabelle/CreateRenderTargetView(kern/gerät; farbe/ressource; /Nichts; kern/ziel_stelle).
+            tiefen_ziel | Option[*DxStelle] = /Nichts.
+            weiche tiefe
+            {
+                /Etwas(t) =>
+                {
+                    ego/TiefenSicht(t/ressource).
+                    tiefen_ziel = /Etwas(&kern/tiefen_stelle).
+                }
+                /Nichts => {}
+            }
+            liste/tabelle/OMSetRenderTargets(liste; 1; &kern/ziel_stelle; 1; tiefen_ziel).
+
+            weiche folge
+            {
+                /Etwas(p) =>
+                {
+                    p/benutzt = ego/abgabe.
+                    sicht | DxIndexSicht = { /ort = p/ressource/tabelle/GetGPUVirtualAddress(p/ressource);
+                                             /größe = N32(p/größe); /format = 42 }.
+                    wenn folge_breite == 2 { sicht/format = 57. }
+                    liste/tabelle/IASetIndexBuffer(liste; &sicht).
+                    liste/tabelle/DrawIndexedInstanced(liste; N32(gezeichnet); 1; N32(erster); G32(basis); 0).
+                }
+                /Nichts => { liste/tabelle/DrawInstanced(liste; N32(gezeichnet); 1; N32(erster); 0). }
+            }
+            rohr/benutzt = ego/abgabe.
+        }
+
+        ## Die Wurzelsignatur steht im Shader selbst und ist für alle gleich
+        Wurzel || (*ego; vs | *DxBlob) -> *DxWurzel
+        {
+            kern | *D3dKern = ego/Kern().
+            weiche kern/wurzel
+            {
+                /Etwas(w) => { ergo w. }
+                /Nichts => {}
+            }
+            kennung | DxGuid = DxKennungWurzel().
+            wurzel | Option[*DxWurzel] = /Nichts.
+            anfang |= vs/tabelle/GetBufferPointer(vs).
+            länge |= vs/tabelle/GetBufferSize(vs).
+            D3dGut(kern/gerät/tabelle/CreateRootSignature(kern/gerät; 0; anfang; länge; &kennung; &wurzel); »CreateRootSignature«).
+            kern/wurzel = wurzel.
+            ergo DxWert(wurzel).
+        }
+
+        ## Der Zustand der Grafikkarte zu einer Rohrleitung, beim ersten Zeichnen gebaut
+        Rohr || (*ego; rohr | *D3dRohr; sh | *D3dShader; mit_tiefe | Bool) -> *DxRohr
+        {
+            weiche (rohr/mit_tiefe)
+            {
+                /Etwas(r) => { wenn mit_tiefe { ergo r. } }
+                /Nichts => {}
+            }
+            weiche (rohr/ohne_tiefe)
+            {
+                /Etwas(r) => { wenn ¬mit_tiefe { ergo r. } }
+                /Nichts => {}
+            }
+            kern | *D3dKern = ego/Kern().
+            b | *Rohrleitungsbeschreibung = &rohr/beschreibung.
+
+            ## Acht Eingänge A0..A7; was das Layout nicht nennt, kommt aus dem leeren Scheitel
+            elemente | [8]DxElement = {}.
+            für i | N64(0)..8
+            {
+                e | DxElement = { /name = /Etwas(»A«/daten); /nummer = N32(i); /format = 2; /platz = 1; /versatz = 0;
+                                  /klasse = 0; /schritt = 0 }.
+                wenn i < b/layout/anzahl
+                {
+                    a | Scheitelattribut = b/layout/attribute[i].
+                    wenn a/versatz % 4 != 0 { StdKern/Panik(»Grafikeinheit: D3D12 verlangt Attribute bei Vielfachen von 4«). }
+                    e/platz = 0.
+                    e/versatz = N32(a/versatz).
+                    weiche a/format
+                    {
+                        /Zahl1  => { e/format = 41. }
+                        /Zahl2  => { e/format = 16. }
+                        /Zahl3  => { e/format = 6. }
+                        /Zahl4  => { e/format = 2. }
+                        /Farbe8 => { e/format = 28. }
+                    }
+                }
+                elemente[i] = e.
+            }
+
+            d | DxRohrArt = {}.
+            d/wurzel = /Etwas(ego/Wurzel(sh/vs)).
+            d/vs = { /daten = /Etwas(sh/vs/tabelle/GetBufferPointer(sh/vs)); /länge = sh/vs/tabelle/GetBufferSize(sh/vs) }.
+            d/ps = { /daten = /Etwas(sh/ps/tabelle/GetBufferPointer(sh/ps)); /länge = sh/ps/tabelle/GetBufferSize(sh/ps) }.
+            m | DxZielMischung = { /mischen = 0; /logisch = 0; /quelle = 2; /ziel = 1; /rechnung = 1; /quelle_alpha = 2;
+                                   /ziel_alpha = 1; /rechnung_alpha = 1; /logik = 4; /maske = 15 }.
+            wenn b/mischung
+            {
+                m/mischen = 1.
+                m/quelle = 5.          ## SRC_ALPHA
+                m/ziel = 6.            ## INV_SRC_ALPHA
+                m/ziel_alpha = 6.
+            }
+            d/mischung/ziele[0] = m.
+            d/proben_maske = 4294967295.
+            d/raster/füllung = 3.
+            d/raster/ausblenden = 1.
+            wenn b/rückseiten_ausblenden { d/raster/ausblenden = 3. }
+            d/raster/gegen_uhrzeiger = 1.
+            d/raster/tiefen_beschnitt = 1.
+            wenn b/tiefentest
+            {
+                d/tiefe/prüfen = 1.
+                d/tiefe/schreiben = 1.
+            }
+            d/tiefe/vergleich = 2.     ## LESS
+            d/tiefe/lesemaske = 255.
+            d/tiefe/schreibmaske = 255.
+            d/tiefe/vorne = { /scheitern = 1; /tiefe_scheitern = 1; /bestehen = 1; /vergleich = 8 }.
+            d/tiefe/hinten = d/tiefe/vorne.
+            d/eingang = { /elemente = /Etwas(elemente/daten); /anzahl = 8 }.
+            d/figur = 3.               ## Dreiecke
+            d/ziele = 1.
+            d/ziel_formate[0] = 28.
+            wenn mit_tiefe { d/tiefen_format = 40. }
+            d/muster = 1.
+
+            kennung | DxGuid = DxKennungRohr().
+            neu | Option[*DxRohr] = /Nichts.
+            D3dGut(kern/gerät/tabelle/CreateGraphicsPipelineState(kern/gerät; &d; &kennung; &neu); »CreateGraphicsPipelineState«).
+            wenn mit_tiefe { rohr/mit_tiefe = neu. }
+            sonst { rohr/ohne_tiefe = neu. }
+            ergo DxWert(neu).
+        }
+
+        VerwerfeRohr || (*ego; rohr | D3dRohr)
+        {
+            weiche rohr/mit_tiefe
+            {
+                /Etwas(r) => { rest |= r/tabelle/Release(r). }
+                /Nichts => {}
+            }
+            weiche rohr/ohne_tiefe
+            {
+                /Etwas(r) => { rest |= r/tabelle/Release(r). }
+                /Nichts => {}
+            }
+        }
+    }
+
+    impl Grafikeinheit für D3D12Grafikeinheit
+    {
+        ErstellePuffer || (*ego; größe | N64) -> (puffer | Puffergriff = {}; fehler | Fehler = /KeinFehler)
+        {
+            keiner | Puffergriff = {}.
+            wenn größe == 0 ∨ größe > PUFFER_GRÖSSE_MAX { ergo keiner; /UngültigeGröße. }
+            kern | *D3dKern = ego/Kern().
+            art | DxRessourcenArt = D3dPufferArt(größe).
+            ressource; f |= D3dRessource(kern/gerät; 2; &art; 2755).
+            wenn f/IstNio() { ergo keiner; f. }
+            p | D3dPuffer = { /ressource = DxWert(ressource); /speicher = D3dBilde(DxWert(ressource));
+                              /schatten = {}; /größe = größe; /benutzt = 0 }.
+            SpeicherSetzen(p/speicher; 0; größe).
+            p/schatten = Liste[N32]/Neu(ego/Wirt()).
+            worte | N64 = (größe + 3) : 4.
+            status | Fehler = p/schatten/VersucheReserviere(worte).
+            wenn status/IstNio()
+            {
+                D3dEntferne(p/ressource).
+                ergo keiner; status.
+            }
+            für i | 0..worte { p/schatten/Anhängen(0). }
+            k; g; gelegt |= ego/puffer/VersucheLege(p; ego/Wirt()).
+            wenn gelegt/IstNio()
+            {
+                D3dEntferne(p/ressource).
+                p/schatten/Freigeben().
+                ergo keiner; gelegt.
+            }
+            ergo { /kennung = k; /generation = g }; /KeinFehler.
+        }
+
+        SchreibePuffer || (*ego; puffer | Puffergriff; daten | []N8; ab | N64 = 0)
+        {
+            p | *D3dPuffer = ego/puffer/Zeiger(puffer/kennung; puffer/generation).
+            wenn ab > p/größe ∨ daten/länge > p/größe - ab
+            {
+                StdKern/Panik(»Grafikeinheit: Schreiben hinter das Ende des Puffers«).
+            }
+            wenn daten/länge == 0 { ergo. }
+            ## Ein aufgezeichnetes Zeichnen muss noch den alten Inhalt sehen
+            wenn p/benutzt == ego/abgabe { ego/Abgeben(). }
+            SpeicherKopieren(p/speicher + ab; daten/daten; daten/länge).
+            worte | []N32 = p/schatten/Sicht().
+            bytes | []N8 = AlsBytes(worte).
+            SpeicherKopieren(bytes/daten + ab; daten/daten; daten/länge).
+        }
+
+        ZerstörePuffer || (*ego; puffer | Puffergriff)
+        {
+            p | *D3dPuffer = ego/puffer/Zeiger(puffer/kennung; puffer/generation).
+            wenn p/benutzt == ego/abgabe { ego/Abgeben(). }
+            alt | D3dPuffer = ego/puffer/Entferne(puffer/kennung; puffer/generation).
+            D3dEntferne(alt/ressource).
+            alt/schatten/Freigeben().
+        }
+
+        ErstelleTextur || (*ego; format | Texturformat; breite | N64; höhe | N64)
+            -> (textur | Texturgriff = {}; fehler | Fehler = /KeinFehler)
+        {
+            t; f |= ego/NeueTextur(format; breite; höhe; unwahr).
+            ergo t; f.
+        }
+
+        SchreibeTextur || (*ego; textur | Texturgriff; bild | *Bild)
+        {
+            t | *D3dTextur = ego/Textur(textur).
+            weiche t/format
+            {
+                /Rgba8    => {}
+                /Tiefe32F => { StdKern/Panik(»Grafikeinheit: eine Tiefentextur nimmt kein Bild an«). }
+            }
+            wenn bild/breite != t/breite ∨ bild/höhe != t/höhe
+            {
+                StdKern/Panik(»Grafikeinheit: Bild und Textur sind verschieden groß«).
+            }
+            kern | *D3dKern = ego/Kern().
+            zeile | N64 = (t/breite * 4 + 255) : 256 * 256.
+            art | DxRessourcenArt = D3dPufferArt(zeile * t/höhe).
+            oben; f |= D3dRessource(kern/gerät; 2; &art; 2755).
+            wenn f/IstNio() { StdKern/Panik(»Grafikeinheit: kein Speicher zum Hochladen der Textur«). }
+            puffer | *DxRessource = DxWert(oben).
+            ziel | [*]N8 = D3dBilde(puffer).
+            pixel | []Farbe = bild/Pixel().
+            quelle | []N8 = AlsBytes(pixel).
+            für y | N64(0)..t/höhe
+            {
+                SpeicherKopieren(ziel + y * zeile; quelle/daten + y * t/breite * 4; t/breite * 4).
+            }
+            ego/Wechsle(t; 1024).      ## COPY_DEST
+            liste | *DxListe = ego/Aufnehmen().
+            in_textur; in_puffer |= ego/Kopierorte(t/ressource; puffer; t/breite; t/höhe; zeile).
+            liste/tabelle/CopyTextureRegion(liste; &in_textur; 0; 0; 0; &in_puffer; /Nichts).
+            ego/Abgeben().
+            D3dEntferne(puffer).
+        }
+
+        LeseTextur || (*ego; textur | Texturgriff; wirt | *dyn Speicherwirt = umgebung/speicherwirt)
+            -> (bild | Bild = {}; fehler | Fehler = /KeinFehler)
+        {
+            t | *D3dTextur = ego/Textur(textur).
+            weiche t/format
+            {
+                /Rgba8    => {}
+                /Tiefe32F => { StdKern/Panik(»Grafikeinheit: eine Tiefentextur ist kein Bild«). }
+            }
+            kopie; status |= Bild/VersucheNeu(t/breite; t/höhe; {}; wirt).
+            wenn status/IstNio() { ergo kopie; status. }
+            kern | *D3dKern = ego/Kern().
+            zeile | N64 = (t/breite * 4 + 255) : 256 * 256.
+            art | DxRessourcenArt = D3dPufferArt(zeile * t/höhe).
+            unten; f |= D3dRessource(kern/gerät; 3; &art; 1024).
+            wenn f/IstNio() { ergo kopie; f. }
+            puffer | *DxRessource = DxWert(unten).
+            ego/Wechsle(t; 2048).      ## COPY_SOURCE
+            liste | *DxListe = ego/Aufnehmen().
+            in_textur; in_puffer |= ego/Kopierorte(t/ressource; puffer; t/breite; t/höhe; zeile).
+            liste/tabelle/CopyTextureRegion(liste; &in_puffer; 0; 0; 0; &in_textur; /Nichts).
+            ego/Abgeben().
+            daten | Option[[*]N8] = /Nichts.
+            D3dGut(puffer/tabelle/Map(puffer; 0; /Nichts; &daten); »Map zum Zurücklesen«).
+            quelle | [*]N8 = DxWert(daten).
+            pixel | []Farbe = kopie/Pixel().
+            ziel | []N8 = AlsBytes(pixel).
+            für y | N64(0)..t/höhe
+            {
+                SpeicherKopieren(ziel/daten + y * t/breite * 4; quelle + y * zeile; t/breite * 4).
+            }
+            puffer/tabelle/Unmap(puffer; 0; /Nichts).
+            D3dEntferne(puffer).
+            ergo kopie; /KeinFehler.
+        }
+
+        TexturGröße || (*ego; textur | Texturgriff) -> (breite | N64; höhe | N64)
+        {
+            t | *D3dTextur = ego/Textur(textur).
+            ergo t/breite; t/höhe.
+        }
+
+        ZerstöreTextur || (*ego; textur | Texturgriff)
+        {
+            t | *D3dTextur = ego/Textur(textur).
+            wenn t/geliehen { StdKern/Panik(»Grafikeinheit: die Textur gehört einer Oberfläche«). }
+            ego/VerwerfeTextur(textur).
+        }
+
+        ErstelleAbtaster || (*ego; art | Abtasterbeschreibung)
+            -> (abtaster | Abtastergriff = {}; fehler | Fehler = /KeinFehler)
+        {
+            k; g; f |= ego/abtaster/VersucheLege(art; ego/Wirt()).
+            ergo { /kennung = k; /generation = g }; f.
+        }
+
+        ZerstöreAbtaster || (*ego; abtaster | Abtastergriff)
+        {
+            ego/abtaster/Entferne(abtaster/kennung; abtaster/generation).
+        }
+
+        ErstelleShader || (*ego; shader | *dyn Shader) -> (griff | Shadergriff = {}; fehler | Fehler = /KeinFehler)
+        {
+            keiner | Shadergriff = {}.
+            kern | *D3dKern = ego/Kern().
+            quelle |= shader/HlslQuelle().
+            vs | *DxBlob = D3dÜbersetze(kern; quelle; »sss_vs«/daten; »vs_5_1«/daten).
+            ps | *DxBlob = D3dÜbersetze(kern; quelle; »sss_ps«/daten; »ps_5_1«/daten).
+            sh | D3dShader = { /shader = shader; /vs = vs; /ps = ps }.
+            k; g; f |= ego/shader/VersucheLege(sh; ego/Wirt()).
+            wenn f/IstNio()
+            {
+                a |= vs/tabelle/Release(vs).
+                b |= ps/tabelle/Release(ps).
+                ergo keiner; f.
+            }
+            ergo { /kennung = k; /generation = g }; /KeinFehler.
+        }
+
+        ZerstöreShader || (*ego; shader | Shadergriff)
+        {
+            alt | D3dShader = ego/shader/Entferne(shader/kennung; shader/generation).
+            a |= alt/vs/tabelle/Release(alt/vs).
+            b |= alt/ps/tabelle/Release(alt/ps).
+        }
+
+        ErstelleRohrleitung || (*ego; beschreibung | *Rohrleitungsbeschreibung)
+            -> (rohrleitung | Rohrleitungsgriff = {}; fehler | Fehler = /KeinFehler)
+        {
+            b | Rohrleitungsbeschreibung = *beschreibung.
+            ego/shader/Zeiger(b/shader/kennung; b/shader/generation).
+            wenn b/übergaben > 8 { StdKern/Panik(»Grafikeinheit: höchstens 8 Übergaben«). }
+            wenn b/layout/anzahl > 8 { StdKern/Panik(»Grafikeinheit: höchstens 8 Attribute«). }
+            für i | 0..b/layout/anzahl
+            {
+                a | Scheitelattribut = b/layout/attribute[i].
+                wenn a/versatz > b/layout/abstand ∨ b/layout/abstand - a/versatz < AttributGröße(a/format)
+                {
+                    StdKern/Panik(»Grafikeinheit: ein Attribut ragt über den Scheitel hinaus«).
+                }
+            }
+            r | D3dRohr = { /beschreibung = b; /mit_tiefe = /Nichts; /ohne_tiefe = /Nichts; /benutzt = 0 }.
+            k; g; f |= ego/rohrleitungen/VersucheLege(r; ego/Wirt()).
+            ergo { /kennung = k; /generation = g }; f.
+        }
+
+        ZerstöreRohrleitung || (*ego; rohrleitung | Rohrleitungsgriff)
+        {
+            r | *D3dRohr = ego/rohrleitungen/Zeiger(rohrleitung/kennung; rohrleitung/generation).
+            wenn r/benutzt == ego/abgabe { ego/Abgeben(). }
+            alt | D3dRohr = ego/rohrleitungen/Entferne(rohrleitung/kennung; rohrleitung/generation).
+            ego/VerwerfeRohr(alt).
+        }
+
+        ErstelleOberfläche || (*ego; fenster | *Fenster)
+            -> (oberfläche | Oberfläche = {}; fehler | Fehler = /KeinFehler)
+        {
+            keine | Oberfläche = {}.
+            breite; höhe |= fenster/Größe().
+            wenn breite == 0 ∨ höhe == 0 { ergo keine; /UngültigesArgument. }
+            hwnd | Option[[*]N8] = /Nichts.
+            weiche fenster/Oberfläche()
+            {
+                /Win32 { /hwnd = h; .. } => { hwnd = /Etwas(h). }
+                sonst => {}
+            }
+            wenn ¬DxDa(hwnd) { ergo keine; /UngültigesArgument. }
+            kern | *D3dKern = ego/Kern().
+            textur; f |= ego/NeueTextur(/Rgba8; breite; höhe; wahr).
+            wenn f/IstNio() { ergo keine; f. }
+            art | DxKettenArt = { /breite = N32(breite); /höhe = N32(höhe); /format = 28; /stereo = 0; /muster = 1;
+                                  /güte = 0; /verwendung = 32; /anzahl = 2; /strecken = 0; /tausch = 4; /alpha = 0;
+                                  /merkmale = 0 }.
+            kette | Option[*DxKette] = /Nichts.
+            ergebnis |= kern/fabrik/tabelle/CreateSwapChainForHwnd(kern/fabrik; kern/schlange; DxWert(hwnd); &art; /Nichts; /Nichts; &kette).
+            wenn ergebnis < 0
+            {
+                ego/VerwerfeTextur(textur).
+                ## DXGI_ERROR_NOT_CURRENTLY_AVAILABLE: ohne Desktop (Dienste, Sitzung 0) gibt es keine Swapchain
+                wenn ergebnis == -2005270494 { ergo keine; /NichtUnterstützt. }
+                ergo keine; D3dFehler(ergebnis).
+            }
+            ## Alt+Eingabe schaltet nicht am Programm vorbei auf Vollbild
+            rest |= kern/fabrik/tabelle/MakeWindowAssociation(kern/fabrik; DxWert(hwnd); 2).
+            o | D3dOberfläche = { /fenster = fenster; /textur = textur; /kette = DxWert(kette) }.
+            k; g; gelegt |= ego/oberflächen/VersucheLege(o; ego/Wirt()).
+            wenn gelegt/IstNio()
+            {
+                weg |= o/kette/tabelle/Release(o/kette).
+                ego/VerwerfeTextur(textur).
+                ergo keine; gelegt.
+            }
+            ergo { /kennung = k; /generation = g }; /KeinFehler.
+        }
+
+        GrößeSetzen || (*ego; oberfläche | Oberfläche; breite | N64; höhe | N64) -> Fehler
+        {
+            ego/Einzelbildprüfung().
+            o | *D3dOberfläche = ego/oberflächen/Zeiger(oberfläche/kennung; oberfläche/generation).
+            t | *D3dTextur = ego/Textur(o/textur).
+            wenn t/breite == breite ∧ t/höhe == höhe { ergo /KeinFehler. }
+            ## Erst anlegen: scheitert das, bleibt die alte gültig
+            neu; f |= ego/NeueTextur(/Rgba8; breite; höhe; wahr).
+            wenn f/IstNio() { ergo f. }
+            ego/Abgeben().
+            ergebnis |= o/kette/tabelle/ResizeBuffers(o/kette; 2; N32(breite); N32(höhe); 28; 0).
+            wenn ergebnis < 0
+            {
+                ego/VerwerfeTextur(neu).
+                ergo D3dFehler(ergebnis).
+            }
+            ego/VerwerfeTextur(o/textur).
+            o/textur = neu.
+            ergo /KeinFehler.
+        }
+
+        AktuelleTextur || (*ego; oberfläche | Oberfläche) -> Texturgriff
+        {
+            o | *D3dOberfläche = ego/oberflächen/Zeiger(oberfläche/kennung; oberfläche/generation).
+            ergo o/textur.
+        }
+
+        Präsentieren || (*ego; oberfläche | Oberfläche) -> Fehler
+        {
+            ego/Einzelbildprüfung().
+            o | *D3dOberfläche = ego/oberflächen/Zeiger(oberfläche/kennung; oberfläche/generation).
+            wenn ego/verloren { ergo /GrafikFehler. }
+            t | *D3dTextur = ego/Textur(o/textur).
+            nummer |= o/kette/tabelle/GetCurrentBackBufferIndex(o/kette).
+            kennung | DxGuid = DxKennungRessource().
+            hinten | Option[*DxRessource] = /Nichts.
+            geholt |= o/kette/tabelle/GetBuffer(o/kette; nummer; &kennung; &hinten).
+            wenn geholt < 0 { ergo /GrafikFehler. }
+            ziel | *DxRessource = DxWert(hinten).
+            ego/Wechsle(t; 2048).
+            ego/Schranke(ziel; 0; 1024).
+            liste | *DxListe = ego/Aufnehmen().
+            nach | DxKopierOrt = { /ressource = ziel; /art = 0; /versatz = 0; /format = 0; /breite = 0; /höhe = 0;
+                                   /tiefe = 0; /zeile = 0 }.
+            von | DxKopierOrt = nach.
+            von/ressource = t/ressource.
+            liste/tabelle/CopyTextureRegion(liste; &nach; 0; 0; 0; &von; /Nichts).
+            ego/Schranke(ziel; 1024; 0).
+            ego/Abgeben().
+            D3dEntferne(ziel).
+            gezeigt |= o/kette/tabelle/Present(o/kette; 1; 0).
+            wenn gezeigt < 0 ∨ ego/verloren
+            {
+                ego/verloren = wahr.
+                ergo /GrafikFehler.
+            }
+            ergo /KeinFehler.
+        }
+
+        ZerstöreOberfläche || (*ego; oberfläche | Oberfläche)
+        {
+            ego/Einzelbildprüfung().
+            o | D3dOberfläche = ego/oberflächen/Entferne(oberfläche/kennung; oberfläche/generation).
+            ego/Abgeben().
+            rest |= o/kette/tabelle/Release(o/kette).
+            ego/VerwerfeTextur(o/textur).
+        }
+
+        EinzelbildBeginnen || (*ego)
+        {
+            ego/Einzelbildprüfung().
+            ego/zustand/im_einzelbild = wahr.
+        }
+
+        DurchgangBeginnen || (*ego; durchgang | *Durchgang)
+        {
+            wenn ¬ego/zustand/im_einzelbild { StdKern/Panik(»Grafikeinheit: Durchgang außerhalb eines Einzelbilds«). }
+            wenn ego/zustand/im_durchgang { StdKern/Panik(»Grafikeinheit: der Durchgang ist noch nicht beendet«). }
+            kern | *D3dKern = ego/Kern().
+            farbe | *D3dTextur = ego/Textur(durchgang/farbe).
+            weiche farbe/format
+            {
+                /Rgba8    => {}
+                /Tiefe32F => { StdKern/Panik(»Grafikeinheit: das Farbziel muss Rgba8 sein«). }
+            }
+            breite | N64 = farbe/breite.
+            höhe | N64 = farbe/höhe.
+            weiche durchgang/farbe_leeren
+            {
+                /Nichts   => {}
+                /Etwas(f) =>
+                {
+                    ego/Wechsle(farbe; 4).
+                    liste | *DxListe = ego/Aufnehmen().
+                    kern/gerät/tabelle/CreateRenderTargetView(kern/gerät; farbe/ressource; /Nichts; kern/ziel_stelle).
+                    teil | D32 = 1,0 : 255,0.
+                    werte | [4]D32.
+                    werte[0] = D32(f/r) * teil.
+                    werte[1] = D32(f/g) * teil.
+                    werte[2] = D32(f/b) * teil.
+                    werte[3] = D32(f/a) * teil.
+                    liste/tabelle/ClearRenderTargetView(liste; kern/ziel_stelle; werte/daten; 0; /Nichts).
+                }
+            }
+            weiche durchgang/tiefe
+            {
+                /Nichts   => {}
+                /Etwas(t) =>
+                {
+                    tiefe | *D3dTextur = ego/Textur(t).
+                    weiche tiefe/format
+                    {
+                        /Rgba8    => { StdKern/Panik(»Grafikeinheit: das Tiefenziel muss Tiefe32F sein«). }
+                        /Tiefe32F => {}
+                    }
+                    wenn tiefe/breite != breite ∨ tiefe/höhe != höhe
+                    {
+                        StdKern/Panik(»Grafikeinheit: Farb- und Tiefenziel sind verschieden groß«).
+                    }
+                    weiche durchgang/tiefe_leeren
+                    {
+                        /Nichts   => {}
+                        /Etwas(w) =>
+                        {
+                            ego/Wechsle(tiefe; 16).
+                            liste | *DxListe = ego/Aufnehmen().
+                            ego/TiefenSicht(tiefe/ressource).
+                            liste/tabelle/ClearDepthStencilView(liste; kern/tiefen_stelle; 1; w; 0; 0; /Nichts).
+                        }
+                    }
+                }
+            }
+            z | D3dZustand = {}.
+            z/im_einzelbild = wahr.
+            z/im_durchgang = wahr.
+            z/ziele = *durchgang.
+            z/sichtfeld = { /x = 0; /y = 0; /breite = D32(breite); /höhe = D32(höhe) }.
+            z/bereich = { /x = 0; /y = 0; /breite = breite; /höhe = höhe }.
+            ego/zustand = z.
+        }
+
+        SetzeSichtfeld || (*ego; sichtfeld | Sichtfeld)
+        {
+            ego/Durchgangsprüfung().
+            s | Sichtfeld = sichtfeld.
+            wenn ¬(s/breite >= 0 ∧ s/breite <= 65536 ∧ s/höhe >= 0 ∧ s/höhe <= 65536
+                   ∧ s/x >= -65536 ∧ s/x <= 65536 ∧ s/y >= -65536 ∧ s/y <= 65536)
+            {
+                StdKern/Panik(»Grafikeinheit: unbrauchbares Sichtfeld«).
+            }
+            ego/zustand/sichtfeld = s.
+        }
+
+        SetzeSchnittbereich || (*ego; bereich | Schnittbereich)
+        {
+            ego/Durchgangsprüfung().
+            ego/zustand/bereich = bereich.
+        }
+
+        SetzeRohrleitung || (*ego; rohrleitung | Rohrleitungsgriff)
+        {
+            ego/Durchgangsprüfung().
+            ego/rohrleitungen/Zeiger(rohrleitung/kennung; rohrleitung/generation).
+            ego/zustand/rohrleitung = /Etwas(rohrleitung).
+        }
+
+        SetzeScheitelpuffer || (*ego; puffer | Puffergriff; versatz | N64 = 0)
+        {
+            ego/Durchgangsprüfung().
+            ego/puffer/Zeiger(puffer/kennung; puffer/generation).
+            ego/zustand/scheitel = /Etwas(puffer).
+            ego/zustand/scheitel_ab = versatz.
+        }
+
+        SetzeIndexpuffer || (*ego; puffer | Puffergriff; art | Indexart = /Voll)
+        {
+            ego/Durchgangsprüfung().
+            ego/puffer/Zeiger(puffer/kennung; puffer/generation).
+            ego/zustand/index = /Etwas(puffer).
+            ego/zustand/index_art = art.
+        }
+
+        SetzeBindungen || (*ego; platz | N64; textur | Texturgriff; abtaster | Abtastergriff)
+        {
+            ego/Durchgangsprüfung().
+            wenn platz >= 4 { StdKern/Panik(»Grafikeinheit: es gibt die Texturplätze 0..3«). }
+            ego/Textur(textur).
+            ego/abtaster/Zeiger(abtaster/kennung; abtaster/generation).
+            b | D3dBindung = { /textur = textur; /abtaster = abtaster }.
+            ego/zustand/bindungen[platz] = /Etwas(b).
+        }
+
+        Zeichne || (*ego; anzahl | N64; erster | N64 = 0)
+        {
+            ego/Raster(anzahl; erster; unwahr; 0).
+        }
+
+        ZeichneIndiziert || (*ego; anzahl | N64; erster | N64 = 0; basis | G64 = 0)
+        {
+            ego/Raster(anzahl; erster; wahr; basis).
+        }
+
+        DurchgangBeenden || (*ego)
+        {
+            ego/Durchgangsprüfung().
+            ego/zustand/im_durchgang = unwahr.
+        }
+
+        EinzelbildBeenden || (*ego)
+        {
+            wenn ¬ego/zustand/im_einzelbild { StdKern/Panik(»Grafikeinheit: kein Einzelbild begonnen«). }
+            wenn ego/zustand/im_durchgang { StdKern/Panik(»Grafikeinheit: der Durchgang ist noch nicht beendet«). }
+            ego/Abgeben().
+            ego/zustand/im_einzelbild = unwahr.
+        }
+
+        Freigeben || (*ego)
+        {
+            weiche ego/kern
+            {
+                /Nichts => { ergo. }
+                /Etwas(kern) =>
+                {
+                    ego/Abgeben().
+                    oberflächen | []Griffeintrag[D3dOberfläche] = ego/oberflächen/einträge/Sicht().
+                    für i | 0..oberflächen/länge
+                    {
+                        wenn oberflächen[i]/belegt
+                        {
+                            k | *DxKette = oberflächen[i]/wert/kette.
+                            a |= k/tabelle/Release(k).
+                        }
+                    }
+                    puffer | []Griffeintrag[D3dPuffer] = ego/puffer/einträge/Sicht().
+                    für i | 0..puffer/länge
+                    {
+                        wenn puffer[i]/belegt
+                        {
+                            D3dEntferne(puffer[i]/wert/ressource).
+                            puffer[i]/wert/schatten/Freigeben().
+                        }
+                    }
+                    texturen | []Griffeintrag[D3dTextur] = ego/texturen/einträge/Sicht().
+                    für i | 0..texturen/länge
+                    {
+                        wenn texturen[i]/belegt { D3dEntferne(texturen[i]/wert/ressource). }
+                    }
+                    shader | []Griffeintrag[D3dShader] = ego/shader/einträge/Sicht().
+                    für i | 0..shader/länge
+                    {
+                        wenn shader[i]/belegt
+                        {
+                            vs | *DxBlob = shader[i]/wert/vs.
+                            ps | *DxBlob = shader[i]/wert/ps.
+                            b |= vs/tabelle/Release(vs).
+                            c |= ps/tabelle/Release(ps).
+                        }
+                    }
+                    rohre | []Griffeintrag[D3dRohr] = ego/rohrleitungen/einträge/Sicht().
+                    für i | 0..rohre/länge
+                    {
+                        wenn rohre[i]/belegt { ego/VerwerfeRohr(rohre[i]/wert). }
+                    }
+                    weiche kern/wurzel
+                    {
+                        /Etwas(w) => { d |= w/tabelle/Release(w). }
+                        /Nichts => {}
+                    }
+                    weiche kern/meldungen
+                    {
+                        /Etwas(m) => { e |= m/tabelle/Release(m). }
+                        /Nichts => {}
+                    }
+                    D3dEntferne(kern/konstanten).
+                    D3dEntferne(kern/leer).
+                    f |= kern/ziel_haufen/tabelle/Release(kern/ziel_haufen).
+                    g |= kern/tiefen_haufen/tabelle/Release(kern/tiefen_haufen).
+                    h |= kern/lese_haufen/tabelle/Release(kern/lese_haufen).
+                    j |= kern/abtaster_haufen/tabelle/Release(kern/abtaster_haufen).
+                    l |= kern/zaun/tabelle/Release(kern/zaun).
+                    n |= kern/liste/tabelle/Release(kern/liste).
+                    o |= kern/vergeber/tabelle/Release(kern/vergeber).
+                    p |= kern/schlange/tabelle/Release(kern/schlange).
+                    q |= kern/gerät/tabelle/Release(kern/gerät).
+                    r |= kern/fabrik/tabelle/Release(kern/fabrik).
+                    rest |= DxSystem/Schließe(kern/ereignis).
+                    Freigeben(kern; ego/Wirt()).
+                }
+            }
+            ego/puffer/Leeren().
+            ego/texturen/Leeren().
+            ego/abtaster/Leeren().
+            ego/shader/Leeren().
+            ego/rohrleitungen/Leeren().
+            ego/oberflächen/Leeren().
+            ego/zustand = {}.
+            ego/kern = /Nichts.
+        }
+    }
+}
+sonst
+{
+    ##* D3D12 gibt es nur unter Windows: `Neu` liefert hier `NichtUnterstützt`.
+    D3D12Grafikeinheit || schablone { wirt | Option[*dyn Speicherwirt]. }
+
+    D3dFehlt || ()
+    {
+        StdKern/Panik(»Grafikeinheit: D3D12 gibt es nur unter Windows«).
+    }
+
+    impl D3D12Grafikeinheit
+    {
+        Neu || (software | Bool = unwahr; prüfschicht | Bool = unwahr; wirt | *dyn Speicherwirt = umgebung/speicherwirt)
+            -> (einheit | Ego = {}; fehler | Fehler = /KeinFehler)
+        {
+            keine | Ego = {}.
+            ergo keine; /NichtUnterstützt.
+        }
+
+        Prüfmeldungen || (*ego) -> N64 { ergo 0. }
+    }
+
+    impl Grafikeinheit für D3D12Grafikeinheit
+    {
+        ErstellePuffer || (*ego; größe | N64) -> (puffer | Puffergriff = {}; fehler | Fehler = /KeinFehler) { D3dFehlt(). unerreichbar. }
+        SchreibePuffer || (*ego; puffer | Puffergriff; daten | []N8; ab | N64 = 0) { D3dFehlt(). }
+        ZerstörePuffer || (*ego; puffer | Puffergriff) { D3dFehlt(). }
+        ErstelleTextur || (*ego; format | Texturformat; breite | N64; höhe | N64)
+            -> (textur | Texturgriff = {}; fehler | Fehler = /KeinFehler) { D3dFehlt(). unerreichbar. }
+        SchreibeTextur || (*ego; textur | Texturgriff; bild | *Bild) { D3dFehlt(). }
+        LeseTextur || (*ego; textur | Texturgriff; wirt | *dyn Speicherwirt = umgebung/speicherwirt)
+            -> (bild | Bild = {}; fehler | Fehler = /KeinFehler) { D3dFehlt(). unerreichbar. }
+        TexturGröße || (*ego; textur | Texturgriff) -> (breite | N64; höhe | N64) { D3dFehlt(). unerreichbar. }
+        ZerstöreTextur || (*ego; textur | Texturgriff) { D3dFehlt(). }
+        ErstelleAbtaster || (*ego; art | Abtasterbeschreibung)
+            -> (abtaster | Abtastergriff = {}; fehler | Fehler = /KeinFehler) { D3dFehlt(). unerreichbar. }
+        ZerstöreAbtaster || (*ego; abtaster | Abtastergriff) { D3dFehlt(). }
+        ErstelleShader || (*ego; shader | *dyn Shader) -> (griff | Shadergriff = {}; fehler | Fehler = /KeinFehler) { D3dFehlt(). unerreichbar. }
+        ZerstöreShader || (*ego; shader | Shadergriff) { D3dFehlt(). }
+        ErstelleRohrleitung || (*ego; beschreibung | *Rohrleitungsbeschreibung)
+            -> (rohrleitung | Rohrleitungsgriff = {}; fehler | Fehler = /KeinFehler) { D3dFehlt(). unerreichbar. }
+        ZerstöreRohrleitung || (*ego; rohrleitung | Rohrleitungsgriff) { D3dFehlt(). }
+        ErstelleOberfläche || (*ego; fenster | *Fenster)
+            -> (oberfläche | Oberfläche = {}; fehler | Fehler = /KeinFehler) { D3dFehlt(). unerreichbar. }
+        GrößeSetzen || (*ego; oberfläche | Oberfläche; breite | N64; höhe | N64) -> Fehler { D3dFehlt(). unerreichbar. }
+        AktuelleTextur || (*ego; oberfläche | Oberfläche) -> Texturgriff { D3dFehlt(). unerreichbar. }
+        Präsentieren || (*ego; oberfläche | Oberfläche) -> Fehler { D3dFehlt(). unerreichbar. }
+        ZerstöreOberfläche || (*ego; oberfläche | Oberfläche) { D3dFehlt(). }
+        EinzelbildBeginnen || (*ego) { D3dFehlt(). }
+        DurchgangBeginnen || (*ego; durchgang | *Durchgang) { D3dFehlt(). }
+        SetzeSichtfeld || (*ego; sichtfeld | Sichtfeld) { D3dFehlt(). }
+        SetzeSchnittbereich || (*ego; bereich | Schnittbereich) { D3dFehlt(). }
+        SetzeRohrleitung || (*ego; rohrleitung | Rohrleitungsgriff) { D3dFehlt(). }
+        SetzeScheitelpuffer || (*ego; puffer | Puffergriff; versatz | N64 = 0) { D3dFehlt(). }
+        SetzeIndexpuffer || (*ego; puffer | Puffergriff; art | Indexart = /Voll) { D3dFehlt(). }
+        SetzeBindungen || (*ego; platz | N64; textur | Texturgriff; abtaster | Abtastergriff) { D3dFehlt(). }
+        Zeichne || (*ego; anzahl | N64; erster | N64 = 0) { D3dFehlt(). }
+        ZeichneIndiziert || (*ego; anzahl | N64; erster | N64 = 0; basis | G64 = 0) { D3dFehlt(). }
+        DurchgangBeenden || (*ego) { D3dFehlt(). }
+        EinzelbildBeenden || (*ego) { D3dFehlt(). }
+        Freigeben || (*ego) { }
+    }
+}

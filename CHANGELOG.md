@@ -7,6 +7,7 @@ Das Format orientiert sich an [Keep a Changelog](https://keepachangelog.com/de/1
 ## [Unreleased]
 
 ### Hinzugefügt
+- **`std/grafik/d3d12.sss` (`sss-heb.9`), Windows:** `D3D12Grafikeinheit` erfüllt den Vertrag `Grafikeinheit` auf der Grafikkarte oder mit WARP, mit Swapchain für Fenster und D3D12-Prüfschicht; Shader kommen aus dem HLSL-Übersetzer. Außerhalb von Windows liefert `Neu` `NichtUnterstützt`. Beispiel `d/beispiel_d3d12.sss`; `d/beispiel_wuerfel.sss` zeichnet damit, wenn möglich.
 - **Shader-Übersetzer nach HLSL (`sss-heb.8`):** `#lade "std/grafik/hlsl.sss"` übersetzt jedes `impl Shader` nach Shader Model 5.1; `shader/HlslQuelle()` liefert die Quelle. Was sich nicht übersetzen lässt, ist ein Erstellungsfehler mit Fundstelle. Neu in `std/speicher.sss`: `ObjektAlsBytes`. Beispiel `d/beispiel_hlsl.sss`.
 - **C-Funktionszeiger `fremd (…) -> R` (`sss-heb.7`), in VM und nativ:** SSS ruft Zeiger, die C liefert (Rückgabe, Ausgabeparameter, Tabellen wie bei COM, `GetProcAddress`), mit denselben Typregeln wie `fremd`-Routinen samt Schablonen als Wert. Beispiel `d/beispiel_fremd_zeiger.sss`.
 

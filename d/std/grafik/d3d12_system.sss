@@ -1,0 +1,597 @@
+## Standardmodul: D3D12, DXGI und D3DCompile (Unterbau von »std/grafik/d3d12.sss«)
+##
+## Die COM-Tabellen stehen in der Reihenfolge der Kopfdateien des Windows-SDK, ungenutzte Plätze als
+## Lücken. Die Prüfung »std/grafik/d3d12: COM-Tabellen und Strukturen« vergleicht Plätze und Größen mit
+## diesen Kopfdateien. Die DLLs werden erst zur Laufzeit geholt: ohne D3D12 startet das Programm trotzdem.
+
+#lade "../speicher.sss"
+
+#wenn BETRIEBSSYSTEM == /Windows
+{
+    ## --- Strukturen, wie in C (x64); Wahrheitswerte sind BOOL = G32 -----------------------------------
+
+    DxGuid || schablone ## C: GUID
+    {
+        a    | N32.
+        b, c | N16.
+        d    | [8]N8.
+    }
+
+    DxStelle    || schablone { wert | N64. } ## C: D3D12_CPU_DESCRIPTOR_HANDLE
+    DxGpuStelle || schablone { wert | N64. } ## C: D3D12_GPU_DESCRIPTOR_HANDLE
+
+    DxSchlangenArt || schablone ## C: D3D12_COMMAND_QUEUE_DESC
+    {
+        art, rang, merkmale | G32.
+        knoten              | N32.
+    }
+
+    DxHaufenArt || schablone ## C: D3D12_DESCRIPTOR_HEAP_DESC
+    {
+        art      | G32.
+        anzahl   | N32.
+        merkmale | G32.
+        knoten   | N32.
+    }
+
+    DxHaldenArt || schablone ## C: D3D12_HEAP_PROPERTIES
+    {
+        art, seiten, speicher | G32.
+        erzeuger, sichtbar    | N32.
+    }
+
+    DxRessourcenArt || schablone ## C: D3D12_RESOURCE_DESC
+    {
+        dimension     | G32.
+        ausrichtung   | N64.
+        breite        | N64.
+        höhe          | N32.
+        tiefe, stufen | N16.
+        format        | G32.
+        muster        | N32.
+        güte          | N32.
+        anordnung     | G32.
+        merkmale      | G32.
+    }
+
+    DxBereich || schablone { anfang, ende | N64. } ## C: D3D12_RANGE
+
+    DxSchranke || schablone ## C: D3D12_RESOURCE_BARRIER
+    {
+        art, merkmale | G32.
+        ressource     | *DxRessource.
+        teil          | N32.
+        vorher, nachher | G32.
+    }
+
+    ## Bei `art == 0` steht die Nummer des Teils in `versatz`
+    DxKopierOrt || schablone ## C: D3D12_TEXTURE_COPY_LOCATION
+    {
+        ressource | *DxRessource.
+        art       | G32.
+        versatz   | N64.
+        format    | G32.
+        breite, höhe, tiefe, zeile | N32.
+    }
+
+    DxSichtfeld || schablone { x, y, breite, höhe, nah, fern | D32. } ## C: D3D12_VIEWPORT
+    DxRechteck  || schablone { links, oben, rechts, unten | G32. }   ## C: D3D12_RECT
+
+    DxScheitelSicht || schablone ## C: D3D12_VERTEX_BUFFER_VIEW
+    {
+        ort            | N64.
+        größe, abstand | N32.
+    }
+
+    DxIndexSicht || schablone ## C: D3D12_INDEX_BUFFER_VIEW
+    {
+        ort    | N64.
+        größe  | N32.
+        format | G32.
+    }
+
+    DxTiefenSicht || schablone ## C: D3D12_DEPTH_STENCIL_VIEW_DESC
+    {
+        format, dimension, merkmale | G32.
+        rest                        | [3]N32.
+    }
+
+    DxLeseSicht || schablone ## C: D3D12_SHADER_RESOURCE_VIEW_DESC (2D-Textur)
+    {
+        format, dimension | G32.
+        zuordnung         | N32.
+        füll              | N32.  ## die Union dahinter beginnt bei 16
+        stufe_ab, stufen  | N32.
+        ebene             | N32.
+        stufe_min         | D32.
+        rest              | [2]N32.
+    }
+
+    DxAbtasterArt || schablone ## C: D3D12_SAMPLER_DESC
+    {
+        filter       | G32.
+        u, v, w      | G32.
+        verschiebung | D32.
+        anisotropie  | N32.
+        vergleich    | G32.
+        rand         | [4]D32.
+        stufe_min, stufe_max | D32.
+    }
+
+    DxCode || schablone ## C: D3D12_SHADER_BYTECODE
+    {
+        daten | Option[[*]N8].
+        länge | N64.
+    }
+
+    DxStrom || schablone ## C: D3D12_STREAM_OUTPUT_DESC
+    {
+        deklaration | Option[*N8].
+        einträge    | N32.
+        abstände    | Option[*N8].
+        anzahl      | N32.
+        gerastert   | N32.
+    }
+
+    DxZielMischung || schablone ## C: D3D12_RENDER_TARGET_BLEND_DESC
+    {
+        mischen, logisch                             | G32.
+        quelle, ziel, rechnung                       | G32.
+        quelle_alpha, ziel_alpha, rechnung_alpha     | G32.
+        logik                                        | G32.
+        maske                                        | N8.
+    }
+
+    DxMischung || schablone ## C: D3D12_BLEND_DESC
+    {
+        abdeckung, je_ziel | G32.
+        ziele              | [8]DxZielMischung.
+    }
+
+    DxRasterArt || schablone ## C: D3D12_RASTERIZER_DESC
+    {
+        füllung, ausblenden, gegen_uhrzeiger | G32.
+        tiefen_versatz                       | G32.
+        versatz_grenze, versatz_steigung     | D32.
+        tiefen_beschnitt, mehrfach, glättung | G32.
+        erzwungene_proben                    | N32.
+        vorsichtig                           | G32.
+    }
+
+    DxSchablonenSeite || schablone { scheitern, tiefe_scheitern, bestehen, vergleich | G32. } ## C: D3D12_DEPTH_STENCILOP_DESC
+
+    DxTiefenArt || schablone ## C: D3D12_DEPTH_STENCIL_DESC
+    {
+        prüfen, schreiben, vergleich | G32.
+        schablone_ein                | G32.
+        lesemaske, schreibmaske      | N8.
+        vorne, hinten                | DxSchablonenSeite.
+    }
+
+    DxElement || schablone ## C: D3D12_INPUT_ELEMENT_DESC
+    {
+        name              | Option[[*]N8].
+        nummer            | N32.
+        format            | G32.
+        platz, versatz    | N32.
+        klasse            | G32.
+        schritt           | N32.
+    }
+
+    DxEingang || schablone ## C: D3D12_INPUT_LAYOUT_DESC
+    {
+        elemente | Option[[*]DxElement].
+        anzahl   | N32.
+    }
+
+    DxRohrArt || schablone ## C: D3D12_GRAPHICS_PIPELINE_STATE_DESC
+    {
+        wurzel                     | Option[*DxWurzel].
+        vs, ps, ds, hs, gs         | DxCode.
+        strom                      | DxStrom.
+        mischung                   | DxMischung.
+        proben_maske               | N32.
+        raster                     | DxRasterArt.
+        tiefe                      | DxTiefenArt.
+        eingang                    | DxEingang.
+        streifen_ende              | G32.
+        figur                      | G32.
+        ziele                      | N32.
+        ziel_formate               | [8]G32.
+        tiefen_format              | G32.
+        muster, güte               | N32.
+        knoten                     | N32.
+        zwischenspeicher           | Option[*N8].
+        zwischenspeicher_länge     | N64.
+        merkmale                   | G32.
+    }
+
+    DxKettenArt || schablone ## C: DXGI_SWAP_CHAIN_DESC1
+    {
+        breite, höhe      | N32.
+        format            | G32.
+        stereo            | G32.
+        muster, güte      | N32.
+        verwendung        | N32.
+        anzahl            | N32.
+        strecken, tausch  | G32.
+        alpha             | G32.
+        merkmale          | N32.
+    }
+
+    ## Ein Eintrag der Prüfschicht; der Text steht hinter den Feldern im selben Speicher
+    DxMeldung || schablone ## C: D3D12_MESSAGE
+    {
+        kategorie, schwere, kennung | G32.
+        text                        | Option[[*]N8].
+        länge                       | N64.
+    }
+
+    DxMeldungsPlatz || schablone
+    {
+        meldung | DxMeldung.
+        rest    | [1024]N64.
+    }
+
+    ## --- COM-Tabellen ---------------------------------------------------------------------------------
+
+    ## C: ID3D12Debug
+    DxDebug || schablone { tabelle | *DxDebugTabelle. }
+    DxDebugTabelle || schablone
+    {
+        lücke0 | [2]N64.
+        Release | fremd (*DxDebug) -> N32.
+        EnableDebugLayer | fremd (*DxDebug).
+    }
+
+    ## C: ID3D12Device
+    DxGerät || schablone { tabelle | *DxGerätTabelle. }
+    DxGerätTabelle || schablone
+    {
+        QueryInterface | fremd (*DxGerät; *DxGuid; *Option[*DxMeldungen]) -> G32.
+        lücke0 | [1]N64.
+        Release | fremd (*DxGerät) -> N32.
+        lücke1 | [5]N64.
+        CreateCommandQueue | fremd (*DxGerät; *DxSchlangenArt; *DxGuid; *Option[*DxSchlange]) -> G32.
+        CreateCommandAllocator | fremd (*DxGerät; G32; *DxGuid; *Option[*DxVergeber]) -> G32.
+        CreateGraphicsPipelineState | fremd (*DxGerät; *DxRohrArt; *DxGuid; *Option[*DxRohr]) -> G32.
+        lücke2 | [1]N64.
+        CreateCommandList | fremd (*DxGerät; N32; G32; *DxVergeber; Option[*DxRohr]; *DxGuid; *Option[*DxListe]) -> G32.
+        lücke3 | [1]N64.
+        CreateDescriptorHeap | fremd (*DxGerät; *DxHaufenArt; *DxGuid; *Option[*DxHaufen]) -> G32.
+        GetDescriptorHandleIncrementSize | fremd (*DxGerät; G32) -> N32.
+        CreateRootSignature | fremd (*DxGerät; N32; [*]N8; N64; *DxGuid; *Option[*DxWurzel]) -> G32.
+        lücke4 | [1]N64.
+        CreateShaderResourceView | fremd (*DxGerät; Option[*DxRessource]; *DxLeseSicht; DxStelle).
+        lücke5 | [1]N64.
+        CreateRenderTargetView | fremd (*DxGerät; *DxRessource; Option[*DxTiefenSicht]; DxStelle).
+        CreateDepthStencilView | fremd (*DxGerät; *DxRessource; *DxTiefenSicht; DxStelle).
+        CreateSampler | fremd (*DxGerät; *DxAbtasterArt; DxStelle).
+        lücke6 | [4]N64.
+        CreateCommittedResource | fremd (*DxGerät; *DxHaldenArt; G32; *DxRessourcenArt; G32; Option[*N8]; *DxGuid; *Option[*DxRessource]) -> G32.
+        lücke7 | [8]N64.
+        CreateFence | fremd (*DxGerät; N64; G32; *DxGuid; *Option[*DxZaun]) -> G32.
+        GetDeviceRemovedReason | fremd (*DxGerät) -> G32.
+    }
+
+    ## C: ID3D12InfoQueue
+    DxMeldungen || schablone { tabelle | *DxMeldungenTabelle. }
+    DxMeldungenTabelle || schablone
+    {
+        lücke0 | [2]N64.
+        Release | fremd (*DxMeldungen) -> N32.
+        lücke1 | [1]N64.
+        ClearStoredMessages | fremd (*DxMeldungen).
+        GetMessage | fremd (*DxMeldungen; N64; Option[*DxMeldung]; *N64) -> G32.
+        lücke2 | [2]N64.
+        GetNumStoredMessages | fremd (*DxMeldungen) -> N64.
+    }
+
+    ## C: ID3D12CommandQueue
+    DxSchlange || schablone { tabelle | *DxSchlangeTabelle. }
+    DxSchlangeTabelle || schablone
+    {
+        lücke0 | [2]N64.
+        Release | fremd (*DxSchlange) -> N32.
+        lücke1 | [7]N64.
+        ExecuteCommandLists | fremd (*DxSchlange; N32; [*]*DxListe).
+        lücke2 | [3]N64.
+        Signal | fremd (*DxSchlange; *DxZaun; N64) -> G32.
+    }
+
+    ## C: ID3D12CommandAllocator
+    DxVergeber || schablone { tabelle | *DxVergeberTabelle. }
+    DxVergeberTabelle || schablone
+    {
+        lücke0 | [2]N64.
+        Release | fremd (*DxVergeber) -> N32.
+        lücke1 | [5]N64.
+        Reset | fremd (*DxVergeber) -> G32.
+    }
+
+    ## C: ID3D12GraphicsCommandList
+    DxListe || schablone { tabelle | *DxListeTabelle. }
+    DxListeTabelle || schablone
+    {
+        lücke0 | [2]N64.
+        Release | fremd (*DxListe) -> N32.
+        lücke1 | [6]N64.
+        Close | fremd (*DxListe) -> G32.
+        Reset | fremd (*DxListe; *DxVergeber; Option[*DxRohr]) -> G32.
+        lücke2 | [1]N64.
+        DrawInstanced | fremd (*DxListe; N32; N32; N32; N32).
+        DrawIndexedInstanced | fremd (*DxListe; N32; N32; N32; G32; N32).
+        lücke3 | [2]N64.
+        CopyTextureRegion | fremd (*DxListe; *DxKopierOrt; N32; N32; N32; *DxKopierOrt; Option[*N8]).
+        lücke4 | [3]N64.
+        IASetPrimitiveTopology | fremd (*DxListe; G32).
+        RSSetViewports | fremd (*DxListe; N32; *DxSichtfeld).
+        RSSetScissorRects | fremd (*DxListe; N32; *DxRechteck).
+        lücke5 | [2]N64.
+        SetPipelineState | fremd (*DxListe; *DxRohr).
+        ResourceBarrier | fremd (*DxListe; N32; *DxSchranke).
+        lücke6 | [1]N64.
+        SetDescriptorHeaps | fremd (*DxListe; N32; [*]*DxHaufen).
+        lücke7 | [1]N64.
+        SetGraphicsRootSignature | fremd (*DxListe; *DxWurzel).
+        lücke8 | [1]N64.
+        SetGraphicsRootDescriptorTable | fremd (*DxListe; N32; DxGpuStelle).
+        lücke9 | [3]N64.
+        SetGraphicsRoot32BitConstants | fremd (*DxListe; N32; N32; [*]N32; N32).
+        lücke10 | [1]N64.
+        SetGraphicsRootConstantBufferView | fremd (*DxListe; N32; N64).
+        lücke11 | [4]N64.
+        IASetIndexBuffer | fremd (*DxListe; *DxIndexSicht).
+        IASetVertexBuffers | fremd (*DxListe; N32; N32; [*]DxScheitelSicht).
+        lücke12 | [1]N64.
+        OMSetRenderTargets | fremd (*DxListe; N32; *DxStelle; G32; Option[*DxStelle]).
+        ClearDepthStencilView | fremd (*DxListe; DxStelle; G32; D32; N8; N32; Option[*DxRechteck]).
+        ClearRenderTargetView | fremd (*DxListe; DxStelle; [*]D32; N32; Option[*DxRechteck]).
+    }
+
+    ## C: ID3D12Fence
+    DxZaun || schablone { tabelle | *DxZaunTabelle. }
+    DxZaunTabelle || schablone
+    {
+        lücke0 | [2]N64.
+        Release | fremd (*DxZaun) -> N32.
+        lücke1 | [5]N64.
+        GetCompletedValue | fremd (*DxZaun) -> N64.
+        SetEventOnCompletion | fremd (*DxZaun; N64; [*]N8) -> G32.
+    }
+
+    ## C: ID3D12Resource
+    DxRessource || schablone { tabelle | *DxRessourceTabelle. }
+    DxRessourceTabelle || schablone
+    {
+        lücke0 | [2]N64.
+        Release | fremd (*DxRessource) -> N32.
+        lücke1 | [5]N64.
+        Map | fremd (*DxRessource; N32; Option[*DxBereich]; *Option[[*]N8]) -> G32.
+        Unmap | fremd (*DxRessource; N32; Option[*DxBereich]).
+        lücke2 | [1]N64.
+        GetGPUVirtualAddress | fremd (*DxRessource) -> N64.
+    }
+
+    ## C: ID3D12DescriptorHeap
+    DxHaufen || schablone { tabelle | *DxHaufenTabelle. }
+    DxHaufenTabelle || schablone
+    {
+        lücke0 | [2]N64.
+        Release | fremd (*DxHaufen) -> N32.
+        lücke1 | [6]N64.
+        GetCPUDescriptorHandleForHeapStart | fremd (*DxHaufen; *DxStelle).
+        GetGPUDescriptorHandleForHeapStart | fremd (*DxHaufen; *DxGpuStelle).
+    }
+
+    ## C: IDXGIFactory4
+    DxFabrik || schablone { tabelle | *DxFabrikTabelle. }
+    DxFabrikTabelle || schablone
+    {
+        lücke0 | [2]N64.
+        Release | fremd (*DxFabrik) -> N32.
+        lücke1 | [5]N64.
+        MakeWindowAssociation | fremd (*DxFabrik; [*]N8; N32) -> G32.
+        lücke2 | [6]N64.
+        CreateSwapChainForHwnd | fremd (*DxFabrik; *DxSchlange; [*]N8; *DxKettenArt; Option[*N8]; Option[*N8]; *Option[*DxKette]) -> G32.
+        lücke3 | [11]N64.
+        EnumWarpAdapter | fremd (*DxFabrik; *DxGuid; *Option[*DxAdapter]) -> G32.
+    }
+
+    ## C: IDXGISwapChain3
+    DxKette || schablone { tabelle | *DxKetteTabelle. }
+    DxKetteTabelle || schablone
+    {
+        lücke0 | [2]N64.
+        Release | fremd (*DxKette) -> N32.
+        lücke1 | [5]N64.
+        Present | fremd (*DxKette; N32; N32) -> G32.
+        GetBuffer | fremd (*DxKette; N32; *DxGuid; *Option[*DxRessource]) -> G32.
+        lücke2 | [3]N64.
+        ResizeBuffers | fremd (*DxKette; N32; N32; N32; G32; N32) -> G32.
+        lücke3 | [22]N64.
+        GetCurrentBackBufferIndex | fremd (*DxKette) -> N32.
+    }
+
+    ## C: IDXGIAdapter
+    DxAdapter || schablone { tabelle | *DxAdapterTabelle. }
+    DxAdapterTabelle || schablone
+    {
+        lücke0 | [2]N64.
+        Release | fremd (*DxAdapter) -> N32.
+    }
+
+    ## C: ID3D12PipelineState
+    DxRohr || schablone { tabelle | *DxRohrTabelle. }
+    DxRohrTabelle || schablone
+    {
+        lücke0 | [2]N64.
+        Release | fremd (*DxRohr) -> N32.
+    }
+
+    ## C: ID3D12RootSignature
+    DxWurzel || schablone { tabelle | *DxWurzelTabelle. }
+    DxWurzelTabelle || schablone
+    {
+        lücke0 | [2]N64.
+        Release | fremd (*DxWurzel) -> N32.
+    }
+
+    ## C: ID3D10Blob
+    DxBlob || schablone { tabelle | *DxBlobTabelle. }
+    DxBlobTabelle || schablone
+    {
+        lücke0 | [2]N64.
+        Release | fremd (*DxBlob) -> N32.
+        GetBufferPointer | fremd (*DxBlob) -> [*]N8.
+        GetBufferSize | fremd (*DxBlob) -> N64.
+    }
+
+    ## --- Die DLLs ----------------------------------------------------------------------------------------
+
+    DxGerätBauen    || typ = fremd (Option[*DxAdapter]; G32; *DxGuid; *Option[*DxGerät]) -> G32.
+    DxPrüfschichtBauen || typ = fremd (*DxGuid; *Option[*DxDebug]) -> G32.
+    DxFabrikBauen   || typ = fremd (N32; *DxGuid; *Option[*DxFabrik]) -> G32.
+    DxÜbersetze     || typ = fremd ([*]N8; N64; Option[*N8]; Option[*N8]; Option[*N8]; [*]N8; [*]N8; N32; N32;
+                                    *Option[*DxBlob]; *Option[*DxBlob]) -> G32.
+
+    DxSystem || fremd »kernel32«
+    {
+        Lade                  || (name | [*]N8) -> Option[*N8] = »LoadLibraryA«.
+        SucheGerätBauen       || (modul | *N8; name | [*]N8) -> Option[DxGerätBauen] = »GetProcAddress«.
+        SuchePrüfschichtBauen || (modul | *N8; name | [*]N8) -> Option[DxPrüfschichtBauen] = »GetProcAddress«.
+        SucheFabrikBauen      || (modul | *N8; name | [*]N8) -> Option[DxFabrikBauen] = »GetProcAddress«.
+        SucheÜbersetze        || (modul | *N8; name | [*]N8) -> Option[DxÜbersetze] = »GetProcAddress«.
+        NeuesEreignis         || (schutz | Option[*N8]; selbst_zurück | G32; gesetzt | G32; name | Option[*N8]) -> Option[[*]N8] = »CreateEventA«.
+        Warte                 || (griff | [*]N8; frist | N32) -> N32 = »WaitForSingleObject«.
+        Schließe              || (griff | [*]N8) -> G32 = »CloseHandle«.
+    }
+
+    ## Die vier Einstiege; `vollständig` erst, wenn alle da sind
+    DxEinstiege || schablone
+    {
+        gerät        | DxGerätBauen.
+        prüfschicht  | Option[DxPrüfschichtBauen].
+        fabrik       | DxFabrikBauen.
+        übersetze    | DxÜbersetze.
+    }
+
+    DxDa || (wert | Option[?T]) -> Bool
+    {
+        weiche wert
+        {
+            /Etwas(*) => { ergo wahr. }
+            /Nichts => {}
+        }
+        ergo unwahr.
+    }
+
+    ## Nur nach `DxDa`
+    DxWert || (wert | Option[?T]) -> T
+    {
+        weiche wert
+        {
+            /Etwas(w) => { ergo w. }
+            /Nichts => {}
+        }
+        StdKern/Panik(»D3D12: ein Wert fehlt«).
+        unerreichbar.
+    }
+
+    ## `/Nichts`, wenn eine der DLLs oder einer der Einstiege fehlt
+    DxEinstiegeHolen || () -> Option[DxEinstiege]
+    {
+        d3d12 | Option[*N8] = DxSystem/Lade(»d3d12.dll«/daten).
+        dxgi | Option[*N8] = DxSystem/Lade(»dxgi.dll«/daten).
+        fxc | Option[*N8] = DxSystem/Lade(»d3dcompiler_47.dll«/daten).
+        wenn ¬DxDa(d3d12) ∨ ¬DxDa(dxgi) ∨ ¬DxDa(fxc) { ergo /Nichts. }
+        gerät | Option[DxGerätBauen] = DxSystem/SucheGerätBauen(DxWert(d3d12); »D3D12CreateDevice«/daten).
+        fabrik | Option[DxFabrikBauen] = DxSystem/SucheFabrikBauen(DxWert(dxgi); »CreateDXGIFactory2«/daten).
+        übersetze | Option[DxÜbersetze] = DxSystem/SucheÜbersetze(DxWert(fxc); »D3DCompile«/daten).
+        wenn ¬DxDa(gerät) ∨ ¬DxDa(fabrik) ∨ ¬DxDa(übersetze) { ergo /Nichts. }
+        e | DxEinstiege = { /gerät = DxWert(gerät);
+                            /prüfschicht = DxSystem/SuchePrüfschichtBauen(DxWert(d3d12); »D3D12GetDebugInterface«/daten);
+                            /fabrik = DxWert(fabrik); /übersetze = DxWert(übersetze) }.
+        ergo /Etwas(e).
+    }
+
+    ## --- Kennungen der Schnittstellen ------------------------------------------------------------------
+    DxKennungDebug || () -> DxGuid
+    {
+        g | DxGuid = { /a = 876906679; /b = 26694; /c = 18251 }.
+        g/d[0] = 185. g/d[1] = 137. g/d[2] = 240. g/d[3] = 39. g/d[4] = 68. g/d[5] = 130. g/d[6] = 69. g/d[7] = 224.
+        ergo g.
+    }
+    DxKennungGerät || () -> DxGuid
+    {
+        g | DxGuid = { /a = 412621297; /b = 7606; /c = 19287 }.
+        g/d[0] = 190. g/d[1] = 84. g/d[2] = 24. g/d[3] = 33. g/d[4] = 51. g/d[5] = 155. g/d[6] = 133. g/d[7] = 247.
+        ergo g.
+    }
+    DxKennungMeldungen || () -> DxGuid
+    {
+        g | DxGuid = { /a = 121809163; /b = 50055; /c = 18495 }.
+        g/d[0] = 185. g/d[1] = 70. g/d[2] = 48. g/d[3] = 167. g/d[4] = 228. g/d[5] = 230. g/d[6] = 20. g/d[7] = 88.
+        ergo g.
+    }
+    DxKennungSchlange || () -> DxGuid
+    {
+        g | DxGuid = { /a = 248017062; /b = 23934; /c = 19490 }.
+        g/d[0] = 140. g/d[1] = 252. g/d[2] = 91. g/d[3] = 170. g/d[4] = 224. g/d[5] = 118. g/d[6] = 22. g/d[7] = 237.
+        ergo g.
+    }
+    DxKennungVergeber || () -> DxGuid
+    {
+        g | DxGuid = { /a = 1627578084; /b = 44889; /c = 19209 }.
+        g/d[0] = 185. g/d[1] = 153. g/d[2] = 180. g/d[3] = 77. g/d[4] = 115. g/d[5] = 240. g/d[6] = 155. g/d[7] = 36.
+        ergo g.
+    }
+    DxKennungListe || () -> DxGuid
+    {
+        g | DxGuid = { /a = 1528171791; /b = 44059; /c = 16773 }.
+        g/d[0] = 139. g/d[1] = 168. g/d[2] = 179. g/d[3] = 174. g/d[4] = 66. g/d[5] = 165. g/d[6] = 164. g/d[7] = 85.
+        ergo g.
+    }
+    DxKennungZaun || () -> DxGuid
+    {
+        g | DxGuid = { /a = 175455695; /b = 50392; /c = 19345 }.
+        g/d[0] = 173. g/d[1] = 246. g/d[2] = 190. g/d[3] = 90. g/d[4] = 96. g/d[5] = 217. g/d[6] = 90. g/d[7] = 118.
+        ergo g.
+    }
+    DxKennungRessource || () -> DxGuid
+    {
+        g | DxGuid = { /a = 1768178366; /b = 42798; /c = 16473 }.
+        g/d[0] = 188. g/d[1] = 121. g/d[2] = 91. g/d[3] = 92. g/d[4] = 152. g/d[5] = 4. g/d[6] = 15. g/d[7] = 173.
+        ergo g.
+    }
+    DxKennungHaufen || () -> DxGuid
+    {
+        g | DxGuid = { /a = 2398832413; /b = 24940; /c = 20297 }.
+        g/d[0] = 144. g/d[1] = 247. g/d[2] = 18. g/d[3] = 123. g/d[4] = 183. g/d[5] = 99. g/d[6] = 250. g/d[7] = 81.
+        ergo g.
+    }
+    DxKennungWurzel || () -> DxGuid
+    {
+        g | DxGuid = { /a = 3309988710; /b = 29407; /c = 20200 }.
+        g/d[0] = 139. g/d[1] = 229. g/d[2] = 169. g/d[3] = 70. g/d[4] = 161. g/d[5] = 66. g/d[6] = 146. g/d[7] = 20.
+        ergo g.
+    }
+    DxKennungRohr || () -> DxGuid
+    {
+        g | DxGuid = { /a = 1985622259; /b = 63012; /c = 19567 }.
+        g/d[0] = 168. g/d[1] = 40. g/d[2] = 172. g/d[3] = 233. g/d[4] = 72. g/d[5] = 98. g/d[6] = 36. g/d[7] = 69.
+        ergo g.
+    }
+    DxKennungAdapter || () -> DxGuid
+    {
+        g | DxGuid = { /a = 605153249; /b = 4780; /c = 19663 }.
+        g/d[0] = 189. g/d[1] = 20. g/d[2] = 151. g/d[3] = 152. g/d[4] = 232. g/d[5] = 83. g/d[6] = 77. g/d[7] = 192.
+        ergo g.
+    }
+    DxKennungFabrik || () -> DxGuid
+    {
+        g | DxGuid = { /a = 466020866; /b = 61238; /c = 17999 }.
+        g/d[0] = 191. g/d[1] = 12. g/d[2] = 33. g/d[3] = 202. g/d[4] = 57. g/d[5] = 229. g/d[6] = 22. g/d[7] = 138.
+        ergo g.
+    }
+}

@@ -1,3 +1,5 @@
+#include <stdarg.h>
+#include <stdlib.h>
 #include "stdlib_prüfungen.h"
 
 // Die Programme liegen als SSS-Dateien in t/stdlib/; jedes endet bei Erfolg mit der Ausgabe 1618
@@ -394,6 +396,14 @@ stdlib_prüfer_hlsl_prüfen(SPF_schöpfer_t* schöpfer, Stdlib_Prüfer* prüfer)
     return qs_stdlib_programm_prüfen("t/stdlib/hlsl.sss");
 }
 
+Prüfung_Ergebnis
+stdlib_prüfer_d3d12_prüfen(SPF_schöpfer_t* schöpfer, Stdlib_Prüfer* prüfer)
+{
+    (void)schöpfer;
+    (void)prüfer;
+    return qs_stdlib_programm_prüfen("t/stdlib/d3d12.sss");
+}
+
 // Was sich nicht nach HLSL übersetzen lässt, meldet der Ersteller mit Fundstelle
 Prüfung_Ergebnis
 stdlib_prüfer_hlsl_diagnosen_prüfen(SPF_schöpfer_t* schöpfer, Stdlib_Prüfer* prüfer)
@@ -447,6 +457,8 @@ stdlib_prüfer_hlsl_diagnosen_prüfen(SPF_schöpfer_t* schöpfer, Stdlib_Prüfer
     return prüfung_ergebnis_erfolg();
 }
 
+#include "d3d12_layout.inc"
+
 static void
 stdlib_prüfer_prüfung_ausführen(
     SPF_schöpfer_t* schöpfer,
@@ -488,4 +500,6 @@ stdlib_prüfer_alle_prüfungen_ausführen(SPF_schöpfer_t* schöpfer, Stdlib_Pr�
     stdlib_prüfer_prüfung_ausführen(schöpfer, prüfer, bis_text("std/grafik/zeichner2d: Formen, Schrift, Sprites"), stdlib_prüfer_zeichner2d_prüfen, ausgabe);
     stdlib_prüfer_prüfung_ausführen(schöpfer, prüfer, bis_text("std/grafik/hlsl: Shader nach HLSL, von D3DCompile angenommen"), stdlib_prüfer_hlsl_prüfen, ausgabe);
     stdlib_prüfer_prüfung_ausführen(schöpfer, prüfer, bis_text("std/grafik/hlsl: Diagnosen für nicht Übersetzbares"), stdlib_prüfer_hlsl_diagnosen_prüfen, ausgabe);
+    stdlib_prüfer_prüfung_ausführen(schöpfer, prüfer, bis_text("std/grafik/d3d12: COM-Tabellen und Strukturen wie im Windows-SDK"), stdlib_prüfer_d3d12_layout_prüfen, ausgabe);
+    stdlib_prüfer_prüfung_ausführen(schöpfer, prüfer, bis_text("std/grafik/d3d12: dieselben Bilder wie die Softwareeinheit (WARP, Prüfschicht)"), stdlib_prüfer_d3d12_prüfen, ausgabe);
 }
