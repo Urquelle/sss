@@ -1,0 +1,114 @@
+## Beispielprogramm: std/grafik/zeichner2d — Formen, Sprites und Schrift, ohne Fenster
+## Aufruf: e/sss d/beispiel_zeichner2d.sss
+## Nativ:  e/sss --backend x64 -o e/zeichnen.exe d/beispiel_zeichner2d.sss
+##
+## Gezeichnet wird in eine Textur, die als Bild zurückgelesen und als Zeichen ausgegeben wird. In
+## einem Fenster wäre das Ziel stattdessen `AktuelleTextur(fläche)` (siehe `d/beispiel_wuerfel.sss`).
+
+#lade "std/grafik/software.sss"
+#lade "std/grafik/zeichner2d.sss"
+#lade "std/prüf.sss"
+
+BREITE || 64.
+HÖHE   || 28.
+
+## Ein Sprite von 8 mal 8 Pixeln: eine Raute auf durchsichtigem Grund
+Raute || () -> Bild
+{
+    bild | Bild = Bild/Neu(8; 8).
+    für y | N64(0)..8
+    {
+        für x | N64(0)..8
+        {
+            dx | N64 = x.
+            dy | N64 = y.
+            wenn x > 3 { dx = 7 - x. }
+            wenn y > 3 { dy = 7 - y. }
+            wenn dx + dy >= 3 { bild/Setze(x; y; Farbe/Rgb(255; 255; 255)). }
+        }
+    }
+    ergo bild.
+}
+
+Zeichnen || (einheit | *dyn Grafikeinheit)
+{
+    ziel; f |= einheit/ErstelleTextur(/Rgba8; BREITE; HÖHE).
+    PrüfeFehler(f; /KeinFehler).
+
+    raute | Bild = Raute().
+    final raute/Freigeben().
+    sprite; g |= einheit/ErstelleTextur(/Rgba8; 8; 8).
+    PrüfeFehler(g; /KeinFehler).
+    einheit/SchreibeTextur(sprite; &raute).
+
+    z; h |= Zeichner2D/Neu(einheit).
+    PrüfeFehler(h; /KeinFehler).
+    final z/Freigeben().
+
+    weiß  | Farbe = Farbe/Rgb(255; 255; 255).
+    grün  | Farbe = Farbe/Rgb(0; 200; 0).
+    rot   | Farbe = Farbe/Rgb(220; 0; 0).
+
+    einheit/RahmenBeginnen().
+    z/Beginne(ziel; /Etwas(Farbe/Rgb(0; 0; 0))).
+
+    z/Schreibe(1; 1; »Grüße!«; weiß).
+    z/Rechteck(1; 11; 14; 8; rot).
+    z/Kreis(26; 16; 6,5; grün).
+    z/Linie(36; 11; 50; 22; weiß; 1,5).
+    z/Sprite(sprite; 52; 11).
+
+    ## Abbildungen gelten bis zum `Wiederherstelle`: eine gedrehte Raute
+    z/Sichere().
+    z/Verschiebe(58; 4).
+    z/Drehe(D32(PI) : 4).
+    z/Sprite(sprite; -4; -4; rot).
+    z/Wiederherstelle().
+
+    ## Nur innerhalb des Schnittbereichs
+    z/SetzeSchnittbereich({ /x = 0; /y = 21; /breite = 32; /höhe = 7 }).
+    z/Kreis(16; 28; 12; grün).
+    z/OhneSchnittbereich().
+
+    status | Fehler = z/Beende().
+    PrüfeFehler(status; /KeinFehler).
+    einheit/RahmenBeenden().
+
+    bild; i |= einheit/LeseTextur(ziel).
+    PrüfeFehler(i; /KeinFehler).
+    final bild/Freigeben().
+    Ausgeben(&bild).
+}
+
+## Weiß als '#', Grün als 'o', Rot als 'x', der Rest als '.'
+Ausgeben || (bild | *Bild)
+{
+    für y | 0..bild/höhe
+    {
+        reihe | []Farbe = bild/Zeile(y).
+        zeile | [64]N8 = {}.
+        für x | 0..bild/breite
+        {
+            zeile[x] = 46.
+            wenn reihe[x]/r > 0 { zeile[x] = 120. }
+            wenn reihe[x]/g > 0 { zeile[x] = 111. }
+            wenn reihe[x]/b > 0 { zeile[x] = 35. }
+        }
+        als_text | Text = { /daten = zeile/daten; /länge = bild/breite }.
+        AusgabeZeile(»{}«; als_text).
+    }
+}
+
+Ausführen || () -> G32
+{
+    ## Aus einem festen Puffer: so läuft das Beispiel auch im Playground (WebAssembly hat keine Halde)
+    speicher | [262144]N8.
+    arena | Arenawirt = Arenawirt/Neu(speicher).
+    mit umgebung/speicherwirt = &arena
+    {
+        soft | Softwaregrafikeinheit = Softwaregrafikeinheit/Neu().
+        final soft/Freigeben().
+        Zeichnen(&soft).
+    }
+    ergo 0.
+}

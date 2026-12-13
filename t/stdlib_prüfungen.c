@@ -55,7 +55,8 @@ qs_stdlib_programm_prüfen(const char* pfad)
         SPF_ausgabe_puffer_t puffer;
         bis_sf_init(&puffer);
         // »fremd«: der Standardwirt ruft das Betriebssystem
-        SPF_backend_optionen_t opt = {.ausgabe_puffer = &puffer, .fremd = spf_fremd_erstellen(&sp)};
+        // Endlich, damit eine Endlosschleife auffällt; das Rastern braucht mehr als die 10 Mio. der VM
+        SPF_backend_optionen_t opt = {.max_schritte = 200000000ULL, .ausgabe_puffer = &puffer, .fremd = spf_fremd_erstellen(&sp)};
         SPF_backend_ergebnis_t erg = backend.Ausführen(&sp, art, bis_text("Ausführen"), opt);
         spf_fremd_freigeben(opt.fremd);
         if (!erg.erfolgreich)
@@ -377,6 +378,14 @@ stdlib_prüfer_grafik_prüfen(SPF_schöpfer_t* schöpfer, Stdlib_Prüfer* prüfe
     return qs_stdlib_programm_prüfen("t/stdlib/grafik.sss");
 }
 
+Prüfung_Ergebnis
+stdlib_prüfer_zeichner2d_prüfen(SPF_schöpfer_t* schöpfer, Stdlib_Prüfer* prüfer)
+{
+    (void)schöpfer;
+    (void)prüfer;
+    return qs_stdlib_programm_prüfen("t/stdlib/zeichner2d.sss");
+}
+
 static void
 stdlib_prüfer_prüfung_ausführen(
     SPF_schöpfer_t* schöpfer,
@@ -415,4 +424,5 @@ stdlib_prüfer_alle_prüfungen_ausführen(SPF_schöpfer_t* schöpfer, Stdlib_Pr�
     stdlib_prüfer_prüfung_ausführen(schöpfer, prüfer, bis_text("std/prüf: Prüfhelfer"), stdlib_prüfer_pruef_prüfen, ausgabe);
     stdlib_prüfer_prüfung_ausführen(schöpfer, prüfer, bis_text("std/grafik/bild: Pixel, BMP, PPM"), stdlib_prüfer_bild_prüfen, ausgabe);
     stdlib_prüfer_prüfung_ausführen(schöpfer, prüfer, bis_text("std/grafik: Grafikeinheit und Softwarerasterer"), stdlib_prüfer_grafik_prüfen, ausgabe);
+    stdlib_prüfer_prüfung_ausführen(schöpfer, prüfer, bis_text("std/grafik/zeichner2d: Formen, Schrift, Sprites"), stdlib_prüfer_zeichner2d_prüfen, ausgabe);
 }

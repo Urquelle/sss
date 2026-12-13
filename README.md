@@ -816,6 +816,7 @@ Alle Kernfeatures lassen sich direkt mit dem Ersteller ausführen:
 | [`d/beispiel_beliebig.sss`](d/beispiel_beliebig.sss) | `Selbst/Beliebig` und `Selbst/Dahinter`: Werte beliebigen Typs | `e/sss d/beispiel_beliebig.sss` |
 | [`d/beispiel_fenster.sss`](d/beispiel_fenster.sss) | `std/fenster.sss`: Fenster zum Malen mit Maus und Tastatur (Windows) | `e/sss d/beispiel_fenster.sss` |
 | [`d/beispiel_grafik.sss`](d/beispiel_grafik.sss) | `std/grafik`: Grafikeinheit mit Software-Rasterer, Ausgabe als Zeichen | `e/sss d/beispiel_grafik.sss` |
+| [`d/beispiel_zeichner2d.sss`](d/beispiel_zeichner2d.sss) | `std/grafik/zeichner2d`: Formen, Sprites und Schrift | `e/sss d/beispiel_zeichner2d.sss` |
 | [`d/beispiel_wuerfel.sss`](d/beispiel_wuerfel.sss) | `std/grafik`: sich drehender Würfel im Fenster (Windows, nativ) | `e/sss --backend x64 -o e/wuerfel.exe d/beispiel_wuerfel.sss` |
 | [`d/beispiel_bild.sss`](d/beispiel_bild.sss) | `std/grafik/bild.sss`: Pixel, BMP und PPM | `e/sss d/beispiel_bild.sss` |
 | [`d/beispiel_metadaten.sss`](d/beispiel_metadaten.sss) | Methoden, Verträge, Module und Fragen in abhängigen `#wenn` | `e/sss d/beispiel_metadaten.sss` |

@@ -1,0 +1,663 @@
+## Standardmodul: Zeichner2D — Rechtecke, Kreise, Linien, Sprites und Schrift (k/stdlib.md 7.6)
+##
+## Einbinden mit:  #lade "std/grafik/zeichner2d.sss"   (samt Backend, etwa "std/grafik/software.sss")
+##
+##     z; f |= Zeichner2D/Neu(&soft).
+##     final z/Freigeben().
+##     soft/RahmenBeginnen().
+##     z/Beginne(ziel; /Etwas(Farbe/Rgb(0; 0; 0))).
+##     z/Rechteck(10; 10; 100; 40; Farbe/Rgb(200; 60; 60)).
+##     z/Schreibe(16; 26; »Grüße«; Farbe/Rgb(255; 255; 255)).
+##     status | Fehler = z/Beende().
+##     soft/RahmenBeenden().
+##
+## Koordinaten sind Pixel des Ziels, der Ursprung liegt oben links, y läuft nach unten. Ganze Zahlen
+## bezeichnen die Ecken zwischen den Pixeln: Ein 1 breiter waagrechter Strich deckt genau eine
+## Zeile, wenn er bei y + 0,5 verläuft. Gemischt wird nach Alpha, ohne Kantenglättung.
+##
+## Zwischen `Beginne` und `Beende` wird nur gesammelt; erst `Beende` zeichnet, in der Reihenfolge der
+## Aufrufe und in einem Durchgang. `Beende` muss deshalb in einem Rahmen der Grafikeinheit stehen.
+
+#lade "einheit.sss"
+#lade "../text.sss"
+
+## ---------------------------------------------------------------------------
+## Schrift
+## ---------------------------------------------------------------------------
+
+## Je 16 Zeichen nebeneinander, 5 Spalten breit und 8 Zeilen hoch: ASCII 32..126, dann ÄÖÜäöüß und
+## eine deckende Zelle, aus der gefüllte Formen ihre Farbe lesen
+Z2D_SCHRIFT || »
+..... ..#.. .#.#. .#.#. ..#.. ##..# .##.. ..#.. ...#. .#... ..... ..... ..... ..... ..... .....
+..... ..#.. .#.#. .#.#. .#### ##.#. #..#. ..#.. ..#.. ..#.. ..#.. ..#.. ..... ..... ..... ....#
+..... ..#.. ..... ##### #.#.. ...#. #.#.. ..... .#... ...#. #.#.# ..#.. ..... ..... ..... ...#.
+..... ..#.. ..... .#.#. .###. ..#.. .#... ..... .#... ...#. .###. ##### ..... ##### ..... ..#..
+..... ..#.. ..... ##### ..#.# .#... #.#.# ..... .#... ...#. #.#.# ..#.. ..... ..... ..... .#...
+..... ..... ..... .#.#. ####. .#.## #..#. ..... ..#.. ..#.. ..#.. ..#.. ..##. ..... .##.. #....
+..... ..#.. ..... .#.#. ..#.. #..## .##.# ..... ...#. .#... ..... ..... ..#.. ..... .##.. .....
+..... ..... ..... ..... ..... ..... ..... ..... ..... ..... ..... ..... .#... ..... ..... .....
+.###. ..#.. .###. ####. ...#. ##### ..##. ##### .###. .###. ..... ..... ...#. ..... .#... .###.
+#...# .##.. #...# ....# ..##. #.... .#... ....# #...# #...# .##.. ..##. ..#.. ..... ..#.. #...#
+#..## ..#.. ....# ....# .#.#. ####. #.... ...#. #...# #...# .##.. ..##. .#... ##### ...#. ....#
+#.#.# ..#.. ...#. .###. #..#. ....# ####. ..#.. .###. .#### ..... ..... #.... ..... ....# ...#.
+##..# ..#.. ..#.. ....# ##### ....# #...# .#... #...# ....# .##.. ..##. .#... ##### ...#. ..#..
+#...# ..#.. .#... ....# ...#. #...# #...# .#... #...# ...#. .##.. ..#.. ..#.. ..... ..#.. .....
+.###. .###. ##### ####. ...#. .###. .###. .#... .###. .##.. ..... .#... ...#. ..... .#... ..#..
+..... ..... ..... ..... ..... ..... ..... ..... ..... ..... ..... ..... ..... ..... ..... .....
+.###. .###. ####. .###. ###.. ##### ##### .###. #...# .###. ..### #...# #.... #...# #...# .###.
+#...# #...# #...# #...# #..#. #.... #.... #...# #...# ..#.. ...#. #..#. #.... ##.## #...# #...#
+#.### #...# #...# #.... #...# #.... #.... #.... #...# ..#.. ...#. #.#.. #.... #.#.# ##..# #...#
+#.#.# ##### ####. #.... #...# ####. ####. #.### ##### ..#.. ...#. ##... #.... #.#.# #.#.# #...#
+#.### #...# #...# #.... #...# #.... #.... #...# #...# ..#.. ...#. #.#.. #.... #...# #..## #...#
+#.... #...# #...# #...# #..#. #.... #.... #...# #...# ..#.. #..#. #..#. #.... #...# #...# #...#
+.###. #...# ####. .###. ###.. ##### #.... .#### #...# .###. .##.. #...# ##### #...# #...# .###.
+..... ..... ..... ..... ..... ..... ..... ..... ..... ..... ..... ..... ..... ..... ..... .....
+####. .###. ####. .#### ##### #...# #...# #...# #...# #...# ##### .###. ..... .###. ..#.. .....
+#...# #...# #...# #.... ..#.. #...# #...# #...# #...# #...# ....# .#... #.... ...#. .#.#. .....
+#...# #...# #...# #.... ..#.. #...# #...# #...# .#.#. .#.#. ...#. .#... .#... ...#. #...# .....
+####. #...# ####. .###. ..#.. #...# #...# #.#.# ..#.. ..#.. ..#.. .#... ..#.. ...#. ..... .....
+#.... #.#.# #.#.. ....# ..#.. #...# #...# #.#.# .#.#. ..#.. .#... .#... ...#. ...#. ..... .....
+#.... #..#. #..#. ....# ..#.. #...# .#.#. #.#.# #...# ..#.. #.... .#... ....# ...#. ..... .....
+#.... .##.# #...# ####. ..#.. .###. ..#.. .#.#. #...# ..#.. ##### .###. ..... .###. ..... .....
+..... ..... ..... ..... ..... ..... ..... ..... ..... ..... ..... ..... ..... ..... ..... #####
+.#... ..... #.... ..... ....# ..... ..##. ..... #.... ..#.. ...#. #.... .##.. ..... ..... .....
+..#.. ..... #.... ..... ....# ..... .#..# ..... #.... ..... ..... #.... ..#.. ..... ..... .....
+..... .###. #.##. .###. .##.# .###. .#... .#### #.##. .##.. ..##. #..#. ..#.. ##.#. #.##. .###.
+..... ....# ##..# #.... #..## #...# ###.. #...# ##..# ..#.. ...#. #.#.. ..#.. #.#.# ##..# #...#
+..... .#### #...# #.... #...# ##### .#... #...# #...# ..#.. ...#. ##... ..#.. #.#.# #...# #...#
+..... #...# #...# #...# #...# #.... .#... .#### #...# ..#.. ...#. #.#.. ..#.. #.#.# #...# #...#
+..... .#### ####. .###. .#### .###. .#... ....# #...# .###. #..#. #..#. .###. #.#.# #...# .###.
+..... ..... ..... ..... ..... ..... ..... .###. ..... ..... .##.. ..... ..... ..... ..... .....
+..... ..... ..... ..... .#... ..... ..... ..... ..... ..... ..... ...#. ..#.. .#... ..... .#.#.
+..... ..... ..... ..... .#... ..... ..... ..... ..... ..... ..... ..#.. ..#.. ..#.. ..... .....
+####. .#### #.##. .#### ###.. #...# #...# #...# #...# #...# ##### ..#.. ..#.. ..#.. .#... .###.
+#...# #...# ##..# #.... .#... #...# #...# #...# .#.#. #...# ...#. .#... ..#.. ...#. #.#.# #...#
+#...# #...# #.... .###. .#... #...# #...# #.#.# ..#.. #...# ..#.. ..#.. ..#.. ..#.. ...#. #####
+####. .#### #.... ....# .#..# #..## .#.#. #.#.# .#.#. .#### .#... ..#.. ..#.. ..#.. ..... #...#
+#.... ....# #.... ####. ..##. .##.# ..#.. .#.#. #...# ....# ##### ...#. ..#.. .#... ..... #...#
+#.... ....# ..... ..... ..... ..... ..... ..... ..... .###. ..... ..... ..... ..... ..... .....
+.#.#. .#.#. .#.#. .#.#. .#.#. .##.. #####
+..... ..... ..... ..... ..... #..#. #####
+.###. #...# .###. .###. #...# #..#. #####
+#...# #...# ....# #...# #...# #.#.. #####
+#...# #...# .#### #...# #...# #..#. #####
+#...# #...# #...# #...# #..## #...# #####
+.###. .###. .#### .###. .##.# #.##. #####
+..... ..... ..... ..... ..... ..... #####
+«.
+
+Z2D_ZELLE  || 8.
+Z2D_SPALTEN || 16.
+Z2D_ATLAS_BREITE || 128.
+Z2D_ATLAS_HÖHE   || 56.
+
+## Mitte der deckenden Zelle (Nummer 102) in Texturkoordinaten
+Z2D_DECKEND_U || 0,40625.           ## 52 : 128
+Z2D_DECKEND_V || 0,9285714285714286. ## 52 : 56
+
+## Nummer der Zelle eines Codepunkts; Unbekanntes wird zum Fragezeichen
+Z2dZelle || (zeichen | N32) -> N64
+{
+    wenn zeichen >= 32 ∧ zeichen <= 126 { ergo N64(zeichen) - 32. }
+    weiche zeichen
+    {
+        196   => { ergo 95. }   ## Ä
+        214   => { ergo 96. }   ## Ö
+        220   => { ergo 97. }   ## Ü
+        228   => { ergo 98. }   ## ä
+        246   => { ergo 99. }   ## ö
+        252   => { ergo 100. }  ## ü
+        223   => { ergo 101. }  ## ß
+        sonst => { ergo 31. }   ## ?
+    }
+}
+
+## Überträgt `Z2D_SCHRIFT` in ein durchsichtiges Bild: gesetzte Punkte werden deckend weiß
+Z2dAtlas || (bild | *Bild)
+{
+    schrift | Text = Z2D_SCHRIFT.
+    bytes | []N8 = { /daten = schrift/daten; /länge = schrift/länge }.
+    spalte | N64 = 0.
+    zeile | N64 = 0.
+    für i | 0..bytes/länge
+    {
+        byte | N8 = bytes[i].
+        wenn byte == 13 { weiter. }
+        wenn byte == 10
+        {
+            ## Die leere erste Zeile nach dem » zählt nicht
+            wenn spalte > 0 { zeile += 1. }
+            spalte = 0.
+            weiter.
+        }
+        wenn byte == 35     ## '#'
+        {
+            ## Je Zeichen 5 Spalten und ein Leerzeichen; in der Zelle beginnt es bei Spalte 1
+            x | N64 = spalte : 6 * Z2D_ZELLE + 1 + spalte % 6.
+            bild/Setze(x; zeile; Farbe/Rgb(255; 255; 255)).
+        }
+        spalte += 1.
+    }
+}
+
+## ---------------------------------------------------------------------------
+## Typen
+## ---------------------------------------------------------------------------
+
+##* Ein Rechteck in Pixeln, etwa ein Ausschnitt einer Textur
+Rechteck2D || schablone
+{
+    x, y         | D32.
+    breite, höhe | D32.
+}
+
+##* Affine Abbildung: x' = xx·x + xy·y + dx, y' = yx·x + yy·y + dy; genullt angelegt ist sie die Identität
+Abbildung2D || schablone
+{
+    xx | D32 = 1.
+    xy | D32 = 0.
+    yx | D32 = 0.
+    yy | D32 = 1.
+    dx | D32 = 0.
+    dy | D32 = 0.
+}
+
+impl Abbildung2D
+{
+    Anwenden || (*ego; x | D32; y | D32) -> Vek2
+    {
+        ergo { /x = ego/xx * x + ego/xy * y + ego/dx; /y = ego/yx * x + ego/yy * y + ego/dy }.
+    }
+}
+
+Z2dEcke || schablone
+{
+    x, y  | D32.
+    u, v  | D32.
+    farbe | Farbe.
+}
+
+## Aufeinanderfolgende Scheitel mit derselben Textur und demselben Schnittbereich
+Z2dStapel || schablone
+{
+    textur  | Texturgriff.
+    bereich | Schnittbereich.
+    erster  | N64.
+    anzahl  | N64.
+}
+
+## Was `Sichere` festhält
+Z2dStand || schablone
+{
+    abbildung | Abbildung2D.
+    bereich   | Schnittbereich.
+}
+
+## Rechnet Pixel in den Clip-Raum um und färbt die Textur ein
+Zeichner2DShader || schablone
+{
+    breite, höhe | D32.
+}
+
+impl Shader für Zeichner2DShader
+{
+    Scheitel || (*ego; ein | *Scheiteleingabe) -> Scheitelausgabe
+    {
+        aus | Scheitelausgabe = {}.
+        ecke | Vek4 = ein/werte[0].
+        aus/ort = { /x = ecke/x * 2 : ego/breite - 1; /y = 1 - ecke/y * 2 : ego/höhe; /z = 0; /w = 1 }.
+        aus/werte[0] = { /x = ecke/z; /y = ecke/w; /z = 0; /w = 0 }.
+        aus/werte[1] = ein/werte[1].
+        ergo aus.
+    }
+
+    Fragment || (*ego; ein | *Fragmenteingabe) -> Option[Vek4]
+    {
+        uv | Vek4 = ein/werte[0].
+        texel | Vek4 = ein/Abtaste(0; { /x = uv/x; /y = uv/y }).
+        ergo /Etwas(texel/Mal(ein/werte[1])).
+    }
+}
+
+## ---------------------------------------------------------------------------
+## Der Zeichner
+## ---------------------------------------------------------------------------
+
+##* Zeichnet flache Formen, Sprites und Schrift in eine Farbtextur einer `Grafikeinheit`
+Zeichner2D || schablone
+{
+    einheit       | *dyn Grafikeinheit.
+    wirt          | *dyn Speicherwirt.
+    shader        | Option[*Zeichner2DShader].  ## im Wirt, damit der Zeichner verschoben werden darf
+    shader_griff  | Shadergriff.
+    rohrleitung   | Rohrleitungsgriff.
+    abtaster      | Abtastergriff.
+    schrift       | Texturgriff.
+    puffer        | Puffergriff.
+    puffer_größe  | N64.
+    ecken         | Liste[Z2dEcke].
+    stapel        | Liste[Z2dStapel].
+    stände        | Liste[Z2dStand].
+
+    läuft         | Bool.
+    ziel          | Texturgriff.
+    leeren        | Option[Farbe].
+    ziel_breite   | N64.
+    ziel_höhe     | N64.
+    abbildung     | Abbildung2D.
+    bereich       | Schnittbereich.
+}
+
+impl Zeichner2D
+{
+    ##* Legt Shader, Rohrleitung und Schrift in `einheit` an; sie muss länger leben als der Zeichner.
+    ##* Fehler: `KeinSpeicher`; dann ist nichts belegt
+    Neu || (einheit | *dyn Grafikeinheit; wirt | *dyn Speicherwirt = umgebung/speicherwirt)
+        -> (Ego; Fehler)
+    {
+        neu | Ego = { /einheit = einheit; /wirt = wirt }.
+        neu/ecken = Liste[Z2dEcke]/Neu(wirt).
+        neu/stapel = Liste[Z2dStapel]/Neu(wirt).
+        neu/stände = Liste[Z2dStand]/Neu(wirt).
+        status | Fehler = neu/Anlegen().
+        wenn status/IstNio() { neu/Freigeben(). }
+        ergo neu; status.
+    }
+
+    Anlegen || (*ego) -> Fehler
+    {
+        einheit | *dyn Grafikeinheit = ego/einheit.
+        wirt | *dyn Speicherwirt = ego/wirt.
+
+        zgr; f |= Anfordern(Zeichner2DShader; wirt).
+        weiche zgr
+        {
+            /Etwas(s) =>
+            {
+                ego/shader = /Etwas(s).
+                griff; g |= einheit/ErstelleShader(s).
+                wenn g/IstNio() { ergo g. }
+                ego/shader_griff = griff.
+            }
+            /Nichts   => { ergo /KeinSpeicher. }
+        }
+
+        beschreibung | Rohrleitungsbeschreibung = {}.
+        beschreibung/shader = ego/shader_griff.
+        beschreibung/layout/abstand = TypGröße(Z2dEcke).
+        beschreibung/layout/Attribut(/Zahl4; 0).
+        beschreibung/layout/Attribut(/Farbe8; 16).
+        beschreibung/übergaben = 2.
+        beschreibung/mischung = wahr.
+        rohr; h |= einheit/ErstelleRohrleitung(&beschreibung).
+        wenn h/IstNio() { ergo h. }
+        ego/rohrleitung = rohr.
+
+        abtaster; i |= einheit/ErstelleAbtaster({ /filter = /Nächster; /rand = /Klemmen }).
+        wenn i/IstNio() { ergo i. }
+        ego/abtaster = abtaster.
+
+        bild; j |= Bild/VersucheNeu(Z2D_ATLAS_BREITE; Z2D_ATLAS_HÖHE; {}; wirt).
+        wenn j/IstNio() { ergo j. }
+        final bild/Freigeben().
+        Z2dAtlas(&bild).
+        textur; k |= einheit/ErstelleTextur(/Rgba8; Z2D_ATLAS_BREITE; Z2D_ATLAS_HÖHE).
+        wenn k/IstNio() { ergo k. }
+        einheit/SchreibeTextur(textur; &bild).
+        ego/schrift = textur.
+        ergo /KeinFehler.
+    }
+
+    ## -----------------------------------------------------------------------
+    ## Ein Bild zeichnen
+    ## -----------------------------------------------------------------------
+
+    ##* Beginnt ein Bild auf `ziel` (`Rgba8`). Ohne `leeren` bleibt der Inhalt stehen.
+    ##* Abbildung und Schnittbereich stehen wieder auf »alles«.
+    Beginne || (*ego; ziel | Texturgriff; leeren | Option[Farbe] = /Nichts)
+    {
+        wenn ego/läuft { StdKern/Panik(»Zeichner2D: das Bild ist noch nicht beendet«). }
+        einheit | *dyn Grafikeinheit = ego/einheit.
+        breite; höhe |= einheit/TexturGröße(ziel).
+        ego/läuft = wahr.
+        ego/ziel = ziel.
+        ego/leeren = leeren.
+        ego/ziel_breite = breite.
+        ego/ziel_höhe = höhe.
+        ego/abbildung = {}.
+        ego/bereich = { /x = 0; /y = 0; /breite = breite; /höhe = höhe }.
+        ego/ecken/Leeren().
+        ego/stapel/Leeren().
+        ego/stände/Leeren().
+    }
+
+    ##* Zeichnet alles Gesammelte; innerhalb eines Rahmens, außerhalb eines Durchgangs.
+    ##* Fehler: `KeinSpeicher`, `UngültigeGröße` (zu viele Formen für einen Puffer); dann ist nichts gezeichnet
+    Beende || (*ego) -> Fehler
+    {
+        wenn ¬ego/läuft { StdKern/Panik(»Zeichner2D: `Beende` ohne `Beginne`«). }
+        ego/läuft = unwahr.
+        einheit | *dyn Grafikeinheit = ego/einheit.
+        anzahl | N64 = ego/ecken/länge.
+
+        wenn anzahl > 0
+        {
+            nötig | N64 = anzahl * TypGröße(Z2dEcke).
+            wenn nötig > ego/puffer_größe
+            {
+                größe | N64 = 4096.
+                solange größe < nötig { größe *= 2. }
+                neu; f |= einheit/ErstellePuffer(größe).
+                wenn f/IstNio() { ergo f. }
+                wenn ego/puffer_größe > 0 { einheit/ZerstörePuffer(ego/puffer). }
+                ego/puffer = neu.
+                ego/puffer_größe = größe.
+            }
+            sicht | []Z2dEcke = ego/ecken/Sicht().
+            einheit/SchreibePuffer(ego/puffer; AlsBytes(sicht)).
+        }
+
+        weiche ego/shader
+        {
+            /Etwas(s) => { s/breite = D32(ego/ziel_breite). s/höhe = D32(ego/ziel_höhe). }
+            /Nichts   => {}
+        }
+        durchgang | Durchgang = { /farbe = ego/ziel; /farbe_leeren = ego/leeren }.
+        einheit/DurchgangBeginnen(&durchgang).
+        wenn anzahl > 0
+        {
+            einheit/SetzeRohrleitung(ego/rohrleitung).
+            einheit/SetzeScheitelpuffer(ego/puffer).
+            stapel | []Z2dStapel = ego/stapel/Sicht().
+            für i | 0..stapel/länge
+            {
+                einheit/SetzeSchnittbereich(stapel[i]/bereich).
+                einheit/SetzeBindungen(0; stapel[i]/textur; ego/abtaster).
+                einheit/Zeichne(stapel[i]/anzahl; stapel[i]/erster).
+            }
+        }
+        einheit/DurchgangBeenden().
+        ergo /KeinFehler.
+    }
+
+    ## -----------------------------------------------------------------------
+    ## Abbildung und Schnittbereich
+    ## -----------------------------------------------------------------------
+
+    ##* Merkt Abbildung und Schnittbereich bis zum passenden `Wiederherstelle`
+    Sichere || (*ego)
+    {
+        ego/stände/Anhängen({ /abbildung = ego/abbildung; /bereich = ego/bereich }).
+    }
+
+    Wiederherstelle || (*ego)
+    {
+        weiche ego/stände/Pop()
+        {
+            /Etwas(s) => { ego/abbildung = s/abbildung. ego/bereich = s/bereich. }
+            /Nichts   => { StdKern/Panik(»Zeichner2D: `Wiederherstelle` ohne `Sichere`«). }
+        }
+    }
+
+    ##* Verschiebt, was folgt, um (x; y) in den bisherigen Koordinaten
+    Verschiebe || (*ego; x | D32; y | D32)
+    {
+        ort | Vek2 = ego/abbildung/Anwenden(x; y).
+        ego/abbildung/dx = ort/x.
+        ego/abbildung/dy = ort/y.
+    }
+
+    ##* Dreht, was folgt, um den Ursprung; positive Winkel (Bogenmaß) drehen im Uhrzeigersinn
+    Drehe || (*ego; winkel | D32)
+    {
+        a | Abbildung2D = ego/abbildung.
+        k | D32 = Kos(winkel).
+        s | D32 = Sin(winkel).
+        ego/abbildung/xx = a/xx * k + a/xy * s.
+        ego/abbildung/xy = a/xy * k - a/xx * s.
+        ego/abbildung/yx = a/yx * k + a/yy * s.
+        ego/abbildung/yy = a/yy * k - a/yx * s.
+    }
+
+    ##* Streckt, was folgt; negative Faktoren spiegeln
+    Skaliere || (*ego; x | D32; y | D32)
+    {
+        ego/abbildung/xx *= x.
+        ego/abbildung/yx *= x.
+        ego/abbildung/xy *= y.
+        ego/abbildung/yy *= y.
+    }
+
+    ##* Außerhalb davon wird nichts gezeichnet; in Pixeln des Ziels, die Abbildung wirkt nicht darauf
+    SetzeSchnittbereich || (*ego; bereich | Schnittbereich)
+    {
+        ego/bereich = bereich.
+    }
+
+    OhneSchnittbereich || (*ego)
+    {
+        ego/bereich = { /x = 0; /y = 0; /breite = ego/ziel_breite; /höhe = ego/ziel_höhe }.
+    }
+
+    ## -----------------------------------------------------------------------
+    ## Sammeln
+    ## -----------------------------------------------------------------------
+
+    ## Sorgt dafür, dass der letzte Stapel zu `textur` und dem Schnittbereich passt
+    Stapeln || (*ego; textur | Texturgriff)
+    {
+        wenn ¬ego/läuft { StdKern/Panik(»Zeichner2D: Zeichnen nur zwischen `Beginne` und `Beende`«). }
+        n | N64 = ego/stapel/länge.
+        wenn n > 0
+        {
+            s | Z2dStapel = ego/stapel[n - 1].
+            b | Schnittbereich = ego/bereich.
+            wenn s/textur/kennung == textur/kennung ∧ s/textur/generation == textur/generation
+               ∧ s/bereich/x == b/x ∧ s/bereich/y == b/y ∧ s/bereich/breite == b/breite ∧ s/bereich/höhe == b/höhe
+            {
+                ergo.
+            }
+        }
+        ego/stapel/Anhängen({ /textur = textur; /bereich = ego/bereich; /erster = ego/ecken/länge; /anzahl = 0 }).
+    }
+
+    Ecke || (*ego; x | D32; y | D32; u | D32; v | D32; farbe | Farbe)
+    {
+        ort | Vek2 = ego/abbildung/Anwenden(x; y).
+        ego/ecken/Anhängen({ /x = ort/x; /y = ort/y; /u = u; /v = v; /farbe = farbe }).
+        ego/stapel[ego/stapel/länge - 1]/anzahl += 1.
+    }
+
+    ## Ein Rechteck aus zwei Dreiecken mit dem Texturausschnitt (u0; v0)..(u1; v1)
+    Viereck || (*ego; textur | Texturgriff; ziel | Rechteck2D; u0 | D32; v0 | D32; u1 | D32; v1 | D32; farbe | Farbe)
+    {
+        ego/Stapeln(textur).
+        x1 | D32 = ziel/x + ziel/breite.
+        y1 | D32 = ziel/y + ziel/höhe.
+        ego/Ecke(ziel/x; ziel/y; u0; v0; farbe).
+        ego/Ecke(x1; ziel/y; u1; v0; farbe).
+        ego/Ecke(x1; y1; u1; v1; farbe).
+        ego/Ecke(ziel/x; ziel/y; u0; v0; farbe).
+        ego/Ecke(x1; y1; u1; v1; farbe).
+        ego/Ecke(ziel/x; y1; u0; v1; farbe).
+    }
+
+    ## -----------------------------------------------------------------------
+    ## Formen
+    ## -----------------------------------------------------------------------
+
+    ##* Gefülltes Dreieck; die Umlaufrichtung ist gleich
+    Dreieck || (*ego; a | Vek2; b | Vek2; c | Vek2; farbe | Farbe)
+    {
+        ego/Stapeln(ego/schrift).
+        ego/Ecke(a/x; a/y; Z2D_DECKEND_U; Z2D_DECKEND_V; farbe).
+        ego/Ecke(b/x; b/y; Z2D_DECKEND_U; Z2D_DECKEND_V; farbe).
+        ego/Ecke(c/x; c/y; Z2D_DECKEND_U; Z2D_DECKEND_V; farbe).
+    }
+
+    ##* Gefülltes Rechteck mit der Ecke oben links bei (x; y); ohne Fläche zeichnet es nichts
+    Rechteck || (*ego; x | D32; y | D32; breite | D32; höhe | D32; farbe | Farbe)
+    {
+        wenn ¬(breite > 0 ∧ höhe > 0) { ergo. }
+        ego/Viereck(ego/schrift; { /x = x; /y = y; /breite = breite; /höhe = höhe };
+                    Z2D_DECKEND_U; Z2D_DECKEND_V; Z2D_DECKEND_U; Z2D_DECKEND_V; farbe).
+    }
+
+    ##* Gefüllter Kreis um (x; y)
+    Kreis || (*ego; x | D32; y | D32; radius | D32; farbe | Farbe)
+    {
+        wenn ¬(radius > 0) { ergo. }
+        ## So viele Ecken, dass der Rand höchstens ein Viertelpixel vom Kreis abweicht
+        a | Abbildung2D = ego/abbildung.
+        streckung | D32 = Wurzel(a/xx * a/xx + a/yx * a/yx).
+        andere | D32 = Wurzel(a/xy * a/xy + a/yy * a/yy).
+        wenn andere > streckung { streckung = andere. }
+        pixel | D32 = radius * streckung.
+        ecken | N64 = 8.
+        wenn pixel > 4
+        {
+            schritt | D32 = Akos(1 - 0,25 : pixel).
+            wenn schritt > 0,0125 { ecken = N64(Decke(D32(PI) : schritt)). } sonst { ecken = 256. }
+            wenn ecken < 8 { ecken = 8. }
+        }
+        mitte | Vek2 = { /x = x; /y = y }.
+        davor | Vek2 = { /x = x + radius; /y = y }.
+        für i | 1..=ecken
+        {
+            winkel | D32 = D32(TAU) * D32(i % ecken) : D32(ecken).
+            jetzt | Vek2 = { /x = x + radius * Kos(winkel); /y = y + radius * Sin(winkel) }.
+            ego/Dreieck(mitte; davor; jetzt; farbe).
+            davor = jetzt.
+        }
+    }
+
+    ##* Strecke von (x0; y0) nach (x1; y1), `breite` Pixel breit, an den Enden gerade abgeschnitten
+    Linie || (*ego; x0 | D32; y0 | D32; x1 | D32; y1 | D32; farbe | Farbe; breite | D32 = 1)
+    {
+        dx | D32 = x1 - x0.
+        dy | D32 = y1 - y0.
+        länge | D32 = Wurzel(dx * dx + dy * dy).
+        wenn ¬(länge > 0 ∧ breite > 0) { ergo. }
+        ## Halbe Breite quer zur Strecke
+        qx | D32 = 0 - dy : länge * breite * 0,5.
+        qy | D32 = dx : länge * breite * 0,5.
+        a | Vek2 = { /x = x0 + qx; /y = y0 + qy }.
+        b | Vek2 = { /x = x1 + qx; /y = y1 + qy }.
+        c | Vek2 = { /x = x1 - qx; /y = y1 - qy }.
+        d | Vek2 = { /x = x0 - qx; /y = y0 - qy }.
+        ego/Dreieck(a; b; c; farbe).
+        ego/Dreieck(a; c; d; farbe).
+    }
+
+    ## -----------------------------------------------------------------------
+    ## Sprites
+    ## -----------------------------------------------------------------------
+
+    ##* Die ganze Textur in ihrer Größe mit der Ecke oben links bei (x; y). `tönung` wird mit jedem
+    ##* Pixel multipliziert; Weiß lässt ihn, wie er ist.
+    Sprite || (*ego; textur | Texturgriff; x | D32; y | D32;
+               tönung | Farbe = { /r = 255; /g = 255; /b = 255; /a = 255 })
+    {
+        einheit | *dyn Grafikeinheit = ego/einheit.
+        breite; höhe |= einheit/TexturGröße(textur).
+        ego/Viereck(textur; { /x = x; /y = y; /breite = D32(breite); /höhe = D32(höhe) }; 0; 0; 1; 1; tönung).
+    }
+
+    ##* Der Ausschnitt `quelle` (in Pixeln der Textur) in das Rechteck `ziel`, gestreckt mit nächstem
+    ##* Nachbarn; eine negative Breite oder Höhe von `quelle` spiegelt
+    Ausschnitt || (*ego; textur | Texturgriff; quelle | Rechteck2D; ziel | Rechteck2D;
+                   tönung | Farbe = { /r = 255; /g = 255; /b = 255; /a = 255 })
+    {
+        einheit | *dyn Grafikeinheit = ego/einheit.
+        breite; höhe |= einheit/TexturGröße(textur).
+        je_x | D32 = 1 : D32(breite).
+        je_y | D32 = 1 : D32(höhe).
+        ego/Viereck(textur; ziel; quelle/x * je_x; quelle/y * je_y;
+                    (quelle/x + quelle/breite) * je_x; (quelle/y + quelle/höhe) * je_y; tönung).
+    }
+
+    ## -----------------------------------------------------------------------
+    ## Schrift
+    ## -----------------------------------------------------------------------
+
+    ##* Schreibt `text` mit der Ecke oben links bei (x; y). Ein Zeichen ist 8 × 8 Pixel mal `größe`,
+    ##* '\n' beginnt eine neue Zeile. Die Schrift kennt ASCII, ÄÖÜäöü und ß, sonst steht '?'.
+    Schreibe || (*ego; x | D32; y | D32; text | Text; farbe | Farbe; größe | D32 = 1)
+    {
+        zelle | D32 = D32(Z2D_ZELLE) * größe.
+        links | D32 = x.
+        oben | D32 = y.
+        für z | text/Zeichen()
+        {
+            wenn z == 10
+            {
+                links = x.
+                oben += zelle.
+                weiter.
+            }
+            wenn z == 13 { weiter. }
+            wenn z != 32
+            {
+                nummer | N64 = Z2dZelle(z).
+                u | D32 = D32(nummer % Z2D_SPALTEN * Z2D_ZELLE) : D32(Z2D_ATLAS_BREITE).
+                v | D32 = D32(nummer : Z2D_SPALTEN * Z2D_ZELLE) : D32(Z2D_ATLAS_HÖHE).
+                du | D32 = D32(Z2D_ZELLE) : D32(Z2D_ATLAS_BREITE).
+                dv | D32 = D32(Z2D_ZELLE) : D32(Z2D_ATLAS_HÖHE).
+                ego/Viereck(ego/schrift; { /x = links; /y = oben; /breite = zelle; /höhe = zelle };
+                            u; v; u + du; v + dv; farbe).
+            }
+            links += zelle.
+        }
+    }
+
+    ##* Platz, den `Schreibe` für `text` belegt
+    Textmaß || (*ego; text | Text; größe | D32 = 1) -> (breite | D32; höhe | D32)
+    {
+        zeichen | N64 = 0.
+        längste | N64 = 0.
+        zeilen | N64 = 1.
+        für z | text/Zeichen()
+        {
+            wenn z == 10
+            {
+                zeichen = 0.
+                zeilen += 1.
+                weiter.
+            }
+            wenn z == 13 { weiter. }
+            zeichen += 1.
+            wenn zeichen > längste { längste = zeichen. }
+        }
+        zelle | D32 = D32(Z2D_ZELLE) * größe.
+        ergo D32(längste) * zelle; D32(zeilen) * zelle.
+    }
+}
+
+impl StdKern/MitFreigabe für Zeichner2D
+{
+    ##* Gibt alles in der Grafikeinheit und im Wirt zurück; nicht zwischen `Beginne` und `Beende`
+    Freigeben || (*ego)
+    {
+        e | *dyn Grafikeinheit = ego/einheit.
+        wenn ego/puffer/kennung != 0 { e/ZerstörePuffer(ego/puffer). }
+        wenn ego/schrift/kennung != 0 { e/ZerstöreTextur(ego/schrift). }
+        wenn ego/abtaster/kennung != 0 { e/ZerstöreAbtaster(ego/abtaster). }
+        wenn ego/rohrleitung/kennung != 0 { e/ZerstöreRohrleitung(ego/rohrleitung). }
+        wenn ego/shader_griff/kennung != 0 { e/ZerstöreShader(ego/shader_griff). }
+        ## Ein zweites `Freigeben` tut nichts
+        ego/puffer = {}.
+        ego/puffer_größe = 0.
+        ego/schrift = {}.
+        ego/abtaster = {}.
+        ego/rohrleitung = {}.
+        ego/shader_griff = {}.
+        weiche ego/shader
+        {
+            /Etwas(s) => { Freigeben(s; ego/wirt). ego/shader = /Nichts. }
+            /Nichts   => {}
+        }
+        ego/ecken/Freigeben().
+        ego/stapel/Freigeben().
+        ego/stände/Freigeben().
+    }
+}

@@ -1,0 +1,284 @@
+## Prüfprogramm (t/stdlib_prüfungen.c): std/grafik/zeichner2d (sss-heb.4)
+
+#lade "std/grafik/software.sss"
+#lade "std/grafik/zeichner2d.sss"
+#lade "std/prüf.sss"
+
+BREITE || 32.
+HÖHE   || 24.
+
+Bühne || schablone
+{
+    einheit | *dyn Grafikeinheit.
+    z       | *Zeichner2D.
+    ziel    | Texturgriff.
+}
+
+Schwarz || () -> Farbe { ergo Farbe/Rgb(0; 0; 0). }
+Weiß    || () -> Farbe { ergo Farbe/Rgb(255; 255; 255). }
+Rot     || () -> Farbe { ergo Farbe/Rgb(200; 60; 60). }
+
+Anfangen || (b | *Bühne)
+{
+    b/einheit/RahmenBeginnen().
+    b/z/Beginne(b/ziel; /Etwas(Schwarz())).
+}
+
+## Beendet das Bild und liest das Ziel zurück
+Fertig || (b | *Bühne) -> Bild
+{
+    status | Fehler = b/z/Beende().
+    PrüfeFehler(status; /KeinFehler).
+    b/einheit/RahmenBeenden().
+    bild; f |= b/einheit/LeseTextur(b/ziel).
+    PrüfeFehler(f; /KeinFehler).
+    ergo bild.
+}
+
+Pixel || (bild | *Bild; x | N64; y | N64) -> Farbe
+{
+    weiche bild/Hole(x; y)
+    {
+        /Etwas(f) => { ergo f. }
+        /Nichts   => {}
+    }
+    ergo {}.
+}
+
+## Zahl der Pixel, die nicht schwarz sind
+Gesetzt || (bild | *Bild) -> N64
+{
+    alle | []Farbe = bild/Pixel().
+    n | N64 = 0.
+    für i | 0..alle/länge
+    {
+        wenn alle[i]/r != 0 ∨ alle[i]/g != 0 ∨ alle[i]/b != 0 { n += 1. }
+    }
+    ergo n.
+}
+
+FormenPrüfen || (b | *Bühne)
+{
+    Anfangen(b).
+    b/z/Rechteck(2; 3; 4; 5; Rot()).
+    b/z/Rechteck(10; 3; 0; 5; Weiß()).     ## ohne Fläche
+    b/z/Rechteck(10; 3; 5; -1; Weiß()).
+    bild | Bild = Fertig(b).
+    PrüfeGleich(Gesetzt(&bild); 20; »Rechteck: 4 mal 5 Pixel«).
+    PrüfeGleich(Pixel(&bild; 2; 3); Rot(); »Rechteck: oben links«).
+    PrüfeGleich(Pixel(&bild; 5; 7); Rot(); »Rechteck: unten rechts«).
+    PrüfeGleich(Pixel(&bild; 6; 3); Schwarz(); »Rechteck: rechts daneben«).
+    PrüfeGleich(Pixel(&bild; 2; 8); Schwarz(); »Rechteck: darunter«).
+    bild/Freigeben().
+
+    ## Halb durchsichtig: an der gemeinsamen Kante der Dreiecke wird nicht doppelt gemischt
+    Anfangen(b).
+    halb | Farbe = Weiß().
+    halb/a = 128.
+    b/z/Rechteck(0; 0; 8; 8; halb).
+    bild = Fertig(b).
+    grau | Farbe = Farbe/Rgb(128; 128; 128).
+    für y | N64(0)..8
+    {
+        für x | N64(0)..8 { PrüfeGleich(Pixel(&bild; x; y); grau; »Alpha-Mischung«). }
+    }
+    PrüfeGleich(Gesetzt(&bild); 64; »Alpha: nur das Rechteck«).
+    bild/Freigeben().
+
+    Anfangen(b).
+    b/z/Linie(1; 10,5; 9; 10,5; Weiß()).
+    b/z/Linie(20,5; 2; 20,5; 6; Weiß()).
+    b/z/Linie(5; 5; 5; 5; Weiß()).           ## ohne Länge
+    bild = Fertig(b).
+    PrüfeGleich(Gesetzt(&bild); 12; »Linien: 8 + 4 Pixel«).
+    PrüfeGleich(Pixel(&bild; 1; 10); Weiß(); »Linie: Anfang«).
+    PrüfeGleich(Pixel(&bild; 8; 10); Weiß(); »Linie: Ende«).
+    PrüfeGleich(Pixel(&bild; 20; 5); Weiß(); »Linie: senkrecht«).
+    bild/Freigeben().
+
+    Anfangen(b).
+    b/z/Kreis(16; 12; 8; Weiß()).
+    b/z/Kreis(3; 3; 0; Weiß()).              ## ohne Radius
+    bild = Fertig(b).
+    PrüfeGleich(Pixel(&bild; 16; 12); Weiß(); »Kreis: Mitte«).
+    PrüfeGleich(Pixel(&bild; 8; 12); Weiß(); »Kreis: linker Rand«).
+    PrüfeGleich(Pixel(&bild; 23; 11); Weiß(); »Kreis: rechter Rand«).
+    PrüfeGleich(Pixel(&bild; 9; 5); Schwarz(); »Kreis: Ecke der Hülle bleibt frei«).
+    ## Fläche 201 Pixel; ein Vieleck mit höchstens 1/4 Pixel Abweichung liegt knapp darunter
+    n | N64 = Gesetzt(&bild).
+    PrüfeWahr(n >= 188 ∧ n <= 208; »Kreis: Fläche«).
+    bild/Freigeben().
+}
+
+SchriftPrüfen || (b | *Bühne)
+{
+    ## »I« ist .###. über einem Stiel in der Mitte, in der Zelle ab Spalte 1
+    Anfangen(b).
+    b/z/Schreibe(0; 0; »I«; Weiß()).
+    bild | Bild = Fertig(b).
+    PrüfeGleich(Gesetzt(&bild); 11; »Schrift: Punkte von I«).
+    PrüfeGleich(Pixel(&bild; 2; 0); Weiß(); »Schrift: I oben links«).
+    PrüfeGleich(Pixel(&bild; 4; 0); Weiß(); »Schrift: I oben rechts«).
+    PrüfeGleich(Pixel(&bild; 1; 0); Schwarz(); »Schrift: Rand«).
+    PrüfeGleich(Pixel(&bild; 3; 3); Weiß(); »Schrift: Stiel«).
+    bild/Freigeben().
+
+    ## Doppelte Größe, zweite Zeile, Umlaut
+    Anfangen(b).
+    b/z/Schreibe(0; 0; » \nÄ«; Weiß(); 1).
+    b/z/Schreibe(16; 0; »I«; Rot(); 2).
+    bild = Fertig(b).
+    PrüfeGleich(Pixel(&bild; 2; 8); Weiß(); »Schrift: Punkt links über Ä«).
+    PrüfeGleich(Pixel(&bild; 3; 8); Schwarz(); »Schrift: zwischen den Punkten«).
+    PrüfeGleich(Pixel(&bild; 4; 8); Weiß(); »Schrift: Punkt rechts über Ä«).
+    PrüfeGleich(Pixel(&bild; 20; 0); Rot(); »Schrift: doppelt, linke Ecke«).
+    PrüfeGleich(Pixel(&bild; 25; 1); Rot(); »Schrift: doppelt, rechte Ecke«).
+    PrüfeGleich(Pixel(&bild; 26; 1); Schwarz(); »Schrift: doppelt, daneben«).
+    bild/Freigeben().
+
+    ## Was die Schrift nicht kennt, ist ein Fragezeichen
+    Anfangen(b).
+    b/z/Schreibe(0; 0; »é«; Weiß()).
+    b/z/Schreibe(8; 0; »?«; Weiß()).
+    b/z/Schreibe(16; 0; »ÖÜäöüß~«; Weiß()).
+    bild = Fertig(b).
+    für y | N64(0)..8
+    {
+        für x | N64(0)..8 { PrüfeGleich(Pixel(&bild; x; y); Pixel(&bild; x + 8; y); »Schrift: Ersatzzeichen«). }
+    }
+    bild/Freigeben().
+
+    breite; höhe |= b/z/Textmaß(»ab\ncdé«).
+    PrüfeWahr(breite == 24; »Textmaß: Breite«).
+    PrüfeWahr(höhe == 16; »Textmaß: Höhe«).
+    breite2; höhe2 |= b/z/Textmaß(»«; 3).
+    PrüfeWahr(breite2 == 0; »Textmaß: leer«).
+    PrüfeWahr(höhe2 == 24; »Textmaß: eine Zeile«).
+}
+
+AbbildungPrüfen || (b | *Bühne)
+{
+    Anfangen(b).
+    b/z/SetzeSchnittbereich({ /x = 1; /y = 2; /breite = 3; /höhe = 2 }).
+    b/z/Rechteck(0; 0; 32; 24; Weiß()).
+    b/z/OhneSchnittbereich().
+    b/z/Rechteck(30; 0; 2; 1; Rot()).
+    bild | Bild = Fertig(b).
+    PrüfeGleich(Gesetzt(&bild); 8; »Schnittbereich: 6 + 2 Pixel«).
+    PrüfeGleich(Pixel(&bild; 1; 2); Weiß(); »Schnittbereich: innen«).
+    PrüfeGleich(Pixel(&bild; 4; 2); Schwarz(); »Schnittbereich: außen«).
+    PrüfeGleich(Pixel(&bild; 31; 0); Rot(); »Schnittbereich aufgehoben«).
+    bild/Freigeben().
+
+    Anfangen(b).
+    b/z/Sichere().
+    b/z/Verschiebe(10; 4).
+    b/z/Skaliere(2; 3).
+    b/z/Rechteck(1; 1; 2; 1; Weiß()).       ## 12..16 mal 7..10
+    b/z/Wiederherstelle().
+    b/z/Sichere().
+    b/z/Verschiebe(8; 16).
+    b/z/Drehe(D32(PI) : 2).                  ## im Uhrzeigersinn: x zeigt nach unten
+    b/z/Rechteck(0; 0; 4; 2; Rot()).         ## 6..8 mal 16..20
+    b/z/Wiederherstelle().
+    b/z/Rechteck(0; 0; 1; 1; Weiß()).
+    bild = Fertig(b).
+    PrüfeGleich(Gesetzt(&bild); 12 + 8 + 1; »Abbildung: Flächen«).
+    PrüfeGleich(Pixel(&bild; 12; 7); Weiß(); »Verschieben und Strecken: oben links«).
+    PrüfeGleich(Pixel(&bild; 15; 9); Weiß(); »Verschieben und Strecken: unten rechts«).
+    PrüfeGleich(Pixel(&bild; 6; 16); Rot(); »Drehen: oben links«).
+    PrüfeGleich(Pixel(&bild; 7; 19); Rot(); »Drehen: unten rechts«).
+    PrüfeGleich(Pixel(&bild; 0; 0); Weiß(); »Wiederherstellen«).
+    bild/Freigeben().
+}
+
+SpritePrüfen || (b | *Bühne)
+{
+    ## 2 mal 2: rot grün / blau durchsichtig
+    quelle | Bild = Bild/Neu(2; 2).
+    final quelle/Freigeben().
+    quelle/Setze(0; 0; Farbe/Rgb(255; 0; 0)).
+    quelle/Setze(1; 0; Farbe/Rgb(0; 255; 0)).
+    quelle/Setze(0; 1; Farbe/Rgb(0; 0; 255)).
+    textur; f |= b/einheit/ErstelleTextur(/Rgba8; 2; 2).
+    PrüfeFehler(f; /KeinFehler).
+    b/einheit/SchreibeTextur(textur; &quelle).
+
+    Anfangen(b).
+    b/z/Sprite(textur; 1; 1).
+    b/z/Ausschnitt(textur; { /x = 2; /y = 0; /breite = -2; /höhe = 1 }; { /x = 8; /y = 1; /breite = 4; /höhe = 2 }).
+    b/z/Sprite(textur; 16; 1; Farbe/Rgb(100; 100; 100)).
+    ## Zwischen den Sprites eine Form: die Stapel bleiben in der Reihenfolge der Aufrufe
+    b/z/Rechteck(2; 1; 1; 1; Weiß()).
+    bild | Bild = Fertig(b).
+    PrüfeGleich(Pixel(&bild; 1; 1); Farbe/Rgb(255; 0; 0); »Sprite: oben links«).
+    PrüfeGleich(Pixel(&bild; 2; 1); Weiß(); »Form über dem Sprite«).
+    PrüfeGleich(Pixel(&bild; 1; 2); Farbe/Rgb(0; 0; 255); »Sprite: unten links«).
+    PrüfeGleich(Pixel(&bild; 2; 2); Schwarz(); »Sprite: durchsichtig«).
+    PrüfeGleich(Pixel(&bild; 8; 1); Farbe/Rgb(0; 255; 0); »Ausschnitt: gespiegelt«).
+    PrüfeGleich(Pixel(&bild; 11; 2); Farbe/Rgb(255; 0; 0); »Ausschnitt: gestreckt«).
+    PrüfeGleich(Pixel(&bild; 16; 1); Farbe/Rgb(100; 0; 0); »Tönung«).
+    bild/Freigeben().
+    b/einheit/ZerstöreTextur(textur).
+}
+
+## Der Puffer wächst, und ein Bild ohne `leeren` zeichnet über das vorige
+FolgePrüfen || (b | *Bühne)
+{
+    Anfangen(b).
+    b/z/Rechteck(0; 0; 1; 1; Weiß()).
+    bild | Bild = Fertig(b).
+    bild/Freigeben().
+
+    b/einheit/RahmenBeginnen().
+    b/z/Beginne(b/ziel).
+    für i | 0..100 { b/z/Rechteck(D32(i % 32); D32(4 + i : 32); 1; 1; Rot()). }
+    bild = Fertig(b).
+    PrüfeGleich(Gesetzt(&bild); 101; »100 Rechtecke über dem vorigen Bild«).
+    bild/Freigeben().
+
+    ## Ohne eine einzige Form bleibt nur das Leeren
+    Anfangen(b).
+    bild = Fertig(b).
+    PrüfeGleich(Gesetzt(&bild); 0; »leeres Bild«).
+    bild/Freigeben().
+}
+
+Alles || ()
+{
+    soft | Softwaregrafikeinheit = Softwaregrafikeinheit/Neu().
+    final soft/Freigeben().
+    einheit | *dyn Grafikeinheit = &soft.
+    ziel; g |= einheit/ErstelleTextur(/Rgba8; BREITE; HÖHE).
+    PrüfeFehler(g; /KeinFehler).
+
+    z; f |= Zeichner2D/Neu(einheit).
+    PrüfeFehler(f; /KeinFehler).
+    final z/Freigeben().
+    b | Bühne = { /einheit = einheit; /z = &z; /ziel = ziel }.
+
+    FormenPrüfen(&b).
+    SchriftPrüfen(&b).
+    AbbildungPrüfen(&b).
+    SpritePrüfen(&b).
+    FolgePrüfen(&b).
+
+    ## Ein zweites Freigeben tut nichts
+    zweiter; h |= Zeichner2D/Neu(einheit).
+    PrüfeFehler(h; /KeinFehler).
+    zweiter/Freigeben().
+    zweiter/Freigeben().
+}
+
+Ausführen || () -> G32
+{
+    prüfwirt | Prüfwirt = Prüfwirt/Neu(umgebung/speicherwirt).
+    mit umgebung/speicherwirt = &prüfwirt
+    {
+        Alles().
+    }
+    PrüfeWahr(¬prüfwirt/HatLeck(); »kein Leck«).
+    PrüfeGleich(prüfwirt/doppel_freigaben; 0; »keine doppelte Freigabe«).
+    #ausgabe 1618
+    ergo 0.
+}
