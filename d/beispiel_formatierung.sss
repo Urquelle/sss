@@ -11,7 +11,7 @@ Punkt || schablone
 
 impl Formatierbar für Punkt
 {
-    Formatiere || (*ego; ziel | *dyn SchreiberQuelle; angabe | Formatangabe) -> EaFehler
+    Formatiere || (*ego; ziel | *dyn SchreiberQuelle; angabe | Formatangabe) -> Fehler
     {
         ergo ziel/Schreibe(»({}; {})«; ego/x; ego/y).
     }
@@ -47,7 +47,7 @@ Ausführen || (parameter | []Text)
 
     puffer | [32]N8.
     ziel | PufferSchreiber = PufferSchreiber/Neu(puffer).
-    fehler | EaFehler = ziel/Schreibe(»{:03}«; 7).
+    fehler | Fehler = ziel/Schreibe(»{:03}«; 7).
     AusgabeZeile(»im Puffer: {} Bytes«; ziel/länge).
 
     Protokolliere(»Wert {}«; 99).

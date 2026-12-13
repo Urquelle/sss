@@ -6,8 +6,25 @@ Das Format orientiert sich an [Keep a Changelog](https://keepachangelog.com/de/1
 
 ## [Unreleased]
 
+## [0.21.0] - 2026-12-13
+
+### Hinzugefügt
+- **Standardbibliothek-Konzept (`k/stdlib.md`, `sss-ng5` & `sss-heb`):** Gesamtkonzept für die 5-stufige SSS-Standardbibliothek inkl. Namens- und Zusammenschreibungsregeln, verzögert gebundenem `Speicherwirt` in Sammlungen, `Textwirt`, `Kern/Fehler`, `VersucheXxx`-Muster und `Grafikeinheit` (SSS-Shader-Übersetzer, 3D-`Softwaregrafikeinheit`, D3D12, später Vulkan).
+- **Ersteller-Haken für die Standardbibliothek (`sss-ng5.1`–`sss-ng5.4`):**
+  - **H1 — Speicher-Intrinsics (`#eingebaut`):** `SpeicherKopieren`, `SpeicherVerschieben`, `SpeicherSetzen` und `SpeicherVergleichen` (in IR, Bytecode-VM, nativem x86-64-Backend und `q/rt/sss_rt.c`) sowie Erstellungszeit-Abfragen `TypGröße(T)` und `TypAusrichtung(T)` (auch unter `--ohne-sw`).
+  - **H2 — Generische Verträge & `MitIndex[S]`:** Generische Verträge (`Aus[Q]`, `MitIndex[S]`) inkl. modulübergreifender Signaturprüfung; `c[k]` ruft `MitIndex/Index(&c; k) -> *Ego/Element` für Lesen, Schreiben, Feldmutation (`c[k]/x += 1`) und Adressbildung (`&c[k]`) auf.
+  - **H3 — `Iterator` & `MitIteration` in `für`:** `für element | quelle` (auch namenlos mit `es`, `weiter`, `raus`, konstantem Stapelspeicher und Zeiger-Auto-Deref) unterstützt jeden Typ mit `Iterator` oder `MitIteration`.
+  - **H5 — Erweitertes `oder_ergo`:** Automatische Fehler-Umwandlung über `impl Aus[Q] für ZielFehler`, `Option[T]`-Entpackung (`x |= opt oder_ergo.`) und beliebige Ausdrücke statt nur direkter Funktionsaufrufe.
+- **Standardbibliothek Stufe 1 (`std/kern.sss`, `std/speicher.sss`, `sss-ng5.5`):**
+  - Neues Grundmodul `std/kern.sss`: `Option[T]`, einheitliche flache Standard-Fehlervariante `Fehler` (mit `IstOk`, `IstFehler`, `impl Gleich`), `Vergleich`, `Streuer`, Operator-Verträge (`Gleich`, `Ordnung`, `Addierbar`, `Subtrahierbar`, `Multiplizierbar`, `Dividierbar`), Fähigkeits-Verträge (`MitFreigabe`, `MitIndex[S]`, `MitKlon`, `MitStreuung`, `MitIteration`, `Iterator`, `Aus[Q]`), Standard-Implementierungen für Grundtypen sowie `Tausche`, `Min`, `Max`, `Begrenze`.
+  - Ausbau `std/speicher.sss`: neuer **`Haldenwirt`** (`HeapAlloc`/`HeapReAlloc`/`HeapFree` unter Windows, `malloc`/`realloc`/`free` unter Linux; `std/halde_system.sss`) als neuer Standard von `umgebung/speicherwirt` (im Modus `debug` weiterhin umhüllt von `Prüfwirt`), `Arenawirt/Marke()` + `ZurückAuf()` sowie typisierte Allokations-Helfer (`Anfordern`, `Freigeben`, `FeldAnfordern`, `FeldAnpassen`, `FeldFreigeben`, `Dupliziere`). Beispiel `d/beispiel_stdlib_stufe1.sss`.
+
+### Geändert (nicht abwärtskompatibel)
+- **Einheitlicher Standardfehler `Kern/Fehler` & deutsche Zusammenschreibung (`sss-ng5.5`):** `std/speicher.sss`, `std/ea.sss` und `std/parallel.sss` nutzen einheitlich `Fehler` (aus `std/kern.sss`) statt getrennter `SpeicherFehler`/`EaFehler`/`FadenFehler` (`Prüfwirt/Prüfen()` liefert `Prüfergebnis`). Speicherwirte folgen der deutschen Zusammenschreibung ohne Binnen-Majuskeln: `SeitenWirt` → `Systemspeicherwirt`, `PrüfWirt` → `Prüfwirt`, `PufferWirt` → `Pufferwirt`, `ArenaWirt` → `Arenawirt`. **Umstellen:** Fehlertypen auf `Fehler` und Wirtnamen auf die neue Schreibweise anpassen.
+
 ### Behoben
 - **Generische Typen aus Modulen (`sss-p7o`):** `Modul/Typ[T]` (z. B. `G/Ring[G32; 3]`, auch verschachtelt `A/B/Typ[T]`, mit Konstanten-Argumenten wie `G/GRÖSSE`, Standard-Argumenten, assoziierten Typen, `?`-Unifizierung `G/Ring[?T; ?N]`, Schranke `?R | G/Ring` und als Argument für `?T | typ`) wird in Typangaben jetzt eingelesen und aufgelöst statt als `E0030 Unbekannter Datentyp` abgelehnt zu werden. Ausprägungen generischer Modultypen nutzen den Namensbereich ihres Ursprungsmoduls, teilen ihre Typ-Identität über Modulgrenzen und trennen gleichnamige Vorlagen verschiedener Module sauber im Cache. Beispiel `d/beispiel_modul_generik.sss`.
+- **Varianten-Konstruktoren in Operator-Überladung & LSP-Abdeckung:** `senker_lwert_adresse` behandelt Varianten-Konstruktoren wie `Fehler/KeinFehler` nicht mehr fälschlich als L-Wert (behob Abstürze bei `==` auf Varianten mit Nutzdaten); der Language-Server erfasst jetzt auch Bezeichner in generischen Typvorlagen und impl-freien `vertrag`-Deklarationen.
 
 ## [0.20.0] - 2026-12-12
 

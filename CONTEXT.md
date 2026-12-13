@@ -156,7 +156,22 @@ Impliziter Thread-/Aufruf-Kontext (analog zu Jais `context`), der per Stack-Rahm
 _Avoid_: schiebe_umgebung
 
 **Speicherwirt** (`d/std/speicher.sss`) & **Gepufferte E/A** (`d/std/ea.sss`):
-Standardbibliothek nach Zig-Vorbild: `Speicherwirt`-Vertrag (`Anfordern`, `Anpassen`, `Umziehen`, `Freigeben`) mit `PufferWirt`, `ArenaWirt`, `PrüfWirt` (Leck-Erkennung) und `SeitenWirt` (Seiten vom Betriebssystem, Standardwirt); gepufferte E/A mit `SchreiberQuelle`, `LeserQuelle`, `Suchbar`, `Schreiber`, `Leser`, `PufferSchreiber`, `PufferLeser` ohne globale Allokationen.
+Standardbibliothek nach Zig-Vorbild: `Speicherwirt`-Vertrag (`Anfordern`, `Anpassen`, `Umziehen`, `Freigeben`) mit `Haldenwirt` (OS-Heap über `HeapAlloc`/`posix_memalign`, Standardwirt), `Systemspeicherwirt` (Seiten vom Betriebssystem, früher `SeitenWirt`), `Pufferwirt`, `Arenawirt` und `Prüfwirt` (Leck-Erkennung); gepufferte E/A mit `SchreiberQuelle`, `LeserQuelle`, `Suchbar`, `Schreiber`, `Leser`, `PufferSchreiber`, `PufferLeser` ohne globale Allokationen.
+
+**Sammlung** (`d/std/sammlung/`, `k/stdlib.md`):
+Dynamische Datenstrukturen der Standardbibliothek (`Liste[T]`, `Tabelle[K; W]`, `Menge[T]`, `Ring[T]`) mit verzögert gebundenem `Speicherwirt` (`Option[*dyn Speicherwirt]`), `MitFreigabe`, `MitKlon`, `MitIndex` und `VersucheXxx`-Varianten für fehlertoleranten Code.
+_Avoid_: Container
+
+**Textwirt** (`d/std/text.sss`, `k/stdlib.md`):
+Besitzender, dynamisch wachsender UTF-8-Textpuffer (erfüllt `SchreiberQuelle`, `MitFreigabe`, `MitKlon`) als Gegenstück zur nicht-besitzenden Sicht `Text`.
+_Avoid_: StringBuilder, TextBauer
+
+**Grafikeinheit** (`d/std/grafik/`, `k/stdlib.md`):
+Plattformübergreifender Low-Level-GPU-Vertrag der Standardbibliothek mit Wert-Griffen (Generation), einheitlicher SSS-Shader-Teilmenge, `Softwaregrafikeinheit` (3D-Software-Rasterizer), D3D12-Backend (später Vulkan) und `Zeichner2D`-Schicht.
+_Avoid_: GrafikGerät, GraphicsDevice
+
+**Standardfehler (`Kern/Fehler`) & `Mit...`-Verträge** (`d/std/kern.sss`):
+Einheitliche flache Fehler-Variante für alle Standardmodule (`oder_ergo` mit `Aus[Q]` und `Option[T]`). Neue Fähigkeits-Verträge tragen das Präfix `Mit` (`MitFreigabe`, `MitIndex[S]`, `MitKlon`, `MitStreuung`, `MitIteration`).
 
 ## Compiler-Architektur
 
@@ -196,4 +211,4 @@ Interaktiver Modus des Erstellers (`-r` / `-repl`).
 
 ## Typnamen-Konvention
 
-Alle Typnamen beginnen mit einem Großbuchstaben, vordefinierte (`N8`–`N128`, `G8`–`G128`, `D32`, `D64`, `Text`, `Bool`, `Einheit`) ebenso wie benutzerdefinierte (z.B. `Vektor`, `Farbe`).
+Alle Typnamen beginnen mit einem Großbuchstaben, vordefinierte (`N8`–`N128`, `G8`–`G128`, `D32`, `D64`, `Text`, `Bool`, `Einheit`) ebenso wie benutzerdefinierte (z.B. `Vektor`, `Farbe`). Zusammengesetzte deutsche Substantive werden ohne Binnen-Majuskeln geschrieben (z. B. `Prüfwirt`, `Pufferwirt`, `Arenawirt`, `Systemspeicherwirt`, `Haldenwirt`, `Textwirt`, `Grafikeinheit`, `Oberflächengriff`).

@@ -337,7 +337,7 @@ atomar_prüfer_fäden_prüfen(SPF_schöpfer_t* schöpfer, Atomar_Prüfer* prüfe
     TEST_ANNAHME(qs_faden_nativ(
         "P || #import \"std/parallel.sss\".\n"
         "Ausführen || () -> G32 { pool | P/Pool. pool/Beenden(). f | [2]P/Faden. e |= pool/Starten(f). "
-        "annahme(e == P/FadenFehler/KeinFehler). pool/Warten(). pool/Beenden(). pool/Beenden(). ergo 0. }\n",
+        "annahme(e == P/Fehler/KeinFehler). pool/Warten(). pool/Beenden(). pool/Beenden(). ergo 0. }\n",
         SPF_SICHERHEIT_DEBUG, SPF_OPT_STUFE_O0, &code), "Bauen");
     TEST_ANNAHME_GL_G32(0, code, "Leerer Pool");
 
@@ -416,9 +416,9 @@ atomar_prüfer_vm_fäden_prüfen(SPF_schöpfer_t* schöpfer, Atomar_Prüfer* pr�
     SPF_backend_ergebnis_t viele = qs_faden_vm(bs,
         QS_P "Ausführen || () -> G32 {\n"
              "  z | G32. n | G32 = 0.\n"
-             "  für i | 0..200 { f; e |= P/Starten(A; &z). wenn e == P/FadenFehler/KeinFehler { n += 1. P/Warten(&f). } }\n"
+             "  für i | 0..200 { f; e |= P/Starten(A; &z). wenn e == P/Fehler/KeinFehler { n += 1. P/Warten(&f). } }\n"
              "  g; h |= P/Starten(A; &z; 1152921504606846976).\n"
-             "  annahme(h == P/FadenFehler/StartFehlgeschlagen ∧ g/kennung == 0).\n"
+             "  annahme(h == P/Fehler/FadenFehler ∧ g/kennung == 0).\n"
              "  ergo n.\n"
              "}\n", true);
     TEST_ANNAHME(viele.erfolgreich, "Viele Fäden nacheinander");
@@ -468,7 +468,7 @@ atomar_prüfer_faden_fehler_prüfen(SPF_schöpfer_t* schöpfer, Atomar_Prüfer* 
     g32 code = -1;
     TEST_ANNAHME(qs_faden_nativ(
         QS_P "Ausführen || () -> G32 { z | G32. f; e |= Parallel/Starten(A; &z; 1152921504606846976). "
-             "annahme(e == Parallel/FadenFehler/StartFehlgeschlagen ∧ f/kennung == 0). ergo 0. }\n",
+             "annahme(e == Parallel/Fehler/FadenFehler ∧ f/kennung == 0). ergo 0. }\n",
         SPF_SICHERHEIT_DEBUG, SPF_OPT_STUFE_O0, &code), "Bauen");
     TEST_ANNAHME_GL_G32(0, code, "Fehlgeschlagener Start liefert einen Fehlerwert");
 

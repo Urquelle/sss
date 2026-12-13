@@ -58,6 +58,9 @@ x64_anweisung_ruft_auf(SPF_ir_routine_t* routine, const SPF_ir_anweisung_t* ia)
         case SPF_IR_OP_ALLOKA:
         case SPF_IR_OP_KOPIEREN:
         case SPF_IR_OP_NULLEN:
+        case SPF_IR_OP_SPEICHER_KOPIEREN:
+        case SPF_IR_OP_SPEICHER_SETZEN:
+        case SPF_IR_OP_SPEICHER_VERGLEICHEN:
         case SPF_IR_OP_FADEN_STARTEN:
         case SPF_IR_OP_FADEN_WARTEN:
         case SPF_IR_OP_LECK_MELDEN:

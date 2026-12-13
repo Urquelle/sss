@@ -99,6 +99,9 @@ typedef enum SPF_ir_op_e
     SPF_IR_OP_SPEICHERN,
     SPF_IR_OP_KOPIEREN,
     SPF_IR_OP_NULLEN,       // op1 = Adresse, ganz_wert = Bytegröße
+    SPF_IR_OP_SPEICHER_KOPIEREN,    // op1 = Ziel, op2 = Quelle, Argument 0 = Bytegröße (memmove)
+    SPF_IR_OP_SPEICHER_SETZEN,      // op1 = Ziel, op2 = Bytewert, Argument 0 = Bytegröße (memset)
+    SPF_IR_OP_SPEICHER_VERGLEICHEN, // op1 = A, op2 = B, Argument 0 = Bytegröße -> G32 (-1, 0, 1)
 
     // Atomar, sequentiell konsistent: op1 = Adresse, op2 = Wert bzw. erwarteter Wert
     SPF_IR_OP_ATOMAR_LADEN,

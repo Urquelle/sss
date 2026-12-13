@@ -1801,6 +1801,12 @@ syn_knoten_klonen(BIS_speicher_t* speicher, SYN_knoten_t* knoten)
                         z->aufruf.erstellungszeit_argumente =
                             syn_feld_knoten_klonen(speicher, q->aufruf.erstellungszeit_argumente);
                     }
+                    else if ((q->aufruf.ist_umdeuten || q->aufruf.typ_abfrage != 0 || q->aufruf.ist_info) &&
+                             bis_feld_anzahl(q->aufruf.erstellungszeit_argumente) > 0)
+                    {
+                        z->aufruf.argumente =
+                            syn_feld_knoten_klonen(speicher, q->aufruf.erstellungszeit_argumente);
+                    }
                     break;
                 case AST_KNOTEN_AUSDRUCK_AUSFÜHREN:
                     z->ausführen.ausdruck = syn_knoten_klonen(speicher, q->ausführen.ausdruck);
@@ -1878,6 +1884,20 @@ syn_knoten_klonen(BIS_speicher_t* speicher, SYN_knoten_t* knoten)
                     z->typ_als.typ_spez = syn_knoten_klonen(speicher, q->typ_als.typ_spez);
                     z->typ_als.vertrag_spez = syn_knoten_klonen(speicher, q->typ_als.vertrag_spez);
                     break;
+                case AST_KNOTEN_AUSDRUCK_VERTRAG:
+                {
+                    z->vertrag.super_verträge = syn_feld_knoten_klonen(speicher, q->vertrag.super_verträge);
+                    z->vertrag.methoden = syn_feld_knoten_klonen(speicher, q->vertrag.methoden);
+                    z->vertrag.assoziierte_typen = bis_feld_zgr(speicher, sizeof(SYN_vertrag_typ_t));
+                    for (g32 i = 0; i < bis_feld_anzahl(q->vertrag.assoziierte_typen); ++i)
+                    {
+                        SYN_vertrag_typ_t* vt = bis_feld_zgr_element(q->vertrag.assoziierte_typen, i);
+                        SYN_vertrag_typ_t* vtk = syn_vertrag_typ(
+                            speicher, vt->spanne, vt->name, syn_feld_knoten_klonen(speicher, vt->schranken));
+                        bis_feld_zgr_hinzufügen(speicher, &z->vertrag.assoziierte_typen, vtk);
+                    }
+                    z->vertrag.assoziierte_konstanten = syn_feld_knoten_klonen(speicher, q->vertrag.assoziierte_konstanten);
+                } break;
                 case AST_KNOTEN_AUSDRUCK_TYP:
                     z->typ.spezifizierung = syn_knoten_klonen(speicher, q->typ.spezifizierung);
                     break;
@@ -1963,6 +1983,9 @@ syn_knoten_klonen(BIS_speicher_t* speicher, SYN_knoten_t* knoten)
                     break;
                 case AST_KNOTEN_DEKLARATION_VARIANTE:
                     z->variante.ausdruck = syn_knoten_klonen(speicher, q->variante.ausdruck);
+                    break;
+                case AST_KNOTEN_DEKLARATION_VERTRAG:
+                    z->vertrag.ausdruck = syn_knoten_klonen(speicher, q->vertrag.ausdruck);
                     break;
                 case AST_KNOTEN_DEKLARATION_TYP_ALIAS:
                     z->typ_alias.ziel = syn_knoten_klonen(speicher, q->typ_alias.ziel);

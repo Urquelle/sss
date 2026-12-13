@@ -91,7 +91,7 @@ Ausführen || () -> G32
             aufträge[i]/zähler = &zähler.
             aufträge[i]/runden = 20000.
             faden; fehler |= Parallel/Starten(Zähle; &aufträge[i]).
-            annahme(fehler == Parallel/FadenFehler/KeinFehler).
+            annahme(fehler == Parallel/Fehler/KeinFehler).
             fäden[i] = faden.
             i += 1.
         }
@@ -111,7 +111,7 @@ Ausführen || () -> G32
     ## 2. Erzeuger und Verbraucher
     fach | Fach.
     verbraucher; fehler2 |= Parallel/Starten(Verbrauche; &fach).
-    annahme(fehler2 == Parallel/FadenFehler/KeinFehler).
+    annahme(fehler2 == Parallel/Fehler/KeinFehler).
 
     nummer | N64 = 1.
     solange nummer <= 100

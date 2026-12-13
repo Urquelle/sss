@@ -1,22 +1,46 @@
-## Standardmodul: Speicher & Speicherwirt (Zig-Stil Allokator-Vertrag)
+## Standardmodul: Speicher & Speicherwirt (k/allocator-and-io.md, k/stdlib.md)
 
+#lade "kern_import.sss"
 #lade "seiten_system.sss"
+#lade "halde_system.sss"
 
-Option[T] || variante
-{
-    Nichts.
-    Etwas | T.
-}
+SpeicherAtomar || #import "std/atomar.sss".
 
-SpeicherFehler || variante(N8)
+## ---------------------------------------------------------------------------
+## Eingebaute Speicher-Primitive (H1) & Typ-Abfragen
+## ---------------------------------------------------------------------------
+
+##* Kopiert `anzahl` Bytes von `quelle` nach `ziel` (überlappungssicher)
+SpeicherKopieren    || (ziel | [*]N8; quelle | [*]N8; anzahl | N64) #eingebaut.
+##* Verschiebt `anzahl` Bytes von `quelle` nach `ziel` (überlappungssicher)
+SpeicherVerschieben || (ziel | [*]N8; quelle | [*]N8; anzahl | N64) #eingebaut.
+##* Füllt `anzahl` Bytes ab `ziel` mit dem Bytewert `wert`
+SpeicherSetzen      || (ziel | [*]N8; wert | N8; anzahl | N64) #eingebaut.
+##* Vergleicht `anzahl` Bytes lexikografisch: -1, 0 oder 1
+SpeicherVergleichen || (a | [*]N8; b | [*]N8; anzahl | N64) -> G32 #eingebaut.
+
+##* Größe und Ausrichtung eines Typs in Bytes (Erstellungszeit-Konstante, funktioniert auch mit --ohne-sw)
+TypGröße       || (?T | typ) -> N64 #eingebaut.
+TypAusrichtung || (?T | typ) -> N64 #eingebaut.
+
+## Interne Zeiger-Umdeutungen (nur innerhalb std/speicher.sss erlaubt)
+BytesAlsZeiger   || (?T | typ; adresse | [*]N8) -> *T #eingebaut.
+BytesAlsMehrfach || (?T | typ; adresse | [*]N8) -> [*]T #eingebaut.
+ZeigerAlsBytes   || (zeiger | ?T) -> [*]N8 #eingebaut.
+
+## ---------------------------------------------------------------------------
+## Vertrag & Prüfergebnis
+## ---------------------------------------------------------------------------
+
+##* Befund eines Prüfwirts nach Abschluss eines Bereichs
+Prüfergebnis || variante(N8)
 {
-    KeinFehler.
-    KeinSpeicher.
-    UngültigeGröße.
+    InOrdnung.
     Speicherleck.
     DoppelteFreigabe.
 }
 
+##* Einheitlicher Allokator-Vertrag mit 4 Primitiven
 Speicherwirt || vertrag
 {
     Anfordern || (*ego; anzahl | N64; ausrichtung | N64) -> Option[[*]N8].
@@ -24,6 +48,10 @@ Speicherwirt || vertrag
     Umziehen  || (*ego; alt | []N8; ausrichtung | N64; neue_größe | N64) -> Option[[*]N8].
     Freigeben || (*ego; speicher | []N8; ausrichtung | N64).
 }
+
+## ---------------------------------------------------------------------------
+## Hilfsroutinen (Bytes & typisiert)
+## ---------------------------------------------------------------------------
 
 Ausrichten || (wert | N64; ausrichtung | N64) -> N64
 {
@@ -41,15 +69,10 @@ Ausrichten || (wert | N64; ausrichtung | N64) -> N64
 
 KopiereBytes || (ziel | [*]N8; quelle | [*]N8; anzahl | N64)
 {
-    i | N64 = 0.
-    solange i < anzahl
-    {
-        ziel[i] = quelle[i].
-        i += 1.
-    }
+    SpeicherKopieren(ziel; quelle; anzahl).
 }
 
-AnfordernBytes || (anzahl | N64; wirt | *dyn Speicherwirt = umgebung/speicherwirt) -> (speicher | []N8 = {}; fehler | SpeicherFehler = /KeinFehler)
+AnfordernBytes || (anzahl | N64; wirt | *dyn Speicherwirt = umgebung/speicherwirt) -> (speicher | []N8 = {}; fehler | Fehler = /KeinFehler)
 {
     wenn anzahl == 0
     {
@@ -58,18 +81,153 @@ AnfordernBytes || (anzahl | N64; wirt | *dyn Speicherwirt = umgebung/speicherwir
     res | Option[[*]N8] = wirt/Anfordern(anzahl; 8).
     weiche res
     {
-        /Nichts => { ergo fehler = /KeinSpeicher. }
+        /Nichts     => { ergo fehler = /KeinSpeicher. }
         /Etwas(zgr) => { ergo { /daten = zgr; /länge = anzahl }. }
     }
 }
 
 FreigebenBytes || (speicher | []N8; wirt | *dyn Speicherwirt = umgebung/speicherwirt)
 {
+    wenn speicher/länge == 0
+    {
+        ergo.
+    }
     wirt/Freigeben(speicher; 8).
 }
 
-##* 1. PufferWirt (FixedBufferAllocator — allokiert aus festem Puffer)
-PufferWirt || schablone
+##* Fordert genullten Speicher für genau einen Wert vom Typ `T` an
+Anfordern || (?T | typ; wirt | *dyn Speicherwirt = umgebung/speicherwirt) -> (zgr | Option[*T] = /Nichts; fehler | Fehler = /KeinFehler)
+{
+    größe | N64 = TypGröße(T).
+    wenn größe == 0
+    {
+        größe = 1.
+    }
+    ausr | N64 = TypAusrichtung(T).
+    res | Option[[*]N8] = wirt/Anfordern(größe; ausr).
+    weiche res
+    {
+        /Nichts => { ergo fehler = /KeinSpeicher. }
+        /Etwas(roh) =>
+        {
+            SpeicherSetzen(roh; 0; größe).
+            ergo /Etwas(BytesAlsZeiger(T; roh)).
+        }
+    }
+}
+
+##* Gibt einen mit `Anfordern` angeforderten Einzelwert wieder frei
+Freigeben || (zgr | *?T; wirt | *dyn Speicherwirt = umgebung/speicherwirt)
+{
+    größe | N64 = TypGröße(T).
+    wenn größe == 0
+    {
+        größe = 1.
+    }
+    ausr | N64 = TypAusrichtung(T).
+    bytes | []N8 = { /daten = ZeigerAlsBytes(zgr); /länge = größe }.
+    wirt/Freigeben(bytes; ausr).
+}
+
+##* Fordert ein genulltes dynamisches Feld `[]T` für `anzahl` Elemente an
+FeldAnfordern || (?T | typ; anzahl | N64; wirt | *dyn Speicherwirt = umgebung/speicherwirt) -> (feld | []T = {}; fehler | Fehler = /KeinFehler)
+{
+    wenn anzahl == 0
+    {
+        ergo fehler = /UngültigeGröße.
+    }
+    elem_größe | N64 = TypGröße(T).
+    wenn elem_größe == 0
+    {
+        elem_größe = 1.
+    }
+    gesamt | N64 = anzahl * elem_größe.
+    ausr | N64 = TypAusrichtung(T).
+    res | Option[[*]N8] = wirt/Anfordern(gesamt; ausr).
+    weiche res
+    {
+        /Nichts => { ergo fehler = /KeinSpeicher. }
+        /Etwas(roh) =>
+        {
+            SpeicherSetzen(roh; 0; gesamt).
+            ergo { /daten = BytesAlsMehrfach(T; roh); /länge = anzahl }.
+        }
+    }
+}
+
+##* Passt die Größe eines dynamischen Felds `[]T` an (zieht bei Bedarf um; neue Elemente werden genullt)
+FeldAnpassen || (alt | []?T; neue_anzahl | N64; wirt | *dyn Speicherwirt = umgebung/speicherwirt) -> (feld | []T = {}; fehler | Fehler = /KeinFehler)
+{
+    wenn neue_anzahl == 0
+    {
+        ergo fehler = /UngültigeGröße.
+    }
+    wenn alt/länge == 0
+    {
+        ergo FeldAnfordern(T; neue_anzahl; wirt).
+    }
+    elem_größe | N64 = TypGröße(T).
+    wenn elem_größe == 0
+    {
+        elem_größe = 1.
+    }
+    ausr | N64 = TypAusrichtung(T).
+    alt_bytes | []N8 = { /daten = ZeigerAlsBytes(alt/daten); /länge = alt/länge * elem_größe }.
+    neu_gesamt | N64 = neue_anzahl * elem_größe.
+    res | Option[[*]N8] = wirt/Umziehen(alt_bytes; ausr; neu_gesamt).
+    weiche res
+    {
+        /Nichts => { ergo fehler = /KeinSpeicher. }
+        /Etwas(roh) =>
+        {
+            wenn neue_anzahl > alt/länge
+            {
+                alt_gesamt | N64 = alt/länge * elem_größe.
+                SpeicherSetzen(roh + alt_gesamt; 0; neu_gesamt - alt_gesamt).
+            }
+            ergo { /daten = BytesAlsMehrfach(T; roh); /länge = neue_anzahl }.
+        }
+    }
+}
+
+##* Gibt ein mit `FeldAnfordern` / `FeldAnpassen` angefordertes Feld wieder frei
+FeldFreigeben || (feld | []?T; wirt | *dyn Speicherwirt = umgebung/speicherwirt)
+{
+    wenn feld/länge == 0
+    {
+        ergo.
+    }
+    elem_größe | N64 = TypGröße(T).
+    wenn elem_größe == 0
+    {
+        elem_größe = 1.
+    }
+    ausr | N64 = TypAusrichtung(T).
+    bytes | []N8 = { /daten = ZeigerAlsBytes(feld/daten); /länge = feld/länge * elem_größe }.
+    wirt/Freigeben(bytes; ausr).
+}
+
+##* Legt eine unabhängige Kopie einer Sicht `[]T` an
+Dupliziere || (daten | []?T; wirt | *dyn Speicherwirt = umgebung/speicherwirt) -> (kopie | []T = {}; fehler | Fehler = /KeinFehler)
+{
+    wenn daten/länge == 0
+    {
+        ergo.
+    }
+    neu |= FeldAnfordern(T; daten/länge; wirt) oder_ergo.
+    elem_größe | N64 = TypGröße(T).
+    wenn elem_größe > 0
+    {
+        SpeicherKopieren(ZeigerAlsBytes(neu/daten); ZeigerAlsBytes(daten/daten); daten/länge * elem_größe).
+    }
+    ergo neu.
+}
+
+## ---------------------------------------------------------------------------
+## 1. Pufferwirt (fester Puffer mit LIFO-Freigabe)
+## ---------------------------------------------------------------------------
+
+Pufferwirt || schablone
 {
     puffer | []N8.
     versatz | N64.
@@ -77,9 +235,9 @@ PufferWirt || schablone
     letzte_größe | N64.
 }
 
-impl PufferWirt
+impl Pufferwirt
 {
-    Neu || (puffer | []N8) -> PufferWirt
+    Neu || (puffer | []N8) -> Pufferwirt
     {
         ergo { /puffer = puffer; /versatz = 0; /letzter_versatz = 0; /letzte_größe = 0 }.
     }
@@ -97,7 +255,7 @@ impl PufferWirt
     }
 }
 
-impl Speicherwirt für PufferWirt
+impl Speicherwirt für Pufferwirt
 {
     Anfordern || (*ego; anzahl | N64; ausrichtung | N64) -> Option[[*]N8]
     {
@@ -143,7 +301,7 @@ impl Speicherwirt für PufferWirt
                 {
                     kop_anz = neue_größe.
                 }
-                KopiereBytes(zgr; alt/daten; kop_anz).
+                SpeicherKopieren(zgr; alt/daten; kop_anz).
                 ergo /Etwas(zgr).
             }
         }
@@ -160,19 +318,33 @@ impl Speicherwirt für PufferWirt
     }
 }
 
-##* 2. ArenaWirt (ArenaAllocator — schnelle Bump-Allokation mit Sammelfreigabe)
-ArenaWirt || schablone
+## ---------------------------------------------------------------------------
+## 2. Arenawirt (schnelle Bump-Allokation mit Marke & Sammelfreigabe)
+## ---------------------------------------------------------------------------
+
+Arenawirt || schablone
 {
     puffer | []N8.
     versatz | N64.
     anforderungen | N64.
 }
 
-impl ArenaWirt
+impl Arenawirt
 {
-    Neu || (puffer | []N8) -> ArenaWirt
+    Neu || (puffer | []N8) -> Arenawirt
     {
         ergo { /puffer = puffer; /versatz = 0; /anforderungen = 0 }.
+    }
+
+    Marke || (*ego) -> N64
+    {
+        ergo ego/versatz.
+    }
+
+    ZurückAuf || (*ego; marke | N64)
+    {
+        annahme(marke <= ego/versatz).
+        ego/versatz = marke.
     }
 
     Zurücksetzen || (*ego)
@@ -187,7 +359,7 @@ impl ArenaWirt
     }
 }
 
-impl Speicherwirt für ArenaWirt
+impl Speicherwirt für Arenawirt
 {
     Anfordern || (*ego; anzahl | N64; ausrichtung | N64) -> Option[[*]N8]
     {
@@ -219,7 +391,7 @@ impl Speicherwirt für ArenaWirt
                 {
                     kop_anz = neue_größe.
                 }
-                KopiereBytes(zgr; alt/daten; kop_anz).
+                SpeicherKopieren(zgr; alt/daten; kop_anz).
                 ergo /Etwas(zgr).
             }
         }
@@ -227,16 +399,15 @@ impl Speicherwirt für ArenaWirt
 
     Freigeben || (*ego; speicher | []N8; ausrichtung | N64)
     {
-        ## Arena gibt gesammelt über Zurücksetzen() frei
+        ## Arena gibt gesammelt über Zurücksetzen() oder ZurückAuf() frei
     }
 }
 
-##* 3. PrüfWirt (TestingAllocator — erkennt Speicherlecks und Doppelfreigaben)
-##* Die Zähler werden atomar geändert, damit Fäden sich einen PrüfWirt teilen können. Ob er selbst
-##* fadensicher ist, hängt von seinem Unterbau ab.
-SpeicherAtomar || #import "std/atomar.sss".
+## ---------------------------------------------------------------------------
+## 3. Prüfwirt (erkennt Speicherlecks und Doppelfreigaben; atomare Zähler)
+## ---------------------------------------------------------------------------
 
-PrüfWirt || schablone
+Prüfwirt || schablone
 {
     basis | *dyn Speicherwirt.
     aktive_anforderungen | G64.
@@ -245,9 +416,9 @@ PrüfWirt || schablone
     doppel_freigaben | N64.
 }
 
-impl PrüfWirt
+impl Prüfwirt
 {
-    Neu || (basis | *dyn Speicherwirt) -> PrüfWirt
+    Neu || (basis | *dyn Speicherwirt) -> Prüfwirt
     {
         ergo { /basis = basis; /aktive_anforderungen = 0; /gesamt_anforderungen = 0; /gesamt_freigaben = 0; /doppel_freigaben = 0 }.
     }
@@ -257,7 +428,7 @@ impl PrüfWirt
         ergo ego/aktive_anforderungen != 0.
     }
 
-    Prüfen || (*ego) -> SpeicherFehler
+    Prüfen || (*ego) -> Prüfergebnis
     {
         wenn ego/doppel_freigaben > 0
         {
@@ -267,11 +438,11 @@ impl PrüfWirt
         {
             ergo /Speicherleck.
         }
-        ergo /KeinFehler.
+        ergo /InOrdnung.
     }
 }
 
-impl Speicherwirt für PrüfWirt
+impl Speicherwirt für Prüfwirt
 {
     Anfordern || (*ego; anzahl | N64; ausrichtung | N64) -> Option[[*]N8]
     {
@@ -312,18 +483,16 @@ impl Speicherwirt für PrüfWirt
     }
 }
 
-## 4. SeitenWirt (PageAllocator — holt ganze Seiten direkt vom Betriebssystem)
-##
-## Jede Anforderung belegt mindestens eine Seite und kostet einen Systemaufruf. Für kleine
-## Anforderungen einen großen Block holen und mit ArenaWirt oder PufferWirt aufteilen.
-## Fadensicher: der Zähler wird atomar geändert, die Systemaufrufe sind es ohnehin.
+## ---------------------------------------------------------------------------
+## 4. Systemspeicherwirt (ganze Seiten direkt vom Betriebssystem, ehemals SeitenWirt)
+## ---------------------------------------------------------------------------
 
-SeitenWirt || schablone
+Systemspeicherwirt || schablone
 {
     belegt | N64. ##* Anzahl der noch nicht freigegebenen Blöcke
 }
 
-impl Speicherwirt für SeitenWirt
+impl Speicherwirt für Systemspeicherwirt
 {
     Anfordern || (*ego; anzahl | N64; ausrichtung | N64) -> Option[[*]N8]
     {
@@ -335,13 +504,12 @@ impl Speicherwirt für SeitenWirt
         weiche erg
         {
             /Etwas(*) => { SpeicherAtomar/Addieren(&ego/belegt; 1). }
-            /Nichts => {}
+            /Nichts   => {}
         }
         ergo erg.
     }
 
-    ##* Gelingt nur, solange gleich viele Seiten gebraucht werden: so bleibt die Länge,
-    ##* mit der später freigegeben wird, passend zum belegten Bereich.
+    ##* Gelingt nur, solange gleich viele Seiten gebraucht werden
     Anpassen || (*ego; alt | []N8; ausrichtung | N64; neue_größe | N64) -> Bool
     {
         wenn alt/länge == 0 ∨ neue_größe == 0
@@ -369,7 +537,7 @@ impl Speicherwirt für SeitenWirt
                 {
                     kopieren = neue_größe.
                 }
-                KopiereBytes(zgr; alt/daten; kopieren).
+                SpeicherKopieren(zgr; alt/daten; kopieren).
                 ego/Freigeben(alt; ausrichtung).
                 ergo /Etwas(zgr).
             }
@@ -383,21 +551,120 @@ impl Speicherwirt für SeitenWirt
     }
 }
 
-##* Standard von »umgebung/speicherwirt« und »umgebung/temp_speicherwirt«
-standard_wirt | SeitenWirt = { /belegt = 0 }.
+## ---------------------------------------------------------------------------
+## 5. Haldenwirt (OS-Heap via HeapAlloc / malloc — Standard-Speicherwirt)
+## ---------------------------------------------------------------------------
+
+Haldenwirt || schablone
+{
+    belegt | N64. ##* Anzahl der noch nicht freigegebenen Blöcke
+}
+
+impl Speicherwirt für Haldenwirt
+{
+    Anfordern || (*ego; anzahl | N64; ausrichtung | N64) -> Option[[*]N8]
+    {
+        wenn anzahl == 0 ∨ ausrichtung > SEITEN_GRÖSSE()
+        {
+            ergo /Nichts.
+        }
+        erg | Option[[*]N8] = /Nichts.
+        wenn ausrichtung <= 16
+        {
+            erg = HaldeHolen(anzahl).
+        }
+        sonst
+        {
+            erg = SeitenHolen(anzahl).
+        }
+        weiche erg
+        {
+            /Etwas(*) => { SpeicherAtomar/Addieren(&ego/belegt; 1). }
+            /Nichts   => {}
+        }
+        ergo erg.
+    }
+
+    Anpassen || (*ego; alt | []N8; ausrichtung | N64; neue_größe | N64) -> Bool
+    {
+        wenn alt/länge == 0 ∨ neue_größe == 0
+        {
+            ergo unwahr.
+        }
+        wenn ausrichtung <= 16
+        {
+            ergo HaldeAnpassenVorOrt(alt/daten; neue_größe).
+        }
+        ergo (alt/länge - 1) : SEITEN_GRÖSSE() == (neue_größe - 1) : SEITEN_GRÖSSE().
+    }
+
+    Umziehen || (*ego; alt | []N8; ausrichtung | N64; neue_größe | N64) -> Option[[*]N8]
+    {
+        wenn alt/länge == 0 ∨ neue_größe == 0
+        {
+            ergo /Nichts.
+        }
+        wenn ausrichtung <= 16
+        {
+            ergo HaldeUmziehen(alt/daten; neue_größe).
+        }
+        wenn ego/Anpassen(alt; ausrichtung; neue_größe)
+        {
+            ergo /Etwas(alt/daten).
+        }
+        neu | Option[[*]N8] = ego/Anfordern(neue_größe; ausrichtung).
+        weiche neu
+        {
+            /Nichts => { ergo /Nichts. }
+            /Etwas(zgr) =>
+            {
+                kopieren | N64 = alt/länge.
+                wenn neue_größe < kopieren
+                {
+                    kopieren = neue_größe.
+                }
+                SpeicherKopieren(zgr; alt/daten; kopieren).
+                ego/Freigeben(alt; ausrichtung).
+                ergo /Etwas(zgr).
+            }
+        }
+    }
+
+    Freigeben || (*ego; speicher | []N8; ausrichtung | N64)
+    {
+        wenn speicher/länge == 0
+        {
+            ergo.
+        }
+        wenn ausrichtung <= 16
+        {
+            HaldeFreigeben(speicher/daten).
+        }
+        sonst
+        {
+            SeitenZurückgeben(speicher/daten; speicher/länge).
+        }
+        SpeicherAtomar/Addieren(&ego/belegt; 18446744073709551615).
+    }
+}
+
+## ---------------------------------------------------------------------------
+## Standard von »umgebung/speicherwirt« und »umgebung/temp_speicherwirt«
+## ---------------------------------------------------------------------------
+
+standard_wirt | Haldenwirt = { /belegt = 0 }.
 #umgebung temp_speicherwirt | *dyn Speicherwirt = &standard_wirt.
 #umgebung speicherwirt      | *dyn Speicherwirt = &standard_wirt.
 
-## Im Modus »debug« zählt ein PrüfWirt die Anforderungen über »umgebung/speicherwirt«. Am Ende von
+## Im Modus »debug« zählt ein Prüfwirt die Anforderungen über »umgebung/speicherwirt«. Am Ende von
 ## »Ausführen« meldet der Ersteller offene Blöcke und doppelte Freigaben auf stderr.
-## Die zweite Deklaration von »speicherwirt« ersetzt die erste.
 #wenn SICHERHEITSMODUS == /Debug
 {
-    standard_prüfwirt | PrüfWirt = undefiniert.
+    standard_prüfwirt | Prüfwirt = undefiniert.
 
     StandardPrüfwirt || (basis | *dyn Speicherwirt) -> *dyn Speicherwirt
     {
-        standard_prüfwirt = PrüfWirt/Neu(basis).
+        standard_prüfwirt = Prüfwirt/Neu(basis).
         ergo &standard_prüfwirt.
     }
 

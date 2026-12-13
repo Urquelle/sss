@@ -1,0 +1,77 @@
+## Standardmodul: Betriebssystem-Halde (Unterbau des Haldenwirts in »std/speicher.sss«)
+##
+## Unter Windows (x64) garantiert HeapAlloc 16-Byte-Ausrichtung; unter Linux (x64)
+## garantiert malloc 16-Byte-Ausrichtung. Größere Ausrichtungen (> 16 bis SEITEN_GRÖSSE)
+## wickelt Haldenwirt direkt über SeitenHolen/SeitenZurückgeben ab.
+
+#wenn BETRIEBSSYSTEM == /Windows
+{
+    HaldeSystem || fremd »kernel32«
+    {
+        GetProcessHeap || () -> [*]N8.
+        HeapAlloc      || (halde | [*]N8; merkmale | N32; größe | N64) -> Option[[*]N8].
+        HeapReAlloc    || (halde | [*]N8; merkmale | N32; zeiger | [*]N8; größe | N64) -> Option[[*]N8].
+        HeapFree       || (halde | [*]N8; merkmale | N32; zeiger | [*]N8) -> G32.
+    }
+
+    HaldeHolen || (anzahl | N64) -> Option[[*]N8]
+    {
+        ergo HaldeSystem/HeapAlloc(HaldeSystem/GetProcessHeap(); 0; anzahl).
+    }
+
+    HaldeAnpassenVorOrt || (alt | [*]N8; neue_größe | N64) -> Bool
+    {
+        ## HEAP_REALLOC_IN_PLACE_ONLY = 0x10 (16)
+        erg |= HaldeSystem/HeapReAlloc(HaldeSystem/GetProcessHeap(); 16; alt; neue_größe).
+        weiche erg
+        {
+            /Etwas(*) => { ergo wahr. }
+            /Nichts   => { ergo unwahr. }
+        }
+    }
+
+    HaldeUmziehen || (alt | [*]N8; neue_größe | N64) -> Option[[*]N8]
+    {
+        ergo HaldeSystem/HeapReAlloc(HaldeSystem/GetProcessHeap(); 0; alt; neue_größe).
+    }
+
+    HaldeFreigeben || (adresse | [*]N8)
+    {
+        ## Nie in annahme(…) aufrufen: im Modus »schnell« entfällt der ganze Ausdruck
+        gut |= HaldeSystem/HeapFree(HaldeSystem/GetProcessHeap(); 0; adresse).
+        annahme(gut != 0).
+    }
+}
+sonst #wenn BETRIEBSSYSTEM == /Linux
+{
+    HaldeSystem || fremd »c«
+    {
+        malloc  || (größe | N64) -> Option[[*]N8].
+        realloc || (zeiger | [*]N8; größe | N64) -> Option[[*]N8].
+        free    || (zeiger | [*]N8).
+    }
+
+    HaldeHolen || (anzahl | N64) -> Option[[*]N8]
+    {
+        ergo HaldeSystem/malloc(anzahl).
+    }
+
+    HaldeAnpassenVorOrt || (alt | [*]N8; neue_größe | N64) -> Bool
+    {
+        ergo unwahr.
+    }
+
+    HaldeUmziehen || (alt | [*]N8; neue_größe | N64) -> Option[[*]N8]
+    {
+        ergo HaldeSystem/realloc(alt; neue_größe).
+    }
+
+    HaldeFreigeben || (adresse | [*]N8)
+    {
+        HaldeSystem/free(adresse).
+    }
+}
+sonst
+{
+    #fehler »std/speicher.sss: Plattform für Haldenwirt nicht unterstützt«
+}

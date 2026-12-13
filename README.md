@@ -88,7 +88,7 @@ node s/wasm_prüfen.mjs                  # alle Beispiele nativ und als WebAssem
 ```
 
 - Der Wirt blendet den Ordner mit `std/` als `/sss` ein.
-- Fäden und fremder Code (`fremd`) gibt es dort nicht; der Ersteller meldet das als Fehler. Auch `SeitenWirt` (also der Standard von `umgebung/speicherwirt`) und `std/parallel.sss` brauchen sie.
+- Fäden und fremder Code (`fremd`) gibt es dort nicht; der Ersteller meldet das als Fehler. Auch `Haldenwirt` / `Systemspeicherwirt` (also der Standard von `umgebung/speicherwirt`) und `std/parallel.sss` brauchen sie.
 - `#wenn` sieht als Ziel Linux.
 - Diagnosen erscheinen ohne Terminal-Verknüpfungen.
 - `s\c.bat` löscht `e/` und damit auch `e/wasm/`; danach neu bauen.
@@ -346,7 +346,7 @@ Ausführen || () -> G32
 
 ### 7. Implizite Umgebung (`umgebung`, `#umgebung`, `mit umgebung`)
 
-`umgebung` ist ein impliziter, per Aufrufrahmen propagierter Kontext (u. a. `thread_index`, `speicherwirt`, `temp_speicherwirt`). Mit `#lade "std/speicher.sss"` zeigen beide Speicherwirte ab Programmstart auf einen `SeitenWirt` (Seiten vom Betriebssystem), auch in neuen `Umgebung`-Werten und Fäden. Im Modus `debug` zählt davor ein `PrüfWirt`: offene Blöcke aus `umgebung/speicherwirt` meldet das Programm am Ende auf stderr. Er lässt sich modular über `#umgebung` erweitern und ausschließlich lexikalisch per `mit umgebung/feld = wert { }` bzw. `mit umgebung = neue { }` ersetzen — mit garantierter LIFO-Wiederherstellung bei jedem Ausstieg (`ergo`, `raus`, `weiter`, `oder_ergo`):
+`umgebung` ist ein impliziter, per Aufrufrahmen propagierter Kontext (u. a. `thread_index`, `speicherwirt`, `temp_speicherwirt`). Mit `#lade "std/speicher.sss"` zeigen beide Speicherwirte ab Programmstart auf einen `Haldenwirt` (`HeapAlloc` unter Windows, `malloc` unter Linux; für Ausrichtungen > 16 Bytes über Betriebssystem-Seiten), auch in neuen `Umgebung`-Werten und Fäden. Im Modus `debug` zählt davor ein `Prüfwirt`: offene Blöcke aus `umgebung/speicherwirt` meldet das Programm am Ende auf stderr. Er lässt sich modular über `#umgebung` erweitern und ausschließlich lexikalisch per `mit umgebung/feld = wert { }` bzw. `mit umgebung = neue { }` ersetzen — mit garantierter LIFO-Wiederherstellung bei jedem Ausstieg (`ergo`, `raus`, `weiter`, `oder_ergo`):
 
 ```sss
 #umgebung protokoll_stufe | G32 = 1.
@@ -386,7 +386,7 @@ Ausführen || (parameter | []Text)
 
 - Platzhalter: `{}`, `{0}`, `{{`, `}}`, nach `:` Füllzeichen und Ausrichtung `<>^`, `+`, `0`, Breite, `.n`, `x X o b`.
 - Der Formattext muss ein Textliteral sein; Anzahl und Angaben werden zur Erstellungszeit geprüft. Das gilt für jede Routine, bei der ein `Text` direkt vor `..*dyn Formatierbar` steht.
-- Ziele sind alle `SchreiberQuelle`n (`ziel/Schreibe(...)`, `ziel/SchreibeZeile(...)` liefern `EaFehler`). `Ausgabe` und `AusgabeZeile` schreiben nach `umgebung/ausgabe` (Vorgabe: Konsole).
+- Ziele sind alle `SchreiberQuelle`n (`ziel/Schreibe(...)`, `ziel/SchreibeZeile(...)` liefern `Fehler` aus `std/kern.sss`). `Ausgabe` und `AusgabeZeile` schreiben nach `umgebung/ausgabe` (Vorgabe: Konsole).
 - Eigene Typen: `impl Formatierbar für T`.
 - `umgebung/lokalisierung` bestimmt Dezimal- und Tausendertrennzeichen (Vorgabe: Komma, keine Trennung).
 - Die mitgelieferte Bibliothek wird relativ zur Quelldatei und sonst beim `sss`-Programm gesucht.
@@ -394,14 +394,14 @@ Ausführen || (parameter | []Text)
 
 #### Speicherwirt und gepufferte E/A
 
-Die Standardbibliothek liefert austauschbare Speicherverwalter ([`d/std/speicher.sss`](d/std/speicher.sss)) und gepufferte E/A ohne globale Allokationen ([`d/std/ea.sss`](d/std/ea.sss)):
+Die Standardbibliothek liefert das Grundmodul ([`d/std/kern.sss`](d/std/kern.sss) mit `Option[T]`, einheitlichem `Fehler`, `Vergleich`, `Streuer`, Operator- und `Mit...`-Verträgen wie `MitIndex[S]`, `MitFreigabe`, `MitKlon`, `MitStreuung`, `MitIteration`, `Iterator`, `Aus[Q]`), austauschbare Speicherverwalter samt typisierten Allokations-Helfern und Speicher-Intrinsics ([`d/std/speicher.sss`](d/std/speicher.sss)) sowie gepufferte E/A ohne globale Allokationen ([`d/std/ea.sss`](d/std/ea.sss)):
 
 ```sss
 #lade "std/speicher.sss"
 #lade "std/ea.sss"
 
 PufferSummieren || (anzahl | N64; wirt | *dyn Speicherwirt = umgebung/speicherwirt)
-    -> (summe | G64; fehler | SpeicherFehler)
+    -> (summe | G64; fehler | Fehler)
 {
     block |= AnfordernBytes(anzahl; wirt) oder_ergo.
     final FreigebenBytes(block; wirt).
@@ -413,10 +413,10 @@ PufferSummieren || (anzahl | N64; wirt | *dyn Speicherwirt = umgebung/speicherwi
 
 Ausführen || () -> G32
 {
-    ## PufferWirt + PrüfWirt (Leck-Erkennung) per mit umgebung injizieren
+    ## Pufferwirt + Prüfwirt (Leck-Erkennung) per mit umgebung injizieren
     speicher_roh | [256]N8.
-    puffer_wirt |= PufferWirt/Neu(speicher_roh).
-    prüf_wirt |= PrüfWirt/Neu(&puffer_wirt).
+    puffer_wirt |= Pufferwirt/Neu(speicher_roh).
+    prüf_wirt |= Prüfwirt/Neu(&puffer_wirt).
 
     mit umgebung/speicherwirt = &prüf_wirt
     {
@@ -608,23 +608,23 @@ Beschreibe || (wert | ?T) -> Text
 
 Einzelheiten: [`k/conditional-compilation.md`](k/conditional-compilation.md).
 
-### 13. Speicher direkt vom Betriebssystem (`SeitenWirt`)
+### 13. Speicher vom Betriebssystem (`Haldenwirt` & `Systemspeicherwirt`)
 
 ```sss
 #lade "std/speicher.sss"
 
 Ausführen || () -> G32
 {
-    seiten | SeitenWirt = { /belegt = 0 }.
+    seiten | Systemspeicherwirt = { /belegt = 0 }.
     vorrat; fehler |= AnfordernBytes(65536; &seiten).
-    annahme(fehler == SpeicherFehler/KeinFehler).
-    arena | ArenaWirt = ArenaWirt/Neu(vorrat).   ## teilt den Block fein auf
+    annahme(fehler == Fehler/KeinFehler).
+    arena | Arenawirt = Arenawirt/Neu(vorrat).   ## teilt den Block fein auf
     FreigebenBytes(vorrat; &seiten).
     ergo 0.
 }
 ```
 
-Jede Anforderung belegt mindestens eine Seite (4 KiB) und kostet einen Systemaufruf. Der Wirt ist fadensicher. Er ist der Standard von `umgebung/speicherwirt`; für viele kleine Anforderungen mit `mit umgebung/speicherwirt = …` eine Arena einsetzen.
+Der `Haldenwirt` (`HeapAlloc` unter Windows, `malloc` unter Linux) ist der Standard von `umgebung/speicherwirt` und eignet sich für beliebig viele kleine Anforderungen. Der `Systemspeicherwirt` (früher `SeitenWirt`) holt ganze 4-KiB-Seiten direkt vom Betriebssystem (`VirtualAlloc`/`mmap`) als Unterbau für `Arenawirt` & Co. Beide sind fadensicher. Typisierte Helfer (`Anfordern`, `Freigeben`, `FeldAnfordern`, `FeldAnpassen`, `FeldFreigeben`, `Dupliziere`) sowie schnelle `#eingebaut`-Speicher-Intrinsics (`SpeicherKopieren`, `SpeicherVerschieben`, `SpeicherSetzen`, `SpeicherVergleichen`) stehen ebenfalls in `std/speicher.sss`.
 
 ### 14. Atomare Operationen (`Atomar`)
 
@@ -655,7 +655,7 @@ Ausführen || () -> G32
 {
     ergebnis | N64.
     faden; fehler |= Parallel/Starten(Arbeite; &ergebnis).
-    annahme(fehler == Parallel/FadenFehler/KeinFehler).
+    annahme(fehler == Parallel/Fehler/KeinFehler).
     Parallel/Warten(&faden).
     annahme(ergebnis == 42).
     ergo 0.
@@ -785,7 +785,8 @@ Alle Kernfeatures lassen sich direkt mit dem Ersteller ausführen:
 | [`d/beispiel_pool.sss`](d/beispiel_pool.sss) | Arbeiter-Pool mit zwei Aufgabenarten | `e/sss d/beispiel_pool.sss` |
 | [`d/beispiel_parallel.sss`](d/beispiel_parallel.sss) | Fäden, `Sperre`, `Bedingung`, `umgebung` je Faden | `e/sss d/beispiel_parallel.sss` |
 | [`d/beispiel_atomar.sss`](d/beispiel_atomar.sss) | `Atomar`: atomare Operationen | `e/sss d/beispiel_atomar.sss` |
-| [`d/beispiel_seitenwirt.sss`](d/beispiel_seitenwirt.sss) | `SeitenWirt` mit `VirtualAlloc`/`mmap`, `ArenaWirt` darauf | `e/sss d/beispiel_seitenwirt.sss` |
+| [`d/beispiel_stdlib_stufe1.sss`](d/beispiel_stdlib_stufe1.sss) | Standardbibliothek Stufe 1 (`std/kern.sss`, `Haldenwirt`, `MitIndex`, `Iterator`/`MitIteration`, `oder_ergo` mit `Aus`/`Option`) | `e/sss d/beispiel_stdlib_stufe1.sss` |
+| [`d/beispiel_seitenwirt.sss`](d/beispiel_seitenwirt.sss) | `Systemspeicherwirt` mit `VirtualAlloc`/`mmap`, `Arenawirt` darauf | `e/sss d/beispiel_seitenwirt.sss` |
 | [`d/beispiel_standardwirt.sss`](d/beispiel_standardwirt.sss) | `umgebung/speicherwirt` ab Programmstart, in `{}` und in Fäden | `e/sss d/beispiel_standardwirt.sss` |
 | [`d/beispiel_leckmeldung.sss`](d/beispiel_leckmeldung.sss) | Leckmeldung im Modus `debug`, `SICHERHEITSMODUS` | `e/sss d/beispiel_leckmeldung.sss` |
 | [`d/beispiel_bedingte_uebersetzung.sss`](d/beispiel_bedingte_uebersetzung.sss) | `#wenn`, `#fehler`, `fremd` je Plattform | `e/sss d/beispiel_bedingte_uebersetzung.sss` |
@@ -834,9 +835,9 @@ Alle Kernfeatures lassen sich direkt mit dem Ersteller ausführen:
 | `q/spf/` (**SPF**) | Lexer (`lexer.c`), Pratt-Parser (`syntax.c`), Modulsystem (`modul.c`), Semantik & Generics (`semantik.c`, `semantik_generik.c`, `datentyp.c`), Comptime `#!` (`comptime.c`), aktives Ereignis-System (`ereignis.c`), Übersetzungsablauf (`bau.c`), Werkbänke (`werkbank.c`), parallele Multi-Datei-Pipeline (`parallel.c`), Language-Server-Bibliothek (`lsp.c`), Erzeuger der Syntaxdateien für Neovim/Vim und JSON (`syntaxdatei.c`) & C-Header-Erzeuger (`c_dekl.c`), typisierte SSA-IR mit Block-Parametern, Verifier & parallelen Optimierungspässen (`ir.c`, `senker.c`, `opt.c`), Backend-Schnittstelle (`backend.h`), Register-Bytecode-VM (`vm.c`), natives x86-64-AOT-Backend (`x64_kodierer.c`, `x64_regalloc.c`, `x64_objekt.c`, `x64.c`) & REPL (`repl.c`) |
 | `q/rt/` (**Laufzeit**) | Kompakte C17-Laufzeitbibliothek (`sss_rt.c`) für nativ kompilierte x86-64-Programme und exportierte C-Bibliotheken |
 | `b/sss.c` | Ausführbarer Einstiegspunkt (Unity-Build, inkl. `--backend x64`, `-o`, `-c`, `--bib`, `--dekl`, `--lsp`, `--syntax vim|json` & `--threads <N>`) |
-| `t/qs.c` | Vollständige Qualitätssicherung (297 Tests inkl. Werkbank, x86-64-Backend & VM-Parität auf allen 10 Beispielen, Nebenläufigkeit, paralleler Pipeline, JSON, LSP, SSA-Optimierung, Hook-/Ereignis-System, Fuzz-Corpus-Replay & 500 Mutationen, Unity-Build) |
+| `t/qs.c` | Vollständige Qualitätssicherung (306 Tests inkl. Standardbibliothek Stufe 1 & H1/H2/H3/H5, Werkbank, x86-64-Backend & VM-Parität, Nebenläufigkeit, paralleler Pipeline, JSON, LSP, SSA-Optimierung, Hook-/Ereignis-System, Fuzz-Corpus-Replay & 500 Mutationen, Unity-Build) |
 | `t/fuzz/` | LibFuzzer-Harness (`fuzz_pipeline.c`) & Seed-/Regression-Corpus (`t/fuzz/corpus/`) |
-| `d/std/` | Standardbibliothek (`speicher.sss`, `ea.sss`) |
+| `d/std/` | Standardbibliothek (`kern.sss`, `speicher.sss`, `ea.sss`, `parallel.sss`, `atomar.sss`, `selbst.sss`, `ersteller.sss`, `c.sss`) |
 
 ---
 

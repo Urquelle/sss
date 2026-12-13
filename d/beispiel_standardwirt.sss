@@ -9,7 +9,7 @@ Parallel || #import "std/parallel.sss".
 BLOCKGRÖSSE || () -> N64
 {
     block; fehler |= AnfordernBytes(64).
-    annahme(fehler == SpeicherFehler/KeinFehler).
+    annahme(fehler == Fehler/KeinFehler).
     größe | N64 = block/länge.
     FreigebenBytes(block).
     ergo größe.
@@ -23,7 +23,7 @@ Arbeite || (ergebnis | *Ergebnis)
 {
     ## Auch ein neuer Faden hat beide Wirte, temp_speicherwirt wie beim Programmstart
     block; fehler |= AnfordernBytes(32; umgebung/temp_speicherwirt).
-    annahme(fehler == SpeicherFehler/KeinFehler).
+    annahme(fehler == Fehler/KeinFehler).
     block[0] = 7.
     ergebnis/wert = G32(block[0]).
     FreigebenBytes(block; umgebung/temp_speicherwirt).
@@ -33,9 +33,9 @@ Ausführen || () -> G32
 {
     annahme(start_größe == 64).
 
-    ## 1. Ohne »mit umgebung«: der SeitenWirt holt Seiten vom Betriebssystem
+    ## 1. Ohne »mit umgebung«: der Haldenwirt holt Seiten vom Betriebssystem
     block; fehler |= AnfordernBytes(16).
-    annahme(fehler == SpeicherFehler/KeinFehler).
+    annahme(fehler == Fehler/KeinFehler).
     block[15] = 42.
     annahme(block[15] == 42).
     FreigebenBytes(block).
@@ -44,17 +44,17 @@ Ausführen || () -> G32
     mit umgebung = {}
     {
         neu; f |= AnfordernBytes(8).
-        annahme(f == SpeicherFehler/KeinFehler).
+        annahme(f == Fehler/KeinFehler).
         FreigebenBytes(neu).
     }
 
     ## 3. Wie gewohnt ersetzbar
     puffer | [64]N8.
-    arena | ArenaWirt = ArenaWirt/Neu(puffer).
+    arena | Arenawirt = Arenawirt/Neu(puffer).
     mit umgebung/speicherwirt = &arena
     {
         a; f |= AnfordernBytes(8).
-        annahme(f == SpeicherFehler/KeinFehler).
+        annahme(f == Fehler/KeinFehler).
     }
     belegt |= arena/Belegt().
     annahme(belegt == 8).
@@ -65,7 +65,7 @@ Ausführen || () -> G32
     mit umgebung/temp_speicherwirt = &arena
     {
         faden; faden_fehler |= Parallel/Starten(Arbeite; &ergebnis).
-        annahme(faden_fehler == Parallel/FadenFehler/KeinFehler).
+        annahme(faden_fehler == Parallel/Fehler/KeinFehler).
         Parallel/Warten(&faden).
     }
     annahme(ergebnis/wert == 7).

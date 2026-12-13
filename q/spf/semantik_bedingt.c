@@ -751,6 +751,10 @@ sem_vorlage_flachlegen(BIS_speicher_t* speicher, SEM_t* semantik, SYN_knoten_t* 
         sem_bedingt_flachlegen(speicher, semantik, &klon->deklaration->schablone.eigenschaften);
         return;
     }
+    if (klon->art != AST_KNOTEN_DEKLARATION_VARIANTE)
+    {
+        return;
+    }
     SYN_ausdruck_t* variante = klon->deklaration->variante.ausdruck->ausdruck;
     BIS_Feld(SYN_variante_eintrag_t*) flach = bis_feld_zgr(speicher, sizeof(SYN_variante_eintrag_t));
     sem_bedingt_einträge_anfügen(speicher, semantik, variante->variante.einträge, &flach);

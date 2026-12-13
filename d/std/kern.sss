@@ -1,0 +1,434 @@
+## Standardmodul: Kern (Grundtypen, Standardfehler, Verträge & Hilfen — k/stdlib.md)
+##
+## Einbinden mit:  Kern || #import "std/kern.sss".
+
+## ---------------------------------------------------------------------------
+## Grundtypen
+## ---------------------------------------------------------------------------
+
+##* Optionaler Wert: entweder /Nichts oder /Etwas(wert)
+Option[T] || variante
+{
+    Nichts.
+    Etwas | T.
+}
+
+##* Ordnungsergebnis für Vergleiche
+Vergleich || variante(G8)
+{
+    Kleiner = -1.
+    Gleich  = 0.
+    Größer  = 1.
+}
+
+##* Einheitliche Standard-Fehlervariante aller Standardmodule (Tag 0 = /KeinFehler, passend zu oder_ergo)
+Fehler || variante
+{
+    KeinFehler.
+    KeinSpeicher.
+    UngültigeGröße.
+    UngültigesArgument.
+    NichtGefunden.
+    BereitsVorhanden.
+    ZugriffVerweigert.
+    EndeDerDatei.
+    UnerwartetesEnde.
+    PufferVoll.
+    UngültigePosition.
+    SchreibFehler.
+    LeseFehler.
+    Zeitüberschreitung.
+    NichtUnterstützt.
+    UngültigesFormat.
+    FadenFehler.
+    GrafikFehler.
+    System    | G64.
+    Nachricht | Text.
+}
+
+impl Fehler
+{
+    IstOk || (*ego) -> Bool
+    {
+        weiche *ego
+        {
+            /KeinFehler => { ergo wahr. }
+            sonst       => { ergo unwahr. }
+        }
+    }
+
+    IstFehler || (*ego) -> Bool
+    {
+        ergo ¬ego/IstOk().
+    }
+
+    Kennung || (*ego) -> N8
+    {
+        weiche *ego
+        {
+            /KeinFehler         => { ergo 0. }
+            /KeinSpeicher       => { ergo 1. }
+            /UngültigeGröße     => { ergo 2. }
+            /UngültigesArgument => { ergo 3. }
+            /NichtGefunden      => { ergo 4. }
+            /BereitsVorhanden   => { ergo 5. }
+            /ZugriffVerweigert  => { ergo 6. }
+            /EndeDerDatei       => { ergo 7. }
+            /UnerwartetesEnde   => { ergo 8. }
+            /PufferVoll         => { ergo 9. }
+            /UngültigePosition  => { ergo 10. }
+            /SchreibFehler      => { ergo 11. }
+            /LeseFehler         => { ergo 12. }
+            /Zeitüberschreitung => { ergo 13. }
+            /NichtUnterstützt   => { ergo 14. }
+            /UngültigesFormat   => { ergo 15. }
+            /FadenFehler        => { ergo 16. }
+            /GrafikFehler       => { ergo 17. }
+            /System(*)          => { ergo 18. }
+            /Nachricht(*)       => { ergo 19. }
+        }
+    }
+}
+
+impl Gleich für Fehler
+{
+    IstGleich || (*ego; andere | *Fehler) -> Bool
+    {
+        wenn ego/Kennung() != andere/Kennung()
+        {
+            ergo unwahr.
+        }
+        weiche *ego
+        {
+            /System(a) =>
+            {
+                weiche *andere
+                {
+                    /System(b) => { ergo a == b. }
+                    sonst      => { ergo unwahr. }
+                }
+            }
+            /Nachricht(a) =>
+            {
+                weiche *andere
+                {
+                    /Nachricht(b) => { ergo a == b. }
+                    sonst         => { ergo unwahr. }
+                }
+            }
+            sonst => { ergo wahr. }
+        }
+    }
+}
+
+## ---------------------------------------------------------------------------
+## Operator-Verträge (vom Ersteller für +, -, *, :, ==, !=, <, <=, >, >= erkannt)
+## ---------------------------------------------------------------------------
+
+Gleich || vertrag
+{
+    IstGleich || (*ego; andere | *Ego) -> Bool.
+}
+
+Ordnung || vertrag | Gleich
+{
+    Vergleiche || (*ego; andere | *Ego) -> G32.
+
+    IstKleiner || (*ego; andere | *Ego) -> Bool
+    {
+        ergo ego/Vergleiche(andere) < 0.
+    }
+}
+
+Addierbar || vertrag
+{
+    Addiere || (*ego; andere | *Ego) -> Ego.
+}
+
+Subtrahierbar || vertrag
+{
+    Subtrahiere || (*ego; andere | *Ego) -> Ego.
+}
+
+Multiplizierbar || vertrag
+{
+    Multipliziere || (*ego; andere | *Ego) -> Ego.
+}
+
+Dividierbar || vertrag
+{
+    Dividiere || (*ego; andere | *Ego) -> Ego.
+}
+
+## ---------------------------------------------------------------------------
+## Fähigkeits- & Kernverträge (Mit...-Muster)
+## ---------------------------------------------------------------------------
+
+##* Explizite Ressourcenfreigabe (typischerweise über `final x/Freigeben().`)
+MitFreigabe || vertrag
+{
+    Freigeben || (*ego).
+}
+
+##* Indexzugriff `sammlung[schlüssel]` für Lesen, Schreiben, Feldzugriff und `&sammlung[schlüssel]`
+MitIndex[S] || vertrag
+{
+    Element | typ.
+    Index || (*ego; schlüssel | S) -> *Ego/Element.
+}
+
+##* Explizite tiefe Kopie eines Werts
+MitKlon || vertrag
+{
+    Klone || (*ego) -> Ego.
+}
+
+##* Zustand eines Streuwert-Berechners (64-Bit-FNV/SplitMix-Stil)
+Streuer || schablone
+{
+    zustand | N64 = 14695981039346656037.
+}
+
+impl Streuer
+{
+    Neu || () -> Streuer
+    {
+        ergo { /zustand = 14695981039346656037 }.
+    }
+
+    SchreibeByte || (*ego; b | N8)
+    {
+        ego/zustand = (ego/zustand +% N64(b)) *% 1099511628211.
+    }
+
+    SchreibeBytes || (*ego; daten | []N8)
+    {
+        i | N64 = 0.
+        solange i < daten/länge
+        {
+            ego/zustand = (ego/zustand +% N64(daten[i])) *% 1099511628211.
+            i += 1.
+        }
+    }
+
+    SchreibeN64 || (*ego; wert | N64)
+    {
+        ego/zustand = (ego/zustand +% wert) *% 1099511628211.
+        ego/zustand = ego/zustand +% (ego/zustand : 2147483648).
+    }
+
+    SchreibeG64 || (*ego; wert | G64)
+    {
+        ego/SchreibeN64(N64(wert)).
+    }
+
+    SchreibeText || (*ego; t | Text)
+    {
+        bytes | []N8 = { /daten = t/daten; /länge = t/länge }.
+        ego/SchreibeBytes(bytes).
+        ego/SchreibeByte(255).
+    }
+
+    Ergebnis || (*ego) -> N64
+    {
+        h | N64 = ego/zustand.
+        h = (h +% (h : 8589934592)) *% 18397679294719823053.
+        h = (h +% (h : 8589934592)) *% 14181476777654086739.
+        ergo h +% (h : 8589934592).
+    }
+}
+
+##* Typen, die in `Tabelle[K; W]` oder `Menge[T]` als Schlüssel dienen
+MitStreuung || vertrag
+{
+    Streue || (*ego; streuer | *Streuer).
+}
+
+##* Schrittweise Iteration für `für element | iter`
+Iterator || vertrag
+{
+    Element | typ.
+    Nächstes || (*ego) -> Option[Ego/Element].
+}
+
+##* Erzeugt einen `Iterator` für `für element | sammlung`
+MitIteration || vertrag
+{
+    Iter | typ | Iterator.
+    Iterator || (*ego) -> Ego/Iter.
+}
+
+##* Explizite & automatische Umwandlung (z. B. für `oder_ergo` bei eigenen Fehlertypen)
+Aus[Q] || vertrag
+{
+    Wandle || (quelle | Q) -> Ego.
+}
+
+## ---------------------------------------------------------------------------
+## Standard-Implementierungen für Grundtypen
+## ---------------------------------------------------------------------------
+
+impl Gleich für G8  { IstGleich || (*ego; andere | *G8)  -> Bool { ergo *ego == *andere. } }
+impl Gleich für G16 { IstGleich || (*ego; andere | *G16) -> Bool { ergo *ego == *andere. } }
+impl Gleich für G32 { IstGleich || (*ego; andere | *G32) -> Bool { ergo *ego == *andere. } }
+impl Gleich für G64 { IstGleich || (*ego; andere | *G64) -> Bool { ergo *ego == *andere. } }
+impl Gleich für N8  { IstGleich || (*ego; andere | *N8)  -> Bool { ergo *ego == *andere. } }
+impl Gleich für N16 { IstGleich || (*ego; andere | *N16) -> Bool { ergo *ego == *andere. } }
+impl Gleich für N32 { IstGleich || (*ego; andere | *N32) -> Bool { ergo *ego == *andere. } }
+impl Gleich für N64 { IstGleich || (*ego; andere | *N64) -> Bool { ergo *ego == *andere. } }
+impl Gleich für Bool { IstGleich || (*ego; andere | *Bool) -> Bool { ergo *ego == *andere. } }
+impl Gleich für Text { IstGleich || (*ego; andere | *Text) -> Bool { ergo *ego == *andere. } }
+
+impl Ordnung für G8
+{
+    Vergleiche || (*ego; andere | *G8) -> G32
+    {
+        wenn *ego < *andere { ergo -1. }
+        wenn *ego > *andere { ergo 1. }
+        ergo 0.
+    }
+}
+
+impl Ordnung für G16
+{
+    Vergleiche || (*ego; andere | *G16) -> G32
+    {
+        wenn *ego < *andere { ergo -1. }
+        wenn *ego > *andere { ergo 1. }
+        ergo 0.
+    }
+}
+
+impl Ordnung für G32
+{
+    Vergleiche || (*ego; andere | *G32) -> G32
+    {
+        wenn *ego < *andere { ergo -1. }
+        wenn *ego > *andere { ergo 1. }
+        ergo 0.
+    }
+}
+
+impl Ordnung für G64
+{
+    Vergleiche || (*ego; andere | *G64) -> G32
+    {
+        wenn *ego < *andere { ergo -1. }
+        wenn *ego > *andere { ergo 1. }
+        ergo 0.
+    }
+}
+
+impl Ordnung für N8
+{
+    Vergleiche || (*ego; andere | *N8) -> G32
+    {
+        wenn *ego < *andere { ergo -1. }
+        wenn *ego > *andere { ergo 1. }
+        ergo 0.
+    }
+}
+
+impl Ordnung für N16
+{
+    Vergleiche || (*ego; andere | *N16) -> G32
+    {
+        wenn *ego < *andere { ergo -1. }
+        wenn *ego > *andere { ergo 1. }
+        ergo 0.
+    }
+}
+
+impl Ordnung für N32
+{
+    Vergleiche || (*ego; andere | *N32) -> G32
+    {
+        wenn *ego < *andere { ergo -1. }
+        wenn *ego > *andere { ergo 1. }
+        ergo 0.
+    }
+}
+
+impl Ordnung für N64
+{
+    Vergleiche || (*ego; andere | *N64) -> G32
+    {
+        wenn *ego < *andere { ergo -1. }
+        wenn *ego > *andere { ergo 1. }
+        ergo 0.
+    }
+}
+
+impl Ordnung für Text
+{
+    Vergleiche || (*ego; andere | *Text) -> G32
+    {
+        wenn *ego < *andere { ergo -1. }
+        wenn *ego > *andere { ergo 1. }
+        ergo 0.
+    }
+}
+
+impl MitStreuung für G8   { Streue || (*ego; streuer | *Streuer) { streuer/SchreibeG64(G64(*ego)). } }
+impl MitStreuung für G16  { Streue || (*ego; streuer | *Streuer) { streuer/SchreibeG64(G64(*ego)). } }
+impl MitStreuung für G32  { Streue || (*ego; streuer | *Streuer) { streuer/SchreibeG64(G64(*ego)). } }
+impl MitStreuung für G64  { Streue || (*ego; streuer | *Streuer) { streuer/SchreibeG64(*ego). } }
+impl MitStreuung für N8   { Streue || (*ego; streuer | *Streuer) { streuer/SchreibeN64(N64(*ego)). } }
+impl MitStreuung für N16  { Streue || (*ego; streuer | *Streuer) { streuer/SchreibeN64(N64(*ego)). } }
+impl MitStreuung für N32  { Streue || (*ego; streuer | *Streuer) { streuer/SchreibeN64(N64(*ego)). } }
+impl MitStreuung für N64  { Streue || (*ego; streuer | *Streuer) { streuer/SchreibeN64(*ego). } }
+impl MitStreuung für Bool
+{
+    Streue || (*ego; streuer | *Streuer)
+    {
+        wenn *ego { streuer/SchreibeByte(1). }
+        sonst     { streuer/SchreibeByte(0). }
+    }
+}
+impl MitStreuung für Text { Streue || (*ego; streuer | *Streuer) { streuer/SchreibeText(*ego). } }
+
+## ---------------------------------------------------------------------------
+## Generische Hilfsroutinen
+## ---------------------------------------------------------------------------
+
+##* Vertauscht die Werte hinter zwei Zeigern
+Tausche || (a | *?T; b | *T)
+{
+    tmp | T = *a.
+    *a = *b.
+    *b = tmp.
+}
+
+##* Kleinerer zweier geordneter Werte
+Min || (a | ?T | Ordnung; b | T) -> T
+{
+    wenn a/Vergleiche(&b) <= 0
+    {
+        ergo a.
+    }
+    ergo b.
+}
+
+##* Größerer zweier geordneter Werte
+Max || (a | ?T | Ordnung; b | T) -> T
+{
+    wenn a/Vergleiche(&b) >= 0
+    {
+        ergo a.
+    }
+    ergo b.
+}
+
+##* Begrenzt `wert` auf den Bereich [unter; ober]
+Begrenze || (wert | ?T | Ordnung; unter | T; ober | T) -> T
+{
+    wenn wert/Vergleiche(&unter) < 0
+    {
+        ergo unter.
+    }
+    wenn wert/Vergleiche(&ober) > 0
+    {
+        ergo ober.
+    }
+    ergo wert.
+}

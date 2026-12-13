@@ -1,15 +1,6 @@
 ## Standardmodul: Gepufferte Ein-/Ausgabe (Schreiber / Leser / Suchbar im Zig-0.15-Stil)
 
-EaFehler || variante(N8)
-{
-    KeinFehler.
-    EndeDerDatei.
-    UnerwartetesEnde.
-    PufferVoll.
-    UngültigePosition.
-    SchreibFehler.
-    LeseFehler.
-}
+#lade "kern_import.sss"
 
 SuchBasis || variante(N8)
 {
@@ -21,14 +12,14 @@ SuchBasis || variante(N8)
 ##* Ziel jeder Ausgabe. Schreibe und SchreibeZeile prüfen den Formattext zur Erstellungszeit.
 SchreiberQuelle || vertrag
 {
-    SchreibeRoh || (*ego; daten | []N8) -> (anzahl | N64; fehler | EaFehler).
+    SchreibeRoh || (*ego; daten | []N8) -> (anzahl | N64; fehler | Fehler).
 
-    Schreibe || (*ego; format | Text; werte | ..*dyn Formatierbar) -> EaFehler
+    Schreibe || (*ego; format | Text; werte | ..*dyn Formatierbar) -> Fehler
     {
         ergo SchreibeFormatiert(ego; format; ..werte).
     }
 
-    SchreibeZeile || (*ego; format | Text; werte | ..*dyn Formatierbar) -> EaFehler
+    SchreibeZeile || (*ego; format | Text; werte | ..*dyn Formatierbar) -> Fehler
     {
         SchreibeFormatiert(ego; format; ..werte) oder_ergo.
         ergo SchreibeZeilenende(ego).
@@ -39,17 +30,17 @@ SchreiberQuelle || vertrag
 ##* Breite und Ausrichtung übernimmt die Bibliothek; die Angabe steht zur Verfügung.
 Formatierbar || vertrag
 {
-    Formatiere || (*ego; ziel | *dyn SchreiberQuelle; angabe | Formatangabe) -> EaFehler.
+    Formatiere || (*ego; ziel | *dyn SchreiberQuelle; angabe | Formatangabe) -> Fehler.
 }
 
 LeserQuelle || vertrag
 {
-    LeseRoh || (*ego; ziel | []N8) -> (anzahl | N64; fehler | EaFehler).
+    LeseRoh || (*ego; ziel | []N8) -> (anzahl | N64; fehler | Fehler).
 }
 
 Suchbar || vertrag
 {
-    Springe  || (*ego; versatz | G64; basis | SuchBasis) -> (position | N64; fehler | EaFehler).
+    Springe  || (*ego; versatz | G64; basis | SuchBasis) -> (position | N64; fehler | Fehler).
     Position || (*ego) -> N64.
 }
 
@@ -68,7 +59,7 @@ impl Schreiber
         ergo { /quelle = quelle; /puffer = puffer; /ende = 0 }.
     }
 
-    Spüle || (*ego) -> EaFehler
+    Spüle || (*ego) -> Fehler
     {
         versatz | N64 = 0.
         solange versatz < ego/ende
@@ -94,7 +85,7 @@ impl Schreiber
         ergo /KeinFehler.
     }
 
-    SchreibeByte || (*ego; b | N8) -> EaFehler
+    SchreibeByte || (*ego; b | N8) -> Fehler
     {
         wenn ego/ende >= ego/puffer/länge
         {
@@ -105,7 +96,7 @@ impl Schreiber
         ergo /KeinFehler.
     }
 
-    SchreibeAlle || (*ego; daten | []N8) -> EaFehler
+    SchreibeAlle || (*ego; daten | []N8) -> Fehler
     {
         i | N64 = 0.
         solange i < daten/länge
@@ -116,7 +107,7 @@ impl Schreiber
         ergo /KeinFehler.
     }
 
-    SchreibeN32 || (*ego; zahl | N32) -> EaFehler
+    SchreibeN32 || (*ego; zahl | N32) -> Fehler
     {
         b0 | N8 = N8(zahl % 256).
         b1 | N8 = N8((zahl : 256) % 256).
@@ -146,7 +137,7 @@ impl Leser
         ergo { /quelle = quelle; /puffer = puffer; /such = 0; /ende = 0 }.
     }
 
-    Nachfüllen || (*ego) -> (geladen | N64; fehler | EaFehler)
+    Nachfüllen || (*ego) -> (geladen | N64; fehler | Fehler)
     {
         ego/such = 0.
         ego/ende = 0.
@@ -155,7 +146,7 @@ impl Leser
         ergo n; err.
     }
 
-    LeseByte || (*ego) -> (b | N8 = 0; fehler | EaFehler = /KeinFehler)
+    LeseByte || (*ego) -> (b | N8 = 0; fehler | Fehler = /KeinFehler)
     {
         wenn ego/such >= ego/ende
         {
@@ -170,7 +161,7 @@ impl Leser
         ergo byte.
     }
 
-    LeseGenau || (*ego; ziel | []N8) -> EaFehler
+    LeseGenau || (*ego; ziel | []N8) -> Fehler
     {
         i | N64 = 0.
         solange i < ziel/länge
@@ -187,7 +178,7 @@ impl Leser
         ergo /KeinFehler.
     }
 
-    LeseN32 || (*ego) -> (zahl | N32; fehler | EaFehler = /KeinFehler)
+    LeseN32 || (*ego) -> (zahl | N32; fehler | Fehler = /KeinFehler)
     {
         b0 |= ego/LeseByte() oder_ergo.
         b1 |= ego/LeseByte() oder_ergo.
@@ -225,7 +216,7 @@ impl PufferSchreiber
 
 impl SchreiberQuelle für PufferSchreiber
 {
-    SchreibeRoh || (*ego; daten | []N8) -> (anzahl | N64; fehler | EaFehler)
+    SchreibeRoh || (*ego; daten | []N8) -> (anzahl | N64; fehler | Fehler)
     {
         ego/spülungen += 1.
         i | N64 = 0.
@@ -249,7 +240,7 @@ impl SchreiberQuelle für PufferSchreiber
 
 impl Suchbar für PufferSchreiber
 {
-    Springe || (*ego; versatz | G64; basis | SuchBasis) -> (position | N64; fehler | EaFehler)
+    Springe || (*ego; versatz | G64; basis | SuchBasis) -> (position | N64; fehler | Fehler)
     {
         ziel_pos | G64 = 0.
         weiche basis
@@ -295,7 +286,7 @@ impl PufferLeser
 
 impl LeserQuelle für PufferLeser
 {
-    LeseRoh || (*ego; ziel | []N8) -> (anzahl | N64; fehler | EaFehler)
+    LeseRoh || (*ego; ziel | []N8) -> (anzahl | N64; fehler | Fehler)
     {
         ego/nachladungen += 1.
         i | N64 = 0.
@@ -311,7 +302,7 @@ impl LeserQuelle für PufferLeser
 
 impl Suchbar für PufferLeser
 {
-    Springe || (*ego; versatz | G64; basis | SuchBasis) -> (position | N64; fehler | EaFehler)
+    Springe || (*ego; versatz | G64; basis | SuchBasis) -> (position | N64; fehler | Fehler)
     {
         ziel_pos | G64 = 0.
         weiche basis
@@ -382,7 +373,7 @@ Konsole || schablone
 
 impl SchreiberQuelle für Konsole
 {
-    SchreibeRoh || (*ego; daten | []N8) -> (anzahl | N64; fehler | EaFehler)
+    SchreibeRoh || (*ego; daten | []N8) -> (anzahl | N64; fehler | Fehler)
     {
         #roh_ausgabe daten.
         ego/geschrieben += daten/länge.
@@ -398,12 +389,12 @@ standard_konsole | Konsole.
 ##* Formatierte Ausgabe nach umgebung/ausgabe; Fehler werden verworfen
 Ausgabe || (format | Text; werte | ..*dyn Formatierbar)
 {
-    fehler | EaFehler = SchreibeFormatiert(umgebung/ausgabe; format; ..werte).
+    fehler | Fehler = SchreibeFormatiert(umgebung/ausgabe; format; ..werte).
 }
 
 AusgabeZeile || (format | Text; werte | ..*dyn Formatierbar)
 {
-    fehler | EaFehler = SchreibeFormatiert(umgebung/ausgabe; format; ..werte).
+    fehler | Fehler = SchreibeFormatiert(umgebung/ausgabe; format; ..werte).
     fehler = SchreibeZeilenende(umgebung/ausgabe).
 }
 
@@ -412,7 +403,7 @@ Textbytes || (t | Text) -> []N8
     ergo { /daten = t/daten; /länge = t/länge }.
 }
 
-SchreibeBytes || (ziel | *dyn SchreiberQuelle; daten | []N8) -> EaFehler
+SchreibeBytes || (ziel | *dyn SchreiberQuelle; daten | []N8) -> Fehler
 {
     versatz | N64 = 0.
     solange versatz < daten/länge
@@ -433,7 +424,7 @@ SchreibeBytes || (ziel | *dyn SchreiberQuelle; daten | []N8) -> EaFehler
     ergo /KeinFehler.
 }
 
-SchreibeZeilenende || (ziel | *dyn SchreiberQuelle) -> EaFehler
+SchreibeZeilenende || (ziel | *dyn SchreiberQuelle) -> Fehler
 {
     ende | [1]N8.
     ende[0] = 10.
@@ -464,14 +455,14 @@ Zählschreiber || schablone
 
 impl SchreiberQuelle für Zählschreiber
 {
-    SchreibeRoh || (*ego; daten | []N8) -> (anzahl | N64; fehler | EaFehler)
+    SchreibeRoh || (*ego; daten | []N8) -> (anzahl | N64; fehler | Fehler)
     {
         ego/zeichen += Zeichenanzahl(daten).
         ergo daten/länge; /KeinFehler.
     }
 }
 
-SchreibeFüllung || (ziel | *dyn SchreiberQuelle; angabe | Formatangabe; anzahl | N64) -> EaFehler
+SchreibeFüllung || (ziel | *dyn SchreiberQuelle; angabe | Formatangabe; anzahl | N64) -> Fehler
 {
     zeichen | [4]N8.
     länge | N64 = angabe/füll_länge.
@@ -500,7 +491,7 @@ SchreibeFüllung || (ziel | *dyn SchreiberQuelle; angabe | Formatangabe; anzahl 
 }
 
 ##* Wert mit Breite und Ausrichtung schreiben
-SchreibeWert || (ziel | *dyn SchreiberQuelle; was | *dyn Formatierbar; angabe | Formatangabe) -> EaFehler
+SchreibeWert || (ziel | *dyn SchreiberQuelle; was | *dyn Formatierbar; angabe | Formatangabe) -> Fehler
 {
     wenn angabe/breite == 0
     {
@@ -630,7 +621,7 @@ LesePlatzhalter || (t | []N8; ab | N64; angabe | *Formatangabe) -> (nummer | N64
     ergo n; hat_nummer; i + 1.              ## danach: hinter '}'
 }
 
-SchreibeFormatiert || (ziel | *dyn SchreiberQuelle; format | Text; werte | ..*dyn Formatierbar) -> EaFehler
+SchreibeFormatiert || (ziel | *dyn SchreiberQuelle; format | Text; werte | ..*dyn Formatierbar) -> Fehler
 {
     t | []N8 = Textbytes(format).
     i | N64 = 0.
@@ -675,7 +666,7 @@ SchreibeFormatiert || (ziel | *dyn SchreiberQuelle; format | Text; werte | ..*dy
 }
 
 ##* Vorzeichen, Nullen und die Rechtsbündigkeit von Zahlen
-SchreibeZahl || (ziel | *dyn SchreiberQuelle; negativ | Bool; ziffern | []N8; angabe | Formatangabe) -> EaFehler
+SchreibeZahl || (ziel | *dyn SchreiberQuelle; negativ | Bool; ziffern | []N8; angabe | Formatangabe) -> Fehler
 {
     zeichen | [1]N8.
     vz_länge | N64 = 0.
@@ -764,7 +755,7 @@ LegeZiffern || (puffer | []N8; ende | N64; zahl | N128; basis | N64; groß | Boo
     ergo pos.
 }
 
-SchreibeBetrag || (ziel | *dyn SchreiberQuelle; negativ | Bool; betrag | N128; angabe | Formatangabe) -> EaFehler
+SchreibeBetrag || (ziel | *dyn SchreiberQuelle; negativ | Bool; betrag | N128; angabe | Formatangabe) -> Fehler
 {
     basis | N64 = angabe/basis.
     wenn basis < 2
@@ -784,7 +775,7 @@ SchreibeBetrag || (ziel | *dyn SchreiberQuelle; negativ | Bool; betrag | N128; a
 }
 
 ##* Wie in Rust: x, o und b zeigen negative Zahlen als Zweierkomplement ihrer Breite
-SchreibeGanz || (ziel | *dyn SchreiberQuelle; zahl | G128; bits | N64; angabe | Formatangabe) -> EaFehler
+SchreibeGanz || (ziel | *dyn SchreiberQuelle; zahl | G128; bits | N64; angabe | Formatangabe) -> Fehler
 {
     wenn zahl >= 0
     {
@@ -820,7 +811,7 @@ Dezimalpuffer || schablone
     bytes | [512]N8.
 }
 
-SchreibeDezimal || (ziel | *dyn SchreiberQuelle; zahl | D64; einfach | N64; angabe | Formatangabe) -> EaFehler
+SchreibeDezimal || (ziel | *dyn SchreiberQuelle; zahl | D64; einfach | N64; angabe | Formatangabe) -> Fehler
 {
     roh | Dezimalpuffer.
     roh/zahl = zahl.
@@ -907,7 +898,7 @@ SchreibeDezimal || (ziel | *dyn SchreiberQuelle; zahl | D64; einfach | N64; anga
 
 impl Formatierbar für G8
 {
-    Formatiere || (*ego; ziel | *dyn SchreiberQuelle; angabe | Formatangabe) -> EaFehler
+    Formatiere || (*ego; ziel | *dyn SchreiberQuelle; angabe | Formatangabe) -> Fehler
     {
         zahl | G128 = G128(*ego).
         ergo SchreibeGanz(ziel; zahl; 8; angabe).
@@ -916,7 +907,7 @@ impl Formatierbar für G8
 
 impl Formatierbar für G16
 {
-    Formatiere || (*ego; ziel | *dyn SchreiberQuelle; angabe | Formatangabe) -> EaFehler
+    Formatiere || (*ego; ziel | *dyn SchreiberQuelle; angabe | Formatangabe) -> Fehler
     {
         zahl | G128 = G128(*ego).
         ergo SchreibeGanz(ziel; zahl; 16; angabe).
@@ -925,7 +916,7 @@ impl Formatierbar für G16
 
 impl Formatierbar für G32
 {
-    Formatiere || (*ego; ziel | *dyn SchreiberQuelle; angabe | Formatangabe) -> EaFehler
+    Formatiere || (*ego; ziel | *dyn SchreiberQuelle; angabe | Formatangabe) -> Fehler
     {
         zahl | G128 = G128(*ego).
         ergo SchreibeGanz(ziel; zahl; 32; angabe).
@@ -934,7 +925,7 @@ impl Formatierbar für G32
 
 impl Formatierbar für G64
 {
-    Formatiere || (*ego; ziel | *dyn SchreiberQuelle; angabe | Formatangabe) -> EaFehler
+    Formatiere || (*ego; ziel | *dyn SchreiberQuelle; angabe | Formatangabe) -> Fehler
     {
         zahl | G128 = G128(*ego).
         ergo SchreibeGanz(ziel; zahl; 64; angabe).
@@ -943,7 +934,7 @@ impl Formatierbar für G64
 
 impl Formatierbar für N8
 {
-    Formatiere || (*ego; ziel | *dyn SchreiberQuelle; angabe | Formatangabe) -> EaFehler
+    Formatiere || (*ego; ziel | *dyn SchreiberQuelle; angabe | Formatangabe) -> Fehler
     {
         zahl | N128 = N128(*ego).
         ergo SchreibeBetrag(ziel; unwahr; zahl; angabe).
@@ -952,7 +943,7 @@ impl Formatierbar für N8
 
 impl Formatierbar für N16
 {
-    Formatiere || (*ego; ziel | *dyn SchreiberQuelle; angabe | Formatangabe) -> EaFehler
+    Formatiere || (*ego; ziel | *dyn SchreiberQuelle; angabe | Formatangabe) -> Fehler
     {
         zahl | N128 = N128(*ego).
         ergo SchreibeBetrag(ziel; unwahr; zahl; angabe).
@@ -961,7 +952,7 @@ impl Formatierbar für N16
 
 impl Formatierbar für N32
 {
-    Formatiere || (*ego; ziel | *dyn SchreiberQuelle; angabe | Formatangabe) -> EaFehler
+    Formatiere || (*ego; ziel | *dyn SchreiberQuelle; angabe | Formatangabe) -> Fehler
     {
         zahl | N128 = N128(*ego).
         ergo SchreibeBetrag(ziel; unwahr; zahl; angabe).
@@ -970,7 +961,7 @@ impl Formatierbar für N32
 
 impl Formatierbar für N64
 {
-    Formatiere || (*ego; ziel | *dyn SchreiberQuelle; angabe | Formatangabe) -> EaFehler
+    Formatiere || (*ego; ziel | *dyn SchreiberQuelle; angabe | Formatangabe) -> Fehler
     {
         zahl | N128 = N128(*ego).
         ergo SchreibeBetrag(ziel; unwahr; zahl; angabe).
@@ -979,7 +970,7 @@ impl Formatierbar für N64
 
 impl Formatierbar für G128
 {
-    Formatiere || (*ego; ziel | *dyn SchreiberQuelle; angabe | Formatangabe) -> EaFehler
+    Formatiere || (*ego; ziel | *dyn SchreiberQuelle; angabe | Formatangabe) -> Fehler
     {
         zahl | G128 = *ego.
         ergo SchreibeGanz(ziel; zahl; 128; angabe).
@@ -988,7 +979,7 @@ impl Formatierbar für G128
 
 impl Formatierbar für N128
 {
-    Formatiere || (*ego; ziel | *dyn SchreiberQuelle; angabe | Formatangabe) -> EaFehler
+    Formatiere || (*ego; ziel | *dyn SchreiberQuelle; angabe | Formatangabe) -> Fehler
     {
         zahl | N128 = *ego.
         ergo SchreibeBetrag(ziel; unwahr; zahl; angabe).
@@ -997,7 +988,7 @@ impl Formatierbar für N128
 
 impl Formatierbar für D32
 {
-    Formatiere || (*ego; ziel | *dyn SchreiberQuelle; angabe | Formatangabe) -> EaFehler
+    Formatiere || (*ego; ziel | *dyn SchreiberQuelle; angabe | Formatangabe) -> Fehler
     {
         zahl | D64 = D64(*ego).
         ergo SchreibeDezimal(ziel; zahl; 1; angabe).
@@ -1006,7 +997,7 @@ impl Formatierbar für D32
 
 impl Formatierbar für D64
 {
-    Formatiere || (*ego; ziel | *dyn SchreiberQuelle; angabe | Formatangabe) -> EaFehler
+    Formatiere || (*ego; ziel | *dyn SchreiberQuelle; angabe | Formatangabe) -> Fehler
     {
         zahl | D64 = D64(*ego).
         ergo SchreibeDezimal(ziel; zahl; 0; angabe).
@@ -1015,7 +1006,7 @@ impl Formatierbar für D64
 
 impl Formatierbar für Text
 {
-    Formatiere || (*ego; ziel | *dyn SchreiberQuelle; angabe | Formatangabe) -> EaFehler
+    Formatiere || (*ego; ziel | *dyn SchreiberQuelle; angabe | Formatangabe) -> Fehler
     {
         t | Text = *ego.
         daten | []N8 = Textbytes(t).
@@ -1043,7 +1034,7 @@ impl Formatierbar für Text
 
 impl Formatierbar für Bool
 {
-    Formatiere || (*ego; ziel | *dyn SchreiberQuelle; angabe | Formatangabe) -> EaFehler
+    Formatiere || (*ego; ziel | *dyn SchreiberQuelle; angabe | Formatangabe) -> Fehler
     {
         wenn *ego
         {
@@ -1056,9 +1047,9 @@ impl Formatierbar für Bool
 ## Der gepufferte Schreiber ist selbst ein Ausgabeziel (Spüle nicht vergessen)
 impl SchreiberQuelle für Schreiber
 {
-    SchreibeRoh || (*ego; daten | []N8) -> (anzahl | N64; fehler | EaFehler)
+    SchreibeRoh || (*ego; daten | []N8) -> (anzahl | N64; fehler | Fehler)
     {
-        f | EaFehler = ego/SchreibeAlle(daten).
+        f | Fehler = ego/SchreibeAlle(daten).
         weiche f
         {
             /KeinFehler => { ergo daten/länge; /KeinFehler. }

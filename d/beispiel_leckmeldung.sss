@@ -10,15 +10,15 @@ Ausführen || () -> G32
     ## Freigegeben: zählt nicht
     a; fehler |= AnfordernBytes(16).
     final FreigebenBytes(a).   ## »final« läuft noch vor der Prüfung am Ende
-    annahme(fehler == SpeicherFehler/KeinFehler).
+    annahme(fehler == Fehler/KeinFehler).
 
     ## Aus temp_speicherwirt: wird nicht geprüft
     t; fehler_t |= AnfordernBytes(16; umgebung/temp_speicherwirt).
-    annahme(fehler_t == SpeicherFehler/KeinFehler).
+    annahme(fehler_t == Fehler/KeinFehler).
 
     ## Absichtlich nie freigegeben: »Speicherleck, … : 1«
     vergessen; fehler_v |= AnfordernBytes(16).
-    annahme(fehler_v == SpeicherFehler/KeinFehler).
+    annahme(fehler_v == Fehler/KeinFehler).
 
     #wenn SICHERHEITSMODUS == /Debug
     {

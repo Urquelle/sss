@@ -23,7 +23,7 @@ Ausführen || () -> G32
     annahme(vorberechnet == 5050).
 
     puffer | [64]N8.
-    arena | ArenaWirt = ArenaWirt/Neu(puffer).
+    arena | Arenawirt = Arenawirt/Neu(puffer).
     block; err |= AnfordernBytes(16; &arena).
     weiche err
     {

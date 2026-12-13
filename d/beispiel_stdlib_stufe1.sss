@@ -1,0 +1,157 @@
+## Beispielprogramm: Standardbibliothek Stufe 1 (std/kern.sss, std/speicher.sss & H1/H2/H3/H5)
+## Ausführen: e/sss d/beispiel_stdlib_stufe1.sss
+## Nativ:     e/sss --backend x64 -o e/stdlib_stufe1.exe d/beispiel_stdlib_stufe1.sss
+
+Kern || #import "std/kern.sss".
+#lade "std/speicher.sss"
+#lade "std/ea.sss"
+
+## 1. Eigener Fehler-Typ mit automatischer Umwandlung für `oder_ergo` (H5: `Kern/Aus[Q]`)
+AppFehler || variante
+{
+    KeinFehler.
+    StdFehler | Fehler.
+    UngültigeEingabe.
+}
+
+impl Kern/Aus[Fehler] für AppFehler
+{
+    Wandle || (quelle | Fehler) -> AppFehler
+    {
+        ergo /StdFehler(quelle).
+    }
+}
+
+## 2. Kleine Sammlung mit `MitIndex[N64]` (H2) und `MitIteration` (H3)
+Zahlenblock || schablone
+{
+    werte | [4]G64.
+    anzahl | N64.
+}
+
+ZahlenblockIter || schablone
+{
+    block | *Zahlenblock.
+    pos   | N64.
+}
+
+impl Kern/Iterator für ZahlenblockIter
+{
+    Element || typ = G64.
+
+    Nächstes || (*ego) -> Kern/Option[G64]
+    {
+        wenn ego/pos >= ego/block/anzahl
+        {
+            ergo /Nichts.
+        }
+        w | G64 = ego/block/werte[ego/pos].
+        ego/pos += 1.
+        ergo /Etwas(w).
+    }
+}
+
+impl Kern/MitIteration für Zahlenblock
+{
+    Iter || typ = ZahlenblockIter.
+
+    Iterator || (*ego) -> ZahlenblockIter
+    {
+        ergo { /block = ego; /pos = 0 }.
+    }
+}
+
+impl Kern/MitIndex[N64] für Zahlenblock
+{
+    Element || typ = G64.
+
+    Index || (*ego; schlüssel | N64) -> *G64
+    {
+        annahme(schlüssel < ego/anzahl).
+        ergo &ego/werte[schlüssel].
+    }
+}
+
+## 3. `Option[T]`-Entpackung per `oder_ergo` (H5)
+FindeGerade || (x | G64) -> Kern/Option[G64]
+{
+    wenn x % 2 != 0 { ergo /Nichts. }
+    ergo /Etwas(x : 2).
+}
+
+HalbiereZweimal || (x | G64) -> Kern/Option[G64]
+{
+    a |= FindeGerade(x) oder_ergo.
+    b |= FindeGerade(a) oder_ergo.
+    ergo /Etwas(b).
+}
+
+## 4. Typisierte Allokation über den Standard-Haldenwirt + `oder_ergo`-Umwandlung
+Verarbeite || (anzahl | N64) -> (summe | G64 = 0; fehler | AppFehler = /KeinFehler)
+{
+    wenn anzahl == 0
+    {
+        ergo fehler = /UngültigeEingabe.
+    }
+    feld |= FeldAnfordern(G64; anzahl) oder_ergo.
+    final FeldFreigeben(feld).
+
+    für i | 0..anzahl
+    {
+        feld[i] = G64((i + 1) * 10).
+    }
+    kopie |= Dupliziere(feld) oder_ergo.
+    final FeldFreigeben(kopie).
+
+    erg | G64 = 0.
+    für wert | kopie
+    {
+        erg += wert.
+    }
+    ergo erg.
+}
+
+Ausführen || () -> G32
+{
+    ## H1: Schnelle Speicher-Intrinsics
+    a | [8]N8.
+    b | [8]N8.
+    SpeicherSetzen(a/daten; 65; 8).
+    SpeicherKopieren(b/daten; a/daten; 8).
+    vgl |= SpeicherVergleichen(a/daten; b/daten; 8).
+    annahme(vgl == 0).
+
+    ## H2 & H3: MitIndex + MitIteration in `für`
+    block | Zahlenblock = { /werte = { 2; 4; 6; 8 }; /anzahl = 4 }.
+    block[2] += 10.
+    block_summe | G64 = 0.
+    für zahl | block
+    {
+        block_summe += zahl.
+    }
+
+    ## H5: Option-Entpackung und automatische Fehler-Umwandlung
+    halb | G64 = 0.
+    weiche HalbiereZweimal(40)
+    {
+        /Etwas(w) => { halb = w. }
+        /Nichts   => { unerreichbar. }
+    }
+
+    summe; err |= Verarbeite(4).
+    weiche err
+    {
+        /KeinFehler => {}
+        sonst       => { unerreichbar. }
+    }
+
+    ## Streuer & Kern-Hilfen
+    streuer |= Kern/Streuer/Neu().
+    streuer/SchreibeText(»SSS Stufe 1«).
+    streuwert |= streuer/Ergebnis().
+    annahme(streuwert != 0).
+    annahme(Kern/Begrenze(block_summe; 0; 25) == 25).
+
+    AusgabeZeile(»Stufe 1 ok: block={}; halb={}; halde={}«; block_summe; halb; summe).
+    ergo 0.
+}

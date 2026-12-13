@@ -27,7 +27,7 @@ bedingt_prüfer_alle_prüfungen_ausführen(SPF_schöpfer_t* schöpfer, Bedingt_P
     bedingt_prüfer_prüfung_ausführen(schöpfer, prüfer, bis_text("#wenn ohne eigenen Bereich in der VM"), bedingt_prüfer_lauf_prüfen, ausgabe);
     bedingt_prüfer_prüfung_ausführen(schöpfer, prüfer, bis_text("#wenn mit eigenen Konstanten und #!"), bedingt_prüfer_konstanten_prüfen, ausgabe);
     bedingt_prüfer_prüfung_ausführen(schöpfer, prüfer, bis_text("#wenn in Typ-, impl- und fremd-Blöcken und Generik"), bedingt_prüfer_mitglieder_prüfen, ausgabe);
-    bedingt_prüfer_prüfung_ausführen(schöpfer, prüfer, bis_text("SeitenWirt (std/seiten.sss)"), bedingt_prüfer_seitenwirt_prüfen, ausgabe);
+    bedingt_prüfer_prüfung_ausführen(schöpfer, prüfer, bis_text("Systemspeicherwirt (std/seiten.sss)"), bedingt_prüfer_seitenwirt_prüfen, ausgabe);
 }
 
 // Prüft Syntax und Semantik für ein Ziel; `teil` == NULL erwartet Fehlerfreiheit
@@ -455,9 +455,9 @@ bedingt_prüfer_seitenwirt_prüfen(SPF_schöpfer_t* schöpfer, Bedingt_Prüfer* 
         "#lade \"std/seiten.sss\"\n"
         "Ausführen || () -> G32\n"
         "{\n"
-        "  s | SeitenWirt = { /belegt = 0 }.\n"
+        "  s | Systemspeicherwirt = { /belegt = 0 }.\n"
         "  b; f |= AnfordernBytes(5000; &s).\n"
-        "  annahme(f == SpeicherFehler/KeinFehler).\n"
+        "  annahme(f == Fehler/KeinFehler).\n"
         "  b[4999] = 9.\n"
         "  annahme(s/Anpassen(b; 8; 8192)).\n"
         "  annahme(¬s/Anpassen(b; 8; 8193)).\n"

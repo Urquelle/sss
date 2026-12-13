@@ -468,6 +468,9 @@ struct SYN_ausdruck_t
         {
             Syn_Ausdruck* basis;
             Syn_Ausdruck* index;
+            SEM_symbol_t* index_methode;
+            BIS_text_t index_methode_name;
+            struct SEM_datentyp_t* index_param_typ;
         } index;
 
         struct
@@ -491,7 +494,8 @@ struct SYN_ausdruck_t
             struct SEM_datentyp_t* info_datentyp;
             struct SEM_symbol_t* info_symbol;
             w32 ist_dahinter; // `Selbst/Dahinter(d)`
-            w32 ist_umdeuten; // `Umdeuten(T; adresse)`: nur das Wertargument bleibt
+            w32 ist_umdeuten; // `Umdeuten(T; adresse)` / `BytesAlsZeiger` / `BytesAlsMehrfach` / `ZeigerAlsBytes`
+            g32 typ_abfrage;  // 1 = `TypGröße(T)`, 2 = `TypAusrichtung(T)` (Konstante in `info_datentyp`)
             w32 ist_abonniere; // `bank/Abonniere(…)` (spf/semantik_werkbank.c)
             w32 ist_methoden_aufruf;
             w32 auto_ref;
@@ -584,6 +588,11 @@ struct SYN_ausdruck_t
         struct
         {
             Syn_Ausdruck* ausdruck;
+            w32 ist_option;
+            w32 ist_einzelwert;
+            struct SEM_datentyp_t* fehler_dt;
+            SEM_symbol_t* wandle_sym;
+            BIS_text_t wandle_name;
         } oder_ergo;
 
         struct
@@ -752,10 +761,19 @@ typedef enum SYN_eingebaut_e
     SYN_EINGEBAUT_FADEN_ANLEGEN,
     SYN_EINGEBAUT_FADEN_ABWARTEN,
     SYN_EINGEBAUT_LECK_MELDEN, // nur in std/speicher: Warnung auf stderr
+    SYN_EINGEBAUT_SPEICHER_KOPIEREN,
+    SYN_EINGEBAUT_SPEICHER_VERSCHIEBEN,
+    SYN_EINGEBAUT_SPEICHER_SETZEN,
+    SYN_EINGEBAUT_SPEICHER_VERGLEICHEN,
     SYN_EINGEBAUT_INFO, // `Selbst/Info`: setzt die Semantik am Aufruf um (k/introspection.md)
     SYN_EINGEBAUT_DAHINTER, // `Selbst/Dahinter`: das Objekt hinter einem `*dyn`
     SYN_EINGEBAUT_UMDEUTEN, // nur in std/selbst: eine Adresse als `*T` lesen
     SYN_EINGEBAUT_EIGENES_MODUL, // `Selbst/EigenesModul()`
+    SYN_EINGEBAUT_BYTES_ALS_ZEIGER,   // nur in std/speicher: `[*]N8` -> `*T`
+    SYN_EINGEBAUT_BYTES_ALS_MEHRFACH, // nur in std/speicher: `[*]N8` -> `[*]T`
+    SYN_EINGEBAUT_ZEIGER_ALS_BYTES,   // nur in std/speicher: `*T` / `[*]T` -> `[*]N8`
+    SYN_EINGEBAUT_TYP_GRÖSSE,         // `TypGröße(T)` -> N64-Konstante
+    SYN_EINGEBAUT_TYP_AUSRICHTUNG,    // `TypAusrichtung(T)` -> N64-Konstante
     // Nur in std/ersteller; Reihenfolge wie SPF_werkbank_ruf_e
     SYN_EINGEBAUT_WERKBANK_NEU,
     SYN_EINGEBAUT_WERKBANK_ZERSTÖREN,
@@ -809,9 +827,15 @@ struct SYN_anweisung_t
         struct
         {
             SYN_knoten_t* index;
-            SYN_knoten_t* bedingung; // Bereich, Feld oder Sicht
+            SYN_knoten_t* bedingung; // Bereich, Feld, Sicht, Iterator oder MitIteration
             SYN_knoten_t* rumpf;
             SEM_symbol_t* laufsymbol; // setzt die Semantik: der Name bzw. das namenlose `es`
+            SEM_symbol_t* iter_start_sym;
+            BIS_text_t iter_start_name;
+            struct SEM_datentyp_t* iter_typ;
+            SEM_symbol_t* iter_nächstes_sym;
+            BIS_text_t iter_nächstes_name;
+            struct SEM_datentyp_t* iter_option_typ;
         } für;
 
         struct

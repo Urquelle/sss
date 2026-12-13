@@ -2117,6 +2117,71 @@ vm_routine_ausführen_kern(
                 }
             } break;
 
+            case SPF_IR_OP_SPEICHER_KOPIEREN:
+            {
+                n64 ziel_adr = regs[bef->a].n;
+                n64 quell_adr = regs[bef->b].n;
+                g32 anz_reg = bis_sf_wert(&prog->aufruf_argumente, (n64)bef->arg_start);
+                n64 größe = regs[anz_reg].n;
+                if (größe > 0)
+                {
+                    n8* ziel_p = vm_bereich(mem, prüf_größe, ziel_adr, größe);
+                    n8* quell_p = vm_bereich(mem, prüf_größe, quell_adr, größe);
+                    if (ziel_p == NULL || quell_p == NULL)
+                    {
+                        erg.erfolgreich = false;
+                        erg.schritte_ausgeführt = *schritte_zgr;
+                        erg.fehler_text = bis_text("VM: Ungültiger Speicherzugriff bei SpeicherKopieren");
+                        return erg;
+                    }
+                    memmove(ziel_p, quell_p, (size_t)größe);
+                }
+            } break;
+
+            case SPF_IR_OP_SPEICHER_SETZEN:
+            {
+                n64 ziel_adr = regs[bef->a].n;
+                int wert = (int)(regs[bef->b].n & 0xFF);
+                g32 anz_reg = bis_sf_wert(&prog->aufruf_argumente, (n64)bef->arg_start);
+                n64 größe = regs[anz_reg].n;
+                if (größe > 0)
+                {
+                    n8* ziel_p = vm_bereich(mem, prüf_größe, ziel_adr, größe);
+                    if (ziel_p == NULL)
+                    {
+                        erg.erfolgreich = false;
+                        erg.schritte_ausgeführt = *schritte_zgr;
+                        erg.fehler_text = bis_text("VM: Ungültiger Speicherzugriff bei SpeicherSetzen");
+                        return erg;
+                    }
+                    memset(ziel_p, wert, (size_t)größe);
+                }
+            } break;
+
+            case SPF_IR_OP_SPEICHER_VERGLEICHEN:
+            {
+                n64 a_adr = regs[bef->a].n;
+                n64 b_adr = regs[bef->b].n;
+                g32 anz_reg = bis_sf_wert(&prog->aufruf_argumente, (n64)bef->arg_start);
+                n64 größe = regs[anz_reg].n;
+                g64 vgl_erg = 0;
+                if (größe > 0)
+                {
+                    n8* a_p = vm_bereich(mem, prüf_größe, a_adr, größe);
+                    n8* b_p = vm_bereich(mem, prüf_größe, b_adr, größe);
+                    if (a_p == NULL || b_p == NULL)
+                    {
+                        erg.erfolgreich = false;
+                        erg.schritte_ausgeführt = *schritte_zgr;
+                        erg.fehler_text = bis_text("VM: Ungültiger Speicherzugriff bei SpeicherVergleichen");
+                        return erg;
+                    }
+                    int r_vgl = memcmp(a_p, b_p, (size_t)größe);
+                    vgl_erg = r_vgl < 0 ? -1 : (r_vgl > 0 ? 1 : 0);
+                }
+                regs[bef->ziel].g = vgl_erg;
+            } break;
+
             case SPF_IR_OP_TEXT_LÄNGE:
             case SPF_IR_OP_TEXT_DATEN:
             {

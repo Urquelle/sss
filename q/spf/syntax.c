@@ -1042,8 +1042,11 @@ spf_syn_eingebaut_einlesen(
     BIS_speicher_t* speicher, SPF_syntax_t* syntax, SYN_knoten_t* routine, BIS_Feld(Syn_Ausdruck) namen)
 {
     static const char* const bekannt[] = { "Laden", "Speichern", "Addieren", "Tauschen", "TauschenWenn",
-                                           "FadenAnlegen", "FadenAbwarten", "LeckMelden", "Info", "Dahinter", "Umdeuten",
-                                           "EigenesModul", "WerkbankNeu", "WerkbankZerstören", "WerkbankDatei",
+                                           "FadenAnlegen", "FadenAbwarten", "LeckMelden",
+                                           "SpeicherKopieren", "SpeicherVerschieben", "SpeicherSetzen",
+                                           "SpeicherVergleichen", "Info", "Dahinter", "Umdeuten",
+                                           "EigenesModul", "BytesAlsZeiger", "BytesAlsMehrfach", "ZeigerAlsBytes",
+                                           "TypGröße", "TypAusrichtung", "WerkbankNeu", "WerkbankZerstören", "WerkbankDatei",
                                            "WerkbankText", "WerkbankZahl", "WerkbankBauen",
                                            "WerkbankEreignisZahl", "WerkbankEreignisText", "Abonniere" };
     SPF_glied_t* raute = spf_syn_weiter(syntax, 2);

@@ -1,0 +1,7 @@
+## Interne Hilfsdatei für Standardmodule: bindet `std/kern.sss` genau einmal je Einheit ein
+## und stellt `Option[T]` sowie `Fehler` als einheitliche Aliase bereit.
+
+StdKern || #import "std/kern.sss".
+
+Option[T] || typ = StdKern/Option[T].
+Fehler    || typ = StdKern/Fehler.

@@ -29,7 +29,7 @@ Fläche || (f | Form) -> G32
 Ausführen || () -> G32
 {
     puffer | [64]N8.
-    arena | ArenaWirt = ArenaWirt/Neu(puffer).
+    arena | Arenawirt = Arenawirt/Neu(puffer).
 
     ## Hier »flächeninhalt« falsch schreiben, etwa »flächeninhlat«: ähnlicher Name wird angeboten
     flächeninhalt | G32 = Fläche(/Kreis(2)) + Fläche(/Rechteck { /breite = 3; /höhe = 4 }).

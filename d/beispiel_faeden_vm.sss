@@ -35,7 +35,7 @@ Ausführen || () -> G32
         teile[i]/von = i * 250 + 1.
         teile[i]/bis = (i + 1) * 250.
         faden; fehler |= Parallel/Starten(Summiere; &teile[i]; 65536).
-        annahme(fehler == Parallel/FadenFehler/KeinFehler).
+        annahme(fehler == Parallel/Fehler/KeinFehler).
         fäden[i] = faden.
         i += 1.
     }

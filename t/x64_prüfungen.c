@@ -50,6 +50,7 @@ x64_prüfer_alle_prüfungen_ausführen(
     x64_prüfer_prüfung_ausführen(schöpfer, prüfer, bis_text("x64 Laufzeit-Sicherheit nativ (Überlauf, Div0 & Umbruch)"), x64_prüfer_nativ_sicherheit_und_fallen_prüfen, ausgabe);
     x64_prüfer_prüfung_ausführen(schöpfer, prüfer, bis_text("x64 N128/G128 nativ: Registerpaare, Aufrufe & Falten (-O0/-O2)"), x64_prüfer_nativ_128_bit_registerpaare_prüfen, ausgabe);
     x64_prüfer_prüfung_ausführen(schöpfer, prüfer, bis_text("x64 #ausgabe: strukturierte Debug-Ausgabe VM vs. nativ (-O0/-O2)"), x64_prüfer_debug_ausgabe_parität_prüfen, ausgabe);
+    x64_prüfer_prüfung_ausführen(schöpfer, prüfer, bis_text("x64 Stufe 1 & H1/H2/H3/H5 nativ vs. VM (-O0/-O2)"), x64_prüfer_stdlib_stufe1_parität_prüfen, ausgabe);
     x64_prüfer_prüfung_ausführen(schöpfer, prüfer, bis_text("x64 Volle VM-Parität auf allen 11 Beispielprogrammen in d/"), x64_prüfer_alle_beispiele_parität_prüfen, ausgabe);
     x64_prüfer_prüfung_ausführen(schöpfer, prüfer, bis_text("x64 Eingebettete Laufzeit (ohne q/rt/sss_rt.c)"), x64_prüfer_eingebettete_laufzeit_prüfen, ausgabe);
     x64_prüfer_prüfung_ausführen(schöpfer, prüfer, bis_text("x64 Ordnung auf Texten wie in der VM"), x64_prüfer_text_ordnung_prüfen, ausgabe);
@@ -958,6 +959,107 @@ x64_prüfer_debug_ausgabe_parität_prüfen(SPF_schöpfer_t* schöpfer, X64_Prüf
         TEST_ANNAHME(strstr(nat_str, "{ /x = 1; /y = 2,5 }\n") != NULL, "Strukturierte Schablonen-Ausgabe fehlt");
         TEST_ANNAHME(strstr(nat_str, "/Rechteck { /breite = 1,0; /höhe = 2,5 }\n") != NULL, "Varianten-Ausgabe fehlt");
         TEST_ANNAHME(strstr(nat_str, "&…") != NULL, "Tiefenlimit bei zyklischem Zeiger fehlt");
+    }
+
+    bis_speicher_arena_zerstören(&sp);
+    return prüfung_ergebnis_erfolg();
+}
+
+Prüfung_Ergebnis
+x64_prüfer_stdlib_stufe1_parität_prüfen(SPF_schöpfer_t* schöpfer, X64_Prüfer* prüfer)
+{
+    (void)prüfer;
+    BIS_speicher_t sp = bis_speicher_arena(BIS_SPEICHER_MERKMAL_0);
+
+    const char* quelle =
+        "Kern || #import \"std/kern.sss\".\n"
+        "#lade \"std/speicher.sss\"\n"
+        "#lade \"std/ea.sss\"\n"
+        "Zähler || schablone { i | G32. n | G32. }\n"
+        "impl Kern/Iterator für Zähler {\n"
+        "    Element || typ = G32.\n"
+        "    Nächstes || (*ego) -> Kern/Option[G32] {\n"
+        "        wenn ego/i >= ego/n { ergo /Nichts. }\n"
+        "        w | G32 = ego/i.\n"
+        "        ego/i += 1.\n"
+        "        ergo /Etwas(w).\n"
+        "    }\n"
+        "}\n"
+        "Block || schablone { werte | [4]G64. }\n"
+        "impl Kern/MitIndex[N64] für Block {\n"
+        "    Element || typ = G64.\n"
+        "    Index || (*ego; k | N64) -> *G64 { ergo &ego/werte[k]. }\n"
+        "}\n"
+        "Halb || (x | G64) -> Kern/Option[G64] {\n"
+        "    wenn x % 2 != 0 { ergo /Nichts. }\n"
+        "    ergo /Etwas(x : 2).\n"
+        "}\n"
+        "RechneOpt || (x | G64) -> Kern/Option[G64] {\n"
+        "    a |= Halb(x) oder_ergo.\n"
+        "    ergo /Etwas(a + 5).\n"
+        "}\n"
+        "Ausführen || () -> G32 {\n"
+        "    ## H1: Speicher-Intrinsics\n"
+        "    p1 | [8]N8.\n"
+        "    p2 | [8]N8.\n"
+        "    SpeicherSetzen(p1/daten; 7; 8).\n"
+        "    SpeicherKopieren(p2/daten; p1/daten; 8).\n"
+        "    annahme(SpeicherVergleichen(p1/daten; p2/daten; 8) == 0).\n"
+        "    ## H2: MitIndex\n"
+        "    bl | Block.\n"
+        "    bl[0] = 10. bl[1] = 20. bl[1] += 5.\n"
+        "    ## H3: Iterator in für\n"
+        "    sum | G64 = 0.\n"
+        "    z | Zähler = { /i = 1; /n = 5 }.\n"
+        "    für x | z { sum += G64(x). }\n"
+        "    ## H5: Option oder_ergo\n"
+        "    weiche RechneOpt(20) { /Etwas(w) => { sum += w. } /Nichts => { unerreichbar. } }\n"
+        "    weiche RechneOpt(21) { /Nichts => { sum += 1. } /Etwas(*) => { unerreichbar. } }\n"
+        "    ## Stufe 1: Haldenwirt + typisiertes Feld\n"
+        "    feld; f |= FeldAnfordern(G64; 3).\n"
+        "    annahme(f == Fehler/KeinFehler).\n"
+        "    final FeldFreigeben(feld).\n"
+        "    feld[0] = bl[0]. feld[1] = bl[1]. feld[2] = sum.\n"
+        "    AusgabeZeile(»sum={}; feld={},{},{}«; sum; feld[0]; feld[1]; feld[2]).\n"
+        "    ergo 0.\n"
+        "}\n";
+
+    SPF_opt_stufe_e stufen[2] = { SPF_OPT_STUFE_O0, SPF_OPT_STUFE_O2 };
+    for (g32 si = 0; si < 2; ++si)
+    {
+        SPF_ir_modul_t* modul = qs_x64_text_zu_ir(
+            &sp, schöpfer->bs, bis_text("e2e_stdlib_stufe1.sss"), bis_text((char*)quelle),
+            SPF_SICHERHEIT_DEBUG, stufen[si]);
+        TEST_ANNAHME_IST_NICHT_NULL(modul, "Stufe 1 x64-IR fehlgeschlagen");
+
+        SPF_backend_t vm = spf_vm_backend();
+        void* vm_prog = vm.Übersetzen(&sp, modul, NULL);
+        TEST_ANNAHME_IST_NICHT_NULL(vm_prog, "Stufe 1 VM-Übersetzung fehlgeschlagen");
+        SPF_ausgabe_puffer_t vm_buf;
+        bis_sf_init(&vm_buf);
+        SPF_fremd_t* fremd = spf_fremd_erstellen(&sp);
+        SPF_backend_optionen_t opt = { .ausgabe = NULL, .ausgabe_puffer = &vm_buf, .fremd = fremd };
+        SPF_backend_ergebnis_t vm_erg = vm.Ausführen(&sp, vm_prog, bis_text("Ausführen"), opt);
+        spf_fremd_freigeben(fremd);
+        TEST_ANNAHME(vm_erg.erfolgreich, "Stufe 1 VM-Ausführung fehlgeschlagen");
+        char vm_str[512];
+        n64 vn = bis_sf_anzahl(&vm_buf);
+        for (n64 i = 0; i < vn && i < sizeof(vm_str) - 1; ++i) vm_str[i] = bis_sf_wert(&vm_buf, i);
+        vm_str[vn < sizeof(vm_str) ? vn : sizeof(vm_str) - 1] = '\0';
+
+        g32 nat_code = -1;
+        char nat_str[512];
+#if defined(_WIN32) || defined(WIN32)
+        const char* exe = "e/qs_x64_stdlib_stufe1.exe";
+#else
+        const char* exe = "e/qs_x64_stdlib_stufe1";
+#endif
+        TEST_ANNAHME(
+            qs_x64_nativ_bauen_und_ausführen(&sp, &schöpfer->bs, modul, exe, &nat_code, nat_str, (g64)sizeof(nat_str)),
+            "Stufe 1 natives Bauen/Ausführen fehlgeschlagen");
+        TEST_ANNAHME_GL_G32(0, nat_code, "Stufe 1 natives Executable muss 0 liefern");
+        TEST_ANNAHME_TXTGL(vm_str, nat_str, "Stufe 1 native Ausgabe muss exakt der VM entsprechen");
+        TEST_ANNAHME_TXTGL("sum=26; feld=10,25,26\n", nat_str, "Stufe 1 erwartete Ausgabe");
     }
 
     bis_speicher_arena_zerstören(&sp);

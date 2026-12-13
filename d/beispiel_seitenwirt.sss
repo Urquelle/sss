@@ -7,11 +7,11 @@
 
 Ausführen || () -> G32
 {
-    seiten | SeitenWirt = { /belegt = 0 }.
+    seiten | Systemspeicherwirt = { /belegt = 0 }.
 
     ## 1. Direkt: ein Block über mehrere Seiten
     block; fehler |= AnfordernBytes(10000; &seiten).
-    annahme(fehler == SpeicherFehler/KeinFehler).
+    annahme(fehler == Fehler/KeinFehler).
     annahme(block[9999] == 0). ## frische Seiten sind genullt
     block[0] = 11.
     block[9999] = 42.
@@ -35,18 +35,18 @@ Ausführen || () -> G32
 
     ## 2. Eine unerfüllbare Anforderung liefert einen Fehler statt eines Zeigers
     zu_groß; fehler2 |= AnfordernBytes(1152921504606846976; &seiten).
-    annahme(fehler2 == SpeicherFehler/KeinSpeicher).
+    annahme(fehler2 == Fehler/KeinSpeicher).
 
     ## 3. Üblicher Einsatz: großer Block vom Betriebssystem, fein aufgeteilt von einer Arena
     vorrat; fehler3 |= AnfordernBytes(65536; &seiten).
-    annahme(fehler3 == SpeicherFehler/KeinFehler).
-    arena | ArenaWirt = ArenaWirt/Neu(vorrat).
+    annahme(fehler3 == Fehler/KeinFehler).
+    arena | Arenawirt = Arenawirt/Neu(vorrat).
 
     mit umgebung/speicherwirt = &arena
     {
         erstes; fehler4 |= AnfordernBytes(24).
         zweites; fehler5 |= AnfordernBytes(24).
-        annahme(fehler4 == SpeicherFehler/KeinFehler ∧ fehler5 == SpeicherFehler/KeinFehler).
+        annahme(fehler4 == Fehler/KeinFehler ∧ fehler5 == Fehler/KeinFehler).
         erstes[0] = 1.
         zweites[0] = 2.
     }
@@ -54,6 +54,6 @@ Ausführen || () -> G32
     FreigebenBytes(vorrat; &seiten).
 
     annahme(seiten/belegt == 0).
-    #ausgabe »SeitenWirt: ok«
+    #ausgabe »Systemspeicherwirt: ok«
     ergo 0.
 }

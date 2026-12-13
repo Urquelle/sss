@@ -647,8 +647,8 @@ lsp_prüfer_namensverzeichnis_prüfen(SPF_schöpfer_t* schöpfer, LSP_Prüfer* p
     TEST_ANNAHME_GL_G32(0, qs_lsp_ohne_eintrag(dok), "Jeder Bezeichner braucht einen Eintrag");
 
     // Abdeckung an großen Dateien der Bibliothek
-    static const char* const bibliothek[] = { "std/ea.sss", "std/speicher.sss", "std/atomar.sss" };
-    for (g32 i = 0; i < 3; ++i)
+    static const char* const bibliothek[] = { "std/kern.sss", "std/ea.sss", "std/speicher.sss", "std/atomar.sss" };
+    for (g32 i = 0; i < 4; ++i)
     {
         BIS_datei_t datei = {0};
         BIS_text_t pfad = {0};
@@ -1011,8 +1011,8 @@ lsp_prüfer_umbenennen_prüfen(SPF_schöpfer_t* schöpfer, LSP_Prüfer* prüfer)
     const char* bib = "file:///virt/umbenennen_bib.sss";
     qs_lsp_dokument_öffnen(&sp, &server, bib, bis_text(
         "#lade \"std/speicher.sss\"\n"
-        "Nimm || () { a | [16]N8. w | ArenaWirt = ArenaWirt/Neu(a). }\n"));
-    UMBENENNEN(bib, "w | ArenaWirt", 4, "Wirtin");
+        "Nimm || () { a | [16]N8. w | Arenawirt = Arenawirt/Neu(a). }\n"));
+    UMBENENNEN(bib, "w | Arenawirt", 4, "Wirtin");
     ABGELEHNT("Bibliothek");
 
     // Nicht gewählter #wenn-Zweig: zur Bestätigung
@@ -1371,14 +1371,14 @@ lsp_prüfer_korrekturen_prüfen(SPF_schöpfer_t* schöpfer, LSP_Prüfer* prüfer
 
     // Passendes #lade: Bibliothek, auch über die einbindende Datei
     BEHEBT("#lade \"std/speicher.sss\"",
-        "## Kopf\n\nA || () { puffer | [64]N8. w | ArenaWirt = ArenaWirt/Neu(puffer). }\n");
+        "## Kopf\n\nA || () { puffer | [64]N8. w | Arenawirt = Arenawirt/Neu(puffer). }\n");
     BEHEBT("#lade \"std/c.sss\"", "A || (n | CGanz) -> CGanz { ergo n. }\n");
     // Generische Deklaration der Bibliothek
-    BEHEBT("#lade \"std/speicher.sss\"", "A || (o | Option[G32]) { }\n");
+    BEHEBT("#lade \"std/kern.sss\"", "A || (o | Option[G32]) { }\n");
 
     // Die Zeile landet hinter vorhandenen Einbindungen
     qs_lsp_dokument_öffnen(&sp, &server, uri, bis_text(
-        "## Kopf\n#lade \"std/c.sss\"\n\nA || () { puffer | [64]N8. w | ArenaWirt = ArenaWirt/Neu(puffer). }\n"));
+        "## Kopf\n#lade \"std/c.sss\"\n\nA || () { puffer | [64]N8. w | Arenawirt = Arenawirt/Neu(puffer). }\n"));
     char liste[4096];
     QS_korrektur_t k = qs_lsp_korrektur(&sp, &server, uri, "std/speicher.sss", liste, sizeof(liste));
     TEST_ANNAHME(k.text.größe > 0 && qs_text_enthält(k.text, "#lade \"std/c.sss\"\n#lade \"std/speicher.sss\"\n"),

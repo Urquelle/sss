@@ -5,11 +5,7 @@
 ## Datenrennen verhindert der Ersteller nicht.
 ## Auf jeden gestarteten Faden muss genau einmal gewartet werden.
 
-FadenFehler || variante(N8)
-{
-    KeinFehler.
-    StartFehlgeschlagen.
-}
+#lade "kern_import.sss"
 
 Faden || schablone
 {
@@ -21,13 +17,13 @@ FadenAbwarten    || (kennung | N64) #eingebaut.
 
 ##* Startet `routine(daten)` in einem neuen Faden. Der Aufrufer sorgt dafür, dass `daten` lange
 ##* genug leben. `stapel`: Platz für die lokalen Variablen des Fadens in Bytes.
-Starten || (routine | (*T); daten | *?T; stapel | N64 = 1048576) -> (faden | Faden; fehler | FadenFehler = /KeinFehler)
+Starten || (routine | (*T); daten | *?T; stapel | N64 = 1048576) -> (faden | Faden; fehler | Fehler = /KeinFehler)
 {
     neu | Faden.
     neu/kennung = FadenAnlegen(routine; daten; stapel).
     wenn neu/kennung == 0
     {
-        ergo neu; /StartFehlgeschlagen.
+        ergo neu; /FadenFehler.
     }
     ergo neu.
 }
@@ -211,7 +207,7 @@ impl Pool
 {
     ##* Startet je Griff einen Arbeiter. Scheitert einer, werden die gestarteten wieder beendet.
     ##* Die Arbeiter bekommen die umgebung vom Zeitpunkt dieses Aufrufs.
-    Starten || (*ego; fäden | []Faden) -> FadenFehler
+    Starten || (*ego; fäden | []Faden) -> Fehler
     {
         annahme(fäden/länge > 0 ∧ ego/fäden/länge == 0).
         ego/ende = unwahr.
@@ -219,12 +215,12 @@ impl Pool
         solange i < fäden/länge
         {
             faden; fehler |= Starten(PoolArbeiter; ego).
-            wenn fehler != FadenFehler/KeinFehler
+            wenn fehler/IstFehler()
             {
                 gestartet | []Faden = { /daten = fäden/daten; /länge = i }.
                 ego/fäden = gestartet.
                 ego/Beenden().
-                ergo /StartFehlgeschlagen.
+                ergo /FadenFehler.
             }
             fäden[i] = faden.
             i += 1.

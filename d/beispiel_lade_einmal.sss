@@ -9,9 +9,9 @@
 
 Ausführen || () -> G32
 {
-    seiten | SeitenWirt = { /belegt = 0 }.
+    seiten | Systemspeicherwirt = { /belegt = 0 }.
     block; fehler |= AnfordernBytes(100; &seiten).
-    annahme(fehler == SpeicherFehler/KeinFehler).
+    annahme(fehler == Fehler/KeinFehler).
     block[0] = 42.
     annahme(block[0] == 42).
     FreigebenBytes(block; &seiten).

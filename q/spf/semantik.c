@@ -21,6 +21,7 @@
 #define SSS_HAUPTMETHODE "Ausführen"
 
 static void sem_verweise_impl_kopf(SEM_t* semantik, SYN_deklaration_t* deklaration);
+static void sem_verweise_generik_typ(SEM_t* semantik, SYN_knoten_t* knoten);
 static void sem_verweis_rückgabe(SEM_t* semantik, const SEM_datentyp_t* routine_typ, g32 index, SPF_spanne_t anker);
 static w32 sem_ist_erstellungszeit_wert(SEM_t* semantik, SYN_knoten_t* knoten);
 
@@ -1635,6 +1636,10 @@ sem_symbol_analysieren(BIS_speicher_t* speicher, SEM_t* semantik,
             {
                 sem_variante_analysieren(speicher, semantik, symbol, knoten);
             }
+            else
+            {
+                sem_verweise_generik_typ(semantik, knoten);
+            }
         } break;
 
         case AST_KNOTEN_DEKLARATION_SCHABLONE:
@@ -1642,6 +1647,10 @@ sem_symbol_analysieren(BIS_speicher_t* speicher, SEM_t* semantik,
             if (bis_feld_anzahl(knoten->deklaration->generik_parameter) == 0)
             {
                 sem_schablone_analysieren(speicher, semantik, symbol, knoten, false);
+            }
+            else
+            {
+                sem_verweise_generik_typ(semantik, knoten);
             }
         } break;
 
@@ -1656,6 +1665,10 @@ sem_symbol_analysieren(BIS_speicher_t* speicher, SEM_t* semantik,
             {
                 sem_alias_auflösen(speicher, semantik, symbol, knoten->deklaration->typ_alias.ziel);
                 knoten->datentyp = symbol->datentyp;
+            }
+            else
+            {
+                sem_verweise_generik_typ(semantik, knoten);
             }
         } break;
 
@@ -5215,33 +5228,73 @@ sem_ausdruck_analysieren_kern(
                 }
             }
 
-            sem_ausdruck_analysieren(speicher, semantik, index, semantik->typen.g64);
+            ausdruck->index.index_methode = NULL;
+            ausdruck->index.index_methode_name = bis_text("");
+            ausdruck->index.index_param_typ = NULL;
 
-            if (Datentyp_Gültig(index->datentyp) && !sem_datentyp_ist_ganzzahl(index->datentyp))
-            {
-                spf_diagnostik_melden_fehler_arithmetischen_datentyp_erwartet(
-                    speicher, semantik->diagnostik, index->spanne);
-            }
+            w32 basis_ist_eingebaut = Datentyp_Gültig(basis->datentyp) &&
+                (basis->datentyp->art == SPF_DATENTYP_ART_FELD ||
+                 (basis->datentyp->art == SPF_DATENTYP_ART_ZEIGER && basis->datentyp->zeiger.ist_mehrfach));
 
-            if (Datentyp_Gültig(basis->datentyp))
+            if (basis_ist_eingebaut)
             {
+                sem_ausdruck_analysieren(speicher, semantik, index, semantik->typen.g64);
+
+                if (Datentyp_Gültig(index->datentyp) && !sem_datentyp_ist_ganzzahl(index->datentyp))
+                {
+                    spf_diagnostik_melden_fehler_arithmetischen_datentyp_erwartet(
+                        speicher, semantik->diagnostik, index->spanne);
+                }
+
                 if (basis->datentyp->art == SPF_DATENTYP_ART_FELD)
                 {
                     knoten->datentyp = basis->datentyp->feld.basis;
                 }
-                else if (basis->datentyp->art == SPF_DATENTYP_ART_ZEIGER)
+                else
                 {
-                    if (basis->datentyp->zeiger.ist_mehrfach)
-                    {
-                        knoten->datentyp = basis->datentyp->zeiger.basis;
-                    }
-                    else
-                    {
-                        spf_diagnostik_melden_fehler_speicher_sicherheit(
-                            speicher, semantik->diagnostik, knoten->spanne,
-                            bis_text("Indexzugriff ist nur auf Mehrfach-Zeigern [*]T und Feldern erlaubt, nicht auf Einzel-Zeigern *T."));
-                        knoten->datentyp = semantik->typen.ungültig;
-                    }
+                    knoten->datentyp = basis->datentyp->zeiger.basis;
+                }
+            }
+            else if (Datentyp_Gültig(basis->datentyp))
+            {
+                sem_ausdruck_analysieren(speicher, semantik, index, NULL);
+
+                SEM_datentyp_t* ziel_dt = basis->datentyp;
+                if (ziel_dt->art == SPF_DATENTYP_ART_ZEIGER && !ziel_dt->zeiger.ist_mehrfach &&
+                    ziel_dt->zeiger.basis != NULL)
+                {
+                    ziel_dt = ziel_dt->zeiger.basis;
+                }
+
+                SEM_impl_eintrag_t* idx_imp = NULL;
+                SEM_impl_methode_t* idx_m = NULL;
+                if (Datentyp_Gültig(index->datentyp))
+                {
+                    idx_m = sem_vertrag_methode_nach_name_suchen(
+                        speicher, semantik, ziel_dt, bis_text("MitIndex"), index->datentyp, true,
+                        bis_text("Index"), &idx_imp);
+                }
+
+                if (idx_m != NULL && idx_m->symbol != NULL && idx_m->symbol->datentyp != NULL &&
+                    bis_feld_anzahl(idx_m->symbol->datentyp->routine.parameter) == 2 &&
+                    Datentyp_Gültig(idx_m->symbol->datentyp->routine.rückgabe) &&
+                    idx_m->symbol->datentyp->routine.rückgabe->art == SPF_DATENTYP_ART_ZEIGER &&
+                    !idx_m->symbol->datentyp->routine.rückgabe->zeiger.ist_mehrfach &&
+                    idx_m->symbol->datentyp->routine.rückgabe->zeiger.basis != NULL)
+                {
+                    SEM_datentyp_t* p1 = *(SEM_datentyp_t**)bis_feld_zgr_element(
+                        idx_m->symbol->datentyp->routine.parameter, 1);
+                    ausdruck->index.index_methode = idx_m->symbol;
+                    ausdruck->index.index_methode_name = idx_m->ir_name;
+                    ausdruck->index.index_param_typ = p1;
+                    knoten->datentyp = idx_m->symbol->datentyp->routine.rückgabe->zeiger.basis;
+                }
+                else if (basis->datentyp->art == SPF_DATENTYP_ART_ZEIGER && !basis->datentyp->zeiger.ist_mehrfach)
+                {
+                    spf_diagnostik_melden_fehler_speicher_sicherheit(
+                        speicher, semantik->diagnostik, knoten->spanne,
+                        bis_text("Indexzugriff ist nur auf Mehrfach-Zeigern [*]T, Feldern und Typen mit MitIndex erlaubt, nicht auf Einzel-Zeigern *T."));
+                    knoten->datentyp = semantik->typen.ungültig;
                 }
                 else
                 {
@@ -5252,6 +5305,7 @@ sem_ausdruck_analysieren_kern(
             }
             else
             {
+                sem_ausdruck_analysieren(speicher, semantik, index, semantik->typen.g64);
                 knoten->datentyp = semantik->typen.ungültig;
             }
         } break;
@@ -5500,30 +5554,58 @@ sem_ausdruck_analysieren_kern(
                 {
                     SEM_symbol_t* vsym = sem_bezeichner_analysieren(speicher, semantik, bis_text((char*)v_name));
                     if (vsym != NULL && vsym->art == SYM_DATENTYP && vsym->datentyp != NULL &&
-                        vsym->datentyp->art == SPF_DATENTYP_ART_VERTRAG)
+                        vsym->datentyp->art == SPF_DATENTYP_ART_VERTRAG &&
+                        links->datentyp->art == SPF_DATENTYP_ART_GENERIK_PARAM &&
+                        sem_typ_implementiert_vertrag(semantik, links->datentyp, vsym->datentyp))
                     {
-                        if (links->datentyp->art == SPF_DATENTYP_ART_GENERIK_PARAM &&
-                            sem_typ_implementiert_vertrag(semantik, links->datentyp, vsym->datentyp))
+                        knoten->datentyp = (vgl_op != 0 || ausdruck->binär.op == AST_AUSDRUCK_BINÄR_GLEICH || ausdruck->binär.op == AST_AUSDRUCK_BINÄR_UNGLEICH)
+                            ? semantik->typen.bool_typ
+                            : links->datentyp;
+                        break;
+                    }
+                    if (links->datentyp->art == SPF_DATENTYP_ART_GENERIK_PARAM)
+                    {
+                        w32 hat_schranke = false;
+                        for (g32 s_i = 0; s_i < bis_feld_anzahl(links->datentyp->generik_param.schranken); ++s_i)
+                        {
+                            SEM_datentyp_t* sc = *(SEM_datentyp_t**)bis_feld_zgr_element(links->datentyp->generik_param.schranken, s_i);
+                            if (sc != NULL && sc->symbol != NULL && bis_text_ist_gleich(sc->symbol->name, bis_text((char*)v_name)))
+                            {
+                                hat_schranke = true;
+                                break;
+                            }
+                        }
+                        if (hat_schranke)
                         {
                             knoten->datentyp = (vgl_op != 0 || ausdruck->binär.op == AST_AUSDRUCK_BINÄR_GLEICH || ausdruck->binär.op == AST_AUSDRUCK_BINÄR_UNGLEICH)
                                 ? semantik->typen.bool_typ
                                 : links->datentyp;
                             break;
                         }
-                        SEM_impl_eintrag_t* op_imp = NULL;
-                        SEM_impl_methode_t* op_m = sem_methode_für_typ_suchen(
+                    }
+                    SEM_impl_eintrag_t* op_imp = NULL;
+                    SEM_impl_methode_t* op_m = NULL;
+                    if (vsym != NULL && vsym->art == SYM_DATENTYP && vsym->datentyp != NULL &&
+                        vsym->datentyp->art == SPF_DATENTYP_ART_VERTRAG)
+                    {
+                        op_m = sem_methode_für_typ_suchen(
                             speicher, semantik, links->datentyp, bis_text((char*)m_name), vsym->datentyp, &op_imp, NULL);
-                        if (op_m != NULL && op_m->symbol != NULL && op_m->symbol->datentyp != NULL)
-                        {
-                            ausdruck->binär.operator_methode = op_m->symbol;
-                            ausdruck->binär.operator_methode_name = op_m->ir_name;
-                            ausdruck->binär.operator_negieren = negieren;
-                            ausdruck->binär.operator_vergleich_op = vgl_op;
-                            knoten->datentyp = (vgl_op != 0 || ausdruck->binär.op == AST_AUSDRUCK_BINÄR_GLEICH || ausdruck->binär.op == AST_AUSDRUCK_BINÄR_UNGLEICH)
-                                ? semantik->typen.bool_typ
-                                : op_m->symbol->datentyp->routine.rückgabe;
-                            break;
-                        }
+                    }
+                    if (op_m == NULL)
+                    {
+                        op_m = sem_vertrag_methode_nach_name_suchen(
+                            speicher, semantik, links->datentyp, bis_text((char*)v_name), NULL, false, bis_text((char*)m_name), &op_imp);
+                    }
+                    if (op_m != NULL && op_m->symbol != NULL && op_m->symbol->datentyp != NULL)
+                    {
+                        ausdruck->binär.operator_methode = op_m->symbol;
+                        ausdruck->binär.operator_methode_name = op_m->ir_name;
+                        ausdruck->binär.operator_negieren = negieren;
+                        ausdruck->binär.operator_vergleich_op = vgl_op;
+                        knoten->datentyp = (vgl_op != 0 || ausdruck->binär.op == AST_AUSDRUCK_BINÄR_GLEICH || ausdruck->binär.op == AST_AUSDRUCK_BINÄR_UNGLEICH)
+                            ? semantik->typen.bool_typ
+                            : op_m->symbol->datentyp->routine.rückgabe;
+                        break;
                     }
                 }
             }
@@ -6694,35 +6776,58 @@ sem_ausdruck_analysieren_kern(
             Syn_Ausdruck* innen = ausdruck->oder_ergo.ausdruck;
             sem_ausdruck_analysieren(speicher, semantik, innen, NULL);
 
+            ausdruck->oder_ergo.ist_option = false;
+            ausdruck->oder_ergo.ist_einzelwert = false;
+            ausdruck->oder_ergo.fehler_dt = NULL;
+            ausdruck->oder_ergo.wandle_sym = NULL;
+            ausdruck->oder_ergo.wandle_name = bis_text("");
+
             SEM_datentyp_t* callee_dt = NULL;
+            g32 k = 0;
             if (innen != NULL && innen->art == AST_KNOTEN_AUSDRUCK_AUFRUF &&
                 innen->ausdruck->aufruf.basis != NULL &&
                 Datentyp_Gültig(innen->ausdruck->aufruf.basis->datentyp) &&
                 innen->ausdruck->aufruf.basis->datentyp->art == SPF_DATENTYP_ART_ROUTINE)
             {
                 callee_dt = innen->ausdruck->aufruf.basis->datentyp;
+                k = bis_feld_anzahl(callee_dt->routine.rückgaben);
             }
 
-            if (callee_dt == NULL || bis_feld_anzahl(callee_dt->routine.rückgaben) < 1)
+            w32 ist_mehrfach = (callee_dt != NULL && k >= 2);
+            SEM_datentyp_t* fehler_dt = NULL;
+            if (ist_mehrfach)
+            {
+                fehler_dt = *(SEM_datentyp_t**)bis_feld_zgr_element(callee_dt->routine.rückgaben, k - 1);
+            }
+            else if (callee_dt != NULL && k == 1)
+            {
+                fehler_dt = *(SEM_datentyp_t**)bis_feld_zgr_element(callee_dt->routine.rückgaben, 0);
+                ausdruck->oder_ergo.ist_einzelwert = true;
+            }
+            else if (innen != NULL && Datentyp_Gültig(innen->datentyp))
+            {
+                fehler_dt = innen->datentyp;
+                ausdruck->oder_ergo.ist_einzelwert = true;
+            }
+
+            if (!Datentyp_Gültig(fehler_dt))
             {
                 spf_diagnostik_melden_fehler_ungültiger_ausdruck(
                     speicher, semantik->diagnostik, knoten->spanne, knoten);
                 knoten->datentyp = semantik->typen.ungültig;
                 return;
             }
-
-            g32 k = bis_feld_anzahl(callee_dt->routine.rückgaben);
-            SEM_datentyp_t* fehler_dt = *(SEM_datentyp_t**)bis_feld_zgr_element(callee_dt->routine.rückgaben, k - 1);
-            if (!Datentyp_Gültig(fehler_dt) || fehler_dt->art != SPF_DATENTYP_ART_VARIANTE)
+            if (fehler_dt->art != SPF_DATENTYP_ART_VARIANTE)
             {
                 spf_diagnostik_melden_fehler_variante(
                     speicher, semantik->diagnostik, knoten->spanne,
-                    bis_text("oder_ergo erfordert eine variante als letzten Rückgabewert."));
+                    bis_text("oder_ergo erfordert eine variante als Fehler- oder Option-Wert."));
                 knoten->datentyp = semantik->typen.ungültig;
                 return;
             }
+            ausdruck->oder_ergo.fehler_dt = fehler_dt;
 
-            // Enclosing routine muss denselben Fehler-Typ als letzten Rueckgabewert haben
+            // Umschließende Routine muss eine passende variante als letzten Rückgabewert haben
             SEM_datentyp_t* umg = semantik->aktuelle_routine_typ;
             if (umg == NULL || bis_feld_anzahl(umg->routine.rückgaben) < 1)
             {
@@ -6733,11 +6838,55 @@ sem_ausdruck_analysieren_kern(
             }
             g32 umg_k = bis_feld_anzahl(umg->routine.rückgaben);
             SEM_datentyp_t* umg_fehler_dt = *(SEM_datentyp_t**)bis_feld_zgr_element(umg->routine.rückgaben, umg_k - 1);
-            if (!sem_datentypen_kompatibel(umg_fehler_dt, fehler_dt, false))
+
+            // Option[T]-Entpackung: Einzelwert `Option[T]` in Routine mit Rückgabe `Option[U]`
+            SEM_datentyp_t* option_etwas_dt = NULL;
+            if (ausdruck->oder_ergo.ist_einzelwert &&
+                bis_feld_anzahl(fehler_dt->variante.einträge) == 2 &&
+                Datentyp_Gültig(umg_fehler_dt) && umg_fehler_dt->art == SPF_DATENTYP_ART_VARIANTE &&
+                bis_feld_anzahl(umg_fehler_dt->variante.einträge) == 2)
             {
-                spf_diagnostik_melden_fehler_datentypen_inkompatibel(
-                    speicher, semantik->diagnostik, knoten->spanne, umg_fehler_dt, fehler_dt);
+                SEM_datentyp_variante_eintrag_t* fe0 = bis_feld_zgr_element(fehler_dt->variante.einträge, 0);
+                SEM_datentyp_variante_eintrag_t* fe1 = bis_feld_zgr_element(fehler_dt->variante.einträge, 1);
+                SEM_datentyp_variante_eintrag_t* ue0 = bis_feld_zgr_element(umg_fehler_dt->variante.einträge, 0);
+                SEM_datentyp_variante_eintrag_t* ue1 = bis_feld_zgr_element(umg_fehler_dt->variante.einträge, 1);
+                if (bis_text_ist_gleich(fe0->name, bis_text("Nichts")) &&
+                    fe0->art == SYN_VARIANTE_EINTRAG_EINHEIT && fe0->tag == 0 &&
+                    bis_text_ist_gleich(fe1->name, bis_text("Etwas")) &&
+                    fe1->art == SYN_VARIANTE_EINTRAG_EINZEL && fe1->tag == 1 &&
+                    Datentyp_Gültig(fe1->einzel_typ) &&
+                    bis_text_ist_gleich(ue0->name, bis_text("Nichts")) &&
+                    ue0->art == SYN_VARIANTE_EINTRAG_EINHEIT && ue0->tag == 0 &&
+                    bis_text_ist_gleich(ue1->name, bis_text("Etwas")))
+                {
+                    ausdruck->oder_ergo.ist_option = true;
+                    option_etwas_dt = fe1->einzel_typ;
+                }
             }
+
+            if (!ausdruck->oder_ergo.ist_option)
+            {
+                if (!sem_datentypen_kompatibel(umg_fehler_dt, fehler_dt, false))
+                {
+                    // Automatische Fehler-Umwandlung über `impl Aus[Q] für ZielFehler`
+                    SEM_impl_eintrag_t* aus_imp = NULL;
+                    SEM_impl_methode_t* aus_m = sem_vertrag_methode_nach_name_suchen(
+                        speicher, semantik, umg_fehler_dt, bis_text("Aus"), fehler_dt, false, bis_text("Wandle"), &aus_imp);
+                    if (aus_m != NULL && aus_m->symbol != NULL && aus_m->symbol->datentyp != NULL &&
+                        bis_feld_anzahl(aus_m->symbol->datentyp->routine.parameter) == 1 &&
+                        sem_datentypen_kompatibel(umg_fehler_dt, aus_m->symbol->datentyp->routine.rückgabe, false))
+                    {
+                        ausdruck->oder_ergo.wandle_sym = aus_m->symbol;
+                        ausdruck->oder_ergo.wandle_name = aus_m->ir_name;
+                    }
+                    else
+                    {
+                        spf_diagnostik_melden_fehler_datentypen_inkompatibel(
+                            speicher, semantik->diagnostik, knoten->spanne, umg_fehler_dt, fehler_dt);
+                    }
+                }
+            }
+
             // Die übrigen Rückgaben füllt `oder_ergo` mit ihrem Standard, sonst mit null
             for (g32 r = 0; r < umg_k - 1; ++r)
             {
@@ -6758,7 +6907,11 @@ sem_ausdruck_analysieren_kern(
                 }
             }
 
-            if (k >= 2)
+            if (ausdruck->oder_ergo.ist_option)
+            {
+                knoten->datentyp = option_etwas_dt;
+            }
+            else if (ist_mehrfach)
             {
                 knoten->datentyp = *(SEM_datentyp_t**)bis_feld_zgr_element(callee_dt->routine.rückgaben, 0);
             }
@@ -7238,6 +7391,13 @@ sem_anweisung_analysieren_kern(
             BIS_text_t weiter_markierung = sem_markierung_neu(speicher, semantik, bis_text("weiter"));
             BIS_text_t raus_markierung = sem_markierung_neu(speicher, semantik, bis_text("raus"));
 
+            anweisung->für.iter_start_sym = NULL;
+            anweisung->für.iter_start_name = bis_text("");
+            anweisung->für.iter_typ = NULL;
+            anweisung->für.iter_nächstes_sym = NULL;
+            anweisung->für.iter_nächstes_name = bis_text("");
+            anweisung->für.iter_option_typ = NULL;
+
             // Bedingung in der aeusseren Zone analysieren, um Elementtyp fuer die Laufvariable zu bestimmen
             sem_ausdruck_analysieren(speicher, semantik, anweisung->für.bedingung, NULL);
             SYN_knoten_t* quelle = anweisung->für.bedingung;
@@ -7246,7 +7406,7 @@ sem_anweisung_analysieren_kern(
                 quelle = quelle->ausdruck->klammer.ausdruck;
             }
             SEM_datentyp_t* lauf_dt = semantik->typen.g32;
-            // Über Felder und Sichten läuft ein schreibgeschütztes Element, über Bereiche eine Zahl
+            // Über Felder, Sichten und Iteratoren läuft ein schreibgeschütztes Element, über Bereiche eine Zahl
             w32 ist_element = false;
             if (quelle != NULL && Datentyp_Gültig(anweisung->für.bedingung->datentyp))
             {
@@ -7268,13 +7428,74 @@ sem_anweisung_analysieren_kern(
                 }
                 else
                 {
-                    lauf_dt = semantik->typen.ungültig;
-                    spf_diagnostik_melden_fehler(speicher, semantik->diagnostik, anweisung->für.bedingung->spanne,
-                        spf_fehler(speicher,
-                            bis_text(sem_datentyp_ist_ganzzahl(quell_dt)
-                                ? "»für« läuft nicht über eine Zahl; für 0 bis n - 1 steht der Bereich 0..n."
-                                : "»für« braucht einen Bereich (a..b), ein Feld oder eine Sicht."),
-                            SPF_FEHLER_KENNUNG_UNGÜLTIGER_BEREICH_ANWEISUNG));
+                    SEM_datentyp_t* ziel_dt = quell_dt;
+                    if (ziel_dt->art == SPF_DATENTYP_ART_ZEIGER && !ziel_dt->zeiger.ist_mehrfach &&
+                        ziel_dt->zeiger.basis != NULL)
+                    {
+                        ziel_dt = ziel_dt->zeiger.basis;
+                    }
+
+                    SEM_impl_eintrag_t* iter_imp = NULL;
+                    SEM_impl_methode_t* nächstes_m = sem_vertrag_methode_nach_name_suchen(
+                        speicher, semantik, ziel_dt, bis_text("Iterator"), NULL, false, bis_text("Nächstes"), &iter_imp);
+                    SEM_datentyp_t* iter_typ = (nächstes_m != NULL) ? ziel_dt : NULL;
+                    SEM_impl_methode_t* start_m = NULL;
+
+                    if (nächstes_m == NULL)
+                    {
+                        SEM_impl_eintrag_t* start_imp = NULL;
+                        start_m = sem_vertrag_methode_nach_name_suchen(
+                            speicher, semantik, ziel_dt, bis_text("MitIteration"), NULL, false, bis_text("Iterator"), &start_imp);
+                        if (start_m != NULL && start_m->symbol != NULL && start_m->symbol->datentyp != NULL &&
+                            Datentyp_Gültig(start_m->symbol->datentyp->routine.rückgabe))
+                        {
+                            iter_typ = start_m->symbol->datentyp->routine.rückgabe;
+                            nächstes_m = sem_vertrag_methode_nach_name_suchen(
+                                speicher, semantik, iter_typ, bis_text("Iterator"), NULL, false, bis_text("Nächstes"), &iter_imp);
+                        }
+                    }
+
+                    w32 iter_ok = false;
+                    if (nächstes_m != NULL && nächstes_m->symbol != NULL && nächstes_m->symbol->datentyp != NULL &&
+                        Datentyp_Gültig(nächstes_m->symbol->datentyp->routine.rückgabe))
+                    {
+                        SEM_datentyp_t* opt_dt = nächstes_m->symbol->datentyp->routine.rückgabe;
+                        if (opt_dt->art == SPF_DATENTYP_ART_VARIANTE && bis_feld_anzahl(opt_dt->variante.einträge) == 2)
+                        {
+                            SEM_datentyp_variante_eintrag_t* e0 = bis_feld_zgr_element(opt_dt->variante.einträge, 0);
+                            SEM_datentyp_variante_eintrag_t* e1 = bis_feld_zgr_element(opt_dt->variante.einträge, 1);
+                            if (bis_text_ist_gleich(e0->name, bis_text("Nichts")) &&
+                                e0->art == SYN_VARIANTE_EINTRAG_EINHEIT && e0->tag == 0 &&
+                                bis_text_ist_gleich(e1->name, bis_text("Etwas")) &&
+                                e1->art == SYN_VARIANTE_EINTRAG_EINZEL && e1->tag == 1 &&
+                                Datentyp_Gültig(e1->einzel_typ))
+                            {
+                                if (start_m != NULL)
+                                {
+                                    anweisung->für.iter_start_sym = start_m->symbol;
+                                    anweisung->für.iter_start_name = start_m->ir_name;
+                                }
+                                anweisung->für.iter_typ = iter_typ;
+                                anweisung->für.iter_nächstes_sym = nächstes_m->symbol;
+                                anweisung->für.iter_nächstes_name = nächstes_m->ir_name;
+                                anweisung->für.iter_option_typ = opt_dt;
+                                lauf_dt = e1->einzel_typ;
+                                ist_element = true;
+                                iter_ok = true;
+                            }
+                        }
+                    }
+
+                    if (!iter_ok)
+                    {
+                        lauf_dt = semantik->typen.ungültig;
+                        spf_diagnostik_melden_fehler(speicher, semantik->diagnostik, anweisung->für.bedingung->spanne,
+                            spf_fehler(speicher,
+                                bis_text(sem_datentyp_ist_ganzzahl(quell_dt)
+                                    ? "»für« läuft nicht über eine Zahl; für 0 bis n - 1 steht der Bereich 0..n."
+                                    : "»für« braucht einen Bereich (a..b), ein Feld, eine Sicht oder einen Iterator."),
+                                SPF_FEHLER_KENNUNG_UNGÜLTIGER_BEREICH_ANWEISUNG));
+                    }
                 }
             }
 
@@ -8099,6 +8320,86 @@ sem_verweis_rückgabe(SEM_t* semantik, const SEM_datentyp_t* routine_typ, g32 in
 }
 
 static void
+sem_verweise_generik_typ(SEM_t* semantik, SYN_knoten_t* knoten)
+{
+    if (semantik == NULL || semantik->verzeichnis == NULL || knoten == NULL || knoten->deklaration == NULL)
+    {
+        return;
+    }
+    const BIS_feld_t* generik = &knoten->deklaration->generik_parameter;
+    for (g32 i = 0; i < bis_feld_anzahl(*generik); ++i)
+    {
+        SYN_generik_param_t* gp = bis_feld_zgr_element(*generik, i);
+        sem_verweis_auf(semantik, gp->name, gp->spanne, gp->spanne,
+            gp->ist_konst ? SPF_NAME_PARAMETER : SPF_NAME_TYPPARAMETER, NULL);
+        sem_verweise_typ(semantik, gp->konst_typ, generik, 0);
+        for (g32 s = 0; s < bis_feld_anzahl(gp->schranken); ++s)
+        {
+            sem_verweise_typ(semantik, bis_feld_zgr_element(gp->schranken, s), generik, 0);
+        }
+    }
+    if (knoten->art == AST_KNOTEN_DEKLARATION_TYP_ALIAS)
+    {
+        sem_verweise_typ(semantik, knoten->deklaration->typ_alias.ziel, generik, 0);
+        return;
+    }
+    if (knoten->art == AST_KNOTEN_DEKLARATION_VARIANTE)
+    {
+        SYN_knoten_t* va = knoten->deklaration->variante.ausdruck;
+        if (va == NULL || va->ausdruck == NULL) return;
+        sem_verweise_typ(semantik, va->ausdruck->variante.tag_typ, generik, 0);
+        BIS_feld_t einträge = va->ausdruck->variante.einträge;
+        for (g32 i = 0; i < bis_feld_anzahl(einträge); ++i)
+        {
+            SYN_variante_eintrag_t* ve = bis_feld_zgr_element(einträge, i);
+            sem_verweis_auf(semantik, ve->name, ve->spanne, ve->spanne, SPF_NAME_VARIANTENFALL, NULL);
+            sem_verweise_typ(semantik, ve->einzel_typ, generik, 0);
+            for (g32 t = 0; t < bis_feld_anzahl(ve->tupel_typen); ++t)
+            {
+                sem_verweise_typ(semantik, bis_feld_zgr_element(ve->tupel_typen, t), generik, 0);
+            }
+            for (g32 f = 0; f < bis_feld_anzahl(ve->felder); ++f)
+            {
+                SYN_knoten_t* fk = bis_feld_zgr_element(ve->felder, f);
+                if (fk != NULL && fk->deklaration != NULL)
+                {
+                    for (g32 n = 0; n < bis_feld_anzahl(fk->deklaration->namen); ++n)
+                    {
+                        SYN_knoten_t* fnk = bis_feld_zgr_element(fk->deklaration->namen, n);
+                        if (fnk != NULL)
+                        {
+                            sem_verweis_auf(semantik, SynAusdr_Text(fnk).wert, fnk->spanne, fnk->spanne, SPF_NAME_FELD, NULL);
+                        }
+                    }
+                    sem_verweise_typ(semantik, fk->deklaration->spezifizierung, generik, 0);
+                }
+            }
+        }
+        return;
+    }
+    if (knoten->art == AST_KNOTEN_DEKLARATION_SCHABLONE)
+    {
+        BIS_feld_t eigs = knoten->deklaration->schablone.eigenschaften;
+        for (g32 i = 0; i < bis_feld_anzahl(eigs); ++i)
+        {
+            SYN_knoten_t* ek = bis_feld_zgr_element(eigs, i);
+            if (ek != NULL && ek->deklaration != NULL)
+            {
+                for (g32 n = 0; n < bis_feld_anzahl(ek->deklaration->namen); ++n)
+                {
+                    SYN_knoten_t* enk = bis_feld_zgr_element(ek->deklaration->namen, n);
+                    if (enk != NULL)
+                    {
+                        sem_verweis_auf(semantik, SynAusdr_Text(enk).wert, enk->spanne, enk->spanne, SPF_NAME_FELD, NULL);
+                    }
+                }
+                sem_verweise_typ(semantik, ek->deklaration->spezifizierung, generik, 0);
+            }
+        }
+    }
+}
+
+void
 sem_verweise_impl_kopf(SEM_t* semantik, SYN_deklaration_t* deklaration)
 {
     const BIS_feld_t* generik = &deklaration->generik_parameter;
@@ -8163,6 +8464,10 @@ sem_verweise_typ(SEM_t* semantik, SYN_knoten_t* spez, const BIS_feld_t* generik,
             {
                 sem_verweis_auf(semantik, name, spez->spanne, parameter->spanne, SPF_NAME_TYPPARAMETER, NULL);
             }
+            else if (bis_text_ist_gleich(name, bis_text(SCHLÜSSELWORT_EGO_TYP)))
+            {
+                sem_verweis_auf(semantik, name, spez->spanne, spez->spanne, SPF_NAME_TYP, NULL);
+            }
             else
             {
                 sem_verweis(semantik, spez->spanne, spf_sem_zone_symbol_suchen(semantik->zone, name, true));
@@ -8199,6 +8504,10 @@ sem_verweise_typ(SEM_t* semantik, SYN_knoten_t* spez, const BIS_feld_t* generik,
             {
                 sem_verweise_typ(semantik, s->assoziiert.basis_spez, generik, tiefe + 1);
                 sem_verweise_typ(semantik, s->assoziiert.vertrag_spez, generik, tiefe + 1);
+                if (s->assoziiert.name.größe > 0)
+                {
+                    sem_verweis_auf(semantik, s->assoziiert.name, spez->spanne, spez->spanne, SPF_NAME_TYP, NULL);
+                }
             }
             for (g32 i = 0; i < bis_feld_anzahl(s->assoziiert.typ_argumente); ++i)
             {

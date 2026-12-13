@@ -225,6 +225,35 @@ sss_rt_nullen(void* ziel, const void* ungenutzt, int64_t größe)
 }
 
 void
+sss_rt_speicher_setzen(void* ziel, int64_t wert, int64_t größe)
+{
+    if (größe <= 0)
+    {
+        return;
+    }
+    if (ziel == NULL)
+    {
+        sss_rt_panik_grund(5);
+    }
+    memset(ziel, (int)(wert & 0xFF), (size_t)größe);
+}
+
+int64_t
+sss_rt_speicher_vergleichen(const void* a, const void* b, int64_t größe)
+{
+    if (größe <= 0)
+    {
+        return 0;
+    }
+    if (a == NULL || b == NULL)
+    {
+        sss_rt_panik_grund(5);
+    }
+    int r = memcmp(a, b, (size_t)größe);
+    return r < 0 ? -1 : (r > 0 ? 1 : 0);
+}
+
+void
 sss_rt_ausgabe_anfang(void)
 {
 #if defined(_WIN32) || defined(WIN32)

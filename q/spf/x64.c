@@ -1785,6 +1785,46 @@ x64_anweisung_ausgeben(SPF_x64_routine_bau_t* rb, const SPF_ir_anweisung_t* ia)
             }
             break;
 
+        case SPF_IR_OP_SPEICHER_KOPIEREN:
+            x64_wert_laden_gpr(rb, ia->op1, SPF_X64_RAX);
+            spf_x64_push(kod, SPF_X64_RAX);
+            x64_wert_laden_gpr(rb, ia->op2, SPF_X64_RAX);
+            spf_x64_push(kod, SPF_X64_RAX);
+            x64_wert_laden_gpr(rb, bis_sf_wert(&rb->routine->aufruf_argumente, (n64)ia->arg_start), SPF_X64_RAX);
+            spf_x64_push(kod, SPF_X64_RAX);
+            spf_x64_pop(kod, x64_abi_int_arg_reg(ziel, 2));
+            spf_x64_pop(kod, x64_abi_int_arg_reg(ziel, 1));
+            spf_x64_pop(kod, x64_abi_int_arg_reg(ziel, 0));
+            spf_x64_call_relok(kod, bis_text("sss_rt_kopieren"));
+            break;
+
+        case SPF_IR_OP_SPEICHER_SETZEN:
+            x64_wert_laden_gpr(rb, ia->op1, SPF_X64_RAX);
+            spf_x64_push(kod, SPF_X64_RAX);
+            x64_wert_laden_gpr(rb, ia->op2, SPF_X64_RAX);
+            spf_x64_push(kod, SPF_X64_RAX);
+            x64_wert_laden_gpr(rb, bis_sf_wert(&rb->routine->aufruf_argumente, (n64)ia->arg_start), SPF_X64_RAX);
+            spf_x64_push(kod, SPF_X64_RAX);
+            spf_x64_pop(kod, x64_abi_int_arg_reg(ziel, 2));
+            spf_x64_pop(kod, x64_abi_int_arg_reg(ziel, 1));
+            spf_x64_pop(kod, x64_abi_int_arg_reg(ziel, 0));
+            spf_x64_call_relok(kod, bis_text("sss_rt_speicher_setzen"));
+            break;
+
+        case SPF_IR_OP_SPEICHER_VERGLEICHEN:
+            x64_wert_laden_gpr(rb, ia->op1, SPF_X64_RAX);
+            spf_x64_push(kod, SPF_X64_RAX);
+            x64_wert_laden_gpr(rb, ia->op2, SPF_X64_RAX);
+            spf_x64_push(kod, SPF_X64_RAX);
+            x64_wert_laden_gpr(rb, bis_sf_wert(&rb->routine->aufruf_argumente, (n64)ia->arg_start), SPF_X64_RAX);
+            spf_x64_push(kod, SPF_X64_RAX);
+            spf_x64_pop(kod, x64_abi_int_arg_reg(ziel, 2));
+            spf_x64_pop(kod, x64_abi_int_arg_reg(ziel, 1));
+            spf_x64_pop(kod, x64_abi_int_arg_reg(ziel, 0));
+            spf_x64_call_relok(kod, bis_text("sss_rt_speicher_vergleichen"));
+            x64_wert_speichern_gpr(rb, ia->ziel, SPF_X64_RAX);
+            break;
+
         case SPF_IR_OP_AUFRUF:
         case SPF_IR_OP_AUFRUF_INDIREKT:
             x64_aufruf_ausgeben(rb, ia);
@@ -3220,6 +3260,8 @@ static const char sss_rt_eingebettet[] =
     "int64_t sss_rt_ergebnis_laden(int64_t i){ return (i>=0 && i<32) ? sss_erg[i] : 0; }\n"
     "void sss_rt_nullen(void* z, const void* u, int64_t g){ (void)u; if(g<=0) return; if(!z) sss_rt_panik_grund(5); memset(z, 0, (size_t)g); }\n"
     "void sss_rt_kopieren(void* z, const void* q, int64_t g){ if(g<=0) return; if(!z||!q) sss_rt_panik_grund(5); memmove(z, q, (size_t)g); }\n"
+    "void sss_rt_speicher_setzen(void* z, int64_t w, int64_t g){ if(g<=0) return; if(!z) sss_rt_panik_grund(5); memset(z, (int)(w&0xFF), (size_t)g); }\n"
+    "int64_t sss_rt_speicher_vergleichen(const void* a, const void* b, int64_t g){ if(g<=0) return 0; if(!a||!b) sss_rt_panik_grund(5); int r=memcmp(a, b, (size_t)g); return r<0 ? -1 : (r>0 ? 1 : 0); }\n"
     "void sss_rt_ausgabe_anfang(void){\n"
     "#if defined(_WIN32) || defined(WIN32)\n"
     "  _lock_file(stdout);\n"

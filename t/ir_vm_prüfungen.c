@@ -271,6 +271,11 @@ ir_vm_prüfer_alle_prüfungen_ausführen(SPF_schöpfer_t* schöpfer, IR_VM_Prüf
     ir_vm_prüfer_ausführen(schöpfer, prüfer, bis_text("E2E Zahlliterale: 64 Bit, D64 & Bereichsprüfung"), ir_vm_prüfer_zahlliterale_prüfen, ausgabe);
     ir_vm_prüfer_ausführen(schöpfer, prüfer, bis_text("E2E N128/G128: Rechnen, Aufrufe, Überlauf & Formatierung"), ir_vm_prüfer_128_bit_prüfen, ausgabe);
     ir_vm_prüfer_ausführen(schöpfer, prüfer, bis_text("E2E #ausgabe: alle Typen, Struktur, Zyklen & Lokalisierungsfreiheit"), ir_vm_prüfer_debug_ausgabe_prüfen, ausgabe);
+    ir_vm_prüfer_ausführen(schöpfer, prüfer, bis_text("E2E H1: Speicher-Intrinsics (Kopieren, Verschieben, Setzen, Vergleichen)"), ir_vm_prüfer_h1_speicher_intrinsics_prüfen, ausgabe);
+    ir_vm_prüfer_ausführen(schöpfer, prüfer, bis_text("E2E H2: MitIndex[S] Lesen, Schreiben, Feldmutation & &c[i]"), ir_vm_prüfer_h2_mit_index_prüfen, ausgabe);
+    ir_vm_prüfer_ausführen(schöpfer, prüfer, bis_text("E2E H3: Iterator & MitIteration in für-Schleifen"), ir_vm_prüfer_h3_iterator_für_prüfen, ausgabe);
+    ir_vm_prüfer_ausführen(schöpfer, prüfer, bis_text("E2E H5: oder_ergo mit Aus[Q], Option[T] & Ausdrücken"), ir_vm_prüfer_h5_oder_ergo_erweitert_prüfen, ausgabe);
+    ir_vm_prüfer_ausführen(schöpfer, prüfer, bis_text("E2E Stufe 1: std/kern.sss, Haldenwirt & typisierte Allokation"), ir_vm_prüfer_stdlib_stufe1_kern_speicher_prüfen, ausgabe);
 }
 
 Prüfung_Ergebnis
@@ -1762,7 +1767,7 @@ ir_vm_prüfer_umgebung_und_mit_umgebung_prüfen(SPF_schöpfer_t* schöpfer, IR_V
     // schon für globale Initialisierungen, und in neu gebildeten Werten
     QS_e2e_ergebnis_t wirt = qs_e2e_ausführen(schöpfer, "umgebung_wirt.sss",
         "#lade \"std/speicher.sss\"\n"
-        "Länge || () -> N64 { b; f |= AnfordernBytes(8). annahme(f == SpeicherFehler/KeinFehler). ergo b/länge. }\n"
+        "Länge || () -> N64 { b; f |= AnfordernBytes(8). annahme(f == Fehler/KeinFehler). ergo b/länge. }\n"
         "start | N64 = Länge().\n"
         "Ausführen || () -> G32 {\n"
         "    sum | N64 = start * 100 + Länge().\n"
@@ -1788,9 +1793,9 @@ ir_vm_prüfer_umgebung_und_mit_umgebung_prüfen(SPF_schöpfer_t* schöpfer, IR_V
     size_t gelesen = fread(warnung, 1, sizeof(warnung) - 1, warnungen);
     fclose(warnungen);
     TEST_ANNAHME(gelesen > 0 && strstr(warnung, "Speicherleck") != NULL && strstr(warnung, "umgebung/speicherwirt: 3") != NULL,
-        "Im Modus debug muss der PrüfWirt das Leck melden");
+        "Im Modus debug muss der Prüfwirt das Leck melden");
 
-    // Eine Freigabe ohne offene Anforderung wird gemeldet; der Standard liegt über dem SeitenWirt
+    // Eine Freigabe ohne offene Anforderung wird gemeldet; der Standard liegt über dem Haldenwirt
     QS_e2e_ergebnis_t doppelt = qs_e2e_ausführen(schöpfer, "umgebung_doppelt.sss",
         "#lade \"std/speicher.sss\"\n"
         "Ausführen || () -> G32 {\n"
@@ -1853,7 +1858,7 @@ ir_vm_prüfer_speicherwirt_und_ea_prüfen(SPF_schöpfer_t* schöpfer, IR_VM_Prü
     QS_e2e_ergebnis_t e = qs_e2e_ausführen(schöpfer, "d/test_speicherwirt_ea.sss",
         "#lade \"std/speicher.sss\"\n"
         "#lade \"std/ea.sss\"\n"
-        "BenutzeWirt || (anzahl | N64; w | *dyn Speicherwirt = umgebung/speicherwirt) -> (summe | G64; f | SpeicherFehler) {\n"
+        "BenutzeWirt || (anzahl | N64; w | *dyn Speicherwirt = umgebung/speicherwirt) -> (summe | G64; f | Fehler) {\n"
         "    b |= AnfordernBytes(anzahl; w) oder_ergo.\n"
         "    final FreigebenBytes(b; w).\n"
         "    b[0] = 10.\n"
@@ -1862,10 +1867,10 @@ ir_vm_prüfer_speicherwirt_und_ea_prüfen(SPF_schöpfer_t* schöpfer, IR_VM_Prü
         "    ergo b[0] + b[1] + b[2]; /KeinFehler.\n"
         "}\n"
         "Ausführen || () -> G64 {\n"
-        "    ## 1. PufferWirt + PruefWirt ueber mit umgebung/speicherwirt (leckfrei)\n"
+        "    ## 1. Pufferwirt + Prüfwirt ueber mit umgebung/speicherwirt (leckfrei)\n"
         "    roh | [256]N8.\n"
-        "    basis |= PufferWirt/Neu(roh).\n"
-        "    prüf |= PrüfWirt/Neu(&basis).\n"
+        "    basis |= Pufferwirt/Neu(roh).\n"
+        "    prüf |= Prüfwirt/Neu(&basis).\n"
         "    sum | G64 = 0.\n"
         "    mit umgebung/speicherwirt = &prüf {\n"
         "        s; f |= BenutzeWirt(8).\n"
@@ -1876,15 +1881,15 @@ ir_vm_prüfer_speicherwirt_und_ea_prüfen(SPF_schöpfer_t* schöpfer, IR_VM_Prü
         "    annahme(prüf/gesamt_anforderungen == 1 ∧ prüf/gesamt_freigaben == 1).\n"
         "    ## 2. PruefWirt erkennt echtes Speicherleck\n"
         "    leck_roh | [64]N8.\n"
-        "    leck_basis |= PufferWirt/Neu(leck_roh).\n"
-        "    leck_prüf |= PrüfWirt/Neu(&leck_basis).\n"
+        "    leck_basis |= Pufferwirt/Neu(leck_roh).\n"
+        "    leck_prüf |= Prüfwirt/Neu(&leck_basis).\n"
         "    leck_dyn | *dyn Speicherwirt = &leck_prüf.\n"
         "    bl; fl |= AnfordernBytes(8; leck_dyn).\n"
         "    weiche fl { /KeinFehler => {} sonst => { unerreichbar. } }\n"
         "    annahme(bl/länge == 8 ∧ leck_prüf/HatLeck()).\n"
-        "    ## 3. ArenaWirt + Zuruecksetzen\n"
+        "    ## 3. Arenawirt + Zuruecksetzen\n"
         "    arena_roh | [128]N8.\n"
-        "    arena |= ArenaWirt/Neu(arena_roh).\n"
+        "    arena |= Arenawirt/Neu(arena_roh).\n"
         "    arena_dyn | *dyn Speicherwirt = &arena.\n"
         "    b1; f1 |= AnfordernBytes(16; arena_dyn).\n"
         "    weiche f1 { /KeinFehler => {} sonst => { unerreichbar. } }\n"
@@ -2262,7 +2267,7 @@ ir_vm_prüfer_formatierung_prüfen(SPF_schöpfer_t* schöpfer, IR_VM_Prüfer* pr
         "P || schablone { x | G32. }\n"
         "impl Formatierbar für P\n"
         "{\n"
-        "    Formatiere || (*ego; ziel | *dyn SchreiberQuelle; angabe | Formatangabe) -> EaFehler\n"
+        "    Formatiere || (*ego; ziel | *dyn SchreiberQuelle; angabe | Formatangabe) -> Fehler\n"
         "    {\n"
         "        ergo ziel/Schreibe(»P({})«; ego/x).\n"
         "    }\n"
@@ -2285,7 +2290,7 @@ ir_vm_prüfer_formatierung_prüfen(SPF_schöpfer_t* schöpfer, IR_VM_Prüfer* pr
         "    }\n"
         "    puffer | [8]N8.\n"
         "    ziel | PufferSchreiber = PufferSchreiber/Neu(puffer).\n"
-        "    voll | EaFehler = ziel/SchreibeZeile(»{}«; 123456789).\n"
+        "    voll | Fehler = ziel/SchreibeZeile(»{}«; 123456789).\n"
         "    ist_voll | G32 = 0.\n"
         "    weiche voll { /PufferVoll => { ist_voll = 1. } sonst => {} }\n"
         "    Hülle(»{}«; »Ende«).\n"
@@ -2612,5 +2617,308 @@ ir_vm_prüfer_debug_ausgabe_prüfen(SPF_schöpfer_t* schöpfer, IR_VM_Prüfer* p
     TEST_ANNAHME(strstr(ez.ausgabe_text.daten, "&…") != NULL,
         "Zyklus-Ausgabe muss am Tiefenlimit mit &… abbrechen");
 
+    return prüfung_ergebnis_erfolg();
+}
+
+Prüfung_Ergebnis
+ir_vm_prüfer_h1_speicher_intrinsics_prüfen(SPF_schöpfer_t* schöpfer, IR_VM_Prüfer* prüfer)
+{
+    (void)prüfer;
+    const char* quelle =
+        "#lade \"std/speicher.sss\"\n"
+        "Ausführen || () -> G64 {\n"
+        "    a | [16]N8.\n"
+        "    b | [16]N8.\n"
+        "    SpeicherSetzen(a/daten; 42; 16).\n"
+        "    annahme(a[0] == 42 ∧ a[15] == 42).\n"
+        "    SpeicherKopieren(b/daten; a/daten; 16).\n"
+        "    annahme(SpeicherVergleichen(a/daten; b/daten; 16) == 0).\n"
+        "    b[7] = 50.\n"
+        "    annahme(SpeicherVergleichen(a/daten; b/daten; 16) == -1).\n"
+        "    annahme(SpeicherVergleichen(b/daten; a/daten; 16) == 1).\n"
+        "    annahme(SpeicherVergleichen(a/daten; b/daten; 0) == 0).\n"
+        "    ## Überlappendes Verschieben vorwärts und rückwärts\n"
+        "    c | [8]N8 = { 1; 2; 3; 4; 5; 6; 7; 8 }.\n"
+        "    SpeicherVerschieben(c/daten + 2; c/daten; 5).\n"
+        "    annahme(c[2] == 1 ∧ c[3] == 2 ∧ c[4] == 3 ∧ c[5] == 4 ∧ c[6] == 5).\n"
+        "    SpeicherVerschieben(c/daten; c/daten + 2; 5).\n"
+        "    annahme(c[0] == 1 ∧ c[1] == 2 ∧ c[2] == 3 ∧ c[3] == 4 ∧ c[4] == 5).\n"
+        "    ergo G64(c[0] + c[4] + a[10]).\n"
+        "}\n";
+    QS_e2e_ergebnis_t e = qs_e2e_ausführen(schöpfer, "h1_speicher_intrinsics.sss", quelle, 1000000);
+    TEST_ANNAHME_GL_G32(1, e.kompilierung_ok, "H1 Speicher-Intrinsics Kompilierung fehlgeschlagen");
+    TEST_ANNAHME_GL_G32(1, e.vm_ergebnis.erfolgreich, "H1 Speicher-Intrinsics Ausführung fehlgeschlagen");
+    TEST_ANNAHME_GL_G32(48, (g32)e.vm_ergebnis.rückgabe_ganz, "H1 Ergebnis muss 1 + 5 + 42 = 48 sein");
+    return prüfung_ergebnis_erfolg();
+}
+
+Prüfung_Ergebnis
+ir_vm_prüfer_h2_mit_index_prüfen(SPF_schöpfer_t* schöpfer, IR_VM_Prüfer* prüfer)
+{
+    (void)prüfer;
+    const char* quelle =
+        "Kern || #import \"std/kern.sss\".\n"
+        "Punkt || schablone { x | G32. y | G32. }\n"
+        "PaarListe || schablone { daten | [4]Punkt. }\n"
+        "impl Kern/MitIndex[N64] für PaarListe {\n"
+        "    Element || typ = Punkt.\n"
+        "    Index || (*ego; schlüssel | N64) -> *Punkt {\n"
+        "        ergo &ego/daten[schlüssel].\n"
+        "    }\n"
+        "}\n"
+        "Wörterbuch || schablone { a | G32. b | G32. }\n"
+        "impl Kern/MitIndex[Text] für Wörterbuch {\n"
+        "    Element || typ = G32.\n"
+        "    Index || (*ego; schlüssel | Text) -> *G32 {\n"
+        "        wenn schlüssel == »eins« { ergo &ego/a. }\n"
+        "        ergo &ego/b.\n"
+        "    }\n"
+        "}\n"
+        "Erhöhe || (p | *PaarListe) {\n"
+        "    p[1]/x += 10.\n"
+        "}\n"
+        "Ausführen || () -> G32 {\n"
+        "    pl | PaarListe.\n"
+        "    pl[0] = { /x = 3; /y = 4 }.\n"
+        "    pl[1] = { /x = 5; /y = 6 }.\n"
+        "    pl[0]/y += 2.\n"
+        "    z | *Punkt = &pl[0].\n"
+        "    z/x += 1.\n"
+        "    Erhöhe(&pl).\n"
+        "    wb | Wörterbuch = { /a = 100; /b = 200 }.\n"
+        "    wb[»eins«] += 7.\n"
+        "    ergo pl[0]/x + pl[0]/y + pl[1]/x + wb[»eins«] + wb[»zwei«].\n"
+        "}\n";
+    QS_e2e_ergebnis_t e = qs_e2e_ausführen(schöpfer, "h2_mit_index.sss", quelle, 1000000);
+    TEST_ANNAHME_GL_G32(1, e.kompilierung_ok, "H2 MitIndex Kompilierung fehlgeschlagen");
+    TEST_ANNAHME_GL_G32(1, e.vm_ergebnis.erfolgreich, "H2 MitIndex Ausführung fehlgeschlagen");
+    // 4 + 6 + 15 + 107 + 200 = 332
+    TEST_ANNAHME_GL_G32(332, (g32)e.vm_ergebnis.rückgabe_ganz, "H2 MitIndex Ergebnis muss 332 sein");
+    return prüfung_ergebnis_erfolg();
+}
+
+Prüfung_Ergebnis
+ir_vm_prüfer_h3_iterator_für_prüfen(SPF_schöpfer_t* schöpfer, IR_VM_Prüfer* prüfer)
+{
+    (void)prüfer;
+    const char* quelle =
+        "Kern || #import \"std/kern.sss\".\n"
+        "Zähler || schablone { aktuell | G32. ende | G32. }\n"
+        "impl Kern/Iterator für Zähler {\n"
+        "    Element || typ = G32.\n"
+        "    Nächstes || (*ego) -> Kern/Option[G32] {\n"
+        "        wenn ego/aktuell >= ego/ende { ergo /Nichts. }\n"
+        "        w | G32 = ego/aktuell.\n"
+        "        ego/aktuell += 1.\n"
+        "        ergo /Etwas(w).\n"
+        "    }\n"
+        "}\n"
+        "Bereich || schablone { von | G32. bis | G32. }\n"
+        "impl Kern/MitIteration für Bereich {\n"
+        "    Iter || typ = Zähler.\n"
+        "    Iterator || (*ego) -> Zähler {\n"
+        "        ergo { /aktuell = ego/von; /ende = ego/bis }.\n"
+        "    }\n"
+        "}\n"
+        "Ausführen || () -> G32 {\n"
+        "    sum | G32 = 0.\n"
+        "    ## 1. Direkter Iterator mit weiter und raus\n"
+        "    it | Zähler = { /aktuell = 1; /ende = 10 }.\n"
+        "    für x | it {\n"
+        "        wenn x == 3 { weiter. }\n"
+        "        wenn x == 6 { raus. }\n"
+        "        sum += x.\n" // 1+2+4+5 = 12
+        "    }\n"
+        "    ## 2. MitIteration + implizites `es`\n"
+        "    b | Bereich = { /von = 10; /bis = 14 }.\n"
+        "    für b { sum += es. }\n" // + 10+11+12+13 = +46 => 58
+        "    ## 3. Über Zeiger auf MitIteration\n"
+        "    pb | *Bereich = &b.\n"
+        "    für y | pb { sum += y. }\n" // + 46 => 104
+        "    ## 4. Lange Schleife (prüft konstanten Stapelverbrauch)\n"
+        "    lang | Bereich = { /von = 0; /bis = 500 }.\n"
+        "    anz | G32 = 0.\n"
+        "    für lang { anz += 1. }\n"
+        "    annahme(anz == 500).\n"
+        "    ergo sum.\n"
+        "}\n";
+    QS_e2e_ergebnis_t e = qs_e2e_ausführen(schöpfer, "h3_iterator_fuer.sss", quelle, 1000000);
+    TEST_ANNAHME_GL_G32(1, e.kompilierung_ok, "H3 Iterator für Kompilierung fehlgeschlagen");
+    TEST_ANNAHME_GL_G32(1, e.vm_ergebnis.erfolgreich, "H3 Iterator für Ausführung fehlgeschlagen");
+    TEST_ANNAHME_GL_G32(104, (g32)e.vm_ergebnis.rückgabe_ganz, "H3 Ergebnis muss 104 sein");
+    return prüfung_ergebnis_erfolg();
+}
+
+Prüfung_Ergebnis
+ir_vm_prüfer_h5_oder_ergo_erweitert_prüfen(SPF_schöpfer_t* schöpfer, IR_VM_Prüfer* prüfer)
+{
+    (void)prüfer;
+    const char* quelle =
+        "Kern || #import \"std/kern.sss\".\n"
+        "KleinFehler || variante(N8) { KeinFehler. ZuKlein. ZuGroß. }\n"
+        "GroßFehler  || variante { KeinFehler. AusKlein | KleinFehler. Sonstiges | G32. }\n"
+        "impl Kern/Aus[KleinFehler] für GroßFehler {\n"
+        "    Wandle || (quelle | KleinFehler) -> GroßFehler {\n"
+        "        ergo /AusKlein(quelle).\n"
+        "    }\n"
+        "}\n"
+        "PrüfeKlein || (x | G32) -> (wert | G32 = 0; fehler | KleinFehler = /KeinFehler) {\n"
+        "    wenn x < 0 { ergo fehler = /ZuKlein. }\n"
+        "    wenn x > 100 { ergo fehler = /ZuGroß. }\n"
+        "    ergo x * 2.\n"
+        "}\n"
+        "Verarbeite || (x | G32; zähler | *G32) -> (erg | G32 = 0; fehler | GroßFehler = /KeinFehler) {\n"
+        "    final { *zähler += 1. }\n"
+        "    ## Automatische Umwandlung KleinFehler -> GroßFehler per impl Aus[KleinFehler]\n"
+        "    v |= PrüfeKlein(x) oder_ergo.\n"
+        "    ## oder_ergo auf beliebigem Ausdruck (Variable statt direktem Aufruf)\n"
+        "    einzel | KleinFehler = /KeinFehler.\n"
+        "    wenn x == 50 { einzel = /ZuGroß. }\n"
+        "    einzel oder_ergo.\n"
+        "    ergo v + 1.\n"
+        "}\n"
+        "FindePositiv || (x | G32) -> Kern/Option[G32] {\n"
+        "    wenn x <= 0 { ergo /Nichts. }\n"
+        "    ergo /Etwas(x * 3).\n"
+        "}\n"
+        "DoppeltOption || (a | G32; b | G32) -> Kern/Option[G32] {\n"
+        "    x |= FindePositiv(a) oder_ergo.\n"
+        "    opt | Kern/Option[G32] = FindePositiv(b).\n"
+        "    y |= opt oder_ergo.\n"
+        "    ergo /Etwas(x + y).\n"
+        "}\n"
+        "Ausführen || () -> G32 {\n"
+        "    z | G32 = 0.\n"
+        "    r1; f1 |= Verarbeite(10; &z).\n"
+        "    annahme(r1 == 21 ∧ z == 1).\n"
+        "    weiche f1 { /KeinFehler => {} sonst => { unerreichbar. } }\n"
+        "    r2; f2 |= Verarbeite(-5; &z).\n"
+        "    annahme(r2 == 0 ∧ z == 2).\n"
+        "    weiche f2 { /AusKlein(/ZuKlein) => {} sonst => { unerreichbar. } }\n"
+        "    r3; f3 |= Verarbeite(50; &z).\n"
+        "    annahme(r3 == 0 ∧ z == 3).\n"
+        "    weiche f3 { /AusKlein(/ZuGroß) => {} sonst => { unerreichbar. } }\n"
+        "    o1 |= DoppeltOption(4; 5).\n"
+        "    o2 |= DoppeltOption(4; -1).\n"
+        "    sum | G32 = 0.\n"
+        "    weiche o1 { /Etwas(w) => { sum += w. } /Nichts => { unerreichbar. } }\n"
+        "    weiche o2 { /Nichts => { sum += 100. } /Etwas(*) => { unerreichbar. } }\n"
+        "    ergo sum + r1.\n" // (12+15) + 100 + 21 = 148
+        "}\n";
+    QS_e2e_ergebnis_t e = qs_e2e_ausführen(schöpfer, "h5_oder_ergo.sss", quelle, 1000000);
+    TEST_ANNAHME_GL_G32(1, e.kompilierung_ok, "H5 oder_ergo Kompilierung fehlgeschlagen");
+    TEST_ANNAHME_GL_G32(1, e.vm_ergebnis.erfolgreich, "H5 oder_ergo Ausführung fehlgeschlagen");
+    TEST_ANNAHME_GL_G32(148, (g32)e.vm_ergebnis.rückgabe_ganz, "H5 oder_ergo Ergebnis muss 148 sein");
+    return prüfung_ergebnis_erfolg();
+}
+
+Prüfung_Ergebnis
+ir_vm_prüfer_stdlib_stufe1_kern_speicher_prüfen(SPF_schöpfer_t* schöpfer, IR_VM_Prüfer* prüfer)
+{
+    (void)prüfer;
+    const char* quelle =
+        "Kern || #import \"std/kern.sss\".\n"
+        "#lade \"std/speicher.sss\"\n"
+        "#lade \"std/ea.sss\"\n"
+        "Punkt || schablone { x | G64. y | G64. }\n"
+        "impl Kern/MitStreuung für Punkt {\n"
+        "    Streue || (*ego; s | *Kern/Streuer) {\n"
+        "        s/SchreibeG64(ego/x).\n"
+        "        s/SchreibeG64(ego/y).\n"
+        "    }\n"
+        "}\n"
+        "KombiArbeit || () -> (erg | G64 = 0; fehler | Fehler = /KeinFehler) {\n"
+        "    ## Typisierte Allokation über Standard-Haldenwirt + oder_ergo über Speicher & EA hinweg\n"
+        "    feld |= FeldAnfordern(G64; 4) oder_ergo.\n"
+        "    feld[0] = 10. feld[1] = 20. feld[2] = 30. feld[3] = 40.\n"
+        "    feld = FeldAnpassen(feld; 6) oder_ergo.\n"
+        "    annahme(feld/länge == 6 ∧ feld[3] == 40 ∧ feld[4] == 0 ∧ feld[5] == 0).\n"
+        "    feld[4] = 50. feld[5] = 60.\n"
+        "    kopie |= Dupliziere(feld) oder_ergo.\n"
+        "    final FeldFreigeben(kopie).\n"
+        "    final FeldFreigeben(feld).\n"
+        "    ## Einzelwert-Allokation\n"
+        "    p_opt |= Anfordern(Punkt) oder_ergo.\n"
+        "    weiche p_opt {\n"
+        "        /Nichts => { unerreichbar. }\n"
+        "        /Etwas(p) => {\n"
+        "            final Freigeben(p).\n"
+        "            p/x = 7. p/y = 8.\n"
+        "            ## Gemeinsamer Kern/Fehler mit std/ea.sss im selben oder_ergo!\n"
+        "            ziel_buf | [32]N8.\n"
+        "            ps |= PufferSchreiber/Neu(ziel_buf).\n"
+        "            ps/Schreibe(»{}«; p/x + p/y) oder_ergo.\n"
+        "            ergo kopie[0] + kopie[5] + p/x + p/y.\n" // 10 + 60 + 7 + 8 = 85
+        "        }\n"
+        "    }\n"
+        "}\n"
+        "Ausführen || () -> G64 {\n"
+        "    ## 1. Kern-Hilfen & Streuer\n"
+        "    a | G32 = 3. b | G32 = 9.\n"
+        "    Kern/Tausche(&a; &b).\n"
+        "    annahme(a == 9 ∧ b == 3).\n"
+        "    annahme(Kern/Min(a; b) == 3 ∧ Kern/Max(a; b) == 9 ∧ Kern/Begrenze(15; 0; 10) == 10).\n"
+        "    s1 |= Kern/Streuer/Neu(). s2 |= Kern/Streuer/Neu().\n"
+        "    p1 | Punkt = { /x = 1; /y = 2 }. p2 | Punkt = { /x = 1; /y = 2 }.\n"
+        "    p1/Streue(&s1). p2/Streue(&s2).\n"
+        "    h1 |= s1/Ergebnis(). h2 |= s2/Ergebnis().\n"
+        "    annahme(h1 == h2 ∧ h1 != 0).\n"
+        "    ## 2. TypGröße & TypAusrichtung\n"
+        "    annahme(TypGröße(Punkt) == 16 ∧ TypAusrichtung(Punkt) == 8).\n"
+        "    ## 3. Arenawirt Marke & ZurückAuf\n"
+        "    aroh | [128]N8.\n"
+        "    arena |= Arenawirt/Neu(aroh).\n"
+        "    m |= arena/Marke().\n"
+        "    b1; f1 |= AnfordernBytes(16; &arena).\n"
+        "    bel1 |= arena/Belegt().\n"
+        "    annahme(f1 == Fehler/KeinFehler ∧ bel1 >= 16).\n"
+        "    arena/ZurückAuf(m).\n"
+        "    bel2 |= arena/Belegt().\n"
+        "    annahme(bel2 == 0).\n"
+        "    ## 4. Haldenwirt mit Prüfwirt (leckfrei)\n"
+        "    halde | Haldenwirt = { /belegt = 0 }.\n"
+        "    prüf |= Prüfwirt/Neu(&halde).\n"
+        "    erg | G64 = 0.\n"
+        "    mit umgebung/speicherwirt = &prüf {\n"
+        "        w; fe |= KombiArbeit().\n"
+        "        annahme(fe == Fehler/KeinFehler).\n"
+        "        erg = w.\n"
+        "    }\n"
+        "    befund |= prüf/Prüfen().\n"
+        "    annahme(befund == Prüfergebnis/InOrdnung ∧ halde/belegt == 0).\n"
+        "    ergo erg.\n"
+        "}\n";
+
+    BIS_speicher_t eigener = bis_speicher_arena(BIS_SPEICHER_MERKMAL_0);
+    SPF_schöpfer_t lokal = spf_schöpfer(&eigener, &eigener, schöpfer->bs);
+    SPF_diagnostik_t* diag = spf_diagnostik(&eigener);
+    SPF_lexer_t* lexer = spf_lexer(&eigener, bis_text("stdlib_stufe1.sss"), bis_text((char*)quelle));
+    BIS_Feld(SPF_glied_t*) glieder = spf_lexer_starten(&lokal, lexer, 0);
+    SPF_syntax_t* syntax = spf_syntax(&lokal, bis_text("stdlib_stufe1.sss"), glieder);
+    SYN_asb_t* asb = spf_syn_starten(syntax, 0);
+    SEM_zone_t* system = spf_sem_zone(&eigener, bis_text("system"), NULL);
+    sem_system_zone_init(&eigener, system);
+    SEM_zone_t* global = spf_sem_zone(&eigener, bis_text("global"), system);
+    SEM_t* sem = sem_neu(&eigener, asb, system, global);
+    sem_starten(&lokal, sem, true);
+    spf_diagnostik_übernehmen(&eigener, diag, &lexer->diagnostik);
+    spf_diagnostik_übernehmen(&eigener, diag, &syntax->diagnostik);
+    spf_diagnostik_übernehmen(&eigener, diag, sem->diagnostik);
+    TEST_ANNAHME(!spf_diagnostik_hat_abbruchgrund(*diag), "Stufe 1 Kompilierung fehlgeschlagen");
+
+    SPF_senker_t* senker = spf_senker_erstellen(&eigener);
+    spf_senker_init(&eigener, senker, &lokal, asb, sem);
+    senker->sicherheits_modus = SPF_SICHERHEIT_DEBUG;
+    SPF_ir_modul_t* modul = spf_senker_ausführen(senker);
+    SPF_backend_t vm = spf_vm_backend();
+    void* artefakt = vm.Übersetzen(&eigener, modul, diag);
+    TEST_ANNAHME_IST_NICHT_NULL(artefakt, "Stufe 1 VM-Übersetzung fehlgeschlagen");
+    SPF_fremd_t* fremd = spf_fremd_erstellen(&eigener);
+    SPF_backend_optionen_t vm_opt = { .max_schritte = 1000000, .fremd = fremd };
+    SPF_backend_ergebnis_t vm_erg = vm.Ausführen(&eigener, artefakt, bis_text("Ausführen"), vm_opt);
+    spf_fremd_freigeben(fremd);
+    TEST_ANNAHME(vm_erg.erfolgreich, "Stufe 1 Ausführung fehlgeschlagen");
+    TEST_ANNAHME_GL_G32(85, (g32)vm_erg.rückgabe_ganz, "Stufe 1 Ergebnis muss 85 sein");
+    bis_speicher_arena_zerstören(&eigener);
     return prüfung_ergebnis_erfolg();
 }

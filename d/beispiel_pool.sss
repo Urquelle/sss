@@ -38,7 +38,7 @@ Ausführen || () -> G32
     pool | Parallel/Pool.
     fäden | [4]Parallel/Faden.
     fehler |= pool/Starten(fäden).
-    annahme(fehler == Parallel/FadenFehler/KeinFehler).
+    annahme(fehler == Parallel/Fehler/KeinFehler).
 
     ## 1. Mehr Aufgaben als Plätze in der Schlange: Einreihen wartet dann
     quadrate | [500]Quadrat.
@@ -76,7 +76,7 @@ Ausführen || () -> G32
     ## 3. Nach dem Beenden erneut startbar, auch mit weniger Fäden
     einer | [1]Parallel/Faden.
     fehler2 |= pool/Starten(einer).
-    annahme(fehler2 == Parallel/FadenFehler/KeinFehler).
+    annahme(fehler2 == Parallel/Fehler/KeinFehler).
     pool/Einreihen(&zählung).
     pool/Warten().
     annahme(Atomar/Laden(&gesamt) == 1001).

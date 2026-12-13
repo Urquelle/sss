@@ -528,7 +528,115 @@ sem_selbst_eigenes_modul_analysieren(BIS_speicher_t* speicher, SEM_t* semantik, 
     aufruf->aufruf.ist_info = true;
 }
 
-// Aufruf einer eingebauten Routine aus std/selbst; `unwahr`, wenn `basis` keine ist
+static void
+sem_speicher_bytes_als_analysieren(
+    BIS_speicher_t* speicher, SEM_t* semantik, SYN_knoten_t* knoten, w32 mehrfach)
+{
+    SYN_ausdruck_t* aufruf = knoten->ausdruck;
+    SEM_symbol_t* routine = aufruf->aufruf.basis->symbol;
+    if (!sem_selbst_ist_modul_datei(knoten->spanne, routine->knoten))
+    {
+        sem_selbst_melden(speicher, semantik, knoten->spanne,
+            "Diese Zeiger-Umdeutung ist dem Modul std/speicher vorbehalten.");
+        knoten->datentyp = semantik->typen.ungültig;
+        return;
+    }
+    BIS_Feld(SYN_knoten_t*) argumente = aufruf->aufruf.ist_umdeuten
+        ? aufruf->aufruf.erstellungszeit_argumente
+        : aufruf->aufruf.argumente;
+    if (bis_feld_anzahl(argumente) != 2)
+    {
+        sem_selbst_melden(speicher, semantik, knoten->spanne,
+            "Erwartet einen Typ und eine Byte-Adresse.");
+        knoten->datentyp = semantik->typen.ungültig;
+        return;
+    }
+    SEM_datentyp_t* typ = sem_generik_typ_argument(speicher, semantik, bis_feld_zgr_element(argumente, 0));
+    if (!Datentyp_Gültig(typ))
+    {
+        knoten->datentyp = semantik->typen.ungültig;
+        return;
+    }
+    knoten->datentyp = mehrfach ? sem_datentyp_mehrfach_zeiger(speicher, typ) : sem_datentyp_zeiger(speicher, typ);
+    if (aufruf->aufruf.ist_umdeuten)
+    {
+        return;
+    }
+    SYN_knoten_t* adresse = bis_feld_zgr_element(argumente, 1);
+    sem_ausdruck_analysieren(speicher, semantik, adresse, NULL);
+    aufruf->aufruf.erstellungszeit_argumente = argumente;
+    aufruf->aufruf.argumente = bis_feld_zgr(speicher, sizeof(SYN_knoten_t));
+    bis_feld_zgr_hinzufügen(speicher, &aufruf->aufruf.argumente, adresse);
+    aufruf->aufruf.ist_umdeuten = true;
+}
+
+static void
+sem_speicher_zeiger_als_bytes_analysieren(
+    BIS_speicher_t* speicher, SEM_t* semantik, SYN_knoten_t* knoten)
+{
+    SYN_ausdruck_t* aufruf = knoten->ausdruck;
+    SEM_symbol_t* routine = aufruf->aufruf.basis->symbol;
+    if (!sem_selbst_ist_modul_datei(knoten->spanne, routine->knoten))
+    {
+        sem_selbst_melden(speicher, semantik, knoten->spanne,
+            "»ZeigerAlsBytes« ist dem Modul std/speicher vorbehalten.");
+        knoten->datentyp = semantik->typen.ungültig;
+        return;
+    }
+    if (bis_feld_anzahl(aufruf->aufruf.argumente) != 1)
+    {
+        sem_selbst_melden(speicher, semantik, knoten->spanne, "»ZeigerAlsBytes« erwartet genau einen Zeiger.");
+        knoten->datentyp = semantik->typen.ungültig;
+        return;
+    }
+    SYN_knoten_t* arg = bis_feld_zgr_element(aufruf->aufruf.argumente, 0);
+    sem_ausdruck_analysieren(speicher, semantik, arg, NULL);
+    if (Datentyp_Gültig(arg->datentyp) && arg->datentyp->art != SPF_DATENTYP_ART_ZEIGER &&
+        arg->datentyp->art != SPF_DATENTYP_ART_GENERIK_PARAM)
+    {
+        sem_selbst_melden(speicher, semantik, arg->spanne, "»ZeigerAlsBytes« erwartet einen Zeiger (*T oder [*]T).");
+        knoten->datentyp = semantik->typen.ungültig;
+        return;
+    }
+    knoten->datentyp = sem_datentyp_mehrfach_zeiger(speicher, semantik->typen.n8);
+    aufruf->aufruf.ist_umdeuten = true;
+}
+
+static void
+sem_speicher_typ_abfrage_analysieren(
+    BIS_speicher_t* speicher, SEM_t* semantik, SYN_knoten_t* knoten, g32 art)
+{
+    SYN_ausdruck_t* aufruf = knoten->ausdruck;
+    BIS_Feld(SYN_knoten_t*) argumente = aufruf->aufruf.typ_abfrage != 0
+        ? aufruf->aufruf.erstellungszeit_argumente
+        : aufruf->aufruf.argumente;
+    if (bis_feld_anzahl(argumente) != 1)
+    {
+        sem_selbst_melden(speicher, semantik, knoten->spanne, "Erwartet genau einen Typ als Argument.");
+        knoten->datentyp = semantik->typen.ungültig;
+        return;
+    }
+    SEM_datentyp_t* typ = sem_generik_typ_argument(speicher, semantik, bis_feld_zgr_element(argumente, 0));
+    if (!Datentyp_Gültig(typ))
+    {
+        knoten->datentyp = semantik->typen.ungültig;
+        return;
+    }
+    if (typ->symbol != NULL && typ->art != SPF_DATENTYP_ART_GENERIK_PARAM)
+    {
+        sem_datentyp_abschließen(speicher, semantik, typ->symbol, typ, false);
+    }
+    aufruf->aufruf.info_datentyp = typ;
+    aufruf->aufruf.typ_abfrage = art;
+    if (bis_feld_anzahl(aufruf->aufruf.erstellungszeit_argumente) == 0)
+    {
+        aufruf->aufruf.erstellungszeit_argumente = argumente;
+        aufruf->aufruf.argumente = bis_feld_zgr(speicher, sizeof(SYN_knoten_t));
+    }
+    knoten->datentyp = semantik->typen.n64;
+}
+
+// Aufruf einer eingebauten Routine aus std/selbst oder std/speicher; `unwahr`, wenn `basis` keine ist
 static w32
 sem_selbst_aufruf_analysieren(BIS_speicher_t* speicher, SEM_t* semantik, SYN_knoten_t* knoten, SEM_symbol_t* basis)
 {
@@ -539,6 +647,21 @@ sem_selbst_aufruf_analysieren(BIS_speicher_t* speicher, SEM_t* semantik, SYN_kno
         case SYN_EINGEBAUT_UMDEUTEN: sem_selbst_umdeuten_analysieren(speicher, semantik, knoten); return true;
         case SYN_EINGEBAUT_EIGENES_MODUL:
             sem_selbst_eigenes_modul_analysieren(speicher, semantik, knoten);
+            return true;
+        case SYN_EINGEBAUT_BYTES_ALS_ZEIGER:
+            sem_speicher_bytes_als_analysieren(speicher, semantik, knoten, false);
+            return true;
+        case SYN_EINGEBAUT_BYTES_ALS_MEHRFACH:
+            sem_speicher_bytes_als_analysieren(speicher, semantik, knoten, true);
+            return true;
+        case SYN_EINGEBAUT_ZEIGER_ALS_BYTES:
+            sem_speicher_zeiger_als_bytes_analysieren(speicher, semantik, knoten);
+            return true;
+        case SYN_EINGEBAUT_TYP_GRÖSSE:
+            sem_speicher_typ_abfrage_analysieren(speicher, semantik, knoten, 1);
+            return true;
+        case SYN_EINGEBAUT_TYP_AUSRICHTUNG:
+            sem_speicher_typ_abfrage_analysieren(speicher, semantik, knoten, 2);
             return true;
         default: return false;
     }
