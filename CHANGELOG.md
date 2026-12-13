@@ -6,6 +6,8 @@ Das Format orientiert sich an [Keep a Changelog](https://keepachangelog.com/de/1
 
 ## [Unreleased]
 
+## [0.25.0] - 2026-12-13
+
 ### Hinzugefügt
 - **`std/grafik/zeichner2d.sss` (`sss-heb.4`), in VM, nativ und WebAssembly:** `Zeichner2D` zeichnet auf jeder `Grafikeinheit` Rechtecke, Kreise, Dreiecke, Linien mit Breite, Sprites mit Ausschnitt und Text in einer eigenen 8×8-Schrift (ASCII, Umlaute, ß), mit Verschieben, Drehen, Strecken, Schnittbereich und Alpha-Mischung. Beispiel `d/beispiel_zeichner2d.sss`.
 - **`std/grafik/einheit.sss` und `std/grafik/software.sss` (`sss-heb.3`), in VM, nativ und WebAssembly:** der Vertrag `Grafikeinheit` mit Wert-Griffen samt Generation für Puffer, Texturen (`Rgba8`, `Tiefe32F`), Abtaster, Shader, Rohrleitungen und Oberflächen; Shader sind gewöhnliches SSS (`impl Shader`). Die `Softwaregrafikeinheit` rastert Dreiecke mit Beschneiden, perspektivisch richtiger Interpolation, Tiefentest, Rückseiten-Ausblendung, Alpha-Mischung und Textur-Abtastung nach den Regeln von D3D12. Flüssig ist sie nur nativ. Beispiele `d/beispiel_grafik.sss` und `d/beispiel_wuerfel.sss` (Fenster).
@@ -468,7 +470,8 @@ Das Format orientiert sich an [Keep a Changelog](https://keepachangelog.com/de/1
   - Typisierte SSA-IR mit Verifier, Erstellungszeit-Ausführung (`#!`) mit Fuel-Limit, Register-Bytecode-VM und interaktives REPL (`--repl`).
   - 193 automatisierte Prüfungen in `t/qs.c` (grün unter Standard-Build und ASan/UBSan).
 
-[Unreleased]: https://github.com/Urquelle/sss/compare/v0.24.0...HEAD
+[Unreleased]: https://github.com/Urquelle/sss/compare/v0.25.0...HEAD
+[0.25.0]: https://github.com/Urquelle/sss/compare/v0.24.0...v0.25.0
 [0.24.0]: https://github.com/Urquelle/sss/compare/v0.23.0...v0.24.0
 [0.23.0]: https://github.com/Urquelle/sss/compare/v0.22.0...v0.23.0
 [0.22.0]: https://github.com/Urquelle/sss/compare/v0.21.0...v0.22.0
