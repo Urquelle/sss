@@ -1,0 +1,1108 @@
+## Standardmodul: Softwaregrafikeinheit — die `Grafikeinheit` auf dem Rechner (k/stdlib.md 7.6)
+##
+## Einbinden mit:  #lade "std/grafik/software.sss"
+##
+##     s | Softwaregrafikeinheit = Softwaregrafikeinheit/Neu().
+##     final s/Freigeben().
+##     einheit | *dyn Grafikeinheit = &s.
+##
+## Gerastert wird wie bei D3D12: Pixelmitte bei 0,5, Oben-links-Regel, Tiefe 0..1, die Kanten mit
+## 1/256 Pixel genau. Alles läuft in einem Faden; in der VM ist das für kleine Bilder gedacht,
+## flüssig ist es nur nativ übersetzt.
+
+#lade "einheit.sss"
+
+## ---------------------------------------------------------------------------
+## Griffliste: Plätze mit Generation
+## ---------------------------------------------------------------------------
+
+Griffeintrag[T] || schablone
+{
+    generation | N32.
+    belegt     | Bool.
+    wert       | T.
+}
+
+## `kennung` ist die Stelle + 1, damit ein genullter Griff nie gilt
+Griffliste[T] || schablone
+{
+    einträge | Liste[Griffeintrag[T]].
+    frei     | Liste[N32].
+}
+
+impl[T] Griffliste[T]
+{
+    VersucheLege || (*ego; wert | T; wirt | *dyn Speicherwirt)
+        -> (kennung | N32 = 0; generation | N32 = 0; fehler | Fehler = /KeinFehler)
+    {
+        wenn ego/einträge/länge == 0
+        {
+            ego/einträge = Liste[Griffeintrag[T]]/Neu(wirt).
+            ego/frei = Liste[N32]/Neu(wirt).
+        }
+        weiche ego/frei/Pop()
+        {
+            /Etwas(k) =>
+            {
+                e | *Griffeintrag[T] = &ego/einträge[N64(k) - 1].
+                e/belegt = wahr.
+                e/wert = wert.
+                ergo k; e/generation; /KeinFehler.
+            }
+            /Nichts   => {}
+        }
+        neu | Griffeintrag[T] = { /generation = 1; /belegt = wahr; /wert = wert }.
+        status | Fehler = ego/einträge/VersucheAnhängen(neu).
+        wenn status/IstNio() { ergo 0; 0; status. }
+        ergo N32(ego/einträge/länge); 1; /KeinFehler.
+    }
+
+    Gilt || (*ego; kennung | N32; generation | N32) -> Bool
+    {
+        wenn kennung == 0 ∨ N64(kennung) > ego/einträge/länge { ergo unwahr. }
+        e | *Griffeintrag[T] = &ego/einträge[N64(kennung) - 1].
+        ergo e/belegt ∧ e/generation == generation.
+    }
+
+    ## Der Wert hinter dem Griff; gilt, bis die Liste wächst
+    Zeiger || (*ego; kennung | N32; generation | N32) -> *T
+    {
+        wenn ¬ego/Gilt(kennung; generation)
+        {
+            StdKern/Panik(»Grafikeinheit: ungültiger oder veralteter Griff«).
+        }
+        e | *Griffeintrag[T] = &ego/einträge[N64(kennung) - 1].
+        ergo &e/wert.
+    }
+
+    Entferne || (*ego; kennung | N32; generation | N32) -> T
+    {
+        alter | *T = ego/Zeiger(kennung; generation).
+        e | *Griffeintrag[T] = &ego/einträge[N64(kennung) - 1].
+        e/belegt = unwahr.
+        e/generation = e/generation +% 1.
+        ego/frei/Anhängen(kennung).
+        ergo *alter.
+    }
+
+    Leeren || (*ego)
+    {
+        ego/einträge/Freigeben().
+        ego/frei/Freigeben().
+    }
+}
+
+## ---------------------------------------------------------------------------
+## Zustand
+## ---------------------------------------------------------------------------
+
+SoftPuffer || schablone
+{
+    worte | Liste[N32].   ## in Worten angelegt, damit er ausgerichtet liegt
+    größe | N64.
+}
+
+SoftTextur || schablone
+{
+    format   | Texturformat.
+    bild     | Bild.          ## bei `Rgba8`
+    tiefen   | Liste[D32].    ## bei `Tiefe32F`
+    breite   | N64.
+    höhe     | N64.
+    geliehen | Bool.          ## gehört einer Oberfläche
+}
+
+SoftOberfläche || schablone
+{
+    fenster | *Fenster.
+    textur  | Texturgriff.
+}
+
+SoftBindung || schablone
+{
+    textur   | Texturgriff.
+    abtaster | Abtastergriff.
+}
+
+SoftZustand || schablone
+{
+    im_rahmen     | Bool.
+    im_durchgang  | Bool.
+    ziele         | Durchgang.
+    sichtfeld     | Sichtfeld.
+    bereich       | Schnittbereich.
+    rohrleitung   | Option[Rohrleitungsgriff].
+    scheitel      | Option[Puffergriff].
+    scheitel_ab   | N64.
+    index         | Option[Puffergriff].
+    index_art     | Indexart.
+    bindungen     | [4]Option[SoftBindung].
+}
+
+##* Die `Grafikeinheit` auf dem Rechner. `s/Freigeben()` gibt alle Ressourcen zurück.
+Softwaregrafikeinheit || schablone
+{
+    puffer        | Griffliste[SoftPuffer].
+    texturen      | Griffliste[SoftTextur].
+    abtaster      | Griffliste[Abtasterbeschreibung].
+    shader        | Griffliste[*dyn Shader].
+    rohrleitungen | Griffliste[Rohrleitungsbeschreibung].
+    oberflächen   | Griffliste[SoftOberfläche].
+    zustand       | SoftZustand.
+    wirt          | Option[*dyn Speicherwirt].
+}
+
+impl Softwaregrafikeinheit
+{
+    ##* Alle Ressourcen kommen aus `wirt`
+    Neu || (wirt | *dyn Speicherwirt = umgebung/speicherwirt) -> Ego
+    {
+        neu | Ego = {}.
+        neu/wirt = /Etwas(wirt).
+        ergo neu.
+    }
+}
+
+## ---------------------------------------------------------------------------
+## Das Rastern
+## ---------------------------------------------------------------------------
+
+## Alles, was während eines `Zeichne` feststeht
+Rasterauftrag || schablone
+{
+    shader    | *dyn Shader.
+    rohr      | Rohrleitungsbeschreibung.
+    pixel     | []Farbe.
+    tiefen    | []D32.       ## leer ohne Tiefentest
+    breite    | N64.
+    sichtfeld | Sichtfeld.
+    von_x     | G64.         ## Schnittbereich auf dem Ziel, `bis` ausgeschlossen
+    von_y     | G64.
+    bis_x     | G64.
+    bis_y     | G64.
+}
+
+## Ein Scheitel auf dem Bildschirm; x und y in 1/256 Pixel
+Rasterecke || schablone
+{
+    x, y  | G64.
+    z     | D32.
+    rw    | D32.      ## 1 : w
+    werte | [8]Vek4.
+}
+
+## Abstand zu einer der sechs Ebenen des Clip-Raums; innen ist er nicht negativ
+RasterAbstand || (ort | *Vek4; ebene | N64) -> D32
+{
+    weiche ebene
+    {
+        0     => { ergo ort/w + ort/x. }
+        1     => { ergo ort/w - ort/x. }
+        2     => { ergo ort/w + ort/y. }
+        3     => { ergo ort/w - ort/y. }
+        4     => { ergo ort/z. }
+        sonst => { ergo ort/w - ort/z. }
+    }
+    ergo 0.
+}
+
+RasterEndlich || (ort | *Vek4) -> Bool
+{
+    ergo ort/x - ort/x == 0 ∧ ort/y - ort/y == 0 ∧ ort/z - ort/z == 0 ∧ ort/w - ort/w == 0.
+}
+
+## Schneidet das Vieleck an einer Ebene (Sutherland-Hodgman) und gibt die neue Eckenzahl zurück
+RasterSchneide || (von | []Scheitelausgabe; anzahl | N64; nach | []Scheitelausgabe;
+                   ebene | N64; übergaben | N64) -> N64
+{
+    neu | N64 = 0.
+    für i | 0..anzahl
+    {
+        a | *Scheitelausgabe = &von[i].
+        b | *Scheitelausgabe = &von[(i + 1) % anzahl].
+        da | D32 = RasterAbstand(&a/ort; ebene).
+        db | D32 = RasterAbstand(&b/ort; ebene).
+        wenn da >= 0
+        {
+            nach[neu] = *a.
+            neu += 1.
+        }
+        wenn (da >= 0) != (db >= 0)
+        {
+            ## Immer von innen nach außen gerechnet: zwei Dreiecke an derselben Kante treffen
+            ## so denselben Punkt
+            innen | *Scheitelausgabe = a.
+            außen | *Scheitelausgabe = b.
+            t | D32 = 0.
+            wenn da >= 0
+            {
+                t = da : (da - db).
+            }
+            sonst
+            {
+                innen = b.
+                außen = a.
+                t = db : (db - da).
+            }
+            schnitt | Scheitelausgabe = {}.
+            schnitt/ort = innen/ort/Mischen(außen/ort; t).
+            für k | 0..übergaben
+            {
+                schnitt/werte[k] = innen/werte[k]/Mischen(außen/werte[k]; t).
+            }
+            nach[neu] = schnitt.
+            neu += 1.
+        }
+    }
+    ergo neu.
+}
+
+## Kanal 0..1 als Byte; auch eine Nicht-Zahl wird 0
+RasterByte || (wert | D32) -> N8
+{
+    wenn ¬(wert > 0) { ergo 0. }
+    wenn wert >= 1 { ergo 255. }
+    ergo N8(wert * 255 + 0,5).
+}
+
+RasterMische || (auftrag | *Rasterauftrag; stelle | N64; farbe | Vek4)
+{
+    neu | Farbe = { /r = RasterByte(farbe/x); /g = RasterByte(farbe/y);
+                    /b = RasterByte(farbe/z); /a = RasterByte(farbe/w) }.
+    wenn auftrag/rohr/mischung
+    {
+        alt | Farbe = auftrag/pixel[stelle].
+        a | N32 = neu/a.
+        rest | N32 = 255 - a.
+        neu/r = N8((N32(neu/r) * a + N32(alt/r) * rest + 127) : 255).
+        neu/g = N8((N32(neu/g) * a + N32(alt/g) * rest + 127) : 255).
+        neu/b = N8((N32(neu/b) * a + N32(alt/b) * rest + 127) : 255).
+        neu/a = N8(a + (N32(alt/a) * rest + 127) : 255).
+    }
+    auftrag/pixel[stelle] = neu.
+}
+
+## Kantenfunktion von a nach b am Punkt p; im Dreieck mit positiver Fläche nicht negativ
+RasterKante || (a | *Rasterecke; b | *Rasterecke; px | G64; py | G64) -> G64
+{
+    ergo (b/x - a/x) * (py - a/y) - (b/y - a/y) * (px - a/x).
+}
+
+## Oben-links-Regel: Ein Pixel genau auf der Kante gehört nur oberen und linken Kanten
+RasterVorzug || (a | *Rasterecke; b | *Rasterecke) -> G64
+{
+    dx | G64 = b/x - a/x.
+    dy | G64 = b/y - a/y.
+    wenn dy < 0 ∨ (dy == 0 ∧ dx > 0) { ergo 0. }
+    ergo -1.
+}
+
+RasterDreieck || (auftrag | *Rasterauftrag; ein | *Fragmenteingabe;
+                  e0 | *Rasterecke; e1 | *Rasterecke; e2 | *Rasterecke)
+{
+    fläche | G64 = RasterKante(e0; e1; e2/x; e2/y).
+    wenn fläche == 0 { ergo. }
+    ## Vorderseiten laufen gegen den Uhrzeigersinn; mit y nach unten ist ihre Fläche negativ
+    b | *Rasterecke = e1.
+    c | *Rasterecke = e2.
+    wenn fläche < 0
+    {
+        b = e2.
+        c = e1.
+        fläche = -fläche.
+    }
+    sonst
+    {
+        wenn auftrag/rohr/rückseiten_ausblenden { ergo. }
+    }
+    a | *Rasterecke = e0.
+
+    klein_x | G64 = a/x.
+    groß_x | G64 = a/x.
+    klein_y | G64 = a/y.
+    groß_y | G64 = a/y.
+    wenn b/x < klein_x { klein_x = b/x. }
+    wenn c/x < klein_x { klein_x = c/x. }
+    wenn b/x > groß_x { groß_x = b/x. }
+    wenn c/x > groß_x { groß_x = c/x. }
+    wenn b/y < klein_y { klein_y = b/y. }
+    wenn c/y < klein_y { klein_y = c/y. }
+    wenn b/y > groß_y { groß_y = b/y. }
+    wenn c/y > groß_y { groß_y = c/y. }
+
+    von_x | G64 = klein_x : 256.
+    von_y | G64 = klein_y : 256.
+    bis_x | G64 = groß_x : 256 + 1.
+    bis_y | G64 = groß_y : 256 + 1.
+    wenn von_x < auftrag/von_x { von_x = auftrag/von_x. }
+    wenn von_y < auftrag/von_y { von_y = auftrag/von_y. }
+    wenn bis_x > auftrag/bis_x { bis_x = auftrag/bis_x. }
+    wenn bis_y > auftrag/bis_y { bis_y = auftrag/bis_y. }
+    wenn von_x >= bis_x ∨ von_y >= bis_y { ergo. }
+
+    ## Werte in der Mitte des ersten Pixels und ihre Schritte
+    px | G64 = von_x * 256 + 128.
+    py | G64 = von_y * 256 + 128.
+    vorzug_a | G64 = RasterVorzug(b; c).
+    vorzug_b | G64 = RasterVorzug(c; a).
+    vorzug_c | G64 = RasterVorzug(a; b).
+    zeile_a | G64 = RasterKante(b; c; px; py) + vorzug_a.
+    zeile_b | G64 = RasterKante(c; a; px; py) + vorzug_b.
+    zeile_c | G64 = RasterKante(a; b; px; py) + vorzug_c.
+    rechts_a | G64 = (b/y - c/y) * 256.
+    rechts_b | G64 = (c/y - a/y) * 256.
+    rechts_c | G64 = (a/y - b/y) * 256.
+    runter_a | G64 = (c/x - b/x) * 256.
+    runter_b | G64 = (a/x - c/x) * 256.
+    runter_c | G64 = (b/x - a/x) * 256.
+    teil | D32 = 1 : D32(fläche).
+    mit_tiefe | Bool = auftrag/tiefen/länge > 0.
+
+    für y | von_y..bis_y
+    {
+        wa | G64 = zeile_a.
+        wb | G64 = zeile_b.
+        wc | G64 = zeile_c.
+        für x | von_x..bis_x
+        {
+            wenn wa >= 0 ∧ wb >= 0 ∧ wc >= 0
+            {
+                la | D32 = D32(wa - vorzug_a) * teil.
+                lb | D32 = D32(wb - vorzug_b) * teil.
+                lc | D32 = D32(wc - vorzug_c) * teil.
+                z | D32 = la * a/z + lb * b/z + lc * c/z.
+                stelle | N64 = N64(y) * auftrag/breite + N64(x).
+                sichtbar | Bool = wahr.
+                wenn mit_tiefe { sichtbar = z < auftrag/tiefen[stelle]. }
+                wenn sichtbar
+                {
+                    ## Perspektivisch richtig: geteilt durch w interpolieren, dann zurück
+                    pa | D32 = la * a/rw.
+                    pb | D32 = lb * b/rw.
+                    pc | D32 = lc * c/rw.
+                    rw | D32 = pa + pb + pc.
+                    w | D32 = 1 : rw.
+                    pa *= w.
+                    pb *= w.
+                    pc *= w.
+                    ein/ort = { /x = D32(x) + 0,5; /y = D32(y) + 0,5; /z = z; /w = rw }.
+                    für k | 0..auftrag/rohr/übergaben
+                    {
+                        ein/werte[k] = {
+                            /x = pa * a/werte[k]/x + pb * b/werte[k]/x + pc * c/werte[k]/x;
+                            /y = pa * a/werte[k]/y + pb * b/werte[k]/y + pc * c/werte[k]/y;
+                            /z = pa * a/werte[k]/z + pb * b/werte[k]/z + pc * c/werte[k]/z;
+                            /w = pa * a/werte[k]/w + pb * b/werte[k]/w + pc * c/werte[k]/w }.
+                    }
+                    weiche auftrag/shader/Fragment(ein)
+                    {
+                        /Nichts       => {}
+                        /Etwas(farbe) =>
+                        {
+                            wenn mit_tiefe { auftrag/tiefen[stelle] = z. }
+                            RasterMische(auftrag; stelle; farbe).
+                        }
+                    }
+                }
+            }
+            wa += rechts_a.
+            wb += rechts_b.
+            wc += rechts_c.
+        }
+        zeile_a += runter_a.
+        zeile_b += runter_b.
+        zeile_c += runter_c.
+    }
+}
+
+## Beschneidet ein Dreieck im Clip-Raum und rastert das entstandene Vieleck als Fächer
+RasterBeschneide || (auftrag | *Rasterauftrag; ein | *Fragmenteingabe; drei | []Scheitelausgabe)
+{
+    für i | 0..3
+    {
+        wenn ¬RasterEndlich(&drei[i]/ort) { ergo. }
+    }
+    hilfe_feld | [10]Scheitelausgabe = {}.
+    hilfe | []Scheitelausgabe = { /daten = hilfe_feld/daten; /länge = 10 }.
+    anzahl | N64 = 3.
+    für ebene | N64(0)..6
+    {
+        außen | N64 = 0.
+        für i | 0..anzahl
+        {
+            wenn RasterAbstand(&drei[i]/ort; ebene) < 0 { außen += 1. }
+        }
+        wenn außen == 0 { weiter. }
+        anzahl = RasterSchneide(drei; anzahl; hilfe; ebene; auftrag/rohr/übergaben).
+        wenn anzahl < 3 { ergo. }
+        für i | 0..anzahl { drei[i] = hilfe[i]. }
+    }
+
+    ecken | [10]Rasterecke = {}.
+    feld | Sichtfeld = auftrag/sichtfeld.
+    für i | 0..anzahl
+    {
+        s | *Scheitelausgabe = &drei[i].
+        wenn ¬(s/ort/w > 0) { ergo. }
+        rw | D32 = 1 : s/ort/w.
+        sx | D32 = feld/x + (s/ort/x * rw + 1) * 0,5 * feld/breite.
+        sy | D32 = feld/y + (1 - s/ort/y * rw) * 0,5 * feld/höhe.
+        ecken[i]/x = G64(Runde(sx * 256)).
+        ecken[i]/y = G64(Runde(sy * 256)).
+        ecken[i]/z = s/ort/z * rw.
+        ecken[i]/rw = rw.
+        für k | 0..auftrag/rohr/übergaben { ecken[i]/werte[k] = s/werte[k]. }
+    }
+    für i | 1..anzahl - 1
+    {
+        RasterDreieck(auftrag; ein; &ecken[0]; &ecken[i]; &ecken[i + 1]).
+    }
+}
+
+## ---------------------------------------------------------------------------
+## Scheitel holen
+## ---------------------------------------------------------------------------
+
+AttributGröße || (format | Attributformat) -> N64
+{
+    weiche format
+    {
+        /Zahl1  => { ergo 4. }
+        /Zahl2  => { ergo 8. }
+        /Zahl3  => { ergo 12. }
+        /Zahl4  => { ergo 16. }
+        /Farbe8 => { ergo 4. }
+    }
+    ergo 0.
+}
+
+## `bytes` beginnt beim Scheitel
+AttributLies || (format | Attributformat; bytes | []N8) -> Vek4
+{
+    gelesen | Vek4 = { /x = 0; /y = 0; /z = 0; /w = 1 }.
+    weiche format
+    {
+        /Zahl1  => { gelesen/x = LeseWert(D32; bytes; 0). }
+        /Zahl2  =>
+        {
+            gelesen/x = LeseWert(D32; bytes; 0).
+            gelesen/y = LeseWert(D32; bytes; 4).
+        }
+        /Zahl3  =>
+        {
+            gelesen/x = LeseWert(D32; bytes; 0).
+            gelesen/y = LeseWert(D32; bytes; 4).
+            gelesen/z = LeseWert(D32; bytes; 8).
+        }
+        /Zahl4  =>
+        {
+            gelesen/x = LeseWert(D32; bytes; 0).
+            gelesen/y = LeseWert(D32; bytes; 4).
+            gelesen/z = LeseWert(D32; bytes; 8).
+            gelesen/w = LeseWert(D32; bytes; 12).
+        }
+        /Farbe8 =>
+        {
+            teil | D32 = 1,0 : 255,0.
+            gelesen = { /x = D32(bytes[0]) * teil; /y = D32(bytes[1]) * teil;
+                     /z = D32(bytes[2]) * teil; /w = D32(bytes[3]) * teil }.
+        }
+    }
+    ergo gelesen.
+}
+
+SoftPufferBytes || (p | *SoftPuffer) -> []N8
+{
+    worte | []N32 = p/worte/Sicht().
+    alle | []N8 = AlsBytes(worte).
+    ergo { /daten = alle/daten; /länge = p/größe }.
+}
+
+impl Softwaregrafikeinheit
+{
+    Wirt || (*ego) -> *dyn Speicherwirt
+    {
+        ergo SammlungWirt(&ego/wirt).
+    }
+
+    Durchgangsprüfung || (*ego)
+    {
+        wenn ¬ego/zustand/im_durchgang { StdKern/Panik(»Grafikeinheit: nur in einem Durchgang erlaubt«). }
+    }
+
+    Rahmenprüfung || (*ego)
+    {
+        wenn ego/zustand/im_durchgang { StdKern/Panik(»Grafikeinheit: der Durchgang ist noch nicht beendet«). }
+        wenn ego/zustand/im_rahmen { StdKern/Panik(»Grafikeinheit: der Rahmen ist noch nicht beendet«). }
+    }
+
+    Textur || (*ego; t | Texturgriff) -> *SoftTextur
+    {
+        ergo ego/texturen/Zeiger(t/kennung; t/generation).
+    }
+
+    NeueTextur || (*ego; format | Texturformat; breite | N64; höhe | N64; geliehen | Bool)
+        -> (textur | Texturgriff = {}; fehler | Fehler = /KeinFehler)
+    {
+        keine | Texturgriff = {}.
+        wenn breite == 0 ∨ höhe == 0 ∨ breite > BILD_SEITE_MAX ∨ höhe > BILD_SEITE_MAX
+        {
+            ergo keine; /UngültigeGröße.
+        }
+        t | SoftTextur = {}.
+        t/format = format.
+        t/breite = breite.
+        t/höhe = höhe.
+        t/geliehen = geliehen.
+        status | Fehler = /KeinFehler.
+        weiche format
+        {
+            /Rgba8    =>
+            {
+                bild; f |= Bild/VersucheNeu(breite; höhe; {}; ego/Wirt()).
+                t/bild = bild.
+                status = f.
+            }
+            /Tiefe32F =>
+            {
+                t/tiefen = Liste[D32]/Neu(ego/Wirt()).
+                status = t/tiefen/VersucheReserviere(breite * höhe).
+                wenn status/IstIo()
+                {
+                    für i | 0..breite * höhe { t/tiefen/Anhängen(1). }
+                }
+            }
+        }
+        wenn status/IstNio() { ergo keine; status. }
+        k; g; gelegt |= ego/texturen/VersucheLege(t; ego/Wirt()).
+        wenn gelegt/IstNio()
+        {
+            t/bild/Freigeben().
+            t/tiefen/Freigeben().
+            ergo keine; gelegt.
+        }
+        ergo { /kennung = k; /generation = g }; /KeinFehler.
+    }
+
+    VerwerfeTextur || (*ego; textur | Texturgriff)
+    {
+        t | SoftTextur = ego/texturen/Entferne(textur/kennung; textur/generation).
+        t/bild/Freigeben().
+        t/tiefen/Freigeben().
+    }
+
+    ## Zeichnet `anzahl` Scheitel als Dreiecksliste
+    Raster || (*ego; anzahl | N64; erster | N64; indiziert | Bool; basis | G64)
+    {
+        ego/Durchgangsprüfung().
+        z | *SoftZustand = &ego/zustand.
+        rohr_griff | Rohrleitungsgriff = {}.
+        weiche z/rohrleitung
+        {
+            /Nichts   => { StdKern/Panik(»Grafikeinheit: keine Rohrleitung gesetzt«). }
+            /Etwas(r) => { rohr_griff = r. }
+        }
+        rohr | Rohrleitungsbeschreibung = *ego/rohrleitungen/Zeiger(rohr_griff/kennung; rohr_griff/generation).
+        shader | *dyn Shader = *ego/shader/Zeiger(rohr/shader/kennung; rohr/shader/generation).
+
+        ## Die Puffer, aus denen gelesen wird
+        ecken | []N8 = {}.
+        ecke_ende | N64 = 0.
+        wenn rohr/layout/anzahl > 0
+        {
+            weiche z/scheitel
+            {
+                /Nichts   => { StdKern/Panik(»Grafikeinheit: kein Scheitelpuffer gesetzt«). }
+                /Etwas(p) => { ecken = SoftPufferBytes(ego/puffer/Zeiger(p/kennung; p/generation)). }
+            }
+            für i | 0..rohr/layout/anzahl
+            {
+                a | Scheitelattribut = rohr/layout/attribute[i].
+                ende | N64 = a/versatz + AttributGröße(a/format).
+                wenn ende > ecke_ende { ecke_ende = ende. }
+            }
+        }
+        folge | []N8 = {}.
+        folge_breite | N64 = 4.
+        wenn indiziert
+        {
+            weiche z/index
+            {
+                /Nichts   => { StdKern/Panik(»Grafikeinheit: kein Indexpuffer gesetzt«). }
+                /Etwas(p) => { folge = SoftPufferBytes(ego/puffer/Zeiger(p/kennung; p/generation)). }
+            }
+            weiche z/index_art
+            {
+                /Voll => {}
+                /Kurz => { folge_breite = 2. }
+            }
+            stellen | N64 = folge/länge : folge_breite.
+            wenn erster > stellen ∨ anzahl > stellen - erster
+            {
+                StdKern/Panik(»Grafikeinheit: Zeichnen hinter das Ende des Indexpuffers«).
+            }
+        }
+
+        ## Die Ziele
+        farbe | *SoftTextur = ego/Textur(z/ziele/farbe).
+        pixel | []Farbe = farbe/bild/Pixel().
+        breite | N64 = farbe/breite.
+        höhe | N64 = farbe/höhe.
+        tiefen | []D32 = {}.
+        wenn rohr/tiefentest
+        {
+            weiche z/ziele/tiefe
+            {
+                /Nichts   => { StdKern/Panik(»Grafikeinheit: Tiefentest ohne Tiefentextur im Durchgang«). }
+                /Etwas(t) =>
+                {
+                    ziel | *SoftTextur = ego/Textur(t).
+                    tiefen = ziel/tiefen/Sicht().
+                }
+            }
+        }
+
+        auftrag | Rasterauftrag = {
+            /shader = shader; /rohr = rohr; /pixel = pixel; /tiefen = tiefen; /breite = breite;
+            /sichtfeld = z/sichtfeld; /von_x = 0; /von_y = 0; /bis_x = 0; /bis_y = 0 }.
+        x0 | N64 = z/bereich/x.
+        y0 | N64 = z/bereich/y.
+        wenn x0 > breite { x0 = breite. }
+        wenn y0 > höhe { y0 = höhe. }
+        x1 | N64 = breite.
+        y1 | N64 = höhe.
+        wenn z/bereich/breite < breite - x0 { x1 = x0 + z/bereich/breite. }
+        wenn z/bereich/höhe < höhe - y0 { y1 = y0 + z/bereich/höhe. }
+        auftrag/von_x = G64(x0).
+        auftrag/von_y = G64(y0).
+        auftrag/bis_x = G64(x1).
+        auftrag/bis_y = G64(y1).
+
+        ## Die gebundenen Texturen, so wie der Fragment-Shader sie liest
+        fragment | Fragmenteingabe = {}.
+        für i | 0..4
+        {
+            weiche z/bindungen[i]
+            {
+                /Nichts   => {}
+                /Etwas(b) =>
+                {
+                    quelle | *SoftTextur = ego/Textur(b/textur).
+                    wenn b/textur/kennung == z/ziele/farbe/kennung
+                    {
+                        StdKern/Panik(»Grafikeinheit: das Ziel des Durchgangs ist zugleich gebunden«).
+                    }
+                    weiche z/ziele/tiefe
+                    {
+                        /Nichts   => {}
+                        /Etwas(t) =>
+                        {
+                            wenn b/textur/kennung == t/kennung
+                            {
+                                StdKern/Panik(»Grafikeinheit: das Ziel des Durchgangs ist zugleich gebunden«).
+                            }
+                        }
+                    }
+                    art | Abtasterbeschreibung = *ego/abtaster/Zeiger(b/abtaster/kennung; b/abtaster/generation).
+                    fragment/plätze[i] = {
+                        /pixel = quelle/bild/Pixel(); /tiefen = quelle/tiefen/Sicht();
+                        /breite = quelle/breite; /höhe = quelle/höhe; /art = art }.
+                }
+            }
+        }
+
+        drei_feld | [10]Scheitelausgabe = {}.
+        drei | []Scheitelausgabe = { /daten = drei_feld/daten; /länge = 10 }.
+        eingabe | Scheiteleingabe = {}.
+        für d | 0..anzahl : 3
+        {
+            für e | 0..3
+            {
+                stelle | N64 = erster + d * 3 + N64(e).
+                nummer | N64 = stelle.
+                wenn indiziert
+                {
+                    roh | N64 = 0.
+                    wenn folge_breite == 4 { roh = LeseWert(N32; folge; stelle * 4). }
+                    sonst { roh = LeseWert(N16; folge; stelle * 2). }
+                    mit_basis | G64 = G64(roh) + basis.
+                    wenn mit_basis < 0 { StdKern/Panik(»Grafikeinheit: Scheitelnummer unter null«). }
+                    nummer = N64(mit_basis).
+                }
+                eingabe/nummer = N32(nummer).
+                wenn rohr/layout/anzahl > 0
+                {
+                    anfang | N64 = z/scheitel_ab + nummer * rohr/layout/abstand.
+                    wenn anfang > ecken/länge ∨ ecken/länge - anfang < ecke_ende
+                    {
+                        StdKern/Panik(»Grafikeinheit: Scheitel hinter dem Ende des Scheitelpuffers«).
+                    }
+                    für i | 0..rohr/layout/anzahl
+                    {
+                        a | Scheitelattribut = rohr/layout/attribute[i].
+                        bytes | []N8 = { /daten = ecken/daten + anfang + a/versatz; /länge = AttributGröße(a/format) }.
+                        eingabe/werte[i] = AttributLies(a/format; bytes).
+                    }
+                }
+                drei[e] = shader/Scheitel(&eingabe).
+            }
+            RasterBeschneide(&auftrag; &fragment; drei).
+        }
+    }
+}
+
+## ---------------------------------------------------------------------------
+## Die Grafikeinheit
+## ---------------------------------------------------------------------------
+
+impl Grafikeinheit für Softwaregrafikeinheit
+{
+    ErstellePuffer || (*ego; größe | N64) -> (puffer | Puffergriff = {}; fehler | Fehler = /KeinFehler)
+    {
+        keiner | Puffergriff = {}.
+        wenn größe == 0 ∨ größe > PUFFER_GRÖSSE_MAX { ergo keiner; /UngültigeGröße. }
+        p | SoftPuffer = {}.
+        p/größe = größe.
+        p/worte = Liste[N32]/Neu(ego/Wirt()).
+        worte | N64 = (größe + 3) : 4.
+        status | Fehler = p/worte/VersucheReserviere(worte).
+        wenn status/IstNio() { ergo keiner; status. }
+        für i | 0..worte { p/worte/Anhängen(0). }
+        k; g; gelegt |= ego/puffer/VersucheLege(p; ego/Wirt()).
+        wenn gelegt/IstNio()
+        {
+            p/worte/Freigeben().
+            ergo keiner; gelegt.
+        }
+        ergo { /kennung = k; /generation = g }; /KeinFehler.
+    }
+
+    SchreibePuffer || (*ego; puffer | Puffergriff; daten | []N8; ab | N64 = 0)
+    {
+        p | *SoftPuffer = ego/puffer/Zeiger(puffer/kennung; puffer/generation).
+        wenn ab > p/größe ∨ daten/länge > p/größe - ab
+        {
+            StdKern/Panik(»Grafikeinheit: Schreiben hinter das Ende des Puffers«).
+        }
+        wenn daten/länge == 0 { ergo. }
+        ziel | []N8 = SoftPufferBytes(p).
+        SpeicherKopieren(ziel/daten + ab; daten/daten; daten/länge).
+    }
+
+    ZerstörePuffer || (*ego; puffer | Puffergriff)
+    {
+        p | SoftPuffer = ego/puffer/Entferne(puffer/kennung; puffer/generation).
+        p/worte/Freigeben().
+    }
+
+    ErstelleTextur || (*ego; format | Texturformat; breite | N64; höhe | N64)
+        -> (textur | Texturgriff = {}; fehler | Fehler = /KeinFehler)
+    {
+        t; f |= ego/NeueTextur(format; breite; höhe; unwahr).
+        ergo t; f.
+    }
+
+    SchreibeTextur || (*ego; textur | Texturgriff; bild | *Bild)
+    {
+        t | *SoftTextur = ego/Textur(textur).
+        weiche t/format
+        {
+            /Rgba8    => {}
+            /Tiefe32F => { StdKern/Panik(»Grafikeinheit: eine Tiefentextur nimmt kein Bild an«). }
+        }
+        wenn bild/breite != t/breite ∨ bild/höhe != t/höhe
+        {
+            StdKern/Panik(»Grafikeinheit: Bild und Textur sind verschieden groß«).
+        }
+        ziel | []Farbe = t/bild/Pixel().
+        quelle | []Farbe = bild/Pixel().
+        für i | 0..ziel/länge { ziel[i] = quelle[i]. }
+    }
+
+    LeseTextur || (*ego; textur | Texturgriff; wirt | *dyn Speicherwirt = umgebung/speicherwirt)
+        -> (bild | Bild = {}; fehler | Fehler = /KeinFehler)
+    {
+        t | *SoftTextur = ego/Textur(textur).
+        weiche t/format
+        {
+            /Rgba8    => {}
+            /Tiefe32F => { StdKern/Panik(»Grafikeinheit: eine Tiefentextur ist kein Bild«). }
+        }
+        kopie; status |= Bild/VersucheNeu(t/breite; t/höhe; {}; wirt).
+        wenn status/IstNio() { ergo kopie; status. }
+        ziel | []Farbe = kopie/Pixel().
+        quelle | []Farbe = t/bild/Pixel().
+        für i | 0..ziel/länge { ziel[i] = quelle[i]. }
+        ergo kopie; /KeinFehler.
+    }
+
+    TexturGröße || (*ego; textur | Texturgriff) -> (breite | N64; höhe | N64)
+    {
+        t | *SoftTextur = ego/Textur(textur).
+        ergo t/breite; t/höhe.
+    }
+
+    ZerstöreTextur || (*ego; textur | Texturgriff)
+    {
+        t | *SoftTextur = ego/Textur(textur).
+        wenn t/geliehen { StdKern/Panik(»Grafikeinheit: die Textur gehört einer Oberfläche«). }
+        ego/VerwerfeTextur(textur).
+    }
+
+    ErstelleAbtaster || (*ego; art | Abtasterbeschreibung)
+        -> (abtaster | Abtastergriff = {}; fehler | Fehler = /KeinFehler)
+    {
+        k; g; f |= ego/abtaster/VersucheLege(art; ego/Wirt()).
+        ergo { /kennung = k; /generation = g }; f.
+    }
+
+    ZerstöreAbtaster || (*ego; abtaster | Abtastergriff)
+    {
+        ego/abtaster/Entferne(abtaster/kennung; abtaster/generation).
+    }
+
+    ErstelleShader || (*ego; shader | *dyn Shader) -> (griff | Shadergriff = {}; fehler | Fehler = /KeinFehler)
+    {
+        k; g; f |= ego/shader/VersucheLege(shader; ego/Wirt()).
+        ergo { /kennung = k; /generation = g }; f.
+    }
+
+    ZerstöreShader || (*ego; shader | Shadergriff)
+    {
+        ego/shader/Entferne(shader/kennung; shader/generation).
+    }
+
+    ErstelleRohrleitung || (*ego; beschreibung | *Rohrleitungsbeschreibung)
+        -> (rohrleitung | Rohrleitungsgriff = {}; fehler | Fehler = /KeinFehler)
+    {
+        b | Rohrleitungsbeschreibung = *beschreibung.
+        ego/shader/Zeiger(b/shader/kennung; b/shader/generation).
+        wenn b/übergaben > 8 { StdKern/Panik(»Grafikeinheit: höchstens 8 Übergaben«). }
+        wenn b/layout/anzahl > 8 { StdKern/Panik(»Grafikeinheit: höchstens 8 Attribute«). }
+        für i | 0..b/layout/anzahl
+        {
+            a | Scheitelattribut = b/layout/attribute[i].
+            wenn a/versatz > b/layout/abstand ∨ b/layout/abstand - a/versatz < AttributGröße(a/format)
+            {
+                StdKern/Panik(»Grafikeinheit: ein Attribut ragt über den Scheitel hinaus«).
+            }
+        }
+        k; g; f |= ego/rohrleitungen/VersucheLege(b; ego/Wirt()).
+        ergo { /kennung = k; /generation = g }; f.
+    }
+
+    ZerstöreRohrleitung || (*ego; rohrleitung | Rohrleitungsgriff)
+    {
+        ego/rohrleitungen/Entferne(rohrleitung/kennung; rohrleitung/generation).
+    }
+
+    ErstelleOberfläche || (*ego; fenster | *Fenster)
+        -> (oberfläche | Oberfläche = {}; fehler | Fehler = /KeinFehler)
+    {
+        keine | Oberfläche = {}.
+        breite; höhe |= fenster/Größe().
+        wenn breite == 0 ∨ höhe == 0 { ergo keine; /UngültigesArgument. }
+        textur; f |= ego/NeueTextur(/Rgba8; breite; höhe; wahr).
+        wenn f/IstNio() { ergo keine; f. }
+        o | SoftOberfläche = { /fenster = fenster; /textur = textur }.
+        k; g; gelegt |= ego/oberflächen/VersucheLege(o; ego/Wirt()).
+        wenn gelegt/IstNio()
+        {
+            ego/VerwerfeTextur(textur).
+            ergo keine; gelegt.
+        }
+        ergo { /kennung = k; /generation = g }; /KeinFehler.
+    }
+
+    GrößeSetzen || (*ego; oberfläche | Oberfläche; breite | N64; höhe | N64) -> Fehler
+    {
+        ego/Rahmenprüfung().
+        o | *SoftOberfläche = ego/oberflächen/Zeiger(oberfläche/kennung; oberfläche/generation).
+        t | *SoftTextur = ego/Textur(o/textur).
+        wenn t/breite == breite ∧ t/höhe == höhe { ergo /KeinFehler. }
+        ## Erst anlegen: scheitert das, bleibt die alte gültig
+        neu; f |= ego/NeueTextur(/Rgba8; breite; höhe; wahr).
+        wenn f/IstNio() { ergo f. }
+        ego/VerwerfeTextur(o/textur).
+        o/textur = neu.
+        ergo /KeinFehler.
+    }
+
+    AktuelleTextur || (*ego; oberfläche | Oberfläche) -> Texturgriff
+    {
+        o | *SoftOberfläche = ego/oberflächen/Zeiger(oberfläche/kennung; oberfläche/generation).
+        ergo o/textur.
+    }
+
+    Präsentieren || (*ego; oberfläche | Oberfläche) -> Fehler
+    {
+        ego/Rahmenprüfung().
+        o | *SoftOberfläche = ego/oberflächen/Zeiger(oberfläche/kennung; oberfläche/generation).
+        t | *SoftTextur = ego/Textur(o/textur).
+        ergo o/fenster/Zeige(&t/bild).
+    }
+
+    ZerstöreOberfläche || (*ego; oberfläche | Oberfläche)
+    {
+        ego/Rahmenprüfung().
+        o | SoftOberfläche = ego/oberflächen/Entferne(oberfläche/kennung; oberfläche/generation).
+        ego/VerwerfeTextur(o/textur).
+    }
+
+    RahmenBeginnen || (*ego)
+    {
+        ego/Rahmenprüfung().
+        ego/zustand/im_rahmen = wahr.
+    }
+
+    DurchgangBeginnen || (*ego; durchgang | *Durchgang)
+    {
+        wenn ¬ego/zustand/im_rahmen { StdKern/Panik(»Grafikeinheit: Durchgang außerhalb eines Rahmens«). }
+        wenn ego/zustand/im_durchgang { StdKern/Panik(»Grafikeinheit: der Durchgang ist noch nicht beendet«). }
+        farbe | *SoftTextur = ego/Textur(durchgang/farbe).
+        weiche farbe/format
+        {
+            /Rgba8    => {}
+            /Tiefe32F => { StdKern/Panik(»Grafikeinheit: das Farbziel muss Rgba8 sein«). }
+        }
+        breite | N64 = farbe/breite.
+        höhe | N64 = farbe/höhe.
+        weiche durchgang/farbe_leeren
+        {
+            /Nichts   => {}
+            /Etwas(f) => { farbe/bild/Fülle(f). }
+        }
+        weiche durchgang/tiefe
+        {
+            /Nichts   => {}
+            /Etwas(t) =>
+            {
+                tiefe | *SoftTextur = ego/Textur(t).
+                weiche tiefe/format
+                {
+                    /Rgba8    => { StdKern/Panik(»Grafikeinheit: das Tiefenziel muss Tiefe32F sein«). }
+                    /Tiefe32F => {}
+                }
+                wenn tiefe/breite != breite ∨ tiefe/höhe != höhe
+                {
+                    StdKern/Panik(»Grafikeinheit: Farb- und Tiefenziel sind verschieden groß«).
+                }
+                weiche durchgang/tiefe_leeren
+                {
+                    /Nichts   => {}
+                    /Etwas(w) =>
+                    {
+                        alle | []D32 = tiefe/tiefen/Sicht().
+                        für i | 0..alle/länge { alle[i] = w. }
+                    }
+                }
+            }
+        }
+        z | SoftZustand = {}.
+        z/im_rahmen = wahr.
+        z/im_durchgang = wahr.
+        z/ziele = *durchgang.
+        z/sichtfeld = { /x = 0; /y = 0; /breite = D32(breite); /höhe = D32(höhe) }.
+        z/bereich = { /x = 0; /y = 0; /breite = breite; /höhe = höhe }.
+        ego/zustand = z.
+    }
+
+    SetzeSichtfeld || (*ego; sichtfeld | Sichtfeld)
+    {
+        ego/Durchgangsprüfung().
+        s | Sichtfeld = sichtfeld.
+        wenn ¬(s/breite >= 0 ∧ s/breite <= 65536 ∧ s/höhe >= 0 ∧ s/höhe <= 65536
+               ∧ s/x >= -65536 ∧ s/x <= 65536 ∧ s/y >= -65536 ∧ s/y <= 65536)
+        {
+            StdKern/Panik(»Grafikeinheit: unbrauchbares Sichtfeld«).
+        }
+        ego/zustand/sichtfeld = s.
+    }
+
+    SetzeSchnittbereich || (*ego; bereich | Schnittbereich)
+    {
+        ego/Durchgangsprüfung().
+        ego/zustand/bereich = bereich.
+    }
+
+    SetzeRohrleitung || (*ego; rohrleitung | Rohrleitungsgriff)
+    {
+        ego/Durchgangsprüfung().
+        ego/rohrleitungen/Zeiger(rohrleitung/kennung; rohrleitung/generation).
+        ego/zustand/rohrleitung = /Etwas(rohrleitung).
+    }
+
+    SetzeScheitelpuffer || (*ego; puffer | Puffergriff; versatz | N64 = 0)
+    {
+        ego/Durchgangsprüfung().
+        ego/puffer/Zeiger(puffer/kennung; puffer/generation).
+        ego/zustand/scheitel = /Etwas(puffer).
+        ego/zustand/scheitel_ab = versatz.
+    }
+
+    SetzeIndexpuffer || (*ego; puffer | Puffergriff; art | Indexart = /Voll)
+    {
+        ego/Durchgangsprüfung().
+        ego/puffer/Zeiger(puffer/kennung; puffer/generation).
+        ego/zustand/index = /Etwas(puffer).
+        ego/zustand/index_art = art.
+    }
+
+    SetzeBindungen || (*ego; platz | N64; textur | Texturgriff; abtaster | Abtastergriff)
+    {
+        ego/Durchgangsprüfung().
+        wenn platz >= 4 { StdKern/Panik(»Grafikeinheit: es gibt die Texturplätze 0..3«). }
+        ego/Textur(textur).
+        ego/abtaster/Zeiger(abtaster/kennung; abtaster/generation).
+        b | SoftBindung = { /textur = textur; /abtaster = abtaster }.
+        ego/zustand/bindungen[platz] = /Etwas(b).
+    }
+
+    Zeichne || (*ego; anzahl | N64; erster | N64 = 0)
+    {
+        ego/Raster(anzahl; erster; unwahr; 0).
+    }
+
+    ZeichneIndiziert || (*ego; anzahl | N64; erster | N64 = 0; basis | G64 = 0)
+    {
+        ego/Raster(anzahl; erster; wahr; basis).
+    }
+
+    DurchgangBeenden || (*ego)
+    {
+        ego/Durchgangsprüfung().
+        ego/zustand/im_durchgang = unwahr.
+    }
+
+    RahmenBeenden || (*ego)
+    {
+        wenn ¬ego/zustand/im_rahmen { StdKern/Panik(»Grafikeinheit: kein Rahmen begonnen«). }
+        wenn ego/zustand/im_durchgang { StdKern/Panik(»Grafikeinheit: der Durchgang ist noch nicht beendet«). }
+        ego/zustand/im_rahmen = unwahr.
+    }
+
+    Freigeben || (*ego)
+    {
+        puffer | []Griffeintrag[SoftPuffer] = ego/puffer/einträge/Sicht().
+        für i | 0..puffer/länge
+        {
+            wenn puffer[i]/belegt { puffer[i]/wert/worte/Freigeben(). }
+        }
+        texturen | []Griffeintrag[SoftTextur] = ego/texturen/einträge/Sicht().
+        für i | 0..texturen/länge
+        {
+            wenn texturen[i]/belegt
+            {
+                texturen[i]/wert/bild/Freigeben().
+                texturen[i]/wert/tiefen/Freigeben().
+            }
+        }
+        ego/puffer/Leeren().
+        ego/texturen/Leeren().
+        ego/abtaster/Leeren().
+        ego/shader/Leeren().
+        ego/rohrleitungen/Leeren().
+        ego/oberflächen/Leeren().
+        ego/zustand = {}.
+    }
+}

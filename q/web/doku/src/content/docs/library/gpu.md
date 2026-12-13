@@ -1,0 +1,182 @@
+---
+title: Graphics unit
+description: Draw triangles with shaders written in SSS, using std/grafik and its software rasterizer.
+sidebar:
+  order: 12
+---
+
+`#lade "std/grafik/software.sss"`. This loads two modules:
+
+- `std/grafik/einheit.sss` defines the contract `Grafikeinheit`, the resource handles, the pipeline
+  description and the contract `Shader`.
+- `std/grafik/software.sss` implements it as `Softwaregrafikeinheit`, a 3D rasterizer written in SSS
+  that runs on the CPU. A Direct3D 12 backend is planned behind the same contract.
+
+A program talks to a `*dyn Grafikeinheit`, so it does not depend on the backend. There is no built-in
+screen: you always draw into textures. A window gets an `Oberfläche` that hands you the colour texture
+of the current frame.
+
+## A shader
+
+A shader is an ordinary `schablone`. Its fields are the uniforms, and the values they have at the
+time of `Zeichne` count.
+
+```sss
+#lade "std/grafik/software.sss"
+
+Einfarbig || schablone
+{
+    matrix | Mat4.
+    farbe  | Vek4.
+}
+
+impl Shader für Einfarbig
+{
+    Scheitel || (*ego; ein | *Scheiteleingabe) -> Scheitelausgabe
+    {
+        aus | Scheitelausgabe = {}.
+        ort | Vek4 = ein/werte[0].
+        aus/ort = ego/matrix/MalVek4(ort).
+        ergo aus.
+    }
+
+    Fragment || (*ego; ein | *Fragmenteingabe) -> Option[Vek4]
+    {
+        ergo /Etwas(ego/farbe).
+    }
+}
+```
+
+| Type | Contents |
+|---|---|
+| `Scheiteleingabe` | `nummer` (vertex number), `werte` (8 × `Vek4`, filled from the vertex layout) |
+| `Scheitelausgabe` | `ort` (clip space), `werte` (8 × `Vek4`, interpolated) |
+| `Fragmenteingabe` | `ort` (pixel centre x and y, depth, 1 : w), `werte`, `Abtaste(platz; uv)` for textures |
+
+`Fragment` returns `/Nichts` to discard the pixel.
+
+## Drawing a frame
+
+```sss
+#lade "std/grafik/software.sss"
+#lade "std/prüf.sss"
+
+Dreieck || schablone { farbe | Vek4. }
+
+impl Shader für Dreieck
+{
+    ## Without a vertex buffer: the three corners come from the vertex number
+    Scheitel || (*ego; ein | *Scheiteleingabe) -> Scheitelausgabe
+    {
+        aus | Scheitelausgabe = {}.
+        aus/ort = { /x = -1; /y = -1; /z = 0,5; /w = 1 }.
+        wenn ein/nummer == 1 { aus/ort/x = 1. }
+        wenn ein/nummer == 2 { aus/ort/x = 0. aus/ort/y = 1. }
+        ergo aus.
+    }
+
+    Fragment || (*ego; ein | *Fragmenteingabe) -> Option[Vek4]
+    {
+        ergo /Etwas(ego/farbe).
+    }
+}
+
+Zeichnen || (einheit | *dyn Grafikeinheit)
+{
+    ziel; f |= einheit/ErstelleTextur(/Rgba8; 64; 48).
+    PrüfeFehler(f; /KeinFehler).
+
+    shader | Dreieck = { /farbe = { /x = 1; /y = 0,5; /z = 0; /w = 1 } }.
+    griff; g |= einheit/ErstelleShader(&shader).
+    PrüfeFehler(g; /KeinFehler).
+
+    beschreibung | Rohrleitungsbeschreibung = {}.
+    beschreibung/shader = griff.
+    rohr; h |= einheit/ErstelleRohrleitung(&beschreibung).
+    PrüfeFehler(h; /KeinFehler).
+
+    einheit/RahmenBeginnen().
+    durchgang | Durchgang = {}.
+    durchgang/farbe = ziel.
+    durchgang/farbe_leeren = /Etwas(Farbe/Rgb(0; 0; 0)).
+    einheit/DurchgangBeginnen(&durchgang).
+    einheit/SetzeRohrleitung(rohr).
+    einheit/Zeichne(3).
+    einheit/DurchgangBeenden().
+    einheit/RahmenBeenden().
+
+    bild; i |= einheit/LeseTextur(ziel).
+    PrüfeFehler(i; /KeinFehler).
+    bild/Freigeben().
+}
+
+Ausführen || () -> G32
+{
+    soft | Softwaregrafikeinheit = Softwaregrafikeinheit/Neu().
+    final soft/Freigeben().
+    Zeichnen(&soft).
+    ergo 0.
+}
+```
+
+## Resources
+
+Every resource is a small value handle with a generation. A destroyed handle stays invalid, even
+when its slot is used again.
+
+| Resource | Create | Notes |
+|---|---|---|
+| `Puffergriff` | `ErstellePuffer(größe)` | zeroed bytes; fill with `SchreibePuffer(p; daten; ab)`. `AlsBytes(sicht)` turns a view into bytes |
+| `Texturgriff` | `ErstelleTextur(format; breite; höhe)` | `/Rgba8` or `/Tiefe32F`; `SchreibeTextur`, `LeseTextur`, `TexturGröße` |
+| `Abtastergriff` | `ErstelleAbtaster(art)` | `filter`: `/Nächster`, `/Linear`; `rand`: `/Klemmen`, `/Wiederholen` |
+| `Shadergriff` | `ErstelleShader(&shader)` | the shader value must outlive the handle |
+| `Rohrleitungsgriff` | `ErstelleRohrleitung(&beschreibung)` | shader, vertex layout, `übergaben`, `tiefentest`, `rückseiten_ausblenden`, `mischung` |
+| `Oberfläche` | `ErstelleOberfläche(&fenster)` | see below |
+
+Missing resources (memory, an impossible size) come back as `Fehler`. Programming errors stop the
+program: a stale handle, `Zeichne` outside a pass, an index outside a buffer, sampling the render
+target.
+
+A **vertex layout** lists the attributes of one vertex. The i-th attribute arrives in
+`ein/werte[i]`; missing components are 0, the fourth is 1.
+
+```sss fragment
+beschreibung/layout/abstand = TypGröße(Ecke).
+beschreibung/layout/Attribut(/Zahl3; 0).      ## 1 to 4 D32: /Zahl1 … /Zahl4
+beschreibung/layout/Attribut(/Farbe8; 12).    ## 4 × N8, read as 0..1
+beschreibung/übergaben = 1.                   ## how many werte reach the fragment shader
+```
+
+Indices are `N32` (`/Voll`, the default) or `N16` (`/Kurz`):
+`SetzeIndexpuffer(puffer; /Kurz)`, then `ZeichneIndiziert(anzahl; erster; basis)`.
+
+## Conventions
+
+- Origin of textures, viewport and scissor is top left.
+- Clip space has y up and depth 0..1.
+- Front faces run counter-clockwise.
+- Pixel centres are at 0.5 and the top-left rule applies, as in Direct3D.
+- `Mat4/Perspektive`, `BlickAuf` and `Orthogonal` from [`std/mathe`](../math/) match these.
+
+## Showing a frame in a window
+
+`ErstelleOberfläche(&fenster)` creates a surface the size of the window. Each frame, draw into
+`AktuelleTextur(fläche)`, end the frame and call `Präsentieren(fläche)`. After a `/GrößeGeändert`
+event call `GrößeSetzen`; the surface does not resize by itself, and the old texture handle becomes
+invalid. A smaller surface than the window is stretched, which is a cheap way to get speed.
+
+The `Fenster` variable must live as long as the surface.
+
+## Speed
+
+The software rasterizer runs on one thread and promises no frame rate. It is fluid only in native
+programs. In the VM it is meant for small images: a run of `sss program.sss` stops after a fixed
+number of instructions, which a few tens of thousands of shaded pixels use up.
+
+```bash
+sss --backend x64 -o wuerfel.exe d/beispiel_wuerfel.sss
+```
+
+Examples: [`d/beispiel_grafik.sss`](https://github.com/Urquelle/sss/blob/master/d/beispiel_grafik.sss)
+(no window) and [`d/beispiel_wuerfel.sss`](https://github.com/Urquelle/sss/blob/master/d/beispiel_wuerfel.sss)
+(textured cube in a window).

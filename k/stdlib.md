@@ -175,6 +175,8 @@ Eigene Issues: X11 für `Fenster`; Shader-Übersetzer (HLSL, später SPIR-V) und
 
 ### 7.4 `Grafikeinheit` (`std/grafik/einheit.sss`)
 
+**Umgesetzt (`sss-heb.3`).** Festlegungen: Die Griffe heißen `Puffergriff`, `Texturgriff`, `Abtastergriff`, `Shadergriff`, `Rohrleitungsgriff` und `Oberfläche` (`Oberflächengriff` ist schon der Griff des Betriebssystems, 7.3). `ErstelleOberfläche` nimmt `*Fenster`; das Fenster muss so lange leben wie die Oberfläche. Eine Rohrleitung ohne Attribute braucht keinen Scheitelpuffer. Die Grenze zwischen den Programmierfehlern und `Fehler`: nur Speichermangel und unmögliche Größen kommen als Wert zurück, eine unstimmige Beschreibung hält an.
+
 - **Wert-Griffe mit Generation**: `{ kennung | N32. generation | N32. }` für Puffer, Textur, Abtaster, Shader, Rohrleitung, Oberfläche.
 - **Kein eigenes Hauptbild** (Modell von WebGPU/Vulkan/D3D12): Ein Durchgang zeichnet in eine Farbtextur und wahlweise eine Tiefentextur. Ein Fenster bekommt eine **Oberfläche** (Swapchain), die je Rahmen die aktuelle Farbtextur liefert; `Präsentieren` zeigt sie, `GrößeSetzen` gehört zur Oberfläche und ruft nur das Programm. Ohne Fenster zeichnet man in eine eigene Textur und liest sie als `Bild` zurück.
 - v1: Scheitel- und Indexpuffer; 2D-Texturen (`RGBA8`, `Tiefe32F`); Abtaster (Nächster/Linear, Wiederholen/Klemmen); Shader; Rohrleitung (Scheitel-Layout, Tiefentest, Rückseiten-Ausblendung, Alpha-Mischung); `RahmenBeginnen`, `DurchgangBeginnen`, `SetzeSichtfeld`, `SetzeSchnittbereich`, `SetzeRohrleitung`, `SetzeScheitelpuffer`, `SetzeIndexpuffer`, `SetzeBindungen`, `Zeichne`, `ZeichneIndiziert`, `DurchgangBeenden`, `RahmenBeenden`.

@@ -1,0 +1,223 @@
+## Beispielprogramm: std/grafik — ein sich drehender Würfel mit Textur in einem Fenster (Windows)
+## Nativ bauen und starten:
+##     e/sss --backend x64 -o e/wuerfel.exe d/beispiel_wuerfel.sss
+##     e/wuerfel.exe
+##
+## Nur nativ: In der VM endet ein Programm nach einer festen Zahl von Befehlen, ein Software-Rasterer
+## braucht sie schon für das erste Bild. Die Pfeiltasten drehen, Escape schließt. Die Oberfläche hat
+## die halbe Auflösung des Fensters und wird beim Zeigen gestreckt.
+
+#lade "std/grafik/software.sss"
+#lade "std/zeit.sss"
+
+Ecke || schablone
+{
+    x, y, z | D32.
+    u, v    | D32.
+    hell    | D32.
+}
+
+Würfelshader || schablone
+{
+    matrix | Mat4.
+}
+
+impl Shader für Würfelshader
+{
+    Scheitel || (*ego; ein | *Scheiteleingabe) -> Scheitelausgabe
+    {
+        aus | Scheitelausgabe = {}.
+        ort | Vek4 = ein/werte[0].
+        aus/ort = ego/matrix/MalVek4(ort).
+        aus/werte[0] = ein/werte[1].
+        ergo aus.
+    }
+
+    Fragment || (*ego; ein | *Fragmenteingabe) -> Option[Vek4]
+    {
+        v | Vek4 = ein/werte[0].
+        uv | Vek2 = { /x = v/x; /y = v/y }.
+        f | Vek4 = ein/Abtaste(0; uv).
+        ergo /Etwas({ /x = f/x * v/z; /y = f/y * v/z; /z = f/z * v/z; /w = 1 }).
+    }
+}
+
+## Sechs Flächen zu je vier Ecken; `a` und `b` spannen die Fläche um die Richtung `n` auf
+Fläche || (ecken | []Ecke; indizes | []N16; nummer | N64; n | Vek3; a | Vek3; b | Vek3; hell | D32)
+{
+    für i | N64(0)..4
+    {
+        u | D32 = 0.
+        v | D32 = 0.
+        wenn i == 1 ∨ i == 2 { u = 1. }
+        wenn i >= 2 { v = 1. }
+        am_a | Vek3 = a/Skaliere(u * 2 - 1).
+        am_b | Vek3 = b/Skaliere(v * 2 - 1).
+        ort | Vek3 = n/Plus(am_a).
+        ort = ort/Plus(am_b).
+        ecken[nummer * 4 + i] = { /x = ort/x; /y = ort/y; /z = ort/z; /u = u; /v = v; /hell = hell }.
+    }
+    erste | N16 = N16(nummer * 4).
+    stelle | N64 = nummer * 6.
+    indizes[stelle] = erste.
+    indizes[stelle + 1] = erste + 1.
+    indizes[stelle + 2] = erste + 2.
+    indizes[stelle + 3] = erste.
+    indizes[stelle + 4] = erste + 2.
+    indizes[stelle + 5] = erste + 3.
+}
+
+## Ein Schachbrett aus 8 mal 8 Feldern
+Muster || () -> Bild
+{
+    bild | Bild = Bild/Neu(8; 8).
+    für y | N64(0)..8
+    {
+        für x | N64(0)..8
+        {
+            farbe | Farbe = Farbe/Rgb(240; 200; 80).
+            wenn (x + y) % 2 == 1 { farbe = Farbe/Rgb(40; 90; 160). }
+            bild/Setze(x; y; farbe).
+        }
+    }
+    ergo bild.
+}
+
+Laufen || (einheit | *dyn Grafikeinheit; fenster | *Fenster) -> Fehler
+{
+    ecken_feld | [24]Ecke = {}.
+    index_feld | [36]N16 = {}.
+    ecken | []Ecke = { /daten = ecken_feld/daten; /länge = 24 }.
+    indizes | []N16 = { /daten = index_feld/daten; /länge = 36 }.
+    ## Jede Fläche läuft von außen gesehen gegen den Uhrzeigersinn: a × b = n
+    Fläche(ecken; indizes; 0; { /x = 0; /y = 0; /z = 1 };  { /x = 1; /y = 0; /z = 0 };  { /x = 0; /y = 1; /z = 0 }; 1).
+    Fläche(ecken; indizes; 1; { /x = 0; /y = 0; /z = -1 }; { /x = -1; /y = 0; /z = 0 }; { /x = 0; /y = 1; /z = 0 }; 0,6).
+    Fläche(ecken; indizes; 2; { /x = 1; /y = 0; /z = 0 };  { /x = 0; /y = 0; /z = -1 }; { /x = 0; /y = 1; /z = 0 }; 0,8).
+    Fläche(ecken; indizes; 3; { /x = -1; /y = 0; /z = 0 }; { /x = 0; /y = 0; /z = 1 };  { /x = 0; /y = 1; /z = 0 }; 0,75).
+    Fläche(ecken; indizes; 4; { /x = 0; /y = 1; /z = 0 };  { /x = 1; /y = 0; /z = 0 };  { /x = 0; /y = 0; /z = -1 }; 0,9).
+    Fläche(ecken; indizes; 5; { /x = 0; /y = -1; /z = 0 }; { /x = 1; /y = 0; /z = 0 };  { /x = 0; /y = 0; /z = 1 }; 0,5).
+
+    ecken_puffer; f |= einheit/ErstellePuffer(24 * TypGröße(Ecke)).
+    wenn f/IstNio() { ergo f. }
+    einheit/SchreibePuffer(ecken_puffer; AlsBytes(ecken)).
+    index_puffer; g |= einheit/ErstellePuffer(36 * 2).
+    wenn g/IstNio() { ergo g. }
+    einheit/SchreibePuffer(index_puffer; AlsBytes(indizes)).
+
+    muster | Bild = Muster().
+    final muster/Freigeben().
+    textur; h |= einheit/ErstelleTextur(/Rgba8; 8; 8).
+    wenn h/IstNio() { ergo h. }
+    einheit/SchreibeTextur(textur; &muster).
+    abtaster; i |= einheit/ErstelleAbtaster({ /filter = /Nächster; /rand = /Klemmen }).
+    wenn i/IstNio() { ergo i. }
+
+    shader | Würfelshader = {}.
+    shader_griff; j |= einheit/ErstelleShader(&shader).
+    wenn j/IstNio() { ergo j. }
+    beschreibung | Rohrleitungsbeschreibung = {}.
+    beschreibung/shader = shader_griff.
+    beschreibung/layout/abstand = TypGröße(Ecke).
+    beschreibung/layout/Attribut(/Zahl3; 0).
+    beschreibung/layout/Attribut(/Zahl3; 12).
+    beschreibung/übergaben = 1.
+    beschreibung/tiefentest = wahr.
+    beschreibung/rückseiten_ausblenden = wahr.
+    rohr; k |= einheit/ErstelleRohrleitung(&beschreibung).
+    wenn k/IstNio() { ergo k. }
+
+    fläche; l |= einheit/ErstelleOberfläche(fenster).
+    wenn l/IstNio() { ergo l. }
+    breite; höhe |= fenster/Größe().
+    einheit/GrößeSetzen(fläche; breite : 2; höhe : 2).
+    tiefe; m |= einheit/ErstelleTextur(/Tiefe32F; breite : 2; höhe : 2).
+    wenn m/IstNio() { ergo m. }
+
+    drehung | D32 = 0.
+    neigung | D32 = 0,5.
+    uhr | Uhr = Uhr/Starten().
+    bisher | D64 = 0.
+    solange fenster/IstOffen()
+    {
+        e | Ereignis = {}.
+        solange fenster/NächstesEreignis(&e)
+        {
+            weiche e
+            {
+                /TasteGedrückt(t) =>
+                {
+                    weiche t/taste
+                    {
+                        /Escape => { ergo /KeinFehler. }
+                        /Links  => { drehung -= 0,2. }
+                        /Rechts => { drehung += 0,2. }
+                        /Hoch   => { neigung -= 0,2. }
+                        /Runter => { neigung += 0,2. }
+                        sonst   => {}
+                    }
+                }
+                /GrößeGeändert { /breite = gb; /höhe = gh } =>
+                {
+                    ## Minimiert ist die Größe 0: dann bleibt alles, wie es war
+                    neu | Fehler = einheit/GrößeSetzen(fläche; gb : 2; gh : 2).
+                    wenn neu/IstIo()
+                    {
+                        einheit/ZerstöreTextur(tiefe).
+                        t2; n |= einheit/ErstelleTextur(/Tiefe32F; gb : 2; gh : 2).
+                        wenn n/IstNio() { ergo n. }
+                        tiefe = t2.
+                    }
+                }
+                sonst => {}
+            }
+        }
+        wenn ¬fenster/IstOffen() { raus. }
+
+        ziel | Texturgriff = einheit/AktuelleTextur(fläche).
+        zb; zh |= einheit/TexturGröße(ziel).
+
+        jetzt | Dauer = uhr/Vergangen().
+        sekunden | D64 = jetzt/AlsSekunden().
+        drehung += D32(sekunden - bisher) * 0,8.
+        bisher = sekunden.
+
+        projektion | Mat4 = Mat4/Perspektive(1,0; D32(zb) : D32(zh); 0,1; 20).
+        sicht | Mat4 = Mat4/BlickAuf({ /x = 0; /y = 0; /z = 5 }; { /x = 0; /y = 0; /z = 0 }; { /x = 0; /y = 1; /z = 0 }).
+        dreh_x | Mat4 = Mat4/DrehungX(neigung).
+        dreh_y | Mat4 = Mat4/DrehungY(drehung).
+        welt | Mat4 = dreh_x/Mal(dreh_y).
+        matrix | Mat4 = projektion/Mal(sicht).
+        shader/matrix = matrix/Mal(welt).
+
+        einheit/RahmenBeginnen().
+        durchgang | Durchgang = { /farbe = ziel; /tiefe = /Etwas(tiefe);
+                                  /farbe_leeren = /Etwas(Farbe/Rgb(20; 24; 32)); /tiefe_leeren = /Etwas(1) }.
+        einheit/DurchgangBeginnen(&durchgang).
+        einheit/SetzeRohrleitung(rohr).
+        einheit/SetzeScheitelpuffer(ecken_puffer).
+        einheit/SetzeIndexpuffer(index_puffer; /Kurz).
+        einheit/SetzeBindungen(0; textur; abtaster).
+        einheit/ZeichneIndiziert(36).
+        einheit/DurchgangBeenden().
+        einheit/RahmenBeenden().
+        gezeigt | Fehler = einheit/Präsentieren(fläche).
+        wenn gezeigt/IstNio() { ergo gezeigt. }
+    }
+    ergo /KeinFehler.
+}
+
+Ausführen || () -> G32
+{
+    fenster; f |= Fenster/Öffnen(»SSS: Würfel«; 640; 480).
+    wenn f/IstNio()
+    {
+        #ausgabe »Kein Fenster auf diesem Ziel.«
+        ergo 0.
+    }
+    final fenster/Freigeben().
+    soft | Softwaregrafikeinheit = Softwaregrafikeinheit/Neu().
+    final soft/Freigeben().
+    fehler | Fehler = Laufen(&soft; &fenster).
+    wenn fehler/IstNio() { ergo 1. }
+    ergo 0.
+}

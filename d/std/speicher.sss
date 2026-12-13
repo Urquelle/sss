@@ -222,6 +222,30 @@ ElementeVerschieben || (ziel | [*]?T; quelle | [*]T; anzahl | N64)
     }
 }
 
+##* Die Bytes hinter einer Sicht, ohne Kopie; gilt so lange wie die Sicht selbst
+AlsBytes || (werte | []?T) -> []N8
+{
+    wenn werte/länge == 0
+    {
+        ergo {}.
+    }
+    ergo { /daten = ZeigerAlsBytes(werte/daten); /länge = werte/länge * TypGröße(T) }.
+}
+
+##* Liest einen Wert vom Typ `T` ab Byte `stelle` in der Byteordnung des Rechners; die Stelle muss
+##* nicht ausgerichtet sein. Hinter dem Ende hält das Programm an.
+LeseWert || (?T | typ; bytes | []N8; stelle | N64) -> T
+{
+    größe | N64 = TypGröße(T).
+    wenn stelle > bytes/länge ∨ bytes/länge - stelle < größe
+    {
+        StdKern/Panik(»LeseWert: hinter dem Ende«).
+    }
+    gelesen | T = {}.
+    SpeicherKopieren(ZeigerAlsBytes(&gelesen); bytes/daten + stelle; größe).
+    ergo gelesen.
+}
+
 ##* Legt eine unabhängige Kopie einer Sicht `[]T` an
 Dupliziere || (daten | []?T; wirt | *dyn Speicherwirt = umgebung/speicherwirt) -> (kopie | []T = {}; fehler | Fehler = /KeinFehler)
 {

@@ -1,0 +1,127 @@
+## Beispielprogramm: std/grafik — Grafikeinheit mit dem Software-Rasterer, ohne Fenster
+## Aufruf: e/sss d/beispiel_grafik.sss
+## Nativ:  e/sss --backend x64 -o e/grafik.exe d/beispiel_grafik.sss
+##
+## Zwei Dreiecke mit Tiefentest landen in einer Textur, die als Bild zurückgelesen und als Zeichen
+## ausgegeben wird. Dasselbe in einem Fenster zeigt `d/beispiel_wuerfel.sss`.
+
+#lade "std/grafik/software.sss"
+#lade "std/prüf.sss"
+
+BREITE || 40.
+HÖHE   || 16.
+
+Scheitel || schablone
+{
+    x, y, z | D32.
+}
+
+## Ein Shader ist eine `schablone`; ihre Felder sind die Uniforms
+Einfarbig || schablone
+{
+    matrix | Mat4.
+    farbe  | Vek4.
+}
+
+impl Shader für Einfarbig
+{
+    Scheitel || (*ego; ein | *Scheiteleingabe) -> Scheitelausgabe
+    {
+        aus | Scheitelausgabe = {}.
+        ort | Vek4 = ein/werte[0].
+        aus/ort = ego/matrix/MalVek4(ort).
+        ergo aus.
+    }
+
+    Fragment || (*ego; ein | *Fragmenteingabe) -> Option[Vek4]
+    {
+        ergo /Etwas(ego/farbe).
+    }
+}
+
+Zeichnen || (einheit | *dyn Grafikeinheit)
+{
+    ## Zwei Dreiecke, das zweite liegt näher und zeigt nach unten
+    ecken | [6]Scheitel = {}.
+    ecken[0] = { /x = -0,9; /y = -0,9; /z = 0,7 }.
+    ecken[1] = { /x = 0,7;  /y = -0,9; /z = 0,7 }.
+    ecken[2] = { /x = -0,1; /y = 0,9;  /z = 0,7 }.
+    ecken[3] = { /x = -0,6; /y = 0,6;  /z = 0,3 }.
+    ecken[4] = { /x = 0,3;  /y = -0,7; /z = 0,3 }.
+    ecken[5] = { /x = 0,9;  /y = 0,6;  /z = 0,3 }.
+    sicht | []Scheitel = { /daten = ecken/daten; /länge = 6 }.
+
+    puffer; f |= einheit/ErstellePuffer(6 * TypGröße(Scheitel)).
+    PrüfeFehler(f; /KeinFehler).
+    einheit/SchreibePuffer(puffer; AlsBytes(sicht)).
+
+    ziel; g |= einheit/ErstelleTextur(/Rgba8; BREITE; HÖHE).
+    PrüfeFehler(g; /KeinFehler).
+    tiefe; h |= einheit/ErstelleTextur(/Tiefe32F; BREITE; HÖHE).
+    PrüfeFehler(h; /KeinFehler).
+
+    shader | Einfarbig = { /matrix = Mat4/Identität() }.
+    griff; i |= einheit/ErstelleShader(&shader).
+    PrüfeFehler(i; /KeinFehler).
+
+    beschreibung | Rohrleitungsbeschreibung = {}.
+    beschreibung/shader = griff.
+    beschreibung/layout/abstand = TypGröße(Scheitel).
+    beschreibung/layout/Attribut(/Zahl3; 0).
+    beschreibung/tiefentest = wahr.
+    rohr; j |= einheit/ErstelleRohrleitung(&beschreibung).
+    PrüfeFehler(j; /KeinFehler).
+
+    einheit/RahmenBeginnen().
+    durchgang | Durchgang = { /farbe = ziel; /tiefe = /Etwas(tiefe);
+                              /farbe_leeren = /Etwas(Farbe/Rgb(0; 0; 0)); /tiefe_leeren = /Etwas(1) }.
+    einheit/DurchgangBeginnen(&durchgang).
+    einheit/SetzeRohrleitung(rohr).
+    einheit/SetzeScheitelpuffer(puffer).
+
+    ## Der Feldwert zum Zeitpunkt von `Zeichne` gilt: erst rot, dann grün
+    shader/farbe = { /x = 1; /y = 0; /z = 0; /w = 1 }.
+    einheit/Zeichne(3).
+    shader/farbe = { /x = 0; /y = 1; /z = 0; /w = 1 }.
+    einheit/Zeichne(3; 3).
+
+    einheit/DurchgangBeenden().
+    einheit/RahmenBeenden().
+
+    bild; k |= einheit/LeseTextur(ziel).
+    PrüfeFehler(k; /KeinFehler).
+    final bild/Freigeben().
+    Ausgeben(&bild).
+}
+
+## Rot als '#', Grün als 'o', der Rest als '.'
+Ausgeben || (bild | *Bild)
+{
+    für y | 0..bild/höhe
+    {
+        reihe | []Farbe = bild/Zeile(y).
+        zeile | [64]N8 = {}.
+        für x | 0..bild/breite
+        {
+            zeile[x] = 46.
+            wenn reihe[x]/r > 0 { zeile[x] = 35. }
+            wenn reihe[x]/g > 0 { zeile[x] = 111. }
+        }
+        als_text | Text = { /daten = zeile/daten; /länge = bild/breite }.
+        AusgabeZeile(»{}«; als_text).
+    }
+}
+
+Ausführen || () -> G32
+{
+    ## Aus einem festen Puffer: so läuft das Beispiel auch im Playground (WebAssembly hat keine Halde)
+    speicher | [131072]N8.
+    arena | Arenawirt = Arenawirt/Neu(speicher).
+    mit umgebung/speicherwirt = &arena
+    {
+        soft | Softwaregrafikeinheit = Softwaregrafikeinheit/Neu().
+        final soft/Freigeben().
+        Zeichnen(&soft).
+    }
+    ergo 0.
+}

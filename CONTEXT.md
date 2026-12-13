@@ -183,7 +183,7 @@ Fenster des Betriebssystems mit eigener Ereignisschlange (`variante Ereignis`), 
 _Avoid_: Window, GUI-Handle
 
 **Grafikeinheit** (`d/std/grafik/`, `k/stdlib.md` 7.4):
-Plattformübergreifender Low-Level-GPU-Vertrag der Standardbibliothek mit Wert-Griffen (Generation), ohne eigenes Hauptbild: gezeichnet wird in Texturen, ein Fenster liefert sie über eine **Oberfläche**. Shader sind gewöhnliches SSS (`impl Shader`); Backends sind die `Softwaregrafikeinheit` (3D-Software-Rasterizer) und später D3D12 und Vulkan.
+Plattformübergreifender Low-Level-GPU-Vertrag der Standardbibliothek mit Wert-Griffen (Generation), ohne eigenes Hauptbild: gezeichnet wird in Texturen, ein Fenster liefert sie über eine **Oberfläche**. Shader sind gewöhnliches SSS (`impl Shader`); Backends sind die `Softwaregrafikeinheit` (3D-Software-Rasterizer) und später D3D12 und Vulkan. Die Griffe heißen `Puffergriff`, `Texturgriff`, `Abtastergriff`, `Shadergriff`, `Rohrleitungsgriff` und `Oberfläche`; der `Oberflächengriff` ist dagegen der Griff des Betriebssystems auf ein Fenster.
 _Avoid_: GrafikGerät, GraphicsDevice
 
 **Standardfehler (`Kern/Fehler`) & `Mit...`-Verträge** (`d/std/kern.sss`):

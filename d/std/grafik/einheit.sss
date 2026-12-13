@@ -1,0 +1,351 @@
+## Standardmodul: Grafikeinheit — die Schnittstelle zur Grafikausgabe (k/stdlib.md 7.4 und 7.5)
+##
+## Einbinden mit:  #lade "std/grafik/einheit.sss"   (samt Rechner-Backend: "std/grafik/software.sss")
+##
+## Ressourcen sind Wert-Griffe mit Generation: Ein zerstörter Griff bleibt ungültig, auch wenn der
+## Platz neu belegt wird. Gezeichnet wird immer in Texturen; ein Fenster bekommt eine `Oberfläche`,
+## die je Rahmen die Farbtextur liefert. Der Ursprung von Texturen, Sichtfeld und Schnittbereich liegt
+## oben links, der Clip-Raum hat y nach oben und die Tiefe 0..1, Vorderseiten laufen gegen den
+## Uhrzeigersinn.
+##
+## Fehlende Mittel (Speicher, Größe) kommen als `Fehler` zurück; Programmierfehler (veralteter Griff,
+## `Zeichne` außerhalb eines Durchgangs, Index außerhalb eines Puffers) halten das Programm an.
+
+#lade "bild.sss"
+#lade "../fenster.sss"
+#lade "../mathe.sss"
+
+## ---------------------------------------------------------------------------
+## Griffe
+## ---------------------------------------------------------------------------
+
+Puffergriff       || schablone { kennung | N32. generation | N32. }
+Texturgriff       || schablone { kennung | N32. generation | N32. }
+Abtastergriff     || schablone { kennung | N32. generation | N32. }
+Shadergriff       || schablone { kennung | N32. generation | N32. }
+Rohrleitungsgriff || schablone { kennung | N32. generation | N32. }
+
+##* Griff der Bildfolge eines Fensters (Swapchain)
+Oberfläche        || schablone { kennung | N32. generation | N32. }
+
+## ---------------------------------------------------------------------------
+## Beschreibungen
+## ---------------------------------------------------------------------------
+
+##* Größter Puffer in Bytes
+PUFFER_GRÖSSE_MAX || 268435456.
+
+##* `Rgba8` hält Farben, `Tiefe32F` eine Tiefe je Pixel (neu angelegt überall 1)
+Texturformat || variante
+{
+    Rgba8.
+    Tiefe32F.
+}
+
+Filterart || variante
+{
+    Nächster.
+    Linear.
+}
+
+##* Was außerhalb von 0..1 gelesen wird: der Rand oder die Textur noch einmal
+Randart || variante
+{
+    Klemmen.
+    Wiederholen.
+}
+
+Abtasterbeschreibung || schablone
+{
+    filter | Filterart.
+    rand   | Randart.
+}
+
+##* Aufbau eines Attributs im Scheitelpuffer: 1 bis 4 `D32` oder eine `Farbe` (4 × `N8`, gelesen
+##* als 0..1). Fehlende Anteile sind 0, der vierte ist 1.
+Attributformat || variante
+{
+    Zahl1.
+    Zahl2.
+    Zahl3.
+    Zahl4.
+    Farbe8.
+}
+
+Scheitelattribut || schablone
+{
+    format  | Attributformat.
+    versatz | N64.
+}
+
+##* Aufbau eines Scheitels: `abstand` Bytes je Scheitel; das i-te Attribut landet in `ein/werte[i]`
+Scheitellayout || schablone
+{
+    abstand   | N64.
+    anzahl    | N64.
+    attribute | [8]Scheitelattribut.
+}
+
+impl Scheitellayout
+{
+    ##* Fügt das nächste Attribut an, `versatz` Bytes hinter dem Anfang des Scheitels
+    Attribut || (*ego; format | Attributformat; versatz | N64)
+    {
+        wenn ego/anzahl >= 8 { StdKern/Panik(»Grafikeinheit: höchstens 8 Attribute«). }
+        ego/attribute[ego/anzahl] = { /format = format; /versatz = versatz }.
+        ego/anzahl += 1.
+    }
+}
+
+##* Alles, was für `Zeichne` feststeht
+Rohrleitungsbeschreibung || schablone
+{
+    shader     | Shadergriff.
+    layout     | Scheitellayout.
+    ##* Wie viele `werte` der Scheitelausgabe zum Fragment interpoliert werden (0..8)
+    übergaben  | N64.
+    ##* Ein Pixel wird nur gezeichnet, wenn es näher liegt als das vorhandene; braucht eine
+    ##* Tiefentextur im Durchgang und schreibt dessen Tiefe
+    tiefentest | Bool.
+    rückseiten_ausblenden | Bool.
+    ##* Alpha-Mischung mit dem vorhandenen Pixel
+    mischung   | Bool.
+}
+
+##* Breite der Werte im Indexpuffer: `Voll` = `N32`, `Kurz` = `N16`
+Indexart || variante
+{
+    Voll.
+    Kurz.
+}
+
+##* Abbildung des Clip-Raums auf Pixel
+Sichtfeld || schablone
+{
+    x, y        | D32.
+    breite, höhe | D32.
+}
+
+##* Außerhalb davon wird nichts gezeichnet
+Schnittbereich || schablone
+{
+    x, y        | N64.
+    breite, höhe | N64.
+}
+
+##* Ziele eines Durchgangs. Ohne `…_leeren` bleibt der Inhalt stehen.
+Durchgang || schablone
+{
+    farbe        | Texturgriff.
+    tiefe        | Option[Texturgriff].
+    farbe_leeren | Option[Farbe].
+    tiefe_leeren | Option[D32].
+}
+
+## ---------------------------------------------------------------------------
+## Shader
+## ---------------------------------------------------------------------------
+
+Scheiteleingabe || schablone
+{
+    nummer | N32.
+    werte  | [8]Vek4.
+}
+
+Scheitelausgabe || schablone
+{
+    ##* Ort im Clip-Raum
+    ort   | Vek4.
+    werte | [8]Vek4.
+}
+
+## Eine gebundene Textur, wie ein Fragment-Shader auf dem Rechner sie liest
+Texturplatz || schablone
+{
+    pixel  | []Farbe.
+    tiefen | []D32.
+    breite | N64.
+    höhe   | N64.
+    art    | Abtasterbeschreibung.
+}
+
+Fragmenteingabe || schablone
+{
+    ##* x und y: Pixelmitte; z: Tiefe; w: 1 : w aus dem Clip-Raum
+    ort    | Vek4.
+    werte  | [8]Vek4.
+    plätze | [4]Texturplatz.
+}
+
+## Stelle eines Texels auf einer Achse; `stelle` liegt höchstens eine Breite daneben
+TexelStelle || (stelle | G64; anzahl | G64; rand | Randart) -> N64
+{
+    s | G64 = stelle.
+    weiche rand
+    {
+        /Klemmen     =>
+        {
+            wenn s < 0 { s = 0. }
+            wenn s >= anzahl { s = anzahl - 1. }
+        }
+        /Wiederholen =>
+        {
+            solange s < 0 { s += anzahl. }
+            solange s >= anzahl { s -= anzahl. }
+        }
+    }
+    ergo N64(s).
+}
+
+## Bringt eine Koordinate in einen Bereich, in dem sie sicher zur Ganzzahl wird
+TexelKoordinate || (u | D32; rand | Randart) -> D32
+{
+    weiche rand
+    {
+        /Klemmen     =>
+        {
+            wenn u < -1 { ergo -1. }
+            wenn u > 2 { ergo 2. }
+        }
+        /Wiederholen =>
+        {
+            ## Jenseits davon hat D32 keine Nachkommastellen mehr
+            wenn u > 8388608 ∨ u < -8388608 { ergo 0. }
+            ergo u - Boden(u).
+        }
+    }
+    ergo u.
+}
+
+impl Texturplatz
+{
+    Texel || (*ego; x | G64; y | G64) -> Vek4
+    {
+        sx | N64 = TexelStelle(x; G64(ego/breite); ego/art/rand).
+        sy | N64 = TexelStelle(y; G64(ego/höhe); ego/art/rand).
+        i | N64 = sy * ego/breite + sx.
+        wenn ego/tiefen/länge > 0
+        {
+            ergo { /x = ego/tiefen[i]; /y = 0; /z = 0; /w = 1 }.
+        }
+        f | Farbe = ego/pixel[i].
+        teil | D32 = 1,0 : 255,0.
+        ergo { /x = D32(f/r) * teil; /y = D32(f/g) * teil; /z = D32(f/b) * teil; /w = D32(f/a) * teil }.
+    }
+}
+
+impl Fragmenteingabe
+{
+    ##* Liest die Textur am Platz 0..3; `uv` (0;0) ist oben links, (1;1) unten rechts.
+    ##* Eine Tiefentextur liefert die Tiefe in `x`.
+    Abtaste || (*ego; platz | N64; uv | Vek2) -> Vek4
+    {
+        wenn platz >= 4 { StdKern/Panik(»Grafikeinheit: es gibt die Texturplätze 0..3«). }
+        t | *Texturplatz = &ego/plätze[platz].
+        wenn t/breite == 0 { StdKern/Panik(»Grafikeinheit: am Texturplatz ist nichts gebunden«). }
+        x | D32 = TexelKoordinate(uv/x; t/art/rand) * D32(t/breite).
+        y | D32 = TexelKoordinate(uv/y; t/art/rand) * D32(t/höhe).
+        weiche t/art/filter
+        {
+            /Nächster =>
+            {
+                ergo t/Texel(G64(Boden(x)); G64(Boden(y))).
+            }
+            /Linear   =>
+            {
+                x -= 0,5.
+                y -= 0,5.
+                links | D32 = Boden(x).
+                oben  | D32 = Boden(y).
+                ix | G64 = G64(links).
+                iy | G64 = G64(oben).
+                a | Vek4 = t/Texel(ix; iy).
+                b | Vek4 = t/Texel(ix + 1; iy).
+                c | Vek4 = t/Texel(ix; iy + 1).
+                d | Vek4 = t/Texel(ix + 1; iy + 1).
+                oben_gemischt | Vek4 = a/Mischen(b; x - links).
+                unten_gemischt | Vek4 = c/Mischen(d; x - links).
+                ergo oben_gemischt/Mischen(unten_gemischt; y - oben).
+            }
+        }
+        ergo {}.
+    }
+}
+
+##* Ein Shader ist eine `schablone`, deren Felder die Uniforms sind. Es gilt der Feldwert zum
+##* Zeitpunkt von `Zeichne`.
+Shader || vertrag
+{
+    Scheitel || (*ego; ein | *Scheiteleingabe) -> Scheitelausgabe.
+    ##* `/Nichts` verwirft den Pixel
+    Fragment || (*ego; ein | *Fragmenteingabe) -> Option[Vek4].
+}
+
+## ---------------------------------------------------------------------------
+## Die Grafikeinheit
+## ---------------------------------------------------------------------------
+
+Grafikeinheit || vertrag
+{
+    ##* Genullter Puffer. Fehler: `UngültigeGröße`, `KeinSpeicher`
+    ErstellePuffer || (*ego; größe | N64) -> (puffer | Puffergriff = {}; fehler | Fehler = /KeinFehler).
+    ##* Schreibt `daten` ab Byte `ab`; alles muss in den Puffer passen
+    SchreibePuffer || (*ego; puffer | Puffergriff; daten | []N8; ab | N64 = 0).
+    ZerstörePuffer || (*ego; puffer | Puffergriff).
+
+    ##* Fehler: `UngültigeGröße`, `KeinSpeicher`
+    ErstelleTextur || (*ego; format | Texturformat; breite | N64; höhe | N64)
+        -> (textur | Texturgriff = {}; fehler | Fehler = /KeinFehler).
+    ##* Füllt eine `Rgba8`-Textur mit einem gleich großen Bild
+    SchreibeTextur || (*ego; textur | Texturgriff; bild | *Bild).
+    ##* Kopie einer `Rgba8`-Textur als Bild. Fehler: `KeinSpeicher`
+    LeseTextur || (*ego; textur | Texturgriff; wirt | *dyn Speicherwirt = umgebung/speicherwirt)
+        -> (bild | Bild = {}; fehler | Fehler = /KeinFehler).
+    TexturGröße || (*ego; textur | Texturgriff) -> (breite | N64; höhe | N64).
+    ZerstöreTextur || (*ego; textur | Texturgriff).
+
+    ErstelleAbtaster || (*ego; art | Abtasterbeschreibung)
+        -> (abtaster | Abtastergriff = {}; fehler | Fehler = /KeinFehler).
+    ZerstöreAbtaster || (*ego; abtaster | Abtastergriff).
+
+    ##* Der Shader muss leben, solange der Griff benutzt wird
+    ErstelleShader || (*ego; shader | *dyn Shader) -> (griff | Shadergriff = {}; fehler | Fehler = /KeinFehler).
+    ZerstöreShader || (*ego; shader | Shadergriff).
+
+    ErstelleRohrleitung || (*ego; beschreibung | *Rohrleitungsbeschreibung)
+        -> (rohrleitung | Rohrleitungsgriff = {}; fehler | Fehler = /KeinFehler).
+    ZerstöreRohrleitung || (*ego; rohrleitung | Rohrleitungsgriff).
+
+    ##* Oberfläche in der Größe des Fensters; `fenster` muss so lange leben wie sie.
+    ##* Fehler: `UngültigesArgument` (kein offenes Fenster), `KeinSpeicher`
+    ErstelleOberfläche || (*ego; fenster | *Fenster)
+        -> (oberfläche | Oberfläche = {}; fehler | Fehler = /KeinFehler).
+    ##* Nach `/GrößeGeändert`: ruft das Programm. Die bisherige Farbtextur wird ungültig.
+    ##* Fehler: `UngültigeGröße` (auch 0 beim Minimieren; dann bleibt alles, wie es war), `KeinSpeicher`
+    GrößeSetzen || (*ego; oberfläche | Oberfläche; breite | N64; höhe | N64) -> Fehler.
+    ##* Die Farbtextur, in die dieser Rahmen zeichnet
+    AktuelleTextur || (*ego; oberfläche | Oberfläche) -> Texturgriff.
+    ##* Zeigt die Farbtextur im Fenster; außerhalb eines Rahmens
+    Präsentieren || (*ego; oberfläche | Oberfläche) -> Fehler.
+    ZerstöreOberfläche || (*ego; oberfläche | Oberfläche).
+
+    RahmenBeginnen || (*ego).
+    ##* Beginnt mit Sichtfeld und Schnittbereich über das ganze Ziel und ohne gesetzte Ressourcen
+    DurchgangBeginnen || (*ego; durchgang | *Durchgang).
+    SetzeSichtfeld || (*ego; sichtfeld | Sichtfeld).
+    SetzeSchnittbereich || (*ego; bereich | Schnittbereich).
+    SetzeRohrleitung || (*ego; rohrleitung | Rohrleitungsgriff).
+    SetzeScheitelpuffer || (*ego; puffer | Puffergriff; versatz | N64 = 0).
+    SetzeIndexpuffer || (*ego; puffer | Puffergriff; art | Indexart = /Voll).
+    ##* Bindet Textur und Abtaster an einen der Plätze 0..3
+    SetzeBindungen || (*ego; platz | N64; textur | Texturgriff; abtaster | Abtastergriff).
+    ##* Zeichnet Dreiecke aus `anzahl` Scheiteln ab `erster`
+    Zeichne || (*ego; anzahl | N64; erster | N64 = 0).
+    ##* Wie `Zeichne`, die Scheitelnummern stehen im Indexpuffer; `basis` kommt dazu
+    ZeichneIndiziert || (*ego; anzahl | N64; erster | N64 = 0; basis | G64 = 0).
+    DurchgangBeenden || (*ego).
+    RahmenBeenden || (*ego).
+
+    ##* Gibt alle Ressourcen der Einheit zurück
+    Freigeben || (*ego).
+}

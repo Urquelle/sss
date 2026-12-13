@@ -7,6 +7,8 @@ Das Format orientiert sich an [Keep a Changelog](https://keepachangelog.com/de/1
 ## [Unreleased]
 
 ### Hinzugefügt
+- **`std/grafik/einheit.sss` und `std/grafik/software.sss` (`sss-heb.3`), in VM, nativ und WebAssembly:** der Vertrag `Grafikeinheit` mit Wert-Griffen samt Generation für Puffer, Texturen (`Rgba8`, `Tiefe32F`), Abtaster, Shader, Rohrleitungen und Oberflächen; Shader sind gewöhnliches SSS (`impl Shader`). Die `Softwaregrafikeinheit` rastert Dreiecke mit Beschneiden, perspektivisch richtiger Interpolation, Tiefentest, Rückseiten-Ausblendung, Alpha-Mischung und Textur-Abtastung nach den Regeln von D3D12. Flüssig ist sie nur nativ; in der VM reicht das Befehlsbudget eines Laufs für kleine Bilder. Beispiele `d/beispiel_grafik.sss` und `d/beispiel_wuerfel.sss` (Fenster).
+- **`std/speicher.sss`:** `AlsBytes(sicht)` liefert die Bytes hinter einer Sicht, `LeseWert(T; bytes; stelle)` liest einen Wert von beliebiger Stelle.
 - **`std/fenster.sss` (`sss-heb.2`), Windows x64, in der VM und nativ:** `Fenster` mit eigener Ereignisschlange (`NächstesEreignis`, `WarteAufEreignis`), `variante Ereignis` und `Taste`, Anzeige eines `Bild`es mit nächstem Nachbarn (`Zeige`), Maße in echten Pixeln, mehrere Fenster, `Oberflächengriff`. Auf anderen Zielen liefert `Öffnen` den Fehler `NichtUnterstützt` (X11: `sss-heb.5`). Beispiel `d/beispiel_fenster.sss`, ein Fenster zum Malen.
 - **`std/grafik/bild.sss` (`sss-heb.1`, erster Schritt der Stufe 5):** `Farbe` und `Bild` (RGBA8, Ursprung oben links), BMP (24/32 Bit) und PPM (P6) lesen und schreiben, in VM, nativ und WebAssembly. Konzept der ganzen Stufe in `k/stdlib.md` 7. Beispiel `d/beispiel_bild.sss`.
 - **Standardbibliothek Stufe 4 (`sss-ng5.8`)**, in VM, nativ und WebAssembly:

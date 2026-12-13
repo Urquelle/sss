@@ -1,0 +1,641 @@
+## Prüfprogramm (t/stdlib_prüfungen.c): std/grafik/einheit und software (sss-heb.3)
+
+#lade "std/grafik/software.sss"
+#lade "std/prüf.sss"
+
+## Ein Scheitel mit Ort im Clip-Raum (samt w) und vier Werten
+Punkt || schablone
+{
+    x, y, z, w | D32.
+    a, b, c, d | D32.
+}
+
+## Gibt `werte[0]` als Farbe aus, mal `farbe`
+Schlicht || schablone
+{
+    farbe | Vek4.
+}
+
+impl Shader für Schlicht
+{
+    Scheitel || (*ego; ein | *Scheiteleingabe) -> Scheitelausgabe
+    {
+        aus | Scheitelausgabe = {}.
+        aus/ort = ein/werte[0].
+        aus/werte[0] = ein/werte[1].
+        ergo aus.
+    }
+
+    Fragment || (*ego; ein | *Fragmenteingabe) -> Option[Vek4]
+    {
+        v | Vek4 = ein/werte[0].
+        ergo /Etwas(v/Mal(ego/farbe)).
+    }
+}
+
+## Ein Dreieck über das ganze Ziel, ohne Scheitelpuffer
+Vollbild || schablone
+{
+    farbe | Vek4.
+}
+
+impl Shader für Vollbild
+{
+    Scheitel || (*ego; ein | *Scheiteleingabe) -> Scheitelausgabe
+    {
+        aus | Scheitelausgabe = {}.
+        aus/ort = { /x = -1; /y = -1; /z = 0,5; /w = 1 }.
+        wenn ein/nummer == 1 { aus/ort/x = 3. }
+        wenn ein/nummer == 2 { aus/ort/y = 3. }
+        ergo aus.
+    }
+
+    Fragment || (*ego; ein | *Fragmenteingabe) -> Option[Vek4]
+    {
+        ergo /Etwas(ego/farbe).
+    }
+}
+
+## Liest die Textur am Platz 0 an den Koordinaten `werte[0]`; durchsichtige Pixel fallen weg
+Texturiert || schablone
+{
+    unbenutzt | N32.
+}
+
+impl Shader für Texturiert
+{
+    Scheitel || (*ego; ein | *Scheiteleingabe) -> Scheitelausgabe
+    {
+        aus | Scheitelausgabe = {}.
+        aus/ort = ein/werte[0].
+        aus/werte[0] = ein/werte[1].
+        ergo aus.
+    }
+
+    Fragment || (*ego; ein | *Fragmenteingabe) -> Option[Vek4]
+    {
+        v | Vek4 = ein/werte[0].
+        uv | Vek2 = { /x = v/x; /y = v/y }.
+        f | Vek4 = ein/Abtaste(0; uv).
+        wenn f/w == 0 { ergo /Nichts. }
+        ergo /Etwas(f).
+    }
+}
+
+## Die Bühne: ein Ziel von 8 mal 8 Pixeln mit Tiefe
+Bühne || schablone
+{
+    soft     | Softwaregrafikeinheit.
+    ziel     | Texturgriff.
+    tiefe    | Texturgriff.
+    schlicht | Schlicht.
+    rohr     | Rohrleitungsgriff.
+}
+
+SEITE || 8.
+
+Scheitellayout_Punkt || () -> Scheitellayout
+{
+    layout | Scheitellayout = {}.
+    layout/abstand = TypGröße(Punkt).
+    layout/Attribut(/Zahl4; 0).
+    layout/Attribut(/Zahl4; 16).
+    ergo layout.
+}
+
+Rohr || (b | *Bühne; shader | *dyn Shader; tiefentest | Bool; ausblenden | Bool; mischung | Bool) -> Rohrleitungsgriff
+{
+    griff; f |= b/soft/ErstelleShader(shader).
+    PrüfeFehler(f; /KeinFehler).
+    beschreibung | Rohrleitungsbeschreibung = {}.
+    beschreibung/shader = griff.
+    beschreibung/layout = Scheitellayout_Punkt().
+    beschreibung/übergaben = 1.
+    beschreibung/tiefentest = tiefentest.
+    beschreibung/rückseiten_ausblenden = ausblenden.
+    beschreibung/mischung = mischung.
+    rohr; g |= b/soft/ErstelleRohrleitung(&beschreibung).
+    PrüfeFehler(g; /KeinFehler).
+    ergo rohr.
+}
+
+Aufbauen || (b | *Bühne)
+{
+    ziel; f |= b/soft/ErstelleTextur(/Rgba8; SEITE; SEITE).
+    PrüfeFehler(f; /KeinFehler).
+    tiefe; g |= b/soft/ErstelleTextur(/Tiefe32F; SEITE; SEITE).
+    PrüfeFehler(g; /KeinFehler).
+    b/ziel = ziel.
+    b/tiefe = tiefe.
+    b/schlicht = { /farbe = { /x = 1; /y = 1; /z = 1; /w = 1 } }.
+    b/rohr = Rohr(b; &b/schlicht; unwahr; unwahr; unwahr).
+}
+
+Puffer || (b | *Bühne; punkte | []Punkt) -> Puffergriff
+{
+    bytes | []N8 = AlsBytes(punkte).
+    p; f |= b/soft/ErstellePuffer(bytes/länge).
+    PrüfeFehler(f; /KeinFehler).
+    b/soft/SchreibePuffer(p; bytes).
+    ergo p.
+}
+
+Beginne || (b | *Bühne)
+{
+    b/soft/RahmenBeginnen().
+    durchgang | Durchgang = { /farbe = b/ziel; /tiefe = /Etwas(b/tiefe);
+                              /farbe_leeren = /Etwas(Farbe/Rgb(0; 0; 0)); /tiefe_leeren = /Etwas(1) }.
+    b/soft/DurchgangBeginnen(&durchgang).
+}
+
+Ende || (b | *Bühne)
+{
+    b/soft/DurchgangBeenden().
+    b/soft/RahmenBeenden().
+}
+
+## Zeichnet `punkte` mit der Rohrleitung in einen frischen Durchgang
+Male || (b | *Bühne; rohr | Rohrleitungsgriff; punkte | []Punkt)
+{
+    p | Puffergriff = Puffer(b; punkte).
+    Beginne(b).
+    b/soft/SetzeRohrleitung(rohr).
+    b/soft/SetzeScheitelpuffer(p).
+    b/soft/Zeichne(punkte/länge).
+    Ende(b).
+    b/soft/ZerstörePuffer(p).
+}
+
+Lies || (b | *Bühne) -> Bild
+{
+    bild; f |= b/soft/LeseTextur(b/ziel).
+    PrüfeFehler(f; /KeinFehler).
+    ergo bild.
+}
+
+Pixel || (bild | *Bild; x | N64; y | N64) -> Farbe
+{
+    zeile | []Farbe = bild/Zeile(y).
+    ergo zeile[x].
+}
+
+PrüfeFarbe || (bild | *Bild; x | N64; y | N64; r | N8; g | N8; b | N8; name | Text)
+{
+    f | Farbe = Pixel(bild; x; y).
+    PrüfeGleich(N32(f/r); N32(r); name).
+    PrüfeGleich(N32(f/g); N32(g); name).
+    PrüfeGleich(N32(f/b); N32(b); name).
+}
+
+## Ein Punkt mit w = 1 und einer Farbe
+P || (x | D32; y | D32; z | D32; r | D32; g | D32; bl | D32) -> Punkt
+{
+    ergo { /x = x; /y = y; /z = z; /w = 1; /a = r; /b = g; /c = bl; /d = 1 }.
+}
+
+## Ein Rechteck im Clip-Raum als zwei Dreiecke gegen den Uhrzeigersinn
+Rechteck || (ziel | []Punkt; x0 | D32; y0 | D32; x1 | D32; y1 | D32; z | D32; r | D32; g | D32; b | D32)
+{
+    ziel[0] = P(x0; y0; z; r; g; b).
+    ziel[1] = P(x1; y0; z; r; g; b).
+    ziel[2] = P(x1; y1; z; r; g; b).
+    ziel[3] = P(x0; y0; z; r; g; b).
+    ziel[4] = P(x1; y1; z; r; g; b).
+    ziel[5] = P(x0; y1; z; r; g; b).
+}
+
+## Wie viele Pixel die Farbe haben
+Zähle || (bild | *Bild; farbe | Farbe) -> N64
+{
+    anzahl | N64 = 0.
+    alle | []Farbe = bild/Pixel().
+    für i | 0..alle/länge
+    {
+        wenn alle[i]/IstGleich(&farbe) { anzahl += 1. }
+    }
+    ergo anzahl.
+}
+
+RegelnPrüfen || (b | *Bühne)
+{
+    feld | [6]Punkt = {}.
+    punkte | []Punkt = { /daten = feld/daten; /länge = 6 }.
+
+    ## Zwei Dreiecke füllen das Ziel; halb durchsichtig gemischt trifft jedes Pixel genau einmal
+    mischend | Rohrleitungsgriff = Rohr(b; &b/schlicht; unwahr; unwahr; wahr).
+    b/schlicht/farbe = { /x = 1; /y = 1; /z = 1; /w = 0,5 }.
+    Rechteck(punkte; -1; -1; 1; 1; 0; 1; 0; 0).
+    Male(b; mischend; punkte).
+    b/schlicht/farbe = { /x = 1; /y = 1; /z = 1; /w = 1 }.
+    bild | Bild = Lies(b).
+    PrüfeGleich(Zähle(&bild; { /r = 128; /g = 0; /b = 0; /a = 255 }); 64; »jedes Pixel genau einmal«).
+    bild/Freigeben().
+
+    ## Oben-links-Regel: die Kanten laufen genau durch Pixelmitten (0,5 und 4,5)
+    Rechteck(punkte; -0,875; -0,125; 0,125; 0,875; 0; 0; 1; 0).
+    Male(b; b/rohr; punkte).
+    bild = Lies(b).
+    PrüfeGleich(Zähle(&bild; Farbe/Rgb(0; 255; 0)); 16; »Oben-links-Regel: 4 mal 4«).
+    PrüfeFarbe(&bild; 0; 0; 0; 255; 0; »oben links gehört dazu«).
+    PrüfeFarbe(&bild; 4; 4; 0; 0; 0; »unten rechts nicht«).
+    bild/Freigeben().
+
+    ## Rückseiten: ein Dreieck im Uhrzeigersinn
+    drei | [3]Punkt = {}.
+    drei[0] = P(-1; -1; 0; 1; 1; 1).
+    drei[1] = P(0; 1; 0; 1; 1; 1).
+    drei[2] = P(1; -1; 0; 1; 1; 1).
+    dreieck | []Punkt = { /daten = drei/daten; /länge = 3 }.
+    ausblendend | Rohrleitungsgriff = Rohr(b; &b/schlicht; unwahr; wahr; unwahr).
+    weiß | Farbe = Farbe/Rgb(255; 255; 255).
+    Male(b; ausblendend; dreieck).
+    bild = Lies(b).
+    PrüfeGleich(Zähle(&bild; weiß); 0; »Rückseite ausgeblendet«).
+    bild/Freigeben().
+    Male(b; b/rohr; dreieck).
+    bild = Lies(b).
+    PrüfeWahr(Zähle(&bild; weiß) > 0; »ohne Ausblendung sichtbar«).
+    bild/Freigeben().
+    drei[1] = P(1; -1; 0; 1; 1; 1).
+    drei[2] = P(0; 1; 0; 1; 1; 1).
+    Male(b; ausblendend; dreieck).
+    bild = Lies(b).
+    PrüfeWahr(Zähle(&bild; weiß) > 0; »Vorderseite gegen den Uhrzeigersinn«).
+    bild/Freigeben().
+}
+
+TiefePrüfen || (b | *Bühne)
+{
+    feld | [12]Punkt = {}.
+    punkte | []Punkt = { /daten = feld/daten; /länge = 12 }.
+    nah | []Punkt = { /daten = feld/daten; /länge = 6 }.
+    fern | []Punkt = { /daten = feld/daten + 6; /länge = 6 }.
+    rohr | Rohrleitungsgriff = Rohr(b; &b/schlicht; wahr; unwahr; unwahr).
+    ## Das nahe Rechteck zuerst: das ferne darf es nicht überdecken
+    Rechteck(nah; -1; -1; 0; 1; 0,25; 1; 0; 0).
+    Rechteck(fern; -1; -1; 1; 1; 0,75; 0; 0; 1).
+    Male(b; rohr; punkte).
+    bild | Bild = Lies(b).
+    PrüfeFarbe(&bild; 1; 3; 255; 0; 0; »nah bleibt«).
+    PrüfeFarbe(&bild; 6; 3; 0; 0; 255; »fern daneben«).
+    bild/Freigeben().
+    Male(b; b/rohr; punkte).
+    bild = Lies(b).
+    PrüfeFarbe(&bild; 1; 3; 0; 0; 255; »ohne Tiefentest gewinnt das spätere«).
+    bild/Freigeben().
+}
+
+BeschneidenPrüfen || (b | *Bühne)
+{
+    weiß | Farbe = Farbe/Rgb(255; 255; 255).
+    drei | [3]Punkt = {}.
+    punkte | []Punkt = { /daten = drei/daten; /länge = 3 }.
+
+    ## Weit über das Ziel hinaus
+    drei[0] = P(-100; -100; 0; 1; 1; 1).
+    drei[1] = P(100; -100; 0; 1; 1; 1).
+    drei[2] = P(0; 100; 0; 1; 1; 1).
+    Male(b; b/rohr; punkte).
+    bild | Bild = Lies(b).
+    PrüfeGleich(Zähle(&bild; weiß); 64; »riesiges Dreieck«).
+    bild/Freigeben().
+
+    ## Eine Ecke hinter der Kamera (w < 0): beschnitten, nicht gespiegelt
+    drei[0] = P(-1; -1; 0,5; 1; 1; 1).
+    drei[1] = P(1; -1; 0,5; 1; 1; 1).
+    drei[2] = { /x = 0; /y = -3; /z = -1; /w = -1; /a = 1; /b = 1; /c = 1; /d = 1 }.
+    Male(b; b/rohr; punkte).
+    bild = Lies(b).
+    PrüfeFarbe(&bild; 4; 0; 0; 0; 0; »oben bleibt leer«).
+    bild/Freigeben().
+
+    ## Vor der nahen und hinter der fernen Ebene bleibt nichts
+    drei[0] = P(-1; -1; 2; 1; 1; 1).
+    drei[1] = P(1; -1; 2; 1; 1; 1).
+    drei[2] = P(0; 1; 2; 1; 1; 1).
+    Male(b; b/rohr; punkte).
+    bild = Lies(b).
+    PrüfeGleich(Zähle(&bild; weiß); 0; »hinter der fernen Ebene«).
+    bild/Freigeben().
+}
+
+PerspektivePrüfen || (b | *Bühne)
+{
+    ## Links w = 1, rechts w = 3: in der Mitte des Bildes liegt nicht die Mitte der Fläche
+    feld | [6]Punkt = {}.
+    punkte | []Punkt = { /daten = feld/daten; /länge = 6 }.
+    links_unten | Punkt = { /x = -1; /y = -1; /z = 0; /w = 1; /a = 0; /d = 1 }.
+    links_oben  | Punkt = { /x = -1; /y = 1; /z = 0; /w = 1; /a = 0; /d = 1 }.
+    rechts_unten | Punkt = { /x = 3; /y = -3; /z = 0; /w = 3; /a = 1; /d = 1 }.
+    rechts_oben  | Punkt = { /x = 3; /y = 3; /z = 0; /w = 3; /a = 1; /d = 1 }.
+    feld[0] = links_unten.
+    feld[1] = rechts_unten.
+    feld[2] = rechts_oben.
+    feld[3] = links_unten.
+    feld[4] = rechts_oben.
+    feld[5] = links_oben.
+    Male(b; b/rohr; punkte).
+    bild | Bild = Lies(b).
+    ## Pixelmitte bei s = 4,5 : 8; richtig ist (s : 3) : ((1 - s) + s : 3) = 0,3
+    f | Farbe = Pixel(&bild; 4; 4).
+    PrüfeWahr(f/r >= 76 ∧ f/r <= 78; »perspektivisch richtig«).
+    bild/Freigeben().
+}
+
+BereichPrüfen || (b | *Bühne)
+{
+    voll | Vollbild = { /farbe = { /x = 1; /y = 0; /z = 1; /w = 1 } }.
+    shader; f |= b/soft/ErstelleShader(&voll).
+    beschreibung | Rohrleitungsbeschreibung = {}.
+    beschreibung/shader = shader.
+    rohr; g |= b/soft/ErstelleRohrleitung(&beschreibung).
+    PrüfeFehler(g; /KeinFehler).
+    violett | Farbe = Farbe/Rgb(255; 0; 255).
+
+    Beginne(b).
+    b/soft/SetzeRohrleitung(rohr).
+    b/soft/SetzeSchnittbereich({ /x = 2; /y = 1; /breite = 3; /höhe = 100 }).
+    b/soft/Zeichne(3).
+    Ende(b).
+    bild | Bild = Lies(b).
+    PrüfeGleich(Zähle(&bild; violett); 3 * 7; »Schnittbereich«).
+    PrüfeFarbe(&bild; 2; 1; 255; 0; 255; »Ecke im Schnittbereich«).
+    PrüfeFarbe(&bild; 1; 1; 0; 0; 0; »links daneben«).
+    bild/Freigeben().
+
+    Beginne(b).
+    b/soft/SetzeRohrleitung(rohr).
+    b/soft/SetzeSichtfeld({ /x = 4; /y = 0; /breite = 4; /höhe = 2 }).
+    ## Der Uniform-Wert gilt beim Zeichnen
+    voll/farbe = { /x = 0; /y = 1; /z = 1; /w = 1 }.
+    b/soft/Zeichne(3).
+    Ende(b).
+    bild = Lies(b).
+    PrüfeGleich(Zähle(&bild; Farbe/Rgb(0; 255; 255)); 8; »Sichtfeld und Uniform«).
+    PrüfeFarbe(&bild; 4; 0; 0; 255; 255; »im Sichtfeld«).
+    bild/Freigeben().
+
+    b/soft/ZerstöreRohrleitung(rohr).
+    b/soft/ZerstöreShader(shader).
+}
+
+Scheitel8 || schablone
+{
+    x, y       | D32.
+    r, g, b, a | N8.
+}
+
+IndexUndFarbePrüfen || (b | *Bühne)
+{
+    ecken | [5]Scheitel8 = {}.
+    ecken[0] = { /x = 9; /y = 9; /r = 0; /g = 0; /b = 0; /a = 0 }.   ## nur `basis` überspringt ihn
+    ecken[1] = { /x = -1; /y = -1; /r = 0; /g = 51; /b = 255; /a = 255 }.
+    ecken[2] = { /x = 1; /y = -1; /r = 0; /g = 51; /b = 255; /a = 255 }.
+    ecken[3] = { /x = 1; /y = 1; /r = 0; /g = 51; /b = 255; /a = 255 }.
+    ecken[4] = { /x = -1; /y = 1; /r = 0; /g = 51; /b = 255; /a = 255 }.
+    sicht | []Scheitel8 = { /daten = ecken/daten; /länge = 5 }.
+    bytes | []N8 = AlsBytes(sicht).
+    p; f |= b/soft/ErstellePuffer(bytes/länge).
+    b/soft/SchreibePuffer(p; bytes).
+
+    lang | [6]N32 = {}.
+    lang[0] = 0. lang[1] = 1. lang[2] = 2. lang[3] = 0. lang[4] = 2. lang[5] = 3.
+    kurz | [6]N16 = {}.
+    für i | 0..6 { kurz[i] = N16(lang[i] + 1). }
+    lang_sicht | []N32 = { /daten = lang/daten; /länge = 6 }.
+    kurz_sicht | []N16 = { /daten = kurz/daten; /länge = 6 }.
+    il; g |= b/soft/ErstellePuffer(24).
+    ik; h |= b/soft/ErstellePuffer(12).
+    b/soft/SchreibePuffer(il; AlsBytes(lang_sicht)).
+    b/soft/SchreibePuffer(ik; AlsBytes(kurz_sicht)).
+
+    ## Scheitel mit zwei Attributen: Ort und eine Farbe aus Bytes
+    beschreibung | Rohrleitungsbeschreibung = {}.
+    shader; j |= b/soft/ErstelleShader(&b/schlicht).
+    beschreibung/shader = shader.
+    beschreibung/layout/abstand = TypGröße(Scheitel8).
+    beschreibung/layout/Attribut(/Zahl2; 0).
+    beschreibung/layout/Attribut(/Farbe8; 8).
+    beschreibung/übergaben = 1.
+    rohr; k |= b/soft/ErstelleRohrleitung(&beschreibung).
+    PrüfeFehler(k; /KeinFehler).
+    blau | Farbe = Farbe/Rgb(0; 51; 255).
+
+    für durchlauf | 0..2
+    {
+        Beginne(b).
+        b/soft/SetzeRohrleitung(rohr).
+        wenn durchlauf == 0
+        {
+            b/soft/SetzeScheitelpuffer(p; TypGröße(Scheitel8)).
+            b/soft/SetzeIndexpuffer(il).
+            b/soft/ZeichneIndiziert(6).
+        }
+        sonst
+        {
+            b/soft/SetzeScheitelpuffer(p).
+            b/soft/SetzeIndexpuffer(ik; /Kurz).
+            b/soft/ZeichneIndiziert(6; 0; 0).
+        }
+        Ende(b).
+        bild | Bild = Lies(b).
+        PrüfeGleich(Zähle(&bild; blau); 64; »indiziert«).
+        bild/Freigeben().
+    }
+
+    ## Mit `basis` zählen dieselben Indizes einen Scheitel weiter
+    Beginne(b).
+    b/soft/SetzeRohrleitung(rohr).
+    b/soft/SetzeScheitelpuffer(p).
+    b/soft/SetzeIndexpuffer(il).
+    b/soft/ZeichneIndiziert(6; 0; 1).
+    Ende(b).
+    bild | Bild = Lies(b).
+    PrüfeGleich(Zähle(&bild; blau); 64; »basis«).
+    bild/Freigeben().
+
+    b/soft/ZerstörePuffer(p).
+    b/soft/ZerstörePuffer(il).
+    b/soft/ZerstörePuffer(ik).
+}
+
+TexturenPrüfen || (b | *Bühne)
+{
+    ## 2 mal 2 Texel: rot, grün, blau, durchsichtig
+    muster | Bild = Bild/Neu(2; 2).
+    muster/Setze(0; 0; Farbe/Rgb(255; 0; 0)).
+    muster/Setze(1; 0; Farbe/Rgb(0; 255; 0)).
+    muster/Setze(0; 1; Farbe/Rgb(0; 0; 255)).
+    textur; f |= b/soft/ErstelleTextur(/Rgba8; 2; 2).
+    b/soft/SchreibeTextur(textur; &muster).
+    muster/Freigeben().
+    breite; höhe |= b/soft/TexturGröße(textur).
+    PrüfeGleich(breite + höhe; 4; »Größe«).
+
+    nächster; g |= b/soft/ErstelleAbtaster({}).
+    wiederholend; h |= b/soft/ErstelleAbtaster({ /filter = /Nächster; /rand = /Wiederholen }).
+    linear; i |= b/soft/ErstelleAbtaster({ /filter = /Linear; /rand = /Klemmen }).
+
+    shader_wert | Texturiert = {}.
+    rohr | Rohrleitungsgriff = Rohr(b; &shader_wert; unwahr; unwahr; unwahr).
+
+    ## uv von (0;0) oben links bis (2;2) unten rechts
+    feld | [3]Punkt = {}.
+    feld[0] = { /x = -1; /y = 1; /w = 1; /a = 0; /b = 0 }.
+    feld[1] = { /x = -1; /y = -3; /w = 1; /a = 0; /b = 4 }.
+    feld[2] = { /x = 3; /y = 1; /w = 1; /a = 4; /b = 0 }.
+    punkte | []Punkt = { /daten = feld/daten; /länge = 3 }.
+    p | Puffergriff = Puffer(b; punkte).
+
+    für durchlauf | 0..3
+    {
+        abtaster | Abtastergriff = nächster.
+        wenn durchlauf == 1 { abtaster = wiederholend. }
+        wenn durchlauf == 2 { abtaster = linear. }
+        Beginne(b).
+        b/soft/SetzeRohrleitung(rohr).
+        b/soft/SetzeScheitelpuffer(p).
+        b/soft/SetzeBindungen(0; textur; abtaster).
+        b/soft/Zeichne(3).
+        Ende(b).
+        bild | Bild = Lies(b).
+        wenn durchlauf == 0
+        {
+            PrüfeFarbe(&bild; 0; 0; 255; 0; 0; »oben links«).
+            PrüfeFarbe(&bild; 3; 0; 0; 255; 0; »oben rechts«).
+            PrüfeFarbe(&bild; 0; 3; 0; 0; 255; »unten links«).
+            PrüfeFarbe(&bild; 3; 3; 0; 0; 0; »verworfen«).
+            PrüfeFarbe(&bild; 7; 0; 0; 255; 0; »geklemmt«).
+        }
+        wenn durchlauf == 1
+        {
+            PrüfeFarbe(&bild; 4; 0; 255; 0; 0; »wiederholt«).
+        }
+        wenn durchlauf == 2
+        {
+            ## uv.x = 3 : 8 liegt ein Viertel des Wegs vom roten zum grünen Texel
+            PrüfeFarbe(&bild; 1; 0; 191; 64; 0; »linear gemischt«).
+        }
+        bild/Freigeben().
+    }
+
+    b/soft/ZerstörePuffer(p).
+    b/soft/ZerstöreTextur(textur).
+    b/soft/ZerstöreAbtaster(nächster).
+    b/soft/ZerstöreAbtaster(wiederholend).
+    b/soft/ZerstöreAbtaster(linear).
+}
+
+RessourcenPrüfen || (b | *Bühne)
+{
+    a; f |= b/soft/ErstellePuffer(0).
+    PrüfeFehler(f; /UngültigeGröße).
+    c; g |= b/soft/ErstelleTextur(/Rgba8; 0; 4).
+    PrüfeFehler(g; /UngültigeGröße).
+    d; h |= b/soft/ErstelleTextur(/Tiefe32F; 40000; 4).
+    PrüfeFehler(h; /UngültigeGröße).
+
+    ## Ein neuer Griff auf demselben Platz hat eine neue Generation
+    eins; i |= b/soft/ErstellePuffer(16).
+    b/soft/ZerstörePuffer(eins).
+    zwei; j |= b/soft/ErstellePuffer(16).
+    PrüfeGleich(eins/kennung; zwei/kennung; »Platz wiederverwendet«).
+    PrüfeWahr(eins/generation != zwei/generation; »neue Generation«).
+    PrüfeWahr(¬b/soft/puffer/Gilt(eins/kennung; eins/generation); »alter Griff ungültig«).
+    PrüfeWahr(¬b/soft/puffer/Gilt(0; 0); »genullter Griff ungültig«).
+}
+
+## Über `*dyn Grafikeinheit` benutzt ein Programm jedes Backend
+SchnittstellePrüfen || (einheit | *dyn Grafikeinheit)
+{
+    t; f |= einheit/ErstelleTextur(/Rgba8; 3; 2).
+    PrüfeFehler(f; /KeinFehler).
+    einheit/RahmenBeginnen().
+    durchgang | Durchgang = {}.
+    durchgang/farbe = t.
+    durchgang/farbe_leeren = /Etwas(Farbe/Rgb(1; 2; 3)).
+    einheit/DurchgangBeginnen(&durchgang).
+    einheit/DurchgangBeenden().
+    einheit/RahmenBeenden().
+    bild; g |= einheit/LeseTextur(t).
+    PrüfeFarbe(&bild; 2; 1; 1; 2; 3; »geleert«).
+    bild/Freigeben().
+    einheit/ZerstöreTextur(t).
+}
+
+## Unter Windows mit einem unsichtbaren Fenster, anderswo ist nichts zu prüfen
+OberflächePrüfen || (b | *Bühne)
+{
+    fenster; f |= Fenster/Öffnen(»Grafik«; 160; 40; unwahr).
+    wenn f/IstNio()
+    {
+        PrüfeFehler(f; /NichtUnterstützt).
+        ergo.
+    }
+    fläche; g |= b/soft/ErstelleOberfläche(&fenster).
+    PrüfeFehler(g; /KeinFehler).
+    t | Texturgriff = b/soft/AktuelleTextur(fläche).
+    breite; höhe |= b/soft/TexturGröße(t).
+    ## Windows gibt einem Fenster mit Titel eine Mindestbreite: es zählt, was es wirklich hat
+    fenster_breite; fenster_höhe |= fenster/Größe().
+    PrüfeGleich(breite; fenster_breite; »Breite wie das Fenster«).
+    PrüfeGleich(höhe; fenster_höhe; »Höhe wie das Fenster«).
+
+    b/soft/RahmenBeginnen().
+    durchgang | Durchgang = {}.
+    durchgang/farbe = t.
+    durchgang/farbe_leeren = /Etwas(Farbe/Rgb(10; 20; 30)).
+    b/soft/DurchgangBeginnen(&durchgang).
+    b/soft/DurchgangBeenden().
+    b/soft/RahmenBeenden().
+    PrüfeFehler(b/soft/Präsentieren(fläche); /KeinFehler).
+
+    PrüfeFehler(b/soft/GrößeSetzen(fläche; 0; 0); /UngültigeGröße).
+    PrüfeWahr(b/soft/texturen/Gilt(t/kennung; t/generation); »bei 0 bleibt alles«).
+    PrüfeFehler(b/soft/GrößeSetzen(fläche; 8; 4); /KeinFehler).
+    PrüfeWahr(¬b/soft/texturen/Gilt(t/kennung; t/generation); »alte Textur ungültig«).
+    t = b/soft/AktuelleTextur(fläche).
+    breite2; höhe2 |= b/soft/TexturGröße(t).
+    PrüfeGleich(breite2 + höhe2; 12; »neue Größe«).
+    PrüfeFehler(b/soft/Präsentieren(fläche); /KeinFehler).
+
+    ## Ohne Fenster scheitert das Zeigen, die Oberfläche bleibt benutzbar
+    fenster/Freigeben().
+    PrüfeFehler(b/soft/Präsentieren(fläche); /UngültigesArgument).
+    b/soft/ZerstöreOberfläche(fläche).
+}
+
+Alles || ()
+{
+    b | Bühne = {}.
+    b/soft = Softwaregrafikeinheit/Neu().
+    final b/soft/Freigeben().
+    Aufbauen(&b).
+    RegelnPrüfen(&b).
+    TiefePrüfen(&b).
+    BeschneidenPrüfen(&b).
+    PerspektivePrüfen(&b).
+    BereichPrüfen(&b).
+    IndexUndFarbePrüfen(&b).
+    TexturenPrüfen(&b).
+    RessourcenPrüfen(&b).
+    SchnittstellePrüfen(&b/soft).
+}
+
+Ausführen || () -> G32
+{
+    prüfwirt | Prüfwirt = Prüfwirt/Neu(umgebung/speicherwirt).
+    mit umgebung/speicherwirt = &prüfwirt
+    {
+        Alles().
+    }
+    PrüfeWahr(¬prüfwirt/HatLeck(); »kein Leck«).
+    PrüfeGleich(prüfwirt/doppel_freigaben; 0; »keine doppelte Freigabe«).
+
+    ## Das Fenster hält Speicher bis zu seiner Freigabe; eigene Bühne ohne Prüfwirt
+    b | Bühne = {}.
+    final b/soft/Freigeben().
+    OberflächePrüfen(&b).
+    #ausgabe 1618
+    ergo 0.
+}

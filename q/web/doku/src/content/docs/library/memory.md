@@ -109,6 +109,8 @@ Callers normally use the helpers instead. `wirt` defaults to `umgebung/speicherw
 | `Anfordern(T; wirt)`, `Freigeben(zeiger; wirt)` | one zeroed value, `Option[*T]` |
 | `FeldAnfordern(T; anzahl; wirt)`, `FeldAnpassen(feld; anzahl; wirt)`, `FeldFreigeben(feld; wirt)` | a view `[]T`; new elements are zeroed |
 | `Dupliziere(sicht; wirt)` | an independent copy of a view |
+| `AlsBytes(sicht)` | the bytes behind a view, without a copy |
+| `LeseWert(T; bytes; stelle)` | a value of type `T` read from any byte position |
 
 Every helper that can fail also returns a `Fehler`. `Ausrichten(wert; ausrichtung)` rounds up to a
 multiple, `KopiereBytes(ziel; quelle; anzahl)` copies.
