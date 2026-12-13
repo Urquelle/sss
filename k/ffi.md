@@ -368,6 +368,37 @@ Addiere || (a | G32; b | G32) -> G32 #export »addiere«
 
 ---
 
+### 5.7 C function pointers: SSS calls a pointer from C (implemented, `sss-heb.7`)
+
+Grilled on 2026-12-13 (`sss-heb.6`).
+
+**Type**
+
+```sss
+UnbekanntTabelle || schablone
+{
+    abfragen  | fremd (*Unbekannt; *Guid; *Option[*Unbekannt]) -> G32.
+    halten    | fremd (*Unbekannt) -> N32.
+    freigeben | fremd (*Unbekannt) -> N32.
+}
+```
+
+- `fremd (…) -> R` is a type of its own: allowed for fields, variables, parameters and results, and called like a routine.
+- It is not interchangeable with the SSS routine value `(…) -> R`, which has a different calling convention. Storing an SSS routine in it (a callback in a field) is not part of v1.
+- Like `*T` it is never empty; `Option[fremd (…)]` may be null.
+- The signature follows the type rules of `fremd` routines, including `schablone` by value. No variadic signatures and no SSS routine types as parameters.
+- VM and x64 together, for Win64 and SysV.
+
+**Implementation notes**
+
+- The datatype is a routine type with the flag `routine.ist_c`.
+- A call goes through a wrapper `fremdzeiger::<n>` (one per written signature) whose first parameter is the address. It marshals like the wrapper of a `fremd` routine and calls an external routine without symbol (`ist_c_zeiger`); the address is `op1` of that call. The wrapper bodies are lowered last.
+- Null is checked in the wrapper (`debug` and `sicher`) and, in the VM, always. A `fremd (…)` returned by a `fremd` routine is checked for null like `*T`.
+- Reachability, the permission for foreign code and the dropped bounds checks of the VM count such a call like any foreign call.
+- SysV is built along but not executed here.
+
+---
+
 ## 6. Acceptance Criteria for Stage 1
 
 - An example in `d/` natively calls C runtime routines using pointers, `Text/daten`, `D32`/`D64` and more than four (Win64) or six (SysV) arguments.

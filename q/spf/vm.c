@@ -773,6 +773,7 @@ spf_vm_übersetzen(BIS_speicher_t* speicher, SPF_ir_modul_t* modul, SPF_diagnost
         vm_r->arg_pool_start = (g32)bis_sf_anzahl(&prog->aufruf_argumente);
         vm_r->ist_fremd = ir_r->ist_fremd;
         vm_r->ist_c_variadisch = ir_r->ist_c_variadisch;
+        vm_r->ist_c_zeiger = ir_r->ist_c_zeiger;
         vm_r->rückgabe_anzahl = ir_r->fremd_rückgabe_anzahl;
         vm_r->rückgabe_klassen[0] = ir_r->fremd_rückgabe_klassen[0];
         vm_r->rückgabe_klassen[1] = ir_r->fremd_rückgabe_klassen[1];
@@ -1414,26 +1415,40 @@ vm_fremd_ausführen(
         *meldung = bis_text("VM: Fremder Code ist hier nicht erlaubt (nativ bauen mit --backend x64)");
         return false;
     }
-    if (ziel->fremd_bibliothek < 0 || (n64)ziel->fremd_bibliothek >= bis_sf_anzahl(&prog->bibliotheken) ||
+    if ((!ziel->ist_c_zeiger &&
+         (ziel->fremd_bibliothek < 0 || (n64)ziel->fremd_bibliothek >= bis_sf_anzahl(&prog->bibliotheken))) ||
         (ziel->ist_c_variadisch ? bef->arg_anzahl < ziel->parameter_anzahl
                                 : bef->arg_anzahl != ziel->parameter_anzahl + (ziel->rückgabe_anzahl > 0 ? 1 : 0)))
     {
         *meldung = bis_text("VM: Fremde Routine ohne gültige Bibliothek oder Signatur");
         return false;
     }
-    SPF_ir_bibliothek_t bibliothek = bis_sf_wert(&prog->bibliotheken, (n64)ziel->fremd_bibliothek);
-    if (faden != NULL)
+    void* adresse = NULL;
+    if (ziel->ist_c_zeiger)
     {
-        bis_bs_sperre_sperren(&faden->lauf->sperre); // lädt Bibliotheken beim ersten Mal
+        adresse = (void*)(uintptr_t)regs[bef->a].n;
+        if (adresse == NULL)
+        {
+            *meldung = bis_text("VM: Aufruf über einen C-Funktionszeiger, der null ist");
+            return false;
+        }
     }
-    void* adresse = spf_fremd_symbol(opt->fremd, &bibliothek, ziel->fremd_symbol, meldung);
-    if (faden != NULL)
+    else
     {
-        bis_bs_sperre_entsperren(&faden->lauf->sperre);
-    }
-    if (adresse == NULL)
-    {
-        return false;
+        SPF_ir_bibliothek_t bibliothek = bis_sf_wert(&prog->bibliotheken, (n64)ziel->fremd_bibliothek);
+        if (faden != NULL)
+        {
+            bis_bs_sperre_sperren(&faden->lauf->sperre); // lädt Bibliotheken beim ersten Mal
+        }
+        adresse = spf_fremd_symbol(opt->fremd, &bibliothek, ziel->fremd_symbol, meldung);
+        if (faden != NULL)
+        {
+            bis_bs_sperre_entsperren(&faden->lauf->sperre);
+        }
+        if (adresse == NULL)
+        {
+            return false;
+        }
     }
 
     // Mit Schablone in Registern ist das letzte Argument der Puffer für die Ergebnisregister; es geht nicht an C

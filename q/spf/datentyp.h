@@ -125,6 +125,7 @@ struct SEM_datentyp_t
             BIS_Feld(SEM_datentyp_t*) rückgaben; // speichert SEM_datentyp_t* (Zeiger!)
             BIS_Feld(BIS_text_t) rückgabe_namen;
             BIS_Feld(SYN_knoten_t*) rückgabe_standards; // je Rückgabe der Standard oder NULL
+            w32 ist_c; // `fremd (…) -> R`: ein C-Funktionszeiger (k/ffi.md 5.7), kein SSS-Routinenwert
         } routine;
 
         struct

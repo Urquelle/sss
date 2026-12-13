@@ -26,6 +26,7 @@ const ohneWasm = {
     fremd_schablone_wert: fremd,
     fremd_variadisch: fremd,
     fremd_vm: fremd,
+    fremd_zeiger: fremd,
     lade_einmal: fremd, // SeitenWirt holt Speicher über mmap
     leckmeldung: /Fremder Code ist hier nicht erlaubt/,
     parallel: fäden,

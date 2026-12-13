@@ -40,6 +40,7 @@ struct SPF_vm_routine_t
     g32 arg_pool_start;
     w32 ist_fremd; // C-Routine
     w32 ist_c_variadisch; // C-Routine mit `...`: Aufrufe haben mehr Argumente als parameter_typen
+    w32 ist_c_zeiger;     // `fremd (…)`: ohne Symbol, die Adresse steht im Register `a` des Aufrufs
     n8* parameter_stapel; // nur bei C-Routinen mit zerlegter Schablone: Parameter geht immer auf den Stapel
     g32 rückgabe_anzahl;  // Schablone in Registern: so viele Achtbyte; das letzte Aufrufargument ist der Puffer
     n8 rückgabe_klassen[2]; // 1 = INTEGER (RAX, RDX), 2 = SSE (XMM0, XMM1)

@@ -87,7 +87,7 @@ senker_selbst_typ_text(SPF_senker_t* s, SEM_datentyp_t* dt, w32 schlüssel, g32 
                 rückgabe = senker_selbst_verbinden(s, " -> ",
                     senker_selbst_typ_text(s, dt->routine.rückgabe, schlüssel, tiefe + 1), "", leer);
             }
-            return senker_selbst_verbinden(s, "(", parameter, ")", rückgabe);
+            return senker_selbst_verbinden(s, dt->routine.ist_c ? "fremd (" : "(", parameter, ")", rückgabe);
         }
         case SPF_DATENTYP_ART_DYN:
             return senker_selbst_verbinden(

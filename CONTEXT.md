@@ -82,6 +82,9 @@ Kontextfreie generische Typen (`Option[T]`, `Feld[T; N | N64]`), generische Rout
 Eine Routine als Wert vom Typ `(G32) -> G32`: Variable, Parameter, Feld oder Rückgabe. Wie `*T` nie leer; optional als `Option[(…) -> …]` (genau ein Wort). Standardwerte von Parametern gelten beim Aufruf über den Wert nicht. Noch keine Werte: generische, variadische, Methoden und Routinen mit mehreren Rückgabewerten.
 _Avoid_: Funktionszeiger, Closure, Lambda
 
+**C-Funktionszeiger**:
+Ein Wert vom Typ `fremd (G32) -> G32`: die Adresse einer C-Routine, die SSS zur Laufzeit von C bekommt (COM-Tabellen, `GetProcAddress`) und wie eine Routine aufruft. Nie leer, optional als `Option[fremd (…)]`. Mit dem **Routinenwert** nicht austauschbar, weil sich beide verschieden aufrufen.
+
 **Kompositum**:
 Anonymes Strukturliteral mit `/` als Feldzugriff, z.B. `{ /x = 30,5; /y = 1,2 }`.
 _Avoid_: Strukturliteral, struct literal, `{ .x = ... }`

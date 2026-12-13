@@ -14,6 +14,9 @@ static void senker_anweisung_senken(SPF_senker_t* s, SYN_knoten_t* knoten);
 static w32 senker_ist_rückruf_typ(SEM_datentyp_t* dt);
 static g32 senker_rückruf_argument_senken(SPF_senker_t* s, SYN_knoten_t* arg, SEM_datentyp_t* pdt);
 static void senker_fremd_umgebung_merken(SPF_senker_t* s);
+static g32 senker_c_zeiger_hülle(SPF_senker_t* s, SEM_datentyp_t* r_dt);
+static void senker_fremd_hülle_senken(
+    SPF_senker_t* s, SPF_ir_routine_t* r, SEM_datentyp_t* r_dt, BIS_text_t name, g32 zeiger, g32 versatz);
 static g32 senker_c_variadischer_aufruf_senken(SPF_senker_t* s, SYN_knoten_t* knoten, SPF_ir_routine_t* hülle, SEM_datentyp_t* r_dt);
 static void senker_kompositum_in_ziel_senken(SPF_senker_t* s, SYN_knoten_t* knoten, g32 ziel_adr, SEM_datentyp_t* ziel_dt);
 static void senker_standardwerte(SPF_senker_t* s, g32 adr, SEM_datentyp_t* dt);
@@ -2765,6 +2768,7 @@ senker_wert_aufruf_senken(SPF_senker_t* s, SYN_knoten_t* knoten)
     BIS_feld_t argumente = knoten->ausdruck->aufruf.argumente;
     g32 anzahl = bis_feld_anzahl(argumente);
     g32* werte = s->speicher->Anfordern(s->speicher, (g64)(anzahl > 0 ? anzahl : 1) * (g64)sizeof(g32));
+    w32 ist_c = r_dt->routine.ist_c;
     for (g32 i = 0; i < anzahl; ++i)
     {
         SEM_datentyp_t* pdt = i < bis_feld_anzahl(r_dt->routine.parameter)
@@ -2775,7 +2779,8 @@ senker_wert_aufruf_senken(SPF_senker_t* s, SYN_knoten_t* knoten)
         werte[i] = pt == SPF_IR_TYP_EINHEIT ? w : senker_wert_anpassen(s, w, pt);
     }
 
-    if (senker_sicherheits_prüfungen_aktiv(s))
+    // Die Schale eines C-Funktionszeigers prüft selbst auf null
+    if (!ist_c && senker_sicherheits_prüfungen_aktiv(s))
     {
         SPF_ir_anweisung_t cmp = {
             .op = SPF_IR_OP_GLEICH,
@@ -2792,7 +2797,12 @@ senker_wert_aufruf_senken(SPF_senker_t* s, SYN_knoten_t* knoten)
         s->aktueller_block = b_ok;
     }
 
+    g32 hülle = ist_c ? senker_c_zeiger_hülle(s, r_dt) : SPF_IR_ROUTINE_UNGÜLTIG;
     g32 arg_start = (g32)bis_sf_anzahl(&s->aktuelle_routine->aufruf_argumente);
+    if (ist_c)
+    {
+        bis_sf_hinzufügen(s->speicher, &s->aktuelle_routine->aufruf_argumente, ziel);
+    }
     for (g32 i = 0; i < anzahl; ++i)
     {
         bis_sf_hinzufügen(s->speicher, &s->aktuelle_routine->aufruf_argumente, werte[i]);
@@ -2803,13 +2813,13 @@ senker_wert_aufruf_senken(SPF_senker_t* s, SYN_knoten_t* knoten)
         : SPF_IR_WERT_UNGÜLTIG;
     SPF_ir_typ_e rt = spf_ir_typ_von_datentyp(knoten->datentyp);
     SPF_ir_anweisung_t aufruf = {
-        .op = SPF_IR_OP_AUFRUF_INDIREKT,
+        .op = ist_c ? SPF_IR_OP_AUFRUF : SPF_IR_OP_AUFRUF_INDIREKT,
         .typ = rt,
-        .op1 = ziel,
+        .op1 = ist_c ? SPF_IR_WERT_UNGÜLTIG : ziel,
         .op2 = SPF_IR_WERT_UNGÜLTIG,
-        .ganz_wert = 1, // Aufruf über einen Routinenwert
+        .ganz_wert = ist_c ? hülle : 1, // sonst 1: Aufruf über einen Routinenwert
         .arg_start = arg_start,
-        .arg_anzahl = anzahl,
+        .arg_anzahl = ist_c ? anzahl + 1 : anzahl,
     };
     g32 ergebnis = senker_emit(s, aufruf, rt != SPF_IR_TYP_EINHEIT);
     if (slot != SPF_IR_WERT_UNGÜLTIG && ergebnis != SPF_IR_WERT_UNGÜLTIG)
@@ -4834,6 +4844,15 @@ senker_anweisung_senken(SPF_senker_t* s, SYN_knoten_t* knoten)
 static w32
 senker_ist_rückruf_typ(SEM_datentyp_t* dt)
 {
+    if (dt != NULL && dt->art == SPF_DATENTYP_ART_ROUTINE && dt->routine.ist_c)
+    {
+        return false; // ein C-Funktionszeiger geht als Wert an C
+    }
+    if (dt != NULL && dt->art == SPF_DATENTYP_ART_VARIANTE && dt->variante.nische_typ != NULL &&
+        dt->variante.nische_typ->art == SPF_DATENTYP_ART_ROUTINE && dt->variante.nische_typ->routine.ist_c)
+    {
+        return false;
+    }
     return dt != NULL && (dt->art == SPF_DATENTYP_ART_ROUTINE ||
                           (dt->art == SPF_DATENTYP_ART_VARIANTE && dt->variante.ist_nische &&
                            dt->variante.nische_typ != NULL && dt->variante.nische_typ->art == SPF_DATENTYP_ART_ROUTINE));
@@ -5187,9 +5206,7 @@ senker_fremd_anlegen(SPF_senker_t* s, SPF_ir_routine_t* r, SYN_knoten_t* dekl)
         for (g32 i = 0; i < bis_feld_anzahl(fremd_dt->routine.parameter); ++i)
         {
             SEM_datentyp_t* pdt = *(SEM_datentyp_t**)bis_feld_zgr_element(fremd_dt->routine.parameter, i);
-            w32 ist_routine = pdt != NULL && (pdt->art == SPF_DATENTYP_ART_ROUTINE ||
-                (pdt->art == SPF_DATENTYP_ART_VARIANTE && pdt->variante.ist_nische &&
-                 pdt->variante.nische_typ != NULL && pdt->variante.nische_typ->art == SPF_DATENTYP_ART_ROUTINE));
+            w32 ist_routine = senker_ist_rückruf_typ(pdt);
             if (ist_routine)
             {
                 s->hat_rückrufe = true;
@@ -5250,6 +5267,105 @@ senker_fremd_anlegen(SPF_senker_t* s, SPF_ir_routine_t* r, SYN_knoten_t* dekl)
     bis_sf_hinzufügen(s->speicher, &s->modul->bibliotheken, eintrag);
 }
 
+// Schale zu `fremd (…) -> R` anlegen: SSS-Signatur mit der Adresse davor, dazu die externe Signatur ohne
+// Symbol. Den Rumpf senkt `senker_c_hüllen_senken`, wenn alle anderen Routinen fertig sind.
+static g32
+senker_c_zeiger_hülle(SPF_senker_t* s, SEM_datentyp_t* r_dt)
+{
+    for (n64 i = 0; i < bis_sf_anzahl(&s->c_hüllen); ++i)
+    {
+        SPF_senker_c_hülle_t* h = bis_sf_element(&s->c_hüllen, i);
+        if (h->datentyp == r_dt)
+        {
+            return h->routine_id;
+        }
+    }
+
+    char* name = s->speicher->Anfordern(s->speicher, 64);
+    char* extern_name = s->speicher->Anfordern(s->speicher, 64);
+    unsigned long long nr = (unsigned long long)bis_sf_anzahl(&s->c_hüllen);
+    snprintf(name, 64, "fremdzeiger::%llu", nr);
+    snprintf(extern_name, 64, "fremd::zeiger::%llu", nr);
+
+    SEM_datentyp_t* rdt = r_dt->routine.rückgabe;
+    SPF_ir_typ_e rückgabe = rdt != NULL ? spf_ir_typ_von_datentyp(rdt) : SPF_IR_TYP_EINHEIT;
+    SPF_ir_routine_t* r = spf_ir_routine_hinzufügen(s->speicher, s->modul, bis_text(name), rückgabe);
+    r->rückgabe_ist_nische = senker_variante_ist_nische(rdt);
+    bis_sf_hinzufügen(s->speicher, &r->parameter_typen, SPF_IR_TYP_ZEIGER);
+    bis_sf_hinzufügen(s->speicher, &r->parameter_namen, bis_text("adresse"));
+    bis_sf_hinzufügen(s->speicher, &r->parameter_nische, (w32)false);
+    for (g32 p = 0; p < bis_feld_anzahl(r_dt->routine.parameter); ++p)
+    {
+        SEM_datentyp_t* pdt = *(SEM_datentyp_t**)bis_feld_zgr_element(r_dt->routine.parameter, p);
+        SPF_ir_typ_e pt = spf_ir_typ_von_datentyp(pdt);
+        bis_sf_hinzufügen(s->speicher, &r->parameter_typen, pt == SPF_IR_TYP_EINHEIT ? SPF_IR_TYP_G32 : pt);
+        bis_sf_hinzufügen(s->speicher, &r->parameter_namen, bis_text("wert"));
+        bis_sf_hinzufügen(s->speicher, &r->parameter_nische, senker_variante_ist_nische(pdt));
+    }
+
+    SPF_ir_routine_t* extern_r = spf_ir_routine_hinzufügen(s->speicher, s->modul, bis_text(extern_name), rückgabe);
+    extern_r->ist_fremd = true;
+    extern_r->ist_c_zeiger = true;
+    extern_r->fremd_symbol = bis_text("fremd (…) über einen Zeiger");
+    extern_r->fremd_bibliothek = -1;
+    r->fremd_symbol = bis_text(extern_name);
+    if (senker_fremd_hat_wert_schablone(r_dt))
+    {
+        senker_fremd_signatur_zerlegt(s, extern_r, r_dt);
+    }
+    else
+    {
+        for (n64 p = 1; p < bis_sf_anzahl(&r->parameter_typen); ++p)
+        {
+            bis_sf_hinzufügen(s->speicher, &extern_r->parameter_typen, bis_sf_wert(&r->parameter_typen, p));
+            bis_sf_hinzufügen(s->speicher, &extern_r->parameter_namen, bis_sf_wert(&r->parameter_namen, p));
+        }
+    }
+
+    SPF_senker_c_hülle_t h = {.datentyp = r_dt, .routine_id = r->id};
+    bis_sf_hinzufügen(s->speicher, &s->c_hüllen, h);
+    return r->id;
+}
+
+// Rümpfe der Schalen: Adresse auf null prüfen, dann wie bei einer `fremd`-Routine an C
+static void
+senker_c_hüllen_senken(SPF_senker_t* s)
+{
+    for (n64 i = 0; i < bis_sf_anzahl(&s->c_hüllen); ++i)
+    {
+        SPF_senker_c_hülle_t h = *(SPF_senker_c_hülle_t*)bis_sf_element(&s->c_hüllen, i);
+        SPF_ir_routine_t* r = bis_sf_element(&s->modul->routinen, (n64)h.routine_id);
+        s->aktuelle_routine = r;
+        s->aktueller_block = spf_ir_block_hinzufügen(s->speicher, r, bis_text("einstieg"))->id;
+
+        SPF_ir_anweisung_t p_anw = {
+            .op = SPF_IR_OP_PARAMETER,
+            .typ = SPF_IR_TYP_ZEIGER,
+            .op1 = SPF_IR_WERT_UNGÜLTIG,
+            .op2 = SPF_IR_WERT_UNGÜLTIG,
+            .ganz_wert = 0,
+        };
+        g32 adresse = senker_emit(s, p_anw, true);
+        if (senker_sicherheits_prüfungen_aktiv(s))
+        {
+            SPF_ir_anweisung_t cmp = {
+                .op = SPF_IR_OP_GLEICH,
+                .typ = SPF_IR_TYP_BOOL,
+                .op1 = adresse,
+                .op2 = senker_konst_ganz(s, SPF_IR_TYP_ZEIGER, 0),
+            };
+            g32 ist_null = senker_emit(s, cmp, true);
+            g32 b_panik = spf_ir_block_hinzufügen(s->speicher, r, bis_text("zeiger_null"))->id;
+            g32 b_ok = spf_ir_block_hinzufügen(s->speicher, r, bis_text("zeiger_ok"))->id;
+            senker_emit_verzweigung(s, ist_null, b_panik, b_ok);
+            s->aktueller_block = b_panik;
+            senker_emit_panik(s, "Aufruf über einen C-Funktionszeiger, der null ist");
+            s->aktueller_block = b_ok;
+        }
+        senker_fremd_hülle_senken(s, r, h.datentyp, bis_text("fremd (…)"), adresse, 1);
+    }
+}
+
 // Rückgabe einer fremden Routine: `Option[*T]` landet als Zeiger im Speicher, ein `*T` darf nicht null sein
 static g32
 senker_fremd_ergebnis_prüfen(SPF_senker_t* s, SEM_datentyp_t* r_dt, BIS_text_t name, g32 ergebnis)
@@ -5262,7 +5378,8 @@ senker_fremd_ergebnis_prüfen(SPF_senker_t* s, SEM_datentyp_t* r_dt, BIS_text_t 
         senker_emit_speichern(s, slot, ergebnis, SPF_IR_TYP_ZEIGER);
         ergebnis = slot;
     }
-    else if (rdt != NULL && rdt->art == SPF_DATENTYP_ART_ZEIGER && senker_sicherheits_prüfungen_aktiv(s))
+    else if (rdt != NULL && (rdt->art == SPF_DATENTYP_ART_ZEIGER || rdt->art == SPF_DATENTYP_ART_ROUTINE) &&
+             senker_sicherheits_prüfungen_aktiv(s))
     {
         SPF_ir_anweisung_t cmp = {
             .op = SPF_IR_OP_GLEICH,
@@ -5293,7 +5410,8 @@ senker_fremd_ergebnis_prüfen(SPF_senker_t* s, SEM_datentyp_t* r_dt, BIS_text_t 
 // Rumpf der Hülle bei Schablonen als Wert: Parameter in Skalare zerlegen, Ergebnis aus Register oder Zeiger holen
 static void
 senker_fremd_hülle_wert_senken(
-    SPF_senker_t* s, SPF_ir_routine_t* r, SPF_ir_routine_t* extern_r, SEM_datentyp_t* r_dt, BIS_text_t name)
+    SPF_senker_t* s, SPF_ir_routine_t* r, SPF_ir_routine_t* extern_r, SEM_datentyp_t* r_dt, BIS_text_t name,
+    g32 zeiger, g32 versatz)
 {
     senker_fremd_zähler_t z = {0, 0};
     n8 klassen[2];
@@ -5314,7 +5432,7 @@ senker_fremd_hülle_wert_senken(
         z.ganz = 1;
     }
 
-    g32 p_anz = (g32)bis_sf_anzahl(&r->parameter_typen);
+    g32 p_anz = (g32)bis_sf_anzahl(&r->parameter_typen) - versatz;
     for (g32 p = 0; p < p_anz; ++p)
     {
         SEM_datentyp_t* pdt = p < bis_feld_anzahl(r_dt->routine.parameter)
@@ -5322,10 +5440,10 @@ senker_fremd_hülle_wert_senken(
             : NULL;
         SPF_ir_anweisung_t p_anw = {
             .op = SPF_IR_OP_PARAMETER,
-            .typ = bis_sf_wert(&r->parameter_typen, (n64)p),
+            .typ = bis_sf_wert(&r->parameter_typen, (n64)(p + versatz)),
             .op1 = SPF_IR_WERT_UNGÜLTIG,
             .op2 = SPF_IR_WERT_UNGÜLTIG,
-            .ganz_wert = p,
+            .ganz_wert = p + versatz,
         };
         g32 w = senker_emit(s, p_anw, true);
 
@@ -5412,7 +5530,7 @@ senker_fremd_hülle_wert_senken(
     SPF_ir_anweisung_t aufruf = {
         .op = SPF_IR_OP_AUFRUF,
         .typ = extern_r->rückgabe_typ,
-        .op1 = SPF_IR_WERT_UNGÜLTIG,
+        .op1 = zeiger,
         .op2 = SPF_IR_WERT_UNGÜLTIG,
         .ganz_wert = extern_r->id,
         .arg_start = arg_start,
@@ -5443,7 +5561,8 @@ senker_fremd_hülle_wert_senken(
 
 // Rumpf der Hülle: `Option[*T]` ist im Speicher ein Zeiger, an C geht sein Wert
 static void
-senker_fremd_hülle_senken(SPF_senker_t* s, SPF_ir_routine_t* r, SEM_datentyp_t* r_dt, BIS_text_t name)
+senker_fremd_hülle_senken(
+    SPF_senker_t* s, SPF_ir_routine_t* r, SEM_datentyp_t* r_dt, BIS_text_t name, g32 zeiger, g32 versatz)
 {
     SPF_ir_routine_t* extern_r = spf_ir_routine_suchen(s->modul, r->fremd_symbol);
     if (extern_r == NULL || r_dt == NULL || r_dt->art != SPF_DATENTYP_ART_ROUTINE)
@@ -5454,11 +5573,11 @@ senker_fremd_hülle_senken(SPF_senker_t* s, SPF_ir_routine_t* r, SEM_datentyp_t*
 
     if (senker_fremd_hat_wert_schablone(r_dt) && !r_dt->ist_c_variadisch)
     {
-        senker_fremd_hülle_wert_senken(s, r, extern_r, r_dt, name);
+        senker_fremd_hülle_wert_senken(s, r, extern_r, r_dt, name, zeiger, versatz);
         return;
     }
 
-    g32 p_anz = (g32)bis_sf_anzahl(&r->parameter_typen);
+    g32 p_anz = (g32)bis_sf_anzahl(&r->parameter_typen) - versatz;
     g32* werte = s->speicher->Anfordern(s->speicher, (g64)(p_anz > 0 ? p_anz : 1) * (g64)sizeof(g32));
     for (g32 p = 0; p < p_anz; ++p)
     {
@@ -5467,10 +5586,10 @@ senker_fremd_hülle_senken(SPF_senker_t* s, SPF_ir_routine_t* r, SEM_datentyp_t*
             : NULL;
         SPF_ir_anweisung_t p_anw = {
             .op = SPF_IR_OP_PARAMETER,
-            .typ = bis_sf_wert(&r->parameter_typen, (n64)p),
+            .typ = bis_sf_wert(&r->parameter_typen, (n64)(p + versatz)),
             .op1 = SPF_IR_WERT_UNGÜLTIG,
             .op2 = SPF_IR_WERT_UNGÜLTIG,
-            .ganz_wert = p,
+            .ganz_wert = p + versatz,
         };
         werte[p] = senker_emit(s, p_anw, true);
         if (senker_variante_ist_nische(pdt))
@@ -5488,7 +5607,7 @@ senker_fremd_hülle_senken(SPF_senker_t* s, SPF_ir_routine_t* r, SEM_datentyp_t*
     SPF_ir_anweisung_t aufruf = {
         .op = SPF_IR_OP_AUFRUF,
         .typ = extern_r->rückgabe_typ,
-        .op1 = SPF_IR_WERT_UNGÜLTIG,
+        .op1 = zeiger,
         .op2 = SPF_IR_WERT_UNGÜLTIG,
         .ganz_wert = extern_r->id,
         .arg_start = arg_start,
@@ -6419,7 +6538,7 @@ senker_asb_rümpfe_senken(SPF_senker_t* s, SYN_asb_t* asb, SPF_ir_routine_t* ini
 
             if (dekl->deklaration->ist_fremd)
             {
-                senker_fremd_hülle_senken(s, r, eintrag->datentyp, name);
+                senker_fremd_hülle_senken(s, r, eintrag->datentyp, name, SPF_IR_WERT_UNGÜLTIG, 0);
                 continue;
             }
             SYN_knoten_t* eigene = dekl->deklaration->routine.ausdruck;
@@ -7346,6 +7465,7 @@ spf_senker_init(
     spf_ir_modul_init(speicher, senker->modul);
 
     bis_sf_init(&senker->modul_symbole);
+    bis_sf_init(&senker->c_hüllen);
     bis_sf_init(&senker->ausgabe_helfer);
     bis_sf_init(&senker->selbst);
     bis_sf_init(&senker->selbst_verwendungen);
@@ -7588,6 +7708,7 @@ spf_senker_ausführen(SPF_senker_t* senker)
     senker_ausgabe_helfer_senken(senker);
 
     senker_selbst_abschließen(senker);
+    senker_c_hüllen_senken(senker);
 
     // Sicherstellen, dass jede deklarierte Signatur-Routine mindestens einen Block besitzt
     n64 r_anz = bis_sf_anzahl(&senker->modul->routinen);

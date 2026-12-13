@@ -384,6 +384,17 @@ c_dekl_typ_einsammeln(SPF_c_dekl_bauer_t* b, SEM_datentyp_t* dt)
             c_dekl_typ_einsammeln(b, dt->feld.basis);
             break;
 
+        case SPF_DATENTYP_ART_ROUTINE:
+            if (dt->routine.ist_c)
+            {
+                for (g32 i = 0; i < bis_feld_anzahl(dt->routine.parameter); ++i)
+                {
+                    c_dekl_typ_einsammeln(b, *(SEM_datentyp_t**)bis_feld_zgr_element(dt->routine.parameter, i));
+                }
+                c_dekl_typ_einsammeln(b, dt->routine.rückgabe);
+            }
+            break;
+
         case SPF_DATENTYP_ART_VARIANTE:
             if (dt->variante.ist_nische)
             {
@@ -473,6 +484,25 @@ c_dekl_deklarator_bauen(SPF_c_dekl_bauer_t* b, SEM_datentyp_t* dt, BIS_text_t in
     if (dt->art == SPF_DATENTYP_ART_VARIANTE && dt->variante.ist_nische)
     {
         return c_dekl_deklarator_bauen(b, dt->variante.nische_typ, innen);
+    }
+
+    // `fremd (…) -> R` ist in C ein Funktionszeiger: `R (*innen)(…)`
+    if (dt->art == SPF_DATENTYP_ART_ROUTINE && dt->routine.ist_c)
+    {
+        SPF_c_dekl_puffer_t neu = { .speicher = b->speicher };
+        bis_sf_init(&neu.zeichen);
+        c_dekl_cstr(&neu, "(*");
+        c_dekl_text(&neu, innen);
+        c_dekl_cstr(&neu, ")(");
+        g32 anzahl = bis_feld_anzahl(dt->routine.parameter);
+        for (g32 i = 0; i < anzahl; ++i)
+        {
+            if (i > 0) c_dekl_cstr(&neu, ", ");
+            SEM_datentyp_t* p = *(SEM_datentyp_t**)bis_feld_zgr_element(dt->routine.parameter, i);
+            c_dekl_text(&neu, c_dekl_deklarator_bauen(b, p, bis_text("")));
+        }
+        c_dekl_cstr(&neu, anzahl > 0 ? ")" : "void)");
+        return c_dekl_deklarator_bauen(b, dt->routine.rückgabe, c_dekl_puffer_abschließen(&neu));
     }
 
     if (dt->art == SPF_DATENTYP_ART_ZEIGER)

@@ -636,7 +636,8 @@ sem_datentypen_kompatibel(SEM_datentyp_t* ziel, SEM_datentyp_t* quelle, w32 impl
 
         case SPF_DATENTYP_ART_ROUTINE:
         {
-            if (quelle->art != SPF_DATENTYP_ART_ROUTINE)
+            // Ein C-Funktionszeiger und ein SSS-Routinenwert rufen sich verschieden auf
+            if (quelle->art != SPF_DATENTYP_ART_ROUTINE || quelle->routine.ist_c != ziel->routine.ist_c)
             {
                 return SPF_DATENTYP_KOMPATIBILITÄT_INKOMPATIBEL;
             }

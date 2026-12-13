@@ -103,6 +103,34 @@ C/qsort(zahlen/daten; zahlen/länge; 4; Vergleiche).
 - A runtime error in the callback (panic, assertion, null pointer) cannot unwind through the C frames: the
   process ends at once with the message and exit code 1, natively and in the VM.
 
+## C function pointers
+
+The type `fremd (…) -> R` is the address of a C function: the other direction of a callback. SSS gets such a
+pointer from C (a return value, an output parameter, a field of a table that C filled) and calls it like a
+routine.
+
+```sss fragment
+TabelleUnbekannt || schablone
+{
+    abfragen  | fremd (*Unbekannt; *Guid; *Option[*Unbekannt]) -> G32.
+    halten    | fremd (*Unbekannt) -> N32.
+    freigeben | fremd (*Unbekannt) -> N32.
+}
+Unbekannt || schablone { tabelle | *TabelleUnbekannt. }
+
+rest |= objekt/tabelle/freigeben(objekt).
+```
+
+- It may be used for fields, variables, parameters and results, also in `fremd` declarations. Like `*T` it is
+  never empty; a nullable pointer is an `Option[fremd (…)]`.
+- It is **not** interchangeable with the SSS routine type `(…) -> R`, which is called differently. An SSS
+  routine cannot be stored in it.
+- The signature follows the type rules of `fremd` routines, including structs by value. Variadic signatures
+  and SSS routine types as parameters are not supported.
+- A call of a pointer that is null (C wrote null into a field that is not an `Option`) ends the program with a
+  message; with `--modus schnell` and `klein` it is not checked.
+- Like every foreign call it works natively and in the VM, and not on WebAssembly.
+
 ## Variadic C functions
 
 A C function with `...` ends its parameter list with `name | ...`. The name is only documentation.

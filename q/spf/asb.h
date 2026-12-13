@@ -666,6 +666,7 @@ struct SYN_spezifizierung_t
             BIS_Feld(SYN_knoten_t) parameter;
             SYN_knoten_t* rückgabe;
             BIS_Feld(SYN_rückgabe_eintrag_t*) rückgaben;
+            w32 ist_fremd; // `fremd (…) -> R`: ein C-Funktionszeiger
         } routine;
 
         struct

@@ -26,6 +26,8 @@ Prüfung_Ergebnis fremd_prüfer_fehlerkennung_prüfen(SPF_schöpfer_t* schöpfer
 Prüfung_Ergebnis fremd_prüfer_wert_vm_prüfen(SPF_schöpfer_t* schöpfer, Fremd_Prüfer* prüfer);
 Prüfung_Ergebnis fremd_prüfer_wert_nativ_prüfen(SPF_schöpfer_t* schöpfer, Fremd_Prüfer* prüfer);
 Prüfung_Ergebnis fremd_prüfer_rückruf_vm_prüfen(SPF_schöpfer_t* schöpfer, Fremd_Prüfer* prüfer);
+Prüfung_Ergebnis fremd_prüfer_zeiger_nativ_prüfen(SPF_schöpfer_t* schöpfer, Fremd_Prüfer* prüfer);
+Prüfung_Ergebnis fremd_prüfer_zeiger_vm_prüfen(SPF_schöpfer_t* schöpfer, Fremd_Prüfer* prüfer);
 Prüfung_Ergebnis fremd_prüfer_rückruf_nativ_prüfen(SPF_schöpfer_t* schöpfer, Fremd_Prüfer* prüfer);
 Prüfung_Ergebnis fremd_prüfer_variadisch_nativ_prüfen(SPF_schöpfer_t* schöpfer, Fremd_Prüfer* prüfer);
 Prüfung_Ergebnis fremd_prüfer_vm_prüfen(SPF_schöpfer_t* schöpfer, Fremd_Prüfer* prüfer);

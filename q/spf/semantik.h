@@ -164,6 +164,13 @@ typedef struct SEM_umgebung_plan_t
 #define SEM_UMGEBUNG_TEMP_SPEICHERWIRT_VERSATZ 24
 #define SEM_UMGEBUNG_EINGEBAUT_GRÖSSE          40
 
+// Eine geschriebene Signatur `fremd (…) -> R`; geprüft, sobald alle Layouts feststehen
+typedef struct SEM_c_signatur_t
+{
+    SEM_datentyp_t* datentyp;
+    SPF_spanne_t spanne;
+} SEM_c_signatur_t;
+
 struct SEM_t
 {
     struct SPF_schöpfer_t* schöpfer; // setzt sem_starten
@@ -217,6 +224,7 @@ struct SEM_t
     g32 layout_tiefe; // laufende Layouts von 'schablone' und 'variante'
     BIS_Feld(SEM_datentyp_t*) aufgeschoben; // Zeigerziele, deren Layout auf deren Ende wartet
     g32 aufgeschoben_erledigt;
+    BIS_Feld(SEM_c_signatur_t) c_signaturen;
     SPF_verzeichnis_t* verzeichnis; // nur im Language-Server gesetzt, sonst NULL
 };
 

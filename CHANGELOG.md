@@ -6,6 +6,12 @@ Das Format orientiert sich an [Keep a Changelog](https://keepachangelog.com/de/1
 
 ## [Unreleased]
 
+### Hinzugefügt
+- **C-Funktionszeiger `fremd (…) -> R` (`sss-heb.7`), in VM und nativ:** SSS ruft Zeiger, die C liefert (Rückgabe, Ausgabeparameter, Tabellen wie bei COM, `GetProcAddress`), mit denselben Typregeln wie `fremd`-Routinen samt Schablonen als Wert. Beispiel `d/beispiel_fremd_zeiger.sss`.
+
+### Behoben
+- **Generische Typen mit Routinentypen als Argument (`sss-86x`):** `Option[(D32) -> D32]` und `Option[(G32) -> G32]` galten als derselbe Typ; die Folge waren falsche Typfehler oder ein Aufruf mit fremder Signatur.
+
 ### Geändert
 - **Ein Frame heißt Einzelbild (`sss-heb.6`):** `Grafikeinheit/RahmenBeginnen` und `RahmenBeenden` heißen jetzt `EinzelbildBeginnen` und `EinzelbildBeenden`, ebenso die Meldungen der `Softwaregrafikeinheit`.
 

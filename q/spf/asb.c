@@ -1938,6 +1938,7 @@ syn_knoten_klonen(BIS_speicher_t* speicher, SYN_knoten_t* knoten)
                 {
                     z->routine.parameter = syn_feld_knoten_klonen(speicher, q->routine.parameter);
                     z->routine.rückgabe = syn_knoten_klonen(speicher, q->routine.rückgabe);
+                    z->routine.ist_fremd = q->routine.ist_fremd;
                     z->routine.rückgaben = bis_feld_zgr(speicher, sizeof(SYN_rückgabe_eintrag_t));
                     for (g32 i = 0; i < bis_feld_anzahl(q->routine.rückgaben); ++i)
                     {

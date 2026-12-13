@@ -1032,8 +1032,8 @@ x64_aufruf_ausgeben(SPF_x64_routine_bau_t* rb, const SPF_ir_anweisung_t* ia)
         spf_x64_mov_ri64(kod, SPF_X64_RAX, sysv_gleit_regs);
     }
 
-    // 2. Direkter oder indirekter Aufruf
-    if (ia->op == SPF_IR_OP_AUFRUF_INDIREKT)
+    // 2. Direkter oder indirekter Aufruf; `fremd (…)` ruft die Adresse aus op1
+    if (ia->op == SPF_IR_OP_AUFRUF_INDIREKT || (fremd != NULL && fremd->ist_c_zeiger))
     {
         x64_wert_laden_gpr(rb, ia->op1, SPF_X64_R11);
         spf_x64_call_r64(kod, SPF_X64_R11);

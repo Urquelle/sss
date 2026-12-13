@@ -837,6 +837,7 @@ sem_init(
     bis_tabelle_init(speicher, semantik->monomorph_typen_cache, 32);
     semantik->aufgeschoben = bis_feld_zgr(speicher, sizeof(SEM_datentyp_t*));
     semantik->aufgeschoben_erledigt = 0;
+    semantik->c_signaturen = bis_feld_zgr(speicher, sizeof(SEM_c_signatur_t));
     semantik->layout_tiefe = 0;
     semantik->impl_rumpf_tiefe = 0;
     semantik->impl_nachholen = false;
@@ -875,6 +876,7 @@ static void sem_konstante_registrieren(
     BIS_speicher_t* speicher, SEM_t* semantik, SEM_zone_t* zone, SYN_knoten_t* dekl_knoten);
 static void sem_konstanten_registrieren(BIS_speicher_t* speicher, SEM_t* semantik);
 static void sem_fremd_prüfen(BIS_speicher_t* speicher, SEM_t* semantik);
+static w32 sem_datentyp_ist_rückruf(const SEM_datentyp_t* dt);
 static void sem_export_prüfen(BIS_speicher_t* speicher, SEM_t* semantik);
 
 void
@@ -4137,6 +4139,12 @@ sem_spezifizierung_analysieren(
             }
 
             erg = sem_datentyp_routine(speicher, parameter, rückgabe, NULL);
+            if (erg != NULL && spezifizierung->routine.ist_fremd)
+            {
+                erg->routine.ist_c = true;
+                SEM_c_signatur_t signatur = {.datentyp = erg, .spanne = knoten->spanne};
+                bis_feld_zgr_hinzufügen(speicher, &semantik->c_signaturen, &signatur);
+            }
         } break;
 
         default:
@@ -6491,10 +6499,7 @@ sem_ausdruck_analysieren_kern(
                     }
                     else if (basis->datentyp->deklaration != NULL && basis->datentyp->deklaration->deklaration != NULL &&
                              basis->datentyp->deklaration->deklaration->ist_fremd &&
-                             (parameter->art == SPF_DATENTYP_ART_ROUTINE ||
-                              (parameter->art == SPF_DATENTYP_ART_VARIANTE && parameter->variante.ist_nische &&
-                               Datentyp_Gültig(parameter->variante.nische_typ) &&
-                               parameter->variante.nische_typ->art == SPF_DATENTYP_ART_ROUTINE)))
+                             sem_datentyp_ist_rückruf(parameter))
                     {
                         // Callback (k/ffi.md 5.5): nur eine benannte Routine
                         sem_fremd_callback_argument_prüfen(

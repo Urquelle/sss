@@ -792,6 +792,10 @@ lsp_datentyp_formatieren(BIS_json_schreiber_t* buf, SEM_datentyp_t* dt, g32 tief
             break;
         case SPF_DATENTYP_ART_ROUTINE:
         {
+            if (dt->routine.ist_c)
+            {
+                bis_json_schreiber_cstr(buf, "fremd ");
+            }
             bis_json_schreiber_zeichen(buf, '(');
             g32 p_anz = bis_feld_anzahl(dt->routine.parameter);
             for (g32 i = 0; i < p_anz; ++i)

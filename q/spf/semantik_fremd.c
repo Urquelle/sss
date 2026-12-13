@@ -31,10 +31,31 @@ sem_fremd_ist_c_variante(SEM_datentyp_t* dt)
            Spezifizierung_Gültig(ausdruck->ausdruck->variante.tag_typ);
 }
 
+static w32
+sem_datentyp_ist_c_zeiger(const SEM_datentyp_t* dt)
+{
+    return dt != NULL && dt->art == SPF_DATENTYP_ART_ROUTINE && dt->routine.ist_c;
+}
+
+// SSS-Routinentyp (auch als `Option[…]`): an C geht dafür ein Callback
+static w32
+sem_datentyp_ist_rückruf(const SEM_datentyp_t* dt)
+{
+    if (dt != NULL && dt->art == SPF_DATENTYP_ART_VARIANTE && dt->variante.ist_nische)
+    {
+        dt = dt->variante.nische_typ;
+    }
+    return Datentyp_Gültig(dt) && dt->art == SPF_DATENTYP_ART_ROUTINE && !dt->routine.ist_c;
+}
+
 // Zeigerziel eines Zeigers prüfen; `schreibbar` gilt, solange C über die Kette schreiben darf
 static const char*
 sem_fremd_zeiger_prüfen(SEM_fremd_prüfung_t* p, SEM_datentyp_t* zeiger, w32 schreibbar)
 {
+    if (sem_datentyp_ist_c_zeiger(zeiger))
+    {
+        return NULL;
+    }
     if (zeiger->art != SPF_DATENTYP_ART_ZEIGER)
     {
         return "Eine Routine geht nur direkt als Parameter an C (Callback), nicht hinter einem Zeiger oder in einer Schablone.";
@@ -123,7 +144,10 @@ sem_fremd_ziel_prüfen(SEM_fremd_prüfung_t* p, SEM_datentyp_t* dt, w32 schreibb
         }
 
         case SPF_DATENTYP_ART_ROUTINE:
-            return "Eine Routine geht nur direkt als Parameter an C (Callback), nicht hinter einem Zeiger oder in einer Schablone.";
+            return dt->routine.ist_c
+                ? NULL
+                : "Eine Routine geht nur direkt als Parameter an C (Callback), nicht hinter einem Zeiger oder in einer "
+                  "Schablone; dort steht 'fremd (…)'.";
 
         case SPF_DATENTYP_ART_BOOL:
             return "'Bool' ist in SSS 4 Byte groß, C '_Bool' 1 Byte; verwende 'N8' oder 'G32'.";
@@ -217,10 +241,10 @@ sem_fremd_wert_prüfen(SEM_fremd_prüfung_t* p, SEM_datentyp_t* dt, w32 ist_rüc
             if (dt->variante.ist_nische)
             {
                 SEM_datentyp_t* nische = dt->variante.nische_typ;
-                if (Datentyp_Gültig(nische) && nische->art == SPF_DATENTYP_ART_ROUTINE)
+                if (sem_datentyp_ist_rückruf(nische))
                 {
                     return ist_rückgabe
-                        ? "C kann keine Routine liefern; Funktionszeiger aus C werden noch nicht unterstützt."
+                        ? "C kann keine Routine liefern; ein Funktionszeiger aus C hat den Typ 'fremd (…)'."
                         : sem_fremd_callback_signatur_prüfen(p, nische);
                 }
                 return sem_fremd_zeiger_prüfen(p, nische, true);
@@ -258,8 +282,12 @@ sem_fremd_wert_prüfen(SEM_fremd_prüfung_t* p, SEM_datentyp_t* dt, w32 ist_rüc
             return "Felder und Folgen werden an C nur per Zeiger übergeben.";
 
         case SPF_DATENTYP_ART_ROUTINE:
+            if (dt->routine.ist_c)
+            {
+                return NULL;
+            }
             return ist_rückgabe
-                ? "C kann keine Routine liefern; Funktionszeiger aus C werden noch nicht unterstützt."
+                ? "C kann keine Routine liefern; ein Funktionszeiger aus C hat den Typ 'fremd (…)'."
                 : sem_fremd_callback_signatur_prüfen(p, dt);
 
         default:
@@ -319,7 +347,7 @@ sem_fremd_callback_signatur_prüfen(SEM_fremd_prüfung_t* p, SEM_datentyp_t* dt)
         {
             return "Ein Callback-Parameter darf nicht 'Einheit' sein.";
         }
-        if (pt->art == SPF_DATENTYP_ART_ROUTINE)
+        if (pt->art == SPF_DATENTYP_ART_ROUTINE && !pt->routine.ist_c)
         {
             return "Ein Callback darf keine Routine als Parameter haben.";
         }
@@ -336,7 +364,7 @@ sem_fremd_callback_signatur_prüfen(SEM_fremd_prüfung_t* p, SEM_datentyp_t* dt)
     SEM_datentyp_t* rt = dt->routine.rückgabe;
     if (Datentyp_Gültig(rt) && rt->art != SPF_DATENTYP_ART_EINHEIT)
     {
-        if (rt->art == SPF_DATENTYP_ART_ROUTINE)
+        if (rt->art == SPF_DATENTYP_ART_ROUTINE && !rt->routine.ist_c)
         {
             return "Ein Callback darf keine Routine zurückgeben.";
         }
@@ -531,9 +559,81 @@ sem_fremd_bibliotheksname_gültig(BIS_text_t name)
     return true;
 }
 
+// Typ einer noch generischen Vorlage: ihn prüft erst die Ausprägung
+static w32
+sem_fremd_ist_offen(const SEM_datentyp_t* dt)
+{
+    while (dt != NULL)
+    {
+        if (dt->art == SPF_DATENTYP_ART_ZEIGER)
+        {
+            dt = dt->zeiger.basis;
+        }
+        else if (dt->art == SPF_DATENTYP_ART_FELD)
+        {
+            dt = dt->feld.basis;
+        }
+        else
+        {
+            return dt->art == SPF_DATENTYP_ART_GENERIK_PARAM;
+        }
+    }
+    return false;
+}
+
+// Signaturen `fremd (…) -> R` (k/ffi.md 5.7): dieselben Typregeln wie bei `fremd`-Routinen, ohne SSS-Routinen
+static void
+sem_fremd_c_signaturen_prüfen(BIS_speicher_t* speicher, SEM_t* semantik)
+{
+    for (g32 i = 0; i < bis_feld_anzahl(semantik->c_signaturen); ++i)
+    {
+        SEM_c_signatur_t* s = bis_feld_zgr_element(semantik->c_signaturen, i);
+        SEM_datentyp_t* dt = s->datentyp;
+        SEM_fremd_prüfung_t p = {.speicher = speicher};
+        bis_sf_init(&p.besucht);
+        bis_sf_init(&p.besucht_schreibbar);
+
+        const char* grund = NULL;
+        g64 plätze = 0;
+        g32 anzahl = bis_feld_anzahl(dt->routine.parameter);
+        for (g32 k = 0; k < anzahl && grund == NULL; ++k)
+        {
+            SEM_datentyp_t* pt = *(SEM_datentyp_t**)bis_feld_zgr_element(dt->routine.parameter, k);
+            if (!Datentyp_Gültig(pt) || sem_fremd_ist_offen(pt))
+            {
+                continue;
+            }
+            plätze += sem_fremd_plätze(pt);
+            grund = sem_datentyp_ist_rückruf(pt)
+                ? "Eine SSS-Routine kann nicht an einen C-Funktionszeiger gehen."
+                : sem_fremd_wert_prüfen(&p, pt, false);
+        }
+        SEM_datentyp_t* rt = dt->routine.rückgabe;
+        if (grund == NULL && Datentyp_Gültig(rt) && !sem_fremd_ist_offen(rt))
+        {
+            grund = sem_fremd_wert_prüfen(&p, rt, true);
+        }
+        if (grund == NULL && plätze > SEM_FREMD_ARGUMENTE_MAX)
+        {
+            grund = "Zu viele Argumente (höchstens 256 Stack-Plätze).";
+        }
+        if (grund != NULL)
+        {
+            char puffer[512];
+            snprintf(puffer, sizeof(puffer), "'fremd (…)': %s", grund);
+            g64 länge = (g64)strlen(puffer);
+            char* kopie = speicher->Anfordern(speicher, länge + 1);
+            memcpy(kopie, puffer, (size_t)länge + 1);
+            spf_diagnostik_melden_fehler_fremd(speicher, semantik->diagnostik, s->spanne, bis_text(kopie));
+        }
+    }
+}
+
 static void
 sem_fremd_prüfen(BIS_speicher_t* speicher, SEM_t* semantik)
 {
+    sem_fremd_c_signaturen_prüfen(speicher, semantik);
+
     g32 anzahl = bis_feld_anzahl(semantik->asb->anweisungen);
     for (g32 i = 0; i < anzahl; ++i)
     {

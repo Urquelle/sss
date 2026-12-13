@@ -4596,6 +4596,26 @@ spf_syn_spezifizierung_einlesen_kern(BIS_speicher_t* speicher, SPF_syntax_t* syn
         return syn_spezifizierung_dyn(speicher, spf_spanne_bereich(sw->spanne, vspez->spanne), vspez);
     }
 
+    else if (spf_syn_ist_schlüsselwort(syntax, SCHLÜSSELWORT_FREMD, 0) &&
+             spf_syn_ist(syntax, SPF_GLIED_RKLAMMER_AUF, 1))
+    {
+        // `fremd (…) -> R`: ein C-Funktionszeiger (k/ffi.md 5.7)
+        SPF_glied_t* sw = spf_syn_weiter(syntax, 1);
+        SYN_knoten_t* erg = spf_syn_spezifizierung_einlesen(speicher, syntax);
+        if (erg->art == AST_KNOTEN_SPEZIFIZIERUNG_ROUTINE)
+        {
+            erg->spezifizierung->routine.ist_fremd = true;
+            erg->spanne = spf_spanne_bereich(sw->spanne, erg->spanne);
+        }
+        else
+        {
+            spf_diagnostik_melden_fehler_fremd(speicher, &syntax->diagnostik,
+                spf_spanne_bereich(sw->spanne, erg->spanne),
+                bis_text("Nach 'fremd' steht in einem Typ eine Signatur '(…) -> R'."));
+        }
+        return erg;
+    }
+
     else if (spf_syn_glied(syntax, 0)->art == SPF_GLIED_RKLAMMER_AUF && spf_syn_ist_typ_als_klammer(syntax))
     {
         SPF_glied_t* k_auf = spf_syn_weiter(syntax, 1);

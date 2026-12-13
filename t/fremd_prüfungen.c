@@ -233,6 +233,8 @@ fremd_prüfer_alle_prüfungen_ausführen(SPF_schöpfer_t* schöpfer, Fremd_Prüf
     fremd_prüfer_prüfung_ausführen(schöpfer, prüfer, bis_text("Fremd: Fehlerkennung der C-Laufzeit (errno), nativ und VM"), fremd_prüfer_fehlerkennung_prüfen, ausgabe);
     fremd_prüfer_prüfung_ausführen(schöpfer, prüfer, bis_text("Fremd: Callbacks nativ (qsort/bsearch, gespeichert, nullbar, fremder Faden)"), fremd_prüfer_rückruf_nativ_prüfen, ausgabe);
     fremd_prüfer_prüfung_ausführen(schöpfer, prüfer, bis_text("Fremd: Callbacks in der VM (wie nativ, fremder Faden und Fehler beenden den Prozess)"), fremd_prüfer_rückruf_vm_prüfen, ausgabe);
+    fremd_prüfer_prüfung_ausführen(schöpfer, prüfer, bis_text("Fremd: C-Funktionszeiger 'fremd (…)' nativ (Tabelle, Schablonen als Wert, null, -O0/-O2)"), fremd_prüfer_zeiger_nativ_prüfen, ausgabe);
+    fremd_prüfer_prüfung_ausführen(schöpfer, prüfer, bis_text("Fremd: C-Funktionszeiger 'fremd (…)' in der VM und Diagnosen"), fremd_prüfer_zeiger_vm_prüfen, ausgabe);
     fremd_prüfer_prüfung_ausführen(schöpfer, prüfer, bis_text("Fremd: variadische C-Funktionen nativ (Promotionen, Spreizung, AL, -O0/-O2)"), fremd_prüfer_variadisch_nativ_prüfen, ausgabe);
     fremd_prüfer_prüfung_ausführen(schöpfer, prüfer, bis_text("Fremd: dieselbe C-Bibliothek in der VM (-O0/-O2)"), fremd_prüfer_vm_prüfen, ausgabe);
     fremd_prüfer_prüfung_ausführen(schöpfer, prüfer, bis_text("Fremd: »#!« mit und ohne Erlaubnis, abweichendes Ziel"), fremd_prüfer_erstellungszeit_prüfen, ausgabe);
@@ -2602,5 +2604,5 @@ fremd_prüfer_export_dekl_prüfen(SPF_schöpfer_t* schöpfer, Fremd_Prüfer* pr�
     return prüfung_ergebnis_erfolg();
 }
 
-
-
+// C-Funktionszeiger: C-Bibliothek, Programme und Prüfungen (nutzt die Helfer von oben)
+#include "fremd_zeiger_daten.inc"

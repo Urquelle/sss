@@ -87,6 +87,13 @@ struct SPF_senker_selbst_verwendung_t
     const char* was; // so heißt die Stelle in der Meldung
 };
 
+// Schale für Aufrufe über einen Wert vom Typ `fremd (…) -> R`; ihr erster Parameter ist die Adresse
+typedef struct SPF_senker_c_hülle_t
+{
+    SEM_datentyp_t* datentyp;
+    g32 routine_id;
+} SPF_senker_c_hülle_t;
+
 struct SPF_senker_t
 {
     BIS_speicher_t* speicher;
@@ -121,6 +128,7 @@ struct SPF_senker_t
     BIS_SegmentFeld(SPF_senker_markierung_t) markierungen;
     w32 final_aktiv;
     w32 hat_rückrufe; // eine fremde Routine nimmt einen Callback: jeder fremde Aufruf merkt die umgebung (k/ffi.md 5.5)
+    BIS_SegmentFeld(SPF_senker_c_hülle_t) c_hüllen; // Schalen für Aufrufe über `fremd (…)`, Rümpfe folgen am Ende
     SPF_sicherheits_modus_e sicherheits_modus;
 };
 

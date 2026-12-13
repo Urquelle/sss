@@ -85,6 +85,19 @@ static BIS_text_t
 sem_typ_kurzname(BIS_speicher_t* speicher, SEM_datentyp_t* dt)
 {
     if (dt == NULL) return bis_text("?");
+    // Die ganze Signatur: sonst fielen `Option[(D32) -> D32]` und `Option[(G32) -> G32]` zusammen
+    if (dt->art == SPF_DATENTYP_ART_ROUTINE && !dt->ist_generisch_vorlage)
+    {
+        BIS_text_t name = bis_text(dt->routine.ist_c ? "fremd(" : "(");
+        for (g32 i = 0; i < bis_feld_anzahl(dt->routine.parameter); ++i)
+        {
+            SEM_datentyp_t* p = *(SEM_datentyp_t**)bis_feld_zgr_element(dt->routine.parameter, i);
+            name = sem_texte_verbinden(speicher, name, bis_text(i > 0 ? ";" : ""));
+            name = sem_texte_verbinden(speicher, name, sem_typ_kurzname(speicher, p));
+        }
+        name = sem_texte_verbinden(speicher, name, bis_text(")->"));
+        return sem_texte_verbinden(speicher, name, sem_typ_kurzname(speicher, dt->routine.rückgabe));
+    }
     if (dt->monomorph_name.daten != NULL && dt->monomorph_name.größe > 0)
     {
         return dt->monomorph_name;
