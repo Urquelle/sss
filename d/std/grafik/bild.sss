@@ -1,0 +1,479 @@
+## Standardmodul: Bild — RGBA8-Pixelpuffer mit BMP und PPM (k/stdlib.md 7.2)
+##
+## Einbinden mit:  #lade "std/grafik/bild.sss"
+##
+## Der Ursprung liegt oben links, x nach rechts, y nach unten. Alpha ist nicht vormultipliziert,
+## und es wird nicht nach oder von sRGB umgerechnet. Das Modul kennt keine Dateien: `Bild/Lese`
+## nimmt Bytes, die Schreibroutinen gehen in jede `SchreiberQuelle` (etwa eine `Datei`).
+
+#lade "../sammlung/liste.sss"
+#lade "../ea.sss"
+
+##* Größte Breite und Höhe eines Bildes
+BILD_SEITE_MAX || 32768.
+
+##* Ein Pixel mit 8 Bit je Kanal; `a` = 255 deckt ganz, genullt ist durchsichtiges Schwarz
+Farbe || schablone { r, g, b, a | N8. }
+
+impl Farbe
+{
+    ##* Deckende Farbe
+    Rgb || (r | N8; g | N8; b | N8) -> Farbe
+    {
+        ergo { /r = r; /g = g; /b = b; /a = 255 }.
+    }
+}
+
+impl StdKern/Gleich für Farbe
+{
+    IstGleich || (*ego; andere | *Farbe) -> Bool
+    {
+        ergo ego/r == andere/r ∧ ego/g == andere/g ∧ ego/b == andere/b ∧ ego/a == andere/a.
+    }
+}
+
+##* Ein Bild im Speicher, zeilenweise von oben nach unten. `b/Freigeben()` gibt die Pixel zurück.
+Bild || schablone
+{
+    breite | N64.
+    höhe   | N64.
+    pixel  | Liste[Farbe].
+}
+
+## ---------------------------------------------------------------------------
+## Bytes lesen und schreiben
+## ---------------------------------------------------------------------------
+
+BildLies16 || (d | []N8; stelle | N64) -> N32
+{
+    ergo N32(d[stelle]) + N32(d[stelle + 1]) * 256.
+}
+
+BildLies32 || (d | []N8; stelle | N64) -> N32
+{
+    ergo BildLies16(d; stelle) + BildLies16(d; stelle + 2) * 65536.
+}
+
+BildSchreibe16 || (s | *Schreiber; wert | N32) -> Fehler
+{
+    s/SchreibeByte(N8(wert % 256)) oder_ergo.
+    ergo s/SchreibeByte(N8((wert : 256) % 256)).
+}
+
+BildSchreibe32 || (s | *Schreiber; wert | N32) -> Fehler
+{
+    BildSchreibe16(s; wert % 65536) oder_ergo.
+    ergo BildSchreibe16(s; wert : 65536).
+}
+
+## Zeilenlänge im BMP: auf vier Bytes aufgefüllt
+BmpZeilenlänge || (breite | N64; bytes_je_pixel | N64) -> N64
+{
+    ergo (breite * bytes_je_pixel + 3) : 4 * 4.
+}
+
+## ---------------------------------------------------------------------------
+## Anlegen und Zugriff
+## ---------------------------------------------------------------------------
+
+impl Bild
+{
+    ##* Neues Bild in einer Farbe. Fehler: `UngültigeGröße`, `KeinSpeicher`
+    VersucheNeu || (breite | N64; höhe | N64; farbe | Farbe = {};
+                    wirt | *dyn Speicherwirt = umgebung/speicherwirt) -> (bild | Ego = {}; fehler | Fehler = /KeinFehler)
+    {
+        neu | Ego = {}.
+        wenn breite == 0 ∨ höhe == 0 ∨ breite > BILD_SEITE_MAX ∨ höhe > BILD_SEITE_MAX
+        {
+            ergo neu; /UngültigeGröße.
+        }
+        neu/pixel = Liste[Farbe]/Neu(wirt).
+        anzahl | N64 = breite * höhe.
+        status | Fehler = neu/pixel/VersucheReserviere(anzahl).
+        wenn status/IstFehler() { ergo neu; status. }
+        für i | 0..anzahl
+        {
+            neu/pixel/Anhängen(farbe).
+        }
+        neu/breite = breite.
+        neu/höhe = höhe.
+        ergo neu.
+    }
+
+    ##* Wie `VersucheNeu`, hält aber bei einem Fehler an
+    Neu || (breite | N64; höhe | N64; farbe | Farbe = {};
+            wirt | *dyn Speicherwirt = umgebung/speicherwirt) -> Ego
+    {
+        neu; fehler |= Bild/VersucheNeu(breite; höhe; farbe; wirt).
+        weiche fehler
+        {
+            /KeinFehler    => {}
+            /KeinSpeicher  => { StdKern/Panik(»Bild: kein Speicher«). }
+            sonst          => { StdKern/Panik(»Bild: Breite und Höhe müssen in 1..=BILD_SEITE_MAX liegen«). }
+        }
+        ergo neu.
+    }
+
+    ##* Alle Pixel zeilenweise; gilt bis `Freigeben`
+    Pixel || (*ego) -> []Farbe
+    {
+        ergo ego/pixel/Sicht().
+    }
+
+    ##* Die Pixel der Zeile `y`
+    Zeile || (*ego; y | N64) -> []Farbe
+    {
+        wenn y >= ego/höhe { StdKern/Panik(»Bild: Zeile außerhalb des Bildes«). }
+        alle | []Farbe = ego/pixel/Sicht().
+        ergo { /daten = alle/daten + y * ego/breite; /länge = ego/breite }.
+    }
+
+    ##* Die Farbe an der Stelle oder `/Nichts` außerhalb des Bildes
+    Hole || (*ego; x | N64; y | N64) -> Option[Farbe]
+    {
+        wenn x >= ego/breite ∨ y >= ego/höhe { ergo /Nichts. }
+        alle | []Farbe = ego/pixel/Sicht().
+        ergo /Etwas(alle[y * ego/breite + x]).
+    }
+
+    ##* Setzt ein Pixel; außerhalb des Bildes ist das ein Programmierfehler
+    Setze || (*ego; x | N64; y | N64; farbe | Farbe)
+    {
+        wenn x >= ego/breite ∨ y >= ego/höhe { StdKern/Panik(»Bild: Pixel außerhalb des Bildes«). }
+        alle | []Farbe = ego/pixel/Sicht().
+        alle[y * ego/breite + x] = farbe.
+    }
+
+    Fülle || (*ego; farbe | Farbe)
+    {
+        alle | []Farbe = ego/pixel/Sicht().
+        für i | 0..alle/länge
+        {
+            alle[i] = farbe.
+        }
+    }
+
+    ##* Eigene Kopie im Wirt des Originals
+    VersucheKlone || (*ego) -> (kopie | Ego = {}; fehler | Fehler = /KeinFehler)
+    {
+        neu | Ego = {}.
+        pixel; status |= ego/pixel/VersucheKlone().
+        wenn status/IstFehler() { ergo neu; status. }
+        neu/pixel = pixel.
+        neu/breite = ego/breite.
+        neu/höhe = ego/höhe.
+        ergo neu.
+    }
+
+    ## -----------------------------------------------------------------------
+    ## Schreiben
+    ## -----------------------------------------------------------------------
+
+    ##* BMP ohne Kompression: 24 Bit, wenn alle Pixel decken, sonst 32 Bit mit Alpha-Maske
+    SchreibeBmp || (*ego; ziel | *dyn SchreiberQuelle) -> Fehler
+    {
+        wenn ego/breite == 0 ∨ ego/höhe == 0 { ergo /UngültigeGröße. }
+        alle | []Farbe = ego/pixel/Sicht().
+        durchsichtig | Bool = unwahr.
+        für i | 0..alle/länge
+        {
+            wenn alle[i]/a != 255
+            {
+                durchsichtig = wahr.
+                raus.
+            }
+        }
+
+        bytes_je_pixel | N64 = 3.
+        kopf | N32 = 40.
+        wenn durchsichtig
+        {
+            bytes_je_pixel = 4.
+            kopf = 108.
+        }
+        zeile | N64 = BmpZeilenlänge(ego/breite; bytes_je_pixel).
+        daten | N64 = zeile * ego/höhe.
+        ab | N32 = 14 + kopf.
+        ## Die Größenangaben im Kopf haben 32 Bit
+        wenn daten > 4294967295 - N64(ab) { ergo /UngültigeGröße. }
+
+        block | [4096]N8.
+        puffer | []N8 = { /daten = block/daten; /länge = 4096 }.
+        s | Schreiber = Schreiber/Neu(ziel; puffer).
+
+        ## Dateikopf
+        s/SchreibeByte(66) oder_ergo.    ## B
+        s/SchreibeByte(77) oder_ergo.    ## M
+        BildSchreibe32(&s; ab + N32(daten)) oder_ergo.
+        BildSchreibe32(&s; 0) oder_ergo.
+        BildSchreibe32(&s; ab) oder_ergo.
+
+        ## Bildkopf; positive Höhe heißt: Zeilen von unten nach oben
+        BildSchreibe32(&s; kopf) oder_ergo.
+        BildSchreibe32(&s; N32(ego/breite)) oder_ergo.
+        BildSchreibe32(&s; N32(ego/höhe)) oder_ergo.
+        BildSchreibe16(&s; 1) oder_ergo.
+        BildSchreibe16(&s; N32(bytes_je_pixel * 8)) oder_ergo.
+        verfahren | N32 = 0.
+        wenn durchsichtig { verfahren = 3. }
+        BildSchreibe32(&s; verfahren) oder_ergo.
+        BildSchreibe32(&s; N32(daten)) oder_ergo.
+        BildSchreibe32(&s; 2835) oder_ergo.    ## 72 Punkte je Zoll
+        BildSchreibe32(&s; 2835) oder_ergo.
+        BildSchreibe32(&s; 0) oder_ergo.
+        BildSchreibe32(&s; 0) oder_ergo.
+        wenn durchsichtig
+        {
+            ## Masken für Rot, Grün, Blau, Alpha und der Farbraum 'sRGB'
+            BildSchreibe32(&s; 16711680) oder_ergo.
+            BildSchreibe32(&s; 65280) oder_ergo.
+            BildSchreibe32(&s; 255) oder_ergo.
+            BildSchreibe32(&s; 4278190080) oder_ergo.
+            BildSchreibe32(&s; 1934772034) oder_ergo.
+            für i | 0..12
+            {
+                BildSchreibe32(&s; 0) oder_ergo.
+            }
+        }
+
+        füllung | N64 = zeile - ego/breite * bytes_je_pixel.
+        für i | 0..ego/höhe
+        {
+            reihe | []Farbe = ego/Zeile(ego/höhe - 1 - i).
+            für x | 0..ego/breite
+            {
+                f | Farbe = reihe[x].
+                s/SchreibeByte(f/b) oder_ergo.
+                s/SchreibeByte(f/g) oder_ergo.
+                s/SchreibeByte(f/r) oder_ergo.
+                wenn durchsichtig { s/SchreibeByte(f/a) oder_ergo. }
+            }
+            für k | 0..füllung
+            {
+                s/SchreibeByte(0) oder_ergo.
+            }
+        }
+        ergo s/Spüle().
+    }
+
+    ##* PPM (P6, 255); Alpha geht dabei verloren
+    SchreibePpm || (*ego; ziel | *dyn SchreiberQuelle) -> Fehler
+    {
+        wenn ego/breite == 0 ∨ ego/höhe == 0 { ergo /UngültigeGröße. }
+        ziel/Schreibe(»P6\n{} {}\n255\n«; ego/breite; ego/höhe) oder_ergo.
+        block | [4096]N8.
+        puffer | []N8 = { /daten = block/daten; /länge = 4096 }.
+        s | Schreiber = Schreiber/Neu(ziel; puffer).
+        alle | []Farbe = ego/pixel/Sicht().
+        für i | 0..alle/länge
+        {
+            s/SchreibeByte(alle[i]/r) oder_ergo.
+            s/SchreibeByte(alle[i]/g) oder_ergo.
+            s/SchreibeByte(alle[i]/b) oder_ergo.
+        }
+        ergo s/Spüle().
+    }
+}
+
+impl StdKern/Gleich für Bild
+{
+    ##* Gleiche Größe und gleiche Pixel
+    IstGleich || (*ego; andere | *Bild) -> Bool
+    {
+        wenn ego/breite != andere/breite ∨ ego/höhe != andere/höhe { ergo unwahr. }
+        a | []Farbe = ego/pixel/Sicht().
+        b | []Farbe = andere/pixel/Sicht().
+        für i | 0..a/länge
+        {
+            wenn ¬a[i]/IstGleich(&b[i]) { ergo unwahr. }
+        }
+        ergo wahr.
+    }
+}
+
+impl StdKern/MitFreigabe für Bild
+{
+    Freigeben || (*ego)
+    {
+        ego/pixel/Freigeben().
+        ego/breite = 0.
+        ego/höhe = 0.
+    }
+}
+
+impl StdKern/MitKlon für Bild
+{
+    Klone || (*ego) -> Ego
+    {
+        kopie; fehler |= ego/VersucheKlone().
+        wenn fehler/IstFehler() { StdKern/Panik(»Bild: kein Speicher«). }
+        ergo kopie.
+    }
+}
+
+## ---------------------------------------------------------------------------
+## Lesen
+## ---------------------------------------------------------------------------
+
+LeseBmp || (d | []N8; wirt | *dyn Speicherwirt) -> (bild | Bild = {}; fehler | Fehler = /KeinFehler)
+{
+    leer | Bild = {}.
+    wenn d/länge < 54 { ergo leer; /UngültigesFormat. }
+    ab    | N64 = BildLies32(d; 10).
+    kopf  | N64 = BildLies32(d; 14).
+    b     | N32 = BildLies32(d; 18).
+    h     | N32 = BildLies32(d; 22).
+    ebenen    | N32 = BildLies16(d; 26).
+    bit       | N32 = BildLies16(d; 28).
+    verfahren | N32 = BildLies32(d; 30).
+
+    wenn kopf != 40 ∧ kopf != 52 ∧ kopf != 56 ∧ kopf != 108 ∧ kopf != 124 { ergo leer; /UngültigesFormat. }
+    wenn ebenen != 1 ∨ (bit != 24 ∧ bit != 32) { ergo leer; /UngültigesFormat. }
+    wenn verfahren != 0 ∧ (verfahren != 3 ∨ bit != 32) { ergo leer; /UngültigesFormat. }
+
+    ## Die Höhe hat ein Vorzeichen: negativ heißt, die oberste Zeile kommt zuerst
+    von_oben | Bool = h >= 2147483648.
+    wenn von_oben { h = 0 -% h. }
+    breite | N64 = b.
+    höhe   | N64 = h.
+    wenn breite == 0 ∨ höhe == 0 ∨ breite > BILD_SEITE_MAX ∨ höhe > BILD_SEITE_MAX
+    {
+        ergo leer; /UngültigesFormat.
+    }
+
+    ## Mit Masken (BI_BITFIELDS) geht nur die übliche Anordnung BGRA
+    mit_alpha   | Bool = unwahr.
+    alpha_raten | Bool = bit == 32 ∧ verfahren == 0.
+    wenn verfahren == 3
+    {
+        wenn d/länge < 70 { ergo leer; /UngültigesFormat. }
+        wenn BildLies32(d; 54) != 16711680 ∨ BildLies32(d; 58) != 65280 ∨ BildLies32(d; 62) != 255
+        {
+            ergo leer; /UngültigesFormat.
+        }
+        wenn kopf >= 56
+        {
+            maske | N32 = BildLies32(d; 66).
+            wenn maske != 0 ∧ maske != 4278190080 { ergo leer; /UngültigesFormat. }
+            mit_alpha = maske != 0.
+        }
+    }
+
+    bytes_je_pixel | N64 = bit : 8.
+    zeile | N64 = BmpZeilenlänge(breite; bytes_je_pixel).
+    wenn ab < 14 + kopf ∨ ab > d/länge ∨ d/länge - ab < zeile * höhe { ergo leer; /UngültigesFormat. }
+
+    ## Ohne Maske ist das vierte Byte nach der Norm unbenutzt; viele Programme lassen es 0
+    wenn alpha_raten
+    {
+        für y | 0..höhe
+        {
+            für x | 0..breite
+            {
+                wenn d[ab + y * zeile + x * 4 + 3] != 0
+                {
+                    mit_alpha = wahr.
+                    raus.
+                }
+            }
+            wenn mit_alpha { raus. }
+        }
+    }
+
+    bild; status |= Bild/VersucheNeu(breite; höhe; {}; wirt).
+    wenn status/IstFehler() { ergo leer; status. }
+    für y | 0..höhe
+    {
+        quelle | N64 = y.
+        wenn ¬von_oben { quelle = höhe - 1 - y. }
+        reihe | []Farbe = bild/Zeile(y).
+        für x | 0..breite
+        {
+            stelle | N64 = ab + quelle * zeile + x * bytes_je_pixel.
+            a | N8 = 255.
+            wenn mit_alpha { a = d[stelle + 3]. }
+            reihe[x] = { /r = d[stelle + 2]; /g = d[stelle + 1]; /b = d[stelle]; /a = a }.
+        }
+    }
+    ergo bild.
+}
+
+PpmLeerraum || (byte | N8) -> Bool
+{
+    ergo byte == 32 ∨ byte == 9 ∨ byte == 10 ∨ byte == 11 ∨ byte == 12 ∨ byte == 13.
+}
+
+## Überliest Leerraum und Kommentare und liest eine Zahl bis höchstens BILD_SEITE_MAX
+PpmZahl || (d | []N8; stelle | *N64) -> (zahl | N64 = 0; gültig | Bool = unwahr)
+{
+    davor | Bool = unwahr.
+    solange *stelle < d/länge
+    {
+        byte | N8 = d[*stelle].
+        wenn byte == 35    ## '#': Kommentar bis zum Zeilenende
+        {
+            solange *stelle < d/länge ∧ d[*stelle] != 10 { *stelle += 1. }
+            weiter.
+        }
+        wenn ¬PpmLeerraum(byte) { raus. }
+        davor = wahr.
+        *stelle += 1.
+    }
+    wenn ¬davor { ergo 0; unwahr. }
+    summe | N64 = 0.
+    ziffern | N64 = 0.
+    solange *stelle < d/länge ∧ d[*stelle] >= 48 ∧ d[*stelle] <= 57
+    {
+        summe = summe * 10 + N64(d[*stelle] - 48).
+        wenn summe > BILD_SEITE_MAX { ergo 0; unwahr. }
+        ziffern += 1.
+        *stelle += 1.
+    }
+    ergo summe; ziffern > 0.
+}
+
+LesePpm || (d | []N8; wirt | *dyn Speicherwirt) -> (bild | Bild = {}; fehler | Fehler = /KeinFehler)
+{
+    leer | Bild = {}.
+    stelle | N64 = 2.
+    breite; breite_gültig |= PpmZahl(d; &stelle).
+    höhe; höhe_gültig |= PpmZahl(d; &stelle).
+    höchst; höchst_gültig |= PpmZahl(d; &stelle).
+    wenn ¬breite_gültig ∨ ¬höhe_gültig ∨ ¬höchst_gültig { ergo leer; /UngültigesFormat. }
+    wenn breite == 0 ∨ höhe == 0 ∨ höchst != 255 { ergo leer; /UngültigesFormat. }
+    ## Genau ein Leerraumzeichen trennt den Kopf von den Bytes
+    wenn stelle >= d/länge ∨ ¬PpmLeerraum(d[stelle]) { ergo leer; /UngültigesFormat. }
+    stelle += 1.
+    wenn d/länge - stelle < breite * höhe * 3 { ergo leer; /UngültigesFormat. }
+
+    bild; status |= Bild/VersucheNeu(breite; höhe; {}; wirt).
+    wenn status/IstFehler() { ergo leer; status. }
+    alle | []Farbe = bild/Pixel().
+    für i | 0..alle/länge
+    {
+        alle[i] = Farbe/Rgb(d[stelle]; d[stelle + 1]; d[stelle + 2]).
+        stelle += 3.
+    }
+    ergo bild.
+}
+
+impl Bild
+{
+    ##* Liest BMP (24 oder 32 Bit, unkomprimiert) oder PPM (P6, 255), erkannt an den ersten Bytes.
+    ##* Fehler: `UngültigesFormat`, `KeinSpeicher`; dann ist das Bild leer und nichts belegt.
+    Lese || (daten | []N8; wirt | *dyn Speicherwirt = umgebung/speicherwirt) -> (bild | Ego = {}; fehler | Fehler = /KeinFehler)
+    {
+        wenn daten/länge >= 2 ∧ daten[0] == 66 ∧ daten[1] == 77
+        {
+            b; f |= LeseBmp(daten; wirt).
+            ergo b; f.
+        }
+        wenn daten/länge >= 2 ∧ daten[0] == 80 ∧ daten[1] == 54
+        {
+            b; f |= LesePpm(daten; wirt).
+            ergo b; f.
+        }
+        leer | Ego = {}.
+        ergo leer; /UngültigesFormat.
+    }
+}

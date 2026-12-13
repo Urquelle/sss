@@ -1,0 +1,239 @@
+## Prüfprogramm (t/stdlib_prüfungen.c): std/grafik/bild (sss-heb.1)
+
+#lade "std/grafik/bild.sss"
+#lade "std/text.sss"
+#lade "std/prüf.sss"
+
+Bytes || (t | *Textwirt) -> []N8
+{
+    inhalt | Text = t/AlsText().
+    ergo { /daten = inhalt/daten; /länge = inhalt/länge }.
+}
+
+## Ein Muster, bei dem jedes Pixel anders ist; die Breite 5 braucht im BMP Füllbytes
+Muster || (breite | N64; höhe | N64; alpha | Bool) -> Bild
+{
+    b | Bild = Bild/Neu(breite; höhe).
+    für y | 0..höhe
+    {
+        für x | 0..breite
+        {
+            a | N8 = 255.
+            wenn alpha { a = N8((x * 50 + y) % 256). }
+            b/Setze(x; y; { /r = N8(x * 40 % 256); /g = N8(y * 60 % 256); /b = N8((x + y) % 256); /a = a }).
+        }
+    }
+    ergo b.
+}
+
+GrundlagenPrüfen || ()
+{
+    rot | Farbe = Farbe/Rgb(255; 0; 0).
+    b | Bild = Bild/Neu(3; 2; rot).
+    final b/Freigeben().
+    PrüfeGleich(b/breite; 3; »Breite«).
+    PrüfeGleich(b/höhe; 2; »Höhe«).
+    alle | []Farbe = b/Pixel().
+    PrüfeGleich(alle/länge; 6; »Anzahl«).
+    weiche b/Hole(2; 1)
+    {
+        /Etwas(f) => { PrüfeWahr(f/IstGleich(&rot); »Füllfarbe«). }
+        /Nichts   => { PrüfeWahr(unwahr; »Hole innen«). }
+    }
+    weiche b/Hole(3; 0)
+    {
+        /Etwas(*) => { PrüfeWahr(unwahr; »Hole rechts«). }
+        /Nichts   => {}
+    }
+    weiche b/Hole(0; 2)
+    {
+        /Etwas(*) => { PrüfeWahr(unwahr; »Hole unten«). }
+        /Nichts   => {}
+    }
+    blau | Farbe = Farbe/Rgb(0; 0; 255).
+    b/Setze(1; 1; blau).
+    reihe | []Farbe = b/Zeile(1).
+    PrüfeWahr(reihe[1]/IstGleich(&blau); »Zeile«).
+    PrüfeWahr(alle[4]/IstGleich(&blau); »zeilenweise«).
+
+    k | Bild = b/Klone().
+    final k/Freigeben().
+    PrüfeWahr(k/IstGleich(&b); »Klon gleich«).
+    k/Fülle(blau).
+    PrüfeWahr(¬k/IstGleich(&b); »Klon ist eigen«).
+
+    leer | Bild = Bild/Neu(1; 1).
+    final leer/Freigeben().
+    weiche leer/Hole(0; 0)
+    {
+        /Etwas(f) => { PrüfeGleich(f/a; 0; »durchsichtig«). }
+        /Nichts   => { PrüfeWahr(unwahr; »1x1«). }
+    }
+
+    zu_groß; f1 |= Bild/VersucheNeu(BILD_SEITE_MAX + 1; 1).
+    PrüfeFehler(f1; /UngültigeGröße; »zu breit«).
+    ohne; f2 |= Bild/VersucheNeu(4; 0).
+    PrüfeFehler(f2; /UngültigeGröße; »Höhe 0«).
+}
+
+## Schreiben und wieder lesen ergibt dasselbe Bild
+Rundlauf || (breite | N64; höhe | N64; alpha | Bool; bmp | Bool; länge | N64)
+{
+    b | Bild = Muster(breite; höhe; alpha).
+    final b/Freigeben().
+    t | Textwirt = {}.
+    final t/Freigeben().
+    wenn bmp
+    {
+        PrüfeFehler(b/SchreibeBmp(&t); /KeinFehler; »BMP schreiben«).
+    }
+    sonst
+    {
+        PrüfeFehler(b/SchreibePpm(&t); /KeinFehler; »PPM schreiben«).
+    }
+    daten | []N8 = Bytes(&t).
+    PrüfeGleich(daten/länge; länge; »Länge«).
+    gelesen; fehler |= Bild/Lese(daten).
+    PrüfeFehler(fehler; /KeinFehler; »lesen«).
+    final gelesen/Freigeben().
+    PrüfeWahr(gelesen/IstGleich(&b); »Rundlauf«).
+
+    ## Jede abgeschnittene Fassung wird abgewiesen
+    für n | 0..daten/länge
+    {
+        teil | []N8 = { /daten = daten/daten; /länge = n }.
+        x; f |= Bild/Lese(teil).
+        PrüfeFehler(f; /UngültigesFormat; »abgeschnitten«).
+        PrüfeGleich(x/breite; 0; »abgeschnitten leer«).
+    }
+}
+
+## Ein BMP von Hand: 2×2, Höhe und viertes Byte wählbar
+HandBmp || (ziel | *[86]N8; bit | N8; von_oben | Bool) -> []N8
+{
+    für i | 0..86 { (*ziel)[i] = 0. }
+    (*ziel)[0] = 66. (*ziel)[1] = 77.
+    (*ziel)[10] = 54.
+    (*ziel)[14] = 40.
+    (*ziel)[18] = 2.
+    (*ziel)[22] = 2.
+    wenn von_oben
+    {
+        (*ziel)[22] = 254. (*ziel)[23] = 255. (*ziel)[24] = 255. (*ziel)[25] = 255.
+    }
+    (*ziel)[26] = 1.
+    (*ziel)[28] = bit.
+    länge | N64 = 70.
+    wenn bit == 24 { länge = 70. }
+    ## erstes gespeichertes Pixel: B=10 G=20 R=30
+    (*ziel)[54] = 10. (*ziel)[55] = 20. (*ziel)[56] = 30.
+    ergo { /daten = ziel/daten; /länge = länge }.
+}
+
+FarbeAn || (b | *Bild; x | N64; y | N64) -> Farbe
+{
+    weiche b/Hole(x; y)
+    {
+        /Etwas(f) => { ergo f. }
+        /Nichts   => { PrüfeWahr(unwahr; »außerhalb«). }
+    }
+    ergo {}.
+}
+
+FremdeBmpPrüfen || ()
+{
+    roh | [86]N8.
+    gesucht | Farbe = Farbe/Rgb(30; 20; 10).
+
+    ## 24 Bit von unten: die erste gespeicherte Zeile ist die unterste
+    a; fa |= Bild/Lese(HandBmp(&roh; 24; unwahr)).
+    PrüfeFehler(fa; /KeinFehler; »24 Bit«).
+    final a/Freigeben().
+    unten | Farbe = FarbeAn(&a; 0; 1).
+    PrüfeWahr(unten/IstGleich(&gesucht); »von unten«).
+
+    b; fb |= Bild/Lese(HandBmp(&roh; 24; wahr)).
+    PrüfeFehler(fb; /KeinFehler; »von oben«).
+    final b/Freigeben().
+    oben | Farbe = FarbeAn(&b; 0; 0).
+    PrüfeWahr(oben/IstGleich(&gesucht); »negative Höhe«).
+
+    ## 32 Bit ohne Maske: sind alle vierten Bytes 0, ist das Bild deckend
+    c; fc |= Bild/Lese(HandBmp(&roh; 32; wahr)).
+    PrüfeFehler(fc; /KeinFehler; »32 Bit ohne Alpha«).
+    final c/Freigeben().
+    deckend | Farbe = FarbeAn(&c; 1; 1).
+    PrüfeGleich(deckend/a; 255; »deckend«).
+
+    daten | []N8 = HandBmp(&roh; 32; wahr).
+    roh[57] = 7.
+    d; fd |= Bild/Lese(daten).
+    PrüfeFehler(fd; /KeinFehler; »32 Bit mit Alpha«).
+    final d/Freigeben().
+    halb | Farbe = FarbeAn(&d; 0; 0).
+    PrüfeGleich(halb/a; 7; »viertes Byte ist Alpha«).
+
+    daten = HandBmp(&roh; 16; unwahr).
+    e1; f1 |= Bild/Lese(daten).
+    PrüfeFehler(f1; /UngültigesFormat; »16 Bit«).
+    daten = HandBmp(&roh; 24; unwahr).
+    roh[30] = 1.
+    e2; f2 |= Bild/Lese(daten).
+    PrüfeFehler(f2; /UngültigesFormat; »komprimiert«).
+    daten = HandBmp(&roh; 24; unwahr).
+    roh[10] = 20.
+    e3; f3 |= Bild/Lese(daten).
+    PrüfeFehler(f3; /UngültigesFormat; »Daten im Kopf«).
+}
+
+PpmAbgewiesen || (text | Text; name | Text)
+{
+    daten | []N8 = { /daten = text/daten; /länge = text/länge }.
+    b; f |= Bild/Lese(daten).
+    PrüfeFehler(f; /UngültigesFormat; name).
+}
+
+PpmPrüfen || ()
+{
+    text | Text = »P6 # Kommentar\n# noch einer\n2\t1\n255\nABCDEF«.
+    daten | []N8 = { /daten = text/daten; /länge = text/länge }.
+    b; f |= Bild/Lese(daten).
+    PrüfeFehler(f; /KeinFehler; »PPM mit Kommentaren«).
+    final b/Freigeben().
+    zweites | Farbe = Farbe/Rgb(68; 69; 70).
+    gelesen | Farbe = FarbeAn(&b; 1; 0).
+    PrüfeWahr(gelesen/IstGleich(&zweites); »zweites Pixel«).
+
+    PpmAbgewiesen(»«; »leer«).
+    PpmAbgewiesen(»PNG«; »unbekannt«).
+    PpmAbgewiesen(»P3\n1 1\n255\n0 0 0«; »P3«).
+    PpmAbgewiesen(»P61 1 255\nabc«; »ohne Leerraum«).
+    PpmAbgewiesen(»P6 1 1 65535\nabcdef«; »16 Bit«).
+    PpmAbgewiesen(»P6 0 1 255\n«; »Breite 0«).
+    PpmAbgewiesen(»P6 99999999999999999999 1 255\nabc«; »riesige Breite«).
+    PpmAbgewiesen(»P6 30000 30000 255\nabc«; »Kopf verspricht zu viel«).
+}
+
+Ausführen || () -> G32
+{
+    prüfwirt | Prüfwirt = Prüfwirt/Neu(umgebung/speicherwirt).
+    mit umgebung/speicherwirt = &prüfwirt
+    {
+        GrundlagenPrüfen().
+        ## 24 Bit: 54 Bytes Kopf und je Zeile 15 + 1 Füllbyte
+        Rundlauf(5; 3; unwahr; wahr; 102).
+        ## 32 Bit: 122 Bytes Kopf
+        Rundlauf(5; 3; wahr; wahr; 182).
+        ## »P6\n5 3\n255\n« sind 11 Bytes
+        Rundlauf(5; 3; unwahr; unwahr; 56).
+        FremdeBmpPrüfen().
+        PpmPrüfen().
+    }
+    weiche prüfwirt/Prüfen()
+    {
+        /InOrdnung => {}
+        sonst      => { PrüfeWahr(unwahr; »Leck«). }
+    }
+    #ausgabe 1618
+    ergo 0.
+}

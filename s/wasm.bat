@@ -24,5 +24,7 @@ rem Der Wirt blendet e\wasm als /sss ein; dort liegt die mitgelieferte Bibliothe
 copy /Y d\std\*.sss "%Z%\std\" >nul
 mkdir "%Z%\std\sammlung"
 copy /Y d\std\sammlung\*.sss "%Z%\std\sammlung\" >nul
+mkdir "%Z%\std\grafik"
+copy /Y d\std\grafik\*.sss "%Z%\std\grafik\" >nul
 popd
 exit /b 0

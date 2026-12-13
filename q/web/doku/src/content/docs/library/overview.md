@@ -20,6 +20,7 @@ module with `#lade "std/name.sss"` (names go into your scope) or import it as a 
 | `std/mathe.sss` | `#lade` or `#import` | scalar functions, `Vek2`, `Vek3`, `Vek4`, `Mat4`, `Quat` | [Math and random numbers](../math/) |
 | `std/zufall.sss` | `#lade` or `#import` | `Zufall` (xoshiro256++), ranges, `Mischen` | [Math and random numbers](../math/) |
 | `std/json.sss` | `#lade` | `JsonLese`, `JsonWert`, `JsonSchreibe`, `JsonSchreiber` | [JSON](../json/) |
+| `std/grafik/bild.sss` | `#lade` | `Bild`, `Farbe`, reading and writing BMP and PPM | [Images](../graphics/) |
 | `std/prüf.sss` | `#lade` | `PrüfeWahr`, `PrüfeGleich`, `PrüfeNahe`, `PrüfeFehler` for test programs | |
 | `std/ea.sss` | `#lade` | `Schreiber`, `Leser`, `PufferSchreiber`, `PufferLeser`, `Konsole`, `StandardEingabe`, `StandardFehler`, `Ausgabe`, `AusgabeZeile`, formatting | [Input and output](../io/), [Formatting](../formatting/) |
 | `std/datei.sss` | `#lade` | `Datei`, `Verzeichnis`, `Dateiinfo` | [Files, time and system](../system/) |

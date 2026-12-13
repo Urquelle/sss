@@ -174,8 +174,12 @@ _Avoid_: Container
 Besitzender, dynamisch wachsender UTF-8-Textpuffer (erfüllt `SchreiberQuelle`, `MitFreigabe`, `MitKlon`) als Gegenstück zur nicht-besitzenden Sicht `Text`.
 _Avoid_: StringBuilder, TextBauer
 
-**Grafikeinheit** (`d/std/grafik/`, `k/stdlib.md`):
-Plattformübergreifender Low-Level-GPU-Vertrag der Standardbibliothek mit Wert-Griffen (Generation), einheitlicher SSS-Shader-Teilmenge, `Softwaregrafikeinheit` (3D-Software-Rasterizer), D3D12-Backend (später Vulkan) und `Zeichner2D`-Schicht.
+**Bild** (`d/std/grafik/bild.sss`, `k/stdlib.md` 7.2):
+RGBA8-Pixelpuffer mit Ursprung oben links (y nach unten), aus `Farbe { r, g, b, a }` ohne vormultipliziertes Alpha; liest und schreibt BMP und PPM über Bytes und `SchreiberQuelle`, ohne selbst Dateien zu kennen.
+_Avoid_: Image, Bitmap (für den Typ)
+
+**Grafikeinheit** (`d/std/grafik/`, `k/stdlib.md` 7.4):
+Plattformübergreifender Low-Level-GPU-Vertrag der Standardbibliothek mit Wert-Griffen (Generation), ohne eigenes Hauptbild: gezeichnet wird in Texturen, ein Fenster liefert sie über eine **Oberfläche**. Shader sind gewöhnliches SSS (`impl Shader`); Backends sind die `Softwaregrafikeinheit` (3D-Software-Rasterizer) und später D3D12 und Vulkan.
 _Avoid_: GrafikGerät, GraphicsDevice
 
 **Standardfehler (`Kern/Fehler`) & `Mit...`-Verträge** (`d/std/kern.sss`):

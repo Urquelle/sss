@@ -1,0 +1,68 @@
+## Beispielprogramm: std/grafik/bild.sss — Pixel setzen, BMP und PPM schreiben und wieder lesen
+## Aufruf: e/sss d/beispiel_bild.sss
+## Nativ:  e/sss --backend x64 -o e/bild.exe d/beispiel_bild.sss
+##
+## Das Beispiel bleibt im Speicher. In eine Datei geht es genauso, mit `std/datei.sss`:
+##     d; f |= Datei/Erstellen(»verlauf.bmp«).
+##     bild/SchreibeBmp(&d).
+
+#lade "std/grafik/bild.sss"
+#lade "std/text.sss"
+#lade "std/prüf.sss"
+
+## Ein Farbverlauf mit einem Kreis; der Ursprung liegt oben links
+Zeichne || (bild | *Bild)
+{
+    mitte_x | G64 = G64(bild/breite) : 2.
+    mitte_y | G64 = G64(bild/höhe) : 2.
+    für y | 0..bild/höhe
+    {
+        reihe | []Farbe = bild/Zeile(y).
+        für x | 0..bild/breite
+        {
+            reihe[x] = Farbe/Rgb(N8(x * 255 : (bild/breite - 1)); N8(y * 255 : (bild/höhe - 1)); 96).
+            dx | G64 = G64(x) - mitte_x.
+            dy | G64 = G64(y) - mitte_y.
+            wenn dx * dx + dy * dy <= 100 { reihe[x] = Farbe/Rgb(255; 255; 255). }
+        }
+    }
+}
+
+Rundlauf || ()
+{
+    bild | Bild = Bild/Neu(64; 32).
+    final bild/Freigeben().
+    Zeichne(&bild).
+
+    ## Ein `Textwirt` ist eine `SchreiberQuelle` und nimmt auch Binärdaten auf
+    bmp | Textwirt = {}.
+    final bmp/Freigeben().
+    PrüfeFehler(bild/SchreibeBmp(&bmp); /KeinFehler).
+    ppm | Textwirt = {}.
+    final ppm/Freigeben().
+    PrüfeFehler(bild/SchreibePpm(&ppm); /KeinFehler).
+
+    inhalt | Text = bmp/AlsText().
+    daten | []N8 = { /daten = inhalt/daten; /länge = inhalt/länge }.
+    gelesen; fehler |= Bild/Lese(daten).
+    PrüfeFehler(fehler; /KeinFehler).
+    final gelesen/Freigeben().
+    PrüfeWahr(gelesen/IstGleich(&bild); »Rundlauf«).
+
+    ppm_text | Text = ppm/AlsText().
+    AusgabeZeile(»{}x{}: BMP {} Bytes, PPM {} Bytes«; gelesen/breite; gelesen/höhe; daten/länge; ppm_text/länge).
+    #ausgabe gelesen/Hole(0; 0)
+    #ausgabe gelesen/Hole(32; 16)
+}
+
+Ausführen || () -> G32
+{
+    ## Aus einem festen Puffer: so läuft das Beispiel auch im Playground (WebAssembly hat keine Halde)
+    speicher | [131072]N8.
+    arena | Arenawirt = Arenawirt/Neu(speicher).
+    mit umgebung/speicherwirt = &arena
+    {
+        Rundlauf().
+    }
+    ergo 0.
+}

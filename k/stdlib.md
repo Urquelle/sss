@@ -135,11 +135,33 @@ Alle dynamischen Sammlungen nutzen verzögert gebundene `Option[*dyn Speicherwir
 
 ## 7. Ausbaustufe 5 — Fenster (`std/fenster.sss`) & Grafik (`std/grafik/`, ehemals `sss-heb`)
 
-### 7.1 `std/fenster.sss`
+Konzipiert über `/grill` am 2026-12-13.
 
-- Plattformabstraktion über `fenster_system.sss` (Win32 `user32` / Linux X11 via `fremd`).
-- **Pull-Ereignisschleife:** `solange fenster/NächstesEreignis(&ereignis) { weiche ereignis { ... } }` (`Schließen`, `GrößeGeändert`, `TasteGedrückt`, `TasteLosgelassen`, `TextEingabe`, `MausBewegt`, `MausTaste`, `MausRad`, `Fokus`).
-- **Entkoppelter `Oberflächengriff`:**
+### 7.1 Reihenfolge
+
+1. `Bild`
+2. `Fenster` (Win32)
+3. `sss-ej4` beheben, dann `Grafikeinheit` mit `Softwaregrafikeinheit`
+4. `Zeichner2D`
+
+Eigene Issues: X11 für `Fenster`; Shader-Übersetzer (HLSL, später SPIR-V) und D3D12 samt Aufruf von C-Funktionszeigern (beide mit eigenem `/grill`). Die `Grafikeinheit` ist so geschnitten, dass D3D12 dahinter passt.
+
+### 7.2 `Bild` (`std/grafik/bild.sss`)
+
+- `Farbe || schablone { r, g, b, a | N8. }`, ohne vormultipliziertes Alpha und ohne sRGB-Umrechnung.
+- `Bild` ist ein RGBA8-Pixelpuffer, zeilenweise von oben nach unten. **Ursprung oben links, y nach unten** — ebenso bei `Textur`, `Zeichner2D`, Sichtfeld, Schnittbereich und Maus. Gespiegelt wird nur beim BMP-Lesen und -Schreiben und im Rasterizer (Clip-Raum mit y nach oben auf Pixel).
+- Speicher wie bei `Textwirt` (verzögert gebundener `Speicherwirt`), Freigabe mit `Freigeben`.
+- BMP (24 und 32 Bit, unkomprimiert) und PPM (P6) lesen und schreiben; alles andere lehnt das Laden mit `UngültigesFormat` ab.
+
+### 7.3 `Fenster` (`std/fenster.sss`, `fenster_system.sss`)
+
+- Mehrere Fenster, jedes mit eigenen Ereignissen, alle nur im Hauptfaden.
+- `fenster/NächstesEreignis(&e)` blockiert nicht und liefert `unwahr`, wenn nichts ansteht; `fenster/WarteAufEreignis(&e)` blockiert. Die Rahmenschleife läuft `solange fenster/IstOffen()`.
+- Ereignisse: `Schließen`, `GrößeGeändert`, `TasteGedrückt`, `TasteLosgelassen`, `TextEingabe`, `MausBewegt`, `MausTaste`, `MausRad`, `Fokus`.
+- Der Schließen-Knopf meldet `/Schließen` und setzt `IstOffen()` auf `unwahr`; das Fenster bleibt bis `Freigeben` bestehen, `OffenHalten()` hebt den Wunsch auf.
+- `variante Taste` nach Tastaturbelegung, mit Umschalt/Strg/Alt. Zeichen kommen nur über `TextEingabe`.
+- DPI-bewusst: alle Maße in echten Pixeln. Der Blit eines `Bild`es streckt mit nächstem Nachbarn auf die Fensterfläche.
+- `Oberflächengriff`:
   ```sss
   Oberflächengriff || variante
   {
@@ -149,28 +171,36 @@ Alle dynamischen Sammlungen nutzen verzögert gebundene `Option[*dyn Speicherwir
   }
   ```
 
-### 7.2 Low-Level-GPU-Vertrag `Grafikeinheit` (`std/grafik/einheit.sss`)
+### 7.4 `Grafikeinheit` (`std/grafik/einheit.sss`)
 
-- **Wert-Griffe mit Generation** (Sokol-gfx/WebGPU-Stil, trivial kopierbar, UAF-geschützt):
-  `Puffergriff`, `Texturgriff`, `Abtastergriff`, `Shadergriff`, `Rohrleitungsgriff` als `{ kennung | N32. generation | N32. }`.
-- **v1-Funktionsumfang (vollständige 3D-Rasterisierungs-Pipeline):**
-  - Ressourcen anlegen/aktualisieren/freigeben: Scheitel-, Index-, Uniform-Puffer; 2D-Texturen (`RGBA8`, `Tiefe32F`); Abtaster (Nächster/Linear, Wiederholen/Klemmen); Shader; Grafik-Rohrleitung (Scheitel-Layout, Tiefentest, Rückseiten-Ausblendung, Alpha-Mischung).
-  - Rahmen & Befehlsaufzeichnung: `RahmenBeginnen`, `DurchgangBeginnen` (Farb-/Tiefen-Löschen), `SetzeSichtfeld`, `SetzeSchnittbereich`, `SetzeRohrleitung`, `SetzeScheitelpuffer`, `SetzeIndexpuffer`, `SetzeBindungen`, `Zeichne`, `ZeichneIndiziert`, `DurchgangBeenden`, `RahmenBeenden` / `Präsentieren`.
-  - **v2-Erweiterungen (später auf demselben Vertrag):** Compute-Shader, MSAA, Cube-/3D-Texturen, Instancing.
+- **Wert-Griffe mit Generation**: `{ kennung | N32. generation | N32. }` für Puffer, Textur, Abtaster, Shader, Rohrleitung, Oberfläche.
+- **Kein eigenes Hauptbild** (Modell von WebGPU/Vulkan/D3D12): Ein Durchgang zeichnet in eine Farbtextur und wahlweise eine Tiefentextur. Ein Fenster bekommt eine **Oberfläche** (Swapchain), die je Rahmen die aktuelle Farbtextur liefert; `Präsentieren` zeigt sie, `GrößeSetzen` gehört zur Oberfläche und ruft nur das Programm. Ohne Fenster zeichnet man in eine eigene Textur und liest sie als `Bild` zurück.
+- v1: Scheitel- und Indexpuffer; 2D-Texturen (`RGBA8`, `Tiefe32F`); Abtaster (Nächster/Linear, Wiederholen/Klemmen); Shader; Rohrleitung (Scheitel-Layout, Tiefentest, Rückseiten-Ausblendung, Alpha-Mischung); `RahmenBeginnen`, `DurchgangBeginnen`, `SetzeSichtfeld`, `SetzeSchnittbereich`, `SetzeRohrleitung`, `SetzeScheitelpuffer`, `SetzeIndexpuffer`, `SetzeBindungen`, `Zeichne`, `ZeichneIndiziert`, `DurchgangBeenden`, `RahmenBeenden`.
+- v2 (später, derselbe Vertrag): Compute-Shader, MSAA, Cube-/3D-Texturen, Instancing.
+- Ressourcenprobleme liefern `Kern/Fehler`; Programmierfehler (veralteter Griff, `Zeichne` außerhalb eines Durchgangs, Index außerhalb des Puffers) paniken.
 
-### 7.3 Einheitliche SSS-Shader-Sprache (`std/grafik/shader.sss`)
+### 7.5 Shader
 
-- **Quellsprache:** Eingeschränkte, streng typisierte **SSS-Shader-Teilmenge** (SSS-Syntax mit Marken wie `#scheitel`, `#fragment`, eingebauten `Vek2`/`Vek3`/`Vek4`/`Mat4`, Textur-Abtastung, ohne Zeiger/Allokationen).
-- **Übersetzer als SSS-Modul (`std/grafik/shader.sss`):** Nutzbar sowohl **zur Laufzeit** (inkl. Hot-Reload) als auch **zur Erstellungszeit über `#!`**.
-- **Ziel-Codegeneratoren:**
-  1. **CPU-Zwischencode** für die `Softwaregrafikeinheit`,
-  2. **HLSL / DXIL** für das D3D12-Backend,
-  3. später **SPIR-V** für das Vulkan-Backend (und MSL für Metal).
+Ein Shader ist gewöhnliches SSS: eine `schablone`, deren Felder die Uniforms sind, mit `impl Shader`; die Einheit erhält ihn als `*dyn Shader`. Es gilt der Feldwert zum Zeitpunkt von `Zeichne`.
 
-### 7.4 Backends, 2D-Schicht & Bild (`std/grafik/`)
+```sss
+Einfarbig || schablone { matrix | Mat4. farbe | Vek4. }
 
-- **`Softwaregrafikeinheit` (`std/grafik/software.sss`):** Vollständiger 3D-Software-Rasterizer in reinem SSS direkt hinter `Grafikeinheit` (Scheitel- & Fragment-Shader-Ausführung, Clipping, perspektiv-korrekte Interpolation, Z-Buffer, Culling, Blending, Textur-Abtastung, optional mehrfädige Kachel-Rasterisierung über `std/parallel.sss`, Ausgabe als RGBA8-`Bild` oder Blit ins `Fenster` — 100 % Headless-testbar in `t/qs.c` unter Windows & Linux).
-- **D3D12-Backend (`std/grafik/d3d12.sss`):** Hardwarebeschleunigtes Windows-Backend hinter `Grafikeinheit` via COM/`d3d12.dll`/`dxgi.dll`.
-- **Vulkan & weitere Backends:** Folgen als spätere Ausbaustufen hinter exakt demselben Vertrag `Grafikeinheit`.
-- **`Zeichner2D` (`std/grafik/zeichner2d.sss`):** Bequeme 2D-Schicht auf Basis von `Grafikeinheit` (Rechtecke, Kreise, Linien, Sprites/Texturen, Transformationen, Schnittbereiche).
-- **`Bild` (`std/grafik/bild.sss`):** RGBA8-Pixelpuffer mit reinem SSS-BMP- und PPM-Lader/Schreiber (PNG/JPEG und TrueType folgen als eigene spätere Module).
+impl Shader für Einfarbig
+{
+    Scheitel || (*ego; ein | *Scheiteleingabe) -> Scheitelausgabe { … }
+    Fragment || (*ego; ein | *Fragmenteingabe) -> Option[Vek4] { … }
+}
+```
+
+- `Scheiteleingabe`: Scheitelnummer und `[8]Vek4`, gefüllt nach dem Scheitel-Layout der Rohrleitung.
+- `Scheitelausgabe`: `ort | Vek4` und `[8]Vek4`; die Rohrleitung sagt, wie viele davon interpoliert werden.
+- `Fragment`: `/Nichts` verwirft den Pixel.
+- Vier Texturplätze (Textur und Abtaster) über `SetzeBindungen`, gelesen mit `ein/Abtaste(0; uv)`, nur im Fragment-Shader.
+- Der spätere Übersetzer liest dieselbe Quelle und erzeugt HLSL. Gegenüber dem früheren Entwurf entfallen in v1 die Marken `#scheitel`/`#fragment`, die Uniform-Puffer und der CPU-Zwischencode.
+
+### 7.6 Backends & 2D-Schicht
+
+- **`Softwaregrafikeinheit` (`std/grafik/software.sss`):** 3D-Software-Rasterizer in reinem SSS hinter `Grafikeinheit` (Clipping, perspektiv-korrekte Interpolation, Z-Buffer, Culling, Blending, Textur-Abtastung). Regeln wie D3D12 (Pixelmitte 0,5, Oben-links-Regel, Tiefe `0..1`), Vorderseite gegen den Uhrzeigersinn. v1 einfädig; in der VM korrekt (Prüfungen mit kleinen Bildern), flüssig nur nativ, ohne Bildraten-Zusage.
+- **`Zeichner2D` (`std/grafik/zeichner2d.sss`):** Rechtecke, Kreise, Linien mit Breite, Sprites mit Ausschnitt, Verschieben/Drehen/Skalieren, Schnittbereich, Alpha-Mischung, eigene 8×8-Bitmapschrift (ASCII und Umlaute); keine Kantenglättung.
+- **D3D12, Vulkan und weitere Backends:** spätere Stufen hinter demselben Vertrag. PNG/JPEG und TrueType folgen als eigene Module.

@@ -7,6 +7,7 @@ Das Format orientiert sich an [Keep a Changelog](https://keepachangelog.com/de/1
 ## [Unreleased]
 
 ### Hinzugefügt
+- **`std/grafik/bild.sss` (`sss-heb.1`, erster Schritt der Stufe 5):** `Farbe` und `Bild` (RGBA8, Ursprung oben links), BMP (24/32 Bit) und PPM (P6) lesen und schreiben, in VM, nativ und WebAssembly. Konzept der ganzen Stufe in `k/stdlib.md` 7. Beispiel `d/beispiel_bild.sss`.
 - **Standardbibliothek Stufe 4 (`sss-ng5.8`)**, in VM, nativ und WebAssembly:
   - `std/mathe.sss`: `Wurzel`, Winkelfunktionen, `Potenz`, `Exp`, Logarithmen, `Abs`, `Boden`, `Decke`, `Runde`, `Mische` für `D32` und `D64` (`#eingebaut`), `PI`, `TAU`, `E` sowie `Vek2`, `Vek3`, `Vek4`, `Mat4` und `Quat` (rechtshändig, Tiefe 0..1).
   - `std/zufall.sss`: `Zufall` (xoshiro256++) mit `AusSaat`, `NächsteN64`, `Unter`, `BereichG64`, `BereichD64` und `Mischen`.
