@@ -6,6 +6,8 @@ Das Format orientiert sich an [Keep a Changelog](https://keepachangelog.com/de/1
 
 ## [Unreleased]
 
+## [0.24.0] - 2026-12-13
+
 ### Hinzugefügt
 - **Standardbibliothek Stufe 3 (`sss-ng5.7`)**, für Windows x64 und Linux x64, in der VM und nativ (nicht in WebAssembly):
   - `std/ea.sss`: `StandardEingabe` (`LeserQuelle`) und `StandardFehler` (`SchreiberQuelle`); `std/text.sss`: `LeseZeile` und `LeseAlles`.
@@ -441,7 +443,8 @@ Das Format orientiert sich an [Keep a Changelog](https://keepachangelog.com/de/1
   - Typisierte SSA-IR mit Verifier, Erstellungszeit-Ausführung (`#!`) mit Fuel-Limit, Register-Bytecode-VM und interaktives REPL (`--repl`).
   - 193 automatisierte Prüfungen in `t/qs.c` (grün unter Standard-Build und ASan/UBSan).
 
-[Unreleased]: https://github.com/Urquelle/sss/compare/v0.23.0...HEAD
+[Unreleased]: https://github.com/Urquelle/sss/compare/v0.24.0...HEAD
+[0.24.0]: https://github.com/Urquelle/sss/compare/v0.23.0...v0.24.0
 [0.23.0]: https://github.com/Urquelle/sss/compare/v0.22.0...v0.23.0
 [0.22.0]: https://github.com/Urquelle/sss/compare/v0.21.0...v0.22.0
 [0.21.0]: https://github.com/Urquelle/sss/compare/v0.20.0...v0.21.0
