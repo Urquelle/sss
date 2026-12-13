@@ -1,6 +1,7 @@
 #ifndef __SPF_SENKER_H__
 #define __SPF_SENKER_H__
 
+#include "spf/hlsl.h"
 #include "bis/definitionen.h"
 #include "bis/segment_feld.h"
 #include "bis/speicher.h"
@@ -129,6 +130,9 @@ struct SPF_senker_t
     w32 final_aktiv;
     w32 hat_rückrufe; // eine fremde Routine nimmt einen Callback: jeder fremde Aufruf merkt die umgebung (k/ffi.md 5.5)
     BIS_SegmentFeld(SPF_senker_c_hülle_t) c_hüllen; // Schalen für Aufrufe über `fremd (…)`, Rümpfe folgen am Ende
+    w32 hlsl_aktiv; // std/grafik/hlsl.sss ist geladen: jedes `impl Shader` wird nach HLSL übersetzt
+    SPF_hlsl_routinen_t hlsl_routinen;
+    SPF_hlsl_aufrufe_t hlsl_aufrufe;
     SPF_sicherheits_modus_e sicherheits_modus;
 };
 

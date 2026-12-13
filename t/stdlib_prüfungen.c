@@ -386,6 +386,67 @@ stdlib_prüfer_zeichner2d_prüfen(SPF_schöpfer_t* schöpfer, Stdlib_Prüfer* pr
     return qs_stdlib_programm_prüfen("t/stdlib/zeichner2d.sss");
 }
 
+Prüfung_Ergebnis
+stdlib_prüfer_hlsl_prüfen(SPF_schöpfer_t* schöpfer, Stdlib_Prüfer* prüfer)
+{
+    (void)schöpfer;
+    (void)prüfer;
+    return qs_stdlib_programm_prüfen("t/stdlib/hlsl.sss");
+}
+
+// Was sich nicht nach HLSL übersetzen lässt, meldet der Ersteller mit Fundstelle
+Prüfung_Ergebnis
+stdlib_prüfer_hlsl_diagnosen_prüfen(SPF_schöpfer_t* schöpfer, Stdlib_Prüfer* prüfer)
+{
+    (void)schöpfer;
+    (void)prüfer;
+    BIS_speicher_t sp = bis_speicher_arena(BIS_SPEICHER_MERKMAL_0);
+    BIS_betriebssystem_t bs = bis_bs();
+#if defined(_WIN32) || defined(WIN32)
+    const char* sss_exe = "e/sss.exe";
+#else
+    const char* sss_exe = "e/sss";
+#endif
+    const struct { const char* vorher; const char* feld; const char* rumpf; const char* meldung; } fälle[] = {
+        {"R || (n | G32) -> G32 { wenn n > 0 { ergo R(n - 1). } ergo 0. }", "a | D32.", "x | G32 = R(3).", "Rekursion"},
+        {"", "a | D32.", "t | Text = \xC2\xBBx\xC2\xAB.", "'Text'"},
+        {"", "a | D32.", "ego/a = 1.", "unver\xC3\xA4nderlich"},
+        {"g | D32 = 1.", "a | D32.", "x | D32 = g.", "globale Variablen"},
+        {"", "a | D32.", "x | D64 = 1,0.", "'D64'"},
+        {"", "a | N8.", "", "8, 16 und 128 Bit"},
+        {"", "a | D32.", "z | *D32 = &ego/a.", "nur als Argument"},
+        {"", "a | D32.", "#ausgabe 1", "Diese Anweisung"},
+    };
+    for (size_t i = 0; i < sizeof(fälle) / sizeof(fälle[0]); ++i)
+    {
+        char quelle[2048];
+        snprintf(quelle, sizeof(quelle),
+            "#lade \"std/grafik/hlsl.sss\"\n%s\n"
+            "S || schablone { %s }\n"
+            "impl Shader f\xC3\xBCr S\n{\n"
+            "  Scheitel || (*ego; ein | *Scheiteleingabe) -> Scheitelausgabe { aus | Scheitelausgabe = {}. ergo aus. }\n"
+            "  Fragment || (*ego; ein | *Fragmenteingabe) -> Option[Vek4] { %s ergo /Nichts. }\n"
+            "}\n"
+            "Ausf\xC3\xBChren || () -> G32 { w | S = {}. s | *dyn Shader = &w. ergo 0. }\n",
+            fälle[i].vorher, fälle[i].feld, fälle[i].rumpf);
+        BIS_text_t text = {.daten = quelle, .größe = (g32)strlen(quelle)};
+        TEST_ANNAHME(bis_bs_datei_schreiben(&bs, bis_text("e/qs_hlsl.sss"), text), "Programm schreiben");
+        const char* args[] = {sss_exe, "e/qs_hlsl.sss"};
+        char ausgabe[4096] = {0};
+        g32 code = -1;
+        TEST_ANNAHME(bis_bs_prozess_ausführen(&bs, args, 2, &code, ausgabe, (g64)sizeof(ausgabe), NULL), "sss ausführen");
+        if (code == 0 || strstr(ausgabe, fälle[i].meldung) == NULL)
+        {
+            fprintf(stderr, "\n%s\n%s\n", quelle, ausgabe);
+        }
+        TEST_ANNAHME(code != 0, "Das Programm darf nicht laufen");
+        TEST_ANNAHME(strstr(ausgabe, fälle[i].meldung) != NULL, "Diagnose des Übersetzers fehlt");
+    }
+    bis_bs_datei_löschen(&bs, bis_text("e/qs_hlsl.sss"));
+    bis_speicher_arena_zerstören(&sp);
+    return prüfung_ergebnis_erfolg();
+}
+
 static void
 stdlib_prüfer_prüfung_ausführen(
     SPF_schöpfer_t* schöpfer,
@@ -425,4 +486,6 @@ stdlib_prüfer_alle_prüfungen_ausführen(SPF_schöpfer_t* schöpfer, Stdlib_Pr�
     stdlib_prüfer_prüfung_ausführen(schöpfer, prüfer, bis_text("std/grafik/bild: Pixel, BMP, PPM"), stdlib_prüfer_bild_prüfen, ausgabe);
     stdlib_prüfer_prüfung_ausführen(schöpfer, prüfer, bis_text("std/grafik: Grafikeinheit und Softwarerasterer"), stdlib_prüfer_grafik_prüfen, ausgabe);
     stdlib_prüfer_prüfung_ausführen(schöpfer, prüfer, bis_text("std/grafik/zeichner2d: Formen, Schrift, Sprites"), stdlib_prüfer_zeichner2d_prüfen, ausgabe);
+    stdlib_prüfer_prüfung_ausführen(schöpfer, prüfer, bis_text("std/grafik/hlsl: Shader nach HLSL, von D3DCompile angenommen"), stdlib_prüfer_hlsl_prüfen, ausgabe);
+    stdlib_prüfer_prüfung_ausführen(schöpfer, prüfer, bis_text("std/grafik/hlsl: Diagnosen für nicht Übersetzbares"), stdlib_prüfer_hlsl_diagnosen_prüfen, ausgabe);
 }

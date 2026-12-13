@@ -17,6 +17,8 @@ static void senker_fremd_umgebung_merken(SPF_senker_t* s);
 static g32 senker_c_zeiger_hülle(SPF_senker_t* s, SEM_datentyp_t* r_dt);
 static void senker_fremd_hülle_senken(
     SPF_senker_t* s, SPF_ir_routine_t* r, SEM_datentyp_t* r_dt, BIS_text_t name, g32 zeiger, g32 versatz);
+static void senker_hlsl_routine_merken(SPF_senker_t* s, g32 id, SYN_knoten_t* dekl, SEM_datentyp_t* datentyp);
+static void senker_hlsl_aufruf_merken(SPF_senker_t* s, const SYN_knoten_t* knoten, g32 ziel);
 static g32 senker_c_variadischer_aufruf_senken(SPF_senker_t* s, SYN_knoten_t* knoten, SPF_ir_routine_t* hülle, SEM_datentyp_t* r_dt);
 static void senker_kompositum_in_ziel_senken(SPF_senker_t* s, SYN_knoten_t* knoten, g32 ziel_adr, SEM_datentyp_t* ziel_dt);
 static void senker_standardwerte(SPF_senker_t* s, g32 adr, SEM_datentyp_t* dt);
@@ -3053,6 +3055,7 @@ senker_ausdruck_senken(SPF_senker_t* s, SYN_knoten_t* knoten)
                 }
                 if (rid != SPF_IR_ROUTINE_UNGÜLTIG)
                 {
+                    senker_hlsl_aufruf_merken(s, knoten, rid);
                     SPF_ir_routine_t* zr = bis_sf_element(&s->modul->routinen, (n64)rid);
                     SYN_knoten_t* lk = knoten->ausdruck->binär.links;
                     SYN_knoten_t* rk = knoten->ausdruck->binär.rechts;
@@ -3881,6 +3884,7 @@ senker_ausdruck_senken(SPF_senker_t* s, SYN_knoten_t* knoten)
                 return SPF_IR_WERT_UNGÜLTIG;
             }
 
+            senker_hlsl_aufruf_merken(s, knoten, routine_id);
             SPF_ir_routine_t* ziel_r = bis_sf_element(&s->modul->routinen, (n64)routine_id);
             SEM_datentyp_t* ziel_dt = (mod != NULL) ? mod->datentyp : (ziel_sym != NULL ? ziel_sym->datentyp : NULL);
             if (ziel_dt != NULL && ziel_dt->art == SPF_DATENTYP_ART_ROUTINE && ziel_dt->ist_c_variadisch &&
@@ -5366,6 +5370,115 @@ senker_c_hüllen_senken(SPF_senker_t* s)
     }
 }
 
+// --- Shader nach HLSL (spf/hlsl.c) ---
+
+static void
+senker_hlsl_routine_merken(SPF_senker_t* s, g32 id, SYN_knoten_t* dekl, SEM_datentyp_t* datentyp)
+{
+    if (s->hlsl_aktiv)
+    {
+        SPF_hlsl_routine_t r = {.id = id, .dekl = dekl, .datentyp = datentyp};
+        bis_sf_hinzufügen(s->speicher, &s->hlsl_routinen, r);
+    }
+}
+
+static void
+senker_hlsl_aufruf_merken(SPF_senker_t* s, const SYN_knoten_t* knoten, g32 ziel)
+{
+    if (s->hlsl_aktiv && s->aktuelle_routine != NULL)
+    {
+        SPF_hlsl_aufruf_t a = {.aufrufer = s->aktuelle_routine->id, .knoten = knoten, .ziel = ziel};
+        bis_sf_hinzufügen(s->speicher, &s->hlsl_aufrufe, a);
+    }
+}
+
+static g32
+senker_hlsl_methode(SPF_senker_t* s, SEM_impl_eintrag_t* imp, const char* name, SEM_impl_methode_t** methode)
+{
+    for (n64 m = 0; m < bis_sf_anzahl(&imp->methoden); ++m)
+    {
+        SEM_impl_methode_t* me = bis_sf_element(&imp->methoden, m);
+        if (bis_text_ist_gleich(me->name, bis_text((char*)name)))
+        {
+            SPF_senker_symbol_eintrag_t* e = senker_modul_symbol_suchen(s, me->symbol, me->ir_name);
+            if (methode != NULL)
+            {
+                *methode = me;
+            }
+            return e != NULL ? e->routine_id : SPF_IR_ROUTINE_UNGÜLTIG;
+        }
+    }
+    return SPF_IR_ROUTINE_UNGÜLTIG;
+}
+
+// Der Standardrumpf von `HlslQuelle` gibt einen Platzhaltertext zurück: hier kommt die Quelle hinein
+static void
+senker_hlsl_übersetzen(SPF_senker_t* s)
+{
+    if (!s->hlsl_aktiv || s->semantik == NULL)
+    {
+        return;
+    }
+    n64 imp_anz = bis_sf_anzahl(&s->semantik->impls);
+    for (n64 i = 0; i < imp_anz; ++i)
+    {
+        SEM_impl_eintrag_t* imp = bis_sf_element(&s->semantik->impls, i);
+        if (imp->ist_generisch_vorlage || imp->verworfen || imp->vertrag_typ == NULL || imp->ziel_typ == NULL ||
+            imp->vertrag_typ->symbol == NULL || imp->vertrag_typ->deklaration == NULL ||
+            !bis_text_ist_gleich(imp->vertrag_typ->symbol->name, bis_text("Shader")) ||
+            !spf_syn_pfad_ist_mitgeliefert(imp->vertrag_typ->deklaration->spanne.von.quelldatei))
+        {
+            continue;
+        }
+        SEM_impl_methode_t* quelle = NULL;
+        g32 quelle_id = senker_hlsl_methode(s, imp, "HlslQuelle", &quelle);
+        g32 scheitel = senker_hlsl_methode(s, imp, "Scheitel", NULL);
+        g32 fragment = senker_hlsl_methode(s, imp, "Fragment", NULL);
+        if (quelle_id == SPF_IR_ROUTINE_UNGÜLTIG || scheitel == SPF_IR_ROUTINE_UNGÜLTIG ||
+            fragment == SPF_IR_ROUTINE_UNGÜLTIG ||
+            !spf_syn_pfad_ist_mitgeliefert(quelle->deklaration->spanne.von.quelldatei))
+        {
+            continue; // eine eigene `HlslQuelle` bleibt, wie sie ist
+        }
+        SEM_datentyp_t* shader = sem_datentyp_voll(imp->ziel_typ);
+        if (shader == NULL || shader->art != SPF_DATENTYP_ART_SCHABLONE || shader->symbol == NULL ||
+            shader->deklaration == NULL)
+        {
+            continue;
+        }
+        SPF_hlsl_auftrag_t auftrag = {
+            .speicher = s->speicher,
+            .diagnostik = s->diagnostik,
+            .symbol_wahr = s->semantik->typen.symbol_wahr,
+            .symbol_unwahr = s->semantik->typen.symbol_unwahr,
+            .routinen = &s->hlsl_routinen,
+            .aufrufe = &s->hlsl_aufrufe,
+            .shader = shader,
+            .scheitel = scheitel,
+            .fragment = fragment,
+            .spanne = shader->deklaration->spanne,
+        };
+        BIS_text_t hlsl = spf_hlsl_übersetzen(&auftrag);
+        if (hlsl.größe <= 0)
+        {
+            continue;
+        }
+        SPF_ir_routine_t* r = bis_sf_element(&s->modul->routinen, (n64)quelle_id);
+        for (n64 b = 0; b < bis_sf_anzahl(&r->blöcke); ++b)
+        {
+            SPF_ir_block_t* block = bis_sf_element(&r->blöcke, b);
+            for (n64 a = 0; a < bis_sf_anzahl(&block->anweisungen); ++a)
+            {
+                SPF_ir_anweisung_t* anweisung = bis_sf_element(&block->anweisungen, a);
+                if (anweisung->op == SPF_IR_OP_KONST_TEXT)
+                {
+                    anweisung->ganz_wert = spf_ir_text_internieren(s->speicher, s->modul, hlsl);
+                }
+            }
+        }
+    }
+}
+
 // Rückgabe einer fremden Routine: `Option[*T]` landet als Zeiger im Speicher, ein `*T` darf nicht null sein
 static g32
 senker_fremd_ergebnis_prüfen(SPF_senker_t* s, SEM_datentyp_t* r_dt, BIS_text_t name, g32 ergebnis)
@@ -6069,6 +6182,16 @@ senker_asb_deklarationen_registrieren(SPF_senker_t* s, SYN_asb_t* asb, BIS_text_
         {
             continue;
         }
+        // Die Marke von std/grafik/hlsl.sss
+        if (dekl->art == AST_KNOTEN_DEKLARATION_SCHABLONE && bis_feld_anzahl(dekl->deklaration->namen) > 0)
+        {
+            SYN_knoten_t* namensknoten = bis_feld_zgr_element(dekl->deklaration->namen, 0);
+            if (bis_text_ist_gleich(SynAusdr_Text(namensknoten).wert, bis_text("HlslÜbersetzung")) &&
+                spf_syn_pfad_ist_mitgeliefert(dekl->spanne.von.quelldatei))
+            {
+                s->hlsl_aktiv = true;
+            }
+        }
 
         if (dekl->art == AST_KNOTEN_DEKLARATION_ROUTINE)
         {
@@ -6297,6 +6420,7 @@ senker_einzel_routine_rumpf_senken(SPF_senker_t* s, SPF_ir_routine_t* r, SEM_dat
         return;
     }
 
+    senker_hlsl_routine_merken(s, r->id, dekl, r_dt);
     s->aktuelle_routine = r;
     s->aktuelle_routine_dt = r_dt;
     bis_sf_leeren(&s->lokale_symbole);
@@ -6536,6 +6660,7 @@ senker_asb_rümpfe_senken(SPF_senker_t* s, SYN_asb_t* asb, SPF_ir_routine_t* ini
             SPF_ir_block_t* einstieg = spf_ir_block_hinzufügen(s->speicher, r, bis_text("einstieg"));
             s->aktueller_block = einstieg->id;
 
+            senker_hlsl_routine_merken(s, r->id, dekl, eintrag->datentyp);
             if (dekl->deklaration->ist_fremd)
             {
                 senker_fremd_hülle_senken(s, r, eintrag->datentyp, name, SPF_IR_WERT_UNGÜLTIG, 0);
@@ -7466,6 +7591,8 @@ spf_senker_init(
 
     bis_sf_init(&senker->modul_symbole);
     bis_sf_init(&senker->c_hüllen);
+    bis_sf_init(&senker->hlsl_routinen);
+    bis_sf_init(&senker->hlsl_aufrufe);
     bis_sf_init(&senker->ausgabe_helfer);
     bis_sf_init(&senker->selbst);
     bis_sf_init(&senker->selbst_verwendungen);
@@ -7709,6 +7836,7 @@ spf_senker_ausführen(SPF_senker_t* senker)
 
     senker_selbst_abschließen(senker);
     senker_c_hüllen_senken(senker);
+    senker_hlsl_übersetzen(senker);
 
     // Sicherstellen, dass jede deklarierte Signatur-Routine mindestens einen Block besitzt
     n64 r_anz = bis_sf_anzahl(&senker->modul->routinen);

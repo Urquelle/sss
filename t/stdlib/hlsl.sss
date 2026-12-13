@@ -1,0 +1,224 @@
+## Prüfprogramm (t/stdlib_prüfungen.c): Shader-Übersetzer nach HLSL (sss-heb.8)
+## Die erzeugten Quellen übersetzt unter Windows `D3DCompile`; die DLL wird zur Laufzeit geholt.
+
+#lade "std/grafik/hlsl.sss"
+#lade "std/grafik/zeichner2d.sss"
+#lade "std/prüf.sss"
+
+
+Art || variante { Rot. Grün. Blau. }
+Licht || schablone { richtung | Vek3. stärke | D32 = 0,5. }
+GRENZE || 4.
+
+Alles || schablone
+{
+    art     | Art.
+    licht   | Licht.
+    lichter | [2]Licht.
+    an      | Bool.
+    zahl    | N32.
+    groß    | N64.
+}
+
+Summe || (werte | [4]D32) -> D32
+{
+    s | D32 = 0.
+    für w | werte { s += w. }
+    ergo s.
+}
+
+Maximum || (a | ?T; b | T) -> T
+{
+    wenn a > b { ergo a. }
+    ergo b.
+}
+
+Vielleicht || (x | D32) -> Option[Vek4]
+{
+    wenn x < 0 { ergo /Nichts. }
+    ergo /Etwas({ /x = x; /w = 1 }).
+}
+
+impl Alles
+{
+    Heller || (*ego; wert | D32) -> D32
+    {
+        ergo wert * ego/licht/stärke + Wurzel(wert) + Potenz(wert; 2) + Runde(wert) + Boden(wert).
+    }
+}
+
+impl Shader für Alles
+{
+    Scheitel || (*ego; ein | *Scheiteleingabe) -> Scheitelausgabe
+    {
+        aus | Scheitelausgabe = {}.
+        l | Licht = {}.
+        a | Vek3 = { /x = 1; /y = 2; /z = 3 }.
+        b | Vek3 = a + ego/licht/richtung.
+        c | Vek3 = b * a - a.
+        für i | N64(0)..GRENZE
+        {
+            wenn i == 2 { weiter. }
+            aus/werte[i] = c/AlsVek4(D32(i) + l/stärke).
+        }
+        n | G32 = 0.
+        solange n < 10 ∧ Maximum(n; 3) < 8 { n += 2. }
+        wenn ein/nummer % 3 == 1 { aus/ort/x = D32(n) : 2. } sonst { aus/ort/y = -1,5. }
+        aus/ort/w = 1.
+        ergo aus.
+    }
+
+    Fragment || (*ego; ein | *Fragmenteingabe) -> Option[Vek4]
+    {
+        f | [4]D32.
+        f[0] = ein/werte[0]/x. f[1] = 1,5. f[2] = Sin(f[0]). f[3] = Mische(f[0]; 1; f[2]).
+        h | D32 = ego/Heller(Summe(f)).
+        weiche ego/art
+        {
+            /Rot => { h += 1. }
+            /Grün => { h -= 1. }
+            /Blau => { h *= 2. }
+        }
+        weiche ego/zahl
+        {
+            0 => { h += 1. }
+            1 ∨ 2 => { h += 2. }
+            3..10 => { h += 3. }
+            sonst => {}
+        }
+        für k | 0..2 { h += ego/lichter[k]/stärke. }
+        wenn ¬ego/an ∨ ego/art == /Rot { ergo /Nichts. }
+        weiche Vielleicht(h)
+        {
+            /Etwas(v) => { ergo /Etwas(v/Mischen(ein/Abtaste(1; { /x = h }); 0,5)). }
+            /Nichts => {}
+        }
+        g | N64 = ego/groß + 1.
+        ergo /Etwas({ /x = h; /y = D32(g); /z = ein/ort/w; /w = 1 }).
+    }
+}
+
+## Ein generischer Shader: jede Ausprägung wird für sich übersetzt
+Färben[N | N64] || schablone { farben | [N]Vek4. }
+
+impl[N | N64] Shader für Färben[N]
+{
+    Scheitel || (*ego; ein | *Scheiteleingabe) -> Scheitelausgabe
+    {
+        aus | Scheitelausgabe = {}.
+        aus/ort = ein/werte[0].
+        ergo aus.
+    }
+
+    Fragment || (*ego; ein | *Fragmenteingabe) -> Option[Vek4]
+    {
+        summe | Vek4 = {}.
+        für f | ego/farben { summe = summe + f. }
+        ergo /Etwas(summe).
+    }
+}
+
+#wenn BETRIEBSSYSTEM == /Windows
+{
+    Klecks || schablone { tabelle | *KlecksTabelle. }
+    KlecksTabelle || schablone
+    {
+        abfragen  | [*]N8.
+        halten    | [*]N8.
+        freigeben | fremd (*Klecks) -> N32.
+        daten     | fremd (*Klecks) -> [*]N8.
+        größe     | fremd (*Klecks) -> N64.
+    }
+
+    Übersetze || typ = fremd ([*]N8; N64; Option[*N8]; Option[*N8]; Option[*N8]; [*]N8; [*]N8; N32; N32;
+                              *Option[*Klecks]; *Option[*Klecks]) -> G32.
+
+    System || fremd »kernel32«
+    {
+        Lade  || (name | [*]N8) -> Option[*N8] = »LoadLibraryA«.
+        Suche || (modul | *N8; name | [*]N8) -> Option[Übersetze] = »GetProcAddress«.
+    }
+
+    GibFrei || (klecks | Option[*Klecks])
+    {
+        weiche klecks
+        {
+            /Etwas(k) => { rest |= k/tabelle/freigeben(k). }
+            /Nichts => {}
+        }
+    }
+
+    ## Übersetzt einen der beiden Einstiege; ein Fehler von `fxc` erscheint in der Ausgabe
+    Baue || (übersetze | Übersetze; quelle | Text; einstieg | [*]N8; ziel | [*]N8)
+    {
+        code | Option[*Klecks] = /Nichts.
+        meldungen | Option[*Klecks] = /Nichts.
+        hr |= übersetze(quelle/daten; quelle/länge; /Nichts; /Nichts; /Nichts; einstieg; ziel; 0; 0; &code; &meldungen).
+        wenn hr < 0
+        {
+            weiche meldungen
+            {
+                /Etwas(m) =>
+                {
+                    anfang |= m/tabelle/daten(m).
+                    länge |= m/tabelle/größe(m).
+                    text | Text = { /daten = anfang; /länge = länge }.
+                    #ausgabe text
+                }
+                /Nichts => {}
+            }
+            #ausgabe quelle
+        }
+        PrüfeWahr(hr >= 0; »D3DCompile lehnt die Quelle ab«).
+        GibFrei(code).
+        GibFrei(meldungen).
+    }
+
+    PrüfeQuelle || (quelle | Text)
+    {
+        PrüfeWahr(quelle/länge > 0; »keine Quelle«).
+        weiche System/Lade(»d3dcompiler_47.dll«/daten)
+        {
+            /Etwas(modul) =>
+            {
+                weiche System/Suche(modul; »D3DCompile«/daten)
+                {
+                    /Etwas(übersetze) =>
+                    {
+                        Baue(übersetze; quelle; »sss_vs«/daten; »vs_5_1«/daten).
+                        Baue(übersetze; quelle; »sss_ps«/daten; »ps_5_1«/daten).
+                    }
+                    /Nichts => { PrüfeWahr(unwahr; »D3DCompile fehlt«). }
+                }
+            }
+            /Nichts => { PrüfeWahr(unwahr; »d3dcompiler_47.dll fehlt«). }
+        }
+    }
+}
+sonst
+{
+    PrüfeQuelle || (quelle | Text) { PrüfeWahr(quelle/länge > 0; »keine Quelle«). }
+}
+
+Prüfe || (shader | *dyn Shader; größe | N64)
+{
+    n |= shader/HlslUniformGröße().
+    PrüfeGleich(n; größe).
+    bytes |= shader/HlslUniforms().
+    PrüfeGleich(bytes/länge; größe).
+    q |= shader/HlslQuelle().
+    PrüfeQuelle(q).
+}
+
+Ausführen || () -> G32
+{
+    a | Alles = {}.
+    Prüfe(&a; TypGröße(Alles)).
+    z | Zeichner2DShader = {}.
+    Prüfe(&z; TypGröße(Zeichner2DShader)).
+    f | Färben[2] = {}.
+    f/farben[1] = { /x = 0,5 }.
+    Prüfe(&f; 32).
+    #ausgabe 1618
+    ergo 0.
+}

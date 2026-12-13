@@ -23,6 +23,13 @@ SpeicherVergleichen || (a | [*]N8; b | [*]N8; anzahl | N64) -> G32 #eingebaut.
 TypGröße       || (?T | typ) -> N64 #eingebaut.
 TypAusrichtung || (?T | typ) -> N64 #eingebaut.
 
+##* Die Bytes eines Objekts, so wie es im Speicher liegt; sie gelten, solange es lebt
+ObjektAlsBytes || (objekt | *?T) -> []N8
+{
+    bytes | []N8 = { /daten = ZeigerAlsBytes(objekt); /länge = TypGröße(T) }.
+    ergo bytes.
+}
+
 ## Interne Zeiger-Umdeutungen (nur innerhalb std/speicher.sss erlaubt)
 BytesAlsZeiger   || (?T | typ; adresse | [*]N8) -> *T #eingebaut.
 BytesAlsMehrfach || (?T | typ; adresse | [*]N8) -> [*]T #eingebaut.

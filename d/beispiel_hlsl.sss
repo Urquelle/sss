@@ -1,0 +1,41 @@
+## Beispielprogramm: ein Shader in SSS und seine Übersetzung nach HLSL (k/stdlib.md 7.5)
+## Wer `std/grafik/hlsl.sss` lädt, bekommt von jedem Shader die Quelle für die Grafikkarte.
+##     e/sss d/beispiel_hlsl.sss
+
+#lade "std/grafik/hlsl.sss"
+
+Einfarbig || schablone
+{
+    matrix | Mat4.
+    farbe  | Vek4.
+}
+
+impl Shader für Einfarbig
+{
+    Scheitel || (*ego; ein | *Scheiteleingabe) -> Scheitelausgabe
+    {
+        aus | Scheitelausgabe = {}.
+        ort | Vek4 = ein/werte[0].
+        aus/ort = ego/matrix/MalVek4(ort).
+        ergo aus.
+    }
+
+    Fragment || (*ego; ein | *Fragmenteingabe) -> Option[Vek4]
+    {
+        ergo /Etwas(ego/farbe).
+    }
+}
+
+Ausführen || () -> G32
+{
+    shader | Einfarbig = {}.
+    s | *dyn Shader = &shader.
+
+    ## So viele Bytes Uniforms schickt ein Backend zur Grafikkarte
+    bytes |= s/HlslUniformGröße().
+    #ausgabe bytes
+
+    quelle |= s/HlslQuelle().
+    #ausgabe quelle
+    ergo 0.
+}

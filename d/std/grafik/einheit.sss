@@ -279,6 +279,16 @@ Shader || vertrag
     Scheitel || (*ego; ein | *Scheiteleingabe) -> Scheitelausgabe.
     ##* `/Nichts` verwirft den Pixel
     Fragment || (*ego; ein | *Fragmenteingabe) -> Option[Vek4].
+
+    ## Die drei folgenden braucht nur ein Backend auf der Grafikkarte; der Ersteller füllt sie
+
+    ##* HLSL-Quelle mit den Einstiegen `sss_vs` und `sss_ps`; leer, solange `std/grafik/hlsl.sss` nicht
+    ##* geladen ist
+    HlslQuelle || (*ego) -> Text { ergo »«. }
+    ##* So viele Bytes Uniforms liest die HLSL-Quelle
+    HlslUniformGröße || (*ego) -> N64 { ergo TypGröße(Ego). }
+    ##* Die Uniforms, so wie sie im Speicher liegen
+    HlslUniforms || (*ego) -> []N8 { ergo ObjektAlsBytes(ego). }
 }
 
 ## ---------------------------------------------------------------------------

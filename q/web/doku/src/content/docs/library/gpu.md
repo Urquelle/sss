@@ -55,6 +55,24 @@ impl Shader für Einfarbig
 
 `Fragment` returns `/Nichts` to discard the pixel.
 
+## Translating a shader to HLSL
+
+`#lade "std/grafik/hlsl.sss"` makes the compiler translate every `impl Shader` to HLSL (Shader Model 5.1,
+entry points `sss_vs` and `sss_ps`). `shader/HlslQuelle()` returns the source, `HlslUniformGröße()` and
+`HlslUniforms()` the bytes of the uniforms. A backend on the graphics card uses these; the software
+rasterizer does not need them.
+
+A shader that the translator takes may use local variables, arithmetic, `wenn`, `für` over ranges and
+arrays, `solange`, `weiche`, its own routines and methods (also generic), `std/mathe`, structs, variants
+without data, `Option[Vek4]` and `ein/Abtaste`. It may **not** use pointers other than as parameters,
+slices, `Text`, allocation, `*dyn`, mutable globals, recursion, `fremd` routines, or write to `ego`.
+What cannot be translated is a compile error at its place.
+
+- `N64` and `G64` are only 32 bits wide on the graphics card; `N8`, `N16`, `G8`, `G16`, `D64` and 128-bit
+  integers are errors.
+- There are no run-time checks there: `annahme` and `Panik` are dropped, and an index outside an array is
+  not reported. Use the software rasterizer to find such mistakes.
+
 ## Drawing a frame
 
 ```sss

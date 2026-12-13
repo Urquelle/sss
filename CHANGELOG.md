@@ -7,6 +7,7 @@ Das Format orientiert sich an [Keep a Changelog](https://keepachangelog.com/de/1
 ## [Unreleased]
 
 ### Hinzugefügt
+- **Shader-Übersetzer nach HLSL (`sss-heb.8`):** `#lade "std/grafik/hlsl.sss"` übersetzt jedes `impl Shader` nach Shader Model 5.1; `shader/HlslQuelle()` liefert die Quelle. Was sich nicht übersetzen lässt, ist ein Erstellungsfehler mit Fundstelle. Neu in `std/speicher.sss`: `ObjektAlsBytes`. Beispiel `d/beispiel_hlsl.sss`.
 - **C-Funktionszeiger `fremd (…) -> R` (`sss-heb.7`), in VM und nativ:** SSS ruft Zeiger, die C liefert (Rückgabe, Ausgabeparameter, Tabellen wie bei COM, `GetProcAddress`), mit denselben Typregeln wie `fremd`-Routinen samt Schablonen als Wert. Beispiel `d/beispiel_fremd_zeiger.sss`.
 
 ### Behoben

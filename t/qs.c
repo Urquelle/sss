@@ -29,6 +29,7 @@
 #include "spf/modul.c"
 #include "spf/ir.c"
 #include "spf/opt.c"
+#include "spf/hlsl.c"
 #include "spf/senker.c"
 #include "spf/vm.c"
 #include "spf/x64_kodierer.c"
