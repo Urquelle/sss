@@ -511,6 +511,17 @@ x64_128_ergebnis_übernehmen(SPF_x64_routine_bau_t* rb, g32 wert_id)
     }
 }
 
+// Gerechnet wird in double; ein D32-Ergebnis in XMM0 wird auf float gerundet
+static void
+x64_d32_runden(SPF_x64_kodierer_t* kod, SPF_ir_typ_e typ)
+{
+    if (typ == SPF_IR_TYP_D32)
+    {
+        spf_x64_cvtsd2ss(kod, SPF_X64_XMM0, SPF_X64_XMM0);
+        spf_x64_cvtss2sd(kod, SPF_X64_XMM0, SPF_X64_XMM0);
+    }
+}
+
 // Liefert false, wenn die Anweisung keine 128-Bit-Behandlung braucht
 static w32
 x64_128_anweisung(SPF_x64_routine_bau_t* rb, const SPF_ir_anweisung_t* ia)
@@ -533,11 +544,7 @@ x64_128_anweisung(SPF_x64_routine_bau_t* rb, const SPF_ir_anweisung_t* ia)
             spf_x64_lea_rm(kod, x64_abi_int_arg_reg(ziel, 0), SPF_X64_RBP, d);
             spf_x64_mov_ri64(kod, x64_abi_int_arg_reg(ziel, 1), von == SPF_IR_TYP_G128 ? 1 : 0);
             x64_rt_aufruf_0(kod, "sss_rt_128_nach_d64");
-            if (typ == SPF_IR_TYP_D32)
-            {
-                spf_x64_cvtsd2ss(kod, SPF_X64_XMM0, SPF_X64_XMM0);
-                spf_x64_cvtss2sd(kod, SPF_X64_XMM0, SPF_X64_XMM0);
-            }
+            x64_d32_runden(kod, typ);
             x64_wert_speichern_xmm(rb, ia->ziel, SPF_X64_XMM0);
             return true;
         }
@@ -1119,11 +1126,7 @@ x64_wandeln_ausgeben(SPF_x64_routine_bau_t* rb, const SPF_ir_anweisung_t* ia)
         if (spf_ir_typ_ist_dezimal(von))
         {
             x64_wert_laden_xmm(rb, ia->op1, SPF_X64_XMM0);
-            if (nach == SPF_IR_TYP_D32)
-            {
-                spf_x64_cvtsd2ss(kod, SPF_X64_XMM0, SPF_X64_XMM0);
-                spf_x64_cvtss2sd(kod, SPF_X64_XMM0, SPF_X64_XMM0);
-            }
+            x64_d32_runden(kod, nach);
         }
         else if (von == SPF_IR_TYP_N64)
         {
@@ -1143,21 +1146,13 @@ x64_wandeln_ausgeben(SPF_x64_routine_bau_t* rb, const SPF_ir_anweisung_t* ia)
             spf_x64_cvtsi2sd_xr(kod, SPF_X64_XMM0, SPF_X64_RAX);
             spf_x64_addsd(kod, SPF_X64_XMM0, SPF_X64_XMM0);
             spf_x64_kod_marke_setzen(kod, m_ende);
-            if (nach == SPF_IR_TYP_D32)
-            {
-                spf_x64_cvtsd2ss(kod, SPF_X64_XMM0, SPF_X64_XMM0);
-                spf_x64_cvtss2sd(kod, SPF_X64_XMM0, SPF_X64_XMM0);
-            }
+            x64_d32_runden(kod, nach);
         }
         else
         {
             x64_wert_laden_gpr(rb, ia->op1, SPF_X64_RAX);
             spf_x64_cvtsi2sd_xr(kod, SPF_X64_XMM0, SPF_X64_RAX);
-            if (nach == SPF_IR_TYP_D32)
-            {
-                spf_x64_cvtsd2ss(kod, SPF_X64_XMM0, SPF_X64_XMM0);
-                spf_x64_cvtss2sd(kod, SPF_X64_XMM0, SPF_X64_XMM0);
-            }
+            x64_d32_runden(kod, nach);
         }
         x64_wert_speichern_xmm(rb, ia->ziel, SPF_X64_XMM0);
         return;
@@ -1245,7 +1240,8 @@ x64_anweisung_ausgeben(SPF_x64_routine_bau_t* rb, const SPF_ir_anweisung_t* ia)
 
         case SPF_IR_OP_KONST_DEZIMAL:
         {
-            n32 off = x64_rodata_d64_hinzufügen(rb->mb, ia->dezimal_wert);
+            d64 wert = ia->typ == SPF_IR_TYP_D32 ? (d64)(d32)ia->dezimal_wert : ia->dezimal_wert;
+            n32 off = x64_rodata_d64_hinzufügen(rb->mb, wert);
             spf_x64_movsd_x_rip_relok(kod, SPF_X64_XMM0, bis_text(".rdata"), (g64)off);
             x64_wert_speichern_xmm(rb, ia->ziel, SPF_X64_XMM0);
         } break;
@@ -1298,6 +1294,7 @@ x64_anweisung_ausgeben(SPF_x64_routine_bau_t* rb, const SPF_ir_anweisung_t* ia)
                 if (ist_add)      spf_x64_addsd(kod, SPF_X64_XMM0, SPF_X64_XMM1);
                 else if (ist_sub) spf_x64_subsd(kod, SPF_X64_XMM0, SPF_X64_XMM1);
                 else              spf_x64_mulsd(kod, SPF_X64_XMM0, SPF_X64_XMM1);
+                x64_d32_runden(kod, ia->typ);
                 x64_wert_speichern_xmm(rb, ia->ziel, SPF_X64_XMM0);
             }
             else
@@ -1354,6 +1351,7 @@ x64_anweisung_ausgeben(SPF_x64_routine_bau_t* rb, const SPF_ir_anweisung_t* ia)
                 rb->braucht_trap_div0 = true;
                 spf_x64_jcc_marke(kod, SPF_X64_BED_E, rb->trap_div0_marke);
                 spf_x64_divsd(kod, SPF_X64_XMM0, SPF_X64_XMM1);
+                x64_d32_runden(kod, ia->typ);
                 x64_wert_speichern_xmm(rb, ia->ziel, SPF_X64_XMM0);
             }
             else
@@ -1830,11 +1828,7 @@ x64_anweisung_ausgeben(SPF_x64_routine_bau_t* rb, const SPF_ir_anweisung_t* ia)
                 x64_wert_laden_xmm(rb, ia->op2, SPF_X64_XMM1);
             }
             x64_rt_aufruf_0(kod, symbole[ia->ganz_wert]);
-            if (ia->typ == SPF_IR_TYP_D32)
-            {
-                spf_x64_cvtsd2ss(kod, SPF_X64_XMM0, SPF_X64_XMM0);
-                spf_x64_cvtss2sd(kod, SPF_X64_XMM0, SPF_X64_XMM0);
-            }
+            x64_d32_runden(kod, ia->typ);
             x64_wert_speichern_xmm(rb, ia->ziel, SPF_X64_XMM0);
             break;
         }

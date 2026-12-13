@@ -179,6 +179,22 @@ senker_konst_dezimal(SPF_senker_t* s, SPF_ir_typ_e typ, d64 wert)
     return senker_emit(s, a, true);
 }
 
+// Kennzeichnet eine eben erzeugte Dezimalkonstante als untypisiert (siehe senker_literal_als_d64)
+static g32
+senker_als_untypisiert(SPF_senker_t* s, g32 wert_id)
+{
+    if (wert_id != SPF_IR_WERT_UNGÜLTIG)
+    {
+        SPF_ir_block_t* block = bis_sf_element(&s->aktuelle_routine->blöcke, (n64)s->aktueller_block);
+        SPF_ir_anweisung_t* a = bis_sf_element(&block->anweisungen, bis_sf_anzahl(&block->anweisungen) - 1);
+        if (a->ziel == wert_id && a->op == SPF_IR_OP_KONST_DEZIMAL)
+        {
+            a->ganz_wert = 1;
+        }
+    }
+    return wert_id;
+}
+
 static g32
 senker_konst_bool(SPF_senker_t* s, w32 wert)
 {
@@ -252,6 +268,57 @@ senker_konst_nichts(SPF_senker_t* s)
     return senker_emit(s, a, true);
 }
 
+// Untypisierte Dezimalliterale (`0,1`, auch hinter `K || …`) rechnen als D32, behalten aber ihre volle
+// Genauigkeit, bis ihr Typ feststeht. Gehen sie nach D64, entsteht der Ausdruck dort neu; die Backends
+// runden D32-Konstanten erst beim Laden. Liefert `SPF_IR_WERT_UNGÜLTIG` für alles andere.
+static g32
+senker_literal_als_d64(SPF_senker_t* s, g32 wert_id)
+{
+    SPF_ir_block_t* block = bis_sf_element(&s->aktuelle_routine->blöcke, (n64)s->aktueller_block);
+    SPF_ir_anweisung_t quelle = { .op = SPF_IR_OP_SPRUNG };
+    for (n64 i = bis_sf_anzahl(&block->anweisungen); i > 0; --i)
+    {
+        const SPF_ir_anweisung_t* a = bis_sf_element(&block->anweisungen, i - 1);
+        if (a->ziel == wert_id)
+        {
+            quelle = *a;
+            break;
+        }
+    }
+
+    switch (quelle.op)
+    {
+        case SPF_IR_OP_KONST_DEZIMAL:
+            return quelle.ganz_wert != 0 ? senker_konst_dezimal(s, SPF_IR_TYP_D64, quelle.dezimal_wert)
+                                         : SPF_IR_WERT_UNGÜLTIG;
+        case SPF_IR_OP_NEG:
+        case SPF_IR_OP_ADD:
+        case SPF_IR_OP_SUB:
+        case SPF_IR_OP_MUL:
+        case SPF_IR_OP_DIV:
+        {
+            if (quelle.typ != SPF_IR_TYP_D32)
+            {
+                return SPF_IR_WERT_UNGÜLTIG;
+            }
+            quelle.typ = SPF_IR_TYP_D64;
+            quelle.op1 = senker_literal_als_d64(s, quelle.op1);
+            if (quelle.op != SPF_IR_OP_NEG)
+            {
+                quelle.op2 = senker_literal_als_d64(s, quelle.op2);
+            }
+            if (quelle.op1 == SPF_IR_WERT_UNGÜLTIG ||
+                (quelle.op != SPF_IR_OP_NEG && quelle.op2 == SPF_IR_WERT_UNGÜLTIG))
+            {
+                return SPF_IR_WERT_UNGÜLTIG;
+            }
+            return senker_emit(s, quelle, true);
+        }
+        default:
+            return SPF_IR_WERT_UNGÜLTIG;
+    }
+}
+
 static g32
 senker_wert_anpassen(SPF_senker_t* s, g32 wert_id, SPF_ir_typ_e ziel_typ)
 {
@@ -264,6 +331,15 @@ senker_wert_anpassen(SPF_senker_t* s, g32 wert_id, SPF_ir_typ_e ziel_typ)
     if (quell_typ == ziel_typ || quell_typ == SPF_IR_TYP_EINHEIT)
     {
         return wert_id;
+    }
+
+    if (quell_typ == SPF_IR_TYP_D32 && ziel_typ == SPF_IR_TYP_D64 && !senker_block_abgeschlossen(s))
+    {
+        g32 literal = senker_literal_als_d64(s, wert_id);
+        if (literal != SPF_IR_WERT_UNGÜLTIG)
+        {
+            return literal;
+        }
     }
 
     if ((spf_ir_typ_ist_ganzzahl(quell_typ) || spf_ir_typ_ist_dezimal(quell_typ) || quell_typ == SPF_IR_TYP_BOOL) &&
@@ -2794,7 +2870,8 @@ senker_ausdruck_senken(SPF_senker_t* s, SYN_knoten_t* knoten)
     if (knoten->symbol != NULL && knoten->symbol->konst_ausdruck != NULL &&
         (knoten->art == AST_KNOTEN_AUSDRUCK_BEZEICHNER || knoten->art == AST_KNOTEN_AUSDRUCK_EIGENSCHAFT))
     {
-        return senker_ausdruck_senken(s, knoten->symbol->konst_ausdruck);
+        // Der Wert einer Konstante ist schon so genau wie ihr Ausdruck (`D32(…)` hat bereits gerundet)
+        return senker_als_untypisiert(s, senker_ausdruck_senken(s, knoten->symbol->konst_ausdruck));
     }
 
     switch (knoten->art)
@@ -2826,7 +2903,10 @@ senker_ausdruck_senken(SPF_senker_t* s, SYN_knoten_t* knoten)
             {
                 t = SPF_IR_TYP_D32;
             }
-            return senker_konst_dezimal(s, t, knoten->ausdruck->dezimalzahl.wert);
+            g32 literal = senker_konst_dezimal(s, t, knoten->ausdruck->dezimalzahl.wert);
+            w32 untypisiert = knoten->datentyp == NULL ||
+                (knoten->datentyp->merkmale & SPF_DATENTYP_MERKMAL_UNTYPISIERT) != 0;
+            return untypisiert ? senker_als_untypisiert(s, literal) : literal;
         }
 
         case AST_KNOTEN_AUSDRUCK_TEXT:
@@ -3741,7 +3821,20 @@ senker_ausdruck_senken(SPF_senker_t* s, SYN_knoten_t* knoten)
             {
                 SYN_knoten_t* arg = bis_feld_zgr_element(knoten->ausdruck->aufruf.argumente, 0);
                 g32 w = senker_ausdruck_senken(s, arg);
-                return senker_wert_anpassen(s, w, spf_ir_typ_von_datentyp(knoten->datentyp));
+                SPF_ir_typ_e ziel_typ = spf_ir_typ_von_datentyp(knoten->datentyp);
+                if (ziel_typ == SPF_IR_TYP_D32 && senker_wert_typ(s, w) == SPF_IR_TYP_D32)
+                {
+                    // `D32(0,1)` rundet: danach ist auch ein Literal kein untypisiertes mehr
+                    SPF_ir_anweisung_t rundung = {
+                        .op = SPF_IR_OP_WANDELN,
+                        .typ = SPF_IR_TYP_D32,
+                        .op1 = w,
+                        .op2 = SPF_IR_WERT_UNGÜLTIG,
+                        .ganz_wert = (g64)SPF_IR_TYP_D32,
+                    };
+                    return senker_emit(s, rundung, true);
+                }
+                return senker_wert_anpassen(s, w, ziel_typ);
             }
 
             SEM_symbol_t* ziel_sym = knoten->ausdruck->aufruf.aufgelöste_routine != NULL
@@ -3913,7 +4006,8 @@ senker_ausdruck_senken(SPF_senker_t* s, SYN_knoten_t* knoten)
                     {
                         SPF_ir_typ_e t = spf_ir_typ_von_datentyp(knoten->datentyp);
                         if (!spf_ir_typ_ist_dezimal(t)) t = SPF_IR_TYP_D64;
-                        return senker_konst_dezimal(s, t, knoten->wert->wert_d64);
+                        // Vorab berechnet: der Wert ist schon so genau wie sein Ausdruck
+                        return senker_als_untypisiert(s, senker_konst_dezimal(s, t, knoten->wert->wert_d64));
                     }
                     case BIS_WERT_ART_WAHRHEITSWERT:
                         return senker_konst_bool(s, knoten->wert->wert_w32);
@@ -7532,6 +7626,11 @@ spf_senker_ausdruck_routine_hinzufügen(
     }
 
     SPF_ir_typ_e erg_typ = spf_ir_typ_von_datentyp(ausdruck->datentyp);
+    // Ein untypisiertes Dezimalergebnis behält seine volle Genauigkeit, bis die Verwendung den Typ festlegt
+    if (erg_typ == SPF_IR_TYP_D32 && (ausdruck->datentyp->merkmale & SPF_DATENTYP_MERKMAL_UNTYPISIERT) != 0)
+    {
+        erg_typ = SPF_IR_TYP_D64;
+    }
     SPF_ir_routine_t* r = spf_ir_routine_hinzufügen(senker->speicher, senker->modul, routine_name, erg_typ);
     SPF_ir_block_t* einstieg = spf_ir_block_hinzufügen(senker->speicher, r, bis_text("einstieg"));
 
@@ -7547,7 +7646,7 @@ spf_senker_ausdruck_routine_hinzufügen(
     g32 wert = senker_ausdruck_senken(senker, ausdruck);
     if (!senker_block_abgeschlossen(senker))
     {
-        senker_emit_rückgabe(senker, wert);
+        senker_emit_rückgabe(senker, senker_wert_anpassen(senker, wert, erg_typ));
     }
     senker_ausgabe_helfer_senken(senker);
     senker_schleifen_allokas_hochziehen(senker, r);

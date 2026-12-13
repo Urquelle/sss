@@ -49,6 +49,7 @@ x64_prüfer_alle_prüfungen_ausführen(
     x64_prüfer_prüfung_ausführen(schöpfer, prüfer, bis_text("x64 Native E2E Ausführung (-O0/-O2, ABI >6 Args, SSE2, *dyn)"), x64_prüfer_nativ_e2e_und_abi_prüfen, ausgabe);
     x64_prüfer_prüfung_ausführen(schöpfer, prüfer, bis_text("x64 Laufzeit-Sicherheit nativ (Überlauf, Div0 & Umbruch)"), x64_prüfer_nativ_sicherheit_und_fallen_prüfen, ausgabe);
     x64_prüfer_prüfung_ausführen(schöpfer, prüfer, bis_text("x64 N128/G128 nativ: Registerpaare, Aufrufe & Falten (-O0/-O2)"), x64_prüfer_nativ_128_bit_registerpaare_prüfen, ausgabe);
+    x64_prüfer_prüfung_ausführen(schöpfer, prüfer, bis_text("D32 rundet jedes Zwischenergebnis, VM und nativ (-O0/-O2)"), x64_prüfer_d32_genauigkeit_prüfen, ausgabe);
     x64_prüfer_prüfung_ausführen(schöpfer, prüfer, bis_text("x64 #ausgabe: strukturierte Debug-Ausgabe VM vs. nativ (-O0/-O2)"), x64_prüfer_debug_ausgabe_parität_prüfen, ausgabe);
     x64_prüfer_prüfung_ausführen(schöpfer, prüfer, bis_text("x64 Stufe 1 & H1/H2/H3/H5 nativ vs. VM (-O0/-O2)"), x64_prüfer_stdlib_stufe1_parität_prüfen, ausgabe);
     x64_prüfer_prüfung_ausführen(schöpfer, prüfer, bis_text("x64 Volle VM-Parität auf allen 11 Beispielprogrammen in d/"), x64_prüfer_alle_beispiele_parität_prüfen, ausgabe);
@@ -873,6 +874,89 @@ x64_prüfer_nativ_128_bit_registerpaare_prüfen(SPF_schöpfer_t* schöpfer, X64_
             "Natives Bauen/Ausführen fehlgeschlagen");
         TEST_ANNAHME_GL_G32(42, nat_code, "Natives Executable muss Exit-Code 42 liefern");
         TEST_ANNAHME_TXTGL(vm_str, nat_str, "Native Ausgabe muss exakt der VM entsprechen");
+    }
+
+    bis_speicher_arena_zerstören(&sp);
+    return prüfung_ergebnis_erfolg();
+}
+
+Prüfung_Ergebnis
+x64_prüfer_d32_genauigkeit_prüfen(SPF_schöpfer_t* schöpfer, X64_Prüfer* prüfer)
+{
+    (void)prüfer;
+    BIS_speicher_t sp = bis_speicher_arena(BIS_SPEICHER_MERKMAL_0);
+
+    // Jede Stelle, an der ein D32-Wert entsteht; `Prüfe` verbirgt die Operanden vor dem Falten
+    const char* quelle =
+        "ZEHNTEL || 0,1.\n"
+        "DOPPEL || 2,0 * ZEHNTEL.\n"
+        "RUND || D32(0,1).\n"
+        "Prüfe || (gross | D32; eins | D32; n | D32; q | D32; zahl | G32; natur | N64) -> G32\n"
+        "{\n"
+        "    annahme(gross + eins - gross == 0,0).\n"
+        "    annahme(gross - (eins - gross) - gross == gross).\n"
+        "    annahme(n * n - 16785408,0 == 0,0).\n"
+        "    annahme(eins : q * q - eins == 0,0).\n"
+        "    annahme(D32(zahl) - gross == 0,0).\n"
+        "    annahme(D32(natur) - gross == 0,0).\n"
+        "    summe | D32 = gross.\n"
+        "    summe += eins.\n"
+        "    annahme(summe - gross == 0,0).\n"
+        "    zehntel | D32 = 0,1.\n"
+        "    annahme(D64(zehntel) != 0,1).\n"
+        "    annahme(zehntel == D32(0,1)).\n"
+        "    annahme(D64(D32(0,1)) == D64(zehntel)).\n"
+        "    annahme(D64(D32(ZEHNTEL)) == D64(zehntel)).\n"
+        "    annahme(D64(RUND) == D64(zehntel)).\n"
+        "    genau | D64 = 0,1.\n"
+        "    konstante | D64 = ZEHNTEL.\n"
+        "    doppel | D64 = DOPPEL.\n"
+        "    summe64 | D64 = 0,1 + 0,2.\n"
+        "    annahme(konstante == genau).\n"
+        "    annahme(D64(ZEHNTEL) == genau).\n"
+        "    annahme(doppel == genau * 2,0).\n"
+        "    annahme(genau * 0,0 + ZEHNTEL == genau).\n"
+        "    annahme(summe64 - genau - 0,2 < 0,000000000001).\n"
+        "    annahme(genau + (0,1 + 0,2) - genau - genau - 0,2 < 0,000000000001).\n"
+        "    ergo 0.\n"
+        "}\n"
+        "Ausführen || () -> G32\n"
+        "{\n"
+        "    annahme(Prüfe(100000000,0; 1,0; 4097,0; 3,0; 100000001; 100000001) == 0).\n"
+        "    gross | D32 = 100000000,0.\n"
+        "    eins | D32 = 1,0.\n"
+        "    zahl | G32 = 100000001.\n"
+        "    annahme(gross + eins - gross == 0,0).\n"
+        "    annahme(D32(zahl) - gross == 0,0).\n"
+        "    ergo 42.\n"
+        "}\n";
+
+    SPF_opt_stufe_e stufen[2] = { SPF_OPT_STUFE_O0, SPF_OPT_STUFE_O2 };
+    for (g32 si = 0; si < 2; ++si)
+    {
+        SPF_ir_modul_t* modul = qs_x64_text_zu_ir(
+            &sp, schöpfer->bs, bis_text("e2e_d32.sss"), bis_text((char*)quelle),
+            SPF_SICHERHEIT_DEBUG, stufen[si]);
+        TEST_ANNAHME_IST_NICHT_NULL(modul, "D32-IR fehlgeschlagen");
+
+        SPF_backend_t vm = spf_vm_backend();
+        void* vm_prog = vm.Übersetzen(&sp, modul, NULL);
+        TEST_ANNAHME_IST_NICHT_NULL(vm_prog, "VM-Übersetzung fehlgeschlagen");
+        SPF_backend_optionen_t opt = { .ausgabe = NULL, .ausgabe_puffer = NULL };
+        SPF_backend_ergebnis_t vm_erg = vm.Ausführen(&sp, vm_prog, bis_text("Ausführen"), opt);
+        TEST_ANNAHME(vm_erg.erfolgreich, "VM rechnet D32 nicht in einfacher Genauigkeit");
+
+        g32 nat_code = -1;
+        char nat_str[512];
+#if defined(_WIN32) || defined(WIN32)
+        const char* exe = "e/qs_x64_d32.exe";
+#else
+        const char* exe = "e/qs_x64_d32";
+#endif
+        TEST_ANNAHME(
+            qs_x64_nativ_bauen_und_ausführen(&sp, &schöpfer->bs, modul, exe, &nat_code, nat_str, (g64)sizeof(nat_str)),
+            "Natives Bauen/Ausführen fehlgeschlagen");
+        TEST_ANNAHME_GL_G32(42, nat_code, "Nativ rechnet D32 nicht in einfacher Genauigkeit");
     }
 
     bis_speicher_arena_zerstören(&sp);

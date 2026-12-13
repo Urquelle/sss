@@ -595,6 +595,7 @@ vm_wert_wandeln(SPF_vm_wert_t wert, SPF_ir_typ_e von, SPF_ir_typ_e nach)
         {
             erg.d = (d64)wert.g;
         }
+        if (nach == SPF_IR_TYP_D32) erg.d = (d64)(d32)erg.d;
         return erg;
     }
 
@@ -1657,7 +1658,7 @@ vm_routine_ausführen_kern(
                 break;
 
             case SPF_IR_OP_KONST_DEZIMAL:
-                regs[bef->ziel].d = bef->imm_dezimal;
+                regs[bef->ziel].d = bef->typ == SPF_IR_TYP_D32 ? (d64)(d32)bef->imm_dezimal : bef->imm_dezimal;
                 break;
 
             case SPF_IR_OP_KONST_BOOL:
@@ -1713,6 +1714,7 @@ vm_routine_ausführen_kern(
                     if (bef->op == SPF_IR_OP_ADD)      regs[bef->ziel].d = regs[bef->a].d + regs[bef->b].d;
                     else if (bef->op == SPF_IR_OP_SUB) regs[bef->ziel].d = regs[bef->a].d - regs[bef->b].d;
                     else                               regs[bef->ziel].d = regs[bef->a].d * regs[bef->b].d;
+                    if (bef->typ == SPF_IR_TYP_D32) regs[bef->ziel].d = (d64)(d32)regs[bef->ziel].d;
                 }
                 else
                 {
@@ -1744,6 +1746,7 @@ vm_routine_ausführen_kern(
                         return erg;
                     }
                     regs[bef->ziel].d = regs[bef->a].d / regs[bef->b].d;
+                    if (bef->typ == SPF_IR_TYP_D32) regs[bef->ziel].d = (d64)(d32)regs[bef->ziel].d;
                 }
                 else if (spf_ir_typ_ist_vorzeichenlos(bef->typ))
                 {

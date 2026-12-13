@@ -17,6 +17,7 @@ Das Format orientiert sich an [Keep a Changelog](https://keepachangelog.com/de/1
   - Beispiel `d/beispiel_mathe_zufall_json.sss`.
 
 ### Behoben
+- **`D32`-Zwischenergebnisse behielten doppelte Genauigkeit (`sss-ej4`):** `gross + eins - gross` ergab mit `D32` (100000000; 1) 1,0 statt 0,0, über eine Variable dagegen 0,0. Jetzt wird jedes Ergebnis von `+ - * :`, jedes Literal beim Rechnen und jede Wandlung aus einer Ganzzahl gerundet, in der VM und nativ, mit und ohne Optimierung (vorher hing `D32(zahl)` auch vom Backend ab). Untypisierte Literale und Konstanten behalten nach `D64` weiterhin ihre volle Genauigkeit, `D32(…)` rundet. Beispiel `d/beispiel_d32_genauigkeit.sss`.
 - **Generische `impl`-Rümpfe wurden in tiefer Verschachtelung stumm abgeschnitten:** Entstand eine Ausprägung mitten im Rumpf einer anderen, zählte dessen Ausdruckstiefe mit; jenseits von 64 wurden Ausdrücke ohne Diagnose ungültig, sichtbar als scheinbar unsinnige Fehler in `std/sammlung/ring.sss`. Jeder Rumpf zählt nun für sich.
 - **Variante mit `Liste` oder `Tabelle` ihrer selbst (`sss-2vb`):** `W || variante { N. F | Liste[W]. }` meldete »Zirkuläre Abhängigkeit«. Die `impl`-Blöcke solcher Ausprägungen warten jetzt, bis das Layout von `W` steht.
 - **`Tabelle[Textwirt; …]` in Routinensignaturen (`sss-1j7`):** Die Methoden der Ausprägung wurden geprüft, bevor die `impl` des Schlüsseltyps erfasst waren (»Streue nicht gefunden«).

@@ -1360,7 +1360,7 @@ spf_opt_routine_konstanten_falten(
                     konst[a->ziel].art = a->op;
                     konst[a->ziel].typ = a->typ;
                     konst[a->ziel].g = a->ganz_wert;
-                    konst[a->ziel].d = a->dezimal_wert;
+                    konst[a->ziel].d = a->typ == SPF_IR_TYP_D32 ? (d64)(d32)a->dezimal_wert : a->dezimal_wert;
                     continue;
                 }
 
@@ -1549,6 +1549,7 @@ spf_opt_routine_konstanten_falten(
                             erg_d = spf_ir_typ_ist_vorzeichenlos(von)
                                 ? (d64)(n64)konst[a->op1].g
                                 : (d64)konst[a->op1].g;
+                            if (nach == SPF_IR_TYP_D32) erg_d = (d64)(d32)erg_d;
                         }
                         else
                         {

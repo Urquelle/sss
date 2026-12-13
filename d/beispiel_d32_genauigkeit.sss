@@ -1,0 +1,41 @@
+## D32 rechnet durchgängig in einfacher Genauigkeit: jedes Zwischenergebnis wird
+## gerundet, nicht erst der Wert, der in einer Variablen landet.
+## Untypisierte Literale und Konstanten behalten nach D64 ihre volle Genauigkeit.
+## Alle Zeilen geben in der VM und nativ dasselbe aus.
+
+ZEHNTEL || 0,1.
+
+Summe || (a | D32; b | D32) -> D32 { ergo a + b. }
+
+Ausführen || () -> G32
+{
+    gross | D32 = 100000000,0.
+    eins | D32 = 1,0.
+    t | D32 = gross + eins.
+
+    ## 1e8 + 1 ist in D32 nicht darstellbar, die Eins geht in jeder Schreibweise verloren
+    #ausgabe gross + eins - gross
+    #ausgabe t - gross
+    #ausgabe Summe(gross; eins) - gross
+
+    ## Produkt und Quotient
+    n | D32 = 4097,0.
+    q | D32 = 3,0.
+    #ausgabe n * n - 16785408,0
+    #ausgabe eins : q * q - eins
+
+    ## Literale und Ganzzahlen haben schon als Operand die Genauigkeit von D32
+    zahl | G32 = 100000001.
+    #ausgabe D32(zahl) - gross
+    zehntel | D32 = 0,1.
+    #ausgabe zehntel == D32(0,1)
+    #ausgabe D64(zehntel) - D64(D32(0,1))
+
+    ## D64 bleibt unverändert genau, auch mit Literalen und Konstanten
+    g | D64 = 100000000,0.
+    #ausgabe g + 1,0 - g
+    h | D64 = ZEHNTEL.
+    #ausgabe h - 0,1
+    #ausgabe D64(ZEHNTEL) - D64(D32(ZEHNTEL))
+    ergo 0.
+}
