@@ -6,8 +6,19 @@ sidebar:
 ---
 
 `#lade "std/fenster.sss"`. A `Fenster` is a window with its own event queue that can show a
-[`Bild`](../graphics/). It works **on Windows only** for now, in the VM and in native programs.
-Elsewhere `Fenster/Öffnen` returns `NichtUnterstützt`, so portable programs still compile.
+[`Bild`](../graphics/). It works on **Windows** (Win32) and **Linux** (X11), in the VM and in native
+programs. Without a window system, for example without an X server, `Fenster/Öffnen` returns
+`NichtUnterstützt`.
+
+## Linux
+
+`libX11.so.6` is loaded when the first window is opened, so building a program needs no X11
+development files, and a program also starts on a machine without X11. The server is the one in
+`DISPLAY`; under Wayland the window runs through XWayland. Text input uses the X input method, so
+dead keys and compose sequences arrive as the finished character.
+
+A program that calls `Fenster/Öffnen` calls foreign code, so in [WebAssembly](../../start/playground/)
+it is rejected when it is built. Drawing with the software renderer without a window works there.
 
 ## The frame loop
 
@@ -65,7 +76,7 @@ when nothing is pending.
 | `Oberfläche()` | the operating system handle (`Oberflächengriff`) |
 | `Freigeben()` | close the window |
 
-All sizes are **physical pixels**: the program is DPI aware and Windows does not scale it. The
+All sizes are **physical pixels**: on Windows the program is DPI aware and is not scaled. The
 origin is the top left corner. `Zeige` ignores alpha, and the window keeps a copy of the image to
 repaint itself.
 

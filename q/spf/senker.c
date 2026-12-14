@@ -5432,9 +5432,9 @@ senker_hlsl_übersetzen(SPF_senker_t* s)
         }
         SEM_impl_methode_t* quelle = NULL;
         g32 quelle_id = senker_hlsl_methode(s, imp, "HlslQuelle", &quelle);
-        g32 scheitel = senker_hlsl_methode(s, imp, "Scheitel", NULL);
+        g32 vertex = senker_hlsl_methode(s, imp, "Vertex", NULL);
         g32 fragment = senker_hlsl_methode(s, imp, "Fragment", NULL);
-        if (quelle_id == SPF_IR_ROUTINE_UNGÜLTIG || scheitel == SPF_IR_ROUTINE_UNGÜLTIG ||
+        if (quelle_id == SPF_IR_ROUTINE_UNGÜLTIG || vertex == SPF_IR_ROUTINE_UNGÜLTIG ||
             fragment == SPF_IR_ROUTINE_UNGÜLTIG ||
             !spf_syn_pfad_ist_mitgeliefert(quelle->deklaration->spanne.von.quelldatei))
         {
@@ -5454,7 +5454,7 @@ senker_hlsl_übersetzen(SPF_senker_t* s)
             .routinen = &s->hlsl_routinen,
             .aufrufe = &s->hlsl_aufrufe,
             .shader = shader,
-            .scheitel = scheitel,
+            .vertex = vertex,
             .fragment = fragment,
             .spanne = shader->deklaration->spanne,
         };

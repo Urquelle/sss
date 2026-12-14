@@ -23,7 +23,7 @@ module with `#lade "std/name.sss"` (names go into your scope) or import it as a 
 | `std/grafik/bild.sss` | `#lade` | `Bild`, `Farbe`, reading and writing BMP and PPM | [Images](../graphics/) |
 | `std/grafik/einheit.sss`, `std/grafik/software.sss` | `#lade` | `Grafikeinheit`, `Shader`, `Softwaregrafikeinheit` | [Graphics unit](../gpu/) |
 | `std/grafik/zeichner2d.sss` | `#lade` | `Zeichner2D`: shapes, sprites, text | [Drawing in 2D](../drawing-2d/) |
-| `std/fenster.sss` | `#lade` | `Fenster`, `Ereignis`, `Taste`, showing a `Bild` in a window (Windows) | [Windows](../window/) |
+| `std/fenster.sss` | `#lade` | `Fenster`, `Ereignis`, `Taste`, showing a `Bild` in a window (Windows, Linux with X11) | [Windows](../window/) |
 | `std/prüf.sss` | `#lade` | `PrüfeWahr`, `PrüfeGleich`, `PrüfeNahe`, `PrüfeFehler` for test programs | |
 | `std/ea.sss` | `#lade` | `Schreiber`, `Leser`, `PufferSchreiber`, `PufferLeser`, `Konsole`, `StandardEingabe`, `StandardFehler`, `Ausgabe`, `AusgabeZeile`, formatting | [Input and output](../io/), [Formatting](../formatting/) |
 | `std/datei.sss` | `#lade` | `Datei`, `Verzeichnis`, `Dateiinfo` | [Files, time and system](../system/) |

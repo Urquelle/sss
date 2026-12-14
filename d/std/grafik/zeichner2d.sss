@@ -177,7 +177,7 @@ Z2dEcke || schablone
     farbe | Farbe.
 }
 
-## Aufeinanderfolgende Scheitel mit derselben Textur und demselben Schnittbereich
+## Aufeinanderfolgende Vertices mit derselben Textur und demselben Schnittbereich
 Z2dStapel || schablone
 {
     textur  | Texturgriff.
@@ -201,9 +201,9 @@ Zeichner2DShader || schablone
 
 impl Shader für Zeichner2DShader
 {
-    Scheitel || (*ego; ein | *Scheiteleingabe) -> Scheitelausgabe
+    Vertex || (*ego; ein | *Vertexeingabe) -> Vertexausgabe
     {
-        aus | Scheitelausgabe = {}.
+        aus | Vertexausgabe = {}.
         ecke | Vek4 = ein/werte[0].
         aus/ort = { /x = ecke/x * 2 : ego/breite - 1; /y = 1 - ecke/y * 2 : ego/höhe; /z = 0; /w = 1 }.
         aus/werte[0] = { /x = ecke/z; /y = ecke/w; /z = 0; /w = 0 }.
@@ -367,7 +367,7 @@ impl Zeichner2D
         wenn anzahl > 0
         {
             einheit/SetzeRohrleitung(ego/rohrleitung).
-            einheit/SetzeScheitelpuffer(ego/puffer).
+            einheit/SetzeVertexpuffer(ego/puffer).
             stapel | []Z2dStapel = ego/stapel/Sicht().
             für i | 0..stapel/länge
             {

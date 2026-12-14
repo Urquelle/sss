@@ -124,7 +124,7 @@ stdlib_prüfer_generik_impl_tiefe_prüfen(SPF_schöpfer_t* schöpfer, Stdlib_Pr�
     return qs_stdlib_programm_prüfen("t/stdlib/generik_impl_tiefe.sss");
 }
 
-// Unter Windows ein unsichtbares Fenster, anderswo nur »NichtUnterstützt«
+// Unter Windows ein unsichtbares Fenster, unter Linux eines am X-Server aus DISPLAY (sonst nur »NichtUnterstützt«)
 Prüfung_Ergebnis
 stdlib_prüfer_fenster_prüfen(SPF_schöpfer_t* schöpfer, Stdlib_Prüfer* prüfer)
 {
@@ -434,7 +434,7 @@ stdlib_prüfer_hlsl_diagnosen_prüfen(SPF_schöpfer_t* schöpfer, Stdlib_Prüfer
             "#lade \"std/grafik/hlsl.sss\"\n%s\n"
             "S || schablone { %s }\n"
             "impl Shader f\xC3\xBCr S\n{\n"
-            "  Scheitel || (*ego; ein | *Scheiteleingabe) -> Scheitelausgabe { aus | Scheitelausgabe = {}. ergo aus. }\n"
+            "  Vertex || (*ego; ein | *Vertexeingabe) -> Vertexausgabe { aus | Vertexausgabe = {}. ergo aus. }\n"
             "  Fragment || (*ego; ein | *Fragmenteingabe) -> Option[Vek4] { %s ergo /Nichts. }\n"
             "}\n"
             "Ausf\xC3\xBChren || () -> G32 { w | S = {}. s | *dyn Shader = &w. ergo 0. }\n",

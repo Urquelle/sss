@@ -16,9 +16,9 @@ Texturshader || schablone { matrix | Mat4. }
 
 impl Shader für Texturshader
 {
-    Scheitel || (*ego; ein | *Scheiteleingabe) -> Scheitelausgabe
+    Vertex || (*ego; ein | *Vertexeingabe) -> Vertexausgabe
     {
-        aus | Scheitelausgabe = {}.
+        aus | Vertexausgabe = {}.
         ort | Vek4 = ein/werte[0].
         aus/ort = ego/matrix/MalVek4(ort).
         aus/werte[0] = ein/werte[1].
@@ -32,7 +32,7 @@ impl Shader für Texturshader
     }
 }
 
-## Farbe je Scheitel, gefärbt mit einer Uniform; Pixel links von `ab` fallen weg
+## Farbe je Vertex, gefärbt mit einer Uniform; Pixel links von `ab` fallen weg
 Farbshader || schablone
 {
     färbung | Vek4.
@@ -42,9 +42,9 @@ Farbshader || schablone
 
 impl Shader für Farbshader
 {
-    Scheitel || (*ego; ein | *Scheiteleingabe) -> Scheitelausgabe
+    Vertex || (*ego; ein | *Vertexeingabe) -> Vertexausgabe
     {
-        aus | Scheitelausgabe = {}.
+        aus | Vertexausgabe = {}.
         ort | Vek4 = ein/werte[0].
         aus/ort = { /x = ort/x + ego/schub/x; /y = ort/y + ego/schub/y; /z = 0,5; /w = 1 }.
         aus/werte[0] = ein/werte[1].
@@ -59,14 +59,14 @@ impl Shader für Farbshader
     }
 }
 
-## Ein Dreieck je drei Scheitelnummern, nur aus der Nummer berechnet
+## Ein Dreieck je drei Vertexnummern, nur aus der Nummer berechnet
 Nummernshader || schablone { höhe | D32. }
 
 impl Shader für Nummernshader
 {
-    Scheitel || (*ego; ein | *Scheiteleingabe) -> Scheitelausgabe
+    Vertex || (*ego; ein | *Vertexeingabe) -> Vertexausgabe
     {
-        aus | Scheitelausgabe = {}.
+        aus | Vertexausgabe = {}.
         ecke | N32 = ein/nummer % 3.
         dreieck | N32 = ein/nummer : 3.
         x | D32 = D32(dreieck) * 0,6 - 0,95.
@@ -89,9 +89,9 @@ Lesershader || schablone { dehnung | D32. }
 
 impl Shader für Lesershader
 {
-    Scheitel || (*ego; ein | *Scheiteleingabe) -> Scheitelausgabe
+    Vertex || (*ego; ein | *Vertexeingabe) -> Vertexausgabe
     {
-        aus | Scheitelausgabe = {}.
+        aus | Vertexausgabe = {}.
         ort | Vek4 = ein/werte[0].
         aus/ort = { /x = ort/x; /y = ort/y; /z = 0; /w = 1 }.
         aus/werte[0] = ein/werte[1].
@@ -170,7 +170,7 @@ SzeneTiefe || (einheit | *dyn Grafikeinheit) -> Bild
     d | Durchgang = { /farbe = ziel; /tiefe = /Etwas(tiefe); /farbe_leeren = /Etwas(Farbe/Rgb(10; 20; 30)); /tiefe_leeren = /Etwas(1) }.
     einheit/DurchgangBeginnen(&d).
     einheit/SetzeRohrleitung(rohr).
-    einheit/SetzeScheitelpuffer(ep).
+    einheit/SetzeVertexpuffer(ep).
     einheit/SetzeIndexpuffer(ip; /Kurz).
     einheit/SetzeBindungen(0; textur; abtaster).
     einheit/ZeichneIndiziert(12).
@@ -219,7 +219,7 @@ SzeneFarben || (einheit | *dyn Grafikeinheit) -> Bild
     d | Durchgang = { /farbe = ziel; /tiefe = /Nichts; /farbe_leeren = /Etwas(Farbe/Rgb(30; 30; 30)); /tiefe_leeren = /Nichts }.
     einheit/DurchgangBeginnen(&d).
     einheit/SetzeRohrleitung(rohr).
-    einheit/SetzeScheitelpuffer(puffer).
+    einheit/SetzeVertexpuffer(puffer).
     einheit/Zeichne(6).
 
     ## Andere Uniforms, ein Sichtfeld und ein Schnittbereich
@@ -246,7 +246,7 @@ SzeneFarben || (einheit | *dyn Grafikeinheit) -> Bild
     ergo bild.
 }
 
-## Scheitelnummern mit `erster` und `basis`, Indizes in 32 Bit
+## Vertexnummern mit `erster` und `basis`, Indizes in 32 Bit
 SzeneNummern || (einheit | *dyn Grafikeinheit) -> Bild
 {
     indizes | [9]N32 = { 0; 1; 2; 3; 4; 5; 0; 1; 2 }.
@@ -327,14 +327,14 @@ SzeneLesen || (einheit | *dyn Grafikeinheit) -> Bild
     erst | Durchgang = { /farbe = vorbild; /tiefe = /Etwas(tiefe); /farbe_leeren = /Etwas(Farbe/Rgb(0; 0; 0)); /tiefe_leeren = /Etwas(1) }.
     einheit/DurchgangBeginnen(&erst).
     einheit/SetzeRohrleitung(schräg).
-    einheit/SetzeScheitelpuffer(ep).
+    einheit/SetzeVertexpuffer(ep).
     einheit/SetzeBindungen(0; textur; linear).
     einheit/Zeichne(3).
     einheit/DurchgangBeenden().
     dann | Durchgang = { /farbe = ziel; /tiefe = /Nichts; /farbe_leeren = /Etwas(Farbe/Rgb(90; 0; 90)); /tiefe_leeren = /Nichts }.
     einheit/DurchgangBeginnen(&dann).
     einheit/SetzeRohrleitung(lesen).
-    einheit/SetzeScheitelpuffer(ep).
+    einheit/SetzeVertexpuffer(ep).
     einheit/SetzeBindungen(0; tiefe; geklemmt).
     einheit/SetzeBindungen(1; textur; linear).
     einheit/Zeichne(6; 3).
@@ -481,7 +481,7 @@ Ausführen || () -> G32
         final a4/Freigeben().
         b4 | Bild = SzeneNummern(&gpu).
         final b4/Freigeben().
-        Vergleiche(»Scheitelnummern«; &a4; &b4).
+        Vergleiche(»Vertexnummern«; &a4; &b4).
         a5 | Bild = SzeneLesen(&soft).
         final a5/Freigeben().
         b5 | Bild = SzeneLesen(&gpu).

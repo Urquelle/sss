@@ -229,6 +229,480 @@
         PrüfeWahr(¬groß/IstOffen()).
     }
 }
+sonst #wenn BETRIEBSSYSTEM == /Linux
+{
+    Umwelt || fremd »c«
+    {
+        getenv || (name | [*]N8) -> Option[[*]N8].
+    }
+
+    ## Was die Prüfung über die Bibliothek hinaus von Xlib braucht
+    Prüfer || schablone
+    {
+        senden       | fremd ([*]N8; N64; G32; G64; *X11Ereignis) -> G32.
+        abwarten     | fremd ([*]N8; G32) -> G32.
+        größe_setzen | fremd ([*]N8; N64; N32; N32) -> G32.
+        merkmale     | fremd ([*]N8; N64; *[20]N64) -> G32.
+        bild_holen   | fremd ([*]N8; N64; G32; G32; N32; N32; N64; G32) -> Option[*X11Bild].
+        nummer       | fremd ([*]N8; N64) -> N8.
+        belege       | fremd ([*]N8; G32; G32; *N64; G32) -> G32.
+        hintergrund  | fremd ([*]N8; N64; N64) -> G32.
+        leere        | fremd ([*]N8; N64; G32; G32; N32; N32; G32) -> G32.
+    }
+
+    ## Die Verbindung samt Fenster, an die die Ereignisse gehen
+    Ziel || schablone
+    {
+        p       | Prüfer.
+        anzeige | [*]N8.
+        fenster | N64.
+        zeit    | N64.
+    }
+
+    Lade || (p | *Prüfer)
+    {
+        datei | Text = »libX11.so.6«.
+        weiche X11Lader/dlopen(datei/daten; 2)
+        {
+            /Nichts => { StdKern/Panik(»libX11 erwartet«). }
+            /Etwas(b) =>
+            {
+                alle | Bool = X11Binde(b; »XSendEvent«; ObjektAlsBytes(&p/senden))
+                    ∧ X11Binde(b; »XSync«; ObjektAlsBytes(&p/abwarten))
+                    ∧ X11Binde(b; »XResizeWindow«; ObjektAlsBytes(&p/größe_setzen))
+                    ∧ X11Binde(b; »XGetWindowAttributes«; ObjektAlsBytes(&p/merkmale))
+                    ∧ X11Binde(b; »XGetImage«; ObjektAlsBytes(&p/bild_holen))
+                    ∧ X11Binde(b; »XKeysymToKeycode«; ObjektAlsBytes(&p/nummer))
+                    ∧ X11Binde(b; »XChangeKeyboardMapping«; ObjektAlsBytes(&p/belege))
+                    ∧ X11Binde(b; »XSetWindowBackground«; ObjektAlsBytes(&p/hintergrund))
+                    ∧ X11Binde(b; »XClearArea«; ObjektAlsBytes(&p/leere)).
+                PrüfeWahr(alle).
+            }
+        }
+    }
+
+    SetzeZahl || (e | *X11Ereignis; versatz | N64; zahl | G32)
+    {
+        ziel | []N8 = ObjektAlsBytes(e).
+        quelle | []N8 = ObjektAlsBytes(&zahl).
+        SpeicherKopieren(ziel/daten + versatz; quelle/daten; 4).
+    }
+
+    SetzeWort || (e | *X11Ereignis; versatz | N64; wort | N64)
+    {
+        ziel | []N8 = ObjektAlsBytes(e).
+        quelle | []N8 = ObjektAlsBytes(&wort).
+        SpeicherKopieren(ziel/daten + versatz; quelle/daten; 8).
+    }
+
+    Sende || (z | *Ziel; e | *X11Ereignis; maske | G64)
+    {
+        PrüfeWahr(z/p/senden(z/anzeige; z/fenster; 0; maske; e) != 0).
+        z/p/abwarten(z/anzeige; 0).
+    }
+
+    ## `art` 2 und 3: Taste; 4 und 5: Knopf; 6: Bewegung. `wahl` ist Tasten- bzw. Knopfnummer
+    Eingabe || (z | *Ziel; art | G32; wahl | N32; zustand | N32; x | G32; y | G32)
+    {
+        e | X11Ereignis = {}.
+        SetzeZahl(&e; 0; art).
+        SetzeWort(&e; 32; z/fenster).
+        z/zeit += 1.
+        SetzeWort(&e; 56; z/zeit).
+        SetzeZahl(&e; 64; x).
+        SetzeZahl(&e; 68; y).
+        SetzeZahl(&e; 80; G32(zustand)).
+        SetzeZahl(&e; 84; G32(wahl)).
+        maske | G64 = 1.
+        wenn art == 3 { maske = 2. }
+        wenn art == 4 { maske = 4. }
+        wenn art == 5 { maske = 8. }
+        wenn art == 6 { maske = 64. }
+        Sende(z; &e; maske).
+    }
+
+    TippeTaste || (z | *Ziel; art | G32; zeichen | N64; zustand | N32)
+    {
+        nummer | N8 = z/p/nummer(z/anzeige; zeichen).
+        PrüfeWahr(nummer != 0).
+        Eingabe(z; art; N32(nummer); zustand; 0; 0).
+    }
+
+    FokusSenden || (z | *Ziel; art | G32)
+    {
+        e | X11Ereignis = {}.
+        SetzeZahl(&e; 0; art).
+        SetzeWort(&e; 32; z/fenster).
+        SetzeZahl(&e; 44; 3).   ## NotifyNonlinear
+        Sende(z; &e; 2097152).
+    }
+
+    Schließknopf || (z | *Ziel)
+    {
+        weiche x11_sitzung
+        {
+            /Nichts => { StdKern/Panik(»keine Sitzung«). }
+            /Etwas(s) =>
+            {
+                e | X11Ereignis = {}.
+                SetzeZahl(&e; 0; 33).
+                SetzeWort(&e; 32; z/fenster).
+                SetzeWort(&e; 40; s/protokolle).
+                SetzeZahl(&e; 48; 32).
+                SetzeWort(&e; 56; s/schließen).
+                Sende(z; &e; 0).
+            }
+        }
+    }
+
+    ## Alle anstehenden Ereignisse abholen; liefert das letzte, das nicht vom Fokus handelt
+    Leeren || (f | *Fenster) -> (anzahl | N64; letztes | Ereignis)
+    {
+        anzahl | N64 = 0.
+        letztes | Ereignis = /Keines.
+        e | Ereignis = {}.
+        solange f/NächstesEreignis(&e)
+        {
+            weiche e
+            {
+                /Fokus(*) => {}
+                sonst     => { anzahl += 1. letztes = e. }
+            }
+        }
+        ergo anzahl; letztes.
+    }
+
+    Nächstes || (f | *Fenster) -> Ereignis
+    {
+        e | Ereignis = {}.
+        solange f/NächstesEreignis(&e)
+        {
+            weiche e
+            {
+                /Fokus(*) => {}
+                sonst     => { ergo e. }
+            }
+        }
+        ergo /Keines.
+    }
+
+    ErwarteTaste || (f | *Fenster; taste | Taste; gedrückt | Bool) -> Tastenereignis
+    {
+        weiche Nächstes(f)
+        {
+            /TasteGedrückt(t) => { PrüfeWahr(gedrückt ∧ t/taste == taste). ergo t. }
+            /TasteLosgelassen(t) => { PrüfeWahr(¬gedrückt ∧ t/taste == taste). ergo t. }
+            sonst => { StdKern/Panik(»Taste erwartet«). }
+        }
+        ergo {}.
+    }
+
+    ErwarteText || (f | *Fenster; zeichen | N32)
+    {
+        weiche Nächstes(f)
+        {
+            /TextEingabe(c) => { PrüfeGleich(c; zeichen). }
+            sonst => { StdKern/Panik(»TextEingabe erwartet«). }
+        }
+    }
+
+    PrüfeTasten || (z | *Ziel; f | *Fenster)
+    {
+        TippeTaste(z; 2; 65470; 0).   ## F1
+        t | Tastenereignis = ErwarteTaste(f; /F1; wahr).
+        PrüfeWahr(¬t/wiederholt ∧ ¬t/umschalt ∧ ¬t/strg ∧ ¬t/alt).
+        TippeTaste(z; 2; 65470; 0).
+        t = ErwarteTaste(f; /F1; wahr).
+        PrüfeWahr(t/wiederholt).
+        TippeTaste(z; 3; 65470; 0).
+        t = ErwarteTaste(f; /F1; unwahr).
+        TippeTaste(z; 2; 65470; 0).
+        t = ErwarteTaste(f; /F1; wahr).
+        PrüfeWahr(¬t/wiederholt).
+        TippeTaste(z; 3; 65470; 0).
+        ErwarteTaste(f; /F1; unwahr).
+
+        ## Die Zusatztaste selbst steht noch nicht im Zustand des Ereignisses
+        TippeTaste(z; 2; 65505; 0).
+        t = ErwarteTaste(f; /Umschalt; wahr).
+        PrüfeWahr(t/umschalt).
+        TippeTaste(z; 3; 65505; 1).
+        t = ErwarteTaste(f; /Umschalt; unwahr).
+        PrüfeWahr(¬t/umschalt).
+
+        ## Text: klein, groß; mit Strg oder Alt entsteht keiner
+        TippeTaste(z; 2; 97; 0).
+        ErwarteTaste(f; /A; wahr).
+        ErwarteText(f; 97).
+        TippeTaste(z; 3; 97; 0).
+        ErwarteTaste(f; /A; unwahr).
+        TippeTaste(z; 2; 97; 1).
+        t = ErwarteTaste(f; /A; wahr).
+        PrüfeWahr(t/umschalt).
+        ErwarteText(f; 65).
+        TippeTaste(z; 3; 97; 1).
+        ErwarteTaste(f; /A; unwahr).
+        TippeTaste(z; 2; 97; 4).
+        t = ErwarteTaste(f; /A; wahr).
+        PrüfeWahr(t/strg).
+        TippeTaste(z; 3; 97; 4).
+        ErwarteTaste(f; /A; unwahr).
+        TippeTaste(z; 2; 97; 8).
+        t = ErwarteTaste(f; /A; wahr).
+        PrüfeWahr(t/alt).
+        TippeTaste(z; 3; 97; 8).
+        ErwarteTaste(f; /A; unwahr).
+        anzahl; letztes |= Leeren(f).
+        PrüfeGleich(anzahl; 0).
+
+        ## Zeichen jenseits von ASCII: eine freie Tastennummer kurz belegen und wieder räumen
+        mit_eingabemethode | Bool = unwahr.
+        weiche x11_sitzung
+        {
+            /Etwas(s) => { weiche s/eingabe { /Etwas(*) => { mit_eingabemethode = wahr. } /Nichts => {} } }
+            /Nichts => {}
+        }
+        PrüfeWahr(mit_eingabemethode).
+        frei | N32 = 247.
+        zwei | [2]N64 = {}.
+        zwei[0] = 228.          ## ä
+        zwei[1] = 228.
+        z/p/belege(z/anzeige; G32(frei); 2; &zwei[0]; 1).
+        z/p/abwarten(z/anzeige; 0).
+        Eingabe(z; 2; frei; 0; 0; 0).
+        ErwarteTaste(f; /Unbekannt; wahr).
+        ErwarteText(f; 228).
+        zwei[0] = 16905728.     ## U+1F600 als XKeysym
+        zwei[1] = 16905728.
+        z/p/belege(z/anzeige; G32(frei); 2; &zwei[0]; 1).
+        z/p/abwarten(z/anzeige; 0).
+        Eingabe(z; 3; frei; 0; 0; 0).
+        ErwarteTaste(f; /Unbekannt; unwahr).
+        Eingabe(z; 2; frei; 0; 0; 0).
+        ErwarteTaste(f; /Unbekannt; wahr).
+        ErwarteText(f; 128512).
+        ## Eine Tottaste schreibt nichts, erst die nächste Taste: ´ und e geben é
+        zwei[0] = 65105.        ## dead_acute
+        zwei[1] = 65105.
+        z/p/belege(z/anzeige; G32(frei); 2; &zwei[0]; 1).
+        z/p/abwarten(z/anzeige; 0).
+        Eingabe(z; 2; frei; 0; 0; 0).
+        ErwarteTaste(f; /Unbekannt; wahr).
+        nach_tot; davon |= Leeren(f).
+        PrüfeGleich(nach_tot; 0).
+        TippeTaste(z; 2; 101; 0).
+        ErwarteTaste(f; /E; wahr).
+        ErwarteText(f; 233).
+        zwei[0] = 0.
+        zwei[1] = 0.
+        z/p/belege(z/anzeige; G32(frei); 2; &zwei[0]; 1).
+        z/p/abwarten(z/anzeige; 0).
+        Leeren(f).
+    }
+
+    PrüfeMaus || (z | *Ziel; f | *Fenster)
+    {
+        Eingabe(z; 6; 0; 0; 5; -3).
+        weiche Nächstes(f)
+        {
+            /MausBewegt { /x = mx; /y = my } => { PrüfeGleich(mx; 5). PrüfeGleich(my; -3). }
+            sonst => { StdKern/Panik(»MausBewegt erwartet«). }
+        }
+        Eingabe(z; 4; 3; 0; 7; 9).
+        Eingabe(z; 5; 3; 0; 7; 9).
+        weiche Nächstes(f)
+        {
+            /MausTaste(m) => { PrüfeWahr(m/knopf == /Rechts ∧ m/gedrückt). PrüfeGleich(m/x; 7). PrüfeGleich(m/y; 9). }
+            sonst => { StdKern/Panik(»MausTaste erwartet«). }
+        }
+        weiche Nächstes(f)
+        {
+            /MausTaste(m) => { PrüfeWahr(m/knopf == /Rechts ∧ ¬m/gedrückt). }
+            sonst => { StdKern/Panik(»MausTaste erwartet«). }
+        }
+        ## Rad: Knopf 5 ist eine Raste zum Benutzer hin, Knopf 7 eine nach rechts
+        Eingabe(z; 4; 5; 0; 1; 2).
+        Eingabe(z; 5; 5; 0; 1; 2).
+        weiche Nächstes(f)
+        {
+            /MausRad(r) => { PrüfeWahr(r/dy == -1,0 ∧ r/dx == 0,0). PrüfeGleich(r/x; 1). }
+            sonst => { StdKern/Panik(»MausRad erwartet«). }
+        }
+        Eingabe(z; 4; 7; 0; 0; 0).
+        weiche Nächstes(f)
+        {
+            /MausRad(r) => { PrüfeWahr(r/dx == 1,0 ∧ r/dy == 0,0). }
+            sonst => { StdKern/Panik(»MausRad erwartet«). }
+        }
+        anzahl; letztes |= Leeren(f).
+        PrüfeGleich(anzahl; 0).
+    }
+
+    Sichtbar || (z | *Ziel) -> Bool
+    {
+        angaben | [20]N64 = {}.
+        z/p/abwarten(z/anzeige; 0).
+        PrüfeWahr(z/p/merkmale(z/anzeige; z/fenster; &angaben) != 0).
+        ## map_state: IsViewable
+        ergo LeseWert(G32; ObjektAlsBytes(&angaben); 92) == 2.
+    }
+
+    ## Die Farbe des Pixels als 0xRRGGBB
+    Pixel || (z | *Ziel; x | G32; y | G32) -> N32
+    {
+        z/p/abwarten(z/anzeige; 0).
+        weiche z/p/bild_holen(z/anzeige; z/fenster; x; y; 1; 1; 16777215; 2)
+        {
+            /Etwas(b) =>
+            {
+                weiche b/daten
+                {
+                    /Etwas(d) => { ergo d[0] % 16777216. }
+                    /Nichts => {}
+                }
+            }
+            /Nichts => {}
+        }
+        StdKern/Panik(»XGetImage gescheitert«).
+        ergo 0.
+    }
+
+    PrüfeAnzeige || (z | *Ziel; f | *Fenster)
+    {
+        solange ¬Sichtbar(z) { z/p/abwarten(z/anzeige; 0). }
+        b | Bild = Bild/Neu(2; 1).
+        final b/Freigeben().
+        b/Setze(0; 0; Farbe/Rgb(200; 20; 30)).
+        b/Setze(1; 0; Farbe/Rgb(10; 220; 40)).
+        PrüfeWahr(f/Zeige(&b)/IstIo()).
+        breite; höhe |= f/Größe().
+        links | N32 = 200 * 65536 + 20 * 256 + 30.
+        rechts | N32 = 10 * 65536 + 220 * 256 + 40.
+        PrüfeGleich(Pixel(z; 2; 2); links).
+        PrüfeGleich(Pixel(z; G32(breite) - 3; G32(höhe) - 3); rechts).
+
+        ## Nach dem Löschen zeichnet das Fenster beim Expose selbst nach
+        z/p/hintergrund(z/anzeige; z/fenster; 0).
+        z/p/leere(z/anzeige; z/fenster; 0; 0; 0; 0; 1).
+        PrüfeGleich(Pixel(z; 2; 2); 0).
+        Leeren(f).
+        PrüfeGleich(Pixel(z; 2; 2); links).
+    }
+
+    PrüfeFenster || (z | *Ziel; f | *Fenster)
+    {
+        breite; höhe |= f/Größe().
+        PrüfeGleich(breite; 200).
+        PrüfeGleich(höhe; 100).
+        PrüfeWahr(f/IstOffen()).
+        solange ¬Sichtbar(z) { z/p/abwarten(z/anzeige; 0). }
+        Leeren(f).
+
+        PrüfeTasten(z; f).
+        PrüfeMaus(z; f).
+
+        FokusSenden(z; 9).
+        e | Ereignis = {}.
+        PrüfeWahr(f/NächstesEreignis(&e)).
+        weiche e
+        {
+            /Fokus(da) => { PrüfeWahr(da). }
+            sonst => { StdKern/Panik(»Fokus erwartet«). }
+        }
+
+        z/p/größe_setzen(z/anzeige; z/fenster; 400; 300).
+        z/p/abwarten(z/anzeige; 0).
+        weiche Nächstes(f)
+        {
+            /GrößeGeändert { /breite = gb; /höhe = gh } =>
+            {
+                PrüfeGleich(gb; 400).
+                PrüfeGleich(gh; 300).
+            }
+            sonst => { StdKern/Panik(»GrößeGeändert erwartet«). }
+        }
+        neu_breite; neu_höhe |= f/Größe().
+        PrüfeGleich(neu_breite + neu_höhe; 700).
+
+        PrüfeAnzeige(z; f).
+
+        ## Schließen lässt das Fenster bestehen
+        Schließknopf(z).
+        weiche Nächstes(f)
+        {
+            /Schließen => {}
+            sonst => { StdKern/Panik(»Schließen erwartet«). }
+        }
+        PrüfeWahr(¬f/IstOffen()).
+        f/OffenHalten().
+        PrüfeWahr(f/IstOffen()).
+
+        ## Warten kehrt zurück, sobald etwas ansteht
+        Schließknopf(z).
+        PrüfeWahr(f/WarteAufEreignis(&e)).
+    }
+
+    Hauptteil || ()
+    {
+        anzeige_name | Text = »DISPLAY«.
+        f; fehler |= Fenster/Öffnen(»Prüfung ä«; 200; 100).
+        ## Ohne X-Server ist nur die Ablehnung zu prüfen
+        weiche Umwelt/getenv(anzeige_name/daten)
+        {
+            /Nichts =>
+            {
+                PrüfeWahr(fehler == /NichtUnterstützt).
+                PrüfeWahr(¬f/IstOffen()).
+                ergo.
+            }
+            /Etwas(*) => { PrüfeWahr(fehler/IstIo()). }
+        }
+        zweites; fehler2 |= Fenster/Öffnen(»zweites«; 50; 50; unwahr).
+        PrüfeWahr(fehler2/IstIo()).
+
+        weiche f/Oberfläche()
+        {
+            /X11 { /anzeige = anzeige; /fenster = fenster } =>
+            {
+                p | Option[*Prüfer] = /Nichts.
+                neu; speicher_fehler |= Anfordern(Prüfer).
+                weiche neu
+                {
+                    /Nichts => { StdKern/Panik(»kein Speicher«). }
+                    /Etwas(funktionen) =>
+                    {
+                        Lade(funktionen).
+                        z | Ziel = { /p = *funktionen; /anzeige = anzeige; /fenster = fenster; /zeit = 1000 }.
+                        PrüfeFenster(&z; &f).
+                        Freigeben(funktionen).
+                    }
+                }
+            }
+            sonst => { StdKern/Panik(»X11-Griff erwartet«). }
+        }
+        ## Die Ereignisse gehören je einem Fenster
+        anzahl; letztes |= Leeren(&zweites).
+        PrüfeGleich(anzahl; 0).
+
+        ## In beliebiger Reihenfolge schließen; danach ist das Fenster leer
+        f/Freigeben().
+        PrüfeWahr(¬f/IstOffen()).
+        e | Ereignis = {}.
+        PrüfeWahr(¬f/NächstesEreignis(&e)).
+        PrüfeWahr(¬f/WarteAufEreignis(&e)).
+        b | Bild = Bild/Neu(1; 1).
+        final b/Freigeben().
+        PrüfeWahr(f/Zeige(&b) == /UngültigesArgument).
+        PrüfeWahr(zweites/IstOffen()).
+        zweites/Freigeben().
+
+        groß; zu_groß |= Fenster/Öffnen(»x«; 0; 10; unwahr).
+        PrüfeWahr(zu_groß == /UngültigeGröße).
+        riesig; zu_riesig |= Fenster/Öffnen(»x«; 32768; 10; unwahr).
+        PrüfeWahr(zu_riesig == /UngültigeGröße ∨ zu_riesig == /NichtUnterstützt).
+        PrüfeWahr(¬groß/IstOffen() ∧ ¬riesig/IstOffen()).
+    }
+}
 sonst
 {
     Hauptteil || ()

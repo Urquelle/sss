@@ -32,9 +32,9 @@ Einfarbig || schablone
 
 impl Shader für Einfarbig
 {
-    Scheitel || (*ego; ein | *Scheiteleingabe) -> Scheitelausgabe
+    Vertex || (*ego; ein | *Vertexeingabe) -> Vertexausgabe
     {
-        aus | Scheitelausgabe = {}.
+        aus | Vertexausgabe = {}.
         ort | Vek4 = ein/werte[0].
         aus/ort = ego/matrix/MalVek4(ort).
         ergo aus.
@@ -49,8 +49,8 @@ impl Shader für Einfarbig
 
 | Type | Contents |
 |---|---|
-| `Scheiteleingabe` | `nummer` (vertex number), `werte` (8 × `Vek4`, filled from the vertex layout) |
-| `Scheitelausgabe` | `ort` (clip space), `werte` (8 × `Vek4`, interpolated) |
+| `Vertexeingabe` | `nummer` (vertex number), `werte` (8 × `Vek4`, filled from the vertex layout) |
+| `Vertexausgabe` | `ort` (clip space), `werte` (8 × `Vek4`, interpolated) |
 | `Fragmenteingabe` | `ort` (pixel centre x and y, depth, 1 : w), `werte`, `Abtaste(platz; uv)` for textures |
 
 `Fragment` returns `/Nichts` to discard the pixel.
@@ -84,9 +84,9 @@ Dreieck || schablone { farbe | Vek4. }
 impl Shader für Dreieck
 {
     ## Without a vertex buffer: the three corners come from the vertex number
-    Scheitel || (*ego; ein | *Scheiteleingabe) -> Scheitelausgabe
+    Vertex || (*ego; ein | *Vertexeingabe) -> Vertexausgabe
     {
-        aus | Scheitelausgabe = {}.
+        aus | Vertexausgabe = {}.
         aus/ort = { /x = -1; /y = -1; /z = 0,5; /w = 1 }.
         wenn ein/nummer == 1 { aus/ort/x = 1. }
         wenn ein/nummer == 2 { aus/ort/x = 0. aus/ort/y = 1. }

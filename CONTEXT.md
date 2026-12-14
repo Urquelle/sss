@@ -182,7 +182,7 @@ RGBA8-Pixelpuffer mit Ursprung oben links (y nach unten), aus `Farbe { r, g, b, 
 _Avoid_: Image, Bitmap (für den Typ)
 
 **Fenster** (`d/std/fenster.sss`, `k/stdlib.md` 7.3):
-Fenster des Betriebssystems mit eigener Ereignisschlange (`variante Ereignis`), nur im Hauptfaden. Alle Maße sind echte Pixel, `Zeige` streckt ein `Bild` mit nächstem Nachbarn auf die Fläche; eine Kopie des Werts meint dasselbe Fenster. Zurzeit nur Windows.
+Fenster des Betriebssystems mit eigener Ereignisschlange (`variante Ereignis`), nur im Hauptfaden. Alle Maße sind echte Pixel, `Zeige` streckt ein `Bild` mit nächstem Nachbarn auf die Fläche; eine Kopie des Werts meint dasselbe Fenster. Backends: Win32 und X11.
 _Avoid_: Window, GUI-Handle
 
 **Grafikeinheit** (`d/std/grafik/`, `k/stdlib.md` 7.4):

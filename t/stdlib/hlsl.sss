@@ -49,9 +49,9 @@ impl Alles
 
 impl Shader für Alles
 {
-    Scheitel || (*ego; ein | *Scheiteleingabe) -> Scheitelausgabe
+    Vertex || (*ego; ein | *Vertexeingabe) -> Vertexausgabe
     {
-        aus | Scheitelausgabe = {}.
+        aus | Vertexausgabe = {}.
         l | Licht = {}.
         a | Vek3 = { /x = 1; /y = 2; /z = 3 }.
         b | Vek3 = a + ego/licht/richtung.
@@ -103,9 +103,9 @@ Färben[N | N64] || schablone { farben | [N]Vek4. }
 
 impl[N | N64] Shader für Färben[N]
 {
-    Scheitel || (*ego; ein | *Scheiteleingabe) -> Scheitelausgabe
+    Vertex || (*ego; ein | *Vertexeingabe) -> Vertexausgabe
     {
-        aus | Scheitelausgabe = {}.
+        aus | Vertexausgabe = {}.
         aus/ort = ein/werte[0].
         ergo aus.
     }

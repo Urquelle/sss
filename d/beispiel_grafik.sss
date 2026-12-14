@@ -11,7 +11,7 @@
 BREITE || 40.
 HÖHE   || 16.
 
-Scheitel || schablone
+Vertex || schablone
 {
     x, y, z | D32.
 }
@@ -25,9 +25,9 @@ Einfarbig || schablone
 
 impl Shader für Einfarbig
 {
-    Scheitel || (*ego; ein | *Scheiteleingabe) -> Scheitelausgabe
+    Vertex || (*ego; ein | *Vertexeingabe) -> Vertexausgabe
     {
-        aus | Scheitelausgabe = {}.
+        aus | Vertexausgabe = {}.
         ort | Vek4 = ein/werte[0].
         aus/ort = ego/matrix/MalVek4(ort).
         ergo aus.
@@ -42,16 +42,16 @@ impl Shader für Einfarbig
 Zeichnen || (einheit | *dyn Grafikeinheit)
 {
     ## Zwei Dreiecke, das zweite liegt näher und zeigt nach unten
-    ecken | [6]Scheitel = {}.
+    ecken | [6]Vertex = {}.
     ecken[0] = { /x = -0,9; /y = -0,9; /z = 0,7 }.
     ecken[1] = { /x = 0,7;  /y = -0,9; /z = 0,7 }.
     ecken[2] = { /x = -0,1; /y = 0,9;  /z = 0,7 }.
     ecken[3] = { /x = -0,6; /y = 0,6;  /z = 0,3 }.
     ecken[4] = { /x = 0,3;  /y = -0,7; /z = 0,3 }.
     ecken[5] = { /x = 0,9;  /y = 0,6;  /z = 0,3 }.
-    sicht | []Scheitel = { /daten = ecken/daten; /länge = 6 }.
+    sicht | []Vertex = { /daten = ecken/daten; /länge = 6 }.
 
-    puffer; f |= einheit/ErstellePuffer(6 * TypGröße(Scheitel)).
+    puffer; f |= einheit/ErstellePuffer(6 * TypGröße(Vertex)).
     PrüfeFehler(f; /KeinFehler).
     einheit/SchreibePuffer(puffer; AlsBytes(sicht)).
 
@@ -66,7 +66,7 @@ Zeichnen || (einheit | *dyn Grafikeinheit)
 
     beschreibung | Rohrleitungsbeschreibung = {}.
     beschreibung/shader = griff.
-    beschreibung/layout/abstand = TypGröße(Scheitel).
+    beschreibung/layout/abstand = TypGröße(Vertex).
     beschreibung/layout/Attribut(/Zahl3; 0).
     beschreibung/tiefentest = wahr.
     rohr; j |= einheit/ErstelleRohrleitung(&beschreibung).
@@ -77,7 +77,7 @@ Zeichnen || (einheit | *dyn Grafikeinheit)
                               /farbe_leeren = /Etwas(Farbe/Rgb(0; 0; 0)); /tiefe_leeren = /Etwas(1) }.
     einheit/DurchgangBeginnen(&durchgang).
     einheit/SetzeRohrleitung(rohr).
-    einheit/SetzeScheitelpuffer(puffer).
+    einheit/SetzeVertexpuffer(puffer).
 
     ## Der Feldwert zum Zeitpunkt von `Zeichne` gilt: erst rot, dann grün
     shader/farbe = { /x = 1; /y = 0; /z = 0; /w = 1 }.

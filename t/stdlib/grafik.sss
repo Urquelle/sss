@@ -3,7 +3,7 @@
 #lade "std/grafik/software.sss"
 #lade "std/prüf.sss"
 
-## Ein Scheitel mit Ort im Clip-Raum (samt w) und vier Werten
+## Ein Vertex mit Ort im Clip-Raum (samt w) und vier Werten
 Punkt || schablone
 {
     x, y, z, w | D32.
@@ -18,9 +18,9 @@ Schlicht || schablone
 
 impl Shader für Schlicht
 {
-    Scheitel || (*ego; ein | *Scheiteleingabe) -> Scheitelausgabe
+    Vertex || (*ego; ein | *Vertexeingabe) -> Vertexausgabe
     {
-        aus | Scheitelausgabe = {}.
+        aus | Vertexausgabe = {}.
         aus/ort = ein/werte[0].
         aus/werte[0] = ein/werte[1].
         ergo aus.
@@ -33,7 +33,7 @@ impl Shader für Schlicht
     }
 }
 
-## Ein Dreieck über das ganze Ziel, ohne Scheitelpuffer
+## Ein Dreieck über das ganze Ziel, ohne Vertexpuffer
 Vollbild || schablone
 {
     farbe | Vek4.
@@ -41,9 +41,9 @@ Vollbild || schablone
 
 impl Shader für Vollbild
 {
-    Scheitel || (*ego; ein | *Scheiteleingabe) -> Scheitelausgabe
+    Vertex || (*ego; ein | *Vertexeingabe) -> Vertexausgabe
     {
-        aus | Scheitelausgabe = {}.
+        aus | Vertexausgabe = {}.
         aus/ort = { /x = -1; /y = -1; /z = 0,5; /w = 1 }.
         wenn ein/nummer == 1 { aus/ort/x = 3. }
         wenn ein/nummer == 2 { aus/ort/y = 3. }
@@ -64,9 +64,9 @@ Texturiert || schablone
 
 impl Shader für Texturiert
 {
-    Scheitel || (*ego; ein | *Scheiteleingabe) -> Scheitelausgabe
+    Vertex || (*ego; ein | *Vertexeingabe) -> Vertexausgabe
     {
-        aus | Scheitelausgabe = {}.
+        aus | Vertexausgabe = {}.
         aus/ort = ein/werte[0].
         aus/werte[0] = ein/werte[1].
         ergo aus.
@@ -94,9 +94,9 @@ Bühne || schablone
 
 SEITE || 8.
 
-Scheitellayout_Punkt || () -> Scheitellayout
+Vertexlayout_Punkt || () -> Vertexlayout
 {
-    layout | Scheitellayout = {}.
+    layout | Vertexlayout = {}.
     layout/abstand = TypGröße(Punkt).
     layout/Attribut(/Zahl4; 0).
     layout/Attribut(/Zahl4; 16).
@@ -109,7 +109,7 @@ Rohr || (b | *Bühne; shader | *dyn Shader; tiefentest | Bool; ausblenden | Bool
     PrüfeFehler(f; /KeinFehler).
     beschreibung | Rohrleitungsbeschreibung = {}.
     beschreibung/shader = griff.
-    beschreibung/layout = Scheitellayout_Punkt().
+    beschreibung/layout = Vertexlayout_Punkt().
     beschreibung/übergaben = 1.
     beschreibung/tiefentest = tiefentest.
     beschreibung/rückseiten_ausblenden = ausblenden.
@@ -160,7 +160,7 @@ Male || (b | *Bühne; rohr | Rohrleitungsgriff; punkte | []Punkt)
     p | Puffergriff = Puffer(b; punkte).
     Beginne(b).
     b/soft/SetzeRohrleitung(rohr).
-    b/soft/SetzeScheitelpuffer(p).
+    b/soft/SetzeVertexpuffer(p).
     b/soft/Zeichne(punkte/länge).
     Ende(b).
     b/soft/ZerstörePuffer(p).
@@ -379,7 +379,7 @@ BereichPrüfen || (b | *Bühne)
     b/soft/ZerstöreShader(shader).
 }
 
-Scheitel8 || schablone
+Vertex8 || schablone
 {
     x, y       | D32.
     r, g, b, a | N8.
@@ -387,13 +387,13 @@ Scheitel8 || schablone
 
 IndexUndFarbePrüfen || (b | *Bühne)
 {
-    ecken | [5]Scheitel8 = {}.
+    ecken | [5]Vertex8 = {}.
     ecken[0] = { /x = 9; /y = 9; /r = 0; /g = 0; /b = 0; /a = 0 }.   ## nur `basis` überspringt ihn
     ecken[1] = { /x = -1; /y = -1; /r = 0; /g = 51; /b = 255; /a = 255 }.
     ecken[2] = { /x = 1; /y = -1; /r = 0; /g = 51; /b = 255; /a = 255 }.
     ecken[3] = { /x = 1; /y = 1; /r = 0; /g = 51; /b = 255; /a = 255 }.
     ecken[4] = { /x = -1; /y = 1; /r = 0; /g = 51; /b = 255; /a = 255 }.
-    sicht | []Scheitel8 = { /daten = ecken/daten; /länge = 5 }.
+    sicht | []Vertex8 = { /daten = ecken/daten; /länge = 5 }.
     bytes | []N8 = AlsBytes(sicht).
     p; f |= b/soft/ErstellePuffer(bytes/länge).
     b/soft/SchreibePuffer(p; bytes).
@@ -409,11 +409,11 @@ IndexUndFarbePrüfen || (b | *Bühne)
     b/soft/SchreibePuffer(il; AlsBytes(lang_sicht)).
     b/soft/SchreibePuffer(ik; AlsBytes(kurz_sicht)).
 
-    ## Scheitel mit zwei Attributen: Ort und eine Farbe aus Bytes
+    ## Vertices mit zwei Attributen: Ort und eine Farbe aus Bytes
     beschreibung | Rohrleitungsbeschreibung = {}.
     shader; j |= b/soft/ErstelleShader(&b/schlicht).
     beschreibung/shader = shader.
-    beschreibung/layout/abstand = TypGröße(Scheitel8).
+    beschreibung/layout/abstand = TypGröße(Vertex8).
     beschreibung/layout/Attribut(/Zahl2; 0).
     beschreibung/layout/Attribut(/Farbe8; 8).
     beschreibung/übergaben = 1.
@@ -427,13 +427,13 @@ IndexUndFarbePrüfen || (b | *Bühne)
         b/soft/SetzeRohrleitung(rohr).
         wenn durchlauf == 0
         {
-            b/soft/SetzeScheitelpuffer(p; TypGröße(Scheitel8)).
+            b/soft/SetzeVertexpuffer(p; TypGröße(Vertex8)).
             b/soft/SetzeIndexpuffer(il).
             b/soft/ZeichneIndiziert(6).
         }
         sonst
         {
-            b/soft/SetzeScheitelpuffer(p).
+            b/soft/SetzeVertexpuffer(p).
             b/soft/SetzeIndexpuffer(ik; /Kurz).
             b/soft/ZeichneIndiziert(6; 0; 0).
         }
@@ -443,10 +443,10 @@ IndexUndFarbePrüfen || (b | *Bühne)
         bild/Freigeben().
     }
 
-    ## Mit `basis` zählen dieselben Indizes einen Scheitel weiter
+    ## Mit `basis` zählen dieselben Indizes einen Vertex weiter
     Beginne(b).
     b/soft/SetzeRohrleitung(rohr).
-    b/soft/SetzeScheitelpuffer(p).
+    b/soft/SetzeVertexpuffer(p).
     b/soft/SetzeIndexpuffer(il).
     b/soft/ZeichneIndiziert(6; 0; 1).
     Ende(b).
@@ -494,7 +494,7 @@ TexturenPrüfen || (b | *Bühne)
         wenn durchlauf == 2 { abtaster = linear. }
         Beginne(b).
         b/soft/SetzeRohrleitung(rohr).
-        b/soft/SetzeScheitelpuffer(p).
+        b/soft/SetzeVertexpuffer(p).
         b/soft/SetzeBindungen(0; textur; abtaster).
         b/soft/Zeichne(3).
         Ende(b).
@@ -563,7 +563,7 @@ SchnittstellePrüfen || (einheit | *dyn Grafikeinheit)
     einheit/ZerstöreTextur(t).
 }
 
-## Unter Windows mit einem unsichtbaren Fenster, anderswo ist nichts zu prüfen
+## Mit einem unsichtbaren Fenster; ohne Fenstersystem ist nichts zu prüfen
 OberflächePrüfen || (b | *Bühne)
 {
     fenster; f |= Fenster/Öffnen(»Grafik«; 160; 40; unwahr).

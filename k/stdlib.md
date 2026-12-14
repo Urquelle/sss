@@ -155,7 +155,9 @@ Eigene Issues: X11 für `Fenster`; Shader-Übersetzer (HLSL, später SPIR-V) und
 
 ### 7.3 `Fenster` (`std/fenster.sss`, `fenster_system.sss`)
 
-**Für Windows umgesetzt (`sss-heb.2`).** Festlegungen: `Öffnen` hat `sichtbar = wahr` als Standardargument (unsichtbar für Prüfungen), dazu `Größe()`. Das Fenster hält eine Kopie des gezeigten Bildes und zeichnet sie selbst nach; Alpha zählt nicht. Beim Wechsel der Bildschirmauflösung bleibt die Größe in Pixeln. Ohne Backend liefert `Öffnen` `NichtUnterstützt`, bevor etwas angefordert wird.
+**Umgesetzt für Windows (`sss-heb.2`) und Linux mit X11 (`sss-heb.5`, `fenster_x11_system.sss`).** Festlegungen: `Öffnen` hat `sichtbar = wahr` als Standardargument (unsichtbar für Prüfungen), dazu `Größe()`. Das Fenster hält eine Kopie des gezeigten Bildes und zeichnet sie selbst nach; Alpha zählt nicht. Beim Wechsel der Bildschirmauflösung bleibt die Größe in Pixeln. Ohne Backend liefert `Öffnen` `NichtUnterstützt`, bevor etwas angefordert wird.
+
+X11: `libX11.so.6` wird zur Laufzeit geladen (`dlopen`), damit Bauen und Starten ohne X11 gehen; ohne Bibliothek oder X-Server gilt das Programm als ohne Backend. Der fremde Code liegt hinter einem Vertrag, dessen VTable erst `Öffnen` anlegt: So läuft die `Softwaregrafikeinheit` ohne Fenster weiter in WebAssembly, ein Programm mit `Fenster/Öffnen` wird dort beim Bauen abgelehnt. Skaliert wird im Programm (X11 streckt nicht), Text kommt über die Eingabemethode (XIM). Die Verbindung zum Server bleibt bis zum Programmende offen.
 
 - Mehrere Fenster, jedes mit eigenen Ereignissen, alle nur im Hauptfaden.
 - `fenster/NächstesEreignis(&e)` blockiert nicht und liefert `unwahr`, wenn nichts ansteht; `fenster/WarteAufEreignis(&e)` blockiert. Die Einzelbildschleife läuft `solange fenster/IstOffen()`.
@@ -175,11 +177,11 @@ Eigene Issues: X11 für `Fenster`; Shader-Übersetzer (HLSL, später SPIR-V) und
 
 ### 7.4 `Grafikeinheit` (`std/grafik/einheit.sss`)
 
-**Umgesetzt (`sss-heb.3`).** Festlegungen: Die Griffe heißen `Puffergriff`, `Texturgriff`, `Abtastergriff`, `Shadergriff`, `Rohrleitungsgriff` und `Oberfläche` (`Oberflächengriff` ist schon der Griff des Betriebssystems, 7.3). `ErstelleOberfläche` nimmt `*Fenster`; das Fenster muss so lange leben wie die Oberfläche. Eine Rohrleitung ohne Attribute braucht keinen Scheitelpuffer. Die Grenze zwischen den Programmierfehlern und `Fehler`: nur Speichermangel und unmögliche Größen kommen als Wert zurück, eine unstimmige Beschreibung hält an.
+**Umgesetzt (`sss-heb.3`).** Festlegungen: Die Griffe heißen `Puffergriff`, `Texturgriff`, `Abtastergriff`, `Shadergriff`, `Rohrleitungsgriff` und `Oberfläche` (`Oberflächengriff` ist schon der Griff des Betriebssystems, 7.3). `ErstelleOberfläche` nimmt `*Fenster`; das Fenster muss so lange leben wie die Oberfläche. Eine Rohrleitung ohne Attribute braucht keinen Vertexpuffer. Die Grenze zwischen den Programmierfehlern und `Fehler`: nur Speichermangel und unmögliche Größen kommen als Wert zurück, eine unstimmige Beschreibung hält an.
 
 - **Wert-Griffe mit Generation**: `{ kennung | N32. generation | N32. }` für Puffer, Textur, Abtaster, Shader, Rohrleitung, Oberfläche.
 - **Kein eigenes Hauptbild** (Modell von WebGPU/Vulkan/D3D12): Ein Durchgang zeichnet in eine Farbtextur und wahlweise eine Tiefentextur. Ein Fenster bekommt eine **Oberfläche** (Swapchain), die je Einzelbild die aktuelle Farbtextur liefert; `Präsentieren` zeigt sie, `GrößeSetzen` gehört zur Oberfläche und ruft nur das Programm. Ohne Fenster zeichnet man in eine eigene Textur und liest sie als `Bild` zurück.
-- v1: Scheitel- und Indexpuffer; 2D-Texturen (`RGBA8`, `Tiefe32F`); Abtaster (Nächster/Linear, Wiederholen/Klemmen); Shader; Rohrleitung (Scheitel-Layout, Tiefentest, Rückseiten-Ausblendung, Alpha-Mischung); `EinzelbildBeginnen`, `DurchgangBeginnen`, `SetzeSichtfeld`, `SetzeSchnittbereich`, `SetzeRohrleitung`, `SetzeScheitelpuffer`, `SetzeIndexpuffer`, `SetzeBindungen`, `Zeichne`, `ZeichneIndiziert`, `DurchgangBeenden`, `EinzelbildBeenden`.
+- v1: Vertex- und Indexpuffer; 2D-Texturen (`RGBA8`, `Tiefe32F`); Abtaster (Nächster/Linear, Wiederholen/Klemmen); Shader; Rohrleitung (Vertex-Layout, Tiefentest, Rückseiten-Ausblendung, Alpha-Mischung); `EinzelbildBeginnen`, `DurchgangBeginnen`, `SetzeSichtfeld`, `SetzeSchnittbereich`, `SetzeRohrleitung`, `SetzeVertexpuffer`, `SetzeIndexpuffer`, `SetzeBindungen`, `Zeichne`, `ZeichneIndiziert`, `DurchgangBeenden`, `EinzelbildBeenden`.
 - v2 (später, derselbe Vertrag): Compute-Shader, MSAA, Cube-/3D-Texturen, Instancing.
 - Ressourcenprobleme liefern `Kern/Fehler`; Programmierfehler (veralteter Griff, `Zeichne` außerhalb eines Durchgangs, Index außerhalb des Puffers) paniken.
 
@@ -192,16 +194,16 @@ Einfarbig || schablone { matrix | Mat4. farbe | Vek4. }
 
 impl Shader für Einfarbig
 {
-    Scheitel || (*ego; ein | *Scheiteleingabe) -> Scheitelausgabe { … }
+    Vertex || (*ego; ein | *Vertexeingabe) -> Vertexausgabe { … }
     Fragment || (*ego; ein | *Fragmenteingabe) -> Option[Vek4] { … }
 }
 ```
 
-- `Scheiteleingabe`: Scheitelnummer und `[8]Vek4`, gefüllt nach dem Scheitel-Layout der Rohrleitung.
-- `Scheitelausgabe`: `ort | Vek4` und `[8]Vek4`; die Rohrleitung sagt, wie viele davon interpoliert werden.
+- `Vertexeingabe`: Vertexnummer und `[8]Vek4`, gefüllt nach dem Vertex-Layout der Rohrleitung.
+- `Vertexausgabe`: `ort | Vek4` und `[8]Vek4`; die Rohrleitung sagt, wie viele davon interpoliert werden.
 - `Fragment`: `/Nichts` verwirft den Pixel.
 - Vier Texturplätze (Textur und Abtaster) über `SetzeBindungen`, gelesen mit `ein/Abtaste(0; uv)`, nur im Fragment-Shader.
-- Gegenüber dem früheren Entwurf entfallen in v1 die Marken `#scheitel`/`#fragment`, die Uniform-Puffer und der CPU-Zwischencode.
+- Gegenüber dem früheren Entwurf entfallen in v1 die Marken `#vertex`/`#fragment`, die Uniform-Puffer und der CPU-Zwischencode.
 
 #### Übersetzer nach HLSL (`sss-heb.8`, gegrillt 2026-12-13)
 
@@ -211,13 +213,13 @@ impl Shader für Einfarbig
 - **Verboten:** Zeiger außer als Parameter, Sichten, `Text`, Speicheranforderung, `*dyn`, veränderliche Globale, Rekursion, `fremd`, Schreiben in `ego`. Was sich nicht übersetzen lässt, ist ein Erstellungsfehler mit Fundstelle.
 - **Zahlen:** `N64` und `G64` werden auf der Grafikkarte 32 Bit breit; `N8`, `N16`, `G8`, `G16`, `D64` und 128 Bit sind Fehler.
 - **Keine Laufzeitprüfungen:** `annahme` und `Panik` entfallen, ein Index außerhalb eines Felds wird nicht gemeldet. Die Softwareeinheit bleibt der Ort, an dem solche Fehler auffallen.
-- **Schnittstelle zum Backend:** `b0` trägt die Uniforms als Rohworte im SSS-Layout (der Übersetzer liest sie nach Versatz), `b1` die Scheitelbasis und die Zahl der Übergaben, `t0..t3`/`s0..s3` die Texturplätze; Scheitelattribute sind `A0..A7`. Die Wurzelsignatur steht als `[RootSignature]` an beiden Einstiegen (CBV `b0`, zwei Konstanten `b1`, eine Tabelle je für `t0..t3` und `s0..s3`). `Abtaste` liest immer die oberste Stufe (`SampleLevel` 0).
+- **Schnittstelle zum Backend:** `b0` trägt die Uniforms als Rohworte im SSS-Layout (der Übersetzer liest sie nach Versatz), `b1` die Vertexbasis und die Zahl der Übergaben, `t0..t3`/`s0..s3` die Texturplätze; Vertexattribute sind `A0..A7`. Die Wurzelsignatur steht als `[RootSignature]` an beiden Einstiegen (CBV `b0`, zwei Konstanten `b1`, eine Tabelle je für `t0..t3` und `s0..s3`). `Abtaste` liest immer die oberste Stufe (`SampleLevel` 0).
 
 ### 7.6 Backends & 2D-Schicht
 
 - **`Softwaregrafikeinheit` (`std/grafik/software.sss`):** 3D-Software-Rasterizer in reinem SSS hinter `Grafikeinheit` (Clipping, perspektiv-korrekte Interpolation, Z-Buffer, Culling, Blending, Textur-Abtastung). Regeln wie D3D12 (Pixelmitte 0,5, Oben-links-Regel, Tiefe `0..1`), Vorderseite gegen den Uhrzeigersinn. v1 einfädig; in der VM korrekt (Prüfungen mit kleinen Bildern), flüssig nur nativ, ohne Bildraten-Zusage.
 - **`Zeichner2D` (`std/grafik/zeichner2d.sss`):** Rechtecke, Kreise, Linien mit Breite, Sprites mit Ausschnitt, Verschieben/Drehen/Skalieren, Schnittbereich, Alpha-Mischung, eigene 8×8-Bitmapschrift (ASCII und Umlaute); keine Kantenglättung.
-  **Umgesetzt (`sss-heb.4`).** Festlegungen: Die Schicht liegt ganz auf dem Vertrag `Grafikeinheit` und zeichnet mit einem Shader in SSS. Zwischen `Beginne` und `Beende` wird nur gesammelt; `Beende` lädt die Scheitel einmal hoch und zeichnet in einem Durchgang (passt zu Befehlslisten). Schrift und flache Formen teilen sich eine Textur, so bleibt es meist bei einem Stapel. Ganze Koordinaten bezeichnen die Ecken zwischen den Pixeln; gelesen wird immer mit nächstem Nachbarn; Zeichen außerhalb der Schrift erscheinen als `?`.
+  **Umgesetzt (`sss-heb.4`).** Festlegungen: Die Schicht liegt ganz auf dem Vertrag `Grafikeinheit` und zeichnet mit einem Shader in SSS. Zwischen `Beginne` und `Beende` wird nur gesammelt; `Beende` lädt die Vertices einmal hoch und zeichnet in einem Durchgang (passt zu Befehlslisten). Schrift und flache Formen teilen sich eine Textur, so bleibt es meist bei einem Stapel. Ganze Koordinaten bezeichnen die Ecken zwischen den Pixeln; gelesen wird immer mit nächstem Nachbarn; Zeichen außerhalb der Schrift erscheinen als `?`.
 - **`D3D12Grafikeinheit` (`std/grafik/d3d12.sss`, `d3d12_system.sss`):** dieselbe `Grafikeinheit` auf der Grafikkarte.
   **Umgesetzt (`sss-heb.9`, gegrillt 2026-12-13).** `D3D12Grafikeinheit/Neu(software; prüfschicht; wirt) -> (einheit; fehler)`, beide Schalter standardmäßig `unwahr`; `software` nimmt WARP. Ohne D3D12 (auch außerhalb von Windows) kommt `NichtUnterstützt`; die DLLs werden erst zur Laufzeit geholt. Die COM-Tabellen sind von Hand bzw. aus den SDK-Kopfdateien geschrieben und werden in den Prüfungen per Clang gegen `d3d12.h` verglichen. `ErstelleShader` übersetzt mit `D3DCompile` (Shader Model 5.1); eine Ablehnung ist ein Fehler im Übersetzer und hält an. Am Ende jedes Einzelbilds wird auf die Grafikkarte gewartet. Geräteverlust kommt aus `Präsentieren` als `GrafikFehler`. Eine Oberfläche ist eine Swapchain (Flip-Modell, gestreckt wird gefiltert, nicht mit nächstem Nachbarn); ohne Desktop (Dienste, Sitzung 0) liefert `ErstelleOberfläche` `NichtUnterstützt`. `Prüfmeldungen()` zählt die Fehlermeldungen der Prüfschicht und gibt sie aus. Attribute beginnen bei Vielfachen von 4, Texturen sind höchstens 16384 breit und hoch.
   Geprüft wird gegen die Softwareeinheit: Auf WARP weichen die Prüfszenen höchstens um 1 je Farbanteil ab. Die Swapchain ist in einer Desktop-Sitzung von Hand geprüft (`sss-heb.10`, `d/beispiel_wuerfel.sss`).

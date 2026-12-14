@@ -61,7 +61,7 @@ Abtasterbeschreibung || schablone
     rand   | Randart.
 }
 
-##* Aufbau eines Attributs im Scheitelpuffer: 1 bis 4 `D32` oder eine `Farbe` (4 × `N8`, gelesen
+##* Aufbau eines Attributs im Vertexpuffer: 1 bis 4 `D32` oder eine `Farbe` (4 × `N8`, gelesen
 ##* als 0..1). Fehlende Anteile sind 0, der vierte ist 1.
 Attributformat || variante
 {
@@ -72,13 +72,13 @@ Attributformat || variante
     Farbe8.
 }
 
-Scheitelattribut || schablone
+Vertexattribut || schablone
 {
     format  | Attributformat.
     versatz | N64.
 }
 
-##* Bytes, die ein Attribut im Scheitel belegt
+##* Bytes, die ein Attribut im Vertex belegt
 AttributGröße || (format | Attributformat) -> N64
 {
     weiche format
@@ -92,17 +92,17 @@ AttributGröße || (format | Attributformat) -> N64
     ergo 0.
 }
 
-##* Aufbau eines Scheitels: `abstand` Bytes je Scheitel; das i-te Attribut landet in `ein/werte[i]`
-Scheitellayout || schablone
+##* Aufbau eines Vertex: `abstand` Bytes je Vertex; das i-te Attribut landet in `ein/werte[i]`
+Vertexlayout || schablone
 {
     abstand   | N64.
     anzahl    | N64.
-    attribute | [8]Scheitelattribut.
+    attribute | [8]Vertexattribut.
 }
 
-impl Scheitellayout
+impl Vertexlayout
 {
-    ##* Fügt das nächste Attribut an, `versatz` Bytes hinter dem Anfang des Scheitels
+    ##* Fügt das nächste Attribut an, `versatz` Bytes hinter dem Anfang des Vertex
     Attribut || (*ego; format | Attributformat; versatz | N64)
     {
         wenn ego/anzahl >= 8 { StdKern/Panik(»Grafikeinheit: höchstens 8 Attribute«). }
@@ -115,8 +115,8 @@ impl Scheitellayout
 Rohrleitungsbeschreibung || schablone
 {
     shader     | Shadergriff.
-    layout     | Scheitellayout.
-    ##* Wie viele `werte` der Scheitelausgabe zum Fragment interpoliert werden (0..8)
+    layout     | Vertexlayout.
+    ##* Wie viele `werte` der Vertexausgabe zum Fragment interpoliert werden (0..8)
     übergaben  | N64.
     ##* Ein Pixel wird nur gezeichnet, wenn es näher liegt als das vorhandene; braucht eine
     ##* Tiefentextur im Durchgang und schreibt dessen Tiefe
@@ -160,13 +160,13 @@ Durchgang || schablone
 ## Shader
 ## ---------------------------------------------------------------------------
 
-Scheiteleingabe || schablone
+Vertexeingabe || schablone
 {
     nummer | N32.
     werte  | [8]Vek4.
 }
 
-Scheitelausgabe || schablone
+Vertexausgabe || schablone
 {
     ##* Ort im Clip-Raum
     ort   | Vek4.
@@ -290,7 +290,7 @@ impl Fragmenteingabe
 ##* Zeitpunkt von `Zeichne`.
 Shader || vertrag
 {
-    Scheitel || (*ego; ein | *Scheiteleingabe) -> Scheitelausgabe.
+    Vertex || (*ego; ein | *Vertexeingabe) -> Vertexausgabe.
     ##* `/Nichts` verwirft den Pixel
     Fragment || (*ego; ein | *Fragmenteingabe) -> Option[Vek4].
 
@@ -359,13 +359,13 @@ Grafikeinheit || vertrag
     SetzeSichtfeld || (*ego; sichtfeld | Sichtfeld).
     SetzeSchnittbereich || (*ego; bereich | Schnittbereich).
     SetzeRohrleitung || (*ego; rohrleitung | Rohrleitungsgriff).
-    SetzeScheitelpuffer || (*ego; puffer | Puffergriff; versatz | N64 = 0).
+    SetzeVertexpuffer || (*ego; puffer | Puffergriff; versatz | N64 = 0).
     SetzeIndexpuffer || (*ego; puffer | Puffergriff; art | Indexart = /Voll).
     ##* Bindet Textur und Abtaster an einen der Plätze 0..3
     SetzeBindungen || (*ego; platz | N64; textur | Texturgriff; abtaster | Abtastergriff).
-    ##* Zeichnet Dreiecke aus `anzahl` Scheiteln ab `erster`
+    ##* Zeichnet Dreiecke aus `anzahl` Vertices ab `erster`
     Zeichne || (*ego; anzahl | N64; erster | N64 = 0).
-    ##* Wie `Zeichne`, die Scheitelnummern stehen im Indexpuffer; `basis` kommt dazu
+    ##* Wie `Zeichne`, die Vertexnummern stehen im Indexpuffer; `basis` kommt dazu
     ZeichneIndiziert || (*ego; anzahl | N64; erster | N64 = 0; basis | G64 = 0).
     DurchgangBeenden || (*ego).
     EinzelbildBeenden || (*ego).

@@ -1,5 +1,46 @@
 ## Standardmodul: Fenster des Betriebssystems (Unterbau von »std/fenster.sss«)
 
+## Alle offenen Fenster: die Ereignisschleife findet darüber den Zustand zum Griff
+fenster_erstes | Option[*FensterZustand] = /Nichts.
+
+FensterAushängen || (z | *FensterZustand)
+{
+    weiche fenster_erstes
+    {
+        /Nichts   => {}
+        /Etwas(a) =>
+        {
+            wenn a == z
+            {
+                fenster_erstes = z/nächstes.
+                ergo.
+            }
+            vorher | *FensterZustand = a.
+            solange wahr
+            {
+                weiche vorher/nächstes
+                {
+                    /Nichts   => { raus. }
+                    /Etwas(n) =>
+                    {
+                        wenn n == z
+                        {
+                            vorher/nächstes = z/nächstes.
+                            ergo.
+                        }
+                        vorher = n.
+                    }
+                }
+            }
+        }
+    }
+}
+
+FensterMelde || (z | *FensterZustand; ereignis | Ereignis)
+{
+    z/ereignisse/SchiebeHinten(ereignis).
+}
+
 #wenn BETRIEBSSYSTEM == /Windows
 {
     ## Aufbau wie in C (x64)
@@ -102,9 +143,6 @@
     }
 
     FensterOsVorhanden || () -> Bool { ergo wahr. }
-
-    ## Alle offenen Fenster: die Fensterprozedur findet darüber den Zustand zum Griff
-    fenster_erstes | Option[*FensterZustand] = /Nichts.
 
     FensterOsKopieren || (ziel | [*]Farbe; quelle | [*]Farbe; bytes | N64)
     {
@@ -221,35 +259,7 @@
             /Etwas(hwnd) => { FensterOs/DestroyWindow(hwnd). }
         }
         ## Erst danach aus der Liste: beim Zerstören kommen noch Nachrichten
-        weiche fenster_erstes
-        {
-            /Nichts   => {}
-            /Etwas(a) =>
-            {
-                wenn a == z
-                {
-                    fenster_erstes = z/nächstes.
-                    ergo.
-                }
-                vorher | *FensterZustand = a.
-                solange wahr
-                {
-                    weiche vorher/nächstes
-                    {
-                        /Nichts   => { raus. }
-                        /Etwas(n) =>
-                        {
-                            wenn n == z
-                            {
-                                vorher/nächstes = z/nächstes.
-                                ergo.
-                            }
-                            vorher = n.
-                        }
-                    }
-                }
-            }
-        }
+        FensterAushängen(z).
     }
 
     ## ---------------------------------------------------------------------------
@@ -332,11 +342,6 @@
         wenn unten >= 32768 { unten -= 65536. }
         wenn oben >= 32768 { oben -= 65536. }
         ergo G32(unten); G32(oben).
-    }
-
-    FensterMelde || (z | *FensterZustand; ereignis | Ereignis)
-    {
-        z/ereignisse/SchiebeHinten(ereignis).
     }
 
     FensterTaste || (code | N64) -> Taste
@@ -575,9 +580,13 @@
         ergo FensterOs/DefWindowProcW(hwnd; nachricht; wparam; lparam).
     }
 }
+sonst #wenn BETRIEBSSYSTEM == /Linux
+{
+    #lade "fenster_x11_system.sss"
+}
 sonst
 {
-    ## Noch kein Backend (X11: sss-heb.5): `Öffnen` schlägt fehl, mehr wird nie erreicht
+    ## Kein Backend: `Öffnen` schlägt fehl, mehr wird nie erreicht
     FensterOsVorhanden || () -> Bool { ergo unwahr. }
     FensterOsÖffnen || (z | *FensterZustand; titel | Text; breite | N64; höhe | N64; sichtbar | Bool) -> Fehler
     {

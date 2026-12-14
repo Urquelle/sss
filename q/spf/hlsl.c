@@ -1759,7 +1759,7 @@ hlsl_uniform_laden(HLSL_t* h, HLSL_puffer_t* p, SEM_datentyp_t* dt, const char* 
     }
 }
 
-// Der Parametertyp hinter dem Zeiger, z. B. `Scheiteleingabe` von `ein | *Scheiteleingabe`
+// Der Parametertyp hinter dem Zeiger, z. B. `Vertexeingabe` von `ein | *Vertexeingabe`
 static SEM_datentyp_t*
 hlsl_parameter_basis(const SPF_hlsl_routine_t* r, g32 i)
 {
@@ -1784,27 +1784,27 @@ spf_hlsl_übersetzen(const SPF_hlsl_auftrag_t* auftrag)
     bis_sf_init(&h.lokale);
     BIS_text_t leer = bis_text("");
 
-    const SPF_hlsl_routine_t* scheitel = NULL;
+    const SPF_hlsl_routine_t* vertex = NULL;
     const SPF_hlsl_routine_t* fragment = NULL;
     for (n64 i = 0; i < bis_sf_anzahl(auftrag->routinen); ++i)
     {
         const SPF_hlsl_routine_t* r = bis_sf_element(auftrag->routinen, i);
-        if (r->id == auftrag->scheitel) scheitel = r;
+        if (r->id == auftrag->vertex) vertex = r;
         if (r->id == auftrag->fragment) fragment = r;
     }
-    if (scheitel == NULL || fragment == NULL)
+    if (vertex == NULL || fragment == NULL)
     {
-        hlsl_fehler(&h, NULL, "'Scheitel' oder 'Fragment' fehlt.");
+        hlsl_fehler(&h, NULL, "'Vertex' oder 'Fragment' fehlt.");
         return leer;
     }
 
     SEM_datentyp_t* shader = sem_datentyp_voll(auftrag->shader);
     const char* shader_typ = hlsl_typ(&h, shader, shader->deklaration);
-    SEM_datentyp_t* sein = hlsl_parameter_basis(scheitel, 1);
+    SEM_datentyp_t* sein = hlsl_parameter_basis(vertex, 1);
     SEM_datentyp_t* fein = hlsl_parameter_basis(fragment, 1);
-    const char* sein_typ = hlsl_typ(&h, sein, scheitel->dekl);
+    const char* sein_typ = hlsl_typ(&h, sein, vertex->dekl);
     const char* fein_typ = hlsl_typ(&h, fein, fragment->dekl);
-    const HLSL_funktion_t* vs = hlsl_funktion(&h, scheitel, scheitel->dekl);
+    const HLSL_funktion_t* vs = hlsl_funktion(&h, vertex, vertex->dekl);
     const HLSL_funktion_t* ps = hlsl_funktion(&h, fragment, fragment->dekl);
     HLSL_puffer_t laden = {0};
     hlsl_uniform_laden(&h, &laden, shader, "e", 0);
@@ -1812,8 +1812,8 @@ spf_hlsl_übersetzen(const SPF_hlsl_auftrag_t* auftrag)
     {
         return leer;
     }
-    SEM_datentyp_t* saus = sem_datentyp_voll(scheitel->datentyp->routine.rückgabe);
-    const char* saus_typ = hlsl_typ(&h, saus, scheitel->dekl);
+    SEM_datentyp_t* saus = sem_datentyp_voll(vertex->datentyp->routine.rückgabe);
+    const char* saus_typ = hlsl_typ(&h, saus, vertex->dekl);
 
     HLSL_puffer_t q = {0};
     g64 worte = (shader->größe + 15) / 16;

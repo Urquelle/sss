@@ -1,0 +1,797 @@
+## Standardmodul: Fenster unter X11 (Unterbau von »std/fenster.sss«, geladen aus »fenster_system.sss«)
+##
+## `libX11.so.6` wird erst zur Laufzeit geladen: ein Programm braucht zum Bauen kein X11 und startet
+## auch auf einem Rechner ohne. Ohne Bibliothek oder X-Server liefert `Öffnen` `NichtUnterstützt`.
+##
+## Alles, was Xlib ruft, liegt hinter dem Vertrag `X11Treiber`, dessen VTable erst `FensterOsÖffnen`
+## anlegt. So erreicht nur ein Programm, das Fenster öffnet, fremden Code – die Softwaregrafikeinheit
+## allein läuft auch in WebAssembly.
+
+#lade "seiten_system.sss"
+
+X11Lader || fremd »c«
+{
+    dlopen    || (name | [*]N8; art | G32) -> Option[*N8].
+    dlsym     || (bibliothek | *N8; name | [*]N8) -> N64.
+    setlocale || (art | G32; name | Option[[*]N8]) -> Option[[*]N8].
+}
+
+## --- Strukturen, wie in C (x86-64) ----------------------------------------------------------------
+
+## `XEvent` ist eine Vereinigung von 192 Bytes; die Felder werden nach ihrem Versatz gelesen
+X11Ereignis || schablone
+{
+    worte | [24]N64.
+}
+
+X11Darstellung || schablone ## C: Visual
+{
+    erweiterung      | Option[*N8].
+    kennung          | N64.
+    klasse           | G32.
+    rot, grün, blau  | N64.
+    bits, einträge   | G32.
+}
+
+X11Bild || schablone ## C: XImage
+{
+    breite, höhe  | G32.
+    versatz       | G32.
+    art           | G32.
+    daten         | Option[[*]N32].
+    byte_folge, einheit, bit_folge, auffüllung, tiefe, zeile, bits_je_pixel | G32.
+    rot, grün, blau | N64.
+    privat        | Option[*N8].
+    funktionen    | [6]N64.
+}
+
+## Nur Zeiger auf C-Funktionen: `X11Laden` füllt sie mit `dlsym`
+X11Funktionen || schablone
+{
+    öffne_anzeige     | fremd (Option[[*]N8]) -> Option[[*]N8].
+    standard_schirm   | fremd ([*]N8) -> G32.
+    wurzel_fenster    | fremd ([*]N8; G32) -> N64.
+    standard_art      | fremd ([*]N8; G32) -> *X11Darstellung.
+    standard_tiefe    | fremd ([*]N8; G32) -> G32.
+    standard_stift    | fremd ([*]N8; G32) -> [*]N8.
+    schwarz           | fremd ([*]N8; G32) -> N64.
+    atom              | fremd ([*]N8; [*]N8; G32) -> N64.
+    erzeuge_fenster   | fremd ([*]N8; N64; G32; G32; N32; N32; N32; N64; N64) -> N64.
+    zerstöre_fenster  | fremd ([*]N8; N64) -> G32.
+    wähle_ereignisse  | fremd ([*]N8; N64; G64) -> G32.
+    zeige_fenster     | fremd ([*]N8; N64) -> G32.
+    hintergrund       | fremd ([*]N8; N64; N64) -> G32.
+    protokolle        | fremd ([*]N8; N64; *N64; G32) -> G32.
+    eigenschaft       | fremd ([*]N8; N64; N64; N64; G32; G32; [*]N8; G32) -> G32.
+    anstehend         | fremd ([*]N8) -> G32.
+    nächstes          | fremd ([*]N8; *X11Ereignis) -> G32.
+    spähe             | fremd ([*]N8; *X11Ereignis) -> G32.
+    filtere           | fremd (*X11Ereignis; N64) -> G32.
+    spüle             | fremd ([*]N8) -> G32.
+    belegung_erneuern | fremd (*X11Ereignis) -> G32.
+    taste_zeichen     | fremd (*X11Ereignis; G32) -> N64.
+    taste_text        | fremd (*X11Ereignis; [*]N8; G32; *N64; Option[*N8]) -> G32.
+    bild_vorbereiten  | fremd (*X11Bild) -> G32.
+    bild_senden       | fremd ([*]N8; N64; [*]N8; *X11Bild; G32; G32; G32; G32; N32; N32) -> G32.
+    echte_wiederholung | fremd ([*]N8; G32; Option[*G32]) -> G32.
+    sprache_geht      | fremd () -> G32.
+    sprach_zusätze    | fremd ([*]N8) -> Option[[*]N8].
+    öffne_eingabe     | fremd ([*]N8; Option[*N8]; Option[[*]N8]; Option[[*]N8]) -> Option[[*]N8].
+    ## In C variadisch: drei Paare aus Name und Wert, dann NULL. Nur Ganzzahlen und Zeiger, die
+    ## unter SysV wie bei einer festen Signatur übergeben werden.
+    erzeuge_kontext   | fremd ([*]N8; [*]N8; N64; [*]N8; N64; [*]N8; N64; Option[*N8]) -> Option[[*]N8].
+    zerstöre_kontext  | fremd ([*]N8).
+    kontext_fokus     | fremd ([*]N8).
+    kontext_ohne_fokus | fremd ([*]N8).
+    kontext_text      | fremd ([*]N8; *X11Ereignis; [*]N8; G32; *N64; *G32) -> G32.
+}
+
+## Ein Farbkanal im Pixel des Servers: `wert * höchst : 255`, an der Stelle `stelle`
+X11Kanal || schablone
+{
+    stelle | N64.
+    höchst | N64.
+}
+
+## Die Verbindung zum X-Server; sie bleibt bis zum Programmende offen
+X11Sitzung || schablone
+{
+    f           | X11Funktionen.
+    verbunden   | Bool.
+    anzeige     | [*]N8.
+    schirm      | G32.
+    tiefe       | G32.
+    rot         | X11Kanal.
+    grün        | X11Kanal.
+    blau        | X11Kanal.
+    protokolle  | N64.         ## WM_PROTOCOLS
+    schließen   | N64.         ## WM_DELETE_WINDOW
+    name_neu    | N64.         ## _NET_WM_NAME
+    utf8        | N64.         ## UTF8_STRING
+    eingabe     | Option[[*]N8]. ## XIM
+    gehalten    | [256]Bool.   ## gehaltene Tasten nach Tastennummer
+    ## Der zuletzt gemeldete Tastendruck: eine Eingabemethode schickt ihn ein zweites Mal
+    letzte_taste | N32.
+    letzte_zeit  | N64.
+}
+
+## Was die plattformunabhängige Seite von einer offenen Verbindung braucht
+X11Treiber || vertrag
+{
+    Abholen   || (*ego).
+    Warten    || (*ego).
+    Zeichnen  || (*ego; z | *FensterZustand).
+    Schließen || (*ego; z | *FensterZustand).
+}
+
+x11_wirt    | Systemspeicherwirt = {}.
+x11_sitzung | Option[*X11Sitzung] = /Nichts.
+x11         | Option[*dyn X11Treiber] = /Nichts.
+
+## ---------------------------------------------------------------------------
+## Verbinden
+## ---------------------------------------------------------------------------
+
+## Schreibt die Adresse der Funktion in das Zeigerfeld, dessen Bytes `ziel` sind
+X11Binde || (bibliothek | *N8; name | Text; ziel | []N8) -> Bool
+{
+    adresse | N64 = X11Lader/dlsym(bibliothek; name/daten).
+    wenn adresse == 0 ∨ ziel/länge != 8 { ergo unwahr. }
+    quelle | []N8 = ObjektAlsBytes(&adresse).
+    SpeicherKopieren(ziel/daten; quelle/daten; 8).
+    ergo wahr.
+}
+
+X11Laden || (f | *X11Funktionen) -> Bool
+{
+    datei | Text = »libX11.so.6«.
+    geladen | Option[*N8] = X11Lader/dlopen(datei/daten; 2).   ## RTLD_NOW
+    weiche geladen
+    {
+        /Nichts => {}
+        /Etwas(b) =>
+        {
+            ergo X11Binde(b; »XOpenDisplay«; ObjektAlsBytes(&f/öffne_anzeige))
+               ∧ X11Binde(b; »XDefaultScreen«; ObjektAlsBytes(&f/standard_schirm))
+               ∧ X11Binde(b; »XRootWindow«; ObjektAlsBytes(&f/wurzel_fenster))
+               ∧ X11Binde(b; »XDefaultVisual«; ObjektAlsBytes(&f/standard_art))
+               ∧ X11Binde(b; »XDefaultDepth«; ObjektAlsBytes(&f/standard_tiefe))
+               ∧ X11Binde(b; »XDefaultGC«; ObjektAlsBytes(&f/standard_stift))
+               ∧ X11Binde(b; »XBlackPixel«; ObjektAlsBytes(&f/schwarz))
+               ∧ X11Binde(b; »XInternAtom«; ObjektAlsBytes(&f/atom))
+               ∧ X11Binde(b; »XCreateSimpleWindow«; ObjektAlsBytes(&f/erzeuge_fenster))
+               ∧ X11Binde(b; »XDestroyWindow«; ObjektAlsBytes(&f/zerstöre_fenster))
+               ∧ X11Binde(b; »XSelectInput«; ObjektAlsBytes(&f/wähle_ereignisse))
+               ∧ X11Binde(b; »XMapWindow«; ObjektAlsBytes(&f/zeige_fenster))
+               ∧ X11Binde(b; »XSetWindowBackgroundPixmap«; ObjektAlsBytes(&f/hintergrund))
+               ∧ X11Binde(b; »XSetWMProtocols«; ObjektAlsBytes(&f/protokolle))
+               ∧ X11Binde(b; »XChangeProperty«; ObjektAlsBytes(&f/eigenschaft))
+               ∧ X11Binde(b; »XPending«; ObjektAlsBytes(&f/anstehend))
+               ∧ X11Binde(b; »XNextEvent«; ObjektAlsBytes(&f/nächstes))
+               ∧ X11Binde(b; »XPeekEvent«; ObjektAlsBytes(&f/spähe))
+               ∧ X11Binde(b; »XFilterEvent«; ObjektAlsBytes(&f/filtere))
+               ∧ X11Binde(b; »XFlush«; ObjektAlsBytes(&f/spüle))
+               ∧ X11Binde(b; »XRefreshKeyboardMapping«; ObjektAlsBytes(&f/belegung_erneuern))
+               ∧ X11Binde(b; »XLookupKeysym«; ObjektAlsBytes(&f/taste_zeichen))
+               ∧ X11Binde(b; »XLookupString«; ObjektAlsBytes(&f/taste_text))
+               ∧ X11Binde(b; »XInitImage«; ObjektAlsBytes(&f/bild_vorbereiten))
+               ∧ X11Binde(b; »XPutImage«; ObjektAlsBytes(&f/bild_senden))
+               ∧ X11Binde(b; »XkbSetDetectableAutoRepeat«; ObjektAlsBytes(&f/echte_wiederholung))
+               ∧ X11Binde(b; »XSupportsLocale«; ObjektAlsBytes(&f/sprache_geht))
+               ∧ X11Binde(b; »XSetLocaleModifiers«; ObjektAlsBytes(&f/sprach_zusätze))
+               ∧ X11Binde(b; »XOpenIM«; ObjektAlsBytes(&f/öffne_eingabe))
+               ∧ X11Binde(b; »XCreateIC«; ObjektAlsBytes(&f/erzeuge_kontext))
+               ∧ X11Binde(b; »XDestroyIC«; ObjektAlsBytes(&f/zerstöre_kontext))
+               ∧ X11Binde(b; »XSetICFocus«; ObjektAlsBytes(&f/kontext_fokus))
+               ∧ X11Binde(b; »XUnsetICFocus«; ObjektAlsBytes(&f/kontext_ohne_fokus))
+               ∧ X11Binde(b; »Xutf8LookupString«; ObjektAlsBytes(&f/kontext_text)).
+        }
+    }
+    ergo unwahr.
+}
+
+X11KanalVon || (maske | N64) -> X11Kanal
+{
+    wenn maske == 0 { ergo {}. }
+    stelle | N64 = 1.
+    solange (maske : stelle) % 2 == 0 { stelle *= 2. }
+    ergo { /stelle = stelle; /höchst = maske : stelle }.
+}
+
+## Ohne gesetzte Sprache (»C«) kennt Xlib nur Latin-1: dann die der Umgebung, sonst C.UTF-8
+X11Sprache || (s | *X11Sitzung)
+{
+    ## LC_CTYPE
+    weiche X11Lader/setlocale(0; /Nichts)
+    {
+        /Nichts => {}
+        /Etwas(jetzt) =>
+        {
+            wenn jetzt[0] != 67 ∨ jetzt[1] != 0 { ergo. }
+        }
+    }
+    leer | Text = »«.
+    utf8 | Text = »C.UTF-8«.
+    weiche X11Lader/setlocale(0; /Etwas(leer/daten))
+    {
+        /Nichts => { X11Lader/setlocale(0; /Etwas(utf8/daten)). }
+        /Etwas(neu) =>
+        {
+            wenn (neu[0] == 67 ∧ neu[1] == 0) ∨ s/f/sprache_geht() == 0
+            {
+                X11Lader/setlocale(0; /Etwas(utf8/daten)).
+            }
+        }
+    }
+}
+
+X11Atom || (s | *X11Sitzung; name | Text) -> N64
+{
+    ergo s/f/atom(s/anzeige; name/daten; 0).
+}
+
+## Lädt Xlib und verbindet mit dem Server aus `DISPLAY`; `/Nichts`, wenn das nicht geht
+X11Verbinden || () -> Option[*X11Sitzung]
+{
+    weiche x11_sitzung
+    {
+        /Etwas(s) => { wenn s/verbunden { ergo /Etwas(s). } }
+        /Nichts =>
+        {
+            neu; fehler |= Anfordern(X11Sitzung; &x11_wirt).
+            x11_sitzung = neu.
+        }
+    }
+    weiche x11_sitzung
+    {
+        /Nichts => {}
+        /Etwas(s) =>
+        {
+            wenn ¬X11Laden(&s/f) { ergo /Nichts. }
+            X11Sprache(s).
+            weiche s/f/öffne_anzeige(/Nichts)
+            {
+                /Nichts => { ergo /Nichts. }
+                /Etwas(anzeige) => { s/anzeige = anzeige. }
+            }
+            s/schirm = s/f/standard_schirm(s/anzeige).
+            s/tiefe = s/f/standard_tiefe(s/anzeige; s/schirm).
+            art | *X11Darstellung = s/f/standard_art(s/anzeige; s/schirm).
+            ## Nur Server, die Farben unmittelbar darstellen (TrueColor, DirectColor)
+            wenn art/klasse != 4 ∧ art/klasse != 5 { ergo /Nichts. }
+            s/rot = X11KanalVon(art/rot).
+            s/grün = X11KanalVon(art/grün).
+            s/blau = X11KanalVon(art/blau).
+            s/protokolle = X11Atom(s; »WM_PROTOCOLS«).
+            s/schließen = X11Atom(s; »WM_DELETE_WINDOW«).
+            s/name_neu = X11Atom(s; »_NET_WM_NAME«).
+            s/utf8 = X11Atom(s; »UTF8_STRING«).
+            ## Gehaltene Tasten ohne vorgetäuschtes Loslassen wiederholen
+            s/f/echte_wiederholung(s/anzeige; 1; /Nichts).
+            leer | Text = »«.
+            s/f/sprach_zusätze(leer/daten).
+            s/eingabe = s/f/öffne_eingabe(s/anzeige; /Nichts; /Nichts; /Nichts).
+            s/verbunden = wahr.
+            ergo /Etwas(s).
+        }
+    }
+    ergo /Nichts.
+}
+
+## ---------------------------------------------------------------------------
+## Ereignisse
+## ---------------------------------------------------------------------------
+
+X11Zahl || (e | *X11Ereignis; versatz | N64) -> G32
+{
+    ergo LeseWert(G32; ObjektAlsBytes(e); versatz).
+}
+
+X11Wort || (e | *X11Ereignis; versatz | N64) -> N64
+{
+    ergo LeseWert(N64; ObjektAlsBytes(e); versatz).
+}
+
+X11FensterNummer || (z | *FensterZustand) -> N64
+{
+    weiche z/griff
+    {
+        /X11 { /anzeige = *; /fenster = w } => { ergo w. }
+        sonst => { ergo 0. }
+    }
+    ergo 0.
+}
+
+X11Suche || (fenster | N64) -> Option[*FensterZustand]
+{
+    lauf | Option[*FensterZustand] = fenster_erstes.
+    solange wahr
+    {
+        weiche lauf
+        {
+            /Nichts => { raus. }
+            /Etwas(z) =>
+            {
+                wenn X11FensterNummer(z) == fenster { ergo /Etwas(z). }
+                lauf = z/nächstes.
+            }
+        }
+    }
+    ergo /Nichts.
+}
+
+## Die Taste zum Zeichen der unbelegten Taste (`XKeysym`)
+X11Taste || (zeichen | N64) -> Taste
+{
+    weiche zeichen
+    {
+        97 => { ergo /A. } 98 => { ergo /B. } 99 => { ergo /C. } 100 => { ergo /D. }
+        101 => { ergo /E. } 102 => { ergo /F. } 103 => { ergo /G. } 104 => { ergo /H. }
+        105 => { ergo /I. } 106 => { ergo /J. } 107 => { ergo /K. } 108 => { ergo /L. }
+        109 => { ergo /M. } 110 => { ergo /N. } 111 => { ergo /O. } 112 => { ergo /P. }
+        113 => { ergo /Q. } 114 => { ergo /R. } 115 => { ergo /S. } 116 => { ergo /T. }
+        117 => { ergo /U. } 118 => { ergo /V. } 119 => { ergo /W. } 120 => { ergo /X. }
+        121 => { ergo /Y. } 122 => { ergo /Z. }
+        48 => { ergo /Ziffer0. } 49 => { ergo /Ziffer1. } 50 => { ergo /Ziffer2. }
+        51 => { ergo /Ziffer3. } 52 => { ergo /Ziffer4. } 53 => { ergo /Ziffer5. }
+        54 => { ergo /Ziffer6. } 55 => { ergo /Ziffer7. } 56 => { ergo /Ziffer8. }
+        57 => { ergo /Ziffer9. }
+        32 => { ergo /Leertaste. }
+        65288 => { ergo /Rücktaste. }
+        65289 => { ergo /Tabulator. } 65056 => { ergo /Tabulator. }
+        65293 => { ergo /Eingabe. } 65421 => { ergo /Eingabe. }
+        65307 => { ergo /Escape. }
+        65535 => { ergo /Entfernen. } 65439 => { ergo /Entfernen. }
+        65379 => { ergo /Einfügen. } 65438 => { ergo /Einfügen. }
+        65360 => { ergo /Pos1. } 65429 => { ergo /Pos1. }
+        65367 => { ergo /Ende. } 65436 => { ergo /Ende. }
+        65365 => { ergo /BildAuf. } 65434 => { ergo /BildAuf. }
+        65366 => { ergo /BildAb. } 65435 => { ergo /BildAb. }
+        65361 => { ergo /Links. } 65430 => { ergo /Links. }
+        65362 => { ergo /Hoch. } 65431 => { ergo /Hoch. }
+        65363 => { ergo /Rechts. } 65432 => { ergo /Rechts. }
+        65364 => { ergo /Runter. } 65433 => { ergo /Runter. }
+        ## Ziffernblock mit Num-Feststellung
+        65456 => { ergo /Num0. } 65457 => { ergo /Num1. } 65458 => { ergo /Num2. }
+        65459 => { ergo /Num3. } 65460 => { ergo /Num4. } 65461 => { ergo /Num5. }
+        65462 => { ergo /Num6. } 65463 => { ergo /Num7. } 65464 => { ergo /Num8. }
+        65465 => { ergo /Num9. }
+        65450 => { ergo /NumMal. } 65451 => { ergo /NumPlus. } 65453 => { ergo /NumMinus. }
+        65452 => { ergo /NumKomma. } 65454 => { ergo /NumKomma. } 65455 => { ergo /NumGeteilt. }
+        65470 => { ergo /F1. } 65471 => { ergo /F2. } 65472 => { ergo /F3. } 65473 => { ergo /F4. }
+        65474 => { ergo /F5. } 65475 => { ergo /F6. } 65476 => { ergo /F7. } 65477 => { ergo /F8. }
+        65478 => { ergo /F9. } 65479 => { ergo /F10. } 65480 => { ergo /F11. } 65481 => { ergo /F12. }
+        65505 => { ergo /Umschalt. } 65506 => { ergo /Umschalt. }
+        65507 => { ergo /Strg. } 65508 => { ergo /Strg. }
+        65513 => { ergo /Alt. } 65514 => { ergo /Alt. } 65027 => { ergo /Alt. }
+        65509 => { ergo /Feststell. }
+        sonst => { ergo /Unbekannt. }
+    }
+    ergo /Unbekannt.
+}
+
+impl X11Sitzung
+{
+    ## Die Taste eines Tastenereignisses nach der Belegung
+    TasteVon || (*ego; e | *X11Ereignis; zustand | N32) -> Taste
+    {
+        zeichen | N64 = ego/f/taste_zeichen(e; 0).
+        ## Auf dem Ziffernblock entscheidet die Num-Feststellung (Mod2) über die zweite Ebene
+        wenn zeichen >= 65408 ∧ zeichen <= 65469 ∧ (zustand : 16) % 2 == 1
+        {
+            zweites | N64 = ego/f/taste_zeichen(e; 1).
+            wenn zweites >= 65450 ∧ zweites <= 65465 { zeichen = zweites. }
+        }
+        taste | Taste = X11Taste(zeichen).
+        ## Belegungen wie die französische haben die Ziffern erst mit Umschalt
+        wenn taste == /Unbekannt
+        {
+            zweites | N64 = ego/f/taste_zeichen(e; 1).
+            wenn zweites >= 48 ∧ zweites <= 57 { taste = X11Taste(zweites). }
+        }
+        ergo taste.
+    }
+
+    ## Meldet die geschriebenen Zeichen; die Eingabemethode setzt Tottasten zusammen
+    Text || (*ego; z | *FensterZustand; e | *X11Ereignis)
+    {
+        puffer | [64]N8 = {}.
+        zeichen | N64 = 0.
+        anzahl | G32 = 0.
+        weiche z/eingabekontext
+        {
+            /Etwas(kontext) =>
+            {
+                status | G32 = 0.
+                anzahl = ego/f/kontext_text(kontext; e; puffer/daten; 64; &zeichen; &status).
+                ## XLookupChars, XLookupBoth
+                wenn status != 2 ∧ status != 4 { ergo. }
+                text | Text = { /daten = puffer/daten; /länge = N64(anzahl) }.
+                für c | text/Zeichen()
+                {
+                    wenn c >= 32 ∧ c != 127 { FensterMelde(z; /TextEingabe(c)). }
+                }
+            }
+            /Nichts =>
+            {
+                ## Ohne Eingabemethode liefert Xlib Latin-1; alles darüber steht im Zeichen selbst
+                anzahl = ego/f/taste_text(e; puffer/daten; 64; &zeichen; /Nichts).
+                wenn zeichen >= 16777216 ∧ zeichen < 17891328
+                {
+                    FensterMelde(z; /TextEingabe(N32(zeichen - 16777216))).
+                    ergo.
+                }
+                für i | 0..N64(anzahl)
+                {
+                    c | N32 = N32(puffer[i]).
+                    wenn c >= 32 ∧ c != 127 { FensterMelde(z; /TextEingabe(c)). }
+                }
+            }
+        }
+    }
+
+    ## `e` ist das Ereignis, wie es ankam: die Eingabemethode setzt nach einer Tottaste die
+    ## Tastennummer im Original auf 0
+    Tastendruck || (*ego; z | *FensterZustand; e | *X11Ereignis; gedrückt | Bool)
+    {
+        zustand | N32 = N32(X11Wort(e; 80) % 4294967296).
+        nummer | N32 = N32(X11Wort(e; 80) : 4294967296).
+        zeit | N64 = X11Wort(e; 56).
+        ## Nummer 0: eine Eingabemethode liefert nur Text nach
+        wenn nummer != 0 ∧ nummer < 256
+        {
+            doppelt | Bool = gedrückt ∧ nummer == ego/letzte_taste ∧ zeit == ego/letzte_zeit ∧ zeit != 0.
+            wenn ¬doppelt
+            {
+                taste | Taste = ego/TasteVon(e; zustand).
+                t | Tastenereignis = {
+                    /taste = taste;
+                    /umschalt = zustand % 2 == 1;
+                    /strg = (zustand : 4) % 2 == 1;
+                    /alt = (zustand : 8) % 2 == 1;
+                    /wiederholt = gedrückt ∧ ego/gehalten[N64(nummer)]
+                }.
+                ## Der Zustand gilt vor dem Ereignis: die Zusatztaste selbst fehlt bzw. steht noch darin
+                wenn taste == /Umschalt { t/umschalt = gedrückt. }
+                wenn taste == /Strg { t/strg = gedrückt. }
+                wenn taste == /Alt { t/alt = gedrückt. }
+                ego/gehalten[N64(nummer)] = gedrückt.
+                wenn gedrückt
+                {
+                    ego/letzte_taste = nummer.
+                    ego/letzte_zeit = zeit.
+                    FensterMelde(z; /TasteGedrückt(t)).
+                }
+                sonst { FensterMelde(z; /TasteLosgelassen(t)). }
+            }
+        }
+    }
+
+    ## Knöpfe 4 bis 7 sind das Rad; X11 fängt die Maus selbst, solange ein Knopf gehalten wird
+    Knopf || (*ego; z | *FensterZustand; e | *X11Ereignis; gedrückt | Bool)
+    {
+        x | G32 = X11Zahl(e; 64).
+        y | G32 = X11Zahl(e; 68).
+        nummer | N64 = X11Wort(e; 80) : 4294967296.
+        wenn nummer >= 4 ∧ nummer <= 7
+        {
+            wenn ¬gedrückt { ergo. }
+            r | Radereignis = { /x = x; /y = y }.
+            weiche nummer
+            {
+                4 => { r/dy = 1,0. }
+                5 => { r/dy = -1,0. }
+                6 => { r/dx = -1,0. }
+                sonst => { r/dx = 1,0. }
+            }
+            FensterMelde(z; /MausRad(r)).
+            ergo.
+        }
+        knopf | Mausknopf = /Links.
+        weiche nummer
+        {
+            1 => {}
+            2 => { knopf = /Mitte. }
+            3 => { knopf = /Rechts. }
+            8 => { knopf = /Zurück. }
+            9 => { knopf = /Vor. }
+            sonst => { ergo. }
+        }
+        FensterMelde(z; /MausTaste({ /knopf = knopf; /gedrückt = gedrückt; /x = x; /y = y })).
+    }
+
+    Fokus || (*ego; z | *FensterZustand; e | *X11Ereignis; bekommen | Bool)
+    {
+        ## Fangen und Freigeben der Tastatur (NotifyGrab, NotifyUngrab) und der Zeiger allein
+        ## (NotifyPointer) ändern nicht, welches Fenster die Tastatur bekommt
+        art | G32 = X11Zahl(e; 40).
+        wenn art == 1 ∨ art == 2 ∨ X11Zahl(e; 44) == 5 { ergo. }
+        wenn ¬bekommen
+        {
+            für i | N64(0)..N64(256) { ego/gehalten[i] = unwahr. }
+        }
+        weiche z/eingabekontext
+        {
+            /Etwas(kontext) =>
+            {
+                wenn bekommen { ego/f/kontext_fokus(kontext). }
+                sonst { ego/f/kontext_ohne_fokus(kontext). }
+            }
+            /Nichts => {}
+        }
+        FensterMelde(z; /Fokus(bekommen)).
+    }
+
+    Verarbeite || (*ego; e | *X11Ereignis)
+    {
+        art | G32 = X11Zahl(e; 0).
+        angekommen | X11Ereignis = *e.
+        gefiltert | Bool = ego/f/filtere(e; 0) != 0.
+        ## MappingNotify: die Belegung der Tastatur hat sich geändert
+        wenn art == 34 { ego/f/belegung_erneuern(e). ergo. }
+        gefunden | Option[*FensterZustand] = X11Suche(X11Wort(e; 32)).
+        weiche gefunden
+        {
+            /Nichts => {}
+            /Etwas(z) =>
+            {
+                weiche art
+                {
+                    2 =>
+                    {
+                        ego/Tastendruck(z; &angekommen; wahr).
+                        ## Mit Alt (Mod1) entsteht wie unter Windows kein Text
+                        wenn ¬gefiltert ∧ (X11Wort(e; 80) : 8) % 2 == 0 { ego/Text(z; e). }
+                    }
+                    3 => { ego/Tastendruck(z; &angekommen; unwahr). }
+                    4 => { ego/Knopf(z; e; wahr). }
+                    5 => { ego/Knopf(z; e; unwahr). }
+                    6 => { FensterMelde(z; /MausBewegt { /x = X11Zahl(e; 64); /y = X11Zahl(e; 68) }). }
+                    9 => { ego/Fokus(z; e; wahr). }
+                    10 => { ego/Fokus(z; e; unwahr). }
+                    12 =>   ## Expose: erst beim letzten der Reihe zeichnen
+                    {
+                        wenn X11Zahl(e; 56) == 0 { ego/Zeichnen(z). }
+                    }
+                    17 => { z/offen = unwahr. }   ## DestroyNotify
+                    22 =>   ## ConfigureNotify
+                    {
+                        b | N64 = N64(X11Zahl(e; 56)).
+                        h | N64 = N64(X11Zahl(e; 60)).
+                        wenn b != z/breite ∨ h != z/höhe
+                        {
+                            z/breite = b.
+                            z/höhe = h.
+                            FensterMelde(z; /GrößeGeändert { /breite = b; /höhe = h }).
+                        }
+                    }
+                    33 =>   ## ClientMessage: der Schließen-Knopf des Fensterverwalters
+                    {
+                        wenn X11Wort(e; 40) == ego/protokolle ∧ X11Wort(e; 56) == ego/schließen
+                        {
+                            z/offen = unwahr.
+                            FensterMelde(z; /Schließen).
+                        }
+                    }
+                    sonst => {}
+                }
+            }
+        }
+    }
+
+    ## Skaliert das Bild mit nächstem Nachbarn auf die Fläche, im Pixelformat des Servers
+    Skaliere || (*ego; z | *FensterZustand) -> Bool
+    {
+        anzahl | N64 = z/breite * z/höhe.
+        wenn z/skaliert/länge != anzahl
+        {
+            z/skaliert/Leeren().
+            fehler | Fehler = z/skaliert/VersucheReserviere(anzahl).
+            wenn fehler/IstNio() { ergo unwahr. }
+            für i | 0..anzahl { z/skaliert/Anhängen(0). }
+        }
+        quelle | []Farbe = z/bild/Sicht().
+        ziel | []N32 = z/skaliert/Sicht().
+        bytes | []N8 = AlsBytes(ziel).
+        vorige | N64 = z/bild_höhe.
+        für y | 0..z/höhe
+        {
+            qy | N64 = y * z/bild_höhe : z/höhe.
+            zeile | N64 = y * z/breite.
+            wenn qy == vorige
+            {
+                SpeicherKopieren(bytes/daten + zeile * 4; bytes/daten + (zeile - z/breite) * 4; z/breite * 4).
+            }
+            sonst
+            {
+                für x | 0..z/breite
+                {
+                    f | Farbe = quelle[qy * z/bild_breite + x * z/bild_breite : z/breite].
+                    farbe_server | N64 = N64(f/r) * ego/rot/höchst : 255 * ego/rot/stelle
+                        + N64(f/g) * ego/grün/höchst : 255 * ego/grün/stelle
+                        + N64(f/b) * ego/blau/höchst : 255 * ego/blau/stelle.
+                    ziel[zeile + x] = N32(farbe_server).
+                }
+            }
+            vorige = qy.
+        }
+        ergo wahr.
+    }
+}
+
+impl X11Treiber für X11Sitzung
+{
+    Abholen || (*ego)
+    {
+        solange ego/f/anstehend(ego/anzeige) > 0
+        {
+            e | X11Ereignis = {}.
+            ego/f/nächstes(ego/anzeige; &e).
+            ego/Verarbeite(&e).
+        }
+    }
+
+    ## `XPeekEvent` wartet, bis etwas ansteht, und lässt es in der Schlange
+    Warten || (*ego)
+    {
+        e | X11Ereignis = {}.
+        ego/f/spähe(ego/anzeige; &e).
+    }
+
+    Zeichnen || (*ego; z | *FensterZustand)
+    {
+        fenster | N64 = X11FensterNummer(z).
+        wenn fenster == 0 ∨ z/bild_breite == 0 ∨ z/breite == 0 ∨ z/höhe == 0 { ergo. }
+        wenn ¬ego/Skaliere(z) { ergo. }
+        pixel | []N32 = z/skaliert/Sicht().
+        bild | X11Bild = {}.
+        bild/breite = G32(z/breite).
+        bild/höhe = G32(z/höhe).
+        bild/art = 2.           ## ZPixmap
+        bild/daten = /Etwas(pixel/daten).
+        bild/einheit = 32.
+        bild/auffüllung = 32.
+        bild/tiefe = ego/tiefe.
+        bild/zeile = G32(z/breite * 4).
+        bild/bits_je_pixel = 32.
+        bild/rot = ego/rot/höchst * ego/rot/stelle.
+        bild/grün = ego/grün/höchst * ego/grün/stelle.
+        bild/blau = ego/blau/höchst * ego/blau/stelle.
+        wenn ego/f/bild_vorbereiten(&bild) == 0 { ergo. }
+        ## Ab jetzt füllt der Server die Fläche nicht mehr schwarz, sonst flackert es
+        ego/f/hintergrund(ego/anzeige; fenster; 0).
+        stift | [*]N8 = ego/f/standard_stift(ego/anzeige; ego/schirm).
+        ego/f/bild_senden(ego/anzeige; fenster; stift; &bild; 0; 0; 0; 0; N32(z/breite); N32(z/höhe)).
+        ego/f/spüle(ego/anzeige).
+    }
+
+    Schließen || (*ego; z | *FensterZustand)
+    {
+        weiche z/eingabekontext
+        {
+            /Etwas(kontext) => { ego/f/zerstöre_kontext(kontext). }
+            /Nichts => {}
+        }
+        z/eingabekontext = /Nichts.
+        fenster | N64 = X11FensterNummer(z).
+        wenn fenster != 0
+        {
+            ego/f/zerstöre_fenster(ego/anzeige; fenster).
+            ego/f/spüle(ego/anzeige).
+        }
+        FensterAushängen(z).
+    }
+}
+
+## ---------------------------------------------------------------------------
+## Die Seite von »std/fenster.sss«
+## ---------------------------------------------------------------------------
+
+FensterOsVorhanden || () -> Bool
+{
+    weiche X11Verbinden()
+    {
+        /Etwas(*) => { ergo wahr. }
+        /Nichts => {}
+    }
+    ergo unwahr.
+}
+
+FensterOsÖffnen || (z | *FensterZustand; titel | Text; breite | N64; höhe | N64; sichtbar | Bool) -> Fehler
+{
+    ## Koordinaten haben in X11 16 Bit mit Vorzeichen
+    wenn breite > 32767 ∨ höhe > 32767 { ergo /UngültigeGröße. }
+    name | Liste[N8] = {}.
+    final name/Freigeben().
+    OsText(titel; &name) oder_ergo.
+    n | []N8 = name/Sicht().
+
+    weiche X11Verbinden()
+    {
+        /Nichts => { ergo /NichtUnterstützt. }
+        /Etwas(s) =>
+        {
+            x11 = /Etwas(s).
+            wurzel | N64 = s/f/wurzel_fenster(s/anzeige; s/schirm).
+            schwarz | N64 = s/f/schwarz(s/anzeige; s/schirm).
+            fenster | N64 = s/f/erzeuge_fenster(s/anzeige; wurzel; 0; 0; N32(breite); N32(höhe); 0; schwarz; schwarz).
+            ## Tasten, Knöpfe, Bewegung, Neuzeichnen, Größe und Fokus
+            s/f/wähle_ereignisse(s/anzeige; fenster; 2261071).
+            schließen | N64 = s/schließen.
+            s/f/protokolle(s/anzeige; fenster; &schließen; 1).
+            ## 39 ist WM_NAME, für ältere Fensterverwalter; PropModeReplace
+            länge | G32 = G32(n/länge - 1).
+            s/f/eigenschaft(s/anzeige; fenster; 39; s/utf8; 8; 0; n/daten; länge).
+            s/f/eigenschaft(s/anzeige; fenster; s/name_neu; s/utf8; 8; 0; n/daten; länge).
+
+            weiche s/eingabe
+            {
+                /Etwas(eingabe) =>
+                {
+                    stil | Text = »inputStyle«.
+                    kunde | Text = »clientWindow«.
+                    fokus | Text = »focusWindow«.
+                    ## XIMPreeditNothing | XIMStatusNothing
+                    z/eingabekontext = s/f/erzeuge_kontext(eingabe; stil/daten; 1032; kunde/daten; fenster;
+                        fokus/daten; fenster; /Nichts).
+                }
+                /Nichts => {}
+            }
+
+            z/griff = /X11 { /anzeige = s/anzeige; /fenster = fenster }.
+            z/breite = breite.
+            z/höhe = höhe.
+            z/nächstes = fenster_erstes.
+            fenster_erstes = /Etwas(z).
+            wenn sichtbar { s/f/zeige_fenster(s/anzeige; fenster). }
+            s/f/spüle(s/anzeige).
+            ergo /KeinFehler.
+        }
+    }
+    ergo /NichtUnterstützt.
+}
+
+FensterOsSchließen || (z | *FensterZustand)
+{
+    weiche x11
+    {
+        /Etwas(t) => { t/Schließen(z). }
+        /Nichts => {}
+    }
+}
+
+FensterOsAbholen || ()
+{
+    weiche x11
+    {
+        /Etwas(t) => { t/Abholen(). }
+        /Nichts => {}
+    }
+}
+
+FensterOsWarten || ()
+{
+    weiche x11
+    {
+        /Etwas(t) => { t/Warten(). }
+        /Nichts => {}
+    }
+}
+
+FensterOsZeichnen || (z | *FensterZustand)
+{
+    weiche x11
+    {
+        /Etwas(t) => { t/Zeichnen(z). }
+        /Nichts => {}
+    }
+}
+
+FensterOsKopieren || (ziel | [*]Farbe; quelle | [*]Farbe; bytes | N64)
+{
+    zu | []Farbe = { /daten = ziel; /länge = bytes : 4 }.
+    von | []Farbe = { /daten = quelle; /länge = bytes : 4 }.
+    zu_bytes | []N8 = AlsBytes(zu).
+    von_bytes | []N8 = AlsBytes(von).
+    SpeicherKopieren(zu_bytes/daten; von_bytes/daten; bytes).
+}

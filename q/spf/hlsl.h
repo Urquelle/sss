@@ -40,7 +40,7 @@ typedef struct SPF_hlsl_auftrag_t
     SPF_hlsl_routinen_t* routinen;
     SPF_hlsl_aufrufe_t* aufrufe;
     SEM_datentyp_t* shader; // die Schablone mit den Uniforms
-    g32 scheitel;           // IR-Routinen der beiden Methoden
+    g32 vertex;           // IR-Routinen der beiden Methoden
     g32 fragment;
     SPF_spanne_t spanne;    // Ort des `impl`, für Meldungen ohne eigenen Ort
 } SPF_hlsl_auftrag_t;

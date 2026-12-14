@@ -18,6 +18,7 @@ const ohneWasm = {
     bedingte_uebersetzung: fremd,
     dateisystem: fremd, // Dateien, Uhr und Prozesse kommen vom Betriebssystem
     faeden_vm: fäden,
+    fenster: fremd, // Fenster kommen vom Betriebssystem
     fremd,
     fremd_bereich: fremd,
     fremd_callback: fremd,

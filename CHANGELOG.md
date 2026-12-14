@@ -7,6 +7,7 @@ Das Format orientiert sich an [Keep a Changelog](https://keepachangelog.com/de/1
 ## [Unreleased]
 
 ### Hinzugefügt
+- **`std/fenster.sss` unter Linux mit X11 (`sss-heb.5`), in VM und nativ:** dieselbe Schnittstelle wie unter Win32, samt Tastatur mit Eingabemethode (Tottasten), Maus, Rad und `Oberflächengriff` `/X11`. `libX11.so.6` wird erst zur Laufzeit geladen; ohne X-Server liefert `Öffnen` `NichtUnterstützt`. In WebAssembly wird ein Programm mit `Fenster/Öffnen` jetzt beim Bauen abgelehnt. `Dockerfile.linux` prüft mit Xvfb.
 - **`std/grafik/d3d12.sss` (`sss-heb.9`), Windows:** `D3D12Grafikeinheit` erfüllt den Vertrag `Grafikeinheit` auf der Grafikkarte oder mit WARP, mit Swapchain für Fenster und D3D12-Prüfschicht; Shader kommen aus dem HLSL-Übersetzer. Außerhalb von Windows liefert `Neu` `NichtUnterstützt`. Beispiel `d/beispiel_d3d12.sss`; `d/beispiel_wuerfel.sss` zeichnet damit, wenn möglich.
 - **Shader-Übersetzer nach HLSL (`sss-heb.8`):** `#lade "std/grafik/hlsl.sss"` übersetzt jedes `impl Shader` nach Shader Model 5.1; `shader/HlslQuelle()` liefert die Quelle. Was sich nicht übersetzen lässt, ist ein Erstellungsfehler mit Fundstelle. Neu in `std/speicher.sss`: `ObjektAlsBytes`. Beispiel `d/beispiel_hlsl.sss`.
 - **C-Funktionszeiger `fremd (…) -> R` (`sss-heb.7`), in VM und nativ:** SSS ruft Zeiger, die C liefert (Rückgabe, Ausgabeparameter, Tabellen wie bei COM, `GetProcAddress`), mit denselben Typregeln wie `fremd`-Routinen samt Schablonen als Wert. Beispiel `d/beispiel_fremd_zeiger.sss`.
@@ -15,6 +16,7 @@ Das Format orientiert sich an [Keep a Changelog](https://keepachangelog.com/de/1
 - **Generische Typen mit Routinentypen als Argument (`sss-86x`):** `Option[(D32) -> D32]` und `Option[(G32) -> G32]` galten als derselbe Typ; die Folge waren falsche Typfehler oder ein Aufruf mit fremder Signatur.
 
 ### Geändert
+- **Vertex statt Scheitel:** Die Shader-Methode heißt `Vertex`, ebenso `Vertexeingabe`, `Vertexausgabe`, `Vertexlayout`, `Vertexattribut` und `Grafikeinheit/SetzeVertexpuffer`. Bestehende Shader müssen umbenannt werden. `Fragment` (der Pixel-Shader) bleibt.
 - **Ein Frame heißt Einzelbild (`sss-heb.6`):** `Grafikeinheit/RahmenBeginnen` und `RahmenBeenden` heißen jetzt `EinzelbildBeginnen` und `EinzelbildBeenden`, ebenso die Meldungen der `Softwaregrafikeinheit`.
 
 ## [0.25.0] - 2026-12-13

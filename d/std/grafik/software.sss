@@ -53,8 +53,8 @@ SoftZustand || schablone
     sichtfeld     | Sichtfeld.
     bereich       | Schnittbereich.
     rohrleitung   | Option[Rohrleitungsgriff].
-    scheitel      | Option[Puffergriff].
-    scheitel_ab   | N64.
+    vertex      | Option[Puffergriff].
+    vertex_ab   | N64.
     index         | Option[Puffergriff].
     index_art     | Indexart.
     bindungen     | [4]Option[SoftBindung].
@@ -103,7 +103,7 @@ Rasterauftrag || schablone
     bis_y     | G64.
 }
 
-## Ein Scheitel auf dem Bildschirm; x und y in 1/256 Pixel
+## Ein Vertex auf dem Bildschirm; x und y in 1/256 Pixel
 Rasterecke || schablone
 {
     x, y  | G64.
@@ -133,14 +133,14 @@ RasterEndlich || (ort | *Vek4) -> Bool
 }
 
 ## Schneidet das Vieleck an einer Ebene (Sutherland-Hodgman) und gibt die neue Eckenzahl zurück
-RasterSchneide || (von | []Scheitelausgabe; anzahl | N64; nach | []Scheitelausgabe;
+RasterSchneide || (von | []Vertexausgabe; anzahl | N64; nach | []Vertexausgabe;
                    ebene | N64; übergaben | N64) -> N64
 {
     neu | N64 = 0.
     für i | 0..anzahl
     {
-        a | *Scheitelausgabe = &von[i].
-        b | *Scheitelausgabe = &von[(i + 1) % anzahl].
+        a | *Vertexausgabe = &von[i].
+        b | *Vertexausgabe = &von[(i + 1) % anzahl].
         da | D32 = RasterAbstand(&a/ort; ebene).
         db | D32 = RasterAbstand(&b/ort; ebene).
         wenn da >= 0
@@ -152,8 +152,8 @@ RasterSchneide || (von | []Scheitelausgabe; anzahl | N64; nach | []Scheitelausga
         {
             ## Immer von innen nach außen gerechnet: zwei Dreiecke an derselben Kante treffen
             ## so denselben Punkt
-            innen | *Scheitelausgabe = a.
-            außen | *Scheitelausgabe = b.
+            innen | *Vertexausgabe = a.
+            außen | *Vertexausgabe = b.
             t | D32 = 0.
             wenn da >= 0
             {
@@ -165,7 +165,7 @@ RasterSchneide || (von | []Scheitelausgabe; anzahl | N64; nach | []Scheitelausga
                 außen = a.
                 t = db : (db - da).
             }
-            schnitt | Scheitelausgabe = {}.
+            schnitt | Vertexausgabe = {}.
             schnitt/ort = innen/ort/Mischen(außen/ort; t).
             für k | 0..übergaben
             {
@@ -337,14 +337,14 @@ RasterDreieck || (auftrag | *Rasterauftrag; ein | *Fragmenteingabe;
 }
 
 ## Beschneidet ein Dreieck im Clip-Raum und rastert das entstandene Vieleck als Fächer
-RasterBeschneide || (auftrag | *Rasterauftrag; ein | *Fragmenteingabe; drei | []Scheitelausgabe)
+RasterBeschneide || (auftrag | *Rasterauftrag; ein | *Fragmenteingabe; drei | []Vertexausgabe)
 {
     für i | 0..3
     {
         wenn ¬RasterEndlich(&drei[i]/ort) { ergo. }
     }
-    hilfe_feld | [10]Scheitelausgabe = {}.
-    hilfe | []Scheitelausgabe = { /daten = hilfe_feld/daten; /länge = 10 }.
+    hilfe_feld | [10]Vertexausgabe = {}.
+    hilfe | []Vertexausgabe = { /daten = hilfe_feld/daten; /länge = 10 }.
     anzahl | N64 = 3.
     für ebene | N64(0)..6
     {
@@ -363,7 +363,7 @@ RasterBeschneide || (auftrag | *Rasterauftrag; ein | *Fragmenteingabe; drei | []
     feld | Sichtfeld = auftrag/sichtfeld.
     für i | 0..anzahl
     {
-        s | *Scheitelausgabe = &drei[i].
+        s | *Vertexausgabe = &drei[i].
         wenn ¬(s/ort/w > 0) { ergo. }
         rw | D32 = 1 : s/ort/w.
         sx | D32 = feld/x + (s/ort/x * rw + 1) * 0,5 * feld/breite.
@@ -381,10 +381,10 @@ RasterBeschneide || (auftrag | *Rasterauftrag; ein | *Fragmenteingabe; drei | []
 }
 
 ## ---------------------------------------------------------------------------
-## Scheitel holen
+## Vertices holen
 ## ---------------------------------------------------------------------------
 
-## `bytes` beginnt beim Scheitel
+## `bytes` beginnt beim Vertex
 AttributLies || (format | Attributformat; bytes | []N8) -> Vek4
 {
     gelesen | Vek4 = { /x = 0; /y = 0; /z = 0; /w = 1 }.
@@ -499,7 +499,7 @@ impl Softwaregrafikeinheit
         t/tiefen/Freigeben().
     }
 
-    ## Zeichnet `anzahl` Scheitel als Dreiecksliste
+    ## Zeichnet `anzahl` Vertices als Dreiecksliste
     Raster || (*ego; anzahl | N64; erster | N64; indiziert | Bool; basis | G64)
     {
         ego/Durchgangsprüfung().
@@ -518,14 +518,14 @@ impl Softwaregrafikeinheit
         ecke_ende | N64 = 0.
         wenn rohr/layout/anzahl > 0
         {
-            weiche z/scheitel
+            weiche z/vertex
             {
-                /Nichts   => { StdKern/Panik(»Grafikeinheit: kein Scheitelpuffer gesetzt«). }
+                /Nichts   => { StdKern/Panik(»Grafikeinheit: kein Vertexpuffer gesetzt«). }
                 /Etwas(p) => { ecken = SoftPufferBytes(ego/puffer/Zeiger(p/kennung; p/generation)). }
             }
             für i | 0..rohr/layout/anzahl
             {
-                a | Scheitelattribut = rohr/layout/attribute[i].
+                a | Vertexattribut = rohr/layout/attribute[i].
                 ende | N64 = a/versatz + AttributGröße(a/format).
                 wenn ende > ecke_ende { ecke_ende = ende. }
             }
@@ -619,9 +619,9 @@ impl Softwaregrafikeinheit
             }
         }
 
-        drei_feld | [10]Scheitelausgabe = {}.
-        drei | []Scheitelausgabe = { /daten = drei_feld/daten; /länge = 10 }.
-        eingabe | Scheiteleingabe = {}.
+        drei_feld | [10]Vertexausgabe = {}.
+        drei | []Vertexausgabe = { /daten = drei_feld/daten; /länge = 10 }.
+        eingabe | Vertexeingabe = {}.
         für d | 0..anzahl : 3
         {
             für e | 0..3
@@ -634,25 +634,25 @@ impl Softwaregrafikeinheit
                     wenn folge_breite == 4 { roh = LeseWert(N32; folge; stelle * 4). }
                     sonst { roh = LeseWert(N16; folge; stelle * 2). }
                     mit_basis | G64 = G64(roh) + basis.
-                    wenn mit_basis < 0 { StdKern/Panik(»Grafikeinheit: Scheitelnummer unter null«). }
+                    wenn mit_basis < 0 { StdKern/Panik(»Grafikeinheit: Vertexnummer unter null«). }
                     nummer = N64(mit_basis).
                 }
                 eingabe/nummer = N32(nummer).
                 wenn rohr/layout/anzahl > 0
                 {
-                    anfang | N64 = z/scheitel_ab + nummer * rohr/layout/abstand.
+                    anfang | N64 = z/vertex_ab + nummer * rohr/layout/abstand.
                     wenn anfang > ecken/länge ∨ ecken/länge - anfang < ecke_ende
                     {
-                        StdKern/Panik(»Grafikeinheit: Scheitel hinter dem Ende des Scheitelpuffers«).
+                        StdKern/Panik(»Grafikeinheit: Vertex hinter dem Ende des Vertexpuffers«).
                     }
                     für i | 0..rohr/layout/anzahl
                     {
-                        a | Scheitelattribut = rohr/layout/attribute[i].
+                        a | Vertexattribut = rohr/layout/attribute[i].
                         bytes | []N8 = { /daten = ecken/daten + anfang + a/versatz; /länge = AttributGröße(a/format) }.
                         eingabe/werte[i] = AttributLies(a/format; bytes).
                     }
                 }
-                drei[e] = shader/Scheitel(&eingabe).
+                drei[e] = shader/Vertex(&eingabe).
             }
             RasterBeschneide(&auftrag; &fragment; drei).
         }
@@ -789,10 +789,10 @@ impl Grafikeinheit für Softwaregrafikeinheit
         wenn b/layout/anzahl > 8 { StdKern/Panik(»Grafikeinheit: höchstens 8 Attribute«). }
         für i | 0..b/layout/anzahl
         {
-            a | Scheitelattribut = b/layout/attribute[i].
+            a | Vertexattribut = b/layout/attribute[i].
             wenn a/versatz > b/layout/abstand ∨ b/layout/abstand - a/versatz < AttributGröße(a/format)
             {
-                StdKern/Panik(»Grafikeinheit: ein Attribut ragt über den Scheitel hinaus«).
+                StdKern/Panik(»Grafikeinheit: ein Attribut ragt über den Vertex hinaus«).
             }
         }
         k; g; f |= ego/rohrleitungen/VersucheLege(b; ego/Wirt()).
@@ -940,12 +940,12 @@ impl Grafikeinheit für Softwaregrafikeinheit
         ego/zustand/rohrleitung = /Etwas(rohrleitung).
     }
 
-    SetzeScheitelpuffer || (*ego; puffer | Puffergriff; versatz | N64 = 0)
+    SetzeVertexpuffer || (*ego; puffer | Puffergriff; versatz | N64 = 0)
     {
         ego/Durchgangsprüfung().
         ego/puffer/Zeiger(puffer/kennung; puffer/generation).
-        ego/zustand/scheitel = /Etwas(puffer).
-        ego/zustand/scheitel_ab = versatz.
+        ego/zustand/vertex = /Etwas(puffer).
+        ego/zustand/vertex_ab = versatz.
     }
 
     SetzeIndexpuffer || (*ego; puffer | Puffergriff; art | Indexart = /Voll)

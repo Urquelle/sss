@@ -79,8 +79,8 @@
         sichtfeld     | Sichtfeld.
         bereich       | Schnittbereich.
         rohrleitung   | Option[Rohrleitungsgriff].
-        scheitel      | Option[Puffergriff].
-        scheitel_ab   | N64.
+        vertex      | Option[Puffergriff].
+        vertex_ab   | N64.
         index         | Option[Puffergriff].
         index_art     | Indexart.
         bindungen     | [4]Option[D3dBindung].
@@ -107,7 +107,7 @@
         konstanten          | *DxRessource.
         konstanten_speicher | [*]N8.
         konstanten_ort      | N64.
-        leer                | *DxRessource.  ## ein Scheitel (0;0;0;1) für fehlende Attribute
+        leer                | *DxRessource.  ## ein Vertex (0;0;0;1) für fehlende Attribute
     }
 
     ##* Die `Grafikeinheit` auf der Grafikkarte. `g/Freigeben()` gibt alle Ressourcen zurück.
@@ -406,10 +406,10 @@
             kern/konstanten_speicher = D3dBilde(kern/konstanten).
             kern/konstanten_ort = kern/konstanten/tabelle/GetGPUVirtualAddress(kern/konstanten).
             kern/leer = DxWert(leer).
-            null_scheitel | [4]D32.
-            null_scheitel[3] = 1.
+            null_vertex | [4]D32.
+            null_vertex[3] = 1.
             leer_speicher | [*]N8 = D3dBilde(kern/leer).
-            null_bytes | []N8 = ObjektAlsBytes(&null_scheitel).
+            null_bytes | []N8 = ObjektAlsBytes(&null_vertex).
             SpeicherKopieren(leer_speicher; null_bytes/daten; 16).
 
             ## Jeder Satz aus vier Abtastern steht fertig da: ein Zeichnen wählt nur noch seinen
@@ -652,14 +652,14 @@
             ecke_ende | N64 = 0.
             wenn b/layout/anzahl > 0
             {
-                weiche z/scheitel
+                weiche z/vertex
                 {
-                    /Nichts   => { StdKern/Panik(»Grafikeinheit: kein Scheitelpuffer gesetzt«). }
+                    /Nichts   => { StdKern/Panik(»Grafikeinheit: kein Vertexpuffer gesetzt«). }
                     /Etwas(p) => { ecken = /Etwas(ego/puffer/Zeiger(p/kennung; p/generation)). }
                 }
                 für i | 0..b/layout/anzahl
                 {
-                    a | Scheitelattribut = b/layout/attribute[i].
+                    a | Vertexattribut = b/layout/attribute[i].
                     ende | N64 = a/versatz + AttributGröße(a/format).
                     wenn ende > ecke_ende { ecke_ende = ende. }
                 }
@@ -685,7 +685,7 @@
                 }
             }
 
-            ## Kein Scheitel darf vor dem Anfang oder hinter dem Ende liegen
+            ## Kein Vertex darf vor dem Anfang oder hinter dem Ende liegen
             gezeichnet | N64 = anzahl - anzahl % 3.
             wenn gezeichnet == 0 { ergo. }
             kleinste | G64 = G64(erster).
@@ -708,15 +708,15 @@
                 }
                 /Nichts => {}
             }
-            wenn kleinste < 0 { StdKern/Panik(»Grafikeinheit: Scheitelnummer unter null«). }
+            wenn kleinste < 0 { StdKern/Panik(»Grafikeinheit: Vertexnummer unter null«). }
             weiche ecken
             {
                 /Etwas(p) =>
                 {
-                    anfang | N64 = z/scheitel_ab + N64(größte) * b/layout/abstand.
+                    anfang | N64 = z/vertex_ab + N64(größte) * b/layout/abstand.
                     wenn anfang > p/größe ∨ p/größe - anfang < ecke_ende
                     {
-                        StdKern/Panik(»Grafikeinheit: Scheitel hinter dem Ende des Scheitelpuffers«).
+                        StdKern/Panik(»Grafikeinheit: Vertex hinter dem Ende des Vertexpuffers«).
                     }
                 }
                 /Nichts => {}
@@ -843,17 +843,17 @@
             rechteck | DxRechteck = { /links = G32(x0); /oben = G32(y0); /rechts = G32(x1); /unten = G32(y1) }.
             liste/tabelle/RSSetScissorRects(liste; 1; &rechteck).
 
-            sichten | [2]DxScheitelSicht.
+            sichten | [2]DxVertexSicht.
             sichten[1] = { /ort = kern/leer/tabelle/GetGPUVirtualAddress(kern/leer); /größe = 16; /abstand = 0 }.
             weiche ecken
             {
                 /Etwas(p) =>
                 {
                     p/benutzt = ego/abgabe.
-                    wenn z/scheitel_ab < p/größe
+                    wenn z/vertex_ab < p/größe
                     {
-                        sichten[0] = { /ort = p/ressource/tabelle/GetGPUVirtualAddress(p/ressource) + z/scheitel_ab;
-                                       /größe = N32(p/größe - z/scheitel_ab); /abstand = N32(b/layout/abstand) }.
+                        sichten[0] = { /ort = p/ressource/tabelle/GetGPUVirtualAddress(p/ressource) + z/vertex_ab;
+                                       /größe = N32(p/größe - z/vertex_ab); /abstand = N32(b/layout/abstand) }.
                     }
                 }
                 /Nichts => {}
@@ -923,7 +923,7 @@
             kern | *D3dKern = ego/Kern().
             b | *Rohrleitungsbeschreibung = &rohr/beschreibung.
 
-            ## Acht Eingänge A0..A7; was das Layout nicht nennt, kommt aus dem leeren Scheitel
+            ## Acht Eingänge A0..A7; was das Layout nicht nennt, kommt aus dem leeren Vertex
             elemente | [8]DxElement = {}.
             für i | N64(0)..8
             {
@@ -931,7 +931,7 @@
                                   /klasse = 0; /schritt = 0 }.
                 wenn i < b/layout/anzahl
                 {
-                    a | Scheitelattribut = b/layout/attribute[i].
+                    a | Vertexattribut = b/layout/attribute[i].
                     wenn a/versatz % 4 != 0 { StdKern/Panik(»Grafikeinheit: D3D12 verlangt Attribute bei Vielfachen von 4«). }
                     e/platz = 0.
                     e/versatz = N32(a/versatz).
@@ -1199,10 +1199,10 @@
             wenn b/layout/anzahl > 8 { StdKern/Panik(»Grafikeinheit: höchstens 8 Attribute«). }
             für i | 0..b/layout/anzahl
             {
-                a | Scheitelattribut = b/layout/attribute[i].
+                a | Vertexattribut = b/layout/attribute[i].
                 wenn a/versatz > b/layout/abstand ∨ b/layout/abstand - a/versatz < AttributGröße(a/format)
                 {
-                    StdKern/Panik(»Grafikeinheit: ein Attribut ragt über den Scheitel hinaus«).
+                    StdKern/Panik(»Grafikeinheit: ein Attribut ragt über den Vertex hinaus«).
                 }
             }
             r | D3dRohr = { /beschreibung = b; /mit_tiefe = /Nichts; /ohne_tiefe = /Nichts; /benutzt = 0 }.
@@ -1425,12 +1425,12 @@
             ego/zustand/rohrleitung = /Etwas(rohrleitung).
         }
 
-        SetzeScheitelpuffer || (*ego; puffer | Puffergriff; versatz | N64 = 0)
+        SetzeVertexpuffer || (*ego; puffer | Puffergriff; versatz | N64 = 0)
         {
             ego/Durchgangsprüfung().
             ego/puffer/Zeiger(puffer/kennung; puffer/generation).
-            ego/zustand/scheitel = /Etwas(puffer).
-            ego/zustand/scheitel_ab = versatz.
+            ego/zustand/vertex = /Etwas(puffer).
+            ego/zustand/vertex_ab = versatz.
         }
 
         SetzeIndexpuffer || (*ego; puffer | Puffergriff; art | Indexart = /Voll)
@@ -1612,7 +1612,7 @@ sonst
         SetzeSichtfeld || (*ego; sichtfeld | Sichtfeld) { D3dFehlt(). }
         SetzeSchnittbereich || (*ego; bereich | Schnittbereich) { D3dFehlt(). }
         SetzeRohrleitung || (*ego; rohrleitung | Rohrleitungsgriff) { D3dFehlt(). }
-        SetzeScheitelpuffer || (*ego; puffer | Puffergriff; versatz | N64 = 0) { D3dFehlt(). }
+        SetzeVertexpuffer || (*ego; puffer | Puffergriff; versatz | N64 = 0) { D3dFehlt(). }
         SetzeIndexpuffer || (*ego; puffer | Puffergriff; art | Indexart = /Voll) { D3dFehlt(). }
         SetzeBindungen || (*ego; platz | N64; textur | Texturgriff; abtaster | Abtastergriff) { D3dFehlt(). }
         Zeichne || (*ego; anzahl | N64; erster | N64 = 0) { D3dFehlt(). }

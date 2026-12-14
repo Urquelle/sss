@@ -1,9 +1,9 @@
-## Beispielprogramm: std/grafik — ein sich drehender Würfel mit Textur in einem Fenster (Windows)
+## Beispielprogramm: std/grafik — ein sich drehender Würfel mit Textur in einem Fenster
 ## Nativ bauen und starten:
 ##     e/sss --backend x64 -o e/wuerfel.exe d/beispiel_wuerfel.sss
 ##     e/wuerfel.exe
 ##
-## Gezeichnet wird mit D3D12, ohne D3D12 auf dem Rechner. Der Software-Rasterer ist nur nativ flüssig,
+## Gezeichnet wird mit D3D12, ohne D3D12 (etwa unter Linux) auf dem Rechner. Der Software-Rasterer ist nur nativ flüssig,
 ## in der VM viel zu langsam. Die Pfeiltasten drehen, Escape schließt. Die Oberfläche hat die halbe
 ## Auflösung des Fensters und wird beim Zeigen gestreckt.
 
@@ -25,9 +25,9 @@ Würfelshader || schablone
 
 impl Shader für Würfelshader
 {
-    Scheitel || (*ego; ein | *Scheiteleingabe) -> Scheitelausgabe
+    Vertex || (*ego; ein | *Vertexeingabe) -> Vertexausgabe
     {
-        aus | Scheitelausgabe = {}.
+        aus | Vertexausgabe = {}.
         ort | Vek4 = ein/werte[0].
         aus/ort = ego/matrix/MalVek4(ort).
         aus/werte[0] = ein/werte[1].
@@ -195,7 +195,7 @@ Laufen || (einheit | *dyn Grafikeinheit; fenster | *Fenster) -> Fehler
                                   /farbe_leeren = /Etwas(Farbe/Rgb(20; 24; 32)); /tiefe_leeren = /Etwas(1) }.
         einheit/DurchgangBeginnen(&durchgang).
         einheit/SetzeRohrleitung(rohr).
-        einheit/SetzeScheitelpuffer(ecken_puffer).
+        einheit/SetzeVertexpuffer(ecken_puffer).
         einheit/SetzeIndexpuffer(index_puffer; /Kurz).
         einheit/SetzeBindungen(0; textur; abtaster).
         einheit/ZeichneIndiziert(36).

@@ -1,4 +1,5 @@
 # Prüft den Ersteller unter Linux x64: baut mit Clang und führt die Testsuite aus.
+# Xvfb stellt den X-Server für die Prüfungen von std/fenster.sss.
 #
 #   docker build -f Dockerfile.linux -t sss-linux .
 #   docker run --rm sss-linux
@@ -7,7 +8,7 @@
 FROM debian:trixie-slim
 
 RUN apt-get update \
-    && apt-get install -y --no-install-recommends clang libc6-dev \
+    && apt-get install -y --no-install-recommends clang libc6-dev libx11-6 xvfb xauth \
     && rm -rf /var/lib/apt/lists/*
 
 WORKDIR /entwicklung
@@ -15,4 +16,6 @@ COPY . .
 # Unter Windows ausgecheckte Skripte können CRLF tragen
 RUN sed -i 's/\r$//' s/c.sh
 
-CMD ["bash", "s/c.sh"]
+# Nicht als erster Prozess des Containers: dort verpasst xvfb-run das Bereit-Signal von Xvfb und
+# hängt. Das »exit« hält die Shell als Elternprozess am Leben.
+CMD ["bash", "-c", "xvfb-run -a -s '-screen 0 1024x768x24' bash s/c.sh; exit $?"]

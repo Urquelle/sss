@@ -77,7 +77,7 @@
     DxSichtfeld || schablone { x, y, breite, höhe, nah, fern | D32. } ## C: D3D12_VIEWPORT
     DxRechteck  || schablone { links, oben, rechts, unten | G32. }   ## C: D3D12_RECT
 
-    DxScheitelSicht || schablone ## C: D3D12_VERTEX_BUFFER_VIEW
+    DxVertexSicht || schablone ## C: D3D12_VERTEX_BUFFER_VIEW
     {
         ort            | N64.
         größe, abstand | N32.
@@ -342,7 +342,7 @@
         SetGraphicsRootConstantBufferView | fremd (*DxListe; N32; N64).
         lücke11 | [4]N64.
         IASetIndexBuffer | fremd (*DxListe; *DxIndexSicht).
-        IASetVertexBuffers | fremd (*DxListe; N32; N32; [*]DxScheitelSicht).
+        IASetVertexBuffers | fremd (*DxListe; N32; N32; [*]DxVertexSicht).
         lücke12 | [1]N64.
         OMSetRenderTargets | fremd (*DxListe; N32; *DxStelle; G32; Option[*DxStelle]).
         ClearDepthStencilView | fremd (*DxListe; DxStelle; G32; D32; N8; N32; Option[*DxRechteck]).

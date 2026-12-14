@@ -4,7 +4,8 @@
 ##
 ## Alle Maße sind echte Pixel (das Programm ist DPI-bewusst), der Ursprung liegt oben links, y nach
 ## unten. Mehrere Fenster sind möglich, jedes mit eigenen Ereignissen; alle gehören dem Hauptfaden.
-## Zurzeit nur unter Windows: anderswo liefert `Fenster/Öffnen` den Fehler `NichtUnterstützt`.
+## Unter Windows (Win32) und Linux (X11, siehe `fenster_x11_system.sss`). Ohne Fenstersystem, etwa ohne
+## X-Server, liefert `Fenster/Öffnen` den Fehler `NichtUnterstützt`.
 ##
 ##     f; fehler |= Fenster/Öffnen(»Titel«; 640; 480).
 ##     final f/Freigeben().
@@ -106,6 +107,8 @@ FensterZustand || schablone
     bild        | Liste[Farbe].   ## Kopie des gezeigten Bildes zum Nachzeichnen
     bild_breite | N64.
     bild_höhe   | N64.
+    skaliert    | Liste[N32].     ## X11: das Bild in Fenstergröße
+    eingabekontext | Option[[*]N8]. ## X11: XIC
     breite      | N64.
     höhe        | N64.
     wirt        | Option[*dyn Speicherwirt].
@@ -147,6 +150,7 @@ impl Fenster
                 z/wirt = /Etwas(wirt).
                 z/ereignisse = Ring[Ereignis]/Neu(wirt).
                 z/bild = Liste[Farbe]/Neu(wirt).
+                z/skaliert = Liste[N32]/Neu(wirt).
                 z/offen = wahr.
                 geöffnet | Fehler = FensterOsÖffnen(z; titel; breite; höhe; sichtbar).
                 wenn geöffnet/IstNio()
@@ -285,6 +289,7 @@ impl StdKern/MitFreigabe für Fenster
                 FensterOsSchließen(z).
                 z/ereignisse/Freigeben().
                 z/bild/Freigeben().
+                z/skaliert/Freigeben().
                 weiche z/wirt
                 {
                     /Nichts      => {}
