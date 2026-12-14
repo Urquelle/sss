@@ -19,14 +19,14 @@
 ## Kennungen
 ## ---------------------------------------------------------------------------
 
-Pufferkennung       || schablone { kennung | N32. generation | N32. }
-Texturkennung       || schablone { kennung | N32. generation | N32. }
-Abtasterkennung     || schablone { kennung | N32. generation | N32. }
-Shaderkennung       || schablone { kennung | N32. generation | N32. }
-Rohrleitungskennung || schablone { kennung | N32. generation | N32. }
+Pufferkennung   || schablone { kennung | N32. generation | N32. }
+Texturkennung   || schablone { kennung | N32. generation | N32. }
+Abtasterkennung || schablone { kennung | N32. generation | N32. }
+Shaderkennung   || schablone { kennung | N32. generation | N32. }
+Leitungskennung || schablone { kennung | N32. generation | N32. }
 
 ##* Kennung der Bildfolge eines Fensters (Swapchain)
-Oberfläche          || schablone { kennung | N32. generation | N32. }
+Oberfläche      || schablone { kennung | N32. generation | N32. }
 
 ## ---------------------------------------------------------------------------
 ## Beschreibungen
@@ -112,7 +112,7 @@ impl Vertexlayout
 }
 
 ##* Alles, was für `Zeichne` feststeht
-Rohrleitungsbeschreibung || schablone
+Leitungsbeschreibung || schablone
 {
     shader     | Shaderkennung.
     layout     | Vertexlayout.
@@ -336,9 +336,9 @@ Grafikeinheit || vertrag
     ErstelleShader || (*ego; shader | *dyn Shader) -> (kennung | Shaderkennung = {}; fehler | Fehler = /KeinFehler).
     ZerstöreShader || (*ego; shader | Shaderkennung).
 
-    ErstelleRohrleitung || (*ego; beschreibung | *Rohrleitungsbeschreibung)
-        -> (rohrleitung | Rohrleitungskennung = {}; fehler | Fehler = /KeinFehler).
-    ZerstöreRohrleitung || (*ego; rohrleitung | Rohrleitungskennung).
+    ErstelleLeitung || (*ego; beschreibung | *Leitungsbeschreibung)
+        -> (leitung | Leitungskennung = {}; fehler | Fehler = /KeinFehler).
+    ZerstöreLeitung || (*ego; leitung | Leitungskennung).
 
     ##* Oberfläche in der Größe des Fensters; `fenster` muss so lange leben wie sie.
     ##* Fehler: `UngültigesArgument` (kein offenes Fenster), `KeinSpeicher`
@@ -358,7 +358,7 @@ Grafikeinheit || vertrag
     DurchgangBeginnen || (*ego; durchgang | *Durchgang).
     SetzeSichtfeld || (*ego; sichtfeld | Sichtfeld).
     SetzeSchnittbereich || (*ego; bereich | Schnittbereich).
-    SetzeRohrleitung || (*ego; rohrleitung | Rohrleitungskennung).
+    SetzeLeitung || (*ego; leitung | Leitungskennung).
     SetzeVertexpuffer || (*ego; puffer | Pufferkennung; versatz | N64 = 0).
     SetzeIndexpuffer || (*ego; puffer | Pufferkennung; art | Indexart = /Voll).
     ##* Bindet Textur und Abtaster an einen der Plätze 0..3

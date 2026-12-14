@@ -177,11 +177,11 @@ X11: `libX11.so.6` wird zur Laufzeit geladen (`dlopen`), damit Bauen und Starten
 
 ### 7.4 `Grafikeinheit` (`std/grafik/einheit.sss`)
 
-**Umgesetzt (`sss-heb.3`).** Festlegungen: Die Kennungen heißen `Pufferkennung`, `Texturkennung`, `Abtasterkennung`, `Shaderkennung`, `Rohrleitungskennung` und `Oberfläche` (`Oberflächenkennung` ist schon die Kennung des Betriebssystems, 7.3). `ErstelleOberfläche` nimmt `*Fenster`; das Fenster muss so lange leben wie die Oberfläche. Eine Rohrleitung ohne Attribute braucht keinen Vertexpuffer. Die Grenze zwischen den Programmierfehlern und `Fehler`: nur Speichermangel und unmögliche Größen kommen als Wert zurück, eine unstimmige Beschreibung hält an.
+**Umgesetzt (`sss-heb.3`).** Festlegungen: Die Kennungen heißen `Pufferkennung`, `Texturkennung`, `Abtasterkennung`, `Shaderkennung`, `Leitungskennung` und `Oberfläche` (`Oberflächenkennung` ist schon die Kennung des Betriebssystems, 7.3). `ErstelleOberfläche` nimmt `*Fenster`; das Fenster muss so lange leben wie die Oberfläche. Eine Leitung ohne Attribute braucht keinen Vertexpuffer. Die Grenze zwischen den Programmierfehlern und `Fehler`: nur Speichermangel und unmögliche Größen kommen als Wert zurück, eine unstimmige Beschreibung hält an.
 
-- **Wert-Kennungen mit Generation**: `{ kennung | N32. generation | N32. }` für Puffer, Textur, Abtaster, Shader, Rohrleitung, Oberfläche.
+- **Wert-Kennungen mit Generation**: `{ kennung | N32. generation | N32. }` für Puffer, Textur, Abtaster, Shader, Leitung, Oberfläche.
 - **Kein eigenes Hauptbild** (Modell von WebGPU/Vulkan/D3D12): Ein Durchgang zeichnet in eine Farbtextur und wahlweise eine Tiefentextur. Ein Fenster bekommt eine **Oberfläche** (Swapchain), die je Einzelbild die aktuelle Farbtextur liefert; `Präsentieren` zeigt sie, `GrößeSetzen` gehört zur Oberfläche und ruft nur das Programm. Ohne Fenster zeichnet man in eine eigene Textur und liest sie als `Bild` zurück.
-- v1: Vertex- und Indexpuffer; 2D-Texturen (`RGBA8`, `Tiefe32F`); Abtaster (Nächster/Linear, Wiederholen/Klemmen); Shader; Rohrleitung (Vertex-Layout, Tiefentest, Rückseiten-Ausblendung, Alpha-Mischung); `EinzelbildBeginnen`, `DurchgangBeginnen`, `SetzeSichtfeld`, `SetzeSchnittbereich`, `SetzeRohrleitung`, `SetzeVertexpuffer`, `SetzeIndexpuffer`, `SetzeBindungen`, `Zeichne`, `ZeichneIndiziert`, `DurchgangBeenden`, `EinzelbildBeenden`.
+- v1: Vertex- und Indexpuffer; 2D-Texturen (`RGBA8`, `Tiefe32F`); Abtaster (Nächster/Linear, Wiederholen/Klemmen); Shader; Leitung (Vertex-Layout, Tiefentest, Rückseiten-Ausblendung, Alpha-Mischung); `EinzelbildBeginnen`, `DurchgangBeginnen`, `SetzeSichtfeld`, `SetzeSchnittbereich`, `SetzeLeitung`, `SetzeVertexpuffer`, `SetzeIndexpuffer`, `SetzeBindungen`, `Zeichne`, `ZeichneIndiziert`, `DurchgangBeenden`, `EinzelbildBeenden`.
 - v2 (später, derselbe Vertrag): Compute-Shader, MSAA, Cube-/3D-Texturen, Instancing.
 - Ressourcenprobleme liefern `Kern/Fehler`; Programmierfehler (veraltete Kennung, `Zeichne` außerhalb eines Durchgangs, Index außerhalb des Puffers) paniken.
 
@@ -199,8 +199,8 @@ impl Shader für Einfarbig
 }
 ```
 
-- `Vertexeingabe`: Vertexnummer und `[8]Vek4`, gefüllt nach dem Vertex-Layout der Rohrleitung.
-- `Vertexausgabe`: `ort | Vek4` und `[8]Vek4`; die Rohrleitung sagt, wie viele davon interpoliert werden.
+- `Vertexeingabe`: Vertexnummer und `[8]Vek4`, gefüllt nach dem Vertex-Layout der Leitung.
+- `Vertexausgabe`: `ort | Vek4` und `[8]Vek4`; die Leitung sagt, wie viele davon interpoliert werden.
 - `Fragment`: `/Nichts` verwirft den Pixel.
 - Vier Texturplätze (Textur und Abtaster) über `SetzeBindungen`, gelesen mit `ein/Abtaste(0; uv)`, nur im Fragment-Shader.
 - Gegenüber dem früheren Entwurf entfallen in v1 die Marken `#vertex`/`#fragment`, die Uniform-Puffer und der CPU-Zwischencode.

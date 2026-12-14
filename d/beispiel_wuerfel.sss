@@ -116,7 +116,7 @@ Laufen || (einheit | *dyn Grafikeinheit; fenster | *Fenster) -> Fehler
     shader | Würfelshader = {}.
     shader_kennung; j |= einheit/ErstelleShader(&shader).
     wenn j/IstNio() { ergo j. }
-    beschreibung | Rohrleitungsbeschreibung = {}.
+    beschreibung | Leitungsbeschreibung = {}.
     beschreibung/shader = shader_kennung.
     beschreibung/layout/abstand = TypGröße(Ecke).
     beschreibung/layout/Attribut(/Zahl3; 0).
@@ -124,7 +124,7 @@ Laufen || (einheit | *dyn Grafikeinheit; fenster | *Fenster) -> Fehler
     beschreibung/übergaben = 1.
     beschreibung/tiefentest = wahr.
     beschreibung/rückseiten_ausblenden = wahr.
-    rohr; k |= einheit/ErstelleRohrleitung(&beschreibung).
+    leitung; k |= einheit/ErstelleLeitung(&beschreibung).
     wenn k/IstNio() { ergo k. }
 
     fläche; l |= einheit/ErstelleOberfläche(fenster).
@@ -194,7 +194,7 @@ Laufen || (einheit | *dyn Grafikeinheit; fenster | *Fenster) -> Fehler
         durchgang | Durchgang = { /farbe = ziel; /tiefe = /Etwas(tiefe);
                                   /farbe_leeren = /Etwas(Farbe/Rgb(20; 24; 32)); /tiefe_leeren = /Etwas(1) }.
         einheit/DurchgangBeginnen(&durchgang).
-        einheit/SetzeRohrleitung(rohr).
+        einheit/SetzeLeitung(leitung).
         einheit/SetzeVertexpuffer(ecken_puffer).
         einheit/SetzeIndexpuffer(index_puffer; /Kurz).
         einheit/SetzeBindungen(0; textur; abtaster).

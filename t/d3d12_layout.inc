@@ -123,7 +123,7 @@ qs_dx_lesen(BIS_speicher_t* sp, QS_dx_t* dx, BIS_text_t datei)
         {"Debug", "ID3D12Debug"}, {"Gerät", "ID3D12Device"}, {"Meldungen", "ID3D12InfoQueue"},
         {"Schlange", "ID3D12CommandQueue"}, {"Vergeber", "ID3D12CommandAllocator"},
         {"Liste", "ID3D12GraphicsCommandList"}, {"Zaun", "ID3D12Fence"}, {"Ressource", "ID3D12Resource"},
-        {"Haufen", "ID3D12DescriptorHeap"}, {"Wurzel", "ID3D12RootSignature"}, {"Rohr", "ID3D12PipelineState"},
+        {"Haufen", "ID3D12DescriptorHeap"}, {"Wurzel", "ID3D12RootSignature"}, {"Leitung", "ID3D12PipelineState"},
         {"Fabrik", "IDXGIFactory4"}, {"Adapter", "IDXGIAdapter"},
     };
     for (size_t i = 0; i < sizeof(kennungen) / sizeof(kennungen[0]); ++i)

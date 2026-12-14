@@ -64,19 +64,19 @@ Zeichnen || (einheit | *dyn Grafikeinheit)
     kennung; i |= einheit/ErstelleShader(&shader).
     PrüfeFehler(i; /KeinFehler).
 
-    beschreibung | Rohrleitungsbeschreibung = {}.
+    beschreibung | Leitungsbeschreibung = {}.
     beschreibung/shader = kennung.
     beschreibung/layout/abstand = TypGröße(Vertex).
     beschreibung/layout/Attribut(/Zahl3; 0).
     beschreibung/tiefentest = wahr.
-    rohr; j |= einheit/ErstelleRohrleitung(&beschreibung).
+    leitung; j |= einheit/ErstelleLeitung(&beschreibung).
     PrüfeFehler(j; /KeinFehler).
 
     einheit/EinzelbildBeginnen().
     durchgang | Durchgang = { /farbe = ziel; /tiefe = /Etwas(tiefe);
                               /farbe_leeren = /Etwas(Farbe/Rgb(0; 0; 0)); /tiefe_leeren = /Etwas(1) }.
     einheit/DurchgangBeginnen(&durchgang).
-    einheit/SetzeRohrleitung(rohr).
+    einheit/SetzeLeitung(leitung).
     einheit/SetzeVertexpuffer(puffer).
 
     ## Der Feldwert zum Zeitpunkt von `Zeichne` gilt: erst rot, dann grün

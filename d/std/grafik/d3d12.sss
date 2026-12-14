@@ -50,11 +50,11 @@
         ps     | *DxBlob.
     }
 
-    D3dRohr || schablone
+    D3dLeitung || schablone
     {
-        beschreibung | Rohrleitungsbeschreibung.
-        mit_tiefe    | Option[*DxRohr].  ## Ziel mit Tiefentextur
-        ohne_tiefe   | Option[*DxRohr].
+        beschreibung | Leitungsbeschreibung.
+        mit_tiefe    | Option[*DxLeitung].  ## Ziel mit Tiefentextur
+        ohne_tiefe   | Option[*DxLeitung].
         benutzt      | N64.
     }
 
@@ -78,9 +78,9 @@
         ziele         | Durchgang.
         sichtfeld     | Sichtfeld.
         bereich       | Schnittbereich.
-        rohrleitung   | Option[Rohrleitungskennung].
-        vertex      | Option[Pufferkennung].
-        vertex_ab   | N64.
+        leitung       | Option[Leitungskennung].
+        vertex        | Option[Pufferkennung].
+        vertex_ab     | N64.
         index         | Option[Pufferkennung].
         index_art     | Indexart.
         bindungen     | [4]Option[D3dBindung].
@@ -118,7 +118,7 @@
         texturen      | Kennungsliste[D3dTextur].
         abtaster      | Kennungsliste[Abtasterbeschreibung].
         shader        | Kennungsliste[D3dShader].
-        rohrleitungen | Kennungsliste[D3dRohr].
+        leitungen     | Kennungsliste[D3dLeitung].
         oberflächen   | Kennungsliste[D3dOberfläche].
         zustand       | D3dZustand.
         wirt          | Option[*dyn Speicherwirt].
@@ -637,14 +637,14 @@
             ego/Durchgangsprüfung().
             kern | *D3dKern = ego/Kern().
             z | *D3dZustand = &ego/zustand.
-            rohr_kennung | Rohrleitungskennung = {}.
-            weiche z/rohrleitung
+            leitung_kennung | Leitungskennung = {}.
+            weiche z/leitung
             {
-                /Nichts   => { StdKern/Panik(»Grafikeinheit: keine Rohrleitung gesetzt«). }
-                /Etwas(r) => { rohr_kennung = r. }
+                /Nichts   => { StdKern/Panik(»Grafikeinheit: keine Leitung gesetzt«). }
+                /Etwas(r) => { leitung_kennung = r. }
             }
-            rohr | *D3dRohr = ego/rohrleitungen/Zeiger(rohr_kennung/kennung; rohr_kennung/generation).
-            b | *Rohrleitungsbeschreibung = &rohr/beschreibung.
+            leitung | *D3dLeitung = ego/leitungen/Zeiger(leitung_kennung/kennung; leitung_kennung/generation).
+            b | *Leitungsbeschreibung = &leitung/beschreibung.
             sh | *D3dShader = ego/shader/Zeiger(b/shader/kennung; b/shader/generation).
 
             ## Die Puffer, aus denen gelesen wird
@@ -764,7 +764,7 @@
             }
 
             wurzel | *DxWurzel = ego/Wurzel(sh/vs).
-            zustand_rohr | *DxRohr = ego/Rohr(rohr; sh; DxDa(tiefe)).
+            zustand_leitung | *DxLeitung = ego/Leitung(leitung; sh; DxDa(tiefe)).
             liste | *DxListe = ego/Aufnehmen().
 
             ego/Wechsle(farbe; 4).
@@ -814,7 +814,7 @@
             haufen | [2]*DxHaufen = { kern/lese_haufen; kern/abtaster_haufen }.
             liste/tabelle/SetDescriptorHeaps(liste; 2; haufen/daten).
             liste/tabelle/SetGraphicsRootSignature(liste; wurzel).
-            liste/tabelle/SetPipelineState(liste; zustand_rohr).
+            liste/tabelle/SetPipelineState(liste; zustand_leitung).
             liste/tabelle/SetGraphicsRootConstantBufferView(liste; 0; konstanten_ort).
             zahlen | [2]N32.
             zahlen[0] = N32(G32(basis)).
@@ -886,7 +886,7 @@
                 }
                 /Nichts => { liste/tabelle/DrawInstanced(liste; N32(gezeichnet); 1; N32(erster); 0). }
             }
-            rohr/benutzt = ego/abgabe.
+            leitung/benutzt = ego/abgabe.
         }
 
         ## Die Wurzelsignatur steht im Shader selbst und ist für alle gleich
@@ -907,21 +907,21 @@
             ergo DxWert(wurzel).
         }
 
-        ## Der Zustand der Grafikkarte zu einer Rohrleitung, beim ersten Zeichnen gebaut
-        Rohr || (*ego; rohr | *D3dRohr; sh | *D3dShader; mit_tiefe | Bool) -> *DxRohr
+        ## Der Zustand der Grafikkarte zu einer Leitung, beim ersten Zeichnen gebaut
+        Leitung || (*ego; leitung | *D3dLeitung; sh | *D3dShader; mit_tiefe | Bool) -> *DxLeitung
         {
-            weiche (rohr/mit_tiefe)
+            weiche (leitung/mit_tiefe)
             {
                 /Etwas(r) => { wenn mit_tiefe { ergo r. } }
                 /Nichts => {}
             }
-            weiche (rohr/ohne_tiefe)
+            weiche (leitung/ohne_tiefe)
             {
                 /Etwas(r) => { wenn ¬mit_tiefe { ergo r. } }
                 /Nichts => {}
             }
             kern | *D3dKern = ego/Kern().
-            b | *Rohrleitungsbeschreibung = &rohr/beschreibung.
+            b | *Leitungsbeschreibung = &leitung/beschreibung.
 
             ## Acht Eingänge A0..A7; was das Layout nicht nennt, kommt aus dem leeren Vertex
             elemente | [8]DxElement = {}.
@@ -947,7 +947,7 @@
                 elemente[i] = e.
             }
 
-            d | DxRohrArt = {}.
+            d | DxLeitungArt = {}.
             d/wurzel = /Etwas(ego/Wurzel(sh/vs)).
             d/vs = { /daten = /Etwas(sh/vs/tabelle/GetBufferPointer(sh/vs)); /länge = sh/vs/tabelle/GetBufferSize(sh/vs) }.
             d/ps = { /daten = /Etwas(sh/ps/tabelle/GetBufferPointer(sh/ps)); /länge = sh/ps/tabelle/GetBufferSize(sh/ps) }.
@@ -984,22 +984,22 @@
             wenn mit_tiefe { d/tiefen_format = 40. }
             d/muster = 1.
 
-            kennung | DxGuid = DxKennungRohr().
-            neu | Option[*DxRohr] = /Nichts.
+            kennung | DxGuid = DxKennungLeitung().
+            neu | Option[*DxLeitung] = /Nichts.
             D3dGut(kern/gerät/tabelle/CreateGraphicsPipelineState(kern/gerät; &d; &kennung; &neu); »CreateGraphicsPipelineState«).
-            wenn mit_tiefe { rohr/mit_tiefe = neu. }
-            sonst { rohr/ohne_tiefe = neu. }
+            wenn mit_tiefe { leitung/mit_tiefe = neu. }
+            sonst { leitung/ohne_tiefe = neu. }
             ergo DxWert(neu).
         }
 
-        VerwerfeRohr || (*ego; rohr | D3dRohr)
+        VerwerfeLeitung || (*ego; leitung | D3dLeitung)
         {
-            weiche rohr/mit_tiefe
+            weiche leitung/mit_tiefe
             {
                 /Etwas(r) => { rest |= r/tabelle/Release(r). }
                 /Nichts => {}
             }
-            weiche rohr/ohne_tiefe
+            weiche leitung/ohne_tiefe
             {
                 /Etwas(r) => { rest |= r/tabelle/Release(r). }
                 /Nichts => {}
@@ -1190,10 +1190,10 @@
             b |= alt/ps/tabelle/Release(alt/ps).
         }
 
-        ErstelleRohrleitung || (*ego; beschreibung | *Rohrleitungsbeschreibung)
-            -> (rohrleitung | Rohrleitungskennung = {}; fehler | Fehler = /KeinFehler)
+        ErstelleLeitung || (*ego; beschreibung | *Leitungsbeschreibung)
+            -> (leitung | Leitungskennung = {}; fehler | Fehler = /KeinFehler)
         {
-            b | Rohrleitungsbeschreibung = *beschreibung.
+            b | Leitungsbeschreibung = *beschreibung.
             ego/shader/Zeiger(b/shader/kennung; b/shader/generation).
             wenn b/übergaben > 8 { StdKern/Panik(»Grafikeinheit: höchstens 8 Übergaben«). }
             wenn b/layout/anzahl > 8 { StdKern/Panik(»Grafikeinheit: höchstens 8 Attribute«). }
@@ -1205,17 +1205,17 @@
                     StdKern/Panik(»Grafikeinheit: ein Attribut ragt über den Vertex hinaus«).
                 }
             }
-            r | D3dRohr = { /beschreibung = b; /mit_tiefe = /Nichts; /ohne_tiefe = /Nichts; /benutzt = 0 }.
-            k; g; f |= ego/rohrleitungen/VersucheLege(r; ego/Wirt()).
+            r | D3dLeitung = { /beschreibung = b; /mit_tiefe = /Nichts; /ohne_tiefe = /Nichts; /benutzt = 0 }.
+            k; g; f |= ego/leitungen/VersucheLege(r; ego/Wirt()).
             ergo { /kennung = k; /generation = g }; f.
         }
 
-        ZerstöreRohrleitung || (*ego; rohrleitung | Rohrleitungskennung)
+        ZerstöreLeitung || (*ego; leitung | Leitungskennung)
         {
-            r | *D3dRohr = ego/rohrleitungen/Zeiger(rohrleitung/kennung; rohrleitung/generation).
+            r | *D3dLeitung = ego/leitungen/Zeiger(leitung/kennung; leitung/generation).
             wenn r/benutzt == ego/abgabe { ego/Abgeben(). }
-            alt | D3dRohr = ego/rohrleitungen/Entferne(rohrleitung/kennung; rohrleitung/generation).
-            ego/VerwerfeRohr(alt).
+            alt | D3dLeitung = ego/leitungen/Entferne(leitung/kennung; leitung/generation).
+            ego/VerwerfeLeitung(alt).
         }
 
         ErstelleOberfläche || (*ego; fenster | *Fenster)
@@ -1418,11 +1418,11 @@
             ego/zustand/bereich = bereich.
         }
 
-        SetzeRohrleitung || (*ego; rohrleitung | Rohrleitungskennung)
+        SetzeLeitung || (*ego; leitung | Leitungskennung)
         {
             ego/Durchgangsprüfung().
-            ego/rohrleitungen/Zeiger(rohrleitung/kennung; rohrleitung/generation).
-            ego/zustand/rohrleitung = /Etwas(rohrleitung).
+            ego/leitungen/Zeiger(leitung/kennung; leitung/generation).
+            ego/zustand/leitung = /Etwas(leitung).
         }
 
         SetzeVertexpuffer || (*ego; puffer | Pufferkennung; versatz | N64 = 0)
@@ -1517,10 +1517,10 @@
                             c |= ps/tabelle/Release(ps).
                         }
                     }
-                    rohre | []Kennungseintrag[D3dRohr] = ego/rohrleitungen/einträge/Sicht().
-                    für i | 0..rohre/länge
+                    leitungen | []Kennungseintrag[D3dLeitung] = ego/leitungen/einträge/Sicht().
+                    für i | 0..leitungen/länge
                     {
-                        wenn rohre[i]/belegt { ego/VerwerfeRohr(rohre[i]/wert). }
+                        wenn leitungen[i]/belegt { ego/VerwerfeLeitung(leitungen[i]/wert). }
                     }
                     weiche kern/wurzel
                     {
@@ -1552,7 +1552,7 @@
             ego/texturen/Leeren().
             ego/abtaster/Leeren().
             ego/shader/Leeren().
-            ego/rohrleitungen/Leeren().
+            ego/leitungen/Leeren().
             ego/oberflächen/Leeren().
             ego/zustand = {}.
             ego/kern = /Nichts.
@@ -1598,9 +1598,9 @@ sonst
         ZerstöreAbtaster || (*ego; abtaster | Abtasterkennung) { D3dFehlt(). }
         ErstelleShader || (*ego; shader | *dyn Shader) -> (kennung | Shaderkennung = {}; fehler | Fehler = /KeinFehler) { D3dFehlt(). unerreichbar. }
         ZerstöreShader || (*ego; shader | Shaderkennung) { D3dFehlt(). }
-        ErstelleRohrleitung || (*ego; beschreibung | *Rohrleitungsbeschreibung)
-            -> (rohrleitung | Rohrleitungskennung = {}; fehler | Fehler = /KeinFehler) { D3dFehlt(). unerreichbar. }
-        ZerstöreRohrleitung || (*ego; rohrleitung | Rohrleitungskennung) { D3dFehlt(). }
+        ErstelleLeitung || (*ego; beschreibung | *Leitungsbeschreibung)
+            -> (leitung | Leitungskennung = {}; fehler | Fehler = /KeinFehler) { D3dFehlt(). unerreichbar. }
+        ZerstöreLeitung || (*ego; leitung | Leitungskennung) { D3dFehlt(). }
         ErstelleOberfläche || (*ego; fenster | *Fenster)
             -> (oberfläche | Oberfläche = {}; fehler | Fehler = /KeinFehler) { D3dFehlt(). unerreichbar. }
         GrößeSetzen || (*ego; oberfläche | Oberfläche; breite | N64; höhe | N64) -> Fehler { D3dFehlt(). unerreichbar. }
@@ -1611,7 +1611,7 @@ sonst
         DurchgangBeginnen || (*ego; durchgang | *Durchgang) { D3dFehlt(). }
         SetzeSichtfeld || (*ego; sichtfeld | Sichtfeld) { D3dFehlt(). }
         SetzeSchnittbereich || (*ego; bereich | Schnittbereich) { D3dFehlt(). }
-        SetzeRohrleitung || (*ego; rohrleitung | Rohrleitungskennung) { D3dFehlt(). }
+        SetzeLeitung || (*ego; leitung | Leitungskennung) { D3dFehlt(). }
         SetzeVertexpuffer || (*ego; puffer | Pufferkennung; versatz | N64 = 0) { D3dFehlt(). }
         SetzeIndexpuffer || (*ego; puffer | Pufferkennung; art | Indexart = /Voll) { D3dFehlt(). }
         SetzeBindungen || (*ego; platz | N64; textur | Texturkennung; abtaster | Abtasterkennung) { D3dFehlt(). }

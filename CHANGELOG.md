@@ -7,7 +7,8 @@ Das Format orientiert sich an [Keep a Changelog](https://keepachangelog.com/de/1
 ## [Unreleased]
 
 ### Geändert (nicht abwärtskompatibel)
-- **Kennung statt Griff (`sss-ljf`):** Die Typen heißen `Pufferkennung`, `Texturkennung`, `Abtasterkennung`, `Shaderkennung`, `Rohrleitungskennung` und `Oberflächenkennung`, die Felder `griff` in `Datei`, `Prozess` und `FensterZustand` heißen `kennung`, ebenso die Meldungen der Grafikeinheiten. Bestehende Programme müssen umbenannt werden.
+- **Kennung statt Griff (`sss-ljf`):** Die Typen heißen `Pufferkennung`, `Texturkennung`, `Abtasterkennung`, `Shaderkennung`, `Leitungskennung` und `Oberflächenkennung`, die Felder `griff` in `Datei`, `Prozess` und `FensterZustand` heißen `kennung`, ebenso die Meldungen der Grafikeinheiten. Bestehende Programme müssen umbenannt werden.
+- **Leitung statt Rohrleitung (`sss-89p`):** Die Grafik-Pipeline heißt `Leitung`: `Leitungskennung`, `Leitungsbeschreibung`, `ErstelleLeitung`, `SetzeLeitung` und `ZerstöreLeitung`, ebenso die Meldungen der Grafikeinheiten. Bestehende Programme müssen umbenannt werden.
 
 ## [0.26.0] - 2026-12-14
 
@@ -28,7 +29,7 @@ Das Format orientiert sich an [Keep a Changelog](https://keepachangelog.com/de/1
 
 ### Hinzugefügt
 - **`std/grafik/zeichner2d.sss` (`sss-heb.4`), in VM, nativ und WebAssembly:** `Zeichner2D` zeichnet auf jeder `Grafikeinheit` Rechtecke, Kreise, Dreiecke, Linien mit Breite, Sprites mit Ausschnitt und Text in einer eigenen 8×8-Schrift (ASCII, Umlaute, ß), mit Verschieben, Drehen, Strecken, Schnittbereich und Alpha-Mischung. Beispiel `d/beispiel_zeichner2d.sss`.
-- **`std/grafik/einheit.sss` und `std/grafik/software.sss` (`sss-heb.3`), in VM, nativ und WebAssembly:** der Vertrag `Grafikeinheit` mit Wert-Kennungen samt Generation für Puffer, Texturen (`Rgba8`, `Tiefe32F`), Abtaster, Shader, Rohrleitungen und Oberflächen; Shader sind gewöhnliches SSS (`impl Shader`). Die `Softwaregrafikeinheit` rastert Dreiecke mit Beschneiden, perspektivisch richtiger Interpolation, Tiefentest, Rückseiten-Ausblendung, Alpha-Mischung und Textur-Abtastung nach den Regeln von D3D12. Flüssig ist sie nur nativ. Beispiele `d/beispiel_grafik.sss` und `d/beispiel_wuerfel.sss` (Fenster).
+- **`std/grafik/einheit.sss` und `std/grafik/software.sss` (`sss-heb.3`), in VM, nativ und WebAssembly:** der Vertrag `Grafikeinheit` mit Wert-Kennungen samt Generation für Puffer, Texturen (`Rgba8`, `Tiefe32F`), Abtaster, Shader, Leitungen und Oberflächen; Shader sind gewöhnliches SSS (`impl Shader`). Die `Softwaregrafikeinheit` rastert Dreiecke mit Beschneiden, perspektivisch richtiger Interpolation, Tiefentest, Rückseiten-Ausblendung, Alpha-Mischung und Textur-Abtastung nach den Regeln von D3D12. Flüssig ist sie nur nativ. Beispiele `d/beispiel_grafik.sss` und `d/beispiel_wuerfel.sss` (Fenster).
 - **`std/speicher.sss`:** `AlsBytes(sicht)` liefert die Bytes hinter einer Sicht, `LeseWert(T; bytes; stelle)` liest einen Wert von beliebiger Stelle.
 - **`std/fenster.sss` (`sss-heb.2`), Windows x64, in der VM und nativ:** `Fenster` mit eigener Ereignisschlange (`NächstesEreignis`, `WarteAufEreignis`), `variante Ereignis` und `Taste`, Anzeige eines `Bild`es mit nächstem Nachbarn (`Zeige`), Maße in echten Pixeln, mehrere Fenster, `Oberflächenkennung`. Auf anderen Zielen liefert `Öffnen` den Fehler `NichtUnterstützt` (X11: `sss-heb.5`). Beispiel `d/beispiel_fenster.sss`, ein Fenster zum Malen.
 - **`std/grafik/bild.sss` (`sss-heb.1`, erster Schritt der Stufe 5):** `Farbe` und `Bild` (RGBA8, Ursprung oben links), BMP (24/32 Bit) und PPM (P6) lesen und schreiben, in VM, nativ und WebAssembly. Konzept der ganzen Stufe in `k/stdlib.md` 7. Beispiel `d/beispiel_bild.sss`.

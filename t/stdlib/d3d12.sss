@@ -155,21 +155,21 @@ SzeneTiefe || (einheit | *dyn Grafikeinheit) -> Bild
     sicht | Mat4 = Mat4/BlickAuf({ /x = 0,5; /y = 0,5; /z = 3 }; { /x = 0; /y = 0; /z = 0 }; { /x = 0; /y = 1; /z = 0 }).
     shader/matrix = projektion/Mal(sicht).
     kennung; j |= einheit/ErstelleShader(&shader).
-    b | Rohrleitungsbeschreibung = {}.
+    b | Leitungsbeschreibung = {}.
     b/shader = kennung.
     b/layout/abstand = TypGröße(Ecke).
     b/layout/Attribut(/Zahl3; 0).
     b/layout/Attribut(/Zahl2; 12).
     b/übergaben = 1.
     b/tiefentest = wahr.
-    rohr; k |= einheit/ErstelleRohrleitung(&b).
+    leitung; k |= einheit/ErstelleLeitung(&b).
     ziel; l |= einheit/ErstelleTextur(/Rgba8; BREITE; HÖHE).
     tiefe; m |= einheit/ErstelleTextur(/Tiefe32F; BREITE; HÖHE).
 
     einheit/EinzelbildBeginnen().
     d | Durchgang = { /farbe = ziel; /tiefe = /Etwas(tiefe); /farbe_leeren = /Etwas(Farbe/Rgb(10; 20; 30)); /tiefe_leeren = /Etwas(1) }.
     einheit/DurchgangBeginnen(&d).
-    einheit/SetzeRohrleitung(rohr).
+    einheit/SetzeLeitung(leitung).
     einheit/SetzeVertexpuffer(ep).
     einheit/SetzeIndexpuffer(ip; /Kurz).
     einheit/SetzeBindungen(0; textur; abtaster).
@@ -177,7 +177,7 @@ SzeneTiefe || (einheit | *dyn Grafikeinheit) -> Bild
     einheit/DurchgangBeenden().
     einheit/EinzelbildBeenden().
     bild; n |= einheit/LeseTextur(ziel).
-    einheit/ZerstöreRohrleitung(rohr).
+    einheit/ZerstöreLeitung(leitung).
     einheit/ZerstöreShader(kennung).
     einheit/ZerstöreTextur(textur).
     einheit/ZerstöreTextur(tiefe).
@@ -205,20 +205,20 @@ SzeneFarben || (einheit | *dyn Grafikeinheit) -> Bild
     shader | Farbshader = {}.
     shader/färbung = { /x = 1; /y = 1; /z = 1; /w = 1 }.
     kennung; j |= einheit/ErstelleShader(&shader).
-    b | Rohrleitungsbeschreibung = {}.
+    b | Leitungsbeschreibung = {}.
     b/shader = kennung.
     b/layout/abstand = TypGröße(Bunt).
     b/layout/Attribut(/Zahl2; 0).
     b/layout/Attribut(/Farbe8; 8).
     b/übergaben = 1.
     b/mischung = wahr.
-    rohr; k |= einheit/ErstelleRohrleitung(&b).
+    leitung; k |= einheit/ErstelleLeitung(&b).
     ziel; l |= einheit/ErstelleTextur(/Rgba8; BREITE; HÖHE).
 
     einheit/EinzelbildBeginnen().
     d | Durchgang = { /farbe = ziel; /tiefe = /Nichts; /farbe_leeren = /Etwas(Farbe/Rgb(30; 30; 30)); /tiefe_leeren = /Nichts }.
     einheit/DurchgangBeginnen(&d).
-    einheit/SetzeRohrleitung(rohr).
+    einheit/SetzeLeitung(leitung).
     einheit/SetzeVertexpuffer(puffer).
     einheit/Zeichne(6).
 
@@ -255,16 +255,16 @@ SzeneNummern || (einheit | *dyn Grafikeinheit) -> Bild
     einheit/SchreibePuffer(ip; AlsBytes(is)).
     shader | Nummernshader = { /höhe = 0,5 }.
     kennung; j |= einheit/ErstelleShader(&shader).
-    b | Rohrleitungsbeschreibung = {}.
+    b | Leitungsbeschreibung = {}.
     b/shader = kennung.
     b/übergaben = 1.
-    rohr; k |= einheit/ErstelleRohrleitung(&b).
+    leitung; k |= einheit/ErstelleLeitung(&b).
     ziel; l |= einheit/ErstelleTextur(/Rgba8; BREITE; HÖHE).
 
     einheit/EinzelbildBeginnen().
     d | Durchgang = { /farbe = ziel; /tiefe = /Nichts; /farbe_leeren = /Etwas(Farbe/Rgb(0; 0; 0)); /tiefe_leeren = /Nichts }.
     einheit/DurchgangBeginnen(&d).
-    einheit/SetzeRohrleitung(rohr).
+    einheit/SetzeLeitung(leitung).
     einheit/Zeichne(3; 3).                  ## Nummern 3, 4, 5
     shader/höhe = -0,3.
     einheit/SetzeIndexpuffer(ip).
@@ -308,32 +308,32 @@ SzeneLesen || (einheit | *dyn Grafikeinheit) -> Bild
 
     texturshader | Texturshader = { /matrix = Mat4/Identität() }.
     tg; j |= einheit/ErstelleShader(&texturshader).
-    b | Rohrleitungsbeschreibung = {}.
+    b | Leitungsbeschreibung = {}.
     b/shader = tg.
     b/layout/abstand = TypGröße(Ecke).
     b/layout/Attribut(/Zahl3; 0).
     b/layout/Attribut(/Zahl2; 12).
     b/übergaben = 1.
     b/tiefentest = wahr.
-    schräg; k |= einheit/ErstelleRohrleitung(&b).
+    schräg; k |= einheit/ErstelleLeitung(&b).
     leser | Lesershader = { /dehnung = 2,5 }.
     lg; j2 |= einheit/ErstelleShader(&leser).
     b/shader = lg.
     b/tiefentest = unwahr.
     b/rückseiten_ausblenden = wahr.
-    lesen; k2 |= einheit/ErstelleRohrleitung(&b).
+    lesen; k2 |= einheit/ErstelleLeitung(&b).
 
     einheit/EinzelbildBeginnen().
     erst | Durchgang = { /farbe = vorbild; /tiefe = /Etwas(tiefe); /farbe_leeren = /Etwas(Farbe/Rgb(0; 0; 0)); /tiefe_leeren = /Etwas(1) }.
     einheit/DurchgangBeginnen(&erst).
-    einheit/SetzeRohrleitung(schräg).
+    einheit/SetzeLeitung(schräg).
     einheit/SetzeVertexpuffer(ep).
     einheit/SetzeBindungen(0; textur; linear).
     einheit/Zeichne(3).
     einheit/DurchgangBeenden().
     dann | Durchgang = { /farbe = ziel; /tiefe = /Nichts; /farbe_leeren = /Etwas(Farbe/Rgb(90; 0; 90)); /tiefe_leeren = /Nichts }.
     einheit/DurchgangBeginnen(&dann).
-    einheit/SetzeRohrleitung(lesen).
+    einheit/SetzeLeitung(lesen).
     einheit/SetzeVertexpuffer(ep).
     einheit/SetzeBindungen(0; tiefe; geklemmt).
     einheit/SetzeBindungen(1; textur; linear).

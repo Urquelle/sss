@@ -184,7 +184,7 @@
         anzahl   | N32.
     }
 
-    DxRohrArt || schablone ## C: D3D12_GRAPHICS_PIPELINE_STATE_DESC
+    DxLeitungArt || schablone ## C: D3D12_GRAPHICS_PIPELINE_STATE_DESC
     {
         wurzel                     | Option[*DxWurzel].
         vs, ps, ds, hs, gs         | DxCode.
@@ -254,9 +254,9 @@
         lücke1 | [5]N64.
         CreateCommandQueue | fremd (*DxGerät; *DxSchlangenArt; *DxGuid; *Option[*DxSchlange]) -> G32.
         CreateCommandAllocator | fremd (*DxGerät; G32; *DxGuid; *Option[*DxVergeber]) -> G32.
-        CreateGraphicsPipelineState | fremd (*DxGerät; *DxRohrArt; *DxGuid; *Option[*DxRohr]) -> G32.
+        CreateGraphicsPipelineState | fremd (*DxGerät; *DxLeitungArt; *DxGuid; *Option[*DxLeitung]) -> G32.
         lücke2 | [1]N64.
-        CreateCommandList | fremd (*DxGerät; N32; G32; *DxVergeber; Option[*DxRohr]; *DxGuid; *Option[*DxListe]) -> G32.
+        CreateCommandList | fremd (*DxGerät; N32; G32; *DxVergeber; Option[*DxLeitung]; *DxGuid; *Option[*DxListe]) -> G32.
         lücke3 | [1]N64.
         CreateDescriptorHeap | fremd (*DxGerät; *DxHaufenArt; *DxGuid; *Option[*DxHaufen]) -> G32.
         GetDescriptorHandleIncrementSize | fremd (*DxGerät; G32) -> N32.
@@ -317,7 +317,7 @@
         Release | fremd (*DxListe) -> N32.
         lücke1 | [6]N64.
         Close | fremd (*DxListe) -> G32.
-        Reset | fremd (*DxListe; *DxVergeber; Option[*DxRohr]) -> G32.
+        Reset | fremd (*DxListe; *DxVergeber; Option[*DxLeitung]) -> G32.
         lücke2 | [1]N64.
         DrawInstanced | fremd (*DxListe; N32; N32; N32; N32).
         DrawIndexedInstanced | fremd (*DxListe; N32; N32; N32; G32; N32).
@@ -328,7 +328,7 @@
         RSSetViewports | fremd (*DxListe; N32; *DxSichtfeld).
         RSSetScissorRects | fremd (*DxListe; N32; *DxRechteck).
         lücke5 | [2]N64.
-        SetPipelineState | fremd (*DxListe; *DxRohr).
+        SetPipelineState | fremd (*DxListe; *DxLeitung).
         ResourceBarrier | fremd (*DxListe; N32; *DxSchranke).
         lücke6 | [1]N64.
         SetDescriptorHeaps | fremd (*DxListe; N32; [*]*DxHaufen).
@@ -422,11 +422,11 @@
     }
 
     ## C: ID3D12PipelineState
-    DxRohr || schablone { tabelle | *DxRohrTabelle. }
-    DxRohrTabelle || schablone
+    DxLeitung || schablone { tabelle | *DxLeitungTabelle. }
+    DxLeitungTabelle || schablone
     {
         lücke0 | [2]N64.
-        Release | fremd (*DxRohr) -> N32.
+        Release | fremd (*DxLeitung) -> N32.
     }
 
     ## C: ID3D12RootSignature
@@ -576,7 +576,7 @@
         g/d[0] = 139. g/d[1] = 229. g/d[2] = 169. g/d[3] = 70. g/d[4] = 161. g/d[5] = 66. g/d[6] = 146. g/d[7] = 20.
         ergo g.
     }
-    DxKennungRohr || () -> DxGuid
+    DxKennungLeitung || () -> DxGuid
     {
         g | DxGuid = { /a = 1985622259; /b = 63012; /c = 19567 }.
         g/d[0] = 168. g/d[1] = 40. g/d[2] = 172. g/d[3] = 233. g/d[4] = 72. g/d[5] = 98. g/d[6] = 36. g/d[7] = 69.

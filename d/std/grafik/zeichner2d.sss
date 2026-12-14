@@ -230,7 +230,7 @@ Zeichner2D || schablone
     wirt           | *dyn Speicherwirt.
     shader         | Option[*Zeichner2DShader].  ## im Wirt, damit der Zeichner verschoben werden darf
     shader_kennung | Shaderkennung.
-    rohrleitung    | Rohrleitungskennung.
+    leitung        | Leitungskennung.
     abtaster       | Abtasterkennung.
     schrift        | Texturkennung.
     puffer         | Pufferkennung.
@@ -250,7 +250,7 @@ Zeichner2D || schablone
 
 impl Zeichner2D
 {
-    ##* Legt Shader, Rohrleitung und Schrift in `einheit` an; sie muss länger leben als der Zeichner.
+    ##* Legt Shader, Leitung und Schrift in `einheit` an; sie muss länger leben als der Zeichner.
     ##* Fehler: `KeinSpeicher`; dann ist nichts belegt
     Neu || (einheit | *dyn Grafikeinheit; wirt | *dyn Speicherwirt = umgebung/speicherwirt)
         -> (Ego; Fehler)
@@ -282,16 +282,16 @@ impl Zeichner2D
             /Nichts   => { ergo /KeinSpeicher. }
         }
 
-        beschreibung | Rohrleitungsbeschreibung = {}.
+        beschreibung | Leitungsbeschreibung = {}.
         beschreibung/shader = ego/shader_kennung.
         beschreibung/layout/abstand = TypGröße(Z2dEcke).
         beschreibung/layout/Attribut(/Zahl4; 0).
         beschreibung/layout/Attribut(/Farbe8; 16).
         beschreibung/übergaben = 2.
         beschreibung/mischung = wahr.
-        rohr; h |= einheit/ErstelleRohrleitung(&beschreibung).
+        leitung; h |= einheit/ErstelleLeitung(&beschreibung).
         wenn h/IstNio() { ergo h. }
-        ego/rohrleitung = rohr.
+        ego/leitung = leitung.
 
         abtaster; i |= einheit/ErstelleAbtaster({ /filter = /Nächster; /rand = /Klemmen }).
         wenn i/IstNio() { ergo i. }
@@ -366,7 +366,7 @@ impl Zeichner2D
         einheit/DurchgangBeginnen(&durchgang).
         wenn anzahl > 0
         {
-            einheit/SetzeRohrleitung(ego/rohrleitung).
+            einheit/SetzeLeitung(ego/leitung).
             einheit/SetzeVertexpuffer(ego/puffer).
             stapel | []Z2dStapel = ego/stapel/Sicht().
             für i | 0..stapel/länge
@@ -642,14 +642,14 @@ impl StdKern/MitFreigabe für Zeichner2D
         wenn ego/puffer/kennung != 0 { e/ZerstörePuffer(ego/puffer). }
         wenn ego/schrift/kennung != 0 { e/ZerstöreTextur(ego/schrift). }
         wenn ego/abtaster/kennung != 0 { e/ZerstöreAbtaster(ego/abtaster). }
-        wenn ego/rohrleitung/kennung != 0 { e/ZerstöreRohrleitung(ego/rohrleitung). }
+        wenn ego/leitung/kennung != 0 { e/ZerstöreLeitung(ego/leitung). }
         wenn ego/shader_kennung/kennung != 0 { e/ZerstöreShader(ego/shader_kennung). }
         ## Ein zweites `Freigeben` tut nichts
         ego/puffer = {}.
         ego/puffer_größe = 0.
         ego/schrift = {}.
         ego/abtaster = {}.
-        ego/rohrleitung = {}.
+        ego/leitung = {}.
         ego/shader_kennung = {}.
         weiche ego/shader
         {

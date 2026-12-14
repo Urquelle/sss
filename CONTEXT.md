@@ -186,7 +186,7 @@ Fenster des Betriebssystems mit eigener Ereignisschlange (`variante Ereignis`), 
 _Avoid_: Window, GUI-Handle
 
 **Grafikeinheit** (`d/std/grafik/`, `k/stdlib.md` 7.4):
-Plattformübergreifender Low-Level-GPU-Vertrag der Standardbibliothek mit Wert-Kennungen (Generation), ohne eigenes Hauptbild: gezeichnet wird in Texturen, ein Fenster liefert sie über eine **Oberfläche**. Shader sind gewöhnliches SSS (`impl Shader`); Backends sind die `Softwaregrafikeinheit` (3D-Software-Rasterizer), die `D3D12Grafikeinheit` und später Vulkan. Die Kennungen heißen `Pufferkennung`, `Texturkennung`, `Abtasterkennung`, `Shaderkennung`, `Rohrleitungskennung` und `Oberfläche`; die `Oberflächenkennung` ist dagegen die Kennung des Betriebssystems für ein Fenster.
+Plattformübergreifender Low-Level-GPU-Vertrag der Standardbibliothek mit Wert-Kennungen (Generation), ohne eigenes Hauptbild: gezeichnet wird in Texturen, ein Fenster liefert sie über eine **Oberfläche**. Shader sind gewöhnliches SSS (`impl Shader`); Backends sind die `Softwaregrafikeinheit` (3D-Software-Rasterizer), die `D3D12Grafikeinheit` und später Vulkan. Die Kennungen heißen `Pufferkennung`, `Texturkennung`, `Abtasterkennung`, `Shaderkennung`, `Leitungskennung` und `Oberfläche`; die `Oberflächenkennung` ist dagegen die Kennung des Betriebssystems für ein Fenster.
 _Avoid_: GrafikGerät, GraphicsDevice
 
 **Standardfehler (`Kern/Fehler`) & `Mit...`-Verträge** (`d/std/kern.sss`):

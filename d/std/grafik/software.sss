@@ -47,14 +47,14 @@ SoftBindung || schablone
 
 SoftZustand || schablone
 {
-    im_einzelbild     | Bool.
+    im_einzelbild | Bool.
     im_durchgang  | Bool.
     ziele         | Durchgang.
     sichtfeld     | Sichtfeld.
     bereich       | Schnittbereich.
-    rohrleitung   | Option[Rohrleitungskennung].
-    vertex      | Option[Pufferkennung].
-    vertex_ab   | N64.
+    leitung       | Option[Leitungskennung].
+    vertex        | Option[Pufferkennung].
+    vertex_ab     | N64.
     index         | Option[Pufferkennung].
     index_art     | Indexart.
     bindungen     | [4]Option[SoftBindung].
@@ -67,7 +67,7 @@ Softwaregrafikeinheit || schablone
     texturen      | Kennungsliste[SoftTextur].
     abtaster      | Kennungsliste[Abtasterbeschreibung].
     shader        | Kennungsliste[*dyn Shader].
-    rohrleitungen | Kennungsliste[Rohrleitungsbeschreibung].
+    leitungen     | Kennungsliste[Leitungsbeschreibung].
     oberflächen   | Kennungsliste[SoftOberfläche].
     zustand       | SoftZustand.
     wirt          | Option[*dyn Speicherwirt].
@@ -92,11 +92,11 @@ impl Softwaregrafikeinheit
 Rasterauftrag || schablone
 {
     shader    | *dyn Shader.
-    rohr      | Rohrleitungsbeschreibung.
+    leitung   | Leitungsbeschreibung.
     pixel     | []Farbe.
     tiefen    | []D32.       ## leer ohne Tiefentest
     breite    | N64.
-    sichtfeld | Sichtfeld.
+    sichtfeld     | Sichtfeld.
     von_x     | G64.         ## Schnittbereich auf dem Ziel, `bis` ausgeschlossen
     von_y     | G64.
     bis_x     | G64.
@@ -190,7 +190,7 @@ RasterMische || (auftrag | *Rasterauftrag; stelle | N64; farbe | Vek4)
 {
     neu | Farbe = { /r = RasterByte(farbe/x); /g = RasterByte(farbe/y);
                     /b = RasterByte(farbe/z); /a = RasterByte(farbe/w) }.
-    wenn auftrag/rohr/mischung
+    wenn auftrag/leitung/mischung
     {
         alt | Farbe = auftrag/pixel[stelle].
         a | N32 = neu/a.
@@ -234,7 +234,7 @@ RasterDreieck || (auftrag | *Rasterauftrag; ein | *Fragmenteingabe;
     }
     sonst
     {
-        wenn auftrag/rohr/rückseiten_ausblenden { ergo. }
+        wenn auftrag/leitung/rückseiten_ausblenden { ergo. }
     }
     a | *Rasterecke = e0.
 
@@ -307,7 +307,7 @@ RasterDreieck || (auftrag | *Rasterauftrag; ein | *Fragmenteingabe;
                     pb *= w.
                     pc *= w.
                     ein/ort = { /x = D32(x) + 0,5; /y = D32(y) + 0,5; /z = z; /w = rw }.
-                    für k | 0..auftrag/rohr/übergaben
+                    für k | 0..auftrag/leitung/übergaben
                     {
                         ein/werte[k] = {
                             /x = pa * a/werte[k]/x + pb * b/werte[k]/x + pc * c/werte[k]/x;
@@ -354,7 +354,7 @@ RasterBeschneide || (auftrag | *Rasterauftrag; ein | *Fragmenteingabe; drei | []
             wenn RasterAbstand(&drei[i]/ort; ebene) < 0 { außen += 1. }
         }
         wenn außen == 0 { weiter. }
-        anzahl = RasterSchneide(drei; anzahl; hilfe; ebene; auftrag/rohr/übergaben).
+        anzahl = RasterSchneide(drei; anzahl; hilfe; ebene; auftrag/leitung/übergaben).
         wenn anzahl < 3 { ergo. }
         für i | 0..anzahl { drei[i] = hilfe[i]. }
     }
@@ -372,7 +372,7 @@ RasterBeschneide || (auftrag | *Rasterauftrag; ein | *Fragmenteingabe; drei | []
         ecken[i]/y = G64(Runde(sy * 256)).
         ecken[i]/z = s/ort/z * rw.
         ecken[i]/rw = rw.
-        für k | 0..auftrag/rohr/übergaben { ecken[i]/werte[k] = s/werte[k]. }
+        für k | 0..auftrag/leitung/übergaben { ecken[i]/werte[k] = s/werte[k]. }
     }
     für i | 1..anzahl - 1
     {
@@ -504,28 +504,28 @@ impl Softwaregrafikeinheit
     {
         ego/Durchgangsprüfung().
         z | *SoftZustand = &ego/zustand.
-        rohr_kennung | Rohrleitungskennung = {}.
-        weiche z/rohrleitung
+        leitung_kennung | Leitungskennung = {}.
+        weiche z/leitung
         {
-            /Nichts   => { StdKern/Panik(»Grafikeinheit: keine Rohrleitung gesetzt«). }
-            /Etwas(r) => { rohr_kennung = r. }
+            /Nichts   => { StdKern/Panik(»Grafikeinheit: keine Leitung gesetzt«). }
+            /Etwas(r) => { leitung_kennung = r. }
         }
-        rohr | Rohrleitungsbeschreibung = *ego/rohrleitungen/Zeiger(rohr_kennung/kennung; rohr_kennung/generation).
-        shader | *dyn Shader = *ego/shader/Zeiger(rohr/shader/kennung; rohr/shader/generation).
+        leitung | Leitungsbeschreibung = *ego/leitungen/Zeiger(leitung_kennung/kennung; leitung_kennung/generation).
+        shader | *dyn Shader = *ego/shader/Zeiger(leitung/shader/kennung; leitung/shader/generation).
 
         ## Die Puffer, aus denen gelesen wird
         ecken | []N8 = {}.
         ecke_ende | N64 = 0.
-        wenn rohr/layout/anzahl > 0
+        wenn leitung/layout/anzahl > 0
         {
             weiche z/vertex
             {
                 /Nichts   => { StdKern/Panik(»Grafikeinheit: kein Vertexpuffer gesetzt«). }
                 /Etwas(p) => { ecken = SoftPufferBytes(ego/puffer/Zeiger(p/kennung; p/generation)). }
             }
-            für i | 0..rohr/layout/anzahl
+            für i | 0..leitung/layout/anzahl
             {
-                a | Vertexattribut = rohr/layout/attribute[i].
+                a | Vertexattribut = leitung/layout/attribute[i].
                 ende | N64 = a/versatz + AttributGröße(a/format).
                 wenn ende > ecke_ende { ecke_ende = ende. }
             }
@@ -557,7 +557,7 @@ impl Softwaregrafikeinheit
         breite | N64 = farbe/breite.
         höhe | N64 = farbe/höhe.
         tiefen | []D32 = {}.
-        wenn rohr/tiefentest
+        wenn leitung/tiefentest
         {
             weiche z/ziele/tiefe
             {
@@ -571,7 +571,7 @@ impl Softwaregrafikeinheit
         }
 
         auftrag | Rasterauftrag = {
-            /shader = shader; /rohr = rohr; /pixel = pixel; /tiefen = tiefen; /breite = breite;
+            /shader = shader; /leitung = leitung; /pixel = pixel; /tiefen = tiefen; /breite = breite;
             /sichtfeld = z/sichtfeld; /von_x = 0; /von_y = 0; /bis_x = 0; /bis_y = 0 }.
         x0 | N64 = z/bereich/x.
         y0 | N64 = z/bereich/y.
@@ -638,16 +638,16 @@ impl Softwaregrafikeinheit
                     nummer = N64(mit_basis).
                 }
                 eingabe/nummer = N32(nummer).
-                wenn rohr/layout/anzahl > 0
+                wenn leitung/layout/anzahl > 0
                 {
-                    anfang | N64 = z/vertex_ab + nummer * rohr/layout/abstand.
+                    anfang | N64 = z/vertex_ab + nummer * leitung/layout/abstand.
                     wenn anfang > ecken/länge ∨ ecken/länge - anfang < ecke_ende
                     {
                         StdKern/Panik(»Grafikeinheit: Vertex hinter dem Ende des Vertexpuffers«).
                     }
-                    für i | 0..rohr/layout/anzahl
+                    für i | 0..leitung/layout/anzahl
                     {
-                        a | Vertexattribut = rohr/layout/attribute[i].
+                        a | Vertexattribut = leitung/layout/attribute[i].
                         bytes | []N8 = { /daten = ecken/daten + anfang + a/versatz; /länge = AttributGröße(a/format) }.
                         eingabe/werte[i] = AttributLies(a/format; bytes).
                     }
@@ -780,10 +780,10 @@ impl Grafikeinheit für Softwaregrafikeinheit
         ego/shader/Entferne(shader/kennung; shader/generation).
     }
 
-    ErstelleRohrleitung || (*ego; beschreibung | *Rohrleitungsbeschreibung)
-        -> (rohrleitung | Rohrleitungskennung = {}; fehler | Fehler = /KeinFehler)
+    ErstelleLeitung || (*ego; beschreibung | *Leitungsbeschreibung)
+        -> (leitung | Leitungskennung = {}; fehler | Fehler = /KeinFehler)
     {
-        b | Rohrleitungsbeschreibung = *beschreibung.
+        b | Leitungsbeschreibung = *beschreibung.
         ego/shader/Zeiger(b/shader/kennung; b/shader/generation).
         wenn b/übergaben > 8 { StdKern/Panik(»Grafikeinheit: höchstens 8 Übergaben«). }
         wenn b/layout/anzahl > 8 { StdKern/Panik(»Grafikeinheit: höchstens 8 Attribute«). }
@@ -795,13 +795,13 @@ impl Grafikeinheit für Softwaregrafikeinheit
                 StdKern/Panik(»Grafikeinheit: ein Attribut ragt über den Vertex hinaus«).
             }
         }
-        k; g; f |= ego/rohrleitungen/VersucheLege(b; ego/Wirt()).
+        k; g; f |= ego/leitungen/VersucheLege(b; ego/Wirt()).
         ergo { /kennung = k; /generation = g }; f.
     }
 
-    ZerstöreRohrleitung || (*ego; rohrleitung | Rohrleitungskennung)
+    ZerstöreLeitung || (*ego; leitung | Leitungskennung)
     {
-        ego/rohrleitungen/Entferne(rohrleitung/kennung; rohrleitung/generation).
+        ego/leitungen/Entferne(leitung/kennung; leitung/generation).
     }
 
     ErstelleOberfläche || (*ego; fenster | *Fenster)
@@ -933,11 +933,11 @@ impl Grafikeinheit für Softwaregrafikeinheit
         ego/zustand/bereich = bereich.
     }
 
-    SetzeRohrleitung || (*ego; rohrleitung | Rohrleitungskennung)
+    SetzeLeitung || (*ego; leitung | Leitungskennung)
     {
         ego/Durchgangsprüfung().
-        ego/rohrleitungen/Zeiger(rohrleitung/kennung; rohrleitung/generation).
-        ego/zustand/rohrleitung = /Etwas(rohrleitung).
+        ego/leitungen/Zeiger(leitung/kennung; leitung/generation).
+        ego/zustand/leitung = /Etwas(leitung).
     }
 
     SetzeVertexpuffer || (*ego; puffer | Pufferkennung; versatz | N64 = 0)
@@ -1009,7 +1009,7 @@ impl Grafikeinheit für Softwaregrafikeinheit
         ego/texturen/Leeren().
         ego/abtaster/Leeren().
         ego/shader/Leeren().
-        ego/rohrleitungen/Leeren().
+        ego/leitungen/Leeren().
         ego/oberflächen/Leeren().
         ego/zustand = {}.
     }
