@@ -9,6 +9,7 @@ Das Format orientiert sich an [Keep a Changelog](https://keepachangelog.com/de/1
 ### Behoben
 - **Doku-Prüfung unter Linux (`sss-vv1`):** `s/doku_beispiele.mjs` erkannte unter Linux nicht, dass es selbst gestartet wurde, und endete ohne Prüfung erfolgreich.
 - **Gleichnamige Typen als Typargument (`sss-1as`):** Verschiedene Typen mit demselben Namen (etwa dieselbe Datei per `#import` und `#lade`, oder ein eigenes `P` neben dem `P` eines Moduls) teilten sich generische Ausprägungen; die Folge waren falsche Typfehler im Modul. Kommt ein Ausprägungsname zweimal vor, heißt der zweite in Meldungen und IR `Name[…]~2`.
+- **Tiefengrenze ohne Meldung (`sss-r3l`):** Ab 64 Ebenen wurde still nicht weiter geprüft; die Folge waren Laufzeitfehler, ein Absturz des Erstellers oder irreführende Meldungen. Jetzt meldet der Ersteller die Grenze. `sonst wenn`-Ketten (bis rund 260 Glieder) verschachteln nicht mehr, und jede generische Ausprägung zählt ihre Tiefe für sich; überlange Ketten werden gemeldet. Ausdrücke mit mehr als 64 Ebenen, auch reine Konstantenketten, die bisher zufällig übersetzten, sind jetzt ein Fehler.
 
 ### Geändert (nicht abwärtskompatibel)
 - **Kennung statt Griff (`sss-ljf`):** Die Typen heißen `Pufferkennung`, `Texturkennung`, `Abtasterkennung`, `Shaderkennung`, `Leitungskennung` und `Oberflächenkennung`, die Felder `griff` in `Datei`, `Prozess` und `FensterZustand` heißen `kennung`, ebenso die Meldungen der Grafikeinheiten. Bestehende Programme müssen umbenannt werden.

@@ -133,6 +133,7 @@ semantik_prüfer_alle_prüfungen_ausführen(SPF_schöpfer_t* schöpfer, Semantik
     semantik_prüfer_prüfung_ausführen(schöpfer, prüfer, bis_text("Werte ohne Anfangswert: nullbare Typen, Zuweisung vor dem Lesen"), semantik_prüfer_wert_vor_lesen_prüfen, ausgabe);
     semantik_prüfer_prüfung_ausführen(schöpfer, prüfer, bis_text("Vertrag, impl, dyn, Generics & Typ-Aliase"), semantik_prüfer_vertrag_impl_und_generiks_prüfen, ausgabe);
     semantik_prüfer_prüfung_ausführen(schöpfer, prüfer, bis_text("Speichersicherheit, Unveränderlichkeit, [*]T & Umgebung"), semantik_prüfer_speicher_sicherheit_und_umgebung_prüfen, ausgabe);
+    semantik_prüfer_prüfung_ausführen(schöpfer, prüfer, bis_text("Tiefengrenze: Meldung statt stillem Abschneiden (sss-r3l)"), semantik_prüfer_tiefengrenze_prüfen, ausgabe);
 }
 
 Prüfung_Ergebnis
@@ -2019,6 +2020,67 @@ semantik_prüfer_speicher_sicherheit_und_umgebung_prüfen(SPF_schöpfer_t* schö
     SEM_t* sem7 = semantik_prüfer_semantik_ausführen(schöpfer, asb7, true);
     TEST_ANNAHME_GL_G32(1, spf_diagnostik_hat_meldung(*sem7->diagnostik, SPF_FEHLER_KENNUNG_SPEICHER_SICHERHEIT),
         "Direkte Mutation von umgebung muss Speichersicherheits-Fehler melden");
+
+    return prüfung_ergebnis_erfolg();
+}
+
+// Hängt `anzahl` Teile an; `%d` im Teil ist die laufende Nummer
+static char*
+semantik_prüfer_reihe(char* ziel, const char* teil, int anzahl)
+{
+    for (int i = 1; i <= anzahl; ++i)
+    {
+        ziel += sprintf(ziel, teil, i, i);
+    }
+    return ziel;
+}
+
+Prüfung_Ergebnis
+semantik_prüfer_tiefengrenze_prüfen(SPF_schöpfer_t* schöpfer, Semantik_Prüfer* prüfer)
+{
+    (void)prüfer;
+    static char quelle[1 << 16];
+
+    // 1. Lange Ausdrücke: genau eine Meldung, früher falscher Code
+    char* q = quelle + sprintf(quelle, "Ausführen || () -> G32 {\n    a | G32 = 1.\n    x | G32 = a");
+    q = semantik_prüfer_reihe(q, " + a", 100);
+    sprintf(q, ".\n    ergo x.\n}\n");
+    SEM_t* sem1 = semantik_prüfer_semantik_ausführen(
+        schöpfer, semantik_prüfer_asb_erstellen(schöpfer, bis_text(quelle)), true);
+    TEST_ANNAHME_GL_G32(1, spf_diagnostik_hat_meldung(*sem1->diagnostik, SPF_FEHLER_KENNUNG_UNGÜLTIGER_AUSDRUCK),
+        "Zu tiefer Ausdruck muss gemeldet werden");
+    TEST_ANNAHME_GL_G32(1, bis_feld_anzahl(sem1->diagnostik->meldungen), "Eine Meldung genügt");
+
+    // 2. `sonst wenn` verschachtelt nicht
+    q = quelle + sprintf(quelle, "Ausführen || () -> G32 {\n    x | G32 = 7.\n    wenn x == 0 { ergo 0. }\n");
+    q = semantik_prüfer_reihe(q, "    sonst wenn x == %d { ergo %d. }\n", 150);
+    sprintf(q, "    sonst { ergo 1. }\n}\n");
+    SEM_t* sem2 = semantik_prüfer_semantik_ausführen(
+        schöpfer, semantik_prüfer_asb_erstellen(schöpfer, bis_text(quelle)), true);
+    TEST_ANNAHME_GL_G32(0, bis_feld_anzahl(sem2->diagnostik->meldungen), "150 'sonst wenn' sind gültig");
+
+    // 3. Jede Ausprägung einer Routinenkette zählt ihre Tiefe für sich
+    q = quelle;
+    for (int i = 0; i < 30; ++i)
+    {
+        q += sprintf(q, "F%d || (x | ?T) -> T { ergo F%d(x). }\n", i, i + 1);
+    }
+    sprintf(q, "F30 || (x | ?T) -> T { ergo x. }\nAusführen || () -> G32 { ergo F0(G32(0)). }\n");
+    SEM_t* sem3 = semantik_prüfer_semantik_ausführen(
+        schöpfer, semantik_prüfer_asb_erstellen(schöpfer, bis_text(quelle)), true);
+    TEST_ANNAHME_GL_G32(0, bis_feld_anzahl(sem3->diagnostik->meldungen), "30 Ausprägungen nacheinander sind gültig");
+
+    // 4. Überlange Kette: eine verständliche Meldung
+    q = quelle;
+    for (int i = 0; i < 200; ++i)
+    {
+        q += sprintf(q, "F%d || (x | ?T) -> T { ergo F%d(x). }\n", i, i + 1);
+    }
+    sprintf(q, "F200 || (x | ?T) -> T { ergo x. }\nAusführen || () -> G32 { ergo F0(G32(0)). }\n");
+    SEM_t* sem4 = semantik_prüfer_semantik_ausführen(
+        schöpfer, semantik_prüfer_asb_erstellen(schöpfer, bis_text(quelle)), true);
+    TEST_ANNAHME_GL_G32(1, spf_diagnostik_hat_meldung(*sem4->diagnostik, SPF_FEHLER_KENNUNG_GENERIK_FEHLER),
+        "Überlange Ausprägungskette muss gemeldet werden");
 
     return prüfung_ergebnis_erfolg();
 }

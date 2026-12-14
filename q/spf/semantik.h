@@ -13,6 +13,11 @@
 #include "spf/verzeichnis.h"
 
 #define SEM_MAX_TIEFE 64
+// Jeder Rumpf einer Ausprägung zählt seine Tiefe für sich; alle ineinander geprüften zusammen
+// bleiben darunter, damit der C-Stapel reicht (je Ebene eines Ausdrucks rund 40 KiB)
+#define SEM_MAX_GESAMTTIEFE 128
+// So viele `sonst wenn` hintereinander zählen nicht zur Tiefe
+#define SEM_MAX_SONST_WENN 200
 // So viele 'impl'-Rümpfe werden höchstens ineinander geprüft; weitere werden nachgeholt
 #define SEM_MAX_IMPL_RÜMPFE 16
 // Steckt eine Vorlage öfter in ihren eigenen Typargumenten (oder stecken dort mehr Zeiger und Felder
@@ -215,6 +220,9 @@ struct SEM_t
     w32 ist_modul; // per `#import` geladen: der Umgebung-Aufbau ist noch nicht vollständig
     BIS_SegmentFeld(SEM_datentyp_t*) umgebung_importe; // `Umgebung`-Sichten der importierten Module
     g32 rekursion_tiefe;
+    g32 tiefe_darunter; // Tiefe der Rümpfe, in denen der laufende Rumpf entsteht
+    g32 sonst_wenn_tiefe;
+    w32 zu_tief_gemeldet; // je Deklaration eine Meldung genügt
     g32 impl_rumpf_tiefe; // ineinander laufende Prüfungen von 'impl'-Rümpfen
     w32 impl_nachholen;   // die vorgemerkten Rümpfe werden gerade abgearbeitet
     // Abhängige `#wenn` (semantik_bedingt.c)

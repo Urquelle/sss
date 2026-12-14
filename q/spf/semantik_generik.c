@@ -1525,6 +1525,7 @@ sem_impl_eintrag_analysieren(
     // schneidet `SEM_MAX_TIEFE` ihn stumm ab
     g32 vorher_tiefe = semantik->rekursion_tiefe;
     semantik->rekursion_tiefe = 0;
+    semantik->tiefe_darunter += vorher_tiefe;
     semantik->impl_rumpf_tiefe += 1;
 
     n64 anz = bis_sf_anzahl(&impl->methoden);
@@ -1541,6 +1542,7 @@ sem_impl_eintrag_analysieren(
     semantik->aktuelles_impl = vorher_impl;
     semantik->zone = vorher_zone;
     semantik->rekursion_tiefe = vorher_tiefe;
+    semantik->tiefe_darunter -= vorher_tiefe;
     semantik->impl_rumpf_tiefe -= 1;
 
     if (semantik->impl_rumpf_tiefe == 0 && !semantik->impl_nachholen && semantik->impl_vorbereitungen == 0 &&
@@ -2356,14 +2358,31 @@ sem_generik_routine_instanziieren(
     }
 
     g32 tiefe = sem_argumente_schachtelung(NULL, typ_args, ist_konst_mask, gp_anz);
-    // Jede Ausprägung analysiert ihren Rumpf im Aufruf darüber. Wachsen dabei die Typen, wird die
-    // Rekursion gemeldet, bevor die Grenze der Ausdruckstiefe den Rumpf stumm abschneidet
-    if (tiefe >= 4 && semantik->rekursion_tiefe >= SEM_MAX_TIEFE - 16)
+    // Jede Ausprägung analysiert ihren Rumpf im Aufruf darüber. Wachsen dabei die Typen, gilt die
+    // Grenze der Kette als endlose Rekursion
+    w32 kette_zu_lang = semantik->tiefe_darunter + semantik->rekursion_tiefe >= SEM_MAX_GESAMTTIEFE;
+    if (kette_zu_lang && tiefe >= 4)
     {
         tiefe = SEM_MAX_GENERIK_SCHACHTELUNG;
     }
     if (!sem_ausprägung_erlaubt(speicher, semantik, vorlage_sym->name, tiefe, spanne))
     {
+        return NULL;
+    }
+    if (kette_zu_lang)
+    {
+        if (!semantik->generik_endlos)
+        {
+            semantik->generik_endlos = true;
+            char text[320];
+            snprintf(text, sizeof(text),
+                "Zu lange Kette generischer Ausprägungen, die einander verlangen, zuletzt »%.*s«. "
+                "Endlose Rekursion?",
+                (int)vorlage_sym->name.größe, vorlage_sym->name.daten);
+            char* kopie = speicher->Anfordern(speicher, (g64)strlen(text) + 1);
+            memcpy(kopie, text, strlen(text) + 1);
+            spf_diagnostik_melden_fehler_generik(speicher, semantik->diagnostik, spanne, bis_text(kopie));
+        }
         return NULL;
     }
 
@@ -2475,9 +2494,14 @@ sem_generik_routine_instanziieren(
     SEM_zone_t* vorher_global = semantik->global;
     semantik->zone = bzone;
     semantik->global = bzone;
+    g32 vorher_tiefe = semantik->rekursion_tiefe;
+    semantik->rekursion_tiefe = 0;
+    semantik->tiefe_darunter += vorher_tiefe;
     sem_routine_signatur_vorbereiten(speicher, semantik, r_sym, klon);
     semantik->global = vorher_global;
     sem_routine_analysieren(speicher, semantik, r_sym, klon);
+    semantik->rekursion_tiefe = vorher_tiefe;
+    semantik->tiefe_darunter -= vorher_tiefe;
     r_sym->status = SYM_BEHANDELT;
     semantik->zone = vorher_zone;
 

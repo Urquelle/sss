@@ -63,6 +63,26 @@ static w32 sem_selbst_aufruf_analysieren(
 static void sem_selbst_beliebig_prüfen(
     BIS_speicher_t* speicher, SEM_t* semantik, SYN_knoten_t* knoten, SEM_datentyp_t* erwartet);
 
+// Ab SEM_MAX_TIEFE wird nicht weiter geprüft: das muss gemeldet werden, sonst entsteht falscher Code
+static void
+sem_melden_zu_tief(BIS_speicher_t* speicher, SEM_t* semantik, SPF_spanne_t spanne)
+{
+    if (semantik->zu_tief_gemeldet)
+    {
+        return;
+    }
+    semantik->zu_tief_gemeldet = true;
+    char text[200];
+    snprintf(text, sizeof(text),
+        "Maximale Verschachtelungstiefe überschritten (höchstens %d Ebenen; lange Ausdrücke in "
+        "Zwischenschritte aufteilen).",
+        SEM_MAX_TIEFE);
+    char* kopie = speicher->Anfordern(speicher, (g64)strlen(text) + 1);
+    memcpy(kopie, text, strlen(text) + 1);
+    spf_diagnostik_melden_fehler(speicher, semantik->diagnostik, spanne,
+        spf_fehler(speicher, bis_text(kopie), SPF_FEHLER_KENNUNG_UNGÜLTIGER_AUSDRUCK));
+}
+
 static SEM_symbol_t* sem_zeigerziel_analysieren(BIS_speicher_t* speicher, SEM_t* semantik, BIS_text_t name);
 static void sem_instanz_fertigstellen(BIS_speicher_t* speicher, SEM_t* semantik, SEM_datentyp_t* datentyp);
 static w32 sem_alias_ist_offen(BIS_speicher_t* speicher, SEM_t* semantik, SEM_symbol_t* symbol, SPF_spanne_t spanne);
@@ -1884,6 +1904,7 @@ sem_routine_analysieren(
     SEM_symbol_t* symbol,
     Syn_Deklaration* knoten)
 {
+    semantik->zu_tief_gemeldet = false;
     sem_routine_signatur_vorbereiten(speicher, semantik, symbol, knoten);
 
     SEM_datentyp_t* datentyp = symbol->datentyp;
@@ -5082,6 +5103,7 @@ sem_ausdruck_analysieren(
 
     if (semantik->rekursion_tiefe >= SEM_MAX_TIEFE)
     {
+        sem_melden_zu_tief(speicher, semantik, ziel->spanne);
         ziel->datentyp = semantik->typen.ungültig;
         return;
     }
@@ -7331,6 +7353,7 @@ sem_anweisung_analysieren(
 
     if (semantik->rekursion_tiefe >= SEM_MAX_TIEFE)
     {
+        sem_melden_zu_tief(speicher, semantik, knoten->spanne);
         return false;
     }
 
@@ -7973,7 +7996,14 @@ sem_anweisung_analysieren_kern(
                 w32 sonst_erg = false;
                 sem_zone_betreten(speicher, semantik, spf_sem_zone(speicher, bis_text("sonst"), semantik->zone));
                 {
+                    // `sonst wenn` setzt die Kette fort und verschachtelt nicht
+                    w32 kette = anweisung->wenn.alternative->art == AST_KNOTEN_ANWEISUNG_WENN &&
+                        semantik->sonst_wenn_tiefe < SEM_MAX_SONST_WENN;
+                    semantik->sonst_wenn_tiefe += kette ? 1 : 0;
+                    semantik->rekursion_tiefe -= kette ? 1 : 0;
                     sonst_erg = sem_anweisung_analysieren(speicher, semantik, anweisung->wenn.alternative, ziel_typ);
+                    semantik->rekursion_tiefe += kette ? 1 : 0;
+                    semantik->sonst_wenn_tiefe -= kette ? 1 : 0;
                 }
                 sem_zone_verlassen(semantik);
                 erg = dann_erg && sonst_erg;
