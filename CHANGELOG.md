@@ -6,6 +6,8 @@ Das Format orientiert sich an [Keep a Changelog](https://keepachangelog.com/de/1
 
 ## [Unreleased]
 
+## [0.26.0] - 2026-12-14
+
 ### Hinzugefügt
 - **`std/fenster.sss` unter Linux mit X11 (`sss-heb.5`), in VM und nativ:** dieselbe Schnittstelle wie unter Win32, samt Tastatur mit Eingabemethode (Tottasten), Maus, Rad und `Oberflächengriff` `/X11`. `libX11.so.6` wird erst zur Laufzeit geladen; ohne X-Server liefert `Öffnen` `NichtUnterstützt`. In WebAssembly wird ein Programm mit `Fenster/Öffnen` jetzt beim Bauen abgelehnt. `Dockerfile.linux` prüft mit Xvfb.
 - **`std/grafik/d3d12.sss` (`sss-heb.9`), Windows:** `D3D12Grafikeinheit` erfüllt den Vertrag `Grafikeinheit` auf der Grafikkarte oder mit WARP, mit Swapchain für Fenster und D3D12-Prüfschicht; Shader kommen aus dem HLSL-Übersetzer. Außerhalb von Windows liefert `Neu` `NichtUnterstützt`. Beispiel `d/beispiel_d3d12.sss`; `d/beispiel_wuerfel.sss` zeichnet damit, wenn möglich.
@@ -15,7 +17,7 @@ Das Format orientiert sich an [Keep a Changelog](https://keepachangelog.com/de/1
 ### Behoben
 - **Generische Typen mit Routinentypen als Argument (`sss-86x`):** `Option[(D32) -> D32]` und `Option[(G32) -> G32]` galten als derselbe Typ; die Folge waren falsche Typfehler oder ein Aufruf mit fremder Signatur.
 
-### Geändert
+### Geändert (nicht abwärtskompatibel)
 - **Vertex statt Scheitel:** Die Shader-Methode heißt `Vertex`, ebenso `Vertexeingabe`, `Vertexausgabe`, `Vertexlayout`, `Vertexattribut` und `Grafikeinheit/SetzeVertexpuffer`. Bestehende Shader müssen umbenannt werden. `Fragment` (der Pixel-Shader) bleibt.
 - **Ein Frame heißt Einzelbild (`sss-heb.6`):** `Grafikeinheit/RahmenBeginnen` und `RahmenBeenden` heißen jetzt `EinzelbildBeginnen` und `EinzelbildBeenden`, ebenso die Meldungen der `Softwaregrafikeinheit`.
 
@@ -483,7 +485,8 @@ Das Format orientiert sich an [Keep a Changelog](https://keepachangelog.com/de/1
   - Typisierte SSA-IR mit Verifier, Erstellungszeit-Ausführung (`#!`) mit Fuel-Limit, Register-Bytecode-VM und interaktives REPL (`--repl`).
   - 193 automatisierte Prüfungen in `t/qs.c` (grün unter Standard-Build und ASan/UBSan).
 
-[Unreleased]: https://github.com/Urquelle/sss/compare/v0.25.0...HEAD
+[Unreleased]: https://github.com/Urquelle/sss/compare/v0.26.0...HEAD
+[0.26.0]: https://github.com/Urquelle/sss/compare/v0.25.0...v0.26.0
 [0.25.0]: https://github.com/Urquelle/sss/compare/v0.24.0...v0.25.0
 [0.24.0]: https://github.com/Urquelle/sss/compare/v0.23.0...v0.24.0
 [0.23.0]: https://github.com/Urquelle/sss/compare/v0.22.0...v0.23.0

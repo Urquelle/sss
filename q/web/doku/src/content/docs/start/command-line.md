@@ -60,7 +60,7 @@ e/sss --syntax json -o syntax.json          # export structured syntax data as J
 |---|---|
 | `-- <arguments>` | everything after `--` goes to the program, see `Argumente()` in [Files, time and system](../../library/system/) |
 | `-h`, `--hilfe` | show the built-in help |
-| `-v`, `--version` | print the version (`sss 0.25.0`) and exit |
+| `-v`, `--version` | print the version (`sss 0.26.0`) and exit |
 | `-r`, `--repl` | start the interactive session ([REPL](../repl/)) |
 | `--lsp` | start the language server over stdio ([editors](../editors/)) |
 | `--syntax <target>` | print syntax output: `vim` (also `nvim`) or `json` (structured keywords, types, directives, operators, literals); `-o` writes it to a file |
