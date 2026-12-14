@@ -188,6 +188,21 @@ senker_konst_dezimal(SPF_senker_t* s, SPF_ir_typ_e typ, d64 wert)
     return senker_emit(s, a, true);
 }
 
+// Konstante Ganzzahl im Typ der Verwendung; steht dort eine Kommazahl, entsteht sie als solche
+static g32
+senker_zahl_konstante(SPF_senker_t* s, SYN_knoten_t* knoten)
+{
+    SPF_ir_typ_e t = spf_ir_typ_von_datentyp(knoten->datentyp);
+    g64 wert = knoten->symbol->konst_ganz_wert;
+    if (spf_ir_typ_ist_dezimal(t))
+    {
+        w32 vorzeichenlos = knoten->symbol->datentyp != NULL &&
+            sem_datentyp_ist_vorzeichenlos(knoten->symbol->datentyp);
+        return senker_konst_dezimal(s, t, vorzeichenlos ? (d64)(n64)wert : (d64)wert);
+    }
+    return senker_konst_ganz(s, spf_ir_typ_ist_ganzzahl(t) ? t : SPF_IR_TYP_G64, wert);
+}
+
 // Kennzeichnet eine eben erzeugte Dezimalkonstante als untypisiert (siehe senker_literal_als_d64)
 static g32
 senker_als_untypisiert(SPF_senker_t* s, g32 wert_id)
@@ -3123,6 +3138,15 @@ senker_ausdruck_an_stelle_senken(SPF_senker_t* s, SYN_knoten_t* knoten)
     if (knoten->symbol != NULL && knoten->symbol->konst_ausdruck != NULL &&
         (knoten->art == AST_KNOTEN_AUSDRUCK_BEZEICHNER || knoten->art == AST_KNOTEN_AUSDRUCK_EIGENSCHAFT))
     {
+        // Eine Ganzzahl hat an jeder Verwendung deren Typ, nicht den ihres Ausdrucks
+        SEM_datentyp_t* quelle = knoten->symbol->datentyp;
+        SEM_datentyp_t* ziel = knoten->datentyp;
+        if (knoten->symbol->hat_konst_wert && quelle != NULL && quelle->größe <= 8 && ziel != NULL &&
+            (ziel->art == SPF_DATENTYP_ART_GANZE_ZAHL || ziel->art == SPF_DATENTYP_ART_DEZIMAL_ZAHL) &&
+            (ziel->merkmale & SPF_DATENTYP_MERKMAL_UNTYPISIERT) == 0 && ziel->größe <= 8)
+        {
+            return senker_zahl_konstante(s, knoten);
+        }
         // Der Wert einer Konstante ist schon so genau wie ihr Ausdruck (`D32(…)` hat bereits gerundet)
         return senker_als_untypisiert(s, senker_ausdruck_senken(s, knoten->symbol->konst_ausdruck));
     }
@@ -3199,9 +3223,7 @@ senker_ausdruck_an_stelle_senken(SPF_senker_t* s, SYN_knoten_t* knoten)
             // Konstanten-Generik-Parameter oder assoziierte Konstante (z. B. `N` in `Matrix[T; N | n64]`)
             if (knoten->symbol != NULL && knoten->symbol->hat_konst_wert)
             {
-                SPF_ir_typ_e kt = spf_ir_typ_von_datentyp(knoten->datentyp);
-                if (!spf_ir_typ_ist_ganzzahl(kt)) kt = SPF_IR_TYP_G64;
-                return senker_konst_ganz(s, kt, knoten->symbol->konst_ganz_wert);
+                return senker_zahl_konstante(s, knoten);
             }
 
             // Variante direkt (Einheitsvariante)?
@@ -3540,9 +3562,7 @@ senker_ausdruck_an_stelle_senken(SPF_senker_t* s, SYN_knoten_t* knoten)
             // Assoziierte Konstante auf Typ: `Typ/MAX`
             if (knoten->symbol != NULL && knoten->symbol->hat_konst_wert)
             {
-                SPF_ir_typ_e kt = spf_ir_typ_von_datentyp(knoten->datentyp);
-                if (!spf_ir_typ_ist_ganzzahl(kt)) kt = SPF_IR_TYP_G64;
-                return senker_konst_ganz(s, kt, knoten->symbol->konst_ganz_wert);
+                return senker_zahl_konstante(s, knoten);
             }
 
             // Variante: Farbe/Rot oder Form/Leer

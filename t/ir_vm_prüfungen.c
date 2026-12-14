@@ -268,6 +268,7 @@ ir_vm_prüfer_alle_prüfungen_ausführen(SPF_schöpfer_t* schöpfer, IR_VM_Prüf
     ir_vm_prüfer_ausführen(schöpfer, prüfer, bis_text("E2E Variable Argumentzahl: ..T, ..folge & *dyn Verpackung"), ir_vm_prüfer_variadisch_prüfen, ausgabe);
     ir_vm_prüfer_ausführen(schöpfer, prüfer, bis_text("E2E Textformatierung: Platzhalter, Verträge, Lokalisierung & Prüfung"), ir_vm_prüfer_formatierung_prüfen, ausgabe);
     ir_vm_prüfer_ausführen(schöpfer, prüfer, bis_text("E2E Zahlliterale: 64 Bit, D64 & Bereichsprüfung"), ir_vm_prüfer_zahlliterale_prüfen, ausgabe);
+    ir_vm_prüfer_ausführen(schöpfer, prüfer, bis_text("E2E Literale und Konstanten rechnen im Typ der Umgebung"), ir_vm_prüfer_literaltyp_prüfen, ausgabe);
     ir_vm_prüfer_ausführen(schöpfer, prüfer, bis_text("E2E N128/G128: Rechnen, Aufrufe, Überlauf & Formatierung"), ir_vm_prüfer_128_bit_prüfen, ausgabe);
     ir_vm_prüfer_ausführen(schöpfer, prüfer, bis_text("E2E #ausgabe: alle Typen, Struktur, Zyklen & Lokalisierungsfreiheit"), ir_vm_prüfer_debug_ausgabe_prüfen, ausgabe);
     ir_vm_prüfer_ausführen(schöpfer, prüfer, bis_text("E2E H1: Speicher-Intrinsics (Kopieren, Verschieben, Setzen, Vergleichen)"), ir_vm_prüfer_h1_speicher_intrinsics_prüfen, ausgabe);
@@ -2394,6 +2395,74 @@ ir_vm_prüfer_zahlliterale_prüfen(SPF_schöpfer_t* schöpfer, IR_VM_Prüfer* pr
     for (g32 i = 0; i < (g32)(sizeof(fehlerfälle) / sizeof(fehlerfälle[0])); ++i)
     {
         QS_e2e_ergebnis_t f = qs_e2e_isoliert(schöpfer, "zahl_fehler.sss", fehlerfälle[i], SPF_SICHERHEIT_DEBUG);
+        TEST_ANNAHME_GL_G32(0, f.kompilierung_ok, fehlerfälle[i]);
+    }
+
+    return prüfung_ergebnis_erfolg();
+}
+
+Prüfung_Ergebnis
+ir_vm_prüfer_literaltyp_prüfen(SPF_schöpfer_t* schöpfer, IR_VM_Prüfer* prüfer)
+{
+    (void)prüfer;
+    // Literale und Konstanten ohne Typ rechnen im Typ des Gegenübers, sonst im erwarteten (sss-o6g)
+    QS_e2e_ergebnis_t e = qs_e2e_isoliert(schöpfer, "literaltyp.sss",
+        "K || 100000.\n"
+        "ZEHN || 10.\n"
+        "EINS || 1.\n"
+        "VIER || 4.\n"
+        "MINUS || -1.\n"
+        "global_groß | G64 = 100000 * 100000.\n"
+        "Durch || (a | G64) -> G64 { ergo a. }\n"
+        "Groß || () -> G64 { ergo 100000 * 100000. }\n"
+        "Ausführen || () -> G32 {\n"
+        "    x | N32 = 3000000000.\n"
+        "    annahme(0 < x ∧ x > 0 ∧ 2 < x ∧ K < x ∧ 4000000000 > x).\n"
+        "    b | N8 = 250.\n"
+        "    annahme(b +% 10 == 4 ∧ b +% ZEHN == 4 ∧ 10 +% b == 4).\n"
+        "    a | G64 = 2147483647 + 1.\n"
+        "    annahme(a == 2147483648).\n"
+        "    annahme(Durch(100000 * 100000) == 10000000000 ∧ Groß() == 10000000000 ∧ global_groß == 10000000000).\n"
+        "    z | G64 = 0. z = K * K.\n"
+        "    annahme(z == 10000000000 ∧ Durch(K * K + 1) == 10000000001).\n"
+        "    d | D64 = 1 : 4. f | D64 = EINS : VIER.\n"
+        "    annahme(d == 0,25 ∧ f == 0,25).\n"
+        "    s | G64 = 1 <| 40. n | N8 = 40. t | G64 = 1 <| n.\n"
+        "    annahme(s == 1099511627776 ∧ t == s ∧ (1 <| n) == s).\n"
+        "    u | N32 = MINUS.\n"
+        "    annahme(u == 4294967295).\n"
+        "    ergo 7.\n"
+        "}\n", SPF_SICHERHEIT_DEBUG);
+    TEST_ANNAHME_GL_G32(1, e.kompilierung_ok, "Literaltyp: Kompilierung fehlgeschlagen");
+    TEST_ANNAHME_GL_G32(1, e.vm_ergebnis.erfolgreich, "Literaltyp: Ausführung fehlgeschlagen");
+    TEST_ANNAHME_GL_G32(7, (g32)e.vm_ergebnis.rückgabe_ganz, "Literaltyp: falsches Ergebnis");
+
+    // Läuft über, weil im schmalen Typ gerechnet wird
+    const char* überläufe[] = {
+        "Ausführen || () { x | N8 = 250. y | N8 = x + 10. }\n",
+        "Ausführen || () { x | N8 = 250. annahme(x + 10 > 255). }\n",
+        "ZEHN || 10.\nAusführen || () { x | N8 = 250. y |= x + ZEHN. }\n",
+        "ZEHN || 10.\nAusführen || () { x | N8 = 250. x += ZEHN. }\n",
+        // jedes Literal passt, erst das Produkt nicht
+        "Ausführen || () { x | N8 = 1. y |= x + (100 * 3). }\n",
+    };
+    for (g32 i = 0; i < (g32)(sizeof(überläufe) / sizeof(überläufe[0])); ++i)
+    {
+        QS_e2e_ergebnis_t f = qs_e2e_isoliert(schöpfer, "literal_überlauf.sss", überläufe[i], SPF_SICHERHEIT_DEBUG);
+        TEST_ANNAHME_GL_G32(1, f.kompilierung_ok, überläufe[i]);
+        TEST_ANNAHME_GL_G32(0, f.vm_ergebnis.erfolgreich, überläufe[i]);
+    }
+
+    const char* fehlerfälle[] = {
+        "Ausführen || () { x | N8 = 1. y |= x + 300. }\n",
+        "Ausführen || () { x | N8 = 1. annahme(x > -1). }\n",
+        "K || 300.\nAusführen || () { a | N8 = K. }\n",
+        "K || 300.\nAusführen || () { x | N8 = 1. y |= x + K. }\n",
+        "M || -1.\nAusführen || () { x | N8 = 1. annahme(x > M). }\n",
+    };
+    for (g32 i = 0; i < (g32)(sizeof(fehlerfälle) / sizeof(fehlerfälle[0])); ++i)
+    {
+        QS_e2e_ergebnis_t f = qs_e2e_isoliert(schöpfer, "literal_fehler.sss", fehlerfälle[i], SPF_SICHERHEIT_DEBUG);
         TEST_ANNAHME_GL_G32(0, f.kompilierung_ok, fehlerfälle[i]);
     }
 

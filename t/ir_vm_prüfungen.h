@@ -26,6 +26,7 @@ Prüfung_Ergebnis ir_vm_prüfer_text_bytes_prüfen(SPF_schöpfer_t* schöpfer, I
 Prüfung_Ergebnis ir_vm_prüfer_variadisch_prüfen(SPF_schöpfer_t* schöpfer, IR_VM_Prüfer* prüfer);
 Prüfung_Ergebnis ir_vm_prüfer_formatierung_prüfen(SPF_schöpfer_t* schöpfer, IR_VM_Prüfer* prüfer);
 Prüfung_Ergebnis ir_vm_prüfer_zahlliterale_prüfen(SPF_schöpfer_t* schöpfer, IR_VM_Prüfer* prüfer);
+Prüfung_Ergebnis ir_vm_prüfer_literaltyp_prüfen(SPF_schöpfer_t* schöpfer, IR_VM_Prüfer* prüfer);
 Prüfung_Ergebnis ir_vm_prüfer_128_bit_prüfen(SPF_schöpfer_t* schöpfer, IR_VM_Prüfer* prüfer);
 Prüfung_Ergebnis ir_vm_prüfer_debug_ausgabe_prüfen(SPF_schöpfer_t* schöpfer, IR_VM_Prüfer* prüfer);
 Prüfung_Ergebnis ir_vm_prüfer_verifier_gültig_und_fehler_prüfen(SPF_schöpfer_t* schöpfer, IR_VM_Prüfer* prüfer);

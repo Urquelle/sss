@@ -49,7 +49,11 @@ static void sem_ergo_weiterreichen(BIS_speicher_t* speicher, SEM_t* semantik, co
 static w32 sem_konstante_ganzzahl_auswerten(SYN_knoten_t* knoten, g64* erg);
 static void sem_routine_signatur_vorbereiten(BIS_speicher_t* speicher, SEM_t* semantik, SEM_symbol_t* symbol, Syn_Deklaration* knoten);
 static w32 sem_ist_format_signatur(BIS_feld_t parameter);
-static void sem_breites_literal_anpassen(BIS_speicher_t* speicher, SEM_t* semantik, SYN_knoten_t* knoten, SEM_datentyp_t* anderer);
+static w32 sem_ist_feste_zahl(SEM_datentyp_t* dt);
+static void sem_untypisiert_umtypen(
+    BIS_speicher_t* speicher, SEM_t* semantik, SYN_knoten_t* knoten, SEM_datentyp_t* ziel, w32 streng);
+static void sem_operanden_umtypen(
+    BIS_speicher_t* speicher, SEM_t* semantik, SYN_knoten_t* knoten, SEM_datentyp_t* erwartet);
 static void sem_format_prüfen(BIS_speicher_t* speicher, SEM_t* semantik, SYN_knoten_t* bündel);
 static void sem_annahme_wirkung_prüfen(BIS_speicher_t* speicher, SEM_t* semantik, SYN_knoten_t* knoten);
 static w32 sem_selbst_ist_modul_datei(SPF_spanne_t ort, const SYN_knoten_t* dekl);
@@ -4845,29 +4849,6 @@ sem_variante_vergleich_prüfen(BIS_speicher_t* speicher, SEM_t* semantik, SYN_kn
     knoten->ausdruck->binär.marke_wert = marke;
 }
 
-static void
-sem_breites_literal_anpassen(BIS_speicher_t* speicher, SEM_t* semantik, SYN_knoten_t* knoten, SEM_datentyp_t* anderer)
-{
-    if (knoten == NULL || !Datentyp_Gültig(anderer) || (anderer->merkmale & SPF_DATENTYP_MERKMAL_UNTYPISIERT) != 0 ||
-        (anderer->art != SPF_DATENTYP_ART_GANZE_ZAHL && anderer->art != SPF_DATENTYP_ART_DEZIMAL_ZAHL))
-    {
-        return;
-    }
-    SYN_knoten_t* literal = knoten;
-    while (literal != NULL && literal->art == AST_KNOTEN_AUSDRUCK_KLAMMER)
-    {
-        literal = literal->ausdruck->klammer.ausdruck;
-    }
-    w32 muster = literal != NULL && literal->art == AST_KNOTEN_AUSDRUCK_GANZZAHL &&
-        literal->ausdruck->ganzzahl.bitmuster && anderer->art == SPF_DATENTYP_ART_GANZE_ZAHL &&
-        knoten->datentyp == semantik->typen.literal_ganzzahl;
-    if (muster || knoten->datentyp == semantik->typen.literal_g64 || knoten->datentyp == semantik->typen.literal_n64 ||
-        knoten->datentyp == semantik->typen.literal_g128 || knoten->datentyp == semantik->typen.literal_n128)
-    {
-        sem_ausdruck_analysieren(speicher, semantik, knoten, anderer);
-    }
-}
-
 // Ein Ganzzahlliteral muss in seinen Typ passen (breiter als 64 Bit wird nicht gerechnet)
 static void
 sem_literal_bereich_prüfen(BIS_speicher_t* speicher, SEM_t* semantik, SYN_knoten_t* knoten)
@@ -4913,6 +4894,175 @@ sem_literal_bereich_prüfen(BIS_speicher_t* speicher, SEM_t* semantik, SYN_knote
         spf_diagnostik_melden_fehler_speicher_sicherheit(
             speicher, semantik->diagnostik, knoten->spanne,
             bis_text("Die Zahl passt nicht in den Zieltyp."));
+    }
+}
+
+static w32
+sem_ist_feste_zahl(SEM_datentyp_t* dt)
+{
+    return Datentyp_Gültig(dt) && (dt->merkmale & SPF_DATENTYP_MERKMAL_UNTYPISIERT) == 0 &&
+        (dt->art == SPF_DATENTYP_ART_GANZE_ZAHL || dt->art == SPF_DATENTYP_ART_DEZIMAL_ZAHL);
+}
+
+// Ganzzahl ohne eigenen Typ: Literal, Konstante oder eine Rechnung nur aus solchen
+static w32
+sem_ist_offene_ganzzahl(SEM_datentyp_t* dt)
+{
+    return Datentyp_Gültig(dt) && (dt->merkmale & SPF_DATENTYP_MERKMAL_UNTYPISIERT) != 0 &&
+        dt->art == SPF_DATENTYP_ART_GANZE_ZAHL;
+}
+
+// Passt der Wert einer Konstante? Ohne 'streng' darf er wie ein Literal die Bits eines
+// vorzeichenlosen Ziels negativ angeben (-11 an N32)
+static w32
+sem_konstante_passt(g64 wert, w32 quelle_vorzeichenlos, SEM_datentyp_t* ziel, w32 streng)
+{
+    if (ziel->art != SPF_DATENTYP_ART_GANZE_ZAHL || ziel->größe <= 0)
+    {
+        return true;
+    }
+    w32 ziel_vorzeichenlos = sem_datentyp_ist_vorzeichenlos(ziel);
+    w32 negativ = !quelle_vorzeichenlos && wert < 0;
+    if (negativ && ziel_vorzeichenlos && streng)
+    {
+        return false;
+    }
+    if (ziel->größe >= 8)
+    {
+        return ziel_vorzeichenlos || !quelle_vorzeichenlos || wert >= 0;
+    }
+    g64 bits = ziel->größe * 8;
+    if (negativ)
+    {
+        return wert >= -((g64)1 << (bits - 1));
+    }
+    n64 grenze = ((n64)1 << (ziel_vorzeichenlos ? bits : bits - 1)) - 1;
+    return (n64)wert <= grenze;
+}
+
+// Gibt einer untypisierten Ganzzahl den Typ, in dem gerechnet wird (mit Bereichsprüfung)
+static void
+sem_untypisiert_umtypen(
+    BIS_speicher_t* speicher, SEM_t* semantik, SYN_knoten_t* knoten, SEM_datentyp_t* ziel, w32 streng)
+{
+    if (knoten == NULL || knoten->ausdruck == NULL || !sem_ist_offene_ganzzahl(knoten->datentyp))
+    {
+        return;
+    }
+
+    switch (knoten->art)
+    {
+        case AST_KNOTEN_AUSDRUCK_GANZZAHL:
+        {
+            knoten->datentyp = ziel;
+            knoten->symbol = ziel->symbol;
+            sem_literal_bereich_prüfen(speicher, semantik, knoten);
+            knoten->wert = bis_wert_g64(speicher, knoten->ausdruck->ganzzahl.normiert);
+        } return;
+
+        case AST_KNOTEN_AUSDRUCK_BEZEICHNER:
+        case AST_KNOTEN_AUSDRUCK_EIGENSCHAFT:
+        {
+            if (knoten->symbol == NULL || !knoten->symbol->hat_konst_wert)
+            {
+                return;
+            }
+            if (!sem_konstante_passt(knoten->symbol->konst_ganz_wert,
+                    sem_datentyp_ist_vorzeichenlos(knoten->datentyp), ziel, streng))
+            {
+                spf_diagnostik_melden_fehler_speicher_sicherheit(
+                    speicher, semantik->diagnostik, knoten->spanne,
+                    bis_text("Die Zahl passt nicht in den Zieltyp."));
+            }
+        } break;
+
+        case AST_KNOTEN_AUSDRUCK_KLAMMER:
+        {
+            sem_untypisiert_umtypen(speicher, semantik, knoten->ausdruck->klammer.ausdruck, ziel, streng);
+        } break;
+
+        case AST_KNOTEN_AUSDRUCK_UNÄR:
+        {
+            SYN_knoten_t* operand = knoten->ausdruck->unär.ausdruck;
+            sem_untypisiert_umtypen(speicher, semantik, operand, ziel, streng);
+            g64 wert = 0;
+            if (knoten->ausdruck->unär.op == AST_AUSDRUCK_UNÄR_MINUS &&
+                ziel->art == SPF_DATENTYP_ART_GANZE_ZAHL && sem_datentyp_ist_vorzeichenlos(ziel) &&
+                sem_konstante_ganzzahl_auswerten(operand, &wert) && wert != 0)
+            {
+                spf_diagnostik_melden_fehler_speicher_sicherheit(
+                    speicher, semantik->diagnostik, knoten->spanne,
+                    bis_text("Die Zahl passt nicht in den Zieltyp."));
+            }
+        } break;
+
+        case AST_KNOTEN_AUSDRUCK_BINÄR:
+        {
+            sem_untypisiert_umtypen(speicher, semantik, knoten->ausdruck->binär.links, ziel, streng);
+            sem_untypisiert_umtypen(speicher, semantik, knoten->ausdruck->binär.rechts, ziel, streng);
+        } break;
+
+        default: return;
+    }
+    knoten->datentyp = ziel;
+}
+
+// Untypisierte Operanden rechnen im Typ des Gegenübers; sind beide offen, im erwarteten Typ
+static void
+sem_operanden_umtypen(BIS_speicher_t* speicher, SEM_t* semantik, SYN_knoten_t* knoten, SEM_datentyp_t* erwartet)
+{
+    g32 op = knoten->ausdruck->binär.op;
+    SYN_knoten_t* links = knoten->ausdruck->binär.links;
+    SYN_knoten_t* rechts = knoten->ausdruck->binär.rechts;
+    if (!Datentyp_Gültig(links->datentyp) || !Datentyp_Gültig(rechts->datentyp))
+    {
+        return;
+    }
+
+    w32 schieben = op >= AST_AUSDRUCK_BINÄR_BIT_VERSATZ_LINKS && op <= AST_AUSDRUCK_BINÄR_BIT_VERSATZ_RECHTS;
+    w32 vergleich = op >= AST_AUSDRUCK_BINÄR_GLEICH && op <= AST_AUSDRUCK_BINÄR_GRÖẞER_GLEICH;
+    w32 nur_ganzzahl = schieben || op == AST_AUSDRUCK_BINÄR_MODULO ||
+        (op >= AST_AUSDRUCK_BINÄR_ADD_UMBRUCH && op <= AST_AUSDRUCK_BINÄR_MUL_UMBRUCH);
+
+    SEM_datentyp_t* ziel = !vergleich && sem_ist_feste_zahl(erwartet) &&
+        (!nur_ganzzahl || erwartet->art == SPF_DATENTYP_ART_GANZE_ZAHL) ? erwartet : NULL;
+
+    if (schieben)
+    {
+        // Die Verschiebeweite bestimmt den Typ des linken Werts nur, wenn er sonst keinen hat
+        if (sem_ist_offene_ganzzahl(links->datentyp))
+        {
+            SEM_datentyp_t* weite = sem_ist_feste_zahl(rechts->datentyp) ? rechts->datentyp : NULL;
+            if (ziel != NULL && (weite == NULL || sem_datentypen_kompatibel(ziel, weite, false) ||
+                    sem_datentypen_kompatibel(weite, ziel, false)))
+            {
+                sem_untypisiert_umtypen(speicher, semantik, links, ziel, true);
+            }
+            else if (weite != NULL)
+            {
+                sem_untypisiert_umtypen(speicher, semantik, links,
+                    weite->größe >= 4 ? weite : semantik->typen.g32, true);
+            }
+        }
+        if (sem_ist_feste_zahl(links->datentyp))
+        {
+            sem_untypisiert_umtypen(speicher, semantik, rechts, links->datentyp, true);
+        }
+        return;
+    }
+
+    if (sem_ist_feste_zahl(rechts->datentyp))
+    {
+        sem_untypisiert_umtypen(speicher, semantik, links, rechts->datentyp, true);
+    }
+    else if (sem_ist_feste_zahl(links->datentyp))
+    {
+        sem_untypisiert_umtypen(speicher, semantik, rechts, links->datentyp, true);
+    }
+    else if (ziel != NULL && sem_ist_offene_ganzzahl(links->datentyp) && sem_ist_offene_ganzzahl(rechts->datentyp))
+    {
+        sem_untypisiert_umtypen(speicher, semantik, links, ziel, true);
+        sem_untypisiert_umtypen(speicher, semantik, rechts, ziel, true);
     }
 }
 
@@ -5123,6 +5273,12 @@ sem_ausdruck_analysieren(
     sem_ausdruck_analysieren_kern(speicher, semantik, ziel, innen_erwartet);
     semantik->rekursion_tiefe -= 1;
     semantik->zone = aufrufer_zone;
+
+    if ((ziel->art == AST_KNOTEN_AUSDRUCK_BEZEICHNER || ziel->art == AST_KNOTEN_AUSDRUCK_EIGENSCHAFT) &&
+        sem_ist_feste_zahl(erwarteter_datentyp))
+    {
+        sem_untypisiert_umtypen(speicher, semantik, ziel, erwarteter_datentyp, false);
+    }
 
     SYN_knoten_t* k = wurzel;
     while (k != ziel && k != NULL && k->art == AST_KNOTEN_AUSDRUCK_KLAMMER && k->ausdruck != NULL)
@@ -5596,9 +5752,7 @@ sem_ausdruck_analysieren_kern(
                     gleichheit && rechts->art == AST_KNOTEN_AUSDRUCK_VARIANTE_KURZ ? links->datentyp : NULL);
             }
 
-            // Ein breites Literal nimmt den Typ des anderen Operanden an (mit Bereichsprüfung)
-            sem_breites_literal_anpassen(speicher, semantik, links, rechts->datentyp);
-            sem_breites_literal_anpassen(speicher, semantik, rechts, links->datentyp);
+            sem_operanden_umtypen(speicher, semantik, knoten, erwarteter_datentyp);
 
             if (!Datentyp_Gültig(links->datentyp) || !Datentyp_Gültig(rechts->datentyp))
             {

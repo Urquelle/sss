@@ -1,0 +1,31 @@
+## Beispielprogramm: in welchem Typ Literale und Konstanten rechnen
+## Aufruf: e/sss d/beispiel_literaltyp.sss
+## Nativ:  e/sss --backend x64 -o e/literaltyp.exe d/beispiel_literaltyp.sss
+##
+## Eine Zahl ohne eigenen Typ nimmt den des anderen Operanden an, sonst den erwarteten.
+
+#lade "std/ea.sss"
+
+KANTE || 100000.
+
+Fläche || () -> G64
+{
+    ergo KANTE * KANTE.                  ## beide ohne Typ: der Rückgabetyp G64 zählt
+}
+
+Ausführen || ()
+{
+    AusgabeZeile(»Fläche: {}«; Fläche()).
+
+    anteil | D64 = 1 : 4.                ## für eine Kommazahl wird nicht ganzzahlig geteilt
+    AusgabeZeile(»Anteil: {}«; anteil).
+
+    klein | N8 = 250.
+    AusgabeZeile(»250 +% 10 als N8: {}«; klein +% 10).    ## klein + 10 liefe über
+
+    groß | N32 = 3000000000.
+    AusgabeZeile(»0 < {}: {}«; groß; 0 < groß).           ## verglichen wird vorzeichenlos
+
+    bit | G64 = 1 <| 40.
+    AusgabeZeile(»1 <| 40: {}«; bit).
+}

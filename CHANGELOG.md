@@ -12,10 +12,13 @@ Das Format orientiert sich an [Keep a Changelog](https://keepachangelog.com/de/1
 - **`umgebung/protokoll` (`sss-2ew`):** `*dyn Protokollierer` mit `Protokolliere(stufe; nachricht)` und den Stufen `Ablauf`, `Hinweis`, `Warnung`, `Fehler`; der Standard schreibt »stufe: nachricht« auf die Fehlerausgabe.
 
 ### Behoben
+- **Literale und Konstanten rechnen im richtigen Typ (`sss-o6g`), in VM und nativ:** Sie wurden in `G32` gerechnet. Neben `G8`/`N8`/`G16`/`N16` blieb deshalb der Überlauf unbemerkt (`n8 + 10` konnte 260 sein oder still zu 4 gekürzt werden), neben `N32` hing das Vorzeichen eines Vergleichs von der Reihenfolge ab (`0 < x` war bei großen Werten `unwahr`), und `a | G64 = 100000 * 100000.` lief über. Jetzt zählt der Typ des anderen Operanden, sonst der erwartete Typ. Beispiel `d/beispiel_literaltyp.sss`.
 - **Absturz bei `#wenn` in generischen Typen (`sss-5zi`):** Stand in einer generischen `schablone` oder in den Feldern eines generischen Varianteneintrags ein `#wenn`, stürzte der Language-Server beim Öffnen der Datei ab und `--asb` bei der Ausgabe. Die Felder beider Zweige sind dem Language-Server jetzt bekannt. `--asb` brach außerdem bei `annahme`, `unerreichbar`, `mit` und Umgebungsänderungen ab.
 - **`{}` als Routinenwert:** `f = {}` speicherte die Adresse eines leeren Stapelplatzes statt des leeren Werts; nativ stürzte ein Aufruf ab, und `f == g` zweier leerer Werte war `unwahr`.
 
 ### Geändert (nicht abwärtskompatibel)
+- **Zahlen, die nicht in den Typ des Gegenübers passen (`sss-o6g`)**, sind ein Erstellungsfehler: `x + 300` oder `x > -1` mit `x | N8`, ebenso `a | N8 = K.` mit `K || 300.`.
+- **Ganzzahlen für eine Kommazahl (`sss-o6g`):** `a | D64 = 1 : 3.` ergibt 0,333… statt 0.
 - **Neue Namen aus `std/kern.sss`:** `umgebung/protokoll` und `umgebung/panik_steuerung` sind belegt, ebenso in Programmen mit Standardbibliothek die Typnamen `QuellOrt`, `PanikSteuerung`, `Protokollstufe` und `Protokollierer`.
 
 ## [0.27.0] - 2026-12-14

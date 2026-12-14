@@ -44,6 +44,39 @@ Never put a call with side effects inside `annahme(…)`: the whole expression d
 `schnell` and `klein`. The compiler warns when the called routine receives a writable pointer or slice.
 :::
 
+## The type of a number literal
+
+A number literal, a `Name || …` constant without a type of its own and arithmetic made only of them have
+no fixed type. They are computed in the type of the other operand, and if there is none, in the type the
+surroundings expect:
+
+```sss
+GRENZE || 100000.
+
+Ausführen || () -> G32
+{
+    breit | G64 = GRENZE * GRENZE.       ## computed in G64
+    anteil | D64 = 1 : 4.                ## 0,25
+    klein | N8 = 250.
+    annahme(klein +% 10 == 4).           ## 10 is a N8 here
+    annahme(breit == 10000000000 ∧ anteil == 0,25).
+    ergo 0.
+}
+```
+
+So `klein + 10` overflows like the sum of two `N8` values. A number that does not fit the type is an
+error, also in a comparison:
+
+```sss fehler
+Ausführen || ()
+{
+    klein | N8 = 1.
+    annahme(klein < 300).
+}
+```
+
+Without a typed operand or an expected type, an integer is a `G32`, or `G64`/`N64` if it does not fit.
+
 ## What is immutable
 
 SSS has no `konst` type qualifier. Three things cannot be changed: value parameters, the element of a
