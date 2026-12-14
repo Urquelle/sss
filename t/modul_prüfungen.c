@@ -108,6 +108,7 @@ modul_prüfer_alle_prüfungen_ausführen(SPF_schöpfer_t* schöpfer, Modul_Prüf
     modul_prüfer_ausführen(schöpfer, prüfer, bis_text("Modul #lade relativ und Zyklenprüfung"), modul_prüfer_lade_relativ_und_zyklen_prüfen, ausgabe);
     modul_prüfer_ausführen(schöpfer, prüfer, bis_text("Modul Fehler-Propagation und fehlende Datei"), modul_prüfer_fehler_propagation_und_fehlende_datei_prüfen, ausgabe);
     modul_prüfer_ausführen(schöpfer, prüfer, bis_text("Modul Generische Typen: Modul/Typ[T] (sss-p7o)"), modul_prüfer_generische_typen_aus_modulen_prüfen, ausgabe);
+    modul_prüfer_ausführen(schöpfer, prüfer, bis_text("Modul Gleichnamige Typargumente (sss-1as)"), modul_prüfer_gleichnamige_typargumente_prüfen, ausgabe);
 }
 
 Prüfung_Ergebnis
@@ -518,6 +519,45 @@ modul_prüfer_generische_typen_aus_modulen_prüfen(SPF_schöpfer_t* schöpfer, M
         NULL);
     TEST_ANNAHME_GL_G32(1, spf_diagnostik_hat_meldung(*sem_f4->diagnostik, SPF_FEHLER_KENNUNG_UNBEKANNTER_DATENTYP),
         "Unbekannter Modultyp mit Typargumenten muss UNBEKANNTER_DATENTYP melden");
+
+    return prüfung_ergebnis_erfolg();
+}
+
+Prüfung_Ergebnis
+modul_prüfer_gleichnamige_typargumente_prüfen(SPF_schöpfer_t* schöpfer, Modul_Prüfer* prüfer)
+{
+    (void)prüfer;
+    // Dieselbe Datei per #import und #lade: `P` gibt es zweimal, jedes braucht eigene Ausprägungen
+    QS_virtuelle_datei_t dateien[] = {
+        {
+            .pfad = "gl/m.sss",
+            .inhalt =
+                "Opt[T] || variante { Leer. Voll | T. }\n"
+                "P || schablone { x | G32. }\n"
+                "Gleich || (w | ?T) -> T { ergo w. }\n"
+                "impl P\n"
+                "{\n"
+                "    Neu || () -> Opt[P] { r | P = {}. ergo /Voll(Gleich(r)). }\n"
+                "}\n",
+            .lese_anzahl = 0,
+        },
+    };
+    SPF_schöpfer_t lokal = qs_modul_schöpfer_neu(schöpfer->pspeicher, dateien, 1);
+    SEM_t* sem = qs_modul_analysieren(
+        &lokal,
+        "gl/a.sss",
+        "M || #import »m.sss«.\n"
+        "#lade »m.sss«\n"
+        "Ausführen || () -> G32\n"
+        "{\n"
+        "    a | Opt[P] = P/Neu().\n"
+        "    b | M/Opt[M/P] = M/P/Neu().\n"
+        "    ergo 0.\n"
+        "}\n",
+        true,
+        NULL);
+    TEST_ANNAHME_GL_G32(0, bis_feld_anzahl(sem->diagnostik->meldungen),
+        "Gleichnamige Typen aus #import und #lade dürfen sich keine Ausprägung teilen");
 
     return prüfung_ergebnis_erfolg();
 }

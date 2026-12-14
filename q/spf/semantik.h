@@ -90,7 +90,8 @@ struct SEM_monomorph_typ_t
 
 struct SEM_monomorph_routine_t
 {
-    BIS_text_t schlüssel;
+    BIS_text_t schlüssel; // Name der Ausprägung, auch in der IR
+    BIS_text_t cache_schlüssel; // Vorlage und Typargumente
     SYN_knoten_t* deklaration;
     SEM_symbol_t* symbol;
     SEM_datentyp_t* datentyp;

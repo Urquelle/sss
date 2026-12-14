@@ -8,6 +8,7 @@ Das Format orientiert sich an [Keep a Changelog](https://keepachangelog.com/de/1
 
 ### Behoben
 - **Doku-Prüfung unter Linux (`sss-vv1`):** `s/doku_beispiele.mjs` erkannte unter Linux nicht, dass es selbst gestartet wurde, und endete ohne Prüfung erfolgreich.
+- **Gleichnamige Typen als Typargument (`sss-1as`):** Verschiedene Typen mit demselben Namen (etwa dieselbe Datei per `#import` und `#lade`, oder ein eigenes `P` neben dem `P` eines Moduls) teilten sich generische Ausprägungen; die Folge waren falsche Typfehler im Modul. Kommt ein Ausprägungsname zweimal vor, heißt der zweite in Meldungen und IR `Name[…]~2`.
 
 ### Geändert (nicht abwärtskompatibel)
 - **Kennung statt Griff (`sss-ljf`):** Die Typen heißen `Pufferkennung`, `Texturkennung`, `Abtasterkennung`, `Shaderkennung`, `Leitungskennung` und `Oberflächenkennung`, die Felder `griff` in `Datei`, `Prozess` und `FensterZustand` heißen `kennung`, ebenso die Meldungen der Grafikeinheiten. Bestehende Programme müssen umbenannt werden.

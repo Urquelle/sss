@@ -25,5 +25,6 @@ Prüfung_Ergebnis modul_prüfer_import_zyklen_prüfen(SPF_schöpfer_t* schöpfer
 Prüfung_Ergebnis modul_prüfer_lade_relativ_und_zyklen_prüfen(SPF_schöpfer_t* schöpfer, Modul_Prüfer* prüfer);
 Prüfung_Ergebnis modul_prüfer_fehler_propagation_und_fehlende_datei_prüfen(SPF_schöpfer_t* schöpfer, Modul_Prüfer* prüfer);
 Prüfung_Ergebnis modul_prüfer_generische_typen_aus_modulen_prüfen(SPF_schöpfer_t* schöpfer, Modul_Prüfer* prüfer);
+Prüfung_Ergebnis modul_prüfer_gleichnamige_typargumente_prüfen(SPF_schöpfer_t* schöpfer, Modul_Prüfer* prüfer);
 
 #endif

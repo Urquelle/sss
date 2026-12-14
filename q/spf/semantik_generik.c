@@ -131,6 +131,116 @@ sem_typ_kurzname(BIS_speicher_t* speicher, SEM_datentyp_t* dt)
     return bis_text("typ");
 }
 
+// Teil des Zwischenspeicher-Schlüssels: hält verschiedene Typen gleichen Namens auseinander, etwa
+// `P` aus einem Modul und ein eigenes `P`
+static BIS_text_t
+sem_typ_identität(BIS_speicher_t* speicher, SEM_datentyp_t* dt)
+{
+    if (dt == NULL) return bis_text("?");
+    if (dt->art == SPF_DATENTYP_ART_ZEIGER && dt->zeiger.basis != NULL)
+    {
+        return sem_texte_verbinden(speicher, bis_text(dt->zeiger.ist_mehrfach ? "[*]" : "*"),
+            sem_typ_identität(speicher, dt->zeiger.basis));
+    }
+    if (dt->art == SPF_DATENTYP_ART_FELD && dt->feld.basis != NULL)
+    {
+        char anzahl[32];
+        snprintf(anzahl, sizeof(anzahl), "[%lld]", (long long)dt->feld.anzahl);
+        return sem_texte_verbinden(speicher, bis_text(anzahl), sem_typ_identität(speicher, dt->feld.basis));
+    }
+    if (dt->art == SPF_DATENTYP_ART_DYN && dt->dyn.vertrag != NULL)
+    {
+        return sem_texte_verbinden(speicher, bis_text("dyn "), sem_typ_identität(speicher, dt->dyn.vertrag));
+    }
+    if (dt->art == SPF_DATENTYP_ART_ROUTINE && !dt->ist_generisch_vorlage)
+    {
+        BIS_text_t name = bis_text(dt->routine.ist_c ? "fremd(" : "(");
+        for (g32 i = 0; i < bis_feld_anzahl(dt->routine.parameter); ++i)
+        {
+            SEM_datentyp_t* p = *(SEM_datentyp_t**)bis_feld_zgr_element(dt->routine.parameter, i);
+            name = sem_texte_verbinden(speicher, name, sem_typ_identität(speicher, p));
+            name = sem_texte_verbinden(speicher, name, bis_text(";"));
+        }
+        name = sem_texte_verbinden(speicher, name, bis_text(")->"));
+        return sem_texte_verbinden(speicher, name, sem_typ_identität(speicher, dt->routine.rückgabe));
+    }
+    // Benannte Typen unterscheidet ihr Symbol. `Umgebung` hat je Modul eine eigene Sicht
+    if (dt->symbol != NULL && !dt->ist_umgebung &&
+        (dt->art == SPF_DATENTYP_ART_SCHABLONE || dt->art == SPF_DATENTYP_ART_VARIANTE ||
+         dt->art == SPF_DATENTYP_ART_AUFZÄHLUNG || dt->art == SPF_DATENTYP_ART_VERTRAG))
+    {
+        char adresse[32];
+        int n = snprintf(adresse, sizeof(adresse), "%p", (void*)dt->symbol);
+        return sem_text_kopieren(speicher, adresse, n > 0 ? (g64)n : 0);
+    }
+    return sem_typ_kurzname(speicher, dt);
+}
+
+// `Adresse der Vorlage:Arg;Arg`
+static BIS_text_t
+sem_ausprägung_schlüssel(
+    BIS_speicher_t* speicher,
+    const void* vorlage,
+    SEM_datentyp_t** typ_args,
+    g64* konst_args,
+    w32* ist_konst_mask,
+    g32 anz)
+{
+    char zahl[32];
+    int n = snprintf(zahl, sizeof(zahl), "%p:", vorlage);
+    BIS_text_t schlüssel = sem_text_kopieren(speicher, zahl, n > 0 ? (g64)n : 0);
+    for (g32 i = 0; i < anz; ++i)
+    {
+        BIS_text_t teil;
+        if (ist_konst_mask != NULL && ist_konst_mask[i])
+        {
+            snprintf(zahl, sizeof(zahl), "%lld", (long long)konst_args[i]);
+            teil = bis_text(zahl);
+        }
+        else
+        {
+            teil = sem_typ_identität(speicher, typ_args[i]);
+        }
+        schlüssel = sem_texte_verbinden(speicher, schlüssel, teil);
+        schlüssel = sem_texte_verbinden(speicher, schlüssel, bis_text(";"));
+    }
+    return schlüssel;
+}
+
+// Der Name einer Ausprägung benennt sie im ganzen Programm (IR, `impl`): verschiedene Ausprägungen,
+// die gleich heißen würden, bekommen `~2`, `~3` angehängt. Die Namen stehen im Zwischenspeicher der
+// Typen, den sich alle Module teilen
+static BIS_text_t
+sem_ausprägung_name_eindeutig(
+    BIS_speicher_t* speicher,
+    SEM_t* semantik,
+    char* art,
+    BIS_text_t name,
+    BIS_text_t schlüssel)
+{
+    for (g32 nummer = 1;; ++nummer)
+    {
+        BIS_text_t kandidat = name;
+        if (nummer > 1)
+        {
+            char ende[16];
+            snprintf(ende, sizeof(ende), "~%d", (int)nummer);
+            kandidat = sem_texte_verbinden(speicher, name, bis_text(ende));
+        }
+        BIS_text_t eintrag = sem_texte_verbinden(speicher, bis_text(art), kandidat);
+        const char* belegt = bis_tabelle_suchen(semantik->monomorph_typen_cache, eintrag);
+        if (belegt == NULL)
+        {
+            bis_tabelle_setzen(speicher, semantik->monomorph_typen_cache, eintrag, (void*)schlüssel.daten);
+            return kandidat;
+        }
+        if (strcmp(belegt, schlüssel.daten) == 0)
+        {
+            return kandidat;
+        }
+    }
+}
+
 // Längere Ausprägungsnamen werden gekürzt: `P[X; X]` verdoppelt sich je Ebene
 #define SEM_MAX_AUSPRÄGUNGSNAME 400
 
@@ -2085,12 +2195,8 @@ sem_generik_typ_instanziieren(
         }
     }
 
-    // Cache pruefen (Vorlagen-Zeiger trennt gleichnamige Typen aus verschiedenen Modulen)
-    BIS_text_t mname = sem_monomorph_name_bilden(speicher, vorlage_sym->name, typ_args, konst_args, ist_konst, gp_anz);
-    char cache_buf[640];
-    int cache_len = snprintf(cache_buf, sizeof(cache_buf), "%p:%.*s",
-        (void*)vorlage_sym->datentyp, (int)mname.größe, mname.daten);
-    BIS_text_t cache_schlüssel = sem_text_kopieren(speicher, cache_buf, cache_len > 0 ? (g64)cache_len : 0);
+    BIS_text_t cache_schlüssel = sem_ausprägung_schlüssel(
+        speicher, vorlage_sym->datentyp, typ_args, konst_args, ist_konst, gp_anz);
     SEM_datentyp_t* gecacht = (SEM_datentyp_t*)bis_tabelle_suchen(semantik->monomorph_typen_cache, cache_schlüssel);
     if (gecacht != NULL)
     {
@@ -2105,6 +2211,10 @@ sem_generik_typ_instanziieren(
         }
         return gecacht;
     }
+
+    BIS_text_t mname = sem_ausprägung_name_eindeutig(speicher, semantik, "name:",
+        sem_monomorph_name_bilden(speicher, vorlage_sym->name, typ_args, konst_args, ist_konst, gp_anz),
+        cache_schlüssel);
 
     g32 tiefe = sem_argumente_schachtelung(vorlage_sym->datentyp, typ_args, ist_konst, gp_anz);
     // Verschachtelt sich ein Typ nur hinter Zeigern (`*K[K[T]]`), ist das gültig: an der Grenze steht
@@ -2236,10 +2346,10 @@ sem_generik_routine_instanziieren(
         return NULL;
     }
 
-    BIS_text_t schlüssel = sem_monomorph_name_bilden(
-        speicher, vorlage_sym->name, typ_args, konst_args, ist_konst_mask, gp_anz);
+    BIS_text_t cache_schlüssel = sem_ausprägung_schlüssel(
+        speicher, vorlage_sym, typ_args, konst_args, ist_konst_mask, gp_anz);
     SEM_monomorph_routine_t* gecacht = (SEM_monomorph_routine_t*)bis_tabelle_suchen(
-        semantik->monomorph_routinen_cache, schlüssel);
+        semantik->monomorph_routinen_cache, cache_schlüssel);
     if (gecacht != NULL)
     {
         return gecacht;
@@ -2256,6 +2366,10 @@ sem_generik_routine_instanziieren(
     {
         return NULL;
     }
+
+    BIS_text_t schlüssel = sem_ausprägung_name_eindeutig(speicher, semantik, "routine:",
+        sem_monomorph_name_bilden(speicher, vorlage_sym->name, typ_args, konst_args, ist_konst_mask, gp_anz),
+        cache_schlüssel);
 
     // Der Rumpf sieht die Namen der Datei, die die Vorlage deklariert, nicht die des Aufrufers
     SEM_zone_t* aufrufer_global = semantik->global;
@@ -2351,10 +2465,11 @@ sem_generik_routine_instanziieren(
     SEM_monomorph_routine_t* eintrag = bis_sf_anfügen(speicher, &semantik->monomorph_routinen);
     eintrag->verworfen = false;
     eintrag->schlüssel = schlüssel;
+    eintrag->cache_schlüssel = cache_schlüssel;
     eintrag->deklaration = klon;
     eintrag->symbol = r_sym;
     eintrag->datentyp = r_dt;
-    bis_tabelle_setzen(speicher, semantik->monomorph_routinen_cache, schlüssel, eintrag);
+    bis_tabelle_setzen(speicher, semantik->monomorph_routinen_cache, cache_schlüssel, eintrag);
 
     SEM_zone_t* vorher_zone = semantik->zone;
     SEM_zone_t* vorher_global = semantik->global;
@@ -2371,7 +2486,7 @@ sem_generik_routine_instanziieren(
         // Erst eine spätere Ausprägung mit festen Parametern prüft den Rumpf
         sem_meldungen_verwerfen(speicher, semantik, meldungen_vorher, dekl->spanne);
         eintrag->verworfen = true;
-        bis_tabelle_setzen(speicher, semantik->monomorph_routinen_cache, schlüssel, NULL);
+        bis_tabelle_setzen(speicher, semantik->monomorph_routinen_cache, cache_schlüssel, NULL);
     }
     semantik->unentschieden = vorher_unentschieden;
     semantik->in_definitionsprüfung = vorher_prüfung;

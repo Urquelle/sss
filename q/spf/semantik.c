@@ -1027,11 +1027,11 @@ sem_import_impls_übernehmen(BIS_speicher_t* speicher, SEM_t* semantik, SPF_modu
         {
             continue;
         }
-        if (bis_tabelle_suchen(semantik->monomorph_routinen_cache, eintrag->schlüssel) == NULL)
+        if (bis_tabelle_suchen(semantik->monomorph_routinen_cache, eintrag->cache_schlüssel) == NULL)
         {
             SEM_monomorph_routine_t* neu = bis_sf_anfügen(speicher, &semantik->monomorph_routinen);
             *neu = *eintrag;
-            bis_tabelle_setzen(speicher, semantik->monomorph_routinen_cache, neu->schlüssel, neu);
+            bis_tabelle_setzen(speicher, semantik->monomorph_routinen_cache, neu->cache_schlüssel, neu);
         }
     }
 }
