@@ -1,0 +1,468 @@
+## Beispielprogramm: Snake — ein Spiel im Fenster, gezeichnet mit D3D12 (std/grafik)
+## Nativ bauen und starten:
+##     e/sss --backend x64 -o e/snake.exe d/beispiel_snake.sss
+##     e/snake.exe
+## In der Bytecode-VM:
+##     e/sss d/beispiel_snake.sss
+##
+## Steuern: Pfeiltasten oder WASD, Leertaste oder P hält an, die Eingabetaste beginnt nach dem Ende
+## neu, Escape schließt. Ohne D3D12 (etwa unter Linux) wird auf dem Rechner gezeichnet; flüssig ist
+## das nur nativ.
+
+#lade "std/grafik/software.sss"
+#lade "std/grafik/d3d12.sss"
+#lade "std/grafik/zeichner2d.sss"
+#lade "std/zeit.sss"
+#lade "std/zufall.sss"
+
+SPALTEN || 24.
+ZEILEN  || 18.
+FELDER  || 432.    ## SPALTEN * ZEILEN
+LEISTE  || 2.      ## Höhe der Punkteleiste in Feldern
+
+## ---------------------------------------------------------------------------
+## Das Spiel, ohne Fenster und Grafik
+## ---------------------------------------------------------------------------
+
+Richtung || variante(N8) { Oben. Rechts. Unten. Links. }
+
+Spielstand || variante(N8) { Bereit. Läuft. Angehalten. Verloren. Gewonnen. }
+
+Stelle || schablone { x, y | G32. }
+
+## Die Schlange liegt als Ring in `glieder`: der Kopf bei `kopf`, der Rest davor
+Spiel || schablone
+{
+    glieder     | [FELDER]Stelle.
+    kopf        | N64.
+    länge       | N64.
+    richtung    | Richtung.
+    wünsche     | [2]Richtung.   ## gedrückt, aber noch nicht gegangen
+    wunsch_zahl | N64.
+    futter      | Stelle.
+    stand       | Spielstand.
+    zufall      | Zufall.
+}
+
+Gegenüber || (a | Richtung; b | Richtung) -> Bool
+{
+    weiche a
+    {
+        /Oben   => { ergo b == /Unten. }
+        /Rechts => { ergo b == /Links. }
+        /Unten  => { ergo b == /Oben. }
+        /Links  => { ergo b == /Rechts. }
+    }
+}
+
+impl Spiel
+{
+    Neu || (saat | N64) -> Spiel
+    {
+        s | Spiel = {}.
+        s/zufall = Zufall/AusSaat(saat).
+        s/länge = 3.
+        s/kopf = 2.
+        für i | N64(0)..3
+        {
+            s/glieder[i] = { /x = G32(i) + 8; /y = 9 }.
+        }
+        s/richtung = /Rechts.
+        s/stand = /Bereit.
+        s/SetzeFutter().
+        ergo s.
+    }
+
+    ## Das `n`-te Glied, vom Kopf (0) aus gezählt
+    Glied || (*ego; n | N64) -> Stelle
+    {
+        ergo ego/glieder[(ego/kopf + FELDER - n) % FELDER].
+    }
+
+    Punkte || (*ego) -> N64
+    {
+        ergo ego/länge - 3.
+    }
+
+    ## Liegt eines der ersten `anzahl` Glieder auf `ort`?
+    Belegt || (*ego; ort | Stelle; anzahl | N64) -> Bool
+    {
+        für n | N64(0)..anzahl
+        {
+            g | Stelle = ego/Glied(n).
+            wenn g/x == ort/x ∧ g/y == ort/y { ergo wahr. }
+        }
+        ergo unwahr.
+    }
+
+    ## Legt das Futter auf eines der freien Felder; ohne freies Feld ist das Spiel gewonnen
+    SetzeFutter || (*ego)
+    {
+        wenn ego/länge >= FELDER
+        {
+            ego/stand = /Gewonnen.
+            ergo.
+        }
+        rest | N64 = ego/zufall/Unter(FELDER - ego/länge).
+        für y | G32(0)..ZEILEN
+        {
+            für x | G32(0)..SPALTEN
+            {
+                ort | Stelle = { /x = x; /y = y }.
+                wenn ego/Belegt(ort; ego/länge) { weiter. }
+                wenn rest == 0
+                {
+                    ego/futter = ort.
+                    ergo.
+                }
+                rest -= 1.
+            }
+        }
+    }
+
+    ## Eine Richtungstaste. Sie beginnt das Spiel; zwei schnelle Tasten werden nacheinander gegangen.
+    Wende || (*ego; neu | Richtung)
+    {
+        wenn ego/stand != /Bereit ∧ ego/stand != /Läuft { ergo. }
+        ego/stand = /Läuft.
+        zuletzt | Richtung = ego/richtung.
+        wenn ego/wunsch_zahl > 0 { zuletzt = ego/wünsche[ego/wunsch_zahl - 1]. }
+        wenn neu == zuletzt ∨ Gegenüber(neu; zuletzt) ∨ ego/wunsch_zahl >= 2 { ergo. }
+        ego/wünsche[ego/wunsch_zahl] = neu.
+        ego/wunsch_zahl += 1.
+    }
+
+    Anhalten || (*ego)
+    {
+        wenn ego/stand == /Läuft { ego/stand = /Angehalten. }
+    }
+
+    ## Sekunden je Schritt: mit jedem Futter etwas schneller
+    Takt || (*ego) -> D64
+    {
+        takt | D64 = 0,14 - D64(ego/Punkte()) * 0,003.
+        wenn takt < 0,065 { takt = 0,065. }
+        ergo takt.
+    }
+
+    Schritt || (*ego)
+    {
+        wenn ego/stand != /Läuft { ergo. }
+        wenn ego/wunsch_zahl > 0
+        {
+            ego/richtung = ego/wünsche[0].
+            ego/wünsche[0] = ego/wünsche[1].
+            ego/wunsch_zahl -= 1.
+        }
+        neu | Stelle = ego/Glied(0).
+        weiche ego/richtung
+        {
+            /Oben   => { neu/y -= 1. }
+            /Rechts => { neu/x += 1. }
+            /Unten  => { neu/y += 1. }
+            /Links  => { neu/x -= 1. }
+        }
+        frisst | Bool = neu/x == ego/futter/x ∧ neu/y == ego/futter/y.
+        ## Das Schwanzende räumt im selben Schritt sein Feld, außer beim Fressen
+        bleiben | N64 = ego/länge.
+        wenn ¬frisst { bleiben -= 1. }
+        wenn neu/x < 0 ∨ neu/x >= SPALTEN ∨ neu/y < 0 ∨ neu/y >= ZEILEN ∨ ego/Belegt(neu; bleiben)
+        {
+            ego/stand = /Verloren.
+            ergo.
+        }
+        ego/kopf = (ego/kopf + 1) % FELDER.
+        ego/glieder[ego/kopf] = neu.
+        wenn frisst
+        {
+            ego/länge += 1.
+            ego/SetzeFutter().
+        }
+    }
+}
+
+## ---------------------------------------------------------------------------
+## Zeichnen
+## ---------------------------------------------------------------------------
+
+## Schreibt `text` waagrecht um `mitte` herum
+Mittig || (z | *Zeichner2D; mitte | D32; y | D32; text | Text; farbe | Farbe; größe | D32)
+{
+    breite; höhe |= z/Textmaß(text; größe).
+    z/Schreibe(mitte - breite : 2; y; text; farbe; größe).
+}
+
+## Schreibt »`name` `zahl`«, ab `x` oder mit `rechtsbündig` bis `x`
+Zahlzeile || (z | *Zeichner2D; x | D32; y | D32; name | Text; zahl | N64; farbe | Farbe; größe | D32;
+              rechtsbündig | Bool = unwahr)
+{
+    puffer | [64]N8 = {}.
+    ziel | []N8 = { /daten = puffer/daten; /länge = 64 }.
+    schreiber | PufferSchreiber = PufferSchreiber/Neu(ziel).
+    fehler | Fehler = schreiber/Schreibe(»{} {}«; name; zahl).
+    wenn fehler/IstNio() { ergo. }
+    inhalt | []N8 = schreiber/Inhalt().
+    text | Text = { /daten = inhalt/daten; /länge = inhalt/länge }.
+    anfang | D32 = x.
+    wenn rechtsbündig
+    {
+        breite; höhe |= z/Textmaß(text; größe).
+        anfang -= breite.
+    }
+    z/Schreibe(anfang; y; text; farbe; größe).
+}
+
+## Das ganze Bild für ein Ziel von `breite` mal `höhe` Pixeln; die Felder bleiben quadratisch
+Zeichnen || (z | *Zeichner2D; spiel | *Spiel; bestwert | N64; breite | N64; höhe | N64)
+{
+    zelle | N64 = breite : SPALTEN.
+    nach_höhe | N64 = höhe : (ZEILEN + LEISTE).
+    wenn nach_höhe < zelle { zelle = nach_höhe. }
+    wenn zelle < 2 { ergo. }
+
+    seite  | D32 = D32(zelle).
+    feld_b | D32 = D32(zelle * SPALTEN).
+    feld_h | D32 = D32(zelle * ZEILEN).
+    links  | D32 = D32((breite - zelle * SPALTEN) : 2).
+    leiste | D32 = D32((höhe - zelle * (ZEILEN + LEISTE)) : 2).
+    oben   | D32 = leiste + seite * LEISTE.
+    ## Die Schrift ist 8 Pixel hoch und wird nur ganzzahlig vergrößert, damit sie scharf bleibt
+    größe | D32 = D32(zelle : 10).
+    wenn größe < 1 { größe = 1. }
+
+    weiß | Farbe = Farbe/Rgb(235; 240; 245).
+    matt | Farbe = Farbe/Rgb(140; 150; 165).
+
+    zeile | D32 = leiste + seite - 4 * größe.
+    Zahlzeile(z; links + 4 * größe; zeile; »Punkte«; spiel/Punkte(); weiß; größe).
+    Zahlzeile(z; links + feld_b - 4 * größe; zeile; »Bestwert«; bestwert; matt; größe; wahr).
+
+    ## Feld im Schachbrettmuster
+    z/Rechteck(links; oben; feld_b; feld_h; Farbe/Rgb(28; 34; 46)).
+    für y | N64(0)..ZEILEN
+    {
+        für x | N64(0)..SPALTEN
+        {
+            wenn (x + y) % 2 == 0 { weiter. }
+            z/Rechteck(links + D32(x) * seite; oben + D32(y) * seite; seite; seite; Farbe/Rgb(32; 39; 52)).
+        }
+    }
+
+    ## Futter: ein Apfel mit Stiel
+    mx | D32 = links + (D32(spiel/futter/x) + 0,5) * seite.
+    my | D32 = oben + (D32(spiel/futter/y) + 0,5) * seite.
+    wenn spiel/stand != /Gewonnen
+    {
+        z/Kreis(mx; my + seite * 0,05; seite * 0,38; Farbe/Rgb(225; 60; 70)).
+        z/Linie(mx; my - seite * 0,28; mx + seite * 0,14; my - seite * 0,46; Farbe/Rgb(90; 190; 90); seite * 0,1).
+    }
+
+    ## Die Schlange vom Schwanz zum Kopf, nach hinten dunkler
+    rand | D32 = seite * 0,06.
+    n | N64 = spiel/länge.
+    solange n > 0
+    {
+        n -= 1.
+        g | Stelle = spiel/Glied(n).
+        grün | N64 = 210 - (n * 110) : spiel/länge.
+        farbe | Farbe = Farbe/Rgb(70; N8(grün); 90).
+        wenn n == 0 { farbe = Farbe/Rgb(130; 235; 120). }
+        z/Rechteck(links + D32(g/x) * seite + rand; oben + D32(g/y) * seite + rand;
+                   seite - 2 * rand; seite - 2 * rand; farbe).
+    }
+
+    ## Zwei Augen, in Blickrichtung
+    kopf | Stelle = spiel/Glied(0).
+    kx | D32 = links + (D32(kopf/x) + 0,5) * seite.
+    ky | D32 = oben + (D32(kopf/y) + 0,5) * seite.
+    vx | D32 = 0.
+    vy | D32 = 0.
+    weiche spiel/richtung
+    {
+        /Oben   => { vy = -1. }
+        /Rechts => { vx = 1. }
+        /Unten  => { vy = 1. }
+        /Links  => { vx = -1. }
+    }
+    für seitlich | N64(0)..2
+    {
+        s | D32 = 0,2.
+        wenn seitlich == 1 { s = -0,2. }
+        ax | D32 = kx + (vx * 0,16 - vy * s) * seite.
+        ay | D32 = ky + (vy * 0,16 + vx * s) * seite.
+        z/Kreis(ax; ay; seite * 0,11; weiß).
+        z/Kreis(ax + vx * seite * 0,04; ay + vy * seite * 0,04; seite * 0,06; Farbe/Rgb(20; 24; 32)).
+    }
+
+    ## Meldung über dem Feld
+    titel | Text = »SNAKE«.
+    hinweis | Text = »Pfeiltasten oder WASD«.
+    weiche spiel/stand
+    {
+        /Läuft      => { ergo. }
+        /Bereit     => {}
+        /Angehalten => { titel = »Pause«. hinweis = »Leertaste: weiter«. }
+        /Verloren   => { titel = »Verloren«. hinweis = »Eingabetaste: neu«. }
+        /Gewonnen   => { titel = »Gewonnen«. hinweis = »Eingabetaste: neu«. }
+    }
+    mitte | D32 = links + feld_b : 2.
+    band | D32 = oben + feld_h : 2 - 24 * größe.
+    ## Deckkraft 3 : 4, damit das Feld durchscheint
+    schleier | Farbe = { /r = 8; /g = 10; /b = 16; /a = 192 }.
+    z/Rechteck(links; band; feld_b; 48 * größe; schleier).
+    Mittig(z; mitte; band + 6 * größe; titel; weiß; größe * 3).
+    Mittig(z; mitte; band + 36 * größe; hinweis; matt; größe).
+}
+
+## ---------------------------------------------------------------------------
+## Fenster und Schleife
+## ---------------------------------------------------------------------------
+
+## `teiler`: Die Oberfläche hat den `teiler`-ten Teil der Auflösung des Fensters
+Laufen || (einheit | *dyn Grafikeinheit; fenster | *Fenster; teiler | N64) -> Fehler
+{
+    z; f |= Zeichner2D/Neu(einheit).
+    wenn f/IstNio() { ergo f. }
+    final z/Freigeben().
+
+    fläche; g |= einheit/ErstelleOberfläche(fenster).
+    wenn g/IstNio() { ergo g. }
+    breite; höhe |= fenster/Größe().
+    einheit/GrößeSetzen(fläche; breite : teiler; höhe : teiler).
+
+    jetzt | Zeitpunkt = Zeitpunkt/Jetzt().
+    spiel | Spiel = Spiel/Neu(N64(jetzt/UnixNanosekunden())).
+    bestwert | N64 = 0.
+    minimiert | Bool = unwahr.
+    uhr | Uhr = Uhr/Starten().
+    offen_zeit | D64 = 0.    ## noch nicht in Schritte umgesetzte Zeit
+
+    solange fenster/IstOffen()
+    {
+        e | Ereignis = {}.
+        solange fenster/NächstesEreignis(&e)
+        {
+            weiche e
+            {
+                /TasteGedrückt(t) =>
+                {
+                    ## Die erste Taste bekommt einen ganzen Takt
+                    wenn spiel/stand != /Läuft { offen_zeit = 0. }
+                    weiche t/taste
+                    {
+                        /Escape => { ergo /KeinFehler. }
+                        /Hoch ∨ /W   => { spiel/Wende(/Oben). }
+                        /Rechts ∨ /D => { spiel/Wende(/Rechts). }
+                        /Runter ∨ /S => { spiel/Wende(/Unten). }
+                        /Links ∨ /A  => { spiel/Wende(/Links). }
+                        /Leertaste ∨ /P =>
+                        {
+                            wenn spiel/stand == /Angehalten { spiel/stand = /Läuft. }
+                            sonst { spiel/Anhalten(). }
+                        }
+                        /Eingabe =>
+                        {
+                            wenn spiel/stand == /Verloren ∨ spiel/stand == /Gewonnen
+                            {
+                                spiel = Spiel/Neu(spiel/zufall/NächsteN64()).
+                            }
+                        }
+                        sonst => {}
+                    }
+                }
+                /GrößeGeändert { /breite = neue_breite; /höhe = neue_höhe } =>
+                {
+                    minimiert = neue_breite < teiler ∨ neue_höhe < teiler.
+                    wenn minimiert { spiel/Anhalten(). }
+                    sonst
+                    {
+                        status | Fehler = einheit/GrößeSetzen(fläche; neue_breite : teiler; neue_höhe : teiler).
+                        wenn status/IstNio() { ergo status. }
+                    }
+                }
+                /Fokus(da) =>
+                {
+                    wenn ¬da { spiel/Anhalten(). }
+                }
+                sonst => {}
+            }
+        }
+        wenn ¬fenster/IstOffen() { raus. }
+
+        vergangen | Dauer = uhr/Neustarten().
+        wenn minimiert
+        {
+            ## Nichts zu zeichnen: schlafen, bis sich etwas tut
+            wenn fenster/WarteAufEreignis(&e)
+            {
+                weiche e
+                {
+                    /GrößeGeändert { /breite = neue_breite; /höhe = neue_höhe } =>
+                    {
+                        minimiert = neue_breite < teiler ∨ neue_höhe < teiler.
+                    }
+                    sonst => {}
+                }
+            }
+            weiter.
+        }
+
+        wenn spiel/stand == /Läuft
+        {
+            sekunden | D64 = vergangen/AlsSekunden().
+            ## Nach einem Ruckler nicht viele Schritte auf einmal gehen
+            wenn sekunden > 0,2 { sekunden = 0,2. }
+            offen_zeit += sekunden.
+            solange offen_zeit >= spiel/Takt() ∧ spiel/stand == /Läuft
+            {
+                offen_zeit -= spiel/Takt().
+                spiel/Schritt().
+            }
+            wenn spiel/Punkte() > bestwert { bestwert = spiel/Punkte(). }
+        }
+
+        ziel | Texturkennung = einheit/AktuelleTextur(fläche).
+        zb; zh |= einheit/TexturGröße(ziel).
+        einheit/EinzelbildBeginnen().
+        z/Beginne(ziel; /Etwas(Farbe/Rgb(14; 17; 24))).
+        Zeichnen(&z; &spiel; bestwert; zb; zh).
+        gezeichnet | Fehler = z/Beende().
+        einheit/EinzelbildBeenden().
+        wenn gezeichnet/IstNio() { ergo gezeichnet. }
+        gezeigt | Fehler = einheit/Präsentieren(fläche).
+        wenn gezeigt/IstNio() { ergo gezeigt. }
+    }
+    ergo /KeinFehler.
+}
+
+Ausführen || () -> G32
+{
+    fenster; f |= Fenster/Öffnen(»SSS: Snake«; 768; 640).
+    wenn f/IstNio()
+    {
+        #ausgabe »Kein Fenster auf diesem Ziel.«
+        ergo 0.
+    }
+    final fenster/Freigeben().
+
+    karte; g |= D3D12Grafikeinheit/Neu().
+    wenn g/IstIo()
+    {
+        final karte/Freigeben().
+        #ausgabe »gezeichnet mit D3D12«
+        ergebnis | Fehler = Laufen(&karte; &fenster; 1).
+        weiche ergebnis
+        {
+            /KeinFehler => { ergo 0. }
+            /NichtUnterstützt => {}     ## keine Oberfläche auf der Grafikkarte: dann auf dem Rechner
+            sonst => { ergo 1. }
+        }
+    }
+
+    #ausgabe »gezeichnet auf dem Rechner«
+    soft | Softwaregrafikeinheit = Softwaregrafikeinheit/Neu().
+    final soft/Freigeben().
+    fehler | Fehler = Laufen(&soft; &fenster; 2).
+    wenn fehler/IstNio() { ergo 1. }
+    ergo 0.
+}

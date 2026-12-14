@@ -818,6 +818,7 @@ Alle Kernfeatures lassen sich direkt mit dem Ersteller ausführen:
 | [`d/beispiel_grafik.sss`](d/beispiel_grafik.sss) | `std/grafik`: Grafikeinheit mit Software-Rasterer, Ausgabe als Zeichen | `e/sss d/beispiel_grafik.sss` |
 | [`d/beispiel_zeichner2d.sss`](d/beispiel_zeichner2d.sss) | `std/grafik/zeichner2d`: Formen, Sprites und Schrift | `e/sss d/beispiel_zeichner2d.sss` |
 | [`d/beispiel_wuerfel.sss`](d/beispiel_wuerfel.sss) | `std/grafik`: sich drehender Würfel im Fenster (Windows, Linux; nativ) | `e/sss --backend x64 -o e/wuerfel.exe d/beispiel_wuerfel.sss` |
+| [`d/beispiel_snake.sss`](d/beispiel_snake.sss) | Spiel Snake im Fenster, gezeichnet mit D3D12 | `e/sss d/beispiel_snake.sss` |
 | [`d/beispiel_bild.sss`](d/beispiel_bild.sss) | `std/grafik/bild.sss`: Pixel, BMP und PPM | `e/sss d/beispiel_bild.sss` |
 | [`d/beispiel_metadaten.sss`](d/beispiel_metadaten.sss) | Methoden, Verträge, Module und Fragen in abhängigen `#wenn` | `e/sss d/beispiel_metadaten.sss` |
 | [`d/beispiel_werkbank.sss`](d/beispiel_werkbank.sss) | Werkbank: Bauskript mit Abo, Diagnosen | `e/sss d/beispiel_werkbank.sss` |

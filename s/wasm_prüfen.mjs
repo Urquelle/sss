@@ -33,6 +33,7 @@ const ohneWasm = {
     parallel: fäden,
     pool: fäden,
     seitenwirt: fremd,
+    snake: fremd, // Fenster kommen vom Betriebssystem
     standardargumente: /Fremder Code ist hier nicht erlaubt/, // Haldenwirt ruft das Betriebssystem
     standardwirt: fäden,
     stdlib_stufe1: /Fremder Code ist hier nicht erlaubt/, // Haldenwirt ruft das Betriebssystem

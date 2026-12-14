@@ -106,4 +106,5 @@ Raute || (z | *Zeichner2D; farbe | Farbe)
 `SetzeSchnittbereich` limits drawing to a rectangle in target pixels, which the transform does not
 affect. `OhneSchnittbereich` removes the limit.
 
-Examples: [`d/beispiel_zeichner2d.sss`](https://github.com/Urquelle/sss/blob/master/d/beispiel_zeichner2d.sss).
+Examples: [`d/beispiel_zeichner2d.sss`](https://github.com/Urquelle/sss/blob/master/d/beispiel_zeichner2d.sss) and the game
+[`d/beispiel_snake.sss`](https://github.com/Urquelle/sss/blob/master/d/beispiel_snake.sss), which draws into a window with Direct3D 12.
