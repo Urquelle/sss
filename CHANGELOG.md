@@ -6,6 +6,8 @@ Das Format orientiert sich an [Keep a Changelog](https://keepachangelog.com/de/1
 
 ## [Unreleased]
 
+## [0.30.0] - 2026-12-14
+
 ### Hinzugefügt
 - **Language-Server: Inaktive `#wenn`-Zweige ausgrauen (`sss-ycg`):** `textDocument/publishDiagnostics` meldet entschiedene, nicht gewählte `#wenn`-Zweige (inklusive `sonst #wenn`-Ketten, Verschachtelung sowie Zweigen in Routinen, `schablone`, `variante`, `impl` und `fremd`) als `Hint` (`severity: 4`) mit `DiagnosticTag.Unnecessary` (`tags: [1]`, `code: "inaktiver-zweig"`), sodass Editoren wie VS Code und Neovim sie ohne Erweiterung ausgrauen. Fehlerhafte, zyklische, aus `#lade`-Dateien stammende und von generischen Parametern abhängige `#wenn` bleiben unberührt. Beispiel `d/beispiel_lsp_inaktive_zweige.sss`.
 
@@ -530,7 +532,9 @@ Das Format orientiert sich an [Keep a Changelog](https://keepachangelog.com/de/1
   - Typisierte SSA-IR mit Verifier, Erstellungszeit-Ausführung (`#!`) mit Fuel-Limit, Register-Bytecode-VM und interaktives REPL (`--repl`).
   - 193 automatisierte Prüfungen in `t/qs.c` (grün unter Standard-Build und ASan/UBSan).
 
-[Unreleased]: https://github.com/Urquelle/sss/compare/v0.28.0...HEAD
+[Unreleased]: https://github.com/Urquelle/sss/compare/v0.30.0...HEAD
+[0.30.0]: https://github.com/Urquelle/sss/compare/v0.29.0...v0.30.0
+[0.29.0]: https://github.com/Urquelle/sss/compare/v0.28.0...v0.29.0
 [0.28.0]: https://github.com/Urquelle/sss/compare/v0.27.0...v0.28.0
 [0.27.0]: https://github.com/Urquelle/sss/compare/v0.26.0...v0.27.0
 [0.26.0]: https://github.com/Urquelle/sss/compare/v0.25.0...v0.26.0
