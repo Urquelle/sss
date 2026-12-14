@@ -6,6 +6,9 @@ Das Format orientiert sich an [Keep a Changelog](https://keepachangelog.com/de/1
 
 ## [Unreleased]
 
+### Behoben
+- **Doku-Prüfung unter Linux (`sss-vv1`):** `s/doku_beispiele.mjs` erkannte unter Linux nicht, dass es selbst gestartet wurde, und endete ohne Prüfung erfolgreich.
+
 ### Geändert (nicht abwärtskompatibel)
 - **Kennung statt Griff (`sss-ljf`):** Die Typen heißen `Pufferkennung`, `Texturkennung`, `Abtasterkennung`, `Shaderkennung`, `Leitungskennung` und `Oberflächenkennung`, die Felder `griff` in `Datei`, `Prozess` und `FensterZustand` heißen `kennung`, ebenso die Meldungen der Grafikeinheiten. Bestehende Programme müssen umbenannt werden.
 - **Leitung statt Rohrleitung (`sss-89p`):** Die Grafik-Pipeline heißt `Leitung`: `Leitungskennung`, `Leitungsbeschreibung`, `ErstelleLeitung`, `SetzeLeitung` und `ZerstöreLeitung`, ebenso die Meldungen der Grafikeinheiten. Bestehende Programme müssen umbenannt werden.

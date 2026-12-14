@@ -11,7 +11,7 @@ import { spawnSync } from 'node:child_process';
 import { mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, relative } from 'node:path';
-import { fileURLToPath } from 'node:url';
+import { fileURLToPath, pathToFileURL } from 'node:url';
 
 const wurzel = fileURLToPath(new URL('../', import.meta.url));
 const seiten = join(wurzel, 'q', 'web', 'doku', 'src', 'content', 'docs');
@@ -37,7 +37,8 @@ export function istLauffähig(code) {
     return /\bAusführen\s*\|\|/.test(code);
 }
 
-if (import.meta.url === `file:///${process.argv[1].replaceAll('\\', '/')}`) {
+// Nur beim direkten Aufruf prüfen, nicht beim Import
+if (import.meta.url === pathToFileURL(process.argv[1]).href) {
     const ordner = mkdtempSync(join(tmpdir(), 'sss-doku-'));
     let geprüft = 0;
     let fehlschläge = 0;
