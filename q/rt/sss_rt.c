@@ -48,8 +48,16 @@ sss_rt_panik_grund(int64_t grund)
         case 5: meldung = "Laufzeitfehler: Ungültiger Speicherzugriff"; break;
         default: break;
     }
+    fflush(stdout); // die Ausgabe des Programms steht vor der Meldung
     fprintf(stderr, "%s\n", meldung);
     fflush(stderr);
+    exit(1);
+}
+
+void
+sss_rt_panik_ende(void)
+{
+    fflush(stdout);
     exit(1);
 }
 
@@ -66,6 +74,7 @@ sss_rt_leck_melden(int64_t offen, int64_t doppelt)
 void
 sss_rt_panik(int64_t text_id)
 {
+    fflush(stdout);
     if (text_id >= 0 && text_id < sss_rt_texte_anzahl &&
         sss_rt_texte_daten != NULL && sss_rt_texte_längen != NULL)
     {
@@ -621,6 +630,13 @@ sss_rt_128_rechnen(int64_t art, sss_u128* ziel, const sss_u128* a, const sss_u12
     if (status != SSS_128_OK) sss_rt_panik_grund(status);
 }
 
+// Wie sss_rt_128_rechnen, meldet den Grund aber dem Aufrufer (umgebung/panik_steuerung)
+int64_t
+sss_rt_128_versuchen(int64_t art, sss_u128* ziel, const sss_u128* a, const sss_u128* b)
+{
+    return sss_128_rechnen((int)(art & 255), ziel, *a, *b, (int)((art >> 8) & 1), (int)((art >> 9) & 1));
+}
+
 double
 sss_rt_128_nach_d64(const sss_u128* a, int64_t vorzeichen)
 {
@@ -736,6 +752,15 @@ sss_rt_panik_text(const sss_rt_text_t* text)
     fprintf(stderr, "Laufzeitfehler: %.*s\n", (int)text->länge, text->länge > 0 ? text->daten : "");
     fflush(stderr);
     exit(1);
+}
+
+void
+sss_rt_protokoll_zeile(const sss_rt_text_t* stufe, const sss_rt_text_t* nachricht)
+{
+    fflush(stdout);
+    fprintf(stderr, "%.*s: %.*s\n", (int)stufe->länge, stufe->länge > 0 ? stufe->daten : "",
+        (int)nachricht->länge, nachricht->länge > 0 ? nachricht->daten : "");
+    fflush(stderr);
 }
 
 // -1, 0 oder 1; byteweise, bei UTF-8 also in der Reihenfolge der Codepunkte

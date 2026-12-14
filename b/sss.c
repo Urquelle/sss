@@ -615,8 +615,9 @@ main(int argc, char* argv[])
                 SPF_backend_ergebnis_t lauf = spf_bau_ausführen(&schöpfer, &einstellungen, &erg, true);
                 if (!lauf.erfolgreich)
                 {
-                    if (!spf_schöpfer_ist_abgebrochen(&schöpfer))
+                    if (!spf_schöpfer_ist_abgebrochen(&schöpfer) && !lauf.panik_gesteuert)
                     {
+                        fflush(stdout); // die Ausgabe des Programms steht vor der Meldung
                         fprintf(stderr, "Laufzeitfehler: %.*s\n",
                             (int)lauf.fehler_text.größe, lauf.fehler_text.daten != NULL ? lauf.fehler_text.daten : "");
                     }

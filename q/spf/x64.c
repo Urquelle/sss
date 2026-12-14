@@ -44,9 +44,18 @@ struct SPF_x64_modul_bau_t
     SPF_x64_statistik_t statistik;
 };
 
+// Rechenfalle mit eigener Quellstelle (umgebung/panik_steuerung)
+typedef struct SPF_x64_panik_stelle_t
+{
+    g32 marke;
+    g32 routine_id;
+    g32 grund; // 0: steht in RAX
+} SPF_x64_panik_stelle_t;
+
 typedef struct SPF_x64_routine_bau_t SPF_x64_routine_bau_t;
 struct SPF_x64_routine_bau_t
 {
+    BIS_SegmentFeld(SPF_x64_panik_stelle_t) panik_stellen;
     SPF_x64_modul_bau_t* mb;
     SPF_ir_routine_t* routine;
     SPF_x64_regalloc_t* ra;
@@ -290,6 +299,34 @@ x64_wert_speichern_xmm(SPF_x64_routine_bau_t* rb, g32 wert_id, SPF_x64_xmm_e que
         default:
             break;
     }
+}
+
+// Sprungziel einer Rechenfalle: an Stellen mit Ortsroutine eine eigene, sonst die gemeinsame der Routine
+static g32
+x64_falle(SPF_x64_routine_bau_t* rb, const SPF_ir_anweisung_t* ia, g32 grund)
+{
+    if (ia->panik_routine > 0)
+    {
+        SPF_x64_panik_stelle_t stelle = {
+            .marke = spf_x64_kod_marke_neu(rb->mb->kod),
+            .routine_id = ia->panik_routine - 1,
+            .grund = grund,
+        };
+        bis_sf_hinzufügen(rb->mb->speicher, &rb->panik_stellen, stelle);
+        return stelle.marke;
+    }
+    if (grund == 1)
+    {
+        rb->braucht_trap_überlauf = true;
+        return rb->trap_überlauf_marke;
+    }
+    if (grund == 2)
+    {
+        rb->braucht_trap_div0 = true;
+        return rb->trap_div0_marke;
+    }
+    rb->braucht_trap_mod0 = true;
+    return rb->trap_mod0_marke;
 }
 
 static void
@@ -606,8 +643,7 @@ x64_128_anweisung(SPF_x64_routine_bau_t* rb, const SPF_ir_anweisung_t* ia)
             }
             if (prüfung && (ia->op == SPF_IR_OP_ADD || ia->op == SPF_IR_OP_SUB))
             {
-                rb->braucht_trap_überlauf = true;
-                spf_x64_jcc_marke(kod, vorzeichen ? SPF_X64_BED_O : SPF_X64_BED_B, rb->trap_überlauf_marke);
+                spf_x64_jcc_marke(kod, vorzeichen ? SPF_X64_BED_O : SPF_X64_BED_B, x64_falle(rb, ia, 1));
             }
             x64_128_speichern(rb, ia->ziel, SPF_X64_RAX, SPF_X64_RDX);
             return true;
@@ -709,7 +745,16 @@ x64_128_anweisung(SPF_x64_routine_bau_t* rb, const SPF_ir_anweisung_t* ia)
             spf_x64_lea_rm(kod, x64_abi_int_arg_reg(ziel, 1), SPF_X64_RBP, dz);
             spf_x64_lea_rm(kod, x64_abi_int_arg_reg(ziel, 2), SPF_X64_RBP, d1);
             spf_x64_lea_rm(kod, x64_abi_int_arg_reg(ziel, 3), SPF_X64_RBP, d2);
-            x64_rt_aufruf_0(kod, "sss_rt_128_rechnen");
+            if (ia->panik_routine > 0)
+            {
+                x64_rt_aufruf_0(kod, "sss_rt_128_versuchen");
+                spf_x64_test_rr(kod, SPF_X64_RAX, SPF_X64_RAX);
+                spf_x64_jcc_marke(kod, SPF_X64_BED_NE, x64_falle(rb, ia, 0));
+            }
+            else
+            {
+                x64_rt_aufruf_0(kod, "sss_rt_128_rechnen");
+            }
             x64_128_ergebnis_übernehmen(rb, ia->ziel);
             return true;
         }
@@ -1328,8 +1373,7 @@ x64_anweisung_ausgeben(SPF_x64_routine_bau_t* rb, const SPF_ir_anweisung_t* ia)
                 }
                 if (prüfen && spf_ir_typ_ist_ganzzahl(ia->typ))
                 {
-                    rb->braucht_trap_überlauf = true;
-                    spf_x64_jcc_marke(kod, vorzeichenlos ? SPF_X64_BED_B : SPF_X64_BED_O, rb->trap_überlauf_marke);
+                    spf_x64_jcc_marke(kod, vorzeichenlos ? SPF_X64_BED_B : SPF_X64_BED_O, x64_falle(rb, ia, 1));
                 }
                 x64_ganzzahl_kanonisieren(kod, ia->typ, SPF_X64_RAX);
                 x64_wert_speichern_gpr(rb, ia->ziel, SPF_X64_RAX);
@@ -1348,8 +1392,7 @@ x64_anweisung_ausgeben(SPF_x64_routine_bau_t* rb, const SPF_ir_anweisung_t* ia)
                 spf_x64_movq_rx(kod, SPF_X64_RDX, SPF_X64_XMM1);
                 // 0.0 und -0.0 haben Bits (rdx << 1) == 0!
                 spf_x64_add_rr_breite(kod, 64, SPF_X64_RDX, SPF_X64_RDX);
-                rb->braucht_trap_div0 = true;
-                spf_x64_jcc_marke(kod, SPF_X64_BED_E, rb->trap_div0_marke);
+                spf_x64_jcc_marke(kod, SPF_X64_BED_E, x64_falle(rb, ia, 2));
                 spf_x64_divsd(kod, SPF_X64_XMM0, SPF_X64_XMM1);
                 x64_d32_runden(kod, ia->typ);
                 x64_wert_speichern_xmm(rb, ia->ziel, SPF_X64_XMM0);
@@ -1361,13 +1404,11 @@ x64_anweisung_ausgeben(SPF_x64_routine_bau_t* rb, const SPF_ir_anweisung_t* ia)
                 spf_x64_test_rr(kod, SPF_X64_RCX, SPF_X64_RCX);
                 if (ia->op == SPF_IR_OP_DIV)
                 {
-                    rb->braucht_trap_div0 = true;
-                    spf_x64_jcc_marke(kod, SPF_X64_BED_E, rb->trap_div0_marke);
+                    spf_x64_jcc_marke(kod, SPF_X64_BED_E, x64_falle(rb, ia, 2));
                 }
                 else
                 {
-                    rb->braucht_trap_mod0 = true;
-                    spf_x64_jcc_marke(kod, SPF_X64_BED_E, rb->trap_mod0_marke);
+                    spf_x64_jcc_marke(kod, SPF_X64_BED_E, x64_falle(rb, ia, 3));
                 }
 
                 if (spf_ir_typ_ist_vorzeichenlos(ia->typ))
@@ -1745,6 +1786,12 @@ x64_anweisung_ausgeben(SPF_x64_routine_bau_t* rb, const SPF_ir_anweisung_t* ia)
             x64_rt_aufruf_1_int(kod, ziel, "sss_rt_faden_warten", SPF_X64_RAX);
             break;
 
+        case SPF_IR_OP_PROTOKOLL_ZEILE:
+            x64_wert_laden_gpr(rb, ia->op1, SPF_X64_RAX);
+            x64_wert_laden_gpr(rb, ia->op2, SPF_X64_R11);
+            x64_rt_aufruf_2_int(kod, ziel, "sss_rt_protokoll_zeile", SPF_X64_RAX, SPF_X64_R11);
+            break;
+
         case SPF_IR_OP_LECK_MELDEN:
             x64_wert_laden_gpr(rb, ia->op1, SPF_X64_RAX);
             x64_wert_laden_gpr(rb, ia->op2, SPF_X64_R11);
@@ -1944,6 +1991,11 @@ x64_anweisung_ausgeben(SPF_x64_routine_bau_t* rb, const SPF_ir_anweisung_t* ia)
             break;
 
         case SPF_IR_OP_PANIK:
+            if (ia->ganz_hoch != 0)
+            {
+                x64_rt_aufruf_0(kod, "sss_rt_panik_ende"); // umgebung/panik_steuerung hat gemeldet
+                break;
+            }
             if (ia->op1 != SPF_IR_WERT_UNGÜLTIG)
             {
                 x64_wert_laden_gpr(rb, ia->op1, SPF_X64_RAX);
@@ -2072,6 +2124,7 @@ x64_routine_übersetzen(SPF_x64_modul_bau_t* mb, SPF_ir_routine_t* routine)
     rb.mb = mb;
     rb.routine = routine;
     rb.ra = ra;
+    bis_sf_init(&rb.panik_stellen);
 
     // Routine scannen: max_call_args, max_par_args, ALLOKA, UMGEBUNG_SETZEN
     g32 max_call_args = 0;
@@ -2390,6 +2443,22 @@ x64_routine_übersetzen(SPF_x64_modul_bau_t* mb, SPF_ir_routine_t* routine)
     {
         spf_x64_kod_marke_setzen(kod, rb.trap_mod0_marke);
         x64_rt_aufruf_1_imm(kod, mb->ziel, "sss_rt_panik_grund", 3);
+    }
+
+    for (n64 i = 0; i < bis_sf_anzahl(&rb.panik_stellen); ++i)
+    {
+        const SPF_x64_panik_stelle_t* stelle = bis_sf_element(&rb.panik_stellen, i);
+        spf_x64_kod_marke_setzen(kod, stelle->marke);
+        if (stelle->grund == 0)
+        {
+            spf_x64_mov_rr(kod, x64_abi_int_arg_reg(mb->ziel, 0), SPF_X64_RAX);
+        }
+        else
+        {
+            spf_x64_mov_ri64(kod, x64_abi_int_arg_reg(mb->ziel, 0), stelle->grund);
+        }
+        spf_x64_call_relok(kod, mb->routine_symbole[stelle->routine_id]);
+        x64_rt_aufruf_0(kod, "sss_rt_panik_ende"); // die Ortsroutine kehrt nie zurück
     }
 
     return spf_x64_kod_marken_auflösen(kod);
@@ -3256,7 +3325,7 @@ static const char sss_rt_eingebettet[] =
     "  else if(g==3) m=\"Laufzeitfehler: Modulo durch Null\";\n"
     "  else if(g==4) m=\"Laufzeitfehler: Speicher\\xC3\\xBC\"\"berlauf bei Allokation\";\n"
     "  else if(g==5) m=\"Laufzeitfehler: Ung\\xC3\\xBCltiger Speicherzugriff\";\n"
-    "  fprintf(stderr, \"%s\\n\", m); fflush(stderr); exit(1);\n"
+    "  fflush(stdout); fprintf(stderr, \"%s\\n\", m); fflush(stderr); exit(1);\n"
     "}\n"
     "void\n"
     "sss_rt_leck_melden(int64_t offen, int64_t doppelt)\n"
@@ -3267,7 +3336,9 @@ static const char sss_rt_eingebettet[] =
     "    if (doppelt != 0) fprintf(stderr, \"Warnung: Doppelte Freigaben über umgebung/speicherwirt: %lld\\n\", (long long)doppelt);\n"
     "    fflush(stderr);\n"
     "}\n"
+    "void sss_rt_panik_ende(void){ fflush(stdout); exit(1); }\n"
     "void sss_rt_panik(int64_t id){\n"
+    "  fflush(stdout);\n"
     "  if(id>=0 && id<sss_ta && sss_td && sss_tl) fprintf(stderr, \"Laufzeitfehler: %.*s\\n\", (int)sss_tl[id], sss_td[id]?sss_td[id]:\"\");\n"
     "  else fprintf(stderr, \"Laufzeitfehler: Panik ausgel\\xC3\\xB6st\\n\");\n"
     "  fflush(stderr); exit(1);\n"
@@ -3630,6 +3701,11 @@ static const char sss_rt_eingebettet[] =
     "int status = sss_128_rechnen((int)(art & 255), ziel, *a, *b, (int)((art >> 8) & 1), (int)((art >> 9) & 1));\n"
     "if (status != SSS_128_OK) sss_rt_panik_grund(status);\n"
     "}\n"
+    "int64_t\n"
+    "sss_rt_128_versuchen(int64_t art, sss_u128* ziel, const sss_u128* a, const sss_u128* b)\n"
+    "{\n"
+    "return sss_128_rechnen((int)(art & 255), ziel, *a, *b, (int)((art >> 8) & 1), (int)((art >> 9) & 1));\n"
+    "}\n"
     "double\n"
     "sss_rt_128_nach_d64(const sss_u128* a, int64_t vorzeichen)\n"
     "{\n"
@@ -3666,6 +3742,9 @@ static const char sss_rt_eingebettet[] =
     "void sss_rt_ausgabe_text(const sss_rt_text_t* t){ sss_rt_ausgabe_anfang(); sss_rt_ausgabe_teil_text(t); sss_rt_ausgabe_ende(); }\n"
     "void sss_rt_panik_text(const sss_rt_text_t* t){\n"
     "  fflush(stdout); fprintf(stderr, \"Laufzeitfehler: %.*s\\n\", (int)t->laenge, t->laenge>0 ? t->daten : \"\"); fflush(stderr); exit(1);\n"
+    "}\n"
+    "void sss_rt_protokoll_zeile(const sss_rt_text_t* s, const sss_rt_text_t* t){\n"
+    "  fflush(stdout); fprintf(stderr, \"%.*s: %.*s\\n\", (int)s->laenge, s->laenge>0 ? s->daten : \"\", (int)t->laenge, t->laenge>0 ? t->daten : \"\"); fflush(stderr);\n"
     "}\n"
     "int64_t sss_rt_text_vergleich(const sss_rt_text_t* a, const sss_rt_text_t* b){\n"
     "  int64_t la=a->laenge, lb=b->laenge, n=la<lb?la:lb;\n"

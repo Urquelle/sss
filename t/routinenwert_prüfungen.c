@@ -37,6 +37,11 @@ static const char qs_routinenwert_programm[] =
     "  annahme(Vorwärts()(6) == 36).\n"
     "  annahme(global_op(21) == 42).\n"
     "  annahme(f == Doppelt).\n"
+    "  ohne | (G32) -> G32 = {}.\n"
+    "  annahme(f != ohne).\n"
+    "  f = {}.\n"
+    "  annahme(f == ohne).\n"
+    "  f = Doppelt.\n"
     "  annahme(Anwenden(abs; -7) == 7).\n"
     "  p | (G32; G32) -> G32 = Plus.\n"
     "  annahme(p(1; 2) == 3).\n"
@@ -94,6 +99,7 @@ routinenwert_prüfer_alle_prüfungen_ausführen(SPF_schöpfer_t* schöpfer, Rout
 {
     routinenwert_prüfer_prüfung_ausführen(schöpfer, prüfer, bis_text("Routinenwerte in VM und nativ (-O0/-O2)"), routinenwert_prüfer_ausführung_prüfen, ausgabe);
     routinenwert_prüfer_prüfung_ausführen(schöpfer, prüfer, bis_text("Routinenwerte: leerer Wert & Diagnosen"), routinenwert_prüfer_fehler_prüfen, ausgabe);
+    routinenwert_prüfer_prüfung_ausführen(schöpfer, prüfer, bis_text("umgebung/panik_steuerung & protokoll in VM und nativ"), routinenwert_prüfer_panik_prüfen, ausgabe);
 }
 
 Prüfung_Ergebnis
@@ -211,6 +217,130 @@ routinenwert_prüfer_fehler_prüfen(SPF_schöpfer_t* schöpfer, Routinenwert_Pr�
         TEST_ANNAHME(qs_fremd_meldet(bs, fälle[i][0], fälle[i][1]), "Diagnose fehlt oder ist falsch");
     }
 #undef QS_Q
+
+    bis_speicher_arena_zerstören(&sp);
+    return prüfung_ergebnis_erfolg();
+}
+
+// umgebung/panik_steuerung und umgebung/protokoll (sss-2ew). `%s` ist die Anweisung in Zeile 11.
+static const char qs_panik_programm[] =
+    "#lade \"std/ea.sss\"\n"
+    "Melde || (nachricht | Text; ort | QuellOrt) { Ausgabe(»[{}|{}]«; nachricht; ort/zeile). }\n"
+    "Zähler || schablone { zeilen | N64. }\n"
+    "impl Protokollierer für Zähler {\n"
+    "  Protokolliere || (*ego; stufe | Protokollstufe; nachricht | Text) { ego/zeilen += 1. Ausgabe(»(eigen {})«; nachricht). }\n"
+    "}\n"
+    "Doppelt || (nachricht | Text; ort | QuellOrt) { Ausgabe(»[erste]«). unerreichbar. }\n"
+    "Teile || (a | G32; b | G32) -> G32 { ergo a : b. }\n"
+    "Ausführen || () -> G32 {\n"
+    "  steuerung | PanikSteuerung = Melde.\n"
+    "  %s\n"
+    "  ergo 0.\n"
+    "}\n";
+
+typedef struct QS_panik_fall_t
+{
+    const char* anweisung;
+    const char* erwartet; // in der Ausgabe
+    g32 code;             // Rückgabewert nativ
+    w32 meldung;          // zusätzlich die gewohnte Zeile »Laufzeitfehler: …«
+} QS_panik_fall_t;
+
+Prüfung_Ergebnis
+routinenwert_prüfer_panik_prüfen(SPF_schöpfer_t* schöpfer, Routinenwert_Prüfer* prüfer)
+{
+    (void)schöpfer;
+    (void)prüfer;
+    BIS_speicher_t sp = bis_speicher_arena(BIS_SPEICHER_MERKMAL_0);
+    BIS_betriebssystem_t bs = bis_bs();
+#if defined(_WIN32) || defined(WIN32)
+    const char* exe = "e/qs_panik.exe";
+#else
+    const char* exe = "e/qs_panik";
+#endif
+#define MIT "mit umgebung/panik_steuerung = steuerung "
+    static const QS_panik_fall_t fälle[] = {
+        { MIT "{ a | [2]G32 = { 1; 2 }. i | N64 = 5. ergo a[i]. }", "[Index außerhalb der Grenzen|11]", 1, false },
+        { MIT "{ ergo Teile(1; 0). }", "[Division durch Null|8]", 1, false },
+        { MIT "{ x | G32 = 2147483647. ergo x + Teile(1; 1). }", "[Ganzzahl-Überlauf|11]", 1, false },
+        { MIT "{ x | G32 = 0. ergo 7 % x. }", "[Modulo durch Null|11]", 1, false },
+        { MIT "{ x | G128 = 170141183460469231731687303715884105727. ergo G32(x * x). }", "[Ganzzahl-Überlauf|11]", 1, false },
+        { MIT "{ annahme(Teile(1; 1) == 0). }", "[Annahme fehlgeschlagen|11]", 1, false },
+        { MIT "{ unerreichbar. }", "[Unerreichbarer Code erreicht|11]", 1, false },
+        { MIT "{ StdKern/Panik(»von Hand«). }", "[von Hand|11]", 1, false },
+        { "mit umgebung/panik_steuerung = Doppelt { unerreichbar. }", "[erste]", 1, true }, // Panik in der Steuerung
+        { "z | Zähler. mit umgebung/protokoll = &z { umgebung/protokoll/Protokolliere(/Warnung; »da«). annahme(z/zeilen == 1). }",
+          "(eigen da)", 0, false },
+        { "umgebung/protokoll/Protokolliere(/Warnung; »Standard«).", "Warnung: Standard", 0, false },
+    };
+#undef MIT
+
+    const SPF_opt_stufe_e stufen[] = {SPF_OPT_STUFE_O0, SPF_OPT_STUFE_O2};
+    for (g32 i = 0; i < (g32)(sizeof(fälle) / sizeof(fälle[0])); ++i)
+    {
+        char quelle[2048];
+        snprintf(quelle, sizeof(quelle), qs_panik_programm, fälle[i].anweisung);
+        for (g32 k = 0; k < 2; ++k)
+        {
+            SPF_ir_modul_t* modul = qs_x64_text_zu_ir(
+                &sp, bs, bis_text("e/qs_panik.sss"), bis_text(quelle), SPF_SICHERHEIT_DEBUG, stufen[k]);
+            TEST_ANNAHME(modul != NULL, "IR fehlt");
+
+            char ausgabe[1024] = {0};
+            g32 code = -1;
+            TEST_ANNAHME(qs_x64_nativ_bauen_und_ausführen(&sp, &bs, modul, exe, &code, ausgabe, (g64)sizeof(ausgabe)),
+                "Verknüpfen");
+            if (code != fälle[i].code || strstr(ausgabe, fälle[i].erwartet) == NULL ||
+                (strstr(ausgabe, "Laufzeitfehler") != NULL) != fälle[i].meldung)
+            {
+                fprintf(stderr, "nativ, Fall %d: Rückgabewert %d\n%s\n", i, code, ausgabe);
+            }
+            TEST_ANNAHME_GL_G32(fälle[i].code, code, "Rückgabewert der nativen Panik");
+            TEST_ANNAHME(strstr(ausgabe, fälle[i].erwartet) != NULL, "Ausgabe der Steuerung fehlt (nativ)");
+            TEST_ANNAHME((strstr(ausgabe, "Laufzeitfehler") != NULL) == fälle[i].meldung,
+                "Die Steuerung ersetzt die Meldung");
+        }
+
+        // VM: Ausgabe in eine Datei, die Standardausgabe des Programms und die Fehlerausgabe
+        SPF_ir_modul_t* modul = qs_x64_text_zu_ir(
+            &sp, bs, bis_text("e/qs_panik.sss"), bis_text(quelle), SPF_SICHERHEIT_DEBUG, SPF_OPT_STUFE_O0);
+        TEST_ANNAHME(modul != NULL, "IR für die VM fehlt");
+        SPF_diagnostik_t* diag = spf_diagnostik(&sp);
+        SPF_backend_t backend = spf_vm_backend();
+        void* art = backend.Übersetzen(&sp, modul, diag);
+        TEST_ANNAHME(art != NULL, "VM-Übersetzung");
+        FILE* datei = tmpfile();
+        TEST_ANNAHME(datei != NULL, "Ausgabedatei");
+        SPF_backend_optionen_t opt = {.ausgabe = datei, .warnung_ausgabe = datei};
+        SPF_backend_ergebnis_t erg = backend.Ausführen(&sp, art, bis_text("Ausführen"), opt);
+        char ausgabe[1024] = {0};
+        rewind(datei);
+        size_t gelesen = fread(ausgabe, 1, sizeof(ausgabe) - 1, datei);
+        ausgabe[gelesen] = '\0';
+        fclose(datei);
+        if (erg.erfolgreich != (fälle[i].code == 0) || strstr(ausgabe, fälle[i].erwartet) == NULL)
+        {
+            fprintf(stderr, "VM, Fall %d: %.*s\n%s\n", i, (int)erg.fehler_text.größe,
+                erg.fehler_text.daten != NULL ? erg.fehler_text.daten : "", ausgabe);
+        }
+        TEST_ANNAHME(erg.erfolgreich == (fälle[i].code == 0), "Ergebnis der VM");
+        TEST_ANNAHME(erg.erfolgreich || erg.panik_gesteuert != fälle[i].meldung, "VM: wer die Panik meldet");
+        TEST_ANNAHME(strstr(ausgabe, fälle[i].erwartet) != NULL, "Ausgabe der Steuerung fehlt (VM)");
+    }
+
+    // Leeres Feld: die gewohnte Meldung, obwohl das Programm panik_steuerung benutzt
+    char leer[2048];
+    snprintf(leer, sizeof(leer), qs_panik_programm,
+        "mit umgebung/panik_steuerung = steuerung { } ergo Teile(1; 0).");
+    SPF_ir_modul_t* modul = qs_x64_text_zu_ir(
+        &sp, bs, bis_text("e/qs_panik.sss"), bis_text(leer), SPF_SICHERHEIT_DEBUG, SPF_OPT_STUFE_O0);
+    TEST_ANNAHME(modul != NULL, "IR fehlt");
+    char ausgabe[1024] = {0};
+    g32 code = -1;
+    TEST_ANNAHME(qs_x64_nativ_bauen_und_ausführen(&sp, &bs, modul, exe, &code, ausgabe, (g64)sizeof(ausgabe)),
+        "Verknüpfen");
+    TEST_ANNAHME_GL_G32(1, code, "Division durch Null ohne Steuerung");
+    TEST_ANNAHME(strstr(ausgabe, "Laufzeitfehler: Division durch Null") != NULL, "Meldung ohne Steuerung");
 
     bis_speicher_arena_zerstören(&sp);
     return prüfung_ergebnis_erfolg();

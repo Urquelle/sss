@@ -9,6 +9,97 @@
 ##* Hält das Programm mit »Laufzeitfehler: meldung« an, in jedem Modus (anders als `annahme`)
 Panik || (meldung | Text) #eingebaut.
 
+##* Beendet das Programm mit Rückgabewert 1, ohne selbst etwas zu melden
+PanikEnde || (meldung | Text) #eingebaut.
+
+##* Stelle im Quelltext
+QuellOrt || schablone
+{
+    datei  | Text.
+    zeile  | N32.          ##* ab 1
+    spalte | N32.          ##* ab 1, in Zeichen
+}
+
+##* Routine, die eine Panik meldet
+PanikSteuerung || typ = (Text; QuellOrt).
+
+##* Ersetzt bei einer Panik die Zeile »Laufzeitfehler: …«; leer: die Zeile bleibt.
+##* Danach endet das Programm immer mit Rückgabewert 1.
+#umgebung panik_steuerung | PanikSteuerung = {}.
+
+## Der Ersteller ruft diese Routine an jeder Panikstelle eines Programms, das panik_steuerung benutzt.
+## Während die Steuerung läuft, ist das Feld leer: eine Panik darin meldet sich wie gewohnt.
+PanikMelden || (nachricht | Text; datei | Text; zeile | N32; spalte | N32)
+{
+    steuerung | PanikSteuerung = umgebung/panik_steuerung.
+    leer | PanikSteuerung = {}.
+    wenn steuerung != leer
+    {
+        mit umgebung/panik_steuerung = leer
+        {
+            ort | QuellOrt = { /datei = datei; /zeile = zeile; /spalte = spalte }.
+            steuerung(nachricht; ort).
+        }
+        PanikEnde(nachricht).
+    }
+}
+
+## Überlauf und Division durch Null: VM und Maschinencode springen hierher
+PanikGrundMelden || (grund | N64; datei | Text; zeile | N32; spalte | N32)
+{
+    nachricht | Text = »Ganzzahl-Überlauf«.
+    wenn grund == 2 { nachricht = »Division durch Null«. }
+    wenn grund == 3 { nachricht = »Modulo durch Null«. }
+    PanikMelden(nachricht; datei; zeile; spalte).
+    Panik(nachricht).
+}
+
+## ---------------------------------------------------------------------------
+## Protokoll
+## ---------------------------------------------------------------------------
+
+##* Wie dringend eine Meldung an `umgebung/protokoll` ist
+Protokollstufe || variante
+{
+    Ablauf.
+    Hinweis.
+    Warnung.
+    Fehler.
+}
+
+##* Nimmt Meldungen eines Programms entgegen
+Protokollierer || vertrag
+{
+    Protokolliere || (*ego; stufe | Protokollstufe; nachricht | Text).
+}
+
+## Schreibt »stufe: nachricht« als eine Zeile auf die Fehlerausgabe
+ProtokollZeile || (stufe | Text; nachricht | Text) #eingebaut.
+
+##* Der Standard von `umgebung/protokoll`: eine Zeile je Meldung auf die Fehlerausgabe
+StandardProtokollierer || schablone { }
+
+impl Protokollierer für StandardProtokollierer
+{
+    Protokolliere || (*ego; stufe | Protokollstufe; nachricht | Text)
+    {
+        name | Text = »Ablauf«.
+        weiche stufe
+        {
+            /Ablauf  => { }
+            /Hinweis => { name = »Hinweis«. }
+            /Warnung => { name = »Warnung«. }
+            /Fehler  => { name = »Fehler«. }
+        }
+        ProtokollZeile(name; nachricht).
+    }
+}
+
+standard_protokollierer | StandardProtokollierer.
+
+##* Ziel der Meldungen eines Programms
+#umgebung protokoll | *dyn Protokollierer = &standard_protokollierer.
+
 ## ---------------------------------------------------------------------------
 ## Grundtypen
 ## ---------------------------------------------------------------------------

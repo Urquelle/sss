@@ -95,6 +95,9 @@ senker_block_abgeschlossen(SPF_senker_t* s)
     return b == NULL || b->abgeschlossen;
 }
 
+static g32 senker_emit(SPF_senker_t* s, SPF_ir_anweisung_t anw, w32 mit_ziel);
+static void senker_panik_stelle(SPF_senker_t* s, SPF_ir_anweisung_t* anw);
+
 static g32
 senker_emit(SPF_senker_t* s, SPF_ir_anweisung_t anw, w32 mit_ziel)
 {
@@ -102,6 +105,7 @@ senker_emit(SPF_senker_t* s, SPF_ir_anweisung_t anw, w32 mit_ziel)
     {
         return SPF_IR_WERT_UNGÜLTIG;
     }
+    senker_panik_stelle(s, &anw);
 
     if (mit_ziel && anw.typ != SPF_IR_TYP_EINHEIT)
     {
@@ -428,6 +432,215 @@ senker_emit_panik(SPF_senker_t* s, const char* meldung)
         .ganz_wert = tidx,
     };
     senker_emit(s, a, false);
+}
+
+// --- umgebung/panik_steuerung -------------------------------------------------------------------
+
+static w32
+senker_panik_aktiv(SPF_senker_t* s)
+{
+    return s->panik_melden > 0 && s->panik_grund_melden > 0 && s->semantik != NULL &&
+           s->semantik->umgebung_plan != NULL && s->semantik->umgebung_plan->panik_benutzt;
+}
+
+// Zeile und Spalte (ab 1, Spalte in Zeichen) der aktuellen Quellstelle
+static void
+senker_ort_zeile_spalte(SPF_senker_t* s, g32* zeile, g32* spalte)
+{
+    BIS_text_t text = s->ort.text;
+    *zeile = 0;
+    *spalte = 0;
+    if (text.daten == NULL || s->ort.versatz < 0 || s->ort.versatz > (g32)text.größe)
+    {
+        return;
+    }
+    if (s->ort_text != (const n8*)text.daten || s->ort.versatz < s->ort_versatz)
+    {
+        s->ort_text = (const n8*)text.daten;
+        s->ort_versatz = 0;
+        s->ort_zeile = 1;
+        s->ort_zeilen_anfang = 0;
+    }
+    for (g32 i = s->ort_versatz; i < s->ort.versatz; ++i)
+    {
+        if (text.daten[i] == '\n')
+        {
+            s->ort_zeile += 1;
+            s->ort_zeilen_anfang = i + 1;
+        }
+    }
+    s->ort_versatz = s->ort.versatz;
+    *zeile = s->ort_zeile;
+    *spalte = 1;
+    for (g32 i = s->ort_zeilen_anfang; i < s->ort.versatz; ++i)
+    {
+        if (((n8)text.daten[i] & 0xC0) != 0x80)
+        {
+            *spalte += 1;
+        }
+    }
+}
+
+static g32
+senker_panik_text(SPF_senker_t* s, BIS_text_t text)
+{
+    SPF_ir_anweisung_t a = {
+        .op = SPF_IR_OP_KONST_TEXT,
+        .typ = SPF_IR_TYP_ZEIGER,
+        .op1 = SPF_IR_WERT_UNGÜLTIG,
+        .op2 = SPF_IR_WERT_UNGÜLTIG,
+        .ganz_wert = spf_ir_text_internieren(s->speicher, s->modul, text),
+    };
+    return senker_emit(s, a, true);
+}
+
+static g32
+senker_panik_zahl(SPF_senker_t* s, g32 wert)
+{
+    SPF_ir_anweisung_t a = {
+        .op = SPF_IR_OP_KONST_GANZ,
+        .typ = SPF_IR_TYP_N32,
+        .op1 = SPF_IR_WERT_UNGÜLTIG,
+        .op2 = SPF_IR_WERT_UNGÜLTIG,
+        .ganz_wert = wert,
+    };
+    return senker_emit(s, a, true);
+}
+
+// Ruft `ziel(erstes; datei; zeile; spalte)` mit der aktuellen Quellstelle
+static void
+senker_panik_ruf(SPF_senker_t* s, g32 ziel, g32 erstes)
+{
+    g32 zeile = 0;
+    g32 spalte = 0;
+    senker_ort_zeile_spalte(s, &zeile, &spalte);
+    BIS_text_t datei = s->ort.quelldatei.daten != NULL ? s->ort.quelldatei : bis_text("");
+    g32 werte[4];
+    werte[0] = erstes;
+    werte[1] = senker_panik_text(s, datei);
+    werte[2] = senker_panik_zahl(s, zeile);
+    werte[3] = senker_panik_zahl(s, spalte);
+
+    SPF_ir_anweisung_t ruf = {
+        .op = SPF_IR_OP_AUFRUF,
+        .typ = SPF_IR_TYP_EINHEIT,
+        .op1 = SPF_IR_WERT_UNGÜLTIG,
+        .op2 = SPF_IR_WERT_UNGÜLTIG,
+        .ganz_wert = ziel,
+        .arg_start = (g32)bis_sf_anzahl(&s->aktuelle_routine->aufruf_argumente),
+        .arg_anzahl = 4,
+    };
+    for (g32 i = 0; i < 4; ++i)
+    {
+        bis_sf_hinzufügen(s->speicher, &s->aktuelle_routine->aufruf_argumente, werte[i]);
+    }
+    senker_emit(s, ruf, false);
+}
+
+// Routine `(grund)` für die Rechenfallen an der aktuellen Stelle: VM und Maschinencode kennen
+// dort nur den Grund, die Quellstelle steckt in der Routine
+static g32
+senker_panik_ortsroutine(SPF_senker_t* s)
+{
+    if (s->ort_routine > 0 && s->ort_routine_text == (const n8*)s->ort.text.daten &&
+        s->ort_routine_versatz == s->ort.versatz)
+    {
+        return s->ort_routine - 1;
+    }
+
+    char name[48];
+    int länge = snprintf(name, sizeof(name), "__panik_ort_%lld", (long long)bis_sf_anzahl(&s->modul->routinen));
+    char* kopie = (char*)s->speicher->Anfordern(s->speicher, (g64)länge + 1);
+    memcpy(kopie, name, (size_t)länge + 1);
+
+    SPF_ir_routine_t* r = spf_ir_routine_hinzufügen(s->speicher, s->modul, bis_text(kopie), SPF_IR_TYP_EINHEIT);
+    bis_sf_hinzufügen(s->speicher, &r->parameter_typen, SPF_IR_TYP_N64);
+    bis_sf_hinzufügen(s->speicher, &r->parameter_namen, bis_text("grund"));
+    bis_sf_hinzufügen(s->speicher, &r->parameter_nische, false);
+
+    SPF_ir_routine_t* alt_routine = s->aktuelle_routine;
+    g32 alt_block = s->aktueller_block;
+    s->aktuelle_routine = r;
+    s->aktueller_block = spf_ir_block_hinzufügen(s->speicher, r, bis_text("einstieg"))->id;
+
+    SPF_ir_anweisung_t grund = {
+        .op = SPF_IR_OP_PARAMETER,
+        .typ = SPF_IR_TYP_N64,
+        .op1 = SPF_IR_WERT_UNGÜLTIG,
+        .op2 = SPF_IR_WERT_UNGÜLTIG,
+        .ganz_wert = 0,
+    };
+    senker_panik_ruf(s, s->panik_grund_melden - 1, senker_emit(s, grund, true));
+    senker_emit_rückgabe(s, SPF_IR_WERT_UNGÜLTIG);
+
+    s->aktuelle_routine = alt_routine;
+    s->aktueller_block = alt_block;
+    s->ort_routine = r->id + 1;
+    s->ort_routine_text = (const n8*)s->ort.text.daten;
+    s->ort_routine_versatz = s->ort.versatz;
+    return r->id;
+}
+
+// Vor jeder Anweisung, die in eine Panik führen kann
+static void
+senker_panik_stelle(SPF_senker_t* s, SPF_ir_anweisung_t* anw)
+{
+    if (!senker_panik_aktiv(s))
+    {
+        return;
+    }
+    switch (anw->op)
+    {
+        case SPF_IR_OP_PANIK:
+        {
+            if (anw->ganz_hoch != 0)
+            {
+                return;
+            }
+            g32 nachricht = anw->op1;
+            if (nachricht == SPF_IR_WERT_UNGÜLTIG)
+            {
+                BIS_text_t meldung = bis_sf_wert(&s->modul->texte, (n64)anw->ganz_wert);
+                // Die festen Meldungen beginnen mit »VM: «, das gehört nicht zur Nachricht
+                if (meldung.größe >= 4 && memcmp(meldung.daten, "VM: ", 4) == 0)
+                {
+                    meldung = bis_text((char*)meldung.daten + 4);
+                }
+                nachricht = senker_panik_text(s, meldung);
+            }
+            senker_panik_ruf(s, s->panik_melden - 1, nachricht);
+        } break;
+
+        // »Panik(meldung)«: gemeldet wird die Stelle des Aufrufs
+        case SPF_IR_OP_AUFRUF:
+        {
+            if (s->panik_builtin > 0 && anw->ganz_wert == s->panik_builtin - 1 && anw->arg_anzahl == 1)
+            {
+                g32 nachricht = bis_sf_wert(&s->aktuelle_routine->aufruf_argumente, (n64)anw->arg_start);
+                senker_panik_ruf(s, s->panik_melden - 1, nachricht);
+            }
+        } break;
+
+        case SPF_IR_OP_ADD:
+        case SPF_IR_OP_SUB:
+        case SPF_IR_OP_MUL:
+        case SPF_IR_OP_NEG:
+        {
+            if (senker_sicherheits_prüfungen_aktiv(s) && spf_ir_typ_ist_ganzzahl(anw->typ))
+            {
+                anw->panik_routine = senker_panik_ortsroutine(s) + 1;
+            }
+        } break;
+
+        case SPF_IR_OP_DIV:
+        case SPF_IR_OP_MOD:
+        {
+            anw->panik_routine = senker_panik_ortsroutine(s) + 1;
+        } break;
+
+        default:
+            break;
+    }
 }
 
 static g32
@@ -2859,8 +3072,23 @@ senker_routine_wert_senken(SPF_senker_t* s, SYN_knoten_t* knoten)
 static g32 senker_selbst_info(SPF_senker_t* s, SYN_knoten_t* knoten);
 static g32 senker_selbst_dahinter(SPF_senker_t* s, SYN_knoten_t* knoten);
 
+static g32 senker_ausdruck_an_stelle_senken(SPF_senker_t* s, SYN_knoten_t* knoten);
+
 static g32
 senker_ausdruck_senken(SPF_senker_t* s, SYN_knoten_t* knoten)
+{
+    SPF_zeichen_t außen = s->ort;
+    if (knoten != NULL && knoten->spanne.von.text.daten != NULL)
+    {
+        s->ort = knoten->spanne.von;
+    }
+    g32 wert = senker_ausdruck_an_stelle_senken(s, knoten);
+    s->ort = außen;
+    return wert;
+}
+
+static g32
+senker_ausdruck_an_stelle_senken(SPF_senker_t* s, SYN_knoten_t* knoten)
 {
     senker_standardwirt_zugriff_merken(s, knoten);
     while (knoten != NULL && knoten->art == AST_KNOTEN_AUSDRUCK_KLAMMER && knoten->ausdruck != NULL)
@@ -2871,6 +3099,19 @@ senker_ausdruck_senken(SPF_senker_t* s, SYN_knoten_t* knoten)
     if (knoten == NULL || senker_block_abgeschlossen(s))
     {
         return SPF_IR_WERT_UNGÜLTIG;
+    }
+
+    // `{}` als Routinenwert ist der leere Wert, kein Verbund auf dem Stapel
+    if (knoten->art == AST_KNOTEN_AUSDRUCK_KOMPOSITUM && knoten->datentyp != NULL &&
+        knoten->datentyp->art == SPF_DATENTYP_ART_ROUTINE)
+    {
+        SPF_ir_anweisung_t leer = {
+            .op = SPF_IR_OP_KONST_GANZ,
+            .typ = SPF_IR_TYP_ZEIGER,
+            .op1 = SPF_IR_WERT_UNGÜLTIG,
+            .op2 = SPF_IR_WERT_UNGÜLTIG,
+        };
+        return senker_emit(s, leer, true);
     }
 
     g32 routine_wert = senker_routine_wert_senken(s, knoten);
@@ -4254,6 +4495,10 @@ senker_anweisung_senken(SPF_senker_t* s, SYN_knoten_t* knoten)
     }
 
     SYN_anweisung_t* anw = knoten->anweisung;
+    if (knoten->spanne.von.text.daten != NULL)
+    {
+        s->ort = knoten->spanne.von; // Ausdrücke darin setzen ihre eigene und stellen diese wieder her
+    }
 
     switch (knoten->art)
     {
@@ -6029,6 +6274,30 @@ senker_eingebaut_senken(SPF_senker_t* s, SPF_ir_routine_t* r, g32 eingebaut)
         senker_emit(s, panik, false);
         return;
     }
+    if (eingebaut == SYN_EINGEBAUT_PANIK_ENDE)
+    {
+        SPF_ir_anweisung_t ende = {
+            .op = SPF_IR_OP_PANIK,
+            .typ = SPF_IR_TYP_EINHEIT,
+            .op1 = werte[0], // Adresse des Text-Verbunds: die VM nennt ihn ihrem Aufrufer
+            .op2 = SPF_IR_WERT_UNGÜLTIG,
+            .ganz_hoch = 1,
+        };
+        senker_emit(s, ende, false);
+        return;
+    }
+    if (eingebaut == SYN_EINGEBAUT_PROTOKOLL_ZEILE)
+    {
+        SPF_ir_anweisung_t zeile = {
+            .op = SPF_IR_OP_PROTOKOLL_ZEILE,
+            .typ = SPF_IR_TYP_EINHEIT,
+            .op1 = werte[0],
+            .op2 = werte[1],
+        };
+        senker_emit(s, zeile, false);
+        senker_emit_rückgabe(s, SPF_IR_WERT_UNGÜLTIG);
+        return;
+    }
     if (eingebaut == SYN_EINGEBAUT_LECK_MELDEN)
     {
         SPF_ir_anweisung_t melden = {
@@ -6293,6 +6562,25 @@ senker_asb_deklarationen_registrieren(SPF_senker_t* s, SYN_asb_t* asb, BIS_text_
                 spf_syn_pfad_ist_mitgeliefert(dekl->spanne.von.quelldatei))
             {
                 s->abschluss_routine = r->id + 1;
+            }
+
+            if ((bis_text_ist_gleich(kurz_name, bis_text("Panik")) ||
+                 bis_text_ist_gleich(kurz_name, bis_text("PanikMelden")) ||
+                 bis_text_ist_gleich(kurz_name, bis_text("PanikGrundMelden"))) &&
+                spf_syn_pfad_ist_mitgeliefert(dekl->spanne.von.quelldatei))
+            {
+                if (bis_text_ist_gleich(kurz_name, bis_text("Panik")))
+                {
+                    s->panik_builtin = r->id + 1;
+                }
+                else if (bis_text_ist_gleich(kurz_name, bis_text("PanikMelden")))
+                {
+                    s->panik_melden = r->id + 1;
+                }
+                else if (bis_text_ist_gleich(kurz_name, bis_text("PanikGrundMelden")))
+                {
+                    s->panik_grund_melden = r->id + 1;
+                }
             }
 
             if (modul_präfix.größe == 0 && bis_text_ist_gleich(voll_name, bis_text("Ausführen")))

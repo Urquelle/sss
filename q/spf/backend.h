@@ -83,6 +83,7 @@ struct SPF_backend_ergebnis_t
     d64 rückgabe_dezimal;
     n64 schritte_ausgeführt;
     BIS_text_t fehler_text;
+    w32 panik_gesteuert; // umgebung/panik_steuerung hat schon gemeldet: fehler_text nicht ausgeben
     n8* ergebnis_speicher; // Kopie von `ergebnis_bytes` Bytes
     // Mit `ergebnis_bytes`: der Speicher des Laufs, um den Bytes der Texte im Ergebnis zu folgen
     n8* vm_speicher;

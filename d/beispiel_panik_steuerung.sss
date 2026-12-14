@@ -1,0 +1,67 @@
+## Beispielprogramm: umgebung/protokoll und umgebung/panik_steuerung
+## Ausführen (VM):  e/sss d/beispiel_panik_steuerung.sss
+## Nativ:           e/sss --backend x64 -o e/panik.exe d/beispiel_panik_steuerung.sss  &&  e/panik.exe
+##
+## Die Meldungen des Protokolls stehen auf der Fehlerausgabe. Mit »fehlerhaft = wahr« läuft das
+## Programm in eine Panik: die Steuerung meldet sie mit Ort, danach endet es mit Rückgabewert 1.
+
+#lade "std/ea.sss"
+
+## Ein eigener Protokollierer zählt die Meldungen und reicht sie an den bisherigen weiter
+Zähler || schablone
+{
+    weiter    | *dyn Protokollierer.
+    warnungen | N64.
+}
+
+impl Protokollierer für Zähler
+{
+    Protokolliere || (*ego; stufe | Protokollstufe; nachricht | Text)
+    {
+        wenn stufe == /Warnung
+        {
+            ego/warnungen += 1.
+        }
+        ego/weiter/Protokolliere(stufe; nachricht).
+    }
+}
+
+## Ersetzt die Zeile »Laufzeitfehler: …«. Kehrt sie zurück, endet das Programm.
+Melde || (nachricht | Text; ort | QuellOrt)
+{
+    umgebung/protokoll/Protokolliere(/Fehler; nachricht).
+    Ausgabe(»Panik in Zeile {}, Spalte {}
+«; ort/zeile; ort/spalte).
+}
+
+Mittelwert || (summe | G32; anzahl | G32) -> G32
+{
+    ergo summe : anzahl.
+}
+
+Ausführen || () -> G32
+{
+    fehlerhaft | Bool = unwahr.
+    zähler | Zähler = { /weiter = umgebung/protokoll; /warnungen = 0 }.
+
+    mit umgebung/protokoll = &zähler
+    {
+        umgebung/protokoll/Protokolliere(/Hinweis; »Berechnung beginnt«).
+        mit umgebung/panik_steuerung = Melde
+        {
+            anzahl | G32 = 4.
+            wenn fehlerhaft
+            {
+                anzahl = 0. ## Division durch Null in »Mittelwert«
+                umgebung/protokoll/Protokolliere(/Warnung; »keine Werte«).
+            }
+            mittel |= Mittelwert(28; anzahl).
+            annahme(mittel == 7).
+        }
+    }
+    annahme(zähler/warnungen == 0).
+
+    Ausgabe(»umgebung/panik_steuerung: ok
+«).
+    ergo 0.
+}

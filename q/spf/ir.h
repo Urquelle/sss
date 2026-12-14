@@ -128,7 +128,8 @@ typedef enum SPF_ir_op_e
     // Texte: Ein Text-Wert ist wie `[]N8` ein Verbund { daten | [*]N8; länge | N64 }; in Registern
     // steht seine Adresse. KONST_TEXT liefert die eines unveränderlichen Verbunds aus dem Textpool.
     SPF_IR_OP_TEXT_VERGLEICHEN, // op1 = Adresse A, op2 = Adresse B -> G32 (-1, 0, 1), byteweise
-    // PANIK: Meldung ist der Text an op1, sonst die Nummer `ganz_wert` im Textpool
+    // PANIK: Meldung ist der Text an op1, sonst die Nummer `ganz_wert` im Textpool.
+    // ganz_hoch = 1: schon von umgebung/panik_steuerung gemeldet, ohne eigene Meldung beenden
 
     // Terminatoren (immer genau einer am Blockende)
     SPF_IR_OP_SPRUNG,
@@ -136,6 +137,7 @@ typedef enum SPF_ir_op_e
     SPF_IR_OP_RÜCKGABE,
     SPF_IR_OP_PANIK,
     SPF_IR_OP_PROGRAMM_ARGUMENTE,   // op1 = Ziel, op2 = Platz; liefert die Bytes der VM-Argumente, nativ 0
+    SPF_IR_OP_PROTOKOLL_ZEILE,      // op1 = Stufe, op2 = Nachricht (Texte): Zeile auf die Fehlerausgabe
 } SPF_ir_op_e;
 
 // Funktionen von SPF_IR_OP_MATHE; ab SPF_MATHE_ATAN2 zweistellig
@@ -188,6 +190,7 @@ struct SPF_ir_anweisung_t
     g32 sonst_arg_start; // Startindex in routine->aufruf_argumente fuer VERZWEIGUNG-Sonst
     g32 sonst_arg_anzahl;// Anzahl Argumente fuer VERZWEIGUNG-Sonst
     w32 standard_wirt;   // VTABLE_ADRESSE aus dem Anfangswert von umgebung/speicherwirt
+    g32 panik_routine;   // Rechnen: Routine-ID + 1, die statt der festen Falle gerufen wird (Parameter: Grund)
 };
 
 struct SPF_ir_block_t

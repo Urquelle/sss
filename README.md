@@ -346,7 +346,7 @@ Ausführen || () -> G32
 
 ### 7. Implizite Umgebung (`umgebung`, `#umgebung`, `mit umgebung`)
 
-`umgebung` ist ein impliziter, per Aufrufrahmen propagierter Kontext (u. a. `thread_index`, `speicherwirt`, `temp_speicherwirt`). Mit `#lade "std/speicher.sss"` zeigen beide Speicherwirte ab Programmstart auf einen `Haldenwirt` (`HeapAlloc` unter Windows, `malloc` unter Linux; für Ausrichtungen > 16 Bytes über Betriebssystem-Seiten), auch in neuen `Umgebung`-Werten und Fäden. Im Modus `debug` zählt davor ein `Prüfwirt`: offene Blöcke aus `umgebung/speicherwirt` meldet das Programm am Ende auf stderr. Er lässt sich modular über `#umgebung` erweitern und ausschließlich lexikalisch per `mit umgebung/feld = wert { }` bzw. `mit umgebung = neue { }` ersetzen — mit garantierter LIFO-Wiederherstellung bei jedem Ausstieg (`ergo`, `raus`, `weiter`, `oder_ergo`):
+`umgebung` ist ein impliziter, per Aufrufrahmen propagierter Kontext (u. a. `thread_index`, `speicherwirt`, `temp_speicherwirt`, `protokoll`, `panik_steuerung`). `umgebung/protokoll/Protokolliere(/Warnung; …)` schreibt standardmäßig auf die Fehlerausgabe; eine Routine in `umgebung/panik_steuerung` meldet Paniken mit Quellort anstelle von »Laufzeitfehler: …«. Mit `#lade "std/speicher.sss"` zeigen beide Speicherwirte ab Programmstart auf einen `Haldenwirt` (`HeapAlloc` unter Windows, `malloc` unter Linux; für Ausrichtungen > 16 Bytes über Betriebssystem-Seiten), auch in neuen `Umgebung`-Werten und Fäden. Im Modus `debug` zählt davor ein `Prüfwirt`: offene Blöcke aus `umgebung/speicherwirt` meldet das Programm am Ende auf stderr. Er lässt sich modular über `#umgebung` erweitern und ausschließlich lexikalisch per `mit umgebung/feld = wert { }` bzw. `mit umgebung = neue { }` ersetzen — mit garantierter LIFO-Wiederherstellung bei jedem Ausstieg (`ergo`, `raus`, `weiter`, `oder_ergo`):
 
 ```sss
 #umgebung protokoll_stufe | G32 = 1.
@@ -847,6 +847,7 @@ Alle Kernfeatures lassen sich direkt mit dem Ersteller ausführen:
 | [`d/beispiel_fremd_callback.sss`](d/beispiel_fremd_callback.sss) | C-Callbacks (`qsort`, `bsearch`) in VM und nativ | `e/sss d/beispiel_fremd_callback.sss` |
 | [`d/beispiel_fremd_export.sss`](d/beispiel_fremd_export.sss) | `#export` als C-Bibliothek (`--bib`, `--dekl`) und direkt ausführbar | `e/sss --backend x64 --bib -o e/export.dll --dekl e/export.h d/beispiel_fremd_export.sss` |
 | [`d/beispiel_umgebung.sss`](d/beispiel_umgebung.sss) | Weitergabe und Wiederherstellung der `umgebung` in VM und nativ | `e/sss d/beispiel_umgebung.sss` |
+| [`d/beispiel_panik_steuerung.sss`](d/beispiel_panik_steuerung.sss) | Eigener `Protokollierer` und `umgebung/panik_steuerung` in VM und nativ | `e/sss d/beispiel_panik_steuerung.sss` |
 | [`d/beispiel_routinenwerte.sss`](d/beispiel_routinenwerte.sss) | Routinen als Parameter, Rückgabe, Feld & `Option` | `e/sss d/beispiel_routinenwerte.sss` |
 | [`d/beispiel_erstellungszeit_werte.sss`](d/beispiel_erstellungszeit_werte.sss) | Tabellen, Schablonen, Varianten & `Option` aus `#!` | `e/sss d/beispiel_erstellungszeit_werte.sss` |
 | [`d/beispiel_reservierte_namen.sss`](d/beispiel_reservierte_namen.sss) | Reservierte Wörter als Namen mit `@` | `e/sss d/beispiel_reservierte_namen.sss` |

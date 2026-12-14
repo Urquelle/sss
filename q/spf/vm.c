@@ -944,6 +944,7 @@ spf_vm_übersetzen(BIS_speicher_t* speicher, SPF_ir_modul_t* modul, SPF_diagnost
                     .imm_dezimal = ia->dezimal_wert,
                     .arg_start = vm_r->arg_pool_start + ia->arg_start,
                     .arg_anzahl = ia->arg_anzahl,
+                    .panik_routine = ia->panik_routine,
                 };
 
                 if (ia->op == SPF_IR_OP_SPRUNG)
@@ -1617,6 +1618,7 @@ vm_routine_ausführen_kern(
     g32 nächster_reg_platz = parameter + start_r->register_anzahl;
     erg.rückgabe_typ = start_r->rückgabe_typ;
     SPF_vm_wert_t rückgabe_register[16] = {0};
+    g32 panik_grund = 0;
 
     while (tiefe >= 0)
     {
@@ -1655,6 +1657,11 @@ vm_routine_ausführen_kern(
             w32 behandelt = vm_128_ausführen(bef->op, typ_128, regs, bef->ziel, bef->a, bef->b, überlauf_prüfung, &fehler);
             if (fehler != NULL)
             {
+                if (bef->panik_routine > 0)
+                {
+                    panik_grund = strstr(fehler, "Division") != NULL ? 2 : strstr(fehler, "Modulo") != NULL ? 3 : 1;
+                    goto panik_ort;
+                }
                 erg.erfolgreich = false;
                 erg.schritte_ausgeführt = *schritte_zgr;
                 erg.fehler_text = bis_text((char*)fehler);
@@ -1735,6 +1742,11 @@ vm_routine_ausführen_kern(
                 {
                     if (!vm_ganzzahl_rechnen(bef->op, bef->typ, regs[bef->a], regs[bef->b], überlauf_prüfung, &regs[bef->ziel]))
                     {
+                        if (bef->panik_routine > 0)
+                        {
+                            panik_grund = 1;
+                            goto panik_ort;
+                        }
                         erg.erfolgreich = false;
                         erg.schritte_ausgeführt = *schritte_zgr;
                         erg.fehler_text = bis_text("VM: Ganzzahl-Überlauf");
@@ -1755,6 +1767,11 @@ vm_routine_ausführen_kern(
                 {
                     if (regs[bef->b].d == 0.0)
                     {
+                        if (bef->panik_routine > 0)
+                        {
+                            panik_grund = 2;
+                            goto panik_ort;
+                        }
                         erg.erfolgreich = false;
                         erg.schritte_ausgeführt = *schritte_zgr;
                         erg.fehler_text = bis_text("VM: Division durch Null");
@@ -1767,6 +1784,11 @@ vm_routine_ausführen_kern(
                 {
                     if (regs[bef->b].n == 0)
                     {
+                        if (bef->panik_routine > 0)
+                        {
+                            panik_grund = 2;
+                            goto panik_ort;
+                        }
                         erg.erfolgreich = false;
                         erg.schritte_ausgeführt = *schritte_zgr;
                         erg.fehler_text = bis_text("VM: Division durch Null");
@@ -1778,6 +1800,11 @@ vm_routine_ausführen_kern(
                 {
                     if (regs[bef->b].g == 0)
                     {
+                        if (bef->panik_routine > 0)
+                        {
+                            panik_grund = 2;
+                            goto panik_ort;
+                        }
                         erg.erfolgreich = false;
                         erg.schritte_ausgeführt = *schritte_zgr;
                         erg.fehler_text = bis_text("VM: Division durch Null");
@@ -1792,6 +1819,11 @@ vm_routine_ausführen_kern(
                 {
                     if (regs[bef->b].n == 0)
                     {
+                        if (bef->panik_routine > 0)
+                        {
+                            panik_grund = 3;
+                            goto panik_ort;
+                        }
                         erg.erfolgreich = false;
                         erg.schritte_ausgeführt = *schritte_zgr;
                         erg.fehler_text = bis_text("VM: Modulo durch Null");
@@ -1803,6 +1835,11 @@ vm_routine_ausführen_kern(
                 {
                     if (regs[bef->b].g == 0)
                     {
+                        if (bef->panik_routine > 0)
+                        {
+                            panik_grund = 3;
+                            goto panik_ort;
+                        }
                         erg.erfolgreich = false;
                         erg.schritte_ausgeführt = *schritte_zgr;
                         erg.fehler_text = bis_text("VM: Modulo durch Null");
@@ -1991,6 +2028,27 @@ vm_routine_ausführen_kern(
                     erg.fehler_text = bis_text("VM: Ungültiger Speicherzugriff beim Schreiben");
                     return erg;
                 }
+            } break;
+
+            case SPF_IR_OP_PROTOKOLL_ZEILE:
+            {
+                FILE* ziel = opt->warnung_ausgabe != NULL ? opt->warnung_ausgabe : stderr;
+                const char* stufe = NULL;
+                const char* nachricht = NULL;
+                n64 stufe_länge = 0;
+                n64 nachricht_länge = 0;
+                if (!vm_text_lesen(mem, prüf_größe, regs[bef->a].n, &stufe, &stufe_länge) ||
+                    !vm_text_lesen(mem, prüf_größe, regs[bef->b].n, &nachricht, &nachricht_länge))
+                {
+                    erg.erfolgreich = false;
+                    erg.schritte_ausgeführt = *schritte_zgr;
+                    erg.fehler_text = bis_text("VM: Ungültiger Speicherzugriff beim Protokollieren");
+                    return erg;
+                }
+                fflush(opt->ausgabe != NULL ? opt->ausgabe : stdout);
+                fprintf(ziel, "%.*s: %.*s\n", (int)stufe_länge, stufe_länge > 0 ? stufe : "",
+                    (int)nachricht_länge, nachricht_länge > 0 ? nachricht : "");
+                fflush(ziel);
             } break;
 
             case SPF_IR_OP_LECK_MELDEN:
@@ -2537,6 +2595,7 @@ vm_routine_ausführen_kern(
             {
                 erg.erfolgreich = false;
                 erg.schritte_ausgeführt = *schritte_zgr;
+                erg.panik_gesteuert = bef->imm_hoch != 0;
                 const char* meldung = NULL;
                 n64 meldung_länge = 0;
                 if (bef->a != SPF_IR_WERT_UNGÜLTIG &&
@@ -2643,6 +2702,38 @@ vm_routine_ausführen_kern(
                 erg.fehler_text = bis_text("VM: Unbekannter Bytecode-Befehl");
                 return erg;
         }
+        continue;
+
+    panik_ort:
+    {
+        // Rechenfalle mit Quellstelle: die Ortsroutine meldet selbst und kehrt nie zurück
+        SPF_vm_routine_t* ziel_r = bis_sf_element(&prog->routinen, (n64)bef->panik_routine - 1);
+        g32 param_basis = nächster_reg_platz;
+        g32 neu_reg_basis = param_basis + 1;
+        if (tiefe + 1 >= rahmen_kapazität || neu_reg_basis + ziel_r->register_anzahl >= reg_kapazität)
+        {
+            erg.erfolgreich = false;
+            erg.schritte_ausgeführt = *schritte_zgr;
+            erg.fehler_text = bis_text("VM: Maximale Aufruftiefe (Stack-Overflow) überschritten");
+            return erg;
+        }
+        reg_stapel[param_basis].q.lo = 0;
+        reg_stapel[param_basis].q.hi = 0;
+        reg_stapel[param_basis].n = (n64)panik_grund;
+        n64 ererbte_umg = rahmen->umgebung_adr;
+        tiefe += 1;
+        rahmen_stapel[tiefe] = (SPF_vm_rahmen_t){
+            .routine_id = bef->panik_routine - 1,
+            .pc = ziel_r->code_start,
+            .rückgabe_reg = SPF_IR_WERT_UNGÜLTIG,
+            .reg_basis = neu_reg_basis,
+            .param_basis = param_basis,
+            .param_anzahl = 1,
+            .sp_vorher = *sp_zgr,
+            .umgebung_adr = ererbte_umg,
+        };
+        nächster_reg_platz = neu_reg_basis + ziel_r->register_anzahl;
+    }
     }
 
     erg.erfolgreich = true;

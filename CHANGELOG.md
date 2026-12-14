@@ -6,6 +6,16 @@ Das Format orientiert sich an [Keep a Changelog](https://keepachangelog.com/de/1
 
 ## [Unreleased]
 
+### Hinzugefügt
+- **`umgebung/panik_steuerung` (`sss-2ew`), in VM und nativ:** eine Routine `(nachricht | Text; ort | QuellOrt)` ersetzt die Zeile »Laufzeitfehler: …« bei Index außerhalb der Grenzen, Überlauf, Division durch Null, `annahme`, `unerreichbar` und `Panik(…)`; danach endet das Programm mit Rückgabewert 1. Leer (Standard) bleibt alles wie bisher, und Programme, die das Feld nicht nennen, bekommen keinen zusätzlichen Code. Beispiel `d/beispiel_panik_steuerung.sss`.
+- **`umgebung/protokoll` (`sss-2ew`):** `*dyn Protokollierer` mit `Protokolliere(stufe; nachricht)` und den Stufen `Ablauf`, `Hinweis`, `Warnung`, `Fehler`; der Standard schreibt »stufe: nachricht« auf die Fehlerausgabe.
+
+### Behoben
+- **`{}` als Routinenwert:** `f = {}` speicherte die Adresse eines leeren Stapelplatzes statt des leeren Werts; nativ stürzte ein Aufruf ab, und `f == g` zweier leerer Werte war `unwahr`.
+
+### Geändert (nicht abwärtskompatibel)
+- **Neue Namen aus `std/kern.sss`:** `umgebung/protokoll` und `umgebung/panik_steuerung` sind belegt, ebenso in Programmen mit Standardbibliothek die Typnamen `QuellOrt`, `PanikSteuerung`, `Protokollstufe` und `Protokollierer`.
+
 ## [0.27.0] - 2026-12-14
 
 ### Behoben

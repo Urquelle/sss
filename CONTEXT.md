@@ -129,6 +129,10 @@ Anweisung die am Ende der aktuellen Zone ausgeführt wird (Deferred Execution, w
 **#lade** / **#import** / **#!** / **#umgebung**:
 Direktiven zum Einbinden externer Module (`#lade`, `#import`), zur Ausführung von Code zur Erstellungszeit (`#!`) sowie zum Erweitern der impliziten `Umgebung`-Struktur (`#umgebung feld | Typ = standard.`). `#lade` bindet jede Datei je Übersetzungseinheit nur einmal ein (verglichen nach vollständigem Pfad); jedes `#import`-Modul ist eine eigene Einheit. Zyklen bleiben ein Fehler.
 
+**Protokollierer** / **Panik-Steuerung**:
+Die eingebauten Felder `umgebung/protokoll` (`*dyn Protokollierer`, Stufen `Ablauf`, `Hinweis`, `Warnung`, `Fehler`) und `umgebung/panik_steuerung` (Routine `(nachricht | Text; ort | QuellOrt)`, ersetzt die Zeile »Laufzeitfehler: …«; danach endet das Programm). Beide stehen in `std/kern.sss`.
+_Avoid_: Handler, Logger, panik_handler
+
 **#wenn** / **#fehler**:
 Bedingte Übersetzung (`k/conditional-compilation.md`): `#wenn bedingung { … } sonst #wenn … { … } sonst { … }` übernimmt zur Erstellungszeit genau einen Zweig, ohne einen neuen Bereich zu öffnen; `#fehler »…«` bricht im gewählten Zweig ab. `BETRIEBSSYSTEM` (`/Windows`, `/Linux`) und `ARCHITEKTUR` (`/X64`) beschreiben das Ziel (`--ziel`), `SICHERHEITSMODUS` (`/Debug`, `/Sicher`, `/Schnell`, `/Klein`) den Bau (`--modus`). Die Auflösung läuft in Runden vor der Semantik (`q/spf/bedingt.c`), unabhängig von der Reihenfolge im Quelltext. Bedingungen mit Typ- oder Wertparametern (**abhängig**) bleiben stehen und werden je Ausprägung entschieden (`q/spf/semantik_bedingt.c`); sie dürfen Typen vergleichen und `T | Vertrag` fragen.
 _Avoid_: #if, Präprozessor

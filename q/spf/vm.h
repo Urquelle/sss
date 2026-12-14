@@ -26,6 +26,7 @@ struct SPF_vm_befehl_t
     d64 imm_dezimal;
     g32 arg_start;
     g32 arg_anzahl;
+    g32 panik_routine; // wie in SPF_ir_anweisung_t
 };
 
 struct SPF_vm_routine_t

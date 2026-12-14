@@ -134,6 +134,19 @@ struct SPF_senker_t
     SPF_hlsl_routinen_t hlsl_routinen;
     SPF_hlsl_aufrufe_t hlsl_aufrufe;
     SPF_sicherheits_modus_e sicherheits_modus;
+
+    // umgebung/panik_steuerung: Routine-IDs + 1 aus std/kern, 0 = keine
+    g32 panik_builtin;
+    g32 panik_melden;
+    g32 panik_grund_melden;
+    SPF_zeichen_t ort;          // Quellstelle des gerade gesenkten Ausdrucks
+    const n8* ort_text;         // Zwischenspeicher der Zeilensuche: Datei,
+    g32 ort_versatz;            // zuletzt gesuchter Versatz,
+    g32 ort_zeile;              // dessen Zeile
+    g32 ort_zeilen_anfang;      // und deren Anfang
+    g32 ort_routine;            // zuletzt erzeugte Ortsroutine + 1
+    g32 ort_routine_versatz;    // und ihre Stelle
+    const n8* ort_routine_text;
 };
 
 SPF_senker_t* spf_senker_erstellen(BIS_speicher_t* speicher);

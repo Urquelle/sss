@@ -8313,9 +8313,25 @@ sem_verweis_art(const SEM_symbol_t* symbol)
     }
 }
 
+// Nennt ein Programm `panik_steuerung`, rufen seine Panikstellen die Steuerung (spf/senker.c)
+static void
+sem_panik_benutzung_merken(SEM_t* semantik, BIS_text_t name, SPF_spanne_t anker)
+{
+    if (semantik != NULL && semantik->umgebung_plan != NULL && !semantik->umgebung_plan->panik_benutzt &&
+        bis_text_ist_gleich(name, bis_text("panik_steuerung")) &&
+        !spf_syn_pfad_ist_mitgeliefert(anker.von.quelldatei))
+    {
+        semantik->umgebung_plan->panik_benutzt = true;
+    }
+}
+
 void
 sem_verweis(SEM_t* semantik, SPF_spanne_t anker, const SEM_symbol_t* symbol)
 {
+    if (Symbol_Gültig(symbol))
+    {
+        sem_panik_benutzung_merken(semantik, symbol->name, anker);
+    }
     if (semantik == NULL || semantik->verzeichnis == NULL || !Symbol_Gültig(symbol))
     {
         return;
@@ -8332,8 +8348,7 @@ sem_verweis(SEM_t* semantik, SPF_spanne_t anker, const SEM_symbol_t* symbol)
 void
 sem_verweis_glied(SEM_t* semantik, const SEM_datentyp_t* datentyp, BIS_text_t name, SPF_spanne_t anker)
 {
-    if (semantik == NULL || semantik->verzeichnis == NULL || datentyp == NULL ||
-        datentyp->symbol == NULL || datentyp->symbol->zone == NULL)
+    if (semantik == NULL || datentyp == NULL || datentyp->symbol == NULL || datentyp->symbol->zone == NULL)
     {
         return;
     }
@@ -8719,6 +8734,10 @@ sem_verweis_auf(
     g32 art,
     SEM_datentyp_t* datentyp)
 {
+    if (art == SPF_NAME_FELD)
+    {
+        sem_panik_benutzung_merken(semantik, name, anker);
+    }
     if (semantik == NULL || semantik->verzeichnis == NULL)
     {
         return;

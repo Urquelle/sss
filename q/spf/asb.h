@@ -767,6 +767,8 @@ typedef enum SYN_eingebaut_e
     SYN_EINGEBAUT_SPEICHER_SETZEN,
     SYN_EINGEBAUT_SPEICHER_VERGLEICHEN,
     SYN_EINGEBAUT_PANIK, // hält in jedem Modus mit einer Meldung an
+    SYN_EINGEBAUT_PANIK_ENDE,      // nur in std/kern: beendet ohne Meldung
+    SYN_EINGEBAUT_PROTOKOLL_ZEILE, // nur in std/kern: Zeile auf die Fehlerausgabe
     SYN_EINGEBAUT_PROGRAMM_ARGUMENTE, // nur VM: die Argumente hinter »--« (std/system)
     SYN_EINGEBAUT_BIT_XODER, // nur in std/zufall: exklusives Oder auf N64
     // Mathematik auf D32/D64 (std/mathe)

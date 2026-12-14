@@ -65,9 +65,14 @@ Runtime checks active in `Debug` & `ReleaseSicher`:
 
 ### 2.5 Panic Handling
 
-Fatal safety violations (out-of-bounds, overflow, failed `annahme`, hitting `unerreichbar`) invoke `umgebung/panik_handler` with source location and stack trace (analogous to Jai's `context.assertion_failed`).
+Fatal safety violations (out-of-bounds, overflow, division by zero, failed `annahme`, hitting `unerreichbar`) and `Panik(…)` invoke `umgebung/panik_steuerung` with message and source location (analogous to Jai's `context.assertion_failed`), `sss-2ew`.
 
-> **Not yet implemented** (`sss-2ew`): there is no `panik_handler`; panics print a message and exit.
+- The steering routine **replaces** the built-in line `Laufzeitfehler: …`. When it returns, the program exits with code 1; a panic cannot be resumed. An empty field (the default) keeps the built-in line.
+- While it runs the field is empty, so a panic inside it is reported the built-in way.
+- Declaration, `QuellOrt` and the dispatch routine live in `std/kern.sss`. Only programs that name `panik_steuerung` outside the library get calls at their panic sites; arithmetic traps jump to a generated routine per source position that carries the location.
+- Errors of the runtime itself (stack arena exhausted, misuse of threads, foreign code) do not call it.
+
+> **Not yet implemented:** there is no stack trace.
 
 ---
 
@@ -87,11 +92,13 @@ Umgebung || schablone
 {
     speicherwirt      | *dyn Speicherwirt.
     temp_speicherwirt | *dyn Speicherwirt.
-    protokoll         | *dyn Protokollierer.            ## not yet implemented (sss-2ew)
-    panik_handler     | (nachricht | Text; ort | QuellOrt).   ## not yet implemented (sss-2ew)
+    protokoll         | *dyn Protokollierer.
+    panik_steuerung   | (nachricht | Text; ort | QuellOrt).
     thread_index      | N32.
 }
 ```
+
+**Logger** (`std/kern.sss`, `sss-2ew`). `Protokollierer` is a contract with `Protokolliere || (*ego; stufe | Protokollstufe; nachricht | Text)`; the levels are `Ablauf`, `Hinweis`, `Warnung`, `Fehler`. The default writes `level: message` as one line to stderr and needs no permission for foreign code. `protokoll` and `panik_steuerung` exist when `std/kern.sss` is loaded.
 
 **Default allocator** (`sss-2cw`). `speicherwirt` and `temp_speicherwirt` exist when `std/speicher.sss` is loaded, and then point to one `SeitenWirt` from program start on, including global initializers, new `Umgebung` values and new threads. In `Debug` mode `speicherwirt` is a `PrüfWirt` over that `SeitenWirt` (`sss-o4d`): when `Ausführen` returns, after its `final` statements, open blocks and double frees are written to stderr; exit code and stdout stay unchanged. A panic or a library (`--bib`) reports nothing. The library sets this with `#umgebung` declarations under the built-in names, which only shipped modules may do. `SeitenWirt` calls the operating system, so it counts as foreign code once reachable code reads one of the two fields: then the VM needs permission and a `#!` is skipped without it. Errors before a run (`--ohne-fremd`, WebAssembly) ignore it; a program that really allocates with it there stops at run time. A program with its own `Speicherwirt` contract and without the library has no default.
 

@@ -39,3 +39,68 @@ Ausführen || () -> G32
     ergo 0.
 }
 ```
+
+## Logging: `umgebung/protokoll`
+
+`std/kern.sss`, and with it most of the standard library, adds `protokoll | *dyn Protokollierer`.
+The default writes one line `level: message` to stderr. The levels of `Protokollstufe` are `Ablauf`,
+`Hinweis`, `Warnung` and `Fehler`.
+
+```sss
+#lade "std/ea.sss"
+
+Zähler || schablone { zeilen | N64. }
+
+impl Protokollierer für Zähler
+{
+    Protokolliere || (*ego; stufe | Protokollstufe; nachricht | Text)
+    {
+        ego/zeilen += 1.
+    }
+}
+
+Ausführen || () -> G32
+{
+    umgebung/protokoll/Protokolliere(/Warnung; »Platte fast voll«).   ## stderr
+
+    zähler | Zähler.
+    mit umgebung/protokoll = &zähler
+    {
+        umgebung/protokoll/Protokolliere(/Hinweis; »gezählt«).
+    }
+    annahme(zähler/zeilen == 1).
+    ergo 0.
+}
+```
+
+## Panics: `umgebung/panik_steuerung`
+
+`panik_steuerung | PanikSteuerung` is a routine `(nachricht | Text; ort | QuellOrt)`. It is empty by
+default, and a panic then prints `Laufzeitfehler: …`. A program that sets it gets the routine called
+**instead of** that line, for an index out of bounds, integer overflow, division by zero, a failed
+`annahme`, `unerreichbar` and `Panik(…)`. `QuellOrt` holds `datei`, `zeile` and `spalte`.
+
+```sss
+#lade "std/ea.sss"
+
+Melde || (nachricht | Text; ort | QuellOrt)
+{
+    Ausgabe(»{} ({}:{})«; nachricht; ort/datei; ort/zeile).
+}
+
+Ausführen || () -> G32
+{
+    mit umgebung/panik_steuerung = Melde
+    {
+        werte | [3]G32 = { 1; 2; 3 }.
+        i | N64 = 3.
+        ergo werte[i].      ## calls Melde, then the program ends with exit code 1
+    }
+}
+```
+
+- The program always ends with exit code 1 when the routine returns; a panic cannot be caught.
+- While the routine runs, the field is empty: a panic inside it is reported the usual way.
+- It applies to VM and native code. Errors of the runtime itself (out of memory in the stack arena,
+  misuse of threads, errors in foreign code) still print their message.
+- Programs that never mention `panik_steuerung` carry no extra code.

@@ -163,6 +163,7 @@ typedef struct SEM_umgebung_plan_t
     BIS_SegmentFeld(SEM_datentyp_t*) typen; // alle `Umgebung`-Sichten, bekommen dieselbe Größe
     g64 größe;
     g64 ausrichtung;
+    w32 panik_benutzt; // außerhalb der Bibliothek wird `panik_steuerung` genannt: Panikstellen rufen sie
 } SEM_umgebung_plan_t;
 
 // Feste Plätze der eingebauten Felder, auch wenn ein Modul keinen »Speicherwirt« kennt

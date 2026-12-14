@@ -246,6 +246,7 @@ spf_ir_op_name(SPF_ir_op_e op)
         case SPF_IR_OP_FADEN_STARTEN:       return "faden.starten";
         case SPF_IR_OP_FADEN_WARTEN:        return "faden.warten";
         case SPF_IR_OP_LECK_MELDEN:         return "leck.melden";
+        case SPF_IR_OP_PROTOKOLL_ZEILE:     return "protokoll.zeile";
         case SPF_IR_OP_WERKBANK:            return "werkbank";
         case SPF_IR_OP_AUFRUF:          return "aufruf";
         case SPF_IR_OP_AUFRUF_INDIREKT: return "aufruf.indirekt";

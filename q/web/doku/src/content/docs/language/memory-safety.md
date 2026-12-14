@@ -17,6 +17,8 @@ sidebar:
   Wrapping is explicit: `+%`, `-%`, `*%`.
 - **Assertions.** `annahme(condition).` and `unerreichbar.` are checked in `debug` and `sicher`
   and removed in `schnell` and `klein`.
+- **Panics.** A violated check ends the program with a message and exit code 1. A program can report
+  it itself with [`umgebung/panik_steuerung`](../context/#panics-umgebungpanik_steuerung).
 
 ```sss
 Ausführen || () -> G32
