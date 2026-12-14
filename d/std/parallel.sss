@@ -128,7 +128,7 @@ sonst
 
 ## Arbeiter-Pool {{{
 ## Eine feste Zahl von Fäden arbeitet Aufgaben aus einer Warteschlange ab. Der Pool fordert keinen
-## Speicher an: die Griffe der Fäden stellt der Aufrufer, die Schlange liegt im Pool.
+## Speicher an: die Kennungen der Fäden stellt der Aufrufer, die Schlange liegt im Pool.
 ##
 ##     pool | Parallel/Pool.
 ##     fäden | [4]Parallel/Faden.
@@ -137,7 +137,7 @@ sonst
 ##     pool/Warten().                 ## bis alle Aufgaben erledigt sind
 ##     pool/Beenden().
 ##
-## Ein Pool darf nach dem Start weder kopiert noch verschoben werden. Aufgaben, Pool und Griffe müssen
+## Ein Pool darf nach dem Start weder kopiert noch verschoben werden. Aufgaben, Pool und Kennungen müssen
 ## bis »Beenden« leben. Aus einer Aufgabe heraus nie »Warten« oder »Beenden« aufrufen, und »Einreihen«
 ## nur, wenn die Schlange nicht voll werden kann: sonst verklemmt sich der Pool.
 
@@ -205,7 +205,7 @@ PoolArbeiter || (pool | *Pool)
 
 impl Pool
 {
-    ##* Startet je Griff einen Arbeiter. Scheitert einer, werden die gestarteten wieder beendet.
+    ##* Startet je Kennung einen Arbeiter. Scheitert einer, werden die gestarteten wieder beendet.
     ##* Die Arbeiter bekommen die umgebung vom Zeitpunkt dieses Aufrufs.
     Starten || (*ego; fäden | []Faden) -> Fehler
     {

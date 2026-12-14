@@ -41,8 +41,8 @@ sonst
     ## `RTLD_DEFAULT` ist null: in allem suchen, was schon geladen ist
     System || fremd »c«
     {
-        Länge  || (griff | Option[*N8]; name | [*]N8) -> Option[Länge] = »dlsym«.
-        Betrag || (griff | Option[*N8]; name | [*]N8) -> Option[Betrag] = »dlsym«.
+        Länge  || (kennung | Option[*N8]; name | [*]N8) -> Option[Länge] = »dlsym«.
+        Betrag || (kennung | Option[*N8]; name | [*]N8) -> Option[Betrag] = »dlsym«.
     }
 
     SucheLänge  || () -> Option[Länge]  { ergo System/Länge(/Nichts; »strlen«/daten). }

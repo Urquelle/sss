@@ -180,7 +180,7 @@ Z2dEcke || schablone
 ## Aufeinanderfolgende Vertices mit derselben Textur und demselben Schnittbereich
 Z2dStapel || schablone
 {
-    textur  | Texturgriff.
+    textur  | Texturkennung.
     bereich | Schnittbereich.
     erster  | N64.
     anzahl  | N64.
@@ -226,26 +226,26 @@ impl Shader für Zeichner2DShader
 ##* Zeichnet flache Formen, Sprites und Schrift in eine Farbtextur einer `Grafikeinheit`
 Zeichner2D || schablone
 {
-    einheit       | *dyn Grafikeinheit.
-    wirt          | *dyn Speicherwirt.
-    shader        | Option[*Zeichner2DShader].  ## im Wirt, damit der Zeichner verschoben werden darf
-    shader_griff  | Shadergriff.
-    rohrleitung   | Rohrleitungsgriff.
-    abtaster      | Abtastergriff.
-    schrift       | Texturgriff.
-    puffer        | Puffergriff.
-    puffer_größe  | N64.
-    ecken         | Liste[Z2dEcke].
-    stapel        | Liste[Z2dStapel].
-    stände        | Liste[Z2dStand].
+    einheit        | *dyn Grafikeinheit.
+    wirt           | *dyn Speicherwirt.
+    shader         | Option[*Zeichner2DShader].  ## im Wirt, damit der Zeichner verschoben werden darf
+    shader_kennung | Shaderkennung.
+    rohrleitung    | Rohrleitungskennung.
+    abtaster       | Abtasterkennung.
+    schrift        | Texturkennung.
+    puffer         | Pufferkennung.
+    puffer_größe   | N64.
+    ecken          | Liste[Z2dEcke].
+    stapel         | Liste[Z2dStapel].
+    stände         | Liste[Z2dStand].
 
-    läuft         | Bool.
-    ziel          | Texturgriff.
-    leeren        | Option[Farbe].
-    ziel_breite   | N64.
-    ziel_höhe     | N64.
-    abbildung     | Abbildung2D.
-    bereich       | Schnittbereich.
+    läuft          | Bool.
+    ziel           | Texturkennung.
+    leeren         | Option[Farbe].
+    ziel_breite    | N64.
+    ziel_höhe      | N64.
+    abbildung      | Abbildung2D.
+    bereich        | Schnittbereich.
 }
 
 impl Zeichner2D
@@ -275,15 +275,15 @@ impl Zeichner2D
             /Etwas(s) =>
             {
                 ego/shader = /Etwas(s).
-                griff; g |= einheit/ErstelleShader(s).
+                kennung; g |= einheit/ErstelleShader(s).
                 wenn g/IstNio() { ergo g. }
-                ego/shader_griff = griff.
+                ego/shader_kennung = kennung.
             }
             /Nichts   => { ergo /KeinSpeicher. }
         }
 
         beschreibung | Rohrleitungsbeschreibung = {}.
-        beschreibung/shader = ego/shader_griff.
+        beschreibung/shader = ego/shader_kennung.
         beschreibung/layout/abstand = TypGröße(Z2dEcke).
         beschreibung/layout/Attribut(/Zahl4; 0).
         beschreibung/layout/Attribut(/Farbe8; 16).
@@ -314,7 +314,7 @@ impl Zeichner2D
 
     ##* Beginnt ein Bild auf `ziel` (`Rgba8`). Ohne `leeren` bleibt der Inhalt stehen.
     ##* Abbildung und Schnittbereich stehen wieder auf »alles«.
-    Beginne || (*ego; ziel | Texturgriff; leeren | Option[Farbe] = /Nichts)
+    Beginne || (*ego; ziel | Texturkennung; leeren | Option[Farbe] = /Nichts)
     {
         wenn ego/läuft { StdKern/Panik(»Zeichner2D: das Bild ist noch nicht beendet«). }
         einheit | *dyn Grafikeinheit = ego/einheit.
@@ -444,7 +444,7 @@ impl Zeichner2D
     ## -----------------------------------------------------------------------
 
     ## Sorgt dafür, dass der letzte Stapel zu `textur` und dem Schnittbereich passt
-    Stapeln || (*ego; textur | Texturgriff)
+    Stapeln || (*ego; textur | Texturkennung)
     {
         wenn ¬ego/läuft { StdKern/Panik(»Zeichner2D: Zeichnen nur zwischen `Beginne` und `Beende`«). }
         n | N64 = ego/stapel/länge.
@@ -469,7 +469,7 @@ impl Zeichner2D
     }
 
     ## Ein Rechteck aus zwei Dreiecken mit dem Texturausschnitt (u0; v0)..(u1; v1)
-    Viereck || (*ego; textur | Texturgriff; ziel | Rechteck2D; u0 | D32; v0 | D32; u1 | D32; v1 | D32; farbe | Farbe)
+    Viereck || (*ego; textur | Texturkennung; ziel | Rechteck2D; u0 | D32; v0 | D32; u1 | D32; v1 | D32; farbe | Farbe)
     {
         ego/Stapeln(textur).
         x1 | D32 = ziel/x + ziel/breite.
@@ -555,7 +555,7 @@ impl Zeichner2D
 
     ##* Die ganze Textur in ihrer Größe mit der Ecke oben links bei (x; y). `tönung` wird mit jedem
     ##* Pixel multipliziert; Weiß lässt ihn, wie er ist.
-    Sprite || (*ego; textur | Texturgriff; x | D32; y | D32;
+    Sprite || (*ego; textur | Texturkennung; x | D32; y | D32;
                tönung | Farbe = { /r = 255; /g = 255; /b = 255; /a = 255 })
     {
         einheit | *dyn Grafikeinheit = ego/einheit.
@@ -565,7 +565,7 @@ impl Zeichner2D
 
     ##* Der Ausschnitt `quelle` (in Pixeln der Textur) in das Rechteck `ziel`, gestreckt mit nächstem
     ##* Nachbarn; eine negative Breite oder Höhe von `quelle` spiegelt
-    Ausschnitt || (*ego; textur | Texturgriff; quelle | Rechteck2D; ziel | Rechteck2D;
+    Ausschnitt || (*ego; textur | Texturkennung; quelle | Rechteck2D; ziel | Rechteck2D;
                    tönung | Farbe = { /r = 255; /g = 255; /b = 255; /a = 255 })
     {
         einheit | *dyn Grafikeinheit = ego/einheit.
@@ -643,14 +643,14 @@ impl StdKern/MitFreigabe für Zeichner2D
         wenn ego/schrift/kennung != 0 { e/ZerstöreTextur(ego/schrift). }
         wenn ego/abtaster/kennung != 0 { e/ZerstöreAbtaster(ego/abtaster). }
         wenn ego/rohrleitung/kennung != 0 { e/ZerstöreRohrleitung(ego/rohrleitung). }
-        wenn ego/shader_griff/kennung != 0 { e/ZerstöreShader(ego/shader_griff). }
+        wenn ego/shader_kennung/kennung != 0 { e/ZerstöreShader(ego/shader_kennung). }
         ## Ein zweites `Freigeben` tut nichts
         ego/puffer = {}.
         ego/puffer_größe = 0.
         ego/schrift = {}.
         ego/abtaster = {}.
         ego/rohrleitung = {}.
-        ego/shader_griff = {}.
+        ego/shader_kennung = {}.
         weiche ego/shader
         {
             /Etwas(s) => { Freigeben(s; ego/wirt). ego/shader = /Nichts. }

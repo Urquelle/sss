@@ -294,7 +294,7 @@ X11Wort || (e | *X11Ereignis; versatz | N64) -> N64
 
 X11FensterNummer || (z | *FensterZustand) -> N64
 {
-    weiche z/griff
+    weiche z/kennung
     {
         /X11 { /anzeige = *; /fenster = w } => { ergo w. }
         sonst => { ergo 0. }
@@ -738,7 +738,7 @@ FensterOsÖffnen || (z | *FensterZustand; titel | Text; breite | N64; höhe | N6
                 /Nichts => {}
             }
 
-            z/griff = /X11 { /anzeige = s/anzeige; /fenster = fenster }.
+            z/kennung = /X11 { /anzeige = s/anzeige; /fenster = fenster }.
             z/breite = breite.
             z/höhe = höhe.
             z/nächstes = fenster_erstes.

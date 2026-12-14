@@ -2,13 +2,13 @@
 ##
 ## Einbinden mit:  #lade "std/grafik/einheit.sss"   (samt Rechner-Backend: "std/grafik/software.sss")
 ##
-## Ressourcen sind Wert-Griffe mit Generation: Ein zerstörter Griff bleibt ungültig, auch wenn der
+## Ressourcen sind Wert-Kennungen mit Generation: Eine zerstörte Kennung bleibt ungültig, auch wenn der
 ## Platz neu belegt wird. Gezeichnet wird immer in Texturen; ein Fenster bekommt eine `Oberfläche`,
 ## die je Einzelbild die Farbtextur liefert. Der Ursprung von Texturen, Sichtfeld und Schnittbereich liegt
 ## oben links, der Clip-Raum hat y nach oben und die Tiefe 0..1, Vorderseiten laufen gegen den
 ## Uhrzeigersinn.
 ##
-## Fehlende Mittel (Speicher, Größe) kommen als `Fehler` zurück; Programmierfehler (veralteter Griff,
+## Fehlende Mittel (Speicher, Größe) kommen als `Fehler` zurück; Programmierfehler (veraltete Kennung,
 ## `Zeichne` außerhalb eines Durchgangs, Index außerhalb eines Puffers) halten das Programm an.
 
 #lade "bild.sss"
@@ -16,17 +16,17 @@
 #lade "../mathe.sss"
 
 ## ---------------------------------------------------------------------------
-## Griffe
+## Kennungen
 ## ---------------------------------------------------------------------------
 
-Puffergriff       || schablone { kennung | N32. generation | N32. }
-Texturgriff       || schablone { kennung | N32. generation | N32. }
-Abtastergriff     || schablone { kennung | N32. generation | N32. }
-Shadergriff       || schablone { kennung | N32. generation | N32. }
-Rohrleitungsgriff || schablone { kennung | N32. generation | N32. }
+Pufferkennung       || schablone { kennung | N32. generation | N32. }
+Texturkennung       || schablone { kennung | N32. generation | N32. }
+Abtasterkennung     || schablone { kennung | N32. generation | N32. }
+Shaderkennung       || schablone { kennung | N32. generation | N32. }
+Rohrleitungskennung || schablone { kennung | N32. generation | N32. }
 
-##* Griff der Bildfolge eines Fensters (Swapchain)
-Oberfläche        || schablone { kennung | N32. generation | N32. }
+##* Kennung der Bildfolge eines Fensters (Swapchain)
+Oberfläche          || schablone { kennung | N32. generation | N32. }
 
 ## ---------------------------------------------------------------------------
 ## Beschreibungen
@@ -114,7 +114,7 @@ impl Vertexlayout
 ##* Alles, was für `Zeichne` feststeht
 Rohrleitungsbeschreibung || schablone
 {
-    shader     | Shadergriff.
+    shader     | Shaderkennung.
     layout     | Vertexlayout.
     ##* Wie viele `werte` der Vertexausgabe zum Fragment interpoliert werden (0..8)
     übergaben  | N64.
@@ -150,8 +150,8 @@ Schnittbereich || schablone
 ##* Ziele eines Durchgangs. Ohne `…_leeren` bleibt der Inhalt stehen.
 Durchgang || schablone
 {
-    farbe        | Texturgriff.
-    tiefe        | Option[Texturgriff].
+    farbe        | Texturkennung.
+    tiefe        | Option[Texturkennung].
     farbe_leeren | Option[Farbe].
     tiefe_leeren | Option[D32].
 }
@@ -312,33 +312,33 @@ Shader || vertrag
 Grafikeinheit || vertrag
 {
     ##* Genullter Puffer. Fehler: `UngültigeGröße`, `KeinSpeicher`
-    ErstellePuffer || (*ego; größe | N64) -> (puffer | Puffergriff = {}; fehler | Fehler = /KeinFehler).
+    ErstellePuffer || (*ego; größe | N64) -> (puffer | Pufferkennung = {}; fehler | Fehler = /KeinFehler).
     ##* Schreibt `daten` ab Byte `ab`; alles muss in den Puffer passen
-    SchreibePuffer || (*ego; puffer | Puffergriff; daten | []N8; ab | N64 = 0).
-    ZerstörePuffer || (*ego; puffer | Puffergriff).
+    SchreibePuffer || (*ego; puffer | Pufferkennung; daten | []N8; ab | N64 = 0).
+    ZerstörePuffer || (*ego; puffer | Pufferkennung).
 
     ##* Fehler: `UngültigeGröße`, `KeinSpeicher`
     ErstelleTextur || (*ego; format | Texturformat; breite | N64; höhe | N64)
-        -> (textur | Texturgriff = {}; fehler | Fehler = /KeinFehler).
+        -> (textur | Texturkennung = {}; fehler | Fehler = /KeinFehler).
     ##* Füllt eine `Rgba8`-Textur mit einem gleich großen Bild
-    SchreibeTextur || (*ego; textur | Texturgriff; bild | *Bild).
+    SchreibeTextur || (*ego; textur | Texturkennung; bild | *Bild).
     ##* Kopie einer `Rgba8`-Textur als Bild. Fehler: `KeinSpeicher`
-    LeseTextur || (*ego; textur | Texturgriff; wirt | *dyn Speicherwirt = umgebung/speicherwirt)
+    LeseTextur || (*ego; textur | Texturkennung; wirt | *dyn Speicherwirt = umgebung/speicherwirt)
         -> (bild | Bild = {}; fehler | Fehler = /KeinFehler).
-    TexturGröße || (*ego; textur | Texturgriff) -> (breite | N64; höhe | N64).
-    ZerstöreTextur || (*ego; textur | Texturgriff).
+    TexturGröße || (*ego; textur | Texturkennung) -> (breite | N64; höhe | N64).
+    ZerstöreTextur || (*ego; textur | Texturkennung).
 
     ErstelleAbtaster || (*ego; art | Abtasterbeschreibung)
-        -> (abtaster | Abtastergriff = {}; fehler | Fehler = /KeinFehler).
-    ZerstöreAbtaster || (*ego; abtaster | Abtastergriff).
+        -> (abtaster | Abtasterkennung = {}; fehler | Fehler = /KeinFehler).
+    ZerstöreAbtaster || (*ego; abtaster | Abtasterkennung).
 
-    ##* Der Shader muss leben, solange der Griff benutzt wird
-    ErstelleShader || (*ego; shader | *dyn Shader) -> (griff | Shadergriff = {}; fehler | Fehler = /KeinFehler).
-    ZerstöreShader || (*ego; shader | Shadergriff).
+    ##* Der Shader muss leben, solange die Kennung benutzt wird
+    ErstelleShader || (*ego; shader | *dyn Shader) -> (kennung | Shaderkennung = {}; fehler | Fehler = /KeinFehler).
+    ZerstöreShader || (*ego; shader | Shaderkennung).
 
     ErstelleRohrleitung || (*ego; beschreibung | *Rohrleitungsbeschreibung)
-        -> (rohrleitung | Rohrleitungsgriff = {}; fehler | Fehler = /KeinFehler).
-    ZerstöreRohrleitung || (*ego; rohrleitung | Rohrleitungsgriff).
+        -> (rohrleitung | Rohrleitungskennung = {}; fehler | Fehler = /KeinFehler).
+    ZerstöreRohrleitung || (*ego; rohrleitung | Rohrleitungskennung).
 
     ##* Oberfläche in der Größe des Fensters; `fenster` muss so lange leben wie sie.
     ##* Fehler: `UngültigesArgument` (kein offenes Fenster), `KeinSpeicher`
@@ -348,7 +348,7 @@ Grafikeinheit || vertrag
     ##* Fehler: `UngültigeGröße` (auch 0 beim Minimieren; dann bleibt alles, wie es war), `KeinSpeicher`
     GrößeSetzen || (*ego; oberfläche | Oberfläche; breite | N64; höhe | N64) -> Fehler.
     ##* Die Farbtextur, in die dieses Einzelbild zeichnet
-    AktuelleTextur || (*ego; oberfläche | Oberfläche) -> Texturgriff.
+    AktuelleTextur || (*ego; oberfläche | Oberfläche) -> Texturkennung.
     ##* Zeigt die Farbtextur im Fenster; außerhalb eines Einzelbilds
     Präsentieren || (*ego; oberfläche | Oberfläche) -> Fehler.
     ZerstöreOberfläche || (*ego; oberfläche | Oberfläche).
@@ -358,11 +358,11 @@ Grafikeinheit || vertrag
     DurchgangBeginnen || (*ego; durchgang | *Durchgang).
     SetzeSichtfeld || (*ego; sichtfeld | Sichtfeld).
     SetzeSchnittbereich || (*ego; bereich | Schnittbereich).
-    SetzeRohrleitung || (*ego; rohrleitung | Rohrleitungsgriff).
-    SetzeVertexpuffer || (*ego; puffer | Puffergriff; versatz | N64 = 0).
-    SetzeIndexpuffer || (*ego; puffer | Puffergriff; art | Indexart = /Voll).
+    SetzeRohrleitung || (*ego; rohrleitung | Rohrleitungskennung).
+    SetzeVertexpuffer || (*ego; puffer | Pufferkennung; versatz | N64 = 0).
+    SetzeIndexpuffer || (*ego; puffer | Pufferkennung; art | Indexart = /Voll).
     ##* Bindet Textur und Abtaster an einen der Plätze 0..3
-    SetzeBindungen || (*ego; platz | N64; textur | Texturgriff; abtaster | Abtastergriff).
+    SetzeBindungen || (*ego; platz | N64; textur | Texturkennung; abtaster | Abtasterkennung).
     ##* Zeichnet Dreiecke aus `anzahl` Vertices ab `erster`
     Zeichne || (*ego; anzahl | N64; erster | N64 = 0).
     ##* Wie `Zeichne`, die Vertexnummern stehen im Indexpuffer; `basis` kommt dazu

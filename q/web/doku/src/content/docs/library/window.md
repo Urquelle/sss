@@ -73,7 +73,7 @@ when nothing is pending.
 | `WarteAufEreignis(&e)` | wait for the next event; `unwahr` only without a window |
 | `Größe()` | `(breite; höhe)` of the client area in pixels |
 | `Zeige(&bild)` | show the image, stretched with nearest neighbour; returns `Fehler` |
-| `Oberfläche()` | the operating system handle (`Oberflächengriff`) |
+| `Oberfläche()` | the operating system handle (`Oberflächenkennung`) |
 | `Freigeben()` | close the window |
 
 All sizes are **physical pixels**: on Windows the program is DPI aware and is not scaled. The

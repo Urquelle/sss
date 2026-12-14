@@ -179,8 +179,8 @@
         alt | [*]N8 = Zeichnung/SelectObject(dc; fläche).
 
         ziel | N64 = 0.
-        griff | [*]N8 = dc.
-        Zeiger/RtlMoveMemory(&ziel; &griff; 8).
+        kennung | [*]N8 = dc.
+        Zeiger/RtlMoveMemory(&ziel; &kennung; 8).
         Prüfer/SendMessageW(hwnd; 792; ziel; 4).
         ## COLORREF: Rot unten
         PrüfeGleich(Zeichnung/GetPixel(dc; 2; 2); 200 + 20 * 256 + 30 * 65536).
@@ -206,7 +206,7 @@
                 PrüfeFenster(hwnd; &f).
                 PrüfeAnzeige(hwnd; &f).
             }
-            sonst => { StdKern/Panik(»Win32-Griff erwartet«). }
+            sonst => { StdKern/Panik(»Win32-Kennung erwartet«). }
         }
         ## Die Ereignisse gehören je einem Fenster
         anzahl; letztes |= Leeren(&zweites).
@@ -678,7 +678,7 @@ sonst #wenn BETRIEBSSYSTEM == /Linux
                     }
                 }
             }
-            sonst => { StdKern/Panik(»X11-Griff erwartet«). }
+            sonst => { StdKern/Panik(»X11-Kennung erwartet«). }
         }
         ## Die Ereignisse gehören je einem Fenster
         anzahl; letztes |= Leeren(&zweites).

@@ -11,7 +11,7 @@
 ## flüssig ist es nur nativ übersetzt.
 
 #lade "einheit.sss"
-#lade "griffliste.sss"
+#lade "kennungsliste.sss"
 
 ## ---------------------------------------------------------------------------
 ## Zustand
@@ -36,13 +36,13 @@ SoftTextur || schablone
 SoftOberfläche || schablone
 {
     fenster | *Fenster.
-    textur  | Texturgriff.
+    textur  | Texturkennung.
 }
 
 SoftBindung || schablone
 {
-    textur   | Texturgriff.
-    abtaster | Abtastergriff.
+    textur   | Texturkennung.
+    abtaster | Abtasterkennung.
 }
 
 SoftZustand || schablone
@@ -52,10 +52,10 @@ SoftZustand || schablone
     ziele         | Durchgang.
     sichtfeld     | Sichtfeld.
     bereich       | Schnittbereich.
-    rohrleitung   | Option[Rohrleitungsgriff].
-    vertex      | Option[Puffergriff].
+    rohrleitung   | Option[Rohrleitungskennung].
+    vertex      | Option[Pufferkennung].
     vertex_ab   | N64.
-    index         | Option[Puffergriff].
+    index         | Option[Pufferkennung].
     index_art     | Indexart.
     bindungen     | [4]Option[SoftBindung].
 }
@@ -63,12 +63,12 @@ SoftZustand || schablone
 ##* Die `Grafikeinheit` auf dem Rechner. `s/Freigeben()` gibt alle Ressourcen zurück.
 Softwaregrafikeinheit || schablone
 {
-    puffer        | Griffliste[SoftPuffer].
-    texturen      | Griffliste[SoftTextur].
-    abtaster      | Griffliste[Abtasterbeschreibung].
-    shader        | Griffliste[*dyn Shader].
-    rohrleitungen | Griffliste[Rohrleitungsbeschreibung].
-    oberflächen   | Griffliste[SoftOberfläche].
+    puffer        | Kennungsliste[SoftPuffer].
+    texturen      | Kennungsliste[SoftTextur].
+    abtaster      | Kennungsliste[Abtasterbeschreibung].
+    shader        | Kennungsliste[*dyn Shader].
+    rohrleitungen | Kennungsliste[Rohrleitungsbeschreibung].
+    oberflächen   | Kennungsliste[SoftOberfläche].
     zustand       | SoftZustand.
     wirt          | Option[*dyn Speicherwirt].
 }
@@ -444,15 +444,15 @@ impl Softwaregrafikeinheit
         wenn ego/zustand/im_einzelbild { StdKern/Panik(»Grafikeinheit: das Einzelbild ist noch nicht beendet«). }
     }
 
-    Textur || (*ego; t | Texturgriff) -> *SoftTextur
+    Textur || (*ego; t | Texturkennung) -> *SoftTextur
     {
         ergo ego/texturen/Zeiger(t/kennung; t/generation).
     }
 
     NeueTextur || (*ego; format | Texturformat; breite | N64; höhe | N64; geliehen | Bool)
-        -> (textur | Texturgriff = {}; fehler | Fehler = /KeinFehler)
+        -> (textur | Texturkennung = {}; fehler | Fehler = /KeinFehler)
     {
-        keine | Texturgriff = {}.
+        keine | Texturkennung = {}.
         wenn breite == 0 ∨ höhe == 0 ∨ breite > BILD_SEITE_MAX ∨ höhe > BILD_SEITE_MAX
         {
             ergo keine; /UngültigeGröße.
@@ -492,7 +492,7 @@ impl Softwaregrafikeinheit
         ergo { /kennung = k; /generation = g }; /KeinFehler.
     }
 
-    VerwerfeTextur || (*ego; textur | Texturgriff)
+    VerwerfeTextur || (*ego; textur | Texturkennung)
     {
         t | SoftTextur = ego/texturen/Entferne(textur/kennung; textur/generation).
         t/bild/Freigeben().
@@ -504,13 +504,13 @@ impl Softwaregrafikeinheit
     {
         ego/Durchgangsprüfung().
         z | *SoftZustand = &ego/zustand.
-        rohr_griff | Rohrleitungsgriff = {}.
+        rohr_kennung | Rohrleitungskennung = {}.
         weiche z/rohrleitung
         {
             /Nichts   => { StdKern/Panik(»Grafikeinheit: keine Rohrleitung gesetzt«). }
-            /Etwas(r) => { rohr_griff = r. }
+            /Etwas(r) => { rohr_kennung = r. }
         }
-        rohr | Rohrleitungsbeschreibung = *ego/rohrleitungen/Zeiger(rohr_griff/kennung; rohr_griff/generation).
+        rohr | Rohrleitungsbeschreibung = *ego/rohrleitungen/Zeiger(rohr_kennung/kennung; rohr_kennung/generation).
         shader | *dyn Shader = *ego/shader/Zeiger(rohr/shader/kennung; rohr/shader/generation).
 
         ## Die Puffer, aus denen gelesen wird
@@ -665,9 +665,9 @@ impl Softwaregrafikeinheit
 
 impl Grafikeinheit für Softwaregrafikeinheit
 {
-    ErstellePuffer || (*ego; größe | N64) -> (puffer | Puffergriff = {}; fehler | Fehler = /KeinFehler)
+    ErstellePuffer || (*ego; größe | N64) -> (puffer | Pufferkennung = {}; fehler | Fehler = /KeinFehler)
     {
-        keiner | Puffergriff = {}.
+        keiner | Pufferkennung = {}.
         wenn größe == 0 ∨ größe > PUFFER_GRÖSSE_MAX { ergo keiner; /UngültigeGröße. }
         p | SoftPuffer = {}.
         p/größe = größe.
@@ -685,7 +685,7 @@ impl Grafikeinheit für Softwaregrafikeinheit
         ergo { /kennung = k; /generation = g }; /KeinFehler.
     }
 
-    SchreibePuffer || (*ego; puffer | Puffergriff; daten | []N8; ab | N64 = 0)
+    SchreibePuffer || (*ego; puffer | Pufferkennung; daten | []N8; ab | N64 = 0)
     {
         p | *SoftPuffer = ego/puffer/Zeiger(puffer/kennung; puffer/generation).
         wenn ab > p/größe ∨ daten/länge > p/größe - ab
@@ -697,20 +697,20 @@ impl Grafikeinheit für Softwaregrafikeinheit
         SpeicherKopieren(ziel/daten + ab; daten/daten; daten/länge).
     }
 
-    ZerstörePuffer || (*ego; puffer | Puffergriff)
+    ZerstörePuffer || (*ego; puffer | Pufferkennung)
     {
         p | SoftPuffer = ego/puffer/Entferne(puffer/kennung; puffer/generation).
         p/worte/Freigeben().
     }
 
     ErstelleTextur || (*ego; format | Texturformat; breite | N64; höhe | N64)
-        -> (textur | Texturgriff = {}; fehler | Fehler = /KeinFehler)
+        -> (textur | Texturkennung = {}; fehler | Fehler = /KeinFehler)
     {
         t; f |= ego/NeueTextur(format; breite; höhe; unwahr).
         ergo t; f.
     }
 
-    SchreibeTextur || (*ego; textur | Texturgriff; bild | *Bild)
+    SchreibeTextur || (*ego; textur | Texturkennung; bild | *Bild)
     {
         t | *SoftTextur = ego/Textur(textur).
         weiche t/format
@@ -727,7 +727,7 @@ impl Grafikeinheit für Softwaregrafikeinheit
         für i | 0..ziel/länge { ziel[i] = quelle[i]. }
     }
 
-    LeseTextur || (*ego; textur | Texturgriff; wirt | *dyn Speicherwirt = umgebung/speicherwirt)
+    LeseTextur || (*ego; textur | Texturkennung; wirt | *dyn Speicherwirt = umgebung/speicherwirt)
         -> (bild | Bild = {}; fehler | Fehler = /KeinFehler)
     {
         t | *SoftTextur = ego/Textur(textur).
@@ -744,13 +744,13 @@ impl Grafikeinheit für Softwaregrafikeinheit
         ergo kopie; /KeinFehler.
     }
 
-    TexturGröße || (*ego; textur | Texturgriff) -> (breite | N64; höhe | N64)
+    TexturGröße || (*ego; textur | Texturkennung) -> (breite | N64; höhe | N64)
     {
         t | *SoftTextur = ego/Textur(textur).
         ergo t/breite; t/höhe.
     }
 
-    ZerstöreTextur || (*ego; textur | Texturgriff)
+    ZerstöreTextur || (*ego; textur | Texturkennung)
     {
         t | *SoftTextur = ego/Textur(textur).
         wenn t/geliehen { StdKern/Panik(»Grafikeinheit: die Textur gehört einer Oberfläche«). }
@@ -758,30 +758,30 @@ impl Grafikeinheit für Softwaregrafikeinheit
     }
 
     ErstelleAbtaster || (*ego; art | Abtasterbeschreibung)
-        -> (abtaster | Abtastergriff = {}; fehler | Fehler = /KeinFehler)
+        -> (abtaster | Abtasterkennung = {}; fehler | Fehler = /KeinFehler)
     {
         k; g; f |= ego/abtaster/VersucheLege(art; ego/Wirt()).
         ergo { /kennung = k; /generation = g }; f.
     }
 
-    ZerstöreAbtaster || (*ego; abtaster | Abtastergriff)
+    ZerstöreAbtaster || (*ego; abtaster | Abtasterkennung)
     {
         ego/abtaster/Entferne(abtaster/kennung; abtaster/generation).
     }
 
-    ErstelleShader || (*ego; shader | *dyn Shader) -> (griff | Shadergriff = {}; fehler | Fehler = /KeinFehler)
+    ErstelleShader || (*ego; shader | *dyn Shader) -> (kennung | Shaderkennung = {}; fehler | Fehler = /KeinFehler)
     {
         k; g; f |= ego/shader/VersucheLege(shader; ego/Wirt()).
         ergo { /kennung = k; /generation = g }; f.
     }
 
-    ZerstöreShader || (*ego; shader | Shadergriff)
+    ZerstöreShader || (*ego; shader | Shaderkennung)
     {
         ego/shader/Entferne(shader/kennung; shader/generation).
     }
 
     ErstelleRohrleitung || (*ego; beschreibung | *Rohrleitungsbeschreibung)
-        -> (rohrleitung | Rohrleitungsgriff = {}; fehler | Fehler = /KeinFehler)
+        -> (rohrleitung | Rohrleitungskennung = {}; fehler | Fehler = /KeinFehler)
     {
         b | Rohrleitungsbeschreibung = *beschreibung.
         ego/shader/Zeiger(b/shader/kennung; b/shader/generation).
@@ -799,7 +799,7 @@ impl Grafikeinheit für Softwaregrafikeinheit
         ergo { /kennung = k; /generation = g }; f.
     }
 
-    ZerstöreRohrleitung || (*ego; rohrleitung | Rohrleitungsgriff)
+    ZerstöreRohrleitung || (*ego; rohrleitung | Rohrleitungskennung)
     {
         ego/rohrleitungen/Entferne(rohrleitung/kennung; rohrleitung/generation).
     }
@@ -836,7 +836,7 @@ impl Grafikeinheit für Softwaregrafikeinheit
         ergo /KeinFehler.
     }
 
-    AktuelleTextur || (*ego; oberfläche | Oberfläche) -> Texturgriff
+    AktuelleTextur || (*ego; oberfläche | Oberfläche) -> Texturkennung
     {
         o | *SoftOberfläche = ego/oberflächen/Zeiger(oberfläche/kennung; oberfläche/generation).
         ergo o/textur.
@@ -933,14 +933,14 @@ impl Grafikeinheit für Softwaregrafikeinheit
         ego/zustand/bereich = bereich.
     }
 
-    SetzeRohrleitung || (*ego; rohrleitung | Rohrleitungsgriff)
+    SetzeRohrleitung || (*ego; rohrleitung | Rohrleitungskennung)
     {
         ego/Durchgangsprüfung().
         ego/rohrleitungen/Zeiger(rohrleitung/kennung; rohrleitung/generation).
         ego/zustand/rohrleitung = /Etwas(rohrleitung).
     }
 
-    SetzeVertexpuffer || (*ego; puffer | Puffergriff; versatz | N64 = 0)
+    SetzeVertexpuffer || (*ego; puffer | Pufferkennung; versatz | N64 = 0)
     {
         ego/Durchgangsprüfung().
         ego/puffer/Zeiger(puffer/kennung; puffer/generation).
@@ -948,7 +948,7 @@ impl Grafikeinheit für Softwaregrafikeinheit
         ego/zustand/vertex_ab = versatz.
     }
 
-    SetzeIndexpuffer || (*ego; puffer | Puffergriff; art | Indexart = /Voll)
+    SetzeIndexpuffer || (*ego; puffer | Pufferkennung; art | Indexart = /Voll)
     {
         ego/Durchgangsprüfung().
         ego/puffer/Zeiger(puffer/kennung; puffer/generation).
@@ -956,7 +956,7 @@ impl Grafikeinheit für Softwaregrafikeinheit
         ego/zustand/index_art = art.
     }
 
-    SetzeBindungen || (*ego; platz | N64; textur | Texturgriff; abtaster | Abtastergriff)
+    SetzeBindungen || (*ego; platz | N64; textur | Texturkennung; abtaster | Abtasterkennung)
     {
         ego/Durchgangsprüfung().
         wenn platz >= 4 { StdKern/Panik(»Grafikeinheit: es gibt die Texturplätze 0..3«). }
@@ -991,12 +991,12 @@ impl Grafikeinheit für Softwaregrafikeinheit
 
     Freigeben || (*ego)
     {
-        puffer | []Griffeintrag[SoftPuffer] = ego/puffer/einträge/Sicht().
+        puffer | []Kennungseintrag[SoftPuffer] = ego/puffer/einträge/Sicht().
         für i | 0..puffer/länge
         {
             wenn puffer[i]/belegt { puffer[i]/wert/worte/Freigeben(). }
         }
-        texturen | []Griffeintrag[SoftTextur] = ego/texturen/einträge/Sicht().
+        texturen | []Kennungseintrag[SoftTextur] = ego/texturen/einträge/Sicht().
         für i | 0..texturen/länge
         {
             wenn texturen[i]/belegt

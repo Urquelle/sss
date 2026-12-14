@@ -1,6 +1,6 @@
 ## Standardmodul: Dateisystem-Aufrufe des Betriebssystems (Unterbau von »std/datei.sss«)
 ##
-## Griffe sind hier immer N64: unter Windows der HANDLE, unter Linux der Dateideskriptor bzw. das DIR*.
+## Kennungen sind hier immer N64: unter Windows der HANDLE, unter Linux der Dateideskriptor bzw. das DIR*.
 
 #lade "system_gemeinsam.sss"
 
@@ -22,26 +22,26 @@
     {
         CreateFileW          || (name | [*]N16; zugriff | N32; teilen | N32; schutz | Option[*N8]; wie | N32;
                                  merkmale | N32; vorlage | N64) -> N64.
-        ReadFile             || (griff | N64; ziel | [*]N8; anzahl | N32; gelesen | *N32; überlappt | Option[*N8]) -> G32.
-        WriteFile            || (griff | N64; daten | [*]N8; anzahl | N32; geschrieben | *N32; überlappt | Option[*N8]) -> G32.
-        SetFilePointerEx     || (griff | N64; versatz | G64; neu | *G64; ab | N32) -> G32.
-        CloseHandle          || (griff | N64) -> G32.
+        ReadFile             || (kennung | N64; ziel | [*]N8; anzahl | N32; gelesen | *N32; überlappt | Option[*N8]) -> G32.
+        WriteFile            || (kennung | N64; daten | [*]N8; anzahl | N32; geschrieben | *N32; überlappt | Option[*N8]) -> G32.
+        SetFilePointerEx     || (kennung | N64; versatz | G64; neu | *G64; ab | N32) -> G32.
+        CloseHandle          || (kennung | N64) -> G32.
         GetFileAttributesExW || (name | [*]N16; stufe | N32; daten | *DateiSuchdaten) -> G32.
         DeleteFileW          || (name | [*]N16) -> G32.
         MoveFileExW          || (von | [*]N16; nach | [*]N16; merkmale | N32) -> G32.
         CreateDirectoryW     || (name | [*]N16; schutz | Option[*N8]) -> G32.
         RemoveDirectoryW     || (name | [*]N16) -> G32.
         FindFirstFileW       || (muster | [*]N16; daten | *DateiSuchdaten) -> N64.
-        FindNextFileW        || (griff | N64; daten | *DateiSuchdaten) -> G32.
-        FindClose            || (griff | N64) -> G32.
+        FindNextFileW        || (kennung | N64; daten | *DateiSuchdaten) -> G32.
+        FindClose            || (kennung | N64) -> G32.
         GetLastError         || () -> N32.
     }
 
     ## INVALID_HANDLE_VALUE
-    DATEI_KEIN_GRIFF || () -> N64 { ergo 18446744073709551615. }
+    DATEI_KEINE_KENNUNG || () -> N64 { ergo 18446744073709551615. }
 
     ## art: 0 lesen, 1 neu schreiben, 2 anhängen, 3 lesen und schreiben, 4 neu lesen und schreiben
-    DateiOsÖffnen || (pfad | Text; art | N8) -> (griff | N64; fehler | Fehler)
+    DateiOsÖffnen || (pfad | Text; art | N8) -> (kennung | N64; fehler | Fehler)
     {
         weit | Liste[N16] = {}.
         final weit/Freigeben().
@@ -55,23 +55,23 @@
         wenn art == 3 { zugriff = 3221225472. }                     ## lesen und schreiben
         wenn art == 4 { zugriff = 3221225472. wie = 2. }
         ## Teilen: lesen, schreiben und löschen erlaubt, wie unter Linux; FILE_ATTRIBUTE_NORMAL
-        griff |= DateiOs/CreateFileW(name/daten; zugriff; 7; /Nichts; wie; 128; 0).
-        wenn griff == DATEI_KEIN_GRIFF() { ergo 0; OsFehler(). }
-        ergo griff; /KeinFehler.
+        kennung |= DateiOs/CreateFileW(name/daten; zugriff; 7; /Nichts; wie; 128; 0).
+        wenn kennung == DATEI_KEINE_KENNUNG() { ergo 0; OsFehler(). }
+        ergo kennung; /KeinFehler.
     }
 
-    DateiOsSchließen || (griff | N64) -> Fehler
+    DateiOsSchließen || (kennung | N64) -> Fehler
     {
-        wenn DateiOs/CloseHandle(griff) == 0 { ergo OsFehler(). }
+        wenn DateiOs/CloseHandle(kennung) == 0 { ergo OsFehler(). }
         ergo /KeinFehler.
     }
 
-    DateiOsLies || (griff | N64; ziel | []N8) -> (anzahl | N64; fehler | Fehler)
+    DateiOsLies || (kennung | N64; ziel | []N8) -> (anzahl | N64; fehler | Fehler)
     {
         wunsch | N32 = 1073741824.
         wenn ziel/länge < 1073741824 { wunsch = N32(ziel/länge). }
         gelesen | N32 = 0.
-        wenn DateiOs/ReadFile(griff; ziel/daten; wunsch; &gelesen; /Nichts) == 0
+        wenn DateiOs/ReadFile(kennung; ziel/daten; wunsch; &gelesen; /Nichts) == 0
         {
             wenn DateiOs/GetLastError() == 109 { ergo 0; /KeinFehler. }   ## Pipe zu Ende
             ergo 0; OsFehler().
@@ -79,20 +79,20 @@
         ergo N64(gelesen); /KeinFehler.
     }
 
-    DateiOsSchreibe || (griff | N64; daten | []N8) -> (anzahl | N64; fehler | Fehler)
+    DateiOsSchreibe || (kennung | N64; daten | []N8) -> (anzahl | N64; fehler | Fehler)
     {
         wunsch | N32 = 1073741824.
         wenn daten/länge < 1073741824 { wunsch = N32(daten/länge). }
         geschrieben | N32 = 0.
-        wenn DateiOs/WriteFile(griff; daten/daten; wunsch; &geschrieben; /Nichts) == 0 { ergo 0; OsFehler(). }
+        wenn DateiOs/WriteFile(kennung; daten/daten; wunsch; &geschrieben; /Nichts) == 0 { ergo 0; OsFehler(). }
         ergo N64(geschrieben); /KeinFehler.
     }
 
     ## ab: 0 Anfang, 1 aktuell, 2 Ende
-    DateiOsSpringe || (griff | N64; versatz | G64; ab | N32) -> (position | N64; fehler | Fehler)
+    DateiOsSpringe || (kennung | N64; versatz | G64; ab | N32) -> (position | N64; fehler | Fehler)
     {
         neu | G64 = 0.
-        wenn DateiOs/SetFilePointerEx(griff; versatz; &neu; ab) == 0 { ergo 0; /UngültigePosition. }
+        wenn DateiOs/SetFilePointerEx(kennung; versatz; &neu; ab) == 0 { ergo 0; /UngültigePosition. }
         ergo N64(neu); /KeinFehler.
     }
 
@@ -163,7 +163,7 @@
     ## Zustand einer offenen Verzeichnisaufzählung
     DateiSuche || schablone
     {
-        griff  | N64.
+        kennung | N64.
         offen  | Bool.
         erster | Bool.              ##* der Fund von FindFirstFileW wartet noch
         daten  | DateiSuchdaten.
@@ -182,9 +182,9 @@
         final weit/Freigeben().
         OsWeit(muster/AlsText(); &weit) oder_ergo.
         name | []N16 = weit/Sicht().
-        griff |= DateiOs/FindFirstFileW(name/daten; &suche/daten).
-        wenn griff == DATEI_KEIN_GRIFF() { ergo OsFehler(). }
-        suche/griff = griff.
+        kennung |= DateiOs/FindFirstFileW(name/daten; &suche/daten).
+        wenn kennung == DATEI_KEINE_KENNUNG() { ergo OsFehler(). }
+        suche/kennung = kennung.
         suche/offen = wahr.
         suche/erster = wahr.
         ergo /KeinFehler.
@@ -196,7 +196,7 @@
         wenn ¬suche/offen { ergo 0; 0. }
         wenn ¬suche/erster
         {
-            wenn DateiOs/FindNextFileW(suche/griff; &suche/daten) == 0 { ergo 0; 0. }
+            wenn DateiOs/FindNextFileW(suche/kennung; &suche/daten) == 0 { ergo 0; 0. }
         }
         suche/erster = unwahr.
         weit_länge | N64 = OsWeitLänge(suche/daten/name/daten).
@@ -211,7 +211,7 @@
     {
         wenn suche/offen
         {
-            DateiOs/FindClose(suche/griff).
+            DateiOs/FindClose(suche/kennung).
             suche/offen = unwahr.
         }
     }
@@ -265,7 +265,7 @@ sonst
         closedir || (verzeichnis | [*]N8) -> G32.
     }
 
-    DateiOsÖffnen || (pfad | Text; art | N8) -> (griff | N64; fehler | Fehler)
+    DateiOsÖffnen || (pfad | Text; art | N8) -> (kennung | N64; fehler | Fehler)
     {
         c | Liste[N8] = {}.
         final c/Freigeben().
@@ -284,29 +284,29 @@ sonst
         ergo N64(datei); /KeinFehler.
     }
 
-    DateiOsSchließen || (griff | N64) -> Fehler
+    DateiOsSchließen || (kennung | N64) -> Fehler
     {
-        wenn DateiOs/close(G32(griff)) != 0 { ergo OsFehler(). }
+        wenn DateiOs/close(G32(kennung)) != 0 { ergo OsFehler(). }
         ergo /KeinFehler.
     }
 
-    DateiOsLies || (griff | N64; ziel | []N8) -> (anzahl | N64; fehler | Fehler)
+    DateiOsLies || (kennung | N64; ziel | []N8) -> (anzahl | N64; fehler | Fehler)
     {
-        n |= DateiOs/read(G32(griff); ziel/daten; ziel/länge).
+        n |= DateiOs/read(G32(kennung); ziel/daten; ziel/länge).
         wenn n < 0 { ergo 0; OsFehler(). }
         ergo N64(n); /KeinFehler.
     }
 
-    DateiOsSchreibe || (griff | N64; daten | []N8) -> (anzahl | N64; fehler | Fehler)
+    DateiOsSchreibe || (kennung | N64; daten | []N8) -> (anzahl | N64; fehler | Fehler)
     {
-        n |= DateiOs/write(G32(griff); daten/daten; daten/länge).
+        n |= DateiOs/write(G32(kennung); daten/daten; daten/länge).
         wenn n < 0 { ergo 0; OsFehler(). }
         ergo N64(n); /KeinFehler.
     }
 
-    DateiOsSpringe || (griff | N64; versatz | G64; ab | N32) -> (position | N64; fehler | Fehler)
+    DateiOsSpringe || (kennung | N64; versatz | G64; ab | N32) -> (position | N64; fehler | Fehler)
     {
-        n |= DateiOs/lseek(G32(griff); versatz; G32(ab)).
+        n |= DateiOs/lseek(G32(kennung); versatz; G32(ab)).
         wenn n < 0 { ergo 0; /UngültigePosition. }
         ergo N64(n); /KeinFehler.
     }
@@ -375,7 +375,7 @@ sonst
 
     DateiSuche || schablone
     {
-        griff | Option[[*]N8].
+        kennung | Option[[*]N8].
         offen | Bool.
         name  | [780]N8.
     }
@@ -386,13 +386,13 @@ sonst
         final c/Freigeben().
         OsText(pfad; &c) oder_ergo.
         name | []N8 = c/Sicht().
-        griff |= DateiOs/opendir(name/daten).
-        weiche griff
+        kennung |= DateiOs/opendir(name/daten).
+        weiche kennung
         {
             /Etwas(*) => {}
             /Nichts   => { ergo OsFehler(). }
         }
-        suche/griff = griff.
+        suche/kennung = kennung.
         suche/offen = wahr.
         ergo /KeinFehler.
     }
@@ -400,7 +400,7 @@ sonst
     DateiOsSucheWeiter || (suche | *DateiSuche) -> (länge | N64; art | N8)
     {
         wenn ¬suche/offen { ergo 0; 0. }
-        weiche suche/griff
+        weiche suche/kennung
         {
             /Nichts     => { ergo 0; 0. }
             /Etwas(dir) =>
@@ -430,7 +430,7 @@ sonst
     {
         wenn suche/offen
         {
-            weiche suche/griff
+            weiche suche/kennung
             {
                 /Etwas(dir) => { DateiOs/closedir(dir). }
                 /Nichts     => {}

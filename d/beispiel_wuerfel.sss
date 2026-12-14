@@ -114,10 +114,10 @@ Laufen || (einheit | *dyn Grafikeinheit; fenster | *Fenster) -> Fehler
     wenn i/IstNio() { ergo i. }
 
     shader | Würfelshader = {}.
-    shader_griff; j |= einheit/ErstelleShader(&shader).
+    shader_kennung; j |= einheit/ErstelleShader(&shader).
     wenn j/IstNio() { ergo j. }
     beschreibung | Rohrleitungsbeschreibung = {}.
-    beschreibung/shader = shader_griff.
+    beschreibung/shader = shader_kennung.
     beschreibung/layout/abstand = TypGröße(Ecke).
     beschreibung/layout/Attribut(/Zahl3; 0).
     beschreibung/layout/Attribut(/Zahl3; 12).
@@ -174,7 +174,7 @@ Laufen || (einheit | *dyn Grafikeinheit; fenster | *Fenster) -> Fehler
         }
         wenn ¬fenster/IstOffen() { raus. }
 
-        ziel | Texturgriff = einheit/AktuelleTextur(fläche).
+        ziel | Texturkennung = einheit/AktuelleTextur(fläche).
         zb; zh |= einheit/TexturGröße(ziel).
 
         jetzt | Dauer = uhr/Vergangen().

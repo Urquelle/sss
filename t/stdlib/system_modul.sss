@@ -151,7 +151,7 @@ DateienPrüfen || ()
         wenn e/art == /Verzeichnis { Prüfe(e/name == »unter«; »Name des Verzeichnisses«). verzeichnisse += 1. }
     }
     Prüfe(dateien == 1 ∧ verzeichnisse == 1; »Anzahl der Einträge«).
-    ## Ein zweiter Durchlauf findet nichts mehr und fasst den geschlossenen Griff nicht an
+    ## Ein zweiter Durchlauf findet nichts mehr und fasst die geschlossene Kennung nicht an
     für e | einträge { Prüfe(unwahr; »zweiter Durchlauf«). }
     einträge/Freigeben().
 

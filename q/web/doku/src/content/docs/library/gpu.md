@@ -105,11 +105,11 @@ Zeichnen || (einheit | *dyn Grafikeinheit)
     PrüfeFehler(f; /KeinFehler).
 
     shader | Dreieck = { /farbe = { /x = 1; /y = 0,5; /z = 0; /w = 1 } }.
-    griff; g |= einheit/ErstelleShader(&shader).
+    kennung; g |= einheit/ErstelleShader(&shader).
     PrüfeFehler(g; /KeinFehler).
 
     beschreibung | Rohrleitungsbeschreibung = {}.
-    beschreibung/shader = griff.
+    beschreibung/shader = kennung.
     rohr; h |= einheit/ErstelleRohrleitung(&beschreibung).
     PrüfeFehler(h; /KeinFehler).
 
@@ -144,11 +144,11 @@ when its slot is used again.
 
 | Resource | Create | Notes |
 |---|---|---|
-| `Puffergriff` | `ErstellePuffer(größe)` | zeroed bytes; fill with `SchreibePuffer(p; daten; ab)`. `AlsBytes(sicht)` turns a view into bytes |
-| `Texturgriff` | `ErstelleTextur(format; breite; höhe)` | `/Rgba8` or `/Tiefe32F`; `SchreibeTextur`, `LeseTextur`, `TexturGröße` |
-| `Abtastergriff` | `ErstelleAbtaster(art)` | `filter`: `/Nächster`, `/Linear`; `rand`: `/Klemmen`, `/Wiederholen` |
-| `Shadergriff` | `ErstelleShader(&shader)` | the shader value must outlive the handle |
-| `Rohrleitungsgriff` | `ErstelleRohrleitung(&beschreibung)` | shader, vertex layout, `übergaben`, `tiefentest`, `rückseiten_ausblenden`, `mischung` |
+| `Pufferkennung` | `ErstellePuffer(größe)` | zeroed bytes; fill with `SchreibePuffer(p; daten; ab)`. `AlsBytes(sicht)` turns a view into bytes |
+| `Texturkennung` | `ErstelleTextur(format; breite; höhe)` | `/Rgba8` or `/Tiefe32F`; `SchreibeTextur`, `LeseTextur`, `TexturGröße` |
+| `Abtasterkennung` | `ErstelleAbtaster(art)` | `filter`: `/Nächster`, `/Linear`; `rand`: `/Klemmen`, `/Wiederholen` |
+| `Shaderkennung` | `ErstelleShader(&shader)` | the shader value must outlive the handle |
+| `Rohrleitungskennung` | `ErstelleRohrleitung(&beschreibung)` | shader, vertex layout, `übergaben`, `tiefentest`, `rückseiten_ausblenden`, `mischung` |
 | `Oberfläche` | `ErstelleOberfläche(&fenster)` | see below |
 
 Missing resources (memory, an impossible size) come back as `Fehler`. Programming errors stop the

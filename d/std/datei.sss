@@ -32,10 +32,10 @@ Dateiinfo || schablone
     geändert | Zeitpunkt. ##* letzte Änderung des Inhalts
 }
 
-##* Eine offene Datei. `datei/Schließen()` oder `final datei/Freigeben().` gibt den Griff zurück.
+##* Eine offene Datei. `datei/Schließen()` oder `final datei/Freigeben().` gibt die Kennung zurück.
 Datei || schablone
 {
-    griff | N64.
+    kennung | N64.
     offen | Bool.
 }
 
@@ -52,10 +52,10 @@ impl Datei
             /Anhängen       => { nummer = 2. }
             /LesenSchreiben => { nummer = 3. }
         }
-        griff; status |= DateiOsÖffnen(pfad; nummer).
+        kennung; status |= DateiOsÖffnen(pfad; nummer).
         neu | Ego = {}.
         wenn status/IstNio() { ergo neu; status. }
-        neu/griff = griff.
+        neu/kennung = kennung.
         neu/offen = wahr.
         ergo neu.
     }
@@ -63,10 +63,10 @@ impl Datei
     ##* Legt die Datei neu an (oder leert sie), zum Lesen und Schreiben
     Erstellen || (pfad | Text) -> (datei | Ego = {}; fehler | Fehler = /KeinFehler)
     {
-        griff; status |= DateiOsÖffnen(pfad; 4).
+        kennung; status |= DateiOsÖffnen(pfad; 4).
         neu | Ego = {}.
         wenn status/IstNio() { ergo neu; status. }
-        neu/griff = griff.
+        neu/kennung = kennung.
         neu/offen = wahr.
         ergo neu.
     }
@@ -76,7 +76,7 @@ impl Datei
     {
         wenn ¬ego/offen { ergo /KeinFehler. }
         ego/offen = unwahr.
-        ergo DateiOsSchließen(ego/griff).
+        ergo DateiOsSchließen(ego/kennung).
     }
 
     ##* Der ganze Inhalt einer Datei; die Liste gehört dem Aufrufer
@@ -90,7 +90,7 @@ impl Datei
         solange wahr
         {
             sicht | []N8 = { /daten = block/daten; /länge = 4096 }.
-            n; lesefehler |= DateiOsLies(d/griff; sicht).
+            n; lesefehler |= DateiOsLies(d/kennung; sicht).
             wenn lesefehler/IstNio()
             {
                 erg/Freigeben().
@@ -118,7 +118,7 @@ impl Datei
         solange versatz < daten/länge
         {
             teil | []N8 = { /daten = daten/daten + versatz; /länge = daten/länge - versatz }.
-            n; schreibfehler |= DateiOsSchreibe(d/griff; teil).
+            n; schreibfehler |= DateiOsSchreibe(d/kennung; teil).
             wenn schreibfehler/IstNio() { ergo schreibfehler. }
             wenn n == 0 { ergo /SchreibFehler. }
             versatz += n.
@@ -166,7 +166,7 @@ impl LeserQuelle für Datei
     {
         wenn ¬ego/offen { ergo 0; /LeseFehler. }
         wenn ziel/länge == 0 { ergo 0; /KeinFehler. }
-        n; status |= DateiOsLies(ego/griff; ziel).
+        n; status |= DateiOsLies(ego/kennung; ziel).
         ergo n; status.
     }
 }
@@ -177,7 +177,7 @@ impl SchreiberQuelle für Datei
     {
         wenn ¬ego/offen { ergo 0; /SchreibFehler. }
         wenn daten/länge == 0 { ergo 0; /KeinFehler. }
-        n; status |= DateiOsSchreibe(ego/griff; daten).
+        n; status |= DateiOsSchreibe(ego/kennung; daten).
         ergo n; status.
     }
 }
@@ -194,14 +194,14 @@ impl Suchbar für Datei
             /Aktuell => { ab = 1. }
             /Ende    => { ab = 2. }
         }
-        n; status |= DateiOsSpringe(ego/griff; versatz; ab).
+        n; status |= DateiOsSpringe(ego/kennung; versatz; ab).
         ergo n; status.
     }
 
     Position || (*ego) -> N64
     {
         wenn ¬ego/offen { ergo 0. }
-        n; status |= DateiOsSpringe(ego/griff; 0; 1).
+        n; status |= DateiOsSpringe(ego/kennung; 0; 1).
         ergo n.
     }
 }
@@ -226,13 +226,13 @@ Verzeichniseintrag || schablone
 }
 
 ##* Ein offenes Verzeichnis. `für e | einträge { }` läuft einmal in beliebiger Reihenfolge über die
-##* Einträge, ohne `.` und `..`; `final einträge/Freigeben().` gibt den Griff zurück, auch nach `raus`.
+##* Einträge, ohne `.` und `..`; `final einträge/Freigeben().` gibt die Kennung zurück, auch nach `raus`.
 Verzeichnisinhalt || schablone
 {
     suche | DateiSuche.
 }
 
-##* Der Iterator von `Verzeichnisinhalt`; er zeigt auf ihn, damit es nur einen Griff gibt
+##* Der Iterator von `Verzeichnisinhalt`; er zeigt auf ihn, damit es nur eine Kennung gibt
 Verzeichnisiterator || schablone
 {
     inhalt | *Verzeichnisinhalt.

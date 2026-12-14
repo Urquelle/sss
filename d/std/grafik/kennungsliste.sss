@@ -3,45 +3,45 @@
 #lade "einheit.sss"
 
 ## ---------------------------------------------------------------------------
-## Griffliste: Plätze mit Generation
+## Kennungsliste: Plätze mit Generation
 ## ---------------------------------------------------------------------------
 
-Griffeintrag[T] || schablone
+Kennungseintrag[T] || schablone
 {
     generation | N32.
     belegt     | Bool.
     wert       | T.
 }
 
-## `kennung` ist die Stelle + 1, damit ein genullter Griff nie gilt
-Griffliste[T] || schablone
+## `kennung` ist die Stelle + 1, damit eine genullte Kennung nie gilt
+Kennungsliste[T] || schablone
 {
-    einträge | Liste[Griffeintrag[T]].
+    einträge | Liste[Kennungseintrag[T]].
     frei     | Liste[N32].
 }
 
-impl[T] Griffliste[T]
+impl[T] Kennungsliste[T]
 {
     VersucheLege || (*ego; wert | T; wirt | *dyn Speicherwirt)
         -> (kennung | N32 = 0; generation | N32 = 0; fehler | Fehler = /KeinFehler)
     {
         wenn ego/einträge/länge == 0
         {
-            ego/einträge = Liste[Griffeintrag[T]]/Neu(wirt).
+            ego/einträge = Liste[Kennungseintrag[T]]/Neu(wirt).
             ego/frei = Liste[N32]/Neu(wirt).
         }
         weiche ego/frei/Pop()
         {
             /Etwas(k) =>
             {
-                e | *Griffeintrag[T] = &ego/einträge[N64(k) - 1].
+                e | *Kennungseintrag[T] = &ego/einträge[N64(k) - 1].
                 e/belegt = wahr.
                 e/wert = wert.
                 ergo k; e/generation; /KeinFehler.
             }
             /Nichts   => {}
         }
-        neu | Griffeintrag[T] = { /generation = 1; /belegt = wahr; /wert = wert }.
+        neu | Kennungseintrag[T] = { /generation = 1; /belegt = wahr; /wert = wert }.
         status | Fehler = ego/einträge/VersucheAnhängen(neu).
         wenn status/IstNio() { ergo 0; 0; status. }
         ergo N32(ego/einträge/länge); 1; /KeinFehler.
@@ -50,25 +50,25 @@ impl[T] Griffliste[T]
     Gilt || (*ego; kennung | N32; generation | N32) -> Bool
     {
         wenn kennung == 0 ∨ N64(kennung) > ego/einträge/länge { ergo unwahr. }
-        e | *Griffeintrag[T] = &ego/einträge[N64(kennung) - 1].
+        e | *Kennungseintrag[T] = &ego/einträge[N64(kennung) - 1].
         ergo e/belegt ∧ e/generation == generation.
     }
 
-    ## Der Wert hinter dem Griff; gilt, bis die Liste wächst
+    ## Der Wert hinter der Kennung; gilt, bis die Liste wächst
     Zeiger || (*ego; kennung | N32; generation | N32) -> *T
     {
         wenn ¬ego/Gilt(kennung; generation)
         {
-            StdKern/Panik(»Grafikeinheit: ungültiger oder veralteter Griff«).
+            StdKern/Panik(»Grafikeinheit: ungültige oder veraltete Kennung«).
         }
-        e | *Griffeintrag[T] = &ego/einträge[N64(kennung) - 1].
+        e | *Kennungseintrag[T] = &ego/einträge[N64(kennung) - 1].
         ergo &e/wert.
     }
 
     Entferne || (*ego; kennung | N32; generation | N32) -> T
     {
         alter | *T = ego/Zeiger(kennung; generation).
-        e | *Griffeintrag[T] = &ego/einträge[N64(kennung) - 1].
+        e | *Kennungseintrag[T] = &ego/einträge[N64(kennung) - 1].
         e/belegt = unwahr.
         e/generation = e/generation +% 1.
         ego/frei/Anhängen(kennung).

@@ -61,11 +61,11 @@ Zeichnen || (einheit | *dyn Grafikeinheit)
     PrüfeFehler(h; /KeinFehler).
 
     shader | Einfarbig = { /matrix = Mat4/Identität() }.
-    griff; i |= einheit/ErstelleShader(&shader).
+    kennung; i |= einheit/ErstelleShader(&shader).
     PrüfeFehler(i; /KeinFehler).
 
     beschreibung | Rohrleitungsbeschreibung = {}.
-    beschreibung/shader = griff.
+    beschreibung/shader = kennung.
     beschreibung/layout/abstand = TypGröße(Vertex).
     beschreibung/layout/Attribut(/Zahl3; 0).
     beschreibung/tiefentest = wahr.

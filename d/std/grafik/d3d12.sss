@@ -13,7 +13,7 @@
 ## `NichtUnterstützt`.
 
 #lade "hlsl.sss"
-#lade "griffliste.sss"
+#lade "kennungsliste.sss"
 #lade "d3d12_system.sss"
 
 #wenn BETRIEBSSYSTEM == /Windows
@@ -61,14 +61,14 @@
     D3dOberfläche || schablone
     {
         fenster | *Fenster.
-        textur  | Texturgriff.
+        textur  | Texturkennung.
         kette   | *DxKette.
     }
 
     D3dBindung || schablone
     {
-        textur   | Texturgriff.
-        abtaster | Abtastergriff.
+        textur   | Texturkennung.
+        abtaster | Abtasterkennung.
     }
 
     D3dZustand || schablone
@@ -78,10 +78,10 @@
         ziele         | Durchgang.
         sichtfeld     | Sichtfeld.
         bereich       | Schnittbereich.
-        rohrleitung   | Option[Rohrleitungsgriff].
-        vertex      | Option[Puffergriff].
+        rohrleitung   | Option[Rohrleitungskennung].
+        vertex      | Option[Pufferkennung].
         vertex_ab   | N64.
-        index         | Option[Puffergriff].
+        index         | Option[Pufferkennung].
         index_art     | Indexart.
         bindungen     | [4]Option[D3dBindung].
     }
@@ -114,12 +114,12 @@
     D3D12Grafikeinheit || schablone
     {
         kern          | Option[*D3dKern].
-        puffer        | Griffliste[D3dPuffer].
-        texturen      | Griffliste[D3dTextur].
-        abtaster      | Griffliste[Abtasterbeschreibung].
-        shader        | Griffliste[D3dShader].
-        rohrleitungen | Griffliste[D3dRohr].
-        oberflächen   | Griffliste[D3dOberfläche].
+        puffer        | Kennungsliste[D3dPuffer].
+        texturen      | Kennungsliste[D3dTextur].
+        abtaster      | Kennungsliste[Abtasterbeschreibung].
+        shader        | Kennungsliste[D3dShader].
+        rohrleitungen | Kennungsliste[D3dRohr].
+        oberflächen   | Kennungsliste[D3dOberfläche].
         zustand       | D3dZustand.
         wirt          | Option[*dyn Speicherwirt].
         abgabe        | N64.    ## Nummer der laufenden Befehlsliste
@@ -549,15 +549,15 @@
             wenn ego/zustand/im_einzelbild { StdKern/Panik(»Grafikeinheit: das Einzelbild ist noch nicht beendet«). }
         }
 
-        Textur || (*ego; t | Texturgriff) -> *D3dTextur
+        Textur || (*ego; t | Texturkennung) -> *D3dTextur
         {
             ergo ego/texturen/Zeiger(t/kennung; t/generation).
         }
 
         NeueTextur || (*ego; format | Texturformat; breite | N64; höhe | N64; geliehen | Bool)
-            -> (textur | Texturgriff = {}; fehler | Fehler = /KeinFehler)
+            -> (textur | Texturkennung = {}; fehler | Fehler = /KeinFehler)
         {
-            keine | Texturgriff = {}.
+            keine | Texturkennung = {}.
             wenn breite == 0 ∨ höhe == 0 ∨ breite > D3D_SEITE_MAX ∨ höhe > D3D_SEITE_MAX
             {
                 ergo keine; /UngültigeGröße.
@@ -613,7 +613,7 @@
             kern/gerät/tabelle/CreateDepthStencilView(kern/gerät; ressource; &sicht; kern/tiefen_stelle).
         }
 
-        VerwerfeTextur || (*ego; textur | Texturgriff)
+        VerwerfeTextur || (*ego; textur | Texturkennung)
         {
             t | *D3dTextur = ego/Textur(textur).
             wenn t/benutzt == ego/abgabe { ego/Abgeben(). }
@@ -637,13 +637,13 @@
             ego/Durchgangsprüfung().
             kern | *D3dKern = ego/Kern().
             z | *D3dZustand = &ego/zustand.
-            rohr_griff | Rohrleitungsgriff = {}.
+            rohr_kennung | Rohrleitungskennung = {}.
             weiche z/rohrleitung
             {
                 /Nichts   => { StdKern/Panik(»Grafikeinheit: keine Rohrleitung gesetzt«). }
-                /Etwas(r) => { rohr_griff = r. }
+                /Etwas(r) => { rohr_kennung = r. }
             }
-            rohr | *D3dRohr = ego/rohrleitungen/Zeiger(rohr_griff/kennung; rohr_griff/generation).
+            rohr | *D3dRohr = ego/rohrleitungen/Zeiger(rohr_kennung/kennung; rohr_kennung/generation).
             b | *Rohrleitungsbeschreibung = &rohr/beschreibung.
             sh | *D3dShader = ego/shader/Zeiger(b/shader/kennung; b/shader/generation).
 
@@ -1009,9 +1009,9 @@
 
     impl Grafikeinheit für D3D12Grafikeinheit
     {
-        ErstellePuffer || (*ego; größe | N64) -> (puffer | Puffergriff = {}; fehler | Fehler = /KeinFehler)
+        ErstellePuffer || (*ego; größe | N64) -> (puffer | Pufferkennung = {}; fehler | Fehler = /KeinFehler)
         {
-            keiner | Puffergriff = {}.
+            keiner | Pufferkennung = {}.
             wenn größe == 0 ∨ größe > PUFFER_GRÖSSE_MAX { ergo keiner; /UngültigeGröße. }
             kern | *D3dKern = ego/Kern().
             art | DxRessourcenArt = D3dPufferArt(größe).
@@ -1039,7 +1039,7 @@
             ergo { /kennung = k; /generation = g }; /KeinFehler.
         }
 
-        SchreibePuffer || (*ego; puffer | Puffergriff; daten | []N8; ab | N64 = 0)
+        SchreibePuffer || (*ego; puffer | Pufferkennung; daten | []N8; ab | N64 = 0)
         {
             p | *D3dPuffer = ego/puffer/Zeiger(puffer/kennung; puffer/generation).
             wenn ab > p/größe ∨ daten/länge > p/größe - ab
@@ -1055,7 +1055,7 @@
             SpeicherKopieren(bytes/daten + ab; daten/daten; daten/länge).
         }
 
-        ZerstörePuffer || (*ego; puffer | Puffergriff)
+        ZerstörePuffer || (*ego; puffer | Pufferkennung)
         {
             p | *D3dPuffer = ego/puffer/Zeiger(puffer/kennung; puffer/generation).
             wenn p/benutzt == ego/abgabe { ego/Abgeben(). }
@@ -1065,13 +1065,13 @@
         }
 
         ErstelleTextur || (*ego; format | Texturformat; breite | N64; höhe | N64)
-            -> (textur | Texturgriff = {}; fehler | Fehler = /KeinFehler)
+            -> (textur | Texturkennung = {}; fehler | Fehler = /KeinFehler)
         {
             t; f |= ego/NeueTextur(format; breite; höhe; unwahr).
             ergo t; f.
         }
 
-        SchreibeTextur || (*ego; textur | Texturgriff; bild | *Bild)
+        SchreibeTextur || (*ego; textur | Texturkennung; bild | *Bild)
         {
             t | *D3dTextur = ego/Textur(textur).
             weiche t/format
@@ -1104,7 +1104,7 @@
             D3dEntferne(puffer).
         }
 
-        LeseTextur || (*ego; textur | Texturgriff; wirt | *dyn Speicherwirt = umgebung/speicherwirt)
+        LeseTextur || (*ego; textur | Texturkennung; wirt | *dyn Speicherwirt = umgebung/speicherwirt)
             -> (bild | Bild = {}; fehler | Fehler = /KeinFehler)
         {
             t | *D3dTextur = ego/Textur(textur).
@@ -1140,13 +1140,13 @@
             ergo kopie; /KeinFehler.
         }
 
-        TexturGröße || (*ego; textur | Texturgriff) -> (breite | N64; höhe | N64)
+        TexturGröße || (*ego; textur | Texturkennung) -> (breite | N64; höhe | N64)
         {
             t | *D3dTextur = ego/Textur(textur).
             ergo t/breite; t/höhe.
         }
 
-        ZerstöreTextur || (*ego; textur | Texturgriff)
+        ZerstöreTextur || (*ego; textur | Texturkennung)
         {
             t | *D3dTextur = ego/Textur(textur).
             wenn t/geliehen { StdKern/Panik(»Grafikeinheit: die Textur gehört einer Oberfläche«). }
@@ -1154,20 +1154,20 @@
         }
 
         ErstelleAbtaster || (*ego; art | Abtasterbeschreibung)
-            -> (abtaster | Abtastergriff = {}; fehler | Fehler = /KeinFehler)
+            -> (abtaster | Abtasterkennung = {}; fehler | Fehler = /KeinFehler)
         {
             k; g; f |= ego/abtaster/VersucheLege(art; ego/Wirt()).
             ergo { /kennung = k; /generation = g }; f.
         }
 
-        ZerstöreAbtaster || (*ego; abtaster | Abtastergriff)
+        ZerstöreAbtaster || (*ego; abtaster | Abtasterkennung)
         {
             ego/abtaster/Entferne(abtaster/kennung; abtaster/generation).
         }
 
-        ErstelleShader || (*ego; shader | *dyn Shader) -> (griff | Shadergriff = {}; fehler | Fehler = /KeinFehler)
+        ErstelleShader || (*ego; shader | *dyn Shader) -> (kennung | Shaderkennung = {}; fehler | Fehler = /KeinFehler)
         {
-            keiner | Shadergriff = {}.
+            keiner | Shaderkennung = {}.
             kern | *D3dKern = ego/Kern().
             quelle |= shader/HlslQuelle().
             vs | *DxBlob = D3dÜbersetze(kern; quelle; »sss_vs«/daten; »vs_5_1«/daten).
@@ -1183,7 +1183,7 @@
             ergo { /kennung = k; /generation = g }; /KeinFehler.
         }
 
-        ZerstöreShader || (*ego; shader | Shadergriff)
+        ZerstöreShader || (*ego; shader | Shaderkennung)
         {
             alt | D3dShader = ego/shader/Entferne(shader/kennung; shader/generation).
             a |= alt/vs/tabelle/Release(alt/vs).
@@ -1191,7 +1191,7 @@
         }
 
         ErstelleRohrleitung || (*ego; beschreibung | *Rohrleitungsbeschreibung)
-            -> (rohrleitung | Rohrleitungsgriff = {}; fehler | Fehler = /KeinFehler)
+            -> (rohrleitung | Rohrleitungskennung = {}; fehler | Fehler = /KeinFehler)
         {
             b | Rohrleitungsbeschreibung = *beschreibung.
             ego/shader/Zeiger(b/shader/kennung; b/shader/generation).
@@ -1210,7 +1210,7 @@
             ergo { /kennung = k; /generation = g }; f.
         }
 
-        ZerstöreRohrleitung || (*ego; rohrleitung | Rohrleitungsgriff)
+        ZerstöreRohrleitung || (*ego; rohrleitung | Rohrleitungskennung)
         {
             r | *D3dRohr = ego/rohrleitungen/Zeiger(rohrleitung/kennung; rohrleitung/generation).
             wenn r/benutzt == ego/abgabe { ego/Abgeben(). }
@@ -1280,7 +1280,7 @@
             ergo /KeinFehler.
         }
 
-        AktuelleTextur || (*ego; oberfläche | Oberfläche) -> Texturgriff
+        AktuelleTextur || (*ego; oberfläche | Oberfläche) -> Texturkennung
         {
             o | *D3dOberfläche = ego/oberflächen/Zeiger(oberfläche/kennung; oberfläche/generation).
             ergo o/textur.
@@ -1418,14 +1418,14 @@
             ego/zustand/bereich = bereich.
         }
 
-        SetzeRohrleitung || (*ego; rohrleitung | Rohrleitungsgriff)
+        SetzeRohrleitung || (*ego; rohrleitung | Rohrleitungskennung)
         {
             ego/Durchgangsprüfung().
             ego/rohrleitungen/Zeiger(rohrleitung/kennung; rohrleitung/generation).
             ego/zustand/rohrleitung = /Etwas(rohrleitung).
         }
 
-        SetzeVertexpuffer || (*ego; puffer | Puffergriff; versatz | N64 = 0)
+        SetzeVertexpuffer || (*ego; puffer | Pufferkennung; versatz | N64 = 0)
         {
             ego/Durchgangsprüfung().
             ego/puffer/Zeiger(puffer/kennung; puffer/generation).
@@ -1433,7 +1433,7 @@
             ego/zustand/vertex_ab = versatz.
         }
 
-        SetzeIndexpuffer || (*ego; puffer | Puffergriff; art | Indexart = /Voll)
+        SetzeIndexpuffer || (*ego; puffer | Pufferkennung; art | Indexart = /Voll)
         {
             ego/Durchgangsprüfung().
             ego/puffer/Zeiger(puffer/kennung; puffer/generation).
@@ -1441,7 +1441,7 @@
             ego/zustand/index_art = art.
         }
 
-        SetzeBindungen || (*ego; platz | N64; textur | Texturgriff; abtaster | Abtastergriff)
+        SetzeBindungen || (*ego; platz | N64; textur | Texturkennung; abtaster | Abtasterkennung)
         {
             ego/Durchgangsprüfung().
             wenn platz >= 4 { StdKern/Panik(»Grafikeinheit: es gibt die Texturplätze 0..3«). }
@@ -1483,7 +1483,7 @@
                 /Etwas(kern) =>
                 {
                     ego/Abgeben().
-                    oberflächen | []Griffeintrag[D3dOberfläche] = ego/oberflächen/einträge/Sicht().
+                    oberflächen | []Kennungseintrag[D3dOberfläche] = ego/oberflächen/einträge/Sicht().
                     für i | 0..oberflächen/länge
                     {
                         wenn oberflächen[i]/belegt
@@ -1492,7 +1492,7 @@
                             a |= k/tabelle/Release(k).
                         }
                     }
-                    puffer | []Griffeintrag[D3dPuffer] = ego/puffer/einträge/Sicht().
+                    puffer | []Kennungseintrag[D3dPuffer] = ego/puffer/einträge/Sicht().
                     für i | 0..puffer/länge
                     {
                         wenn puffer[i]/belegt
@@ -1501,12 +1501,12 @@
                             puffer[i]/wert/schatten/Freigeben().
                         }
                     }
-                    texturen | []Griffeintrag[D3dTextur] = ego/texturen/einträge/Sicht().
+                    texturen | []Kennungseintrag[D3dTextur] = ego/texturen/einträge/Sicht().
                     für i | 0..texturen/länge
                     {
                         wenn texturen[i]/belegt { D3dEntferne(texturen[i]/wert/ressource). }
                     }
-                    shader | []Griffeintrag[D3dShader] = ego/shader/einträge/Sicht().
+                    shader | []Kennungseintrag[D3dShader] = ego/shader/einträge/Sicht().
                     für i | 0..shader/länge
                     {
                         wenn shader[i]/belegt
@@ -1517,7 +1517,7 @@
                             c |= ps/tabelle/Release(ps).
                         }
                     }
-                    rohre | []Griffeintrag[D3dRohr] = ego/rohrleitungen/einträge/Sicht().
+                    rohre | []Kennungseintrag[D3dRohr] = ego/rohrleitungen/einträge/Sicht().
                     für i | 0..rohre/länge
                     {
                         wenn rohre[i]/belegt { ego/VerwerfeRohr(rohre[i]/wert). }
@@ -1583,38 +1583,38 @@ sonst
 
     impl Grafikeinheit für D3D12Grafikeinheit
     {
-        ErstellePuffer || (*ego; größe | N64) -> (puffer | Puffergriff = {}; fehler | Fehler = /KeinFehler) { D3dFehlt(). unerreichbar. }
-        SchreibePuffer || (*ego; puffer | Puffergriff; daten | []N8; ab | N64 = 0) { D3dFehlt(). }
-        ZerstörePuffer || (*ego; puffer | Puffergriff) { D3dFehlt(). }
+        ErstellePuffer || (*ego; größe | N64) -> (puffer | Pufferkennung = {}; fehler | Fehler = /KeinFehler) { D3dFehlt(). unerreichbar. }
+        SchreibePuffer || (*ego; puffer | Pufferkennung; daten | []N8; ab | N64 = 0) { D3dFehlt(). }
+        ZerstörePuffer || (*ego; puffer | Pufferkennung) { D3dFehlt(). }
         ErstelleTextur || (*ego; format | Texturformat; breite | N64; höhe | N64)
-            -> (textur | Texturgriff = {}; fehler | Fehler = /KeinFehler) { D3dFehlt(). unerreichbar. }
-        SchreibeTextur || (*ego; textur | Texturgriff; bild | *Bild) { D3dFehlt(). }
-        LeseTextur || (*ego; textur | Texturgriff; wirt | *dyn Speicherwirt = umgebung/speicherwirt)
+            -> (textur | Texturkennung = {}; fehler | Fehler = /KeinFehler) { D3dFehlt(). unerreichbar. }
+        SchreibeTextur || (*ego; textur | Texturkennung; bild | *Bild) { D3dFehlt(). }
+        LeseTextur || (*ego; textur | Texturkennung; wirt | *dyn Speicherwirt = umgebung/speicherwirt)
             -> (bild | Bild = {}; fehler | Fehler = /KeinFehler) { D3dFehlt(). unerreichbar. }
-        TexturGröße || (*ego; textur | Texturgriff) -> (breite | N64; höhe | N64) { D3dFehlt(). unerreichbar. }
-        ZerstöreTextur || (*ego; textur | Texturgriff) { D3dFehlt(). }
+        TexturGröße || (*ego; textur | Texturkennung) -> (breite | N64; höhe | N64) { D3dFehlt(). unerreichbar. }
+        ZerstöreTextur || (*ego; textur | Texturkennung) { D3dFehlt(). }
         ErstelleAbtaster || (*ego; art | Abtasterbeschreibung)
-            -> (abtaster | Abtastergriff = {}; fehler | Fehler = /KeinFehler) { D3dFehlt(). unerreichbar. }
-        ZerstöreAbtaster || (*ego; abtaster | Abtastergriff) { D3dFehlt(). }
-        ErstelleShader || (*ego; shader | *dyn Shader) -> (griff | Shadergriff = {}; fehler | Fehler = /KeinFehler) { D3dFehlt(). unerreichbar. }
-        ZerstöreShader || (*ego; shader | Shadergriff) { D3dFehlt(). }
+            -> (abtaster | Abtasterkennung = {}; fehler | Fehler = /KeinFehler) { D3dFehlt(). unerreichbar. }
+        ZerstöreAbtaster || (*ego; abtaster | Abtasterkennung) { D3dFehlt(). }
+        ErstelleShader || (*ego; shader | *dyn Shader) -> (kennung | Shaderkennung = {}; fehler | Fehler = /KeinFehler) { D3dFehlt(). unerreichbar. }
+        ZerstöreShader || (*ego; shader | Shaderkennung) { D3dFehlt(). }
         ErstelleRohrleitung || (*ego; beschreibung | *Rohrleitungsbeschreibung)
-            -> (rohrleitung | Rohrleitungsgriff = {}; fehler | Fehler = /KeinFehler) { D3dFehlt(). unerreichbar. }
-        ZerstöreRohrleitung || (*ego; rohrleitung | Rohrleitungsgriff) { D3dFehlt(). }
+            -> (rohrleitung | Rohrleitungskennung = {}; fehler | Fehler = /KeinFehler) { D3dFehlt(). unerreichbar. }
+        ZerstöreRohrleitung || (*ego; rohrleitung | Rohrleitungskennung) { D3dFehlt(). }
         ErstelleOberfläche || (*ego; fenster | *Fenster)
             -> (oberfläche | Oberfläche = {}; fehler | Fehler = /KeinFehler) { D3dFehlt(). unerreichbar. }
         GrößeSetzen || (*ego; oberfläche | Oberfläche; breite | N64; höhe | N64) -> Fehler { D3dFehlt(). unerreichbar. }
-        AktuelleTextur || (*ego; oberfläche | Oberfläche) -> Texturgriff { D3dFehlt(). unerreichbar. }
+        AktuelleTextur || (*ego; oberfläche | Oberfläche) -> Texturkennung { D3dFehlt(). unerreichbar. }
         Präsentieren || (*ego; oberfläche | Oberfläche) -> Fehler { D3dFehlt(). unerreichbar. }
         ZerstöreOberfläche || (*ego; oberfläche | Oberfläche) { D3dFehlt(). }
         EinzelbildBeginnen || (*ego) { D3dFehlt(). }
         DurchgangBeginnen || (*ego; durchgang | *Durchgang) { D3dFehlt(). }
         SetzeSichtfeld || (*ego; sichtfeld | Sichtfeld) { D3dFehlt(). }
         SetzeSchnittbereich || (*ego; bereich | Schnittbereich) { D3dFehlt(). }
-        SetzeRohrleitung || (*ego; rohrleitung | Rohrleitungsgriff) { D3dFehlt(). }
-        SetzeVertexpuffer || (*ego; puffer | Puffergriff; versatz | N64 = 0) { D3dFehlt(). }
-        SetzeIndexpuffer || (*ego; puffer | Puffergriff; art | Indexart = /Voll) { D3dFehlt(). }
-        SetzeBindungen || (*ego; platz | N64; textur | Texturgriff; abtaster | Abtastergriff) { D3dFehlt(). }
+        SetzeRohrleitung || (*ego; rohrleitung | Rohrleitungskennung) { D3dFehlt(). }
+        SetzeVertexpuffer || (*ego; puffer | Pufferkennung; versatz | N64 = 0) { D3dFehlt(). }
+        SetzeIndexpuffer || (*ego; puffer | Pufferkennung; art | Indexart = /Voll) { D3dFehlt(). }
+        SetzeBindungen || (*ego; platz | N64; textur | Texturkennung; abtaster | Abtasterkennung) { D3dFehlt(). }
         Zeichne || (*ego; anzahl | N64; erster | N64 = 0) { D3dFehlt(). }
         ZeichneIndiziert || (*ego; anzahl | N64; erster | N64 = 0; basis | G64 = 0) { D3dFehlt(). }
         DurchgangBeenden || (*ego) { D3dFehlt(). }

@@ -12,7 +12,7 @@ ProgrammArgumente || (ziel | [*]N8; platz | N64) -> N64 #eingebaut.
     SystemStartdaten || schablone
     {
         größe | N32.
-        rest  | [25]N32.   ##* STARTUPINFOW, alles 0: Konsole und Standardgriffe erben
+        rest  | [25]N32.   ##* STARTUPINFOW, alles 0: Konsole und Standardkennungen erben
     }
 
     SystemProzessdaten || schablone
@@ -31,9 +31,9 @@ ProgrammArgumente || (ziel | [*]N8; platz | N64) -> N64 #eingebaut.
         CreateProcessW          || (programm | Option[[*]N16]; zeile | [*]N16; prozessschutz | Option[*N8];
                                     fadenschutz | Option[*N8]; erben | G32; merkmale | N32; umgebung | Option[*N8];
                                     verzeichnis | Option[[*]N16]; start | *SystemStartdaten; prozess | *SystemProzessdaten) -> G32.
-        WaitForSingleObject     || (griff | N64; millisekunden | N32) -> N32.
-        GetExitCodeProcess      || (griff | N64; code | *N32) -> G32.
-        CloseHandle             || (griff | N64) -> G32.
+        WaitForSingleObject     || (kennung | N64; millisekunden | N32) -> N32.
+        GetExitCodeProcess      || (kennung | N64; code | *N32) -> G32.
+        CloseHandle             || (kennung | N64) -> G32.
     }
 
     SystemShell || fremd »shell32«
@@ -156,7 +156,7 @@ ProgrammArgumente || (ziel | [*]N8; platz | N64) -> N64 #eingebaut.
         zeile/AnhängenZeichen(34).
     }
 
-    SystemOsStarten || (argumente | []Text) -> (griff | N64; fehler | Fehler)
+    SystemOsStarten || (argumente | []Text) -> (kennung | N64; fehler | Fehler)
     {
         zeile | Textwirt = {}.
         final zeile/Freigeben().
@@ -181,12 +181,12 @@ ProgrammArgumente || (ziel | [*]N8; platz | N64) -> N64 #eingebaut.
         ergo daten/prozess; /KeinFehler.
     }
 
-    SystemOsWarten || (griff | N64) -> (code | G32; fehler | Fehler)
+    SystemOsWarten || (kennung | N64) -> (code | G32; fehler | Fehler)
     {
-        wenn SystemOs/WaitForSingleObject(griff; 4294967295) != 0 { ergo 0; OsFehler(). }
+        wenn SystemOs/WaitForSingleObject(kennung; 4294967295) != 0 { ergo 0; OsFehler(). }
         code | N32 = 0.
-        wenn SystemOs/GetExitCodeProcess(griff; &code) == 0 { ergo 0; OsFehler(). }
-        SystemOs/CloseHandle(griff).
+        wenn SystemOs/GetExitCodeProcess(kennung; &code) == 0 { ergo 0; OsFehler(). }
+        SystemOs/CloseHandle(kennung).
         ergo G32(code); /KeinFehler.
     }
 }
@@ -276,7 +276,7 @@ sonst
         ergo zeiger.
     }
 
-    SystemOsStarten || (argumente | []Text) -> (griff | N64; fehler | Fehler)
+    SystemOsStarten || (argumente | []Text) -> (kennung | N64; fehler | Fehler)
     {
         block | Liste[N8] = {}.
         final block/Freigeben().
@@ -304,12 +304,12 @@ sonst
         ergo N64(nummer); /KeinFehler.
     }
 
-    SystemOsWarten || (griff | N64) -> (code | G32; fehler | Fehler)
+    SystemOsWarten || (kennung | N64) -> (code | G32; fehler | Fehler)
     {
         zustand | G32 = 0.
         solange wahr
         {
-            wenn SystemOs/waitpid(G32(griff); &zustand; 0) >= 0 { raus. }
+            wenn SystemOs/waitpid(G32(kennung); &zustand; 0) >= 0 { raus. }
             ## EINTR: noch einmal
             wenn CFehlerkennung() != 4 { ergo 0; OsFehler(). }
         }

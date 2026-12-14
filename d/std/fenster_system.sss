@@ -1,6 +1,6 @@
 ## Standardmodul: Fenster des Betriebssystems (Unterbau von »std/fenster.sss«)
 
-## Alle offenen Fenster: die Ereignisschleife findet darüber den Zustand zum Griff
+## Alle offenen Fenster: die Ereignisschleife findet darüber den Zustand zur Kennung
 fenster_erstes | Option[*FensterZustand] = /Nichts.
 
 FensterAushängen || (z | *FensterZustand)
@@ -151,7 +151,7 @@ FensterMelde || (z | *FensterZustand; ereignis | Ereignis)
 
     FensterOsHwnd || (z | *FensterZustand) -> Option[[*]N8]
     {
-        weiche z/griff
+        weiche z/kennung
         {
             /Win32 { /hwnd = h; /hinstance = * } => { ergo /Etwas(h). }
             sonst     => { ergo /Nichts. }
@@ -163,7 +163,7 @@ FensterMelde || (z | *FensterZustand; ereignis | Ereignis)
     ## Öffnen und Schließen
     ## ---------------------------------------------------------------------------
 
-    ## Meldet die Fensterklasse an und liefert den Modulgriff des Programms. Die Klasse bekommt die
+    ## Meldet die Fensterklasse an und liefert die Modulkennung des Programms. Die Klasse bekommt die
     ## Standardprozedur; jedes Fenster setzt danach seine eigene.
     FensterOsKlasse || (name | [*]N16) -> (programm | Option[[*]N8] = /Nichts; fehler | Fehler = /KeinFehler)
     {
@@ -229,7 +229,7 @@ FensterMelde || (z | *FensterZustand; ereignis | Ereignis)
                     /Nichts   => {}
                     /Etwas(p) => { modul = p. }
                 }
-                z/griff = /Win32 { /hwnd = hwnd; /hinstance = modul }.
+                z/kennung = /Win32 { /hwnd = hwnd; /hinstance = modul }.
                 z/nächstes = fenster_erstes.
                 fenster_erstes = /Etwas(z).
                 FensterOs/SetWindowLongPtrW(hwnd; -4; FensterProzedur).
@@ -532,7 +532,7 @@ FensterMelde || (z | *FensterZustand; ereignis | Ereignis)
         FensterMelde(z; /MausRad(r)).
     }
 
-    ## WM_PRINTCLIENT bringt den Zeichenkontext als Zahl; so bleibt er ein Griff
+    ## WM_PRINTCLIENT bringt den Zeichenkontext als Zahl; so bleibt er eine Kennung
     FensterMalKontext || fremd »kernel32«
     {
         RtlMoveMemory || (ziel | *Option[[*]N8]; quelle | *N64; bytes | N64).

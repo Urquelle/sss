@@ -154,9 +154,9 @@ SzeneTiefe || (einheit | *dyn Grafikeinheit) -> Bild
     projektion | Mat4 = Mat4/Perspektive(1,0; D32(BREITE) : D32(HÖHE); 0,5; 10).
     sicht | Mat4 = Mat4/BlickAuf({ /x = 0,5; /y = 0,5; /z = 3 }; { /x = 0; /y = 0; /z = 0 }; { /x = 0; /y = 1; /z = 0 }).
     shader/matrix = projektion/Mal(sicht).
-    griff; j |= einheit/ErstelleShader(&shader).
+    kennung; j |= einheit/ErstelleShader(&shader).
     b | Rohrleitungsbeschreibung = {}.
-    b/shader = griff.
+    b/shader = kennung.
     b/layout/abstand = TypGröße(Ecke).
     b/layout/Attribut(/Zahl3; 0).
     b/layout/Attribut(/Zahl2; 12).
@@ -178,7 +178,7 @@ SzeneTiefe || (einheit | *dyn Grafikeinheit) -> Bild
     einheit/EinzelbildBeenden().
     bild; n |= einheit/LeseTextur(ziel).
     einheit/ZerstöreRohrleitung(rohr).
-    einheit/ZerstöreShader(griff).
+    einheit/ZerstöreShader(kennung).
     einheit/ZerstöreTextur(textur).
     einheit/ZerstöreTextur(tiefe).
     einheit/ZerstöreTextur(ziel).
@@ -204,9 +204,9 @@ SzeneFarben || (einheit | *dyn Grafikeinheit) -> Bild
     einheit/SchreibePuffer(puffer; AlsBytes(alle)).
     shader | Farbshader = {}.
     shader/färbung = { /x = 1; /y = 1; /z = 1; /w = 1 }.
-    griff; j |= einheit/ErstelleShader(&shader).
+    kennung; j |= einheit/ErstelleShader(&shader).
     b | Rohrleitungsbeschreibung = {}.
-    b/shader = griff.
+    b/shader = kennung.
     b/layout/abstand = TypGröße(Bunt).
     b/layout/Attribut(/Zahl2; 0).
     b/layout/Attribut(/Farbe8; 8).
@@ -254,9 +254,9 @@ SzeneNummern || (einheit | *dyn Grafikeinheit) -> Bild
     ip; g |= einheit/ErstellePuffer(36).
     einheit/SchreibePuffer(ip; AlsBytes(is)).
     shader | Nummernshader = { /höhe = 0,5 }.
-    griff; j |= einheit/ErstelleShader(&shader).
+    kennung; j |= einheit/ErstelleShader(&shader).
     b | Rohrleitungsbeschreibung = {}.
-    b/shader = griff.
+    b/shader = kennung.
     b/übergaben = 1.
     rohr; k |= einheit/ErstelleRohrleitung(&b).
     ziel; l |= einheit/ErstelleTextur(/Rgba8; BREITE; HÖHE).
@@ -431,7 +431,7 @@ PrüfeOberfläche || (einheit | *dyn Grafikeinheit)
     PrüfeFehler(g; /KeinFehler).
     für runde | N64(0)..3
     {
-        ziel | Texturgriff = einheit/AktuelleTextur(oberfläche).
+        ziel | Texturkennung = einheit/AktuelleTextur(oberfläche).
         einheit/EinzelbildBeginnen().
         d | Durchgang = { /farbe = ziel; /tiefe = /Nichts; /farbe_leeren = /Etwas(Farbe/Rgb(10; 200; 30)); /tiefe_leeren = /Nichts }.
         einheit/DurchgangBeginnen(&d).

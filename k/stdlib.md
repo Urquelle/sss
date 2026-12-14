@@ -10,7 +10,7 @@
 
 1. **Explizite Module ohne Prelude:** Alle Standardmodule liegen unter `d/std/` und werden explizit per `#import` oder `#lade` eingebunden. Flache Kernmodule (`std/kern.sss`, `std/speicher.sss`, `std/text.sss`, …) werden für größere Domänen durch Unterordner (`std/sammlung/...`, `std/grafik/...`) ergänzt.
 2. **Echte deutsche Zusammenschreibung (keine Binnen-Majuskeln bei zusammengesetzten Substantiven):**
-   - Richtig: `Prüfwirt`, `Pufferwirt`, `Arenawirt`, `Systemspeicherwirt`, `Haldenwirt`, `Textwirt`, `Grafikeinheit`, `Softwaregrafikeinheit`, `Befehlsliste`, `Zeichendurchgang`, `Oberflächengriff`, `Puffergriff`.
+   - Richtig: `Prüfwirt`, `Pufferwirt`, `Arenawirt`, `Systemspeicherwirt`, `Haldenwirt`, `Textwirt`, `Grafikeinheit`, `Softwaregrafikeinheit`, `Befehlsliste`, `Zeichendurchgang`, `Oberflächenkennung`, `Pufferkennung`.
    - Begriffe: **Sammlung** (statt Container), **Textwirt** (besitzender dynamischer UTF-8-Text), **Grafikeinheit** (GPU-Schnittstelle).
 3. **`Mit...`-Namensmuster für Fähigkeits-Verträge:**
    - Neue Fähigkeits-Verträge tragen einheitlich das Präfix `Mit`: `MitFreigabe`, `MitIndex[S]`, `MitKlon`, `MitStreuung`, `MitIteration`.
@@ -110,7 +110,7 @@ Alle dynamischen Sammlungen nutzen verzögert gebundene `Option[*dyn Speicherwir
 **Umgesetzt (`sss-ng5.7`).**
 
 - **`std/ea.sss` (Ausbau):** `StandardEingabe` (`LeserQuelle`), `StandardFehler` (`SchreiberQuelle`); Unterbau `ea_system.sss`. `LeseZeile(*Leser; *Textwirt) -> (gefunden | Bool; fehler | Fehler)` und `LeseAlles(*Leser; *Liste[N8]) -> Fehler` stehen in `std/text.sss`, damit `ea.sss` ohne `Textwirt` und `Liste` auskommt.
-- **`std/datei.sss` & `std/datei_system.sss`:** `Datei` (Win32-`HANDLE` / Linux-`fd`, erfüllt `LeserQuelle`, `SchreiberQuelle`, `Suchbar`, `MitFreigabe`) mit `Öffnen(pfad; Zugriffsart)`, `Erstellen`, `Schließen`, `LeseAlles`, `SchreibeAlles`, `Info` (`Dateiinfo`: Größe, `Dateiart`, Änderungszeit), `Existiert`, `Löschen`, `Umbenennen`; `Verzeichnis/Anlegen`, `Löschen`, `Einträge` (liefert `Verzeichnisinhalt` mit `MitIteration`, damit es nur einen Griff gibt).
+- **`std/datei.sss` & `std/datei_system.sss`:** `Datei` (Win32-`HANDLE` / Linux-`fd`, erfüllt `LeserQuelle`, `SchreiberQuelle`, `Suchbar`, `MitFreigabe`) mit `Öffnen(pfad; Zugriffsart)`, `Erstellen`, `Schließen`, `LeseAlles`, `SchreibeAlles`, `Info` (`Dateiinfo`: Größe, `Dateiart`, Änderungszeit), `Existiert`, `Löschen`, `Umbenennen`; `Verzeichnis/Anlegen`, `Löschen`, `Einträge` (liefert `Verzeichnisinhalt` mit `MitIteration`, damit es nur eine Kennung gibt).
 - **`std/pfad.sss`:** `Pfad/Verbinde`, `Normalisiere`, `Dateiname`, `Stamm`, `Erweiterung`, `Elternverzeichnis`, `IstAbsolut` — reine Textverarbeitung, `/` und `\`.
 - **`std/zeit.sss` & `std/zeit_system.sss`:** `Dauer` (Nanosekunden als `G64`), monotone `Uhr`, UTC-`Zeitpunkt`.
 - **`std/system.sss` & `std/system_system.sss`:** `Argumente() -> []Text`, `Umgebungsvariable(name) -> Option[Textwirt]`, `Arbeitsverzeichnis() -> (Textwirt; Fehler)`, `Beenden(code | G32)`, `ProzessStarten([]Text) -> (Prozess; Fehler)`, `Prozess/Warten()`.
@@ -165,9 +165,9 @@ X11: `libX11.so.6` wird zur Laufzeit geladen (`dlopen`), damit Bauen und Starten
 - Der Schließen-Knopf meldet `/Schließen` und setzt `IstOffen()` auf `unwahr`; das Fenster bleibt bis `Freigeben` bestehen, `OffenHalten()` hebt den Wunsch auf.
 - `variante Taste` nach Tastaturbelegung, mit Umschalt/Strg/Alt. Zeichen kommen nur über `TextEingabe`.
 - DPI-bewusst: alle Maße in echten Pixeln. Der Blit eines `Bild`es streckt mit nächstem Nachbarn auf die Fensterfläche.
-- `Oberflächengriff`:
+- `Oberflächenkennung`:
   ```sss
-  Oberflächengriff || variante
+  Oberflächenkennung || variante
   {
       Ohne.
       Win32 | { hwnd | [*]N8. hinstance | [*]N8. }.
@@ -177,13 +177,13 @@ X11: `libX11.so.6` wird zur Laufzeit geladen (`dlopen`), damit Bauen und Starten
 
 ### 7.4 `Grafikeinheit` (`std/grafik/einheit.sss`)
 
-**Umgesetzt (`sss-heb.3`).** Festlegungen: Die Griffe heißen `Puffergriff`, `Texturgriff`, `Abtastergriff`, `Shadergriff`, `Rohrleitungsgriff` und `Oberfläche` (`Oberflächengriff` ist schon der Griff des Betriebssystems, 7.3). `ErstelleOberfläche` nimmt `*Fenster`; das Fenster muss so lange leben wie die Oberfläche. Eine Rohrleitung ohne Attribute braucht keinen Vertexpuffer. Die Grenze zwischen den Programmierfehlern und `Fehler`: nur Speichermangel und unmögliche Größen kommen als Wert zurück, eine unstimmige Beschreibung hält an.
+**Umgesetzt (`sss-heb.3`).** Festlegungen: Die Kennungen heißen `Pufferkennung`, `Texturkennung`, `Abtasterkennung`, `Shaderkennung`, `Rohrleitungskennung` und `Oberfläche` (`Oberflächenkennung` ist schon die Kennung des Betriebssystems, 7.3). `ErstelleOberfläche` nimmt `*Fenster`; das Fenster muss so lange leben wie die Oberfläche. Eine Rohrleitung ohne Attribute braucht keinen Vertexpuffer. Die Grenze zwischen den Programmierfehlern und `Fehler`: nur Speichermangel und unmögliche Größen kommen als Wert zurück, eine unstimmige Beschreibung hält an.
 
-- **Wert-Griffe mit Generation**: `{ kennung | N32. generation | N32. }` für Puffer, Textur, Abtaster, Shader, Rohrleitung, Oberfläche.
+- **Wert-Kennungen mit Generation**: `{ kennung | N32. generation | N32. }` für Puffer, Textur, Abtaster, Shader, Rohrleitung, Oberfläche.
 - **Kein eigenes Hauptbild** (Modell von WebGPU/Vulkan/D3D12): Ein Durchgang zeichnet in eine Farbtextur und wahlweise eine Tiefentextur. Ein Fenster bekommt eine **Oberfläche** (Swapchain), die je Einzelbild die aktuelle Farbtextur liefert; `Präsentieren` zeigt sie, `GrößeSetzen` gehört zur Oberfläche und ruft nur das Programm. Ohne Fenster zeichnet man in eine eigene Textur und liest sie als `Bild` zurück.
 - v1: Vertex- und Indexpuffer; 2D-Texturen (`RGBA8`, `Tiefe32F`); Abtaster (Nächster/Linear, Wiederholen/Klemmen); Shader; Rohrleitung (Vertex-Layout, Tiefentest, Rückseiten-Ausblendung, Alpha-Mischung); `EinzelbildBeginnen`, `DurchgangBeginnen`, `SetzeSichtfeld`, `SetzeSchnittbereich`, `SetzeRohrleitung`, `SetzeVertexpuffer`, `SetzeIndexpuffer`, `SetzeBindungen`, `Zeichne`, `ZeichneIndiziert`, `DurchgangBeenden`, `EinzelbildBeenden`.
 - v2 (später, derselbe Vertrag): Compute-Shader, MSAA, Cube-/3D-Texturen, Instancing.
-- Ressourcenprobleme liefern `Kern/Fehler`; Programmierfehler (veralteter Griff, `Zeichne` außerhalb eines Durchgangs, Index außerhalb des Puffers) paniken.
+- Ressourcenprobleme liefern `Kern/Fehler`; Programmierfehler (veraltete Kennung, `Zeichne` außerhalb eines Durchgangs, Index außerhalb des Puffers) paniken.
 
 ### 7.5 Shader
 

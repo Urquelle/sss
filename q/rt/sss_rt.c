@@ -756,13 +756,13 @@ sss_rt_text_vergleich(const sss_rt_text_t* a, const sss_rt_text_t* b)
 // Die Liste der Fäden führt die Laufzeit selbst: so fällt doppeltes oder vergessenes Warten auf.
 #if defined(_WIN32) || defined(WIN32)
 #include <process.h>
-typedef uintptr_t sss_faden_griff_t;
+typedef uintptr_t sss_faden_os_kennung_t;
 static SRWLOCK sss_faden_sperre = SRWLOCK_INIT;
 #define SSS_FADEN_SPERREN()    AcquireSRWLockExclusive(&sss_faden_sperre)
 #define SSS_FADEN_ENTSPERREN() ReleaseSRWLockExclusive(&sss_faden_sperre)
 #else
 #include <pthread.h>
-typedef pthread_t sss_faden_griff_t;
+typedef pthread_t sss_faden_os_kennung_t;
 static pthread_mutex_t sss_faden_sperre = PTHREAD_MUTEX_INITIALIZER;
 #define SSS_FADEN_SPERREN()    pthread_mutex_lock(&sss_faden_sperre)
 #define SSS_FADEN_ENTSPERREN() pthread_mutex_unlock(&sss_faden_sperre)
@@ -782,7 +782,7 @@ typedef struct sss_faden_t
     uint64_t stapel_größe;
     int64_t kennung;
     int zustand;
-    sss_faden_griff_t griff;
+    sss_faden_os_kennung_t os_kennung;
 } sss_faden_t;
 
 static sss_faden_t** sss_fäden = NULL;
@@ -840,14 +840,14 @@ sss_faden_erzeugen(sss_faden_t* faden, uint64_t größe)
     uint64_t system = größe < 256 * 1024 ? 256 * 1024 : größe;
 #if defined(_WIN32) || defined(WIN32)
     if (system > 0x7FFFFFFFu) return 0;
-    faden->griff = _beginthreadex(NULL, (unsigned)system, sss_faden_einstieg, faden,
+    faden->os_kennung = _beginthreadex(NULL, (unsigned)system, sss_faden_einstieg, faden,
         STACK_SIZE_PARAM_IS_A_RESERVATION, NULL);
-    return faden->griff != 0;
+    return faden->os_kennung != 0;
 #else
     pthread_attr_t merkmale;
     if (pthread_attr_init(&merkmale) != 0) return 0;
     int gut = pthread_attr_setstacksize(&merkmale, (size_t)system) == 0 &&
-        pthread_create(&faden->griff, &merkmale, sss_faden_einstieg, faden) == 0;
+        pthread_create(&faden->os_kennung, &merkmale, sss_faden_einstieg, faden) == 0;
     pthread_attr_destroy(&merkmale);
     return gut;
 #endif
@@ -920,10 +920,10 @@ sss_rt_faden_warten(int64_t kennung)
     if (zustand != SSS_FADEN_OFFEN) sss_faden_panik("Auf diesen Faden wurde schon gewartet");
 
 #if defined(_WIN32) || defined(WIN32)
-    WaitForSingleObject((HANDLE)faden->griff, INFINITE);
-    CloseHandle((HANDLE)faden->griff);
+    WaitForSingleObject((HANDLE)faden->os_kennung, INFINITE);
+    CloseHandle((HANDLE)faden->os_kennung);
 #else
-    pthread_join(faden->griff, NULL);
+    pthread_join(faden->os_kennung, NULL);
 #endif
 
     SSS_FADEN_SPERREN();

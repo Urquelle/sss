@@ -11,7 +11,7 @@
 #include <stdio.h>
 #include <string.h>
 
-#define SPF_FREMD_MAX_GRIFFE 2
+#define SPF_FREMD_MAX_KENNUNGEN 2
 
 typedef struct SPF_fremd_rahmen_t
 {
@@ -34,7 +34,7 @@ typedef struct SPF_fremd_bibliothek_t
 {
     BIS_text_t name;
     BIS_text_t quelldatei;
-    void* griffe[SPF_FREMD_MAX_GRIFFE]; // »c« besteht unter Linux aus libc und libm
+    void* kennungen[SPF_FREMD_MAX_KENNUNGEN]; // »c« besteht unter Linux aus libc und libm
 } SPF_fremd_bibliothek_t;
 
 struct SPF_fremd_t
@@ -331,9 +331,9 @@ spf_fremd_freigeben(SPF_fremd_t* fremd)
     for (n64 i = 0; i < bis_sf_anzahl(&fremd->bibliotheken); ++i)
     {
         SPF_fremd_bibliothek_t* b = bis_sf_element(&fremd->bibliotheken, i);
-        for (g32 g = 0; g < SPF_FREMD_MAX_GRIFFE; ++g)
+        for (g32 g = 0; g < SPF_FREMD_MAX_KENNUNGEN; ++g)
         {
-            bis_bs_bibliothek_schließen(b->griffe[g]);
+            bis_bs_bibliothek_schließen(b->kennungen[g]);
         }
     }
     bis_sf_leeren(&fremd->bibliotheken);
@@ -377,19 +377,19 @@ fremd_datei_laden(const SPF_ir_bibliothek_t* b)
     char pfad[2048];
     snprintf(pfad, sizeof(pfad), win ? "%s%.*s%.*s.dll" : "%s%.*slib%.*s.so",
         hier, (int)vor_ordner, b->quelldatei.daten, (int)b->name.größe, b->name.daten);
-    void* griff = bis_bs_bibliothek_laden(pfad);
-    if (griff == NULL && ist_pfad)
+    void* kennung = bis_bs_bibliothek_laden(pfad);
+    if (kennung == NULL && ist_pfad)
     {
         snprintf(pfad, sizeof(pfad), "%s%.*s%.*s",
             hier, (int)vor_ordner, b->quelldatei.daten, (int)b->name.größe, b->name.daten);
-        griff = bis_bs_bibliothek_laden(pfad);
+        kennung = bis_bs_bibliothek_laden(pfad);
     }
-    if (griff == NULL && !ist_pfad)
+    if (kennung == NULL && !ist_pfad)
     {
         snprintf(pfad, sizeof(pfad), win ? "%.*s.dll" : "lib%.*s.so", (int)b->name.größe, b->name.daten);
-        griff = bis_bs_bibliothek_laden(pfad);
+        kennung = bis_bs_bibliothek_laden(pfad);
     }
-    return griff;
+    return kennung;
 }
 
 static SPF_fremd_bibliothek_t*
@@ -422,18 +422,18 @@ fremd_bibliothek(SPF_fremd_t* fremd, const SPF_ir_bibliothek_t* b, BIS_text_t* f
     };
     if (!ist_c)
     {
-        eintrag.griffe[0] = fremd_datei_laden(b);
+        eintrag.kennungen[0] = fremd_datei_laden(b);
     }
     else if (spf_x64_ziel_host() == SPF_X64_ZIEL_WIN64)
     {
-        eintrag.griffe[0] = bis_bs_bibliothek_laden("ucrtbase.dll");
+        eintrag.kennungen[0] = bis_bs_bibliothek_laden("ucrtbase.dll");
     }
     else
     {
-        eintrag.griffe[0] = bis_bs_bibliothek_laden("libc.so.6");
-        eintrag.griffe[1] = bis_bs_bibliothek_laden("libm.so.6");
+        eintrag.kennungen[0] = bis_bs_bibliothek_laden("libc.so.6");
+        eintrag.kennungen[1] = bis_bs_bibliothek_laden("libm.so.6");
     }
-    if (eintrag.griffe[0] == NULL)
+    if (eintrag.kennungen[0] == NULL)
     {
         *fehler = fremd_meldung(fremd,
             "VM: Die Bibliothek »%.*s« konnte nicht geladen werden (gesucht neben der Quelldatei und in den "
@@ -442,7 +442,7 @@ fremd_bibliothek(SPF_fremd_t* fremd, const SPF_ir_bibliothek_t* b, BIS_text_t* f
     }
     if (ist_c)
     {
-        void* leeren = bis_bs_bibliothek_symbol(eintrag.griffe[0], "fflush");
+        void* leeren = bis_bs_bibliothek_symbol(eintrag.kennungen[0], "fflush");
         memcpy(&fremd->c_leeren, &leeren, sizeof(leeren));
     }
     bis_sf_hinzufügen(fremd->speicher, &fremd->bibliotheken, eintrag);
@@ -463,9 +463,9 @@ spf_fremd_symbol(
     }
     char name[512];
     snprintf(name, sizeof(name), "%.*s", (int)symbol.größe, symbol.daten);
-    for (g32 g = 0; g < SPF_FREMD_MAX_GRIFFE; ++g)
+    for (g32 g = 0; g < SPF_FREMD_MAX_KENNUNGEN; ++g)
     {
-        void* adresse = bis_bs_bibliothek_symbol(b->griffe[g], name);
+        void* adresse = bis_bs_bibliothek_symbol(b->kennungen[g], name);
         if (adresse != NULL)
         {
             return adresse;

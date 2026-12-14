@@ -29,11 +29,11 @@ static const char qs_fremd_c_quelle[] =
     "  s->a = -4; s->b = 100000; s->c = -300; s->d = 1234567890123; s->e = 1.5f;\n"
     "  for (int i = 0; i < 5; ++i) s->f[i] = (u8)(10 + i); s->g = 2.25; }\n"
     "E i32 qs_satz_größe(void) { return (i32)sizeof(struct satz); }\n"
-    "struct griff { i32 wert; };\n"
-    "static struct griff qs_das_griff;\n"
-    "E i32 qs_öffnen(struct griff** aus, i32 wert) {\n"
-    "  if (wert < 0) { *aus = 0; return 1; } qs_das_griff.wert = wert; *aus = &qs_das_griff; return 0; }\n"
-    "E i32 qs_lesen(struct griff* g) { return g->wert; }\n"
+    "struct kennung { i32 wert; };\n"
+    "static struct kennung qs_die_kennung;\n"
+    "E i32 qs_öffnen(struct kennung** aus, i32 wert) {\n"
+    "  if (wert < 0) { *aus = 0; return 1; } qs_die_kennung.wert = wert; *aus = &qs_die_kennung; return 0; }\n"
+    "E i32 qs_lesen(struct kennung* g) { return g->wert; }\n"
     "struct knoten { i32 wert; const struct knoten* nächster; };\n"
     "E i32 qs_summe(const struct knoten* k) { i32 s = 0; for (; k; k = k->nächster) s += k->wert; return s; }\n"
     "E i32 qs_farbe(i32 f) { return f * 2; }\n"
@@ -58,7 +58,7 @@ static const char qs_fremd_c_quelle[] =
 #define QS_FREMD_KOPF \
     "#lade \"std/speicher.sss\"\n" \
     "Q || #bibliothek »./qs_fremd_c.obj«.\n" \
-    "Griff || fremd typ.\n" \
+    "Kennung || fremd typ.\n" \
     "Satz || schablone { a | G8. b | G32. c | G16. d | G64. e | D32. f | [5]N8. g | D64. }\n" \
     "Knoten || schablone { wert | G32. nächster | Option[*Knoten]. }\n" \
     "Farbe || variante(G32) { Rot = 1. Blau = 21. }\n" \
@@ -70,8 +70,8 @@ static const char qs_fremd_c_quelle[] =
     "  qs_i32 || () -> G32.  qs_u32 || () -> N32.  qs_f32 || (x | D32) -> D32.\n" \
     "  SatzFüllen || (s | *Satz) = »qs_satz_fuellen«.\n" \
     "  SatzGröße || () -> G32 = »qs_satz_groesse«.\n" \
-    "  Öffnen || (aus | *Option[*Griff]; wert | G32) -> G32 = »qs_oeffnen«.\n" \
-    "  qs_lesen || (g | *Griff) -> G32.\n" \
+    "  Öffnen || (aus | *Option[*Kennung]; wert | G32) -> G32 = »qs_oeffnen«.\n" \
+    "  qs_lesen || (g | *Kennung) -> G32.\n" \
     "  qs_summe || (k | *Knoten) -> G32.\n" \
     "  qs_farbe || (f | Farbe) -> G32.\n" \
     "  Zählen || () -> Einheit = »qs_zaehlen«.\n" \
@@ -102,7 +102,7 @@ static const char qs_fremd_programm[] =
     "  annahme(SatzGröße() == 48).\n"
     "  annahme(s/a == -4 ∧ s/b == 100000 ∧ s/c == -300 ∧ s/d == 1234567890123).\n"
     "  annahme(s/e == 1,5 ∧ s/f[0] == 10 ∧ s/f[4] == 14 ∧ s/g == 2,25).\n"
-    "  g | Option[*Griff].\n"
+    "  g | Option[*Kennung].\n"
     "  annahme(Öffnen(&g; 42) == 0).\n"
     "  weiche g { /Etwas(zgr) => { annahme(qs_lesen(zgr) == 42). } /Nichts => { unerreichbar. } }\n"
     "  annahme(Öffnen(&g; -1) == 1).\n"
@@ -227,7 +227,7 @@ fremd_prüfer(void)
 void
 fremd_prüfer_alle_prüfungen_ausführen(SPF_schöpfer_t* schöpfer, Fremd_Prüfer* prüfer, FILE* ausgabe)
 {
-    fremd_prüfer_prüfung_ausführen(schöpfer, prüfer, bis_text("Fremd: C-Bibliothek nativ (ABI, Layout, Griffe, -O0/-O2)"), fremd_prüfer_nativ_prüfen, ausgabe);
+    fremd_prüfer_prüfung_ausführen(schöpfer, prüfer, bis_text("Fremd: C-Bibliothek nativ (ABI, Layout, Kennungen, -O0/-O2)"), fremd_prüfer_nativ_prüfen, ausgabe);
     fremd_prüfer_prüfung_ausführen(schöpfer, prüfer, bis_text("Fremd: Schablonen als Wert nativ (1 bis 24 Byte, Ganzzahl/float/double/gemischt, -O0/-O2)"), fremd_prüfer_wert_nativ_prüfen, ausgabe);
     fremd_prüfer_prüfung_ausführen(schöpfer, prüfer, bis_text("Fremd: Schablonen als Wert in der VM (wie nativ, -O0/-O2)"), fremd_prüfer_wert_vm_prüfen, ausgabe);
     fremd_prüfer_prüfung_ausführen(schöpfer, prüfer, bis_text("Fremd: Fehlerkennung der C-Laufzeit (errno), nativ und VM"), fremd_prüfer_fehlerkennung_prüfen, ausgabe);
@@ -2345,7 +2345,7 @@ fremd_prüfer_export_nativ_prüfen(SPF_schöpfer_t* schöpfer, Fremd_Prüfer* pr
 // Varianten-Konstanten, Umlaute/C-Schlüsselwörter und echte Clang-Kompilierung gegen den Header.
 static const char qs_dekl_sss_quelle[] =
     "#lade \"std/speicher.sss\"\n"
-    "Griff || fremd typ.\n"
+    "Kennung || fremd typ.\n"
     "Rechteck || schablone { ecke | Punkt. größe | Punkt. }\n"
     "Punkt || schablone { x | D64. y | D64. }\n"
     "Knoten || schablone { wert | G32. nächster | Option[*Knoten]. }\n"
@@ -2383,7 +2383,7 @@ static const char qs_dekl_sss_quelle[] =
     "  wenn x < 0 { ergo Status/Fehler. }\n"
     "  ergo Status/Gut.\n"
     "}\n"
-    "GriffLeer || (g | Option[*Griff]) -> Option[*Griff] #export »griff_leer«\n"
+    "KennungLeer || (g | Option[*Kennung]) -> Option[*Kennung] #export »kennung_leer«\n"
     "{\n"
     "  ergo g.\n"
     "}\n"
@@ -2443,7 +2443,7 @@ static const char qs_dekl_c_nutzer[] =
     "  Puffer pf = { 10, { 1, 2, 3, 4 } };\n"
     "  if (puffer_summe(&pf, 5, 7) != 25) return 4;\n"
     "  if (pruefe(-1) != Status_Fehler || pruefe(1) != Status_Gut) return 5;\n"
-    "  if (griff_leer(NULL) != NULL) return 6;\n"
+    "  if (kennung_leer(NULL) != NULL) return 6;\n"
     "  if (version() != 42u) return 7;\n"
     "#if defined(_WIN32) || defined(WIN32)\n"
     "  HANDLE h = (HANDLE)_beginthreadex(NULL, 0, dekl_arbeiter, NULL, 0, NULL);\n"
@@ -2486,8 +2486,8 @@ fremd_prüfer_export_dekl_prüfen(SPF_schöpfer_t* schöpfer, Fremd_Prüfer* pr�
             "spf_c_dekl_erzeugen muss gelingen");
         TEST_ANNAHME(strstr(header.daten, "#ifndef SSS_DEKL_QS_DEKL_BIB_H") != NULL, "Include-Guard fehlt");
         TEST_ANNAHME(strstr(header.daten, "#include <stdint.h>") != NULL, "<stdint.h> fehlt");
-        TEST_ANNAHME(strstr(header.daten, "typedef struct Griff Griff;") != NULL, "Opaker fremd typ fehlt");
-        TEST_ANNAHME(strstr(header.daten, "struct Griff {") == NULL, "Opaker fremd typ darf keinen struct-Rumpf haben");
+        TEST_ANNAHME(strstr(header.daten, "typedef struct Kennung Kennung;") != NULL, "Opaker fremd typ fehlt");
+        TEST_ANNAHME(strstr(header.daten, "struct Kennung {") == NULL, "Opaker fremd typ darf keinen struct-Rumpf haben");
         TEST_ANNAHME(strstr(header.daten, "typedef int32_t Status;") != NULL, "Varianten-Typedef fehlt");
         TEST_ANNAHME(strstr(header.daten, "#define Status_Fehler ((Status)5)") != NULL, "Varianten-Konstante fehlt");
         TEST_ANNAHME(strstr(header.daten, "uint32_t version(void);") != NULL, "0-Parameter-Prototyp braucht (void)");

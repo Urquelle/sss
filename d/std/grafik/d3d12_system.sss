@@ -463,8 +463,8 @@
         SucheFabrikBauen      || (modul | *N8; name | [*]N8) -> Option[DxFabrikBauen] = »GetProcAddress«.
         SucheÜbersetze        || (modul | *N8; name | [*]N8) -> Option[DxÜbersetze] = »GetProcAddress«.
         NeuesEreignis         || (schutz | Option[*N8]; selbst_zurück | G32; gesetzt | G32; name | Option[*N8]) -> Option[[*]N8] = »CreateEventA«.
-        Warte                 || (griff | [*]N8; frist | N32) -> N32 = »WaitForSingleObject«.
-        Schließe              || (griff | [*]N8) -> G32 = »CloseHandle«.
+        Warte                 || (kennung | [*]N8; frist | N32) -> N32 = »WaitForSingleObject«.
+        Schließe              || (kennung | [*]N8) -> G32 = »CloseHandle«.
     }
 
     ## Die vier Einstiege; `vollständig` erst, wenn alle da sind

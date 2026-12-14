@@ -77,7 +77,7 @@ Beenden || (code | G32)
 ##* Ein gestarteter Prozess; auf jeden genau einmal warten
 Prozess || schablone
 {
-    griff  | N64.
+    kennung | N64.
     läuft  | Bool.
 }
 
@@ -88,9 +88,9 @@ ProzessStarten || (argumente | []Text) -> (prozess | Prozess = {}; fehler | Fehl
 {
     erg | Prozess = {}.
     wenn argumente/länge == 0 { ergo erg; /UngültigesArgument. }
-    griff; status |= SystemOsStarten(argumente).
+    kennung; status |= SystemOsStarten(argumente).
     wenn status/IstNio() { ergo erg; status. }
-    erg/griff = griff.
+    erg/kennung = kennung.
     erg/läuft = wahr.
     ergo erg.
 }
@@ -102,7 +102,7 @@ impl Prozess
     {
         wenn ¬ego/läuft { ergo 0; /UngültigesArgument. }
         ego/läuft = unwahr.
-        code; status |= SystemOsWarten(ego/griff).
+        code; status |= SystemOsWarten(ego/kennung).
         ergo code; status.
     }
 }

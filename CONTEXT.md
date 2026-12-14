@@ -186,7 +186,7 @@ Fenster des Betriebssystems mit eigener Ereignisschlange (`variante Ereignis`), 
 _Avoid_: Window, GUI-Handle
 
 **Grafikeinheit** (`d/std/grafik/`, `k/stdlib.md` 7.4):
-Plattformübergreifender Low-Level-GPU-Vertrag der Standardbibliothek mit Wert-Griffen (Generation), ohne eigenes Hauptbild: gezeichnet wird in Texturen, ein Fenster liefert sie über eine **Oberfläche**. Shader sind gewöhnliches SSS (`impl Shader`); Backends sind die `Softwaregrafikeinheit` (3D-Software-Rasterizer), die `D3D12Grafikeinheit` und später Vulkan. Die Griffe heißen `Puffergriff`, `Texturgriff`, `Abtastergriff`, `Shadergriff`, `Rohrleitungsgriff` und `Oberfläche`; der `Oberflächengriff` ist dagegen der Griff des Betriebssystems auf ein Fenster.
+Plattformübergreifender Low-Level-GPU-Vertrag der Standardbibliothek mit Wert-Kennungen (Generation), ohne eigenes Hauptbild: gezeichnet wird in Texturen, ein Fenster liefert sie über eine **Oberfläche**. Shader sind gewöhnliches SSS (`impl Shader`); Backends sind die `Softwaregrafikeinheit` (3D-Software-Rasterizer), die `D3D12Grafikeinheit` und später Vulkan. Die Kennungen heißen `Pufferkennung`, `Texturkennung`, `Abtasterkennung`, `Shaderkennung`, `Rohrleitungskennung` und `Oberfläche`; die `Oberflächenkennung` ist dagegen die Kennung des Betriebssystems für ein Fenster.
 _Avoid_: GrafikGerät, GraphicsDevice
 
 **Standardfehler (`Kern/Fehler`) & `Mit...`-Verträge** (`d/std/kern.sss`):
@@ -230,4 +230,4 @@ Interaktiver Modus des Erstellers (`-r` / `-repl`).
 
 ## Typnamen-Konvention
 
-Alle Typnamen beginnen mit einem Großbuchstaben, vordefinierte (`N8`–`N128`, `G8`–`G128`, `D32`, `D64`, `Text`, `Bool`, `Einheit`) ebenso wie benutzerdefinierte (z.B. `Vektor`, `Farbe`). Zusammengesetzte deutsche Substantive werden ohne Binnen-Majuskeln geschrieben (z. B. `Prüfwirt`, `Pufferwirt`, `Arenawirt`, `Systemspeicherwirt`, `Haldenwirt`, `Textwirt`, `Grafikeinheit`, `Oberflächengriff`).
+Alle Typnamen beginnen mit einem Großbuchstaben, vordefinierte (`N8`–`N128`, `G8`–`G128`, `D32`, `D64`, `Text`, `Bool`, `Einheit`) ebenso wie benutzerdefinierte (z.B. `Vektor`, `Farbe`). Zusammengesetzte deutsche Substantive werden ohne Binnen-Majuskeln geschrieben (z. B. `Prüfwirt`, `Pufferwirt`, `Arenawirt`, `Systemspeicherwirt`, `Haldenwirt`, `Textwirt`, `Grafikeinheit`, `Oberflächenkennung`).

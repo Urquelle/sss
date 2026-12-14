@@ -91,7 +91,7 @@ Ereignis || variante
 }
 
 ##* Was eine Grafikeinheit braucht, um in das Fenster zu zeichnen
-Oberflächengriff || variante
+Oberflächenkennung || variante
 {
     Ohne.
     Win32 | { hwnd | [*]N8. hinstance | [*]N8. }.
@@ -102,7 +102,7 @@ Oberflächengriff || variante
 FensterZustand || schablone
 {
     nächstes    | Option[*FensterZustand].
-    griff       | Oberflächengriff.
+    kennung     | Oberflächenkennung.
     ereignisse  | Ring[Ereignis].
     bild        | Liste[Farbe].   ## Kopie des gezeigten Bildes zum Nachzeichnen
     bild_breite | N64.
@@ -265,13 +265,13 @@ impl Fenster
         ergo /UngültigesArgument.
     }
 
-    ##* Der Griff des Betriebssystems, `/Ohne` nach `Freigeben`
-    Oberfläche || (*ego) -> Oberflächengriff
+    ##* Die Kennung des Betriebssystems, `/Ohne` nach `Freigeben`
+    Oberfläche || (*ego) -> Oberflächenkennung
     {
         weiche ego/zustand
         {
             /Nichts   => { ergo /Ohne. }
-            /Etwas(z) => { ergo z/griff. }
+            /Etwas(z) => { ergo z/kennung. }
         }
         ergo /Ohne.
     }

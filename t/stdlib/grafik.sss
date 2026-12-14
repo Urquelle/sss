@@ -86,10 +86,10 @@ impl Shader für Texturiert
 Bühne || schablone
 {
     soft     | Softwaregrafikeinheit.
-    ziel     | Texturgriff.
-    tiefe    | Texturgriff.
+    ziel     | Texturkennung.
+    tiefe    | Texturkennung.
     schlicht | Schlicht.
-    rohr     | Rohrleitungsgriff.
+    rohr     | Rohrleitungskennung.
 }
 
 SEITE || 8.
@@ -103,12 +103,12 @@ Vertexlayout_Punkt || () -> Vertexlayout
     ergo layout.
 }
 
-Rohr || (b | *Bühne; shader | *dyn Shader; tiefentest | Bool; ausblenden | Bool; mischung | Bool) -> Rohrleitungsgriff
+Rohr || (b | *Bühne; shader | *dyn Shader; tiefentest | Bool; ausblenden | Bool; mischung | Bool) -> Rohrleitungskennung
 {
-    griff; f |= b/soft/ErstelleShader(shader).
+    kennung; f |= b/soft/ErstelleShader(shader).
     PrüfeFehler(f; /KeinFehler).
     beschreibung | Rohrleitungsbeschreibung = {}.
-    beschreibung/shader = griff.
+    beschreibung/shader = kennung.
     beschreibung/layout = Vertexlayout_Punkt().
     beschreibung/übergaben = 1.
     beschreibung/tiefentest = tiefentest.
@@ -131,7 +131,7 @@ Aufbauen || (b | *Bühne)
     b/rohr = Rohr(b; &b/schlicht; unwahr; unwahr; unwahr).
 }
 
-Puffer || (b | *Bühne; punkte | []Punkt) -> Puffergriff
+Puffer || (b | *Bühne; punkte | []Punkt) -> Pufferkennung
 {
     bytes | []N8 = AlsBytes(punkte).
     p; f |= b/soft/ErstellePuffer(bytes/länge).
@@ -155,9 +155,9 @@ Ende || (b | *Bühne)
 }
 
 ## Zeichnet `punkte` mit der Rohrleitung in einen frischen Durchgang
-Male || (b | *Bühne; rohr | Rohrleitungsgriff; punkte | []Punkt)
+Male || (b | *Bühne; rohr | Rohrleitungskennung; punkte | []Punkt)
 {
-    p | Puffergriff = Puffer(b; punkte).
+    p | Pufferkennung = Puffer(b; punkte).
     Beginne(b).
     b/soft/SetzeRohrleitung(rohr).
     b/soft/SetzeVertexpuffer(p).
@@ -222,7 +222,7 @@ RegelnPrüfen || (b | *Bühne)
     punkte | []Punkt = { /daten = feld/daten; /länge = 6 }.
 
     ## Zwei Dreiecke füllen das Ziel; halb durchsichtig gemischt trifft jedes Pixel genau einmal
-    mischend | Rohrleitungsgriff = Rohr(b; &b/schlicht; unwahr; unwahr; wahr).
+    mischend | Rohrleitungskennung = Rohr(b; &b/schlicht; unwahr; unwahr; wahr).
     b/schlicht/farbe = { /x = 1; /y = 1; /z = 1; /w = 0,5 }.
     Rechteck(punkte; -1; -1; 1; 1; 0; 1; 0; 0).
     Male(b; mischend; punkte).
@@ -246,7 +246,7 @@ RegelnPrüfen || (b | *Bühne)
     drei[1] = P(0; 1; 0; 1; 1; 1).
     drei[2] = P(1; -1; 0; 1; 1; 1).
     dreieck | []Punkt = { /daten = drei/daten; /länge = 3 }.
-    ausblendend | Rohrleitungsgriff = Rohr(b; &b/schlicht; unwahr; wahr; unwahr).
+    ausblendend | Rohrleitungskennung = Rohr(b; &b/schlicht; unwahr; wahr; unwahr).
     weiß | Farbe = Farbe/Rgb(255; 255; 255).
     Male(b; ausblendend; dreieck).
     bild = Lies(b).
@@ -270,7 +270,7 @@ TiefePrüfen || (b | *Bühne)
     punkte | []Punkt = { /daten = feld/daten; /länge = 12 }.
     nah | []Punkt = { /daten = feld/daten; /länge = 6 }.
     fern | []Punkt = { /daten = feld/daten + 6; /länge = 6 }.
-    rohr | Rohrleitungsgriff = Rohr(b; &b/schlicht; wahr; unwahr; unwahr).
+    rohr | Rohrleitungskennung = Rohr(b; &b/schlicht; wahr; unwahr; unwahr).
     ## Das nahe Rechteck zuerst: das ferne darf es nicht überdecken
     Rechteck(nah; -1; -1; 0; 1; 0,25; 1; 0; 0).
     Rechteck(fern; -1; -1; 1; 1; 0,75; 0; 0; 1).
@@ -477,7 +477,7 @@ TexturenPrüfen || (b | *Bühne)
     linear; i |= b/soft/ErstelleAbtaster({ /filter = /Linear; /rand = /Klemmen }).
 
     shader_wert | Texturiert = {}.
-    rohr | Rohrleitungsgriff = Rohr(b; &shader_wert; unwahr; unwahr; unwahr).
+    rohr | Rohrleitungskennung = Rohr(b; &shader_wert; unwahr; unwahr; unwahr).
 
     ## uv von (0;0) oben links bis (2;2) unten rechts
     feld | [3]Punkt = {}.
@@ -485,11 +485,11 @@ TexturenPrüfen || (b | *Bühne)
     feld[1] = { /x = -1; /y = -3; /w = 1; /a = 0; /b = 4 }.
     feld[2] = { /x = 3; /y = 1; /w = 1; /a = 4; /b = 0 }.
     punkte | []Punkt = { /daten = feld/daten; /länge = 3 }.
-    p | Puffergriff = Puffer(b; punkte).
+    p | Pufferkennung = Puffer(b; punkte).
 
     für durchlauf | 0..3
     {
-        abtaster | Abtastergriff = nächster.
+        abtaster | Abtasterkennung = nächster.
         wenn durchlauf == 1 { abtaster = wiederholend. }
         wenn durchlauf == 2 { abtaster = linear. }
         Beginne(b).
@@ -535,14 +535,14 @@ RessourcenPrüfen || (b | *Bühne)
     d; h |= b/soft/ErstelleTextur(/Tiefe32F; 40000; 4).
     PrüfeFehler(h; /UngültigeGröße).
 
-    ## Ein neuer Griff auf demselben Platz hat eine neue Generation
+    ## Eine neue Kennung auf demselben Platz hat eine neue Generation
     eins; i |= b/soft/ErstellePuffer(16).
     b/soft/ZerstörePuffer(eins).
     zwei; j |= b/soft/ErstellePuffer(16).
     PrüfeGleich(eins/kennung; zwei/kennung; »Platz wiederverwendet«).
     PrüfeWahr(eins/generation != zwei/generation; »neue Generation«).
-    PrüfeWahr(¬b/soft/puffer/Gilt(eins/kennung; eins/generation); »alter Griff ungültig«).
-    PrüfeWahr(¬b/soft/puffer/Gilt(0; 0); »genullter Griff ungültig«).
+    PrüfeWahr(¬b/soft/puffer/Gilt(eins/kennung; eins/generation); »alte Kennung ungültig«).
+    PrüfeWahr(¬b/soft/puffer/Gilt(0; 0); »genullte Kennung ungültig«).
 }
 
 ## Über `*dyn Grafikeinheit` benutzt ein Programm jedes Backend
@@ -574,7 +574,7 @@ OberflächePrüfen || (b | *Bühne)
     }
     fläche; g |= b/soft/ErstelleOberfläche(&fenster).
     PrüfeFehler(g; /KeinFehler).
-    t | Texturgriff = b/soft/AktuelleTextur(fläche).
+    t | Texturkennung = b/soft/AktuelleTextur(fläche).
     breite; höhe |= b/soft/TexturGröße(t).
     ## Windows gibt einem Fenster mit Titel eine Mindestbreite: es zählt, was es wirklich hat
     fenster_breite; fenster_höhe |= fenster/Größe().
