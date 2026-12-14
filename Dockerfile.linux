@@ -8,7 +8,7 @@
 FROM debian:trixie-slim
 
 RUN apt-get update \
-    && apt-get install -y --no-install-recommends clang libc6-dev libx11-6 xvfb xauth \
+    && apt-get install -y --no-install-recommends clang libclang-rt-19-dev libc6-dev libx11-6 xvfb xauth \
     && rm -rf /var/lib/apt/lists/*
 
 WORKDIR /entwicklung

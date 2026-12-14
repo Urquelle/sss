@@ -4691,6 +4691,23 @@ sem_binär_ergebnis_typ(SEM_t* semantik, SEM_datentyp_t* links, SEM_datentyp_t* 
     w32 links_untyp = (links->merkmale & SPF_DATENTYP_MERKMAL_UNTYPISIERT) != 0;
     w32 rechts_untyp = (rechts->merkmale & SPF_DATENTYP_MERKMAL_UNTYPISIERT) != 0;
 
+    if (links->art == SPF_DATENTYP_ART_DEZIMAL_ZAHL || rechts->art == SPF_DATENTYP_ART_DEZIMAL_ZAHL)
+    {
+        if (links->art == SPF_DATENTYP_ART_DEZIMAL_ZAHL && rechts->art == SPF_DATENTYP_ART_DEZIMAL_ZAHL)
+        {
+            if (links_untyp && !rechts_untyp)
+            {
+                return rechts;
+            }
+            if (rechts_untyp && !links_untyp)
+            {
+                return links;
+            }
+            return links->größe >= rechts->größe ? links : rechts;
+        }
+        return links->art == SPF_DATENTYP_ART_DEZIMAL_ZAHL ? links : rechts;
+    }
+
     if (links_untyp && !rechts_untyp)
     {
         return rechts;
@@ -4698,15 +4715,6 @@ sem_binär_ergebnis_typ(SEM_t* semantik, SEM_datentyp_t* links, SEM_datentyp_t* 
     if (rechts_untyp && !links_untyp)
     {
         return links;
-    }
-
-    if (links->art == SPF_DATENTYP_ART_DEZIMAL_ZAHL || rechts->art == SPF_DATENTYP_ART_DEZIMAL_ZAHL)
-    {
-        if (links->art == SPF_DATENTYP_ART_DEZIMAL_ZAHL && rechts->art == SPF_DATENTYP_ART_DEZIMAL_ZAHL)
-        {
-            return links->größe >= rechts->größe ? links : rechts;
-        }
-        return links->art == SPF_DATENTYP_ART_DEZIMAL_ZAHL ? links : rechts;
     }
 
     return links->größe >= rechts->größe ? links : rechts;
@@ -4912,6 +4920,14 @@ sem_ist_offene_ganzzahl(SEM_datentyp_t* dt)
         dt->art == SPF_DATENTYP_ART_GANZE_ZAHL;
 }
 
+// Dezimalzahl ohne eigenen Typ: Kommaliteral, Konstante oder Ausdruck mit offenem Kommaliteral
+static w32
+sem_ist_offene_dezimalzahl(SEM_datentyp_t* dt)
+{
+    return Datentyp_Gültig(dt) && (dt->merkmale & SPF_DATENTYP_MERKMAL_UNTYPISIERT) != 0 &&
+        dt->art == SPF_DATENTYP_ART_DEZIMAL_ZAHL;
+}
+
 // Passt der Wert einer Konstante? Ohne 'streng' darf er wie ein Literal die Bits eines
 // vorzeichenlosen Ziels negativ angeben (-11 an N32)
 static w32
@@ -4940,12 +4956,18 @@ sem_konstante_passt(g64 wert, w32 quelle_vorzeichenlos, SEM_datentyp_t* ziel, w3
     return (n64)wert <= grenze;
 }
 
-// Gibt einer untypisierten Ganzzahl den Typ, in dem gerechnet wird (mit Bereichsprüfung)
+// Gibt einer untypisierten Zahl den Typ, in dem gerechnet wird (mit Bereichsprüfung)
 static void
 sem_untypisiert_umtypen(
     BIS_speicher_t* speicher, SEM_t* semantik, SYN_knoten_t* knoten, SEM_datentyp_t* ziel, w32 streng)
 {
-    if (knoten == NULL || knoten->ausdruck == NULL || !sem_ist_offene_ganzzahl(knoten->datentyp))
+    if (knoten == NULL || knoten->ausdruck == NULL || ziel == NULL)
+    {
+        return;
+    }
+    w32 offen_ganz = sem_ist_offene_ganzzahl(knoten->datentyp);
+    w32 offen_dez = sem_ist_offene_dezimalzahl(knoten->datentyp);
+    if (!offen_ganz && !(offen_dez && ziel->art == SPF_DATENTYP_ART_DEZIMAL_ZAHL))
     {
         return;
     }
@@ -4960,10 +4982,28 @@ sem_untypisiert_umtypen(
             knoten->wert = bis_wert_g64(speicher, knoten->ausdruck->ganzzahl.normiert);
         } return;
 
+        case AST_KNOTEN_AUSDRUCK_DEZIMALZAHL:
+        {
+            knoten->datentyp = ziel;
+            knoten->symbol = ziel->symbol;
+        } return;
+
         case AST_KNOTEN_AUSDRUCK_BEZEICHNER:
         case AST_KNOTEN_AUSDRUCK_EIGENSCHAFT:
         {
-            if (knoten->symbol == NULL || !knoten->symbol->hat_konst_wert)
+            if (knoten->symbol == NULL)
+            {
+                return;
+            }
+            if (offen_dez)
+            {
+                if (knoten->symbol->konst_ausdruck == NULL)
+                {
+                    return;
+                }
+                break;
+            }
+            if (!knoten->symbol->hat_konst_wert)
             {
                 return;
             }
@@ -4998,6 +5038,14 @@ sem_untypisiert_umtypen(
 
         case AST_KNOTEN_AUSDRUCK_BINÄR:
         {
+            g32 bop = knoten->ausdruck->binär.op;
+            if (ziel->art == SPF_DATENTYP_ART_DEZIMAL_ZAHL &&
+                (bop == AST_AUSDRUCK_BINÄR_MODULO ||
+                 (bop >= AST_AUSDRUCK_BINÄR_BIT_VERSATZ_LINKS && bop <= AST_AUSDRUCK_BINÄR_BIT_VERSATZ_RECHTS) ||
+                 (bop >= AST_AUSDRUCK_BINÄR_ADD_UMBRUCH && bop <= AST_AUSDRUCK_BINÄR_MUL_UMBRUCH)))
+            {
+                return;
+            }
             sem_untypisiert_umtypen(speicher, semantik, knoten->ausdruck->binär.links, ziel, streng);
             sem_untypisiert_umtypen(speicher, semantik, knoten->ausdruck->binär.rechts, ziel, streng);
         } break;
@@ -5053,13 +5101,39 @@ sem_operanden_umtypen(BIS_speicher_t* speicher, SEM_t* semantik, SYN_knoten_t* k
 
     if (sem_ist_feste_zahl(rechts->datentyp))
     {
-        sem_untypisiert_umtypen(speicher, semantik, links, rechts->datentyp, true);
+        if (rechts->datentyp->art == SPF_DATENTYP_ART_GANZE_ZAHL &&
+            sem_ist_offene_dezimalzahl(links->datentyp))
+        {
+            if (ziel != NULL && ziel->art == SPF_DATENTYP_ART_DEZIMAL_ZAHL)
+            {
+                sem_untypisiert_umtypen(speicher, semantik, links, ziel, true);
+            }
+        }
+        else
+        {
+            sem_untypisiert_umtypen(speicher, semantik, links, rechts->datentyp, true);
+        }
     }
     else if (sem_ist_feste_zahl(links->datentyp))
     {
-        sem_untypisiert_umtypen(speicher, semantik, rechts, links->datentyp, true);
+        if (links->datentyp->art == SPF_DATENTYP_ART_GANZE_ZAHL &&
+            sem_ist_offene_dezimalzahl(rechts->datentyp))
+        {
+            if (ziel != NULL && ziel->art == SPF_DATENTYP_ART_DEZIMAL_ZAHL)
+            {
+                sem_untypisiert_umtypen(speicher, semantik, rechts, ziel, true);
+            }
+        }
+        else
+        {
+            sem_untypisiert_umtypen(speicher, semantik, rechts, links->datentyp, true);
+        }
     }
-    else if (ziel != NULL && sem_ist_offene_ganzzahl(links->datentyp) && sem_ist_offene_ganzzahl(rechts->datentyp))
+    else if (ziel != NULL &&
+             (sem_ist_offene_ganzzahl(links->datentyp) ||
+              (sem_ist_offene_dezimalzahl(links->datentyp) && ziel->art == SPF_DATENTYP_ART_DEZIMAL_ZAHL)) &&
+             (sem_ist_offene_ganzzahl(rechts->datentyp) ||
+              (sem_ist_offene_dezimalzahl(rechts->datentyp) && ziel->art == SPF_DATENTYP_ART_DEZIMAL_ZAHL)))
     {
         sem_untypisiert_umtypen(speicher, semantik, links, ziel, true);
         sem_untypisiert_umtypen(speicher, semantik, rechts, ziel, true);

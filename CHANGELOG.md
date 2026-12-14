@@ -9,6 +9,10 @@ Das Format orientiert sich an [Keep a Changelog](https://keepachangelog.com/de/1
 ### Geändert
 - **Beispielspiel Snake (`d/beispiel_snake.sss`):** nutzt nun `std/grafik/schrift.sss` (`Schrift` & `Schriftatlas`) mit der OpenType-Schriftart `d/schriften/IntelOneMono-Bold.otf` (SIL OFL 1.1) für Punkte, Bestwert, Titel und Hinweise (mit automatischer Größenanpassung beim Ändern der Fenstergröße und Rückfall auf die eingebaute 8×8-Schrift).
 
+### Behoben
+- **Ganzzahl + Kommaliteral (`sss-6u6`):** `x + 1,5` und `1,5 + x` (mit z. B. `x | G32`) hatten laut Semantik den Typ `G32`, während der Senker in `D32` rechnete (`a | G32 = x + 1,5.` ergab still `3`). Jetzt ist der Ergebnistyp konsistent eine Dezimalzahl (wie bei `G32 + D32`), die Zuweisung an eine Ganzzahl ist ein Erstellungsfehler, und ein erwartetes `D64` (z. B. `a | D64 = x + 0,1.`) steuert die Rechengenauigkeit. Auch für HLSL und Dezimalkonstanten angepasst; Beispiel `d/beispiel_literaltyp.sss` ergänzt.
+- **Linux-ASan/LSan mit X-Server und Container-Build (`sss-0zz`):** `t/stdlib/fenster.sss` gibt per `XGetImage` geholte `XImage`-Werte nun über `XDestroyImage` frei (kein LeakSanitizer-Treffer mehr unter `xvfb-run`). `Dockerfile.linux` installiert `libclang-rt-19-dev`, damit `s/c.sh asan` und `s/c.sh fuzz` im Container bauen.
+
 ## [0.29.0] - 2026-12-14
 
 ### Hinzugefügt

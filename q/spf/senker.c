@@ -3148,7 +3148,13 @@ senker_ausdruck_an_stelle_senken(SPF_senker_t* s, SYN_knoten_t* knoten)
             return senker_zahl_konstante(s, knoten);
         }
         // Der Wert einer Konstante ist schon so genau wie ihr Ausdruck (`D32(…)` hat bereits gerundet)
-        return senker_als_untypisiert(s, senker_ausdruck_senken(s, knoten->symbol->konst_ausdruck));
+        g32 konst = senker_als_untypisiert(s, senker_ausdruck_senken(s, knoten->symbol->konst_ausdruck));
+        if (ziel != NULL && ziel->art == SPF_DATENTYP_ART_DEZIMAL_ZAHL &&
+            (ziel->merkmale & SPF_DATENTYP_MERKMAL_UNTYPISIERT) == 0)
+        {
+            return senker_wert_anpassen(s, konst, spf_ir_typ_von_datentyp(ziel));
+        }
+        return konst;
     }
 
     switch (knoten->art)

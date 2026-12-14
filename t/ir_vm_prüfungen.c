@@ -2412,6 +2412,7 @@ ir_vm_prüfer_literaltyp_prüfen(SPF_schöpfer_t* schöpfer, IR_VM_Prüfer* prü
         "EINS || 1.\n"
         "VIER || 4.\n"
         "MINUS || -1.\n"
+        "ZEHNTEL || 0,1.\n"
         "global_groß | G64 = 100000 * 100000.\n"
         "Durch || (a | G64) -> G64 { ergo a. }\n"
         "Groß || () -> G64 { ergo 100000 * 100000. }\n"
@@ -2431,6 +2432,13 @@ ir_vm_prüfer_literaltyp_prüfen(SPF_schöpfer_t* schöpfer, IR_VM_Prüfer* prü
         "    annahme(s == 1099511627776 ∧ t == s ∧ (1 <| n) == s).\n"
         "    u | N32 = MINUS.\n"
         "    annahme(u == 4294967295).\n"
+        "    g | G32 = 2.\n"
+        "    k1 |= g + 1,5. k2 |= 1,5 + g. k3 | D32 = g + 1,5.\n"
+        "    annahme(k1 == 3,5 ∧ k2 == 3,5 ∧ k3 == 3,5 ∧ D64(g + 1,5) == 3,5 ∧ G32(g + 1,5) == 3).\n"
+        "    p1 | D64 = g + 0,1. p2 | D64 = 0,1 + g. p3 | D64 = g + ZEHNTEL. p4 | D64 = (g + 0,1) + 0,2.\n"
+        "    annahme(p1 == 2,1 ∧ p2 == 2,1 ∧ p3 == 2,1 ∧ p4 == 2,1 + 0,2).\n"
+        "    groß_g | G64 = 1000000000. p5 | D64 = groß_g + 0,5. p6 | D64 = (5 % 3) + 0,1.\n"
+        "    annahme(p5 == 1000000000,5 ∧ p6 == 2,1).\n"
         "    ergo 7.\n"
         "}\n", SPF_SICHERHEIT_DEBUG);
     TEST_ANNAHME_GL_G32(1, e.kompilierung_ok, "Literaltyp: Kompilierung fehlgeschlagen");
@@ -2459,6 +2467,13 @@ ir_vm_prüfer_literaltyp_prüfen(SPF_schöpfer_t* schöpfer, IR_VM_Prüfer* prü
         "K || 300.\nAusführen || () { a | N8 = K. }\n",
         "K || 300.\nAusführen || () { x | N8 = 1. y |= x + K. }\n",
         "M || -1.\nAusführen || () { x | N8 = 1. annahme(x > M). }\n",
+        // Ganzzahl + Kommaliteral liefert eine Kommazahl und passt nicht still in G32 (sss-6u6)
+        "Ausführen || () { x | G32 = 2. a | G32 = x + 1,5. }\n",
+        "Ausführen || () { x | G32 = 2. a | G32 = 1,5 + x. }\n",
+        "Ausführen || () { x | G32 = 2. x += 1,5. }\n",
+        "K || 1,5.\nAusführen || () { x | G32 = 2. a | G32 = x + K. }\n",
+        "Ausführen || () { a | G32 = 1 + 1,5. }\n",
+        "Ausführen || () { x | G32 = 2. a | G32 = (x + 1,5) + 0,5. }\n",
     };
     for (g32 i = 0; i < (g32)(sizeof(fehlerfälle) / sizeof(fehlerfälle[0])); ++i)
     {

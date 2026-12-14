@@ -1043,9 +1043,14 @@ hlsl_binär(HLSL_t* h, SYN_knoten_t* k)
 
     SEM_datentyp_t* ldt = hlsl_ausdruck_typ(links, NULL);
     SEM_datentyp_t* rdt = hlsl_ausdruck_typ(rechts, NULL);
-    if ((ldt != NULL && (ldt->merkmale & SPF_DATENTYP_MERKMAL_UNTYPISIERT) != 0) && rdt != NULL)
+    if (rdt != NULL && (rdt->art == SPF_DATENTYP_ART_DEZIMAL_ZAHL ||
+        (ldt != NULL && (ldt->merkmale & SPF_DATENTYP_MERKMAL_UNTYPISIERT) != 0)))
     {
-        ldt = rdt;
+        if (ldt == NULL || ldt->art != SPF_DATENTYP_ART_DEZIMAL_ZAHL ||
+            (ldt->merkmale & SPF_DATENTYP_MERKMAL_UNTYPISIERT) != 0)
+        {
+            ldt = rdt;
+        }
     }
     if (ldt != NULL && ldt->art == SPF_DATENTYP_ART_ZEIGER)
     {

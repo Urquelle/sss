@@ -243,7 +243,8 @@ sonst #wenn BETRIEBSSYSTEM == /Linux
         abwarten     | fremd ([*]N8; G32) -> G32.
         größe_setzen | fremd ([*]N8; N64; N32; N32) -> G32.
         merkmale     | fremd ([*]N8; N64; *[20]N64) -> G32.
-        bild_holen   | fremd ([*]N8; N64; G32; G32; N32; N32; N64; G32) -> Option[*X11Bild].
+        bild_holen     | fremd ([*]N8; N64; G32; G32; N32; N32; N64; G32) -> Option[*X11Bild].
+        bild_freigeben | fremd (*X11Bild) -> G32.
         nummer       | fremd ([*]N8; N64) -> N8.
         belege       | fremd ([*]N8; G32; G32; *N64; G32) -> G32.
         hintergrund  | fremd ([*]N8; N64; N64) -> G32.
@@ -272,6 +273,7 @@ sonst #wenn BETRIEBSSYSTEM == /Linux
                     ∧ X11Binde(b; »XResizeWindow«; ObjektAlsBytes(&p/größe_setzen))
                     ∧ X11Binde(b; »XGetWindowAttributes«; ObjektAlsBytes(&p/merkmale))
                     ∧ X11Binde(b; »XGetImage«; ObjektAlsBytes(&p/bild_holen))
+                    ∧ X11Binde(b; »XDestroyImage«; ObjektAlsBytes(&p/bild_freigeben))
                     ∧ X11Binde(b; »XKeysymToKeycode«; ObjektAlsBytes(&p/nummer))
                     ∧ X11Binde(b; »XChangeKeyboardMapping«; ObjektAlsBytes(&p/belege))
                     ∧ X11Binde(b; »XSetWindowBackground«; ObjektAlsBytes(&p/hintergrund))
@@ -555,6 +557,7 @@ sonst #wenn BETRIEBSSYSTEM == /Linux
         {
             /Etwas(b) =>
             {
+                final z/p/bild_freigeben(b).
                 weiche b/daten
                 {
                     /Etwas(d) => { ergo d[0] % 16777216. }

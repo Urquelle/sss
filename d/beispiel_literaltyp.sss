@@ -28,4 +28,9 @@ Ausführen || ()
 
     bit | G64 = 1 <| 40.
     AusgabeZeile(»1 <| 40: {}«; bit).
+
+    ganz | G32 = 2.
+    summe |= ganz + 1,5.                 ## Ganzzahl + Kommaliteral ergibt eine Kommazahl
+    genau | D64 = ganz + 0,1.            ## erwartetes D64 bestimmt die Genauigkeit
+    AusgabeZeile(»2 + 1,5 = {}, 2 + 0,1 (D64) = {}«; summe; genau).
 }
