@@ -6,6 +6,9 @@ Das Format orientiert sich an [Keep a Changelog](https://keepachangelog.com/de/1
 
 ## [Unreleased]
 
+### Hinzugefügt
+- **Logo und Versionsanzeige (`sss-mhs`):** README und Dokumentation zeigen das SSS-Logo, auch als Symbol im Browser-Tab; die Dokumentation nennt in der Kopfzeile jeder Seite die Version des Erstellers (beim Bauen aus `q/spf/version.h` gelesen).
+
 ## [0.28.0] - 2026-12-14
 
 ### Hinzugefügt

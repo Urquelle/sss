@@ -11,3 +11,9 @@ a.sss-playground-link {
     margin: -0.5rem 0 1rem;
     font-size: var(--sl-text-sm);
 }
+
+/* Das Logo hat einen dunklen Grund: abgerundet wirkt es auch im hellen Thema */
+.site-title img,
+.hero img {
+    border-radius: 18%;
+}

@@ -1,3 +1,7 @@
+<p align="center">
+  <img src="q/web/doku/src/assets/logo.png" alt="SSS-Logo: ein Wolfskopf" width="200">
+</p>
+
 # SSS
 
 [![CI](https://github.com/Urquelle/sss/actions/workflows/ci.yml/badge.svg)](https://github.com/Urquelle/sss/actions/workflows/ci.yml)

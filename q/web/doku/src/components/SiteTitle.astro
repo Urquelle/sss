@@ -1,0 +1,20 @@
+---
+// Seitentitel von Starlight, dahinter die Version des Erstellers (siehe astro.config.mjs)
+import SiteTitle from '@astrojs/starlight/components/SiteTitle.astro';
+---
+
+<SiteTitle><slot /></SiteTitle>
+<span class="sss-version" title="Compiler version">v{__SSS_VERSION__}</span>
+
+<style>
+	.sss-version {
+		align-self: center;
+		margin-inline-start: 0.5rem;
+		padding: 0 0.4rem;
+		border: 1px solid var(--sl-color-gray-5);
+		border-radius: 0.375rem;
+		font-size: var(--sl-text-xs);
+		color: var(--sl-color-gray-3);
+		white-space: nowrap;
+	}
+</style>
