@@ -6,6 +6,8 @@ Das Format orientiert sich an [Keep a Changelog](https://keepachangelog.com/de/1
 
 ## [Unreleased]
 
+## [0.27.0] - 2026-12-14
+
 ### Behoben
 - **Doku-Prüfung unter Linux (`sss-vv1`):** `s/doku_beispiele.mjs` erkannte unter Linux nicht, dass es selbst gestartet wurde, und endete ohne Prüfung erfolgreich.
 - **Gleichnamige Typen als Typargument (`sss-1as`):** Verschiedene Typen mit demselben Namen (etwa dieselbe Datei per `#import` und `#lade`, oder ein eigenes `P` neben dem `P` eines Moduls) teilten sich generische Ausprägungen; die Folge waren falsche Typfehler im Modul. Kommt ein Ausprägungsname zweimal vor, heißt der zweite in Meldungen und IR `Name[…]~2`.
@@ -494,7 +496,8 @@ Das Format orientiert sich an [Keep a Changelog](https://keepachangelog.com/de/1
   - Typisierte SSA-IR mit Verifier, Erstellungszeit-Ausführung (`#!`) mit Fuel-Limit, Register-Bytecode-VM und interaktives REPL (`--repl`).
   - 193 automatisierte Prüfungen in `t/qs.c` (grün unter Standard-Build und ASan/UBSan).
 
-[Unreleased]: https://github.com/Urquelle/sss/compare/v0.26.0...HEAD
+[Unreleased]: https://github.com/Urquelle/sss/compare/v0.27.0...HEAD
+[0.27.0]: https://github.com/Urquelle/sss/compare/v0.26.0...v0.27.0
 [0.26.0]: https://github.com/Urquelle/sss/compare/v0.25.0...v0.26.0
 [0.25.0]: https://github.com/Urquelle/sss/compare/v0.24.0...v0.25.0
 [0.24.0]: https://github.com/Urquelle/sss/compare/v0.23.0...v0.24.0
