@@ -1,4 +1,4 @@
-// textDocument/codeAction: Schnellkorrekturen zu den Meldungen. Wird von lsp.c nach
+// textDocument/codeAction: Schnellkorrekturen zu den Meldungen (Umbauten: lsp_umbauten.c). Wird von lsp.c nach
 // lsp_hervorhebung.c eingebunden.
 //
 // Die Semantik heftet an die betroffenen Meldungen eine Korrektur (`SPF_korrektur_t`). Daraus entstehen:
@@ -646,6 +646,9 @@ lsp_lade_vorschlagen(LSP_korrekturen_t* k, const SPF_meldung_t* meldung)
     }
 }
 
+static void lsp_umbauten_anbieten(
+    LSP_korrekturen_t* k, const BIS_json_wert_t* context, g32 von, g32 bis);
+
 static void
 lsp_code_action_behandeln(
     SPF_lsp_server_t* server,
@@ -710,6 +713,7 @@ lsp_code_action_behandeln(
                 default: break;
             }
         }
+        lsp_umbauten_anbieten(&k, bis_json_objekt_feld(params, "context"), von, bis);
         bis_speicher_arena_zerstören(&speicher);
     }
 

@@ -1,0 +1,33 @@
+## Beispielprogramm: Umbauten im Language-Server
+## Ausführen:
+##   e/sss d/beispiel_lsp_umbauten.sss
+## Jeder Abschnitt nennt, was man markiert, um den Umbau zu sehen (in VS Code: Strg+.).
+
+Fläche || (breite | G32; höhe | G32) -> G32
+{
+    ergo breite * höhe.
+}
+
+Ausführen || () -> G32
+{
+    a | G32 = 3.
+    b | G32 = 4.
+
+    ## »a * b« markieren: »In Variable herausziehen (2 Vorkommen)«
+    summe |= a * b + a * b.
+
+    ## »Fläche(a; b)« markieren: nur diese Stelle, der zweite Aufruf bleibt
+    doppelt |= Fläche(a; b) + Fläche(a; b).
+
+    ## Cursor auf »umfang«: »Variable »umfang« einsetzen«
+    umfang |= a + b.
+    #ausgabe umfang * 2.
+
+    ## Hier wird nichts angeboten: »b : a« liefe auch dann, wenn die Bedingung davor nicht gilt
+    wenn a != 0 ∧ b : a > 0 { #ausgabe »teilbar«. }
+
+    #ausgabe summe.
+    #ausgabe doppelt.
+    annahme(summe == 24 ∧ doppelt == 24).
+    ergo 0.
+}

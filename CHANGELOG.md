@@ -7,6 +7,7 @@ Das Format orientiert sich an [Keep a Changelog](https://keepachangelog.com/de/1
 ## [Unreleased]
 
 ### Hinzugefügt
+- **Language-Server: Umbauten (`sss-y7s.1`, `sss-y7s.2`):** `textDocument/codeAction` zieht den markierten Ausdruck in eine Variable heraus (`refactor.extract`, alle Vorkommen in derselben Anweisung) und setzt eine lokale Variable an ihren Verwendungen ein (`refactor.inline`). Angeboten wird nur, was das Verhalten nicht ändern kann. Beispiel `d/beispiel_lsp_umbauten.sss`.
 - **`umgebung/panik_steuerung` (`sss-2ew`), in VM und nativ:** eine Routine `(nachricht | Text; ort | QuellOrt)` ersetzt die Zeile »Laufzeitfehler: …« bei Index außerhalb der Grenzen, Überlauf, Division durch Null, `annahme`, `unerreichbar` und `Panik(…)`; danach endet das Programm mit Rückgabewert 1. Leer (Standard) bleibt alles wie bisher, und Programme, die das Feld nicht nennen, bekommen keinen zusätzlichen Code. Beispiel `d/beispiel_panik_steuerung.sss`.
 - **`umgebung/protokoll` (`sss-2ew`):** `*dyn Protokollierer` mit `Protokolliere(stufe; nachricht)` und den Stufen `Ablauf`, `Hinweis`, `Warnung`, `Fehler`; der Standard schreibt »stufe: nachricht« auf die Fehlerausgabe.
 

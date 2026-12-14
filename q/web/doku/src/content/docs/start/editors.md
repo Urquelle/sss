@@ -19,6 +19,7 @@ It provides:
 - rename a declared name, with a check that the program still means the same
 - semantic highlighting
 - quick fixes for some errors
+- two refactorings: extract to a variable and inline a variable
 - completion for template and module members, `#` directives and keywords
 
 Like `--check`, it never executes foreign code, and `#!` runs in a sandbox with a step limit and no
@@ -83,8 +84,27 @@ In VS Code place the cursor on the underlined code and press `Ctrl+.`.
 | an unknown name, type or member | replace it with a similar name that exists |
 | an unknown name or type that is declared elsewhere | add the `#lade` line for the library file or the file of the workspace that declares it |
 
-Files that declare `Ausführen` are programs and are not offered for `#lade`. Refactorings such as
-extracting a routine are not implemented.
+Files that declare `Ausführen` are programs and are not offered for `#lade`.
+
+## Refactorings
+
+A refactoring is offered only when it cannot change what the program does, so in doubt it is missing.
+The file must be free of errors (warnings are fine). The server applies the change to a copy and
+analyses it again before offering it.
+
+**Extract to a variable:** select exactly one expression. It moves into `neu |= …` in front of the
+statement; rename it with `F2` afterwards. The type is written out when the variable would otherwise
+get another one, for example `neu | D64 = 0,1.`. Other occurrences in the same statement that certainly have the same value are replaced too,
+but an expression that calls a routine is replaced only where you selected it. It is not offered when
+moving the expression would change the order of effects, for the right side of `∧` and `∨`, for loop
+heads and `sonst wenn` conditions, or for something that is written to or whose address is taken.
+
+**Inline a variable:** put the cursor on a local variable or its declaration. All uses are replaced by
+the initial value and the declaration is removed. The variable must never be assigned again or have
+its address taken, the initial value must not call a routine, and what it reads must not change
+before the last use.
+
+Extracting a routine is not implemented.
 
 ## VS Code
 

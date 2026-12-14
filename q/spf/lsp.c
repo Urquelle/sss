@@ -2471,6 +2471,7 @@ spf_lsp_server_zerstören(SPF_lsp_server_t* server)
 #include "spf/lsp_umbenennen.c"
 #include "spf/lsp_hervorhebung.c"
 #include "spf/lsp_korrekturen.c"
+#include "spf/lsp_umbauten.c"
 
 w32
 spf_lsp_nachricht_verarbeiten(
@@ -2523,7 +2524,7 @@ spf_lsp_nachricht_verarbeiten(
               "\"definitionProvider\":true,"
               "\"referencesProvider\":true,"
               "\"renameProvider\":{\"prepareProvider\":true},"
-              "\"codeActionProvider\":{\"codeActionKinds\":[\"quickfix\"]},"
+              "\"codeActionProvider\":{\"codeActionKinds\":[\"quickfix\",\"refactor.extract\",\"refactor.inline\"]},"
               "\"semanticTokensProvider\":{\"legend\":{\"tokenTypes\":[" LSP_TOKEN_ARTEN "],"
                 "\"tokenModifiers\":[" LSP_TOKEN_MERKMALE "]},\"full\":true},"
               "\"completionProvider\":{\"triggerCharacters\":[\"/\",\"#\"]},"

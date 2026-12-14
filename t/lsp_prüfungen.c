@@ -77,6 +77,10 @@ lsp_prüfer_alle_prüfungen_ausführen(
         lsp_prüfer_korrekturen_prüfen, ausgabe);
     lsp_prüfer_prüfung_ausführen(
         schöpfer, prüfer,
+        bis_text("LSP codeAction Umbauten (Ausdruck herausziehen, Variable einsetzen; nur wenn gleichwertig)"),
+        lsp_prüfer_umbauten_prüfen, ausgabe);
+    lsp_prüfer_prüfung_ausführen(
+        schöpfer, prüfer,
         bis_text("LSP Dokumentationskommentare (Zuordnung, Block, Hover, Completion, Modul)"),
         lsp_prüfer_dokumentation_prüfen, ausgabe);
 }
@@ -1191,6 +1195,52 @@ lsp_prüfer_hervorhebung_prüfen(SPF_schöpfer_t* schöpfer, LSP_Prüfer* prüfe
     return prüfung_ergebnis_erfolg();
 }
 
+// Wendet die Änderungen einer Codeaktion auf den Text des Dokuments an
+static BIS_text_t
+qs_lsp_anwenden(BIS_speicher_t* sp, const SPF_lsp_dokument_t* dok, const BIS_json_wert_t* edits)
+{
+    const BIS_text_t inhalt = dok->quelle->inhalt;
+    char* neu = sp->Anfordern(sp, inhalt.größe + 8192);
+    memcpy(neu, inhalt.daten, (size_t)inhalt.größe);
+    g64 größe = inhalt.größe;
+    g32 grenze = INT32_MAX;
+    for (g64 runde = 0; runde < bis_json_feld_anzahl(edits); ++runde)
+    {
+        g32 beste_von = -1;
+        g32 beste_bis = 0;
+        BIS_text_t ersatz = {0};
+        for (g64 i = 0; i < bis_json_feld_anzahl(edits); ++i)
+        {
+            BIS_json_wert_t* e = bis_json_feld_element(edits, i);
+            BIS_json_wert_t* r = bis_json_objekt_feld(e, "range");
+            g32 stellen[2];
+            for (g32 k = 0; k < 2; ++k)
+            {
+                BIS_json_wert_t* p = bis_json_objekt_feld(r, k == 0 ? "start" : "end");
+                stellen[k] = spf_lsp_position_zu_byte(dok->quelle,
+                    (g32)bis_json_ganz_wert(bis_json_objekt_feld(p, "line"), 0),
+                    (g32)bis_json_ganz_wert(bis_json_objekt_feld(p, "character"), 0));
+            }
+            if (stellen[0] < grenze && stellen[0] > beste_von)
+            {
+                beste_von = stellen[0];
+                beste_bis = stellen[1];
+                ersatz = bis_json_text_wert(bis_json_objekt_feld(e, "newText"));
+            }
+        }
+        if (beste_von < 0)
+        {
+            break;
+        }
+        memmove(neu + beste_von + ersatz.größe, neu + beste_bis, (size_t)(größe - beste_bis));
+        memcpy(neu + beste_von, ersatz.daten, (size_t)ersatz.größe);
+        größe += ersatz.größe - (beste_bis - beste_von);
+        grenze = beste_von;
+    }
+    neu[größe] = '\0';
+    return bis_text(neu);
+}
+
 typedef struct QS_korrektur_t
 {
     BIS_text_t text; // Quelltext nach Anwenden der Korrektur
@@ -1241,47 +1291,7 @@ qs_lsp_korrektur(
         return erg;
     }
 
-    // Von hinten anwenden, damit die vorderen Positionen gelten
-    const BIS_text_t inhalt = dok->quelle->inhalt;
-    char* neu = sp->Anfordern(sp, inhalt.größe + 8192);
-    memcpy(neu, inhalt.daten, (size_t)inhalt.größe);
-    g64 größe = inhalt.größe;
-    g32 grenze = INT32_MAX;
-    for (g64 runde = 0; runde < bis_json_feld_anzahl(edits); ++runde)
-    {
-        g32 beste_von = -1;
-        g32 beste_bis = 0;
-        BIS_text_t ersatz = {0};
-        for (g64 i = 0; i < bis_json_feld_anzahl(edits); ++i)
-        {
-            BIS_json_wert_t* e = bis_json_feld_element(edits, i);
-            BIS_json_wert_t* r = bis_json_objekt_feld(e, "range");
-            g32 stellen[2];
-            for (g32 k = 0; k < 2; ++k)
-            {
-                BIS_json_wert_t* p = bis_json_objekt_feld(r, k == 0 ? "start" : "end");
-                stellen[k] = spf_lsp_position_zu_byte(dok->quelle,
-                    (g32)bis_json_ganz_wert(bis_json_objekt_feld(p, "line"), 0),
-                    (g32)bis_json_ganz_wert(bis_json_objekt_feld(p, "character"), 0));
-            }
-            if (stellen[0] < grenze && stellen[0] > beste_von)
-            {
-                beste_von = stellen[0];
-                beste_bis = stellen[1];
-                ersatz = bis_json_text_wert(bis_json_objekt_feld(e, "newText"));
-            }
-        }
-        if (beste_von < 0)
-        {
-            break;
-        }
-        memmove(neu + beste_von + ersatz.größe, neu + beste_bis, (size_t)(größe - beste_bis));
-        memcpy(neu + beste_von, ersatz.daten, (size_t)ersatz.größe);
-        größe += ersatz.größe - (beste_bis - beste_von);
-        grenze = beste_von;
-    }
-    neu[größe] = '\0';
-    erg.text = bis_text(neu);
+    erg.text = qs_lsp_anwenden(sp, dok, edits);
     return erg;
 }
 
@@ -1562,6 +1572,212 @@ lsp_prüfer_dokumentation_prüfen(SPF_schöpfer_t* schöpfer, LSP_Prüfer* prüf
             }
         }
         TEST_ANNAHME(gefunden, (char*)liste[i].name);
+    }
+
+    spf_lsp_server_zerstören(&server);
+    bis_speicher_arena_zerstören(&sp);
+    return prüfung_ergebnis_erfolg();
+}
+
+// --- Umbauten -----------------------------------------------------------------------------------
+
+typedef struct QS_umbau_t
+{
+    const char* quelle; // `⟦…⟧` ist die Markierung (leer: der Cursor)
+    const char* soll;   // erwarteter Text danach; NULL: nicht angeboten
+    const char* titel;  // muss im Titel vorkommen; NULL: egal
+} QS_umbau_t;
+
+static w32
+qs_lsp_umbau(BIS_speicher_t* sp, SPF_lsp_server_t* server, const char* art, const QS_umbau_t* fall)
+{
+    const char* auf = strstr(fall->quelle, "⟦");
+    const char* zu = strstr(fall->quelle, "⟧");
+    if (auf == NULL || zu == NULL)
+    {
+        return false;
+    }
+    g64 klammer = (g64)strlen("⟦");
+    g32 von = (g32)(auf - fall->quelle);
+    g32 bis = (g32)(zu - auf - klammer) + von;
+    char* quelle = sp->Anfordern(sp, (g64)strlen(fall->quelle) + 1);
+    snprintf(quelle, strlen(fall->quelle) + 1, "%.*s%.*s%s",
+        (int)von, fall->quelle, (int)(bis - von), auf + klammer, zu + strlen("⟧"));
+
+    const char* uri = "file:///virt/umbau.sss";
+    SPF_lsp_dokument_t* dok = qs_lsp_dokument_öffnen(sp, server, uri, bis_text(quelle));
+    // Nur der Fall »fehlerhafte Datei« darf Fehler haben
+    if (qs_lsp_fehlerzahl(dok) != 0 && (fall->soll != NULL || strstr(quelle, "gibt_es_nicht") == NULL))
+    {
+        printf("\n  Quelle hat Fehler: %s\n", quelle);
+        return false;
+    }
+
+    SPF_quelle_position_t a = spf_quelle_position(dok->quelle, von);
+    SPF_quelle_position_t b = spf_quelle_position(dok->quelle, bis);
+    char frage[1024];
+    snprintf(frage, sizeof(frage),
+        "{\"jsonrpc\":\"2.0\",\"id\":7,\"method\":\"textDocument/codeAction\",\"params\":{\"textDocument\":{"
+        "\"uri\":\"%s\"},\"range\":{\"start\":{\"line\":%d,\"character\":%d},\"end\":{\"line\":%d,"
+        "\"character\":%d}},\"context\":{\"diagnostics\":[],\"only\":[\"%s\"]}}}", uri,
+        (int)a.zeile - 1, (int)a.spalte_utf16 - 1, (int)b.zeile - 1, (int)b.spalte_utf16 - 1, art);
+    BIS_json_wert_t* liste = bis_json_objekt_feld(qs_lsp_senden(sp, server, frage), "result");
+
+    const BIS_json_wert_t* angebot = NULL;
+    BIS_text_t titel = bis_text("");
+    for (g64 i = 0; i < bis_json_feld_anzahl(liste); ++i)
+    {
+        BIS_json_wert_t* eintrag = bis_json_feld_element(liste, i);
+        if (strcmp(bis_json_text_wert(bis_json_objekt_feld(eintrag, "kind")).daten, art) == 0)
+        {
+            angebot = eintrag;
+            titel = bis_json_text_wert(bis_json_objekt_feld(eintrag, "title"));
+        }
+    }
+    if (fall->soll == NULL)
+    {
+        if (angebot != NULL)
+        {
+            printf("\n  Dürfte nicht angeboten werden: %s\n%s\n", titel.daten, quelle);
+        }
+        return angebot == NULL;
+    }
+    if (angebot == NULL)
+    {
+        printf("\n  Nicht angeboten:\n%s\n", fall->quelle);
+        return false;
+    }
+    if (fall->titel != NULL && strstr(titel.daten, fall->titel) == NULL)
+    {
+        printf("\n  Titel »%s« ohne »%s«:\n%s\n", titel.daten, fall->titel, fall->quelle);
+        return false;
+    }
+    BIS_text_t neu = qs_lsp_anwenden(sp, dok, bis_json_objekt_feld(
+        bis_json_objekt_feld(bis_json_objekt_feld(angebot, "edit"), "changes"), uri));
+    if (strcmp(neu.daten, fall->soll) != 0)
+    {
+        printf("\n  Erwartet:\n%s\n  Erhalten:\n%s\n", fall->soll, neu.daten);
+        return false;
+    }
+    dok = qs_lsp_dokument_öffnen(sp, server, uri, neu);
+    return qs_lsp_fehlerzahl(dok) == 0;
+}
+
+#define QS_F "F || (a | G32) -> G32 { ergo a. }\n"
+#define QS_A(RUMPF) QS_F "A || (a | G32; b | G32) -> G32\n{\n" RUMPF "}\n"
+
+Prüfung_Ergebnis
+lsp_prüfer_umbauten_prüfen(SPF_schöpfer_t* schöpfer, LSP_Prüfer* prüfer)
+{
+    (void)prüfer;
+    BIS_speicher_t sp = bis_speicher_arena(BIS_SPEICHER_MERKMAL_0);
+    SPF_lsp_server_t server;
+    spf_lsp_server_init(&server, schöpfer->bs, 1);
+    qs_lsp_senden(&sp, &server, "{\"jsonrpc\":\"2.0\",\"id\":1,\"method\":\"initialize\",\"params\":{}}");
+
+    static const QS_umbau_t ziehen[] = {
+        // Klammern gehören dazu oder nicht
+        { QS_A("    ergo ⟦(a + b)⟧ * 2.\n"), QS_A("    neu |= a + b.\n    ergo neu * 2.\n"), NULL },
+        { QS_A("    ergo (⟦a + b⟧) * 2.\n"), QS_A("    neu |= a + b.\n    ergo neu * 2.\n"), NULL },
+        // Der Typ wird ausgeschrieben, wenn er sonst ein anderer wäre
+        { "A || (n | G64) -> G64\n{\n    summe | G64 = n + ⟦1000⟧.\n    ergo summe.\n}\n",
+          "A || (n | G64) -> G64\n{\n    neu | G64 = 1000.\n    summe | G64 = n + neu.\n    ergo summe.\n}\n", NULL },
+        // Ein Literal rechnet im Typ seiner Umgebung; `neu |= 0,1.` wäre ein D32
+        { "A || (e | D64) -> D64\n{\n    ergo e + ⟦0,1⟧.\n}\n",
+          "A || (e | D64) -> D64\n{\n    neu | D64 = 0,1.\n    ergo e + neu.\n}\n", NULL },
+        { "A || () -> D64\n{\n    ergo ⟦0,1⟧.\n}\n", "A || () -> D64\n{\n    neu | D64 = 0,1.\n    ergo neu.\n}\n", NULL },
+        { "A || () -> D64\n{\n    x | D64 = ⟦0,1⟧ * 3,0.\n    ergo x.\n}\n",
+          "A || () -> D64\n{\n    neu | D64 = 0,1.\n    x | D64 = neu * 3,0.\n    ergo x.\n}\n", NULL },
+        { "A || () -> D64\n{\n    ergo ⟦0,1 + 0,1⟧.\n}\n", "A || () -> D64\n{\n    neu | D64 = 0,1 + 0,1.\n    ergo neu.\n}\n", NULL },
+        { "F || (a | D64) -> D64 { ergo a. }\nA || () -> D64\n{\n    ergo F(⟦0,1 + 0,1⟧).\n}\n", NULL, NULL },
+        // Eine ganze Anweisung, ein Typname, eine Konstante ohne feste Umgebung
+        { QS_A("    ⟦F(a)⟧.\n    ergo 0.\n"), NULL, NULL },
+        { "S || variante { Gut. Schlecht. }\nA || () -> S\n{\n    ergo ⟦S⟧/Gut.\n}\n", NULL, NULL },
+        { "PI || 3,14159.\nF || (a | D64) -> D64 { ergo a. }\nA || () -> D64\n{\n    ergo F(⟦PI⟧).\n}\n", NULL, NULL },
+        // Zahlen unter sich rechnen in G32
+        { "A || () -> N8\n{\n    x | N8 = ⟦250⟧ +% 10.\n    ergo x.\n}\n", NULL, NULL },
+        { "A || (g | N8) -> Bool\n{\n    ergo ⟦g +% 10⟧ == 4.\n}\n", NULL, NULL },
+        { "A || (g | N8) -> Bool\n{\n    ergo g +% ⟦10⟧ == 4.\n}\n", NULL, NULL },
+        { "A || (g | N8) -> N8\n{\n    u | N8 = ⟦g +% 10⟧.\n    ergo u.\n}\n",
+          "A || (g | N8) -> N8\n{\n    neu |= g +% 10.\n    u | N8 = neu.\n    ergo u.\n}\n", NULL },
+        // Alle Vorkommen der Anweisung
+        { QS_A("    ergo ⟦a * b⟧ + a*b.\n"), QS_A("    neu |= a * b.\n    ergo neu + neu.\n"), "(2 Vorkommen)" },
+        // Die nächste Anweisung bleibt
+        { QS_A("    c |= ⟦a * b⟧.\n    ergo c + a * b.\n"), QS_A("    neu |= a * b.\n    c |= neu.\n    ergo c + a * b.\n"), NULL },
+        // Aufrufe werden nicht zusammengelegt
+        { QS_A("    ergo ⟦F(a)⟧ + F(a).\n"), QS_A("    neu |= F(a).\n    ergo neu + F(a).\n"), "(1 von 2 Vorkommen)" },
+        // Was nach einem Aufruf steht, liefe vor ihm
+        { QS_A("    ergo F(a) + ⟦a * 2⟧.\n"), NULL, NULL },
+        { QS_A("    ergo ⟦a + 1⟧ + F(a).\n"), QS_A("    neu |= a + 1.\n    ergo neu + F(a).\n"), NULL },
+        // Ein vorgezogener Aufruf darf vorher Gelesenes nicht ändern können
+        { QS_A("    ergo a + ⟦F(b)⟧.\n"), QS_A("    neu |= F(b).\n    ergo a + neu.\n"), NULL },
+        { "z | G32 = 1.\nÄndere || () -> G32 { z = 2. ergo 1. }\nA || () -> G32\n{\n    ergo z + ⟦Ändere()⟧.\n}\n", NULL, NULL },
+        { "Setze || (p | *G32) -> G32 { *p = 2. ergo 1. }\nA || () -> G32\n{\n    x | G32 = 1.\n    ergo x + ⟦Setze(&x)⟧.\n}\n", NULL, NULL },
+        // Nur manchmal oder mehrfach ausgewertet
+        { QS_A("    wenn b != 0 ∧ ⟦a : b⟧ > 1 { ergo 1. }\n    ergo 0.\n"), NULL, NULL },
+        { QS_A("    i | G32 = 0.\n    solange i < ⟦a + b⟧ { i += 1. }\n    ergo i.\n"), NULL, NULL },
+        { QS_A("    wenn a == 0 { ergo 1. } sonst wenn ⟦b : a⟧ == 1 { ergo 2. }\n    ergo 0.\n"), NULL, NULL },
+        { QS_A("    wenn ⟦a + b⟧ == 0 { ergo 1. }\n    ergo 0.\n"),
+          QS_A("    neu |= a + b.\n    wenn neu == 0 { ergo 1. }\n    ergo 0.\n"), NULL },
+        // Orte sind keine Werte
+        { "P || schablone { x | G32. }\nA || () -> G32\n{\n    p | P.\n    ⟦p/x⟧ = 1.\n    ergo p/x.\n}\n", NULL, NULL },
+        { "Setze || (p | *G32) { *p = 2. }\nA || () -> G32\n{\n    x | G32 = 1.\n    Setze(&⟦x⟧).\n    ergo x.\n}\n", NULL, NULL },
+        { "P || schablone { x | G32. }\nimpl P { Zähle || (*ego) { ego/x += 1. } }\nA || () -> G32\n{\n    p | P.\n    ⟦p⟧/Zähle().\n    ergo p/x.\n}\n", NULL, NULL },
+        // Kein Ausdruck, kein freier Name, fehlerhafte Datei
+        { QS_A("    ergo ⟦a +⟧ b.\n"), NULL, NULL },
+        { QS_A("    neu |= 1.\n    ergo ⟦a + b⟧ + neu.\n"), QS_A("    neu |= 1.\n    neu2 |= a + b.\n    ergo neu2 + neu.\n"), NULL },
+        { QS_A("    ergo ⟦a + b⟧ + gibt_es_nicht.\n"), NULL, NULL },
+        // In einer Zeile
+        { "A || (a | G32) -> G32 { ergo ⟦a + 1⟧. }\n", "A || (a | G32) -> G32 { neu |= a + 1. ergo neu. }\n", NULL },
+        // Mehrere Rückgaben
+        { "T || (a | G32) -> (G32; G32) { ergo a; a. }\nA || () -> (G32; G32)\n{\n    ergo ⟦T(1)⟧.\n}\n", NULL, NULL },
+    };
+    for (size_t i = 0; i < sizeof(ziehen) / sizeof(ziehen[0]); ++i)
+    {
+        if (!qs_lsp_umbau(&sp, &server, "refactor.extract", &ziehen[i])) { printf("\n  ziehen %d\n", (int)i); TEST_ANNAHME(false, "Herausziehen"); }
+    }
+
+    static const QS_umbau_t setzen[] = {
+        // Von der Deklaration oder einer Verwendung aus, mit Klammern
+        { QS_A("    ⟦⟧x |= a + b.\n    ergo x * 2.\n"), QS_A("    ergo (a + b) * 2.\n"), "»x«" },
+        { QS_A("    x |= a + b.\n    ergo ⟦⟧x * 2.\n"), QS_A("    ergo (a + b) * 2.\n"), NULL },
+        { QS_A("    ⟦⟧x | G32 = 5.\n    ergo x + x.\n"), QS_A("    ergo 5 + 5.\n"), NULL },
+        { QS_A("    ⟦⟧x |= a + b.    ## bleibt\n    ergo F(x).\n"), QS_A("    ## bleibt\n    ergo F(a + b).\n"), NULL },
+        { "A || (a | G32) -> G32 { ⟦⟧x |= a + 1. ergo x. }\n", "A || (a | G32) -> G32 { ergo a + 1. }\n", NULL },
+        // Geändert, Adresse genommen, Aufruf im Anfangswert, nie verwendet, Parameter
+        { QS_A("    ⟦⟧x |= a.\n    x = 2.\n    ergo x.\n"), NULL, NULL },
+        { "Setze || (p | *G32) { *p = 2. }\nA || () -> G32\n{\n    ⟦⟧x | G32 = 1.\n    Setze(&x).\n    ergo x.\n}\n", NULL, NULL },
+        { QS_A("    ⟦⟧x |= F(a).\n    ergo x.\n"), NULL, NULL },
+        { QS_A("    ⟦⟧x |= a.\n    ergo b.\n"), NULL, NULL },
+        { QS_A("    ergo ⟦⟧a.\n"), NULL, NULL },
+        // Der Anfangswert liest, was sich danach ändert
+        { QS_A("    y |= a.\n    ⟦⟧x |= y.\n    y = 2.\n    ergo x + y.\n"), NULL, NULL },
+        { QS_A("    y |= a.\n    s |= b.\n    ⟦⟧x |= y.\n    für i | 0..3 { s += x. y += 1. }\n    ergo s.\n"), NULL, NULL },
+        { "z | G32 = 1.\nÄndere || () { z = 2. }\nA || () -> G32\n{\n    ⟦⟧x |= z.\n    Ändere().\n    ergo x.\n}\n", NULL, NULL },
+        { "z | G32 = 1.\nA || () -> G32\n{\n    ⟦⟧x |= z.\n    ergo x.\n}\n",
+          "z | G32 = 1.\nA || () -> G32\n{\n    ergo z.\n}\n", NULL },
+        // Die eingesetzte Dezimalzahl rechnete genauer als die Variable
+        { "A || (e | D64) -> D64\n{\n    ⟦⟧x |= 0,1.\n    ergo e + x.\n}\n", NULL, NULL },
+        { "A || () -> D64\n{\n    ⟦⟧x |= 0,1.\n    y | D64 = x + x.\n    ergo y.\n}\n", NULL, NULL },
+        { "A || (e | D64) -> D64\n{\n    ⟦⟧x | D64 = 0,1.\n    ergo e + x.\n}\n", "A || (e | D64) -> D64\n{\n    ergo e + 0,1.\n}\n", NULL },
+        { "A || () -> D64\n{\n    ⟦⟧x |= 0,1.\n    ergo x.\n}\n", NULL, NULL },
+        { "A || () -> D64\n{\n    ⟦⟧x |= 0,1.\n    ergo x + x.\n}\n", NULL, NULL },
+        { "A || (n | G64) -> G64\n{\n    ⟦⟧x | G64 = 1000.\n    ergo n + x.\n}\n",
+          "A || (n | G64) -> G64\n{\n    ergo n + 1000.\n}\n", NULL },
+        { QS_A("    ⟦⟧x |= 5.\n    ergo F(x).\n"), QS_A("    ergo F(5).\n"), NULL },
+        { "A || () -> N8\n{\n    ⟦⟧x | N8 = 250.\n    y | N8 = x +% 10.\n    ergo y.\n}\n", NULL, NULL },
+        { QS_A("    ⟦⟧x | G32 = 16bFF000000.\n    ergo F(x).\n"), NULL, NULL },
+        { "A || (g | N8) -> Bool\n{\n    ⟦⟧u | N8 = g +% 10.\n    ergo u == 4.\n}\n", NULL, NULL },
+        { "A || (g | N8) -> Bool\n{\n    ⟦⟧u | N8 = 250.\n    ergo u +% g == 4.\n}\n", NULL, NULL },
+        // Ohne den Typ der Variable rechnete die Stelle anders
+        { "A || () -> G64\n{\n    ⟦⟧x | G64 = 100000.\n    y |= x * x.\n    ergo y.\n}\n", NULL, NULL },
+        // Was anhalten kann, muss weiterhin ausgewertet werden
+        { QS_A("    ⟦⟧x |= a : b.\n    wenn a > 0 { ergo x. }\n    ergo 0.\n"), NULL, NULL },
+        { QS_A("    ⟦⟧x |= a : b.\n    ergo x.\n"), QS_A("    ergo a : b.\n"), NULL },
+    };
+    for (size_t i = 0; i < sizeof(setzen) / sizeof(setzen[0]); ++i)
+    {
+        if (!qs_lsp_umbau(&sp, &server, "refactor.inline", &setzen[i])) { printf("\n  setzen %d\n", (int)i); TEST_ANNAHME(false, "Einsetzen"); }
     }
 
     spf_lsp_server_zerstören(&server);
