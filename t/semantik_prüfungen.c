@@ -1898,6 +1898,32 @@ semantik_prüfer_vertrag_impl_und_generiks_prüfen(SPF_schöpfer_t* schöpfer, S
             "Ein Alias-Kreis ohne Ende bleibt ein Fehler");
     }
 
+    // 12. Jenseits von SEM_MAX_LAYOUT_KETTE warten Zeigerziele noch, während Rümpfe schon geprüft
+    // werden: der Zugriff legt sie aus (sss-sax)
+    enum { GLIEDER = SEM_MAX_LAYOUT_KETTE + 36 };
+    static char kette[GLIEDER * 256];
+    n64 länge = 0;
+    for (g32 k = 0; k < GLIEDER; ++k)
+    {
+        char nachfolger[64] = "";
+        char rumpf[128] = "ergo ego/v.";
+        if (k + 1 < GLIEDER)
+        {
+            snprintf(nachfolger, sizeof(nachfolger), "n | *K%d[T]. m | [*]K%d[T]. ", k + 1, k + 1);
+            snprintf(rumpf, sizeof(rumpf), "a |= *ego/n. b |= ego/m[0]. ergo a/v + b/v + (*ego/n)/v.");
+        }
+        länge += (n64)snprintf(kette + länge, sizeof(kette) - länge,
+            "K%d || [T] schablone { %sv | G32. w | T. }\n"
+            "impl[T] K%d[T] { Lies || (*ego) -> G32 { %s } }\n",
+            k, nachfolger, k, rumpf);
+    }
+    snprintf(kette + länge, sizeof(kette) - länge,
+        "Ausführen || () -> G32 { k | K0[N64] = undefiniert. ergo k/v. }\n");
+    SYN_asb_t* asb_kette = semantik_prüfer_asb_erstellen(schöpfer, bis_text(kette));
+    SEM_t* sem_kette = semantik_prüfer_semantik_ausführen(schöpfer, asb_kette, true);
+    TEST_ANNAHME_GL_G32(0, bis_feld_anzahl(sem_kette->diagnostik->meldungen),
+        "Eine lange Kette aus Zeigerzielen muss vollständig ausgelegt werden");
+
     return prüfung_ergebnis_erfolg();
 }
 
