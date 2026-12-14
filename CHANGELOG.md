@@ -6,6 +6,8 @@ Das Format orientiert sich an [Keep a Changelog](https://keepachangelog.com/de/1
 
 ## [Unreleased]
 
+## [0.28.0] - 2026-12-14
+
 ### Hinzugefügt
 - **Beispielspiel Snake (`sss-49r`):** `d/beispiel_snake.sss` spielt Snake in einem Fenster, gezeichnet mit `Zeichner2D` über D3D12, nativ und in der VM. Ohne D3D12 wird auf dem Rechner gezeichnet; flüssig ist das nur nativ.
 - **Language-Server: Umbauten (`sss-y7s.1`, `sss-y7s.2`):** `textDocument/codeAction` zieht den markierten Ausdruck in eine Variable heraus (`refactor.extract`, alle Vorkommen in derselben Anweisung) und setzt eine lokale Variable an ihren Verwendungen ein (`refactor.inline`). Angeboten wird nur, was das Verhalten nicht ändern kann. Beispiel `d/beispiel_lsp_umbauten.sss`.
@@ -512,7 +514,8 @@ Das Format orientiert sich an [Keep a Changelog](https://keepachangelog.com/de/1
   - Typisierte SSA-IR mit Verifier, Erstellungszeit-Ausführung (`#!`) mit Fuel-Limit, Register-Bytecode-VM und interaktives REPL (`--repl`).
   - 193 automatisierte Prüfungen in `t/qs.c` (grün unter Standard-Build und ASan/UBSan).
 
-[Unreleased]: https://github.com/Urquelle/sss/compare/v0.27.0...HEAD
+[Unreleased]: https://github.com/Urquelle/sss/compare/v0.28.0...HEAD
+[0.28.0]: https://github.com/Urquelle/sss/compare/v0.27.0...v0.28.0
 [0.27.0]: https://github.com/Urquelle/sss/compare/v0.26.0...v0.27.0
 [0.26.0]: https://github.com/Urquelle/sss/compare/v0.25.0...v0.26.0
 [0.25.0]: https://github.com/Urquelle/sss/compare/v0.24.0...v0.25.0
