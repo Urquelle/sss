@@ -821,6 +821,7 @@ Alle Kernfeatures lassen sich direkt mit dem Ersteller ausführen:
 | [`d/beispiel_fenster.sss`](d/beispiel_fenster.sss) | `std/fenster.sss`: Fenster zum Malen mit Maus und Tastatur (Windows, Linux mit X11) | `e/sss d/beispiel_fenster.sss` |
 | [`d/beispiel_grafik.sss`](d/beispiel_grafik.sss) | `std/grafik`: Grafikeinheit mit Software-Rasterer, Ausgabe als Zeichen | `e/sss d/beispiel_grafik.sss` |
 | [`d/beispiel_zeichner2d.sss`](d/beispiel_zeichner2d.sss) | `std/grafik/zeichner2d`: Formen, Sprites und Schrift | `e/sss d/beispiel_zeichner2d.sss` |
+| [`d/beispiel_schrift.sss`](d/beispiel_schrift.sss) | `std/grafik/schrift`: TrueType (`.ttf`), OpenType (`.otf`), Rasterung & `Schriftatlas` über `Zeichner2D` | `e/sss d/beispiel_schrift.sss` |
 | [`d/beispiel_wuerfel.sss`](d/beispiel_wuerfel.sss) | `std/grafik`: sich drehender Würfel im Fenster (Windows, Linux; nativ) | `e/sss --backend x64 -o e/wuerfel.exe d/beispiel_wuerfel.sss` |
 | [`d/beispiel_snake.sss`](d/beispiel_snake.sss) | Spiel Snake im Fenster, gezeichnet mit D3D12 | `e/sss d/beispiel_snake.sss` |
 | [`d/beispiel_bild.sss`](d/beispiel_bild.sss) | `std/grafik/bild.sss`: Pixel, BMP und PPM | `e/sss d/beispiel_bild.sss` |
@@ -889,7 +890,7 @@ Alle Kernfeatures lassen sich direkt mit dem Ersteller ausführen:
 | `b/sss.c` | Ausführbarer Einstiegspunkt (Unity-Build, inkl. `--backend x64`, `-o`, `-c`, `--bib`, `--dekl`, `--lsp`, `--syntax vim|json` & `--threads <N>`) |
 | `t/qs.c` | Vollständige Qualitätssicherung (306 Tests inkl. Standardbibliothek Stufe 1 & H1/H2/H3/H5, Werkbank, x86-64-Backend & VM-Parität, Nebenläufigkeit, paralleler Pipeline, JSON, LSP, SSA-Optimierung, Hook-/Ereignis-System, Fuzz-Corpus-Replay & 500 Mutationen, Unity-Build) |
 | `t/fuzz/` | LibFuzzer-Harness (`fuzz_pipeline.c`) & Seed-/Regression-Corpus (`t/fuzz/corpus/`) |
-| `d/std/` | Standardbibliothek (`kern.sss`, `speicher.sss`, `ea.sss`, `parallel.sss`, `atomar.sss`, `selbst.sss`, `ersteller.sss`, `c.sss`) |
+| `d/std/` | Standardbibliothek (`kern.sss`, `speicher.sss`, `ea.sss`, `sammlung.sss`, `text.sss`, `datei.sss`, `pfad.sss`, `zeit.sss`, `system.sss`, `mathe.sss`, `zufall.sss`, `json.sss`, `prüf.sss`, `fenster.sss`, `grafik/` inkl. `bild.sss`, `einheit.sss`, `software.sss`, `d3d12.sss`, `hlsl.sss`, `zeichner2d.sss`, `schrift.sss`, `parallel.sss`, `atomar.sss`, `selbst.sss`, `ersteller.sss`, `c.sss`) |
 
 ---
 

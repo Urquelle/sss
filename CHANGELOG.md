@@ -4,9 +4,10 @@ Alle wesentlichen Änderungen am **SSS**-Ersteller, der Bytecode-VM, der Standar
 
 Das Format orientiert sich an [Keep a Changelog](https://keepachangelog.com/de/1.1.0/), und Releases folgen [Semantic Versioning](https://semver.org/lang/de/).
 
-## [Unreleased]
+## [0.29.0] - 2026-12-14
 
 ### Hinzugefügt
+- **`std/grafik/schrift.sss` — TrueType (`.ttf`), OpenType (`.otf`) und `Schriftatlas`:** reines SSS-Modul ohne Betriebssystem-Aufrufe (läuft in der VM, nativ und in WebAssembly). Liest SFNT-Tabellen und Sammlungen (`.ttc`/`.otc`), `cmap` (Formate 0, 4, 6 und 12 inkl. Emojis), `hmtx`, Unterschneidung über `kern` (Format 0) und `GPOS` (PairPos Format 1 & 2), TrueType-Umrisse (`glyf`/`loca` inkl. quadratischer Bézierkurven und zusammengesetzter Glyphen für Umlaute) sowie OpenType-CFF-Umrisse (`CFF `-Type-2-Charstrings inkl. kubischer Bézierkurven, globaler/lokaler Subroutinen und `FDSelect`). Rastert kantengeglättet per analytischer Flächenabdeckung (`RastereGlyphe`, `RastereZeichen`, `RastereText`) und zeichnet über einen mehrseitigen GPU-`Schriftatlas` samt `Zeichner2D` auf jeder `Grafikeinheit` (`Softwaregrafikeinheit` und `D3D12Grafikeinheit`). Beispiel `d/beispiel_schrift.sss`.
 - **Logo und Versionsanzeige (`sss-mhs`):** README und Dokumentation zeigen das SSS-Logo, auch als Symbol im Browser-Tab; die Dokumentation nennt in der Kopfzeile jeder Seite die Version des Erstellers (beim Bauen aus `q/spf/version.h` gelesen).
 
 ## [0.28.0] - 2026-12-14

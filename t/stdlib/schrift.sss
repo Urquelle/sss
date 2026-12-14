@@ -1,0 +1,1033 @@
+## Prüfprogramm (t/stdlib_prüfungen.c): std/grafik/schrift — TTF, OTF, Rasterung & Schriftatlas
+
+#lade "std/grafik/software.sss"
+#lade "std/grafik/d3d12.sss"
+#lade "std/grafik/schrift.sss"
+#lade "std/prüf.sss"
+
+## ---------------------------------------------------------------------------
+## Helfer zum Zusammenbauen gültiger SFNT-, TTF-, TTC- und OTF-Testdateien
+## ---------------------------------------------------------------------------
+
+SchreibeN8 || (ziel | *Liste[N8]; v | N32)
+{
+    ziel/Anhängen(N8(v % 256)).
+}
+
+SchreibeN16 || (ziel | *Liste[N8]; v | N32)
+{
+    ziel/Anhängen(N8((v : 256) % 256)).
+    ziel/Anhängen(N8(v % 256)).
+}
+
+SchreibeG16 || (ziel | *Liste[N8]; v | G32)
+{
+    u | N32 = N32(v).
+    wenn v < 0 { u = N32(v + 65536). }
+    SchreibeN16(ziel; u).
+}
+
+SchreibeN32 || (ziel | *Liste[N8]; v | N32)
+{
+    ziel/Anhängen(N8((v |> 24) % 256)).
+    ziel/Anhängen(N8((v |> 16) % 256)).
+    ziel/Anhängen(N8((v |> 8) % 256)).
+    ziel/Anhängen(N8(v % 256)).
+}
+
+SchreibeTag || (ziel | *Liste[N8]; t | Text)
+{
+    bytes | []N8 = { /daten = t/daten; /länge = t/länge }.
+    für i | N64(0)..4 { ziel/Anhängen(bytes[i]). }
+}
+
+SfTabelle || schablone
+{
+    tag   | Text.
+    daten | Liste[N8].
+}
+
+## Verpackt Tabellen in eine gültige SFNT-Datei (`kennung` = 0x00010000 für TTF oder 'OTTO' für OTF)
+BaueSfnt || (kennung | N32; tabellen | []SfTabelle) -> Liste[N8]
+{
+    erg | Liste[N8].
+    n | N64 = tabellen/länge.
+    SchreibeN32(&erg; kennung).
+    SchreibeN16(&erg; N32(n)).
+    SchreibeN16(&erg; 0).
+    SchreibeN16(&erg; 0).
+    SchreibeN16(&erg; 0).
+
+    versatz | N64 = 12 + n * 16.
+    für i | N64(0)..n
+    {
+        SchreibeTag(&erg; tabellen[i]/tag).
+        SchreibeN32(&erg; 0).
+        SchreibeN32(&erg; N32(versatz)).
+        SchreibeN32(&erg; N32(tabellen[i]/daten/länge)).
+        gepolstert | N64 = (tabellen[i]/daten/länge + 3) : 4 * 4.
+        versatz += gepolstert.
+    }
+    für i | N64(0)..n
+    {
+        erg/AnhängenAlle(tabellen[i]/daten/Sicht()).
+        solange erg/länge % 4 != 0 { erg/Anhängen(0). }
+    }
+    ergo erg.
+}
+
+BaueHead || (em | N32; loca_lang | Bool) -> Liste[N8]
+{
+    erg | Liste[N8].
+    für i | N64(0)..54 { erg/Anhängen(0). }
+    s | []N8 = erg/Sicht().
+    ## unitsPerEm bei 18
+    s[18] = N8((em : 256) % 256).
+    s[19] = N8(em % 256).
+    ## indexToLocFormat bei 50
+    wenn loca_lang { s[51] = 1. }
+    ergo erg.
+}
+
+BaueMaxp || (glyphen | N32; cff | Bool) -> Liste[N8]
+{
+    erg | Liste[N8].
+    wenn cff { SchreibeN32(&erg; 20480). }       ## 0x00005000 (Version 0.5)
+    sonst    { SchreibeN32(&erg; 65536). }       ## 0x00010000 (Version 1.0)
+    SchreibeN16(&erg; glyphen).
+    wenn ¬cff
+    {
+        für i | N64(0)..26 { erg/Anhängen(0). }
+    }
+    ergo erg.
+}
+
+BaueHhea || (ober | G32; unter | G32; abstand | G32; hmetriken | N32) -> Liste[N8]
+{
+    erg | Liste[N8].
+    SchreibeN32(&erg; 65536).
+    SchreibeG16(&erg; ober).
+    SchreibeG16(&erg; unter).
+    SchreibeG16(&erg; abstand).
+    für i | N64(0)..24 { erg/Anhängen(0). }
+    SchreibeN16(&erg; hmetriken).
+    ergo erg.
+}
+
+BaueHmtx || (vorschübe | []N32; lsbs | []G32) -> Liste[N8]
+{
+    erg | Liste[N8].
+    für i | N64(0)..vorschübe/länge
+    {
+        SchreibeN16(&erg; vorschübe[i]).
+        SchreibeG16(&erg; lsbs[i]).
+    }
+    ergo erg.
+}
+
+## cmap Format 4 (Windows Unicode BMP) für eine sortierte Liste aus (codepunkt; gid)
+BaueCmapFormat4 || (codes | []N32; gids | []N32) -> Liste[N8]
+{
+    t | Liste[N8].
+    SchreibeN16(&t; 0).
+    SchreibeN16(&t; 1).
+    ## Platform 3, Encoding 1, Offset 12
+    SchreibeN16(&t; 3).
+    SchreibeN16(&t; 1).
+    SchreibeN32(&t; 12).
+
+    seg_zahl | N64 = codes/länge + 1.
+    seg_x2 | N32 = N32(seg_zahl * 2).
+    u_länge | N32 = N32(16 + seg_zahl * 8).
+    SchreibeN16(&t; 4).
+    SchreibeN16(&t; u_länge).
+    SchreibeN16(&t; 0).
+    SchreibeN16(&t; seg_x2).
+    SchreibeN16(&t; 2).
+    SchreibeN16(&t; 0).
+    SchreibeN16(&t; 0).
+
+    ## endCode
+    für i | N64(0)..codes/länge { SchreibeN16(&t; codes[i]). }
+    SchreibeN16(&t; 65535).
+    ## reservedPad
+    SchreibeN16(&t; 0).
+    ## startCode
+    für i | N64(0)..codes/länge { SchreibeN16(&t; codes[i]). }
+    SchreibeN16(&t; 65535).
+    ## idDelta
+    für i | N64(0)..codes/länge { SchreibeG16(&t; G32(gids[i]) - G32(codes[i])). }
+    SchreibeG16(&t; 1).
+    ## idRangeOffset
+    für i | N64(0)..seg_zahl { SchreibeN16(&t; 0). }
+    ergo t.
+}
+
+## cmap Format 12 (Windows Full Unicode) für sortierte (codepunkt; gid)
+BaueCmapFormat12 || (codes | []N32; gids | []N32) -> Liste[N8]
+{
+    t | Liste[N8].
+    SchreibeN16(&t; 0).
+    SchreibeN16(&t; 1).
+    ## Platform 3, Encoding 10, Offset 12
+    SchreibeN16(&t; 3).
+    SchreibeN16(&t; 10).
+    SchreibeN32(&t; 12).
+
+    u_länge | N32 = N32(16 + codes/länge * 12).
+    SchreibeN16(&t; 12).
+    SchreibeN16(&t; 0).
+    SchreibeN32(&t; u_länge).
+    SchreibeN32(&t; 0).
+    SchreibeN32(&t; N32(codes/länge)).
+    für i | N64(0)..codes/länge
+    {
+        SchreibeN32(&t; codes[i]).
+        SchreibeN32(&t; codes[i]).
+        SchreibeN32(&t; gids[i]).
+    }
+    ergo t.
+}
+
+## Einfache TrueType-Glyphe aus Konturen (je Punkt: x, y, auf_kurve)
+TtfPkt || schablone { x, y | G32. auf | Bool. }
+
+BaueTtfEinfach || (endpunkte | []N32; punkte | []TtfPkt) -> Liste[N8]
+{
+    g | Liste[N8].
+    SchreibeG16(&g; G32(endpunkte/länge)).
+    SchreibeG16(&g; 0). SchreibeG16(&g; 0). SchreibeG16(&g; 1000). SchreibeG16(&g; 1000).
+    für i | N64(0)..endpunkte/länge { SchreibeN16(&g; endpunkte[i]). }
+    SchreibeN16(&g; 0).   ## keine Instruktionen
+    ## Flags: 16-Bit-Deltas (Bit 1=0, Bit 4=0, Bit 2=0, Bit 5=0), Bit 0 = auf_kurve
+    für i | N64(0)..punkte/länge
+    {
+        f | N32 = 0.
+        wenn punkte[i]/auf { f = 1. }
+        SchreibeN8(&g; f).
+    }
+    px | G32 = 0.
+    für i | N64(0)..punkte/länge
+    {
+        SchreibeG16(&g; punkte[i]/x - px).
+        px = punkte[i]/x.
+    }
+    py | G32 = 0.
+    für i | N64(0)..punkte/länge
+    {
+        SchreibeG16(&g; punkte[i]/y - py).
+        py = punkte[i]/y.
+    }
+    solange g/länge % 4 != 0 { g/Anhängen(0). }
+    ergo g.
+}
+
+## Zusammengesetzte TrueType-Glyphe aus zwei Komponenten mit XY-Versatz
+BaueTtfKomposit || (gid1 | N32; dx1 | G32; dy1 | G32; gid2 | N32; dx2 | G32; dy2 | G32) -> Liste[N8]
+{
+    g | Liste[N8].
+    SchreibeG16(&g; -1).
+    SchreibeG16(&g; 0). SchreibeG16(&g; 0). SchreibeG16(&g; 1000). SchreibeG16(&g; 1000).
+    ## ARG_1_AND_2_ARE_WORDS (1) + ARGS_ARE_XY_VALUES (2) + MORE_COMPONENTS (32) = 35
+    SchreibeN16(&g; 35).
+    SchreibeN16(&g; gid1).
+    SchreibeG16(&g; dx1).
+    SchreibeG16(&g; dy1).
+    ## Letzte Komponente: 1 + 2 = 3
+    SchreibeN16(&g; 3).
+    SchreibeN16(&g; gid2).
+    SchreibeG16(&g; dx2).
+    SchreibeG16(&g; dy2).
+    solange g/länge % 4 != 0 { g/Anhängen(0). }
+    ergo g.
+}
+
+## Baut eine vollständige Test-TTF-Schriftart:
+## GID 0: .notdef (kleines Quadrat), GID 1: ' ' (leer), GID 2: 'I' (Rechteck),
+## GID 3: 'O' (gekrümmte Raute/Kreis mit Loch, quadratische Bézierkurven inkl. impliziter Mittelpunkte),
+## GID 4: 'A' (Balken unten), GID 5: '¨' (zwei Punkte), GID 6: 'Ä' (Komposit aus A + ¨),
+## GID 7: 'V' (wie I, mit Kerning A+V = -120)
+BaueTestTtf || (loca_lang | Bool; vorschub_i | N32 = 400) -> Liste[N8]
+{
+    ## GID 0: .notdef (100..300 × 0..600)
+    ep0 | [1]N32 = { 3 }.
+    p0 | [4]TtfPkt = {
+        { /x = 100; /y = 0; /auf = wahr };
+        { /x = 100; /y = 600; /auf = wahr };
+        { /x = 300; /y = 600; /auf = wahr };
+        { /x = 300; /y = 0; /auf = wahr }
+    }.
+    g0 | Liste[N8] = BaueTtfEinfach(ep0; p0). final g0/Freigeben().
+
+    ## GID 1: Leerzeichen (leer)
+    g1 | Liste[N8]. final g1/Freigeben().
+
+    ## GID 2: 'I' — massives Rechteck x=100..300, y=0..800
+    ep2 | [1]N32 = { 3 }.
+    p2 | [4]TtfPkt = {
+        { /x = 100; /y = 0; /auf = wahr };
+        { /x = 100; /y = 800; /auf = wahr };
+        { /x = 300; /y = 800; /auf = wahr };
+        { /x = 300; /y = 0; /auf = wahr }
+    }.
+    g2 | Liste[N8] = BaueTtfEinfach(ep2; p2). final g2/Freigeben().
+
+    ## GID 3: 'O' — Außenkreis aus 4 Off-Curve-Ecken (implizite Mittelpunkte!), Innenloch gegenläufig
+    ep3 | [2]N32 = { 3; 7 }.
+    p3 | [8]TtfPkt = {
+        ## Außenkontur (Uhrzeigersinn, nur Off-Curve-Punkte -> echte quadratische Bézier-Schleife!)
+        { /x = 50;  /y = 0;   /auf = unwahr };
+        { /x = 50;  /y = 800; /auf = unwahr };
+        { /x = 750; /y = 800; /auf = unwahr };
+        { /x = 750; /y = 0;   /auf = unwahr };
+        ## Innenloch (Gegen-Uhrzeigersinn): 250..550 × 200..600
+        { /x = 250; /y = 200; /auf = wahr };
+        { /x = 550; /y = 200; /auf = wahr };
+        { /x = 550; /y = 600; /auf = wahr };
+        { /x = 250; /y = 600; /auf = wahr }
+    }.
+    g3 | Liste[N8] = BaueTtfEinfach(ep3; p3). final g3/Freigeben().
+
+    ## GID 4: 'A' — Balken x=50..550, y=0..500
+    ep4 | [1]N32 = { 3 }.
+    p4 | [4]TtfPkt = {
+        { /x = 50;  /y = 0;   /auf = wahr };
+        { /x = 50;  /y = 500; /auf = wahr };
+        { /x = 550; /y = 500; /auf = wahr };
+        { /x = 550; /y = 0;   /auf = wahr }
+    }.
+    g4 | Liste[N8] = BaueTtfEinfach(ep4; p4). final g4/Freigeben().
+
+    ## GID 5: '¨' — zwei kleine Quadrate bei y=0..150 (werden in Ä nach oben verschoben)
+    ep5 | [2]N32 = { 3; 7 }.
+    p5 | [8]TtfPkt = {
+        { /x = 100; /y = 0;   /auf = wahr };
+        { /x = 100; /y = 150; /auf = wahr };
+        { /x = 220; /y = 150; /auf = wahr };
+        { /x = 220; /y = 0;   /auf = wahr };
+        { /x = 380; /y = 0;   /auf = wahr };
+        { /x = 380; /y = 150; /auf = wahr };
+        { /x = 500; /y = 150; /auf = wahr };
+        { /x = 500; /y = 0;   /auf = wahr }
+    }.
+    g5 | Liste[N8] = BaueTtfEinfach(ep5; p5). final g5/Freigeben().
+
+    ## GID 6: 'Ä' — zusammengesetzt aus GID 4 ('A', 0; 0) und GID 5 ('¨', 0; 600)
+    g6 | Liste[N8] = BaueTtfKomposit(4; 0; 0; 5; 0; 600). final g6/Freigeben().
+
+    ## GID 7: 'V' — Balken x=50..450, y=0..800
+    ep7 | [1]N32 = { 3 }.
+    p7 | [4]TtfPkt = {
+        { /x = 50;  /y = 0;   /auf = wahr };
+        { /x = 50;  /y = 800; /auf = wahr };
+        { /x = 450; /y = 800; /auf = wahr };
+        { /x = 450; /y = 0;   /auf = wahr }
+    }.
+    g7 | Liste[N8] = BaueTtfEinfach(ep7; p7). final g7/Freigeben().
+
+    ## glyf & loca zusammenbauen
+    glyf | Liste[N8].
+    loca | Liste[N8].
+    versätze | [9]N32 = {}.
+    versätze[0] = 0.
+    glyf/AnhängenAlle(g0/Sicht()). versätze[1] = N32(glyf/länge).
+    glyf/AnhängenAlle(g1/Sicht()). versätze[2] = N32(glyf/länge).
+    glyf/AnhängenAlle(g2/Sicht()). versätze[3] = N32(glyf/länge).
+    glyf/AnhängenAlle(g3/Sicht()). versätze[4] = N32(glyf/länge).
+    glyf/AnhängenAlle(g4/Sicht()). versätze[5] = N32(glyf/länge).
+    glyf/AnhängenAlle(g5/Sicht()). versätze[6] = N32(glyf/länge).
+    glyf/AnhängenAlle(g6/Sicht()). versätze[7] = N32(glyf/länge).
+    glyf/AnhängenAlle(g7/Sicht()). versätze[8] = N32(glyf/länge).
+    für i | N64(0)..9
+    {
+        wenn loca_lang { SchreibeN32(&loca; versätze[i]). }
+        sonst { SchreibeN16(&loca; versätze[i] : 2). }
+    }
+
+    ## kern Format 0: Paar (4='A', 7='V') -> -120
+    kern | Liste[N8].
+    SchreibeN16(&kern; 0).   ## version
+    SchreibeN16(&kern; 1).   ## nTables
+    SchreibeN16(&kern; 0).   ## subtable version
+    SchreibeN16(&kern; 20).  ## length = 14 + 1*6
+    SchreibeN16(&kern; 1).   ## coverage: format 0, horizontal
+    SchreibeN16(&kern; 1).   ## nPairs
+    SchreibeN16(&kern; 6).   ## searchRange
+    SchreibeN16(&kern; 0).   ## entrySelector
+    SchreibeN16(&kern; 0).   ## rangeShift
+    SchreibeN16(&kern; 4).   ## left ('A')
+    SchreibeN16(&kern; 7).   ## right ('V')
+    SchreibeG16(&kern; -120).
+
+    codes | [7]N32 = { 32; 65; 73; 79; 86; 168; 196 }.
+    gids  | [7]N32 = { 1;  4;  2;  3;  7;  5;   6 }.
+    vorschübe | [8]N32 = { 400; 300; vorschub_i; 800; 600; 600; 600; 500 }.
+    lsbs      | [8]G32 = { 100; 0;   100;        50;  50;  100; 50;  50 }.
+
+    tab | [8]SfTabelle = {
+        { /tag = »cmap«; /daten = BaueCmapFormat4(codes; gids) };
+        { /tag = »glyf«; /daten = glyf };
+        { /tag = »head«; /daten = BaueHead(1000; loca_lang) };
+        { /tag = »hhea«; /daten = BaueHhea(800; -200; 100; 8) };
+        { /tag = »hmtx«; /daten = BaueHmtx(vorschübe; lsbs) };
+        { /tag = »kern«; /daten = kern };
+        { /tag = »loca«; /daten = loca };
+        { /tag = »maxp«; /daten = BaueMaxp(8; unwahr) }
+    }.
+    erg | Liste[N8] = BaueSfnt(65536; tab).
+    für i | N64(0)..8 { tab[i]/daten/Freigeben(). }
+    ergo erg.
+}
+
+## ---------------------------------------------------------------------------
+## Helfer für OpenType CFF (.otf) + GPOS PairPos Format 1 & 2
+## ---------------------------------------------------------------------------
+
+CffZahl || (ziel | *Liste[N8]; v | G32)
+{
+    wenn v >= -107 ∧ v <= 107
+    {
+        ziel/Anhängen(N8(v + 139)).
+    }
+    sonst wenn v >= 108 ∧ v <= 1131
+    {
+        r | G32 = v - 108.
+        ziel/Anhängen(N8(247 + r : 256)).
+        ziel/Anhängen(N8(r % 256)).
+    }
+    sonst wenn v >= -1131 ∧ v <= -108
+    {
+        r | G32 = -v - 108.
+        ziel/Anhängen(N8(251 + r : 256)).
+        ziel/Anhängen(N8(r % 256)).
+    }
+    sonst
+    {
+        ziel/Anhängen(28).
+        SchreibeG16(ziel; v).
+    }
+}
+
+CffSchreibeIndex || (ziel | *Liste[N8]; einträge | []Liste[N8])
+{
+    n | N64 = einträge/länge.
+    SchreibeN16(ziel; N32(n)).
+    wenn n == 0 { ergo. }
+    ziel/Anhängen(2).    ## offSize = 2
+    off | N32 = 1.
+    SchreibeN16(ziel; off).
+    für i | N64(0)..n
+    {
+        off += N32(einträge[i]/länge).
+        SchreibeN16(ziel; off).
+    }
+    für i | N64(0)..n { ziel/AnhängenAlle(einträge[i]/Sicht()). }
+}
+
+## Baut GPOS mit 'kern'-Feature: Lookup 0 (PairPos Format 1: (3='A', 4='V') -> -150)
+## und Lookup 1 (PairPos Format 2: Klasse 1 {2='O'} × Klasse 1 {4='V'} -> -80)
+BaueTestGpos || () -> Liste[N8]
+{
+    t | Liste[N8].
+    ## GPOS Header (10 Bytes): Major=1, Minor=0, ScriptList=10, FeatureList=12, LookupList=30
+    SchreibeN16(&t; 1). SchreibeN16(&t; 0).
+    SchreibeN16(&t; 10). SchreibeN16(&t; 12). SchreibeN16(&t; 30).
+    ## ScriptList bei 10 (2 Bytes, leer)
+    SchreibeN16(&t; 0).
+    ## FeatureList bei 12 (18 Bytes): 1 Feature 'kern' bei Rel 8 -> FeatureTable bei 20 (10 Bytes)
+    SchreibeN16(&t; 1).
+    SchreibeTag(&t; »kern«).
+    SchreibeN16(&t; 8).
+    ## FeatureTable bei 20: params=0, lookupCount=2, lookups={0, 1} (+ 2 Füllbytes bis 30)
+    SchreibeN16(&t; 0). SchreibeN16(&t; 2). SchreibeN16(&t; 0). SchreibeN16(&t; 1).
+    SchreibeN16(&t; 0).
+
+    ## LookupList bei 30: count=2, rel0=6 (bei 36), rel1=42 (bei 72)
+    SchreibeN16(&t; 2). SchreibeN16(&t; 6). SchreibeN16(&t; 42).
+
+    ## Lookup 0 bei 36 (36 Bytes): Typ=2, Flag=0, SubtableCount=1, SubtableRel=8 (bei 44)
+    SchreibeN16(&t; 2). SchreibeN16(&t; 0). SchreibeN16(&t; 1). SchreibeN16(&t; 8).
+    ## PairPos Format 1 bei 44 (28 Bytes):
+    ## Format=1, CoverageRel=12 (bei 56), VF1=4 (XAdvance), VF2=0, PairSetCount=1, PairSet0Rel=18 (bei 62)
+    SchreibeN16(&t; 1). SchreibeN16(&t; 12). SchreibeN16(&t; 4). SchreibeN16(&t; 0).
+    SchreibeN16(&t; 1). SchreibeN16(&t; 18).
+    ## Coverage Format 1 bei 56 (6 Bytes): Format=1, Count=1, Glyph=3 ('A')
+    SchreibeN16(&t; 1). SchreibeN16(&t; 1). SchreibeN16(&t; 3).
+    ## PairSet0 bei 62 (10 Bytes): Count=1, SecondGlyph=4 ('V'), XAdvance=-150 (plus 4 Füllbytes bis 72)
+    SchreibeN16(&t; 1). SchreibeN16(&t; 4). SchreibeG16(&t; -150).
+    SchreibeN16(&t; 0). SchreibeN16(&t; 0).
+
+    ## Lookup 1 bei 72: Typ=2, Flag=0, SubtableCount=1, SubtableRel=8 (bei 80)
+    SchreibeN16(&t; 2). SchreibeN16(&t; 0). SchreibeN16(&t; 1). SchreibeN16(&t; 8).
+    ## PairPos Format 2 bei 80:
+    ## Format=2, CoverageRel=24 (bei 104), VF1=4, VF2=0, ClassDef1Rel=30 (bei 110), ClassDef2Rel=38 (bei 118),
+    ## Class1Count=2, Class2Count=2
+    SchreibeN16(&t; 2). SchreibeN16(&t; 24). SchreibeN16(&t; 4). SchreibeN16(&t; 0).
+    SchreibeN16(&t; 30). SchreibeN16(&t; 38). SchreibeN16(&t; 2). SchreibeN16(&t; 2).
+    ## 2×2 Matrix (8 Bytes bei 96..104): (0,0)=0, (0,1)=0, (1,0)=0, (1,1)=-80
+    SchreibeG16(&t; 0). SchreibeG16(&t; 0). SchreibeG16(&t; 0). SchreibeG16(&t; -80).
+    ## Coverage Format 1 bei 104 (6 Bytes): Glyph=2 ('O')
+    SchreibeN16(&t; 1). SchreibeN16(&t; 1). SchreibeN16(&t; 2).
+    ## ClassDef1 Format 1 bei 110 (8 Bytes): Format=1, Start=2, Count=1, Class=1
+    SchreibeN16(&t; 1). SchreibeN16(&t; 2). SchreibeN16(&t; 1). SchreibeN16(&t; 1).
+    ## ClassDef2 Format 1 bei 118 (8 Bytes): Format=1, Start=4, Count=1, Class=1
+    SchreibeN16(&t; 1). SchreibeN16(&t; 4). SchreibeN16(&t; 1). SchreibeN16(&t; 1).
+    ergo t.
+}
+
+## Baut eine OpenType-CFF-Schriftart (.otf):
+## GID 0: .notdef, GID 1: ' ' (leer mit Breite), GID 2: 'O' (kubischer Kreis mit Innenloch + hintmask),
+## GID 3: 'A' (nutzt Global Subr + Local Subr!), GID 4: 'V' (Rechteck), GID 5: Emoji U+1F600 (Format-12-cmap!)
+BaueTestOtf || () -> Liste[N8]
+{
+    ## Global Subr 0 (Bias 107 -> Aufruf -107): zeichnet ein 200×600 Rechteck ab aktueller Position
+    gs0 | Liste[N8].
+    CffZahl(&gs0; 200). CffZahl(&gs0; 600). CffZahl(&gs0; -200).
+    gs0/Anhängen(6).      ## hlineto: +200x, +600y, -200x
+    gs0/Anhängen(11).     ## return
+    gsubrs | [1]Liste[N8] = { gs0 }.
+
+    ## Local Subr 0 (Bias 107 -> Aufruf -107): geht zu (100; 0) mit rmoveto
+    ls0 | Liste[N8].
+    CffZahl(&ls0; 100). CffZahl(&ls0; 0).
+    ls0/Anhängen(21).     ## rmoveto
+    ls0/Anhängen(11).     ## return
+    lsubrs | [1]Liste[N8] = { ls0 }.
+
+    ## CharString 0 (.notdef): 100..300 × 0..500
+    cs0 | Liste[N8].
+    CffZahl(&cs0; 100). CffZahl(&cs0; 0). cs0/Anhängen(21).
+    CffZahl(&cs0; 200). CffZahl(&cs0; 500). CffZahl(&cs0; -200). cs0/Anhängen(6).
+    cs0/Anhängen(14).
+
+    ## CharString 1 (' '): nur optionale Breite + endchar
+    cs1 | Liste[N8].
+    CffZahl(&cs1; 300).
+    cs1/Anhängen(14).
+
+    ## CharString 2 ('O'): hstem + hintmask + kubischer Kreis (hvcurveto) + gegenläufiges Quadrat-Loch!
+    cs2 | Liste[N8].
+    ## Optionale Breite (800) + 1 hstem (0, 800) -> 3 Argumente (ungerade -> 800 wird verworfen), 1 Stamm
+    CffZahl(&cs2; 800). CffZahl(&cs2; 0). CffZahl(&cs2; 800). cs2/Anhängen(1).
+    ## hintmask mit 1 Stamm -> 1 Maskenbyte
+    cs2/Anhängen(19). cs2/Anhängen(128).
+    ## Außenkreis gegen Uhrzeigersinn, Mitte (400; 400), Radius 360 (Kappa * 360 ≈ 200)
+    CffZahl(&cs2; 400). CffZahl(&cs2; 40). cs2/Anhängen(21).   ## Start unten (400; 40)
+    ## 4 Viertelkreise per hvcurveto (31): H->V, V->H, H->V, V->H
+    CffZahl(&cs2; 200). CffZahl(&cs2; 160). CffZahl(&cs2; 160). CffZahl(&cs2; 200).   ## -> (760; 400)
+    CffZahl(&cs2; 200). CffZahl(&cs2; -160). CffZahl(&cs2; 160). CffZahl(&cs2; -200). ## -> (400; 760)
+    CffZahl(&cs2; -200). CffZahl(&cs2; -160). CffZahl(&cs2; -160). CffZahl(&cs2; -200). ## -> (40; 400)
+    CffZahl(&cs2; -200). CffZahl(&cs2; 160). CffZahl(&cs2; -160). CffZahl(&cs2; 200).   ## -> (400; 40)
+    cs2/Anhängen(31).
+    ## Innenloch im Uhrzeigersinn: 260..540 × 260..540 (relativ von 400;40 nach 260;260 = -140; +220)
+    CffZahl(&cs2; -140). CffZahl(&cs2; 220). cs2/Anhängen(21).
+    CffZahl(&cs2; 280). CffZahl(&cs2; 280). CffZahl(&cs2; -280). cs2/Anhängen(7).      ## vlineto: +y, +x, -y
+    cs2/Anhängen(14).
+
+    ## CharString 3 ('A'): ruft Local Subr 0 und dann Global Subr 0!
+    cs3 | Liste[N8].
+    CffZahl(&cs3; -107). cs3/Anhängen(10).   ## callsubr 0
+    CffZahl(&cs3; -107). cs3/Anhängen(29).   ## callgsubr 0
+    cs3/Anhängen(14).
+
+    ## CharString 4 ('V'): Rechteck 50..450 × 0..700
+    cs4 | Liste[N8].
+    CffZahl(&cs4; 50). cs4/Anhängen(22).     ## hmoveto 50
+    CffZahl(&cs4; 400). CffZahl(&cs4; 700). CffZahl(&cs4; -400). cs4/Anhängen(6).
+    cs4/Anhängen(14).
+
+    ## CharString 5 (Emoji U+1F600): Quadrat 100..700 × 100..700
+    cs5 | Liste[N8].
+    CffZahl(&cs5; 100). CffZahl(&cs5; 100). cs5/Anhängen(21).
+    CffZahl(&cs5; 600). CffZahl(&cs5; 600). CffZahl(&cs5; -600). cs5/Anhängen(6).
+    cs5/Anhängen(14).
+
+    charstrings | [6]Liste[N8] = { cs0; cs1; cs2; cs3; cs4; cs5 }.
+
+    ## Name INDEX: "TestOtf"
+    name_eintrag | Liste[N8].
+    name_t | Text = »TestOtf«.
+    name_b | []N8 = { /daten = name_t/daten; /länge = name_t/länge }.
+    name_eintrag/AnhängenAlle(name_b).
+    namen | [1]Liste[N8] = { name_eintrag }.
+
+    ## String INDEX: leer
+    leere_strings | []Liste[N8] = {}.
+
+    ## Private DICT: Subrs-Versatz = 2 (da Private DICT genau 2 Bytes lang ist: CffZahl(2) + op 19)
+    privat | Liste[N8].
+    CffZahl(&privat; 2). privat/Anhängen(19).
+    privat_größe | G32 = G32(privat/länge).
+
+    ## Größen berechnen, um feste Versätze für CharStrings und Private in Top DICT zu setzen
+    kopf_größe | N64 = 4.
+    tmp_name | Liste[N8]. CffSchreibeIndex(&tmp_name; namen).
+    tmp_str  | Liste[N8]. CffSchreibeIndex(&tmp_str; leere_strings).
+    tmp_gsub | Liste[N8]. CffSchreibeIndex(&tmp_gsub; gsubrs).
+    tmp_cs   | Liste[N8]. CffSchreibeIndex(&tmp_cs; charstrings).
+
+    ## Top DICT mit 32-Bit-Operanden (immer 14 Bytes: op29+4B + op17 + op29+4B + op29+4B + op18 = 17 Bytes)
+    top_dict_größe | N64 = 17.
+    top_index_größe | N64 = 2 + 1 + 4 + top_dict_größe.
+    cs_ab | G32 = G32(kopf_größe + tmp_name/länge + top_index_größe + tmp_str/länge + tmp_gsub/länge).
+    privat_ab | G32 = cs_ab + G32(tmp_cs/länge).
+
+    top_dict | Liste[N8].
+    top_dict/Anhängen(29). SchreibeN32(&top_dict; N32(cs_ab)). top_dict/Anhängen(17).
+    top_dict/Anhängen(29). SchreibeN32(&top_dict; N32(privat_größe)).
+    top_dict/Anhängen(29). SchreibeN32(&top_dict; N32(privat_ab)). top_dict/Anhängen(18).
+    tops | [1]Liste[N8] = { top_dict }.
+
+    cff | Liste[N8].
+    cff/Anhängen(1). cff/Anhängen(0). cff/Anhängen(4). cff/Anhängen(2).
+    cff/AnhängenAlle(tmp_name/Sicht()).
+    CffSchreibeIndex(&cff; tops).
+    cff/AnhängenAlle(tmp_str/Sicht()).
+    cff/AnhängenAlle(tmp_gsub/Sicht()).
+    cff/AnhängenAlle(tmp_cs/Sicht()).
+    cff/AnhängenAlle(privat/Sicht()).
+    CffSchreibeIndex(&cff; lsubrs).
+
+    ## Aufräumen der Hilfslisten
+    tmp_name/Freigeben(). tmp_str/Freigeben(). tmp_gsub/Freigeben(). tmp_cs/Freigeben().
+    privat/Freigeben(). top_dict/Freigeben(). name_eintrag/Freigeben().
+    gs0/Freigeben(). ls0/Freigeben().
+    cs0/Freigeben(). cs1/Freigeben(). cs2/Freigeben(). cs3/Freigeben(). cs4/Freigeben(). cs5/Freigeben().
+
+    codes | [5]N32 = { 32; 65; 79; 86; 128512 }.    ## ' ', 'A', 'O', 'V', U+1F600
+    gids  | [5]N32 = { 1;  3;  2;  4;  5 }.
+    vorschübe | [6]N32 = { 400; 300; 800; 500; 500; 800 }.
+    lsbs      | [6]G32 = { 100; 0;   40;  100; 50;  100 }.
+
+    tab | [7]SfTabelle = {
+        { /tag = »CFF «; /daten = cff };
+        { /tag = »GPOS«; /daten = BaueTestGpos() };
+        { /tag = »cmap«; /daten = BaueCmapFormat12(codes; gids) };
+        { /tag = »head«; /daten = BaueHead(1000; unwahr) };
+        { /tag = »hhea«; /daten = BaueHhea(800; -200; 100; 6) };
+        { /tag = »hmtx«; /daten = BaueHmtx(vorschübe; lsbs) };
+        { /tag = »maxp«; /daten = BaueMaxp(6; wahr) }
+    }.
+    erg | Liste[N8] = BaueSfnt(SfTag(79; 84; 84; 79); tab).
+    für i | N64(0)..7 { tab[i]/daten/Freigeben(). }
+    ergo erg.
+}
+
+## ---------------------------------------------------------------------------
+## Prüfungen
+## ---------------------------------------------------------------------------
+
+AlphaAn || (bild | *Bild; x | N64; y | N64) -> N8
+{
+    weiche bild/Hole(x; y)
+    {
+        /Etwas(f) => { ergo f/a. }
+        /Nichts   => { ergo 0. }
+    }
+}
+
+ZähleSichtbar || (bild | *Bild) -> N64
+{
+    alle | []Farbe = bild/Pixel().
+    n | N64 = 0.
+    für i | N64(0)..alle/länge
+    {
+        wenn alle[i]/r > 0 ∨ alle[i]/g > 0 ∨ alle[i]/b > 0 { n += 1. }
+    }
+    ergo n.
+}
+
+TtfPrüfen || ()
+{
+    ## Kurz- und Langformat von `loca` prüfen
+    für lang | N64(0)..2
+    {
+        daten | Liste[N8] = BaueTestTtf(lang == 1).
+        final daten/Freigeben().
+
+        s; f |= Schrift/Lese(daten/Sicht()).
+        PrüfeFehler(f; /KeinFehler; »TTF lesen«).
+        final s/Freigeben().
+
+        PrüfeWahr(¬s/IstOtf(); »TTF ist kein OTF«).
+        PrüfeGleich(s/EinheitenJeEm(); 1000; »unitsPerEm«).
+        PrüfeGleich(s/GlyphenAnzahl(); 8; »Glyphenanzahl«).
+
+        m | Schriftmetrik = s/Metrik(20).
+        PrüfeNahe(D64(m/oberlänge); 16,0; »Oberlänge«; 0,01).
+        PrüfeNahe(D64(m/unterlänge); -4,0; »Unterlänge«; 0,01).
+        PrüfeNahe(D64(m/zeilenhöhe); 22,0; »Zeilenhöhe«; 0,01).
+
+        PrüfeGleich(s/Glyphe(73); 2; »Glyphe I«).
+        PrüfeGleich(s/Glyphe(79); 3; »Glyphe O«).
+        PrüfeGleich(s/Glyphe(196); 6; »Glyphe Ä«).
+        PrüfeWahr(s/HatZeichen(196); »HatZeichen Ä«).
+        PrüfeWahr(¬s/HatZeichen(9999); »unbekanntes Zeichen«).
+        PrüfeGleich(s/Glyphe(9999); 0; »unbekannt -> .notdef«).
+
+        ## Kerning (A + V = -120 in 1000 Einheiten -> bei Pixelhöhe 20: -2,4 Pixel)
+        k_av | D32 = s/Unterschneidung(s/Glyphe(65); s/Glyphe(86); 20).
+        PrüfeNahe(D64(k_av); -2,4; »TTF-Kerning AV«; 0,01).
+        k_ai | D32 = s/Unterschneidung(s/Glyphe(65); s/Glyphe(73); 20).
+        PrüfeNahe(D64(k_ai); 0,0; »kein Kerning AI«; 0,01).
+
+        ## Textmaß mit Kerning und Zeilenumbruch
+        b_av; h_av |= s/Textmaß(»AV«; 20).
+        ## A=600, V=500, Kern=-120 -> 980 * 0,02 = 19,6
+        PrüfeNahe(D64(b_av); 19,6; »Textmaß mit Kerning«; 0,02).
+        PrüfeNahe(D64(h_av); 20,0; »Textmaß einzeilig«; 0,02).
+        b_2z; h_2z |= s/Textmaß(»I\nO«; 20).
+        PrüfeNahe(D64(b_2z); 16,0; »Textmaß zweizeilig Breite«; 0,02).
+        PrüfeNahe(D64(h_2z); 42,0; »Textmaß zweizeilig Höhe«; 0,02).
+
+        ## Umriss von 'O' enthält quadratische Bézierkurven
+        umriss; uf |= s/Umriss(s/Glyphe(79)).
+        PrüfeFehler(uf; /KeinFehler; »Umriss O«).
+        quad_zahl | N64 = 0.
+        bef | []UmrissBefehl = umriss/befehle/Sicht().
+        für i | N64(0)..bef/länge
+        {
+            weiche bef[i] { /QuadratischZu { .. } => { quad_zahl += 1. } sonst => {} }
+        }
+        PrüfeWahr(quad_zahl >= 4; »O hat quadratische Kurven«).
+        umriss/Freigeben().
+
+        ## Leerzeichen liefert leeres Bild und positiven Vorschub
+        gb_leer; fl |= s/RastereZeichen(32; 20).
+        PrüfeFehler(fl; /KeinFehler; »Leerzeichen rastern«).
+        PrüfeGleich(gb_leer/bild/breite; 0; »Leerzeichen Breite 0«).
+        PrüfeNahe(D64(gb_leer/vorschub); 6,0; »Leerzeichen Vorschub«; 0,01).
+        gb_leer/Freigeben().
+
+        ## 'I' (100..300 × 0..800 bei Skala 0,02 -> 2..6 × -16..0 -> 4×16 voll deckende Pixel)
+        gb_i; fi |= s/RastereZeichen(73; 20).
+        PrüfeFehler(fi; /KeinFehler; »I rastern«).
+        PrüfeGleich(gb_i/bild/breite; 4; »I Breite«).
+        PrüfeGleich(gb_i/bild/höhe; 16; »I Höhe«).
+        PrüfeGleich(gb_i/versatz_x; 2; »I Versatz X«).
+        PrüfeGleich(gb_i/versatz_y; -16; »I Versatz Y«).
+        PrüfeGleich(AlphaAn(&gb_i/bild; 2; 8); 255; »I Innenpixel deckend«).
+        gb_i/Freigeben().
+
+        ## 'O' (gekrümmt mit Innenloch): Mitte durchsichtig, Ring deckend, Rand kantengeglättet!
+        gb_o; fo |= s/RastereZeichen(79; 40).
+        PrüfeFehler(fo; /KeinFehler; »O rastern«).
+        mitte_x | N64 = gb_o/bild/breite : 2.
+        mitte_y | N64 = gb_o/bild/höhe : 2.
+        PrüfeGleich(AlphaAn(&gb_o/bild; mitte_x; mitte_y); 0; »O Innenloch durchsichtig«).
+        PrüfeGleich(AlphaAn(&gb_o/bild; 4; mitte_y); 255; »O linker Ring deckend«).
+        grau_zahl | N64 = 0.
+        px_o | []Farbe = gb_o/bild/Pixel().
+        für i | N64(0)..px_o/länge
+        {
+            wenn px_o[i]/a > 0 ∧ px_o[i]/a < 255 { grau_zahl += 1. }
+        }
+        PrüfeWahr(grau_zahl > 10; »O hat Kantenglättung«).
+        gb_o/Freigeben().
+
+        ## 'Ä' (zusammengesetzte Glyphe): sowohl Basis unten als auch Punkte oben sind gesetzt!
+        gb_ä; fä |= s/RastereZeichen(196; 40).
+        PrüfeFehler(fä; /KeinFehler; »Ä rastern«).
+        PrüfeWahr(gb_ä/bild/höhe >= 28; »Ä umfasst Basis und Umlautpunkte«).
+        PrüfeGleich(AlphaAn(&gb_ä/bild; 4; 2); 255; »Ä linker Umlautpunkt«).
+        PrüfeGleich(AlphaAn(&gb_ä/bild; gb_ä/bild/breite : 2; 2); 0; »Ä Lücke zwischen Punkten«).
+        PrüfeGleich(AlphaAn(&gb_ä/bild; gb_ä/bild/breite : 2; gb_ä/bild/höhe - 4); 255; »Ä Basis«).
+        gb_ä/Freigeben().
+
+        ## Direktes RastereText in ein RGBA8-Bild
+        text_bild; ft |= s/RastereText(»AV\nÄ«; 24; Farbe/Rgb(240; 80; 40)).
+        PrüfeFehler(ft; /KeinFehler; »RastereText«).
+        PrüfeWahr(ZähleSichtbar(&text_bild) > 50; »RastereText hat sichtbare Pixel«).
+        text_bild/Freigeben().
+    }
+}
+
+TtcPrüfen || ()
+{
+    ## Zwei unterschiedliche TTFs in einer TTC-Sammlung (verschiedener Vorschub für 'I')
+    ttf0 | Liste[N8] = BaueTestTtf(unwahr; 400). final ttf0/Freigeben().
+    ttf1 | Liste[N8] = BaueTestTtf(wahr;   700). final ttf1/Freigeben().
+
+    ## Tabellen-Versätze in ttf0 und ttf1 müssen ab Dateianfang der TTC gelten!
+    off0 | N32 = 20.
+    off1 | N32 = off0 + N32(ttf0/länge).
+
+    ttc | Liste[N8].
+    final ttc/Freigeben().
+    SchreibeTag(&ttc; »ttcf«).
+    SchreibeN32(&ttc; 65536).   ## Version 1.0
+    SchreibeN32(&ttc; 2).       ## 2 Schriften
+    SchreibeN32(&ttc; off0).
+    SchreibeN32(&ttc; off1).
+
+    ## Tabellen-Versätze der beiden eingebetteten SFNTs verschieben
+    für k | N64(0)..2
+    {
+        basis | N32 = off0.
+        src | []N8 = ttf0/Sicht().
+        wenn k == 1 { basis = off1. src = ttf1/Sicht(). }
+        anfang | N64 = ttc/länge.
+        ttc/AnhängenAlle(src).
+        alle | []N8 = ttc/Sicht().
+        n_tab | N64 = N64(SfLiesN16(alle; anfang + 4)).
+        für i | N64(0)..n_tab
+        {
+            p | N64 = anfang + 12 + i * 16 + 8.
+            alt | N32 = SfLiesN32(alle; p).
+            neu | N32 = alt + basis.
+            alle[p]     = N8((neu |> 24) % 256).
+            alle[p + 1] = N8((neu |> 16) % 256).
+            alle[p + 2] = N8((neu |> 8) % 256).
+            alle[p + 3] = N8(neu % 256).
+        }
+    }
+
+    s0; f0 |= Schrift/LeseAusSammlung(ttc/Sicht(); 0).
+    PrüfeFehler(f0; /KeinFehler; »TTC Index 0«).
+    final s0/Freigeben().
+    s1; f1 |= Schrift/LeseAusSammlung(ttc/Sicht(); 1).
+    PrüfeFehler(f1; /KeinFehler; »TTC Index 1«).
+    final s1/Freigeben().
+    s2; f2 |= Schrift/LeseAusSammlung(ttc/Sicht(); 2).
+    PrüfeFehler(f2; /UngültigesArgument; »TTC Index außerhalb«).
+    s2/Freigeben().
+
+    PrüfeNahe(D64(s0/Glyphenmetrik(s0/Glyphe(73); 20)/vorschub); 8,0; »TTC 0 Vorschub I«; 0,01).
+    PrüfeNahe(D64(s1/Glyphenmetrik(s1/Glyphe(73); 20)/vorschub); 14,0; »TTC 1 Vorschub I«; 0,01).
+}
+
+OtfPrüfen || ()
+{
+    daten | Liste[N8] = BaueTestOtf().
+    final daten/Freigeben().
+
+    s; f |= Schrift/Lese(daten/Sicht()).
+    PrüfeFehler(f; /KeinFehler; »OTF lesen«).
+    final s/Freigeben().
+
+    PrüfeWahr(s/IstOtf(); »OTF erkannt«).
+    PrüfeGleich(s/GlyphenAnzahl(); 6; »OTF Glyphenanzahl«).
+
+    ## Format-12 cmap inkl. Emoji außerhalb der BMP (U+1F600 = 128512)
+    PrüfeGleich(s/Glyphe(79); 2; »OTF Glyphe O«).
+    PrüfeGleich(s/Glyphe(65); 3; »OTF Glyphe A«).
+    PrüfeGleich(s/Glyphe(86); 4; »OTF Glyphe V«).
+    PrüfeGleich(s/Glyphe(128512); 5; »OTF Emoji über Format 12«).
+
+    ## GPOS PairPos Format 1 (A+V = -150 -> -3,0 bei 20px) und Format 2 (O+V = -80 -> -1,6 bei 20px)
+    PrüfeNahe(D64(s/Unterschneidung(3; 4; 20)); -3,0; »GPOS Format 1 Kerning AV«; 0,01).
+    PrüfeNahe(D64(s/Unterschneidung(2; 4; 20)); -1,6; »GPOS Format 2 Kerning OV«; 0,01).
+    PrüfeNahe(D64(s/Unterschneidung(3; 2; 20)); 0,0; »kein GPOS Kerning AO«; 0,01).
+
+    ## 'O' hat kubische Bézierkurven
+    umriss; uf |= s/Umriss(2).
+    PrüfeFehler(uf; /KeinFehler; »OTF Umriss O«).
+    kub_zahl | N64 = 0.
+    bef | []UmrissBefehl = umriss/befehle/Sicht().
+    für i | N64(0)..bef/länge
+    {
+        weiche bef[i] { /KubischZu { .. } => { kub_zahl += 1. } sonst => {} }
+    }
+    PrüfeGleich(kub_zahl; 4; »OTF O hat 4 kubische Bögen«).
+    umriss/Freigeben().
+
+    ## 'O' rastern: Loch in der Mitte leer, Ring deckend, Bogen geglättet
+    gb_o; fo |= s/RastereZeichen(79; 40).
+    PrüfeFehler(fo; /KeinFehler; »OTF O rastern«).
+    PrüfeGleich(AlphaAn(&gb_o/bild; gb_o/bild/breite : 2; gb_o/bild/höhe : 2); 0; »OTF O Loch leer«).
+    PrüfeGleich(AlphaAn(&gb_o/bild; 3; gb_o/bild/höhe : 2); 255; »OTF O Ring deckend«).
+    grau_zahl | N64 = 0.
+    px | []Farbe = gb_o/bild/Pixel().
+    für i | N64(0)..px/länge
+    {
+        wenn px[i]/a > 0 ∧ px[i]/a < 255 { grau_zahl += 1. }
+    }
+    PrüfeWahr(grau_zahl > 16; »OTF O Kantenglättung«).
+    gb_o/Freigeben().
+
+    ## 'A' über Local Subr + Global Subr
+    gb_a; fa |= s/RastereZeichen(65; 20).
+    PrüfeFehler(fa; /KeinFehler; »OTF A mit Subrs«).
+    PrüfeGleich(gb_a/bild/breite; 4; »OTF A Breite«).
+    PrüfeGleich(gb_a/bild/höhe; 12; »OTF A Höhe«).
+    PrüfeGleich(AlphaAn(&gb_a/bild; 2; 6); 255; »OTF A gefüllt«).
+    gb_a/Freigeben().
+
+    ## Emoji über Format 12 rastern
+    gb_e; fe |= s/RastereZeichen(128512; 20).
+    PrüfeFehler(fe; /KeinFehler; »OTF Emoji rastern«).
+    PrüfeGleich(gb_e/bild/breite; 12; »OTF Emoji Breite«).
+    PrüfeGleich(gb_e/bild/höhe; 12; »OTF Emoji Höhe«).
+    gb_e/Freigeben().
+}
+
+FehlerfällePrüfen || ()
+{
+    ## Leere und defekte Eingaben dürfen nie abstürzen
+    leer | []N8 = {}.
+    s0; f0 |= Schrift/Lese(leer).
+    PrüfeFehler(f0; /UngültigesFormat; »leere Bytes«).
+    s0/Freigeben().
+
+    müll | [16]N8 = { 1; 2; 3; 4; 5; 6; 7; 8; 9; 10; 11; 12; 13; 14; 15; 16 }.
+    s1; f1 |= Schrift/Lese(müll).
+    PrüfeFehler(f1; /UngültigesFormat; »falsche Kennung«).
+    s1/Freigeben().
+
+    ## Abgeschnittene TTF
+    gut | Liste[N8] = BaueTestTtf(unwahr).
+    final gut/Freigeben().
+    halb | []N8 = { /daten = gut/Sicht()/daten; /länge = gut/länge : 2 }.
+    s2; f2 |= Schrift/Lese(halb).
+    PrüfeFehler(f2; /UngültigesFormat; »abgeschnittene TTF«).
+    s2/Freigeben().
+
+    ## Zyklische zusammengesetzte Glyphe (GID 0 verweist auf sich selbst) -> kein Absturz
+    zyklus_g | Liste[N8] = BaueTtfKomposit(0; 0; 0; 0; 0; 0).
+    loca_z | Liste[N8]. SchreibeN16(&loca_z; 0). SchreibeN16(&loca_z; N32(zyklus_g/länge : 2)).
+    c_z | [1]N32 = { 65 }. g_z | [1]N32 = { 0 }.
+    v_z | [1]N32 = { 500 }. l_z | [1]G32 = { 0 }.
+    tab_z | [7]SfTabelle = {
+        { /tag = »cmap«; /daten = BaueCmapFormat4(c_z; g_z) };
+        { /tag = »glyf«; /daten = zyklus_g };
+        { /tag = »head«; /daten = BaueHead(1000; unwahr) };
+        { /tag = »hhea«; /daten = BaueHhea(800; -200; 0; 1) };
+        { /tag = »hmtx«; /daten = BaueHmtx(v_z; l_z) };
+        { /tag = »loca«; /daten = loca_z };
+        { /tag = »maxp«; /daten = BaueMaxp(1; unwahr) }
+    }.
+    z_daten | Liste[N8] = BaueSfnt(65536; tab_z).
+    für i | N64(0)..7 { tab_z[i]/daten/Freigeben(). }
+    final z_daten/Freigeben().
+    sz; fz |= Schrift/Lese(z_daten/Sicht()).
+    PrüfeFehler(fz; /KeinFehler; »Zyklus-TTF Header gültig«).
+    final sz/Freigeben().
+    uz; fuz |= sz/Umriss(0).
+    PrüfeFehler(fuz; /UngültigesFormat; »Zyklus wird erkannt«).
+    uz/Freigeben().
+}
+
+## Zeichnet eine Szene mit TTF + OTF über Schriftatlas + Zeichner2D auf einer beliebigen Grafikeinheit
+SzeneZeichnen || (einheit | *dyn Grafikeinheit; ttf | *Schrift; otf | *Schrift) -> Bild
+{
+    ziel; f |= einheit/ErstelleTextur(/Rgba8; 96; 64).
+    PrüfeFehler(f; /KeinFehler; »Zieltextur«).
+
+    z; fz |= Zeichner2D/Neu(einheit).
+    PrüfeFehler(fz; /KeinFehler; »Zeichner2D«).
+    final z/Freigeben().
+
+    ## Kleiner Atlas (24×24), damit das Anlegen einer zweiten Seite mitten im Bild geprüft wird!
+    atlas_ttf; fa |= Schriftatlas/Neu(einheit; ttf; 20; 24).
+    PrüfeFehler(fa; /KeinFehler; »TTF-Atlas«).
+    final atlas_ttf/Freigeben().
+
+    atlas_otf; fo |= Schriftatlas/Neu(einheit; otf; 20; 64).
+    PrüfeFehler(fo; /KeinFehler; »OTF-Atlas«).
+    final atlas_otf/Freigeben().
+
+    ## Vorab laden
+    PrüfeFehler(atlas_otf/BereiteVor(»OV«); /KeinFehler; »OTF BereiteVor«).
+
+    einheit/EinzelbildBeginnen().
+    z/Beginne(ziel; /Etwas(Farbe/Rgb(0; 0; 0))).
+
+    ## TTF mehrzeilig über mehrere Atlas-Seiten (I, O, Ä, A, V passen nicht alle in 24×24)
+    PrüfeFehler(atlas_ttf/Schreibe(&z; 2; 2; »IOÄ\nAV«; Farbe/Rgb(220; 80; 40)); /KeinFehler; »TTF schreiben«).
+    PrüfeWahr(atlas_ttf/SeitenAnzahl() >= 2; »Atlas legt neue Seiten an«).
+
+    ## OTF mit Schnittbereich und Alpha
+    halb | Farbe = { /r = 80; /g = 220; /b = 255; /a = 180 }.
+    z/SetzeSchnittbereich({ /x = 40; /y = 0; /breite = 56; /höhe = 64 }).
+    PrüfeFehler(atlas_otf/Schreibe(&z; 48; 10; »OV«; halb); /KeinFehler; »OTF schreiben«).
+    z/OhneSchnittbereich().
+
+    PrüfeFehler(z/Beende(); /KeinFehler; »Zeichner2D Beende«).
+    einheit/EinzelbildBeenden().
+
+    erg; fl |= einheit/LeseTextur(ziel).
+    PrüfeFehler(fl; /KeinFehler; »Ziel zurücklesen«).
+    einheit/ZerstöreTextur(ziel).
+    ergo erg.
+}
+
+GrafikPrüfen || ()
+{
+    ttf_daten | Liste[N8] = BaueTestTtf(unwahr). final ttf_daten/Freigeben().
+    otf_daten | Liste[N8] = BaueTestOtf().       final otf_daten/Freigeben().
+
+    ttf; ft |= Schrift/Lese(ttf_daten/Sicht()). PrüfeFehler(ft; /KeinFehler). final ttf/Freigeben().
+    otf; fo |= Schrift/Lese(otf_daten/Sicht()). PrüfeFehler(fo; /KeinFehler). final otf/Freigeben().
+
+    soft | Softwaregrafikeinheit = Softwaregrafikeinheit/Neu().
+    final soft/Freigeben().
+
+    ## Fehlerfälle bei Schriftatlas/Neu
+    a_bad; fb |= Schriftatlas/Neu(&soft; &ttf; 0).
+    PrüfeFehler(fb; /UngültigesArgument; »Pixelhöhe 0«).
+    a_bad/Freigeben().
+    a_klein; fk |= Schriftatlas/Neu(&soft; &ttf; 16; 4).
+    PrüfeFehler(fk; /UngültigeGröße; »Atlas zu klein«).
+    a_klein/Freigeben().
+
+    bild_soft | Bild = SzeneZeichnen(&soft; &ttf; &otf).
+    final bild_soft/Freigeben().
+
+    ## Sowohl TTF-Bereich (links, rötlich) als auch OTF-Bereich (rechts, bläulich) haben Pixel
+    rot_pixel | N64 = 0.
+    blau_pixel | N64 = 0.
+    für y | N64(0)..64
+    {
+        für x | N64(0)..96
+        {
+            weiche bild_soft/Hole(x; y)
+            {
+                /Etwas(p) =>
+                {
+                    wenn x < 48 ∧ p/r > 100 ∧ p/b < 80 { rot_pixel += 1. }
+                    wenn x >= 48 ∧ p/b > 100 ∧ p/r < 100 { blau_pixel += 1. }
+                }
+                /Nichts => {}
+            }
+        }
+    }
+    PrüfeWahr(rot_pixel > 80; »TTF auf Softwaregrafikeinheit sichtbar«).
+    PrüfeWahr(blau_pixel > 40; »OTF auf Softwaregrafikeinheit sichtbar«).
+
+    ## Auf Windows zusätzlich gegen D3D12 (WARP + Prüfschicht) vergleichen!
+    d3d; fd |= D3D12Grafikeinheit/Neu(wahr; wahr).
+    wenn fd/IstIo()
+    {
+        final d3d/Freigeben().
+        bild_d3d | Bild = SzeneZeichnen(&d3d; &ttf; &otf).
+        final bild_d3d/Freigeben().
+        PrüfeGleich(d3d/Prüfmeldungen(); 0; »D3D12 ohne Prüfmeldungen«).
+
+        pa | []Farbe = bild_soft/Pixel().
+        pb | []Farbe = bild_d3d/Pixel().
+        für i | N64(0)..pa/länge
+        {
+            dr | G32 = G32(pa[i]/r) - G32(pb[i]/r). wenn dr < 0 { dr = -dr. }
+            dg | G32 = G32(pa[i]/g) - G32(pb[i]/g). wenn dg < 0 { dg = -dg. }
+            db | G32 = G32(pa[i]/b) - G32(pb[i]/b). wenn db < 0 { db = -db. }
+            PrüfeWahr(dr <= 1 ∧ dg <= 1 ∧ db <= 1; »D3D12 stimmt mit Softwaregrafikeinheit überein«).
+        }
+    }
+}
+
+Ausführen || () -> G32
+{
+    prüfwirt | Prüfwirt = Prüfwirt/Neu(umgebung/speicherwirt).
+    mit umgebung/speicherwirt = &prüfwirt
+    {
+        TtfPrüfen().
+        TtcPrüfen().
+        OtfPrüfen().
+        FehlerfällePrüfen().
+        GrafikPrüfen().
+    }
+    PrüfeWahr(¬prüfwirt/HatLeck(); »kein Speicherleck«).
+    PrüfeGleich(prüfwirt/doppel_freigaben; 0; »keine doppelte Freigabe«).
+    #ausgabe 1618
+    ergo 0.
+}

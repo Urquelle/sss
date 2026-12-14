@@ -1,0 +1,2895 @@
+## Standardmodul: Schrift — TrueType (.ttf), OpenType (.otf) und Schriftatlas (k/stdlib.md 7.6)
+##
+## Einbinden mit:  #lade "std/grafik/schrift.sss"   (samt Backend, etwa "std/grafik/software.sss")
+##
+##     schrift; f |= Schrift/Lese(daten).
+##     final schrift/Freigeben().
+##     atlas; g |= Schriftatlas/Neu(&einheit; &schrift; 24).
+##     final atlas/Freigeben().
+##
+##     einheit/EinzelbildBeginnen().
+##     z/Beginne(ziel; /Etwas(Farbe/Rgb(0; 0; 0))).
+##     h |= atlas/Schreibe(&z; 12; 12; »Grüße aus SSS!«; Farbe/Rgb(255; 255; 255)).
+##     status |= z/Beende().
+##     einheit/EinzelbildBeenden().
+##
+## Das Modul liest reine Bytes (`[]N8`) im SFNT-Format (TTF mit `glyf`/`loca`, OTF mit `CFF ` sowie
+## Sammlungen `.ttc`/`.otc`) ohne Betriebssystem-Aufrufe — es läuft in der VM, nativ und in WebAssembly.
+## Umrisse (Geraden, quadratische und kubische Bézierkurven, zusammengesetzte Glyphen) werden mit
+## analytischer Flächenabdeckung kantengeglättet gerastert. `pixelhöhe` bezeichnet die Höhe von
+## Oberlänge bis Unterlänge in Pixeln.
+
+#lade "zeichner2d.sss"
+#lade "../sammlung/tabelle.sss"
+
+## ---------------------------------------------------------------------------
+## Konstanten & Hilfen für Big-Endian-Bytes
+## ---------------------------------------------------------------------------
+
+SCHRIFT_ATLAS_MIN       || 16.
+SCHRIFT_ATLAS_MAX       || 16384.
+SCHRIFT_KOMPOSIT_TIEFE  || 16.
+SCHRIFT_CFF_AUFRUF_MAX  || 16.
+SCHRIFT_CFF_STAPEL_MAX  || 64.
+SCHRIFT_KURVEN_TIEFE    || 10.
+SCHRIFT_RASTER_MAX      || 4096.
+
+## Vier-Zeichen-Kennung (Big-Endian)
+SfTag || (a | N8; b | N8; c | N8; d | N8) -> N32
+{
+    ergo N32(N64(a) * 16777216 + N64(b) * 65536 + N64(c) * 256 + N64(d)).
+}
+
+## Prüft ohne Überlauf, ob `[ab .. ab + länge)` in `d` liegt
+SfHat || (d | []N8; ab | N64; länge | N64) -> Bool
+{
+    ergo ab <= d/länge ∧ länge <= d/länge - ab.
+}
+
+SfHatBit || (zahl | N32; bit | N32) -> Bool
+{
+    ergo (zahl |> bit) % 2 != 0.
+}
+
+SfLiesG8 || (d | []N8; p | N64) -> G32
+{
+    u | G32 = G32(d[p]).
+    wenn u >= 128 { ergo u - 256. }
+    ergo u.
+}
+
+SfLiesN16 || (d | []N8; p | N64) -> N32
+{
+    ergo N32(d[p]) * 256 + N32(d[p + 1]).
+}
+
+SfLiesG16 || (d | []N8; p | N64) -> G32
+{
+    u | N32 = SfLiesN16(d; p).
+    wenn u >= 32768 { ergo G32(u) - 65536. }
+    ergo G32(u).
+}
+
+SfLiesN32 || (d | []N8; p | N64) -> N32
+{
+    ergo N32(N64(d[p]) * 16777216 + N64(d[p + 1]) * 65536 + N64(d[p + 2]) * 256 + N64(d[p + 3])).
+}
+
+SfLiesG32 || (d | []N8; p | N64) -> G32
+{
+    u | N64 = N64(d[p]) * 16777216 + N64(d[p + 1]) * 65536 + N64(d[p + 2]) * 256 + N64(d[p + 3]).
+    wenn u >= 2147483648 { ergo G32(G64(u) - 4294967296). }
+    ergo G32(u).
+}
+
+SfLiesN || (d | []N8; p | N64; breite | N64) -> N64
+{
+    erg | N64 = 0.
+    für i | N64(0)..breite
+    {
+        erg = erg * 256 + N64(d[p + i]).
+    }
+    ergo erg.
+}
+
+## ---------------------------------------------------------------------------
+## Öffentliche Typen: Metriken, Umrisse, Rasterbilder
+## ---------------------------------------------------------------------------
+
+##* Senkrechte Schriftmaße bei einer bestimmten Pixelhöhe
+Schriftmetrik || schablone
+{
+    oberlänge     | D32.   ##* Abstand von der Zeilenoberkante zur Grundlinie (> 0)
+    unterlänge    | D32.   ##* Abstand von der Grundlinie nach unten (meist <= 0)
+    zeilenabstand | D32.   ##* Zusätzlicher Abstand zwischen zwei Zeilen
+    zeilenhöhe    | D32.   ##* Gesamter Zeilenabstand: oberlänge - unterlänge + zeilenabstand
+}
+
+##* Waagrechte Maße einer einzelnen Glyphe bei einer bestimmten Pixelhöhe
+Glyphenmetrik || schablone
+{
+    vorschub    | D32.     ##* Vorrücken des Schreibpunkts in Pixeln
+    linker_rand | D32.     ##* Linker Seitenabstand (LSB) in Pixeln
+}
+
+##* Ein Schritt eines Vektor-Umrisses in Schrifteinheiten (y zeigt nach oben)
+UmrissBefehl || variante
+{
+    GeheZu        | Vek2.
+    LinieZu       | Vek2.
+    QuadratischZu | { steuer | Vek2. ziel | Vek2. }.
+    KubischZu     | { steuer1 | Vek2. steuer2 | Vek2. ziel | Vek2. }.
+    Schließe.
+}
+
+##* Vektor-Umriss einer Glyphe in Schrifteinheiten (y zeigt nach oben)
+Umriss || schablone
+{
+    befehle | Liste[UmrissBefehl].
+}
+
+impl StdKern/MitFreigabe für Umriss
+{
+    Freigeben || (*ego)
+    {
+        ego/befehle/Freigeben().
+    }
+}
+
+##* Gerasterte Glyphe als weißes RGBA8-Bild mit geglättetem Alpha-Kanal
+Glyphenbild || schablone
+{
+    bild      | Bild.      ##* Leer (0 × 0) bei unsichtbaren Zeichen wie dem Leerzeichen
+    versatz_x | G32.       ##* Versatz vom Schreibpunkt x zur linken Bildkante (Pixel)
+    versatz_y | G32.       ##* Versatz von der Grundlinie y zur oberen Bildkante (Pixel, negativ = hoch)
+    vorschub  | D32.       ##* Vorschub zum nächsten Zeichen (Pixel)
+}
+
+impl StdKern/MitFreigabe für Glyphenbild
+{
+    Freigeben || (*ego)
+    {
+        ego/bild/Freigeben().
+        ego/versatz_x = 0.
+        ego/versatz_y = 0.
+        ego/vorschub = 0.
+    }
+}
+
+## ---------------------------------------------------------------------------
+## Interne Tabellenstrukturen
+## ---------------------------------------------------------------------------
+
+SfBereich || schablone
+{
+    ab    | N64.
+    länge | N64.
+}
+
+SfCffIndex || schablone
+{
+    anzahl   | N64.
+    off_größe | N64.
+    versätze | N64.        ## Beginn der Versatztabelle (ab Dateianfang)
+    daten    | N64.        ## Beginn des Datenblocks (1-basiert -> ab daten - 1)
+    ende     | N64.        ## Ende des gesamten INDEX (ab Dateianfang)
+}
+
+SfCffInfo || schablone
+{
+    gültig         | Bool.
+    charstrings    | SfCffIndex.
+    global_subrs   | SfCffIndex.
+    lokal_subrs    | SfCffIndex.
+    hat_fd         | Bool.
+    fd_array       | SfCffIndex.
+    fd_select_ab   | N64.
+    skala_x        | D32.  ## Korrektur aus FontMatrix * einheiten_je_em (meist 1,0)
+    skala_y        | D32.
+}
+
+##* Eine eingelesene TrueType- (.ttf) oder OpenType-Schriftart (.otf). `s/Freigeben()` gibt den Speicher zurück.
+Schrift || schablone
+{
+    daten            | Liste[N8].
+    wirt             | Option[*dyn Speicherwirt].
+    gültig           | Bool.
+    ist_cff          | Bool.
+
+    einheiten_je_em  | N32.
+    glyphen_anzahl   | N32.
+    oberlänge        | G32.
+    unterlänge       | G32.
+    zeilenabstand    | G32.
+    anzahl_hmetriken | N32.
+    loca_lang        | Bool.
+
+    hmtx             | SfBereich.
+    cmap_unter       | SfBereich.
+    cmap_format      | N32.
+    loca             | SfBereich.
+    glyf             | SfBereich.
+    kern             | SfBereich.
+    gpos             | SfBereich.
+    cff_bereich      | SfBereich.
+    cff              | SfCffInfo.
+}
+
+impl StdKern/MitFreigabe für Schrift
+{
+    Freigeben || (*ego)
+    {
+        ego/daten/Freigeben().
+        ego/gültig = unwahr.
+        ego/ist_cff = unwahr.
+        ego/einheiten_je_em = 0.
+        ego/glyphen_anzahl = 0.
+    }
+}
+
+## ---------------------------------------------------------------------------
+## CFF-Hilfsroutinen (INDEX, DICT, FDSelect)
+## ---------------------------------------------------------------------------
+
+SfCffLiesIndex || (d | []N8; grenze | N64; ab | N64) -> (idx | SfCffIndex = {}; ok | Bool = unwahr)
+{
+    leer | SfCffIndex = {}.
+    wenn ab > grenze ∨ grenze - ab < 2 { ergo leer; unwahr. }
+    anzahl | N64 = N64(SfLiesN16(d; ab)).
+    wenn anzahl == 0
+    {
+        ergo { /anzahl = 0; /off_größe = 0; /versätze = ab + 2; /daten = ab + 2; /ende = ab + 2 }; wahr.
+    }
+    wenn grenze - ab < 3 { ergo leer; unwahr. }
+    off_größe | N64 = N64(d[ab + 2]).
+    wenn off_größe < 1 ∨ off_größe > 4 { ergo leer; unwahr. }
+    versätze | N64 = ab + 3.
+    tabelle_bytes | N64 = (anzahl + 1) * off_größe.
+    wenn grenze - versätze < tabelle_bytes { ergo leer; unwahr. }
+    daten | N64 = versätze + tabelle_bytes.
+    letzter | N64 = SfLiesN(d; versätze + anzahl * off_größe; off_größe).
+    wenn letzter < 1 ∨ letzter - 1 > grenze - daten { ergo leer; unwahr. }
+    ergo { /anzahl = anzahl; /off_größe = off_größe; /versätze = versätze;
+           /daten = daten; /ende = daten + (letzter - 1) }; wahr.
+}
+
+SfCffIndexElement || (d | []N8; idx | *SfCffIndex; nr | N64) -> (b | SfBereich = {}; ok | Bool = unwahr)
+{
+    leer | SfBereich = {}.
+    wenn nr >= idx/anzahl { ergo leer; unwahr. }
+    o0 | N64 = SfLiesN(d; idx/versätze + nr * idx/off_größe; idx/off_größe).
+    o1 | N64 = SfLiesN(d; idx/versätze + (nr + 1) * idx/off_größe; idx/off_größe).
+    wenn o0 < 1 ∨ o1 < o0 { ergo leer; unwahr. }
+    ab | N64 = idx/daten + (o0 - 1).
+    länge | N64 = o1 - o0.
+    wenn ab > idx/ende ∨ länge > idx/ende - ab { ergo leer; unwahr. }
+    ergo { /ab = ab; /länge = länge }; wahr.
+}
+
+## Liest eine CFF-Fließkommazahl im Halbbyte-Format (Opcode 30)
+SfCffLiesReal || (d | []N8; pos | *N64; ende | N64) -> (zahl | D64 = 0; ok | Bool = unwahr)
+{
+    negativ | Bool = unwahr.
+    nach_punkt | Bool = unwahr.
+    im_exp | Bool = unwahr.
+    exp_negativ | Bool = unwahr.
+    mantisse | D64 = 0.
+    faktor | D64 = 1.
+    exponent | G32 = 0.
+    fertig | Bool = unwahr.
+
+    solange *pos < ende ∧ ¬fertig
+    {
+        byte | N8 = d[*pos].
+        *pos += 1.
+        für halb | N64(0)..2
+        {
+            n | N8 = byte : 16.
+            wenn halb == 1 { n = byte % 16. }
+            weiche n
+            {
+                0..=9 =>
+                {
+                    wenn im_exp
+                    {
+                        wenn exponent < 1000 { exponent = exponent * 10 + G32(n). }
+                    }
+                    sonst wenn nach_punkt
+                    {
+                        faktor *= 0,1.
+                        mantisse += D64(n) * faktor.
+                    }
+                    sonst
+                    {
+                        mantisse = mantisse * 10 + D64(n).
+                    }
+                }
+                10 => { nach_punkt = wahr. }
+                11 => { im_exp = wahr. exp_negativ = unwahr. }
+                12 => { im_exp = wahr. exp_negativ = wahr. }
+                14 => { negativ = wahr. }
+                15 => { fertig = wahr. raus. }
+                sonst => {}
+            }
+        }
+    }
+    wenn ¬fertig { ergo 0; unwahr. }
+    wenn negativ { mantisse = -mantisse. }
+    wenn im_exp
+    {
+        wenn exp_negativ { exponent = -exponent. }
+        mantisse = mantisse * Potenz(D64(10,0); D64(exponent)).
+    }
+    ergo mantisse; wahr.
+}
+
+SfCffDictErgebnis || schablone
+{
+    charstrings_ab | N64.
+    hat_charstrings | Bool.
+    privat_größe   | N64.
+    privat_ab      | N64.
+    hat_privat     | Bool.
+    subrs_ab       | N64.
+    hat_subrs      | Bool.
+    fd_array_ab    | N64.
+    hat_fd_array   | Bool.
+    fd_select_ab   | N64.
+    hat_fd_select  | Bool.
+    hat_matrix     | Bool.
+    matrix_xx      | D64.
+    matrix_yy      | D64.
+}
+
+SfCffLiesDict || (d | []N8; ab | N64; länge | N64) -> (erg | SfCffDictErgebnis = {}; ok | Bool = unwahr)
+{
+    erg | SfCffDictErgebnis = {}.
+    ende | N64 = ab + länge.
+    pos | N64 = ab.
+    stapel | [48]D64 = {}.
+    tiefe | N64 = 0.
+
+    solange pos < ende
+    {
+        b0 | N32 = N32(d[pos]).
+        pos += 1.
+        wenn b0 == 28
+        {
+            wenn ende - pos < 2 { ergo erg; unwahr. }
+            v | G32 = SfLiesG16(d; pos).
+            pos += 2.
+            wenn tiefe < 48 { stapel[tiefe] = D64(v). tiefe += 1. }
+        }
+        sonst wenn b0 == 29
+        {
+            wenn ende - pos < 4 { ergo erg; unwahr. }
+            v | G32 = SfLiesG32(d; pos).
+            pos += 4.
+            wenn tiefe < 48 { stapel[tiefe] = D64(v). tiefe += 1. }
+        }
+        sonst wenn b0 == 30
+        {
+            v; g |= SfCffLiesReal(d; &pos; ende).
+            wenn ¬g { ergo erg; unwahr. }
+            wenn tiefe < 48 { stapel[tiefe] = v. tiefe += 1. }
+        }
+        sonst wenn b0 >= 32 ∧ b0 <= 246
+        {
+            wenn tiefe < 48 { stapel[tiefe] = D64(G32(b0) - 139). tiefe += 1. }
+        }
+        sonst wenn b0 >= 247 ∧ b0 <= 250
+        {
+            wenn pos >= ende { ergo erg; unwahr. }
+            b1 | G32 = G32(d[pos]).
+            pos += 1.
+            wenn tiefe < 48 { stapel[tiefe] = D64((G32(b0) - 247) * 256 + b1 + 108). tiefe += 1. }
+        }
+        sonst wenn b0 >= 251 ∧ b0 <= 254
+        {
+            wenn pos >= ende { ergo erg; unwahr. }
+            b1 | G32 = G32(d[pos]).
+            pos += 1.
+            wenn tiefe < 48 { stapel[tiefe] = D64(0 - (G32(b0) - 251) * 256 - b1 - 108). tiefe += 1. }
+        }
+        sonst wenn b0 == 12
+        {
+            wenn pos >= ende { ergo erg; unwahr. }
+            op2 | N32 = N32(d[pos]).
+            pos += 1.
+            weiche op2
+            {
+                7 =>    ## FontMatrix
+                {
+                    wenn tiefe >= 4
+                    {
+                        erg/hat_matrix = wahr.
+                        erg/matrix_xx = stapel[0].
+                        erg/matrix_yy = stapel[3].
+                    }
+                }
+                36 =>   ## FDArray
+                {
+                    wenn tiefe >= 1 ∧ stapel[0] >= 0
+                    {
+                        erg/hat_fd_array = wahr.
+                        erg/fd_array_ab = N64(stapel[0]).
+                    }
+                }
+                37 =>   ## FDSelect
+                {
+                    wenn tiefe >= 1 ∧ stapel[0] >= 0
+                    {
+                        erg/hat_fd_select = wahr.
+                        erg/fd_select_ab = N64(stapel[0]).
+                    }
+                }
+                sonst => {}
+            }
+            tiefe = 0.
+        }
+        sonst wenn b0 <= 21
+        {
+            weiche b0
+            {
+                17 =>   ## CharStrings
+                {
+                    wenn tiefe >= 1 ∧ stapel[0] >= 0
+                    {
+                        erg/hat_charstrings = wahr.
+                        erg/charstrings_ab = N64(stapel[0]).
+                    }
+                }
+                18 =>   ## Private (size, offset)
+                {
+                    wenn tiefe >= 2 ∧ stapel[0] >= 0 ∧ stapel[1] >= 0
+                    {
+                        erg/hat_privat = wahr.
+                        erg/privat_größe = N64(stapel[0]).
+                        erg/privat_ab = N64(stapel[1]).
+                    }
+                }
+                19 =>   ## Subrs (relativ zu Private)
+                {
+                    wenn tiefe >= 1 ∧ stapel[0] >= 0
+                    {
+                        erg/hat_subrs = wahr.
+                        erg/subrs_ab = N64(stapel[0]).
+                    }
+                }
+                sonst => {}
+            }
+            tiefe = 0.
+        }
+        sonst
+        {
+            ergo erg; unwahr.
+        }
+    }
+    ergo erg; wahr.
+}
+
+SfCffPrivatSubrs || (d | []N8; cff_ab | N64; cff_ende | N64; privat_ab | N64; privat_größe | N64)
+    -> (subrs | SfCffIndex = {}; ok | Bool = unwahr)
+{
+    leer | SfCffIndex = {}.
+    wenn privat_ab > cff_ende - cff_ab ∨ privat_größe > cff_ende - cff_ab - privat_ab
+    {
+        ergo leer; unwahr.
+    }
+    p_ab | N64 = cff_ab + privat_ab.
+    pdict; g |= SfCffLiesDict(d; p_ab; privat_größe).
+    wenn ¬g { ergo leer; unwahr. }
+    wenn ¬pdict/hat_subrs { ergo leer; wahr. }
+    wenn pdict/subrs_ab > cff_ende - p_ab { ergo leer; unwahr. }
+    subrs; h |= SfCffLiesIndex(d; cff_ende; p_ab + pdict/subrs_ab).
+    ergo subrs; h.
+}
+
+SfCffInit || (d | []N8; bereich | SfBereich; einheiten_je_em | N32) -> (info | SfCffInfo = {}; ok | Bool = unwahr)
+{
+    erg | SfCffInfo = { /skala_x = 1; /skala_y = 1 }.
+    ab | N64 = bereich/ab.
+    ende | N64 = ab + bereich/länge.
+    wenn bereich/länge < 4 { ergo erg; unwahr. }
+    major | N8 = d[ab].
+    hdr_größe | N64 = N64(d[ab + 2]).
+    wenn major != 1 ∨ hdr_größe < 4 ∨ hdr_größe > bereich/länge { ergo erg; unwahr. }
+
+    ## Name INDEX -> Top DICT INDEX -> String INDEX -> Global Subr INDEX
+    name_idx; ok1 |= SfCffLiesIndex(d; ende; ab + hdr_größe).
+    wenn ¬ok1 { ergo erg; unwahr. }
+    top_idx; ok2 |= SfCffLiesIndex(d; ende; name_idx/ende).
+    wenn ¬ok2 ∨ top_idx/anzahl == 0 { ergo erg; unwahr. }
+    str_idx; ok3 |= SfCffLiesIndex(d; ende; top_idx/ende).
+    wenn ¬ok3 { ergo erg; unwahr. }
+    gsubr_idx; ok4 |= SfCffLiesIndex(d; ende; str_idx/ende).
+    wenn ¬ok4 { ergo erg; unwahr. }
+
+    top0; ok5 |= SfCffIndexElement(d; &top_idx; 0).
+    wenn ¬ok5 { ergo erg; unwahr. }
+    tdict; ok6 |= SfCffLiesDict(d; top0/ab; top0/länge).
+    wenn ¬ok6 ∨ ¬tdict/hat_charstrings { ergo erg; unwahr. }
+    wenn tdict/charstrings_ab > bereich/länge { ergo erg; unwahr. }
+
+    cs_idx; ok7 |= SfCffLiesIndex(d; ende; ab + tdict/charstrings_ab).
+    wenn ¬ok7 { ergo erg; unwahr. }
+
+    erg/charstrings = cs_idx.
+    erg/global_subrs = gsubr_idx.
+
+    wenn tdict/hat_matrix
+    {
+        sx | D64 = tdict/matrix_xx * D64(einheiten_je_em).
+        sy | D64 = tdict/matrix_yy * D64(einheiten_je_em).
+        wenn sx != 0 { erg/skala_x = D32(sx). }
+        wenn sy != 0 { erg/skala_y = D32(sy). }
+    }
+
+    wenn tdict/hat_fd_array ∧ tdict/hat_fd_select
+    {
+        wenn tdict/fd_array_ab > bereich/länge ∨ tdict/fd_select_ab >= bereich/länge { ergo erg; unwahr. }
+        fda; ok8 |= SfCffLiesIndex(d; ende; ab + tdict/fd_array_ab).
+        wenn ¬ok8 { ergo erg; unwahr. }
+        erg/hat_fd = wahr.
+        erg/fd_array = fda.
+        erg/fd_select_ab = ab + tdict/fd_select_ab.
+    }
+    sonst wenn tdict/hat_privat
+    {
+        lsub; ok9 |= SfCffPrivatSubrs(d; ab; ende; tdict/privat_ab; tdict/privat_größe).
+        wenn ¬ok9 { ergo erg; unwahr. }
+        erg/lokal_subrs = lsub.
+    }
+
+    erg/gültig = wahr.
+    ergo erg; wahr.
+}
+
+SfCffFdLokalSubrs || (d | []N8; s | *Schrift; gid | N32) -> (subrs | SfCffIndex = {}; ok | Bool = unwahr)
+{
+    leer | SfCffIndex = {}.
+    wenn ¬s/cff/hat_fd { ergo s/cff/lokal_subrs; wahr. }
+    ab | N64 = s/cff_bereich/ab.
+    ende | N64 = ab + s/cff_bereich/länge.
+    fds | N64 = s/cff/fd_select_ab.
+    wenn fds >= ende { ergo leer; unwahr. }
+    fmt | N8 = d[fds].
+    fd_idx | N64 = 0.
+    gefunden | Bool = unwahr.
+
+    wenn fmt == 0
+    {
+        wenn fds + 1 + N64(gid) < ende
+        {
+            fd_idx = N64(d[fds + 1 + N64(gid)]).
+            gefunden = wahr.
+        }
+    }
+    sonst wenn fmt == 3
+    {
+        wenn ende - fds >= 5
+        {
+            anzahl | N64 = N64(SfLiesN16(d; fds + 1)).
+            wenn anzahl > 0 ∧ ende - (fds + 3) >= anzahl * 3 + 2
+            {
+                lo | N64 = 0.
+                hi | N64 = anzahl.
+                solange lo < hi
+                {
+                    mid | N64 = lo + (hi - lo) : 2.
+                    erster | N32 = SfLiesN16(d; fds + 3 + mid * 3).
+                    nächster | N32 = SfLiesN16(d; fds + 3 + (mid + 1) * 3).
+                    wenn gid < erster { hi = mid. }
+                    sonst wenn gid >= nächster { lo = mid + 1. }
+                    sonst
+                    {
+                        fd_idx = N64(d[fds + 3 + mid * 3 + 2]).
+                        gefunden = wahr.
+                        raus.
+                    }
+                }
+            }
+        }
+    }
+    wenn ¬gefunden { ergo leer; unwahr. }
+    elem; ok1 |= SfCffIndexElement(d; &s/cff/fd_array; fd_idx).
+    wenn ¬ok1 { ergo leer; unwahr. }
+    fdict; ok2 |= SfCffLiesDict(d; elem/ab; elem/länge).
+    wenn ¬ok2 { ergo leer; unwahr. }
+    wenn ¬fdict/hat_privat { ergo leer; wahr. }
+    lsub; ok3 |= SfCffPrivatSubrs(d; ab; ende; fdict/privat_ab; fdict/privat_größe).
+    ergo lsub; ok3.
+}
+
+## ---------------------------------------------------------------------------
+## SFNT-Parser (`Schrift/Lese` & `Schrift/LeseAusSammlung`)
+## ---------------------------------------------------------------------------
+
+## Wählt die beste Unicode-Untertabelle in `cmap` (Format 12 > Format 4 > Format 6 > Format 0)
+SfWähleCmap || (d | []N8; cmap | SfBereich) -> (unter | SfBereich = {}; format | N32 = 0; ok | Bool = unwahr)
+{
+    leer | SfBereich = {}.
+    wenn cmap/länge < 4 { ergo leer; 0; unwahr. }
+    anzahl | N64 = N64(SfLiesN16(d; cmap/ab + 2)).
+    wenn cmap/länge < 4 + anzahl * 8 { ergo leer; 0; unwahr. }
+
+    bester_rang | G32 = -1.
+    bester_ab | N64 = 0.
+    bestes_format | N32 = 0.
+
+    für i | N64(0)..anzahl
+    {
+        eintrag | N64 = cmap/ab + 4 + i * 8.
+        plattform | N32 = SfLiesN16(d; eintrag).
+        kodierung | N32 = SfLiesN16(d; eintrag + 2).
+        rel | N64 = N64(SfLiesN32(d; eintrag + 4)).
+        wenn rel >= cmap/länge ∨ cmap/länge - rel < 2 { weiter. }
+        u_ab | N64 = cmap/ab + rel.
+        fmt | N32 = SfLiesN16(d; u_ab).
+        wenn fmt != 0 ∧ fmt != 4 ∧ fmt != 6 ∧ fmt != 12 { weiter. }
+
+        rang | G32 = -1.
+        wenn (plattform == 3 ∧ kodierung == 10) ∨ (plattform == 0 ∧ (kodierung == 4 ∨ kodierung == 6))
+        {
+            wenn fmt == 12 { rang = 100. } sonst { rang = 80. }
+        }
+        sonst wenn (plattform == 3 ∧ kodierung == 1) ∨ (plattform == 0 ∧ kodierung == 3)
+        {
+            wenn fmt == 4 { rang = 90. } sonst wenn fmt == 12 { rang = 95. } sonst { rang = 70. }
+        }
+        sonst wenn plattform == 0
+        {
+            wenn fmt == 12 { rang = 85. } sonst wenn fmt == 4 { rang = 75. } sonst { rang = 50. }
+        }
+        sonst wenn plattform == 1 ∧ kodierung == 0
+        {
+            rang = 10.
+        }
+
+        wenn rang > bester_rang
+        {
+            bester_rang = rang.
+            bester_ab = u_ab.
+            bestes_format = fmt.
+        }
+    }
+
+    wenn bester_rang < 0 { ergo leer; 0; unwahr. }
+    ergo { /ab = bester_ab; /länge = cmap/ab + cmap/länge - bester_ab }; bestes_format; wahr.
+}
+
+impl Schrift
+{
+    ##* Liest eine Schriftart (TTF oder OTF) aus Bytes; bei einer Sammlung (.ttc/.otc) die erste Schrift.
+    ##* Fehler: `UngültigesFormat`, `NichtUnterstützt`, `KeinSpeicher`
+    Lese || (daten | []N8; wirt | *dyn Speicherwirt = umgebung/speicherwirt)
+        -> (schrift | Ego = {}; fehler | Fehler = /KeinFehler)
+    {
+        s; f |= Schrift/LeseAusSammlung(daten; 0; wirt).
+        ergo s; f.
+    }
+
+    ##* Liest die `index`-te Schriftart aus einer Sammlung (.ttc/.otc) oder einer Einzeldatei (`index == 0`).
+    ##* Fehler: `UngültigesFormat`, `UngültigesArgument`, `NichtUnterstützt`, `KeinSpeicher`
+    LeseAusSammlung || (daten | []N8; index | N64; wirt | *dyn Speicherwirt = umgebung/speicherwirt)
+        -> (schrift | Ego = {}; fehler | Fehler = /KeinFehler)
+    {
+        erg | Ego = {}.
+        wenn daten/länge < 12 { ergo erg; /UngültigesFormat. }
+
+        ## Kopie der Rohbytes im eigenen Wirt, damit der Aufrufer seinen Puffer freigeben darf
+        erg/wirt = /Etwas(wirt).
+        erg/daten = Liste[N8]/Neu(wirt).
+        status | Fehler = erg/daten/VersucheAnhängenAlle(daten).
+        wenn status/IstNio() { erg/Freigeben(). ergo erg; status. }
+
+        d | []N8 = erg/daten/Sicht().
+        verzeichnis_ab | N64 = 0.
+        kennung | N32 = SfLiesN32(d; 0).
+
+        ## TrueType/OpenType-Sammlung ('ttcf')
+        wenn kennung == SfTag(116; 116; 99; 102)
+        {
+            wenn d/länge < 12 { erg/Freigeben(). ergo erg; /UngültigesFormat. }
+            anzahl_schriften | N64 = N64(SfLiesN32(d; 8)).
+            wenn anzahl_schriften == 0 ∨ ¬SfHat(d; 12; anzahl_schriften * 4)
+            {
+                erg/Freigeben().
+                ergo erg; /UngültigesFormat.
+            }
+            wenn index >= anzahl_schriften
+            {
+                erg/Freigeben().
+                ergo erg; /UngültigesArgument.
+            }
+            verzeichnis_ab = N64(SfLiesN32(d; 12 + index * 4)).
+            wenn ¬SfHat(d; verzeichnis_ab; 12)
+            {
+                erg/Freigeben().
+                ergo erg; /UngültigesFormat.
+            }
+            kennung = SfLiesN32(d; verzeichnis_ab).
+        }
+        sonst wenn index != 0
+        {
+            erg/Freigeben().
+            ergo erg; /UngültigesArgument.
+        }
+
+        ## Zulässige SFNT-Kennungen: 0x00010000, 'true' (TTF) oder 'OTTO' (OTF/CFF)
+        ist_ttf | Bool = kennung == 65536 ∨ kennung == SfTag(116; 114; 117; 101).
+        ist_otf | Bool = kennung == SfTag(79; 84; 84; 79).
+        wenn ¬ist_ttf ∧ ¬ist_otf
+        {
+            erg/Freigeben().
+            ergo erg; /UngültigesFormat.
+        }
+
+        anzahl_tabellen | N64 = N64(SfLiesN16(d; verzeichnis_ab + 4)).
+        wenn anzahl_tabellen == 0 ∨ ¬SfHat(d; verzeichnis_ab + 12; anzahl_tabellen * 16)
+        {
+            erg/Freigeben().
+            ergo erg; /UngültigesFormat.
+        }
+
+        head | SfBereich = {}.
+        maxp | SfBereich = {}.
+        hhea | SfBereich = {}.
+        cmap | SfBereich = {}.
+
+        tag_head | N32 = SfTag(104; 101; 97; 100).   ## 'head'
+        tag_maxp | N32 = SfTag(109; 97; 120; 112).   ## 'maxp'
+        tag_hhea | N32 = SfTag(104; 104; 101; 97).   ## 'hhea'
+        tag_hmtx | N32 = SfTag(104; 109; 116; 120).  ## 'hmtx'
+        tag_cmap | N32 = SfTag(99; 109; 97; 112).    ## 'cmap'
+        tag_loca | N32 = SfTag(108; 111; 99; 97).    ## 'loca'
+        tag_glyf | N32 = SfTag(103; 108; 121; 102).  ## 'glyf'
+        tag_kern | N32 = SfTag(107; 101; 114; 110).  ## 'kern'
+        tag_gpos | N32 = SfTag(71; 80; 79; 83).      ## 'GPOS'
+        tag_cff  | N32 = SfTag(67; 70; 70; 32).      ## 'CFF '
+
+        für i | N64(0)..anzahl_tabellen
+        {
+            eintrag | N64 = verzeichnis_ab + 12 + i * 16.
+            tag | N32 = SfLiesN32(d; eintrag).
+            t_ab | N64 = N64(SfLiesN32(d; eintrag + 8)).
+            t_länge | N64 = N64(SfLiesN32(d; eintrag + 12)).
+            wenn ¬SfHat(d; t_ab; t_länge)
+            {
+                erg/Freigeben().
+                ergo erg; /UngültigesFormat.
+            }
+            bereich | SfBereich = { /ab = t_ab; /länge = t_länge }.
+            wenn tag == tag_head { head = bereich. }
+            sonst wenn tag == tag_maxp { maxp = bereich. }
+            sonst wenn tag == tag_hhea { hhea = bereich. }
+            sonst wenn tag == tag_hmtx { erg/hmtx = bereich. }
+            sonst wenn tag == tag_cmap { cmap = bereich. }
+            sonst wenn tag == tag_loca { erg/loca = bereich. }
+            sonst wenn tag == tag_glyf { erg/glyf = bereich. }
+            sonst wenn tag == tag_kern { erg/kern = bereich. }
+            sonst wenn tag == tag_gpos { erg/gpos = bereich. }
+            sonst wenn tag == tag_cff  { erg/cff_bereich = bereich. }
+        }
+
+        ## Pflicht-Tabellen prüfen
+        wenn head/länge < 54 ∨ maxp/länge < 6 ∨ hhea/länge < 36 ∨ erg/hmtx/länge == 0 ∨ cmap/länge == 0
+        {
+            erg/Freigeben().
+            ergo erg; /UngültigesFormat.
+        }
+
+        erg/einheiten_je_em = SfLiesN16(d; head/ab + 18).
+        loca_fmt | G32 = SfLiesG16(d; head/ab + 50).
+        erg/glyphen_anzahl = SfLiesN16(d; maxp/ab + 4).
+        erg/oberlänge = SfLiesG16(d; hhea/ab + 4).
+        erg/unterlänge = SfLiesG16(d; hhea/ab + 6).
+        erg/zeilenabstand = SfLiesG16(d; hhea/ab + 8).
+        erg/anzahl_hmetriken = SfLiesN16(d; hhea/ab + 34).
+
+        wenn erg/einheiten_je_em == 0 ∨ erg/glyphen_anzahl == 0 ∨ erg/anzahl_hmetriken == 0
+        {
+            erg/Freigeben().
+            ergo erg; /UngültigesFormat.
+        }
+        wenn erg/anzahl_hmetriken > erg/glyphen_anzahl
+        {
+            erg/anzahl_hmetriken = erg/glyphen_anzahl.
+        }
+        ## Mindestgröße von hmtx prüfen
+        hmtx_nötig | N64 = N64(erg/anzahl_hmetriken) * 4 + N64(erg/glyphen_anzahl - erg/anzahl_hmetriken) * 2.
+        wenn erg/hmtx/länge < hmtx_nötig
+        {
+            erg/Freigeben().
+            ergo erg; /UngültigesFormat.
+        }
+
+        ## Beste cmap-Untertabelle wählen
+        cmap_u; cmap_fmt; cmap_ok |= SfWähleCmap(d; cmap).
+        wenn ¬cmap_ok
+        {
+            erg/Freigeben().
+            ergo erg; /UngültigesFormat.
+        }
+        erg/cmap_unter = cmap_u.
+        erg/cmap_format = cmap_fmt.
+
+        ## Umriss-Tabellen je nach Format (CFF/OTF oder TrueType)
+        wenn erg/cff_bereich/länge > 0
+        {
+            cff_info; cff_ok |= SfCffInit(d; erg/cff_bereich; erg/einheiten_je_em).
+            wenn ¬cff_ok
+            {
+                erg/Freigeben().
+                ergo erg; /UngültigesFormat.
+            }
+            erg/ist_cff = wahr.
+            erg/cff = cff_info.
+        }
+        sonst
+        {
+            wenn ist_otf ∨ erg/loca/länge == 0 ∨ erg/glyf/länge == 0
+            {
+                erg/Freigeben().
+                ergo erg; /UngültigesFormat.
+            }
+            wenn loca_fmt != 0 ∧ loca_fmt != 1
+            {
+                erg/Freigeben().
+                ergo erg; /UngültigesFormat.
+            }
+            erg/loca_lang = loca_fmt == 1.
+            loca_eintrag | N64 = 2.
+            wenn erg/loca_lang { loca_eintrag = 4. }
+            wenn erg/loca/länge < (N64(erg/glyphen_anzahl) + 1) * loca_eintrag
+            {
+                erg/Freigeben().
+                ergo erg; /UngültigesFormat.
+            }
+        }
+
+        erg/gültig = wahr.
+        ergo erg; /KeinFehler.
+    }
+
+    ##* Wahr bei OpenType-CFF-Umrissen (.otf), unwahr bei TrueType-Umrissen (.ttf)
+    IstOtf || (*ego) -> Bool
+    {
+        ergo ego/ist_cff.
+    }
+
+    ##* Anzahl der Glyphen in der Schriftart
+    GlyphenAnzahl || (*ego) -> N64
+    {
+        ergo N64(ego/glyphen_anzahl).
+    }
+
+    ##* Schrifteinheiten je Geviert (unitsPerEm)
+    EinheitenJeEm || (*ego) -> N32
+    {
+        ergo ego/einheiten_je_em.
+    }
+
+    ##* Faktor von Schrifteinheiten nach Pixeln für `pixelhöhe` (Oberlänge bis Unterlänge)
+    Skala || (*ego; pixelhöhe | D32) -> D32
+    {
+        wenn ¬ego/gültig ∨ ¬(pixelhöhe > 0) { ergo 0. }
+        spanne | G32 = ego/oberlänge - ego/unterlänge.
+        wenn spanne <= 0 { ergo pixelhöhe : D32(ego/einheiten_je_em). }
+        ergo pixelhöhe : D32(spanne).
+    }
+
+    ##* Faktor von Schrifteinheiten nach Pixeln für eine Em-Größe
+    SkalaEm || (*ego; em_größe | D32) -> D32
+    {
+        wenn ¬ego/gültig ∨ ¬(em_größe > 0) { ergo 0. }
+        ergo em_größe : D32(ego/einheiten_je_em).
+    }
+
+    ##* Senkrechte Schriftmaße bei `pixelhöhe`
+    Metrik || (*ego; pixelhöhe | D32) -> Schriftmetrik
+    {
+        skala | D32 = ego/Skala(pixelhöhe).
+        ober | D32 = D32(ego/oberlänge) * skala.
+        unter | D32 = D32(ego/unterlänge) * skala.
+        abstand | D32 = D32(ego/zeilenabstand) * skala.
+        ergo { /oberlänge = ober; /unterlänge = unter; /zeilenabstand = abstand;
+               /zeilenhöhe = ober - unter + abstand }.
+    }
+
+    ##* Glyphennummer zu einem Unicode-Codepunkt; 0 (`.notdef`), wenn das Zeichen fehlt
+    Glyphe || (*ego; zeichen | N32) -> N32
+    {
+        wenn ¬ego/gültig { ergo 0. }
+        d | []N8 = ego/daten/Sicht().
+        ab | N64 = ego/cmap_unter/ab.
+        länge | N64 = ego/cmap_unter/länge.
+
+        weiche ego/cmap_format
+        {
+            0 =>
+            {
+                wenn zeichen < 256 ∧ länge >= 6 + 256
+                {
+                    ergo N32(d[ab + 6 + N64(zeichen)]).
+                }
+            }
+            4 =>
+            {
+                wenn zeichen > 65535 ∨ länge < 14 { ergo 0. }
+                seg_x2 | N64 = N64(SfLiesN16(d; ab + 6)).
+                seg_zahl | N64 = seg_x2 : 2.
+                wenn seg_zahl == 0 ∨ länge < 16 + seg_zahl * 8 { ergo 0. }
+                ende_ab | N64 = ab + 14.
+                start_ab | N64 = ende_ab + seg_x2 + 2.
+                delta_ab | N64 = start_ab + seg_x2.
+                bereich_ab | N64 = delta_ab + seg_x2.
+
+                lo | N64 = 0.
+                hi | N64 = seg_zahl.
+                solange lo < hi
+                {
+                    mid | N64 = lo + (hi - lo) : 2.
+                    e | N32 = SfLiesN16(d; ende_ab + mid * 2).
+                    wenn zeichen > e { lo = mid + 1. }
+                    sonst { hi = mid. }
+                }
+                wenn lo >= seg_zahl { ergo 0. }
+                s | N32 = SfLiesN16(d; start_ab + lo * 2).
+                e | N32 = SfLiesN16(d; ende_ab + lo * 2).
+                wenn zeichen < s ∨ zeichen > e { ergo 0. }
+                delta | G32 = SfLiesG16(d; delta_ab + lo * 2).
+                ro | N32 = SfLiesN16(d; bereich_ab + lo * 2).
+                gid | N32 = 0.
+                wenn ro == 0
+                {
+                    gid = N32((G32(zeichen) + delta + 65536) % 65536).
+                }
+                sonst
+                {
+                    pos | N64 = bereich_ab + lo * 2 + N64(ro) + N64(zeichen - s) * 2.
+                    wenn ¬SfHat(d; pos; 2) { ergo 0. }
+                    roh | N32 = SfLiesN16(d; pos).
+                    wenn roh != 0
+                    {
+                        gid = N32((G32(roh) + delta + 65536) % 65536).
+                    }
+                }
+                wenn gid < ego/glyphen_anzahl { ergo gid. }
+            }
+            6 =>
+            {
+                wenn länge < 10 { ergo 0. }
+                erster | N32 = SfLiesN16(d; ab + 6).
+                anzahl | N32 = SfLiesN16(d; ab + 8).
+                wenn zeichen < erster ∨ zeichen - erster >= anzahl { ergo 0. }
+                pos | N64 = ab + 10 + N64(zeichen - erster) * 2.
+                wenn ¬SfHat(d; pos; 2) { ergo 0. }
+                gid | N32 = SfLiesN16(d; pos).
+                wenn gid < ego/glyphen_anzahl { ergo gid. }
+            }
+            12 =>
+            {
+                wenn länge < 16 { ergo 0. }
+                gruppen | N64 = N64(SfLiesN32(d; ab + 12)).
+                wenn gruppen == 0 ∨ länge < 16 + gruppen * 12 { ergo 0. }
+                lo | N64 = 0.
+                hi | N64 = gruppen.
+                solange lo < hi
+                {
+                    mid | N64 = lo + (hi - lo) : 2.
+                    g | N64 = ab + 16 + mid * 12.
+                    s | N32 = SfLiesN32(d; g).
+                    e | N32 = SfLiesN32(d; g + 4).
+                    wenn zeichen < s { hi = mid. }
+                    sonst wenn zeichen > e { lo = mid + 1. }
+                    sonst
+                    {
+                        gid | N32 = SfLiesN32(d; g + 8) + (zeichen - s).
+                        wenn gid < ego/glyphen_anzahl { ergo gid. }
+                        ergo 0.
+                    }
+                }
+            }
+            sonst => {}
+        }
+        ergo 0.
+    }
+
+    ##* Wahr, wenn die Schriftart eine eigene Glyphe für den Codepunkt enthält
+    HatZeichen || (*ego; zeichen | N32) -> Bool
+    {
+        ergo ego/Glyphe(zeichen) != 0.
+    }
+
+    ##* Waagrechte Maße einer Glyphe in Pixeln
+    Glyphenmetrik || (*ego; glyphe | N32; pixelhöhe | D32) -> Glyphenmetrik
+    {
+        wenn ¬ego/gültig ∨ glyphe >= ego/glyphen_anzahl { ergo {}. }
+        d | []N8 = ego/daten/Sicht().
+        skala | D32 = ego/Skala(pixelhöhe).
+        vorschub | N32 = 0.
+        lsb | G32 = 0.
+        wenn glyphe < ego/anzahl_hmetriken
+        {
+            p | N64 = ego/hmtx/ab + N64(glyphe) * 4.
+            vorschub = SfLiesN16(d; p).
+            lsb = SfLiesG16(d; p + 2).
+        }
+        sonst
+        {
+            p_letzte | N64 = ego/hmtx/ab + N64(ego/anzahl_hmetriken - 1) * 4.
+            vorschub = SfLiesN16(d; p_letzte).
+            p_lsb | N64 = ego/hmtx/ab + N64(ego/anzahl_hmetriken) * 4 + N64(glyphe - ego/anzahl_hmetriken) * 2.
+            lsb = SfLiesG16(d; p_lsb).
+        }
+        ergo { /vorschub = D32(vorschub) * skala; /linker_rand = D32(lsb) * skala }.
+    }
+}
+
+## ---------------------------------------------------------------------------
+## Unterschneidung (`kern` Format 0 und `GPOS` PairPos Format 1 & 2)
+## ---------------------------------------------------------------------------
+
+SfKernRoh || (d | []N8; kern | SfBereich; links | N32; rechts | N32) -> G32
+{
+    wenn kern/länge < 4 { ergo 0. }
+    version | N32 = SfLiesN16(d; kern/ab).
+    wenn version != 0 { ergo 0. }
+    anzahl | N64 = N64(SfLiesN16(d; kern/ab + 2)).
+    pos | N64 = kern/ab + 4.
+    ende | N64 = kern/ab + kern/länge.
+    schlüssel | N32 = (links <| 16) + rechts.
+
+    für i | N64(0)..anzahl
+    {
+        wenn ende - pos < 6 { raus. }
+        u_länge | N64 = N64(SfLiesN16(d; pos + 2)).
+        deckung | N32 = SfLiesN16(d; pos + 4).
+        wenn u_länge < 6 ∨ u_länge > ende - pos { raus. }
+        ## Format 0 (oberes Byte == 0), waagrecht (Bit 0), kein Minimum (Bit 1 == 0), kein Cross-Stream (Bit 2 == 0)
+        wenn (deckung |> 8) == 0 ∧ SfHatBit(deckung; 0) ∧ ¬SfHatBit(deckung; 1) ∧ ¬SfHatBit(deckung; 2)
+        {
+            wenn u_länge >= 14
+            {
+                paare | N64 = N64(SfLiesN16(d; pos + 6)).
+                wenn u_länge >= 14 + paare * 6
+                {
+                    lo | N64 = 0.
+                    hi | N64 = paare.
+                    solange lo < hi
+                    {
+                        mid | N64 = lo + (hi - lo) : 2.
+                        p | N64 = pos + 14 + mid * 6.
+                        k | N32 = SfLiesN32(d; p).
+                        wenn k < schlüssel { lo = mid + 1. }
+                        sonst wenn k > schlüssel { hi = mid. }
+                        sonst { ergo SfLiesG16(d; p + 4). }
+                    }
+                }
+            }
+        }
+        pos += u_länge.
+    }
+    ergo 0.
+}
+
+SfGposAbdeckung || (d | []N8; ab | N64; ende | N64; gid | N32) -> G32
+{
+    wenn ab > ende ∨ ende - ab < 4 { ergo -1. }
+    fmt | N32 = SfLiesN16(d; ab).
+    anzahl | N64 = N64(SfLiesN16(d; ab + 2)).
+    wenn fmt == 1
+    {
+        wenn ende - ab < 4 + anzahl * 2 { ergo -1. }
+        lo | N64 = 0.
+        hi | N64 = anzahl.
+        solange lo < hi
+        {
+            mid | N64 = lo + (hi - lo) : 2.
+            g | N32 = SfLiesN16(d; ab + 4 + mid * 2).
+            wenn g < gid { lo = mid + 1. }
+            sonst wenn g > gid { hi = mid. }
+            sonst { ergo G32(mid). }
+        }
+    }
+    sonst wenn fmt == 2
+    {
+        wenn ende - ab < 4 + anzahl * 6 { ergo -1. }
+        lo | N64 = 0.
+        hi | N64 = anzahl.
+        solange lo < hi
+        {
+            mid | N64 = lo + (hi - lo) : 2.
+            p | N64 = ab + 4 + mid * 6.
+            erster | N32 = SfLiesN16(d; p).
+            letzter | N32 = SfLiesN16(d; p + 2).
+            wenn gid < erster { hi = mid. }
+            sonst wenn gid > letzter { lo = mid + 1. }
+            sonst
+            {
+                basis | N32 = SfLiesN16(d; p + 4).
+                ergo G32(basis + (gid - erster)).
+            }
+        }
+    }
+    ergo -1.
+}
+
+SfGposKlasse || (d | []N8; ab | N64; ende | N64; gid | N32) -> N32
+{
+    wenn ab > ende ∨ ende - ab < 4 { ergo 0. }
+    fmt | N32 = SfLiesN16(d; ab).
+    wenn fmt == 1
+    {
+        wenn ende - ab < 6 { ergo 0. }
+        erster | N32 = SfLiesN16(d; ab + 2).
+        anzahl | N32 = SfLiesN16(d; ab + 4).
+        wenn gid < erster ∨ gid - erster >= anzahl { ergo 0. }
+        pos | N64 = ab + 6 + N64(gid - erster) * 2.
+        wenn ende - pos < 2 { ergo 0. }
+        ergo SfLiesN16(d; pos).
+    }
+    sonst wenn fmt == 2
+    {
+        anzahl | N64 = N64(SfLiesN16(d; ab + 2)).
+        wenn ende - ab < 4 + anzahl * 6 { ergo 0. }
+        lo | N64 = 0.
+        hi | N64 = anzahl.
+        solange lo < hi
+        {
+            mid | N64 = lo + (hi - lo) : 2.
+            p | N64 = ab + 4 + mid * 6.
+            erster | N32 = SfLiesN16(d; p).
+            letzter | N32 = SfLiesN16(d; p + 2).
+            wenn gid < erster { hi = mid. }
+            sonst wenn gid > letzter { lo = mid + 1. }
+            sonst { ergo SfLiesN16(d; p + 4). }
+        }
+    }
+    ergo 0.
+}
+
+SfGposWertGröße || (format | N32) -> N64
+{
+    erg | N64 = 0.
+    für bit | N32(0)..8
+    {
+        wenn SfHatBit(format; bit) { erg += 2. }
+    }
+    ergo erg.
+}
+
+SfGposLiesXVorschub || (d | []N8; pos | N64; ende | N64; format | N32) -> G32
+{
+    wenn ¬SfHatBit(format; 2) { ergo 0. }
+    versatz | N64 = 0.
+    wenn SfHatBit(format; 0) { versatz += 2. }
+    wenn SfHatBit(format; 1) { versatz += 2. }
+    wenn pos + versatz + 2 > ende { ergo 0. }
+    ergo SfLiesG16(d; pos + versatz).
+}
+
+SfGposPaarUntertabelle || (d | []N8; ab | N64; ende | N64; links | N32; rechts | N32)
+    -> (abstand | G32 = 0; gefunden | Bool = unwahr)
+{
+    wenn ab > ende ∨ ende - ab < 10 { ergo 0; unwahr. }
+    fmt | N32 = SfLiesN16(d; ab).
+    deck_rel | N64 = N64(SfLiesN16(d; ab + 2)).
+    vf1 | N32 = SfLiesN16(d; ab + 4).
+    vf2 | N32 = SfLiesN16(d; ab + 6).
+    wenn ¬SfHatBit(vf1; 2) { ergo 0; unwahr. }
+
+    deck_idx | G32 = SfGposAbdeckung(d; ab + deck_rel; ende; links).
+    wenn deck_idx < 0 { ergo 0; unwahr. }
+    g1 | N64 = SfGposWertGröße(vf1).
+    g2 | N64 = SfGposWertGröße(vf2).
+
+    wenn fmt == 1
+    {
+        satz_zahl | N64 = N64(SfLiesN16(d; ab + 8)).
+        wenn N64(deck_idx) >= satz_zahl ∨ ende - ab < 10 + satz_zahl * 2 { ergo 0; unwahr. }
+        satz_ab | N64 = ab + N64(SfLiesN16(d; ab + 10 + N64(deck_idx) * 2)).
+        wenn satz_ab > ende ∨ ende - satz_ab < 2 { ergo 0; unwahr. }
+        einträge | N64 = N64(SfLiesN16(d; satz_ab)).
+        schritt | N64 = 2 + g1 + g2.
+        wenn ende - satz_ab < 2 + einträge * schritt { ergo 0; unwahr. }
+        lo | N64 = 0.
+        hi | N64 = einträge.
+        solange lo < hi
+        {
+            mid | N64 = lo + (hi - lo) : 2.
+            p | N64 = satz_ab + 2 + mid * schritt.
+            zweiter | N32 = SfLiesN16(d; p).
+            wenn zweiter < rechts { lo = mid + 1. }
+            sonst wenn zweiter > rechts { hi = mid. }
+            sonst { ergo SfGposLiesXVorschub(d; p + 2; ende; vf1); wahr. }
+        }
+    }
+    sonst wenn fmt == 2
+    {
+        wenn ende - ab < 16 { ergo 0; unwahr. }
+        k1_ab | N64 = ab + N64(SfLiesN16(d; ab + 8)).
+        k2_ab | N64 = ab + N64(SfLiesN16(d; ab + 10)).
+        k1_anz | N64 = N64(SfLiesN16(d; ab + 12)).
+        k2_anz | N64 = N64(SfLiesN16(d; ab + 14)).
+        c1 | N64 = N64(SfGposKlasse(d; k1_ab; ende; links)).
+        c2 | N64 = N64(SfGposKlasse(d; k2_ab; ende; rechts)).
+        wenn c1 >= k1_anz ∨ c2 >= k2_anz { ergo 0; unwahr. }
+        schritt | N64 = g1 + g2.
+        p | N64 = ab + 16 + (c1 * k2_anz + c2) * schritt.
+        wenn p > ende ∨ ende - p < schritt { ergo 0; unwahr. }
+        ergo SfGposLiesXVorschub(d; p; ende; vf1); wahr.
+    }
+    ergo 0; unwahr.
+}
+
+SfGposSucheLookup || (d | []N8; ll_ab | N64; ende | N64; lookup_zahl | N64;
+                      lookup_idx | N64; links | N32; rechts | N32) -> (abstand | G32 = 0; gefunden | Bool = unwahr)
+{
+    wenn lookup_idx >= lookup_zahl { ergo 0; unwahr. }
+    l_ab | N64 = ll_ab + N64(SfLiesN16(d; ll_ab + 2 + lookup_idx * 2)).
+    wenn l_ab > ende ∨ ende - l_ab < 6 { ergo 0; unwahr. }
+    l_typ | N32 = SfLiesN16(d; l_ab).
+    u_zahl | N64 = N64(SfLiesN16(d; l_ab + 4)).
+    wenn ende - l_ab < 6 + u_zahl * 2 { ergo 0; unwahr. }
+    wenn l_typ != 2 ∧ l_typ != 9 { ergo 0; unwahr. }
+
+    für j | N64(0)..u_zahl
+    {
+        u_ab | N64 = l_ab + N64(SfLiesN16(d; l_ab + 6 + j * 2)).
+        wenn l_typ == 9
+        {
+            ## Extension Positioning (Typ 9 -> wirklicher Typ 2)
+            wenn u_ab > ende ∨ ende - u_ab < 8 { weiter. }
+            ext_typ | N32 = SfLiesN16(d; u_ab + 2).
+            wenn ext_typ != 2 { weiter. }
+            ext_rel | N64 = N64(SfLiesN32(d; u_ab + 4)).
+            u_ab = u_ab + ext_rel.
+        }
+        abstand; gefunden |= SfGposPaarUntertabelle(d; u_ab; ende; links; rechts).
+        wenn gefunden { ergo abstand; wahr. }
+    }
+    ergo 0; unwahr.
+}
+
+SfGposKernRoh || (d | []N8; gpos | SfBereich; links | N32; rechts | N32) -> G32
+{
+    wenn gpos/länge < 10 { ergo 0. }
+    ab | N64 = gpos/ab.
+    ende | N64 = ab + gpos/länge.
+    feat_rel | N64 = N64(SfLiesN16(d; ab + 6)).
+    lookup_rel | N64 = N64(SfLiesN16(d; ab + 8)).
+    wenn feat_rel >= gpos/länge ∨ lookup_rel >= gpos/länge { ergo 0. }
+    fl_ab | N64 = ab + feat_rel.
+    ll_ab | N64 = ab + lookup_rel.
+    wenn ende - fl_ab < 2 ∨ ende - ll_ab < 2 { ergo 0. }
+    feat_zahl | N64 = N64(SfLiesN16(d; fl_ab)).
+    lookup_zahl | N64 = N64(SfLiesN16(d; ll_ab)).
+    wenn ende - fl_ab < 2 + feat_zahl * 6 ∨ ende - ll_ab < 2 + lookup_zahl * 2 { ergo 0. }
+
+    tag_kern | N32 = SfTag(107; 101; 114; 110).
+    für fi | N64(0)..feat_zahl
+    {
+        rec | N64 = fl_ab + 2 + fi * 6.
+        wenn SfLiesN32(d; rec) != tag_kern { weiter. }
+        f_ab | N64 = fl_ab + N64(SfLiesN16(d; rec + 4)).
+        wenn f_ab > ende ∨ ende - f_ab < 4 { weiter. }
+        li_zahl | N64 = N64(SfLiesN16(d; f_ab + 2)).
+        wenn ende - f_ab < 4 + li_zahl * 2 { weiter. }
+        für k | N64(0)..li_zahl
+        {
+            l_idx | N64 = N64(SfLiesN16(d; f_ab + 4 + k * 2)).
+            abstand; gefunden |= SfGposSucheLookup(d; ll_ab; ende; lookup_zahl; l_idx; links; rechts).
+            wenn gefunden { ergo abstand. }
+        }
+    }
+    ergo 0.
+}
+
+impl Schrift
+{
+    ##* Unterschneidung (Kerning) zwischen zwei Glyphen in Pixeln (aus `kern` oder `GPOS`)
+    Unterschneidung || (*ego; links | N32; rechts | N32; pixelhöhe | D32) -> D32
+    {
+        wenn ¬ego/gültig ∨ links >= ego/glyphen_anzahl ∨ rechts >= ego/glyphen_anzahl { ergo 0. }
+        d | []N8 = ego/daten/Sicht().
+        roh | G32 = 0.
+        wenn ego/kern/länge > 0
+        {
+            roh = SfKernRoh(d; ego/kern; links; rechts).
+        }
+        wenn roh == 0 ∧ ego/gpos/länge > 0
+        {
+            roh = SfGposKernRoh(d; ego/gpos; links; rechts).
+        }
+        ergo D32(roh) * ego/Skala(pixelhöhe).
+    }
+
+    ##* Breite und Höhe von `text` (auch mehrzeilig mit '\n') in Pixeln bei `pixelhöhe`
+    Textmaß || (*ego; text | Text; pixelhöhe | D32) -> (breite | D32; höhe | D32)
+    {
+        metrik | Schriftmetrik = ego/Metrik(pixelhöhe).
+        zeilen | N64 = 1.
+        zeile_b | D32 = 0.
+        längste | D32 = 0.
+        vorige | N32 = 0.
+        hat_vorige | Bool = unwahr.
+
+        für z | text/Zeichen()
+        {
+            wenn z == 13 { weiter. }
+            wenn z == 10
+            {
+                wenn zeile_b > längste { längste = zeile_b. }
+                zeile_b = 0.
+                zeilen += 1.
+                hat_vorige = unwahr.
+                weiter.
+            }
+            gid | N32 = ego/Glyphe(z).
+            wenn hat_vorige
+            {
+                zeile_b += ego/Unterschneidung(vorige; gid; pixelhöhe).
+            }
+            gm | Glyphenmetrik = ego/Glyphenmetrik(gid; pixelhöhe).
+            zeile_b += gm/vorschub.
+            vorige = gid.
+            hat_vorige = wahr.
+        }
+        wenn zeile_b > längste { längste = zeile_b. }
+        gesamt_h | D32 = (metrik/oberlänge - metrik/unterlänge) + D32(zeilen - 1) * metrik/zeilenhöhe.
+        ergo längste; gesamt_h.
+    }
+}
+
+## ---------------------------------------------------------------------------
+## Umriss-Dekodierung: TrueType (`glyf` + `loca`)
+## ---------------------------------------------------------------------------
+
+SfAffin || schablone
+{
+    m00 | D32 = 1.
+    m01 | D32 = 0.
+    m10 | D32 = 0.
+    m11 | D32 = 1.
+    dx  | D32 = 0.
+    dy  | D32 = 0.
+}
+
+SfAffinPunkt || (a | *SfAffin; x | D32; y | D32) -> Vek2
+{
+    ergo { /x = a/m00 * x + a/m10 * y + a/dx; /y = a/m01 * x + a/m11 * y + a/dy }.
+}
+
+SfAffinVerknüpfe || (außen | *SfAffin; innen | *SfAffin) -> SfAffin
+{
+    ergo {
+        /m00 = außen/m00 * innen/m00 + außen/m10 * innen/m01;
+        /m01 = außen/m01 * innen/m00 + außen/m11 * innen/m01;
+        /m10 = außen/m00 * innen/m10 + außen/m10 * innen/m11;
+        /m11 = außen/m01 * innen/m10 + außen/m11 * innen/m11;
+        /dx  = außen/m00 * innen/dx  + außen/m10 * innen/dy + außen/dx;
+        /dy  = außen/m01 * innen/dx  + außen/m11 * innen/dy + außen/dy
+    }.
+}
+
+SfTtfPunkt || schablone
+{
+    x, y      | D32.
+    auf_kurve | Bool.
+}
+
+SfTtfLocaBereich || (d | []N8; s | *Schrift; gid | N32) -> (ab | N64 = 0; ende | N64 = 0; ok | Bool = unwahr)
+{
+    o0 | N64 = 0.
+    o1 | N64 = 0.
+    wenn s/loca_lang
+    {
+        p | N64 = s/loca/ab + N64(gid) * 4.
+        o0 = N64(SfLiesN32(d; p)).
+        o1 = N64(SfLiesN32(d; p + 4)).
+    }
+    sonst
+    {
+        p | N64 = s/loca/ab + N64(gid) * 2.
+        o0 = N64(SfLiesN16(d; p)) * 2.
+        o1 = N64(SfLiesN16(d; p + 2)) * 2.
+    }
+    wenn o1 < o0 ∨ o1 > s/glyf/länge { ergo 0; 0; unwahr. }
+    ergo s/glyf/ab + o0; s/glyf/ab + o1; wahr.
+}
+
+SfTtfUmriss || (d | []N8; s | *Schrift; gid | N32; affin | *SfAffin; tiefe | N64;
+                aus | *Umriss; wirt | *dyn Speicherwirt) -> Fehler
+{
+    wenn tiefe > SCHRIFT_KOMPOSIT_TIEFE { ergo /UngültigesFormat. }
+    wenn gid >= s/glyphen_anzahl { ergo /UngültigesFormat. }
+    g_ab; g_ende; ok |= SfTtfLocaBereich(d; s; gid).
+    wenn ¬ok { ergo /UngültigesFormat. }
+    wenn g_ab == g_ende { ergo /KeinFehler. }     ## leere Glyphe (z. B. Leerzeichen)
+    wenn g_ende - g_ab < 10 { ergo /UngültigesFormat. }
+
+    konturen | G32 = SfLiesG16(d; g_ab).
+    pos | N64 = g_ab + 10.
+
+    wenn konturen > 0
+    {
+        k_zahl | N64 = N64(konturen).
+        wenn g_ende - pos < k_zahl * 2 + 2 { ergo /UngültigesFormat. }
+
+        endpunkte_ab | N64 = pos.
+        pos += k_zahl * 2.
+        letzter_punkt | N64 = N64(SfLiesN16(d; endpunkte_ab + (k_zahl - 1) * 2)).
+        punkt_zahl | N64 = letzter_punkt + 1.
+
+        ## Endpunkte müssen streng monoton steigen
+        vor_ep | N64 = 0.
+        für k | N64(0)..k_zahl
+        {
+            ep | N64 = N64(SfLiesN16(d; endpunkte_ab + k * 2)).
+            wenn k > 0 ∧ ep <= vor_ep { ergo /UngültigesFormat. }
+            vor_ep = ep.
+        }
+
+        befehle_länge | N64 = N64(SfLiesN16(d; pos)).
+        pos += 2.
+        wenn g_ende - pos < befehle_länge { ergo /UngültigesFormat. }
+        pos += befehle_länge.
+
+        ## Flags einlesen (mit Wiederholungsbit 0x08)
+        flags | Liste[N8] = Liste[N8]/Neu(wirt).
+        final flags/Freigeben().
+        flags/VersucheReserviere(punkt_zahl) oder_ergo.
+        solange flags/länge < punkt_zahl
+        {
+            wenn pos >= g_ende { ergo /UngültigesFormat. }
+            f | N8 = d[pos].
+            pos += 1.
+            flags/Anhängen(f).
+            wenn SfHatBit(N32(f); 3)
+            {
+                wenn pos >= g_ende { ergo /UngültigesFormat. }
+                wieder | N64 = N64(d[pos]).
+                pos += 1.
+                wenn flags/länge + wieder > punkt_zahl { ergo /UngültigesFormat. }
+                für r | N64(0)..wieder { flags/Anhängen(f). }
+            }
+        }
+
+        punkte | Liste[SfTtfPunkt] = Liste[SfTtfPunkt]/Neu(wirt).
+        final punkte/Freigeben().
+        punkte/VersucheReserviere(punkt_zahl) oder_ergo.
+        flag_sicht | []N8 = flags/Sicht().
+
+        ## X-Koordinaten (relativ)
+        x_akku | G32 = 0.
+        für i | N64(0)..punkt_zahl
+        {
+            f | N32 = N32(flag_sicht[i]).
+            wenn SfHatBit(f; 1)
+            {
+                wenn pos >= g_ende { ergo /UngültigesFormat. }
+                dx | G32 = G32(d[pos]).
+                pos += 1.
+                wenn SfHatBit(f; 4) { x_akku += dx. } sonst { x_akku -= dx. }
+            }
+            sonst wenn ¬SfHatBit(f; 4)
+            {
+                wenn g_ende - pos < 2 { ergo /UngültigesFormat. }
+                x_akku += SfLiesG16(d; pos).
+                pos += 2.
+            }
+            punkte/Anhängen({ /x = D32(x_akku); /y = 0; /auf_kurve = SfHatBit(f; 0) }).
+        }
+
+        ## Y-Koordinaten (relativ)
+        y_akku | G32 = 0.
+        pkt_sicht | []SfTtfPunkt = punkte/Sicht().
+        für i | N64(0)..punkt_zahl
+        {
+            f | N32 = N32(flag_sicht[i]).
+            wenn SfHatBit(f; 2)
+            {
+                wenn pos >= g_ende { ergo /UngültigesFormat. }
+                dy | G32 = G32(d[pos]).
+                pos += 1.
+                wenn SfHatBit(f; 5) { y_akku += dy. } sonst { y_akku -= dy. }
+            }
+            sonst wenn ¬SfHatBit(f; 5)
+            {
+                wenn g_ende - pos < 2 { ergo /UngültigesFormat. }
+                y_akku += SfLiesG16(d; pos).
+                pos += 2.
+            }
+            pkt_sicht[i]/y = D32(y_akku).
+        }
+
+        ## Konturen in Geraden und quadratische Bézierkurven zerlegen
+        start | N64 = 0.
+        für k | N64(0)..k_zahl
+        {
+            ende_p | N64 = N64(SfLiesN16(d; endpunkte_ab + k * 2)).
+            anz | N64 = ende_p - start + 1.
+            wenn anz >= 2
+            {
+                erster | SfTtfPunkt = pkt_sicht[start].
+                letzter | SfTtfPunkt = pkt_sicht[ende_p].
+                beginn | Vek2 = {}.
+                ab_index | N64 = 0.
+                wenn erster/auf_kurve
+                {
+                    beginn = SfAffinPunkt(affin; erster/x; erster/y).
+                    ab_index = 1.
+                }
+                sonst wenn letzter/auf_kurve
+                {
+                    beginn = SfAffinPunkt(affin; letzter/x; letzter/y).
+                    ab_index = 0.
+                }
+                sonst
+                {
+                    beginn = SfAffinPunkt(affin; (erster/x + letzter/x) * 0,5; (erster/y + letzter/y) * 0,5).
+                    ab_index = 0.
+                }
+
+                aus/befehle/VersucheAnhängen(/GeheZu(beginn)) oder_ergo.
+                hat_steuer | Bool = unwahr.
+                steuer | Vek2 = {}.
+
+                für j | ab_index..anz
+                {
+                    p | SfTtfPunkt = pkt_sicht[start + j].
+                    pt | Vek2 = SfAffinPunkt(affin; p/x; p/y).
+                    wenn p/auf_kurve
+                    {
+                        wenn hat_steuer
+                        {
+                            aus/befehle/VersucheAnhängen(/QuadratischZu { /steuer = steuer; /ziel = pt }) oder_ergo.
+                            hat_steuer = unwahr.
+                        }
+                        sonst
+                        {
+                            aus/befehle/VersucheAnhängen(/LinieZu(pt)) oder_ergo.
+                        }
+                    }
+                    sonst
+                    {
+                        wenn hat_steuer
+                        {
+                            mitte | Vek2 = { /x = (steuer/x + pt/x) * 0,5; /y = (steuer/y + pt/y) * 0,5 }.
+                            aus/befehle/VersucheAnhängen(/QuadratischZu { /steuer = steuer; /ziel = mitte }) oder_ergo.
+                        }
+                        steuer = pt.
+                        hat_steuer = wahr.
+                    }
+                }
+
+                wenn hat_steuer
+                {
+                    aus/befehle/VersucheAnhängen(/QuadratischZu { /steuer = steuer; /ziel = beginn }) oder_ergo.
+                }
+                sonst
+                {
+                    aus/befehle/VersucheAnhängen(/LinieZu(beginn)) oder_ergo.
+                }
+                aus/befehle/VersucheAnhängen(/Schließe) oder_ergo.
+            }
+            start = ende_p + 1.
+        }
+        ergo /KeinFehler.
+    }
+
+    ## Zusammengesetzte Glyphe (konturen < 0), z. B. Ä = A + ¨
+    wenn konturen < 0
+    {
+        weiter_machen | Bool = wahr.
+        solange weiter_machen
+        {
+            wenn g_ende - pos < 4 { ergo /UngültigesFormat. }
+            flags | N32 = SfLiesN16(d; pos).
+            teil_gid | N32 = SfLiesN16(d; pos + 2).
+            pos += 4.
+
+            arg1 | G32 = 0.
+            arg2 | G32 = 0.
+            wenn SfHatBit(flags; 0)      ## ARG_1_AND_2_ARE_WORDS
+            {
+                wenn g_ende - pos < 4 { ergo /UngültigesFormat. }
+                arg1 = SfLiesG16(d; pos).
+                arg2 = SfLiesG16(d; pos + 2).
+                pos += 4.
+            }
+            sonst
+            {
+                wenn g_ende - pos < 2 { ergo /UngültigesFormat. }
+                arg1 = SfLiesG8(d; pos).
+                arg2 = SfLiesG8(d; pos + 1).
+                pos += 2.
+            }
+
+            teil_affin | SfAffin = {}.
+            wenn SfHatBit(flags; 3)      ## WE_HAVE_A_SCALE
+            {
+                wenn g_ende - pos < 2 { ergo /UngültigesFormat. }
+                sk | D32 = D32(SfLiesG16(d; pos)) : 16384,0.
+                pos += 2.
+                teil_affin/m00 = sk.
+                teil_affin/m11 = sk.
+            }
+            sonst wenn SfHatBit(flags; 6) ## WE_HAVE_AN_X_AND_Y_SCALE
+            {
+                wenn g_ende - pos < 4 { ergo /UngültigesFormat. }
+                teil_affin/m00 = D32(SfLiesG16(d; pos)) : 16384,0.
+                teil_affin/m11 = D32(SfLiesG16(d; pos + 2)) : 16384,0.
+                pos += 4.
+            }
+            sonst wenn SfHatBit(flags; 7) ## WE_HAVE_A_TWO_BY_TWO
+            {
+                wenn g_ende - pos < 8 { ergo /UngültigesFormat. }
+                teil_affin/m00 = D32(SfLiesG16(d; pos)) : 16384,0.
+                teil_affin/m01 = D32(SfLiesG16(d; pos + 2)) : 16384,0.
+                teil_affin/m10 = D32(SfLiesG16(d; pos + 4)) : 16384,0.
+                teil_affin/m11 = D32(SfLiesG16(d; pos + 6)) : 16384,0.
+                pos += 8.
+            }
+
+            wenn SfHatBit(flags; 1)      ## ARGS_ARE_XY_VALUES
+            {
+                dx | D32 = D32(arg1).
+                dy | D32 = D32(arg2).
+                wenn SfHatBit(flags; 11) ## SCALED_COMPONENT_OFFSET
+                {
+                    teil_affin/dx = teil_affin/m00 * dx + teil_affin/m10 * dy.
+                    teil_affin/dy = teil_affin/m01 * dx + teil_affin/m11 * dy.
+                }
+                sonst
+                {
+                    teil_affin/dx = dx.
+                    teil_affin/dy = dy.
+                }
+            }
+
+            gesamt | SfAffin = SfAffinVerknüpfe(affin; &teil_affin).
+            SfTtfUmriss(d; s; teil_gid; &gesamt; tiefe + 1; aus; wirt) oder_ergo.
+            weiter_machen = SfHatBit(flags; 5).  ## MORE_COMPONENTS
+        }
+    }
+    ergo /KeinFehler.
+}
+
+## ---------------------------------------------------------------------------
+## Umriss-Dekodierung: OpenType CFF (`CFF ` Type-2-Charstrings)
+## ---------------------------------------------------------------------------
+
+SfCffZustand || schablone
+{
+    stapel      | [SCHRIFT_CFF_STAPEL_MAX]D32.
+    tiefe       | N64.
+    x, y        | D32.
+    anfang_x    | D32.
+    anfang_y    | D32.
+    offen       | Bool.
+    hat_breite  | Bool.
+    stämme      | N64.
+    skala_x     | D32.
+    skala_y     | D32.
+    beendet     | Bool.
+}
+
+SfCffBias || (anzahl | N64) -> G32
+{
+    wenn anzahl < 1240 { ergo 107. }
+    wenn anzahl < 33900 { ergo 1131. }
+    ergo 32768.
+}
+
+SfCffPunkt || (z | *SfCffZustand; x | D32; y | D32) -> Vek2
+{
+    ergo { /x = x * z/skala_x; /y = y * z/skala_y }.
+}
+
+SfCffSchließe || (z | *SfCffZustand; aus | *Umriss) -> Fehler
+{
+    wenn z/offen
+    {
+        wenn z/x != z/anfang_x ∨ z/y != z/anfang_y
+        {
+            aus/befehle/VersucheAnhängen(/LinieZu(SfCffPunkt(z; z/anfang_x; z/anfang_y))) oder_ergo.
+        }
+        aus/befehle/VersucheAnhängen(/Schließe) oder_ergo.
+        z/offen = unwahr.
+    }
+    ergo /KeinFehler.
+}
+
+SfCffGehe || (z | *SfCffZustand; aus | *Umriss; dx | D32; dy | D32) -> Fehler
+{
+    SfCffSchließe(z; aus) oder_ergo.
+    z/x += dx.
+    z/y += dy.
+    z/anfang_x = z/x.
+    z/anfang_y = z/y.
+    z/offen = wahr.
+    ergo aus/befehle/VersucheAnhängen(/GeheZu(SfCffPunkt(z; z/x; z/y))).
+}
+
+SfCffLinie || (z | *SfCffZustand; aus | *Umriss; dx | D32; dy | D32) -> Fehler
+{
+    z/x += dx.
+    z/y += dy.
+    ergo aus/befehle/VersucheAnhängen(/LinieZu(SfCffPunkt(z; z/x; z/y))).
+}
+
+SfCffKubisch || (z | *SfCffZustand; aus | *Umriss; dx1 | D32; dy1 | D32; dx2 | D32; dy2 | D32; dx3 | D32; dy3 | D32) -> Fehler
+{
+    c1x | D32 = z/x + dx1.
+    c1y | D32 = z/y + dy1.
+    c2x | D32 = c1x + dx2.
+    c2y | D32 = c1y + dy2.
+    z/x = c2x + dx3.
+    z/y = c2y + dy3.
+    ergo aus/befehle/VersucheAnhängen(/KubischZu {
+        /steuer1 = SfCffPunkt(z; c1x; c1y);
+        /steuer2 = SfCffPunkt(z; c2x; c2y);
+        /ziel    = SfCffPunkt(z; z/x; z/y)
+    }).
+}
+
+SfCffEntferneErstes || (z | *SfCffZustand)
+{
+    wenn z/tiefe == 0 { ergo. }
+    für i | N64(1)..z/tiefe { z/stapel[i - 1] = z/stapel[i]. }
+    z/tiefe -= 1.
+}
+
+SfCffAusführen || (d | []N8; s | *Schrift; lokal | *SfCffIndex; bereich | SfBereich;
+                   aufruf_tiefe | N64; z | *SfCffZustand; aus | *Umriss) -> Fehler
+{
+    wenn aufruf_tiefe > SCHRIFT_CFF_AUFRUF_MAX { ergo /UngültigesFormat. }
+    pos | N64 = bereich/ab.
+    ende | N64 = bereich/ab + bereich/länge.
+
+    solange pos < ende ∧ ¬z/beendet
+    {
+        b0 | N32 = N32(d[pos]).
+        pos += 1.
+
+        wenn b0 >= 32 ∧ b0 <= 246
+        {
+            wenn z/tiefe >= SCHRIFT_CFF_STAPEL_MAX { ergo /UngültigesFormat. }
+            z/stapel[z/tiefe] = D32(G32(b0) - 139).
+            z/tiefe += 1.
+        }
+        sonst wenn b0 >= 247 ∧ b0 <= 250
+        {
+            wenn pos >= ende { ergo /UngültigesFormat. }
+            b1 | G32 = G32(d[pos]).
+            pos += 1.
+            wenn z/tiefe >= SCHRIFT_CFF_STAPEL_MAX { ergo /UngültigesFormat. }
+            z/stapel[z/tiefe] = D32((G32(b0) - 247) * 256 + b1 + 108).
+            z/tiefe += 1.
+        }
+        sonst wenn b0 >= 251 ∧ b0 <= 254
+        {
+            wenn pos >= ende { ergo /UngültigesFormat. }
+            b1 | G32 = G32(d[pos]).
+            pos += 1.
+            wenn z/tiefe >= SCHRIFT_CFF_STAPEL_MAX { ergo /UngültigesFormat. }
+            z/stapel[z/tiefe] = D32(0 - (G32(b0) - 251) * 256 - b1 - 108).
+            z/tiefe += 1.
+        }
+        sonst wenn b0 == 28
+        {
+            wenn ende - pos < 2 { ergo /UngültigesFormat. }
+            v | G32 = SfLiesG16(d; pos).
+            pos += 2.
+            wenn z/tiefe >= SCHRIFT_CFF_STAPEL_MAX { ergo /UngültigesFormat. }
+            z/stapel[z/tiefe] = D32(v).
+            z/tiefe += 1.
+        }
+        sonst wenn b0 == 255
+        {
+            wenn ende - pos < 4 { ergo /UngültigesFormat. }
+            v | G32 = SfLiesG32(d; pos).
+            pos += 4.
+            wenn z/tiefe >= SCHRIFT_CFF_STAPEL_MAX { ergo /UngültigesFormat. }
+            z/stapel[z/tiefe] = D32(v) : 65536,0.
+            z/tiefe += 1.
+        }
+        sonst
+        {
+            weiche b0
+            {
+                1 ∨ 3 ∨ 18 ∨ 23 =>   ## hstem, vstem, hstemhm, vstemhm
+                {
+                    wenn ¬z/hat_breite
+                    {
+                        z/hat_breite = wahr.
+                        wenn z/tiefe % 2 == 1 { SfCffEntferneErstes(z). }
+                    }
+                    z/stämme += z/tiefe : 2.
+                    z/tiefe = 0.
+                }
+                19 ∨ 20 =>           ## hintmask, cntrmask
+                {
+                    wenn ¬z/hat_breite
+                    {
+                        z/hat_breite = wahr.
+                        wenn z/tiefe % 2 == 1 { SfCffEntferneErstes(z). }
+                    }
+                    z/stämme += z/tiefe : 2.
+                    z/tiefe = 0.
+                    maske_bytes | N64 = (z/stämme + 7) : 8.
+                    wenn ende - pos < maske_bytes { ergo /UngültigesFormat. }
+                    pos += maske_bytes.
+                }
+                4 =>                 ## vmoveto
+                {
+                    wenn ¬z/hat_breite
+                    {
+                        z/hat_breite = wahr.
+                        wenn z/tiefe > 1 { SfCffEntferneErstes(z). }
+                    }
+                    wenn z/tiefe < 1 { ergo /UngültigesFormat. }
+                    SfCffGehe(z; aus; 0; z/stapel[0]) oder_ergo.
+                    z/tiefe = 0.
+                }
+                22 =>                ## hmoveto
+                {
+                    wenn ¬z/hat_breite
+                    {
+                        z/hat_breite = wahr.
+                        wenn z/tiefe > 1 { SfCffEntferneErstes(z). }
+                    }
+                    wenn z/tiefe < 1 { ergo /UngültigesFormat. }
+                    SfCffGehe(z; aus; z/stapel[0]; 0) oder_ergo.
+                    z/tiefe = 0.
+                }
+                21 =>                ## rmoveto
+                {
+                    wenn ¬z/hat_breite
+                    {
+                        z/hat_breite = wahr.
+                        wenn z/tiefe > 2 { SfCffEntferneErstes(z). }
+                    }
+                    wenn z/tiefe < 2 { ergo /UngültigesFormat. }
+                    SfCffGehe(z; aus; z/stapel[0]; z/stapel[1]) oder_ergo.
+                    z/tiefe = 0.
+                }
+                5 =>                 ## rlineto
+                {
+                    i | N64 = 0.
+                    solange i + 1 < z/tiefe
+                    {
+                        SfCffLinie(z; aus; z/stapel[i]; z/stapel[i + 1]) oder_ergo.
+                        i += 2.
+                    }
+                    z/tiefe = 0.
+                }
+                6 =>                 ## hlineto
+                {
+                    waagrecht | Bool = wahr.
+                    für i | N64(0)..z/tiefe
+                    {
+                        wenn waagrecht { SfCffLinie(z; aus; z/stapel[i]; 0) oder_ergo. }
+                        sonst { SfCffLinie(z; aus; 0; z/stapel[i]) oder_ergo. }
+                        waagrecht = ¬waagrecht.
+                    }
+                    z/tiefe = 0.
+                }
+                7 =>                 ## vlineto
+                {
+                    waagrecht | Bool = unwahr.
+                    für i | N64(0)..z/tiefe
+                    {
+                        wenn waagrecht { SfCffLinie(z; aus; z/stapel[i]; 0) oder_ergo. }
+                        sonst { SfCffLinie(z; aus; 0; z/stapel[i]) oder_ergo. }
+                        waagrecht = ¬waagrecht.
+                    }
+                    z/tiefe = 0.
+                }
+                8 =>                 ## rrcurveto
+                {
+                    i | N64 = 0.
+                    solange i + 5 < z/tiefe
+                    {
+                        SfCffKubisch(z; aus; z/stapel[i]; z/stapel[i + 1]; z/stapel[i + 2];
+                                     z/stapel[i + 3]; z/stapel[i + 4]; z/stapel[i + 5]) oder_ergo.
+                        i += 6.
+                    }
+                    z/tiefe = 0.
+                }
+                24 =>                ## rcurveline
+                {
+                    wenn z/tiefe < 8 { ergo /UngültigesFormat. }
+                    i | N64 = 0.
+                    solange i + 7 < z/tiefe
+                    {
+                        SfCffKubisch(z; aus; z/stapel[i]; z/stapel[i + 1]; z/stapel[i + 2];
+                                     z/stapel[i + 3]; z/stapel[i + 4]; z/stapel[i + 5]) oder_ergo.
+                        i += 6.
+                    }
+                    SfCffLinie(z; aus; z/stapel[z/tiefe - 2]; z/stapel[z/tiefe - 1]) oder_ergo.
+                    z/tiefe = 0.
+                }
+                25 =>                ## rlinecurve
+                {
+                    wenn z/tiefe < 8 { ergo /UngültigesFormat. }
+                    grenze_l | N64 = z/tiefe - 6.
+                    i | N64 = 0.
+                    solange i + 1 < grenze_l
+                    {
+                        SfCffLinie(z; aus; z/stapel[i]; z/stapel[i + 1]) oder_ergo.
+                        i += 2.
+                    }
+                    SfCffKubisch(z; aus; z/stapel[grenze_l]; z/stapel[grenze_l + 1];
+                                 z/stapel[grenze_l + 2]; z/stapel[grenze_l + 3];
+                                 z/stapel[grenze_l + 4]; z/stapel[grenze_l + 5]) oder_ergo.
+                    z/tiefe = 0.
+                }
+                26 =>                ## vvcurveto
+                {
+                    i | N64 = 0.
+                    dx1 | D32 = 0.
+                    wenn z/tiefe % 4 == 1
+                    {
+                        dx1 = z/stapel[0].
+                        i = 1.
+                    }
+                    solange i + 3 < z/tiefe
+                    {
+                        SfCffKubisch(z; aus; dx1; z/stapel[i]; z/stapel[i + 1]; z/stapel[i + 2]; 0; z/stapel[i + 3]) oder_ergo.
+                        dx1 = 0.
+                        i += 4.
+                    }
+                    z/tiefe = 0.
+                }
+                27 =>                ## hhcurveto
+                {
+                    i | N64 = 0.
+                    dy1 | D32 = 0.
+                    wenn z/tiefe % 4 == 1
+                    {
+                        dy1 = z/stapel[0].
+                        i = 1.
+                    }
+                    solange i + 3 < z/tiefe
+                    {
+                        SfCffKubisch(z; aus; z/stapel[i]; dy1; z/stapel[i + 1]; z/stapel[i + 2]; z/stapel[i + 3]; 0) oder_ergo.
+                        dy1 = 0.
+                        i += 4.
+                    }
+                    z/tiefe = 0.
+                }
+                30 ∨ 31 =>           ## vhcurveto (30) / hvcurveto (31)
+                {
+                    waagrecht | Bool = b0 == 31.
+                    i | N64 = 0.
+                    solange i + 3 < z/tiefe
+                    {
+                        rest | N64 = z/tiefe - i.
+                        wenn waagrecht
+                        {
+                            dx3 | D32 = 0.
+                            schritt | N64 = 4.
+                            wenn rest == 5 { dx3 = z/stapel[i + 4]. schritt = 5. }
+                            SfCffKubisch(z; aus; z/stapel[i]; 0; z/stapel[i + 1]; z/stapel[i + 2]; dx3; z/stapel[i + 3]) oder_ergo.
+                            i += schritt.
+                        }
+                        sonst
+                        {
+                            dy3 | D32 = 0.
+                            schritt | N64 = 4.
+                            wenn rest == 5 { dy3 = z/stapel[i + 4]. schritt = 5. }
+                            SfCffKubisch(z; aus; 0; z/stapel[i]; z/stapel[i + 1]; z/stapel[i + 2]; z/stapel[i + 3]; dy3) oder_ergo.
+                            i += schritt.
+                        }
+                        waagrecht = ¬waagrecht.
+                    }
+                    z/tiefe = 0.
+                }
+                10 =>                ## callsubr
+                {
+                    wenn z/tiefe < 1 { ergo /UngültigesFormat. }
+                    z/tiefe -= 1.
+                    nr | G32 = G32(z/stapel[z/tiefe]) + SfCffBias(lokal/anzahl).
+                    wenn nr < 0 { ergo /UngültigesFormat. }
+                    unter; ok |= SfCffIndexElement(d; lokal; N64(nr)).
+                    wenn ¬ok { ergo /UngültigesFormat. }
+                    SfCffAusführen(d; s; lokal; unter; aufruf_tiefe + 1; z; aus) oder_ergo.
+                }
+                29 =>                ## callgsubr
+                {
+                    wenn z/tiefe < 1 { ergo /UngültigesFormat. }
+                    z/tiefe -= 1.
+                    nr | G32 = G32(z/stapel[z/tiefe]) + SfCffBias(s/cff/global_subrs/anzahl).
+                    wenn nr < 0 { ergo /UngültigesFormat. }
+                    unter; ok |= SfCffIndexElement(d; &s/cff/global_subrs; N64(nr)).
+                    wenn ¬ok { ergo /UngültigesFormat. }
+                    SfCffAusführen(d; s; lokal; unter; aufruf_tiefe + 1; z; aus) oder_ergo.
+                }
+                11 =>                ## return
+                {
+                    ergo /KeinFehler.
+                }
+                14 =>                ## endchar
+                {
+                    SfCffSchließe(z; aus) oder_ergo.
+                    z/beendet = wahr.
+                    z/tiefe = 0.
+                    ergo /KeinFehler.
+                }
+                12 =>                ## 2-Byte-Operator (Flex-Kurven u. a.)
+                {
+                    wenn pos >= ende { ergo /UngültigesFormat. }
+                    op2 | N32 = N32(d[pos]).
+                    pos += 1.
+                    weiche op2
+                    {
+                        9 =>         ## abs
+                        {
+                            wenn z/tiefe >= 1 { z/stapel[z/tiefe - 1] = Abs(z/stapel[z/tiefe - 1]). }
+                        }
+                        10 =>        ## add
+                        {
+                            wenn z/tiefe >= 2 { z/tiefe -= 1. z/stapel[z/tiefe - 1] += z/stapel[z/tiefe]. }
+                        }
+                        11 =>        ## sub
+                        {
+                            wenn z/tiefe >= 2 { z/tiefe -= 1. z/stapel[z/tiefe - 1] -= z/stapel[z/tiefe]. }
+                        }
+                        12 =>        ## div
+                        {
+                            wenn z/tiefe >= 2
+                            {
+                                z/tiefe -= 1.
+                                wenn z/stapel[z/tiefe] != 0 { z/stapel[z/tiefe - 1] = z/stapel[z/tiefe - 1] : z/stapel[z/tiefe]. }
+                                sonst { z/stapel[z/tiefe - 1] = 0. }
+                            }
+                        }
+                        14 =>        ## neg
+                        {
+                            wenn z/tiefe >= 1 { z/stapel[z/tiefe - 1] = -z/stapel[z/tiefe - 1]. }
+                        }
+                        18 =>        ## drop
+                        {
+                            wenn z/tiefe >= 1 { z/tiefe -= 1. }
+                        }
+                        24 =>        ## mul
+                        {
+                            wenn z/tiefe >= 2 { z/tiefe -= 1. z/stapel[z/tiefe - 1] *= z/stapel[z/tiefe]. }
+                        }
+                        26 =>        ## sqrt
+                        {
+                            wenn z/tiefe >= 1 ∧ z/stapel[z/tiefe - 1] >= 0
+                            {
+                                z/stapel[z/tiefe - 1] = Wurzel(z/stapel[z/tiefe - 1]).
+                            }
+                        }
+                        27 =>        ## dup
+                        {
+                            wenn z/tiefe >= 1 ∧ z/tiefe < SCHRIFT_CFF_STAPEL_MAX
+                            {
+                                z/stapel[z/tiefe] = z/stapel[z/tiefe - 1].
+                                z/tiefe += 1.
+                            }
+                        }
+                        28 =>        ## exch
+                        {
+                            wenn z/tiefe >= 2
+                            {
+                                tmp | D32 = z/stapel[z/tiefe - 1].
+                                z/stapel[z/tiefe - 1] = z/stapel[z/tiefe - 2].
+                                z/stapel[z/tiefe - 2] = tmp.
+                            }
+                        }
+                        34 =>        ## hflex (7 Argumente)
+                        {
+                            wenn z/tiefe < 7 { ergo /UngültigesFormat. }
+                            SfCffKubisch(z; aus; z/stapel[0]; 0; z/stapel[1]; z/stapel[2]; z/stapel[3]; 0) oder_ergo.
+                            SfCffKubisch(z; aus; z/stapel[4]; 0; z/stapel[5]; -z/stapel[2]; z/stapel[6]; 0) oder_ergo.
+                            z/tiefe = 0.
+                        }
+                        35 =>        ## flex (13 Argumente)
+                        {
+                            wenn z/tiefe < 13 { ergo /UngültigesFormat. }
+                            SfCffKubisch(z; aus; z/stapel[0]; z/stapel[1]; z/stapel[2]; z/stapel[3]; z/stapel[4]; z/stapel[5]) oder_ergo.
+                            SfCffKubisch(z; aus; z/stapel[6]; z/stapel[7]; z/stapel[8]; z/stapel[9]; z/stapel[10]; z/stapel[11]) oder_ergo.
+                            z/tiefe = 0.
+                        }
+                        36 =>        ## hflex1 (9 Argumente)
+                        {
+                            wenn z/tiefe < 9 { ergo /UngültigesFormat. }
+                            dy_end | D32 = -(z/stapel[1] + z/stapel[3] + z/stapel[7]).
+                            SfCffKubisch(z; aus; z/stapel[0]; z/stapel[1]; z/stapel[2]; z/stapel[3]; z/stapel[4]; 0) oder_ergo.
+                            SfCffKubisch(z; aus; z/stapel[5]; 0; z/stapel[6]; z/stapel[7]; z/stapel[8]; dy_end) oder_ergo.
+                            z/tiefe = 0.
+                        }
+                        37 =>        ## flex1 (11 Argumente)
+                        {
+                            wenn z/tiefe < 11 { ergo /UngültigesFormat. }
+                            dx_sum | D32 = z/stapel[0] + z/stapel[2] + z/stapel[4] + z/stapel[6] + z/stapel[8].
+                            dy_sum | D32 = z/stapel[1] + z/stapel[3] + z/stapel[5] + z/stapel[7] + z/stapel[9].
+                            dx6 | D32 = -dx_sum.
+                            dy6 | D32 = -dy_sum.
+                            wenn Abs(dx_sum) > Abs(dy_sum) { dx6 = z/stapel[10]. }
+                            sonst { dy6 = z/stapel[10]. }
+                            SfCffKubisch(z; aus; z/stapel[0]; z/stapel[1]; z/stapel[2]; z/stapel[3]; z/stapel[4]; z/stapel[5]) oder_ergo.
+                            SfCffKubisch(z; aus; z/stapel[6]; z/stapel[7]; z/stapel[8]; z/stapel[9]; dx6; dy6) oder_ergo.
+                            z/tiefe = 0.
+                        }
+                        sonst => { z/tiefe = 0. }
+                    }
+                }
+                sonst =>
+                {
+                    ergo /UngültigesFormat.
+                }
+            }
+        }
+    }
+    ergo /KeinFehler.
+}
+
+impl Schrift
+{
+    ##* Extrahiert den Vektor-Umriss einer Glyphe in Schrifteinheiten (y zeigt nach oben).
+    ##* Fehler: `UngültigesFormat`, `UngültigesArgument`, `KeinSpeicher`
+    Umriss || (*ego; glyphe | N32; wirt | *dyn Speicherwirt = umgebung/speicherwirt)
+        -> (umriss | Umriss = {}; fehler | Fehler = /KeinFehler)
+    {
+        erg | Umriss = { /befehle = Liste[UmrissBefehl]/Neu(wirt) }.
+        wenn ¬ego/gültig ∨ glyphe >= ego/glyphen_anzahl
+        {
+            ergo erg; /UngültigesArgument.
+        }
+        d | []N8 = ego/daten/Sicht().
+
+        wenn ego/ist_cff
+        {
+            cs; ok1 |= SfCffIndexElement(d; &ego/cff/charstrings; N64(glyphe)).
+            wenn ¬ok1 { erg/Freigeben(). ergo erg; /UngültigesFormat. }
+            lokal; ok2 |= SfCffFdLokalSubrs(d; ego; glyphe).
+            wenn ¬ok2 { erg/Freigeben(). ergo erg; /UngültigesFormat. }
+            z | SfCffZustand = { /skala_x = ego/cff/skala_x; /skala_y = ego/cff/skala_y }.
+            status | Fehler = SfCffAusführen(d; ego; &lokal; cs; 0; &z; &erg).
+            wenn status/IstNio() { erg/Freigeben(). ergo erg; status. }
+            ergo erg; /KeinFehler.
+        }
+
+        identität | SfAffin = {}.
+        status | Fehler = SfTtfUmriss(d; ego; glyphe; &identität; 0; &erg; wirt).
+        wenn status/IstNio() { erg/Freigeben(). ergo erg; status. }
+        ergo erg; /KeinFehler.
+    }
+}
+
+## ---------------------------------------------------------------------------
+## Analytischer Scanline-Rasterer (Flächenabdeckung, Nicht-Null-Windungsregel)
+## ---------------------------------------------------------------------------
+
+SfStrecke || schablone
+{
+    x0, y0 | D32.
+    x1, y1 | D32.
+}
+
+SfGlätteQuadratisch || (p0 | Vek2; p1 | Vek2; p2 | Vek2; tiefe | N64; strecken | *Liste[SfStrecke]) -> Fehler
+{
+    mx | D32 = (p0/x + p2/x) * 0,5 - p1/x.
+    my | D32 = (p0/y + p2/y) * 0,5 - p1/y.
+    wenn tiefe >= SCHRIFT_KURVEN_TIEFE ∨ mx * mx + my * my <= 0,0625
+    {
+        ergo strecken/VersucheAnhängen({ /x0 = p0/x; /y0 = p0/y; /x1 = p2/x; /y1 = p2/y }).
+    }
+    q0 | Vek2 = { /x = (p0/x + p1/x) * 0,5; /y = (p0/y + p1/y) * 0,5 }.
+    q1 | Vek2 = { /x = (p1/x + p2/x) * 0,5; /y = (p1/y + p2/y) * 0,5 }.
+    m  | Vek2 = { /x = (q0/x + q1/x) * 0,5; /y = (q0/y + q1/y) * 0,5 }.
+    SfGlätteQuadratisch(p0; q0; m; tiefe + 1; strecken) oder_ergo.
+    ergo SfGlätteQuadratisch(m; q1; p2; tiefe + 1; strecken).
+}
+
+SfGlätteKubisch || (p0 | Vek2; p1 | Vek2; p2 | Vek2; p3 | Vek2; tiefe | N64; strecken | *Liste[SfStrecke]) -> Fehler
+{
+    d1x | D32 = 3 * p1/x - 2 * p0/x - p3/x.
+    d1y | D32 = 3 * p1/y - 2 * p0/y - p3/y.
+    d2x | D32 = 3 * p2/x - p0/x - 2 * p3/x.
+    d2y | D32 = 3 * p2/y - p0/y - 2 * p3/y.
+    abw1 | D32 = d1x * d1x + d1y * d1y.
+    abw2 | D32 = d2x * d2x + d2y * d2y.
+    abw | D32 = abw1.
+    wenn abw2 > abw { abw = abw2. }
+    ## 16 * 0,25^2 = 1,0
+    wenn tiefe >= SCHRIFT_KURVEN_TIEFE ∨ abw <= 1,0
+    {
+        ergo strecken/VersucheAnhängen({ /x0 = p0/x; /y0 = p0/y; /x1 = p3/x; /y1 = p3/y }).
+    }
+    p01  | Vek2 = { /x = (p0/x + p1/x) * 0,5; /y = (p0/y + p1/y) * 0,5 }.
+    p12  | Vek2 = { /x = (p1/x + p2/x) * 0,5; /y = (p1/y + p2/y) * 0,5 }.
+    p23  | Vek2 = { /x = (p2/x + p3/x) * 0,5; /y = (p2/y + p3/y) * 0,5 }.
+    p012 | Vek2 = { /x = (p01/x + p12/x) * 0,5; /y = (p01/y + p12/y) * 0,5 }.
+    p123 | Vek2 = { /x = (p12/x + p23/x) * 0,5; /y = (p12/y + p23/y) * 0,5 }.
+    m    | Vek2 = { /x = (p012/x + p123/x) * 0,5; /y = (p012/y + p123/y) * 0,5 }.
+    SfGlätteKubisch(p0; p01; p012; m; tiefe + 1; strecken) oder_ergo.
+    ergo SfGlätteKubisch(m; p123; p23; p3; tiefe + 1; strecken).
+}
+
+## Trägt den Beitrag einer Teil-Strecke in einer einzelnen Pixelzelle (px; py) ein
+SfRasterZelle || (delta | []D32; spalten | N64; breite | G64; py | N64;
+                  px | G64; x_mitte | D32; cdy | D32; richtung | D32)
+{
+    zeile | N64 = py * spalten.
+    höhe_v | D32 = cdy * richtung.
+    wenn px < 0
+    {
+        delta[zeile] += höhe_v.
+    }
+    sonst wenn px < breite
+    {
+        p | N64 = zeile + N64(px).
+        fläche | D32 = (D32(px + 1) - x_mitte) * höhe_v.
+        delta[p] += fläche.
+        delta[p + 1] += höhe_v - fläche.
+    }
+}
+
+SfRasterStrecke || (delta | []D32; spalten | N64; breite | G64; höhe | G64; st | SfStrecke)
+{
+    x0 | D32 = st/x0.
+    y0 | D32 = st/y0.
+    x1 | D32 = st/x1.
+    y1 | D32 = st/y1.
+    wenn y0 == y1 { ergo. }
+
+    richtung | D32 = 1.
+    wenn y1 < y0
+    {
+        tx | D32 = x0. x0 = x1. x1 = tx.
+        ty | D32 = y0. y0 = y1. y1 = ty.
+        richtung = -1.
+    }
+    wenn y1 <= 0 ∨ y0 >= D32(höhe) { ergo. }
+
+    inv_dy | D32 = (x1 - x0) : (y1 - y0).
+    von_y | G64 = G64(Boden(y0)).
+    bis_y | G64 = G64(Decke(y1)).
+    wenn von_y < 0 { von_y = 0. }
+    wenn bis_y > höhe { bis_y = höhe. }
+
+    für py | von_y..bis_y
+    {
+        sy0 | D32 = D32(py).
+        wenn y0 > sy0 { sy0 = y0. }
+        sy1 | D32 = D32(py + 1).
+        wenn y1 < sy1 { sy1 = y1. }
+        dy | D32 = sy1 - sy0.
+        wenn ¬(dy > 0) { weiter. }
+
+        sx0 | D32 = x0 + (sy0 - y0) * inv_dy.
+        sx1 | D32 = x0 + (sy1 - y0) * inv_dy.
+
+        wenn sx0 == sx1
+        {
+            SfRasterZelle(delta; spalten; breite; N64(py); G64(Boden(sx0)); sx0; dy; richtung).
+        }
+        sonst wenn sx1 > sx0
+        {
+            inv_dx | D32 = dy : (sx1 - sx0).
+            cx | D32 = sx0.
+            solange cx < sx1
+            {
+                px | G64 = G64(Boden(cx)).
+                nx | D32 = D32(px + 1).
+                wenn sx1 < nx { nx = sx1. }
+                wenn nx <= cx { raus. }
+                SfRasterZelle(delta; spalten; breite; N64(py); px; (cx + nx) * 0,5; (nx - cx) * inv_dx; richtung).
+                cx = nx.
+            }
+        }
+        sonst
+        {
+            inv_dx | D32 = dy : (sx0 - sx1).
+            cx | D32 = sx0.
+            solange cx > sx1
+            {
+                b | D32 = Boden(cx).
+                px | G64 = G64(b).
+                wenn cx == b { px -= 1. }
+                nx | D32 = D32(px).
+                wenn sx1 > nx { nx = sx1. }
+                wenn nx >= cx { raus. }
+                SfRasterZelle(delta; spalten; breite; N64(py); px; (cx + nx) * 0,5; (cx - nx) * inv_dx; richtung).
+                cx = nx.
+            }
+        }
+    }
+}
+
+impl Schrift
+{
+    ##* Rastert eine Glyphe bei `pixelhöhe` in ein weißes RGBA8-Bild mit geglättetem Alpha-Kanal.
+    ##* Bei leeren Glyphen (z. B. Leerzeichen) ist `bild` leer (0 × 0) und `vorschub` gesetzt.
+    ##* Fehler: `UngültigesArgument`, `UngültigesFormat`, `UngültigeGröße`, `KeinSpeicher`
+    RastereGlyphe || (*ego; glyphe | N32; pixelhöhe | D32; wirt | *dyn Speicherwirt = umgebung/speicherwirt)
+        -> (ergebnis | Glyphenbild = {}; fehler | Fehler = /KeinFehler)
+    {
+        erg | Glyphenbild = {}.
+        wenn ¬ego/gültig ∨ glyphe >= ego/glyphen_anzahl ∨ ¬(pixelhöhe > 0)
+        {
+            ergo erg; /UngültigesArgument.
+        }
+        skala | D32 = ego/Skala(pixelhöhe).
+        gm | Glyphenmetrik = ego/Glyphenmetrik(glyphe; pixelhöhe).
+        erg/vorschub = gm/vorschub.
+
+        umriss; f |= ego/Umriss(glyphe; wirt).
+        wenn f/IstNio() { ergo erg; f. }
+        final umriss/Freigeben().
+        wenn umriss/befehle/länge == 0 { ergo erg; /KeinFehler. }
+
+        ## Kurven im Pixelraum (y nach unten) in Geradenstücke zerlegen
+        strecken | Liste[SfStrecke] = Liste[SfStrecke]/Neu(wirt).
+        final strecken/Freigeben().
+        befehle | []UmrissBefehl = umriss/befehle/Sicht().
+        akt | Vek2 = {}.
+        hat_akt | Bool = unwahr.
+
+        für i | N64(0)..befehle/länge
+        {
+            weiche befehle[i]
+            {
+                /GeheZu(p) =>
+                {
+                    akt = { /x = p/x * skala; /y = -p/y * skala }.
+                    hat_akt = wahr.
+                }
+                /LinieZu(p) =>
+                {
+                    ziel | Vek2 = { /x = p/x * skala; /y = -p/y * skala }.
+                    wenn hat_akt
+                    {
+                        strecken/VersucheAnhängen({ /x0 = akt/x; /y0 = akt/y; /x1 = ziel/x; /y1 = ziel/y }) oder_ergo.
+                    }
+                    akt = ziel.
+                }
+                /QuadratischZu { /steuer = st; /ziel = z } =>
+                {
+                    p1 | Vek2 = { /x = st/x * skala; /y = -st/y * skala }.
+                    p2 | Vek2 = { /x = z/x * skala; /y = -z/y * skala }.
+                    wenn hat_akt
+                    {
+                        SfGlätteQuadratisch(akt; p1; p2; 0; &strecken) oder_ergo.
+                    }
+                    akt = p2.
+                }
+                /KubischZu { /steuer1 = st1; /steuer2 = st2; /ziel = z } =>
+                {
+                    p1 | Vek2 = { /x = st1/x * skala; /y = -st1/y * skala }.
+                    p2 | Vek2 = { /x = st2/x * skala; /y = -st2/y * skala }.
+                    p3 | Vek2 = { /x = z/x * skala; /y = -z/y * skala }.
+                    wenn hat_akt
+                    {
+                        SfGlätteKubisch(akt; p1; p2; p3; 0; &strecken) oder_ergo.
+                    }
+                    akt = p3.
+                }
+                /Schließe => { hat_akt = unwahr. }
+            }
+        }
+
+        wenn strecken/länge == 0 { ergo erg; /KeinFehler. }
+        st_sicht | []SfStrecke = strecken/Sicht().
+
+        min_x | D32 = st_sicht[0]/x0.
+        max_x | D32 = min_x.
+        min_y | D32 = st_sicht[0]/y0.
+        max_y | D32 = min_y.
+        für i | N64(0)..st_sicht/länge
+        {
+            st | SfStrecke = st_sicht[i].
+            wenn st/x0 < min_x { min_x = st/x0. }
+            wenn st/x0 > max_x { max_x = st/x0. }
+            wenn st/x1 < min_x { min_x = st/x1. }
+            wenn st/x1 > max_x { max_x = st/x1. }
+            wenn st/y0 < min_y { min_y = st/y0. }
+            wenn st/y0 > max_y { max_y = st/y0. }
+            wenn st/y1 < min_y { min_y = st/y1. }
+            wenn st/y1 > max_y { max_y = st/y1. }
+        }
+
+        ix0 | G64 = G64(Boden(min_x)).
+        iy0 | G64 = G64(Boden(min_y)).
+        ix1 | G64 = G64(Decke(max_x)).
+        iy1 | G64 = G64(Decke(max_y)).
+        breite | G64 = ix1 - ix0.
+        höhe | G64 = iy1 - iy0.
+        wenn breite <= 0 ∨ höhe <= 0 { ergo erg; /KeinFehler. }
+        wenn breite > SCHRIFT_RASTER_MAX ∨ höhe > SCHRIFT_RASTER_MAX
+        {
+            ergo erg; /UngültigeGröße.
+        }
+
+        spalten | N64 = N64(breite) + 1.
+        puffer | Liste[D32] = Liste[D32]/Neu(wirt).
+        final puffer/Freigeben().
+        puffer/VersucheReserviere(spalten * N64(höhe)) oder_ergo.
+        für i | N64(0)..(spalten * N64(höhe)) { puffer/Anhängen(0). }
+        delta | []D32 = puffer/Sicht().
+
+        ox | D32 = D32(ix0).
+        oy | D32 = D32(iy0).
+        für i | N64(0)..st_sicht/länge
+        {
+            st | SfStrecke = st_sicht[i].
+            verschoben | SfStrecke = {
+                /x0 = st/x0 - ox; /y0 = st/y0 - oy;
+                /x1 = st/x1 - ox; /y1 = st/y1 - oy
+            }.
+            SfRasterStrecke(delta; spalten; breite; höhe; verschoben).
+        }
+
+        bild; bf |= Bild/VersucheNeu(N64(breite); N64(höhe); {}; wirt).
+        wenn bf/IstNio() { ergo erg; bf. }
+        pixel | []Farbe = bild/Pixel().
+
+        für py | N64(0)..N64(höhe)
+        {
+            summe | D32 = 0.
+            zeile_d | N64 = py * spalten.
+            zeile_p | N64 = py * N64(breite).
+            für px | N64(0)..N64(breite)
+            {
+                summe += delta[zeile_d + px].
+                deckung | D32 = Abs(summe).
+                wenn deckung > 1,0 { deckung = 1,0. }
+                a | N8 = N8(deckung * 255,0 + 0,5).
+                wenn a > 0
+                {
+                    pixel[zeile_p + px] = { /r = 255; /g = 255; /b = 255; /a = a }.
+                }
+            }
+        }
+
+        erg/bild = bild.
+        erg/versatz_x = G32(ix0).
+        erg/versatz_y = G32(iy0).
+        ergo erg; /KeinFehler.
+    }
+
+    ##* Wie `RastereGlyphe`, ausgehend von einem Unicode-Codepunkt
+    RastereZeichen || (*ego; zeichen | N32; pixelhöhe | D32; wirt | *dyn Speicherwirt = umgebung/speicherwirt)
+        -> (ergebnis | Glyphenbild = {}; fehler | Fehler = /KeinFehler)
+    {
+        g; f |= ego/RastereGlyphe(ego/Glyphe(zeichen); pixelhöhe; wirt).
+        ergo g; f.
+    }
+
+    ##* Rastert einen (auch mehrzeiligen) Text direkt in ein RGBA8-Bild auf durchsichtigem Grund.
+    ##* Fehler: `UngültigesArgument`, `UngültigesFormat`, `UngültigeGröße`, `KeinSpeicher`
+    RastereText || (*ego; text | Text; pixelhöhe | D32;
+                    farbe | Farbe = { /r = 255; /g = 255; /b = 255; /a = 255 };
+                    wirt | *dyn Speicherwirt = umgebung/speicherwirt)
+        -> (bild | Bild = {}; fehler | Fehler = /KeinFehler)
+    {
+        erg | Bild = {}.
+        wenn ¬ego/gültig ∨ ¬(pixelhöhe > 0) { ergo erg; /UngültigesArgument. }
+
+        b; h |= ego/Textmaß(text; pixelhöhe).
+        breite | N64 = N64(Decke(b)) + 2.
+        höhe | N64 = N64(Decke(h)) + 2.
+        wenn breite == 0 { breite = 1. }
+        wenn höhe == 0 { höhe = 1. }
+        wenn breite > SCHRIFT_RASTER_MAX ∨ höhe > SCHRIFT_RASTER_MAX
+        {
+            ergo erg; /UngültigeGröße.
+        }
+
+        erg_bild; zf |= Bild/VersucheNeu(breite; höhe; {}; wirt).
+        wenn zf/IstNio() { ergo erg; zf. }
+        erg = erg_bild.
+
+        metrik | Schriftmetrik = ego/Metrik(pixelhöhe).
+        stift_x | D32 = 1.
+        grundlinie | D32 = 1 + metrik/oberlänge.
+        vorige | N32 = 0.
+        hat_vorige | Bool = unwahr.
+
+        für z | text/Zeichen()
+        {
+            wenn z == 13 { weiter. }
+            wenn z == 10
+            {
+                stift_x = 1.
+                grundlinie += metrik/zeilenhöhe.
+                hat_vorige = unwahr.
+                weiter.
+            }
+            gid | N32 = ego/Glyphe(z).
+            wenn hat_vorige
+            {
+                stift_x += ego/Unterschneidung(vorige; gid; pixelhöhe).
+            }
+            gb; gf |= ego/RastereGlyphe(gid; pixelhöhe; wirt).
+            wenn gf/IstNio() { erg/Freigeben(). ergo erg; gf. }
+
+            wenn gb/bild/breite > 0 ∧ gb/bild/höhe > 0
+            {
+                gx | G64 = G64(Boden(stift_x + 0,5)) + G64(gb/versatz_x).
+                gy | G64 = G64(Boden(grundlinie + 0,5)) + G64(gb/versatz_y).
+                quelle | []Farbe = gb/bild/Pixel().
+                dest | []Farbe = erg/Pixel().
+                für py | N64(0)..gb/bild/höhe
+                {
+                    zy | G64 = gy + G64(py).
+                    wenn zy < 0 ∨ zy >= G64(erg/höhe) { weiter. }
+                    für px | N64(0)..gb/bild/breite
+                    {
+                        zx | G64 = gx + G64(px).
+                        wenn zx < 0 ∨ zx >= G64(erg/breite) { weiter. }
+                        deck | N32 = N32(quelle[py * gb/bild/breite + px]/a).
+                        wenn deck == 0 { weiter. }
+                        a | N32 = (deck * N32(farbe/a) + 127) : 255.
+                        stelle | N64 = N64(zy) * erg/breite + N64(zx).
+                        alt | Farbe = dest[stelle].
+                        rest | N32 = 255 - a.
+                        neu_a | N32 = a + (N32(alt/a) * rest + 127) : 255.
+                        wenn neu_a > 0
+                        {
+                            r | N32 = (N32(farbe/r) * a + N32(alt/r) * (N32(alt/a) * rest : 255) + neu_a : 2) : neu_a.
+                            g | N32 = (N32(farbe/g) * a + N32(alt/g) * (N32(alt/a) * rest : 255) + neu_a : 2) : neu_a.
+                            bl | N32 = (N32(farbe/b) * a + N32(alt/b) * (N32(alt/a) * rest : 255) + neu_a : 2) : neu_a.
+                            wenn r > 255 { r = 255. }
+                            wenn g > 255 { g = 255. }
+                            wenn bl > 255 { bl = 255. }
+                            wenn neu_a > 255 { neu_a = 255. }
+                            dest[stelle] = { /r = N8(r); /g = N8(g); /b = N8(bl); /a = N8(neu_a) }.
+                        }
+                    }
+                }
+            }
+            stift_x += gb/vorschub.
+            gb/Freigeben().
+            vorige = gid.
+            hat_vorige = wahr.
+        }
+        ergo erg; /KeinFehler.
+    }
+}
+
+## ---------------------------------------------------------------------------
+## Schriftatlas — Textur-Cache für die grafische Schnittstelle (`Grafikeinheit` & `Zeichner2D`)
+## ---------------------------------------------------------------------------
+
+##* Lage und Maße einer gecachten Glyphe innerhalb eines `Schriftatlas`
+AtlasGlyphe || schablone
+{
+    seite     | N64.       ##* Nummer der Atlas-Texturseite
+    x, y      | N64.       ##* Linke obere Ecke in der Texturseite (Pixel)
+    breite    | N64.       ##* Breite in Pixeln (0 bei Leerzeichen)
+    höhe      | N64.       ##* Höhe in Pixeln
+    versatz_x | G32.       ##* Versatz vom Schreibpunkt x (Pixel)
+    versatz_y | G32.       ##* Versatz von der Grundlinie y (Pixel, negativ = nach oben)
+    vorschub  | D32.       ##* Vorschub zum nächsten Zeichen (Pixel)
+}
+
+AtlasSeite || schablone
+{
+    bild        | Bild.
+    textur      | Texturkennung.
+    zeiger_x    | N64.
+    zeiger_y    | N64.
+    zeilen_höhe | N64.
+    geändert    | Bool.
+}
+
+##* Verwaltet gerasterte Glyphen einer `Schrift` bei fester `pixelhöhe` in Texturen einer `Grafikeinheit`.
+##* Neue Seiten werden bei Bedarf automatisch angelegt, bestehende Texturkennungen bleiben gültig.
+##* `einheit` und `schrift` müssen länger leben als der Atlas. `a/Freigeben()` gibt alles zurück.
+Schriftatlas || schablone
+{
+    einheit     | *dyn Grafikeinheit.
+    schrift     | *Schrift.
+    wirt        | *dyn Speicherwirt.
+    pixelhöhe   | D32.
+    seitengröße | N64.
+    seiten      | Liste[AtlasSeite].
+    glyphen     | Tabelle[N32; AtlasGlyphe].
+}
+
+impl Schriftatlas
+{
+    ##* Legt einen neuen Atlas mit einer ersten Texturseite der Größe `seitengröße × seitengröße` an.
+    ##* Fehler: `UngültigesArgument`, `UngültigeGröße`, `KeinSpeicher`
+    Neu || (einheit | *dyn Grafikeinheit; schrift | *Schrift; pixelhöhe | D32;
+            seitengröße | N64 = 512; wirt | *dyn Speicherwirt = umgebung/speicherwirt)
+        -> (Ego; Fehler)
+    {
+        erg | Ego = {
+            /einheit = einheit;
+            /schrift = schrift;
+            /wirt = wirt;
+            /pixelhöhe = pixelhöhe;
+            /seitengröße = seitengröße
+        }.
+        erg/seiten = Liste[AtlasSeite]/Neu(wirt).
+        erg/glyphen = Tabelle[N32; AtlasGlyphe]/Neu(wirt).
+
+        wenn ¬schrift/gültig ∨ ¬(pixelhöhe > 0)
+        {
+            ergo erg; /UngültigesArgument.
+        }
+        wenn seitengröße < SCHRIFT_ATLAS_MIN ∨ seitengröße > SCHRIFT_ATLAS_MAX
+        {
+            ergo erg; /UngültigeGröße.
+        }
+        status | Fehler = erg/NeueSeite(seitengröße; seitengröße).
+        wenn status/IstNio() { erg/Freigeben(). ergo erg; status. }
+        ergo erg; /KeinFehler.
+    }
+
+    NeueSeite || (*ego; breite | N64; höhe | N64) -> Fehler
+    {
+        bild; bf |= Bild/VersucheNeu(breite; höhe; {}; ego/wirt).
+        wenn bf/IstNio() { ergo bf. }
+        textur; tf |= ego/einheit/ErstelleTextur(/Rgba8; breite; höhe).
+        wenn tf/IstNio() { bild/Freigeben(). ergo tf. }
+        seite | AtlasSeite = {
+            /bild = bild;
+            /textur = textur;
+            /zeiger_x = 1;
+            /zeiger_y = 1;
+            /zeilen_höhe = 0;
+            /geändert = wahr
+        }.
+        af | Fehler = ego/seiten/VersucheAnhängen(seite).
+        wenn af/IstNio()
+        {
+            ego/einheit/ZerstöreTextur(textur).
+            bild/Freigeben().
+            ergo af.
+        }
+        ergo /KeinFehler.
+    }
+
+    ##* Liefert den Atlas-Eintrag einer Glyphe und rastert sie bei Bedarf in eine Seite
+    HoleGlyphe || (*ego; glyphe | N32) -> (eintrag | AtlasGlyphe = {}; fehler | Fehler = /KeinFehler)
+    {
+        weiche ego/glyphen/Hole(glyphe)
+        {
+            /Etwas(g) => { ergo g; /KeinFehler. }
+            /Nichts   => {}
+        }
+
+        gb; rf |= ego/schrift/RastereGlyphe(glyphe; ego/pixelhöhe; ego/wirt).
+        wenn rf/IstNio() { ergo {}; rf. }
+        final gb/Freigeben().
+
+        erg | AtlasGlyphe = {
+            /seite = 0;
+            /x = 0;
+            /y = 0;
+            /breite = gb/bild/breite;
+            /höhe = gb/bild/höhe;
+            /versatz_x = gb/versatz_x;
+            /versatz_y = gb/versatz_y;
+            /vorschub = gb/vorschub
+        }.
+
+        wenn gb/bild/breite > 0 ∧ gb/bild/höhe > 0
+        {
+            ## Passende Zeile auf einer vorhandenen Seite suchen (1 Pixel Abstand als Schutzrand)
+            platz_gefunden | Bool = unwahr.
+            seiten_sicht | []AtlasSeite = ego/seiten/Sicht().
+            für si | N64(0)..seiten_sicht/länge
+            {
+                s | *AtlasSeite = &seiten_sicht[si].
+                wenn s/zeiger_x + gb/bild/breite + 1 <= s/bild/breite
+                     ∧ s/zeiger_y + gb/bild/höhe + 1 <= s/bild/höhe
+                {
+                    erg/seite = si.
+                    erg/x = s/zeiger_x.
+                    erg/y = s/zeiger_y.
+                    s/zeiger_x += gb/bild/breite + 1.
+                    wenn gb/bild/höhe > s/zeilen_höhe { s/zeilen_höhe = gb/bild/höhe. }
+                    platz_gefunden = wahr.
+                    raus.
+                }
+                ## Neue Zeile auf derselben Seite probieren
+                nächstes_y | N64 = s/zeiger_y + s/zeilen_höhe + 1.
+                wenn 1 + gb/bild/breite + 1 <= s/bild/breite
+                     ∧ nächstes_y + gb/bild/höhe + 1 <= s/bild/höhe
+                {
+                    s/zeiger_x = 1 + gb/bild/breite + 1.
+                    s/zeiger_y = nächstes_y.
+                    s/zeilen_höhe = gb/bild/höhe.
+                    erg/seite = si.
+                    erg/x = 1.
+                    erg/y = nächstes_y.
+                    platz_gefunden = wahr.
+                    raus.
+                }
+            }
+
+            wenn ¬platz_gefunden
+            {
+                nb | N64 = ego/seitengröße.
+                nh | N64 = ego/seitengröße.
+                wenn gb/bild/breite + 2 > nb { nb = gb/bild/breite + 2. }
+                wenn gb/bild/höhe + 2 > nh { nh = gb/bild/höhe + 2. }
+                wenn nb > SCHRIFT_ATLAS_MAX ∨ nh > SCHRIFT_ATLAS_MAX { ergo {}; /UngültigeGröße. }
+                ego/NeueSeite(nb; nh) oder_ergo.
+                si | N64 = ego/seiten/länge - 1.
+                s | *AtlasSeite = &ego/seiten[si].
+                erg/seite = si.
+                erg/x = 1.
+                erg/y = 1.
+                s/zeiger_x = 1 + gb/bild/breite + 1.
+                s/zeiger_y = 1.
+                s/zeilen_höhe = gb/bild/höhe.
+            }
+
+            ## Gerasterte Pixel in das Seitenbild kopieren
+            ziel_seite | *AtlasSeite = &ego/seiten[erg/seite].
+            quelle | []Farbe = gb/bild/Pixel().
+            ziel | []Farbe = ziel_seite/bild/Pixel().
+            für py | N64(0)..gb/bild/höhe
+            {
+                q_zeile | N64 = py * gb/bild/breite.
+                z_zeile | N64 = (erg/y + py) * ziel_seite/bild/breite + erg/x.
+                SpeicherKopieren(AlsBytes(ziel)/daten + z_zeile * 4;
+                                 AlsBytes(quelle)/daten + q_zeile * 4;
+                                 gb/bild/breite * 4).
+            }
+            ziel_seite/geändert = wahr.
+        }
+
+        ego/glyphen/VersucheSetze(glyphe; erg) oder_ergo.
+        ergo erg; /KeinFehler.
+    }
+
+    ##* Wie `HoleGlyphe`, ausgehend von einem Unicode-Codepunkt
+    HoleZeichen || (*ego; zeichen | N32) -> (eintrag | AtlasGlyphe = {}; fehler | Fehler = /KeinFehler)
+    {
+        g; f |= ego/HoleGlyphe(ego/schrift/Glyphe(zeichen)).
+        ergo g; f.
+    }
+
+    ##* Überträgt alle geänderten Atlas-Seiten an die `Grafikeinheit` (außerhalb eines Durchgangs)
+    Hochladen || (*ego)
+    {
+        seiten_sicht | []AtlasSeite = ego/seiten/Sicht().
+        für i | N64(0)..seiten_sicht/länge
+        {
+            s | *AtlasSeite = &seiten_sicht[i].
+            wenn s/geändert
+            {
+                ego/einheit/SchreibeTextur(s/textur; &s/bild).
+                s/geändert = unwahr.
+            }
+        }
+    }
+
+    ##* Rastert alle Zeichen aus `text` vorab in den Atlas und lädt geänderte Seiten hoch
+    BereiteVor || (*ego; text | Text) -> Fehler
+    {
+        für z | text/Zeichen()
+        {
+            wenn z == 10 ∨ z == 13 { weiter. }
+            *; f |= ego/HoleZeichen(z).
+            wenn f/IstNio() { ergo f. }
+        }
+        ego/Hochladen().
+        ergo /KeinFehler.
+    }
+
+    ##* Anzahl der belegten Texturseiten
+    SeitenAnzahl || (*ego) -> N64
+    {
+        ergo ego/seiten/länge.
+    }
+
+    ##* Texturkennung der `seite`-ten Atlas-Seite (z. B. für eigene Shader auf `Grafikeinheit`)
+    SeiteTextur || (*ego; seite | N64) -> Texturkennung
+    {
+        ergo ego/seiten[seite]/textur.
+    }
+
+    ##* Senkrechte Schriftmaße dieses Atlas
+    Metrik || (*ego) -> Schriftmetrik
+    {
+        ergo ego/schrift/Metrik(ego/pixelhöhe).
+    }
+
+    ##* Breite und Höhe von `text` in Pixeln bei der Größe dieses Atlas
+    Textmaß || (*ego; text | Text) -> (breite | D32; höhe | D32)
+    {
+        breite; höhe |= ego/schrift/Textmaß(text; ego/pixelhöhe).
+        ergo breite; höhe.
+    }
+
+    ##* Schreibt `text` über `zeichner` mit der Grundlinie der ersten Zeile bei `(x; grundlinie_y)`.
+    ##* Fehlende Glyphen werden nachgerastert und hochgeladen; zwischen `zeichner/Beginne` und `zeichner/Beende` aufrufen.
+    SchreibeGrundlinie || (*ego; zeichner | *Zeichner2D; x | D32; grundlinie_y | D32; text | Text; farbe | Farbe) -> Fehler
+    {
+        metrik | Schriftmetrik = ego/Metrik().
+        stift_x | D32 = x.
+        grundlinie | D32 = grundlinie_y.
+        vorige | N32 = 0.
+        hat_vorige | Bool = unwahr.
+
+        ## Zuerst fehlende Glyphen sicherstellen und geänderte Seiten einmalig hochladen
+        für z | text/Zeichen()
+        {
+            wenn z == 10 ∨ z == 13 { weiter. }
+            *; f |= ego/HoleZeichen(z).
+            wenn f/IstNio() { ergo f. }
+        }
+        ego/Hochladen().
+
+        für z | text/Zeichen()
+        {
+            wenn z == 13 { weiter. }
+            wenn z == 10
+            {
+                stift_x = x.
+                grundlinie += metrik/zeilenhöhe.
+                hat_vorige = unwahr.
+                weiter.
+            }
+            gid | N32 = ego/schrift/Glyphe(z).
+            wenn hat_vorige
+            {
+                stift_x += ego/schrift/Unterschneidung(vorige; gid; ego/pixelhöhe).
+            }
+            g; f |= ego/HoleGlyphe(gid).
+            wenn f/IstNio() { ergo f. }
+
+            wenn g/breite > 0 ∧ g/höhe > 0
+            {
+                textur | Texturkennung = ego/seiten[g/seite]/textur.
+                quelle | Rechteck2D = {
+                    /x = D32(g/x); /y = D32(g/y);
+                    /breite = D32(g/breite); /höhe = D32(g/höhe)
+                }.
+                ziel | Rechteck2D = {
+                    /x = Boden(stift_x + 0,5) + D32(g/versatz_x);
+                    /y = Boden(grundlinie + 0,5) + D32(g/versatz_y);
+                    /breite = D32(g/breite);
+                    /höhe = D32(g/höhe)
+                }.
+                zeichner/Ausschnitt(textur; quelle; ziel; farbe).
+            }
+            stift_x += g/vorschub.
+            vorige = gid.
+            hat_vorige = wahr.
+        }
+        ergo /KeinFehler.
+    }
+
+    ##* Schreibt `text` über `zeichner` mit der linken oberen Ecke bei `(x; y)` (wie `Zeichner2D/Schreibe`).
+    ##* Unterstützt UTF-8, Mehrzeiler ('\n'), Kerning, Alpha-Mischung, Abbildungen und Schnittbereiche.
+    Schreibe || (*ego; zeichner | *Zeichner2D; x | D32; y | D32; text | Text; farbe | Farbe) -> Fehler
+    {
+        metrik | Schriftmetrik = ego/Metrik().
+        ergo ego/SchreibeGrundlinie(zeichner; x; y + metrik/oberlänge; text; farbe).
+    }
+}
+
+impl StdKern/MitFreigabe für Schriftatlas
+{
+    ##* Gibt alle Atlas-Texturen in der Grafikeinheit und den Speicher im Wirt zurück
+    Freigeben || (*ego)
+    {
+        seiten_sicht | []AtlasSeite = ego/seiten/Sicht().
+        für i | N64(0)..seiten_sicht/länge
+        {
+            s | *AtlasSeite = &seiten_sicht[i].
+            wenn s/textur/kennung != 0 { ego/einheit/ZerstöreTextur(s/textur). }
+            s/textur = {}.
+            s/bild/Freigeben().
+        }
+        ego/seiten/Freigeben().
+        ego/glyphen/Freigeben().
+    }
+}

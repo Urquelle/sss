@@ -1,0 +1,349 @@
+## Beispielprogramm: std/grafik/schrift.sss — TrueType (.ttf) und OpenType (.otf) über Zeichner2D
+## Aufruf: e/sss d/beispiel_schrift.sss
+## Nativ:  e/sss --backend x64 -o e/schrift.exe d/beispiel_schrift.sss
+##
+## Das Beispiel baut je eine kleine TTF- und OTF-Schriftart im Speicher zusammen, sodass es ohne
+## Dateien auch im Playground (WebAssembly) läuft. Eine Datei von der Festplatte liest man mit
+## `std/datei.sss`:
+##     daten; f |= Datei/LeseAlles(»C:/Windows/Fonts/arial.ttf«).
+##     schrift; g |= Schrift/Lese(daten/Sicht()).
+##     atlas; h |= Schriftatlas/Neu(&einheit; &schrift; 28).
+##     atlas/Schreibe(&zeichner; 16; 16; »Hallo Welt!«; Farbe/Rgb(255; 255; 255)).
+
+#lade "std/grafik/software.sss"
+#lade "std/grafik/schrift.sss"
+#lade "std/prüf.sss"
+
+BREITE || 64.
+HÖHE   || 26.
+
+## ---------------------------------------------------------------------------
+## Kleine Beispiel-Schriften (TTF mit quadratischen Kurven, OTF mit kubischen)
+## ---------------------------------------------------------------------------
+
+SchreibeN16 || (ziel | *Liste[N8]; v | N32)
+{
+    ziel/Anhängen(N8((v : 256) % 256)).
+    ziel/Anhängen(N8(v % 256)).
+}
+
+SchreibeG16 || (ziel | *Liste[N8]; v | G32)
+{
+    u | N32 = N32(v).
+    wenn v < 0 { u = N32(v + 65536). }
+    SchreibeN16(ziel; u).
+}
+
+SchreibeN32 || (ziel | *Liste[N8]; v | N32)
+{
+    ziel/Anhängen(N8((v |> 24) % 256)).
+    ziel/Anhängen(N8((v |> 16) % 256)).
+    ziel/Anhängen(N8((v |> 8) % 256)).
+    ziel/Anhängen(N8(v % 256)).
+}
+
+SchreibeTag || (ziel | *Liste[N8]; t | Text)
+{
+    bytes | []N8 = { /daten = t/daten; /länge = t/länge }.
+    für i | N64(0)..4 { ziel/Anhängen(bytes[i]). }
+}
+
+CffZahl || (ziel | *Liste[N8]; v | G32)
+{
+    wenn v >= -107 ∧ v <= 107 { ziel/Anhängen(N8(v + 139)). }
+    sonst wenn v >= 108 ∧ v <= 1131
+    {
+        r | G32 = v - 108.
+        ziel/Anhängen(N8(247 + r : 256)).
+        ziel/Anhängen(N8(r % 256)).
+    }
+    sonst wenn v >= -1131 ∧ v <= -108
+    {
+        r | G32 = -v - 108.
+        ziel/Anhängen(N8(251 + r : 256)).
+        ziel/Anhängen(N8(r % 256)).
+    }
+    sonst { ziel/Anhängen(28). SchreibeG16(ziel; v). }
+}
+
+CffIndex || (ziel | *Liste[N8]; einträge | []Liste[N8])
+{
+    n | N64 = einträge/länge.
+    SchreibeN16(ziel; N32(n)).
+    wenn n == 0 { ergo. }
+    ziel/Anhängen(2).
+    off | N32 = 1.
+    SchreibeN16(ziel; off).
+    für i | N64(0)..n { off += N32(einträge[i]/länge). SchreibeN16(ziel; off). }
+    für i | N64(0)..n { ziel/AnhängenAlle(einträge[i]/Sicht()). }
+}
+
+TabelleEintrag || schablone { tag | Text. daten | Liste[N8]. }
+
+BaueSfnt || (kennung | N32; tabellen | []TabelleEintrag) -> Liste[N8]
+{
+    erg | Liste[N8].
+    n | N64 = tabellen/länge.
+    SchreibeN32(&erg; kennung). SchreibeN16(&erg; N32(n)).
+    SchreibeN16(&erg; 0). SchreibeN16(&erg; 0). SchreibeN16(&erg; 0).
+    versatz | N64 = 12 + n * 16.
+    für i | N64(0)..n
+    {
+        SchreibeTag(&erg; tabellen[i]/tag). SchreibeN32(&erg; 0).
+        SchreibeN32(&erg; N32(versatz)). SchreibeN32(&erg; N32(tabellen[i]/daten/länge)).
+        versatz += (tabellen[i]/daten/länge + 3) : 4 * 4.
+    }
+    für i | N64(0)..n
+    {
+        erg/AnhängenAlle(tabellen[i]/daten/Sicht()).
+        solange erg/länge % 4 != 0 { erg/Anhängen(0). }
+    }
+    ergo erg.
+}
+
+BaueHead || () -> Liste[N8]
+{
+    erg | Liste[N8].
+    für i | N64(0)..54 { erg/Anhängen(0). }
+    s | []N8 = erg/Sicht().
+    s[18] = 3. s[19] = 232.    ## unitsPerEm = 1000
+    ergo erg.
+}
+
+BaueHhea || (hmetriken | N32) -> Liste[N8]
+{
+    erg | Liste[N8].
+    SchreibeN32(&erg; 65536).
+    SchreibeG16(&erg; 800). SchreibeG16(&erg; -200). SchreibeG16(&erg; 100).
+    für i | N64(0)..24 { erg/Anhängen(0). }
+    SchreibeN16(&erg; hmetriken).
+    ergo erg.
+}
+
+BaueCmap4 || (codes | []N32; gids | []N32) -> Liste[N8]
+{
+    erg | Liste[N8].
+    SchreibeN16(&erg; 0). SchreibeN16(&erg; 1).
+    SchreibeN16(&erg; 3). SchreibeN16(&erg; 1). SchreibeN32(&erg; 12).
+    seg_zahl | N64 = codes/länge + 1.
+    SchreibeN16(&erg; 4). SchreibeN16(&erg; N32(16 + seg_zahl * 8)). SchreibeN16(&erg; 0).
+    SchreibeN16(&erg; N32(seg_zahl * 2)). SchreibeN16(&erg; 2). SchreibeN16(&erg; 0). SchreibeN16(&erg; 0).
+    für i | N64(0)..codes/länge { SchreibeN16(&erg; codes[i]). }
+    SchreibeN16(&erg; 65535). SchreibeN16(&erg; 0).
+    für i | N64(0)..codes/länge { SchreibeN16(&erg; codes[i]). }
+    SchreibeN16(&erg; 65535).
+    für i | N64(0)..codes/länge { SchreibeG16(&erg; G32(gids[i]) - G32(codes[i])). }
+    SchreibeG16(&erg; 1).
+    für i | N64(0)..seg_zahl { SchreibeN16(&erg; 0). }
+    ergo erg.
+}
+
+TtfPunkt || schablone { x, y | G32. auf | Bool. }
+
+BaueTtfGlyphe || (endpunkte | []N32; punkte | []TtfPunkt) -> Liste[N8]
+{
+    erg | Liste[N8].
+    SchreibeG16(&erg; G32(endpunkte/länge)).
+    SchreibeG16(&erg; 0). SchreibeG16(&erg; 0). SchreibeG16(&erg; 800). SchreibeG16(&erg; 800).
+    für i | N64(0)..endpunkte/länge { SchreibeN16(&erg; endpunkte[i]). }
+    SchreibeN16(&erg; 0).
+    für i | N64(0)..punkte/länge
+    {
+        wenn punkte[i]/auf { erg/Anhängen(1). } sonst { erg/Anhängen(0). }
+    }
+    px | G32 = 0.
+    für i | N64(0)..punkte/länge { SchreibeG16(&erg; punkte[i]/x - px). px = punkte[i]/x. }
+    py | G32 = 0.
+    für i | N64(0)..punkte/länge { SchreibeG16(&erg; punkte[i]/y - py). py = punkte[i]/y. }
+    solange erg/länge % 4 != 0 { erg/Anhängen(0). }
+    ergo erg.
+}
+
+## Beispiel-TTF mit 'T' (GID 1), 'O' (quadratischer Ring, GID 2) und '!' (GID 3)
+BeispielTtf || () -> Liste[N8]
+{
+    ## GID 0: leer, GID 1: 'T', GID 2: 'O', GID 3: '!'
+    ep_t | [1]N32 = { 7 }.
+    p_t | [8]TtfPunkt = {
+        { /x = 50;  /y = 650; /auf = wahr }; { /x = 50;  /y = 800; /auf = wahr };
+        { /x = 650; /y = 800; /auf = wahr }; { /x = 650; /y = 650; /auf = wahr };
+        { /x = 430; /y = 650; /auf = wahr }; { /x = 430; /y = 0;   /auf = wahr };
+        { /x = 270; /y = 0;   /auf = wahr }; { /x = 270; /y = 650; /auf = wahr }
+    }.
+    g_t | Liste[N8] = BaueTtfGlyphe(ep_t; p_t). final g_t/Freigeben().
+
+    ep_o | [2]N32 = { 3; 7 }.
+    p_o | [8]TtfPunkt = {
+        { /x = 40;  /y = 0;   /auf = unwahr }; { /x = 40;  /y = 800; /auf = unwahr };
+        { /x = 740; /y = 800; /auf = unwahr }; { /x = 740; /y = 0;   /auf = unwahr };
+        { /x = 240; /y = 180; /auf = unwahr }; { /x = 540; /y = 180; /auf = unwahr };
+        { /x = 540; /y = 620; /auf = unwahr }; { /x = 240; /y = 620; /auf = unwahr }
+    }.
+    g_o | Liste[N8] = BaueTtfGlyphe(ep_o; p_o). final g_o/Freigeben().
+
+    ep_a | [2]N32 = { 3; 7 }.
+    p_a | [8]TtfPunkt = {
+        { /x = 120; /y = 260; /auf = wahr }; { /x = 120; /y = 800; /auf = wahr };
+        { /x = 280; /y = 800; /auf = wahr }; { /x = 280; /y = 260; /auf = wahr };
+        { /x = 120; /y = 0;   /auf = wahr }; { /x = 120; /y = 160; /auf = wahr };
+        { /x = 280; /y = 160; /auf = wahr }; { /x = 280; /y = 0;   /auf = wahr }
+    }.
+    g_a | Liste[N8] = BaueTtfGlyphe(ep_a; p_a). final g_a/Freigeben().
+
+    glyf | Liste[N8].
+    loca | Liste[N8].
+    SchreibeN16(&loca; 0).
+    SchreibeN16(&loca; 0).
+    glyf/AnhängenAlle(g_t/Sicht()). SchreibeN16(&loca; N32(glyf/länge : 2)).
+    glyf/AnhängenAlle(g_o/Sicht()). SchreibeN16(&loca; N32(glyf/länge : 2)).
+    glyf/AnhängenAlle(g_a/Sicht()). SchreibeN16(&loca; N32(glyf/länge : 2)).
+
+    maxp | Liste[N8].
+    SchreibeN32(&maxp; 65536). SchreibeN16(&maxp; 4).
+    für i | N64(0)..26 { maxp/Anhängen(0). }
+
+    hmtx | Liste[N8].
+    SchreibeN16(&hmtx; 400). SchreibeG16(&hmtx; 0).
+    SchreibeN16(&hmtx; 700). SchreibeG16(&hmtx; 50).
+    SchreibeN16(&hmtx; 780). SchreibeG16(&hmtx; 40).
+    SchreibeN16(&hmtx; 400). SchreibeG16(&hmtx; 120).
+
+    codes | [3]N32 = { 33; 79; 84 }.   ## '!', 'O', 'T'
+    gids  | [3]N32 = { 3;  2;  1 }.
+    tab | [7]TabelleEintrag = {
+        { /tag = »cmap«; /daten = BaueCmap4(codes; gids) };
+        { /tag = »glyf«; /daten = glyf };
+        { /tag = »head«; /daten = BaueHead() };
+        { /tag = »hhea«; /daten = BaueHhea(4) };
+        { /tag = »hmtx«; /daten = hmtx };
+        { /tag = »loca«; /daten = loca };
+        { /tag = »maxp«; /daten = maxp }
+    }.
+    erg | Liste[N8] = BaueSfnt(65536; tab).
+    für i | N64(0)..7 { tab[i]/daten/Freigeben(). }
+    ergo erg.
+}
+
+## Beispiel-OTF (CFF) mit kubischem Kreis 'O' (GID 1)
+BeispielOtf || () -> Liste[N8]
+{
+    cs0 | Liste[N8]. cs0/Anhängen(14).
+    cs1 | Liste[N8].
+    CffZahl(&cs1; 400). CffZahl(&cs1; 40). cs1/Anhängen(21).
+    CffZahl(&cs1; 200). CffZahl(&cs1; 160). CffZahl(&cs1; 160). CffZahl(&cs1; 200).
+    CffZahl(&cs1; 200). CffZahl(&cs1; -160). CffZahl(&cs1; 160). CffZahl(&cs1; -200).
+    CffZahl(&cs1; -200). CffZahl(&cs1; -160). CffZahl(&cs1; -160). CffZahl(&cs1; -200).
+    CffZahl(&cs1; -200). CffZahl(&cs1; 160). CffZahl(&cs1; -160). CffZahl(&cs1; 200).
+    cs1/Anhängen(31).
+    CffZahl(&cs1; -140). CffZahl(&cs1; 200). cs1/Anhängen(21).
+    CffZahl(&cs1; 320). CffZahl(&cs1; 280). CffZahl(&cs1; -320). cs1/Anhängen(7).
+    cs1/Anhängen(14).
+
+    cs_liste | [2]Liste[N8] = { cs0; cs1 }.
+    name_e | Liste[N8]. name_e/Anhängen(79).
+    namen | [1]Liste[N8] = { name_e }.
+    leer | []Liste[N8] = {}.
+
+    tmp_n | Liste[N8]. CffIndex(&tmp_n; namen).
+    tmp_s | Liste[N8]. CffIndex(&tmp_s; leer).
+    tmp_g | Liste[N8]. CffIndex(&tmp_g; leer).
+    cs_ab | G32 = G32(4 + tmp_n/länge + (2 + 1 + 4 + 6) + tmp_s/länge + tmp_g/länge).
+
+    top | Liste[N8].
+    top/Anhängen(29). SchreibeN32(&top; N32(cs_ab)). top/Anhängen(17).
+    tops | [1]Liste[N8] = { top }.
+
+    cff | Liste[N8].
+    cff/Anhängen(1). cff/Anhängen(0). cff/Anhängen(4). cff/Anhängen(2).
+    cff/AnhängenAlle(tmp_n/Sicht()).
+    CffIndex(&cff; tops).
+    cff/AnhängenAlle(tmp_s/Sicht()).
+    cff/AnhängenAlle(tmp_g/Sicht()).
+    CffIndex(&cff; cs_liste).
+
+    tmp_n/Freigeben(). tmp_s/Freigeben(). tmp_g/Freigeben().
+    top/Freigeben(). name_e/Freigeben(). cs0/Freigeben(). cs1/Freigeben().
+
+    maxp | Liste[N8]. SchreibeN32(&maxp; 20480). SchreibeN16(&maxp; 2).
+    hmtx | Liste[N8].
+    SchreibeN16(&hmtx; 400). SchreibeG16(&hmtx; 0).
+    SchreibeN16(&hmtx; 800). SchreibeG16(&hmtx; 40).
+
+    codes | [1]N32 = { 79 }.   ## 'O'
+    gids  | [1]N32 = { 1 }.
+    tab | [6]TabelleEintrag = {
+        { /tag = »CFF «; /daten = cff };
+        { /tag = »cmap«; /daten = BaueCmap4(codes; gids) };
+        { /tag = »head«; /daten = BaueHead() };
+        { /tag = »hhea«; /daten = BaueHhea(2) };
+        { /tag = »hmtx«; /daten = hmtx };
+        { /tag = »maxp«; /daten = maxp }
+    }.
+    erg | Liste[N8] = BaueSfnt(SfTag(79; 84; 84; 79); tab).
+    für i | N64(0)..6 { tab[i]/daten/Freigeben(). }
+    ergo erg.
+}
+
+## ---------------------------------------------------------------------------
+## Darstellung über Grafikeinheit, Schriftatlas und Zeichner2D
+## ---------------------------------------------------------------------------
+
+Ausgeben || (bild | *Bild)
+{
+    skala | Text = » .:-=+*#%@«.
+    skala_b | []N8 = { /daten = skala/daten; /länge = skala/länge }.
+    für y | N64(0)..bild/höhe
+    {
+        reihe | []Farbe = bild/Zeile(y).
+        puffer | [BREITE]N8 = {}.
+        für x | N64(0)..bild/breite
+        {
+            hell | N64 = N64(reihe[x]/r) + N64(reihe[x]/g) + N64(reihe[x]/b).
+            idx | N64 = hell * 9 : 765.
+            puffer[x] = skala_b[idx].
+        }
+        zeile | Text = { /daten = puffer/daten; /länge = bild/breite }.
+        AusgabeZeile(»{}«; zeile).
+    }
+}
+
+Zeichnen || (einheit | *dyn Grafikeinheit)
+{
+    ttf_daten | Liste[N8] = BeispielTtf(). final ttf_daten/Freigeben().
+    otf_daten | Liste[N8] = BeispielOtf(). final otf_daten/Freigeben().
+
+    ttf; f1 |= Schrift/Lese(ttf_daten/Sicht()). PrüfeFehler(f1; /KeinFehler). final ttf/Freigeben().
+    otf; f2 |= Schrift/Lese(otf_daten/Sicht()). PrüfeFehler(f2; /KeinFehler). final otf/Freigeben().
+
+    atlas_ttf; fa1 |= Schriftatlas/Neu(einheit; &ttf; 22; 128). PrüfeFehler(fa1; /KeinFehler). final atlas_ttf/Freigeben().
+    atlas_otf; fa2 |= Schriftatlas/Neu(einheit; &otf; 22; 128). PrüfeFehler(fa2; /KeinFehler). final atlas_otf/Freigeben().
+
+    ziel; fz |= einheit/ErstelleTextur(/Rgba8; BREITE; HÖHE). PrüfeFehler(fz; /KeinFehler).
+    zeichner; f2d |= Zeichner2D/Neu(einheit). PrüfeFehler(f2d; /KeinFehler). final zeichner/Freigeben().
+
+    einheit/EinzelbildBeginnen().
+    zeichner/Beginne(ziel; /Etwas(Farbe/Rgb(0; 0; 0))).
+    PrüfeFehler(atlas_ttf/Schreibe(&zeichner; 2; 2; »TO!«; Farbe/Rgb(255; 255; 255)); /KeinFehler).
+    PrüfeFehler(atlas_otf/Schreibe(&zeichner; 44; 2; »O«; Farbe/Rgb(180; 220; 255)); /KeinFehler).
+    PrüfeFehler(zeichner/Beende(); /KeinFehler).
+    einheit/EinzelbildBeenden().
+
+    bild; fl |= einheit/LeseTextur(ziel). PrüfeFehler(fl; /KeinFehler).
+    final bild/Freigeben().
+    AusgabeZeile(»TTF (links: TO!) und OTF (rechts: O) via Schriftatlas + Zeichner2D:«).
+    Ausgeben(&bild).
+}
+
+Ausführen || () -> G32
+{
+    ## Fester Puffer: läuft in der VM, nativ und im WebAssembly-Playground
+    speicher | [524288]N8.
+    arena | Arenawirt = Arenawirt/Neu(speicher).
+    mit umgebung/speicherwirt = &arena
+    {
+        soft | Softwaregrafikeinheit = Softwaregrafikeinheit/Neu().
+        final soft/Freigeben().
+        Zeichnen(&soft).
+    }
+    ergo 0.
+}
