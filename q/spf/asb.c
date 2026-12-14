@@ -1225,6 +1225,30 @@ syn_anweisung_ausgeben(BIS_speicher_t* speicher, SYN_knoten_t* knoten, g32 tiefe
             syn_ausgabe(ausgabe, "#fehler\n");
         } break;
 
+        case AST_KNOTEN_ANWEISUNG_ANNAHME:
+        {
+            syn_einschub_ausgeben(speicher, tiefe, ausgabe);
+            syn_ausgabe(ausgabe, "Annahme\n");
+        } break;
+
+        case AST_KNOTEN_ANWEISUNG_UNERREICHBAR:
+        {
+            syn_einschub_ausgeben(speicher, tiefe, ausgabe);
+            syn_ausgabe(ausgabe, "Unerreichbar\n");
+        } break;
+
+        case AST_KNOTEN_ANWEISUNG_MIT:
+        {
+            syn_einschub_ausgeben(speicher, tiefe, ausgabe);
+            syn_ausgabe(ausgabe, "Mit\n");
+        } break;
+
+        case AST_KNOTEN_ANWEISUNG_SCHIEBE_UMGEBUNG:
+        {
+            syn_einschub_ausgeben(speicher, tiefe, ausgabe);
+            syn_ausgabe(ausgabe, "SchiebeUmgebung\n");
+        } break;
+
         default: Annahme(!"unbekannte Anweisung");
     }
 
@@ -1520,7 +1544,15 @@ syn_deklaration_ausgeben(BIS_speicher_t* speicher, SYN_knoten_t* knoten, g32 tie
             for (g32 i = 0; i < anzahl_eigenschaften; ++i)
             {
                 Syn_Deklaration* eigenschaft = bis_feld_zgr_element(deklaration->schablone.eigenschaften, i);
-                syn_deklaration_ausgeben(speicher, eigenschaft, tiefe+2, ausgabe);
+                // Zwischen den Feldern kann `#wenn` bzw. `#fehler` stehen
+                if (eigenschaft->kategorie == AST_KNOTEN_KATEGORIE_ANWEISUNG)
+                {
+                    syn_anweisung_ausgeben(speicher, eigenschaft, tiefe+2, ausgabe);
+                }
+                else
+                {
+                    syn_deklaration_ausgeben(speicher, eigenschaft, tiefe+2, ausgabe);
+                }
             }
         } break;
 

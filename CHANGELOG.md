@@ -12,6 +12,7 @@ Das Format orientiert sich an [Keep a Changelog](https://keepachangelog.com/de/1
 - **`umgebung/protokoll` (`sss-2ew`):** `*dyn Protokollierer` mit `Protokolliere(stufe; nachricht)` und den Stufen `Ablauf`, `Hinweis`, `Warnung`, `Fehler`; der Standard schreibt »stufe: nachricht« auf die Fehlerausgabe.
 
 ### Behoben
+- **Absturz bei `#wenn` in generischen Typen (`sss-5zi`):** Stand in einer generischen `schablone` oder in den Feldern eines generischen Varianteneintrags ein `#wenn`, stürzte der Language-Server beim Öffnen der Datei ab und `--asb` bei der Ausgabe. Die Felder beider Zweige sind dem Language-Server jetzt bekannt. `--asb` brach außerdem bei `annahme`, `unerreichbar`, `mit` und Umgebungsänderungen ab.
 - **`{}` als Routinenwert:** `f = {}` speicherte die Adresse eines leeren Stapelplatzes statt des leeren Werts; nativ stürzte ein Aufruf ab, und `f == g` zweier leerer Werte war `unwahr`.
 
 ### Geändert (nicht abwärtskompatibel)

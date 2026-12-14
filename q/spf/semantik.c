@@ -8524,6 +8524,65 @@ sem_verweis_rückgabe(SEM_t* semantik, const SEM_datentyp_t* routine_typ, g32 in
     }
 }
 
+// Felder einer generischen Schablone bzw. eines Varianteneintrags. Zwischen ihnen kann `#wenn`
+// stehen, das erst je Ausprägung entschieden wird: beide Zweige zählen.
+static void
+sem_verweise_felder(SEM_t* semantik, BIS_feld_t glieder, const BIS_feld_t* generik)
+{
+    for (g32 i = 0; i < bis_feld_anzahl(glieder); ++i)
+    {
+        SYN_knoten_t* k = bis_feld_zgr_element(glieder, i);
+        if (k == NULL)
+        {
+            continue;
+        }
+        if (k->art == AST_KNOTEN_ANWEISUNG_BEDINGT)
+        {
+            sem_verweise_felder(semantik, k->anweisung->bedingt.dann, generik);
+            sem_verweise_felder(semantik, k->anweisung->bedingt.sonst, generik);
+            continue;
+        }
+        if (k->kategorie != AST_KNOTEN_KATEGORIE_DEKLARATION || k->deklaration == NULL)
+        {
+            continue; // `#fehler`
+        }
+        for (g32 n = 0; n < bis_feld_anzahl(k->deklaration->namen); ++n)
+        {
+            SYN_knoten_t* name = bis_feld_zgr_element(k->deklaration->namen, n);
+            if (name != NULL)
+            {
+                sem_verweis_auf(semantik, SynAusdr_Text(name).wert, name->spanne, name->spanne, SPF_NAME_FELD, NULL);
+            }
+        }
+        sem_verweise_typ(semantik, k->deklaration->spezifizierung, generik, 0);
+    }
+}
+
+static void
+sem_verweise_einträge(SEM_t* semantik, BIS_feld_t einträge, const BIS_feld_t* generik)
+{
+    for (g32 i = 0; i < bis_feld_anzahl(einträge); ++i)
+    {
+        SYN_variante_eintrag_t* ve = bis_feld_zgr_element(einträge, i);
+        if (ve->art == SYN_VARIANTE_EINTRAG_BEDINGT)
+        {
+            if (ve->bedingt != NULL && ve->bedingt->art == AST_KNOTEN_ANWEISUNG_BEDINGT)
+            {
+                sem_verweise_einträge(semantik, ve->bedingt->anweisung->bedingt.dann, generik);
+                sem_verweise_einträge(semantik, ve->bedingt->anweisung->bedingt.sonst, generik);
+            }
+            continue;
+        }
+        sem_verweis_auf(semantik, ve->name, ve->spanne, ve->spanne, SPF_NAME_VARIANTENFALL, NULL);
+        sem_verweise_typ(semantik, ve->einzel_typ, generik, 0);
+        for (g32 t = 0; t < bis_feld_anzahl(ve->tupel_typen); ++t)
+        {
+            sem_verweise_typ(semantik, bis_feld_zgr_element(ve->tupel_typen, t), generik, 0);
+        }
+        sem_verweise_felder(semantik, ve->felder, generik);
+    }
+}
+
 static void
 sem_verweise_generik_typ(SEM_t* semantik, SYN_knoten_t* knoten)
 {
@@ -8546,61 +8605,17 @@ sem_verweise_generik_typ(SEM_t* semantik, SYN_knoten_t* knoten)
     if (knoten->art == AST_KNOTEN_DEKLARATION_TYP_ALIAS)
     {
         sem_verweise_typ(semantik, knoten->deklaration->typ_alias.ziel, generik, 0);
-        return;
     }
-    if (knoten->art == AST_KNOTEN_DEKLARATION_VARIANTE)
+    else if (knoten->art == AST_KNOTEN_DEKLARATION_VARIANTE)
     {
         SYN_knoten_t* va = knoten->deklaration->variante.ausdruck;
         if (va == NULL || va->ausdruck == NULL) return;
         sem_verweise_typ(semantik, va->ausdruck->variante.tag_typ, generik, 0);
-        BIS_feld_t einträge = va->ausdruck->variante.einträge;
-        for (g32 i = 0; i < bis_feld_anzahl(einträge); ++i)
-        {
-            SYN_variante_eintrag_t* ve = bis_feld_zgr_element(einträge, i);
-            sem_verweis_auf(semantik, ve->name, ve->spanne, ve->spanne, SPF_NAME_VARIANTENFALL, NULL);
-            sem_verweise_typ(semantik, ve->einzel_typ, generik, 0);
-            for (g32 t = 0; t < bis_feld_anzahl(ve->tupel_typen); ++t)
-            {
-                sem_verweise_typ(semantik, bis_feld_zgr_element(ve->tupel_typen, t), generik, 0);
-            }
-            for (g32 f = 0; f < bis_feld_anzahl(ve->felder); ++f)
-            {
-                SYN_knoten_t* fk = bis_feld_zgr_element(ve->felder, f);
-                if (fk != NULL && fk->deklaration != NULL)
-                {
-                    for (g32 n = 0; n < bis_feld_anzahl(fk->deklaration->namen); ++n)
-                    {
-                        SYN_knoten_t* fnk = bis_feld_zgr_element(fk->deklaration->namen, n);
-                        if (fnk != NULL)
-                        {
-                            sem_verweis_auf(semantik, SynAusdr_Text(fnk).wert, fnk->spanne, fnk->spanne, SPF_NAME_FELD, NULL);
-                        }
-                    }
-                    sem_verweise_typ(semantik, fk->deklaration->spezifizierung, generik, 0);
-                }
-            }
-        }
-        return;
+        sem_verweise_einträge(semantik, va->ausdruck->variante.einträge, generik);
     }
-    if (knoten->art == AST_KNOTEN_DEKLARATION_SCHABLONE)
+    else if (knoten->art == AST_KNOTEN_DEKLARATION_SCHABLONE)
     {
-        BIS_feld_t eigs = knoten->deklaration->schablone.eigenschaften;
-        for (g32 i = 0; i < bis_feld_anzahl(eigs); ++i)
-        {
-            SYN_knoten_t* ek = bis_feld_zgr_element(eigs, i);
-            if (ek != NULL && ek->deklaration != NULL)
-            {
-                for (g32 n = 0; n < bis_feld_anzahl(ek->deklaration->namen); ++n)
-                {
-                    SYN_knoten_t* enk = bis_feld_zgr_element(ek->deklaration->namen, n);
-                    if (enk != NULL)
-                    {
-                        sem_verweis_auf(semantik, SynAusdr_Text(enk).wert, enk->spanne, enk->spanne, SPF_NAME_FELD, NULL);
-                    }
-                }
-                sem_verweise_typ(semantik, ek->deklaration->spezifizierung, generik, 0);
-            }
-        }
+        sem_verweise_felder(semantik, knoten->deklaration->schablone.eigenschaften, generik);
     }
 }
 

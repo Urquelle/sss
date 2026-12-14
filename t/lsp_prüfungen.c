@@ -81,6 +81,10 @@ lsp_prüfer_alle_prüfungen_ausführen(
         lsp_prüfer_umbauten_prüfen, ausgabe);
     lsp_prüfer_prüfung_ausführen(
         schöpfer, prüfer,
+        bis_text("LSP generische Typen mit #wenn (Felder und Einträge in beiden Zweigen, kein Absturz)"),
+        lsp_prüfer_generik_wenn_prüfen, ausgabe);
+    lsp_prüfer_prüfung_ausführen(
+        schöpfer, prüfer,
         bis_text("LSP Dokumentationskommentare (Zuordnung, Block, Hover, Completion, Modul)"),
         lsp_prüfer_dokumentation_prüfen, ausgabe);
 }
@@ -1778,6 +1782,53 @@ lsp_prüfer_umbauten_prüfen(SPF_schöpfer_t* schöpfer, LSP_Prüfer* prüfer)
     for (size_t i = 0; i < sizeof(setzen) / sizeof(setzen[0]); ++i)
     {
         if (!qs_lsp_umbau(&sp, &server, "refactor.inline", &setzen[i])) { printf("\n  setzen %d\n", (int)i); TEST_ANNAHME(false, "Einsetzen"); }
+    }
+
+    spf_lsp_server_zerstören(&server);
+    bis_speicher_arena_zerstören(&sp);
+    return prüfung_ergebnis_erfolg();
+}
+
+// --- Generische Typen mit `#wenn` ---------------------------------------------------------------
+
+Prüfung_Ergebnis
+lsp_prüfer_generik_wenn_prüfen(SPF_schöpfer_t* schöpfer, LSP_Prüfer* prüfer)
+{
+    (void)prüfer;
+    BIS_speicher_t sp = bis_speicher_arena(BIS_SPEICHER_MERKMAL_0);
+    SPF_lsp_server_t server;
+    spf_lsp_server_init(&server, schöpfer->bs, 1);
+    qs_lsp_senden(&sp, &server, "{\"jsonrpc\":\"2.0\",\"id\":1,\"method\":\"initialize\",\"params\":{}}");
+
+    static const char* quelle =
+        "Messwert || [T] schablone\n"
+        "{\n"
+        "    f_wert | T.\n"
+        "    #wenn T == G32 { f_dann | G64. } sonst #wenn T == Text { f_sonst_wenn | T. } sonst { f_ander | T. }\n"
+        "}\n"
+        "Ding || [T] variante\n"
+        "{\n"
+        "    Eins | T.\n"
+        "    #wenn T == G32 { FallDann. } sonst { FallSonst | { f_eintrag | T. #wenn T == Text { f_tief | T. } }. }\n"
+        "}\n"
+        "Ausführen || () {}\n";
+    SPF_lsp_dokument_t* dok = qs_lsp_dokument_öffnen(&sp, &server, "file:///virt/generik.sss", bis_text((char*)quelle));
+    TEST_ANNAHME(dok != NULL && dok->verzeichnis != NULL && qs_lsp_fehlerzahl(dok) == 0, "Quelle muss fehlerfrei sein");
+
+    static const char* namen[] = {
+        "f_wert", "f_dann", "f_sonst_wenn", "f_ander", "Eins", "FallDann", "FallSonst", "f_eintrag", "f_tief",
+    };
+    for (size_t i = 0; i < sizeof(namen) / sizeof(namen[0]); ++i)
+    {
+        const char* ort = strstr(quelle, namen[i]);
+        const SPF_name_stelle_t* s = ort != NULL
+            ? spf_verzeichnis_stelle_bei(dok->verzeichnis, dok->quelle->name, (g32)(ort - quelle))
+            : NULL;
+        if (s == NULL || !s->ist_deklaration || !bis_text_ist_gleich(s->name, bis_text((char*)namen[i])))
+        {
+            printf("\n  Deklaration fehlt im Verzeichnis: %s\n", namen[i]);
+            TEST_ANNAHME(false, "Name fehlt");
+        }
     }
 
     spf_lsp_server_zerstören(&server);
