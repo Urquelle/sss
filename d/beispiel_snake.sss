@@ -1,4 +1,4 @@
-## Beispielprogramm: Snake — ein Spiel im Fenster, gezeichnet mit D3D12 (std/grafik)
+## Beispielprogramm: Snake — ein Spiel im Fenster, gezeichnet mit D3D12 und OTF-Schrift (std/grafik)
 ## Nativ bauen und starten:
 ##     e/sss --backend x64 -o e/snake.exe d/beispiel_snake.sss
 ##     e/snake.exe
@@ -6,12 +6,14 @@
 ##     e/sss d/beispiel_snake.sss
 ##
 ## Steuern: Pfeiltasten oder WASD, Leertaste oder P hält an, die Eingabetaste beginnt nach dem Ende
-## neu, Escape schließt. Ohne D3D12 (etwa unter Linux) wird auf dem Rechner gezeichnet; flüssig ist
-## das nur nativ.
+## neu, Escape schließt. Text wird mit `IntelOneMono-Bold.otf` über `Schriftatlas` gerendert (fällt
+## ohne Datei auf die eingebaute 8×8-Schrift zurück). Ohne D3D12 (etwa unter Linux) wird auf dem
+## Rechner gezeichnet; flüssig ist das nur nativ.
 
 #lade "std/grafik/software.sss"
 #lade "std/grafik/d3d12.sss"
-#lade "std/grafik/zeichner2d.sss"
+#lade "std/grafik/schrift.sss"
+#lade "std/datei.sss"
 #lade "std/zeit.sss"
 #lade "std/zufall.sss"
 
@@ -182,19 +184,172 @@ impl Spiel
 }
 
 ## ---------------------------------------------------------------------------
+## Schrift (OpenType-Atlas in zwei Größen, mit Rückfall auf 8×8-Schrift)
+## ---------------------------------------------------------------------------
+
+LadeSpielSchrift || () -> (schrift | Schrift = {}; geladen | Bool = unwahr)
+{
+    erg | Schrift = {}.
+    pfade | [3]Text = {
+        »d/schriften/IntelOneMono-Bold.otf«;
+        »../d/schriften/IntelOneMono-Bold.otf«;
+        »schriften/IntelOneMono-Bold.otf«
+    }.
+    für i | N64(0)..3
+    {
+        daten; f_d |= Datei/LeseAlles(pfade[i]).
+        wenn f_d/IstNio() { weiter. }
+        gelesen; f_s |= Schrift/Lese(daten/Sicht()).
+        daten/Freigeben().
+        wenn f_s/IstIo()
+        {
+            erg = gelesen.
+            ergo erg; wahr.
+        }
+    }
+    ergo erg; unwahr.
+}
+
+SpielSchriften || schablone
+{
+    einheit    | *dyn Grafikeinheit.
+    schrift    | Option[*Schrift].
+    klein      | Option[*Schriftatlas].
+    groß       | Option[*Schriftatlas].
+    klein_höhe | N64.
+    groß_höhe  | N64.
+}
+
+impl SpielSchriften
+{
+    Neu || (einheit | *dyn Grafikeinheit; schrift | Option[*Schrift]) -> Ego
+    {
+        erg | Ego = { /einheit = einheit; /schrift = schrift }.
+        ergo erg.
+    }
+
+    LeereAtlanten || (*ego)
+    {
+        weiche ego/klein
+        {
+            /Etwas(a) => { a/Freigeben(). Freigeben(a). }
+            /Nichts   => {}
+        }
+        weiche ego/groß
+        {
+            /Etwas(a) => { a/Freigeben(). Freigeben(a). }
+            /Nichts   => {}
+        }
+        ego/klein = /Nichts.
+        ego/groß = /Nichts.
+        ego/klein_höhe = 0.
+        ego/groß_höhe = 0.
+    }
+
+    ErzeugeAtlas || (*ego; s | *Schrift; höhe | N64; seite | N64; vorab | Text) -> Option[*Schriftatlas]
+    {
+        erg | Option[*Schriftatlas] = /Nichts.
+        a; f |= Schriftatlas/Neu(ego/einheit; s; D32(höhe); seite).
+        wenn f/IstNio() { a/Freigeben(). ergo erg. }
+        _v |= a/BereiteVor(vorab).
+        zgr; fa |= Anfordern(Schriftatlas).
+        weiche zgr
+        {
+            /Etwas(p) => { *p = a. erg = /Etwas(p). }
+            /Nichts   => { a/Freigeben(). }
+        }
+        ergo erg.
+    }
+
+    ## Passt beide Schriftatlanten an die aktuelle Zellengröße an (außerhalb eines Einzelbilds)
+    Aktualisiere || (*ego; zelle | N64)
+    {
+        weiche ego/schrift
+        {
+            /Nichts => { ergo. }
+            /Etwas(s) =>
+            {
+                ziel_klein | N64 = zelle * 3 : 4.
+                wenn ziel_klein < 12 { ziel_klein = 12. }
+                ziel_groß | N64 = zelle * 2.
+                wenn ziel_groß < 22 { ziel_groß = 22. }
+                wenn ziel_klein == ego/klein_höhe ∧ ziel_groß == ego/groß_höhe { ergo. }
+
+                ego/LeereAtlanten().
+                ego/klein = ego/ErzeugeAtlas(s; ziel_klein; 256;
+                    »Punkte Bestwert 0123456789 Pfeiltasten oder WASD Leertaste: weiter Eingabetaste: neu«).
+                ego/groß = ego/ErzeugeAtlas(s; ziel_groß; 512;
+                    »SNAKE Pause Verloren Gewonnen«).
+                ego/klein_höhe = ziel_klein.
+                ego/groß_höhe = ziel_groß.
+            }
+        }
+    }
+
+    Textmaß || (*ego; z | *Zeichner2D; text | Text; titel | Bool; ersatz_größe | D32) -> (breite | D32; höhe | D32)
+    {
+        wenn titel
+        {
+            weiche ego/groß
+            {
+                /Etwas(a) => { breite; höhe |= a/Textmaß(text). ergo breite; höhe. }
+                /Nichts   => {}
+            }
+        }
+        sonst
+        {
+            weiche ego/klein
+            {
+                /Etwas(a) => { breite; höhe |= a/Textmaß(text). ergo breite; höhe. }
+                /Nichts   => {}
+            }
+        }
+        breite; höhe |= z/Textmaß(text; ersatz_größe).
+        ergo breite; höhe.
+    }
+
+    Schreibe || (*ego; z | *Zeichner2D; x | D32; y | D32; text | Text; farbe | Farbe; titel | Bool; ersatz_größe | D32)
+    {
+        wenn titel
+        {
+            weiche ego/groß
+            {
+                /Etwas(a) => { _f |= a/Schreibe(z; x; y; text; farbe). ergo. }
+                /Nichts   => {}
+            }
+        }
+        sonst
+        {
+            weiche ego/klein
+            {
+                /Etwas(a) => { _f |= a/Schreibe(z; x; y; text; farbe). ergo. }
+                /Nichts   => {}
+            }
+        }
+        z/Schreibe(x; y; text; farbe; ersatz_größe).
+    }
+
+    Freigeben || (*ego)
+    {
+        ego/LeereAtlanten().
+    }
+}
+
+## ---------------------------------------------------------------------------
 ## Zeichnen
 ## ---------------------------------------------------------------------------
 
 ## Schreibt `text` waagrecht um `mitte` herum
-Mittig || (z | *Zeichner2D; mitte | D32; y | D32; text | Text; farbe | Farbe; größe | D32)
+Mittig || (z | *Zeichner2D; schriften | *SpielSchriften; mitte | D32; y | D32;
+           text | Text; farbe | Farbe; titel | Bool; ersatz_größe | D32)
 {
-    breite; höhe |= z/Textmaß(text; größe).
-    z/Schreibe(mitte - breite : 2; y; text; farbe; größe).
+    breite; höhe |= schriften/Textmaß(z; text; titel; ersatz_größe).
+    schriften/Schreibe(z; mitte - breite : 2; y; text; farbe; titel; ersatz_größe).
 }
 
 ## Schreibt »`name` `zahl`«, ab `x` oder mit `rechtsbündig` bis `x`
-Zahlzeile || (z | *Zeichner2D; x | D32; y | D32; name | Text; zahl | N64; farbe | Farbe; größe | D32;
-              rechtsbündig | Bool = unwahr)
+Zahlzeile || (z | *Zeichner2D; schriften | *SpielSchriften; x | D32; y | D32; name | Text; zahl | N64;
+              farbe | Farbe; ersatz_größe | D32; rechtsbündig | Bool = unwahr)
 {
     puffer | [64]N8 = {}.
     ziel | []N8 = { /daten = puffer/daten; /länge = 64 }.
@@ -206,18 +361,24 @@ Zahlzeile || (z | *Zeichner2D; x | D32; y | D32; name | Text; zahl | N64; farbe 
     anfang | D32 = x.
     wenn rechtsbündig
     {
-        breite; höhe |= z/Textmaß(text; größe).
+        breite; höhe |= schriften/Textmaß(z; text; unwahr; ersatz_größe).
         anfang -= breite.
     }
-    z/Schreibe(anfang; y; text; farbe; größe).
+    schriften/Schreibe(z; anfang; y; text; farbe; unwahr; ersatz_größe).
+}
+
+Zellengröße || (breite | N64; höhe | N64) -> N64
+{
+    erg | N64 = breite : SPALTEN.
+    nach_höhe | N64 = höhe : (ZEILEN + LEISTE).
+    wenn nach_höhe < erg { erg = nach_höhe. }
+    ergo erg.
 }
 
 ## Das ganze Bild für ein Ziel von `breite` mal `höhe` Pixeln; die Felder bleiben quadratisch
-Zeichnen || (z | *Zeichner2D; spiel | *Spiel; bestwert | N64; breite | N64; höhe | N64)
+Zeichnen || (z | *Zeichner2D; schriften | *SpielSchriften; spiel | *Spiel; bestwert | N64; breite | N64; höhe | N64)
 {
-    zelle | N64 = breite : SPALTEN.
-    nach_höhe | N64 = höhe : (ZEILEN + LEISTE).
-    wenn nach_höhe < zelle { zelle = nach_höhe. }
+    zelle | N64 = Zellengröße(breite; höhe).
     wenn zelle < 2 { ergo. }
 
     seite  | D32 = D32(zelle).
@@ -226,16 +387,18 @@ Zeichnen || (z | *Zeichner2D; spiel | *Spiel; bestwert | N64; breite | N64; höh
     links  | D32 = D32((breite - zelle * SPALTEN) : 2).
     leiste | D32 = D32((höhe - zelle * (ZEILEN + LEISTE)) : 2).
     oben   | D32 = leiste + seite * LEISTE.
-    ## Die Schrift ist 8 Pixel hoch und wird nur ganzzahlig vergrößert, damit sie scharf bleibt
+    ## Ersatz-Vergrößerung, falls die OTF-Datei nicht gefunden wurde
     größe | D32 = D32(zelle : 10).
     wenn größe < 1 { größe = 1. }
 
     weiß | Farbe = Farbe/Rgb(235; 240; 245).
     matt | Farbe = Farbe/Rgb(140; 150; 165).
 
-    zeile | D32 = leiste + seite - 4 * größe.
-    Zahlzeile(z; links + 4 * größe; zeile; »Punkte«; spiel/Punkte(); weiß; größe).
-    Zahlzeile(z; links + feld_b - 4 * größe; zeile; »Bestwert«; bestwert; matt; größe; wahr).
+    *; zeile_h |= schriften/Textmaß(z; »Punkte 0«; unwahr; größe).
+    zeile | D32 = leiste + seite - zeile_h : 2.
+    rand_x | D32 = seite * 0,4.
+    Zahlzeile(z; schriften; links + rand_x; zeile; »Punkte«; spiel/Punkte(); weiß; größe).
+    Zahlzeile(z; schriften; links + feld_b - rand_x; zeile; »Bestwert«; bestwert; matt; größe; wahr).
 
     ## Feld im Schachbrettmuster
     z/Rechteck(links; oben; feld_b; feld_h; Farbe/Rgb(28; 34; 46)).
@@ -306,12 +469,17 @@ Zeichnen || (z | *Zeichner2D; spiel | *Spiel; bestwert | N64; breite | N64; höh
         /Gewonnen   => { titel = »Gewonnen«. hinweis = »Eingabetaste: neu«. }
     }
     mitte | D32 = links + feld_b : 2.
-    band | D32 = oben + feld_h : 2 - 24 * größe.
+    *; titel_h |= schriften/Textmaß(z; titel; wahr; größe * 3).
+    *; hinweis_h |= schriften/Textmaß(z; hinweis; unwahr; größe).
+    abstand | D32 = seite * 0,3.
+    polster | D32 = seite * 0,5.
+    band_h | D32 = polster * 2 + titel_h + abstand + hinweis_h.
+    band | D32 = oben + (feld_h - band_h) : 2.
     ## Deckkraft 3 : 4, damit das Feld durchscheint
     schleier | Farbe = { /r = 8; /g = 10; /b = 16; /a = 192 }.
-    z/Rechteck(links; band; feld_b; 48 * größe; schleier).
-    Mittig(z; mitte; band + 6 * größe; titel; weiß; größe * 3).
-    Mittig(z; mitte; band + 36 * größe; hinweis; matt; größe).
+    z/Rechteck(links; band; feld_b; band_h; schleier).
+    Mittig(z; schriften; mitte; band + polster; titel; weiß; wahr; größe * 3).
+    Mittig(z; schriften; mitte; band + polster + titel_h + abstand; hinweis; matt; unwahr; größe).
 }
 
 ## ---------------------------------------------------------------------------
@@ -319,11 +487,14 @@ Zeichnen || (z | *Zeichner2D; spiel | *Spiel; bestwert | N64; breite | N64; höh
 ## ---------------------------------------------------------------------------
 
 ## `teiler`: Die Oberfläche hat den `teiler`-ten Teil der Auflösung des Fensters
-Laufen || (einheit | *dyn Grafikeinheit; fenster | *Fenster; teiler | N64) -> Fehler
+Laufen || (einheit | *dyn Grafikeinheit; fenster | *Fenster; schrift | Option[*Schrift]; teiler | N64) -> Fehler
 {
     z; f |= Zeichner2D/Neu(einheit).
     wenn f/IstNio() { ergo f. }
     final z/Freigeben().
+
+    schriften | SpielSchriften = SpielSchriften/Neu(einheit; schrift).
+    final schriften/Freigeben().
 
     fläche; g |= einheit/ErstelleOberfläche(fenster).
     wenn g/IstNio() { ergo g. }
@@ -423,9 +594,10 @@ Laufen || (einheit | *dyn Grafikeinheit; fenster | *Fenster; teiler | N64) -> Fe
 
         ziel | Texturkennung = einheit/AktuelleTextur(fläche).
         zb; zh |= einheit/TexturGröße(ziel).
+        schriften/Aktualisiere(Zellengröße(zb; zh)).
         einheit/EinzelbildBeginnen().
         z/Beginne(ziel; /Etwas(Farbe/Rgb(14; 17; 24))).
-        Zeichnen(&z; &spiel; bestwert; zb; zh).
+        Zeichnen(&z; &schriften; &spiel; bestwert; zb; zh).
         gezeichnet | Fehler = z/Beende().
         einheit/EinzelbildBeenden().
         wenn gezeichnet/IstNio() { ergo gezeichnet. }
@@ -445,12 +617,21 @@ Ausführen || () -> G32
     }
     final fenster/Freigeben().
 
+    schrift; hat_schrift |= LadeSpielSchrift().
+    final schrift/Freigeben().
+    schrift_opt | Option[*Schrift] = /Nichts.
+    wenn hat_schrift
+    {
+        schrift_opt = /Etwas(&schrift).
+        #ausgabe »Schrift: IntelOneMono-Bold.otf«
+    }
+
     karte; g |= D3D12Grafikeinheit/Neu().
     wenn g/IstIo()
     {
         final karte/Freigeben().
         #ausgabe »gezeichnet mit D3D12«
-        ergebnis | Fehler = Laufen(&karte; &fenster; 1).
+        ergebnis | Fehler = Laufen(&karte; &fenster; schrift_opt; 1).
         weiche ergebnis
         {
             /KeinFehler => { ergo 0. }
@@ -462,7 +643,7 @@ Ausführen || () -> G32
     #ausgabe »gezeichnet auf dem Rechner«
     soft | Softwaregrafikeinheit = Softwaregrafikeinheit/Neu().
     final soft/Freigeben().
-    fehler | Fehler = Laufen(&soft; &fenster; 2).
+    fehler | Fehler = Laufen(&soft; &fenster; schrift_opt; 2).
     wenn fehler/IstNio() { ergo 1. }
     ergo 0.
 }

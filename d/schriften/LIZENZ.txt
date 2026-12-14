@@ -1,0 +1,3 @@
+IntelOneMono-Bold.otf — Intel One Mono (Copyright 2023 Intel Corporation)
+Lizenz: SIL Open Font License, Version 1.1 (https://openfontlicense.org)
+Quelle: https://github.com/intel/intel-one-mono

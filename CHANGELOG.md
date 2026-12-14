@@ -4,6 +4,11 @@ Alle wesentlichen Änderungen am **SSS**-Ersteller, der Bytecode-VM, der Standar
 
 Das Format orientiert sich an [Keep a Changelog](https://keepachangelog.com/de/1.1.0/), und Releases folgen [Semantic Versioning](https://semver.org/lang/de/).
 
+## [Unreleased]
+
+### Geändert
+- **Beispielspiel Snake (`d/beispiel_snake.sss`):** nutzt nun `std/grafik/schrift.sss` (`Schrift` & `Schriftatlas`) mit der OpenType-Schriftart `d/schriften/IntelOneMono-Bold.otf` (SIL OFL 1.1) für Punkte, Bestwert, Titel und Hinweise (mit automatischer Größenanpassung beim Ändern der Fenstergröße und Rückfall auf die eingebaute 8×8-Schrift).
+
 ## [0.29.0] - 2026-12-14
 
 ### Hinzugefügt
