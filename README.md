@@ -619,6 +619,7 @@ sonst
 - Eine Bedingung ist ein beliebiger `Bool`-Ausdruck, dessen Wert zur Übersetzungszeit feststeht: Literale, eingebaute und eigene Konstanten, eigene Routinen und `#!`. Laufzeitwerte und fremder Code sind Fehler.
 - `BETRIEBSSYSTEM` (Typ `Betriebssystem`: `/Windows`, `/Linux`) und `ARCHITEKTUR` (Typ `Architektur`: `/X64`) beschreiben das Ziel: `--ziel windows|linux`, ohne Angabe der Host. `--check --ziel linux` prüft die Linux-Zweige auch unter Windows. Sie sind auch in normalem Code Werte.
 - `SICHERHEITSMODUS` (`/Debug`, `/Sicher`, `/Schnell`, `/Klein`) ist der `--modus` des Baus; LSP und REPL sehen `/Debug`.
+- Im Language-Server (`sss --lsp`) werden entschiedene, inaktive `#wenn`-Zweige als `Hint` mit `DiagnosticTag.Unnecessary` ausgegraut (Beispiel [`d/beispiel_lsp_inaktive_zweige.sss`](d/beispiel_lsp_inaktive_zweige.sss)); von Typparametern abhängige Zweige in Generics bleiben unverändert.
 - Die Reihenfolge im Quelltext ist egal: eine Bedingung wartet auf das `#wenn`, das einen benötigten Namen einführt. Warten Bedingungen aufeinander, ist das ein Fehler.
 
 #### Eigene Konstanten
@@ -875,6 +876,7 @@ Alle Kernfeatures lassen sich direkt mit dem Ersteller ausführen:
 | [`d/beispiel_ereignisse_pipeline.sss`](d/beispiel_ereignisse_pipeline.sss) | Vollständige Pipeline-Ereignisse (`--ereignisse`) & `#!`-Comptime | `e/sss --ereignisse --zeit d/beispiel_ereignisse_pipeline.sss` |
 | [`d/beispiel_ssa_optimierung.sss`](d/beispiel_ssa_optimierung.sss) | SSA-Block-Parameter, Mem2Reg, Constant Folding, DCE & Inlining | `e/sss --modus schnell --ir d/beispiel_ssa_optimierung.sss` |
 | [`d/beispiel_lsp_parallel.sss`](d/beispiel_lsp_parallel.sss) | Parallele Pipeline (`--threads 4`), Multi-Datei-`--check` & Language-Server (`--lsp`) | `e/sss --modus schnell --threads 4 d/beispiel_lsp_parallel.sss` |
+| [`d/beispiel_lsp_inaktive_zweige.sss`](d/beispiel_lsp_inaktive_zweige.sss) | Language-Server: inaktive `#wenn`-Zweige ausgrauen (`DiagnosticTag.Unnecessary`) | `e/sss d/beispiel_lsp_inaktive_zweige.sss` |
 | [`d/beispiel_natives_backend.sss`](d/beispiel_natives_backend.sss) | Natives x86-64-AOT-Backend (Linear-Scan, Win64/SysV-ABI, COFF/ELF64, `*dyn`, SSE2, `#!`) | `e/sss --backend x64 --modus schnell -o e/nativ d/beispiel_natives_backend.sss` |
 
 ---

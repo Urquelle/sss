@@ -1,9 +1,11 @@
 #include "spf/lsp.h"
 #include "spf/dokumentation.h"
 
+#include "spf/bedingt.h"
 #include "spf/comptime.h"
 #include "spf/lexer.h"
 #include "spf/modul.h"
+#include "spf/schlüsselwörter.h"
 #include "spf/syntax.h"
 
 #include <ctype.h>
@@ -842,6 +844,117 @@ lsp_datentyp_formatieren(BIS_json_schreiber_t* buf, SEM_datentyp_t* dt, g32 tief
 
 // --- publishDiagnostics ---
 
+// Inaktive `#wenn`-Zweige als Hinweis (severity 4) mit DiagnosticTag.Unnecessary (1) ausgrauen.
+// Nur echt entschiedene `#wenn` dieser Datei: fehlerhafte, zyklische, in verworfenen Zweigen
+// verschachtelte und von Typparametern abhängige Bedingungen haben nicht den Zustand FERTIG.
+static void
+lsp_inaktive_zweige_schreiben(
+    BIS_json_schreiber_t* body,
+    const SPF_lsp_dokument_t* dok,
+    w32* erstes)
+{
+    if (body == NULL || dok == NULL || dok->asb == NULL || dok->asb->auflösung == NULL || dok->quelle == NULL)
+    {
+        return;
+    }
+
+    const SPF_auflösung_t* auflösung = dok->asb->auflösung;
+    n64 anzahl = bis_sf_anzahl(&auflösung->bedingte);
+    for (n64 i = 0; i < anzahl; ++i)
+    {
+        const SPF_auflösung_eintrag_t* e = bis_sf_element(&auflösung->bedingte, i);
+        if (e == NULL || e->zustand != SPF_AUFLÖSUNG_FERTIG)
+        {
+            continue;
+        }
+        SYN_knoten_t* k = e->knoten;
+        if (k == NULL || k->anweisung == NULL || k->herkunft == NULL || k->anweisung->bedingt.abhängig)
+        {
+            continue;
+        }
+        if (!lsp_pfade_gleich(k->herkunft->quelle, dok->quelle->name))
+        {
+            continue;
+        }
+
+        BIS_Feld(SPF_glied_t*) glieder = k->herkunft->glieder;
+        g32 glied_anz = bis_feld_anzahl(glieder);
+        g32 von_idx = 0;
+        g32 bis_idx = 0;
+        if (!k->anweisung->bedingt.wahr)
+        {
+            von_idx = k->anweisung->bedingt.dann_anfang;
+            bis_idx = k->anweisung->bedingt.dann_ende;
+        }
+        else if (k->anweisung->bedingt.sonst_ende > k->anweisung->bedingt.sonst_anfang)
+        {
+            von_idx = k->anweisung->bedingt.sonst_anfang;
+            if (von_idx > 0 && von_idx - 1 < glied_anz)
+            {
+                SPF_glied_t* davor = bis_feld_zgr_element(glieder, von_idx - 1);
+                if (davor != NULL && davor->art == SPF_GLIED_BEZEICHNER &&
+                    bis_text_ist_gleich(davor->text, bis_text(SCHLÜSSELWORT_SONST)))
+                {
+                    von_idx -= 1;
+                }
+            }
+            bis_idx = k->anweisung->bedingt.sonst_ende;
+        }
+        else
+        {
+            continue;
+        }
+
+        if (von_idx < 0 || von_idx >= glied_anz || bis_idx <= von_idx)
+        {
+            continue;
+        }
+        if (bis_idx > glied_anz)
+        {
+            bis_idx = glied_anz;
+        }
+        while (bis_idx > von_idx)
+        {
+            SPF_glied_t* ende_g = bis_feld_zgr_element(glieder, bis_idx - 1);
+            if (ende_g == NULL || ende_g->art == SPF_GLIED_ENDE)
+            {
+                bis_idx -= 1;
+            }
+            else
+            {
+                break;
+            }
+        }
+        if (bis_idx <= von_idx)
+        {
+            continue;
+        }
+
+        SPF_glied_t* start_g = bis_feld_zgr_element(glieder, von_idx);
+        SPF_glied_t* ende_g = bis_feld_zgr_element(glieder, bis_idx - 1);
+        if (start_g == NULL || ende_g == NULL)
+        {
+            continue;
+        }
+
+        SPF_spanne_t spanne = spf_spanne_bereich(start_g->spanne, ende_g->spanne);
+        if (spanne.bis.versatz <= spanne.von.versatz)
+        {
+            continue;
+        }
+
+        if (!*erstes) bis_json_schreiber_zeichen(body, ',');
+        *erstes = false;
+
+        bis_json_schreiber_cstr(body, "{\"range\":");
+        lsp_spanne_als_bereich_schreiben(body, dok->quelle, spanne);
+        bis_json_schreiber_cstr(
+            body,
+            ",\"severity\":4,\"code\":\"inaktiver-zweig\",\"source\":\"sss\","
+            "\"message\":\"Inaktiver #wenn-Zweig\",\"tags\":[1]}");
+    }
+}
+
 static void
 lsp_diagnosen_senden(
     SPF_lsp_server_t* server,
@@ -856,36 +969,40 @@ lsp_diagnosen_senden(
     bis_json_schreiber_str(&body, uri);
     bis_json_schreiber_cstr(&body, ",\"diagnostics\":[");
 
-    if (dok != NULL && dok->hat_analyse && dok->diagnostik != NULL)
+    if (dok != NULL && dok->hat_analyse)
     {
-        g32 anz = bis_feld_anzahl(dok->diagnostik->meldungen);
         w32 erstes = true;
-        for (g32 i = 0; i < anz; ++i)
+        if (dok->diagnostik != NULL)
         {
-            SPF_meldung_t* m = (SPF_meldung_t*)bis_feld_zgr_element(dok->diagnostik->meldungen, i);
-            if (m == NULL || m->fehler == NULL)
+            g32 anz = bis_feld_anzahl(dok->diagnostik->meldungen);
+            for (g32 i = 0; i < anz; ++i)
             {
-                continue;
+                SPF_meldung_t* m = (SPF_meldung_t*)bis_feld_zgr_element(dok->diagnostik->meldungen, i);
+                if (m == NULL || m->fehler == NULL)
+                {
+                    continue;
+                }
+
+                if (!erstes) bis_json_schreiber_zeichen(&body, ',');
+                erstes = false;
+
+                bis_json_schreiber_cstr(&body, "{\"range\":");
+                lsp_spanne_als_bereich_schreiben(&body, dok->quelle, m->spanne);
+
+                g64 sev = 1; // Error
+                if (m->fehler->schwere == SPF_DIAGNOSTIK_SCHWERE_WARNUNG) sev = 2;
+                else if (m->fehler->schwere == SPF_DIAGNOSTIK_SCHWERE_HINWEIS) sev = 3;
+
+                bis_json_schreiber_cstr(&body, ",\"severity\":");
+                bis_json_schreiber_ganz(&body, sev);
+                bis_json_schreiber_cstr(&body, ",\"code\":");
+                bis_json_schreiber_ganz(&body, (g64)m->fehler->kennung);
+                bis_json_schreiber_cstr(&body, ",\"source\":\"sss\",\"message\":");
+                bis_json_schreiber_str(&body, m->fehler->text);
+                bis_json_schreiber_zeichen(&body, '}');
             }
-
-            if (!erstes) bis_json_schreiber_zeichen(&body, ',');
-            erstes = false;
-
-            bis_json_schreiber_cstr(&body, "{\"range\":");
-            lsp_spanne_als_bereich_schreiben(&body, dok->quelle, m->spanne);
-
-            g64 sev = 1; // Error
-            if (m->fehler->schwere == SPF_DIAGNOSTIK_SCHWERE_WARNUNG) sev = 2;
-            else if (m->fehler->schwere == SPF_DIAGNOSTIK_SCHWERE_HINWEIS) sev = 3;
-
-            bis_json_schreiber_cstr(&body, ",\"severity\":");
-            bis_json_schreiber_ganz(&body, sev);
-            bis_json_schreiber_cstr(&body, ",\"code\":");
-            bis_json_schreiber_ganz(&body, (g64)m->fehler->kennung);
-            bis_json_schreiber_cstr(&body, ",\"source\":\"sss\",\"message\":");
-            bis_json_schreiber_str(&body, m->fehler->text);
-            bis_json_schreiber_zeichen(&body, '}');
         }
+        lsp_inaktive_zweige_schreiben(&body, dok, &erstes);
     }
 
     bis_json_schreiber_cstr(&body, "]}}");

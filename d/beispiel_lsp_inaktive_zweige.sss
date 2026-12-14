@@ -1,0 +1,74 @@
+## Beispielprogramm: Inaktive `#wenn`-Zweige im Language-Server ausgrauen
+## Ausführen:
+##   e/sss d/beispiel_lsp_inaktive_zweige.sss
+## Im Editor (VS Code / Neovim mit `sss --lsp`) werden nicht gewählte `#wenn`-Zweige
+## über `DiagnosticTag.Unnecessary` (Hinweis ohne Fehler) automatisch ausgegraut.
+
+PROTOKOLL || unwahr.
+STUFE     || 2.
+
+## Plattform-Zweige: der für das Zielsystem inaktive Teil wird ausgegraut
+#wenn BETRIEBSSYSTEM == /Windows
+{
+    PLATTFORM || »Windows«.
+}
+sonst #wenn BETRIEBSSYSTEM == /Linux
+{
+    PLATTFORM || »Linux«.
+}
+sonst
+{
+    #fehler »Plattform nicht unterstützt«
+}
+
+## Eigene Konstanten und `sonst #wenn`-Kette: nur der zweite Zweig ist aktiv
+#wenn STUFE == 1
+{
+    FAKTOR || 10.
+}
+sonst #wenn STUFE == 2
+{
+    FAKTOR || 20.
+}
+sonst
+{
+    FAKTOR || 30.
+}
+
+## Auch innerhalb von Schablonen, Varianten, `impl` und Routinen
+Konfiguration || schablone
+{
+    basis | G32.
+    #wenn PROTOKOLL
+    {
+        protokoll_stufe | G32.
+    }
+    sonst
+    {
+        kompakt | Bool.
+    }
+}
+
+## Generische `#wenn` (von `T` abhängig) bleiben hell, weil sie je Ausprägung wechseln
+Behälter || [T] schablone
+{
+    wert | T.
+    #wenn T == G32 { kennung | G32. } sonst { kennung | N64. }
+    #wenn unwahr { ungenutzt | G32. }
+}
+
+Ausführen || () -> G32
+{
+    k | Konfiguration = { /basis = FAKTOR; /kompakt = wahr }.
+    b | Behälter[G32] = { /wert = k/basis; /kennung = 1 }.
+
+    #wenn PROTOKOLL
+    {
+        #ausgabe »Protokoll aktiv«
+    }
+
+    #ausgabe PLATTFORM
+    #ausgabe b/wert + b/kennung
+    annahme(b/wert == 20 ∧ b/kennung == 1).
+    ergo 0.
+}

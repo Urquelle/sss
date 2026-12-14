@@ -87,6 +87,10 @@ lsp_prüfer_alle_prüfungen_ausführen(
         schöpfer, prüfer,
         bis_text("LSP Dokumentationskommentare (Zuordnung, Block, Hover, Completion, Modul)"),
         lsp_prüfer_dokumentation_prüfen, ausgabe);
+    lsp_prüfer_prüfung_ausführen(
+        schöpfer, prüfer,
+        bis_text("LSP inaktive #wenn-Zweige ausgrauen (Ketten, Schachtelung, Generik, #lade, Fehler)"),
+        lsp_prüfer_inaktive_wenn_zweige_prüfen, ausgabe);
 }
 
 // Hilfsfunktion: extrahiert den JSON-Körper aus einem Content-Length-Frame
@@ -1829,6 +1833,362 @@ lsp_prüfer_generik_wenn_prüfen(SPF_schöpfer_t* schöpfer, LSP_Prüfer* prüfe
             printf("\n  Deklaration fehlt im Verzeichnis: %s\n", namen[i]);
             TEST_ANNAHME(false, "Name fehlt");
         }
+    }
+
+    spf_lsp_server_zerstören(&server);
+    bis_speicher_arena_zerstören(&sp);
+    return prüfung_ergebnis_erfolg();
+}
+
+// --- Inaktive `#wenn`-Zweige ausgrauen ----------------------------------------------------------
+
+static BIS_json_wert_t*
+qs_lsp_öffnen_diagnosen(
+    BIS_speicher_t* sp,
+    SPF_lsp_server_t* server,
+    const char* uri,
+    const char* text)
+{
+    BIS_json_schreiber_t anfrage;
+    bis_json_schreiber_init(&anfrage, server->bs);
+    bis_json_schreiber_cstr(&anfrage,
+        "{\"jsonrpc\":\"2.0\",\"method\":\"textDocument/didOpen\",\"params\":{\"textDocument\":{\"uri\":");
+    bis_json_schreiber_str(&anfrage, bis_text((char*)uri));
+    bis_json_schreiber_cstr(&anfrage, ",\"languageId\":\"sss\",\"version\":1,\"text\":");
+    bis_json_schreiber_str(&anfrage, bis_text((char*)text));
+    bis_json_schreiber_cstr(&anfrage, "}}}");
+
+    BIS_json_schreiber_t ausgabe;
+    bis_json_schreiber_init(&ausgabe, server->bs);
+    spf_lsp_nachricht_verarbeiten(server, bis_json_schreiber_text(&anfrage), &ausgabe);
+    BIS_json_wert_t* erg = qs_lsp_frame_parsen(sp, bis_json_schreiber_text(&ausgabe));
+    bis_json_schreiber_zerstören(&anfrage);
+    bis_json_schreiber_zerstören(&ausgabe);
+    return bis_json_objekt_feld(bis_json_objekt_feld(erg, "params"), "diagnostics");
+}
+
+static BIS_json_wert_t*
+qs_lsp_ändern_diagnosen(
+    BIS_speicher_t* sp,
+    SPF_lsp_server_t* server,
+    const char* uri,
+    g64 version,
+    const char* text)
+{
+    BIS_json_schreiber_t anfrage;
+    bis_json_schreiber_init(&anfrage, server->bs);
+    bis_json_schreiber_cstr(&anfrage,
+        "{\"jsonrpc\":\"2.0\",\"method\":\"textDocument/didChange\",\"params\":{\"textDocument\":{\"uri\":");
+    bis_json_schreiber_str(&anfrage, bis_text((char*)uri));
+    bis_json_schreiber_cstr(&anfrage, ",\"version\":");
+    bis_json_schreiber_ganz(&anfrage, version);
+    bis_json_schreiber_cstr(&anfrage, "},\"contentChanges\":[{\"text\":");
+    bis_json_schreiber_str(&anfrage, bis_text((char*)text));
+    bis_json_schreiber_cstr(&anfrage, "}]}}");
+
+    BIS_json_schreiber_t ausgabe;
+    bis_json_schreiber_init(&ausgabe, server->bs);
+    spf_lsp_nachricht_verarbeiten(server, bis_json_schreiber_text(&anfrage), &ausgabe);
+    BIS_json_wert_t* erg = qs_lsp_frame_parsen(sp, bis_json_schreiber_text(&ausgabe));
+    bis_json_schreiber_zerstören(&anfrage);
+    bis_json_schreiber_zerstören(&ausgabe);
+    return bis_json_objekt_feld(bis_json_objekt_feld(erg, "params"), "diagnostics");
+}
+
+static w32
+qs_diag_ist_inaktiv(const BIS_json_wert_t* d)
+{
+    if (d == NULL || bis_json_ganz_wert(bis_json_objekt_feld(d, "severity"), 0) != 4)
+    {
+        return false;
+    }
+    const BIS_json_wert_t* tags = bis_json_objekt_feld(d, "tags");
+    if (tags == NULL || bis_json_feld_anzahl(tags) < 1 ||
+        bis_json_ganz_wert(bis_json_feld_element(tags, 0), 0) != 1)
+    {
+        return false;
+    }
+    return bis_text_ist_gleich(bis_json_text_wert(bis_json_objekt_feld(d, "code")), bis_text("inaktiver-zweig"));
+}
+
+static g32
+qs_inaktive_zählen(const BIS_json_wert_t* diags, g32* fehler_anz)
+{
+    g32 inaktiv = 0;
+    g32 fehler = 0;
+    g64 anz = bis_json_feld_anzahl(diags);
+    for (g64 i = 0; i < anz; ++i)
+    {
+        const BIS_json_wert_t* d = bis_json_feld_element(diags, i);
+        if (qs_diag_ist_inaktiv(d))
+        {
+            inaktiv += 1;
+        }
+        else if (bis_json_ganz_wert(bis_json_objekt_feld(d, "severity"), 0) == 1)
+        {
+            fehler += 1;
+        }
+    }
+    if (fehler_anz != NULL) *fehler_anz = fehler;
+    return inaktiv;
+}
+
+static w32
+qs_hat_inaktiven_bereich(
+    const BIS_json_wert_t* diags,
+    g32 sz, g32 sc, g32 ez, g32 ec)
+{
+    g64 anz = bis_json_feld_anzahl(diags);
+    for (g64 i = 0; i < anz; ++i)
+    {
+        const BIS_json_wert_t* d = bis_json_feld_element(diags, i);
+        if (!qs_diag_ist_inaktiv(d))
+        {
+            continue;
+        }
+        const BIS_json_wert_t* r = bis_json_objekt_feld(d, "range");
+        const BIS_json_wert_t* s = bis_json_objekt_feld(r, "start");
+        const BIS_json_wert_t* e = bis_json_objekt_feld(r, "end");
+        if (bis_json_ganz_wert(bis_json_objekt_feld(s, "line"), -1) == sz &&
+            bis_json_ganz_wert(bis_json_objekt_feld(s, "character"), -1) == sc &&
+            bis_json_ganz_wert(bis_json_objekt_feld(e, "line"), -1) == ez &&
+            bis_json_ganz_wert(bis_json_objekt_feld(e, "character"), -1) == ec)
+        {
+            return true;
+        }
+    }
+    return false;
+}
+
+Prüfung_Ergebnis
+lsp_prüfer_inaktive_wenn_zweige_prüfen(SPF_schöpfer_t* schöpfer, LSP_Prüfer* prüfer)
+{
+    (void)prüfer;
+    BIS_speicher_t sp = bis_speicher_arena(BIS_SPEICHER_MERKMAL_0);
+    SPF_lsp_server_t server;
+    spf_lsp_server_init(&server, schöpfer->bs, 1);
+    qs_lsp_senden(&sp, &server, "{\"jsonrpc\":\"2.0\",\"id\":1,\"method\":\"initialize\",\"params\":{\"capabilities\":{}}}");
+
+    // 1. Einfaches `#wenn unwahr { ... }` ohne `sonst` und `#wenn wahr { ... } sonst { ... }`
+    {
+        static const char* q =
+            "#wenn unwahr\n"
+            "{\n"
+            "    a | G32 = 1.\n"
+            "}\n"
+            "#wenn wahr\n"
+            "{\n"
+            "    b | G32 = 2.\n"
+            "}\n"
+            "sonst\n"
+            "{\n"
+            "    b | G32 = 3.\n"
+            "}\n";
+        BIS_json_wert_t* d = qs_lsp_öffnen_diagnosen(&sp, &server, "file:///virt/inaktiv_einfach.sss", q);
+        g32 fehler = 0;
+        TEST_ANNAHME_GL_G32(2, qs_inaktive_zählen(d, &fehler), "Genau zwei inaktive Zweige erwartet");
+        TEST_ANNAHME_GL_G32(0, fehler, "Keine Fehler erwartet");
+        TEST_ANNAHME(qs_hat_inaktiven_bereich(d, 1, 0, 3, 1), "dann-Zweig Zeilen 1..3 muss ausgegraut sein");
+        TEST_ANNAHME(qs_hat_inaktiven_bereich(d, 8, 0, 11, 1), "sonst-Zweig Zeilen 8..11 muss ausgegraut sein");
+    }
+
+    // 2. `sonst #wenn`-Ketten in allen drei Ausgängen (1. Zweig, 2. Zweig, letztes `sonst`)
+    {
+        // Erster Zweig aktiv -> kompletter `sonst #wenn ... sonst ...`-Rest ist EIN Bereich ohne Überlappung
+        static const char* q1 =
+            "#wenn wahr\n"
+            "{\n"
+            "    x | G32 = 1.\n"
+            "}\n"
+            "sonst #wenn wahr\n"
+            "{\n"
+            "    x | G32 = 2.\n"
+            "}\n"
+            "sonst\n"
+            "{\n"
+            "    x | G32 = 3.\n"
+            "}\n";
+        BIS_json_wert_t* d1 = qs_lsp_öffnen_diagnosen(&sp, &server, "file:///virt/inaktiv_kette1.sss", q1);
+        g32 fehler = 0;
+        TEST_ANNAHME_GL_G32(1, qs_inaktive_zählen(d1, &fehler), "Kette 1: genau ein zusammengefasster inaktiver Rest");
+        TEST_ANNAHME_GL_G32(0, fehler, "Kette 1: keine Fehler");
+        TEST_ANNAHME(qs_hat_inaktiven_bereich(d1, 4, 0, 11, 1), "Kette 1: sonst #wenn ... sonst { ... } ab Zeile 4");
+
+        // Mittlerer Zweig aktiv -> erster `{ ... }` und abschließendes `sonst { ... }` ausgegraut
+        static const char* q2 =
+            "#wenn unwahr\n"
+            "{\n"
+            "    x | G32 = 1.\n"
+            "}\n"
+            "sonst #wenn wahr\n"
+            "{\n"
+            "    x | G32 = 2.\n"
+            "}\n"
+            "sonst\n"
+            "{\n"
+            "    x | G32 = 3.\n"
+            "}\n";
+        BIS_json_wert_t* d2 = qs_lsp_öffnen_diagnosen(&sp, &server, "file:///virt/inaktiv_kette2.sss", q2);
+        TEST_ANNAHME_GL_G32(2, qs_inaktive_zählen(d2, &fehler), "Kette 2: zwei inaktive Zweige");
+        TEST_ANNAHME_GL_G32(0, fehler, "Kette 2: keine Fehler");
+        TEST_ANNAHME(qs_hat_inaktiven_bereich(d2, 1, 0, 3, 1), "Kette 2: erster Zweig ausgegraut");
+        TEST_ANNAHME(qs_hat_inaktiven_bereich(d2, 8, 0, 11, 1), "Kette 2: letztes sonst ausgegraut");
+
+        // Letztes `sonst` aktiv -> erster und zweiter `{ ... }` ausgegraut
+        static const char* q3 =
+            "#wenn unwahr\n"
+            "{\n"
+            "    x | G32 = 1.\n"
+            "}\n"
+            "sonst #wenn unwahr\n"
+            "{\n"
+            "    x | G32 = 2.\n"
+            "}\n"
+            "sonst\n"
+            "{\n"
+            "    x | G32 = 3.\n"
+            "}\n";
+        BIS_json_wert_t* d3 = qs_lsp_öffnen_diagnosen(&sp, &server, "file:///virt/inaktiv_kette3.sss", q3);
+        TEST_ANNAHME_GL_G32(2, qs_inaktive_zählen(d3, &fehler), "Kette 3: zwei inaktive Zweige");
+        TEST_ANNAHME_GL_G32(0, fehler, "Kette 3: keine Fehler");
+        TEST_ANNAHME(qs_hat_inaktiven_bereich(d3, 1, 0, 3, 1), "Kette 3: erster Zweig ausgegraut");
+        TEST_ANNAHME(qs_hat_inaktiven_bereich(d3, 5, 0, 7, 1), "Kette 3: zweiter Zweig ausgegraut");
+    }
+
+    // 3. Verschachtelte `#wenn`: im aktiven Zweig einzeln, im inaktiven nicht doppelt
+    {
+        static const char* q =
+            "#wenn wahr\n"
+            "{\n"
+            "    #wenn unwahr { a | G32 = 1. }\n"
+            "}\n"
+            "sonst\n"
+            "{\n"
+            "    #wenn wahr { b | G32 = 2. } sonst { b | G32 = 3. }\n"
+            "}\n";
+        BIS_json_wert_t* d = qs_lsp_öffnen_diagnosen(&sp, &server, "file:///virt/inaktiv_schachtel.sss", q);
+        g32 fehler = 0;
+        TEST_ANNAHME_GL_G32(2, qs_inaktive_zählen(d, &fehler), "Schachtelung: genau zwei Bereiche (innen aktiv + außen inaktiv)");
+        TEST_ANNAHME_GL_G32(0, fehler, "Schachtelung: keine Fehler");
+        TEST_ANNAHME(qs_hat_inaktiven_bereich(d, 2, 17, 2, 33), "Innerer inaktiver Zweig ausgegraut");
+        TEST_ANNAHME(qs_hat_inaktiven_bereich(d, 4, 0, 7, 1), "Äußerer sonst-Zweig ohne Doppeln ausgegraut");
+    }
+
+    // 4. Alle erlaubten Stellen: Routine, Schablone, Variante (samt Feldern), impl, fremd & Konstanten + didChange
+    {
+        static const char* q_eins =
+            "STUFE || 1.\n"
+            "S || schablone { #wenn STUFE == 1 { ok | G32. } sonst { weg | G32. } }\n"
+            "V || variante { #wenn STUFE == 2 { Aus. } sonst { An | { #wenn unwahr { f | G32. } g | G32. }. } }\n"
+            "impl S { #wenn unwahr { Alt || (*ego) -> G32 { ergo 0. } } }\n"
+            "Bib || #bibliothek »c«.\n"
+            "fremd Bib { #wenn unwahr { FremdAlt || () -> G32. } }\n"
+            "R || () -> G32 { #wenn SICHERHEITSMODUS == /Debug { ergo 1. } sonst { ergo 2. } }\n";
+        BIS_json_wert_t* d = qs_lsp_öffnen_diagnosen(&sp, &server, "file:///virt/inaktiv_orte.sss", q_eins);
+        g32 fehler = 0;
+        TEST_ANNAHME_GL_G32(6, qs_inaktive_zählen(d, &fehler), "Alle 6 inaktiven Zweige über alle Konstrukte erwartet");
+        TEST_ANNAHME_GL_G32(0, fehler, "Orte: keine Fehler");
+        TEST_ANNAHME(qs_hat_inaktiven_bereich(d, 1, 48, 1, 68), "schablone: sonst ausgegraut");
+        TEST_ANNAHME(qs_hat_inaktiven_bereich(d, 2, 33, 2, 41), "variante: dann ausgegraut");
+        TEST_ANNAHME(qs_hat_inaktiven_bereich(d, 2, 70, 2, 82), "variante-Felder: dann ausgegraut");
+        TEST_ANNAHME(qs_hat_inaktiven_bereich(d, 3, 22, 3, 58), "impl: dann ausgegraut");
+        TEST_ANNAHME(qs_hat_inaktiven_bereich(d, 5, 25, 5, 51), "fremd: dann ausgegraut");
+        TEST_ANNAHME(qs_hat_inaktiven_bereich(d, 6, 62, 6, 79), "Routine: sonst ausgegraut");
+
+        // Live-Änderung: STUFE von 1 auf 2 -> inaktiver Zweig in Schablone kippt um
+        static const char* q_zwei =
+            "STUFE || 2.\n"
+            "S || schablone { #wenn STUFE == 1 { ok | G32. } sonst { weg | G32. } }\n";
+        BIS_json_wert_t* d2 = qs_lsp_ändern_diagnosen(&sp, &server, "file:///virt/inaktiv_orte.sss", 2, q_zwei);
+        TEST_ANNAHME_GL_G32(1, qs_inaktive_zählen(d2, &fehler), "Nach didChange genau ein inaktiver Zweig");
+        TEST_ANNAHME_GL_G32(0, fehler, "Nach didChange keine Fehler");
+        TEST_ANNAHME(qs_hat_inaktiven_bereich(d2, 1, 34, 1, 47), "Nach didChange ist nun der dann-Zweig ausgegraut");
+    }
+
+    // 5. Host-Plattform (`BETRIEBSSYSTEM`): genau der nicht zutreffende Zweig wird ausgegraut
+    {
+        static const char* q =
+            "#wenn BETRIEBSSYSTEM == /Windows { p | G32 = 1. }\n"
+            "sonst #wenn BETRIEBSSYSTEM == /Linux { p | G32 = 2. }\n"
+            "sonst { #fehler »unbekannt« }\n";
+        BIS_json_wert_t* d = qs_lsp_öffnen_diagnosen(&sp, &server, "file:///virt/inaktiv_bs.sss", q);
+        g32 fehler = 0;
+        g32 inaktiv = qs_inaktive_zählen(d, &fehler);
+        TEST_ANNAHME_GL_G32(0, fehler, "BETRIEBSSYSTEM: keine Fehler");
+#ifdef _WIN32
+        TEST_ANNAHME_GL_G32(1, inaktiv, "Windows: gesamter sonst-Rest ausgegraut");
+        TEST_ANNAHME(qs_hat_inaktiven_bereich(d, 1, 0, 2, 29), "Windows: Zeilen 1..2 ausgegraut");
+#else
+        TEST_ANNAHME_GL_G32(2, inaktiv, "Linux: Windows-Zweig und letztes sonst ausgegraut");
+        TEST_ANNAHME(qs_hat_inaktiven_bereich(d, 0, 33, 0, 49), "Linux: Windows-Zweig ausgegraut");
+        TEST_ANNAHME(qs_hat_inaktiven_bereich(d, 2, 0, 2, 29), "Linux: letztes sonst ausgegraut");
+#endif
+    }
+
+    // 6. Abhängige `#wenn` in Generik werden NICHT ausgegraut (auch nach Ausprägung); unabhängige darin schon
+    {
+        static const char* q =
+            "Kiste || [T] schablone\n"
+            "{\n"
+            "    wert | T.\n"
+            "    #wenn T == G32 { ganz | G32. } sonst { ander | T. }\n"
+            "    #wenn unwahr { nie | G32. }\n"
+            "}\n"
+            "Nutze || () -> G32 { k | Kiste[G32]. ergo k/ganz. }\n";
+        BIS_json_wert_t* d = qs_lsp_öffnen_diagnosen(&sp, &server, "file:///virt/inaktiv_generik.sss", q);
+        g32 fehler = 0;
+        TEST_ANNAHME_GL_G32(1, qs_inaktive_zählen(d, &fehler), "Nur das unabhängige #wenn in der Generik wird ausgegraut");
+        TEST_ANNAHME_GL_G32(0, fehler, "Generik: keine Fehler");
+        TEST_ANNAHME(qs_hat_inaktiven_bereich(d, 4, 17, 4, 31), "Unabhängiger Zweig in Generik ausgegraut");
+    }
+
+    // 7. Fehlerhafte oder zyklische Bedingungen werden nicht fälschlich ausgegraut; gültige daneben schon
+    {
+        static const char* q =
+            "#wenn GIBT_ES_NICHT { a | G32 = 1. }\n"
+            "#wenn unwahr { b | G32 = 2. }\n";
+        BIS_json_wert_t* d = qs_lsp_öffnen_diagnosen(&sp, &server, "file:///virt/inaktiv_fehler.sss", q);
+        g32 fehler = 0;
+        TEST_ANNAHME_GL_G32(1, qs_inaktive_zählen(d, &fehler), "Nur das fehlerfrei entschiedene #wenn wird ausgegraut");
+        TEST_ANNAHME(fehler >= 1, "Unbekannte Bedingung muss Fehler melden");
+        TEST_ANNAHME(qs_hat_inaktiven_bereich(d, 1, 13, 1, 29), "Gültiger inaktiver Zweig neben fehlerhaftem ausgegraut");
+
+        static const char* zyklus =
+            "#wenn A { B || wahr. }\n"
+            "#wenn B { A || wahr. }\n";
+        BIS_json_wert_t* dz = qs_lsp_öffnen_diagnosen(&sp, &server, "file:///virt/inaktiv_zyklus.sss", zyklus);
+        TEST_ANNAHME_GL_G32(0, qs_inaktive_zählen(dz, &fehler), "Zyklische #wenn dürfen nicht ausgegraut werden");
+        TEST_ANNAHME(fehler >= 1, "Zyklus muss Fehler melden");
+    }
+
+    // 8. `#lade`-Abgrenzung: inaktive Zweige einer geladenen Datei gehören nicht in die Hauptdatei
+    {
+        static const char* teil =
+            "#wenn unwahr { geheim | G32 = 1. }\n"
+            "WERT || 42.\n";
+        BIS_json_wert_t* dt = qs_lsp_öffnen_diagnosen(&sp, &server, "file:///virt/inaktiv_teil.sss", teil);
+        g32 fehler = 0;
+        TEST_ANNAHME_GL_G32(1, qs_inaktive_zählen(dt, &fehler), "Geladene Datei selbst zeigt ihren inaktiven Zweig");
+        TEST_ANNAHME_GL_G32(0, fehler, "Teil: keine Fehler");
+
+        static const char* haupt =
+            "#lade \"inaktiv_teil.sss\"\n"
+            "Ausführen || () -> G32 { ergo WERT. }\n";
+        BIS_json_wert_t* dh = qs_lsp_öffnen_diagnosen(&sp, &server, "file:///virt/inaktiv_haupt.sss", haupt);
+        TEST_ANNAHME_GL_G32(0, qs_inaktive_zählen(dh, &fehler), "Hauptdatei darf keine inaktiven Zweige aus #lade enthalten");
+        TEST_ANNAHME_GL_G32(0, fehler, "Haupt: keine Fehler");
+    }
+
+    // 9. UTF-16-Spalten mit Umlauten/Emoji und leerer inaktiver Zweig
+    {
+        static const char* q =
+            "😀 || 1. #wenn unwahr { }\n";
+        // "😀" = 2 UTF-16-Einheiten -> "😀 || 1. #wenn unwahr " = 2 + 20 = 22, "{ }" = 22..25
+        BIS_json_wert_t* d = qs_lsp_öffnen_diagnosen(&sp, &server, "file:///virt/inaktiv_utf16.sss", q);
+        g32 fehler = 0;
+        TEST_ANNAHME_GL_G32(1, qs_inaktive_zählen(d, &fehler), "Leerer inaktiver Zweig nach Emoji");
+        TEST_ANNAHME_GL_G32(0, fehler, "UTF-16: keine Fehler");
+        TEST_ANNAHME(qs_hat_inaktiven_bereich(d, 0, 22, 0, 25), "UTF-16-Spalten hinter Emoji (22..25) müssen stimmen");
     }
 
     spf_lsp_server_zerstören(&server);

@@ -1201,7 +1201,9 @@ bed_runden(BED_t* b)
 
         for (n64 i = 0; i < bis_sf_anzahl(&entschieden); ++i)
         {
-            SYN_knoten_t* k = bis_sf_wert(&entschieden, i)->knoten;
+            SPF_auflösung_eintrag_t* e = bis_sf_wert(&entschieden, i);
+            e->zustand = SPF_AUFLÖSUNG_FERTIG;
+            SYN_knoten_t* k = e->knoten;
             k->anweisung->bedingt.entschieden = true;
             k->anweisung->bedingt.wahr = bis_sf_wert(&werte, i);
         }

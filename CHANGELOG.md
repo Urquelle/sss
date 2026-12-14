@@ -6,6 +6,9 @@ Das Format orientiert sich an [Keep a Changelog](https://keepachangelog.com/de/1
 
 ## [Unreleased]
 
+### Hinzugefügt
+- **Language-Server: Inaktive `#wenn`-Zweige ausgrauen (`sss-ycg`):** `textDocument/publishDiagnostics` meldet entschiedene, nicht gewählte `#wenn`-Zweige (inklusive `sonst #wenn`-Ketten, Verschachtelung sowie Zweigen in Routinen, `schablone`, `variante`, `impl` und `fremd`) als `Hint` (`severity: 4`) mit `DiagnosticTag.Unnecessary` (`tags: [1]`, `code: "inaktiver-zweig"`), sodass Editoren wie VS Code und Neovim sie ohne Erweiterung ausgrauen. Fehlerhafte, zyklische, aus `#lade`-Dateien stammende und von generischen Parametern abhängige `#wenn` bleiben unberührt. Beispiel `d/beispiel_lsp_inaktive_zweige.sss`.
+
 ### Geändert
 - **Beispielspiel Snake (`d/beispiel_snake.sss`):** nutzt nun `std/grafik/schrift.sss` (`Schrift` & `Schriftatlas`) mit der OpenType-Schriftart `d/schriften/IntelOneMono-Bold.otf` (SIL OFL 1.1) für Punkte, Bestwert, Titel und Hinweise (mit automatischer Größenanpassung beim Ändern der Fenstergröße und Rückfall auf die eingebaute 8×8-Schrift).
 

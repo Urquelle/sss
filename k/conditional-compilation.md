@@ -134,4 +134,6 @@ Inside a generic routine or `schablone`, a condition may use its type and consta
 
 ## 10. Later Work
 
-Greying out inactive branches in the language server; `#weiche`; further built-in constants.
+`#weiche`; further built-in constants.
+
+*(Greying out inactive `#wenn` branches in the language server is implemented via `DiagnosticSeverity.Hint` + `DiagnosticTag.Unnecessary` in `textDocument/publishDiagnostics`, excluding dependent generic conditions and `#wenn` nodes from `#lade`-included files.)*

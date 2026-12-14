@@ -41,5 +41,6 @@ Prüfung_Ergebnis lsp_prüfer_korrekturen_prüfen(SPF_schöpfer_t* schöpfer, LS
 Prüfung_Ergebnis lsp_prüfer_dokumentation_prüfen(SPF_schöpfer_t* schöpfer, LSP_Prüfer* prüfer);
 Prüfung_Ergebnis lsp_prüfer_umbauten_prüfen(SPF_schöpfer_t* schöpfer, LSP_Prüfer* prüfer);
 Prüfung_Ergebnis lsp_prüfer_generik_wenn_prüfen(SPF_schöpfer_t* schöpfer, LSP_Prüfer* prüfer);
+Prüfung_Ergebnis lsp_prüfer_inaktive_wenn_zweige_prüfen(SPF_schöpfer_t* schöpfer, LSP_Prüfer* prüfer);
 
 #endif
