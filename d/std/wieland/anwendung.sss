@@ -24,11 +24,19 @@
 
 #lade "../fenster.sss"
 #lade "../zeit.sss"
+#lade "../ea.sss"
 #lade "../grafik/einheit.sss"
 #lade "../grafik/software.sss"
 #lade "../grafik/d3d12.sss"
 #lade "kern.sss"
 #lade "grafikzeichner.sss"
+
+## TEMPORÄR (Fehlersuche Windows-Runner, Exit-Code 2173): Fortschritt auf der Fehlerausgabe. Wieder entfernen!
+DiagnoseMarke || (text | Text)
+{
+    f | StandardFehler.
+    wenn f/SchreibeZeile(»{}«; text) != /KeinFehler { }
+}
 
 ## So lange darf ein Einzelbild bei laufender Animation höchstens dauern, in Sekunden (rund 60 je Sekunde)
 ANWENDUNG_TAKT || 0,016.
@@ -154,12 +162,16 @@ impl AnwendungsZustand
     Abbauen || (*ego)
     {
         wenn ego/hat_zeichner { ego/zeichner/Freigeben(). ego/hat_zeichner = unwahr. }
+        DiagnoseMarke(»Abbauen: Zeichner frei«).
         wenn ego/hat_schriften { ego/schriften/Freigeben(). ego/hat_schriften = unwahr. }
+        DiagnoseMarke(»Abbauen: Schriften frei«).
         wenn ego/art != /Keine
         {
             einheit | *dyn Grafikeinheit = ego/Einheit().
             wenn ego/hat_oberfläche { einheit/ZerstöreOberfläche(ego/oberfläche). }
+            DiagnoseMarke(»Abbauen: Oberfläche zerstört«).
             einheit/Freigeben().
+            DiagnoseMarke(»Abbauen: Einheit frei«).
         }
         ego/hat_oberfläche = unwahr.
         ego/art = /Keine.
@@ -218,8 +230,11 @@ impl AnwendungsZustand
     ## Gibt alles zurück, auch nach einem Fehler in `Einrichten`
     Auflösen || (*ego)
     {
+        DiagnoseMarke(»Auflösen: Anfang«).
         wenn ego/hat_ui { ego/ui/Freigeben(). ego/hat_ui = unwahr. }
+        DiagnoseMarke(»Auflösen: ui frei«).
         ego/Abbauen().
+        DiagnoseMarke(»Auflösen: Abbauen fertig«).
         wenn ego/hat_ablage { ego/ablage/Freigeben(). ego/hat_ablage = unwahr. }
         wenn ego/hat_zuletzt
         {
@@ -228,7 +243,9 @@ impl AnwendungsZustand
             ego/zuletzt/befehle/Freigeben().
             ego/hat_zuletzt = unwahr.
         }
+        DiagnoseMarke(»Auflösen: Zeichenliste frei«).
         wenn ego/hat_fenster { ego/fenster/Freigeben(). ego/hat_fenster = unwahr. }
+        DiagnoseMarke(»Auflösen: Fenster frei«).
     }
 
     ## Das System hat vielleicht Farbschema oder Bewegung geändert (beim Zurückkehren zum Fenster)
