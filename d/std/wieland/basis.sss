@@ -1,0 +1,531 @@
+## Standardmodul: Wieland — Basis-Komponenten: Anzeige und Aktionen (k/wieland.md 6.1)
+##
+## Einbinden mit:  #lade "std/wieland/basis.sss"   (kommt auch mit "std/wieland.sss")
+##
+## Die einfachen Bausteine einer Oberfläche als Methoden von `Wieland`: Layout-Helfer (`Karte`, `Trennlinie`,
+## `Abstand`, `Dehner`), Anzeige (`Text`, `TextFormat`, `Überschrift`, `Nebentext`, `Symbol`, `Abzeichen`,
+## `Bildansicht`, `Fortschrittsbalken`, `Ladekreis`, `Hinweiskasten`, `Leerzustand`) und Aktionen (`Knopf`,
+## `Symbolknopf`, `Umschaltknopf`, `Link`). `Kasten`, `Spalte`, `Zeile`, `Stapel`, `Raster`, `Scrollbereich` und
+## `Teiler` stehen schon in `kern.sss`.
+##
+## Eine Komponente fragt nur Farb-Tokens der Palette, nie Rohfarben, und bekommt ihre Zustände aus der Kennung ihrer
+## Beschriftung: `ui/Knopf(»Speichern##datei«)` zeigt `Speichern`. Aktionen liefern `wahr`, wenn der Benutzer sie
+## in diesem Einzelbild ausgelöst hat (Klick oder Eingabe- und Leertaste bei Fokus).
+##
+##     mit ui/Spalte({ /innenabstand = 16,0; /abstand = 8,0 })
+##     {
+##         ui/Überschrift(»Hallo, Wieland«; 2).
+##         wenn ui/Knopf(»Klick mich«; { /art = /Primär }) { klicks += 1. }
+##         ui/TextFormat(»{} mal geklickt«; klicks).
+##     }
+
+#lade "kern.sss"
+
+## ---------------------------------------------------------------------------
+## Stile
+## ---------------------------------------------------------------------------
+
+##* Wie auffällig ein Knopf ist
+Knopfart || variante(N8)
+{
+    ##* Umrandet auf ruhiger Fläche (Standard)
+    Sekundär.
+    ##* Die Hauptaktion in der Akzentfarbe
+    Primär.
+    ##* Ohne Fläche, erst beim Darüberfahren sichtbar
+    Geist.
+    ##* Zerstörende Aktion
+    Gefahr.
+}
+
+##* Steuerhöhe 30, 36 oder 44 Punkte
+Steuergröße || variante(N8)
+{
+    Mittel.
+    Klein.
+    Groß.
+}
+
+##* Beschreibung eines Knopfs
+KnopfStil || schablone
+{
+    art | Knopfart.
+    größe | Steuergröße.
+    ##* Ein Symbol vor der Beschriftung
+    symbol | Option[SymbolArt].
+    deaktiviert | Bool.
+    ##* Standard: so breit wie der Inhalt
+    breite | Maß.
+}
+
+##* Die Art eines Hinweises: Hinweiskasten
+Hinweisart || variante(N8)
+{
+    Info.
+    Erfolg.
+    Warnung.
+    Gefahr.
+}
+
+##* Die Art eines Abzeichens
+Abzeichenart || variante(N8)
+{
+    Neutral.
+    Akzent.
+    Erfolg.
+    Warnung.
+    Gefahr.
+}
+
+##* Beschreibung eines Fortschrittsbalkens
+FortschrittStil || schablone
+{
+    ##* Standard: füllt die Breite
+    breite | Maß.
+    ##* Standard: 6 Punkte
+    höhe | D32.
+    ##* Eine Kennung lässt die Füllung sanft nachlaufen; ohne sie springt sie
+    kennung | Kennung.
+}
+
+##* Der Zeilenabstand der Steuerelemente und die Größe der Schrift in einem Knopf
+SteuerHöhe || (g | Steuergröße; t | *Farbtafel) -> D32
+{
+    ergo weiche g
+    {
+        /Mittel => t/höhe_mittel.
+        /Klein => t/höhe_klein.
+        /Groß => t/höhe_groß.
+    }.
+}
+
+SteuerSchrift || (g | Steuergröße; t | *Farbtafel) -> D32
+{
+    ergo weiche g
+    {
+        /Mittel => t/text_körper.
+        /Klein => t/text_sm.
+        /Groß => t/text_groß.
+    }.
+}
+
+## ---------------------------------------------------------------------------
+## Maler für Bild, Ladekreis
+## ---------------------------------------------------------------------------
+
+##* Eine Textur als Blatt
+BildInhalt || schablone
+{
+    textur | Texturkennung.
+    radius | D32.
+}
+
+impl Maler für BildInhalt
+{
+    Male || (*ego; zeichner | *Zeichner; rechteck | Rechteck)
+    {
+        zeichner/Bild(ego/textur; rechteck; ego/radius).
+    }
+}
+
+##* Der drehende Bogen eines Ladekreises
+LadekreisInhalt || schablone
+{
+    start | D32.
+    dicke | D32.
+    spur, farbe | Farbe.
+}
+
+impl Maler für LadekreisInhalt
+{
+    Male || (*ego; zeichner | *Zeichner; rechteck | Rechteck)
+    {
+        mx | D32 = rechteck/x + rechteck/breite * 0,5.
+        my | D32 = rechteck/y + rechteck/höhe * 0,5.
+        radius | D32 = Kleinste(rechteck/breite; rechteck/höhe) * 0,5 - ego/dicke * 0,5.
+        zeichner/Bogen(mx; my; radius; ego/dicke; 0,0; D32(TAU); ego/spur; unwahr).
+        zeichner/Bogen(mx; my; radius; ego/dicke; ego/start; 1,6; ego/farbe; wahr).
+    }
+}
+
+## ---------------------------------------------------------------------------
+## Die Methoden
+## ---------------------------------------------------------------------------
+
+impl Wieland
+{
+    ##* Die Farbe eines Tokens der aktuellen Palette
+    Farbe || (*ego; token | FarbToken) -> Farbe
+    {
+        ergo ego/palette/Farbe(token).
+    }
+
+    ##* Die Maße und Schriftgrößen der aktuellen Palette
+    Maße || (*ego) -> *Farbtafel
+    {
+        ergo &ego/palette/aktuell.
+    }
+
+    ##* Das gemeinsame Verhalten eines Steuerelements: Interaktion, Zeigerform und die Tastaturaktivierung (Eingabe-
+    ##* oder Leertaste bei Fokus setzt `geklickt`). Ein deaktiviertes Element bekommt nichts.
+    Bediene || (*ego; kennung | Kennung; aktiv | Bool) -> Interaktion
+    {
+        erg | Interaktion = {}.
+        wenn ¬aktiv { ergo erg. }
+        erg = ego/Interagiere(kennung).
+        wenn erg/schwebt ∨ erg/gedrückt { ego/SetzeZeiger(/Hand). }
+        wenn erg/fokussiert
+        {
+            wenn ego/NimmTaste(/Eingabe) { erg/geklickt = wahr. }
+            sonst wenn ego/NimmTaste(/Leertaste) { erg/geklickt = wahr. }
+        }
+        ergo erg.
+    }
+
+    ##* Wie weit der Zeiger über `kennung` ist, sanft nachlaufend: 0 (weg) bis 1 (darüber)
+    Schweben || (*ego; kennung | Kennung; schwebt | Bool) -> D32
+    {
+        ziel | D32 = 0,0.
+        wenn schwebt { ziel = 1,0. }
+        ergo Annäherung(ego; ego/KennungAus(kennung; »schweben«); ziel; DAUER_HOVER).
+    }
+
+    ## -----------------------------------------------------------------------
+    ## Layout-Helfer
+    ## -----------------------------------------------------------------------
+
+    ##* Eine Karte: ruhende Fläche mit feinem Rahmen und ohne Schatten; `mit ui/Karte({ … }) { … }`
+    Karte || (*ego; stil | Kastenstil = {}) -> Kastenrahmen
+    {
+        t | *Farbtafel = ego/Maße().
+        k | Kastenstil = stil.
+        wenn k/art == /Spalte ∧ k/dekor/füllung/a == 0 ∧ k/dekor/rand_breite == 0,0
+        {
+            k/dekor = {
+                /füllung = ego/Farbe(/Fläche); /rand_farbe = ego/Farbe(/RahmenLeise);
+                /rand_breite = 1,0; /radius = t/radius_fläche
+            }.
+            wenn k/innenabstand == 0,0 { k/innenabstand = 16,0. }
+        }
+        ergo ego/Kasten(k).
+    }
+
+    ##* Eine feine Linie über die ganze Breite (oder Höhe, wenn `senkrecht`)
+    Trennlinie || (*ego; senkrecht | Bool = unwahr)
+    {
+        k | Kastenstil = { /dekor = { /füllung = ego/Farbe(/RahmenLeise) } }.
+        wenn senkrecht
+        {
+            k/breite = /Punkt(1,0).
+            k/höhe = /Füllen.
+        }
+        sonst
+        {
+            k/breite = /Füllen.
+            k/höhe = /Punkt(1,0).
+        }
+        ego/Blatt(k).
+    }
+
+    ##* Leerer Raum fester Größe
+    Abstand || (*ego; breite | D32; höhe | D32 = 0,0)
+    {
+        ego/Blatt({ /breite = /Punkt(breite); /höhe = /Punkt(höhe) }).
+    }
+
+    ##* Leerer Raum, der allen Restplatz nimmt (schiebt die folgenden Kinder ans Ende)
+    Dehner || (*ego)
+    {
+        ego/Blatt({ /breite = /Füllen; /höhe = /Füllen }).
+    }
+
+    ## -----------------------------------------------------------------------
+    ## Text und Anzeige
+    ## -----------------------------------------------------------------------
+
+    ##* Ein Text, der bei Platzmangel umbricht; Stil nach Wunsch, Farbe aus dem Token
+    Text || (*ego; text | Text; stil | Textstil = {}; farbe | FarbToken = /Vordergrund)
+    {
+        s | Textstil = stil.
+        s/umbruch = wahr.
+        ego/Textblatt(text; s; ego/Farbe(farbe)).
+    }
+
+    ##* Ein Text aus einem Formattext, in der Einzelbild-Arena gebildet: `ui/TextFormat(»{} mal«; klicks)`
+    TextFormat || (*ego; format | Text; werte | ..*dyn Formatierbar)
+    {
+        text | Text = TextFormat(ego; format; ..werte).
+        ego/Text(text).
+    }
+
+    ##* Eine Überschrift der Stufe 1 (groß) bis 4
+    Überschrift || (*ego; text | Text; stufe | N32 = 1)
+    {
+        s | N64 = 0.
+        wenn stufe > 1 { s = N64(stufe - 1). }
+        wenn s > 3 { s = 3. }
+        t | *Farbtafel = ego/Maße().
+        ego/Textblatt(text; { /rolle = /Anzeige; /größe = t/überschrift[s]; /umbruch = wahr }; ego/Farbe(/Vordergrund)).
+    }
+
+    ##* Ein erklärender Text in gedämpfter Farbe und kleiner Schrift
+    Nebentext || (*ego; text | Text; ausrichtung | Textausrichtung = /Anfang)
+    {
+        t | *Farbtafel = ego/Maße().
+        ego/Textblatt(text; { /größe = t/text_sm; /umbruch = wahr; /ausrichtung = ausrichtung }; ego/Farbe(/TextSekundär)).
+    }
+
+    ##* Ein Symbol der Symbolschrift
+    Symbol || (*ego; art | SymbolArt; größe | D32 = 16,0; farbe | FarbToken = /Vordergrund)
+    {
+        ego/Symbolblatt(art; größe; ego/Farbe(farbe)).
+    }
+
+    ##* Eine kleine Marke mit Text (Zustand, Zähler)
+    Abzeichen || (*ego; text | Text; art | Abzeichenart = /Neutral)
+    {
+        t | *Farbtafel = ego/Maße().
+        token | FarbToken = /TextSekundär.
+        weiche art
+        {
+            /Neutral => { token = /TextSekundär. }
+            /Akzent => { token = /Akzent. }
+            /Erfolg => { token = /Erfolg. }
+            /Warnung => { token = /Warnung. }
+            /Gefahr => { token = /Gefahr. }
+        }
+        farbe | Farbe = ego/Farbe(token).
+        k | Kastenstil = {
+            /art = /Zeile; /quer = /Mitte; /innen = { /anfang = 8,0; /ende = 8,0; /oben = 2,0; /unten = 2,0 };
+            /dekor = { /füllung = MitAlpha(farbe; 0,14); /radius = 10,0 }
+        }.
+        mit ego/Kasten(k)
+        {
+            ego/Textblatt(text; { /rolle = /Mittel; /größe = t/text_xs }; farbe).
+        }
+    }
+
+    ##* Eine Textur (`Bild`) in der Größe `breite` mal `höhe`, mit abgerundeten Ecken
+    Bildansicht || (*ego; textur | Texturkennung; breite | D32; höhe | D32; radius | D32 = 10,0)
+    {
+        inhalt | *BildInhalt = Bilddaten(ego; BildInhalt; { /textur = textur; /radius = radius }).
+        maler | *dyn Maler = inhalt.
+        ego/Blatt({ /breite = /Punkt(breite); /höhe = /Punkt(höhe); /maler = /Etwas(maler) }).
+    }
+
+    ##* Ein Balken, der zu `anteil` (0 bis 1) gefüllt ist
+    Fortschrittsbalken || (*ego; anteil | D32; stil | FortschrittStil = {})
+    {
+        a | D32 = Klemme(anteil; 0,0; 1,0).
+        wenn stil/kennung != 0 { a = Annäherung(ego; stil/kennung; a; DAUER_ZUSTAND). }
+        h | D32 = stil/höhe.
+        wenn h <= 0,0 { h = 6,0. }
+        k | Kastenstil = {
+            /art = /Zeile; /breite = stil/breite; /höhe = /Punkt(h); /beschneiden = wahr;
+            /dekor = { /füllung = ego/Farbe(/SteuerBahn); /radius = h * 0,5 }
+        }.
+        wenn MaßArt(k/breite) == 0 { k/breite = /Füllen. }
+        mit ego/Kasten(k)
+        {
+            ego/Blatt({
+                /breite = /Prozent(a * 100,0); /höhe = /Füllen;
+                /dekor = { /füllung = ego/Farbe(/Akzent); /radius = h * 0,5 }
+            }).
+        }
+    }
+
+    ##* Ein drehender Bogen für laufende Arbeit (hält das Einzelbild wach)
+    Ladekreis || (*ego; größe | D32 = 24,0)
+    {
+        ego/Animiert().
+        inhalt | *LadekreisInhalt = Bilddaten(ego; LadekreisInhalt; {
+            /start = D32(ego/zeit * 4,0); /dicke = Größte(größe * 0,125; 2,0);
+            /spur = ego/Farbe(/SteuerBahn); /farbe = ego/Farbe(/Akzent)
+        }).
+        maler | *dyn Maler = inhalt.
+        ego/Blatt({ /breite = /Punkt(größe); /höhe = /Punkt(größe); /maler = /Etwas(maler) }).
+    }
+
+    ##* Ein Hinweis mit Symbol, Titel und Text in der Farbe der Art
+    Hinweiskasten || (*ego; art | Hinweisart; titel | Text; text | Text = »«)
+    {
+        t | *Farbtafel = ego/Maße().
+        token | FarbToken = /Hinweis.
+        symbol | SymbolArt = /Info.
+        weiche art
+        {
+            /Info => { token = /Hinweis. symbol = /Info. }
+            /Erfolg => { token = /Erfolg. symbol = /KreisHaken. }
+            /Warnung => { token = /Warnung. symbol = /DreieckWarnung. }
+            /Gefahr => { token = /Gefahr. symbol = /KreisKreuz. }
+        }
+        farbe | Farbe = ego/Farbe(token).
+        k | Kastenstil = {
+            /art = /Zeile; /breite = /Füllen; /innenabstand = 12,0; /abstand = 10,0;
+            /dekor = {
+                /füllung = MitAlpha(farbe; 0,10); /rand_farbe = MitAlpha(farbe; 0,45);
+                /rand_breite = 1,0; /radius = t/radius_feld
+            }
+        }.
+        mit ego/Kasten(k)
+        {
+            ego/Symbolblatt(symbol; 18,0; farbe).
+            mit ego/Spalte({ /breite = /Füllen; /abstand = 2,0 })
+            {
+                ego/Textblatt(titel; { /rolle = /Mittel; /größe = t/text_körper; /umbruch = wahr }; ego/Farbe(/Vordergrund)).
+                wenn text/länge > 0
+                {
+                    ego/Textblatt(text; { /größe = t/text_sm; /umbruch = wahr }; ego/Farbe(/TextSekundär)).
+                }
+            }
+        }
+    }
+
+    ##* Anstelle eines leeren Inhalts: Symbol, Titel und ein erklärender Text, in der Mitte
+    Leerzustand || (*ego; symbol | SymbolArt; titel | Text; text | Text = »«)
+    {
+        t | *Farbtafel = ego/Maße().
+        mit ego/Spalte({ /breite = /Füllen; /quer = /Mitte; /innenabstand = 24,0; /abstand = 8,0 })
+        {
+            ego/Symbolblatt(symbol; 32,0; ego/Farbe(/TextGedämpft)).
+            ego/Textblatt(titel; { /rolle = /Mittel; /größe = t/text_groß; /umbruch = wahr; /ausrichtung = /Mitte };
+                          ego/Farbe(/Vordergrund)).
+            wenn text/länge > 0
+            {
+                ego/Textblatt(text; { /größe = t/text_sm; /umbruch = wahr; /ausrichtung = /Mitte }; ego/Farbe(/TextSekundär)).
+            }
+        }
+    }
+
+    ## -----------------------------------------------------------------------
+    ## Knöpfe
+    ## -----------------------------------------------------------------------
+
+    ##* Zeichnet einen Knopf und liefert, was der Benutzer damit tat. `an` färbt einen Umschaltknopf, `nur_symbol`
+    ##* macht ihn quadratisch.
+    KnopfKern || (*ego; kennung | Kennung; text | Text; stil | KnopfStil; an | Bool; nur_symbol | Bool) -> Interaktion
+    {
+        t | *Farbtafel = ego/Maße().
+        i | Interaktion = ego/Bediene(kennung; ¬stil/deaktiviert).
+        h | D32 = ego/Schweben(kennung; i/schwebt).
+        wenn i/gedrückt { h = 1,0. }
+        fläche | Farbe = {}.
+        schrift | Farbe = ego/Farbe(/Vordergrund).
+        rand | Farbe = {}.
+        rand_breite | D32 = 0,0.
+        weiche stil/art
+        {
+            /Primär =>
+            {
+                fläche = FarbeMischen(ego/Farbe(/Akzent); ego/Farbe(/AkzentStark); h).
+                schrift = ego/Farbe(/AkzentVordergrund).
+            }
+            /Geist =>
+            {
+                fläche = MitAlpha(ego/Farbe(/Schweben); h).
+                wenn i/gedrückt { fläche = ego/Farbe(/Aktiv). }
+            }
+            /Gefahr =>
+            {
+                fläche = FarbeMischen(ego/Farbe(/Gefahr); Hex(0); h * 0,18).
+                schrift = Hex(16777215).
+            }
+            sonst =>
+            {
+                fläche = FarbeMischen(ego/Farbe(/Fläche); ego/Farbe(/FlächeGedämpft); h).
+                rand = ego/Farbe(/Rahmen).
+                rand_breite = 1,0.
+            }
+        }
+        wenn an
+        {
+            fläche = ego/Farbe(/AkzentLeise).
+            schrift = ego/Farbe(/Akzent).
+            wenn stil/art == /Sekundär { rand = ego/Farbe(/Akzent). }
+        }
+        wenn i/fokus_sichtbar
+        {
+            rand = ego/Farbe(/Fokusring).
+            rand_breite = 2,0.
+        }
+        wenn stil/deaktiviert
+        {
+            fläche = MitAlpha(fläche; 0,5).
+            schrift = MitAlpha(schrift; 0,5).
+            rand = MitAlpha(rand; 0,5).
+        }
+        höhe | D32 = SteuerHöhe(stil/größe; t).
+        k | Kastenstil = {
+            /art = /Zeile; /haupt = /Mitte; /quer = /Mitte;
+            /breite = stil/breite; /höhe = /Punkt(höhe); /abstand = 6,0;
+            /kennung = kennung; /interaktiv = ¬stil/deaktiviert; /fokussierbar = ¬stil/deaktiviert;
+            /dekor = { /füllung = fläche; /rand_farbe = rand; /rand_breite = rand_breite; /radius = t/radius_steuerung }
+        }.
+        wenn nur_symbol { k/breite = /Punkt(höhe). }
+        sonst { k/innen = { /anfang = 14,0; /ende = 14,0 }. }
+        mit ego/Kasten(k)
+        {
+            weiche stil/symbol
+            {
+                /Etwas(s) => { ego/Symbolblatt(s; 16,0; schrift). }
+                /Nichts => {}
+            }
+            wenn text/länge > 0
+            {
+                ego/Textblatt(text; { /rolle = /Mittel; /größe = SteuerSchrift(stil/größe; t) }; schrift).
+            }
+        }
+        ergo i.
+    }
+
+    ##* Ein Knopf; `wahr`, wenn er in diesem Einzelbild ausgelöst wurde
+    Knopf || (*ego; beschriftung | Text; stil | KnopfStil = {}) -> Bool
+    {
+        b | Beschriftung = Beschriftung/Von(beschriftung).
+        i | Interaktion = ego/KnopfKern(ego/Kennung(beschriftung); b/anzeige; stil; unwahr; unwahr).
+        ergo i/geklickt.
+    }
+
+    ##* Ein quadratischer Knopf mit Symbol; `beschriftung` ist der Name für Kennung und Kurzinfo, nicht zu sehen
+    Symbolknopf || (*ego; beschriftung | Text; symbol | SymbolArt; stil | KnopfStil = {}) -> Bool
+    {
+        s | KnopfStil = stil.
+        s/symbol = /Etwas(symbol).
+        i | Interaktion = ego/KnopfKern(ego/Kennung(beschriftung); »«; s; unwahr; wahr).
+        ergo i/geklickt.
+    }
+
+    ##* Ein Knopf, der `wert` umschaltet; `wahr`, wenn er gerade umgeschaltet wurde
+    Umschaltknopf || (*ego; beschriftung | Text; wert | *Bool; stil | KnopfStil = {}) -> Bool
+    {
+        b | Beschriftung = Beschriftung/Von(beschriftung).
+        an | Bool = *wert.
+        i | Interaktion = ego/KnopfKern(ego/Kennung(beschriftung); b/anzeige; stil; an; unwahr).
+        wenn i/geklickt
+        {
+            *wert = ¬an.
+            ergo wahr.
+        }
+        ergo unwahr.
+    }
+
+    ##* Ein Verweis im Text: Akzentfarbe, beim Darüberfahren unterstrichen
+    Link || (*ego; beschriftung | Text; deaktiviert | Bool = unwahr) -> Bool
+    {
+        t | *Farbtafel = ego/Maße().
+        b | Beschriftung = Beschriftung/Von(beschriftung).
+        id | Kennung = ego/Kennung(beschriftung).
+        i | Interaktion = ego/Bediene(id; ¬deaktiviert).
+        h | D32 = ego/Schweben(id; i/schwebt).
+        farbe | Farbe = FarbeMischen(ego/Farbe(/Akzent); ego/Farbe(/AkzentStark); h).
+        wenn deaktiviert { farbe = MitAlpha(farbe; 0,5). }
+        strich | D32 = h.
+        wenn i/fokus_sichtbar { strich = 1,0. }
+        mit ego/Spalte({ /kennung = id; /interaktiv = ¬deaktiviert; /fokussierbar = ¬deaktiviert; /quer = /Anfang })
+        {
+            ego/Textblatt(b/anzeige; { /rolle = /Mittel; /größe = t/text_körper }; farbe).
+            ego/Blatt({ /breite = /Füllen; /höhe = /Punkt(1,0); /dekor = { /füllung = MitAlpha(farbe; strich) } }).
+        }
+        ergo i/geklickt.
+    }
+}

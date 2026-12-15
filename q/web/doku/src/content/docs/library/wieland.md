@@ -1,6 +1,6 @@
 ---
 title: Wieland
-description: The immediate-mode GUI core with frames, ids, typed state, input, layout, a design palette, a draw list with an SDF shader, text and symbols.
+description: The immediate-mode GUI with frames, ids, typed state, input, layout, a design palette, a draw list with an SDF shader, text and symbols, and the basic components.
 sidebar:
   order: 14
 ---
@@ -9,7 +9,7 @@ sidebar:
 standard library. It knows neither windows nor a graphics unit: input and time come in from outside, the
 laid-out boxes (the `Kasten` tree), the `Zeichenliste` to draw and a few wishes for the host (pointer shape,
 clipboard, wake-up time) come out. That makes every interaction, layout and render test deterministic and
-headless. The components and the app shell follow in later stages.
+headless. The basic components are described below; the app shell follows in a later stage.
 
 A frame is a `mit` block: `mit ui/Einzelbild(…) { … }`. Inside, your code builds boxes and leaves with ids; when
 the block ends (also on an early `ergo` or `raus`) everything is laid out and the wishes for the host are in
@@ -171,6 +171,60 @@ mit ui/Einzelbild(320,0; 120,0; 1,0; 0,016)
     }
 }
 ```
+
+## Components
+
+The components are methods of `Wieland` (`ui/Knopf(…)`). An action returns `wahr` in the frame the user triggered it; a
+control takes a pointer to your value and returns `wahr` when it changed it. The text of a label is also its id:
+`»Save##file«` shows `Save` but keeps its own state. Every component asks palette tokens for its colors, fades its
+hover and on/off state in (`Annäherung`, at once with reduced motion) and works with the keyboard: `Tab` walks the
+focus, `Eingabe` and `Leertaste` trigger, the focus ring shows after keyboard use.
+
+| Group | Components |
+|---|---|
+| Layout | `Kasten`, `Spalte`, `Zeile`, `Stapel`, `Raster`, `Scrollbereich`, `Teiler`, `Karte`, `Trennlinie`, `Abstand`, `Dehner` |
+| Display | `Text`, `TextFormat`, `Überschrift` (levels 1 to 4), `Nebentext`, `Symbol`, `Abzeichen`, `Bildansicht`, `Fortschrittsbalken`, `Ladekreis`, `Hinweiskasten`, `Leerzustand` |
+| Actions | `Knopf` (`Primär`, `Sekundär`, `Geist`, `Gefahr`; three sizes; optional icon; disabled), `Symbolknopf`, `Umschaltknopf`, `Link` |
+| Controls | `Kontrollkästchen`, `Schalter`, `Auswahlpunkt`, `Schieberegler`, `Segmentauswahl` |
+| Input and overlays | `Textfeld`, `Auswahlfeld`, `Kurzinfo`, `Dialog`, `Meldung`, `Register` |
+
+```sss fragment
+mit ui/Spalte({ /innenabstand = 16,0; /abstand = 8,0 })
+{
+    ui/Überschrift(»Account«; 2).
+    ui/Textfeld(»Name##name«; &name; { /platzhalter = »Your name« }).
+    ui/Schalter(»Notifications##n«; &benachrichtigen).
+    ui/Schieberegler(»Volume##v«; &lautstärke; 0,0; 100,0).
+    mit ui/Zeile({ /abstand = 8,0 })
+    {
+        wenn ui/Knopf(»Save##s«; { /art = /Primär }) { speichern(). }
+        ui/TextFormat(»{} saved«; gespeichert).
+    }
+}
+```
+
+`Textfeld` edits an `Textwirt` of yours: cursor and selection with mouse and keys, word jumps with `Strg`, `Strg+A`,
+`C`, `X`, `V` and `Strg+Z`, `Y` for undo and redo, a password mode and a length limit. It returns a
+`TextfeldErgebnis` (`geändert`, `bestätigt`). Pasting takes two frames: the first asks for the clipboard
+(`ui/wünsche/zwischenablage_lesen`), the host answers with `ui/ZwischenablageText(…)`, and the next frame inserts it.
+
+Overlays float above the main tree in their own layers, get input first and stay inside the view. `Auswahlfeld`
+opens a list under the field (`Hoch`, `Runter`, `Eingabe`, `Escape`, or a click). `Kurzinfo(ui/Kennung(…); text)` shows
+a tip when the pointer rests on its target for half a second. `Dialog` is a conditional `mit` frame: it is
+modal with a veil, traps the focus and closes with `Escape`, a click beside it or its cross unless it is `bindend`.
+`Meldung(text; art; dauer)` queues a toast at the bottom right; the stack builds itself every frame and expires with
+time. `Register` shows tabs with a marker that glides to the new choice.
+
+```sss fragment
+mit d |= ui/Dialog(»Delete?##dlg«; &offen)
+{
+    ui/Text(»This cannot be undone.«).
+    wenn ui/Knopf(»Delete##d«; { /art = /Gefahr }) { offen = unwahr. ui/Meldung(»Deleted«; /Erfolg). }
+}
+```
+
+The runnable example `d/beispiel_wieland_komponenten.sss` feeds a click, typed text and clicks into a small form
+without a window and prints what the components report and the rendered form as characters.
 
 The runnable examples are `d/beispiel_wieland_kern.sss` (frames, state and input without a window) and
 `d/beispiel_wieland_zeichnen.sss` (a card rendered into an image and printed as characters).

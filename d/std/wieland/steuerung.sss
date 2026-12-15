@@ -1,0 +1,426 @@
+## Standardmodul: Wieland — Steuerelemente (k/wieland.md 6.1)
+##
+## Einbinden mit:  #lade "std/wieland/steuerung.sss"   (kommt auch mit "std/wieland.sss")
+##
+## Die Steuerelemente, die einen Wert des Programms ändern: `Kontrollkästchen`, `Schalter`, `Auswahlpunkt`,
+## `Schieberegler` und `Segmentauswahl`. Sie arbeiten auf einem Zeiger auf den Wert und liefern `wahr`, wenn der
+## Benutzer ihn in diesem Einzelbild geändert hat. Alle bedienen sich mit Maus und Tastatur und lassen ihren Zustand
+## sanft ein- und ausblenden (`Annäherung`, bei reduzierter Bewegung sofort).
+##
+##     fett | Bool = unwahr.
+##     lautstärke | D32 = 40,0.
+##     ui/Kontrollkästchen(»Fett«; &fett).
+##     ui/Schieberegler(»Lautstärke«; &lautstärke; 0,0; 100,0).
+
+#lade "basis.sss"
+
+## ---------------------------------------------------------------------------
+## Maler
+## ---------------------------------------------------------------------------
+
+##* Die Bahn eines Schiebereglers mit Füllung, Knopf und Fokusring
+SchiebereglerInhalt || schablone
+{
+    anteil | D32.
+    spur, füllung, knopf, knopf_rand, ring | Farbe.
+    fokus | Bool.
+}
+
+impl Maler für SchiebereglerInhalt
+{
+    Male || (*ego; zeichner | *Zeichner; rechteck | Rechteck)
+    {
+        x0 | D32 = rechteck/x + 9,0.
+        x1 | D32 = rechteck/x + rechteck/breite - 9,0.
+        my | D32 = rechteck/y + rechteck/höhe * 0,5.
+        kx | D32 = x0 + (x1 - x0) * ego/anteil.
+        zeichner/RundRechteck({ /x = rechteck/x + 2,0; /y = my - 2,0; /breite = rechteck/breite - 4,0; /höhe = 4,0 };
+                              2,0; ego/spur).
+        zeichner/RundRechteck({ /x = rechteck/x + 2,0; /y = my - 2,0; /breite = kx - rechteck/x - 2,0; /höhe = 4,0 };
+                              2,0; ego/füllung).
+        wenn ego/fokus { zeichner/Kreis(kx; my; 13,0; MitAlpha(ego/ring; 0,35)). }
+        zeichner/Kreis(kx; my; 9,0; ego/knopf; 2,0; ego/knopf_rand).
+    }
+}
+
+##* Eine gleitende Fläche hinter oder unter einer Auswahl (Segmentauswahl, Register); die Lage ist relativ zum Kasten,
+##* der sie malt
+GleiterInhalt || schablone
+{
+    x, y, breite, höhe | D32.
+    füllung, rand | Farbe.
+    rand_breite, radius | D32.
+}
+
+impl Maler für GleiterInhalt
+{
+    Male || (*ego; zeichner | *Zeichner; rechteck | Rechteck)
+    {
+        zeichner/RundRechteck({
+            /x = rechteck/x + ego/x; /y = rechteck/y + ego/y; /breite = ego/breite; /höhe = ego/höhe
+        }; ego/radius; ego/füllung; ego/rand_breite; ego/rand).
+    }
+}
+
+## ---------------------------------------------------------------------------
+## Die Methoden
+## ---------------------------------------------------------------------------
+
+impl Wieland
+{
+    ##* Das Rechteck von `kind` relativ zur oberen linken Ecke von `eltern`, beide aus dem vorigen Einzelbild
+    Relativ || (*ego; kind | Kennung; eltern | Kennung) -> Option[Rechteck]
+    {
+        weiche ego/Vorbild(kind)
+        {
+            /Etwas(k) =>
+            {
+                weiche ego/Vorbild(eltern)
+                {
+                    /Etwas(e) =>
+                    {
+                        ergo /Etwas({ /x = k/x - e/x; /y = k/y - e/y; /breite = k/breite; /höhe = k/höhe }).
+                    }
+                    /Nichts => {}
+                }
+            }
+            /Nichts => {}
+        }
+        ergo /Nichts.
+    }
+
+    ##* Ein Kästchen mit Beschriftung, das `wert` umschaltet; `wahr`, wenn es gerade umgeschaltet wurde
+    Kontrollkästchen || (*ego; beschriftung | Text; wert | *Bool; deaktiviert | Bool = unwahr) -> Bool
+    {
+        t | *Farbtafel = ego/Maße().
+        b | Beschriftung = Beschriftung/Von(beschriftung).
+        id | Kennung = ego/Kennung(beschriftung).
+        i | Interaktion = ego/Bediene(id; ¬deaktiviert).
+        h | D32 = ego/Schweben(id; i/schwebt).
+        an | Bool = *wert.
+        ziel | D32 = 0,0.
+        wenn an { ziel = 1,0. }
+        a | D32 = Annäherung(ego; ego/KennungAus(id; »an«); ziel; DAUER_ZUSTAND).
+        fläche | Farbe = FarbeMischen(ego/Farbe(/Fläche); ego/Farbe(/SteuerAktiv); a).
+        rand | Farbe = FarbeMischen(FarbeMischen(ego/Farbe(/RahmenStark); ego/Farbe(/TextGedämpft); h);
+                                    ego/Farbe(/SteuerAktiv); a).
+        zeichen | Farbe = MitAlpha(ego/Farbe(/SteuerZeichen); a).
+        schrift | Farbe = ego/Farbe(/Vordergrund).
+        rb | D32 = 1,5.
+        wenn i/fokus_sichtbar
+        {
+            rand = ego/Farbe(/Fokusring).
+            rb = 2,0.
+        }
+        wenn deaktiviert
+        {
+            fläche = MitAlpha(fläche; 0,5).
+            rand = MitAlpha(rand; 0,5).
+            zeichen = MitAlpha(zeichen; 0,5).
+            schrift = MitAlpha(schrift; 0,5).
+        }
+        k | Kastenstil = {
+            /art = /Zeile; /quer = /Mitte; /abstand = 8,0;
+            /kennung = id; /interaktiv = ¬deaktiviert; /fokussierbar = ¬deaktiviert
+        }.
+        mit ego/Kasten(k)
+        {
+            kk | Kastenstil = {
+                /art = /Zeile; /haupt = /Mitte; /quer = /Mitte; /breite = /Punkt(18,0); /höhe = /Punkt(18,0);
+                /dekor = { /füllung = fläche; /rand_farbe = rand; /rand_breite = rb; /radius = 5,0 }
+            }.
+            mit ego/Kasten(kk)
+            {
+                ego/Symbolblatt(/Haken; 12,0; zeichen).
+            }
+            ego/Textblatt(b/anzeige; { /größe = t/text_körper }; schrift).
+        }
+        wenn i/geklickt
+        {
+            *wert = ¬an.
+            ergo wahr.
+        }
+        ergo unwahr.
+    }
+
+    ##* Ein Schalter mit Beschriftung, der `wert` umlegt; `wahr`, wenn er gerade umgelegt wurde
+    Schalter || (*ego; beschriftung | Text; wert | *Bool; deaktiviert | Bool = unwahr) -> Bool
+    {
+        t | *Farbtafel = ego/Maße().
+        b | Beschriftung = Beschriftung/Von(beschriftung).
+        id | Kennung = ego/Kennung(beschriftung).
+        i | Interaktion = ego/Bediene(id; ¬deaktiviert).
+        h | D32 = ego/Schweben(id; i/schwebt).
+        an | Bool = *wert.
+        ziel | D32 = 0,0.
+        wenn an { ziel = 1,0. }
+        a | D32 = Annäherung(ego; ego/KennungAus(id; »an«); ziel; DAUER_ZUSTAND).
+        bahn | Farbe = FarbeMischen(FarbeMischen(ego/Farbe(/SteuerBahn); ego/Farbe(/SteuerBahnSchweben); h);
+                                    ego/Farbe(/SteuerAktiv); a).
+        knopf | Farbe = ego/Farbe(/SteuerKnopf).
+        schrift | Farbe = ego/Farbe(/Vordergrund).
+        rand | Farbe = {}.
+        rb | D32 = 0,0.
+        wenn i/fokus_sichtbar
+        {
+            rand = ego/Farbe(/Fokusring).
+            rb = 2,0.
+        }
+        wenn deaktiviert
+        {
+            bahn = MitAlpha(bahn; 0,5).
+            knopf = MitAlpha(knopf; 0,5).
+            schrift = MitAlpha(schrift; 0,5).
+        }
+        k | Kastenstil = {
+            /art = /Zeile; /quer = /Mitte; /abstand = 10,0;
+            /kennung = id; /interaktiv = ¬deaktiviert; /fokussierbar = ¬deaktiviert
+        }.
+        mit ego/Kasten(k)
+        {
+            kk | Kastenstil = {
+                /art = /Zeile; /quer = /Mitte; /breite = /Punkt(36,0); /höhe = /Punkt(20,0);
+                /dekor = { /füllung = bahn; /rand_farbe = rand; /rand_breite = rb; /radius = 10,0 }
+            }.
+            mit ego/Kasten(kk)
+            {
+                ego/Blatt({
+                    /breite = /Punkt(16,0); /höhe = /Punkt(16,0); /außen = { /anfang = 2,0 + 16,0 * a };
+                    /dekor = { /füllung = knopf; /radius = 8,0 }
+                }).
+            }
+            ego/Textblatt(b/anzeige; { /größe = t/text_körper }; schrift).
+        }
+        wenn i/geklickt
+        {
+            *wert = ¬an.
+            ergo wahr.
+        }
+        ergo unwahr.
+    }
+
+    ##* Ein Auswahlpunkt einer Gruppe: `wert` zeigt auf die Auswahl der Gruppe, `dieser` ist der Wert dieses Punkts;
+    ##* `wahr`, wenn er gerade gewählt wurde
+    Auswahlpunkt || (*ego; beschriftung | Text; wert | *G32; dieser | G32; deaktiviert | Bool = unwahr) -> Bool
+    {
+        t | *Farbtafel = ego/Maße().
+        b | Beschriftung = Beschriftung/Von(beschriftung).
+        id | Kennung = ego/Kennung(beschriftung).
+        i | Interaktion = ego/Bediene(id; ¬deaktiviert).
+        h | D32 = ego/Schweben(id; i/schwebt).
+        gewählt | Bool = *wert == dieser.
+        ziel | D32 = 0,0.
+        wenn gewählt { ziel = 1,0. }
+        a | D32 = Annäherung(ego; ego/KennungAus(id; »an«); ziel; DAUER_ZUSTAND).
+        fläche | Farbe = FarbeMischen(ego/Farbe(/Fläche); ego/Farbe(/SteuerAktiv); a).
+        rand | Farbe = FarbeMischen(FarbeMischen(ego/Farbe(/RahmenStark); ego/Farbe(/TextGedämpft); h);
+                                    ego/Farbe(/SteuerAktiv); a).
+        punkt | Farbe = MitAlpha(ego/Farbe(/SteuerZeichen); a).
+        schrift | Farbe = ego/Farbe(/Vordergrund).
+        rb | D32 = 1,5.
+        wenn i/fokus_sichtbar
+        {
+            rand = ego/Farbe(/Fokusring).
+            rb = 2,0.
+        }
+        wenn deaktiviert
+        {
+            fläche = MitAlpha(fläche; 0,5).
+            rand = MitAlpha(rand; 0,5).
+            punkt = MitAlpha(punkt; 0,5).
+            schrift = MitAlpha(schrift; 0,5).
+        }
+        k | Kastenstil = {
+            /art = /Zeile; /quer = /Mitte; /abstand = 8,0;
+            /kennung = id; /interaktiv = ¬deaktiviert; /fokussierbar = ¬deaktiviert
+        }.
+        mit ego/Kasten(k)
+        {
+            kk | Kastenstil = {
+                /art = /Zeile; /haupt = /Mitte; /quer = /Mitte; /breite = /Punkt(18,0); /höhe = /Punkt(18,0);
+                /dekor = { /füllung = fläche; /rand_farbe = rand; /rand_breite = rb; /radius = 9,0 }
+            }.
+            mit ego/Kasten(kk)
+            {
+                ego/Blatt({
+                    /breite = /Punkt(8,0); /höhe = /Punkt(8,0);
+                    /dekor = { /füllung = punkt; /radius = 4,0 }
+                }).
+            }
+            ego/Textblatt(b/anzeige; { /größe = t/text_körper }; schrift).
+        }
+        wenn i/geklickt ∧ ¬gewählt
+        {
+            *wert = dieser.
+            ergo wahr.
+        }
+        ergo unwahr.
+    }
+
+    ##* Ein waagerechter Schieberegler von `klein` bis `groß`; `schritt` rastet auf Vielfache ein (0: stufenlos).
+    ##* Ziehen mit der Maus, Pfeiltasten (ein Zwanzigstel oder ein Schritt), Pos1 und Ende. `wahr`, wenn sich der Wert
+    ##* geändert hat. `beschriftung` ist der Name für Kennung und Kurzinfo.
+    Schieberegler || (*ego; beschriftung | Text; wert | *D32; klein | D32; groß | D32; schritt | D32 = 0,0;
+                      deaktiviert | Bool = unwahr) -> Bool
+    {
+        id | Kennung = ego/Kennung(beschriftung).
+        i | Interaktion = ego/Bediene(id; ¬deaktiviert).
+        alt | D32 = Klemme(*wert; klein; groß).
+        neu | D32 = alt.
+        spanne | D32 = groß - klein.
+        wenn spanne > 0,0
+        {
+            ## Ziehen: die Zeigerstellung gegen das Rechteck des vorigen Einzelbilds
+            wenn i/gedrückt
+            {
+                weiche ego/Vorbild(id)
+                {
+                    /Etwas(r) =>
+                    {
+                        bahn | D32 = r/breite - 18,0.
+                        wenn bahn > 0,0
+                        {
+                            neu = klein + spanne * Klemme((ego/MausX() - r/x - 9,0) : bahn; 0,0; 1,0).
+                        }
+                    }
+                    /Nichts => {}
+                }
+            }
+            ## Tastatur
+            wenn i/fokussiert
+            {
+                s | D32 = schritt.
+                wenn s <= 0,0 { s = spanne : 20,0. }
+                wenn ego/NimmTaste(/Links) { neu = neu - s. }
+                wenn ego/NimmTaste(/Runter) { neu = neu - s. }
+                wenn ego/NimmTaste(/Rechts) { neu = neu + s. }
+                wenn ego/NimmTaste(/Hoch) { neu = neu + s. }
+                wenn ego/NimmTaste(/Pos1) { neu = klein. }
+                wenn ego/NimmTaste(/Ende) { neu = groß. }
+            }
+            wenn schritt > 0,0 { neu = klein + Runde((neu - klein) : schritt) * schritt. }
+            neu = Klemme(neu; klein; groß).
+        }
+        anteil | D32 = 0,0.
+        wenn spanne > 0,0 { anteil = (neu - klein) : spanne. }
+        spur | Farbe = ego/Farbe(/SteuerBahn).
+        füllung | Farbe = ego/Farbe(/SteuerAktiv).
+        knopf | Farbe = ego/Farbe(/SteuerKnopf).
+        wenn deaktiviert
+        {
+            spur = MitAlpha(spur; 0,5).
+            füllung = MitAlpha(füllung; 0,5).
+            knopf = MitAlpha(knopf; 0,5).
+        }
+        inhalt | *SchiebereglerInhalt = Bilddaten(ego; SchiebereglerInhalt; {
+            /anteil = anteil; /spur = spur; /füllung = füllung; /knopf = knopf;
+            /knopf_rand = ego/Farbe(/SteuerAktiv); /ring = ego/Farbe(/Fokusring); /fokus = i/fokus_sichtbar
+        }).
+        maler | *dyn Maler = inhalt.
+        ego/Blatt({
+            /breite = /Füllen; /höhe = /Punkt(20,0); /min_breite = 80,0;
+            /kennung = id; /interaktiv = ¬deaktiviert; /fokussierbar = ¬deaktiviert; /maler = /Etwas(maler)
+        }).
+        wenn neu != *wert
+        {
+            *wert = neu.
+            ergo wahr.
+        }
+        ergo unwahr.
+    }
+
+    ##* Mehrere nebeneinanderliegende Möglichkeiten, von denen eine gewählt ist (`wert` ist ihre Nummer ab 0). Die
+    ##* Hervorhebung gleitet zur neuen Wahl. `wahr`, wenn sich die Wahl geändert hat.
+    Segmentauswahl || (*ego; beschriftung | Text; optionen | []Text; wert | *G32; deaktiviert | Bool = unwahr) -> Bool
+    {
+        t | *Farbtafel = ego/Maße().
+        basis | Kennung = ego/Kennung(beschriftung).
+        neu | G32 = *wert.
+        anzahl | G32 = G32(optionen/länge).
+        wenn neu >= anzahl { neu = anzahl - 1. }
+        wenn neu < 0 { neu = 0. }
+        mit ego/Kennungsbereich(beschriftung)
+        {
+            ## die gleitende Hervorhebung: Lage der Wahl im vorigen Einzelbild, sanft nachgeführt
+            gleiter | GleiterInhalt = {}.
+            wenn anzahl > 0
+            {
+                weiche ego/Relativ(ego/Kennung(optionen[N64(*wert)]); basis)
+                {
+                    /Etwas(r) =>
+                    {
+                        gleiter/x = FederZu(ego; ego/KennungAus(basis; »x«); r/x).
+                        gleiter/y = r/y.
+                        gleiter/breite = FederZu(ego; ego/KennungAus(basis; »b«); r/breite).
+                        gleiter/höhe = r/höhe.
+                    }
+                    /Nichts => {}
+                }
+            }
+            gleiter/füllung = ego/Farbe(/FlächeErhöht).
+            gleiter/rand = ego/Farbe(/RahmenLeise).
+            gleiter/rand_breite = 1,0.
+            gleiter/radius = t/radius_steuerung.
+            wenn deaktiviert { gleiter/füllung = MitAlpha(gleiter/füllung; 0,5). }
+            inhalt | *GleiterInhalt = Bilddaten(ego; GleiterInhalt; gleiter).
+            maler | *dyn Maler = inhalt.
+            k | Kastenstil = {
+                /art = /Zeile; /quer = /Mitte; /innenabstand = 3,0; /abstand = 2,0; /kennung = basis;
+                /dekor = { /füllung = ego/Farbe(/FlächeGedämpft); /radius = t/radius_feld };
+                /maler = /Etwas(maler)
+            }.
+            mit ego/Kasten(k)
+            {
+                für n | 0..optionen/länge
+                {
+                    nr | G32 = G32(n).
+                    b | Beschriftung = Beschriftung/Von(optionen[N64(n)]).
+                    id | Kennung = ego/Kennung(optionen[N64(n)]).
+                    i | Interaktion = ego/Bediene(id; ¬deaktiviert).
+                    h | D32 = ego/Schweben(id; i/schwebt).
+                    wahl | D32 = 0,0.
+                    wenn nr == *wert { wahl = 1,0. }
+                    schrift | Farbe = FarbeMischen(FarbeMischen(ego/Farbe(/TextSekundär); ego/Farbe(/Vordergrund); h); ego/Farbe(/Vordergrund); wahl).
+                    wenn deaktiviert { schrift = MitAlpha(schrift; 0,5). }
+                    rb | D32 = 0,0.
+                    rand | Farbe = {}.
+                    wenn i/fokus_sichtbar
+                    {
+                        rb = 2,0.
+                        rand = ego/Farbe(/Fokusring).
+                    }
+                    s | Kastenstil = {
+                        /art = /Zeile; /haupt = /Mitte; /quer = /Mitte; /höhe = /Punkt(t/höhe_mittel - 6,0);
+                        /innen = { /anfang = 12,0; /ende = 12,0 };
+                        /kennung = id; /interaktiv = ¬deaktiviert; /fokussierbar = ¬deaktiviert;
+                        /dekor = { /rand_farbe = rand; /rand_breite = rb; /radius = t/radius_steuerung - 2,0 }
+                    }.
+                    mit ego/Kasten(s)
+                    {
+                        ego/Textblatt(b/anzeige; { /rolle = /Mittel; /größe = t/text_körper }; schrift).
+                    }
+                    wenn i/geklickt { neu = nr. }
+                    wenn i/fokussiert
+                    {
+                        wenn ego/NimmTaste(/Links) ∧ nr > 0
+                        {
+                            neu = nr - 1.
+                            ego/FordereFokus(ego/Kennung(optionen[N64(nr - 1)])).
+                        }
+                        sonst wenn ego/NimmTaste(/Rechts) ∧ nr + 1 < anzahl
+                        {
+                            neu = nr + 1.
+                            ego/FordereFokus(ego/Kennung(optionen[N64(nr + 1)])).
+                        }
+                    }
+                }
+            }
+        }
+        wenn neu != *wert
+        {
+            *wert = neu.
+            ergo wahr.
+        }
+        ergo unwahr.
+    }
+}

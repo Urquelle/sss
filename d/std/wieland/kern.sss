@@ -391,6 +391,9 @@ Wieland || schablone
     modale_schicht | N32.
     ##* Der Scrollbereich, der das Mausrad bekommt
     rad_ziel | Kennung.
+    ##* Läuft in jedem `BeendeEinzelbild` vor der Anordnung; die Meldungen hängen sich hier ein, damit ihr Stapel von
+    ##* selbst gebaut wird (siehe `Meldung` in `überlagerung.sss`)
+    vor_anordnung | Option[(*Wieland)].
 }
 
 impl Wieland
@@ -683,6 +686,11 @@ impl Wieland
     {
         wenn ¬ego/läuft { StdKern/Panik(»Wieland: BeendeEinzelbild ohne BeginneEinzelbild«). }
         wenn ego/anordnung/offen/länge != 0 { StdKern/Panik(»Wieland: eine Kasten ist noch offen«). }
+        weiche ego/vor_anordnung
+        {
+            /Etwas(f) => { f(ego). }
+            /Nichts => {}
+        }
         ego/anordnung/Berechne().
         ego/Male().
         ego/SammleTreffer().

@@ -1,0 +1,582 @@
+## Standardmodul: Wieland — Überlagerungen und Navigation (k/wieland.md 6.1)
+##
+## Einbinden mit:  #lade "std/wieland/überlagerung.sss"   (kommt auch mit "std/wieland.sss")
+##
+## `Auswahlfeld` (ein Menü zum Auswählen), `Kurzinfo` (Hinweis beim Verweilen), `Dialog` (modal, mit Schleier, Escape und
+## Klick daneben schließen), `Meldung` (Toast-Stapel mit Zeitablauf) und `Register` (Tabs mit gleitender Anzeige). Alles,
+## was über dem Haupt-Baum schwebt, liegt in eigenen Wurzeln des Kastenbaums: es bekommt Eingaben vor dem Rest, wird
+## im Sichtfeld gehalten und zuletzt gezeichnet.
+##
+##     mit d |= ui/Dialog(»Löschen?##dlg«; &offen)
+##     {
+##         ui/Text(»Das lässt sich nicht rückgängig machen.«).
+##         wenn ui/Knopf(»Löschen«; { /art = /Gefahr }) { offen = unwahr. }
+##     }
+##     ui/Meldung(»Gespeichert«; /Erfolg).
+
+#lade "textfeld.sss"
+
+## ---------------------------------------------------------------------------
+## Typen
+## ---------------------------------------------------------------------------
+
+##* Beschreibung eines Auswahlfelds
+AuswahlStil || schablone
+{
+    ##* Standard: so breit wie der Inhalt, mindestens 160 Punkte
+    breite | Maß.
+    größe | Steuergröße.
+    deaktiviert | Bool.
+    ##* Wird gezeigt, solange keine Möglichkeit gewählt ist (Wert außerhalb von 0 bis Zahl - 1)
+    platzhalter | Text.
+}
+
+AuswahlZustand || schablone
+{
+    offen | Bool.
+    ##* Die Möglichkeit, die in der Liste hervorgehoben ist
+    markiert | G32.
+    ##* Wo der Zeiger im vorigen Einzelbild war: nur Bewegung hebt hervor, sonst gewinnt die Tastatur
+    maus_x, maus_y | D32.
+}
+
+##* Beschreibung eines Dialogs
+DialogStil || schablone
+{
+    ##* Breite in Punkten; 0 oder weniger bedeutet 400
+    breite | D32.
+    ##* Weder Escape noch ein Klick neben den Dialog noch das Kreuz schließen ihn
+    bindend | Bool.
+}
+
+##* Ein geöffneter Dialog; `Beende` schließt seinen Kasten
+DialogRahmen || schablone
+{
+    ui | *Wieland.
+}
+
+impl StdKern/MitRahmen für DialogRahmen
+{
+    Beende || (*ego)
+    {
+        ego/ui/anordnung/Schließe().
+    }
+}
+
+##* Der Zustand der Kurzinfo eines Ziels
+KurzinfoZustand || schablone
+{
+    ##* Seit wann der Zeiger verweilt
+    seit | D64.
+    verweilt | Bool.
+}
+
+## So lange muss der Zeiger verweilen, bis eine Kurzinfo erscheint, in Sekunden
+KURZINFO_VERZÖGERUNG || 0,5.
+
+##* Eine Meldung im Stapel
+MeldungsEintrag || schablone
+{
+    text | Textwirt.
+    art | Hinweisart.
+    start | D64.
+    dauer | D32.
+    nummer | N64.
+    geschlossen | Bool.
+}
+
+MeldungsZustand || schablone
+{
+    einträge | Liste[MeldungsEintrag].
+    zähler | N64.
+}
+
+## So viele Meldungen stehen höchstens übereinander
+MELDUNGEN_MAX || 5.
+
+##* Die Anzeige unter den Tabs: eine feine Linie über die Breite und die gleitende Marke
+RegisterInhalt || schablone
+{
+    gleiter | GleiterInhalt.
+    spur | Farbe.
+}
+
+impl Maler für RegisterInhalt
+{
+    Male || (*ego; zeichner | *Zeichner; rechteck | Rechteck)
+    {
+        zeichner/Voll({ /x = rechteck/x; /y = rechteck/y + rechteck/höhe - 1,0; /breite = rechteck/breite; /höhe = 1,0 };
+                      ego/spur).
+        ego/gleiter/Male(zeichner; rechteck).
+    }
+}
+
+##* Gibt die Meldungen eines Zustands zurück
+MeldungenFreigeben || (z | *MeldungsZustand)
+{
+    für j | 0..z/einträge/länge
+    {
+        e | *MeldungsEintrag = &z/einträge[N64(j)].
+        e/text/Freigeben().
+    }
+    z/einträge/Freigeben().
+}
+
+##* Die Kennung des Meldungszustands, unabhängig vom Kennungsstapel
+MeldungsKennung || () -> Kennung
+{
+    ergo KennungVonText(»wieland##meldungen«; KENNUNG_SAAT).
+}
+
+## ---------------------------------------------------------------------------
+## Die Methoden
+## ---------------------------------------------------------------------------
+
+impl Wieland
+{
+    ##* Ein Auswahlfeld: zeigt die gewählte Möglichkeit, öffnet beim Klick (oder Eingabe-, Leer- oder Runter-Taste bei
+    ##* Fokus) eine Liste darunter. In der Liste wählen Klick oder Eingabetaste, Hoch und Runter bewegen die
+    ##* Hervorhebung, Escape oder ein Klick daneben schließt. `wert` ist die Nummer der Wahl ab 0. `wahr`, wenn sich die
+    ##* Wahl geändert hat.
+    Auswahlfeld || (*ego; beschriftung | Text; optionen | []Text; wert | *G32; stil | AuswahlStil = {}) -> Bool
+    {
+        erg | Bool = unwahr.
+        t | *Farbtafel = ego/Maße().
+        id | Kennung = ego/Kennung(beschriftung).
+        menü | Kennung = ego/KennungAus(id; »menü«).
+        z | *AuswahlZustand = Zustand(ego; AuswahlZustand; id).
+        anzahl | G32 = G32(optionen/länge).
+        aktiv | Bool = ¬stil/deaktiviert.
+        i | Interaktion = ego/Bediene(id; aktiv).
+        wenn aktiv ∧ z/offen
+        {
+            wenn i/geklickt
+            {
+                ## Eingabe- oder Leertaste wählen die hervorgehobene Möglichkeit
+                wenn z/markiert >= 0 ∧ z/markiert < anzahl
+                {
+                    wenn *wert != z/markiert { *wert = z/markiert. erg = wahr. }
+                }
+                z/offen = unwahr.
+                ego/FordereFokus(id).
+            }
+            sonst
+            {
+                wenn ego/NimmTaste(/Escape)
+                {
+                    z/offen = unwahr.
+                    ego/FordereFokus(id).
+                }
+                wenn ego/NimmTaste(/Runter) ∧ z/markiert + 1 < anzahl { z/markiert += 1. }
+                wenn ego/NimmTaste(/Hoch) ∧ z/markiert > 0 { z/markiert -= 1. }
+                wenn ego/eingabe/drücke_links > 0
+                {
+                    innen | Bool = unwahr.
+                    weiche ego/Vorbild(menü)
+                    {
+                        /Etwas(m) => { innen = m/Enthält(ego/MausX(); ego/MausY()). }
+                        /Nichts => {}
+                    }
+                    wenn ¬innen { z/offen = unwahr. }
+                }
+            }
+        }
+        sonst wenn aktiv
+        {
+            wenn i/geklickt
+            {
+                z/offen = wahr.
+                z/markiert = *wert.
+                z/maus_x = ego/MausX().
+                z/maus_y = ego/MausY().
+            }
+            sonst wenn i/fokussiert ∧ ego/NimmTaste(/Runter)
+            {
+                z/offen = wahr.
+                z/markiert = *wert.
+                z/maus_x = ego/MausX().
+                z/maus_y = ego/MausY().
+            }
+        }
+
+        ## das Feld
+        h | D32 = ego/Schweben(id; i/schwebt).
+        fläche | Farbe = FarbeMischen(ego/Farbe(/Fläche); ego/Farbe(/FlächeGedämpft); h).
+        rand | Farbe = ego/Farbe(/Rahmen).
+        rb | D32 = 1,0.
+        wenn z/offen { rand = ego/Farbe(/Akzent). }
+        wenn i/fokus_sichtbar
+        {
+            rand = ego/Farbe(/Fokusring).
+            rb = 2,0.
+        }
+        schrift | Farbe = ego/Farbe(/Vordergrund).
+        zeichen | Farbe = ego/Farbe(/TextGedämpft).
+        anzeige | Text = stil/platzhalter.
+        wenn *wert >= 0 ∧ *wert < anzahl
+        {
+            b | Beschriftung = Beschriftung/Von(optionen[N64(*wert)]).
+            anzeige = b/anzeige.
+        }
+        sonst { schrift = ego/Farbe(/TextGedämpft). }
+        wenn ¬aktiv
+        {
+            fläche = MitAlpha(fläche; 0,5).
+            rand = MitAlpha(rand; 0,5).
+            schrift = MitAlpha(schrift; 0,5).
+            zeichen = MitAlpha(zeichen; 0,5).
+        }
+        k | Kastenstil = {
+            /art = /Zeile; /quer = /Mitte; /breite = stil/breite; /höhe = /Punkt(SteuerHöhe(stil/größe; t));
+            /innen = { /anfang = 12,0; /ende = 10,0 }; /abstand = 8,0;
+            /kennung = id; /interaktiv = aktiv; /fokussierbar = aktiv;
+            /dekor = { /füllung = fläche; /rand_farbe = rand; /rand_breite = rb; /radius = t/radius_steuerung }
+        }.
+        wenn MaßArt(k/breite) == 0 { k/min_breite = 160,0. }
+        mit ego/Kasten(k)
+        {
+            ego/Textblatt(anzeige; { /rolle = /Mittel; /größe = SteuerSchrift(stil/größe; t); /ellipsis = wahr }; schrift;
+                          { /breite = /Füllen }).
+            ego/Symbolblatt(/WinkelObenUnten; 16,0; zeichen).
+        }
+
+        ## die Liste, schwebend unter dem Feld
+        wenn z/offen
+        {
+            weiche ego/Vorbild(id)
+            {
+                /Etwas(a) =>
+                {
+                    zeile | D32 = t/höhe_klein.
+                    m | Kastenstil = {
+                        /art = /Spalte; /ebene = /Schwebend; /platz = /Unten; /anker = a; /anker_abstand = 4,0;
+                        /breite = /Punkt(Größte(a/breite; 120,0)); /innenabstand = 4,0; /modal = wahr; /interaktiv = wahr;
+                        /kennung = menü;
+                        /dekor = {
+                            /füllung = ego/Farbe(/FlächeErhöht); /rand_farbe = ego/Farbe(/RahmenLeise); /rand_breite = 1,0;
+                            /radius = t/radius_feld; /erhebung = /Schwebend
+                        }
+                    }.
+                    mit ego/Kasten(m)
+                    {
+                        mit ego/Kennungsbereich(beschriftung)
+                        {
+                            für n | 0..optionen/länge
+                            {
+                                nr | G32 = G32(n).
+                                b | Beschriftung = Beschriftung/Von(optionen[N64(n)]).
+                                rid | Kennung = ego/Kennung(optionen[N64(n)]).
+                                ri | Interaktion = ego/Interagiere(rid).
+                                wenn ri/schwebt ∧ (ego/MausX() != z/maus_x ∨ ego/MausY() != z/maus_y) { z/markiert = nr. }
+                                füllung | Farbe = {}.
+                                wenn z/markiert == nr { füllung = ego/Farbe(/Schweben). }
+                                wenn ri/gedrückt { füllung = ego/Farbe(/Aktiv). }
+                                r | Kastenstil = {
+                                    /art = /Zeile; /quer = /Mitte; /höhe = /Punkt(zeile); /innen = { /anfang = 10,0; /ende = 10,0 };
+                                    /abstand = 8,0; /kennung = rid; /interaktiv = wahr;
+                                    /dekor = { /füllung = füllung; /radius = t/radius_steuerung - 2,0 }
+                                }.
+                                mit ego/Kasten(r)
+                                {
+                                    ego/Textblatt(b/anzeige; { /größe = t/text_körper; /ellipsis = wahr };
+                                                  ego/Farbe(/Vordergrund); { /breite = /Füllen }).
+                                    wenn nr == *wert { ego/Symbolblatt(/Haken; 14,0; ego/Farbe(/Akzent)). }
+                                }
+                                wenn ri/geklickt
+                                {
+                                    wenn *wert != nr { *wert = nr. erg = wahr. }
+                                    z/offen = unwahr.
+                                    ego/FordereFokus(id).
+                                }
+                            }
+                        }
+                    }
+                    ego/SetzeZeiger(/Hand).
+                }
+                /Nichts => {}
+            }
+            z/maus_x = ego/MausX().
+            z/maus_y = ego/MausY().
+        }
+        ergo erg.
+    }
+
+    ##* Eine Kurzinfo für das Ziel `ziel` (dessen Kennung, etwa `ui/Kennung(»Löschen«)`): erscheint, wenn der Zeiger eine halbe
+    ##* Sekunde darüber verweilt, und blendet sanft ein. Wird nach dem Ziel im selben Einzelbild aufgerufen.
+    Kurzinfo || (*ego; ziel | Kennung; text | Text)
+    {
+        t | *Farbtafel = ego/Maße().
+        z | *KurzinfoZustand = Zustand(ego; KurzinfoZustand; ego/KennungAus(ziel; »kurzinfo«)).
+        i | Interaktion = ego/Interagiere(ziel).
+        zeigen | Bool = unwahr.
+        wenn i/schwebt
+        {
+            wenn ¬z/verweilt
+            {
+                z/verweilt = wahr.
+                z/seit = ego/zeit.
+            }
+            gewartet | D32 = D32(ego/zeit - z/seit).
+            wenn gewartet >= KURZINFO_VERZÖGERUNG { zeigen = wahr. }
+            sonst { ego/WeckeNach(KURZINFO_VERZÖGERUNG - gewartet). }
+        }
+        sonst { z/verweilt = unwahr. }
+        ziel_a | D32 = 0,0.
+        wenn zeigen { ziel_a = 1,0. }
+        a | D32 = Annäherung(ego; ego/KennungAus(ziel; »kurzinfo-alpha«); ziel_a; DAUER_ÖFFNEN).
+        wenn a <= 0,01 { ergo. }
+        weiche ego/Vorbild(ziel)
+        {
+            /Etwas(r) =>
+            {
+                k | Kastenstil = {
+                    /art = /Zeile; /ebene = /Schwebend; /platz = /Unten; /anker = r; /anker_abstand = 6,0;
+                    /innen = { /anfang = 8,0; /ende = 8,0; /oben = 4,0; /unten = 4,0 };
+                    /dekor = {
+                        /füllung = MitAlpha(ego/Farbe(/Vordergrund); a); /radius = 8,0; /erhebung = /Erhöht
+                    }
+                }.
+                mit ego/Kasten(k)
+                {
+                    ego/Textblatt(text; { /größe = t/text_sm }; MitAlpha(ego/Farbe(/Hintergrund); a)).
+                }
+            }
+            /Nichts => {}
+        }
+    }
+
+    ##* Ein Dialog, solange `offen` wahr ist: Schleier über dem Rest, der Dialog in der Mitte, modal (er fängt den Fokus
+    ##* und alle Eingaben). Escape, ein Klick daneben und das Kreuz setzen `offen` auf unwahr, außer bei `bindend`.
+    ##* Der Titel ist die Beschriftung bis `##`. `mit d |= ui/Dialog(…; &offen) { … }`
+    Dialog || (*ego; beschriftung | Text; offen | *Bool; stil | DialogStil = {}) -> Option[DialogRahmen]
+    {
+        t | *Farbtafel = ego/Maße().
+        b | Beschriftung = Beschriftung/Von(beschriftung).
+        id | Kennung = ego/Kennung(beschriftung).
+        ziel_a | D32 = 0,0.
+        wenn *offen { ziel_a = 1,0. }
+        a | D32 = Annäherung(ego; ego/KennungAus(id; »alpha«); ziel_a; DAUER_ÖFFNEN).
+        wenn ¬*offen { ergo /Nichts. }
+        wenn ¬stil/bindend
+        {
+            wenn ego/NimmTaste(/Escape) { *offen = unwahr. ergo /Nichts. }
+            wenn ego/schleier_klick { *offen = unwahr. ergo /Nichts. }
+        }
+        ## der Schleier
+        ego/Blatt({
+            /ebene = /Schwebend; /platz = /Punkt; /breite = /Punkt(ego/breite); /höhe = /Punkt(ego/höhe);
+            /dekor = { /füllung = MitAlpha(ego/Farbe(/Schleier); a) }
+        }).
+        breite | D32 = stil/breite.
+        wenn breite <= 0,0 { breite = 400,0. }
+        breite = Kleinste(breite; Größte(ego/breite - 32,0; 120,0)).
+        k | Kastenstil = {
+            /art = /Spalte; /ebene = /Schwebend; /platz = /Mitte; /breite = /Punkt(breite);
+            /innenabstand = 20,0; /abstand = 12,0; /modal = wahr; /interaktiv = wahr; /kennung = id;
+            /dekor = {
+                /füllung = ego/Farbe(/Fläche); /rand_farbe = ego/Farbe(/RahmenLeise); /rand_breite = 1,0;
+                /radius = t/radius_fläche; /erhebung = /Schwebend
+            }
+        }.
+        ego/anordnung/Öffne(k).
+        ## Kopf: Titel und Kreuz
+        mit ego/Zeile({ /breite = /Füllen; /quer = /Mitte })
+        {
+            ego/Textblatt(b/anzeige; { /rolle = /Anzeige; /größe = t/überschrift[2]; /ellipsis = wahr };
+                          ego/Farbe(/Vordergrund); { /breite = /Füllen }).
+            wenn ¬stil/bindend
+            {
+                kid | Kennung = ego/KennungAus(id; »schließen«).
+                ki | Interaktion = ego/KnopfKern(kid; »«; { /art = /Geist; /größe = /Klein; /symbol = /Etwas(/Kreuz) };
+                                                 unwahr; wahr).
+                wenn ki/geklickt { *offen = unwahr. }
+            }
+        }
+        ergo /Etwas({ /ui = ego }).
+    }
+
+    ##* Reiht eine Meldung in den Stapel ein (unten rechts); sie verschwindet nach `dauer` Sekunden oder mit ihrem Kreuz.
+    ##* Der Stapel wird mit jedem Einzelbild von selbst gebaut.
+    Meldung || (*ego; text | Text; art | Hinweisart = /Info; dauer | D32 = 4,0)
+    {
+        ego/vor_anordnung = /Etwas(BaueMeldungen).
+        z; neu |= ZustandNeu(ego; MeldungsZustand; MeldungsKennung(); /Etwas(MeldungenFreigeben)).
+        wenn neu { z/einträge = Liste[MeldungsEintrag]/Neu(ego/Wirt()). }
+        e | MeldungsEintrag = {}.
+        e/text = Textwirt/Neu(ego/Wirt()).
+        e/text/AnhängenText(text).
+        e/art = art.
+        e/start = ego/zeit.
+        e/dauer = dauer.
+        z/zähler += 1.
+        e/nummer = z/zähler.
+        wenn z/einträge/länge >= MELDUNGEN_MAX
+        {
+            a | *MeldungsEintrag = &z/einträge[0].
+            a/text/Freigeben().
+            z/einträge/Entfernen(0).
+        }
+        z/einträge/Anhängen(e).
+    }
+
+    ##* Mehrere Tabs nebeneinander mit einer Marke, die zur neuen Wahl gleitet. Den Inhalt des gewählten Tabs baut das
+    ##* Programm danach selbst (`wenn tab == 0 { … }`). `wert` ist die Nummer des Tabs ab 0. `wahr`, wenn sich die Wahl
+    ##* geändert hat.
+    Register || (*ego; beschriftung | Text; titel | []Text; wert | *G32; deaktiviert | Bool = unwahr) -> Bool
+    {
+        t | *Farbtafel = ego/Maße().
+        basis | Kennung = ego/Kennung(beschriftung).
+        neu | G32 = *wert.
+        anzahl | G32 = G32(titel/länge).
+        wenn neu >= anzahl { neu = anzahl - 1. }
+        wenn neu < 0 { neu = 0. }
+        mit ego/Kennungsbereich(beschriftung)
+        {
+            gleiter | GleiterInhalt = {}.
+            wenn anzahl > 0
+            {
+                weiche ego/Relativ(ego/Kennung(titel[N64(*wert)]); basis)
+                {
+                    /Etwas(r) =>
+                    {
+                        gleiter/x = FederZu(ego; ego/KennungAus(basis; »x«); r/x).
+                        gleiter/breite = FederZu(ego; ego/KennungAus(basis; »b«); r/breite).
+                        gleiter/y = r/y + r/höhe - 2,0.
+                        gleiter/höhe = 2,0.
+                    }
+                    /Nichts => {}
+                }
+            }
+            gleiter/füllung = ego/Farbe(/Akzent).
+            gleiter/radius = 1,0.
+            wenn deaktiviert { gleiter/füllung = MitAlpha(gleiter/füllung; 0,5). }
+            inhalt | *RegisterInhalt = Bilddaten(ego; RegisterInhalt; { /gleiter = gleiter; /spur = ego/Farbe(/RahmenLeise) }).
+            maler | *dyn Maler = inhalt.
+            k | Kastenstil = {
+                /art = /Zeile; /breite = /Füllen; /abstand = 4,0; /kennung = basis; /maler = /Etwas(maler)
+            }.
+            mit ego/Kasten(k)
+            {
+                für n | 0..titel/länge
+                {
+                    nr | G32 = G32(n).
+                    b | Beschriftung = Beschriftung/Von(titel[N64(n)]).
+                    id | Kennung = ego/Kennung(titel[N64(n)]).
+                    i | Interaktion = ego/Bediene(id; ¬deaktiviert).
+                    h | D32 = ego/Schweben(id; i/schwebt).
+                    wahl | D32 = 0,0.
+                    wenn nr == *wert { wahl = 1,0. }
+                    schrift | Farbe = FarbeMischen(FarbeMischen(ego/Farbe(/TextSekundär); ego/Farbe(/Vordergrund); h);
+                                                   ego/Farbe(/Vordergrund); wahl).
+                    wenn deaktiviert { schrift = MitAlpha(schrift; 0,5). }
+                    rb | D32 = 0,0.
+                    rand | Farbe = {}.
+                    wenn i/fokus_sichtbar
+                    {
+                        rb = 2,0.
+                        rand = ego/Farbe(/Fokusring).
+                    }
+                    s | Kastenstil = {
+                        /art = /Zeile; /haupt = /Mitte; /quer = /Mitte; /höhe = /Punkt(t/höhe_mittel);
+                        /innen = { /anfang = 14,0; /ende = 14,0 };
+                        /kennung = id; /interaktiv = ¬deaktiviert; /fokussierbar = ¬deaktiviert;
+                        /dekor = { /rand_farbe = rand; /rand_breite = rb; /radius = t/radius_steuerung }
+                    }.
+                    mit ego/Kasten(s)
+                    {
+                        ego/Textblatt(b/anzeige; { /rolle = /Mittel; /größe = t/text_körper }; schrift).
+                    }
+                    wenn i/geklickt { neu = nr. }
+                    wenn i/fokussiert
+                    {
+                        wenn ego/NimmTaste(/Links) ∧ nr > 0
+                        {
+                            neu = nr - 1.
+                            ego/FordereFokus(ego/Kennung(titel[N64(nr - 1)])).
+                        }
+                        sonst wenn ego/NimmTaste(/Rechts) ∧ nr + 1 < anzahl
+                        {
+                            neu = nr + 1.
+                            ego/FordereFokus(ego/Kennung(titel[N64(nr + 1)])).
+                        }
+                    }
+                }
+            }
+        }
+        wenn neu != *wert
+        {
+            *wert = neu.
+            ergo wahr.
+        }
+        ergo unwahr.
+    }
+}
+
+##* Baut den Meldungsstapel; läuft vor der Anordnung jedes Einzelbilds, sobald es eine Meldung gab
+BaueMeldungen || (ui | *Wieland)
+{
+    z; neu |= ZustandNeu(ui; MeldungsZustand; MeldungsKennung(); /Etwas(MeldungenFreigeben)).
+    wenn neu { z/einträge = Liste[MeldungsEintrag]/Neu(ui/Wirt()). }
+    ## Abgelaufene und geschlossene Meldungen gehen
+    j | N64 = 0.
+    solange j < z/einträge/länge
+    {
+        e | *MeldungsEintrag = &z/einträge[j].
+        ablauf | D32 = e/dauer - D32(ui/zeit - e/start).
+        wenn e/geschlossen ∨ ablauf <= 0,0
+        {
+            e/text/Freigeben().
+            z/einträge/Entfernen(j).
+        }
+        sonst { j += 1. }
+    }
+    wenn z/einträge/länge == 0 { ergo. }
+    t | *Farbtafel = &ui/palette/aktuell.
+    ## unten rechts: der Ankerpunkt liegt in der Ecke, die Platzierung klappt die Ebene nach innen
+    k | Kastenstil = {
+        /art = /Spalte; /ebene = /Schwebend; /platz = /Punkt; /abstand = 8,0; /breite = /Punkt(320,0);
+        /anker = { /x = ui/breite - 16,0; /y = ui/höhe - 16,0 }
+    }.
+    nächste | D32 = GROSS.
+    mit ui/Kasten(k)
+    {
+        für j2 | 0..z/einträge/länge
+        {
+            e | *MeldungsEintrag = &z/einträge[N64(j2)].
+            ablauf | D32 = e/dauer - D32(ui/zeit - e/start).
+            wenn ablauf < nächste { nächste = ablauf. }
+            token | FarbToken = /Hinweis.
+            symbol | SymbolArt = /Info.
+            weiche e/art
+            {
+                /Info => { token = /Hinweis. symbol = /Info. }
+                /Erfolg => { token = /Erfolg. symbol = /KreisHaken. }
+                /Warnung => { token = /Warnung. symbol = /DreieckWarnung. }
+                /Gefahr => { token = /Gefahr. symbol = /KreisKreuz. }
+            }
+            farbe | Farbe = ui/Farbe(token).
+            ## Ein- und Ausblenden an den Rändern der Lebenszeit
+            alpha | D32 = Klemme(D32(ui/zeit - e/start) : 0,2; 0,0; 1,0).
+            wenn ablauf < 0,3 { alpha = Kleinste(alpha; Größte(ablauf : 0,3; 0,0)). }
+            wenn alpha < 1,0 { ui/Animiert(). }
+            m | Kastenstil = {
+                /art = /Zeile; /breite = /Füllen; /quer = /Mitte; /innenabstand = 12,0; /abstand = 10,0;
+                /dekor = {
+                    /füllung = MitAlpha(ui/Farbe(/FlächeErhöht); alpha); /rand_farbe = MitAlpha(ui/Farbe(/RahmenLeise); alpha);
+                    /rand_breite = 1,0; /radius = t/radius_feld; /erhebung = /Schwebend
+                }
+            }.
+            mit ui/Kasten(m)
+            {
+                ui/Symbolblatt(symbol; 18,0; MitAlpha(farbe; alpha)).
+                ui/Textblatt(e/text/AlsText(); { /größe = t/text_körper; /umbruch = wahr }; MitAlpha(ui/Farbe(/Vordergrund); alpha);
+                             { /breite = /Füllen }).
+                kid | Kennung = KennungVonText(»schließen«; e/nummer).
+                ki | Interaktion = ui/KnopfKern(kid; »«; { /art = /Geist; /größe = /Klein; /symbol = /Etwas(/Kreuz) };
+                                                unwahr; wahr).
+                wenn ki/geklickt { e/geschlossen = wahr. }
+            }
+        }
+    }
+    wenn nächste < GROSS { ui/WeckeNach(nächste). }
+}

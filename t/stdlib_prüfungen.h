@@ -30,6 +30,8 @@ Prüfung_Ergebnis stdlib_prüfer_fenster_prüfen(SPF_schöpfer_t* schöpfer, Std
 Prüfung_Ergebnis stdlib_prüfer_schrift_prüfen(SPF_schöpfer_t* schöpfer, Stdlib_Prüfer* prüfer);
 Prüfung_Ergebnis stdlib_prüfer_flexarena_prüfen(SPF_schöpfer_t* schöpfer, Stdlib_Prüfer* prüfer);
 Prüfung_Ergebnis stdlib_prüfer_wieland_prüfen(SPF_schöpfer_t* schöpfer, Stdlib_Prüfer* prüfer);
+Prüfung_Ergebnis stdlib_prüfer_wieland_zeichnen_prüfen(SPF_schöpfer_t* schöpfer, Stdlib_Prüfer* prüfer);
+Prüfung_Ergebnis stdlib_prüfer_wieland_komponenten_prüfen(SPF_schöpfer_t* schöpfer, Stdlib_Prüfer* prüfer);
 Prüfung_Ergebnis stdlib_prüfer_hlsl_prüfen(SPF_schöpfer_t* schöpfer, Stdlib_Prüfer* prüfer);
 Prüfung_Ergebnis stdlib_prüfer_d3d12_prüfen(SPF_schöpfer_t* schöpfer, Stdlib_Prüfer* prüfer);
 Prüfung_Ergebnis stdlib_prüfer_hlsl_diagnosen_prüfen(SPF_schöpfer_t* schöpfer, Stdlib_Prüfer* prüfer);

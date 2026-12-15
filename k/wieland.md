@@ -1,6 +1,6 @@
 # Konzept: Wieland — Sofortdarstellungs-GUI in reinem SSS (`std/wieland/`)
 
-**Status:** Konzipiert (abgestimmt via `/grill` am 2026-12-14); Stufe 1a (`sss-nlc.5`: Kern, Zustand, Eingabe, Anordnung, Palette) und Stufe 1b (`sss-nlc.6`: Zeichenliste, SDF-Shader, Text und Symbole) umgesetzt  
+**Status:** Konzipiert (abgestimmt via `/grill` am 2026-12-14); Stufe 1a (`sss-nlc.5`: Kern, Zustand, Eingabe, Anordnung, Palette) und Stufe 1b (`sss-nlc.6`: Zeichenliste, SDF-Shader, Text und Symbole) und Stufe 1c (`sss-nlc.7`: Basis-Komponenten) umgesetzt  
 **Verknüpftes Epic:** `sss-nlc` (Vorbedingungen `sss-nlc.1`–`sss-nlc.4`, Stufe 1 `sss-nlc.5`–`sss-nlc.8`, Ausbaustufen & Infrastruktur `sss-nlc.9`–`sss-nlc.18`)  
 **Baut auf auf:** [mit-block.md](mit-block.md), [stdlib.md](stdlib.md), [allocator-and-io.md](allocator-and-io.md), [contracts-impl-generics.md](contracts-impl-generics.md), [introspection.md](introspection.md)
 
@@ -84,7 +84,7 @@ d/std/wieland/
   basis.sss                     Basis-Anzeige & Aktionen (Text, Überschrift, Knopf, Symbol, Karte, Fortschritt, …)
   steuerung.sss                 Steuerelemente (Kontrollkästchen, Schalter, Auswahlpunkt, Schieberegler, Segmentauswahl)
   textfeld.sss                  Einzeiliges Textfeld (Cursor, Auswahl, Zwischenablage, Rückgängig/Wiederholen)
-  ueberlagerung.sss             Auswahlfeld (Select), Kurzinfo (Tooltip), Dialog, Meldung (Toast), Register (Tabs)
+  überlagerung.sss             Auswahlfeld (Select), Kurzinfo (Tooltip), Dialog, Meldung (Toast), Register (Tabs)
   anwendung.sss                 WielandAnwendung (Fenster + Grafikeinheit + Ereignis-/Weck-Schleife)
 ```
 
@@ -243,6 +243,8 @@ Baut direkt auf `std/grafik/schrift.sss` (`Schrift`, `Schriftatlas`) auf:
 | **Text & Anzeige (10)** | `Text` / `TextFormat`, `Überschrift` (Stufen 1–4), `Nebentext`, `Symbol`, `Abzeichen`, `Bildansicht`, `Fortschrittsbalken`, `Ladekreis`, `Hinweiskasten` (Info/Erfolg/Warnung/Gefahr), `Leerzustand` |
 | **Aktionen & Steuerelemente (9)** | `Knopf` (`Primär`/`Sekundär`/`Geist`/`Gefahr`, Größen `Klein`/`Mittel`/`Groß`, optionales Symbol, deaktiviert), `Symbolknopf`, `Umschaltknopf`, `Link`, `Kontrollkästchen`, `Schalter`, `Auswahlpunkt`, `Schieberegler`, `Segmentauswahl` |
 | **Eingabe, Overlays & Navigation (6)** | `Textfeld` (einzeilig: Cursor, Maus-/Tastatur-Auswahl, Doppelklick-Wort, Strg+A/C/X/V, Strg+Z/Y Rückgängig/Wiederholen, Platzhalter, Passwort-Modus), `Auswahlfeld` (Select mit Tastaturnavigation), `Kurzinfo` (Tooltip), `Dialog` (modal, Fokus-Falle, Escape/Schleier), `Meldung` (Toast-Stapel mit Zeitablauf), `Register` (Tabs mit gleitender Anzeige) |
+
+**Umgesetzt (`sss-nlc.7`):** Die Komponenten sind Methoden von `Wieland` in `basis.sss` (Layout-Helfer, Anzeige, Knöpfe), `steuerung.sss` (Kontrollkästchen bis Segmentauswahl), `textfeld.sss` und `überlagerung.sss`. Eine Aktion liefert `wahr` im Einzelbild des Auslösens (`ui/Knopf(»Speichern##datei«; { /art = /Primär })`), ein Steuerelement bekommt einen Zeiger auf den Wert des Programms und liefert `wahr`, wenn es ihn ändert. Die Beschriftung ist zugleich die Kennung (`##` und `###` wie in 4.2), Zustände und sanfte Übergänge liegen unter dieser Kennung. Gemeinsam ist `Bediene` (Interaktion, Zeigerform, Aktivieren mit Eingabe- und Leertaste), die Farben kommen nur aus Tokens. `Dialog` ist ein bedingter `mit`-Rahmen (`Option[DialogRahmen]`) mit Schleier-Ebene und modaler Ebene; `Meldung` hängt sich über `Wieland/vor_anordnung` ein, damit der Stapel in jedem Einzelbild von selbst entsteht; `Segmentauswahl` und `Register` führen ihre hervorgehobene Marke mit `FederZu` zur neuen Wahl. Das Textfeld bearbeitet einen `Textwirt` des Programms; Einfügen braucht zwei Einzelbilder (Anfordern, dann `ZwischenablageText` der Schale).
 
 ### 6.2 App-Schale (`WielandAnwendung`, `sss-nlc.8`)
 

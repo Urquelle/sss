@@ -1,0 +1,148 @@
+## Beispielprogramm: std/wieland — Komponenten ohne Fenster bedienen und in ein Bild zeichnen
+## Aufruf: e/sss d/beispiel_wieland_komponenten.sss
+##
+## Ein kleines Formular aus Überschrift, Textfeld, Schalter, Schieberegler und Knöpfen. Weil der Kern von Wieland kein
+## Fenster kennt, speist das Programm die Eingaben selbst ein: ein Klick ins Textfeld, ein paar getippte Zeichen, ein
+## Klick auf den Schalter und zwei auf den Knopf. Was die Komponenten zurückmelden, wird ausgegeben; danach zeichnet
+## `WielandGrafikzeichner` das Formular in ein kleines Bild, das als Zeichen erscheint (dunkel = viel Farbe).
+
+#lade "std/wieland.sss"
+#lade "std/grafik/software.sss"
+
+BREITE || 112.
+HÖHE   || 44.
+## Das Fenster ist 448 mal 176 Punkte groß und wird auf ein Viertel verkleinert gezeichnet
+SKALIERUNG || 0,25.
+
+##* Was das Formular dem Programm gehört
+Formular || schablone
+{
+    name | Textwirt.
+    benachrichtigen | Bool.
+    lautstärke | D32.
+    klicks | G32.
+}
+
+Zeichenstufe || (p | Farbe) -> Text
+{
+    hell | N32 = (N32(p/r) + N32(p/g) + N32(p/b)) : 3.
+    wenn hell > 235 { ergo » «. }
+    wenn hell > 205 { ergo ».«. }
+    wenn hell > 175 { ergo »:«. }
+    wenn hell > 145 { ergo »-«. }
+    wenn hell > 115 { ergo »=«. }
+    wenn hell > 85 { ergo »+«. }
+    wenn hell > 55 { ergo »*«. }
+    wenn hell > 25 { ergo »#«. }
+    ergo »@«.
+}
+
+##* Ein Einzelbild des Formulars; die Komponenten melden Klicks und Eingaben zurück
+Bauen || (ui | *Wieland; f | *Formular)
+{
+    mit ui/Einzelbild(D32(BREITE); D32(HÖHE); SKALIERUNG; 0,016)
+    {
+        mit ui/Spalte({ /breite = /Füllen; /höhe = /Füllen; /innenabstand = 10,0; /abstand = 6,0; /quer = /Dehnen })
+        {
+            ui/Überschrift(»Konto«; 3).
+            ui/Textfeld(»Name##name«; &f/name; { /platzhalter = »Dein Name« }).
+            ui/Schalter(»Benachrichtigungen##ben«; &f/benachrichtigen).
+            ui/Schieberegler(»Lautstärke##laut«; &f/lautstärke; 0,0; 100,0).
+            mit ui/Zeile({ /abstand = 8,0 })
+            {
+                wenn ui/Knopf(»Speichern##sp«; { /art = /Primär }) { f/klicks += 1. }
+                ui/Abzeichen(»Neu«; /Akzent).
+            }
+        }
+    }
+}
+
+##* Ein Klick in die Mitte der Fläche, die die Komponente im vorigen Einzelbild hatte
+Klick || (ui | *Wieland; kennung | Kennung)
+{
+    weiche ui/Vorbild(kennung)
+    {
+        /Etwas(r) =>
+        {
+            x | D32 = (r/x + r/breite * 0,5) * SKALIERUNG.
+            y | D32 = (r/y + r/höhe * 0,5) * SKALIERUNG.
+            ui/MausTaste(/Links; wahr; x; y).
+            ui/MausTaste(/Links; unwahr; x; y).
+        }
+        /Nichts => {}
+    }
+}
+
+Ausführen || () -> G32
+{
+    ## Ohne Haldenwirt (so läuft das Beispiel auch in WebAssembly): eine feste Arena für alles
+    speicher | [917504]N8.
+    arena | Arenawirt = Arenawirt/Neu(speicher).
+    mit umgebung/speicherwirt = &arena
+    {
+        einheit | Softwaregrafikeinheit = Softwaregrafikeinheit/Neu().
+        final einheit/Freigeben().
+        satz; f |= Schriftsatz/Neu(&einheit).
+        wenn f/IstNio() { ergo 1. }
+        final satz/Freigeben().
+        satz/seitengröße = 64.
+        ui; g |= Wieland/Neu().
+        wenn g/IstNio() { ergo 2. }
+        final ui/Freigeben().
+        ui/SetzeSchriften(&satz).
+        gz; h |= WielandGrafikzeichner/Neu(&einheit).
+        wenn h/IstNio() { ergo 3. }
+        final gz/Freigeben().
+        ziel; i |= einheit/ErstelleTextur(/Rgba8; BREITE; HÖHE).
+        wenn i/IstNio() { ergo 4. }
+
+        form | Formular = { /lautstärke = 30,0 }.
+        form/name = Textwirt/Neu().
+        final form/name/Freigeben().
+
+        ## Zwei Einzelbilder, damit jede Komponente ihr Rechteck kennt, dann bedient das Programm sie
+        Bauen(&ui; &form).
+        Bauen(&ui; &form).
+        Klick(&ui; ui/Kennung(»Name##name«)).
+        für c | 0..3 { ui/TextEingabe(Zeichen(»Ada«/daten[N64(c)])). }
+        Bauen(&ui; &form).
+        Klick(&ui; ui/Kennung(»Benachrichtigungen##ben«)).
+        Bauen(&ui; &form).
+        für k | 0..2
+        {
+            Klick(&ui; ui/Kennung(»Speichern##sp«)).
+            Bauen(&ui; &form).
+        }
+        Bauen(&ui; &form).
+        #ausgabe form/name/AlsText()
+        #ausgabe form/benachrichtigen
+        #ausgabe form/klicks
+
+        liste | *Zeichenliste = ui/Zeichenliste().
+        einheit/EinzelbildBeginnen().
+        status |= gz/Zeichne(liste; ziel; /Etwas(ui/palette/Farbe(/Hintergrund)); /Etwas(&satz)).
+        wenn status/IstNio() { ergo 5. }
+        einheit/EinzelbildBeenden().
+
+        bild; j |= einheit/LeseTextur(ziel).
+        wenn j/IstNio() { ergo 6. }
+        final bild/Freigeben().
+        für y | 0..HÖHE
+        {
+            zeile | Textwirt = Textwirt/Neu().
+            final zeile/Freigeben().
+            für x | 0..BREITE
+            {
+                weiche bild/Hole(N64(x); N64(y))
+                {
+                    /Etwas(p) => { zeile/AnhängenText(Zeichenstufe(p)). }
+                    /Nichts => {}
+                }
+            }
+            t | Text = zeile/AlsText().
+            #ausgabe t
+        }
+        einheit/ZerstöreTextur(ziel).
+    }
+    ergo 0.
+}

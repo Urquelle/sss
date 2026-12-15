@@ -1,0 +1,635 @@
+## Standardmodul: Wieland — Einzeiliges Textfeld (k/wieland.md 6.1)
+##
+## Einbinden mit:  #lade "std/wieland/textfeld.sss"   (kommt auch mit "std/wieland.sss")
+##
+## Ein einzeiliges Textfeld, das einen `Textwirt` des Programms bearbeitet: Cursor, Auswahl mit Maus und Tastatur
+## (Umschalt, Ziehen, Doppelklick wählt ein Wort), Pos1/Ende, Strg+Pfeile springen wortweise, Rücktaste und Entfernen,
+## Strg+A/C/X/V (Zwischenablage über die Wünsche an die Schale) und Strg+Z/Y (Rückgängig/Wiederholen). Der Text
+## scrollt waagerecht mit dem Cursor; ein Passwortfeld zeigt Punkte statt der Zeichen und lässt nichts kopieren.
+##
+##     name | Textwirt = Textwirt/Neu().
+##     ergebnis | TextfeldErgebnis = ui/Textfeld(»Name##name«; &name; { /platzhalter = »Dein Name« }).
+##     wenn ergebnis/bestätigt { … }
+##
+## Ein Einfügen braucht zwei Einzelbilder: das erste fordert die Zwischenablage an (`ui/wünsche/zwischenablage_lesen`),
+## die Schale antwortet mit `ui/ZwischenablageText(…)`, und das nächste Einzelbild fügt den Text ein.
+
+#lade "steuerung.sss"
+
+## ---------------------------------------------------------------------------
+## Typen
+## ---------------------------------------------------------------------------
+
+##* Beschreibung eines Textfelds
+TextfeldStil || schablone
+{
+    ##* Standard: füllt die Breite (mindestens 120 Punkte)
+    breite | Maß.
+    größe | Steuergröße.
+    ##* Wird in gedämpfter Farbe gezeigt, solange das Feld leer ist
+    platzhalter | Text.
+    ##* Zeigt Punkte statt der Zeichen
+    passwort | Bool.
+    deaktiviert | Bool.
+    ##* Höchstens so viele Bytes Text (0: unbegrenzt)
+    max_länge | N64.
+}
+
+##* Was der Benutzer im Einzelbild mit dem Textfeld gemacht hat
+TextfeldErgebnis || schablone
+{
+    ##* Der Text hat sich geändert (Tippen, Löschen, Einfügen, Ausschneiden, Rückgängig, Wiederholen)
+    geändert | Bool.
+    ##* Die Eingabetaste wurde gedrückt
+    bestätigt | Bool.
+}
+
+##* Ein früherer Stand des Texts samt Cursor
+Schnappschuss || schablone
+{
+    inhalt | Textwirt.
+    cursor, anker | N64.
+}
+
+##* Der Zustand eines Textfelds über die Einzelbilder
+TextfeldZustand || schablone
+{
+    ##* Byte vor dem Cursor und die andere Seite der Auswahl (gleich: keine Auswahl)
+    cursor, anker | N64.
+    ##* Wie weit der Text nach links geschoben ist, in Punkten
+    scroll | D32.
+    ##* Zeit der letzten Eingabe; von hier aus blinkt der Cursor
+    änderung | D64.
+    ##* Art der letzten Änderung: 0 keine, 1 Tippen, 2 Löschen, 3 anderes; gleiche Arten bilden einen Rückgängig-Schritt
+    art | N32.
+    rückgängig | Liste[Schnappschuss].
+    wiederholen | Liste[Schnappschuss].
+    ##* Ein Einfügen wartet auf die Zwischenablage (seit `einfügen_seit`)
+    einfügen_erwartet | Bool.
+    einfügen_seit | D64.
+}
+
+##* So viele Rückgängig-Schritte bleiben erhalten
+RÜCKGÄNGIG_MAX || 100.
+
+##* So lange wartet ein Einfügen auf die Zwischenablage, in Sekunden
+EINFÜGEN_WARTEZEIT || 2,0.
+
+##* Das Textfeld als Blatt: Auswahl, Text und Cursor im Zeichen-Durchgang, mit Scrollen zum Cursor
+TextfeldInhalt || schablone
+{
+    satz | *Schriftsatz.
+    anzeige, platzhalter | Text.
+    stil | Textstil.
+    skalierung | D32.
+    ##* Cursor und Anker als Bytes in `anzeige`
+    cursor, anker | N64.
+    z | *TextfeldZustand.
+    fokus, blinkt_an | Bool.
+    farbe, platz_farbe, auswahl, strich | Farbe.
+}
+
+impl Maler für TextfeldInhalt
+{
+    Male || (*ego; zeichner | *Zeichner; rechteck | Rechteck)
+    {
+        *; lh |= ego/satz/Maß(»Ag«; &ego/stil; ego/skalierung).
+        gesamt; * |= ego/satz/Maß(ego/anzeige; &ego/stil; ego/skalierung).
+        cx; *; * |= ego/satz/StelleVonZeichen(ego/anzeige; &ego/stil; ego/skalierung; 0,0; ego/cursor).
+        ## der Text scrollt, bis der Cursor zu sehen ist
+        sc | D32 = ego/z/scroll.
+        wenn gesamt + 2,0 <= rechteck/breite { sc = 0,0. }
+        sonst
+        {
+            wenn cx - sc > rechteck/breite - 2,0 { sc = cx - rechteck/breite + 2,0. }
+            wenn cx - sc < 0,0 { sc = cx. }
+            sc = Klemme(sc; 0,0; gesamt - rechteck/breite + 2,0).
+        }
+        ego/z/scroll = sc.
+        oben | D32 = rechteck/y + (rechteck/höhe - lh) * 0,5.
+        mit zeichner/Beschneide(rechteck)
+        {
+            wenn ego/anzeige/länge == 0
+            {
+                zeichner/Text(ego/satz; ego/platzhalter; { /x = rechteck/x; /y = oben; /breite = rechteck/breite; /höhe = lh };
+                              &ego/stil; ego/platz_farbe).
+            }
+            sonst
+            {
+                wenn ego/fokus ∧ ego/cursor != ego/anker
+                {
+                    ax; *; * |= ego/satz/StelleVonZeichen(ego/anzeige; &ego/stil; ego/skalierung; 0,0; ego/anker).
+                    von | D32 = Kleinste(ax; cx).
+                    bis | D32 = Größte(ax; cx).
+                    zeichner/RundRechteck({ /x = rechteck/x + von - sc; /y = oben; /breite = bis - von; /höhe = lh };
+                                          2,0; ego/auswahl).
+                }
+                zeichner/Text(ego/satz; ego/anzeige; { /x = rechteck/x - sc; /y = oben; /breite = gesamt + 4,0; /höhe = lh };
+                              &ego/stil; ego/farbe).
+            }
+            wenn ego/fokus ∧ ego/blinkt_an
+            {
+                zeichner/RundRechteck({ /x = rechteck/x + cx - sc; /y = oben; /breite = 1,5; /höhe = lh }; 0,75; ego/strich).
+            }
+        }
+    }
+}
+
+## ---------------------------------------------------------------------------
+## UTF-8 und Wörter
+## ---------------------------------------------------------------------------
+
+IstFolgebyte || (b | N8) -> Bool
+{
+    ergo b >= 128 ∧ b < 192.
+}
+
+IstTrenner || (b | N8) -> Bool
+{
+    ergo b == 32 ∨ b == 9 ∨ b == 10 ∨ b == 13.
+}
+
+KleinerN || (a | N64; b | N64) -> N64
+{
+    wenn a < b { ergo a. }
+    ergo b.
+}
+
+GrößerN || (a | N64; b | N64) -> N64
+{
+    wenn a > b { ergo a. }
+    ergo b.
+}
+
+##* Der Anfang des Zeichens vor `pos`
+ZeichenDavor || (text | Text; pos | N64) -> N64
+{
+    wenn pos == 0 { ergo 0. }
+    p | N64 = pos - 1.
+    solange p > 0 ∧ IstFolgebyte(text/daten[p]) { p -= 1. }
+    ergo p.
+}
+
+##* Das Ende des Zeichens ab `pos`
+ZeichenDanach || (text | Text; pos | N64) -> N64
+{
+    wenn pos >= text/länge { ergo text/länge. }
+    p | N64 = pos + 1.
+    solange p < text/länge ∧ IstFolgebyte(text/daten[p]) { p += 1. }
+    ergo p.
+}
+
+##* Wie viele Zeichen vor dem Byte `pos` stehen
+ZeichenZahl || (text | Text; pos | N64) -> N64
+{
+    n | N64 = 0.
+    für j | 0..pos
+    {
+        wenn ¬IstFolgebyte(text/daten[N64(j)]) { n += 1. }
+    }
+    ergo n.
+}
+
+##* Das Byte, vor dem das `n`-te Zeichen steht
+ByteStelle || (text | Text; n | N64) -> N64
+{
+    p | N64 = 0.
+    k | N64 = 0.
+    solange p < text/länge ∧ k < n
+    {
+        p = ZeichenDanach(text; p).
+        k += 1.
+    }
+    ergo p.
+}
+
+##* Der Anfang des Worts vor `pos` (Strg+Links)
+WortDavor || (text | Text; pos | N64) -> N64
+{
+    p | N64 = pos.
+    solange p > 0 ∧ IstTrenner(text/daten[p - 1]) { p = ZeichenDavor(text; p). }
+    solange p > 0 ∧ ¬IstTrenner(text/daten[p - 1]) { p = ZeichenDavor(text; p). }
+    ergo p.
+}
+
+##* Der Anfang des nächsten Worts nach `pos` (Strg+Rechts)
+WortDanach || (text | Text; pos | N64) -> N64
+{
+    p | N64 = pos.
+    solange p < text/länge ∧ ¬IstTrenner(text/daten[p]) { p = ZeichenDanach(text; p). }
+    solange p < text/länge ∧ IstTrenner(text/daten[p]) { p = ZeichenDanach(text; p). }
+    ergo p.
+}
+
+##* Anfang und Ende des Worts (oder der Leerzeichen) um `pos` für den Doppelklick
+WortGrenzen || (text | Text; pos | N64) -> (von | N64; bis | N64)
+{
+    wenn text/länge == 0 { ergo 0; 0. }
+    p | N64 = pos.
+    wenn p >= text/länge { p = ZeichenDavor(text; text/länge). }
+    trenner | Bool = IstTrenner(text/daten[p]).
+    a | N64 = p.
+    solange a > 0 ∧ IstTrenner(text/daten[a - 1]) == trenner { a = ZeichenDavor(text; a). }
+    e | N64 = ZeichenDanach(text; p).
+    solange e < text/länge ∧ IstTrenner(text/daten[e]) == trenner { e = ZeichenDanach(text; e). }
+    ergo a; e.
+}
+
+##* Gibt den Speicher eines Textfeld-Zustands zurück
+TextfeldFreigeben || (z | *TextfeldZustand)
+{
+    für j | 0..z/rückgängig/länge
+    {
+        s | *Schnappschuss = &z/rückgängig[N64(j)].
+        s/inhalt/Freigeben().
+    }
+    z/rückgängig/Freigeben().
+    für j | 0..z/wiederholen/länge
+    {
+        s | *Schnappschuss = &z/wiederholen[N64(j)].
+        s/inhalt/Freigeben().
+    }
+    z/wiederholen/Freigeben().
+}
+
+## ---------------------------------------------------------------------------
+## Die Methoden
+## ---------------------------------------------------------------------------
+
+impl Wieland
+{
+    ##* Legt den aktuellen Stand auf eine Rücknahmeliste
+    TextfeldMerke || (*ego; z | *TextfeldZustand; text | *Textwirt; liste | *Liste[Schnappschuss])
+    {
+        s | Schnappschuss = {}.
+        s/inhalt = Textwirt/Neu(ego/Wirt()).
+        s/inhalt/AnhängenText(text/AlsText()).
+        s/cursor = z/cursor.
+        s/anker = z/anker.
+        wenn liste/länge >= RÜCKGÄNGIG_MAX
+        {
+            a | *Schnappschuss = &liste[0].
+            a/inhalt/Freigeben().
+            liste/Entfernen(0).
+        }
+        liste/Anhängen(s).
+    }
+
+    ##* Ersetzt die Bytes `von` bis `bis` durch `neu`; `art` fasst gleiche Änderungen zu einem Rückgängig-Schritt zusammen.
+    ##* `wahr`, wenn sich etwas geändert hat.
+    TextfeldErsetze || (*ego; z | *TextfeldZustand; text | *Textwirt; von | N64; bis | N64; neu | Text; art | N32;
+                        max | N64) -> Bool
+    {
+        alt | Text = text/AlsText().
+        wenn von == bis ∧ neu/länge == 0 { ergo unwahr. }
+        wenn max > 0 ∧ alt/länge - (bis - von) + neu/länge > max { ergo unwahr. }
+        wenn art == 3 ∨ art != z/art { ego/TextfeldMerke(z; text; &z/rückgängig). }
+        z/art = art.
+        tw | Textwirt = Textwirt/Neu(&ego/arena).
+        tw/AnhängenText(alt/Teiltext(0; von)).
+        tw/AnhängenText(neu).
+        tw/AnhängenText(alt/Teiltext(bis; alt/länge)).
+        text/Leeren().
+        text/AnhängenText(tw/AlsText()).
+        z/cursor = von + neu/länge.
+        z/anker = z/cursor.
+        für j | 0..z/wiederholen/länge
+        {
+            s | *Schnappschuss = &z/wiederholen[N64(j)].
+            s/inhalt/Freigeben().
+        }
+        z/wiederholen/länge = 0.
+        z/änderung = ego/zeit.
+        ergo wahr.
+    }
+
+    ##* Geht einen Schritt auf der Rücknahmeliste `von` zurück und legt den jetzigen Stand auf `nach`
+    TextfeldWechsle || (*ego; z | *TextfeldZustand; text | *Textwirt; von | *Liste[Schnappschuss];
+                        nach | *Liste[Schnappschuss]) -> Bool
+    {
+        wenn von/länge == 0 { ergo unwahr. }
+        ego/TextfeldMerke(z; text; nach).
+        s | Schnappschuss = von/Entfernen(von/länge - 1).
+        text/Leeren().
+        text/AnhängenText(s/inhalt/AlsText()).
+        z/cursor = KleinerN(s/cursor; text/länge).
+        z/anker = KleinerN(s/anker; text/länge).
+        s/inhalt/Freigeben().
+        z/art = 0.
+        z/änderung = ego/zeit.
+        ergo wahr.
+    }
+
+    ##* Das Byte im Text, in das ein Klick bei der Zeigerstellung fällt
+    TextfeldStelle || (*ego; z | *TextfeldZustand; anzeige | Text; text | Text; ts | *Textstil; tid | Kennung;
+                       passwort | Bool) -> N64
+    {
+        weiche ego/Vorbild(tid)
+        {
+            /Etwas(r) =>
+            {
+                x | D32 = ego/MausX() - r/x + z/scroll.
+                idx | N64 = ego/Schriften()/ZeichenAnStelle(anzeige; ts; ego/skalierung; 0,0; x; 0,0).
+                wenn passwort { ergo ByteStelle(text; idx : 3). }
+                ergo idx.
+            }
+            /Nichts => {}
+        }
+        ergo z/cursor.
+    }
+
+    ##* Ein einzeiliges Textfeld für `text`. `beschriftung` ist der Name für Kennung (und Kurzinfo), nicht zu sehen.
+    Textfeld || (*ego; beschriftung | Text; text | *Textwirt; stil | TextfeldStil = {}) -> TextfeldErgebnis
+    {
+        erg | TextfeldErgebnis = {}.
+        t | *Farbtafel = ego/Maße().
+        id | Kennung = ego/Kennung(beschriftung).
+        tid | Kennung = ego/KennungAus(id; »text«).
+        z; neu |= ZustandNeu(ego; TextfeldZustand; id; /Etwas(TextfeldFreigeben)).
+        wenn neu
+        {
+            z/rückgängig = Liste[Schnappschuss]/Neu(ego/Wirt()).
+            z/wiederholen = Liste[Schnappschuss]/Neu(ego/Wirt()).
+            z/cursor = text/länge.
+            z/anker = text/länge.
+        }
+        aktiv | Bool = ¬stil/deaktiviert.
+        i | Interaktion = {}.
+        wenn aktiv { i = ego/Interagiere(id). }
+        wenn z/cursor > text/länge { z/cursor = text/länge. }
+        wenn z/anker > text/länge { z/anker = text/länge. }
+        ts | Textstil = { /größe = SteuerSchrift(stil/größe; t) }.
+
+        ## Zeigen und Mausauswahl. Die Anzeige ist der Text selbst oder Punkte für ein Passwort.
+        inhalt | Text = text/AlsText().
+        anzeige | Text = inhalt.
+        wenn stil/passwort
+        {
+            punkte | Textwirt = Textwirt/Neu(&ego/arena).
+            für j | 0..ZeichenZahl(inhalt; inhalt/länge) { punkte/AnhängenText(»•«). }
+            anzeige = punkte/AlsText().
+        }
+        sonst { anzeige = ego/KopiereText(inhalt). }
+        wenn aktiv ∧ i/schwebt { ego/SetzeZeiger(/Text). }
+        druck | Bool = aktiv ∧ ego/eingabe/drücke_links > 0 ∧ ego/schwebt == id.
+        wenn druck ∨ (aktiv ∧ i/gedrückt)
+        {
+            p | N64 = ego/TextfeldStelle(z; anzeige; inhalt; &ts; tid; stil/passwort).
+            z/cursor = p.
+            wenn druck ∧ ¬ego/eingabe/umschalt { z/anker = p. }
+            z/art = 0.
+            z/änderung = ego/zeit.
+        }
+        wenn aktiv ∧ i/doppelt
+        {
+            a; e |= WortGrenzen(inhalt; z/cursor).
+            z/anker = a.
+            z/cursor = e.
+            z/art = 0.
+        }
+
+        ## Ein angeforderter Text aus der Zwischenablage kommt an
+        wenn z/einfügen_erwartet
+        {
+            wenn ego/zeit - z/einfügen_seit > D64(EINFÜGEN_WARTEZEIT) { z/einfügen_erwartet = unwahr. }
+            sonst wenn ¬aktiv ∨ ¬i/fokussiert { z/einfügen_erwartet = unwahr. }
+            sonst
+            {
+                zw | Text = ego/ZwischenablageInhalt().
+                wenn zw/länge > 0
+                {
+                    z/einfügen_erwartet = unwahr.
+                    einzeilig | Textwirt = Textwirt/Neu(&ego/arena).
+                    für j | 0..zw/länge
+                    {
+                        b | N8 = zw/daten[N64(j)].
+                        wenn b == 10 ∨ b == 13 ∨ b == 9 { einzeilig/AnhängenText(» «). }
+                        sonst { einzeilig/AnhängenText(zw/Teiltext(N64(j); N64(j) + 1)). }
+                    }
+                    von | N64 = KleinerN(z/cursor; z/anker).
+                    bis | N64 = GrößerN(z/cursor; z/anker).
+                    wenn ego/TextfeldErsetze(z; text; von; bis; einzeilig/AlsText(); 3; stil/max_länge) { erg/geändert = wahr. }
+                    inhalt = text/AlsText().
+                }
+            }
+        }
+
+        ## Tasten und Text
+        wenn aktiv ∧ i/fokussiert
+        {
+            für j | 0..ego/eingabe/tasten/länge
+            {
+                e | *Tastenereignis = &ego/eingabe/tasten[N64(j)].
+                taste | Taste = e/taste.
+                verbraucht | Bool = wahr.
+                inhalt = text/AlsText().
+                von | N64 = KleinerN(z/cursor; z/anker).
+                bis | N64 = GrößerN(z/cursor; z/anker).
+                weiche taste
+                {
+                    /Links =>
+                    {
+                        ziel | N64 = ZeichenDavor(inhalt; z/cursor).
+                        wenn e/strg { ziel = WortDavor(inhalt; z/cursor). }
+                        sonst wenn ¬e/umschalt ∧ von != bis { ziel = von. }
+                        z/cursor = ziel.
+                        wenn ¬e/umschalt { z/anker = ziel. }
+                        z/art = 0.
+                    }
+                    /Rechts =>
+                    {
+                        ziel | N64 = ZeichenDanach(inhalt; z/cursor).
+                        wenn e/strg { ziel = WortDanach(inhalt; z/cursor). }
+                        sonst wenn ¬e/umschalt ∧ von != bis { ziel = bis. }
+                        z/cursor = ziel.
+                        wenn ¬e/umschalt { z/anker = ziel. }
+                        z/art = 0.
+                    }
+                    /Pos1 =>
+                    {
+                        z/cursor = 0.
+                        wenn ¬e/umschalt { z/anker = 0. }
+                        z/art = 0.
+                    }
+                    /Ende =>
+                    {
+                        z/cursor = inhalt/länge.
+                        wenn ¬e/umschalt { z/anker = inhalt/länge. }
+                        z/art = 0.
+                    }
+                    /Rücktaste =>
+                    {
+                        a | N64 = von.
+                        wenn von == bis
+                        {
+                            a = ZeichenDavor(inhalt; von).
+                            wenn e/strg { a = WortDavor(inhalt; von). }
+                        }
+                        wenn ego/TextfeldErsetze(z; text; a; bis; »«; 2; 0) { erg/geändert = wahr. }
+                    }
+                    /Entfernen =>
+                    {
+                        b | N64 = bis.
+                        wenn von == bis
+                        {
+                            b = ZeichenDanach(inhalt; bis).
+                            wenn e/strg { b = WortDanach(inhalt; bis). }
+                        }
+                        wenn ego/TextfeldErsetze(z; text; von; b; »«; 2; 0) { erg/geändert = wahr. }
+                    }
+                    /A =>
+                    {
+                        wenn e/strg
+                        {
+                            z/anker = 0.
+                            z/cursor = inhalt/länge.
+                            z/art = 0.
+                        }
+                        sonst { verbraucht = unwahr. }
+                    }
+                    /C =>
+                    {
+                        wenn e/strg
+                        {
+                            wenn von != bis ∧ ¬stil/passwort { ego/SchreibeZwischenablage(inhalt/Teiltext(von; bis)). }
+                        }
+                        sonst { verbraucht = unwahr. }
+                    }
+                    /X =>
+                    {
+                        wenn e/strg
+                        {
+                            wenn von != bis ∧ ¬stil/passwort
+                            {
+                                ego/SchreibeZwischenablage(ego/KopiereText(inhalt/Teiltext(von; bis))).
+                                wenn ego/TextfeldErsetze(z; text; von; bis; »«; 3; 0) { erg/geändert = wahr. }
+                            }
+                        }
+                        sonst { verbraucht = unwahr. }
+                    }
+                    /V =>
+                    {
+                        wenn e/strg
+                        {
+                            ego/FordereZwischenablage().
+                            z/einfügen_erwartet = wahr.
+                            z/einfügen_seit = ego/zeit.
+                        }
+                        sonst { verbraucht = unwahr. }
+                    }
+                    /Z =>
+                    {
+                        wenn e/strg
+                        {
+                            wenn e/umschalt
+                            {
+                                wenn ego/TextfeldWechsle(z; text; &z/wiederholen; &z/rückgängig) { erg/geändert = wahr. }
+                            }
+                            sonst
+                            {
+                                wenn ego/TextfeldWechsle(z; text; &z/rückgängig; &z/wiederholen) { erg/geändert = wahr. }
+                            }
+                        }
+                        sonst { verbraucht = unwahr. }
+                    }
+                    /Y =>
+                    {
+                        wenn e/strg
+                        {
+                            wenn ego/TextfeldWechsle(z; text; &z/wiederholen; &z/rückgängig) { erg/geändert = wahr. }
+                        }
+                        sonst { verbraucht = unwahr. }
+                    }
+                    /Eingabe => { erg/bestätigt = wahr. }
+                    sonst => { verbraucht = unwahr. }
+                }
+                wenn verbraucht
+                {
+                    e/taste = /Unbekannt.
+                    z/änderung = ego/zeit.
+                }
+            }
+            ## getippte Zeichen ersetzen die Auswahl
+            wenn ego/eingabe/zeichen/länge > 0
+            {
+                eingabe | Textwirt = Textwirt/Neu(&ego/arena).
+                für j | 0..ego/eingabe/zeichen/länge
+                {
+                    c | Zeichen = ego/eingabe/zeichen[N64(j)].
+                    wenn c >= 32 ∧ c != 127 { eingabe/AnhängenZeichen(c). }
+                }
+                wenn eingabe/länge > 0
+                {
+                    inhalt = text/AlsText().
+                    von | N64 = KleinerN(z/cursor; z/anker).
+                    bis | N64 = GrößerN(z/cursor; z/anker).
+                    wenn ego/TextfeldErsetze(z; text; von; bis; eingabe/AlsText(); 1; stil/max_länge) { erg/geändert = wahr. }
+                }
+            }
+        }
+
+        ## Aufbau: ein Rahmen mit dem Textblatt darin
+        inhalt = text/AlsText().
+        wenn z/cursor > inhalt/länge { z/cursor = inhalt/länge. }
+        wenn z/anker > inhalt/länge { z/anker = inhalt/länge. }
+        fokus | Bool = aktiv ∧ i/fokussiert.
+        ca | N64 = z/cursor.
+        aa | N64 = z/anker.
+        wenn stil/passwort
+        {
+            ca = ZeichenZahl(inhalt; z/cursor) * 3.
+            aa = ZeichenZahl(inhalt; z/anker) * 3.
+        }
+        ## Blinken: eine halbe Periode an, eine halbe aus, ab der letzten Eingabe
+        phase | D32 = D32(ego/zeit - z/änderung).
+        wenn phase < 0,0 { phase = 0,0. }
+        phase = phase - Boden(phase : 1,06) * 1,06.
+        an | Bool = phase < 0,53.
+        wenn fokus
+        {
+            wenn an { ego/WeckeNach(0,53 - phase). } sonst { ego/WeckeNach(1,06 - phase). }
+        }
+        schrift | Farbe = ego/Farbe(/Vordergrund).
+        platz | Farbe = ego/Farbe(/TextGedämpft).
+        fläche | Farbe = ego/Farbe(/Fläche).
+        rand | Farbe = FarbeMischen(ego/Farbe(/Rahmen); ego/Farbe(/RahmenStark); ego/Schweben(id; i/schwebt)).
+        rb | D32 = 1,0.
+        wenn fokus
+        {
+            rand = ego/Farbe(/Fokusring).
+            rb = 2,0.
+        }
+        wenn ¬aktiv
+        {
+            schrift = MitAlpha(schrift; 0,5).
+            platz = MitAlpha(platz; 0,5).
+            fläche = ego/Farbe(/FlächeGedämpft).
+            rand = MitAlpha(rand; 0,5).
+        }
+        *; lh |= ego/Schriften()/Maß(»Ag«; &ts; ego/skalierung).
+        maler_daten | *TextfeldInhalt = Bilddaten(ego; TextfeldInhalt; {
+            /satz = ego/Schriften(); /anzeige = anzeige; /platzhalter = ego/KopiereText(stil/platzhalter); /stil = ts;
+            /skalierung = ego/skalierung; /cursor = ca; /anker = aa; /z = z; /fokus = fokus; /blinkt_an = an;
+            /farbe = schrift; /platz_farbe = platz; /auswahl = MitAlpha(ego/Farbe(/Akzent); 0,3); /strich = ego/Farbe(/Akzent)
+        }).
+        maler | *dyn Maler = maler_daten.
+        k | Kastenstil = {
+            /art = /Zeile; /quer = /Mitte; /breite = stil/breite; /höhe = /Punkt(SteuerHöhe(stil/größe; t));
+            /innen = { /anfang = 10,0; /ende = 10,0 };
+            /kennung = id; /interaktiv = aktiv; /fokussierbar = aktiv;
+            /dekor = { /füllung = fläche; /rand_farbe = rand; /rand_breite = rb; /radius = t/radius_steuerung }
+        }.
+        wenn MaßArt(k/breite) == 0
+        {
+            k/breite = /Füllen.
+            k/min_breite = 120,0.
+        }
+        mit ego/Kasten(k)
+        {
+            ego/Blatt({
+                /breite = /Füllen; /höhe = /Punkt(lh); /kennung = tid; /maler = /Etwas(maler)
+            }).
+        }
+        ergo erg.
+    }
+}

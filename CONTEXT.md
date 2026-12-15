@@ -209,8 +209,8 @@ _Avoid_: Window, GUI-Handle
 Plattformübergreifender Low-Level-GPU-Vertrag der Standardbibliothek mit Wert-Kennungen (Generation), ohne eigenes Hauptbild: gezeichnet wird in Texturen, ein Fenster liefert sie über eine **Oberfläche**. Shader sind gewöhnliches SSS (`impl Shader`); Backends sind die `Softwaregrafikeinheit` (3D-Software-Rasterizer), die `D3D12Grafikeinheit` und später Vulkan. Die Kennungen heißen `Pufferkennung`, `Texturkennung`, `Abtasterkennung`, `Shaderkennung`, `Leitungskennung` und `Oberfläche`; die `Oberflächenkennung` ist dagegen die Kennung des Betriebssystems für ein Fenster.
 _Avoid_: GrafikGerät, GraphicsDevice
 
-**Wieland** (`d/std/wieland/`, `k/wieland.md`, *Stufe 1a und 1b umgesetzt*):
-Sofortdarstellungs-GUI-Modul der Standardbibliothek in reinem SSS (inspiriert von CUI) auf Basis von `Fenster`, `Grafikeinheit` (einziger SDF-UI-Shader) und `Schrift`. Trennt plattformfreien, headless testbaren `Wieland`-Kern (Frame-Arena, typsicherer Zustand, `Maler`-Vertrag, Flexbox-/Raster-Layout, semantische OKLab-Tokens, Springs) von der optionalen App-Schale `WielandAnwendung`.
+**Wieland** (`d/std/wieland/`, `k/wieland.md`, *Stufe 1a, 1b und 1c umgesetzt*):
+Sofortdarstellungs-GUI-Modul der Standardbibliothek in reinem SSS (inspiriert von CUI) auf Basis von `Fenster`, `Grafikeinheit` (einziger SDF-UI-Shader) und `Schrift`. Trennt plattformfreien, headless testbaren `Wieland`-Kern (Frame-Arena, typsicherer Zustand, `Maler`-Vertrag, Flexbox-/Raster-Layout, semantische OKLab-Tokens, Springs) von der optionalen App-Schale `WielandAnwendung`. Die Basis-Komponenten (`Knopf`, `Textfeld`, `Dialog`, …) sind Methoden von `Wieland`; sie liefern ihr Ergebnis im selben Einzelbild und halten ihren Zustand unter der Kennung ihrer Beschriftung.
 _Avoid_: GUI-Framework, Widget-Baum, CUI-Wrapper
 
 **Zeichenliste** (`d/std/wieland/zeichnen.sss`, `k/wieland.md` 5.1):

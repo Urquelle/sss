@@ -1,0 +1,715 @@
+## Prüfprogramm (t/stdlib_prüfungen.c): std/wieland, Stufe 1c (sss-nlc.7)
+## Die Basis-Komponenten: Anzeige, Aktionen, Steuerelemente, Textfeld und Überlagerungen, alles ohne Fenster.
+
+#lade "std/wieland.sss"
+#lade "std/grafik/software.sss"
+
+## ---------------------------------------------------------------------------
+## Hilfen
+## ---------------------------------------------------------------------------
+
+BREITE || 480,0.
+HÖHE || 320,0.
+
+Nahe || (a | D32; b | D32; eps | D32) -> Bool
+{
+    ergo Abs(a - b) <= eps.
+}
+
+##* Das Rechteck der Kennung im vorigen Einzelbild (leer, wenn es keins gibt)
+Fläche || (ui | *Wieland; id | Kennung) -> Rechteck
+{
+    weiche ui/Vorbild(id)
+    {
+        /Etwas(r) => { ergo r. }
+        /Nichts => { ergo {}. }
+    }
+    unerreichbar.
+}
+
+##* Ein Linksklick in der Mitte der Fläche
+KlickAuf || (ui | *Wieland; r | Rechteck)
+{
+    x | D32 = r/x + r/breite * 0,5.
+    y | D32 = r/y + r/höhe * 0,5.
+    ui/MausTaste(/Links; wahr; x; y).
+    ui/MausTaste(/Links; unwahr; x; y).
+}
+
+Drücke || (ui | *Wieland; t | Taste; strg | Bool = unwahr; umschalt | Bool = unwahr)
+{
+    ui/TasteGedrückt({ /taste = t; /strg = strg; /umschalt = umschalt }).
+}
+
+##* Ein Einzelbild mit einer Spalte um den Aufbau; die Aufbauroutine steht beim Aufrufer
+Leer || (ui | *Wieland)
+{
+    mit ui/Einzelbild(BREITE; HÖHE; 1,0; 0,016)
+    {
+        mit ui/Spalte({ /quer = /Anfang }) {}
+    }
+}
+
+## ---------------------------------------------------------------------------
+## Anzeige
+## ---------------------------------------------------------------------------
+
+AnzeigePrüfen || (ui | *Wieland)
+{
+    klicks | G32 = 7.
+    mit ui/Einzelbild(BREITE; HÖHE; 1,0; 0,016)
+    {
+        mit ui/Spalte({ /quer = /Anfang; /innenabstand = 8,0; /abstand = 4,0 })
+        {
+            ui/Text(»Ein Text«).
+            ui/TextFormat(»{} mal geklickt«; klicks).
+            ui/Überschrift(»Groß«; 1).
+            ui/Überschrift(»Klein«; 4).
+            ui/Nebentext(»Leise«).
+            ui/Symbol(/Haken).
+            ui/Abzeichen(»Neu«; /Akzent).
+            ui/Trennlinie().
+            ui/Abstand(0,0; 10,0).
+            ui/Fortschrittsbalken(0,25; { /breite = /Punkt(100,0) }).
+            ui/Ladekreis().
+            ui/Hinweiskasten(/Warnung; »Achtung«; »Das ist ein Hinweis.«).
+            ui/Leerzustand(/Ordner; »Nichts da«; »Lege etwas an.«).
+            ui/Bildansicht({ /kennung = 1; /generation = 1 }; 40,0; 30,0).
+        }
+    }
+    ## der Ladekreis hält das Einzelbild wach
+    annahme(Nahe(ui/wünsche/weck_in; 0,0; 0,0001)).
+    a | *Anordnung = &ui/anordnung.
+    ## Spalte, 12 Blätter und Kästen: es gibt genug Knoten, keiner hat ein negatives Maß
+    annahme(a/knoten/länge > 15).
+    für i | 0..a/knoten/länge
+    {
+        r | Rechteck = a/knoten[N64(i)]/rechteck.
+        annahme(r/breite >= 0,0 ∧ r/höhe >= 0,0).
+    }
+    ## die Zeichenliste ist nicht leer
+    liste | *Zeichenliste = ui/Zeichenliste().
+    annahme(liste/ecken/länge > 40).
+    ## Überschrift 1 ist höher als Überschrift 4, Nebentext kleiner als Text
+    annahme(a/knoten[3]/rechteck/höhe > a/knoten[4]/rechteck/höhe).
+    annahme(a/knoten[1]/rechteck/höhe > a/knoten[5]/rechteck/höhe).
+}
+
+## ---------------------------------------------------------------------------
+## Knöpfe und Verweise
+## ---------------------------------------------------------------------------
+
+##* Was die Knöpfe im letzten Einzelbild ausgelöst haben
+Auslöser || schablone
+{
+    speichern, gesperrt, löschen, umschalten | Bool.
+}
+
+Knöpfe || (ui | *Wieland; ausgelöst | *Auslöser; an | *Bool; verlinkt | *Bool)
+{
+    mit ui/Einzelbild(BREITE; HÖHE; 1,0; 0,016)
+    {
+        mit ui/Spalte({ /quer = /Anfang; /innenabstand = 8,0; /abstand = 8,0 })
+        {
+            ausgelöst/speichern = ui/Knopf(»Speichern«; { /art = /Primär }).
+            ausgelöst/gesperrt = ui/Knopf(»Gesperrt«; { /deaktiviert = wahr }).
+            ausgelöst/löschen = ui/Symbolknopf(»Löschen«; /Papierkorb).
+            ausgelöst/umschalten = ui/Umschaltknopf(»Kursiv##u«; an).
+            wenn ui/Link(»Mehr«) { *verlinkt = wahr. }
+        }
+    }
+}
+
+KnöpfePrüfen || (ui | *Wieland)
+{
+    ausgelöst | Auslöser = {}.
+    an | Bool = unwahr.
+    verlinkt | Bool = unwahr.
+    Knöpfe(ui; &ausgelöst; &an; &verlinkt).
+    ## ein Knopf ist 36 Punkte hoch, ein kleiner 30, ein Symbolknopf quadratisch
+    speichern | Rechteck = Fläche(ui; ui/Kennung(»Speichern«)).
+    annahme(Nahe(speichern/höhe; 36,0; 0,01)).
+    annahme(speichern/breite > 60,0).
+    löschen | Rechteck = Fläche(ui; ui/Kennung(»Löschen«)).
+    annahme(Nahe(löschen/breite; 36,0; 0,01) ∧ Nahe(löschen/höhe; 36,0; 0,01)).
+    ## ohne Klick löst nichts aus
+    annahme(¬ausgelöst/speichern ∧ ¬ausgelöst/gesperrt ∧ ¬ausgelöst/löschen ∧ ¬ausgelöst/umschalten).
+
+    ## Klick auf Speichern
+    KlickAuf(ui; speichern).
+    Knöpfe(ui; &ausgelöst; &an; &verlinkt).
+    annahme(ausgelöst/speichern).
+    ## nur einmal
+    Knöpfe(ui; &ausgelöst; &an; &verlinkt).
+    annahme(¬ausgelöst/speichern).
+
+    ## der gesperrte Knopf nimmt keinen Klick und ist nicht fokussierbar
+    KlickAuf(ui; Fläche(ui; ui/Kennung(»Gesperrt«))).
+    Knöpfe(ui; &ausgelöst; &an; &verlinkt).
+    annahme(¬ausgelöst/gesperrt).
+    gi | Interaktion = ui/Interagiere(ui/Kennung(»Gesperrt«)).
+    annahme(¬gi/geklickt).
+
+    ## Umschaltknopf: Anzeige ist »Kursiv«, die Kennung kommt aus dem ganzen Text
+    KlickAuf(ui; Fläche(ui; ui/Kennung(»Kursiv##u«))).
+    Knöpfe(ui; &ausgelöst; &an; &verlinkt).
+    annahme(ausgelöst/umschalten ∧ an).
+    KlickAuf(ui; Fläche(ui; ui/Kennung(»Kursiv##u«))).
+    Knöpfe(ui; &ausgelöst; &an; &verlinkt).
+    annahme(ausgelöst/umschalten ∧ ¬an).
+
+    ## Tastatur: Tab fokussiert den ersten fokussierbaren Knopf (Speichern), die Eingabetaste löst ihn aus
+    ui/fokus = 0.
+    Drücke(ui; /Tabulator).
+    Knöpfe(ui; &ausgelöst; &an; &verlinkt).
+    sp | Kennung = ui/Kennung(»Speichern«).
+    fokus | Bool = ui/HatFokus(sp).
+    annahme(fokus).
+    Drücke(ui; /Eingabe).
+    Knöpfe(ui; &ausgelöst; &an; &verlinkt).
+    annahme(ausgelöst/speichern).
+    Drücke(ui; /Leertaste).
+    Knöpfe(ui; &ausgelöst; &an; &verlinkt).
+    annahme(ausgelöst/speichern).
+    Knöpfe(ui; &ausgelöst; &an; &verlinkt).
+    annahme(¬ausgelöst/speichern).
+
+    ## Verweis
+    KlickAuf(ui; Fläche(ui; ui/Kennung(»Mehr«))).
+    Knöpfe(ui; &ausgelöst; &an; &verlinkt).
+    annahme(verlinkt).
+}
+
+## ---------------------------------------------------------------------------
+## Steuerelemente
+## ---------------------------------------------------------------------------
+
+Werte || schablone
+{
+    kasten, schalter | Bool.
+    wahl | G32.
+    pegel | D32.
+    segment | G32.
+    ## was im letzten Einzelbild geändert wurde
+    k_geändert, s_geändert, a_geändert, p_geändert, g_geändert | Bool.
+}
+
+Steuerung || (ui | *Wieland; w | *Werte)
+{
+    optionen | [3]Text = { »Tag«; »Woche«; »Monat« }.
+    mit ui/Einzelbild(BREITE; HÖHE; 1,0; 0,016)
+    {
+        mit ui/Spalte({ /quer = /Anfang; /innenabstand = 8,0; /abstand = 8,0 })
+        {
+            w/k_geändert = ui/Kontrollkästchen(»Fett«; &w/kasten).
+            w/s_geändert = ui/Schalter(»Ton«; &w/schalter).
+            ui/Auswahlpunkt(»Klein##a«; &w/wahl; 0).
+            w/a_geändert = ui/Auswahlpunkt(»Groß##b«; &w/wahl; 1).
+            w/p_geändert = ui/Schieberegler(»Pegel«; &w/pegel; 0,0; 100,0; 5,0).
+            w/g_geändert = ui/Segmentauswahl(»Zeitraum«; optionen; &w/segment).
+        }
+    }
+}
+
+SteuerungPrüfen || (ui | *Wieland)
+{
+    w | Werte = { /pegel = 20,0 }.
+    Steuerung(ui; &w).
+    Steuerung(ui; &w).
+    ## Kontrollkästchen: 18 Punkte großes Kästchen vor dem Text; ein Klick schaltet
+    kk | Rechteck = Fläche(ui; ui/Kennung(»Fett«)).
+    annahme(kk/breite > 40,0 ∧ Nahe(kk/höhe; 18,0; 0,5)).
+    KlickAuf(ui; kk).
+    Steuerung(ui; &w).
+    annahme(w/kasten ∧ w/k_geändert).
+    Steuerung(ui; &w).
+    annahme(w/kasten ∧ ¬w/k_geändert).
+    KlickAuf(ui; kk).
+    Steuerung(ui; &w).
+    annahme(¬w/kasten ∧ w/k_geändert).
+    ## Schalter
+    KlickAuf(ui; Fläche(ui; ui/Kennung(»Ton«))).
+    Steuerung(ui; &w).
+    annahme(w/schalter ∧ w/s_geändert).
+    ## Tastatur: Fokus auf den Schalter, Leertaste schaltet zurück
+    ui/FordereFokus(ui/Kennung(»Ton«)).
+    Drücke(ui; /Leertaste).
+    Steuerung(ui; &w).
+    annahme(¬w/schalter).
+    ## Auswahlpunkte einer Gruppe
+    KlickAuf(ui; Fläche(ui; ui/Kennung(»Groß##b«))).
+    Steuerung(ui; &w).
+    annahme(w/wahl == 1 ∧ w/a_geändert).
+    KlickAuf(ui; Fläche(ui; ui/Kennung(»Klein##a«))).
+    Steuerung(ui; &w).
+    annahme(w/wahl == 0).
+    KlickAuf(ui; Fläche(ui; ui/Kennung(»Klein##a«))).
+    Steuerung(ui; &w).
+    annahme(w/wahl == 0 ∧ ¬w/a_geändert).
+    ## Schieberegler: Klick in die Mitte, dann ans Ende ziehen, Tasten
+    sr | Rechteck = Fläche(ui; ui/Kennung(»Pegel«)).
+    annahme(sr/breite > 70,0 ∧ Nahe(sr/höhe; 20,0; 0,01)).
+    ui/MausTaste(/Links; wahr; sr/x + sr/breite * 0,5; sr/y + 10,0).
+    Steuerung(ui; &w).
+    annahme(Nahe(w/pegel; 50,0; 5,0)).
+    ui/MausBewegt(sr/x + sr/breite + 50,0; sr/y + 10,0).
+    Steuerung(ui; &w).
+    annahme(Nahe(w/pegel; 100,0; 0,01)).
+    ui/MausTaste(/Links; unwahr; sr/x + sr/breite + 50,0; sr/y + 10,0).
+    Steuerung(ui; &w).
+    ui/FordereFokus(ui/Kennung(»Pegel«)).
+    Drücke(ui; /Links).
+    Steuerung(ui; &w).
+    annahme(Nahe(w/pegel; 95,0; 0,01) ∧ w/p_geändert).
+    Drücke(ui; /Pos1).
+    Steuerung(ui; &w).
+    annahme(Nahe(w/pegel; 0,0; 0,01)).
+    ## Segmentauswahl: Klick auf »Monat«, Pfeil links geht zu »Woche«
+    KlickAuf(ui; Fläche(ui; ui/KennungAus(ui/Kennung(»Zeitraum«); »Monat«))).
+    Steuerung(ui; &w).
+    annahme(w/segment == 2 ∧ w/g_geändert).
+    Drücke(ui; /Links).
+    Steuerung(ui; &w).
+    annahme(w/segment == 1).
+}
+
+## ---------------------------------------------------------------------------
+## Textfeld
+## ---------------------------------------------------------------------------
+
+Felder || schablone
+{
+    name, geheim | Textwirt.
+    e_name, e_geheim | TextfeldErgebnis.
+}
+
+Feldbild || (ui | *Wieland; f | *Felder; delta | D32 = 0,016)
+{
+    mit ui/Einzelbild(BREITE; HÖHE; 1,0; delta)
+    {
+        mit ui/Spalte({ /quer = /Anfang; /innenabstand = 8,0; /abstand = 8,0 })
+        {
+            f/e_name = ui/Textfeld(»Name##tf«; &f/name; { /platzhalter = »Dein Name«; /breite = /Punkt(200,0) }).
+            f/e_geheim = ui/Textfeld(»Geheim##pw«; &f/geheim; { /passwort = wahr; /max_länge = 12 }).
+        }
+    }
+}
+
+Tippe || (ui | *Wieland; text | Text)
+{
+    für i | 0..text/länge
+    {
+        ui/TextEingabe(Zeichen(text/daten[N64(i)])).
+    }
+}
+
+Ist || (w | *Textwirt; erwartet | Text) -> Bool
+{
+    t | Text = w/AlsText().
+    ergo t == erwartet.
+}
+
+TextfeldPrüfen || (ui | *Wieland)
+{
+    f | Felder = {}.
+    f/name = Textwirt/Neu().
+    final f/name/Freigeben().
+    f/geheim = Textwirt/Neu().
+    final f/geheim/Freigeben().
+    Feldbild(ui; &f).
+    Feldbild(ui; &f).
+    feld | Rechteck = Fläche(ui; ui/Kennung(»Name##tf«)).
+    annahme(Nahe(feld/breite; 200,0; 0,01) ∧ Nahe(feld/höhe; 36,0; 0,01)).
+    ## Klick gibt den Fokus, getippter Text kommt hinein
+    KlickAuf(ui; feld).
+    Tippe(ui; »Hallo«).
+    Feldbild(ui; &f).
+    annahme(Ist(&f/name; »Hallo«) ∧ f/e_name/geändert).
+    Feldbild(ui; &f).
+    annahme(¬f/e_name/geändert).
+    ## Cursor nach links, einfügen
+    Drücke(ui; /Links).
+    Tippe(ui; »-«).
+    Feldbild(ui; &f).
+    annahme(Ist(&f/name; »Hall-o«)).
+    ## Auswahl mit Umschalt+Pfeil, Tippen ersetzt sie
+    Drücke(ui; /Pos1).
+    Drücke(ui; /Rechts; unwahr; wahr).
+    Drücke(ui; /Rechts; unwahr; wahr).
+    Tippe(ui; »J«).
+    Feldbild(ui; &f).
+    annahme(Ist(&f/name; »Jll-o«)).
+    ## Rücktaste löscht davor, Entfernen dahinter
+    Drücke(ui; /Rücktaste).
+    Feldbild(ui; &f).
+    annahme(Ist(&f/name; »ll-o«)).
+    Drücke(ui; /Entfernen).
+    Feldbild(ui; &f).
+    annahme(Ist(&f/name; »l-o«)).
+    ## Rückgängig und Wiederholen
+    ## (Rücktaste und Entfernen sind eine Art und damit ein Schritt)
+    Drücke(ui; /Z; wahr).
+    Feldbild(ui; &f).
+    annahme(Ist(&f/name; »Jll-o«)).
+    Drücke(ui; /Z; wahr).
+    Feldbild(ui; &f).
+    annahme(Ist(&f/name; »Hall-o«)).
+    Drücke(ui; /Z; wahr).
+    Feldbild(ui; &f).
+    annahme(Ist(&f/name; »Hallo«)).
+    Drücke(ui; /Y; wahr).
+    Feldbild(ui; &f).
+    annahme(Ist(&f/name; »Hall-o«) ∧ f/e_name/geändert).
+    ## Zwischenablage: alles wählen und kopieren
+    Drücke(ui; /A; wahr).
+    Drücke(ui; /C; wahr).
+    Feldbild(ui; &f).
+    annahme(ui/wünsche/zwischenablage_schreiben).
+    kopiert | Text = ui/ZwischenablageAus().
+    annahme(kopiert == »Hall-o«).
+    ## Einfügen braucht zwei Einzelbilder: fordern, dann einfügen (ersetzt die Auswahl)
+    Drücke(ui; /V; wahr).
+    Feldbild(ui; &f).
+    annahme(ui/wünsche/zwischenablage_lesen).
+    ui/ZwischenablageText(»ab«).
+    Feldbild(ui; &f).
+    annahme(Ist(&f/name; »ab«)).
+    ## Ausschneiden
+    Drücke(ui; /A; wahr).
+    Drücke(ui; /X; wahr).
+    Feldbild(ui; &f).
+    annahme(Ist(&f/name; »«) ∧ ui/wünsche/zwischenablage_schreiben).
+    ## Doppelklick wählt das Wort am Ende (eine Pause trennt ihn vom Klick zu Beginn)
+    Tippe(ui; »foo bar«).
+    Feldbild(ui; &f; 1,0).
+    annahme(Ist(&f/name; »foo bar«)).
+    KlickAuf(ui; feld).
+    Feldbild(ui; &f).
+    KlickAuf(ui; feld).
+    Feldbild(ui; &f).
+    z | *TextfeldZustand = Zustand(ui; TextfeldZustand; ui/Kennung(»Name##tf«)).
+    annahme(z/anker == 4 ∧ z/cursor == 7).
+    ## Eingabetaste bestätigt, ein Umlaut zählt als ein Zeichen
+    Drücke(ui; /Eingabe).
+    Feldbild(ui; &f).
+    annahme(f/e_name/bestätigt).
+    Drücke(ui; /Ende).
+    ui/TextEingabe(252).
+    Feldbild(ui; &f).
+    Drücke(ui; /Rücktaste).
+    Feldbild(ui; &f).
+    annahme(Ist(&f/name; »foo bar«)).
+
+    ## Passwort: Höchstlänge 12, kein Kopieren
+    pw | Kennung = ui/Kennung(»Geheim##pw«).
+    KlickAuf(ui; Fläche(ui; pw)).
+    Tippe(ui; »0123456789abcdef«).
+    Feldbild(ui; &f).
+    annahme(Ist(&f/geheim; »0123456789ab«) ∨ f/geheim/länge <= 12).
+    Drücke(ui; /A; wahr).
+    Drücke(ui; /C; wahr).
+    Feldbild(ui; &f).
+    annahme(¬ui/wünsche/zwischenablage_schreiben).
+    ## der Name hat dabei keine Tasten bekommen
+    annahme(Ist(&f/name; »foo bar«)).
+    ## deaktiviert: nichts hineinbringen
+    ui/FordereFokus(ui/Kennung(»Name##tf«)).
+}
+
+## ---------------------------------------------------------------------------
+## Überlagerungen: Auswahlfeld, Kurzinfo, Dialog, Meldung, Register
+## ---------------------------------------------------------------------------
+
+Wahl || schablone
+{
+    größe | G32.
+    geändert | Bool.
+    tab | G32.
+    tab_geändert | Bool.
+    offen | Bool.
+    bindend | Bool.
+    hinten, drinnen | Bool.
+    pause | D32.
+}
+
+AuswahlBild || (ui | *Wieland; w | *Wahl)
+{
+    optionen | [3]Text = { »Klein«; »Mittel«; »Groß« }.
+    mit ui/Einzelbild(BREITE; HÖHE; 1,0; 0,016)
+    {
+        mit ui/Spalte({ /quer = /Anfang; /innenabstand = 8,0; /abstand = 8,0 })
+        {
+            w/geändert = ui/Auswahlfeld(»Größe##gr«; optionen; &w/größe; { /platzhalter = »Wähle« }).
+        }
+    }
+}
+
+AuswahlPrüfen || (ui | *Wieland)
+{
+    w | Wahl = { /größe = -1 }.
+    AuswahlBild(ui; &w).
+    AuswahlBild(ui; &w).
+    id | Kennung = ui/Kennung(»Größe##gr«).
+    feld | Rechteck = Fläche(ui; id).
+    annahme(feld/breite >= 160,0 ∧ Nahe(feld/höhe; 36,0; 0,01)).
+    z | *AuswahlZustand = Zustand(ui; AuswahlZustand; id).
+    annahme(¬z/offen).
+    ## Klick öffnet die Liste direkt unter dem Feld, im selben Einzelbild (in einer eigenen Wurzel)
+    KlickAuf(ui; feld).
+    AuswahlBild(ui; &w).
+    annahme(z/offen ∧ ui/anordnung/wurzeln/länge == 2).
+    AuswahlBild(ui; &w).
+    menü | Rechteck = Fläche(ui; ui/KennungAus(id; »menü«)).
+    annahme(Nahe(menü/y; feld/y + feld/höhe + 4,0; 0,5) ∧ Nahe(menü/breite; feld/breite; 0,5)).
+    annahme(ui/modale_schicht == 1).
+    ## ein Klick auf »Groß« wählt es und schließt die Liste
+    groß | Rechteck = Fläche(ui; ui/KennungAus(id; »Groß«)).
+    annahme(groß/höhe > 20,0 ∧ groß/y > menü/y).
+    KlickAuf(ui; groß).
+    AuswahlBild(ui; &w).
+    annahme(w/größe == 2 ∧ w/geändert ∧ ¬z/offen).
+    AuswahlBild(ui; &w).
+    annahme(ui/anordnung/wurzeln/länge == 1).
+    ## Tastatur: Runter öffnet, Hoch bewegt, Eingabe wählt
+    ui/FordereFokus(id).
+    Drücke(ui; /Runter).
+    AuswahlBild(ui; &w).
+    annahme(z/offen ∧ z/markiert == 2).
+    Drücke(ui; /Hoch).
+    AuswahlBild(ui; &w).
+    annahme(z/markiert == 1).
+    Drücke(ui; /Eingabe).
+    AuswahlBild(ui; &w).
+    annahme(w/größe == 1 ∧ ¬z/offen).
+    ## Escape schließt ohne Änderung, ein Klick daneben auch
+    Drücke(ui; /Runter).
+    AuswahlBild(ui; &w).
+    annahme(z/offen).
+    Drücke(ui; /Escape).
+    AuswahlBild(ui; &w).
+    annahme(¬z/offen ∧ w/größe == 1).
+    Drücke(ui; /Runter).
+    AuswahlBild(ui; &w).
+    AuswahlBild(ui; &w).
+    annahme(z/offen).
+    ui/MausTaste(/Links; wahr; BREITE - 5,0; HÖHE - 5,0).
+    ui/MausTaste(/Links; unwahr; BREITE - 5,0; HÖHE - 5,0).
+    AuswahlBild(ui; &w).
+    annahme(¬z/offen ∧ w/größe == 1).
+}
+
+DialogBild || (ui | *Wieland; w | *Wahl)
+{
+    mit ui/Einzelbild(BREITE; HÖHE; 1,0; 0,016)
+    {
+        mit ui/Spalte({ /quer = /Anfang; /innenabstand = 8,0 })
+        {
+            wenn ui/Knopf(»Hinten##h«) { w/hinten = wahr. }
+        }
+        mit d |= ui/Dialog(»Löschen?##dlg«; &w/offen; { /breite = 300,0; /bindend = w/bindend })
+        {
+            wenn ui/Knopf(»Ja##j«) { w/drinnen = wahr. }
+        }
+    }
+}
+
+DialogPrüfen || (ui | *Wieland)
+{
+    w | Wahl = {}.
+    DialogBild(ui; &w).
+    DialogBild(ui; &w).
+    annahme(ui/anordnung/wurzeln/länge == 1 ∧ ui/modale_schicht == KEIN).
+    ## offen: Schleier und Dialog sind eigene Wurzeln, der Dialog liegt in der Mitte und ist modal
+    w/offen = wahr.
+    DialogBild(ui; &w).
+    DialogBild(ui; &w).
+    annahme(ui/anordnung/wurzeln/länge == 3 ∧ ui/modale_schicht == 2).
+    dlg | Rechteck = Fläche(ui; ui/Kennung(»Löschen?##dlg«)).
+    annahme(Nahe(dlg/breite; 300,0; 0,5)).
+    annahme(Nahe(dlg/x + dlg/breite * 0,5; BREITE * 0,5; 0,5) ∧ Nahe(dlg/y + dlg/höhe * 0,5; HÖHE * 0,5; 0,5)).
+    ## der Knopf dahinter ist gesperrt, der im Dialog geht
+    KlickAuf(ui; Fläche(ui; ui/Kennung(»Hinten##h«))).
+    DialogBild(ui; &w).
+    annahme(¬w/hinten).
+    ## (der Klick neben den Dialog schließt ihn)
+    annahme(¬w/offen).
+    w/offen = wahr.
+    DialogBild(ui; &w).
+    DialogBild(ui; &w).
+    KlickAuf(ui; Fläche(ui; ui/Kennung(»Ja##j«))).
+    DialogBild(ui; &w).
+    annahme(w/drinnen).
+    ## Escape schließt
+    Drücke(ui; /Escape).
+    DialogBild(ui; &w).
+    annahme(¬w/offen).
+    DialogBild(ui; &w).
+    annahme(ui/anordnung/wurzeln/länge == 1).
+    ## ein Klick auf den Schleier neben dem Dialog schließt ihn
+    w/offen = wahr.
+    DialogBild(ui; &w).
+    DialogBild(ui; &w).
+    ui/MausTaste(/Links; wahr; 3,0; 3,0).
+    ui/MausTaste(/Links; unwahr; 3,0; 3,0).
+    DialogBild(ui; &w).
+    annahme(¬w/offen).
+    ## das Kreuz im Kopf schließt ihn auch
+    w/offen = wahr.
+    DialogBild(ui; &w).
+    DialogBild(ui; &w).
+    KlickAuf(ui; Fläche(ui; ui/KennungAus(ui/Kennung(»Löschen?##dlg«); »schließen«))).
+    DialogBild(ui; &w).
+    annahme(¬w/offen).
+    ## bindend: weder Escape noch Klick daneben noch ein Kreuz
+    w/offen = wahr.
+    w/bindend = wahr.
+    DialogBild(ui; &w).
+    DialogBild(ui; &w).
+    Drücke(ui; /Escape).
+    ui/MausTaste(/Links; wahr; 3,0; 3,0).
+    ui/MausTaste(/Links; unwahr; 3,0; 3,0).
+    DialogBild(ui; &w).
+    annahme(w/offen).
+    w/offen = unwahr.
+    DialogBild(ui; &w).
+}
+
+KurzBild || (ui | *Wieland; delta | D32)
+{
+    mit ui/Einzelbild(BREITE; HÖHE; 1,0; delta)
+    {
+        mit ui/Spalte({ /quer = /Anfang; /innenabstand = 8,0 })
+        {
+            ui/Symbolknopf(»Info##i«; /Info).
+            ui/Kurzinfo(ui/Kennung(»Info##i«); »Mehr dazu«).
+        }
+    }
+}
+
+KurzinfoPrüfen || (ui | *Wieland)
+{
+    KurzBild(ui; 0,016).
+    KurzBild(ui; 0,016).
+    r | Rechteck = Fläche(ui; ui/Kennung(»Info##i«)).
+    ui/MausBewegt(r/x + 10,0; r/y + 10,0).
+    KurzBild(ui; 0,016).
+    annahme(ui/anordnung/wurzeln/länge == 1).
+    ## erst nach einer halben Sekunde, und das Einzelbild weckt dafür
+    KurzBild(ui; 0,3).
+    annahme(ui/anordnung/wurzeln/länge == 1).
+    annahme(ui/wünsche/weck_in >= 0,0 ∧ ui/wünsche/weck_in <= 0,25).
+    KurzBild(ui; 0,3).
+    annahme(ui/anordnung/wurzeln/länge == 2).
+    tip | Rechteck = ui/anordnung/Hole(ui/anordnung/wurzeln[1])/rechteck.
+    annahme(tip/y > r/y + r/höhe ∧ tip/breite > 30,0).
+    ## weg vom Ziel: die Kurzinfo verschwindet, nach einer Pause blendet sie nicht gleich wieder ein
+    ui/MausBewegt(BREITE - 5,0; HÖHE - 5,0).
+    KurzBild(ui; 0,3).
+    KurzBild(ui; 0,3).
+    annahme(ui/anordnung/wurzeln/länge == 1).
+}
+
+MeldungBild || (ui | *Wieland; delta | D32; melde | Bool)
+{
+    mit ui/Einzelbild(BREITE; HÖHE; 1,0; delta)
+    {
+        mit ui/Spalte({ /quer = /Anfang; /innenabstand = 8,0 })
+        {
+            ui/Text(»Anwendung«).
+            wenn melde { ui/Meldung(»Gespeichert«; /Erfolg; 1,0). }
+        }
+    }
+}
+
+MeldungPrüfen || (ui | *Wieland)
+{
+    MeldungBild(ui; 0,016; unwahr).
+    annahme(ui/anordnung/wurzeln/länge == 1).
+    ## die Meldung steht unten rechts in einer eigenen Wurzel
+    MeldungBild(ui; 0,016; wahr).
+    annahme(ui/anordnung/wurzeln/länge == 2).
+    MeldungBild(ui; 0,016; unwahr).
+    stapel | Rechteck = ui/anordnung/Hole(ui/anordnung/wurzeln[1])/rechteck.
+    annahme(Nahe(stapel/x + stapel/breite; BREITE - 16,0; 1,0) ∧ Nahe(stapel/y + stapel/höhe; HÖHE - 16,0; 1,0)).
+    ## sie läuft nach einer Sekunde ab, das Einzelbild weckt rechtzeitig
+    annahme(ui/wünsche/weck_in >= 0,0 ∧ ui/wünsche/weck_in <= 1,0).
+    MeldungBild(ui; 0,4; unwahr).
+    annahme(ui/anordnung/wurzeln/länge == 2).
+    MeldungBild(ui; 0,4; unwahr).
+    MeldungBild(ui; 0,4; unwahr).
+    annahme(ui/anordnung/wurzeln/länge == 1).
+    ## mit dem Kreuz früher wegklicken
+    MeldungBild(ui; 0,016; wahr).
+    MeldungBild(ui; 0,016; unwahr).
+    MeldungBild(ui; 0,016; unwahr).
+    annahme(ui/anordnung/wurzeln/länge == 2).
+    KlickAuf(ui; Fläche(ui; KennungVonText(»schließen«; 2))).
+    MeldungBild(ui; 0,016; unwahr).
+    MeldungBild(ui; 0,016; unwahr).
+    annahme(ui/anordnung/wurzeln/länge == 1).
+}
+
+RegisterBild || (ui | *Wieland; w | *Wahl)
+{
+    titel | [3]Text = { »Allgemein«; »Darstellung«; »Konto« }.
+    mit ui/Einzelbild(BREITE; HÖHE; 1,0; 0,016)
+    {
+        mit ui/Spalte({ /quer = /Dehnen; /innenabstand = 8,0 })
+        {
+            w/tab_geändert = ui/Register(»Einstellungen##reg«; titel; &w/tab).
+            ui/Text(»Inhalt«).
+        }
+    }
+}
+
+RegisterPrüfen || (ui | *Wieland)
+{
+    w | Wahl = {}.
+    RegisterBild(ui; &w).
+    RegisterBild(ui; &w).
+    basis | Kennung = ui/Kennung(»Einstellungen##reg«).
+    leiste | Rechteck = Fläche(ui; basis).
+    annahme(leiste/breite > 400,0 ∧ Nahe(leiste/höhe; 36,0; 0,01)).
+    zweiter | Kennung = ui/KennungAus(basis; »Darstellung«).
+    KlickAuf(ui; Fläche(ui; zweiter)).
+    RegisterBild(ui; &w).
+    annahme(w/tab == 1 ∧ w/tab_geändert).
+    ## die Marke gleitet: nach ein paar Einzelbildern steht sie unter dem zweiten Tab
+    für i | 0..40 { RegisterBild(ui; &w). }
+    f1 | *Feder = Zustand(ui; Feder; ui/KennungAus(basis; »x«)).
+    z2 | Rechteck = Fläche(ui; zweiter).
+    annahme(Nahe(f1/wert; z2/x - leiste/x; 1,0)).
+    ## Pfeiltasten wechseln den Tab
+    Drücke(ui; /Rechts).
+    RegisterBild(ui; &w).
+    annahme(w/tab == 2).
+    Drücke(ui; /Links).
+    RegisterBild(ui; &w).
+    annahme(w/tab == 1).
+}
+
+Ausführen || () -> G32
+{
+    einheit | Softwaregrafikeinheit = Softwaregrafikeinheit/Neu().
+    final einheit/Freigeben().
+    satz; f |= Schriftsatz/Neu(&einheit).
+    annahme(f == /KeinFehler).
+    final satz/Freigeben().
+    satz/seitengröße = 64.
+    ui; g |= Wieland/Neu().
+    annahme(g == /KeinFehler).
+    final ui/Freigeben().
+    ui/SetzeSchriften(&satz).
+
+    AnzeigePrüfen(&ui).
+    KnöpfePrüfen(&ui).
+    SteuerungPrüfen(&ui).
+    TextfeldPrüfen(&ui).
+    AuswahlPrüfen(&ui).
+    DialogPrüfen(&ui).
+    KurzinfoPrüfen(&ui).
+    MeldungPrüfen(&ui).
+    RegisterPrüfen(&ui).
+    #ausgabe 1618
+    ergo 0.
+}
