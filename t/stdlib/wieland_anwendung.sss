@@ -5,6 +5,14 @@
 ## Komponenten `wieland_lecks.sss`.
 
 #lade "wieland_anwendung_hilfen.sss"
+#lade "std/ea.sss"
+
+##* Fortschrittsmarke auf der Fehlerausgabe: stirbt der Prozess mitten in der Prüfung, nennt das Protokoll die Stelle
+Marke || (text | Text)
+{
+    f | StandardFehler.
+    wenn f/SchreibeZeile(»{}«; text) != /KeinFehler { }
+}
 
 ## ---------------------------------------------------------------------------
 ## Ablauf, Bild, Größe und Skalierung
@@ -266,13 +274,21 @@ Ausführen || () -> G32
         ergo 0.
     }
     probe/Freigeben().
+    Marke(»AblaufPrüfen«).
     AblaufPrüfen().
+    Marke(»GrößePrüfen«).
     GrößePrüfen().
+    Marke(»WeckenPrüfen«).
     WeckenPrüfen().
+    Marke(»EingabenPrüfen«).
     EingabenPrüfen().
+    Marke(»PalettePrüfen«).
     PalettePrüfen().
+    Marke(»SchließenPrüfen«).
     SchließenPrüfen().
+    Marke(»AutoPrüfen«).
     AutoPrüfen().
+    Marke(»AnwendungLeckPrüfen«).
     AnwendungLeckPrüfen().
     #ausgabe 1618
     ergo 0.
