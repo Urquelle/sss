@@ -726,6 +726,10 @@ sem_vorlage_hat_abhängiges_wenn(const SYN_knoten_t* dekl)
     {
         return sem_hat_abhängiges_wenn(dekl->deklaration->schablone.eigenschaften);
     }
+    if (dekl->art == AST_KNOTEN_DEKLARATION_VEREINIGUNG)
+    {
+        return sem_hat_abhängiges_wenn(dekl->deklaration->vereinigung.eigenschaften);
+    }
     if (dekl->art == AST_KNOTEN_DEKLARATION_VARIANTE)
     {
         BIS_Feld(SYN_variante_eintrag_t*) einträge = dekl->deklaration->variante.ausdruck->ausdruck->variante.einträge;
@@ -749,6 +753,11 @@ sem_vorlage_flachlegen(BIS_speicher_t* speicher, SEM_t* semantik, SYN_knoten_t* 
     if (klon->art == AST_KNOTEN_DEKLARATION_SCHABLONE)
     {
         sem_bedingt_flachlegen(speicher, semantik, &klon->deklaration->schablone.eigenschaften);
+        return;
+    }
+    if (klon->art == AST_KNOTEN_DEKLARATION_VEREINIGUNG)
+    {
+        sem_bedingt_flachlegen(speicher, semantik, &klon->deklaration->vereinigung.eigenschaften);
         return;
     }
     if (klon->art != AST_KNOTEN_DEKLARATION_VARIANTE)

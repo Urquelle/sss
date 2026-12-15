@@ -166,7 +166,8 @@ sem_typ_identität(BIS_speicher_t* speicher, SEM_datentyp_t* dt)
     }
     // Benannte Typen unterscheidet ihr Symbol. `Umgebung` hat je Modul eine eigene Sicht
     if (dt->symbol != NULL && !dt->ist_umgebung &&
-        (dt->art == SPF_DATENTYP_ART_SCHABLONE || dt->art == SPF_DATENTYP_ART_VARIANTE ||
+        (dt->art == SPF_DATENTYP_ART_SCHABLONE || dt->art == SPF_DATENTYP_ART_VEREINIGUNG ||
+         dt->art == SPF_DATENTYP_ART_VARIANTE ||
          dt->art == SPF_DATENTYP_ART_AUFZÄHLUNG || dt->art == SPF_DATENTYP_ART_VERTRAG))
     {
         char adresse[32];
@@ -1990,7 +1991,8 @@ sem_argument_im_layout(SEM_datentyp_t* dt, g32 tiefe)
     {
         return false;
     }
-    if ((dt->art == SPF_DATENTYP_ART_SCHABLONE || dt->art == SPF_DATENTYP_ART_VARIANTE) &&
+    if ((dt->art == SPF_DATENTYP_ART_SCHABLONE || dt->art == SPF_DATENTYP_ART_VEREINIGUNG ||
+         dt->art == SPF_DATENTYP_ART_VARIANTE) &&
         dt->status == SPF_DATENTYP_STATUS_IN_BEHANDLUNG)
     {
         return true;
@@ -2016,7 +2018,7 @@ sem_instanz_fertigstellen(BIS_speicher_t* speicher, SEM_t* semantik, SEM_datenty
 {
     if (datentyp->status != SPF_DATENTYP_STATUS_BEHANDELT)
     {
-        if (datentyp->art == SPF_DATENTYP_ART_SCHABLONE)
+        if (datentyp->art == SPF_DATENTYP_ART_SCHABLONE || datentyp->art == SPF_DATENTYP_ART_VEREINIGUNG)
         {
             sem_schablone_analysieren(speicher, semantik, datentyp->symbol, datentyp->symbol->knoten, false);
         }
@@ -2286,9 +2288,11 @@ sem_generik_typ_instanziieren(
     semantik->zone = vor_bedingt;
     SEM_datentyp_t* neu_dt = (dekl->art == AST_KNOTEN_DEKLARATION_SCHABLONE)
         ? sem_datentyp_schablone(speicher, klon)
-        : (dekl->art == AST_KNOTEN_DEKLARATION_VERTRAG
-            ? sem_datentyp_vertrag(speicher, klon)
-            : sem_datentyp_variante(speicher, NULL, klon));
+        : (dekl->art == AST_KNOTEN_DEKLARATION_VEREINIGUNG
+            ? sem_datentyp_vereinigung(speicher, klon)
+            : (dekl->art == AST_KNOTEN_DEKLARATION_VERTRAG
+                ? sem_datentyp_vertrag(speicher, klon)
+                : sem_datentyp_variante(speicher, NULL, klon)));
     neu_dt->generik_vorlage = vorlage_sym->datentyp;
     neu_dt->modul_zone = vorlage_sym->datentyp != NULL ? vorlage_sym->datentyp->modul_zone : NULL;
     neu_dt->monomorph_name = mname;

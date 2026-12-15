@@ -34,6 +34,7 @@ Art || variante
     Feld        | { element | *Symbol. länge | N64. }.
     Sicht       | { element | *Symbol. }.
     Schablone   | []Feldangabe.
+    Vereinigung | []Feldangabe.
     Variante    | []Eintrag.
     Routinentyp | Signatur.   ##* Typ eines Routinenwerts
     Routine     | Signatur.   ##* eine deklarierte Routine
@@ -112,7 +113,7 @@ HatFeld || (?T | typ; name | Text) -> Bool
 {
     weiche Info(T)/art
     {
-        /Schablone(felder) =>
+        /Schablone(felder) ∨ /Vereinigung(felder) =>
         {
             für feld | felder { wenn feld/name == name { ergo wahr. } }
         }
@@ -152,7 +153,7 @@ FeldTyp || (?T | typ; name | Text) -> *Symbol
 {
     weiche Info(T)/art
     {
-        /Schablone(felder) =>
+        /Schablone(felder) ∨ /Vereinigung(felder) =>
         {
             für feld | felder { wenn feld/name == name { ergo feld/typ. } }
         }
@@ -309,7 +310,7 @@ Länge || (wert | Beliebig) -> N64
 {
     weiche wert/typ/art
     {
-        /Schablone(felder) => { ergo felder/länge. }
+        /Schablone(felder) ∨ /Vereinigung(felder) => { ergo felder/länge. }
         /Variante(einträge) => { ergo einträge[AktiverEintrag(wert)]/felder/länge. }
         /Feld { /länge; .. } => { ergo länge. }
         /Sicht { .. } =>
@@ -327,7 +328,7 @@ Feld || (wert | Beliebig; i | N64) -> Beliebig
 {
     weiche wert/typ/art
     {
-        /Schablone(felder) =>
+        /Schablone(felder) ∨ /Vereinigung(felder) =>
         {
             f | Feldangabe = felder[i].
             ergo { /daten = wert/daten + f/versatz; /typ = f/typ }.

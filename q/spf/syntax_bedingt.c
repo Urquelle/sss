@@ -267,7 +267,8 @@ spf_syn_listen_element(BIS_speicher_t* speicher, SPF_syntax_t* syntax, BIS_feld_
     }
     switch (art)
     {
-        case SPF_LISTE_SCHABLONE: return spf_syn_schablone_mitglied(speicher, syntax, liste, marken);
+        case SPF_LISTE_SCHABLONE: return spf_syn_schablone_mitglied(speicher, syntax, liste, marken, false);
+        case SPF_LISTE_VEREINIGUNG: return spf_syn_schablone_mitglied(speicher, syntax, liste, marken, true);
         case SPF_LISTE_FELDER: return spf_syn_feld_mitglied(speicher, syntax, liste, marken);
         case SPF_LISTE_VARIANTE: return spf_syn_variante_mitglied(speicher, syntax, liste, marken);
         case SPF_LISTE_IMPL: return spf_syn_impl_mitglied(speicher, syntax, liste, marken);

@@ -34,6 +34,7 @@ sem_symbol_datentyp(BIS_speicher_t* speicher, SPF_spanne_t spanne, g32 art, g32 
     SEM_zone_t* symbol_zone = NULL;
     if (art == SYM_DATENTYP && datentyp != NULL &&
         (datentyp->art == SPF_DATENTYP_ART_SCHABLONE ||
+         datentyp->art == SPF_DATENTYP_ART_VEREINIGUNG ||
          datentyp->art == SPF_DATENTYP_ART_VARIANTE ||
          datentyp->art == SPF_DATENTYP_ART_VERTRAG))
     {

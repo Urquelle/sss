@@ -87,6 +87,7 @@ typedef struct SYN_ausdruck_kompositum_eigenschaft_t SYN_ausdruck_kompositum_eig
     X(AST_KNOTEN_AUSDRUCK_VARIADISCH, 74, "Ausdruck Variadisch")         \
     X(AST_KNOTEN_AUSDRUCK_TYP, 75, "Ausdruck Typ")                       \
     X(AST_KNOTEN_AUSDRUCK_EINBETTEN, 76, "Ausdruck Einbetten")           \
+    X(AST_KNOTEN_AUSDRUCK_VEREINIGUNG, 77, "Ausdruck Vereinigung")       \
                                                                          \
     X(AST_KNOTEN_SPEZIFIZIERUNG_BEZEICHNER, 30, "Spezifizierung Name")   \
     X(AST_KNOTEN_SPEZIFIZIERUNG_FELD, 31, "Spezifizierung Feld")         \
@@ -107,6 +108,7 @@ typedef struct SYN_ausdruck_kompositum_eigenschaft_t SYN_ausdruck_kompositum_eig
     X(AST_KNOTEN_DEKLARATION_BIBLIOTHEK, 49, "Deklaration Bibliothek")   \
     X(AST_KNOTEN_DEKLARATION_FREMD_TYP, 80, "Deklaration FremdTyp")      \
     X(AST_KNOTEN_DEKLARATION_KONSTANTE, 83, "Deklaration Konstante")     \
+    X(AST_KNOTEN_DEKLARATION_VEREINIGUNG, 85, "Deklaration Vereinigung") \
                                                                          \
     X(AST_KNOTEN_ANWEISUNG_ZUWEISUNG, 50, "Anweisung Zuweisung")         \
     X(AST_KNOTEN_ANWEISUNG_WENN, 51, "Anweisung Wenn")                   \
@@ -575,6 +577,11 @@ struct SYN_ausdruck_t
 
         struct
         {
+            BIS_Feld(SYN_knoten_t) eigenschaften;
+        } vereinigung;
+
+        struct
+        {
             SYN_knoten_t* tag_typ;
             BIS_Feld(SYN_variante_eintrag_t*) einträge;
         } variante;
@@ -728,6 +735,11 @@ struct SYN_deklaration_t
         {
             BIS_Feld(SYN_knoten_t) eigenschaften;
         } schablone;
+
+        struct
+        {
+            BIS_Feld(SYN_knoten_t) eigenschaften;
+        } vereinigung;
 
         struct
         {
@@ -1077,6 +1089,7 @@ SYN_knoten_t* syn_ausdruck_einbetten(BIS_speicher_t* speicher, SPF_spanne_t span
 SYN_knoten_t* syn_ausdruck_kompositum(BIS_speicher_t* speicher, SPF_spanne_t spanne, BIS_Feld(SYN_ausdruck_kompositum_eigenschaft_t*) eigenschaften, w32 ist_benamt, SYN_knoten_t* spezifizierung);
 SYN_knoten_t* syn_ausdruck_routine(BIS_speicher_t* speicher, SPF_spanne_t spanne, BIS_Feld(SYN_knoten_t*) parameter, SYN_knoten_t* rückgabe, SYN_knoten_t* rumpf);
 SYN_knoten_t* syn_ausdruck_schablone(BIS_speicher_t* speicher, SPF_spanne_t spanne, BIS_Feld(SYN_knoten_t*) eigenschaften);
+SYN_knoten_t* syn_ausdruck_vereinigung(BIS_speicher_t* speicher, SPF_spanne_t spanne, BIS_Feld(SYN_knoten_t*) eigenschaften);
 SYN_knoten_t* syn_ausdruck_variante(BIS_speicher_t* speicher, SPF_spanne_t spanne, SYN_knoten_t* tag_typ, BIS_Feld(SYN_variante_eintrag_t*) einträge);
 SYN_knoten_t* syn_ausdruck_variante_kurz(BIS_speicher_t* speicher, SPF_spanne_t spanne, BIS_text_t name);
 SYN_knoten_t* syn_ausdruck_variante_konstrukt(BIS_speicher_t* speicher, SPF_spanne_t spanne, SYN_knoten_t* basis, SYN_knoten_t* kompositum);
@@ -1106,6 +1119,7 @@ SYN_knoten_t* syn_deklaration_ungültig(BIS_speicher_t* speicher, SPF_spanne_t s
 SYN_knoten_t* syn_deklaration_variable(BIS_speicher_t* speicher, SPF_spanne_t spanne, BIS_Feld(BIS_text_t) namen, SYN_knoten_t* spezifizierung, SYN_knoten_t* initialisierung);
 SYN_knoten_t* syn_deklaration_routine(BIS_speicher_t* speicher, SPF_spanne_t spanne, BIS_Feld(BIS_text_t) namen, SYN_knoten_t* spezifizierung, SYN_knoten_t* ausdruck);
 SYN_knoten_t* syn_deklaration_schablone(BIS_speicher_t* speicher, SPF_spanne_t spanne, BIS_Feld(BIS_text_t) namen, BIS_Feld(SYN_knoten_t*) eigenschaften);
+SYN_knoten_t* syn_deklaration_vereinigung(BIS_speicher_t* speicher, SPF_spanne_t spanne, BIS_Feld(BIS_text_t) namen, BIS_Feld(SYN_knoten_t*) eigenschaften);
 SYN_knoten_t* syn_deklaration_import(BIS_speicher_t* speicher, SPF_spanne_t spanne, BIS_Feld(BIS_text_t) namen, SYN_knoten_t* ausdruck);
 SYN_knoten_t* syn_deklaration_variante(BIS_speicher_t* speicher, SPF_spanne_t spanne, BIS_Feld(BIS_text_t) namen, SYN_knoten_t* ausdruck);
 SYN_knoten_t* syn_deklaration_vertrag(BIS_speicher_t* speicher, SPF_spanne_t spanne, BIS_Feld(BIS_text_t) namen, SYN_knoten_t* ausdruck);

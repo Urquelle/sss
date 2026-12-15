@@ -63,5 +63,7 @@ Prüfung_Ergebnis ir_vm_prüfer_h5_oder_ergo_erweitert_prüfen(SPF_schöpfer_t* 
 Prüfung_Ergebnis ir_vm_prüfer_stdlib_stufe1_kern_speicher_prüfen(SPF_schöpfer_t* schöpfer, IR_VM_Prüfer* prüfer);
 Prüfung_Ergebnis ir_vm_prüfer_mit_block_prüfen(SPF_schöpfer_t* schöpfer, IR_VM_Prüfer* prüfer);
 Prüfung_Ergebnis ir_vm_prüfer_mit_block_fehlerfälle_prüfen(SPF_schöpfer_t* schöpfer, IR_VM_Prüfer* prüfer);
+Prüfung_Ergebnis ir_vm_prüfer_vereinigung_prüfen(SPF_schöpfer_t* schöpfer, IR_VM_Prüfer* prüfer);
+Prüfung_Ergebnis ir_vm_prüfer_vereinigung_fehlerfälle_prüfen(SPF_schöpfer_t* schöpfer, IR_VM_Prüfer* prüfer);
 
 #endif

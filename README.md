@@ -26,7 +26,7 @@ Der Ersteller ist in **C17 (Clang)** geschrieben, nutzt eine arena-basierte, zus
 - [CLI & Interaktives REPL](#cli--interaktives-repl)
 - [Sprachtour mit Beispielen](#sprachtour-mit-beispielen)
   - [1. Grundlagen, Literale & Operatoren](#1-grundlagen-literale--operatoren)
-  - [2. Schablonen & Varianten (`schablone`, `variante`)](#2-schablonen--varianten-schablone-variante)
+  - [2. Schablonen, Vereinigungen & Varianten (`schablone`, `vereinigung`, `variante`)](#2-schablonen-vereinigungen--varianten-schablone-vereinigung-variante)
   - [3. Erschöpfender Musterabgleich (`weiche`)](#3-erschöpfender-musterabgleich-weiche)
   - [4. Mehrfach-Rückgabewerte, `oder_ergo` & `final`](#4-mehrfach-rückgabewerte-oder_ergo--final)
   - [5. Verträge (`vertrag`), `impl`, `*dyn` & Generics (`[T]`)](#5-verträge-vertrag-impl-dyn--generics-t)
@@ -62,7 +62,7 @@ SSS trennt syntaktische Rollen eindeutig — ohne mehrdeutige Mehrfachbelegung v
 
 ## Erstellen & Prüfen (C17 mit Clang)
 
-Das Projekt nutzt einen schnellen Unity-Build (`b/sss.c` für den Ersteller, `t/qs.c` für die Testsuite mit aktuell **348 Prüfungen**, strikt `-Wall -Wextra -Werror` ohne `-Wno-*`-Ausnahmen):
+Das Projekt nutzt einen schnellen Unity-Build (`b/sss.c` für den Ersteller, `t/qs.c` für die Testsuite mit aktuell **358 Prüfungen**, strikt `-Wall -Wextra -Werror` ohne `-Wno-*`-Ausnahmen):
 
 ### Windows (Clang / MSVC-SDK)
 ```bat
@@ -165,16 +165,23 @@ Rechne || (x | G32; y | G32) -> G32
 }
 ```
 
-### 2. Schablonen & Varianten (`schablone`, `variante`)
+### 2. Schablonen, Vereinigungen & Varianten (`schablone`, `vereinigung`, `variante`)
 
-`schablone` definiert benannte Produkt-Typen (Structs), `variante` vereint Enums und Tagged Unions mit optionalem Tag-Typ (`variante(N8)`) und expliziten Diskriminanten.
+`schablone` definiert benannte Produkt-Typen (Structs), `vereinigung` rohe Speicherüberlagerungen ohne Kennzahl (C-`union`: alle Felder an Versatz `0`, kompatibel mit `fremd`, `--dekl`, `mit`-Einbettung, Generics, `#!`, `#ausgabe` und `Selbst/Info`), und `variante` vereint Enums und Tagged Unions mit optionalem Tag-Typ (`variante(N8)`) und expliziten Diskriminanten.
 
-Felder können wie in Jai einen Standard haben (`x | G32 = 4.`). Er gilt überall, wo ein Wert nicht angegeben wird: `a | L.`, `{}`, ausgelassene Felder im Literal und Elemente fester Felder; `undefiniert` initialisiert nicht. Der Standard muss zur Erstellungszeit feststehen (Literal oder `#!`). Die Zuweisung eines Literals ersetzt den ganzen Wert.
+Felder einer `schablone` können wie in Jai einen Standard haben (`x | G32 = 4.`). Er gilt überall, wo ein Wert nicht angegeben wird: `a | L.`, `{}`, ausgelassene Felder im Literal und Elemente fester Felder; `undefiniert` initialisiert nicht. Der Standard muss zur Erstellungszeit feststehen (Literal oder `#!`). Die Zuweisung eines Literals ersetzt den ganzen Wert. Bei einer `vereinigung` darf ein Literal höchstens ein benanntes Feld enthalten (`{ /komma = 1,0 }`) und nullt vorher alle Restbytes.
 
 ```sss
 Vektor || schablone
 {
     x, y, z | D32.
+}
+
+ZahlBits || vereinigung
+{
+    ganz  | N32.
+    komma | D32.
+    bytes | [4]N8.
 }
 
 Status || variante(N8)
@@ -923,6 +930,7 @@ Alle Kernfeatures lassen sich direkt mit dem Ersteller ausführen:
 | [`d/beispiel_text_bytes.sss`](d/beispiel_text_bytes.sss) | UTF-8-Bytes eines Textes über `/länge` (Bytes) und `/daten` | `e/sss d/beispiel_text_bytes.sss` |
 | [`d/beispiel_text_laufzeit.sss`](d/beispiel_text_laufzeit.sss) | Texte zur Laufzeit aus Bytes erzeugen (`{ /daten; /länge }`), Ausschnitte ohne Kopie | `e/sss d/beispiel_text_laufzeit.sss` |
 | [`d/beispiel_variante_weiche.sss`](d/beispiel_variante_weiche.sss) | `variante`, Tagged Unions, `weiche`-Ausdruck, Bereiche, `wert`, `@`-Escape | `e/sss d/beispiel_variante_weiche.sss` |
+| [`d/beispiel_vereinigung.sss`](d/beispiel_vereinigung.sss) | `vereinigung`: Bit-Uminterpretation, `mit`-Einbettung, Generics, `#!`, `#ausgabe` & `Selbst/Info` | `e/sss d/beispiel_vereinigung.sss` |
 | [`d/beispiel_mehrfach_rueckgabe.sss`](d/beispiel_mehrfach_rueckgabe.sss) | Mehrfach-Rückgabewerte, benamtes `ergo`, `*`, `final` & `oder_ergo` | `e/sss d/beispiel_mehrfach_rueckgabe.sss` |
 | [`d/beispiel_vertrag_impl_generiks.sss`](d/beispiel_vertrag_impl_generiks.sss) | `vertrag`, `impl`, Operator-Verträge, `*dyn`, Generics & Const-Generics | `e/sss d/beispiel_vertrag_impl_generiks.sss` |
 | [`d/beispiel_super_vertrag.sss`](d/beispiel_super_vertrag.sss) | Super-Vertrag: `impl` des Sub-Vertrags verlangt die des Super-Vertrags | `e/sss d/beispiel_super_vertrag.sss` |

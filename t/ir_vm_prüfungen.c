@@ -278,6 +278,8 @@ ir_vm_prüfer_alle_prüfungen_ausführen(SPF_schöpfer_t* schöpfer, IR_VM_Prüf
     ir_vm_prüfer_ausführen(schöpfer, prüfer, bis_text("E2E Stufe 1: std/kern.sss, Haldenwirt & typisierte Allokation"), ir_vm_prüfer_stdlib_stufe1_kern_speicher_prüfen, ausgabe);
     ir_vm_prüfer_ausführen(schöpfer, prüfer, bis_text("E2E mit-Block (MitRahmen): Option, LIFO, Ausstiege, Generik, *dyn & #!"), ir_vm_prüfer_mit_block_prüfen, ausgabe);
     ir_vm_prüfer_ausführen(schöpfer, prüfer, bis_text("E2E mit-Block (MitRahmen): Diagnosen & Fehlerfälle"), ir_vm_prüfer_mit_block_fehlerfälle_prüfen, ausgabe);
+    ir_vm_prüfer_ausführen(schöpfer, prüfer, bis_text("E2E Vereinigungen: Layout, Bit-Uminterpretation, mit-Einbettung, Generik, #!, #ausgabe & Selbst"), ir_vm_prüfer_vereinigung_prüfen, ausgabe);
+    ir_vm_prüfer_ausführen(schöpfer, prüfer, bis_text("E2E Vereinigungen: Diagnosen & Fehlerfälle"), ir_vm_prüfer_vereinigung_fehlerfälle_prüfen, ausgabe);
 }
 
 Prüfung_Ergebnis
@@ -3453,6 +3455,283 @@ ir_vm_prüfer_mit_block_fehlerfälle_prüfen(SPF_schöpfer_t* schöpfer, IR_VM_P
             "Ausführen || () -> G32 { a | R. k | G32 = 5. v | *G32. mit a { v = &k. } ergo *v. }\n",
             NULL),
         "Unbedingter mit-Block muss Zuweisung an nicht-nullbare Variable anerkennen");
+
+    return prüfung_ergebnis_erfolg();
+}
+
+Prüfung_Ergebnis
+ir_vm_prüfer_vereinigung_prüfen(SPF_schöpfer_t* schöpfer, IR_VM_Prüfer* prüfer)
+{
+    (void)prüfer;
+
+    static const char* quelle =
+        "Speicher || #import \"std/speicher.sss\".\n"
+        "Kern     || #import \"std/kern.sss\".\n"
+        "Selbst   || #import \"std/selbst.sss\".\n"
+        "mit Kern.\n"
+        "mit Speicher/{TypGröße; TypAusrichtung}.\n"
+        "\n"
+        "Leer || vereinigung { }\n"
+        "\n"
+        "#marke bit_darstellung\n"
+        "ZahlBits || vereinigung\n"
+        "{\n"
+        "    #marke roh\n"
+        "    ganz  | N32.\n"
+        "    komma | D32.\n"
+        "    bytes | [4]N8.\n"
+        "}\n"
+        "\n"
+        "impl Gleich für ZahlBits\n"
+        "{\n"
+        "    IstGleich || (*ego; andere | *Ego) -> Bool { ergo ego/ganz == andere/ganz. }\n"
+        "}\n"
+        "\n"
+        "Kennung || vertrag { Wert || (*ego) -> N32. }\n"
+        "impl Kennung für ZahlBits { Wert || (*ego) -> N32 { ergo ego/ganz. } }\n"
+        "\n"
+        "Ungerade || vereinigung { a | [5]N8. b | N32. }\n"
+        "LangU    || vereinigung { a | [9]N8. b | N64. }\n"
+        "\n"
+        "## Schablone in Vereinigung eingebettet\n"
+        "Vek2Felder || schablone { x, y | D32. }\n"
+        "Vek2 || vereinigung\n"
+        "{\n"
+        "    mit xy | Vek2Felder.\n"
+        "    e      | [2]D32.\n"
+        "}\n"
+        "LiesX || (p | *Vek2Felder) -> D32 { ergo p/x. }\n"
+        "\n"
+        "## Vereinigung in Schablone eingebettet (inkl. zweistufiger Einbettung)\n"
+        "Maus || schablone { mx, my | G32. }\n"
+        "EreignisInhalt || vereinigung\n"
+        "{\n"
+        "    taste    | N32.\n"
+        "    mit maus | Maus.\n"
+        "}\n"
+        "Ereignis || schablone\n"
+        "{\n"
+        "    art        | N32.\n"
+        "    mit inhalt | EreignisInhalt.\n"
+        "}\n"
+        "LiesTaste || (u | *EreignisInhalt) -> N32 { ergo u/taste. }\n"
+        "\n"
+        "## Generisch + #wenn in Vereinigung\n"
+        "Paar[A; B] || vereinigung\n"
+        "{\n"
+        "    a | A.\n"
+        "    b | B.\n"
+        "    #wenn wahr { c | N8. }\n"
+        "    sonst      { d | [128]N8. }\n"
+        "}\n"
+        "\n"
+        "## Pragmatisch: Vereinigung mit nicht-nullbarem Zeigerfeld\n"
+        "MitZeiger || vereinigung\n"
+        "{\n"
+        "    zgr  | *G32.\n"
+        "    zahl | N64.\n"
+        "}\n"
+        "\n"
+        "MitParam || (mit z | *ZahlBits) -> N32 { ergo ganz. }\n"
+        "\n"
+        "EinsBits || () -> ZahlBits { ergo { /komma = 1,0 }. }\n"
+        "\n"
+        "Ausführen || () -> G32\n"
+        "{\n"
+        "    ## 1. Layout: Größe & Ausrichtung\n"
+        "    annahme(TypGröße(Leer) == 0 ∧ TypAusrichtung(Leer) == 1).\n"
+        "    annahme(TypGröße(ZahlBits) == 4 ∧ TypAusrichtung(ZahlBits) == 4).\n"
+        "    annahme(TypGröße(Ungerade) == 8 ∧ TypAusrichtung(Ungerade) == 4).\n"
+        "    annahme(TypGröße(LangU) == 16 ∧ TypAusrichtung(LangU) == 8).\n"
+        "    annahme(TypGröße(Vek2) == 8 ∧ TypAusrichtung(Vek2) == 4).\n"
+        "    annahme(TypGröße(Ereignis) == 12 ∧ TypAusrichtung(Ereignis) == 4).\n"
+        "\n"
+        "    ## 2. Bit-Uminterpretation, Vertrag, *dyn & mit-Anweisung/-Parameter\n"
+        "    z | ZahlBits = { /komma = 1,0 }.\n"
+        "    annahme(z/ganz == 16b3f800000).\n"
+        "    annahme(z/bytes[0] == 0 ∧ z/bytes[1] == 0 ∧ z/bytes[2] == 128 ∧ z/bytes[3] == 63).\n"
+        "    z2 | ZahlBits = { /ganz = 16b3f800000 }.\n"
+        "    annahme(z == z2).\n"
+        "    d | *dyn Kennung = &z.\n"
+        "    annahme(d/Wert() == 16b3f800000).\n"
+        "    annahme(MitParam(&z) == 16b3f800000).\n"
+        "    {\n"
+        "        mit z.\n"
+        "        annahme(ganz == 16b3f800000).\n"
+        "    }\n"
+        "\n"
+        "    ## 3. Deterministische Restbytes bei Literal-Neuzuweisung\n"
+        "    p | Paar[N64; N8] = { /a = 16bFFFFFFFFFFFFFFFF }.\n"
+        "    annahme(TypGröße(Paar[N64; N8]) == 8).\n"
+        "    p = { /b = 16b42 }.\n"
+        "    annahme(p/a == 16b42 ∧ p/c == 16b42).\n"
+        "\n"
+        "    ## 4. mit-Einbettung in beide Richtungen + Zeigerumwandlung\n"
+        "    v | Vek2 = { /x = 3,0; /y = 4,0 }.\n"
+        "    annahme(v/e[0] == 3,0 ∧ v/e[1] == 4,0).\n"
+        "    annahme(LiesX(&v) == 3,0).\n"
+        "    v/e[1] = 7,0.\n"
+        "    annahme(v/y == 7,0).\n"
+        "\n"
+        "    ev | Ereignis = { /art = 1; /taste = 65 }.\n"
+        "    annahme(ev/art == 1 ∧ ev/taste == 65 ∧ LiesTaste(&ev) == 65).\n"
+        "    ev = { /art = 2; /mx = 10; /my = 20 }.\n"
+        "    annahme(ev/art == 2 ∧ ev/mx == 10 ∧ ev/my == 20).\n"
+        "\n"
+        "    ## 5. Pragmatisches Zeigerfeld + Zuweisung vor dem Lesen + absturzfreies #ausgabe\n"
+        "    zahl_wert | G32 = 99.\n"
+        "    mz | MitZeiger.\n"
+        "    mz/zgr = &zahl_wert.\n"
+        "    annahme(*mz/zgr == 99).\n"
+        "    mz_null | MitZeiger = { /zahl = 0 }.\n"
+        "    #ausgabe mz_null\n"
+        "    #ausgabe z\n"
+        "\n"
+        "    ## 6. Erstellungszeit (#!)\n"
+        "    ct | ZahlBits = #! EinsBits().\n"
+        "    annahme(ct/ganz == 16b3f800000).\n"
+        "\n"
+        "    ## 7. Selbstwahrnehmung\n"
+        "    info | *Selbst/Symbol = Selbst/Info(ZahlBits).\n"
+        "    annahme(info/größe == 4 ∧ info/ausrichtung == 4).\n"
+        "    annahme(Selbst/HatFeld(ZahlBits; »komma«)).\n"
+        "    annahme(Selbst/HatMarke(ZahlBits; »bit_darstellung«)).\n"
+        "    annahme(Selbst/FeldTyp(ZahlBits; »komma«) == Selbst/Info(D32)).\n"
+        "    bel | Selbst/Beliebig = &z.\n"
+        "    annahme(Selbst/Länge(bel) == 3).\n"
+        "    f0 | Selbst/Beliebig = Selbst/Feld(bel; 0).\n"
+        "    annahme(Selbst/AlsGanzzahl(f0) == 16b3f800000).\n"
+        "    weiche info/art\n"
+        "    {\n"
+        "        /Vereinigung(felder) =>\n"
+        "        {\n"
+        "            annahme(felder/länge == 3).\n"
+        "            annahme(felder[0]/versatz == 0 ∧ felder[1]/versatz == 0 ∧ felder[2]/versatz == 0).\n"
+        "            annahme(felder[0]/marken/länge == 1 ∧ felder[0]/marken[0] == »roh«).\n"
+        "        }\n"
+        "        sonst => { annahme(unwahr). }\n"
+        "    }\n"
+        "\n"
+        "    ergo 0.\n"
+        "}\n";
+
+    QS_e2e_ergebnis_t erg = qs_e2e_isoliert(schöpfer, "e2e_vereinigung.sss", quelle, SPF_SICHERHEIT_DEBUG);
+    TEST_ANNAHME_GL_G32(1, erg.kompilierung_ok, "Vereinigung-Programm muss fehlerfrei kompilieren");
+    TEST_ANNAHME_GL_G32(1, erg.vm_ergebnis.erfolgreich, "Vereinigung-Programm muss fehlerfrei laufen");
+    TEST_ANNAHME_GL_G32(0, (g32)erg.vm_ergebnis.rückgabe_ganz, "Rückgabewert muss 0 sein");
+    TEST_ANNAHME(strstr(erg.ausgabe_text.daten, "MitZeiger [00 00 00 00 00 00 00 00]") != NULL,
+        "#ausgabe auf Vereinigung mit Null-Zeigerfeld muss sichere Hex-Bytes ausgeben");
+    TEST_ANNAHME(strstr(erg.ausgabe_text.daten, "ZahlBits [00 00 80 3f]") != NULL,
+        "#ausgabe auf ZahlBits muss 'ZahlBits [00 00 80 3f]' ausgeben");
+
+    return prüfung_ergebnis_erfolg();
+}
+
+Prüfung_Ergebnis
+ir_vm_prüfer_vereinigung_fehlerfälle_prüfen(SPF_schöpfer_t* schöpfer, IR_VM_Prüfer* prüfer)
+{
+    (void)prüfer;
+
+    // 1. Mehr als ein Feld im Literal
+    TEST_ANNAHME(
+        ir_vm_hat_diagnose_mit_text(schöpfer, "ver_err_zwei.sss",
+            "U || vereinigung { a | N32. b | D32. }\n"
+            "Ausführen || () { u | U = { /a = 1; /b = 2,0 }. }\n",
+            "höchstens ein Feld"),
+        "Vereinigungs-Literal mit zwei Feldern muss Diagnose melden");
+
+    // 2. Konflikt über mit-Einbettung (Schablone + weiteres Feld der Vereinigung)
+    TEST_ANNAHME(
+        ir_vm_hat_diagnose_mit_text(schöpfer, "ver_err_mit_konflikt.sss",
+            "XY || schablone { x, y | D32. }\n"
+            "V || vereinigung { mit xy | XY. e | [2]D32. }\n"
+            "Ausführen || () { v | V = { /x = 1,0; /e = { 2,0; 3,0 } }. }\n",
+            "höchstens ein Feld"),
+        "Widersprüchliches Literal aus eingebetteter Schablone und anderem Feld muss Diagnose melden");
+
+    // 3. Positionales Literal
+    TEST_ANNAHME(
+        ir_vm_hat_diagnose_mit_text(schöpfer, "ver_err_pos.sss",
+            "U || vereinigung { a | N32. b | D32. }\n"
+            "Ausführen || () { u | U = { 1 }. }\n",
+            "benannt"),
+        "Positionales Vereinigungs-Literal muss Diagnose melden");
+
+    // 4. Feldstandard in Vereinigung verboten
+    TEST_ANNAHME(
+        ir_vm_hat_diagnose_mit_text(schöpfer, "ver_err_standard.sss",
+            "U || vereinigung { a | N32 = 5. b | D32. }\n"
+            "Ausführen || () { }\n",
+            "Standardwert"),
+        "Feldstandard in Vereinigung muss Diagnose melden");
+
+    // 5. Kein eingebautes == ohne impl Gleich
+    TEST_ANNAHME(
+        ir_vm_hat_diagnose_mit_text(schöpfer, "ver_err_gleich.sss",
+            "U || vereinigung { a | N32. b | D32. }\n"
+            "Ausführen || () -> Bool { x | U. y | U. ergo x == y. }\n",
+            "Gleich"),
+        "Vergleich auf Vereinigung ohne impl Gleich muss Diagnose melden");
+
+    // 6. Leeres Literal {} bei nicht-nullbarem Feld
+    TEST_ANNAHME(
+        ir_vm_hat_diagnose_mit_text(schöpfer, "ver_err_leer_zeiger.sss",
+            "U || vereinigung { p | *G32. n | N64. }\n"
+            "Ausführen || () { u | U = {}. }\n",
+            NULL),
+        "Leeres Literal {} für Vereinigung mit *G32 muss Diagnose melden");
+
+    // 7. Globale Variable ohne Anfangswert bei nicht-nullbarem Feld
+    TEST_ANNAHME(
+        ir_vm_hat_diagnose_mit_text(schöpfer, "ver_err_global_zeiger.sss",
+            "U || vereinigung { p | *G32. n | N64. }\n"
+            "g | U.\n"
+            "Ausführen || () { }\n",
+            NULL),
+        "Globale Vereinigung mit *G32 ohne Anfangswert muss Diagnose melden");
+
+    // 8. Lokale Variable mit nicht-nullbarem Feld lesen vor Zuweisung
+    TEST_ANNAHME(
+        ir_vm_hat_diagnose_mit_text(schöpfer, "ver_err_lesen_vor_wert.sss",
+            "U || vereinigung { p | *G32. n | N64. }\n"
+            "Ausführen || () -> N64 { u | U. ergo u/n. }\n",
+            "noch keinen Wert"),
+        "Lesen einer Vereinigung mit *G32 vor Zuweisung muss Diagnose melden");
+
+    // 9. Zirkuläre Wert-Abhängigkeit
+    TEST_ANNAHME(
+        ir_vm_hat_diagnose_mit_text(schöpfer, "ver_err_zyklus.sss",
+            "U || vereinigung { a | N32. u | U. }\n"
+            "Ausführen || () { }\n",
+            "Zirkul"),
+        "Selbstenthaltende Vereinigung als Wert muss Zyklus-Diagnose melden");
+
+    // 10. #! mit Vereinigung die Text oder Zeiger enthält
+    TEST_ANNAHME(
+        ir_vm_hat_diagnose_mit_text(schöpfer, "ver_err_comptime_text.sss",
+            "U || vereinigung { a | N64. t | Text. }\n"
+            "Mach || () -> U { ergo { /a = 1 }. }\n"
+            "Ausführen || () { u | U = #! Mach(). }\n",
+            "Text"),
+        "#! mit Vereinigung die ein Text-Feld enthält muss Diagnose melden");
+
+    // 11. weiche mit Schablonen-Muster auf Vereinigung
+    TEST_ANNAHME(
+        ir_vm_hat_diagnose_mit_text(schöpfer, "ver_err_weiche.sss",
+            "U || vereinigung { a | N32. b | D32. }\n"
+            "Ausführen || () -> N32 { u | U. ergo weiche u { { /a } => a. }. }\n",
+            "Schablone"),
+        "Schablonen-Muster in weiche auf Vereinigung muss Diagnose melden");
+
+    // 12. Leere Vereinigung oder Vereinigung mit Text in fremd-Routine
+    TEST_ANNAHME(
+        ir_vm_hat_diagnose_mit_text(schöpfer, "ver_err_fremd_leer.sss",
+            "C || #bibliothek »c«.\n"
+            "Leer || vereinigung { }\n"
+            "fremd C { F || (u | Leer) -> G32. }\n"
+            "Ausführen || () { }\n",
+            "leere Vereinigung"),
+        "Leere Vereinigung als fremd-Wert muss Diagnose melden");
 
     return prüfung_ergebnis_erfolg();
 }

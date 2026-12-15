@@ -625,8 +625,7 @@
         Kopierorte || (*ego; textur | *DxRessource; puffer | *DxRessource; breite | N64; höhe | N64; zeile | N64)
             -> (in_textur | DxKopierOrt; in_puffer | DxKopierOrt)
         {
-            a | DxKopierOrt = { /ressource = textur; /art = 0; /versatz = 0; /format = 0; /breite = 0; /höhe = 0;
-                                /tiefe = 0; /zeile = 0 }.
+            a | DxKopierOrt = { /ressource = textur; /art = 0; /teil_index = 0 }.
             b | DxKopierOrt = { /ressource = puffer; /art = 1; /versatz = 0; /format = 28; /breite = N32(breite);
                                 /höhe = N32(höhe); /tiefe = 1; /zeile = N32(zeile) }.
             ergo a; b.
@@ -779,8 +778,8 @@
             stellenwert | N64 = 1.
             für i | N64(0)..4
             {
-                sicht | DxLeseSicht = { /format = 28; /dimension = 4; /zuordnung = 5768; /füll = 0; /stufe_ab = 0;
-                                        /stufen = 1; /ebene = 0; /stufe_min = 0; /rest = {} }.
+                sicht | DxLeseSicht = { /format = 28; /dimension = 4; /zuordnung = 5768; /stufe_ab = 0;
+                                        /stufen = 1; /ebene = 0; /stufe_min = 0 }.
                 ressource | Option[*DxRessource] = /Nichts.
                 weiche z/bindungen[i]
                 {
@@ -1312,8 +1311,7 @@
             ego/Wechsle(t; 2048).
             ego/Schranke(ziel; 0; 1024).
             liste | *DxListe = ego/Aufnehmen().
-            nach | DxKopierOrt = { /ressource = ziel; /art = 0; /versatz = 0; /format = 0; /breite = 0; /höhe = 0;
-                                   /tiefe = 0; /zeile = 0 }.
+            nach | DxKopierOrt = { /ressource = ziel; /art = 0; /teil_index = 0 }.
             von | DxKopierOrt = nach.
             von/ressource = t/ressource.
             liste/tabelle/CopyTextureRegion(liste; &nach; 0; 0; 0; &von; /Nichts).

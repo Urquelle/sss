@@ -1341,8 +1341,11 @@ sem_deklarationen_registrieren(BIS_speicher_t* speicher, SEM_t* semantik)
                 } break;
 
                 case AST_KNOTEN_DEKLARATION_SCHABLONE:
+                case AST_KNOTEN_DEKLARATION_VEREINIGUNG:
                 {
-                    SEM_datentyp_t* datentyp = sem_datentyp_schablone(speicher, dekl_knoten);
+                    SEM_datentyp_t* datentyp = dekl_knoten->art == AST_KNOTEN_DEKLARATION_VEREINIGUNG
+                        ? sem_datentyp_vereinigung(speicher, dekl_knoten)
+                        : sem_datentyp_schablone(speicher, dekl_knoten);
                     datentyp->ist_generisch_vorlage = (bis_feld_anzahl(deklaration->generik_parameter) > 0);
                     datentyp->modul_zone = semantik->zone;
                     SEM_symbol_t symbol = sem_symbol_datentyp(
@@ -1741,6 +1744,7 @@ sem_symbol_analysieren(BIS_speicher_t* speicher, SEM_t* semantik,
         } break;
 
         case AST_KNOTEN_DEKLARATION_SCHABLONE:
+        case AST_KNOTEN_DEKLARATION_VEREINIGUNG:
         {
             if (bis_feld_anzahl(knoten->deklaration->generik_parameter) == 0)
             {
@@ -2589,7 +2593,9 @@ sem_schablone_analysieren(
         sem_typargumente_vermessen(speicher, semantik, datentyp);
     }
 
+    w32 ist_vereinigung = datentyp->art == SPF_DATENTYP_ART_VEREINIGUNG;
     g64 versatz = 0;
+    g64 max_größe = 0;
     g64 max_ausrichtung = 1;
 
     if (symbol->zone == NULL)
@@ -2599,12 +2605,16 @@ sem_schablone_analysieren(
     SEM_zone_t* z = symbol->zone;
     z->über = semantik->zone;
 
+    BIS_feld_t eigenschaften_liste = ist_vereinigung
+        ? knoten->deklaration->vereinigung.eigenschaften
+        : knoten->deklaration->schablone.eigenschaften;
+
     sem_zone_betreten(speicher, semantik, z);
     {
-        g32 anzahl_elemente = bis_feld_anzahl(knoten->deklaration->schablone.eigenschaften);
+        g32 anzahl_elemente = bis_feld_anzahl(eigenschaften_liste);
         for (g32 i = 0; i < anzahl_elemente; ++i)
         {
-            SYN_knoten_t* eigenschaft = bis_feld_zgr_element(knoten->deklaration->schablone.eigenschaften, i);
+            SYN_knoten_t* eigenschaft = bis_feld_zgr_element(eigenschaften_liste, i);
             g32 anzahl_namen = bis_feld_anzahl(eigenschaft->deklaration->namen);
 
             for (g32 name_idx = 0; name_idx < anzahl_namen; ++name_idx)
@@ -2625,20 +2635,48 @@ sem_schablone_analysieren(
                 {
                     max_ausrichtung = feld_ausrichtung;
                 }
-                versatz = sem_datentyp_ausrichten(versatz, feld_ausrichtung);
+
+                g64 feld_versatz = 0;
+                if (!ist_vereinigung)
+                {
+                    versatz = sem_datentyp_ausrichten(versatz, feld_ausrichtung);
+                    feld_versatz = versatz;
+                }
 
                 if (!sem_datentyp_schablone_eigenschaft_hinzufügen(
-                        speicher, datentyp, feld_dt, versatz, name))
+                        speicher, datentyp, feld_dt, feld_versatz, name))
                 {
                     spf_diagnostik_melden_fehler_eigenschaft_bereits_vorhanden(
                         speicher, semantik->diagnostik, eigenschaft->spanne, name);
                     continue;
                 }
 
-                versatz += feld_dt->größe;
+                if (ist_vereinigung)
+                {
+                    if (feld_dt->größe > max_größe)
+                    {
+                        max_größe = feld_dt->größe;
+                    }
+                }
+                else
+                {
+                    versatz += feld_dt->größe;
+                }
 
                 sem_marken_übernehmen(datentyp, eigenschaft);
-                sem_feldstandard_übernehmen(speicher, semantik, datentyp, eigenschaft, name_idx == 0);
+                if (ist_vereinigung)
+                {
+                    if (name_idx == 0 && Ausdruck_Gültig(eigenschaft->deklaration->initialisierung))
+                    {
+                        spf_diagnostik_melden_fehler_speicher_sicherheit(
+                            speicher, semantik->diagnostik, eigenschaft->deklaration->initialisierung->spanne,
+                            bis_text("Felder einer Vereinigung dürfen keinen Standardwert haben."));
+                    }
+                }
+                else
+                {
+                    sem_feldstandard_übernehmen(speicher, semantik, datentyp, eigenschaft, name_idx == 0);
+                }
                 if (name_idx == 0)
                 {
                     sem_umgebung_als_teil_prüfen(speicher, semantik, feld_dt, eigenschaft->spanne);
@@ -2652,7 +2690,8 @@ sem_schablone_analysieren(
                             speicher, semantik->diagnostik, eigenschaft->spanne,
                             bis_text("mit: »Selbst/Beliebig« lässt sich nicht einbetten."));
                     }
-                    else if (feld_dt->art == SPF_DATENTYP_ART_SCHABLONE && feld_dt != datentyp)
+                    else if ((feld_dt->art == SPF_DATENTYP_ART_SCHABLONE || feld_dt->art == SPF_DATENTYP_ART_VEREINIGUNG) &&
+                             !feld_dt->ist_undurchsichtig && feld_dt != datentyp)
                     {
                         g32 letztes = bis_feld_anzahl(datentyp->schablone.eigenschaften) - 1;
                         SEM_datentyp_schablone_eigenschaft_t* e =
@@ -2663,7 +2702,7 @@ sem_schablone_analysieren(
                     {
                         spf_diagnostik_melden_fehler_mit(
                             speicher, semantik->diagnostik, eigenschaft->spanne,
-                            bis_text("mit: Nur eine andere Schablone kann als Wert eingebettet werden."));
+                            bis_text("mit: Nur eine andere Schablone oder Vereinigung kann als Wert eingebettet werden."));
                     }
                 }
             }
@@ -2674,7 +2713,7 @@ sem_schablone_analysieren(
     sem_einbettung_prüfen_vorab(speicher, semantik, datentyp, knoten->spanne);
 
     datentyp->ausrichtung = max_ausrichtung;
-    datentyp->größe = sem_datentyp_ausrichten(versatz, max_ausrichtung);
+    datentyp->größe = sem_datentyp_ausrichten(ist_vereinigung ? max_größe : versatz, max_ausrichtung);
     datentyp->status = SPF_DATENTYP_STATUS_BEHANDELT;
     datentyp->ist_abgeschlossen = true;
     semantik->zone = aufrufer_zone;
@@ -3865,8 +3904,11 @@ sem_deklaration_analysieren(
         } break;
 
         case AST_KNOTEN_DEKLARATION_SCHABLONE:
+        case AST_KNOTEN_DEKLARATION_VEREINIGUNG:
         {
-            SEM_datentyp_t* datentyp = sem_datentyp_schablone(speicher, knoten);
+            SEM_datentyp_t* datentyp = knoten->art == AST_KNOTEN_DEKLARATION_VEREINIGUNG
+                ? sem_datentyp_vereinigung(speicher, knoten)
+                : sem_datentyp_schablone(speicher, knoten);
             SEM_symbol_t sym = sem_symbol_datentyp(
                 speicher, knoten->spanne, SYM_DATENTYP, SYM_UNBEHANDELT, name, datentyp);
             SEM_symbol_t* reg = sem_registrieren_symbol(speicher, semantik, semantik->zone, name, &sym);
@@ -4112,6 +4154,7 @@ sem_spezifizierung_analysieren(
                 if (!hinter_zeiger && basis_datentyp != NULL &&
                     basis_datentyp->status == SPF_DATENTYP_STATUS_IN_BEHANDLUNG &&
                     (basis_datentyp->art == SPF_DATENTYP_ART_SCHABLONE ||
+                     basis_datentyp->art == SPF_DATENTYP_ART_VEREINIGUNG ||
                      basis_datentyp->art == SPF_DATENTYP_ART_VARIANTE))
                 {
                     spf_diagnostik_melden_fehler_zirkuläre_abhängigkeit(speicher, semantik->diagnostik, knoten->spanne);
@@ -4156,6 +4199,7 @@ sem_spezifizierung_analysieren(
                 if (hinter_zeiger && semantik->layout_tiefe > 0 && basis_datentyp != NULL &&
                     !basis_datentyp->ist_abgeschlossen &&
                     (basis_datentyp->art == SPF_DATENTYP_ART_SCHABLONE ||
+                     basis_datentyp->art == SPF_DATENTYP_ART_VEREINIGUNG ||
                      basis_datentyp->art == SPF_DATENTYP_ART_VARIANTE ||
                      basis_datentyp->art == SPF_DATENTYP_ART_FELD))
                 {
@@ -4252,7 +4296,8 @@ sem_zeigerziel_analysieren(BIS_speicher_t* speicher, SEM_t* semantik, BIS_text_t
         SEM_symbol_t* sym = spf_sem_zone_symbol_suchen(semantik->zone, name, true);
         if (sym != NULL && sym->art == SYM_DATENTYP && sym->status == SYM_UNBEHANDELT && sym->knoten != NULL &&
             sym->datentyp != NULL && !sym->datentyp->ist_generisch_vorlage &&
-            (sym->datentyp->art == SPF_DATENTYP_ART_SCHABLONE || sym->datentyp->art == SPF_DATENTYP_ART_VARIANTE))
+            (sym->datentyp->art == SPF_DATENTYP_ART_SCHABLONE || sym->datentyp->art == SPF_DATENTYP_ART_VEREINIGUNG ||
+             sym->datentyp->art == SPF_DATENTYP_ART_VARIANTE))
         {
             sem_layout_aufschieben(speicher, semantik, sym->datentyp);
             return sym;
@@ -4301,6 +4346,7 @@ sem_datentyp_abschließen(
     switch (datentyp->art)
     {
         case SPF_DATENTYP_ART_SCHABLONE:
+        case SPF_DATENTYP_ART_VEREINIGUNG:
         {
             SEM_symbol_t* typ_sym = datentyp->symbol != NULL ? datentyp->symbol : symbol;
             sem_schablone_analysieren(speicher, semantik, typ_sym, datentyp->deklaration, basis_eines_zeigers);
@@ -4796,7 +4842,8 @@ sem_ist_nutzdaten_variante(SEM_datentyp_t* dt)
 static w32
 sem_ist_aggregat_ohne_vergleich(SEM_datentyp_t* dt)
 {
-    return dt != NULL && (dt->art == SPF_DATENTYP_ART_SCHABLONE || dt->art == SPF_DATENTYP_ART_FELD ||
+    return dt != NULL && (dt->art == SPF_DATENTYP_ART_SCHABLONE || dt->art == SPF_DATENTYP_ART_VEREINIGUNG ||
+                          dt->art == SPF_DATENTYP_ART_FELD ||
                           dt->art == SPF_DATENTYP_ART_DYN || sem_datentyp_ist_dyn_zeiger(dt));
 }
 
@@ -4818,6 +4865,12 @@ sem_aggregat_vergleich_melden(BIS_speicher_t* speicher, SEM_t* semantik, SYN_kno
         text = gleichheit
             ? "Schablonen lassen sich nur vergleichen, wenn sie 'Gleich' implementieren."
             : "Schablonen lassen sich nur ordnen, wenn sie 'Ordnung' implementieren.";
+    }
+    else if (dt->art == SPF_DATENTYP_ART_VEREINIGUNG)
+    {
+        text = gleichheit
+            ? "Vereinigungen lassen sich nur vergleichen, wenn sie 'Gleich' implementieren."
+            : "Vereinigungen lassen sich nur ordnen, wenn sie 'Ordnung' implementieren.";
     }
     else if (dt->art == SPF_DATENTYP_ART_FELD)
     {
@@ -5188,9 +5241,10 @@ sem_ausdruck_analysieren_kern(
 static void
 sem_einbettung_anpassen(BIS_speicher_t* speicher, SEM_t* semantik, SYN_knoten_t* knoten, SEM_datentyp_t* erwartet);
 
-// Grund, warum ein Typ nicht aus '#!' ins Programm übernommen werden kann; NULL, wenn er keine Adresse enthält
+// Grund, warum ein Typ nicht aus '#!' ins Programm übernommen werden kann; NULL, wenn er keine Adresse enthält.
+// Mit `in_vereinigung` ist auch `Text` verboten, weil nicht feststeht, ob das Text-Feld aktiv ist.
 static const char*
-sem_comptime_adresse_suchen(SEM_datentyp_t* dt)
+sem_comptime_adresse_suchen_intern(SEM_datentyp_t* dt, w32 in_vereinigung)
 {
     const char* zeiger = "'#!' kann keine Adresse in das Programm übernehmen: Der Ergebnistyp enthält einen Zeiger, eine Sicht oder einen '*dyn'-Wert.";
     if (dt == NULL)
@@ -5199,6 +5253,10 @@ sem_comptime_adresse_suchen(SEM_datentyp_t* dt)
     }
     switch (dt->art)
     {
+        case SPF_DATENTYP_ART_TEXT:
+            return in_vereinigung
+                ? "'#!' kann keine Vereinigung mit einem 'Text'-Feld übernehmen (Zeiger im Text)."
+                : NULL;
         case SPF_DATENTYP_ART_ROUTINE:
             return "'#!' kann keinen Routinenwert in das Programm übernehmen.";
         case SPF_DATENTYP_ART_ZEIGER:
@@ -5206,19 +5264,21 @@ sem_comptime_adresse_suchen(SEM_datentyp_t* dt)
         case SPF_DATENTYP_ART_VERTRAG:
             return zeiger;
         case SPF_DATENTYP_ART_FELD:
-            return dt->feld.anzahl < 0 ? zeiger : sem_comptime_adresse_suchen(dt->feld.basis);
+            return dt->feld.anzahl < 0 ? zeiger : sem_comptime_adresse_suchen_intern(dt->feld.basis, in_vereinigung);
         case SPF_DATENTYP_ART_SCHABLONE:
+        case SPF_DATENTYP_ART_VEREINIGUNG:
         {
             if (dt->ist_undurchsichtig)
             {
                 return zeiger;
             }
+            w32 union_flag = in_vereinigung || dt->art == SPF_DATENTYP_ART_VEREINIGUNG;
             g32 anzahl = bis_feld_anzahl(dt->schablone.eigenschaften);
             for (g32 i = 0; i < anzahl; ++i)
             {
                 SEM_datentyp_schablone_eigenschaft_t* e =
                     bis_feld_zgr_element(dt->schablone.eigenschaften, i);
-                const char* grund = e != NULL ? sem_comptime_adresse_suchen(e->datentyp) : NULL;
+                const char* grund = e != NULL ? sem_comptime_adresse_suchen_intern(e->datentyp, union_flag) : NULL;
                 if (grund != NULL)
                 {
                     return grund;
@@ -5232,15 +5292,15 @@ sem_comptime_adresse_suchen(SEM_datentyp_t* dt)
             for (g32 i = 0; i < anzahl; ++i)
             {
                 SEM_datentyp_variante_eintrag_t* e = bis_feld_zgr_element(dt->variante.einträge, i);
-                const char* grund = sem_comptime_adresse_suchen(e->einzel_typ);
+                const char* grund = sem_comptime_adresse_suchen_intern(e->einzel_typ, in_vereinigung);
                 g32 t_anz = e->art == SYN_VARIANTE_EINTRAG_TUPEL ? bis_feld_anzahl(e->tupel_typen) : 0;
                 for (g32 k = 0; k < t_anz && grund == NULL; ++k)
                 {
-                    grund = sem_comptime_adresse_suchen(*(SEM_datentyp_t**)bis_feld_zgr_element(e->tupel_typen, k));
+                    grund = sem_comptime_adresse_suchen_intern(*(SEM_datentyp_t**)bis_feld_zgr_element(e->tupel_typen, k), in_vereinigung);
                 }
                 if (grund == NULL)
                 {
-                    grund = sem_comptime_adresse_suchen(e->felder_schablone);
+                    grund = sem_comptime_adresse_suchen_intern(e->felder_schablone, in_vereinigung);
                 }
                 if (grund != NULL)
                 {
@@ -5252,6 +5312,12 @@ sem_comptime_adresse_suchen(SEM_datentyp_t* dt)
         default:
             return NULL;
     }
+}
+
+static const char*
+sem_comptime_adresse_suchen(SEM_datentyp_t* dt)
+{
+    return sem_comptime_adresse_suchen_intern(dt, false);
 }
 
 // Systemsymbol zu 'wahr', 'unwahr' oder 'nichts', sonst NULL
@@ -5974,6 +6040,7 @@ sem_ausdruck_analysieren_kern(
                     // Schablone oder Variante: `Negierbar/Negiere` (sss-59j)
                     SEM_impl_eintrag_t* neg_imp = NULL;
                     SEM_impl_methode_t* neg_m = (operand->datentyp->art == SPF_DATENTYP_ART_SCHABLONE ||
+                                                 operand->datentyp->art == SPF_DATENTYP_ART_VEREINIGUNG ||
                                                  operand->datentyp->art == SPF_DATENTYP_ART_VARIANTE)
                         ? sem_vertrag_methode_nach_name_suchen(
                               speicher, semantik, operand->datentyp, bis_text("Negierbar"), NULL, false,
@@ -6116,6 +6183,7 @@ sem_ausdruck_analysieren_kern(
 
             // Operator-Ueberladung ueber Standard-Vertraege (Addierbar, Subtrahierbar, Multiplizierbar, Dividierbar, Gleich, Ordnung)
             if (links->datentyp->art == SPF_DATENTYP_ART_SCHABLONE ||
+                links->datentyp->art == SPF_DATENTYP_ART_VEREINIGUNG ||
                 links->datentyp->art == SPF_DATENTYP_ART_VARIANTE ||
                 links->datentyp->art == SPF_DATENTYP_ART_GENERIK_PARAM)
             {
@@ -6233,7 +6301,8 @@ sem_ausdruck_analysieren_kern(
                 }
 
                 // Nichts passt: sagen, was fehlt (eine Schablone hat keine eingebauten Operatoren)
-                if (v_name != NULL && links->datentyp->art == SPF_DATENTYP_ART_SCHABLONE &&
+                if (v_name != NULL &&
+                    (links->datentyp->art == SPF_DATENTYP_ART_SCHABLONE || links->datentyp->art == SPF_DATENTYP_ART_VEREINIGUNG) &&
                     Datentyp_Gültig(rechts->datentyp))
                 {
                     BIS_text_t text = sem_texte_verbinden(speicher, bis_text("Für den Operator fehlt ein 'impl' auf '"),
@@ -7245,7 +7314,7 @@ sem_ausdruck_analysieren_kern(
 
             sem_datentyp_abschließen(speicher, semantik, ziel_dt->symbol, ziel_dt, false);
 
-            if (ziel_dt->art == SPF_DATENTYP_ART_SCHABLONE)
+            if (ziel_dt->art == SPF_DATENTYP_ART_SCHABLONE || ziel_dt->art == SPF_DATENTYP_ART_VEREINIGUNG)
             {
                 basis = sem_einbettung_pfad(speicher, semantik, basis, name, eigenschaft->spanne);
                 ausdruck->eigenschaft.basis = basis;
@@ -7686,13 +7755,15 @@ sem_ausdruck_analysieren_kern(
             // `[]T` und `Text` sind Verbunde { daten; länge } und werden mit genau diesen Namen gebaut
             w32 ist_slice_ziel = (ziel_dt->art == SPF_DATENTYP_ART_FELD && ziel_dt->feld.anzahl == -1)
                 || ziel_dt->art == SPF_DATENTYP_ART_TEXT;
-            if (ausdruck->kompositum.ist_benamt && ziel_dt->art != SPF_DATENTYP_ART_SCHABLONE && !ist_slice_ziel)
+            if (ausdruck->kompositum.ist_benamt &&
+                ziel_dt->art != SPF_DATENTYP_ART_SCHABLONE && ziel_dt->art != SPF_DATENTYP_ART_VEREINIGUNG &&
+                !ist_slice_ziel)
             {
                 spf_diagnostik_melden_fehler_benamte_eigenschaft(speicher, semantik->diagnostik, knoten->spanne);
                 return;
             }
 
-            if (ziel_dt->art == SPF_DATENTYP_ART_SCHABLONE)
+            if (ziel_dt->art == SPF_DATENTYP_ART_SCHABLONE || ziel_dt->art == SPF_DATENTYP_ART_VEREINIGUNG)
             {
                 sem_datentyp_abschließen(speicher, semantik, ziel_dt->symbol, ziel_dt, false);
                 sem_einbettung_kompositum_gruppieren(speicher, semantik, knoten, ziel_dt);
@@ -7703,6 +7774,28 @@ sem_ausdruck_analysieren_kern(
             {
                 spf_diagnostik_melden_fehler_sicht_aus_liste(speicher, semantik->diagnostik, knoten->spanne);
                 return;
+            }
+            if (ziel_dt->art == SPF_DATENTYP_ART_VEREINIGUNG)
+            {
+                if (anzahl > 0 && !ausdruck->kompositum.ist_benamt)
+                {
+                    spf_diagnostik_melden_fehler_speicher_sicherheit(
+                        speicher, semantik->diagnostik, knoten->spanne,
+                        bis_text("In einem Vereinigungs-Literal muss das Feld benannt werden ('{ /feld = wert }')."));
+                    return;
+                }
+                if (anzahl > 1)
+                {
+                    spf_diagnostik_melden_fehler_speicher_sicherheit(
+                        speicher, semantik->diagnostik, knoten->spanne,
+                        bis_text("In einem Vereinigungs-Literal darf höchstens ein Feld angegeben werden."));
+                    return;
+                }
+                if (anzahl == 0 && !sem_datentyp_nullbar(ziel_dt, true))
+                {
+                    sem_fehler_wert_fehlt(speicher, semantik, knoten->spanne, "Ein Feld der Vereinigung",
+                        ziel_dt->symbol != NULL ? ziel_dt->symbol->name : bis_text(""));
+                }
             }
             BIS_tabelle_t* gesehene_felder = bis_tabelle_erstellen(speicher);
             bis_tabelle_init(speicher, gesehene_felder, 16);
@@ -8615,7 +8708,9 @@ sem_anweisung_analysieren_kern(
             SEM_datentyp_t* erwartet = NULL;
 
             if (Datentyp_Gültig(links->datentyp) &&
-                (links->datentyp->art == SPF_DATENTYP_ART_SCHABLONE || links->datentyp->art == SPF_DATENTYP_ART_VARIANTE) &&
+                (links->datentyp->art == SPF_DATENTYP_ART_SCHABLONE ||
+                 links->datentyp->art == SPF_DATENTYP_ART_VEREINIGUNG ||
+                 links->datentyp->art == SPF_DATENTYP_ART_VARIANTE) &&
                 anweisung->zuweisung.op != NULL && anweisung->zuweisung.op->art != SPF_GLIED_ZUWEISUNG)
             {
                 // `a += b` ruft den überladenen Operator (sss-59j)
@@ -9209,6 +9304,10 @@ sem_verweise_generik_typ(SEM_t* semantik, SYN_knoten_t* knoten)
     else if (knoten->art == AST_KNOTEN_DEKLARATION_SCHABLONE)
     {
         sem_verweise_felder(semantik, knoten->deklaration->schablone.eigenschaften, generik);
+    }
+    else if (knoten->art == AST_KNOTEN_DEKLARATION_VEREINIGUNG)
+    {
+        sem_verweise_felder(semantik, knoten->deklaration->vereinigung.eigenschaften, generik);
     }
 }
 

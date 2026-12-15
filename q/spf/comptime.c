@@ -135,6 +135,10 @@ comptime_knoten_sammeln(BIS_speicher_t* speicher, SYN_knoten_t* knoten, SPF_comp
             {
                 comptime_feld_sammeln(speicher, d->schablone.eigenschaften, liste);
             }
+            if (knoten->art == AST_KNOTEN_DEKLARATION_VEREINIGUNG)
+            {
+                comptime_feld_sammeln(speicher, d->vereinigung.eigenschaften, liste);
+            }
         } break;
 
         case AST_KNOTEN_KATEGORIE_AUSDRUCK:
@@ -239,6 +243,7 @@ comptime_ist_zusammengesetzt(SEM_datentyp_t* dt)
 {
     return dt != NULL &&
         (dt->art == SPF_DATENTYP_ART_SCHABLONE ||
+         dt->art == SPF_DATENTYP_ART_VEREINIGUNG ||
          dt->art == SPF_DATENTYP_ART_FELD ||
          (dt->art == SPF_DATENTYP_ART_VARIANTE && dt->variante.hat_payload));
 }
@@ -403,6 +408,31 @@ comptime_wert_lesen(SPF_comptime_leser_t* l, SEM_datentyp_t* dt, g64 versatz)
     if (dt->art == SPF_DATENTYP_ART_SCHABLONE)
     {
         return comptime_schablone_lesen(l, dt, versatz);
+    }
+    if (dt->art == SPF_DATENTYP_ART_VEREINIGUNG)
+    {
+        // Rohe Bytes der Vereinigung übernehmen (Zeiger/Text wurden bereits in der Semantik ausgeschlossen)
+        g64 rest = dt->größe;
+        g64 pos = versatz;
+        while (rest >= 8)
+        {
+            if (!comptime_skalar_lesen(l, SPF_IR_TYP_N64, pos))
+            {
+                return false;
+            }
+            pos += 8;
+            rest -= 8;
+        }
+        while (rest > 0)
+        {
+            if (!comptime_skalar_lesen(l, SPF_IR_TYP_N8, pos))
+            {
+                return false;
+            }
+            pos += 1;
+            rest -= 1;
+        }
+        return true;
     }
     if (dt->art == SPF_DATENTYP_ART_FELD)
     {

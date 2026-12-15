@@ -99,6 +99,10 @@ lsp_prüfer_alle_prüfungen_ausführen(
         schöpfer, prüfer,
         bis_text("LSP #einbetten (Standard-Asset, In-Memory-Overlay, Hover & fehlende Datei)"),
         lsp_prüfer_einbetten_prüfen, ausgabe);
+    lsp_prüfer_prüfung_ausführen(
+        schöpfer, prüfer,
+        bis_text("LSP Vereinigung (Hover, DocumentSymbol, Completion & Diagnose)"),
+        lsp_prüfer_vereinigung_prüfen, ausgabe);
 }
 
 // Hilfsfunktion: extrahiert den JSON-Körper aus einem Content-Length-Frame
@@ -2379,6 +2383,74 @@ lsp_prüfer_einbetten_prüfen(SPF_schöpfer_t* schöpfer, LSP_Prüfer* prüfer)
         TEST_ANNAHME(dliste != NULL && dliste->art == BIS_JSON_FELD && bis_json_feld_anzahl(dliste) >= 1,
             "Fehlende Datei bei #einbetten muss im LSP eine Diagnose liefern");
     }
+
+    spf_lsp_server_zerstören(&server);
+    bis_speicher_arena_zerstören(&sp);
+    return prüfung_ergebnis_erfolg();
+}
+
+Prüfung_Ergebnis
+lsp_prüfer_vereinigung_prüfen(SPF_schöpfer_t* schöpfer, LSP_Prüfer* prüfer)
+{
+    (void)prüfer;
+    BIS_speicher_t sp = bis_speicher_arena(BIS_SPEICHER_MERKMAL_0);
+    SPF_lsp_server_t server;
+    spf_lsp_server_init(&server, schöpfer->bs, 1);
+    qs_lsp_senden(&sp, &server, "{\"jsonrpc\":\"2.0\",\"id\":1,\"method\":\"initialize\",\"params\":{}}");
+
+    const char* uri = "file:///virt/vereinigung_lsp.sss";
+    static const char* q =
+        "ZahlBits || vereinigung\n"
+        "{\n"
+        "    ganz  | N32.\n"
+        "    komma | D32.\n"
+        "}\n"
+        "Ausführen || () -> N32\n"
+        "{\n"
+        "    z | ZahlBits = { /komma = 1,0 }.\n"
+        "    ergo z/ganz.\n"
+        "}\n";
+    BIS_json_wert_t* dliste = qs_lsp_öffnen_diagnosen(&sp, &server, uri, q);
+    TEST_ANNAHME(dliste != NULL && dliste->art == BIS_JSON_FELD && bis_json_feld_anzahl(dliste) == 0,
+        "Gültige Vereinigung darf im LSP keine Diagnosen melden");
+
+    char req[1024];
+    // Hover auf ZahlBits (Zeile 7, Spalte 10)
+    snprintf(req, sizeof(req),
+        "{\"jsonrpc\":\"2.0\",\"id\":2,\"method\":\"textDocument/hover\","
+        "\"params\":{\"textDocument\":{\"uri\":\"%s\"},\"position\":{\"line\":7,\"character\":10}}}", uri);
+    BIS_json_wert_t* hover = qs_lsp_senden(&sp, &server, req);
+    BIS_text_t hover_val = bis_json_text_wert(
+        bis_json_objekt_feld(bis_json_objekt_feld(bis_json_objekt_feld(hover, "result"), "contents"), "value"));
+    TEST_ANNAHME(qs_text_enthält(hover_val, "vereinigung") && qs_text_enthält(hover_val, "ZahlBits"),
+        "Hover auf Vereinigung muss 'vereinigung' und den Namen zeigen");
+
+    // DocumentSymbol enthält ZahlBits mit Kindern ganz & komma
+    snprintf(req, sizeof(req),
+        "{\"jsonrpc\":\"2.0\",\"id\":3,\"method\":\"textDocument/documentSymbol\","
+        "\"params\":{\"textDocument\":{\"uri\":\"%s\"}}}", uri);
+    BIS_json_wert_t* syms = qs_lsp_senden(&sp, &server, req);
+    BIS_json_wert_t* sym_res = bis_json_objekt_feld(syms, "result");
+    TEST_ANNAHME(sym_res != NULL && sym_res->art == BIS_JSON_FELD && bis_json_feld_anzahl(sym_res) >= 2,
+        "documentSymbol muss ZahlBits und Ausführen enthalten");
+
+    // Completion nach z/ (Zeile 8, Spalte 11)
+    snprintf(req, sizeof(req),
+        "{\"jsonrpc\":\"2.0\",\"id\":4,\"method\":\"textDocument/completion\","
+        "\"params\":{\"textDocument\":{\"uri\":\"%s\"},\"position\":{\"line\":8,\"character\":11}}}", uri);
+    BIS_json_wert_t* comp = qs_lsp_senden(&sp, &server, req);
+    BIS_json_wert_t* items = bis_json_objekt_feld(bis_json_objekt_feld(comp, "result"), "items");
+    TEST_ANNAHME(qs_completion_hat_label(items, "ganz") && qs_completion_hat_label(items, "komma"),
+        "Completion auf Vereinigung muss beide Felder anbieten");
+
+    // Fehlerdiagnose im LSP (zwei Felder im Literal)
+    const char* err_uri = "file:///virt/vereinigung_err_lsp.sss";
+    static const char* q_err =
+        "U || vereinigung { a | N32. b | D32. }\n"
+        "Ausführen || () { u | U = { /a = 1; /b = 2,0 }. }\n";
+    BIS_json_wert_t* err_d = qs_lsp_öffnen_diagnosen(&sp, &server, err_uri, q_err);
+    TEST_ANNAHME(err_d != NULL && err_d->art == BIS_JSON_FELD && bis_json_feld_anzahl(err_d) >= 1,
+        "Ungültiges Vereinigungs-Literal muss im LSP eine Diagnose liefern");
 
     spf_lsp_server_zerstören(&server);
     bis_speicher_arena_zerstören(&sp);

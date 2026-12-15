@@ -10,6 +10,7 @@ sidebar:
 | Keyword | Literally | Meaning |
 |---|---|---|
 | `schablone` | template | struct |
+| `vereinigung` | union | untagged union (shared memory at offset `0`) |
 | `variante` | variant | enum or tagged union |
 | `vertrag` | contract | trait, interface |
 | `impl` | | implementation block |

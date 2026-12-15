@@ -6,6 +6,14 @@ Das Format orientiert sich an [Keep a Changelog](https://keepachangelog.com/de/1
 
 ## [Unreleased]
 
+## [0.35.0] - 2026-12-15
+
+### Hinzugefügt
+- **Vereinigungen (`vereinigung`, `sss-8zx`, `k/vereinigung.md`):** Neuer Deklarationstyp für rohe Speicherüberlagerungen ohne Kennzahl (C17-kompatible `union`: alle Felder liegen an Versatz `0`, Größe ist das ausgerichtete Maximum der Felder). Unterstützt Generics (`Paar[A; B]`), `#wenn`, `#marke`, `impl`/Verträge/`*dyn`, `mit` (Anweisung, Parameter sowie `mit`-Einbettung in beide Richtungen — `vereinigung` in `schablone` und `schablone`/`vereinigung` in `vereinigung` inkl. flacher Initialisierung und Zeigerumwandlung). Pragmatisches Sicherheitsmodell: alle vollständigen Werttypen sind als Felder erlaubt; Kompositum-Literale nehmen höchstens ein benanntes Feld (`{ /komma = 1,0 }`) und nullen vorher alle Restbytes; Null-Initialisierung (`u | U.`, `{}`) gilt, wenn alle Felder nullbar sind (sonst `{ /feld = wert }`, Zuweisung vor dem Lesen oder `undefiniert`); keine Feldstandards und kein eingebautes `==`/`!=` (eigene Vergleiche über `impl Gleich`). `#ausgabe` gibt sicher Typname und rohe Hex-Bytes aus (`ZahlBits [00 00 80 3f]`) ohne inaktive Felder zu dereferenzieren; `#!` übernimmt reine Daten-Vereinigungen ohne Zeiger/`Text`; `fremd` unterstützt Übergabe per Zeiger und Wert nach Win64- und SysV-x86-64-ABI, `--dekl` erzeugt `typedef union` + `union { ... };`; `std/selbst.sss` ergänzt `Art/Vereinigung` (inkl. `HatFeld`, `FeldTyp`, `Länge`, `Feld`); `hlsl.c` meldet eine klare Diagnose; vollständige LSP- und Syntaxhervorhebungs-Unterstützung (inkl. VS Code TextMate-Grammatik). Beispiel `d/beispiel_vereinigung.sss`, Prüfungen in `t/ir_vm_prüfungen.c`, `t/x64_prüfungen.c`, `t/fremd_prüfungen.c` und `t/lsp_prüfungen.c`.
+
+### Geändert
+- **Standardbibliothek (`d/std/grafik/d3d12_system.sss`, `d/std/grafik/d3d12.sss`, `d/std/fenster_x11_system.sss`):** `DxSchranke` (`D3D12_RESOURCE_BARRIER`), `DxKopierOrt` (`D3D12_TEXTURE_COPY_LOCATION`), `DxLeseSicht` (`D3D12_SHADER_RESOURCE_VIEW_DESC`, ohne manuelle `füll`-/`rest`-Felder) und `X11Ereignis` (`XEvent`) nutzen nun echte `vereinigung`-Typen mit `mit`-Einbettung, verifiziert gegen die echten Windows-SDK-Header (`d3d12.h`).
+
 ## [0.34.0] - 2026-12-15
 
 ### Hinzugefügt

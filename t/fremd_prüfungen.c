@@ -247,6 +247,7 @@ fremd_prüfer_alle_prüfungen_ausführen(SPF_schöpfer_t* schöpfer, Fremd_Prüf
     fremd_prüfer_prüfung_ausführen(schöpfer, prüfer, bis_text("Fremd: Export-Laufzeit (einmaliges __init, lazy Fäden, Aufräumhook)"), fremd_prüfer_export_laufzeit_prüfen, ausgabe);
     fremd_prüfer_prüfung_ausführen(schöpfer, prüfer, bis_text("Fremd: Export nativ (--bib DLL/.lib, -c statisch, 2. Faden, SysV & Grenzen)"), fremd_prüfer_export_nativ_prüfen, ausgabe);
     fremd_prüfer_prüfung_ausführen(schöpfer, prüfer, bis_text("Fremd: Export --dekl (C-Header mit structs, Varianten, Option & Clang-Bau)"), fremd_prüfer_export_dekl_prüfen, ausgabe);
+    fremd_prüfer_prüfung_ausführen(schöpfer, prüfer, bis_text("Fremd: Vereinigungen per Zeiger, Wert (ABI nativ & VM) & --dekl C-union"), fremd_prüfer_vereinigung_und_dekl_prüfen, ausgabe);
 }
 
 // Schablonen als Wert (k/ffi.md 5.4), nativ: Größen 1 bis 24 Byte mit Ganzzahlen, float, double und gemischt,
@@ -2605,4 +2606,181 @@ fremd_prüfer_export_dekl_prüfen(SPF_schöpfer_t* schöpfer, Fremd_Prüfer* pr�
 }
 
 // C-Funktionszeiger: C-Bibliothek, Programme und Prüfungen (nutzt die Helfer von oben)
+Prüfung_Ergebnis
+fremd_prüfer_vereinigung_und_dekl_prüfen(SPF_schöpfer_t* schöpfer, Fremd_Prüfer* prüfer)
+{
+    (void)schöpfer;
+    (void)prüfer;
+    BIS_speicher_t sp = bis_speicher_arena(BIS_SPEICHER_MERKMAL_0);
+    BIS_betriebssystem_t bs = bis_bs();
+
+    // 1. C-Bibliothek mit echten C-Unions (4, 8, 16, 24 Byte, Zeiger und Wert)
+    static const char* c_quelle =
+        "#include <stdint.h>\n"
+        "#if defined(_WIN32)\n#define E __declspec(dllexport)\n#else\n#define E\n#endif\n"
+        "typedef union { uint32_t u; float f; } U4;\n"
+        "typedef union { uint64_t u; double d; } U8;\n"
+        "typedef union { double d[2]; struct { uint64_t a; uint64_t b; } p; } U16;\n"
+        "typedef union { uint64_t w[3]; double d[3]; } U24;\n"
+        "E uint32_t qs_u4_bits(U4 x) { return x.u; }\n"
+        "E U4 qs_u4_bau(float f) { U4 x; x.f = f; return x; }\n"
+        "E double qs_u8_plus(U8 x) { return x.d + 1.0; }\n"
+        "E uint64_t qs_u16_sum(U16 x) { return x.p.a + x.p.b; }\n"
+        "E U16 qs_u16_bau(uint64_t a, uint64_t b) { U16 x; x.p.a = a; x.p.b = b; return x; }\n"
+        "E uint64_t qs_u24_sum(U24 x) { return x.w[0] + x.w[1] + x.w[2]; }\n"
+        "E void qs_u4_setzen(U4* p, float f) { p->f = f; }\n";
+
+    static const char* sss_vorlage =
+        "Q || #bibliothek »./qs_fremd_u.obj«.\n"
+        "U4  || vereinigung { u | N32. f | D32. }\n"
+        "U8  || vereinigung { u | N64. d | D64. }\n"
+        "P16 || schablone   { a, b | N64. }\n"
+        "U16 || vereinigung { d | [2]D64. p | P16. }\n"
+        "U24 || vereinigung { w | [3]N64. d | [3]D64. }\n"
+        "fremd Q {\n"
+        "    qs_u4_bits   || (x | U4) -> N32.\n"
+        "    qs_u4_bau    || (f | D32) -> U4.\n"
+        "    qs_u8_plus   || (x | U8) -> D64.\n"
+        "    qs_u16_sum   || (x | U16) -> N64.\n"
+        "    qs_u16_bau   || (a | N64; b | N64) -> U16.\n"
+        "    qs_u24_sum   || (x | U24) -> N64.\n"
+        "    qs_u4_setzen || (p | *U4; f | D32).\n"
+        "}\n"
+        "Ausführen || () -> G32\n"
+        "{\n"
+        "    u4 | U4 = { /f = 1,0 }.\n"
+        "    annahme(qs_u4_bits(u4) == 16b3f800000).\n"
+        "    u4b | U4 = qs_u4_bau(2,0).\n"
+        "    annahme(u4b/u == 16b40000000).\n"
+        "    qs_u4_setzen(&u4b; 0,5).\n"
+        "    annahme(u4b/u == 16b3f000000).\n"
+        "    u8 | U8 = { /d = 2,5 }.\n"
+        "    annahme(qs_u8_plus(u8) == 3,5).\n"
+        "    u16 | U16 = qs_u16_bau(100; 234).\n"
+        "    annahme(qs_u16_sum(u16) == 334).\n"
+        "    u24 | U24 = { /w = { 10; 20; 30 } }.\n"
+        "    annahme(qs_u24_sum(u24) == 60).\n"
+        "    #ausgabe 9001\n"
+        "    ergo 0.\n"
+        "}\n";
+
+    BIS_text_t c_txt = { .daten = (char*)c_quelle, .größe = (g32)strlen(c_quelle) };
+    TEST_ANNAHME(bis_bs_datei_schreiben(&bs, bis_text("e/qs_fremd_u.c"), c_txt), "Union-C-Quelle schreiben");
+    g32 code = -1;
+    char meldungen[2048] = {0};
+    const char* obj_args[] = {"clang", "-std=c17", "-O2", "-c", "e/qs_fremd_u.c", "-o", "e/qs_fremd_u.obj"};
+    TEST_ANNAHME(bis_bs_prozess_ausführen(&bs, obj_args, 7, &code, meldungen, (g64)sizeof(meldungen), NULL) && code == 0,
+        "Union-C-Objekt übersetzen");
+
+#if defined(_WIN32) || defined(WIN32)
+    const char* exe = "e/qs_fremd_u.exe";
+    const char* dll_args[] = {"clang", "-std=c17", "-O2", "-shared", "e/qs_fremd_u.c", "-o", "e/qs_fremd_uvm.dll"};
+    g32 dll_n = 7;
+    const char* dll_pfad = "e/qs_fremd_uvm.dll";
+#else
+    const char* exe = "e/qs_fremd_u";
+    const char* dll_args[] = {"clang", "-std=c17", "-O2", "-shared", "-fPIC", "e/qs_fremd_u.c", "-o", "e/libqs_fremd_uvm.so"};
+    g32 dll_n = 8;
+    const char* dll_pfad = "e/libqs_fremd_uvm.so";
+#endif
+    TEST_ANNAHME(bis_bs_prozess_ausführen(&bs, dll_args, dll_n, &code, meldungen, (g64)sizeof(meldungen), NULL) && code == 0,
+        "Union-C-Shared-Lib übersetzen");
+
+    // Nativ (-O0/-O2)
+    const SPF_opt_stufe_e stufen[] = {SPF_OPT_STUFE_O0, SPF_OPT_STUFE_O2};
+    for (g32 i = 0; i < 2; ++i)
+    {
+        SPF_ir_modul_t* modul = qs_x64_text_zu_ir(&sp, bs, bis_text("e/qs_fremd_u.sss"),
+            bis_text((char*)sss_vorlage), SPF_SICHERHEIT_DEBUG, stufen[i]);
+        TEST_ANNAHME(modul != NULL, "IR für Union-FFI-Programm fehlt");
+        char ausgabe[1024] = {0};
+        code = -1;
+        TEST_ANNAHME(qs_x64_nativ_bauen_und_ausführen(&sp, &bs, modul, exe, &code, ausgabe, (g64)sizeof(ausgabe)),
+            "Union-FFI nativ verknüpfen");
+        TEST_ANNAHME_GL_G32(0, code, "Union-FFI nativ muss 0 liefern");
+        TEST_ANNAHME(strstr(ausgabe, "9001") != NULL, "Union-FFI native Ausgabe fehlt");
+    }
+
+    // VM (-O0/-O2)
+    const char* alt = "./qs_fremd_u.obj";
+    const char* neu = "qs_fremd_uvm";
+    char* vm_src = sp.Anfordern(&sp, (g64)strlen(sss_vorlage) + 1);
+    size_t z = 0;
+    for (const char* q = sss_vorlage; *q != '\0';)
+    {
+        if (strncmp(q, alt, strlen(alt)) == 0)
+        {
+            memcpy(vm_src + z, neu, strlen(neu));
+            z += strlen(neu);
+            q += strlen(alt);
+        }
+        else
+        {
+            vm_src[z++] = *q++;
+        }
+    }
+    vm_src[z] = '\0';
+
+    for (g32 i = 0; i < 2; ++i)
+    {
+        SPF_fremd_t* fremd = spf_fremd_erstellen(&sp);
+        char ausgabe[1024] = {0};
+        SPF_backend_ergebnis_t erg = qs_fremd_vm_lauf(&sp, bs, vm_src, stufen[i], fremd, ausgabe, (g64)sizeof(ausgabe));
+        spf_fremd_freigeben(fremd);
+        TEST_ANNAHME(erg.erfolgreich && erg.rückgabe_ganz == 0 && strstr(ausgabe, "9001") != NULL,
+            "Union-FFI in der VM muss exakt wie nativ laufen");
+    }
+
+    // 2. --dekl C-Header-Erzeugung mit `typedef union` + `union ... { ... };` und strengem Clang-Check
+    {
+        static const char* dekl_sss =
+            "ZahlBits || vereinigung { ganz | N32. komma | D32. }\n"
+            "Ereignis || schablone { art | G32. daten | ZahlBits. }\n"
+            "LeseBits || (e | *Ereignis) -> N32 #export »sss_lese_bits« { ergo e/daten/ganz. }\n"
+            "Ausführen || () -> G32 { ergo 0. }\n";
+        SPF_schöpfer_t sch = spf_schöpfer(&sp, &sp, bs);
+        SPF_diagnostik_t* diag = spf_diagnostik(&sp);
+        SPF_lexer_t* lex = spf_lexer(&sp, bis_text("u_dekl.sss"), bis_text((char*)dekl_sss));
+        BIS_Feld(SPF_glied_t*) glieder = spf_lexer_starten(&sch, lex, 0);
+        SPF_syntax_t* syn = spf_syntax(&sch, bis_text("u_dekl.sss"), glieder);
+        SYN_asb_t* asb = spf_syn_starten(syn, 0);
+        SEM_zone_t* system = spf_sem_zone(&sp, bis_text("system"), NULL);
+        SEM_zone_t* global = spf_sem_zone(&sp, bis_text("global"), system);
+        sem_system_zone_init(&sp, system);
+        SEM_t* sem = sem_neu(&sp, asb, system, global);
+        sem_starten(&sch, sem, false);
+        BIS_text_t header = {0};
+        TEST_ANNAHME(spf_c_dekl_erzeugen(&sp, sem, bis_text("e/qs_u_dekl.h"), &header, diag),
+            "--dekl für Vereinigung muss Header erzeugen");
+        TEST_ANNAHME(qs_fremd_text_enthält(header, "typedef union ZahlBits ZahlBits;"),
+            "Header muss typedef union für Vereinigung enthalten");
+        TEST_ANNAHME(qs_fremd_text_enthält(header, "union ZahlBits {\n"),
+            "Header muss union-Definition enthalten");
+        TEST_ANNAHME(qs_fremd_text_enthält(header, "struct Ereignis {\n"),
+            "Header muss struct-Definition enthalten");
+        TEST_ANNAHME(bis_bs_datei_schreiben(&bs, bis_text("e/qs_u_dekl.h"), header), "Header schreiben");
+        static const char* pruef_c =
+            "#include \"qs_u_dekl.h\"\n"
+            "_Static_assert(sizeof(ZahlBits) == 4, \"size\");\n"
+            "int f(Ereignis* e) { ZahlBits z; z.komma = 1.0f; e->daten = z; return (int)e->daten.ganz; }\n";
+        BIS_text_t pc = { .daten = (char*)pruef_c, .größe = (g32)strlen(pruef_c) };
+        TEST_ANNAHME(bis_bs_datei_schreiben(&bs, bis_text("e/qs_u_dekl_test.c"), pc), "Prüf-C schreiben");
+        const char* cc[] = {"clang", "-std=c17", "-Wall", "-Wextra", "-Werror", "-fsyntax-only", "-Ie", "e/qs_u_dekl_test.c"};
+        code = -1;
+        meldungen[0] = '\0';
+        TEST_ANNAHME(bis_bs_prozess_ausführen(&bs, cc, 8, &code, meldungen, (g64)sizeof(meldungen), NULL) && code == 0,
+            "Erzeugter Union-Header muss streng mit Clang C17 kompilieren");
+        bis_bs_datei_löschen(&bs, bis_text("e/qs_u_dekl.h"));
+        bis_bs_datei_löschen(&bs, bis_text("e/qs_u_dekl_test.c"));
+    }
+
+    bis_bs_datei_löschen(&bs, bis_text("e/qs_fremd_u.c"));
+    bis_bs_datei_löschen(&bs, bis_text("e/qs_fremd_u.obj"));
+    bis_bs_datei_löschen(&bs, bis_text((char*)dll_pfad));
+    qs_fremd_nebendateien_löschen(&bs);
+
+    bis_speicher_arena_zerstören(&sp);
+    return prüfung_ergebnis_erfolg();
+}
+
 #include "fremd_zeiger_daten.inc"

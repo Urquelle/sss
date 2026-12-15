@@ -39,6 +39,7 @@ typedef enum SPF_wort_kategorie_e
     X(WOBEI,            "wobei",            SPF_WORT_ZUSATZ,         0) /* where bounds */ \
     X(TYP,              "typ",              SPF_WORT_TYPDEKLARATION, 0) /* type alias / associated type */ \
     X(VARIANTE,         "variante",         SPF_WORT_TYPDEKLARATION, 0) /* enum / tagged union */ \
+    X(VEREINIGUNG,      "vereinigung",      SPF_WORT_TYPDEKLARATION, 0) /* untagged union */ \
     X(WERT,             "wert",             SPF_WORT_SPRUNG,         0) /* block expression value */ \
     X(ALS,              "als",              SPF_WORT_ZUSATZ,         0) /* pattern whole-value binding */ \
     X(RAUS,             "raus",             SPF_WORT_SPRUNG,         0) /* break */ \

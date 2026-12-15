@@ -8,7 +8,8 @@ SEM_datentyp_t*
 sem_datentyp_voll(SEM_datentyp_t* dt)
 {
     if (dt != NULL && !dt->ist_umgebung &&
-        (dt->art == SPF_DATENTYP_ART_SCHABLONE || dt->art == SPF_DATENTYP_ART_VARIANTE) &&
+        (dt->art == SPF_DATENTYP_ART_SCHABLONE || dt->art == SPF_DATENTYP_ART_VEREINIGUNG ||
+         dt->art == SPF_DATENTYP_ART_VARIANTE) &&
         dt->symbol != NULL && dt->symbol->datentyp != NULL && dt->symbol->datentyp != dt &&
         dt->symbol->datentyp->art == dt->art && dt->symbol->datentyp->größe >= dt->größe)
     {
@@ -81,6 +82,16 @@ sem_datentyp_nullbar(SEM_datentyp_t* dt, w32 standards)
             {
                 SEM_datentyp_schablone_eigenschaft_t* e = bis_feld_zgr_element(dt->schablone.eigenschaften, i);
                 if (!(standards && e->standard != NULL) && !sem_datentyp_nullbar(e->datentyp, standards))
+                {
+                    return false;
+                }
+            }
+            return true;
+        case SPF_DATENTYP_ART_VEREINIGUNG:
+            for (g32 i = 0; i < bis_feld_anzahl(dt->schablone.eigenschaften); ++i)
+            {
+                SEM_datentyp_schablone_eigenschaft_t* e = bis_feld_zgr_element(dt->schablone.eigenschaften, i);
+                if (!sem_datentyp_nullbar(e->datentyp, standards))
                 {
                     return false;
                 }
@@ -205,6 +216,22 @@ SEM_datentyp_t*
 sem_datentyp_schablone(BIS_speicher_t* speicher, SYN_knoten_t* deklaration)
 {
     SEM_datentyp_t* erg = sem_datentyp(speicher, SPF_DATENTYP_ART_SCHABLONE, 0, false, SPF_DATENTYP_MERKMAL_0);
+    if (erg == NULL)
+    {
+        return NULL;
+    }
+
+    erg->ausrichtung = 1;
+    erg->deklaration = deklaration;
+    erg->schablone.eigenschaften = bis_feld_zgr(speicher, sizeof(SEM_datentyp_schablone_eigenschaft_t));
+
+    return erg;
+}
+
+SEM_datentyp_t*
+sem_datentyp_vereinigung(BIS_speicher_t* speicher, SYN_knoten_t* deklaration)
+{
+    SEM_datentyp_t* erg = sem_datentyp(speicher, SPF_DATENTYP_ART_VEREINIGUNG, 0, false, SPF_DATENTYP_MERKMAL_0);
     if (erg == NULL)
     {
         return NULL;
@@ -697,6 +724,44 @@ sem_datentypen_kompatibel(SEM_datentyp_t* ziel, SEM_datentyp_t* quelle, w32 impl
             // Strukturelle Kompatibilitaet fuer anonyme Komposita; `Beliebig` lässt sich so nicht bauen
             if ((quelle->merkmale & SPF_DATENTYP_MERKMAL_ANONYM) != 0 && !sem_datentyp_ist_beliebig(ziel) &&
                 ziel->symbol != NULL && ziel->symbol->zone != NULL)
+            {
+                g32 anzahl_elemente = bis_feld_anzahl(quelle->schablone.eigenschaften);
+                for (g32 i = 0; i < anzahl_elemente; ++i)
+                {
+                    SEM_datentyp_schablone_eigenschaft_t* eigenschaft = bis_feld_zgr_element(quelle->schablone.eigenschaften, i);
+                    SEM_symbol_t* ziel_feld = spf_sem_zone_symbol_suchen(ziel->symbol->zone, eigenschaft->name, false);
+                    if (ziel_feld == NULL)
+                    {
+                        return SPF_DATENTYP_KOMPATIBILITÄT_INKOMPATIBEL;
+                    }
+                    if (eigenschaft->datentyp != NULL && ziel_feld->datentyp != NULL &&
+                        !sem_datentypen_kompatibel(ziel_feld->datentyp, eigenschaft->datentyp, false))
+                    {
+                        return SPF_DATENTYP_KOMPATIBILITÄT_INKOMPATIBEL;
+                    }
+                }
+                return SPF_DATENTYP_KOMPATIBILITÄT_KOMPATIBEL;
+            }
+
+            return SPF_DATENTYP_KOMPATIBILITÄT_INKOMPATIBEL;
+        }
+
+        case SPF_DATENTYP_ART_VEREINIGUNG:
+        {
+            if (quelle->art == SPF_DATENTYP_ART_VEREINIGUNG)
+            {
+                if (ziel->symbol != NULL && quelle->symbol == ziel->symbol)
+                {
+                    return SPF_DATENTYP_KOMPATIBILITÄT_KOMPATIBEL;
+                }
+                return SPF_DATENTYP_KOMPATIBILITÄT_INKOMPATIBEL;
+            }
+
+            // Anonymes Kompositum mit hoechstens einem Feld fuer eine Vereinigung
+            if (quelle->art == SPF_DATENTYP_ART_SCHABLONE &&
+                (quelle->merkmale & SPF_DATENTYP_MERKMAL_ANONYM) != 0 &&
+                ziel->symbol != NULL && ziel->symbol->zone != NULL &&
+                bis_feld_anzahl(quelle->schablone.eigenschaften) <= 1)
             {
                 g32 anzahl_elemente = bis_feld_anzahl(quelle->schablone.eigenschaften);
                 for (g32 i = 0; i < anzahl_elemente; ++i)

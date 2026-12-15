@@ -53,6 +53,7 @@ x64_prüfer_alle_prüfungen_ausführen(
     x64_prüfer_prüfung_ausführen(schöpfer, prüfer, bis_text("x64 #ausgabe: strukturierte Debug-Ausgabe VM vs. nativ (-O0/-O2)"), x64_prüfer_debug_ausgabe_parität_prüfen, ausgabe);
     x64_prüfer_prüfung_ausführen(schöpfer, prüfer, bis_text("x64 Stufe 1 & H1/H2/H3/H5 nativ vs. VM (-O0/-O2)"), x64_prüfer_stdlib_stufe1_parität_prüfen, ausgabe);
     x64_prüfer_prüfung_ausführen(schöpfer, prüfer, bis_text("x64 mit-Block (MitRahmen) nativ vs. VM (-O0/-O2)"), x64_prüfer_mit_block_parität_prüfen, ausgabe);
+    x64_prüfer_prüfung_ausführen(schöpfer, prüfer, bis_text("x64 Vereinigungen nativ vs. VM (-O0/-O2)"), x64_prüfer_vereinigung_parität_prüfen, ausgabe);
     x64_prüfer_prüfung_ausführen(schöpfer, prüfer, bis_text("x64 Volle VM-Parität auf allen 11 Beispielprogrammen in d/"), x64_prüfer_alle_beispiele_parität_prüfen, ausgabe);
     x64_prüfer_prüfung_ausführen(schöpfer, prüfer, bis_text("x64 Eingebettete Laufzeit (ohne q/rt/sss_rt.c)"), x64_prüfer_eingebettete_laufzeit_prüfen, ausgabe);
     x64_prüfer_prüfung_ausführen(schöpfer, prüfer, bis_text("x64 Ordnung auf Texten wie in der VM"), x64_prüfer_text_ordnung_prüfen, ausgabe);
@@ -1270,6 +1271,84 @@ x64_prüfer_mit_block_parität_prüfen(SPF_schöpfer_t* schöpfer, X64_Prüfer* 
         TEST_ANNAHME_TXTGL(vm_str, nat_str, "mit-Block native Ausgabe muss exakt der VM entsprechen");
         TEST_ANNAHME_TXTGL("+1 +3 -4 F -1 +10 +20 -21 -10 +31 -31 +32 -32 D -50 G -60 \n", nat_str,
             "mit-Block erwartete LIFO-Ausgabe");
+    }
+
+    bis_speicher_arena_zerstören(&sp);
+    return prüfung_ergebnis_erfolg();
+}
+
+Prüfung_Ergebnis
+x64_prüfer_vereinigung_parität_prüfen(SPF_schöpfer_t* schöpfer, X64_Prüfer* prüfer)
+{
+    (void)prüfer;
+
+    static const char* quelle =
+        "Speicher || #import \"std/speicher.sss\".\n"
+        "Selbst   || #import \"std/selbst.sss\".\n"
+        "mit Speicher/{TypGröße; TypAusrichtung}.\n"
+        "\n"
+        "ZahlBits || vereinigung { ganz | N32. komma | D32. bytes | [4]N8. }\n"
+        "Vek2F    || schablone { x, y | D32. }\n"
+        "Vek2     || vereinigung { mit xy | Vek2F. e | [2]D32. }\n"
+        "Behälter[A; B] || vereinigung { a | A. b | B. }\n"
+        "\n"
+        "EinsBits || () -> ZahlBits { ergo { /komma = 1,0 }. }\n"
+        "\n"
+        "Ausführen || () -> G32\n"
+        "{\n"
+        "    z | ZahlBits = { /komma = 1,0 }.\n"
+        "    annahme(z/ganz == 16b3f800000).\n"
+        "    #ausgabe z\n"
+        "    ct | ZahlBits = #! EinsBits().\n"
+        "    annahme(ct/ganz == 16b3f800000).\n"
+        "    v | Vek2 = { /x = 2,0; /y = 5,0 }.\n"
+        "    annahme(v/e[0] == 2,0 ∧ v/e[1] == 5,0).\n"
+        "    b | Behälter[N64; N8] = { /a = 16bFFFFFFFFFFFFFFFF }.\n"
+        "    b = { /b = 16b2a }.\n"
+        "    annahme(b/a == 16b2a).\n"
+        "    #ausgabe b\n"
+        "    annahme(Selbst/HatFeld(ZahlBits; »komma«)).\n"
+        "    ergo 0.\n"
+        "}\n";
+
+    BIS_speicher_t sp = bis_speicher_arena(BIS_SPEICHER_MERKMAL_0);
+    SPF_opt_stufe_e stufen[2] = { SPF_OPT_STUFE_O0, SPF_OPT_STUFE_O2 };
+    for (g32 si = 0; si < 2; ++si)
+    {
+        SPF_ir_modul_t* modul = qs_x64_text_zu_ir(
+            &sp, schöpfer->bs, bis_text("e2e_x64_vereinigung.sss"), bis_text((char*)quelle),
+            SPF_SICHERHEIT_DEBUG, stufen[si]);
+        TEST_ANNAHME_IST_NICHT_NULL(modul, "Vereinigung x64-IR fehlgeschlagen");
+
+        SPF_backend_t vm = spf_vm_backend();
+        void* vm_prog = vm.Übersetzen(&sp, modul, NULL);
+        TEST_ANNAHME_IST_NICHT_NULL(vm_prog, "Vereinigung VM-Übersetzung fehlgeschlagen");
+        SPF_ausgabe_puffer_t vm_buf;
+        bis_sf_init(&vm_buf);
+        SPF_fremd_t* fremd = spf_fremd_erstellen(&sp);
+        SPF_backend_optionen_t opt = { .ausgabe = NULL, .ausgabe_puffer = &vm_buf, .fremd = fremd };
+        SPF_backend_ergebnis_t vm_erg = vm.Ausführen(&sp, vm_prog, bis_text("Ausführen"), opt);
+        spf_fremd_freigeben(fremd);
+        TEST_ANNAHME(vm_erg.erfolgreich, "Vereinigung VM-Ausführung fehlgeschlagen");
+        char vm_str[512];
+        n64 vn = bis_sf_anzahl(&vm_buf);
+        for (n64 i = 0; i < vn && i < sizeof(vm_str) - 1; ++i) vm_str[i] = bis_sf_wert(&vm_buf, i);
+        vm_str[vn < sizeof(vm_str) ? vn : sizeof(vm_str) - 1] = '\0';
+
+        g32 nat_code = -1;
+        char nat_str[512];
+#if defined(_WIN32) || defined(WIN32)
+        const char* exe = "e/qs_x64_vereinigung.exe";
+#else
+        const char* exe = "e/qs_x64_vereinigung";
+#endif
+        TEST_ANNAHME(
+            qs_x64_nativ_bauen_und_ausführen(&sp, &schöpfer->bs, modul, exe, &nat_code, nat_str, (g64)sizeof(nat_str)),
+            "Vereinigung natives Bauen/Ausführen fehlgeschlagen");
+        TEST_ANNAHME_GL_G32(0, nat_code, "Vereinigung natives Executable muss 0 liefern");
+        TEST_ANNAHME_TXTGL(vm_str, nat_str, "Vereinigung native Ausgabe muss exakt der VM entsprechen");
+        TEST_ANNAHME(strstr(nat_str, "ZahlBits [00 00 80 3f]") != NULL, "Hex-Ausgabe für ZahlBits fehlt");
+        TEST_ANNAHME(strstr(nat_str, "[2a 00 00 00 00 00 00 00]") != NULL, "Hex-Ausgabe für Behälter fehlt");
     }
 
     bis_speicher_arena_zerstören(&sp);

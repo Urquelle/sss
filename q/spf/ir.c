@@ -97,6 +97,7 @@ spf_ir_typ_von_datentyp(SEM_datentyp_t* dt)
         case SPF_DATENTYP_ART_ZEIGER:
         case SPF_DATENTYP_ART_TEXT:
         case SPF_DATENTYP_ART_SCHABLONE:
+        case SPF_DATENTYP_ART_VEREINIGUNG:
         case SPF_DATENTYP_ART_FELD:
         case SPF_DATENTYP_ART_ROUTINE:
             return SPF_IR_TYP_ZEIGER;

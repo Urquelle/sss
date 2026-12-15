@@ -360,6 +360,14 @@ syn_ausdruck_schablone(BIS_speicher_t* speicher, SPF_spanne_t spanne, BIS_Feld(S
 }
 
 SYN_knoten_t*
+syn_ausdruck_vereinigung(BIS_speicher_t* speicher, SPF_spanne_t spanne, BIS_Feld(SYN_knoten_t*) eigenschaften)
+{
+    SYN_knoten_t* erg = syn_ausdruck(speicher, AST_KNOTEN_AUSDRUCK_VEREINIGUNG, spanne);
+    erg->ausdruck->vereinigung.eigenschaften = eigenschaften;
+    return erg;
+}
+
+SYN_knoten_t*
 syn_ausdruck_variante(BIS_speicher_t* speicher, SPF_spanne_t spanne, SYN_knoten_t* tag_typ, BIS_Feld(SYN_variante_eintrag_t*) einträge)
 {
     SYN_knoten_t* erg = syn_ausdruck(speicher, AST_KNOTEN_AUSDRUCK_VARIANTE, spanne);
@@ -624,6 +632,23 @@ syn_deklaration_schablone(
         syn_spezifizierung_ungültig(speicher, spanne),
         syn_ausdruck_ungültig(speicher, spanne));
     erg->deklaration->schablone.eigenschaften = eigenschaften;
+    return erg;
+}
+
+Syn_Deklaration*
+syn_deklaration_vereinigung(
+    BIS_speicher_t* speicher,
+    SPF_spanne_t spanne,
+    BIS_Feld(Syn_Ausdruck) namen,
+    BIS_Feld(Syn_Ausdruck) eigenschaften)
+{
+    Syn_Deklaration* erg = syn_deklaration(speicher,
+        AST_KNOTEN_DEKLARATION_VEREINIGUNG,
+        spanne,
+        namen,
+        syn_spezifizierung_ungültig(speicher, spanne),
+        syn_ausdruck_ungültig(speicher, spanne));
+    erg->deklaration->vereinigung.eigenschaften = eigenschaften;
     return erg;
 }
 
@@ -1478,6 +1503,12 @@ syn_ausdruck_ausgeben(BIS_speicher_t* speicher, SYN_knoten_t* knoten, g32 tiefe,
             syn_ausgabe(ausgabe, "Schablone\n");
         } break;
 
+        case AST_KNOTEN_AUSDRUCK_VEREINIGUNG:
+        {
+            syn_einschub_ausgeben(speicher, tiefe, ausgabe);
+            syn_ausgabe(ausgabe, "Vereinigung\n");
+        } break;
+
         case AST_KNOTEN_AUSDRUCK_VARIANTE:
         {
             syn_einschub_ausgeben(speicher, tiefe, ausgabe);
@@ -1575,15 +1606,19 @@ syn_deklaration_ausgeben(BIS_speicher_t* speicher, SYN_knoten_t* knoten, g32 tie
         } break;
 
         case AST_KNOTEN_DEKLARATION_SCHABLONE:
+        case AST_KNOTEN_DEKLARATION_VEREINIGUNG:
         {
             syn_ausgabe(ausgabe, "\n");
             syn_einschub_ausgeben(speicher, tiefe+1, ausgabe);
-            syn_ausgabe(ausgabe, "Schablone\n");
+            syn_ausgabe(ausgabe, knoten->art == AST_KNOTEN_DEKLARATION_VEREINIGUNG ? "Vereinigung\n" : "Schablone\n");
 
-            g32 anzahl_eigenschaften = bis_feld_anzahl(deklaration->schablone.eigenschaften);
+            BIS_feld_t eigenschaften = knoten->art == AST_KNOTEN_DEKLARATION_VEREINIGUNG
+                ? deklaration->vereinigung.eigenschaften
+                : deklaration->schablone.eigenschaften;
+            g32 anzahl_eigenschaften = bis_feld_anzahl(eigenschaften);
             for (g32 i = 0; i < anzahl_eigenschaften; ++i)
             {
-                Syn_Deklaration* eigenschaft = bis_feld_zgr_element(deklaration->schablone.eigenschaften, i);
+                Syn_Deklaration* eigenschaft = bis_feld_zgr_element(eigenschaften, i);
                 // Zwischen den Feldern kann `#wenn` bzw. `#fehler` stehen
                 if (eigenschaft->kategorie == AST_KNOTEN_KATEGORIE_ANWEISUNG)
                 {
@@ -2058,6 +2093,9 @@ syn_knoten_klonen(BIS_speicher_t* speicher, SYN_knoten_t* knoten)
                     break;
                 case AST_KNOTEN_DEKLARATION_SCHABLONE:
                     z->schablone.eigenschaften = syn_feld_knoten_klonen(speicher, q->schablone.eigenschaften);
+                    break;
+                case AST_KNOTEN_DEKLARATION_VEREINIGUNG:
+                    z->vereinigung.eigenschaften = syn_feld_knoten_klonen(speicher, q->vereinigung.eigenschaften);
                     break;
                 case AST_KNOTEN_DEKLARATION_VARIANTE:
                     z->variante.ausdruck = syn_knoten_klonen(speicher, q->variante.ausdruck);

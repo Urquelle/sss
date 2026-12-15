@@ -237,7 +237,7 @@ c_dekl_typ_identisch(SEM_datentyp_t* a, SEM_datentyp_t* b)
     if (a == b) return true;
     if (a == NULL || b == NULL || a->art != b->art) return false;
 
-    if (a->art == SPF_DATENTYP_ART_SCHABLONE)
+    if (a->art == SPF_DATENTYP_ART_SCHABLONE || a->art == SPF_DATENTYP_ART_VEREINIGUNG)
     {
         if (a->ist_undurchsichtig && b->ist_undurchsichtig)
         {
@@ -412,6 +412,7 @@ c_dekl_typ_einsammeln(SPF_c_dekl_bauer_t* b, SEM_datentyp_t* dt)
             break;
 
         case SPF_DATENTYP_ART_SCHABLONE:
+        case SPF_DATENTYP_ART_VEREINIGUNG:
         {
             if (c_dekl_schablone_suchen(b, dt) != NULL)
             {
@@ -423,7 +424,8 @@ c_dekl_typ_einsammeln(SPF_c_dekl_bauer_t* b, SEM_datentyp_t* dt)
                 : dt;
             SPF_c_dekl_typ_eintrag_t neu = {
                 .datentyp = kanon,
-                .c_name = c_dekl_typname_eindeutig(b, kanon, "SSS_Schablone"),
+                .c_name = c_dekl_typname_eindeutig(b, kanon,
+                    kanon->art == SPF_DATENTYP_ART_VEREINIGUNG ? "SSS_Vereinigung" : "SSS_Schablone"),
             };
             bis_sf_hinzufügen(b->speicher, &b->schablonen, neu);
 
@@ -537,7 +539,7 @@ c_dekl_deklarator_bauen(SPF_c_dekl_bauer_t* b, SEM_datentyp_t* dt, BIS_text_t in
     SPF_c_dekl_puffer_t p = { .speicher = b->speicher };
     bis_sf_init(&p.zeichen);
 
-    if (dt->art == SPF_DATENTYP_ART_SCHABLONE)
+    if (dt->art == SPF_DATENTYP_ART_SCHABLONE || dt->art == SPF_DATENTYP_ART_VEREINIGUNG)
     {
         SPF_c_dekl_typ_eintrag_t* e = c_dekl_schablone_suchen(b, dt);
         c_dekl_text(&p, e != NULL ? e->c_name : bis_text("void"));
@@ -582,7 +584,7 @@ c_dekl_wert_abhängigkeit_ausgeben(SPF_c_dekl_bauer_t* b, SEM_datentyp_t* dt)
         c_dekl_wert_abhängigkeit_ausgeben(b, dt->feld.basis);
         return;
     }
-    if (dt->art == SPF_DATENTYP_ART_SCHABLONE && !dt->ist_undurchsichtig)
+    if ((dt->art == SPF_DATENTYP_ART_SCHABLONE || dt->art == SPF_DATENTYP_ART_VEREINIGUNG) && !dt->ist_undurchsichtig)
     {
         SPF_c_dekl_typ_eintrag_t* dep = c_dekl_schablone_suchen(b, dt);
         if (dep != NULL)
@@ -609,7 +611,7 @@ c_dekl_schablone_ausgeben(SPF_c_dekl_bauer_t* b, SPF_c_dekl_typ_eintrag_t* eintr
         c_dekl_wert_abhängigkeit_ausgeben(b, e->datentyp);
     }
 
-    c_dekl_cstr(&b->aus, "struct ");
+    c_dekl_cstr(&b->aus, s->art == SPF_DATENTYP_ART_VEREINIGUNG ? "union " : "struct ");
     c_dekl_text(&b->aus, eintrag->c_name);
     c_dekl_cstr(&b->aus, " {\n");
     if (felder == 0)
@@ -774,7 +776,7 @@ spf_c_dekl_erzeugen(
         for (n64 i = 0; i < sch_anz; ++i)
         {
             SPF_c_dekl_typ_eintrag_t* se = bis_sf_element(&b.schablonen, i);
-            c_dekl_cstr(&b.aus, "typedef struct ");
+            c_dekl_cstr(&b.aus, se->datentyp->art == SPF_DATENTYP_ART_VEREINIGUNG ? "typedef union " : "typedef struct ");
             c_dekl_text(&b.aus, se->c_name);
             c_dekl_zeichen(&b.aus, ' ');
             c_dekl_text(&b.aus, se->c_name);

@@ -679,7 +679,7 @@ umbau_beständig(const UMBAU_t* u, g32 i)
             case AST_KNOTEN_AUSDRUCK_EIGENSCHAFT:
             {
                 const UMBAU_typ_t* basis = umbau_typ(u, umbau_kern(&u->baum, j + 1));
-                if (basis == NULL || basis->art != SPF_DATENTYP_ART_SCHABLONE)
+                if (basis == NULL || (basis->art != SPF_DATENTYP_ART_SCHABLONE && basis->art != SPF_DATENTYP_ART_VEREINIGUNG))
                 {
                     return false;
                 }
@@ -1245,7 +1245,7 @@ umbau_herausziehen(LSP_korrekturen_t* k, UMBAU_t* u, g32 von, g32 bis)
     // Als Basis eines Feldzugriffs zählt der Ort, eine Kopie wäre etwas anderes
     g32 kante = umbau_knoten(b, schale)->kante;
     if ((kante == UMBAU_KANTE_BASIS || kante == UMBAU_KANTE_INDEX_BASIS) &&
-        (typ->art == SPF_DATENTYP_ART_SCHABLONE || typ->art == SPF_DATENTYP_ART_FELD))
+        (typ->art == SPF_DATENTYP_ART_SCHABLONE || typ->art == SPF_DATENTYP_ART_VEREINIGUNG || typ->art == SPF_DATENTYP_ART_FELD))
     {
         return;
     }

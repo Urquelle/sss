@@ -1,17 +1,25 @@
 ---
-title: Structs and variants
-description: schablone, variante and field defaults.
+title: Structs, unions and variants
+description: schablone, vereinigung, variante and field defaults.
 sidebar:
   order: 2
 ---
 
-`schablone` declares a struct. `variante` covers both enums and tagged unions, with an optional
-tag type and explicit values.
+`schablone` declares a struct. `vereinigung` declares an untagged union where all fields share
+memory at offset `0`. `variante` covers both enums and tagged unions, with an optional tag type
+and explicit values.
 
 ```sss
 Vektor || schablone
 {
     x, y, z | D32.
+}
+
+ZahlBits || vereinigung
+{
+    ganz  | N32.
+    komma | D32.
+    bytes | [4]N8.
 }
 
 Status || variante(N8)
@@ -33,12 +41,17 @@ Literals name fields with `/`:
 
 ```sss fragment
 v | Vektor = { /x = 1,0; /y = 2,0; /z = 0,5 }.
+z | ZahlBits = { /komma = 1,0 }.
 ```
 
-Assigning a literal replaces the whole value.
+Assigning a literal replaces the whole value. A `vereinigung` literal takes at most one named
+field (zeroing the remaining bytes first) and has no built-in `==`; implement `Gleich` if needed.
+`vereinigung` supports generics, `#wenn`, `#marke`, `mit` embedding (in structs and unions), C ABI
+passing by pointer and value (`fremd`, `--dekl` emits `union`), `#!` (for plain data without
+pointers or `Text`), hex-byte `#ausgabe` and `Selbst/Info` (`/Vereinigung`).
 
 ## Field defaults
 
-A field can declare a default (`x | G32 = 4.`). It applies wherever no value is given: a plain
+A `schablone` field can declare a default (`x | G32 = 4.`). It applies wherever no value is given: a plain
 declaration, `{}`, omitted fields in a literal and array elements. `undefiniert` initializes nothing.
-The default has to be known at compile time (a literal or `#!`).
+The default has to be known at compile time (a literal or `#!`). `vereinigung` fields cannot have defaults.

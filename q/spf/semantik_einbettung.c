@@ -25,6 +25,13 @@ sem_mit_fehler(BIS_speicher_t* speicher, SEM_t* semantik, SPF_spanne_t spanne, c
         speicher, semantik->diagnostik, spanne, sem_mit_text(speicher, puffer));
 }
 
+static w32
+sem_einbettung_ist_verbund(const SEM_datentyp_t* datentyp)
+{
+    return datentyp != NULL &&
+           (datentyp->art == SPF_DATENTYP_ART_SCHABLONE || datentyp->art == SPF_DATENTYP_ART_VEREINIGUNG);
+}
+
 static SEM_datentyp_t*
 sem_einbettung_schablone(SEM_datentyp_t* datentyp)
 {
@@ -32,13 +39,13 @@ sem_einbettung_schablone(SEM_datentyp_t* datentyp)
     {
         datentyp = datentyp->zeiger.basis;
     }
-    return (datentyp != NULL && datentyp->art == SPF_DATENTYP_ART_SCHABLONE) ? datentyp : NULL;
+    return sem_einbettung_ist_verbund(datentyp) ? datentyp : NULL;
 }
 
 static g32
 sem_einbettung_feld_anzahl(SEM_datentyp_t* datentyp)
 {
-    return datentyp != NULL && datentyp->art == SPF_DATENTYP_ART_SCHABLONE
+    return sem_einbettung_ist_verbund(datentyp)
         ? bis_feld_anzahl(datentyp->schablone.eigenschaften)
         : 0;
 }
@@ -194,8 +201,7 @@ sem_einbettung_anpassen(BIS_speicher_t* speicher, SEM_t* semantik, SYN_knoten_t*
 
     SEM_datentyp_t* ziel = erwartet->zeiger.basis;
     SEM_datentyp_t* quelle = knoten->datentyp->zeiger.basis;
-    if (ziel == NULL || quelle == NULL ||
-        ziel->art != SPF_DATENTYP_ART_SCHABLONE || quelle->art != SPF_DATENTYP_ART_SCHABLONE ||
+    if (!sem_einbettung_ist_verbund(ziel) || !sem_einbettung_ist_verbund(quelle) ||
         sem_datentyp_ist_gleich_nominal(ziel, quelle))
     {
         return;
@@ -438,7 +444,7 @@ sem_einbettung_alle_methoden_prüfen(BIS_speicher_t* speicher, SEM_t* semantik)
     {
         SEM_symbol_t* symbol = bis_feld_zgr_element(semantik->global->symbole, s);
         SEM_datentyp_t* datentyp = symbol->datentyp;
-        if (symbol->art != SYM_DATENTYP || datentyp == NULL || datentyp->art != SPF_DATENTYP_ART_SCHABLONE ||
+        if (symbol->art != SYM_DATENTYP || !sem_einbettung_ist_verbund(datentyp) ||
             datentyp->ist_generisch_vorlage || datentyp->symbol == NULL || datentyp->deklaration == NULL ||
             symbol->ist_mit_alias)
         {

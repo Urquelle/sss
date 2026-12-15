@@ -56,22 +56,43 @@
 
     DxBereich || schablone { anfang, ende | N64. } ## C: D3D12_RANGE
 
-    DxSchranke || schablone ## C: D3D12_RESOURCE_BARRIER
+    DxSchrankeÜbergang || schablone
     {
-        art, merkmale | G32.
-        ressource     | *DxRessource.
-        teil          | N32.
+        ressource       | *DxRessource.
+        teil            | N32.
         vorher, nachher | G32.
     }
 
-    ## Bei `art == 0` steht die Nummer des Teils in `versatz`
+    DxSchrankeInhalt || vereinigung
+    {
+        mit übergang | DxSchrankeÜbergang.
+        alias_paare  | [2]Option[*DxRessource].
+    }
+
+    DxSchranke || schablone ## C: D3D12_RESOURCE_BARRIER
+    {
+        art, merkmale | G32.
+        mit inhalt    | DxSchrankeInhalt.
+    }
+
+    DxFußabdruck || schablone
+    {
+        versatz                    | N64.
+        format                     | G32.
+        breite, höhe, tiefe, zeile | N32.
+    }
+
+    DxKopierOrtInhalt || vereinigung
+    {
+        mit fußabdruck | DxFußabdruck.
+        teil_index     | N32.
+    }
+
     DxKopierOrt || schablone ## C: D3D12_TEXTURE_COPY_LOCATION
     {
-        ressource | *DxRessource.
-        art       | G32.
-        versatz   | N64.
-        format    | G32.
-        breite, höhe, tiefe, zeile | N32.
+        ressource  | *DxRessource.
+        art        | G32.
+        mit inhalt | DxKopierOrtInhalt.
     }
 
     DxSichtfeld || schablone { x, y, breite, höhe, nah, fern | D32. } ## C: D3D12_VIEWPORT
@@ -96,15 +117,32 @@
         rest                        | [3]N32.
     }
 
-    DxLeseSicht || schablone ## C: D3D12_SHADER_RESOURCE_VIEW_DESC (2D-Textur)
+    DxLesePuffer || schablone
+    {
+        erstes_element | N64.
+        anzahl         | N32.
+        schritt        | N32.
+        merkmale       | G32.
+    }
+
+    DxLeseTextur2D || schablone
+    {
+        stufe_ab, stufen | N32.
+        ebene            | N32.
+        stufe_min        | D32.
+    }
+
+    DxLeseSichtInhalt || vereinigung
+    {
+        puffer       | DxLesePuffer.
+        mit textur2d | DxLeseTextur2D.
+    }
+
+    DxLeseSicht || schablone ## C: D3D12_SHADER_RESOURCE_VIEW_DESC
     {
         format, dimension | G32.
         zuordnung         | N32.
-        füll              | N32.  ## die Union dahinter beginnt bei 16
-        stufe_ab, stufen  | N32.
-        ebene             | N32.
-        stufe_min         | D32.
-        rest              | [2]N32.
+        mit inhalt        | DxLeseSichtInhalt.
     }
 
     DxAbtasterArt || schablone ## C: D3D12_SAMPLER_DESC

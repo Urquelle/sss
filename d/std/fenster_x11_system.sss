@@ -29,10 +29,16 @@ X11Lader || fremd »c«
 
 ## --- Strukturen, wie in C (x86-64) ----------------------------------------------------------------
 
-## `XEvent` ist eine Vereinigung von 192 Bytes; die Felder werden nach ihrem Versatz gelesen
-X11Ereignis || schablone
+## `XEvent` ist eine Vereinigung von 192 Bytes
+X11EreignisKopf || schablone
 {
-    worte | [24]N64.
+    art | G32.
+}
+
+X11Ereignis || vereinigung
+{
+    mit kopf | X11EreignisKopf.
+    worte    | [24]N64.
 }
 
 X11Darstellung || schablone ## C: Visual
@@ -717,7 +723,7 @@ impl X11Sitzung
 
     Verarbeite || (*ego; e | *X11Ereignis)
     {
-        art | G32 = X11Zahl(e; 0).
+        art | G32 = e/art.
         angekommen | X11Ereignis = *e.
         gefiltert | Bool = ego/f/filtere(e; 0) != 0.
         ## MappingNotify: die Belegung der Tastatur hat sich geändert

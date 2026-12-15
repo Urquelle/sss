@@ -769,6 +769,7 @@ lsp_datentyp_formatieren(BIS_json_schreiber_t* buf, SEM_datentyp_t* dt, g32 tief
             }
             break;
         case SPF_DATENTYP_ART_SCHABLONE:
+        case SPF_DATENTYP_ART_VEREINIGUNG:
         case SPF_DATENTYP_ART_VARIANTE:
         case SPF_DATENTYP_ART_VERTRAG:
             if (dt->monomorph_name.daten != NULL && dt->monomorph_name.größe > 0)
@@ -782,6 +783,10 @@ lsp_datentyp_formatieren(BIS_json_schreiber_t* buf, SEM_datentyp_t* dt, g32 tief
             else if (dt->art == SPF_DATENTYP_ART_SCHABLONE)
             {
                 bis_json_schreiber_cstr(buf, "schablone");
+            }
+            else if (dt->art == SPF_DATENTYP_ART_VEREINIGUNG)
+            {
+                bis_json_schreiber_cstr(buf, "vereinigung");
             }
             else if (dt->art == SPF_DATENTYP_ART_VARIANTE)
             {
@@ -1060,9 +1065,10 @@ lsp_symbol_art_bezeichnung(const SEM_symbol_t* sym)
         case SYM_DATENTYP:
             if (sym->datentyp != NULL)
             {
-                if (sym->datentyp->art == SPF_DATENTYP_ART_SCHABLONE) return "schablone";
-                if (sym->datentyp->art == SPF_DATENTYP_ART_VARIANTE)  return "variante";
-                if (sym->datentyp->art == SPF_DATENTYP_ART_VERTRAG)   return "vertrag";
+                if (sym->datentyp->art == SPF_DATENTYP_ART_SCHABLONE)   return "schablone";
+                if (sym->datentyp->art == SPF_DATENTYP_ART_VEREINIGUNG) return "vereinigung";
+                if (sym->datentyp->art == SPF_DATENTYP_ART_VARIANTE)    return "variante";
+                if (sym->datentyp->art == SPF_DATENTYP_ART_VERTRAG)     return "vertrag";
             }
             return "typ";
         default:
@@ -1369,7 +1375,7 @@ lsp_schablonen_kette(SEM_datentyp_t* datentyp, SEM_datentyp_t** kette)
     }
     for (g32 i = 0; i < anzahl; ++i)
     {
-        if (kette[i]->art != SPF_DATENTYP_ART_SCHABLONE)
+        if (kette[i]->art != SPF_DATENTYP_ART_SCHABLONE && kette[i]->art != SPF_DATENTYP_ART_VEREINIGUNG)
         {
             continue;
         }
@@ -1390,7 +1396,7 @@ lsp_schablonen_kette(SEM_datentyp_t* datentyp, SEM_datentyp_t** kette)
 static w32
 lsp_hat_mitglied(const SPF_lsp_dokument_t* dok, SEM_datentyp_t* datentyp, BIS_text_t name)
 {
-    if (datentyp->art == SPF_DATENTYP_ART_SCHABLONE)
+    if (datentyp->art == SPF_DATENTYP_ART_SCHABLONE || datentyp->art == SPF_DATENTYP_ART_VEREINIGUNG)
     {
         g32 f_anz = bis_feld_anzahl(datentyp->schablone.eigenschaften);
         for (g32 f = 0; f < f_anz; ++f)
@@ -1443,9 +1449,10 @@ lsp_stelle_art_bezeichnung(const SPF_name_stelle_t* stelle)
     // Typen genauer benennen
     if (stelle->art == SPF_NAME_TYP && stelle->datentyp != NULL)
     {
-        if (stelle->datentyp->art == SPF_DATENTYP_ART_SCHABLONE) return "schablone";
-        if (stelle->datentyp->art == SPF_DATENTYP_ART_VARIANTE)  return "variante";
-        if (stelle->datentyp->art == SPF_DATENTYP_ART_VERTRAG)   return "vertrag";
+        if (stelle->datentyp->art == SPF_DATENTYP_ART_SCHABLONE)   return "schablone";
+        if (stelle->datentyp->art == SPF_DATENTYP_ART_VEREINIGUNG) return "vereinigung";
+        if (stelle->datentyp->art == SPF_DATENTYP_ART_VARIANTE)    return "variante";
+        if (stelle->datentyp->art == SPF_DATENTYP_ART_VERTRAG)     return "vertrag";
     }
     return spf_name_art_bezeichnung(stelle->art);
 }
@@ -1895,7 +1902,7 @@ lsp_completion_kind_für_symbol(const SEM_symbol_t* sym)
         case SYM_DATENTYP:
             if (sym->datentyp != NULL)
             {
-                if (sym->datentyp->art == SPF_DATENTYP_ART_SCHABLONE) return 22; // Struct
+                if (sym->datentyp->art == SPF_DATENTYP_ART_SCHABLONE || sym->datentyp->art == SPF_DATENTYP_ART_VEREINIGUNG) return 22; // Struct
                 if (sym->datentyp->art == SPF_DATENTYP_ART_VARIANTE)  return 13; // Enum
                 if (sym->datentyp->art == SPF_DATENTYP_ART_VERTRAG)   return 8;  // Interface
             }
@@ -2120,7 +2127,7 @@ lsp_completion_behandeln(
                 for (g32 k = 0; k < k_anz; ++k)
                 {
                     dt = kette[k];
-                    if (dt != NULL && dt->art == SPF_DATENTYP_ART_SCHABLONE)
+                    if (dt != NULL && (dt->art == SPF_DATENTYP_ART_SCHABLONE || dt->art == SPF_DATENTYP_ART_VEREINIGUNG))
                     {
                         g32 e_anz = bis_feld_anzahl(dt->schablone.eigenschaften);
                         for (g32 i = 0; i < e_anz; ++i)
@@ -2376,14 +2383,16 @@ lsp_document_symbol_behandeln(
                     if (dekl->datentyp != NULL) lsp_datentyp_formatieren(&det, dekl->datentyp, 0);
                     break;
                 case AST_KNOTEN_DEKLARATION_SCHABLONE:
+                case AST_KNOTEN_DEKLARATION_VEREINIGUNG:
                 {
                     kind = 23; // Struct
-                    bis_json_schreiber_cstr(&det, "schablone");
-                    g32 f_anz = bis_feld_anzahl(dekl->deklaration->schablone.eigenschaften);
+                    w32 ist_ver = dekl->art == AST_KNOTEN_DEKLARATION_VEREINIGUNG;
+                    bis_json_schreiber_cstr(&det, ist_ver ? "vereinigung" : "schablone");
+                    BIS_feld_t eig = ist_ver ? dekl->deklaration->vereinigung.eigenschaften : dekl->deklaration->schablone.eigenschaften;
+                    g32 f_anz = bis_feld_anzahl(eig);
                     for (g32 f = 0; f < f_anz; ++f)
                     {
-                        SYN_knoten_t* fk = (SYN_knoten_t*)bis_feld_zgr_element(
-                            dekl->deklaration->schablone.eigenschaften, f);
+                        SYN_knoten_t* fk = (SYN_knoten_t*)bis_feld_zgr_element(eig, f);
                         if (fk != NULL && fk->kategorie == AST_KNOTEN_KATEGORIE_DEKLARATION && bis_feld_anzahl(fk->deklaration->namen) > 0)
                         {
                             SYN_knoten_t* fn = (SYN_knoten_t*)bis_feld_zgr_element(fk->deklaration->namen, 0);

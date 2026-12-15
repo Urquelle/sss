@@ -329,6 +329,8 @@ hlsl_typ(HLSL_t* h, SEM_datentyp_t* dt, const SYN_knoten_t* ort)
             g32 n = hlsl_vektor(dt);
             return n > 0 ? hlsl_format(h, "float%d", n) : hlsl_schablone(h, dt, ort);
         }
+        case SPF_DATENTYP_ART_VEREINIGUNG:
+            return hlsl_fehler(h, ort, "Vereinigungen gibt es im Shader nicht.");
         case SPF_DATENTYP_ART_VARIANTE:
             if (hlsl_variante_art(dt) == 0)
             {

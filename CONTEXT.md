@@ -68,6 +68,10 @@ _Avoid_: error, invalid
 Strukturtyp mit benannten Feldern. Entspricht `struct` in C oder Rust.
 _Avoid_: struct, template, Klasse
 
+**Vereinigung (`vereinigung`)** (`k/vereinigung.md`):
+Rohe Speicherüberlagerung ohne Kennzahl (wie `union` in C): alle Felder beginnen an Versatz `0`, Größe ist das ausgerichtete Maximum der Felder. Unterstützt Generics, `#wenn`, `#marke`, `impl`/Verträge/`*dyn`, `mit`-Einbettung in beide Richtungen, C-ABI per Zeiger und Wert (`fremd`, `--dekl` als `union`), `#!` (ohne Zeiger/`Text`), absturzfreies `#ausgabe` (Hex-Bytes) und `Selbst/Info` (`/Vereinigung`).
+_Avoid_: union, untagged union
+
 **Variante**:
 Einheitlicher Summentyp (Enum & Tagged Union) mit optionalem Tag-Typ (`variante(N8)`), Einheits-, Einzel-, Tupel- und benamten Felder-Varianten sowie expliziten Ganzzahl-Diskriminanten. Löst das frühere `option` ab, damit `Option[T]` als Standardtyp frei bleibt.
 _Avoid_: option, enum, union, Tagged Union

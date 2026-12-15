@@ -35,13 +35,14 @@ senker_ist_aggregat(SEM_datentyp_t* dt)
         return false;
     }
     return dt->art == SPF_DATENTYP_ART_SCHABLONE ||
+           dt->art == SPF_DATENTYP_ART_VEREINIGUNG ||
            dt->art == SPF_DATENTYP_ART_FELD ||
            dt->art == SPF_DATENTYP_ART_TEXT ||
            (dt->art == SPF_DATENTYP_ART_VARIANTE && dt->variante.hat_payload) ||
            sem_datentyp_ist_dyn_zeiger(dt);
 }
 
-// Typen ohne Speicher (Einheit, Schablonen und feste Felder daraus): nichts laden, speichern oder kopieren
+// Typen ohne Speicher (Einheit, leere Schablonen/Vereinigungen und feste Felder daraus): nichts laden, speichern oder kopieren
 static w32
 senker_ist_größenlos(SEM_datentyp_t* dt)
 {
@@ -51,6 +52,7 @@ senker_ist_größenlos(SEM_datentyp_t* dt)
     }
     return dt->art == SPF_DATENTYP_ART_EINHEIT ||
            dt->art == SPF_DATENTYP_ART_SCHABLONE ||
+           dt->art == SPF_DATENTYP_ART_VEREINIGUNG ||
            (dt->art == SPF_DATENTYP_ART_FELD && dt->feld.anzahl >= 0);
 }
 
@@ -1934,12 +1936,13 @@ senker_weiche_senken(
 static g64
 senker_schablone_feld_versatz(SEM_datentyp_t* schablone_dt, BIS_text_t name, SEM_datentyp_t** feld_dt_erg)
 {
-    if (schablone_dt == NULL || schablone_dt->art != SPF_DATENTYP_ART_SCHABLONE)
+    if (schablone_dt == NULL ||
+        (schablone_dt->art != SPF_DATENTYP_ART_SCHABLONE && schablone_dt->art != SPF_DATENTYP_ART_VEREINIGUNG))
     {
         return 0;
     }
     if (schablone_dt->symbol != NULL && schablone_dt->symbol->datentyp != NULL &&
-        schablone_dt->symbol->datentyp->art == SPF_DATENTYP_ART_SCHABLONE &&
+        schablone_dt->symbol->datentyp->art == schablone_dt->art &&
         bis_feld_anzahl(schablone_dt->symbol->datentyp->schablone.eigenschaften) >
             bis_feld_anzahl(schablone_dt->schablone.eigenschaften))
     {
@@ -2947,7 +2950,26 @@ senker_kompositum_in_ziel_senken(SPF_senker_t* s, SYN_knoten_t* knoten, g32 ziel
 
     BIS_feld_t eigenschaften = knoten->ausdruck->kompositum.eigenschaften;
     g32 anz = bis_feld_anzahl(eigenschaften);
-    senker_kompositum_standardwerte(s, knoten, ziel_adr, ziel_dt);
+    if (ziel_dt != NULL && ziel_dt->art == SPF_DATENTYP_ART_VEREINIGUNG)
+    {
+        // Restbytes deterministisch nullen, bevor das gewählte Feld geschrieben wird
+        g64 größe = senker_datentyp_größe(ziel_dt);
+        if (größe > 0)
+        {
+            SPF_ir_anweisung_t nullen = {
+                .op = SPF_IR_OP_NULLEN,
+                .typ = SPF_IR_TYP_EINHEIT,
+                .op1 = ziel_adr,
+                .op2 = SPF_IR_WERT_UNGÜLTIG,
+                .ganz_wert = größe,
+            };
+            senker_emit(s, nullen, false);
+        }
+    }
+    else
+    {
+        senker_kompositum_standardwerte(s, knoten, ziel_adr, ziel_dt);
+    }
 
     for (g32 i = 0; i < anz; ++i)
     {
@@ -2960,7 +2982,8 @@ senker_kompositum_in_ziel_senken(SPF_senker_t* s, SYN_knoten_t* knoten, g32 ziel
         g64 versatz = 0;
         SEM_datentyp_t* feld_dt = e->ausdruck->datentyp;
 
-        if (ziel_dt != NULL && ziel_dt->art == SPF_DATENTYP_ART_SCHABLONE)
+        if (ziel_dt != NULL &&
+            (ziel_dt->art == SPF_DATENTYP_ART_SCHABLONE || ziel_dt->art == SPF_DATENTYP_ART_VEREINIGUNG))
         {
             if (e->ist_benamt)
             {
@@ -5537,10 +5560,12 @@ typedef struct senker_fremd_zähler_t
 static w32
 senker_fremd_ist_wert_schablone(SEM_datentyp_t* dt)
 {
-    return dt != NULL && dt->art == SPF_DATENTYP_ART_SCHABLONE && !dt->ist_undurchsichtig;
+    return dt != NULL &&
+           (dt->art == SPF_DATENTYP_ART_SCHABLONE || dt->art == SPF_DATENTYP_ART_VEREINIGUNG) &&
+           !dt->ist_undurchsichtig;
 }
 
-// Klasse der beiden Achtbyte einer Schablone bis 16 Byte: 1 = INTEGER, 2 = SSE (nur Fließkomma), 0 = leer
+// Klasse der beiden Achtbyte einer Schablone oder Vereinigung bis 16 Byte: 1 = INTEGER, 2 = SSE (nur Fließkomma), 0 = leer
 static void
 senker_abi_klassen_sammeln(SEM_datentyp_t* dt, g64 versatz, n8 klassen[2])
 {
@@ -5557,7 +5582,7 @@ senker_abi_klassen_sammeln(SEM_datentyp_t* dt, g64 versatz, n8 klassen[2])
         }
         return;
     }
-    if (dt->art == SPF_DATENTYP_ART_SCHABLONE)
+    if (dt->art == SPF_DATENTYP_ART_SCHABLONE || dt->art == SPF_DATENTYP_ART_VEREINIGUNG)
     {
         g32 felder = bis_feld_anzahl(dt->schablone.eigenschaften);
         for (g32 i = 0; i < felder; ++i)
@@ -7454,9 +7479,9 @@ senker_ausgabe_typ_normalisieren(SEM_datentyp_t* dt)
         return NULL;
     }
     if (dt->monomorph_name.größe == 0 &&
-        dt->art == SPF_DATENTYP_ART_SCHABLONE &&
+        (dt->art == SPF_DATENTYP_ART_SCHABLONE || dt->art == SPF_DATENTYP_ART_VEREINIGUNG) &&
         dt->symbol != NULL && dt->symbol->datentyp != NULL &&
-        dt->symbol->datentyp->art == SPF_DATENTYP_ART_SCHABLONE &&
+        dt->symbol->datentyp->art == dt->art &&
         bis_feld_anzahl(dt->symbol->datentyp->schablone.eigenschaften) >
             bis_feld_anzahl(dt->schablone.eigenschaften))
     {
@@ -7490,6 +7515,7 @@ senker_ausgabe_typen_gleich(SEM_datentyp_t* a, SEM_datentyp_t* b)
     switch (a->art)
     {
         case SPF_DATENTYP_ART_SCHABLONE:
+        case SPF_DATENTYP_ART_VEREINIGUNG:
             if (a->schablone.eigenschaften.anfang != NULL &&
                 a->schablone.eigenschaften.anfang == b->schablone.eigenschaften.anfang)
             {
@@ -7736,6 +7762,7 @@ senker_ausgabe_wert_teil(SPF_senker_t* s, g32 wert, SEM_datentyp_t* dt, g32 tief
         } return;
 
         case SPF_DATENTYP_ART_SCHABLONE:
+        case SPF_DATENTYP_ART_VEREINIGUNG:
         case SPF_DATENTYP_ART_FELD:
         case SPF_DATENTYP_ART_VARIANTE:
         {
@@ -7870,6 +7897,132 @@ senker_ausgabe_helfer_rumpf_senken(SPF_senker_t* s, SPF_senker_ausgabe_helfer_t*
                 senker_ausgabe_wert_teil(s, feld_val, e->datentyp, tiefe);
             }
             senker_ausgabe_roh_cstr(s, " }");
+        }
+    }
+    else if (dt->art == SPF_DATENTYP_ART_VEREINIGUNG)
+    {
+        // Vereinigungen haben keine Kennzahl: niemals Felder dereferenzieren, stattdessen Typname + rohe Hex-Bytes
+        BIS_text_t name = dt->monomorph_name.größe > 0
+            ? dt->monomorph_name
+            : (dt->symbol != NULL ? dt->symbol->name : bis_text("Vereinigung"));
+        BIS_text_t kopf = senker_ausgabe_text_bauen(s, "", name, " [");
+        senker_ausgabe_roh_text(s, kopf);
+
+        g64 größe = dt->größe;
+        if (größe <= 0)
+        {
+            senker_ausgabe_roh_cstr(s, "]");
+        }
+        else
+        {
+            g64 zeig = größe > 32 ? 32 : größe;
+            g32 buf = senker_emit_alloka(s, zeig * 3);
+            g32 sicht = senker_emit_alloka(s, 16);
+            g32 idx_slot = senker_emit_alloka(s, 8);
+            senker_emit_speichern(s, idx_slot, senker_konst_ganz(s, SPF_IR_TYP_N64, 0), SPF_IR_TYP_N64);
+
+            g32 hex_text = senker_text_pool_adresse(s, bis_text("0123456789abcdef"));
+            g32 hex_daten = senker_emit_laden(s, hex_text, SPF_IR_TYP_ZEIGER);
+
+            g32 b_kopf = spf_ir_block_hinzufügen(s->speicher, r, bis_text("ver_kopf"))->id;
+            g32 b_rumpf = spf_ir_block_hinzufügen(s->speicher, r, bis_text("ver_rumpf"))->id;
+            g32 b_ende = spf_ir_block_hinzufügen(s->speicher, r, bis_text("ver_ende"))->id;
+            senker_emit_sprung(s, b_kopf);
+
+            s->aktueller_block = b_kopf;
+            g32 i = senker_emit_laden(s, idx_slot, SPF_IR_TYP_N64);
+            SPF_ir_anweisung_t cmp = {
+                .op = SPF_IR_OP_KLEINER,
+                .typ = SPF_IR_TYP_BOOL,
+                .op1 = i,
+                .op2 = senker_konst_ganz(s, SPF_IR_TYP_N64, zeig),
+            };
+            g32 weiter = senker_emit(s, cmp, true);
+            senker_emit_verzweigung(s, weiter, b_rumpf, b_ende);
+
+            s->aktueller_block = b_rumpf;
+            SPF_ir_anweisung_t b_adr_a = {
+                .op = SPF_IR_OP_ADRESSE_INDEX,
+                .typ = SPF_IR_TYP_ZEIGER,
+                .op1 = wert,
+                .op2 = i,
+                .ganz_wert = 1,
+            };
+            g32 b_adr = senker_emit(s, b_adr_a, true);
+            g32 byte_n8 = senker_emit_laden(s, b_adr, SPF_IR_TYP_N8);
+            SPF_ir_anweisung_t byte_w = {
+                .op = SPF_IR_OP_WANDELN,
+                .typ = SPF_IR_TYP_N64,
+                .op1 = byte_n8,
+                .op2 = SPF_IR_WERT_UNGÜLTIG,
+            };
+            g32 byte_n64 = senker_emit(s, byte_w, true);
+            SPF_ir_anweisung_t hi_a = {
+                .op = SPF_IR_OP_SCHIEBEN_RECHTS,
+                .typ = SPF_IR_TYP_N64,
+                .op1 = byte_n64,
+                .op2 = senker_konst_ganz(s, SPF_IR_TYP_N64, 4),
+            };
+            g32 hi = senker_emit(s, hi_a, true);
+            SPF_ir_anweisung_t lo_a = {
+                .op = SPF_IR_OP_BIT_UND,
+                .typ = SPF_IR_TYP_N64,
+                .op1 = byte_n64,
+                .op2 = senker_konst_ganz(s, SPF_IR_TYP_N64, 15),
+            };
+            g32 lo = senker_emit(s, lo_a, true);
+
+            SPF_ir_anweisung_t hi_z = {
+                .op = SPF_IR_OP_ADRESSE_INDEX,
+                .typ = SPF_IR_TYP_ZEIGER,
+                .op1 = hex_daten,
+                .op2 = hi,
+                .ganz_wert = 1,
+            };
+            g32 ch_hi = senker_emit_laden(s, senker_emit(s, hi_z, true), SPF_IR_TYP_N8);
+            SPF_ir_anweisung_t lo_z = {
+                .op = SPF_IR_OP_ADRESSE_INDEX,
+                .typ = SPF_IR_TYP_ZEIGER,
+                .op1 = hex_daten,
+                .op2 = lo,
+                .ganz_wert = 1,
+            };
+            g32 ch_lo = senker_emit_laden(s, senker_emit(s, lo_z, true), SPF_IR_TYP_N8);
+
+            SPF_ir_anweisung_t ziel_a = {
+                .op = SPF_IR_OP_ADRESSE_INDEX,
+                .typ = SPF_IR_TYP_ZEIGER,
+                .op1 = buf,
+                .op2 = i,
+                .ganz_wert = 3,
+            };
+            g32 ziel = senker_emit(s, ziel_a, true);
+            senker_emit_speichern(s, ziel, ch_hi, SPF_IR_TYP_N8);
+            senker_emit_speichern(s, senker_adresse_versetzen(s, ziel, 1), ch_lo, SPF_IR_TYP_N8);
+            senker_emit_speichern(s, senker_adresse_versetzen(s, ziel, 2), senker_konst_ganz(s, SPF_IR_TYP_N8, ' '), SPF_IR_TYP_N8);
+
+            SPF_ir_anweisung_t inc = {
+                .op = SPF_IR_OP_ADD_UMBRUCH,
+                .typ = SPF_IR_TYP_N64,
+                .op1 = i,
+                .op2 = senker_konst_ganz(s, SPF_IR_TYP_N64, 1),
+            };
+            senker_emit_speichern(s, idx_slot, senker_emit(s, inc, true), SPF_IR_TYP_N64);
+            senker_emit_sprung(s, b_kopf);
+
+            s->aktueller_block = b_ende;
+            senker_emit_speichern(s, sicht, buf, SPF_IR_TYP_ZEIGER);
+            senker_emit_speichern(s, senker_adresse_versetzen(s, sicht, 8),
+                senker_konst_ganz(s, SPF_IR_TYP_N64, zeig * 3 - 1), SPF_IR_TYP_N64);
+            SPF_ir_anweisung_t roh_aus = {
+                .op = SPF_IR_OP_AUSGABE,
+                .typ = SPF_IR_TYP_ZEIGER,
+                .op1 = sicht,
+                .op2 = SPF_IR_WERT_UNGÜLTIG,
+                .ganz_wert = SYN_AUSGABE_ROH,
+            };
+            senker_emit(s, roh_aus, false);
+            senker_ausgabe_roh_cstr(s, größe > 32 ? " …]" : "]");
         }
     }
     else if (dt->art == SPF_DATENTYP_ART_FELD)

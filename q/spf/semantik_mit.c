@@ -384,13 +384,14 @@ sem_mit_analysieren(BIS_speicher_t* speicher, SEM_t* semantik, SYN_knoten_t* kno
         }
 
         w32 ist_typname = ziel->symbol != NULL && ziel->symbol->art == SYM_DATENTYP;
-        if (auf_dateiebene || ist_typname || datentyp == NULL || datentyp->art != SPF_DATENTYP_ART_SCHABLONE)
+        if (auf_dateiebene || ist_typname || datentyp == NULL ||
+            (datentyp->art != SPF_DATENTYP_ART_SCHABLONE && datentyp->art != SPF_DATENTYP_ART_VEREINIGUNG))
         {
             spf_diagnostik_melden_fehler_mit(
                 speicher, semantik->diagnostik, ziel->spanne,
                 bis_text(auf_dateiebene
                     ? "mit: Auf Dateiebene sind nur Module erlaubt."
-                    : "mit erwartet ein Modul oder einen Wert bzw. Zeiger vom Typ einer Schablone."));
+                    : "mit erwartet ein Modul oder einen Wert bzw. Zeiger vom Typ einer Schablone oder Vereinigung."));
             return;
         }
 

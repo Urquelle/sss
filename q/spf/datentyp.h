@@ -42,7 +42,8 @@ typedef enum SEM_datentyp_status_e
     X(SPF_DATENTYP_ART_VARIANTE, 11, "Variante")                               \
     X(SPF_DATENTYP_ART_VERTRAG, 12, "Vertrag")                                 \
     X(SPF_DATENTYP_ART_DYN, 13, "Dyn")                                         \
-    X(SPF_DATENTYP_ART_GENERIK_PARAM, 14, "GenerikParam")
+    X(SPF_DATENTYP_ART_GENERIK_PARAM, 14, "GenerikParam")                      \
+    X(SPF_DATENTYP_ART_VEREINIGUNG, 15, "Vereinigung")
 typedef enum SEM_datentyp_art_e
 {
 #define X(N, W, ...) N = W,
@@ -115,7 +116,7 @@ struct SEM_datentyp_t
 
         struct
         {
-            BIS_Feld(SEM_datentyp_schablone_eigenschaft_t*) eigenschaften;
+            BIS_Feld(SEM_datentyp_schablone_eigenschaft_t*) eigenschaften; // Schablone und Vereinigung
         } schablone;
 
         struct
@@ -223,6 +224,7 @@ w32 sem_datentyp_nullbar(SEM_datentyp_t* datentyp, w32 standards);
 // deklarierte. NULL, wenn null gilt (Eintrag mit Kennzahl 0, Nische oder keine Einträge).
 SEM_datentyp_variante_eintrag_t* sem_variante_standardeintrag(SEM_datentyp_t* variante);
 SEM_datentyp_t* sem_datentyp_schablone(BIS_speicher_t* speicher, SYN_knoten_t* deklaration);
+SEM_datentyp_t* sem_datentyp_vereinigung(BIS_speicher_t* speicher, SYN_knoten_t* deklaration);
 SEM_datentyp_t* sem_datentyp_vertrag(BIS_speicher_t* speicher, SYN_knoten_t* deklaration);
 SEM_datentyp_t* sem_datentyp_dyn(BIS_speicher_t* speicher, SEM_datentyp_t* vertrag);
 SEM_datentyp_t* sem_datentyp_generik_param(BIS_speicher_t* speicher, BIS_text_t name, g32 index);

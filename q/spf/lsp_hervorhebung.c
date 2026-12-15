@@ -50,7 +50,7 @@ lsp_token_art(const SPF_name_stelle_t* s)
         case SPF_NAME_TYP:
             if (s->datentyp != NULL)
             {
-                if (s->datentyp->art == SPF_DATENTYP_ART_SCHABLONE) return LSP_TOKEN_STRUCT;
+                if (s->datentyp->art == SPF_DATENTYP_ART_SCHABLONE || s->datentyp->art == SPF_DATENTYP_ART_VEREINIGUNG) return LSP_TOKEN_STRUCT;
                 if (s->datentyp->art == SPF_DATENTYP_ART_VARIANTE)  return LSP_TOKEN_ENUM;
                 if (s->datentyp->art == SPF_DATENTYP_ART_VERTRAG)   return LSP_TOKEN_INTERFACE;
             }

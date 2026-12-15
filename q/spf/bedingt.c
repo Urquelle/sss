@@ -384,6 +384,10 @@ bed_ist_parameter(const SYN_knoten_t* eigentümer, const SYN_knoten_t* knoten, B
     {
         mitglieder = dekl->deklaration->schablone.eigenschaften;
     }
+    else if (dekl->art == AST_KNOTEN_DEKLARATION_VEREINIGUNG)
+    {
+        mitglieder = dekl->deklaration->vereinigung.eigenschaften;
+    }
     for (g32 i = 0; i < bis_feld_anzahl(mitglieder); ++i)
     {
         SYN_knoten_t* m = bis_feld_zgr_element(mitglieder, i);

@@ -722,7 +722,8 @@ senker_selbst_modul(SPF_senker_t* s, g32 adr, SEM_datentyp_t* symbol, g32 liste_
     for (g32 i = 0; i < bis_feld_anzahl(asb->anweisungen); ++i)
     {
         SYN_knoten_t* k = sem_selbst_deklaration(bis_feld_zgr_element(asb->anweisungen, i));
-        if (k == NULL || (k->art != AST_KNOTEN_DEKLARATION_SCHABLONE && k->art != AST_KNOTEN_DEKLARATION_VARIANTE &&
+        if (k == NULL || (k->art != AST_KNOTEN_DEKLARATION_SCHABLONE && k->art != AST_KNOTEN_DEKLARATION_VEREINIGUNG &&
+            k->art != AST_KNOTEN_DEKLARATION_VARIANTE &&
             k->art != AST_KNOTEN_DEKLARATION_VERTRAG && k->art != AST_KNOTEN_DEKLARATION_ROUTINE))
         {
             continue;
@@ -800,16 +801,17 @@ senker_selbst_füllen(SPF_senker_t* s, SPF_senker_selbst_t eintrag)
         return;
     }
     senker_selbst_methoden(s, adr, symbol, eintrag.schlüssel);
-    if (dt->art == SPF_DATENTYP_ART_SCHABLONE || dt->art == SPF_DATENTYP_ART_VARIANTE)
+    if (dt->art == SPF_DATENTYP_ART_SCHABLONE || dt->art == SPF_DATENTYP_ART_VEREINIGUNG ||
+        dt->art == SPF_DATENTYP_ART_VARIANTE)
     {
         // Eine Ausprägung trägt die Marken ihrer Vorlage
         SEM_datentyp_t* vorlage = dt->generik_vorlage != NULL ? dt->generik_vorlage : dt;
         senker_selbst_marken(s, adr, symbol, senker_selbst_dekl_marken(vorlage->deklaration));
     }
-    // Einheit, undurchsichtige und leere Schablonen belegen nichts
+    // Einheit, undurchsichtige und leere Schablonen/Vereinigungen belegen nichts
     g64 größe = dt->größe;
     if (größe <= 0 && dt->art != SPF_DATENTYP_ART_EINHEIT && dt->art != SPF_DATENTYP_ART_SCHABLONE &&
-        dt->art != SPF_DATENTYP_ART_FELD)
+        dt->art != SPF_DATENTYP_ART_VEREINIGUNG && dt->art != SPF_DATENTYP_ART_FELD)
     {
         größe = spf_ir_typ_byte_größe(spf_ir_typ_von_datentyp(dt));
     }
@@ -847,6 +849,11 @@ senker_selbst_füllen(SPF_senker_t* s, SPF_senker_selbst_t eintrag)
         case SPF_DATENTYP_ART_SCHABLONE:
         {
             g32 daten = senker_selbst_art(s, art_adr, art, "Schablone", &e);
+            senker_selbst_felder(s, daten, e->einzel_typ, dt, 0);
+        } break;
+        case SPF_DATENTYP_ART_VEREINIGUNG:
+        {
+            g32 daten = senker_selbst_art(s, art_adr, art, "Vereinigung", &e);
             senker_selbst_felder(s, daten, e->einzel_typ, dt, 0);
         } break;
         case SPF_DATENTYP_ART_VARIANTE:

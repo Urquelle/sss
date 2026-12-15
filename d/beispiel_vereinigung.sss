@@ -1,0 +1,124 @@
+## Beispiel: Vereinigungen (`vereinigung`) — gemeinsamer Speicher ohne Kennzahl
+##
+## Zeigt Bit-Uminterpretation, deterministische Restbytes, `mit`-Einbettung
+## (in beide Richtungen), Generics, `impl Gleich`, `#!`, `#ausgabe` und `Selbst/Info`.
+
+Speicher || #import "std/speicher.sss".
+Kern     || #import "std/kern.sss".
+Selbst   || #import "std/selbst.sss".
+mit Kern.
+mit Speicher/{TypGröße; TypAusrichtung}.
+
+#marke bit_darstellung
+ZahlBits || vereinigung
+{
+    #marke roh
+    ganz  | N32.
+    komma | D32.
+    bytes | [4]N8.
+}
+
+impl Gleich für ZahlBits
+{
+    IstGleich || (*ego; andere | *Ego) -> Bool
+    {
+        ergo ego/ganz == andere/ganz.
+    }
+}
+
+## Schablone in Vereinigung eingebettet (wie C-Union mit anonymer Struct):
+Vek2Felder || schablone
+{
+    x, y | D32.
+}
+
+Vek2 || vereinigung
+{
+    mit xy | Vek2Felder.
+    e      | [2]D32.
+}
+
+## Vereinigung in Schablone eingebettet (wie C-Struct mit anonymer Union):
+MausDaten || schablone
+{
+    mx, my | G32.
+}
+
+EreignisInhalt || vereinigung
+{
+    taste | N32.
+    maus  | MausDaten.
+}
+
+Ereignis || schablone
+{
+    art        | N32.
+    mit inhalt | EreignisInhalt.
+}
+
+## Generische Vereinigung:
+Behälter[A; B] || vereinigung
+{
+    a | A.
+    b | B.
+}
+
+FloatZuBits || (x | D32) -> N32
+{
+    u | ZahlBits = { /komma = x }.
+    ergo u/ganz.
+}
+
+Ausführen || () -> G32
+{
+    ## 1. Layout & Bit-Uminterpretation (IEEE-754: 1,0 == 16b3f800000)
+    annahme(TypGröße(ZahlBits) == 4).
+    annahme(TypAusrichtung(ZahlBits) == 4).
+
+    z | ZahlBits = { /komma = 1,0 }.
+    annahme(z/ganz == 16b3f800000).
+    annahme(z/bytes[0] == 0 ∧ z/bytes[1] == 0 ∧ z/bytes[2] == 128 ∧ z/bytes[3] == 63).
+    #ausgabe z
+
+    ## 2. Erstellungszeit (`#!`)
+    eins_bits | N32 = #! FloatZuBits(1,0).
+    annahme(eins_bits == 16b3f800000).
+
+    ## 3. Vertrag `Gleich`
+    z2 | ZahlBits = { /ganz = 16b3f800000 }.
+    annahme(z == z2).
+
+    ## 4. `mit`-Einbettung: Schablone in Vereinigung (flache Initialisierung)
+    v | Vek2 = { /x = 3,0; /y = 4,0 }.
+    annahme(v/e[0] == 3,0 ∧ v/e[1] == 4,0).
+    v/e[1] = 5,0.
+    annahme(v/y == 5,0).
+
+    ## 5. `mit`-Einbettung: Vereinigung in Schablone
+    ev | Ereignis = { /art = 1; /taste = 65 }.
+    annahme(ev/art == 1 ∧ ev/taste == 65).
+    ev = { /art = 2; /maus = { /mx = 10; /my = 20 } }.
+    annahme(ev/art == 2 ∧ ev/maus/mx == 10 ∧ ev/maus/my == 20).
+
+    ## 6. Generische Vereinigung & deterministische Restbytes
+    b | Behälter[N64; N8] = { /a = 16bFFFFFFFFFFFFFFFF }.
+    b = { /b = 16b42 }.
+    annahme(b/a == 16b42).
+
+    ## 7. Selbstwahrnehmung (`Selbst/Info`)
+    info | *Selbst/Symbol = Selbst/Info(ZahlBits).
+    annahme(info/größe == 4 ∧ info/ausrichtung == 4).
+    annahme(Selbst/HatFeld(ZahlBits; »komma«)).
+    annahme(Selbst/HatMarke(ZahlBits; »bit_darstellung«)).
+    weiche info/art
+    {
+        /Vereinigung(felder) =>
+        {
+            annahme(felder/länge == 3).
+            annahme(felder[0]/versatz == 0 ∧ felder[1]/versatz == 0 ∧ felder[2]/versatz == 0).
+        }
+        sonst => { annahme(unwahr). }
+    }
+
+    ergo 0.
+}

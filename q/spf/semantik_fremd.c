@@ -114,6 +114,7 @@ sem_fremd_ziel_prüfen(SEM_fremd_prüfung_t* p, SEM_datentyp_t* dt, w32 schreibb
                 : NULL;
 
         case SPF_DATENTYP_ART_SCHABLONE:
+        case SPF_DATENTYP_ART_VEREINIGUNG:
         {
             if (dt->ist_undurchsichtig)
             {
@@ -182,6 +183,7 @@ sem_fremd_rückgabe_varianten_prüfen(SEM_datentyp_t* dt)
             return sem_fremd_rückgabe_varianten_prüfen(dt->feld.basis);
 
         case SPF_DATENTYP_ART_SCHABLONE:
+        case SPF_DATENTYP_ART_VEREINIGUNG:
         {
             if (dt->ist_undurchsichtig)
             {
@@ -210,7 +212,9 @@ sem_fremd_rückgabe_varianten_prüfen(SEM_datentyp_t* dt)
 static g64
 sem_fremd_plätze(SEM_datentyp_t* dt)
 {
-    if (Datentyp_Gültig(dt) && dt->art == SPF_DATENTYP_ART_SCHABLONE && !dt->ist_undurchsichtig && dt->größe > 8)
+    if (Datentyp_Gültig(dt) &&
+        (dt->art == SPF_DATENTYP_ART_SCHABLONE || dt->art == SPF_DATENTYP_ART_VEREINIGUNG) &&
+        !dt->ist_undurchsichtig && dt->größe > 8)
     {
         return (dt->größe + 7) / 8;
     }
@@ -259,6 +263,7 @@ sem_fremd_wert_prüfen(SEM_fremd_prüfung_t* p, SEM_datentyp_t* dt, w32 ist_rüc
             return ist_rückgabe ? NULL : "'Einheit' ist nur als Rückgabetyp ('void') erlaubt.";
 
         case SPF_DATENTYP_ART_SCHABLONE:
+        case SPF_DATENTYP_ART_VEREINIGUNG:
         {
             // Als Wert (k/ffi.md 5.4): gleiche Feldregeln wie hinter '*', leer ist kein C-Typ,
             // und in einer Rückgabe darf C keine Varianten als Feld schreiben
@@ -268,7 +273,9 @@ sem_fremd_wert_prüfen(SEM_fremd_prüfung_t* p, SEM_datentyp_t* dt, w32 ist_rüc
             }
             if (bis_feld_anzahl(dt->schablone.eigenschaften) == 0)
             {
-                return "Eine leere Schablone ist kein C-Typ.";
+                return dt->art == SPF_DATENTYP_ART_VEREINIGUNG
+                    ? "Eine leere Vereinigung ist kein C-Typ."
+                    : "Eine leere Schablone ist kein C-Typ.";
             }
             const char* grund = sem_fremd_ziel_prüfen(p, dt, false);
             if (grund == NULL && ist_rückgabe)
@@ -324,7 +331,9 @@ static const char* sem_fremd_wert_prüfen(SEM_fremd_prüfung_t* p, SEM_datentyp_
 static w32
 sem_fremd_ist_wert_schablone_cb(SEM_datentyp_t* dt)
 {
-    return dt != NULL && dt->art == SPF_DATENTYP_ART_SCHABLONE && !dt->ist_undurchsichtig;
+    return dt != NULL &&
+           (dt->art == SPF_DATENTYP_ART_SCHABLONE || dt->art == SPF_DATENTYP_ART_VEREINIGUNG) &&
+           !dt->ist_undurchsichtig;
 }
 
 // Routinentyp als Parameter einer fremden Routine: ein C-Funktionszeiger. Die Argumente des Callbacks
@@ -693,8 +702,8 @@ sem_fremd_variadisch_typ_prüfen(
     SEM_fremd_prüfung_t p = {.speicher = speicher};
     bis_sf_init(&p.besucht);
     bis_sf_init(&p.besucht_schreibbar);
-    const char* grund = dt->art == SPF_DATENTYP_ART_SCHABLONE && !dt->ist_undurchsichtig
-        ? "Eine Schablone als Wert kann noch nicht als variables Argument übergeben werden; übergib einen Zeiger."
+    const char* grund = (dt->art == SPF_DATENTYP_ART_SCHABLONE || dt->art == SPF_DATENTYP_ART_VEREINIGUNG) && !dt->ist_undurchsichtig
+        ? "Eine Schablone oder Vereinigung als Wert kann noch nicht als variables Argument übergeben werden; übergib einen Zeiger."
         : sem_fremd_wert_prüfen(&p, dt, false);
     if (grund != NULL)
     {

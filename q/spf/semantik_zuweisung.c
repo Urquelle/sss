@@ -172,13 +172,30 @@ zw_pfad(SEM_zw_t* zw, SYN_knoten_t* k, SEM_zw_pfad_t* p)
     }
     SEM_datentyp_t* dt = sem_datentyp_voll(p->datentyp);
     SYN_knoten_t* name_knoten = k->ausdruck->eigenschaft.eigenschaft;
-    if (!Datentyp_Gültig(dt) || dt->art != SPF_DATENTYP_ART_SCHABLONE || dt->ist_umgebung || name_knoten == NULL ||
+    if (!Datentyp_Gültig(dt) ||
+        (dt->art != SPF_DATENTYP_ART_SCHABLONE && dt->art != SPF_DATENTYP_ART_VEREINIGUNG) ||
+        dt->ist_umgebung || name_knoten == NULL ||
         name_knoten->art != AST_KNOTEN_AUSDRUCK_BEZEICHNER)
     {
         p->rest = true;
         return true;
     }
     BIS_text_t name = name_knoten->ausdruck->bezeichner.wert;
+    if (dt->art == SPF_DATENTYP_ART_VEREINIGUNG)
+    {
+        for (g32 i = 0; i < bis_feld_anzahl(dt->schablone.eigenschaften); ++i)
+        {
+            SEM_datentyp_schablone_eigenschaft_t* e = bis_feld_zgr_element(dt->schablone.eigenschaften, i);
+            if (bis_text_ist_gleich(e->name, name))
+            {
+                // Jedes direkte Feld belegt die gesamte Vereinigung; tiefere Zugriffe zaehlen nicht als Vollzuweisung
+                p->datentyp = NULL;
+                return true;
+            }
+        }
+        p->rest = true;
+        return true;
+    }
     g32 versatz = 0;
     for (g32 i = 0; i < bis_feld_anzahl(dt->schablone.eigenschaften); ++i)
     {
