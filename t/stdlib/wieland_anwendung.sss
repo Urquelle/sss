@@ -220,7 +220,9 @@ SchließenPrüfen || ()
 ##* Ohne Angabe zeichnet die Anwendung auf der Grafikkarte, wenn es sie gibt, sonst auf dem Rechner
 AutoPrüfen || ()
 {
+    Marke(»Auto: vor Neu«).
     app; f |= WielandAnwendung/Neu({ /breite = BREITE; /höhe = HÖHE; /sichtbar = unwahr }).
+    Marke(»Auto: nach Neu«).
     annahme(f == /KeinFehler).
     final app/Freigeben().
     grafik | Grafikart = app/Grafikart().
@@ -229,9 +231,13 @@ AutoPrüfen || ()
     {
         annahme(grafik == /Software).
     }
+    Marke(»Auto: Grafikart geprüft«).
     Leer(&app).
+    Marke(»Auto: erstes Leer«).
     Leer(&app).
+    Marke(»Auto: zweites Leer«).
     Glatt(&app).
+    Marke(»Auto: Glatt«).
 }
 
 ## ---------------------------------------------------------------------------
