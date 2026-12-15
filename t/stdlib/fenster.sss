@@ -2,6 +2,7 @@
 
 #lade "std/fenster.sss"
 #lade "std/prüf.sss"
+#lade "std/zeit.sss"
 
 #wenn BETRIEBSSYSTEM == /Windows
 {
@@ -12,6 +13,8 @@
         SetWindowPos || (hwnd | [*]N8; davor | Option[[*]N8]; x | G32; y | G32; breite | G32; höhe | G32; merkmale | N32) -> G32.
         GetDC        || (hwnd | Option[[*]N8]) -> [*]N8.
         ReleaseDC    || (hwnd | Option[[*]N8]; dc | [*]N8) -> G32.
+        GetCursor    || () -> N64.
+        LoadCursorW  || (programm | N64; kennung | N64) -> N64.
     }
 
     Zeichnung || fremd »gdi32«
@@ -163,6 +166,117 @@
         PrüfeWahr(f/WarteAufEreignis(&e)).
     }
 
+    ## Skalierung, Zeiger, Zwischenablage, Warten mit Zeitlimit und Systemeinstellungen
+    PrüfeErweiterungen || (hwnd | [*]N8; f | *Fenster)
+    {
+        ## Skalierung: das System sagt es; WM_DPICHANGED (ohne vorgeschlagene Größe) ändert sie
+        PrüfeWahr(f/Skalierung() >= 1,0).
+        Prüfer/SendMessageW(hwnd; 736; 6291552; 0).   ## 96 dpi als bekannter Ausgangspunkt
+        Leeren(f).
+        PrüfeWahr(f/Skalierung() == 1,0).
+        Prüfer/SendMessageW(hwnd; 736; 9437328; 0).   ## 144 dpi, beide Hälften
+        weiche Nächstes(f)
+        {
+            /SkalierungGeändert(faktor) => { PrüfeWahr(faktor == 1,5). }
+            sonst => { StdKern/Panik(»SkalierungGeändert erwartet«). }
+        }
+        PrüfeWahr(f/Skalierung() == 1,5).
+        Prüfer/SendMessageW(hwnd; 736; 9437328; 0).   ## unverändert: kein Ereignis
+        anzahl; letztes |= Leeren(f).
+        PrüfeGleich(anzahl; 0).
+        Prüfer/SendMessageW(hwnd; 736; 12583104; 0).  ## 192 dpi
+        weiche Nächstes(f)
+        {
+            /SkalierungGeändert(faktor) => { PrüfeWahr(faktor == 2,0). }
+            sonst => { StdKern/Panik(»SkalierungGeändert erwartet«). }
+        }
+        Prüfer/SendMessageW(hwnd; 736; 6291552; 0).   ## 96 dpi
+        Leeren(f).
+        PrüfeWahr(f/Skalierung() == 1,0).
+        ## Mit dem vorgeschlagenen Rechteck folgt auch die Größe, aber erst nach der Skalierung
+        vorschlag | [4]G32 = {}.
+        vorschlag[0] = 10.
+        vorschlag[1] = 20.
+        vorschlag[2] = 510.
+        vorschlag[3] = 420.
+        bytes | []N8 = ObjektAlsBytes(&vorschlag).
+        stelle | [*]N8 = bytes/daten.
+        adresse | N64 = 0.
+        Zeiger/RtlMoveMemory(&adresse; &stelle; 8).
+        Prüfer/SendMessageW(hwnd; 736; 9437328; G64(adresse)).
+        weiche Nächstes(f)
+        {
+            /SkalierungGeändert(faktor) => { PrüfeWahr(faktor == 1,5). }
+            sonst => { StdKern/Panik(»SkalierungGeändert erwartet«). }
+        }
+        weiche Nächstes(f)
+        {
+            /GrößeGeändert { /breite = gb; /höhe = gh } => { PrüfeWahr(gb > 300 ∧ gb <= 500 ∧ gh > 300 ∧ gh <= 400). }
+            sonst => { StdKern/Panik(»GrößeGeändert erwartet«). }
+        }
+        Prüfer/SendMessageW(hwnd; 736; 6291552; 0).
+        Leeren(f).
+
+        ## Zeiger: WM_SETCURSOR über der Fläche (HTCLIENT) setzt die Form der Anwendung
+        f/SetzeZeiger(/Hand).
+        PrüfeGleich(Prüfer/SendMessageW(hwnd; 32; 0; 33554433); 1).
+        PrüfeGleich(Prüfer/GetCursor(); Prüfer/LoadCursorW(0; 32649)).
+        f/SetzeZeiger(/Text).
+        Prüfer/SendMessageW(hwnd; 32; 0; 33554433).
+        PrüfeGleich(Prüfer/GetCursor(); Prüfer/LoadCursorW(0; 32513)).
+        f/SetzeZeiger(/DiagonalSteigend).
+        Prüfer/SendMessageW(hwnd; 32; 0; 33554433).
+        PrüfeGleich(Prüfer/GetCursor(); Prüfer/LoadCursorW(0; 32643)).
+        f/SetzeZeiger(/Standard).
+        Prüfer/SendMessageW(hwnd; 32; 0; 33554433).
+        PrüfeGleich(Prüfer/GetCursor(); Prüfer/LoadCursorW(0; 32512)).
+
+        ## Zwischenablage: Umbrüche, Umlaute und Zeichen außerhalb der BMP; danach wie vorher
+        vorher | Textwirt = Textwirt/Neu().
+        final vorher/Freigeben().
+        hatte | Bool = f/ZwischenablageLesen(&vorher)/IstIo().
+        probe | Text = »Grüße, 😀 und € – zwei\nZeilen\n\nmit Leerzeile«.
+        PrüfeWahr(f/ZwischenablageSchreiben(probe)/IstIo()).
+        gelesen | Textwirt = Textwirt/Neu().
+        final gelesen/Freigeben().
+        gelesen/AnhängenText(»wird ersetzt«).
+        PrüfeWahr(f/ZwischenablageLesen(&gelesen)/IstIo()).
+        PrüfeGleich(gelesen/AlsText(); probe).
+        PrüfeWahr(f/ZwischenablageSchreiben(»«)/IstIo()).
+        PrüfeWahr(f/ZwischenablageLesen(&gelesen)/IstIo()).
+        PrüfeWahr(gelesen/IstLeer()).
+        PrüfeWahr(f/ZwischenablageSchreiben(»a\0b«) == /UngültigesArgument).
+        wenn hatte { PrüfeWahr(f/ZwischenablageSchreiben(vorher/AlsText())/IstIo()). }
+
+        ## Warten mit Zeitlimit
+        Leeren(f).
+        e | Ereignis = {}.
+        uhr | Uhr = Uhr/Starten().
+        PrüfeWahr(¬f/WarteAufEreignisBis(&e; Dauer/AusMillisekunden(60))).
+        PrüfeWahr(uhr/Vergangen()/AlsMillisekunden() >= 50).
+        PrüfeWahr(¬f/WarteAufEreignisBis(&e; Dauer/AusNanosekunden(0))).
+        PrüfeWahr(¬f/WarteAufEreignisBis(&e; Dauer/AusSekunden(-1))).
+        Prüfer/PostMessageW(hwnd; 256; 112; 1).   ## F1
+        uhr = Uhr/Starten().
+        PrüfeWahr(f/WarteAufEreignisBis(&e; Dauer/AusSekunden(10))).
+        PrüfeWahr(uhr/Vergangen()/AlsMillisekunden() < 5000).
+        weiche e
+        {
+            /TasteGedrückt(t) => { PrüfeWahr(t/taste == /F1). }
+            sonst => { StdKern/Panik(»TasteGedrückt erwartet«). }
+        }
+        ## Eine Nachricht, die kein Ereignis ergibt, beendet das Warten nicht vorzeitig
+        Prüfer/PostMessageW(hwnd; 1024; 0; 0).   ## WM_USER
+        uhr = Uhr/Starten().
+        PrüfeWahr(¬f/WarteAufEreignisBis(&e; Dauer/AusMillisekunden(60))).
+        PrüfeWahr(uhr/Vergangen()/AlsMillisekunden() >= 50).
+
+        ## Systemeinstellungen
+        schema | Farbschema = Fenster/SystemFarbschema().
+        PrüfeWahr(schema == /Hell ∨ schema == /Dunkel ∨ schema == /Unbekannt).
+        Fenster/ReduzierteBewegung().
+    }
+
     ## Zeigt ein 2x1-Bild und liest die gestreckten Pixel aus einem Speicherkontext zurück
     PrüfeAnzeige || (hwnd | [*]N8; f | *Fenster)
     {
@@ -204,6 +318,7 @@
             /Win32 { /hwnd = hwnd; /hinstance = * } =>
             {
                 PrüfeFenster(hwnd; &f).
+                PrüfeErweiterungen(hwnd; &f).
                 PrüfeAnzeige(hwnd; &f).
             }
             sonst => { StdKern/Panik(»Win32-Kennung erwartet«). }
@@ -249,6 +364,7 @@ sonst #wenn BETRIEBSSYSTEM == /Linux
         belege       | fremd ([*]N8; G32; G32; *N64; G32) -> G32.
         hintergrund  | fremd ([*]N8; N64; N64) -> G32.
         leere        | fremd ([*]N8; N64; G32; G32; N32; N32; G32) -> G32.
+        eigenschaft  | fremd ([*]N8; N64; N64; N64; G32; G32; [*]N8; G32) -> G32.
     }
 
     ## Die Verbindung samt Fenster, an die die Ereignisse gehen
@@ -277,7 +393,8 @@ sonst #wenn BETRIEBSSYSTEM == /Linux
                     ∧ X11Binde(b; »XKeysymToKeycode«; ObjektAlsBytes(&p/nummer))
                     ∧ X11Binde(b; »XChangeKeyboardMapping«; ObjektAlsBytes(&p/belege))
                     ∧ X11Binde(b; »XSetWindowBackground«; ObjektAlsBytes(&p/hintergrund))
-                    ∧ X11Binde(b; »XClearArea«; ObjektAlsBytes(&p/leere)).
+                    ∧ X11Binde(b; »XClearArea«; ObjektAlsBytes(&p/leere))
+                    ∧ X11Binde(b; »XChangeProperty«; ObjektAlsBytes(&p/eigenschaft)).
                 PrüfeWahr(alle).
             }
         }
@@ -592,6 +709,134 @@ sonst #wenn BETRIEBSSYSTEM == /Linux
         PrüfeGleich(Pixel(z; 2; 2); links).
     }
 
+    ## Schreibt RESOURCE_MANAGER der Wurzel: `Xft.dpi` steht darin
+    SetzeDpi || (z | *Ziel; text | Text)
+    {
+        weiche x11_sitzung
+        {
+            /Nichts => { StdKern/Panik(»keine Sitzung«). }
+            /Etwas(s) =>
+            {
+                ## XA_RESOURCE_MANAGER, XA_STRING, 8 Bit, PropModeReplace
+                z/p/eigenschaft(z/anzeige; s/wurzel; 23; 31; 8; 0; text/daten; G32(text/länge)).
+                z/p/abwarten(z/anzeige; 0).
+            }
+        }
+    }
+
+    DpiVon || (t | Text) -> D32
+    {
+        ergo X11Dpi({ /daten = t/daten; /länge = t/länge }).
+    }
+
+    ErwarteSkalierung || (f | *Fenster; erwartet | D32)
+    {
+        weiche Nächstes(f)
+        {
+            /SkalierungGeändert(faktor) => { PrüfeWahr(faktor == erwartet). }
+            sonst => { StdKern/Panik(»SkalierungGeändert erwartet«). }
+        }
+        PrüfeWahr(f/Skalierung() == erwartet).
+    }
+
+    ## Skalierung, Zeiger, Zwischenablage, Warten mit Zeitlimit und Systemeinstellungen
+    PrüfeErweiterungen || (z | *Ziel; f | *Fenster)
+    {
+        ## Die Auswertung von `Xft.dpi`: nur am Zeilenanfang, mit Leerraum und Nachkommastelle
+        PrüfeWahr(DpiVon(»Xft.dpi:\t120\n«) == 120,0).
+        PrüfeWahr(DpiVon(»*.foreground: white\nXft.dpi: 192\nXft.dpi_x: 5\n«) == 192,0).
+        PrüfeWahr(DpiVon(»Xft.dpi:96«) == 96,0).
+        PrüfeWahr(DpiVon(»Xft.dpi: 100,5«) == 100,0).
+        PrüfeWahr(DpiVon(»x Xft.dpi: 120«) == 0,0).
+        PrüfeWahr(DpiVon(»Xft.dpi_x: 120«) == 0,0).
+        PrüfeWahr(DpiVon(»«) == 0,0).
+        PrüfeWahr(DpiVon(»Xft.dpi: 12.5«) == 12,5).
+
+        ## Skalierung folgt RESOURCE_MANAGER der Wurzel
+        SetzeDpi(z; »Xft.dpi:\t96\n«).
+        Leeren(f).
+        PrüfeWahr(f/Skalierung() == 1,0).
+        SetzeDpi(z; »Xft.dpi:\t144\n«).
+        ErwarteSkalierung(f; 1,5).
+        SetzeDpi(z; »*.foreground: white\nXft.dpi: 192\n«).
+        ErwarteSkalierung(f; 2,0).
+        SetzeDpi(z; »Xft.dpi:\t192\n«).   ## unverändert: kein Ereignis
+        anzahl; letztes |= Leeren(f).
+        PrüfeGleich(anzahl; 0).
+        SetzeDpi(z; »Xft.dpi:\t96\n«).
+        ErwarteSkalierung(f; 1,0).
+
+        ## Zeiger: jede Form wird dem Server als Zeiger des Fensters genannt (ein Fehler bricht ab)
+        f/SetzeZeiger(/Hand).
+        f/SetzeZeiger(/Text).
+        f/SetzeZeiger(/Waagerecht).
+        f/SetzeZeiger(/Senkrecht).
+        f/SetzeZeiger(/DiagonalFallend).
+        f/SetzeZeiger(/DiagonalSteigend).
+        f/SetzeZeiger(/Kreuz).
+        f/SetzeZeiger(/Verboten).
+        f/SetzeZeiger(/Standard).
+        z/p/abwarten(z/anzeige; 0).
+
+        ## Zwischenablage: der Besitzer antwortet über dieselbe Verbindung
+        gelesen | Textwirt = Textwirt/Neu().
+        final gelesen/Freigeben().
+        vorab | Fehler = f/ZwischenablageLesen(&gelesen).
+        PrüfeWahr(vorab == /NichtGefunden ∨ vorab/IstIo()).
+        probe | Text = »Grüße, 😀 und € – zwei\nZeilen\n\nmit Leerzeile«.
+        PrüfeWahr(f/ZwischenablageSchreiben(probe)/IstIo()).
+        gelesen/AnhängenText(»wird ersetzt«).
+        PrüfeWahr(f/ZwischenablageLesen(&gelesen)/IstIo()).
+        PrüfeGleich(gelesen/AlsText(); probe).
+        PrüfeWahr(f/ZwischenablageSchreiben(»«)/IstIo()).
+        PrüfeWahr(f/ZwischenablageLesen(&gelesen)/IstIo()).
+        PrüfeWahr(gelesen/IstLeer()).
+        PrüfeWahr(f/ZwischenablageSchreiben(»a\0b«) == /UngültigesArgument).
+        ## 200000 Bytes, aus Blöcken: viele kleine Anhänge sind in der VM langsam
+        stück | Textwirt = Textwirt/Neu().
+        final stück/Freigeben().
+        für i | 0..500 { stück/AnhängenText(»x«). }
+        groß | Textwirt = Textwirt/Neu().
+        final groß/Freigeben().
+        für i | 0..400 { groß/AnhängenText(stück/AlsText()). }
+        PrüfeWahr(f/ZwischenablageSchreiben(groß/AlsText())/IstIo()).
+        PrüfeWahr(f/ZwischenablageLesen(&gelesen)/IstIo()).
+        PrüfeGleich(gelesen/länge; 200000).
+        PrüfeWahr(f/ZwischenablageSchreiben(probe)/IstIo()).
+        PrüfeWahr(f/ZwischenablageLesen(&gelesen)/IstIo()).
+        PrüfeGleich(gelesen/AlsText(); probe).
+
+        ## Warten mit Zeitlimit
+        Leeren(f).
+        e | Ereignis = {}.
+        uhr | Uhr = Uhr/Starten().
+        PrüfeWahr(¬f/WarteAufEreignisBis(&e; Dauer/AusMillisekunden(60))).
+        PrüfeWahr(uhr/Vergangen()/AlsMillisekunden() >= 50).
+        PrüfeWahr(¬f/WarteAufEreignisBis(&e; Dauer/AusNanosekunden(0))).
+        PrüfeWahr(¬f/WarteAufEreignisBis(&e; Dauer/AusSekunden(-1))).
+        TippeTaste(z; 2; 65470; 0).   ## F1
+        uhr = Uhr/Starten().
+        PrüfeWahr(f/WarteAufEreignisBis(&e; Dauer/AusSekunden(10))).
+        PrüfeWahr(uhr/Vergangen()/AlsMillisekunden() < 5000).
+        weiche e
+        {
+            /TasteGedrückt(t) => { PrüfeWahr(t/taste == /F1). }
+            sonst => { StdKern/Panik(»TasteGedrückt erwartet«). }
+        }
+        TippeTaste(z; 3; 65470; 0).
+        Leeren(f).
+
+        ## Systemeinstellungen
+        PrüfeWahr(X11Dunkel(»Adwaita:dark«)).
+        PrüfeWahr(X11Dunkel(»Breeze-Dark«)).
+        PrüfeWahr(¬X11Dunkel(»Adwaita«)).
+        PrüfeWahr(¬X11Dunkel(»dar«)).
+        PrüfeWahr(¬X11Dunkel(»«)).
+        schema | Farbschema = Fenster/SystemFarbschema().
+        PrüfeWahr(schema == /Hell ∨ schema == /Dunkel ∨ schema == /Unbekannt).
+        PrüfeWahr(¬Fenster/ReduzierteBewegung()).
+    }
+
     PrüfeFenster || (z | *Ziel; f | *Fenster)
     {
         breite; höhe |= f/Größe().
@@ -603,6 +848,7 @@ sonst #wenn BETRIEBSSYSTEM == /Linux
 
         PrüfeTasten(z; f).
         PrüfeMaus(z; f).
+        PrüfeErweiterungen(z; f).
 
         FokusSenden(z; 9).
         e | Ereignis = {}.
@@ -683,9 +929,22 @@ sonst #wenn BETRIEBSSYSTEM == /Linux
             }
             sonst => { StdKern/Panik(»X11-Kennung erwartet«). }
         }
-        ## Die Ereignisse gehören je einem Fenster
+        ## Hält das zweite Fenster die Zwischenablage, fragt das erste dorthin
+        PrüfeWahr(zweites/ZwischenablageSchreiben(»vom zweiten«)/IstIo()).
+        vom_zweiten | Textwirt = Textwirt/Neu().
+        final vom_zweiten/Freigeben().
+        PrüfeWahr(f/ZwischenablageLesen(&vom_zweiten)/IstIo()).
+        PrüfeGleich(vom_zweiten/AlsText(); »vom zweiten«).
+
+        ## Die Ereignisse gehören je einem Fenster; nur die Skalierung gilt für alle (dreimal geändert)
         anzahl; letztes |= Leeren(&zweites).
-        PrüfeGleich(anzahl; 0).
+        PrüfeGleich(anzahl; 3).
+        weiche letztes
+        {
+            /SkalierungGeändert(faktor) => { PrüfeWahr(faktor == 1,0). }
+            sonst => { StdKern/Panik(»SkalierungGeändert erwartet«). }
+        }
+        PrüfeWahr(zweites/Skalierung() == 1,0).
 
         ## In beliebiger Reihenfolge schließen; danach ist das Fenster leer
         f/Freigeben().

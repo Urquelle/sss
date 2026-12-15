@@ -8,12 +8,23 @@
 ## allein läuft auch in WebAssembly.
 
 #lade "seiten_system.sss"
+#lade "system.sss"
+#lade "datei.sss"
+
+## Eine Abfrage von `poll`: der Dateideskriptor und die Ereignisse, auf die gewartet wird
+X11Abfrage || schablone
+{
+    kennung    | G32.
+    ereignisse | N16.
+    gemeldet   | N16.
+}
 
 X11Lader || fremd »c«
 {
     dlopen    || (name | [*]N8; art | G32) -> Option[*N8].
     dlsym     || (bibliothek | *N8; name | [*]N8) -> N64.
     setlocale || (art | G32; name | Option[[*]N8]) -> Option[[*]N8].
+    poll      || (abfragen | *X11Abfrage; anzahl | N64; ms | G32) -> G32.
 }
 
 ## --- Strukturen, wie in C (x86-64) ----------------------------------------------------------------
@@ -84,6 +95,15 @@ X11Funktionen || schablone
     kontext_fokus     | fremd ([*]N8).
     kontext_ohne_fokus | fremd ([*]N8).
     kontext_text      | fremd ([*]N8; *X11Ereignis; [*]N8; G32; *N64; *G32) -> G32.
+    verbindung        | fremd ([*]N8) -> G32.
+    zeiger_form       | fremd ([*]N8; N32) -> N64.
+    zeiger_setzen     | fremd ([*]N8; N64; N64) -> G32.
+    auswahl_besitzer_setzen | fremd ([*]N8; N64; N64; N64) -> G32.
+    auswahl_besitzer  | fremd ([*]N8; N64) -> N64.
+    auswahl_wandeln   | fremd ([*]N8; N64; N64; N64; N64; N64) -> G32.
+    eigenschaft_holen | fremd ([*]N8; N64; N64; G64; G64; G32; N64; *N64; *G32; *N64; *N64; *Option[[*]N8]) -> G32.
+    sende             | fremd ([*]N8; N64; G32; G64; *X11Ereignis) -> G32.
+    befreie           | fremd ([*]N8) -> G32.
 }
 
 ## Ein Farbkanal im Pixel des Servers: `wert * höchst : 255`, an der Stelle `stelle`
@@ -113,6 +133,19 @@ X11Sitzung || schablone
     ## Der zuletzt gemeldete Tastendruck: eine Eingabemethode schickt ihn ein zweites Mal
     letzte_taste | N32.
     letzte_zeit  | N64.
+    wurzel       | N64.
+    skalierung   | D32.         ## letzter bekannter Faktor aus `Xft.dpi`
+    zeiger       | [256]N64.    ## angelegte Mauszeiger nach Form der Zeigerschrift
+    ## Zwischenablage: Atome, der Besitzer und die Kopie des Textes mit Nullbyte am Ende
+    zwischenablage | N64.       ## CLIPBOARD
+    ziele        | N64.         ## TARGETS
+    text_utf8    | N64.         ## text/plain;charset=utf-8
+    schrittweise | N64.         ## INCR
+    auswahl_eigenschaft | N64.  ## unsere Eigenschaft für die Antwort
+    besitzer     | N64.         ## Fenster, das die Zwischenablage hält, sonst 0
+    inhalt       | Liste[N8].
+    antwort      | G32.         ## SelectionNotify: 0 steht aus, 1 ist da
+    antwort_eigenschaft | N64.
 }
 
 ## Was die plattformunabhängige Seite von einer offenen Verbindung braucht
@@ -122,6 +155,11 @@ X11Treiber || vertrag
     Warten    || (*ego).
     Zeichnen  || (*ego; z | *FensterZustand).
     Schließen || (*ego; z | *FensterZustand).
+    WartenBis || (*ego; nanos | G64).
+    Skalierung || (*ego) -> D32.
+    SetzeZeiger || (*ego; z | *FensterZustand).
+    Lesen     || (*ego; z | *FensterZustand; ziel | *Textwirt) -> Fehler.
+    Schreiben || (*ego; z | *FensterZustand; text | Text) -> Fehler.
 }
 
 x11_wirt    | Systemspeicherwirt = {}.
@@ -184,7 +222,16 @@ X11Laden || (f | *X11Funktionen) -> Bool
                ∧ X11Binde(b; »XDestroyIC«; ObjektAlsBytes(&f/zerstöre_kontext))
                ∧ X11Binde(b; »XSetICFocus«; ObjektAlsBytes(&f/kontext_fokus))
                ∧ X11Binde(b; »XUnsetICFocus«; ObjektAlsBytes(&f/kontext_ohne_fokus))
-               ∧ X11Binde(b; »Xutf8LookupString«; ObjektAlsBytes(&f/kontext_text)).
+               ∧ X11Binde(b; »Xutf8LookupString«; ObjektAlsBytes(&f/kontext_text))
+               ∧ X11Binde(b; »XConnectionNumber«; ObjektAlsBytes(&f/verbindung))
+               ∧ X11Binde(b; »XCreateFontCursor«; ObjektAlsBytes(&f/zeiger_form))
+               ∧ X11Binde(b; »XDefineCursor«; ObjektAlsBytes(&f/zeiger_setzen))
+               ∧ X11Binde(b; »XSetSelectionOwner«; ObjektAlsBytes(&f/auswahl_besitzer_setzen))
+               ∧ X11Binde(b; »XGetSelectionOwner«; ObjektAlsBytes(&f/auswahl_besitzer))
+               ∧ X11Binde(b; »XConvertSelection«; ObjektAlsBytes(&f/auswahl_wandeln))
+               ∧ X11Binde(b; »XGetWindowProperty«; ObjektAlsBytes(&f/eigenschaft_holen))
+               ∧ X11Binde(b; »XSendEvent«; ObjektAlsBytes(&f/sende))
+               ∧ X11Binde(b; »XFree«; ObjektAlsBytes(&f/befreie)).
         }
     }
     ergo unwahr.
@@ -239,6 +286,11 @@ X11Verbinden || () -> Option[*X11Sitzung]
         /Nichts =>
         {
             neu; fehler |= Anfordern(X11Sitzung; &x11_wirt).
+            weiche neu
+            {
+                /Nichts   => {}
+                /Etwas(n) => { n/inhalt = Liste[N8]/Neu(&x11_wirt). }
+            }
             x11_sitzung = neu.
         }
     }
@@ -266,6 +318,15 @@ X11Verbinden || () -> Option[*X11Sitzung]
             s/schließen = X11Atom(s; »WM_DELETE_WINDOW«).
             s/name_neu = X11Atom(s; »_NET_WM_NAME«).
             s/utf8 = X11Atom(s; »UTF8_STRING«).
+            s/zwischenablage = X11Atom(s; »CLIPBOARD«).
+            s/ziele = X11Atom(s; »TARGETS«).
+            s/text_utf8 = X11Atom(s; »text/plain;charset=utf-8«).
+            s/schrittweise = X11Atom(s; »INCR«).
+            s/auswahl_eigenschaft = X11Atom(s; »SSS_AUSWAHL«).
+            s/wurzel = s/f/wurzel_fenster(s/anzeige; s/schirm).
+            ## PropertyChangeMask: ändert sich RESOURCE_MANAGER, hat sich `Xft.dpi` womöglich geändert
+            s/f/wähle_ereignisse(s/anzeige; s/wurzel; 4194304).
+            s/skalierung = s/SkalierungLesen().
             ## Gehaltene Tasten ohne vorgetäuschtes Loslassen wiederholen
             s/f/echte_wiederholung(s/anzeige; 1; /Nichts).
             leer | Text = »«.
@@ -276,6 +337,138 @@ X11Verbinden || () -> Option[*X11Sitzung]
         }
     }
     ergo /Nichts.
+}
+
+## Schreibt eine Zahl bzw. ein Wort an den Versatz eines Ereignisses, das gesendet werden soll
+X11SetzeZahl || (e | *X11Ereignis; versatz | N64; zahl | G32)
+{
+    ziel | []N8 = ObjektAlsBytes(e).
+    quelle | []N8 = ObjektAlsBytes(&zahl).
+    SpeicherKopieren(ziel/daten + versatz; quelle/daten; 4).
+}
+
+X11SetzeWort || (e | *X11Ereignis; versatz | N64; wort | N64)
+{
+    ziel | []N8 = ObjektAlsBytes(e).
+    quelle | []N8 = ObjektAlsBytes(&wort).
+    SpeicherKopieren(ziel/daten + versatz; quelle/daten; 8).
+}
+
+## Die Form aus der Zeigerschrift (X11/cursorfont.h) für eine `Zeigerform`
+X11ZeigerNummer || (form | Zeigerform) -> N32
+{
+    weiche form
+    {
+        /Standard         => { ergo 68. }    ## XC_left_ptr
+        /Hand             => { ergo 60. }    ## XC_hand2
+        /Text             => { ergo 152. }   ## XC_xterm
+        /Waagerecht       => { ergo 108. }   ## XC_sb_h_double_arrow
+        /Senkrecht        => { ergo 116. }   ## XC_sb_v_double_arrow
+        /DiagonalFallend  => { ergo 134. }   ## XC_top_left_corner
+        /DiagonalSteigend => { ergo 136. }   ## XC_top_right_corner
+        /Kreuz            => { ergo 34. }    ## XC_crosshair
+        /Verboten         => { ergo 24. }    ## XC_circle
+    }
+    ergo 68.
+}
+
+## Der Wert von `Xft.dpi` aus dem Text von RESOURCE_MANAGER; 0, wenn er fehlt
+X11Dpi || (b | []N8) -> D32
+{
+    name | Text = »Xft.dpi:«.
+    n | N64 = name/länge.
+    i | N64 = 0.
+    solange i + n <= b/länge
+    {
+        ## Nur am Zeilenanfang
+        wenn (i == 0 ∨ b[i - 1] == 10) ∧ SpeicherVergleichen(b/daten + i; name/daten; n) == 0
+        {
+            j | N64 = i + n.
+            solange j < b/länge ∧ (b[j] == 32 ∨ b[j] == 9) { j += 1. }
+            dpi | D32 = 0,0.
+            solange j < b/länge ∧ b[j] >= 48 ∧ b[j] <= 57
+            {
+                dpi = dpi * 10,0 + D32(N32(b[j]) - 48).
+                j += 1.
+            }
+            wenn j < b/länge ∧ b[j] == 46
+            {
+                j += 1.
+                stelle | D32 = 0,1.
+                solange j < b/länge ∧ b[j] >= 48 ∧ b[j] <= 57
+                {
+                    dpi += D32(N32(b[j]) - 48) * stelle.
+                    stelle = stelle : 10,0.
+                    j += 1.
+                }
+            }
+            ergo dpi.
+        }
+        i += 1.
+    }
+    ergo 0,0.
+}
+
+## Ob »dark« in irgendeiner Schreibweise im Namen steht (»Adwaita-dark«, »Breeze:Dark«)
+X11Dunkel || (name | Text) -> Bool
+{
+    muster | Text = »dark«.
+    wenn name/länge < muster/länge { ergo unwahr. }
+    für i | 0..(name/länge - muster/länge + 1)
+    {
+        gleich | Bool = wahr.
+        für k | 0..muster/länge
+        {
+            c | N8 = name/daten[i + k].
+            wenn c >= 65 ∧ c <= 90 { c += 32. }
+            wenn c != muster/daten[k] { gleich = unwahr. raus. }
+        }
+        wenn gleich { ergo wahr. }
+    }
+    ergo unwahr.
+}
+
+## Die Farbschema-Einstellung von GTK aus einer `settings.ini` unter `basis` + `rest`
+X11SchemaAusDatei || (basis | Text; rest | Text) -> Farbschema
+{
+    pfad | Textwirt = {}.
+    final pfad/Freigeben().
+    wenn pfad/VersucheAnhängenText(basis)/IstNio() ∨ pfad/VersucheAnhängenText(rest)/IstNio() { ergo /Unbekannt. }
+    inhalt; status |= Datei/LeseAlles(pfad/AlsText()).
+    final inhalt/Freigeben().
+    wenn status/IstNio() { ergo /Unbekannt. }
+    roh | []N8 = inhalt/Sicht().
+    text | Text = { /daten = roh/daten; /länge = roh/länge }.
+    gefunden | Bool = unwahr.
+    dunkel | Bool = unwahr.
+    für zeile | text/Zeilen()
+    {
+        s | Text = zeile/Zuschneiden().
+        weiche s/Finde(»=«)
+        {
+            /Nichts   => {}
+            /Etwas(i) =>
+            {
+                rechts | Text = s/Teiltext(i + 1; s/länge)/Zuschneiden().
+                wenn s/StartetMit(»gtk-application-prefer-dark-theme«)
+                {
+                    gefunden = wahr.
+                    wenn rechts/StartetMit(»1«) ∨ rechts/StartetMit(»true«) ∨ rechts/StartetMit(»TRUE«) ∨ rechts/StartetMit(»True«)
+                    {
+                        dunkel = wahr.
+                    }
+                }
+                sonst wenn s/StartetMit(»gtk-theme-name«)
+                {
+                    gefunden = wahr.
+                    wenn X11Dunkel(rechts) { dunkel = wahr. }
+                }
+            }
+        }
+    }
+    wenn dunkel { ergo /Dunkel. }
+    wenn gefunden { ergo /Hell. }
+    ergo /Unbekannt.
 }
 
 ## ---------------------------------------------------------------------------
@@ -529,6 +722,12 @@ impl X11Sitzung
         gefiltert | Bool = ego/f/filtere(e; 0) != 0.
         ## MappingNotify: die Belegung der Tastatur hat sich geändert
         wenn art == 34 { ego/f/belegung_erneuern(e). ergo. }
+        ## PropertyNotify der Wurzel: RESOURCE_MANAGER (XA_RESOURCE_MANAGER = 23)
+        wenn art == 28
+        {
+            wenn X11Wort(e; 32) == ego/wurzel ∧ X11Wort(e; 40) == 23 { ego/SkalierungPrüfen(). }
+            ergo.
+        }
         gefunden | Option[*FensterZustand] = X11Suche(X11Wort(e; 32)).
         weiche gefunden
         {
@@ -554,6 +753,20 @@ impl X11Sitzung
                         wenn X11Zahl(e; 56) == 0 { ego/Zeichnen(z). }
                     }
                     17 => { z/offen = unwahr. }   ## DestroyNotify
+                    29 =>   ## SelectionClear: ein anderes Programm hat die Zwischenablage übernommen
+                    {
+                        wenn X11Wort(e; 40) == ego/zwischenablage ∧ ego/besitzer == X11Wort(e; 32)
+                        {
+                            ego/besitzer = 0.
+                            ego/inhalt/Leeren().
+                        }
+                    }
+                    30 => { ego/AuswahlAnfrage(e). }   ## SelectionRequest
+                    31 =>   ## SelectionNotify: die Antwort auf unsere Anfrage
+                    {
+                        ego/antwort_eigenschaft = X11Wort(e; 56).
+                        ego/antwort = 1.
+                    }
                     22 =>   ## ConfigureNotify
                     {
                         b | N64 = N64(X11Zahl(e; 56)).
@@ -577,6 +790,211 @@ impl X11Sitzung
                 }
             }
         }
+    }
+
+    ## Der Faktor aus `Xft.dpi` in RESOURCE_MANAGER der Wurzel (96 dpi sind `1,0`); `1,0`, wenn er fehlt
+    SkalierungLesen || (*ego) -> D32
+    {
+        art | N64 = 0.
+        format | G32 = 0.
+        anzahl | N64 = 0.
+        rest | N64 = 0.
+        daten | Option[[*]N8] = /Nichts.
+        ## XA_RESOURCE_MANAGER, AnyPropertyType; bis zu 400000 Bytes
+        status | G32 = ego/f/eigenschaft_holen(ego/anzeige; ego/wurzel; 23; 0; 100000; 0; 0; &art; &format; &anzahl; &rest; &daten).
+        faktor | D32 = 1,0.
+        weiche daten
+        {
+            /Nichts   => {}
+            /Etwas(d) =>
+            {
+                wenn status == 0 ∧ format == 8
+                {
+                    dpi | D32 = X11Dpi({ /daten = d; /länge = anzahl }).
+                    wenn dpi > 0,0 { faktor = dpi : 96,0. }
+                }
+                ego/f/befreie(d).
+            }
+        }
+        ergo faktor.
+    }
+
+    ## Prüft nach einer Änderung von RESOURCE_MANAGER, ob sich die Skalierung geändert hat
+    SkalierungPrüfen || (*ego)
+    {
+        neu | D32 = ego/SkalierungLesen().
+        wenn neu == ego/skalierung { ergo. }
+        ego/skalierung = neu.
+        lauf | Option[*FensterZustand] = fenster_erstes.
+        solange wahr
+        {
+            weiche lauf
+            {
+                /Nichts   => { raus. }
+                /Etwas(z) =>
+                {
+                    z/skalierung = neu.
+                    FensterMelde(z; /SkalierungGeändert(neu)).
+                    lauf = z/nächstes.
+                }
+            }
+        }
+    }
+
+    ## Setzt die Form des Zeigers über dem Fenster; angelegte Formen bleiben für später
+    ZeigerSetzen || (*ego; z | *FensterZustand)
+    {
+        fenster | N64 = X11FensterNummer(z).
+        wenn fenster == 0 { ergo. }
+        form | N32 = X11ZeigerNummer(z/zeiger).
+        wenn ego/zeiger[N64(form)] == 0
+        {
+            ego/zeiger[N64(form)] = ego/f/zeiger_form(ego/anzeige; form).
+        }
+        ego/f/zeiger_setzen(ego/anzeige; fenster; ego/zeiger[N64(form)]).
+        ego/f/spüle(ego/anzeige).
+    }
+
+    ## Holt alles ab, was der Server geschickt hat, und verteilt es
+    Sammle || (*ego)
+    {
+        solange ego/f/anstehend(ego/anzeige) > 0
+        {
+            e | X11Ereignis = {}.
+            ego/f/nächstes(ego/anzeige; &e).
+            ego/Verarbeite(&e).
+        }
+    }
+
+    ## Wartet höchstens `nanos`, bis der Server etwas schickt
+    Abwarten || (*ego; nanos | G64)
+    {
+        ego/f/spüle(ego/anzeige).
+        ## Xlib hat womöglich schon gelesen: dann liegt nichts mehr auf der Leitung
+        wenn ego/f/anstehend(ego/anzeige) > 0 { ergo. }
+        ms | G64 = (nanos + 999999) : 1000000.
+        wenn ms > 2147483646 { ms = 2147483646. }
+        a | X11Abfrage = {}.
+        a/kennung = ego/f/verbindung(ego/anzeige).
+        a/ereignisse = 1.   ## POLLIN
+        X11Lader/poll(&a; 1; G32(ms)).
+    }
+
+    ## Ein anderes Programm will den Text der Zwischenablage haben (SelectionRequest)
+    AuswahlAnfrage || (*ego; e | *X11Ereignis)
+    {
+        anforderer | N64 = X11Wort(e; 40).
+        auswahl | N64 = X11Wort(e; 48).
+        ziel | N64 = X11Wort(e; 56).
+        eigenschaft | N64 = X11Wort(e; 64).
+        zeit | N64 = X11Wort(e; 72).
+        ## Alte Programme nennen keine Eigenschaft: dann gilt das Ziel als Name
+        wenn eigenschaft == 0 { eigenschaft = ziel. }
+        gelungen | Bool = unwahr.
+        wenn auswahl == ego/zwischenablage ∧ ego/besitzer != 0
+        {
+            wenn ziel == ego/ziele
+            {
+                liste | [3]N64 = {}.
+                liste[0] = ego/ziele.
+                liste[1] = ego/utf8.
+                liste[2] = ego/text_utf8.
+                bytes | []N8 = ObjektAlsBytes(&liste).
+                ## XA_ATOM; 32 Bit je Eintrag, in Xlib als `long`
+                ego/f/eigenschaft(ego/anzeige; anforderer; eigenschaft; 4; 32; 0; bytes/daten; 3).
+                gelungen = wahr.
+            }
+            sonst wenn ziel == ego/utf8 ∨ ziel == ego/text_utf8
+            {
+                inhalt | []N8 = ego/inhalt/Sicht().
+                wenn inhalt/länge > 0
+                {
+                    ego/f/eigenschaft(ego/anzeige; anforderer; eigenschaft; ziel; 8; 0; inhalt/daten; G32(inhalt/länge - 1)).
+                    gelungen = wahr.
+                }
+            }
+        }
+        antwort | X11Ereignis = {}.
+        X11SetzeZahl(&antwort; 0; 31).   ## SelectionNotify
+        X11SetzeWort(&antwort; 32; anforderer).
+        X11SetzeWort(&antwort; 40; auswahl).
+        X11SetzeWort(&antwort; 48; ziel).
+        wenn gelungen { X11SetzeWort(&antwort; 56; eigenschaft). }
+        X11SetzeWort(&antwort; 64; zeit).
+        ego/f/sende(ego/anzeige; anforderer; 0; 0; &antwort).
+        ego/f/spüle(ego/anzeige).
+    }
+
+    ## Fragt den Besitzer der Zwischenablage nach seinem Text und wartet auf die Antwort
+    AuswahlLesen || (*ego; z | *FensterZustand; ziel | *Textwirt) -> Fehler
+    {
+        fenster | N64 = X11FensterNummer(z).
+        wenn fenster == 0 { ergo /UngültigesArgument. }
+        wenn ego/f/auswahl_besitzer(ego/anzeige; ego/zwischenablage) == 0 { ergo /NichtGefunden. }
+        ego/antwort = 0.
+        ego/f/auswahl_wandeln(ego/anzeige; ego/zwischenablage; ego/utf8; ego/auswahl_eigenschaft; fenster; 0).
+        ego/f/spüle(ego/anzeige).
+        ## Wer die Zwischenablage hält, kann auch dieses Programm sein: dann kommt die Anfrage über
+        ## dieselbe Verbindung, und `Sammle` beantwortet sie
+        uhr | Uhr = Uhr/Starten().
+        solange ego/antwort == 0
+        {
+            ego/Sammle().
+            wenn ego/antwort != 0 { raus. }
+            rest | G64 = 3000000000 - uhr/Vergangen()/nanos.
+            wenn rest <= 0 { ergo /Zeitüberschreitung. }
+            ego/Abwarten(rest).
+        }
+        wenn ego/antwort_eigenschaft == 0 { ergo /NichtGefunden. }
+        art | N64 = 0.
+        format | G32 = 0.
+        anzahl | N64 = 0.
+        rest | N64 = 0.
+        daten | Option[[*]N8] = /Nichts.
+        ## Löschen, bis zu 4 MB lesen
+        status | G32 = ego/f/eigenschaft_holen(ego/anzeige; fenster; ego/antwort_eigenschaft; 0; 1000000; 1; 0;
+                                               &art; &format; &anzahl; &rest; &daten).
+        ergebnis | Fehler = /NichtGefunden.
+        weiche daten
+        {
+            /Nichts   => {}
+            /Etwas(d) =>
+            {
+                wenn status != 0 { ergebnis = /System(G64(status)). }
+                sonst wenn art == ego/schrittweise { ergebnis = /NichtUnterstützt. }   ## INCR: stückweise Übertragung
+                sonst wenn rest != 0 { ergebnis = /PufferVoll. }
+                sonst wenn format == 8
+                {
+                    ergebnis = ziel/VersucheAnhängenBytes({ /daten = d; /länge = anzahl }).
+                }
+                ego/f/befreie(d).
+            }
+        }
+        ergo ergebnis.
+    }
+
+    ## Macht `z` zum Besitzer der Zwischenablage und merkt sich den Text für die Anfragen anderer
+    AuswahlSchreiben || (*ego; z | *FensterZustand; text | Text) -> Fehler
+    {
+        fenster | N64 = X11FensterNummer(z).
+        wenn fenster == 0 { ergo /UngültigesArgument. }
+        roh | []N8 = { /daten = text/daten; /länge = text/länge }.
+        für i | 0..roh/länge
+        {
+            wenn roh[i] == 0 { ergo /UngültigesArgument. }
+        }
+        ego/inhalt/Leeren().
+        ego/inhalt/VersucheAnhängenAlle(roh) oder_ergo.
+        ego/inhalt/VersucheAnhängen(0) oder_ergo.
+        ego/f/auswahl_besitzer_setzen(ego/anzeige; ego/zwischenablage; fenster; 0).
+        wenn ego/f/auswahl_besitzer(ego/anzeige; ego/zwischenablage) != fenster
+        {
+            ego/inhalt/Leeren().
+            ergo /ZugriffVerweigert.
+        }
+        ego/besitzer = fenster.
+        ego/f/spüle(ego/anzeige).
+        ergo /KeinFehler.
     }
 
     ## Skaliert das Bild mit nächstem Nachbarn auf die Fläche, im Pixelformat des Servers
@@ -623,12 +1041,32 @@ impl X11Treiber für X11Sitzung
 {
     Abholen || (*ego)
     {
-        solange ego/f/anstehend(ego/anzeige) > 0
-        {
-            e | X11Ereignis = {}.
-            ego/f/nächstes(ego/anzeige; &e).
-            ego/Verarbeite(&e).
-        }
+        ego/Sammle().
+    }
+
+    WartenBis || (*ego; nanos | G64)
+    {
+        ego/Abwarten(nanos).
+    }
+
+    Skalierung || (*ego) -> D32
+    {
+        ergo ego/skalierung.
+    }
+
+    SetzeZeiger || (*ego; z | *FensterZustand)
+    {
+        ego/ZeigerSetzen(z).
+    }
+
+    Lesen || (*ego; z | *FensterZustand; ziel | *Textwirt) -> Fehler
+    {
+        ergo ego/AuswahlLesen(z; ziel).
+    }
+
+    Schreiben || (*ego; z | *FensterZustand; text | Text) -> Fehler
+    {
+        ergo ego/AuswahlSchreiben(z; text).
     }
 
     ## `XPeekEvent` wartet, bis etwas ansteht, und lässt es in der Schlange
@@ -674,6 +1112,12 @@ impl X11Treiber für X11Sitzung
         }
         z/eingabekontext = /Nichts.
         fenster | N64 = X11FensterNummer(z).
+        ## Mit dem Fenster verliert der Server den Besitz der Zwischenablage von selbst
+        wenn fenster != 0 ∧ fenster == ego/besitzer
+        {
+            ego/besitzer = 0.
+            ego/inhalt/Leeren().
+        }
         wenn fenster != 0
         {
             ego/f/zerstöre_fenster(ego/anzeige; fenster).
@@ -741,6 +1185,7 @@ FensterOsÖffnen || (z | *FensterZustand; titel | Text; breite | N64; höhe | N6
             z/kennung = /X11 { /anzeige = s/anzeige; /fenster = fenster }.
             z/breite = breite.
             z/höhe = höhe.
+            z/skalierung = s/skalierung.
             z/nächstes = fenster_erstes.
             fenster_erstes = /Etwas(z).
             wenn sichtbar { s/f/zeige_fenster(s/anzeige; fenster). }
@@ -785,6 +1230,88 @@ FensterOsZeichnen || (z | *FensterZustand)
         /Etwas(t) => { t/Zeichnen(z). }
         /Nichts => {}
     }
+}
+
+FensterOsWartenBis || (nanos | G64)
+{
+    weiche x11
+    {
+        /Etwas(t) => { t/WartenBis(nanos). }
+        /Nichts => {}
+    }
+}
+
+FensterOsSkalierung || (z | *FensterZustand) -> D32
+{
+    weiche x11
+    {
+        /Etwas(t) => { ergo t/Skalierung(). }
+        /Nichts => {}
+    }
+    ergo 1,0.
+}
+
+FensterOsSetzeZeiger || (z | *FensterZustand)
+{
+    weiche x11
+    {
+        /Etwas(t) => { t/SetzeZeiger(z). }
+        /Nichts => {}
+    }
+}
+
+FensterOsZwischenablageLesen || (z | *FensterZustand; ziel | *Textwirt) -> Fehler
+{
+    weiche x11
+    {
+        /Etwas(t) => { ergo t/Lesen(z; ziel). }
+        /Nichts => {}
+    }
+    ergo /NichtUnterstützt.
+}
+
+FensterOsZwischenablageSchreiben || (z | *FensterZustand; text | Text) -> Fehler
+{
+    weiche x11
+    {
+        /Etwas(t) => { ergo t/Schreiben(z; text). }
+        /Nichts => {}
+    }
+    ergo /NichtUnterstützt.
+}
+
+## GTK sagt es mit `GTK_THEME` oder in `settings.ini`; sonst weiß man es nicht
+FensterOsFarbschema || () -> Farbschema
+{
+    thema | Textwirt = {}.
+    final thema/Freigeben().
+    wenn SystemOsUmgebung(»GTK_THEME«; &thema) ∧ ¬thema/IstLeer()
+    {
+        wenn X11Dunkel(thema/AlsText()) { ergo /Dunkel. }
+        ergo /Hell.
+    }
+    basis | Textwirt = {}.
+    final basis/Freigeben().
+    wenn ¬(SystemOsUmgebung(»XDG_CONFIG_HOME«; &basis) ∧ ¬basis/IstLeer())
+    {
+        haus | Textwirt = {}.
+        final haus/Freigeben().
+        wenn ¬(SystemOsUmgebung(»HOME«; &haus) ∧ ¬haus/IstLeer()) { ergo /Unbekannt. }
+        basis/Leeren().
+        wenn basis/VersucheAnhängenText(haus/AlsText())/IstNio() ∨ basis/VersucheAnhängenText(»/.config«)/IstNio()
+        {
+            ergo /Unbekannt.
+        }
+    }
+    schema | Farbschema = X11SchemaAusDatei(basis/AlsText(); »/gtk-3.0/settings.ini«).
+    wenn schema == /Unbekannt { schema = X11SchemaAusDatei(basis/AlsText(); »/gtk-4.0/settings.ini«). }
+    ergo schema.
+}
+
+## X11 kennt keine Einstellung dafür
+FensterOsReduzierteBewegung || () -> Bool
+{
+    ergo unwahr.
 }
 
 FensterOsKopieren || (ziel | [*]Farbe; quelle | [*]Farbe; bytes | N64)

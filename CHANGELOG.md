@@ -6,6 +6,11 @@ Das Format orientiert sich an [Keep a Changelog](https://keepachangelog.com/de/1
 
 ## [Unreleased]
 
+## [0.33.0] - 2026-12-15
+
+### Hinzugefügt
+- **`std/fenster.sss`: Erweiterungen für GUI-Module (`sss-nlc.4`, Win32 und X11):** `Skalierung()` (DPI-Faktor als `D32`) mit Ereignis `/SkalierungGeändert`, `SetzeZeiger(Zeigerform)`, `ZwischenablageLesen(*Textwirt)` und `ZwischenablageSchreiben(Text)` (UTF-8; X11 nach dem Selection-Protokoll, Win32 mit CR-LF-Umwandlung), `WarteAufEreignisBis(*Ereignis; Dauer)` (Win32 `MsgWaitForMultipleObjects`, X11 `poll`) sowie `Fenster/SystemFarbschema()` (`/Hell`, `/Dunkel`, `/Unbekannt`) und `Fenster/ReduzierteBewegung()`. Neue Typen `Zeigerform` und `Farbschema`; Ereignis und Felder sind ergänzt, nichts Bestehendes ändert sich. Unter X11 kommt die Skalierung aus `Xft.dpi`, das Farbschema nur aus GTK-Einstellungen. `t/stdlib/fenster.sss` prüft alles unter Win32 und gegen Xvfb. `d/beispiel_fenster.sss` zeigt `Skalierung`, `SetzeZeiger` und die Zwischenablage (Strg+C, Strg+V).
+
 ## [0.32.0] - 2026-12-15
 
 ### Hinzugefügt

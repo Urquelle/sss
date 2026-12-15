@@ -19,6 +19,7 @@
 #lade "grafik/bild.sss"
 #lade "sammlung/ring.sss"
 #lade "system_gemeinsam.sss"
+#lade "zeit.sss"
 
 ##* Taste nach der Tastaturbelegung: `/Z` ist die mit Z beschriftete Taste. Welches Zeichen eine
 ##* Taste schreibt, sagt nur `TextEingabe`; Umlaute und Satzzeichen sind hier `/Unbekannt`.
@@ -56,6 +57,31 @@ Tastenereignis || schablone
     wiederholt | Bool.
 }
 
+##* Form des Mauszeigers über der Fensterfläche; `Standard` ist der Pfeil. Die Pfeile der
+##* Größenänderung heißen nach der Linie, entlang der sie zeigen: `DiagonalFallend` ist `\`
+##* (links oben nach rechts unten), `DiagonalSteigend` ist `/`.
+Zeigerform || variante
+{
+    Standard.
+    Hand.
+    Text.
+    Waagerecht.
+    Senkrecht.
+    DiagonalFallend.
+    DiagonalSteigend.
+    Kreuz.
+    Verboten.
+}
+
+##* Das helle oder dunkle Erscheinungsbild, das der Benutzer im System eingestellt hat
+Farbschema || variante
+{
+    ##* Das System sagt es nicht, oder dieser Rechner kann es nicht erfragen
+    Unbekannt.
+    Hell.
+    Dunkel.
+}
+
 ##* Gedrückter oder losgelassener Mausknopf an der Stelle des Zeigers
 Mausereignis || schablone
 {
@@ -88,6 +114,9 @@ Ereignis || variante
     MausRad         | Radereignis.
     ##* `wahr`: Das Fenster bekommt die Tastatur
     Fokus           | Bool.
+    ##* Neuer Faktor von `Skalierung()`, etwa weil das Fenster auf einen Bildschirm mit anderer
+    ##* Skalierung gezogen wurde; `GrößeGeändert` folgt gegebenenfalls getrennt
+    SkalierungGeändert | D32.
 }
 
 ##* Was eine Grafikeinheit braucht, um in das Fenster zu zeichnen
@@ -111,6 +140,8 @@ FensterZustand || schablone
     eingabekontext | Option[[*]N8]. ## X11: XIC
     breite      | N64.
     höhe        | N64.
+    skalierung  | D32.            ## 0 bis zur ersten Abfrage des Systems
+    zeiger      | Zeigerform.
     wirt        | Option[*dyn Speicherwirt].
     ersatz      | N32.            ## erste Hälfte eines UTF-16-Ersatzpaars
     knöpfe      | N32.            ## gehaltene Mausknöpfe, ein Bit je Knopf
@@ -222,6 +253,109 @@ impl Fenster
             }
         }
         ergo unwahr.
+    }
+
+    ##* Wie `WarteAufEreignis`, gibt aber nach `wartezeit` auf: `unwahr`, wenn bis dahin nichts
+    ##* kam, und sofort, wenn die Zeit nicht positiv ist oder das Fenster fehlt. Damit schläft eine
+    ##* Anwendung bis zur nächsten Animationsmarke, ohne Rechenzeit zu verbrauchen.
+    WarteAufEreignisBis || (*ego; ereignis | *Ereignis; wartezeit | Dauer) -> Bool
+    {
+        beginn | Uhr = Uhr/Starten().
+        solange wahr
+        {
+            wenn ego/NächstesEreignis(ereignis) { ergo wahr. }
+            weiche ego/zustand
+            {
+                /Nichts   => { ergo unwahr. }
+                /Etwas(*) => {}
+            }
+            rest | G64 = wartezeit/nanos - beginn/Vergangen()/nanos.
+            wenn rest <= 0 { ergo unwahr. }
+            FensterOsWartenBis(rest).
+        }
+        ergo unwahr.
+    }
+
+    ##* Faktor der Bildschirmskalierung des Fensters: `1,0` bei 96 dpi, `1,5` bei 144 dpi, `2,0` bei
+    ##* 192 dpi. Alle Maße bleiben echte Pixel; die Anwendung rechnet damit Schriften und Abstände um.
+    ##* Ohne Fenster oder wenn das System nichts sagt, ist es `1,0`. Ändert es sich, kommt
+    ##* `/SkalierungGeändert`.
+    Skalierung || (*ego) -> D32
+    {
+        weiche ego/zustand
+        {
+            /Nichts   => { ergo 1,0. }
+            /Etwas(z) =>
+            {
+                wenn z/skalierung <= 0,0 { z/skalierung = FensterOsSkalierung(z). }
+                wenn z/skalierung <= 0,0 { z/skalierung = 1,0. }
+                ergo z/skalierung.
+            }
+        }
+        ergo 1,0.
+    }
+
+    ##* Setzt die Form des Mauszeigers über der Fensterfläche, bis sie jemand ändert
+    SetzeZeiger || (*ego; form | Zeigerform)
+    {
+        weiche ego/zustand
+        {
+            /Nichts   => {}
+            /Etwas(z) =>
+            {
+                z/zeiger = form.
+                FensterOsSetzeZeiger(z).
+            }
+        }
+    }
+
+    ##* Liest den Text der Zwischenablage nach `ziel`, der vorher geleert wird. Zeilenumbrüche sind
+    ##* immer `\n`. Auch Programme, die den Text erst auf Anfrage liefern, werden gefragt; das kann
+    ##* kurz dauern.
+    ##* Fehler: `NichtGefunden` (kein Text darin), `Zeitüberschreitung` (der Besitzer antwortet nicht),
+    ##* `UngültigesArgument` (kein Fenster), `NichtUnterstützt`, `KeinSpeicher`, `System`
+    ZwischenablageLesen || (*ego; ziel | *Textwirt) -> Fehler
+    {
+        weiche ego/zustand
+        {
+            /Nichts   => { ergo /UngültigesArgument. }
+            /Etwas(z) =>
+            {
+                ziel/Leeren().
+                ergo FensterOsZwischenablageLesen(z; ziel).
+            }
+        }
+        ergo /UngültigesArgument.
+    }
+
+    ##* Legt `text` (UTF-8) in die Zwischenablage und ersetzt, was darin war. Zeilenumbrüche sind
+    ##* `\n`; Windows bekommt sie als CR LF. Auf X11 bleibt eine Kopie im Programm, die es anderen auf
+    ##* Anfrage gibt, solange dieses Fenster offen ist.
+    ##* Fehler: `UngültigesArgument` (kein Fenster oder ein Nullbyte im Text), `UngültigesFormat` (unter
+    ##* Windows: kein UTF-8), `ZugriffVerweigert` (ein anderes Programm hält die Zwischenablage),
+    ##* `NichtUnterstützt`, `KeinSpeicher`, `System`
+    ZwischenablageSchreiben || (*ego; text | Text) -> Fehler
+    {
+        weiche ego/zustand
+        {
+            /Nichts   => { ergo /UngültigesArgument. }
+            /Etwas(z) => { ergo FensterOsZwischenablageSchreiben(z; text). }
+        }
+        ergo /UngültigesArgument.
+    }
+
+    ##* Hell oder dunkel, wie der Benutzer es für Anwendungen eingestellt hat; `/Unbekannt`, wenn das
+    ##* System es nicht verrät. Unter X11 gilt die Einstellung von GTK (`GTK_THEME`, `settings.ini`).
+    SystemFarbschema || () -> Farbschema
+    {
+        ergo FensterOsFarbschema().
+    }
+
+    ##* `wahr`, wenn der Benutzer im System Animationen abgeschaltet hat; dann bitte ohne
+    ##* Übergänge und Bewegung zeichnen. Unter X11 gibt es keine solche Einstellung: immer `unwahr`.
+    ReduzierteBewegung || () -> Bool
+    {
+        ergo FensterOsReduzierteBewegung().
     }
 
     ##* Größe der Fensterfläche in Pixeln

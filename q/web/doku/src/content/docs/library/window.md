@@ -71,7 +71,14 @@ when nothing is pending.
 | `OffenHalten()` | discard the request to close, for example after asking the user |
 | `NächstesEreignis(&e)` | next event without waiting; `unwahr` if there is none |
 | `WarteAufEreignis(&e)` | wait for the next event; `unwahr` only without a window |
+| `WarteAufEreignisBis(&e; wartezeit)` | like `WarteAufEreignis`, but gives up after a `Dauer`; `unwahr` if nothing came |
 | `Größe()` | `(breite; höhe)` of the client area in pixels |
+| `Skalierung()` | display scale factor as `D32`: `1,0` at 96 dpi, `1,5`, `2,0`, … |
+| `SetzeZeiger(form)` | mouse pointer shape over the window |
+| `ZwischenablageLesen(&text)` | read the clipboard text (UTF-8) into a `Textwirt`; returns `Fehler` |
+| `ZwischenablageSchreiben(text)` | put UTF-8 text on the clipboard; returns `Fehler` |
+| `Fenster/SystemFarbschema()` | `/Hell`, `/Dunkel` or `/Unbekannt`, no window needed |
+| `Fenster/ReduzierteBewegung()` | `wahr` if the user turned animations off, no window needed |
 | `Zeige(&bild)` | show the image, stretched with nearest neighbour; returns `Fehler` |
 | `Oberfläche()` | the operating system handle (`Oberflächenkennung`) |
 | `Freigeben()` | close the window |
@@ -96,7 +103,40 @@ means the same window, and only one of them may be freed.
 | `/MausTaste(m)` | `knopf` (`Links`, `Mitte`, `Rechts`, `Zurück`, `Vor`), `gedrückt`, `x`, `y` |
 | `/MausRad(r)` | `dx`, `dy` in notches (`dy` > 0 away from the user), `x`, `y` |
 | `/Fokus(wahr)` | the window gained or lost the keyboard |
+| `/SkalierungGeändert(faktor)` | new value of `Skalierung()`, for example after moving the window to another monitor |
 
 A `Taste` follows the keyboard layout: `/Z` is the key labelled Z. It names letters, digits, the
 number pad, the function keys and the usual control keys. Other keys, such as umlauts and
 punctuation, are `/Unbekannt`; read what they type from `TextEingabe`.
+
+## Scale, pointer, clipboard, waiting and system settings
+
+**Scale.** Sizes stay physical pixels, so a program multiplies fonts and spacing by `Skalierung()`
+itself. On Windows the value follows the monitor the window is on; the window takes the size the
+system suggests when it moves, and `GrößeGeändert` comes after `SkalierungGeändert`. On X11 it is
+`Xft.dpi` divided by 96 (`1,0` if unset); a change reaches all windows.
+
+**Pointer.** `SetzeZeiger(/Hand)` holds until it is called again. The forms are `Standard`, `Hand`,
+`Text`, `Waagerecht`, `Senkrecht`, `DiagonalFallend` (`\`), `DiagonalSteigend` (`/`), `Kreuz` and
+`Verboten`.
+
+**Clipboard.** `ZwischenablageLesen` clears the `Textwirt` first and fills it with UTF-8; line breaks
+are always `\n` (Windows converts to and from CR LF). It returns `NichtGefunden` if there is no
+text. On X11 the text is only there while the window that wrote it is open, because the program
+answers other programs' requests while it handles events; a very large transfer in pieces (`INCR`)
+is not supported (`NichtUnterstützt`).
+
+```sss fragment
+t | Textwirt = Textwirt/Neu().
+final t/Freigeben().
+wenn f/ZwischenablageLesen(&t)/IstIo() { … t/AlsText() … }
+f/ZwischenablageSchreiben(»Hello, wörld«).
+```
+
+**Waiting.** `WarteAufEreignisBis(&e; Dauer/AusMillisekunden(16))` sleeps until an event or the
+time is up, so a program that animates only wakes when needed and costs no processor time while idle.
+
+**System settings.** `Fenster/SystemFarbschema()` reads the light or dark choice (the registry on
+Windows; on X11 only GTK settings, `GTK_THEME` or `settings.ini`, otherwise `/Unbekannt`).
+`Fenster/ReduzierteBewegung()` is `wahr` if animations are off in Windows; on X11 it is always
+`unwahr`.

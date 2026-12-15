@@ -3,6 +3,7 @@
 ## Nativ:  e/sss --backend x64 -o e/beispiel_fenster.exe d/beispiel_fenster.sss
 ##
 ## Mit gehaltener linker Maustaste malen, C leert das Bild, Escape oder der Schließen-Knopf beendet.
+## Strg+C legt einen Text in die Zwischenablage, Strg+V schreibt deren Text in die Konsole.
 ## Fenster gibt es unter Windows und unter Linux mit X11.
 
 #lade "std/fenster.sss"
@@ -32,7 +33,15 @@ Behandle || (l | *Leinwand; f | *Fenster; e | *Ereignis)
         /TasteGedrückt(t) =>
         {
             wenn t/taste == /Escape { l/fertig = wahr. }
-            wenn t/taste == /C { l/bild/Fülle(Farbe/Rgb(30; 30; 60)). }
+            wenn t/taste == /C ∧ t/strg { f/ZwischenablageSchreiben(»SSS malt«). }
+            sonst wenn t/taste == /C { l/bild/Fülle(Farbe/Rgb(30; 30; 60)). }
+            wenn t/taste == /V ∧ t/strg
+            {
+                eingefügt | Textwirt = Textwirt/Neu().
+                final eingefügt/Freigeben().
+                wenn f/ZwischenablageLesen(&eingefügt)/IstIo() { AusgabeZeile(»Zwischenablage: {}«; eingefügt/AlsText()). }
+                sonst { AusgabeZeile(»Kein Text in der Zwischenablage.«). }
+            }
         }
         /MausTaste(m) =>
         {
@@ -61,6 +70,9 @@ Ausführen || () -> G32
     öffnen_gut | Bool = fehler/IstIo().
     annahme(öffnen_gut).
     final f/Freigeben().
+    ## Alle Maße sind echte Pixel; wer Schrift oder Abstände malt, rechnet mit der Skalierung
+    AusgabeZeile(»Skalierung: {}«; f/Skalierung()).
+    f/SetzeZeiger(/Kreuz).
 
     l | Leinwand = {}.
     l/bild = Bild/Neu(160; 120; Farbe/Rgb(30; 30; 60)).

@@ -124,6 +124,21 @@ FensterMelde || (z | *FensterZustand; ereignis | Ereignis)
         BeginPaint                    || (hwnd | [*]N8; angaben | *FensterMalangaben) -> Option[[*]N8].
         EndPaint                      || (hwnd | [*]N8; angaben | *FensterMalangaben) -> G32.
         FillRect                      || (dc | [*]N8; rechteck | *FensterRechteck; pinsel | [*]N8) -> G32.
+        SetCursor                     || (zeiger | Option[[*]N8]) -> Option[[*]N8].
+        GetCursorPos                  || (punkt | *FensterPunkt) -> G32.
+        OpenClipboard                 || (hwnd | Option[[*]N8]) -> G32.
+        CloseClipboard                || () -> G32.
+        EmptyClipboard                || () -> G32.
+        GetClipboardData              || (format | N32) -> Option[[*]N8].
+        SetClipboardData              || (format | N32; speicher | [*]N8) -> Option[[*]N8].
+        MsgWaitForMultipleObjects     || (anzahl | N32; kennungen | Option[[*]N8]; alle | G32; ms | N32; maske | N32) -> N32.
+        SystemParametersInfoW         || (aktion | N32; zahl | N32; daten | *G32; merkmale | N32) -> G32.
+    }
+
+    FensterRegister || fremd »advapi32«
+    {
+        RegGetValueW || (schlüssel | N64; unter | [*]N16; wert | [*]N16; merkmale | N32; art | Option[*N32];
+                         daten | *N32; größe | *N32) -> G32.
     }
 
     FensterGdi || fremd »gdi32«
@@ -140,6 +155,11 @@ FensterMelde || (z | *FensterZustand; ereignis | Ereignis)
         GetModuleHandleW || (name | Option[[*]N16]) -> Option[[*]N8].
         GetProcAddress   || (modul | [*]N8; name | [*]N8) -> Option[[*]N8].
         RtlMoveMemory    || (ziel | [*]Farbe; quelle | [*]Farbe; bytes | N64).
+        GlobalAlloc      || (merkmale | N32; bytes | N64) -> Option[[*]N8].
+        GlobalFree       || (speicher | [*]N8) -> Option[[*]N8].
+        GlobalLock       || (speicher | [*]N8) -> Option[[*]N16].
+        GlobalUnlock     || (speicher | [*]N8) -> G32.
+        Sleep            || (ms | N32).
     }
 
     FensterOsVorhanden || () -> Bool { ergo wahr. }
@@ -243,6 +263,7 @@ FensterMelde || (z | *FensterZustand; ereignis | Ereignis)
                 FensterOs/GetClientRect(hwnd; &fläche).
                 z/breite = N64(fläche/rechts).
                 z/höhe = N64(fläche/unten).
+                z/skalierung = FensterOsSkalierung(z).
                 z/ereignisse/Leeren().
                 wenn sichtbar { FensterOs/ShowWindow(hwnd; 5). }
                 ergo /KeinFehler.
@@ -260,6 +281,232 @@ FensterMelde || (z | *FensterZustand; ereignis | Ereignis)
         }
         ## Erst danach aus der Liste: beim Zerstören kommen noch Nachrichten
         FensterAushängen(z).
+    }
+
+    ## ---------------------------------------------------------------------------
+    ## Skalierung, Zeiger, Zwischenablage, Warten mit Zeitlimit, Systemeinstellungen
+    ## ---------------------------------------------------------------------------
+
+    FensterOsSkalierung || (z | *FensterZustand) -> D32
+    {
+        weiche FensterOsHwnd(z)
+        {
+            /Nichts      => {}
+            /Etwas(hwnd) =>
+            {
+                dpi | N32 = FensterOs/GetDpiForWindow(hwnd).
+                wenn dpi != 0 { ergo D32(dpi) : 96,0. }
+            }
+        }
+        ergo 1,0.
+    }
+
+    FensterOsZeiger || (form | Zeigerform) -> Option[[*]N8]
+    {
+        kennung | N64 = 32512.   ## IDC_ARROW
+        weiche form
+        {
+            /Standard         => {}
+            /Hand             => { kennung = 32649. }
+            /Text             => { kennung = 32513. }
+            /Waagerecht       => { kennung = 32644. }
+            /Senkrecht        => { kennung = 32645. }
+            /DiagonalFallend  => { kennung = 32642. }
+            /DiagonalSteigend => { kennung = 32643. }
+            /Kreuz            => { kennung = 32515. }
+            /Verboten         => { kennung = 32648. }
+        }
+        ergo FensterOs/LoadCursorW(/Nichts; kennung).
+    }
+
+    ## Wirkt sofort, wenn der Zeiger über der Fläche steht; sonst sorgt WM_SETCURSOR dafür
+    FensterOsSetzeZeiger || (z | *FensterZustand)
+    {
+        weiche FensterOsHwnd(z)
+        {
+            /Nichts      => {}
+            /Etwas(hwnd) =>
+            {
+                p | FensterPunkt = {}.
+                fläche | FensterRechteck = {}.
+                FensterOs/GetCursorPos(&p).
+                FensterOs/ScreenToClient(hwnd; &p).
+                FensterOs/GetClientRect(hwnd; &fläche).
+                wenn p/x >= 0 ∧ p/y >= 0 ∧ p/x < fläche/rechts ∧ p/y < fläche/unten
+                {
+                    FensterOs/SetCursor(FensterOsZeiger(z/zeiger)).
+                }
+            }
+        }
+    }
+
+    ## Öffnet die Zwischenablage; ein anderes Programm hält sie oft nur kurz
+    FensterOsAblageÖffnen || (hwnd | [*]N8) -> Bool
+    {
+        für versuch | 0..10
+        {
+            wenn FensterOs/OpenClipboard(/Etwas(hwnd)) != 0 { ergo wahr. }
+            FensterKern/Sleep(5).
+        }
+        ergo unwahr.
+    }
+
+    ## Hängt den UTF-16-Text als UTF-8 an `ziel`, dabei wird aus CR LF ein LF
+    FensterOsAblageText || (weit | [*]N16; ziel | *Textwirt) -> Fehler
+    {
+        OsVonWeit(weit; OsWeitLänge(weit); ziel) oder_ergo.
+        ## Ein leerer Text legt keinen Block an
+        wenn ziel/länge == 0 { ergo /KeinFehler. }
+        block | []N8 = ziel/Block().
+        nach | N64 = 0.
+        für i | 0..ziel/länge
+        {
+            wenn block[i] == 13 ∧ i + 1 < ziel/länge ∧ block[i + 1] == 10 { weiter. }
+            block[nach] = block[i].
+            nach += 1.
+        }
+        ziel/länge = nach.
+        block[nach] = 0.
+        ergo /KeinFehler.
+    }
+
+    FensterOsZwischenablageLesen || (z | *FensterZustand; ziel | *Textwirt) -> Fehler
+    {
+        weiche FensterOsHwnd(z)
+        {
+            /Nichts      => { ergo /UngültigesArgument. }
+            /Etwas(hwnd) =>
+            {
+                wenn ¬FensterOsAblageÖffnen(hwnd) { ergo /ZugriffVerweigert. }
+                ergebnis | Fehler = /NichtGefunden.
+                ## CF_UNICODETEXT
+                weiche FensterOs/GetClipboardData(13)
+                {
+                    /Nichts          => {}
+                    /Etwas(speicher) =>
+                    {
+                        weiche FensterKern/GlobalLock(speicher)
+                        {
+                            /Nichts     => { ergebnis = OsFehler(). }
+                            /Etwas(weit) =>
+                            {
+                                ergebnis = FensterOsAblageText(weit; ziel).
+                                FensterKern/GlobalUnlock(speicher).
+                            }
+                        }
+                    }
+                }
+                FensterOs/CloseClipboard().
+                ergo ergebnis.
+            }
+        }
+        ergo /UngültigesArgument.
+    }
+
+    FensterOsZwischenablageSchreiben || (z | *FensterZustand; text | Text) -> Fehler
+    {
+        weiche FensterOsHwnd(z)
+        {
+            /Nichts      => { ergo /UngültigesArgument. }
+            /Etwas(hwnd) =>
+            {
+                ## Windows trennt Zeilen mit CR LF
+                umbruch | Liste[N8] = {}.
+                final umbruch/Freigeben().
+                für i | 0..text/länge
+                {
+                    b | N8 = text/daten[i].
+                    wenn b == 10 ∧ (i == 0 ∨ text/daten[i - 1] != 13) { umbruch/VersucheAnhängen(13) oder_ergo. }
+                    umbruch/VersucheAnhängen(b) oder_ergo.
+                }
+                roh | []N8 = umbruch/Sicht().
+                weit | Liste[N16] = {}.
+                final weit/Freigeben().
+                OsWeit({ /daten = roh/daten; /länge = roh/länge }; &weit) oder_ergo.
+                einheiten | []N16 = weit/Sicht().
+
+                ## GMEM_MOVEABLE; nach SetClipboardData gehört der Speicher dem System
+                weiche FensterKern/GlobalAlloc(2; einheiten/länge * 2)
+                {
+                    /Nichts          => { ergo /KeinSpeicher. }
+                    /Etwas(speicher) =>
+                    {
+                        weiche FensterKern/GlobalLock(speicher)
+                        {
+                            /Nichts => 
+                            {
+                                fehler | Fehler = OsFehler().
+                                FensterKern/GlobalFree(speicher).
+                                ergo fehler.
+                            }
+                            /Etwas(ablage) =>
+                            {
+                                für i | 0..einheiten/länge { ablage[i] = einheiten[i]. }
+                                FensterKern/GlobalUnlock(speicher).
+                            }
+                        }
+                        wenn ¬FensterOsAblageÖffnen(hwnd)
+                        {
+                            FensterKern/GlobalFree(speicher).
+                            ergo /ZugriffVerweigert.
+                        }
+                        FensterOs/EmptyClipboard().
+                        ## CF_UNICODETEXT
+                        weiche FensterOs/SetClipboardData(13; speicher)
+                        {
+                            /Nichts =>
+                            {
+                                fehler | Fehler = OsFehler().
+                                FensterOs/CloseClipboard().
+                                FensterKern/GlobalFree(speicher).
+                                ergo fehler.
+                            }
+                            /Etwas(*) => {}
+                        }
+                        FensterOs/CloseClipboard().
+                        ergo /KeinFehler.
+                    }
+                }
+            }
+        }
+        ergo /UngültigesArgument.
+    }
+
+    ## Wartet höchstens `nanos`, bis eine Nachricht ansteht
+    FensterOsWartenBis || (nanos | G64)
+    {
+        ms | G64 = (nanos + 999999) : 1000000.
+        wenn ms > 2147483646 { ms = 2147483646. }
+        ## QS_ALLINPUT
+        FensterOs/MsgWaitForMultipleObjects(0; /Nichts; 0; N32(ms); 1279).
+    }
+
+    ## Die Einstellung »Hell« oder »Dunkel« für Anwendungen aus den persönlichen Einstellungen
+    FensterOsFarbschema || () -> Farbschema
+    {
+        unter | Liste[N16] = {}.
+        final unter/Freigeben().
+        eintrag | Liste[N16] = {}.
+        final eintrag/Freigeben().
+        wenn OsWeit(»Software\\Microsoft\\Windows\\CurrentVersion\\Themes\\Personalize«; &unter)/IstNio() { ergo /Unbekannt. }
+        wenn OsWeit(»AppsUseLightTheme«; &eintrag)/IstNio() { ergo /Unbekannt. }
+        u | []N16 = unter/Sicht().
+        w | []N16 = eintrag/Sicht().
+        daten | N32 = 1.
+        größe | N32 = 4.
+        ## HKEY_CURRENT_USER; RRF_RT_REG_DWORD
+        status | G32 = FensterRegister/RegGetValueW(2147483649; u/daten; w/daten; 16; /Nichts; &daten; &größe).
+        wenn status != 0 { ergo /Unbekannt. }
+        wenn daten == 0 { ergo /Dunkel. }
+        ergo /Hell.
+    }
+
+    FensterOsReduzierteBewegung || () -> Bool
+    {
+        an | G32 = 1.
+        ## SPI_GETCLIENTAREAANIMATION
+        wenn FensterOs/SystemParametersInfoW(4162; 0; &an; 0) == 0 { ergo unwahr. }
+        ergo an == 0.
     }
 
     ## ---------------------------------------------------------------------------
@@ -466,6 +713,33 @@ FensterMelde || (z | *FensterZustand; ereignis | Ereignis)
                 FensterOs/EndPaint(hwnd; &angaben).
                 ergo wahr; 0.
             }
+            32 =>   ## WM_SETCURSOR: über der Fläche gilt die Form der Anwendung
+            {
+                treffer; * |= FensterHälften(lparam).
+                wenn treffer == 1   ## HTCLIENT
+                {
+                    FensterOs/SetCursor(FensterOsZeiger(z/zeiger)).
+                    ergo wahr; 1.
+                }
+            }
+            736 =>   ## WM_DPICHANGED
+            {
+                neu | D32 = D32(wparam % 65536) : 96,0.
+                wenn neu != z/skalierung
+                {
+                    z/skalierung = neu.
+                    FensterMelde(z; /SkalierungGeändert(neu)).
+                }
+                ## lparam zeigt auf Stelle und Größe, die das System für den neuen Bildschirm vorschlägt
+                wenn lparam != 0
+                {
+                    r | FensterRechteck = {}.
+                    FensterAdresse/RtlMoveMemory(&r; N64(lparam); 16).
+                    ## SWP_NOZORDER, SWP_NOACTIVATE
+                    FensterOs/SetWindowPos(hwnd; /Nichts; r/links; r/oben; r/rechts - r/links; r/unten - r/oben; 20).
+                }
+                ergo wahr; 0.
+            }
             20 => { ergo wahr; 1. }   ## WM_ERASEBKGND: WM_PAINT füllt alles, sonst flackert es
             792 =>                    ## WM_PRINTCLIENT: in einen fremden Zeichenkontext malen
             {
@@ -538,6 +812,12 @@ FensterMelde || (z | *FensterZustand; ereignis | Ereignis)
         RtlMoveMemory || (ziel | *Option[[*]N8]; quelle | *N64; bytes | N64).
     }
 
+    ## Liest aus einer Adresse, die eine Nachricht als Zahl bringt
+    FensterAdresse || fremd »kernel32«
+    {
+        RtlMoveMemory || (ziel | *FensterRechteck; quelle | N64; bytes | N64).
+    }
+
     FensterMaleInKontext || (z | *FensterZustand; hwnd | [*]N8; wert | N64)
     {
         dc | Option[[*]N8] = /Nichts.
@@ -596,6 +876,13 @@ sonst
     FensterOsSchließen || (z | *FensterZustand) {}
     FensterOsAbholen || () {}
     FensterOsWarten || () {}
+    FensterOsWartenBis || (nanos | G64) {}
     FensterOsZeichnen || (z | *FensterZustand) {}
     FensterOsKopieren || (ziel | [*]Farbe; quelle | [*]Farbe; bytes | N64) {}
+    FensterOsSkalierung || (z | *FensterZustand) -> D32 { ergo 1,0. }
+    FensterOsSetzeZeiger || (z | *FensterZustand) {}
+    FensterOsZwischenablageLesen || (z | *FensterZustand; ziel | *Textwirt) -> Fehler { ergo /NichtUnterstützt. }
+    FensterOsZwischenablageSchreiben || (z | *FensterZustand; text | Text) -> Fehler { ergo /NichtUnterstützt. }
+    FensterOsFarbschema || () -> Farbschema { ergo /Unbekannt. }
+    FensterOsReduzierteBewegung || () -> Bool { ergo unwahr. }
 }
