@@ -24,6 +24,15 @@ const bibliothek = Object.fromEntries(
         .map((n) => [n, readFileSync(join(wasm, 'std', n), 'utf8')]),
 );
 writeFileSync(join(ziel, 'std.json'), JSON.stringify(bibliothek));
+// Rohdaten der Bibliothek (etwa die Wieland-Schriften für #einbetten) als Base64
+const daten = Object.fromEntries(
+    readdirSync(join(wasm, 'std'), { recursive: true, withFileTypes: true })
+        .filter((e) => e.isFile() && /\.(ttf|otf|bin)$/i.test(e.name))
+        .map((e) => join(e.parentPath, e.name))
+        .map((voll) => [voll.slice(join(wasm, 'std').length + 1).replaceAll('\\', '/'), readFileSync(voll).toString('base64')])
+        .sort(([a], [b]) => (a < b ? -1 : 1)),
+);
+writeFileSync(join(ziel, 'daten.json'), JSON.stringify(daten));
 copyFileSync(join(wurzel, 'd', 'beispiel_playground.sss'), join(ziel, 'start.sss'));
 
 // Schlüsselwörter der Syntaxhervorhebung: einzige Quelle ist q/spf/schlüsselwörter.h

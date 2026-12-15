@@ -28,6 +28,8 @@
 #lade "../fenster.sss"
 #lade "anordnung.sss"
 #lade "palette.sss"
+#lade "zeichnen.sss"
+#lade "text.sss"
 Selbst || #import "std/selbst.sss".
 
 ## ---------------------------------------------------------------------------
@@ -356,6 +358,13 @@ Wieland || schablone
     zwischenablage_ein | Textwirt.
     wünsche | Wünsche.
 
+    ## Zeichnen: was `BeendeEinzelbild` aus dem angeordneten Baum macht
+    zeichner | Zeichner.
+    ##* Die Schriften; ohne sie gibt es keinen Text (`SetzeSchriften`)
+    schriften | Option[*Schriftsatz].
+    ##* Größe des Ziels in physischen Pixeln
+    px_breite, px_höhe | D32.
+
     ## Zeit und Größe
     zeit | D64.
     einzelbild | N64.
@@ -406,6 +415,9 @@ impl Wieland
         erg/eingabe/zeichen = Liste[Zeichen]/Neu(wirt).
         erg/zwischenablage_aus = Textwirt/Neu(wirt).
         erg/zwischenablage_ein = Textwirt/Neu(wirt).
+        erg/zeichner/liste = Zeichenliste/Neu(wirt).
+        erg/zeichner/stapel = Liste[Schnittbereich]/Neu(wirt).
+        erg/zeichner/stapel_leer = Liste[Bool]/Neu(wirt).
         erg/skalierung = 1,0.
         erg/modale_schicht = KEIN.
         erg/wünsche/weck_in = -1,0.
@@ -445,7 +457,31 @@ impl Wieland
         ego/zwischenablage_aus/Freigeben().
         ego/zwischenablage_ein/Freigeben().
         ego/anordnung/Freigeben().
+        ego/zeichner/Freigeben().
         ego/arena/Freigeben().
+    }
+
+    ##* Verbindet die Schriften (Text, Symbole, Messen); sie müssen länger leben als jedes Einzelbild, das sie nutzt
+    SetzeSchriften || (*ego; satz | *Schriftsatz)
+    {
+        ego/schriften = /Etwas(satz).
+    }
+
+    ##* Die Zeichenliste des letzten abgeschlossenen Einzelbilds (für `WielandGrafikzeichner/Zeichne` oder eine eigene Engine)
+    Zeichenliste || (*ego) -> *Zeichenliste
+    {
+        ergo &ego/zeichner/liste.
+    }
+
+    ##* Die Schriften; hält das Programm an, wenn keine verbunden sind
+    Schriften || (*ego) -> *Schriftsatz
+    {
+        weiche ego/schriften
+        {
+            /Etwas(s) => { ergo s. }
+            /Nichts => { StdKern/Panik(»Wieland: keine Schriften verbunden (SetzeSchriften)«). }
+        }
+        unerreichbar.
     }
 
     ## -----------------------------------------------------------------------
@@ -627,6 +663,8 @@ impl Wieland
         ego/einzelbild += 1.
         ego/breite = breite : ego/skalierung.
         ego/höhe = höhe : ego/skalierung.
+        ego/px_breite = breite.
+        ego/px_höhe = höhe.
         ego/arena/Zurücksetzen().
         ego/anordnung/Leeren({ /breite = ego/breite; /höhe = ego/höhe }).
         ego/kennungen/länge = 0.
@@ -646,6 +684,7 @@ impl Wieland
         wenn ¬ego/läuft { StdKern/Panik(»Wieland: BeendeEinzelbild ohne BeginneEinzelbild«). }
         wenn ego/anordnung/offen/länge != 0 { StdKern/Panik(»Wieland: eine Kasten ist noch offen«). }
         ego/anordnung/Berechne().
+        ego/Male().
         ego/SammleTreffer().
         ego/SammleRechteck().
         ego/Räume().
@@ -1198,6 +1237,107 @@ impl Wieland
     Blatt || (*ego; stil | Kastenstil = {}; messer | Option[*dyn Inhaltsmesser] = /Nichts) -> N32
     {
         ergo ego/anordnung/Blatt(stil; messer).
+    }
+
+    ## -----------------------------------------------------------------------
+    ## Zeichen-Durchgang
+    ## -----------------------------------------------------------------------
+
+    ##* Wandelt den angeordneten Baum in die `Zeichenliste` um: je Kasten Schatten, Füllung und Rahmen (`dekor`), dann
+    ##* der Inhalt (`maler`), dann die Kinder (beschnitten, wo die Kasten es verlangt) und die Scrollleiste; zuerst der
+    ##* Haupt-Baum, dann die schwebenden Ebenen in Aufbaureihenfolge
+    Male || (*ego)
+    {
+        ego/zeichner/Beginne(ego/px_breite; ego/px_höhe; ego/skalierung).
+        a | *Anordnung = &ego/anordnung.
+        für r | 0..a/wurzeln/länge
+        {
+            ego/MaleKasten(a/wurzeln[r]).
+        }
+    }
+
+    MaleKasten || (*ego; i | N32)
+    {
+        z | *Zeichner = &ego/zeichner.
+        wenn z/IstLeer() { ergo. }
+        k | *Knoten = ego/anordnung/Hole(i).
+        r | Rechteck = k/rechteck.
+        wenn r/breite <= 0,0 ∨ r/höhe <= 0,0 { ergo. }
+        z/MaleDekor(r; &k/stil/dekor; &ego/palette/aktuell).
+        weiche k/stil/maler
+        {
+            /Etwas(m) =>
+            {
+                inhalt | Rechteck = {
+                    /x = r/x + k/rand_innen/anfang; /y = r/y + k/rand_innen/oben;
+                    /breite = Größte(r/breite - k/rand_innen/anfang - k/rand_innen/ende; 0,0);
+                    /höhe = Größte(r/höhe - k/rand_innen/oben - k/rand_innen/unten; 0,0)
+                }.
+                m/Male(z; inhalt).
+            }
+            /Nichts => {}
+        }
+        beschnitten | Bool = k/stil/beschneiden ∨ k/stil/scrollen.
+        wenn beschnitten { z/SchiebeSchnitt(r). }
+        c | N32 = k/erstes.
+        solange c != KEIN
+        {
+            ego/MaleKasten(c).
+            c = ego/anordnung/Hole(c)/nächstes.
+        }
+        wenn beschnitten { z/PopSchnitt(). }
+        wenn k/stil/scrollen ∧ k/scroll_max > 0,0 ∧ k/inhalt_h > 0,0
+        {
+            ego/MaleLeiste(k).
+        }
+    }
+
+    ## Die Scrollleiste am rechten Rand des Scrollbereichs: ein schmaler Daumen, beim Ziehen kräftiger
+    MaleLeiste || (*ego; k | *Knoten)
+    {
+        z | *Zeichner = &ego/zeichner.
+        v | Rechteck = k/sichtbar.
+        sicht_h | D32 = Größte(k/rechteck/höhe - k/rand_innen/oben - k/rand_innen/unten; 0,0).
+        dh | D32 = Größte(v/höhe * sicht_h : k/inhalt_h; 24,0).
+        dh = Kleinste(dh; v/höhe).
+        breite | D32 = 4,0.
+        s | *Scrollzustand = Zustand(ego; Scrollzustand; k/stil/kennung).
+        farbe | Farbe = ego/palette/Farbe(/RahmenStark).
+        wenn s/ziehen { farbe = ego/palette/Farbe(/TextGedämpft). }
+        daumen | Rechteck = {
+            /x = v/x + v/breite - LEISTE_BREITE * 0,5 - breite * 0,5;
+            /y = v/y + (v/höhe - dh) * k/scroll_ist : k/scroll_max;
+            /breite = breite; /höhe = dh
+        }.
+        z/RundRechteck(daumen; breite * 0,5; farbe).
+    }
+
+    ##* Ein Textblatt: `text` im Stil und in der Farbe, gemessen von der Anordnung und vom Zeichen-Durchgang gemalt. Der
+    ##* Text wird in die Einzelbild-Arena kopiert. `kasten` bestimmt Größe, Abstände und Dekor des Blatts.
+    Textblatt || (*ego; text | Text; stil | Textstil; farbe | Farbe; kasten | Kastenstil = {}) -> N32
+    {
+        inhalt | *TextInhalt = Bilddaten(ego; TextInhalt; {
+            /satz = ego/Schriften(); /text = ego/KopiereText(text); /stil = stil;
+            /farbe = farbe; /skalierung = ego/skalierung
+        }).
+        messer | *dyn Inhaltsmesser = inhalt.
+        maler | *dyn Maler = inhalt.
+        k | Kastenstil = kasten.
+        k/maler = /Etwas(maler).
+        ergo ego/Blatt(k; /Etwas(messer)).
+    }
+
+    ##* Ein Symbolblatt der Seitenlänge `größe` (Punkte)
+    Symbolblatt || (*ego; art | SymbolArt; größe | D32; farbe | Farbe; kasten | Kastenstil = {}) -> N32
+    {
+        inhalt | *SymbolInhalt = Bilddaten(ego; SymbolInhalt; {
+            /satz = ego/Schriften(); /art = art; /größe = größe; /farbe = farbe
+        }).
+        messer | *dyn Inhaltsmesser = inhalt.
+        maler | *dyn Maler = inhalt.
+        k | Kastenstil = kasten.
+        k/maler = /Etwas(maler).
+        ergo ego/Blatt(k; /Etwas(messer)).
     }
 
     ##* Ein Teiler mit ziehbarem Griff; der Anteil der ersten Fläche bleibt in `kennung` erhalten

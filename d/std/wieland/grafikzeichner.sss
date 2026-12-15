@@ -1,0 +1,491 @@
+## Standardmodul: Wieland — Grafikzeichner und SDF-Shader (k/wieland.md 5.1)
+##
+## Einbinden mit:  #lade "std/wieland/grafikzeichner.sss"   (kommt auch mit "std/wieland.sss")
+##
+## `WielandShader` ist der einzige Shader der Oberfläche: acht Schattiermodi in reinem SSS (Text, abgerundetes
+## Rechteck mit Rahmen, Gauß-Schatten, Bild, Fläche, Rasterung, Linie, Bogen). Er liefert vormultipliziertes
+## Alpha und läuft unverändert auf der `Softwaregrafikeinheit` und, nach HLSL übersetzt, auf der
+## `D3D12Grafikeinheit`. `WielandGrafikzeichner` bringt eine `Zeichenliste` in einem Durchgang auf eine Textur:
+##
+##     gz; f |= WielandGrafikzeichner/Neu(&einheit).
+##     final gz/Freigeben().
+##     …
+##     ziel | Texturkennung = einheit/AktuelleTextur(oberfläche).
+##     status | Fehler = gz/Zeichne(&ui/zeichenliste; ziel; /Etwas(hintergrund); /Etwas(satz)).
+##
+## Alle Formen rechnen mit dem Abstand zur Kante (Signed Distance Field) in Pixeln. Die Vertexattribute sind
+## `ZeichenEcke` (64 Bytes):  0: x y u v (Zahl4), 16: lx ly hb hh (Zahl4), 32: r_ol r_or r_ur r_ul (Zahl4),
+## 48: rand modus (Zahl2), 56: farbe (Farbe8), 60: rand_farbe (Farbe8).
+
+#lade "../grafik/einheit.sss"
+#lade "zeichnen.sss"
+#lade "text.sss"
+
+## ---------------------------------------------------------------------------
+## Rechenhilfen des Shaders (lauter kleine Routinen ohne Zeiger, damit sie nach HLSL gehen)
+## ---------------------------------------------------------------------------
+
+WsKleiner || (a | D32; b | D32) -> D32
+{
+    wenn a < b { ergo a. }
+    ergo b.
+}
+
+WsGrößer || (a | D32; b | D32) -> D32
+{
+    wenn a > b { ergo a. }
+    ergo b.
+}
+
+WsBegrenze || (x | D32; klein | D32; groß | D32) -> D32
+{
+    wenn x < klein { ergo klein. }
+    wenn x > groß { ergo groß. }
+    ergo x.
+}
+
+##* Fehlerfunktion nach Abramowitz und Stegun 7.1.26 (Fehler höchstens 1,5e-7)
+WsErf || (x | D32) -> D32
+{
+    a | D32 = Abs(x).
+    t | D32 = 1,0 : (1,0 + 0,3275911 * a).
+    p | D32 = t * (0,254829592 + t * (-0,284496736 + t * (1,421413741 + t * (-1,453152027 + t * 1,061405429)))).
+    y | D32 = 1,0 - p * Exp(0,0 - a * a).
+    wenn x < 0,0 { ergo 0,0 - y. }
+    ergo y.
+}
+
+##* Wie viel eines Pixels ein Abstand `d` zur Kante deckt (d in Pixeln, innen negativ): 1 innen, 0 außen
+WsDeckung || (d | D32) -> D32
+{
+    ergo WsBegrenze(0,5 - d; 0,0; 1,0).
+}
+
+##* Vorzeichenbehafteter Abstand zu einem Rechteck mit halben Maßen `hb`, `hh` und je Ecke eigenem Radius
+##* (oben links, oben rechts, unten rechts, unten links), um die Mitte; y zeigt nach unten
+WsAbstandRechteck || (px | D32; py | D32; hb | D32; hh | D32; r_ol | D32; r_or | D32; r_ur | D32; r_ul | D32) -> D32
+{
+    r | D32 = r_ul.
+    wenn px >= 0,0
+    {
+        wenn py < 0,0 { r = r_or. } sonst { r = r_ur. }
+    }
+    sonst
+    {
+        wenn py < 0,0 { r = r_ol. }
+    }
+    r = WsKleiner(WsKleiner(r; hb); hh).
+    wenn r < 0,0 { r = 0,0. }
+    qx | D32 = Abs(px) - hb + r.
+    qy | D32 = Abs(py) - hh + r.
+    ax | D32 = WsGrößer(qx; 0,0).
+    ay | D32 = WsGrößer(qy; 0,0).
+    ergo Wurzel(ax * ax + ay * ay) + WsKleiner(WsGrößer(qx; qy); 0,0) - r.
+}
+
+##* Anteil der Gauß-Unschärfe eines Rechtecks in x-Richtung bei der Höhe `y`
+WsSchattenX || (x | D32; y | D32; sigma | D32; ecke | D32; hb | D32; hh | D32) -> D32
+{
+    delta | D32 = WsKleiner(hh - ecke - Abs(y); 0,0).
+    kurve | D32 = hb - ecke + Wurzel(WsGrößer(ecke * ecke - delta * delta; 0,0)).
+    s | D32 = 0,70710678 : sigma.
+    hoch | D32 = 0,5 + 0,5 * WsErf((x + kurve) * s).
+    tief | D32 = 0,5 + 0,5 * WsErf((x - kurve) * s).
+    ergo hoch - tief.
+}
+
+##* Gauß-gewichteter Schatten eines abgerundeten Rechtecks bei (`px`; `py`) nach Evan Wallace: in y vier Stützstellen,
+##* in x die Fehlerfunktion
+WsSchatten || (px | D32; py | D32; hb | D32; hh | D32; ecke | D32; sigma | D32) -> D32
+{
+    tief | D32 = py - hh.
+    hoch | D32 = py + hh.
+    anfang | D32 = WsBegrenze(0,0 - 3,0 * sigma; tief; hoch).
+    ende | D32 = WsBegrenze(3,0 * sigma; tief; hoch).
+    schritt | D32 = (ende - anfang) * 0,25.
+    norm | D32 = 0,3989423 : sigma.
+    y0 | D32 = anfang + schritt * 0,5.
+    y1 | D32 = y0 + schritt.
+    y2 | D32 = y1 + schritt.
+    y3 | D32 = y2 + schritt.
+    g0 | D32 = norm * Exp(0,0 - y0 * y0 : (2,0 * sigma * sigma)).
+    g1 | D32 = norm * Exp(0,0 - y1 * y1 : (2,0 * sigma * sigma)).
+    g2 | D32 = norm * Exp(0,0 - y2 * y2 : (2,0 * sigma * sigma)).
+    g3 | D32 = norm * Exp(0,0 - y3 * y3 : (2,0 * sigma * sigma)).
+    w | D32 = WsSchattenX(px; py - y0; sigma; ecke; hb; hh) * g0 * schritt
+            + WsSchattenX(px; py - y1; sigma; ecke; hb; hh) * g1 * schritt
+            + WsSchattenX(px; py - y2; sigma; ecke; hb; hh) * g2 * schritt
+            + WsSchattenX(px; py - y3; sigma; ecke; hb; hh) * g3 * schritt.
+    ergo WsBegrenze(w; 0,0; 1,0).
+}
+
+##* Bit (`teiler` ist 1, 2 oder 4) einer nicht negativen ganzen Zahl in Gleitkommadarstellung
+WsBit || (zahl | D32; teiler | D32) -> D32
+{
+    q | D32 = Boden(zahl : teiler).
+    ergo q - Boden(q * 0,5) * 2,0.
+}
+
+##* Bayer-Schwelle 0..1 für die Pixelstelle (`x`; `y`) in einer 8×8-Matrix
+WsBayer || (x | D32; y | D32) -> D32
+{
+    x0 | D32 = WsBit(x; 1,0).
+    y0 | D32 = WsBit(y; 1,0).
+    x1 | D32 = WsBit(x; 2,0).
+    y1 | D32 = WsBit(y; 2,0).
+    x2 | D32 = WsBit(x; 4,0).
+    y2 | D32 = WsBit(y; 4,0).
+    d0 | D32 = 2,0 * Abs(x0 - y0) + y0.
+    d1 | D32 = 2,0 * Abs(x1 - y1) + y1.
+    d2 | D32 = 2,0 * Abs(x2 - y2) + y2.
+    ergo (d0 * 16,0 + d1 * 4,0 + d2 + 0,5) : 64,0.
+}
+
+##* Abstand von (`lx`; `ly`) zur Endkante eines Bogens: der Strecke von Radius `hb - hh` bis `hb + hh` in der Richtung (`ux`; `uy`)
+WsEndAbstand || (lx | D32; ly | D32; ux | D32; uy | D32; hb | D32; hh | D32) -> D32
+{
+    rho | D32 = lx * ux + ly * uy.
+    tau | D32 = ly * ux - lx * uy.
+    dx | D32 = WsGrößer(Abs(rho - hb) - hh; 0,0).
+    ergo Wurzel(dx * dx + tau * tau).
+}
+
+##* Das Pixel als vormultipliziertes Alpha: `farbe` (rgb ohne Alpha) mal `a` und `a`
+WsVormultipliziert || (farbe | Vek4; a | D32) -> Vek4
+{
+    ergo { /x = farbe/x * a; /y = farbe/y * a; /z = farbe/z * a; /w = a }.
+}
+
+## ---------------------------------------------------------------------------
+## Der Shader
+## ---------------------------------------------------------------------------
+
+##* Rechnet Pixel in den Clip-Raum um und schattiert nach `modus`. Die Uniforms sind die Größe des Ziels.
+WielandShader || schablone
+{
+    breite, höhe | D32.
+}
+
+impl Shader für WielandShader
+{
+    Vertex || (*ego; ein | *Vertexeingabe) -> Vertexausgabe
+    {
+        aus | Vertexausgabe = {}.
+        a0 | Vek4 = ein/werte[0].
+        a1 | Vek4 = ein/werte[1].
+        a2 | Vek4 = ein/werte[2].
+        a3 | Vek4 = ein/werte[3].
+        aus/ort = { /x = a0/x * 2,0 : ego/breite - 1,0; /y = 1,0 - a0/y * 2,0 : ego/höhe; /z = 0,0; /w = 1,0 }.
+        aus/werte[0] = { /x = a0/z; /y = a0/w; /z = a1/x; /w = a1/y }.
+        aus/werte[1] = { /x = a1/z; /y = a1/w; /z = a3/x; /w = a3/y }.
+        aus/werte[2] = a2.
+        aus/werte[3] = ein/werte[4].
+        aus/werte[4] = ein/werte[5].
+        ergo aus.
+    }
+
+    Fragment || (*ego; ein | *Fragmenteingabe) -> Option[Vek4]
+    {
+        ## (u v lx ly) · (hb hh rand modus) · (r_ol r_or r_ur r_ul) · farbe · rand_farbe
+        w0 | Vek4 = ein/werte[0].
+        w1 | Vek4 = ein/werte[1].
+        w2 | Vek4 = ein/werte[2].
+        farbe | Vek4 = ein/werte[3].
+        rand_farbe | Vek4 = ein/werte[4].
+        modus | D32 = w1/w.
+        ergebnis | Vek4 = {}.
+
+        wenn modus < 0,5
+        {
+            ## Text: Deckkraft aus dem Atlas
+            t | Vek4 = ein/Abtaste(0; { /x = w0/x; /y = w0/y }).
+            a | D32 = t/w * farbe/w.
+            ergebnis = WsVormultipliziert(farbe; a).
+        }
+        sonst wenn modus < 1,5
+        {
+            ## abgerundetes Rechteck mit Rahmen (innen)
+            d | D32 = WsAbstandRechteck(w0/z; w0/w; w1/x; w1/y; w2/x; w2/y; w2/z; w2/w).
+            außen | D32 = WsDeckung(d).
+            innen | D32 = außen.
+            wenn w1/z > 0,0 { innen = WsDeckung(d + w1/z). }
+            füllung | D32 = farbe/w * innen.
+            rahmen | D32 = rand_farbe/w * (außen - innen).
+            ergebnis = {
+                /x = farbe/x * füllung + rand_farbe/x * rahmen;
+                /y = farbe/y * füllung + rand_farbe/y * rahmen;
+                /z = farbe/z * füllung + rand_farbe/z * rahmen;
+                /w = füllung + rahmen
+            }.
+        }
+        sonst wenn modus < 2,5
+        {
+            ## Schatten
+            ecke | D32 = WsKleiner(WsKleiner(w2/x; w1/x); w1/y).
+            wenn w0/z >= 0,0
+            {
+                wenn w0/w < 0,0 { ecke = WsKleiner(WsKleiner(w2/y; w1/x); w1/y). }
+                sonst { ecke = WsKleiner(WsKleiner(w2/z; w1/x); w1/y). }
+            }
+            sonst
+            {
+                wenn w0/w >= 0,0 { ecke = WsKleiner(WsKleiner(w2/w; w1/x); w1/y). }
+            }
+            a | D32 = WsSchatten(w0/z; w0/w; w1/x; w1/y; ecke; w1/z) * farbe/w.
+            ergebnis = WsVormultipliziert(farbe; a).
+        }
+        sonst wenn modus < 3,5
+        {
+            ## Bild: Textur mal Farbe, vom abgerundeten Rechteck ausgeschnitten
+            d | D32 = WsAbstandRechteck(w0/z; w0/w; w1/x; w1/y; w2/x; w2/y; w2/z; w2/w).
+            t | Vek4 = ein/Abtaste(0; { /x = w0/x; /y = w0/y }).
+            a | D32 = t/w * farbe/w * WsDeckung(d).
+            ergebnis = {
+                /x = t/x * farbe/x * a;
+                /y = t/y * farbe/y * a;
+                /z = t/z * farbe/z * a;
+                /w = a
+            }.
+        }
+        sonst wenn modus < 4,5
+        {
+            ## einfarbige Fläche
+            ergebnis = WsVormultipliziert(farbe; farbe/w).
+        }
+        sonst wenn modus < 5,5
+        {
+            ## 8×8-Rasterung: `rand` ist der Anteil gesetzter Pixel
+            d | D32 = WsAbstandRechteck(w0/z; w0/w; w1/x; w1/y; w2/x; w2/y; w2/z; w2/w).
+            schwelle | D32 = WsBayer(ein/ort/x; ein/ort/y).
+            a | D32 = 0,0.
+            wenn w1/z > schwelle { a = farbe/w * WsDeckung(d). }
+            ergebnis = WsVormultipliziert(farbe; a).
+        }
+        sonst wenn modus < 6,5
+        {
+            ## Linie: Strecke längs x mit der halben Länge `hb` und der halben Dicke `hh`; `r_ol` > 0: runde Enden
+            d | D32 = 0,0.
+            wenn w2/x > 0,5
+            {
+                dx | D32 = WsGrößer(Abs(w0/z) - w1/x; 0,0).
+                d = Wurzel(dx * dx + w0/w * w0/w) - w1/y.
+            }
+            sonst
+            {
+                d = WsGrößer(Abs(w0/z) - w1/x; Abs(w0/w) - w1/y).
+            }
+            ergebnis = WsVormultipliziert(farbe; farbe/w * WsDeckung(d)).
+        }
+        sonst
+        {
+            ## Bogen: Bahn der Mitte bei Radius `hb`, halbe Dicke `hh`, `r_ol` Start (Bogenmaß), `r_or` Länge;
+            ## `r_ur` > 0: runde Enden
+            lx | D32 = w0/z.
+            ly | D32 = w0/w.
+            r | D32 = Wurzel(lx * lx + ly * ly).
+            winkel | D32 = Atan2(ly; lx) - w2/x.
+            winkel = winkel - Boden(winkel : 6,2831853) * 6,2831853.
+            d | D32 = Abs(r - w1/x) - w1/y.
+            wenn winkel > w2/y
+            {
+                ## hinter dem Ende: runde Enden messen zu den Endpunkten der Mittellinie, gerade zu den Endkanten
+                ax | D32 = Kos(w2/x).
+                ay | D32 = Sin(w2/x).
+                bx | D32 = Kos(w2/x + w2/y).
+                by | D32 = Sin(w2/x + w2/y).
+                wenn w2/z > 0,5
+                {
+                    da | D32 = Wurzel((lx - w1/x * ax) * (lx - w1/x * ax) + (ly - w1/x * ay) * (ly - w1/x * ay)).
+                    db | D32 = Wurzel((lx - w1/x * bx) * (lx - w1/x * bx) + (ly - w1/x * by) * (ly - w1/x * by)).
+                    d = WsKleiner(da; db) - w1/y.
+                }
+                sonst
+                {
+                    d = WsKleiner(WsEndAbstand(lx; ly; ax; ay; w1/x; w1/y); WsEndAbstand(lx; ly; bx; by; w1/x; w1/y)).
+                }
+            }
+            ergebnis = WsVormultipliziert(farbe; farbe/w * WsDeckung(d)).
+        }
+
+        wenn ergebnis/w <= 0,0 { ergo /Nichts. }
+        ergo /Etwas(ergebnis).
+    }
+}
+
+## ---------------------------------------------------------------------------
+## Der Grafikzeichner
+## ---------------------------------------------------------------------------
+
+##* Zeichnet eine `Zeichenliste` mit dem `WielandShader` auf eine Textur einer `Grafikeinheit`
+WielandGrafikzeichner || schablone
+{
+    einheit        | *dyn Grafikeinheit.
+    wirt           | *dyn Speicherwirt.
+    ##* Im Wirt, damit der Zeichner verschoben werden darf
+    shader         | Option[*WielandShader].
+    shader_kennung | Shaderkennung.
+    leitung        | Leitungskennung.
+    abtaster       | Abtasterkennung.
+    ##* 1 × 1 Pixel Weiß für Befehle ohne Textur
+    leer_textur    | Texturkennung.
+    ecken_puffer   | Pufferkennung.
+    ecken_größe    | N64.
+    index_puffer   | Pufferkennung.
+    index_größe    | N64.
+}
+
+impl WielandGrafikzeichner
+{
+    ##* Legt Shader, Leitung und Hilfstextur in `einheit` an; sie muss länger leben als der Zeichner.
+    ##* Fehler: `KeinSpeicher`; dann ist nichts belegt
+    Neu || (einheit | *dyn Grafikeinheit; wirt | *dyn Speicherwirt = umgebung/speicherwirt) -> (Ego; Fehler)
+    {
+        neu | Ego = { /einheit = einheit; /wirt = wirt }.
+        status | Fehler = neu/Anlegen().
+        wenn status/IstNio() { neu/Freigeben(). }
+        ergo neu; status.
+    }
+
+    Anlegen || (*ego) -> Fehler
+    {
+        einheit | *dyn Grafikeinheit = ego/einheit.
+        wirt | *dyn Speicherwirt = ego/wirt.
+
+        zgr; f |= Anfordern(WielandShader; wirt).
+        weiche zgr
+        {
+            /Etwas(s) =>
+            {
+                ego/shader = /Etwas(s).
+                kennung; g |= einheit/ErstelleShader(s).
+                wenn g/IstNio() { ergo g. }
+                ego/shader_kennung = kennung.
+            }
+            /Nichts   => { ergo /KeinSpeicher. }
+        }
+
+        beschreibung | Leitungsbeschreibung = {}.
+        beschreibung/shader = ego/shader_kennung.
+        beschreibung/layout/abstand = TypGröße(ZeichenEcke).
+        beschreibung/layout/Attribut(/Zahl4; 0).
+        beschreibung/layout/Attribut(/Zahl4; 16).
+        beschreibung/layout/Attribut(/Zahl4; 32).
+        beschreibung/layout/Attribut(/Zahl2; 48).
+        beschreibung/layout/Attribut(/Farbe8; 56).
+        beschreibung/layout/Attribut(/Farbe8; 60).
+        beschreibung/übergaben = 5.
+        beschreibung/mischung = /Vormultipliziert.
+        leitung; h |= einheit/ErstelleLeitung(&beschreibung).
+        wenn h/IstNio() { ergo h. }
+        ego/leitung = leitung.
+
+        abtaster; i |= einheit/ErstelleAbtaster({ /filter = /Linear; /rand = /Klemmen }).
+        wenn i/IstNio() { ergo i. }
+        ego/abtaster = abtaster.
+
+        bild; j |= Bild/VersucheNeu(1; 1; { /r = 255; /g = 255; /b = 255; /a = 255 }; wirt).
+        wenn j/IstNio() { ergo j. }
+        final bild/Freigeben().
+        textur; k |= einheit/ErstelleTextur(/Rgba8; 1; 1).
+        wenn k/IstNio() { ergo k. }
+        einheit/SchreibeTextur(textur; &bild).
+        ego/leer_textur = textur.
+        ergo /KeinFehler.
+    }
+
+    ## Sorgt dafür, dass der Puffer mindestens `nötig` Bytes fasst
+    Platz || (*ego; puffer | *Pufferkennung; größe | *N64; nötig | N64) -> Fehler
+    {
+        wenn nötig <= *größe { ergo /KeinFehler. }
+        neu_größe | N64 = 4096.
+        solange neu_größe < nötig { neu_größe *= 2. }
+        wenn neu_größe > PUFFER_GRÖSSE_MAX { ergo /UngültigeGröße. }
+        neu; f |= ego/einheit/ErstellePuffer(neu_größe).
+        wenn f/IstNio() { ergo f. }
+        wenn *größe > 0 { ego/einheit/ZerstörePuffer(*puffer). }
+        *puffer = neu.
+        *größe = neu_größe.
+        ergo /KeinFehler.
+    }
+
+    ##* Zeichnet `liste` in die Farbtextur `ziel` (`Rgba8`); mit `leeren` wird sie vorher gefüllt, sonst bleibt ihr
+    ##* Inhalt stehen. Mit `schriften` werden vorher geänderte Atlasseiten hochgeladen. Innerhalb eines Einzelbilds
+    ##* der Grafikeinheit, außerhalb eines Durchgangs.
+    ##* Fehler: `KeinSpeicher`, `UngültigeGröße` (zu viele Formen für einen Puffer); dann ist nichts gezeichnet
+    Zeichne || (*ego; liste | *Zeichenliste; ziel | Texturkennung; leeren | Option[Farbe] = /Nichts;
+                schriften | Option[*Schriftsatz] = /Nichts) -> Fehler
+    {
+        einheit | *dyn Grafikeinheit = ego/einheit.
+        weiche schriften
+        {
+            /Etwas(s) => { s/Hochladen(). }
+            /Nichts   => {}
+        }
+        anzahl | N64 = liste/ecken/länge.
+        wenn anzahl > 0
+        {
+            ego/Platz(&ego/ecken_puffer; &ego/ecken_größe; anzahl * TypGröße(ZeichenEcke)) oder_ergo.
+            ego/Platz(&ego/index_puffer; &ego/index_größe; liste/indizes/länge * 4) oder_ergo.
+            einheit/SchreibePuffer(ego/ecken_puffer; AlsBytes(liste/ecken/Sicht())).
+            einheit/SchreibePuffer(ego/index_puffer; AlsBytes(liste/indizes/Sicht())).
+        }
+
+        breite; höhe |= einheit/TexturGröße(ziel).
+        weiche ego/shader
+        {
+            /Etwas(s) => { s/breite = D32(breite). s/höhe = D32(höhe). }
+            /Nichts   => {}
+        }
+
+        durchgang | Durchgang = { /farbe = ziel; /farbe_leeren = leeren }.
+        einheit/DurchgangBeginnen(&durchgang).
+        wenn anzahl > 0
+        {
+            einheit/SetzeLeitung(ego/leitung).
+            einheit/SetzeVertexpuffer(ego/ecken_puffer).
+            einheit/SetzeIndexpuffer(ego/index_puffer; /Voll).
+            befehle | []ZeichenBefehl = liste/befehle/Sicht().
+            für i | 0..befehle/länge
+            {
+                b | *ZeichenBefehl = &befehle[i].
+                wenn b/anzahl == 0 { weiter. }
+                einheit/SetzeSchnittbereich(b/bereich).
+                textur | Texturkennung = ego/leer_textur.
+                wenn b/hat_textur { textur = b/textur. }
+                einheit/SetzeBindungen(0; textur; ego/abtaster).
+                einheit/ZeichneIndiziert(b/anzahl; b/erster).
+            }
+        }
+        einheit/DurchgangBeenden().
+        ergo /KeinFehler.
+    }
+}
+
+impl StdKern/MitFreigabe für WielandGrafikzeichner
+{
+    ##* Gibt alles in der Grafikeinheit und im Wirt zurück; nicht während eines Durchgangs
+    Freigeben || (*ego)
+    {
+        e | *dyn Grafikeinheit = ego/einheit.
+        wenn ego/ecken_puffer/kennung != 0 { e/ZerstörePuffer(ego/ecken_puffer). }
+        wenn ego/index_puffer/kennung != 0 { e/ZerstörePuffer(ego/index_puffer). }
+        wenn ego/leer_textur/kennung != 0 { e/ZerstöreTextur(ego/leer_textur). }
+        wenn ego/abtaster/kennung != 0 { e/ZerstöreAbtaster(ego/abtaster). }
+        wenn ego/leitung/kennung != 0 { e/ZerstöreLeitung(ego/leitung). }
+        wenn ego/shader_kennung/kennung != 0 { e/ZerstöreShader(ego/shader_kennung). }
+        ## Ein zweites `Freigeben` tut nichts
+        ego/ecken_puffer = {}.
+        ego/ecken_größe = 0.
+        ego/index_puffer = {}.
+        ego/index_größe = 0.
+        ego/leer_textur = {}.
+        ego/abtaster = {}.
+        ego/leitung = {}.
+        ego/shader_kennung = {}.
+        weiche ego/shader
+        {
+            /Etwas(s) => { Freigeben(s; ego/wirt). ego/shader = /Nichts. }
+            /Nichts   => {}
+        }
+    }
+}

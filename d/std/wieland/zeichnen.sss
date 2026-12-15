@@ -1,0 +1,668 @@
+## Standardmodul: Wieland — Zeichenliste, Zeichner und Maler (k/wieland.md 5.1 und 5.2)
+##
+## Einbinden mit:  #lade "std/wieland/zeichnen.sss"   (kommt auch mit "std/wieland.sss")
+##
+## Der plattformfreie Zeichenteil: Aus Formen, Schatten, Bildern, Linien, Bögen und Glyphen entsteht eine
+## `Zeichenliste` aus 64-Byte-Ecken (`ZeichenEcke`), Indizes und `ZeichenBefehl`en (Schnittbereich in Pixeln,
+## Texturkennung und Indexspanne). Sie hängt weder an einem Fenster noch an einer Grafikeinheit: Eine eigene
+## Engine kann sie selbst zeichnen, `WielandGrafikzeichner` zeichnet sie auf jeder `Grafikeinheit`.
+##
+## Der `Zeichner` rechnet logische Punkte (`D32`) mit der Skalierung in physische Pixel um. Jede Form ist ein
+## Viereck mit zwei Dreiecken; die Form selbst (abgerundetes Rechteck, Schatten, Bild, Linie, Bogen …) rechnet
+## erst der Fragment-Shader als Abstandsfeld, daher bleiben die Kanten bei jeder Größe scharf.
+##
+## Das Format hinter `ZeichenBefehl` bleibt gekapselt: Ein Aufrufer legt nie selbst Ecken an, sondern ruft
+## die Formen des `Zeichner`s auf. So lässt sich später auf einen Datensatz je Form (Instanzierung)
+## umstellen, ohne dass jemand es merkt.
+##
+##     z | Zeichner = {}.
+##     z/liste = Zeichenliste/Neu().
+##     z/Beginne(800,0; 600,0; 1,0).
+##     z/RundRechteck({ /x = 10; /y = 10; /breite = 120; /höhe = 40 }; 10,0; Farbe/Rgb(40; 90; 200)).
+##     z/Freigeben().
+
+#lade "../grafik/einheit.sss"
+#lade "../sammlung.sss"
+#lade "../mathe.sss"
+#lade "palette.sss"
+
+## ---------------------------------------------------------------------------
+## Grundtypen
+## ---------------------------------------------------------------------------
+
+Rechteck || schablone
+{
+    x, y, breite, höhe | D32.
+}
+
+impl Rechteck
+{
+    Rechts || (*ego) -> D32 { ergo ego/x + ego/breite. }
+    Unten  || (*ego) -> D32 { ergo ego/y + ego/höhe. }
+
+    ##* Liegt der Punkt in der Fläche? Links und oben gehören dazu, rechts und unten nicht.
+    Enthält || (*ego; px | D32; py | D32) -> Bool
+    {
+        ergo px >= ego/x ∧ py >= ego/y ∧ px < ego/x + ego/breite ∧ py < ego/y + ego/höhe.
+    }
+
+    IstLeer || (*ego) -> Bool
+    {
+        ergo ego/breite <= 0,0 ∨ ego/höhe <= 0,0.
+    }
+
+    ##* Der gemeinsame Teil; ohne Überschneidung ein leeres Rechteck
+    Schnitt || (*ego; a | Rechteck) -> Rechteck
+    {
+        links | D32 = ego/x.
+        wenn a/x > links { links = a/x. }
+        oben | D32 = ego/y.
+        wenn a/y > oben { oben = a/y. }
+        rechts | D32 = ego/x + ego/breite.
+        wenn a/x + a/breite < rechts { rechts = a/x + a/breite. }
+        unten | D32 = ego/y + ego/höhe.
+        wenn a/y + a/höhe < unten { unten = a/y + a/höhe. }
+        erg | Rechteck = {}.
+        wenn rechts > links ∧ unten > oben
+        {
+            erg = { /x = links; /y = oben; /breite = rechts - links; /höhe = unten - oben }.
+        }
+        sonst
+        {
+            erg = { /x = links; /y = oben }.
+        }
+        ergo erg.
+    }
+}
+
+Größte || (a | D32; b | D32) -> D32
+{
+    wenn a > b { ergo a. }
+    ergo b.
+}
+
+Kleinste || (a | D32; b | D32) -> D32
+{
+    wenn a < b { ergo a. }
+    ergo b.
+}
+
+Klemme || (x | D32; klein | D32; groß | D32) -> D32
+{
+    erg | D32 = x.
+    wenn erg > groß { erg = groß. }
+    wenn erg < klein { erg = klein. }
+    ergo erg.
+}
+
+## ---------------------------------------------------------------------------
+## Format der Zeichenliste
+## ---------------------------------------------------------------------------
+
+## Die Schattiermodi des Fragment-Shaders (`ZeichenEcke/modus`)
+MODUS_TEXT        || 0,0.   ##* `farbe` mal Atlas-Deckkraft
+MODUS_RUNDRECHTECK || 1,0.  ##* abgerundetes Rechteck mit kantengeglättetem Rahmen
+MODUS_SCHATTEN    || 2,0.   ##* weichgezeichnetes abgerundetes Rechteck (Gauß)
+MODUS_BILD        || 3,0.   ##* Textur mal `farbe`, vom abgerundeten Rechteck ausgeschnitten
+MODUS_VOLL        || 4,0.   ##* einfarbige Fläche, ohne Kantenglättung
+MODUS_RASTERUNG   || 5,0.   ##* geordnete 8×8-Rasterung im abgerundeten Rechteck
+MODUS_LINIE       || 6,0.   ##* Strecke mit geraden oder runden Enden
+MODUS_BOGEN       || 7,0.   ##* Ringausschnitt mit geraden oder runden Enden
+
+##* Eine Ecke eines Vierecks; genau 64 Bytes, so wie sie in den Vertexpuffer der Grafikeinheit gehen.
+##* Die Felder liegen in der Reihenfolge der Vertexattribute des Shaders.
+##*
+##* - `x`, `y`: Ort in physischen Pixeln (Ursprung oben links)
+##* - `u`, `v`: Texturkoordinate
+##* - `lx`, `ly`: Ort der Ecke relativ zur Mitte der Form in Pixeln
+##* - `hb`, `hh`: halbe Breite und halbe Höhe der Form
+##* - `r_ol`, `r_or`, `r_ur`, `r_ul`: Eckenradien (Linie und Bogen deuten sie anders, siehe `Zeichner`)
+##* - `rand`: Rahmenbreite (Rechteck), Sigma (Schatten) oder Deckungsgrad (Rasterung)
+##* - `modus`: einer der `MODUS_…`
+##* - `farbe`: Füllfarbe; `rand_farbe`: Rahmenfarbe
+ZeichenEcke || schablone
+{
+    x, y, u, v           | D32.
+    lx, ly, hb, hh       | D32.
+    r_ol, r_or, r_ur, r_ul | D32.
+    rand, modus          | D32.
+    farbe, rand_farbe    | Farbe.
+}
+
+##* Aufeinanderfolgende Indizes mit demselben Schnittbereich und derselben Textur. Formen ohne Textur
+##* hängen sich an jeden Befehl desselben Schnittbereichs an.
+ZeichenBefehl || schablone
+{
+    ##* Schnittbereich in physischen Pixeln
+    bereich    | Schnittbereich.
+    textur     | Texturkennung.
+    hat_textur | Bool.
+    ##* Der erste Index im Indexfeld und die Anzahl der Indizes
+    erster     | N64.
+    anzahl     | N64.
+}
+
+##* Alles, was ein Einzelbild zeichnet: Ecken, Indizes (`N32`, absolute Eckennummern) und Befehle. Die Listen
+##* behalten ihren Speicher von Einzelbild zu Einzelbild.
+Zeichenliste || schablone
+{
+    ecken   | Liste[ZeichenEcke].
+    indizes | Liste[N32].
+    befehle | Liste[ZeichenBefehl].
+}
+
+impl Zeichenliste
+{
+    Neu || (wirt | *dyn Speicherwirt = umgebung/speicherwirt) -> Ego
+    {
+        erg | Ego = {}.
+        erg/ecken = Liste[ZeichenEcke]/Neu(wirt).
+        erg/indizes = Liste[N32]/Neu(wirt).
+        erg/befehle = Liste[ZeichenBefehl]/Neu(wirt).
+        ergo erg.
+    }
+
+    ##* Beginnt von vorn; der Speicher bleibt
+    Leeren || (*ego)
+    {
+        ego/ecken/länge = 0.
+        ego/indizes/länge = 0.
+        ego/befehle/länge = 0.
+    }
+
+    IstLeer || (*ego) -> Bool
+    {
+        ergo ego/indizes/länge == 0.
+    }
+
+    Freigeben || (*ego)
+    {
+        ego/ecken/Freigeben().
+        ego/indizes/Freigeben().
+        ego/befehle/Freigeben().
+    }
+}
+
+## ---------------------------------------------------------------------------
+## Der Maler-Vertrag
+## ---------------------------------------------------------------------------
+
+##* Eigenes Zeichnen einer Komponente. SSS kennt keine Hüllen; darum liegen die Daten eines Malers typisiert
+##* in der Einzelbild-Arena (`Bilddaten(ui; MeinMaler; { … })`) und der Knoten merkt sich nur den Zeiger:
+##*
+##*     Ring || schablone { anteil | D32. farbe | Farbe. }
+##*     impl Maler für Ring
+##*     {
+##*         Male || (*ego; zeichner | *Zeichner; rechteck | Rechteck) { … }
+##*     }
+Maler || vertrag
+{
+    ##* Zeichnet in `rechteck` (logische Punkte, schon verschoben und beschnitten)
+    Male || (*ego; zeichner | *Zeichner; rechteck | Rechteck).
+}
+
+##* Das Aussehen einer Kasten, das der Zeichen-Durchgang vor dem Inhalt malt: Schatten der Erhebungsstufe,
+##* gefüllte Fläche und Rahmen. Alles Null bedeutet: nichts zu malen.
+Dekor || schablone
+{
+    ##* Füllfarbe; Alpha 0 füllt nicht
+    füllung     | Farbe.
+    rand_farbe  | Farbe.
+    ##* Rahmenbreite in Punkten; 0 ohne Rahmen. Der Rahmen liegt innen.
+    rand_breite | D32.
+    ##* Eckenradius in Punkten
+    radius      | D32.
+    ##* `Ruhend` wirft keinen Schatten
+    erhebung    | Erhebung.
+    ##* Zeichnet ein Raster statt einer Fläche (Deckungsgrad 0..1 in `füllung/a`), siehe `Zeichner/Rasterung`
+    gerastert   | Bool.
+}
+
+## ---------------------------------------------------------------------------
+## Der Zeichner
+## ---------------------------------------------------------------------------
+
+## Die Konstanten einer Form
+Form || schablone
+{
+    hb, hh, r_ol, r_or, r_ur, r_ul, rand, modus | D32.
+    farbe, rand_farbe | Farbe.
+}
+
+##* Ein Rahmen für `mit zeichner/Beschneide(rechteck) { … }`: `Beende` nimmt den Schnittbereich zurück
+SchnittRahmen || schablone
+{
+    zeichner | *Zeichner.
+}
+
+impl StdKern/MitRahmen für SchnittRahmen
+{
+    Beende || (*ego)
+    {
+        ego/zeichner/PopSchnitt().
+    }
+}
+
+##* Sammelt Formen in einer `Zeichenliste`. Koordinaten sind logische Punkte, `skalierung` rechnet sie in
+##* Pixel des Ziels um. Der Zeichner gehört zu einer Liste und einem Einzelbild; `Beginne` setzt ihn zurück.
+Zeichner || schablone
+{
+    ##* Das Ergebnis: alles, was seit `Beginne` gezeichnet wurde
+    liste      | Zeichenliste.
+    skalierung | D32 = 1,0.
+    ##* Größe des Ziels in physischen Pixeln
+    breite, höhe | D32.
+    ##* Der aktuelle Schnittbereich in Pixeln; ist `leer`, wird nichts gezeichnet
+    bereich    | Schnittbereich.
+    leer       | Bool.
+    stapel     | Liste[Schnittbereich].
+    stapel_leer | Liste[Bool].
+}
+
+impl Zeichner
+{
+    ##* Beginnt ein Einzelbild für ein Ziel von `breite` × `höhe` Pixeln. Die Liste wird geleert (ihr Speicher bleibt).
+    Beginne || (*ego; breite | D32; höhe | D32; skalierung | D32)
+    {
+        ego/liste/Leeren().
+        ego/breite = breite.
+        ego/höhe = höhe.
+        ego/skalierung = 1,0.
+        wenn skalierung > 0,0 { ego/skalierung = skalierung. }
+        ego/stapel/länge = 0.
+        ego/stapel_leer/länge = 0.
+        ego/bereich = { /x = 0; /y = 0; /breite = N64(Boden(breite + 0,5)); /höhe = N64(Boden(höhe + 0,5)) }.
+        ego/leer = ego/bereich/breite == 0 ∨ ego/bereich/höhe == 0.
+    }
+
+    ## -----------------------------------------------------------------------
+    ## Schnittbereich
+    ## -----------------------------------------------------------------------
+
+    ##* Pixelbereich eines Rechtecks, auf das Ziel begrenzt; `leer` wenn keine Fläche bleibt
+    PixelBereich || (*ego; r | Rechteck) -> (bereich | Schnittbereich = {}; leer | Bool = wahr)
+    {
+        s | D32 = ego/skalierung.
+        x0 | D32 = Klemme(Boden(r/x * s + 0,5); 0,0; ego/breite).
+        y0 | D32 = Klemme(Boden(r/y * s + 0,5); 0,0; ego/höhe).
+        x1 | D32 = Klemme(Boden((r/x + r/breite) * s + 0,5); 0,0; ego/breite).
+        y1 | D32 = Klemme(Boden((r/y + r/höhe) * s + 0,5); 0,0; ego/höhe).
+        wenn x1 <= x0 ∨ y1 <= y0 { ergo {}; wahr. }
+        ergo { /x = N64(x0); /y = N64(y0); /breite = N64(x1 - x0); /höhe = N64(y1 - y0) }; unwahr.
+    }
+
+    ##* Beschränkt das Zeichnen auf den Schnitt des bisherigen Schnittbereichs mit `r`; `PopSchnitt` nimmt es zurück
+    SchiebeSchnitt || (*ego; r | Rechteck)
+    {
+        ego/stapel/Anhängen(ego/bereich).
+        ego/stapel_leer/Anhängen(ego/leer).
+        wenn ego/leer { ergo. }
+        neu; leer |= ego/PixelBereich(r).
+        wenn leer { ego/leer = wahr. ergo. }
+        links | N64 = ego/bereich/x.
+        wenn neu/x > links { links = neu/x. }
+        oben | N64 = ego/bereich/y.
+        wenn neu/y > oben { oben = neu/y. }
+        rechts | N64 = ego/bereich/x + ego/bereich/breite.
+        wenn neu/x + neu/breite < rechts { rechts = neu/x + neu/breite. }
+        unten | N64 = ego/bereich/y + ego/bereich/höhe.
+        wenn neu/y + neu/höhe < unten { unten = neu/y + neu/höhe. }
+        wenn rechts <= links ∨ unten <= oben { ego/leer = wahr. ergo. }
+        ego/bereich = { /x = links; /y = oben; /breite = rechts - links; /höhe = unten - oben }.
+    }
+
+    PopSchnitt || (*ego)
+    {
+        weiche ego/stapel/Pop()
+        {
+            /Etwas(b) => { ego/bereich = b. }
+            /Nichts   => { StdKern/Panik(»Zeichner: PopSchnitt ohne SchiebeSchnitt«). }
+        }
+        weiche ego/stapel_leer/Pop()
+        {
+            /Etwas(l) => { ego/leer = l. }
+            /Nichts   => {}
+        }
+    }
+
+    ##* `mit zeichner/Beschneide(rechteck) { … }`
+    Beschneide || (*ego; r | Rechteck) -> SchnittRahmen
+    {
+        ego/SchiebeSchnitt(r).
+        ergo { /zeichner = ego }.
+    }
+
+    ##* Zeichnet gerade etwas, das sichtbar sein kann?
+    IstLeer || (*ego) -> Bool
+    {
+        ergo ego/leer.
+    }
+
+    ## -----------------------------------------------------------------------
+    ## Befehle und Ecken
+    ## -----------------------------------------------------------------------
+
+    ## Liegt das Rechteck (Pixel) im Schnittbereich?
+    Sichtbar || (*ego; x0 | D32; y0 | D32; x1 | D32; y1 | D32) -> Bool
+    {
+        wenn ego/leer { ergo unwahr. }
+        b | Schnittbereich = ego/bereich.
+        ergo x1 > D32(b/x) ∧ y1 > D32(b/y) ∧ x0 < D32(b/x + b/breite) ∧ y0 < D32(b/y + b/höhe).
+    }
+
+    ## Sorgt für einen Befehl, an den die nächste Form passt
+    Bereite || (*ego; mit_textur | Bool; textur | Texturkennung)
+    {
+        liste | *Zeichenliste = &ego/liste.
+        n | N64 = liste/befehle/länge.
+        wenn n > 0
+        {
+            b | *ZeichenBefehl = &liste/befehle[n - 1].
+            gleich | Bool = b/bereich/x == ego/bereich/x ∧ b/bereich/y == ego/bereich/y
+                          ∧ b/bereich/breite == ego/bereich/breite ∧ b/bereich/höhe == ego/bereich/höhe.
+            wenn gleich
+            {
+                wenn ¬mit_textur { ergo. }
+                wenn ¬b/hat_textur
+                {
+                    b/textur = textur.
+                    b/hat_textur = wahr.
+                    ergo.
+                }
+                wenn b/textur/kennung == textur/kennung ∧ b/textur/generation == textur/generation { ergo. }
+            }
+        }
+        neu | ZeichenBefehl = { /bereich = ego/bereich; /erster = liste/indizes/länge }.
+        wenn mit_textur
+        {
+            neu/textur = textur.
+            neu/hat_textur = wahr.
+        }
+        liste/befehle/Anhängen(neu).
+    }
+
+    ## Hängt eine Ecke an
+    Ecke || (*ego; f | *Form; x | D32; y | D32; u | D32; v | D32; lx | D32; ly | D32)
+    {
+        ego/liste/ecken/Anhängen({
+            /x = x; /y = y; /u = u; /v = v;
+            /lx = lx; /ly = ly; /hb = f/hb; /hh = f/hh;
+            /r_ol = f/r_ol; /r_or = f/r_or; /r_ur = f/r_ur; /r_ul = f/r_ul;
+            /rand = f/rand; /modus = f/modus;
+            /farbe = f/farbe; /rand_farbe = f/rand_farbe
+        }).
+    }
+
+    ## Schließt das Viereck aus den vier zuletzt angehängten Ecken (im Kreis) mit zwei Dreiecken ab
+    Viereck || (*ego)
+    {
+        liste | *Zeichenliste = &ego/liste.
+        a | N32 = N32(liste/ecken/länge - 4).
+        liste/indizes/Anhängen(a).
+        liste/indizes/Anhängen(a + 1).
+        liste/indizes/Anhängen(a + 2).
+        liste/indizes/Anhängen(a).
+        liste/indizes/Anhängen(a + 2).
+        liste/indizes/Anhängen(a + 3).
+        liste/befehle[liste/befehle/länge - 1]/anzahl += 6.
+    }
+
+    ##* Ein achsenparalleles Viereck um die Mitte (`mx`; `my`) mit den halben Maßen `ex` und `ey` (Pixel). Die
+    ##* Texturkoordinaten laufen über die Form (`hb` und `hh`) von (`u0`; `v0`) bis (`u1`; `v1`).
+    Fläche || (*ego; f | *Form; mx | D32; my | D32; ex | D32; ey | D32;
+               u0 | D32; v0 | D32; u1 | D32; v1 | D32; mit_textur | Bool; textur | Texturkennung)
+    {
+        wenn ¬ego/Sichtbar(mx - ex; my - ey; mx + ex; my + ey) { ergo. }
+        ego/Bereite(mit_textur; textur).
+        ## u und v wachsen mit lx und ly: über die ganze Form (2·hb, 2·hh) um u1 - u0
+        du | D32 = 0,0.
+        dv | D32 = 0,0.
+        wenn f/hb > 0,0 { du = (u1 - u0) : (2,0 * f/hb). }
+        wenn f/hh > 0,0 { dv = (v1 - v0) : (2,0 * f/hh). }
+        mu | D32 = (u0 + u1) * 0,5.
+        mv | D32 = (v0 + v1) * 0,5.
+        ego/Ecke(f; mx - ex; my - ey; mu - ex * du; mv - ey * dv; 0 - ex; 0 - ey).
+        ego/Ecke(f; mx + ex; my - ey; mu + ex * du; mv - ey * dv; ex; 0 - ey).
+        ego/Ecke(f; mx + ex; my + ey; mu + ex * du; mv + ey * dv; ex; ey).
+        ego/Ecke(f; mx - ex; my + ey; mu - ex * du; mv + ey * dv; 0 - ex; ey).
+        ego/Viereck().
+    }
+
+    ## -----------------------------------------------------------------------
+    ## Formen
+    ## -----------------------------------------------------------------------
+
+    ##* Gefülltes Rechteck mit gleichen Eckenradien und optionalem Rahmen (innen). Die Kanten sind geglättet.
+    RundRechteck || (*ego; r | Rechteck; radius | D32; farbe | Farbe;
+                     rand_breite | D32 = 0,0; rand_farbe | Farbe = {})
+    {
+        ego/RundRechteckEcken(r; radius; radius; radius; radius; farbe; rand_breite; rand_farbe).
+    }
+
+    ##* Wie `RundRechteck` mit eigenem Radius je Ecke (oben links, oben rechts, unten rechts, unten links)
+    RundRechteckEcken || (*ego; r | Rechteck; oben_links | D32; oben_rechts | D32; unten_rechts | D32; unten_links | D32;
+                          farbe | Farbe;
+                          rand_breite | D32 = 0,0; rand_farbe | Farbe = {})
+    {
+        wenn ¬(r/breite > 0,0 ∧ r/höhe > 0,0) { ergo. }
+        s | D32 = ego/skalierung.
+        f | Form = {
+            /hb = r/breite * s * 0,5; /hh = r/höhe * s * 0,5;
+            /r_ol = oben_links * s; /r_or = oben_rechts * s; /r_ur = unten_rechts * s; /r_ul = unten_links * s;
+            /rand = rand_breite * s; /modus = MODUS_RUNDRECHTECK;
+            /farbe = farbe; /rand_farbe = rand_farbe
+        }.
+        ## eine Pixelbreite mehr ringsum für die Kantenglättung
+        ego/Fläche(&f; (r/x + r/breite * 0,5) * s; (r/y + r/höhe * 0,5) * s; f/hb + 1,0; f/hh + 1,0;
+                   0,0; 0,0; 1,0; 1,0; unwahr; {}).
+    }
+
+    ##* Gefülltes Rechteck mit weichgezeichneten Kanten wie bei `RundRechteck` mit Radius 0
+    Rechteck || (*ego; r | Rechteck; farbe | Farbe)
+    {
+        ego/RundRechteck(r; 0,0; farbe).
+    }
+
+    ##* Einfarbige Fläche ohne Kantenglättung; die Kanten liegen genau auf Pixeln, wenn `r` es tut
+    Voll || (*ego; r | Rechteck; farbe | Farbe)
+    {
+        wenn ¬(r/breite > 0,0 ∧ r/höhe > 0,0) { ergo. }
+        s | D32 = ego/skalierung.
+        f | Form = { /hb = r/breite * s * 0,5; /hh = r/höhe * s * 0,5; /modus = MODUS_VOLL; /farbe = farbe }.
+        ego/Fläche(&f; (r/x + r/breite * 0,5) * s; (r/y + r/höhe * 0,5) * s; f/hb; f/hh;
+                   0,0; 0,0; 1,0; 1,0; unwahr; {}).
+    }
+
+    ##* Kreis um (`mx`; `my`)
+    Kreis || (*ego; mx | D32; my | D32; radius | D32; farbe | Farbe; rand_breite | D32 = 0,0; rand_farbe | Farbe = {})
+    {
+        ego/RundRechteck({ /x = mx - radius; /y = my - radius; /breite = radius * 2,0; /höhe = radius * 2,0 };
+                         radius; farbe; rand_breite; rand_farbe).
+    }
+
+    ##* Weichgezeichneter Schatten eines abgerundeten Rechtecks `r` (die Fläche, die ihn wirft). `sigma` ist die
+    ##* Standardabweichung der Unschärfe in Punkten; `farbe` ist die Farbe im Kern, Alpha 255 der volle Schatten.
+    Schatten || (*ego; r | Rechteck; radius | D32; sigma | D32; farbe | Farbe)
+    {
+        wenn ¬(r/breite > 0,0 ∧ r/höhe > 0,0) ∨ farbe/a == 0 { ergo. }
+        s | D32 = ego/skalierung.
+        sg | D32 = sigma * s.
+        wenn sg < 0,25 { sg = 0,25. }
+        f | Form = {
+            /hb = r/breite * s * 0,5; /hh = r/höhe * s * 0,5;
+            /r_ol = radius * s; /r_or = radius * s; /r_ur = radius * s; /r_ul = radius * s;
+            /rand = sg; /modus = MODUS_SCHATTEN; /farbe = farbe
+        }.
+        aus | D32 = sg * 3,0 + 1,0.
+        ego/Fläche(&f; (r/x + r/breite * 0,5) * s; (r/y + r/höhe * 0,5) * s; f/hb + aus; f/hh + aus;
+                   0,0; 0,0; 1,0; 1,0; unwahr; {}).
+    }
+
+    ##* Malt die Schatten einer Erhebungsstufe (bis zu zwei Ebenen) unter das Rechteck `r`
+    ErhebungsSchatten || (*ego; r | Rechteck; radius | D32; stufe | Schatten)
+    {
+        für i | 0..stufe/anzahl
+        {
+            e | Schattenebene = stufe/ebenen[i].
+            q | Rechteck = {
+                /x = r/x - e/ausbreitung; /y = r/y + e/dy - e/ausbreitung;
+                /breite = r/breite + e/ausbreitung * 2,0; /höhe = r/höhe + e/ausbreitung * 2,0
+            }.
+            a | N8 = ZuByte(e/deckkraft).
+            ego/Schatten(q; radius + e/ausbreitung; e/unschärfe * 0,5; { /r = 0; /g = 0; /b = 0; /a = a }).
+        }
+    }
+
+    ##* Zeichnet die Textur `textur` in das Rechteck `r`; `uv` wählt den Ausschnitt (Anteile 0..1), `farbe` wird mit
+    ##* jedem Pixel multipliziert (Weiß lässt ihn). Ecken mit `radius` schneiden das Bild rund aus.
+    Bild || (*ego; textur | Texturkennung; r | Rechteck; radius | D32 = 0,0;
+             farbe | Farbe = { /r = 255; /g = 255; /b = 255; /a = 255 };
+             uv | Rechteck = { /x = 0; /y = 0; /breite = 1; /höhe = 1 })
+    {
+        wenn ¬(r/breite > 0,0 ∧ r/höhe > 0,0) { ergo. }
+        s | D32 = ego/skalierung.
+        f | Form = {
+            /hb = r/breite * s * 0,5; /hh = r/höhe * s * 0,5;
+            /r_ol = radius * s; /r_or = radius * s; /r_ur = radius * s; /r_ul = radius * s;
+            /modus = MODUS_BILD; /farbe = farbe
+        }.
+        ## Die Textur läuft nur über die Fläche selbst; der Rand für die Kantenglättung bekommt die Randwerte
+        pu | D32 = 0,0.
+        pv | D32 = 0,0.
+        wenn f/hb > 0,0 { pu = uv/breite : (2,0 * f/hb). }
+        wenn f/hh > 0,0 { pv = uv/höhe : (2,0 * f/hh). }
+        ex | D32 = f/hb + 1,0.
+        ey | D32 = f/hh + 1,0.
+        mx | D32 = (r/x + r/breite * 0,5) * s.
+        my | D32 = (r/y + r/höhe * 0,5) * s.
+        mu | D32 = uv/x + uv/breite * 0,5.
+        mv | D32 = uv/y + uv/höhe * 0,5.
+        wenn ¬ego/Sichtbar(mx - ex; my - ey; mx + ex; my + ey) { ergo. }
+        ego/Bereite(wahr; textur).
+        ego/Ecke(&f; mx - ex; my - ey; mu - ex * pu; mv - ey * pv; 0 - ex; 0 - ey).
+        ego/Ecke(&f; mx + ex; my - ey; mu + ex * pu; mv - ey * pv; ex; 0 - ey).
+        ego/Ecke(&f; mx + ex; my + ey; mu + ex * pu; mv + ey * pv; ex; ey).
+        ego/Ecke(&f; mx - ex; my + ey; mu - ex * pu; mv + ey * pv; 0 - ex; ey).
+        ego/Viereck().
+    }
+
+    ##* Füllt `r` mit einer geordneten 8×8-Rasterung (Bayer): `stufe` 0..1 ist der Anteil der gesetzten Pixel. Das
+    ##* Raster hängt am Zielpixel, nicht an der Form. Gut für Übergänge ohne Stufen und für Sperrflächen.
+    Rasterung || (*ego; r | Rechteck; radius | D32; stufe | D32; farbe | Farbe)
+    {
+        wenn ¬(r/breite > 0,0 ∧ r/höhe > 0,0) { ergo. }
+        s | D32 = ego/skalierung.
+        f | Form = {
+            /hb = r/breite * s * 0,5; /hh = r/höhe * s * 0,5;
+            /r_ol = radius * s; /r_or = radius * s; /r_ur = radius * s; /r_ul = radius * s;
+            /rand = Klemme(stufe; 0,0; 1,0); /modus = MODUS_RASTERUNG; /farbe = farbe
+        }.
+        ego/Fläche(&f; (r/x + r/breite * 0,5) * s; (r/y + r/höhe * 0,5) * s; f/hb + 1,0; f/hh + 1,0;
+                   0,0; 0,0; 1,0; 1,0; unwahr; {}).
+    }
+
+    ##* Strecke von (`x0`; `y0`) nach (`x1`; `y1`) mit `breite` Punkten Dicke; `rund` rundet die Enden ab
+    Linie || (*ego; x0 | D32; y0 | D32; x1 | D32; y1 | D32; breite | D32; farbe | Farbe; rund | Bool = wahr)
+    {
+        s | D32 = ego/skalierung.
+        ax | D32 = x0 * s.
+        ay | D32 = y0 * s.
+        dx | D32 = x1 * s - ax.
+        dy | D32 = y1 * s - ay.
+        länge | D32 = Wurzel(dx * dx + dy * dy).
+        wenn ¬(breite > 0,0) { ergo. }
+        wenn länge < 0,001
+        {
+            wenn rund { ego/Kreis(x0; y0; breite * 0,5; farbe). }
+            ergo.
+        }
+        ux | D32 = dx : länge.
+        uy | D32 = dy : länge.
+        hh | D32 = breite * s * 0,5.
+        f | Form = { /hb = länge * 0,5; /hh = hh; /modus = MODUS_LINIE; /farbe = farbe }.
+        wenn rund { f/r_ol = 1,0. }
+        ## längs bis hinter die Enden (die runde Kappe ragt um `hh` hinaus), quer mit Platz zum Glätten
+        ex | D32 = f/hb + 1,0.
+        wenn rund { ex += hh. }
+        ey | D32 = hh + 1,0.
+        mx | D32 = ax + dx * 0,5.
+        my | D32 = ay + dy * 0,5.
+        ## Ecken im Längs-/Quersystem (-ux … +ux, -uy … +uy)
+        ox | D32 = 0 - uy.
+        oy | D32 = ux.
+        wenn ¬ego/Sichtbar(mx - Abs(ux) * ex - Abs(ox) * ey; my - Abs(uy) * ex - Abs(oy) * ey;
+                           mx + Abs(ux) * ex + Abs(ox) * ey; my + Abs(uy) * ex + Abs(oy) * ey) { ergo. }
+        ego/Bereite(unwahr; {}).
+        ego/Ecke(&f; mx - ux * ex - ox * ey; my - uy * ex - oy * ey; 0; 0; 0 - ex; 0 - ey).
+        ego/Ecke(&f; mx + ux * ex - ox * ey; my + uy * ex - oy * ey; 0; 0; ex; 0 - ey).
+        ego/Ecke(&f; mx + ux * ex + ox * ey; my + uy * ex + oy * ey; 0; 0; ex; ey).
+        ego/Ecke(&f; mx - ux * ex + ox * ey; my - uy * ex + oy * ey; 0; 0; 0 - ex; ey).
+        ego/Viereck().
+    }
+
+    ##* Ringausschnitt um (`mx`; `my`): Mitte der Bahn bei `radius`, `breite` Punkte dick, vom Winkel `start`
+    ##* (Bogenmaß, 0 nach rechts, wächst im Uhrzeigersinn) über `länge` (0 bis 2π). `rund` rundet die Enden ab.
+    Bogen || (*ego; mx | D32; my | D32; radius | D32; breite | D32; start | D32; länge | D32; farbe | Farbe;
+              rund | Bool = wahr)
+    {
+        wenn ¬(breite > 0,0 ∧ radius > 0,0 ∧ länge > 0,0) { ergo. }
+        s | D32 = ego/skalierung.
+        f | Form = {
+            /hb = radius * s; /hh = breite * s * 0,5;
+            /r_ol = start; /r_or = Kleinste(länge; D32(TAU));
+            /modus = MODUS_BOGEN; /farbe = farbe
+        }.
+        wenn rund { f/r_ur = 1,0. }
+        e | D32 = f/hb + f/hh + 1,0.
+        cx | D32 = mx * s.
+        cy | D32 = my * s.
+        wenn ¬ego/Sichtbar(cx - e; cy - e; cx + e; cy + e) { ergo. }
+        ego/Bereite(unwahr; {}).
+        ego/Ecke(&f; cx - e; cy - e; 0; 0; 0 - e; 0 - e).
+        ego/Ecke(&f; cx + e; cy - e; 0; 0; e; 0 - e).
+        ego/Ecke(&f; cx + e; cy + e; 0; 0; e; e).
+        ego/Ecke(&f; cx - e; cy + e; 0; 0; 0 - e; e).
+        ego/Viereck().
+    }
+
+    ##* Ein Glyphenviereck aus dem Atlas: Ziel in physischen Pixeln, Ausschnitt `u0`..`v1` der Textur `textur`,
+    ##* `farbe` mal Deckkraft. Die Schrift (`text.sss`) ruft es für jede Glyphe.
+    Glyphe || (*ego; textur | Texturkennung; x0 | D32; y0 | D32; x1 | D32; y1 | D32;
+               u0 | D32; v0 | D32; u1 | D32; v1 | D32; farbe | Farbe)
+    {
+        wenn ¬ego/Sichtbar(x0; y0; x1; y1) { ergo. }
+        f | Form = { /modus = MODUS_TEXT; /farbe = farbe }.
+        ego/Bereite(wahr; textur).
+        ego/Ecke(&f; x0; y0; u0; v0; 0; 0).
+        ego/Ecke(&f; x1; y0; u1; v0; 0; 0).
+        ego/Ecke(&f; x1; y1; u1; v1; 0; 0).
+        ego/Ecke(&f; x0; y1; u0; v1; 0; 0).
+        ego/Viereck().
+    }
+
+    ##* Malt das `Dekor` einer Kasten: Schatten der Erhebung, Füllung und Rahmen
+    MaleDekor || (*ego; r | Rechteck; d | *Dekor; tafel | *Farbtafel)
+    {
+        wenn d/erhebung != /Ruhend
+        {
+            ego/ErhebungsSchatten(r; d/radius; tafel/Schatten(d/erhebung)).
+        }
+        wenn d/füllung/a == 0 ∧ (d/rand_breite <= 0,0 ∨ d/rand_farbe/a == 0) { ergo. }
+        wenn d/gerastert
+        {
+            ego/Rasterung(r; d/radius; D32(d/füllung/a) : 255,0; { /r = d/füllung/r; /g = d/füllung/g; /b = d/füllung/b; /a = 255 }).
+            ergo.
+        }
+        ego/RundRechteck(r; d/radius; d/füllung; d/rand_breite; d/rand_farbe).
+    }
+}
+
+impl StdKern/MitFreigabe für Zeichner
+{
+    Freigeben || (*ego)
+    {
+        ego/stapel/Freigeben().
+        ego/stapel_leer/Freigeben().
+        ego/liste/Freigeben().
+    }
+}

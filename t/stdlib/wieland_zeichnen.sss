@@ -1,0 +1,891 @@
+## Prüfprogramm (t/stdlib_prüfungen.c): std/wieland, Stufe 1b (sss-nlc.6)
+## Zeichenliste, Zeichner, SDF-Shader auf der Softwaregrafikeinheit, Text- und Symbol-Engine.
+
+#lade "std/wieland.sss"
+#lade "std/grafik/software.sss"
+#lade "std/grafik/d3d12.sss"
+
+## ---------------------------------------------------------------------------
+## Hilfen
+## ---------------------------------------------------------------------------
+
+BREITE || 64.
+HÖHE || 48.
+
+Nahe || (a | D32; b | D32; eps | D32) -> Bool
+{
+    ergo Abs(a - b) <= eps.
+}
+
+##* Der Pixel einer Textur (nach dem Zeichnen)
+Pixel || (einheit | *Softwaregrafikeinheit; textur | Texturkennung; x | N64; y | N64) -> Farbe
+{
+    bild; f |= einheit/LeseTextur(textur).
+    final bild/Freigeben().
+    annahme(f == /KeinFehler).
+    weiche bild/Hole(x; y)
+    {
+        /Etwas(c) => { ergo c. }
+        /Nichts   => { ergo Farbe/Rgb(1; 2; 3). }
+    }
+    unerreichbar.
+}
+
+##* Die Textur als Bild, einmal gelesen (je Pixel ein Lesen der ganzen Textur wäre in der VM zu teuer)
+Lies || (b | *Bühne) -> Bild
+{
+    bild; f |= b/einheit/LeseTextur(b/ziel).
+    annahme(f == /KeinFehler).
+    ergo bild.
+}
+
+Punkt || (bild | *Bild; x | N64; y | N64) -> Farbe
+{
+    weiche bild/Hole(x; y)
+    {
+        /Etwas(c) => { ergo c. }
+        /Nichts   => { ergo Farbe/Rgb(1; 2; 3). }
+    }
+    unerreichbar.
+}
+
+##* Gleich bis auf Rundung
+Gleichfarbig || (a | Farbe; r | N32; g | N32; b | N32; eps | N32) -> Bool
+{
+    dr | D32 = D32(a/r) - D32(r).
+    dg | D32 = D32(a/g) - D32(g).
+    db | D32 = D32(a/b) - D32(b).
+    e | D32 = D32(eps).
+    ergo Abs(dr) <= e ∧ Abs(dg) <= e ∧ Abs(db) <= e.
+}
+
+Weiß || () -> Farbe
+{
+    ergo { /r = 255; /g = 255; /b = 255; /a = 255 }.
+}
+
+Rot || () -> Farbe
+{
+    ergo { /r = 220; /g = 40; /b = 40; /a = 255 }.
+}
+
+Blau || () -> Farbe
+{
+    ergo { /r = 30; /g = 60; /b = 220; /a = 255 }.
+}
+
+Schwarz || () -> Farbe
+{
+    ergo { /r = 0; /g = 0; /b = 0; /a = 255 }.
+}
+
+## Eine Bühne: Software-Grafikeinheit, Zeichner und Zielfläche
+Bühne || schablone
+{
+    einheit | Softwaregrafikeinheit.
+    gz | Option[*WielandGrafikzeichner].
+    zeichner | Zeichner.
+    ziel | Texturkennung.
+}
+
+Gz || (b | *Bühne) -> *WielandGrafikzeichner
+{
+    weiche b/gz
+    {
+        /Etwas(p) => { ergo p. }
+        /Nichts   => { StdKern/Panik(»Bühne ohne Zeichner«). }
+    }
+    unerreichbar.
+}
+
+BühneAufbauen || (b | *Bühne)
+{
+    b/einheit = Softwaregrafikeinheit/Neu().
+    gz; f |= WielandGrafikzeichner/Neu(&b/einheit).
+    annahme(f == /KeinFehler).
+    p; * |= Anfordern(WielandGrafikzeichner; umgebung/speicherwirt).
+    weiche p
+    {
+        /Etwas(q) => { *q = gz. b/gz = /Etwas(q). }
+        /Nichts   => { StdKern/Panik(»kein Speicher«). }
+    }
+    ziel; g |= b/einheit/ErstelleTextur(/Rgba8; BREITE; HÖHE).
+    annahme(g == /KeinFehler).
+    b/ziel = ziel.
+    b/zeichner/liste = Zeichenliste/Neu().
+}
+
+BühneAbbauen || (b | *Bühne)
+{
+    b/zeichner/Freigeben().
+    g | *WielandGrafikzeichner = Gz(b).
+    g/Freigeben().
+    Freigeben(g; umgebung/speicherwirt).
+    b/einheit/Freigeben().
+}
+
+##* Zeichnet die Liste des Zeichners auf weißen Grund
+BühneZeichnen || (b | *Bühne; satz | Option[*Schriftsatz] = /Nichts)
+{
+    b/einheit/EinzelbildBeginnen().
+    f |= Gz(b)/Zeichne(&b/zeichner/liste; b/ziel; /Etwas(Weiß()); satz).
+    annahme(f == /KeinFehler).
+    b/einheit/EinzelbildBeenden().
+}
+
+## ---------------------------------------------------------------------------
+## Format
+## ---------------------------------------------------------------------------
+
+FormatPrüfen || ()
+{
+    annahme(TypGröße(ZeichenEcke) == 64).
+    annahme(TypGröße(Farbe) == 4).
+}
+
+## ---------------------------------------------------------------------------
+## Zeichner: Ecken, Indizes, Befehle
+## ---------------------------------------------------------------------------
+
+ListePrüfen || ()
+{
+    z | Zeichner = {}.
+    z/liste = Zeichenliste/Neu().
+    final z/Freigeben().
+    z/Beginne(100,0; 80,0; 1,0).
+    annahme(z/liste/IstLeer()).
+
+    ## Eine Form: vier Ecken, sechs Indizes, ein Befehl
+    z/RundRechteck({ /x = 10; /y = 10; /breite = 30; /höhe = 20 }; 4,0; Rot()).
+    annahme(z/liste/ecken/länge == 4).
+    annahme(z/liste/indizes/länge == 6).
+    annahme(z/liste/befehle/länge == 1).
+    annahme(z/liste/befehle[0]/anzahl == 6).
+    annahme(z/liste/befehle[0]/erster == 0).
+    annahme(¬z/liste/befehle[0]/hat_textur).
+    ## Die Ecken liegen eine Pixelbreite außerhalb der Form (Kantenglättung); die Mitte gilt als 0
+    e0 | ZeichenEcke = z/liste/ecken[0].
+    annahme(Nahe(e0/x; 9,0; 0,001) ∧ Nahe(e0/y; 9,0; 0,001)).
+    annahme(Nahe(e0/lx; -16,0; 0,001) ∧ Nahe(e0/ly; -11,0; 0,001)).
+    annahme(Nahe(e0/hb; 15,0; 0,001) ∧ Nahe(e0/hh; 10,0; 0,001)).
+    annahme(Nahe(e0/r_ol; 4,0; 0,001) ∧ Nahe(e0/modus; MODUS_RUNDRECHTECK; 0,001)).
+    e2 | ZeichenEcke = z/liste/ecken[2].
+    annahme(Nahe(e2/x; 41,0; 0,001) ∧ Nahe(e2/y; 31,0; 0,001)).
+    annahme(z/liste/indizes[0] == 0 ∧ z/liste/indizes[1] == 1 ∧ z/liste/indizes[2] == 2).
+    annahme(z/liste/indizes[3] == 0 ∧ z/liste/indizes[4] == 2 ∧ z/liste/indizes[5] == 3).
+
+    ## Die zweite Form teilt sich den Befehl, die Indizes zählen weiter
+    z/Rechteck({ /x = 50; /y = 10; /breite = 10; /höhe = 10 }; Blau()).
+    annahme(z/liste/befehle/länge == 1).
+    annahme(z/liste/befehle[0]/anzahl == 12).
+    annahme(z/liste/indizes[6] == 4).
+
+    ## Ein anderer Schnittbereich öffnet einen neuen Befehl
+    z/SchiebeSchnitt({ /x = 0; /y = 0; /breite = 50; /höhe = 40 }).
+    z/Rechteck({ /x = 20; /y = 20; /breite = 10; /höhe = 10 }; Rot()).
+    annahme(z/liste/befehle/länge == 2).
+    annahme(z/liste/befehle[1]/bereich/breite == 50 ∧ z/liste/befehle[1]/bereich/höhe == 40).
+    annahme(z/liste/befehle[1]/erster == 12).
+    ## Außerhalb des Schnittbereichs entsteht nichts
+    z/Rechteck({ /x = 60; /y = 10; /breite = 10; /höhe = 10 }; Rot()).
+    annahme(z/liste/befehle/länge == 2 ∧ z/liste/ecken/länge == 12).
+    z/PopSchnitt().
+    annahme(z/liste/befehle/länge == 2).
+    z/Rechteck({ /x = 60; /y = 10; /breite = 10; /höhe = 10 }; Rot()).
+    annahme(z/liste/befehle/länge == 3).
+
+    ## Leere Flächen zeichnen nichts
+    n | N64 = z/liste/ecken/länge.
+    z/Rechteck({ /x = 0; /y = 0; /breite = 0; /höhe = 10 }; Rot()).
+    z/Rechteck({ /x = 0; /y = 0; /breite = 10; /höhe = -5 }; Rot()).
+    z/Schatten({ /x = 0; /y = 0; /breite = 10; /höhe = 10 }; 2,0; 4,0; { /r = 0; /g = 0; /b = 0; /a = 0 }).
+    annahme(z/liste/ecken/länge == n).
+
+    ## Skalierung: logische Punkte werden physische Pixel
+    z/Beginne(200,0; 160,0; 2,0).
+    annahme(z/liste/IstLeer()).
+    z/Voll({ /x = 5; /y = 5; /breite = 10; /höhe = 10 }; Rot()).
+    annahme(Nahe(z/liste/ecken[0]/x; 10,0; 0,001) ∧ Nahe(z/liste/ecken[2]/x; 30,0; 0,001)).
+
+    ## Ein beschnittener Rahmen
+    z/Beginne(100,0; 80,0; 1,0).
+    mit z/Beschneide({ /x = 0; /y = 0; /breite = 20; /höhe = 20 })
+    {
+        z/Rechteck({ /x = 30; /y = 30; /breite = 5; /höhe = 5 }; Rot()).
+    }
+    annahme(z/liste/ecken/länge == 0).
+    z/Rechteck({ /x = 30; /y = 30; /breite = 5; /höhe = 5 }; Rot()).
+    annahme(z/liste/ecken/länge == 4).
+
+    ## Eine Textur reiht sich nach der letzten ein, Formen ohne Textur fügen sich in jeden Befehl
+    z/Beginne(100,0; 80,0; 1,0).
+    t1 | Texturkennung = { /kennung = 1; /generation = 1 }.
+    t2 | Texturkennung = { /kennung = 2; /generation = 1 }.
+    z/Bild(t1; { /x = 0; /y = 0; /breite = 10; /höhe = 10 }).
+    z/Rechteck({ /x = 20; /y = 0; /breite = 10; /höhe = 10 }; Rot()).
+    annahme(z/liste/befehle/länge == 1 ∧ z/liste/befehle[0]/hat_textur).
+    z/Bild(t1; { /x = 40; /y = 0; /breite = 10; /höhe = 10 }).
+    annahme(z/liste/befehle/länge == 1).
+    z/Bild(t2; { /x = 60; /y = 0; /breite = 10; /höhe = 10 }).
+    annahme(z/liste/befehle/länge == 2).
+    ## Ausschnitt: u und v laufen über das Bild
+    e | ZeichenEcke = z/liste/ecken[0].
+    annahme(Nahe(e/u; -0,1; 0,001) ∧ Nahe(e/v; -0,1; 0,001)).
+}
+
+## ---------------------------------------------------------------------------
+## Der Shader auf der Softwaregrafikeinheit
+## ---------------------------------------------------------------------------
+
+FormenPrüfen || ()
+{
+    b | Bühne = {}.
+    BühneAufbauen(&b).
+    final BühneAbbauen(&b).
+
+    ## Rundes Rechteck mit Rahmen
+    b/zeichner/Beginne(D32(BREITE); D32(HÖHE); 1,0).
+    b/zeichner/RundRechteck({ /x = 4; /y = 4; /breite = 24; /höhe = 20 }; 6,0; Rot(); 2,0; Blau()).
+    BühneZeichnen(&b).
+    ## Mitte: Füllung
+    m | Farbe = Pixel(&b/einheit; b/ziel; 16; 14).
+    annahme(Gleichfarbig(m; 220; 40; 40; 2)).
+    ## Rahmen: oberste Reihe innerhalb der Form
+    r | Farbe = Pixel(&b/einheit; b/ziel; 16; 4).
+    annahme(Gleichfarbig(r; 30; 60; 220; 20)).
+    ## Draußen bleibt der Grund
+    a | Farbe = Pixel(&b/einheit; b/ziel; 40; 30).
+    annahme(Gleichfarbig(a; 255; 255; 255; 0)).
+    ## Die abgerundete Ecke lässt den Grund durch, die gerade Kante nicht
+    ecke | Farbe = Pixel(&b/einheit; b/ziel; 4; 4).
+    annahme(ecke/g > 200).
+    kante | Farbe = Pixel(&b/einheit; b/ziel; 16; 4).
+    annahme(kante/g < 100).
+
+    ## Kantenglättung: ein Rechteck auf halben Pixeln deckt die Randpixel zur Hälfte
+    b/zeichner/Beginne(D32(BREITE); D32(HÖHE); 1,0).
+    b/zeichner/Rechteck({ /x = 10,5; /y = 10,0; /breite = 10; /höhe = 10 }; Schwarz()).
+    BühneZeichnen(&b).
+    halb | Farbe = Pixel(&b/einheit; b/ziel; 10; 15).
+    annahme(halb/r > 100 ∧ halb/r < 160).
+    voll | Farbe = Pixel(&b/einheit; b/ziel; 15; 15).
+    annahme(voll/r < 5).
+    leer | Farbe = Pixel(&b/einheit; b/ziel; 9; 15).
+    annahme(leer/r > 250).
+
+    ## Durchsichtige Farben mischen sich mit dem Grund
+    b/zeichner/Beginne(D32(BREITE); D32(HÖHE); 1,0).
+    b/zeichner/Rechteck({ /x = 0; /y = 0; /breite = 20; /höhe = 20 }; { /r = 0; /g = 0; /b = 0; /a = 128 }).
+    BühneZeichnen(&b).
+    grau | Farbe = Pixel(&b/einheit; b/ziel; 10; 10).
+    annahme(grau/r > 120 ∧ grau/r < 135).
+
+    ## Voll: ohne Kantenglättung
+    b/zeichner/Beginne(D32(BREITE); D32(HÖHE); 1,0).
+    b/zeichner/Voll({ /x = 8; /y = 8; /breite = 10; /höhe = 10 }; Blau()).
+    BühneZeichnen(&b).
+    annahme(Gleichfarbig(Pixel(&b/einheit; b/ziel; 12; 12); 30; 60; 220; 2)).
+    annahme(Gleichfarbig(Pixel(&b/einheit; b/ziel; 7; 12); 255; 255; 255; 0)).
+    annahme(Gleichfarbig(Pixel(&b/einheit; b/ziel; 18; 12); 255; 255; 255; 0)).
+
+    ## Kreis: die Mitte gefüllt, die Ecke des Rahmenvierecks leer
+    b/zeichner/Beginne(D32(BREITE); D32(HÖHE); 1,0).
+    b/zeichner/Kreis(20,0; 20,0; 10,0; Rot()).
+    BühneZeichnen(&b).
+    annahme(Gleichfarbig(Pixel(&b/einheit; b/ziel; 20; 20); 220; 40; 40; 2)).
+    annahme(Gleichfarbig(Pixel(&b/einheit; b/ziel; 11; 11); 255; 255; 255; 0)).
+
+    ## Schatten: weich, außen dunkler als weiter weg, innen am dunkelsten
+    b/zeichner/Beginne(D32(BREITE); D32(HÖHE); 1,0).
+    b/zeichner/Schatten({ /x = 20; /y = 14; /breite = 24; /höhe = 20 }; 6,0; 4,0; Schwarz()).
+    BühneZeichnen(&b).
+    innen | Farbe = Pixel(&b/einheit; b/ziel; 32; 24).
+    nah | Farbe = Pixel(&b/einheit; b/ziel; 19; 24).
+    fern | Farbe = Pixel(&b/einheit; b/ziel; 5; 24).
+    annahme(innen/r < 20).
+    annahme(nah/r > innen/r ∧ nah/r < 250).
+    annahme(fern/r > nah/r).
+
+    ## Linie: waagerecht, 4 Punkte dick, gerade Enden
+    b/zeichner/Beginne(D32(BREITE); D32(HÖHE); 1,0).
+    b/zeichner/Linie(10,0; 20,0; 40,0; 20,0; 4,0; Blau(); unwahr).
+    BühneZeichnen(&b).
+    annahme(Gleichfarbig(Pixel(&b/einheit; b/ziel; 25; 20); 30; 60; 220; 3)).
+    annahme(Gleichfarbig(Pixel(&b/einheit; b/ziel; 25; 25); 255; 255; 255; 0)).
+    annahme(Gleichfarbig(Pixel(&b/einheit; b/ziel; 7; 20); 255; 255; 255; 0)).
+    ## Mit runden Enden ragt sie um die halbe Dicke hinaus
+    b/zeichner/Beginne(D32(BREITE); D32(HÖHE); 1,0).
+    b/zeichner/Linie(10,0; 20,0; 40,0; 20,0; 6,0; Blau(); wahr).
+    BühneZeichnen(&b).
+    annahme(Pixel(&b/einheit; b/ziel; 8; 20)/r < 100).
+    annahme(Gleichfarbig(Pixel(&b/einheit; b/ziel; 5; 20); 255; 255; 255; 0)).
+    ## Schräg: ein Punkt auf der Mitte der Diagonale ist gedeckt
+    b/zeichner/Beginne(D32(BREITE); D32(HÖHE); 1,0).
+    b/zeichner/Linie(10,0; 10,0; 40,0; 40,0; 4,0; Rot(); wahr).
+    BühneZeichnen(&b).
+    annahme(Gleichfarbig(Pixel(&b/einheit; b/ziel; 25; 25); 220; 40; 40; 3)).
+    annahme(Gleichfarbig(Pixel(&b/einheit; b/ziel; 25; 33); 255; 255; 255; 0)).
+
+    ## Bogen: ein Viertelkreis rechts unten (von 0 bis π/2) um (32; 24), Radius 14
+    b/zeichner/Beginne(D32(BREITE); D32(HÖHE); 1,0).
+    b/zeichner/Bogen(32,0; 24,0; 14,0; 4,0; 0,0; D32(PI) * 0,5; Blau(); wahr).
+    BühneZeichnen(&b).
+    ## rechts (Winkel 0): gedeckt
+    annahme(Gleichfarbig(Pixel(&b/einheit; b/ziel; 46; 24); 30; 60; 220; 3)).
+    ## unten (Winkel π/2): gedeckt
+    annahme(Gleichfarbig(Pixel(&b/einheit; b/ziel; 32; 38); 30; 60; 220; 3)).
+    ## schräg unten rechts: gedeckt
+    annahme(Pixel(&b/einheit; b/ziel; 42; 34)/r < 60).
+    ## links und oben: leer
+    annahme(Gleichfarbig(Pixel(&b/einheit; b/ziel; 18; 24); 255; 255; 255; 0)).
+    annahme(Gleichfarbig(Pixel(&b/einheit; b/ziel; 32; 10); 255; 255; 255; 0)).
+    ## In der Mitte des Rings ist nichts
+    annahme(Gleichfarbig(Pixel(&b/einheit; b/ziel; 32; 24); 255; 255; 255; 0)).
+
+    ## Rasterung: die Hälfte der Pixel ist gesetzt
+    b/zeichner/Beginne(D32(BREITE); D32(HÖHE); 1,0).
+    b/zeichner/Rasterung({ /x = 0; /y = 0; /breite = 32; /höhe = 32 }; 0,0; 0,5; Schwarz()).
+    BühneZeichnen(&b).
+    gesetzt | N64 = 0.
+    raster | Bild = Lies(&b).
+    final raster/Freigeben().
+    für y | 0..32
+    {
+        für x | 0..32
+        {
+            wenn Punkt(&raster; N64(x); N64(y))/r < 128 { gesetzt += 1. }
+        }
+    }
+    annahme(gesetzt >= 500 ∧ gesetzt <= 524).
+}
+
+## ---------------------------------------------------------------------------
+## Bilder
+## ---------------------------------------------------------------------------
+
+BildPrüfen || ()
+{
+    b | Bühne = {}.
+    BühneAufbauen(&b).
+    final BühneAbbauen(&b).
+
+    ## Ein 2 × 2-Bild: rot, grün / blau, weiß
+    bild | Bild = Bild/Neu(2; 2; {}).
+    final bild/Freigeben().
+    bild/Setze(0; 0; { /r = 255; /g = 0; /b = 0; /a = 255 }).
+    bild/Setze(1; 0; { /r = 0; /g = 255; /b = 0; /a = 255 }).
+    bild/Setze(0; 1; { /r = 0; /g = 0; /b = 255; /a = 255 }).
+    bild/Setze(1; 1; { /r = 255; /g = 255; /b = 255; /a = 255 }).
+    textur; f |= b/einheit/ErstelleTextur(/Rgba8; 2; 2).
+    annahme(f == /KeinFehler).
+    b/einheit/SchreibeTextur(textur; &bild).
+    abtaster; g |= b/einheit/ErstelleAbtaster({ /filter = /Nächster; /rand = /Klemmen }).
+    annahme(g == /KeinFehler).
+
+    b/zeichner/Beginne(D32(BREITE); D32(HÖHE); 1,0).
+    b/zeichner/Bild(textur; { /x = 8; /y = 8; /breite = 16; /höhe = 16 }).
+    BühneZeichnen(&b).
+    ## Linear gefiltert (der Zeichner nimmt den linearen Abtaster): die Viertel haben die Farben der Texel
+    oben_links | Farbe = Pixel(&b/einheit; b/ziel; 10; 10).
+    annahme(oben_links/r > 200 ∧ oben_links/g < 60).
+    unten_rechts | Farbe = Pixel(&b/einheit; b/ziel; 22; 22).
+    annahme(unten_rechts/r > 200 ∧ unten_rechts/g > 200 ∧ unten_rechts/b > 200).
+    unten_links | Farbe = Pixel(&b/einheit; b/ziel; 10; 22).
+    annahme(unten_links/b > 200 ∧ unten_links/r < 60).
+    ## Außerhalb: Grund
+    annahme(Gleichfarbig(Pixel(&b/einheit; b/ziel; 4; 4); 255; 255; 255; 0)).
+
+    ## Abgerundet: die Ecke des Bilds bleibt frei
+    b/zeichner/Beginne(D32(BREITE); D32(HÖHE); 1,0).
+    b/zeichner/Bild(textur; { /x = 8; /y = 8; /breite = 16; /höhe = 16 }; 8,0).
+    BühneZeichnen(&b).
+    annahme(Gleichfarbig(Pixel(&b/einheit; b/ziel; 8; 8); 255; 255; 255; 4)).
+    annahme(Pixel(&b/einheit; b/ziel; 16; 16)/b > 100).
+
+    ## Getönt: Blau mal Weiß bleibt Blau, mal Rot wird schwarz
+    b/zeichner/Beginne(D32(BREITE); D32(HÖHE); 1,0).
+    b/zeichner/Bild(textur; { /x = 8; /y = 8; /breite = 16; /höhe = 16 }; 0,0; { /r = 255; /g = 0; /b = 0; /a = 255 }).
+    BühneZeichnen(&b).
+    annahme(Pixel(&b/einheit; b/ziel; 10; 22)/b < 20).
+    annahme(Pixel(&b/einheit; b/ziel; 10; 10)/r > 200).
+
+    b/einheit/ZerstöreAbtaster(abtaster).
+    b/einheit/ZerstöreTextur(textur).
+}
+
+## ---------------------------------------------------------------------------
+## Text
+## ---------------------------------------------------------------------------
+
+Ruhig || (satz | *Schriftsatz) -> Textstil
+{
+    stil | Textstil = { /rolle = /Fließtext; /größe = 14,0 }.
+    ergo stil.
+}
+
+TextMessenPrüfen || ()
+{
+    einheit | Softwaregrafikeinheit = Softwaregrafikeinheit/Neu().
+    final einheit/Freigeben().
+    satz; f |= Schriftsatz/Neu(&einheit).
+    annahme(f == /KeinFehler).
+    final satz/Freigeben().
+    satz/seitengröße = 64.
+
+    stil | Textstil = { /rolle = /Fließtext; /größe = 14,0 }.
+    b1; h1 |= satz/Maß(»Hallo«; &stil; 1,0).
+    b2; h2 |= satz/Maß(»Hallo Welt«; &stil; 1,0).
+    annahme(b1 > 20,0 ∧ b1 < 60,0).
+    annahme(b2 > b1).
+    annahme(h1 > 10,0 ∧ h1 < 30,0).
+    annahme(Nahe(h1; h2; 0,001)).
+
+    ## Zwei Zeilen durch den Zeilenumbruch im Text
+    b3; h3 |= satz/Maß(»Hallo\nWelt«; &stil; 1,0).
+    annahme(Nahe(h3; h1 * 2,0; 0,001)).
+    annahme(b3 < b2).
+
+    ## Die Skalierung zählt nicht: in Punkten bleibt die Breite (fast) gleich
+    b4; h4 |= satz/Maß(»Hallo Welt«; &stil; 2,0).
+    annahme(Nahe(b4; b2; 1,5)).
+    annahme(Nahe(h4; h2; 1,0)).
+
+    ## Zeilenumbruch an Wortgrenzen
+    umbruch | Textstil = stil.
+    umbruch/umbruch = wahr.
+    b5; h5 |= satz/Maß(»Hallo Welt«; &umbruch; 1,0; b1 + 2,0).
+    annahme(Nahe(h5; h1 * 2,0; 0,001)).
+    annahme(b5 <= b1 + 2,0).
+    ## ein langes Wort bricht mitten im Wort um
+    b6; h6 |= satz/Maß(»Donaudampfschifffahrt«; &umbruch; 1,0; 40,0).
+    annahme(h6 > h1 * 1,5).
+    annahme(b6 <= 40,5).
+    ## genug Platz: eine Zeile
+    b7; h7 |= satz/Maß(»Hallo Welt«; &umbruch; 1,0; 500,0).
+    annahme(Nahe(h7; h1; 0,001) ∧ Nahe(b7; b2; 0,01)).
+
+    ## Höchstens zwei Zeilen mit `…`
+    grenze | Textstil = umbruch.
+    grenze/max_zeilen = 2.
+    grenze/ellipsis = wahr.
+    b8; h8 |= satz/Maß(»eins zwei drei vier fünf sechs sieben acht neun zehn«; &grenze; 1,0; 70,0).
+    annahme(Nahe(h8; h1 * 2,0; 0,001)).
+    annahme(b8 <= 70,5).
+    annahme(satz/zeilen/länge == 2).
+    annahme(satz/zeilen[1]/ellipsis).
+    annahme(¬satz/zeilen[0]/ellipsis).
+
+    ## Eine Zeile, die nicht passt, endet in `…`
+    kurz | Textstil = stil.
+    kurz/ellipsis = wahr.
+    b9; h9 |= satz/Maß(»Ein langer Text, der nicht passt«; &kurz; 1,0; 80,0).
+    annahme(b9 <= 80,5).
+    annahme(satz/zeilen/länge == 1 ∧ satz/zeilen[0]/ellipsis).
+    annahme(satz/zeilen[0]/bis < 30).
+    ## passt er, gibt es kein `…`
+    b10; h10 |= satz/Maß(»Kurz«; &kurz; 1,0; 80,0).
+    annahme(¬satz/zeilen[0]/ellipsis).
+
+    ## Bevorzugte und kleinste Breite
+    bevorzugt; kleinste |= satz/Breiten(»Hallo Welt«; &stil; 1,0).
+    annahme(Nahe(bevorzugt; b2; 0,01) ∧ Nahe(kleinste; b2; 0,01)).
+    bevorzugt2; kleinste2 |= satz/Breiten(»Hallo Welt«; &umbruch; 1,0).
+    annahme(Nahe(bevorzugt2; b2; 0,01)).
+    annahme(kleinste2 < bevorzugt2 ∧ kleinste2 > 20,0).
+    bevorzugt3; kleinste3 |= satz/Breiten(»Hallo Welt«; &kurz; 1,0).
+    annahme(Nahe(kleinste3; 35,0; 0,01)).
+
+    ## Leerer Text: eine Zeile, keine Breite
+    b11; h11 |= satz/Maß(»«; &stil; 1,0).
+    annahme(Nahe(b11; 0,0; 0,001) ∧ Nahe(h11; h1; 0,001)).
+
+    ## Umlaute und Symbolzeichen: gemessen wie alles andere
+    b12; h12 |= satz/Maß(»Äpfel über Öl«; &stil; 1,0).
+    annahme(b12 > 50,0).
+
+    ## Treffer: ein Klick vor dem Text, mittendrin und dahinter
+    annahme(satz/ZeichenAnStelle(»Hallo«; &stil; 1,0; 0,0; 2,0; 5,0) == 0).
+    mitte | N64 = satz/ZeichenAnStelle(»Hallo«; &stil; 1,0; 0,0; b1 * 0,5; 5,0).
+    annahme(mitte >= 2 ∧ mitte <= 3).
+    annahme(satz/ZeichenAnStelle(»Hallo«; &stil; 1,0; 0,0; b1 + 20,0; 5,0) == 5).
+    ## in der zweiten Zeile
+    zweite | N64 = satz/ZeichenAnStelle(»Hallo\nWelt«; &stil; 1,0; 0,0; 1,0; h1 + 3,0).
+    annahme(zweite == 6).
+    ## die Stelle eines Zeichens ist die Breite des Textes davor
+    x; y; hz |= satz/StelleVonZeichen(»Hallo«; &stil; 1,0; 0,0; 2).
+    ho; * |= satz/Maß(»Ha«; &stil; 1,0).
+    annahme(Nahe(x; ho; 0,01) ∧ Nahe(y; 0,0; 0,001)).
+    x2; y2; hz2 |= satz/StelleVonZeichen(»Hallo\nWelt«; &stil; 1,0; 0,0; 8).
+    annahme(Nahe(y2; h1; 0,001)).
+    annahme(x2 > 5,0).
+}
+
+TextZeichnenPrüfen || ()
+{
+    b | Bühne = {}.
+    BühneAufbauen(&b).
+    final BühneAbbauen(&b).
+    satz; f |= Schriftsatz/Neu(&b/einheit).
+    annahme(f == /KeinFehler).
+    final satz/Freigeben().
+    satz/seitengröße = 64.
+
+    stil | Textstil = { /rolle = /Fließtext; /größe = 16,0 }.
+    b/zeichner/Beginne(D32(BREITE); D32(HÖHE); 1,0).
+    b/zeichner/Text(&satz; »Hallo«; { /x = 4; /y = 4; /breite = 56; /höhe = 20 }; &stil; Schwarz()).
+    annahme(b/zeichner/liste/befehle/länge == 1).
+    annahme(b/zeichner/liste/befehle[0]/hat_textur).
+    annahme(b/zeichner/liste/ecken/länge == 20).
+    BühneZeichnen(&b; /Etwas(&satz)).
+    ## Im Bereich des Texts gibt es dunkle Pixel, außerhalb nicht
+    dunkel | N64 = 0.
+    text_bild | Bild = Lies(&b).
+    final text_bild/Freigeben().
+    für y | 4..26
+    {
+        für x | 4..40
+        {
+            wenn Punkt(&text_bild; N64(x); N64(y))/r < 100 { dunkel += 1. }
+        }
+    }
+    annahme(dunkel > 30).
+    unten | N64 = 0.
+    für y | 30..48
+    {
+        für x | 0..64
+        {
+            wenn Punkt(&text_bild; N64(x); N64(y))/r < 250 { unten += 1. }
+        }
+    }
+    annahme(unten == 0).
+
+    ## Zweiter Aufruf ändert den Atlas nicht mehr: gleiche Zeichen, gleiche Seite
+    seiten | N64 = 0.
+    für i | 0..satz/atlanten/länge { seiten += satz/atlanten[i]/atlas/SeitenAnzahl(). }
+    b/zeichner/Beginne(D32(BREITE); D32(HÖHE); 1,0).
+    b/zeichner/Text(&satz; »Hallo«; { /x = 4; /y = 4; /breite = 56; /höhe = 20 }; &stil; Schwarz()).
+    seiten2 | N64 = 0.
+    für i | 0..satz/atlanten/länge { seiten2 += satz/atlanten[i]/atlas/SeitenAnzahl(). }
+    annahme(seiten == seiten2).
+
+    ## Ausrichtung: am Ende des Platzes rückt der Text nach rechts
+    anfang | ZeichenEcke = b/zeichner/liste/ecken[0].
+    rechts | Textstil = stil.
+    rechts/ausrichtung = /Ende.
+    b/zeichner/Beginne(D32(BREITE); D32(HÖHE); 1,0).
+    b/zeichner/Text(&satz; »Hallo«; { /x = 4; /y = 4; /breite = 56; /höhe = 20 }; &rechts; Schwarz()).
+    annahme(b/zeichner/liste/ecken[0]/x > anfang/x + 10,0).
+    mitte | Textstil = stil.
+    mitte/ausrichtung = /Mitte.
+    b/zeichner/Beginne(D32(BREITE); D32(HÖHE); 1,0).
+    b/zeichner/Text(&satz; »Hallo«; { /x = 4; /y = 4; /breite = 56; /höhe = 20 }; &mitte; Schwarz()).
+    annahme(b/zeichner/liste/ecken[0]/x > anfang/x + 3,0).
+    annahme(b/zeichner/liste/ecken[0]/x < b/zeichner/liste/ecken[0]/x + 40,0).
+
+    ## Ein Schnittbereich schneidet Text ab
+    b/zeichner/Beginne(D32(BREITE); D32(HÖHE); 1,0).
+    mit b/zeichner/Beschneide({ /x = 0; /y = 40; /breite = 64; /höhe = 8 })
+    {
+        b/zeichner/Text(&satz; »Hallo«; { /x = 4; /y = 4; /breite = 56; /höhe = 20 }; &stil; Schwarz()).
+    }
+    annahme(b/zeichner/liste/ecken/länge == 0).
+
+    ## Symbole
+    b/zeichner/Beginne(D32(BREITE); D32(HÖHE); 1,0).
+    b/zeichner/Symbol(&satz; /Haken; 8,0; 8,0; 24,0; Blau()).
+    annahme(b/zeichner/liste/ecken/länge == 4).
+    BühneZeichnen(&b; /Etwas(&satz)).
+    blau | N64 = 0.
+    symbol_bild | Bild = Lies(&b).
+    final symbol_bild/Freigeben().
+    für y | 8..32
+    {
+        für x | 8..32
+        {
+            p | Farbe = Punkt(&symbol_bild; N64(x); N64(y)).
+            wenn N32(p/b) > N32(p/r) + 60 { blau += 1. }
+        }
+    }
+    annahme(blau > 20).
+    annahme(SymbolZeichen(/Haken) > 57000).
+}
+
+## Fremde Schrift und Ersatzschrift
+SchriftenPrüfen || ()
+{
+    einheit | Softwaregrafikeinheit = Softwaregrafikeinheit/Neu().
+    final einheit/Freigeben().
+    satz; f |= Schriftsatz/Neu(&einheit).
+    annahme(f == /KeinFehler).
+    final satz/Freigeben().
+    satz/seitengröße = 64.
+    annahme(satz/schriften/länge == 5).
+    annahme(SYMBOL_ANZAHL > 100).
+
+    ## Eine Rolle ersetzen: die Festbreite wird die Fließtextschrift
+    stil | Textstil = { /rolle = /Festbreite; /größe = 14,0 }.
+    vor; * |= satz/Maß(»iiiiii«; &stil; 1,0).
+    vor2; * |= satz/Maß(»WWWWWW«; &stil; 1,0).
+    annahme(Nahe(vor; vor2; 0,01)).
+    f1 | Fehler = satz/SetzeSchriftRolle(/Festbreite; SCHRIFT_INTER_NORMAL).
+    annahme(f1 == /KeinFehler).
+    nach; * |= satz/Maß(»iiiiii«; &stil; 1,0).
+    nach2; * |= satz/Maß(»WWWWWW«; &stil; 1,0).
+    annahme(nach2 > nach + 5,0).
+    annahme(satz/schriften/länge == 6).
+
+    ## Schrott ist keine Schrift
+    müll | [16]N8 = {}.
+    f2 | Fehler = satz/SetzeSchriftRolle(/Fließtext; müll).
+    annahme(f2 != /KeinFehler).
+
+    ## Ersatzschrift: ein Zeichen, das die Lucide-Schrift nicht kennt, kommt aus der Ersatzschrift
+    lucide | Textstil = { /rolle = /Symbole; /größe = 14,0 }.
+    vorher; * |= satz/Maß(»A«; &lucide; 1,0).
+    f3 | Fehler = satz/FügeErsatzschriftHinzu(SCHRIFT_INTER_NORMAL).
+    annahme(f3 == /KeinFehler).
+    nachher; * |= satz/Maß(»A«; &lucide; 1,0).
+    annahme(nachher > 4,0).
+    annahme(satz/Auflösen(/Symbole; 65) == 6).
+    annahme(satz/Auflösen(/Symbole; SymbolZeichen(/Plus)) == 4).
+}
+
+## ---------------------------------------------------------------------------
+## Wieland: der Zeichen-Durchgang im Einzelbild
+## ---------------------------------------------------------------------------
+
+EinzelbildPrüfen || ()
+{
+    b | Bühne = {}.
+    BühneAufbauen(&b).
+    final BühneAbbauen(&b).
+    satz; f |= Schriftsatz/Neu(&b/einheit).
+    annahme(f == /KeinFehler).
+    final satz/Freigeben().
+    satz/seitengröße = 64.
+    ui; g |= Wieland/Neu().
+    annahme(g == /KeinFehler).
+    final ui/Freigeben().
+    ui/SetzeSchriften(&satz).
+
+    ## Eine Karte mit Dekor, darin Text und ein Symbol
+    mit ui/Einzelbild(D32(BREITE); D32(HÖHE); 1,0; 0,016)
+    {
+        karte | Kastenstil = {
+            /art = /Spalte; /innenabstand = 4,0; /abstand = 2,0;
+            /dekor = { /füllung = { /r = 220; /g = 40; /b = 40; /a = 255 }; /radius = 4,0 }
+        }.
+        mit ui/Spalte({ /quer = /Anfang })
+        {
+            mit ui/Kasten(karte)
+            {
+                ui/Textblatt(»Hallo«; { /rolle = /Mittel; /größe = 12,0 }; Weiß()).
+                ui/Symbolblatt(/Haken; 12,0; Weiß()).
+            }
+        }
+    }
+    liste | *Zeichenliste = ui/Zeichenliste().
+    annahme(liste/befehle/länge >= 1).
+    ## Dekor: 4 Ecken; Text: 4 je Zeichen (»Hallo« = 5); Symbol: 4
+    annahme(liste/ecken/länge == 4 + 20 + 4).
+    ## Der Text und das Symbol sitzen in der Karte: oben links, innerhalb von 4 Punkten Innenabstand
+    annahme(liste/ecken[4]/x >= 4,0 ∧ liste/ecken[4]/y >= 4,0).
+    ## Die erste Form ist das Dekor mit Füllung
+    annahme(Nahe(liste/ecken[0]/modus; MODUS_RUNDRECHTECK; 0,001)).
+    annahme(liste/ecken[0]/farbe/r == 220).
+    ## Text und Symbol: Texturbefehl
+    annahme(liste/befehle[0]/hat_textur).
+
+    ## Gezeichnet: die Karte ist rot, die Schrift darin weiß
+    b/einheit/EinzelbildBeginnen().
+    z |= Gz(&b)/Zeichne(liste; b/ziel; /Etwas(Weiß()); /Etwas(&satz)).
+    annahme(z == /KeinFehler).
+    b/einheit/EinzelbildBeenden().
+    ## Die Karte ist so groß wie ihr Inhalt, daneben und darunter bleibt der Grund
+    kr | Rechteck = ui/anordnung/Hole(1)/rechteck.
+    annahme(kr/breite > 20,0 ∧ kr/breite < 60,0 ∧ kr/höhe > 20,0 ∧ kr/höhe < 48,0).
+    annahme(Gleichfarbig(Pixel(&b/einheit; b/ziel; N64(kr/x + kr/breite + 2,0); 20); 255; 255; 255; 0)).
+    annahme(Gleichfarbig(Pixel(&b/einheit; b/ziel; 20; N64(kr/y + kr/höhe + 2,0)); 255; 255; 255; 0)).
+    rot | N64 = 0.
+    karten_bild | Bild = Lies(&b).
+    final karten_bild/Freigeben().
+    für y | 0..30
+    {
+        für x | 0..60
+        {
+            p | Farbe = Punkt(&karten_bild; N64(x); N64(y)).
+            wenn p/r > 200 ∧ p/g < 80 { rot += 1. }
+        }
+    }
+    annahme(rot > 100).
+
+    ## Schwebende Ebene, Scrollbereich und beschnittene Kasten: es entstehen Befehle mit Schnittbereich
+    mit ui/Einzelbild(D32(BREITE); D32(HÖHE); 1,0; 0,016)
+    {
+        mit ui/Spalte({ /breite = /Füllen; /höhe = /Füllen })
+        {
+            mit ui/Scrollbereich(ui/Kennung(»liste«); { /höhe = /Punkt(30,0); /breite = /Füllen })
+            {
+                für i | 0..8
+                {
+                    ui/Blatt({
+                        /breite = /Füllen; /höhe = /Punkt(10,0);
+                        /dekor = { /füllung = { /r = 40; /g = 200; /b = 40; /a = 255 } }
+                    }).
+                }
+            }
+        }
+    }
+    l2 | *Zeichenliste = ui/Zeichenliste().
+    annahme(l2/ecken/länge > 8).
+    ## Von den acht Blättern ist ein Teil abgeschnitten, nicht gezeichnet
+    annahme(l2/befehle/länge >= 1).
+    annahme(l2/befehle[0]/bereich/höhe <= 30).
+    ## Die Scrollleiste: das letzte Viereck ist ihr Daumen
+    daumen | ZeichenEcke = l2/ecken[l2/ecken/länge - 1].
+    annahme(Nahe(daumen/modus; MODUS_RUNDRECHTECK; 0,001)).
+    annahme(daumen/hb < 3,0).
+}
+
+## Der Speicher: nach dem Abbau bleibt nichts liegen
+SpeicherPrüfen || ()
+{
+    prüfwirt | Prüfwirt = Prüfwirt/Neu(umgebung/speicherwirt).
+    mit umgebung/speicherwirt = &prüfwirt
+    {
+        b | Bühne = {}.
+        BühneAufbauen(&b).
+        satz; f |= Schriftsatz/Neu(&b/einheit).
+        annahme(f == /KeinFehler).
+        ui; g |= Wieland/Neu().
+        annahme(g == /KeinFehler).
+        ui/SetzeSchriften(&satz).
+        für n | 0..3
+        {
+            mit ui/Einzelbild(D32(BREITE); D32(HÖHE); 1,0; 0,016)
+            {
+                mit ui/Spalte({ /dekor = { /füllung = { /r = 220; /g = 40; /b = 40; /a = 255 }; /radius = 4,0 } })
+                {
+                    ui/Textblatt(»Hallo Welt«; { /rolle = /Mittel; /größe = 12,0 }; Weiß()).
+                    ui/Symbolblatt(/Haken; 12,0; Weiß()).
+                }
+            }
+            b/einheit/EinzelbildBeginnen().
+            z |= Gz(&b)/Zeichne(ui/Zeichenliste(); b/ziel; /Etwas(Weiß()); /Etwas(&satz)).
+            annahme(z == /KeinFehler).
+            b/einheit/EinzelbildBeenden().
+        }
+        ui/Freigeben().
+        satz/Freigeben().
+        BühneAbbauen(&b).
+    }
+    annahme(¬prüfwirt/HatLeck()).
+    annahme(prüfwirt/doppel_freigaben == 0).
+}
+
+## ---------------------------------------------------------------------------
+## Dieselbe Szene auf der Softwareeinheit und auf D3D12 (WARP, Prüfschicht)
+## ---------------------------------------------------------------------------
+
+VERGLEICH_BREITE || 112.
+VERGLEICH_HÖHE || 72.
+
+##* Alle Schattiermodi in einem Bild
+SzeneVergleich || (einheit | *dyn Grafikeinheit) -> Bild
+{
+    satz; f |= Schriftsatz/Neu(einheit).
+    annahme(f == /KeinFehler).
+    final satz/Freigeben().
+    satz/seitengröße = 64.
+    gz; g |= WielandGrafikzeichner/Neu(einheit).
+    annahme(g == /KeinFehler).
+    final gz/Freigeben().
+    ziel; h |= einheit/ErstelleTextur(/Rgba8; VERGLEICH_BREITE; VERGLEICH_HÖHE).
+    annahme(h == /KeinFehler).
+
+    bild | Bild = Bild/Neu(2; 2; {}).
+    final bild/Freigeben().
+    bild/Setze(0; 0; { /r = 255; /g = 0; /b = 0; /a = 255 }).
+    bild/Setze(1; 0; { /r = 0; /g = 255; /b = 0; /a = 255 }).
+    bild/Setze(0; 1; { /r = 0; /g = 0; /b = 255; /a = 255 }).
+    bild/Setze(1; 1; { /r = 255; /g = 255; /b = 255; /a = 128 }).
+    textur; i |= einheit/ErstelleTextur(/Rgba8; 2; 2).
+    annahme(i == /KeinFehler).
+    einheit/SchreibeTextur(textur; &bild).
+
+    z | Zeichner = {}.
+    z/liste = Zeichenliste/Neu().
+    final z/Freigeben().
+    z/Beginne(D32(VERGLEICH_BREITE); D32(VERGLEICH_HÖHE); 1,0).
+    z/RundRechteck({ /x = 4; /y = 4; /breite = 30; /höhe = 20 }; 6,0; Rot(); 2,0; Blau()).
+    z/Schatten({ /x = 40; /y = 6; /breite = 24; /höhe = 16 }; 5,0; 3,0; { /r = 0; /g = 0; /b = 0; /a = 200 }).
+    z/RundRechteck({ /x = 40; /y = 6; /breite = 24; /höhe = 16 }; 5,0; Weiß(); 1,0; { /r = 120; /g = 120; /b = 120; /a = 255 }).
+    z/Linie(70,0; 6,0; 106,0; 26,0; 3,0; Blau()).
+    z/Bogen(20,0; 48,0; 12,0; 4,0; 0,5; 4,0; Rot()).
+    z/Kreis(52,0; 48,0; 9,0; { /r = 30; /g = 160; /b = 80; /a = 200 }).
+    z/Bild(textur; { /x = 68; /y = 34; /breite = 16; /höhe = 16 }; 4,0).
+    z/Rasterung({ /x = 90; /y = 34; /breite = 18; /höhe = 18 }; 5,0; 0,3; Schwarz()).
+    z/Voll({ /x = 4; /y = 62; /breite = 20; /höhe = 6 }; Blau()).
+    stil | Textstil = { /rolle = /Mittel; /größe = 11,0 }.
+    z/Text(&satz; »Wieland«; { /x = 30; /y = 60; /breite = 60; /höhe = 14 }; &stil; Schwarz()).
+    z/Symbol(&satz; /Stern; 92,0; 56,0; 14,0; Rot()).
+
+    einheit/EinzelbildBeginnen().
+    fz |= gz/Zeichne(&z/liste; ziel; /Etwas(Weiß()); /Etwas(&satz)).
+    annahme(fz == /KeinFehler).
+    einheit/EinzelbildBeenden().
+    erg; l |= einheit/LeseTextur(ziel).
+    annahme(l == /KeinFehler).
+    einheit/ZerstöreTextur(ziel).
+    einheit/ZerstöreTextur(textur).
+    ergo erg.
+}
+
+GpuVergleichPrüfen || ()
+{
+    gpu; f |= D3D12Grafikeinheit/Neu(wahr; wahr).
+    wenn f/IstNio() { ergo. }
+    soft | Softwaregrafikeinheit = Softwaregrafikeinheit/Neu().
+    final soft/Freigeben().
+    final gpu/Freigeben().
+    a | Bild = SzeneVergleich(&soft).
+    final a/Freigeben().
+    b | Bild = SzeneVergleich(&gpu).
+    final b/Freigeben().
+    annahme(gpu/Prüfmeldungen() == 0).
+    pa | []Farbe = a/Pixel().
+    pb | []Farbe = b/Pixel().
+    annahme(pa/länge == pb/länge).
+    ## Fließkomma auf der Karte und im Rechner rundet verschieden: wenige Pixel dürfen um ein paar Stufen abweichen
+    zu_weit | N64 = 0.
+    größte | D32 = 0,0.
+    für i | N64(0)..pa/länge
+    {
+        dr | D32 = Abs(D32(pa[i]/r) - D32(pb[i]/r)).
+        dg | D32 = Abs(D32(pa[i]/g) - D32(pb[i]/g)).
+        db | D32 = Abs(D32(pa[i]/b) - D32(pb[i]/b)).
+        d | D32 = Größte(dr; Größte(dg; db)).
+        wenn d > größte { größte = d. }
+        wenn d > 6,0 { zu_weit += 1. }
+    }
+    #ausgabe zu_weit
+    #ausgabe größte
+    annahme(zu_weit * 100 <= pa/länge).
+    annahme(größte <= 80,0).
+}
+
+Ausführen || () -> G32
+{
+    FormatPrüfen().
+    ListePrüfen().
+    FormenPrüfen().
+    BildPrüfen().
+    TextMessenPrüfen().
+    TextZeichnenPrüfen().
+    SchriftenPrüfen().
+    EinzelbildPrüfen().
+    SpeicherPrüfen().
+    GpuVergleichPrüfen().
+    #ausgabe 1618
+    ergo 0.
+}

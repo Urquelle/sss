@@ -1,15 +1,15 @@
 ---
 title: Wieland
-description: The immediate-mode GUI core with frames, ids, typed state, input, layout and a design palette.
+description: The immediate-mode GUI core with frames, ids, typed state, input, layout, a design palette, a draw list with an SDF shader, text and symbols.
 sidebar:
   order: 14
 ---
 
 `#lade "std/wieland.sss"` gives you the platform-free core of **Wieland**, the immediate-mode GUI of the
 standard library. It knows neither windows nor a graphics unit: input and time come in from outside, the
-laid-out boxes (the `Kasten` tree) and a few wishes for the host (pointer shape, clipboard, wake-up time)
-come out. That makes every interaction and layout test deterministic and headless. Drawing, text and the
-components follow in later stages.
+laid-out boxes (the `Kasten` tree), the `Zeichenliste` to draw and a few wishes for the host (pointer shape,
+clipboard, wake-up time) come out. That makes every interaction, layout and render test deterministic and
+headless. The components and the app shell follow in later stages.
 
 A frame is a `mit` block: `mit ui/Einzelbild(…) { … }`. Inside, your code builds boxes and leaves with ids; when
 the block ends (also on an early `ergo` or `raus`) everything is laid out and the wishes for the host are in
@@ -91,4 +91,86 @@ interruptible animations; with reduced motion (`SetzeReduzierteBewegung`) they j
 `ui/wünsche` holds the wishes for the host after a frame: `weck_in` is the time until the next frame is needed (0 while
 something animates, negative when the host may sleep until the next event).
 
-The runnable example is `d/beispiel_wieland_kern.sss`.
+## Drawing: the draw list and one shader
+
+When a frame ends, `BeendeEinzelbild` turns the laid-out tree into a `Zeichenliste`: for every box first its
+`dekor` (shadow of the elevation step, fill and inner border), then its content (`maler`), then its children
+(clipped where the box clips or scrolls), then the scrollbar. Floating layers come after the main tree. The list
+is plain data: 64-byte vertices (`ZeichenEcke`), `N32` indices and `ZeichenBefehl`s (clip rectangle in pixels,
+texture, index span), so your own engine can draw it. `ui/Zeichenliste()` returns it.
+
+The `Zeichner` collects the shapes in logical points and scales them by the frame's scale factor. Every shape is one
+quad; the shader computes the shape from a signed distance field, so edges stay sharp at any size:
+
+| Shape | Call |
+|---|---|
+| rounded rectangle with inner border | `RundRechteck`, `RundRechteckEcken`, `Rechteck`, `Kreis` |
+| blurred shadow (Gaussian via `erf`) | `Schatten`, `ErhebungsSchatten` |
+| image with rounded corners and tint | `Bild` |
+| flat fill, ordered 8×8 dither | `Voll`, `Rasterung` |
+| line and arc with butt or round ends | `Linie`, `Bogen` |
+| text and symbols | `Text`, `Symbol` |
+
+You paint your own widgets with the `Maler` contract. Without closures, its data lives in the frame arena and the
+box keeps only a pointer:
+
+```sss fragment
+Ring || schablone { anteil | D32. farbe | Farbe. }
+
+impl Maler für Ring
+{
+    Male || (*ego; zeichner | *Zeichner; rechteck | Rechteck)
+    {
+        mx | D32 = rechteck/x + rechteck/breite * 0,5.
+        my | D32 = rechteck/y + rechteck/höhe * 0,5.
+        zeichner/Bogen(mx; my; 10,0; 3,0; 0,0; ego/anteil * 6,2831853; ego/farbe).
+    }
+}
+```
+
+`WielandGrafikzeichner` draws a list into a texture of any `Grafikeinheit` with one pipeline and one draw call per
+command. The shader (`WielandShader`) is plain SSS: the same code runs on the software unit and, translated to HLSL,
+on `D3D12Grafikeinheit`; the tests render one scene on both and compare the pixels.
+
+```sss fragment
+gz; fehler |= WielandGrafikzeichner/Neu(&einheit).
+final gz/Freigeben().
+einheit/EinzelbildBeginnen().
+status |= gz/Zeichne(ui/Zeichenliste(); ziel; /Etwas(hintergrund); /Etwas(&satz)).
+einheit/EinzelbildBeenden().
+```
+
+## Text and symbols
+
+`Schriftsatz/Neu(&einheit)` loads the five embedded fonts (Inter Regular and Medium, Geist Medium, Geist Mono, and
+the Lucide icons; sizes about 184 KiB with their licenses). A `Textstil` picks the role (`Fließtext`, `Mittel`,
+`Anzeige`, `Festbreite`, `Symbole`), the size in points, line spacing, alignment, word wrap, `…` on overflow and
+a line limit. `SetzeSchriftRolle` swaps a role's font and `FügeErsatzschriftHinzu` adds a fallback font for
+characters the role font lacks.
+
+Measuring and drawing share the same code: `Maß` returns the size in points for a given width, `Breiten` the
+preferred and smallest width the layout asks for, `ZeichenAnStelle` the byte under a click and `StelleVonZeichen`
+the position of a byte (cursor and selection). Glyphs are rasterized per pixel size into atlas pages, so text
+stays sharp at every scale factor. Symbols are named (`SymbolArt`, about 170 Lucide icons such as `/Haken`,
+`/Suche`, `/Einstellungen`).
+
+`ui/Textblatt(text; stil; farbe)` and `ui/Symbolblatt(art; größe; farbe)` add leaves that the layout measures and the
+draw pass paints. `ui/SetzeSchriften(&satz)` connects the fonts.
+
+```sss fragment
+mit ui/Einzelbild(320,0; 120,0; 1,0; 0,016)
+{
+    mit ui/Spalte({ /innenabstand = 8,0; /quer = /Anfang })
+    {
+        mit ui/Kasten({ /art = /Zeile; /innenabstand = 6,0; /abstand = 6,0;
+                        /dekor = { /füllung = ui/palette/Farbe(/Fläche); /radius = 6,0 } })
+        {
+            ui/Symbolblatt(/Haken; 14,0; ui/palette/Farbe(/Erfolg)).
+            ui/Textblatt(»Gespeichert«; { /rolle = /Mittel; /größe = 13,0 }; ui/palette/Farbe(/Vordergrund)).
+        }
+    }
+}
+```
+
+The runnable examples are `d/beispiel_wieland_kern.sss` (frames, state and input without a window) and
+`d/beispiel_wieland_zeichnen.sss` (a card rendered into an image and printed as characters).

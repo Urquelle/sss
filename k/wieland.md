@@ -1,6 +1,6 @@
 # Konzept: Wieland — Sofortdarstellungs-GUI in reinem SSS (`std/wieland/`)
 
-**Status:** Konzipiert (abgestimmt via `/grill` am 2026-12-14); Stufe 1a (`sss-nlc.5`: Kern, Zustand, Eingabe, Anordnung, Palette) umgesetzt  
+**Status:** Konzipiert (abgestimmt via `/grill` am 2026-12-14); Stufe 1a (`sss-nlc.5`: Kern, Zustand, Eingabe, Anordnung, Palette) und Stufe 1b (`sss-nlc.6`: Zeichenliste, SDF-Shader, Text und Symbole) umgesetzt  
 **Verknüpftes Epic:** `sss-nlc` (Vorbedingungen `sss-nlc.1`–`sss-nlc.4`, Stufe 1 `sss-nlc.5`–`sss-nlc.8`, Ausbaustufen & Infrastruktur `sss-nlc.9`–`sss-nlc.18`)  
 **Baut auf auf:** [mit-block.md](mit-block.md), [stdlib.md](stdlib.md), [allocator-and-io.md](allocator-and-io.md), [contracts-impl-generics.md](contracts-impl-generics.md), [introspection.md](introspection.md)
 
@@ -77,7 +77,8 @@ d/std/wieland/
   kern.sss                      Wieland-Kontext, Frame-Lebenszyklus, Arena, IDs, Zustand, Eingabe, Fokus
   palette.sss                   Designsystem: Farb-Tokens, OKLab, Hell/Dunkel, 8 Akzente, Springs, Bewegung
   anordnung.sss                 Kastenbaum, Flexbox/Wrap/Stack/Grid/Scroll/Split, schwebende Ebenen, Rahmen
-  zeichnen.sss                  Plattformfreie Zeichenliste (64-Byte-Vertex), Maler-Vertrag, Primitiven
+  zeichnen.sss                  Plattformfreie Zeichenliste (64-Byte-Vertex), Maler-Vertrag, Dekor, Zeichner-Primitiven
+  symbole.sss                   SymbolArt (~170 benannte Lucide-Symbole) und ihre Codepunkte (erzeugt aus CUI)
   text.sss                      Text- & Symbol-Engine auf Schrift/Schriftatlas, Messen, Umbruch, Ellipsis
   grafikzeichner.sss            WielandGrafikzeichner: einziger SDF-UI-Shader auf Grafikeinheit
   basis.sss                     Basis-Anzeige & Aktionen (Text, Überschrift, Knopf, Symbol, Karte, Fortschritt, …)
@@ -171,6 +172,10 @@ Vorhersagbare Flexbox-/Raster-Untermenge (analog [CUI Layout](file:///C:/Entwick
 
 Wieland erzeugt eine plattformfreie `Zeichenliste` aus `ZeichenEcke` (64 Bytes), `N32`-Indizes und `ZeichenBefehl` (Schnittbereich in Pixeln + Texturkennung + Indexspanne). So bleiben typische Einzelbilder bei wenigen Zeichenaufrufen, und eigene Engines können die `Zeichenliste` auch selbst zeichnen.
 
+**Umgesetzt:** Der `Zeichner` (in `zeichnen.sss`) rechnet logische Punkte mit der Skalierung in Pixel um und hängt je Form ein Viereck (4 Ecken, 6 Indizes) an. Formen ohne Textur teilen sich jeden Befehl desselben Schnittbereichs, Texturformen (Text, Symbol, Bild) beginnen einen neuen Befehl, wenn sich die Textur ändert. Formen außerhalb des Schnittbereichs entstehen gar nicht erst. Der Zeichen-Durchgang in `BeendeEinzelbild` malt je Kasten `dekor` (Schatten der Erhebung, Füllung, Rahmen), dann `maler`, dann die Kinder (beschnitten bei `beschneiden`/`scrollen`) und die Scrollleiste; schwebende Ebenen folgen nach dem Haupt-Baum.
+
+**Format gekapselt:** Ein Aufrufer legt nie selbst Ecken an, er ruft die Formen des `Zeichner`s. Die Grafikeinheit kennt keine Instanzierung (nur `Zeichne`/`ZeichneIndiziert`); der Datensatz je Form (40 Byte, der Vertex-Shader erweitert zum Quad) wie in CUI (PR 208, Data Records Rework) würde ohne Instanzierung vier Kopien je Form brauchen, was CUI selbst verworfen hat. Darum bleibt es bei `ZeichenEcke` (64 B) hinter `ZeichenBefehl`; ein späterer Wechsel ändert nur `Zeichner` und `WielandGrafikzeichner`.
+
 | Feld | Typ | Bedeutung |
 |---|---|---|
 | `x, y` | `D32` | Position in physischen Pixeln (Ursprung oben links) |
@@ -183,7 +188,7 @@ Wieland erzeugt eine plattformfreie `Zeichenliste` aus `ZeichenEcke` (64 Bytes),
 | `farbe` | `Farbe` | Füllfarbe (4 × `N8`, gerades Alpha) |
 | `rand_farbe` | `Farbe` | Rahmen- bzw. Punktfarbe (4 × `N8`) |
 
-**Sechs Schattiermodi in einem einzigen SSS-Shader (`WielandShader`, `impl Shader`):**
+**Acht Schattiermodi in einem einzigen SSS-Shader (`WielandShader`, `impl Shader`):**
 
 | Modus | Wert | Darstellung |
 |---|---|---|
@@ -192,7 +197,11 @@ Wieland erzeugt eine plattformfreie `Zeichenliste` aus `ZeichenEcke` (64 Bytes),
 | `Schatten` | `2` | Gauß-weichgezeichnetes abgerundetes Rechteck (Abramowitz-Stegun-`erf`) |
 | `Bild` | `3` | RGBA-Textur × `farbe`, maskiert durch das SDF-abgerundete Rechteck |
 | `Voll` | `4` | Einfarbige Geometrie (Kantenglättung über Dreiecks-Ränder) |
-| `Rasterung` | `5` | Geordnete 8×8-Bayer-Rasterung (Dither), maskiert durch SDF-Rechteck |
+| `Rasterung` | `5` | Geordnete 8×8-Bayer-Rasterung (Dither), maskiert durch SDF-Rechteck; `rand` ist der Anteil gesetzter Pixel |
+| `Linie` | `6` | Strecke als SDF (nach CUI): `hb` halbe Länge, `hh` halbe Dicke, `r_ol` > 0 rundet die Enden (Ladekreis, Diagramme, Drehregler) |
+| `Bogen` | `7` | Ringausschnitt als SDF (nach CUI): `hb` Bahnradius, `hh` halbe Dicke, `r_ol` Start, `r_or` Länge (Bogenmaß), `r_ur` > 0 rundet die Enden |
+
+Die 64 Bytes sind in der Reihenfolge der Vertexattribute des Shaders angeordnet (`x y u v`, `lx ly hb hh`, `r_ol r_or r_ur r_ul`, `rand modus`, `farbe`, `rand_farbe`); der Vertex-Shader packt sie in fünf interpolierte Vektoren. Der Gauß-Schatten folgt Evan Wallace (vier Stützstellen in y, `erf` in x, Abramowitz-Stegun 7.1.26) und kennt den Eckenradius.
 
 Der Fragment-Shader liefert **vormultipliziertes Alpha** (`rgb * a, a`) und läuft über `Mischart/Vormultipliziert` (`ONE, ONE_MINUS_SRC_ALPHA`) und lineare Textur-Abtastung (`Klemmen`) identisch auf `D3D12Grafikeinheit` (automatisch nach HLSL 5.1 übersetzt via `q/spf/hlsl.c`) und `Softwaregrafikeinheit`.
 
@@ -219,6 +228,7 @@ Baut direkt auf `std/grafik/schrift.sss` (`Schrift`, `Schriftatlas`) auf:
   - `Anzeige` (`Geist-Medium.ttf`)
   - `Festbreite` (`GeistMono-Regular.ttf`)
   - `Symbole` (`Lucide-CUI.ttf`, mit benannter `SymbolArt`-Variante)
+- **Umgesetzt als:** `Schriftsatz` (Rollen, Ersatzschriften, ein `Schriftatlas` je Schrift und Viertelpixel-Höhe), `Textstil` (Rolle, Größe in Punkten, Zeilenabstand, Ausrichtung, Umbruch, Ellipsis, `max_zeilen`), `Maß`/`Breiten` für die Anordnung, `ZeichenAnStelle`/`StelleVonZeichen` für das Textfeld und `TextInhalt`/`SymbolInhalt`, die zugleich `Inhaltsmesser` und `Maler` sind (`ui/Textblatt`, `ui/Symbolblatt`). Gemessen wird in physischen Pixeln der Skalierung und in logische Punkte zurückgerechnet, sodass die Breite bei jedem DPI-Faktor zu dem passt, was gezeichnet wird.
 - **Fähigkeiten:** DPI-exakte Rasterung je Pixelgröße, Kerning, Ersetzen einzelner Rollen sowie Fallback-Schriften (`SchriftLaden`, `SetzeSchriftRolle`, `FügeErsatzschriftHinzu`), Wort-Zeilenumbruch, Ellipsis (`…`) bei Überlauf, Treffer-Positionierung (`ZeichenAnStelle` für Textfeld-Klick/Auswahl) und `TextFormat(»{} mal«; klicks)` direkt in die Frame-Arena über SSS's zur Erstellungszeit geprüfte Formattexte.
 
 ---

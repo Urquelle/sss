@@ -1,0 +1,921 @@
+## Standardmodul: Wieland — Text- und Symbol-Engine (k/wieland.md 5.3)
+##
+## Einbinden mit:  #lade "std/wieland/text.sss"   (kommt auch mit "std/wieland.sss")
+##
+## Baut auf `std/grafik/schrift.sss` (`Schrift`, `Schriftatlas`) auf und hängt an einer `Grafikeinheit`, die
+## die Atlasseiten der Glyphen hält. Fünf Schriften sind eingebettet (`Fließtext`, `Mittel`, `Anzeige`,
+## `Festbreite`, `Symbole`); eine Rolle lässt sich ersetzen (`SetzeSchriftRolle`), und Ersatzschriften
+## decken Zeichen ab, die die Rollenschrift nicht kennt.
+##
+##     satz; f |= Schriftsatz/Neu(&einheit).
+##     final satz/Freigeben().
+##     stil | Textstil = { /rolle = /Mittel; /größe = 13; /umbruch = wahr }.
+##     breite; höhe |= satz/Maß(»Ein Satz, der umbricht.«; &stil; 1,0; 120,0).
+##
+## Gemessen und gezeichnet wird in physischen Pixeln der Skalierung (jede Pixelhöhe hat ihren eigenen
+## Atlas); die Ergebnisse für die Anordnung sind logische Punkte. So stimmt die Breite bei jedem DPI-Faktor
+## mit dem überein, was am Ende gezeichnet wird.
+
+#lade "../grafik/schrift.sss"
+#lade "../sammlung.sss"
+#lade "../text.sss"
+#lade "../mathe.sss"
+#lade "zeichnen.sss"
+#lade "anordnung.sss"
+#lade "symbole.sss"
+
+## ---------------------------------------------------------------------------
+## Eingebettete Schriften (OFL und ISC, siehe `daten/LICENSE-*.txt`)
+## ---------------------------------------------------------------------------
+
+SCHRIFT_INTER_NORMAL || #einbetten »std/wieland/daten/Inter-Regular.ttf«.
+SCHRIFT_INTER_MITTEL || #einbetten »std/wieland/daten/Inter-Medium.ttf«.
+SCHRIFT_GEIST_MITTEL || #einbetten »std/wieland/daten/Geist-Medium.ttf«.
+SCHRIFT_GEIST_MONO   || #einbetten »std/wieland/daten/GeistMono-Regular.ttf«.
+SCHRIFT_LUCIDE       || #einbetten »std/wieland/daten/Lucide-CUI.ttf«.
+
+## ---------------------------------------------------------------------------
+## Rollen und Stil
+## ---------------------------------------------------------------------------
+
+##* Wofür eine Schrift da ist
+Schriftrolle || variante(N8)
+{
+    ##* Fließtext (Inter Regular)
+    Fließtext.
+    ##* Beschriftungen von Steuerelementen (Inter Medium)
+    Mittel.
+    ##* Überschriften (Geist Medium)
+    Anzeige.
+    ##* Code und Zahlen (Geist Mono)
+    Festbreite.
+    ##* Symbole (Lucide)
+    Symbole.
+}
+
+ROLLEN_ANZAHL || 5.
+
+RollenStelle || (r | Schriftrolle) -> N64
+{
+    ergo weiche r
+    {
+        /Fließtext  => 0.
+        /Mittel     => 1.
+        /Anzeige    => 2.
+        /Festbreite => 3.
+        /Symbole    => 4.
+    }.
+}
+
+##* Wo der Text in der Breite steht, die ihm bleibt
+Textausrichtung || variante(N8)
+{
+    Anfang.
+    Mitte.
+    Ende.
+    Links.
+    Rechts.
+}
+
+##* Wie ein Text gesetzt wird. Genullt gilt: Fließtext, 13 Punkte, eine Zeile, am Anfang.
+Textstil || schablone
+{
+    rolle | Schriftrolle.
+    ##* Schriftgröße in Punkten; 0 oder weniger bedeutet 13
+    größe | D32.
+    ##* Faktor für den Zeilenabstand; 0 oder weniger nimmt den der Schrift
+    zeilenabstand | D32.
+    ausrichtung | Textausrichtung.
+    ##* Zeilen brechen an Wortgrenzen um, wenn die Breite nicht reicht
+    umbruch | Bool.
+    ##* Was nicht passt, endet in `…`
+    ellipsis | Bool.
+    ##* Höchstens so viele Zeilen (0: beliebig viele)
+    max_zeilen | N32.
+}
+
+TEXT_GRÖSSE_STANDARD || 13,0.
+
+##* Eine Zeile des gesetzten Texts: Bytes `von` bis `bis` des Texts, ohne den Zeilenumbruch
+Textzeile || schablone
+{
+    von, bis | N64.
+    ##* Breite in Pixeln (ohne `…`, wenn `ellipsis`; mit, siehe `gesamt`)
+    breite   | D32.
+    ##* Die Zeile endet in `…`
+    ellipsis | Bool.
+}
+
+##* Ein Zeichen samt Schrift und Vorschub
+Zeichenschritt || schablone
+{
+    zeichen | N32.
+    ##* Bytes im Text
+    länge   | N64.
+    ##* Stelle der Schrift im Schriftsatz
+    schrift | N64.
+    glyphe  | N32.
+    ##* Vorrücken in Pixeln, mit Unterschneidung zum Vorgänger
+    vorschub | D32.
+    ##* Die Unterschneidung zum Vorgänger allein: um so viel sitzt das Zeichen weiter vorn oder hinten
+    kern     | D32.
+}
+
+##* Liest das Zeichen ab Byte `i`; ungültiges UTF-8 wird zum Ersatzzeichen mit der Länge eines Bytes
+Dekodiere || (text | Text; i | N64) -> (zeichen | N32; länge | N64)
+{
+    b0 | N32 = N32(text/daten[i]).
+    wenn b0 < 128 { ergo b0; 1. }
+    rest | N64 = text/länge - i.
+    wenn b0 >= 194 ∧ b0 < 224 ∧ rest >= 2
+    {
+        b1 | N32 = N32(text/daten[i + 1]).
+        wenn b1 : 64 == 2 { ergo (b0 - 192) * 64 + (b1 - 128); 2. }
+    }
+    wenn b0 >= 224 ∧ b0 < 240 ∧ rest >= 3
+    {
+        b1 | N32 = N32(text/daten[i + 1]).
+        b2 | N32 = N32(text/daten[i + 2]).
+        wenn b1 : 64 == 2 ∧ b2 : 64 == 2
+        {
+            z | N32 = (b0 - 224) * 4096 + (b1 - 128) * 64 + (b2 - 128).
+            wenn z >= 2048 { ergo z; 3. }
+        }
+    }
+    wenn b0 >= 240 ∧ b0 < 245 ∧ rest >= 4
+    {
+        b1 | N32 = N32(text/daten[i + 1]).
+        b2 | N32 = N32(text/daten[i + 2]).
+        b3 | N32 = N32(text/daten[i + 3]).
+        wenn b1 : 64 == 2 ∧ b2 : 64 == 2 ∧ b3 : 64 == 2
+        {
+            z | N32 = (b0 - 240) * 262144 + (b1 - 128) * 4096 + (b2 - 128) * 64 + (b3 - 128).
+            wenn z >= 65536 ∧ z <= 1114111 { ergo z; 4. }
+        }
+    }
+    ergo ERSATZZEICHEN; 1.
+}
+
+## ---------------------------------------------------------------------------
+## Der Schriftsatz
+## ---------------------------------------------------------------------------
+
+## Der Atlas einer Schrift bei einer Pixelhöhe
+SatzAtlas || schablone
+{
+    schrift | N64.
+    ##* Pixelhöhe in Viertelpixeln
+    höhe4   | N32.
+    atlas   | *Schriftatlas.
+}
+
+##* Die Schriften und ihre Atlanten. Gehört zu einer `Grafikeinheit`, die länger leben muss.
+Schriftsatz || schablone
+{
+    einheit    | *dyn Grafikeinheit.
+    wirt       | *dyn Speicherwirt.
+    ##* Alle geladenen Schriften; die ersten fünf sind die Rollen bei der Einrichtung
+    schriften  | Liste[*Schrift].
+    ##* Welche Schrift eine Rolle gerade ist
+    rollen     | [5]N64.
+    ##* Schriften, die Zeichen abdecken, die die Rollenschrift nicht hat (in dieser Reihenfolge)
+    ersatz     | Liste[N64].
+    atlanten   | Liste[SatzAtlas].
+    ##* Arbeitsliste für den Umbruch
+    zeilen     | Liste[Textzeile].
+    ##* Kantenlänge neuer Atlasseiten in Pixeln (vor der ersten Glyphe änderbar; 256 fasst Latein bei 13 Punkten)
+    seitengröße | N64.
+}
+
+impl Schriftsatz
+{
+    ##* Lädt die fünf eingebetteten Schriften. `einheit` muss länger leben als der Satz.
+    ##* Fehler: `KeinSpeicher`, `UngültigesFormat`
+    Neu || (einheit | *dyn Grafikeinheit; wirt | *dyn Speicherwirt = umgebung/speicherwirt) -> (Ego; Fehler)
+    {
+        erg | Ego = { /einheit = einheit; /wirt = wirt; /seitengröße = 256 }.
+        erg/schriften = Liste[*Schrift]/Neu(wirt).
+        erg/ersatz = Liste[N64]/Neu(wirt).
+        erg/atlanten = Liste[SatzAtlas]/Neu(wirt).
+        erg/zeilen = Liste[Textzeile]/Neu(wirt).
+        daten | [5][]N8 = {}.
+        daten[0] = SCHRIFT_INTER_NORMAL.
+        daten[1] = SCHRIFT_INTER_MITTEL.
+        daten[2] = SCHRIFT_GEIST_MITTEL.
+        daten[3] = SCHRIFT_GEIST_MONO.
+        daten[4] = SCHRIFT_LUCIDE.
+        für i | 0..5
+        {
+            nr; f |= erg/LadeSchrift(daten[i]).
+            wenn f/IstNio() { erg/Freigeben(). ergo erg; f. }
+            erg/rollen[i] = nr.
+        }
+        ergo erg; /KeinFehler.
+    }
+
+    ## Liest eine Schrift aus Bytes in den Satz; liefert ihre Stelle
+    LadeSchrift || (*ego; daten | []N8) -> (stelle | N64 = 0; fehler | Fehler = /KeinFehler)
+    {
+        s; f |= Schrift/Lese(daten; ego/wirt).
+        wenn f/IstNio() { ergo 0; f. }
+        z; * |= Anfordern(Schrift; ego/wirt).
+        weiche z
+        {
+            /Etwas(p) =>
+            {
+                *p = s.
+                zf | Fehler = ego/schriften/VersucheAnhängen(p).
+                wenn zf/IstNio()
+                {
+                    p/Freigeben().
+                    Freigeben(p; ego/wirt).
+                    ergo 0; zf.
+                }
+                ergo ego/schriften/länge - 1; /KeinFehler.
+            }
+            /Nichts =>
+            {
+                s/Freigeben().
+                ergo 0; /KeinSpeicher.
+            }
+        }
+        unerreichbar.
+    }
+
+    ##* Ersetzt die Schrift einer Rolle durch die aus `daten` (TrueType oder OpenType); die Bytes werden kopiert.
+    ##* Fehler: `KeinSpeicher`, `UngültigesFormat`, `NichtUnterstützt`
+    SetzeSchriftRolle || (*ego; rolle | Schriftrolle; daten | []N8) -> Fehler
+    {
+        nr; f |= ego/LadeSchrift(daten).
+        wenn f/IstNio() { ergo f. }
+        ego/rollen[RollenStelle(rolle)] = nr.
+        ergo /KeinFehler.
+    }
+
+    ##* Hängt eine Schrift an, die Zeichen übernimmt, die die Rollenschrift nicht hat (etwa kyrillische Buchstaben)
+    FügeErsatzschriftHinzu || (*ego; daten | []N8) -> Fehler
+    {
+        nr; f |= ego/LadeSchrift(daten).
+        wenn f/IstNio() { ergo f. }
+        ego/ersatz/VersucheAnhängen(nr) oder_ergo.
+        ergo /KeinFehler.
+    }
+
+    Freigeben || (*ego)
+    {
+        für i | 0..ego/atlanten/länge
+        {
+            a | *Schriftatlas = ego/atlanten[i]/atlas.
+            a/Freigeben().
+            Freigeben(a; ego/wirt).
+        }
+        ego/atlanten/Freigeben().
+        für i | 0..ego/schriften/länge
+        {
+            s | *Schrift = ego/schriften[i].
+            s/Freigeben().
+            Freigeben(s; ego/wirt).
+        }
+        ego/schriften/Freigeben().
+        ego/ersatz/Freigeben().
+        ego/zeilen/Freigeben().
+    }
+
+    ## -----------------------------------------------------------------------
+    ## Schriften und Atlanten
+    ## -----------------------------------------------------------------------
+
+    ##* Pixelhöhe einer Schriftgröße in Punkten bei der Skalierung; ein Viertelpixel genau, damit nicht jede
+    ##* Zwischengröße einen eigenen Atlas anlegt
+    Pixelhöhe || (größe | D32; skalierung | D32) -> D32
+    {
+        g | D32 = größe.
+        wenn g <= 0,0 { g = TEXT_GRÖSSE_STANDARD. }
+        p | D32 = Boden(g * skalierung * 4,0 + 0,5) : 4,0.
+        wenn p < 1,0 { p = 1,0. }
+        ergo p.
+    }
+
+    ##* Die Schrift, die für `zeichen` in dieser Rolle gilt: die Rollenschrift oder die erste Ersatzschrift, die es kennt
+    Auflösen || (*ego; rolle | Schriftrolle; zeichen | N32) -> N64
+    {
+        basis | N64 = ego/rollen[RollenStelle(rolle)].
+        wenn zeichen == 32 ∨ zeichen == 9 { ergo basis. }
+        wenn ego/schriften[basis]/HatZeichen(zeichen) { ergo basis. }
+        für i | 0..ego/ersatz/länge
+        {
+            s | N64 = ego/ersatz[i].
+            wenn ego/schriften[s]/HatZeichen(zeichen) { ergo s. }
+        }
+        ergo basis.
+    }
+
+    ##* Der Atlas der Schrift an der Stelle `schrift` bei dieser Pixelhöhe; legt ihn bei Bedarf an
+    Atlas || (*ego; schrift | N64; pixelhöhe | D32) -> (atlas | Option[*Schriftatlas] = /Nichts; fehler | Fehler = /KeinFehler)
+    {
+        h4 | N32 = N32(Boden(pixelhöhe * 4,0 + 0,5)).
+        für i | 0..ego/atlanten/länge
+        {
+            e | *SatzAtlas = &ego/atlanten[i].
+            wenn e/schrift == schrift ∧ e/höhe4 == h4 { ergo /Etwas(e/atlas); /KeinFehler. }
+        }
+        z; * |= Anfordern(Schriftatlas; ego/wirt).
+        weiche z
+        {
+            /Etwas(p) =>
+            {
+                a; f |= Schriftatlas/Neu(ego/einheit; ego/schriften[schrift]; D32(h4) : 4,0; ego/seitengröße; ego/wirt).
+                wenn f/IstNio()
+                {
+                    Freigeben(p; ego/wirt).
+                    ergo /Nichts; f.
+                }
+                *p = a.
+                zf | Fehler = ego/atlanten/VersucheAnhängen({ /schrift = schrift; /höhe4 = h4; /atlas = p }).
+                wenn zf/IstNio()
+                {
+                    p/Freigeben().
+                    Freigeben(p; ego/wirt).
+                    ergo /Nichts; zf.
+                }
+                ergo /Etwas(p); /KeinFehler.
+            }
+            /Nichts => { ergo /Nichts; /KeinSpeicher. }
+        }
+        unerreichbar.
+    }
+
+    ##* Lädt geänderte Atlasseiten in die Grafikeinheit (außerhalb eines Durchgangs, vor dem Zeichnen)
+    Hochladen || (*ego)
+    {
+        für i | 0..ego/atlanten/länge
+        {
+            ego/atlanten[i]/atlas/Hochladen().
+        }
+    }
+
+    ##* Senkrechte Maße der Rollenschrift bei einer Pixelhöhe
+    Metrik || (*ego; rolle | Schriftrolle; pixelhöhe | D32) -> Schriftmetrik
+    {
+        ergo ego/schriften[ego/rollen[RollenStelle(rolle)]]/Metrik(pixelhöhe).
+    }
+
+    ##* Höhe einer Zeile in Pixeln: die der Schrift mal `zeilenabstand` (0: so, wie die Schrift es will), ganzzahlig
+    Zeilenhöhe || (*ego; stil | *Textstil; pixelhöhe | D32) -> D32
+    {
+        m | Schriftmetrik = ego/Metrik(stil/rolle; pixelhöhe).
+        h | D32 = m/zeilenhöhe.
+        wenn stil/zeilenabstand > 0,0 { h = h * stil/zeilenabstand. }
+        h = Boden(h + 0,5).
+        wenn h < 1,0 { h = 1,0. }
+        ergo h.
+    }
+
+    ## -----------------------------------------------------------------------
+    ## Messen
+    ## -----------------------------------------------------------------------
+
+    ##* Das Zeichen ab Byte `i`, seine Schrift und sein Vorschub bei der Pixelhöhe; `vorige_schrift` und
+    ##* `vorige_glyphe` (nur gültig bei `hat_vorige`) bestimmen die Unterschneidung
+    Schritt || (*ego; text | Text; i | N64; rolle | Schriftrolle; pixelhöhe | D32;
+                hat_vorige | Bool; vorige_schrift | N64; vorige_glyphe | N32) -> Zeichenschritt
+    {
+        z; länge |= Dekodiere(text; i).
+        s | N64 = ego/Auflösen(rolle; z).
+        g | N32 = ego/schriften[s]/Glyphe(z).
+        v | D32 = ego/schriften[s]/Glyphenmetrik(g; pixelhöhe)/vorschub.
+        k | D32 = 0,0.
+        wenn hat_vorige ∧ vorige_schrift == s
+        {
+            k = ego/schriften[s]/Unterschneidung(vorige_glyphe; g; pixelhöhe).
+        }
+        ergo { /zeichen = z; /länge = länge; /schrift = s; /glyphe = g; /vorschub = v + k; /kern = k }.
+    }
+
+    ##* Breite der Bytes `von` bis `bis` von `text` in Pixeln, in einer Zeile
+    Spanne || (*ego; text | Text; von | N64; bis | N64; rolle | Schriftrolle; pixelhöhe | D32) -> D32
+    {
+        i | N64 = von.
+        w | D32 = 0,0.
+        hat | Bool = unwahr.
+        vs | N64 = 0.
+        vg | N32 = 0.
+        solange i < bis
+        {
+            st | Zeichenschritt = ego/Schritt(text; i; rolle; pixelhöhe; hat; vs; vg).
+            w += st/vorschub.
+            i += st/länge.
+            hat = wahr.
+            vs = st/schrift.
+            vg = st/glyphe.
+        }
+        ergo w.
+    }
+
+    ## Das Ende des Absatzes ab `von`: die Stelle des nächsten Zeilenumbruchs oder das Ende des Texts
+    AbsatzEnde || (text | Text; von | N64) -> N64
+    {
+        i | N64 = von.
+        solange i < text/länge ∧ text/daten[i] != 10 { i += 1. }
+        ergo i.
+    }
+
+    ## Kürzt die Spanne ab `von` so, dass sie samt `…` in `max` Pixel passt; liefert Stelle und Breite samt `…`
+    Kürze || (*ego; text | Text; von | N64; bis | N64; rolle | Schriftrolle; pixelhöhe | D32; max | D32)
+        -> (stelle | N64; breite | D32)
+    {
+        punkte | Text = »…«.
+        pw | D32 = ego/Spanne(punkte; 0; punkte/länge; rolle; pixelhöhe).
+        i | N64 = von.
+        w | D32 = 0,0.
+        hat | Bool = unwahr.
+        vs | N64 = 0.
+        vg | N32 = 0.
+        solange i < bis
+        {
+            st | Zeichenschritt = ego/Schritt(text; i; rolle; pixelhöhe; hat; vs; vg).
+            wenn w + st/vorschub + pw > max + 0,01 { raus. }
+            w += st/vorschub.
+            i += st/länge.
+            hat = wahr.
+            vs = st/schrift.
+            vg = st/glyphe.
+        }
+        ergo i; w + pw.
+    }
+
+    ##* Setzt `text` in `max_breite` Pixel Breite (0 oder weniger: unbegrenzt) und legt die Zeilen in `ego/zeilen`
+    ##* ab. Liefert die größte Zeilenbreite in Pixeln (mit `…`).
+    Lege || (*ego; text | Text; stil | *Textstil; pixelhöhe | D32; max_breite | D32) -> D32
+    {
+        zeilen | *Liste[Textzeile] = &ego/zeilen.
+        zeilen/länge = 0.
+        rolle | Schriftrolle = stil/rolle.
+        grenze | D32 = max_breite.
+        wenn ¬(grenze > 0,0) { grenze = 0,0. }
+        umbrechen | Bool = stil/umbruch ∧ grenze > 0,0.
+        größte | D32 = 0,0.
+        i | N64 = 0.
+        von | N64 = 0.
+        w | D32 = 0,0.
+        hat | Bool = unwahr.
+        vs | N64 = 0.
+        vg | N32 = 0.
+        ## Stelle und Breite vor dem letzten Leerzeichen, wo umgebrochen werden darf
+        hat_leer | Bool = unwahr.
+        leer_stelle | N64 = 0.
+        leer_ende | N64 = 0.
+        leer_breite | D32 = 0,0.
+        fertig | Bool = unwahr.
+        solange ¬fertig
+        {
+            ## Zeilen am Limit? Dann nimmt die letzte erlaubte den Rest ihres Absatzes und endet in `…`
+            wenn stil/max_zeilen > 0 ∧ zeilen/länge >= N64(stil/max_zeilen) ∧ von < text/länge
+            {
+                l | *Textzeile = &zeilen[zeilen/länge - 1].
+                ende | N64 = Schriftsatz/AbsatzEnde(text; l/von).
+                l/bis = ende.
+                l/breite = ego/Spanne(text; l/von; ende; rolle; pixelhöhe).
+                wenn stil/ellipsis
+                {
+                    wenn grenze > 0,0
+                    {
+                        st; br |= ego/Kürze(text; l/von; ende; rolle; pixelhöhe; grenze).
+                        l/bis = st.
+                        l/breite = br.
+                    }
+                    sonst
+                    {
+                        punkte | Text = »…«.
+                        l/breite += ego/Spanne(punkte; 0; punkte/länge; rolle; pixelhöhe).
+                    }
+                    l/ellipsis = wahr.
+                }
+                wenn l/breite > größte { größte = l/breite. }
+                fertig = wahr.
+                weiter.
+            }
+            ## Ende des Texts
+            wenn i >= text/länge
+            {
+                wenn stil/max_zeilen == 0 ∨ zeilen/länge < N64(stil/max_zeilen)
+                {
+                    zeilen/Anhängen({ /von = von; /bis = i; /breite = w }).
+                    wenn w > größte { größte = w. }
+                }
+                fertig = wahr.
+                weiter.
+            }
+            st | Zeichenschritt = ego/Schritt(text; i; rolle; pixelhöhe; hat; vs; vg).
+            ## Zeilenumbruch im Text
+            wenn st/zeichen == 10
+            {
+                zeilen/Anhängen({ /von = von; /bis = i; /breite = w }).
+                wenn w > größte { größte = w. }
+                i += st/länge.
+                von = i.
+                w = 0,0.
+                hat = unwahr.
+                hat_leer = unwahr.
+                weiter.
+            }
+            wenn st/zeichen == 13
+            {
+                i += st/länge.
+                weiter.
+            }
+            ## passt das Zeichen noch?
+            wenn umbrechen ∧ i > von ∧ w + st/vorschub > grenze + 0,01
+            {
+                wenn st/zeichen == 32
+                {
+                    ## ein Leerzeichen am Rand: die Zeile endet davor, das Leerzeichen verschwindet
+                    zeilen/Anhängen({ /von = von; /bis = i; /breite = w }).
+                    wenn w > größte { größte = w. }
+                    i += st/länge.
+                    von = i.
+                    w = 0,0.
+                    hat = unwahr.
+                    hat_leer = unwahr.
+                    weiter.
+                }
+                wenn hat_leer
+                {
+                    zeilen/Anhängen({ /von = von; /bis = leer_stelle; /breite = leer_breite }).
+                    wenn leer_breite > größte { größte = leer_breite. }
+                    i = leer_ende.
+                    von = i.
+                    w = 0,0.
+                    hat = unwahr.
+                    hat_leer = unwahr.
+                    weiter.
+                }
+                ## ein Wort länger als die Zeile: mitten im Wort umbrechen
+                zeilen/Anhängen({ /von = von; /bis = i; /breite = w }).
+                wenn w > größte { größte = w. }
+                von = i.
+                w = 0,0.
+                hat = unwahr.
+                weiter.
+            }
+            wenn st/zeichen == 32 ∨ st/zeichen == 9
+            {
+                hat_leer = wahr.
+                leer_stelle = i.
+                leer_ende = i + st/länge.
+                leer_breite = w.
+            }
+            w += st/vorschub.
+            i += st/länge.
+            hat = wahr.
+            vs = st/schrift.
+            vg = st/glyphe.
+        }
+        ## eine Zeile, die ohne Umbruch nicht passt, endet in `…`
+        wenn stil/ellipsis ∧ grenze > 0,0
+        {
+            größte = 0,0.
+            für k | 0..zeilen/länge
+            {
+                l | *Textzeile = &zeilen[k].
+                wenn ¬l/ellipsis ∧ l/breite > grenze + 0,01
+                {
+                    st; br |= ego/Kürze(text; l/von; l/bis; rolle; pixelhöhe; grenze).
+                    l/bis = st.
+                    l/breite = br.
+                    l/ellipsis = wahr.
+                }
+                wenn l/breite > größte { größte = l/breite. }
+            }
+        }
+        wenn zeilen/länge == 0 { zeilen/Anhängen({}). }
+        ergo größte.
+    }
+
+    ##* Größe von `text` im Stil bei der Skalierung, in logischen Punkten. `max_breite` (logisch, 0: unbegrenzt) gilt
+    ##* für Umbruch und `…`; sonst ist es die ganze Zeile. Mehrere Zeilen: `höhe` ist ihre Zahl mal die Zeilenhöhe.
+    Maß || (*ego; text | Text; stil | *Textstil; skalierung | D32; max_breite | D32 = 0,0) -> (breite | D32; höhe | D32)
+    {
+        ph | D32 = Schriftsatz/Pixelhöhe(stil/größe; skalierung).
+        b | D32 = ego/Lege(text; stil; ph; max_breite * skalierung).
+        lh | D32 = ego/Zeilenhöhe(stil; ph).
+        ergo b : skalierung; lh * D32(ego/zeilen/länge) : skalierung.
+    }
+
+    ##* Bevorzugte und kleinste Breite in logischen Punkten, so wie die Anordnung sie fragt: bevorzugt ist die längste
+    ##* Zeile ohne Umbruch, die kleinste das längste Wort (Umbruch), 2,5 Schriftgrößen (`…`) oder die ganze Zeile
+    Breiten || (*ego; text | Text; stil | *Textstil; skalierung | D32) -> (bevorzugt | D32; kleinste | D32)
+    {
+        ph | D32 = Schriftsatz/Pixelhöhe(stil/größe; skalierung).
+        offen | Textstil = *stil.
+        offen/umbruch = unwahr.
+        offen/ellipsis = unwahr.
+        offen/max_zeilen = 0.
+        b | D32 = ego/Lege(text; &offen; ph; 0,0).
+        klein | D32 = b.
+        wenn stil/umbruch
+        {
+            ## das längste Wort
+            klein = 0,0.
+            i | N64 = 0.
+            von | N64 = 0.
+            solange i <= text/länge
+            {
+                ende | Bool = i == text/länge.
+                z | N32 = 0.
+                länge | N64 = 1.
+                wenn ¬ende
+                {
+                    dz; dl |= Dekodiere(text; i).
+                    z = dz.
+                    länge = dl.
+                }
+                wenn ende ∨ z == 32 ∨ z == 10 ∨ z == 9
+                {
+                    wenn i > von
+                    {
+                        w | D32 = ego/Spanne(text; von; i; stil/rolle; ph).
+                        wenn w > klein { klein = w. }
+                    }
+                    von = i + länge.
+                }
+                i += länge.
+            }
+        }
+        sonst wenn stil/ellipsis
+        {
+            g | D32 = stil/größe.
+            wenn g <= 0,0 { g = TEXT_GRÖSSE_STANDARD. }
+            m | D32 = g * 2,5 * skalierung.
+            wenn m < klein { klein = m. }
+        }
+        ergo b : skalierung; klein : skalierung.
+    }
+
+    ## -----------------------------------------------------------------------
+    ## Treffer: Zeichen an einer Stelle und Stelle eines Zeichens
+    ## -----------------------------------------------------------------------
+
+    ##* Das Byte, vor dem der Cursor stünde, wenn man bei (`x`; `y`) (logisch, relativ zur oberen linken Ecke der
+    ##* Fläche der Breite `breite`) in den Text klickt: die nächste Zeichengrenze der getroffenen Zeile
+    ZeichenAnStelle || (*ego; text | Text; stil | *Textstil; skalierung | D32; breite | D32; x | D32; y | D32) -> N64
+    {
+        ph | D32 = Schriftsatz/Pixelhöhe(stil/größe; skalierung).
+        grenze | D32 = 0,0.
+        wenn stil/umbruch ∨ stil/ellipsis { grenze = breite * skalierung. }
+        größte | D32 = ego/Lege(text; stil; ph; grenze).
+        lh | D32 = ego/Zeilenhöhe(stil; ph).
+        n | N64 = ego/zeilen/länge.
+        k | N64 = 0.
+        wenn y > 0,0
+        {
+            k = N64(Boden(y * skalierung : lh)).
+            wenn k >= n { k = n - 1. }
+        }
+        l | Textzeile = ego/zeilen[k].
+        ## wo die Zeile beginnt
+        links | D32 = ego/Zeilenanfang(stil; l/breite; breite * skalierung).
+        px | D32 = x * skalierung - links.
+        i | N64 = l/von.
+        w | D32 = 0,0.
+        hat | Bool = unwahr.
+        vs | N64 = 0.
+        vg | N32 = 0.
+        solange i < l/bis
+        {
+            st | Zeichenschritt = ego/Schritt(text; i; stil/rolle; ph; hat; vs; vg).
+            wenn px < w + st/vorschub * 0,5 { ergo i. }
+            w += st/vorschub.
+            i += st/länge.
+            hat = wahr.
+            vs = st/schrift.
+            vg = st/glyphe.
+        }
+        ergo l/bis.
+    }
+
+    ##* Die Stelle (logisch, relativ zur oberen linken Ecke) und Höhe der Zeile vor dem Byte `index` von `text`;
+    ##* für Cursor und Auswahl
+    StelleVonZeichen || (*ego; text | Text; stil | *Textstil; skalierung | D32; breite | D32; index | N64)
+        -> (x | D32; y | D32; höhe | D32)
+    {
+        ph | D32 = Schriftsatz/Pixelhöhe(stil/größe; skalierung).
+        grenze | D32 = 0,0.
+        wenn stil/umbruch ∨ stil/ellipsis { grenze = breite * skalierung. }
+        größte | D32 = ego/Lege(text; stil; ph; grenze).
+        lh | D32 = ego/Zeilenhöhe(stil; ph).
+        n | N64 = ego/zeilen/länge.
+        k | N64 = 0.
+        für j | 0..n
+        {
+            wenn ego/zeilen[j]/von <= index { k = j. }
+        }
+        l | Textzeile = ego/zeilen[k].
+        bis | N64 = index.
+        wenn bis > l/bis { bis = l/bis. }
+        w | D32 = ego/Spanne(text; l/von; bis; stil/rolle; ph).
+        links | D32 = ego/Zeilenanfang(stil; l/breite; breite * skalierung).
+        ergo (links + w) : skalierung; lh * D32(k) : skalierung; lh : skalierung.
+    }
+
+    ## Wo eine Zeile der Breite `zeile` in einer Fläche der Breite `fläche` (Pixel) beginnt
+    Zeilenanfang || (*ego; stil | *Textstil; zeile | D32; fläche | D32) -> D32
+    {
+        wenn ¬(fläche > 0,0) { ergo 0,0. }
+        rest | D32 = fläche - zeile.
+        wenn rest < 0,0 { ergo 0,0. }
+        ergo weiche stil/ausrichtung
+        {
+            /Anfang => 0,0.
+            /Links  => 0,0.
+            /Mitte  => rest * 0,5.
+            /Ende   => rest.
+            /Rechts => rest.
+        }.
+    }
+}
+
+## ---------------------------------------------------------------------------
+## Zeichnen von Text und Symbolen
+## ---------------------------------------------------------------------------
+
+impl Zeichner
+{
+    ## Zeichnet das Zeichen `st` mit dem Stift bei `stift`; fehlt Speicher für die Glyphe, bleibt sie weg
+    ZeichneZeichen || (*ego; satz | *Schriftsatz; st | *Zeichenschritt; pixelhöhe | D32; stift | D32; grundlinie | D32;
+                       farbe | Farbe)
+    {
+        af; f |= satz/Atlas(st/schrift; pixelhöhe).
+        wenn f/IstNio() { ergo. }
+        weiche af
+        {
+            /Etwas(atlas) =>
+            {
+                g; gf |= atlas/HoleGlyphe(st/glyphe).
+                wenn gf/IstNio() { ergo. }
+                wenn g/breite > 0 ∧ g/höhe > 0
+                {
+                    seite | *AtlasSeite = &atlas/seiten[g/seite].
+                    sb | D32 = D32(seite/bild/breite).
+                    sh | D32 = D32(seite/bild/höhe).
+                    x0 | D32 = Boden(stift + 0,5) + D32(g/versatz_x).
+                    y0 | D32 = Boden(grundlinie + 0,5) + D32(g/versatz_y).
+                    ego/Glyphe(seite/textur; x0; y0; x0 + D32(g/breite); y0 + D32(g/höhe);
+                               D32(g/x) : sb; D32(g/y) : sh; D32(g/x + g/breite) : sb; D32(g/y + g/höhe) : sh; farbe).
+                }
+            }
+            /Nichts => {}
+        }
+    }
+
+    ##* Schreibt `text` in die Fläche `r` (logische Punkte): Umbruch und `…` nach `stil`, die Ausrichtung in der
+    ##* Breite von `r`. Die erste Zeile beginnt oben in `r`. Fehlt Speicher für eine Glyphe, bleibt sie weg.
+    Text || (*ego; satz | *Schriftsatz; text | Text; r | Rechteck; stil | *Textstil; farbe | Farbe)
+    {
+        wenn ego/leer ∨ text/länge == 0 ∨ farbe/a == 0 { ergo. }
+        s | D32 = ego/skalierung.
+        ph | D32 = Schriftsatz/Pixelhöhe(stil/größe; s).
+        grenze | D32 = 0,0.
+        wenn stil/umbruch ∨ stil/ellipsis { grenze = r/breite * s. }
+        satz/Lege(text; stil; ph; grenze).
+        lh | D32 = satz/Zeilenhöhe(stil; ph).
+        m | Schriftmetrik = satz/Metrik(stil/rolle; ph).
+        ## so viel Platz über der Grundlinie, damit die Zeile mittig in ihrer Höhe sitzt
+        halb | D32 = (lh - (m/oberlänge - m/unterlänge)) * 0,5.
+        oben | D32 = Boden(r/y * s + 0,5).
+        links | D32 = r/x * s.
+        n | N64 = satz/zeilen/länge.
+        für k | 0..n
+        {
+            l | Textzeile = satz/zeilen[k].
+            grundlinie | D32 = oben + lh * D32(k) + m/oberlänge + halb.
+            wenn grundlinie - m/oberlänge > D32(ego/bereich/y + ego/bereich/höhe) { raus. }
+            stift | D32 = links + satz/Zeilenanfang(stil; l/breite; r/breite * s).
+            i | N64 = l/von.
+            hat | Bool = unwahr.
+            vs | N64 = 0.
+            vg | N32 = 0.
+            solange i < l/bis
+            {
+                st | Zeichenschritt = satz/Schritt(text; i; stil/rolle; ph; hat; vs; vg).
+                wenn st/zeichen != 32 ∧ st/zeichen != 9
+                {
+                    ego/ZeichneZeichen(satz; &st; ph; stift + st/kern; grundlinie; farbe).
+                }
+                stift += st/vorschub.
+                i += st/länge.
+                hat = wahr.
+                vs = st/schrift.
+                vg = st/glyphe.
+            }
+            wenn l/ellipsis
+            {
+                punkte | Text = »…«.
+                st | Zeichenschritt = satz/Schritt(punkte; 0; stil/rolle; ph; hat; vs; vg).
+                ego/ZeichneZeichen(satz; &st; ph; stift + st/kern; grundlinie; farbe).
+            }
+        }
+    }
+
+    ##* Zeichnet das Symbol `art` mittig in ein Quadrat der Seitenlänge `größe` (Punkte) mit der Ecke oben links bei
+    ##* (`x`; `y`)
+    Symbol || (*ego; satz | *Schriftsatz; art | SymbolArt; x | D32; y | D32; größe | D32; farbe | Farbe)
+    {
+        wenn ego/leer ∨ farbe/a == 0 ∨ ¬(größe > 0,0) { ergo. }
+        s | D32 = ego/skalierung.
+        ph | D32 = Schriftsatz/Pixelhöhe(größe; s).
+        z | N32 = SymbolZeichen(art).
+        nr | N64 = satz/rollen[RollenStelle(/Symbole)].
+        af; f |= satz/Atlas(nr; ph).
+        wenn f/IstNio() { ergo. }
+        weiche af
+        {
+            /Etwas(atlas) =>
+            {
+                gid | N32 = satz/schriften[nr]/Glyphe(z).
+                g; gf |= atlas/HoleGlyphe(gid).
+                wenn gf/IstNio() ∨ g/breite == 0 ∨ g/höhe == 0 { ergo. }
+                seite | *AtlasSeite = &atlas/seiten[g/seite].
+                sb | D32 = D32(seite/bild/breite).
+                sh | D32 = D32(seite/bild/höhe).
+                ## Mitte des Quadrats; die Glyphe sitzt mit ihrer Mitte darauf
+                mx | D32 = (x + größe * 0,5) * s.
+                my | D32 = (y + größe * 0,5) * s.
+                x0 | D32 = Boden(mx - D32(g/breite) * 0,5 + 0,5).
+                y0 | D32 = Boden(my - D32(g/höhe) * 0,5 + 0,5).
+                ego/Glyphe(seite/textur; x0; y0; x0 + D32(g/breite); y0 + D32(g/höhe);
+                           D32(g/x) : sb; D32(g/y) : sh; D32(g/x + g/breite) : sb; D32(g/y + g/höhe) : sh; farbe).
+            }
+            /Nichts => {}
+        }
+    }
+}
+
+## ---------------------------------------------------------------------------
+## Text als Blatt: Messer und Maler in einem
+## ---------------------------------------------------------------------------
+
+##* Ein Text, den die Anordnung misst und der Zeichen-Durchgang malt. Der Inhalt liegt in der Einzelbild-Arena
+##* (`Bilddaten`); Komponenten legen ihn an und hängen ihn mit `stil/maler` an ein Blatt.
+TextInhalt || schablone
+{
+    satz       | *Schriftsatz.
+    text       | Text.
+    stil       | Textstil.
+    farbe      | Farbe.
+    skalierung | D32.
+}
+
+impl Inhaltsmesser für TextInhalt
+{
+    Breite || (*ego) -> (bevorzugt | D32 = 0,0; kleinste | D32 = 0,0)
+    {
+        b; k |= ego/satz/Breiten(ego/text; &ego/stil; ego/skalierung).
+        ergo bevorzugt = b; kleinste = k.
+    }
+
+    Höhe || (*ego; breite | D32) -> D32
+    {
+        *; h |= ego/satz/Maß(ego/text; &ego/stil; ego/skalierung; breite).
+        ergo h.
+    }
+}
+
+impl Maler für TextInhalt
+{
+    Male || (*ego; zeichner | *Zeichner; rechteck | Rechteck)
+    {
+        zeichner/Text(ego/satz; ego/text; rechteck; &ego/stil; ego/farbe).
+    }
+}
+
+##* Ein Symbol als Blatt der Größe `größe` × `größe`
+SymbolInhalt || schablone
+{
+    satz  | *Schriftsatz.
+    art   | SymbolArt.
+    größe | D32.
+    farbe | Farbe.
+}
+
+impl Inhaltsmesser für SymbolInhalt
+{
+    Breite || (*ego) -> (bevorzugt | D32 = 0,0; kleinste | D32 = 0,0)
+    {
+        ergo bevorzugt = ego/größe; kleinste = ego/größe.
+    }
+
+    Höhe || (*ego; breite | D32) -> D32
+    {
+        ergo ego/größe.
+    }
+}
+
+impl Maler für SymbolInhalt
+{
+    Male || (*ego; zeichner | *Zeichner; rechteck | Rechteck)
+    {
+        zeichner/Symbol(ego/satz; ego/art; rechteck/x + (rechteck/breite - ego/größe) * 0,5;
+                        rechteck/y + (rechteck/höhe - ego/größe) * 0,5; ego/größe; ego/farbe).
+    }
+}

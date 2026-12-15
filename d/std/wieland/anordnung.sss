@@ -15,6 +15,7 @@
 
 #lade "../sammlung.sss"
 #lade "../mathe.sss"
+#lade "zeichnen.sss"
 
 ## ---------------------------------------------------------------------------
 ## Grundtypen
@@ -25,51 +26,6 @@ KEIN || 4294967295.
 
 ##* So groß wie »unbegrenzt« für Höchstmaße
 GROSS || 1000000,0.
-
-Rechteck || schablone
-{
-    x, y, breite, höhe | D32.
-}
-
-impl Rechteck
-{
-    Rechts || (*ego) -> D32 { ergo ego/x + ego/breite. }
-    Unten  || (*ego) -> D32 { ergo ego/y + ego/höhe. }
-
-    ##* Liegt der Punkt in der Fläche? Links und oben gehören dazu, rechts und unten nicht.
-    Enthält || (*ego; px | D32; py | D32) -> Bool
-    {
-        ergo px >= ego/x ∧ py >= ego/y ∧ px < ego/x + ego/breite ∧ py < ego/y + ego/höhe.
-    }
-
-    IstLeer || (*ego) -> Bool
-    {
-        ergo ego/breite <= 0,0 ∨ ego/höhe <= 0,0.
-    }
-
-    ##* Der gemeinsame Teil; ohne Überschneidung ein leeres Rechteck
-    Schnitt || (*ego; a | Rechteck) -> Rechteck
-    {
-        links | D32 = ego/x.
-        wenn a/x > links { links = a/x. }
-        oben | D32 = ego/y.
-        wenn a/y > oben { oben = a/y. }
-        rechts | D32 = ego/x + ego/breite.
-        wenn a/x + a/breite < rechts { rechts = a/x + a/breite. }
-        unten | D32 = ego/y + ego/höhe.
-        wenn a/y + a/höhe < unten { unten = a/y + a/höhe. }
-        erg | Rechteck = {}.
-        wenn rechts > links ∧ unten > oben
-        {
-            erg = { /x = links; /y = oben; /breite = rechts - links; /höhe = unten - oben }.
-        }
-        sonst
-        {
-            erg = { /x = links; /y = oben }.
-        }
-        ergo erg.
-    }
-}
 
 ##* Vier Seiten; `anfang` und `ende` sind logisch (links und rechts in Links-nach-Rechts)
 Ränder || schablone
@@ -216,6 +172,10 @@ Kastenstil || schablone
     kennung | Kennung.
     interaktiv | Bool.
     fokussierbar | Bool.
+    ##* Was der Zeichen-Durchgang vor dem Inhalt malt (Schatten, Füllung, Rahmen)
+    dekor | Dekor.
+    ##* Malt den Inhalt der Kasten (nach dem Dekor, vor den Kindern); der Zeiger lebt in der Einzelbild-Arena
+    maler | Option[*dyn Maler].
 }
 
 ##* Liefert die Inhaltsmaße eines Blatts (Text, Symbol, Bild). Die Anordnung kennt keine Schrift.
@@ -259,26 +219,6 @@ Knoten || schablone
 ## ---------------------------------------------------------------------------
 ## Hilfen für Achsen
 ## ---------------------------------------------------------------------------
-
-Größte || (a | D32; b | D32) -> D32
-{
-    wenn a > b { ergo a. }
-    ergo b.
-}
-
-Kleinste || (a | D32; b | D32) -> D32
-{
-    wenn a < b { ergo a. }
-    ergo b.
-}
-
-Klemme || (x | D32; klein | D32; groß | D32) -> D32
-{
-    erg | D32 = x.
-    wenn erg > groß { erg = groß. }
-    wenn erg < klein { erg = klein. }
-    ergo erg.
-}
 
 ## ---------------------------------------------------------------------------
 ## Die Anordnung

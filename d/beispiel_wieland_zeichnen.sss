@@ -1,0 +1,109 @@
+## Beispielprogramm: std/wieland — Zeichenliste, Schrift und Rendern in ein Bild, ohne Fenster
+## Aufruf: e/sss d/beispiel_wieland_zeichnen.sss
+##
+## Ein Einzelbild baut Kästen mit Dekor, Text und ein Symbol auf; `BeendeEinzelbild` ordnet sie an und wandelt
+## sie in die plattformfreie `Zeichenliste` um. `WielandGrafikzeichner` zeichnet diese Liste mit dem einzigen
+## SDF-Shader der Oberfläche in eine Textur der Softwaregrafikeinheit; dasselbe läuft unverändert auf D3D12.
+## Das Bild wird zurückgelesen und als Zeichen ausgegeben (dunkel = viel Farbe).
+
+#lade "std/wieland.sss"
+#lade "std/grafik/software.sss"
+
+BREITE || 72.
+HÖHE   || 30.
+
+## Helligkeit eines Pixels als eines von zehn Zeichen, von hell nach dunkel
+Zeichenstufe || (p | Farbe) -> Text
+{
+    hell | N32 = (N32(p/r) + N32(p/g) + N32(p/b)) : 3.
+    wenn hell > 235 { ergo » «. }
+    wenn hell > 205 { ergo ».«. }
+    wenn hell > 175 { ergo »:«. }
+    wenn hell > 145 { ergo »-«. }
+    wenn hell > 115 { ergo »=«. }
+    wenn hell > 85 { ergo »+«. }
+    wenn hell > 55 { ergo »*«. }
+    wenn hell > 25 { ergo »#«. }
+    ergo »@«.
+}
+
+Ausführen || () -> G32
+{
+    ## Ohne Haldenwirt (so läuft das Beispiel auch in WebAssembly): eine feste Arena für alles
+    speicher | [917504]N8.
+    arena | Arenawirt = Arenawirt/Neu(speicher).
+    mit umgebung/speicherwirt = &arena
+    {
+        einheit | Softwaregrafikeinheit = Softwaregrafikeinheit/Neu().
+        final einheit/Freigeben().
+
+        ## Die fünf eingebetteten Schriften; kleine Atlasseiten genügen für ein paar Glyphen
+        satz; f |= Schriftsatz/Neu(&einheit).
+        wenn f/IstNio() { ergo 1. }
+        final satz/Freigeben().
+        satz/seitengröße = 128.
+
+        ui; g |= Wieland/Neu().
+        wenn g/IstNio() { ergo 2. }
+        final ui/Freigeben().
+        ui/SetzeSchriften(&satz).
+
+        gz; h |= WielandGrafikzeichner/Neu(&einheit).
+        wenn h/IstNio() { ergo 3. }
+        final gz/Freigeben().
+        ziel; i |= einheit/ErstelleTextur(/Rgba8; BREITE; HÖHE).
+        wenn i/IstNio() { ergo 4. }
+
+        ## Das Erscheinungsbild kommt aus der Palette: Tokens statt Rohfarben
+        karte | Kastenstil = {
+            /art = /Zeile; /innenabstand = 4,0; /abstand = 4,0; /quer = /Mitte;
+            /dekor = {
+                /füllung = ui/palette/Farbe(/Fläche); /rand_farbe = ui/palette/Farbe(/Rahmen);
+                /rand_breite = 1,0; /radius = 6,0
+            }
+        }.
+        mit ui/Einzelbild(D32(BREITE); D32(HÖHE); 1,0; 0,016)
+        {
+            mit ui/Spalte({ /quer = /Anfang; /innenabstand = 2,0 })
+            {
+                mit ui/Kasten(karte)
+                {
+                    ui/Symbolblatt(/Haken; 12,0; ui/palette/Farbe(/Erfolg)).
+                    ui/Textblatt(»Fertig«; { /rolle = /Mittel; /größe = 11,0 }; ui/palette/Farbe(/Vordergrund)).
+                }
+            }
+        }
+
+        ## Zeichenliste und Befehle: Formen ohne Textur teilen sich einen Befehl, Text und Symbol kommen aus dem Atlas
+        liste | *Zeichenliste = ui/Zeichenliste().
+        #ausgabe liste/ecken/länge
+        #ausgabe liste/indizes/länge
+        #ausgabe liste/befehle/länge
+
+        einheit/EinzelbildBeginnen().
+        status |= gz/Zeichne(liste; ziel; /Etwas(ui/palette/Farbe(/Hintergrund)); /Etwas(&satz)).
+        wenn status/IstNio() { ergo 5. }
+        einheit/EinzelbildBeenden().
+
+        bild; j |= einheit/LeseTextur(ziel).
+        wenn j/IstNio() { ergo 6. }
+        final bild/Freigeben().
+        für y | 0..HÖHE
+        {
+            zeile | Textwirt = Textwirt/Neu().
+            final zeile/Freigeben().
+            für x | 0..BREITE
+            {
+                weiche bild/Hole(N64(x); N64(y))
+                {
+                    /Etwas(p) => { zeile/AnhängenText(Zeichenstufe(p)). }
+                    /Nichts => {}
+                }
+            }
+            t | Text = zeile/AlsText().
+            #ausgabe t
+        }
+        einheit/ZerstöreTextur(ziel).
+    }
+    ergo 0.
+}

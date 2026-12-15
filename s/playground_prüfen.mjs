@@ -14,6 +14,9 @@ const dateien = new Map();
 for (const [name, text] of Object.entries(JSON.parse(readFileSync(join(seite, 'std.json'), 'utf8')))) {
     dateien.set(`/sss/std/${name}`, new TextEncoder().encode(text));
 }
+for (const [name, base64] of Object.entries(JSON.parse(readFileSync(join(seite, 'daten.json'), 'utf8')))) {
+    dateien.set(`/sss/std/${name}`, Buffer.from(base64, 'base64'));
+}
 for (const name of readdirSync(join(wurzel, 'd'), { recursive: true })) {
     if (name.endsWith('.sss')) dateien.set(`/d/${name.replaceAll('\\', '/')}`, readFileSync(join(wurzel, 'd', name)));
 }
