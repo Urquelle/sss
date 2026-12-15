@@ -103,7 +103,7 @@ Vertexlayout_Punkt || () -> Vertexlayout
     ergo layout.
 }
 
-Leitung || (b | *Bühne; shader | *dyn Shader; tiefentest | Bool; ausblenden | Bool; mischung | Bool) -> Leitungskennung
+Leitung || (b | *Bühne; shader | *dyn Shader; tiefentest | Bool; ausblenden | Bool; mischung | Mischart) -> Leitungskennung
 {
     kennung; f |= b/soft/ErstelleShader(shader).
     PrüfeFehler(f; /KeinFehler).
@@ -128,7 +128,7 @@ Aufbauen || (b | *Bühne)
     b/ziel = ziel.
     b/tiefe = tiefe.
     b/schlicht = { /farbe = { /x = 1; /y = 1; /z = 1; /w = 1 } }.
-    b/leitung = Leitung(b; &b/schlicht; unwahr; unwahr; unwahr).
+    b/leitung = Leitung(b; &b/schlicht; unwahr; unwahr; /Aus).
 }
 
 Puffer || (b | *Bühne; punkte | []Punkt) -> Pufferkennung
@@ -222,13 +222,23 @@ RegelnPrüfen || (b | *Bühne)
     punkte | []Punkt = { /daten = feld/daten; /länge = 6 }.
 
     ## Zwei Dreiecke füllen das Ziel; halb durchsichtig gemischt trifft jedes Pixel genau einmal
-    mischend | Leitungskennung = Leitung(b; &b/schlicht; unwahr; unwahr; wahr).
+    mischend | Leitungskennung = Leitung(b; &b/schlicht; unwahr; unwahr; /Alpha).
     b/schlicht/farbe = { /x = 1; /y = 1; /z = 1; /w = 0,5 }.
     Rechteck(punkte; -1; -1; 1; 1; 0; 1; 0; 0).
     Male(b; mischend; punkte).
     b/schlicht/farbe = { /x = 1; /y = 1; /z = 1; /w = 1 }.
     bild | Bild = Lies(b).
     PrüfeGleich(Zähle(&bild; { /r = 128; /g = 0; /b = 0; /a = 255 }); 64; »jedes Pixel genau einmal«).
+    bild/Freigeben().
+
+    ## Vormultipliziert wird die Farbe nicht noch einmal mit Alpha malgenommen: 1 * rot + 0 * schwarz
+    vormultipliziert | Leitungskennung = Leitung(b; &b/schlicht; unwahr; unwahr; /Vormultipliziert).
+    b/schlicht/farbe = { /x = 0,5; /y = 0,5; /z = 0,5; /w = 0,5 }.
+    Rechteck(punkte; -1; -1; 1; 1; 0; 1; 0; 0).
+    Male(b; vormultipliziert; punkte).
+    b/schlicht/farbe = { /x = 1; /y = 1; /z = 1; /w = 1 }.
+    bild = Lies(b).
+    PrüfeGleich(Zähle(&bild; { /r = 128; /g = 0; /b = 0; /a = 255 }); 64; »vormultipliziert: Farbe plus Rest«).
     bild/Freigeben().
 
     ## Oben-links-Regel: die Kanten laufen genau durch Pixelmitten (0,5 und 4,5)
@@ -246,7 +256,7 @@ RegelnPrüfen || (b | *Bühne)
     drei[1] = P(0; 1; 0; 1; 1; 1).
     drei[2] = P(1; -1; 0; 1; 1; 1).
     dreieck | []Punkt = { /daten = drei/daten; /länge = 3 }.
-    ausblendend | Leitungskennung = Leitung(b; &b/schlicht; unwahr; wahr; unwahr).
+    ausblendend | Leitungskennung = Leitung(b; &b/schlicht; unwahr; wahr; /Aus).
     weiß | Farbe = Farbe/Rgb(255; 255; 255).
     Male(b; ausblendend; dreieck).
     bild = Lies(b).
@@ -270,7 +280,7 @@ TiefePrüfen || (b | *Bühne)
     punkte | []Punkt = { /daten = feld/daten; /länge = 12 }.
     nah | []Punkt = { /daten = feld/daten; /länge = 6 }.
     fern | []Punkt = { /daten = feld/daten + 6; /länge = 6 }.
-    leitung | Leitungskennung = Leitung(b; &b/schlicht; wahr; unwahr; unwahr).
+    leitung | Leitungskennung = Leitung(b; &b/schlicht; wahr; unwahr; /Aus).
     ## Das nahe Rechteck zuerst: das ferne darf es nicht überdecken
     Rechteck(nah; -1; -1; 0; 1; 0,25; 1; 0; 0).
     Rechteck(fern; -1; -1; 1; 1; 0,75; 0; 0; 1).
@@ -477,7 +487,7 @@ TexturenPrüfen || (b | *Bühne)
     linear; i |= b/soft/ErstelleAbtaster({ /filter = /Linear; /rand = /Klemmen }).
 
     shader_wert | Texturiert = {}.
-    leitung | Leitungskennung = Leitung(b; &shader_wert; unwahr; unwahr; unwahr).
+    leitung | Leitungskennung = Leitung(b; &shader_wert; unwahr; unwahr; /Aus).
 
     ## uv von (0;0) oben links bis (2;2) unten rechts
     feld | [3]Punkt = {}.

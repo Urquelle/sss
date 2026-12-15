@@ -111,6 +111,17 @@ impl Vertexlayout
     }
 }
 
+##* Wie ein Pixel mit dem vorhandenen verrechnet wird
+##* - `Aus`: Der neue Pixel ersetzt den vorhandenen.
+##* - `Alpha`: `neu * a + alt * (1 - a)`, die Farbe ist nicht vormultipliziert.
+##* - `Vormultipliziert`: `neu + alt * (1 - a)`; der Fragment-Shader liefert `rgb * a` und `a`.
+Mischart || variante
+{
+    Aus.
+    Alpha.
+    Vormultipliziert.
+}
+
 ##* Alles, was für `Zeichne` feststeht
 Leitungsbeschreibung || schablone
 {
@@ -122,8 +133,8 @@ Leitungsbeschreibung || schablone
     ##* Tiefentextur im Durchgang und schreibt dessen Tiefe
     tiefentest | Bool.
     rückseiten_ausblenden | Bool.
-    ##* Alpha-Mischung mit dem vorhandenen Pixel
-    mischung   | Bool.
+    ##* Verrechnung mit dem vorhandenen Pixel
+    mischung   | Mischart.
 }
 
 ##* Breite der Werte im Indexpuffer: `Voll` = `N32`, `Kurz` = `N16`

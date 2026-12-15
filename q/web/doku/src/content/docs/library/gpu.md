@@ -148,7 +148,7 @@ when its slot is used again.
 | `Texturkennung` | `ErstelleTextur(format; breite; höhe)` | `/Rgba8` or `/Tiefe32F`; `SchreibeTextur`, `LeseTextur`, `TexturGröße` |
 | `Abtasterkennung` | `ErstelleAbtaster(art)` | `filter`: `/Nächster`, `/Linear`; `rand`: `/Klemmen`, `/Wiederholen` |
 | `Shaderkennung` | `ErstelleShader(&shader)` | the shader value must outlive the handle |
-| `Leitungskennung` | `ErstelleLeitung(&beschreibung)` | shader, vertex layout, `übergaben`, `tiefentest`, `rückseiten_ausblenden`, `mischung` |
+| `Leitungskennung` | `ErstelleLeitung(&beschreibung)` | shader, vertex layout, `übergaben`, `tiefentest`, `rückseiten_ausblenden`, `mischung` (`Mischart`: `/Aus`, `/Alpha`, `/Vormultipliziert`) |
 | `Oberfläche` | `ErstelleOberfläche(&fenster)` | see below |
 
 Missing resources (memory, an impossible size) come back as `Fehler`. Programming errors stop the

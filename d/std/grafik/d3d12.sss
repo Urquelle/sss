@@ -953,12 +953,23 @@
             d/ps = { /daten = /Etwas(sh/ps/tabelle/GetBufferPointer(sh/ps)); /länge = sh/ps/tabelle/GetBufferSize(sh/ps) }.
             m | DxZielMischung = { /mischen = 0; /logisch = 0; /quelle = 2; /ziel = 1; /rechnung = 1; /quelle_alpha = 2;
                                    /ziel_alpha = 1; /rechnung_alpha = 1; /logik = 4; /maske = 15 }.
-            wenn b/mischung
+            weiche b/mischung
             {
-                m/mischen = 1.
-                m/quelle = 5.          ## SRC_ALPHA
-                m/ziel = 6.            ## INV_SRC_ALPHA
-                m/ziel_alpha = 6.
+                /Aus              => {}
+                /Alpha            =>
+                {
+                    m/mischen = 1.
+                    m/quelle = 5.      ## SRC_ALPHA
+                    m/ziel = 6.        ## INV_SRC_ALPHA
+                    m/ziel_alpha = 6.
+                }
+                /Vormultipliziert =>
+                {
+                    m/mischen = 1.
+                    m/quelle = 2.      ## ONE
+                    m/ziel = 6.        ## INV_SRC_ALPHA
+                    m/ziel_alpha = 6.
+                }
             }
             d/mischung/ziele[0] = m.
             d/proben_maske = 4294967295.

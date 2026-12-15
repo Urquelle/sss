@@ -1,0 +1,117 @@
+## Beispielprogramm: std/grafik — die drei Mischarten der Leitung (Aus, Alpha, Vormultipliziert)
+## Aufruf: e/sss d/beispiel_mischart.sss
+##
+## Ein Dreieck, das die ganze Textur deckt, wird halb durchsichtig (Alpha 0,5) über einen grauen
+## Untergrund (100;100;100) gezeichnet. Ausgegeben wird der Pixel links oben.
+##  - Aus:              ersetzt den Untergrund
+##  - Alpha:            Rot * 0,5 + Grau * 0,5
+##  - Vormultipliziert: Rot + Grau * 0,5; die Farbe muss der Shader schon mit Alpha malgenommen haben
+
+#lade "std/grafik/software.sss"
+#lade "std/prüf.sss"
+
+Ecke || schablone
+{
+    x, y | D32.
+}
+
+## Ein Shader ist eine `schablone`; ihre Felder sind die Uniforms
+Einfarbig || schablone
+{
+    farbe | Vek4.
+}
+
+impl Shader für Einfarbig
+{
+    Vertex || (*ego; ein | *Vertexeingabe) -> Vertexausgabe
+    {
+        aus | Vertexausgabe = {}.
+        aus/ort = { /x = ein/werte[0]/x; /y = ein/werte[0]/y; /z = 0; /w = 1 }.
+        ergo aus.
+    }
+
+    Fragment || (*ego; ein | *Fragmenteingabe) -> Option[Vek4]
+    {
+        ergo /Etwas(ego/farbe).
+    }
+}
+
+## Zeichnet über Grau und liefert den Pixel links oben
+ZeichneGemischt || (einheit | *dyn Grafikeinheit; art | Mischart; farbe | Vek4) -> Farbe
+{
+    ## Ein Dreieck gegen den Uhrzeigersinn, das den ganzen Clip-Raum überdeckt
+    ecken | [3]Ecke = {}.
+    ecken[0] = { /x = -1; /y = -1 }.
+    ecken[1] = { /x = 3;  /y = -1 }.
+    ecken[2] = { /x = -1; /y = 3 }.
+    sicht | []Ecke = { /daten = ecken/daten; /länge = 3 }.
+
+    puffer; f |= einheit/ErstellePuffer(3 * TypGröße(Ecke)).
+    PrüfeFehler(f; /KeinFehler).
+    einheit/SchreibePuffer(puffer; AlsBytes(sicht)).
+    ziel; g |= einheit/ErstelleTextur(/Rgba8; 4; 4).
+    PrüfeFehler(g; /KeinFehler).
+
+    shader | Einfarbig = { /farbe = farbe }.
+    kennung; h |= einheit/ErstelleShader(&shader).
+    PrüfeFehler(h; /KeinFehler).
+
+    beschreibung | Leitungsbeschreibung = {}.
+    beschreibung/shader = kennung.
+    beschreibung/layout/abstand = TypGröße(Ecke).
+    beschreibung/layout/Attribut(/Zahl2; 0).
+    beschreibung/mischung = art.
+    leitung; i |= einheit/ErstelleLeitung(&beschreibung).
+    PrüfeFehler(i; /KeinFehler).
+
+    einheit/EinzelbildBeginnen().
+    durchgang | Durchgang = { /farbe = ziel; /tiefe = /Nichts;
+                              /farbe_leeren = /Etwas(Farbe/Rgb(100; 100; 100)); /tiefe_leeren = /Nichts }.
+    einheit/DurchgangBeginnen(&durchgang).
+    einheit/SetzeLeitung(leitung).
+    einheit/SetzeVertexpuffer(puffer).
+    einheit/Zeichne(3).
+    einheit/DurchgangBeenden().
+    einheit/EinzelbildBeenden().
+
+    bild; j |= einheit/LeseTextur(ziel).
+    PrüfeFehler(j; /KeinFehler).
+    final bild/Freigeben().
+    erg | Farbe = bild/Zeile(0)[0].
+    einheit/ZerstöreLeitung(leitung).
+    einheit/ZerstöreShader(kennung).
+    einheit/ZerstöreTextur(ziel).
+    einheit/ZerstörePuffer(puffer).
+    ergo erg.
+}
+
+Ausführen || () -> G32
+{
+    ## Aus einem festen Puffer: so läuft das Beispiel auch im Playground (WebAssembly hat keine Halde)
+    speicher | [131072]N8.
+    arena | Arenawirt = Arenawirt/Neu(speicher).
+    mit umgebung/speicherwirt = &arena
+    {
+        soft | Softwaregrafikeinheit = Softwaregrafikeinheit/Neu().
+        final soft/Freigeben().
+
+        ## Rot mit Alpha 0,5, einmal gerade und einmal vormultipliziert
+        gerade | Vek4 = { /x = 1; /y = 0; /z = 0; /w = 0,5 }.
+        vormal | Vek4 = { /x = 0,5; /y = 0; /z = 0; /w = 0,5 }.
+
+        aus | Farbe = ZeichneGemischt(&soft; /Aus; gerade).
+        alpha | Farbe = ZeichneGemischt(&soft; /Alpha; gerade).
+        voll | Farbe = ZeichneGemischt(&soft; /Vormultipliziert; vormal).
+        AusgabeZeile(»Aus:              {}, {}, {}«; aus/r; aus/g; aus/b).
+        AusgabeZeile(»Alpha:            {}, {}, {}«; alpha/r; alpha/g; alpha/b).
+        AusgabeZeile(»Vormultipliziert: {}, {}, {}«; voll/r; voll/g; voll/b).
+
+        PrüfeGleich(aus/r; 255; »Aus: ersetzt«).
+        PrüfeGleich(aus/g; 0; »Aus: ersetzt«).
+        PrüfeGleich(alpha/r; 178; »Alpha: Rot und Grau gemischt«).
+        PrüfeGleich(alpha/g; 50; »Alpha: Rot und Grau gemischt«).
+        PrüfeGleich(voll/r; 178; »Vormultipliziert: wie Alpha mit vormultiplizierter Farbe«).
+        PrüfeGleich(voll/g; 50; »Vormultipliziert: wie Alpha mit vormultiplizierter Farbe«).
+    }
+    ergo 0.
+}

@@ -186,19 +186,40 @@ RasterByte || (wert | D32) -> N8
     ergo N8(wert * 255 + 0,5).
 }
 
+## `neu + alt * rest : 255` (gerundet), höchstens 255
+RasterSumme || (neu | N32; alt_mal_rest | N32) -> N8
+{
+    summe | N32 = neu + (alt_mal_rest + 127) : 255.
+    wenn summe > 255 { ergo 255. }
+    ergo N8(summe).
+}
+
 RasterMische || (auftrag | *Rasterauftrag; stelle | N64; farbe | Vek4)
 {
     neu | Farbe = { /r = RasterByte(farbe/x); /g = RasterByte(farbe/y);
                     /b = RasterByte(farbe/z); /a = RasterByte(farbe/w) }.
-    wenn auftrag/leitung/mischung
+    weiche auftrag/leitung/mischung
     {
-        alt | Farbe = auftrag/pixel[stelle].
-        a | N32 = neu/a.
-        rest | N32 = 255 - a.
-        neu/r = N8((N32(neu/r) * a + N32(alt/r) * rest + 127) : 255).
-        neu/g = N8((N32(neu/g) * a + N32(alt/g) * rest + 127) : 255).
-        neu/b = N8((N32(neu/b) * a + N32(alt/b) * rest + 127) : 255).
-        neu/a = N8(a + (N32(alt/a) * rest + 127) : 255).
+        /Aus              => {}
+        /Alpha            =>
+        {
+            alt | Farbe = auftrag/pixel[stelle].
+            a | N32 = neu/a.
+            rest | N32 = 255 - a.
+            neu/r = N8((N32(neu/r) * a + N32(alt/r) * rest + 127) : 255).
+            neu/g = N8((N32(neu/g) * a + N32(alt/g) * rest + 127) : 255).
+            neu/b = N8((N32(neu/b) * a + N32(alt/b) * rest + 127) : 255).
+            neu/a = N8(a + (N32(alt/a) * rest + 127) : 255).
+        }
+        /Vormultipliziert =>
+        {
+            alt | Farbe = auftrag/pixel[stelle].
+            rest | N32 = 255 - N32(neu/a).
+            neu/r = RasterSumme(N32(neu/r); N32(alt/r) * rest).
+            neu/g = RasterSumme(N32(neu/g); N32(alt/g) * rest).
+            neu/b = RasterSumme(N32(neu/b); N32(alt/b) * rest).
+            neu/a = RasterSumme(N32(neu/a); N32(alt/a) * rest).
+        }
     }
     auftrag/pixel[stelle] = neu.
 }
