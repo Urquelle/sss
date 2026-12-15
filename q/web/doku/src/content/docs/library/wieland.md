@@ -258,7 +258,7 @@ start and again when the window regains focus (`/modus = /Etwas(/Dunkel)` in the
 
 | Method | Meaning |
 |---|---|
-| `Neu(stil)` | Opens the window and sets everything up. `Anwendungsstil`: `titel`, `breite`, `höhe`, `sichtbar`, `software`, `modus`, `akzent` |
+| `Neu(stil)` | Opens the window and sets everything up. `Anwendungsstil`: `titel`, `breite`, `höhe`, `sichtbar`, `software`, `modus`, `akzent`. On Windows a visible window draws on the graphics card (D3D12) and falls back to the CPU; an invisible one (`sichtbar = unwahr`) always draws on the CPU |
 | `NächstesEinzelbild()` | Finishes, draws and shows the open frame, sleeps, begins the next. `unwahr` when the user closes the window, after `Beenden` or after `Freigeben` |
 | `Ui()`, `Fenster()` | The core to build in and the window (title, size, clipboard) |
 | `Grafikart()` | `/D3D12`, `/Software`, or `/Keine` after `Freigeben` |

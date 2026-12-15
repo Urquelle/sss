@@ -5,14 +5,6 @@
 ## Komponenten `wieland_lecks.sss`.
 
 #lade "wieland_anwendung_hilfen.sss"
-#lade "std/ea.sss"
-
-##* Fortschrittsmarke auf der Fehlerausgabe: stirbt der Prozess mitten in der Prüfung, nennt das Protokoll die Stelle
-Marke || (text | Text)
-{
-    f | StandardFehler.
-    wenn f/SchreibeZeile(»{}«; text) != /KeinFehler { }
-}
 
 ## ---------------------------------------------------------------------------
 ## Ablauf, Bild, Größe und Skalierung
@@ -217,27 +209,19 @@ SchließenPrüfen || ()
     Glatt(&zweite).
 }
 
-##* Ohne Angabe zeichnet die Anwendung auf der Grafikkarte, wenn es sie gibt, sonst auf dem Rechner
+##* Ohne Angabe zeichnet die Anwendung auf der Grafikkarte, wenn es sie gibt, sonst auf dem Rechner. Ein unsichtbares Fenster
+##* zeigt nichts an und bleibt immer beim Rechner: auf einem Windows-Runner ohne Grafikkarte beendete die Schwapp-Kette
+##* beim Freigeben sonst den Prozess (Exit-Code 2173, `Release` in `ZerstöreOberfläche`)
 AutoPrüfen || ()
 {
-    Marke(»Auto: vor Neu«).
     app; f |= WielandAnwendung/Neu({ /breite = BREITE; /höhe = HÖHE; /sichtbar = unwahr }).
-    Marke(»Auto: nach Neu«).
     annahme(f == /KeinFehler).
     final app/Freigeben().
     grafik | Grafikart = app/Grafikart().
-    annahme(grafik == /D3D12 ∨ grafik == /Software).
-    #wenn BETRIEBSSYSTEM != /Windows
-    {
-        annahme(grafik == /Software).
-    }
-    Marke(»Auto: Grafikart geprüft«).
+    annahme(grafik == /Software).
     Leer(&app).
-    Marke(»Auto: erstes Leer«).
     Leer(&app).
-    Marke(»Auto: zweites Leer«).
     Glatt(&app).
-    Marke(»Auto: Glatt«).
 }
 
 ## ---------------------------------------------------------------------------
@@ -280,21 +264,13 @@ Ausführen || () -> G32
         ergo 0.
     }
     probe/Freigeben().
-    Marke(»AblaufPrüfen«).
     AblaufPrüfen().
-    Marke(»GrößePrüfen«).
     GrößePrüfen().
-    Marke(»WeckenPrüfen«).
     WeckenPrüfen().
-    Marke(»EingabenPrüfen«).
     EingabenPrüfen().
-    Marke(»PalettePrüfen«).
     PalettePrüfen().
-    Marke(»SchließenPrüfen«).
     SchließenPrüfen().
-    Marke(»AutoPrüfen«).
     AutoPrüfen().
-    Marke(»AnwendungLeckPrüfen«).
     AnwendungLeckPrüfen().
     #ausgabe 1618
     ergo 0.

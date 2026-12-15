@@ -3,8 +3,8 @@
 ## Einbinden mit:  #lade "std/wieland/anwendung.sss"   (kommt auch mit "std/wieland.sss")
 ##
 ## `WielandAnwendung` verbindet den plattformfreien `Wieland`-Kern mit einem `Fenster` und einer `Grafikeinheit`:
-## Sie öffnet das Fenster, wählt die Grafik (unter Windows `D3D12Grafikeinheit` und, wenn D3D12 fehlt oder die
-## Oberfläche nicht anlegen kann, die `Softwaregrafikeinheit`; sonst gleich die Software), lädt die Schriften und
+## Sie öffnet das Fenster, wählt die Grafik (unter Windows bei einem sichtbaren Fenster `D3D12Grafikeinheit` und, wenn D3D12
+## fehlt oder die Oberfläche nicht anlegen kann, die `Softwaregrafikeinheit`; sonst gleich die Software), lädt die Schriften und
 ## legt Kern und `WielandGrafikzeichner` an. `NächstesEinzelbild` ist dann die ganze Schleife:
 ##
 ##     app; f |= WielandAnwendung/Neu({ /titel = »Hallo«; /breite = 420; /höhe = 300 }).
@@ -24,19 +24,11 @@
 
 #lade "../fenster.sss"
 #lade "../zeit.sss"
-#lade "../ea.sss"
 #lade "../grafik/einheit.sss"
 #lade "../grafik/software.sss"
 #lade "../grafik/d3d12.sss"
 #lade "kern.sss"
 #lade "grafikzeichner.sss"
-
-## TEMPORÄR (Fehlersuche Windows-Runner, Exit-Code 2173): Fortschritt auf der Fehlerausgabe. Wieder entfernen!
-DiagnoseMarke || (text | Text)
-{
-    f | StandardFehler.
-    wenn f/SchreibeZeile(»{}«; text) != /KeinFehler { }
-}
 
 ## So lange darf ein Einzelbild bei laufender Animation höchstens dauern, in Sekunden (rund 60 je Sekunde)
 ANWENDUNG_TAKT || 0,016.
@@ -59,7 +51,8 @@ Anwendungsstil || schablone
     ##* Größe der Fensterfläche in Pixeln
     breite    | N64 = 960.
     höhe      | N64 = 640.
-    ##* `unwahr` öffnet das Fenster unsichtbar, etwa für Prüfungen
+    ##* `unwahr` öffnet das Fenster unsichtbar, etwa für Prüfungen; es zeichnet dann immer auf dem Rechner, denn es zeigt
+    ##* nichts an, und eine Schwapp-Kette ohne Sicht hat auf einer Maschine ohne Grafikkarte den Prozess beendet
     sichtbar  | Bool = wahr.
     ##* `wahr` nimmt gleich die Softwaregrafikeinheit
     software  | Bool = unwahr.
@@ -162,16 +155,12 @@ impl AnwendungsZustand
     Abbauen || (*ego)
     {
         wenn ego/hat_zeichner { ego/zeichner/Freigeben(). ego/hat_zeichner = unwahr. }
-        DiagnoseMarke(»Abbauen: Zeichner frei«).
         wenn ego/hat_schriften { ego/schriften/Freigeben(). ego/hat_schriften = unwahr. }
-        DiagnoseMarke(»Abbauen: Schriften frei«).
         wenn ego/art != /Keine
         {
             einheit | *dyn Grafikeinheit = ego/Einheit().
             wenn ego/hat_oberfläche { einheit/ZerstöreOberfläche(ego/oberfläche). }
-            DiagnoseMarke(»Abbauen: Oberfläche zerstört«).
             einheit/Freigeben().
-            DiagnoseMarke(»Abbauen: Einheit frei«).
         }
         ego/hat_oberfläche = unwahr.
         ego/art = /Keine.
@@ -185,9 +174,9 @@ impl AnwendungsZustand
         ego/fenster = f.
         ego/hat_fenster = wahr.
 
-        ## Auf Windows zuerst die Grafikkarte, mit dem Rechner als Rückfall
+        ## Auf Windows zuerst die Grafikkarte, mit dem Rechner als Rückfall; ein unsichtbares Fenster bleibt beim Rechner
         gebaut | Fehler = /NichtUnterstützt.
-        wenn ¬stil/software { gebaut = ego/Aufbauen(/D3D12). }
+        wenn ¬stil/software ∧ stil/sichtbar { gebaut = ego/Aufbauen(/D3D12). }
         wenn gebaut/IstNio() { gebaut = ego/Aufbauen(/Software). }
         wenn gebaut/IstNio() { ergo gebaut. }
 
@@ -230,11 +219,8 @@ impl AnwendungsZustand
     ## Gibt alles zurück, auch nach einem Fehler in `Einrichten`
     Auflösen || (*ego)
     {
-        DiagnoseMarke(»Auflösen: Anfang«).
         wenn ego/hat_ui { ego/ui/Freigeben(). ego/hat_ui = unwahr. }
-        DiagnoseMarke(»Auflösen: ui frei«).
         ego/Abbauen().
-        DiagnoseMarke(»Auflösen: Abbauen fertig«).
         wenn ego/hat_ablage { ego/ablage/Freigeben(). ego/hat_ablage = unwahr. }
         wenn ego/hat_zuletzt
         {
@@ -243,9 +229,7 @@ impl AnwendungsZustand
             ego/zuletzt/befehle/Freigeben().
             ego/hat_zuletzt = unwahr.
         }
-        DiagnoseMarke(»Auflösen: Zeichenliste frei«).
         wenn ego/hat_fenster { ego/fenster/Freigeben(). ego/hat_fenster = unwahr. }
-        DiagnoseMarke(»Auflösen: Fenster frei«).
     }
 
     ## Das System hat vielleicht Farbschema oder Bewegung geändert (beim Zurückkehren zum Fenster)

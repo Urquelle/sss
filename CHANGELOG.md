@@ -6,6 +6,14 @@ Das Format orientiert sich an [Keep a Changelog](https://keepachangelog.com/de/1
 
 ## [Unreleased]
 
+## [0.37.1] - 2026-12-15
+
+### Behoben
+- **App-Schale auf Windows ohne Grafikkarte (`d/std/wieland/anwendung.sss`, `t/stdlib/wieland_anwendung.sss`):** Ein unsichtbares Fenster (`/sichtbar = unwahr`) zeichnet nun immer auf dem Rechner (`Softwaregrafikeinheit`) und wählt kein D3D12 mehr. Auf dem GitHub-Runner ohne Grafikkarte beendete das `Release` der DXGI-Schwapp-Kette in `ZerstöreOberfläche` den Prozess mit Exit-Code 2173; das Release v0.37.0 ließ sich deshalb nicht bauen. Die Ursache im Treiber ist offen (`sss-hnd`); ein sichtbares Fenster wählt weiter D3D12.
+
+### Geändert
+- **Testwerkzeuge (`t/makros.h`, `s/c.bat`):** Der Prüfer leert die Ausgabe vor jeder Prüfung, sodass das Protokoll eine abstürzende Prüfung nennt, und `s\c.bat` meldet den Exit-Code von `qs.exe`.
+
 ## [0.37.0] - 2026-12-15
 
 ### Hinzugefügt

@@ -15,7 +15,6 @@
 #lade "hlsl.sss"
 #lade "kennungsliste.sss"
 #lade "d3d12_system.sss"
-#lade "../ea.sss"
 
 #wenn BETRIEBSSYSTEM == /Windows
 {
@@ -132,13 +131,6 @@
     }
 
     ## Hält bei einem Fehler an, der nur ein Fehler in dieser Einheit oder im Treiber sein kann
-    ## TEMPORÄR (Fehlersuche Windows-Runner, Exit-Code 2173): Fortschritt auf der Fehlerausgabe. Wieder entfernen!
-    DxMarke || (text | Text)
-    {
-        f | StandardFehler.
-        wenn f/SchreibeZeile(»{}«; text) != /KeinFehler { }
-    }
-
     D3dGut || (ergebnis | G32; was | Text)
     {
         wenn ergebnis >= 0 { ergo. }
@@ -1338,15 +1330,10 @@
         ZerstöreOberfläche || (*ego; oberfläche | Oberfläche)
         {
             ego/Einzelbildprüfung().
-            DxMarke(»ZerstöreOberfläche: Anfang«).
             o | D3dOberfläche = ego/oberflächen/Entferne(oberfläche/kennung; oberfläche/generation).
-            DxMarke(»ZerstöreOberfläche: entfernt«).
             ego/Abgeben().
-            DxMarke(»ZerstöreOberfläche: abgegeben«).
             rest |= o/kette/tabelle/Release(o/kette).
-            DxMarke(»ZerstöreOberfläche: Kette frei«).
             ego/VerwerfeTextur(o/textur).
-            DxMarke(»ZerstöreOberfläche: Textur verworfen«).
         }
 
         EinzelbildBeginnen || (*ego)
@@ -1504,9 +1491,7 @@
                 /Nichts => { ergo. }
                 /Etwas(kern) =>
                 {
-                    DxMarke(»Freigeben: Anfang«).
                     ego/Abgeben().
-                    DxMarke(»Freigeben: abgegeben«).
                     oberflächen | []Kennungseintrag[D3dOberfläche] = ego/oberflächen/einträge/Sicht().
                     für i | 0..oberflächen/länge
                     {
@@ -1546,7 +1531,6 @@
                     {
                         wenn leitungen[i]/belegt { ego/VerwerfeLeitung(leitungen[i]/wert). }
                     }
-                    DxMarke(»Freigeben: Listen frei«).
                     weiche kern/wurzel
                     {
                         /Etwas(w) => { d |= w/tabelle/Release(w). }
@@ -1559,7 +1543,6 @@
                     }
                     D3dEntferne(kern/konstanten).
                     D3dEntferne(kern/leer).
-                    DxMarke(»Freigeben: vor den Haufen«).
                     f |= kern/ziel_haufen/tabelle/Release(kern/ziel_haufen).
                     g |= kern/tiefen_haufen/tabelle/Release(kern/tiefen_haufen).
                     h |= kern/lese_haufen/tabelle/Release(kern/lese_haufen).
@@ -1568,13 +1551,10 @@
                     n |= kern/liste/tabelle/Release(kern/liste).
                     o |= kern/vergeber/tabelle/Release(kern/vergeber).
                     p |= kern/schlange/tabelle/Release(kern/schlange).
-                    DxMarke(»Freigeben: vor dem Gerät«).
                     q |= kern/gerät/tabelle/Release(kern/gerät).
-                    DxMarke(»Freigeben: Gerät frei«).
                     r |= kern/fabrik/tabelle/Release(kern/fabrik).
                     rest |= DxSystem/Schließe(kern/ereignis).
                     Freigeben(kern; ego/Wirt()).
-                    DxMarke(»Freigeben: Ende«).
                 }
             }
             ego/puffer/Leeren().
