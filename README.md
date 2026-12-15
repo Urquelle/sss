@@ -320,6 +320,21 @@ Tausche || (a | *?T; b | *T)
 Zeige || (b | *dyn Bewertbar) -> G32 { ergo b/Punkte(). }
 ```
 
+**Überladung (`k/overloading.md`):** Routinen und Methoden gleichen Namens unterscheiden sich in Anzahl oder Typ der Parameter; der Aufruf wählt die, die genau passt (Literale ohne Typ nehmen den Parametertyp an, mehrere gleich gute Treffer sind ein Fehler). Operatoren bleiben Verträge, mit einem Typparameter auch für einen anderen Typ rechts; `a += b` ist `a = a + b`:
+
+```sss
+Zeige || (x | G32) -> G32 { ergo x + 1. }
+Zeige || (x | D64) -> D64 { ergo x * 2,0. }
+
+Vek || schablone { x, y | D64. }
+
+impl StdKern/MultiplizierbarMit[D64] für Vek    ## vek * 2,0
+{
+    Ausgabe | typ = Vek.
+    MultipliziereMit || (*ego; faktor | D64) -> Vek { ergo { /x = ego/x * faktor; /y = ego/y * faktor }. }
+}
+```
+
 ### 6. Speichersicherheit (`[*]T`, `+%`, Modi)
 
 - **Null-Initialisierung als Standard** — explizites Opt-out per `undefiniert` (nur mit explizitem Typ).
@@ -898,6 +913,7 @@ Alle Kernfeatures lassen sich direkt mit dem Ersteller ausführen:
 | [`d/beispiel_umgebung.sss`](d/beispiel_umgebung.sss) | Weitergabe und Wiederherstellung der `umgebung` in VM und nativ | `e/sss d/beispiel_umgebung.sss` |
 | [`d/beispiel_panik_steuerung.sss`](d/beispiel_panik_steuerung.sss) | Eigener `Protokollierer` und `umgebung/panik_steuerung` in VM und nativ | `e/sss d/beispiel_panik_steuerung.sss` |
 | [`d/beispiel_routinenwerte.sss`](d/beispiel_routinenwerte.sss) | Routinen als Parameter, Rückgabe, Feld & `Option` | `e/sss d/beispiel_routinenwerte.sss` |
+| [`d/beispiel_ueberladung.sss`](d/beispiel_ueberladung.sss) | Funktions- und Methodenüberladung, Operatoren mit anderem Typ rechts, `+=` | `e/sss d/beispiel_ueberladung.sss` |
 | [`d/beispiel_erstellungszeit_werte.sss`](d/beispiel_erstellungszeit_werte.sss) | Tabellen, Schablonen, Varianten & `Option` aus `#!` | `e/sss d/beispiel_erstellungszeit_werte.sss` |
 | [`d/beispiel_einbetten.sss`](d/beispiel_einbetten.sss) | `#einbetten`: rohe Binärdaten (`[]N8`), Deduplizierung, `#!` & Wieland-Schriften | `e/sss d/beispiel_einbetten.sss` |
 | [`d/beispiel_reservierte_namen.sss`](d/beispiel_reservierte_namen.sss) | Reservierte Wörter als Namen mit `@` | `e/sss d/beispiel_reservierte_namen.sss` |

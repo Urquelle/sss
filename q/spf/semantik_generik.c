@@ -1331,6 +1331,7 @@ sem_impl_eintrag_vorbereiten(
             .ist_analysiert = false,
         };
         bis_sf_hinzufügen(speicher, &impl->methoden, me);
+        sem_methode_überladung_eintragen(speicher, semantik, impl, bis_sf_element(&impl->methoden, bis_sf_anzahl(&impl->methoden) - 1));
     }
 
     // 4. Falls Vertrags-impl: Pflicht-Typen, Pflicht-Methoden pruefen & Default-Methoden klonen!

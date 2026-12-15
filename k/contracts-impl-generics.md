@@ -57,7 +57,7 @@ Iterator || vertrag
 
 ### 2.2 Operator Overloading
 
-Built-in operators (`+`, `-`, `*`, `:`, `%`, `==`, `!=`, `<`, `<=`, `>`, `>=`, `[]`) are overloadable exclusively through fixed standard-library contracts (e.g. `Addierbar`, `Gleich`, `Ordnung`, `Indexierbar`) rather than ad-hoc `operator` syntax.
+Built-in operators (`+`, `-`, `*`, `:`, `%`, unary `-`, `==`, `!=`, `<`, `<=`, `>`, `>=`, `[]`) are overloadable exclusively through fixed standard-library contracts (e.g. `Addierbar`, `Negierbar`, `Gleich`, `Ordnung`, `MitIndex[S]`) rather than ad-hoc `operator` syntax. Another type on the right goes through the contracts with a type parameter (`MultiplizierbarMit[R]`, …), and compound assignments use the same operators; see `k/overloading.md`.
 
 Aggregates have no built-in comparison. Comparing a `schablone` requires `impl Gleich` (`==`, `!=`) or `Ordnung` (`<`, `<=`, `>`, `>=`); arrays, slices and `*dyn` values cannot be compared at all. Payload-bearing `variante`: see `variante-and-weiche.md` §2.5.
 

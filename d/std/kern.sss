@@ -258,6 +258,68 @@ Dividierbar || vertrag
     Dividiere || (*ego; andere | *Ego) -> Ego.
 }
 
+##* `%` mit zwei Werten desselben Typs
+Modulierbar || vertrag
+{
+    Modulo || (*ego; andere | *Ego) -> Ego.
+}
+
+##* Unäres `-x`
+Negierbar || vertrag
+{
+    Negiere || (*ego) -> Ego.
+}
+
+## Operatoren mit einem anderen Typ rechts (`vek * 2,0`): der Typparameter `R` ist der Typ des rechten Operanden,
+## `Ausgabe` der des Ergebnisses. Je Rechtstyp ein eigenes `impl`; der rechte Operand wird als Wert übergeben.
+
+##* `+` mit einem anderen Typ rechts
+AddierbarMit[R] || vertrag
+{
+    Ausgabe | typ.
+    AddiereMit || (*ego; andere | R) -> Ego/Ausgabe.
+}
+
+##* `-` mit einem anderen Typ rechts
+SubtrahierbarMit[R] || vertrag
+{
+    Ausgabe | typ.
+    SubtrahiereMit || (*ego; andere | R) -> Ego/Ausgabe.
+}
+
+##* `*` mit einem anderen Typ rechts
+MultiplizierbarMit[R] || vertrag
+{
+    Ausgabe | typ.
+    MultipliziereMit || (*ego; andere | R) -> Ego/Ausgabe.
+}
+
+##* `:` mit einem anderen Typ rechts
+DividierbarMit[R] || vertrag
+{
+    Ausgabe | typ.
+    DividiereMit || (*ego; andere | R) -> Ego/Ausgabe.
+}
+
+##* `%` mit einem anderen Typ rechts
+ModulierbarMit[R] || vertrag
+{
+    Ausgabe | typ.
+    ModuloMit || (*ego; andere | R) -> Ego/Ausgabe.
+}
+
+##* `==` und `!=` mit einem anderen Typ rechts
+GleichMit[R] || vertrag
+{
+    IstGleichMit || (*ego; andere | R) -> Bool.
+}
+
+##* `<`, `<=`, `>` und `>=` mit einem anderen Typ rechts: kleiner als 0, 0 oder größer als 0
+OrdnungMit[R] || vertrag
+{
+    VergleicheMit || (*ego; andere | R) -> G32.
+}
+
 ## ---------------------------------------------------------------------------
 ## Fähigkeits- & Kernverträge (Mit...-Muster)
 ## ---------------------------------------------------------------------------

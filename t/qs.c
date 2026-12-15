@@ -66,6 +66,7 @@
 #include "fremd_prüfungen.c"
 #include "routinenwert_prüfungen.c"
 #include "polymorphie_prüfungen.c"
+#include "überladung_prüfungen.c"
 #include "selbst_prüfungen.c"
 #include "erstellungszeit_prüfungen.c"
 #include "stdlib_prüfungen.c"
@@ -156,6 +157,10 @@ int main(void)
     Polymorphie_Prüfer poly_pr = polymorphie_prüfer();
     polymorphie_prüfer_alle_prüfungen_ausführen(&schöpfer, &poly_pr, stdout);
 
+    fprintf(stdout, "\n--- Überladungs-Prüfungen ---\n");
+    Überladung_Prüfer überladung_pr = überladung_prüfer();
+    überladung_prüfer_alle_prüfungen_ausführen(&schöpfer, &überladung_pr, stdout);
+
     fprintf(stdout, "\n--- Selbstwahrnehmung-Prüfungen ---\n");
     Selbst_Prüfer selbst_pr = selbst_prüfer();
     selbst_prüfer_alle_prüfungen_ausführen(&schöpfer, &selbst_pr, stdout);
@@ -218,6 +223,7 @@ int main(void)
         fremd_pr.prüfungen_ausgeführt +
         rw_pr.prüfungen_ausgeführt +
         poly_pr.prüfungen_ausgeführt +
+        überladung_pr.prüfungen_ausgeführt +
         selbst_pr.prüfungen_ausgeführt +
         ez_pr.prüfungen_ausgeführt +
         sl_pr.prüfungen_ausgeführt +
@@ -248,6 +254,7 @@ int main(void)
         fremd_pr.prüfungen_bestanden +
         rw_pr.prüfungen_bestanden +
         poly_pr.prüfungen_bestanden +
+        überladung_pr.prüfungen_bestanden +
         selbst_pr.prüfungen_bestanden +
         ez_pr.prüfungen_bestanden +
         sl_pr.prüfungen_bestanden +

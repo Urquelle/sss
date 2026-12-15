@@ -1,0 +1,95 @@
+## Beispielprogramm: Funktions- und Operatorüberladung (sss-59j)
+## Aufruf: e/sss d/beispiel_ueberladung.sss
+## Nativ:  e/sss --backend x64 -o e/ueberladung.exe d/beispiel_ueberladung.sss
+##
+## Routinen und Methoden gleichen Namens unterscheiden sich in Anzahl und Typ der Parameter. Gewählt wird,
+## was genau passt; eine Zahl ohne eigenen Typ nimmt den des Parameters an, ist aber als G32 bzw. D64 genauer.
+## Passen mehrere gleich gut, ist der Aufruf mehrdeutig (Fehler). Operatoren laufen weiter über Verträge;
+## ein Typparameter (`MultiplizierbarMit[D64]`) erlaubt einen anderen Typ rechts.
+
+#lade "std/ea.sss"
+#lade "std/kern_import.sss"
+
+## --- Freie Routinen -------------------------------------------------------
+
+Beschreibe || (x | G32) -> Text { ergo »Ganzzahl«. }
+Beschreibe || (x | D64) -> Text { ergo »Kommazahl«. }
+Beschreibe || (x | Text) -> Text { ergo »Text«. }
+Beschreibe || (x | G32; y | G32) -> Text { ergo »zwei Ganzzahlen«. }
+
+## Standardwerte füllen auf, passen aber schlechter als ein Aufruf ohne Auffüllen
+Rahmen || (breite | G32) -> G32 { ergo breite. }
+Rahmen || (breite | G32; rand | G32 = 4) -> G32 { ergo breite + 2 * rand. }
+
+## --- Methoden -------------------------------------------------------------
+
+Vek || schablone
+{
+    x, y | D64.
+}
+
+impl Vek
+{
+    Neu || (x | D64; y | D64) -> Ego { ergo { /x = x; /y = y }. }
+    Neu || (beide | D64) -> Ego { ergo { /x = beide; /y = beide }. }
+
+    Schiebe || (*ego; d | D64) { ego/x += d. ego/y += d. }
+    Schiebe || (*ego; dx | D64; dy | D64) { ego/x += dx. ego/y += dy. }
+}
+
+## --- Operatoren -----------------------------------------------------------
+
+impl StdKern/Addierbar für Vek
+{
+    Addiere || (*ego; andere | *Vek) -> Vek { ergo Vek/Neu(ego/x + andere/x; ego/y + andere/y). }
+}
+
+impl StdKern/Negierbar für Vek
+{
+    Negiere || (*ego) -> Vek { ergo Vek/Neu(-ego/x; -ego/y). }
+}
+
+## Vek * D64: skaliert
+impl StdKern/MultiplizierbarMit[D64] für Vek
+{
+    Ausgabe | typ = Vek.
+    MultipliziereMit || (*ego; faktor | D64) -> Vek { ergo Vek/Neu(ego/x * faktor; ego/y * faktor). }
+}
+
+## Vek * Vek: Skalarprodukt
+impl StdKern/MultiplizierbarMit[Vek] für Vek
+{
+    Ausgabe | typ = D64.
+    MultipliziereMit || (*ego; andere | Vek) -> D64 { ergo ego/x * andere/x + ego/y * andere/y. }
+}
+
+impl StdKern/GleichMit[D64] für Vek
+{
+    IstGleichMit || (*ego; wert | D64) -> Bool { ergo ego/x == wert ∧ ego/y == wert. }
+}
+
+Ausführen || ()
+{
+    AusgabeZeile(»{} / {} / {} / {}«; Beschreibe(1); Beschreibe(1,5); Beschreibe(»a«); Beschreibe(1; 2)).
+    AusgabeZeile(»Rahmen: {} und {}«; Rahmen(10); Rahmen(10; 1)).
+
+    ## Eine überladene Routine als Wert: der erwartete Typ wählt
+    f | (D64) -> Text = Beschreibe.
+    AusgabeZeile(»als Wert: {}«; f(2,0)).
+
+    a | Vek = Vek/Neu(1,0; 2,0).
+    b | Vek = Vek/Neu(3,0).
+    a/Schiebe(1,0).
+    a/Schiebe(1,0; 0,0).
+    AusgabeZeile(»a = ({}; {}), b = ({}; {})«; a/x; a/y; b/x; b/y).
+
+    c |= a + b.
+    d |= a * 2,0.
+    e |= a * b.
+    g |= -a.
+    AusgabeZeile(»a + b = ({}; {}), a * 2 = ({}; {}), a * b = {}, -a = ({}; {})«; c/x; c/y; d/x; d/y; e; g/x; g/y).
+
+    a += b.
+    a *= 0,5.
+    AusgabeZeile(»nach += und *=: ({}; {}), a == 3: {}«; a/x; a/y; a == 3,0).
+}

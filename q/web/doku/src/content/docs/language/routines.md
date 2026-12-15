@@ -69,6 +69,52 @@ not visible to it. `umgebung` is the one in effect at the call, so
 `wirt | *dyn Speicherwirt = umgebung/speicherwirt` follows `mit umgebung/speicherwirt`
 (see [The context](../context/)).
 
+## Overloading
+
+Routines and methods with the same name may share a scope when their parameter lists differ. The
+call picks the one whose parameter types fit the arguments exactly.
+
+```sss
+Beschreibe || (x | G32) -> Text { ergo »Ganzzahl«. }
+Beschreibe || (x | D64) -> Text { ergo »Kommazahl«. }
+Beschreibe || (x | Text) -> Text { ergo »Text«. }
+
+Vek || schablone
+{
+    x, y | D64.
+}
+
+impl Vek
+{
+    Neu || (x | D64; y | D64) -> Ego { ergo { /x = x; /y = y }. }
+    Neu || (beide | D64) -> Ego { ergo { /x = beide; /y = beide }. }
+}
+
+Probe || () -> Text
+{
+    p | Vek = Vek/Neu(3,0).                   ## the one-parameter Neu
+    ergo Beschreibe(p/x).                     ## a D64, so the D64 overload: »Kommazahl«
+}
+```
+
+- Only the number and types of the **parameters** tell overloads apart, not the result and not the
+  parameter names. Two routines with the same parameter types are an error (E0015).
+- An argument of exactly the parameter type fits best. A number without a type of its own adapts to
+  any number parameter, but fits its natural type best: `1` is a `G32`, `1,5` a `D64`. So
+  `Beschreibe(1)` picks the `G32` overload. Values widen as everywhere else, so `klein | N8` also
+  fits `G32` and `D64`; with only those two overloads `Beschreibe(klein)` is ambiguous. A call that
+  has default values filled in fits worse than one that needs none, and a variadic routine fits
+  worse than a fixed one.
+- If several overloads fit equally well the call is ambiguous (an error that names them); if none
+  fits, the message names the argument types and the overloads there are.
+- An overloaded routine used as a value needs the expected type to pick one:
+  `f | (D64) -> Text = Beschreibe.` An unannotated `f |= Beschreibe.` is an error.
+- Overloads of methods live in one `impl` (also generic ones). In `impl … für …` the contract fixes
+  the signature, so there they do not apply. Foreign (`fremd`), `#export` and generic (`?T`)
+  routines are not overloaded.
+- Across modules: an `#import` without a name brings the overloads of the module along, and
+  your own file may add more to the same name. Two modules defining the same name clash.
+
 ## Propagating errors and cleaning up
 
 `oder_ergo` returns early when the last result is an error variant. `final` blocks run on every

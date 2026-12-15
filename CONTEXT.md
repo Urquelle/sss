@@ -78,6 +78,10 @@ Nominale Schnittstellen (`vertrag` statt `merkmal`) mit Pflicht-/Default-Methode
 **Generics (`[T]`) & Typ-Aliase (`typ`)**:
 Kontextfreie generische Typen (`Option[T]`, `Feld[T; N | N64]`), generische Routinen mit `?`-Markierungen (`Tausche || (a | *?T; b | *T)`, Schranke `?T | Vertrag`, Typ als Argument `?T | typ`), Standard-Typparametern, `wobei` an `impl`-Blöcken, Definition-Site-Prüfung, Monomorphisierung sowie konkrete und generische Typ-Aliase (`Ganz || typ = G32.`).
 
+**Überladung** (`k/overloading.md`):
+Routinen und Methoden (eines `impl` ohne Vertrag) gleichen Namens im selben Bereich, die sich in Anzahl oder Typ der Parameter unterscheiden. Der Aufruf wählt die Überladung, die genau passt (Literale ohne Typ nehmen den Parametertyp an, passen aber als `G32` bzw. `D64` am besten); mehrere gleich gute Treffer sind ein Fehler. Operatoren bleiben Verträge: `Addierbar`, `Negierbar`, `Gleich` … für gleiche Typen, `MultiplizierbarMit[R]`, `GleichMit[R]` … mit einem anderen Typ rechts (Wert, Ergebnistyp `Ausgabe`); `a += b` ist `a = a + b`. Nicht überladbar: `fremd`, `#export`, generische (`?T`) und Vertrags-`impl`-Methoden.
+_Avoid_: `operator`-Syntax, Mehrfachdefinition, Ad-hoc-Polymorphie
+
 **Routinenwert**:
 Eine Routine als Wert vom Typ `(G32) -> G32`: Variable, Parameter, Feld oder Rückgabe. Wie `*T` nie leer; optional als `Option[(…) -> …]` (genau ein Wort). Standardwerte von Parametern gelten beim Aufruf über den Wert nicht. Noch keine Werte: generische, variadische, Methoden und Routinen mit mehreren Rückgabewerten.
 _Avoid_: Funktionszeiger, Closure, Lambda

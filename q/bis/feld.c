@@ -271,6 +271,32 @@ bis_feld_leeren(BIS_feld_t* feld)
 }
 
 void
+bis_feld_kürzen(BIS_feld_t* feld, g32 anzahl)
+{
+    if (feld == NULL || anzahl < 0)
+    {
+        return;
+    }
+
+    // Die Blöcke bleiben hängen und werden beim nächsten Anfügen wiederverwendet (wie bei `bis_feld_leeren`)
+    while (feld->anzahl > anzahl && feld->ende != NULL)
+    {
+        BIS_feld_block_t* block = feld->ende;
+        if (block->anzahl == 0)
+        {
+            if (block->vorgänger == NULL)
+            {
+                break;
+            }
+            feld->ende = block->vorgänger;
+            continue;
+        }
+        block->anzahl -= 1;
+        feld->anzahl -= 1;
+    }
+}
+
+void
 bis_feld_ausgeben(BIS_speicher_t* speicher, BIS_feld_t* feld, FILE* ausgabe, Feld_Element_Ausgabe* element_ausgabe)
 {
     fprintf(ausgabe, "\n----- Feld Ausgabe -----\n");

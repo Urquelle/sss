@@ -102,6 +102,66 @@ Selbe || (a | Punkt; b | Punkt) -> Bool
 }
 ```
 
+## Operators
+
+The operators work on a `schablone` through contracts of the standard library; there is no
+`operator` syntax. With the same type left and right:
+
+| Operator | Contract | Method |
+| --- | --- | --- |
+| `+` `-` `*` `:` `%` | `Addierbar`, `Subtrahierbar`, `Multiplizierbar`, `Dividierbar`, `Modulierbar` | `Addiere`, `Subtrahiere`, `Multipliziere`, `Dividiere`, `Modulo` (`(*ego; andere \| *Ego) -> Ego`) |
+| unary `-` | `Negierbar` | `Negiere(*ego) -> Ego` |
+| `==` `!=` | `Gleich` | `IstGleich` |
+| `<` `<=` `>` `>=` | `Ordnung` | `Vergleiche` |
+
+`a += b` (also `-=`, `*=`, `:=`, `%=`) on a `schablone` means `a = a + b` and so uses the same
+operator. The left side is evaluated twice, so it must be a name, field, index or `*pointer` of
+such parts.
+
+For another type on the right, the contract takes the right type as a parameter: `AddierbarMit[R]`,
+`SubtrahierbarMit[R]`, `MultiplizierbarMit[R]`, `DividierbarMit[R]`, `ModulierbarMit[R]`
+(`…Mit[R]` with `AddiereMit`, … and an associated type `Ausgabe` for the result),
+`GleichMit[R]` (`IstGleichMit`) and `OrdnungMit[R]` (`VergleicheMit`). The right operand is passed
+as a value. A type may have one `impl` per right type; a number without a type of its own adapts
+to `R`.
+
+```sss
+MultiplizierbarMit[R] || vertrag
+{
+    Ausgabe | typ.
+    MultipliziereMit || (*ego; andere | R) -> Ego/Ausgabe.
+}
+
+Vek || schablone
+{
+    x, y | D64.
+}
+
+## vek * 2,0 scales
+impl MultiplizierbarMit[D64] für Vek
+{
+    Ausgabe | typ = Vek.
+    MultipliziereMit || (*ego; faktor | D64) -> Vek { ergo { /x = ego/x * faktor; /y = ego/y * faktor }. }
+}
+
+## vek * vek is the dot product
+impl MultiplizierbarMit[Vek] für Vek
+{
+    Ausgabe | typ = D64.
+    MultipliziereMit || (*ego; andere | Vek) -> D64 { ergo ego/x * andere/x + ego/y * andere/y. }
+}
+
+Probe || (a | Vek; b | Vek) -> D64
+{
+    skaliert | Vek = a * 2.
+    ergo skaliert * b.
+}
+```
+
+The type on the **left** decides: `2,0 * vek` has no counterpart, since an `impl` for a built-in
+type would break the orphan rule. Operators on generic parameters (`T | Addierbar`) use the
+contracts for the same type only.
+
 ## Generics
 
 ```sss

@@ -3324,6 +3324,50 @@ senker_ausdruck_an_stelle_senken(SPF_senker_t* s, SYN_knoten_t* knoten)
             {
                 return senker_lwert_adresse(s, innen);
             }
+            if (op_art == AST_AUSDRUCK_UNÄR_MINUS && knoten->ausdruck->unär.operator_methode != NULL)
+            {
+                // `-x` auf einer Schablone: `Negierbar/Negiere(&x)` (sss-59j)
+                SEM_symbol_t* op_sym = knoten->ausdruck->unär.operator_methode;
+                SPF_senker_symbol_eintrag_t* mod =
+                    senker_modul_symbol_suchen(s, op_sym, knoten->ausdruck->unär.operator_methode_name);
+                g32 rid = (mod != NULL) ? mod->routine_id : SPF_IR_ROUTINE_UNGÜLTIG;
+                if (rid == SPF_IR_ROUTINE_UNGÜLTIG)
+                {
+                    SPF_ir_routine_t* r = spf_ir_routine_suchen(s->modul, knoten->ausdruck->unär.operator_methode_name);
+                    if (r != NULL) rid = r->id;
+                }
+                if (rid != SPF_IR_ROUTINE_UNGÜLTIG)
+                {
+                    SPF_ir_routine_t* zr = bis_sf_element(&s->modul->routinen, (n64)rid);
+                    SEM_datentyp_t* p0 = (op_sym->datentyp != NULL && bis_feld_anzahl(op_sym->datentyp->routine.parameter) >= 1)
+                        ? *(SEM_datentyp_t**)bis_feld_zgr_element(op_sym->datentyp->routine.parameter, 0) : NULL;
+                    g32 wert = (p0 != NULL && p0->art == SPF_DATENTYP_ART_ZEIGER && innen->datentyp != NULL &&
+                                innen->datentyp->art != SPF_DATENTYP_ART_ZEIGER)
+                        ? senker_lwert_adresse(s, innen) : senker_ausdruck_senken(s, innen);
+                    if (wert == SPF_IR_WERT_UNGÜLTIG) wert = senker_ausdruck_senken(s, innen);
+                    g32 arg_start = (g32)bis_sf_anzahl(&s->aktuelle_routine->aufruf_argumente);
+                    bis_sf_hinzufügen(s->speicher, &s->aktuelle_routine->aufruf_argumente, wert);
+                    g32 sicher_slot = senker_ist_aggregat(knoten->datentyp)
+                        ? senker_emit_alloka(s, senker_datentyp_größe(knoten->datentyp))
+                        : SPF_IR_WERT_UNGÜLTIG;
+                    SPF_ir_anweisung_t call = {
+                        .op = SPF_IR_OP_AUFRUF,
+                        .typ = zr->rückgabe_typ,
+                        .op1 = SPF_IR_WERT_UNGÜLTIG,
+                        .op2 = SPF_IR_WERT_UNGÜLTIG,
+                        .ganz_wert = rid,
+                        .arg_start = arg_start,
+                        .arg_anzahl = 1,
+                    };
+                    g32 res = senker_emit(s, call, zr->rückgabe_typ != SPF_IR_TYP_EINHEIT);
+                    if (sicher_slot != SPF_IR_WERT_UNGÜLTIG && res != SPF_IR_WERT_UNGÜLTIG)
+                    {
+                        senker_emit_kopieren(s, sicher_slot, res, senker_datentyp_größe(knoten->datentyp));
+                        res = sicher_slot;
+                    }
+                    return res;
+                }
+            }
             if (op_art == AST_AUSDRUCK_UNÄR_DEREF)
             {
                 g32 zgr = senker_ausdruck_senken(s, innen);
@@ -3400,8 +3444,15 @@ senker_ausdruck_an_stelle_senken(SPF_senker_t* s, SYN_knoten_t* knoten)
                     if (lval == SPF_IR_WERT_UNGÜLTIG) lval = senker_ausdruck_senken(s, lk);
 
                     g32 rval = (p1 != NULL && p1->art == SPF_DATENTYP_ART_ZEIGER && rk->datentyp != NULL && rk->datentyp->art != SPF_DATENTYP_ART_ZEIGER)
-                        ? senker_lwert_adresse(s, rk) : senker_ausdruck_senken(s, rk);
+                        ? senker_lwert_adresse(s, rk)
+                        : ((p1 != NULL && p1->art != SPF_DATENTYP_ART_ZEIGER)
+                            ? senker_ausdruck_mit_zieltyp_senken(s, rk, p1) // `…Mit[R]`: R als Wert
+                            : senker_ausdruck_senken(s, rk));
                     if (rval == SPF_IR_WERT_UNGÜLTIG) rval = senker_ausdruck_senken(s, rk);
+                    if (p1 != NULL && p1->art != SPF_DATENTYP_ART_ZEIGER && bis_sf_anzahl(&zr->parameter_typen) > 1)
+                    {
+                        rval = senker_wert_anpassen(s, rval, bis_sf_wert(&zr->parameter_typen, 1));
+                    }
 
                     g32 arg_start = (g32)bis_sf_anzahl(&s->aktuelle_routine->aufruf_argumente);
                     bis_sf_hinzufügen(s->speicher, &s->aktuelle_routine->aufruf_argumente, lval);
@@ -6757,6 +6808,12 @@ senker_asb_deklarationen_registrieren(SPF_senker_t* s, SYN_asb_t* asb, BIS_text_
 
             // Gleiche C-Namen in zwei Bereichen brauchen verschiedene IR-Namen
             BIS_text_t voll_name = kurz_name;
+            if (sym != NULL && sym->ist_überladen && sym->datentyp != NULL)
+            {
+                // Überladene Routinen unterscheiden sich im IR durch ihre Parametertypen (sss-59j)
+                voll_name = sem_texte_verbinden(s->speicher, kurz_name,
+                    sem_überladung_parameter_text(s->speicher, sym->datentyp));
+            }
             if (dekl->deklaration->ist_fremd_bereich)
             {
                 BIS_text_t bereich = dekl->deklaration->fremd_bibliothek;

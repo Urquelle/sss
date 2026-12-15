@@ -459,6 +459,8 @@ struct SYN_ausdruck_t
         {
             g32 op;
             Syn_Ausdruck* ausdruck;
+            SEM_symbol_t* operator_methode; // `-x` auf einer Schablone: `Negierbar/Negiere`
+            BIS_text_t operator_methode_name;
         } unär;
 
         struct

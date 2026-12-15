@@ -45,6 +45,8 @@ void* bis_feld_zgr_element(BIS_feld_t feld, g32 index);
 g32 bis_feld_g32_element(BIS_feld_t feld, g32 index);
 BIS_feld_block_t* bis_feld_anpassen_falls_nötig(BIS_speicher_t* speicher, BIS_feld_t* feld);
 void bis_feld_leeren(BIS_feld_t* feld);
+// Entfernt Elemente vom Ende, bis nur `anzahl` bleiben
+void bis_feld_kürzen(BIS_feld_t* feld, g32 anzahl);
 g32 bis_feld_anzahl(BIS_feld_t feld);
 BIS_feld_block_t* bis_feld_block(BIS_speicher_t* speicher, g32 element_größe);
 void* bis_feld_block_zgr_hinzufügen(BIS_speicher_t* speicher, BIS_feld_block_t* block, void* element);

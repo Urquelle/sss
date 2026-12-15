@@ -48,6 +48,17 @@ static void sem_ergo_weiterreichen(BIS_speicher_t* speicher, SEM_t* semantik, co
     BIS_feld_t einträge, const SEM_datentyp_t* aufruf_dt, g32 werte, SPF_spanne_t spanne);
 static w32 sem_konstante_ganzzahl_auswerten(SYN_knoten_t* knoten, g64* erg);
 static void sem_routine_signatur_vorbereiten(BIS_speicher_t* speicher, SEM_t* semantik, SEM_symbol_t* symbol, Syn_Deklaration* knoten);
+static w32 sem_überladung_möglich(const SEM_symbol_t* vorhanden, SYN_knoten_t* dekl);
+static SEM_symbol_t* sem_überladung_anhängen(BIS_speicher_t* speicher, SEM_t* semantik, SEM_symbol_t* kopf, const SEM_symbol_t* neu);
+static void sem_überladungen_prüfen(BIS_speicher_t* speicher, SEM_t* semantik);
+static w32 sem_überladung_auflösen(BIS_speicher_t* speicher, SEM_t* semantik, SYN_knoten_t* knoten);
+static void sem_methode_überladung_eintragen(BIS_speicher_t* speicher, SEM_t* semantik, SEM_impl_eintrag_t* imp, SEM_impl_methode_t* neu);
+static SEM_impl_methode_t* sem_methode_überladung_wählen(BIS_speicher_t* speicher, SEM_t* semantik, SYN_knoten_t* knoten,
+    SEM_impl_eintrag_t* imp, SEM_impl_methode_t* gefunden, g32 versatz);
+static g32 sem_operator_gemischt_versuchen(BIS_speicher_t* speicher, SEM_t* semantik, SYN_knoten_t* knoten,
+    const char* mv_name, const char* mm_name, w32 negieren, g32 vgl_op);
+static w32 sem_zusammengesetzte_zuweisung_umschreiben(BIS_speicher_t* speicher, SEM_t* semantik, SYN_knoten_t* knoten);
+static void sem_überladung_als_wert_wählen(BIS_speicher_t* speicher, SEM_t* semantik, SYN_knoten_t* ziel, SEM_datentyp_t* erwartet);
 static w32 sem_ist_format_signatur(BIS_feld_t parameter);
 static w32 sem_ist_feste_zahl(SEM_datentyp_t* dt);
 static void sem_untypisiert_umtypen(
@@ -951,6 +962,7 @@ sem_starten(SPF_schöpfer_t* schöpfer, SEM_t* semantik, w32 mit_hauptmethode)
     sem_umgebung_typ_synthetisieren(schöpfer->pspeicher, semantik);
     // Pass 2b: Routine-Signaturen & impl-Signaturen vor Ruempfen aufloesen
     sem_routine_signaturen_analysieren(schöpfer->pspeicher, semantik);
+    sem_überladungen_prüfen(schöpfer->pspeicher, semantik);
     sem_alle_impls_vorbereiten(schöpfer->pspeicher, semantik);
     semantik->impl_vorbereitungen -= 1;
     if (semantik->impl_vorbereitungen == 0 && semantik->impl_ausstehend > 0)
@@ -1102,7 +1114,19 @@ sem_import_symbole_übernehmen(
             continue;
         }
 
-        sem_registrieren_symbol(speicher, semantik, semantik->zone, symbol->name, symbol);
+        SEM_symbol_t* eigenes = sem_registrieren_symbol(speicher, semantik, semantik->zone, symbol->name, symbol);
+        if (eigenes != NULL && eigenes->ist_überladen)
+        {
+            // Die Kette gehört dem Modul: eine eigene Überladung des Importeurs darf sie nicht verlängern
+            SEM_symbol_t* ende = eigenes;
+            for (SEM_symbol_t* s = eigenes->überladung_nächste; s != NULL; s = s->überladung_nächste)
+            {
+                SEM_symbol_t* kopie = speicher->Anfordern(speicher, sizeof(SEM_symbol_t));
+                *kopie = *s;
+                ende->überladung_nächste = kopie;
+                ende = kopie;
+            }
+        }
     }
 }
 
@@ -1290,6 +1314,15 @@ sem_deklarationen_registrieren(BIS_speicher_t* speicher, SEM_t* semantik)
                     symbol.knoten = dekl_knoten;
 
                     SEM_symbol_t* reg = sem_registrieren_symbol(speicher, semantik, ziel_zone, name, &symbol);
+                    if (reg == NULL)
+                    {
+                        // Gleicher Name wie eine andere Routine: eine Überladung (sss-59j)
+                        SEM_symbol_t* kopf = spf_sem_zone_symbol_suchen(ziel_zone, name, false);
+                        if (sem_überladung_möglich(kopf, dekl_knoten))
+                        {
+                            reg = sem_überladung_anhängen(speicher, semantik, kopf, &symbol);
+                        }
+                    }
                     if (reg == NULL)
                     {
                         spf_diagnostik_melden_fehler_bezeichner_bereits_vorhanden(
@@ -4725,6 +4758,7 @@ sem_binär_ergebnis_typ(SEM_t* semantik, SEM_datentyp_t* links, SEM_datentyp_t* 
 }
 
 #include "spf/semantik_einbettung.c"
+#include "spf/semantik_überladung.c"
 #include "spf/semantik_mit.c"
 #include "spf/semantik_fremd.c"
 #include "spf/semantik_selbst.c"
@@ -5353,6 +5387,13 @@ sem_ausdruck_analysieren(
     semantik->zone = aufrufer_zone;
 
     if ((ziel->art == AST_KNOTEN_AUSDRUCK_BEZEICHNER || ziel->art == AST_KNOTEN_AUSDRUCK_EIGENSCHAFT) &&
+        !ziel->ist_aufruf_ziel && ziel->symbol != NULL && ziel->symbol->art == SYM_ROUTINE &&
+        ziel->symbol->ist_überladen)
+    {
+        sem_überladung_als_wert_wählen(speicher, semantik, ziel, erwarteter_datentyp);
+    }
+
+    if ((ziel->art == AST_KNOTEN_AUSDRUCK_BEZEICHNER || ziel->art == AST_KNOTEN_AUSDRUCK_EIGENSCHAFT) &&
         sem_ist_feste_zahl(erwarteter_datentyp))
     {
         sem_untypisiert_umtypen(speicher, semantik, ziel, erwarteter_datentyp, false);
@@ -5930,7 +5971,21 @@ sem_ausdruck_analysieren_kern(
             {
                 case AST_AUSDRUCK_UNÄR_MINUS:
                 {
-                    if (!sem_datentyp_ist_arithmetisch(operand->datentyp))
+                    // Schablone oder Variante: `Negierbar/Negiere` (sss-59j)
+                    SEM_impl_eintrag_t* neg_imp = NULL;
+                    SEM_impl_methode_t* neg_m = (operand->datentyp->art == SPF_DATENTYP_ART_SCHABLONE ||
+                                                 operand->datentyp->art == SPF_DATENTYP_ART_VARIANTE)
+                        ? sem_vertrag_methode_nach_name_suchen(
+                              speicher, semantik, operand->datentyp, bis_text("Negierbar"), NULL, false,
+                              bis_text("Negiere"), &neg_imp)
+                        : NULL;
+                    if (neg_m != NULL && neg_m->symbol != NULL && neg_m->symbol->datentyp != NULL)
+                    {
+                        ausdruck->unär.operator_methode = neg_m->symbol;
+                        ausdruck->unär.operator_methode_name = neg_m->ir_name;
+                        knoten->datentyp = neg_m->symbol->datentyp->routine.rückgabe;
+                    }
+                    else if (!sem_datentyp_ist_arithmetisch(operand->datentyp))
                     {
                         spf_diagnostik_melden_fehler_arithmetischen_datentyp_erwartet(
                             speicher, semantik->diagnostik, operand->spanne);
@@ -6066,23 +6121,48 @@ sem_ausdruck_analysieren_kern(
             {
                 const char* v_name = NULL;
                 const char* m_name = NULL;
+                const char* mv_name = NULL; // Vertrag mit der Art des rechten Operanden (`…Mit[R]`), sss-59j
+                const char* mm_name = NULL;
                 w32 negieren = false;
                 g32 vgl_op = 0;
 
                 switch (ausdruck->binär.op)
                 {
-                    case AST_AUSDRUCK_BINÄR_ADDITION:       v_name = "Addierbar";       m_name = "Addiere"; break;
-                    case AST_AUSDRUCK_BINÄR_SUBTRAKTION:    v_name = "Subtrahierbar";   m_name = "Subtrahiere"; break;
-                    case AST_AUSDRUCK_BINÄR_MULTIPLIKATION: v_name = "Multiplizierbar"; m_name = "Multipliziere"; break;
-                    case AST_AUSDRUCK_BINÄR_DIVISION:       v_name = "Dividierbar";     m_name = "Dividiere"; break;
-                    case AST_AUSDRUCK_BINÄR_GLEICH:         v_name = "Gleich";          m_name = "IstGleich"; break;
-                    case AST_AUSDRUCK_BINÄR_UNGLEICH:       v_name = "Gleich";          m_name = "IstGleich"; negieren = true; break;
+                    case AST_AUSDRUCK_BINÄR_ADDITION:
+                        v_name = "Addierbar"; m_name = "Addiere"; mv_name = "AddierbarMit"; mm_name = "AddiereMit"; break;
+                    case AST_AUSDRUCK_BINÄR_SUBTRAKTION:
+                        v_name = "Subtrahierbar"; m_name = "Subtrahiere"; mv_name = "SubtrahierbarMit"; mm_name = "SubtrahiereMit"; break;
+                    case AST_AUSDRUCK_BINÄR_MULTIPLIKATION:
+                        v_name = "Multiplizierbar"; m_name = "Multipliziere"; mv_name = "MultiplizierbarMit"; mm_name = "MultipliziereMit"; break;
+                    case AST_AUSDRUCK_BINÄR_DIVISION:
+                        v_name = "Dividierbar"; m_name = "Dividiere"; mv_name = "DividierbarMit"; mm_name = "DividiereMit"; break;
+                    case AST_AUSDRUCK_BINÄR_MODULO:
+                        v_name = "Modulierbar"; m_name = "Modulo"; mv_name = "ModulierbarMit"; mm_name = "ModuloMit"; break;
+                    case AST_AUSDRUCK_BINÄR_GLEICH:
+                        v_name = "Gleich"; m_name = "IstGleich"; mv_name = "GleichMit"; mm_name = "IstGleichMit"; break;
+                    case AST_AUSDRUCK_BINÄR_UNGLEICH:
+                        v_name = "Gleich"; m_name = "IstGleich"; mv_name = "GleichMit"; mm_name = "IstGleichMit";
+                        negieren = true; break;
                     case AST_AUSDRUCK_BINÄR_KLEINER:
                     case AST_AUSDRUCK_BINÄR_KLEINER_GLEICH:
                     case AST_AUSDRUCK_BINÄR_GRÖẞER:
                     case AST_AUSDRUCK_BINÄR_GRÖẞER_GLEICH:
-                        v_name = "Ordnung"; m_name = "Vergleiche"; vgl_op = ausdruck->binär.op; break;
+                        v_name = "Ordnung"; m_name = "Vergleiche"; mv_name = "OrdnungMit"; mm_name = "VergleicheMit";
+                        vgl_op = ausdruck->binär.op; break;
                     default: break;
+                }
+
+                // Anderer Typ rechts: erst der Vertrag mit Typparameter (`MultiplizierbarMit[D32] für Vek2`)
+                if (mv_name != NULL && links->datentyp->art != SPF_DATENTYP_ART_GENERIK_PARAM &&
+                    Datentyp_Gültig(rechts->datentyp) &&
+                    !sem_datentyp_ist_gleich_nominal(links->datentyp, rechts->datentyp))
+                {
+                    g32 gemischt = sem_operator_gemischt_versuchen(
+                        speicher, semantik, knoten, mv_name, mm_name, negieren, vgl_op);
+                    if (gemischt != 0)
+                    {
+                        break;
+                    }
                 }
 
                 if (v_name != NULL)
@@ -6142,6 +6222,32 @@ sem_ausdruck_analysieren_kern(
                             : op_m->symbol->datentyp->routine.rückgabe;
                         break;
                     }
+                }
+
+                // Gleicher Typ links und rechts, aber nur ein Vertrag mit Typparameter (`MultiplizierbarMit[Vek]`)
+                if (mv_name != NULL && links->datentyp->art != SPF_DATENTYP_ART_GENERIK_PARAM &&
+                    Datentyp_Gültig(rechts->datentyp) &&
+                    sem_operator_gemischt_versuchen(speicher, semantik, knoten, mv_name, mm_name, negieren, vgl_op) != 0)
+                {
+                    break;
+                }
+
+                // Nichts passt: sagen, was fehlt (eine Schablone hat keine eingebauten Operatoren)
+                if (v_name != NULL && links->datentyp->art == SPF_DATENTYP_ART_SCHABLONE &&
+                    Datentyp_Gültig(rechts->datentyp))
+                {
+                    BIS_text_t text = sem_texte_verbinden(speicher, bis_text("Für den Operator fehlt ein 'impl' auf '"),
+                        sem_typ_kurzname(speicher, links->datentyp));
+                    text = sem_texte_verbinden(speicher, text, bis_text("': '"));
+                    text = sem_texte_verbinden(speicher, text, bis_text((char*)v_name));
+                    text = sem_texte_verbinden(speicher, text, bis_text("' für gleiche Typen oder '"));
+                    text = sem_texte_verbinden(speicher, text, bis_text((char*)mv_name));
+                    text = sem_texte_verbinden(speicher, text, bis_text("[R]' für den Typ '"));
+                    text = sem_texte_verbinden(speicher, text, sem_typ_kurzname(speicher, rechts->datentyp));
+                    text = sem_texte_verbinden(speicher, text, bis_text("' rechts."));
+                    spf_diagnostik_melden_fehler_generik(speicher, semantik->diagnostik, knoten->spanne, text);
+                    knoten->datentyp = semantik->typen.ungültig;
+                    break;
                 }
             }
 
@@ -6655,6 +6761,12 @@ sem_ausdruck_analysieren_kern(
                         }
                         if (gef_m != NULL && gef_m->symbol != NULL)
                         {
+                            gef_m = sem_methode_überladung_wählen(speicher, semantik, knoten, gef_imp, gef_m, 0);
+                            if (gef_m == NULL)
+                            {
+                                knoten->datentyp = semantik->typen.ungültig;
+                                return;
+                            }
                             SEM_datentyp_t* mdt = gef_m->symbol->datentyp;
                             g32 p_anz = bis_feld_anzahl(mdt->routine.parameter);
                             g32 arg_anz = bis_feld_anzahl(ausdruck->aufruf.argumente);
@@ -6707,6 +6819,12 @@ sem_ausdruck_analysieren_kern(
                         }
                         if (gef_m != NULL && gef_m->symbol != NULL && gef_m->ist_methode)
                         {
+                            gef_m = sem_methode_überladung_wählen(speicher, semantik, knoten, gef_imp, gef_m, 1);
+                            if (gef_m == NULL)
+                            {
+                                knoten->datentyp = semantik->typen.ungültig;
+                                return;
+                            }
                             SEM_datentyp_t* mdt = gef_m->symbol->datentyp;
                             if (sem_selbst_eingebaut(gef_m->symbol) == SYN_EINGEBAUT_WERKBANK_ABONNIERE)
                             {
@@ -6761,6 +6879,11 @@ sem_ausdruck_analysieren_kern(
             }
 
             sem_ausdruck_analysieren(speicher, semantik, basis, NULL);
+            if (!sem_überladung_auflösen(speicher, semantik, knoten))
+            {
+                knoten->datentyp = semantik->typen.ungültig;
+                return;
+            }
 
             // Explizite skalare Typumwandlung: `n8(x)`, `g64(x)`, `n64(x)`, `d64(x)`, `bool(x)`
             if (basis != NULL && basis->symbol != NULL && basis->symbol->art == SYM_DATENTYP &&
@@ -8490,6 +8613,18 @@ sem_anweisung_analysieren_kern(
 
             sem_ausdruck_analysieren(speicher, semantik, links, NULL);
             SEM_datentyp_t* erwartet = NULL;
+
+            if (Datentyp_Gültig(links->datentyp) &&
+                (links->datentyp->art == SPF_DATENTYP_ART_SCHABLONE || links->datentyp->art == SPF_DATENTYP_ART_VARIANTE) &&
+                anweisung->zuweisung.op != NULL && anweisung->zuweisung.op->art != SPF_GLIED_ZUWEISUNG)
+            {
+                // `a += b` ruft den überladenen Operator (sss-59j)
+                if (!sem_zusammengesetzte_zuweisung_umschreiben(speicher, semantik, knoten))
+                {
+                    break;
+                }
+                rechts = anweisung->zuweisung.rechts;
+            }
 
             if (Datentyp_Gültig(links->datentyp))
             {

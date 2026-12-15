@@ -61,6 +61,10 @@ struct SEM_symbol_t
     struct SYN_knoten_t* mit_basis; // != NULL: Bezeichner steht für `mit_basis/name`
     w32 ist_platzhalter; // Wertparameter bei der Definitionsprüfung: der Wert ist nur angenommen
     struct SYN_knoten_t* konst_ausdruck; // `Name || …`: der ausgewertete Wert als »#!«-Knoten
+    // Überladung: Routinen gleichen Namens im selben Bereich bilden eine Kette ab dem Symbol im Bereich
+    // (`überladung_nächste`); nur dieses ist im Namensindex eingetragen, die übrigen nur über die Kette erreichbar.
+    struct SEM_symbol_t* überladung_nächste;
+    w32 ist_überladen; // die Kette hat mindestens zwei Glieder: der IR-Name trägt die Parametertypen
 };
 
 SEM_symbol_t* sem_symbol_ungültig(BIS_speicher_t* speicher, SPF_spanne_t spanne, g32 art);

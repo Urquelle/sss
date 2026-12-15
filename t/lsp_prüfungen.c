@@ -1074,6 +1074,21 @@ lsp_prüfer_umbenennen_prüfen(SPF_schöpfer_t* schöpfer, LSP_Prüfer* prüfer)
     roh = qs_lsp_an_stelle(&sp, &server, "prepareRename", wort, "ego/x", 0, NULL);
     ABGELEHNT("Schlüsselwörter");
 
+    // Überladungen sind eine Routine: Umbenennen trifft alle Deklarationen und Aufrufe (sss-59j)
+    const char* über = "file:///virt/umbenennen_ueberladung.sss";
+    qs_lsp_dokument_öffnen(&sp, &server, über, bis_text(
+        "Zeige || (x | G32) -> G32 { ergo x. }\n"
+        "Zeige || (x | D64) -> D64 { ergo x. }\n"
+        "Punkt || schablone { x | G32. }\n"
+        "impl Punkt { Neu || (*ego; a | G32) { } Neu || (*ego; a | D64) { } }\n"
+        "A || () { p | Punkt = { /x = 1 }. a |= Zeige(1). b |= Zeige(1,5). p/Neu(1). p/Neu(1,5). }\n"));
+    UMBENENNEN(über, "Zeige(1,5)", 0, "Anzeige");
+    ERWARTE("Anzeige", "umbenennen_ueberladung.sss:1 ", "umbenennen_ueberladung.sss:2 ",
+        "umbenennen_ueberladung.sss:5 ", "umbenennen_ueberladung.sss:5 ");
+    UMBENENNEN(über, "p/Neu(1,5)", 2, "Neues");
+    ERWARTE("Neues", "umbenennen_ueberladung.sss:4 ", "umbenennen_ueberladung.sss:4 ",
+        "umbenennen_ueberladung.sss:5 ", "umbenennen_ueberladung.sss:5 ");
+
     // Syntaxfehler
     const char* kaputt = "file:///virt/umbenennen_kaputt.sss";
     qs_lsp_dokument_öffnen(&sp, &server, kaputt, bis_text("A || () -> G32 {\n    zahl | G32 = (1 .\n    ergo zahl.\n}\n"));
