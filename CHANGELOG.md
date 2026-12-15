@@ -6,6 +6,11 @@ Das Format orientiert sich an [Keep a Changelog](https://keepachangelog.com/de/1
 
 ## [Unreleased]
 
+### Behoben
+- **`Textwirt/VersucheAnhängenBytes` und `Liste[T]/VersucheAnhängenAlle` (`sss-ixu`, `d/std/text.sss`, `d/std/sammlung/liste.sss`, `q/spf/vm.c`):** Die Prüfung auf Selbstüberlappung beim Anhängen lief zuvor bei jedem Aufruf linear über alle vorhandenen Elemente (`O(n)` je Anhang, insgesamt `O(n²)` — 20.000 Einzelbyte-Anhänge brauchten in der VM rund 65 s). Sie prüft nun nur noch vor echtem Wachstum und in `O(1)` über Zeigerbereich und Versatz (20.000 Anhänge in ~170 ms inkl. Übersetzung). Außerdem vergleicht die VM `SPF_IR_TYP_ZEIGER` bei `<`/`<=`/`>`/`>=` nun wie das x86-64-Backend vorzeichenlos. Regressionsprüfungen in `t/stdlib/text_modul.sss` und `t/stdlib/sammlungen.sss`.
+- **UBSan in `lsp_zeichen_zerlegen` (`sss-tyk`, `q/spf/lsp_korrekturen.c`):** Gepackte UTF-8-Zeichen für den Namensabstand nutzen nun `n32` statt `g32`, sodass 4-Byte-Zeichen (Emojis) beim Linksschieben keinen Vorzeichen-Überlauf mehr auslösen. Regressionsprüfung mit Emoji-Bezeichnern in `t/lsp_prüfungen.c`.
+- **Playground/Wasm `#einbetten`-Schriften (`sss-0bb`, `sss-xnn`):** Bereits mit `5e81784e` über `xcopy /E /I /Y` in `s/wasm.bat`, `daten.json` (Base64) in `s/playground.mjs` sowie `q/web/playground/laden.js` behoben und per `s/wasm_prüfen.mjs` sowie `s/playground_prüfen.mjs` verifiziert.
+
 ## [0.35.0] - 2026-12-15
 
 ### Hinzugefügt

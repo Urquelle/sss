@@ -1891,7 +1891,7 @@ vm_routine_ausführen_kern(
                         default: break;
                     }
                 }
-                else if (spf_ir_typ_ist_vorzeichenlos(op_typ))
+                else if (spf_ir_typ_ist_vorzeichenlos(op_typ) || op_typ == SPF_IR_TYP_ZEIGER)
                 {
                     n64 la = regs[bef->a].n;
                     n64 rb = regs[bef->b].n;

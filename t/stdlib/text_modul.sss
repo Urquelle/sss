@@ -67,11 +67,25 @@ WirtPrüfen || ()
     daten |= inhalt/daten.
     annahme(daten[inhalt/länge] == 0).
 
-    ## Sich selbst anhängen, auch über ein Wachsen hinweg
+    ## Sich selbst anhängen, auch über ein Wachsen hinweg und mit Teiltext-Versatz
     tw/Leeren().
     tw/AnhängenText(»ab«).
     für i | 0..3 { tw/AnhängenText(tw/AlsText()). }
     annahme(tw/AlsText() == »abababababababab«).
+    tw/Leeren().
+    tw/AnhängenText(»0123456789abcdef«).
+    tw/AnhängenText(tw/AlsText()/Teiltext(4; 10)).
+    annahme(tw/AlsText() == »0123456789abcdef456789«).
+    tw/AnhängenText(tw/AlsText()/Teiltext(10; 22)).
+    annahme(tw/AlsText() == »0123456789abcdef456789abcdef456789«).
+
+    ## Viele kleine Anhänge wachsen amortisiert linear statt quadratisch (sss-ixu)
+    lang | Textwirt.
+    final lang/Freigeben().
+    für i | 0..20000 { lang/AnhängenText(»x«). }
+    annahme(lang/länge == 20000 ∧ lang/AlsText()/StartetMit(»xxxx«) ∧ lang/AlsText()/EndetMit(»xxxx«)).
+    lang_daten |= lang/AlsText()/daten.
+    annahme(lang_daten[20000] == 0).
 
     tw/Leeren().
     fehler |= tw/Schreibe(»{} + {} = {:>4}|«; 2; 3; 2 + 3).

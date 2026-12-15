@@ -42,12 +42,25 @@ ListePrüfen || ()
     annahme(weiche l/Hole(1000) { /Etwas(*) => unwahr. /Nichts => wahr. }).
     fehler |= l/VersucheEinfügen(1000; 1).
     annahme(fehler == /UngültigePosition).
-    ## Aus sich selbst anhängen, auch über ein Wachsen hinweg
+    ## Aus sich selbst anhängen, auch über ein Wachsen hinweg und mit Teil-Versatz
     l/AnhängenAlle(l/Sicht()).
     annahme(l/länge == 36 ∧ l[18] == l[0] ∧ l[35] == l[17]).
     summe | N64.
     für x | l { summe += N64(x). }
     annahme(summe == 452).
+
+    selbst | Liste[G32].
+    final selbst/Freigeben().
+    für i | 0..8 { selbst/Anhängen(i). }
+    teil_sicht | []G32 = { /daten = selbst/Sicht()/daten + 3; /länge = 5 }.
+    selbst/AnhängenAlle(teil_sicht).
+    annahme(selbst/länge == 13 ∧ selbst[8] == 3 ∧ selbst[12] == 7).
+    ## Viele kleine AnhängenAlle-Aufrufe wachsen amortisiert linear statt quadratisch (sss-ixu)
+    groß | Liste[G32].
+    final groß/Freigeben().
+    einzel | [1]G32 = { 7 }.
+    für i | 0..10000 { groß/AnhängenAlle(einzel). }
+    annahme(groß/länge == 10000 ∧ groß[0] == 7 ∧ groß[9999] == 7).
 
     ## Ein Element der eigenen Liste anhängen, während sie wächst
     t | Liste[Text].

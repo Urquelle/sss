@@ -114,27 +114,24 @@ impl[T] Liste[T]
     ##* Hängt alle `werte` an; sie dürfen aus der Liste selbst stammen
     VersucheAnhängenAlle || (*ego; werte | []T) -> Fehler
     {
+        wenn werte/länge == 0 { ergo /KeinFehler. }
         ## Wachsen verschiebt den Block: eine Sicht in die eigene Liste als Versatz merken
         aus_mir | Bool = unwahr.
         versatz | N64 = 0.
-        vorher | []T = ego/Sicht().
-        für i | 0..vorher/länge
+        wenn ego/länge > 0 ∧ werte/länge > ego/kapazität - ego/länge
         {
-            wenn vorher/daten + i == werte/daten
+            vorher | []T = ego/Sicht().
+            wenn werte/daten >= vorher/daten ∧ werte/daten < vorher/daten + vorher/länge
             {
-                aus_mir = wahr.
-                versatz = i.
-                raus.
+                versatz = N64(werte/daten - vorher/daten).
+                aus_mir = vorher/daten + versatz == werte/daten.
             }
         }
         ego/VersucheReserviere(ego/länge + werte/länge) oder_ergo.
         block | []T = ego/Block().
         quelle | [*]T = werte/daten.
         wenn aus_mir { quelle = block/daten + versatz. }
-        wenn werte/länge > 0
-        {
-            ElementeVerschieben(block/daten + ego/länge; quelle; werte/länge).
-        }
+        ElementeVerschieben(block/daten + ego/länge; quelle; werte/länge).
         ego/länge += werte/länge.
         ergo /KeinFehler.
     }

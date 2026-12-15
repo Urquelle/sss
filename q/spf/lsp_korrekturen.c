@@ -28,14 +28,14 @@ typedef struct LSP_korrekturen_t
 // --- Ähnliche Namen -----------------------------------------------------------------------------
 
 static g32
-lsp_zeichen_zerlegen(BIS_text_t text, g32* ziel)
+lsp_zeichen_zerlegen(BIS_text_t text, n32* ziel)
 {
     g32 anzahl = 0;
     for (g64 i = 0; i < text.größe && anzahl < LSP_ABSTAND_MAX_ZEICHEN;)
     {
         n8 z = (n8)text.daten[i];
         g32 länge = z < 0x80 ? 1 : (z >> 5) == 0x6 ? 2 : (z >> 4) == 0xE ? 3 : 4;
-        g32 wert = z;
+        n32 wert = z;
         for (g32 k = 1; k < länge && i + k < text.größe; ++k)
         {
             wert = (wert << 8) | (n8)text.daten[i + k];
@@ -50,8 +50,8 @@ lsp_zeichen_zerlegen(BIS_text_t text, g32* ziel)
 static g32
 lsp_namen_abstand(BIS_text_t a, BIS_text_t b, g32* länge_a)
 {
-    g32 x[LSP_ABSTAND_MAX_ZEICHEN];
-    g32 y[LSP_ABSTAND_MAX_ZEICHEN];
+    n32 x[LSP_ABSTAND_MAX_ZEICHEN];
+    n32 y[LSP_ABSTAND_MAX_ZEICHEN];
     g32 n = lsp_zeichen_zerlegen(a, x);
     g32 m = lsp_zeichen_zerlegen(b, y);
     *länge_a = n;

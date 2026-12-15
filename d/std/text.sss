@@ -310,14 +310,13 @@ impl Textwirt
         ## Wachsen verschiebt den Block: eine Sicht in den eigenen Inhalt als Versatz merken
         aus_mir | Bool = unwahr.
         versatz | N64 = 0.
-        vorher | []N8 = ego/Block().
-        für i | 0..ego/länge
+        wenn ego/länge > 0 ∧ bytes/länge >= ego/kapazität - ego/länge
         {
-            wenn vorher/daten + i == bytes/daten
+            vorher | []N8 = ego/Block().
+            wenn bytes/daten >= vorher/daten ∧ bytes/daten < vorher/daten + ego/länge
             {
                 aus_mir = wahr.
-                versatz = i.
-                raus.
+                versatz = N64(bytes/daten - vorher/daten).
             }
         }
         ego/VersucheReserviere(ego/länge + bytes/länge) oder_ergo.

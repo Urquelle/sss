@@ -1413,6 +1413,8 @@ lsp_prüfer_korrekturen_prüfen(SPF_schöpfer_t* schöpfer, LSP_Prüfer* prüfer
         "P || schablone { b | G32. }\nimpl P { Fläche || (*ego) -> G32 { ergo ego/b. } }\n"
         "A || (p | P) -> G32 { ergo p/Flache(). }\n");
     BEHEBT("»Rott« durch »Rot«", "F || variante { Rot. Blau. }\nA || () { f | F = /Rott. }\n");
+    // 4-Byte-UTF-8 (Emoji): darf beim Zerlegen keinen Vorzeichen-Überlauf auslösen (sss-tyk)
+    BEHEBT("»🚀zähler« durch »🚀zähler1«", "A || () -> G32 { 🚀zähler1 | G32 = 1. ergo 🚀zähler. }\n");
 
     // Passendes #lade: Bibliothek, auch über die einbindende Datei
     BEHEBT("#lade \"std/speicher.sss\"",
