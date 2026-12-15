@@ -73,8 +73,10 @@ if !errorlevel! neq 0 (
 if "%RUN_TESTS%"=="1" (
     echo [SSS] Fuehre Testsuite aus...
     "%E%\qs.exe"
-    if !errorlevel! neq 0 (
-        echo [SSS] Testsuite fehlgeschlagen.
+    set "QS_CODE=!errorlevel!"
+    if not "!QS_CODE!"=="0" (
+        rem * -1073741819 ist 0xC0000005 Zugriffsverletzung, -1073740791 ist 0xC0000409 Stapelabbruch *
+        echo [SSS] Testsuite fehlgeschlagen, Exit-Code !QS_CODE!.
         exit /b 1
     )
 )

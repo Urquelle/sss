@@ -17,6 +17,8 @@ static char qs_letzte_meldung[1024];
         int ist_konsole = (ausgabe == stdout); \
         prüfer->prüfungen_ausgeführt += 1; \
         fprintf(ausgabe, "Prüfung läuft: %s ... ", name.daten); \
+        /* Vor der Prüfung leeren: stürzt sie ab, nennt das Protokoll sie trotzdem (Ausgabe in eine Pipe ist vollgepuffert) */ \
+        fflush(ausgabe); \
         Prüfung_Ergebnis _qs_erg = (Ausdruck); \
         if (_qs_erg.erfolg == SSS_ERFOLG) \
         { \
