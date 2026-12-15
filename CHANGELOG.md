@@ -6,6 +6,9 @@ Das Format orientiert sich an [Keep a Changelog](https://keepachangelog.com/de/1
 
 ## [Unreleased]
 
+### Hinzugefügt
+- **Wieland Stufe 1a: Kern, Zustand, Eingabe, Anordnung und Palette (`sss-nlc.5`, `d/std/wieland.sss`, `d/std/wieland/kern.sss`, `anordnung.sss`, `palette.sss`):** Der plattformfreie Kern der Sofortdarstellungs-GUI läuft ohne Fenster und Grafikeinheit (VM, nativ und WebAssembly). `Wieland/Neu`, `BeginneEinzelbild`/`BeendeEinzelbild` mit wachsender Einzelbild-Arena (`Einzelbildarena`, im stationären Einzelbild ohne Anforderung beim Wirt), Kennungen mit `##`/`###` und Kennungsstapel (`Kennungsbereich`), typsicherer persistenter Zustand (`Zustand`, `ZustandMitFreigabe`, `ZustandNeu`, Typprüfung über `Selbst/Info`, Bereinigung nach 30 bzw. 300 Einzelbildern), `Bilddaten`, `TextFormat`, Eingabe mit Treffer- und Fokusprüfung gegen die Rechtecke des vorigen Einzelbilds (Hover, Klick, Doppelklick, Ziehen, Tab/Umschalt+Tab, modale Ebenen mit Fokusfalle und Schleierklick), Scrollbereiche mit Mausrad, ziehbarer Leiste, `ScrolleZu` und `MacheSichtbar`, `Teiler` mit Griff, Wünsche an die Schale (Zeigerform, Zwischenablage, Weckzeit). Die Anordnung kennt `Spalte`, `Zeile` (mit Umbruch), `Stapel`, `Raster`, die Maße `/Passend`, `/Füllen`, `/Anteil`, `/Punkt`, `/Prozent` samt Mindest- und Höchstgrößen, logische Ausrichtung, Außen- und Innenabstände, Beschneiden und schwebende Ebenen am Anker. Die Palette rechnet semantische `FarbToken` in OKLab für Hell/Dunkel und acht Akzente samt Überblendung, dazu `Übergang`, `Feder` und reduzierte Bewegung. Prüfungen in `t/stdlib/wieland.sss`, Beispiel `d/beispiel_wieland_kern.sss`, Doku-Seite »Wieland«.
+
 ## [0.33.0] - 2026-12-15
 
 ### Hinzugefügt

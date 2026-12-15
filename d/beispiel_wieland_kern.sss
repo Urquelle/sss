@@ -1,0 +1,92 @@
+## Beispielprogramm: std/wieland — der plattformfreie Kern ohne Fenster und ohne Grafikeinheit
+## Aufruf: e/sss d/beispiel_wieland_kern.sss
+##
+## Ein Einzelbild besteht aus Aufbau (Kästen und Blätter mit Kennung) und `BeendeEinzelbild`, das alles
+## anordnet. Eingaben kommen zwischen den Einzelbildern herein und treffen auf die Rechtecke des vorigen
+## Einzelbilds: ein Klick landet immer auf dem, was der Benutzer gesehen hat. Hier klickt das Programm
+## selbst, zählt die Klicks in einem typsicheren Zustand und wechselt das Erscheinungsbild.
+
+#lade "std/wieland.sss"
+
+##* Ein Blatt mit fester Größe: so meldet es der Anordnung seine Inhaltsmaße (Text kommt mit Stufe 1b)
+Feste || schablone
+{
+    breite, höhe | D32.
+}
+
+impl Inhaltsmesser für Feste
+{
+    Breite || (*ego) -> (bevorzugt | D32 = 0,0; kleinste | D32 = 0,0)
+    {
+        ergo bevorzugt = ego/breite; kleinste = ego/breite.
+    }
+
+    Höhe || (*ego; breite | D32) -> D32
+    {
+        ergo ego/höhe.
+    }
+}
+
+Klicks || schablone
+{
+    anzahl | G32.
+}
+
+##* Baut ein Einzelbild: ein Kasten mit Überschrift-Blatt und einem Knopf, der Klicks zählt
+Einzelbild || (ui | *Wieland; knopf | Kennung; titel_maß | *dyn Inhaltsmesser) -> G32
+{
+    ui/BeginneEinzelbild(420,0; 300,0; 1,0; 0,016).
+    klicks | *Klicks = Zustand(ui; Klicks; ui/Kennung(»klicks«)).
+    mit ui/Spalte({ /innenabstand = 32,0; /abstand = 16,0; /quer = /Anfang })
+    {
+        ui/Blatt({ /kennung = ui/Kennung(»titel«) }; /Etwas(titel_maß)).
+        mit ui/Zeile({ /abstand = 8,0 })
+        {
+            ui/Blatt({ /kennung = knopf; /interaktiv = wahr; /fokussierbar = wahr; /breite = /Punkt(120,0); /höhe = /Punkt(36,0) }).
+            wenn ui/Interagiere(knopf)/geklickt { klicks/anzahl += 1. }
+        }
+    }
+    ui/BeendeEinzelbild().
+    ergo klicks/anzahl.
+}
+
+Ausführen || () -> G32
+{
+    ## Ohne Haldenwirt (so läuft das Beispiel auch in WebAssembly): eine feste Arena für alles
+    speicher | [524288]N8.
+    arena | Arenawirt = Arenawirt/Neu(speicher).
+    ui; fehler |= Wieland/Neu(&arena).
+    wenn fehler/IstNio() { ergo 1. }
+    final ui/Freigeben().
+
+    knopf | Kennung = ui/Kennung(»Klick mich##knopf«).
+    titel | Feste = { /breite = 200,0; /höhe = 28,0 }.
+
+    ## Das erste Einzelbild kennt noch keine Rechtecke des vorigen
+    Einzelbild(&ui; knopf; &titel).
+    r | Rechteck = weiche ui/Vorbild(knopf) { /Etwas(f) => f. /Nichts => {}. }.
+    #ausgabe r
+
+    ## Der Zeiger fährt über den Knopf: Hover; dann drücken und loslassen: ein Klick
+    ui/MausBewegt(r/x + 10,0; r/y + 10,0).
+    ui/MausTaste(/Links; wahr; r/x + 10,0; r/y + 10,0).
+    Einzelbild(&ui; knopf; &titel).
+    ui/MausTaste(/Links; unwahr; r/x + 10,0; r/y + 10,0).
+    klicks | G32 = Einzelbild(&ui; knopf; &titel).
+    #ausgabe klicks
+
+    ## Das Erscheinungsbild blendet in 0,32 s über; solange läuft, wollen die Einzelbilder sofort weiter
+    ui/thema/SetzeModus(/Dunkel).
+    ui/thema/SetzeAkzent(/Blau).
+    n | G32 = 0.
+    solange n < 100
+    {
+        ui/BeginneEinzelbild(420,0; 300,0; 1,0; 0,016).
+        w | *Wünsche = ui/BeendeEinzelbild().
+        wenn w/weck_in < 0,0 { raus. }
+        n += 1.
+    }
+    #ausgabe n
+    #ausgabe ui/thema/Farbe(/Akzent)
+    ergo 0.
+}

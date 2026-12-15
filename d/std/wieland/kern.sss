@@ -1,0 +1,1445 @@
+## Standardmodul: Wieland — Kern (k/wieland.md 4.1 und 4.2)
+##
+## Einbinden mit:  #lade "std/wieland/kern.sss"   (kommt auch mit "std/wieland.sss")
+##
+## Der plattformfreie Kern der Sofortdarstellungs-GUI: Einzelbild-Lebenszyklus, Einzelbild-Arena, Kennungen,
+## typsicherer persistenter Zustand, Eingabe, Treffer- und Fokusprüfung gegen die Rechtecke des vorigen
+## Einzelbilds, Scrollen und Weck-Steuerung. Er kennt weder Fenster noch Grafikeinheit: Eingaben und die
+## Zeit kommen von außen herein, heraus kommen die angeordneten Kästen und die Wünsche an die Schale
+## (Zeigerform, Zwischenablage, Weckzeit). Darum laufen alle Prüfungen ohne Fenster und ohne GPU.
+##
+##     ui; fehler |= Wieland/Neu().
+##     final ui/Freigeben().
+##     ui/MausBewegt(40,0; 60,0).                      ## Eingaben zwischen den Einzelbildern
+##     ui/BeginneEinzelbild(800,0; 600,0; 1,0; 0,016).
+##     mit ui/Spalte({ /innenabstand = 16,0 })
+##     {
+##         ui/Blatt({ /kennung = ui/Kennung(»ok«); /interaktiv = wahr }).
+##         wenn ui/Interagiere(ui/Kennung(»ok«))/geklickt { … }
+##     }
+##     wünsche |= ui/BeendeEinzelbild().
+##
+## Hinweis: der typsichere Zustand nutzt die Selbstwahrnehmung zur Laufzeit; mit `--ohne-sw` geht er nicht.
+
+#lade "../sammlung.sss"
+#lade "../text.sss"
+#lade "../fenster.sss"
+#lade "anordnung.sss"
+#lade "palette.sss"
+Selbst || #import "std/selbst.sss".
+
+## ---------------------------------------------------------------------------
+## Kennungen: 64-Bit-Streuwert aus Schlüssel und Kennungsstapel
+## ---------------------------------------------------------------------------
+
+KENNUNG_SAAT || 14695981039346656037.
+KENNUNG_PRIMZAHL || 1099511628211.
+
+##* Mischt ein Byte in einen Streuwert
+MischeByte || (h | N64; b | N8) -> N64
+{
+    erg | N64 = (h *% 1099511628211) +% (N64(b) + 1).
+    ergo erg.
+}
+
+##* Streuwert eines Texts, vom Streuwert `saat` aus; 0 ist keine gültige Kennung und wird auf 1 gehoben
+KennungVonText || (text | Text; saat | N64) -> Kennung
+{
+    h | N64 = saat.
+    für i | 0..text/länge
+    {
+        h = MischeByte(h; text/daten[N64(i)]).
+    }
+    h = h +% (h : 4294967296).
+    h = h *% KENNUNG_PRIMZAHL.
+    h = h +% (h : 4294967296).
+    wenn h == 0 { h = 1. }
+    ergo h.
+}
+
+##* Zerlegt `»Beschriftung##schlüssel«` und `»Beschriftung###schlüssel«`: `anzeige` ist das, was zu sehen ist,
+##* `schlüssel` das, woraus die Kennung entsteht (bei `##` der ganze Text, bei `###` nur der Teil ab `###`)
+Beschriftung || schablone
+{
+    anzeige | Text.
+    schlüssel | Text.
+}
+
+impl Beschriftung
+{
+    Von || (text | Text) -> Ego
+    {
+        erg | Ego = { /anzeige = text; /schlüssel = text }.
+        i | N64 = 0.
+        solange i + 1 < text/länge
+        {
+            wenn text/daten[i] == 35 ∧ text/daten[i + 1] == 35
+            {
+                erg/anzeige = text/Teiltext(0; i).
+                wenn i + 2 < text/länge ∧ text/daten[i + 2] == 35
+                {
+                    erg/schlüssel = text/Teiltext(i; text/länge).
+                }
+                ergo erg.
+            }
+            i += 1.
+        }
+        ergo erg.
+    }
+}
+
+## ---------------------------------------------------------------------------
+## Einzelbild-Arena: wächst bei Bedarf, ohne dass Zeiger ungültig werden
+## ---------------------------------------------------------------------------
+
+##* Bump-Allokation für alles, was nur ein Einzelbild lebt. Reicht der aktuelle Block nicht, kommt ein
+##* größerer dazu (die alten bleiben, die Zeiger gelten weiter). Zu Beginn des nächsten Einzelbilds fasst
+##* `Zurücksetzen` alles in einen Block der Höchstgröße zusammen; danach fordert das Einzelbild nichts
+##* mehr vom Wirt an.
+Einzelbildarena || schablone
+{
+    basis | Option[*dyn Speicherwirt].
+    blöcke | Liste[[]N8].
+    aktuell | Arenawirt.
+    ##* Summe der Blockgrößen
+    gesamt | N64.
+}
+
+impl Einzelbildarena
+{
+    Neu || (basis | *dyn Speicherwirt; größe | N64) -> (arena | Ego = {}; fehler | Fehler = /KeinFehler)
+    {
+        erg | Ego = {}.
+        erg/basis = /Etwas(basis).
+        erg/blöcke = Liste[[]N8]/Neu(basis).
+        block; f |= AnfordernBytes(größe; basis).
+        wenn f != /KeinFehler { ergo erg; f. }
+        erg/blöcke/Anhängen(block).
+        erg/aktuell = Arenawirt/Neu(block).
+        erg/gesamt = größe.
+        ergo erg; /KeinFehler.
+    }
+
+    Wirt || (*ego) -> *dyn Speicherwirt
+    {
+        weiche ego/basis
+        {
+            /Etwas(w) => { ergo w. }
+            /Nichts => { ergo umgebung/speicherwirt. }
+        }
+    }
+
+    ##* Alles frei; wuchs die Arena, wird sie zu einem Block der Gesamtgröße
+    Zurücksetzen || (*ego)
+    {
+        wenn ego/blöcke/länge > 1
+        {
+            für i | 0..ego/blöcke/länge
+            {
+                FreigebenBytes(ego/blöcke[N64(i)]; ego/Wirt()).
+            }
+            ego/blöcke/länge = 0.
+            block; f |= AnfordernBytes(ego/gesamt; ego/Wirt()).
+            wenn f != /KeinFehler { StdKern/Panik(»Wieland: kein Speicher für die Einzelbild-Arena«). }
+            ego/blöcke/Anhängen(block).
+            ego/aktuell = Arenawirt/Neu(block).
+        }
+        sonst
+        {
+            ego/aktuell/Zurücksetzen().
+        }
+    }
+
+    Freigeben || (*ego)
+    {
+        für i | 0..ego/blöcke/länge
+        {
+            FreigebenBytes(ego/blöcke[N64(i)]; ego/Wirt()).
+        }
+        ego/blöcke/Freigeben().
+        ego/gesamt = 0.
+    }
+}
+
+impl Speicherwirt für Einzelbildarena
+{
+    Anfordern || (*ego; anzahl | N64; ausrichtung | N64) -> Option[[*]N8]
+    {
+        r | Option[[*]N8] = ego/aktuell/Anfordern(anzahl; ausrichtung).
+        weiche r
+        {
+            /Etwas(*) => { ergo r. }
+            /Nichts => {}
+        }
+        ## ein neuer Block, mindestens doppelt so groß wie der letzte
+        letzter | N64 = ego/blöcke[ego/blöcke/länge - 1]/länge.
+        größe | N64 = letzter * 2.
+        nötig | N64 = anzahl + ausrichtung + 64.
+        wenn größe < nötig { größe = nötig. }
+        block; f |= AnfordernBytes(größe; ego/Wirt()).
+        wenn f != /KeinFehler { ergo /Nichts. }
+        ego/blöcke/Anhängen(block).
+        ego/gesamt += größe.
+        ego/aktuell = Arenawirt/Neu(block).
+        ergo ego/aktuell/Anfordern(anzahl; ausrichtung).
+    }
+
+    Anpassen || (*ego; alt | []N8; ausrichtung | N64; neue_größe | N64) -> Bool
+    {
+        ergo neue_größe <= alt/länge.
+    }
+
+    Umziehen || (*ego; alt | []N8; ausrichtung | N64; neue_größe | N64) -> Option[[*]N8]
+    {
+        neu | Option[[*]N8] = ego/Anfordern(neue_größe; ausrichtung).
+        weiche neu
+        {
+            /Nichts => { ergo /Nichts. }
+            /Etwas(zgr) =>
+            {
+                kopie | N64 = alt/länge.
+                wenn neue_größe < kopie { kopie = neue_größe. }
+                SpeicherKopieren(zgr; alt/daten; kopie).
+                ergo /Etwas(zgr).
+            }
+        }
+    }
+
+    Freigeben || (*ego; speicher | []N8; ausrichtung | N64)
+    {
+        ## gesammelt mit `Zurücksetzen`
+    }
+}
+
+## ---------------------------------------------------------------------------
+## Typsicherer persistenter Zustand
+## ---------------------------------------------------------------------------
+
+##* Wer einen Zustand besitzt, kann ihn aufräumen und seinen Speicher zurückgeben
+ZustandsEigner || vertrag
+{
+    Räume || (*ego; wirt | *dyn Speicherwirt).
+}
+
+##* Der Speicher eines Zustands samt der optionalen Freigaberoutine
+Zustandsbehälter[T] || schablone
+{
+    inhalt | T.
+    freigeben | Option[(*T)].
+}
+
+impl[T] ZustandsEigner für Zustandsbehälter[T]
+{
+    Räume || (*ego; wirt | *dyn Speicherwirt)
+    {
+        weiche ego/freigeben
+        {
+            /Etwas(f) => { f(&ego/inhalt). }
+            /Nichts => {}
+        }
+        Freigeben(ego; wirt).
+    }
+}
+
+ZustandsEintrag || schablone
+{
+    eigner | Option[*dyn ZustandsEigner].
+    zuletzt | N64.
+}
+
+RechteckEintrag || schablone
+{
+    rechteck | Rechteck.
+    sichtbar | Rechteck.
+    zuletzt | N64.
+}
+
+## Einzelbilder, nach denen ungenutzter Zustand aufgeräumt wird
+GC_RECHTECKE || 30.
+GC_ZUSTAND || 300.
+
+## ---------------------------------------------------------------------------
+## Eingabe, Treffer und Wünsche
+## ---------------------------------------------------------------------------
+
+##* Die Eingaben seit dem letzten Einzelbild. Sie kommen zwischen `BeendeEinzelbild` und `BeginneEinzelbild`
+##* herein und gelten für genau ein Einzelbild.
+Eingabe || schablone
+{
+    ## Zeigerstellung in logischen Punkten
+    x, y | D32.
+    zeiger_da | Bool.
+    ## gehaltene Knöpfe
+    halte_links, halte_rechts | Bool.
+    ## Ereignisse im Einzelbild
+    drücke_links, lösen_links, drücke_rechts, lösen_rechts | N32.
+    rad_x, rad_y | D32.
+    umschalt, strg, alt | Bool.
+    tasten | Liste[Tastenereignis].
+    zeichen | Liste[Zeichen].
+    fenster_fokus | Bool.
+}
+
+##* Ein Eintrag der Trefferliste: ein Knoten mit Kennung, der Eingaben bekommt
+Treffer || schablone
+{
+    kennung | Kennung.
+    sichtbar | Rechteck.
+    schicht | N32.
+    interaktiv, fokussierbar, scrollbereich, modal | Bool.
+}
+
+##* Was die Schale nach einem Einzelbild tun soll
+Wünsche || schablone
+{
+    zeiger | Zeigerform.
+    ##* `Wieland/ZwischenablageAus` enthält neuen Text für die Zwischenablage
+    zwischenablage_schreiben | Bool.
+    ##* Ein Textfeld möchte die Zwischenablage lesen; die Schale antwortet mit `ZwischenablageText`
+    zwischenablage_lesen | Bool.
+    ##* Sekunden bis zum nächsten nötigen Einzelbild: 0 sofort (läuft eine Animation), negativ gar nicht
+    ##* (die Schale schläft bis zum nächsten Ereignis)
+    weck_in | D32.
+}
+
+##* Was eine Komponente über ihre Kennung erfährt
+Interaktion || schablone
+{
+    ##* Der Zeiger ist darüber (und kein anderer Knopf gedrückt)
+    schwebt | Bool.
+    gedrückt | Bool.
+    ##* Linksklick beendet: gedrückt und losgelassen über derselben Kennung
+    geklickt | Bool.
+    doppelt | Bool.
+    rechts_geklickt | Bool.
+    fokussiert | Bool.
+    ##* Der Fokusring soll zu sehen sein (nach Tastaturnavigation)
+    fokus_sichtbar | Bool.
+    ##* Gedrückt und bewegt: Abstand zum Druckpunkt in Punkten
+    ziehen | Bool.
+    zieh_dx, zieh_dy | D32.
+}
+
+##* Zustand eines Scrollbereichs: Versatz, Größe und Leiste des vorigen Einzelbilds
+Scrollzustand || schablone
+{
+    y | D32.
+    max | D32.
+    sicht_h | D32.
+    inhalt_h | D32.
+    leiste | Rechteck.
+    daumen | Rechteck.
+    ziehen | Bool.
+    zieh_versatz | D32.
+}
+
+## Breite der Scrollleiste und Rastenweite des Mausrads in Punkten
+LEISTE_BREITE || 8,0.
+RAD_SCHRITT || 48,0.
+## Pixel, ab denen ein gedrückter Zeiger zieht
+ZIEH_SCHWELLE || 3,0.
+## Zeit für einen Doppelklick in Sekunden
+DOPPELKLICK_ZEIT || 0,4.
+
+## ---------------------------------------------------------------------------
+## Rahmen für `mit`-Blöcke
+## ---------------------------------------------------------------------------
+
+##* Eine geöffnete Kasten; `Beende` schließt sie
+Kastenrahmen || schablone
+{
+    ui | *Wieland.
+}
+
+impl StdKern/MitRahmen für Kastenrahmen
+{
+    Beende || (*ego)
+    {
+        ego/ui/anordnung/Schließe().
+    }
+}
+
+##* Ein Kennungsbereich; `Beende` nimmt ihn vom Stapel
+KennungsRahmen || schablone
+{
+    ui | *Wieland.
+}
+
+impl StdKern/MitRahmen für KennungsRahmen
+{
+    Beende || (*ego)
+    {
+        ego/ui/PopKennung().
+    }
+}
+
+##* Beschreibung eines Teilers
+TeilerStil || schablone
+{
+    ##* wahr: oben und unten, sonst links und rechts
+    senkrecht | Bool.
+    anteil | D32 = 0,5.
+    min_erster | D32 = 80,0.
+    min_zweiter | D32 = 80,0.
+    griff | D32 = 6,0.
+    stil | Kastenstil.
+}
+
+TeilerZustand || schablone
+{
+    anteil | D32.
+    gesetzt | Bool.
+}
+
+##* Ein Teiler mit zwei Flächen: der Inhalt der ersten steht vor `Nächster()`, der der zweiten danach
+TeilerRahmen || schablone
+{
+    ui | *Wieland.
+    kennung | Kennung.
+    senkrecht | Bool.
+    griff | D32.
+    ##* 0: erste Fläche offen, 1: zweite
+    phase | N32.
+}
+
+impl TeilerRahmen
+{
+    Nächster || (*ego)
+    {
+        wenn ego/phase != 0 { StdKern/Panik(»Wieland: Teiler/Nächster zweimal«). }
+        ego/ui/anordnung/Schließe().
+        ## der ziehbare Griff
+        stil | Kastenstil = { /kennung = ego/ui/KennungAus(ego/kennung; »griff«); /interaktiv = wahr }.
+        wenn ego/senkrecht
+        {
+            stil/breite = /Füllen.
+            stil/höhe = /Punkt(ego/griff).
+        }
+        sonst
+        {
+            stil/breite = /Punkt(ego/griff).
+            stil/höhe = /Füllen.
+        }
+        ego/ui/anordnung/Blatt(stil).
+        z | Kastenstil = { /art = /Stapel; /breite = /Füllen; /höhe = /Füllen; /beschneiden = wahr }.
+        ego/ui/anordnung/Öffne(z).
+        ego/phase = 1.
+    }
+}
+
+impl StdKern/MitRahmen für TeilerRahmen
+{
+    Beende || (*ego)
+    {
+        wenn ego/phase == 0 { StdKern/Panik(»Wieland: Teiler ohne Nächster«). }
+        ego/ui/anordnung/Schließe().
+        ego/ui/anordnung/Schließe().
+    }
+}
+
+## ---------------------------------------------------------------------------
+## Wieland
+## ---------------------------------------------------------------------------
+
+##* Der Kontext einer Oberfläche. Genullt ist er nicht benutzbar; `Wieland/Neu` richtet ihn ein und
+##* `ui/Freigeben()` räumt ihn ab. Er darf nicht verschoben werden, solange ein Einzelbild läuft.
+Wieland || schablone
+{
+    wirt | Option[*dyn Speicherwirt].
+    arena | Einzelbildarena.
+    anordnung | Anordnung.
+    thema | Thema.
+    zustände | Tabelle[Kennung; ZustandsEintrag].
+    rechtecke | Tabelle[Kennung; RechteckEintrag].
+    gc_liste | Liste[Kennung].
+    kennungen | Liste[Kennung].
+    treffer | Liste[Treffer].
+    treffer_vorher | Liste[Treffer].
+    fokus_reihe | Liste[Kennung].
+    fokus_reihe_vorher | Liste[Kennung].
+    eingabe | Eingabe.
+    zwischenablage_aus | Textwirt.
+    zwischenablage_ein | Textwirt.
+    wünsche | Wünsche.
+
+    ## Zeit und Größe
+    zeit | D64.
+    einzelbild | N64.
+    delta | D32.
+    breite, höhe | D32.
+    skalierung | D32.
+    läuft | Bool.
+    animiert | Bool.
+    weck | D32.
+
+    ## Ergebnis der Eingabeverarbeitung in `BeginneEinzelbild`
+    schwebt, aktiv, fokus | Kennung.
+    klick, doppelklick, rechtsklick | Kennung.
+    fokus_sichtbar | Bool.
+    halte_links | Bool.
+    ## Druckpunkt und Zeit des letzten Klicks für Ziehen und Doppelklick
+    druck_x, druck_y | D32.
+    zieht | Bool.
+    letzter_klick | Kennung.
+    letzter_klick_zeit | D64.
+    ##* Ein Druck außerhalb einer modalen Ebene (Schleier, Dialog schließen)
+    schleier_klick | Bool.
+    ##* Die höchste modale Schicht des vorigen Einzelbilds oder `KEIN`
+    modale_schicht | N32.
+    ##* Der Scrollbereich, der das Mausrad bekommt
+    rad_ziel | Kennung.
+}
+
+impl Wieland
+{
+    ##* Richtet einen Kontext ein; der Fehler meldet Speichermangel
+    Neu || (wirt | *dyn Speicherwirt = umgebung/speicherwirt) -> (ui | Ego = {}; fehler | Fehler = /KeinFehler)
+    {
+        erg | Ego = {}.
+        erg/wirt = /Etwas(wirt).
+        a; f |= Einzelbildarena/Neu(wirt; 65536).
+        wenn f != /KeinFehler { ergo erg; f. }
+        erg/arena = a.
+        erg/anordnung = Anordnung/Neu(wirt).
+        erg/thema = Thema/Neu().
+        erg/zustände = Tabelle[Kennung; ZustandsEintrag]/Neu(wirt).
+        erg/rechtecke = Tabelle[Kennung; RechteckEintrag]/Neu(wirt).
+        erg/gc_liste = Liste[Kennung]/Neu(wirt).
+        erg/kennungen = Liste[Kennung]/Neu(wirt).
+        erg/treffer = Liste[Treffer]/Neu(wirt).
+        erg/treffer_vorher = Liste[Treffer]/Neu(wirt).
+        erg/fokus_reihe = Liste[Kennung]/Neu(wirt).
+        erg/fokus_reihe_vorher = Liste[Kennung]/Neu(wirt).
+        erg/eingabe/tasten = Liste[Tastenereignis]/Neu(wirt).
+        erg/eingabe/zeichen = Liste[Zeichen]/Neu(wirt).
+        erg/zwischenablage_aus = Textwirt/Neu(wirt).
+        erg/zwischenablage_ein = Textwirt/Neu(wirt).
+        erg/skalierung = 1,0.
+        erg/modale_schicht = KEIN.
+        erg/wünsche/weck_in = -1,0.
+        ergo erg; /KeinFehler.
+    }
+
+    Wirt || (*ego) -> *dyn Speicherwirt
+    {
+        weiche ego/wirt
+        {
+            /Etwas(w) => { ergo w. }
+            /Nichts => { ergo umgebung/speicherwirt. }
+        }
+    }
+
+    ##* Gibt alles zurück, auch den Zustand samt seiner Freigaberoutinen
+    Freigeben || (*ego)
+    {
+        für paar | ego/zustände
+        {
+            weiche paar/wert/eigner
+            {
+                /Etwas(e) => { e/Räume(ego/Wirt()). }
+                /Nichts => {}
+            }
+        }
+        ego/zustände/Freigeben().
+        ego/rechtecke/Freigeben().
+        ego/gc_liste/Freigeben().
+        ego/kennungen/Freigeben().
+        ego/treffer/Freigeben().
+        ego/treffer_vorher/Freigeben().
+        ego/fokus_reihe/Freigeben().
+        ego/fokus_reihe_vorher/Freigeben().
+        ego/eingabe/tasten/Freigeben().
+        ego/eingabe/zeichen/Freigeben().
+        ego/zwischenablage_aus/Freigeben().
+        ego/zwischenablage_ein/Freigeben().
+        ego/anordnung/Freigeben().
+        ego/arena/Freigeben().
+    }
+
+    ## -----------------------------------------------------------------------
+    ## Eingaben zwischen den Einzelbildern (Koordinaten in physischen Pixeln)
+    ## -----------------------------------------------------------------------
+
+    MausBewegt || (*ego; x | D32; y | D32)
+    {
+        ego/eingabe/x = x : ego/skalierung.
+        ego/eingabe/y = y : ego/skalierung.
+        ego/eingabe/zeiger_da = wahr.
+    }
+
+    ##* Der Zeiger hat das Fenster verlassen
+    MausWeg || (*ego)
+    {
+        ego/eingabe/zeiger_da = unwahr.
+    }
+
+    MausTaste || (*ego; knopf | Mausknopf; gedrückt | Bool; x | D32; y | D32)
+    {
+        ego/MausBewegt(x; y).
+        weiche knopf
+        {
+            /Links =>
+            {
+                ego/eingabe/halte_links = gedrückt.
+                wenn gedrückt { ego/eingabe/drücke_links += 1. } sonst { ego/eingabe/lösen_links += 1. }
+            }
+            /Rechts =>
+            {
+                ego/eingabe/halte_rechts = gedrückt.
+                wenn gedrückt { ego/eingabe/drücke_rechts += 1. } sonst { ego/eingabe/lösen_rechts += 1. }
+            }
+            sonst => {}
+        }
+    }
+
+    MausRad || (*ego; dx | D32; dy | D32)
+    {
+        ego/eingabe/rad_x += dx.
+        ego/eingabe/rad_y += dy.
+    }
+
+    TasteGedrückt || (*ego; e | Tastenereignis)
+    {
+        ego/eingabe/umschalt = e/umschalt.
+        ego/eingabe/strg = e/strg.
+        ego/eingabe/alt = e/alt.
+        ego/eingabe/tasten/Anhängen(e).
+    }
+
+    TasteLosgelassen || (*ego; e | Tastenereignis)
+    {
+        ego/eingabe/umschalt = e/umschalt.
+        ego/eingabe/strg = e/strg.
+        ego/eingabe/alt = e/alt.
+    }
+
+    TextEingabe || (*ego; z | Zeichen)
+    {
+        ego/eingabe/zeichen/Anhängen(z).
+    }
+
+    FensterFokus || (*ego; hat | Bool)
+    {
+        ego/eingabe/fenster_fokus = hat.
+        wenn ¬hat
+        {
+            ego/eingabe/halte_links = unwahr.
+            ego/eingabe/halte_rechts = unwahr.
+        }
+    }
+
+    ##* Neuer Faktor der Skalierung (DPI)
+    SetzeSkalierung || (*ego; skalierung | D32)
+    {
+        wenn skalierung > 0,0 { ego/skalierung = skalierung. }
+    }
+
+    ##* Leitet ein Ereignis des Fensters weiter. Größe und Skalierung kommen mit `BeginneEinzelbild`.
+    Ereignis || (*ego; e | Ereignis)
+    {
+        weiche e
+        {
+            /MausBewegt { /x; /y } => { ego/MausBewegt(D32(x); D32(y)). }
+            /MausTaste(m) => { ego/MausTaste(m/knopf; m/gedrückt; D32(m/x); D32(m/y)). }
+            /MausRad(r) => { ego/MausRad(r/dx; r/dy). }
+            /TasteGedrückt(t) => { ego/TasteGedrückt(t). }
+            /TasteLosgelassen(t) => { ego/TasteLosgelassen(t). }
+            /TextEingabe(z) => { ego/TextEingabe(z). }
+            /Fokus(f) => { ego/FensterFokus(f). }
+            /SkalierungGeändert(s) => { ego/SetzeSkalierung(s). }
+            sonst => {}
+        }
+    }
+
+    ## -----------------------------------------------------------------------
+    ## Kennungen
+    ## -----------------------------------------------------------------------
+
+    ##* Die Kennung des Schlüssels im aktuellen Bereich (`##` und `###` zerlegt `Beschriftung`)
+    Kennung || (*ego; text | Text) -> Kennung
+    {
+        b | Beschriftung = Beschriftung/Von(text).
+        saat | N64 = KENNUNG_SAAT.
+        wenn ego/kennungen/länge > 0 { saat = ego/kennungen[ego/kennungen/länge - 1]. }
+        ergo KennungVonText(b/schlüssel; saat).
+    }
+
+    ##* Eine abgeleitete Kennung zu `basis`, etwa für den Griff eines Teilers
+    KennungAus || (*ego; basis | Kennung; name | Text) -> Kennung
+    {
+        ergo KennungVonText(name; basis).
+    }
+
+    ##* Schiebt einen Bereich auf den Kennungsstapel (gleiche Beschriftungen in Listen bekommen so eigene Kennungen)
+    SchiebeKennung || (*ego; text | Text)
+    {
+        ego/kennungen/Anhängen(ego/Kennung(text)).
+    }
+
+    PopKennung || (*ego)
+    {
+        wenn ego/kennungen/länge == 0 { StdKern/Panik(»Wieland: PopKennung ohne SchiebeKennung«). }
+        ego/kennungen/länge -= 1.
+    }
+
+    ##* `mit ui/Kennungsbereich(»Zeile 3«) { … }`
+    Kennungsbereich || (*ego; text | Text) -> KennungsRahmen
+    {
+        ego/SchiebeKennung(text).
+        ergo { /ui = ego }.
+    }
+
+    ## -----------------------------------------------------------------------
+    ## Einzelbild-Speicher
+    ## -----------------------------------------------------------------------
+
+    ##* Kopiert Text in die Einzelbild-Arena (gilt bis zum Ende des Einzelbilds)
+    KopiereText || (*ego; text | Text) -> Text
+    {
+        wenn text/länge == 0 { ergo text. }
+        block; f |= AnfordernBytes(text/länge; &ego/arena).
+        wenn f != /KeinFehler { StdKern/Panik(»Wieland: kein Speicher für Einzelbild-Text«). }
+        SpeicherKopieren(block/daten; text/daten; text/länge).
+        ergo { /daten = block/daten; /länge = text/länge }.
+    }
+
+    ## -----------------------------------------------------------------------
+    ## Einzelbild
+    ## -----------------------------------------------------------------------
+
+    ##* Beginnt ein Einzelbild. `breite` und `höhe` sind physische Pixel, `skalierung` der DPI-Faktor,
+    ##* `delta` die Sekunden seit dem vorigen Einzelbild.
+    BeginneEinzelbild || (*ego; breite | D32; höhe | D32; skalierung | D32; delta | D32)
+    {
+        wenn ego/läuft { StdKern/Panik(»Wieland: BeginneEinzelbild ohne BeendeEinzelbild«). }
+        ego/läuft = wahr.
+        wenn skalierung > 0,0 { ego/skalierung = skalierung. }
+        ego/delta = delta.
+        ego/zeit += D64(delta).
+        ego/einzelbild += 1.
+        ego/breite = breite : ego/skalierung.
+        ego/höhe = höhe : ego/skalierung.
+        ego/arena/Zurücksetzen().
+        ego/anordnung/Leeren({ /breite = ego/breite; /höhe = ego/höhe }).
+        ego/kennungen/länge = 0.
+        ego/animiert = unwahr.
+        ego/weck = -1,0.
+        ego/wünsche = {}.
+        ego/wünsche/weck_in = -1,0.
+        ego/zwischenablage_aus/Leeren().
+        wenn ego/thema/Schritt(delta) { ego/animiert = wahr. }
+        ego/VerarbeiteEingabe().
+    }
+
+    ##* Schließt das Einzelbild: ordnet alles an, sammelt Treffer- und Fokusliste für das nächste, räumt
+    ##* ungenutzten Zustand auf und liefert die Wünsche an die Schale
+    BeendeEinzelbild || (*ego) -> *Wünsche
+    {
+        wenn ¬ego/läuft { StdKern/Panik(»Wieland: BeendeEinzelbild ohne BeginneEinzelbild«). }
+        wenn ego/anordnung/offen/länge != 0 { StdKern/Panik(»Wieland: eine Kasten ist noch offen«). }
+        ego/anordnung/Berechne().
+        ego/SammleTreffer().
+        ego/SammleRechteck().
+        ego/Räume().
+        ## Einzelbild-Eingaben leeren
+        ego/eingabe/drücke_links = 0.
+        ego/eingabe/lösen_links = 0.
+        ego/eingabe/drücke_rechts = 0.
+        ego/eingabe/lösen_rechts = 0.
+        ego/eingabe/rad_x = 0,0.
+        ego/eingabe/rad_y = 0,0.
+        ego/eingabe/tasten/länge = 0.
+        ego/eingabe/zeichen/länge = 0.
+        ego/zwischenablage_ein/Leeren().
+        ## Weckzeit
+        wenn ego/animiert { ego/wünsche/weck_in = 0,0. }
+        sonst wenn ego/weck >= 0,0 { ego/wünsche/weck_in = ego/weck. }
+        ego/läuft = unwahr.
+        ergo &ego/wünsche.
+    }
+
+    ##* Eine laufende Animation oder ein Übergang braucht das nächste Einzelbild sofort
+    Animiert || (*ego)
+    {
+        ego/animiert = wahr.
+    }
+
+    ##* Spätestens in `sekunden` ist ein Einzelbild nötig (Textmarke blinkt, Meldung läuft ab)
+    WeckeNach || (*ego; sekunden | D32)
+    {
+        wenn ego/weck < 0,0 ∨ sekunden < ego/weck { ego/weck = Größte(sekunden; 0,0). }
+    }
+
+    SetzeZeiger || (*ego; form | Zeigerform)
+    {
+        ego/wünsche/zeiger = form.
+    }
+
+    ##* Setzt den Text, den die Schale in die Zwischenablage schreiben soll
+    SchreibeZwischenablage || (*ego; text | Text)
+    {
+        ego/zwischenablage_aus/Leeren().
+        ego/zwischenablage_aus/AnhängenText(text).
+        ego/wünsche/zwischenablage_schreiben = wahr.
+    }
+
+    ##* Fragt nach der Zwischenablage; die Schale antwortet vor dem nächsten Einzelbild mit `ZwischenablageText`
+    FordereZwischenablage || (*ego)
+    {
+        ego/wünsche/zwischenablage_lesen = wahr.
+    }
+
+    ZwischenablageAus || (*ego) -> Text
+    {
+        ergo ego/zwischenablage_aus/AlsText().
+    }
+
+    ZwischenablageText || (*ego; text | Text)
+    {
+        ego/zwischenablage_ein/Leeren().
+        ego/zwischenablage_ein/AnhängenText(text).
+    }
+
+    ##* Der Inhalt der Zwischenablage, den die Schale für dieses Einzelbild geliefert hat
+    ZwischenablageInhalt || (*ego) -> Text
+    {
+        ergo ego/zwischenablage_ein/AlsText().
+    }
+
+    ## -----------------------------------------------------------------------
+    ## Eingabeverarbeitung gegen das vorige Einzelbild
+    ## -----------------------------------------------------------------------
+
+    Enthält || (e | *Treffer; x | D32; y | D32) -> Bool
+    {
+        ergo e/sichtbar/Enthält(x; y).
+    }
+
+    ##* Wertet die Eingaben mit der Trefferliste des vorigen Einzelbilds aus: Hover, Klicks, Fokus, Mausrad
+    VerarbeiteEingabe || (*ego)
+    {
+        ein | *Eingabe = &ego/eingabe.
+        ego/klick = 0.
+        ego/doppelklick = 0.
+        ego/rechtsklick = 0.
+        ego/schleier_klick = unwahr.
+        ego/rad_ziel = 0.
+
+        ## die höchste modale Schicht und die oberste Fläche unter dem Zeiger
+        ego/modale_schicht = KEIN.
+        für i | 0..ego/treffer_vorher/länge
+        {
+            t | *Treffer = &ego/treffer_vorher[N64(i)].
+            wenn t/modal { ego/modale_schicht = t/schicht. }
+        }
+        ego/schwebt = 0.
+        wenn ein/zeiger_da
+        {
+            i | N64 = ego/treffer_vorher/länge.
+            solange i > 0
+            {
+                i -= 1.
+                t | *Treffer = &ego/treffer_vorher[i].
+                wenn ego/modale_schicht != KEIN ∧ t/schicht < ego/modale_schicht { raus. }
+                wenn t/interaktiv ∧ t/sichtbar/Enthält(ein/x; ein/y) { ego/schwebt = t/kennung. raus. }
+            }
+        }
+
+        ## Linksdruck: aktiv werden, Fokus setzen
+        wenn ein/drücke_links > 0
+        {
+            ego/aktiv = ego/schwebt.
+            ego/druck_x = ein/x.
+            ego/druck_y = ein/y.
+            ego/zieht = unwahr.
+            ego/fokus_sichtbar = unwahr.
+            neuer_fokus | Kennung = 0.
+            wenn ego/schwebt != 0
+            {
+                für i | 0..ego/treffer_vorher/länge
+                {
+                    t | *Treffer = &ego/treffer_vorher[N64(i)].
+                    wenn t/kennung == ego/schwebt ∧ t/fokussierbar { neuer_fokus = t/kennung. }
+                }
+            }
+            ego/fokus = neuer_fokus.
+            wenn ego/modale_schicht != KEIN ∧ ein/zeiger_da
+            {
+                innerhalb | Bool = unwahr.
+                für i | 0..ego/treffer_vorher/länge
+                {
+                    t | *Treffer = &ego/treffer_vorher[N64(i)].
+                    wenn t/modal ∧ t/sichtbar/Enthält(ein/x; ein/y) { innerhalb = wahr. }
+                }
+                wenn ¬innerhalb { ego/schleier_klick = wahr. }
+            }
+        }
+        ## Ziehen beginnt, sobald der Zeiger sich weit genug vom Druckpunkt entfernt
+        wenn ego/aktiv != 0 ∧ ein/halte_links ∧ ¬ego/zieht
+        {
+            dx | D32 = ein/x - ego/druck_x.
+            dy | D32 = ein/y - ego/druck_y.
+            wenn Abs(dx) >= ZIEH_SCHWELLE ∨ Abs(dy) >= ZIEH_SCHWELLE { ego/zieht = wahr. }
+        }
+        ego/halte_links = ein/halte_links.
+        ## Loslassen: Klick, wenn der Zeiger noch über dem gedrückten Eintrag ist
+        wenn ein/lösen_links > 0
+        {
+            wenn ego/aktiv != 0 ∧ ego/aktiv == ego/schwebt
+            {
+                ego/klick = ego/aktiv.
+                wenn ego/letzter_klick == ego/aktiv ∧ ego/zeit - ego/letzter_klick_zeit <= D64(DOPPELKLICK_ZEIT)
+                {
+                    ego/doppelklick = ego/aktiv.
+                    ego/letzter_klick = 0.
+                }
+                sonst
+                {
+                    ego/letzter_klick = ego/aktiv.
+                    ego/letzter_klick_zeit = ego/zeit.
+                }
+            }
+            ego/aktiv = 0.
+            ego/zieht = unwahr.
+            ego/halte_links = unwahr.
+        }
+        wenn ein/lösen_rechts > 0 ∧ ego/schwebt != 0 { ego/rechtsklick = ego/schwebt. }
+        wenn ¬ein/halte_links ∧ ein/lösen_links == 0 ∧ ego/aktiv != 0 ∧ ein/drücke_links == 0
+        {
+            ## Loslassen außerhalb des Fensters ging verloren
+            ego/aktiv = 0.
+            ego/zieht = unwahr.
+        }
+
+        ## Scrollen: Mausrad und gezogene Leiste
+        ego/VerarbeiteScrollen().
+
+        ## Tastaturfokus: Tab und Umschalt+Tab
+        für i | 0..ein/tasten/länge
+        {
+            t | *Tastenereignis = &ein/tasten[N64(i)].
+            wenn t/taste == /Tabulator ∧ ego/fokus_reihe_vorher/länge > 0
+            {
+                n | N64 = ego/fokus_reihe_vorher/länge.
+                stelle | N64 = n.
+                für j | 0..n
+                {
+                    wenn ego/fokus_reihe_vorher[N64(j)] == ego/fokus { stelle = N64(j). }
+                }
+                wenn t/umschalt
+                {
+                    wenn stelle >= n ∨ stelle == 0 { stelle = n - 1. } sonst { stelle -= 1. }
+                }
+                sonst
+                {
+                    wenn stelle >= n { stelle = 0. } sonst { stelle = (stelle + 1) % n. }
+                }
+                ego/fokus = ego/fokus_reihe_vorher[stelle].
+                ego/fokus_sichtbar = wahr.
+                t/taste = /Unbekannt.
+            }
+        }
+    }
+
+    VerarbeiteScrollen || (*ego)
+    {
+        ein | *Eingabe = &ego/eingabe.
+        ## der innerste Scrollbereich unter dem Zeiger, der noch Platz hat
+        wenn ein/zeiger_da ∧ ein/rad_y != 0,0
+        {
+            i | N64 = ego/treffer_vorher/länge.
+            solange i > 0
+            {
+                i -= 1.
+                t | *Treffer = &ego/treffer_vorher[i].
+                wenn ego/modale_schicht != KEIN ∧ t/schicht < ego/modale_schicht { raus. }
+                wenn t/scrollbereich ∧ t/sichtbar/Enthält(ein/x; ein/y)
+                {
+                    s | *Scrollzustand = Zustand(ego; Scrollzustand; t/kennung).
+                    wenn s/max > 0,0
+                    {
+                        ego/rad_ziel = t/kennung.
+                        s/y = Klemme(s/y - ein/rad_y * RAD_SCHRITT; 0,0; s/max).
+                        raus.
+                    }
+                }
+            }
+        }
+        ## Leiste ziehen
+        für i | 0..ego/treffer_vorher/länge
+        {
+            t | *Treffer = &ego/treffer_vorher[N64(i)].
+            wenn ¬t/scrollbereich { weiter. }
+            s | *Scrollzustand = Zustand(ego; Scrollzustand; t/kennung).
+            wenn s/max <= 0,0 { s/ziehen = unwahr. weiter. }
+            wenn ein/drücke_links > 0 ∧ ein/zeiger_da ∧ s/daumen/Enthält(ein/x; ein/y) ∧ ego/schwebt == 0
+            {
+                s/ziehen = wahr.
+                s/zieh_versatz = ein/y - s/daumen/y.
+            }
+            wenn s/ziehen
+            {
+                wenn ein/halte_links
+                {
+                    spanne | D32 = s/leiste/höhe - s/daumen/höhe.
+                    wenn spanne > 0,0
+                    {
+                        anteil | D32 = (ein/y - s/zieh_versatz - s/leiste/y) : spanne.
+                        s/y = Klemme(anteil * s/max; 0,0; s/max).
+                    }
+                }
+                sonst { s/ziehen = unwahr. }
+            }
+        }
+    }
+
+    ##* Sammelt aus dem angeordneten Baum die Treffer- und die Fokusliste für das nächste Einzelbild
+    SammleTreffer || (*ego)
+    {
+        ego/treffer/länge = 0.
+        ego/fokus_reihe/länge = 0.
+        a | *Anordnung = &ego/anordnung.
+        modal | N32 = KEIN.
+        für r | 0..a/wurzeln/länge
+        {
+            ego/SammleKnoten(a/wurzeln[N64(r)]).
+        }
+        ## die Fokusreihenfolge gilt nur für die oberste modale Schicht
+        für i | 0..ego/treffer/länge
+        {
+            t | *Treffer = &ego/treffer[N64(i)].
+            wenn t/modal { modal = t/schicht. }
+        }
+        für i | 0..ego/treffer/länge
+        {
+            t | *Treffer = &ego/treffer[N64(i)].
+            wenn t/fokussierbar ∧ (modal == KEIN ∨ t/schicht >= modal)
+            {
+                ego/fokus_reihe/Anhängen(t/kennung).
+            }
+        }
+        ## für das nächste Einzelbild: tauschen
+        tausch | Liste[Treffer] = ego/treffer_vorher.
+        ego/treffer_vorher = ego/treffer.
+        ego/treffer = tausch.
+        ego/treffer/länge = 0.
+        tausch2 | Liste[Kennung] = ego/fokus_reihe_vorher.
+        ego/fokus_reihe_vorher = ego/fokus_reihe.
+        ego/fokus_reihe = tausch2.
+        ego/fokus_reihe/länge = 0.
+        ## ein verschwundener Fokus fällt weg
+        wenn ego/fokus != 0
+        {
+            da | Bool = unwahr.
+            für i | 0..ego/fokus_reihe_vorher/länge
+            {
+                wenn ego/fokus_reihe_vorher[N64(i)] == ego/fokus { da = wahr. }
+            }
+            wenn ¬da ∧ ego/fokus_reihe_vorher/länge > 0 { ego/fokus = 0. }
+        }
+    }
+
+    SammleKnoten || (*ego; i | N32)
+    {
+        k | *Knoten = ego/anordnung/Hole(i).
+        wenn k/stil/kennung != 0 ∧ (k/stil/interaktiv ∨ k/stil/fokussierbar ∨ k/stil/scrollen ∨ k/stil/modal)
+        {
+            t | Treffer = {
+                /kennung = k/stil/kennung;
+                /sichtbar = k/sichtbar;
+                /schicht = k/schicht;
+                /interaktiv = k/stil/interaktiv;
+                /fokussierbar = k/stil/fokussierbar;
+                /scrollbereich = k/stil/scrollen;
+                /modal = k/stil/modal
+            }.
+            ego/treffer/Anhängen(t).
+        }
+        c | N32 = k/erstes.
+        solange c != KEIN
+        {
+            ego/SammleKnoten(c).
+            c = ego/anordnung/Hole(c)/nächstes.
+        }
+    }
+
+    ##* Merkt die Rechtecke aller Knoten mit Kennung für das nächste Einzelbild und führt den Scrollzustand nach
+    SammleRechteck || (*ego)
+    {
+        a | *Anordnung = &ego/anordnung.
+        für i | 0..a/knoten/länge
+        {
+            k | *Knoten = &a/knoten[N64(i)].
+            wenn k/stil/kennung == 0 { weiter. }
+            e | *RechteckEintrag = &ego/rechtecke[k/stil/kennung].
+            e/rechteck = k/rechteck.
+            e/sichtbar = k/sichtbar.
+            e/zuletzt = ego/einzelbild.
+            wenn k/stil/scrollen
+            {
+                s | *Scrollzustand = Zustand(ego; Scrollzustand; k/stil/kennung).
+                s/y = k/scroll_ist.
+                s/max = k/scroll_max.
+                s/sicht_h = Größte(k/rechteck/höhe - k/rand_innen/oben - k/rand_innen/unten; 0,0).
+                s/inhalt_h = k/inhalt_h.
+                ## Leiste am rechten Rand der sichtbaren Fläche, Daumen im Verhältnis von Sicht zu Inhalt
+                v | Rechteck = k/sichtbar.
+                s/leiste = { /x = v/x + v/breite - LEISTE_BREITE; /y = v/y; /breite = LEISTE_BREITE; /höhe = v/höhe }.
+                s/daumen = {}.
+                wenn s/max > 0,0 ∧ k/inhalt_h > 0,0
+                {
+                    dh | D32 = Größte(v/höhe * s/sicht_h : k/inhalt_h; 24,0).
+                    dh = Kleinste(dh; v/höhe).
+                    s/daumen = {
+                        /x = s/leiste/x; /y = v/y + (v/höhe - dh) * s/y : s/max;
+                        /breite = LEISTE_BREITE; /höhe = dh
+                    }.
+                }
+            }
+        }
+    }
+
+    ##* Räumt Zustand auf, der lange nicht mehr gefragt wurde
+    Räume || (*ego)
+    {
+        ego/gc_liste/länge = 0.
+        für paar | ego/rechtecke
+        {
+            wenn ego/einzelbild - paar/wert/zuletzt > GC_RECHTECKE { ego/gc_liste/Anhängen(paar/schlüssel). }
+        }
+        für i | 0..ego/gc_liste/länge
+        {
+            ego/rechtecke/Entfernen(ego/gc_liste[N64(i)]).
+        }
+        ego/gc_liste/länge = 0.
+        für paar | ego/zustände
+        {
+            wenn ego/einzelbild - paar/wert/zuletzt > GC_ZUSTAND { ego/gc_liste/Anhängen(paar/schlüssel). }
+        }
+        für i | 0..ego/gc_liste/länge
+        {
+            weiche ego/zustände/Entfernen(ego/gc_liste[N64(i)])
+            {
+                /Etwas(eintrag) =>
+                {
+                    weiche eintrag/eigner
+                    {
+                        /Etwas(e) => { e/Räume(ego/Wirt()). }
+                        /Nichts => {}
+                    }
+                }
+                /Nichts => {}
+            }
+        }
+        ego/gc_liste/länge = 0.
+    }
+
+    ## -----------------------------------------------------------------------
+    ## Abfragen für Komponenten
+    ## -----------------------------------------------------------------------
+
+    ##* Was die Eingaben dieses Einzelbilds für die Kennung bedeuten (gegen die Rechtecke des vorigen)
+    Interagiere || (*ego; kennung | Kennung) -> Interaktion
+    {
+        erg | Interaktion = {}.
+        wenn kennung == 0 { ergo erg. }
+        erg/schwebt = ego/schwebt == kennung ∧ (ego/aktiv == 0 ∨ ego/aktiv == kennung).
+        erg/gedrückt = ego/aktiv == kennung ∧ ego/halte_links.
+        erg/geklickt = ego/klick == kennung.
+        erg/doppelt = ego/doppelklick == kennung.
+        erg/rechts_geklickt = ego/rechtsklick == kennung.
+        erg/fokussiert = ego/fokus == kennung.
+        erg/fokus_sichtbar = ego/fokus == kennung ∧ ego/fokus_sichtbar.
+        wenn ego/aktiv == kennung ∧ ego/zieht ∧ ego/halte_links
+        {
+            erg/ziehen = wahr.
+            erg/zieh_dx = ego/eingabe/x - ego/druck_x.
+            erg/zieh_dy = ego/eingabe/y - ego/druck_y.
+        }
+        ergo erg.
+    }
+
+    HatFokus || (*ego; kennung | Kennung) -> Bool
+    {
+        ergo kennung != 0 ∧ ego/fokus == kennung.
+    }
+
+    FordereFokus || (*ego; kennung | Kennung)
+    {
+        ego/fokus = kennung.
+        ego/fokus_sichtbar = wahr.
+    }
+
+    MausX || (*ego) -> D32 { ergo ego/eingabe/x. }
+    MausY || (*ego) -> D32 { ergo ego/eingabe/y. }
+
+    ##* Das Rechteck der Kennung im vorigen Einzelbild
+    Vorbild || (*ego; kennung | Kennung) -> Option[Rechteck]
+    {
+        weiche ego/rechtecke/Hole(kennung)
+        {
+            /Etwas(e) => { ergo /Etwas(e/rechteck). }
+            /Nichts => { ergo /Nichts. }
+        }
+    }
+
+    ##* Nimmt den ersten Tastendruck dieser Taste in diesem Einzelbild, damit ihn nur eine Komponente bekommt
+    NimmTaste || (*ego; taste | Taste) -> Bool
+    {
+        für i | 0..ego/eingabe/tasten/länge
+        {
+            t | *Tastenereignis = &ego/eingabe/tasten[N64(i)].
+            wenn t/taste == taste { t/taste = /Unbekannt. ergo wahr. }
+        }
+        ergo unwahr.
+    }
+
+    ## -----------------------------------------------------------------------
+    ## Scrollen von außen
+    ## -----------------------------------------------------------------------
+
+    ##* Setzt den Versatz eines Scrollbereichs (wirkt im nächsten Aufbau, begrenzt auf den Bereich)
+    ScrolleZu || (*ego; kennung | Kennung; y | D32)
+    {
+        s | *Scrollzustand = Zustand(ego; Scrollzustand; kennung).
+        s/y = Größte(y; 0,0).
+    }
+
+    ##* Scrollt gerade so weit, dass `kind` im Scrollbereich zu sehen ist (gegen die Rechtecke des vorigen Einzelbilds)
+    MacheSichtbar || (*ego; bereich | Kennung; kind | Kennung)
+    {
+        weiche ego/Vorbild(bereich)
+        {
+            /Etwas(b) =>
+            {
+                weiche ego/Vorbild(kind)
+                {
+                    /Etwas(k) =>
+                    {
+                        s | *Scrollzustand = Zustand(ego; Scrollzustand; bereich).
+                        wenn k/y < b/y { s/y = Größte(s/y - (b/y - k/y); 0,0). }
+                        sonst wenn k/y + k/höhe > b/y + b/höhe { s/y = s/y + (k/y + k/höhe - b/y - b/höhe). }
+                    }
+                    /Nichts => {}
+                }
+            }
+            /Nichts => {}
+        }
+    }
+
+    ## -----------------------------------------------------------------------
+    ## Kästen
+    ## -----------------------------------------------------------------------
+
+    ##* Öffnet eine Kasten; `mit ui/Kasten({ … }) { … }`
+    Kasten || (*ego; stil | Kastenstil = {}) -> Kastenrahmen
+    {
+        ego/anordnung/Öffne(stil).
+        ergo { /ui = ego }.
+    }
+
+    Spalte || (*ego; stil | Kastenstil = {}) -> Kastenrahmen
+    {
+        s | Kastenstil = stil.
+        s/art = /Spalte.
+        ergo ego/Kasten(s).
+    }
+
+    Zeile || (*ego; stil | Kastenstil = {}) -> Kastenrahmen
+    {
+        s | Kastenstil = stil.
+        s/art = /Zeile.
+        ergo ego/Kasten(s).
+    }
+
+    Stapel || (*ego; stil | Kastenstil = {}) -> Kastenrahmen
+    {
+        s | Kastenstil = stil.
+        s/art = /Stapel.
+        ergo ego/Kasten(s).
+    }
+
+    Raster || (*ego; stil | Kastenstil = {}) -> Kastenrahmen
+    {
+        s | Kastenstil = stil.
+        s/art = /Raster.
+        ergo ego/Kasten(s).
+    }
+
+    ##* Ein senkrecht scrollbarer Bereich; er füllt den Restplatz, solange keine Höhe gesetzt ist
+    Scrollbereich || (*ego; kennung | Kennung; stil | Kastenstil = {}) -> Kastenrahmen
+    {
+        s | Kastenstil = stil.
+        s/art = /Spalte.
+        s/scrollen = wahr.
+        s/kennung = kennung.
+        s/scroll_y = Zustand(ego; Scrollzustand; kennung)/y.
+        ergo ego/Kasten(s).
+    }
+
+    ##* Eine schwebende Ebene mit eigener Wurzel, gezeichnet nach dem Haupt-Baum
+    Schwebend || (*ego; stil | Kastenstil = {}) -> Kastenrahmen
+    {
+        s | Kastenstil = stil.
+        s/ebene = /Schwebend.
+        wenn s/art == /Spalte ∧ s/breite == /Passend { s/art = /Spalte. }
+        ergo ego/Kasten(s).
+    }
+
+    ##* Ein Blatt ohne Kinder; `messer` liefert seine Inhaltsmaße
+    Blatt || (*ego; stil | Kastenstil = {}; messer | Option[*dyn Inhaltsmesser] = /Nichts) -> N32
+    {
+        ergo ego/anordnung/Blatt(stil; messer).
+    }
+
+    ##* Ein Teiler mit ziehbarem Griff; der Anteil der ersten Fläche bleibt in `kennung` erhalten
+    ##* `mit t |= ui/Teiler(kennung; { /senkrecht = wahr }) { … t/Nächster(). … }`
+    Teiler || (*ego; kennung | Kennung; ts | TeilerStil = {}) -> TeilerRahmen
+    {
+        z | *TeilerZustand = Zustand(ego; TeilerZustand; kennung).
+        wenn ¬z/gesetzt { z/anteil = ts/anteil. z/gesetzt = wahr. }
+        ## Ziehen am Griff: absolute Zeigerstellung gegen das Rechteck des vorigen Einzelbilds
+        i | Interaktion = ego/Interagiere(ego/KennungAus(kennung; »griff«)).
+        wenn i/schwebt ∨ i/gedrückt
+        {
+            wenn ts/senkrecht { ego/SetzeZeiger(/Senkrecht). } sonst { ego/SetzeZeiger(/Waagerecht). }
+        }
+        weiche ego/Vorbild(kennung)
+        {
+            /Etwas(r) =>
+            {
+                gesamt | D32 = r/breite - ts/griff.
+                pos | D32 = ego/eingabe/x - r/x - ts/griff : 2,0.
+                wenn ts/senkrecht { gesamt = r/höhe - ts/griff. pos = ego/eingabe/y - r/y - ts/griff : 2,0. }
+                wenn gesamt > 0,0
+                {
+                    wenn i/ziehen
+                    {
+                        z/anteil = pos : gesamt.
+                    }
+                    klein | D32 = ts/min_erster : gesamt.
+                    groß | D32 = 1,0 - ts/min_zweiter : gesamt.
+                    z/anteil = Klemme(z/anteil; klein; Größte(klein; groß)).
+                }
+            }
+            /Nichts => {}
+        }
+        s | Kastenstil = ts/stil.
+        s/kennung = kennung.
+        wenn ts/senkrecht { s/art = /Spalte. } sonst { s/art = /Zeile. }
+        wenn MaßArt(s/breite) == 0 { s/breite = /Füllen. }
+        wenn MaßArt(s/höhe) == 0 { s/höhe = /Füllen. }
+        ego/anordnung/Öffne(s).
+        ## erste Fläche: Prozent des Teilers (der Griff kommt dazu, das stimmt auf wenige Punkte)
+        e | Kastenstil = { /art = /Stapel; /beschneiden = wahr }.
+        wenn ts/senkrecht
+        {
+            e/breite = /Füllen.
+            e/höhe = /Prozent(z/anteil * 100,0).
+        }
+        sonst
+        {
+            e/breite = /Prozent(z/anteil * 100,0).
+            e/höhe = /Füllen.
+        }
+        ego/anordnung/Öffne(e).
+        ergo { /ui = ego; /kennung = kennung; /senkrecht = ts/senkrecht; /griff = ts/griff }.
+    }
+}
+
+## ---------------------------------------------------------------------------
+## Generische Helfer: Zustand und Einzelbild-Daten (freie Routinen, solange Methoden keine Typparameter haben)
+## ---------------------------------------------------------------------------
+
+##* Der Zustand der Kennung als `*T`: beim ersten Mal genullt, danach derselbe, solange er jedes Einzelbild
+##* gefragt wird (sonst räumt ihn die Bereinigung nach etwa 300 Einzelbildern auf). Fragt dieselbe Kennung
+##* mit einem anderen Typ, hält das Programm mit einer klaren Meldung an.
+Zustand || (ui | *Wieland; ?T | typ; id | Kennung) -> *T
+{
+    zgr; neu |= ZustandNeu(ui; T; id; /Nichts).
+    ergo zgr.
+}
+
+##* Wie `Zustand`; `freigeben` läuft, wenn der Zustand aufgeräumt wird oder `ui/Freigeben()` aufgerufen wird
+ZustandMitFreigabe || (ui | *Wieland; ?T | typ; id | Kennung; freigeben | (*T)) -> *T
+{
+    zgr; neu |= ZustandNeu(ui; T; id; /Etwas(freigeben)).
+    ergo zgr.
+}
+
+##* Wie `Zustand`; `neu` ist wahr, wenn er gerade angelegt wurde (zum Initialisieren)
+ZustandNeu || (ui | *Wieland; ?T | typ; id | Kennung; freigeben | Option[(*T)] = /Nichts) -> (zgr | *T; neu | Bool)
+{
+    e | *ZustandsEintrag = &ui/zustände[id].
+    e/zuletzt = ui/einzelbild.
+    weiche e/eigner
+    {
+        /Etwas(d) =>
+        {
+            b | Selbst/Beliebig = Selbst/Dahinter(d).
+            wenn b/typ != Selbst/Info(Zustandsbehälter[T])
+            {
+                StdKern/Panik(»Wieland: Kennung wird mit zwei verschiedenen Zustandstypen benutzt«).
+            }
+            s | *Zustandsbehälter[T] = Selbst/Als(Zustandsbehälter[T]; b).
+            ergo &s/inhalt; unwahr.
+        }
+        /Nichts => {}
+    }
+    z; fehler |= Anfordern(Zustandsbehälter[T]; ui/Wirt()).
+    weiche z
+    {
+        /Etwas(s) =>
+        {
+            s/freigeben = freigeben.
+            e/eigner = /Etwas(s).
+            ergo &s/inhalt; wahr.
+        }
+        /Nichts => { StdKern/Panik(»Wieland: kein Speicher für den Zustand«). }
+    }
+    unerreichbar.
+}
+
+##* Legt `wert` in der Einzelbild-Arena ab (etwa Daten für einen `Maler`); gilt bis zum Ende des Einzelbilds
+Bilddaten || (ui | *Wieland; ?T | typ; wert_in | T) -> *T
+{
+    z; fehler |= Anfordern(T; &ui/arena).
+    weiche z
+    {
+        /Etwas(s) =>
+        {
+            *s = wert_in.
+            ergo s.
+        }
+        /Nichts => { StdKern/Panik(»Wieland: kein Speicher in der Einzelbild-Arena«). }
+    }
+    unerreichbar.
+}
+
+##* Formatierter Text in der Einzelbild-Arena: `TextFormat(&ui; »{} mal«; klicks)`
+TextFormat || (ui | *Wieland; format | Text; werte | ..*dyn Formatierbar) -> Text
+{
+    tw | Textwirt = Textwirt/Neu(&ui/arena).
+    f |= tw/FormatiereIn(format; ..werte).
+    wenn f != /KeinFehler { StdKern/Panik(»Wieland: Formattext nicht darstellbar«). }
+    ergo tw/AlsText().
+}
+
+##* Sanfte Annäherung eines Werts an `ziel` (Übergang mit fester Dauer); die Animation hält das Einzelbild wach
+Annäherung || (ui | *Wieland; id | Kennung; ziel | D32; dauer | D32 = DAUER_ZUSTAND) -> D32
+{
+    ü | *Übergang = Zustand(ui; Übergang; id).
+    ü/Ziel(ziel; dauer; ui/thema/reduzierte_bewegung).
+    wenn ü/Schritt(ui/delta) { ui/Animiert(). }
+    ergo ü/wert.
+}
+
+##* Feder zum Ziel; wie `Annäherung`, aber mit Geschwindigkeit, damit sie unterbrechbar bleibt
+FederZu || (ui | *Wieland; id | Kennung; ziel | D32) -> D32
+{
+    f; neu |= ZustandNeu(ui; Feder; id).
+    wenn neu { *f = Feder/Federnd(ziel). }
+    f/ziel = ziel.
+    wenn f/Schritt(ui/delta; ui/thema/reduzierte_bewegung) { ui/Animiert(). }
+    ergo f/wert.
+}

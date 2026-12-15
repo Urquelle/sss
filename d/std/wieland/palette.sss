@@ -1,0 +1,865 @@
+## Standardmodul: Wieland — Palette, Designsystem und Bewegung (k/wieland.md 4.4)
+##
+## Einbinden mit:  #lade "std/wieland/palette.sss"   (kommt auch mit "std/wieland.sss")
+##
+## Komponenten nutzen nie Rohfarben, sondern `FarbToken`. Die `Palette` eines Modus (hell oder dunkel)
+## mit einem von acht Akzenten wird in OKLab gerechnet und beim Wechsel in etwa 300 ms überblendet. Dazu
+## kommen die Maße (4-pt-Raster, konzentrische Radien, Steuerhöhen), drei Erhebungsstufen für Schatten und
+## die Bewegung: unterbrechbare Federn, Übergänge mit festen Dauern und die reduzierte Bewegung, die sofort
+## zum Endzustand springt. Die Vorlage ist das Designsystem von CUI (docs/design.md, docs/theming.md).
+
+#lade "../grafik/bild.sss"
+#lade "../mathe.sss"
+
+## ---------------------------------------------------------------------------
+## Farbrechnung (sRGB, lineares RGB und OKLab)
+## ---------------------------------------------------------------------------
+
+##* Ein Punkt im Farbraum OKLab: Helligkeit `l` (0..1) und die Achsen `a` (grün–rot) und `b` (blau–gelb)
+Oklab || schablone
+{
+    l, a, b | D32.
+}
+
+SrgbZuLinear || (c | D32) -> D32
+{
+    wenn c <= 0,04045 { ergo c : 12,92. }
+    ergo Potenz((c + 0,055) : 1,055; 2,4).
+}
+
+LinearZuSrgb || (c | D32) -> D32
+{
+    x | D32 = c.
+    wenn x < 0,0 { x = 0,0. }
+    wenn x > 1,0 { x = 1,0. }
+    wenn x <= 0,0031308 { ergo x * 12,92. }
+    ergo 1,055 * Potenz(x; 1,0 : 2,4) - 0,055.
+}
+
+KubikWurzel || (x | D32) -> D32
+{
+    wenn x <= 0,0 { ergo 0,0. }
+    ergo Potenz(x; 1,0 : 3,0).
+}
+
+Begrenze01 || (x | D32) -> D32
+{
+    wenn x < 0,0 { ergo 0,0. }
+    wenn x > 1,0 { ergo 1,0. }
+    ergo x.
+}
+
+##* Wandelt einen 0..1-Wert in ein Byte (gerundet)
+ZuByte || (x | D32) -> N8
+{
+    erg | N8 = N8(Boden(Begrenze01(x) * 255,0 + 0,5)).
+    ergo erg.
+}
+
+ZuOklab || (f | Farbe) -> Oklab
+{
+    r | D32 = SrgbZuLinear(D32(f/r) : 255,0).
+    g | D32 = SrgbZuLinear(D32(f/g) : 255,0).
+    b | D32 = SrgbZuLinear(D32(f/b) : 255,0).
+    l | D32 = KubikWurzel(0,4122214708 * r + 0,5363325363 * g + 0,0514459929 * b).
+    m | D32 = KubikWurzel(0,2119034982 * r + 0,6806995451 * g + 0,1073969566 * b).
+    s | D32 = KubikWurzel(0,0883024619 * r + 0,2817188376 * g + 0,6299787005 * b).
+    erg | Oklab = {
+        /l = 0,2104542553 * l + 0,7936177850 * m - 0,0040720468 * s;
+        /a = 1,9779984951 * l - 2,4285922050 * m + 0,4505937099 * s;
+        /b = 0,0259040371 * l + 0,7827717662 * m - 0,8086757660 * s
+    }.
+    ergo erg.
+}
+
+##* Farbe aus OKLab; `alpha` ist 0..1 (nicht vormultipliziert)
+AusOklab || (o | Oklab; alpha | D32) -> Farbe
+{
+    l0 | D32 = o/l + 0,3963377774 * o/a + 0,2158037573 * o/b.
+    m0 | D32 = o/l - 0,1055613458 * o/a - 0,0638541728 * o/b.
+    s0 | D32 = o/l - 0,0894841775 * o/a - 1,2914855480 * o/b.
+    l | D32 = l0 * l0 * l0.
+    m | D32 = m0 * m0 * m0.
+    s | D32 = s0 * s0 * s0.
+    r | D32 = 4,0767416621 * l - 3,3077115913 * m + 0,2309699292 * s.
+    g | D32 = -1,2684380046 * l + 2,6097574011 * m - 0,3413193965 * s.
+    b | D32 = -0,0041960863 * l - 0,7034186147 * m + 1,7076147010 * s.
+    erg | Farbe = {
+        /r = ZuByte(LinearZuSrgb(r));
+        /g = ZuByte(LinearZuSrgb(g));
+        /b = ZuByte(LinearZuSrgb(b));
+        /a = ZuByte(alpha)
+    }.
+    ergo erg.
+}
+
+##* OKLCH: Helligkeit `l` (0..1), Buntheit `c`, Farbton `h` in Grad
+Oklch || (l | D32; c | D32; h | D32; alpha | D32 = 1,0) -> Farbe
+{
+    winkel | D32 = h * PI : 180,0.
+    o | Oklab = { /l = l; /a = c * Kos(winkel); /b = c * Sin(winkel) }.
+    ergo AusOklab(o; alpha).
+}
+
+##* Neutrales Grau mit OKLab-Helligkeit `l`
+Grau || (l | D32) -> Farbe
+{
+    ergo Oklch(l; 0,0; 0,0; 1,0).
+}
+
+##* Farbe aus der Zahl RRGGBB (rot · 65536 + grün · 256 + blau) und einem Alpha-Byte
+Hex || (rgb | N32; alpha | N8 = 255) -> Farbe
+{
+    erg | Farbe = {
+        /r = N8((rgb : 65536) % 256);
+        /g = N8((rgb : 256) % 256);
+        /b = N8(rgb % 256);
+        /a = alpha
+    }.
+    ergo erg.
+}
+
+##* Mischt `a` nach `b` im OKLab mit vormultipliziertem Alpha (wie CSS `color-mix`)
+FarbeMischen || (a | Farbe; b | Farbe; t | D32) -> Farbe
+{
+    anteil | D32 = Begrenze01(t).
+    wenn anteil <= 0,0 { ergo a. }
+    wenn anteil >= 1,0 { ergo b. }
+    aa | D32 = D32(a/a) : 255,0.
+    ba | D32 = D32(b/a) : 255,0.
+    alpha | D32 = aa + (ba - aa) * anteil.
+    wenn alpha <= 0,0001 { ergo { /r = 0; /g = 0; /b = 0; /a = 0 }. }
+    la | Oklab = ZuOklab(a).
+    lb | Oklab = ZuOklab(b).
+    wa | D32 = aa * (1,0 - anteil).
+    wb | D32 = ba * anteil.
+    o | Oklab = {
+        /l = (la/l * wa + lb/l * wb) : alpha;
+        /a = (la/a * wa + lb/a * wb) : alpha;
+        /b = (la/b * wa + lb/b * wb) : alpha
+    }.
+    ergo AusOklab(o; alpha).
+}
+
+##* Die Farbe mit ihrem Alpha mal `m` (0..1 und mehr, gedeckelt bei 255)
+MitAlpha || (f | Farbe; m | D32) -> Farbe
+{
+    erg | Farbe = f.
+    erg/a = ZuByte(D32(f/a) : 255,0 * m).
+    ergo erg.
+}
+
+##* Relative Leuchtdichte nach WCAG
+Leuchtdichte || (f | Farbe) -> D32
+{
+    ergo 0,2126 * SrgbZuLinear(D32(f/r) : 255,0)
+       + 0,7152 * SrgbZuLinear(D32(f/g) : 255,0)
+       + 0,0722 * SrgbZuLinear(D32(f/b) : 255,0).
+}
+
+##* Kontrastverhältnis zweier Farben nach WCAG (1..21)
+Kontrast || (a | Farbe; b | Farbe) -> D32
+{
+    la | D32 = Leuchtdichte(a).
+    lb | D32 = Leuchtdichte(b).
+    hell | D32 = la.
+    dunkel | D32 = lb.
+    wenn lb > la { hell = lb. dunkel = la. }
+    ergo (hell + 0,05) : (dunkel + 0,05).
+}
+
+##* `vorne`, in OKLab-Helligkeit vom Grund weggeschoben, bis es das Kontrastverhältnis `verhältnis` erreicht:
+##* getönter Text behält den Farbton und bleibt lesbar
+Lesbar || (vorne | Farbe; grund | Farbe; verhältnis | D32) -> Farbe
+{
+    abdunkeln | Bool = Leuchtdichte(grund) > 0,18.
+    o | Oklab = ZuOklab(vorne).
+    erg | Farbe = vorne.
+    für i | 0..24
+    {
+        wenn Kontrast(erg; grund) >= verhältnis { raus. }
+        wenn abdunkeln { o/l = o/l - 0,025. } sonst { o/l = o/l + 0,025. }
+        wenn o/l < 0,0 { o/l = 0,0. }
+        wenn o/l > 1,0 { o/l = 1,0. }
+        o/a = o/a * 0,97.
+        o/b = o/b * 0,97.
+        erg = AusOklab(o; D32(vorne/a) : 255,0).
+    }
+    ergo erg.
+}
+
+## ---------------------------------------------------------------------------
+## Modi, Akzente und semantische Tokens
+## ---------------------------------------------------------------------------
+
+Farbmodus || variante(N8)
+{
+    Hell.
+    Dunkel.
+}
+
+Akzent || variante(N8)
+{
+    Neutral.
+    Violett.
+    Blau.
+    Grün.
+    Bernstein.
+    Orange.
+    Koralle.
+    Rosa.
+}
+
+##* Anzahl der Akzente
+AKZENT_ANZAHL || 8.
+
+##* Semantische Farben. Komponenten fragen immer ein Token, nie eine Rohfarbe.
+FarbToken || variante(N8)
+{
+    Hintergrund.
+    Fläche.
+    FlächeErhöht.
+    FlächeGedämpft.
+    Vordergrund.
+    TextSekundär.
+    TextGedämpft.
+    Rahmen.
+    RahmenLeise.
+    RahmenStark.
+    Akzent.
+    AkzentStark.
+    AkzentLeise.
+    AkzentVordergrund.
+    Erfolg.
+    Warnung.
+    Gefahr.
+    Hinweis.
+    SteuerAktiv.
+    SteuerZeichen.
+    SteuerBahn.
+    SteuerBahnSchweben.
+    SteuerKnopf.
+    SteuerKnopfAktiv.
+    ##* Überlagerung beim Darüberfahren
+    Schweben.
+    ##* Überlagerung beim Drücken
+    Aktiv.
+    ##* Abdunkelung hinter einem modalen Dialog
+    Schleier.
+    Fokusring.
+    Reihe1.
+    Reihe2.
+    Reihe3.
+    Reihe4.
+    Reihe5.
+    Reihe6.
+}
+
+##* Anzahl der Tokens
+TOKEN_ANZAHL || 34.
+
+##* Stelle eines Tokens in `Palette/farben`
+TokenStelle || (t | FarbToken) -> N64
+{
+    ergo weiche t
+    {
+        /Hintergrund        => 0.
+        /Fläche             => 1.
+        /FlächeErhöht       => 2.
+        /FlächeGedämpft     => 3.
+        /Vordergrund        => 4.
+        /TextSekundär       => 5.
+        /TextGedämpft       => 6.
+        /Rahmen             => 7.
+        /RahmenLeise        => 8.
+        /RahmenStark        => 9.
+        /Akzent             => 10.
+        /AkzentStark        => 11.
+        /AkzentLeise        => 12.
+        /AkzentVordergrund  => 13.
+        /Erfolg             => 14.
+        /Warnung            => 15.
+        /Gefahr             => 16.
+        /Hinweis            => 17.
+        /SteuerAktiv        => 18.
+        /SteuerZeichen      => 19.
+        /SteuerBahn         => 20.
+        /SteuerBahnSchweben => 21.
+        /SteuerKnopf        => 22.
+        /SteuerKnopfAktiv   => 23.
+        /Schweben           => 24.
+        /Aktiv              => 25.
+        /Schleier           => 26.
+        /Fokusring          => 27.
+        /Reihe1             => 28.
+        /Reihe2             => 29.
+        /Reihe3             => 30.
+        /Reihe4             => 31.
+        /Reihe5             => 32.
+        /Reihe6             => 33.
+    }.
+}
+
+##* Die Werte eines Akzents im hellen und im dunklen Modus
+AkzentWerte || schablone
+{
+    akzent, stark, vorne, steuer_an, steuer_zeichen | N32.
+    leise_alpha | N8.
+}
+
+##* Stufen der Erhebung: Karten ruhen mit feinem Rahmen und ohne Schatten, nur schwebende Ebenen werfen welche
+Erhebung || variante(N8)
+{
+    Ruhend.
+    Erhöht.
+    Schwebend.
+}
+
+##* Eine Schattenebene: `dy` Versatz nach unten, `unschärfe` und `ausbreitung` in Punkten, `deckkraft` 0..1
+Schattenebene || schablone
+{
+    dy, unschärfe, ausbreitung, deckkraft | D32.
+}
+
+##* Bis zu zwei Schattenebenen je Erhebung
+Schatten || schablone
+{
+    ebenen | [2]Schattenebene.
+    anzahl | N64.
+}
+
+AW || (akzent | N32; stark | N32; vorne | N32; steuer_an | N32; steuer_zeichen | N32; leise_alpha | N8) -> AkzentWerte
+{
+    erg | AkzentWerte = {
+        /akzent = akzent; /stark = stark; /vorne = vorne; /steuer_an = steuer_an;
+        /steuer_zeichen = steuer_zeichen; /leise_alpha = leise_alpha
+    }.
+    ergo erg.
+}
+
+AkzentHell || (a | Akzent) -> AkzentWerte
+{
+    ergo weiche a
+    {
+        /Neutral   => AW(0; 0; 0; 0; 0; 0).
+        /Violett   => AW(7817215; 5581006; 16777215; 7817215; 16777215; 33).
+        /Blau      => AW(353007; 478647; 16777215; 353007; 16777215; 31).
+        /Grün      => AW(34379; 27702; 16777215; 34379; 16777215; 33).
+        /Bernstein => AW(15969568; 10248960; 2103565; 15573274; 2759683; 41).
+        /Orange    => AW(12735232; 10763520; 16777215; 12735232; 16777215; 33).
+        /Koralle   => AW(13713466; 11610406; 16777215; 13713466; 16777215; 36).
+        /Rosa      => AW(13775494; 11671662; 16777215; 13775494; 16777215; 36).
+    }.
+}
+
+AkzentDunkel || (a | Akzent) -> AkzentWerte
+{
+    ergo weiche a
+    {
+        /Neutral   => AW(0; 0; 0; 0; 0; 0).
+        /Violett   => AW(10980351; 13088767; 1380395; 9070335; 16777215; 56).
+        /Blau      => AW(7054335; 10799103; 726310; 3900150; 16777215; 56).
+        /Grün      => AW(5495974; 9695184; 1056790; 2076280; 16777215; 51).
+        /Bernstein => AW(16763746; 16769185; 2103565; 15246634; 2365443; 51).
+        /Orange    => AW(16756062; 16765088; 1512207; 15697722; 16777215; 51).
+        /Koralle   => AW(16749446; 16761274; 2167055; 15493728; 16777215; 51).
+        /Rosa      => AW(16747461; 16761055; 2428699; 14964640; 16777215; 51).
+    }.
+}
+
+## ---------------------------------------------------------------------------
+## Palette: alle Farben und Maße eines Modus mit einem Akzent
+## ---------------------------------------------------------------------------
+
+Palette || schablone
+{
+    farben | [TOKEN_ANZAHL]Farbe.
+
+    ##* Konzentrische Radien: ein Menüeintrag (8) sitzt 6 innerhalb seines Felds (14)
+    radius_steuerung | D32 = 10,0.
+    radius_feld      | D32 = 14,0.
+    radius_fläche    | D32 = 18,0.
+
+    ##* Steuerhöhen klein, mittel, groß
+    höhe_klein  | D32 = 30,0.
+    höhe_mittel | D32 = 36,0.
+    höhe_groß   | D32 = 44,0.
+
+    ##* Schriftgrößen in Punkten
+    text_xs   | D32 = 11,0.
+    text_sm   | D32 = 12,0.
+    text_körper | D32 = 13,0.
+    text_groß | D32 = 15,0.
+    ##* Überschriften Stufe 1 bis 4
+    überschrift | [4]D32.
+
+    schatten_ruhend    | Schatten.
+    schatten_erhöht    | Schatten.
+    schatten_schwebend | Schatten.
+}
+
+##* Das 4-pt-Raster: Vielfache von 4 Punkten
+RASTER_PUNKT || 4,0.
+
+impl Palette
+{
+    Farbe || (*ego; token | FarbToken) -> Farbe
+    {
+        ergo ego/farben[TokenStelle(token)].
+    }
+
+    Setze || (*ego; token | FarbToken; farbe | Farbe)
+    {
+        ego/farben[TokenStelle(token)] = farbe.
+    }
+
+    ##* Schatten einer Erhebungsstufe
+    Schatten || (*ego; stufe | Erhebung) -> Schatten
+    {
+        ergo weiche stufe
+        {
+            /Ruhend   => ego/schatten_ruhend.
+            /Erhöht   => ego/schatten_erhöht.
+            /Schwebend => ego/schatten_schwebend.
+        }.
+    }
+}
+
+Ebene2 || (a | Schattenebene; b | Schattenebene) -> Schatten
+{
+    erg | Schatten = {}.
+    erg/ebenen[0] = a.
+    erg/ebenen[1] = b.
+    erg/anzahl = 2.
+    ergo erg.
+}
+
+Ebene1 || (a | Schattenebene) -> Schatten
+{
+    erg | Schatten = {}.
+    erg/ebenen[0] = a.
+    erg/anzahl = 1.
+    ergo erg.
+}
+
+SchattenEbene || (dy | D32; unschärfe | D32; ausbreitung | D32; deckkraft | D32) -> Schattenebene
+{
+    erg | Schattenebene = { /dy = dy; /unschärfe = unschärfe; /ausbreitung = ausbreitung; /deckkraft = deckkraft }.
+    ergo erg.
+}
+
+##* Baut die Palette für einen Modus und einen Akzent
+BauePalette || (modus | Farbmodus; akzent | Akzent) -> Palette
+{
+    p | Palette = {}.
+    dunkel | Bool = weiche modus { /Dunkel => wahr. /Hell => unwahr. }.
+
+    sky | Farbe = Oklch(0,51; 0,11; 240,0).
+    grün | Farbe = Oklch(0,50; 0,12; 162,0).
+    bernstein | Farbe = Oklch(0,55; 0,12; 68,0).
+    gefahr | Farbe = Oklch(0,55; 0,19; 27,0).
+    wenn dunkel
+    {
+        sky = Oklch(0,79; 0,095; 236,0).
+        grün = Oklch(0,79; 0,14; 162,0).
+        bernstein = Oklch(0,83; 0,12; 78,0).
+        gefahr = Oklch(0,70; 0,16; 24,0).
+
+        p/Setze(/Hintergrund; Grau(0,18)).
+        p/Setze(/Fläche; Grau(0,21)).
+        p/Setze(/FlächeErhöht; Grau(0,24)).
+        p/Setze(/FlächeGedämpft; Grau(0,26)).
+        p/Setze(/Vordergrund; Grau(0,96)).
+        p/Setze(/TextSekundär; Grau(0,77)).
+        p/Setze(/TextGedämpft; Grau(0,64)).
+        p/Setze(/Rahmen; Grau(0,29)).
+        p/Setze(/RahmenLeise; Grau(0,25)).
+        p/Setze(/RahmenStark; Grau(0,515)).
+        p/Setze(/SteuerAktiv; Grau(0,93)).
+        p/Setze(/SteuerZeichen; Grau(0,19)).
+        p/Setze(/SteuerBahn; Grau(0,33)).
+        p/Setze(/SteuerBahnSchweben; Grau(0,37)).
+        p/Setze(/SteuerKnopf; Grau(0,97)).
+        p/Setze(/SteuerKnopfAktiv; Grau(0,19)).
+        p/Setze(/Schleier; { /r = 0; /g = 0; /b = 0; /a = 140 }).
+    }
+    sonst
+    {
+        p/Setze(/Hintergrund; Grau(1,0)).
+        p/Setze(/Fläche; Grau(1,0)).
+        p/Setze(/FlächeErhöht; Grau(1,0)).
+        p/Setze(/FlächeGedämpft; Grau(0,978)).
+        p/Setze(/Vordergrund; Grau(0,15)).
+        p/Setze(/TextSekundär; Grau(0,46)).
+        p/Setze(/TextGedämpft; Grau(0,565)).
+        p/Setze(/Rahmen; Grau(0,915)).
+        p/Setze(/RahmenLeise; Grau(0,955)).
+        p/Setze(/RahmenStark; Grau(0,665)).
+        p/Setze(/SteuerAktiv; Grau(0,23)).
+        p/Setze(/SteuerZeichen; Grau(1,0)).
+        p/Setze(/SteuerBahn; Grau(0,895)).
+        p/Setze(/SteuerBahnSchweben; Grau(0,86)).
+        p/Setze(/SteuerKnopf; Grau(1,0)).
+        p/Setze(/SteuerKnopfAktiv; Grau(1,0)).
+        p/Setze(/Schleier; { /r = 10; /g = 10; /b = 12; /a = 82 }).
+    }
+    p/Setze(/Erfolg; grün).
+    p/Setze(/Warnung; bernstein).
+    p/Setze(/Gefahr; gefahr).
+    p/Setze(/Hinweis; sky).
+    p/Setze(/Schweben; MitAlpha(p/Farbe(/Vordergrund); 0,05)).
+    p/Setze(/Aktiv; MitAlpha(p/Farbe(/Vordergrund); 0,075)).
+
+    ## Akzent; neutral ist ein Grau
+    hintergrund | Farbe = p/Farbe(/Hintergrund).
+    reihe_farbton | D32 = 250,0.
+    wenn akzent == /Neutral
+    {
+        mitte | D32 = 0,33.
+        stark | D32 = 0,24.
+        leise_deckkraft | D32 = 0,10.
+        wenn dunkel { mitte = 0,80. stark = 0,91. leise_deckkraft = 0,13. }
+        p/Setze(/Akzent; Grau(mitte)).
+        p/Setze(/AkzentStark; Grau(stark)).
+        p/Setze(/AkzentLeise; Oklch(mitte; 0,0; 0,0; leise_deckkraft)).
+        p/Setze(/AkzentVordergrund; hintergrund).
+    }
+    sonst
+    {
+        w | AkzentWerte = AkzentHell(akzent).
+        wenn dunkel { w = AkzentDunkel(akzent). }
+        hell | AkzentWerte = AkzentHell(akzent).
+        p/Setze(/Akzent; Hex(w/akzent)).
+        p/Setze(/AkzentStark; Hex(w/stark)).
+        p/Setze(/AkzentLeise; Hex(hell/akzent; w/leise_alpha)).
+        p/Setze(/AkzentVordergrund; Hex(w/vorne)).
+        p/Setze(/SteuerAktiv; Hex(w/steuer_an)).
+        p/Setze(/SteuerZeichen; Hex(w/steuer_zeichen)).
+        p/Setze(/SteuerKnopfAktiv; Hex(16777215)).
+        lab | Oklab = ZuOklab(p/Farbe(/Akzent)).
+        reihe_farbton = Atan2(lab/b; lab/a) * 180,0 : PI.
+    }
+    anteil | D32 = 0,45.
+    wenn dunkel { anteil = 0,35. }
+    p/Setze(/Fokusring; FarbeMischen(p/Farbe(/Akzent); hintergrund; anteil)).
+    wenn akzent == /Neutral { p/Setze(/Fokusring; Oklch(0,58; 0,15; 250,0; 0,9)). wenn dunkel { p/Setze(/Fokusring; Oklch(0,73; 0,15; 250,0; 0,9)). } }
+
+    ## Datenreihen: gleiche Helligkeit und Buntheit, nur der Farbton unterscheidet; so gedreht, dass die
+    ## erste dem Akzent am nächsten liegt
+    reihen_hell | [6]N32 = { 2782915; 11883554; 36191; 7235010; 10446848; 11488640 }.
+    reihen_dunkel | [6]N32 = { 7581681; 15176556; 5948057; 10723569; 13738575; 14781621 }.
+    töne | [6]D32 = { 252,0; 45,0; 163,0; 285,0; 77,0; 350,0 }.
+    erste | N64 = 0.
+    wenn akzent != /Neutral
+    {
+        bester | D32 = 1000000,0.
+        für i | 0..6
+        {
+            d | D32 = töne[i] - reihe_farbton + 540,0.
+            d = d - Boden(d : 360,0) * 360,0.
+            d = Abs(d - 180,0).
+            wenn d < bester { bester = d. erste = N64(i). }
+        }
+    }
+    für i | 0..6
+    {
+        stelle | N64 = (erste + N64(i)) % 6.
+        farbzahl | N32 = reihen_hell[stelle].
+        wenn dunkel { farbzahl = reihen_dunkel[stelle]. }
+        p/farben[28 + N64(i)] = Hex(farbzahl).
+    }
+
+    ## Schatten: nur schwebende Ebenen werfen sie
+    wenn dunkel
+    {
+        p/schatten_ruhend = Ebene1(SchattenEbene(1,0; 2,0; 0,0; 0,18)).
+        p/schatten_erhöht = Ebene1(SchattenEbene(8,0; 22,0; 0,0; 0,22)).
+        p/schatten_schwebend = Ebene2(SchattenEbene(14,0; 36,0; -4,0; 0,40); SchattenEbene(1,0; 3,0; 0,0; 0,24)).
+    }
+    sonst
+    {
+        p/schatten_ruhend = Ebene1(SchattenEbene(1,0; 2,0; 0,0; 0,035)).
+        p/schatten_erhöht = Ebene2(SchattenEbene(6,0; 18,0; 0,0; 0,065); SchattenEbene(1,0; 3,0; 0,0; 0,035)).
+        p/schatten_schwebend = Ebene2(SchattenEbene(12,0; 32,0; -4,0; 0,12); SchattenEbene(1,0; 3,0; 0,0; 0,06)).
+    }
+    p/überschrift[0] = 36,0.
+    p/überschrift[1] = 28,0.
+    p/überschrift[2] = 22,0.
+    p/überschrift[3] = 17,0.
+    ergo p.
+}
+
+## ---------------------------------------------------------------------------
+## Bewegung: Dauern, Übergänge und Federn
+## ---------------------------------------------------------------------------
+
+## Feste Dauer-Tokens in Sekunden
+DAUER_ZEILE      || 0,10.   ##* Hover und Fokus einer Zeile
+DAUER_HOVER      || 0,14.   ##* Hover und Fokusring
+DAUER_ZUSTAND    || 0,18.   ##* Umschalten eines Zustands
+DAUER_ÖFFNEN     || 0,28.   ##* Öffnen von Überlagerungen (bis 0,34)
+DAUER_SCHLIESSEN || 0,16.
+DAUER_THEMA      || 0,32.   ##* Wechsel von Modus oder Akzent
+
+##* Auslaufende Kurve (kubisch) für t in 0..1
+Auslaufen || (t | D32) -> D32
+{
+    u | D32 = 1,0 - Begrenze01(t).
+    ergo 1,0 - u * u * u.
+}
+
+##* Ein unterbrechbarer Übergang auf einen Zielwert mit fester Dauer. Ändert sich das Ziel mitten im
+##* Lauf, beginnt der neue Übergang beim aktuellen Wert.
+Übergang || schablone
+{
+    wert  | D32.
+    von   | D32.
+    ziel  | D32.
+    zeit  | D32.     ##* seit dem Start, in Sekunden
+    dauer | D32.
+    gestartet | Bool.
+}
+
+impl Übergang
+{
+    ##* Beginnt mit `wert`, ohne zu laufen
+    Neu || (wert | D32) -> Ego
+    {
+        erg | Ego = {}.
+        erg/wert = wert.
+        erg/von = wert.
+        erg/ziel = wert.
+        erg/gestartet = wahr.
+        ergo erg.
+    }
+
+    ##* Setzt das Ziel; bei reduzierter Bewegung oder `dauer` 0 springt er sofort
+    Ziel || (*ego; ziel | D32; dauer | D32; reduziert | Bool)
+    {
+        wenn ¬ego/gestartet
+        {
+            ego/wert = ziel.
+            ego/von = ziel.
+            ego/ziel = ziel.
+            ego/gestartet = wahr.
+            ergo.
+        }
+        wenn ziel == ego/ziel { ergo. }
+        ego/ziel = ziel.
+        wenn reduziert ∨ dauer <= 0,0
+        {
+            ego/wert = ziel.
+            ego/von = ziel.
+            ego/zeit = 0,0.
+            ego/dauer = 0,0.
+            ergo.
+        }
+        ego/von = ego/wert.
+        ego/zeit = 0,0.
+        ego/dauer = dauer.
+    }
+
+    IstRuhig || (*ego) -> Bool
+    {
+        ergo ego/wert == ego/ziel.
+    }
+
+    ##* Schaltet um `delta` Sekunden weiter; liefert `wahr`, solange er noch läuft
+    Schritt || (*ego; delta | D32) -> Bool
+    {
+        wenn ego/wert == ego/ziel { ergo unwahr. }
+        ego/zeit = ego/zeit + delta.
+        wenn ego/dauer <= 0,0 ∨ ego/zeit >= ego/dauer
+        {
+            ego/wert = ego/ziel.
+            ergo unwahr.
+        }
+        ego/wert = ego/von + (ego/ziel - ego/von) * Auslaufen(ego/zeit : ego/dauer).
+        ergo wahr.
+    }
+}
+
+##* Eine Feder: schwingt kritisch gedämpft (ohne Überschwingen) oder mit Überschwingen auf ihr Ziel zu und
+##* bleibt dabei unterbrechbar, weil sie ihre Geschwindigkeit behält
+Feder || schablone
+{
+    wert           | D32.
+    ziel           | D32.
+    geschwindigkeit | D32.
+    steifigkeit    | D32 = 220,0.
+    dämpfung       | D32 = 29,7.
+}
+
+FEDER_RUHE || 0,001.
+
+impl Feder
+{
+    Neu || (wert | D32) -> Ego
+    {
+        erg | Ego = {}.
+        erg/wert = wert.
+        erg/ziel = wert.
+        ergo erg.
+    }
+
+    ##* Weicher Anstieg ohne Überschwingen
+    Sanft || (wert | D32) -> Ego
+    {
+        erg | Ego = Ego/Neu(wert).
+        erg/steifigkeit = 180,0.
+        erg/dämpfung = 26,8.
+        ergo erg.
+    }
+
+    ##* Straffer Anstieg mit leichtem Überschwingen
+    Federnd || (wert | D32) -> Ego
+    {
+        erg | Ego = Ego/Neu(wert).
+        erg/steifigkeit = 300,0.
+        erg/dämpfung = 22,0.
+        ergo erg.
+    }
+
+    IstRuhig || (*ego) -> Bool
+    {
+        abstand | D32 = Abs(ego/ziel - ego/wert).
+        tempo | D32 = Abs(ego/geschwindigkeit).
+        ergo abstand < FEDER_RUHE ∧ tempo < FEDER_RUHE.
+    }
+
+    ##* Schaltet um `delta` Sekunden weiter; liefert `wahr`, solange sie schwingt. Bei reduzierter Bewegung
+    ##* springt sie auf das Ziel.
+    Schritt || (*ego; delta | D32; reduziert | Bool) -> Bool
+    {
+        wenn reduziert
+        {
+            ego/wert = ego/ziel.
+            ego/geschwindigkeit = 0,0.
+            ergo unwahr.
+        }
+        wenn ego/IstRuhig()
+        {
+            ego/wert = ego/ziel.
+            ego/geschwindigkeit = 0,0.
+            ergo unwahr.
+        }
+        ## in festen Teilschritten, damit die Feder bei langen Einzelbildern stabil bleibt
+        rest | D32 = delta.
+        wenn rest > 0,25 { rest = 0,25. }
+        solange rest > 0,0
+        {
+            dt | D32 = rest.
+            wenn dt > 0,008 { dt = 0,008. }
+            kraft | D32 = (ego/ziel - ego/wert) * ego/steifigkeit - ego/geschwindigkeit * ego/dämpfung.
+            ego/geschwindigkeit = ego/geschwindigkeit + kraft * dt.
+            ego/wert = ego/wert + ego/geschwindigkeit * dt.
+            rest = rest - dt.
+        }
+        wenn ego/IstRuhig()
+        {
+            ego/wert = ego/ziel.
+            ego/geschwindigkeit = 0,0.
+            ergo unwahr.
+        }
+        ergo wahr.
+    }
+}
+
+## ---------------------------------------------------------------------------
+## Thema: Modus, Akzent, Überblendung und reduzierte Bewegung
+## ---------------------------------------------------------------------------
+
+##* Das aktuelle Erscheinungsbild. `aktuell` ist das, was gezeichnet wird; beim Wechsel von Modus oder
+##* Akzent blendet es in `DAUER_THEMA` von `von` nach `ziel` über.
+Thema || schablone
+{
+    modus    | Farbmodus.
+    akzent   | Akzent.
+    von      | Palette.
+    ziel     | Palette.
+    aktuell  | Palette.
+    zeit     | D32.
+    ##* Die Bewegung der Oberfläche; wahr: Übergänge springen sofort zum Endzustand
+    reduzierte_bewegung | Bool.
+}
+
+impl Thema
+{
+    Neu || (modus | Farbmodus = /Hell; akzent | Akzent = /Neutral) -> Ego
+    {
+        erg | Ego = {}.
+        erg/modus = modus.
+        erg/akzent = akzent.
+        erg/ziel = BauePalette(modus; akzent).
+        erg/von = erg/ziel.
+        erg/aktuell = erg/ziel.
+        erg/zeit = DAUER_THEMA.
+        ergo erg.
+    }
+
+    Farbe || (*ego; token | FarbToken) -> Farbe
+    {
+        ergo ego/aktuell/farben[TokenStelle(token)].
+    }
+
+    ##* Beginnt einen Übergang zur Palette von `modus` und `akzent`
+    Wähle || (*ego; modus | Farbmodus; akzent | Akzent)
+    {
+        wenn modus == ego/modus ∧ akzent == ego/akzent { ergo. }
+        ego/modus = modus.
+        ego/akzent = akzent.
+        ego/von = ego/aktuell.
+        ego/ziel = BauePalette(modus; akzent).
+        ego/zeit = 0,0.
+        wenn ego/reduzierte_bewegung
+        {
+            ego/aktuell = ego/ziel.
+            ego/zeit = DAUER_THEMA.
+        }
+    }
+
+    SetzeModus || (*ego; modus | Farbmodus)
+    {
+        ego/Wähle(modus; ego/akzent).
+    }
+
+    SetzeAkzent || (*ego; akzent | Akzent)
+    {
+        ego/Wähle(ego/modus; akzent).
+    }
+
+    SetzeReduzierteBewegung || (*ego; reduziert | Bool)
+    {
+        ego/reduzierte_bewegung = reduziert.
+        wenn reduziert
+        {
+            ego/aktuell = ego/ziel.
+            ego/zeit = DAUER_THEMA.
+        }
+    }
+
+    ##* Läuft gerade eine Überblendung?
+    IstÜbergang || (*ego) -> Bool
+    {
+        ergo ego/zeit < DAUER_THEMA.
+    }
+
+    ##* Schaltet um `delta` Sekunden weiter; liefert `wahr`, solange noch überblendet wird
+    Schritt || (*ego; delta | D32) -> Bool
+    {
+        wenn ego/zeit >= DAUER_THEMA { ergo unwahr. }
+        ego/zeit = ego/zeit + delta.
+        wenn ego/zeit >= DAUER_THEMA
+        {
+            ego/zeit = DAUER_THEMA.
+            ego/aktuell = ego/ziel.
+            ergo unwahr.
+        }
+        e | D32 = Auslaufen(ego/zeit : DAUER_THEMA).
+        für i | 0..TOKEN_ANZAHL
+        {
+            ego/aktuell/farben[i] = FarbeMischen(ego/von/farben[i]; ego/ziel/farben[i]; e).
+        }
+        ergo wahr.
+    }
+}

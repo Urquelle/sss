@@ -1,6 +1,6 @@
 # Konzept: Wieland — Sofortdarstellungs-GUI in reinem SSS (`std/wieland/`)
 
-**Status:** Konzipiert (abgestimmt via `/grill` am 2026-12-14)  
+**Status:** Konzipiert (abgestimmt via `/grill` am 2026-12-14); Stufe 1a (`sss-nlc.5`: Kern, Zustand, Eingabe, Anordnung, Palette) umgesetzt  
 **Verknüpftes Epic:** `sss-nlc` (Vorbedingungen `sss-nlc.1`–`sss-nlc.4`, Stufe 1 `sss-nlc.5`–`sss-nlc.8`, Ausbaustufen & Infrastruktur `sss-nlc.9`–`sss-nlc.18`)  
 **Baut auf auf:** [mit-block.md](mit-block.md), [stdlib.md](stdlib.md), [allocator-and-io.md](allocator-and-io.md), [contracts-impl-generics.md](contracts-impl-generics.md), [introspection.md](introspection.md)
 
@@ -54,7 +54,7 @@ Ausführen || () -> G32
    - Bytecode-VM (Headless-Tests + funktionale Fenster ohne Bildraten-Zusage)
    - WebAssembly (Stufe 1: kompletter Kern + Rendern in `Bild`; interaktiver Browser-Canvas-Host als eigenes Ticket `sss-nlc.17`)
    - Headless-Testsuite in `t/qs.c` (deterministisch ohne Fenster/GPU)
-5. **Echte deutsche Zusammenschreibung (`CONTEXT.md`):** `Wieland`, `WielandAnwendung`, `WielandGrafikzeichner`, `Scrollbereich`, `Kontrollkästchen`, `Auswahlpunkt`, `Schieberegler`, `Segmentauswahl`, `Fortschrittsbalken`, `Hinweisbox`, `Leerzustand`, `Kurzinfo`, `Zeichenliste`, `Mischart`.
+5. **Echte deutsche Zusammenschreibung (`CONTEXT.md`):** `Wieland`, `WielandAnwendung`, `WielandGrafikzeichner`, `Scrollbereich`, `Kontrollkästchen`, `Auswahlpunkt`, `Schieberegler`, `Segmentauswahl`, `Fortschrittsbalken`, `Hinweiskasten`, `Leerzustand`, `Kurzinfo`, `Zeichenliste`, `Mischart`.
 
 ---
 
@@ -75,8 +75,8 @@ d/std/wieland/
     LICENSE-Geist.txt
     LICENSE-Lucide.txt
   kern.sss                      Wieland-Kontext, Frame-Lebenszyklus, Arena, IDs, Zustand, Eingabe, Fokus
-  thema.sss                     Designsystem: Farb-Tokens, OKLab, Hell/Dunkel, 8 Akzente, Springs, Bewegung
-  layout.sss                    Box-Baum, Flexbox/Wrap/Stack/Grid/Scroll/Split, schwebende Ebenen, Rahmen
+  palette.sss                   Designsystem: Farb-Tokens, OKLab, Hell/Dunkel, 8 Akzente, Springs, Bewegung
+  anordnung.sss                 Kastenbaum, Flexbox/Wrap/Stack/Grid/Scroll/Split, schwebende Ebenen, Rahmen
   zeichnen.sss                  Plattformfreie Zeichenliste (64-Byte-Vertex), Maler-Vertrag, Primitiven
   text.sss                      Text- & Symbol-Engine auf Schrift/Schriftatlas, Messen, Umbruch, Ellipsis
   grafikzeichner.sss            WielandGrafikzeichner: einziger SDF-UI-Shader auf Grafikeinheit
@@ -116,9 +116,9 @@ Ein Einzelbild folgt exakt dem deterministischen Immediate-Mode-Zyklus:
    - Komponenten prüfen Eingaben gegen die **Rechtecke des vorigen Einzelbilds** (`Interagiere`), sodass ein Klick immer auf dem landet, was der Nutzer gesehen hat.
    - Komponenten lesen/aktualisieren ihren persistenten Zustand über ihre **Kennung (`Kennung`)**.
    - Komponenten erzeugen Layout-Knoten (`Spalte`, `Zeile`, `Knopf`, …) und ggf. Mal-Aufträge in der Frame-Arena.
-3. **`BeendeEinzelbild() -> *Zeichenliste`:**
+3. **`BeendeEinzelbild() -> *Wünsche`** (ab Stufe 1b zusätzlich die `Zeichenliste` aus dem angeordneten Kastenbaum):
    - Layout-Berechnung (Messen, Zeilenumbruch, Wachsen/Schrumpfen, Ausrichten, Scroll-Begrenzung, schwebende Ebenen) und Speichern aller Rechtecke für das nächste Einzelbild.
-   - Zeichen-Durchgang: wandelt Boxen, Rahmen, Schatten, Texte und `Maler`-Knoten in die `Zeichenliste` um.
+   - Zeichen-Durchgang: wandelt Kästen, Rahmen, Schatten, Texte und `Maler`-Knoten in die `Zeichenliste` um.
    - Einzelbild-Eingaben leeren, ungenutzten persistenten Zustand bereinigen (GC: ~30 Bilder für reine Rechtecke, ~300 Bilder für echten Zustand), geänderte Glyphen-Atlas-Seiten markieren, Weckzeitpunkt für laufende Animationen/Blinken bestimmen.
 
 ### 4.2 Kennungen (IDs), Speicher & typsicherer Zustand
@@ -147,7 +147,7 @@ Vorhersagbare Flexbox-/Raster-Untermenge (analog [CUI Layout](file:///C:/Entwick
   - `/Punkt(D32)` (feste logische Punkte)
   - `/Prozent(D32)` (Prozent der inneren Eltern-Größe)
   - Ergänzt um `min_breite`, `max_breite`, `min_höhe`, `max_höhe`.
-- **Logische Achsen (RTL-vorbereitet):** Ausrichtung nutzt durchgängig logische Begriffe (`Anfang`, `Mitte`, `Ende`, `Dehnen`, `Verteilen`, `Umgeben`), Textausrichtung nutzt `Anfang`/`Mitte`/`Ende`/`Links`/`Rechts`. Ein Feld `richtung | Richtung` (`/Erben`, `/Lnr`, `/Rnl`, `/Auto`) existiert bereits am Kontext und an Boxen; volle RTL-Spiegelung + Unicode-BiDi folgt in `sss-nlc.18`.
+- **Logische Achsen (RTL-vorbereitet):** Ausrichtung nutzt durchgängig logische Begriffe (`Anfang`, `Mitte`, `Ende`, `Dehnen`, `Verteilen`, `Umgeben`), Textausrichtung nutzt `Anfang`/`Mitte`/`Ende`/`Links`/`Rechts`. Ein Feld `richtung | Richtung` (`/Erben`, `/Lnr`, `/Rnl`, `/Auto`) existiert bereits am Kontext und an Kästen; volle RTL-Spiegelung + Unicode-BiDi folgt in `sss-nlc.18`.
 - **Scrollen & Teilen:**
   - `Scrollbereich` füllt standardmäßig den Restplatz, unterstützt Mausrad (innerster passender Bereich zuerst), gezogene Scrollleiste, `ScrolleZu(id; y)` und `MacheSichtbar(bereich_id; kind_id)`.
   - `Teiler` (waagerecht/senkrecht) mit ziehbarem Trenner und Mindestgrößen beider Seiten (`mit t |= Teiler(…) { … t/Nächster(). … }`).
@@ -229,8 +229,8 @@ Baut direkt auf `std/grafik/schrift.sss` (`Schrift`, `Schriftatlas`) auf:
 
 | Gruppe | Komponenten |
 |---|---|
-| **Layout & Struktur (11)** | `Box`, `Spalte`, `Zeile` (inkl. `umbruch`), `Stapel`, `Raster`, `Scrollbereich`, `Karte`, `Teiler` (Split), `Trennlinie`, `Abstand`, `Dehner` (Spacer) |
-| **Text & Anzeige (10)** | `Text` / `TextFormat`, `Überschrift` (Stufen 1–4), `Nebentext`, `Symbol`, `Abzeichen`, `Bildansicht`, `Fortschrittsbalken`, `Ladekreis`, `Hinweisbox` (Info/Erfolg/Warnung/Gefahr), `Leerzustand` |
+| **Layout & Struktur (11)** | `Kasten`, `Spalte`, `Zeile` (inkl. `umbruch`), `Stapel`, `Raster`, `Scrollbereich`, `Karte`, `Teiler` (Split), `Trennlinie`, `Abstand`, `Dehner` (Spacer) |
+| **Text & Anzeige (10)** | `Text` / `TextFormat`, `Überschrift` (Stufen 1–4), `Nebentext`, `Symbol`, `Abzeichen`, `Bildansicht`, `Fortschrittsbalken`, `Ladekreis`, `Hinweiskasten` (Info/Erfolg/Warnung/Gefahr), `Leerzustand` |
 | **Aktionen & Steuerelemente (9)** | `Knopf` (`Primär`/`Sekundär`/`Geist`/`Gefahr`, Größen `Klein`/`Mittel`/`Groß`, optionales Symbol, deaktiviert), `Symbolknopf`, `Umschaltknopf`, `Link`, `Kontrollkästchen`, `Schalter`, `Auswahlpunkt`, `Schieberegler`, `Segmentauswahl` |
 | **Eingabe, Overlays & Navigation (6)** | `Textfeld` (einzeilig: Cursor, Maus-/Tastatur-Auswahl, Doppelklick-Wort, Strg+A/C/X/V, Strg+Z/Y Rückgängig/Wiederholen, Platzhalter, Passwort-Modus), `Auswahlfeld` (Select mit Tastaturnavigation), `Kurzinfo` (Tooltip), `Dialog` (modal, Fokus-Falle, Escape/Schleier), `Meldung` (Toast-Stapel mit Zeitablauf), `Register` (Tabs mit gleitender Anzeige) |
 

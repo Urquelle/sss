@@ -1,0 +1,893 @@
+## Prüfprogramm (t/stdlib_prüfungen.c): std/wieland, Stufe 1a (sss-nlc.5)
+## Kern, Zustand, Eingabe, Anordnung und Palette laufen ohne Fenster und ohne GPU.
+
+#lade "std/wieland.sss"
+
+## ---------------------------------------------------------------------------
+## Hilfen
+## ---------------------------------------------------------------------------
+
+##* Ein Blatt mit fester Größe
+Fest || schablone { b, h, klein | D32. }
+impl Inhaltsmesser für Fest
+{
+    Breite || (*ego) -> (bevorzugt | D32 = 0,0; kleinste | D32 = 0,0)
+    {
+        wenn ego/klein > 0,0 { ergo bevorzugt = ego/b; kleinste = ego/klein. }
+        ergo bevorzugt = ego/b; kleinste = ego/b.
+    }
+    Höhe || (*ego; breite | D32) -> D32 { ergo ego/h. }
+}
+
+Nahe || (a | D32; b | D32) -> Bool
+{
+    ergo Abs(a - b) < 0,01.
+}
+
+IstRechteck || (r | Rechteck; x | D32; y | D32; b | D32; h | D32) -> Bool
+{
+    ergo Nahe(r/x; x) ∧ Nahe(r/y; y) ∧ Nahe(r/breite; b) ∧ Nahe(r/höhe; h).
+}
+
+Fläche || (a | *Anordnung; stelle | N32) -> Rechteck
+{
+    ergo a/Hole(stelle)/rechteck.
+}
+
+Eine || (a | *Anordnung; breite | D32; höhe | D32)
+{
+    a/Leeren({ /breite = breite; /höhe = höhe }).
+}
+
+## ---------------------------------------------------------------------------
+## Palette
+## ---------------------------------------------------------------------------
+
+PalettePrüfen || ()
+{
+    ## Farbrechnung: Grau bleibt Grau, Mischen trifft die Mitte, Kontrast schwarz/weiß ist 21
+    annahme(Grau(1,0) == Farbe/Rgb(255; 255; 255)).
+    g | Farbe = Grau(0,5).
+    annahme(g/r == g/g ∧ g/g == g/b).
+    mitte | Farbe = FarbeMischen(Grau(0,0); Grau(1,0); 0,5).
+    annahme(mitte/r == Grau(0,5)/r).
+    annahme(Abs(Kontrast(Grau(0,0); Grau(1,0)) - 21,0) < 0,01).
+    ## ein halb deckendes Weiß mischt zum Hintergrund
+    o | Farbe = Oklch(0,6; 0,1; 250,0).
+    lab | Oklab = ZuOklab(o).
+    zurück | Farbe = AusOklab(lab; 1,0).
+    annahme(Abs(D32(zurück/r) - D32(o/r)) <= 1,0 ∧ Abs(D32(zurück/b) - D32(o/b)) <= 1,0).
+    ## Lesbar schiebt den Text, bis der Kontrast reicht
+    blass | Farbe = Oklch(0,75; 0,1; 250,0).
+    lesbar | Farbe = Lesbar(blass; Grau(1,0); 4,5).
+    annahme(Kontrast(lesbar; Grau(1,0)) >= 4,5).
+
+    ## Modi und Akzente
+    hell | Thema = Thema/Neu(/Hell; /Neutral).
+    dunkel | Thema = Thema/Neu(/Dunkel; /Neutral).
+    annahme(Leuchtdichte(hell/Farbe(/Hintergrund)) > Leuchtdichte(dunkel/Farbe(/Hintergrund))).
+    annahme(Kontrast(hell/Farbe(/Vordergrund); hell/Farbe(/Hintergrund)) >= 7,0).
+    annahme(Kontrast(dunkel/Farbe(/Vordergrund); dunkel/Farbe(/Hintergrund)) >= 7,0).
+    annahme(Kontrast(hell/Farbe(/TextSekundär); hell/Farbe(/Hintergrund)) >= 4,5).
+    annahme(Kontrast(dunkel/Farbe(/TextSekundär); dunkel/Farbe(/Hintergrund)) >= 4,5).
+    blau | Thema = Thema/Neu(/Hell; /Blau).
+    annahme(blau/Farbe(/Akzent) == Farbe/Rgb(5; 98; 239)).
+    annahme(blau/Farbe(/AkzentVordergrund) == Farbe/Rgb(255; 255; 255)).
+    annahme(blau/Farbe(/AkzentLeise)/a == 31).
+    blau_dunkel | Thema = Thema/Neu(/Dunkel; /Blau).
+    annahme(blau_dunkel/Farbe(/Akzent) == Farbe/Rgb(107; 163; 255)).
+    ## alle acht Akzente haben eine eigene Farbe (Neutral ist grau)
+    n | N64 = 0.
+    für a | 0..8
+    {
+        akz | Akzent = weiche a
+        {
+            0 => /Neutral. 1 => /Violett. 2 => /Blau. 3 => /Grün.
+            4 => /Bernstein. 5 => /Orange. 6 => /Koralle. sonst => /Rosa.
+        }.
+        t | Thema = Thema/Neu(/Hell; akz).
+        c | Farbe = t/Farbe(/Akzent).
+        wenn akz != /Neutral ∧ ¬(c/r == c/g ∧ c/g == c/b) { n += 1. }
+    }
+    annahme(n == 7).
+    ## die erste Datenreihe liegt nahe am Akzentfarbton: bei Blau ist sie blau
+    r1 | Farbe = blau/Farbe(/Reihe1).
+    annahme(r1/b > r1/r).
+    rosa | Thema = Thema/Neu(/Hell; /Rosa).
+    annahme(rosa/Farbe(/Reihe1)/r > rosa/Farbe(/Reihe1)/g).
+
+    ## Überblendung in 0,32 s, unterbrechbar; reduzierte Bewegung springt sofort
+    t | Thema = Thema/Neu(/Hell; /Neutral).
+    vorher | Farbe = t/Farbe(/Hintergrund).
+    t/SetzeModus(/Dunkel).
+    annahme(t/IstÜbergang() ∧ t/Farbe(/Hintergrund) == vorher).
+    schritte | G32 = 0.
+    mitten | Farbe = vorher.
+    solange t/Schritt(0,016)
+    {
+        schritte += 1.
+        wenn schritte == 10 { mitten = t/Farbe(/Hintergrund). }
+    }
+    annahme(schritte >= 19 ∧ schritte <= 21).
+    annahme(mitten != vorher ∧ mitten != t/Farbe(/Hintergrund)).
+    annahme(t/Farbe(/Hintergrund) == dunkel/Farbe(/Hintergrund)).
+    t2 | Thema = Thema/Neu(/Hell; /Neutral).
+    t2/SetzeReduzierteBewegung(wahr).
+    t2/SetzeAkzent(/Violett).
+    annahme(¬t2/IstÜbergang() ∧ t2/Farbe(/Akzent) == Farbe/Rgb(119; 71; 255)).
+
+    ## Übergang und Feder
+    ü | Übergang = Übergang/Neu(0,0).
+    ü/Ziel(10,0; 0,2; unwahr).
+    k | G32 = 0.
+    solange ü/Schritt(0,016) { k += 1. }
+    annahme(k >= 12 ∧ k <= 14 ∧ ü/wert == 10,0).
+    ü/Ziel(0,0; 0,2; wahr).
+    annahme(ü/wert == 0,0).
+    f | Feder = Feder/Sanft(0,0).
+    f/ziel = 1,0.
+    größter | D32 = 0,0.
+    l | G32 = 0.
+    solange f/Schritt(0,016; unwahr)
+    {
+        l += 1.
+        wenn f/wert > größter { größter = f/wert. }
+        annahme(l < 500).
+    }
+    annahme(f/wert == 1,0 ∧ größter <= 1,0 + 0,001).
+    f2 | Feder = Feder/Federnd(0,0).
+    f2/ziel = 1,0.
+    größter = 0,0.
+    solange f2/Schritt(0,016; unwahr) { wenn f2/wert > größter { größter = f2/wert. } }
+    annahme(größter > 1,0).
+    f3 | Feder = Feder/Sanft(0,0).
+    f3/ziel = 5,0.
+    annahme(¬f3/Schritt(0,016; wahr) ∧ f3/wert == 5,0).
+}
+
+## ---------------------------------------------------------------------------
+## Kennungen
+## ---------------------------------------------------------------------------
+
+KennungenPrüfen || ()
+{
+    ui; fehler |= Wieland/Neu().
+    annahme(fehler == /KeinFehler).
+    final ui/Freigeben().
+    a | Kennung = ui/Kennung(»Speichern«).
+    annahme(a != 0 ∧ a == ui/Kennung(»Speichern«) ∧ a != ui/Kennung(»Abbrechen«)).
+    ## ## ändert die Anzeige, nicht die Kennung des ganzen Texts
+    b | Beschriftung = Beschriftung/Von(»Speichern##datei«).
+    annahme(b/anzeige == »Speichern« ∧ b/schlüssel == »Speichern##datei«).
+    annahme(ui/Kennung(»Speichern##datei«) != a ∧ ui/Kennung(»Speichern##datei«) != ui/Kennung(»Speichern##ordner«)).
+    ## ### lässt die Beschriftung außen vor: gleiche Kennung, wechselnder Text
+    c | Beschriftung = Beschriftung/Von(»Knopf 1###haupt«).
+    annahme(c/anzeige == »Knopf 1« ∧ c/schlüssel == »###haupt«).
+    annahme(ui/Kennung(»Knopf 1###haupt«) == ui/Kennung(»Knopf 2###haupt«)).
+    annahme(ui/Kennung(»Knopf 1###haupt«) != ui/Kennung(»Knopf 1###zweit«)).
+    d | Beschriftung = Beschriftung/Von(»nur Text«).
+    annahme(d/anzeige == »nur Text« ∧ d/schlüssel == »nur Text«).
+    ## der Kennungsstapel trennt gleiche Schlüssel in verschiedenen Bereichen
+    ui/BeginneEinzelbild(100,0; 100,0; 1,0; 0,016).
+    außen | Kennung = ui/Kennung(»x«).
+    innen_1 | Kennung = 0.
+    innen_2 | Kennung = 0.
+    mit ui/Kennungsbereich(»Zeile 1«)
+    {
+        innen_1 = ui/Kennung(»x«).
+    }
+    mit ui/Kennungsbereich(»Zeile 2«)
+    {
+        innen_2 = ui/Kennung(»x«).
+    }
+    annahme(außen == ui/Kennung(»x«) ∧ innen_1 != innen_2 ∧ innen_1 != außen ∧ innen_2 != außen).
+    ui/BeendeEinzelbild().
+}
+
+## ---------------------------------------------------------------------------
+## Anordnung
+## ---------------------------------------------------------------------------
+
+AnordnungPrüfen || ()
+{
+    a | Anordnung = Anordnung/Neu().
+    final a/Freigeben().
+    m_text | Fest = { /b = 100,0; /h = 20,0 }.
+    m_klein | Fest = { /b = 60,0; /h = 30,0 }.
+    m_viereck | Fest = { /b = 40,0; /h = 40,0 }.
+    m_dehn | Fest = { /b = 60,0; /h = 30,0; /klein = 20,0 }.
+
+    ## Spalte mit Zeile: Dehnen in der Spalte, Füllen und Passend in der Zeile, Füllen in der Höhe
+    Eine(&a; 400,0; 300,0).
+    wurzel | N32 = a/Öffne({ /art = /Spalte; /innenabstand = 16,0; /abstand = 8,0 }).
+    text | N32 = a/Blatt({}; /Etwas(&m_text)).
+    zeile | N32 = a/Öffne({ /art = /Zeile; /abstand = 4,0 }).
+    l1 | N32 = a/Blatt({}; /Etwas(&m_klein)).
+    l2 | N32 = a/Blatt({ /breite = /Füllen }; /Etwas(&m_klein)).
+    l3 | N32 = a/Blatt({}; /Etwas(&m_klein)).
+    a/Schließe().
+    füll | N32 = a/Blatt({ /höhe = /Füllen; /breite = /Punkt(50,0) }).
+    a/Schließe().
+    a/Berechne().
+    annahme(IstRechteck(Fläche(&a; wurzel); 0,0; 0,0; 400,0; 300,0)).
+    annahme(IstRechteck(Fläche(&a; text); 16,0; 16,0; 368,0; 20,0)).
+    annahme(IstRechteck(Fläche(&a; zeile); 16,0; 44,0; 368,0; 30,0)).
+    annahme(IstRechteck(Fläche(&a; l1); 16,0; 44,0; 60,0; 30,0)).
+    annahme(IstRechteck(Fläche(&a; l2); 80,0; 44,0; 240,0; 30,0)).
+    annahme(IstRechteck(Fläche(&a; l3); 324,0; 44,0; 60,0; 30,0)).
+    annahme(IstRechteck(Fläche(&a; füll); 16,0; 82,0; 50,0; 202,0)).
+
+    ## Zeile mit Umbruch: je Zeile zwei Kinder
+    Eine(&a; 100,0; 200,0).
+    z | N32 = a/Öffne({ /art = /Zeile; /umbruch = wahr; /abstand = 5,0; /breite = /Punkt(100,0); /quer = /Anfang }).
+    k | [5]N32.
+    für i | 0..5 { k[i] = a/Blatt({ /breite = /Punkt(40,0); /höhe = /Punkt(10,0) }). }
+    a/Schließe().
+    a/Berechne().
+    annahme(IstRechteck(Fläche(&a; k[0]); 0,0; 0,0; 40,0; 10,0)).
+    annahme(IstRechteck(Fläche(&a; k[1]); 45,0; 0,0; 40,0; 10,0)).
+    annahme(IstRechteck(Fläche(&a; k[2]); 0,0; 15,0; 40,0; 10,0)).
+    annahme(IstRechteck(Fläche(&a; k[4]); 0,0; 30,0; 40,0; 10,0)).
+    annahme(Nahe(a/Hole(z)/pref_h; 40,0)).
+
+    ## Raster: feste Spaltenzahl und so viele Spalten, wie mit der Mindestbreite passen
+    Eine(&a; 320,0; 300,0).
+    r | N32 = a/Öffne({ /art = /Raster; /spalten = 3; /abstand = 10,0; /quer = /Anfang }).
+    für i | 0..5 { k[i] = a/Blatt({ /höhe = /Punkt(20,0) }). }
+    a/Schließe().
+    a/Berechne().
+    annahme(IstRechteck(Fläche(&a; k[0]); 0,0; 0,0; 100,0; 20,0)).
+    annahme(IstRechteck(Fläche(&a; k[1]); 110,0; 0,0; 100,0; 20,0)).
+    annahme(IstRechteck(Fläche(&a; k[3]); 0,0; 30,0; 100,0; 20,0)).
+    annahme(IstRechteck(Fläche(&a; k[4]); 110,0; 30,0; 100,0; 20,0)).
+    Eine(&a; 320,0; 300,0).
+    r = a/Öffne({ /art = /Raster; /min_spaltenbreite = 100,0; /abstand = 10,0 }).
+    für i | 0..5 { k[i] = a/Blatt({ /höhe = /Punkt(20,0) }). }
+    a/Schließe().
+    a/Berechne().
+    annahme(a/Hole(r)/spalten_ist == 3 ∧ Nahe(Fläche(&a; k[2])/x; 220,0)).
+    Eine(&a; 150,0; 300,0).
+    r = a/Öffne({ /art = /Raster; /min_spaltenbreite = 100,0; /abstand = 10,0 }).
+    für i | 0..5 { k[i] = a/Blatt({ /höhe = /Punkt(20,0) }). }
+    a/Schließe().
+    a/Berechne().
+    annahme(a/Hole(r)/spalten_ist == 1 ∧ Nahe(Fläche(&a; k[1])/y; 30,0)).
+
+    ## Anteil, Prozent und Verteilen
+    Eine(&a; 300,0; 100,0).
+    a/Öffne({ /art = /Zeile }).
+    p1 | N32 = a/Blatt({ /breite = /Anteil(1,0) }).
+    p2 | N32 = a/Blatt({ /breite = /Anteil(2,0) }).
+    a/Schließe().
+    a/Berechne().
+    annahme(Nahe(Fläche(&a; p1)/breite; 100,0) ∧ Nahe(Fläche(&a; p2)/breite; 200,0) ∧ Nahe(Fläche(&a; p2)/x; 100,0)).
+    Eine(&a; 200,0; 100,0).
+    a/Öffne({ /art = /Spalte }).
+    p1 = a/Blatt({ /breite = /Prozent(50,0); /höhe = /Prozent(25,0) }).
+    a/Schließe().
+    a/Berechne().
+    annahme(IstRechteck(Fläche(&a; p1); 0,0; 0,0; 100,0; 25,0)).
+    Eine(&a; 300,0; 100,0).
+    a/Öffne({ /art = /Zeile; /haupt = /Verteilen; /quer = /Anfang }).
+    für i | 0..3 { k[i] = a/Blatt({ /breite = /Punkt(50,0); /höhe = /Punkt(10,0) }). }
+    a/Schließe().
+    a/Berechne().
+    annahme(Nahe(Fläche(&a; k[0])/x; 0,0) ∧ Nahe(Fläche(&a; k[1])/x; 125,0) ∧ Nahe(Fläche(&a; k[2])/x; 250,0)).
+    Eine(&a; 300,0; 100,0).
+    a/Öffne({ /art = /Zeile; /haupt = /Mitte; /quer = /Ende }).
+    k[0] = a/Blatt({ /breite = /Punkt(100,0); /höhe = /Punkt(10,0) }).
+    a/Schließe().
+    a/Berechne().
+    annahme(IstRechteck(Fläche(&a; k[0]); 100,0; 90,0; 100,0; 10,0)).
+
+    ## Quer in der Zeile: Standard ist Mitte
+    Eine(&a; 300,0; 100,0).
+    a/Öffne({ /art = /Zeile }).
+    k[0] = a/Blatt({ /breite = /Punkt(50,0); /höhe = /Punkt(20,0) }).
+    a/Schließe().
+    a/Berechne().
+    annahme(Nahe(Fläche(&a; k[0])/y; 40,0)).
+
+    ## Schrumpfen bis zum Minimum und Außenabstand
+    Eine(&a; 100,0; 100,0).
+    a/Öffne({ /art = /Zeile; /quer = /Anfang }).
+    k[0] = a/Blatt({}; /Etwas(&m_dehn)).
+    k[1] = a/Blatt({}; /Etwas(&m_dehn)).
+    a/Schließe().
+    a/Berechne().
+    annahme(Nahe(Fläche(&a; k[0])/breite; 50,0) ∧ Nahe(Fläche(&a; k[1])/breite; 50,0) ∧ Nahe(Fläche(&a; k[1])/x; 50,0)).
+    Eine(&a; 200,0; 100,0).
+    a/Öffne({ /art = /Zeile; /quer = /Anfang }).
+    k[0] = a/Blatt({ /breite = /Punkt(50,0); /höhe = /Punkt(20,0); /außenabstand = 10,0 }).
+    k[1] = a/Blatt({ /breite = /Füllen; /höhe = /Punkt(20,0) }).
+    a/Schließe().
+    a/Berechne().
+    annahme(IstRechteck(Fläche(&a; k[0]); 10,0; 10,0; 50,0; 20,0)).
+    annahme(IstRechteck(Fläche(&a; k[1]); 70,0; 0,0; 130,0; 20,0)).
+
+    ## Scrollbereich: Inhalt 200, Sicht 100, Versatz 30
+    Eine(&a; 100,0; 300,0).
+    sb | N32 = a/Öffne({ /art = /Spalte; /scrollen = wahr; /höhe = /Punkt(100,0); /scroll_y = 30,0; /quer = /Anfang }).
+    für i | 0..5 { k[i] = a/Blatt({ /breite = /Punkt(40,0); /höhe = /Punkt(40,0) }). }
+    a/Schließe().
+    a/Berechne().
+    annahme(Nahe(a/Hole(sb)/scroll_max; 100,0) ∧ Nahe(a/Hole(sb)/scroll_ist; 30,0)).
+    annahme(Nahe(Fläche(&a; k[0])/y; -30,0) ∧ Nahe(Fläche(&a; k[1])/y; 10,0)).
+    ## Beschnitten: das erste Kind ist nur zum Teil sichtbar, das letzte gar nicht
+    annahme(Nahe(a/Hole(k[0])/sichtbar/höhe; 10,0) ∧ a/Hole(k[4])/sichtbar/IstLeer()).
+    ## der Versatz wird begrenzt
+    Eine(&a; 100,0; 300,0).
+    sb = a/Öffne({ /art = /Spalte; /scrollen = wahr; /höhe = /Punkt(100,0); /scroll_y = 900,0 }).
+    für i | 0..5 { k[i] = a/Blatt({ /höhe = /Punkt(40,0) }). }
+    a/Schließe().
+    a/Berechne().
+    annahme(Nahe(a/Hole(sb)/scroll_ist; 100,0)).
+    ## ohne gesetzte Höhe füllt der Scrollbereich den Restplatz
+    Eine(&a; 100,0; 300,0).
+    a/Öffne({ /art = /Spalte }).
+    a/Blatt({ /höhe = /Punkt(50,0) }).
+    sb = a/Öffne({ /art = /Spalte; /scrollen = wahr }).
+    a/Blatt({ /höhe = /Punkt(500,0) }).
+    a/Schließe().
+    a/Schließe().
+    a/Berechne().
+    annahme(IstRechteck(Fläche(&a; sb); 0,0; 50,0; 100,0; 250,0) ∧ Nahe(a/Hole(sb)/scroll_max; 250,0)).
+
+    ## Stapel: Kinder übereinander, zentriert mit Mitte
+    Eine(&a; 200,0; 100,0).
+    a/Öffne({ /art = /Stapel; /haupt = /Mitte; /quer = /Mitte }).
+    k[0] = a/Blatt({ /breite = /Punkt(50,0); /höhe = /Punkt(20,0) }).
+    k[1] = a/Blatt({}).
+    a/Schließe().
+    a/Berechne().
+    annahme(IstRechteck(Fläche(&a; k[0]); 75,0; 40,0; 50,0; 20,0)).
+
+    ## Schwebende Ebene am Anker: unten, bei Platzmangel oben
+    Eine(&a; 400,0; 300,0).
+    a/Öffne({ /art = /Spalte }).
+    a/Schließe().
+    f | N32 = a/Öffne({ /ebene = /Schwebend; /art = /Spalte; /breite = /Punkt(80,0); /höhe = /Punkt(40,0);
+                         /anker = { /x = 50,0; /y = 50,0; /breite = 100,0; /höhe = 20,0 }; /platz = /Unten; /anker_abstand = 4,0 }).
+    a/Schließe().
+    a/Berechne().
+    annahme(IstRechteck(Fläche(&a; f); 50,0; 74,0; 80,0; 40,0)).
+    annahme(a/Hole(f)/schicht == 1 ∧ a/wurzeln/länge == 2).
+    Eine(&a; 400,0; 300,0).
+    f = a/Öffne({ /ebene = /Schwebend; /breite = /Punkt(80,0); /höhe = /Punkt(40,0);
+                   /anker = { /x = 50,0; /y = 270,0; /breite = 100,0; /höhe = 20,0 }; /platz = /Unten; /anker_abstand = 4,0 }).
+    a/Schließe().
+    a/Berechne().
+    annahme(Nahe(Fläche(&a; f)/y; 226,0)).
+    ## im Sichtfeld begrenzt
+    Eine(&a; 400,0; 300,0).
+    f = a/Öffne({ /ebene = /Schwebend; /breite = /Punkt(80,0); /höhe = /Punkt(40,0);
+                   /anker = { /x = 380,0; /y = 10,0; /breite = 10,0; /höhe = 10,0 }; /platz = /Rechts }).
+    a/Schließe().
+    a/Berechne().
+    annahme(Nahe(Fläche(&a; f)/x; 300,0)).
+    ## Dialog in der Mitte
+    Eine(&a; 400,0; 300,0).
+    f = a/Öffne({ /ebene = /Schwebend; /breite = /Punkt(100,0); /höhe = /Punkt(60,0); /platz = /Mitte }).
+    a/Schließe().
+    a/Berechne().
+    annahme(IstRechteck(Fläche(&a; f); 150,0; 120,0; 100,0; 60,0)).
+}
+
+## ---------------------------------------------------------------------------
+## Einzelbild, Eingabe, Fokus und Scrollen
+## ---------------------------------------------------------------------------
+
+##* Beginnt ein Einzelbild mit einem Knopf bei (10, 10) der Größe 100 mal 30; jedes Einzelbild baut alles neu auf
+KnopfBeginn || (ui | *Wieland; k | Kennung; skala | D32 = 1,0)
+{
+    ui/BeginneEinzelbild(800,0 * skala; 600,0 * skala; skala; 0,016).
+    mit ui/Spalte({ /innenabstand = 10,0; /quer = /Anfang })
+    {
+        ui/Blatt({ /kennung = k; /interaktiv = wahr; /fokussierbar = wahr; /breite = /Punkt(100,0); /höhe = /Punkt(30,0) }).
+    }
+}
+
+KnopfBild || (ui | *Wieland; k | Kennung)
+{
+    KnopfBeginn(ui; k).
+    ui/BeendeEinzelbild().
+}
+
+EingabePrüfen || ()
+{
+    ui; fehler |= Wieland/Neu().
+    annahme(fehler == /KeinFehler).
+    final ui/Freigeben().
+    k | Kennung = ui/Kennung(»knopf«).
+
+    ## erstes Einzelbild: noch kein Vorbild, nichts schwebt
+    KnopfBild(&ui; k).
+    annahme(¬ui/Interagiere(k)/schwebt).
+    vorbild | Rechteck = weiche ui/Vorbild(k) { /Etwas(r) => r. /Nichts => {}. }.
+    annahme(IstRechteck(vorbild; 10,0; 10,0; 100,0; 30,0)).
+
+    ## Hover gegen das Rechteck des vorigen Einzelbilds
+    ui/MausBewegt(20,0; 20,0).
+    KnopfBeginn(&ui; k).
+    annahme(ui/Interagiere(k)/schwebt ∧ ¬ui/Interagiere(k)/gedrückt ∧ ¬ui/Interagiere(k)/geklickt).
+    ui/BeendeEinzelbild().
+
+    ## Druck: gedrückt und fokussiert, noch kein Klick
+    ui/MausTaste(/Links; wahr; 20,0; 20,0).
+    KnopfBeginn(&ui; k).
+    i1 | Interaktion = ui/Interagiere(k).
+    annahme(i1/schwebt ∧ i1/gedrückt ∧ ¬i1/geklickt ∧ i1/fokussiert ∧ ¬i1/fokus_sichtbar).
+    ui/BeendeEinzelbild().
+
+    ## Loslassen über demselben Knopf: Klick
+    ui/MausTaste(/Links; unwahr; 20,0; 20,0).
+    KnopfBeginn(&ui; k).
+    i2 | Interaktion = ui/Interagiere(k).
+    annahme(i2/geklickt ∧ ¬i2/gedrückt ∧ i2/fokussiert ∧ ¬i2/doppelt).
+    ui/BeendeEinzelbild().
+
+    ## Nächstes Einzelbild: der Klick ist verbraucht
+    KnopfBeginn(&ui; k).
+    annahme(¬ui/Interagiere(k)/geklickt).
+    ui/BeendeEinzelbild().
+
+    ## Zweiter Klick kurz danach: Doppelklick; der dritte beginnt von vorn
+    ui/MausTaste(/Links; wahr; 20,0; 20,0).
+    ui/MausTaste(/Links; unwahr; 20,0; 20,0).
+    KnopfBeginn(&ui; k).
+    annahme(ui/Interagiere(k)/geklickt ∧ ui/Interagiere(k)/doppelt).
+    ui/BeendeEinzelbild().
+    ui/MausTaste(/Links; wahr; 20,0; 20,0).
+    ui/MausTaste(/Links; unwahr; 20,0; 20,0).
+    KnopfBeginn(&ui; k).
+    annahme(ui/Interagiere(k)/geklickt ∧ ¬ui/Interagiere(k)/doppelt).
+    ui/BeendeEinzelbild().
+    ## nach einer Pause ist ein Klick wieder ein einzelner
+    ui/BeginneEinzelbild(800,0; 600,0; 1,0; 1,0).
+    ui/BeendeEinzelbild().
+    KnopfBild(&ui; k).
+    ui/MausTaste(/Links; wahr; 20,0; 20,0).
+    ui/MausTaste(/Links; unwahr; 20,0; 20,0).
+    KnopfBeginn(&ui; k).
+    annahme(ui/Interagiere(k)/geklickt ∧ ¬ui/Interagiere(k)/doppelt).
+    ui/BeendeEinzelbild().
+
+    ## Druck auf dem Knopf, Loslassen daneben: kein Klick
+    ui/MausTaste(/Links; wahr; 20,0; 20,0).
+    KnopfBeginn(&ui; k).
+    ui/BeendeEinzelbild().
+    ui/MausTaste(/Links; unwahr; 300,0; 300,0).
+    KnopfBeginn(&ui; k).
+    annahme(¬ui/Interagiere(k)/geklickt ∧ ¬ui/Interagiere(k)/gedrückt).
+    ui/BeendeEinzelbild().
+    ## Der Fokus bleibt, auch wenn der Klick woanders endet
+    annahme(ui/HatFokus(k)).
+    ## Ein Druck ins Leere nimmt ihn
+    ui/MausTaste(/Links; wahr; 300,0; 300,0).
+    KnopfBeginn(&ui; k).
+    annahme(¬ui/HatFokus(k)).
+    ui/BeendeEinzelbild().
+    ui/MausTaste(/Links; unwahr; 300,0; 300,0).
+    KnopfBild(&ui; k).
+
+    ## Ziehen: ab drei Punkten Abstand
+    ui/MausTaste(/Links; wahr; 20,0; 20,0).
+    KnopfBeginn(&ui; k).
+    ui/BeendeEinzelbild().
+    ui/MausBewegt(30,0; 26,0).
+    KnopfBeginn(&ui; k).
+    z | Interaktion = ui/Interagiere(k).
+    annahme(z/ziehen ∧ Nahe(z/zieh_dx; 10,0) ∧ Nahe(z/zieh_dy; 6,0)).
+    ui/BeendeEinzelbild().
+    ui/MausTaste(/Links; unwahr; 30,0; 26,0).
+    KnopfBeginn(&ui; k).
+    annahme(¬ui/Interagiere(k)/ziehen).
+    ui/BeendeEinzelbild().
+
+    ## Skalierung: Zeiger in physischen Pixeln, Layout in Punkten
+    ui/SetzeSkalierung(2,0).
+    ui/MausBewegt(40,0; 40,0).
+    KnopfBeginn(&ui; k; 2,0).
+    annahme(ui/Interagiere(k)/schwebt).
+    ui/BeendeEinzelbild().
+    ui/SetzeSkalierung(1,0).
+}
+
+TabulatorPrüfen || ()
+{
+    ui; fehler |= Wieland/Neu().
+    final ui/Freigeben().
+    k1 | Kennung = ui/Kennung(»eins«).
+    k2 | Kennung = ui/Kennung(»zwei«).
+    k3 | Kennung = ui/Kennung(»drei«).
+    tab | Tastenereignis = { /taste = /Tabulator }.
+    rück | Tastenereignis = { /taste = /Tabulator; /umschalt = wahr }.
+    für durchgang | 0..7
+    {
+        ## Reihenfolge: eins, zwei, drei; dazwischen ein Knopf, der nicht fokussierbar ist
+        ui/BeginneEinzelbild(800,0; 600,0; 1,0; 0,016).
+        mit ui/Zeile({})
+        {
+            ui/Blatt({ /kennung = k1; /interaktiv = wahr; /fokussierbar = wahr; /breite = /Punkt(40,0); /höhe = /Punkt(20,0) }).
+            ui/Blatt({ /kennung = ui/Kennung(»stumm«); /interaktiv = wahr; /breite = /Punkt(40,0); /höhe = /Punkt(20,0) }).
+            ui/Blatt({ /kennung = k2; /interaktiv = wahr; /fokussierbar = wahr; /breite = /Punkt(40,0); /höhe = /Punkt(20,0) }).
+            ui/Blatt({ /kennung = k3; /interaktiv = wahr; /fokussierbar = wahr; /breite = /Punkt(40,0); /höhe = /Punkt(20,0) }).
+        }
+        ui/BeendeEinzelbild().
+        weiche durchgang
+        {
+            0 => { ui/TasteGedrückt(tab). }
+            1 => { ui/TasteGedrückt(tab). }
+            2 => { ui/TasteGedrückt(tab). }
+            3 => { ui/TasteGedrückt(tab). }
+            4 => { ui/TasteGedrückt(rück). }
+            5 => { ui/TasteGedrückt(rück). }
+            sonst => {}
+        }
+        ## die Ergebnisse gelten im Einzelbild nach der Taste
+        ui/BeginneEinzelbild(800,0; 600,0; 1,0; 0,016).
+        f | Kennung = ui/fokus.
+        weiche durchgang
+        {
+            0 => { annahme(f == k1 ∧ ui/Interagiere(k1)/fokus_sichtbar). }
+            1 => { annahme(f == k2). }
+            2 => { annahme(f == k3). }
+            3 => { annahme(f == k1). }
+            4 => { annahme(f == k3). }
+            5 => { annahme(f == k2). }
+            sonst => {}
+        }
+        ui/BeendeEinzelbild().
+    }
+}
+
+##* Beginnt ein Einzelbild mit einem Hintergrundknopf und einem modalen Dialog darüber
+ModalBeginn || (ui | *Wieland; hinten | Kennung; vorn | Kennung)
+{
+    ui/BeginneEinzelbild(400,0; 300,0; 1,0; 0,016).
+    mit ui/Spalte({ /quer = /Anfang })
+    {
+        ui/Blatt({ /kennung = hinten; /interaktiv = wahr; /fokussierbar = wahr; /breite = /Punkt(300,0); /höhe = /Punkt(200,0) }).
+    }
+    mit ui/Schwebend({ /art = /Spalte; /platz = /Mitte; /breite = /Punkt(100,0); /höhe = /Punkt(60,0);
+                       /kennung = ui/Kennung(»dialog«); /modal = wahr })
+    {
+        ui/Blatt({ /kennung = vorn; /interaktiv = wahr; /fokussierbar = wahr; /breite = /Punkt(100,0); /höhe = /Punkt(60,0) }).
+    }
+}
+
+ModalPrüfen || ()
+{
+    ui; fehler |= Wieland/Neu().
+    final ui/Freigeben().
+    hinten | Kennung = ui/Kennung(»hinten«).
+    vorn | Kennung = ui/Kennung(»vorn«).
+    ModalBeginn(&ui; hinten; vorn).
+    ui/BeendeEinzelbild().
+    ## Fokusfalle: nur der Dialog ist in der Tab-Reihenfolge, obwohl dahinter ein Knopf liegt
+    annahme(ui/fokus_reihe_vorher/länge == 1 ∧ ui/fokus_reihe_vorher[0] == vorn).
+    ## über dem Hintergrund, aber der modale Dialog sperrt ihn
+    ui/MausBewegt(20,0; 20,0).
+    ModalBeginn(&ui; hinten; vorn).
+    annahme(¬ui/Interagiere(hinten)/schwebt ∧ ui/modale_schicht == 1).
+    ui/BeendeEinzelbild().
+    ui/MausBewegt(200,0; 150,0).
+    ModalBeginn(&ui; hinten; vorn).
+    annahme(ui/Interagiere(vorn)/schwebt ∧ ¬ui/Interagiere(hinten)/schwebt).
+    ui/BeendeEinzelbild().
+    ## ein Druck außerhalb des Dialogs ist ein Schleierklick und erreicht den Hintergrund nicht
+    ui/MausTaste(/Links; wahr; 20,0; 20,0).
+    ModalBeginn(&ui; hinten; vorn).
+    annahme(ui/schleier_klick ∧ ¬ui/Interagiere(hinten)/gedrückt ∧ ¬ui/HatFokus(hinten)).
+    ui/BeendeEinzelbild().
+    ui/MausTaste(/Links; unwahr; 20,0; 20,0).
+    ModalBeginn(&ui; hinten; vorn).
+    annahme(¬ui/Interagiere(hinten)/geklickt).
+    ui/BeendeEinzelbild().
+    ## im Dialog klickt es ganz normal
+    ui/MausTaste(/Links; wahr; 200,0; 150,0).
+    ui/MausTaste(/Links; unwahr; 200,0; 150,0).
+    ModalBeginn(&ui; hinten; vorn).
+    annahme(ui/Interagiere(vorn)/geklickt ∧ ¬ui/schleier_klick).
+    ui/BeendeEinzelbild().
+}
+
+ScrollenPrüfen || ()
+{
+    ui; fehler |= Wieland/Neu().
+    final ui/Freigeben().
+    bereich | Kennung = ui/Kennung(»liste«).
+    zeilen | [10]Kennung.
+    für i | 0..10 { zeilen[i] = ui/KennungAus(bereich; »zeile«) + N64(i). }
+    ## 100 hoch, zehn Zeilen à 40 = 400 Inhalt; Ereignisse kommen vor dem jeweils nächsten Einzelbild
+    für durchgang | 0..7
+    {
+        ui/BeginneEinzelbild(200,0; 200,0; 1,0; 0,016).
+        mit ui/Scrollbereich(bereich; { /höhe = /Punkt(100,0); /quer = /Anfang })
+        {
+            für i | 0..10
+            {
+                ui/Blatt({ /kennung = zeilen[i]; /interaktiv = wahr; /breite = /Punkt(80,0); /höhe = /Punkt(40,0) }).
+            }
+        }
+        ui/BeendeEinzelbild().
+        k | *Knoten = ui/anordnung/Hole(0).
+        s | *Scrollzustand = Zustand(&ui; Scrollzustand; bereich).
+        weiche durchgang
+        {
+            0 => { annahme(Nahe(k/scroll_max; 300,0) ∧ Nahe(k/scroll_ist; 0,0)). }
+            1 => { annahme(Nahe(k/scroll_ist; 0,0)). }
+            ## Rad vom Benutzer weg (dy < 0 ist zu ihm hin): eine Raste = 48 Punkte nach unten
+            2 => { annahme(Nahe(k/scroll_ist; 48,0)). }
+            3 => { annahme(Nahe(k/scroll_ist; 0,0)). }
+            4 => { annahme(Nahe(k/scroll_ist; 0,0)). }
+            5 => { annahme(Nahe(k/scroll_ist; 150,0)). }
+            6 => { annahme(Nahe(k/scroll_ist; 150,0) ∧ s/daumen/höhe >= 24,0 ∧ s/leiste/höhe == 100,0). }
+            sonst => {}
+        }
+        weiche durchgang
+        {
+            0 => { ui/MausBewegt(40,0; 50,0). }
+            1 => { ui/MausRad(0,0; -1,0). }
+            2 => { ui/MausRad(0,0; 1,0). }
+            3 => { ui/MausRad(0,0; 5,0). }
+            4 => { ui/ScrolleZu(bereich; 150,0). }
+            sonst => {}
+        }
+    }
+    ## Das Rad außerhalb des Bereichs tut nichts
+    ui/MausBewegt(150,0; 150,0).
+    ui/MausRad(0,0; -3,0).
+    ui/BeginneEinzelbild(200,0; 200,0; 1,0; 0,016).
+    annahme(ui/rad_ziel == 0).
+    ui/BeendeEinzelbild().
+    ## MacheSichtbar: Zeile 9 (y 360..400) in die Sicht holen
+    ui/MacheSichtbar(bereich; zeilen[9]).
+    ui/BeginneEinzelbild(200,0; 200,0; 1,0; 0,016).
+    mit ui/Scrollbereich(bereich; { /höhe = /Punkt(100,0); /quer = /Anfang })
+    {
+        für i | 0..10 { ui/Blatt({ /kennung = zeilen[i]; /breite = /Punkt(80,0); /höhe = /Punkt(40,0) }). }
+    }
+    ui/BeendeEinzelbild().
+    annahme(Nahe(ui/anordnung/Hole(0)/scroll_ist; 300,0)).
+}
+
+TeilerPrüfen || ()
+{
+    ui; fehler |= Wieland/Neu().
+    final ui/Freigeben().
+    t | Kennung = ui/Kennung(»teiler«).
+    erste | Kennung = ui/Kennung(»erste«).
+    zweite | Kennung = ui/Kennung(»zweite«).
+    ## Griff bei x = 200 (Anteil 0,5 von 406 minus Griff: 200..206)
+    für durchgang | 0..4
+    {
+        ui/BeginneEinzelbild(406,0; 100,0; 1,0; 0,016).
+        mit tt |= ui/Teiler(t; {})
+        {
+            ui/Blatt({ /kennung = erste; /höhe = /Füllen }).
+            tt/Nächster().
+            ui/Blatt({ /kennung = zweite; /höhe = /Füllen }).
+        }
+        ui/BeendeEinzelbild().
+        weiche durchgang
+        {
+            0 => { ui/MausBewegt(203,0; 50,0). }
+            1 => { ui/MausTaste(/Links; wahr; 203,0; 50,0). }
+            2 => { ui/MausBewegt(100,0; 50,0). }
+            sonst => {}
+        }
+    }
+    z | *TeilerZustand = Zustand(&ui; TeilerZustand; t).
+    ## gezogen: Griffmitte folgt dem Zeiger (100), begrenzt durch die Mindestgrößen
+    annahme(z/anteil < 0,3 ∧ z/anteil > 0,2).
+    ui/MausBewegt(5,0; 50,0).
+    ui/BeginneEinzelbild(406,0; 100,0; 1,0; 0,016).
+    mit tt |= ui/Teiler(t; {})
+    {
+        tt/Nächster().
+    }
+    ui/BeendeEinzelbild().
+    annahme(z/anteil >= 80,0 : 400,0 - 0,001).
+}
+
+## ---------------------------------------------------------------------------
+## Zustand und Speicher
+## ---------------------------------------------------------------------------
+
+Zähler || schablone { n | G32. }
+
+Aufräumen || (z | *Zähler) { aufgeräumt_zähler += 1. }
+
+aufgeräumt_zähler | G32.
+
+ZustandPrüfen || ()
+{
+    ui; fehler |= Wieland/Neu().
+    k | Kennung = ui/Kennung(»z«).
+    ui/BeginneEinzelbild(100,0; 100,0; 1,0; 0,016).
+    z1 | *G32 = Zustand(&ui; G32; k).
+    annahme(*z1 == 0).
+    *z1 = 42.
+    z2 | *G32 = Zustand(&ui; G32; k).
+    annahme(*z2 == 42).
+    ## ein anderer Schlüssel hat eigenen Zustand
+    z3 | *G32 = Zustand(&ui; G32; ui/Kennung(»y«)).
+    annahme(*z3 == 0).
+    m | *Zähler = ZustandMitFreigabe(&ui; Zähler; ui/Kennung(»mit«); Aufräumen).
+    m/n = 5.
+    ui/BeendeEinzelbild().
+    annahme(aufgeräumt_zähler == 0).
+    ## Der Zustand lebt, solange er gefragt wird; sonst räumt ihn die Bereinigung nach 300 Einzelbildern auf
+    für i | 0..299
+    {
+        ui/BeginneEinzelbild(100,0; 100,0; 1,0; 0,016).
+        Zustand(&ui; G32; k).
+        ui/BeendeEinzelbild().
+    }
+    annahme(aufgeräumt_zähler == 0).
+    für i | 0..3
+    {
+        ui/BeginneEinzelbild(100,0; 100,0; 1,0; 0,016).
+        Zustand(&ui; G32; k).
+        ui/BeendeEinzelbild().
+    }
+    annahme(aufgeräumt_zähler == 1).
+    annahme(*Zustand(&ui; G32; k) == 42).
+    ## Ein neuer Zustand mit der alten Kennung beginnt wieder bei null
+    ui/BeginneEinzelbild(100,0; 100,0; 1,0; 0,016).
+    annahme(Zustand(&ui; Zähler; ui/Kennung(»mit«))/n == 0).
+    ui/BeendeEinzelbild().
+    ## `ui/Freigeben()` räumt den Rest samt Freigaberoutine auf
+    ui/BeginneEinzelbild(100,0; 100,0; 1,0; 0,016).
+    ZustandMitFreigabe(&ui; Zähler; ui/Kennung(»zwei«); Aufräumen).
+    ui/BeendeEinzelbild().
+    ui/Freigeben().
+    annahme(aufgeräumt_zähler == 2).
+
+    ## Einzelbild-Daten und Formattext
+    ui2; fehler2 |= Wieland/Neu().
+    final ui2/Freigeben().
+    ui2/BeginneEinzelbild(100,0; 100,0; 1,0; 0,016).
+    d | *G64 = Bilddaten(&ui2; G64; 77).
+    annahme(*d == 77).
+    t | Text = TextFormat(&ui2; »{} mal«; 3).
+    annahme(t == »3 mal«).
+    u | Text = ui2/KopiereText(»Hallo«).
+    annahme(u == »Hallo«).
+    ui2/BeendeEinzelbild().
+}
+
+SpeicherPrüfen || ()
+{
+    prüfwirt | Prüfwirt = Prüfwirt/Neu(umgebung/speicherwirt).
+    mit umgebung/speicherwirt = &prüfwirt
+    {
+        ui; fehler |= Wieland/Neu().
+        annahme(fehler == /KeinFehler).
+        k | Kennung = ui/Kennung(»k«).
+        bereich | Kennung = ui/Kennung(»b«).
+        gesamt_vorher | N64 = 0.
+        für durchgang | 0..30
+        {
+            ui/BeginneEinzelbild(300,0; 300,0; 1,0; 0,016).
+            mit ui/Spalte({ /innenabstand = 8,0; /abstand = 4,0 })
+            {
+                mit ui/Scrollbereich(bereich; { /höhe = /Punkt(100,0) })
+                {
+                    für i | 0..20
+                    {
+                        ui/Blatt({ /kennung = ui/KennungAus(bereich; »x«) + N64(i); /interaktiv = wahr; /höhe = /Punkt(20,0) }).
+                    }
+                }
+                mit ui/Zeile({ /umbruch = wahr })
+                {
+                    ui/Blatt({ /kennung = k; /interaktiv = wahr; /fokussierbar = wahr; /breite = /Punkt(80,0); /höhe = /Punkt(20,0) }).
+                }
+                Zustand(&ui; G32; k).
+                Bilddaten(&ui; G64; 5).
+            }
+            ui/BeendeEinzelbild().
+            wenn durchgang == 9 { gesamt_vorher = prüfwirt/gesamt_anforderungen. }
+        }
+        ## nach dem Anlaufen fordert das stationäre Einzelbild nichts mehr an
+        annahme(prüfwirt/gesamt_anforderungen == gesamt_vorher).
+        ui/Freigeben().
+    }
+    annahme(prüfwirt/Prüfen() == /InOrdnung).
+}
+
+## ---------------------------------------------------------------------------
+## Wünsche
+## ---------------------------------------------------------------------------
+
+WünschePrüfen || ()
+{
+    ui; fehler |= Wieland/Neu().
+    final ui/Freigeben().
+    ui/BeginneEinzelbild(100,0; 100,0; 1,0; 0,016).
+    w | *Wünsche = ui/BeendeEinzelbild().
+    annahme(w/weck_in < 0,0 ∧ w/zeiger == /Standard ∧ ¬w/zwischenablage_schreiben).
+    ui/BeginneEinzelbild(100,0; 100,0; 1,0; 0,016).
+    ui/WeckeNach(0,5).
+    ui/WeckeNach(0,8).
+    ui/SetzeZeiger(/Hand).
+    ui/SchreibeZwischenablage(»kopiert«).
+    w = ui/BeendeEinzelbild().
+    annahme(Nahe(w/weck_in; 0,5) ∧ w/zeiger == /Hand ∧ w/zwischenablage_schreiben).
+    annahme(ui/ZwischenablageAus() == »kopiert«).
+    ui/BeginneEinzelbild(100,0; 100,0; 1,0; 0,016).
+    ## eine laufende Animation weckt sofort
+    tempo | D32 = Annäherung(&ui; ui/Kennung(»a«); 1,0).
+    annahme(tempo == 1,0).
+    tempo = Annäherung(&ui; ui/Kennung(»a«); 0,0).
+    annahme(tempo < 1,0 ∧ tempo > 0,5).
+    w = ui/BeendeEinzelbild().
+    annahme(Nahe(w/weck_in; 0,0)).
+    ## Themenwechsel hält wach, bis er fertig ist
+    ui/thema/SetzeModus(/Dunkel).
+    n | G32 = 0.
+    solange n < 100
+    {
+        ui/BeginneEinzelbild(100,0; 100,0; 1,0; 0,016).
+        w = ui/BeendeEinzelbild().
+        wenn w/weck_in < 0,0 { raus. }
+        n += 1.
+    }
+    annahme(n >= 19 ∧ n <= 21).
+    ## Reduzierte Bewegung: Annäherung springt
+    ui/thema/SetzeReduzierteBewegung(wahr).
+    ui/BeginneEinzelbild(100,0; 100,0; 1,0; 0,016).
+    tempo = Annäherung(&ui; ui/Kennung(»b«); 1,0).
+    tempo = Annäherung(&ui; ui/Kennung(»b«); 0,0).
+    annahme(tempo == 0,0).
+    w = ui/BeendeEinzelbild().
+    annahme(w/weck_in < 0,0).
+}
+
+## ---------------------------------------------------------------------------
+## Ereignisse des Fensters
+## ---------------------------------------------------------------------------
+
+EreignisPrüfen || ()
+{
+    ui; fehler |= Wieland/Neu().
+    final ui/Freigeben().
+    k | Kennung = ui/Kennung(»knopf«).
+    KnopfBild(&ui; k).
+    ui/Ereignis(/MausBewegt { /x = 20; /y = 20 }).
+    ui/Ereignis(/MausTaste({ /knopf = /Links; /gedrückt = wahr; /x = 20; /y = 20 })).
+    ui/Ereignis(/MausTaste({ /knopf = /Links; /gedrückt = unwahr; /x = 20; /y = 20 })).
+    ui/Ereignis(/TextEingabe(65)).
+    ui/Ereignis(/MausRad({ /dx = 0,0; /dy = 1,0; /x = 20; /y = 20 })).
+    KnopfBeginn(&ui; k).
+    annahme(ui/Interagiere(k)/geklickt).
+    annahme(ui/eingabe/zeichen/länge == 1 ∧ ui/eingabe/zeichen[0] == 65).
+    annahme(Nahe(ui/eingabe/rad_y; 1,0)).
+    ui/BeendeEinzelbild().
+    annahme(ui/eingabe/zeichen/länge == 0).
+    ui/Ereignis(/TasteGedrückt({ /taste = /Eingabe })).
+    KnopfBeginn(&ui; k).
+    erste | Bool = ui/NimmTaste(/Eingabe).
+    zweite | Bool = ui/NimmTaste(/Eingabe).
+    annahme(erste ∧ ¬zweite).
+    ui/BeendeEinzelbild().
+}
+
+Ausführen || () -> G32
+{
+    PalettePrüfen().
+    KennungenPrüfen().
+    AnordnungPrüfen().
+    EingabePrüfen().
+    TabulatorPrüfen().
+    ModalPrüfen().
+    ScrollenPrüfen().
+    TeilerPrüfen().
+    ZustandPrüfen().
+    SpeicherPrüfen().
+    WünschePrüfen().
+    EreignisPrüfen().
+    #ausgabe 1618
+    ergo 0.
+}
