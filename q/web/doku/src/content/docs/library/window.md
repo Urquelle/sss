@@ -104,10 +104,37 @@ means the same window, and only one of them may be freed.
 | `/MausRad(r)` | `dx`, `dy` in notches (`dy` > 0 away from the user), `x`, `y` |
 | `/Fokus(wahr)` | the window gained or lost the keyboard |
 | `/SkalierungGeändert(faktor)` | new value of `Skalierung()`, for example after moving the window to another monitor |
+| `/AblageÜber { x; y }` | files are being dragged over the window (X11 only) |
+| `/AblageVerlassen` | the dragged files left the window without being dropped |
+| `/Abgelegt(a)` | files were dropped: `x`, `y` (position in the window) and `anzahl` paths |
 
 A `Taste` follows the keyboard layout: `/Z` is the key labelled Z. It names letters, digits, the
 number pad, the function keys and the usual control keys. Other keys, such as umlauts and
 punctuation, are `/Unbekannt`; read what they type from `TextEingabe`.
+
+## Dropped files
+
+The user can drag files from another program (the file manager) onto the window. `/Abgelegt(a)`
+reports the drop with the position `a/x`, `a/y` in the client area and `a/anzahl` paths;
+`f/AbgelegterPfad(a; i)` returns the `i`-th path as UTF-8 `Text`. The paths live in the window and stay
+valid until `NächstesEreignis` is called with an empty event queue, so copy a path you want to keep.
+
+On Windows the window accepts files through `WM_DROPFILES` and reports only the drop itself. On X11 it
+implements the receiving side of XDND (version 5) for `text/uri-list` and also reports
+`/AblageÜber` while the files hover, and `/AblageVerlassen` if they leave again. Only `file:` addresses
+of this computer count; `%XX` escapes are decoded. A drop of something that is not a list of files
+(plain text, for example) is turned down and gives no event.
+
+```sss fragment
+weiche e
+{
+    /Abgelegt(a) =>
+    {
+        für i | 0..a/anzahl { AusgabeZeile(f/AbgelegterPfad(a; i)). }
+    }
+    sonst => {}
+}
+```
 
 ## Scale, pointer, clipboard, waiting and system settings
 

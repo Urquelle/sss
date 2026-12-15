@@ -1,0 +1,1147 @@
+## Standardmodul: Wieland — Wähler (k/wieland.md 8, Ausbaustufe 2)
+##
+## Einbinden mit:  #lade "std/wieland/wähler.sss"   (kommt auch mit "std/wieland.sss")
+##
+## Datumswähler, Zeitraumwähler, Zeitwähler, Farbwähler und Emoji-Wähler. Jeder zeigt ein Feld mit dem gewählten Wert;
+## Klick, Eingabe- oder Leertaste und Runter öffnen darunter das Menü zum Wählen, Escape oder ein Klick daneben
+## schließen es. Alle arbeiten auf einem Wert des Programms und liefern `wahr`, wenn der Benutzer ihn geändert hat.
+##
+##     tag | Datum = { /jahr = 2026; /monat = 12; /tag = 24 }.
+##     ui/Datumswähler(»Termin##t«; &tag; { /heute = { /jahr = 2026; /monat = 12; /tag = 15 } }).
+
+#lade "eingabe.sss"
+
+## ---------------------------------------------------------------------------
+## Datum und Uhrzeit
+## ---------------------------------------------------------------------------
+
+##* Ein Kalendertag im gregorianischen Kalender; `jahr` 0 heißt: kein Datum
+Datum || schablone
+{
+    jahr, monat, tag | G32.
+}
+
+##* Eine Uhrzeit auf die Minute
+Uhrzeit || schablone
+{
+    stunde, minute | G32.
+}
+
+IstSchaltjahr || (j | G32) -> Bool
+{
+    ergo (j % 4 == 0 ∧ j % 100 != 0) ∨ j % 400 == 0.
+}
+
+##* Wie viele Tage der Monat `m` (1 bis 12) im Jahr `j` hat
+TageImMonat || (j | G32; m | G32) -> G32
+{
+    wenn m == 2
+    {
+        wenn IstSchaltjahr(j) { ergo 29. }
+        ergo 28.
+    }
+    wenn m == 4 ∨ m == 6 ∨ m == 9 ∨ m == 11 { ergo 30. }
+    ergo 31.
+}
+
+##* Ob `d` ein Tag ist, den es gibt
+DatumGültig || (d | Datum) -> Bool
+{
+    ergo d/jahr > 0 ∧ d/monat >= 1 ∧ d/monat <= 12 ∧ d/tag >= 1 ∧ d/tag <= TageImMonat(d/jahr; d/monat).
+}
+
+##* Tage seit dem 1. Januar 1970 (davor negativ)
+TageSeit1970 || (d | Datum) -> G64
+{
+    y | G64 = G64(d/jahr).
+    m | G64 = G64(d/monat).
+    wenn m <= 2 { y -= 1. }
+    era | G64 = y : 400.
+    wenn y < 0 { era = (y - 399) : 400. }
+    yoe | G64 = y - era * 400.
+    mm | G64 = m + 9.
+    wenn m > 2 { mm = m - 3. }
+    doy | G64 = (153 * mm + 2) : 5 + G64(d/tag) - 1.
+    doe | G64 = yoe * 365 + yoe : 4 - yoe : 100 + doy.
+    ergo era * 146097 + doe - 719468.
+}
+
+##* Der Tag, der `n` Tage nach dem 1. Januar 1970 liegt
+DatumVonTagen || (n | G64) -> Datum
+{
+    z | G64 = n + 719468.
+    era | G64 = z : 146097.
+    wenn z < 0 { era = (z - 146096) : 146097. }
+    doe | G64 = z - era * 146097.
+    yoe | G64 = (doe - doe : 1460 + doe : 36524 - doe : 146096) : 365.
+    y | G64 = yoe + era * 400.
+    doy | G64 = doe - (365 * yoe + yoe : 4 - yoe : 100).
+    mp | G64 = (5 * doy + 2) : 153.
+    d | G64 = doy - (153 * mp + 2) : 5 + 1.
+    m | G64 = mp - 9.
+    wenn mp < 10 { m = mp + 3. }
+    wenn m <= 2 { y += 1. }
+    ergo { /jahr = G32(y); /monat = G32(m); /tag = G32(d) }.
+}
+
+##* Der Tag zu `sekunden` seit dem 1. Januar 1970 UTC (etwa `Zeitpunkt/Jetzt()/UnixSekunden()`)
+DatumVonUnixSekunden || (sekunden | G64) -> Datum
+{
+    tage | G64 = sekunden : 86400.
+    wenn sekunden < 0 ∧ sekunden % 86400 != 0 { tage -= 1. }
+    ergo DatumVonTagen(tage).
+}
+
+##* 0 für Montag bis 6 für Sonntag
+Wochentag || (d | Datum) -> G32
+{
+    w | G64 = (TageSeit1970(d) + 3) % 7.
+    wenn w < 0 { w += 7. }
+    ergo G32(w).
+}
+
+##* Der Tag um `n` Monate verschoben; fällt er hinter das Monatsende, gilt der letzte Tag des Monats
+DatumPlusMonate || (d | Datum; n | G32) -> Datum
+{
+    m | G32 = d/jahr * 12 + (d/monat - 1) + n.
+    j | G32 = m : 12.
+    mo | G32 = m % 12 + 1.
+    t | G32 = d/tag.
+    wenn t > TageImMonat(j; mo) { t = TageImMonat(j; mo). }
+    ergo { /jahr = j; /monat = mo; /tag = t }.
+}
+
+##* Ob beide Tage derselbe sind
+DatumGleich || (a | Datum; b | Datum) -> Bool
+{
+    ergo a/jahr == b/jahr ∧ a/monat == b/monat ∧ a/tag == b/tag.
+}
+
+##* `TT.MM.JJJJ`, in der Einzelbild-Arena
+DatumText || (ui | *Wieland; d | Datum) -> Text
+{
+    ergo TextFormat(ui; »{:02}.{:02}.{:04}«; d/tag; d/monat; d/jahr).
+}
+
+##* `HH:MM`, in der Einzelbild-Arena
+UhrzeitText || (ui | *Wieland; u | Uhrzeit) -> Text
+{
+    ergo TextFormat(ui; »{:02}:{:02}«; u/stunde; u/minute).
+}
+
+MonatsName || (m | G32) -> Text
+{
+    namen | [12]Text = {
+        »Januar«; »Februar«; »März«; »April«; »Mai«; »Juni«; »Juli«; »August«; »September«; »Oktober«; »November«;
+        »Dezember«
+    }.
+    wenn m < 1 ∨ m > 12 { ergo »«. }
+    ergo namen[N64(m - 1)].
+}
+
+WochentagKurz || (w | G32) -> Text
+{
+    namen | [7]Text = { »Mo«; »Di«; »Mi«; »Do«; »Fr«; »Sa«; »So« }.
+    wenn w < 0 ∨ w > 6 { ergo »«. }
+    ergo namen[N64(w)].
+}
+
+## ---------------------------------------------------------------------------
+## Beschreibungen und Zustände
+## ---------------------------------------------------------------------------
+
+##* Beschreibung eines Datumswählers (und Zeitraumwählers)
+DatumStil || schablone
+{
+    ##* Standard: so breit wie der Inhalt, mindestens 160 Punkte
+    breite | Maß.
+    größe | Steuergröße.
+    ##* Wird gezeigt, solange kein Datum gewählt ist
+    platzhalter | Text.
+    deaktiviert | Bool.
+    ##* Der heutige Tag (das Modul kennt keine Uhr): er ist im Kalender umrandet und der Monat beim Öffnen, wenn noch
+    ##* nichts gewählt ist
+    heute | Datum.
+    ##* Frühester und spätester wählbarer Tag (`jahr` 0: ohne Grenze)
+    klein, groß | Datum.
+}
+
+##* Der Zustand eines Kalender-Menüs
+KalenderZustand || schablone
+{
+    offen | Bool.
+    ##* Der gezeigte Monat
+    jahr, monat | G32.
+    ##* Der Tag, auf dem die Tastatur steht (`jahr` 0: keiner)
+    markiert | Datum.
+    ##* Zeitraum: der erste Klick ist gesetzt und das Ende fehlt noch
+    wartet | Bool.
+    anfang, vorschau | Datum.
+    ##* Die Tastatur hat den Kalender bedient: die Markierung ist zu sehen
+    tastatur | Bool.
+    maus_x, maus_y | D32.
+}
+
+##* Beschreibung eines Zeitwählers
+ZeitStil || schablone
+{
+    breite | Maß.
+    größe | Steuergröße.
+    platzhalter | Text.
+    deaktiviert | Bool.
+    ##* Abstand der wählbaren Minuten (0: fünf); 1, 5, 10, 15 oder 30
+    minuten_schritt | N32.
+}
+
+##* Beschreibung eines Farbwählers
+FarbStil || schablone
+{
+    breite | Maß.
+    größe | Steuergröße.
+    deaktiviert | Bool.
+}
+
+##* Der Zustand eines Farbwählers
+FarbZustand || schablone
+{
+    offen | Bool.
+    ##* Farbton, Sättigung und Helligkeit, 0 bis 1 (so bleibt der Farbton beim Grau erhalten)
+    h, s, v | D32.
+    ##* Die Farbe, die `h`, `s` und `v` zuletzt eingestellt haben
+    zuletzt | Farbe.
+    bereit | Bool.
+}
+
+##* Beschreibung eines Emoji-Wählers
+EmojiStil || schablone
+{
+    größe | Steuergröße.
+    deaktiviert | Bool.
+}
+
+##* Der Zustand eines Emoji-Wählers
+EmojiZustand || schablone
+{
+    offen | Bool.
+    kategorie | G32.
+}
+
+## ---------------------------------------------------------------------------
+## Farbrechnung
+## ---------------------------------------------------------------------------
+
+##* Die Farbe zu Farbton `h`, Sättigung `s` und Helligkeit `v` (je 0 bis 1) mit dem Alpha `a`
+HsvFarbe || (h | D32; s | D32; v | D32; a | N8 = 255) -> Farbe
+{
+    hh | D32 = Klemme(h; 0,0; 0,99999) * 6,0.
+    k | D32 = Boden(hh).
+    f | D32 = hh - k.
+    p | D32 = v * (1,0 - s).
+    q | D32 = v * (1,0 - f * s).
+    t | D32 = v * (1,0 - (1,0 - f) * s).
+    r | D32 = v.
+    g | D32 = t.
+    b | D32 = p.
+    wenn k == 1,0 { r = q. g = v. b = p. }
+    sonst wenn k == 2,0 { r = p. g = v. b = t. }
+    sonst wenn k == 3,0 { r = p. g = q. b = v. }
+    sonst wenn k == 4,0 { r = t. g = p. b = v. }
+    sonst wenn k == 5,0 { r = v. g = p. b = q. }
+    ergo { /r = ZuByte(r); /g = ZuByte(g); /b = ZuByte(b); /a = a }.
+}
+
+##* Farbton, Sättigung und Helligkeit (je 0 bis 1) einer Farbe
+FarbeZuHsv || (f | Farbe) -> (h | D32; s | D32; v | D32)
+{
+    r | D32 = D32(f/r) : 255,0.
+    g | D32 = D32(f/g) : 255,0.
+    b | D32 = D32(f/b) : 255,0.
+    hoch | D32 = Größte(r; Größte(g; b)).
+    tief | D32 = Kleinste(r; Kleinste(g; b)).
+    d | D32 = hoch - tief.
+    h | D32 = 0,0.
+    wenn d > 0,0
+    {
+        wenn hoch == r
+        {
+            h = (g - b) : d.
+            wenn h < 0,0 { h += 6,0. }
+        }
+        sonst wenn hoch == g { h = (b - r) : d + 2,0. }
+        sonst { h = (r - g) : d + 4,0. }
+        h = h : 6,0.
+    }
+    s | D32 = 0,0.
+    wenn hoch > 0,0 { s = d : hoch. }
+    ergo h; s; hoch.
+}
+
+##* `#RRGGBB`, in der Einzelbild-Arena
+FarbeText || (ui | *Wieland; f | Farbe) -> Text
+{
+    ergo TextFormat(ui; »#{:02X}{:02X}{:02X}«; f/r; f/g; f/b).
+}
+
+## ---------------------------------------------------------------------------
+## Maler
+## ---------------------------------------------------------------------------
+
+##* Das Feld aus Sättigung (nach rechts) und Helligkeit (nach oben) bei einem Farbton, mit der Marke der Wahl
+FarbfeldInhalt || schablone
+{
+    h, s, v | D32.
+    ring, rand | Farbe.
+}
+
+impl Maler für FarbfeldInhalt
+{
+    Male || (*ego; zeichner | *Zeichner; rechteck | Rechteck)
+    {
+        sp | N32 = 24.
+        ze | N32 = 12.
+        bw | D32 = rechteck/breite : D32(sp).
+        bh | D32 = rechteck/höhe : D32(ze).
+        mit zeichner/Beschneide(rechteck)
+        {
+            für j | 0..ze
+            {
+                für i | 0..sp
+                {
+                    farbe | Farbe = HsvFarbe(ego/h; D32(i) : D32(sp - 1); 1,0 - D32(j) : D32(ze - 1)).
+                    zeichner/Rechteck({
+                        /x = rechteck/x + D32(i) * bw - 0,25; /y = rechteck/y + D32(j) * bh - 0,25;
+                        /breite = bw + 0,5; /höhe = bh + 0,5
+                    }; farbe).
+                }
+            }
+            mx | D32 = rechteck/x + ego/s * rechteck/breite.
+            my | D32 = rechteck/y + (1,0 - ego/v) * rechteck/höhe.
+            zeichner/Kreis(mx; my; 7,0; MitAlpha(ego/rand; 0,6); 2,5; ego/rand).
+            zeichner/Kreis(mx; my; 6,0; HsvFarbe(ego/h; ego/s; ego/v); 2,0; ego/ring).
+        }
+    }
+}
+
+##* Das Band der Farbtöne mit der Marke der Wahl
+FarbbandInhalt || schablone
+{
+    h | D32.
+    ring, rand | Farbe.
+}
+
+impl Maler für FarbbandInhalt
+{
+    Male || (*ego; zeichner | *Zeichner; rechteck | Rechteck)
+    {
+        n | N32 = 36.
+        bw | D32 = rechteck/breite : D32(n).
+        mit zeichner/Beschneide(rechteck)
+        {
+            für i | 0..n
+            {
+                zeichner/Rechteck({
+                    /x = rechteck/x + D32(i) * bw - 0,25; /y = rechteck/y; /breite = bw + 0,5; /höhe = rechteck/höhe
+                }; HsvFarbe(D32(i) : D32(n); 1,0; 1,0)).
+            }
+            mx | D32 = rechteck/x + ego/h * rechteck/breite.
+            my | D32 = rechteck/y + rechteck/höhe * 0,5.
+            zeichner/Kreis(mx; my; 8,0; MitAlpha(ego/rand; 0,6); 2,5; ego/rand).
+            zeichner/Kreis(mx; my; 7,0; HsvFarbe(ego/h; 1,0; 1,0); 2,0; ego/ring).
+        }
+    }
+}
+
+## ---------------------------------------------------------------------------
+## Die Methoden: gemeinsame Teile
+## ---------------------------------------------------------------------------
+
+impl Wieland
+{
+    ##* Das Feld eines Wählers: Wert (oder Platzhalter) und ein Symbol, wie beim Auswahlfeld. `i` kommt von `Bediene`.
+    WählerFeld || (*ego; id | Kennung; i | Interaktion; anzeige | Text; leer | Bool; symbol | SymbolArt;
+                   größe | Steuergröße; breite | Maß; offen | Bool; aktiv | Bool)
+    {
+        t | *Farbtafel = ego/Maße().
+        h | D32 = ego/Schweben(id; i/schwebt).
+        fläche | Farbe = FarbeMischen(ego/Farbe(/Fläche); ego/Farbe(/FlächeGedämpft); h).
+        rand | Farbe = ego/Farbe(/Rahmen).
+        rb | D32 = 1,0.
+        wenn offen { rand = ego/Farbe(/Akzent). }
+        wenn i/fokus_sichtbar
+        {
+            rand = ego/Farbe(/Fokusring).
+            rb = 2,0.
+        }
+        schrift | Farbe = ego/Farbe(/Vordergrund).
+        zeichen | Farbe = ego/Farbe(/TextGedämpft).
+        wenn leer { schrift = ego/Farbe(/TextGedämpft). }
+        wenn ¬aktiv
+        {
+            fläche = MitAlpha(fläche; 0,5).
+            rand = MitAlpha(rand; 0,5).
+            schrift = MitAlpha(schrift; 0,5).
+            zeichen = MitAlpha(zeichen; 0,5).
+        }
+        k | Kastenstil = {
+            /art = /Zeile; /quer = /Mitte; /breite = breite; /höhe = /Punkt(SteuerHöhe(größe; t));
+            /innen = { /anfang = 12,0; /ende = 10,0 }; /abstand = 8,0;
+            /kennung = id; /interaktiv = aktiv; /fokussierbar = aktiv;
+            /dekor = { /füllung = fläche; /rand_farbe = rand; /rand_breite = rb; /radius = t/radius_steuerung }
+        }.
+        wenn MaßArt(k/breite) == 0 { k/min_breite = 160,0. }
+        mit ego/Kasten(k)
+        {
+            ego/Textblatt(anzeige; { /rolle = /Mittel; /größe = SteuerSchrift(größe; t); /ellipsis = wahr }; schrift;
+                          { /breite = /Füllen }).
+            ego/Symbolblatt(symbol; 16,0; zeichen).
+        }
+    }
+
+    ##* Der Stil des schwebenden Menüs unter `anker`
+    WählerMenü || (*ego; anker | Rechteck; menü | Kennung; breite | D32) -> Kastenstil
+    {
+        t | *Farbtafel = ego/Maße().
+        ergo {
+            /art = /Spalte; /ebene = /Schwebend; /platz = /Unten; /anker = anker; /anker_abstand = 4,0;
+            /breite = /Punkt(breite); /innenabstand = 12,0; /abstand = 8,0; /modal = wahr; /interaktiv = wahr; /kennung = menü;
+            /dekor = {
+                /füllung = ego/Farbe(/FlächeErhöht); /rand_farbe = ego/Farbe(/RahmenLeise); /rand_breite = 1,0;
+                /radius = t/radius_feld; /erhebung = /Schwebend
+            }
+        }.
+    }
+
+    ##* Escape und ein Klick außerhalb von Menü und Feld schließen ein offenes Menü; `wahr`, wenn es sich geschlossen hat
+    WählerSchließt || (*ego; id | Kennung; menü | Kennung) -> Bool
+    {
+        wenn ego/NimmTaste(/Escape)
+        {
+            ego/FordereFokus(id).
+            ergo wahr.
+        }
+        wenn ego/eingabe/drücke_links > 0
+        {
+            innen | Bool = unwahr.
+            weiche ego/Vorbild(menü)
+            {
+                /Etwas(m) => { innen = m/Enthält(ego/MausX(); ego/MausY()). }
+                /Nichts => {}
+            }
+            wenn ¬innen { ergo wahr. }
+        }
+        ergo unwahr.
+    }
+
+    ##* Eine anklickbare Zelle eines Menüs (Tag, Stunde, Minute, Emoji): ausgewählt (Akzent), im Bereich (leise Akzentfläche),
+    ##* heute (Rahmen), markiert (Tastaturring), gedämpft oder gesperrt
+    WählerZelle || (*ego; id | Kennung; text | Text; breite | D32; höhe | D32; schrift_größe | D32; ausgewählt | Bool;
+                    im_bereich | Bool; heute | Bool; markiert | Bool; gedämpft | Bool; gesperrt | Bool) -> Interaktion
+    {
+        t | *Farbtafel = ego/Maße().
+        i | Interaktion = {}.
+        wenn ¬gesperrt
+        {
+            i = ego/Interagiere(id).
+            wenn i/schwebt { ego/SetzeZeiger(/Hand). }
+        }
+        h | D32 = ego/Schweben(id; i/schwebt).
+        füllung | Farbe = MitAlpha(ego/Farbe(/Schweben); h).
+        schrift | Farbe = ego/Farbe(/Vordergrund).
+        rand | Farbe = {}.
+        rb | D32 = 0,0.
+        wenn im_bereich
+        {
+            füllung = FarbeMischen(ego/Farbe(/AkzentLeise); ego/Farbe(/Schweben); h * 0,5).
+            schrift = ego/Farbe(/Akzent).
+        }
+        wenn heute
+        {
+            rand = ego/Farbe(/Akzent).
+            rb = 1,0.
+        }
+        wenn ausgewählt
+        {
+            füllung = ego/Farbe(/Akzent).
+            schrift = ego/Farbe(/AkzentVordergrund).
+        }
+        wenn markiert
+        {
+            rand = ego/Farbe(/Fokusring).
+            rb = 2,0.
+        }
+        wenn gedämpft ∧ ¬ausgewählt { schrift = MitAlpha(ego/Farbe(/TextGedämpft); 0,7). }
+        wenn gesperrt { schrift = MitAlpha(ego/Farbe(/TextGedämpft); 0,4). }
+        k | Kastenstil = {
+            /art = /Zeile; /haupt = /Mitte; /quer = /Mitte; /breite = /Punkt(breite); /höhe = /Punkt(höhe);
+            /kennung = id; /interaktiv = ¬gesperrt;
+            /dekor = { /füllung = füllung; /rand_farbe = rand; /rand_breite = rb; /radius = t/radius_steuerung - 2,0 }
+        }.
+        mit ego/Kasten(k)
+        {
+            ego/Textblatt(text; { /rolle = /Mittel; /größe = schrift_größe; /ausrichtung = /Mitte }; schrift).
+        }
+        ergo i.
+    }
+
+    ## -----------------------------------------------------------------------
+    ## Kalender
+    ## -----------------------------------------------------------------------
+
+    ##* Das Kalenderblatt eines Menüs: Monatskopf mit Pfeilen, Wochentage und 6 mal 7 Tage. `von` bis `bis` sind
+    ##* hervorgehoben (die Enden stark), `heute` ist umrandet, Tage außerhalb von `klein` und `groß` sind gesperrt.
+    ##* Die Tastatur (Pfeile, Bild auf und ab, Eingabe- und Leertaste) bewegt `z/markiert`. Liefert den angeklickten (oder
+    ##* mit der Tastatur gewählten) Tag und den, über dem der Zeiger steht.
+    Kalender || (*ego; basis | Kennung; z | *KalenderZustand; von | Datum; bis | Datum; heute | Datum; klein | Datum;
+                 groß | Datum) -> (angeklickt | Bool; tag | Datum; schwebt | Datum)
+    {
+        t | *Farbtafel = ego/Maße().
+        gewählt | Bool = unwahr.
+        wahl | Datum = {}.
+        über | Datum = {}.
+        ## Tastatur
+        wenn z/markiert/jahr == 0
+        {
+            wenn DatumGültig(von) { z/markiert = von. }
+            sonst wenn DatumGültig(heute) { z/markiert = heute. }
+            sonst { z/markiert = { /jahr = z/jahr; /monat = z/monat; /tag = 1 }. }
+        }
+        schritt | G64 = 0.
+        monate | G32 = 0.
+        wenn ego/NimmTaste(/Links) { schritt = -1. }
+        sonst wenn ego/NimmTaste(/Rechts) { schritt = 1. }
+        sonst wenn ego/NimmTaste(/Hoch) { schritt = -7. }
+        sonst wenn ego/NimmTaste(/Runter) { schritt = 7. }
+        sonst wenn ego/NimmTaste(/BildAuf) { monate = -1. }
+        sonst wenn ego/NimmTaste(/BildAb) { monate = 1. }
+        wenn schritt != 0 ∨ monate != 0
+        {
+            neu | Datum = z/markiert.
+            wenn schritt != 0 { neu = DatumVonTagen(TageSeit1970(z/markiert) + schritt). }
+            sonst { neu = DatumPlusMonate(z/markiert; monate). }
+            z/markiert = neu.
+            z/tastatur = wahr.
+            z/jahr = neu/jahr.
+            z/monat = neu/monat.
+            z/vorschau = {}.
+        }
+        sonst wenn ego/NimmTaste(/Eingabe) ∨ ego/NimmTaste(/Leertaste)
+        {
+            gewählt = wahr.
+            wahl = z/markiert.
+        }
+        ## Kopf: Pfeile und Monatsname
+        mit ego/Zeile({ /breite = /Füllen; /quer = /Mitte })
+        {
+            wenn ego/Symbolknopf(»vorher##kal«; /WinkelLinks; { /art = /Geist; /größe = /Klein })
+            {
+                neu | Datum = DatumPlusMonate({ /jahr = z/jahr; /monat = z/monat; /tag = 1 }; -1).
+                z/jahr = neu/jahr.
+                z/monat = neu/monat.
+            }
+            ego/Textblatt(TextFormat(ego; »{} {}«; MonatsName(z/monat); z/jahr); { /rolle = /Mittel; /größe = t/text_körper;
+                          /ausrichtung = /Mitte }; ego/Farbe(/Vordergrund); { /breite = /Füllen }).
+            wenn ego/Symbolknopf(»nachher##kal«; /WinkelRechts; { /art = /Geist; /größe = /Klein })
+            {
+                neu | Datum = DatumPlusMonate({ /jahr = z/jahr; /monat = z/monat; /tag = 1 }; 1).
+                z/jahr = neu/jahr.
+                z/monat = neu/monat.
+            }
+        }
+        ## Wochentage
+        mit ego/Zeile({ /abstand = 0,0 })
+        {
+            für w | 0..7
+            {
+                ego/Textblatt(WochentagKurz(G32(w)); { /größe = t/text_xs; /ausrichtung = /Mitte };
+                              ego/Farbe(/TextGedämpft); { /breite = /Punkt(36,0) }).
+            }
+        }
+        ## die Tage
+        erster | Datum = { /jahr = z/jahr; /monat = z/monat; /tag = 1 }.
+        beginn | G64 = TageSeit1970(erster) - G64(Wochentag(erster)).
+        vn | G64 = 1000000000000.
+        wenn DatumGültig(von) { vn = TageSeit1970(von). }
+        bn | G64 = -1000000000000.
+        wenn DatumGültig(bis) { bn = TageSeit1970(bis). }
+        wenn bn < vn ∧ DatumGültig(von) ∧ DatumGültig(bis)
+        {
+            tausch | G64 = vn.
+            vn = bn.
+            bn = tausch.
+        }
+        hn | G64 = -1000000000001.
+        wenn DatumGültig(heute) { hn = TageSeit1970(heute). }
+        kn | G64 = -1000000000000.
+        wenn DatumGültig(klein) { kn = TageSeit1970(klein). }
+        gn | G64 = 1000000000000.
+        wenn DatumGültig(groß) { gn = TageSeit1970(groß). }
+        mn | G64 = -1000000000002.
+        wenn DatumGültig(z/markiert) { mn = TageSeit1970(z/markiert). }
+        für zeile | 0..6
+        {
+            mit ego/Zeile({ /abstand = 0,0 })
+            {
+                für spalte | 0..7
+                {
+                    tn | G64 = beginn + G64(zeile * 7 + spalte).
+                    d | Datum = DatumVonTagen(tn).
+                    cid | Kennung = KennungVonText(»kalender-tag«; basis + N64(tn)).
+                    ci | Interaktion = ego/WählerZelle(cid; TextFormat(ego; »{}«; d/tag); 36,0; 32,0; t/text_körper;
+                                                       tn == vn ∨ tn == bn; tn >= vn ∧ tn <= bn; tn == hn;
+                                                       z/tastatur ∧ mn == tn; d/monat != z/monat; tn < kn ∨ tn > gn).
+                    wenn ci/schwebt { über = d. }
+                    wenn ci/geklickt
+                    {
+                        gewählt = wahr.
+                        wahl = d.
+                    }
+                }
+            }
+        }
+        ergo gewählt; wahl; über.
+    }
+}
+
+##* Die 24 Emojis einer Kategorie (0 bis 4) als ein Text; jedes ist ein Zeichen außerhalb der Basisebene, also 4 Bytes
+EmojiKategorie || (kategorie | G32) -> Text
+{
+        wenn kategorie == 0 { ergo »😀😃😄😁😆😅😂🤣😊😇🙂🙃😉😍😘😋😎🤔😐😴😢😭😡🥳«. }
+        wenn kategorie == 1 { ergo »👍👎👌🤞🤝👏🙌🙏💪👋🤚👈👉👆👇🖐🤙🤘🤟🙋🤷🤦👀🧠«. }
+        wenn kategorie == 2 { ergo »🌞🌙🌟🌈🔥💧🌊🌸🌹🌻🌲🌴🍀🍁🐶🐱🐭🐻🦊🦁🐸🐢🦋🐝«. }
+        wenn kategorie == 3 { ergo »🍎🍌🍇🍓🍒🍑🍍🥑🍅🥕🌽🍞🧀🍕🍔🍟🌭🍣🍰🍩🍪🍵🍺🍷«. }
+        wenn kategorie == 4 { ergo »💙💚💛💜🔔🎉🎁🏆🚀🚗💡📌📎🔒🔑🆗🚫🔴🟢🔵💯🎵📷💻«. }
+    ergo »«.
+}
+
+KategorieSymbol || (kategorie | G32) -> SymbolArt
+{
+    wenn kategorie == 1 { ergo /DaumenHoch. }
+    wenn kategorie == 2 { ergo /Sonne. }
+    wenn kategorie == 3 { ergo /Kreis. }
+    wenn kategorie == 4 { ergo /Geschenk. }
+    ergo /Lächeln.
+}
+
+impl Wieland
+{
+    ##* Ein Feld für einen Tag: zeigt `TT.MM.JJJJ` und öffnet einen Kalender. Pfeile oben bewegen den Monat, Pfeiltasten
+    ##* den Tag, Bild auf und ab den Monat, Eingabetaste oder Klick wählen. `wahr`, wenn der Tag geändert wurde.
+    Datumswähler || (*ego; beschriftung | Text; datum | *Datum; stil | DatumStil = {}) -> Bool
+    {
+        erg | Bool = unwahr.
+        id | Kennung = ego/Kennung(beschriftung).
+        menü | Kennung = ego/KennungAus(id; »menü«).
+        z | *KalenderZustand = Zustand(ego; KalenderZustand; ego/KennungAus(id; »kal«)).
+        aktiv | Bool = ¬stil/deaktiviert.
+        i | Interaktion = ego/Bediene(id; aktiv).
+        war_offen | Bool = z/offen.
+        wenn war_offen
+        {
+            wenn ego/WählerSchließt(id; menü) { z/offen = unwahr. }
+        }
+        sonst wenn aktiv ∧ (i/geklickt ∨ (i/fokussiert ∧ ego/NimmTaste(/Runter)))
+        {
+            z/offen = wahr.
+            z/tastatur = unwahr.
+            z/markiert = {}.
+            bezug | Datum = *datum.
+            wenn ¬DatumGültig(bezug) { bezug = stil/heute. }
+            wenn ¬DatumGültig(bezug) { bezug = { /jahr = 2000; /monat = 1; /tag = 1 }. }
+            z/jahr = bezug/jahr.
+            z/monat = bezug/monat.
+        }
+        anzeige | Text = stil/platzhalter.
+        wenn DatumGültig(*datum) { anzeige = DatumText(ego; *datum). }
+        ego/WählerFeld(id; i; anzeige; ¬DatumGültig(*datum); /Kalender; stil/größe; stil/breite; z/offen; aktiv).
+        wenn z/offen
+        {
+            weiche ego/Vorbild(id)
+            {
+                /Etwas(a) =>
+                {
+                    mit ego/Kasten(ego/WählerMenü(a; menü; 276,0))
+                    {
+                        mit ego/Kennungsbereich(beschriftung)
+                        {
+                            klick; tag; * |= ego/Kalender(id; z; *datum; *datum; stil/heute; stil/klein; stil/groß).
+                            wenn klick ∧ ¬(DatumGültig(stil/klein) ∧ TageSeit1970(tag) < TageSeit1970(stil/klein))
+                               ∧ ¬(DatumGültig(stil/groß) ∧ TageSeit1970(tag) > TageSeit1970(stil/groß))
+                            {
+                                *datum = tag.
+                                z/offen = unwahr.
+                                ego/FordereFokus(id).
+                                erg = wahr.
+                            }
+                        }
+                    }
+                }
+                /Nichts => {}
+            }
+        }
+        ergo erg.
+    }
+
+    ##* Ein Feld für einen Zeitraum von `von` bis `bis`: im Kalender setzt der erste Klick den Anfang, der zweite das Ende
+    ##* (ist es früher, tauschen beide); beim Wählen zeigt der Kalender den Bereich bis zum Zeiger. `wahr`, wenn sich
+    ##* der Zeitraum geändert hat.
+    Zeitraumwähler || (*ego; beschriftung | Text; von | *Datum; bis | *Datum; stil | DatumStil = {}) -> Bool
+    {
+        erg | Bool = unwahr.
+        id | Kennung = ego/Kennung(beschriftung).
+        menü | Kennung = ego/KennungAus(id; »menü«).
+        z | *KalenderZustand = Zustand(ego; KalenderZustand; ego/KennungAus(id; »kal«)).
+        aktiv | Bool = ¬stil/deaktiviert.
+        i | Interaktion = ego/Bediene(id; aktiv).
+        war_offen | Bool = z/offen.
+        wenn war_offen
+        {
+            wenn ego/WählerSchließt(id; menü) { z/offen = unwahr. z/wartet = unwahr. }
+        }
+        sonst wenn aktiv ∧ (i/geklickt ∨ (i/fokussiert ∧ ego/NimmTaste(/Runter)))
+        {
+            z/offen = wahr.
+            z/wartet = unwahr.
+            z/tastatur = unwahr.
+            z/markiert = {}.
+            z/vorschau = {}.
+            bezug | Datum = *von.
+            wenn ¬DatumGültig(bezug) { bezug = stil/heute. }
+            wenn ¬DatumGültig(bezug) { bezug = { /jahr = 2000; /monat = 1; /tag = 1 }. }
+            z/jahr = bezug/jahr.
+            z/monat = bezug/monat.
+        }
+        anzeige | Text = stil/platzhalter.
+        leer | Bool = ¬DatumGültig(*von) ∨ ¬DatumGültig(*bis).
+        wenn ¬leer { anzeige = TextFormat(ego; »{} – {}«; DatumText(ego; *von); DatumText(ego; *bis)). }
+        ego/WählerFeld(id; i; anzeige; leer; /Kalender; stil/größe; stil/breite; z/offen; aktiv).
+        wenn z/offen
+        {
+            weiche ego/Vorbild(id)
+            {
+                /Etwas(a) =>
+                {
+                    mit ego/Kasten(ego/WählerMenü(a; menü; 276,0))
+                    {
+                        mit ego/Kennungsbereich(beschriftung)
+                        {
+                            hv | Datum = *von.
+                            hb | Datum = *bis.
+                            wenn z/wartet
+                            {
+                                hv = z/anfang.
+                                hb = z/vorschau.
+                                wenn ¬DatumGültig(hb) { hb = z/anfang. }
+                            }
+                            klick; tag; über |= ego/Kalender(id; z; hv; hb; stil/heute; stil/klein; stil/groß).
+                            wenn z/wartet { z/vorschau = über. }
+                            wenn klick ∧ ¬(DatumGültig(stil/klein) ∧ TageSeit1970(tag) < TageSeit1970(stil/klein))
+                               ∧ ¬(DatumGültig(stil/groß) ∧ TageSeit1970(tag) > TageSeit1970(stil/groß))
+                            {
+                                wenn ¬z/wartet
+                                {
+                                    z/wartet = wahr.
+                                    z/anfang = tag.
+                                    z/vorschau = {}.
+                                }
+                                sonst
+                                {
+                                    a1 | Datum = z/anfang.
+                                    a2 | Datum = tag.
+                                    wenn TageSeit1970(a2) < TageSeit1970(a1) { a1 = tag. a2 = z/anfang. }
+                                    wenn ¬DatumGleich(a1; *von) ∨ ¬DatumGleich(a2; *bis) { erg = wahr. }
+                                    *von = a1.
+                                    *bis = a2.
+                                    z/wartet = unwahr.
+                                    z/offen = unwahr.
+                                    ego/FordereFokus(id).
+                                }
+                            }
+                        }
+                    }
+                }
+                /Nichts => {}
+            }
+        }
+        ergo erg.
+    }
+
+    ##* Ein Feld für eine Uhrzeit: zeigt `HH:MM` und öffnet ein Raster aus Stunden und Minuten. Der Klick auf eine Minute
+    ##* schließt es. Bei geschlossenem Feld ändern Hoch und Runter die Minuten, Bild auf und ab die Stunden.
+    ##* `wahr`, wenn die Zeit geändert wurde.
+    Zeitwähler || (*ego; beschriftung | Text; zeit | *Uhrzeit; stil | ZeitStil = {}) -> Bool
+    {
+        erg | Bool = unwahr.
+        t | *Farbtafel = ego/Maße().
+        id | Kennung = ego/Kennung(beschriftung).
+        menü | Kennung = ego/KennungAus(id; »menü«).
+        z | *AuswahlZustand = Zustand(ego; AuswahlZustand; ego/KennungAus(id; »zeit«)).
+        aktiv | Bool = ¬stil/deaktiviert.
+        schritt | G32 = G32(stil/minuten_schritt).
+        wenn schritt <= 0 ∨ schritt > 30 ∨ 60 % schritt != 0 { schritt = 5. }
+        i | Interaktion = ego/Bediene(id; aktiv).
+        neu | Uhrzeit = *zeit.
+        wenn neu/stunde < 0 { neu/stunde = 0. }
+        wenn neu/stunde > 23 { neu/stunde = 23. }
+        wenn neu/minute < 0 { neu/minute = 0. }
+        wenn neu/minute > 59 { neu/minute = 59. }
+        war_offen | Bool = z/offen.
+        wenn war_offen
+        {
+            wenn ego/WählerSchließt(id; menü) { z/offen = unwahr. }
+            sonst wenn ego/NimmTaste(/Eingabe) { z/offen = unwahr. ego/FordereFokus(id). }
+        }
+        sonst wenn aktiv
+        {
+            wenn i/geklickt { z/offen = wahr. }
+            sonst wenn i/fokussiert
+            {
+                wenn ego/NimmTaste(/Hoch) { neu/minute += schritt. }
+                sonst wenn ego/NimmTaste(/Runter) { neu/minute -= schritt. }
+                sonst wenn ego/NimmTaste(/BildAuf) { neu/stunde += 1. }
+                sonst wenn ego/NimmTaste(/BildAb) { neu/stunde -= 1. }
+                wenn neu/minute >= 60 { neu/minute -= 60. neu/stunde += 1. }
+                wenn neu/minute < 0 { neu/minute += 60. neu/stunde -= 1. }
+                wenn neu/stunde >= 24 { neu/stunde -= 24. }
+                wenn neu/stunde < 0 { neu/stunde += 24. }
+            }
+        }
+        anzeige | Text = stil/platzhalter.
+        leer | Bool = zeit/stunde == 0 ∧ zeit/minute == 0 ∧ stil/platzhalter/länge > 0.
+        wenn ¬leer { anzeige = UhrzeitText(ego; neu). }
+        ego/WählerFeld(id; i; anzeige; leer; /Uhr; stil/größe; stil/breite; z/offen; aktiv).
+        wenn z/offen
+        {
+            weiche ego/Vorbild(id)
+            {
+                /Etwas(a) =>
+                {
+                    mit ego/Kasten(ego/WählerMenü(a; menü; 276,0))
+                    {
+                        mit ego/Kennungsbereich(beschriftung)
+                        {
+                            ego/Textblatt(»Stunde«; { /größe = t/text_xs }; ego/Farbe(/TextGedämpft)).
+                            für zeile | 0..4
+                            {
+                                mit ego/Zeile({ /abstand = 4,0 })
+                                {
+                                    für spalte | 0..6
+                                    {
+                                        h | G32 = G32(zeile * 6 + spalte).
+                                        zi | Interaktion = ego/WählerZelle(KennungVonText(»stunde«; id + N64(h));
+                                                                           TextFormat(ego; »{:02}«; h); 40,0; 32,0; t/text_körper;
+                                                                           h == neu/stunde; unwahr; unwahr; unwahr; unwahr; unwahr).
+                                        wenn zi/geklickt { neu/stunde = h. }
+                                    }
+                                }
+                            }
+                            ego/Textblatt(»Minute«; { /größe = t/text_xs }; ego/Farbe(/TextGedämpft)).
+                            anzahl | G32 = 60 : schritt.
+                            zeilen | G32 = (anzahl + 5) : 6.
+                            für zeile | 0..zeilen
+                            {
+                                mit ego/Zeile({ /abstand = 4,0 })
+                                {
+                                    für spalte | 0..6
+                                    {
+                                        nr | G32 = G32(zeile * 6 + spalte).
+                                        wenn nr < anzahl
+                                        {
+                                            m | G32 = nr * schritt.
+                                            mi | Interaktion = ego/WählerZelle(KennungVonText(»minute«; id + N64(m));
+                                                                               TextFormat(ego; »{:02}«; m); 40,0; 32,0; t/text_körper;
+                                                                               m == neu/minute; unwahr; unwahr; unwahr; unwahr; unwahr).
+                                            wenn mi/geklickt
+                                            {
+                                                neu/minute = m.
+                                                z/offen = unwahr.
+                                                ego/FordereFokus(id).
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+                /Nichts => {}
+            }
+        }
+        wenn neu/stunde != zeit/stunde ∨ neu/minute != zeit/minute
+        {
+            *zeit = neu.
+            erg = wahr.
+        }
+        ergo erg.
+    }
+
+    ##* Ein Feld für eine Farbe: zeigt ein Farbfeld mit `#RRGGBB` und öffnet ein Menü mit Farbfeld (Sättigung und Helligkeit),
+    ##* Farbtonband und ein paar Vorschlägen. Ziehen im Feld oder Band ändert die Farbe fortlaufend. Das Alpha bleibt
+    ##* erhalten. `wahr`, wenn die Farbe geändert wurde.
+    Farbwähler || (*ego; beschriftung | Text; farbe | *Farbe; stil | FarbStil = {}) -> Bool
+    {
+        erg | Bool = unwahr.
+        t | *Farbtafel = ego/Maße().
+        id | Kennung = ego/Kennung(beschriftung).
+        menü | Kennung = ego/KennungAus(id; »menü«).
+        z | *FarbZustand = Zustand(ego; FarbZustand; ego/KennungAus(id; »farbe«)).
+        aktiv | Bool = ¬stil/deaktiviert.
+        ## von außen geändert: Farbton, Sättigung und Helligkeit folgen
+        wenn ¬z/bereit ∨ z/zuletzt/r != farbe/r ∨ z/zuletzt/g != farbe/g ∨ z/zuletzt/b != farbe/b
+        {
+            h; s; v |= FarbeZuHsv(*farbe).
+            ## ein Grau behält den Farbton, den der Benutzer gewählt hatte
+            wenn s > 0,0 ∨ ¬z/bereit { z/h = h. }
+            z/s = s.
+            z/v = v.
+            z/zuletzt = *farbe.
+            z/bereit = wahr.
+        }
+        i | Interaktion = ego/Bediene(id; aktiv).
+        war_offen | Bool = z/offen.
+        wenn war_offen
+        {
+            wenn ego/WählerSchließt(id; menü) { z/offen = unwahr. }
+        }
+        sonst wenn aktiv ∧ (i/geklickt ∨ (i/fokussiert ∧ ego/NimmTaste(/Runter))) { z/offen = wahr. }
+        ## das Feld: Farbfeld und Text
+        h | D32 = ego/Schweben(id; i/schwebt).
+        fläche | Farbe = FarbeMischen(ego/Farbe(/Fläche); ego/Farbe(/FlächeGedämpft); h).
+        rand | Farbe = ego/Farbe(/Rahmen).
+        rb | D32 = 1,0.
+        wenn z/offen { rand = ego/Farbe(/Akzent). }
+        wenn i/fokus_sichtbar
+        {
+            rand = ego/Farbe(/Fokusring).
+            rb = 2,0.
+        }
+        schrift | Farbe = ego/Farbe(/Vordergrund).
+        wenn ¬aktiv
+        {
+            fläche = MitAlpha(fläche; 0,5).
+            rand = MitAlpha(rand; 0,5).
+            schrift = MitAlpha(schrift; 0,5).
+        }
+        k | Kastenstil = {
+            /art = /Zeile; /quer = /Mitte; /breite = stil/breite; /höhe = /Punkt(SteuerHöhe(stil/größe; t));
+            /innen = { /anfang = 10,0; /ende = 10,0 }; /abstand = 8,0;
+            /kennung = id; /interaktiv = aktiv; /fokussierbar = aktiv;
+            /dekor = { /füllung = fläche; /rand_farbe = rand; /rand_breite = rb; /radius = t/radius_steuerung }
+        }.
+        wenn MaßArt(k/breite) == 0 { k/min_breite = 140,0. }
+        mit ego/Kasten(k)
+        {
+            ego/Blatt({
+                /breite = /Punkt(20,0); /höhe = /Punkt(20,0);
+                /dekor = { /füllung = *farbe; /rand_farbe = ego/Farbe(/Rahmen); /rand_breite = 1,0; /radius = 6,0 }
+            }).
+            ego/Textblatt(FarbeText(ego; *farbe); { /rolle = /Festbreite; /größe = t/text_körper }; schrift; { /breite = /Füllen }).
+        }
+        ## das Menü
+        wenn z/offen
+        {
+            weiche ego/Vorbild(id)
+            {
+                /Etwas(a) =>
+                {
+                    mit ego/Kasten(ego/WählerMenü(a; menü; 264,0))
+                    {
+                        mit ego/Kennungsbereich(beschriftung)
+                        {
+                            fid | Kennung = ego/Kennung(»feld«).
+                            bid | Kennung = ego/Kennung(»band«).
+                            fi | Interaktion = ego/Interagiere(fid).
+                            bi | Interaktion = ego/Interagiere(bid).
+                            wenn fi/schwebt ∨ fi/gedrückt ∨ bi/schwebt ∨ bi/gedrückt { ego/SetzeZeiger(/Kreuz). }
+                            geändert | Bool = unwahr.
+                            wenn fi/gedrückt
+                            {
+                                weiche ego/Vorbild(fid)
+                                {
+                                    /Etwas(r) =>
+                                    {
+                                        z/s = Klemme((ego/MausX() - r/x) : r/breite; 0,0; 1,0).
+                                        z/v = 1,0 - Klemme((ego/MausY() - r/y) : r/höhe; 0,0; 1,0).
+                                        geändert = wahr.
+                                    }
+                                    /Nichts => {}
+                                }
+                            }
+                            wenn bi/gedrückt
+                            {
+                                weiche ego/Vorbild(bid)
+                                {
+                                    /Etwas(r) =>
+                                    {
+                                        z/h = Klemme((ego/MausX() - r/x) : r/breite; 0,0; 0,9999).
+                                        geändert = wahr.
+                                    }
+                                    /Nichts => {}
+                                }
+                            }
+                            fd | *FarbfeldInhalt = Bilddaten(ego; FarbfeldInhalt; {
+                                /h = z/h; /s = z/s; /v = z/v; /ring = ego/Farbe(/FlächeErhöht); /rand = ego/Farbe(/Vordergrund)
+                            }).
+                            fm | *dyn Maler = fd.
+                            ego/Blatt({
+                                /breite = /Füllen; /höhe = /Punkt(132,0); /kennung = fid; /interaktiv = wahr; /maler = /Etwas(fm);
+                                /dekor = { /radius = 6,0 }
+                            }).
+                            bd | *FarbbandInhalt = Bilddaten(ego; FarbbandInhalt; {
+                                /h = z/h; /ring = ego/Farbe(/FlächeErhöht); /rand = ego/Farbe(/Vordergrund)
+                            }).
+                            bm | *dyn Maler = bd.
+                            ego/Blatt({
+                                /breite = /Füllen; /höhe = /Punkt(16,0); /kennung = bid; /interaktiv = wahr; /maler = /Etwas(bm)
+                            }).
+                            ## Vorschläge
+                            mit ego/Zeile({ /abstand = 6,0 })
+                            {
+                                für n | 0..8
+                                {
+                                    vf | Farbe = HsvFarbe(D32(n) : 8,0; 0,75; 0,95).
+                                    wenn n == 7 { vf = HsvFarbe(0,0; 0,0; 0,25). }
+                                    wenn n == 6 { vf = HsvFarbe(0,0; 0,0; 0,95). }
+                                    vid | Kennung = KennungVonText(»vorschlag«; id + N64(n)).
+                                    vi | Interaktion = ego/Bediene(vid; wahr).
+                                    rb2 | D32 = 1,0.
+                                    rf | Farbe = ego/Farbe(/Rahmen).
+                                    wenn vi/fokus_sichtbar
+                                    {
+                                        rb2 = 2,0.
+                                        rf = ego/Farbe(/Fokusring).
+                                    }
+                                    vk | Kastenstil = {
+                                        /art = /Zeile; /breite = /Punkt(24,0); /höhe = /Punkt(24,0); /kennung = vid;
+                                        /interaktiv = wahr; /fokussierbar = wahr;
+                                        /dekor = { /füllung = vf; /rand_farbe = rf; /rand_breite = rb2; /radius = 12,0 }
+                                    }.
+                                    mit ego/Kasten(vk) {}
+                                    wenn vi/geklickt
+                                    {
+                                        vh; vs; vv |= FarbeZuHsv(vf).
+                                        z/h = vh.
+                                        z/s = vs.
+                                        z/v = vv.
+                                        geändert = wahr.
+                                    }
+                                }
+                            }
+                            ego/Textblatt(FarbeText(ego; HsvFarbe(z/h; z/s; z/v)); { /rolle = /Festbreite; /größe = t/text_sm };
+                                          ego/Farbe(/TextSekundär)).
+                            wenn geändert
+                            {
+                                neu | Farbe = HsvFarbe(z/h; z/s; z/v; farbe/a).
+                                *farbe = neu.
+                                z/zuletzt = neu.
+                                erg = wahr.
+                            }
+                        }
+                    }
+                }
+                /Nichts => {}
+            }
+        }
+        ergo erg.
+    }
+
+    ##* Ein Feld für ein Emoji: zeigt das gewählte (oder ein Lächeln) und öffnet ein Raster in fünf Kategorien. `emoji` ist der
+    ##* Text des Programms; er enthält danach genau das gewählte Zeichen. Die eingebetteten Schriften haben keine Emojis:
+    ##* wer sie sehen will, fügt mit `FügeErsatzschriftHinzu` eine Emoji-Schrift hinzu. `wahr`, wenn die Wahl geändert wurde.
+    Emojiwähler || (*ego; beschriftung | Text; emoji | *Textwirt; stil | EmojiStil = {}) -> Bool
+    {
+        erg | Bool = unwahr.
+        t | *Farbtafel = ego/Maße().
+        id | Kennung = ego/Kennung(beschriftung).
+        menü | Kennung = ego/KennungAus(id; »menü«).
+        z | *EmojiZustand = Zustand(ego; EmojiZustand; ego/KennungAus(id; »emoji«)).
+        aktiv | Bool = ¬stil/deaktiviert.
+        i | Interaktion = ego/Bediene(id; aktiv).
+        war_offen | Bool = z/offen.
+        wenn war_offen
+        {
+            wenn ego/WählerSchließt(id; menü) { z/offen = unwahr. }
+        }
+        sonst wenn aktiv ∧ (i/geklickt ∨ (i/fokussiert ∧ ego/NimmTaste(/Runter))) { z/offen = wahr. }
+        ## das Feld: quadratisch wie ein Symbolknopf
+        gewählt | Text = ego/KopiereText(emoji/AlsText()).
+        höhe | D32 = SteuerHöhe(stil/größe; t).
+        h | D32 = ego/Schweben(id; i/schwebt).
+        rand | Farbe = ego/Farbe(/Rahmen).
+        rb | D32 = 1,0.
+        wenn z/offen { rand = ego/Farbe(/Akzent). }
+        wenn i/fokus_sichtbar
+        {
+            rand = ego/Farbe(/Fokusring).
+            rb = 2,0.
+        }
+        fläche | Farbe = FarbeMischen(ego/Farbe(/Fläche); ego/Farbe(/FlächeGedämpft); h).
+        wenn ¬aktiv
+        {
+            rand = MitAlpha(rand; 0,5).
+            fläche = MitAlpha(fläche; 0,5).
+        }
+        k | Kastenstil = {
+            /art = /Zeile; /haupt = /Mitte; /quer = /Mitte; /breite = /Punkt(höhe); /höhe = /Punkt(höhe);
+            /kennung = id; /interaktiv = aktiv; /fokussierbar = aktiv;
+            /dekor = { /füllung = fläche; /rand_farbe = rand; /rand_breite = rb; /radius = t/radius_steuerung }
+        }.
+        mit ego/Kasten(k)
+        {
+            wenn gewählt/länge > 0 { ego/Textblatt(gewählt; { /größe = 18,0 }; ego/Farbe(/Vordergrund)). }
+            sonst { ego/Symbolblatt(/Lächeln; 18,0; ego/Farbe(/TextGedämpft)). }
+        }
+        ## das Menü
+        wenn z/offen
+        {
+            weiche ego/Vorbild(id)
+            {
+                /Etwas(a) =>
+                {
+                    mit ego/Kasten(ego/WählerMenü(a; menü; 8,0 * 36,0 + 7,0 * 2,0 + 24,0))
+                    {
+                        mit ego/Kennungsbereich(beschriftung)
+                        {
+                            mit ego/Zeile({ /abstand = 4,0 })
+                            {
+                                für n | 0..5
+                                {
+                                    kid | Kennung = KennungVonText(»kategorie«; id + N64(n)).
+                                    ki | Interaktion = ego/KnopfKern(kid; »«; { /art = /Geist; /größe = /Klein; /symbol = /Etwas(KategorieSymbol(G32(n))) };
+                                                                      G32(n) == z/kategorie; wahr).
+                                    wenn ki/geklickt { z/kategorie = G32(n). }
+                                }
+                            }
+                            liste | Text = EmojiKategorie(z/kategorie).
+                            für zeile | 0..3
+                            {
+                                mit ego/Zeile({ /abstand = 2,0 })
+                                {
+                                    für spalte | 0..8
+                                    {
+                                        nr | N64 = N64(zeile * 8 + spalte).
+                                        wenn (nr + 1) * 4 <= liste/länge
+                                        {
+                                            e | Text = liste/Teiltext(nr * 4; nr * 4 + 4).
+                                            ei | Interaktion = ego/WählerZelle(KennungVonText(»emoji«; id + nr); e; 36,0; 36,0; 20,0;
+                                                                               e == gewählt; unwahr; unwahr; unwahr; unwahr; unwahr).
+                                            wenn ei/geklickt
+                                            {
+                                                emoji/Leeren().
+                                                emoji/AnhängenText(e).
+                                                z/offen = unwahr.
+                                                ego/FordereFokus(id).
+                                                erg = wahr.
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+                /Nichts => {}
+            }
+        }
+        ergo erg.
+    }
+}

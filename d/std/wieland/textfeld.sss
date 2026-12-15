@@ -33,6 +33,36 @@ TextfeldStil || schablone
     deaktiviert | Bool.
     ##* Höchstens so viele Bytes Text (0: unbegrenzt)
     max_länge | N64.
+    ##* Welche Zeichen das Feld annimmt (getippt und eingefügt)
+    filter | Texteingabe.
+    ##* Ohne eigene Fläche und eigenen Rahmen, für Felder, die in einem Rahmen des Aufrufers stehen
+    rahmenlos | Bool.
+}
+
+##* Welche Zeichen ein Textfeld annimmt
+Texteingabe || variante(N8)
+{
+    ##* Alle druckbaren Zeichen (Standard)
+    Alles.
+    ##* Nur Ziffern
+    Ziffern.
+    ##* Ziffern und ein Minuszeichen
+    Ganzzahl.
+    ##* Ziffern, Komma (ein getippter Punkt wird zum Komma) und Minuszeichen
+    Dezimal.
+}
+
+##* Ob `filter` das Zeichen `c` annimmt
+Erlaubt || (filter | Texteingabe; c | Zeichen) -> Bool
+{
+    weiche filter
+    {
+        /Alles => { ergo c >= 32 ∧ c != 127. }
+        /Ziffern => { ergo c >= 48 ∧ c <= 57. }
+        /Ganzzahl => { ergo (c >= 48 ∧ c <= 57) ∨ c == 45. }
+        /Dezimal => { ergo (c >= 48 ∧ c <= 57) ∨ c == 44 ∨ c == 45. }
+    }
+    unerreichbar.
 }
 
 ##* Was der Benutzer im Einzelbild mit dem Textfeld gemacht hat
@@ -56,8 +86,12 @@ TextfeldZustand || schablone
 {
     ##* Byte vor dem Cursor und die andere Seite der Auswahl (gleich: keine Auswahl)
     cursor, anker | N64.
-    ##* Wie weit der Text nach links geschoben ist, in Punkten
+    ##* Wie weit der Text nach links (Textbereich: nach oben) geschoben ist, in Punkten
     scroll | D32.
+    ##* Textbereich: die Spalte, in der Hoch und Runter bleiben wollen, in Punkten; sie gilt, solange der Cursor bei
+    ##* `wunsch_cursor` steht. `letzter` ist der Cursor beim letzten Zeichnen (der Bereich scrollt, wenn er sich bewegt).
+    wunsch_x | D32.
+    wunsch_cursor, letzter | N64.
     ##* Zeit der letzten Eingabe; von hier aus blinkt der Cursor
     änderung | D64.
     ##* Art der letzten Änderung: 0 keine, 1 Tippen, 2 Löschen, 3 anderes; gleiche Arten bilden einen Rückgängig-Schritt
@@ -338,61 +372,19 @@ impl Wieland
         ergo z/cursor.
     }
 
-    ##* Ein einzeiliges Textfeld für `text`. `beschriftung` ist der Name für Kennung (und Kurzinfo), nicht zu sehen.
-    Textfeld || (*ego; beschriftung | Text; text | *Textwirt; stil | TextfeldStil = {}) -> TextfeldErgebnis
+    ##* Die gemeinsame Bearbeitung eines Textfelds: ein angeforderter Text aus der Zwischenablage, Tasten und getippte
+    ##* Zeichen. `mehrzeilig` lässt Zeilenumbrüche beim Einfügen bestehen (sonst werden sie zu Leerzeichen), `filter`
+    ##* lässt nur bestimmte Zeichen ein. Cursor und Auswahl liegen in `z`, das Ergebnis geht nach `erg`.
+    TextfeldBearbeite || (*ego; z | *TextfeldZustand; text | *Textwirt; aktiv | Bool; fokussiert | Bool; passwort | Bool;
+                          max | N64; mehrzeilig | Bool; filter | Texteingabe; erg | *TextfeldErgebnis)
     {
-        erg | TextfeldErgebnis = {}.
-        t | *Farbtafel = ego/Maße().
-        id | Kennung = ego/Kennung(beschriftung).
-        tid | Kennung = ego/KennungAus(id; »text«).
-        z; neu |= ZustandNeu(ego; TextfeldZustand; id; /Etwas(TextfeldFreigeben)).
-        wenn neu
-        {
-            z/rückgängig = Liste[Schnappschuss]/Neu(ego/Wirt()).
-            z/wiederholen = Liste[Schnappschuss]/Neu(ego/Wirt()).
-            z/cursor = text/länge.
-            z/anker = text/länge.
-        }
-        aktiv | Bool = ¬stil/deaktiviert.
-        i | Interaktion = {}.
-        wenn aktiv { i = ego/Interagiere(id). }
-        wenn z/cursor > text/länge { z/cursor = text/länge. }
-        wenn z/anker > text/länge { z/anker = text/länge. }
-        ts | Textstil = { /größe = SteuerSchrift(stil/größe; t) }.
-
-        ## Zeigen und Mausauswahl. Die Anzeige ist der Text selbst oder Punkte für ein Passwort.
         inhalt | Text = text/AlsText().
-        anzeige | Text = inhalt.
-        wenn stil/passwort
-        {
-            punkte | Textwirt = Textwirt/Neu(&ego/arena).
-            für j | 0..ZeichenZahl(inhalt; inhalt/länge) { punkte/AnhängenText(»•«). }
-            anzeige = punkte/AlsText().
-        }
-        sonst { anzeige = ego/KopiereText(inhalt). }
-        wenn aktiv ∧ i/schwebt { ego/SetzeZeiger(/Text). }
-        druck | Bool = aktiv ∧ ego/eingabe/drücke_links > 0 ∧ ego/schwebt == id.
-        wenn druck ∨ (aktiv ∧ i/gedrückt)
-        {
-            p | N64 = ego/TextfeldStelle(z; anzeige; inhalt; &ts; tid; stil/passwort).
-            z/cursor = p.
-            wenn druck ∧ ¬ego/eingabe/umschalt { z/anker = p. }
-            z/art = 0.
-            z/änderung = ego/zeit.
-        }
-        wenn aktiv ∧ i/doppelt
-        {
-            a; e |= WortGrenzen(inhalt; z/cursor).
-            z/anker = a.
-            z/cursor = e.
-            z/art = 0.
-        }
 
         ## Ein angeforderter Text aus der Zwischenablage kommt an
         wenn z/einfügen_erwartet
         {
             wenn ego/zeit - z/einfügen_seit > D64(EINFÜGEN_WARTEZEIT) { z/einfügen_erwartet = unwahr. }
-            sonst wenn ¬aktiv ∨ ¬i/fokussiert { z/einfügen_erwartet = unwahr. }
+            sonst wenn ¬aktiv ∨ ¬fokussiert { z/einfügen_erwartet = unwahr. }
             sonst
             {
                 zw | Text = ego/ZwischenablageInhalt().
@@ -403,19 +395,24 @@ impl Wieland
                     für j | 0..zw/länge
                     {
                         b | N8 = zw/daten[N64(j)].
-                        wenn b == 10 ∨ b == 13 ∨ b == 9 { einzeilig/AnhängenText(» «). }
-                        sonst { einzeilig/AnhängenText(zw/Teiltext(N64(j); N64(j) + 1)). }
+                        wenn mehrzeilig ∧ (b == 10 ∨ b == 13)
+                        {
+                            ## ein Zeilenumbruch bleibt einer; aus Wagenrücklauf plus Zeilenvorschub wird einer
+                            wenn b == 10 ∨ j + 1 >= zw/länge ∨ zw/daten[N64(j) + 1] != 10 { einzeilig/AnhängenText(»\n«). }
+                        }
+                        sonst wenn b == 10 ∨ b == 13 ∨ b == 9 { wenn Erlaubt(filter; 32) { einzeilig/AnhängenText(» «). } }
+                        sonst wenn Erlaubt(filter; Zeichen(b)) { einzeilig/AnhängenText(zw/Teiltext(N64(j); N64(j) + 1)). }
                     }
                     von | N64 = KleinerN(z/cursor; z/anker).
                     bis | N64 = GrößerN(z/cursor; z/anker).
-                    wenn ego/TextfeldErsetze(z; text; von; bis; einzeilig/AlsText(); 3; stil/max_länge) { erg/geändert = wahr. }
+                    wenn ego/TextfeldErsetze(z; text; von; bis; einzeilig/AlsText(); 3; max) { erg/geändert = wahr. }
                     inhalt = text/AlsText().
                 }
             }
         }
 
         ## Tasten und Text
-        wenn aktiv ∧ i/fokussiert
+        wenn aktiv ∧ fokussiert
         {
             für j | 0..ego/eingabe/tasten/länge
             {
@@ -491,7 +488,7 @@ impl Wieland
                     {
                         wenn e/strg
                         {
-                            wenn von != bis ∧ ¬stil/passwort { ego/SchreibeZwischenablage(inhalt/Teiltext(von; bis)). }
+                            wenn von != bis ∧ ¬passwort { ego/SchreibeZwischenablage(inhalt/Teiltext(von; bis)). }
                         }
                         sonst { verbraucht = unwahr. }
                     }
@@ -499,7 +496,7 @@ impl Wieland
                     {
                         wenn e/strg
                         {
-                            wenn von != bis ∧ ¬stil/passwort
+                            wenn von != bis ∧ ¬passwort
                             {
                                 ego/SchreibeZwischenablage(ego/KopiereText(inhalt/Teiltext(von; bis))).
                                 wenn ego/TextfeldErsetze(z; text; von; bis; »«; 3; 0) { erg/geändert = wahr. }
@@ -556,17 +553,73 @@ impl Wieland
                 für j | 0..ego/eingabe/zeichen/länge
                 {
                     c | Zeichen = ego/eingabe/zeichen[N64(j)].
-                    wenn c >= 32 ∧ c != 127 { eingabe/AnhängenZeichen(c). }
+                    wenn c == 46 ∧ filter == /Dezimal { c = 44. }
+                    wenn c >= 32 ∧ c != 127 ∧ Erlaubt(filter; c) { eingabe/AnhängenZeichen(c). }
                 }
                 wenn eingabe/länge > 0
                 {
                     inhalt = text/AlsText().
                     von | N64 = KleinerN(z/cursor; z/anker).
                     bis | N64 = GrößerN(z/cursor; z/anker).
-                    wenn ego/TextfeldErsetze(z; text; von; bis; eingabe/AlsText(); 1; stil/max_länge) { erg/geändert = wahr. }
+                    wenn ego/TextfeldErsetze(z; text; von; bis; eingabe/AlsText(); 1; max) { erg/geändert = wahr. }
                 }
             }
         }
+    }
+
+    ##* Ein einzeiliges Textfeld für `text`. `beschriftung` ist der Name für Kennung (und Kurzinfo), nicht zu sehen.
+    Textfeld || (*ego; beschriftung | Text; text | *Textwirt; stil | TextfeldStil = {}) -> TextfeldErgebnis
+    {
+        erg | TextfeldErgebnis = {}.
+        t | *Farbtafel = ego/Maße().
+        id | Kennung = ego/Kennung(beschriftung).
+        tid | Kennung = ego/KennungAus(id; »text«).
+        z; neu |= ZustandNeu(ego; TextfeldZustand; id; /Etwas(TextfeldFreigeben)).
+        wenn neu
+        {
+            z/rückgängig = Liste[Schnappschuss]/Neu(ego/Wirt()).
+            z/wiederholen = Liste[Schnappschuss]/Neu(ego/Wirt()).
+            z/cursor = text/länge.
+            z/anker = text/länge.
+        }
+        aktiv | Bool = ¬stil/deaktiviert.
+        i | Interaktion = {}.
+        wenn aktiv { i = ego/Interagiere(id). }
+        wenn z/cursor > text/länge { z/cursor = text/länge. }
+        wenn z/anker > text/länge { z/anker = text/länge. }
+        ts | Textstil = { /größe = SteuerSchrift(stil/größe; t) }.
+
+        ## Zeigen und Mausauswahl. Die Anzeige ist der Text selbst oder Punkte für ein Passwort.
+        inhalt | Text = text/AlsText().
+        anzeige | Text = inhalt.
+        wenn stil/passwort
+        {
+            punkte | Textwirt = Textwirt/Neu(&ego/arena).
+            für j | 0..ZeichenZahl(inhalt; inhalt/länge) { punkte/AnhängenText(»•«). }
+            anzeige = punkte/AlsText().
+        }
+        sonst { anzeige = ego/KopiereText(inhalt). }
+        wenn aktiv ∧ i/schwebt { ego/SetzeZeiger(/Text). }
+        druck | Bool = aktiv ∧ ego/eingabe/drücke_links > 0 ∧ ego/schwebt == id.
+        wenn druck ∨ (aktiv ∧ i/gedrückt)
+        {
+            p | N64 = ego/TextfeldStelle(z; anzeige; inhalt; &ts; tid; stil/passwort).
+            z/cursor = p.
+            wenn druck ∧ ¬ego/eingabe/umschalt { z/anker = p. }
+            z/art = 0.
+            z/änderung = ego/zeit.
+        }
+        wenn aktiv ∧ i/doppelt
+        {
+            a; e |= WortGrenzen(inhalt; z/cursor).
+            z/anker = a.
+            z/cursor = e.
+            z/art = 0.
+        }
+
+        ## Zwischenablage, Tasten und getippte Zeichen
+        ego/TextfeldBearbeite(z; text; aktiv; i/fokussiert; stil/passwort; stil/max_länge; unwahr; stil/filter; &erg).
+        inhalt = text/AlsText().
 
         ## Aufbau: ein Rahmen mit dem Textblatt darin
         inhalt = text/AlsText().
@@ -605,6 +658,12 @@ impl Wieland
             platz = MitAlpha(platz; 0,5).
             fläche = ego/Farbe(/FlächeGedämpft).
             rand = MitAlpha(rand; 0,5).
+        }
+        wenn stil/rahmenlos
+        {
+            fläche = {}.
+            rand = {}.
+            rb = 0,0.
         }
         *; lh |= ego/Schriften()/Maß(»Ag«; &ts; ego/skalierung).
         maler_daten | *TextfeldInhalt = Bilddaten(ego; TextfeldInhalt; {

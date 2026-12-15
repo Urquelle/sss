@@ -4,6 +4,35 @@
 #lade "std/prüf.sss"
 #lade "std/zeit.sss"
 
+## Die Pfade aus einer `text/uri-list` (X11 und andere Quellen): Kommentar, fremder Rechner, Prozentkodierung
+PrüfeUriListe || ()
+{
+    z | FensterZustand = {}.
+    z/ablage = Liste[N8]/Neu().
+    final z/ablage/Freigeben().
+    f | Fenster = { /zustand = /Etwas(&z) }.
+    liste | Text = »# Kommentar\r\nfile:///home/u/a%20b.txt\r\nfile://localhost/tmp/%C3%A4.png\n\nfile://anderer/x\nhttp://x/y\nfile:///nul%00l\nFILE:///Gross\r\nfile:///a%zzb%4\nfile://localhost\nfile:///ok%41«.
+    roh | []N8 = { /daten = liste/daten; /länge = liste/länge }.
+    anzahl | N64 = FensterUriListe(&z; roh).
+    PrüfeGleich(anzahl; 5).
+    a | Ablageereignis = { /anzahl = anzahl; /versatz = 0 }.
+    PrüfeGleich(f/AbgelegterPfad(a; 0); »/home/u/a b.txt«).
+    PrüfeGleich(f/AbgelegterPfad(a; 1); »/tmp/ä.png«).
+    PrüfeGleich(f/AbgelegterPfad(a; 2); »/Gross«).
+    PrüfeGleich(f/AbgelegterPfad(a; 3); »/a%zzb%4«).
+    PrüfeGleich(f/AbgelegterPfad(a; 4); »/okA«).
+    PrüfeGleich(f/AbgelegterPfad(a; 5)/länge; 0).
+    ## Eine zweite Liste hängt an; ihre Pfade beginnen am Versatz
+    versatz | N64 = z/ablage/länge.
+    zwei | Text = »file:///zwei«.
+    roh2 | []N8 = { /daten = zwei/daten; /länge = zwei/länge }.
+    PrüfeGleich(FensterUriListe(&z; roh2); 1).
+    b | Ablageereignis = { /anzahl = 1; /versatz = versatz }.
+    PrüfeGleich(f/AbgelegterPfad(b; 0); »/zwei«).
+    leer | []N8 = {}.
+    PrüfeGleich(FensterUriListe(&z; leer); 0).
+}
+
 #wenn BETRIEBSSYSTEM == /Windows
 {
     Prüfer || fremd »user32«
@@ -30,6 +59,9 @@
     Zeiger || fremd »kernel32«
     {
         RtlMoveMemory || (ziel | *N64; quelle | *[*]N8; bytes | N64).
+        GlobalAlloc   || (merkmale | N32; bytes | N64) -> N64.
+        GlobalLock    || (speicher | N64) -> Option[[*]N16].
+        GlobalUnlock  || (speicher | N64) -> G32.
     }
 
     ## Alle anstehenden Ereignisse abholen; liefert das letzte, das nicht vom Fokus handelt
@@ -277,6 +309,96 @@
         Fenster/ReduzierteBewegung().
     }
 
+    ## Eine Ablage wie vom Explorer: DROPFILES (Stelle, Breitzeichen), die Pfade und am Ende ein leerer.
+    ## Ein leerer `zweiter` fehlt, ein leerer `erster` ebenso.
+    BaueAblage || (erster | Text; zweiter | Text; x | G32; y | G32) -> N64
+    {
+        einheiten | Liste[N16] = {}.
+        final einheiten/Freigeben().
+        ## pFiles = 20, pt, fNC = 0, fWide = 1
+        köpfe | [10]N16 = {}.
+        köpfe[0] = 20.
+        köpfe[2] = N16(x).
+        köpfe[4] = N16(y).
+        köpfe[8] = 1.
+        für k | 0..10 { einheiten/Anhängen(köpfe[k]). }
+        pfade | [2]Text = {}.
+        pfade[0] = erster.
+        pfade[1] = zweiter.
+        für i | 0..2
+        {
+            wenn pfade[i]/länge == 0 { weiter. }
+            weit | Liste[N16] = {}.
+            final weit/Freigeben().
+            PrüfeWahr(OsWeit(pfade[i]; &weit)/IstIo()).
+            sicht | []N16 = weit/Sicht().
+            für k | 0..sicht/länge { einheiten/Anhängen(sicht[k]). }
+        }
+        einheiten/Anhängen(0).
+        ## GMEM_MOVEABLE | GMEM_ZEROINIT
+        speicher | N64 = Zeiger/GlobalAlloc(66; einheiten/länge * 2).
+        PrüfeWahr(speicher != 0).
+        weiche Zeiger/GlobalLock(speicher)
+        {
+            /Nichts => { StdKern/Panik(»GlobalLock gescheitert«). }
+            /Etwas(ziel) =>
+            {
+                sicht | []N16 = einheiten/Sicht().
+                für k | 0..sicht/länge { ziel[k] = sicht[k]. }
+                Zeiger/GlobalUnlock(speicher).
+            }
+        }
+        ergo speicher.
+    }
+
+    ## Dateien ablegen (WM_DROPFILES): Stelle, Pfade samt Umlaut und Zeichen außerhalb der BMP
+    PrüfeAblage || (hwnd | [*]N8; f | *Fenster)
+    {
+        Leeren(f).
+        erster | Text = »C:\\Daten\\Grüße 😀.txt«.
+        zweiter | Text = »D:\\zwei.png«.
+        Prüfer/SendMessageW(hwnd; 563; BaueAblage(erster; zweiter; 7; 9); 0).
+        weiche Nächstes(f)
+        {
+            /Abgelegt(a) =>
+            {
+                PrüfeGleich(a/x; 7).
+                PrüfeGleich(a/y; 9).
+                PrüfeGleich(a/anzahl; 2).
+                PrüfeGleich(f/AbgelegterPfad(a; 0); erster).
+                PrüfeGleich(f/AbgelegterPfad(a; 1); zweiter).
+                PrüfeGleich(f/AbgelegterPfad(a; 2)/länge; 0).
+            }
+            sonst => { StdKern/Panik(»Abgelegt erwartet«). }
+        }
+        ## Zwei Ablagen vor dem Abholen behalten je ihre Pfade
+        Prüfer/SendMessageW(hwnd; 563; BaueAblage(»E:\\eins.txt«; »«; 1; 2); 0).
+        Prüfer/SendMessageW(hwnd; 563; BaueAblage(zweiter; »«; 3; 4); 0).
+        weiche Nächstes(f)
+        {
+            /Abgelegt(a) =>
+            {
+                PrüfeGleich(f/AbgelegterPfad(a; 0); »E:\\eins.txt«).
+                PrüfeGleich(a/x; 1).
+            }
+            sonst => { StdKern/Panik(»Abgelegt erwartet«). }
+        }
+        weiche Nächstes(f)
+        {
+            /Abgelegt(a) =>
+            {
+                PrüfeGleich(f/AbgelegterPfad(a; 0); zweiter).
+                PrüfeGleich(a/y; 4).
+                PrüfeGleich(a/anzahl; 1).
+            }
+            sonst => { StdKern/Panik(»Abgelegt erwartet«). }
+        }
+        ## Ohne Dateien kommt kein Ereignis
+        Prüfer/SendMessageW(hwnd; 563; BaueAblage(»«; »«; 0; 0); 0).
+        anzahl; letztes |= Leeren(f).
+        PrüfeGleich(anzahl; 0).
+    }
+
     ## Zeigt ein 2x1-Bild und liest die gestreckten Pixel aus einem Speicherkontext zurück
     PrüfeAnzeige || (hwnd | [*]N8; f | *Fenster)
     {
@@ -319,6 +441,7 @@
             {
                 PrüfeFenster(hwnd; &f).
                 PrüfeErweiterungen(hwnd; &f).
+                PrüfeAblage(hwnd; &f).
                 PrüfeAnzeige(hwnd; &f).
             }
             sonst => { StdKern/Panik(»Win32-Kennung erwartet«). }
@@ -365,6 +488,13 @@ sonst #wenn BETRIEBSSYSTEM == /Linux
         hintergrund  | fremd ([*]N8; N64; N64) -> G32.
         leere        | fremd ([*]N8; N64; G32; G32; N32; N32; G32) -> G32.
         eigenschaft  | fremd ([*]N8; N64; N64; N64; G32; G32; [*]N8; G32) -> G32.
+        übersetze    | fremd ([*]N8; N64; N64; G32; G32; *G32; *G32; *N64) -> G32.
+        öffne        | fremd (Option[[*]N8]) -> Option[[*]N8].
+        fenster_neu  | fremd ([*]N8; N64; G32; G32; N32; N32; N32; N64; N64) -> N64.
+        besitzer     | fremd ([*]N8; N64; N64; N64) -> G32.
+        anstehend    | fremd ([*]N8) -> G32.
+        nächstes     | fremd ([*]N8; *X11Ereignis) -> G32.
+        trenne       | fremd ([*]N8) -> G32.
     }
 
     ## Die Verbindung samt Fenster, an die die Ereignisse gehen
@@ -374,6 +504,8 @@ sonst #wenn BETRIEBSSYSTEM == /Linux
         anzeige | [*]N8.
         fenster | N64.
         zeit    | N64.
+        ## Ein anderes Fenster des Programms: als »ziehendes« Fenster eine echte Adresse für Antworten
+        fremd   | N64.
     }
 
     Lade || (p | *Prüfer)
@@ -394,7 +526,14 @@ sonst #wenn BETRIEBSSYSTEM == /Linux
                     ∧ X11Binde(b; »XChangeKeyboardMapping«; ObjektAlsBytes(&p/belege))
                     ∧ X11Binde(b; »XSetWindowBackground«; ObjektAlsBytes(&p/hintergrund))
                     ∧ X11Binde(b; »XClearArea«; ObjektAlsBytes(&p/leere))
-                    ∧ X11Binde(b; »XChangeProperty«; ObjektAlsBytes(&p/eigenschaft)).
+                    ∧ X11Binde(b; »XChangeProperty«; ObjektAlsBytes(&p/eigenschaft))
+                    ∧ X11Binde(b; »XTranslateCoordinates«; ObjektAlsBytes(&p/übersetze))
+                    ∧ X11Binde(b; »XOpenDisplay«; ObjektAlsBytes(&p/öffne))
+                    ∧ X11Binde(b; »XCreateSimpleWindow«; ObjektAlsBytes(&p/fenster_neu))
+                    ∧ X11Binde(b; »XSetSelectionOwner«; ObjektAlsBytes(&p/besitzer))
+                    ∧ X11Binde(b; »XPending«; ObjektAlsBytes(&p/anstehend))
+                    ∧ X11Binde(b; »XNextEvent«; ObjektAlsBytes(&p/nächstes))
+                    ∧ X11Binde(b; »XCloseDisplay«; ObjektAlsBytes(&p/trenne)).
                 PrüfeWahr(alle).
             }
         }
@@ -657,6 +796,174 @@ sonst #wenn BETRIEBSSYSTEM == /Linux
         PrüfeGleich(anzahl; 0).
     }
 
+    ## Eine XDND-Nachricht an unser Fenster: `art` ist ihr Atom, `w0` bis `w4` die fünf Worte
+    AblageNachricht || (anzeige | [*]N8; p | *Prüfer; z | *Ziel; art | N64; w0 | N64; w1 | N64; w2 | N64; w3 | N64; w4 | N64)
+    {
+        e | X11Ereignis = {}.
+        SetzeZahl(&e; 0; 33).
+        SetzeWort(&e; 32; z/fenster).
+        SetzeWort(&e; 40; art).
+        SetzeZahl(&e; 48; 32).
+        SetzeWort(&e; 56; w0).
+        SetzeWort(&e; 64; w1).
+        SetzeWort(&e; 72; w2).
+        SetzeWort(&e; 80; w3).
+        SetzeWort(&e; 88; w4).
+        PrüfeWahr(p/senden(anzeige; z/fenster; 0; 0; &e) != 0).
+        p/abwarten(anzeige; 0).
+    }
+
+    ## Die Stelle im Fenster, an die ein Zeiger an (`x`; `y`) auf der Wurzel fällt
+    InFenster || (z | *Ziel; wurzel | N64; x | G32; y | G32) -> (fx | G32; fy | G32)
+    {
+        fx | G32 = 0.
+        fy | G32 = 0.
+        kind | N64 = 0.
+        z/p/übersetze(z/anzeige; wurzel; z/fenster; x; y; &fx; &fy; &kind).
+        ergo fx; fy.
+    }
+
+    ## Dateien über dem Fenster: Eintritt, Bewegung, Austritt, und was die Art der Daten ändert
+    PrüfeAblageSchweben || (z | *Ziel; f | *Fenster; s | *X11Sitzung)
+    {
+        Leeren(f).
+        fassung | N64 = 5 * 16777216.
+        ## Zehn Mal fünf Pixel von der Ecke der Wurzel aus
+        gepackt | N64 = 100 * 65536 + 50.
+        fx; fy |= InFenster(z; s/wurzel; 100; 50).
+
+        ## Eine Quelle, die Dateien anbietet (text/uri-list an zweiter Stelle von drei)
+        AblageNachricht(z/anzeige; &z/p; z; s/ablage_betreten; z/fremd; fassung; 31; s/uri_liste; 0).
+        AblageNachricht(z/anzeige; &z/p; z; s/ablage_position; z/fremd; 0; gepackt; 0; s/ablage_kopie).
+        weiche Nächstes(f)
+        {
+            /AblageÜber { /x = ax; /y = ay } => { PrüfeGleich(ax; fx). PrüfeGleich(ay; fy). }
+            sonst => { StdKern/Panik(»AblageÜber erwartet«). }
+        }
+        AblageNachricht(z/anzeige; &z/p; z; s/ablage_verlassen; z/fremd; 0; 0; 0; 0).
+        weiche Nächstes(f)
+        {
+            /AblageVerlassen => {}
+            sonst => { StdKern/Panik(»AblageVerlassen erwartet«). }
+        }
+
+        ## Eine Quelle ohne Dateien (nur Text): kein Ereignis; der Drop wird abgewiesen
+        AblageNachricht(z/anzeige; &z/p; z; s/ablage_betreten; z/fremd; fassung; 31; 0; 0).
+        AblageNachricht(z/anzeige; &z/p; z; s/ablage_position; z/fremd; 0; gepackt; 0; s/ablage_kopie).
+        AblageNachricht(z/anzeige; &z/p; z; s/ablage_loslassen; z/fremd; 0; 0; 0; 0).
+        anzahl; letztes |= Leeren(f).
+        PrüfeGleich(anzahl; 0).
+
+        ## Ohne Enter vorher gelten Position und Drop nichts
+        AblageNachricht(z/anzeige; &z/p; z; s/ablage_position; z/fremd; 0; gepackt; 0; s/ablage_kopie).
+        AblageNachricht(z/anzeige; &z/p; z; s/ablage_loslassen; z/fremd; 0; 0; 0; 0).
+        danach; rest |= Leeren(f).
+        PrüfeGleich(danach; 0).
+    }
+
+    ## Der ganze Weg bis zu den Pfaden: eine zweite Verbindung zum Server gibt sich als ziehendes Programm aus,
+    ## besitzt XdndSelection und liefert die Liste, sobald das Fenster sie anfordert.
+    PrüfeAblageLegen || (z | *Ziel; f | *Fenster; s | *X11Sitzung)
+    {
+        Leeren(f).
+        weiche z/p/öffne(/Nichts)
+        {
+            /Nichts => { StdKern/Panik(»zweite Verbindung erwartet«). }
+            /Etwas(q) =>
+            {
+                quelle | N64 = z/p/fenster_neu(q; s/wurzel; 0; 0; 10; 10; 0; 0; 0).
+                PrüfeWahr(quelle != 0).
+                z/p/besitzer(q; s/ablage_auswahl; quelle; 0).
+                z/p/abwarten(q; 0).
+                fassung | N64 = 5 * 16777216.
+                gepackt | N64 = 30 * 65536 + 40.
+                fx; fy |= InFenster(z; s/wurzel; 30; 40).
+
+                AblageNachricht(q; &z/p; z; s/ablage_betreten; quelle; fassung; s/uri_liste; 0; 0).
+                AblageNachricht(q; &z/p; z; s/ablage_position; quelle; 0; gepackt; 0; s/ablage_kopie).
+                AblageNachricht(q; &z/p; z; s/ablage_loslassen; quelle; 0; 0; 0; 0).
+                weiche Nächstes(f)
+                {
+                    /AblageÜber { /x = ax; /y = ay } => { PrüfeGleich(ax; fx). PrüfeGleich(ay; fy). }
+                    sonst => { StdKern/Panik(»AblageÜber erwartet«). }
+                }
+
+                ## Das Fenster hat die Liste angefordert; die Quelle liefert sie
+                liste | Text = »file:///tmp/a%20b.txt\r\nfile:///tmp/%C3%A4.png\r\n«.
+                geliefert | Bool = unwahr.
+                gesehen_status | Bool = unwahr.
+                gesehen_fertig | Bool = unwahr.
+                fertig_angenommen | Bool = unwahr.
+                solange ¬geliefert
+                {
+                    ev | X11Ereignis = {}.
+                    z/p/nächstes(q; &ev).
+                    art | G32 = ev/art.
+                    wenn art == 30   ## SelectionRequest
+                    {
+                        anforderer | N64 = X11Wort(&ev; 40).
+                        auswahl | N64 = X11Wort(&ev; 48).
+                        ziel | N64 = X11Wort(&ev; 56).
+                        eigenschaft | N64 = X11Wort(&ev; 64).
+                        PrüfeWahr(auswahl == s/ablage_auswahl ∧ ziel == s/uri_liste).
+                        z/p/eigenschaft(q; anforderer; eigenschaft; ziel; 8; 0; liste/daten; G32(liste/länge)).
+                        antwort | X11Ereignis = {}.
+                        SetzeZahl(&antwort; 0; 31).   ## SelectionNotify
+                        SetzeWort(&antwort; 32; anforderer).
+                        SetzeWort(&antwort; 40; auswahl).
+                        SetzeWort(&antwort; 48; ziel).
+                        SetzeWort(&antwort; 56; eigenschaft).
+                        SetzeWort(&antwort; 64; X11Wort(&ev; 72)).
+                        z/p/senden(q; anforderer; 0; 0; &antwort).
+                        z/p/abwarten(q; 0).
+                        geliefert = wahr.
+                    }
+                    sonst wenn art == 33 ∧ X11Wort(&ev; 40) == s/ablage_status
+                    {
+                        gesehen_status = wahr.
+                        PrüfeGleich(X11Wort(&ev; 64) % 2; 1).
+                        PrüfeGleich(X11Wort(&ev; 88); s/ablage_kopie).
+                    }
+                }
+
+                weiche Nächstes(f)
+                {
+                    /Abgelegt(a) =>
+                    {
+                        PrüfeGleich(a/x; fx).
+                        PrüfeGleich(a/y; fy).
+                        PrüfeGleich(a/anzahl; 2).
+                        PrüfeGleich(f/AbgelegterPfad(a; 0); »/tmp/a b.txt«).
+                        PrüfeGleich(f/AbgelegterPfad(a; 1); »/tmp/ä.png«).
+                    }
+                    sonst => { StdKern/Panik(»Abgelegt erwartet«). }
+                }
+                ## Die Quelle bekommt XdndStatus und XdndFinished (angenommen)
+                z/p/abwarten(q; 0).
+                solange z/p/anstehend(q) > 0
+                {
+                    ev | X11Ereignis = {}.
+                    z/p/nächstes(q; &ev).
+                    wenn ev/art == 33
+                    {
+                        wenn X11Wort(&ev; 40) == s/ablage_status { gesehen_status = wahr. }
+                        wenn X11Wort(&ev; 40) == s/ablage_beendet
+                        {
+                            gesehen_fertig = wahr.
+                            fertig_angenommen = X11Wort(&ev; 64) % 2 == 1.
+                            PrüfeGleich(X11Wort(&ev; 56); z/fenster).
+                            PrüfeGleich(X11Wort(&ev; 72); s/ablage_kopie).
+                        }
+                    }
+                }
+                PrüfeWahr(gesehen_status ∧ gesehen_fertig ∧ fertig_angenommen).
+                anzahl; letztes |= Leeren(f).
+                PrüfeGleich(anzahl; 0).
+                z/p/trenne(q).
+            }
+        }
+    }
+
     Sichtbar || (z | *Ziel) -> Bool
     {
         angaben | [20]N64 = {}.
@@ -875,6 +1182,16 @@ sonst #wenn BETRIEBSSYSTEM == /Linux
 
         PrüfeAnzeige(z; f).
 
+        weiche x11_sitzung
+        {
+            /Nichts => { StdKern/Panik(»keine Sitzung«). }
+            /Etwas(s) =>
+            {
+                PrüfeAblageSchweben(z; f; s).
+                PrüfeAblageLegen(z; f; s).
+            }
+        }
+
         ## Schließen lässt das Fenster bestehen
         Schließknopf(z).
         weiche Nächstes(f)
@@ -921,7 +1238,13 @@ sonst #wenn BETRIEBSSYSTEM == /Linux
                     /Etwas(funktionen) =>
                     {
                         Lade(funktionen).
-                        z | Ziel = { /p = *funktionen; /anzeige = anzeige; /fenster = fenster; /zeit = 1000 }.
+                        fremdes | N64 = 0.
+                        weiche zweites/Oberfläche()
+                        {
+                            /X11 { /anzeige = *; /fenster = w } => { fremdes = w. }
+                            sonst => { StdKern/Panik(»X11-Kennung erwartet«). }
+                        }
+                        z | Ziel = { /p = *funktionen; /anzeige = anzeige; /fenster = fenster; /zeit = 1000; /fremd = fremdes }.
                         PrüfeFenster(&z; &f).
                         Freigeben(funktionen).
                     }
@@ -977,6 +1300,7 @@ sonst
 
 Ausführen || () -> G32
 {
+    PrüfeUriListe().
     Hauptteil().
     AusgabeZeile(»1618«).
     ergo 0.

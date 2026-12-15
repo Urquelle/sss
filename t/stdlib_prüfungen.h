@@ -32,6 +32,11 @@ Prüfung_Ergebnis stdlib_prüfer_flexarena_prüfen(SPF_schöpfer_t* schöpfer, S
 Prüfung_Ergebnis stdlib_prüfer_wieland_prüfen(SPF_schöpfer_t* schöpfer, Stdlib_Prüfer* prüfer);
 Prüfung_Ergebnis stdlib_prüfer_wieland_zeichnen_prüfen(SPF_schöpfer_t* schöpfer, Stdlib_Prüfer* prüfer);
 Prüfung_Ergebnis stdlib_prüfer_wieland_komponenten_prüfen(SPF_schöpfer_t* schöpfer, Stdlib_Prüfer* prüfer);
+Prüfung_Ergebnis stdlib_prüfer_wieland_eingaben_prüfen(SPF_schöpfer_t* schöpfer, Stdlib_Prüfer* prüfer);
+Prüfung_Ergebnis stdlib_prüfer_wieland_datum_prüfen(SPF_schöpfer_t* schöpfer, Stdlib_Prüfer* prüfer);
+Prüfung_Ergebnis stdlib_prüfer_wieland_farbe_prüfen(SPF_schöpfer_t* schöpfer, Stdlib_Prüfer* prüfer);
+Prüfung_Ergebnis stdlib_prüfer_wieland_regler_prüfen(SPF_schöpfer_t* schöpfer, Stdlib_Prüfer* prüfer);
+Prüfung_Ergebnis stdlib_prüfer_wieland_kuerzel_prüfen(SPF_schöpfer_t* schöpfer, Stdlib_Prüfer* prüfer);
 Prüfung_Ergebnis stdlib_prüfer_wieland_anwendung_prüfen(SPF_schöpfer_t* schöpfer, Stdlib_Prüfer* prüfer);
 Prüfung_Ergebnis stdlib_prüfer_wieland_anwendung_text_prüfen(SPF_schöpfer_t* schöpfer, Stdlib_Prüfer* prüfer);
 Prüfung_Ergebnis stdlib_prüfer_wieland_lecks_prüfen(SPF_schöpfer_t* schöpfer, Stdlib_Prüfer* prüfer);

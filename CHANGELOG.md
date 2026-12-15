@@ -6,6 +6,20 @@ Das Format orientiert sich an [Keep a Changelog](https://keepachangelog.com/de/1
 
 ## [Unreleased]
 
+### Hinzugefügt
+- **Fenster: Dateien ablegen (`sss-7a4`, `d/std/fenster.sss`, `fenster_system.sss`, `fenster_x11_system.sss`, `d/std/wieland/anwendung.sss`):** Das Ereignis `/Abgelegt(a)` meldet Dateien, die der Benutzer auf das Fenster zieht, mit der Stelle (`a/x`, `a/y`) und `a/anzahl` Pfaden; `Fenster/AbgelegterPfad(a; i)` liefert den Pfad als UTF-8-`Text`. Win32 nimmt sie über `WM_DROPFILES` an, X11 ist das Ziel von XDND 5 für `text/uri-list` und meldet zusätzlich `/AblageÜber { x; y }` beim Schweben und `/AblageVerlassen`. `WielandAnwendung` gibt alles an `Wieland/Ablegen`, `AblageÜber` und `AblageVerlassen` weiter, die `Ablagefläche` bekommt damit echte Dateien. Prüfungen: `t/stdlib/fenster.sss` (Win32 mit gebauter `DROPFILES`, X11 mit zweiter Verbindung als Quelle gegen Xvfb, die Auswertung der URI-Liste überall) und `t/stdlib/wieland_anwendung.sss`.
+
+## [0.38.0] - 2026-12-15
+
+### Hinzugefügt
+- **Wieland Ausbaustufe 2: Erweiterte Eingaben und Wähler (`sss-nlc.9`, `d/std/wieland/eingabe.sss`, `wähler.sss`, `regler.sss`):** Siebzehn Komponenten als Methoden von `Wieland`, alle mit Zeiger auf den Wert des Programms, `wahr` bei Änderung, Kennung aus der Beschriftung und Tastaturbedienung. **Eingaben:** `Textbereich` (mehrzeilig mit Umbruch, Hoch/Runter in der Spalte, Bild auf/ab, Pos1/Ende je Zeile, Mausrad, Leiste), `Zahlenfeld` (`D64`, Grenzen, Nachkommastellen, Pfeiltasten und Knöpfe), `Währungsfeld` (`G64` in Cent), `Schlagwortfeld` (Marken, Komma und Eingabetaste, Rücktaste nimmt zurück), `Einmalcode` (OTP mit Einfügen und Gruppen), `Kombifeld` (Textfeld mit Vorschlagsliste) und `Mehrfachauswahl`. **Wähler:** `Datumswähler`, `Zeitraumwähler` (Kalender mit Vorschau, Tausch bei umgekehrter Wahl, `klein`/`groß`), `Zeitwähler`, `Farbwähler` (Farbfeld und Farbtonband in HSV, Vorschläge, `#RRGGBB`) und `Emojiwähler` (fünf Kategorien). Dazu die Kalenderrechnung ohne Uhr (`Datum`, `Uhrzeit`, `TageSeit1970`, `DatumVonTagen`, `DatumVonUnixSekunden`, `Wochentag`, `DatumPlusMonate`, `TageImMonat`, `IstSchaltjahr`) und `HsvFarbe`/`FarbeZuHsv`. **Regler und mehr:** `Drehregler` (Bogen, Ziehen, Mausrad, Doppelklick auf den Standard), `Fader`, `Bewertung` (Sterne, halbe, Vorschau), `Kürzelrekorder` (`Tastenkürzel`, `KürzelText`, `TastenName`) und `Ablagefläche` mit `Wieland/Ablegen`, `AblageÜber`, `AblageVerlassen` und `AbgelegtePfade`. Prüfungen in `t/stdlib/wieland_eingaben.sss`, `wieland_datum.sss`, `wieland_farbe.sss`, `wieland_regler.sss` und `wieland_kuerzel.sss` (die Prüfprogramme heißen ohne Umlaut, weil die Testsuite sie mit einem schmalen Pfad öffnet; jedes bleibt unter der Schrittgrenze der VM) (headless: Tippen, Klicken, Ziehen, Tasten, Menüs, Kalenderrechnung über mehrere Jahrhunderte) sowie alle neuen Komponenten in `t/stdlib/wieland_lecks.sss`; Beispiel `d/beispiel_wieland_eingaben.sss`, `k/wieland.md` (Abschnitt 8), `CONTEXT.md`, README und Doku-Seite »Wieland« aktualisiert; `s/prüfstelle.sh` nennt die fehlgeschlagene `annahme(…)` eines Prüfprogramms.
+
+### Geändert
+- **Textfeld (`d/std/wieland/textfeld.sss`):** Die Bearbeitung (Zwischenablage, Tasten, getippte Zeichen) steht in `TextfeldBearbeite` und wird von Textfeld, Textbereich, Zahlenfeld und Schlagwortfeld geteilt. `TextfeldStil` hat `filter` (`Texteingabe`: `Alles`, `Ziffern`, `Ganzzahl`, `Dezimal`) und `rahmenlos`.
+
+### Behoben
+- **Fokus nach dem Schließen einer modalen Ebene (`d/std/wieland/kern.sss`):** Rief eine Komponente `FordereFokus` in dem Einzelbild auf, in dem ihr Menü sich schloss (Auswahlfeld, Dialog), verwarf die Aufräumung am Ende des Einzelbilds den Fokus, weil das Ziel noch unter der modalen Ebene des vorigen Aufbaus lag. Eine Anforderung gilt nun für das Einzelbild, in dem sie kam.
+
 ## [0.37.1] - 2026-12-15
 
 ### Behoben

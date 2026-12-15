@@ -1,0 +1,281 @@
+## Prüfprogramm (t/stdlib_prüfungen.c): std/wieland, Ausbaustufe 2b (sss-nlc.9)
+## Wähler: Kalenderrechnung, Datum und Zeitraum, alles ohne Fenster.
+
+#lade "std/wieland.sss"
+#lade "std/grafik/software.sss"
+
+## ---------------------------------------------------------------------------
+## Hilfen
+## ---------------------------------------------------------------------------
+
+BREITE || 480,0.
+HÖHE || 360,0.
+
+Nahe || (a | D32; b | D32; eps | D32) -> Bool
+{
+    ergo Abs(a - b) <= eps.
+}
+
+##* Das Rechteck der Kennung im vorigen Einzelbild (leer, wenn es keins gibt)
+Fläche || (ui | *Wieland; id | Kennung) -> Rechteck
+{
+    weiche ui/Vorbild(id)
+    {
+        /Etwas(r) => { ergo r. }
+        /Nichts => { ergo {}. }
+    }
+    unerreichbar.
+}
+
+KlickAuf || (ui | *Wieland; r | Rechteck)
+{
+    x | D32 = r/x + r/breite * 0,5.
+    y | D32 = r/y + r/höhe * 0,5.
+    ui/MausTaste(/Links; wahr; x; y).
+    ui/MausTaste(/Links; unwahr; x; y).
+}
+
+Drücke || (ui | *Wieland; t | Taste; strg | Bool = unwahr; umschalt | Bool = unwahr)
+{
+    ui/TasteGedrückt({ /taste = t; /strg = strg; /umschalt = umschalt }).
+}
+
+Tippe || (ui | *Wieland; text | Text)
+{
+    für i | 0..text/länge
+    {
+        ui/TextEingabe(Zeichen(text/daten[N64(i)])).
+    }
+}
+
+Ist || (w | *Textwirt; erwartet | Text) -> Bool
+{
+    t | Text = w/AlsText().
+    ergo t == erwartet.
+}
+
+## ---------------------------------------------------------------------------
+## Kalenderrechnung
+## ---------------------------------------------------------------------------
+
+KalenderPrüfen || ()
+{
+    annahme(TageSeit1970({ /jahr = 1970; /monat = 1; /tag = 1 }) == 0).
+    annahme(TageSeit1970({ /jahr = 2000; /monat = 1; /tag = 1 }) == 10957).
+    annahme(TageSeit1970({ /jahr = 1969; /monat = 12; /tag = 31 }) == -1).
+    ## 1. Januar 2000 war ein Samstag, der 29. Februar 2024 ein Donnerstag, der 1. Januar 1970 ein Donnerstag
+    annahme(Wochentag({ /jahr = 2000; /monat = 1; /tag = 1 }) == 5).
+    annahme(Wochentag({ /jahr = 2024; /monat = 2; /tag = 29 }) == 3).
+    annahme(Wochentag({ /jahr = 1970; /monat = 1; /tag = 1 }) == 3).
+    annahme(Wochentag({ /jahr = 1969; /monat = 12; /tag = 28 }) == 6).
+    annahme(IstSchaltjahr(2000) ∧ ¬IstSchaltjahr(1900) ∧ IstSchaltjahr(2024) ∧ ¬IstSchaltjahr(2026)).
+    annahme(TageImMonat(2024; 2) == 29 ∧ TageImMonat(2026; 2) == 28 ∧ TageImMonat(2026; 4) == 30 ∧ TageImMonat(2026; 12) == 31).
+    ## hin und zurück über mehrere Jahrhunderte
+    n | G64 = -600000.
+    solange n < 900000
+    {
+        d | Datum = DatumVonTagen(n).
+        annahme(DatumGültig(d) ∧ TageSeit1970(d) == n).
+        n += 4099.
+    }
+    annahme(DatumGleich(DatumVonTagen(10957); { /jahr = 2000; /monat = 1; /tag = 1 })).
+    annahme(DatumGleich(DatumVonUnixSekunden(86399); { /jahr = 1970; /monat = 1; /tag = 1 })).
+    annahme(DatumGleich(DatumVonUnixSekunden(-1); { /jahr = 1969; /monat = 12; /tag = 31 })).
+    ## Monate addieren, Monatsende hält
+    a | Datum = DatumPlusMonate({ /jahr = 2026; /monat = 1; /tag = 31 }; 1).
+    annahme(DatumGleich(a; { /jahr = 2026; /monat = 2; /tag = 28 })).
+    b | Datum = DatumPlusMonate({ /jahr = 2026; /monat = 1; /tag = 15 }; -1).
+    annahme(DatumGleich(b; { /jahr = 2025; /monat = 12; /tag = 15 })).
+    annahme(¬DatumGültig({ /jahr = 2026; /monat = 2; /tag = 29 }) ∧ ¬DatumGültig({})).
+    ## Farben: hin und zurück
+    für k | 0..12
+    {
+        f | Farbe = HsvFarbe(D32(k) : 12,0; 0,8; 0,9).
+        h; s; v |= FarbeZuHsv(f).
+        g | Farbe = HsvFarbe(h; s; v).
+        annahme(Abs(D32(f/r) - D32(g/r)) <= 1,0 ∧ Abs(D32(f/g) - D32(g/g)) <= 1,0 ∧ Abs(D32(f/b) - D32(g/b)) <= 1,0).
+    }
+    rot | Farbe = HsvFarbe(0,0; 1,0; 1,0).
+    annahme(rot/r == 255 ∧ rot/g == 0 ∧ rot/b == 0).
+    grau | Farbe = HsvFarbe(0,3; 0,0; 0,5).
+    annahme(grau/r == grau/g ∧ grau/g == grau/b).
+}
+
+## ---------------------------------------------------------------------------
+## Datum und Zeitraum
+## ---------------------------------------------------------------------------
+
+Termine || schablone
+{
+    tag, von, bis | Datum.
+    zeit | Uhrzeit.
+    farbe | Farbe.
+    emoji | Textwirt.
+    t_geändert, r_geändert, z_geändert, f_geändert, e_geändert | Bool.
+}
+
+TermineBild || (ui | *Wieland; w | *Termine)
+{
+    heute | Datum = { /jahr = 2026; /monat = 12; /tag = 15 }.
+    mit ui/Einzelbild(BREITE; HÖHE; 1,0; 0,016)
+    {
+        mit ui/Spalte({ /quer = /Anfang; /innenabstand = 8,0; /abstand = 8,0 })
+        {
+            w/t_geändert = ui/Datumswähler(»Termin##t«; &w/tag; { /breite = /Punkt(200,0); /heute = heute; /platzhalter = »Datum« }).
+            w/r_geändert = ui/Zeitraumwähler(»Urlaub##u«; &w/von; &w/bis; { /breite = /Punkt(260,0); /heute = heute }).
+        }
+    }
+}
+
+Tag || (ui | *Wieland; feld | Text; tag | Datum) -> Kennung
+{
+    ergo KennungVonText(»kalender-tag«; ui/Kennung(feld) + N64(TageSeit1970(tag))).
+}
+
+DatumPrüfen || (ui | *Wieland)
+{
+    w | Termine = { /tag = { /jahr = 2026; /monat = 12; /tag = 24 } }.
+    w/emoji = Textwirt/Neu().
+    final w/emoji/Freigeben().
+    TermineBild(ui; &w).
+    TermineBild(ui; &w).
+    feld | Rechteck = Fläche(ui; ui/Kennung(»Termin##t«)).
+    annahme(Nahe(feld/breite; 200,0; 0,01) ∧ Nahe(feld/höhe; 36,0; 0,01)).
+    z | *KalenderZustand = Zustand(ui; KalenderZustand; ui/KennungAus(ui/Kennung(»Termin##t«); »kal«)).
+    annahme(¬z/offen).
+    ## Klick öffnet den Kalender beim Monat des gewählten Tags
+    KlickAuf(ui; feld).
+    TermineBild(ui; &w).
+    TermineBild(ui; &w).
+    annahme(z/offen ∧ z/jahr == 2026 ∧ z/monat == 12).
+    menü | Rechteck = Fläche(ui; ui/KennungAus(ui/Kennung(»Termin##t«); »menü«)).
+    annahme(Nahe(menü/breite; 276,0; 0,01) ∧ menü/y >= feld/y + feld/höhe).
+    ## 7 Spalten zu 36 Punkten: der 25. Dezember 2026 (ein Freitag) steht in der fünften Zeile, Spalte 5
+    t25 | Rechteck = Fläche(ui; Tag(ui; »Termin##t«; { /jahr = 2026; /monat = 12; /tag = 25 })).
+    t24 | Rechteck = Fläche(ui; Tag(ui; »Termin##t«; { /jahr = 2026; /monat = 12; /tag = 24 })).
+    annahme(Nahe(t25/breite; 36,0; 0,01) ∧ Nahe(t25/x - t24/x; 36,0; 0,01) ∧ Nahe(t25/y; t24/y; 0,01)).
+    ## ein Tag des Vormonats steht auch da (der 30. November 2026, ein Montag, ist der erste in der Reihe)
+    annahme(Fläche(ui; Tag(ui; »Termin##t«; { /jahr = 2026; /monat = 11; /tag = 30 }))/breite > 30,0).
+    KlickAuf(ui; t25).
+    TermineBild(ui; &w).
+    annahme(DatumGleich(w/tag; { /jahr = 2026; /monat = 12; /tag = 25 }) ∧ w/t_geändert ∧ ¬z/offen).
+    TermineBild(ui; &w).
+    annahme(¬w/t_geändert).
+    ## Monat zurück und einen Tag wählen
+    KlickAuf(ui; feld).
+    TermineBild(ui; &w).
+    TermineBild(ui; &w).
+    vorher | Kennung = 0.
+    mit ui/Kennungsbereich(»Termin##t«) { vorher = ui/Kennung(»vorher##kal«). }
+    KlickAuf(ui; Fläche(ui; vorher)).
+    TermineBild(ui; &w).
+    TermineBild(ui; &w).
+    annahme(z/monat == 11 ∧ z/jahr == 2026).
+    KlickAuf(ui; Fläche(ui; Tag(ui; »Termin##t«; { /jahr = 2026; /monat = 11; /tag = 3 }))).
+    TermineBild(ui; &w).
+    annahme(DatumGleich(w/tag; { /jahr = 2026; /monat = 11; /tag = 3 })).
+    ## Escape schließt ohne zu wählen; Tastatur: Runter öffnet, Rechts und Hoch bewegen, Eingabe wählt
+    ui/FordereFokus(ui/Kennung(»Termin##t«)).
+    Drücke(ui; /Runter).
+    TermineBild(ui; &w).
+    TermineBild(ui; &w).
+    annahme(z/offen).
+    Drücke(ui; /Escape).
+    TermineBild(ui; &w).
+    annahme(¬z/offen ∧ DatumGleich(w/tag; { /jahr = 2026; /monat = 11; /tag = 3 })).
+    Drücke(ui; /Runter).
+    TermineBild(ui; &w).
+    TermineBild(ui; &w).
+    Drücke(ui; /Rechts).
+    TermineBild(ui; &w).
+    Drücke(ui; /Runter).
+    TermineBild(ui; &w).
+    Drücke(ui; /Eingabe).
+    TermineBild(ui; &w).
+    annahme(DatumGleich(w/tag; { /jahr = 2026; /monat = 11; /tag = 11 }) ∧ ¬z/offen).
+    ## Bild auf und ab wechseln den Monat der Markierung
+    Drücke(ui; /Runter).
+    TermineBild(ui; &w).
+    TermineBild(ui; &w).
+    Drücke(ui; /BildAb).
+    TermineBild(ui; &w).
+    annahme(z/monat == 12 ∧ DatumGleich(z/markiert; { /jahr = 2026; /monat = 12; /tag = 11 })).
+    Drücke(ui; /Escape).
+    TermineBild(ui; &w).
+    ## ein Klick daneben schließt
+    KlickAuf(ui; feld).
+    TermineBild(ui; &w).
+    TermineBild(ui; &w).
+    annahme(z/offen).
+    ui/MausTaste(/Links; wahr; 450,0; 340,0).
+    ui/MausTaste(/Links; unwahr; 450,0; 340,0).
+    TermineBild(ui; &w).
+    annahme(¬z/offen).
+}
+
+ZeitraumPrüfen || (ui | *Wieland)
+{
+    w | Termine = { /tag = { /jahr = 2026; /monat = 12; /tag = 24 } }.
+    w/emoji = Textwirt/Neu().
+    final w/emoji/Freigeben().
+    TermineBild(ui; &w).
+    TermineBild(ui; &w).
+    feld | Rechteck = Fläche(ui; ui/Kennung(»Urlaub##u«)).
+    z | *KalenderZustand = Zustand(ui; KalenderZustand; ui/KennungAus(ui/Kennung(»Urlaub##u«); »kal«)).
+    KlickAuf(ui; feld).
+    TermineBild(ui; &w).
+    TermineBild(ui; &w).
+    annahme(z/offen ∧ z/monat == 12 ∧ ¬z/wartet).
+    ## der erste Klick setzt den Anfang, der Zeitraum ändert sich noch nicht
+    KlickAuf(ui; Fläche(ui; Tag(ui; »Urlaub##u«; { /jahr = 2026; /monat = 12; /tag = 20 }))).
+    TermineBild(ui; &w).
+    annahme(z/wartet ∧ ¬w/r_geändert ∧ DatumGleich(z/anfang; { /jahr = 2026; /monat = 12; /tag = 20 })).
+    ## der Zeiger über einem späteren Tag zeigt die Vorschau
+    ziel | Rechteck = Fläche(ui; Tag(ui; »Urlaub##u«; { /jahr = 2026; /monat = 12; /tag = 12 })).
+    ui/MausBewegt(ziel/x + 5,0; ziel/y + 5,0).
+    TermineBild(ui; &w).
+    TermineBild(ui; &w).
+    annahme(DatumGleich(z/vorschau; { /jahr = 2026; /monat = 12; /tag = 12 })).
+    ## der zweite Klick liegt früher: beide tauschen
+    KlickAuf(ui; ziel).
+    TermineBild(ui; &w).
+    annahme(w/r_geändert ∧ ¬z/offen ∧ ¬z/wartet).
+    annahme(DatumGleich(w/von; { /jahr = 2026; /monat = 12; /tag = 12 }) ∧ DatumGleich(w/bis; { /jahr = 2026; /monat = 12; /tag = 20 })).
+    ## das Feld zeigt beide Tage
+    TermineBild(ui; &w).
+    annahme(Fläche(ui; ui/Kennung(»Urlaub##u«))/breite > 200,0).
+    ## erneut öffnen und denselben Tag zweimal wählen: ein Tag lang
+    KlickAuf(ui; Fläche(ui; ui/Kennung(»Urlaub##u«))).
+    TermineBild(ui; &w).
+    TermineBild(ui; &w).
+    t5 | Kennung = Tag(ui; »Urlaub##u«; { /jahr = 2026; /monat = 12; /tag = 5 }).
+    KlickAuf(ui; Fläche(ui; t5)).
+    TermineBild(ui; &w).
+    KlickAuf(ui; Fläche(ui; t5)).
+    TermineBild(ui; &w).
+    annahme(DatumGleich(w/von; w/bis) ∧ DatumGleich(w/von; { /jahr = 2026; /monat = 12; /tag = 5 })).
+}
+
+## ---------------------------------------------------------------------------
+## Zeit, Farbe und Emoji
+## ---------------------------------------------------------------------------
+
+Ausführen || () -> G32
+{
+    einheit | Softwaregrafikeinheit = Softwaregrafikeinheit/Neu().
+    final einheit/Freigeben().
+    satz; f |= Schriftsatz/Neu(&einheit).
+    annahme(f == /KeinFehler).
+    final satz/Freigeben().
+    satz/seitengröße = 64.
+    ui; g |= Wieland/Neu().
+    annahme(g == /KeinFehler).
+    final ui/Freigeben().
+    ui/SetzeSchriften(&satz).
+
+    KalenderPrüfen().
+    DatumPrüfen(&ui).
+    ZeitraumPrüfen(&ui).
+    #ausgabe 1618
+    ergo 0.
+}

@@ -1,0 +1,179 @@
+## Prüfprogramm (t/stdlib_prüfungen.c): std/wieland, Ausbaustufe 2c (sss-nlc.9)
+## Kürzelrekorder und Ablagefläche, alles ohne Fenster.
+
+#lade "std/wieland.sss"
+#lade "std/grafik/software.sss"
+
+## ---------------------------------------------------------------------------
+## Hilfen
+## ---------------------------------------------------------------------------
+
+BREITE || 480,0.
+HÖHE || 360,0.
+
+Nahe || (a | D32; b | D32; eps | D32) -> Bool
+{
+    ergo Abs(a - b) <= eps.
+}
+
+##* Das Rechteck der Kennung im vorigen Einzelbild (leer, wenn es keins gibt)
+Fläche || (ui | *Wieland; id | Kennung) -> Rechteck
+{
+    weiche ui/Vorbild(id)
+    {
+        /Etwas(r) => { ergo r. }
+        /Nichts => { ergo {}. }
+    }
+    unerreichbar.
+}
+
+KlickAuf || (ui | *Wieland; r | Rechteck)
+{
+    x | D32 = r/x + r/breite * 0,5.
+    y | D32 = r/y + r/höhe * 0,5.
+    ui/MausTaste(/Links; wahr; x; y).
+    ui/MausTaste(/Links; unwahr; x; y).
+}
+
+##* Ein Klick an einer Stelle
+KlickBei || (ui | *Wieland; x | D32; y | D32)
+{
+    ui/MausTaste(/Links; wahr; x; y).
+    ui/MausTaste(/Links; unwahr; x; y).
+}
+
+Drücke || (ui | *Wieland; t | Taste; strg | Bool = unwahr; umschalt | Bool = unwahr)
+{
+    ui/TasteGedrückt({ /taste = t; /strg = strg; /umschalt = umschalt }).
+}
+
+## ---------------------------------------------------------------------------
+## Kürzelrekorder und Ablagefläche
+## ---------------------------------------------------------------------------
+
+Reglerwerte || schablone
+{
+    dreh, fader, sterne, halbe | D32.
+    kürzel | Tastenkürzel.
+    d_geändert, f_geändert, s_geändert, h_geändert, k_geändert | Bool.
+    ablage | AblageErgebnis.
+}
+
+ReglerBild || (ui | *Wieland; w | *Reglerwerte)
+{
+    mit ui/Einzelbild(BREITE; HÖHE; 1,0; 0,016)
+    {
+        mit ui/Spalte({ /quer = /Anfang; /innenabstand = 8,0; /abstand = 8,0 })
+        {
+            w/k_geändert = ui/Kürzelrekorder(»Kürzel##k«; &w/kürzel; { /breite = /Punkt(240,0) }).
+            w/ablage = ui/Ablagefläche(»Ablage##a«; { /breite = /Punkt(300,0); /höhe = 60,0 }).
+        }
+    }
+}
+
+KürzelPrüfen || (ui | *Wieland)
+{
+    w | Reglerwerte = {}.
+    ReglerBild(ui; &w).
+    ReglerBild(ui; &w).
+    feld | Rechteck = Fläche(ui; ui/Kennung(»Kürzel##k«)).
+    annahme(Nahe(feld/breite; 240,0; 0,01) ∧ Nahe(feld/höhe; 36,0; 0,01)).
+    z | *RekorderZustand = Zustand(ui; RekorderZustand; ui/KennungAus(ui/Kennung(»Kürzel##k«); »rekorder«)).
+    ## ein Klick beginnt die Aufnahme; eine Taste allein ist kein Kürzel
+    KlickAuf(ui; feld).
+    ReglerBild(ui; &w).
+    annahme(z/aufnahme).
+    Drücke(ui; /K).
+    ReglerBild(ui; &w).
+    annahme(z/aufnahme ∧ w/kürzel/taste == /Unbekannt).
+    ## Umschalttasten allein ändern nichts
+    Drücke(ui; /Strg; wahr).
+    ReglerBild(ui; &w).
+    annahme(z/aufnahme).
+    ## Strg+Umschalt+K
+    Drücke(ui; /K; wahr; wahr).
+    ReglerBild(ui; &w).
+    annahme(¬z/aufnahme ∧ w/k_geändert ∧ w/kürzel/taste == /K ∧ w/kürzel/strg ∧ w/kürzel/umschalt ∧ ¬w/kürzel/alt).
+    ReglerBild(ui; &w).
+    ## der Text des Kürzels entsteht in einem Einzelbild
+    mit ui/Einzelbild(BREITE; HÖHE; 1,0; 0,016)
+    {
+        annahme(ui/KürzelText(w/kürzel) == »Strg+Umschalt+K«).
+    }
+    ReglerBild(ui; &w).
+    ## Escape bricht ab und lässt das Kürzel
+    KlickAuf(ui; feld).
+    ReglerBild(ui; &w).
+    ReglerBild(ui; &w).
+    annahme(z/aufnahme).
+    Drücke(ui; /Escape).
+    ReglerBild(ui; &w).
+    annahme(¬z/aufnahme ∧ w/kürzel/taste == /K).
+    ## F-Tasten gelten allein
+    KlickAuf(ui; feld).
+    ReglerBild(ui; &w).
+    ReglerBild(ui; &w).
+    Drücke(ui; /F5).
+    ReglerBild(ui; &w).
+    annahme(w/kürzel/taste == /F5 ∧ ¬w/kürzel/strg).
+    ## Rücktaste löscht
+    KlickAuf(ui; feld).
+    ReglerBild(ui; &w).
+    ReglerBild(ui; &w).
+    Drücke(ui; /Rücktaste).
+    ReglerBild(ui; &w).
+    annahme(w/kürzel/taste == /Unbekannt ∧ w/k_geändert ∧ ¬z/aufnahme).
+    annahme(TastenName(/Eingabe) == »Eingabe« ∧ TastenName(/Ziffer7) == »7« ∧ TastenName(/BildAb) == »Bild ab«).
+}
+
+AblagePrüfen || (ui | *Wieland)
+{
+    w | Reglerwerte = {}.
+    ReglerBild(ui; &w).
+    ReglerBild(ui; &w).
+    fl | Rechteck = Fläche(ui; ui/Kennung(»Ablage##a«)).
+    annahme(Nahe(fl/breite; 300,0; 0,01) ∧ Nahe(fl/höhe; 60,0; 0,01)).
+    annahme(¬w/ablage/abgelegt ∧ ¬w/ablage/geklickt).
+    ## Dateien schweben darüber: die Fläche färbt sich
+    ui/AblageÜber(fl/x + 10,0; fl/y + 10,0).
+    für i | 0..14 { ReglerBild(ui; &w). }
+    a | D32 = Annäherung(ui; ui/KennungAus(ui/Kennung(»Ablage##a«); »darüber«); 1,0).
+    annahme(a > 0,95).
+    ui/AblageVerlassen().
+    ## abgelegt: das Einzelbild danach meldet es mit den Pfaden und vergisst sie wieder
+    pfade | [2]Text = { »C:\tmp\a.txt«; »C:\tmp\b.txt« }.
+    ui/Ablegen(fl/x + 20,0; fl/y + 20,0; pfade).
+    annahme(ui/AbgelegtePfade()/länge == 2).
+    ReglerBild(ui; &w).
+    annahme(w/ablage/abgelegt).
+    annahme(ui/AbgelegtePfade()/länge == 0).
+    ReglerBild(ui; &w).
+    annahme(¬w/ablage/abgelegt).
+    ## neben die Fläche: nicht abgelegt
+    ui/Ablegen(fl/x + fl/breite + 50,0; fl/y + 20,0; pfade).
+    ReglerBild(ui; &w).
+    annahme(¬w/ablage/abgelegt).
+    ## Klick meldet sich
+    KlickAuf(ui; fl).
+    ReglerBild(ui; &w).
+    annahme(w/ablage/geklickt).
+}
+
+Ausführen || () -> G32
+{
+    einheit | Softwaregrafikeinheit = Softwaregrafikeinheit/Neu().
+    final einheit/Freigeben().
+    satz; f |= Schriftsatz/Neu(&einheit).
+    annahme(f == /KeinFehler).
+    final satz/Freigeben().
+    satz/seitengröße = 64.
+    ui; g |= Wieland/Neu().
+    annahme(g == /KeinFehler).
+    final ui/Freigeben().
+    ui/SetzeSchriften(&satz).
+
+    KürzelPrüfen(&ui).
+    AblagePrüfen(&ui).
+    #ausgabe 1618
+    ergo 0.
+}

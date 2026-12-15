@@ -109,6 +109,7 @@ X11Funktionen || schablone
     auswahl_wandeln   | fremd ([*]N8; N64; N64; N64; N64; N64) -> G32.
     eigenschaft_holen | fremd ([*]N8; N64; N64; G64; G64; G32; N64; *N64; *G32; *N64; *N64; *Option[[*]N8]) -> G32.
     sende             | fremd ([*]N8; N64; G32; G64; *X11Ereignis) -> G32.
+    übersetze         | fremd ([*]N8; N64; N64; G32; G32; *G32; *G32; *N64) -> G32.
     befreie           | fremd ([*]N8) -> G32.
 }
 
@@ -152,6 +153,26 @@ X11Sitzung || schablone
     inhalt       | Liste[N8].
     antwort      | G32.         ## SelectionNotify: 0 steht aus, 1 ist da
     antwort_eigenschaft | N64.
+    ## Dateien ablegen (XDND, Version 5): die Atome der Nachrichten und der Stand des laufenden Ziehens
+    ablage_bereit     | N64.    ## XdndAware
+    ablage_betreten   | N64.    ## XdndEnter
+    ablage_position   | N64.    ## XdndPosition
+    ablage_status     | N64.    ## XdndStatus
+    ablage_verlassen  | N64.    ## XdndLeave
+    ablage_loslassen  | N64.    ## XdndDrop
+    ablage_beendet    | N64.    ## XdndFinished
+    ablage_auswahl    | N64.    ## XdndSelection
+    ablage_typen      | N64.    ## XdndTypeList
+    ablage_kopie      | N64.    ## XdndActionCopy
+    uri_liste         | N64.    ## text/uri-list
+    ablage_eigenschaft | N64.   ## unsere Eigenschaft für die Antwort der Quelle
+    ablage_quelle     | N64.    ## Fenster, das zieht; 0 ohne laufendes Ziehen
+    ablage_fenster    | N64.    ## unser Fenster, über dem gezogen wird
+    ablage_version    | N64.
+    ablage_annahme    | Bool.   ## die Quelle bietet `text/uri-list` an
+    ablage_darüber    | Bool.   ## `AblageÜber` wurde gemeldet, das Ende noch nicht
+    ablage_erwartet   | Bool.   ## nach dem Loslassen steht die Liste der Dateien noch aus
+    ablage_x, ablage_y | G32.
 }
 
 ## Was die plattformunabhängige Seite von einer offenen Verbindung braucht
@@ -237,6 +258,7 @@ X11Laden || (f | *X11Funktionen) -> Bool
                ∧ X11Binde(b; »XConvertSelection«; ObjektAlsBytes(&f/auswahl_wandeln))
                ∧ X11Binde(b; »XGetWindowProperty«; ObjektAlsBytes(&f/eigenschaft_holen))
                ∧ X11Binde(b; »XSendEvent«; ObjektAlsBytes(&f/sende))
+               ∧ X11Binde(b; »XTranslateCoordinates«; ObjektAlsBytes(&f/übersetze))
                ∧ X11Binde(b; »XFree«; ObjektAlsBytes(&f/befreie)).
         }
     }
@@ -329,6 +351,18 @@ X11Verbinden || () -> Option[*X11Sitzung]
             s/text_utf8 = X11Atom(s; »text/plain;charset=utf-8«).
             s/schrittweise = X11Atom(s; »INCR«).
             s/auswahl_eigenschaft = X11Atom(s; »SSS_AUSWAHL«).
+            s/ablage_bereit = X11Atom(s; »XdndAware«).
+            s/ablage_betreten = X11Atom(s; »XdndEnter«).
+            s/ablage_position = X11Atom(s; »XdndPosition«).
+            s/ablage_status = X11Atom(s; »XdndStatus«).
+            s/ablage_verlassen = X11Atom(s; »XdndLeave«).
+            s/ablage_loslassen = X11Atom(s; »XdndDrop«).
+            s/ablage_beendet = X11Atom(s; »XdndFinished«).
+            s/ablage_auswahl = X11Atom(s; »XdndSelection«).
+            s/ablage_typen = X11Atom(s; »XdndTypeList«).
+            s/ablage_kopie = X11Atom(s; »XdndActionCopy«).
+            s/uri_liste = X11Atom(s; »text/uri-list«).
+            s/ablage_eigenschaft = X11Atom(s; »SSS_ABLAGE«).
             s/wurzel = s/f/wurzel_fenster(s/anzeige; s/schirm).
             ## PropertyChangeMask: ändert sich RESOURCE_MANAGER, hat sich `Xft.dpi` womöglich geändert
             s/f/wähle_ereignisse(s/anzeige; s/wurzel; 4194304).
@@ -721,6 +755,214 @@ impl X11Sitzung
         FensterMelde(z; /Fokus(bekommen)).
     }
 
+    ## ---------------------------------------------------------------------
+    ## Dateien ablegen (XDND, wir sind nur das Ziel): Enter, Position, Leave, Drop
+    ## ---------------------------------------------------------------------
+
+    ## Schickt eine ClientMessage mit fünf Worten an `ziel`
+    Nachricht || (*ego; ziel | N64; art | N64; w0 | N64; w1 | N64; w2 | N64; w3 | N64; w4 | N64)
+    {
+        e | X11Ereignis = {}.
+        X11SetzeZahl(&e; 0; 33).
+        X11SetzeWort(&e; 32; ziel).
+        X11SetzeWort(&e; 40; art).
+        X11SetzeZahl(&e; 48; 32).
+        X11SetzeWort(&e; 56; w0).
+        X11SetzeWort(&e; 64; w1).
+        X11SetzeWort(&e; 72; w2).
+        X11SetzeWort(&e; 80; w3).
+        X11SetzeWort(&e; 88; w4).
+        ego/f/sende(ego/anzeige; ziel; 0; 0; &e).
+        ego/f/spüle(ego/anzeige).
+    }
+
+    ## Ob `text/uri-list` unter den `anzahl` Atomen am Anfang von `daten` ist
+    EnthältUriListe || (*ego; daten | []N8; anzahl | N64) -> Bool
+    {
+        für i | 0..anzahl
+        {
+            wenn i * 8 + 8 <= daten/länge ∧ LeseWert(N64; daten; i * 8) == ego/uri_liste { ergo wahr. }
+        }
+        ergo unwahr.
+    }
+
+    ## XdndEnter: ein Ziehen beginnt über unserem Fenster. Die Arten stehen in der Nachricht, bei mehr als
+    ## drei in der Eigenschaft XdndTypeList der Quelle.
+    AblageEintritt || (*ego; e | *X11Ereignis)
+    {
+        quelle | N64 = X11Wort(e; 56).
+        merkmale | N64 = X11Wort(e; 64).
+        version | N64 = (merkmale : 16777216) % 256.
+        wenn version > 5 { version = 5. }
+        ego/ablage_quelle = quelle.
+        ego/ablage_fenster = X11Wort(e; 32).
+        ego/ablage_version = version.
+        ego/ablage_annahme = unwahr.
+        ego/ablage_darüber = unwahr.
+        ego/ablage_erwartet = unwahr.
+        wenn merkmale % 2 == 1
+        {
+            art | N64 = 0.
+            format | G32 = 0.
+            anzahl | N64 = 0.
+            rest | N64 = 0.
+            daten | Option[[*]N8] = /Nichts.
+            status | G32 = ego/f/eigenschaft_holen(ego/anzeige; quelle; ego/ablage_typen; 0; 100000; 0; 0;
+                                                   &art; &format; &anzahl; &rest; &daten).
+            weiche daten
+            {
+                /Nichts   => {}
+                /Etwas(d) =>
+                {
+                    wenn status == 0 ∧ format == 32
+                    {
+                        ego/ablage_annahme = ego/EnthältUriListe({ /daten = d; /länge = anzahl * 8 }; anzahl).
+                    }
+                    ego/f/befreie(d).
+                }
+            }
+        }
+        sonst
+        {
+            drei | [3]N64 = {}.
+            für i | 0..N64(3) { drei[i] = X11Wort(e; 72 + i * 8). }
+            ego/ablage_annahme = ego/EnthältUriListe(ObjektAlsBytes(&drei); 3).
+        }
+    }
+
+    ## XdndPosition: der Zeiger bewegt sich; wir antworten mit XdndStatus, ob wir die Dateien nehmen
+    AblagePosition || (*ego; z | *FensterZustand; e | *X11Ereignis)
+    {
+        quelle | N64 = X11Wort(e; 56).
+        wenn quelle != ego/ablage_quelle { ergo. }
+        ## x und y der Wurzel stehen je in 16 Bit
+        gepackt | N64 = X11Wort(e; 72).
+        rx | G32 = G32((gepackt : 65536) % 65536).
+        ry | G32 = G32(gepackt % 65536).
+        wenn rx >= 32768 { rx -= 65536. }
+        wenn ry >= 32768 { ry -= 65536. }
+        fenster | N64 = X11FensterNummer(z).
+        x | G32 = 0.
+        y | G32 = 0.
+        kind | N64 = 0.
+        ego/f/übersetze(ego/anzeige; ego/wurzel; fenster; rx; ry; &x; &y; &kind).
+        ego/ablage_x = x.
+        ego/ablage_y = y.
+        aktion | N64 = 0.
+        angenommen | N64 = 0.
+        wenn ego/ablage_annahme
+        {
+            angenommen = 1.
+            aktion = ego/ablage_kopie.
+            ego/ablage_darüber = wahr.
+            FensterMelde(z; /AblageÜber { /x = x; /y = y }).
+        }
+        ## Das leere Rechteck (0, 0, 0, 0) heißt: bei jeder Bewegung wieder fragen
+        ego/Nachricht(quelle; ego/ablage_status; fenster; angenommen; 0; 0; aktion).
+    }
+
+    ## Beendet das Ziehen: meldet das Verlassen, falls noch nötig, und antwortet der Quelle mit XdndFinished
+    AblageBeenden || (*ego; z | *FensterZustand; angenommen | Bool)
+    {
+        wenn ego/ablage_darüber { FensterMelde(z; /AblageVerlassen). }
+        wenn ego/ablage_quelle != 0 ∧ ego/ablage_version >= 2
+        {
+            aktion | N64 = 0.
+            wenn angenommen { aktion = ego/ablage_kopie. }
+            ## Hatte das Loslassen die Dateien erwartet, hängt die Quelle auf diese Antwort
+            wenn ego/ablage_erwartet
+            {
+                ok | N64 = 0.
+                wenn angenommen { ok = 1. }
+                ego/Nachricht(ego/ablage_quelle; ego/ablage_beendet; X11FensterNummer(z); ok; aktion; 0; 0).
+            }
+        }
+        ego/ablage_quelle = 0.
+        ego/ablage_annahme = unwahr.
+        ego/ablage_darüber = unwahr.
+        ego/ablage_erwartet = unwahr.
+    }
+
+    ## XdndLeave: die Dateien verlassen das Fenster, ohne losgelassen zu werden
+    AblageAustritt || (*ego; z | *FensterZustand; e | *X11Ereignis)
+    {
+        wenn X11Wort(e; 56) != ego/ablage_quelle ∨ ego/ablage_erwartet { ergo. }
+        ego/AblageBeenden(z; unwahr).
+    }
+
+    ## XdndDrop: die Dateien wurden losgelassen; wir fragen die Quelle nach der Liste und warten auf
+    ## SelectionNotify (`AblageDaten`), ohne zu blockieren
+    AblageLoslassen || (*ego; z | *FensterZustand; e | *X11Ereignis)
+    {
+        quelle | N64 = X11Wort(e; 56).
+        wenn quelle != ego/ablage_quelle { ergo. }
+        wenn ¬ego/ablage_annahme
+        {
+            ## Die Quelle will eine Antwort, auch wenn sie nichts bekommt
+            ego/ablage_erwartet = wahr.
+            ego/AblageBeenden(z; unwahr).
+            ergo.
+        }
+        ego/ablage_erwartet = wahr.
+        zeit | N64 = X11Wort(e; 72).
+        ego/f/auswahl_wandeln(ego/anzeige; ego/ablage_auswahl; ego/uri_liste; ego/ablage_eigenschaft;
+                              X11FensterNummer(z); zeit).
+        ego/f/spüle(ego/anzeige).
+    }
+
+    ## SelectionNotify auf die Anfrage von `AblageLoslassen`: die Liste der Dateien (`text/uri-list`)
+    AblageDaten || (*ego; e | *X11Ereignis)
+    {
+        gefunden | Option[*FensterZustand] = X11Suche(ego/ablage_fenster).
+        weiche gefunden
+        {
+            /Nichts =>
+            {
+                ego/ablage_quelle = 0.
+                ego/ablage_annahme = unwahr.
+                ego/ablage_darüber = unwahr.
+                ego/ablage_erwartet = unwahr.
+            }
+            /Etwas(z) =>
+            {
+                eigenschaft | N64 = X11Wort(e; 56).
+                anzahl | N64 = 0.
+                versatz | N64 = z/ablage/länge.
+                wenn eigenschaft != 0
+                {
+                    art | N64 = 0.
+                    format | G32 = 0.
+                    menge | N64 = 0.
+                    rest | N64 = 0.
+                    daten | Option[[*]N8] = /Nichts.
+                    ## Löschen, bis zu 4 MB lesen
+                    status | G32 = ego/f/eigenschaft_holen(ego/anzeige; ego/ablage_fenster; eigenschaft; 0; 1000000; 1; 0;
+                                                           &art; &format; &menge; &rest; &daten).
+                    weiche daten
+                    {
+                        /Nichts   => {}
+                        /Etwas(d) =>
+                        {
+                            ## INCR (stückweise Übertragung) und zu lange Listen bleiben außen vor
+                            wenn status == 0 ∧ format == 8 ∧ art != ego/schrittweise ∧ rest == 0
+                            {
+                                anzahl = FensterUriListe(z; { /daten = d; /länge = menge }).
+                            }
+                            ego/f/befreie(d).
+                        }
+                    }
+                }
+                wenn anzahl > 0
+                {
+                    ## Das Ablegen beendet auch das Schweben
+                    ego/ablage_darüber = unwahr.
+                    FensterMelde(z; /Abgelegt({ /x = ego/ablage_x; /y = ego/ablage_y; /anzahl = anzahl; /versatz = versatz })).
+                }
+                ego/AblageBeenden(z; anzahl > 0).
+            }
+        }
+    }
+
     Verarbeite || (*ego; e | *X11Ereignis)
     {
         art | G32 = e/art.
@@ -770,8 +1012,12 @@ impl X11Sitzung
                     30 => { ego/AuswahlAnfrage(e). }   ## SelectionRequest
                     31 =>   ## SelectionNotify: die Antwort auf unsere Anfrage
                     {
-                        ego/antwort_eigenschaft = X11Wort(e; 56).
-                        ego/antwort = 1.
+                        wenn ego/ablage_erwartet ∧ X11Wort(e; 40) == ego/ablage_auswahl { ego/AblageDaten(e). }
+                        sonst
+                        {
+                            ego/antwort_eigenschaft = X11Wort(e; 56).
+                            ego/antwort = 1.
+                        }
                     }
                     22 =>   ## ConfigureNotify
                     {
@@ -784,13 +1030,21 @@ impl X11Sitzung
                             FensterMelde(z; /GrößeGeändert { /breite = b; /höhe = h }).
                         }
                     }
-                    33 =>   ## ClientMessage: der Schließen-Knopf des Fensterverwalters
+                    33 =>   ## ClientMessage: der Schließen-Knopf des Fensterverwalters, Dateien ablegen
                     {
-                        wenn X11Wort(e; 40) == ego/protokolle ∧ X11Wort(e; 56) == ego/schließen
+                        nachricht | N64 = X11Wort(e; 40).
+                        wenn nachricht == ego/protokolle
                         {
-                            z/offen = unwahr.
-                            FensterMelde(z; /Schließen).
+                            wenn X11Wort(e; 56) == ego/schließen
+                            {
+                                z/offen = unwahr.
+                                FensterMelde(z; /Schließen).
+                            }
                         }
+                        sonst wenn nachricht == ego/ablage_betreten { ego/AblageEintritt(e). }
+                        sonst wenn nachricht == ego/ablage_position { ego/AblagePosition(z; e). }
+                        sonst wenn nachricht == ego/ablage_verlassen { ego/AblageAustritt(z; e). }
+                        sonst wenn nachricht == ego/ablage_loslassen { ego/AblageLoslassen(z; e). }
                     }
                     sonst => {}
                 }
@@ -1169,6 +1423,11 @@ FensterOsÖffnen || (z | *FensterZustand; titel | Text; breite | N64; höhe | N6
             s/f/wähle_ereignisse(s/anzeige; fenster; 2261071).
             schließen | N64 = s/schließen.
             s/f/protokolle(s/anzeige; fenster; &schließen; 1).
+            ## XdndAware: dieses Fenster nimmt Dateien an (Version 5); XA_ATOM, 32 Bit je Eintrag
+            version | [1]N64 = {}.
+            version[0] = 5.
+            fassung | []N8 = ObjektAlsBytes(&version).
+            s/f/eigenschaft(s/anzeige; fenster; s/ablage_bereit; 4; 32; 0; fassung/daten; 1).
             ## 39 ist WM_NAME, für ältere Fensterverwalter; PropModeReplace
             länge | G32 = G32(n/länge - 1).
             s/f/eigenschaft(s/anzeige; fenster; 39; s/utf8; 8; 0; n/daten; länge).

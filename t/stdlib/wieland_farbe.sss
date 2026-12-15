@@ -1,0 +1,258 @@
+## Prüfprogramm (t/stdlib_prüfungen.c): std/wieland, Ausbaustufe 2b (sss-nlc.9)
+## Wähler: Zeit, Farbe und Emoji, alles ohne Fenster.
+
+#lade "std/wieland.sss"
+#lade "std/grafik/software.sss"
+
+## ---------------------------------------------------------------------------
+## Hilfen
+## ---------------------------------------------------------------------------
+
+BREITE || 480,0.
+HÖHE || 360,0.
+
+Nahe || (a | D32; b | D32; eps | D32) -> Bool
+{
+    ergo Abs(a - b) <= eps.
+}
+
+##* Das Rechteck der Kennung im vorigen Einzelbild (leer, wenn es keins gibt)
+Fläche || (ui | *Wieland; id | Kennung) -> Rechteck
+{
+    weiche ui/Vorbild(id)
+    {
+        /Etwas(r) => { ergo r. }
+        /Nichts => { ergo {}. }
+    }
+    unerreichbar.
+}
+
+KlickAuf || (ui | *Wieland; r | Rechteck)
+{
+    x | D32 = r/x + r/breite * 0,5.
+    y | D32 = r/y + r/höhe * 0,5.
+    ui/MausTaste(/Links; wahr; x; y).
+    ui/MausTaste(/Links; unwahr; x; y).
+}
+
+Drücke || (ui | *Wieland; t | Taste; strg | Bool = unwahr; umschalt | Bool = unwahr)
+{
+    ui/TasteGedrückt({ /taste = t; /strg = strg; /umschalt = umschalt }).
+}
+
+Tippe || (ui | *Wieland; text | Text)
+{
+    für i | 0..text/länge
+    {
+        ui/TextEingabe(Zeichen(text/daten[N64(i)])).
+    }
+}
+
+Ist || (w | *Textwirt; erwartet | Text) -> Bool
+{
+    t | Text = w/AlsText().
+    ergo t == erwartet.
+}
+
+## ---------------------------------------------------------------------------
+## Zeit, Farbe und Emoji
+## ---------------------------------------------------------------------------
+
+Termine || schablone
+{
+    tag, von, bis | Datum.
+    zeit | Uhrzeit.
+    farbe | Farbe.
+    emoji | Textwirt.
+    t_geändert, r_geändert, z_geändert, f_geändert, e_geändert | Bool.
+}
+
+TermineBild || (ui | *Wieland; w | *Termine)
+{
+    heute | Datum = { /jahr = 2026; /monat = 12; /tag = 15 }.
+    mit ui/Einzelbild(BREITE; HÖHE; 1,0; 0,016)
+    {
+        mit ui/Spalte({ /quer = /Anfang; /innenabstand = 8,0; /abstand = 8,0 })
+        {
+            w/z_geändert = ui/Zeitwähler(»Beginn##b«; &w/zeit; { /breite = /Punkt(120,0) }).
+            w/f_geändert = ui/Farbwähler(»Farbe##f«; &w/farbe; { /breite = /Punkt(160,0) }).
+            w/e_geändert = ui/Emojiwähler(»Emoji##e«; &w/emoji).
+        }
+    }
+}
+
+ZeitPrüfen || (ui | *Wieland)
+{
+    w | Termine = { /zeit = { /stunde = 9; /minute = 30 } }.
+    w/emoji = Textwirt/Neu().
+    final w/emoji/Freigeben().
+    TermineBild(ui; &w).
+    TermineBild(ui; &w).
+    feld | Rechteck = Fläche(ui; ui/Kennung(»Beginn##b«)).
+    annahme(Nahe(feld/breite; 120,0; 0,01)).
+    ## geschlossen: Hoch und Runter ändern die Minuten in Fünferschritten, Bild auf die Stunde
+    ui/FordereFokus(ui/Kennung(»Beginn##b«)).
+    Drücke(ui; /Hoch).
+    TermineBild(ui; &w).
+    annahme(w/zeit/stunde == 9 ∧ w/zeit/minute == 35 ∧ w/z_geändert).
+    Drücke(ui; /BildAuf).
+    TermineBild(ui; &w).
+    annahme(w/zeit/stunde == 10 ∧ w/zeit/minute == 35).
+    w/zeit = { /stunde = 23; /minute = 58 }.
+    TermineBild(ui; &w).
+    Drücke(ui; /Hoch).
+    TermineBild(ui; &w).
+    annahme(w/zeit/stunde == 0 ∧ w/zeit/minute == 3).
+    ## das Menü: Stunde 14 und Minute 45 klicken
+    KlickAuf(ui; Fläche(ui; ui/Kennung(»Beginn##b«))).
+    TermineBild(ui; &w).
+    TermineBild(ui; &w).
+    z | *AuswahlZustand = Zustand(ui; AuswahlZustand; ui/KennungAus(ui/Kennung(»Beginn##b«); »zeit«)).
+    annahme(z/offen).
+    id | Kennung = ui/Kennung(»Beginn##b«).
+    KlickAuf(ui; Fläche(ui; KennungVonText(»stunde«; id + 14))).
+    TermineBild(ui; &w).
+    annahme(w/zeit/stunde == 14 ∧ z/offen).
+    TermineBild(ui; &w).
+    KlickAuf(ui; Fläche(ui; KennungVonText(»minute«; id + 45))).
+    TermineBild(ui; &w).
+    annahme(w/zeit/stunde == 14 ∧ w/zeit/minute == 45 ∧ ¬z/offen).
+    ## es gibt nur Minuten im Schritt
+    KlickAuf(ui; Fläche(ui; ui/Kennung(»Beginn##b«))).
+    TermineBild(ui; &w).
+    TermineBild(ui; &w).
+    annahme(Fläche(ui; KennungVonText(»minute«; id + 40))/breite > 30,0 ∧ Fläche(ui; KennungVonText(»minute«; id + 41))/breite == 0,0).
+}
+
+FarbePrüfen || (ui | *Wieland)
+{
+    w | Termine = { /farbe = Hex(255) }.
+    w/emoji = Textwirt/Neu().
+    final w/emoji/Freigeben().
+    TermineBild(ui; &w).
+    TermineBild(ui; &w).
+    feld | Rechteck = Fläche(ui; ui/Kennung(»Farbe##f«)).
+    annahme(Nahe(feld/breite; 160,0; 0,01)).
+    z | *FarbZustand = Zustand(ui; FarbZustand; ui/KennungAus(ui/Kennung(»Farbe##f«); »farbe«)).
+    ## die Farbe Blau (0000FF): Farbton 2/3, voll gesättigt und hell
+    annahme(Abs(z/h - 0,6667) < 0,01 ∧ Abs(z/s - 1,0) < 0,01 ∧ Abs(z/v - 1,0) < 0,01).
+    KlickAuf(ui; feld).
+    TermineBild(ui; &w).
+    TermineBild(ui; &w).
+    annahme(z/offen).
+    ## in die obere linke Ecke des Farbfelds: ungesättigt und hell, also Weiß
+    fid | Kennung = 0.
+    bid | Kennung = 0.
+    mit ui/Kennungsbereich(»Farbe##f«)
+    {
+        fid = ui/Kennung(»feld«).
+        bid = ui/Kennung(»band«).
+    }
+    r | Rechteck = Fläche(ui; fid).
+    annahme(r/breite > 200,0 ∧ Nahe(r/höhe; 132,0; 0,01)).
+    ui/MausTaste(/Links; wahr; r/x + 1,0; r/y + 1,0).
+    TermineBild(ui; &w).
+    ui/MausTaste(/Links; unwahr; r/x + 1,0; r/y + 1,0).
+    TermineBild(ui; &w).
+    annahme(w/farbe/r > 240 ∧ w/farbe/g > 240 ∧ w/farbe/b > 240).
+    ## ziehen: nach rechts unten ist es Schwarz, ganz rechts oben das reine Blau
+    ui/MausTaste(/Links; wahr; r/x + 2,0; r/y + 2,0).
+    TermineBild(ui; &w).
+    ui/MausBewegt(r/x + r/breite - 0,5; r/y + r/höhe * 0,5).
+    TermineBild(ui; &w).
+    ui/MausBewegt(r/x + r/breite - 0,5; r/y + r/höhe + 40,0).
+    TermineBild(ui; &w).
+    ui/MausTaste(/Links; unwahr; r/x + r/breite - 0,5; r/y + r/höhe + 40,0).
+    TermineBild(ui; &w).
+    annahme(w/farbe/r < 5 ∧ w/farbe/g < 5 ∧ w/farbe/b < 5 ∧ w/farbe/a == 255).
+    ## das Band: ein Druck ganz links ist Rot (Farbton 0), weiter rechts ein anderer Farbton
+    b | Rechteck = Fläche(ui; bid).
+    annahme(b/breite > 200,0 ∧ Nahe(b/höhe; 16,0; 0,01)).
+    ui/MausTaste(/Links; wahr; b/x + 1,0; b/y + 8,0).
+    TermineBild(ui; &w).
+    annahme(Abs(z/h) < 0,01).
+    ui/MausBewegt(b/x + b/breite * 0,5; b/y + 8,0).
+    TermineBild(ui; &w).
+    annahme(Abs(z/h - 0,5) < 0,01).
+    ui/MausTaste(/Links; unwahr; b/x + b/breite * 0,5; b/y + 8,0).
+    TermineBild(ui; &w).
+    ui/MausBewegt(b/x + 1,0; b/y + 8,0).
+    TermineBild(ui; &w).
+    annahme(Abs(z/h - 0,5) < 0,01).
+    ui/MausTaste(/Links; wahr; b/x + 1,0; b/y + 8,0).
+    TermineBild(ui; &w).
+    ui/MausTaste(/Links; unwahr; b/x + 1,0; b/y + 8,0).
+    TermineBild(ui; &w).
+    annahme(Abs(z/h) < 0,01).
+    ## ein Vorschlag setzt eine Farbe
+    vor | Kennung = KennungVonText(»vorschlag«; ui/Kennung(»Farbe##f«) + 6).
+    KlickAuf(ui; Fläche(ui; vor)).
+    TermineBild(ui; &w).
+    annahme(w/farbe/r > 230 ∧ w/farbe/g > 230 ∧ w/farbe/b > 230).
+    ## Escape schließt
+    Drücke(ui; /Escape).
+    TermineBild(ui; &w).
+    annahme(¬z/offen).
+    ## von außen gesetzt: Farbton und Sättigung folgen
+    w/farbe = Hex(16711680).
+    TermineBild(ui; &w).
+    annahme(Abs(z/h) < 0,01 ∧ Abs(z/s - 1,0) < 0,01).
+}
+
+EmojiPrüfen || (ui | *Wieland)
+{
+    w | Termine = {}.
+    w/emoji = Textwirt/Neu().
+    final w/emoji/Freigeben().
+    TermineBild(ui; &w).
+    TermineBild(ui; &w).
+    feld | Rechteck = Fläche(ui; ui/Kennung(»Emoji##e«)).
+    annahme(Nahe(feld/breite; 36,0; 0,01) ∧ Nahe(feld/höhe; 36,0; 0,01)).
+    z | *EmojiZustand = Zustand(ui; EmojiZustand; ui/KennungAus(ui/Kennung(»Emoji##e«); »emoji«)).
+    KlickAuf(ui; feld).
+    TermineBild(ui; &w).
+    TermineBild(ui; &w).
+    annahme(z/offen).
+    id | Kennung = ui/Kennung(»Emoji##e«).
+    ## 24 Emojis in 3 Zeilen zu 8
+    annahme(Fläche(ui; KennungVonText(»emoji«; id + 23))/breite > 30,0 ∧ Fläche(ui; KennungVonText(»emoji«; id + 24))/breite == 0,0).
+    KlickAuf(ui; Fläche(ui; KennungVonText(»emoji«; id + 2))).
+    TermineBild(ui; &w).
+    annahme(w/e_geändert ∧ w/emoji/länge == 4 ∧ ¬z/offen).
+    ## eine andere Kategorie, ein anderes Emoji
+    TermineBild(ui; &w).
+    KlickAuf(ui; feld).
+    TermineBild(ui; &w).
+    TermineBild(ui; &w).
+    KlickAuf(ui; Fläche(ui; KennungVonText(»kategorie«; id + 1))).
+    TermineBild(ui; &w).
+    annahme(z/kategorie == 1).
+    erstes | Text = w/emoji/AlsText().
+    kopie | Textwirt = Textwirt/Neu().
+    final kopie/Freigeben().
+    kopie/AnhängenText(erstes).
+    TermineBild(ui; &w).
+    KlickAuf(ui; Fläche(ui; KennungVonText(»emoji«; id + 0))).
+    TermineBild(ui; &w).
+    annahme(w/emoji/länge == 4 ∧ ¬(w/emoji/AlsText() == kopie/AlsText())).
+}
+
+Ausführen || () -> G32
+{
+    einheit | Softwaregrafikeinheit = Softwaregrafikeinheit/Neu().
+    final einheit/Freigeben().
+    satz; f |= Schriftsatz/Neu(&einheit).
+    annahme(f == /KeinFehler).
+    final satz/Freigeben().
+    satz/seitengröße = 64.
+    ui; g |= Wieland/Neu().
+    annahme(g == /KeinFehler).
+    final ui/Freigeben().
+    ui/SetzeSchriften(&satz).
+
+    ZeitPrüfen(&ui).
+    FarbePrüfen(&ui).
+    EmojiPrüfen(&ui).
+    #ausgabe 1618
+    ergo 0.
+}

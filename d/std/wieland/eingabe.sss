@@ -1,0 +1,1306 @@
+## Standardmodul: Wieland — Erweiterte Eingaben (k/wieland.md 8, Ausbaustufe 2)
+##
+## Einbinden mit:  #lade "std/wieland/eingabe.sss"   (kommt auch mit "std/wieland.sss")
+##
+## Textbereich (mehrzeilig), Zahlenfeld, Währungsfeld, Schlagwortfeld (Tags), Einmalcode (OTP), Kombifeld und
+## Mehrfachauswahl. Sie bauen auf dem Textfeld und dem Auswahlfeld auf: gleiche Kennungen (`##` und `###`), gleiche
+## Farb-Tokens, gleiche Tastatur. Jede Komponente liefert, was der Benutzer in diesem Einzelbild getan hat, und arbeitet
+## auf einem Wert des Programms.
+##
+##     menge | D64 = 3,0.
+##     preis | G64 = 1999.                       ## in Cent
+##     ui/Zahlenfeld(»Menge##menge«; &menge; { /klein = 0,0; /groß = 99,0 }).
+##     ui/Währungsfeld(»Preis##preis«; &preis; { /einheit = »€« }).
+
+#lade "überlagerung.sss"
+
+## ---------------------------------------------------------------------------
+## Hilfen
+## ---------------------------------------------------------------------------
+
+##* Der ASCII-Kleinbuchstabe zu `b` (alles andere bleibt)
+KleinByte || (b | N8) -> N8
+{
+    wenn b >= 65 ∧ b <= 90 { ergo b + 32. }
+    ergo b.
+}
+
+##* Ob `heu` den Text `nadel` enthält, ohne auf ASCII-Groß- und Kleinschreibung zu achten
+EnthältOhneGroß || (heu | Text; nadel | Text) -> Bool
+{
+    wenn nadel/länge == 0 { ergo wahr. }
+    wenn nadel/länge > heu/länge { ergo unwahr. }
+    für a | 0..heu/länge - nadel/länge + 1
+    {
+        gleich | Bool = wahr.
+        für b | 0..nadel/länge
+        {
+            wenn KleinByte(heu/daten[N64(a) + N64(b)]) != KleinByte(nadel/daten[N64(b)]) { gleich = unwahr. raus. }
+        }
+        wenn gleich { ergo wahr. }
+    }
+    ergo unwahr.
+}
+
+##* 10 hoch `n` (bis 15)
+Zehnerpotenz || (n | N32) -> D64
+{
+    p | D64 = 1,0.
+    für j | 0..n { p = p * 10,0. }
+    ergo p.
+}
+
+##* Die Zahl mit `n` Nachkommastellen (höchstens 6), in der Einzelbild-Arena
+ZahlText || (ui | *Wieland; wert | D64; n | N32) -> Text
+{
+    wenn n == 0 { ergo TextFormat(ui; »{:.0}«; wert). }
+    wenn n == 1 { ergo TextFormat(ui; »{:.1}«; wert). }
+    wenn n == 2 { ergo TextFormat(ui; »{:.2}«; wert). }
+    wenn n == 3 { ergo TextFormat(ui; »{:.3}«; wert). }
+    wenn n == 4 { ergo TextFormat(ui; »{:.4}«; wert). }
+    wenn n == 5 { ergo TextFormat(ui; »{:.5}«; wert). }
+    ergo TextFormat(ui; »{:.6}«; wert).
+}
+
+##* `wert` in den Grenzen `klein` bis `groß`
+Klemme64 || (wert | D64; klein | D64; groß | D64) -> D64
+{
+    wenn wert < klein { ergo klein. }
+    wenn wert > groß { ergo groß. }
+    ergo wert.
+}
+
+##* Auf `n` Nachkommastellen gerundet
+Gerundet || (wert | D64; n | N32) -> D64
+{
+    p | D64 = Zehnerpotenz(n).
+    ergo Runde(wert * p) : p.
+}
+
+## ---------------------------------------------------------------------------
+## Textbereich
+## ---------------------------------------------------------------------------
+
+##* Beschreibung eines Textbereichs
+TextbereichStil || schablone
+{
+    ##* Standard: füllt die Breite (mindestens 160 Punkte)
+    breite | Maß.
+    ##* So viele Zeilen sind zu sehen (0: vier); mehr Text scrollt mit Mausrad oder Cursor
+    zeilen | N32.
+    platzhalter | Text.
+    deaktiviert | Bool.
+    ##* Höchstens so viele Bytes Text (0: unbegrenzt)
+    max_länge | N64.
+}
+
+##* Der Text eines Textbereichs als Blatt: Auswahl, umbrochener Text, Cursor und Leiste im Zeichen-Durchgang
+TextbereichInhalt || schablone
+{
+    satz | *Schriftsatz.
+    anzeige, platzhalter | Text.
+    stil | Textstil.
+    skalierung | D32.
+    cursor, anker | N64.
+    z | *TextfeldZustand.
+    fokus, blinkt_an | Bool.
+    farbe, platz_farbe, auswahl, strich, leiste | Farbe.
+}
+
+impl Maler für TextbereichInhalt
+{
+    Male || (*ego; zeichner | *Zeichner; rechteck | Rechteck)
+    {
+        breite | D32 = rechteck/breite.
+        *; gesamt |= ego/satz/Maß(ego/anzeige; &ego/stil; ego/skalierung; breite).
+        *; lh |= ego/satz/Maß(»Ag«; &ego/stil; ego/skalierung).
+        cx; cy; ch |= ego/satz/StelleVonZeichen(ego/anzeige; &ego/stil; ego/skalierung; breite; ego/cursor).
+        ## scrollt nur, wenn der Cursor sich bewegt hat, damit das Mausrad ungestört bleibt
+        sc | D32 = ego/z/scroll.
+        wenn gesamt <= rechteck/höhe { sc = 0,0. }
+        sonst
+        {
+            wenn ego/z/letzter != ego/cursor
+            {
+                wenn cy < sc { sc = cy. }
+                wenn cy + ch > sc + rechteck/höhe { sc = cy + ch - rechteck/höhe. }
+            }
+            sc = Klemme(sc; 0,0; gesamt - rechteck/höhe).
+        }
+        ego/z/scroll = sc.
+        ego/z/letzter = ego/cursor.
+        mit zeichner/Beschneide(rechteck)
+        {
+            wenn ego/anzeige/länge == 0
+            {
+                zeichner/Text(ego/satz; ego/platzhalter; { /x = rechteck/x; /y = rechteck/y; /breite = breite; /höhe = lh };
+                              &ego/stil; ego/platz_farbe).
+            }
+            sonst
+            {
+                wenn ego/fokus ∧ ego/cursor != ego/anker
+                {
+                    von | N64 = KleinerN(ego/cursor; ego/anker).
+                    bis | N64 = GrößerN(ego/cursor; ego/anker).
+                    *; *; * |= ego/satz/StelleVonZeichen(ego/anzeige; &ego/stil; ego/skalierung; breite; 0).
+                    n | N64 = ego/satz/zeilen/länge.
+                    für k | 0..n
+                    {
+                        oben | D32 = lh * D32(k) - sc.
+                        wenn oben + lh < 0,0 ∨ oben > rechteck/höhe { weiter. }
+                        l | Textzeile = ego/satz/zeilen[N64(k)].
+                        a | N64 = GrößerN(l/von; von).
+                        b | N64 = KleinerN(l/bis; bis).
+                        wenn a > b ∨ (a == b ∧ ¬(von <= l/bis ∧ bis > l/bis)) { weiter. }
+                        x0; *; * |= ego/satz/StelleVonZeichen(ego/anzeige; &ego/stil; ego/skalierung; breite; a).
+                        x1; *; * |= ego/satz/StelleVonZeichen(ego/anzeige; &ego/stil; ego/skalierung; breite; b).
+                        ## eine mitgewählte Zeilenschaltung zeigt ein kleines Stück Auswahl über das Ende hinaus
+                        wenn bis > l/bis ∧ von <= l/bis { x1 += 4,0. }
+                        zeichner/RundRechteck({ /x = rechteck/x + x0; /y = rechteck/y + oben; /breite = x1 - x0; /höhe = lh };
+                                              2,0; ego/auswahl).
+                    }
+                }
+                zeichner/Text(ego/satz; ego/anzeige; { /x = rechteck/x; /y = rechteck/y - sc; /breite = breite; /höhe = gesamt };
+                              &ego/stil; ego/farbe).
+            }
+            wenn ego/fokus ∧ ego/blinkt_an
+            {
+                zeichner/RundRechteck({ /x = rechteck/x + cx; /y = rechteck/y + cy - sc; /breite = 1,5; /höhe = ch };
+                                      0,75; ego/strich).
+            }
+            wenn gesamt > rechteck/höhe
+            {
+                daumen | D32 = Größte(rechteck/höhe * rechteck/höhe : gesamt; 16,0).
+                spur | D32 = rechteck/höhe - daumen.
+                dy | D32 = 0,0.
+                wenn gesamt > rechteck/höhe { dy = sc : (gesamt - rechteck/höhe) * spur. }
+                zeichner/RundRechteck({ /x = rechteck/x + breite - 3,0; /y = rechteck/y + dy; /breite = 3,0; /höhe = daumen };
+                                      1,5; ego/leiste).
+            }
+        }
+    }
+}
+
+## ---------------------------------------------------------------------------
+## Zahlenfeld und Währungsfeld
+## ---------------------------------------------------------------------------
+
+##* Beschreibung eines Zahlenfelds
+ZahlenStil || schablone
+{
+    ##* Standard: füllt die Breite (mindestens 120 Punkte)
+    breite | Maß.
+    größe | Steuergröße.
+    ##* Kleinster und größter Wert; was der Benutzer eingibt, wird in diese Grenzen gezwungen
+    klein | D64 = -1000000000000000,0.
+    groß | D64 = 1000000000000000,0.
+    ##* Wie viel die Pfeiltasten und die Knöpfe ändern (0: 1); mit Umschalt das Zehnfache
+    schritt | D64.
+    ##* Nachkommastellen (höchstens 6); der Wert wird darauf gerundet
+    nachkomma | N32.
+    ##* Steht hinter dem Feld, etwa `kg` oder `€`
+    einheit | Text.
+    platzhalter | Text.
+    ##* Ohne die Knöpfe zum Erhöhen und Verringern
+    ohne_stufen | Bool.
+    deaktiviert | Bool.
+}
+
+##* Beschreibung eines Währungsfelds; der Betrag steht in der kleinsten Einheit (Cent)
+WährungStil || schablone
+{
+    breite | Maß.
+    größe | Steuergröße.
+    ##* Kleinster und größter Betrag in der Hauptwährung (Euro)
+    klein | D64 = -1000000000000,0.
+    groß | D64 = 1000000000000,0.
+    ##* Wie viel die Pfeiltasten und die Knöpfe ändern, in der Hauptwährung (0: 1)
+    schritt | D64.
+    ##* Stellen der Nebenwährung: 2 für Cent, 0 für Yen (höchstens 6)
+    nachkomma | N32 = 2.
+    ##* Das Zeichen hinter dem Betrag (Standard `€`)
+    einheit | Text = »€«.
+    platzhalter | Text.
+    ##* Mit den Knöpfen zum Erhöhen und Verringern
+    mit_stufen | Bool.
+    deaktiviert | Bool.
+}
+
+##* Der Zustand eines Zahlenfelds: der Text, der gerade bearbeitet wird
+ZahlenZustand || schablone
+{
+    text | Textwirt.
+    ##* Der Wert, den `text` zuletzt gezeigt oder eingestellt hat
+    zuletzt | D64.
+    hatte_fokus | Bool.
+}
+
+##* Gibt den Speicher eines Zahlenfeld-Zustands zurück
+ZahlenFreigeben || (z | *ZahlenZustand)
+{
+    z/text/Freigeben().
+}
+
+##* Ein Einmalcode, Schlagwörter: Zustände
+SchlagwortZustand || schablone
+{
+    eingabe | Textwirt.
+}
+
+##* Gibt den Speicher eines Schlagwortfeld-Zustands zurück
+SchlagwortFreigeben || (z | *SchlagwortZustand)
+{
+    z/eingabe/Freigeben().
+}
+
+impl Wieland
+{
+    ##* Der gemeinsame Kern von Zahlen- und Währungsfeld: ein Textfeld mit Zahlenfilter und, wenn gewollt, den Knöpfen
+    ##* zum Erhöhen und Verringern. `wahr`, wenn sich der Wert geändert hat.
+    ZahlenKern || (*ego; beschriftung | Text; wert | *D64; klein | D64; groß | D64; schritt | D64; nachkomma | N32;
+                   einheit | Text; platzhalter | Text; breite | Maß; größe | Steuergröße; stufen | Bool;
+                   deaktiviert | Bool) -> Bool
+    {
+        t | *Farbtafel = ego/Maße().
+        id | Kennung = ego/Kennung(beschriftung).
+        z; neu |= ZustandNeu(ego; ZahlenZustand; ego/KennungAus(id; »zahl«); /Etwas(ZahlenFreigeben)).
+        wenn neu { z/text = Textwirt/Neu(ego/Wirt()). }
+        n | N32 = nachkomma.
+        wenn n > 6 { n = 6. }
+        s | D64 = schritt.
+        wenn s <= 0,0 { s = 1,0. }
+        fokus | Bool = ego/HatFokus(id).
+        erg | Bool = unwahr.
+        ## von außen geändert, erstes Einzelbild oder Fokus verloren: der Text zeigt den Wert, schön gesetzt
+        wenn neu ∨ z/zuletzt != *wert ∨ (z/hatte_fokus ∧ ¬fokus)
+        {
+            z/text/Leeren().
+            z/text/AnhängenText(ZahlText(ego; *wert; n)).
+            z/zuletzt = *wert.
+        }
+        z/hatte_fokus = fokus.
+        ## Pfeiltasten
+        schr | D64 = s.
+        wenn ego/eingabe/umschalt { schr = s * 10,0. }
+        neu_wert | D64 = *wert.
+        neu_text | Bool = unwahr.
+        wenn fokus ∧ ¬deaktiviert
+        {
+            wenn ego/NimmTaste(/Hoch) { neu_wert = *wert + schr. neu_text = wahr. }
+            wenn ego/NimmTaste(/Runter) { neu_wert = *wert - schr. neu_text = wahr. }
+        }
+        ## das Feld
+        filter | Texteingabe = /Dezimal.
+        wenn n == 0 ∧ klein >= 0,0 { filter = /Ziffern. }
+        sonst wenn n == 0 { filter = /Ganzzahl. }
+        zb | Maß = breite.
+        wenn MaßArt(zb) == 0 { zb = /Füllen. }
+        mit ego/Zeile({ /breite = zb; /quer = /Mitte; /abstand = 4,0 })
+        {
+            r | TextfeldErgebnis = ego/Textfeld(beschriftung; &z/text; {
+                /größe = größe; /platzhalter = platzhalter; /filter = filter; /deaktiviert = deaktiviert
+            }).
+            wenn r/geändert
+            {
+                v; f |= LeseD64(z/text/AlsText()).
+                wenn f == /KeinFehler { neu_wert = v. }
+            }
+            wenn r/bestätigt
+            {
+                v; f |= LeseD64(z/text/AlsText()).
+                wenn f == /KeinFehler { neu_wert = v. }
+                neu_text = wahr.
+            }
+            wenn einheit/länge > 0
+            {
+                ego/Textblatt(einheit; { /größe = t/text_körper }; ego/Farbe(/TextSekundär)).
+            }
+            wenn stufen
+            {
+                mit ego/Kennungsbereich(beschriftung)
+                {
+                    wenn ego/Symbolknopf(»weniger«; /Minus; { /art = /Sekundär; /größe = größe; /deaktiviert = deaktiviert })
+                    {
+                        neu_wert = *wert - schr.
+                        neu_text = wahr.
+                    }
+                    wenn ego/Symbolknopf(»mehr«; /Plus; { /art = /Sekundär; /größe = größe; /deaktiviert = deaktiviert })
+                    {
+                        neu_wert = *wert + schr.
+                        neu_text = wahr.
+                    }
+                }
+            }
+        }
+        neu_wert = Gerundet(Klemme64(neu_wert; klein; groß); n).
+        wenn neu_wert != *wert
+        {
+            *wert = neu_wert.
+            erg = wahr.
+        }
+        z/zuletzt = *wert.
+        ## Knöpfe, Pfeiltasten und die Eingabetaste setzen den Text neu; beim Tippen bleibt er stehen
+        wenn neu_text
+        {
+            z/text/Leeren().
+            z/text/AnhängenText(ZahlText(ego; *wert; n)).
+        }
+        ergo erg.
+    }
+
+    ##* Ein Feld für eine Zahl: Textfeld mit Zahlenfilter, Pfeiltasten und Knöpfen zum Erhöhen und Verringern. `wert` wird
+    ##* auf `nachkomma` Stellen gerundet und in `klein` bis `groß` gehalten, sobald der Text eine gültige Zahl ist; beim
+    ##* Verlassen des Felds zeigt es den gesetzten Wert. `wahr`, wenn sich der Wert geändert hat.
+    Zahlenfeld || (*ego; beschriftung | Text; wert | *D64; stil | ZahlenStil = {}) -> Bool
+    {
+        ergo ego/ZahlenKern(beschriftung; wert; stil/klein; stil/groß; stil/schritt; stil/nachkomma; stil/einheit;
+                            stil/platzhalter; stil/breite; stil/größe; ¬stil/ohne_stufen; stil/deaktiviert).
+    }
+
+    ##* Ein Feld für einen Geldbetrag: `betrag` zählt in der kleinsten Einheit (Cent), das Feld zeigt und nimmt die
+    ##* Hauptwährung mit `nachkomma` Stellen (`19,99 €`). `wahr`, wenn sich der Betrag geändert hat.
+    Währungsfeld || (*ego; beschriftung | Text; betrag | *G64; stil | WährungStil = {}) -> Bool
+    {
+        n | N32 = stil/nachkomma.
+        wenn n > 6 { n = 6. }
+        p | D64 = Zehnerpotenz(n).
+        d | D64 = D64(*betrag) : p.
+        schr | D64 = stil/schritt.
+        wenn schr <= 0,0 { schr = 1,0. }
+        geändert | Bool = ego/ZahlenKern(beschriftung; &d; stil/klein; stil/groß; schr; n; stil/einheit; stil/platzhalter;
+                                         stil/breite; stil/größe; stil/mit_stufen; stil/deaktiviert).
+        wenn geändert
+        {
+            *betrag = G64(Runde(d * p)).
+            ergo wahr.
+        }
+        ergo unwahr.
+    }
+}
+
+## ---------------------------------------------------------------------------
+## Textbereich: die Methoden
+## ---------------------------------------------------------------------------
+
+impl Wieland
+{
+    ##* Der Cursor `schritt` Zeilen weiter (negativ: zurück), in der Spalte, in der er stehen will
+    TextbereichZeilen || (*ego; z | *TextfeldZustand; anzeige | Text; ts | *Textstil; breite | D32; schritt | G32) -> N64
+    {
+        sk | *Schriftsatz = ego/Schriften().
+        cx; cy; ch |= sk/StelleVonZeichen(anzeige; ts; ego/skalierung; breite; z/cursor).
+        wenn z/wunsch_cursor != z/cursor { z/wunsch_x = cx. }
+        y | D32 = cy + ch * 0,5 + D32(schritt) * ch.
+        *; gesamt |= sk/Maß(anzeige; ts; ego/skalierung; breite).
+        wenn y < 0,0
+        {
+            z/wunsch_cursor = 0.
+            ergo 0.
+        }
+        wenn y >= gesamt
+        {
+            z/wunsch_cursor = anzeige/länge.
+            ergo anzeige/länge.
+        }
+        idx | N64 = sk/ZeichenAnStelle(anzeige; ts; ego/skalierung; breite; z/wunsch_x; y).
+        z/wunsch_cursor = idx.
+        ergo idx.
+    }
+
+    ##* Anfang oder Ende der gezeigten Zeile, in der der Cursor steht
+    TextbereichRand || (*ego; z | *TextfeldZustand; anzeige | Text; ts | *Textstil; breite | D32; ende | Bool) -> N64
+    {
+        sk | *Schriftsatz = ego/Schriften().
+        *; *; * |= sk/StelleVonZeichen(anzeige; ts; ego/skalierung; breite; z/cursor).
+        wenn sk/zeilen/länge == 0 { ergo 0. }
+        k | N64 = 0.
+        für j | 0..sk/zeilen/länge
+        {
+            wenn sk/zeilen[N64(j)]/von <= z/cursor { k = N64(j). }
+        }
+        l | Textzeile = sk/zeilen[k].
+        wenn ende { ergo l/bis. }
+        ergo l/von.
+    }
+
+    ##* Das Byte im Text, in das ein Klick bei der Zeigerstellung fällt
+    TextbereichStelle || (*ego; z | *TextfeldZustand; anzeige | Text; ts | *Textstil; tid | Kennung) -> N64
+    {
+        weiche ego/Vorbild(tid)
+        {
+            /Etwas(r) =>
+            {
+                ergo ego/Schriften()/ZeichenAnStelle(anzeige; ts; ego/skalierung; r/breite; ego/MausX() - r/x;
+                                                     ego/MausY() - r/y + z/scroll).
+            }
+            /Nichts => {}
+        }
+        ergo z/cursor.
+    }
+
+    ##* Die Tasten, die nur in mehreren Zeilen etwas bedeuten: Hoch, Runter, Bild auf und ab, Pos1 und Ende einer Zeile
+    ##* und die Eingabetaste als Zeilenschaltung. Was übrig bleibt, bearbeitet `TextfeldBearbeite`.
+    TextbereichTasten || (*ego; z | *TextfeldZustand; text | *Textwirt; ts | *Textstil; breite | D32; sichtbar | G32;
+                          max | N64; erg | *TextfeldErgebnis)
+    {
+        für j | 0..ego/eingabe/tasten/länge
+        {
+            e | *Tastenereignis = &ego/eingabe/tasten[N64(j)].
+            anzeige | Text = text/AlsText().
+            verbraucht | Bool = wahr.
+            ziel | N64 = z/cursor.
+            bewegt | Bool = wahr.
+            weiche e/taste
+            {
+                /Hoch => { ziel = ego/TextbereichZeilen(z; anzeige; ts; breite; -1). }
+                /Runter => { ziel = ego/TextbereichZeilen(z; anzeige; ts; breite; 1). }
+                /BildAuf => { ziel = ego/TextbereichZeilen(z; anzeige; ts; breite; -sichtbar). }
+                /BildAb => { ziel = ego/TextbereichZeilen(z; anzeige; ts; breite; sichtbar). }
+                /Pos1 =>
+                {
+                    wenn e/strg { verbraucht = unwahr. }
+                    sonst { ziel = ego/TextbereichRand(z; anzeige; ts; breite; unwahr). }
+                }
+                /Ende =>
+                {
+                    wenn e/strg { verbraucht = unwahr. }
+                    sonst { ziel = ego/TextbereichRand(z; anzeige; ts; breite; wahr). }
+                }
+                /Eingabe =>
+                {
+                    bewegt = unwahr.
+                    von | N64 = KleinerN(z/cursor; z/anker).
+                    bis | N64 = GrößerN(z/cursor; z/anker).
+                    wenn ego/TextfeldErsetze(z; text; von; bis; »\n«; 3; max) { erg/geändert = wahr. }
+                }
+                sonst =>
+                {
+                    verbraucht = unwahr.
+                    bewegt = unwahr.
+                }
+            }
+            wenn verbraucht ∧ bewegt
+            {
+                z/cursor = ziel.
+                wenn ¬e/umschalt { z/anker = ziel. }
+                z/art = 0.
+            }
+            wenn verbraucht
+            {
+                e/taste = /Unbekannt.
+                z/änderung = ego/zeit.
+            }
+        }
+    }
+
+    ##* Ein mehrzeiliges Textfeld für `text`: bricht an Wortgrenzen um, Eingabetaste schaltet die Zeile, Hoch und Runter
+    ##* behalten die Spalte, das Mausrad scrollt. Cursor, Auswahl, Zwischenablage und Rückgängig wie im Textfeld.
+    ##* `beschriftung` ist der Name für Kennung (und Kurzinfo), nicht zu sehen. `geändert` meldet jede Änderung des Texts.
+    Textbereich || (*ego; beschriftung | Text; text | *Textwirt; stil | TextbereichStil = {}) -> TextfeldErgebnis
+    {
+        erg | TextfeldErgebnis = {}.
+        t | *Farbtafel = ego/Maße().
+        id | Kennung = ego/Kennung(beschriftung).
+        tid | Kennung = ego/KennungAus(id; »text«).
+        z; neu |= ZustandNeu(ego; TextfeldZustand; id; /Etwas(TextfeldFreigeben)).
+        wenn neu
+        {
+            z/rückgängig = Liste[Schnappschuss]/Neu(ego/Wirt()).
+            z/wiederholen = Liste[Schnappschuss]/Neu(ego/Wirt()).
+            z/cursor = text/länge.
+            z/anker = text/länge.
+        }
+        aktiv | Bool = ¬stil/deaktiviert.
+        i | Interaktion = {}.
+        wenn aktiv { i = ego/Interagiere(id). }
+        wenn z/cursor > text/länge { z/cursor = text/länge. }
+        wenn z/anker > text/länge { z/anker = text/länge. }
+        ts | Textstil = { /größe = SteuerSchrift(/Mittel; t); /umbruch = wahr }.
+        zeilen | N32 = stil/zeilen.
+        wenn zeilen == 0 { zeilen = 4. }
+        *; lh |= ego/Schriften()/Maß(»Ag«; &ts; ego/skalierung).
+        ## die Breite des Textes: die des Blatts im vorigen Einzelbild
+        breite | D32 = 200,0.
+        weiche ego/Vorbild(tid)
+        {
+            /Etwas(r) => { breite = r/breite. }
+            /Nichts => {}
+        }
+        inhalt | Text = text/AlsText().
+        wenn aktiv ∧ i/schwebt { ego/SetzeZeiger(/Text). }
+        ## das Mausrad scrollt (das Zeichnen hält das Ergebnis im Bereich)
+        wenn aktiv ∧ i/schwebt ∧ ego/eingabe/rad_y != 0,0 { z/scroll = Größte(z/scroll - ego/eingabe/rad_y * RAD_SCHRITT; 0,0). }
+        druck | Bool = aktiv ∧ ego/eingabe/drücke_links > 0 ∧ ego/schwebt == id.
+        wenn druck ∨ (aktiv ∧ i/gedrückt)
+        {
+            p | N64 = ego/TextbereichStelle(z; inhalt; &ts; tid).
+            z/cursor = p.
+            wenn druck ∧ ¬ego/eingabe/umschalt { z/anker = p. }
+            z/art = 0.
+            z/änderung = ego/zeit.
+        }
+        wenn aktiv ∧ i/doppelt
+        {
+            a; e |= WortGrenzen(inhalt; z/cursor).
+            z/anker = a.
+            z/cursor = e.
+            z/art = 0.
+        }
+        fokus | Bool = aktiv ∧ i/fokussiert.
+        wenn fokus
+        {
+            ego/TextbereichTasten(z; text; &ts; breite; G32(zeilen); stil/max_länge; &erg).
+            ego/TextfeldBearbeite(z; text; aktiv; fokus; unwahr; stil/max_länge; wahr; /Alles; &erg).
+        }
+        ## Aufbau
+        inhalt = text/AlsText().
+        wenn z/cursor > inhalt/länge { z/cursor = inhalt/länge. }
+        wenn z/anker > inhalt/länge { z/anker = inhalt/länge. }
+        phase | D32 = D32(ego/zeit - z/änderung).
+        wenn phase < 0,0 { phase = 0,0. }
+        phase = phase - Boden(phase : 1,06) * 1,06.
+        an | Bool = phase < 0,53.
+        wenn fokus
+        {
+            wenn an { ego/WeckeNach(0,53 - phase). } sonst { ego/WeckeNach(1,06 - phase). }
+        }
+        schrift | Farbe = ego/Farbe(/Vordergrund).
+        platz | Farbe = ego/Farbe(/TextGedämpft).
+        fläche | Farbe = ego/Farbe(/Fläche).
+        rand | Farbe = FarbeMischen(ego/Farbe(/Rahmen); ego/Farbe(/RahmenStark); ego/Schweben(id; i/schwebt)).
+        rb | D32 = 1,0.
+        wenn fokus
+        {
+            rand = ego/Farbe(/Fokusring).
+            rb = 2,0.
+        }
+        wenn ¬aktiv
+        {
+            schrift = MitAlpha(schrift; 0,5).
+            platz = MitAlpha(platz; 0,5).
+            fläche = ego/Farbe(/FlächeGedämpft).
+            rand = MitAlpha(rand; 0,5).
+        }
+        daten | *TextbereichInhalt = Bilddaten(ego; TextbereichInhalt; {
+            /satz = ego/Schriften(); /anzeige = ego/KopiereText(inhalt); /platzhalter = ego/KopiereText(stil/platzhalter);
+            /stil = ts; /skalierung = ego/skalierung; /cursor = z/cursor; /anker = z/anker; /z = z; /fokus = fokus;
+            /blinkt_an = an; /farbe = schrift; /platz_farbe = platz; /auswahl = MitAlpha(ego/Farbe(/Akzent); 0,3);
+            /strich = ego/Farbe(/Akzent); /leiste = MitAlpha(ego/Farbe(/TextGedämpft); 0,5)
+        }).
+        maler | *dyn Maler = daten.
+        k | Kastenstil = {
+            /art = /Zeile; /breite = stil/breite; /höhe = /Punkt(lh * D32(zeilen) + 16,0);
+            /innen = { /anfang = 10,0; /ende = 10,0; /oben = 8,0; /unten = 8,0 };
+            /kennung = id; /interaktiv = aktiv; /fokussierbar = aktiv;
+            /dekor = { /füllung = fläche; /rand_farbe = rand; /rand_breite = rb; /radius = t/radius_steuerung }
+        }.
+        wenn MaßArt(k/breite) == 0
+        {
+            k/breite = /Füllen.
+            k/min_breite = 160,0.
+        }
+        mit ego/Kasten(k)
+        {
+            ego/Blatt({ /breite = /Füllen; /höhe = /Füllen; /kennung = tid; /maler = /Etwas(maler) }).
+        }
+        ergo erg.
+    }
+}
+
+## ---------------------------------------------------------------------------
+## Schlagwortfeld
+## ---------------------------------------------------------------------------
+
+##* Beschreibung eines Schlagwortfelds
+SchlagwortStil || schablone
+{
+    ##* Standard: füllt die Breite (mindestens 200 Punkte)
+    breite | Maß.
+    größe | Steuergröße.
+    platzhalter | Text.
+    deaktiviert | Bool.
+    ##* Höchstens so viele Schlagwörter (0: beliebig viele)
+    max_anzahl | N64.
+    ##* Dasselbe Schlagwort darf mehrfach vorkommen
+    doppelte | Bool.
+}
+
+##* Gibt alle Schlagwörter einer Liste und die Liste selbst zurück (für das Programm, dem sie gehören)
+SchlagwörterFreigeben || (liste | *Liste[Textwirt])
+{
+    für j | 0..liste/länge
+    {
+        s | *Textwirt = &liste[N64(j)].
+        s/Freigeben().
+    }
+    liste/Freigeben().
+}
+
+impl Wieland
+{
+    ##* Hängt `wort` (ohne Leerraum an den Enden) an die Liste, wenn es nicht leer, nicht doppelt und Platz ist
+    SchlagwortAnhängen || (*ego; liste | *Liste[Textwirt]; wort | Text; stil | SchlagwortStil) -> Bool
+    {
+        w | Text = wort/Zuschneiden().
+        wenn w/länge == 0 { ergo unwahr. }
+        wenn stil/max_anzahl > 0 ∧ liste/länge >= stil/max_anzahl { ergo unwahr. }
+        wenn ¬stil/doppelte
+        {
+            für j | 0..liste/länge
+            {
+                wenn liste[N64(j)]/AlsText() == w { ergo unwahr. }
+            }
+        }
+        neu | Textwirt = Textwirt/Neu(ego/Wirt()).
+        neu/AnhängenText(w).
+        liste/Anhängen(neu).
+        ergo wahr.
+    }
+
+    ##* Ein Feld für Schlagwörter (Tags): Wörter erscheinen als Marken mit Kreuz, ein Komma oder die Eingabetaste schließt
+    ##* das Wort im Eingabefeld ab, die Rücktaste im leeren Feld nimmt die letzte Marke zurück. Die Wörter in `liste`
+    ##* gehören dem Programm (`SchlagwörterFreigeben`). `wahr`, wenn sich die Liste geändert hat.
+    Schlagwortfeld || (*ego; beschriftung | Text; liste | *Liste[Textwirt]; stil | SchlagwortStil = {}) -> Bool
+    {
+        t | *Farbtafel = ego/Maße().
+        erg | Bool = unwahr.
+        id | Kennung = ego/Kennung(beschriftung).
+        z; neu |= ZustandNeu(ego; SchlagwortZustand; ego/KennungAus(id; »schlagwort«); /Etwas(SchlagwortFreigeben)).
+        wenn neu { z/eingabe = Textwirt/Neu(ego/Wirt()). }
+        aktiv | Bool = ¬stil/deaktiviert.
+        i | Interaktion = {}.
+        wenn aktiv { i = ego/Interagiere(id). }
+        entfernen | G64 = -1.
+        mit ego/Kennungsbereich(beschriftung)
+        {
+            fid | Kennung = ego/Kennung(»eingabe«).
+            fokus | Bool = aktiv ∧ ego/HatFokus(fid).
+            wenn i/geklickt { ego/FordereFokus(fid). }
+            ## die Rücktaste im leeren Feld nimmt die letzte Marke zurück
+            wenn fokus ∧ z/eingabe/länge == 0 ∧ liste/länge > 0 ∧ ego/NimmTaste(/Rücktaste) { entfernen = G64(liste/länge) - 1. }
+            rand | Farbe = FarbeMischen(ego/Farbe(/Rahmen); ego/Farbe(/RahmenStark); ego/Schweben(id; i/schwebt)).
+            rb | D32 = 1,0.
+            wenn fokus
+            {
+                rand = ego/Farbe(/Fokusring).
+                rb = 2,0.
+            }
+            fläche | Farbe = ego/Farbe(/Fläche).
+            wenn ¬aktiv
+            {
+                rand = MitAlpha(rand; 0,5).
+                fläche = ego/Farbe(/FlächeGedämpft).
+            }
+            k | Kastenstil = {
+                /art = /Zeile; /umbruch = wahr; /quer = /Mitte; /breite = stil/breite;
+                /min_höhe = SteuerHöhe(stil/größe; t); /innen = { /anfang = 6,0; /ende = 6,0; /oben = 3,0; /unten = 3,0 };
+                /abstand = 4,0; /kennung = id; /interaktiv = aktiv;
+                /dekor = { /füllung = fläche; /rand_farbe = rand; /rand_breite = rb; /radius = t/radius_steuerung }
+            }.
+            wenn MaßArt(k/breite) == 0
+            {
+                k/breite = /Füllen.
+                k/min_breite = 200,0.
+            }
+            mit ego/Kasten(k)
+            {
+                für j | 0..liste/länge
+                {
+                    wort | Text = ego/KopiereText(liste[N64(j)]/AlsText()).
+                    kid | Kennung = KennungVonText(»schlagwort-x«; id + N64(j)).
+                    ki | Interaktion = ego/Bediene(kid; aktiv).
+                    h | D32 = ego/Schweben(kid; ki/schwebt).
+                    marke | Kastenstil = {
+                        /art = /Zeile; /quer = /Mitte; /abstand = 2,0; /innen = { /anfang = 8,0; /ende = 4,0; /oben = 2,0; /unten = 2,0 };
+                        /dekor = { /füllung = ego/Farbe(/AkzentLeise); /radius = 8,0 }
+                    }.
+                    mit ego/Kasten(marke)
+                    {
+                        ego/Textblatt(wort; { /rolle = /Mittel; /größe = t/text_sm }; ego/Farbe(/Akzent)).
+                        kreuz | Kastenstil = {
+                            /art = /Zeile; /haupt = /Mitte; /quer = /Mitte; /breite = /Punkt(16,0); /höhe = /Punkt(16,0);
+                            /kennung = kid; /interaktiv = aktiv;
+                            /dekor = { /füllung = MitAlpha(ego/Farbe(/Akzent); 0,18 * h); /radius = 8,0 }
+                        }.
+                        mit ego/Kasten(kreuz)
+                        {
+                            ego/Symbolblatt(/Kreuz; 10,0; ego/Farbe(/Akzent)).
+                        }
+                    }
+                    wenn ki/geklickt { entfernen = G64(j). }
+                }
+                r | TextfeldErgebnis = ego/Textfeld(»eingabe«; &z/eingabe; {
+                    /größe = /Klein; /breite = /Punkt(110,0); /platzhalter = stil/platzhalter; /deaktiviert = ¬aktiv;
+                    /rahmenlos = wahr
+                }).
+                ## Komma und Eingabetaste schließen Wörter ab
+                text | Text = z/eingabe/AlsText().
+                rest | Textwirt = Textwirt/Neu(&ego/arena).
+                von | N64 = 0.
+                für j | 0..text/länge
+                {
+                    wenn text/daten[N64(j)] == 44
+                    {
+                        wenn ego/SchlagwortAnhängen(liste; text/Teiltext(von; N64(j)); stil) { erg = wahr. }
+                        von = N64(j) + 1.
+                    }
+                }
+                rest/AnhängenText(text/Teiltext(von; text/länge)).
+                wenn r/bestätigt
+                {
+                    wenn ego/SchlagwortAnhängen(liste; rest/AlsText(); stil) { erg = wahr. }
+                    rest/Leeren().
+                }
+                wenn von > 0 ∨ r/bestätigt
+                {
+                    z/eingabe/Leeren().
+                    z/eingabe/AnhängenText(rest/AlsText()).
+                }
+            }
+        }
+        wenn entfernen >= 0 ∧ N64(entfernen) < liste/länge
+        {
+            w | *Textwirt = &liste[N64(entfernen)].
+            w/Freigeben().
+            liste/Entfernen(N64(entfernen)).
+            erg = wahr.
+        }
+        ergo erg.
+    }
+}
+
+## ---------------------------------------------------------------------------
+## Einmalcode
+## ---------------------------------------------------------------------------
+
+##* Beschreibung eines Einmalcode-Felds
+EinmalcodeStil || schablone
+{
+    ##* Anzahl der Stellen (0: sechs)
+    stellen | N32.
+    ##* Neben Ziffern auch Buchstaben (sie werden groß)
+    buchstaben | Bool.
+    ##* Nach so vielen Stellen steht eine Lücke (0: keine), etwa 3 bei sechs Stellen
+    gruppe | N32.
+    ##* Zeigt Punkte statt der Zeichen
+    maskiert | Bool.
+    deaktiviert | Bool.
+}
+
+##* Was der Benutzer im Einzelbild mit dem Einmalcode gemacht hat
+EinmalcodeErgebnis || schablone
+{
+    geändert | Bool.
+    ##* Alle Stellen sind gefüllt
+    vollständig | Bool.
+}
+
+##* Der Zustand eines Einmalcode-Felds
+EinmalcodeZustand || schablone
+{
+    einfügen_erwartet | Bool.
+    einfügen_seit | D64.
+}
+
+##* Ob `c` in einen Code gehört
+CodeZeichen || (c | Zeichen; buchstaben | Bool) -> Bool
+{
+    wenn c >= 48 ∧ c <= 57 { ergo wahr. }
+    wenn buchstaben ∧ ((c >= 65 ∧ c <= 90) ∨ (c >= 97 ∧ c <= 122)) { ergo wahr. }
+    ergo unwahr.
+}
+
+impl Wieland
+{
+    ##* Hängt ein Zeichen an den Code, wenn es hineingehört und Platz ist
+    CodeAnhängen || (*ego; code | *Textwirt; c | Zeichen; stil | EinmalcodeStil; stellen | N64) -> Bool
+    {
+        wenn code/länge >= stellen ∨ ¬CodeZeichen(c; stil/buchstaben) { ergo unwahr. }
+        z | Zeichen = c.
+        wenn z >= 97 ∧ z <= 122 { z = z - 32. }
+        code/AnhängenZeichen(z).
+        ergo wahr.
+    }
+
+    ##* Ein Feld für einen Einmalcode (OTP): eine Zelle je Stelle, getippt und mit Strg+V eingefügt, die Rücktaste löscht
+    ##* die letzte Stelle, Entfernen den ganzen Code. `code` ist der Text des Programms. `vollständig` meldet, dass alle
+    ##* Stellen da sind.
+    Einmalcode || (*ego; beschriftung | Text; code | *Textwirt; stil | EinmalcodeStil = {}) -> EinmalcodeErgebnis
+    {
+        erg | EinmalcodeErgebnis = {}.
+        t | *Farbtafel = ego/Maße().
+        id | Kennung = ego/Kennung(beschriftung).
+        z | *EinmalcodeZustand = Zustand(ego; EinmalcodeZustand; ego/KennungAus(id; »code«)).
+        stellen | N64 = N64(stil/stellen).
+        wenn stellen == 0 { stellen = 6. }
+        aktiv | Bool = ¬stil/deaktiviert.
+        i | Interaktion = {}.
+        wenn aktiv { i = ego/Interagiere(id). }
+        fokus | Bool = aktiv ∧ i/fokussiert.
+        wenn aktiv ∧ i/schwebt { ego/SetzeZeiger(/Text). }
+        vorher | N64 = code/länge.
+        ## ein zu langer Code (vom Programm gesetzt) wird gekürzt
+        wenn code/länge > stellen
+        {
+            kurz | Textwirt = Textwirt/Neu(&ego/arena).
+            kurz/AnhängenText(code/AlsText()/Teiltext(0; stellen)).
+            code/Leeren().
+            code/AnhängenText(kurz/AlsText()).
+        }
+        wenn fokus
+        {
+            ## eingefügt: der angeforderte Text der Zwischenablage kommt an
+            wenn z/einfügen_erwartet
+            {
+                wenn ego/zeit - z/einfügen_seit > D64(EINFÜGEN_WARTEZEIT) { z/einfügen_erwartet = unwahr. }
+                sonst
+                {
+                    zw | Text = ego/ZwischenablageInhalt().
+                    wenn zw/länge > 0
+                    {
+                        z/einfügen_erwartet = unwahr.
+                        für j | 0..zw/länge { ego/CodeAnhängen(code; Zeichen(zw/daten[N64(j)]); stil; stellen). }
+                    }
+                }
+            }
+            für j | 0..ego/eingabe/tasten/länge
+            {
+                e | *Tastenereignis = &ego/eingabe/tasten[N64(j)].
+                weiche e/taste
+                {
+                    /Rücktaste =>
+                    {
+                        wenn code/länge > 0
+                        {
+                            rest | Text = code/AlsText()/Teiltext(0; code/länge - 1).
+                            kurz | Textwirt = Textwirt/Neu(&ego/arena).
+                            kurz/AnhängenText(rest).
+                            code/Leeren().
+                            code/AnhängenText(kurz/AlsText()).
+                        }
+                        e/taste = /Unbekannt.
+                    }
+                    /Entfernen =>
+                    {
+                        code/Leeren().
+                        e/taste = /Unbekannt.
+                    }
+                    /V =>
+                    {
+                        wenn e/strg
+                        {
+                            ego/FordereZwischenablage().
+                            z/einfügen_erwartet = wahr.
+                            z/einfügen_seit = ego/zeit.
+                            e/taste = /Unbekannt.
+                        }
+                    }
+                    sonst => {}
+                }
+            }
+            für j | 0..ego/eingabe/zeichen/länge
+            {
+                ego/CodeAnhängen(code; ego/eingabe/zeichen[N64(j)]; stil; stellen).
+            }
+        }
+        erg/geändert = code/länge != vorher.
+        wenn code/länge == vorher ∧ ¬erg/geändert { erg/geändert = unwahr. }
+        erg/vollständig = code/länge == stellen.
+        ## die Zellen
+        inhalt | Text = ego/KopiereText(code/AlsText()).
+        rb | D32 = 1,0.
+        k | Kastenstil = { /art = /Zeile; /quer = /Mitte; /abstand = 8,0; /kennung = id; /interaktiv = aktiv; /fokussierbar = aktiv }.
+        mit ego/Kasten(k)
+        {
+            für j | 0..stellen
+            {
+                nr | N64 = N64(j).
+                gefüllt | Bool = nr < inhalt/länge.
+                dran | Bool = fokus ∧ nr == inhalt/länge.
+                rand | Farbe = ego/Farbe(/Rahmen).
+                wenn gefüllt { rand = ego/Farbe(/RahmenStark). }
+                breite | D32 = 1,0.
+                wenn dran
+                {
+                    rand = ego/Farbe(/Fokusring).
+                    breite = 2,0.
+                }
+                fläche | Farbe = ego/Farbe(/Fläche).
+                schrift | Farbe = ego/Farbe(/Vordergrund).
+                wenn ¬aktiv
+                {
+                    rand = MitAlpha(rand; 0,5).
+                    fläche = ego/Farbe(/FlächeGedämpft).
+                    schrift = MitAlpha(schrift; 0,5).
+                }
+                zelle | Kastenstil = {
+                    /art = /Zeile; /haupt = /Mitte; /quer = /Mitte; /breite = /Punkt(40,0); /höhe = /Punkt(48,0);
+                    /dekor = { /füllung = fläche; /rand_farbe = rand; /rand_breite = breite; /radius = t/radius_steuerung }
+                }.
+                mit ego/Kasten(zelle)
+                {
+                    wenn gefüllt
+                    {
+                        zeichen | Text = inhalt/Teiltext(nr; nr + 1).
+                        wenn stil/maskiert { zeichen = »•«. }
+                        ego/Textblatt(zeichen; { /rolle = /Anzeige; /größe = t/text_groß + 6,0 }; schrift).
+                    }
+                }
+                wenn stil/gruppe > 0 ∧ (j + 1) % stil/gruppe == 0 ∧ nr + 1 < stellen { ego/Abstand(12,0). }
+            }
+        }
+        ergo erg.
+    }
+}
+
+## ---------------------------------------------------------------------------
+## Kombifeld
+## ---------------------------------------------------------------------------
+
+##* Beschreibung eines Kombifelds
+KombiStil || schablone
+{
+    ##* Standard: füllt die Breite (mindestens 160 Punkte)
+    breite | Maß.
+    größe | Steuergröße.
+    platzhalter | Text.
+    deaktiviert | Bool.
+    ##* So viele Vorschläge stehen höchstens in der Liste (0: acht)
+    max_zeilen | N32.
+}
+
+##* Der Zustand eines Kombifelds
+KombiZustand || schablone
+{
+    offen | Bool.
+    ##* Der hervorgehobene Vorschlag (-1: keiner)
+    markiert | G32.
+    maus_x, maus_y | D32.
+}
+
+impl Wieland
+{
+    ##* Ein Textfeld mit Vorschlägen: beim Tippen (und mit Runter) erscheint darunter die Liste der `optionen`, die den Text
+    ##* enthalten (ohne auf Groß- und Kleinschreibung der ASCII-Buchstaben zu achten). Hoch und Runter bewegen die
+    ##* Hervorhebung, Eingabetaste oder Klick übernehmen sie, Escape oder ein Klick daneben schließen. Der Text bleibt frei
+    ##* bearbeitbar. `geändert` meldet jede Änderung, `bestätigt` die Eingabetaste.
+    Kombifeld || (*ego; beschriftung | Text; optionen | []Text; text | *Textwirt; stil | KombiStil = {}) -> TextfeldErgebnis
+    {
+        t | *Farbtafel = ego/Maße().
+        id | Kennung = ego/Kennung(beschriftung).
+        menü | Kennung = ego/KennungAus(id; »menü«).
+        z | *KombiZustand = Zustand(ego; KombiZustand; ego/KennungAus(id; »kombi«)).
+        aktiv | Bool = ¬stil/deaktiviert.
+        r | TextfeldErgebnis = ego/Textfeld(beschriftung; text; {
+            /größe = stil/größe; /breite = stil/breite; /platzhalter = stil/platzhalter; /deaktiviert = stil/deaktiviert
+        }).
+        fokus | Bool = aktiv ∧ ego/HatFokus(id).
+        maximal | N64 = N64(stil/max_zeilen).
+        wenn maximal == 0 { maximal = 8. }
+        ## die Vorschläge: Nummern der passenden Möglichkeiten
+        treffer | Liste[N64] = Liste[N64]/Neu(&ego/arena).
+        für n | 0..optionen/länge
+        {
+            b | Beschriftung = Beschriftung/Von(optionen[N64(n)]).
+            wenn treffer/länge < maximal ∧ EnthältOhneGroß(b/anzeige; text/AlsText()) { treffer/Anhängen(N64(n)). }
+        }
+        anzahl | G32 = G32(treffer/länge).
+        wenn r/geändert
+        {
+            z/offen = wahr.
+            z/markiert = -1.
+        }
+        wenn fokus ∧ ¬z/offen ∧ ego/NimmTaste(/Runter)
+        {
+            z/offen = wahr.
+            z/markiert = 0.
+            z/maus_x = ego/MausX().
+            z/maus_y = ego/MausY().
+        }
+        gewählt | G32 = -1.
+        wenn z/offen
+        {
+            wenn ego/NimmTaste(/Escape) { z/offen = unwahr. }
+            wenn ego/NimmTaste(/Runter) ∧ z/markiert + 1 < anzahl { z/markiert += 1. }
+            wenn ego/NimmTaste(/Hoch) ∧ z/markiert > 0 { z/markiert -= 1. }
+            wenn r/bestätigt ∧ z/markiert >= 0 ∧ z/markiert < anzahl { gewählt = z/markiert. }
+            wenn ego/eingabe/drücke_links > 0
+            {
+                innen | Bool = unwahr.
+                weiche ego/Vorbild(id)
+                {
+                    /Etwas(m) => { wenn m/Enthält(ego/MausX(); ego/MausY()) { innen = wahr. } }
+                    /Nichts => {}
+                }
+                weiche ego/Vorbild(menü)
+                {
+                    /Etwas(m) => { wenn m/Enthält(ego/MausX(); ego/MausY()) { innen = wahr. } }
+                    /Nichts => {}
+                }
+                wenn ¬innen { z/offen = unwahr. }
+            }
+            wenn anzahl == 0 { z/offen = unwahr. }
+        }
+        ## die Liste, schwebend unter dem Feld
+        wenn z/offen
+        {
+            weiche ego/Vorbild(id)
+            {
+                /Etwas(a) =>
+                {
+                    zeile | D32 = t/höhe_klein.
+                    m | Kastenstil = {
+                        /art = /Spalte; /ebene = /Schwebend; /platz = /Unten; /anker = a; /anker_abstand = 4,0;
+                        /breite = /Punkt(Größte(a/breite; 120,0)); /innenabstand = 4,0; /interaktiv = wahr; /kennung = menü;
+                        /dekor = {
+                            /füllung = ego/Farbe(/FlächeErhöht); /rand_farbe = ego/Farbe(/RahmenLeise); /rand_breite = 1,0;
+                            /radius = t/radius_feld; /erhebung = /Schwebend
+                        }
+                    }.
+                    mit ego/Kasten(m)
+                    {
+                        mit ego/Kennungsbereich(beschriftung)
+                        {
+                            für n | 0..treffer/länge
+                            {
+                                nr | G32 = G32(n).
+                                opt | N64 = treffer[N64(n)].
+                                b | Beschriftung = Beschriftung/Von(optionen[opt]).
+                                rid | Kennung = ego/Kennung(optionen[opt]).
+                                ri | Interaktion = ego/Interagiere(rid).
+                                wenn ri/schwebt ∧ (ego/MausX() != z/maus_x ∨ ego/MausY() != z/maus_y) { z/markiert = nr. }
+                                füllung | Farbe = {}.
+                                wenn z/markiert == nr { füllung = ego/Farbe(/Schweben). }
+                                wenn ri/gedrückt { füllung = ego/Farbe(/Aktiv). }
+                                rk | Kastenstil = {
+                                    /art = /Zeile; /quer = /Mitte; /höhe = /Punkt(zeile); /innen = { /anfang = 10,0; /ende = 10,0 };
+                                    /kennung = rid; /interaktiv = wahr;
+                                    /dekor = { /füllung = füllung; /radius = t/radius_steuerung - 2,0 }
+                                }.
+                                mit ego/Kasten(rk)
+                                {
+                                    ego/Textblatt(b/anzeige; { /größe = t/text_körper; /ellipsis = wahr };
+                                                  ego/Farbe(/Vordergrund); { /breite = /Füllen }).
+                                }
+                                wenn ri/geklickt { gewählt = nr. }
+                            }
+                        }
+                    }
+                    ego/SetzeZeiger(/Hand).
+                }
+                /Nichts => {}
+            }
+            z/maus_x = ego/MausX().
+            z/maus_y = ego/MausY().
+        }
+        ## übernommen: der Text wird die Möglichkeit, der Cursor steht dahinter
+        wenn gewählt >= 0 ∧ gewählt < anzahl
+        {
+            b | Beschriftung = Beschriftung/Von(optionen[treffer[N64(gewählt)]]).
+            neu | Textwirt = Textwirt/Neu(&ego/arena).
+            neu/AnhängenText(b/anzeige).
+            text/Leeren().
+            text/AnhängenText(neu/AlsText()).
+            tz | *TextfeldZustand = Zustand(ego; TextfeldZustand; id).
+            tz/cursor = text/länge.
+            tz/anker = text/länge.
+            tz/art = 0.
+            z/offen = unwahr.
+            ego/FordereFokus(id).
+            r/geändert = wahr.
+        }
+        ergo r.
+    }
+}
+
+## ---------------------------------------------------------------------------
+## Mehrfachauswahl
+## ---------------------------------------------------------------------------
+
+impl Wieland
+{
+    ##* Ein Auswahlfeld, in dem mehrere Möglichkeiten gewählt sein können: `gewählt` hat für jede Möglichkeit ein `Bool`.
+    ##* Das Feld zeigt die gewählten Namen, durch Komma getrennt; die Liste bleibt beim Wählen offen (Escape, Klick daneben
+    ##* oder das Feld selbst schließen sie). Hoch und Runter bewegen die Hervorhebung, Eingabe- und Leertaste schalten sie.
+    ##* `wahr`, wenn sich eine Wahl geändert hat.
+    Mehrfachauswahl || (*ego; beschriftung | Text; optionen | []Text; gewählt | []Bool; stil | AuswahlStil = {}) -> Bool
+    {
+        erg | Bool = unwahr.
+        t | *Farbtafel = ego/Maße().
+        id | Kennung = ego/Kennung(beschriftung).
+        menü | Kennung = ego/KennungAus(id; »menü«).
+        z | *AuswahlZustand = Zustand(ego; AuswahlZustand; id).
+        anzahl | G32 = G32(optionen/länge).
+        aktiv | Bool = ¬stil/deaktiviert.
+        i | Interaktion = {}.
+        wenn aktiv { i = ego/Interagiere(id). }
+        wenn aktiv ∧ z/offen
+        {
+            wenn i/geklickt { z/offen = unwahr. }
+            sonst
+            {
+                wenn ego/NimmTaste(/Escape)
+                {
+                    z/offen = unwahr.
+                    ego/FordereFokus(id).
+                }
+                wenn ego/NimmTaste(/Runter) ∧ z/markiert + 1 < anzahl { z/markiert += 1. }
+                wenn ego/NimmTaste(/Hoch) ∧ z/markiert > 0 { z/markiert -= 1. }
+                wenn ego/NimmTaste(/Eingabe) ∨ ego/NimmTaste(/Leertaste)
+                {
+                    wenn z/markiert >= 0 ∧ z/markiert < anzahl ∧ N64(z/markiert) < gewählt/länge
+                    {
+                        gewählt[N64(z/markiert)] = ¬gewählt[N64(z/markiert)].
+                        erg = wahr.
+                    }
+                }
+                wenn ego/eingabe/drücke_links > 0
+                {
+                    innen | Bool = unwahr.
+                    weiche ego/Vorbild(menü)
+                    {
+                        /Etwas(m) => { innen = m/Enthält(ego/MausX(); ego/MausY()). }
+                        /Nichts => {}
+                    }
+                    wenn ¬innen ∧ ¬i/schwebt { z/offen = unwahr. }
+                }
+            }
+        }
+        sonst wenn aktiv
+        {
+            öffnen | Bool = i/geklickt.
+            wenn i/fokussiert ∧ (ego/NimmTaste(/Runter) ∨ ego/NimmTaste(/Eingabe) ∨ ego/NimmTaste(/Leertaste)) { öffnen = wahr. }
+            wenn öffnen
+            {
+                z/offen = wahr.
+                z/markiert = 0.
+                z/maus_x = ego/MausX().
+                z/maus_y = ego/MausY().
+            }
+        }
+        ## das Feld: die gewählten Namen
+        zusammen | Textwirt = Textwirt/Neu(&ego/arena).
+        für n | 0..optionen/länge
+        {
+            wenn N64(n) < gewählt/länge ∧ gewählt[N64(n)]
+            {
+                wenn zusammen/länge > 0 { zusammen/AnhängenText(», «). }
+                b | Beschriftung = Beschriftung/Von(optionen[N64(n)]).
+                zusammen/AnhängenText(b/anzeige).
+            }
+        }
+        h | D32 = ego/Schweben(id; i/schwebt).
+        fläche | Farbe = FarbeMischen(ego/Farbe(/Fläche); ego/Farbe(/FlächeGedämpft); h).
+        rand | Farbe = ego/Farbe(/Rahmen).
+        rb | D32 = 1,0.
+        wenn z/offen { rand = ego/Farbe(/Akzent). }
+        wenn i/fokus_sichtbar
+        {
+            rand = ego/Farbe(/Fokusring).
+            rb = 2,0.
+        }
+        schrift | Farbe = ego/Farbe(/Vordergrund).
+        zeichen | Farbe = ego/Farbe(/TextGedämpft).
+        anzeige | Text = zusammen/AlsText().
+        wenn anzeige/länge == 0
+        {
+            anzeige = stil/platzhalter.
+            schrift = ego/Farbe(/TextGedämpft).
+        }
+        wenn ¬aktiv
+        {
+            fläche = MitAlpha(fläche; 0,5).
+            rand = MitAlpha(rand; 0,5).
+            schrift = MitAlpha(schrift; 0,5).
+            zeichen = MitAlpha(zeichen; 0,5).
+        }
+        k | Kastenstil = {
+            /art = /Zeile; /quer = /Mitte; /breite = stil/breite; /höhe = /Punkt(SteuerHöhe(stil/größe; t));
+            /innen = { /anfang = 12,0; /ende = 10,0 }; /abstand = 8,0;
+            /kennung = id; /interaktiv = aktiv; /fokussierbar = aktiv;
+            /dekor = { /füllung = fläche; /rand_farbe = rand; /rand_breite = rb; /radius = t/radius_steuerung }
+        }.
+        wenn MaßArt(k/breite) == 0 { k/min_breite = 160,0. }
+        mit ego/Kasten(k)
+        {
+            ego/Textblatt(anzeige; { /rolle = /Mittel; /größe = SteuerSchrift(stil/größe; t); /ellipsis = wahr }; schrift;
+                          { /breite = /Füllen }).
+            ego/Symbolblatt(/WinkelObenUnten; 16,0; zeichen).
+        }
+        ## die Liste, schwebend unter dem Feld
+        wenn z/offen
+        {
+            weiche ego/Vorbild(id)
+            {
+                /Etwas(a) =>
+                {
+                    zeile | D32 = t/höhe_klein.
+                    m | Kastenstil = {
+                        /art = /Spalte; /ebene = /Schwebend; /platz = /Unten; /anker = a; /anker_abstand = 4,0;
+                        /breite = /Punkt(Größte(a/breite; 160,0)); /innenabstand = 4,0; /modal = wahr; /interaktiv = wahr;
+                        /kennung = menü;
+                        /dekor = {
+                            /füllung = ego/Farbe(/FlächeErhöht); /rand_farbe = ego/Farbe(/RahmenLeise); /rand_breite = 1,0;
+                            /radius = t/radius_feld; /erhebung = /Schwebend
+                        }
+                    }.
+                    mit ego/Kasten(m)
+                    {
+                        mit ego/Kennungsbereich(beschriftung)
+                        {
+                            für n | 0..optionen/länge
+                            {
+                                nr | G32 = G32(n).
+                                b | Beschriftung = Beschriftung/Von(optionen[N64(n)]).
+                                rid | Kennung = ego/Kennung(optionen[N64(n)]).
+                                ri | Interaktion = ego/Interagiere(rid).
+                                wenn ri/schwebt ∧ (ego/MausX() != z/maus_x ∨ ego/MausY() != z/maus_y) { z/markiert = nr. }
+                                an | Bool = unwahr.
+                                wenn N64(n) < gewählt/länge { an = gewählt[N64(n)]. }
+                                füllung | Farbe = {}.
+                                wenn z/markiert == nr { füllung = ego/Farbe(/Schweben). }
+                                wenn ri/gedrückt { füllung = ego/Farbe(/Aktiv). }
+                                r | Kastenstil = {
+                                    /art = /Zeile; /quer = /Mitte; /höhe = /Punkt(zeile); /innen = { /anfang = 10,0; /ende = 10,0 };
+                                    /abstand = 8,0; /kennung = rid; /interaktiv = wahr;
+                                    /dekor = { /füllung = füllung; /radius = t/radius_steuerung - 2,0 }
+                                }.
+                                mit ego/Kasten(r)
+                                {
+                                    kasten_füllung | Farbe = ego/Farbe(/Fläche).
+                                    kasten_rand | Farbe = ego/Farbe(/RahmenStark).
+                                    wenn an
+                                    {
+                                        kasten_füllung = ego/Farbe(/SteuerAktiv).
+                                        kasten_rand = ego/Farbe(/SteuerAktiv).
+                                    }
+                                    kk | Kastenstil = {
+                                        /art = /Zeile; /haupt = /Mitte; /quer = /Mitte; /breite = /Punkt(16,0); /höhe = /Punkt(16,0);
+                                        /dekor = { /füllung = kasten_füllung; /rand_farbe = kasten_rand; /rand_breite = 1,5; /radius = 4,0 }
+                                    }.
+                                    mit ego/Kasten(kk)
+                                    {
+                                        wenn an { ego/Symbolblatt(/Haken; 11,0; ego/Farbe(/SteuerZeichen)). }
+                                    }
+                                    ego/Textblatt(b/anzeige; { /größe = t/text_körper; /ellipsis = wahr };
+                                                  ego/Farbe(/Vordergrund); { /breite = /Füllen }).
+                                }
+                                wenn ri/geklickt ∧ N64(n) < gewählt/länge
+                                {
+                                    gewählt[N64(n)] = ¬an.
+                                    z/markiert = nr.
+                                    erg = wahr.
+                                }
+                            }
+                        }
+                    }
+                    ego/SetzeZeiger(/Hand).
+                }
+                /Nichts => {}
+            }
+            z/maus_x = ego/MausX().
+            z/maus_y = ego/MausY().
+        }
+        ergo erg.
+    }
+}

@@ -1,0 +1,141 @@
+## Beispielprogramm: std/wieland — erweiterte Eingaben ohne Fenster bedienen
+## Aufruf: e/sss d/beispiel_wieland_eingaben.sss
+##
+## Ein Bestellformular aus Zahlenfeld, Währungsfeld, Schlagwortfeld, Einmalcode und Bewertung. Weil der Kern von Wieland
+## kein Fenster kennt, speist das Programm die Eingaben selbst ein: Klicks und getippter Text. Was die Komponenten
+## zurückmelden, wird ausgegeben. In einem Fenster (`WielandAnwendung`) sähen dieselben Aufrufe genauso aus. Die Wähler
+## mit Menü (`Datumswähler`, `Zeitwähler`, `Farbwähler` …) brauchen mehr Speicher, als diese feste Arena hergibt; sie
+## stehen in `t/stdlib/wieland_datum.sss`.
+
+#lade "std/wieland.sss"
+#lade "std/grafik/software.sss"
+
+BREITE || 480,0.
+HÖHE   || 360,0.
+
+##* Was das Formular dem Programm gehört
+Bestellung || schablone
+{
+    menge | D64.
+    preis | G64.
+    schlagwörter | Liste[Textwirt].
+    code | Textwirt.
+    note | D32.
+}
+
+##* Ein Einzelbild des Formulars
+Bauen || (ui | *Wieland; b | *Bestellung)
+{
+    mit ui/Einzelbild(BREITE; HÖHE; 1,0; 0,016)
+    {
+        mit ui/Spalte({ /breite = /Füllen; /höhe = /Füllen; /innenabstand = 12,0; /abstand = 8,0; /quer = /Anfang })
+        {
+            ui/Zahlenfeld(»Menge##menge«; &b/menge; { /klein = 1,0; /groß = 99,0; /breite = /Punkt(180,0) }).
+            ui/Währungsfeld(»Preis##preis«; &b/preis; { /breite = /Punkt(180,0) }).
+            ui/Schlagwortfeld(»Hinweise##hinweise«; &b/schlagwörter; { /breite = /Punkt(300,0) }).
+            ui/Einmalcode(»Code##code«; &b/code; { /stellen = 4; /gruppe = 2 }).
+            ui/Bewertung(»Note##note«; &b/note).
+        }
+    }
+}
+
+##* Ein Klick in die Mitte der Fläche, die die Komponente im vorigen Einzelbild hatte
+Klick || (ui | *Wieland; kennung | Kennung)
+{
+    weiche ui/Vorbild(kennung)
+    {
+        /Etwas(r) =>
+        {
+            ui/MausTaste(/Links; wahr; r/x + r/breite * 0,5; r/y + r/höhe * 0,5).
+            ui/MausTaste(/Links; unwahr; r/x + r/breite * 0,5; r/y + r/höhe * 0,5).
+        }
+        /Nichts => {}
+    }
+}
+
+Tippe || (ui | *Wieland; text | Text)
+{
+    für c | 0..text/länge
+    {
+        ui/TextEingabe(Zeichen(text/daten[N64(c)])).
+    }
+}
+
+Ausführen || () -> G32
+{
+    ## Ohne Haldenwirt (so läuft das Beispiel auch in WebAssembly): eine feste Arena für alles
+    speicher | [917504]N8.
+    arena | Arenawirt = Arenawirt/Neu(speicher).
+    mit umgebung/speicherwirt = &arena
+    {
+        einheit | Softwaregrafikeinheit = Softwaregrafikeinheit/Neu().
+        final einheit/Freigeben().
+        satz; f |= Schriftsatz/Neu(&einheit).
+        wenn f/IstNio() { ergo 1. }
+        final satz/Freigeben().
+        satz/seitengröße = 64.
+        ui; g |= Wieland/Neu().
+        wenn g/IstNio() { ergo 2. }
+        final ui/Freigeben().
+        ui/SetzeSchriften(&satz).
+
+        b | Bestellung = { /menge = 2,0; /preis = 1999 }.
+        b/schlagwörter = Liste[Textwirt]/Neu().
+        final SchlagwörterFreigeben(&b/schlagwörter).
+        b/code = Textwirt/Neu().
+        final b/code/Freigeben().
+
+        ## Zwei Einzelbilder, damit jede Komponente ihr Rechteck kennt, dann bedient das Programm sie
+        Bauen(&ui; &b).
+        Bauen(&ui; &b).
+
+        ## Menge: das Plus erhöht um eins, Tippen ersetzt (mit Strg+A die Auswahl) und wird in 1 bis 99 gehalten
+        plus | Kennung = 0.
+        mit ui/Kennungsbereich(»Menge##menge«) { plus = ui/Kennung(»mehr«). }
+        Klick(&ui; plus).
+        Bauen(&ui; &b).
+        #ausgabe b/menge
+
+        ## Preis in Euro und Cent: 24,50 sind 2450 Cent
+        Klick(&ui; ui/Kennung(»Preis##preis«)).
+        Bauen(&ui; &b).
+        ui/TasteGedrückt({ /taste = /A; /strg = wahr }).
+        Bauen(&ui; &b).
+        Tippe(&ui; »24,5«).
+        Bauen(&ui; &b).
+        #ausgabe b/preis
+
+        ## Schlagwörter: ein Komma schließt ein Wort ab
+        mit ui/Kennungsbereich(»Hinweise##hinweise«) { Klick(&ui; ui/Kennung(»eingabe«)). }
+        Bauen(&ui; &b).
+        Tippe(&ui; »zerbrechlich,eilig,«).
+        Bauen(&ui; &b).
+        #ausgabe b/schlagwörter/länge
+        #ausgabe b/schlagwörter[0]/AlsText()
+
+        ## Einmalcode: Buchstaben nimmt er nicht an, mehr als vier Stellen auch nicht
+        Klick(&ui; ui/Kennung(»Code##code«)).
+        Bauen(&ui; &b).
+        Tippe(&ui; »7x319«).
+        Bauen(&ui; &b).
+        #ausgabe b/code/AlsText()
+
+        ## Bewertung: ein Klick auf den vierten Stern
+        weiche ui/Vorbild(ui/Kennung(»Note##note«))
+        {
+            /Etwas(r) =>
+            {
+                x | D32 = r/x + 2,0 + 3,0 * 24,0 + 10,0.
+                y | D32 = r/y + 12,0.
+                ui/MausBewegt(x; y).
+                Bauen(&ui; &b).
+                ui/MausTaste(/Links; wahr; x; y).
+                ui/MausTaste(/Links; unwahr; x; y).
+                Bauen(&ui; &b).
+            }
+            /Nichts => {}
+        }
+        #ausgabe b/note
+    }
+    ergo 0.
+}

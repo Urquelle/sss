@@ -281,8 +281,23 @@ impl AnwendungsZustand
                 ego/ui/Ereignis(*e).
                 wenn da { ego/SystemPrüfen(). }
             }
+            /AblageÜber { /x = x; /y = y } => { ego/ui/AblageÜber(D32(x); D32(y)). }
+            /AblageVerlassen => { ego/ui/AblageVerlassen(). }
+            /Abgelegt(a) => { ego/Ablegen(a). }
             sonst => { ego/ui/Ereignis(*e). }
         }
+    }
+
+    ## Gibt die abgelegten Dateien an die Ablagefläche weiter; die Pfade gelten nur während dieses Aufrufs
+    Ablegen || (*ego; a | Ablageereignis)
+    {
+        pfade | Liste[Text] = {}.
+        final pfade/Freigeben().
+        für i | 0..a/anzahl
+        {
+            wenn pfade/VersucheAnhängen(ego/fenster/AbgelegterPfad(a; i))/IstNio() { ergo. }
+        }
+        ego/ui/Ablegen(D32(a/x); D32(a/y); pfade/Sicht()).
     }
 
     ## Wartet, bis ein Einzelbild nötig ist, und speist dabei alle Ereignisse ein

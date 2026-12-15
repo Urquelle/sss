@@ -223,6 +223,53 @@ mit d |= ui/Dialog(»Delete?##dlg«; &offen)
 }
 ```
 
+## Extended inputs and pickers
+
+Seventeen more components follow the same pattern: a pointer to your value goes in, `wahr` comes out when the user
+changed it in this frame, the label is the id, and everything works with the keyboard.
+
+| Component | Your value | Notes |
+|---|---|---|
+| `Textbereich` | `*Textwirt` | Multi-line text with word wrap. `Hoch` and `Runter` keep the column, `BildAuf` and `BildAb` page, `Pos1` and `Ende` go to the line ends, the wheel scrolls. Cursor, selection, clipboard and undo work as in `Textfeld` |
+| `Zahlenfeld` | `*D64` | A text field that only takes numbers, with `klein`, `groß`, `nachkomma`, arrow keys and plus/minus buttons (`Umschalt`: ten times as much), an optional `einheit` |
+| `Währungsfeld` | `*G64` | The amount in the smallest unit (cents), shown and typed in the main currency: no floating-point error in a price |
+| `Schlagwortfeld` | `*Liste[Textwirt]` | Tags with a cross. A comma or `Eingabe` closes a word, `Rücktaste` in the empty field takes the last tag back. You own the words (`SchlagwörterFreigeben`) |
+| `Einmalcode` | `*Textwirt` | One cell per digit (`stellen`, `gruppe`, `maskiert`), `Strg+V` pastes. The result says `vollständig` |
+| `Kombifeld` | `*Textwirt` | A text field with a list of matching `optionen` while you type; the text stays free |
+| `Mehrfachauswahl` | `[]Bool` | A select with a check per row; the list stays open while you choose |
+| `Datumswähler` | `*Datum` | A calendar menu: month arrows, weeks from Monday, `heute` outlined, `klein` and `groß` lock days; arrows, `BildAuf`, `BildAb` and `Eingabe` on the keyboard |
+| `Zeitraumwähler` | two `*Datum` | The first click sets the start, the second the end (swapped if earlier), with a preview up to the pointer |
+| `Zeitwähler` | `*Uhrzeit` | A grid of hours and minutes (`minuten_schritt`); closed, `Hoch` and `Runter` change the minutes |
+| `Farbwähler` | `*Farbe` | A field of saturation and brightness, a hue band, eight swatches and `#RRGGBB`; it keeps the hue of a gray and the alpha |
+| `Emojiwähler` | `*Textwirt` | A grid of emojis in five categories. The embedded fonts have none: add an emoji font with `FügeErsatzschriftHinzu` |
+| `Drehregler` | `*D32` | A knob: drag (with `Umschalt` finer), wheel, arrows, double click for the default |
+| `Fader` | `*D32` | A vertical slider with a handle |
+| `Bewertung` | `*D32` | Stars with a preview on hover, `halbe`, `schreibgeschützt`; the same star again clears it |
+| `Kürzelrekorder` | `*Tastenkürzel` | Records the next key combination; `Escape` cancels, `Rücktaste` clears |
+| `Ablagefläche` | none | A drop zone. The host reports files with `Wieland/Ablegen`; the paths live for one frame (`AbgelegtePfade`). `WielandAnwendung` does this for files dropped on its window; on Windows the zone only reacts when the files are dropped, on X11 also while they hover |
+
+```sss fragment
+menge | D64 = 3,0.
+preis | G64 = 1999.                       ## cents
+termin | Datum = { /jahr = 2026; /monat = 12; /tag = 24 }.
+farbe | Farbe = Hex(3447003).
+
+ui/Zahlenfeld(»Quantity##menge«; &menge; { /klein = 1,0; /groß = 99,0 }).
+ui/Währungsfeld(»Price##preis«; &preis; { /einheit = »€« }).
+ui/Datumswähler(»Delivery##termin«; &termin; { /heute = { /jahr = 2026; /monat = 12; /tag = 15 } }).
+ui/Farbwähler(»Color##farbe«; &farbe).
+```
+
+The core knows no clock, so the date pickers take today's date from you (`DatumStil/heute`; with
+`DatumVonUnixSekunden(Zeitpunkt/Jetzt()/UnixSekunden())` you get it from the system). `Datum` and `Uhrzeit` come with
+`TageSeit1970`, `DatumVonTagen`, `Wochentag`, `DatumPlusMonate`, `TageImMonat` and `IstSchaltjahr`.
+
+`Textfeld` got two style fields on the way: `filter` (`Texteingabe`: `Alles`, `Ziffern`, `Ganzzahl`, `Dezimal`) and
+`rahmenlos` for a field that sits inside a frame of your own. The window system does not report dropped files yet, so
+`WielandAnwendung` cannot feed the drop zone with real files; its click works.
+
+The runnable example `d/beispiel_wieland_eingaben.sss` operates an order form without a window.
+
 ## The app shell
 
 `WielandAnwendung` connects the core with a `Fenster` and a `Grafikeinheit` and runs the whole loop. On Windows it

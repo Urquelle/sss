@@ -41,6 +41,77 @@ FensterMelde || (z | *FensterZustand; ereignis | Ereignis)
     z/ereignisse/SchiebeHinten(ereignis).
 }
 
+## Der Wert einer Hexziffer, sonst 255
+FensterHexWert || (c | N8) -> N32
+{
+    wenn c >= 48 ∧ c <= 57 { ergo N32(c) - 48. }
+    wenn c >= 97 ∧ c <= 102 { ergo N32(c) - 87. }
+    wenn c >= 65 ∧ c <= 70 { ergo N32(c) - 55. }
+    ergo 255.
+}
+
+## Ob `zeile` mit `muster` beginnt, ohne auf Groß- und Kleinschreibung zu achten (ASCII)
+FensterBeginntMit || (zeile | []N8; muster | Text) -> Bool
+{
+    wenn zeile/länge < muster/länge { ergo unwahr. }
+    für i | 0..muster/länge
+    {
+        a | N8 = zeile[i].
+        wenn a >= 65 ∧ a <= 90 { a += 32. }
+        wenn a != muster/daten[i] { ergo unwahr. }
+    }
+    ergo wahr.
+}
+
+## Liest eine `text/uri-list` (RFC 2483: eine Adresse je Zeile, `#` leitet einen Kommentar ein) und hängt den
+## Pfad jeder `file:`-Adresse des eigenen Rechners (kein Rechner oder `localhost`) mit aufgelöstem `%XX` und
+## einem Nullbyte an `z/ablage`. Gibt die Anzahl der angehängten Pfade zurück.
+FensterUriListe || (z | *FensterZustand; liste | []N8) -> N64
+{
+    anzahl | N64 = 0.
+    kopf | Text = »file://«.
+    lokal | Text = »localhost«.
+    i | N64 = 0.
+    solange i < liste/länge
+    {
+        ende | N64 = i.
+        solange ende < liste/länge ∧ liste[ende] != 10 ∧ liste[ende] != 13 { ende += 1. }
+        zeile | []N8 = { /daten = liste/daten + i; /länge = ende - i }.
+        i = ende + 1.
+        wenn zeile/länge == 0 ∨ zeile[0] == 35 ∨ ¬FensterBeginntMit(zeile; kopf) { weiter. }
+        ## Der Rechner steht zwischen »file://« und dem nächsten Schrägstrich
+        pfad | N64 = kopf/länge.
+        solange pfad < zeile/länge ∧ zeile[pfad] != 47 { pfad += 1. }
+        wenn pfad >= zeile/länge { weiter. }
+        rechner | []N8 = { /daten = zeile/daten + kopf/länge; /länge = pfad - kopf/länge }.
+        wenn rechner/länge > 0 ∧ (rechner/länge != lokal/länge ∨ ¬FensterBeginntMit(rechner; lokal)) { weiter. }
+        vorher | N64 = z/ablage/länge.
+        gut | Bool = wahr.
+        k | N64 = pfad.
+        solange k < zeile/länge ∧ gut
+        {
+            b | N8 = zeile[k].
+            wenn b == 37 ∧ k + 2 < zeile/länge
+            {
+                hoch | N32 = FensterHexWert(zeile[k + 1]).
+                tief | N32 = FensterHexWert(zeile[k + 2]).
+                wenn hoch < 16 ∧ tief < 16
+                {
+                    b = N8(hoch * 16 + tief).
+                    k += 2.
+                }
+            }
+            ## Ein Nullbyte im Pfad bräche ihn ab
+            wenn b == 0 ∨ z/ablage/VersucheAnhängen(b)/IstNio() { gut = unwahr. }
+            k += 1.
+        }
+        wenn gut ∧ z/ablage/VersucheAnhängen(0)/IstNio() { gut = unwahr. }
+        wenn gut { anzahl += 1. }
+        sonst { z/ablage/länge = vorher. }
+    }
+    ergo anzahl.
+}
+
 #wenn BETRIEBSSYSTEM == /Windows
 {
     ## Aufbau wie in C (x64)
@@ -150,6 +221,14 @@ FensterMelde || (z | *FensterZustand; ereignis | Ereignis)
                               bits | [*]Farbe; kopf | *FensterBildkopf; farbart | N32; verknüpfung | N32) -> G32.
     }
 
+    FensterShell || fremd »shell32«
+    {
+        DragAcceptFiles || (hwnd | [*]N8; an | G32).
+        DragQueryFileW  || (ablage | [*]N8; nummer | N32; puffer | Option[[*]N16]; länge | N32) -> N32.
+        DragQueryPoint  || (ablage | [*]N8; punkt | *FensterPunkt) -> G32.
+        DragFinish      || (ablage | [*]N8).
+    }
+
     FensterKern || fremd »kernel32«
     {
         GetModuleHandleW || (name | Option[[*]N16]) -> Option[[*]N8].
@@ -253,6 +332,7 @@ FensterMelde || (z | *FensterZustand; ereignis | Ereignis)
                 z/nächstes = fenster_erstes.
                 fenster_erstes = /Etwas(z).
                 FensterOs/SetWindowLongPtrW(hwnd; -4; FensterProzedur).
+                FensterShell/DragAcceptFiles(hwnd; 1).
 
                 r | FensterRechteck = { /rechts = G32(breite); /unten = G32(höhe) }.
                 FensterOs/AdjustWindowRectExForDpi(&r; stil; 0; 0; FensterOs/GetDpiForWindow(hwnd)).
@@ -747,6 +827,15 @@ FensterMelde || (z | *FensterZustand; ereignis | Ereignis)
                 FensterMaleInKontext(z; hwnd; wparam).
                 ergo wahr; 0.
             }
+            563 =>   ## WM_DROPFILES
+            {
+                weiche FensterAusZahl(wparam)
+                {
+                    /Nichts      => {}
+                    /Etwas(ablage) => { FensterAblage(z; ablage). }
+                }
+                ergo wahr; 0.
+            }
             256 => { FensterMelde(z; /TasteGedrückt(FensterTastendruck(wparam; lparam))). ergo wahr; 0. }
             257 => { FensterMelde(z; /TasteLosgelassen(FensterTastendruck(wparam; lparam))). ergo wahr; 0. }
             ## Mit Alt: melden und weiterreichen, damit Alt+F4 schließt
@@ -816,6 +905,49 @@ FensterMelde || (z | *FensterZustand; ereignis | Ereignis)
     FensterAdresse || fremd »kernel32«
     {
         RtlMoveMemory || (ziel | *FensterRechteck; quelle | N64; bytes | N64).
+    }
+
+    ## WM_DROPFILES bringt die Ablage (HDROP) als Zahl
+    FensterAusZahl || (wert | N64) -> Option[[*]N8]
+    {
+        kennung | Option[[*]N8] = /Nichts.
+        quelle | N64 = wert.
+        FensterMalKontext/RtlMoveMemory(&kennung; &quelle; 8).
+        ergo kennung.
+    }
+
+    ## Hängt die Pfade der Ablage UTF-8 und mit Nullbyte an `z/ablage` und meldet sie
+    FensterAblage || (z | *FensterZustand; ablage | [*]N8)
+    {
+        punkt | FensterPunkt = {}.
+        FensterShell/DragQueryPoint(ablage; &punkt).
+        ## 0xFFFFFFFF: nur die Anzahl der Dateien
+        anzahl | N32 = FensterShell/DragQueryFileW(ablage; 4294967295; /Nichts; 0).
+        versatz | N64 = z/ablage/länge.
+        gemeldet | N64 = 0.
+        für i | 0..N64(anzahl)
+        {
+            länge | N32 = FensterShell/DragQueryFileW(ablage; N32(i); /Nichts; 0).
+            wenn länge == 0 { weiter. }
+            weit | Liste[N16] = {}.
+            final weit/Freigeben().
+            wenn weit/VersucheReserviere(N64(länge) + 1)/IstNio() { weiter. }
+            für k | 0..N64(länge) + 1 { weit/Anhängen(0). }
+            einheiten | []N16 = weit/Sicht().
+            FensterShell/DragQueryFileW(ablage; N32(i); /Etwas(einheiten/daten); länge + 1).
+            pfad | Textwirt = {}.
+            final pfad/Freigeben().
+            wenn OsVonWeit(einheiten/daten; N64(länge); &pfad)/IstNio() { weiter. }
+            wenn pfad/länge == 0 { weiter. }
+            text | Text = pfad/AlsText().
+            roh | []N8 = { /daten = text/daten; /länge = text/länge }.
+            wenn z/ablage/VersucheAnhängenAlle(roh)/IstNio() { weiter. }
+            wenn z/ablage/VersucheAnhängen(0)/IstNio() { weiter. }
+            gemeldet += 1.
+        }
+        FensterShell/DragFinish(ablage).
+        wenn gemeldet == 0 { ergo. }
+        FensterMelde(z; /Abgelegt({ /x = punkt/x; /y = punkt/y; /anzahl = gemeldet; /versatz = versatz })).
     }
 
     FensterMaleInKontext || (z | *FensterZustand; hwnd | [*]N8; wert | N64)

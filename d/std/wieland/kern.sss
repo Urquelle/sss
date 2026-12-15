@@ -357,6 +357,13 @@ Wieland || schablone
     zwischenablage_aus | Textwirt.
     zwischenablage_ein | Textwirt.
     wünsche | Wünsche.
+    ##* Dateien, die die Schale zwischen zwei Einzelbildern abgelegt hat (`Ablegen`), samt Stelle; sie leben ein Einzelbild
+    ablage | Liste[Textwirt].
+    ablage_da | Bool.
+    ablage_x, ablage_y | D32.
+    ##* Dateien schweben über dem Fenster (`AblageÜber`)
+    ablage_über | Bool.
+    ablage_über_x, ablage_über_y | D32.
 
     ## Zeichnen: was `BeendeEinzelbild` aus dem angeordneten Baum macht
     zeichner | Zeichner.
@@ -379,6 +386,9 @@ Wieland || schablone
     schwebt, aktiv, fokus | Kennung.
     klick, doppelklick, rechtsklick | Kennung.
     fokus_sichtbar | Bool.
+    ##* `FordereFokus` lief in diesem Einzelbild: der Fokus bleibt bis zum nächsten, auch wenn das Ziel unter einer modalen
+    ##* Ebene liegt, die in diesem Einzelbild noch stand (ein Menü, das sich gerade schloss)
+    fokus_gefordert | Bool.
     halte_links | Bool.
     ## Druckpunkt und Zeit des letzten Klicks für Ziehen und Doppelklick
     druck_x, druck_y | D32.
@@ -416,6 +426,7 @@ impl Wieland
         erg/fokus_reihe_vorher = Liste[Kennung]/Neu(wirt).
         erg/eingabe/tasten = Liste[Tastenereignis]/Neu(wirt).
         erg/eingabe/zeichen = Liste[Zeichen]/Neu(wirt).
+        erg/ablage = Liste[Textwirt]/Neu(wirt).
         erg/zwischenablage_aus = Textwirt/Neu(wirt).
         erg/zwischenablage_ein = Textwirt/Neu(wirt).
         erg/zeichner/liste = Zeichenliste/Neu(wirt).
@@ -457,6 +468,8 @@ impl Wieland
         ego/fokus_reihe_vorher/Freigeben().
         ego/eingabe/tasten/Freigeben().
         ego/eingabe/zeichen/Freigeben().
+        ego/AblageLeeren().
+        ego/ablage/Freigeben().
         ego/zwischenablage_aus/Freigeben().
         ego/zwischenablage_ein/Freigeben().
         ego/anordnung/Freigeben().
@@ -706,6 +719,7 @@ impl Wieland
         ego/eingabe/tasten/länge = 0.
         ego/eingabe/zeichen/länge = 0.
         ego/zwischenablage_ein/Leeren().
+        ego/AblageLeeren().
         ## Weckzeit
         wenn ego/animiert { ego/wünsche/weck_in = 0,0. }
         sonst wenn ego/weck >= 0,0 { ego/wünsche/weck_in = ego/weck. }
@@ -990,8 +1004,9 @@ impl Wieland
             {
                 wenn ego/fokus_reihe_vorher[N64(i)] == ego/fokus { da = wahr. }
             }
-            wenn ¬da ∧ ego/fokus_reihe_vorher/länge > 0 { ego/fokus = 0. }
+            wenn ¬da ∧ ¬ego/fokus_gefordert ∧ ego/fokus_reihe_vorher/länge > 0 { ego/fokus = 0. }
         }
+        ego/fokus_gefordert = unwahr.
     }
 
     SammleKnoten || (*ego; i | N32)
@@ -1123,6 +1138,7 @@ impl Wieland
     {
         ego/fokus = kennung.
         ego/fokus_sichtbar = wahr.
+        ego/fokus_gefordert = wahr.
     }
 
     MausX || (*ego) -> D32 { ergo ego/eingabe/x. }

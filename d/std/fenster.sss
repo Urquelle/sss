@@ -97,6 +97,17 @@ Radereignis || schablone
     x, y   | G32.
 }
 
+##* Dateien, die der Benutzer aus einem anderen Programm auf die Fläche gelegt hat. Die Pfade (UTF-8) bleiben
+##* im Fenster: `Fenster/AbgelegterPfad(ablage; i)` liefert den `i`-ten, bis zum nächsten Aufruf von
+##* `NächstesEreignis` mit leerer Warteschlange.
+Ablageereignis || schablone
+{
+    ##* Stelle des Zeigers in der Fensterfläche
+    x, y    | G32.
+    anzahl  | N64.
+    versatz | N64.   ## Anfang der Pfade in `FensterZustand/ablage`
+}
+
 Ereignis || variante
 {
     Keines.
@@ -117,6 +128,14 @@ Ereignis || variante
     ##* Neuer Faktor von `Skalierung()`, etwa weil das Fenster auf einen Bildschirm mit anderer
     ##* Skalierung gezogen wurde; `GrößeGeändert` folgt gegebenenfalls getrennt
     SkalierungGeändert | D32.
+    ##* Dateien schweben bei (`x`; `y`) über der Fläche und sind noch nicht losgelassen. Nur X11 meldet das;
+    ##* Windows sagt erst beim Loslassen etwas (`Abgelegt`).
+    AblageÜber      | { x | G32. y | G32. }.
+    ##* Die schwebenden Dateien haben die Fläche verlassen, ohne abgelegt zu werden. Ein `Abgelegt` beendet das
+    ##* Schweben von selbst.
+    AblageVerlassen.
+    ##* Dateien wurden auf die Fläche gelegt
+    Abgelegt        | Ablageereignis.
 }
 
 ##* Was eine Grafikeinheit braucht, um in das Fenster zu zeichnen
@@ -133,6 +152,7 @@ FensterZustand || schablone
     nächstes    | Option[*FensterZustand].
     kennung     | Oberflächenkennung.
     ereignisse  | Ring[Ereignis].
+    ablage      | Liste[N8].      ## Pfade abgelegter Dateien, je mit Nullbyte am Ende
     bild        | Liste[Farbe].   ## Kopie des gezeigten Bildes zum Nachzeichnen
     bild_breite | N64.
     bild_höhe   | N64.
@@ -180,6 +200,7 @@ impl Fenster
             {
                 z/wirt = /Etwas(wirt).
                 z/ereignisse = Ring[Ereignis]/Neu(wirt).
+                z/ablage = Liste[N8]/Neu(wirt).
                 z/bild = Liste[Farbe]/Neu(wirt).
                 z/skaliert = Liste[N32]/Neu(wirt).
                 z/offen = wahr.
@@ -187,6 +208,7 @@ impl Fenster
                 wenn geöffnet/IstNio()
                 {
                     z/ereignisse/Freigeben().
+                    z/ablage/Freigeben().
                     Freigeben(z; wirt).
                     ergo leer; geöffnet.
                 }
@@ -225,7 +247,12 @@ impl Fenster
             /Nichts   => { ergo unwahr. }
             /Etwas(z) =>
             {
-                wenn z/ereignisse/IstLeer() { FensterOsAbholen(). }
+                ## Was alles abgeholt wurde, ist erledigt: die Pfade der Ablagen gelten nicht länger
+                wenn z/ereignisse/IstLeer()
+                {
+                    z/ablage/Leeren().
+                    FensterOsAbholen().
+                }
                 weiche z/ereignisse/NimmVorne()
                 {
                     /Nichts   => { ergo unwahr. }
@@ -238,6 +265,32 @@ impl Fenster
             }
         }
         ergo unwahr.
+    }
+
+    ##* Der `i`-te Pfad (UTF-8) einer Ablage, leer ohne Fenster oder für ein `i` hinter der letzten Datei.
+    ##* Er gilt, bis `NächstesEreignis` mit leerer Warteschlange aufgerufen wird; wer ihn behalten will, kopiert ihn.
+    AbgelegterPfad || (*ego; ablage | Ablageereignis; i | N64) -> Text
+    {
+        weiche ego/zustand
+        {
+            /Nichts   => { ergo »«. }
+            /Etwas(z) =>
+            {
+                wenn i >= ablage/anzahl { ergo »«. }
+                roh | []N8 = z/ablage/Sicht().
+                start | N64 = ablage/versatz.
+                für k | 0..i
+                {
+                    solange start < roh/länge ∧ roh[start] != 0 { start += 1. }
+                    start += 1.
+                }
+                ende | N64 = start.
+                solange ende < roh/länge ∧ roh[ende] != 0 { ende += 1. }
+                wenn start > ende ∨ ende > roh/länge { ergo »«. }
+                ergo { /daten = roh/daten + start; /länge = ende - start }.
+            }
+        }
+        ergo »«.
     }
 
     ##* Wartet auf das nächste Ereignis; `unwahr` nur ohne Fenster
@@ -422,6 +475,7 @@ impl StdKern/MitFreigabe für Fenster
             {
                 FensterOsSchließen(z).
                 z/ereignisse/Freigeben().
+                z/ablage/Freigeben().
                 z/bild/Freigeben().
                 z/skaliert/Freigeben().
                 weiche z/wirt

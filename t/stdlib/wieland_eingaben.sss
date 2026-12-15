@@ -1,0 +1,614 @@
+## Prüfprogramm (t/stdlib_prüfungen.c): std/wieland, Ausbaustufe 2a (sss-nlc.9)
+## Erweiterte Eingaben: Textbereich, Zahlenfeld, Währungsfeld, Schlagwortfeld, Einmalcode, Kombifeld, Mehrfachauswahl,
+## alles ohne Fenster.
+
+#lade "std/wieland.sss"
+#lade "std/grafik/software.sss"
+
+## ---------------------------------------------------------------------------
+## Hilfen
+## ---------------------------------------------------------------------------
+
+BREITE || 480,0.
+HÖHE || 360,0.
+
+Nahe || (a | D32; b | D32; eps | D32) -> Bool
+{
+    ergo Abs(a - b) <= eps.
+}
+
+##* Das Rechteck der Kennung im vorigen Einzelbild (leer, wenn es keins gibt)
+Fläche || (ui | *Wieland; id | Kennung) -> Rechteck
+{
+    weiche ui/Vorbild(id)
+    {
+        /Etwas(r) => { ergo r. }
+        /Nichts => { ergo {}. }
+    }
+    unerreichbar.
+}
+
+KlickAuf || (ui | *Wieland; r | Rechteck)
+{
+    x | D32 = r/x + r/breite * 0,5.
+    y | D32 = r/y + r/höhe * 0,5.
+    ui/MausTaste(/Links; wahr; x; y).
+    ui/MausTaste(/Links; unwahr; x; y).
+}
+
+Drücke || (ui | *Wieland; t | Taste; strg | Bool = unwahr; umschalt | Bool = unwahr)
+{
+    ui/TasteGedrückt({ /taste = t; /strg = strg; /umschalt = umschalt }).
+}
+
+Tippe || (ui | *Wieland; text | Text)
+{
+    für i | 0..text/länge
+    {
+        ui/TextEingabe(Zeichen(text/daten[N64(i)])).
+    }
+}
+
+Ist || (w | *Textwirt; erwartet | Text) -> Bool
+{
+    t | Text = w/AlsText().
+    ergo t == erwartet.
+}
+
+## ---------------------------------------------------------------------------
+## Zahlenfeld und Währungsfeld
+## ---------------------------------------------------------------------------
+
+Zahlen || schablone
+{
+    menge, preis_d | D64.
+    betrag | G64.
+    m_geändert, b_geändert | Bool.
+}
+
+ZahlenBild || (ui | *Wieland; z | *Zahlen)
+{
+    mit ui/Einzelbild(BREITE; HÖHE; 1,0; 0,016)
+    {
+        mit ui/Spalte({ /quer = /Anfang; /innenabstand = 8,0; /abstand = 8,0 })
+        {
+            z/m_geändert = ui/Zahlenfeld(»Menge##m«; &z/menge; { /klein = 0,0; /groß = 10,0; /breite = /Punkt(200,0) }).
+            z/b_geändert = ui/Währungsfeld(»Preis##p«; &z/betrag; { /breite = /Punkt(200,0) }).
+        }
+    }
+}
+
+##* Der Text, den das Zahlenfeld zu `name` gerade bearbeitet
+ZahlenText || (ui | *Wieland; name | Text) -> Text
+{
+    zz | *ZahlenZustand = Zustand(ui; ZahlenZustand; ui/KennungAus(ui/Kennung(name); »zahl«)).
+    ergo zz/text/AlsText().
+}
+
+ZahlenPrüfen || (ui | *Wieland)
+{
+    z | Zahlen = { /menge = 5,0; /betrag = 1999 }.
+    ZahlenBild(ui; &z).
+    ZahlenBild(ui; &z).
+    ## die Felder zeigen ihre Werte, schön gesetzt
+    annahme(ZahlenText(ui; »Menge##m«) == »5«).
+    annahme(ZahlenText(ui; »Preis##p«) == »19,99«).
+    ## das Zahlenfeld hat ein Feld und zwei Knöpfe, das Währungsfeld nur das Feld
+    feld | Rechteck = Fläche(ui; ui/Kennung(»Menge##m«)).
+    annahme(Nahe(feld/höhe; 36,0; 0,01) ∧ Nahe(feld/breite; 120,0; 1,0)).
+    mehr | Kennung = 0.
+    mit ui/Kennungsbereich(»Menge##m«) { mehr = ui/Kennung(»mehr«). }
+    weniger | Kennung = 0.
+    mit ui/Kennungsbereich(»Menge##m«) { weniger = ui/Kennung(»weniger«). }
+    annahme(Fläche(ui; mehr)/breite > 20,0).
+    ## Plus und Minus
+    KlickAuf(ui; Fläche(ui; mehr)).
+    ZahlenBild(ui; &z).
+    annahme(Nahe(D32(z/menge); 6,0; 0,001) ∧ z/m_geändert).
+    ZahlenBild(ui; &z).
+    annahme(¬z/m_geändert ∧ ZahlenText(ui; »Menge##m«) == »6«).
+    KlickAuf(ui; Fläche(ui; weniger)).
+    ZahlenBild(ui; &z).
+    annahme(Nahe(D32(z/menge); 5,0; 0,001)).
+    ## die Grenzen halten
+    für i | 0..8
+    {
+        KlickAuf(ui; Fläche(ui; mehr)).
+        ZahlenBild(ui; &z).
+    }
+    annahme(Nahe(D32(z/menge); 10,0; 0,001)).
+    ## tippen: alles markieren und »7« tippen
+    KlickAuf(ui; feld).
+    ZahlenBild(ui; &z).
+    Drücke(ui; /A; wahr).
+    Tippe(ui; »7«).
+    ZahlenBild(ui; &z).
+    annahme(Nahe(D32(z/menge); 7,0; 0,001) ∧ z/m_geändert).
+    ## Buchstaben nimmt das Feld nicht an
+    Tippe(ui; »x«).
+    ZahlenBild(ui; &z).
+    annahme(ZahlenText(ui; »Menge##m«) == »7«).
+    ## Pfeiltasten
+    Drücke(ui; /Hoch).
+    ZahlenBild(ui; &z).
+    annahme(Nahe(D32(z/menge); 8,0; 0,001) ∧ ZahlenText(ui; »Menge##m«) == »8«).
+    Drücke(ui; /Runter).
+    ZahlenBild(ui; &z).
+    Drücke(ui; /Runter).
+    ZahlenBild(ui; &z).
+    annahme(Nahe(D32(z/menge); 6,0; 0,001)).
+    ## ein Wert über der Grenze wird gehalten, das Feld zeigt beim Verlassen den gesetzten Wert
+    Drücke(ui; /A; wahr).
+    Tippe(ui; »42«).
+    ZahlenBild(ui; &z).
+    annahme(Nahe(D32(z/menge); 10,0; 0,001)).
+    KlickAuf(ui; Fläche(ui; ui/Kennung(»Preis##p«))).
+    ZahlenBild(ui; &z).
+    ZahlenBild(ui; &z).
+    annahme(ZahlenText(ui; »Menge##m«) == »10«).
+    ## von außen gesetzt
+    z/menge = 3,0.
+    ZahlenBild(ui; &z).
+    annahme(ZahlenText(ui; »Menge##m«) == »3«).
+
+    ## Währung: 5 € tippen sind 500 Cent, 7,5 sind 750
+    pf | Rechteck = Fläche(ui; ui/Kennung(»Preis##p«)).
+    KlickAuf(ui; pf).
+    ZahlenBild(ui; &z).
+    Drücke(ui; /A; wahr).
+    Tippe(ui; »5«).
+    ZahlenBild(ui; &z).
+    annahme(z/betrag == 500 ∧ z/b_geändert).
+    Drücke(ui; /A; wahr).
+    Tippe(ui; »7,5«).
+    ZahlenBild(ui; &z).
+    annahme(z/betrag == 750).
+    ## ein Punkt wird zum Komma
+    Drücke(ui; /A; wahr).
+    Tippe(ui; »12.34«).
+    ZahlenBild(ui; &z).
+    annahme(z/betrag == 1234).
+    ## die Eingabetaste setzt den Text schön: 12,34
+    Drücke(ui; /Eingabe).
+    ZahlenBild(ui; &z).
+    annahme(ZahlenText(ui; »Preis##p«) == »12,34«).
+    ## mehr Nachkommastellen als erlaubt werden gerundet
+    Drücke(ui; /A; wahr).
+    Tippe(ui; »0,999«).
+    ZahlenBild(ui; &z).
+    annahme(z/betrag == 100).
+}
+
+## ---------------------------------------------------------------------------
+## Textbereich
+## ---------------------------------------------------------------------------
+
+Notiz || schablone
+{
+    text | Textwirt.
+    e | TextfeldErgebnis.
+}
+
+NotizBild || (ui | *Wieland; n | *Notiz)
+{
+    mit ui/Einzelbild(BREITE; HÖHE; 1,0; 0,016)
+    {
+        mit ui/Spalte({ /quer = /Anfang; /innenabstand = 8,0; /abstand = 8,0 })
+        {
+            n/e = ui/Textbereich(»Notiz##n«; &n/text; { /breite = /Punkt(240,0); /zeilen = 3; /platzhalter = »Schreib etwas« }).
+        }
+    }
+}
+
+TextbereichPrüfen || (ui | *Wieland)
+{
+    n | Notiz = {}.
+    n/text = Textwirt/Neu().
+    final n/text/Freigeben().
+    NotizBild(ui; &n).
+    NotizBild(ui; &n).
+    feld | Rechteck = Fläche(ui; ui/Kennung(»Notiz##n«)).
+    ## drei Zeilen zu 13 Punkten plus Abstand, mindestens 40 Punkte hoch
+    annahme(Nahe(feld/breite; 240,0; 0,01) ∧ feld/höhe > 40,0 ∧ feld/höhe < 120,0).
+    KlickAuf(ui; feld).
+    ## Zeilenschaltung mit der Eingabetaste, darunter geht es weiter
+    Tippe(ui; »ab«).
+    NotizBild(ui; &n).
+    Drücke(ui; /Eingabe).
+    NotizBild(ui; &n).
+    Tippe(ui; »cd«).
+    NotizBild(ui; &n).
+    annahme(Ist(&n/text; »ab\ncd«) ∧ n/e/geändert).
+    z | *TextfeldZustand = Zustand(ui; TextfeldZustand; ui/Kennung(»Notiz##n«)).
+    annahme(z/cursor == 5).
+    ## Hoch springt in die erste Zeile, Pos1 an ihren Anfang, Runter zurück
+    Drücke(ui; /Hoch).
+    NotizBild(ui; &n).
+    annahme(z/cursor == 2).
+    Drücke(ui; /Pos1).
+    NotizBild(ui; &n).
+    annahme(z/cursor == 0).
+    Drücke(ui; /Runter).
+    NotizBild(ui; &n).
+    annahme(z/cursor == 3).
+    Drücke(ui; /Ende).
+    NotizBild(ui; &n).
+    annahme(z/cursor == 5).
+    ## Umschalt+Hoch markiert bis in die Zeile darüber
+    Drücke(ui; /Hoch; unwahr; wahr).
+    NotizBild(ui; &n).
+    annahme(z/cursor == 2 ∧ z/anker == 5).
+    ## Tippen ersetzt die Auswahl
+    Tippe(ui; »X«).
+    NotizBild(ui; &n).
+    annahme(Ist(&n/text; »abX«)).
+    ## Strg+Z nimmt es zurück, Strg+A wählt alles
+    Drücke(ui; /Z; wahr).
+    NotizBild(ui; &n).
+    annahme(Ist(&n/text; »ab\ncd«)).
+    Drücke(ui; /A; wahr).
+    NotizBild(ui; &n).
+    annahme(z/anker == 0 ∧ z/cursor == 5).
+    ## lange Texte brechen um und scrollen mit dem Cursor
+    Drücke(ui; /Entfernen).
+    für j | 0..8
+    {
+        Tippe(ui; »zeile«).
+        Drücke(ui; /Eingabe).
+    }
+    NotizBild(ui; &n).
+    NotizBild(ui; &n).
+    annahme(z/scroll > 0,0).
+    ## Strg+Pos1 geht an den Anfang des Texts, der Bereich scrollt zurück
+    Drücke(ui; /Pos1; wahr).
+    NotizBild(ui; &n).
+    NotizBild(ui; &n).
+    annahme(z/cursor == 0 ∧ Nahe(z/scroll; 0,0; 0,01)).
+    ## das Mausrad scrollt, ohne den Cursor zu bewegen
+    ui/MausBewegt(feld/x + 20,0; feld/y + 20,0).
+    ui/MausRad(0,0; -1,0).
+    NotizBild(ui; &n).
+    NotizBild(ui; &n).
+    annahme(z/scroll > 0,0 ∧ z/cursor == 0).
+    ## deaktiviert nimmt nichts an
+    f2 | Textwirt = Textwirt/Neu().
+    final f2/Freigeben().
+    mit ui/Einzelbild(BREITE; HÖHE; 1,0; 0,016)
+    {
+        mit ui/Spalte({ /quer = /Anfang })
+        {
+            ui/Textbereich(»Gesperrt##g«; &f2; { /deaktiviert = wahr }).
+        }
+    }
+    KlickAuf(ui; Fläche(ui; ui/Kennung(»Gesperrt##g«))).
+    Tippe(ui; »nein«).
+    mit ui/Einzelbild(BREITE; HÖHE; 1,0; 0,016)
+    {
+        mit ui/Spalte({ /quer = /Anfang })
+        {
+            ui/Textbereich(»Gesperrt##g«; &f2; { /deaktiviert = wahr }).
+        }
+    }
+    annahme(f2/länge == 0).
+}
+
+## ---------------------------------------------------------------------------
+## Schlagwortfeld
+## ---------------------------------------------------------------------------
+
+Marken || schablone
+{
+    liste | Liste[Textwirt].
+    geändert | Bool.
+}
+
+MarkenBild || (ui | *Wieland; m | *Marken)
+{
+    mit ui/Einzelbild(BREITE; HÖHE; 1,0; 0,016)
+    {
+        mit ui/Spalte({ /quer = /Anfang; /innenabstand = 8,0; /abstand = 8,0 })
+        {
+            m/geändert = ui/Schlagwortfeld(»Marken##s«; &m/liste; { /breite = /Punkt(300,0); /max_anzahl = 4 }).
+        }
+    }
+}
+
+MarkenText || (m | *Marken; n | N64) -> Text
+{
+    ergo m/liste[n]/AlsText().
+}
+
+SchlagwortPrüfen || (ui | *Wieland)
+{
+    m | Marken = {}.
+    m/liste = Liste[Textwirt]/Neu().
+    final SchlagwörterFreigeben(&m/liste).
+    MarkenBild(ui; &m).
+    MarkenBild(ui; &m).
+    feld | Rechteck = Fläche(ui; ui/Kennung(»Marken##s«)).
+    annahme(Nahe(feld/breite; 300,0; 0,01) ∧ Nahe(feld/höhe; 36,0; 6,0)).
+    KlickAuf(ui; feld).
+    MarkenBild(ui; &m).
+    ## ein Komma schließt ein Wort ab
+    Tippe(ui; »rot,«).
+    MarkenBild(ui; &m).
+    annahme(m/liste/länge == 1 ∧ MarkenText(&m; 0) == »rot« ∧ m/geändert).
+    ## die Eingabetaste ebenfalls, Leerraum an den Enden fällt weg
+    Tippe(ui; » blau «).
+    Drücke(ui; /Eingabe).
+    MarkenBild(ui; &m).
+    annahme(m/liste/länge == 2 ∧ MarkenText(&m; 1) == »blau«).
+    ## doppelte und leere Wörter kommen nicht hinein
+    Tippe(ui; »rot,,«).
+    Drücke(ui; /Eingabe).
+    MarkenBild(ui; &m).
+    annahme(m/liste/länge == 2).
+    ## mehrere Wörter in einem Zug
+    Tippe(ui; »a,b,c«).
+    MarkenBild(ui; &m).
+    annahme(m/liste/länge == 4 ∧ MarkenText(&m; 2) == »a« ∧ MarkenText(&m; 3) == »b«).
+    ## die Höchstzahl hält: das fünfte Wort bleibt im Feld stehen
+    Drücke(ui; /Eingabe).
+    MarkenBild(ui; &m).
+    annahme(m/liste/länge == 4).
+    ## die Rücktaste im leeren Feld nimmt die letzte Marke zurück
+    Drücke(ui; /A; wahr).
+    Drücke(ui; /Entfernen).
+    MarkenBild(ui; &m).
+    Drücke(ui; /Rücktaste).
+    MarkenBild(ui; &m).
+    annahme(m/liste/länge == 3 ∧ m/geändert).
+    ## das Kreuz einer Marke nimmt sie weg
+    kreuz | Kennung = KennungVonText(»schlagwort-x«; ui/Kennung(»Marken##s«) + 0).
+    KlickAuf(ui; Fläche(ui; kreuz)).
+    MarkenBild(ui; &m).
+    annahme(m/liste/länge == 2 ∧ MarkenText(&m; 0) == »blau«).
+}
+
+## ---------------------------------------------------------------------------
+## Einmalcode
+## ---------------------------------------------------------------------------
+
+Code || schablone
+{
+    wert | Textwirt.
+    e | EinmalcodeErgebnis.
+}
+
+CodeBild || (ui | *Wieland; c | *Code)
+{
+    mit ui/Einzelbild(BREITE; HÖHE; 1,0; 0,016)
+    {
+        mit ui/Spalte({ /quer = /Anfang; /innenabstand = 8,0 })
+        {
+            c/e = ui/Einmalcode(»Code##c«; &c/wert; { /stellen = 6; /gruppe = 3 }).
+        }
+    }
+}
+
+EinmalcodePrüfen || (ui | *Wieland)
+{
+    c | Code = {}.
+    c/wert = Textwirt/Neu().
+    final c/wert/Freigeben().
+    CodeBild(ui; &c).
+    CodeBild(ui; &c).
+    feld | Rechteck = Fläche(ui; ui/Kennung(»Code##c«)).
+    ## sechs Zellen zu 40 und eine Lücke von 12 als siebtes Kind: sechs Abstände zu 8
+    annahme(Nahe(feld/breite; 6,0 * 40,0 + 6,0 * 8,0 + 12,0; 1,0) ∧ Nahe(feld/höhe; 48,0; 0,01)).
+    KlickAuf(ui; feld).
+    CodeBild(ui; &c).
+    ## Buchstaben nimmt der Zifferncode nicht an
+    Tippe(ui; »12a3«).
+    CodeBild(ui; &c).
+    annahme(Ist(&c/wert; »123«) ∧ c/e/geändert ∧ ¬c/e/vollständig).
+    Tippe(ui; »456«).
+    CodeBild(ui; &c).
+    annahme(Ist(&c/wert; »123456«) ∧ c/e/vollständig).
+    ## ein siebtes Zeichen passt nicht mehr
+    Tippe(ui; »7«).
+    CodeBild(ui; &c).
+    annahme(Ist(&c/wert; »123456«)).
+    ## die Rücktaste löscht die letzte Stelle, Entfernen alles
+    Drücke(ui; /Rücktaste).
+    CodeBild(ui; &c).
+    annahme(Ist(&c/wert; »12345«) ∧ ¬c/e/vollständig).
+    Drücke(ui; /Entfernen).
+    CodeBild(ui; &c).
+    annahme(c/wert/länge == 0).
+    ## Einfügen über die Zwischenablage
+    Drücke(ui; /V; wahr).
+    CodeBild(ui; &c).
+    annahme(ui/wünsche/zwischenablage_lesen).
+    ui/ZwischenablageText(»98 76 54«).
+    CodeBild(ui; &c).
+    annahme(Ist(&c/wert; »987654«) ∧ c/e/vollständig).
+    ## mit Buchstaben: sie werden groß
+    c2 | Textwirt = Textwirt/Neu().
+    final c2/Freigeben().
+    mit ui/Einzelbild(BREITE; HÖHE; 1,0; 0,016)
+    {
+        mit ui/Spalte({ /quer = /Anfang })
+        {
+            ui/Einmalcode(»Seriennummer##sn«; &c2; { /stellen = 4; /buchstaben = wahr }).
+        }
+    }
+    KlickAuf(ui; Fläche(ui; ui/Kennung(»Seriennummer##sn«))).
+    Tippe(ui; »a7bz«).
+    mit ui/Einzelbild(BREITE; HÖHE; 1,0; 0,016)
+    {
+        mit ui/Spalte({ /quer = /Anfang })
+        {
+            ui/Einmalcode(»Seriennummer##sn«; &c2; { /stellen = 4; /buchstaben = wahr }).
+        }
+    }
+    annahme(Ist(&c2; »A7BZ«)).
+}
+
+## ---------------------------------------------------------------------------
+## Kombifeld
+## ---------------------------------------------------------------------------
+
+Wahl || schablone
+{
+    stadt | Textwirt.
+    e | TextfeldErgebnis.
+    farben | [3]Bool.
+    m_geändert | Bool.
+}
+
+OPTIONEN_STÄDTE || 5.
+
+WahlBild || (ui | *Wieland; w | *Wahl)
+{
+    städte | [5]Text = { »Berlin«; »Bremen«; »Hamburg##hh«; »München«; »Nürnberg« }.
+    farben | [3]Text = { »Rot«; »Grün«; »Blau« }.
+    mit ui/Einzelbild(BREITE; HÖHE; 1,0; 0,016)
+    {
+        mit ui/Spalte({ /quer = /Anfang; /innenabstand = 8,0; /abstand = 8,0 })
+        {
+            w/e = ui/Kombifeld(»Stadt##k«; städte; &w/stadt; { /breite = /Punkt(200,0); /platzhalter = »Stadt« }).
+            w/m_geändert = ui/Mehrfachauswahl(»Farben##f«; farben; w/farben; { /breite = /Punkt(200,0); /platzhalter = »Wähle« }).
+        }
+    }
+}
+
+KombifeldPrüfen || (ui | *Wieland)
+{
+    w | Wahl = {}.
+    w/stadt = Textwirt/Neu().
+    final w/stadt/Freigeben().
+    WahlBild(ui; &w).
+    WahlBild(ui; &w).
+    feld | Rechteck = Fläche(ui; ui/Kennung(»Stadt##k«)).
+    annahme(Nahe(feld/breite; 200,0; 0,01) ∧ Nahe(feld/höhe; 36,0; 0,01)).
+    z | *KombiZustand = Zustand(ui; KombiZustand; ui/KennungAus(ui/Kennung(»Stadt##k«); »kombi«)).
+    annahme(¬z/offen).
+    ## Tippen öffnet die Liste der passenden Möglichkeiten: »Br« passt auf Berlin?, nein: auf Bremen (und Hamburg? nein)
+    KlickAuf(ui; feld).
+    WahlBild(ui; &w).
+    Tippe(ui; »br«).
+    WahlBild(ui; &w).
+    annahme(z/offen ∧ Ist(&w/stadt; »br«) ∧ w/e/geändert).
+    WahlBild(ui; &w).
+    menü | Rechteck = Fläche(ui; ui/KennungAus(ui/Kennung(»Stadt##k«); »menü«)).
+    annahme(menü/y >= feld/y + feld/höhe ∧ menü/höhe > 20,0 ∧ menü/höhe < 60,0).
+    ## Runter markiert, die Eingabetaste übernimmt: »br« passt nur auf Bremen
+    Drücke(ui; /Runter).
+    WahlBild(ui; &w).
+    Drücke(ui; /Eingabe).
+    WahlBild(ui; &w).
+    annahme(Ist(&w/stadt; »Bremen«) ∧ ¬z/offen).
+    ## ein Klick auf einen Vorschlag: »ü« passt auf München, »r« auf mehrere
+    Drücke(ui; /A; wahr).
+    Tippe(ui; »n«).
+    WahlBild(ui; &w).
+    WahlBild(ui; &w).
+    annahme(z/offen).
+    ## Berlin, Bremen? nein: »n« steckt in Berlin, Bremen, München, Nürnberg (nicht in Hamburg)
+    erste | Kennung = 0.
+    mit ui/Kennungsbereich(»Stadt##k«) { erste = ui/Kennung(»Berlin«). }
+    r1 | Rechteck = Fläche(ui; erste).
+    annahme(r1/breite > 100,0).
+    KlickAuf(ui; r1).
+    WahlBild(ui; &w).
+    annahme(Ist(&w/stadt; »Berlin«) ∧ ¬z/offen).
+    ## Escape schließt, ohne etwas zu ändern
+    Drücke(ui; /A; wahr).
+    Tippe(ui; »ha«).
+    WahlBild(ui; &w).
+    WahlBild(ui; &w).
+    annahme(z/offen).
+    Drücke(ui; /Escape).
+    WahlBild(ui; &w).
+    annahme(¬z/offen ∧ Ist(&w/stadt; »ha«)).
+    ## ein Klick daneben schließt ebenfalls
+    Tippe(ui; »m«).
+    WahlBild(ui; &w).
+    WahlBild(ui; &w).
+    annahme(z/offen).
+    ui/MausTaste(/Links; wahr; 400,0; 300,0).
+    ui/MausTaste(/Links; unwahr; 400,0; 300,0).
+    WahlBild(ui; &w).
+    annahme(¬z/offen).
+    ## ohne Treffer bleibt die Liste zu
+    Drücke(ui; /A; wahr).
+    Tippe(ui; »xyz«).
+    WahlBild(ui; &w).
+    WahlBild(ui; &w).
+    annahme(¬z/offen).
+}
+
+MehrfachPrüfen || (ui | *Wieland)
+{
+    w | Wahl = {}.
+    w/stadt = Textwirt/Neu().
+    final w/stadt/Freigeben().
+    WahlBild(ui; &w).
+    WahlBild(ui; &w).
+    feld | Rechteck = Fläche(ui; ui/Kennung(»Farben##f«)).
+    z | *AuswahlZustand = Zustand(ui; AuswahlZustand; ui/Kennung(»Farben##f«)).
+    annahme(¬z/offen ∧ ¬w/farben[0] ∧ ¬w/farben[1] ∧ ¬w/farben[2]).
+    KlickAuf(ui; feld).
+    WahlBild(ui; &w).
+    WahlBild(ui; &w).
+    annahme(z/offen).
+    ## zwei Zeilen anklicken: die Liste bleibt offen
+    rot | Kennung = 0.
+    blau | Kennung = 0.
+    mit ui/Kennungsbereich(»Farben##f«)
+    {
+        rot = ui/Kennung(»Rot«).
+        blau = ui/Kennung(»Blau«).
+    }
+    KlickAuf(ui; Fläche(ui; rot)).
+    WahlBild(ui; &w).
+    annahme(w/farben[0] ∧ w/m_geändert ∧ z/offen).
+    WahlBild(ui; &w).
+    KlickAuf(ui; Fläche(ui; blau)).
+    WahlBild(ui; &w).
+    annahme(w/farben[2] ∧ ¬w/farben[1] ∧ z/offen).
+    ## die Eingabetaste schaltet die hervorgehobene Zeile um
+    Drücke(ui; /Hoch).
+    WahlBild(ui; &w).
+    Drücke(ui; /Hoch).
+    WahlBild(ui; &w).
+    Drücke(ui; /Leertaste).
+    WahlBild(ui; &w).
+    annahme(z/markiert == 0 ∧ ¬w/farben[0]).
+    ## Escape schließt, die Wahl bleibt
+    Drücke(ui; /Escape).
+    WahlBild(ui; &w).
+    annahme(¬z/offen ∧ ¬w/farben[0] ∧ w/farben[2]).
+    ## die Wahl zeigt das Feld: Platz für den Text hat es
+    WahlBild(ui; &w).
+    annahme(Fläche(ui; ui/Kennung(»Farben##f«))/höhe > 30,0).
+    ## Runter öffnet mit der Tastatur
+    ui/FordereFokus(ui/Kennung(»Farben##f«)).
+    Drücke(ui; /Runter).
+    WahlBild(ui; &w).
+    annahme(z/offen).
+}
+
+Ausführen || () -> G32
+{
+    einheit | Softwaregrafikeinheit = Softwaregrafikeinheit/Neu().
+    final einheit/Freigeben().
+    satz; f |= Schriftsatz/Neu(&einheit).
+    annahme(f == /KeinFehler).
+    final satz/Freigeben().
+    satz/seitengröße = 64.
+    ui; g |= Wieland/Neu().
+    annahme(g == /KeinFehler).
+    final ui/Freigeben().
+    ui/SetzeSchriften(&satz).
+
+    ZahlenPrüfen(&ui).
+    TextbereichPrüfen(&ui).
+    SchlagwortPrüfen(&ui).
+    EinmalcodePrüfen(&ui).
+    KombifeldPrüfen(&ui).
+    MehrfachPrüfen(&ui).
+    #ausgabe 1618
+    ergo 0.
+}

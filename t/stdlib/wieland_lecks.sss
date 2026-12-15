@@ -14,6 +14,19 @@ Wahl || schablone
     segment | G32.
     tab | G32.
     pegel | D32.
+    notiz, geheim | Textwirt.
+    zahl | D64.
+    cent | G64.
+    wörter | Liste[Textwirt].
+    code | Textwirt.
+    stadt | Textwirt.
+    wahl | [3]Bool.
+    tag, von, bis | Datum.
+    zeit | Uhrzeit.
+    farbe | Farbe.
+    emoji | Textwirt.
+    regler, fader, sterne | D32.
+    kürzel | Tastenkürzel.
 }
 
 ##* Ein Aufbau mit Komponenten aller Arten
@@ -36,6 +49,23 @@ Alles || (ui | *Wieland; w | *Wahl)
             ui/Hinweiskasten(/Info; »Titel«; »Text«).
             wenn ui/Knopf(»Dialog##d«) { w/offen = wahr. }
             wenn ui/Knopf(»Meldung##m«) { ui/Meldung(»Hallo«). }
+            ui/Textbereich(»Notiz##nt«; &w/notiz; { /zeilen = 2 }).
+            ui/Zahlenfeld(»Zahl##zf«; &w/zahl; { /nachkomma = 1 }).
+            ui/Währungsfeld(»Preis##wf«; &w/cent).
+            ui/Schlagwortfeld(»Wörter##sw«; &w/wörter).
+            ui/Einmalcode(»Code##oc«; &w/code).
+            ui/Kombifeld(»Stadt##kf«; optionen; &w/stadt).
+            ui/Mehrfachauswahl(»Mehrfach##mf«; optionen; w/wahl).
+            ui/Datumswähler(»Tag##dw«; &w/tag).
+            ui/Zeitraumwähler(»Frist##zr«; &w/von; &w/bis).
+            ui/Zeitwähler(»Zeit##zw«; &w/zeit).
+            ui/Farbwähler(»Farbe##fw«; &w/farbe).
+            ui/Emojiwähler(»Emoji##ew«; &w/emoji).
+            ui/Drehregler(»Regler##dr«; &w/regler; 0,0; 1,0).
+            ui/Fader(»Fader##fd«; &w/fader; 0,0; 1,0).
+            ui/Bewertung(»Sterne##bw«; &w/sterne).
+            ui/Kürzelrekorder(»Kürzel##kr«; &w/kürzel).
+            ui/Ablagefläche(»Ablage##af«).
         }
         mit d |= ui/Dialog(»Frage##dlg«; &w/offen; { /breite = 300,0 })
         {
@@ -59,6 +89,11 @@ KomponentenLeckPrüfen || ()
         w | Wahl = {}.
         w/name = Textwirt/Neu().
         w/größe = 1.
+        w/notiz = Textwirt/Neu().
+        w/code = Textwirt/Neu().
+        w/stadt = Textwirt/Neu().
+        w/emoji = Textwirt/Neu().
+        w/wörter = Liste[Textwirt]/Neu().
         für i | 0..2 { Alles(&ui; &w). }
         ## Dialog und Meldung auf, alles dazwischen bedienen
         w/offen = wahr.
@@ -73,6 +108,11 @@ KomponentenLeckPrüfen || ()
         ## Zustand und Dialog sind angelaufen: ein weiteres Einzelbild fordert nichts mehr an
         annahme(prüfwirt/gesamt_anforderungen == vorher).
         w/name/Freigeben().
+        w/notiz/Freigeben().
+        w/code/Freigeben().
+        w/stadt/Freigeben().
+        w/emoji/Freigeben().
+        SchlagwörterFreigeben(&w/wörter).
         ui/Freigeben().
         satz/Freigeben().
         einheit/Freigeben().

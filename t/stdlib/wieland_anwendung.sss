@@ -76,6 +76,48 @@ GrößePrüfen || ()
 }
 
 ## ---------------------------------------------------------------------------
+## Dateien ablegen: die Ereignisse des Fensters erreichen die Ablagefläche
+## ---------------------------------------------------------------------------
+
+AblagePrüfen || ()
+{
+    app; f |= Neue(wahr).
+    annahme(f == /KeinFehler).
+    final app/Freigeben().
+    ui | *Wieland = app/Ui().
+    z | *FensterZustand = Fz(&app).
+    Leer(&app).
+    leer | *Liste[Textwirt] = ui/AbgelegtePfade().
+    annahme(¬ui/ablage_über ∧ leer/länge == 0).
+
+    ## Schweben und Verlassen
+    FensterMelde(z; /AblageÜber { /x = 40; /y = 30 }).
+    Leer(&app).
+    annahme(ui/ablage_über ∧ Nahe(ui/ablage_über_x; 40,0; 0,01) ∧ Nahe(ui/ablage_über_y; 30,0; 0,01)).
+    FensterMelde(z; /AblageVerlassen).
+    Leer(&app).
+    annahme(¬ui/ablage_über).
+
+    ## Ablegen: die Pfade stehen im Fenster und gelten für das nächste Einzelbild
+    FensterMelde(z; /AblageÜber { /x = 40; /y = 30 }).
+    liste | Text = »file:///tmp/a%20b.txt\nfile:///tmp/%C3%A4.png\n«.
+    roh | []N8 = { /daten = liste/daten; /länge = liste/länge }.
+    versatz | N64 = z/ablage/länge.
+    anzahl | N64 = FensterUriListe(z; roh).
+    annahme(anzahl == 2).
+    FensterMelde(z; /Abgelegt({ /x = 41; /y = 31; /anzahl = anzahl; /versatz = versatz })).
+    Leer(&app).
+    annahme(¬ui/ablage_über).
+    pfade | *Liste[Textwirt] = ui/AbgelegtePfade().
+    annahme(pfade/länge == 2).
+    erster | Text = pfade/Sicht()[0]/AlsText().
+    zweiter | Text = pfade/Sicht()[1]/AlsText().
+    annahme(erster == »/tmp/a b.txt« ∧ zweiter == »/tmp/ä.png«).
+    annahme(Nahe(ui/ablage_x; 41,0; 0,01) ∧ Nahe(ui/ablage_y; 31,0; 0,01)).
+    Glatt(&app).
+}
+
+## ---------------------------------------------------------------------------
 ## Schlafen und Wecken
 ## ---------------------------------------------------------------------------
 
@@ -266,6 +308,7 @@ Ausführen || () -> G32
     probe/Freigeben().
     AblaufPrüfen().
     GrößePrüfen().
+    AblagePrüfen().
     WeckenPrüfen().
     EingabenPrüfen().
     PalettePrüfen().

@@ -1,6 +1,6 @@
 # Konzept: Wieland — Sofortdarstellungs-GUI in reinem SSS (`std/wieland/`)
 
-**Status:** Konzipiert (abgestimmt via `/grill` am 2026-12-14); Stufe 1a (`sss-nlc.5`: Kern, Zustand, Eingabe, Anordnung, Palette) und Stufe 1b (`sss-nlc.6`: Zeichenliste, SDF-Shader, Text und Symbole) und Stufe 1c (`sss-nlc.7`: Basis-Komponenten) und Stufe 1d (`sss-nlc.8`: App-Schale, Headless-Tests, Beispiele) umgesetzt  
+**Status:** Konzipiert (abgestimmt via `/grill` am 2026-12-14); Stufe 1a (`sss-nlc.5`: Kern, Zustand, Eingabe, Anordnung, Palette) und Stufe 1b (`sss-nlc.6`: Zeichenliste, SDF-Shader, Text und Symbole) und Stufe 1c (`sss-nlc.7`: Basis-Komponenten) und Stufe 1d (`sss-nlc.8`: App-Schale, Headless-Tests, Beispiele) und Ausbaustufe 2 (`sss-nlc.9`: Erweiterte Eingaben und Wähler) umgesetzt  
 **Verknüpftes Epic:** `sss-nlc` (Vorbedingungen `sss-nlc.1`–`sss-nlc.4`, Stufe 1 `sss-nlc.5`–`sss-nlc.8`, Ausbaustufen & Infrastruktur `sss-nlc.9`–`sss-nlc.18`)  
 **Baut auf auf:** [mit-block.md](mit-block.md), [stdlib.md](stdlib.md), [allocator-and-io.md](allocator-and-io.md), [contracts-impl-generics.md](contracts-impl-generics.md), [introspection.md](introspection.md)
 
@@ -85,10 +85,13 @@ d/std/wieland/
   steuerung.sss                 Steuerelemente (Kontrollkästchen, Schalter, Auswahlpunkt, Schieberegler, Segmentauswahl)
   textfeld.sss                  Einzeiliges Textfeld (Cursor, Auswahl, Zwischenablage, Rückgängig/Wiederholen)
   überlagerung.sss             Auswahlfeld (Select), Kurzinfo (Tooltip), Dialog, Meldung (Toast), Register (Tabs)
+  eingabe.sss                   Ausbaustufe 2: Textbereich, Zahlen-/Währungsfeld, Schlagwortfeld, Einmalcode, Kombifeld, Mehrfachauswahl
+  wähler.sss                    Ausbaustufe 2: Datum-, Zeitraum-, Zeit-, Farb- und Emoji-Wähler samt Kalenderrechnung
+  regler.sss                    Ausbaustufe 2: Drehregler, Fader, Bewertung, Kürzelrekorder, Ablagefläche
   anwendung.sss                 WielandAnwendung (Fenster + Grafikeinheit + Ereignis-/Weck-Schleife)
 ```
 
-Spätere Ausbaustufen ergänzen jeweils eigene Familien-Dateien (z. B. `waehler.sss`, `navigation.sss`, `daten.sss`, `docking.sss`, `code.sss`, `diagramme.sss`, `werkzeuge.sss`, `leinwand.sss`, `gespraech.sss`), ohne den Kern aufzublähen.
+Spätere Ausbaustufen ergänzen jeweils eigene Familien-Dateien (z. B. `navigation.sss`, `daten.sss`, `docking.sss`, `code.sss`, `diagramme.sss`, `werkzeuge.sss`, `leinwand.sss`, `gespraech.sss`), ohne den Kern aufzublähen.
 
 ---
 
@@ -269,13 +272,54 @@ Baut direkt auf `std/grafik/schrift.sss` (`Schrift`, `Schriftatlas`) auf:
 
 ---
 
+## 8. Ausbaustufe 2: Erweiterte Eingaben & Wähler (`sss-nlc.9`)
+
+Siebzehn weitere Komponenten in drei Dateien, alle als Methoden von `Wieland` nach dem Muster der Stufe 1: ein Zeiger auf den Wert des Programms hinein, `wahr` für »in diesem Einzelbild geändert« heraus, Kennung aus der Beschriftung (`##`, `###`), Farben nur aus Tokens, Tastatur wie bei den Basis-Komponenten.
+
+| Komponente | Datei | Wert des Programms | Kern |
+|---|---|---|---|
+| `Textbereich` | `eingabe.sss` | `*Textwirt` | Mehrzeilig, Umbruch an Wortgrenzen, Hoch/Runter behalten die Spalte, Bild auf/ab, Pos1/Ende je Zeile, Mausrad und Leiste; Cursor, Auswahl, Zwischenablage und Rückgängig wie das Textfeld |
+| `Zahlenfeld` | `eingabe.sss` | `*D64` | Textfeld mit Zahlenfilter (`Texteingabe`), `klein`/`groß`, `nachkomma`, Pfeiltasten und Knöpfe (Umschalt: Zehnfaches), `einheit` |
+| `Währungsfeld` | `eingabe.sss` | `*G64` (Cent) | Wie das Zahlenfeld, aber ganzzahlig in der kleinsten Einheit; kein Gleitkommafehler im Betrag |
+| `Schlagwortfeld` | `eingabe.sss` | `*Liste[Textwirt]` | Marken mit Kreuz, Komma und Eingabetaste schließen ein Wort ab, Rücktaste im leeren Feld nimmt die letzte Marke zurück, `max_anzahl`, keine Doppelten |
+| `Einmalcode` | `eingabe.sss` | `*Textwirt` | Eine Zelle je Stelle, Ziffern (oder Buchstaben, groß), Einfügen mit Strg+V, `vollständig` im Ergebnis, `gruppe`, `maskiert` |
+| `Kombifeld` | `eingabe.sss` | `*Textwirt` | Textfeld, dessen Liste beim Tippen die passenden `optionen` zeigt; der Text bleibt frei |
+| `Mehrfachauswahl` | `eingabe.sss` | `[]Bool` | Auswahlfeld mit Häkchen je Zeile; die Liste bleibt beim Wählen offen |
+| `Datumswähler` | `wähler.sss` | `*Datum` | Kalender mit Monatspfeilen, Wochentage ab Montag, 6 mal 7 Tage, `heute` umrandet, `klein`/`groß` sperren Tage; Pfeile, Bild auf/ab und Eingabetaste |
+| `Zeitraumwähler` | `wähler.sss` | `*Datum` zweimal | Erster Klick setzt den Anfang, der zweite das Ende (früher: tauschen), Vorschau bis zum Zeiger |
+| `Zeitwähler` | `wähler.sss` | `*Uhrzeit` | Raster aus Stunden und Minuten (`minuten_schritt`); geschlossen ändern Hoch/Runter die Minuten, Bild auf/ab die Stunde |
+| `Farbwähler` | `wähler.sss` | `*Farbe` | Farbfeld (Sättigung/Helligkeit) und Farbtonband zum Ziehen, acht Vorschläge, `#RRGGBB`; rechnet in HSV und behält den Farbton beim Grau; das Alpha bleibt |
+| `Emojiwähler` | `wähler.sss` | `*Textwirt` | Raster in fünf Kategorien zu je 24 Emojis (alle vier Byte lang) |
+| `Drehregler` | `regler.sss` | `*D32` | Knob mit 270-Grad-Bogen; Ziehen (Umschalt feiner), Mausrad, Pfeile, Doppelklick auf den Standardwert |
+| `Fader` | `regler.sss` | `*D32` | Senkrechter Schieber mit Griff; Ziehen, Pfeile, Bild auf/ab, Pos1/Ende, Mausrad |
+| `Bewertung` | `regler.sss` | `*D32` | Sterne mit Vorschau beim Darüberfahren, `halbe`, `schreibgeschützt`; derselbe Stern noch einmal nimmt zurück |
+| `Kürzelrekorder` | `regler.sss` | `*Tastenkürzel` | Nimmt die nächste Kombination auf; Escape bricht ab, Rücktaste löscht; ohne Strg/Umschalt/Alt nur F-Tasten |
+| `Ablagefläche` | `regler.sss` | – | Fläche für Dateien; `Ablegen`/`AblageÜber` kommen von der Schale, die Pfade gelten ein Einzelbild |
+
+### Gemeinsame Bausteine
+
+- **Textfeld-Kern:** Die Bearbeitung des Textfelds (Zwischenablage, Tasten, getippte Zeichen) steht jetzt in `TextfeldBearbeite`; Textfeld, Textbereich, Zahlenfeld und Schlagwortfeld teilen sie. `TextfeldStil` hat dafür `filter` (`Texteingabe`: `Alles`, `Ziffern`, `Ganzzahl`, `Dezimal`; ein getippter Punkt wird zum Komma) und `rahmenlos` (ohne Fläche und Rahmen, für Felder in einem Rahmen des Aufrufers).
+- **Menüs der Wähler:** `WählerFeld` (Feld mit Symbol), `WählerMenü` (schwebendes, modales Menü unter dem Feld), `WählerSchließt` (Escape, Klick daneben) und `WählerZelle` (anklickbare Zelle: Tag, Stunde, Minute, Emoji) sind den Wählern gemeinsam; der Kalender (`Kalender`) dient Datum und Zeitraum.
+- **Kalenderrechnung ohne Uhr:** `Datum` (`jahr`, `monat`, `tag`; `jahr` 0 heißt kein Datum), `Uhrzeit`, `TageSeit1970`, `DatumVonTagen`, `DatumVonUnixSekunden`, `Wochentag`, `DatumPlusMonate`, `TageImMonat`, `IstSchaltjahr`. Der Kern kennt die heutige Zeit nicht; das Programm gibt sie über `DatumStil/heute` mit (etwa aus `Zeitpunkt/Jetzt()/UnixSekunden()`).
+- **Fokus nach dem Schließen:** `FordereFokus` gilt jetzt auch im Einzelbild, in dem noch eine modale Ebene stand. Sonst verlor das Feld den Fokus, wenn sein Menü sich in diesem Einzelbild schloss (das betraf schon das Auswahlfeld).
+- **Ablage:** `Wieland` hat `Ablegen(x; y; pfade)`, `AblageÜber(x; y)`, `AblageVerlassen()` und `AbgelegtePfade()`. Die Pfade leben genau ein Einzelbild.
+
+### Grenzen und Folgearbeit
+
+- Dateien, die der Benutzer ablegt, kommen aus `std/fenster.sss` als `/Abgelegt` (Win32 `WM_DROPFILES`, X11 XDND, `sss-7a4`); `WielandAnwendung` reicht sie an `Ablegen` weiter. Das Schweben (`AblageÜber`, `AblageVerlassen`) meldet nur X11; unter Windows färbt sich die Fläche erst beim Ablegen.
+- Die eingebetteten Schriften enthalten keine Emojis. `Emojiwähler` schreibt das gewählte Zeichen in den `Textwirt`; zu sehen ist es, wenn das Programm mit `FügeErsatzschriftHinzu` eine Emoji-Schrift ergänzt. Eine eingebettete Emoji-Schrift ist offen.
+- Die Wähler mit Menü legen je Einzelbild einige hundert Kasten an; in der festen Arena eines WebAssembly-Beispiels (rund 900 KiB) reicht der Speicher dafür nicht, sie brauchen den Haldenwirt.
+- Kein Alphakanal im Farbwähler (er erhält ihn nur), keine Suche im Emojiwähler, kein Dreifachklick im Textbereich.
+
+---
+
 ## 7. Roadmap der Ausbaustufen (Epic `sss-nlc`)
 
 Alle weiteren CUI-Komponentenfamilien und Infrastruktur-Ausbauten sind als eigenständige Tickets im Epic `sss-nlc` angelegt und bauen sauber auf Stufe 1 (`sss-nlc.8`) auf:
 
 | Ticket | Stufe / Bereich | Inhalt |
 |---|---|---|
-| `sss-nlc.9` | **Ausbaustufe 2: Erweiterte Eingaben & Wähler** | Textbereich, Zahlen-/Währungsfeld, Schlagwörter (Tags), Einmalcode (OTP), Kombifeld, Mehrfachauswahl, Datums-/Zeitraum-/Zeit-/Farb-/Emoji-Wähler, Drehregler (Knob) & Fader, Kürzel-Rekorder, Ablagefläche, Bewertung. |
+| `sss-nlc.9` | **Ausbaustufe 2: Erweiterte Eingaben & Wähler** (umgesetzt, siehe Abschnitt 8) | Textbereich, Zahlen-/Währungsfeld, Schlagwörter (Tags), Einmalcode (OTP), Kombifeld, Mehrfachauswahl, Datums-/Zeitraum-/Zeit-/Farb-/Emoji-Wähler, Drehregler (Knob) & Fader, Kürzel-Rekorder, Ablagefläche, Bewertung. |
 | `sss-nlc.10` | **Ausbaustufe 3: Overlays & Navigation** | Menüleiste, Kontextmenü, Popover, Schublade (Sheet/Drawer), Befehlspalette (unscharfe Suche), Seitenleiste, Brotkrumen, Werkzeugleiste, Statusleiste, Dokument-Register, Klappbereich/Akkordeon, Skelett-Platzhalter, Geführte Tour. |
 | `sss-nlc.11` | **Ausbaustufe 4: Daten & Virtualisierung** | Virtuelle Liste (`mit v \|= VirtuelleListe(…) { … }`), sortierbare Tabelle, Datenraster (Data-Grid mit Filter/Sortierung/Spaltengröße/Auswahl), Baum, Baumtabelle, Pfadleiste, Dateibrowser (Öffnen-/Speichern-Dialog). |
 | `sss-nlc.12` | **Ausbaustufe 5: Docking & Planung** | Docking-Panels (Ziehen/Teilen/Stapeln + Layout-Serialisierung), Kanban-Tafel, Wochen-/Monatskalender, Gantt-Diagramm, Zeitleisten-Editor, Knoten- & Kurven-Editor. |
