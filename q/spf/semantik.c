@@ -8432,6 +8432,11 @@ sem_anweisung_analysieren_kern(
             sem_zone_verlassen(semantik);
         } break;
 
+        case AST_KNOTEN_ANWEISUNG_MIT_RAHMEN:
+        {
+            erg = sem_mit_rahmen_analysieren(speicher, semantik, knoten, ziel_typ);
+        } break;
+
         case AST_KNOTEN_ANWEISUNG_FINAL:
         {
             sem_anweisung_analysieren(speicher, semantik, anweisung->final.anweisung, NULL);

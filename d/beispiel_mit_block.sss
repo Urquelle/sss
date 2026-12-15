@@ -1,0 +1,137 @@
+## Beispielprogramm: Lexikalische Rahmen mit `mit`-Blöcken (`MitRahmen`)
+## Ausführen: e/sss d/beispiel_mit_block.sss
+## Nativ:     e/sss --backend x64 -o e/mit_block.exe d/beispiel_mit_block.sss
+
+Kern || #import "std/kern.sss".
+EA   || #import "std/ea.sss".
+mit Kern.
+
+## Einfacher Rahmen: protokolliert Öffnen und Beenden mit Einrückung
+Rahmen || schablone
+{
+    name  | Text.
+    tiefe | *G32.
+}
+
+impl MitRahmen für Rahmen
+{
+    Beende || (*ego)
+    {
+        *(ego/tiefe) -= 1.
+        EA/AusgabeZeile(»ende {} (Tiefe {})«; ego/name; *(ego/tiefe)).
+    }
+}
+
+Öffne || (name | Text; tiefe | *G32) -> Rahmen
+{
+    EA/AusgabeZeile(»start {} (Tiefe {})«; name; *tiefe).
+    *tiefe += 1.
+    ergo { /name = name; /tiefe = tiefe }.
+}
+
+## Bedingter Rahmen über Option[T]: läuft nur, wenn /Etwas vorliegt
+Teiler || schablone
+{
+    name      | Text.
+    abschnitt | G32.
+}
+
+impl MitRahmen für Teiler
+{
+    Beende || (*ego)
+    {
+        EA/AusgabeZeile(»teiler {} fertig nach {} Abschnitten«; ego/name; ego/abschnitt).
+    }
+}
+
+impl Teiler
+{
+    Nächster || (*ego)
+    {
+        ego/abschnitt += 1.
+        EA/AusgabeZeile(»teiler {} -> Abschnitt {}«; ego/name; ego/abschnitt).
+    }
+}
+
+ÖffneTeiler || (aktiv | Bool; name | Text) -> Option[Teiler]
+{
+    wenn ¬aktiv { ergo /Nichts. }
+    ergo /Etwas({ /name = name; /abschnitt = 1 }).
+}
+
+## Generische Routine mit Schranke `?R | MitRahmen`
+Umhülle || (r | ?R | MitRahmen)
+{
+    mit x |= r
+    {
+        EA/AusgabeZeile(»generischer Rumpf«).
+    }
+}
+
+## Früher Ausstieg per `ergo`: Beende() läuft trotzdem in LIFO-Reihenfolge
+FrüherAusstieg || (tiefe | *G32) -> G32
+{
+    mit Öffne(»außen«; tiefe)
+    {
+        mit Öffne(»innen«; tiefe)
+        {
+            ergo 42.
+        }
+    }
+}
+
+## Auch zur Erstellungszeit (`#!`) nutzbar
+ZählRahmen || schablone
+{
+    zähler | *G32.
+}
+
+impl MitRahmen für ZählRahmen
+{
+    Beende || (*ego)
+    {
+        *(ego/zähler) += 10.
+    }
+}
+
+CtRechne || () -> G32
+{
+    z | G32 = 1.
+    mit r | ZählRahmen = { /zähler = &z }
+    {
+        *(r/zähler) += 5.
+    }
+    ergo z.
+}
+
+CT_SUMME || #! CtRechne().
+
+Ausführen || () -> G32
+{
+    annahme(CT_SUMME == 16).
+    tiefe | G32 = 0.
+
+    mit Öffne(»Seite«; &tiefe)
+    {
+        ## Option[Teiler] mit /Nichts: weder Rumpf noch Beende laufen
+        mit ÖffneTeiler(unwahr; »versteckt«)
+        {
+            EA/AusgabeZeile(»wird nie gedruckt«).
+        }
+
+        ## Option[Teiler] mit /Etwas: `t` hat im Rumpf den ausgepackten Typ `Teiler`
+        mit t |= ÖffneTeiler(wahr; »haupt«)
+        {
+            t/Nächster().
+        }
+    }
+
+    erg |= FrüherAusstieg(&tiefe).
+    annahme(erg == 42 ∧ tiefe == 0).
+
+    Umhülle(Öffne(»generisch«; &tiefe)).
+    annahme(tiefe == 0).
+
+    EA/AusgabeZeile(»ct={}«; CT_SUMME).
+    ergo 0.
+}

@@ -91,6 +91,10 @@ lsp_prüfer_alle_prüfungen_ausführen(
         schöpfer, prüfer,
         bis_text("LSP inaktive #wenn-Zweige ausgrauen (Ketten, Schachtelung, Generik, #lade, Fehler)"),
         lsp_prüfer_inaktive_wenn_zweige_prüfen, ausgabe);
+    lsp_prüfer_prüfung_ausführen(
+        schöpfer, prüfer,
+        bis_text("LSP mit-Block (Hover, Definition, Completion, Referenzen & Diagnose)"),
+        lsp_prüfer_mit_block_prüfen, ausgabe);
 }
 
 // Hilfsfunktion: extrahiert den JSON-Körper aus einem Content-Length-Frame
@@ -2189,6 +2193,107 @@ lsp_prüfer_inaktive_wenn_zweige_prüfen(SPF_schöpfer_t* schöpfer, LSP_Prüfer
         TEST_ANNAHME_GL_G32(1, qs_inaktive_zählen(d, &fehler), "Leerer inaktiver Zweig nach Emoji");
         TEST_ANNAHME_GL_G32(0, fehler, "UTF-16: keine Fehler");
         TEST_ANNAHME(qs_hat_inaktiven_bereich(d, 0, 22, 0, 25), "UTF-16-Spalten hinter Emoji (22..25) müssen stimmen");
+    }
+
+    spf_lsp_server_zerstören(&server);
+    bis_speicher_arena_zerstören(&sp);
+    return prüfung_ergebnis_erfolg();
+}
+
+Prüfung_Ergebnis
+lsp_prüfer_mit_block_prüfen(SPF_schöpfer_t* schöpfer, LSP_Prüfer* prüfer)
+{
+    (void)prüfer;
+    BIS_speicher_t sp = bis_speicher_arena(BIS_SPEICHER_MERKMAL_0);
+    SPF_lsp_server_t server;
+    spf_lsp_server_init(&server, schöpfer->bs, 1);
+    qs_lsp_senden(&sp, &server, "{\"jsonrpc\":\"2.0\",\"id\":1,\"method\":\"initialize\",\"params\":{}}");
+
+    // 1. Gebundener mit-Block mit Option[Teiler]: Hover, Definition, Completion & Referenzen
+    {
+        const char* uri = "file:///virt/mit_block_lsp.sss";
+        static const char* q =
+            "Kern || #import \"std/kern.sss\".\n"
+            "mit Kern.\n"
+            "Teiler || schablone { abschnitt | G32. }\n"
+            "impl MitRahmen für Teiler { Beende || (*ego) { } }\n"
+            "impl Teiler { Nächster || (*ego) { ego/abschnitt += 1. } }\n"
+            "ÖffneTeiler || () -> Option[Teiler] { ergo /Etwas({ /abschnitt = 0 }). }\n"
+            "Ausführen || ()\n"
+            "{\n"
+            "    mit teiler |= ÖffneTeiler()\n"
+            "    {\n"
+            "        teiler/Nächster().\n"
+            "        x | G32 = teiler/abschnitt.\n"
+            "    }\n"
+            "}\n";
+        BIS_json_wert_t* dliste = qs_lsp_öffnen_diagnosen(&sp, &server, uri, q);
+        TEST_ANNAHME(dliste != NULL && dliste->art == BIS_JSON_FELD && bis_json_feld_anzahl(dliste) == 0,
+            "Gültiger mit-Block darf keine LSP-Diagnosen erzeugen");
+
+        // Hover auf `teiler` in Zeile 10 ("        teiler/Nächster().") -> Typ Teiler
+        char req[1024];
+        snprintf(req, sizeof(req),
+            "{\"jsonrpc\":\"2.0\",\"id\":10,\"method\":\"textDocument/hover\","
+            "\"params\":{\"textDocument\":{\"uri\":\"%s\"},\"position\":{\"line\":10,\"character\":10}}}", uri);
+        BIS_json_wert_t* hover = qs_lsp_senden(&sp, &server, req);
+        BIS_text_t hover_val = bis_json_text_wert(
+            bis_json_objekt_feld(bis_json_objekt_feld(bis_json_objekt_feld(hover, "result"), "contents"), "value"));
+        TEST_ANNAHME(qs_text_enthält(hover_val, "Teiler"),
+            "Hover auf gebundenem mit-Rahmen muss ausgepackten Typ 'Teiler' zeigen");
+
+        // Definition von `teiler` in Zeile 10 -> Zeile 8 ("    mit teiler |= ...")
+        snprintf(req, sizeof(req),
+            "{\"jsonrpc\":\"2.0\",\"id\":11,\"method\":\"textDocument/definition\","
+            "\"params\":{\"textDocument\":{\"uri\":\"%s\"},\"position\":{\"line\":10,\"character\":10}}}", uri);
+        BIS_json_wert_t* def = qs_lsp_senden(&sp, &server, req);
+        BIS_json_wert_t* def_start = bis_json_objekt_feld(
+            bis_json_objekt_feld(bis_json_objekt_feld(def, "result"), "range"), "start");
+        TEST_ANNAHME_GL_G32(8, (g32)bis_json_ganz_wert(bis_json_objekt_feld(def_start, "line"), -1),
+            "Definition von 'teiler' muss auf Zeile 8 (mit teiler |= ...) zeigen");
+
+        // Member-Completion nach `teiler/`
+        snprintf(req, sizeof(req),
+            "{\"jsonrpc\":\"2.0\",\"id\":12,\"method\":\"textDocument/completion\","
+            "\"params\":{\"textDocument\":{\"uri\":\"%s\"},\"position\":{\"line\":10,\"character\":15}}}", uri);
+        BIS_json_wert_t* comp_member = qs_lsp_senden(&sp, &server, req);
+        BIS_json_wert_t* items_member = bis_json_objekt_feld(bis_json_objekt_feld(comp_member, "result"), "items");
+        TEST_ANNAHME(qs_completion_hat_label(items_member, "Nächster"),
+            "Completion nach 'teiler/' muss Methode 'Nächster' anbieten");
+        TEST_ANNAHME(qs_completion_hat_label(items_member, "abschnitt"),
+            "Completion nach 'teiler/' muss Feld 'abschnitt' anbieten");
+
+        // Lokale Completion für `teiler` im Rumpf
+        snprintf(req, sizeof(req),
+            "{\"jsonrpc\":\"2.0\",\"id\":13,\"method\":\"textDocument/completion\","
+            "\"params\":{\"textDocument\":{\"uri\":\"%s\"},\"position\":{\"line\":10,\"character\":11}}}", uri);
+        BIS_json_wert_t* comp_lokal = qs_lsp_senden(&sp, &server, req);
+        BIS_json_wert_t* items_lokal = bis_json_objekt_feld(bis_json_objekt_feld(comp_lokal, "result"), "items");
+        TEST_ANNAHME(qs_completion_hat_label(items_lokal, "teiler"),
+            "Completion im Rumpf muss gebundene Variable 'teiler' anbieten");
+
+        // Referenzen für `teiler` (Zeile 8, 10, 11 = 3 Stellen)
+        snprintf(req, sizeof(req),
+            "{\"jsonrpc\":\"2.0\",\"id\":14,\"method\":\"textDocument/references\","
+            "\"params\":{\"textDocument\":{\"uri\":\"%s\"},\"position\":{\"line\":10,\"character\":10},"
+            "\"context\":{\"includeDeclaration\":true}}}", uri);
+        BIS_json_wert_t* refs = qs_lsp_senden(&sp, &server, req);
+        BIS_json_wert_t* ref_liste = bis_json_objekt_feld(refs, "result");
+        TEST_ANNAHME(ref_liste != NULL && ref_liste->art == BIS_JSON_FELD && bis_json_feld_anzahl(ref_liste) == 3,
+            "Referenzen auf 'teiler' müssen Deklaration und beide Verwendungen (3 Stellen) finden");
+    }
+
+    // 2. Diagnose bei fehlendem MitRahmen im LSP
+    {
+        const char* uri = "file:///virt/mit_block_fehler_lsp.sss";
+        static const char* q =
+            "Ausführen || ()\n"
+            "{\n"
+            "    mit 123 { }\n"
+            "}\n";
+        BIS_json_wert_t* dliste = qs_lsp_öffnen_diagnosen(&sp, &server, uri, q);
+        TEST_ANNAHME(dliste != NULL && dliste->art == BIS_JSON_FELD && bis_json_feld_anzahl(dliste) >= 1,
+            "mit-Block ohne MitRahmen muss im LSP eine Diagnose liefern");
     }
 
     spf_lsp_server_zerstören(&server);

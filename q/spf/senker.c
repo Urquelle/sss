@@ -23,6 +23,7 @@ static g32 senker_c_variadischer_aufruf_senken(SPF_senker_t* s, SYN_knoten_t* kn
 static void senker_kompositum_in_ziel_senken(SPF_senker_t* s, SYN_knoten_t* knoten, g32 ziel_adr, SEM_datentyp_t* ziel_dt);
 static void senker_standardwerte(SPF_senker_t* s, g32 adr, SEM_datentyp_t* dt);
 static g32 senker_standardwert(SPF_senker_t* s, SEM_datentyp_t* dt, SPF_ir_typ_e ir_typ);
+static g32 senker_adresse_versetzen(SPF_senker_t* s, g32 adr, g64 versatz);
 static void senker_ausgabe_anweisung_senken(SPF_senker_t* s, SYN_knoten_t* ausdruck);
 static void senker_ausgabe_helfer_senken(SPF_senker_t* s);
 
@@ -998,6 +999,46 @@ senker_final_ausführen_bis(SPF_senker_t* s, n64 ziel_tiefe)
                 .arg_start = (g32)bis_sf_anzahl(&s->aktuelle_routine->aufruf_argumente),
             };
             senker_emit(s, aufruf, false);
+        }
+        else if (eintrag.ist_mit_rahmen)
+        {
+            if (eintrag.rahmen_ist_dyn)
+            {
+                g32 daten_zgr = senker_emit_laden(s, eintrag.rahmen_slot, SPF_IR_TYP_ZEIGER);
+                g32 vt_slot = senker_adresse_versetzen(s, eintrag.rahmen_slot, 8);
+                g32 vt_adr = senker_emit_laden(s, vt_slot, SPF_IR_TYP_ZEIGER);
+                g32 fn_slot = senker_adresse_versetzen(s, vt_adr, (g64)eintrag.rahmen_dyn_vtable_index * 8);
+                g32 fn_id = senker_emit_laden(s, fn_slot, SPF_IR_TYP_G64);
+                g32 arg_start = (g32)bis_sf_anzahl(&s->aktuelle_routine->aufruf_argumente);
+                bis_sf_hinzufügen(s->speicher, &s->aktuelle_routine->aufruf_argumente, daten_zgr);
+                SPF_ir_anweisung_t aufruf = {
+                    .op = SPF_IR_OP_AUFRUF_INDIREKT,
+                    .typ = SPF_IR_TYP_EINHEIT,
+                    .op1 = fn_id,
+                    .op2 = SPF_IR_WERT_UNGÜLTIG,
+                    .arg_start = arg_start,
+                    .arg_anzahl = 1,
+                };
+                senker_emit(s, aufruf, false);
+            }
+            else if (eintrag.rahmen_beende_rid != SPF_IR_ROUTINE_UNGÜLTIG)
+            {
+                g32 ego_zgr = eintrag.rahmen_ist_zeiger
+                    ? senker_emit_laden(s, eintrag.rahmen_slot, SPF_IR_TYP_ZEIGER)
+                    : eintrag.rahmen_slot;
+                g32 arg_start = (g32)bis_sf_anzahl(&s->aktuelle_routine->aufruf_argumente);
+                bis_sf_hinzufügen(s->speicher, &s->aktuelle_routine->aufruf_argumente, ego_zgr);
+                SPF_ir_anweisung_t aufruf = {
+                    .op = SPF_IR_OP_AUFRUF,
+                    .typ = SPF_IR_TYP_EINHEIT,
+                    .op1 = SPF_IR_WERT_UNGÜLTIG,
+                    .op2 = SPF_IR_WERT_UNGÜLTIG,
+                    .ganz_wert = eintrag.rahmen_beende_rid,
+                    .arg_start = arg_start,
+                    .arg_anzahl = 1,
+                };
+                senker_emit(s, aufruf, false);
+            }
         }
         else if (eintrag.umgebung_wiederherstellen_adr != SPF_IR_WERT_UNGÜLTIG)
         {
@@ -5107,6 +5148,194 @@ senker_anweisung_senken(SPF_senker_t* s, SYN_knoten_t* knoten)
             }
             s->final_stapel.basis.anzahl = vorher_final;
             s->lokale_symbole.basis.anzahl = vorher_symbole;
+        } break;
+
+        case AST_KNOTEN_ANWEISUNG_MIT_RAHMEN:
+        {
+            SEM_datentyp_t* r_dt = anw->mit_rahmen.rahmen_typ;
+            if (!Datentyp_Gültig(r_dt))
+            {
+                break;
+            }
+
+            g32 beende_rid = SPF_IR_ROUTINE_UNGÜLTIG;
+            if (!anw->mit_rahmen.ist_dyn)
+            {
+                SPF_senker_symbol_eintrag_t* bmod = senker_modul_symbol_suchen(
+                    s, anw->mit_rahmen.beende_sym, anw->mit_rahmen.beende_ir_name);
+                if (bmod != NULL)
+                {
+                    beende_rid = bmod->routine_id;
+                }
+                if (beende_rid == SPF_IR_ROUTINE_UNGÜLTIG)
+                {
+                    SPF_ir_routine_t* br = spf_ir_routine_suchen(s->modul, anw->mit_rahmen.beende_ir_name);
+                    if (br != NULL)
+                    {
+                        beende_rid = br->id;
+                    }
+                }
+                if (beende_rid == SPF_IR_ROUTINE_UNGÜLTIG)
+                {
+                    break;
+                }
+            }
+
+            g64 r_größe = senker_datentyp_größe(r_dt);
+            g32 rahmen_slot = senker_emit_alloka(s, r_größe > 0 ? r_größe : 1);
+            SPF_senker_abschluss_t abschluss = {
+                .final_anweisung = NULL,
+                .umgebung_wiederherstellen_adr = SPF_IR_WERT_UNGÜLTIG,
+                .ist_mit_rahmen = true,
+                .rahmen_ist_dyn = anw->mit_rahmen.ist_dyn,
+                .rahmen_ist_zeiger = anw->mit_rahmen.ist_zeiger,
+                .rahmen_slot = rahmen_slot,
+                .rahmen_beende_rid = beende_rid,
+                .rahmen_dyn_vtable_index = anw->mit_rahmen.dyn_vtable_index,
+            };
+
+            if (anw->mit_rahmen.ist_option)
+            {
+                SEM_datentyp_t* opt_dt = anw->mit_rahmen.option_typ;
+                if (opt_dt == NULL)
+                {
+                    break;
+                }
+                g32 opt_val = senker_ausdruck_senken(s, anw->mit_rahmen.ausdruck);
+                if (opt_val == SPF_IR_WERT_UNGÜLTIG)
+                {
+                    break;
+                }
+
+                SPF_ir_typ_e tag_typ = senker_variante_tag_ir_typ(opt_dt);
+                g32 tag_val = opt_dt->variante.hat_payload
+                    ? senker_variante_tag_laden(s, opt_val, opt_dt)
+                    : senker_wert_anpassen(s, opt_val, tag_typ);
+                SPF_ir_anweisung_t cmp = {
+                    .op = SPF_IR_OP_UNGLEICH,
+                    .typ = SPF_IR_TYP_BOOL,
+                    .op1 = tag_val,
+                    .op2 = senker_konst_ganz(s, tag_typ, 0),
+                };
+                g32 hat_wert = senker_emit(s, cmp, true);
+
+                SPF_ir_block_t* b_rumpf = spf_ir_block_hinzufügen(
+                    s->speicher, s->aktuelle_routine, bis_text("mit_rahmen_rumpf"));
+                SPF_ir_block_t* b_ende = spf_ir_block_hinzufügen(
+                    s->speicher, s->aktuelle_routine, bis_text("mit_rahmen_ende"));
+                senker_emit_verzweigung(s, hat_wert, b_rumpf->id, b_ende->id);
+
+                s->aktueller_block = b_rumpf->id;
+                if (!senker_ist_größenlos(r_dt))
+                {
+                    if (opt_dt->variante.ist_nische)
+                    {
+                        g32 wert = senker_wert_laden(s, opt_val, r_dt);
+                        senker_emit_speichern(s, rahmen_slot, wert, spf_ir_typ_von_datentyp(r_dt));
+                    }
+                    else
+                    {
+                        g32 p_adr = senker_adresse_versetzen(s, opt_val, opt_dt->variante.payload_versatz);
+                        if (senker_ist_aggregat(r_dt))
+                        {
+                            senker_emit_kopieren(s, rahmen_slot, p_adr, r_größe);
+                        }
+                        else
+                        {
+                            g32 wert = senker_wert_laden(s, p_adr, r_dt);
+                            senker_emit_speichern(s, rahmen_slot, wert, spf_ir_typ_von_datentyp(r_dt));
+                        }
+                    }
+                }
+
+                n64 vorher_final = bis_sf_anzahl(&s->final_stapel);
+                n64 vorher_symbole = bis_sf_anzahl(&s->lokale_symbole);
+                if (anw->mit_rahmen.rahmen_symbol != NULL)
+                {
+                    SEM_symbol_t* sym = anw->mit_rahmen.rahmen_symbol;
+                    SPF_senker_symbol_eintrag_t eintrag = {
+                        .symbol = sym,
+                        .name = sym->name,
+                        .wert_id = rahmen_slot,
+                        .global_id = -1,
+                        .routine_id = SPF_IR_ROUTINE_UNGÜLTIG,
+                        .datentyp = r_dt,
+                    };
+                    bis_sf_hinzufügen(s->speicher, &s->lokale_symbole, eintrag);
+                }
+                bis_sf_hinzufügen(s->speicher, &s->final_stapel, abschluss);
+
+                senker_anweisung_senken(s, anw->mit_rahmen.rumpf);
+
+                if (!senker_block_abgeschlossen(s))
+                {
+                    senker_final_ausführen_bis(s, vorher_final);
+                    if (!senker_block_abgeschlossen(s))
+                    {
+                        senker_emit_sprung(s, b_ende->id);
+                    }
+                }
+                s->final_stapel.basis.anzahl = vorher_final;
+                s->lokale_symbole.basis.anzahl = vorher_symbole;
+                s->aktueller_block = b_ende->id;
+            }
+            else
+            {
+                SYN_knoten_t* expr = anw->mit_rahmen.ausdruck;
+                if (!senker_ist_größenlos(r_dt))
+                {
+                    if (expr->art == AST_KNOTEN_AUSDRUCK_KOMPOSITUM && senker_ist_aggregat(r_dt))
+                    {
+                        senker_kompositum_in_ziel_senken(s, expr, rahmen_slot, r_dt);
+                    }
+                    else if (senker_ist_aggregat(r_dt))
+                    {
+                        g32 q_adr = senker_ausdruck_mit_zieltyp_senken(s, expr, r_dt);
+                        if (q_adr != SPF_IR_WERT_UNGÜLTIG)
+                        {
+                            senker_emit_kopieren(s, rahmen_slot, q_adr, r_größe);
+                        }
+                    }
+                    else
+                    {
+                        g32 val = senker_ausdruck_mit_zieltyp_senken(s, expr, r_dt);
+                        if (val != SPF_IR_WERT_UNGÜLTIG)
+                        {
+                            senker_wert_in_slot_schreiben(s, rahmen_slot, val, r_dt);
+                        }
+                    }
+                }
+                else
+                {
+                    senker_ausdruck_senken(s, expr);
+                }
+
+                n64 vorher_final = bis_sf_anzahl(&s->final_stapel);
+                n64 vorher_symbole = bis_sf_anzahl(&s->lokale_symbole);
+                if (anw->mit_rahmen.rahmen_symbol != NULL)
+                {
+                    SEM_symbol_t* sym = anw->mit_rahmen.rahmen_symbol;
+                    SPF_senker_symbol_eintrag_t eintrag = {
+                        .symbol = sym,
+                        .name = sym->name,
+                        .wert_id = rahmen_slot,
+                        .global_id = -1,
+                        .routine_id = SPF_IR_ROUTINE_UNGÜLTIG,
+                        .datentyp = r_dt,
+                    };
+                    bis_sf_hinzufügen(s->speicher, &s->lokale_symbole, eintrag);
+                }
+                bis_sf_hinzufügen(s->speicher, &s->final_stapel, abschluss);
+
+                senker_anweisung_senken(s, anw->mit_rahmen.rumpf);
+
+                if (!senker_block_abgeschlossen(s))
+                {
+                    senker_final_ausführen_bis(s, vorher_final);
+                }
+                s->final_stapel.basis.anzahl = vorher_final;
+                s->lokale_symbole.basis.anzahl = vorher_symbole;
+            }
         } break;
 
         default:

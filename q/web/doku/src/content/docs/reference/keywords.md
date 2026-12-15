@@ -15,7 +15,7 @@ sidebar:
 | `impl` | | implementation block |
 | `typ` | type | type alias, associated type |
 | `fremd` | foreign | foreign block or opaque type |
-| `mit` | with | bring names into scope, embed, replace the context |
+| `mit` | with | bring names into scope, embed, replace the context, open a `MitRahmen` scope block |
 
 ## Control flow
 

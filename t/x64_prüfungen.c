@@ -52,6 +52,7 @@ x64_prüfer_alle_prüfungen_ausführen(
     x64_prüfer_prüfung_ausführen(schöpfer, prüfer, bis_text("D32 rundet jedes Zwischenergebnis, VM und nativ (-O0/-O2)"), x64_prüfer_d32_genauigkeit_prüfen, ausgabe);
     x64_prüfer_prüfung_ausführen(schöpfer, prüfer, bis_text("x64 #ausgabe: strukturierte Debug-Ausgabe VM vs. nativ (-O0/-O2)"), x64_prüfer_debug_ausgabe_parität_prüfen, ausgabe);
     x64_prüfer_prüfung_ausführen(schöpfer, prüfer, bis_text("x64 Stufe 1 & H1/H2/H3/H5 nativ vs. VM (-O0/-O2)"), x64_prüfer_stdlib_stufe1_parität_prüfen, ausgabe);
+    x64_prüfer_prüfung_ausführen(schöpfer, prüfer, bis_text("x64 mit-Block (MitRahmen) nativ vs. VM (-O0/-O2)"), x64_prüfer_mit_block_parität_prüfen, ausgabe);
     x64_prüfer_prüfung_ausführen(schöpfer, prüfer, bis_text("x64 Volle VM-Parität auf allen 11 Beispielprogrammen in d/"), x64_prüfer_alle_beispiele_parität_prüfen, ausgabe);
     x64_prüfer_prüfung_ausführen(schöpfer, prüfer, bis_text("x64 Eingebettete Laufzeit (ohne q/rt/sss_rt.c)"), x64_prüfer_eingebettete_laufzeit_prüfen, ausgabe);
     x64_prüfer_prüfung_ausführen(schöpfer, prüfer, bis_text("x64 Ordnung auf Texten wie in der VM"), x64_prüfer_text_ordnung_prüfen, ausgabe);
@@ -1149,6 +1150,126 @@ x64_prüfer_stdlib_stufe1_parität_prüfen(SPF_schöpfer_t* schöpfer, X64_Prüf
         TEST_ANNAHME_GL_G32(0, nat_code, "Stufe 1 natives Executable muss 0 liefern");
         TEST_ANNAHME_TXTGL(vm_str, nat_str, "Stufe 1 native Ausgabe muss exakt der VM entsprechen");
         TEST_ANNAHME_TXTGL("sum=26; feld=10,25,26\n", nat_str, "Stufe 1 erwartete Ausgabe");
+    }
+
+    bis_speicher_arena_zerstören(&sp);
+    return prüfung_ergebnis_erfolg();
+}
+
+Prüfung_Ergebnis
+x64_prüfer_mit_block_parität_prüfen(SPF_schöpfer_t* schöpfer, X64_Prüfer* prüfer)
+{
+    (void)prüfer;
+    const char* quelle =
+        "Kern || #import \"std/kern.sss\".\n"
+        "EA   || #import \"std/ea.sss\".\n"
+        "mit Kern.\n"
+        "\n"
+        "Rahmen || schablone\n"
+        "{\n"
+        "    id | G32.\n"
+        "}\n"
+        "impl MitRahmen für Rahmen\n"
+        "{\n"
+        "    Beende || (*ego)\n"
+        "    {\n"
+        "        EA/Ausgabe(»-{} «; ego/id).\n"
+        "    }\n"
+        "}\n"
+        "\n"
+        "Öffne || (id | G32) -> Rahmen\n"
+        "{\n"
+        "    EA/Ausgabe(»+{} «; id).\n"
+        "    ergo { /id = id }.\n"
+        "}\n"
+        "\n"
+        "OptÖffne || (aktiv | Bool; id | G32) -> Option[Rahmen]\n"
+        "{\n"
+        "    wenn ¬aktiv { ergo /Nichts. }\n"
+        "    ergo /Etwas(Öffne(id)).\n"
+        "}\n"
+        "\n"
+        "Umhülle || (r | ?R | MitRahmen)\n"
+        "{\n"
+        "    mit x |= r { EA/Ausgabe(»G «). }\n"
+        "}\n"
+        "\n"
+        "Früh || () -> G32\n"
+        "{\n"
+        "    mit Öffne(10)\n"
+        "    {\n"
+        "        mit r |= Öffne(20)\n"
+        "        {\n"
+        "            r/id = 21.\n"
+        "            ergo 7.\n"
+        "        }\n"
+        "    }\n"
+        "}\n"
+        "\n"
+        "Ausführen || () -> G32\n"
+        "{\n"
+        "    mit Öffne(1)\n"
+        "    {\n"
+        "        final EA/Ausgabe(»F «).\n"
+        "        mit OptÖffne(unwahr; 2) { EA/Ausgabe(»NIE «). }\n"
+        "        mit o | Rahmen = OptÖffne(wahr; 3) { o/id = 4. }\n"
+        "    }\n"
+        "    annahme(Früh() == 7).\n"
+        "    für i | 1..=2\n"
+        "    {\n"
+        "        mit Öffne(30 + i)\n"
+        "        {\n"
+        "            wenn i == 1 { weiter. }\n"
+        "            raus.\n"
+        "        }\n"
+        "    }\n"
+        "    a | Rahmen = { /id = 50 }.\n"
+        "    d | *dyn MitRahmen = &a.\n"
+        "    mit d { EA/Ausgabe(»D «). }\n"
+        "    g | Rahmen = { /id = 60 }.\n"
+        "    Umhülle(g).\n"
+        "    EA/Ausgabe(»\\n«).\n"
+        "    ergo 0.\n"
+        "}\n";
+
+    BIS_speicher_t sp = bis_speicher_arena(BIS_SPEICHER_MERKMAL_0);
+    SPF_opt_stufe_e stufen[2] = { SPF_OPT_STUFE_O0, SPF_OPT_STUFE_O2 };
+    for (g32 si = 0; si < 2; ++si)
+    {
+        SPF_ir_modul_t* modul = qs_x64_text_zu_ir(
+            &sp, schöpfer->bs, bis_text("e2e_x64_mit_block.sss"), bis_text((char*)quelle),
+            SPF_SICHERHEIT_DEBUG, stufen[si]);
+        TEST_ANNAHME_IST_NICHT_NULL(modul, "mit-Block x64-IR fehlgeschlagen");
+
+        SPF_backend_t vm = spf_vm_backend();
+        void* vm_prog = vm.Übersetzen(&sp, modul, NULL);
+        TEST_ANNAHME_IST_NICHT_NULL(vm_prog, "mit-Block VM-Übersetzung fehlgeschlagen");
+        SPF_ausgabe_puffer_t vm_buf;
+        bis_sf_init(&vm_buf);
+        SPF_fremd_t* fremd = spf_fremd_erstellen(&sp);
+        SPF_backend_optionen_t opt = { .ausgabe = NULL, .ausgabe_puffer = &vm_buf, .fremd = fremd };
+        SPF_backend_ergebnis_t vm_erg = vm.Ausführen(&sp, vm_prog, bis_text("Ausführen"), opt);
+        spf_fremd_freigeben(fremd);
+        TEST_ANNAHME(vm_erg.erfolgreich, "mit-Block VM-Ausführung fehlgeschlagen");
+        char vm_str[512];
+        n64 vn = bis_sf_anzahl(&vm_buf);
+        for (n64 i = 0; i < vn && i < sizeof(vm_str) - 1; ++i) vm_str[i] = bis_sf_wert(&vm_buf, i);
+        vm_str[vn < sizeof(vm_str) ? vn : sizeof(vm_str) - 1] = '\0';
+
+        g32 nat_code = -1;
+        char nat_str[512];
+#if defined(_WIN32) || defined(WIN32)
+        const char* exe = "e/qs_x64_mit_block.exe";
+#else
+        const char* exe = "e/qs_x64_mit_block";
+#endif
+        TEST_ANNAHME(
+            qs_x64_nativ_bauen_und_ausführen(&sp, &schöpfer->bs, modul, exe, &nat_code, nat_str, (g64)sizeof(nat_str)),
+            "mit-Block natives Bauen/Ausführen fehlgeschlagen");
+        TEST_ANNAHME_GL_G32(0, nat_code, "mit-Block natives Executable muss 0 liefern");
+        TEST_ANNAHME_TXTGL(vm_str, nat_str, "mit-Block native Ausgabe muss exakt der VM entsprechen");
+        TEST_ANNAHME_TXTGL("+1 +3 -4 F -1 +10 +20 -21 -10 +31 -31 +32 -32 D -50 G -60 \n", nat_str,
+            "mit-Block erwartete LIFO-Ausgabe");
     }
 
     bis_speicher_arena_zerstören(&sp);

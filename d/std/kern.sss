@@ -268,6 +268,12 @@ MitFreigabe || vertrag
     Freigeben || (*ego).
 }
 
+##* Lexikalischer Rahmen für `mit <ausdruck> { ... }`; `Beende` läuft garantiert beim Verlassen des Blocks
+MitRahmen || vertrag
+{
+    Beende || (*ego).
+}
+
 ##* Indexzugriff `sammlung[schlüssel]` für Lesen, Schreiben, Feldzugriff und `&sammlung[schlüssel]`
 MitIndex[S] || vertrag
 {

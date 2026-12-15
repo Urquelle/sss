@@ -116,6 +116,14 @@ Erschöpfender Musterabgleich (Pattern Matching) als Ausdruck und Anweisung mit 
 Macht die Namen einer Schablone (Felder, Methoden, Konstanten) oder eines Moduls als Aliase im aktuellen Gültigkeitsbereich sichtbar: als Anweisung (`mit p.`, mit Auswahl `mit p/{x; y}.`), vor Parametern (`(mit p | *Punkt)`) und auf Dateiebene für Module. Namenskonflikte sind Fehler.
 _Avoid_: using, with
 
+**`mit`-Block (`MitRahmen`)** (`k/mit-block.md`):
+Lexikalischer Rahmen ohne Closures: `mit <ausdruck> { … }`, `mit <name> |= <ausdruck> { … }` oder `mit <name> | <Typ> = <ausdruck> { … }` für Typen mit Vertrag `MitRahmen` (`Beende(*ego)` aus `std/kern.sss`, auch `*T` und `*dyn MitRahmen`) sowie `Option[T]` mit `T | MitRahmen` (Rumpf läuft nur bei `/Etwas`, bindet ausgepacktes `T`). Senkt sich auf `final` ab und führt `Beende()` bei jedem Ausstieg in LIFO-Reihenfolge aus; strikt getrennt von `MitFreigabe`.
+_Avoid_: RAII-Block, Context-Manager, Scope-Guard
+
+**#einbetten** *(konzipiert, `k/mit-block.md`)*:
+Direktive `#einbetten »pfad«`, die zur Erstellungszeit eine unveränderliche Sicht `[]N8` auf die rohen Bytes einer Datei relativ zur aktuellen Quelldatei liefert (Obergrenze 64 MiB; verfügbar in VM, nativ x64, `#!` und WebAssembly).
+_Avoid_: include_bytes, embed
+
 **Einbettung** (`mit basis | Basis.` in einer Schablone):
 Felder und Instanzmethoden der Basis sind direkt erreichbar, `*Abgeleitet` gilt als `*Basis`, eigene Methoden überdecken statisch. Verträge, assoziierte Funktionen und Konstanten der Basis werden nicht vererbt.
 _Avoid_: Vererbung (als Sprachkonstrukt), Oberklasse, Unterklasse
@@ -193,8 +201,12 @@ _Avoid_: Window, GUI-Handle
 Plattformübergreifender Low-Level-GPU-Vertrag der Standardbibliothek mit Wert-Kennungen (Generation), ohne eigenes Hauptbild: gezeichnet wird in Texturen, ein Fenster liefert sie über eine **Oberfläche**. Shader sind gewöhnliches SSS (`impl Shader`); Backends sind die `Softwaregrafikeinheit` (3D-Software-Rasterizer), die `D3D12Grafikeinheit` und später Vulkan. Die Kennungen heißen `Pufferkennung`, `Texturkennung`, `Abtasterkennung`, `Shaderkennung`, `Leitungskennung` und `Oberfläche`; die `Oberflächenkennung` ist dagegen die Kennung des Betriebssystems für ein Fenster.
 _Avoid_: GrafikGerät, GraphicsDevice
 
+**Wieland** (`d/std/wieland/`, `k/wieland.md`, *konzipiert*):
+Sofortdarstellungs-GUI-Modul der Standardbibliothek in reinem SSS (inspiriert von CUI) auf Basis von `Fenster`, `Grafikeinheit` (einziger SDF-UI-Shader) und `Schrift`. Trennt plattformfreien, headless testbaren `Wieland`-Kern (Frame-Arena, typsicherer Zustand, `Maler`-Vertrag, Flexbox-/Raster-Layout, semantische OKLab-Tokens, Springs) von der optionalen App-Schale `WielandAnwendung`.
+_Avoid_: GUI-Framework, Widget-Baum, CUI-Wrapper
+
 **Standardfehler (`Kern/Fehler`) & `Mit...`-Verträge** (`d/std/kern.sss`):
-Einheitliche flache Fehler-Variante für alle Standardmodule (`oder_ergo` mit `Aus[Q]` und `Option[T]`). Neue Fähigkeits-Verträge tragen das Präfix `Mit` (`MitFreigabe`, `MitIndex[S]`, `MitKlon`, `MitStreuung`, `MitIteration`).
+Einheitliche flache Fehler-Variante für alle Standardmodule (`oder_ergo` mit `Aus[Q]` und `Option[T]`). Neue Fähigkeits-Verträge tragen das Präfix `Mit` (`MitFreigabe`, `MitRahmen`, `MitIndex[S]`, `MitKlon`, `MitStreuung`, `MitIteration`).
 
 ## Compiler-Architektur
 

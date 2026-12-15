@@ -105,6 +105,15 @@ comptime_knoten_sammeln(BIS_speicher_t* speicher, SYN_knoten_t* knoten, SPF_comp
                 case AST_KNOTEN_ANWEISUNG_FINAL:
                     comptime_knoten_sammeln(speicher, a->final.anweisung, liste);
                     break;
+                case AST_KNOTEN_ANWEISUNG_SCHIEBE_UMGEBUNG:
+                    comptime_knoten_sammeln(speicher, a->schiebe_umgebung.ausdruck, liste);
+                    comptime_knoten_sammeln(speicher, a->schiebe_umgebung.rumpf, liste);
+                    break;
+                case AST_KNOTEN_ANWEISUNG_MIT_RAHMEN:
+                    comptime_knoten_sammeln(speicher, a->mit_rahmen.spezifizierung, liste);
+                    comptime_knoten_sammeln(speicher, a->mit_rahmen.ausdruck, liste);
+                    comptime_knoten_sammeln(speicher, a->mit_rahmen.rumpf, liste);
+                    break;
                 default:
                     break;
             }

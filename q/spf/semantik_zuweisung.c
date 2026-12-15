@@ -635,6 +635,19 @@ zw_anweisung(SEM_zw_t* zw, SEM_zw_zustand_t* z, SYN_knoten_t* k)
             zw_ausdruck(zw, z, a->schiebe_umgebung.ausdruck);
             zw_arm(zw, z, a->schiebe_umgebung.rumpf);
             break;
+        case AST_KNOTEN_ANWEISUNG_MIT_RAHMEN:
+            zw_ausdruck(zw, z, a->mit_rahmen.ausdruck);
+            if (a->mit_rahmen.ist_option)
+            {
+                SEM_zw_zustand_t körper = *z;
+                zw_arm(zw, &körper, a->mit_rahmen.rumpf);
+                zw_vereinigen(z, &körper);
+            }
+            else
+            {
+                zw_arm(zw, z, a->mit_rahmen.rumpf);
+            }
+            break;
         default:
             break;
     }

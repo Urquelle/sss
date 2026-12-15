@@ -1,0 +1,274 @@
+# Konzept: Wieland — Sofortdarstellungs-GUI in reinem SSS (`std/wieland/`)
+
+**Status:** Konzipiert (abgestimmt via `/grill` am 2026-12-14)  
+**Verknüpftes Epic:** `sss-nlc` (Vorbedingungen `sss-nlc.1`–`sss-nlc.4`, Stufe 1 `sss-nlc.5`–`sss-nlc.8`, Ausbaustufen & Infrastruktur `sss-nlc.9`–`sss-nlc.18`)  
+**Baut auf auf:** [mit-block.md](mit-block.md), [stdlib.md](stdlib.md), [allocator-and-io.md](allocator-and-io.md), [contracts-impl-generics.md](contracts-impl-generics.md), [introspection.md](introspection.md)
+
+---
+
+## 1. Leitbild & Einordnung
+
+**Wieland** ist die Standardbibliothek-GUI für SSS im **Sofortdarstellungsmodus (Immediate Mode)** — vollständig in reinem SSS geschrieben, ohne C-UI-Abhängigkeiten, inspiriert von Architektur, Designsystem und Komponentenbreite von CUI (`C:\Entwicklung\c\cui`).
+
+```sss
+#lade "std/wieland.sss"
+
+Ausführen || () -> G32
+{
+    app; f |= WielandAnwendung/Neu({ /titel = »Hallo, Wieland«; /breite = 420; /höhe = 300 }).
+    wenn f/IstNio() { ergo 1. }
+    final app/Freigeben().
+
+    benachrichtigen | Bool = wahr.
+    klicks | G32 = 0.
+
+    solange app/NächstesEinzelbild()
+    {
+        mit app/Ui().
+        mit Spalte({ /innenabstand = 32; /abstand = 16 })
+        {
+            Überschrift(»Hallo, Wieland«; 2).
+            Nebentext(»Ein natives Fenster, klare Komponenten, reines SSS.«).
+            Schalter(»Benachrichtigungen«; &benachrichtigen).
+            mit Zeile({ /abstand = 8 })
+            {
+                wenn Knopf(»Klick mich«; { /art = /Primär }) { klicks += 1. }
+                TextFormat(»{} mal geklickt«; klicks).
+            }
+        }
+    }
+    ergo 0.
+}
+```
+
+### Kernprinzipien
+
+1. **Reines SSS auf eigenem Unterbau:** Baut auf `std/fenster.sss`, `std/grafik/einheit.sss` (`D3D12Grafikeinheit` + `Softwaregrafikeinheit`, später Vulkan) und `std/grafik/schrift.sss` auf.
+2. **Strikte Schichtentrennung:**
+   - Der **Wieland-Kern** (`Wieland`) ist 100 % plattformfrei (nimmt Eingabe-Ereignisse + Delta-Zeit, liefert `Zeichenliste` + Zeiger-/Zwischenablage-/Weck-Wünsche). Dadurch laufen alle Interaktions-, Layout- und Render-Tests deterministisch **headless** — nativ, unter ASan/UBSan, in der Bytecode-VM und in WebAssembly.
+   - Die optionale **App-Schale** (`WielandAnwendung`) verbindet `Wieland` mit `std/fenster.sss` und `Grafikeinheit` (D3D12 mit automatischem Software-Fallback auf Windows, Software auf Linux) inklusive 0-%-CPU-Leerlauf über Zeitlimit-Warten.
+3. **Ergonomie durch `mit`-Blöcke (`k/mit-block.md`):** Container nutzen `mit Spalte(…) { … }`, bedingte Container `mit Dialog(…) { … }` (`Option[Rahmen]`), und strukturierte Container `mit t |= Teiler(…) { … t/Nächster(). … }`. Optionale Parameter sind SSS-Schablonen mit `{}`-Standardargument (`Knopf(»Speichern«)` bzw. `Knopf(»Speichern«; { /art = /Primär })`).
+4. **Alle fünf Zielumgebungen:**
+   - Nativ Windows x64 (Win32 + D3D12 / Software-Fallback)
+   - Nativ Linux x64 (X11 + Software, später Vulkan)
+   - Bytecode-VM (Headless-Tests + funktionale Fenster ohne Bildraten-Zusage)
+   - WebAssembly (Stufe 1: kompletter Kern + Rendern in `Bild`; interaktiver Browser-Canvas-Host als eigenes Ticket `sss-nlc.17`)
+   - Headless-Testsuite in `t/qs.c` (deterministisch ohne Fenster/GPU)
+5. **Echte deutsche Zusammenschreibung (`CONTEXT.md`):** `Wieland`, `WielandAnwendung`, `WielandGrafikzeichner`, `Scrollbereich`, `Kontrollkästchen`, `Auswahlpunkt`, `Schieberegler`, `Segmentauswahl`, `Fortschrittsbalken`, `Hinweisbox`, `Leerzustand`, `Kurzinfo`, `Zeichenliste`, `Mischart`.
+
+---
+
+## 2. Modulstruktur (`d/std/wieland/`)
+
+Die Dateien folgen dem Familien-Schnitt von `std/sammlung/` und `std/grafik/` (eine Familie pro Datei):
+
+```text
+d/std/wieland.sss               Sammelmodul (lädt alle Stufe-1-Teile)
+d/std/wieland/
+  daten/                        Eingebettete Standard-Assets (~184 KiB gesamt, OFL/ISC)
+    Inter-Regular.ttf
+    Inter-Medium.ttf
+    Geist-Medium.ttf
+    GeistMono-Regular.ttf
+    Lucide-CUI.ttf
+    LICENSE-Inter.txt
+    LICENSE-Geist.txt
+    LICENSE-Lucide.txt
+  kern.sss                      Wieland-Kontext, Frame-Lebenszyklus, Arena, IDs, Zustand, Eingabe, Fokus
+  thema.sss                     Designsystem: Farb-Tokens, OKLab, Hell/Dunkel, 8 Akzente, Springs, Bewegung
+  layout.sss                    Box-Baum, Flexbox/Wrap/Stack/Grid/Scroll/Split, schwebende Ebenen, Rahmen
+  zeichnen.sss                  Plattformfreie Zeichenliste (64-Byte-Vertex), Maler-Vertrag, Primitiven
+  text.sss                      Text- & Symbol-Engine auf Schrift/Schriftatlas, Messen, Umbruch, Ellipsis
+  grafikzeichner.sss            WielandGrafikzeichner: einziger SDF-UI-Shader auf Grafikeinheit
+  basis.sss                     Basis-Anzeige & Aktionen (Text, Überschrift, Knopf, Symbol, Karte, Fortschritt, …)
+  steuerung.sss                 Steuerelemente (Kontrollkästchen, Schalter, Auswahlpunkt, Schieberegler, Segmentauswahl)
+  textfeld.sss                  Einzeiliges Textfeld (Cursor, Auswahl, Zwischenablage, Rückgängig/Wiederholen)
+  ueberlagerung.sss             Auswahlfeld (Select), Kurzinfo (Tooltip), Dialog, Meldung (Toast), Register (Tabs)
+  anwendung.sss                 WielandAnwendung (Fenster + Grafikeinheit + Ereignis-/Weck-Schleife)
+```
+
+Spätere Ausbaustufen ergänzen jeweils eigene Familien-Dateien (z. B. `waehler.sss`, `navigation.sss`, `daten.sss`, `docking.sss`, `code.sss`, `diagramme.sss`, `werkzeuge.sss`, `leinwand.sss`, `gespraech.sss`), ohne den Kern aufzublähen.
+
+---
+
+## 3. Vorbedingungen an Ersteller & bestehende Standardmodule
+
+| Ticket | Bereich | Änderungen |
+|---|---|---|
+| `sss-nlc.1` | Ersteller + `std/kern.sss` | Vertrag `MitRahmen` (`Beende(*ego)`) und `mit`-Blöcke (`mit <ausdr> { }`, `mit <name> \|= <ausdr> { }`) für `T \| MitRahmen` und `Option[T]` (siehe [mit-block.md](mit-block.md)). |
+| `sss-nlc.2` | Ersteller + Assets | Direktive `#einbetten »pfad« -> []N8` (siehe [mit-block.md](mit-block.md)) + Übernahme der 5 kompakten OFL/ISC-Schriften (~184 KiB inkl. Lizenzen) nach `d/std/wieland/daten/`. |
+| `sss-nlc.3` | `std/grafik/` | In `einheit.sss` wird `mischung \| Bool` in `Leitungsbeschreibung` durch `mischung \| Mischart` ersetzt: `Mischart \|\| variante { Aus. Alpha. Vormultipliziert. }`. Anpassung in `software.sss`, `d3d12.sss`, `zeichner2d.sss` und bestehenden Tests. Für den Glyphen-Atlas bleibt in Stufe 1 `SchreibeTextur`. |
+| `sss-nlc.4` | `std/fenster.sss` (Win32 & X11) | Fünf gezielte Erweiterungen: <br>1. `Skalierung(*ego) -> D32` (DPI-Faktor, z. B. `1,0`, `1,5`, `2,0`) + Ereignis `/SkalierungGeändert \| D32`<br>2. `SetzeZeiger(*ego; form \| Zeigerform)` (`Standard`, `Hand`, `Text`, `Waagerecht`, `Senkrecht`, `DiagonalFallend`, `DiagonalSteigend`, `Kreuz`, `Verboten`)<br>3. `ZwischenablageLesen(*ego; ziel \| *Textwirt) -> Fehler` & `ZwischenablageSchreiben(*ego; text \| Text) -> Fehler` (UTF-8)<br>4. `WarteAufEreignisBis(*ego; ereignis \| *Ereignis; wartezeit \| Dauer) -> Bool` (Win32 `MsgWaitForMultipleObjects`, X11 `poll`)<br>5. `SystemFarbschema() -> Farbschema` (`/Hell`, `/Dunkel`, `/Unbekannt`) & `ReduzierteBewegung() -> Bool` |
+
+---
+
+## 4. Kernarchitektur (`sss-nlc.5`)
+
+### 4.1 Einzelbild-Ablauf
+
+Ein Einzelbild folgt exakt dem deterministischen Immediate-Mode-Zyklus:
+
+1. **`BeginneEinzelbild(größe; skalierung; delta_s)`:**
+   - Zeit fortschreiben, Animationen/Thema-Übergang weiterschalten.
+   - Frame-Arena (`Arenawirt`) zurücksetzen — **null Heap-Allokation im stationären Einzelbild**.
+   - Trefferliste und Fokus-Reihenfolge des vorigen Einzelbilds aktivieren, Zeiger-Hover bestimmen.
+2. **Aufbau (Nutzer-Code):**
+   - Komponenten prüfen Eingaben gegen die **Rechtecke des vorigen Einzelbilds** (`Interagiere`), sodass ein Klick immer auf dem landet, was der Nutzer gesehen hat.
+   - Komponenten lesen/aktualisieren ihren persistenten Zustand über ihre **Kennung (`Kennung`)**.
+   - Komponenten erzeugen Layout-Knoten (`Spalte`, `Zeile`, `Knopf`, …) und ggf. Mal-Aufträge in der Frame-Arena.
+3. **`BeendeEinzelbild() -> *Zeichenliste`:**
+   - Layout-Berechnung (Messen, Zeilenumbruch, Wachsen/Schrumpfen, Ausrichten, Scroll-Begrenzung, schwebende Ebenen) und Speichern aller Rechtecke für das nächste Einzelbild.
+   - Zeichen-Durchgang: wandelt Boxen, Rahmen, Schatten, Texte und `Maler`-Knoten in die `Zeichenliste` um.
+   - Einzelbild-Eingaben leeren, ungenutzten persistenten Zustand bereinigen (GC: ~30 Bilder für reine Rechtecke, ~300 Bilder für echten Zustand), geänderte Glyphen-Atlas-Seiten markieren, Weckzeitpunkt für laufende Animationen/Blinken bestimmen.
+
+### 4.2 Kennungen (IDs), Speicher & typsicherer Zustand
+
+- **Kennungen (`Kennung || typ = N64.`):** 64-Bit-Streuwert aus Text-Schlüssel + aktivem Kennungsstapel (`KennungSchieben` / `mit Kennungsbereich(…) { … }`).
+  - `»Beschriftung##schlüssel«` zeigt `»Beschriftung«`, bildet die Kennung aber aus dem ganzen Text.
+  - `»Beschriftung###schlüssel«` zeigt `»Beschriftung«`, bildet die Kennung aber nur aus `»###schlüssel«` (Beschriftung darf sich ändern, ohne Fokus/Zustand zu verlieren).
+- **Speicherwirt:** `Wieland` hält einen verzögert gebundenen `Speicherwirt` (`umgebung/speicherwirt`), eine Frame-Arena (`Arenawirt`, die bei Bedarf wachsen kann) für alle Pro-Frame-Daten und eine persistente Zustandstabelle (`Tabelle[Kennung; ZustandsEintrag]`). Vollständige Freigabe über `MitFreigabe` (`final ui/Freigeben().`), geprüft mit `Prüfwirt`.
+- **Typsicherer persistenter Zustand:** Da Methoden in SSS noch keine eigenen Typparameter haben (`sss-eja`), sind die generischen Helfer freie Routinen in `std/wieland/kern.sss` (analog zu `Anfordern(T; wirt)` in `std/speicher.sss`):
+  - `Zustand(ui | *Wieland; ?T | typ; id | Kennung) -> *T`: liefert null-initialisierten Speicher für `T`, prüft per `*Selbst/Symbol` (`Selbst/Info(T)`) auf ID-Kollisionen verschiedener Typen (klare Panik im Debug/Sicher-Modus).
+  - `ZustandMitFreigabe(ui | *Wieland; ?T | typ; id | Kennung; freigeben | (*T)) -> *T`: ruft `freigeben` automatisch bei GC oder `Wieland/Freigeben()` auf.
+  - `Bilddaten(ui | *Wieland; ?T | typ; wert | T) -> *T`: legt Pro-Frame-Daten (z. B. für `Maler`) allokationsfrei in der Frame-Arena ab.
+- **Fehlerverhalten:**
+  - Einmalige Einrichtung (`Wieland/Neu`, `WielandAnwendung/Neu`, `SchriftLaden`, `WielandGrafikzeichner/Neu`) liefert `(wert; fehler | Fehler)` für `oder_ergo`.
+  - Aufrufe im Einzelbild (`Knopf`, `Spalte`, `Text`, …) liefern direkt ihr Interaktionsergebnis und paniken nur bei echtem Speichermangel (`KeinSpeicher`), analog zu `Liste`/`Tabelle` ([stdlib.md](stdlib.md#L25)).
+
+### 4.3 Layout-Engine
+
+Vorhersagbare Flexbox-/Raster-Untermenge (analog [CUI Layout](file:///C:/Entwicklung/c/cui/docs/layout.md)):
+
+- **Behälter-Arten:** `Spalte`, `Zeile` (optional `umbruch = wahr`), `Stapel` (übereinander), `Raster` (`spalten` und/oder `min_spaltenbreite` für automatische Responsive-Spaltenzahl).
+- **Größen (`Maß`):**
+  - `/Passend` (Standard: Inhaltsgröße)
+  - `/Füllen` (Restplatz mit Gewicht `1,0`)
+  - `/Anteil(D32)` (Restplatz nach Gewicht)
+  - `/Punkt(D32)` (feste logische Punkte)
+  - `/Prozent(D32)` (Prozent der inneren Eltern-Größe)
+  - Ergänzt um `min_breite`, `max_breite`, `min_höhe`, `max_höhe`.
+- **Logische Achsen (RTL-vorbereitet):** Ausrichtung nutzt durchgängig logische Begriffe (`Anfang`, `Mitte`, `Ende`, `Dehnen`, `Verteilen`, `Umgeben`), Textausrichtung nutzt `Anfang`/`Mitte`/`Ende`/`Links`/`Rechts`. Ein Feld `richtung | Richtung` (`/Erben`, `/Lnr`, `/Rnl`, `/Auto`) existiert bereits am Kontext und an Boxen; volle RTL-Spiegelung + Unicode-BiDi folgt in `sss-nlc.18`.
+- **Scrollen & Teilen:**
+  - `Scrollbereich` füllt standardmäßig den Restplatz, unterstützt Mausrad (innerster passender Bereich zuerst), gezogene Scrollleiste, `ScrolleZu(id; y)` und `MacheSichtbar(bereich_id; kind_id)`.
+  - `Teiler` (waagerecht/senkrecht) mit ziehbarem Trenner und Mindestgrößen beider Seiten (`mit t |= Teiler(…) { … t/Nächster(). … }`).
+- **Schwebende Ebenen (Floating Layers):** Eigene Wurzel-Stapel für `Kurzinfo`, `Auswahlfeld`-Menü, `Dialog` und `Meldung` — werden nach dem Hauptbaum gezeichnet, mit eigener Trefferprüfung, Fokus-Falle (bei modalem Dialog) und automatischer Begrenzung im Sichtfeld.
+- **Einheiten:** Alle Layout-Maße sind **logische Punkte (`D32`)**; die Skalierung auf physische Pixel erfolgt zentral anhand des DPI-Faktors.
+
+### 4.4 Designsystem, Theming & Animationen
+
+Übernahme der bewährten Gestaltungsregeln aus [CUI Design](file:///C:/Entwicklung/c/cui/docs/design.md) und [CUI Theming](file:///C:/Entwicklung/c/cui/docs/theming.md):
+
+- **Semantische Farb-Tokens (`FarbToken`):** Komponenten nutzen nie Rohfarben, sondern Tokens (`Hintergrund`, `Fläche`, `FlächeErhöht`, `FlächeGedämpft`, `Vordergrund`, `TextSekundär`, `TextGedämpft`, `Rahmen`, `RahmenLeise`, `RahmenStark`, `Akzent`, `AkzentStark`, `AkzentLeise`, `AkzentVordergrund`, `Erfolg`, `Warnung`, `Gefahr`, `Hinweis`, `SteuerAktiv`, `SteuerZeichen`, `SteuerBahn`, `SteuerKnopf`, `Schweben`, `Aktiv`, `Schleier`, `Fokusring`, `Reihe1..6`).
+- **Modi & Akzente:** `Hell` und `Dunkel` sowie 8 abgestimmte Akzente (`Neutral`, `Violett`, `Blau`, `Grün`, `Bernstein`, `Orange`, `Koralle`, `Rosa`), berechnet und animiert (ca. 300 ms) in **OKLab / OKLCH**.
+- **Maße & Ebenen:** 4-pt-Raster, Steuerhöhen 30 / 36 / 44 pt, konzentrische Radien (`radius_steuerung = 10`, `radius_feld = 14`, `radius_fläche = 18`). Karten ruhen auf einem feinen Rahmen ohne Schatten; nur schwebende Ebenen werfen Schatten (3 Höhenstufen `Ruhend`, `Erhöht`, `Schwebend`).
+- **Bewegung:** Unterbrechbare Feder-Animationen (`Feder`) und Übergänge mit festen Dauer-Tokens (100 ms Fokus/Hover-Zeile, 140 ms Hover/Fokusring, 180 ms Zustand, 280–340 ms Öffnen, 160 ms Schließen). `ReduzierteBewegung` springt sofort zum Endzustand unter Beibehaltung klarer Rückmeldung.
+
+---
+
+## 5. Rendering, SDF-Shader & Text-Engine (`sss-nlc.6`)
+
+### 5.1 Zeichenliste & 64-Byte-Vertexformat
+
+Wieland erzeugt eine plattformfreie `Zeichenliste` aus `ZeichenEcke` (64 Bytes), `N32`-Indizes und `ZeichenBefehl` (Schnittbereich in Pixeln + Texturkennung + Indexspanne). So bleiben typische Einzelbilder bei wenigen Zeichenaufrufen, und eigene Engines können die `Zeichenliste` auch selbst zeichnen.
+
+| Feld | Typ | Bedeutung |
+|---|---|---|
+| `x, y` | `D32` | Position in physischen Pixeln (Ursprung oben links) |
+| `u, v` | `D32` | Texturkoordinate (oder Dither-Zellenkoordinate) |
+| `lx, ly` | `D32` | Position relativ zur Form-Mitte in Pixeln |
+| `hb, hh` | `D32` | Halbe Breite und halbe Höhe der Form |
+| `r_ol, r_or, r_ur, r_ul` | `D32` | Vier Eckenradien |
+| `rand` | `D32` | Rahmenbreite (Rechteck), Unschärfe-Sigma (Schatten) oder Dither-Untergrenze |
+| `modus` | `D32` | Schattiermodus `0..5` |
+| `farbe` | `Farbe` | Füllfarbe (4 × `N8`, gerades Alpha) |
+| `rand_farbe` | `Farbe` | Rahmen- bzw. Punktfarbe (4 × `N8`) |
+
+**Sechs Schattiermodi in einem einzigen SSS-Shader (`WielandShader`, `impl Shader`):**
+
+| Modus | Wert | Darstellung |
+|---|---|---|
+| `Text` | `0` | `farbe` × Atlas-Alpha-Abdeckung |
+| `RundRechteck` | `1` | SDF-abgerundetes Rechteck mit kantengeglättetem optionalem Rahmen |
+| `Schatten` | `2` | Gauß-weichgezeichnetes abgerundetes Rechteck (Abramowitz-Stegun-`erf`) |
+| `Bild` | `3` | RGBA-Textur × `farbe`, maskiert durch das SDF-abgerundete Rechteck |
+| `Voll` | `4` | Einfarbige Geometrie (Kantenglättung über Dreiecks-Ränder) |
+| `Rasterung` | `5` | Geordnete 8×8-Bayer-Rasterung (Dither), maskiert durch SDF-Rechteck |
+
+Der Fragment-Shader liefert **vormultipliziertes Alpha** (`rgb * a, a`) und läuft über `Mischart/Vormultipliziert` (`ONE, ONE_MINUS_SRC_ALPHA`) und lineare Textur-Abtastung (`Klemmen`) identisch auf `D3D12Grafikeinheit` (automatisch nach HLSL 5.1 übersetzt via `q/spf/hlsl.c`) und `Softwaregrafikeinheit`.
+
+### 5.2 Benutzerdefiniertes Zeichnen (`Maler`)
+
+Da SSS keine Closures hat, nutzen komplexe Komponenten (Schieberegler, Ladekreis, künftige Diagramme und Nutzer-Widgets) einen sauberen Vertrag mit typisierten Frame-Arena-Daten:
+
+```sss
+Maler || vertrag
+{
+    Male || (*ego; zeichner | *Zeichner; rechteck | Rechteck).
+}
+```
+
+Komponenten legen ihre Mal-Schablone über `m |= Bilddaten(ui; MeinMaler; { ... })` allokationsfrei in der Frame-Arena ab und hängen `m` als `*dyn Maler` an den Layout-Knoten. `Zeichner` stellt Primitiven bereit (`Rechteck`, `Schatten`, `Kreis`, `Linie`, `Text`, `Bild`, `Schnittbereich`, `Rasterung`).
+
+### 5.3 Text- & Symbol-Engine
+
+Baut direkt auf `std/grafik/schrift.sss` (`Schrift`, `Schriftatlas`) auf:
+
+- **Fünf eingebettete Schriftrollen** (über `#einbetten` aus `d/std/wieland/daten/`, ~184 KiB gesamt):
+  - `Fließtext` (`Inter-Regular.ttf`)
+  - `Mittel` (`Inter-Medium.ttf`)
+  - `Anzeige` (`Geist-Medium.ttf`)
+  - `Festbreite` (`GeistMono-Regular.ttf`)
+  - `Symbole` (`Lucide-CUI.ttf`, mit benannter `SymbolArt`-Variante)
+- **Fähigkeiten:** DPI-exakte Rasterung je Pixelgröße, Kerning, Ersetzen einzelner Rollen sowie Fallback-Schriften (`SchriftLaden`, `SetzeSchriftRolle`, `FügeErsatzschriftHinzu`), Wort-Zeilenumbruch, Ellipsis (`…`) bei Überlauf, Treffer-Positionierung (`ZeichenAnStelle` für Textfeld-Klick/Auswahl) und `TextFormat(»{} mal«; klicks)` direkt in die Frame-Arena über SSS's zur Erstellungszeit geprüfte Formattexte.
+
+---
+
+## 6. Stufe 1 — Basis-Komponenten (`sss-nlc.7`) & Anwendung (`sss-nlc.8`)
+
+### 6.1 Komponenten in Stufe 1 (~28 Stück)
+
+| Gruppe | Komponenten |
+|---|---|
+| **Layout & Struktur (11)** | `Box`, `Spalte`, `Zeile` (inkl. `umbruch`), `Stapel`, `Raster`, `Scrollbereich`, `Karte`, `Teiler` (Split), `Trennlinie`, `Abstand`, `Dehner` (Spacer) |
+| **Text & Anzeige (10)** | `Text` / `TextFormat`, `Überschrift` (Stufen 1–4), `Nebentext`, `Symbol`, `Abzeichen`, `Bildansicht`, `Fortschrittsbalken`, `Ladekreis`, `Hinweisbox` (Info/Erfolg/Warnung/Gefahr), `Leerzustand` |
+| **Aktionen & Steuerelemente (9)** | `Knopf` (`Primär`/`Sekundär`/`Geist`/`Gefahr`, Größen `Klein`/`Mittel`/`Groß`, optionales Symbol, deaktiviert), `Symbolknopf`, `Umschaltknopf`, `Link`, `Kontrollkästchen`, `Schalter`, `Auswahlpunkt`, `Schieberegler`, `Segmentauswahl` |
+| **Eingabe, Overlays & Navigation (6)** | `Textfeld` (einzeilig: Cursor, Maus-/Tastatur-Auswahl, Doppelklick-Wort, Strg+A/C/X/V, Strg+Z/Y Rückgängig/Wiederholen, Platzhalter, Passwort-Modus), `Auswahlfeld` (Select mit Tastaturnavigation), `Kurzinfo` (Tooltip), `Dialog` (modal, Fokus-Falle, Escape/Schleier), `Meldung` (Toast-Stapel mit Zeitablauf), `Register` (Tabs mit gleitender Anzeige) |
+
+### 6.2 App-Schale (`WielandAnwendung`, `sss-nlc.8`)
+
+- Öffnet `Fenster`, wählt automatisch `D3D12Grafikeinheit` (Windows, mit automatischem Rückfall auf `Softwaregrafikeinheit`, falls D3D12 nicht verfügbar) bzw. `Softwaregrafikeinheit` (Linux), legt `Oberfläche`, `Wieland` und `WielandGrafikzeichner` an.
+- `app/NächstesEinzelbild() -> Bool` schläft im Leerlauf über `WarteAufEreignisBis` bis zum nächsten Ereignis oder Weckzeitpunkt (0 % CPU im Ruhezustand), speist alle Fensterereignisse (inkl. DPI-Wechsel, Maus, Tastatur, Texteingabe, Rad, Fokus) in `Wieland` ein, übernimmt Zeigerform und Zwischenablage, und zeichnet/präsentiert beim nächsten Aufruf automatisch das abgeschlossene Einzelbild.
+- Unterstützt `SystemFarbschema` und `ReduzierteBewegung` direkt beim Start.
+
+### 6.3 Qualitätssicherung & Beispielprogramme (Stufe 1)
+
+- **Headless-Prüfungen in `t/qs.c`** (grün unter `s\c.bat`, `s\c.bat asan`, Bytecode-VM und WebAssembly-Bild):
+  - Layout-Rechtecke (Spalte, Zeile mit Umbruch, Raster, Füllen/Anteil/Prozent, Teiler, Scrollen)
+  - Interaktion (Klick auf Vorbild-Rechteck, Hover, Fokus/Tab/Umschalt+Tab, Kontrollkästchen/Schalter/Auswahlpunkt/Schieberegler/Segmentauswahl/Register)
+  - Textfeld (Tippen, Cursor, Auswahl, Zwischenablage-Brücke, Rückgängig/Wiederholen)
+  - Schwebende Ebenen (Auswahlfeld, Kurzinfo, modaler Dialog blockiert Hintergrund-Klicks, Meldung mit Ablaufzeit)
+  - Theming (Hell/Dunkel, Akzentwechsel, reduzierte Bewegung)
+  - Render-Prüfung (SDF-Shader auf `Softwaregrafikeinheit` + WARP-D3D12-Vergleich)
+  - Speicherleck-Prüfung mit `Prüfwirt` (inkl. Zustand-GC und stationärer 0-Allokations-Prüfung pro Frame)
+- **Ausführbare Beispielprogramme:**
+  - `d/beispiel_wieland_hallo.sss`: Minimales Einstiegsprogramm (Überschrift, Schalter, Knopf, Klickzähler).
+  - `d/beispiel_wieland_aufgaben.sss`: Vollständige kleine Aufgaben-App (Textfeld, Filter-Segmentauswahl, Aufgabenliste im Scrollbereich, Kontrollkästchen, Lösch-Dialog, Meldungen, Register für Einstellungen mit Hell/Dunkel- & Akzent-Umschalter).
+
+---
+
+## 7. Roadmap der Ausbaustufen (Epic `sss-nlc`)
+
+Alle weiteren CUI-Komponentenfamilien und Infrastruktur-Ausbauten sind als eigenständige Tickets im Epic `sss-nlc` angelegt und bauen sauber auf Stufe 1 (`sss-nlc.8`) auf:
+
+| Ticket | Stufe / Bereich | Inhalt |
+|---|---|---|
+| `sss-nlc.9` | **Ausbaustufe 2: Erweiterte Eingaben & Wähler** | Textbereich, Zahlen-/Währungsfeld, Schlagwörter (Tags), Einmalcode (OTP), Kombifeld, Mehrfachauswahl, Datums-/Zeitraum-/Zeit-/Farb-/Emoji-Wähler, Drehregler (Knob) & Fader, Kürzel-Rekorder, Ablagefläche, Bewertung. |
+| `sss-nlc.10` | **Ausbaustufe 3: Overlays & Navigation** | Menüleiste, Kontextmenü, Popover, Schublade (Sheet/Drawer), Befehlspalette (unscharfe Suche), Seitenleiste, Brotkrumen, Werkzeugleiste, Statusleiste, Dokument-Register, Klappbereich/Akkordeon, Skelett-Platzhalter, Geführte Tour. |
+| `sss-nlc.11` | **Ausbaustufe 4: Daten & Virtualisierung** | Virtuelle Liste (`mit v \|= VirtuelleListe(…) { … }`), sortierbare Tabelle, Datenraster (Data-Grid mit Filter/Sortierung/Spaltengröße/Auswahl), Baum, Baumtabelle, Pfadleiste, Dateibrowser (Öffnen-/Speichern-Dialog). |
+| `sss-nlc.12` | **Ausbaustufe 5: Docking & Planung** | Docking-Panels (Ziehen/Teilen/Stapeln + Layout-Serialisierung), Kanban-Tafel, Wochen-/Monatskalender, Gantt-Diagramm, Zeitleisten-Editor, Knoten- & Kurven-Editor. |
+| `sss-nlc.13` | **Ausbaustufe 6: Code- & Text-Werkzeuge** | Codeblock, Code-Editor, Diff-Ansicht, Markdown-Ansicht, JSON-Ansicht, Terminal, Log-Konsole, Hex-Ansicht. |
+| `sss-nlc.14` | **Ausbaustufe 7: Diagramme & Instrumente** | 12 Diagrammtypen (Linie, Balken, Donut, Sparkline, Gauge, Kerzen, Wärmekarte, Baumkarte, Netz, Trichter, Sankey, Streu) + Punktmatrix-Diagramm, Annotationen, Ereignisspur, Messwertanzeige, Punktmatrix-Anzeige. |
+| `sss-nlc.15` | **Ausbaustufe 8: Entwickler, Kreativ, Leinwand & KI** | Trace/Wasserfall/Flamegraph, Graphen, Pipeline, Test-Explorer, Regex-Tester, Abfragebauer; Kreativ-Steuerelemente; Custom-2D-Canvas + Werkzeugleisten; Chat/Kommentare/Eingabefeld/Agentenplan/Quellen/Sprache. |
+| `sss-nlc.16` | **Infrastruktur: 2D-Kachel-Software-Renderer** | Schneller Dirty-Tile-CPU-Rasterizer direkt auf `Bild` für hohe Bildraten ohne GPU (Linux/WASM). |
+| `sss-nlc.17` | **Infrastruktur: Interaktiver WASM-Browser-Host** | HTML5-Canvas + Eingabe-/DPI-/Zwischenablage-Brücke im SSS-Playground (`q/web/playground/`). |
+| `sss-nlc.18` | **Infrastruktur: RTL & BiDi-Textformung** | Vollständige Rechts-nach-Links-Spiegelung auf den vorbereiteten logischen Achsen, gerichtete Symbole, Unicode-BiDi & arabische Textformung. |

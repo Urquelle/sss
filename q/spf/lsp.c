@@ -1220,6 +1220,22 @@ lsp_lokale_symbole_in_block_suchen(
                 lsp_lokale_symbole_in_block_suchen(knoten->anweisung->schiebe_umgebung.rumpf, cursor_byte, such_name, fund, tiefe + 1);
             }
             break;
+        case AST_KNOTEN_ANWEISUNG_MIT_RAHMEN:
+            if (lsp_spanne_enthält_byte(knoten->spanne, cursor_byte))
+            {
+                SYN_knoten_t* nm = knoten->anweisung->mit_rahmen.name;
+                if (nm != NULL && nm->art == AST_KNOTEN_AUSDRUCK_BEZEICHNER &&
+                    nm->ausdruck != NULL && bis_text_ist_gleich(nm->ausdruck->bezeichner.wert, such_name))
+                {
+                    fund->gefunden = true;
+                    fund->name = nm->ausdruck->bezeichner.wert;
+                    fund->art_bezeichnung = bis_text("variable");
+                    fund->datentyp = nm->datentyp != NULL ? nm->datentyp : knoten->anweisung->mit_rahmen.rahmen_typ;
+                    fund->ziel_spanne = nm->spanne;
+                }
+                lsp_lokale_symbole_in_block_suchen(knoten->anweisung->mit_rahmen.rumpf, cursor_byte, such_name, fund, tiefe + 1);
+            }
+            break;
         default:
             break;
     }
@@ -1950,6 +1966,25 @@ lsp_completion_mit_namen(
         case AST_KNOTEN_ANWEISUNG_SCHIEBE_UMGEBUNG:
             lsp_completion_mit_namen(server, knoten->anweisung->schiebe_umgebung.rumpf, cursor_byte, präfix, body, erstes, doku, tiefe + 1);
             break;
+        case AST_KNOTEN_ANWEISUNG_MIT_RAHMEN:
+        {
+            SYN_knoten_t* nm = knoten->anweisung->mit_rahmen.name;
+            SYN_knoten_t* rumpf = knoten->anweisung->mit_rahmen.rumpf;
+            if (nm != NULL && nm->art == AST_KNOTEN_AUSDRUCK_BEZEICHNER && nm->ausdruck != NULL &&
+                rumpf != NULL && lsp_spanne_enthält_byte(rumpf->spanne, cursor_byte) &&
+                lsp_präfix_passt(nm->ausdruck->bezeichner.wert, präfix))
+            {
+                SEM_datentyp_t* dt = nm->datentyp != NULL ? nm->datentyp : knoten->anweisung->mit_rahmen.rahmen_typ;
+                BIS_json_schreiber_t det;
+                bis_json_schreiber_init(&det, server->bs);
+                if (dt != NULL) lsp_datentyp_formatieren(&det, dt, 0);
+                lsp_completion_eintrag_schreiben(
+                    body, erstes, nm->ausdruck->bezeichner.wert, 6, bis_json_schreiber_text(&det),
+                    (BIS_text_t){0});
+                bis_json_schreiber_zerstören(&det);
+            }
+            lsp_completion_mit_namen(server, rumpf, cursor_byte, präfix, body, erstes, doku, tiefe + 1);
+        } break;
         default:
             break;
     }

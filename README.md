@@ -62,7 +62,7 @@ SSS trennt syntaktische Rollen eindeutig — ohne mehrdeutige Mehrfachbelegung v
 
 ## Erstellen & Prüfen (C17 mit Clang)
 
-Das Projekt nutzt einen schnellen Unity-Build (`b/sss.c` für den Ersteller, `t/qs.c` für die Testsuite mit aktuell **297 Prüfungen**, strikt `-Wall -Wextra -Werror` ohne `-Wno-*`-Ausnahmen):
+Das Projekt nutzt einen schnellen Unity-Build (`b/sss.c` für den Ersteller, `t/qs.c` für die Testsuite mit aktuell **344 Prüfungen**, strikt `-Wall -Wextra -Werror` ohne `-Wno-*`-Ausnahmen):
 
 ### Windows (Clang / MSVC-SDK)
 ```bat
@@ -531,6 +531,31 @@ Ausführen || (parameter | []Text)
 - Unveränderliche Wertparameter bleiben schreibgeschützt.
 - Namen aus `mit` auf Dateiebene werden nicht an Importeure weitergereicht.
 
+#### `mit`-Blöcke (`MitRahmen`)
+
+Ein `mit`-Block öffnet einen lexikalischen Rahmen für Typen mit dem Standardvertrag `MitRahmen` (`Beende(*ego)` aus `std/kern.sss`) sowie für `Option[T]` mit `T | MitRahmen`. `Beende()` läuft beim Verlassen des Blocks garantiert in LIFO-Reihenfolge — auch bei `ergo`, `raus`, `weiter`, `oder_ergo` und `wert`:
+
+```sss
+Kern || #import "std/kern.sss".
+mit Kern.
+
+mit Spalte({ /abstand = 16 })               ## anonymer Rahmen
+{
+    mit Dialog(»Löschen?«; &offen)          ## Option[T]: läuft nur bei /Etwas
+    {
+        ...
+    }
+    mit t |= Teiler(»haupt«)                ## gebundener Rahmen (veränderlich)
+    {
+        t/Nächster().
+    }
+}
+```
+
+- Drei Formen: `mit <ausdruck> { … }`, `mit <name> |= <ausdruck> { … }` und `mit <name> | <Typ> = <ausdruck> { … }` (bei `Option[T]` ist `<Typ>` der ausgepackte Typ `T`).
+- Kein impliziter Namens-Import der Rahmenfelder, sodass verschachtelte Rahmen keine Namenskonflikte erzeugen.
+- Strikt getrennt von `MitFreigabe` (`final x/Freigeben().` bleibt explizit).
+
 #### Einbettung in Schablonen
 
 Ein `mit`-Feld bettet eine andere Schablone ein, ähnlich einer Vererbung:
@@ -859,6 +884,7 @@ Alle Kernfeatures lassen sich direkt mit dem Ersteller ausführen:
 | [`d/beispiel_erstellungszeit_werte.sss`](d/beispiel_erstellungszeit_werte.sss) | Tabellen, Schablonen, Varianten & `Option` aus `#!` | `e/sss d/beispiel_erstellungszeit_werte.sss` |
 | [`d/beispiel_reservierte_namen.sss`](d/beispiel_reservierte_namen.sss) | Reservierte Wörter als Namen mit `@` | `e/sss d/beispiel_reservierte_namen.sss` |
 | [`d/beispiel_mit.sss`](d/beispiel_mit.sss) | `mit` als Anweisung, vor Parametern, für Module & mit Auswahlliste | `e/sss d/beispiel_mit.sss` |
+| [`d/beispiel_mit_block.sss`](d/beispiel_mit_block.sss) | `mit`-Blöcke mit Vertrag `MitRahmen` (`Option[T]`, LIFO, `ergo`, Generik & `#!`) | `e/sss d/beispiel_mit_block.sss` |
 | [`d/beispiel_einbettung.sss`](d/beispiel_einbettung.sss) | Einbettung mit `mit`: geerbte Felder & Methoden, Zeigerumwandlung, flache Initialisierung | `e/sss d/beispiel_einbettung.sss` |
 | [`d/beispiel_text_bytes.sss`](d/beispiel_text_bytes.sss) | UTF-8-Bytes eines Textes über `/länge` (Bytes) und `/daten` | `e/sss d/beispiel_text_bytes.sss` |
 | [`d/beispiel_text_laufzeit.sss`](d/beispiel_text_laufzeit.sss) | Texte zur Laufzeit aus Bytes erzeugen (`{ /daten; /länge }`), Ausschnitte ohne Kopie | `e/sss d/beispiel_text_laufzeit.sss` |

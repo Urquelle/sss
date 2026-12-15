@@ -131,7 +131,8 @@ typedef struct SYN_ausdruck_kompositum_eigenschaft_t SYN_ausdruck_kompositum_eig
     X(AST_KNOTEN_ANWEISUNG_SCHIEBE_UMGEBUNG, 75, "Anweisung SchiebeUmgebung") \
     X(AST_KNOTEN_ANWEISUNG_MIT, 76, "Anweisung Mit")                     \
     X(AST_KNOTEN_ANWEISUNG_BEDINGT, 81, "Anweisung #wenn")               \
-    X(AST_KNOTEN_ANWEISUNG_FEHLER, 82, "Anweisung #fehler")
+    X(AST_KNOTEN_ANWEISUNG_FEHLER, 82, "Anweisung #fehler")              \
+    X(AST_KNOTEN_ANWEISUNG_MIT_RAHMEN, 84, "Anweisung MitRahmen")
 
 typedef enum AST_knoten_art_e
 {
@@ -966,6 +967,23 @@ struct SYN_anweisung_t
             struct SEM_datentyp_t* feld_typ; // setzt die Semantik
             g64 feld_versatz;
         } schiebe_umgebung;
+
+        struct
+        {
+            SYN_knoten_t* name;                     // optionaler Bezeichner: `mit r |= ...` / `mit r | T = ...`
+            SYN_knoten_t* spezifizierung;           // optionaler Typ: `mit r | T = ...`
+            SYN_knoten_t* ausdruck;                 // `T | MitRahmen` oder `Option[T]`
+            SYN_knoten_t* rumpf;                    // `{ ... }`
+            w32 ist_option;                         // setzt die Semantik: ausdruck hat Typ Option[T]
+            w32 ist_dyn;                            // setzt die Semantik: rahmen_typ ist `*dyn MitRahmen`
+            w32 ist_zeiger;                         // setzt die Semantik: rahmen_typ ist `*T`
+            g32 dyn_vtable_index;                   // setzt die Semantik: vtable-Slot für Beende bei *dyn
+            struct SEM_datentyp_t* rahmen_typ;      // setzt die Semantik: ausgepackter Typ T (oder *T / *dyn)
+            struct SEM_datentyp_t* option_typ;      // setzt die Semantik: Option[T] bei ist_option
+            struct SEM_symbol_t* rahmen_symbol;     // setzt die Semantik: gebundene Variable (bei name != NULL)
+            struct SEM_symbol_t* beende_sym;        // setzt die Semantik: aufgelöste Methode Beende
+            BIS_text_t beende_ir_name;              // setzt die Semantik: IR-Name von Beende
+        } mit_rahmen;
     };
 };
 
@@ -1121,6 +1139,7 @@ SYN_knoten_t* syn_anweisung_annahme(BIS_speicher_t* speicher, SPF_spanne_t spann
 SYN_knoten_t* syn_anweisung_unerreichbar(BIS_speicher_t* speicher, SPF_spanne_t spanne);
 SYN_knoten_t* syn_anweisung_mit(BIS_speicher_t* speicher, SPF_spanne_t spanne, SYN_knoten_t* ziel, BIS_Feld(SYN_knoten_t*) auswahl);
 SYN_knoten_t* syn_anweisung_schiebe_umgebung(BIS_speicher_t* speicher, SPF_spanne_t spanne, w32 ist_einzelfeld, BIS_text_t feld_name, SYN_knoten_t* ausdruck, SYN_knoten_t* rumpf);
+SYN_knoten_t* syn_anweisung_mit_rahmen(BIS_speicher_t* speicher, SPF_spanne_t spanne, SYN_knoten_t* name, SYN_knoten_t* spezifizierung, SYN_knoten_t* ausdruck, SYN_knoten_t* rumpf);
 SYN_ausdruck_kompositum_eigenschaft_t* syn_ausdruck_kompositum_eigenschaft(BIS_speicher_t* speicher, SPF_spanne_t spanne, BIS_text_t name, SYN_knoten_t* ausdruck, w32 ist_benamt);
 
 #define syn_ausgabe(A, T, ...) fprintf((A), (T) __VA_OPT__(,) __VA_ARGS__)

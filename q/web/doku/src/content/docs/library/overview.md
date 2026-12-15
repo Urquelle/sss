@@ -12,7 +12,7 @@ module with `#lade "std/name.sss"` (names go into your scope) or import it as a 
 
 | Module | Load as | Contents | Page |
 |---|---|---|---|
-| `std/kern.sss` | `Kern \|\| #import` | `Option`, `Fehler`, `Vergleich`, `Streuer`, the contracts for operators, indexing, iteration and hashing, `Tausche`, `Min`, `Max`, `Begrenze` | |
+| `std/kern.sss` | `Kern \|\| #import` | `Option`, `Fehler`, `Vergleich`, `Streuer`, `MitRahmen`, the contracts for operators, indexing, iteration and hashing, `Tausche`, `Min`, `Max`, `Begrenze` | |
 | `std/speicher.sss` | `#lade` | `Speicherwirt` contract, `Haldenwirt`, `Pufferwirt`, `Arenawirt`, `Prüfwirt`, `Systemspeicherwirt`, allocation helpers | [Allocators](../memory/) |
 | `std/seiten.sss` | `#lade` | only loads `speicher.sss`, which holds `Systemspeicherwirt` | [Allocators](../memory/) |
 | `std/sammlung.sss` | `#lade` | `Liste`, `Tabelle`, `Menge`, `Ring`, sorting and searching | [Collections](../collections/) |

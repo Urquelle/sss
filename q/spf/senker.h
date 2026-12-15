@@ -54,6 +54,13 @@ struct SPF_senker_abschluss_t
     SYN_knoten_t* final_anweisung;
     g32 umgebung_wiederherstellen_adr;
     w32 ruft_abschluss; // `StandardWirtAbschluss` am Ende der Startroutine
+    // Für `mit`-Block (`MitRahmen`): Beende(*ego) beim Verlassen
+    w32 ist_mit_rahmen;
+    w32 rahmen_ist_dyn;
+    w32 rahmen_ist_zeiger;
+    g32 rahmen_slot;
+    g32 rahmen_beende_rid;
+    g32 rahmen_dyn_vtable_index;
 };
 
 typedef struct SPF_senker_ausgabe_helfer_t SPF_senker_ausgabe_helfer_t;

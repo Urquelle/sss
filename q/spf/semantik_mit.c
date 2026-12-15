@@ -413,3 +413,285 @@ sem_mit_analysieren(BIS_speicher_t* speicher, SEM_t* semantik, SYN_knoten_t* kno
         }
     }
 }
+
+// Prüft, ob ein Vertrag `name` heißt oder `name` als Obervertrag besitzt
+static w32
+sem_vertrag_ist_oder_hat_super_name(SEM_datentyp_t* vertrag, BIS_text_t name, g32 tiefe)
+{
+    if (vertrag == NULL || vertrag->art != SPF_DATENTYP_ART_VERTRAG || tiefe > 16)
+    {
+        return false;
+    }
+    if (vertrag->symbol != NULL && bis_text_ist_gleich(vertrag->symbol->name, name))
+    {
+        return true;
+    }
+    g32 anz = bis_feld_anzahl(vertrag->vertrag.super_verträge);
+    for (g32 i = 0; i < anz; ++i)
+    {
+        SEM_datentyp_t* sv = *(SEM_datentyp_t**)bis_feld_zgr_element(vertrag->vertrag.super_verträge, i);
+        if (sem_vertrag_ist_oder_hat_super_name(sv, name, tiefe + 1))
+        {
+            return true;
+        }
+    }
+    return false;
+}
+
+// Prüft, ob `dt` den Vertrag `MitRahmen` (mit `Beende(*ego)`) erfüllt (Wert, `*T`, `*dyn MitRahmen` oder `?R | MitRahmen`)
+static w32
+sem_mit_rahmen_typ_prüfen(
+    BIS_speicher_t* speicher,
+    SEM_t* semantik,
+    SEM_datentyp_t* dt,
+    SEM_symbol_t** out_beende_sym,
+    BIS_text_t* out_beende_ir_name,
+    w32* out_ist_dyn,
+    g32* out_dyn_vtable_index,
+    w32* out_ist_zeiger)
+{
+    *out_beende_sym = NULL;
+    *out_beende_ir_name = (BIS_text_t){0};
+    *out_ist_dyn = false;
+    *out_dyn_vtable_index = 0;
+    *out_ist_zeiger = false;
+
+    if (!Datentyp_Gültig(dt))
+    {
+        return false;
+    }
+
+    // 1. Fat-Pointer `*dyn MitRahmen` (oder Untervertrag von MitRahmen)
+    if (sem_datentyp_ist_dyn_zeiger(dt))
+    {
+        SEM_datentyp_t* vdt = dt->zeiger.basis->dyn.vertrag;
+        if (!sem_vertrag_ist_oder_hat_super_name(vdt, bis_text("MitRahmen"), 0))
+        {
+            return false;
+        }
+        g32 m_anz = bis_feld_anzahl(vdt->vertrag.methoden);
+        for (g32 i = 0; i < m_anz; ++i)
+        {
+            SEM_datentyp_vertrag_methode_t* vm = bis_feld_zgr_element(vdt->vertrag.methoden, i);
+            if (vm != NULL && vm->ist_methode && bis_text_ist_gleich(vm->name, bis_text("Beende")))
+            {
+                *out_ist_dyn = true;
+                *out_dyn_vtable_index = vm->vtable_index;
+                return true;
+            }
+        }
+        return false;
+    }
+
+    // 2. Generischer Typparameter `?R | MitRahmen` (bei Definitionsprüfung)
+    if (dt->art == SPF_DATENTYP_ART_GENERIK_PARAM)
+    {
+        g32 s_anz = bis_feld_anzahl(dt->generik_param.schranken);
+        for (g32 i = 0; i < s_anz; ++i)
+        {
+            SEM_datentyp_t* sc = *(SEM_datentyp_t**)bis_feld_zgr_element(dt->generik_param.schranken, i);
+            if (sem_vertrag_ist_oder_hat_super_name(sc, bis_text("MitRahmen"), 0))
+            {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    // 3. Wert `T` oder Einzelzeiger `*T`
+    w32 ist_zeiger = dt->art == SPF_DATENTYP_ART_ZEIGER && !dt->zeiger.ist_mehrfach && dt->zeiger.basis != NULL;
+    SEM_datentyp_t* ziel_dt = ist_zeiger ? dt->zeiger.basis : dt;
+
+    if (ziel_dt->art == SPF_DATENTYP_ART_GENERIK_PARAM)
+    {
+        g32 s_anz = bis_feld_anzahl(ziel_dt->generik_param.schranken);
+        for (g32 i = 0; i < s_anz; ++i)
+        {
+            SEM_datentyp_t* sc = *(SEM_datentyp_t**)bis_feld_zgr_element(ziel_dt->generik_param.schranken, i);
+            if (sem_vertrag_ist_oder_hat_super_name(sc, bis_text("MitRahmen"), 0))
+            {
+                *out_ist_zeiger = ist_zeiger;
+                return true;
+            }
+        }
+        return false;
+    }
+
+    SEM_impl_eintrag_t* imp = NULL;
+    SEM_impl_methode_t* m = sem_vertrag_methode_nach_name_suchen(
+        speicher, semantik, ziel_dt, bis_text("MitRahmen"), NULL, false, bis_text("Beende"), &imp);
+    if (m != NULL && m->ist_methode && m->symbol != NULL && m->symbol->datentyp != NULL &&
+        m->symbol->datentyp->art == SPF_DATENTYP_ART_ROUTINE &&
+        bis_feld_anzahl(m->symbol->datentyp->routine.parameter) == 1 &&
+        (m->symbol->datentyp->routine.rückgabe == NULL ||
+         m->symbol->datentyp->routine.rückgabe->art == SPF_DATENTYP_ART_EINHEIT))
+    {
+        *out_beende_sym = m->symbol;
+        *out_beende_ir_name = m->ir_name;
+        *out_ist_zeiger = ist_zeiger;
+        return true;
+    }
+
+    return false;
+}
+
+static w32
+sem_mit_rahmen_analysieren(
+    BIS_speicher_t* speicher,
+    SEM_t* semantik,
+    SYN_knoten_t* knoten,
+    SEM_datentyp_t* ziel_typ)
+{
+    SYN_anweisung_t* anweisung = knoten->anweisung;
+    SYN_knoten_t* name_k = anweisung->mit_rahmen.name;
+    SYN_knoten_t* spez = anweisung->mit_rahmen.spezifizierung;
+    SYN_knoten_t* expr = anweisung->mit_rahmen.ausdruck;
+    SYN_knoten_t* rumpf = anweisung->mit_rahmen.rumpf;
+
+    SEM_datentyp_t* erwarteter_typ = NULL;
+    if (spez != NULL)
+    {
+        erwarteter_typ = sem_spezifizierung_analysieren(speicher, semantik, spez);
+        if (erwarteter_typ != NULL)
+        {
+            sem_datentyp_abschließen(speicher, semantik, erwarteter_typ->symbol, erwarteter_typ, false);
+        }
+    }
+
+    SEM_datentyp_t* ausdruck_hinweis = erwarteter_typ;
+    if (expr != NULL && expr->art == AST_KNOTEN_AUSDRUCK_VARIANTE_KURZ &&
+        erwarteter_typ != NULL && erwarteter_typ->art != SPF_DATENTYP_ART_VARIANTE)
+    {
+        ausdruck_hinweis = NULL;
+    }
+    sem_ausdruck_analysieren(speicher, semantik, expr, ausdruck_hinweis);
+
+    SEM_datentyp_t* expr_dt = (expr != NULL) ? expr->datentyp : NULL;
+    if (Datentyp_Gültig(expr_dt))
+    {
+        expr_dt = sem_typ_konkretisieren(semantik, expr_dt);
+        sem_datentyp_abschließen(speicher, semantik, expr_dt->symbol, expr_dt, false);
+    }
+
+    w32 ist_option = false;
+    w32 rahmen_ok = false;
+    SEM_datentyp_t* rahmen_typ = semantik->typen.ungültig;
+    SEM_datentyp_t* option_typ = NULL;
+    SEM_symbol_t* beende_sym = NULL;
+    BIS_text_t beende_ir_name = {0};
+    w32 ist_dyn = false;
+    w32 ist_zeiger = false;
+    g32 dyn_vtable_index = 0;
+
+    if (Datentyp_Gültig(expr_dt))
+    {
+        // Explizites `*dyn MitRahmen` aus kompatiblem `*T` zulassen
+        if (Datentyp_Gültig(erwarteter_typ) && sem_datentyp_ist_dyn_zeiger(erwarteter_typ) &&
+            sem_typ_kompatibel_mit_dyn(semantik, erwarteter_typ, expr_dt, false) &&
+            sem_mit_rahmen_typ_prüfen(
+                speicher, semantik, erwarteter_typ,
+                &beende_sym, &beende_ir_name, &ist_dyn, &dyn_vtable_index, &ist_zeiger))
+        {
+            rahmen_typ = erwarteter_typ;
+            rahmen_ok = true;
+        }
+        else if (sem_mit_rahmen_typ_prüfen(
+                speicher, semantik, expr_dt,
+                &beende_sym, &beende_ir_name, &ist_dyn, &dyn_vtable_index, &ist_zeiger))
+        {
+            rahmen_typ = expr_dt;
+            rahmen_ok = true;
+        }
+        else if (expr_dt->art == SPF_DATENTYP_ART_VARIANTE && bis_feld_anzahl(expr_dt->variante.einträge) == 2)
+        {
+            SEM_datentyp_variante_eintrag_t* e0 = bis_feld_zgr_element(expr_dt->variante.einträge, 0);
+            SEM_datentyp_variante_eintrag_t* e1 = bis_feld_zgr_element(expr_dt->variante.einträge, 1);
+            if (bis_text_ist_gleich(e0->name, bis_text("Nichts")) &&
+                e0->art == SYN_VARIANTE_EINTRAG_EINHEIT && e0->tag == 0 &&
+                bis_text_ist_gleich(e1->name, bis_text("Etwas")) &&
+                e1->art == SYN_VARIANTE_EINTRAG_EINZEL && e1->tag == 1 &&
+                Datentyp_Gültig(e1->einzel_typ))
+            {
+                ist_option = true;
+                option_typ = expr_dt;
+                SEM_datentyp_t* inner = e1->einzel_typ;
+                sem_datentyp_abschließen(speicher, semantik, inner->symbol, inner, false);
+                if (sem_mit_rahmen_typ_prüfen(
+                        speicher, semantik, inner,
+                        &beende_sym, &beende_ir_name, &ist_dyn, &dyn_vtable_index, &ist_zeiger))
+                {
+                    rahmen_typ = inner;
+                    rahmen_ok = true;
+                }
+                else
+                {
+                    spf_diagnostik_melden_fehler_mit(
+                        speicher, semantik->diagnostik, expr->spanne,
+                        bis_text("mit-Block: Der ausgepackte Typ in Option[T] erfüllt den Vertrag 'MitRahmen' nicht."));
+                }
+            }
+        }
+
+        if (!rahmen_ok && !ist_option)
+        {
+            spf_diagnostik_melden_fehler_mit(
+                speicher, semantik->diagnostik, expr->spanne,
+                bis_text("mit-Block: Der Ausdruck erfüllt den Vertrag 'MitRahmen' nicht (erwartet T | MitRahmen oder Option[T])."));
+        }
+    }
+
+    if (Datentyp_Gültig(erwarteter_typ) && Datentyp_Gültig(rahmen_typ))
+    {
+        if (!sem_typ_kompatibel_mit_dyn(semantik, erwarteter_typ, rahmen_typ, false))
+        {
+            spf_diagnostik_melden_fehler_datentypen_inkompatibel(
+                speicher, semantik->diagnostik, expr->spanne, erwarteter_typ, rahmen_typ);
+        }
+        else if (!ist_option)
+        {
+            rahmen_typ = erwarteter_typ;
+        }
+    }
+    else if (Datentyp_Gültig(erwarteter_typ) && !Datentyp_Gültig(rahmen_typ))
+    {
+        rahmen_typ = erwarteter_typ;
+    }
+
+    anweisung->mit_rahmen.ist_option = ist_option;
+    anweisung->mit_rahmen.ist_dyn = ist_dyn;
+    anweisung->mit_rahmen.ist_zeiger = ist_zeiger;
+    anweisung->mit_rahmen.dyn_vtable_index = dyn_vtable_index;
+    anweisung->mit_rahmen.rahmen_typ = rahmen_typ;
+    anweisung->mit_rahmen.option_typ = option_typ;
+    anweisung->mit_rahmen.beende_sym = beende_sym;
+    anweisung->mit_rahmen.beende_ir_name = beende_ir_name;
+
+    SEM_zone_t* rahmen_zone = spf_sem_zone(speicher, bis_text("mit_rahmen"), semantik->zone);
+    sem_zone_betreten(speicher, semantik, rahmen_zone);
+    w32 rumpf_ergo = false;
+    {
+        if (name_k != NULL && name_k->art == AST_KNOTEN_AUSDRUCK_BEZEICHNER && name_k->ausdruck != NULL)
+        {
+            BIS_text_t var_name = name_k->ausdruck->bezeichner.wert;
+            SEM_symbol_t var_sym = sem_symbol_datentyp(
+                speicher, name_k->spanne, SYM_VARIABLE, SYM_BEHANDELT, var_name, rahmen_typ);
+            SEM_symbol_t* reg = sem_registrieren_symbol(speicher, semantik, semantik->zone, var_name, &var_sym);
+            if (!reg)
+            {
+                spf_diagnostik_melden_fehler_bezeichner_bereits_vorhanden(
+                    speicher, semantik->diagnostik, name_k->spanne, var_name);
+            }
+            name_k->symbol = reg;
+            name_k->datentyp = rahmen_typ;
+            anweisung->mit_rahmen.rahmen_symbol = reg;
+        }
+
+        if (rumpf != NULL)
+        {
+            rumpf_ergo = sem_anweisung_analysieren(speicher, semantik, rumpf, ziel_typ);
+        }
+    }
+    sem_zone_verlassen(semantik);
+
+    return ist_option ? false : rumpf_ergo;
+}

@@ -264,6 +264,10 @@ umbau_anweisung_kinder(UMBAU_baum_t* b, SYN_knoten_t* k, g32 ich)
             umbau_sammeln(b, a->schiebe_umgebung.ausdruck, ich, UMBAU_KANTE_SONST);
             umbau_sammeln(b, a->schiebe_umgebung.rumpf, ich, UMBAU_KANTE_SONST);
             break;
+        case AST_KNOTEN_ANWEISUNG_MIT_RAHMEN:
+            umbau_sammeln(b, a->mit_rahmen.ausdruck, ich, UMBAU_KANTE_SONST);
+            umbau_sammeln(b, a->mit_rahmen.rumpf, ich, UMBAU_KANTE_SONST);
+            break;
         default:
             break;
     }
@@ -1683,7 +1687,7 @@ umbau_einsetzen(LSP_korrekturen_t* k, UMBAU_t* u, g32 von, g32 bis)
             if (umbau_knoten_wirkt(u, i) ||
                 (x->kategorie == AST_KNOTEN_KATEGORIE_ANWEISUNG &&
                  (x->art == AST_KNOTEN_ANWEISUNG_MIT || x->art == AST_KNOTEN_ANWEISUNG_SCHIEBE_UMGEBUNG ||
-                  x->art == AST_KNOTEN_ANWEISUNG_MEHRFACH_BINDUNG)))
+                  x->art == AST_KNOTEN_ANWEISUNG_MIT_RAHMEN || x->art == AST_KNOTEN_ANWEISUNG_MEHRFACH_BINDUNG)))
             {
                 return;
             }

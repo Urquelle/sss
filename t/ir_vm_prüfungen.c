@@ -276,6 +276,8 @@ ir_vm_prüfer_alle_prüfungen_ausführen(SPF_schöpfer_t* schöpfer, IR_VM_Prüf
     ir_vm_prüfer_ausführen(schöpfer, prüfer, bis_text("E2E H3: Iterator & MitIteration in für-Schleifen"), ir_vm_prüfer_h3_iterator_für_prüfen, ausgabe);
     ir_vm_prüfer_ausführen(schöpfer, prüfer, bis_text("E2E H5: oder_ergo mit Aus[Q], Option[T] & Ausdrücken"), ir_vm_prüfer_h5_oder_ergo_erweitert_prüfen, ausgabe);
     ir_vm_prüfer_ausführen(schöpfer, prüfer, bis_text("E2E Stufe 1: std/kern.sss, Haldenwirt & typisierte Allokation"), ir_vm_prüfer_stdlib_stufe1_kern_speicher_prüfen, ausgabe);
+    ir_vm_prüfer_ausführen(schöpfer, prüfer, bis_text("E2E mit-Block (MitRahmen): Option, LIFO, Ausstiege, Generik, *dyn & #!"), ir_vm_prüfer_mit_block_prüfen, ausgabe);
+    ir_vm_prüfer_ausführen(schöpfer, prüfer, bis_text("E2E mit-Block (MitRahmen): Diagnosen & Fehlerfälle"), ir_vm_prüfer_mit_block_fehlerfälle_prüfen, ausgabe);
 }
 
 Prüfung_Ergebnis
@@ -3026,5 +3028,431 @@ ir_vm_prüfer_stdlib_stufe1_kern_speicher_prüfen(SPF_schöpfer_t* schöpfer, IR
     TEST_ANNAHME(vm_erg.erfolgreich, "Stufe 1 Ausführung fehlgeschlagen");
     TEST_ANNAHME_GL_G32(85, (g32)vm_erg.rückgabe_ganz, "Stufe 1 Ergebnis muss 85 sein");
     bis_speicher_arena_zerstören(&eigener);
+    return prüfung_ergebnis_erfolg();
+}
+
+Prüfung_Ergebnis
+ir_vm_prüfer_mit_block_prüfen(SPF_schöpfer_t* schöpfer, IR_VM_Prüfer* prüfer)
+{
+    (void)prüfer;
+    const char* quelle =
+        "Kern || #import \"std/kern.sss\".\n"
+        "mit Kern.\n"
+        "#umgebung tiefe | G32 = 0.\n"
+        "\n"
+        "Spur || schablone\n"
+        "{\n"
+        "    werte  | [64]G32.\n"
+        "    anzahl | G32.\n"
+        "}\n"
+        "impl Spur\n"
+        "{\n"
+        "    Merke || (*ego; w | G32)\n"
+        "    {\n"
+        "        ego/werte[ego/anzahl] = w.\n"
+        "        ego/anzahl += 1.\n"
+        "    }\n"
+        "}\n"
+        "\n"
+        "## Standard-Rahmen (Wert)\n"
+        "Rahmen || schablone\n"
+        "{\n"
+        "    spur | *Spur.\n"
+        "    id   | G32.\n"
+        "}\n"
+        "impl MitRahmen für Rahmen\n"
+        "{\n"
+        "    Beende || (*ego)\n"
+        "    {\n"
+        "        ego/spur/Merke(-ego/id).\n"
+        "    }\n"
+        "}\n"
+        "impl Rahmen\n"
+        "{\n"
+        "    Schritt || (*ego; delta | G32)\n"
+        "    {\n"
+        "        ego/id += delta.\n"
+        "        ego/spur/Merke(ego/id).\n"
+        "    }\n"
+        "}\n"
+        "\n"
+        "## Größenloser Rahmen\n"
+        "leer_beendet | G32 = 0.\n"
+        "LeerRahmen || schablone { }\n"
+        "impl MitRahmen für LeerRahmen\n"
+        "{\n"
+        "    Beende || (*ego)\n"
+        "    {\n"
+        "        leer_beendet += 1.\n"
+        "    }\n"
+        "}\n"
+        "\n"
+        "## Generischer Rahmen\n"
+        "GenRahmen[T] || schablone\n"
+        "{\n"
+        "    spur | *Spur.\n"
+        "    wert | T.\n"
+        "}\n"
+        "impl[T] MitRahmen für GenRahmen[T]\n"
+        "{\n"
+        "    Beende || (*ego)\n"
+        "    {\n"
+        "        ego/spur/Merke(999).\n"
+        "    }\n"
+        "}\n"
+        "\n"
+        "## UI-ähnliche Schablone für Zusammenspiel mit `mit ui.`\n"
+        "Ui || schablone\n"
+        "{\n"
+        "    spur | *Spur.\n"
+        "}\n"
+        "impl Ui\n"
+        "{\n"
+        "    Spalte || (*ego; id | G32) -> Rahmen\n"
+        "    {\n"
+        "        ego/spur/Merke(id).\n"
+        "        ergo { /spur = ego/spur; /id = id }.\n"
+        "    }\n"
+        "    Dialog || (*ego; offen | Bool; id | G32) -> Option[Rahmen]\n"
+        "    {\n"
+        "        wenn ¬offen { ergo /Nichts. }\n"
+        "        ego/spur/Merke(id).\n"
+        "        ergo /Etwas({ /spur = ego/spur; /id = id }).\n"
+        "    }\n"
+        "}\n"
+        "\n"
+        "Öffne || (s | *Spur; id | G32) -> Rahmen\n"
+        "{\n"
+        "    s/Merke(id).\n"
+        "    ergo { /spur = s; /id = id }.\n"
+        "}\n"
+        "\n"
+        "FrühesErgo || (s | *Spur) -> G32\n"
+        "{\n"
+        "    mit Öffne(s; 10)\n"
+        "    {\n"
+        "        mit r |= Öffne(s; 20)\n"
+        "        {\n"
+        "            ergo r/id + 5.\n"
+        "        }\n"
+        "    }\n"
+        "}\n"
+        "\n"
+        "Fallbar || (s | *Spur; fehler | Bool) -> (G32; Fehler)\n"
+        "{\n"
+        "    mit Öffne(s; 30)\n"
+        "    {\n"
+        "        wenn fehler { ergo 0; Fehler/NichtGefunden. }\n"
+        "        ergo 7; Fehler/KeinFehler.\n"
+        "    }\n"
+        "}\n"
+        "\n"
+        "MitOderErgo || (s | *Spur; fehler | Bool) -> (G32; Fehler)\n"
+        "{\n"
+        "    mit Öffne(s; 40)\n"
+        "    {\n"
+        "        w |= Fallbar(s; fehler) oder_ergo.\n"
+        "        ergo w; Fehler/KeinFehler.\n"
+        "    }\n"
+        "}\n"
+        "\n"
+        "ErzeugeFallbar || (s | *Spur; fehler | Bool) -> (Rahmen; Fehler)\n"
+        "{\n"
+        "    wenn fehler { ergo { /spur = s; /id = 55 }; Fehler/UngültigesArgument. }\n"
+        "    ergo Öffne(s; 55); Fehler/KeinFehler.\n"
+        "}\n"
+        "\n"
+        "OderErgoImAusdruck || (s | *Spur; fehler | Bool) -> Fehler\n"
+        "{\n"
+        "    mit ErzeugeFallbar(s; fehler) oder_ergo\n"
+        "    {\n"
+        "        s/Merke(56).\n"
+        "    }\n"
+        "    ergo Fehler/KeinFehler.\n"
+        "}\n"
+        "\n"
+        "## Generische Routine mit Schranke `?R | MitRahmen`\n"
+        "Umhülle || (r | ?R | MitRahmen; s | *Spur)\n"
+        "{\n"
+        "    mit x |= r\n"
+        "    {\n"
+        "        s/Merke(77).\n"
+        "    }\n"
+        "}\n"
+        "\n"
+        "## Comptime `#!` mit `mit`-Block\n"
+        "CtTest || () -> G32\n"
+        "{\n"
+        "    s | Spur.\n"
+        "    mit r |= Öffne(&s; 4)\n"
+        "    {\n"
+        "        r/Schritt(3).\n"
+        "    }\n"
+        "    ergo s/werte[0] + s/werte[1] - s/werte[2].\n"
+        "}\n"
+        "CT_WERT || #! CtTest().\n"
+        "\n"
+        "Ausführen || () -> G32\n"
+        "{\n"
+        "    ## 1. #! Comptime: 4 + 7 - (-7) = 18\n"
+        "    annahme(CT_WERT == 18).\n"
+        "\n"
+        "    ## 2. Anonym, gebunden (|= und | Typ =), verschachtelt + final + mit umgebung LIFO\n"
+        "    s | Spur.\n"
+        "    mit Öffne(&s; 1)\n"
+        "    {\n"
+        "        final s/Merke(100).\n"
+        "        mit umgebung/tiefe = 2\n"
+        "        {\n"
+        "            mit r | Rahmen = Öffne(&s; 2)\n"
+        "            {\n"
+        "                annahme(umgebung/tiefe == 2).\n"
+        "                r/Schritt(1).\n"
+        "            }\n"
+        "        }\n"
+        "        annahme(umgebung/tiefe == 0).\n"
+        "    }\n"
+        "    ## Ablauf: 1, 2, 3 (Schritt: id=3), -3 (Beende r), 100 (final), -1 (Beende 1)\n"
+        "    annahme(s/anzahl == 6).\n"
+        "    annahme(s/werte[0] == 1 ∧ s/werte[1] == 2 ∧ s/werte[2] == 3 ∧ s/werte[3] == -3 ∧ s/werte[4] == 100 ∧ s/werte[5] == -1).\n"
+        "\n"
+        "    ## 3. Option[T]: /Nichts (weder Rumpf noch Beende) & /Etwas (gebunden, ausgepackt, expliziter Typ)\n"
+        "    s2 | Spur.\n"
+        "    ui | Ui = { /spur = &s2 }.\n"
+        "    mit ui.\n"
+        "    mit Spalte(5)\n"
+        "    {\n"
+        "        mit Dialog(unwahr; 6)\n"
+        "        {\n"
+        "            s2/Merke(666).\n"
+        "        }\n"
+        "        mit d | Rahmen = Dialog(wahr; 7)\n"
+        "        {\n"
+        "            d/Schritt(2).\n"
+        "        }\n"
+        "    }\n"
+        "    ## Ablauf: 5, 7, 9, -9, -5\n"
+        "    annahme(s2/anzahl == 5).\n"
+        "    annahme(s2/werte[0] == 5 ∧ s2/werte[1] == 7 ∧ s2/werte[2] == 9 ∧ s2/werte[3] == -9 ∧ s2/werte[4] == -5).\n"
+        "\n"
+        "    ## 4. Frühes Verlassen: ergo, raus, weiter, oder_ergo, wert\n"
+        "    s3 | Spur.\n"
+        "    annahme(FrühesErgo(&s3) == 25).\n"
+        "    annahme(s3/anzahl == 4 ∧ s3/werte[0] == 10 ∧ s3/werte[1] == 20 ∧ s3/werte[2] == -20 ∧ s3/werte[3] == -10).\n"
+        "\n"
+        "    s4 | Spur.\n"
+        "    für i | 1..=3\n"
+        "    {\n"
+        "        mit Öffne(&s4; i)\n"
+        "        {\n"
+        "            wenn i == 2 { weiter. }\n"
+        "            wenn i == 3 { raus. }\n"
+        "            s4/Merke(100 + i).\n"
+        "        }\n"
+        "    }\n"
+        "    ## i=1: 1, 101, -1; i=2: 2, -2; i=3: 3, -3\n"
+        "    annahme(s4/anzahl == 7).\n"
+        "    annahme(s4/werte[0] == 1 ∧ s4/werte[1] == 101 ∧ s4/werte[2] == -1 ∧ s4/werte[3] == 2 ∧ s4/werte[4] == -2 ∧ s4/werte[5] == 3 ∧ s4/werte[6] == -3).\n"
+        "\n"
+        "    s5 | Spur.\n"
+        "    _; fe |= MitOderErgo(&s5; wahr).\n"
+        "    annahme(fe == Fehler/NichtGefunden).\n"
+        "    ## 40, 30, -30, -40\n"
+        "    annahme(s5/anzahl == 4 ∧ s5/werte[0] == 40 ∧ s5/werte[1] == 30 ∧ s5/werte[2] == -30 ∧ s5/werte[3] == -40).\n"
+        "\n"
+        "    ## oder_ergo im Rahmen-Ausdruck: bei Fehler darf Beende nicht laufen\n"
+        "    s5b | Spur.\n"
+        "    fe2 |= OderErgoImAusdruck(&s5b; wahr).\n"
+        "    annahme(fe2 == Fehler/UngültigesArgument ∧ s5b/anzahl == 0).\n"
+        "    fe3 |= OderErgoImAusdruck(&s5b; unwahr).\n"
+        "    annahme(fe3 == Fehler/KeinFehler ∧ s5b/anzahl == 3 ∧ s5b/werte[0] == 55 ∧ s5b/werte[1] == 56 ∧ s5b/werte[2] == -55).\n"
+        "\n"
+        "    ## wert in weiche-Arm\n"
+        "    s6 | Spur.\n"
+        "    wv | G32 = weiche 1\n"
+        "    {\n"
+        "        1 => { mit Öffne(&s6; 11) { wert 88. } }\n"
+        "        sonst => 0\n"
+        "    }.\n"
+        "    annahme(wv == 88 ∧ s6/anzahl == 2 ∧ s6/werte[0] == 11 ∧ s6/werte[1] == -11).\n"
+        "\n"
+        "    ## 5. *T, Option[*T] (Nische), *dyn MitRahmen, LeerRahmen, Generik\n"
+        "    s7 | Spur.\n"
+        "    orig | Rahmen = { /spur = &s7; /id = 50 }.\n"
+        "    mit p |= &orig\n"
+        "    {\n"
+        "        p/id = 51.\n"
+        "    }\n"
+        "    annahme(orig/id == 51 ∧ s7/anzahl == 1 ∧ s7/werte[0] == -51).\n"
+        "\n"
+        "    opt_zgr | Option[*Rahmen] = /Etwas(&orig).\n"
+        "    mit pz |= opt_zgr\n"
+        "    {\n"
+        "        pz/id = 52.\n"
+        "    }\n"
+        "    annahme(orig/id == 52 ∧ s7/anzahl == 2 ∧ s7/werte[1] == -52).\n"
+        "\n"
+        "    dyn_r | *dyn MitRahmen = &orig.\n"
+        "    mit dyn_r\n"
+        "    {\n"
+        "        orig/id = 53.\n"
+        "    }\n"
+        "    annahme(s7/anzahl == 3 ∧ s7/werte[2] == -53).\n"
+        "\n"
+        "    lr | LeerRahmen.\n"
+        "    mit lr { }\n"
+        "    annahme(leer_beendet == 1).\n"
+        "    opt_lr | Option[LeerRahmen] = /Etwas(lr).\n"
+        "    mit opt_lr { }\n"
+        "    annahme(leer_beendet == 2).\n"
+        "\n"
+        "    s8 | Spur.\n"
+        "    gr | GenRahmen[G32] = { /spur = &s8; /wert = 12 }.\n"
+        "    Umhülle(gr; &s8).\n"
+        "    annahme(s8/anzahl == 2 ∧ s8/werte[0] == 77 ∧ s8/werte[1] == 999).\n"
+        "\n"
+        "    ergo 42.\n"
+        "}\n";
+
+    QS_e2e_ergebnis_t e = qs_e2e_ausführen(schöpfer, "e2e_mit_block.sss", quelle, 1000000);
+    TEST_ANNAHME_GL_G32(1, e.kompilierung_ok, "mit-Block Kompilierung fehlgeschlagen");
+    TEST_ANNAHME_GL_G32(1, e.vm_ergebnis.erfolgreich, "mit-Block Ausführung fehlgeschlagen");
+    TEST_ANNAHME_GL_G32(42, (g32)e.vm_ergebnis.rückgabe_ganz, "mit-Block Ergebnis muss 42 sein");
+    return prüfung_ergebnis_erfolg();
+}
+
+static w32
+ir_vm_hat_diagnose_mit_text(SPF_schöpfer_t* schöpfer, const char* dateiname, const char* quelltext, const char* erwartet)
+{
+    BIS_speicher_t sp = bis_speicher_arena(BIS_SPEICHER_MERKMAL_0);
+    SPF_schöpfer_t lokal = spf_schöpfer(&sp, &sp, schöpfer->bs);
+    SPF_diagnostik_t* diag = spf_diagnostik(&sp);
+
+    SPF_lexer_t* lexer = spf_lexer(&sp, bis_text((char*)dateiname), bis_text((char*)quelltext));
+    BIS_Feld(SPF_glied_t*) glieder = spf_lexer_starten(&lokal, lexer, 0);
+    spf_diagnostik_übernehmen(&sp, diag, &lexer->diagnostik);
+
+    SPF_syntax_t* syntax = spf_syntax(&lokal, bis_text((char*)dateiname), glieder);
+    SYN_asb_t* asb = spf_syn_starten(syntax, 0);
+    spf_diagnostik_übernehmen(&sp, diag, &syntax->diagnostik);
+
+    if (!spf_diagnostik_hat_abbruchgrund(*diag))
+    {
+        SEM_zone_t* system = spf_sem_zone(&sp, bis_text("system"), NULL);
+        sem_system_zone_init(&sp, system);
+        SEM_zone_t* global = spf_sem_zone(&sp, bis_text("global"), system);
+        SEM_t* sem = sem_neu(&sp, asb, system, global);
+        sem_starten(&lokal, sem, true);
+        spf_diagnostik_übernehmen(&sp, diag, sem->diagnostik);
+    }
+
+    w32 gefunden = false;
+    g32 anz = bis_feld_anzahl(diag->meldungen);
+    for (g32 i = 0; i < anz; ++i)
+    {
+        SPF_meldung_t* m = bis_feld_zgr_element(diag->meldungen, i);
+        if (m != NULL && m->fehler != NULL && m->fehler->text.daten != NULL &&
+            (erwartet == NULL || strstr(m->fehler->text.daten, erwartet) != NULL))
+        {
+            gefunden = true;
+            break;
+        }
+    }
+
+    bis_speicher_arena_zerstören(&sp);
+    return gefunden;
+}
+
+Prüfung_Ergebnis
+ir_vm_prüfer_mit_block_fehlerfälle_prüfen(SPF_schöpfer_t* schöpfer, IR_VM_Prüfer* prüfer)
+{
+    (void)prüfer;
+
+    // 1. Typ ohne MitRahmen
+    TEST_ANNAHME(
+        ir_vm_hat_diagnose_mit_text(schöpfer, "mit_fehler_kein_vertrag.sss",
+            "Ausführen || () { mit 42 { } }\n",
+            "MitRahmen"),
+        "Typ ohne MitRahmen muss Diagnose mit 'MitRahmen' melden");
+
+    // 2. Typ mit MitFreigabe (muss abgelehnt werden — strikt getrennt von MitRahmen!)
+    TEST_ANNAHME(
+        ir_vm_hat_diagnose_mit_text(schöpfer, "mit_fehler_freigabe.sss",
+            "Kern || #import \"std/kern.sss\".\n"
+            "mit Kern.\n"
+            "Ressource || schablone { x | G32. }\n"
+            "impl MitFreigabe für Ressource { Freigeben || (*ego) { } }\n"
+            "Ausführen || () { r | Ressource. mit r { } }\n",
+            "MitRahmen"),
+        "MitFreigabe darf nicht als MitRahmen akzeptiert werden");
+
+    // 3. Option[T] wobei T kein MitRahmen erfüllt
+    TEST_ANNAHME(
+        ir_vm_hat_diagnose_mit_text(schöpfer, "mit_fehler_option.sss",
+            "Kern || #import \"std/kern.sss\".\n"
+            "mit Kern.\n"
+            "Ausführen || () { o | Option[G32] = /Etwas(1). mit o { } }\n",
+            "MitRahmen"),
+        "Option[G32] ohne MitRahmen muss Diagnose melden");
+
+    // 4. Falscher expliziter Typ `mit r | G32 = ...`
+    TEST_ANNAHME(
+        ir_vm_hat_diagnose_mit_text(schöpfer, "mit_fehler_typ.sss",
+            "Kern || #import \"std/kern.sss\".\n"
+            "mit Kern.\n"
+            "R || schablone { x | G32. }\n"
+            "impl MitRahmen für R { Beende || (*ego) { } }\n"
+            "Ausführen || () { a | R. mit r | G32 = a { } }\n",
+            NULL),
+        "Unpassender expliziter Typ im gebundenen mit-Block muss Diagnose melden");
+
+    // 5. Generische Routine ohne MitRahmen-Schranke
+    TEST_ANNAHME(
+        ir_vm_hat_diagnose_mit_text(schöpfer, "mit_fehler_generik.sss",
+            "F || (r | ?R) { mit r { } }\n"
+            "Ausführen || () { }\n",
+            "MitRahmen"),
+        "Generik ohne MitRahmen-Schranke muss bei Definitionsprüfung fehlschlagen");
+
+    // 6. Syntaxfehler `mit x = r { }` statt `mit x |= r { }`
+    TEST_ANNAHME(
+        ir_vm_hat_diagnose_mit_text(schöpfer, "mit_fehler_syntax.sss",
+            "Ausführen || () { mit x = 1 { } }\n",
+            "|="),
+        "'mit x = ...' muss auf '|=' hinweisen");
+
+    // 7. Kein impliziter Namens-Import der Rahmenfelder
+    TEST_ANNAHME(
+        ir_vm_hat_diagnose_mit_text(schöpfer, "mit_fehler_kein_import.sss",
+            "Kern || #import \"std/kern.sss\".\n"
+            "mit Kern.\n"
+            "R || schablone { geheim | G32. }\n"
+            "impl MitRahmen für R { Beende || (*ego) { } }\n"
+            "Ausführen || () -> G32 { a | R. mit a { ergo geheim. } }\n",
+            NULL),
+        "mit-Block darf Felder des Rahmens nicht implizit in den Bereich importieren");
+
+    // 8. Zuweisungsprüfung: Option[T]-mit-Block initialisiert nicht-nullbare Variable nicht sicher
+    TEST_ANNAHME(
+        ir_vm_hat_diagnose_mit_text(schöpfer, "mit_fehler_undef.sss",
+            "Kern || #import \"std/kern.sss\".\n"
+            "mit Kern.\n"
+            "R || schablone { x | G32. }\n"
+            "impl MitRahmen für R { Beende || (*ego) { } }\n"
+            "Ausführen || () -> G32 { a | R. k | G32 = 5. o | Option[R] = /Etwas(a). v | *G32. mit o { v = &k. } ergo *v. }\n",
+            NULL),
+        "Option-mit-Block darf nicht-nullbare Variable danach nicht als sicher initialisiert werten");
+
+    // Gegenprobe: unbedingter mit-Block initialisiert nicht-nullbare Variable sicher
+    TEST_ANNAHME(
+        !ir_vm_hat_diagnose_mit_text(schöpfer, "mit_ok_definitiv.sss",
+            "Kern || #import \"std/kern.sss\".\n"
+            "mit Kern.\n"
+            "R || schablone { x | G32. }\n"
+            "impl MitRahmen für R { Beende || (*ego) { } }\n"
+            "Ausführen || () -> G32 { a | R. k | G32 = 5. v | *G32. mit a { v = &k. } ergo *v. }\n",
+            NULL),
+        "Unbedingter mit-Block muss Zuweisung an nicht-nullbare Variable anerkennen");
+
     return prüfung_ergebnis_erfolg();
 }

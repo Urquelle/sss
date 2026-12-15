@@ -988,6 +988,23 @@ syn_anweisung_schiebe_umgebung(
     erg->anweisung->schiebe_umgebung.rumpf = rumpf;
     return erg;
 }
+
+SYN_knoten_t*
+syn_anweisung_mit_rahmen(
+    BIS_speicher_t* speicher,
+    SPF_spanne_t spanne,
+    SYN_knoten_t* name,
+    SYN_knoten_t* spezifizierung,
+    SYN_knoten_t* ausdruck,
+    SYN_knoten_t* rumpf)
+{
+    SYN_knoten_t* erg = syn_anweisung(speicher, AST_KNOTEN_ANWEISUNG_MIT_RAHMEN, spanne);
+    erg->anweisung->mit_rahmen.name = name;
+    erg->anweisung->mit_rahmen.spezifizierung = spezifizierung;
+    erg->anweisung->mit_rahmen.ausdruck = ausdruck;
+    erg->anweisung->mit_rahmen.rumpf = rumpf;
+    return erg;
+}
 // }}}
 
 SYN_ausdruck_kompositum_eigenschaft_t*
@@ -1247,6 +1264,12 @@ syn_anweisung_ausgeben(BIS_speicher_t* speicher, SYN_knoten_t* knoten, g32 tiefe
         {
             syn_einschub_ausgeben(speicher, tiefe, ausgabe);
             syn_ausgabe(ausgabe, "SchiebeUmgebung\n");
+        } break;
+
+        case AST_KNOTEN_ANWEISUNG_MIT_RAHMEN:
+        {
+            syn_einschub_ausgeben(speicher, tiefe, ausgabe);
+            syn_ausgabe(ausgabe, "MitRahmen\n");
         } break;
 
         default: Annahme(!"unbekannte Anweisung");
@@ -2152,6 +2175,12 @@ syn_knoten_klonen(BIS_speicher_t* speicher, SYN_knoten_t* knoten)
                     z->schiebe_umgebung.feld_name = q->schiebe_umgebung.feld_name;
                     z->schiebe_umgebung.ausdruck = syn_knoten_klonen(speicher, q->schiebe_umgebung.ausdruck);
                     z->schiebe_umgebung.rumpf = syn_knoten_klonen(speicher, q->schiebe_umgebung.rumpf);
+                    break;
+                case AST_KNOTEN_ANWEISUNG_MIT_RAHMEN:
+                    z->mit_rahmen.name = syn_knoten_klonen(speicher, q->mit_rahmen.name);
+                    z->mit_rahmen.spezifizierung = syn_knoten_klonen(speicher, q->mit_rahmen.spezifizierung);
+                    z->mit_rahmen.ausdruck = syn_knoten_klonen(speicher, q->mit_rahmen.ausdruck);
+                    z->mit_rahmen.rumpf = syn_knoten_klonen(speicher, q->mit_rahmen.rumpf);
                     break;
                 default:
                     break;

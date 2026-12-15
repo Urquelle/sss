@@ -60,3 +60,52 @@ impl Spieler
 - Several bases are allowed; duplicate names and the same base twice are errors.
 - Method calls are static: a base method never calls into the embedding struct.
 - Contracts, associated functions and constants of the base are not inherited.
+
+## Scoped blocks (`MitRahmen`)
+
+A `mit` block opens a lexical scope for any type implementing `MitRahmen` (`Beende(*ego)` from
+`std/kern.sss`), as well as `Option[T]` where `T` implements `MitRahmen`. `Beende()` is guaranteed
+to run in LIFO order on every exit (`ergo`, `raus`, `weiter`, `oder_ergo`, `wert` or normal end):
+
+```sss
+Kern || #import "std/kern.sss".
+mit Kern.
+
+Rahmen || schablone
+{
+    zähler | *G32.
+}
+
+impl MitRahmen für Rahmen
+{
+    Beende || (*ego)
+    {
+        *(ego/zähler) += 1.
+    }
+}
+
+Öffne || (aktiv | Bool; z | *G32) -> Option[Rahmen]
+{
+    wenn ¬aktiv { ergo /Nichts. }
+    ergo /Etwas({ /zähler = z }).
+}
+
+Ausführen || () -> G32
+{
+    z | G32 = 0.
+    mit r | Rahmen = { /zähler = &z }
+    {
+        mit Öffne(unwahr; &z) { *(r/zähler) += 100. }  ## /Nichts: skipped
+        mit o |= Öffne(wahr; &z) { *(o/zähler) += 10. }
+    }
+    annahme(z == 12).
+    ergo 0.
+}
+```
+
+- Three forms: `mit <expr> { … }`, `mit <name> |= <expr> { … }`, and `mit <name> | <Type> = <expr> { … }`
+  (for `Option[T]`, `<Type>` is the unwrapped `T`).
+- For `Option[T]`, the body and `Beende()` run only on `/Etwas`; the bound name has type `T`.
+- Fields and methods of the scope value are not imported into the surrounding namespace, so nested
+  `mit` blocks never clash.
+- `MitRahmen` is strictly separate from `MitFreigabe`: explicit cleanup stays `final x/Freigeben().`.

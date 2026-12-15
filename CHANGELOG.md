@@ -6,6 +6,11 @@ Das Format orientiert sich an [Keep a Changelog](https://keepachangelog.com/de/1
 
 ## [Unreleased]
 
+## [0.31.0] - 2026-12-15
+
+### Hinzugefügt
+- **`mit`-Blöcke mit Standardvertrag `MitRahmen` (`sss-nlc.1`):** Neuer Vertrag `MitRahmen` (`Beende(*ego)`) in `d/std/kern.sss` sowie lexikalische Rahmen-Blöcke in den drei kontextfrei eindeutigen Formen `mit <ausdruck> { … }`, `mit <name> |= <ausdruck> { … }` und `mit <name> | <Typ> = <ausdruck> { … }` für Typen mit `MitRahmen` (Werte, `*T`, `*dyn MitRahmen` sowie generische Schranken `?R | MitRahmen`) und bedingt für `Option[T]` (Rumpf und `Beende()` laufen nur bei `/Etwas`; gebundene Variable hat den ausgepackten Typ `T`). Absenkung auf den bestehenden `final`-Mechanismus garantiert exakte LIFO-Ausführung bei normalem Blockende sowie bei `ergo`, `raus`, `weiter`, `oder_ergo` und `wert`; strikt getrennt von `MitFreigabe` und ohne impliziten Namens-Import. Vollständige Unterstützung in VM, nativem x86-64-Backend (`-O0`/`-O2`), `#!`, WebAssembly und Language-Server (Hover, Gehe-zu-Definition, Vervollständigung, Referenzen & Diagnosen). Beispiel `d/beispiel_mit_block.sss`.
+
 ## [0.30.0] - 2026-12-14
 
 ### Hinzugefügt
