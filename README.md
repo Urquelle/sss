@@ -889,6 +889,11 @@ Alle Kernfeatures lassen sich direkt mit dem Ersteller ausführen:
 | [`d/beispiel_schrift.sss`](d/beispiel_schrift.sss) | `std/grafik/schrift`: TrueType (`.ttf`), OpenType (`.otf`), Rasterung & `Schriftatlas` über `Zeichner2D` | `e/sss d/beispiel_schrift.sss` |
 | [`d/beispiel_wuerfel.sss`](d/beispiel_wuerfel.sss) | `std/grafik`: sich drehender Würfel im Fenster (Windows, Linux; nativ) | `e/sss --backend x64 -o e/wuerfel.exe d/beispiel_wuerfel.sss` |
 | [`d/beispiel_snake.sss`](d/beispiel_snake.sss) | Spiel Snake im Fenster, gezeichnet mit D3D12 und OTF-Schrift (`IntelOneMono-Bold.otf`) | `e/sss d/beispiel_snake.sss` |
+| [`d/beispiel_wieland_kern.sss`](d/beispiel_wieland_kern.sss) | `std/wieland`: Kern ohne Fenster (Einzelbild, Kennungen, typsicherer Zustand, Eingaben) | `e/sss d/beispiel_wieland_kern.sss` |
+| [`d/beispiel_wieland_zeichnen.sss`](d/beispiel_wieland_zeichnen.sss) | `std/wieland`: eine Karte mit Text und Symbolen in ein Bild gezeichnet (SDF-Shader), als Zeichen ausgegeben | `e/sss d/beispiel_wieland_zeichnen.sss` |
+| [`d/beispiel_wieland_komponenten.sss`](d/beispiel_wieland_komponenten.sss) | `std/wieland`: Formular aus Textfeld, Schalter, Schieberegler und Knöpfen ohne Fenster bedient und gezeichnet | `e/sss d/beispiel_wieland_komponenten.sss` |
+| [`d/beispiel_wieland_hallo.sss`](d/beispiel_wieland_hallo.sss) | `std/wieland`: `WielandAnwendung`, ein Fenster mit Überschrift, Schalter, Knopf und Klickzähler (Windows, Linux mit X11) | `e/sss d/beispiel_wieland_hallo.sss` |
+| [`d/beispiel_wieland_aufgaben.sss`](d/beispiel_wieland_aufgaben.sss) | `std/wieland`: kleine Aufgaben-App mit Textfeld, Filter, Scrollbereich, Dialog, Meldungen und Einstellungen (Hell/Dunkel, Akzent) | `e/sss d/beispiel_wieland_aufgaben.sss` |
 | [`d/beispiel_bild.sss`](d/beispiel_bild.sss) | `std/grafik/bild.sss`: Pixel, BMP und PPM | `e/sss d/beispiel_bild.sss` |
 | [`d/beispiel_metadaten.sss`](d/beispiel_metadaten.sss) | Methoden, Verträge, Module und Fragen in abhängigen `#wenn` | `e/sss d/beispiel_metadaten.sss` |
 | [`d/beispiel_werkbank.sss`](d/beispiel_werkbank.sss) | Werkbank: Bauskript mit Abo, Diagnosen | `e/sss d/beispiel_werkbank.sss` |

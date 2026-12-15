@@ -6,6 +6,11 @@ Das Format orientiert sich an [Keep a Changelog](https://keepachangelog.com/de/1
 
 ## [Unreleased]
 
+## [0.37.0] - 2026-12-15
+
+### Hinzugefügt
+- **Wieland Stufe 1d: App-Schale `WielandAnwendung` (`sss-nlc.8`, `d/std/wieland/anwendung.sss`):** Öffnet ein `Fenster`, wählt die Grafik (unter Windows `D3D12Grafikeinheit` und, wenn D3D12 fehlt oder die Oberfläche nicht anlegen kann, die `Softwaregrafikeinheit`; sonst gleich die Software), lädt die Schriften und legt `Wieland` und `WielandGrafikzeichner` an. `app/NächstesEinzelbild()` ist die ganze Schleife: Es schließt das offene Einzelbild ab, setzt die Wünsche um (Zeigerform, Zwischenablage schreiben und lesen), zeichnet und zeigt es und schläft dann über `WarteAufEreignisBis`, bis ein Ereignis kommt oder der Kern ein Einzelbild braucht (ohne Bewegung 0 % Rechenzeit, bei einer Animation rund 60 Einzelbilder je Sekunde). Alle Fensterereignisse speist sie in den Kern ein; Größe, Minimieren und DPI-Wechsel folgen den Ereignissen, Farbschema und reduzierte Bewegung des Systems gelten schon beim Start (`Anwendungsstil/modus` stellt hell oder dunkel fest ein). Ein Einzelbild, das dem gezeigten gleicht, wird nicht noch einmal gerastert. `Ui`, `Fenster`, `Grafikart`, `LetzterFehler`, `Beenden` und `Freigeben` ergänzen sie; ohne Fenstersystem (WebAssembly, kein X-Server) liefert `Neu` den Fehler `NichtUnterstützt`. Prüfungen in `t/stdlib/wieland_anwendung.sss` (unsichtbares Fenster, Ereignisse über `FensterMelde`: Einzelbild-Ablauf und Bild, Größe und Skalierung, Wecken und Schlafen, Klick und Zeigerform, Erscheinungsbild, Schließen, automatische Grafikwahl, Leck- und Stationärprüfung unter dem `Prüfwirt`), `t/stdlib/wieland_anwendung_text.sss` (Tippen, Textmarke, Kopieren und Einfügen über die echte Zwischenablage) und `t/stdlib/wieland_lecks.sss` (Komponenten aller Arten ohne Fenster), Beispiele `d/beispiel_wieland_hallo.sss` und `d/beispiel_wieland_aufgaben.sss`, Doku-Seite »Wieland«, `k/wieland.md` und README aktualisiert.
+
 ## [0.36.0] - 2026-12-15
 
 ### Hinzugefügt

@@ -1,0 +1,158 @@
+## Gemeinsame Hilfen der Prüfungen zur App-Schale (`wieland_anwendung.sss`, `wieland_anwendung_text.sss`)
+##
+## Jedes Einzelbild rastert die Grafikeinheit Pixel für Pixel durch den Shader (in der VM Dutzende Mikrosekunden je
+## Pixel und Form): die Formulare sind darum klein, die Prüfungen sparen Einzelbilder, und die Prüfung teilt sich in
+## zwei Programme, damit jedes in die Schrittgrenze der VM passt.
+
+#lade "std/wieland.sss"
+#lade "std/grafik/software.sss"
+
+## Schmaler macht Windows ein Fenster nicht
+BREITE || 160.
+HÖHE || 100.
+
+##* Was das Formular dem Programm gehört
+Daten || schablone
+{
+    text | Textwirt.
+    klicks | G32.
+    ##* Mit Textfeld: das kostet in der VM viele Schritte, darum prüft nur `wieland_anwendung_text.sss` damit
+    mit_text | Bool.
+}
+
+DatenNeu || () -> Daten
+{
+    d | Daten = {}.
+    d/text = Textwirt/Neu().
+    ergo d.
+}
+
+DatenFreigeben || (d | *Daten)
+{
+    d/text/Freigeben().
+}
+
+##* Das Formular: ein kleiner Knopf, auf Wunsch davor ein kleines Textfeld; es wacht nach einer Millisekunde von selbst auf. Dazu läuft
+##* alles ohne Übergänge (`SetzeReduzierteBewegung`): ein Zustand steht sofort, und gleiche Einzelbilder werden nicht
+##* noch einmal gerastert.
+Bau || (ui | *Wieland; d | *Daten)
+{
+    mit ui/Spalte({ /innenabstand = 4,0; /abstand = 4,0 })
+    {
+        wenn d/mit_text { ui/Textfeld(»Text##text«; &d/text; { /größe = /Klein; /breite = /Punkt(48,0) }). }
+        wenn ui/Knopf(»Los##los«; { /art = /Primär; /größe = /Klein; /breite = /Punkt(40,0) }) { d/klicks += 1. }
+    }
+    ui/WeckeNach(0,001).
+}
+
+##* Eine Anwendung ohne sichtbares Fenster, mit festem hellem Modus
+Neue || (software | Bool; wirt | *dyn Speicherwirt = umgebung/speicherwirt) -> (WielandAnwendung; Fehler)
+{
+    app; f |= WielandAnwendung/Neu({ /titel = »Prüfung ä«; /breite = BREITE; /höhe = HÖHE; /sichtbar = unwahr;
+                                     /software = software; /modus = /Etwas(/Hell) }; wirt).
+    wenn f/IstIo() { app/Ui()/palette/SetzeReduzierteBewegung(wahr). }
+    ergo app; f.
+}
+
+Nahe || (a | D32; b | D32; eps | D32) -> Bool
+{
+    ergo Abs(a - b) <= eps.
+}
+
+Fz || (app | *WielandAnwendung) -> *FensterZustand
+{
+    weiche app/Fenster()/zustand
+    {
+        /Etwas(z) => { ergo z. }
+        /Nichts => { StdKern/Panik(»Fenster erwartet«). }
+    }
+    unerreichbar.
+}
+
+Fläche || (ui | *Wieland; id | Kennung) -> Rechteck
+{
+    weiche ui/Vorbild(id)
+    {
+        /Etwas(r) => { ergo r. }
+        /Nichts => { ergo {}. }
+    }
+    unerreichbar.
+}
+
+##* Das Pixel des gezeigten Bildes
+Pixel || (z | *FensterZustand; x | N64; y | N64) -> Farbe
+{
+    ergo z/bild[y * z/bild_breite + x].
+}
+
+Gleichfarbig || (a | Farbe; b | Farbe) -> Bool
+{
+    ergo Nahe(D32(a/r); D32(b/r); 2,0) ∧ Nahe(D32(a/g); D32(b/g); 2,0) ∧ Nahe(D32(a/b); D32(b/b); 2,0).
+}
+
+##* Ein Linksklick in die Mitte der Fläche, als Ereignis des Fensters (Pixel = Punkte bei Skalierung 1)
+Klick || (z | *FensterZustand; r | Rechteck)
+{
+    x | G32 = G32(r/x + r/breite * 0,5).
+    y | G32 = G32(r/y + r/höhe * 0,5).
+    FensterMelde(z; /MausBewegt { /x = x; /y = y }).
+    FensterMelde(z; /MausTaste({ /knopf = /Links; /gedrückt = wahr; /x = x; /y = y })).
+    FensterMelde(z; /MausTaste({ /knopf = /Links; /gedrückt = unwahr; /x = x; /y = y })).
+}
+
+Tippe || (z | *FensterZustand; text | Text)
+{
+    für i | 0..text/länge
+    {
+        FensterMelde(z; /TextEingabe(Zeichen(text/daten[N64(i)]))).
+    }
+}
+
+Drücke || (z | *FensterZustand; t | Taste; strg | Bool = unwahr)
+{
+    FensterMelde(z; /TasteGedrückt({ /taste = t; /strg = strg })).
+    FensterMelde(z; /TasteLosgelassen({ /taste = t; /strg = strg })).
+}
+
+Ist || (w | *Textwirt; erwartet | Text) -> Bool
+{
+    t | Text = w/AlsText().
+    ergo t == erwartet.
+}
+
+## Die Ergebnisse stehen in Namen, damit `annahme` nichts Wirksames aufruft
+
+##* Das nächste Einzelbild kommt
+Nächstes || (app | *WielandAnwendung)
+{
+    läuft | Bool = app/NächstesEinzelbild().
+    annahme(läuft).
+}
+
+##* Die Schleife ist zu Ende
+Ende || (app | *WielandAnwendung)
+{
+    läuft | Bool = app/NächstesEinzelbild().
+    annahme(¬läuft).
+}
+
+Glatt || (app | *WielandAnwendung)
+{
+    fehler | Fehler = app/LetzterFehler().
+    annahme(fehler == /KeinFehler).
+}
+
+##* Das nächste Einzelbild ohne Inhalt: es zu zeichnen kostet fast nichts
+Leer || (app | *WielandAnwendung)
+{
+    Nächstes(app).
+    app/Ui()/WeckeNach(0,001).
+}
+
+##* Das nächste Einzelbild mit dem Formular
+Gehe || (app | *WielandAnwendung; d | *Daten)
+{
+    läuft | Bool = app/NächstesEinzelbild().
+    annahme(läuft).
+    Bau(app/Ui(); d).
+}

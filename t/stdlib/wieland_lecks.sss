@@ -1,0 +1,89 @@
+## Prüfprogramm (t/stdlib_prüfungen.c): std/wieland, Stufe 1d (sss-nlc.8)
+## Speicher: Komponenten aller Arten unter dem Prüfwirt. Nach dem Anlaufen fordert ein stationäres Einzelbild nichts
+## mehr an, und nach dem Freigeben ist alles zurück (Zustand, Dialog, Meldungen, Schriften).
+
+#lade "std/wieland.sss"
+#lade "std/grafik/software.sss"
+
+Wahl || schablone
+{
+    name | Textwirt.
+    an | Bool.
+    offen | Bool.
+    größe | G32.
+    segment | G32.
+    tab | G32.
+    pegel | D32.
+}
+
+##* Ein Aufbau mit Komponenten aller Arten
+Alles || (ui | *Wieland; w | *Wahl)
+{
+    optionen | [3]Text = { »Klein«; »Mittel«; »Groß« }.
+    mit ui/Einzelbild(480,0; 360,0; 1,0; 0,016)
+    {
+        mit ui/Spalte({ /breite = /Füllen; /höhe = /Füllen; /innenabstand = 8,0; /abstand = 6,0; /quer = /Dehnen })
+        {
+            ui/Überschrift(»Alles«; 2).
+            ui/Textfeld(»Name##n«; &w/name).
+            ui/Kontrollkästchen(»Fett##k«; &w/an).
+            ui/Auswahlfeld(»Größe##g«; optionen; &w/größe; { /platzhalter = »Wähle« }).
+            ui/Schieberegler(»Pegel##p«; &w/pegel; 0,0; 100,0).
+            ui/Segmentauswahl(»Zeitraum##s«; optionen; &w/segment).
+            ui/Register(»Reiter##r«; optionen; &w/tab).
+            ui/Fortschrittsbalken(0,4).
+            ui/Ladekreis().
+            ui/Hinweiskasten(/Info; »Titel«; »Text«).
+            wenn ui/Knopf(»Dialog##d«) { w/offen = wahr. }
+            wenn ui/Knopf(»Meldung##m«) { ui/Meldung(»Hallo«). }
+        }
+        mit d |= ui/Dialog(»Frage##dlg«; &w/offen; { /breite = 300,0 })
+        {
+            ui/Text(»Sicher?«).
+        }
+    }
+}
+
+KomponentenLeckPrüfen || ()
+{
+    prüfwirt | Prüfwirt = Prüfwirt/Neu(umgebung/speicherwirt).
+    mit umgebung/speicherwirt = &prüfwirt
+    {
+        einheit | Softwaregrafikeinheit = Softwaregrafikeinheit/Neu().
+        satz; f |= Schriftsatz/Neu(&einheit).
+        annahme(f == /KeinFehler).
+        satz/seitengröße = 64.
+        ui; g |= Wieland/Neu().
+        annahme(g == /KeinFehler).
+        ui/SetzeSchriften(&satz).
+        w | Wahl = {}.
+        w/name = Textwirt/Neu().
+        w/größe = 1.
+        für i | 0..2 { Alles(&ui; &w). }
+        ## Dialog und Meldung auf, alles dazwischen bedienen
+        w/offen = wahr.
+        ui/MausBewegt(30,0; 30,0).
+        für i | 0..2 { Alles(&ui; &w). }
+        vorher | N64 = 0.
+        für i | 0..6
+        {
+            Alles(&ui; &w).
+            wenn i == 3 { vorher = prüfwirt/gesamt_anforderungen. }
+        }
+        ## Zustand und Dialog sind angelaufen: ein weiteres Einzelbild fordert nichts mehr an
+        annahme(prüfwirt/gesamt_anforderungen == vorher).
+        w/name/Freigeben().
+        ui/Freigeben().
+        satz/Freigeben().
+        einheit/Freigeben().
+    }
+    befund | Prüfergebnis = prüfwirt/Prüfen().
+    annahme(befund == /InOrdnung).
+}
+
+Ausführen || () -> G32
+{
+    KomponentenLeckPrüfen().
+    #ausgabe 1618
+    ergo 0.
+}

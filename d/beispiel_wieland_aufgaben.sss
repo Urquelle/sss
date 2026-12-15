@@ -1,0 +1,247 @@
+## Beispielprogramm: std/wieland — eine kleine Aufgaben-App
+## Aufruf: e/sss d/beispiel_wieland_aufgaben.sss
+## Nativ:  e/sss --backend x64 -o e/beispiel_wieland_aufgaben.exe d/beispiel_wieland_aufgaben.sss
+##
+## Ein Textfeld legt Aufgaben an (Eingabetaste oder Knopf), eine Segmentauswahl filtert sie, die Liste liegt in einem
+## Scrollbereich, jede Aufgabe hat ein Kontrollkästchen und einen Papierkorb. Der Papierkorb fragt in einem modalen
+## Dialog nach; Meldungen bestätigen, was geschah. Das Register »Einstellungen« wechselt zwischen Hell und Dunkel und
+## wählt den Akzent: das Erscheinungsbild blendet über. Fenster gibt es unter Windows und unter Linux mit X11.
+
+#lade "std/wieland.sss"
+
+##* Eine Aufgabe; der Titel gehört ihr
+Aufgabe || schablone
+{
+    titel | Textwirt.
+    erledigt | Bool.
+    ##* Nur ihre Kennung: so bleiben Zustände an der richtigen Aufgabe, wenn die Liste sich ändert
+    nummer | N64.
+}
+
+##* Alles, was die App dem Programm schuldet
+Heft || schablone
+{
+    aufgaben | Liste[Aufgabe].
+    ## das Textfeld für die nächste Aufgabe
+    neu | Textwirt.
+    nächste | N64.
+    ## 0 alle, 1 offene, 2 erledigte
+    filter | G32.
+    ## 0 Aufgaben, 1 Einstellungen
+    seite | G32.
+    ## der Dialog fragt vor dem Löschen
+    löschen_offen | Bool.
+    löschen_nummer | N64.
+    ## 0 hell, 1 dunkel
+    modus | G32.
+    akzent | G32.
+}
+
+HeftNeu || () -> Heft
+{
+    h | Heft = {}.
+    h/aufgaben = Liste[Aufgabe]/Neu().
+    h/neu = Textwirt/Neu().
+    ergo h.
+}
+
+HeftFreigeben || (h | *Heft)
+{
+    für i | 0..h/aufgaben/länge
+    {
+        h/aufgaben[i]/titel/Freigeben().
+    }
+    h/aufgaben/Freigeben().
+    h/neu/Freigeben().
+}
+
+Lege || (h | *Heft; titel | Text; erledigt | Bool = unwahr)
+{
+    a | Aufgabe = {}.
+    a/titel = Textwirt/Neu().
+    a/titel/AnhängenText(titel).
+    a/erledigt = erledigt.
+    h/nächste += 1.
+    a/nummer = h/nächste.
+    h/aufgaben/Anhängen(a).
+}
+
+##* Die Stelle der Aufgabe mit dieser Nummer, oder die Länge der Liste
+Stelle || (h | *Heft; nummer | N64) -> N64
+{
+    für i | 0..h/aufgaben/länge
+    {
+        wenn h/aufgaben[i]/nummer == nummer { ergo i. }
+    }
+    ergo h/aufgaben/länge.
+}
+
+Zeigt || (h | *Heft; a | *Aufgabe) -> Bool
+{
+    wenn h/filter == 1 { ergo ¬a/erledigt. }
+    wenn h/filter == 2 { ergo a/erledigt. }
+    ergo wahr.
+}
+
+## ---------------------------------------------------------------------------
+## Die Seiten
+## ---------------------------------------------------------------------------
+
+##* Die Eingabezeile für eine neue Aufgabe
+Eingabezeile || (ui | *Wieland; h | *Heft)
+{
+    hinzufügen | Bool = unwahr.
+    mit ui/Zeile({ /abstand = 8,0; /breite = /Füllen; /quer = /Mitte })
+    {
+        e | TextfeldErgebnis = ui/Textfeld(»Neue Aufgabe##neu«; &h/neu; { /platzhalter = »Was ist zu tun?«; /breite = /Füllen }).
+        wenn e/bestätigt { hinzufügen = wahr. }
+        wenn ui/Knopf(»Hinzufügen##hinzu«; { /art = /Primär; /symbol = /Etwas(/Plus) }) { hinzufügen = wahr. }
+    }
+    wenn hinzufügen ∧ h/neu/AlsText()/länge > 0
+    {
+        Lege(h; h/neu/AlsText()).
+        h/neu/Leeren().
+        ui/Meldung(»Aufgabe hinzugefügt«; /Erfolg).
+    }
+}
+
+##* Eine Zeile der Liste: Kontrollkästchen mit dem Titel und der Papierkorb
+Aufgabenzeile || (ui | *Wieland; h | *Heft; a | *Aufgabe)
+{
+    mit ui/Zeile({ /breite = /Füllen; /quer = /Mitte; /abstand = 8,0 })
+    {
+        beschriftung | Text = TextFormat(ui; »{}##a{}«; a/titel/AlsText(); a/nummer).
+        wenn ui/Kontrollkästchen(beschriftung; &a/erledigt) { }
+        ui/Dehner().
+        löschen | Text = TextFormat(ui; »Löschen##l{}«; a/nummer).
+        wenn ui/Symbolknopf(löschen; /Papierkorb; { /art = /Geist; /größe = /Klein })
+        {
+            h/löschen_nummer = a/nummer.
+            h/löschen_offen = wahr.
+        }
+    }
+}
+
+AufgabenSeite || (ui | *Wieland; h | *Heft)
+{
+    Eingabezeile(ui; h).
+    optionen | [3]Text = { »Alle«; »Offen«; »Erledigt« }.
+    ui/Segmentauswahl(»Filter##filter«; optionen; &h/filter).
+
+    erledigt | N64 = 0.
+    für i | 0..h/aufgaben/länge
+    {
+        wenn h/aufgaben[i]/erledigt { erledigt += 1. }
+    }
+    wenn h/aufgaben/länge > 0
+    {
+        anteil | D32 = D32(erledigt) : D32(h/aufgaben/länge).
+        ui/Fortschrittsbalken(anteil).
+        ui/Nebentext(TextFormat(ui; »{} von {} erledigt«; erledigt; h/aufgaben/länge)).
+    }
+
+    mit ui/Scrollbereich(ui/Kennung(»Liste##liste«); { /breite = /Füllen; /abstand = 4,0; /quer = /Dehnen })
+    {
+        gezeigt | N64 = 0.
+        für i | 0..h/aufgaben/länge
+        {
+            a | *Aufgabe = &h/aufgaben[i].
+            wenn ¬Zeigt(h; a) { weiter. }
+            gezeigt += 1.
+            Aufgabenzeile(ui; h; a).
+        }
+        wenn gezeigt == 0
+        {
+            ui/Leerzustand(/Suche; »Nichts zu sehen«; »Lege oben eine Aufgabe an oder ändere den Filter.«).
+        }
+    }
+}
+
+##* Der Akzent zur Stelle in der Auswahl
+AkzentVon || (nummer | G32) -> Akzent
+{
+    wenn nummer == 1 { ergo /Violett. }
+    wenn nummer == 2 { ergo /Blau. }
+    wenn nummer == 3 { ergo /Grün. }
+    wenn nummer == 4 { ergo /Bernstein. }
+    wenn nummer == 5 { ergo /Orange. }
+    wenn nummer == 6 { ergo /Koralle. }
+    wenn nummer == 7 { ergo /Rosa. }
+    ergo /Neutral.
+}
+
+EinstellungenSeite || (ui | *Wieland; h | *Heft)
+{
+    modi | [2]Text = { »Hell«; »Dunkel« }.
+    wenn ui/Segmentauswahl(»Darstellung##modus«; modi; &h/modus)
+    {
+        wenn h/modus == 1 { ui/palette/SetzeModus(/Dunkel). } sonst { ui/palette/SetzeModus(/Hell). }
+    }
+    namen | [8]Text = { »Neutral«; »Violett«; »Blau«; »Grün«; »Bernstein«; »Orange«; »Koralle«; »Rosa« }.
+    wenn ui/Auswahlfeld(»Akzent##akzent«; namen; &h/akzent; { /breite = /Punkt(200,0) })
+    {
+        ui/palette/SetzeAkzent(AkzentVon(h/akzent)).
+    }
+    ui/Hinweiskasten(/Info; »Die Anwendung folgt dem System«; »Beim Start gilt das Farbschema, das Windows oder GTK meldet.«).
+}
+
+## ---------------------------------------------------------------------------
+## Ein Einzelbild
+## ---------------------------------------------------------------------------
+
+Bauen || (ui | *Wieland; h | *Heft)
+{
+    mit ui/Spalte({ /breite = /Füllen; /höhe = /Füllen; /innenabstand = 20,0; /abstand = 12,0; /quer = /Dehnen })
+    {
+        ui/Überschrift(»Aufgaben«; 2).
+        titel | [2]Text = { »Aufgaben«; »Einstellungen« }.
+        ui/Register(»Ansicht##seite«; titel; &h/seite).
+        wenn h/seite == 0 { AufgabenSeite(ui; h). } sonst { EinstellungenSeite(ui; h). }
+    }
+
+    ## Der Dialog liegt über allem und fragt vor dem Löschen
+    mit d |= ui/Dialog(»Aufgabe löschen?##löschen«; &h/löschen_offen; { /breite = 340,0 })
+    {
+        ui/Text(»Die Aufgabe ist danach weg.«).
+        mit ui/Zeile({ /abstand = 8,0; /haupt = /Ende; /breite = /Füllen })
+        {
+            wenn ui/Knopf(»Abbrechen##nein«) { h/löschen_offen = unwahr. }
+            wenn ui/Knopf(»Löschen##ja«; { /art = /Gefahr })
+            {
+                i | N64 = Stelle(h; h/löschen_nummer).
+                wenn i < h/aufgaben/länge
+                {
+                    h/aufgaben[i]/titel/Freigeben().
+                    h/aufgaben/Entfernen(i).
+                    ui/Meldung(»Aufgabe gelöscht«; /Warnung).
+                }
+                h/löschen_offen = unwahr.
+            }
+        }
+    }
+}
+
+Ausführen || () -> G32
+{
+    app; f |= WielandAnwendung/Neu({ /titel = »Wieland: Aufgaben«; /breite = 560; /höhe = 640 }).
+    wenn f/IstNio()
+    {
+        #ausgabe »Kein Fenster auf diesem Ziel.«
+        ergo 0.
+    }
+    final app/Freigeben().
+    ui | *Wieland = app/Ui().
+
+    heft | Heft = HeftNeu().
+    final HeftFreigeben(&heft).
+    Lege(&heft; »Einkaufen«).
+    Lege(&heft; »Wieland ausprobieren«; wahr).
+    Lege(&heft; »Eine eigene Komponente schreiben«).
+    wenn ui/palette/modus == /Dunkel { heft/modus = 1. }
+
+    solange app/NächstesEinzelbild()
+    {
+        Bauen(ui; &heft).
+    }
+    ergo 0.
+}

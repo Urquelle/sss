@@ -1,0 +1,279 @@
+## Prüfprogramm (t/stdlib_prüfungen.c): std/wieland, Stufe 1d (sss-nlc.8)
+## Die App-Schale WielandAnwendung auf einem unsichtbaren Fenster. Ereignisse kommen direkt in die Warteschlange
+## des Fensters (`FensterMelde`), so läuft alles unter Windows und X11 gleich; ohne Fenstersystem (WebAssembly,
+## kein X-Server) entfällt dieser Teil. Textfeld und Zwischenablage prüft `wieland_anwendung_text.sss`, die Lecks der
+## Komponenten `wieland_lecks.sss`.
+
+#lade "wieland_anwendung_hilfen.sss"
+
+## ---------------------------------------------------------------------------
+## Ablauf, Bild, Größe und Skalierung
+## ---------------------------------------------------------------------------
+
+AblaufPrüfen || ()
+{
+    app; f |= Neue(wahr).
+    annahme(f == /KeinFehler).
+    final app/Freigeben().
+    grafik | Grafikart = app/Grafikart().
+    annahme(grafik == /Software).
+    ui | *Wieland = app/Ui().
+    z | *FensterZustand = Fz(&app).
+    d | Daten = DatenNeu().
+    final DatenFreigeben(&d).
+    annahme(¬ui/läuft).
+
+    ## Das erste Einzelbild kommt sofort und ist offen
+    Gehe(&app; &d).
+    annahme(ui/läuft ∧ ui/einzelbild == 1).
+    annahme(Nahe(ui/breite; D32(BREITE); 0,01) ∧ Nahe(ui/höhe; D32(HÖHE); 0,01) ∧ Nahe(ui/skalierung; 1,0; 0,001)).
+    annahme(ui/palette/modus == /Hell).
+
+    ## Das zweite schließt es ab, zeichnet und zeigt es
+    Gehe(&app; &d).
+    Glatt(&app).
+    annahme(ui/einzelbild == 2).
+    annahme(z/bild_breite == BREITE ∧ z/bild_höhe == HÖHE).
+    hintergrund | Farbe = ui/palette/Farbe(/Hintergrund).
+    annahme(Gleichfarbig(Pixel(z; BREITE - 2; HÖHE - 2); hintergrund)).
+    ## mitten im Knopf ist es nicht der Hintergrund
+    knopf | Rechteck = Fläche(ui; ui/Kennung(»Los##los«)).
+    annahme(knopf/breite > 20,0 ∧ knopf/y + knopf/höhe <= D32(HÖHE)).
+    mitte | Farbe = Pixel(z; N64(knopf/x + 4,0); N64(knopf/y + knopf/höhe * 0,5)).
+    annahme(¬Gleichfarbig(mitte; hintergrund)).
+
+    ## Beenden zeichnet das letzte Einzelbild noch und hört dann auf
+    app/Beenden().
+    Ende(&app).
+    annahme(¬ui/läuft).
+    Ende(&app).
+}
+
+##* Ein neues Fenstermaß und eine neue Skalierung kommen aus den Ereignissen des Fensters
+GrößePrüfen || ()
+{
+    app; f |= Neue(wahr).
+    annahme(f == /KeinFehler).
+    final app/Freigeben().
+    ui | *Wieland = app/Ui().
+    z | *FensterZustand = Fz(&app).
+    Leer(&app).
+
+    ## Minimieren und gleich wieder herstellen: keine Oberfläche der Größe 0
+    FensterMelde(z; /GrößeGeändert { /breite = 0; /höhe = 0 }).
+    FensterMelde(z; /GrößeGeändert { /breite = 200; /höhe = 120 }).
+    Leer(&app).
+    annahme(Nahe(ui/breite; 200,0; 0,01) ∧ Nahe(ui/höhe; 120,0; 0,01)).
+
+    ## Doppelte Skalierung: gleiche Pixel, halbe Punkte
+    FensterMelde(z; /SkalierungGeändert(2,0)).
+    Leer(&app).
+    annahme(Nahe(ui/skalierung; 2,0; 0,001) ∧ Nahe(ui/breite; 100,0; 0,01) ∧ Nahe(ui/höhe; 60,0; 0,01)).
+    ## das abgeschlossene Einzelbild kommt in der neuen Größe auf den Schirm
+    Leer(&app).
+    annahme(z/bild_breite == 200 ∧ z/bild_höhe == 120).
+    Glatt(&app).
+}
+
+## ---------------------------------------------------------------------------
+## Schlafen und Wecken
+## ---------------------------------------------------------------------------
+
+WeckenPrüfen || ()
+{
+    app; f |= Neue(wahr).
+    annahme(f == /KeinFehler).
+    final app/Freigeben().
+    ui | *Wieland = app/Ui().
+    z | *FensterZustand = Fz(&app).
+    Nächstes(&app).
+    ## Nichts zu tun außer einem Weckruf in 0,3 Sekunden: die Anwendung schläft bis dahin
+    ui/WeckeNach(0,3).
+    uhr | Uhr = Uhr/Starten().
+    Nächstes(&app).
+    vergangen | D64 = uhr/Vergangen()/AlsSekunden().
+    annahme(vergangen >= 0,2 ∧ vergangen < 3,0).
+    annahme(ui/delta >= 0,2).
+
+    ## Eine Animation braucht ein Einzelbild nach dem anderen und schläft nicht
+    ui/Animiert().
+    Nächstes(&app).
+    ui/Animiert().
+    Nächstes(&app).
+
+    ## Ein Ereignis weckt sofort, auch ohne Weckruf
+    FensterMelde(z; /MausBewegt { /x = 5; /y = 5 }).
+    uhr = Uhr/Starten().
+    Nächstes(&app).
+    kurz | D64 = uhr/Vergangen()/AlsSekunden().
+    annahme(kurz < 0,3).
+    maus | D32 = ui/MausX().
+    annahme(Nahe(maus; 5,0; 0,001)).
+}
+
+## ---------------------------------------------------------------------------
+## Eingaben aus dem Fenster
+## ---------------------------------------------------------------------------
+
+EingabenPrüfen || ()
+{
+    app; f |= Neue(wahr).
+    annahme(f == /KeinFehler).
+    final app/Freigeben().
+    ui | *Wieland = app/Ui().
+    z | *FensterZustand = Fz(&app).
+    d | Daten = DatenNeu().
+    final DatenFreigeben(&d).
+    Gehe(&app; &d).
+    Gehe(&app; &d).
+
+    ## Klick auf den Knopf: er meldet ihn im Einzelbild, das ihn einliest
+    Klick(z; Fläche(ui; ui/Kennung(»Los##los«))).
+    Gehe(&app; &d).
+    annahme(d/klicks == 1).
+
+    ## Der Zeiger bleibt über dem Knopf, und die Schale setzt die Hand; daneben ist es wieder der Pfeil
+    Gehe(&app; &d).
+    annahme(z/zeiger == /Hand).
+    FensterMelde(z; /MausBewegt { /x = G32(BREITE) - 3; /y = G32(HÖHE) - 3 }).
+    Gehe(&app; &d).
+    Gehe(&app; &d).
+    annahme(z/zeiger == /Standard).
+    ## Tab und Eingabetaste lösen den Knopf aus
+    Drücke(z; /Tabulator).
+    Drücke(z; /Eingabe).
+    Gehe(&app; &d).
+    annahme(d/klicks == 2).
+    Glatt(&app).
+}
+
+## ---------------------------------------------------------------------------
+## Erscheinungsbild des Systems
+## ---------------------------------------------------------------------------
+
+PalettePrüfen || ()
+{
+    ## ohne festen Modus gilt das Farbschema des Systems und seine Einstellung für Bewegung
+    app; f |= WielandAnwendung/Neu({ /breite = BREITE; /höhe = HÖHE; /sichtbar = unwahr; /software = wahr }).
+    annahme(f == /KeinFehler).
+    final app/Freigeben().
+    erwartet | Farbmodus = ModusVon(Fenster/SystemFarbschema()).
+    annahme(app/Ui()/palette/modus == erwartet).
+    bewegung | Bool = Fenster/ReduzierteBewegung().
+    annahme(app/Ui()/palette/reduzierte_bewegung == bewegung).
+    annahme(¬app/Ui()/palette/IstÜbergang()).
+
+    ## fest dunkel mit Koralle
+    dunkel; g |= WielandAnwendung/Neu({ /breite = BREITE; /höhe = HÖHE; /sichtbar = unwahr; /software = wahr;
+                                        /modus = /Etwas(/Dunkel); /akzent = /Koralle }).
+    annahme(g == /KeinFehler).
+    final dunkel/Freigeben().
+    annahme(dunkel/Ui()/palette/modus == /Dunkel ∧ dunkel/Ui()/palette/akzent == /Koralle).
+    Nächstes(&dunkel).
+    dunkel/Ui()/WeckeNach(0,001).
+    Nächstes(&dunkel).
+    z | *FensterZustand = Fz(&dunkel).
+    hintergrund | Farbe = dunkel/Ui()/palette/Farbe(/Hintergrund).
+    annahme(Gleichfarbig(Pixel(z; BREITE - 2; HÖHE - 2); hintergrund)).
+    ## dunkel ist dunkler als hell
+    annahme(Leuchtdichte(hintergrund) < 0,3).
+}
+
+## ---------------------------------------------------------------------------
+## Schließen und Freigeben
+## ---------------------------------------------------------------------------
+
+SchließenPrüfen || ()
+{
+    app; f |= Neue(wahr).
+    annahme(f == /KeinFehler).
+    final app/Freigeben().
+    z | *FensterZustand = Fz(&app).
+    Nächstes(&app).
+    app/Ui()/WeckeNach(0,001).
+    Nächstes(&app).
+    ## der Benutzer schließt das Fenster
+    z/offen = unwahr.
+    Ende(&app).
+    Ende(&app).
+
+    ## ein zweites Freigeben tut nichts
+    zweite; g |= Neue(wahr).
+    annahme(g == /KeinFehler).
+    Nächstes(&zweite).
+    zweite/Freigeben().
+    zweite/Freigeben().
+    Ende(&zweite).
+    grafik | Grafikart = zweite/Grafikart().
+    annahme(grafik == /Keine).
+    Glatt(&zweite).
+}
+
+##* Ohne Angabe zeichnet die Anwendung auf der Grafikkarte, wenn es sie gibt, sonst auf dem Rechner
+AutoPrüfen || ()
+{
+    app; f |= WielandAnwendung/Neu({ /breite = BREITE; /höhe = HÖHE; /sichtbar = unwahr }).
+    annahme(f == /KeinFehler).
+    final app/Freigeben().
+    grafik | Grafikart = app/Grafikart().
+    annahme(grafik == /D3D12 ∨ grafik == /Software).
+    #wenn BETRIEBSSYSTEM != /Windows
+    {
+        annahme(grafik == /Software).
+    }
+    Leer(&app).
+    Leer(&app).
+    Glatt(&app).
+}
+
+## ---------------------------------------------------------------------------
+## Speicher: alles kommt zurück, und das stationäre Einzelbild fordert nichts mehr an
+## ---------------------------------------------------------------------------
+
+AnwendungLeckPrüfen || ()
+{
+    prüfwirt | Prüfwirt = Prüfwirt/Neu(umgebung/speicherwirt).
+    mit umgebung/speicherwirt = &prüfwirt
+    {
+        app; f |= Neue(wahr; &prüfwirt).
+        annahme(f == /KeinFehler).
+        z | *FensterZustand = Fz(&app).
+        d | Daten = DatenNeu().
+        Gehe(&app; &d).
+        Gehe(&app; &d).
+        Klick(z; Fläche(app/Ui(); app/Ui()/Kennung(»Los##los«))).
+        Gehe(&app; &d).
+        Gehe(&app; &d).
+        vorher | N64 = prüfwirt/gesamt_anforderungen.
+        Gehe(&app; &d).
+        Gehe(&app; &d).
+        annahme(prüfwirt/gesamt_anforderungen == vorher).
+        DatenFreigeben(&d).
+        app/Freigeben().
+    }
+    befund | Prüfergebnis = prüfwirt/Prüfen().
+    annahme(befund == /InOrdnung).
+}
+
+Ausführen || () -> G32
+{
+    ## Ohne Fenstersystem bleibt es dabei
+    probe; f |= Neue(wahr).
+    wenn f/IstNio()
+    {
+        annahme(f == /NichtUnterstützt).
+        #ausgabe 1618
+        ergo 0.
+    }
+    probe/Freigeben().
+    AblaufPrüfen().
+    GrößePrüfen().
+    WeckenPrüfen().
+    EingabenPrüfen().
+    PalettePrüfen().
+    SchließenPrüfen().
+    AutoPrüfen().
+    AnwendungLeckPrüfen().
+    #ausgabe 1618
+    ergo 0.
+}

@@ -1,0 +1,65 @@
+## Prüfprogramm (t/stdlib_prüfungen.c): std/wieland, Stufe 1d (sss-nlc.8)
+## Die App-Schale mit einem Textfeld: Tippen, die Textmarke des Zeigers und Kopieren und Einfügen über die echte
+## Zwischenablage des Systems. Ereignisse kommen wie in `wieland_anwendung.sss` direkt in die Warteschlange des Fensters.
+
+#lade "wieland_anwendung_hilfen.sss"
+
+TextPrüfen || ()
+{
+    app; f |= Neue(wahr).
+    annahme(f == /KeinFehler).
+    final app/Freigeben().
+    ui | *Wieland = app/Ui().
+    z | *FensterZustand = Fz(&app).
+    d | Daten = DatenNeu().
+    final DatenFreigeben(&d).
+    d/mit_text = wahr.
+    Gehe(&app; &d).
+    Gehe(&app; &d).
+
+    ## Klick und Tippen kommen gemeinsam an: das Feld hat den Fokus und den Text
+    Klick(z; Fläche(ui; ui/Kennung(»Text##text«))).
+    Tippe(z; »Ada«).
+    Gehe(&app; &d).
+    annahme(Ist(&d/text; »Ada«)).
+    ## der Zeiger steht noch über dem Feld: die Schale setzt die Textmarke
+    Gehe(&app; &d).
+    annahme(z/zeiger == /Text).
+
+    ## alles auswählen und kopieren; die Schale schreibt es beim Abschluss des Einzelbilds
+    Drücke(z; /A; wahr).
+    Drücke(z; /C; wahr).
+    Gehe(&app; &d).
+    Gehe(&app; &d).
+    gelesen | Textwirt = Textwirt/Neu().
+    final gelesen/Freigeben().
+    status | Fehler = app/Fenster()/ZwischenablageLesen(&gelesen).
+    ## Ein anderes Programm kann die Zwischenablage gerade halten; dann bleibt das Einfügen ungeprüft
+    wenn status == /KeinFehler
+    {
+        annahme(Ist(&gelesen; »Ada«)).
+        ## ans Ende und einfügen: erst anfordern, dann antwortet die Schale, und das nächste Einzelbild fügt ein
+        Drücke(z; /Ende).
+        Drücke(z; /V; wahr).
+        Gehe(&app; &d).
+        Gehe(&app; &d).
+        annahme(Ist(&d/text; »AdaAda«)).
+    }
+    Glatt(&app).
+}
+
+Ausführen || () -> G32
+{
+    ## Ohne Fenstersystem bleibt es dabei
+    probe; f |= Neue(wahr).
+    wenn f/IstNio()
+    {
+        annahme(f == /NichtUnterstützt).
+        #ausgabe 1618
+        ergo 0.
+    }
+    probe/Freigeben().
+    TextPrüfen().
+    #ausgabe 1618
+    ergo 0.
+}

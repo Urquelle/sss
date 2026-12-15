@@ -1,6 +1,6 @@
 ---
 title: Wieland
-description: The immediate-mode GUI with frames, ids, typed state, input, layout, a design palette, a draw list with an SDF shader, text and symbols, and the basic components.
+description: The immediate-mode GUI with frames, ids, typed state, input, layout, a design palette, a draw list with an SDF shader, text and symbols, the basic components and the app shell that runs it in a window.
 sidebar:
   order: 14
 ---
@@ -9,7 +9,7 @@ sidebar:
 standard library. It knows neither windows nor a graphics unit: input and time come in from outside, the
 laid-out boxes (the `Kasten` tree), the `Zeichenliste` to draw and a few wishes for the host (pointer shape,
 clipboard, wake-up time) come out. That makes every interaction, layout and render test deterministic and
-headless. The basic components are described below; the app shell follows in a later stage.
+headless. The basic components and the app shell `WielandAnwendung`, which runs it in a window, are described below.
 
 A frame is a `mit` block: `mit ui/Einzelbild(…) { … }`. Inside, your code builds boxes and leaves with ids; when
 the block ends (also on an early `ergo` or `raus`) everything is laid out and the wishes for the host are in
@@ -222,6 +222,53 @@ mit d |= ui/Dialog(»Delete?##dlg«; &offen)
     wenn ui/Knopf(»Delete##d«; { /art = /Gefahr }) { offen = unwahr. ui/Meldung(»Deleted«; /Erfolg). }
 }
 ```
+
+## The app shell
+
+`WielandAnwendung` connects the core with a `Fenster` and a `Grafikeinheit` and runs the whole loop. On Windows it
+draws on the graphics card through `D3D12Grafikeinheit` and falls back to the `Softwaregrafikeinheit` when D3D12 is
+missing or cannot create a surface; elsewhere (or with `/software = wahr`) it draws on the processor. Without a window
+system (WebAssembly, no X server) `Neu` returns `NichtUnterstützt` and asks for nothing.
+
+```sss fragment
+app; f |= WielandAnwendung/Neu({ /titel = »Hello, Wieland«; /breite = 420; /höhe = 300 }).
+wenn f/IstNio() { ergo 1. }
+final app/Freigeben().
+ui | *Wieland = app/Ui().
+klicks | G32 = 0.
+
+solange app/NächstesEinzelbild()
+{
+    mit ui/Spalte({ /innenabstand = 32,0; /abstand = 16,0 })
+    {
+        ui/Überschrift(»Hello, Wieland«; 2).
+        wenn ui/Knopf(»Click me##klick«; { /art = /Primär }) { klicks += 1. }
+        ui/TextFormat(»{} clicks«; klicks).
+    }
+}
+```
+
+Between two calls of `NächstesEinzelbild` one frame is open and your code builds the interface. The next call closes
+it, carries out the wishes of the core (pointer shape, writing and reading the clipboard), draws and shows the frame,
+and then sleeps in `WarteAufEreignisBis` until an event arrives or the core needs the next frame: with nothing moving the
+application uses no processor time, and while something animates it runs at about 60 frames a second. A frame that
+equals the one on the screen is not rasterized again. Every window event goes into the core; a size change, minimizing
+and a change of the screen scale follow the events, and the system's color scheme and reduced-motion setting apply at
+start and again when the window regains focus (`/modus = /Etwas(/Dunkel)` in the `Anwendungsstil` fixes the mode).
+
+| Method | Meaning |
+|---|---|
+| `Neu(stil)` | Opens the window and sets everything up. `Anwendungsstil`: `titel`, `breite`, `höhe`, `sichtbar`, `software`, `modus`, `akzent` |
+| `NächstesEinzelbild()` | Finishes, draws and shows the open frame, sleeps, begins the next. `unwahr` when the user closes the window, after `Beenden` or after `Freigeben` |
+| `Ui()`, `Fenster()` | The core to build in and the window (title, size, clipboard) |
+| `Grafikart()` | `/D3D12`, `/Software`, or `/Keine` after `Freigeben` |
+| `LetzterFehler()` | The latest error of drawing, showing or resizing; the application keeps running |
+| `Beenden()`, `Freigeben()` | Stop after the current frame; release core, graphics and window (a second call does nothing) |
+
+The runnable examples are `d/beispiel_wieland_hallo.sss` (title, switch, button and a click counter in a window) and
+`d/beispiel_wieland_aufgaben.sss` (a small task app: text field, filter, scroll area with checkboxes, a confirmation
+dialog, toasts, and a tab with light/dark and accent settings). They open a window under Windows and Linux with X11;
+elsewhere they say so and end.
 
 The runnable example `d/beispiel_wieland_komponenten.sss` feeds a click, typed text and clicks into a small form
 without a window and prints what the components report and the rendered form as characters.

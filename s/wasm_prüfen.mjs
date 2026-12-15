@@ -37,6 +37,8 @@ const ohneWasm = {
     standardargumente: /Fremder Code ist hier nicht erlaubt/, // Haldenwirt ruft das Betriebssystem
     standardwirt: fäden,
     stdlib_stufe1: /Fremder Code ist hier nicht erlaubt/, // Haldenwirt ruft das Betriebssystem
+    wieland_aufgaben: fremd, // Fenster und Uhr kommen vom Betriebssystem
+    wieland_hallo: fremd, // Fenster und Uhr kommen vom Betriebssystem
     wuerfel: fremd, // die Uhr für die Drehung kommt vom Betriebssystem
 };
 // Bauen eine ausführbare Datei und brauchen dafür den Linker des Rechners

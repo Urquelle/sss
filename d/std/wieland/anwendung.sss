@@ -1,0 +1,549 @@
+## Standardmodul: Wieland — die App-Schale (k/wieland.md 6.2)
+##
+## Einbinden mit:  #lade "std/wieland/anwendung.sss"   (kommt auch mit "std/wieland.sss")
+##
+## `WielandAnwendung` verbindet den plattformfreien `Wieland`-Kern mit einem `Fenster` und einer `Grafikeinheit`:
+## Sie öffnet das Fenster, wählt die Grafik (unter Windows `D3D12Grafikeinheit` und, wenn D3D12 fehlt oder die
+## Oberfläche nicht anlegen kann, die `Softwaregrafikeinheit`; sonst gleich die Software), lädt die Schriften und
+## legt Kern und `WielandGrafikzeichner` an. `NächstesEinzelbild` ist dann die ganze Schleife:
+##
+##     app; f |= WielandAnwendung/Neu({ /titel = »Hallo«; /breite = 420; /höhe = 300 }).
+##     wenn f/IstNio() { ergo 1. }
+##     final app/Freigeben().
+##     ui | *Wieland = app/Ui().
+##     solange app/NächstesEinzelbild()
+##     {
+##         mit ui/Spalte({ /innenabstand = 32,0 }) { ui/Überschrift(»Hallo, Wieland«; 2). }
+##     }
+##
+## Zwischen zwei Aufrufen von `NächstesEinzelbild` ist ein Einzelbild offen: das Programm baut die Oberfläche auf, der
+## nächste Aufruf schließt es ab, übernimmt Zeigerform und Zwischenablage, zeichnet und zeigt es. Dann schläft er
+## (`WarteAufEreignisBis`), bis ein Ereignis kommt oder der Kern das nächste Einzelbild braucht: ohne Bewegung und ohne
+## Animation verbraucht die Anwendung keine Rechenzeit, bei einer Animation läuft sie mit rund 60 Einzelbildern in der
+## Sekunde. Ein DPI-Wechsel, die Größe und das Minimieren folgen den Ereignissen des Fensters.
+
+#lade "../fenster.sss"
+#lade "../zeit.sss"
+#lade "../grafik/einheit.sss"
+#lade "../grafik/software.sss"
+#lade "../grafik/d3d12.sss"
+#lade "kern.sss"
+#lade "grafikzeichner.sss"
+
+## So lange darf ein Einzelbild bei laufender Animation höchstens dauern, in Sekunden (rund 60 je Sekunde)
+ANWENDUNG_TAKT || 0,016.
+
+##* Womit die Anwendung zeichnet
+Grafikart || variante
+{
+    ##* Noch nichts aufgebaut oder schon freigegeben
+    Keine.
+    ##* Die Grafikkarte über D3D12
+    D3D12.
+    ##* Der Rechner (überall verfügbar, aber langsamer)
+    Software.
+}
+
+##* Wie das Fenster der Anwendung aussieht und womit sie zeichnet
+Anwendungsstil || schablone
+{
+    titel     | Text = »Wieland«.
+    ##* Größe der Fensterfläche in Pixeln
+    breite    | N64 = 960.
+    höhe      | N64 = 640.
+    ##* `unwahr` öffnet das Fenster unsichtbar, etwa für Prüfungen
+    sichtbar  | Bool = wahr.
+    ##* `wahr` nimmt gleich die Softwaregrafikeinheit
+    software  | Bool = unwahr.
+    ##* `/Hell` oder `/Dunkel` stellt es fest ein; `/Nichts` folgt dem Farbschema des Systems
+    modus     | Option[Farbmodus].
+    akzent    | Akzent.
+}
+
+## Alles, was die Anwendung hält; liegt fest im Speicher, `WielandAnwendung` ist nur der Verweis darauf
+AnwendungsZustand || schablone
+{
+    wirt        | *dyn Speicherwirt.
+    fenster     | Fenster.
+    art         | Grafikart.
+    d3d12       | D3D12Grafikeinheit.
+    software    | Softwaregrafikeinheit.
+    oberfläche  | Oberfläche.
+    schriften   | Schriftsatz.
+    zeichner    | WielandGrafikzeichner.
+    ui          | Wieland.
+    ablage      | Textwirt.
+    ## Die Zeichenliste und der Hintergrund des zuletzt gezeigten Einzelbilds: ein gleiches Einzelbild wird nicht noch
+    ## einmal gerastert und gezeigt
+    zuletzt     | Zeichenliste.
+    zuletzt_hintergrund | Farbe.
+    ## Das Bild auf dem Schirm stimmt nicht mehr (neu, andere Größe, Fehler)
+    schmutzig   | Bool.
+    uhr         | Uhr.
+    hat_fenster, hat_oberfläche, hat_schriften, hat_zeichner, hat_ui, hat_ablage, hat_zuletzt | Bool.
+    ## `/Nichts`: dem System folgen
+    fester_modus | Option[Farbmodus].
+    schema      | Farbschema.
+    bewegung    | Bool.
+    zeiger      | Zeigerform.
+    ## Größe der Oberfläche in Pixeln und Skalierung, wie die Ereignisse des Fensters sie zuletzt meldeten
+    px_breite, px_höhe | N64.
+    skalierung  | D32.
+    ## Zustand der Schleife
+    erstes      | Bool.
+    eile        | Bool.
+    minimiert   | Bool.
+    ende        | Bool.
+    ## Sekunden bis zum nächsten nötigen Einzelbild nach dem letzten (0 Animation, negativ nichts)
+    weck        | D32.
+    fehler      | Fehler.
+}
+
+##* Das Erscheinungsbild des Systems als Modus der Palette
+ModusVon || (schema | Farbschema) -> Farbmodus
+{
+    wenn schema == /Dunkel { ergo /Dunkel. }
+    ergo /Hell.
+}
+
+impl AnwendungsZustand
+{
+    ## Die Grafikeinheit der gewählten Art
+    Einheit || (*ego) -> *dyn Grafikeinheit
+    {
+        einheit | *dyn Grafikeinheit = &ego/software.
+        wenn ego/art == /D3D12 { einheit = &ego/d3d12. }
+        ergo einheit.
+    }
+
+    ## Legt Einheit, Oberfläche, Schriften und Zeichner der Art `art` an; bei einem Fehler ist nichts davon übrig
+    Aufbauen || (*ego; art | Grafikart) -> Fehler
+    {
+        weiche art
+        {
+            /D3D12 =>
+            {
+                d; f |= D3D12Grafikeinheit/Neu(unwahr; unwahr; ego/wirt).
+                wenn f/IstNio() { ergo f. }
+                ego/d3d12 = d.
+            }
+            /Software => { ego/software = Softwaregrafikeinheit/Neu(ego/wirt). }
+            /Keine => { ergo /UngültigesArgument. }
+        }
+        ego/art = art.
+        einheit | *dyn Grafikeinheit = ego/Einheit().
+
+        o; g |= einheit/ErstelleOberfläche(&ego/fenster).
+        wenn g/IstNio() { ego/Abbauen(). ergo g. }
+        ego/oberfläche = o.
+        ego/hat_oberfläche = wahr.
+
+        s; h |= Schriftsatz/Neu(einheit; ego/wirt).
+        wenn h/IstNio() { ego/Abbauen(). ergo h. }
+        ego/schriften = s.
+        ego/hat_schriften = wahr.
+
+        z; i |= WielandGrafikzeichner/Neu(einheit; ego/wirt).
+        wenn i/IstNio() { ego/Abbauen(). ergo i. }
+        ego/zeichner = z.
+        ego/hat_zeichner = wahr.
+        ergo /KeinFehler.
+    }
+
+    ## Gibt alles der Grafik zurück, in umgekehrter Reihenfolge des Aufbaus
+    Abbauen || (*ego)
+    {
+        wenn ego/hat_zeichner { ego/zeichner/Freigeben(). ego/hat_zeichner = unwahr. }
+        wenn ego/hat_schriften { ego/schriften/Freigeben(). ego/hat_schriften = unwahr. }
+        wenn ego/art != /Keine
+        {
+            einheit | *dyn Grafikeinheit = ego/Einheit().
+            wenn ego/hat_oberfläche { einheit/ZerstöreOberfläche(ego/oberfläche). }
+            einheit/Freigeben().
+        }
+        ego/hat_oberfläche = unwahr.
+        ego/art = /Keine.
+    }
+
+    ## Öffnet das Fenster und richtet alles ein
+    Einrichten || (*ego; stil | *Anwendungsstil) -> Fehler
+    {
+        f; status |= Fenster/Öffnen(stil/titel; stil/breite; stil/höhe; stil/sichtbar; ego/wirt).
+        wenn status/IstNio() { ergo status. }
+        ego/fenster = f.
+        ego/hat_fenster = wahr.
+
+        ## Auf Windows zuerst die Grafikkarte, mit dem Rechner als Rückfall
+        gebaut | Fehler = /NichtUnterstützt.
+        wenn ¬stil/software { gebaut = ego/Aufbauen(/D3D12). }
+        wenn gebaut/IstNio() { gebaut = ego/Aufbauen(/Software). }
+        wenn gebaut/IstNio() { ergo gebaut. }
+
+        u; g |= Wieland/Neu(ego/wirt).
+        wenn g/IstNio() { ergo g. }
+        ego/ui = u.
+        ego/hat_ui = wahr.
+        ego/ui/SetzeSchriften(&ego/schriften).
+        ego/ablage = Textwirt/Neu(ego/wirt).
+        ego/hat_ablage = wahr.
+        ego/zuletzt = Zeichenliste/Neu(ego/wirt).
+        ego/hat_zuletzt = wahr.
+        ego/schmutzig = wahr.
+
+        ## Erscheinungsbild des Systems gleich beim Start, ohne Überblendung
+        ego/fester_modus = stil/modus.
+        ego/schema = Fenster/SystemFarbschema().
+        modus | Farbmodus = ModusVon(ego/schema).
+        weiche stil/modus
+        {
+            /Etwas(m) => { modus = m. }
+            /Nichts => {}
+        }
+        ego/ui/palette = Palette/Neu(modus; stil/akzent).
+        ego/bewegung = Fenster/ReduzierteBewegung().
+        ego/ui/palette/SetzeReduzierteBewegung(ego/bewegung).
+
+        ego/uhr = Uhr/Starten().
+        ego/erstes = wahr.
+        ego/weck = -1,0.
+        ego/minimiert = unwahr.
+        breite; höhe |= ego/fenster/Größe().
+        ego/px_breite = breite.
+        ego/px_höhe = höhe.
+        ego/minimiert = ego/px_breite == 0 ∨ ego/px_höhe == 0.
+        ego/skalierung = ego/fenster/Skalierung().
+        ergo /KeinFehler.
+    }
+
+    ## Gibt alles zurück, auch nach einem Fehler in `Einrichten`
+    Auflösen || (*ego)
+    {
+        wenn ego/hat_ui { ego/ui/Freigeben(). ego/hat_ui = unwahr. }
+        ego/Abbauen().
+        wenn ego/hat_ablage { ego/ablage/Freigeben(). ego/hat_ablage = unwahr. }
+        wenn ego/hat_zuletzt
+        {
+            ego/zuletzt/ecken/Freigeben().
+            ego/zuletzt/indizes/Freigeben().
+            ego/zuletzt/befehle/Freigeben().
+            ego/hat_zuletzt = unwahr.
+        }
+        wenn ego/hat_fenster { ego/fenster/Freigeben(). ego/hat_fenster = unwahr. }
+    }
+
+    ## Das System hat vielleicht Farbschema oder Bewegung geändert (beim Zurückkehren zum Fenster)
+    SystemPrüfen || (*ego)
+    {
+        schema | Farbschema = Fenster/SystemFarbschema().
+        wenn schema != ego/schema
+        {
+            ego/schema = schema.
+            weiche ego/fester_modus
+            {
+                /Etwas(*) => {}
+                /Nichts => { ego/ui/palette/SetzeModus(ModusVon(schema)). }
+            }
+        }
+        bewegung | Bool = Fenster/ReduzierteBewegung().
+        wenn bewegung != ego/bewegung
+        {
+            ego/bewegung = bewegung.
+            ego/ui/palette/SetzeReduzierteBewegung(bewegung).
+        }
+    }
+
+    ## Das Fenster hat eine neue Größe; minimiert ist sie 0 mal 0 und es wird nichts gezeichnet
+    NeueGröße || (*ego; breite | N64; höhe | N64)
+    {
+        ego/px_breite = breite.
+        ego/px_höhe = höhe.
+        ego/minimiert = breite == 0 ∨ höhe == 0.
+        wenn ego/minimiert { ergo. }
+        ego/schmutzig = wahr.
+        status | Fehler = ego/Einheit()/GrößeSetzen(ego/oberfläche; breite; höhe).
+        wenn status/IstNio() { ego/fehler = status. }
+    }
+
+    ## Reicht ein Ereignis des Fensters an den Kern
+    Behandle || (*ego; e | *Ereignis)
+    {
+        weiche *e
+        {
+            /GrößeGeändert { /breite = b; /höhe = h } => { ego/NeueGröße(b; h). }
+            /SkalierungGeändert(s) =>
+            {
+                wenn s > 0,0 { ego/skalierung = s. }
+                ego/ui/Ereignis(*e).
+            }
+            /Fokus(da) =>
+            {
+                ego/ui/Ereignis(*e).
+                wenn da { ego/SystemPrüfen(). }
+            }
+            sonst => { ego/ui/Ereignis(*e). }
+        }
+    }
+
+    ## Wartet, bis ein Einzelbild nötig ist, und speist dabei alle Ereignisse ein
+    Warte || (*ego)
+    {
+        e | Ereignis = {}.
+        ziel | D32 = ego/weck.
+        wenn ziel == 0,0 { ziel = ANWENDUNG_TAKT. }
+        sofort | Bool = ego/erstes ∨ ego/eile.
+        ego/erstes = unwahr.
+        ego/eile = unwahr.
+        solange wahr
+        {
+            wenn ¬ego/fenster/IstOffen() { ergo. }
+            ## Minimiert gibt es nichts zu zeichnen: schlafen, bis sich die Größe ändert
+            wartezeit | D32 = -1,0.
+            wenn ¬ego/minimiert
+            {
+                wenn sofort { wartezeit = 0,0. }
+                sonst wenn ziel >= 0,0
+                {
+                    wartezeit = ziel - D32(ego/uhr/Vergangen()/AlsSekunden()).
+                    wenn wartezeit < 0,0 { wartezeit = 0,0. }
+                }
+            }
+            bekommen | Bool = unwahr.
+            wenn wartezeit < 0,0
+            {
+                bekommen = ego/fenster/WarteAufEreignis(&e).
+                ## Ohne Fenster kommt nie mehr etwas
+                wenn ¬bekommen { ergo. }
+            }
+            sonst
+            {
+                bekommen = ego/fenster/WarteAufEreignisBis(&e; Dauer/AusMikrosekunden(G64(wartezeit * 1000000,0))).
+            }
+            wenn bekommen
+            {
+                ego/Behandle(&e).
+                solange ego/fenster/NächstesEreignis(&e) { ego/Behandle(&e). }
+            }
+            wenn ego/minimiert ∧ ego/fenster/IstOffen() { weiter. }
+            ergo.
+        }
+    }
+
+    ## Schließt das offene Einzelbild ab, setzt die Wünsche um, zeichnet und zeigt es
+    Abschließen || (*ego)
+    {
+        w | *Wünsche = ego/ui/BeendeEinzelbild().
+        wenn w/zeiger != ego/zeiger
+        {
+            ego/zeiger = w/zeiger.
+            ego/fenster/SetzeZeiger(w/zeiger).
+        }
+        wenn w/zwischenablage_schreiben
+        {
+            status | Fehler = ego/fenster/ZwischenablageSchreiben(ego/ui/ZwischenablageAus()).
+            wenn status/IstNio() { ego/fehler = status. }
+        }
+        wenn w/zwischenablage_lesen
+        {
+            ## Eine Antwort gibt es immer, auch ohne Text: ein Einfügen wartet nicht ewig
+            gelesen | Fehler = ego/fenster/ZwischenablageLesen(&ego/ablage).
+            wenn gelesen/IstIo() { ego/ui/ZwischenablageText(ego/ablage/AlsText()). }
+            sonst { ego/ui/ZwischenablageText(»«). }
+            ego/eile = wahr.
+        }
+        ego/weck = w/weck_in.
+        ego/Zeichne().
+    }
+
+    ## Ist das Einzelbild genau das, das schon auf dem Schirm steht? Dann gibt es nichts zu rastern.
+    Unverändert || (*ego) -> Bool
+    {
+        wenn ego/schmutzig { ergo unwahr. }
+        h | Farbe = ego/ui/palette/Farbe(/Hintergrund).
+        g | Farbe = ego/zuletzt_hintergrund.
+        wenn h/r != g/r ∨ h/g != g/g ∨ h/b != g/b ∨ h/a != g/a { ergo unwahr. }
+        neu | *Zeichenliste = ego/ui/Zeichenliste().
+        alt | *Zeichenliste = &ego/zuletzt.
+        wenn neu/ecken/länge != alt/ecken/länge ∨ neu/indizes/länge != alt/indizes/länge { ergo unwahr. }
+        wenn neu/befehle/länge != alt/befehle/länge { ergo unwahr. }
+        a | []N8 = AlsBytes(neu/ecken/Sicht()).
+        b | []N8 = AlsBytes(alt/ecken/Sicht()).
+        wenn a/länge > 0 ∧ SpeicherVergleichen(a/daten; b/daten; a/länge) != 0 { ergo unwahr. }
+        c | []N8 = AlsBytes(neu/indizes/Sicht()).
+        d | []N8 = AlsBytes(alt/indizes/Sicht()).
+        wenn c/länge > 0 ∧ SpeicherVergleichen(c/daten; d/daten; c/länge) != 0 { ergo unwahr. }
+        e | []N8 = AlsBytes(neu/befehle/Sicht()).
+        f | []N8 = AlsBytes(alt/befehle/Sicht()).
+        wenn e/länge > 0 ∧ SpeicherVergleichen(e/daten; f/daten; e/länge) != 0 { ergo unwahr. }
+        ergo wahr.
+    }
+
+    ## Merkt sich das gezeigte Einzelbild für `Unverändert`
+    Merke || (*ego)
+    {
+        neu | *Zeichenliste = ego/ui/Zeichenliste().
+        ego/zuletzt/Leeren().
+        ego/zuletzt/ecken/AnhängenAlle(neu/ecken/Sicht()).
+        ego/zuletzt/indizes/AnhängenAlle(neu/indizes/Sicht()).
+        ego/zuletzt/befehle/AnhängenAlle(neu/befehle/Sicht()).
+        ego/zuletzt_hintergrund = ego/ui/palette/Farbe(/Hintergrund).
+        ego/schmutzig = unwahr.
+    }
+
+    ## Zeichnet die Zeichenliste des letzten Einzelbilds in die Oberfläche und zeigt sie
+    Zeichne || (*ego)
+    {
+        wenn ego/minimiert { ergo. }
+        wenn ego/Unverändert() { ergo. }
+        einheit | *dyn Grafikeinheit = ego/Einheit().
+        ziel | Texturkennung = einheit/AktuelleTextur(ego/oberfläche).
+        einheit/EinzelbildBeginnen().
+        hintergrund | Farbe = ego/ui/palette/Farbe(/Hintergrund).
+        gezeichnet | Fehler = ego/zeichner/Zeichne(ego/ui/Zeichenliste(); ziel; /Etwas(hintergrund); /Etwas(&ego/schriften)).
+        einheit/EinzelbildBeenden().
+        wenn gezeichnet/IstNio() { ego/fehler = gezeichnet. ergo. }
+        gezeigt | Fehler = einheit/Präsentieren(ego/oberfläche).
+        wenn gezeigt/IstNio() { ego/fehler = gezeigt. ergo. }
+        ego/Merke().
+    }
+
+    ## Das Herz der Schleife, siehe `WielandAnwendung/NächstesEinzelbild`
+    Weiter || (*ego) -> Bool
+    {
+        wenn ego/ui/läuft { ego/Abschließen(). }
+        wenn ego/ende { ergo unwahr. }
+        ego/Warte().
+        wenn ego/ende ∨ ¬ego/fenster/IstOffen() { ergo unwahr. }
+        delta | D32 = D32(ego/uhr/Neustarten()/AlsSekunden()).
+        wenn ego/erstes { delta = 0,0. }
+        ego/ui/BeginneEinzelbild(D32(ego/px_breite); D32(ego/px_höhe); ego/skalierung; delta).
+        ergo wahr.
+    }
+}
+
+##* Eine Anwendung mit Fenster, Grafik und Wieland-Kern. Eine Kopie meint dieselbe Anwendung;
+##* `app/Freigeben()` räumt alles ab.
+WielandAnwendung || schablone
+{
+    zustand | Option[*AnwendungsZustand].
+}
+
+impl WielandAnwendung
+{
+    ##* Öffnet das Fenster nach `stil` und richtet Grafik, Schriften und Kern ein.
+    ##* Fehler: `NichtUnterstützt` (kein Fenstersystem, etwa in WebAssembly oder ohne X-Server), `KeinSpeicher`,
+    ##* `UngültigeGröße`, `UngültigesFormat`, `System`; dann ist nichts offen
+    Neu || (stil | Anwendungsstil = {}; wirt | *dyn Speicherwirt = umgebung/speicherwirt)
+        -> (anwendung | Ego = {}; fehler | Fehler = /KeinFehler)
+    {
+        leer | Ego = {}.
+        ## Ohne Fenstersystem (WebAssembly) gleich aufgeben, ohne etwas anzufordern
+        wenn ¬FensterOsVorhanden() { ergo leer; /NichtUnterstützt. }
+        angefordert; status |= Anfordern(AnwendungsZustand; wirt).
+        weiche angefordert
+        {
+            /Nichts   => { ergo leer; status. }
+            /Etwas(z) =>
+            {
+                z/wirt = wirt.
+                eingerichtet | Fehler = z/Einrichten(&stil).
+                wenn eingerichtet/IstNio()
+                {
+                    z/Auflösen().
+                    Freigeben(z; wirt).
+                    ergo leer; eingerichtet.
+                }
+                leer/zustand = /Etwas(z).
+                ergo leer.
+            }
+        }
+        ergo leer; /KeinSpeicher.
+    }
+
+    ##* Der Kern, in den das Programm zwischen zwei Aufrufen von `NächstesEinzelbild` die Oberfläche aufbaut.
+    ##* Gilt bis `Freigeben`; ohne Anwendung hält es das Programm an.
+    Ui || (*ego) -> *Wieland
+    {
+        weiche ego/zustand
+        {
+            /Etwas(z) => { ergo &z/ui. }
+            /Nichts   => { StdKern/Panik(»WielandAnwendung: schon freigegeben«). }
+        }
+        unerreichbar.
+    }
+
+    ##* Das Fenster der Anwendung, etwa für Titel oder Größe
+    Fenster || (*ego) -> *Fenster
+    {
+        weiche ego/zustand
+        {
+            /Etwas(z) => { ergo &z/fenster. }
+            /Nichts   => { StdKern/Panik(»WielandAnwendung: schon freigegeben«). }
+        }
+        unerreichbar.
+    }
+
+    ##* Womit gezeichnet wird: `/D3D12` auf der Grafikkarte, `/Software` auf dem Rechner, `/Keine` nach `Freigeben`
+    Grafikart || (*ego) -> Grafikart
+    {
+        weiche ego/zustand
+        {
+            /Etwas(z) => { ergo z/art. }
+            /Nichts   => { ergo /Keine. }
+        }
+        unerreichbar.
+    }
+
+    ##* Der jüngste Fehler beim Zeichnen, Zeigen oder Ändern der Größe (`/KeinFehler`, wenn alles glatt ging).
+    ##* Die Anwendung läuft danach weiter; ein verlorenes Einzelbild kommt mit dem nächsten wieder.
+    LetzterFehler || (*ego) -> Fehler
+    {
+        weiche ego/zustand
+        {
+            /Etwas(z) => { ergo z/fehler. }
+            /Nichts   => { ergo /KeinFehler. }
+        }
+        unerreichbar.
+    }
+
+    ##* Bittet darum, nach dem aktuellen Einzelbild aufzuhören: der nächste Aufruf von `NächstesEinzelbild` zeichnet es
+    ##* noch und liefert dann `unwahr`
+    Beenden || (*ego)
+    {
+        weiche ego/zustand
+        {
+            /Etwas(z) => { z/ende = wahr. }
+            /Nichts   => {}
+        }
+    }
+
+    ##* Schließt das offene Einzelbild ab (zeichnet und zeigt es), schläft, bis ein neues nötig ist, und beginnt es.
+    ##* `unwahr`, wenn der Benutzer das Fenster schließt, das Programm `Beenden` rief oder die Anwendung freigegeben ist;
+    ##* das letzte Einzelbild ist dann schon gezeigt.
+    NächstesEinzelbild || (*ego) -> Bool
+    {
+        weiche ego/zustand
+        {
+            /Etwas(z) => { ergo z/Weiter(). }
+            /Nichts   => { ergo unwahr. }
+        }
+        unerreichbar.
+    }
+}
+
+impl StdKern/MitFreigabe für WielandAnwendung
+{
+    ##* Gibt Kern, Grafik und Fenster zurück; ein zweites `Freigeben` tut nichts
+    Freigeben || (*ego)
+    {
+        weiche ego/zustand
+        {
+            /Nichts   => {}
+            /Etwas(z) =>
+            {
+                z/Auflösen().
+                Freigeben(z; z/wirt).
+            }
+        }
+        ego/zustand = /Nichts.
+    }
+}

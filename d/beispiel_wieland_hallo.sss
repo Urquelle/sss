@@ -1,0 +1,42 @@
+## Beispielprogramm: std/wieland — ein Fenster mit Überschrift, Schalter und Knopf
+## Aufruf: e/sss d/beispiel_wieland_hallo.sss
+## Nativ:  e/sss --backend x64 -o e/beispiel_wieland_hallo.exe d/beispiel_wieland_hallo.sss
+##
+## `WielandAnwendung` öffnet das Fenster, wählt die Grafik (unter Windows die Grafikkarte über D3D12, sonst oder
+## ohne D3D12 den Rechner) und übernimmt die ganze Schleife: `NächstesEinzelbild` schließt das vorige Einzelbild ab,
+## zeigt es, schläft bis zum nächsten Ereignis und beginnt das neue. Dazwischen baut das Programm die Oberfläche
+## auf; eine Komponente liefert ihr Ergebnis im selben Einzelbild (`wahr` beim Klick). Ohne Bewegung braucht die
+## Anwendung keine Rechenzeit. Fenster gibt es unter Windows und unter Linux mit X11; sonst endet das Programm gleich.
+
+#lade "std/wieland.sss"
+
+Ausführen || () -> G32
+{
+    app; f |= WielandAnwendung/Neu({ /titel = »Hallo, Wieland«; /breite = 420; /höhe = 300 }).
+    wenn f/IstNio()
+    {
+        #ausgabe »Kein Fenster auf diesem Ziel.«
+        ergo 0.
+    }
+    final app/Freigeben().
+    ui | *Wieland = app/Ui().
+
+    benachrichtigen | Bool = wahr.
+    klicks | G32 = 0.
+
+    solange app/NächstesEinzelbild()
+    {
+        mit ui/Spalte({ /innenabstand = 32,0; /abstand = 16,0 })
+        {
+            ui/Überschrift(»Hallo, Wieland«; 2).
+            ui/Nebentext(»Ein natives Fenster, klare Komponenten, reines SSS.«).
+            ui/Schalter(»Benachrichtigungen##ben«; &benachrichtigen).
+            mit ui/Zeile({ /abstand = 8,0 })
+            {
+                wenn ui/Knopf(»Klick mich##klick«; { /art = /Primär }) { klicks += 1. }
+                ui/TextFormat(»{} mal geklickt«; klicks).
+            }
+        }
+    }
+    ergo 0.
+}

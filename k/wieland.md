@@ -1,6 +1,6 @@
 # Konzept: Wieland — Sofortdarstellungs-GUI in reinem SSS (`std/wieland/`)
 
-**Status:** Konzipiert (abgestimmt via `/grill` am 2026-12-14); Stufe 1a (`sss-nlc.5`: Kern, Zustand, Eingabe, Anordnung, Palette) und Stufe 1b (`sss-nlc.6`: Zeichenliste, SDF-Shader, Text und Symbole) und Stufe 1c (`sss-nlc.7`: Basis-Komponenten) umgesetzt  
+**Status:** Konzipiert (abgestimmt via `/grill` am 2026-12-14); Stufe 1a (`sss-nlc.5`: Kern, Zustand, Eingabe, Anordnung, Palette) und Stufe 1b (`sss-nlc.6`: Zeichenliste, SDF-Shader, Text und Symbole) und Stufe 1c (`sss-nlc.7`: Basis-Komponenten) und Stufe 1d (`sss-nlc.8`: App-Schale, Headless-Tests, Beispiele) umgesetzt  
 **Verknüpftes Epic:** `sss-nlc` (Vorbedingungen `sss-nlc.1`–`sss-nlc.4`, Stufe 1 `sss-nlc.5`–`sss-nlc.8`, Ausbaustufen & Infrastruktur `sss-nlc.9`–`sss-nlc.18`)  
 **Baut auf auf:** [mit-block.md](mit-block.md), [stdlib.md](stdlib.md), [allocator-and-io.md](allocator-and-io.md), [contracts-impl-generics.md](contracts-impl-generics.md), [introspection.md](introspection.md)
 
@@ -18,22 +18,22 @@ Ausführen || () -> G32
     app; f |= WielandAnwendung/Neu({ /titel = »Hallo, Wieland«; /breite = 420; /höhe = 300 }).
     wenn f/IstNio() { ergo 1. }
     final app/Freigeben().
+    ui | *Wieland = app/Ui().
 
     benachrichtigen | Bool = wahr.
     klicks | G32 = 0.
 
     solange app/NächstesEinzelbild()
     {
-        mit app/Ui().
-        mit Spalte({ /innenabstand = 32; /abstand = 16 })
+        mit ui/Spalte({ /innenabstand = 32,0; /abstand = 16,0 })
         {
-            Überschrift(»Hallo, Wieland«; 2).
-            Nebentext(»Ein natives Fenster, klare Komponenten, reines SSS.«).
-            Schalter(»Benachrichtigungen«; &benachrichtigen).
-            mit Zeile({ /abstand = 8 })
+            ui/Überschrift(»Hallo, Wieland«; 2).
+            ui/Nebentext(»Ein natives Fenster, klare Komponenten, reines SSS.«).
+            ui/Schalter(»Benachrichtigungen##ben«; &benachrichtigen).
+            mit ui/Zeile({ /abstand = 8,0 })
             {
-                wenn Knopf(»Klick mich«; { /art = /Primär }) { klicks += 1. }
-                TextFormat(»{} mal geklickt«; klicks).
+                wenn ui/Knopf(»Klick mich##klick«; { /art = /Primär }) { klicks += 1. }
+                ui/TextFormat(»{} mal geklickt«; klicks).
             }
         }
     }
@@ -248,22 +248,23 @@ Baut direkt auf `std/grafik/schrift.sss` (`Schrift`, `Schriftatlas`) auf:
 
 ### 6.2 App-Schale (`WielandAnwendung`, `sss-nlc.8`)
 
-- Öffnet `Fenster`, wählt automatisch `D3D12Grafikeinheit` (Windows, mit automatischem Rückfall auf `Softwaregrafikeinheit`, falls D3D12 nicht verfügbar) bzw. `Softwaregrafikeinheit` (Linux), legt `Oberfläche`, `Wieland` und `WielandGrafikzeichner` an.
-- `app/NächstesEinzelbild() -> Bool` schläft im Leerlauf über `WarteAufEreignisBis` bis zum nächsten Ereignis oder Weckzeitpunkt (0 % CPU im Ruhezustand), speist alle Fensterereignisse (inkl. DPI-Wechsel, Maus, Tastatur, Texteingabe, Rad, Fokus) in `Wieland` ein, übernimmt Zeigerform und Zwischenablage, und zeichnet/präsentiert beim nächsten Aufruf automatisch das abgeschlossene Einzelbild.
-- Unterstützt `SystemFarbschema` und `ReduzierteBewegung` direkt beim Start.
+- `WielandAnwendung/Neu(stil)` öffnet das `Fenster` und wählt die Grafik: unter Windows zuerst `D3D12Grafikeinheit`, mit Rückfall auf die `Softwaregrafikeinheit`, wenn D3D12 fehlt oder keine Oberfläche anlegt (etwa ohne Desktop-Sitzung); sonst die Software (`/software = wahr` erzwingt sie). Dann legt sie `Oberfläche`, `Schriftsatz`, `Wieland` und `WielandGrafikzeichner` an. Ohne Fenstersystem (WebAssembly, kein X-Server) liefert `Neu` den Fehler `NichtUnterstützt` und fordert nichts an. `Anwendungsstil` hält Titel, Größe, `sichtbar`, `software`, `modus` (`/Hell`, `/Dunkel` oder, ohne Angabe, das Farbschema des Systems) und `akzent`.
+- `app/NächstesEinzelbild() -> Bool` ist die ganze Schleife. Zwischen zwei Aufrufen ist ein Einzelbild offen, und das Programm baut die Oberfläche auf (`ui | *Wieland = app/Ui()`). Der nächste Aufruf schließt es ab (`BeendeEinzelbild`), setzt die Wünsche um (`SetzeZeiger`, `ZwischenablageSchreiben`, `ZwischenablageLesen` mit der Antwort `ZwischenablageText` noch vor dem nächsten Einzelbild), zeichnet es und zeigt es. Ein Einzelbild, das genau dem gezeigten gleicht (Ecken, Indizes, Befehle und Hintergrund), wird nicht noch einmal gerastert.
+- Danach schläft er über `WarteAufEreignisBis`: Ohne Weckwunsch (`weck_in` negativ) bis zum nächsten Ereignis (0 % CPU), mit `weck_in > 0` bis dahin, bei einer Animation (`weck_in == 0`) höchstens 16 ms. Jedes Fensterereignis geht in `Wieland/Ereignis`; `GrößeGeändert` stellt die Oberfläche neu ein (minimiert, also 0 mal 0, zeichnet und schläft er, bis das Fenster wieder da ist), `SkalierungGeändert` ändert die Punkte je Pixel, und beim Zurückkehren zum Fenster (`Fokus`) gelten Farbschema und reduzierte Bewegung des Systems neu.
+- `Ui`, `Fenster`, `Grafikart` (`/D3D12`, `/Software`), `LetzterFehler` (Zeichen-, Zeige- und Größenfehler lassen die Anwendung weiterlaufen), `Beenden` (nach dem aktuellen Einzelbild aufhören) und `Freigeben` ergänzen sie. Schließt der Benutzer das Fenster, liefert `NächstesEinzelbild` `unwahr`.
 
 ### 6.3 Qualitätssicherung & Beispielprogramme (Stufe 1)
 
-- **Headless-Prüfungen in `t/qs.c`** (grün unter `s\c.bat`, `s\c.bat asan`, Bytecode-VM und WebAssembly-Bild):
-  - Layout-Rechtecke (Spalte, Zeile mit Umbruch, Raster, Füllen/Anteil/Prozent, Teiler, Scrollen)
-  - Interaktion (Klick auf Vorbild-Rechteck, Hover, Fokus/Tab/Umschalt+Tab, Kontrollkästchen/Schalter/Auswahlpunkt/Schieberegler/Segmentauswahl/Register)
-  - Textfeld (Tippen, Cursor, Auswahl, Zwischenablage-Brücke, Rückgängig/Wiederholen)
-  - Schwebende Ebenen (Auswahlfeld, Kurzinfo, modaler Dialog blockiert Hintergrund-Klicks, Meldung mit Ablaufzeit)
-  - Theming (Hell/Dunkel, Akzentwechsel, reduzierte Bewegung)
-  - Render-Prüfung (SDF-Shader auf `Softwaregrafikeinheit` + WARP-D3D12-Vergleich)
-  - Speicherleck-Prüfung mit `Prüfwirt` (inkl. Zustand-GC und stationärer 0-Allokations-Prüfung pro Frame)
+- **Headless-Prüfungen** (`t/stdlib/wieland*.sss`): `t/qs.c` führt jedes Programm in der Bytecode-VM (Debug mit `O0` und `O2`, `schnell`) und als nativ gebaute Datei aus, grün unter `s\c.bat` und `s\c.bat asan`; die Beispiele laufen zusätzlich als WebAssembly (`s/wasm_prüfen.mjs`). Jedes Programm muss in die Schrittgrenze der VM passen (200 Mio.). Das Rastern kostet dort viele Schritte, darum sind die Formulare der Fensterprüfungen klein, Übergänge abgeschaltet und die Prüfung der App-Schale auf drei Programme verteilt.
+  - `wieland.sss`: Layout-Rechtecke (Spalte, Zeile mit Umbruch, Raster, Füllen/Anteil/Prozent, Teiler, Scrollen), Interaktion (Klick auf Vorbild-Rechteck, Hover, Fokus/Tab/Umschalt+Tab), Palette, Wünsche, Speicher (stationäre 0-Allokations-Prüfung pro Einzelbild)
+  - `wieland_zeichnen.sss`: Zeichenliste, Render-Prüfung (SDF-Shader auf `Softwaregrafikeinheit` + WARP-D3D12-Vergleich), Text und Symbole
+  - `wieland_komponenten.sss`: Kontrollkästchen/Schalter/Auswahlpunkt/Schieberegler/Segmentauswahl/Register, Textfeld (Tippen, Cursor, Auswahl, Zwischenablage-Brücke, Rückgängig/Wiederholen), schwebende Ebenen (Auswahlfeld, Kurzinfo, modaler Dialog blockiert Hintergrund-Klicks, Meldung mit Ablaufzeit)
+  - `wieland_lecks.sss`: Komponenten aller Arten unter dem `Prüfwirt`: nach dem Anlaufen (Zustand, Dialog, Meldungen) fordert ein Einzelbild nichts mehr an, und nach dem Freigeben ist alles zurück
+  - `wieland_anwendung.sss` (mit `wieland_anwendung_hilfen.sss`): `WielandAnwendung` auf einem unsichtbaren Fenster, Ereignisse über `FensterMelde` in die Warteschlange des Fensters, damit alles unter Windows und X11 gleich läuft: Einzelbild-Ablauf und gezeigtes Bild, `GrößeGeändert` (auch 0 mal 0) und `SkalierungGeändert`, Schlafen bis zum Weckruf und Wecken durch ein Ereignis, Klick und Zeigerform, Hell/Dunkel (fest und nach dem System), Schließen und doppeltes `Freigeben`, die automatische Grafikwahl samt Rückfall und die Leck- und Stationärprüfung der Schale
+  - `wieland_anwendung_text.sss`: Tippen, Textmarke des Zeigers sowie Kopieren und Einfügen über die echte Zwischenablage des Systems
+  - Ohne Fenstersystem (WebAssembly, kein X-Server) entfällt der Fensterteil (`NichtUnterstützt`)
 - **Ausführbare Beispielprogramme:**
-  - `d/beispiel_wieland_hallo.sss`: Minimales Einstiegsprogramm (Überschrift, Schalter, Knopf, Klickzähler).
+  - `d/beispiel_wieland_hallo.sss`: Minimales Einstiegsprogramm (Überschrift, Schalter, Knopf, Klickzähler); ohne Fenstersystem meldet es das und endet.
   - `d/beispiel_wieland_aufgaben.sss`: Vollständige kleine Aufgaben-App (Textfeld, Filter-Segmentauswahl, Aufgabenliste im Scrollbereich, Kontrollkästchen, Lösch-Dialog, Meldungen, Register für Einstellungen mit Hell/Dunkel- & Akzent-Umschalter).
 
 ---
