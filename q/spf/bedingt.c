@@ -1036,14 +1036,22 @@ bed_konstante_auswerten(BED_t* b, SPF_auflösung_eintrag_t* e)
     if (neu != NULL && neu->art == AST_KNOTEN_DEKLARATION_KONSTANTE)
     {
         SYN_knoten_t* ziel = neu->deklaration->initialisierung;
-        ziel->wert = NULL;
-        ziel->datentyp = NULL;
-        SYN_knoten_t* eigentümer = bed_ist_auf_dateiebene(b, dekl) ? NULL : bed_eigentümer(b, dekl);
-        erg = bed_auswerten(b, e, dekl->herkunft, dekl->glied_anfang, dekl->glied_ende, eigentümer, ziel);
-        if (erg == BED_OK)
+        if (ziel != NULL && ziel->art == AST_KNOTEN_AUSDRUCK_EINBETTEN)
         {
-            dekl->deklaration->initialisierung->wert = ziel->wert;
-            dekl->deklaration->initialisierung->datentyp = ziel->datentyp;
+            // #einbetten wird erst in der Semantik aufgelöst (nachdem alle #wenn entschieden sind)
+            erg = BED_OK;
+        }
+        else
+        {
+            ziel->wert = NULL;
+            ziel->datentyp = NULL;
+            SYN_knoten_t* eigentümer = bed_ist_auf_dateiebene(b, dekl) ? NULL : bed_eigentümer(b, dekl);
+            erg = bed_auswerten(b, e, dekl->herkunft, dekl->glied_anfang, dekl->glied_ende, eigentümer, ziel);
+            if (erg == BED_OK)
+            {
+                dekl->deklaration->initialisierung->wert = ziel->wert;
+                dekl->deklaration->initialisierung->datentyp = ziel->datentyp;
+            }
         }
     }
 

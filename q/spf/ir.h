@@ -265,6 +265,7 @@ struct SPF_ir_modul_t
     BIS_SegmentFeld(SPF_ir_vtable_t) vtables;
     BIS_tabelle_t* vtables_nach_name;
     BIS_SegmentFeld(BIS_text_t) texte;
+    BIS_SegmentFeld(n8) texte_binär;
     BIS_tabelle_t* texte_index;
     BIS_SegmentFeld(SPF_ir_bibliothek_t) bibliotheken;
     g32 haupt_routine_id;
@@ -308,6 +309,7 @@ SPF_ir_vtable_t* spf_ir_vtable_hinzufügen(BIS_speicher_t* speicher, SPF_ir_modu
 SPF_ir_vtable_t* spf_ir_vtable_suchen(SPF_ir_modul_t* modul, BIS_text_t name);
 
 g32 spf_ir_text_internieren(BIS_speicher_t* speicher, SPF_ir_modul_t* modul, BIS_text_t text);
+g32 spf_ir_daten_internieren(BIS_speicher_t* speicher, SPF_ir_modul_t* modul, BIS_text_t daten);
 
 SPF_ir_block_t* spf_ir_block_hinzufügen(
     BIS_speicher_t* speicher,

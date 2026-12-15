@@ -21,10 +21,6 @@ if errorlevel 1 (
 )
 
 rem Der Wirt blendet e\wasm als /sss ein; dort liegt die mitgelieferte Bibliothek
-copy /Y d\std\*.sss "%Z%\std\" >nul
-mkdir "%Z%\std\sammlung"
-copy /Y d\std\sammlung\*.sss "%Z%\std\sammlung\" >nul
-mkdir "%Z%\std\grafik"
-copy /Y d\std\grafik\*.sss "%Z%\std\grafik\" >nul
+xcopy /E /I /Y d\std "%Z%\std" >nul
 popd
 exit /b 0

@@ -2912,6 +2912,10 @@ spf_x64_übersetzen_ziel(
         for (n64 i = 0; i < text_anz; ++i)
         {
             BIS_text_t t = bis_sf_wert(&modul->texte, i);
+            if (i < bis_sf_anzahl(&modul->texte_binär) && bis_sf_wert(&modul->texte_binär, i) != 0)
+            {
+                x64_dp_ausrichten(&mb.rodata, 8);
+            }
             text_offs[i] = (n32)bis_sf_anzahl(&mb.rodata.bytes);
             if (t.daten != NULL && t.größe > 0)
             {

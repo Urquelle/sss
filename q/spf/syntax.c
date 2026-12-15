@@ -1805,7 +1805,9 @@ spf_syn_ist_typ_form(SPF_syntax_t* syntax)
 {
     return spf_syn_ist(syntax, SPF_GLIED_RKLAMMER_AUF, 0)
         || spf_syn_ist(syntax, SPF_GLIED_EKLAMMER_AUF, 0)
-        || (spf_syn_ist(syntax, SPF_GLIED_RAUTE, 0) && !spf_syn_ist(syntax, SPF_GLIED_AUSRUFEZEICHEN, 1))
+        || (spf_syn_ist(syntax, SPF_GLIED_RAUTE, 0)
+            && !spf_syn_ist(syntax, SPF_GLIED_AUSRUFEZEICHEN, 1)
+            && !spf_syn_ist_direktive(syntax, SCHLÜSSELWORT_EINBETTEN))
         || spf_syn_ist_schlüsselwort(syntax, SCHLÜSSELWORT_VARIANTE, 0)
         || spf_syn_ist_schlüsselwort(syntax, SCHLÜSSELWORT_VERTRAG, 0)
         || spf_syn_ist_schlüsselwort(syntax, SCHLÜSSELWORT_TYP, 0)
@@ -1823,7 +1825,7 @@ spf_syn_konstante_einlesen(
     BIS_Feld(Syn_Ausdruck) namen)
 {
     SYN_knoten_t* ausdruck = spf_syn_ausdruck_einlesen(speicher, syntax);
-    if (ausdruck->art != AST_KNOTEN_AUSDRUCK_AUSFÜHREN)
+    if (ausdruck->art != AST_KNOTEN_AUSDRUCK_AUSFÜHREN && ausdruck->art != AST_KNOTEN_AUSDRUCK_EINBETTEN)
     {
         ausdruck = syn_ausdruck_ausführen(speicher, ausdruck->spanne, ausdruck);
     }
@@ -2314,6 +2316,14 @@ spf_syn_anweisung_einlesen_kern(BIS_speicher_t* speicher, SPF_syntax_t* syntax)
         else if (spf_syn_ist(syntax, SPF_GLIED_AUSRUFEZEICHEN, 1))
         {
             SYN_knoten_t* knoten = spf_syn_basis_ausdruck_einlesen(speicher, syntax);
+            spf_syn_erwarte(speicher, syntax, SPF_GLIED_PUNKT);
+            anweisung = syn_anweisung_ausdruck(speicher, knoten->spanne, knoten);
+        }
+
+        else if (spf_syn_ist(syntax, SPF_GLIED_BEZEICHNER, 1)
+        &&       bis_text_ist_gleich(nächstes_glied->text, bis_text(SCHLÜSSELWORT_EINBETTEN)))
+        {
+            SYN_knoten_t* knoten = spf_syn_ausdruck_einlesen(speicher, syntax);
             spf_syn_erwarte(speicher, syntax, SPF_GLIED_PUNKT);
             anweisung = syn_anweisung_ausdruck(speicher, knoten->spanne, knoten);
         }
@@ -4376,6 +4386,29 @@ spf_syn_basis_ausdruck_einlesen(BIS_speicher_t* speicher, SPF_syntax_t* syntax)
                 );
 
                 return erg;
+            }
+
+            else if (spf_syn_glied(syntax, 0)->art == SPF_GLIED_BEZEICHNER &&
+                bis_text_ist_gleich(spf_syn_glied(syntax, 0)->text, bis_text(SCHLÜSSELWORT_EINBETTEN)))
+            {
+                spf_syn_weiter(syntax, 1);
+
+                SYN_knoten_t* dateiname = spf_syn_basis_ausdruck_einlesen(speicher, syntax);
+                SPF_spanne_t spanne = spf_spanne_bereich(raute->spanne, dateiname->spanne);
+                if (dateiname->art != AST_KNOTEN_AUSDRUCK_TEXT || dateiname->ausdruck->text.wert.größe == 0)
+                {
+                    spf_diagnostik_melden_fehler(speicher, &syntax->diagnostik, spanne,
+                        spf_fehler(speicher,
+                            bis_text("#einbetten erwartet ein nicht-leeres Textliteral als Dateipfad."),
+                            SPF_FEHLER_KENNUNG_DATEI_EINLESEN));
+                    return syn_ausdruck_ungültig(speicher, spanne);
+                }
+
+                return syn_ausdruck_einbetten(
+                    speicher,
+                    spanne,
+                    dateiname->ausdruck->text.wert,
+                    syntax->quelle);
             }
 
             else if (spf_syn_glied(syntax, 0)->art == SPF_GLIED_AUSRUFEZEICHEN)

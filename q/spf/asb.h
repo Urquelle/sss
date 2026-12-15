@@ -86,6 +86,7 @@ typedef struct SYN_ausdruck_kompositum_eigenschaft_t SYN_ausdruck_kompositum_eig
     X(AST_KNOTEN_AUSDRUCK_UNDEFINIERT, 73, "Ausdruck Undefiniert")       \
     X(AST_KNOTEN_AUSDRUCK_VARIADISCH, 74, "Ausdruck Variadisch")         \
     X(AST_KNOTEN_AUSDRUCK_TYP, 75, "Ausdruck Typ")                       \
+    X(AST_KNOTEN_AUSDRUCK_EINBETTEN, 76, "Ausdruck Einbetten")           \
                                                                          \
     X(AST_KNOTEN_SPEZIFIZIERUNG_BEZEICHNER, 30, "Spezifizierung Name")   \
     X(AST_KNOTEN_SPEZIFIZIERUNG_FELD, 31, "Spezifizierung Feld")         \
@@ -532,6 +533,15 @@ struct SYN_ausdruck_t
             SPF_glied_t* raute;
             BIS_text_t   dateiname;
         } import;
+
+        struct
+        {
+            BIS_text_t dateiname;
+            BIS_text_t quellpfad;
+            BIS_text_t aufgelöst;
+            BIS_text_t inhalt;
+            w32 geladen;
+        } einbetten;
 
         struct
         {
@@ -1061,6 +1071,7 @@ SYN_knoten_t* syn_ausdruck_aufruf(BIS_speicher_t* speicher, SPF_spanne_t spanne,
 SYN_knoten_t* syn_ausdruck_ausführen(BIS_speicher_t* speicher, SPF_spanne_t spanne, SYN_knoten_t* ausdruck);
 SYN_knoten_t* syn_ausdruck_reihe(BIS_speicher_t* speicher, SPF_spanne_t spanne, SYN_knoten_t* min, SYN_knoten_t* max);
 SYN_knoten_t* syn_ausdruck_import(BIS_speicher_t* speicher, SPF_spanne_t spanne, SPF_glied_t* raute, BIS_text_t dateiname);
+SYN_knoten_t* syn_ausdruck_einbetten(BIS_speicher_t* speicher, SPF_spanne_t spanne, BIS_text_t dateiname, BIS_text_t quellpfad);
 SYN_knoten_t* syn_ausdruck_kompositum(BIS_speicher_t* speicher, SPF_spanne_t spanne, BIS_Feld(SYN_ausdruck_kompositum_eigenschaft_t*) eigenschaften, w32 ist_benamt, SYN_knoten_t* spezifizierung);
 SYN_knoten_t* syn_ausdruck_routine(BIS_speicher_t* speicher, SPF_spanne_t spanne, BIS_Feld(SYN_knoten_t*) parameter, SYN_knoten_t* rückgabe, SYN_knoten_t* rumpf);
 SYN_knoten_t* syn_ausdruck_schablone(BIS_speicher_t* speicher, SPF_spanne_t spanne, BIS_Feld(SYN_knoten_t*) eigenschaften);

@@ -92,6 +92,7 @@ BIS_datei_t bis_datei(BIS_text_t name, g64 größe, BIS_text_t inhalt);
 void bis_bs_datei_freigeben(BIS_betriebssystem_t* bs, BIS_datei_t* datei);
 w32 bis_bs_datei_schreiben(BIS_betriebssystem_t* bs, BIS_text_t dateiname, BIS_text_t inhalt);
 w32 bis_bs_datei_existiert(BIS_betriebssystem_t* bs, BIS_text_t dateiname);
+w32 bis_bs_datei_größe(BIS_text_t dateiname, g64* größe_erg);
 w32 bis_bs_datei_löschen(BIS_betriebssystem_t* bs, BIS_text_t dateiname);
 
 // Konsolen-Kapselung

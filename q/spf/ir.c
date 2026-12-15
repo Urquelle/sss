@@ -45,6 +45,7 @@ spf_ir_modul_init(BIS_speicher_t* speicher, SPF_ir_modul_t* modul)
 
     bis_sf_init(&modul->bibliotheken);
     bis_sf_init(&modul->texte);
+    bis_sf_init(&modul->texte_binär);
     modul->texte_index = bis_tabelle_erstellen(speicher);
     bis_tabelle_init(speicher, modul->texte_index, 32);
     // Nummer 0 ist der leere Text, damit genullter Speicher ein gültiger leerer Text ist
@@ -414,6 +415,38 @@ spf_ir_text_internieren(BIS_speicher_t* speicher, SPF_ir_modul_t* modul, BIS_tex
     dauerhaft.länge = bis_text_länge(dauerhaft);
 
     bis_sf_hinzufügen(speicher, &modul->texte, dauerhaft);
+    bis_sf_hinzufügen(speicher, &modul->texte_binär, (n8)0);
+    g32 idx = (g32)(bis_sf_anzahl(&modul->texte) - 1);
+    bis_tabelle_setzen(speicher, modul->texte_index, dauerhaft, (void*)(intptr_t)(idx + 1));
+    return idx;
+}
+
+g32
+spf_ir_daten_internieren(BIS_speicher_t* speicher, SPF_ir_modul_t* modul, BIS_text_t daten)
+{
+    if (speicher == NULL || modul == NULL)
+    {
+        return -1;
+    }
+
+    if (daten.daten == NULL || daten.größe <= 0)
+    {
+        return 0; // Nummer 0 ist leer (Länge 0, gültiger Zeiger auf '\0')
+    }
+
+    void* vorhanden = bis_tabelle_suchen(modul->texte_index, daten);
+    if (vorhanden != NULL)
+    {
+        return (g32)((intptr_t)vorhanden - 1);
+    }
+
+    char* kopie = (char*)speicher->Anfordern(speicher, daten.größe + 1);
+    memcpy(kopie, daten.daten, (size_t)daten.größe);
+    kopie[daten.größe] = '\0';
+
+    BIS_text_t dauerhaft = { .daten = kopie, .größe = daten.größe, .länge = daten.größe };
+    bis_sf_hinzufügen(speicher, &modul->texte, dauerhaft);
+    bis_sf_hinzufügen(speicher, &modul->texte_binär, (n8)1);
     g32 idx = (g32)(bis_sf_anzahl(&modul->texte) - 1);
     bis_tabelle_setzen(speicher, modul->texte_index, dauerhaft, (void*)(intptr_t)(idx + 1));
     return idx;
@@ -1244,7 +1277,16 @@ spf_ir_modul_ausgeben(SPF_ir_modul_t* modul, FILE* ausgabe)
                         if (a->ganz_wert >= 0 && (n64)a->ganz_wert < bis_sf_anzahl(&modul->texte))
                         {
                             BIS_text_t t = bis_sf_wert(&modul->texte, (n64)a->ganz_wert);
-                            fprintf(ausgabe, " »%.*s«", (int)t.größe, t.daten);
+                            w32 ist_binär = (n64)a->ganz_wert < bis_sf_anzahl(&modul->texte_binär)
+                                && bis_sf_wert(&modul->texte_binär, (n64)a->ganz_wert) != 0;
+                            if (ist_binär)
+                            {
+                                fprintf(ausgabe, " <daten %lld B>", (long long)t.größe);
+                            }
+                            else
+                            {
+                                fprintf(ausgabe, " »%.*s«", (int)t.größe, t.daten);
+                            }
                         }
                         break;
                     case SPF_IR_OP_ADRESSE_VERSATZ:

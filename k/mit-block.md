@@ -1,6 +1,6 @@
 # Konzept: `mit`-Blöcke (`MitRahmen`) & Binär-Einbettung (`#einbetten`)
 
-**Status:** `sss-nlc.1` (`mit`-Block) umgesetzt; `sss-nlc.2` (`#einbetten`) konzipiert (abgestimmt via `/grill` am 2026-12-14)  
+**Status:** `sss-nlc.1` (`mit`-Block) und `sss-nlc.2` (`#einbetten`) umgesetzt (abgestimmt via `/grill` am 2026-12-14)  
 **Verknüpfte Issues:** `sss-nlc.1` (`mit`-Block), `sss-nlc.2` (`#einbetten`) — Teil von Epic `sss-nlc` (Wieland)  
 **Baut auf auf:** [contracts-impl-generics.md](contracts-impl-generics.md), [memory-safety-and-context.md](memory-safety-and-context.md), [conditional-compilation.md](conditional-compilation.md), [stdlib.md](stdlib.md)
 

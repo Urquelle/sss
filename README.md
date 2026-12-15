@@ -62,7 +62,7 @@ SSS trennt syntaktische Rollen eindeutig — ohne mehrdeutige Mehrfachbelegung v
 
 ## Erstellen & Prüfen (C17 mit Clang)
 
-Das Projekt nutzt einen schnellen Unity-Build (`b/sss.c` für den Ersteller, `t/qs.c` für die Testsuite mit aktuell **344 Prüfungen**, strikt `-Wall -Wextra -Werror` ohne `-Wno-*`-Ausnahmen):
+Das Projekt nutzt einen schnellen Unity-Build (`b/sss.c` für den Ersteller, `t/qs.c` für die Testsuite mit aktuell **347 Prüfungen**, strikt `-Wall -Wextra -Werror` ohne `-Wno-*`-Ausnahmen):
 
 ### Windows (Clang / MSVC-SDK)
 ```bat
@@ -503,6 +503,23 @@ Ausführen || () -> G32
 
 Das Ergebnis darf eine Zahl, ein `Bool`, ein `Text` oder daraus zusammengesetzt sein (Schablone, Feld, Variante, `Option`, auch verschachtelt). Enthält der Ergebnistyp irgendwo einen Zeiger, eine Sicht, einen `*dyn`-Wert oder eine Routine, ist das ein Fehler, weil Adressen der Erstellungszeit im Programm ungültig sind. Das gilt auch für `Option[*T]` mit dem Wert `/Nichts`.
 
+#### Binär-Einbettung (`#einbetten`)
+
+`#einbetten »pfad«` liest zur Erstellungszeit eine Datei relativ zur aktuellen `.sss`-Datei (oder aus `std/`) und liefert eine schreibgeschützte Sicht `[]N8` auf die rohen Bytes (Obergrenze 64 MiB, automatische Deduplizierung in `.rdata`/`.rodata` bzw. im VM-Konstantenpool; in verworfenen `#wenn`-Zweigen wird die Datei nicht gelesen):
+
+```sss
+INTER_NORMAL || #einbetten »std/wieland/daten/Inter-Regular.ttf«.
+INTER_GRÖSSE || INTER_NORMAL/länge.
+
+Ausführen || () -> G32
+{
+    annahme(INTER_GRÖSSE == 42800).
+    ergo 0.
+}
+```
+
+Beispiel: [`d/beispiel_einbetten.sss`](d/beispiel_einbetten.sss). Einzelheiten: [`k/mit-block.md`](k/mit-block.md).
+
 ### 10. Namen sichtbar machen (`mit`)
 
 `mit` holt die Namen einer Schablone (Felder, Methoden, assoziierte Funktionen und Konstanten) oder eines Moduls in den aktuellen Gültigkeitsbereich. Die Namen sind Aliase, keine Kopien.
@@ -882,6 +899,7 @@ Alle Kernfeatures lassen sich direkt mit dem Ersteller ausführen:
 | [`d/beispiel_panik_steuerung.sss`](d/beispiel_panik_steuerung.sss) | Eigener `Protokollierer` und `umgebung/panik_steuerung` in VM und nativ | `e/sss d/beispiel_panik_steuerung.sss` |
 | [`d/beispiel_routinenwerte.sss`](d/beispiel_routinenwerte.sss) | Routinen als Parameter, Rückgabe, Feld & `Option` | `e/sss d/beispiel_routinenwerte.sss` |
 | [`d/beispiel_erstellungszeit_werte.sss`](d/beispiel_erstellungszeit_werte.sss) | Tabellen, Schablonen, Varianten & `Option` aus `#!` | `e/sss d/beispiel_erstellungszeit_werte.sss` |
+| [`d/beispiel_einbetten.sss`](d/beispiel_einbetten.sss) | `#einbetten`: rohe Binärdaten (`[]N8`), Deduplizierung, `#!` & Wieland-Schriften | `e/sss d/beispiel_einbetten.sss` |
 | [`d/beispiel_reservierte_namen.sss`](d/beispiel_reservierte_namen.sss) | Reservierte Wörter als Namen mit `@` | `e/sss d/beispiel_reservierte_namen.sss` |
 | [`d/beispiel_mit.sss`](d/beispiel_mit.sss) | `mit` als Anweisung, vor Parametern, für Module & mit Auswahlliste | `e/sss d/beispiel_mit.sss` |
 | [`d/beispiel_mit_block.sss`](d/beispiel_mit_block.sss) | `mit`-Blöcke mit Vertrag `MitRahmen` (`Option[T]`, LIFO, `ergo`, Generik & `#!`) | `e/sss d/beispiel_mit_block.sss` |

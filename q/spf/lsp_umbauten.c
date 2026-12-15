@@ -654,6 +654,7 @@ umbau_beständig(const UMBAU_t* u, g32 i)
             case AST_KNOTEN_AUSDRUCK_GANZZAHL:
             case AST_KNOTEN_AUSDRUCK_DEZIMALZAHL:
             case AST_KNOTEN_AUSDRUCK_TEXT:
+            case AST_KNOTEN_AUSDRUCK_EINBETTEN:
             case AST_KNOTEN_AUSDRUCK_KLAMMER:
                 break;
             case AST_KNOTEN_AUSDRUCK_BEZEICHNER:
@@ -1407,7 +1408,8 @@ static w32
 umbau_ist_atom(g32 art)
 {
     return art == AST_KNOTEN_AUSDRUCK_GANZZAHL || art == AST_KNOTEN_AUSDRUCK_DEZIMALZAHL ||
-        art == AST_KNOTEN_AUSDRUCK_TEXT || art == AST_KNOTEN_AUSDRUCK_BEZEICHNER ||
+        art == AST_KNOTEN_AUSDRUCK_TEXT || art == AST_KNOTEN_AUSDRUCK_EINBETTEN ||
+        art == AST_KNOTEN_AUSDRUCK_BEZEICHNER ||
         art == AST_KNOTEN_AUSDRUCK_EIGENSCHAFT || art == AST_KNOTEN_AUSDRUCK_INDEX ||
         art == AST_KNOTEN_AUSDRUCK_VARIANTE_KURZ;
 }

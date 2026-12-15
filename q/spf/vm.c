@@ -749,6 +749,10 @@ spf_vm_übersetzen(BIS_speicher_t* speicher, SPF_ir_modul_t* modul, SPF_diagnost
     // 2c. Textbytes im linearen Speicher anordnen (je mit abschließendem Nullbyte)
     for (n64 i = 0; i < text_anz; ++i)
     {
+        if (i < bis_sf_anzahl(&modul->texte_binär) && bis_sf_wert(&modul->texte_binär, i) != 0)
+        {
+            versatz = vm_ausrichten(versatz, 8);
+        }
         bis_sf_hinzufügen(speicher, &prog->text_versätze, versatz);
         versatz += (n64)bis_sf_wert(&prog->texte, i).größe + 1;
     }
@@ -2796,11 +2800,8 @@ spf_vm_ausführen(
     }
 
     n64 max_schritte = optionen.max_schritte > 0 ? optionen.max_schritte : SPF_VM_STANDARD_MAX_SCHRITTE;
-    n64 mem_größe = optionen.speicher_größe > 0 ? optionen.speicher_größe : SPF_VM_STANDARD_SPEICHER_GRÖSSE;
-    if (mem_größe < prog->globale_bytes + 4096)
-    {
-        mem_größe = prog->globale_bytes + 4096;
-    }
+    n64 stapel_platz = optionen.speicher_größe > 0 ? optionen.speicher_größe : SPF_VM_STANDARD_SPEICHER_GRÖSSE;
+    n64 mem_größe = prog->globale_bytes + stapel_platz;
 
     n64 text_bereich = 0;
     for (n64 i = 0; i < bis_sf_anzahl(&prog->befehle) && text_bereich == 0; ++i)

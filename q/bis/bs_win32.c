@@ -239,6 +239,36 @@ BIS_BETRIEBSSYSTEM_DATEI_EXISTIERT(bis_betriebssystem_datei_existiert)
     return (attr & FILE_ATTRIBUTE_DIRECTORY) == 0;
 }
 
+w32
+bis_bs_datei_größe(BIS_text_t dateiname, g64* größe_erg)
+{
+    if (dateiname.daten == NULL || dateiname.größe <= 0 || größe_erg == NULL)
+    {
+        return false;
+    }
+
+    WCHAR* pfad_weit = bis_win32_utf8_zu_weit(dateiname);
+    if (pfad_weit == NULL)
+    {
+        return false;
+    }
+
+    WIN32_FILE_ATTRIBUTE_DATA daten;
+    BOOL ok = GetFileAttributesExW(pfad_weit, GetFileExInfoStandard, &daten);
+    bis_betriebssystem_speicher_freigeben(pfad_weit);
+
+    if (!ok || (daten.dwFileAttributes & FILE_ATTRIBUTE_DIRECTORY) != 0)
+    {
+        return false;
+    }
+
+    ULARGE_INTEGER größe;
+    größe.LowPart = daten.nFileSizeLow;
+    größe.HighPart = daten.nFileSizeHigh;
+    *größe_erg = (g64)größe.QuadPart;
+    return true;
+}
+
 BIS_BETRIEBSSYSTEM_DATEI_LÖSCHEN(bis_betriebssystem_datei_löschen)
 {
     if (dateiname.daten == NULL || dateiname.größe <= 0)

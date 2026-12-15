@@ -1,0 +1,74 @@
+## Beispiel: Binär-Einbettung zur Erstellungszeit (#einbetten)
+##
+## Bettet die fünf mitgelieferten Wieland-Schriften direkt als schreibgeschützte
+## Sichten ([]N8) ein, prüft TrueType-Kopfdaten und Tabellenanzahlen und zeigt
+## das Zusammenspiel mit #!, #wenn und Deduplizierung.
+
+#lade "std/ea.sss"
+
+INTER_NORMAL || #einbetten »std/wieland/daten/Inter-Regular.ttf«.
+INTER_MITTEL || #einbetten »std/wieland/daten/Inter-Medium.ttf«.
+GEIST_MITTEL || #einbetten »std/wieland/daten/Geist-Medium.ttf«.
+GEIST_MONO   || #einbetten »std/wieland/daten/GeistMono-Regular.ttf«.
+LUCIDE       || #einbetten »std/wieland/daten/Lucide-CUI.ttf«.
+
+## Identische Datei erneut eingebettet: wird automatisch dedupliziert
+INTER_KOPIE  || #einbetten »std/wieland/daten/Inter-Regular.ttf«.
+
+## Konstanten dürfen Eigenschaften eingebetteter Daten lesen
+INTER_GRÖSSE || INTER_NORMAL/länge.
+
+## In einem verworfenen #wenn-Zweig wird #einbetten nicht aufgelöst
+#wenn unwahr
+{
+    NICHT_VORHANDEN || #einbetten »diese_datei_existiert_nicht.bin«.
+}
+
+LeseN16Big || (bytes | []N8; versatz | N64) -> N16
+{
+    ergo N16(bytes[versatz]) * 256 + N16(bytes[versatz + 1]).
+}
+
+KopfPrüfsumme || (bytes | []N8) -> N64
+{
+    summe | N64 = 0.
+    grenze | N64 = bytes/länge.
+    wenn grenze > 64 { grenze = 64. }
+    für i | 0..grenze
+    {
+        summe += N64(bytes[i]).
+    }
+    ergo summe.
+}
+
+ZeigeSchrift || (name | Text; daten | []N8)
+{
+    annahme(daten/länge >= 12).
+    ist_ttf | Bool = daten[0] == 0 ∧ daten[1] == 1 ∧ daten[2] == 0 ∧ daten[3] == 0.
+    ist_otf | Bool = daten[0] == 79 ∧ daten[1] == 84 ∧ daten[2] == 84 ∧ daten[3] == 79.
+    annahme(ist_ttf ∨ ist_otf).
+    format | Text = »TrueType«.
+    wenn ist_otf { format = »OpenType«. }
+    tabellen | N16 = LeseN16Big(daten; 4).
+    AusgabeZeile(»{}: {} Bytes, {}, {} SFNT-Tabellen«; name; daten/länge; format; tabellen).
+}
+
+Ausführen || () -> G32
+{
+    annahme(INTER_GRÖSSE == 42800).
+    annahme(INTER_NORMAL/daten == INTER_KOPIE/daten).
+
+    ct_summe | N64 = #! KopfPrüfsumme(INTER_NORMAL).
+    rt_summe | N64 = KopfPrüfsumme(INTER_NORMAL).
+    annahme(ct_summe == rt_summe).
+
+    ZeigeSchrift(»Inter-Regular«; INTER_NORMAL).
+    ZeigeSchrift(»Inter-Medium«; INTER_MITTEL).
+    ZeigeSchrift(»Geist-Medium«; GEIST_MITTEL).
+    ZeigeSchrift(»GeistMono-Regular«; GEIST_MONO).
+    ZeigeSchrift(»Lucide-CUI«; LUCIDE).
+
+    gesamt | N64 = INTER_NORMAL/länge + INTER_MITTEL/länge + GEIST_MITTEL/länge + GEIST_MONO/länge + LUCIDE/länge.
+    AusgabeZeile(»Gesamt: {} Bytes (Kopf-Prüfsumme #! = {})«; gesamt; ct_summe).
+    ergo 0.
+}

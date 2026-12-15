@@ -20,5 +20,7 @@ void erstellungszeit_prüfer_alle_prüfungen_ausführen(SPF_schöpfer_t* schöpf
 
 Prüfung_Ergebnis erstellungszeit_prüfer_werte_prüfen(SPF_schöpfer_t* schöpfer, Erstellungszeit_Prüfer* prüfer);
 Prüfung_Ergebnis erstellungszeit_prüfer_fehler_prüfen(SPF_schöpfer_t* schöpfer, Erstellungszeit_Prüfer* prüfer);
+Prüfung_Ergebnis erstellungszeit_prüfer_einbetten_prüfen(SPF_schöpfer_t* schöpfer, Erstellungszeit_Prüfer* prüfer);
+Prüfung_Ergebnis erstellungszeit_prüfer_einbetten_fehler_prüfen(SPF_schöpfer_t* schöpfer, Erstellungszeit_Prüfer* prüfer);
 
 #endif

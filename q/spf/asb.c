@@ -323,6 +323,15 @@ syn_ausdruck_import(BIS_speicher_t* speicher, SPF_spanne_t spanne, SPF_glied_t* 
 }
 
 SYN_knoten_t*
+syn_ausdruck_einbetten(BIS_speicher_t* speicher, SPF_spanne_t spanne, BIS_text_t dateiname, BIS_text_t quellpfad)
+{
+    SYN_knoten_t* erg = syn_ausdruck(speicher, AST_KNOTEN_AUSDRUCK_EINBETTEN, spanne);
+    erg->ausdruck->einbetten.dateiname = dateiname;
+    erg->ausdruck->einbetten.quellpfad = quellpfad;
+    return erg;
+}
+
+SYN_knoten_t*
 syn_ausdruck_kompositum(BIS_speicher_t* speicher, SPF_spanne_t spanne, BIS_Feld(SYN_ausdruck_kompositum_eigenschaft_t*) eigenschaften, w32 ist_benamt, SYN_knoten_t* spezifizierung)
 {
     SYN_knoten_t* erg  = syn_ausdruck(speicher, AST_KNOTEN_AUSDRUCK_KOMPOSITUM, spanne);
@@ -1312,6 +1321,14 @@ syn_ausdruck_ausgeben(BIS_speicher_t* speicher, SYN_knoten_t* knoten, g32 tiefe,
             syn_ausgabe(ausgabe, "«)");
         } break;
 
+        case AST_KNOTEN_AUSDRUCK_EINBETTEN:
+        {
+            syn_einschub_ausgeben(speicher, tiefe, ausgabe);
+            syn_ausgabe(ausgabe, "Einbetten (»");
+            bis_text_ausgeben(ausdruck->einbetten.dateiname, ausgabe);
+            syn_ausgabe(ausgabe, "«)");
+        } break;
+
         case AST_KNOTEN_AUSDRUCK_UNÄR:
         {
             syn_einschub_ausgeben(speicher, tiefe, ausgabe);
@@ -1828,6 +1845,9 @@ syn_knoten_klonen(BIS_speicher_t* speicher, SYN_knoten_t* knoten)
                     break;
                 case AST_KNOTEN_AUSDRUCK_TEXT:
                     z->text = q->text;
+                    break;
+                case AST_KNOTEN_AUSDRUCK_EINBETTEN:
+                    z->einbetten = q->einbetten;
                     break;
                 case AST_KNOTEN_AUSDRUCK_BINÄR:
                     z->binär.op = q->binär.op;

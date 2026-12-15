@@ -175,6 +175,33 @@ BIS_BETRIEBSSYSTEM_DATEI_EXISTIERT(bis_betriebssystem_datei_existiert)
     return !S_ISDIR(st.st_mode);
 }
 
+w32
+bis_bs_datei_größe(BIS_text_t dateiname, g64* größe_erg)
+{
+    if (größe_erg == NULL)
+    {
+        return false;
+    }
+
+    char* pfad = bis_posix_pfad_kopieren(dateiname);
+    if (pfad == NULL)
+    {
+        return false;
+    }
+
+    struct stat st;
+    int rc = stat(pfad, &st);
+    bis_betriebssystem_speicher_freigeben(pfad);
+
+    if (rc != 0 || S_ISDIR(st.st_mode) || st.st_size < 0)
+    {
+        return false;
+    }
+
+    *größe_erg = (g64)st.st_size;
+    return true;
+}
+
 BIS_BETRIEBSSYSTEM_DATEI_LÖSCHEN(bis_betriebssystem_datei_löschen)
 {
     char* pfad = bis_posix_pfad_kopieren(dateiname);

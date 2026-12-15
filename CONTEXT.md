@@ -120,8 +120,8 @@ _Avoid_: using, with
 Lexikalischer Rahmen ohne Closures: `mit <ausdruck> { … }`, `mit <name> |= <ausdruck> { … }` oder `mit <name> | <Typ> = <ausdruck> { … }` für Typen mit Vertrag `MitRahmen` (`Beende(*ego)` aus `std/kern.sss`, auch `*T` und `*dyn MitRahmen`) sowie `Option[T]` mit `T | MitRahmen` (Rumpf läuft nur bei `/Etwas`, bindet ausgepacktes `T`). Senkt sich auf `final` ab und führt `Beende()` bei jedem Ausstieg in LIFO-Reihenfolge aus; strikt getrennt von `MitFreigabe`.
 _Avoid_: RAII-Block, Context-Manager, Scope-Guard
 
-**#einbetten** *(konzipiert, `k/mit-block.md`)*:
-Direktive `#einbetten »pfad«`, die zur Erstellungszeit eine unveränderliche Sicht `[]N8` auf die rohen Bytes einer Datei relativ zur aktuellen Quelldatei liefert (Obergrenze 64 MiB; verfügbar in VM, nativ x64, `#!` und WebAssembly).
+**#einbetten** (`k/mit-block.md`):
+Direktive `#einbetten »pfad«`, die zur Erstellungszeit eine unveränderliche Sicht `[]N8` auf die rohen Bytes einer Datei relativ zur aktuellen Quelldatei (oder `std/`) liefert (Obergrenze 64 MiB, inhaltliche Deduplizierung, nicht aufgelöst in verworfenen `#wenn`-Zweigen; verfügbar in VM, nativ x64 `.rdata`/`.rodata`, `#!`, WebAssembly und LSP).
 _Avoid_: include_bytes, embed
 
 **Einbettung** (`mit basis | Basis.` in einer Schablone):

@@ -15,6 +15,7 @@ sem_ist_erstellungszeit_wert(SEM_t* semantik, SYN_knoten_t* knoten)
         case AST_KNOTEN_AUSDRUCK_GANZZAHL:
         case AST_KNOTEN_AUSDRUCK_DEZIMALZAHL:
         case AST_KNOTEN_AUSDRUCK_TEXT:
+        case AST_KNOTEN_AUSDRUCK_EINBETTEN:
         case AST_KNOTEN_AUSDRUCK_AUSFÜHREN:
         case AST_KNOTEN_AUSDRUCK_VARIANTE_KURZ:
         case AST_KNOTEN_AUSDRUCK_UNGÜLTIG: // bereits gemeldet
@@ -23,7 +24,7 @@ sem_ist_erstellungszeit_wert(SEM_t* semantik, SYN_knoten_t* knoten)
         case AST_KNOTEN_AUSDRUCK_BEZEICHNER:
         {
             SEM_symbol_t* s = knoten->symbol;
-            return s == NULL || s->hat_konst_wert || s->art == SYM_ROUTINE ||
+            return s == NULL || s->hat_konst_wert || s->konst_ausdruck != NULL || s->art == SYM_ROUTINE ||
                 s == semantik->typen.symbol_wahr || s == semantik->typen.symbol_unwahr ||
                 s == semantik->typen.symbol_nichts;
         }

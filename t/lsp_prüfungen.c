@@ -95,6 +95,10 @@ lsp_prüfer_alle_prüfungen_ausführen(
         schöpfer, prüfer,
         bis_text("LSP mit-Block (Hover, Definition, Completion, Referenzen & Diagnose)"),
         lsp_prüfer_mit_block_prüfen, ausgabe);
+    lsp_prüfer_prüfung_ausführen(
+        schöpfer, prüfer,
+        bis_text("LSP #einbetten (Standard-Asset, In-Memory-Overlay, Hover & fehlende Datei)"),
+        lsp_prüfer_einbetten_prüfen, ausgabe);
 }
 
 // Hilfsfunktion: extrahiert den JSON-Körper aus einem Content-Length-Frame
@@ -2294,6 +2298,71 @@ lsp_prüfer_mit_block_prüfen(SPF_schöpfer_t* schöpfer, LSP_Prüfer* prüfer)
         BIS_json_wert_t* dliste = qs_lsp_öffnen_diagnosen(&sp, &server, uri, q);
         TEST_ANNAHME(dliste != NULL && dliste->art == BIS_JSON_FELD && bis_json_feld_anzahl(dliste) >= 1,
             "mit-Block ohne MitRahmen muss im LSP eine Diagnose liefern");
+    }
+
+    spf_lsp_server_zerstören(&server);
+    bis_speicher_arena_zerstören(&sp);
+    return prüfung_ergebnis_erfolg();
+}
+
+Prüfung_Ergebnis
+lsp_prüfer_einbetten_prüfen(SPF_schöpfer_t* schöpfer, LSP_Prüfer* prüfer)
+{
+    (void)schöpfer;
+    (void)prüfer;
+
+    BIS_speicher_t sp = bis_speicher_arena(BIS_SPEICHER_MERKMAL_0);
+    SPF_lsp_server_t server;
+    spf_lsp_server_init(&server, schöpfer->bs, 1);
+    qs_lsp_senden(&sp, &server, "{\"jsonrpc\":\"2.0\",\"id\":1,\"method\":\"initialize\",\"params\":{}}");
+
+    // 1. Gültiges #einbetten einer Wieland-Schrift + Hover auf Konstante ([]N8)
+    {
+        const char* uri = "file:///virt/einbetten_ok_lsp.sss";
+        static const char* q =
+            "SCHRIFT || #einbetten »std/wieland/daten/Inter-Regular.ttf«.\n"
+            "Ausführen || () -> N64\n"
+            "{\n"
+            "    ergo SCHRIFT/länge.\n"
+            "}\n";
+        BIS_json_wert_t* dliste = qs_lsp_öffnen_diagnosen(&sp, &server, uri, q);
+        TEST_ANNAHME(dliste != NULL && dliste->art == BIS_JSON_FELD && bis_json_feld_anzahl(dliste) == 0,
+            "Gültiges #einbetten darf keine LSP-Diagnosen erzeugen");
+
+        char req[1024];
+        snprintf(req, sizeof(req),
+            "{\"jsonrpc\":\"2.0\",\"id\":20,\"method\":\"textDocument/hover\","
+            "\"params\":{\"textDocument\":{\"uri\":\"%s\"},\"position\":{\"line\":3,\"character\":10}}}", uri);
+        BIS_json_wert_t* hover = qs_lsp_senden(&sp, &server, req);
+        BIS_text_t hover_val = bis_json_text_wert(
+            bis_json_objekt_feld(bis_json_objekt_feld(bis_json_objekt_feld(hover, "result"), "contents"), "value"));
+        TEST_ANNAHME(qs_text_enthält(hover_val, "[]N8"),
+            "Hover auf #einbetten-Konstante muss Typ '[]N8' zeigen");
+    }
+
+    // 2. Relatives #einbetten über ein LSP-In-Memory-Overlay
+    {
+        qs_lsp_öffnen_diagnosen(&sp, &server, "file:///virt/overlay_daten.bin", "ABCD");
+        const char* uri = "file:///virt/einbetten_overlay_lsp.sss";
+        static const char* q =
+            "DATEN || #einbetten »overlay_daten.bin«.\n"
+            "Ausführen || () -> N64 { ergo DATEN/länge. }\n";
+        BIS_json_wert_t* dliste = qs_lsp_öffnen_diagnosen(&sp, &server, uri, q);
+        TEST_ANNAHME(dliste != NULL && dliste->art == BIS_JSON_FELD && bis_json_feld_anzahl(dliste) == 0,
+            "#einbetten über LSP-Overlay muss fehlerfrei aufgelöst werden");
+    }
+
+    // 3. Fehlende Datei meldet saubere Diagnose im LSP
+    {
+        const char* uri = "file:///virt/einbetten_fehler_lsp.sss";
+        static const char* q =
+            "Ausführen || ()\n"
+            "{\n"
+            "    x |= #einbetten »fehlt_im_lsp.bin«.\n"
+            "}\n";
+        BIS_json_wert_t* dliste = qs_lsp_öffnen_diagnosen(&sp, &server, uri, q);
+        TEST_ANNAHME(dliste != NULL && dliste->art == BIS_JSON_FELD && bis_json_feld_anzahl(dliste) >= 1,
+            "Fehlende Datei bei #einbetten muss im LSP eine Diagnose liefern");
     }
 
     spf_lsp_server_zerstören(&server);

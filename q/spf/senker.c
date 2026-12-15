@@ -261,6 +261,24 @@ senker_konst_text(SPF_senker_t* s, BIS_text_t text)
     return ziel;
 }
 
+// Eingebettete Binärdaten (#einbetten): wie Text ein 16-Byte-Verbund { daten; länge } auf den Konstantenpool
+static g32
+senker_konst_daten(SPF_senker_t* s, BIS_text_t daten)
+{
+    g32 idx = spf_ir_daten_internieren(s->speicher, s->modul, daten);
+    SPF_ir_anweisung_t a = {
+        .op = SPF_IR_OP_KONST_TEXT,
+        .typ = SPF_IR_TYP_ZEIGER,
+        .op1 = SPF_IR_WERT_UNGÜLTIG,
+        .op2 = SPF_IR_WERT_UNGÜLTIG,
+        .ganz_wert = idx,
+    };
+    g32 quelle = senker_emit(s, a, true);
+    g32 ziel = senker_emit_alloka(s, 16);
+    senker_emit_kopieren(s, ziel, quelle, 16);
+    return ziel;
+}
+
 // `a op b` für zwei Text-Werte (byteweise, bei UTF-8 in der Reihenfolge der Codepunkte)
 static g32
 senker_text_vergleich(SPF_senker_t* s, SPF_ir_op_e op, g32 a, g32 b)
@@ -3235,6 +3253,9 @@ senker_ausdruck_an_stelle_senken(SPF_senker_t* s, SYN_knoten_t* knoten)
 
         case AST_KNOTEN_AUSDRUCK_TEXT:
             return senker_konst_text(s, knoten->ausdruck->text.wert);
+
+        case AST_KNOTEN_AUSDRUCK_EINBETTEN:
+            return senker_konst_daten(s, knoten->ausdruck->einbetten.inhalt);
 
         case AST_KNOTEN_AUSDRUCK_UNDEFINIERT:
             return senker_nullwert(s, knoten->datentyp, spf_ir_typ_von_datentyp(knoten->datentyp));

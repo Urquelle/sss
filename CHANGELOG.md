@@ -6,6 +6,12 @@ Das Format orientiert sich an [Keep a Changelog](https://keepachangelog.com/de/1
 
 ## [Unreleased]
 
+## [0.32.0] - 2026-12-15
+
+### Hinzugefügt
+- **Binär-Einbettung zur Erstellungszeit (`#einbetten`, `sss-nlc.2`):** Neue Direktive `#einbetten »pfad«` liefert eine schreibgeschützte Sicht `[]N8` auf die rohen Bytes einer Datei (inkl. Nullbytes und leerer Dateien), aufgelöst relativ zur aktuellen `.sss`-Datei sowie über die Standardbibliothek (`std/` bzw. `/sss/std/` unter WebAssembly) mit einer Obergrenze von 64 MiB. Nutzbar als Konstante (`INTER_NORMAL || #einbetten »…«.`), in Ausdrücken, Feldstandards, `#!` und `#wenn`-Konstanten (`LÄNGE || DATEN/länge.`); in verworfenen `#wenn`-Zweigen wird die Datei nicht geöffnet. Automatische inhaltliche Deduplizierung im Datenpool mit 8-Byte-Ausrichtung in VM und nativem x86-64-Backend (`.rdata`/`.rodata` mit regulärer Relokation auf `{ daten; länge }`), sauberer `--ir`-Darstellung (`<daten N B>`), robusten Diagnosen (inkl. LSP-Hover und In-Memory-Overlays) und Syntaxhervorhebung (`sss --syntax vim|json`).
+- **Wieland-Standard-Schriften (`d/std/wieland/daten/`):** Fünf kompakte OFL/ISC-Schriften (`Inter-Regular.ttf`, `Inter-Medium.ttf`, `Geist-Medium.ttf`, `GeistMono-Regular.ttf`, `Lucide-CUI.ttf`, zusammen ~184 KiB) samt Lizenzdateien (`LICENSE-Inter.txt`, `LICENSE-Geist.txt`, `LICENSE-Lucide.txt`) für die künftige Sofortdarstellungs-GUI Wieland übernommen und in `s/wasm.bat` für WebAssembly eingebunden. Beispiel `d/beispiel_einbetten.sss`.
+
 ## [0.31.0] - 2026-12-15
 
 ### Hinzugefügt

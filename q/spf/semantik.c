@@ -1472,7 +1472,11 @@ sem_konstante_registrieren(BIS_speicher_t* speicher, SEM_t* semantik, SEM_zone_t
     symbol.knoten = dekl_knoten;
     symbol.konst_ausdruck = wert;
 
-    if (wert->wert == NULL)
+    if (wert->art == AST_KNOTEN_AUSDRUCK_EINBETTEN)
+    {
+        // #einbetten wird in sem_konstante_analysieren eingelesen und als []N8 typisiert
+    }
+    else if (wert->wert == NULL)
     {
         symbol.status = SYM_BEHANDELT; // nicht auswertbar, bereits gemeldet
         symbol.datentyp = semantik->typen.ungültig;
@@ -5368,6 +5372,222 @@ sem_ausdruck_analysieren(
     sem_selbst_beliebig_prüfen(speicher, semantik, wurzel, erwarteter_datentyp);
 }
 
+#define SPF_EINBETTEN_MAX_GRÖSSE (64LL * 1024LL * 1024LL)
+
+static w32
+sem_einbetten_datei_versuchen(
+    SPF_schöpfer_t* schöpfer,
+    BIS_speicher_t* speicher,
+    BIS_text_t pfad,
+    BIS_datei_t* datei,
+    w32* zu_groß,
+    g64* tatsächliche_größe)
+{
+    if (schöpfer == NULL || speicher == NULL || pfad.daten == NULL || pfad.größe <= 0 || datei == NULL)
+    {
+        return false;
+    }
+
+    if (schöpfer->datei_leser != NULL)
+    {
+        BIS_datei_t overlay = {0};
+        if (schöpfer->datei_leser(speicher, pfad, &overlay, schöpfer->datei_leser_kontext))
+        {
+            g64 größe = overlay.größe >= 0 ? overlay.größe : overlay.inhalt.größe;
+            if (größe > SPF_EINBETTEN_MAX_GRÖSSE)
+            {
+                *zu_groß = true;
+                *tatsächliche_größe = größe;
+                return false;
+            }
+            *datei = overlay;
+            datei->größe = größe;
+            return true;
+        }
+    }
+
+    g64 größe = 0;
+    if (!bis_bs_datei_größe(pfad, &größe))
+    {
+        return false;
+    }
+    if (größe > SPF_EINBETTEN_MAX_GRÖSSE)
+    {
+        *zu_groß = true;
+        *tatsächliche_größe = größe;
+        return false;
+    }
+
+    if (schöpfer->bs.DateiEinlesen == NULL)
+    {
+        return false;
+    }
+
+    BIS_datei_t roh = {0};
+    if (!schöpfer->bs.DateiEinlesen(pfad, &roh))
+    {
+        return false;
+    }
+
+    g64 echte_größe = roh.inhalt.größe >= 0 ? roh.inhalt.größe : 0;
+    if (echte_größe > SPF_EINBETTEN_MAX_GRÖSSE)
+    {
+        bis_bs_datei_freigeben(&schöpfer->bs, &roh);
+        *zu_groß = true;
+        *tatsächliche_größe = echte_größe;
+        return false;
+    }
+
+    char* kopie = (char*)speicher->Anfordern(speicher, echte_größe + 1);
+    if (kopie == NULL)
+    {
+        bis_bs_datei_freigeben(&schöpfer->bs, &roh);
+        return false;
+    }
+    if (echte_größe > 0 && roh.inhalt.daten != NULL)
+    {
+        memcpy(kopie, roh.inhalt.daten, (size_t)echte_größe);
+    }
+    kopie[echte_größe] = '\0';
+    bis_bs_datei_freigeben(&schöpfer->bs, &roh);
+
+    datei->name = pfad;
+    datei->größe = echte_größe;
+    datei->inhalt.daten = kopie;
+    datei->inhalt.größe = echte_größe;
+    datei->inhalt.länge = echte_größe;
+    datei->ist_besitzer = false;
+    return true;
+}
+
+static w32
+sem_einbetten_aus_bibliothek_versuchen(
+    SPF_schöpfer_t* schöpfer,
+    BIS_speicher_t* speicher,
+    BIS_text_t dateiname,
+    BIS_datei_t* datei,
+    BIS_text_t* gefundener_pfad,
+    w32* zu_groß,
+    g64* tatsächliche_größe)
+{
+    char verzeichnis[4096];
+    if (bis_bs_pfad_ist_absolut(dateiname) || !bis_bs_programm_verzeichnis(verzeichnis, (g64)sizeof(verzeichnis)))
+    {
+        return false;
+    }
+
+    const char* orte[] = { "", "/../d" };
+    for (g32 i = 0; i < 2; ++i)
+    {
+        char voll[8192];
+        int n = snprintf(voll, sizeof(voll), "%s%s/%.*s", verzeichnis, orte[i], (int)dateiname.größe, dateiname.daten);
+        if (n <= 0 || n >= (int)sizeof(voll))
+        {
+            continue;
+        }
+        BIS_text_t kandidat = spf_modul_pfad_normalisieren(speicher, bis_text(voll));
+        if (sem_einbetten_datei_versuchen(schöpfer, speicher, kandidat, datei, zu_groß, tatsächliche_größe))
+        {
+            *gefundener_pfad = kandidat;
+            return true;
+        }
+        if (*zu_groß)
+        {
+            return false;
+        }
+    }
+    return false;
+}
+
+static void
+sem_einbetten_analysieren(BIS_speicher_t* speicher, SEM_t* semantik, SYN_knoten_t* knoten)
+{
+    knoten->merkmale |= SPF_SEM_OPERAND_MERKMAL_LITERAL;
+    SYN_ausdruck_t* ausdruck = knoten->ausdruck;
+    if (ausdruck->einbetten.geladen)
+    {
+        knoten->datentyp = sem_datentyp_feld(speicher, semantik->typen.n8, NULL);
+        return;
+    }
+
+    SPF_schöpfer_t* schöpfer = semantik->schöpfer;
+    BIS_text_t dateiname = ausdruck->einbetten.dateiname;
+    BIS_text_t quellpfad = ausdruck->einbetten.quellpfad;
+    if (quellpfad.größe <= 0)
+    {
+        quellpfad = knoten->spanne.von.quelldatei.größe > 0
+            ? knoten->spanne.von.quelldatei
+            : (semantik->asb != NULL ? semantik->asb->dateiname : bis_text(""));
+    }
+
+    BIS_datei_t datei = {0};
+    BIS_text_t gefundener_pfad = bis_text("");
+    w32 zu_groß = false;
+    g64 tatsächliche_größe = 0;
+    w32 gelesen = false;
+
+    if (schöpfer != NULL && dateiname.daten != NULL && dateiname.größe > 0)
+    {
+        BIS_text_t aufgelöst = spf_modul_pfad_auflösen(schöpfer, quellpfad, dateiname);
+        if (aufgelöst.größe > 0)
+        {
+            gelesen = sem_einbetten_datei_versuchen(
+                schöpfer, speicher, aufgelöst, &datei, &zu_groß, &tatsächliche_größe);
+            if (gelesen)
+            {
+                gefundener_pfad = aufgelöst;
+            }
+        }
+        if (!gelesen && !zu_groß && !bis_text_ist_gleich(aufgelöst, dateiname))
+        {
+            gelesen = sem_einbetten_datei_versuchen(
+                schöpfer, speicher, dateiname, &datei, &zu_groß, &tatsächliche_größe);
+            if (gelesen)
+            {
+                gefundener_pfad = spf_modul_pfad_normalisieren(speicher, dateiname);
+            }
+        }
+        if (!gelesen && !zu_groß)
+        {
+            gelesen = sem_einbetten_aus_bibliothek_versuchen(
+                schöpfer, speicher, dateiname, &datei, &gefundener_pfad, &zu_groß, &tatsächliche_größe);
+        }
+    }
+
+    if (!gelesen)
+    {
+        char puffer[512];
+        if (zu_groß)
+        {
+            snprintf(puffer, sizeof(puffer),
+                "#einbetten: Datei »%.*s« ist zu groß (%lld Bytes, maximal %lld Bytes / 64 MiB).",
+                (int)dateiname.größe, dateiname.daten != NULL ? dateiname.daten : "",
+                (long long)tatsächliche_größe, (long long)SPF_EINBETTEN_MAX_GRÖSSE);
+        }
+        else
+        {
+            snprintf(puffer, sizeof(puffer),
+                "#einbetten: Datei »%.*s« konnte nicht eingelesen werden.",
+                (int)dateiname.größe, dateiname.daten != NULL ? dateiname.daten : "");
+        }
+        char* kopie = (char*)speicher->Anfordern(speicher, (g64)strlen(puffer) + 1);
+        strcpy(kopie, puffer);
+        spf_diagnostik_melden_fehler(speicher, semantik->diagnostik, knoten->spanne,
+            spf_fehler(speicher, bis_text(kopie), SPF_FEHLER_KENNUNG_DATEI_EINLESEN));
+        knoten->datentyp = semantik->typen.ungültig;
+        return;
+    }
+
+    ausdruck->einbetten.aufgelöst = gefundener_pfad;
+    ausdruck->einbetten.inhalt = (BIS_text_t){
+        .daten = datei.inhalt.daten,
+        .größe = datei.größe,
+        .länge = datei.größe,
+    };
+    ausdruck->einbetten.geladen = true;
+    knoten->datentyp = sem_datentyp_feld(speicher, semantik->typen.n8, NULL);
+}
+
 static void
 sem_ausdruck_analysieren_kern(
     BIS_speicher_t* speicher,
@@ -5435,6 +5655,11 @@ sem_ausdruck_analysieren_kern(
             knoten->datentyp = semantik->typen.text;
             knoten->symbol = semantik->typen.text != NULL ? semantik->typen.text->symbol : NULL;
             knoten->wert = bis_wert_text(speicher, ausdruck->text.wert);
+        } break;
+
+        case AST_KNOTEN_AUSDRUCK_EINBETTEN:
+        {
+            sem_einbetten_analysieren(speicher, semantik, knoten);
         } break;
 
         case AST_KNOTEN_AUSDRUCK_UNDEFINIERT:
