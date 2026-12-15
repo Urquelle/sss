@@ -110,7 +110,7 @@ Ein Einzelbild folgt exakt dem deterministischen Immediate-Mode-Zyklus. Als lexi
 
 1. **`BeginneEinzelbild(breite; höhe; skalierung; delta_s)`:**
    - Zeit fortschreiben, Animationen/Palette-Übergang weiterschalten.
-   - Frame-Arena (`Arenawirt`) zurücksetzen — **null Heap-Allokation im stationären Einzelbild**.
+   - Frame-Arena (`Flexarenawirt`) zurücksetzen — **null Heap-Allokation im stationären Einzelbild**.
    - Trefferliste und Fokus-Reihenfolge des vorigen Einzelbilds aktivieren, Zeiger-Hover bestimmen.
 2. **Aufbau (Nutzer-Code):**
    - Komponenten prüfen Eingaben gegen die **Rechtecke des vorigen Einzelbilds** (`Interagiere`), sodass ein Klick immer auf dem landet, was der Nutzer gesehen hat.
@@ -126,7 +126,7 @@ Ein Einzelbild folgt exakt dem deterministischen Immediate-Mode-Zyklus. Als lexi
 - **Kennungen (`Kennung || typ = N64.`):** 64-Bit-Streuwert aus Text-Schlüssel + aktivem Kennungsstapel (`KennungSchieben` / `mit Kennungsbereich(…) { … }`).
   - `»Beschriftung##schlüssel«` zeigt `»Beschriftung«`, bildet die Kennung aber aus dem ganzen Text.
   - `»Beschriftung###schlüssel«` zeigt `»Beschriftung«`, bildet die Kennung aber nur aus `»###schlüssel«` (Beschriftung darf sich ändern, ohne Fokus/Zustand zu verlieren).
-- **Speicherwirt:** `Wieland` hält einen verzögert gebundenen `Speicherwirt` (`umgebung/speicherwirt`), eine Frame-Arena (`Arenawirt`, die bei Bedarf wachsen kann) für alle Pro-Frame-Daten und eine persistente Zustandstabelle (`Tabelle[Kennung; ZustandsEintrag]`). Vollständige Freigabe über `MitFreigabe` (`final ui/Freigeben().`), geprüft mit `Prüfwirt`.
+- **Speicherwirt:** `Wieland` hält einen verzögert gebundenen `Speicherwirt` (`umgebung/speicherwirt`), eine Frame-Arena (`Flexarenawirt` aus `std/speicher.sss`) für alle Pro-Frame-Daten und eine persistente Zustandstabelle (`Tabelle[Kennung; ZustandsEintrag]`). Vollständige Freigabe über `MitFreigabe` (`final ui/Freigeben().`), geprüft mit `Prüfwirt`.
 - **Typsicherer persistenter Zustand:** Da Methoden in SSS noch keine eigenen Typparameter haben (`sss-eja`), sind die generischen Helfer freie Routinen in `std/wieland/kern.sss` (analog zu `Anfordern(T; wirt)` in `std/speicher.sss`):
   - `Zustand(ui | *Wieland; ?T | typ; id | Kennung) -> *T`: liefert null-initialisierten Speicher für `T`, prüft per `*Selbst/Symbol` (`Selbst/Info(T)`) auf ID-Kollisionen verschiedener Typen (klare Panik im Debug/Sicher-Modus).
   - `ZustandMitFreigabe(ui | *Wieland; ?T | typ; id | Kennung; freigeben | (*T)) -> *T`: ruft `freigeben` automatisch bei GC oder `Wieland/Freigeben()` auf.

@@ -450,6 +450,194 @@ impl Speicherwirt für Arenawirt
 }
 
 ## ---------------------------------------------------------------------------
+## 2b. Flexarenawirt (Arena aus Blöcken, die bei Bedarf dazukommen)
+## ---------------------------------------------------------------------------
+
+##* Kopf eines Blocks des `Flexarenawirt`; er steht am Anfang des Blocks
+Arenablock || schablone
+{
+    vorher | Option[*Arenablock].
+    ##* Bytes des ganzen Blocks samt Kopf
+    größe | N64.
+}
+
+## Ausrichtung der Blöcke beim Basiswirt; so liegt auch der Anfang der Nutzdaten (Kopf: 16 Bytes) richtig
+ARENABLOCK_AUSRICHTUNG || 16.
+
+##* Eine `Arenawirt`-Arena, die nicht an einer festen Größe scheitert: Reicht der aktuelle Block nicht, holt sie
+##* beim Basiswirt einen neuen (mindestens so groß wie der letzte, wie `startgröße` und wie die Anforderung),
+##* und die Zeiger in die alten Blöcke gelten weiter. Der Speicher kommt erst bei der ersten Anforderung, so
+##* dass `Neu` nicht scheitern kann. `Zurücksetzen` gibt alles frei und behält nur den größten (neuesten) Block;
+##* ein Programm, das Einzelbild für Einzelbild etwa gleich viel braucht, fordert so nach wenigen Durchläufen
+##* nichts mehr beim Basiswirt an. `Freigeben` gibt alle Blöcke zurück.
+Flexarenawirt || schablone
+{
+    basis | Option[*dyn Speicherwirt].
+    ##* Der neueste und größte Block; die älteren hängen über `Arenablock/vorher` dahinter
+    neuester | Option[*Arenablock].
+    aktuell | Arenawirt.
+    ##* Anzahl der Blöcke und die Summe ihrer Größen
+    blöcke | N64.
+    gesamt | N64.
+    ##* Mindestgröße eines neuen Blocks
+    startgröße | N64.
+}
+
+impl Flexarenawirt
+{
+    Neu || (basis | *dyn Speicherwirt = umgebung/speicherwirt; startgröße | N64 = 65536) -> Flexarenawirt
+    {
+        erg | Flexarenawirt = {}.
+        erg/basis = /Etwas(basis).
+        erg/startgröße = startgröße.
+        ergo erg.
+    }
+
+    ##* Der Wirt, bei dem die Blöcke liegen
+    Basis || (*ego) -> *dyn Speicherwirt
+    {
+        weiche ego/basis
+        {
+            /Etwas(w) => { ergo w. }
+            /Nichts => { ergo umgebung/speicherwirt. }
+        }
+    }
+
+    ##* Holt einen neuen Block für mindestens `anzahl` Bytes; `wahr`, wenn der Basiswirt ihn gab
+    NeuerBlock || (*ego; anzahl | N64; ausrichtung | N64) -> Bool
+    {
+        kopf | N64 = TypGröße(Arenablock).
+        größe | N64 = ego/startgröße.
+        weiche ego/neuester
+        {
+            /Etwas(b) => { wenn b/größe * 2 > größe { größe = b/größe * 2. } }
+            /Nichts => {}
+        }
+        nötig | N64 = kopf + anzahl + ausrichtung.
+        wenn nötig > größe { größe = nötig. }
+        roh | Option[[*]N8] = ego/Basis()/Anfordern(größe; ARENABLOCK_AUSRICHTUNG).
+        weiche roh
+        {
+            /Nichts => { ergo unwahr. }
+            /Etwas(zgr) =>
+            {
+                block | *Arenablock = BytesAlsZeiger(Arenablock; zgr).
+                block/vorher = ego/neuester.
+                block/größe = größe.
+                ego/neuester = /Etwas(block).
+                ego/aktuell = Arenawirt/Neu({ /daten = zgr + kopf; /länge = größe - kopf }).
+                ego/blöcke += 1.
+                ego/gesamt += größe.
+                ergo wahr.
+            }
+        }
+    }
+
+    ##* Bytes, die in allen Blöcken zusammen belegt sind, ohne die Köpfe; die Blöcke vor dem aktuellen zählen
+    ##* ganz, auch ihr ungenutzter Rest
+    Belegt || (*ego) -> N64
+    {
+        wenn ego/blöcke == 0 { ergo 0. }
+        ergo ego/gesamt - TypGröße(Arenablock) * ego/blöcke - (ego/aktuell/puffer/länge - ego/aktuell/versatz).
+    }
+
+    ##* Alles frei; behalten wird nur der neueste, größte Block
+    Zurücksetzen || (*ego)
+    {
+        weiche ego/neuester
+        {
+            /Etwas(neu) =>
+            {
+                alt | Option[*Arenablock] = neu/vorher.
+                neu/vorher = /Nichts.
+                solange wahr
+                {
+                    weiche alt
+                    {
+                        /Nichts => { raus. }
+                        /Etwas(b) =>
+                        {
+                            nächster | Option[*Arenablock] = b/vorher.
+                            ego/Basis()/Freigeben({ /daten = ZeigerAlsBytes(b); /länge = b/größe }; ARENABLOCK_AUSRICHTUNG).
+                            alt = nächster.
+                        }
+                    }
+                }
+                ego/blöcke = 1.
+                ego/gesamt = neu/größe.
+                ego/aktuell/Zurücksetzen().
+            }
+            /Nichts => {}
+        }
+    }
+
+    ##* Gibt alle Blöcke an den Basiswirt zurück
+    Freigeben || (*ego)
+    {
+        alt | Option[*Arenablock] = ego/neuester.
+        solange wahr
+        {
+            weiche alt
+            {
+                /Nichts => { raus. }
+                /Etwas(b) =>
+                {
+                    nächster | Option[*Arenablock] = b/vorher.
+                    ego/Basis()/Freigeben({ /daten = ZeigerAlsBytes(b); /länge = b/größe }; ARENABLOCK_AUSRICHTUNG).
+                    alt = nächster.
+                }
+            }
+        }
+        ego/neuester = /Nichts.
+        ego/aktuell = {}.
+        ego/blöcke = 0.
+        ego/gesamt = 0.
+    }
+}
+
+impl Speicherwirt für Flexarenawirt
+{
+    Anfordern || (*ego; anzahl | N64; ausrichtung | N64) -> Option[[*]N8]
+    {
+        wenn anzahl == 0 { ergo /Nichts. }
+        erg | Option[[*]N8] = ego/aktuell/Anfordern(anzahl; ausrichtung).
+        weiche erg
+        {
+            /Etwas(*) => { ergo erg. }
+            /Nichts => {}
+        }
+        wenn ¬ego/NeuerBlock(anzahl; ausrichtung) { ergo /Nichts. }
+        ergo ego/aktuell/Anfordern(anzahl; ausrichtung).
+    }
+
+    Anpassen || (*ego; alt | []N8; ausrichtung | N64; neue_größe | N64) -> Bool
+    {
+        ergo neue_größe <= alt/länge.
+    }
+
+    Umziehen || (*ego; alt | []N8; ausrichtung | N64; neue_größe | N64) -> Option[[*]N8]
+    {
+        neu | Option[[*]N8] = ego/Anfordern(neue_größe; ausrichtung).
+        weiche neu
+        {
+            /Nichts => { ergo /Nichts. }
+            /Etwas(zgr) =>
+            {
+                kopie | N64 = alt/länge.
+                wenn neue_größe < kopie { kopie = neue_größe. }
+                SpeicherKopieren(zgr; alt/daten; kopie).
+                ergo /Etwas(zgr).
+            }
+        }
+    }
+
+    Freigeben || (*ego; speicher | []N8; ausrichtung | N64)
+    {
+        ## gesammelt mit `Zurücksetzen` oder `Freigeben` des Wirts
+    }
+}
+
+## ---------------------------------------------------------------------------
 ## 3. Prüfwirt (erkennt Speicherlecks und Doppelfreigaben; atomare Zähler)
 ## ---------------------------------------------------------------------------
 

@@ -1,0 +1,122 @@
+## Prüfprogramm (t/stdlib_prüfungen.c): std/speicher, Flexarenawirt
+
+#lade "std/sammlung.sss"
+
+Schreibe || (b | [*]N8; n | N64; muster | N8)
+{
+    für i | 0..n { b[N64(i)] = muster. }
+}
+
+Stimmt || (b | [*]N8; n | N64; muster | N8) -> Bool
+{
+    für i | 0..n { wenn b[N64(i)] != muster { ergo unwahr. } }
+    ergo wahr.
+}
+
+WachsenPrüfen || ()
+{
+    prüf | Prüfwirt = Prüfwirt/Neu(umgebung/speicherwirt).
+    w | Flexarenawirt = Flexarenawirt/Neu(&prüf; 256).
+    ## ohne Anforderung kein Speicher
+    annahme(prüf/gesamt_anforderungen == 0 ∧ w/blöcke == 0 ∧ w/Belegt() == 0).
+    annahme(w/Anfordern(0; 8) == /Nichts).
+    erster |= w/Anfordern(100; 8).
+    zweiter |= w/Anfordern(100; 8).
+    annahme(w/blöcke == 1 ∧ prüf/gesamt_anforderungen == 1 ∧ w/gesamt == 256).
+    ba | [*]N8 = weiche erster { /Etwas(z) => z. /Nichts => unerreichbar. }.
+    bb | [*]N8 = weiche zweiter { /Etwas(z) => z. /Nichts => unerreichbar. }.
+    Schreibe(ba; 100; 1).
+    Schreibe(bb; 100; 2).
+    ## der nächste Block ist doppelt so groß wie der letzte, die alten Zeiger gelten weiter
+    dritter |= w/Anfordern(100; 8).
+    annahme(w/blöcke == 2 ∧ w/gesamt == 256 + 512).
+    bc | [*]N8 = weiche dritter { /Etwas(z) => z. /Nichts => unerreichbar. }.
+    Schreibe(bc; 100; 3).
+    annahme(Stimmt(ba; 100; 1) ∧ Stimmt(bb; 100; 2) ∧ Stimmt(bc; 100; 3)).
+    ## eine große Anforderung bekommt einen Block, der sie fasst (mit Kopf und Ausrichtung)
+    großer |= w/Anfordern(5000; 16).
+    annahme(w/blöcke == 3 ∧ w/gesamt >= 256 + 512 + 5000).
+    bg | [*]N8 = weiche großer { /Etwas(z) => z. /Nichts => unerreichbar. }.
+    Schreibe(bg; 5000; 9).
+    annahme(Stimmt(ba; 100; 1) ∧ Stimmt(bc; 100; 3) ∧ Stimmt(bg; 5000; 9)).
+    annahme(w/Belegt() >= 5300).
+    annahme(prüf/aktive_anforderungen == 3).
+    ## Zurücksetzen behält nur den größten (neuesten) Block
+    w/Zurücksetzen().
+    annahme(w/blöcke == 1 ∧ prüf/aktive_anforderungen == 1 ∧ w/Belegt() == 0).
+    nochmal |= w/Anfordern(4000; 16).
+    annahme(w/blöcke == 1 ∧ prüf/gesamt_anforderungen == 3).
+    ## Freigeben gibt alles zurück
+    w/Freigeben().
+    annahme(w/blöcke == 0 ∧ w/gesamt == 0 ∧ prüf/aktive_anforderungen == 0).
+    annahme(prüf/Prüfen() == /InOrdnung).
+    ## danach lässt er sich wieder benutzen
+    wieder |= w/Anfordern(10; 8).
+    annahme(w/blöcke == 1).
+    w/Freigeben().
+    annahme(prüf/Prüfen() == /InOrdnung).
+}
+
+##* Einzelbild für Einzelbild etwa gleich viel: nach wenigen Durchläufen nichts mehr beim Basiswirt
+StationärPrüfen || ()
+{
+    prüf | Prüfwirt = Prüfwirt/Neu(umgebung/speicherwirt).
+    w | Flexarenawirt = Flexarenawirt/Neu(&prüf; 128).
+    vorher | N64 = 0.
+    für durchlauf | 0..12
+    {
+        w/Zurücksetzen().
+        für i | 0..40 { w/Anfordern(100; 8). }
+        wenn durchlauf == 7 { vorher = prüf/gesamt_anforderungen. }
+    }
+    annahme(prüf/gesamt_anforderungen == vorher).
+    annahme(w/blöcke == 1).
+    w/Freigeben().
+    annahme(prüf/Prüfen() == /InOrdnung).
+}
+
+BasisMangelPrüfen || ()
+{
+    klein | [1024]N8.
+    basis | Pufferwirt = Pufferwirt/Neu(klein).
+    w | Flexarenawirt = Flexarenawirt/Neu(&basis; 256).
+    a |= w/Anfordern(100; 8).
+    annahme(w/blöcke == 1).
+    ## der Basiswirt gibt keinen Block dieser Größe her: der Wirt meldet es, nichts geht kaputt
+    b |= w/Anfordern(5000; 8).
+    annahme(b == /Nichts ∧ w/blöcke == 1).
+    c |= w/Anfordern(100; 8).
+    annahme(c != /Nichts ∧ w/blöcke == 1).
+    w/Freigeben().
+}
+
+SammlungPrüfen || ()
+{
+    prüf | Prüfwirt = Prüfwirt/Neu(umgebung/speicherwirt).
+    w | Flexarenawirt = Flexarenawirt/Neu(&prüf; 128).
+    l | Liste[G64] = Liste[G64]/Neu(&w).
+    für i | 0..500 { l/Anhängen(G64(i) * 3). }
+    summe | G64 = 0.
+    für x | l { summe += x. }
+    annahme(l/länge == 500 ∧ summe == 3 * 499 * 500 : 2).
+    annahme(w/blöcke >= 2).
+    ## Umziehen kopiert den alten Inhalt
+    alt |= w/Anfordern(64; 8).
+    ba | [*]N8 = weiche alt { /Etwas(z) => z. /Nichts => unerreichbar. }.
+    Schreibe(ba; 64; 7).
+    neu |= w/Umziehen({ /daten = ba; /länge = 64 }; 8; 4096).
+    bn | [*]N8 = weiche neu { /Etwas(z) => z. /Nichts => unerreichbar. }.
+    annahme(Stimmt(bn; 64; 7)).
+    w/Freigeben().
+    annahme(prüf/Prüfen() == /InOrdnung).
+}
+
+Ausführen || () -> G32
+{
+    WachsenPrüfen().
+    StationärPrüfen().
+    BasisMangelPrüfen().
+    SammlungPrüfen().
+    #ausgabe 1618
+    ergo 0.
+}

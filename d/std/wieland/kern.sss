@@ -91,129 +91,6 @@ impl Beschriftung
 }
 
 ## ---------------------------------------------------------------------------
-## Einzelbild-Arena: wächst bei Bedarf, ohne dass Zeiger ungültig werden
-## ---------------------------------------------------------------------------
-
-##* Bump-Allokation für alles, was nur ein Einzelbild lebt. Reicht der aktuelle Block nicht, kommt ein
-##* größerer dazu (die alten bleiben, die Zeiger gelten weiter). Zu Beginn des nächsten Einzelbilds fasst
-##* `Zurücksetzen` alles in einen Block der Höchstgröße zusammen; danach fordert das Einzelbild nichts
-##* mehr vom Wirt an.
-Einzelbildarena || schablone
-{
-    basis | Option[*dyn Speicherwirt].
-    blöcke | Liste[[]N8].
-    aktuell | Arenawirt.
-    ##* Summe der Blockgrößen
-    gesamt | N64.
-}
-
-impl Einzelbildarena
-{
-    Neu || (basis | *dyn Speicherwirt; größe | N64) -> (arena | Ego = {}; fehler | Fehler = /KeinFehler)
-    {
-        erg | Ego = {}.
-        erg/basis = /Etwas(basis).
-        erg/blöcke = Liste[[]N8]/Neu(basis).
-        block; f |= AnfordernBytes(größe; basis).
-        wenn f != /KeinFehler { ergo erg; f. }
-        erg/blöcke/Anhängen(block).
-        erg/aktuell = Arenawirt/Neu(block).
-        erg/gesamt = größe.
-        ergo erg; /KeinFehler.
-    }
-
-    Wirt || (*ego) -> *dyn Speicherwirt
-    {
-        weiche ego/basis
-        {
-            /Etwas(w) => { ergo w. }
-            /Nichts => { ergo umgebung/speicherwirt. }
-        }
-    }
-
-    ##* Alles frei; wuchs die Arena, wird sie zu einem Block der Gesamtgröße
-    Zurücksetzen || (*ego)
-    {
-        wenn ego/blöcke/länge > 1
-        {
-            für i | 0..ego/blöcke/länge
-            {
-                FreigebenBytes(ego/blöcke[N64(i)]; ego/Wirt()).
-            }
-            ego/blöcke/länge = 0.
-            block; f |= AnfordernBytes(ego/gesamt; ego/Wirt()).
-            wenn f != /KeinFehler { StdKern/Panik(»Wieland: kein Speicher für die Einzelbild-Arena«). }
-            ego/blöcke/Anhängen(block).
-            ego/aktuell = Arenawirt/Neu(block).
-        }
-        sonst
-        {
-            ego/aktuell/Zurücksetzen().
-        }
-    }
-
-    Freigeben || (*ego)
-    {
-        für i | 0..ego/blöcke/länge
-        {
-            FreigebenBytes(ego/blöcke[N64(i)]; ego/Wirt()).
-        }
-        ego/blöcke/Freigeben().
-        ego/gesamt = 0.
-    }
-}
-
-impl Speicherwirt für Einzelbildarena
-{
-    Anfordern || (*ego; anzahl | N64; ausrichtung | N64) -> Option[[*]N8]
-    {
-        r | Option[[*]N8] = ego/aktuell/Anfordern(anzahl; ausrichtung).
-        weiche r
-        {
-            /Etwas(*) => { ergo r. }
-            /Nichts => {}
-        }
-        ## ein neuer Block, mindestens doppelt so groß wie der letzte
-        letzter | N64 = ego/blöcke[ego/blöcke/länge - 1]/länge.
-        größe | N64 = letzter * 2.
-        nötig | N64 = anzahl + ausrichtung + 64.
-        wenn größe < nötig { größe = nötig. }
-        block; f |= AnfordernBytes(größe; ego/Wirt()).
-        wenn f != /KeinFehler { ergo /Nichts. }
-        ego/blöcke/Anhängen(block).
-        ego/gesamt += größe.
-        ego/aktuell = Arenawirt/Neu(block).
-        ergo ego/aktuell/Anfordern(anzahl; ausrichtung).
-    }
-
-    Anpassen || (*ego; alt | []N8; ausrichtung | N64; neue_größe | N64) -> Bool
-    {
-        ergo neue_größe <= alt/länge.
-    }
-
-    Umziehen || (*ego; alt | []N8; ausrichtung | N64; neue_größe | N64) -> Option[[*]N8]
-    {
-        neu | Option[[*]N8] = ego/Anfordern(neue_größe; ausrichtung).
-        weiche neu
-        {
-            /Nichts => { ergo /Nichts. }
-            /Etwas(zgr) =>
-            {
-                kopie | N64 = alt/länge.
-                wenn neue_größe < kopie { kopie = neue_größe. }
-                SpeicherKopieren(zgr; alt/daten; kopie).
-                ergo /Etwas(zgr).
-            }
-        }
-    }
-
-    Freigeben || (*ego; speicher | []N8; ausrichtung | N64)
-    {
-        ## gesammelt mit `Zurücksetzen`
-    }
-}
-
-## ---------------------------------------------------------------------------
 ## Typsicherer persistenter Zustand
 ## ---------------------------------------------------------------------------
 
@@ -462,7 +339,8 @@ impl StdKern/MitRahmen für TeilerRahmen
 Wieland || schablone
 {
     wirt | Option[*dyn Speicherwirt].
-    arena | Einzelbildarena.
+    ##* Alles, was nur ein Einzelbild lebt; wächst bei Bedarf und fasst sich zu Beginn des nächsten zusammen
+    arena | Flexarenawirt.
     anordnung | Anordnung.
     palette | Palette.
     zustände | Tabelle[Kennung; ZustandsEintrag].
@@ -513,9 +391,7 @@ impl Wieland
     {
         erg | Ego = {}.
         erg/wirt = /Etwas(wirt).
-        a; f |= Einzelbildarena/Neu(wirt; 65536).
-        wenn f != /KeinFehler { ergo erg; f. }
-        erg/arena = a.
+        erg/arena = Flexarenawirt/Neu(wirt; 65536).
         erg/anordnung = Anordnung/Neu(wirt).
         erg/palette = Palette/Neu().
         erg/zustände = Tabelle[Kennung; ZustandsEintrag]/Neu(wirt).

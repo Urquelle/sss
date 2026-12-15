@@ -179,7 +179,7 @@ Impliziter Thread-/Aufruf-Kontext (analog zu Jais `context`), der per Stack-Rahm
 _Avoid_: schiebe_umgebung
 
 **Speicherwirt** (`d/std/speicher.sss`) & **Gepufferte E/A** (`d/std/ea.sss`):
-Standardbibliothek nach Zig-Vorbild: `Speicherwirt`-Vertrag (`Anfordern`, `Anpassen`, `Umziehen`, `Freigeben`) mit `Haldenwirt` (OS-Heap über `HeapAlloc`/`posix_memalign`, Standardwirt), `Systemspeicherwirt` (Seiten vom Betriebssystem, früher `SeitenWirt`), `Pufferwirt`, `Arenawirt` und `Prüfwirt` (Leck-Erkennung); gepufferte E/A mit `SchreiberQuelle`, `LeserQuelle`, `Suchbar`, `Schreiber`, `Leser`, `PufferSchreiber`, `PufferLeser` ohne globale Allokationen.
+Standardbibliothek nach Zig-Vorbild: `Speicherwirt`-Vertrag (`Anfordern`, `Anpassen`, `Umziehen`, `Freigeben`) mit `Haldenwirt` (OS-Heap über `HeapAlloc`/`posix_memalign`, Standardwirt), `Systemspeicherwirt` (Seiten vom Betriebssystem, früher `SeitenWirt`), `Pufferwirt`, `Arenawirt`, `Flexarenawirt` (Arena aus Blöcken, die bei Bedarf dazukommen) und `Prüfwirt` (Leck-Erkennung); gepufferte E/A mit `SchreiberQuelle`, `LeserQuelle`, `Suchbar`, `Schreiber`, `Leser`, `PufferSchreiber`, `PufferLeser` ohne globale Allokationen.
 
 **Sammlung** (`d/std/sammlung/`, `k/stdlib.md`):
 Dynamische Datenstrukturen der Standardbibliothek (`Liste[T]`, `Tabelle[K; W]`, `Menge[T]`, `Ring[T]`) mit verzögert gebundenem `Speicherwirt` (`Option[*dyn Speicherwirt]`), `MitFreigabe`, `MitKlon`, `MitIndex` und `VersucheXxx`-Varianten für fehlertoleranten Code.

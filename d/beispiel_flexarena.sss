@@ -1,0 +1,38 @@
+## Beispielprogramm: std/speicher — Flexarenawirt, eine Arena, die nicht an einer festen Größe scheitert
+## Aufruf: e/sss d/beispiel_flexarena.sss
+##
+## Ein `Arenawirt` hat einen festen Puffer. Der `Flexarenawirt` holt bei Bedarf einen neuen Block beim
+## Basiswirt (jeder doppelt so groß wie der letzte), die Zeiger in die alten Blöcke gelten weiter.
+## `Zurücksetzen` gibt alles frei und behält nur den größten Block: wer Durchlauf für Durchlauf etwa gleich
+## viel braucht, fordert nach wenigen Durchläufen nichts mehr beim Basiswirt an.
+
+#lade "std/sammlung.sss"
+
+Ausführen || () -> G32
+{
+    ## Der Basiswirt: ein fester Puffer (ohne Haldenwirt läuft das Beispiel auch in WebAssembly),
+    ## gezählt von einem Prüfwirt
+    vorrat | [262144]N8.
+    basis | Arenawirt = Arenawirt/Neu(vorrat).
+    prüf | Prüfwirt = Prüfwirt/Neu(&basis).
+    arena | Flexarenawirt = Flexarenawirt/Neu(&prüf; 1024).
+    #ausgabe arena/blöcke
+
+    ## Wächst über mehrere Blöcke; auch eine Liste darf darin wachsen
+    l | Liste[G32] = Liste[G32]/Neu(&arena).
+    für i | 0..2000 { l/Anhängen(i). }
+    #ausgabe l/länge
+    #ausgabe arena/blöcke
+
+    ## Durchlauf für Durchlauf etwa gleich viel: nach wenigen Durchläufen kommt nichts mehr vom Basiswirt
+    für durchlauf | 0..6
+    {
+        arena/Zurücksetzen().
+        l = Liste[G32]/Neu(&arena).
+        für i | 0..2000 { l/Anhängen(i). }
+        #ausgabe prüf/gesamt_anforderungen
+    }
+    arena/Freigeben().
+    #ausgabe prüf/Prüfen() == /InOrdnung
+    ergo 0.
+}

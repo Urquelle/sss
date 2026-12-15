@@ -86,6 +86,31 @@ Warnung: Speicherleck, nicht freigegebene Blöcke aus umgebung/speicherwirt: 1
 Output and exit code stay the same, and `temp_speicherwirt` is not checked. `--modus sicher`,
 `schnell` and `klein` do not check.
 
+## An arena that grows (Flexarenawirt)
+
+An `Arenawirt` has one fixed buffer and answers `KeinSpeicher` when it is full. When you cannot know the size
+up front, use a `Flexarenawirt`. It asks its base allocator for a new block when the current one is full (each
+block at least twice the last, at least `startgröße` and big enough for the request). Pointers into older blocks
+stay valid. It takes memory only on the first request, so `Neu` cannot fail. `Zurücksetzen` frees everything
+and keeps only the biggest block, so a program that needs about the same amount in every round (a frame of a
+GUI, a request of a server) stops asking the base allocator after a few rounds. `Freigeben` returns all blocks.
+
+```sss
+#lade "std/sammlung.sss"
+
+Ausführen || () -> G32
+{
+    vorrat | [65536]N8.
+    basis | Arenawirt = Arenawirt/Neu(vorrat).
+    arena | Flexarenawirt = Flexarenawirt/Neu(&basis; 512).
+    l | Liste[G32] = Liste[G32]/Neu(&arena).
+    für i | 0..1000 { l/Anhängen(i). }
+    arena/Zurücksetzen().
+    arena/Freigeben().
+    ergo 0.
+}
+```
+
 For many small requests, put an arena in its place with `mit umgebung/speicherwirt = …`.
 `Haldenwirt` and `Systemspeicherwirt` call C. In the playground and with `--ohne-fremd` a request to
 them stops the program, so use `Pufferwirt` or `Arenawirt` there.
@@ -120,6 +145,7 @@ multiple, `KopiereBytes(ziel; quelle; anzahl)` copies.
 | `Haldenwirt` | | the heap of the operating system, thread-safe, the standard |
 | `Pufferwirt` | `Neu(puffer)`, `Zurücksetzen()`, `Belegt()` | serves from one fixed buffer; frees only the last block |
 | `Arenawirt` | `Neu(puffer)`, `Zurücksetzen()`, `Marke()`, `ZurückAuf(marke)`, `Belegt()` | bump allocation, everything is freed at once by `Zurücksetzen` or back to a mark |
+| `Flexarenawirt` | `Neu(basis; startgröße)`, `Zurücksetzen()`, `Freigeben()`, `Belegt()` | a flexible arena that takes a new block from its base allocator when the current one is full; `Zurücksetzen` keeps only the biggest block |
 | `Prüfwirt` | `Neu(basis)`, `HatLeck()`, `Prüfen()` | wraps another allocator and detects leaks and double frees; counters are atomic |
 | `Systemspeicherwirt` | | whole pages from the operating system, thread-safe |
 
