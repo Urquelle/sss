@@ -2,7 +2,7 @@
 ##
 ## Einbinden mit:  #lade "std/wieland/palette.sss"   (kommt auch mit "std/wieland.sss")
 ##
-## Komponenten nutzen nie Rohfarben, sondern `FarbToken`. Die `Palette` eines Modus (hell oder dunkel)
+## Komponenten nutzen nie Rohfarben, sondern `FarbToken`. Die `Farbtafel` eines Modus (hell oder dunkel)
 ## mit einem von acht Akzenten wird in OKLab gerechnet und beim Wechsel in etwa 300 ms überblendet. Dazu
 ## kommen die Maße (4-pt-Raster, konzentrische Radien, Steuerhöhen), drei Erhebungsstufen für Schatten und
 ## die Bewegung: unterbrechbare Federn, Übergänge mit festen Dauern und die reduzierte Bewegung, die sofort
@@ -258,7 +258,7 @@ FarbToken || variante(N8)
 ##* Anzahl der Tokens
 TOKEN_ANZAHL || 34.
 
-##* Stelle eines Tokens in `Palette/farben`
+##* Stelle eines Tokens in `Farbtafel/farben`
 TokenStelle || (t | FarbToken) -> N64
 {
     ergo weiche t
@@ -368,10 +368,10 @@ AkzentDunkel || (a | Akzent) -> AkzentWerte
 }
 
 ## ---------------------------------------------------------------------------
-## Palette: alle Farben und Maße eines Modus mit einem Akzent
+## Farbtafel: alle Farben und Maße eines Modus mit einem Akzent
 ## ---------------------------------------------------------------------------
 
-Palette || schablone
+Farbtafel || schablone
 {
     farben | [TOKEN_ANZAHL]Farbe.
 
@@ -401,7 +401,7 @@ Palette || schablone
 ##* Das 4-pt-Raster: Vielfache von 4 Punkten
 RASTER_PUNKT || 4,0.
 
-impl Palette
+impl Farbtafel
 {
     Farbe || (*ego; token | FarbToken) -> Farbe
     {
@@ -448,10 +448,10 @@ SchattenEbene || (dy | D32; unschärfe | D32; ausbreitung | D32; deckkraft | D32
     ergo erg.
 }
 
-##* Baut die Palette für einen Modus und einen Akzent
-BauePalette || (modus | Farbmodus; akzent | Akzent) -> Palette
+##* Baut die Farbtafel für einen Modus und einen Akzent
+BaueFarbtafel || (modus | Farbmodus; akzent | Akzent) -> Farbtafel
 {
-    p | Palette = {}.
+    p | Farbtafel = {}.
     dunkel | Bool = weiche modus { /Dunkel => wahr. /Hell => unwahr. }.
 
     sky | Farbe = Oklch(0,51; 0,11; 240,0).
@@ -599,7 +599,7 @@ DAUER_HOVER      || 0,14.   ##* Hover und Fokusring
 DAUER_ZUSTAND    || 0,18.   ##* Umschalten eines Zustands
 DAUER_ÖFFNEN     || 0,28.   ##* Öffnen von Überlagerungen (bis 0,34)
 DAUER_SCHLIESSEN || 0,16.
-DAUER_THEMA      || 0,32.   ##* Wechsel von Modus oder Akzent
+DAUER_PALETTE      || 0,32.   ##* Wechsel von Modus oder Akzent
 
 ##* Auslaufende Kurve (kubisch) für t in 0..1
 Auslaufen || (t | D32) -> D32
@@ -766,34 +766,34 @@ impl Feder
 }
 
 ## ---------------------------------------------------------------------------
-## Thema: Modus, Akzent, Überblendung und reduzierte Bewegung
+## Palette: Modus, Akzent, Überblendung und reduzierte Bewegung
 ## ---------------------------------------------------------------------------
 
 ##* Das aktuelle Erscheinungsbild. `aktuell` ist das, was gezeichnet wird; beim Wechsel von Modus oder
-##* Akzent blendet es in `DAUER_THEMA` von `von` nach `ziel` über.
-Thema || schablone
+##* Akzent blendet es in `DAUER_PALETTE` von `von` nach `ziel` über.
+Palette || schablone
 {
     modus    | Farbmodus.
     akzent   | Akzent.
-    von      | Palette.
-    ziel     | Palette.
-    aktuell  | Palette.
+    von      | Farbtafel.
+    ziel     | Farbtafel.
+    aktuell  | Farbtafel.
     zeit     | D32.
     ##* Die Bewegung der Oberfläche; wahr: Übergänge springen sofort zum Endzustand
     reduzierte_bewegung | Bool.
 }
 
-impl Thema
+impl Palette
 {
     Neu || (modus | Farbmodus = /Hell; akzent | Akzent = /Neutral) -> Ego
     {
         erg | Ego = {}.
         erg/modus = modus.
         erg/akzent = akzent.
-        erg/ziel = BauePalette(modus; akzent).
+        erg/ziel = BaueFarbtafel(modus; akzent).
         erg/von = erg/ziel.
         erg/aktuell = erg/ziel.
-        erg/zeit = DAUER_THEMA.
+        erg/zeit = DAUER_PALETTE.
         ergo erg.
     }
 
@@ -802,19 +802,19 @@ impl Thema
         ergo ego/aktuell/farben[TokenStelle(token)].
     }
 
-    ##* Beginnt einen Übergang zur Palette von `modus` und `akzent`
+    ##* Beginnt einen Übergang zur Farbtafel von `modus` und `akzent`
     Wähle || (*ego; modus | Farbmodus; akzent | Akzent)
     {
         wenn modus == ego/modus ∧ akzent == ego/akzent { ergo. }
         ego/modus = modus.
         ego/akzent = akzent.
         ego/von = ego/aktuell.
-        ego/ziel = BauePalette(modus; akzent).
+        ego/ziel = BaueFarbtafel(modus; akzent).
         ego/zeit = 0,0.
         wenn ego/reduzierte_bewegung
         {
             ego/aktuell = ego/ziel.
-            ego/zeit = DAUER_THEMA.
+            ego/zeit = DAUER_PALETTE.
         }
     }
 
@@ -834,28 +834,28 @@ impl Thema
         wenn reduziert
         {
             ego/aktuell = ego/ziel.
-            ego/zeit = DAUER_THEMA.
+            ego/zeit = DAUER_PALETTE.
         }
     }
 
     ##* Läuft gerade eine Überblendung?
     IstÜbergang || (*ego) -> Bool
     {
-        ergo ego/zeit < DAUER_THEMA.
+        ergo ego/zeit < DAUER_PALETTE.
     }
 
     ##* Schaltet um `delta` Sekunden weiter; liefert `wahr`, solange noch überblendet wird
     Schritt || (*ego; delta | D32) -> Bool
     {
-        wenn ego/zeit >= DAUER_THEMA { ergo unwahr. }
+        wenn ego/zeit >= DAUER_PALETTE { ergo unwahr. }
         ego/zeit = ego/zeit + delta.
-        wenn ego/zeit >= DAUER_THEMA
+        wenn ego/zeit >= DAUER_PALETTE
         {
-            ego/zeit = DAUER_THEMA.
+            ego/zeit = DAUER_PALETTE.
             ego/aktuell = ego/ziel.
             ergo unwahr.
         }
-        e | D32 = Auslaufen(ego/zeit : DAUER_THEMA).
+        e | D32 = Auslaufen(ego/zeit : DAUER_PALETTE).
         für i | 0..TOKEN_ANZAHL
         {
             ego/aktuell/farben[i] = FarbeMischen(ego/von/farben[i]; ego/ziel/farben[i]; e).

@@ -11,8 +11,10 @@ laid-out boxes (the `Kasten` tree) and a few wishes for the host (pointer shape,
 come out. That makes every interaction and layout test deterministic and headless. Drawing, text and the
 components follow in later stages.
 
-A frame follows one cycle: `BeginneEinzelbild`, then your code builds boxes and leaves with ids, then
-`BeendeEinzelbild` lays everything out. Input is checked against the rectangles of the **previous** frame, so a
+A frame is a `mit` block: `mit ui/Einzelbild(…) { … }`. Inside, your code builds boxes and leaves with ids; when
+the block ends (also on an early `ergo` or `raus`) everything is laid out and the wishes for the host are in
+`ui/wünsche`. There is no begin without an end. `BeginneEinzelbild` and `BeendeEinzelbild` are the same thing as
+two calls, for hosts that cannot keep both in one block. Input is checked against the rectangles of the **previous** frame, so a
 click always lands on what the user saw.
 
 ```sss
@@ -34,15 +36,16 @@ Ausführen || () -> G32
     knopf | Kennung = ui/Kennung(»Klick mich##knopf«).
     für i | 0..3
     {
-        ui/BeginneEinzelbild(420,0; 300,0; 1,0; 0,016).
-        klicks | *Klicks = Zustand(&ui; Klicks; ui/Kennung(»klicks«)).
-        mit ui/Spalte({ /innenabstand = 16,0; /quer = /Anfang })
+        mit ui/Einzelbild(420,0; 300,0; 1,0; 0,016)
         {
-            ui/Blatt({ /kennung = knopf; /interaktiv = wahr; /fokussierbar = wahr;
-                       /breite = /Punkt(120,0); /höhe = /Punkt(36,0) }).
-            wenn ui/Interagiere(knopf)/geklickt { klicks/anzahl += 1. }
+            klicks | *Klicks = Zustand(&ui; Klicks; ui/Kennung(»klicks«)).
+            mit ui/Spalte({ /innenabstand = 16,0; /quer = /Anfang })
+            {
+                ui/Blatt({ /kennung = knopf; /interaktiv = wahr; /fokussierbar = wahr;
+                           /breite = /Punkt(120,0); /höhe = /Punkt(36,0) }).
+                wenn ui/Interagiere(knopf)/geklickt { klicks/anzahl += 1. }
+            }
         }
-        ui/BeendeEinzelbild().
         ## the host feeds input between two frames: a click on the button
         ui/MausTaste(/Links; wahr; 30,0; 30,0).
         ui/MausTaste(/Links; unwahr; 30,0; 30,0).
@@ -81,11 +84,11 @@ floating layer at an anchor that flips to the other side and stays inside the vi
 
 ## Palette and motion
 
-`Thema` holds the colors of one mode (`Hell` or `Dunkel`) and one of eight accents, computed in OKLab and faded
+`Palette` holds the colors of one mode (`Hell` or `Dunkel`) and one of eight accents, computed in OKLab and faded
 over 0,32 s when either changes. Components ask for `FarbToken`s, never raw colors. `Übergang` and `Feder` are
 interruptible animations; with reduced motion (`SetzeReduzierteBewegung`) they jump to the end state.
 
-`BeendeEinzelbild` returns the wishes for the host: `weck_in` is the time until the next frame is needed (0 while
+`ui/wünsche` holds the wishes for the host after a frame: `weck_in` is the time until the next frame is needed (0 while
 something animates, negative when the host may sleep until the next event).
 
 The runnable example is `d/beispiel_wieland_kern.sss`.

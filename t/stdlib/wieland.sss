@@ -1,5 +1,5 @@
 ## Prüfprogramm (t/stdlib_prüfungen.c): std/wieland, Stufe 1a (sss-nlc.5)
-## Kern, Zustand, Eingabe, Anordnung und Palette laufen ohne Fenster und ohne GPU.
+## Kern, Zustand, Eingabe, Anordnung und Farbtafel laufen ohne Fenster und ohne GPU.
 
 #lade "std/wieland.sss"
 
@@ -40,7 +40,7 @@ Eine || (a | *Anordnung; breite | D32; höhe | D32)
 }
 
 ## ---------------------------------------------------------------------------
-## Palette
+## Farbtafel
 ## ---------------------------------------------------------------------------
 
 PalettePrüfen || ()
@@ -63,18 +63,18 @@ PalettePrüfen || ()
     annahme(Kontrast(lesbar; Grau(1,0)) >= 4,5).
 
     ## Modi und Akzente
-    hell | Thema = Thema/Neu(/Hell; /Neutral).
-    dunkel | Thema = Thema/Neu(/Dunkel; /Neutral).
+    hell | Palette = Palette/Neu(/Hell; /Neutral).
+    dunkel | Palette = Palette/Neu(/Dunkel; /Neutral).
     annahme(Leuchtdichte(hell/Farbe(/Hintergrund)) > Leuchtdichte(dunkel/Farbe(/Hintergrund))).
     annahme(Kontrast(hell/Farbe(/Vordergrund); hell/Farbe(/Hintergrund)) >= 7,0).
     annahme(Kontrast(dunkel/Farbe(/Vordergrund); dunkel/Farbe(/Hintergrund)) >= 7,0).
     annahme(Kontrast(hell/Farbe(/TextSekundär); hell/Farbe(/Hintergrund)) >= 4,5).
     annahme(Kontrast(dunkel/Farbe(/TextSekundär); dunkel/Farbe(/Hintergrund)) >= 4,5).
-    blau | Thema = Thema/Neu(/Hell; /Blau).
+    blau | Palette = Palette/Neu(/Hell; /Blau).
     annahme(blau/Farbe(/Akzent) == Farbe/Rgb(5; 98; 239)).
     annahme(blau/Farbe(/AkzentVordergrund) == Farbe/Rgb(255; 255; 255)).
     annahme(blau/Farbe(/AkzentLeise)/a == 31).
-    blau_dunkel | Thema = Thema/Neu(/Dunkel; /Blau).
+    blau_dunkel | Palette = Palette/Neu(/Dunkel; /Blau).
     annahme(blau_dunkel/Farbe(/Akzent) == Farbe/Rgb(107; 163; 255)).
     ## alle acht Akzente haben eine eigene Farbe (Neutral ist grau)
     n | N64 = 0.
@@ -85,7 +85,7 @@ PalettePrüfen || ()
             0 => /Neutral. 1 => /Violett. 2 => /Blau. 3 => /Grün.
             4 => /Bernstein. 5 => /Orange. 6 => /Koralle. sonst => /Rosa.
         }.
-        t | Thema = Thema/Neu(/Hell; akz).
+        t | Palette = Palette/Neu(/Hell; akz).
         c | Farbe = t/Farbe(/Akzent).
         wenn akz != /Neutral ∧ ¬(c/r == c/g ∧ c/g == c/b) { n += 1. }
     }
@@ -93,11 +93,11 @@ PalettePrüfen || ()
     ## die erste Datenreihe liegt nahe am Akzentfarbton: bei Blau ist sie blau
     r1 | Farbe = blau/Farbe(/Reihe1).
     annahme(r1/b > r1/r).
-    rosa | Thema = Thema/Neu(/Hell; /Rosa).
+    rosa | Palette = Palette/Neu(/Hell; /Rosa).
     annahme(rosa/Farbe(/Reihe1)/r > rosa/Farbe(/Reihe1)/g).
 
     ## Überblendung in 0,32 s, unterbrechbar; reduzierte Bewegung springt sofort
-    t | Thema = Thema/Neu(/Hell; /Neutral).
+    t | Palette = Palette/Neu(/Hell; /Neutral).
     vorher | Farbe = t/Farbe(/Hintergrund).
     t/SetzeModus(/Dunkel).
     annahme(t/IstÜbergang() ∧ t/Farbe(/Hintergrund) == vorher).
@@ -111,7 +111,7 @@ PalettePrüfen || ()
     annahme(schritte >= 19 ∧ schritte <= 21).
     annahme(mitten != vorher ∧ mitten != t/Farbe(/Hintergrund)).
     annahme(t/Farbe(/Hintergrund) == dunkel/Farbe(/Hintergrund)).
-    t2 | Thema = Thema/Neu(/Hell; /Neutral).
+    t2 | Palette = Palette/Neu(/Hell; /Neutral).
     t2/SetzeReduzierteBewegung(wahr).
     t2/SetzeAkzent(/Violett).
     annahme(¬t2/IstÜbergang() ∧ t2/Farbe(/Akzent) == Farbe/Rgb(119; 71; 255)).
@@ -805,15 +805,16 @@ WünschePrüfen || ()
 {
     ui; fehler |= Wieland/Neu().
     final ui/Freigeben().
-    ui/BeginneEinzelbild(100,0; 100,0; 1,0; 0,016).
-    w | *Wünsche = ui/BeendeEinzelbild().
+    mit ui/Einzelbild(100,0; 100,0; 1,0; 0,016) {}
+    w | *Wünsche = &ui/wünsche.
     annahme(w/weck_in < 0,0 ∧ w/zeiger == /Standard ∧ ¬w/zwischenablage_schreiben).
-    ui/BeginneEinzelbild(100,0; 100,0; 1,0; 0,016).
-    ui/WeckeNach(0,5).
-    ui/WeckeNach(0,8).
-    ui/SetzeZeiger(/Hand).
-    ui/SchreibeZwischenablage(»kopiert«).
-    w = ui/BeendeEinzelbild().
+    mit ui/Einzelbild(100,0; 100,0; 1,0; 0,016)
+    {
+        ui/WeckeNach(0,5).
+        ui/WeckeNach(0,8).
+        ui/SetzeZeiger(/Hand).
+        ui/SchreibeZwischenablage(»kopiert«).
+    }
     annahme(Nahe(w/weck_in; 0,5) ∧ w/zeiger == /Hand ∧ w/zwischenablage_schreiben).
     annahme(ui/ZwischenablageAus() == »kopiert«).
     ui/BeginneEinzelbild(100,0; 100,0; 1,0; 0,016).
@@ -825,7 +826,7 @@ WünschePrüfen || ()
     w = ui/BeendeEinzelbild().
     annahme(Nahe(w/weck_in; 0,0)).
     ## Themenwechsel hält wach, bis er fertig ist
-    ui/thema/SetzeModus(/Dunkel).
+    ui/palette/SetzeModus(/Dunkel).
     n | G32 = 0.
     solange n < 100
     {
@@ -836,7 +837,7 @@ WünschePrüfen || ()
     }
     annahme(n >= 19 ∧ n <= 21).
     ## Reduzierte Bewegung: Annäherung springt
-    ui/thema/SetzeReduzierteBewegung(wahr).
+    ui/palette/SetzeReduzierteBewegung(wahr).
     ui/BeginneEinzelbild(100,0; 100,0; 1,0; 0,016).
     tempo = Annäherung(&ui; ui/Kennung(»b«); 1,0).
     tempo = Annäherung(&ui; ui/Kennung(»b«); 0,0).
@@ -874,6 +875,76 @@ EreignisPrüfen || ()
     ui/BeendeEinzelbild().
 }
 
+## ---------------------------------------------------------------------------
+## Einzelbild als `mit`-Block
+## ---------------------------------------------------------------------------
+
+##* Verlässt den Einzelbild-Block vorzeitig mit `ergo`
+FrühesEnde || (ui | *Wieland) -> G32
+{
+    mit ui/Einzelbild(100,0; 100,0; 1,0; 0,016)
+    {
+        ui/WeckeNach(0,25).
+        ergo 7.
+    }
+    unerreichbar.
+}
+
+EinzelbildRahmenPrüfen || ()
+{
+    ui; fehler |= Wieland/Neu().
+    final ui/Freigeben().
+    k | Kennung = ui/Kennung(»k«).
+    ## normales Ende: der Rahmen schließt das Einzelbild und ordnet an
+    mit ui/Einzelbild(800,0; 600,0; 1,0; 0,016)
+    {
+        annahme(ui/läuft).
+        mit ui/Spalte({ /innenabstand = 10,0; /quer = /Anfang })
+        {
+            ui/Blatt({ /kennung = k; /interaktiv = wahr; /breite = /Punkt(100,0); /höhe = /Punkt(30,0) }).
+        }
+    }
+    annahme(¬ui/läuft).
+    annahme(ui/anordnung/Anzahl() == 2).
+    vorbild | Rechteck = weiche ui/Vorbild(k) { /Etwas(r) => r. /Nichts => {}. }.
+    annahme(IstRechteck(vorbild; 10,0; 10,0; 100,0; 30,0)).
+    ## vorzeitiges Ende mit ergo: Beende läuft trotzdem, die Wünsche stehen in ui/wünsche
+    code | G32 = FrühesEnde(&ui).
+    annahme(code == 7 ∧ ¬ui/läuft).
+    annahme(Nahe(ui/wünsche/weck_in; 0,25)).
+    ## und gleich das nächste Einzelbild ist wieder möglich
+    mit ui/Einzelbild(800,0; 600,0; 1,0; 0,016) {}
+    annahme(ui/wünsche/weck_in < 0,0).
+    ## raus aus einer Schleife über Einzelbilder
+    n | G32 = 0.
+    solange n < 10
+    {
+        mit ui/Einzelbild(800,0; 600,0; 1,0; 0,016)
+        {
+            n += 1.
+            wenn n == 4 { raus. }
+        }
+    }
+    annahme(n == 4 ∧ ¬ui/läuft).
+    ## Hover aus dem vorigen Einzelbild gilt auch im Rahmen (jedes Einzelbild baut alles neu auf)
+    mit ui/Einzelbild(800,0; 600,0; 1,0; 0,016)
+    {
+        mit ui/Spalte({ /innenabstand = 10,0; /quer = /Anfang })
+        {
+            ui/Blatt({ /kennung = k; /interaktiv = wahr; /breite = /Punkt(100,0); /höhe = /Punkt(30,0) }).
+        }
+    }
+    ui/MausBewegt(20,0; 20,0).
+    mit ui/Einzelbild(800,0; 600,0; 1,0; 0,016)
+    {
+        mit ui/Spalte({ /innenabstand = 10,0; /quer = /Anfang })
+        {
+            ui/Blatt({ /kennung = k; /interaktiv = wahr; /breite = /Punkt(100,0); /höhe = /Punkt(30,0) }).
+        }
+        annahme(ui/Interagiere(k)/schwebt).
+    }
+}
+
 Ausführen || () -> G32
 {
     PalettePrüfen().
@@ -888,6 +959,7 @@ Ausführen || () -> G32
     SpeicherPrüfen().
     WünschePrüfen().
     EreignisPrüfen().
+    EinzelbildRahmenPrüfen().
     #ausgabe 1618
     ergo 0.
 }

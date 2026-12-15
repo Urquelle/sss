@@ -106,10 +106,10 @@ Spätere Ausbaustufen ergänzen jeweils eigene Familien-Dateien (z. B. `waehler.
 
 ### 4.1 Einzelbild-Ablauf
 
-Ein Einzelbild folgt exakt dem deterministischen Immediate-Mode-Zyklus:
+Ein Einzelbild folgt exakt dem deterministischen Immediate-Mode-Zyklus. Als lexikalischer Rahmen schreibt man es `mit ui/Einzelbild(breite; höhe; skalierung; delta) { … }`: `Beende` läuft bei jedem Ausstieg (`ergo`, `raus`, `oder_ergo`), und die Wünsche an die Schale stehen danach in `ui/wünsche`. `BeginneEinzelbild`/`BeendeEinzelbild` bleiben als Einzelaufrufe für Aufrufer, die beides nicht in einem Block haben.
 
-1. **`BeginneEinzelbild(größe; skalierung; delta_s)`:**
-   - Zeit fortschreiben, Animationen/Thema-Übergang weiterschalten.
+1. **`BeginneEinzelbild(breite; höhe; skalierung; delta_s)`:**
+   - Zeit fortschreiben, Animationen/Palette-Übergang weiterschalten.
    - Frame-Arena (`Arenawirt`) zurücksetzen — **null Heap-Allokation im stationären Einzelbild**.
    - Trefferliste und Fokus-Reihenfolge des vorigen Einzelbilds aktivieren, Zeiger-Hover bestimmen.
 2. **Aufbau (Nutzer-Code):**

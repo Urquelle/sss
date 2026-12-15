@@ -11,13 +11,15 @@
 ##     ui; fehler |= Wieland/Neu().
 ##     final ui/Freigeben().
 ##     ui/MausBewegt(40,0; 60,0).                      ## Eingaben zwischen den Einzelbildern
-##     ui/BeginneEinzelbild(800,0; 600,0; 1,0; 0,016).
-##     mit ui/Spalte({ /innenabstand = 16,0 })
+##     mit ui/Einzelbild(800,0; 600,0; 1,0; 0,016)
 ##     {
-##         ui/Blatt({ /kennung = ui/Kennung(»ok«); /interaktiv = wahr }).
-##         wenn ui/Interagiere(ui/Kennung(»ok«))/geklickt { … }
+##         mit ui/Spalte({ /innenabstand = 16,0 })
+##         {
+##             ui/Blatt({ /kennung = ui/Kennung(»ok«); /interaktiv = wahr }).
+##             wenn ui/Interagiere(ui/Kennung(»ok«))/geklickt { … }
+##         }
 ##     }
-##     wünsche |= ui/BeendeEinzelbild().
+##     weck |= ui/wünsche/weck_in.
 ##
 ## Hinweis: der typsichere Zustand nutzt die Selbstwahrnehmung zur Laufzeit; mit `--ohne-sw` geht er nicht.
 
@@ -359,6 +361,20 @@ impl StdKern/MitRahmen für Kastenrahmen
     }
 }
 
+##* Ein laufendes Einzelbild; `Beende` ordnet alles an und schließt es ab (`mit ui/Einzelbild(…) { … }`)
+EinzelbildRahmen || schablone
+{
+    ui | *Wieland.
+}
+
+impl StdKern/MitRahmen für EinzelbildRahmen
+{
+    Beende || (*ego)
+    {
+        ego/ui/BeendeEinzelbild().
+    }
+}
+
 ##* Ein Kennungsbereich; `Beende` nimmt ihn vom Stapel
 KennungsRahmen || schablone
 {
@@ -448,7 +464,7 @@ Wieland || schablone
     wirt | Option[*dyn Speicherwirt].
     arena | Einzelbildarena.
     anordnung | Anordnung.
-    thema | Thema.
+    palette | Palette.
     zustände | Tabelle[Kennung; ZustandsEintrag].
     rechtecke | Tabelle[Kennung; RechteckEintrag].
     gc_liste | Liste[Kennung].
@@ -501,7 +517,7 @@ impl Wieland
         wenn f != /KeinFehler { ergo erg; f. }
         erg/arena = a.
         erg/anordnung = Anordnung/Neu(wirt).
-        erg/thema = Thema/Neu().
+        erg/palette = Palette/Neu().
         erg/zustände = Tabelle[Kennung; ZustandsEintrag]/Neu(wirt).
         erg/rechtecke = Tabelle[Kennung; RechteckEintrag]/Neu(wirt).
         erg/gc_liste = Liste[Kennung]/Neu(wirt).
@@ -707,7 +723,23 @@ impl Wieland
     ## Einzelbild
     ## -----------------------------------------------------------------------
 
-    ##* Beginnt ein Einzelbild. `breite` und `höhe` sind physische Pixel, `skalierung` der DPI-Faktor,
+    ##* Ein Einzelbild als lexikalischer Rahmen: `Beende` läuft bei jedem Ausstieg, auch bei `ergo`, `raus`
+    ##* und `oder_ergo`, sodass es kein Beginnen ohne Beenden gibt. Die Wünsche an die Schale stehen danach
+    ##* in `ui/wünsche`.
+    ##*
+    ##*     mit ui/Einzelbild(800,0; 600,0; 1,0; 0,016)
+    ##*     {
+    ##*         mit ui/Spalte({ … }) { … }
+    ##*     }
+    ##*     weck |= ui/wünsche/weck_in.
+    Einzelbild || (*ego; breite | D32; höhe | D32; skalierung | D32; delta | D32) -> EinzelbildRahmen
+    {
+        ego/BeginneEinzelbild(breite; höhe; skalierung; delta).
+        ergo { /ui = ego }.
+    }
+
+    ##* Beginnt ein Einzelbild (die Form ohne Rahmen für Aufrufer, die Aufbau und Abschluss nicht in einem
+    ##* Block haben; sonst `Einzelbild`). `breite` und `höhe` sind physische Pixel, `skalierung` der DPI-Faktor,
     ##* `delta` die Sekunden seit dem vorigen Einzelbild.
     BeginneEinzelbild || (*ego; breite | D32; höhe | D32; skalierung | D32; delta | D32)
     {
@@ -727,7 +759,7 @@ impl Wieland
         ego/wünsche = {}.
         ego/wünsche/weck_in = -1,0.
         ego/zwischenablage_aus/Leeren().
-        wenn ego/thema/Schritt(delta) { ego/animiert = wahr. }
+        wenn ego/palette/Schritt(delta) { ego/animiert = wahr. }
         ego/VerarbeiteEingabe().
     }
 
@@ -1429,7 +1461,7 @@ TextFormat || (ui | *Wieland; format | Text; werte | ..*dyn Formatierbar) -> Tex
 Annäherung || (ui | *Wieland; id | Kennung; ziel | D32; dauer | D32 = DAUER_ZUSTAND) -> D32
 {
     ü | *Übergang = Zustand(ui; Übergang; id).
-    ü/Ziel(ziel; dauer; ui/thema/reduzierte_bewegung).
+    ü/Ziel(ziel; dauer; ui/palette/reduzierte_bewegung).
     wenn ü/Schritt(ui/delta) { ui/Animiert(). }
     ergo ü/wert.
 }
@@ -1440,6 +1472,6 @@ FederZu || (ui | *Wieland; id | Kennung; ziel | D32) -> D32
     f; neu |= ZustandNeu(ui; Feder; id).
     wenn neu { *f = Feder/Federnd(ziel). }
     f/ziel = ziel.
-    wenn f/Schritt(ui/delta; ui/thema/reduzierte_bewegung) { ui/Animiert(). }
+    wenn f/Schritt(ui/delta; ui/palette/reduzierte_bewegung) { ui/Animiert(). }
     ergo f/wert.
 }
