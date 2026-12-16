@@ -709,18 +709,6 @@ impl Wieland
         ergo &ego/ablage.
     }
 
-    ##* Gibt die abgelegten Pfade frei
-    AblageLeeren || (*ego)
-    {
-        für j | 0..ego/ablage/länge
-        {
-            p | *Textwirt = &ego/ablage[N64(j)].
-            p/Freigeben().
-        }
-        ego/ablage/länge = 0.
-        ego/ablage_da = unwahr.
-    }
-
     ##* Eine Fläche, auf die Dateien gelegt werden: gestrichelt wirkt sie im Ruhezustand, hell und mit Akzent, wenn Dateien
     ##* darüber schweben. Die Schale meldet die Ablage mit `Ablegen`. Der Klick bleibt dem Programm (Dateiwähler öffnen).
     Ablagefläche || (*ego; beschriftung | Text; stil | AblageStil = {}) -> AblageErgebnis

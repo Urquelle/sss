@@ -4,7 +4,7 @@
 ##
 ## Der plattformfreie Kern der Sofortdarstellungs-GUI: Einzelbild-Lebenszyklus, Einzelbild-Arena, Kennungen,
 ## typsicherer persistenter Zustand, Eingabe, Treffer- und Fokusprüfung gegen die Rechtecke des vorigen
-## Einzelbilds, Scrollen und Weck-Steuerung. Er kennt weder Fenster noch Grafikeinheit: Eingaben und die
+## Einzelbilds, Blättern und Weck-Steuerung. Er kennt weder Fenster noch Grafikeinheit: Eingaben und die
 ## Zeit kommen von außen herein, heraus kommen die angeordneten Kästen und die Wünsche an die Schale
 ## (Zeigerform, Zwischenablage, Weckzeit). Darum laufen alle Prüfungen ohne Fenster und ohne GPU.
 ##
@@ -175,7 +175,7 @@ Treffer || schablone
     kennung | Kennung.
     sichtbar | Rechteck.
     schicht | N32.
-    interaktiv, fokussierbar, scrollbereich, modal | Bool.
+    interaktiv, fokussierbar, blätterbereich, modal | Bool.
 }
 
 ##* Was die Schale nach einem Einzelbild tun soll
@@ -209,8 +209,8 @@ Interaktion || schablone
     zieh_dx, zieh_dy | D32.
 }
 
-##* Zustand eines Scrollbereichs: Versatz, Größe und Leiste des vorigen Einzelbilds
-Scrollzustand || schablone
+##* Zustand eines Blätterbereichs: Versatz, Größe und Leiste des vorigen Einzelbilds
+Blätterzustand || schablone
 {
     y | D32.
     max | D32.
@@ -222,7 +222,7 @@ Scrollzustand || schablone
     zieh_versatz | D32.
 }
 
-## Breite der Scrollleiste und Rastenweite des Mausrads in Punkten
+## Breite der Blätterleiste und Rastenweite des Mausrads in Punkten
 LEISTE_BREITE || 8,0.
 RAD_SCHRITT || 48,0.
 ## Pixel, ab denen ein gedrückter Zeiger zieht
@@ -407,7 +407,7 @@ Wieland || schablone
     schleier_klick | Bool.
     ##* Die höchste modale Schicht des vorigen Einzelbilds oder `KEIN`
     modale_schicht | N32.
-    ##* Der Scrollbereich, der das Mausrad bekommt
+    ##* Der Blätterbereich, der das Mausrad bekommt
     rad_ziel | Kennung.
     ##* Läuft in jedem `BeendeEinzelbild` vor der Anordnung; die Meldungen hängen sich hier ein, damit ihr Stapel von
     ##* selbst gebaut wird (siehe `Meldung` in `überlagerung.sss`)
@@ -783,6 +783,18 @@ impl Wieland
         ergo ego/zwischenablage_ein/AlsText().
     }
 
+    ##* Gibt die abgelegten Pfade frei
+    AblageLeeren || (*ego)
+    {
+        für j | 0..ego/ablage/länge
+        {
+            p | *Textwirt = &ego/ablage[N64(j)].
+            p/Freigeben().
+        }
+        ego/ablage/länge = 0.
+        ego/ablage_da = unwahr.
+    }
+
     ## -----------------------------------------------------------------------
     ## Eingabeverarbeitung gegen das vorige Einzelbild
     ## -----------------------------------------------------------------------
@@ -888,8 +900,8 @@ impl Wieland
             ego/zieht = unwahr.
         }
 
-        ## Scrollen: Mausrad und gezogene Leiste
-        ego/VerarbeiteScrollen().
+        ## Blättern: Mausrad und gezogene Leiste
+        ego/VerarbeiteBlättern().
 
         ## Tastaturfokus: Tab und Umschalt+Tab (Strg+Tab bleibt für Komponenten wie das Dokumentregister)
         für i | 0..ein/tasten/länge
@@ -918,10 +930,10 @@ impl Wieland
         }
     }
 
-    VerarbeiteScrollen || (*ego)
+    VerarbeiteBlättern || (*ego)
     {
         ein | *Eingabe = &ego/eingabe.
-        ## der innerste Scrollbereich unter dem Zeiger, der noch Platz hat
+        ## der innerste Blätterbereich unter dem Zeiger, der noch Platz hat
         wenn ein/zeiger_da ∧ ein/rad_y != 0,0
         {
             i | N64 = ego/treffer_vorher/länge.
@@ -930,9 +942,9 @@ impl Wieland
                 i -= 1.
                 t | *Treffer = &ego/treffer_vorher[i].
                 wenn ego/modale_schicht != KEIN ∧ t/schicht < ego/modale_schicht { raus. }
-                wenn t/scrollbereich ∧ t/sichtbar/Enthält(ein/x; ein/y)
+                wenn t/blätterbereich ∧ t/sichtbar/Enthält(ein/x; ein/y)
                 {
-                    s | *Scrollzustand = Zustand(ego; Scrollzustand; t/kennung).
+                    s | *Blätterzustand = Zustand(ego; Blätterzustand; t/kennung).
                     wenn s/max > 0,0
                     {
                         ego/rad_ziel = t/kennung.
@@ -946,8 +958,8 @@ impl Wieland
         für i | 0..ego/treffer_vorher/länge
         {
             t | *Treffer = &ego/treffer_vorher[N64(i)].
-            wenn ¬t/scrollbereich { weiter. }
-            s | *Scrollzustand = Zustand(ego; Scrollzustand; t/kennung).
+            wenn ¬t/blätterbereich { weiter. }
+            s | *Blätterzustand = Zustand(ego; Blätterzustand; t/kennung).
             wenn s/max <= 0,0 { s/ziehen = unwahr. weiter. }
             wenn ein/drücke_links > 0 ∧ ein/zeiger_da ∧ s/daumen/Enthält(ein/x; ein/y) ∧ ego/schwebt == 0
             {
@@ -1020,7 +1032,7 @@ impl Wieland
     SammleKnoten || (*ego; i | N32)
     {
         k | *Knoten = ego/anordnung/Hole(i).
-        wenn k/stil/kennung != 0 ∧ (k/stil/interaktiv ∨ k/stil/fokussierbar ∨ k/stil/scrollen ∨ k/stil/modal)
+        wenn k/stil/kennung != 0 ∧ (k/stil/interaktiv ∨ k/stil/fokussierbar ∨ k/stil/blättern ∨ k/stil/modal)
         {
             t | Treffer = {
                 /kennung = k/stil/kennung;
@@ -1028,7 +1040,7 @@ impl Wieland
                 /schicht = k/schicht;
                 /interaktiv = k/stil/interaktiv;
                 /fokussierbar = k/stil/fokussierbar;
-                /scrollbereich = k/stil/scrollen;
+                /blätterbereich = k/stil/blättern;
                 /modal = k/stil/modal
             }.
             ego/treffer/Anhängen(t).
@@ -1041,7 +1053,7 @@ impl Wieland
         }
     }
 
-    ##* Merkt die Rechtecke aller Knoten mit Kennung für das nächste Einzelbild und führt den Scrollzustand nach
+    ##* Merkt die Rechtecke aller Knoten mit Kennung für das nächste Einzelbild und führt den Blätterzustand nach
     SammleRechteck || (*ego)
     {
         a | *Anordnung = &ego/anordnung.
@@ -1053,11 +1065,11 @@ impl Wieland
             e/rechteck = k/rechteck.
             e/sichtbar = k/sichtbar.
             e/zuletzt = ego/einzelbild.
-            wenn k/stil/scrollen
+            wenn k/stil/blättern
             {
-                s | *Scrollzustand = Zustand(ego; Scrollzustand; k/stil/kennung).
-                s/y = k/scroll_ist.
-                s/max = k/scroll_max.
+                s | *Blätterzustand = Zustand(ego; Blätterzustand; k/stil/kennung).
+                s/y = k/blättern_ist.
+                s/max = k/blättern_max.
                 s/sicht_h = Größte(k/rechteck/höhe - k/rand_innen/oben - k/rand_innen/unten; 0,0).
                 s/inhalt_h = k/inhalt_h.
                 ## Leiste am rechten Rand der sichtbaren Fläche, Daumen im Verhältnis von Sicht zu Inhalt
@@ -1190,17 +1202,17 @@ impl Wieland
     }
 
     ## -----------------------------------------------------------------------
-    ## Scrollen von außen
+    ## Blättern von außen
     ## -----------------------------------------------------------------------
 
-    ##* Setzt den Versatz eines Scrollbereichs (wirkt im nächsten Aufbau, begrenzt auf den Bereich)
-    ScrolleZu || (*ego; kennung | Kennung; y | D32)
+    ##* Setzt den Versatz eines Blätterbereichs (wirkt im nächsten Aufbau, begrenzt auf den Bereich)
+    BlätterZu || (*ego; kennung | Kennung; y | D32)
     {
-        s | *Scrollzustand = Zustand(ego; Scrollzustand; kennung).
+        s | *Blätterzustand = Zustand(ego; Blätterzustand; kennung).
         s/y = Größte(y; 0,0).
     }
 
-    ##* Scrollt gerade so weit, dass `kind` im Scrollbereich zu sehen ist (gegen die Rechtecke des vorigen Einzelbilds)
+    ##* Blättert gerade so weit, dass `kind` im Blätterbereich zu sehen ist (gegen die Rechtecke des vorigen Einzelbilds)
     MacheSichtbar || (*ego; bereich | Kennung; kind | Kennung)
     {
         weiche ego/Vorbild(bereich)
@@ -1211,7 +1223,7 @@ impl Wieland
                 {
                     /Etwas(k) =>
                     {
-                        s | *Scrollzustand = Zustand(ego; Scrollzustand; bereich).
+                        s | *Blätterzustand = Zustand(ego; Blätterzustand; bereich).
                         wenn k/y < b/y { s/y = Größte(s/y - (b/y - k/y); 0,0). }
                         sonst wenn k/y + k/höhe > b/y + b/höhe { s/y = s/y + (k/y + k/höhe - b/y - b/höhe). }
                     }
@@ -1261,14 +1273,15 @@ impl Wieland
         ergo ego/Kasten(s).
     }
 
-    ##* Ein senkrecht scrollbarer Bereich; er füllt den Restplatz, solange keine Höhe gesetzt ist
-    Scrollbereich || (*ego; kennung | Kennung; stil | Kastenstil = {}) -> Kastenrahmen
+    ##* Ein senkrechter Bereich mit Inhalt zum Durchblättern; er füllt den Restplatz,
+    ##* solange keine Höhe gesetzt ist
+    Blätterbereich || (*ego; kennung | Kennung; stil | Kastenstil = {}) -> Kastenrahmen
     {
         s | Kastenstil = stil.
         s/art = /Spalte.
-        s/scrollen = wahr.
+        s/blättern = wahr.
         s/kennung = kennung.
-        s/scroll_y = Zustand(ego; Scrollzustand; kennung)/y.
+        s/blättern_y = Zustand(ego; Blätterzustand; kennung)/y.
         ergo ego/Kasten(s).
     }
 
@@ -1292,7 +1305,7 @@ impl Wieland
     ## -----------------------------------------------------------------------
 
     ##* Wandelt den angeordneten Baum in die `Zeichenliste` um: je Kasten Schatten, Füllung und Rahmen (`dekor`), dann
-    ##* der Inhalt (`maler`), dann die Kinder (beschnitten, wo die Kasten es verlangt) und die Scrollleiste; zuerst der
+    ##* der Inhalt (`maler`), dann die Kinder (beschnitten, wo die Kasten es verlangt) und die Blätterleiste; zuerst der
     ##* Haupt-Baum, dann die schwebenden Ebenen in Aufbaureihenfolge
     Male || (*ego)
     {
@@ -1325,7 +1338,7 @@ impl Wieland
             }
             /Nichts => {}
         }
-        beschnitten | Bool = k/stil/beschneiden ∨ k/stil/scrollen.
+        beschnitten | Bool = k/stil/beschneiden ∨ k/stil/blättern.
         wenn beschnitten { z/SchiebeSchnitt(r). }
         c | N32 = k/erstes.
         solange c != KEIN
@@ -1334,13 +1347,13 @@ impl Wieland
             c = ego/anordnung/Hole(c)/nächstes.
         }
         wenn beschnitten { z/PopSchnitt(). }
-        wenn k/stil/scrollen ∧ k/scroll_max > 0,0 ∧ k/inhalt_h > 0,0
+        wenn k/stil/blättern ∧ k/blättern_max > 0,0 ∧ k/inhalt_h > 0,0
         {
             ego/MaleLeiste(k).
         }
     }
 
-    ## Die Scrollleiste am rechten Rand des Scrollbereichs: ein schmaler Daumen, beim Ziehen kräftiger
+    ## Die Blätterleiste am rechten Rand des Blätterbereichs: ein schmaler Daumen, beim Ziehen kräftiger
     MaleLeiste || (*ego; k | *Knoten)
     {
         z | *Zeichner = &ego/zeichner.
@@ -1349,12 +1362,12 @@ impl Wieland
         dh | D32 = Größte(v/höhe * sicht_h : k/inhalt_h; 24,0).
         dh = Kleinste(dh; v/höhe).
         breite | D32 = 4,0.
-        s | *Scrollzustand = Zustand(ego; Scrollzustand; k/stil/kennung).
+        s | *Blätterzustand = Zustand(ego; Blätterzustand; k/stil/kennung).
         farbe | Farbe = ego/palette/Farbe(/RahmenStark).
         wenn s/ziehen { farbe = ego/palette/Farbe(/TextGedämpft). }
         daumen | Rechteck = {
             /x = v/x + v/breite - LEISTE_BREITE * 0,5 - breite * 0,5;
-            /y = v/y + (v/höhe - dh) * k/scroll_ist : k/scroll_max;
+            /y = v/y + (v/höhe - dh) * k/blättern_ist : k/blättern_max;
             /breite = breite; /höhe = dh
         }.
         z/RundRechteck(daumen; breite * 0,5; farbe).

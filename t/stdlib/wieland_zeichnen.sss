@@ -728,12 +728,12 @@ EinzelbildPrüfen || ()
     }
     annahme(rot > 100).
 
-    ## Schwebende Ebene, Scrollbereich und beschnittene Kasten: es entstehen Befehle mit Schnittbereich
+    ## Schwebende Ebene, Blätterbereich und beschnittene Kasten: es entstehen Befehle mit Schnittbereich
     mit ui/Einzelbild(D32(BREITE); D32(HÖHE); 1,0; 0,016)
     {
         mit ui/Spalte({ /breite = /Füllen; /höhe = /Füllen })
         {
-            mit ui/Scrollbereich(ui/Kennung(»liste«); { /höhe = /Punkt(30,0); /breite = /Füllen })
+            mit ui/Blätterbereich(ui/Kennung(»liste«); { /höhe = /Punkt(30,0); /breite = /Füllen })
             {
                 für i | 0..8
                 {
@@ -750,7 +750,7 @@ EinzelbildPrüfen || ()
     ## Von den acht Blättern ist ein Teil abgeschnitten, nicht gezeichnet
     annahme(l2/befehle/länge >= 1).
     annahme(l2/befehle[0]/bereich/höhe <= 30).
-    ## Die Scrollleiste: das letzte Viereck ist ihr Daumen
+    ## Die Blätterleiste: das letzte Viereck ist ihr Daumen
     daumen | ZeichenEcke = l2/ecken[l2/ecken/länge - 1].
     annahme(Nahe(daumen/modus; MODUS_RUNDRECHTECK; 0,001)).
     annahme(daumen/hb < 3,0).

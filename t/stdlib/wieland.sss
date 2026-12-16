@@ -305,33 +305,33 @@ AnordnungPrüfen || ()
     annahme(IstRechteck(Fläche(&a; k[0]); 10,0; 10,0; 50,0; 20,0)).
     annahme(IstRechteck(Fläche(&a; k[1]); 70,0; 0,0; 130,0; 20,0)).
 
-    ## Scrollbereich: Inhalt 200, Sicht 100, Versatz 30
+    ## Blätterbereich: Inhalt 200, Sicht 100, Versatz 30
     Eine(&a; 100,0; 300,0).
-    sb | N32 = a/Öffne({ /art = /Spalte; /scrollen = wahr; /höhe = /Punkt(100,0); /scroll_y = 30,0; /quer = /Anfang }).
+    sb | N32 = a/Öffne({ /art = /Spalte; /blättern = wahr; /höhe = /Punkt(100,0); /blättern_y = 30,0; /quer = /Anfang }).
     für i | 0..5 { k[i] = a/Blatt({ /breite = /Punkt(40,0); /höhe = /Punkt(40,0) }). }
     a/Schließe().
     a/Berechne().
-    annahme(Nahe(a/Hole(sb)/scroll_max; 100,0) ∧ Nahe(a/Hole(sb)/scroll_ist; 30,0)).
+    annahme(Nahe(a/Hole(sb)/blättern_max; 100,0) ∧ Nahe(a/Hole(sb)/blättern_ist; 30,0)).
     annahme(Nahe(Fläche(&a; k[0])/y; -30,0) ∧ Nahe(Fläche(&a; k[1])/y; 10,0)).
     ## Beschnitten: das erste Kind ist nur zum Teil sichtbar, das letzte gar nicht
     annahme(Nahe(a/Hole(k[0])/sichtbar/höhe; 10,0) ∧ a/Hole(k[4])/sichtbar/IstLeer()).
     ## der Versatz wird begrenzt
     Eine(&a; 100,0; 300,0).
-    sb = a/Öffne({ /art = /Spalte; /scrollen = wahr; /höhe = /Punkt(100,0); /scroll_y = 900,0 }).
+    sb = a/Öffne({ /art = /Spalte; /blättern = wahr; /höhe = /Punkt(100,0); /blättern_y = 900,0 }).
     für i | 0..5 { k[i] = a/Blatt({ /höhe = /Punkt(40,0) }). }
     a/Schließe().
     a/Berechne().
-    annahme(Nahe(a/Hole(sb)/scroll_ist; 100,0)).
-    ## ohne gesetzte Höhe füllt der Scrollbereich den Restplatz
+    annahme(Nahe(a/Hole(sb)/blättern_ist; 100,0)).
+    ## ohne gesetzte Höhe füllt der Blätterbereich den Restplatz
     Eine(&a; 100,0; 300,0).
     a/Öffne({ /art = /Spalte }).
     a/Blatt({ /höhe = /Punkt(50,0) }).
-    sb = a/Öffne({ /art = /Spalte; /scrollen = wahr }).
+    sb = a/Öffne({ /art = /Spalte; /blättern = wahr }).
     a/Blatt({ /höhe = /Punkt(500,0) }).
     a/Schließe().
     a/Schließe().
     a/Berechne().
-    annahme(IstRechteck(Fläche(&a; sb); 0,0; 50,0; 100,0; 250,0) ∧ Nahe(a/Hole(sb)/scroll_max; 250,0)).
+    annahme(IstRechteck(Fläche(&a; sb); 0,0; 50,0; 100,0; 250,0) ∧ Nahe(a/Hole(sb)/blättern_max; 250,0)).
 
     ## Stapel: Kinder übereinander, zentriert mit Mitte
     Eine(&a; 200,0; 100,0).
@@ -374,7 +374,7 @@ AnordnungPrüfen || ()
 }
 
 ## ---------------------------------------------------------------------------
-## Einzelbild, Eingabe, Fokus und Scrollen
+## Einzelbild, Eingabe, Fokus und Blättern
 ## ---------------------------------------------------------------------------
 
 ##* Beginnt ein Einzelbild mit einem Knopf bei (10, 10) der Größe 100 mal 30; jedes Einzelbild baut alles neu auf
@@ -592,7 +592,7 @@ ModalPrüfen || ()
     ui/BeendeEinzelbild().
 }
 
-ScrollenPrüfen || ()
+BlätternPrüfen || ()
 {
     ui; fehler |= Wieland/Neu().
     final ui/Freigeben().
@@ -603,7 +603,7 @@ ScrollenPrüfen || ()
     für durchgang | 0..7
     {
         ui/BeginneEinzelbild(200,0; 200,0; 1,0; 0,016).
-        mit ui/Scrollbereich(bereich; { /höhe = /Punkt(100,0); /quer = /Anfang })
+        mit ui/Blätterbereich(bereich; { /höhe = /Punkt(100,0); /quer = /Anfang })
         {
             für i | 0..10
             {
@@ -612,17 +612,17 @@ ScrollenPrüfen || ()
         }
         ui/BeendeEinzelbild().
         k | *Knoten = ui/anordnung/Hole(0).
-        s | *Scrollzustand = Zustand(&ui; Scrollzustand; bereich).
+        s | *Blätterzustand = Zustand(&ui; Blätterzustand; bereich).
         weiche durchgang
         {
-            0 => { annahme(Nahe(k/scroll_max; 300,0) ∧ Nahe(k/scroll_ist; 0,0)). }
-            1 => { annahme(Nahe(k/scroll_ist; 0,0)). }
+            0 => { annahme(Nahe(k/blättern_max; 300,0) ∧ Nahe(k/blättern_ist; 0,0)). }
+            1 => { annahme(Nahe(k/blättern_ist; 0,0)). }
             ## Rad vom Benutzer weg (dy < 0 ist zu ihm hin): eine Raste = 48 Punkte nach unten
-            2 => { annahme(Nahe(k/scroll_ist; 48,0)). }
-            3 => { annahme(Nahe(k/scroll_ist; 0,0)). }
-            4 => { annahme(Nahe(k/scroll_ist; 0,0)). }
-            5 => { annahme(Nahe(k/scroll_ist; 150,0)). }
-            6 => { annahme(Nahe(k/scroll_ist; 150,0) ∧ s/daumen/höhe >= 24,0 ∧ s/leiste/höhe == 100,0). }
+            2 => { annahme(Nahe(k/blättern_ist; 48,0)). }
+            3 => { annahme(Nahe(k/blättern_ist; 0,0)). }
+            4 => { annahme(Nahe(k/blättern_ist; 0,0)). }
+            5 => { annahme(Nahe(k/blättern_ist; 150,0)). }
+            6 => { annahme(Nahe(k/blättern_ist; 150,0) ∧ s/daumen/höhe >= 24,0 ∧ s/leiste/höhe == 100,0). }
             sonst => {}
         }
         weiche durchgang
@@ -631,7 +631,7 @@ ScrollenPrüfen || ()
             1 => { ui/MausRad(0,0; -1,0). }
             2 => { ui/MausRad(0,0; 1,0). }
             3 => { ui/MausRad(0,0; 5,0). }
-            4 => { ui/ScrolleZu(bereich; 150,0). }
+            4 => { ui/BlätterZu(bereich; 150,0). }
             sonst => {}
         }
     }
@@ -644,12 +644,12 @@ ScrollenPrüfen || ()
     ## MacheSichtbar: Zeile 9 (y 360..400) in die Sicht holen
     ui/MacheSichtbar(bereich; zeilen[9]).
     ui/BeginneEinzelbild(200,0; 200,0; 1,0; 0,016).
-    mit ui/Scrollbereich(bereich; { /höhe = /Punkt(100,0); /quer = /Anfang })
+    mit ui/Blätterbereich(bereich; { /höhe = /Punkt(100,0); /quer = /Anfang })
     {
         für i | 0..10 { ui/Blatt({ /kennung = zeilen[i]; /breite = /Punkt(80,0); /höhe = /Punkt(40,0) }). }
     }
     ui/BeendeEinzelbild().
-    annahme(Nahe(ui/anordnung/Hole(0)/scroll_ist; 300,0)).
+    annahme(Nahe(ui/anordnung/Hole(0)/blättern_ist; 300,0)).
 }
 
 TeilerPrüfen || ()
@@ -773,7 +773,7 @@ SpeicherPrüfen || ()
             ui/BeginneEinzelbild(300,0; 300,0; 1,0; 0,016).
             mit ui/Spalte({ /innenabstand = 8,0; /abstand = 4,0 })
             {
-                mit ui/Scrollbereich(bereich; { /höhe = /Punkt(100,0) })
+                mit ui/Blätterbereich(bereich; { /höhe = /Punkt(100,0) })
                 {
                     für i | 0..20
                     {
@@ -953,7 +953,7 @@ Ausführen || () -> G32
     EingabePrüfen().
     TabulatorPrüfen().
     ModalPrüfen().
-    ScrollenPrüfen().
+    BlätternPrüfen().
     TeilerPrüfen().
     ZustandPrüfen().
     SpeicherPrüfen().

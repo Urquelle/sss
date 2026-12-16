@@ -5,7 +5,7 @@
 ## Ein einzeiliges Textfeld, das einen `Textwirt` des Programms bearbeitet: Cursor, Auswahl mit Maus und Tastatur
 ## (Umschalt, Ziehen, Doppelklick wählt ein Wort), Pos1/Ende, Strg+Pfeile springen wortweise, Rücktaste und Entfernen,
 ## Strg+A/C/X/V (Zwischenablage über die Wünsche an die Schale) und Strg+Z/Y (Rückgängig/Wiederholen). Der Text
-## scrollt waagerecht mit dem Cursor; ein Passwortfeld zeigt Punkte statt der Zeichen und lässt nichts kopieren.
+## blättert waagerecht mit dem Cursor; ein Passwortfeld zeigt Punkte statt der Zeichen und lässt nichts kopieren.
 ##
 ##     name | Textwirt = Textwirt/Neu().
 ##     ergebnis | TextfeldErgebnis = ui/Textfeld(»Name##name«; &name; { /platzhalter = »Dein Name« }).
@@ -93,9 +93,9 @@ TextfeldZustand || schablone
     ##* Byte vor dem Cursor und die andere Seite der Auswahl (gleich: keine Auswahl)
     cursor, anker | N64.
     ##* Wie weit der Text nach links (Textbereich: nach oben) geschoben ist, in Punkten
-    scroll | D32.
+    blätter_stelle | D32.
     ##* Textbereich: die Spalte, in der Hoch und Runter bleiben wollen, in Punkten; sie gilt, solange der Cursor bei
-    ##* `wunsch_cursor` steht. `letzter` ist der Cursor beim letzten Zeichnen (der Bereich scrollt, wenn er sich bewegt).
+    ##* `wunsch_cursor` steht. `letzter` ist der Cursor beim letzten Zeichnen (der Bereich blättert, wenn er sich bewegt).
     wunsch_x | D32.
     wunsch_cursor, letzter | N64.
     ##* Zeit der letzten Eingabe; von hier aus blinkt der Cursor
@@ -115,7 +115,7 @@ RÜCKGÄNGIG_MAX || 100.
 ##* So lange wartet ein Einfügen auf die Zwischenablage, in Sekunden
 EINFÜGEN_WARTEZEIT || 2,0.
 
-##* Das Textfeld als Blatt: Auswahl, Text und Cursor im Zeichen-Durchgang, mit Scrollen zum Cursor
+##* Das Textfeld als Blatt: Auswahl, Text und Cursor im Zeichen-Durchgang, mit Blättern zum Cursor
 TextfeldInhalt || schablone
 {
     satz | *Schriftsatz.
@@ -136,8 +136,8 @@ impl Maler für TextfeldInhalt
         *; lh |= ego/satz/Maß(»Ag«; &ego/stil; ego/skalierung).
         gesamt; * |= ego/satz/Maß(ego/anzeige; &ego/stil; ego/skalierung).
         cx; *; * |= ego/satz/StelleVonZeichen(ego/anzeige; &ego/stil; ego/skalierung; 0,0; ego/cursor).
-        ## der Text scrollt, bis der Cursor zu sehen ist
-        sc | D32 = ego/z/scroll.
+        ## der Text blättert, bis der Cursor zu sehen ist
+        sc | D32 = ego/z/blätter_stelle.
         wenn gesamt + 2,0 <= rechteck/breite { sc = 0,0. }
         sonst
         {
@@ -145,7 +145,7 @@ impl Maler für TextfeldInhalt
             wenn cx - sc < 0,0 { sc = cx. }
             sc = Klemme(sc; 0,0; gesamt - rechteck/breite + 2,0).
         }
-        ego/z/scroll = sc.
+        ego/z/blätter_stelle = sc.
         oben | D32 = rechteck/y + (rechteck/höhe - lh) * 0,5.
         mit zeichner/Beschneide(rechteck)
         {
@@ -368,7 +368,7 @@ impl Wieland
         {
             /Etwas(r) =>
             {
-                x | D32 = ego/MausX() - r/x + z/scroll.
+                x | D32 = ego/MausX() - r/x + z/blätter_stelle.
                 idx | N64 = ego/Schriften()/ZeichenAnStelle(anzeige; ts; ego/skalierung; 0,0; x; 0,0).
                 wenn passwort { ergo ByteStelle(text; idx : 3). }
                 ergo idx.

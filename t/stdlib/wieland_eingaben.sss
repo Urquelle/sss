@@ -284,7 +284,7 @@ TextbereichPrüfen || (ui | *Wieland)
     Drücke(ui; /A; wahr).
     NotizBild(ui; &n).
     annahme(z/anker == 0 ∧ z/cursor == 5).
-    ## lange Texte brechen um und scrollen mit dem Cursor
+    ## lange Texte brechen um und blättern mit dem Cursor
     Drücke(ui; /Entfernen).
     für j | 0..8
     {
@@ -293,18 +293,18 @@ TextbereichPrüfen || (ui | *Wieland)
     }
     NotizBild(ui; &n).
     NotizBild(ui; &n).
-    annahme(z/scroll > 0,0).
-    ## Strg+Pos1 geht an den Anfang des Texts, der Bereich scrollt zurück
+    annahme(z/blätter_stelle > 0,0).
+    ## Strg+Pos1 geht an den Anfang des Texts, der Bereich blättert zurück
     Drücke(ui; /Pos1; wahr).
     NotizBild(ui; &n).
     NotizBild(ui; &n).
-    annahme(z/cursor == 0 ∧ Nahe(z/scroll; 0,0; 0,01)).
-    ## das Mausrad scrollt, ohne den Cursor zu bewegen
+    annahme(z/cursor == 0 ∧ Nahe(z/blätter_stelle; 0,0; 0,01)).
+    ## das Mausrad blättert, ohne den Cursor zu bewegen
     ui/MausBewegt(feld/x + 20,0; feld/y + 20,0).
     ui/MausRad(0,0; -1,0).
     NotizBild(ui; &n).
     NotizBild(ui; &n).
-    annahme(z/scroll > 0,0 ∧ z/cursor == 0).
+    annahme(z/blätter_stelle > 0,0 ∧ z/cursor == 0).
     ## deaktiviert nimmt nichts an
     f2 | Textwirt = Textwirt/Neu().
     final f2/Freigeben().

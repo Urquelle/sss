@@ -159,9 +159,9 @@ Kastenstil || schablone
     ##* Raster: feste Spaltenzahl oder, wenn 0, so viele Spalten wie mit `min_spaltenbreite` passen
     spalten | N32.
     min_spaltenbreite | D32.
-    ##* Senkrecht scrollbar; füllt standardmäßig den Restplatz. `scroll_y` ist der Versatz des Zustands.
-    scrollen | Bool.
-    scroll_y | D32.
+    ##* Senkrecht blätterbar; füllt standardmäßig den Restplatz. `blättern_y` ist der Versatz des Zustands.
+    blättern | Bool.
+    blättern_y | D32.
     ##* Kinder auf die eigene Fläche beschneiden
     beschneiden | Bool.
     richtung | Richtung.
@@ -202,11 +202,11 @@ Knoten || schablone
     sichtbar | Rechteck.
     ## Messwerte
     pref_b, min_b, pref_h, min_h | D32.
-    ##* Natürliche Höhe des Inhalts (ohne Innenabstand); bei Scrollbereichen die gesamte Inhaltshöhe
+    ##* Natürliche Höhe des Inhalts (ohne Innenabstand); bei Blätterbereichen die gesamte Inhaltshöhe
     inhalt_h | D32.
-    ##* Ergebnis eines Scrollbereichs: größter Versatz und der wirklich angewandte
-    scroll_max | D32.
-    scroll_ist | D32.
+    ##* Ergebnis eines Blätterbereichs: größter Versatz und der wirklich angewandte
+    blättern_max | D32.
+    blättern_ist | D32.
     ## Innen- und Außenränder, die Summe aus Abstand rundum und je Seite
     rand_innen | Ränder.
     rand_außen | Ränder.
@@ -394,11 +394,11 @@ MaßWert || (m | Maß) -> D32
     }.
 }
 
-##* Die Größenvorgabe; ein Scrollbereich mit passender Höhe füllt den Restplatz
+##* Die Größenvorgabe; ein Blätterbereich mit passender Höhe füllt den Restplatz
 MaßAchse || (k | *Knoten; w | Bool) -> Maß
 {
     wenn w { ergo k/stil/breite. }
-    wenn k/stil/scrollen ∧ MaßArt(k/stil/höhe) == 0 { ergo /Füllen. }
+    wenn k/stil/blättern ∧ MaßArt(k/stil/höhe) == 0 { ergo /Füllen. }
     ergo k/stil/höhe.
 }
 
@@ -920,7 +920,7 @@ MissHöhe || (a | *Anordnung; i | N32)
     k/inhalt_h = pref.
     pref += k/rand_innen/oben + k/rand_innen/unten.
     kleinste | D32 = pref.
-    wenn k/stil/scrollen { kleinste = k/rand_innen/oben + k/rand_innen/unten. }
+    wenn k/stil/blättern { kleinste = k/rand_innen/oben + k/rand_innen/unten. }
     weiche k/stil/höhe
     {
         /Punkt(v) => { pref = v. kleinste = v. }
@@ -992,25 +992,25 @@ LöseHöhen || (a | *Anordnung; i | N32)
     k | *Knoten = a/Hole(i).
     innen_b | D32 = Größte(k/rechteck/breite - k/rand_innen/anfang - k/rand_innen/ende; 0,0).
     innen_h | D32 = Größte(k/rechteck/höhe - k/rand_innen/oben - k/rand_innen/unten; 0,0).
-    layout_h | D32 = innen_h.
-    k/scroll_max = 0,0.
-    k/scroll_ist = 0,0.
-    wenn k/stil/scrollen
+    anordnung_h | D32 = innen_h.
+    k/blättern_max = 0,0.
+    k/blättern_ist = 0,0.
+    wenn k/stil/blättern
     {
-        layout_h = Größte(innen_h; k/inhalt_h).
-        k/scroll_max = Größte(k/inhalt_h - innen_h; 0,0).
-        k/scroll_ist = Klemme(k/stil/scroll_y; 0,0; k/scroll_max).
+        anordnung_h = Größte(innen_h; k/inhalt_h).
+        k/blättern_max = Größte(k/inhalt_h - innen_h; 0,0).
+        k/blättern_ist = Klemme(k/stil/blättern_y; 0,0; k/blättern_max).
     }
     x0 | D32 = k/rechteck/x + k/rand_innen/anfang.
-    y0 | D32 = k/rechteck/y + k/rand_innen/oben - k/scroll_ist.
+    y0 | D32 = k/rechteck/y + k/rand_innen/oben - k/blättern_ist.
     wenn k/kinder > 0
     {
         weiche k/stil/art
         {
             /Spalte =>
             {
-                Verteile(a; k/stil/abstand; k/erstes; N64(k/kinder); layout_h; unwahr; ¬k/stil/scrollen).
-                PlatziereReihe(a; k; k/erstes; N64(k/kinder); unwahr; y0; x0; layout_h; innen_b).
+                Verteile(a; k/stil/abstand; k/erstes; N64(k/kinder); anordnung_h; unwahr; ¬k/stil/blättern).
+                PlatziereReihe(a; k; k/erstes; N64(k/kinder); unwahr; y0; x0; anordnung_h; innen_b).
             }
             /Zeile =>
             {
@@ -1057,10 +1057,10 @@ LöseHöhen || (a | *Anordnung; i | N32)
                     solange c != KEIN
                     {
                         ch | *Knoten = a/Hole(c).
-                        ch/rechteck/höhe = QuerGröße(ch; unwahr; layout_h; WirksameQuerlage(k; ch)).
+                        ch/rechteck/höhe = QuerGröße(ch; unwahr; anordnung_h; WirksameQuerlage(k; ch)).
                         c = ch/nächstes.
                     }
-                    PlatziereReihe(a; k; k/erstes; N64(k/kinder); wahr; x0; y0; innen_b; layout_h).
+                    PlatziereReihe(a; k; k/erstes; N64(k/kinder); wahr; x0; y0; innen_b; anordnung_h).
                 }
             }
             /Stapel =>
@@ -1070,7 +1070,7 @@ LöseHöhen || (a | *Anordnung; i | N32)
                 {
                     ch | *Knoten = a/Hole(c).
                     lage | Querlage = WirksameQuerlage(k; ch).
-                    ch/rechteck/höhe = QuerGröße(ch; unwahr; layout_h; lage).
+                    ch/rechteck/höhe = QuerGröße(ch; unwahr; anordnung_h; lage).
                     ## waagerecht richtet `haupt` aus, senkrecht `quer`
                     dx | D32 = 0,0.
                     außen_b | D32 = ch/rechteck/breite + RandAchse(ch; wahr).
@@ -1085,8 +1085,8 @@ LöseHöhen || (a | *Anordnung; i | N32)
                     außen_h | D32 = ch/rechteck/höhe + RandAchse(ch; unwahr).
                     weiche lage
                     {
-                        /Mitte => { dy = (layout_h - außen_h) : 2,0. }
-                        /Ende => { dy = layout_h - außen_h. }
+                        /Mitte => { dy = (anordnung_h - außen_h) : 2,0. }
+                        /Ende => { dy = anordnung_h - außen_h. }
                         sonst => {}
                     }
                     wenn dy < 0,0 { dy = 0,0. }
@@ -1221,7 +1221,7 @@ Beschneide || (a | *Anordnung; i | N32; klip | Rechteck)
     k | *Knoten = a/Hole(i).
     k/sichtbar = k/rechteck/Schnitt(klip).
     für_kinder | Rechteck = klip.
-    wenn k/stil/beschneiden ∨ k/stil/scrollen { für_kinder = k/sichtbar. }
+    wenn k/stil/beschneiden ∨ k/stil/blättern { für_kinder = k/sichtbar. }
     c | N32 = k/erstes.
     solange c != KEIN
     {

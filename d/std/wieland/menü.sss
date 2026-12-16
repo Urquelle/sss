@@ -179,7 +179,7 @@ BefehlspalettenStil || schablone
     ##* Breite in Punkten (0: 560)
     breite | D32.
     platzhalter | Text.
-    ##* So viele Zeilen sind ohne Scrollen zu sehen (0: 8)
+    ##* So viele Zeilen sind ohne Blättern zu sehen (0: 8)
     max_zeilen | N32.
     ##* Steht da, wenn nichts passt (leer: »Keine Treffer«)
     leer_text | Text.
@@ -838,7 +838,7 @@ impl Wieland
                 sonst
                 {
                     sicht_h | D32 = Kleinste(inhalt_h; D32(zeilen) * zeile).
-                    mit ego/Scrollbereich(liste_id; { /höhe = /Punkt(sicht_h); /breite = /Füllen })
+                    mit ego/Blätterbereich(liste_id; { /höhe = /Punkt(sicht_h); /breite = /Füllen })
                     {
                         vorige = »«.
                         für n | 0..treffer/länge

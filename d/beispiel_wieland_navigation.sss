@@ -169,7 +169,7 @@ Seitenleiste || (ui | *Wieland; n | *Notizen)
 Inhalt || (ui | *Wieland; n | *Notizen)
 {
     seiten | [4]Text = { »Alle«; »Favoriten«; »Archiv«; »Einstellungen« }.
-    mit ui/Scrollbereich(ui/Kennung(»inhalt##scroll«); { /breite = /Füllen; /innenabstand = 20,0; /abstand = 12,0; /quer = /Dehnen })
+    mit ui/Blätterbereich(ui/Kennung(»inhalt##blättern«); { /breite = /Füllen; /innenabstand = 20,0; /abstand = 12,0; /quer = /Dehnen })
     {
         pfad | [3]Text = { »Start«; »Notizen«; seiten[N64(n/seite)] }.
         wenn ui/Brotkrumen(»pfad«; pfad) >= 0 { n/seite = 0. }

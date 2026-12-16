@@ -119,7 +119,7 @@ SchubladenZustand || schablone
     fokus_vorher | Kennung.
 }
 
-##* Eine sichtbare Schublade; `Beende` schließt ihren Scrollbereich und ihren Kasten
+##* Eine sichtbare Schublade; `Beende` schließt ihren Blätterbereich und ihren Kasten
 SchubladenRahmen || schablone
 {
     ui | *Wieland.
@@ -137,7 +137,7 @@ impl StdKern/MitRahmen für SchubladenRahmen
 impl Wieland
 {
     ##* Eine Fläche, die vom Rand hereinfährt, solange `offen` wahr ist: Titel (die Beschriftung bis `##`), Kreuz und ein
-    ##* scrollbarer Inhalt, dahinter ein Schleier. Modal: Tab bleibt in ihr; Escape, ein Klick auf den Schleier und das
+    ##* Inhalt mit blättern, dahinter ein Schleier. Modal: Tab bleibt in ihr; Escape, ein Klick auf den Schleier und das
     ##* Kreuz setzen `offen` auf unwahr (außer `bindend`), und der Fokus geht an den zurück, der ihn vorher hatte. Der Block
     ##* läuft, solange sie zu sehen ist, auch während sie hinausfährt. `mit ui/Schublade(»Details«; &offen) { … }`
     Schublade || (*ego; beschriftung | Text; offen | *Bool; stil | SchubladenStil = {}) -> Option[SchubladenRahmen]
@@ -239,13 +239,13 @@ impl Wieland
             }
         }
         ego/Trennlinie().
-        ## der Inhalt scrollt
+        ## der Inhalt blättert
         s | Kastenstil = {
-            /art = /Spalte; /breite = /Füllen; /höhe = /Füllen; /innenabstand = 20,0; /abstand = 12,0; /scrollen = wahr
+            /art = /Spalte; /breite = /Füllen; /höhe = /Füllen; /innenabstand = 20,0; /abstand = 12,0; /blättern = wahr
         }.
         sid | Kennung = ego/KennungAus(id; »inhalt«).
         s/kennung = sid.
-        s/scroll_y = Zustand(ego; Scrollzustand; sid)/y.
+        s/blättern_y = Zustand(ego; Blätterzustand; sid)/y.
         ego/anordnung/Öffne(s).
         ergo /Etwas({ /ui = ego }).
     }

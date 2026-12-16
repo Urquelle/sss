@@ -54,7 +54,7 @@ Ausführen || () -> G32
    - Bytecode-VM (Headless-Tests + funktionale Fenster ohne Bildraten-Zusage)
    - WebAssembly (Stufe 1: kompletter Kern + Rendern in `Bild`; interaktiver Browser-Canvas-Host als eigenes Ticket `sss-nlc.17`)
    - Headless-Testsuite in `t/qs.c` (deterministisch ohne Fenster/GPU)
-5. **Echte deutsche Zusammenschreibung (`CONTEXT.md`):** `Wieland`, `WielandAnwendung`, `WielandGrafikzeichner`, `Scrollbereich`, `Kontrollkästchen`, `Auswahlpunkt`, `Schieberegler`, `Segmentauswahl`, `Fortschrittsbalken`, `Hinweiskasten`, `Leerzustand`, `Kurzinfo`, `Zeichenliste`, `Mischart`.
+5. **Echte deutsche Zusammenschreibung (`CONTEXT.md`):** `Wieland`, `WielandAnwendung`, `WielandGrafikzeichner`, `Blätterbereich`, `Kontrollkästchen`, `Auswahlpunkt`, `Schieberegler`, `Segmentauswahl`, `Fortschrittsbalken`, `Hinweiskasten`, `Leerzustand`, `Kurzinfo`, `Zeichenliste`, `Mischart`.
 
 ---
 
@@ -78,7 +78,7 @@ d/std/wieland/
     LICENSE-NotoEmoji.txt
   kern.sss                      Wieland-Kontext, Frame-Lebenszyklus, Arena, IDs, Zustand, Eingabe, Fokus
   palette.sss                   Designsystem: Farb-Tokens, OKLab, Hell/Dunkel, 8 Akzente, Springs, Bewegung
-  anordnung.sss                 Kastenbaum, Flexbox/Wrap/Stack/Grid/Scroll/Split, schwebende Ebenen, Rahmen
+  anordnung.sss                 Kastenbaum, Flexbox/Wrap/Stack/Grid/Blättern/Split, schwebende Ebenen, Rahmen
   zeichnen.sss                  Plattformfreie Zeichenliste (64-Byte-Vertex), Maler-Vertrag, Dekor, Zeichner-Primitiven
   symbole.sss                   SymbolArt (~170 benannte Lucide-Symbole) und ihre Codepunkte (erzeugt aus CUI)
   text.sss                      Text- & Symbol-Engine auf Schrift/Schriftatlas, Messen, Umbruch, Ellipsis
@@ -126,7 +126,7 @@ Ein Einzelbild folgt exakt dem deterministischen Immediate-Mode-Zyklus. Als lexi
    - Komponenten lesen/aktualisieren ihren persistenten Zustand über ihre **Kennung (`Kennung`)**.
    - Komponenten erzeugen Layout-Knoten (`Spalte`, `Zeile`, `Knopf`, …) und ggf. Mal-Aufträge in der Frame-Arena.
 3. **`BeendeEinzelbild() -> *Wünsche`** (ab Stufe 1b zusätzlich die `Zeichenliste` aus dem angeordneten Kastenbaum):
-   - Layout-Berechnung (Messen, Zeilenumbruch, Wachsen/Schrumpfen, Ausrichten, Scroll-Begrenzung, schwebende Ebenen) und Speichern aller Rechtecke für das nächste Einzelbild.
+   - Layout-Berechnung (Messen, Zeilenumbruch, Wachsen/Schrumpfen, Ausrichten, Blätter-Begrenzung, schwebende Ebenen) und Speichern aller Rechtecke für das nächste Einzelbild.
    - Zeichen-Durchgang: wandelt Kästen, Rahmen, Schatten, Texte und `Maler`-Knoten in die `Zeichenliste` um.
    - Einzelbild-Eingaben leeren, ungenutzten persistenten Zustand bereinigen (GC: ~30 Bilder für reine Rechtecke, ~300 Bilder für echten Zustand), geänderte Glyphen-Atlas-Seiten markieren, Weckzeitpunkt für laufende Animationen/Blinken bestimmen.
 
@@ -157,8 +157,8 @@ Vorhersagbare Flexbox-/Raster-Untermenge (analog [CUI Layout](file:///C:/Entwick
   - `/Prozent(D32)` (Prozent der inneren Eltern-Größe)
   - Ergänzt um `min_breite`, `max_breite`, `min_höhe`, `max_höhe`.
 - **Logische Achsen (RTL-vorbereitet):** Ausrichtung nutzt durchgängig logische Begriffe (`Anfang`, `Mitte`, `Ende`, `Dehnen`, `Verteilen`, `Umgeben`), Textausrichtung nutzt `Anfang`/`Mitte`/`Ende`/`Links`/`Rechts`. Ein Feld `richtung | Richtung` (`/Erben`, `/Lnr`, `/Rnl`, `/Auto`) existiert bereits am Kontext und an Kästen; volle RTL-Spiegelung + Unicode-BiDi folgt in `sss-nlc.18`.
-- **Scrollen & Teilen:**
-  - `Scrollbereich` füllt standardmäßig den Restplatz, unterstützt Mausrad (innerster passender Bereich zuerst), gezogene Scrollleiste, `ScrolleZu(id; y)` und `MacheSichtbar(bereich_id; kind_id)`.
+- **Blättern & Teilen:**
+  - `Blätterbereich` füllt standardmäßig den Restplatz, unterstützt Mausrad (innerster passender Bereich zuerst), gezogene Blätterleiste, `BlätterZu(id; y)` und `MacheSichtbar(bereich_id; kind_id)`.
   - `Teiler` (waagerecht/senkrecht) mit ziehbarem Trenner und Mindestgrößen beider Seiten (`mit t |= Teiler(…) { … t/Nächster(). … }`).
 - **Schwebende Ebenen (Floating Layers):** Eigene Wurzel-Stapel für `Kurzinfo`, `Auswahlfeld`-Menü, `Dialog` und `Meldung` — werden nach dem Hauptbaum gezeichnet, mit eigener Trefferprüfung, Fokus-Falle (bei modalem Dialog) und automatischer Begrenzung im Sichtfeld.
 - **Einheiten:** Alle Layout-Maße sind **logische Punkte (`D32`)**; die Skalierung auf physische Pixel erfolgt zentral anhand des DPI-Faktors.
@@ -180,7 +180,7 @@ Vorhersagbare Flexbox-/Raster-Untermenge (analog [CUI Layout](file:///C:/Entwick
 
 Wieland erzeugt eine plattformfreie `Zeichenliste` aus `ZeichenEcke` (64 Bytes), `N32`-Indizes und `ZeichenBefehl` (Schnittbereich in Pixeln + Texturkennung + Indexspanne). So bleiben typische Einzelbilder bei wenigen Zeichenaufrufen, und eigene Engines können die `Zeichenliste` auch selbst zeichnen.
 
-**Umgesetzt:** Der `Zeichner` (in `zeichnen.sss`) rechnet logische Punkte mit der Skalierung in Pixel um und hängt je Form ein Viereck (4 Ecken, 6 Indizes) an. Formen ohne Textur teilen sich jeden Befehl desselben Schnittbereichs, Texturformen (Text, Symbol, Bild) beginnen einen neuen Befehl, wenn sich die Textur ändert. Formen außerhalb des Schnittbereichs entstehen gar nicht erst. Der Zeichen-Durchgang in `BeendeEinzelbild` malt je Kasten `dekor` (Schatten der Erhebung, Füllung, Rahmen), dann `maler`, dann die Kinder (beschnitten bei `beschneiden`/`scrollen`) und die Scrollleiste; schwebende Ebenen folgen nach dem Haupt-Baum.
+**Umgesetzt:** Der `Zeichner` (in `zeichnen.sss`) rechnet logische Punkte mit der Skalierung in Pixel um und hängt je Form ein Viereck (4 Ecken, 6 Indizes) an. Formen ohne Textur teilen sich jeden Befehl desselben Schnittbereichs, Texturformen (Text, Symbol, Bild) beginnen einen neuen Befehl, wenn sich die Textur ändert. Formen außerhalb des Schnittbereichs entstehen gar nicht erst. Der Zeichen-Durchgang in `BeendeEinzelbild` malt je Kasten `dekor` (Schatten der Erhebung, Füllung, Rahmen), dann `maler`, dann die Kinder (beschnitten bei `beschneiden`/`blättern`) und die Blätterleiste; schwebende Ebenen folgen nach dem Haupt-Baum.
 
 **Format gekapselt:** Ein Aufrufer legt nie selbst Ecken an, er ruft die Formen des `Zeichner`s. Die Grafikeinheit kennt keine Instanzierung (nur `Zeichne`/`ZeichneIndiziert`); der Datensatz je Form (40 Byte, der Vertex-Shader erweitert zum Quad) wie in CUI (PR 208, Data Records Rework) würde ohne Instanzierung vier Kopien je Form brauchen, was CUI selbst verworfen hat. Darum bleibt es bei `ZeichenEcke` (64 B) hinter `ZeichenBefehl`; ein späterer Wechsel ändert nur `Zeichner` und `WielandGrafikzeichner`.
 
@@ -247,7 +247,7 @@ Baut direkt auf `std/grafik/schrift.sss` (`Schrift`, `Schriftatlas`) auf:
 
 | Gruppe | Komponenten |
 |---|---|
-| **Layout & Struktur (11)** | `Kasten`, `Spalte`, `Zeile` (inkl. `umbruch`), `Stapel`, `Raster`, `Scrollbereich`, `Karte`, `Teiler` (Split), `Trennlinie`, `Abstand`, `Dehner` (Spacer) |
+| **Layout & Struktur (11)** | `Kasten`, `Spalte`, `Zeile` (inkl. `umbruch`), `Stapel`, `Raster`, `Blätterbereich`, `Karte`, `Teiler` (Split), `Trennlinie`, `Abstand`, `Dehner` (Spacer) |
 | **Text & Anzeige (10)** | `Text` / `TextFormat`, `Überschrift` (Stufen 1–4), `Nebentext`, `Symbol`, `Abzeichen`, `Bildansicht`, `Fortschrittsbalken`, `Ladekreis`, `Hinweiskasten` (Info/Erfolg/Warnung/Gefahr), `Leerzustand` |
 | **Aktionen & Steuerelemente (9)** | `Knopf` (`Primär`/`Sekundär`/`Geist`/`Gefahr`, Größen `Klein`/`Mittel`/`Groß`, optionales Symbol, deaktiviert), `Symbolknopf`, `Umschaltknopf`, `Link`, `Kontrollkästchen`, `Schalter`, `Auswahlpunkt`, `Schieberegler`, `Segmentauswahl` |
 | **Eingabe, Overlays & Navigation (6)** | `Textfeld` (einzeilig: Cursor, Maus-/Tastatur-Auswahl, Doppelklick-Wort, Strg+A/C/X/V, Strg+Z/Y Rückgängig/Wiederholen, Platzhalter, Passwort-Modus), `Auswahlfeld` (Select mit Tastaturnavigation), `Kurzinfo` (Tooltip), `Dialog` (modal, Fokus-Falle, Escape/Schleier), `Meldung` (Toast-Stapel mit Zeitablauf), `Register` (Tabs mit gleitender Anzeige) |
@@ -264,7 +264,7 @@ Baut direkt auf `std/grafik/schrift.sss` (`Schrift`, `Schriftatlas`) auf:
 ### 6.3 Qualitätssicherung & Beispielprogramme (Stufe 1)
 
 - **Headless-Prüfungen** (`t/stdlib/wieland*.sss`): `t/qs.c` führt jedes Programm in der Bytecode-VM (Debug mit `O0` und `O2`, `schnell`) und als nativ gebaute Datei aus, grün unter `s\c.bat` und `s\c.bat asan`; die Beispiele laufen zusätzlich als WebAssembly (`s/wasm_prüfen.mjs`). Jedes Programm muss in die Schrittgrenze der VM passen (200 Mio.). Das Rastern kostet dort viele Schritte, darum sind die Formulare der Fensterprüfungen klein, Übergänge abgeschaltet und die Prüfung der App-Schale auf drei Programme verteilt.
-  - `wieland.sss`: Layout-Rechtecke (Spalte, Zeile mit Umbruch, Raster, Füllen/Anteil/Prozent, Teiler, Scrollen), Interaktion (Klick auf Vorbild-Rechteck, Hover, Fokus/Tab/Umschalt+Tab), Palette, Wünsche, Speicher (stationäre 0-Allokations-Prüfung pro Einzelbild)
+  - `wieland.sss`: Layout-Rechtecke (Spalte, Zeile mit Umbruch, Raster, Füllen/Anteil/Prozent, Teiler, Blättern), Interaktion (Klick auf Vorbild-Rechteck, Hover, Fokus/Tab/Umschalt+Tab), Palette, Wünsche, Speicher (stationäre 0-Allokations-Prüfung pro Einzelbild)
   - `wieland_zeichnen.sss`: Zeichenliste, Render-Prüfung (SDF-Shader auf `Softwaregrafikeinheit` + WARP-D3D12-Vergleich), Text und Symbole
   - `wieland_komponenten.sss`: Kontrollkästchen/Schalter/Auswahlpunkt/Schieberegler/Segmentauswahl/Register, Textfeld (Tippen, Cursor, Auswahl, Zwischenablage-Brücke, Rückgängig/Wiederholen), schwebende Ebenen (Auswahlfeld, Kurzinfo, modaler Dialog blockiert Hintergrund-Klicks, Meldung mit Ablaufzeit)
   - `wieland_lecks.sss`: Komponenten aller Arten unter dem `Prüfwirt`: nach dem Anlaufen (Zustand, Dialog, Meldungen) fordert ein Einzelbild nichts mehr an, und nach dem Freigeben ist alles zurück
@@ -274,7 +274,7 @@ Baut direkt auf `std/grafik/schrift.sss` (`Schrift`, `Schriftatlas`) auf:
 - **Ausführbare Beispielprogramme:**
   - `d/beispiel_wieland_hallo.sss`: Minimales Einstiegsprogramm (Überschrift, Schalter, Knopf, Klickzähler); ohne Fenstersystem meldet es das und endet.
   - `d/beispiel_wieland_galerie.sss`: Galerie aller Komponenten der Ausbaustufen 2 und 3 in fünf Registern (Eingaben, Auswahl, Regler, Navigation, Einblendungen) plus Einstellungen, darüber eine Menüleiste, dazu Befehlspalette (Strg+K), Schublade und Tour; jede Komponente zeigt ihren gemeldeten Wert darunter (Windows, Linux mit X11).
-  - `d/beispiel_wieland_aufgaben.sss`: Vollständige kleine Aufgaben-App (Textfeld, Filter-Segmentauswahl, Aufgabenliste im Scrollbereich, Kontrollkästchen, Lösch-Dialog, Meldungen, Register für Einstellungen mit Hell/Dunkel- & Akzent-Umschalter).
+  - `d/beispiel_wieland_aufgaben.sss`: Vollständige kleine Aufgaben-App (Textfeld, Filter-Segmentauswahl, Aufgabenliste im Blätterbereich, Kontrollkästchen, Lösch-Dialog, Meldungen, Register für Einstellungen mit Hell/Dunkel- & Akzent-Umschalter).
 
 ---
 
@@ -336,7 +336,7 @@ Dreizehn Komponentenfamilien in drei Dateien, nach dem Vorbild von CUI (Menüs, 
 | `Statusleiste` | `navigation.sss` | `mit s \|= ui/Statusleiste(…) { s/Text, s/Eintrag, s/Fortschritt, s/Dehner }` | 26 Punkte hoch, Linie oben; `Fortschrittsart` `/Bestimmt` oder `/Unbestimmt` (wandernder Abschnitt, steht bei reduzierter Bewegung still) |
 | `Dokumentregister` | `navigation.sss` | `ui/Dokumentregister(…; tabs; &aktiv; stil) -> DokumentErgebnis` | Klick wählt, Kreuz bittet ums Schließen, Ziehen verschiebt (Einfügemarke), Punkt für `geändert`; Tastatur am gewählten Tab (Links/Rechts, Pos1/Ende, Umschalt+Links/Rechts, Entfernen), mit `kürzel` Strg+Tab, Strg+Umschalt+Tab, Strg+Bild ab/auf und Strg+W überall. Die Liste bleibt dem Programm (`schließen`, `von`, `nach`) |
 | `Aufklappfenster` | `einblendung.sss` | `mit ui/Aufklappfenster(anker; &offen) { … }` | Nicht modal am Auslöser; Escape und ein Druck außerhalb von Fläche und Auslöser schließen |
-| `Schublade` | `einblendung.sss` | `mit ui/Schublade(…; &offen; { /seite = /Rechts }) { … }` | Fährt vom Rand (`Seite`) herein, modal mit Schleier, Kopf mit Titel, Kreuz und Beschreibung, scrollender Inhalt; der Block läuft auch beim Hinausfahren; Fokus geht zurück |
+| `Schublade` | `einblendung.sss` | `mit ui/Schublade(…; &offen; { /seite = /Rechts }) { … }` | Fährt vom Rand (`Seite`) herein, modal mit Schleier, Kopf mit Titel, Kreuz und Beschreibung, blätternder Inhalt; der Block läuft auch beim Hinausfahren; Fokus geht zurück |
 | `Klappbereich`, `Akkordeon` | `einblendung.sss` | `mit ui/Klappbereich(…; &offen) { … }` | Höhe gleitet mit der natürlichen Höhe des Inhalts aus dem vorigen Einzelbild; `Akkordeon(…; &offen; dieser)` hält höchstens einen Abschnitt offen |
 | `Skelett`, `Skelettgruppe` | `einblendung.sss` | `ui/Skelett(breite; höhe)`, `mit g \|= ui/Skelettgruppe(…) { g/Platzhalter(…) }` | Gemeinsamer Glanz über die ganze Gruppe (Schatten-Band, beschnitten), `Skelettart` `/Fläche` oder `/Gerastert`; weckt 20-mal je Sekunde, bei reduzierter Bewegung ohne Glanz |
 | `Tour` | `einblendung.sss` | `ui/Tour(…; schritte; &schritt) -> TourErgebnis` | Vier dunkle Flächen um eine gleitende Aussparung über `ziel` schlucken Klicks, das Ziel bleibt bedienbar; Karte mit »2 von 3«, Titel, Text, Punkten, Zurück und Weiter/Fertig; Rechts/Eingabe, Links, Escape |
@@ -358,7 +358,7 @@ Dreizehn Komponentenfamilien in drei Dateien, nach dem Vorbild von CUI (Menüs, 
 ### Grenzen und Folgearbeit
 
 - Keine Untermenüs, keine Kurzbuchstaben (Alt+Buchstabe) in der Menüleiste und kein Alt allein für die Tastatur auf der Leiste (nur F10).
-- Das Dokumentregister scrollt nicht seitlich: viele Tabs werden schmaler (Auslassung); kein Mittelklick zum Schließen.
+- Das Dokumentregister blättert nicht seitlich: viele Tabs werden schmaler (Auslassung); kein Mittelklick zum Schließen.
 - Menüs und Aufklappfenster erscheinen ohne Einblend-Animation; Schublade, Klappbereich und Tour bewegen sich.
 - Die Tour lässt den Tab-Fokus im Hintergrund zu (das Dunkel schluckt nur Zeiger-Eingaben).
 

@@ -464,7 +464,7 @@ Bauen || (ui | *Wieland; g | *Galerie)
         {
             ui/Überschrift(»Galerie«; 2).
             ui/Register(»Ansicht##seite«; seiten; &g/seite).
-            mit ui/Scrollbereich(ui/Kennung(»Seite##scroll«); { /breite = /Füllen; /abstand = 10,0; /quer = /Anfang })
+            mit ui/Blätterbereich(ui/Kennung(»Seite##blättern«); { /breite = /Füllen; /abstand = 10,0; /quer = /Anfang })
             {
                 wenn g/seite == 0 { EingabenSeite(ui; g). }
                 wenn g/seite == 1 { AuswahlSeite(ui; g). }

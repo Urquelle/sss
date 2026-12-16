@@ -22,7 +22,7 @@
 Zehnerpotenz || (n | N32) -> D64
 {
     p | D64 = 1,0.
-    für j | 0..n { p = p * 10,0. }
+    für 0..n p = p * 10,0.
     ergo p.
 }
 
@@ -41,8 +41,8 @@ ZahlText || (ui | *Wieland; wert | D64; n | N32) -> Text
 ##* `wert` in den Grenzen `klein` bis `groß`
 Klemme64 || (wert | D64; klein | D64; groß | D64) -> D64
 {
-    wenn wert < klein { ergo klein. }
-    wenn wert > groß { ergo groß. }
+    wenn wert < klein ergo klein.
+    wenn wert > groß ergo groß.
     ergo wert.
 }
 
@@ -62,7 +62,7 @@ TextbereichStil || schablone
 {
     ##* Standard: füllt die Breite (mindestens 160 Punkte)
     breite | Maß.
-    ##* So viele Zeilen sind zu sehen (0: vier); mehr Text scrollt mit Mausrad oder Cursor
+    ##* So viele Zeilen sind zu sehen (0: vier); mehr Text blättert mit Mausrad oder Cursor
     zeilen | N32.
     platzhalter | Text.
     deaktiviert | Bool.
@@ -91,8 +91,8 @@ impl Maler für TextbereichInhalt
         *; gesamt |= ego/satz/Maß(ego/anzeige; &ego/stil; ego/skalierung; breite).
         *; lh |= ego/satz/Maß(»Ag«; &ego/stil; ego/skalierung).
         cx; cy; ch |= ego/satz/StelleVonZeichen(ego/anzeige; &ego/stil; ego/skalierung; breite; ego/cursor).
-        ## scrollt nur, wenn der Cursor sich bewegt hat, damit das Mausrad ungestört bleibt
-        sc | D32 = ego/z/scroll.
+        ## blättert nur, wenn der Cursor sich bewegt hat, damit das Mausrad ungestört bleibt
+        sc | D32 = ego/z/blätter_stelle.
         wenn gesamt <= rechteck/höhe { sc = 0,0. }
         sonst
         {
@@ -103,7 +103,7 @@ impl Maler für TextbereichInhalt
             }
             sc = Klemme(sc; 0,0; gesamt - rechteck/höhe).
         }
-        ego/z/scroll = sc.
+        ego/z/blätter_stelle = sc.
         ego/z/letzter = ego/cursor.
         mit zeichner/Beschneide(rechteck)
         {
@@ -412,7 +412,7 @@ impl Wieland
             /Etwas(r) =>
             {
                 ergo ego/Schriften()/ZeichenAnStelle(anzeige; ts; ego/skalierung; r/breite; ego/MausX() - r/x;
-                                                     ego/MausY() - r/y + z/scroll).
+                                                     ego/MausY() - r/y + z/blätter_stelle).
             }
             /Nichts => {}
         }
@@ -475,7 +475,7 @@ impl Wieland
     }
 
     ##* Ein mehrzeiliges Textfeld für `text`: bricht an Wortgrenzen um, Eingabetaste schaltet die Zeile, Hoch und Runter
-    ##* behalten die Spalte, das Mausrad scrollt. Cursor, Auswahl, Zwischenablage und Rückgängig wie im Textfeld.
+    ##* behalten die Spalte, das Mausrad blättert. Cursor, Auswahl, Zwischenablage und Rückgängig wie im Textfeld.
     ##* `beschriftung` ist der Name für Kennung (und Kurzinfo), nicht zu sehen. `geändert` meldet jede Änderung des Texts.
     Textbereich || (*ego; beschriftung | Text; text | *Textwirt; stil | TextbereichStil = {}) -> TextfeldErgebnis
     {
@@ -509,8 +509,8 @@ impl Wieland
         }
         inhalt | Text = text/AlsText().
         wenn aktiv ∧ i/schwebt { ego/SetzeZeiger(/Text). }
-        ## das Mausrad scrollt (das Zeichnen hält das Ergebnis im Bereich)
-        wenn aktiv ∧ i/schwebt ∧ ego/eingabe/rad_y != 0,0 { z/scroll = Größte(z/scroll - ego/eingabe/rad_y * RAD_SCHRITT; 0,0). }
+        ## das Mausrad blättert (das Zeichnen hält das Ergebnis im Bereich)
+        wenn aktiv ∧ i/schwebt ∧ ego/eingabe/rad_y != 0,0 { z/blätter_stelle = Größte(z/blätter_stelle - ego/eingabe/rad_y * RAD_SCHRITT; 0,0). }
         druck | Bool = aktiv ∧ ego/eingabe/drücke_links > 0 ∧ ego/schwebt == id.
         wenn druck ∨ (aktiv ∧ i/gedrückt)
         {

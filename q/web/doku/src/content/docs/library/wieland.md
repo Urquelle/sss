@@ -71,8 +71,8 @@ steady frame.
 `MausBewegt`, `MausTaste`, `MausRad`, `TasteGedrückt`, `TextEingabe`, `FensterFokus` and `Ereignis` (which takes
 a window `Ereignis`) feed input between frames. `Interagiere(id)` answers hover, press, click, double click,
 focus and dragging. `Tab` and `Umschalt+Tab` walk the focusable boxes of the previous frame; a modal floating
-layer traps the focus and blocks everything behind it. `Scrollbereich` scrolls with the wheel (innermost area
-first) and a draggable bar; `ScrolleZu` and `MacheSichtbar` move it from code.
+layer traps the focus and blocks everything behind it. `Blätterbereich` scrolls with the wheel (innermost area
+first) and a draggable bar; `BlätterZu` and `MacheSichtbar` move it from code.
 
 ## Layout
 
@@ -183,7 +183,7 @@ focus, `Eingabe` and `Leertaste` trigger, the focus ring shows after keyboard us
 
 | Group | Components |
 |---|---|
-| Layout | `Kasten`, `Spalte`, `Zeile`, `Stapel`, `Raster`, `Scrollbereich`, `Teiler`, `Karte`, `Trennlinie`, `Abstand`, `Dehner` |
+| Layout | `Kasten`, `Spalte`, `Zeile`, `Stapel`, `Raster`, `Blätterbereich`, `Teiler`, `Karte`, `Trennlinie`, `Abstand`, `Dehner` |
 | Display | `Text`, `TextFormat`, `Überschrift` (levels 1 to 4), `Nebentext`, `Symbol`, `Abzeichen`, `Bildansicht`, `Fortschrittsbalken`, `Ladekreis`, `Hinweiskasten`, `Leerzustand` |
 | Actions | `Knopf` (`Primär`, `Sekundär`, `Geist`, `Gefahr`; three sizes; optional icon; disabled), `Symbolknopf`, `Umschaltknopf`, `Link` |
 | Controls | `Kontrollkästchen`, `Schalter`, `Auswahlpunkt`, `Schieberegler`, `Segmentauswahl` |

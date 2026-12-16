@@ -3,7 +3,7 @@
 ## Nativ:  e/sss --backend x64 -o e/beispiel_wieland_aufgaben.exe d/beispiel_wieland_aufgaben.sss
 ##
 ## Ein Textfeld legt Aufgaben an (Eingabetaste oder Knopf), eine Segmentauswahl filtert sie, die Liste liegt in einem
-## Scrollbereich, jede Aufgabe hat ein Kontrollkästchen und einen Papierkorb. Der Papierkorb fragt in einem modalen
+## Blätterbereich, jede Aufgabe hat ein Kontrollkästchen und einen Papierkorb. Der Papierkorb fragt in einem modalen
 ## Dialog nach; Meldungen bestätigen, was geschah. Das Register »Einstellungen« wechselt zwischen Hell und Dunkel und
 ## wählt den Akzent: das Erscheinungsbild blendet über. Fenster gibt es unter Windows und unter Linux mit X11.
 
@@ -142,7 +142,7 @@ AufgabenSeite || (ui | *Wieland; h | *Heft)
         ui/Nebentext(TextFormat(ui; »{} von {} erledigt«; erledigt; h/aufgaben/länge)).
     }
 
-    mit ui/Scrollbereich(ui/Kennung(»Liste##liste«); { /breite = /Füllen; /abstand = 4,0; /quer = /Dehnen })
+    mit ui/Blätterbereich(ui/Kennung(»Liste##liste«); { /breite = /Füllen; /abstand = 4,0; /quer = /Dehnen })
     {
         gezeigt | N64 = 0.
         für i | 0..h/aufgaben/länge
