@@ -169,7 +169,7 @@ Umschließende Routine oder Struktur um etwas Bestehendes, z. B. die Einstiegssc
 _Avoid_: Hülle, Wrapper
 
 **Werkbank** (`std/ersteller.sss`, `k/workbench.md`):
-Schale um den gesamten Ersteller mit eigenen Einstellungen, Rechten und Diagnosen. Jede Übersetzung läuft in einer Werkbank, standardmäßig in der **Standardwerkbank**; Code kann weitere erzeugen und deren **Ereignisse** abonnieren.
+Schale um den gesamten Ersteller mit eigenen Einstellungen, Rechten und Diagnosen. Jede Übersetzung läuft in einer Werkbank, standardmäßig in der **Standardwerkbank**; Code kann weitere erzeugen und deren **Ereignisse** abonnieren. Zeiten in Ereignissen laufen nach der **Uhr des Erstellers** (monoton, ohne die Zeit in Abonnenten); `std/ersteller_statistik.sss` fasst sie zur **Statistik** zusammen.
 _Avoid_: Workspace, Arbeitsbereich
 
 **Unveränderlichkeit** / **undefiniert** / **`[*]T`** / **`+%`/`-%`/`*%`**:

@@ -46,6 +46,12 @@ typedef enum SPF_ereignis_art_e
     SPF_EREIGNIS_ART_BACKEND_BEENDET            = 20,
     SPF_EREIGNIS_ART_LINKEN_BEGONNEN            = 21,
     SPF_EREIGNIS_ART_LINKEN_BEENDET             = 22,
+    // Statistik (k/workbench.md, Stufe 2a)
+    SPF_EREIGNIS_ART_MODUL_GELADEN              = 23,
+    SPF_EREIGNIS_ART_ROUTINE_GEPRÜFT            = 24,
+    SPF_EREIGNIS_ART_ROUTINE_ERZEUGT            = 25,
+    SPF_EREIGNIS_ART_DURCHLAUF                  = 26,
+    SPF_EREIGNIS_ART_ROUTINE_ÜBERSETZT          = 27,
 } SPF_ereignis_art_e;
 
 typedef struct SPF_ereignis_t           SPF_ereignis_t;
@@ -61,6 +67,7 @@ struct SPF_ereignis_t
     n32 art;
     BIS_text_t quelle;
     n64 zeitstempel_ns;
+    g32 faden; // Arbeiter des Pools, 0: der Faden, der den Bau führt
     struct SPF_diagnostik_t* diagnostik;
 
     union
@@ -110,6 +117,29 @@ struct SPF_ereignis_t
         {
             struct SPF_meldung_t* meldung;
         } diagnose;
+
+        struct
+        {
+            BIS_text_t pfad;        // aufgelöst; `quelle` ist der Name wie im Quelltext
+            BIS_text_t verursacher; // die Datei mit dem `#lade` oder `#import`
+            w32 importiert;         // `#import`, sonst `#lade`
+        } modul;
+
+        // Gemeinsam für ROUTINE_GEPRÜFT, ROUTINE_ERZEUGT, DURCHLAUF und ROUTINE_ÜBERSETZT;
+        // `quelle` ist die Datei der Routine, sofern bekannt
+        struct
+        {
+            BIS_text_t name;
+            BIS_text_t pass;     // DURCHLAUF
+            g32 zeile;           // ROUTINE_GEPRÜFT
+            g32 blöcke;          // ROUTINE_ERZEUGT
+            g32 befehle;         // ROUTINE_ERZEUGT, DURCHLAUF (nachher)
+            g32 befehle_vorher;  // DURCHLAUF
+            g32 komplexität;     // ROUTINE_ERZEUGT: McCabe
+            g32 backend;         // ROUTINE_ÜBERSETZT: 0 VM, 1 x64
+            n64 bytes;           // ROUTINE_ÜBERSETZT
+            n64 dauer_ns;
+        } routine;
 
         struct
         {

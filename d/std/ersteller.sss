@@ -12,6 +12,12 @@
 ##     bank/FügeDateiHinzu(»q/spiel.sss«).
 ##     bank/Abonniere(Behandle; &zustand).   ## Behandle || (z | *Zustand; e | Ereignis) -> Antwort
 ##     erfolg |= bank/Baue().
+##
+## Jedes Ereignis trägt `zeit` (monotone Nanosekunden wie `Uhr`) und `faden` (Arbeiter des Ersteller-Pools,
+## 0 ist der Faden, der den Bau führt). Mit `fäden > 1` kommen Ereignisse aus Arbeitsfäden gesammelt am Ende
+## ihres Abschnitts, in fester Reihenfolge und mit der Zeit, zu der sie entstanden.
+
+#lade "std/zeit.sss"
 
 Backend || variante { Vm. X64. }
 Zielplattform || variante { Rechner. Windows. Linux. }
@@ -51,6 +57,8 @@ Abschnitt || schablone
 {
     phase | Phase.
     datei | Text.
+    zeit  | G64.
+    faden | G32.
 }
 
 Meldung || schablone
@@ -60,6 +68,8 @@ Meldung || schablone
     zeile   | G32.
     spalte  | G32.
     text    | Text.
+    zeit    | G64.
+    faden   | G32.
 }
 
 Fertigmeldung || schablone
@@ -68,14 +78,80 @@ Fertigmeldung || schablone
     ausgabe      | Text.     ##* erzeugte Datei, sonst leer
     hat_rückgabe | Bool.     ##* lief die Startroutine?
     rückgabe     | G64.
+    zeit         | G64.
+    faden        | G32.
+}
+
+Ladeart || variante { Lade. Import. }
+
+##* Eine Datei kam über »#lade« oder »#import« hinzu (jede nur einmal)
+Modulmeldung || schablone
+{
+    name        | Text.     ##* wie im Quelltext
+    pfad        | Text.     ##* aufgelöst
+    verursacher | Text.     ##* die Datei mit dem »#lade« oder »#import«
+    art         | Ladeart.
+    zeit        | G64.
+    faden       | G32.
+}
+
+##* Die Semantik hat den Rumpf einer Routine geprüft; `dauer` ohne darin geprüfte andere Routinen
+Prüfmeldung || schablone
+{
+    name  | Text.
+    datei | Text.
+    zeile | G32.
+    dauer | Dauer.
+    zeit  | G64.
+    faden | G32.
+}
+
+##* Die IR einer Routine ist fertig, vor der Optimierung. `komplexität` nach McCabe über die erreichbaren Blöcke.
+Erzeugungsmeldung || schablone
+{
+    name        | Text.
+    blöcke      | G32.
+    befehle     | G32.
+    komplexität | G32.
+    dauer       | Dauer.
+    zeit        | G64.
+    faden       | G32.
+}
+
+##* Ein Optimierungspass an einer Routine; »einbetten« arbeitet am ganzen Modul und hat keine `routine`
+Durchlaufmeldung || schablone
+{
+    pass            | Text.
+    routine         | Text.
+    befehle_vorher  | G32.
+    befehle_nachher | G32.
+    dauer           | Dauer.
+    zeit            | G64.
+    faden           | G32.
+}
+
+##* Das Backend hat eine Routine übersetzt; `bytes` ist die Größe des erzeugten Codes
+Übersetzungsmeldung || schablone
+{
+    routine | Text.
+    backend | Backend.
+    bytes   | N64.
+    dauer   | Dauer.
+    zeit    | G64.
+    faden   | G32.
 }
 
 Ereignis || variante
 {
-    PhaseBegonnen | Abschnitt.
-    PhaseBeendet  | Abschnitt.
-    Diagnose      | Meldung.
-    Fertig        | Fertigmeldung.
+    PhaseBegonnen    | Abschnitt.
+    PhaseBeendet     | Abschnitt.
+    Diagnose         | Meldung.
+    Fertig           | Fertigmeldung.
+    ModulGeladen     | Modulmeldung.
+    RoutineGeprüft   | Prüfmeldung.
+    RoutineErzeugt   | Erzeugungsmeldung.
+    Durchlauf        | Durchlaufmeldung.
+    RoutineÜbersetzt | Übersetzungsmeldung.
 }
 
 ## --- Rufe in den Ersteller ---
@@ -105,41 +181,126 @@ WerkbankPhase || (zahl | G64) -> Phase
     }.
 }
 
+## Felder von »WerkbankEreignisZahl« und »WerkbankEreignisText«; die Nummern vergibt q/spf/werkbank.c
+FELD_ART || 0.
+FELD_PHASE || 1.            ## auch Schwere, Backend und Ladeart
+FELD_ZEILE || 2.
+FELD_SPALTE || 3.
+FELD_ERFOLG || 4.           ## auch Blöcke
+FELD_RÜCKGABE || 5.         ## auch Befehle (nachher)
+FELD_HAT_RÜCKGABE || 6.     ## auch Komplexität
+FELD_ZEIT || 7.
+FELD_FADEN || 8.
+FELD_DAUER || 9.
+FELD_BEFEHLE_VORHER || 10.
+FELD_BYTES || 11.
+TEXT_DATEI || 0.
+TEXT_TEXT || 1.
+TEXT_NAME || 2.
+
 ##* Ruft der Ersteller vor den Abonnenten: das laufende Ereignis als Wert nach `ziel` schreiben
 WerkbankEreignis || (ziel | *Ereignis; kennung | G64)
 {
-    art |= WerkbankEreignisZahl(kennung; 0).
+    art |= WerkbankEreignisZahl(kennung; FELD_ART).
+    zeit |= WerkbankEreignisZahl(kennung; FELD_ZEIT).
+    faden |= G32(WerkbankEreignisZahl(kennung; FELD_FADEN)).
+    dauer |= Dauer/AusNanosekunden(WerkbankEreignisZahl(kennung; FELD_DAUER)).
     wenn art == 0 ∨ art == 1
     {
         abschnitt | Abschnitt.
-        abschnitt/phase = WerkbankPhase(WerkbankEreignisZahl(kennung; 1)).
-        abschnitt/datei = WerkbankEreignisText(kennung; 0).
+        abschnitt/phase = WerkbankPhase(WerkbankEreignisZahl(kennung; FELD_PHASE)).
+        abschnitt/datei = WerkbankEreignisText(kennung; TEXT_DATEI).
+        abschnitt/zeit = zeit.
+        abschnitt/faden = faden.
         wenn art == 0 { *ziel = /PhaseBegonnen(abschnitt). }
         sonst { *ziel = /PhaseBeendet(abschnitt). }
     }
     sonst wenn art == 2
     {
         meldung | Meldung.
-        meldung/schwere = weiche WerkbankEreignisZahl(kennung; 1)
+        meldung/schwere = weiche WerkbankEreignisZahl(kennung; FELD_PHASE)
         {
             0 => /Fehler.
             1 => /Warnung.
             sonst => /Hinweis.
         }.
-        meldung/zeile = G32(WerkbankEreignisZahl(kennung; 2)).
-        meldung/spalte = G32(WerkbankEreignisZahl(kennung; 3)).
-        meldung/datei = WerkbankEreignisText(kennung; 0).
-        meldung/text = WerkbankEreignisText(kennung; 1).
+        meldung/zeile = G32(WerkbankEreignisZahl(kennung; FELD_ZEILE)).
+        meldung/spalte = G32(WerkbankEreignisZahl(kennung; FELD_SPALTE)).
+        meldung/datei = WerkbankEreignisText(kennung; TEXT_DATEI).
+        meldung/text = WerkbankEreignisText(kennung; TEXT_TEXT).
+        meldung/zeit = zeit.
+        meldung/faden = faden.
         *ziel = /Diagnose(meldung).
+    }
+    sonst wenn art == 3
+    {
+        fertig | Fertigmeldung.
+        fertig/erfolg = WerkbankEreignisZahl(kennung; FELD_ERFOLG) != 0.
+        fertig/rückgabe = WerkbankEreignisZahl(kennung; FELD_RÜCKGABE).
+        fertig/hat_rückgabe = WerkbankEreignisZahl(kennung; FELD_HAT_RÜCKGABE) != 0.
+        fertig/ausgabe = WerkbankEreignisText(kennung; TEXT_TEXT).
+        fertig/zeit = zeit.
+        fertig/faden = faden.
+        *ziel = /Fertig(fertig).
+    }
+    sonst wenn art == 4
+    {
+        modul | Modulmeldung.
+        modul/name = WerkbankEreignisText(kennung; TEXT_NAME).
+        modul/pfad = WerkbankEreignisText(kennung; TEXT_DATEI).
+        modul/verursacher = WerkbankEreignisText(kennung; TEXT_TEXT).
+        modul/art = /Lade.
+        wenn WerkbankEreignisZahl(kennung; FELD_PHASE) != 0 { modul/art = /Import. }
+        modul/zeit = zeit.
+        modul/faden = faden.
+        *ziel = /ModulGeladen(modul).
+    }
+    sonst wenn art == 5
+    {
+        geprüft | Prüfmeldung.
+        geprüft/name = WerkbankEreignisText(kennung; TEXT_NAME).
+        geprüft/datei = WerkbankEreignisText(kennung; TEXT_DATEI).
+        geprüft/zeile = G32(WerkbankEreignisZahl(kennung; FELD_ZEILE)).
+        geprüft/dauer = dauer.
+        geprüft/zeit = zeit.
+        geprüft/faden = faden.
+        *ziel = /RoutineGeprüft(geprüft).
+    }
+    sonst wenn art == 6
+    {
+        erzeugt | Erzeugungsmeldung.
+        erzeugt/name = WerkbankEreignisText(kennung; TEXT_NAME).
+        erzeugt/blöcke = G32(WerkbankEreignisZahl(kennung; FELD_ERFOLG)).
+        erzeugt/befehle = G32(WerkbankEreignisZahl(kennung; FELD_RÜCKGABE)).
+        erzeugt/komplexität = G32(WerkbankEreignisZahl(kennung; FELD_HAT_RÜCKGABE)).
+        erzeugt/dauer = dauer.
+        erzeugt/zeit = zeit.
+        erzeugt/faden = faden.
+        *ziel = /RoutineErzeugt(erzeugt).
+    }
+    sonst wenn art == 7
+    {
+        durchlauf | Durchlaufmeldung.
+        durchlauf/pass = WerkbankEreignisText(kennung; TEXT_TEXT).
+        durchlauf/routine = WerkbankEreignisText(kennung; TEXT_NAME).
+        durchlauf/befehle_vorher = G32(WerkbankEreignisZahl(kennung; FELD_BEFEHLE_VORHER)).
+        durchlauf/befehle_nachher = G32(WerkbankEreignisZahl(kennung; FELD_RÜCKGABE)).
+        durchlauf/dauer = dauer.
+        durchlauf/zeit = zeit.
+        durchlauf/faden = faden.
+        *ziel = /Durchlauf(durchlauf).
     }
     sonst
     {
-        fertig | Fertigmeldung.
-        fertig/erfolg = WerkbankEreignisZahl(kennung; 4) != 0.
-        fertig/rückgabe = WerkbankEreignisZahl(kennung; 5).
-        fertig/hat_rückgabe = WerkbankEreignisZahl(kennung; 6) != 0.
-        fertig/ausgabe = WerkbankEreignisText(kennung; 1).
-        *ziel = /Fertig(fertig).
+        übersetzt | Übersetzungsmeldung.
+        übersetzt/routine = WerkbankEreignisText(kennung; TEXT_NAME).
+        übersetzt/backend = /Vm.
+        wenn WerkbankEreignisZahl(kennung; FELD_PHASE) != 0 { übersetzt/backend = /X64. }
+        übersetzt/bytes = N64(WerkbankEreignisZahl(kennung; FELD_BYTES)).
+        übersetzt/dauer = dauer.
+        übersetzt/zeit = zeit.
+        übersetzt/faden = faden.
+        *ziel = /RoutineÜbersetzt(übersetzt).
     }
 }
 

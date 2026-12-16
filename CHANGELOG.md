@@ -4,6 +4,19 @@ Alle wesentlichen Änderungen am **SSS**-Ersteller, der Bytecode-VM, der Standar
 
 Das Format orientiert sich an [Keep a Changelog](https://keepachangelog.com/de/1.1.0/), und Releases folgen [Semantic Versioning](https://semver.org/lang/de/).
 
+## [0.41.0] - 2026-12-16
+
+### Hinzugefügt
+- **Werkbank Stufe 2a: Statistik-Ereignisse (`sss-ew0.1`, `q/spf/ereignis.h`, `schöpfer.c`, `semantik.c`, `senker.c`, `opt.c`, `vm.c`, `x64.c`, `bau.c`, `modul.c`, `syntax.c`, `werkbank.c`, `d/std/ersteller.sss`):** Neue Ereignisse `ModulGeladen` (Name, Pfad, Verursacher, `#lade` oder `#import`), `RoutineGeprüft` (Semantikdauer ohne darin geprüfte Routinen, Datei und Zeile), `RoutineErzeugt` (Blöcke, IR-Befehle, McCabe-Komplexität über die erreichbaren Blöcke), `Durchlauf` (Optimierungspass je Routine mit Befehlen vorher und nachher; `einbetten` für das ganze Modul) und `RoutineÜbersetzt` (Backend, Bytes). Alle Ereignisse tragen `zeit` und `faden`. Mit `fäden > 1` liefern die Arbeitsfäden ihre Messungen nach dem parallelen Abschnitt in fester Reihenfolge. Gemessen wird nur, wenn jemand zuhört.
+- **Uhr des Erstellers (`spf_schöpfer_zeit_ns`):** Monotone Nanosekunden ohne die Zeit, die Ereignis-Empfänger brauchen. Zeitstempel und Dauern laufen nach ihr, damit ein Abonnent in der VM die Messung nicht verfälscht.
+- **Standardmodul `std/ersteller_statistik.sss`:** `Statistik` mit `stat/Abonniere(&bank)`, `stat/Gib(ausgabe)` und `stat/Freigeben()`: Dateien, Module, Routinen, IR-Befehle, Komplexität (Summe, Maximum, Mittel, die zehn höchsten), Zeit je Phase, je Datei, je Routine (die zehn längsten) und je Faden, Diagnosen. `d/beispiel_ersteller_statistik.sss` nutzt es und baut mit vier Fäden.
+- **Beispiel Bauskript mit Statistik (`d/beispiel_ersteller_statistik.sss`):** Baut ein Programm (`e/sss d/beispiel_ersteller_statistik.sss -- programm.sss`, ohne Argument `d/werkbank_ziel.sss`) in einer Werkbank als exe und gibt die Statistik aus. In `s/wasm_prüfen.mjs` und `s/playground_prüfen.mjs` übersprungen, weil es linkt und die gemessenen Zeiten von Lauf zu Lauf abweichen.
+- Prüfung »Werkbank: Statistik-Ereignisse, auch mit Fäden« in `t/werkbank_prüfungen.c`; `k/workbench.md` (Abschnitte 4.1 und 6), Doku-Seite »Workbenches«, README und `CONTEXT.md` ergänzt.
+
+### Geändert
+- **Ereignis-Varianten erweitert:** `Ereignis` in `std/ersteller.sss` hat neue Fälle; eine `weiche` ohne `sonst` ist nicht mehr erschöpfend (`d/beispiel_werkbank.sss` angepasst). `Abschnitt`, `Meldung` und `Fertigmeldung` haben die Felder `zeit` und `faden`.
+- **VM: gleiche Texte aus Rufen in den Ersteller über eine Streutabelle (`q/spf/vm.c`):** statt den Textbereich bei jedem Text ganz zu durchsuchen.
+
 ## [0.40.0] - 2026-12-16
 
 ### Hinzugefügt

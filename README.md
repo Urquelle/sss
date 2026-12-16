@@ -1,10 +1,7 @@
-<p align="center">
+<div align="center">
   <img src="q/web/doku/src/assets/logo.png" alt="SSS-Logo: ein Wolfskopf" width="200">
-</p>
 
-<p align="center">
 # SSS
-</p>
 
 [![CI](https://github.com/Urquelle/sss/actions/workflows/ci.yml/badge.svg)](https://github.com/Urquelle/sss/actions/workflows/ci.yml)
 [![Release](https://github.com/Urquelle/sss/actions/workflows/release.yml/badge.svg)](https://github.com/Urquelle/sss/actions/workflows/release.yml)
@@ -15,6 +12,8 @@
 **SSS** ist eine kompilierte System-Programmiersprache mit deutscher Syntax, konsistenter Satzzeichen-Logik und klarem Fokus auf Eindeutigkeit, Speichersicherheit und KI-Freundlichkeit.
 
 Der Ersteller ist in **C17 (Clang)** geschrieben, nutzt eine arena-basierte, zustandslose Architektur (Bibliothek & Language-Server `sss --lsp`) und übersetzt SSS über eine typisierte **SSA-IR** wahlweise auf die integrierte **Register-Bytecode-VM** (inklusive Erstellungszeit-Ausführung `#!` und interaktivem REPL) oder über das **native x86-64-AOT-Backend** (`--backend x64`) direkt in relokierbare **COFF-`.obj`** / **ELF64-`.o`**-Objektdateien und ausführbare Programme.
+
+</div>
 
 ---
 
@@ -875,7 +874,8 @@ Ausführen || () -> G32
 ```
 
 - `einstellungen` hat für jeden Schalter der Übersetzung ein Feld, mit den Standardwerten der Kommandozeile. Mit `/Vm` (Standard) führt `Baue` die Startroutine aus.
-- Ereignisse: `PhaseBegonnen`, `PhaseBeendet`, `Diagnose`, `Fertig`.
+- Ereignisse: `PhaseBegonnen`, `PhaseBeendet`, `Diagnose`, `Fertig` sowie für Statistiken `ModulGeladen`, `RoutineGeprüft`, `RoutineErzeugt` (mit McCabe-Komplexität), `Durchlauf` (Optimierungspass je Routine) und `RoutineÜbersetzt`. Jedes trägt `zeit` (Uhr des Erstellers ohne die Zeit in Abonnenten) und `faden`; eine `weiche` über `Ereignis` endet mit `sonst => { }`.
+- **Statistik:** `std/ersteller_statistik.sss` fasst die Ereignisse zusammen (`stat/Abonniere(&bank)`, nach `Baue` `stat/Gib()`): Dateien, Module, Routinen, Komplexität, Zeit je Phase, Datei, Routine und Faden. Beispiel `d/beispiel_ersteller_statistik.sss`.
 - Werkbänke gibt es nur in `#!` und im VM-Lauf, noch nicht in nativ gebauten Programmen. `--check` und der Language-Server werten ein solches `#!` nicht aus.
 - **Eigene Rechte:** ein äußeres `--ohne-fremd` gilt in der Werkbank nicht; dafür gibt es `einstellungen/ohne_fremd`.
 
@@ -977,7 +977,7 @@ Alle Kernfeatures lassen sich direkt mit dem Ersteller ausführen:
 | `b/sss.c` | Ausführbarer Einstiegspunkt (Unity-Build, inkl. `--backend x64`, `-o`, `-c`, `--bib`, `--dekl`, `--lsp`, `--syntax vim|json` & `--threads <N>`) |
 | `t/qs.c` | Vollständige Qualitätssicherung (306 Tests inkl. Standardbibliothek Stufe 1 & H1/H2/H3/H5, Werkbank, x86-64-Backend & VM-Parität, Nebenläufigkeit, paralleler Pipeline, JSON, LSP, SSA-Optimierung, Hook-/Ereignis-System, Fuzz-Corpus-Replay & 500 Mutationen, Unity-Build) |
 | `t/fuzz/` | LibFuzzer-Harness (`fuzz_pipeline.c`) & Seed-/Regression-Corpus (`t/fuzz/corpus/`) |
-| `d/std/` | Standardbibliothek (`kern.sss`, `speicher.sss`, `ea.sss`, `sammlung.sss`, `text.sss`, `datei.sss`, `pfad.sss`, `zeit.sss`, `system.sss`, `mathe.sss`, `zufall.sss`, `json.sss`, `prüf.sss`, `fenster.sss`, `grafik/` inkl. `bild.sss`, `einheit.sss`, `software.sss`, `d3d12.sss`, `hlsl.sss`, `zeichner2d.sss`, `schrift.sss`, `parallel.sss`, `atomar.sss`, `selbst.sss`, `ersteller.sss`, `c.sss`) |
+| `d/std/` | Standardbibliothek (`kern.sss`, `speicher.sss`, `ea.sss`, `sammlung.sss`, `text.sss`, `datei.sss`, `pfad.sss`, `zeit.sss`, `system.sss`, `mathe.sss`, `zufall.sss`, `json.sss`, `prüf.sss`, `fenster.sss`, `grafik/` inkl. `bild.sss`, `einheit.sss`, `software.sss`, `d3d12.sss`, `hlsl.sss`, `zeichner2d.sss`, `schrift.sss`, `parallel.sss`, `atomar.sss`, `selbst.sss`, `ersteller.sss`, `ersteller_statistik.sss`, `c.sss`) |
 
 ---
 

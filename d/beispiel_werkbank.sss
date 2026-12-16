@@ -30,7 +30,9 @@ Behandle || (z | *Zähler; e | Ereignis) -> Antwort
             #ausgabe m/text
             ergo /Verbraucht.
         }
-        /Fertig(f) => { #ausgabe f }
+        /Fertig(f) => { #ausgabe f/erfolg }
+        ## Die übrigen Ereignisse (Module, Routinen, Durchläufe) zeigt d/beispiel_ersteller_statistik.sss
+        sonst => { }
     }
     ergo /Weiter.
 }

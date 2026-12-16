@@ -16,6 +16,39 @@
 #include <stdarg.h>
 #include <string.h>
 
+// Je übersetzter Routine ein Ereignis; die Backends messen in SPF_ir_routine_t (k/workbench.md)
+static void
+bau_routinen_übersetzt(SPF_schöpfer_t* schöpfer, SPF_ir_modul_t* modul, g32 backend)
+{
+    if (!spf_schöpfer_hat_empfänger(schöpfer))
+    {
+        return;
+    }
+    for (n64 i = 0; i < bis_sf_anzahl(&modul->routinen); ++i)
+    {
+        SPF_ir_routine_t* r = bis_sf_element(&modul->routinen, i);
+        if (r->ist_fremd)
+        {
+            continue;
+        }
+        SPF_ereignis_t ereignis = {
+            .art = SPF_EREIGNIS_ART_ROUTINE_ÜBERSETZT,
+            .quelle = bis_text(""),
+            .routine = {
+                .name = r->name,
+                .backend = backend,
+                .bytes = r->backend_bytes,
+                .dauer_ns = r->backend_ns,
+            },
+        };
+        if (spf_schöpfer_ereignis_melden(schöpfer, &ereignis) == SPF_EREIGNIS_ANTWORT_ABBRECHEN ||
+            spf_schöpfer_ist_abgebrochen(schöpfer))
+        {
+            return;
+        }
+    }
+}
+
 static void
 bau_melden(const SPF_bau_einstellungen_t* e, SPF_diagnostik_t* diag, w32 mit_warnungen)
 {
@@ -131,6 +164,10 @@ bau_x64(
     spf_schöpfer_phase(schöpfer, SPF_EREIGNIS_ART_BACKEND_BEGONNEN, dateiname);
     SPF_backend_t backend = spf_x64_backend_für_ziel(ziel);
     SPF_x64_artefakt_t* art = backend.Übersetzen(schöpfer->pspeicher, modul, diag);
+    if (art != NULL)
+    {
+        bau_routinen_übersetzt(schöpfer, modul, 1);
+    }
     spf_schöpfer_phase(schöpfer, SPF_EREIGNIS_ART_BACKEND_BEENDET, dateiname);
     if (art == NULL)
     {
@@ -340,6 +377,10 @@ spf_bau_übersetzen(
     spf_schöpfer_phase(schöpfer, SPF_EREIGNIS_ART_BACKEND_BEGONNEN, dateiname);
     SPF_backend_t backend = spf_vm_backend();
     erg.artefakt = backend.Übersetzen(schöpfer->pspeicher, modul, diag);
+    if (erg.artefakt != NULL)
+    {
+        bau_routinen_übersetzt(schöpfer, modul, 0);
+    }
     spf_schöpfer_phase(schöpfer, SPF_EREIGNIS_ART_BACKEND_BEENDET, dateiname);
     if (erg.artefakt == NULL)
     {

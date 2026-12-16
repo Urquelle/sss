@@ -4,6 +4,7 @@
 #define SPF_X64_UMGEBUNG         SPF_X64_R15 // reserviert, siehe x64_regalloc.c
 #include "rt/sss_128.h"
 
+#include "bis/bs.h"
 #include "spf/fehler.h"
 
 #include <stdio.h>
@@ -3002,7 +3003,12 @@ spf_x64_übersetzen_ziel(
         {
             continue;
         }
-        if (!x64_routine_übersetzen(&mb, r))
+        n64 anfang_ns = bis_bs_zeit_ns(NULL);
+        n32 anfang_versatz = spf_x64_kod_position(mb.kod);
+        w32 übersetzt = x64_routine_übersetzen(&mb, r);
+        r->backend_ns = bis_bs_zeit_ns(NULL) - anfang_ns;
+        r->backend_bytes = spf_x64_kod_position(mb.kod) - anfang_versatz;
+        if (!übersetzt)
         {
             if (diagnostik != NULL)
             {

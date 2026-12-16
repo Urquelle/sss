@@ -165,6 +165,79 @@ spf_ir_op_ist_terminator(SPF_ir_op_e op)
            op == SPF_IR_OP_PANIK;
 }
 
+g32
+spf_ir_routine_befehle(SPF_ir_routine_t* routine)
+{
+    g32 anzahl = 0;
+    for (n64 i = 0; i < bis_sf_anzahl(&routine->blöcke); ++i)
+    {
+        SPF_ir_block_t* b = bis_sf_element(&routine->blöcke, i);
+        anzahl += (g32)bis_sf_anzahl(&b->anweisungen);
+    }
+    return anzahl;
+}
+
+// Folgeblöcke über den Terminator; liefert die Anzahl (0 bis 2)
+static g32
+ir_nachfolger(SPF_ir_block_t* b, g32 ziele[2])
+{
+    n64 anzahl = bis_sf_anzahl(&b->anweisungen);
+    if (anzahl == 0)
+    {
+        return 0;
+    }
+    SPF_ir_anweisung_t* letzte = bis_sf_element(&b->anweisungen, anzahl - 1);
+    if (letzte->op == SPF_IR_OP_SPRUNG)
+    {
+        ziele[0] = letzte->block_dann;
+        return 1;
+    }
+    if (letzte->op == SPF_IR_OP_VERZWEIGUNG)
+    {
+        ziele[0] = letzte->block_dann;
+        ziele[1] = letzte->block_sonst;
+        return letzte->block_dann == letzte->block_sonst ? 1 : 2;
+    }
+    return 0;
+}
+
+// McCabe als Entscheidungen + 1; gleich Kanten - Knoten + 2, wenn alle Ausgänge (`ergo`, Panik) in ein
+// gemeinsames Ende münden. Nur erreichbare Blöcke zählen: der Senker hinterlässt vor der Optimierung tote.
+g32
+spf_ir_routine_komplexität(SPF_ir_routine_t* routine)
+{
+    n64 blöcke = bis_sf_anzahl(&routine->blöcke);
+    if (blöcke == 0)
+    {
+        return 0;
+    }
+    BIS_speicher_t speicher = bis_speicher_arena(BIS_SPEICHER_MERKMAL_0);
+    n8* gesehen = speicher.Anfordern(&speicher, (g64)blöcke);
+    g32* offen = speicher.Anfordern(&speicher, (g64)blöcke * (g64)sizeof(g32));
+    memset(gesehen, 0, (size_t)blöcke);
+    g64 offen_anzahl = 0;
+    offen[offen_anzahl++] = 0;
+    gesehen[0] = 1;
+    g64 entscheidungen = 0;
+    while (offen_anzahl > 0)
+    {
+        g32 id = offen[--offen_anzahl];
+        g32 ziele[2];
+        g32 n = ir_nachfolger(bis_sf_element(&routine->blöcke, (n64)id), ziele);
+        entscheidungen += n > 1 ? n - 1 : 0;
+        for (g32 k = 0; k < n; ++k)
+        {
+            if (ziele[k] >= 0 && (n64)ziele[k] < blöcke && !gesehen[ziele[k]])
+            {
+                gesehen[ziele[k]] = 1;
+                offen[offen_anzahl++] = ziele[k];
+            }
+        }
+    }
+    bis_speicher_arena_zerstören(&speicher);
+    return (g32)(entscheidungen + 1);
+}
+
 const char*
 spf_ir_typ_name(SPF_ir_typ_e typ)
 {

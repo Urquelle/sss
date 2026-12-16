@@ -80,10 +80,44 @@ With the default backend `/Vm`, `Baue` runs the start routine of the program it 
 | `PhaseBegonnen`, `PhaseBeendet` | `phase` (`Lexen`, `Parsen`, `Semantik`, `Erstellungszeit`, `IR`, `Optimierung`, `Ausführung`, `Backend`, `Linken`), `datei` |
 | `Diagnose` | `schwere`, `datei`, `zeile`, `spalte`, `text` |
 | `Fertig` | `erfolg`, `ausgabe`, `hat_rückgabe`, `rückgabe` |
+| `ModulGeladen` | `name`, `pfad`, `verursacher`, `art` (`/Lade`, `/Import`) |
+| `RoutineGeprüft` | `name`, `datei`, `zeile`, `dauer` (semantic analysis, without routines checked inside) |
+| `RoutineErzeugt` | `name`, `blöcke`, `befehle`, `komplexität` (McCabe), `dauer`: the IR before optimisation |
+| `Durchlauf` | `pass`, `routine`, `befehle_vorher`, `befehle_nachher`, `dauer`: one optimisation pass on one routine |
+| `RoutineÜbersetzt` | `routine`, `backend`, `bytes`, `dauer` |
+
+Every payload also has `zeit` and `faden`. `zeit` is the compiler's clock in nanoseconds: it is
+monotonic and leaves out the time spent in subscribers, so a slow subscriber does not distort the
+measurements. `faden` is the worker of the compiler's thread pool (`einstellungen/fäden`), 0 for
+the thread that leads the build. Events from workers arrive together at the end of their section,
+always in the same order, with the time at which they happened.
 
 A subscriber answers with `/Weiter`, `/Verbraucht` (later subscribers are skipped and a diagnostic
 is not printed) or `/Abbrechen` (the build ends and `Baue` returns false). Texts in an event are
-valid only during the call.
+valid only during the call. New kinds of events may be added, so end a `weiche` over `Ereignis`
+with `sonst => { }`.
+
+## Statistics
+
+`std/ersteller_statistik.sss` collects the events into a report: files, modules, routines,
+cyclomatic complexity (sum, maximum, the highest), and time per phase, file, routine and thread.
+
+```sss
+#lade "std/ersteller_statistik.sss"
+
+Ausführen || () -> G32
+{
+    stat | Statistik.
+    final stat/Freigeben().
+    bank |= NeueWerkbank(»spiel«).
+    final bank/Zerstöre().
+    bank/FügeDateiHinzu(»spiel.sss«).
+    stat/Abonniere(&bank).
+    erfolg |= bank/Baue().
+    stat/Gib().                  ## or stat/Gib(&schreiber)
+    ergo 0.
+}
+```
 
 ## Limits
 

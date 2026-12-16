@@ -54,6 +54,8 @@ struct SPF_schöpfer_t
     g32 sicherheits_modus; // SPF_sicherheits_modus_e aus »--modus«: bestimmt SICHERHEITSMODUS
     SPF_datei_leser_fn datei_leser;
     void* datei_leser_kontext;
+    n64 routine_innen_ns; // Semantik: Zeit der in einer Routine geprüften anderen Routinen (Ereignisse)
+    n64 empfänger_ns;     // Zeit, die Ereignis-Empfänger bisher gebraucht haben
 };
 
 SPF_schöpfer_t spf_schöpfer(BIS_speicher_t* pspeicher, BIS_speicher_t* fspeicher, BIS_betriebssystem_t bs);
@@ -110,6 +112,16 @@ SPF_ereignis_antwort_e spf_schöpfer_ausführung_beendet(SPF_schöpfer_t* schöp
 
 // Phase ohne eigene Nutzdaten (Backend, Linken)
 SPF_ereignis_antwort_e spf_schöpfer_phase(SPF_schöpfer_t* schöpfer, n32 art, BIS_text_t quelle);
+
+// Statistik (k/workbench.md, Stufe 2a). Ohne Empfänger lohnt es nicht, Ereignisse vorzubereiten.
+w32 spf_schöpfer_hat_empfänger(const SPF_schöpfer_t* schöpfer);
+// Uhr des Erstellers: monotone Nanosekunden ohne die Zeit in Empfängern. Zeitstempel der Ereignisse und
+// gemessene Dauern laufen nach ihr, damit ein Abonnent die Statistik nicht verfälscht.
+n64 spf_schöpfer_zeit_ns(const SPF_schöpfer_t* schöpfer);
+SPF_ereignis_antwort_e spf_schöpfer_modul_geladen(
+    SPF_schöpfer_t* schöpfer, BIS_text_t name, BIS_text_t pfad, BIS_text_t verursacher, w32 importiert);
+// `ereignis` gehört dem Rufer (meist auf dem Stapel); ohne Zeitstempel bekommt es den jetzigen der Ersteller-Uhr
+SPF_ereignis_antwort_e spf_schöpfer_ereignis_melden(SPF_schöpfer_t* schöpfer, SPF_ereignis_t* ereignis);
 
 SPF_ereignis_antwort_e spf_schöpfer_diagnose_melden(SPF_schöpfer_t* schöpfer, SPF_diagnostik_t* diagnostik, SPF_meldung_t* meldung);
 

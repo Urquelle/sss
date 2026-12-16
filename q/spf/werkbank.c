@@ -44,6 +44,38 @@ enum
     WB_EREIGNIS_PHASE_BEENDET,
     WB_EREIGNIS_DIAGNOSE,
     WB_EREIGNIS_FERTIG,
+    WB_EREIGNIS_MODUL_GELADEN,
+    WB_EREIGNIS_ROUTINE_GEPRÜFT,
+    WB_EREIGNIS_ROUTINE_ERZEUGT,
+    WB_EREIGNIS_DURCHLAUF,
+    WB_EREIGNIS_ROUTINE_ÜBERSETZT,
+};
+
+// Zahlfelder eines Ereignisses, wie »WerkbankEreignisZahl« sie liest. Eine Nummer kann je Art etwas
+// anderes tragen; die Namen sagen, wofür.
+enum
+{
+    WB_FELD_ART,
+    WB_FELD_PHASE_SCHWERE_BACKEND, // Phase, Schwere, Backend; ModulGeladen: über `#import`
+    WB_FELD_ZEILE,
+    WB_FELD_SPALTE,
+    WB_FELD_ERFOLG_BLÖCKE,
+    WB_FELD_RÜCKGABE_BEFEHLE,      // Fertig: Rückgabe; sonst Befehle (nachher)
+    WB_FELD_HAT_RÜCKGABE_KOMPLEXITÄT,
+    WB_FELD_ZEIT,
+    WB_FELD_FADEN,
+    WB_FELD_DAUER,
+    WB_FELD_BEFEHLE_VORHER,
+    WB_FELD_BYTES,
+    WB_ZAHL_FELDER,
+};
+
+// Textfelder, wie »WerkbankEreignisText« sie liest
+enum
+{
+    WB_TEXTFELD_DATEI, // ModulGeladen: der aufgelöste Pfad
+    WB_TEXTFELD_TEXT,  // Meldung, Ausgabepfad; ModulGeladen: Verursacher; Durchlauf: Pass
+    WB_TEXTFELD_NAME,  // Routine; ModulGeladen: der Name wie im Quelltext
 };
 
 // Reihenfolge wie `Phase` in std/ersteller.sss
@@ -68,13 +100,12 @@ enum
     WB_ANTWORT_ABBRECHEN,
 };
 
-#define WB_ZAHL_FELDER 7
-
 typedef struct
 {
     g64 zahl[WB_ZAHL_FELDER]; // wie die Felder von »WerkbankEreignisZahl«; zahl[0] ist die Art
     BIS_text_t datei;
-    BIS_text_t text; // Meldung bzw. Ausgabepfad
+    BIS_text_t text;
+    BIS_text_t name;
 } wb_ereignis_t;
 
 typedef struct
@@ -105,6 +136,7 @@ struct SPF_werkbank_t
     BIS_SegmentFeld(const void*) gemeldet;
     BIS_speicher_t* bau_speicher;
     SPF_schöpfer_t* schöpfer;
+    n64 empfänger_ns; // Zeit in Abonnenten, wenn kein Schöpfer mehr läuft (»Fertig«)
 };
 
 static w32 werkbank_ausführen(
@@ -176,6 +208,29 @@ werkbank_rückruf_gescheitert(SPF_werkbank_t* bank, BIS_text_t fehler)
     bank->abgebrochen = true;
 }
 
+// Die Uhr des Erstellers (spf_schöpfer_zeit_ns), auch vor und nach dem Schöpfer eines Baus
+static n64
+werkbank_zeit(SPF_werkbank_t* bank)
+{
+    return bank->schöpfer != NULL ? spf_schöpfer_zeit_ns(bank->schöpfer)
+                                  : bis_bs_zeit_ns(NULL) - bank->empfänger_ns;
+}
+
+// Diagnosen kommen nicht über die Empfänger des Schöpfers: ihre Zeit in Abonnenten selbst abziehen
+static void
+werkbank_abonnentenzeit(SPF_werkbank_t* bank, n64 anfang)
+{
+    n64 dauer = bis_bs_zeit_ns(NULL) - anfang;
+    if (bank->schöpfer != NULL)
+    {
+        bank->schöpfer->empfänger_ns += dauer;
+    }
+    else
+    {
+        bank->empfänger_ns += dauer;
+    }
+}
+
 // Das Ereignis an alle Abonnenten; liefert die Antwort, die zählt
 static g32
 werkbank_liefern(SPF_werkbank_t* bank, const wb_ereignis_t* ereignis)
@@ -185,6 +240,10 @@ werkbank_liefern(SPF_werkbank_t* bank, const wb_ereignis_t* ereignis)
         return WB_ANTWORT_ABBRECHEN;
     }
     bank->ereignis = *ereignis;
+    if (bank->ereignis.zahl[WB_FELD_ZEIT] == 0)
+    {
+        bank->ereignis.zahl[WB_FELD_ZEIT] = (g64)werkbank_zeit(bank);
+    }
     BIS_text_t fehler = bis_text("");
     for (n64 i = 0; i < bis_sf_anzahl(&bank->abos); ++i)
     {
@@ -262,16 +321,60 @@ werkbank_ereignis(BIS_speicher_t* speicher, SPF_schöpfer_t* schöpfer, SPF_erei
         if (phasen[i].art == ereignis->art)
         {
             wb_ereignis_t e = { .datei = ereignis->quelle };
-            e.zahl[0] = phasen[i].begonnen ? WB_EREIGNIS_PHASE_BEGONNEN : WB_EREIGNIS_PHASE_BEENDET;
-            e.zahl[1] = phasen[i].phase;
-            if (werkbank_liefern(bank, &e) == WB_ANTWORT_ABBRECHEN)
-            {
-                return SPF_EREIGNIS_ANTWORT_ABBRECHEN;
-            }
-            break;
+            e.zahl[WB_FELD_ART] = phasen[i].begonnen ? WB_EREIGNIS_PHASE_BEGONNEN : WB_EREIGNIS_PHASE_BEENDET;
+            e.zahl[WB_FELD_PHASE_SCHWERE_BACKEND] = phasen[i].phase;
+            e.zahl[WB_FELD_ZEIT] = (g64)ereignis->zeitstempel_ns;
+            e.zahl[WB_FELD_FADEN] = ereignis->faden;
+            return werkbank_liefern(bank, &e) == WB_ANTWORT_ABBRECHEN
+                ? SPF_EREIGNIS_ANTWORT_ABBRECHEN
+                : SPF_EREIGNIS_ANTWORT_WEITER;
         }
     }
-    return SPF_EREIGNIS_ANTWORT_WEITER;
+
+    wb_ereignis_t e = { .datei = ereignis->quelle, .text = bis_text(""), .name = bis_text("") };
+    e.zahl[WB_FELD_ZEIT] = (g64)ereignis->zeitstempel_ns;
+    e.zahl[WB_FELD_FADEN] = ereignis->faden;
+    switch (ereignis->art)
+    {
+        case SPF_EREIGNIS_ART_MODUL_GELADEN:
+            e.zahl[WB_FELD_ART] = WB_EREIGNIS_MODUL_GELADEN;
+            e.zahl[WB_FELD_PHASE_SCHWERE_BACKEND] = ereignis->modul.importiert ? 1 : 0;
+            e.datei = ereignis->modul.pfad;
+            e.text = ereignis->modul.verursacher;
+            e.name = ereignis->quelle;
+            break;
+        case SPF_EREIGNIS_ART_ROUTINE_GEPRÜFT:
+            e.zahl[WB_FELD_ART] = WB_EREIGNIS_ROUTINE_GEPRÜFT;
+            e.zahl[WB_FELD_ZEILE] = ereignis->routine.zeile;
+            break;
+        case SPF_EREIGNIS_ART_ROUTINE_ERZEUGT:
+            e.zahl[WB_FELD_ART] = WB_EREIGNIS_ROUTINE_ERZEUGT;
+            e.zahl[WB_FELD_ERFOLG_BLÖCKE] = ereignis->routine.blöcke;
+            e.zahl[WB_FELD_RÜCKGABE_BEFEHLE] = ereignis->routine.befehle;
+            e.zahl[WB_FELD_HAT_RÜCKGABE_KOMPLEXITÄT] = ereignis->routine.komplexität;
+            break;
+        case SPF_EREIGNIS_ART_DURCHLAUF:
+            e.zahl[WB_FELD_ART] = WB_EREIGNIS_DURCHLAUF;
+            e.zahl[WB_FELD_BEFEHLE_VORHER] = ereignis->routine.befehle_vorher;
+            e.zahl[WB_FELD_RÜCKGABE_BEFEHLE] = ereignis->routine.befehle;
+            e.text = ereignis->routine.pass;
+            break;
+        case SPF_EREIGNIS_ART_ROUTINE_ÜBERSETZT:
+            e.zahl[WB_FELD_ART] = WB_EREIGNIS_ROUTINE_ÜBERSETZT;
+            e.zahl[WB_FELD_PHASE_SCHWERE_BACKEND] = ereignis->routine.backend;
+            e.zahl[WB_FELD_BYTES] = (g64)ereignis->routine.bytes;
+            break;
+        default:
+            return SPF_EREIGNIS_ANTWORT_WEITER;
+    }
+    if (ereignis->art != SPF_EREIGNIS_ART_MODUL_GELADEN)
+    {
+        e.name = ereignis->routine.name;
+        e.zahl[WB_FELD_DAUER] = (g64)ereignis->routine.dauer_ns;
+    }
+    return werkbank_liefern(bank, &e) == WB_ANTWORT_ABBRECHEN
+        ? SPF_EREIGNIS_ANTWORT_ABBRECHEN
+        : SPF_EREIGNIS_ANTWORT_WEITER;
 }
 
 // Vor dem Schreiben auf die Fehlerausgabe: Ausgaben der Programme davor erscheinen lassen
@@ -301,11 +404,11 @@ werkbank_diagnose(void* kontext, SPF_meldung_t* meldung)
     bis_sf_hinzufügen(bank->bau_speicher, &bank->gemeldet, schlüssel);
 
     wb_ereignis_t e = { .text = bis_text("unbekannter Fehler") };
-    e.zahl[0] = WB_EREIGNIS_DIAGNOSE;
-    e.zahl[1] = SPF_DIAGNOSTIK_SCHWERE_FEHLER;
+    e.zahl[WB_FELD_ART] = WB_EREIGNIS_DIAGNOSE;
+    e.zahl[WB_FELD_PHASE_SCHWERE_BACKEND] = SPF_DIAGNOSTIK_SCHWERE_FEHLER;
     if (meldung->fehler != NULL)
     {
-        e.zahl[1] = meldung->fehler->schwere;
+        e.zahl[WB_FELD_PHASE_SCHWERE_BACKEND] = meldung->fehler->schwere;
         e.text = meldung->fehler->text;
     }
     e.datei = meldung->spanne.von.quelldatei;
@@ -313,10 +416,14 @@ werkbank_diagnose(void* kontext, SPF_meldung_t* meldung)
     {
         SPF_quelle_position_t pos =
             spf_quelle_position_aus_text(meldung->spanne.von.text, meldung->spanne.von.versatz);
-        e.zahl[2] = pos.zeile;
-        e.zahl[3] = pos.spalte_utf8;
+        e.zahl[WB_FELD_ZEILE] = pos.zeile;
+        e.zahl[WB_FELD_SPALTE] = pos.spalte_utf8;
     }
-    if (werkbank_liefern(bank, &e) != WB_ANTWORT_VERBRAUCHT && bank->dienst->fehler_ausgabe != NULL)
+    e.zahl[WB_FELD_ZEIT] = (g64)werkbank_zeit(bank);
+    n64 anfang = bis_bs_zeit_ns(NULL);
+    g32 antwort = werkbank_liefern(bank, &e);
+    werkbank_abonnentenzeit(bank, anfang);
+    if (antwort != WB_ANTWORT_VERBRAUCHT && bank->dienst->fehler_ausgabe != NULL)
     {
         spf_diagnostik_meldung_ausgeben(*meldung, werkbank_fehler_ausgabe(bank));
     }
@@ -327,9 +434,13 @@ static void
 werkbank_fehler(SPF_werkbank_t* bank, const char* art, BIS_text_t meldung)
 {
     wb_ereignis_t e = { .text = meldung };
-    e.zahl[0] = WB_EREIGNIS_DIAGNOSE;
-    e.zahl[1] = SPF_DIAGNOSTIK_SCHWERE_FEHLER;
-    if (werkbank_liefern(bank, &e) != WB_ANTWORT_VERBRAUCHT && bank->dienst->fehler_ausgabe != NULL)
+    e.zahl[WB_FELD_ART] = WB_EREIGNIS_DIAGNOSE;
+    e.zahl[WB_FELD_PHASE_SCHWERE_BACKEND] = SPF_DIAGNOSTIK_SCHWERE_FEHLER;
+    e.zahl[WB_FELD_ZEIT] = (g64)werkbank_zeit(bank);
+    n64 anfang = bis_bs_zeit_ns(NULL);
+    g32 antwort = werkbank_liefern(bank, &e);
+    werkbank_abonnentenzeit(bank, anfang);
+    if (antwort != WB_ANTWORT_VERBRAUCHT && bank->dienst->fehler_ausgabe != NULL)
     {
         fprintf(werkbank_fehler_ausgabe(bank), "%s: %.*s\n", art, (int)meldung.größe, meldung.daten);
     }
@@ -503,6 +614,7 @@ werkbank_übersetzen(SPF_werkbank_t* bank, BIS_speicher_t* pspeicher, BIS_speich
         }
     }
     ab.erfolg = ab.erfolg && !bank->abgebrochen;
+    bank->empfänger_ns = schöpfer.empfänger_ns;
     bank->schöpfer = NULL;
     // Der Pfad überlebt die Speicher dieses Baus
     ab.ausgabe = werkbank_kopie(&bank->speicher, ab.ausgabe);
@@ -528,6 +640,7 @@ werkbank_bauen(
     bank->platz = platz;
     bank->laufzeit_fehler = bis_text("");
     bis_sf_init(&bank->gemeldet);
+    bank->empfänger_ns = 0;
 
     BIS_speicher_t pspeicher = bis_speicher_arena(BIS_SPEICHER_MERKMAL_0);
     BIS_speicher_t fspeicher = bis_speicher_arena(BIS_SPEICHER_MERKMAL_0);
@@ -540,10 +653,10 @@ werkbank_bauen(
 
     // »Fertig« kommt auch nach einem Abbruch durch einen Abonnenten
     wb_ereignis_t e = { .text = ab.ausgabe };
-    e.zahl[0] = WB_EREIGNIS_FERTIG;
-    e.zahl[4] = ab.erfolg ? 1 : 0;
-    e.zahl[5] = ab.rückgabe;
-    e.zahl[6] = ab.hat_rückgabe ? 1 : 0;
+    e.zahl[WB_FELD_ART] = WB_EREIGNIS_FERTIG;
+    e.zahl[WB_FELD_ERFOLG_BLÖCKE] = ab.erfolg ? 1 : 0;
+    e.zahl[WB_FELD_RÜCKGABE_BEFEHLE] = ab.rückgabe;
+    e.zahl[WB_FELD_HAT_RÜCKGABE_KOMPLEXITÄT] = ab.hat_rückgabe ? 1 : 0;
     if (werkbank_liefern(bank, &e) == WB_ANTWORT_ABBRECHEN)
     {
         ab.erfolg = false;
@@ -625,7 +738,10 @@ werkbank_ausführen(
     {
         // Die Texte eines Ereignisses gibt es nur, solange gebaut wird
         BIS_text_t text = !bank->läuft ? bis_text("")
-            : argumente[1] == 0 ? bank->ereignis.datei : bank->ereignis.text;
+            : argumente[1] == WB_TEXTFELD_DATEI ? bank->ereignis.datei
+            : argumente[1] == WB_TEXTFELD_TEXT ? bank->ereignis.text
+            : argumente[1] == WB_TEXTFELD_NAME ? bank->ereignis.name
+            : bis_text("");
         if (!sicht->TextAnlegen(sicht, text, ergebnis))
         {
             *fehler = bis_text("Werkbank: der Platz für Texte aus Ereignissen ist erschöpft");

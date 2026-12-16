@@ -20,7 +20,7 @@ spf_ereignis_erstellen(BIS_speicher_t* speicher)
 
     memset(erg, 0, sizeof(SPF_ereignis_t));
     erg->art = SPF_EREIGNIS_ART_UNBEKANNT;
-    erg->zeitstempel_ns = bis_bs_zeit_ns(NULL);
+    erg->zeitstempel_ns = 0; // setzt der Schöpfer beim Benachrichtigen (Ersteller-Uhr)
     erg->quelle = bis_text("");
 
     return erg;

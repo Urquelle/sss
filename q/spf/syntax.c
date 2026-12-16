@@ -1296,6 +1296,7 @@ spf_syn_lade_verarbeiten(SPF_syntax_t* syntax, SYN_knoten_t* knoten, BIS_Feld(SY
         spf_modul_lade_beenden(schöpfer);
         return;
     }
+    spf_schöpfer_modul_geladen(schöpfer, dateiname, geladener_pfad, syntax->quelle, false);
 
     SPF_lexer_t* lexer = spf_lexer(schöpfer->pspeicher, geladener_pfad, datei.inhalt);
     BIS_Feld(SPF_glied_t*) glieder = spf_lexer_starten(schöpfer, lexer, 0);

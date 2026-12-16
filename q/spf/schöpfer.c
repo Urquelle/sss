@@ -211,6 +211,8 @@ spf_ereignis_empfänger_abmelden(SPF_schöpfer_t* schöpfer, n32 id)
     return false;
 }
 
+static SPF_ereignis_antwort_e schöpfer_empfänger_rufen(SPF_schöpfer_t* schöpfer, SPF_ereignis_t* ereignis);
+
 SPF_ereignis_antwort_e
 spf_schöpfer_alle_benachrichtigen(SPF_schöpfer_t* schöpfer, SPF_ereignis_t* ereignis)
 {
@@ -219,6 +221,24 @@ spf_schöpfer_alle_benachrichtigen(SPF_schöpfer_t* schöpfer, SPF_ereignis_t* e
         return SPF_EREIGNIS_ANTWORT_WEITER;
     }
 
+    if (schöpfer->empfänger.stamm == NULL)
+    {
+        return SPF_EREIGNIS_ANTWORT_WEITER;
+    }
+    // Die Zeit in den Empfängern gehört nicht zum Bau (spf_schöpfer_zeit_ns)
+    n64 anfang = bis_bs_zeit_ns(NULL);
+    if (ereignis->zeitstempel_ns == 0)
+    {
+        ereignis->zeitstempel_ns = anfang - schöpfer->empfänger_ns;
+    }
+    SPF_ereignis_antwort_e antwort = schöpfer_empfänger_rufen(schöpfer, ereignis);
+    schöpfer->empfänger_ns += bis_bs_zeit_ns(NULL) - anfang;
+    return antwort;
+}
+
+static SPF_ereignis_antwort_e
+schöpfer_empfänger_rufen(SPF_schöpfer_t* schöpfer, SPF_ereignis_t* ereignis)
+{
     BIS_kette_eintrag_t* element = schöpfer->empfänger.stamm;
     while (element != NULL)
     {
@@ -748,6 +768,41 @@ spf_schöpfer_ausführung_beendet(
     SPF_ereignis_t* ereignis = spf_ereignis_ausführung_beendet(
         schöpfer->fspeicher, quelle, routine_name, erfolgreich, rückgabe_ganz);
     return spf_schöpfer_alle_benachrichtigen(schöpfer, ereignis);
+}
+
+n64
+spf_schöpfer_zeit_ns(const SPF_schöpfer_t* schöpfer)
+{
+    n64 jetzt = bis_bs_zeit_ns(NULL);
+    return schöpfer != NULL ? jetzt - schöpfer->empfänger_ns : jetzt;
+}
+
+w32
+spf_schöpfer_hat_empfänger(const SPF_schöpfer_t* schöpfer)
+{
+    return schöpfer != NULL && schöpfer->empfänger.stamm != NULL;
+}
+
+SPF_ereignis_antwort_e
+spf_schöpfer_ereignis_melden(SPF_schöpfer_t* schöpfer, SPF_ereignis_t* ereignis)
+{
+    if (!spf_schöpfer_hat_empfänger(schöpfer) || ereignis == NULL)
+    {
+        return SPF_EREIGNIS_ANTWORT_WEITER;
+    }
+    return spf_schöpfer_alle_benachrichtigen(schöpfer, ereignis);
+}
+
+SPF_ereignis_antwort_e
+spf_schöpfer_modul_geladen(
+    SPF_schöpfer_t* schöpfer, BIS_text_t name, BIS_text_t pfad, BIS_text_t verursacher, w32 importiert)
+{
+    SPF_ereignis_t ereignis = {
+        .art = SPF_EREIGNIS_ART_MODUL_GELADEN,
+        .quelle = name,
+        .modul = { .pfad = pfad, .verursacher = verursacher, .importiert = importiert },
+    };
+    return spf_schöpfer_ereignis_melden(schöpfer, &ereignis);
 }
 
 SPF_ereignis_antwort_e

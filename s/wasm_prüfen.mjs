@@ -43,8 +43,9 @@ const ohneWasm = {
     wieland_navigation: fremd, // Fenster kommen vom Betriebssystem
     wuerfel: fremd, // die Uhr für die Drehung kommt vom Betriebssystem
 };
-// Bauen eine ausführbare Datei und brauchen dafür den Linker des Rechners
-const nurNativ = new Set(['werkbank_exe']);
+// Bauen eine ausführbare Datei und brauchen dafür den Linker des Rechners; ersteller_statistik gibt
+// gemessene Zeiten aus, die sich von Lauf zu Lauf unterscheiden
+const nurNativ = new Set(['werkbank_exe', 'ersteller_statistik']);
 // Hier steht jeder fremde Aufruf in `annahme` und entfällt mit »--modus schnell«
 const schnellOhneFremd = new Set(['bedingte_generik', 'bedingte_uebersetzung', 'fremd_bereich']);
 

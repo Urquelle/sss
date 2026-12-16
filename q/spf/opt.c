@@ -2528,12 +2528,24 @@ typedef enum OPT_routine_pass_e
     OPT_PASS_NACHBEREINIGUNG = 4,
 } OPT_routine_pass_e;
 
+// Was ein Pass an einer Routine bewirkt hat, für das Ereignis »Durchlauf« (k/workbench.md)
+typedef struct OPT_messung_t
+{
+    g32 befehle_vorher;
+    g32 befehle_nachher;
+    g32 faden;
+    n64 dauer_ns;
+    n64 ende_ns;
+} OPT_messung_t;
+
 typedef struct OPT_parallel_kontext_t
 {
     BIS_speicher_t* speicher;
     SPF_ir_modul_t* modul;
     OPT_routine_pass_e pass;
     SPF_opt_statistik_t* lokale_stats;
+    OPT_messung_t* messungen; // NULL: niemand hört zu
+    SPF_schöpfer_t* schöpfer; // seine Uhr; während des Passes liest jeder Faden sie nur
 } OPT_parallel_kontext_t;
 
 static void
@@ -2585,18 +2597,81 @@ opt_routine_pass_einzeln(
     }
 }
 
+static const char*
+opt_pass_name(OPT_routine_pass_e pass)
+{
+    switch (pass)
+    {
+        case OPT_PASS_MEM2REG: return "mem2reg";
+        case OPT_PASS_KONSTANTEN: return "konstanten_falten";
+        case OPT_PASS_CFG: return "cfg_vereinfachen";
+        case OPT_PASS_DCE: return "toter_code";
+        case OPT_PASS_NACHBEREINIGUNG: return "nachbereinigung";
+    }
+    return "";
+}
+
+static void
+opt_routine_gemessen(OPT_parallel_kontext_t* ctx, g32 index, g32 faden, SPF_opt_statistik_t* stat)
+{
+    SPF_ir_routine_t* r = bis_sf_element(&ctx->modul->routinen, (n64)index);
+    if (ctx->messungen == NULL)
+    {
+        opt_routine_pass_einzeln(ctx->speicher, ctx->modul, r, ctx->pass, stat);
+        return;
+    }
+    OPT_messung_t* m = &ctx->messungen[index];
+    m->befehle_vorher = spf_ir_routine_befehle(r);
+    m->faden = faden;
+    n64 anfang = spf_schöpfer_zeit_ns(ctx->schöpfer);
+    opt_routine_pass_einzeln(ctx->speicher, ctx->modul, r, ctx->pass, stat);
+    m->ende_ns = spf_schöpfer_zeit_ns(ctx->schöpfer);
+    m->dauer_ns = m->ende_ns - anfang;
+    m->befehle_nachher = spf_ir_routine_befehle(r);
+}
+
 static void
 opt_routine_parallel_aufgabe(g32 aufgabe_index, g32 arbeiter_index, void* kontext)
 {
-    (void)arbeiter_index;
     OPT_parallel_kontext_t* ctx = (OPT_parallel_kontext_t*)kontext;
     if (ctx == NULL || ctx->modul == NULL)
     {
         return;
     }
+    opt_routine_gemessen(ctx, aufgabe_index, arbeiter_index, &ctx->lokale_stats[aufgabe_index]);
+}
 
-    SPF_ir_routine_t* r = bis_sf_element(&ctx->modul->routinen, (n64)aufgabe_index);
-    opt_routine_pass_einzeln(ctx->speicher, ctx->modul, r, ctx->pass, &ctx->lokale_stats[aufgabe_index]);
+// Erst nach dem Pass, in Routinenreihenfolge: so ist die Folge der Ereignisse unabhängig von den Fäden
+static void
+opt_messungen_melden(SPF_schöpfer_t* schöpfer, OPT_parallel_kontext_t* ctx, n64 rout_anz)
+{
+    for (n64 i = 0; i < rout_anz && ctx->messungen != NULL; ++i)
+    {
+        SPF_ir_routine_t* r = bis_sf_element(&ctx->modul->routinen, i);
+        OPT_messung_t* m = &ctx->messungen[i];
+        if (r->ist_fremd)
+        {
+            continue;
+        }
+        SPF_ereignis_t ereignis = {
+            .art = SPF_EREIGNIS_ART_DURCHLAUF,
+            .quelle = bis_text(""),
+            .zeitstempel_ns = m->ende_ns,
+            .faden = m->faden,
+            .routine = {
+                .name = r->name,
+                .pass = bis_text((char*)opt_pass_name(ctx->pass)),
+                .befehle_vorher = m->befehle_vorher,
+                .befehle = m->befehle_nachher,
+                .dauer_ns = m->dauer_ns,
+            },
+        };
+        if (spf_schöpfer_ereignis_melden(schöpfer, &ereignis) == SPF_EREIGNIS_ANTWORT_ABBRECHEN ||
+            spf_schöpfer_ist_abgebrochen(schöpfer))
+        {
+            return;
+        }
+    }
 }
 
 static void
@@ -2613,6 +2688,18 @@ opt_routinen_ausführen(
         return;
     }
 
+    OPT_parallel_kontext_t ctx = {
+        .speicher = speicher,
+        .modul = modul,
+        .pass = pass,
+        .schöpfer = schöpfer,
+    };
+    if (spf_schöpfer_hat_empfänger(schöpfer))
+    {
+        ctx.messungen = speicher->Anfordern(speicher, (g64)rout_anz * (g64)sizeof(OPT_messung_t));
+        memset(ctx.messungen, 0, (size_t)rout_anz * sizeof(OPT_messung_t));
+    }
+
     if (schöpfer != NULL &&
         schöpfer->pool != NULL &&
         bis_pool_fäden_anzahl(schöpfer->pool) > 1 &&
@@ -2626,13 +2713,8 @@ opt_routinen_ausführen(
 
             BIS_sperre_speicher_t sperre_sp;
             bis_sperre_speicher_init(&sperre_sp, speicher);
-
-            OPT_parallel_kontext_t ctx = {
-                .speicher = &sperre_sp.speicher,
-                .modul = modul,
-                .pass = pass,
-                .lokale_stats = lokale_stats,
-            };
+            ctx.speicher = &sperre_sp.speicher;
+            ctx.lokale_stats = lokale_stats;
 
             bis_pool_parallel_für(schöpfer->pool, (g32)rout_anz, opt_routine_parallel_aufgabe, &ctx);
             bis_sperre_speicher_zerstören(&sperre_sp);
@@ -2641,15 +2723,16 @@ opt_routinen_ausführen(
             {
                 opt_statistik_addieren(stat, &lokale_stats[i]);
             }
+            opt_messungen_melden(schöpfer, &ctx, rout_anz);
             return;
         }
     }
 
     for (n64 i = 0; i < rout_anz; ++i)
     {
-        SPF_ir_routine_t* r = bis_sf_element(&modul->routinen, i);
-        opt_routine_pass_einzeln(speicher, modul, r, pass, stat);
+        opt_routine_gemessen(&ctx, (g32)i, 0, stat);
     }
+    opt_messungen_melden(schöpfer, &ctx, rout_anz);
 }
 
 static w32
@@ -2758,7 +2841,33 @@ spf_opt_modul_ausführen(
         {
             return false;
         }
+        g32 befehle_vorher = 0;
+        w32 messen = spf_schöpfer_hat_empfänger(schöpfer);
+        for (n64 i = 0; messen && i < bis_sf_anzahl(&modul->routinen); ++i)
+        {
+            befehle_vorher += spf_ir_routine_befehle(bis_sf_element(&modul->routinen, i));
+        }
+        n64 anfang = messen ? spf_schöpfer_zeit_ns(schöpfer) : 0;
         w32 eingebettet = spf_opt_modul_einbetten(speicher, modul, stufe, stat);
+        if (messen)
+        {
+            // Einbetten arbeitet am ganzen Modul: ein Durchlauf ohne Routinennamen
+            SPF_ereignis_t ereignis = {
+                .art = SPF_EREIGNIS_ART_DURCHLAUF,
+                .quelle = bis_text(""),
+                .routine = {
+                    .name = bis_text(""),
+                    .pass = bis_text("einbetten"),
+                    .befehle_vorher = befehle_vorher,
+                    .dauer_ns = spf_schöpfer_zeit_ns(schöpfer) - anfang,
+                },
+            };
+            for (n64 i = 0; i < bis_sf_anzahl(&modul->routinen); ++i)
+            {
+                ereignis.routine.befehle += spf_ir_routine_befehle(bis_sf_element(&modul->routinen, i));
+            }
+            spf_schöpfer_ereignis_melden(schöpfer, &ereignis);
+        }
         if (!opt_pass_verifizieren(speicher, schöpfer, modul, "einbetten", diagnostik, stat))
         {
             return false;

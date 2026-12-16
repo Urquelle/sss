@@ -7213,6 +7213,20 @@ senker_impls_und_generiks_registrieren(SPF_senker_t* s)
     }
 }
 
+// Mit Abonnenten (Werkbank) zählt die Zeit je Routine für »RoutineErzeugt«
+static void
+senker_einzel_routine_gemessen_senken(SPF_senker_t* s, SPF_ir_routine_t* r, SEM_datentyp_t* r_dt, SYN_knoten_t* dekl)
+{
+    if (!spf_schöpfer_hat_empfänger(s->schöpfer))
+    {
+        senker_einzel_routine_rumpf_senken(s, r, r_dt, dekl);
+        return;
+    }
+    n64 anfang = spf_schöpfer_zeit_ns(s->schöpfer);
+    senker_einzel_routine_rumpf_senken(s, r, r_dt, dekl);
+    r->senken_ns += spf_schöpfer_zeit_ns(s->schöpfer) - anfang;
+}
+
 static void
 senker_impls_und_generiks_senken(SPF_senker_t* s)
 {
@@ -7230,7 +7244,7 @@ senker_impls_und_generiks_senken(SPF_senker_t* s)
             if (e != NULL && e->routine_id != SPF_IR_ROUTINE_UNGÜLTIG)
             {
                 SPF_ir_routine_t* r = bis_sf_element(&s->modul->routinen, (n64)e->routine_id);
-                senker_einzel_routine_rumpf_senken(s, r, e->datentyp, me->deklaration);
+                senker_einzel_routine_gemessen_senken(s, r, e->datentyp, me->deklaration);
             }
         }
     }
@@ -7244,7 +7258,7 @@ senker_impls_und_generiks_senken(SPF_senker_t* s)
         if (e != NULL && e->routine_id != SPF_IR_ROUTINE_UNGÜLTIG)
         {
             SPF_ir_routine_t* r = bis_sf_element(&s->modul->routinen, (n64)e->routine_id);
-            senker_einzel_routine_rumpf_senken(s, r, e->datentyp, mr->deklaration);
+            senker_einzel_routine_gemessen_senken(s, r, e->datentyp, mr->deklaration);
         }
     }
 }
@@ -7257,9 +7271,22 @@ senker_asb_rümpfe_senken(SPF_senker_t* s, SYN_asb_t* asb, SPF_ir_routine_t* ini
         return;
     }
 
+    // Die Zeit einer Routine endet, wo die nächste Deklaration beginnt
+    w32 messen = spf_schöpfer_hat_empfänger(s->schöpfer);
+    SPF_ir_routine_t* gemessen = NULL;
+    n64 gemessen_seit = 0;
     g32 anz = bis_feld_anzahl(asb->anweisungen);
-    for (g32 i = 0; i < anz; ++i)
+    for (g32 i = 0; i <= anz; ++i)
     {
+        if (gemessen != NULL)
+        {
+            gemessen->senken_ns += spf_schöpfer_zeit_ns(s->schöpfer) - gemessen_seit;
+            gemessen = NULL;
+        }
+        if (i == anz)
+        {
+            break;
+        }
         SYN_knoten_t* anw = bis_feld_zgr_element(asb->anweisungen, i);
         if (anw == NULL || anw->art != AST_KNOTEN_ANWEISUNG_DEKLARATION)
         {
@@ -7293,6 +7320,11 @@ senker_asb_rümpfe_senken(SPF_senker_t* s, SYN_asb_t* asb, SPF_ir_routine_t* ini
             if (bis_sf_anzahl(&r->blöcke) > 0)
             {
                 continue; // Bereits gesenkt
+            }
+            if (messen)
+            {
+                gemessen = r;
+                gemessen_seit = spf_schöpfer_zeit_ns(s->schöpfer);
             }
 
             s->aktuelle_routine = r;
@@ -8629,6 +8661,34 @@ spf_senker_ausführen(SPF_senker_t* senker)
     for (n64 i = 0; i < bis_sf_anzahl(&senker->modul->routinen); ++i)
     {
         senker_schleifen_allokas_hochziehen(senker, bis_sf_element(&senker->modul->routinen, i));
+    }
+
+    if (spf_schöpfer_hat_empfänger(senker->schöpfer))
+    {
+        for (n64 i = 0; i < bis_sf_anzahl(&senker->modul->routinen); ++i)
+        {
+            SPF_ir_routine_t* r = bis_sf_element(&senker->modul->routinen, i);
+            if (r->ist_fremd)
+            {
+                continue;
+            }
+            SPF_ereignis_t ereignis = {
+                .art = SPF_EREIGNIS_ART_ROUTINE_ERZEUGT,
+                .quelle = bis_text(""),
+                .routine = {
+                    .name = r->name,
+                    .blöcke = (g32)bis_sf_anzahl(&r->blöcke),
+                    .befehle = spf_ir_routine_befehle(r),
+                    .komplexität = spf_ir_routine_komplexität(r),
+                    .dauer_ns = r->senken_ns,
+                },
+            };
+            if (spf_schöpfer_ereignis_melden(senker->schöpfer, &ereignis) == SPF_EREIGNIS_ANTWORT_ABBRECHEN ||
+                spf_schöpfer_ist_abgebrochen(senker->schöpfer))
+            {
+                break;
+            }
+        }
     }
 
     spf_schöpfer_ir_generierung_beendet(

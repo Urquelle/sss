@@ -1,0 +1,420 @@
+## Standardmodul: Statistik eines Baus in einer Werkbank (k/workbench.md, Abschnitt 6)
+##
+## Einbinden mit:  #lade "std/ersteller_statistik.sss"
+##
+## Hört auf die Ereignisse einer Werkbank und fasst sie zusammen: Dateien, Module, Routinen, Komplexität,
+## Zeit je Phase, Datei, Routine und Faden sowie die Diagnosen.
+##
+##     stat | Statistik.
+##     final stat/Freigeben().
+##     bank |= NeueWerkbank(»spiel«).
+##     final bank/Zerstöre().
+##     bank/FügeDateiHinzu(»q/spiel.sss«).
+##     stat/Abonniere(&bank).
+##     erfolg |= bank/Baue().
+##     stat/Gib().
+##
+## Die Texte eines Ereignisses gelten nur während des Rückrufs; die Statistik kopiert, was sie behält.
+
+#lade "std/ersteller.sss"
+#lade "std/sammlung.sss"
+#lade "std/text.sss"
+#lade "std/ea.sss"
+
+STATISTIK_PHASEN || 9.
+STATISTIK_SPITZE || 10.     ## so viele Einträge zeigen die Ranglisten
+
+##* Was über eine Routine bekannt ist. Die Semantik meldet den Namen aus dem Quelltext, IR und Backend
+##* den Namen der IR; bei Methoden und generischen Routinen sind das zwei Einträge.
+Routinenwerte || schablone
+{
+    name        | Text.
+    datei       | Text.
+    zeile       | G32.
+    prüfen      | G64.      ##* Nanosekunden Semantik
+    erzeugen    | G64.      ##* Nanosekunden IR
+    optimieren  | G64.      ##* Nanosekunden aller Durchläufe
+    übersetzen  | G64.      ##* Nanosekunden Backend
+    komplexität | G32.
+    befehle     | G32.      ##* IR-Befehle vor der Optimierung
+    bytes       | N64.      ##* erzeugter Code
+}
+
+impl Routinenwerte
+{
+    Gesamt || (*ego) -> G64
+    {
+        ergo ego/prüfen + ego/erzeugen + ego/optimieren + ego/übersetzen.
+    }
+}
+
+##* Zeit einer Datei ohne die Dateien, die sie während Lexen und Parsen lädt
+Dateirahmen || schablone
+{
+    datei  | Text.
+    beginn | G64.
+    innen  | G64.
+}
+
+Statistik || schablone
+{
+    erfolg           | Bool.
+    lief             | Bool.          ##* lief die Startroutine?
+    rückgabe         | G64.
+    beginn           | G64.           ##* Zeit des ersten Ereignisses
+    ende             | G64.           ##* Zeit von »Fertig«
+    dateien          | G32.
+    module           | Liste[Modulmeldung].
+    routinen_geprüft | G32.
+    routinen_erzeugt | G32.
+    befehle          | G64.
+    komplexität      | G64.           ##* Summe
+    komplexität_max  | G32.
+    fehler           | G32.
+    warnungen        | G32.
+    hinweise         | G32.
+    phase_tiefe      | [STATISTIK_PHASEN]G32.
+    phase_beginn     | [STATISTIK_PHASEN]G64.
+    phase_nanos      | [STATISTIK_PHASEN]G64.
+    rahmen           | Liste[Dateirahmen].
+    je_datei         | Tabelle[Text; G64].
+    je_routine       | Tabelle[Text; Routinenwerte].
+    je_faden         | Liste[G64].    ##* gemessene Routinenarbeit je Faden
+    namen            | Tabelle[Text; Text].
+    texte            | Liste[Textwirt].
+}
+
+StatistikPhase || (p | Phase) -> N64
+{
+    ergo weiche p
+    {
+        /Lexen => 0.
+        /Parsen => 1.
+        /Semantik => 2.
+        /Erstellungszeit => 3.
+        /IR => 4.
+        /Optimierung => 5.
+        /Ausführung => 6.
+        /Backend => 7.
+        /Linken => 8.
+    }.
+}
+
+StatistikPhasenname || (i | N64) -> Text
+{
+    ergo weiche i
+    {
+        0 => »Lexen«.
+        1 => »Parsen«.
+        2 => »Semantik«.
+        3 => »Erstellungszeit«.
+        4 => »IR«.
+        5 => »Optimierung«.
+        6 => »Ausführung«.
+        7 => »Backend«.
+        sonst => »Linken«.
+    }.
+}
+
+StatistikMillisekunden || (nanos | G64) -> D64
+{
+    ergo D64(nanos) : 1000000,0.
+}
+
+## Absteigend nach Zeit bzw. Komplexität, gleiche nach Namen
+StatistikNachZeit || (a | *Routinenwerte; b | *Routinenwerte) -> G32
+{
+    x |= a/Gesamt().
+    y |= b/Gesamt().
+    wenn x > y { ergo -1. }
+    wenn x < y { ergo 1. }
+    ergo StatistikNachName(a; b).
+}
+
+StatistikNachKomplexität || (a | *Routinenwerte; b | *Routinenwerte) -> G32
+{
+    wenn a/komplexität != b/komplexität { ergo b/komplexität - a/komplexität. }
+    ergo StatistikNachName(a; b).
+}
+
+StatistikNachName || (a | *Routinenwerte; b | *Routinenwerte) -> G32
+{
+    wenn a/name < b/name { ergo -1. }
+    wenn a/name > b/name { ergo 1. }
+    ergo 0.
+}
+
+Dateizeit || schablone
+{
+    datei  | Text.
+    nanos  | G64.
+}
+
+StatistikDateiNachZeit || (a | *Dateizeit; b | *Dateizeit) -> G32
+{
+    wenn a/nanos > b/nanos { ergo -1. }
+    wenn a/nanos < b/nanos { ergo 1. }
+    wenn a/datei < b/datei { ergo -1. }
+    wenn a/datei > b/datei { ergo 1. }
+    ergo 0.
+}
+
+##* Der Abonnent; `Statistik/Abonniere` meldet ihn an
+StatistikBehandeln || (s | *Statistik; e | Ereignis) -> Antwort
+{
+    weiche e
+    {
+        /PhaseBegonnen(a) =>
+        {
+            s/Zeit(a/zeit).
+            i |= StatistikPhase(a/phase).
+            ## Phasen laufen ineinander (»#lade« parst im Parsen): nur der äußerste Abschnitt zählt
+            wenn s/phase_tiefe[i] == 0 { s/phase_beginn[i] = a/zeit. }
+            s/phase_tiefe[i] += 1.
+            wenn i == 0 { s/dateien += 1. }
+            wenn i <= 1
+            {
+                s/rahmen/Anhängen({ /datei = s/Merke(a/datei); /beginn = a/zeit }).
+            }
+        }
+        /PhaseBeendet(a) =>
+        {
+            s/Zeit(a/zeit).
+            i |= StatistikPhase(a/phase).
+            wenn s/phase_tiefe[i] > 0
+            {
+                s/phase_tiefe[i] -= 1.
+                wenn s/phase_tiefe[i] == 0 { s/phase_nanos[i] += a/zeit - s/phase_beginn[i]. }
+            }
+            wenn i <= 1 { s/DateiBeendet(a/zeit). }
+        }
+        /Diagnose(m) =>
+        {
+            s/Zeit(m/zeit).
+            weiche m/schwere
+            {
+                /Fehler => { s/fehler += 1. }
+                /Warnung => { s/warnungen += 1. }
+                /Hinweis => { s/hinweise += 1. }
+            }
+        }
+        /Fertig(f) =>
+        {
+            s/Zeit(f/zeit).
+            s/ende = f/zeit.
+            s/erfolg = f/erfolg.
+            s/lief = f/hat_rückgabe.
+            s/rückgabe = f/rückgabe.
+        }
+        /ModulGeladen(m) =>
+        {
+            s/Zeit(m/zeit).
+            kopie |= m.
+            kopie/name = s/Merke(m/name).
+            kopie/pfad = s/Merke(m/pfad).
+            kopie/verursacher = s/Merke(m/verursacher).
+            s/module/Anhängen(kopie).
+        }
+        /RoutineGeprüft(r) =>
+        {
+            s/Zeit(r/zeit).
+            s/routinen_geprüft += 1.
+            werte |= s/Routine(r/name).
+            werte/prüfen += r/dauer/AlsNanosekunden().
+            wenn werte/datei/länge == 0
+            {
+                werte/datei = s/Merke(r/datei).
+                werte/zeile = r/zeile.
+            }
+            datei |= s/Merke(r/datei).
+            s/je_datei[datei] += r/dauer/AlsNanosekunden().
+            s/Faden(r/faden; r/dauer).
+        }
+        /RoutineErzeugt(r) =>
+        {
+            s/Zeit(r/zeit).
+            s/routinen_erzeugt += 1.
+            s/befehle += G64(r/befehle).
+            s/komplexität += G64(r/komplexität).
+            wenn r/komplexität > s/komplexität_max { s/komplexität_max = r/komplexität. }
+            werte |= s/Routine(r/name).
+            werte/erzeugen += r/dauer/AlsNanosekunden().
+            werte/komplexität = r/komplexität.
+            werte/befehle = r/befehle.
+            s/Faden(r/faden; r/dauer).
+        }
+        /Durchlauf(d) =>
+        {
+            s/Zeit(d/zeit).
+            wenn d/routine/länge > 0
+            {
+                werte |= s/Routine(d/routine).
+                werte/optimieren += d/dauer/AlsNanosekunden().
+            }
+            s/Faden(d/faden; d/dauer).
+        }
+        /RoutineÜbersetzt(r) =>
+        {
+            s/Zeit(r/zeit).
+            werte |= s/Routine(r/routine).
+            werte/übersetzen += r/dauer/AlsNanosekunden().
+            werte/bytes = r/bytes.
+            s/Faden(r/faden; r/dauer).
+        }
+    }
+    ergo /Weiter.
+}
+
+impl Statistik
+{
+    ##* Meldet die Statistik als Abonnent der Werkbank an; sie muss bis zum Ende von »Baue« leben
+    Abonniere || (*ego; bank | *Werkbank)
+    {
+        bank/Abonniere(StatistikBehandeln; ego).
+    }
+
+    ## Eine dauerhafte Kopie; gleiche Texte nur einmal
+    Merke || (*ego; t | Text) -> Text
+    {
+        weiche ego/namen/Hole(t)
+        {
+            /Etwas(k) => { ergo k. }
+            /Nichts => { }
+        }
+        kopie | Textwirt.
+        kopie/AnhängenText(t).
+        ego/texte/Anhängen(kopie).
+        k |= kopie/AlsText().
+        ego/namen/Setze(k; k).
+        ergo k.
+    }
+
+    Zeit || (*ego; zeit | G64)
+    {
+        wenn ego/beginn == 0 ∨ zeit < ego/beginn { ego/beginn = zeit. }
+    }
+
+    Routine || (*ego; name | Text) -> *Routinenwerte
+    {
+        k |= ego/Merke(name).
+        werte |= &ego/je_routine[k].
+        werte/name = k.
+        ergo werte.
+    }
+
+    Faden || (*ego; faden | G32; dauer | Dauer)
+    {
+        wenn faden < 0 { ergo. }
+        solange ego/je_faden/länge <= N64(faden) { ego/je_faden/Anhängen(0). }
+        ego/je_faden[N64(faden)] += dauer/AlsNanosekunden().
+    }
+
+    DateiBeendet || (*ego; zeit | G64)
+    {
+        weiche ego/rahmen/Pop()
+        {
+            /Etwas(r) =>
+            {
+                gesamt |= zeit - r/beginn.
+                eigene |= gesamt - r/innen.
+                wenn eigene < 0 { eigene = 0. }
+                ego/je_datei[r/datei] += eigene.
+                wenn ego/rahmen/länge > 0 { ego/rahmen[ego/rahmen/länge - 1]/innen += gesamt. }
+            }
+            /Nichts => { }
+        }
+    }
+
+    ##* Schreibt die Statistik als Text nach `ausgabe`
+    Gib || (*ego; ausgabe | *dyn SchreiberQuelle = umgebung/ausgabe)
+    {
+        mit umgebung/ausgabe = ausgabe
+        {
+            ego/Schreibe().
+        }
+    }
+
+    Schreibe || (*ego)
+    {
+        AusgabeZeile(»--- Ersteller-Statistik ---«).
+        AusgabeZeile(»Erfolg:        {}«; ego/erfolg).
+        wenn ego/ende > ego/beginn
+        {
+            AusgabeZeile(»Dauer:         {:.1} ms«; StatistikMillisekunden(ego/ende - ego/beginn)).
+        }
+        wenn ego/lief { AusgabeZeile(»Rückgabe:      {}«; ego/rückgabe). }
+        AusgabeZeile(»Dateien:       {}«; ego/dateien).
+        AusgabeZeile(»Module:        {}«; ego/module/länge).
+        für m | ego/module/Sicht()
+        {
+            art |= weiche m/art { /Lade => »#lade«. /Import => »#import«. }.
+            AusgabeZeile(»  {:<8} {}«; art; m/pfad).
+        }
+        AusgabeZeile(»Routinen:      {} geprüft, {} erzeugt, {} IR-Befehle«;
+            ego/routinen_geprüft; ego/routinen_erzeugt; ego/befehle).
+        wenn ego/routinen_erzeugt > 0
+        {
+            AusgabeZeile(»Komplexität:   Summe {}, Maximum {}, Mittel {:.2}«;
+                ego/komplexität; ego/komplexität_max; D64(ego/komplexität) : D64(ego/routinen_erzeugt)).
+        }
+        AusgabeZeile(»Diagnosen:     {} Fehler, {} Warnungen, {} Hinweise«;
+            ego/fehler; ego/warnungen; ego/hinweise).
+
+        AusgabeZeile(»Zeit je Phase:«).
+        für i | 0..STATISTIK_PHASEN
+        {
+            wenn ego/phase_nanos[i] > 0
+            {
+                AusgabeZeile(»  {:<16} {:9.2} ms«; StatistikPhasenname(N64(i)); StatistikMillisekunden(ego/phase_nanos[i])).
+            }
+        }
+
+        dateien | Liste[Dateizeit].
+        final dateien/Freigeben().
+        für eintrag | ego/je_datei { dateien/Anhängen({ /datei = eintrag/schlüssel; /nanos = eintrag/wert }). }
+        SortierenMit(dateien/Sicht(); StatistikDateiNachZeit).
+        AusgabeZeile(»Zeit je Datei (Lexen, Parsen, Semantik; die {} längsten):«; STATISTIK_SPITZE).
+        für i | 0..dateien/länge
+        {
+            wenn i >= STATISTIK_SPITZE { raus. }
+            AusgabeZeile(»  {:9.2} ms  {}«; StatistikMillisekunden(dateien[i]/nanos); dateien[i]/datei).
+        }
+
+        routinen | Liste[Routinenwerte].
+        final routinen/Freigeben().
+        für eintrag | ego/je_routine { routinen/Anhängen(eintrag/wert). }
+        SortierenMit(routinen/Sicht(); StatistikNachZeit).
+        AusgabeZeile(»Routinen nach Zeit (die {} längsten):«; STATISTIK_SPITZE).
+        für i | 0..routinen/länge
+        {
+            wenn i >= STATISTIK_SPITZE { raus. }
+            r |= &routinen[i].
+            AusgabeZeile(»  {:9.3} ms  {}«; StatistikMillisekunden(r/Gesamt()); r/name).
+        }
+        SortierenMit(routinen/Sicht(); StatistikNachKomplexität).
+        AusgabeZeile(»Routinen nach Komplexität (die {} höchsten):«; STATISTIK_SPITZE).
+        für i | 0..routinen/länge
+        {
+            wenn i >= STATISTIK_SPITZE ∨ routinen[i]/komplexität == 0 { raus. }
+            AusgabeZeile(»  {:5}  {}«; routinen[i]/komplexität; routinen[i]/name).
+        }
+
+        AusgabeZeile(»Gemessene Routinenarbeit je Faden:«).
+        für i | 0..ego/je_faden/länge
+        {
+            AusgabeZeile(»  Faden {:<3} {:9.2} ms«; i; StatistikMillisekunden(ego/je_faden[i])).
+        }
+    }
+
+    Freigeben || (*ego)
+    {
+        ego/module/Freigeben().
+        ego/rahmen/Freigeben().
+        ego/je_datei/Freigeben().
+        ego/je_routine/Freigeben().
+        ego/je_faden/Freigeben().
+        ego/namen/Freigeben().
+        für t | ego/texte/Sicht() { t/Freigeben(). }
+        ego/texte/Freigeben().
+    }
+}

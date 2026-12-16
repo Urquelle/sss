@@ -1,0 +1,37 @@
+## Beispielprogramm: Bauskript mit Statistik (k/workbench.md, Abschnitt 6)
+## Aufruf aus dem Projektverzeichnis:  e/sss d/beispiel_ersteller_statistik.sss -- d/beispiel_mathe_zufall_json.sss
+## Ohne Argument baut es d/werkbank_ziel.sss.
+##
+## Das Skript baut ein Programm in einer eigenen Werkbank als exe (Backend /X64) und lässt std/ersteller_statistik.sss
+## auf die Ereignisse des Erstellers hören: Dateien, Module, Routinen, Komplexität und Zeit je Phase, Datei,
+## Routine und Faden. Die Zeiten unterscheiden sich von Lauf zu Lauf.
+
+#lade "std/ersteller_statistik.sss"
+#lade "std/system.sss"
+
+Ausführen || () -> G32
+{
+    programm |= »d/werkbank_ziel.sss«.
+    argumente |= Argumente().
+    wenn argumente/länge > 1 { programm = argumente[1]. }
+
+    stat | Statistik.
+    final stat/Freigeben().
+
+    bank |= NeueWerkbank(»statistik«).
+    final bank/Zerstöre().
+    bank/FügeDateiHinzu(programm).
+    bank/einstellungen/backend = /X64.
+    bank/einstellungen/modus = /Schnell.
+    bank/einstellungen/fäden = 4.
+    bank/einstellungen/ausgabe = »e/werkbank.exe«.
+    stat/Abonniere(&bank).
+    erfolg |= bank/Baue().
+
+    AusgabeZeile(»«).
+    AusgabeZeile(»Programm: {}«; programm).
+    stat/Gib().
+
+    wenn ¬erfolg { ergo 1. }
+    ergo 0.
+}

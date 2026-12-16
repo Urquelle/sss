@@ -8,6 +8,8 @@
 #include "spf/datentyp.h"
 #include "spf/diagnostik.h"
 #include "spf/lexer.h"
+#include "spf/quelle.h"
+#include "spf/schöpfer.h"
 #include "spf/schlüsselwörter.h"
 #include "spf/datentypen.h"
 #include "spf/symbol.h"
@@ -1944,8 +1946,46 @@ sem_sprungmarken_prüfen(BIS_speicher_t* speicher, SEM_t* semantik)
     }
 }
 
+static void sem_routine_rumpf_analysieren(
+    BIS_speicher_t* speicher, SEM_t* semantik, SEM_symbol_t* symbol, Syn_Deklaration* knoten);
+
+// Mit Abonnenten (Werkbank): je Routine ein Ereignis mit der Zeit ohne darin geprüfte andere Routinen
 void
 sem_routine_analysieren(
+    BIS_speicher_t* speicher,
+    SEM_t* semantik,
+    SEM_symbol_t* symbol,
+    Syn_Deklaration* knoten)
+{
+    SPF_schöpfer_t* schöpfer = semantik->schöpfer;
+    if (!spf_schöpfer_hat_empfänger(schöpfer) || symbol == NULL)
+    {
+        sem_routine_rumpf_analysieren(speicher, semantik, symbol, knoten);
+        return;
+    }
+    n64 innen_vorher = schöpfer->routine_innen_ns;
+    schöpfer->routine_innen_ns = 0;
+    n64 anfang = spf_schöpfer_zeit_ns(schöpfer);
+    sem_routine_rumpf_analysieren(speicher, semantik, symbol, knoten);
+    n64 gesamt = spf_schöpfer_zeit_ns(schöpfer) - anfang;
+    n64 eigene = gesamt > schöpfer->routine_innen_ns ? gesamt - schöpfer->routine_innen_ns : 0;
+    schöpfer->routine_innen_ns = innen_vorher + gesamt;
+
+    SPF_ereignis_t ereignis = {
+        .art = SPF_EREIGNIS_ART_ROUTINE_GEPRÜFT,
+        .quelle = knoten != NULL ? knoten->spanne.von.quelldatei : bis_text(""),
+        .routine = { .name = symbol->name, .dauer_ns = eigene },
+    };
+    if (knoten != NULL && knoten->spanne.von.text.daten != NULL && knoten->spanne.von.text.größe > 0)
+    {
+        ereignis.routine.zeile =
+            spf_quelle_position_aus_text(knoten->spanne.von.text, knoten->spanne.von.versatz).zeile;
+    }
+    spf_schöpfer_ereignis_melden(schöpfer, &ereignis);
+}
+
+static void
+sem_routine_rumpf_analysieren(
     BIS_speicher_t* speicher,
     SEM_t* semantik,
     SEM_symbol_t* symbol,

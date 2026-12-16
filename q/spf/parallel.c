@@ -121,7 +121,8 @@ spf_parallel_datei_aufgabe(g32 aufgabe_index, g32 arbeiter_index, void* kontext)
     SPF_ereignis_t ev_lex_start = {
         .art = SPF_EREIGNIS_ART_LEX_ANALYSE_BEGONNEN,
         .quelle = erg->dateiname,
-        .zeitstempel_ns = bis_bs_zeit_ns(&bs),
+        .zeitstempel_ns = spf_schöpfer_zeit_ns(ctx->haupt_schöpfer),
+        .faden = arbeiter_index,
     };
     spf_ereignis_puffer_hinzufügen(lokal_sp, &erg->ereignisse, ev_lex_start);
 
@@ -132,14 +133,16 @@ spf_parallel_datei_aufgabe(g32 aufgabe_index, g32 arbeiter_index, void* kontext)
     SPF_ereignis_t ev_lex_ende = {
         .art = SPF_EREIGNIS_ART_LEX_ANALYSE_BEENDET,
         .quelle = erg->dateiname,
-        .zeitstempel_ns = bis_bs_zeit_ns(&bs),
+        .zeitstempel_ns = spf_schöpfer_zeit_ns(ctx->haupt_schöpfer),
+        .faden = arbeiter_index,
     };
     spf_ereignis_puffer_hinzufügen(lokal_sp, &erg->ereignisse, ev_lex_ende);
 
     SPF_ereignis_t ev_syn_start = {
         .art = SPF_EREIGNIS_ART_SYNTAX_ANALYSE_BEGONNEN,
         .quelle = erg->dateiname,
-        .zeitstempel_ns = bis_bs_zeit_ns(&bs),
+        .zeitstempel_ns = spf_schöpfer_zeit_ns(ctx->haupt_schöpfer),
+        .faden = arbeiter_index,
     };
     spf_ereignis_puffer_hinzufügen(lokal_sp, &erg->ereignisse, ev_syn_start);
 
@@ -151,7 +154,8 @@ spf_parallel_datei_aufgabe(g32 aufgabe_index, g32 arbeiter_index, void* kontext)
         .art = SPF_EREIGNIS_ART_SYNTAX_ANALYSE_BEENDET,
         .quelle = erg->dateiname,
         .diagnostik = erg->diagnostik,
-        .zeitstempel_ns = bis_bs_zeit_ns(&bs),
+        .zeitstempel_ns = spf_schöpfer_zeit_ns(ctx->haupt_schöpfer),
+        .faden = arbeiter_index,
         .syntax = { .asb = erg->asb },
     };
     spf_ereignis_puffer_hinzufügen(lokal_sp, &erg->ereignisse, ev_syn_ende);

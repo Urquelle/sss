@@ -378,6 +378,7 @@ spf_modul_importieren(
     bis_tabelle_setzen(speicher, ms->nach_pfad, schlüssel, modul);
     bis_sf_hinzufügen(speicher, &ms->import_stapel, schlüssel);
     ms->lade_zugriffe += 1;
+    spf_schöpfer_modul_geladen(schöpfer, dateiname, geladener_pfad, basis_datei, true);
 
     // 5. Lexer -> Syntax -> Semantik ausfuehren und Diagnosen uebernehmen
     SPF_lexer_t* lexer = spf_lexer(speicher, geladener_pfad, datei.inhalt);

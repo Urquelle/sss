@@ -231,6 +231,10 @@ struct SPF_ir_routine_t
     SPF_spanne_t export_spanne;
     BIS_SegmentFeld(w32) parameter_nische; // je Parameter: Option[*T] (SSS: Zeiger auf Slot, C: direkter Zeiger)
     w32 rückgabe_ist_nische;               // Rückgabe ist Option[*T] (SSS: Zeiger auf Slot, C: direkter Zeiger)
+    // Statistik für Werkbank-Ereignisse (k/workbench.md), nur gemessen, wenn jemand zuhört
+    n64 senken_ns;
+    n64 backend_ns;
+    n64 backend_bytes;
 };
 
 // Eine zu bindende Bibliothek: Grundname oder Pfad samt deklarierender Quelldatei
@@ -284,6 +288,9 @@ w32 spf_ir_typ_ist_ganzzahl(SPF_ir_typ_e typ);
 w32 spf_ir_typ_ist_vorzeichenlos(SPF_ir_typ_e typ);
 w32 spf_ir_typ_ist_dezimal(SPF_ir_typ_e typ);
 w32 spf_ir_op_ist_terminator(SPF_ir_op_e op);
+// Zyklomatische Komplexität nach McCabe: Verzweigungen der erreichbaren Blöcke + 1
+g32 spf_ir_routine_komplexität(SPF_ir_routine_t* routine);
+g32 spf_ir_routine_befehle(SPF_ir_routine_t* routine);
 const char* spf_ir_typ_name(SPF_ir_typ_e typ);
 const char* spf_ir_op_name(SPF_ir_op_e op);
 

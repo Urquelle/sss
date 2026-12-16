@@ -767,6 +767,7 @@ spf_vm_übersetzen(BIS_speicher_t* speicher, SPF_ir_modul_t* modul, SPF_diagnost
     for (n64 r_idx = 0; r_idx < rout_anz; ++r_idx)
     {
         SPF_ir_routine_t* ir_r = bis_sf_element(&modul->routinen, r_idx);
+        n64 anfang_ns = bis_bs_zeit_ns(NULL);
         SPF_vm_routine_t* vm_r = bis_sf_anfügen(speicher, &prog->routinen);
         vm_r->id = ir_r->id;
         vm_r->name = ir_r->name;
@@ -998,6 +999,8 @@ spf_vm_übersetzen(BIS_speicher_t* speicher, SPF_ir_modul_t* modul, SPF_diagnost
         {
             bis_tabelle_setzen(speicher, prog->routinen_nach_name, vm_r->name, vm_r);
         }
+        ir_r->backend_bytes = (n64)vm_r->code_anzahl * (n64)sizeof(SPF_vm_befehl_t);
+        ir_r->backend_ns = bis_bs_zeit_ns(NULL) - anfang_ns;
     }
 
     return prog;
@@ -1142,6 +1145,8 @@ typedef struct
     vm_rückruf_kontext_t kontext; // Stand, hinter dem der Interpreter erneut betreten wird
     n64* text_ende;               // erster freier Platz im Textbereich
     n64 text_grenze;
+    BIS_speicher_t* tabellen_speicher; // lebt so lange wie dieser Ruf in den Ersteller
+    BIS_tabelle_t* texte;              // Text -> Versatz im Textbereich, beim ersten Bedarf angelegt
 } vm_sicht_t;
 
 static BIS_text_t
@@ -1171,18 +1176,30 @@ vm_sicht_text_anlegen(SPF_vm_sicht_t* sicht, BIS_text_t text, n64* wert)
         *wert = vm_adresse(mem, prog->text_verbunde); // Nummer 0 im Pool ist der leere Text
         return true;
     }
-    n64 länge = (n64)text.größe;
-    for (n64 versatz = prog->globale_bytes + 8; versatz + 16 <= *v->text_ende;)
+    // Ein Bau liefert viele gleiche Namen: einmal den Bereich durchgehen, dann über die Tabelle
+    if (v->texte == NULL)
     {
-        n64 alt_länge = 0;
-        memcpy(&alt_länge, mem + versatz + 8, 8);
-        if (alt_länge == länge && memcmp(mem + versatz + 16, text.daten, (size_t)länge) == 0)
+        v->texte = bis_tabelle_erstellen(v->tabellen_speicher);
+        bis_tabelle_init(v->tabellen_speicher, v->texte, 256);
+        for (n64 versatz = prog->globale_bytes + 8; versatz + 16 <= *v->text_ende;)
         {
-            *wert = vm_adresse(mem, versatz);
-            return true;
+            n64 alt_länge = 0;
+            memcpy(&alt_länge, mem + versatz + 8, 8);
+            BIS_text_t alt = { .daten = (char*)(mem + versatz + 16), .größe = (g64)alt_länge };
+            if (bis_tabelle_suchen(v->texte, alt) == NULL)
+            {
+                bis_tabelle_setzen(v->tabellen_speicher, v->texte, alt, (void*)(uintptr_t)versatz);
+            }
+            versatz = vm_ausrichten(versatz + 16 + alt_länge + 1, 8);
         }
-        versatz = vm_ausrichten(versatz + 16 + alt_länge + 1, 8);
     }
+    void* gefunden = bis_tabelle_suchen(v->texte, text);
+    if (gefunden != NULL)
+    {
+        *wert = vm_adresse(mem, (n64)(uintptr_t)gefunden);
+        return true;
+    }
+    n64 länge = (n64)text.größe;
     n64 versatz = vm_ausrichten(*v->text_ende, 8);
     if (versatz + 16 + länge + 1 > v->text_grenze)
     {
@@ -1194,6 +1211,8 @@ vm_sicht_text_anlegen(SPF_vm_sicht_t* sicht, BIS_text_t text, n64* wert)
     mem[versatz + 16 + länge] = 0;
     *v->text_ende = versatz + 16 + länge + 1;
     *wert = vm_adresse(mem, versatz);
+    BIS_text_t neu = { .daten = (char*)(mem + versatz + 16), .größe = (g64)länge };
+    bis_tabelle_setzen(v->tabellen_speicher, v->texte, neu, (void*)(uintptr_t)versatz);
     return true;
 }
 
@@ -2113,6 +2132,8 @@ vm_routine_ausführen_kern(
                     .text_ende = text_ende,
                     .text_grenze = prog->globale_bytes + SPF_VM_TEXTBEREICH_GRÖSSE,
                 };
+                BIS_speicher_t tabellen_speicher = bis_speicher_arena(BIS_SPEICHER_MERKMAL_0);
+                v.tabellen_speicher = &tabellen_speicher;
                 SPF_vm_sicht_t sicht = {
                     .vm = &v,
                     .TextLesen = vm_sicht_text_lesen,
@@ -2120,8 +2141,10 @@ vm_routine_ausführen_kern(
                     .Rufen = vm_sicht_rufen,
                 };
                 n64 ergebnis = 0;
-                if (!opt->werkbank->Ausführen(opt->werkbank->kontext, &sicht, (g32)bef->imm_ganz,
-                        argumente, bef->arg_anzahl, &ergebnis, &meldung))
+                w32 ausgeführt = opt->werkbank->Ausführen(opt->werkbank->kontext, &sicht, (g32)bef->imm_ganz,
+                    argumente, bef->arg_anzahl, &ergebnis, &meldung);
+                bis_speicher_arena_zerstören(&tabellen_speicher);
+                if (!ausgeführt)
                 {
                     erg.erfolgreich = false;
                     erg.schritte_ausgeführt = *schritte_zgr;

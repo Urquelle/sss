@@ -34,6 +34,7 @@ static const char qs_wb_ziel[] =
     "    /PhaseBeendet(*) => { }\n"                                                                  \
     "    /Diagnose(m) => { #ausgabe m wenn z/art == 1 { ergo /Verbraucht. } }\n"                     \
     "    /Fertig(f) => { #ausgabe f }\n"                                                             \
+    "    sonst => { }\n"                                                                             \
     "  }\n"                                                                                          \
     "  ergo /Weiter.\n"                                                                              \
     "}\n"
@@ -321,6 +322,107 @@ werkbank_prüfer_lange_läufe_prüfen(BIS_betriebssystem_t* bs)
     return prüfung_ergebnis_erfolg();
 }
 
+// Statistik-Ereignisse (sss-ew0.1): Module, Routinen, Durchläufe und Backend; mit vier Fäden dieselbe Folge
+Prüfung_Ergebnis
+werkbank_prüfer_statistik_prüfen(BIS_betriebssystem_t* bs)
+{
+    static const char hilfe[] = "Doppelt || (n | G32) -> G32 { ergo n * 2. }\n";
+    static const char lade[] = "DREI || 3.\n";
+    static const char ziel[] =
+        "#lade \"qs_wb_lade.sss\"\n"
+        "Hilfe || #import \"qs_wb_hilfe.sss\".\n"
+        "Wähle || (n | G32) -> G32\n"
+        "{\n"
+        "  wenn n > 3 { ergo 1. }\n"
+        "  sonst wenn n > 1 { ergo 2. }\n"
+        "  ergo 3.\n"
+        "}\n"
+        "Ausführen || () -> G32 { ergo Wähle(5) + Hilfe/Doppelt(2) - 2 - DREI. }\n";
+    static const char programm[] =
+        "#lade \"std/ersteller.sss\"\n"
+        "#lade \"std/text.sss\"\n"
+        "#lade \"std/ea.sss\"\n"
+        "Z || schablone { t | Textwirt. negativ | Bool. }\n"
+        "Zeile || (z | *Z; format | Text; werte | ..*dyn Formatierbar)\n"
+        "{\n"
+        "  f |= z/t/FormatiereIn(format; ..werte).\n"
+        "  z/t/AnhängenText(»\\n«).\n"
+        "}\n"
+        "B || (z | *Z; e | Ereignis) -> Antwort\n"
+        "{\n"
+        "  weiche e\n"
+        "  {\n"
+        "    /ModulGeladen(m) => {\n"
+        "      art |= weiche m/art { /Lade => »lade«. /Import => »import«. }.\n"
+        "      Zeile(z; »M {} {}«; art; m/name).\n"
+        "    }\n"
+        "    /RoutineGeprüft(r) => {\n"
+        "      wenn r/dauer/AlsNanosekunden() < 0 { z/negativ = wahr. }\n"
+        "      Zeile(z; »G {} {}«; r/name; r/zeile).\n"
+        "    }\n"
+        "    /RoutineErzeugt(r) => { Zeile(z; »E {} {}«; r/name; r/komplexität). }\n"
+        "    /Durchlauf(d) => {\n"
+        "      wenn d/dauer/AlsNanosekunden() < 0 { z/negativ = wahr. }\n"
+        "      Zeile(z; »D {} {}«; d/pass; d/routine).\n"
+        "    }\n"
+        "    /RoutineÜbersetzt(u) => {\n"
+        "      backend |= weiche u/backend { /Vm => »vm«. /X64 => »x64«. }.\n"
+        "      Zeile(z; »U {} {} {}«; u/routine; backend; u/bytes > 0).\n"
+        "    }\n"
+        "    sonst => { }\n"
+        "  }\n"
+        "  ergo /Weiter.\n"
+        "}\n"
+        "Bauen || (fäden | G32; z | *Z) -> Bool\n"
+        "{\n"
+        "  bank |= NeueWerkbank(»stat«).\n"
+        "  final bank/Zerstöre().\n"
+        "  bank/einstellungen/arbeitsverzeichnis = »e«.\n"
+        "  bank/einstellungen/modus = /Schnell.\n"
+        "  bank/einstellungen/fäden = fäden.\n"
+        "  bank/FügeDateiHinzu(»qs_wb_stat.sss«).\n"
+        "  bank/Abonniere(B; z).\n"
+        "  ergo bank/Baue().\n"
+        "}\n"
+        "Ausführen || () -> G32\n"
+        "{\n"
+        "  eins | Z.\n"
+        "  vier | Z.\n"
+        "  #ausgabe Bauen(1; &eins)\n"
+        "  #ausgabe Bauen(4; &vier)\n"
+        "  AusgabeZeile(»{}«; eins/t/AlsText()).\n"
+        "  AusgabeZeile(»gleich {}«; eins/t/AlsText() == vier/t/AlsText()).\n"
+        "  AusgabeZeile(»negativ {}«; eins/negativ ∨ vier/negativ).\n"
+        "  eins/t/Freigeben().\n"
+        "  vier/t/Freigeben().\n"
+        "  ergo 0.\n"
+        "}\n";
+    TEST_ANNAHME(qs_wb_schreiben(bs, "e/qs_wb_hilfe.sss", hilfe), "Hilfe schreiben");
+    TEST_ANNAHME(qs_wb_schreiben(bs, "e/qs_wb_lade.sss", lade), "Ladedatei schreiben");
+    TEST_ANNAHME(qs_wb_schreiben(bs, "e/qs_wb_stat.sss", ziel), "Ziel schreiben");
+    TEST_ANNAHME(qs_wb_schreiben(bs, "e/qs_wb_bau.sss", programm), "Bauskript schreiben");
+
+    static char ausgabe[QS_WB_AUSGABE_GRÖSSE];
+    const char* args[] = { "e/qs_wb_bau.sss" };
+    g32 code = -1;
+    TEST_ANNAHME(qs_wb_lauf(bs, args, 1, &code, ausgabe), "Ersteller starten");
+    TEST_ANNAHME_GL_G32(0, code, "Das Bauskript muss durchlaufen");
+    TEST_ANNAHME(strstr(ausgabe, "M import qs_wb_hilfe.sss") != NULL, "»ModulGeladen« für #import fehlt");
+    TEST_ANNAHME(strstr(ausgabe, "M lade qs_wb_lade.sss") != NULL, "»ModulGeladen« für #lade fehlt");
+    TEST_ANNAHME(strstr(ausgabe, "G Wähle 3") != NULL, "»RoutineGeprüft« mit Zeile fehlt");
+    TEST_ANNAHME(strstr(ausgabe, "E Wähle 3") != NULL, "»RoutineErzeugt« mit Komplexität 3 fehlt");
+    TEST_ANNAHME(strstr(ausgabe, "D mem2reg Wähle") != NULL, "»Durchlauf« mem2reg fehlt");
+    TEST_ANNAHME(strstr(ausgabe, "D toter_code Wähle") != NULL, "»Durchlauf« toter_code fehlt");
+    TEST_ANNAHME(strstr(ausgabe, "U Wähle vm wahr") != NULL, "»RoutineÜbersetzt« fehlt");
+    TEST_ANNAHME(strstr(ausgabe, "gleich wahr") != NULL, "Mit vier Fäden kommen die Ereignisse anders");
+    TEST_ANNAHME(strstr(ausgabe, "negativ unwahr") != NULL, "Eine Dauer ist negativ");
+
+    bis_bs_datei_löschen(bs, bis_text("e/qs_wb_hilfe.sss"));
+    bis_bs_datei_löschen(bs, bis_text("e/qs_wb_lade.sss"));
+    bis_bs_datei_löschen(bs, bis_text("e/qs_wb_stat.sss"));
+    return prüfung_ergebnis_erfolg();
+}
+
 static void
 werkbank_prüfer_prüfung_ausführen(
     BIS_betriebssystem_t* bs, Werkbank_Prüfer* prüfer, BIS_text_t name, Werkbank_Prüfung* prüfung, FILE* ausgabe)
@@ -342,5 +444,6 @@ werkbank_prüfer_alle_prüfungen_ausführen(BIS_betriebssystem_t* bs, Werkbank_P
     werkbank_prüfer_prüfung_ausführen(bs, prüfer, bis_text("Werkbank: exe aus zwei Dateien über »#!«"), werkbank_prüfer_exe_prüfen, ausgabe);
     werkbank_prüfer_prüfung_ausführen(bs, prüfer, bis_text("Werkbank: Diagnosen, Verbraucht und Abbrechen"), werkbank_prüfer_antworten_prüfen, ausgabe);
     werkbank_prüfer_prüfung_ausführen(bs, prüfer, bis_text("Werkbank: --check, Rechte, nativ, Sperre, Tiefe, Typen"), werkbank_prüfer_grenzen_prüfen, ausgabe);
+    werkbank_prüfer_prüfung_ausführen(bs, prüfer, bis_text("Werkbank: Statistik-Ereignisse, auch mit Fäden"), werkbank_prüfer_statistik_prüfen, ausgabe);
     werkbank_prüfer_prüfung_ausführen(bs, prüfer, bis_text("Kommandozeile: Lauf ohne Schrittgrenze"), werkbank_prüfer_lange_läufe_prüfen, ausgabe);
 }
