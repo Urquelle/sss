@@ -3,7 +3,7 @@
 </p>
 
 <p align="center">
-  # SSS
+# SSS
 </p>
 
 [![CI](https://github.com/Urquelle/sss/actions/workflows/ci.yml/badge.svg)](https://github.com/Urquelle/sss/actions/workflows/ci.yml)
