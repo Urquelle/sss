@@ -55,6 +55,11 @@ Quat || schablone { x, y, z, w | D32. }
 
 impl Vek2
 {
+    NULL | Vek2 = { /x = 0,0; /y = 0,0 }.
+    EINS | Vek2 = { /x = 1,0; /y = 1,0 }.
+    X    | Vek2 = { /x = 1,0; /y = 0,0 }.
+    Y    | Vek2 = { /x = 0,0; /y = 1,0 }.
+
     Plus || (*ego; andere | Vek2) -> Vek2
     {
         ergo { /x = ego/x + andere/x; /y = ego/y + andere/y }.
@@ -119,6 +124,12 @@ impl StdKern/Gleich für Vek2
 
 impl Vek3
 {
+    NULL | Vek3 = { /x = 0,0; /y = 0,0; /z = 0,0 }.
+    EINS | Vek3 = { /x = 1,0; /y = 1,0; /z = 1,0 }.
+    X    | Vek3 = { /x = 1,0; /y = 0,0; /z = 0,0 }.
+    Y    | Vek3 = { /x = 0,0; /y = 1,0; /z = 0,0 }.
+    Z    | Vek3 = { /x = 0,0; /y = 0,0; /z = 1,0 }.
+
     Plus || (*ego; andere | Vek3) -> Vek3
     {
         ergo { /x = ego/x + andere/x; /y = ego/y + andere/y; /z = ego/z + andere/z }.
@@ -198,6 +209,13 @@ impl StdKern/Gleich für Vek3
 
 impl Vek4
 {
+    NULL | Vek4 = { /x = 0,0; /y = 0,0; /z = 0,0; /w = 0,0 }.
+    EINS | Vek4 = { /x = 1,0; /y = 1,0; /z = 1,0; /w = 1,0 }.
+    X    | Vek4 = { /x = 1,0; /y = 0,0; /z = 0,0; /w = 0,0 }.
+    Y    | Vek4 = { /x = 0,0; /y = 1,0; /z = 0,0; /w = 0,0 }.
+    Z    | Vek4 = { /x = 0,0; /y = 0,0; /z = 1,0; /w = 0,0 }.
+    W    | Vek4 = { /x = 0,0; /y = 0,0; /z = 0,0; /w = 1,0 }.
+
     Plus || (*ego; andere | Vek4) -> Vek4
     {
         ergo { /x = ego/x + andere/x; /y = ego/y + andere/y; /z = ego/z + andere/z; /w = ego/w + andere/w }.

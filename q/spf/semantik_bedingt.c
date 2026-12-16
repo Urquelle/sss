@@ -498,17 +498,18 @@ sem_bedingt_auswerten(
 
         case AST_KNOTEN_AUSDRUCK_EIGENSCHAFT:
         {
-            // `Farbe/Rot` oder `Modul/NAME`
+            // `Farbe/Rot`, `Modul/NAME`, `G32/MAX`, `T/BITS` oder assoziierte Konstante `Typ/NAME`
             SYN_knoten_t* basis = knoten->ausdruck->eigenschaft.basis;
             SYN_knoten_t* name = knoten->ausdruck->eigenschaft.eigenschaft;
             if (basis->art != AST_KNOTEN_AUSDRUCK_BEZEICHNER || name->art != AST_KNOTEN_AUSDRUCK_BEZEICHNER)
             {
                 break;
             }
+            BIS_text_t mname = name->ausdruck->bezeichner.wert;
             SEM_symbol_t* b = sem_bezeichner_analysieren(speicher, semantik, basis->ausdruck->bezeichner.wert);
             if (Symbol_Gültig(b) && b->art == SYM_MODUL && b->zone != NULL)
             {
-                SEM_symbol_t* s = spf_sem_zone_symbol_suchen(b->zone, name->ausdruck->bezeichner.wert, false);
+                SEM_symbol_t* s = spf_sem_zone_symbol_suchen(b->zone, mname, false);
                 if (s != NULL)
                 {
                     sem_verweis(semantik, basis->spanne, b);
@@ -516,15 +517,68 @@ sem_bedingt_auswerten(
                     return sem_bedingt_symbol(speicher, semantik, knoten, s, erg);
                 }
             }
-            if (Symbol_Gültig(b) && b->art == SYM_DATENTYP && Datentyp_Gültig(b->datentyp)
-                && b->datentyp->art == SPF_DATENTYP_ART_VARIANTE)
+            if (Symbol_Gültig(b) && b->art == SYM_DATENTYP && Datentyp_Gültig(b->datentyp))
             {
-                erg->art = SEM_BEDINGT_VARIANTE;
-                erg->typ = b->datentyp;
-                sem_verweis(semantik, basis->spanne, b);
-                sem_verweis_glied(semantik, b->datentyp, name->ausdruck->bezeichner.wert, name->spanne);
-                return sem_bedingt_marke(
-                    speicher, semantik, knoten, b->datentyp, name->ausdruck->bezeichner.wert, &erg->zahl);
+                if (b->datentyp->art == SPF_DATENTYP_ART_GENERIK_PARAM)
+                {
+                    return sem_bedingt_unentschieden(semantik);
+                }
+                SEM_typkonst_t tk = {0};
+                if (sem_typkonstante_suchen(b->datentyp, mname, &tk))
+                {
+                    SEM_datentyp_t* kdt = tk.typ_ist_n64 ? semantik->typen.n64 : b->datentyp;
+                    sem_verweis(semantik, basis->spanne, b);
+                    sem_verweis_auf(semantik, mname, name->spanne, spf_spanne(), SPF_NAME_KONSTANTE, kdt);
+                    if (tk.art == SPF_TYPKONST_GANZ)
+                    {
+                        erg->art = SEM_BEDINGT_ZAHL;
+                        erg->zahl = tk.unten;
+                        return true;
+                    }
+                    if (tk.art == SPF_TYPKONST_DEZIMAL)
+                    {
+                        erg->art = SEM_BEDINGT_DEZIMAL;
+                        erg->dezimal = tk.dezimal;
+                        return true;
+                    }
+                    // 128-Bit-Konstanten (G128/N128 MIN/MAX) über die VM auswerten
+                    return sem_bedingt_vm(semantik, knoten, erg);
+                }
+                if (b->datentyp->art == SPF_DATENTYP_ART_VARIANTE)
+                {
+                    erg->art = SEM_BEDINGT_VARIANTE;
+                    erg->typ = b->datentyp;
+                    sem_verweis(semantik, basis->spanne, b);
+                    sem_verweis_glied(semantik, b->datentyp, mname, name->spanne);
+                    return sem_bedingt_marke(
+                        speicher, semantik, knoten, b->datentyp, mname, &erg->zahl);
+                }
+                // Assoziierte Konstante aus `impl`
+                for (n64 ii = 0; ii < bis_sf_anzahl(&semantik->impls); ++ii)
+                {
+                    SEM_impl_eintrag_t* imp = bis_sf_element(&semantik->impls, ii);
+                    if (imp->ist_generisch_vorlage || imp->ziel_typ == NULL) continue;
+                    if (!sem_datentyp_ist_gleich_nominal(imp->ziel_typ, b->datentyp)) continue;
+                    for (n64 ki = 0; ki < bis_sf_anzahl(&imp->assoziierte_konstanten); ++ki)
+                    {
+                        SEM_impl_assoz_konst_t* ak = bis_sf_element(&imp->assoziierte_konstanten, ki);
+                        if (bis_text_ist_gleich(ak->name, mname))
+                        {
+                            sem_verweis(semantik, basis->spanne, b);
+                            sem_verweis_auf(semantik, mname, name->spanne, ak->spanne, SPF_NAME_KONSTANTE, ak->datentyp);
+                            if (ak->hat_wert)
+                            {
+                                erg->art = SEM_BEDINGT_ZAHL;
+                                erg->zahl = ak->wert;
+                                return true;
+                            }
+                            if (ak->ausdruck != NULL)
+                            {
+                                return sem_bedingt_auswerten(speicher, semantik, ak->ausdruck, erg);
+                            }
+                        }
+                    }
+                }
             }
             break;
         }

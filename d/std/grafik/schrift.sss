@@ -916,7 +916,7 @@ impl Schrift
             }
             4 =>
             {
-                wenn zeichen > 65535 ∨ länge < 14 { ergo 0. }
+                wenn zeichen > N32(N16/MAX) ∨ länge < 14 { ergo 0. }
                 seg_x2 | N64 = N64(SfLiesN16(d; ab + 6)).
                 seg_zahl | N64 = seg_x2 : 2.
                 wenn seg_zahl == 0 ∨ länge < 16 + seg_zahl * 8 { ergo 0. }

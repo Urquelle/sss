@@ -30,9 +30,9 @@ Ausführen || () -> G32
     alt_5 |= Atomar/TauschenWenn(&klein; -7; -1).
     annahme(alt_5 == -7).
     annahme(klein == -1).
-    groß | N32 = 4294967295.
+    groß | N32 = N32/MAX.
     alt_6 |= Atomar/Addieren(&groß; 2).
-    annahme(alt_6 == 4294967295).
+    annahme(alt_6 == N32/MAX).
     annahme(Atomar/Laden(&groß) == 1).
 
     #ausgabe »Atomare Operationen: ok«

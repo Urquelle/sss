@@ -27,7 +27,7 @@ ZufallStreue || (stand | *N64) -> N64
 
 ZufallDrehe || (x | N64; um | N64) -> N64
 {
-    ergo (x <| um) +% (x |> (64 - um)).
+    ergo (x <| um) +% (x |> (N64/BITS - um)).
 }
 
 impl Zufall
@@ -79,7 +79,7 @@ impl Zufall
     ##* Gleichverteilt in `0..1` (ohne 1), mit 53 Bit
     NächsteD64 || (*ego) -> D64
     {
-        oben | N64 = ego/NächsteN64() |> 11.
+        oben | N64 = ego/NächsteN64() |> (N64/BITS - D64/MANTISSE_BITS).
         ergo D64(oben) : 9007199254740992,0.
     }
 

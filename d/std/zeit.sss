@@ -14,6 +14,10 @@ Dauer || schablone
 
 impl Dauer
 {
+    NULL | Dauer = { /nanos = 0 }.
+    MIN  | Dauer = { /nanos = G64/MIN }.
+    MAX  | Dauer = { /nanos = G64/MAX }.
+
     AusNanosekunden  || (n | G64) -> Dauer { ergo { /nanos = n }. }
     AusMikrosekunden || (n | G64) -> Dauer { ergo { /nanos = n * 1000 }. }
     AusMillisekunden || (n | G64) -> Dauer { ergo { /nanos = n * 1000000 }. }

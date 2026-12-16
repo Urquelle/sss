@@ -392,6 +392,10 @@ hlsl_ganzzahl(HLSL_t* h, g64 wert, SEM_datentyp_t* dt, const SYN_knoten_t* ort)
     {
         return hlsl_format(h, "%lluu", (unsigned long long)wert);
     }
+    if (wert == -2147483648LL)
+    {
+        return "(-2147483647 - 1)";
+    }
     return wert < 0 ? hlsl_format(h, "(int)(%lld)", (long long)wert) : hlsl_format(h, "%lld", (long long)wert);
 }
 
@@ -1145,6 +1149,14 @@ hlsl_ausdruck(HLSL_t* h, SYN_knoten_t* k, SEM_datentyp_t* erwartet)
             if (c != NULL)
             {
                 return c;
+            }
+            if (k->symbol != NULL && k->symbol->hat_konst_wert)
+            {
+                return hlsl_ganzzahl(h, k->symbol->konst_ganz_wert, dt, k);
+            }
+            if (k->symbol != NULL && k->symbol->konst_ausdruck != NULL)
+            {
+                return hlsl_ausdruck(h, k->symbol->konst_ausdruck, dt);
             }
             const char* ort = hlsl_ort(h, k);
             if (ort != NULL)

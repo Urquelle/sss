@@ -12,7 +12,8 @@ including WebAssembly, because the module only deals with memory and bytes.
 
 The origin is the **top left** corner, `x` grows to the right and `y` downwards. A `Farbe` has the
 channels `r`, `g`, `b`, `a` with 8 bits each; alpha is not premultiplied and no sRGB conversion
-takes place. A zeroed `Farbe` is transparent black, `Farbe/Rgb(r; g; b)` is opaque.
+takes place. A zeroed `Farbe` is transparent black, `Farbe/Rgb(r; g; b)` is opaque; predefined
+constants are `Farbe/TRANSPARENT`, `Farbe/SCHWARZ` and `Farbe/WEISS`.
 
 ```sss
 #lade "std/grafik/bild.sss"

@@ -158,7 +158,7 @@ Zugriff auf die Metadaten eines Typs oder einer Routine als gewöhnliche Daten (
 _Avoid_: Reflexion, Introspektion, RTTI
 
 **Konstante**:
-`Name || Ausdruck.` — ein zur Übersetzungszeit ausgewerteter einfacher Wert ohne Speicherplatz. SSS hat kein `konst` als Typqualifizierer.
+`Name || Ausdruck.` — ein zur Übersetzungszeit ausgewerteter einfacher Wert ohne Speicherplatz. SSS hat kein `konst` als Typqualifizierer. Eingebaute Zahltypen bieten über `Typ/KONSTANTE` feste Typkonstanten (`N8`–`N128`/`G8`–`G128`: `MIN`, `MAX`, `BITS`; `D32`/`D64`: `MIN`, `MAX`, `MIN_POSITIV`, `EPSILON`, `UNENDLICH`, `NEG_UNENDLICH`, `NAN`, `BITS`, `MANTISSE_BITS`, `STELLEN`). Assoziierte Konstanten in `impl` unterstützen beliebige Erstellungszeit-Werte (z. B. `Farbe/SCHWARZ`, `Vek3/X`, `Dauer/MAX`).
 
 **#eingebaut** / **Atomar**:
 `#eingebaut` markiert in mitgelieferten Modulen eine Routine ohne Rumpf, die der Ersteller selbst umsetzt. `std/atomar.sss` stellt so die atomaren Operationen bereit (`k/parallel-programming.md`).

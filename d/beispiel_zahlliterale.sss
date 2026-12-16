@@ -7,6 +7,7 @@ Ausführen || (parameter | []Text)
 {
     kleinste | G64 = -9223372036854775808.
     größte | N64 = 18446744073709551615.
+    annahme(kleinste == G64/MIN ∧ größte == N64/MAX).
     maske | N64 = 16bFFFF_FFFF_FFFF.
     AusgabeZeile(»{} {} {:x}«; kleinste; größte; maske).
 

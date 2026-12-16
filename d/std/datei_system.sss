@@ -38,7 +38,7 @@
     }
 
     ## INVALID_HANDLE_VALUE
-    DATEI_KEINE_KENNUNG || () -> N64 { ergo 18446744073709551615. }
+    DATEI_KEINE_KENNUNG || () -> N64 { ergo N64/MAX. }
 
     ## art: 0 lesen, 1 neu schreiben, 2 anhängen, 3 lesen und schreiben, 4 neu lesen und schreiben
     DateiOsÖffnen || (pfad | Text; art | N8) -> (kennung | N64; fehler | Fehler)

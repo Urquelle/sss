@@ -29,6 +29,40 @@ sem_ist_erstellungszeit_wert(SEM_t* semantik, SYN_knoten_t* knoten)
                 s == semantik->typen.symbol_nichts;
         }
 
+        case AST_KNOTEN_AUSDRUCK_EIGENSCHAFT:
+        {
+            if (knoten->wert != NULL)
+            {
+                return true;
+            }
+            SEM_symbol_t* s = knoten->symbol;
+            if (s != NULL && (s->hat_konst_wert || s->konst_ausdruck != NULL || s->art == SYM_ROUTINE))
+            {
+                return true;
+            }
+            // Einheitsvariante: `Fehler/KeinFehler`
+            SYN_knoten_t* basis = a->eigenschaft.basis;
+            return basis != NULL && basis->symbol != NULL && basis->symbol->art == SYM_DATENTYP &&
+                basis->datentyp != NULL && basis->datentyp->art == SPF_DATENTYP_ART_VARIANTE;
+        }
+
+        case AST_KNOTEN_AUSDRUCK_AUFRUF:
+        {
+            // Skalare Typumwandlung einer Konstante: `N64(G64/MAX)`, `D32(G32/MAX)`
+            SYN_knoten_t* basis = a->aufruf.basis;
+            if (basis != NULL && basis->symbol != NULL && basis->symbol->art == SYM_DATENTYP &&
+                basis->datentyp != NULL &&
+                (basis->datentyp->art == SPF_DATENTYP_ART_GANZE_ZAHL ||
+                 basis->datentyp->art == SPF_DATENTYP_ART_DEZIMAL_ZAHL ||
+                 basis->datentyp->art == SPF_DATENTYP_ART_BOOL) &&
+                bis_feld_anzahl(a->aufruf.argumente) == 1)
+            {
+                SYN_knoten_t* arg = bis_feld_zgr_element(a->aufruf.argumente, 0);
+                return sem_ist_erstellungszeit_wert(semantik, arg);
+            }
+            return false;
+        }
+
         case AST_KNOTEN_AUSDRUCK_KLAMMER:
             return sem_ist_erstellungszeit_wert(semantik, a->klammer.ausdruck);
 

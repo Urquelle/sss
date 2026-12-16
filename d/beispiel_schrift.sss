@@ -8,7 +8,7 @@
 ##     daten; f |= Datei/LeseAlles(»C:/Windows/Fonts/arial.ttf«).
 ##     schrift; g |= Schrift/Lese(daten/Sicht()).
 ##     atlas; h |= Schriftatlas/Neu(&einheit; &schrift; 28).
-##     atlas/Schreibe(&zeichner; 16; 16; »Hallo Welt!«; Farbe/Rgb(255; 255; 255)).
+##     atlas/Schreibe(&zeichner; 16; 16; »Hallo Welt!«; Farbe/WEISS).
 
 #lade "std/grafik/software.sss"
 #lade "std/grafik/schrift.sss"
@@ -129,9 +129,9 @@ BaueCmap4 || (codes | []N32; gids | []N32) -> Liste[N8]
     SchreibeN16(&erg; 4). SchreibeN16(&erg; N32(16 + seg_zahl * 8)). SchreibeN16(&erg; 0).
     SchreibeN16(&erg; N32(seg_zahl * 2)). SchreibeN16(&erg; 2). SchreibeN16(&erg; 0). SchreibeN16(&erg; 0).
     für i | N64(0)..codes/länge { SchreibeN16(&erg; codes[i]). }
-    SchreibeN16(&erg; 65535). SchreibeN16(&erg; 0).
+    SchreibeN16(&erg; N32(N16/MAX)). SchreibeN16(&erg; 0).
     für i | N64(0)..codes/länge { SchreibeN16(&erg; codes[i]). }
-    SchreibeN16(&erg; 65535).
+    SchreibeN16(&erg; N32(N16/MAX)).
     für i | N64(0)..codes/länge { SchreibeG16(&erg; G32(gids[i]) - G32(codes[i])). }
     SchreibeG16(&erg; 1).
     für i | N64(0)..seg_zahl { SchreibeN16(&erg; 0). }
@@ -322,8 +322,8 @@ Zeichnen || (einheit | *dyn Grafikeinheit)
     zeichner; f2d |= Zeichner2D/Neu(einheit). PrüfeFehler(f2d; /KeinFehler). final zeichner/Freigeben().
 
     einheit/EinzelbildBeginnen().
-    zeichner/Beginne(ziel; /Etwas(Farbe/Rgb(0; 0; 0))).
-    PrüfeFehler(atlas_ttf/Schreibe(&zeichner; 2; 2; »TO!«; Farbe/Rgb(255; 255; 255)); /KeinFehler).
+    zeichner/Beginne(ziel; /Etwas(Farbe/SCHWARZ)).
+    PrüfeFehler(atlas_ttf/Schreibe(&zeichner; 2; 2; »TO!«; Farbe/WEISS); /KeinFehler).
     PrüfeFehler(atlas_otf/Schreibe(&zeichner; 44; 2; »O«; Farbe/Rgb(180; 220; 255)); /KeinFehler).
     PrüfeFehler(zeichner/Beende(); /KeinFehler).
     einheit/EinzelbildBeenden().

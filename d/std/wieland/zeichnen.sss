@@ -516,7 +516,7 @@ impl Zeichner
     ##* Zeichnet die Textur `textur` in das Rechteck `r`; `uv` wählt den Ausschnitt (Anteile 0..1), `farbe` wird mit
     ##* jedem Pixel multipliziert (Weiß lässt ihn). Ecken mit `radius` schneiden das Bild rund aus.
     Bild || (*ego; textur | Texturkennung; r | Rechteck; radius | D32 = 0,0;
-             farbe | Farbe = { /r = 255; /g = 255; /b = 255; /a = 255 };
+             farbe | Farbe = Farbe/WEISS;
              uv | Rechteck = { /x = 0; /y = 0; /breite = 1; /höhe = 1 })
     {
         wenn ¬(r/breite > 0,0 ∧ r/höhe > 0,0) { ergo. }

@@ -383,7 +383,7 @@ impl WielandGrafikzeichner
         wenn i/IstNio() { ergo i. }
         ego/abtaster = abtaster.
 
-        bild; j |= Bild/VersucheNeu(1; 1; { /r = 255; /g = 255; /b = 255; /a = 255 }; wirt).
+        bild; j |= Bild/VersucheNeu(1; 1; Farbe/WEISS; wirt).
         wenn j/IstNio() { ergo j. }
         final bild/Freigeben().
         textur; k |= einheit/ErstelleTextur(/Rgba8; 1; 1).

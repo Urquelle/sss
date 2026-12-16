@@ -24,7 +24,7 @@ Raute || () -> Bild
             dy | N64 = y.
             wenn x > 3 { dx = 7 - x. }
             wenn y > 3 { dy = 7 - y. }
-            wenn dx + dy >= 3 { bild/Setze(x; y; Farbe/Rgb(255; 255; 255)). }
+            wenn dx + dy >= 3 { bild/Setze(x; y; Farbe/WEISS). }
         }
     }
     ergo bild.
@@ -45,12 +45,12 @@ Zeichnen || (einheit | *dyn Grafikeinheit)
     PrüfeFehler(h; /KeinFehler).
     final z/Freigeben().
 
-    weiß  | Farbe = Farbe/Rgb(255; 255; 255).
+    weiß  | Farbe = Farbe/WEISS.
     grün  | Farbe = Farbe/Rgb(0; 200; 0).
     rot   | Farbe = Farbe/Rgb(220; 0; 0).
 
     einheit/EinzelbildBeginnen().
-    z/Beginne(ziel; /Etwas(Farbe/Rgb(0; 0; 0))).
+    z/Beginne(ziel; /Etwas(Farbe/SCHWARZ)).
 
     z/Schreibe(1; 1; »Grüße!«; weiß).
     z/Rechteck(1; 11; 14; 8; rot).

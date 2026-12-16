@@ -574,8 +574,7 @@ LeseZiffern || (bytes | []N8; von | N64) -> (wert | N64; fehler | Fehler)
     {
         wenn bytes[i] < 48 ∨ bytes[i] > 57 { ergo 0; /UngültigesFormat. }
         ziffer | N64 = N64(bytes[i] - 48).
-        ## 18446744073709551615 ist der größte Wert
-        wenn summe > 1844674407370955161 ∨ (summe == 1844674407370955161 ∧ ziffer > 5)
+        wenn summe > N64/MAX : 10 ∨ (summe == N64/MAX : 10 ∧ ziffer > N64/MAX % 10)
         {
             ergo 0; /UngültigeGröße.
         }
@@ -607,11 +606,12 @@ LeseG64 || (t | Text) -> (wert | G64; fehler | Fehler)
     }
     wenn negativ
     {
-        wenn betrag > 9223372036854775808 { ergo 0; /UngültigeGröße. }
-        wenn betrag == 9223372036854775808 { ergo -9223372036854775807 - 1; /KeinFehler. }
+        grenze_neg | N64 = N64(G64/MAX) + 1.
+        wenn betrag > grenze_neg { ergo 0; /UngültigeGröße. }
+        wenn betrag == grenze_neg { ergo G64/MIN; /KeinFehler. }
         ergo -G64(betrag); /KeinFehler.
     }
-    wenn betrag > 9223372036854775807 { ergo 0; /UngültigeGröße. }
+    wenn betrag > N64(G64/MAX) { ergo 0; /UngültigeGröße. }
     ergo G64(betrag); /KeinFehler.
 }
 

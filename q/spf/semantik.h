@@ -64,6 +64,7 @@ struct SEM_impl_assoz_konst_t
     SEM_datentyp_t* datentyp;
     g64 wert;
     w32 hat_wert;
+    SYN_knoten_t* ausdruck;
 };
 
 struct SEM_impl_eintrag_t

@@ -65,6 +65,11 @@ VektorenPrüfen || ()
 
     h | Vek4 = a/AlsVek4(1).
     PrüfeWahr(h/w == 1 ∧ h/Xyz() == a; »Vek4«).
+
+    ## Vektor-Konstanten
+    PrüfeWahr(Vek2/NULL/x == 0 ∧ Vek2/EINS/x == 1 ∧ Vek2/X/x == 1 ∧ Vek2/Y/y == 1; »Vek2-Konstanten«).
+    PrüfeWahr(Vek3/X/Kreuz(Vek3/Y) == Vek3/Z ∧ Vek3/EINS == Vek3/X + Vek3/Y + Vek3/Z; »Vek3-Konstanten«).
+    PrüfeWahr(Vek4/NULL/w == 0 ∧ Vek4/W/w == 1 ∧ Vek4/EINS/w == 1; »Vek4-Konstanten«).
 }
 
 NaheVek || (v | Vek3; x | D64; y | D64; z | D64; name | Text)

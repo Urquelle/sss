@@ -2572,6 +2572,17 @@ spf_syn_muster_literal_ausdruck_einlesen(BIS_speicher_t* speicher, SPF_syntax_t*
     {
         return spf_syn_basis_ausdruck_einlesen(speicher, syntax);
     }
+    if (g->art == SPF_GLIED_BEZEICHNER &&
+        spf_syn_ist(syntax, SPF_GLIED_PISA, 1) &&
+        spf_syn_ist(syntax, SPF_GLIED_BEZEICHNER, 2))
+    {
+        SPF_glied_t* basis = spf_syn_weiter(syntax, 1);
+        spf_syn_weiter(syntax, 1); // '/'
+        SPF_glied_t* eig = spf_syn_weiter(syntax, 1);
+        SYN_knoten_t* b_k = syn_ausdruck_bezeichner(speicher, basis->spanne, basis->text);
+        SYN_knoten_t* e_k = syn_ausdruck_bezeichner(speicher, eig->spanne, eig->text);
+        return syn_ausdruck_eigenschaft(speicher, spf_spanne_bereich(basis->spanne, eig->spanne), b_k, e_k);
+    }
     return NULL;
 }
 
@@ -2692,7 +2703,10 @@ spf_syn_muster_basis_einlesen(BIS_speicher_t* speicher, SPF_syntax_t* syntax)
             if (danach->art == SPF_GLIED_GANZZAHL ||
                 danach->art == SPF_GLIED_DEZIMALZAHL ||
                 (danach->art == SPF_GLIED_MINUS &&
-                 (spf_syn_ist(syntax, SPF_GLIED_GANZZAHL, 1) || spf_syn_ist(syntax, SPF_GLIED_DEZIMALZAHL, 1))))
+                 (spf_syn_ist(syntax, SPF_GLIED_GANZZAHL, 1) || spf_syn_ist(syntax, SPF_GLIED_DEZIMALZAHL, 1))) ||
+                (danach->art == SPF_GLIED_BEZEICHNER &&
+                 spf_syn_ist(syntax, SPF_GLIED_PISA, 1) &&
+                 spf_syn_ist(syntax, SPF_GLIED_BEZEICHNER, 2)))
             {
                 max = spf_syn_muster_literal_ausdruck_einlesen(speicher, syntax);
             }
@@ -2822,12 +2836,41 @@ spf_syn_muster_basis_einlesen(BIS_speicher_t* speicher, SPF_syntax_t* syntax)
     {
         SPF_glied_t* bez = spf_syn_weiter(syntax, 1);
 
-        // 9a. Voll qualifizierte Variante: Form/Kreis(r) oder Form/Rechteck { ... }
+        // 9a. Voll qualifizierte Variante (`Form/Kreis(r)`) oder Bereich ab Typkonstante (`G32/MIN..0`)
         if (spf_syn_ist(syntax, SPF_GLIED_PISA, 0) && spf_syn_ist(syntax, SPF_GLIED_BEZEICHNER, 1))
         {
             spf_syn_weiter(syntax, 1); // '/'
             SPF_glied_t* vname = spf_syn_weiter(syntax, 1);
             SPF_spanne_t ende = vname->spanne;
+
+            if (spf_syn_ist(syntax, SPF_GLIED_PUNKT_PUNKT, 0) || spf_syn_ist(syntax, SPF_GLIED_PUNKT_PUNKT_GLEICH, 0))
+            {
+                w32 inklusiv = spf_syn_ist(syntax, SPF_GLIED_PUNKT_PUNKT_GLEICH, 0);
+                SPF_glied_t* op = spf_syn_weiter(syntax, 1);
+                SYN_knoten_t* b_k = syn_ausdruck_bezeichner(speicher, bez->spanne, bez->text);
+                SYN_knoten_t* e_k = syn_ausdruck_bezeichner(speicher, vname->spanne, vname->text);
+                SYN_knoten_t* lit = syn_ausdruck_eigenschaft(speicher, spf_spanne_bereich(bez->spanne, ende), b_k, e_k);
+                SYN_knoten_t* max = NULL;
+                SPF_glied_t* danach = spf_syn_glied(syntax, 0);
+                if (danach->art == SPF_GLIED_GANZZAHL ||
+                    danach->art == SPF_GLIED_DEZIMALZAHL ||
+                    (danach->art == SPF_GLIED_MINUS &&
+                     (spf_syn_ist(syntax, SPF_GLIED_GANZZAHL, 1) || spf_syn_ist(syntax, SPF_GLIED_DEZIMALZAHL, 1))) ||
+                    (danach->art == SPF_GLIED_BEZEICHNER &&
+                     spf_syn_ist(syntax, SPF_GLIED_PISA, 1) &&
+                     spf_syn_ist(syntax, SPF_GLIED_BEZEICHNER, 2)))
+                {
+                    max = spf_syn_muster_literal_ausdruck_einlesen(speicher, syntax);
+                }
+                SPF_spanne_t sp = max != NULL
+                    ? spf_spanne_bereich(lit->spanne, max->spanne)
+                    : spf_spanne_bereich(lit->spanne, op->spanne);
+                SYN_muster_knoten_t* erg = syn_muster_knoten(speicher, SYN_MUSTER_BEREICH, sp);
+                erg->bereich.min = lit;
+                erg->bereich.max = max;
+                erg->bereich.inklusiv = inklusiv;
+                return erg;
+            }
 
             SYN_muster_knoten_t* erg = syn_muster_knoten(speicher, SYN_MUSTER_VARIANTE, spf_spanne_bereich(bez->spanne, ende));
             erg->variante.typ_name = bez->text;

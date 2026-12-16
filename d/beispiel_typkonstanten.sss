@@ -1,0 +1,90 @@
+## Beispielprogramm: Typkonstanten für eingebaute Zahltypen und Standardbibliothekstypen
+## Aufruf: e/sss d/beispiel_typkonstanten.sss
+## Nativ:  e/sss --backend x64 -o e/typkonstanten.exe d/beispiel_typkonstanten.sss
+
+#lade "std/ea.sss"
+#lade "std/mathe.sss"
+#lade "std/grafik/bild.sss"
+#lade "std/zeit.sss"
+
+## Typ-Alias übernimmt die eingebauten Konstanten des Zieltyps
+Byte || typ = N8.
+
+## Übersetzungszeit-Konstanten und #wenn können Typkonstanten direkt verwenden
+KEIN_INDEX || N32/MAX.
+#wenn G64/BITS == 64 ∧ D64/MANTISSE_BITS == 53
+{
+    SYSTEM_BREITE || 64.
+}
+
+## Eigene assoziierte Konstanten (auch zusammengesetzte Schablonen und Dezimalzahlen)
+Temperatur || schablone
+{
+    celsius | D64.
+}
+
+impl Temperatur
+{
+    ABSOLUTER_NULLPUNKT | Temperatur = { /celsius = -273,15 }.
+    GEFRIERPUNKT        | Temperatur = { /celsius = 0,0 }.
+    SIEDEPUNKT          | Temperatur = { /celsius = 100,0 }.
+}
+
+## Generische Routine mit #wenn über Typkonstanten
+Bitbreite || (wert | ?T) -> N64
+{
+    #wenn T/BITS == 8  { ergo 8. }
+    sonst #wenn T/BITS == 16 { ergo 16. }
+    sonst #wenn T/BITS == 32 { ergo 32. }
+    sonst { ergo T/BITS. }
+}
+
+Einordnen || (x | G32) -> Text
+{
+    ergo weiche x
+    {
+        G32/MIN    => »Minimum«.
+        G32/MAX    => »Maximum«.
+        ..0        => »negativ«.
+        0..=G32/MAX => »nicht-negativ«.
+    }.
+}
+
+Ausführen || () -> G32
+{
+    ## 1. Ganze und natürliche Zahlen (8 bis 128 Bit)
+    AusgabeZeile(»N8:   {} .. {} ({} Bit, Alias Byte/MAX={})«; N8/MIN; N8/MAX; N8/BITS; Byte/MAX).
+    AusgabeZeile(»G32:  {} .. {} ({} Bit)«; G32/MIN; G32/MAX; G32/BITS).
+    AusgabeZeile(»N64:  {} .. {} ({} Bit)«; N64/MIN; N64/MAX; N64/BITS).
+    AusgabeZeile(»G128: {} .. {} ({} Bit)«; G128/MIN; G128/MAX; G128/BITS).
+    AusgabeZeile(»N128: {} .. {} ({} Bit)«; N128/MIN; N128/MAX; N128/BITS).
+
+    annahme(KEIN_INDEX == N32/MAX ∧ SYSTEM_BREITE == 64).
+    annahme(N8/MAX == 255 ∧ G8/MIN == -128 ∧ G8/MAX == 127).
+    annahme(N16/MAX == 65535 ∧ G16/MIN == -32768 ∧ G16/MAX == 32767).
+    annahme(N32/MAX == 4294967295 ∧ G32/MIN == -2147483648 ∧ G32/MAX == 2147483647).
+    annahme(Bitbreite(G8(0)) == 8 ∧ Bitbreite(N64(0)) == 64 ∧ Bitbreite(D64(0)) == 64).
+    annahme(Einordnen(G32/MIN) == »Minimum« ∧ Einordnen(G32/MAX) == »Maximum«).
+
+    ## 2. Dezimalzahlen (D32 und D64)
+    AusgabeZeile(»D32:  {} Bit, {} Mantissen-Bits, {} Stellen, EPSILON={}«;
+                 D32/BITS; D32/MANTISSE_BITS; D32/STELLEN; D32/EPSILON).
+    AusgabeZeile(»D64:  {} Bit, {} Mantissen-Bits, {} Stellen, EPSILON={}«;
+                 D64/BITS; D64/MANTISSE_BITS; D64/STELLEN; D64/EPSILON).
+
+    annahme(D32/MIN == -D32/MAX ∧ D32/MIN_POSITIV > 0,0 ∧ 1,0 + D32/EPSILON > 1,0).
+    annahme(D64/MIN == -D64/MAX ∧ D64/MIN_POSITIV > 0,0 ∧ 1,0 + D64/EPSILON > 1,0).
+    annahme(D64/UNENDLICH > D64/MAX ∧ D64/NEG_UNENDLICH < D64/MIN).
+    annahme(D64/NAN != D64/NAN).
+
+    ## 3. Standardbibliothek- und eigene assoziierte Konstanten
+    kreuz | Vek3 = Vek3/X/Kreuz(Vek3/Y).
+    annahme(kreuz == Vek3/Z).
+    annahme(Farbe/SCHWARZ/a == N8/MAX ∧ Farbe/TRANSPARENT/a == 0 ∧ Farbe/WEISS/r == N8/MAX).
+    annahme(Dauer/NULL/nanos == 0 ∧ Dauer/MIN/nanos == G64/MIN ∧ Dauer/MAX/nanos == G64/MAX).
+    annahme(Temperatur/ABSOLUTER_NULLPUNKT/celsius == -273,15).
+    AusgabeZeile(»Vek3/X × Vek3/Y = ({}; {}; {}), Wasser gefriert bei {} °C«;
+                 kreuz/x; kreuz/y; kreuz/z; Temperatur/GEFRIERPUNKT/celsius).
+
+    ergo 0.
+}

@@ -1266,15 +1266,42 @@ sem_impl_eintrag_vorbereiten(
         SYN_knoten_t* nk = bis_feld_zgr_element(ak_dekl->deklaration->namen, 0);
         BIS_text_t kname = SynAusdr_Text(nk).wert;
         SEM_datentyp_t* kdt = sem_spezifizierung_analysieren(speicher, semantik, ak_dekl->deklaration->spezifizierung);
+        if (Datentyp_Gültig(kdt) && kdt->symbol != NULL)
+        {
+            sem_datentyp_abschließen(speicher, semantik, kdt->symbol, kdt, false);
+        }
         g64 kwert = 0;
         w32 hat_w = false;
+        SYN_knoten_t* kausdr = NULL;
         if (Ausdruck_Gültig(ak_dekl->deklaration->initialisierung))
         {
-            sem_ausdruck_analysieren(speicher, semantik, ak_dekl->deklaration->initialisierung, kdt);
-            hat_w = sem_konstante_ganzzahl_auswerten(ak_dekl->deklaration->initialisierung, &kwert);
+            kausdr = ak_dekl->deklaration->initialisierung;
+            sem_ausdruck_analysieren(speicher, semantik, kausdr, kdt);
+            if (Datentyp_Gültig(kdt) && Datentyp_Gültig(kausdr->datentyp) &&
+                !sem_typ_kompatibel_mit_dyn(semantik, kdt, kausdr->datentyp, false))
+            {
+                spf_diagnostik_melden_fehler_datentypen_inkompatibel(
+                    speicher, semantik->diagnostik, kausdr->spanne, kdt, kausdr->datentyp);
+            }
+            else if (!sem_ist_erstellungszeit_wert(semantik, kausdr))
+            {
+                spf_diagnostik_melden_fehler_generik(
+                    speicher, semantik->diagnostik, kausdr->spanne,
+                    bis_text("Eine assoziierte Konstante muss zur Erstellungszeit feststehen."));
+            }
+            if (Datentyp_Gültig(kdt) && kdt->art == SPF_DATENTYP_ART_GANZE_ZAHL && kdt->größe <= 8)
+            {
+                hat_w = sem_konstante_ganzzahl_auswerten(kausdr, &kwert);
+            }
+        }
+        else
+        {
+            spf_diagnostik_melden_fehler_generik(
+                speicher, semantik->diagnostik, ak_dekl->spanne,
+                bis_text("Eine assoziierte Konstante in 'impl' benötigt einen Wert."));
         }
         SEM_impl_assoz_konst_t ke = {
-            .spanne = nk->spanne, .name = kname, .datentyp = kdt, .wert = kwert, .hat_wert = hat_w };
+            .spanne = nk->spanne, .name = kname, .datentyp = kdt, .wert = kwert, .hat_wert = hat_w, .ausdruck = kausdr };
         sem_verweis_auf(semantik, kname, nk->spanne, nk->spanne, SPF_NAME_KONSTANTE, kdt);
         bis_sf_hinzufügen(speicher, &impl->assoziierte_konstanten, ke);
     }
@@ -1357,6 +1384,39 @@ sem_impl_eintrag_vorbereiten(
                 spf_diagnostik_melden_fehler_vertrag(
                     speicher, semantik->diagnostik, dekl->spanne,
                     bis_text("Fehlender assoziierter Typ in impl Vertrag für Typ."));
+            }
+        }
+
+        // Pflicht-Konstanten des Vertrags pruefen
+        for (g32 a = 0; a < bis_feld_anzahl(vdt->vertrag.assoziierte_konstanten); ++a)
+        {
+            SYN_knoten_t* vk = bis_feld_zgr_element(vdt->vertrag.assoziierte_konstanten, a);
+            SYN_knoten_t* vnk = bis_feld_zgr_element(vk->deklaration->namen, 0);
+            BIS_text_t vname = SynAusdr_Text(vnk).wert;
+            SEM_impl_assoz_konst_t* gef_k = NULL;
+            for (n64 k = 0; k < bis_sf_anzahl(&impl->assoziierte_konstanten); ++k)
+            {
+                SEM_impl_assoz_konst_t* ik = bis_sf_element(&impl->assoziierte_konstanten, k);
+                if (bis_text_ist_gleich(ik->name, vname))
+                {
+                    gef_k = ik;
+                    break;
+                }
+            }
+            if (gef_k == NULL)
+            {
+                spf_diagnostik_melden_fehler_vertrag(
+                    speicher, semantik->diagnostik, dekl->spanne,
+                    bis_text("Fehlende assoziierte Konstante in impl Vertrag für Typ."));
+            }
+            else if (Datentyp_Gültig(gef_k->datentyp))
+            {
+                SEM_datentyp_t* erw_dt = sem_spezifizierung_analysieren(speicher, semantik, vk->deklaration->spezifizierung);
+                if (Datentyp_Gültig(erw_dt) && !sem_datentypen_kompatibel(erw_dt, gef_k->datentyp, false))
+                {
+                    spf_diagnostik_melden_fehler_datentypen_inkompatibel(
+                        speicher, semantik->diagnostik, gef_k->spanne, erw_dt, gef_k->datentyp);
+                }
             }
         }
 

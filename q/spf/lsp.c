@@ -2162,7 +2162,32 @@ lsp_completion_behandeln(
                         }
                     }
 
-                    // impl-Methoden des Zieltyps
+                    // Eingebaute Typkonstanten (z. B. G32/MIN, N64/MAX, D64/EPSILON)
+                    if (k == 0 && basis_sym != NULL && basis_sym->art == SYM_DATENTYP && dt != NULL)
+                    {
+                        SEM_typkonst_t tk_liste[16];
+                        g32 tk_anz = sem_typkonstanten_auflisten(dt, tk_liste, 16);
+                        for (g32 ti = 0; ti < tk_anz; ++ti)
+                        {
+                            if (lsp_präfix_passt(tk_liste[ti].name, präfix))
+                            {
+                                BIS_json_schreiber_t det;
+                                bis_json_schreiber_init(&det, server->bs);
+                                SEM_datentyp_t* tk_dt = (tk_liste[ti].typ_ist_n64 && dok->semantik != NULL)
+                                    ? dok->semantik->typen.n64
+                                    : dt;
+                                if (tk_dt != NULL) lsp_datentyp_formatieren(&det, tk_dt, 0);
+                                BIS_text_t dok_txt = tk_liste[ti].beschreibung != NULL
+                                    ? bis_text((char*)tk_liste[ti].beschreibung)
+                                    : bis_text("");
+                                lsp_completion_eintrag_schreiben(
+                                    &body, &erstes, tk_liste[ti].name, 21, bis_json_schreiber_text(&det), dok_txt);
+                                bis_json_schreiber_zerstören(&det);
+                            }
+                        }
+                    }
+
+                    // impl-Methoden und assoziierte Konstanten des Zieltyps
                     if (dt != NULL && dok->semantik != NULL)
                     {
                         n64 imp_anz = bis_sf_anzahl(&dok->semantik->impls);
@@ -2170,6 +2195,24 @@ lsp_completion_behandeln(
                         {
                             SEM_impl_eintrag_t* imp = bis_sf_element(&dok->semantik->impls, i);
                             if (imp == NULL || imp->ziel_typ != dt) continue;
+                            if (k == 0 && basis_sym != NULL && basis_sym->art == SYM_DATENTYP)
+                            {
+                                n64 ak_anz = bis_sf_anzahl(&imp->assoziierte_konstanten);
+                                for (n64 j = 0; j < ak_anz; ++j)
+                                {
+                                    SEM_impl_assoz_konst_t* ak = bis_sf_element(&imp->assoziierte_konstanten, j);
+                                    if (ak != NULL && lsp_präfix_passt(ak->name, präfix))
+                                    {
+                                        BIS_json_schreiber_t det;
+                                        bis_json_schreiber_init(&det, server->bs);
+                                        if (ak->datentyp != NULL) lsp_datentyp_formatieren(&det, ak->datentyp, 0);
+                                        lsp_completion_eintrag_schreiben(
+                                            &body, &erstes, ak->name, 21, bis_json_schreiber_text(&det),
+                                            lsp_dok_ab(&doku, ak->name, ak->spanne, 0));
+                                        bis_json_schreiber_zerstören(&det);
+                                    }
+                                }
+                            }
                             n64 m_anz = bis_sf_anzahl(&imp->methoden);
                             for (n64 j = 0; j < m_anz; ++j)
                             {

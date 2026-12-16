@@ -65,5 +65,6 @@ Prüfung_Ergebnis ir_vm_prüfer_mit_block_prüfen(SPF_schöpfer_t* schöpfer, IR
 Prüfung_Ergebnis ir_vm_prüfer_mit_block_fehlerfälle_prüfen(SPF_schöpfer_t* schöpfer, IR_VM_Prüfer* prüfer);
 Prüfung_Ergebnis ir_vm_prüfer_vereinigung_prüfen(SPF_schöpfer_t* schöpfer, IR_VM_Prüfer* prüfer);
 Prüfung_Ergebnis ir_vm_prüfer_vereinigung_fehlerfälle_prüfen(SPF_schöpfer_t* schöpfer, IR_VM_Prüfer* prüfer);
+Prüfung_Ergebnis ir_vm_prüfer_typkonstanten_prüfen(SPF_schöpfer_t* schöpfer, IR_VM_Prüfer* prüfer);
 
 #endif

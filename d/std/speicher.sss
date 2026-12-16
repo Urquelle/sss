@@ -781,7 +781,7 @@ impl Speicherwirt für Systemspeicherwirt
     Freigeben || (*ego; speicher | []N8; ausrichtung | N64)
     {
         SeitenZurückgeben(speicher/daten; speicher/länge).
-        SpeicherAtomar/Addieren(&ego/belegt; 18446744073709551615). ## Umlauf: entspricht -1
+        SpeicherAtomar/Addieren(&ego/belegt; N64/MAX). ## Umlauf: entspricht -1
     }
 }
 
@@ -878,7 +878,7 @@ impl Speicherwirt für Haldenwirt
         {
             SeitenZurückgeben(speicher/daten; speicher/länge).
         }
-        SpeicherAtomar/Addieren(&ego/belegt; 18446744073709551615).
+        SpeicherAtomar/Addieren(&ego/belegt; N64/MAX).
     }
 }
 

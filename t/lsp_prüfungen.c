@@ -103,6 +103,10 @@ lsp_prüfer_alle_prüfungen_ausführen(
         schöpfer, prüfer,
         bis_text("LSP Vereinigung (Hover, DocumentSymbol, Completion & Diagnose)"),
         lsp_prüfer_vereinigung_prüfen, ausgabe);
+    lsp_prüfer_prüfung_ausführen(
+        schöpfer, prüfer,
+        bis_text("LSP Typkonstanten (Completion & Hover für Zahltypen und impl-Konstanten)"),
+        lsp_prüfer_typkonstanten_prüfen, ausgabe);
 }
 
 // Hilfsfunktion: extrahiert den JSON-Körper aus einem Content-Length-Frame
@@ -2453,6 +2457,98 @@ lsp_prüfer_vereinigung_prüfen(SPF_schöpfer_t* schöpfer, LSP_Prüfer* prüfer
     BIS_json_wert_t* err_d = qs_lsp_öffnen_diagnosen(&sp, &server, err_uri, q_err);
     TEST_ANNAHME(err_d != NULL && err_d->art == BIS_JSON_FELD && bis_json_feld_anzahl(err_d) >= 1,
         "Ungültiges Vereinigungs-Literal muss im LSP eine Diagnose liefern");
+
+    spf_lsp_server_zerstören(&server);
+    bis_speicher_arena_zerstören(&sp);
+    return prüfung_ergebnis_erfolg();
+}
+
+Prüfung_Ergebnis
+lsp_prüfer_typkonstanten_prüfen(SPF_schöpfer_t* schöpfer, LSP_Prüfer* prüfer)
+{
+    (void)prüfer;
+    BIS_speicher_t sp = bis_speicher_arena(BIS_SPEICHER_MERKMAL_0);
+    SPF_lsp_server_t server;
+    spf_lsp_server_init(&server, schöpfer->bs, 1);
+    qs_lsp_senden(&sp, &server, "{\"jsonrpc\":\"2.0\",\"id\":1,\"method\":\"initialize\",\"params\":{}}");
+
+    const char* uri = "file:///virt/typkonstanten_lsp.sss";
+    static const char* q =
+        "Farbe || schablone { r, g, b, a | N8. }\n"
+        "impl Farbe\n"
+        "{\n"
+        "    SCHWARZ | Farbe = { /r = 0; /g = 0; /b = 0; /a = N8/MAX }.\n"
+        "    WEISS   | Farbe = { /r = N8/MAX; /g = N8/MAX; /b = N8/MAX; /a = N8/MAX }.\n"
+        "}\n"
+        "Ausführen || () -> G32\n"
+        "{\n"
+        "    a | G32 = G32/MAX.\n"
+        "    b | D64 = D64/EPSILON.\n"
+        "    f | Farbe = Farbe/SCHWARZ.\n"
+        "    ergo a.\n"
+        "}\n";
+    BIS_json_wert_t* dliste = qs_lsp_öffnen_diagnosen(&sp, &server, uri, q);
+    TEST_ANNAHME(dliste != NULL && dliste->art == BIS_JSON_FELD && bis_json_feld_anzahl(dliste) == 0,
+        "Gültige Typkonstanten dürfen im LSP keine Diagnosen melden");
+
+    char req[1024];
+    // Completion nach G32/ (Zeile 8: "    a | G32 = G32/MAX.", Spalte 18 nach '/')
+    snprintf(req, sizeof(req),
+        "{\"jsonrpc\":\"2.0\",\"id\":2,\"method\":\"textDocument/completion\","
+        "\"params\":{\"textDocument\":{\"uri\":\"%s\"},\"position\":{\"line\":8,\"character\":18}}}", uri);
+    BIS_json_wert_t* comp_g32 = qs_lsp_senden(&sp, &server, req);
+    BIS_json_wert_t* items_g32 = bis_json_objekt_feld(bis_json_objekt_feld(comp_g32, "result"), "items");
+    TEST_ANNAHME(qs_completion_hat_label(items_g32, "MIN") &&
+                 qs_completion_hat_label(items_g32, "MAX") &&
+                 qs_completion_hat_label(items_g32, "BITS"),
+        "Completion nach 'G32/' muss MIN, MAX und BITS anbieten");
+
+    // Completion nach D64/ (Zeile 9: "    b | D64 = D64/EPSILON.", Spalte 18 nach '/')
+    snprintf(req, sizeof(req),
+        "{\"jsonrpc\":\"2.0\",\"id\":3,\"method\":\"textDocument/completion\","
+        "\"params\":{\"textDocument\":{\"uri\":\"%s\"},\"position\":{\"line\":9,\"character\":18}}}", uri);
+    BIS_json_wert_t* comp_d64 = qs_lsp_senden(&sp, &server, req);
+    BIS_json_wert_t* items_d64 = bis_json_objekt_feld(bis_json_objekt_feld(comp_d64, "result"), "items");
+    TEST_ANNAHME(qs_completion_hat_label(items_d64, "MIN") &&
+                 qs_completion_hat_label(items_d64, "MAX") &&
+                 qs_completion_hat_label(items_d64, "MIN_POSITIV") &&
+                 qs_completion_hat_label(items_d64, "EPSILON") &&
+                 qs_completion_hat_label(items_d64, "UNENDLICH") &&
+                 qs_completion_hat_label(items_d64, "NEG_UNENDLICH") &&
+                 qs_completion_hat_label(items_d64, "NAN") &&
+                 qs_completion_hat_label(items_d64, "MANTISSE_BITS") &&
+                 qs_completion_hat_label(items_d64, "STELLEN"),
+        "Completion nach 'D64/' muss alle Dezimalzahl-Konstanten anbieten");
+
+    // Completion nach Farbe/ (Zeile 10: "    f | Farbe = Farbe/SCHWARZ.", Spalte 22 nach '/')
+    snprintf(req, sizeof(req),
+        "{\"jsonrpc\":\"2.0\",\"id\":4,\"method\":\"textDocument/completion\","
+        "\"params\":{\"textDocument\":{\"uri\":\"%s\"},\"position\":{\"line\":10,\"character\":22}}}", uri);
+    BIS_json_wert_t* comp_farbe = qs_lsp_senden(&sp, &server, req);
+    BIS_json_wert_t* items_farbe = bis_json_objekt_feld(bis_json_objekt_feld(comp_farbe, "result"), "items");
+    TEST_ANNAHME(qs_completion_hat_label(items_farbe, "SCHWARZ") &&
+                 qs_completion_hat_label(items_farbe, "WEISS"),
+        "Completion nach 'Farbe/' muss assoziierte Konstanten SCHWARZ und WEISS anbieten");
+
+    // Hover auf MAX in Zeile 8 (Spalte 19)
+    snprintf(req, sizeof(req),
+        "{\"jsonrpc\":\"2.0\",\"id\":5,\"method\":\"textDocument/hover\","
+        "\"params\":{\"textDocument\":{\"uri\":\"%s\"},\"position\":{\"line\":8,\"character\":19}}}", uri);
+    BIS_json_wert_t* hover_max = qs_lsp_senden(&sp, &server, req);
+    BIS_text_t hover_max_val = bis_json_text_wert(
+        bis_json_objekt_feld(bis_json_objekt_feld(bis_json_objekt_feld(hover_max, "result"), "contents"), "value"));
+    TEST_ANNAHME(qs_text_enthält(hover_max_val, "MAX") && qs_text_enthält(hover_max_val, "G32"),
+        "Hover auf 'G32/MAX' muss Name und Typ G32 zeigen");
+
+    // Hover auf SCHWARZ in Zeile 10 (Spalte 24)
+    snprintf(req, sizeof(req),
+        "{\"jsonrpc\":\"2.0\",\"id\":6,\"method\":\"textDocument/hover\","
+        "\"params\":{\"textDocument\":{\"uri\":\"%s\"},\"position\":{\"line\":10,\"character\":24}}}", uri);
+    BIS_json_wert_t* hover_sw = qs_lsp_senden(&sp, &server, req);
+    BIS_text_t hover_sw_val = bis_json_text_wert(
+        bis_json_objekt_feld(bis_json_objekt_feld(bis_json_objekt_feld(hover_sw, "result"), "contents"), "value"));
+    TEST_ANNAHME(qs_text_enthält(hover_sw_val, "SCHWARZ") && qs_text_enthält(hover_sw_val, "Farbe"),
+        "Hover auf 'Farbe/SCHWARZ' muss Name und Typ Farbe zeigen");
 
     spf_lsp_server_zerstören(&server);
     bis_speicher_arena_zerstören(&sp);

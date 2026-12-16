@@ -314,7 +314,7 @@ FensterUriListe || (z | *FensterZustand; liste | []N8) -> N64
         wenn status/IstNio() { ergo status. }
         stil | N32 = 13565952.   ## WS_OVERLAPPEDWINDOW
         ## CW_USEDEFAULT als Stelle; die Größe folgt, sobald die Auflösung des Bildschirms feststeht
-        vorgabe | G32 = -2147483647 - 1.
+        vorgabe | G32 = G32/MIN.
         erzeugt | Option[[*]N8] = FensterOs/CreateWindowExW(0; n/daten; t/daten; stil; vorgabe; vorgabe;
             vorgabe; vorgabe; /Nichts; /Nichts; programm; /Nichts).
         weiche erzeugt
@@ -922,7 +922,7 @@ FensterUriListe || (z | *FensterZustand; liste | []N8) -> N64
         punkt | FensterPunkt = {}.
         FensterShell/DragQueryPoint(ablage; &punkt).
         ## 0xFFFFFFFF: nur die Anzahl der Dateien
-        anzahl | N32 = FensterShell/DragQueryFileW(ablage; 4294967295; /Nichts; 0).
+        anzahl | N32 = FensterShell/DragQueryFileW(ablage; N32/MAX; /Nichts; 0).
         versatz | N64 = z/ablage/länge.
         gemeldet | N64 = 0.
         für i | 0..N64(anzahl)

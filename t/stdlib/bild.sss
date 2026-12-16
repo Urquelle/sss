@@ -214,12 +214,20 @@ PpmPrüfen || ()
     PpmAbgewiesen(»P6 30000 30000 255\nabc«; »Kopf verspricht zu viel«).
 }
 
+FarbkonstantenPrüfen || ()
+{
+    PrüfeWahr(Farbe/TRANSPARENT/r == 0 ∧ Farbe/TRANSPARENT/a == 0; »Farbe/TRANSPARENT«).
+    PrüfeWahr(Farbe/SCHWARZ/r == 0 ∧ Farbe/SCHWARZ/g == 0 ∧ Farbe/SCHWARZ/b == 0 ∧ Farbe/SCHWARZ/a == N8/MAX; »Farbe/SCHWARZ«).
+    PrüfeWahr(Farbe/WEISS/r == N8/MAX ∧ Farbe/WEISS/g == N8/MAX ∧ Farbe/WEISS/b == N8/MAX ∧ Farbe/WEISS/a == N8/MAX; »Farbe/WEISS«).
+}
+
 Ausführen || () -> G32
 {
     prüfwirt | Prüfwirt = Prüfwirt/Neu(umgebung/speicherwirt).
     mit umgebung/speicherwirt = &prüfwirt
     {
         GrundlagenPrüfen().
+        FarbkonstantenPrüfen().
         ## 24 Bit: 54 Bytes Kopf und je Zeile 15 + 1 Füllbyte
         Rundlauf(5; 3; unwahr; wahr; 102).
         ## 32 Bit: 122 Bytes Kopf

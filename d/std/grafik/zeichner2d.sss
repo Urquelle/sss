@@ -5,9 +5,9 @@
 ##     z; f |= Zeichner2D/Neu(&soft).
 ##     final z/Freigeben().
 ##     soft/EinzelbildBeginnen().
-##     z/Beginne(ziel; /Etwas(Farbe/Rgb(0; 0; 0))).
+##     z/Beginne(ziel; /Etwas(Farbe/SCHWARZ)).
 ##     z/Rechteck(10; 10; 100; 40; Farbe/Rgb(200; 60; 60)).
-##     z/Schreibe(16; 26; »Grüße«; Farbe/Rgb(255; 255; 255)).
+##     z/Schreibe(16; 26; »Grüße«; Farbe/WEISS).
 ##     status | Fehler = z/Beende().
 ##     soft/EinzelbildBeenden().
 ##
@@ -134,7 +134,7 @@ Z2dAtlas || (bild | *Bild)
         {
             ## Je Zeichen 5 Spalten und ein Leerzeichen; in der Zelle beginnt es bei Spalte 1
             x | N64 = spalte : 6 * Z2D_ZELLE + 1 + spalte % 6.
-            bild/Setze(x; zeile; Farbe/Rgb(255; 255; 255)).
+            bild/Setze(x; zeile; Farbe/WEISS).
         }
         spalte += 1.
     }

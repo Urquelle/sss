@@ -12,14 +12,13 @@ Rechnen || ()
 {
     AusgabeZeile(»Wurzel aus 2: {:.6}, Sinus von 30°: {:.2}«; Wurzel(2,0); Sin(PI : 6,0)).
 
-    x | Vek3 = { /x = 1; /y = 0; /z = 0 }.
-    y | Vek3 = { /x = 0; /y = 1; /z = 0 }.
+    x | Vek3 = Vek3/X.
+    y | Vek3 = Vek3/Y.
     #ausgabe x/Kreuz(y)                          ## { /x = 0,0; /y = 0,0; /z = 1,0 }
     #ausgabe x + y
 
     ## Zuerst wirkt die rechte Matrix: drehen, dann verschieben
-    hoch | Vek3 = { /x = 0; /y = 0; /z = 1 }.
-    drehung | Quat = Quat/AusAchse(hoch; PI : 2,0).
+    drehung | Quat = Quat/AusAchse(Vek3/Z; PI : 2,0).
     schub | Vek3 = { /x = 10; /y = 0; /z = 0 }.
     modell | Mat4 = Mat4/Verschiebung(schub) * drehung/AlsMat4().
     ort | Vek3 = modell/MalPunkt(x).

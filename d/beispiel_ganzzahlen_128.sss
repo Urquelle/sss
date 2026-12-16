@@ -17,19 +17,13 @@ Ausführen || (parameter | []Text)
 {
     AusgabeZeile(»34! = {}«; Fakultät(34)).
 
-    ## Literale bis 128 Bit, auch zur Erstellungszeit berechnete Werte
-    größtes | N128 = 340282366920938463463374607431768211455.
+    ## Typkonstanten bis 128 Bit, auch zur Erstellungszeit berechnete Werte
+    größtes | N128 = N128/MAX.
     vorab | N128 = #! Fakultät(30).
     AusgabeZeile(»{} {}«; größtes; vorab).
 
-    größte | G128 = 1.
-    für i | 1..=126
-    {
-        größte = größte * 2.
-    }
-    größte = größte - 1 + größte.
-    AusgabeZeile(»G128 von {} bis {}«; 0 - größte - 1; größte).
-    AusgabeZeile(»{:x}«; größte).
+    AusgabeZeile(»G128 von {} bis {}«; G128/MIN; G128/MAX).
+    AusgabeZeile(»{:x}«; G128/MAX).
 
     punktiert | Lokalisierung = { /dezimalzeichen = »,«; /tausendertrennzeichen = ».« }.
     mit umgebung/lokalisierung = punktiert

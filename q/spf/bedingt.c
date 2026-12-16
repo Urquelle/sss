@@ -294,6 +294,18 @@ bed_namen_sammeln(BED_t* b, BED_namen_t* namen, const SPF_syntax_t* datei, g32 a
         SPF_glied_t* g = bed_glied(datei, i);
         if (g->art == SPF_GLIED_BEZEICHNER && (i == 0 || bed_glied(datei, i - 1)->art != SPF_GLIED_PISA))
         {
+            // Eingebaute Typkonstanten (`N32/MAX`, `D64/EPSILON`, ...) brauchen keine Deklarationen oder `impl`s
+            if (i + 2 < ende && i + 2 < anzahl &&
+                bed_glied(datei, i + 1)->art == SPF_GLIED_PISA &&
+                bed_glied(datei, i + 2)->art == SPF_GLIED_BEZEICHNER)
+            {
+                SEM_symbol_t* sys = spf_sem_zone_symbol_suchen(b->semantik->system, g->text, false);
+                if (sys != NULL && sys->art == SYM_DATENTYP &&
+                    sem_typkonstante_suchen(sys->datentyp, bed_glied(datei, i + 2)->text, NULL))
+                {
+                    continue;
+                }
+            }
             bed_name_merken(b, namen, g->text, direkt);
         }
     }

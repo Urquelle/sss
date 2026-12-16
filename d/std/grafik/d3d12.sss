@@ -506,7 +506,7 @@
                 wenn kern/zaun/tabelle/GetCompletedValue(kern/zaun) < ego/zaun_wert
                 {
                     D3dGut(kern/zaun/tabelle/SetEventOnCompletion(kern/zaun; ego/zaun_wert; kern/ereignis); »SetEventOnCompletion«).
-                    rest |= DxSystem/Warte(kern/ereignis; 4294967295).
+                    rest |= DxSystem/Warte(kern/ereignis; N32/MAX).
                 }
             }
             wenn kern/gerät/tabelle/GetDeviceRemovedReason(kern/gerät) < 0 { ego/verloren = wahr. }
@@ -533,7 +533,7 @@
         Schranke || (*ego; ressource | *DxRessource; vorher | G32; nachher | G32)
         {
             liste | *DxListe = ego/Aufnehmen().
-            schranke | DxSchranke = { /art = 0; /merkmale = 0; /ressource = ressource; /teil = 4294967295;
+            schranke | DxSchranke = { /art = 0; /merkmale = 0; /ressource = ressource; /teil = N32/MAX;
                                       /vorher = vorher; /nachher = nachher }.
             liste/tabelle/ResourceBarrier(liste; 1; &schranke).
         }
@@ -971,7 +971,7 @@
                 }
             }
             d/mischung/ziele[0] = m.
-            d/proben_maske = 4294967295.
+            d/proben_maske = N32/MAX.
             d/raster/füllung = 3.
             d/raster/ausblenden = 1.
             wenn b/rückseiten_ausblenden { d/raster/ausblenden = 3. }

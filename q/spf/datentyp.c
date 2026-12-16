@@ -2,6 +2,8 @@
 #include "bis/feld.h"
 #include "spf/symbol.h"
 #include "spf/zone.h"
+#include <float.h>
+#include <math.h>
 #include <string.h>
 
 SEM_datentyp_t*
@@ -813,4 +815,205 @@ sem_datentypen_kompatibel(SEM_datentyp_t* ziel, SEM_datentyp_t* quelle, w32 impl
         default:
             return SPF_DATENTYP_KOMPATIBILITÄT_INKOMPATIBEL;
     }
+}
+
+static void
+sem_typkonst_eintragen(SEM_typkonst_t* ausgabe, g32 kapazität, g32* anzahl, SEM_typkonst_t eintrag)
+{
+    if (*anzahl < kapazität)
+    {
+        ausgabe[*anzahl] = eintrag;
+    }
+    *anzahl += 1;
+}
+
+g32
+sem_typkonstanten_auflisten(const SEM_datentyp_t* datentyp, SEM_typkonst_t* ausgabe, g32 kapazität)
+{
+    if (datentyp == NULL || (datentyp->merkmale & SPF_DATENTYP_MERKMAL_UNTYPISIERT) != 0)
+    {
+        return 0;
+    }
+
+    g32 anzahl = 0;
+
+    if (datentyp->art == SPF_DATENTYP_ART_GANZE_ZAHL)
+    {
+        w32 vorzeichenlos = (datentyp->merkmale & SPF_DATENTYP_MERKMAL_VORZEICHENLOS) != 0;
+        switch (datentyp->größe)
+        {
+            case 1:
+                sem_typkonst_eintragen(ausgabe, kapazität, &anzahl, (SEM_typkonst_t){
+                    .name = bis_text("MIN"), .art = SPF_TYPKONST_GANZ,
+                    .unten = vorzeichenlos ? 0 : -128,
+                    .beschreibung = "Kleinster darstellbarer Wert.",
+                });
+                sem_typkonst_eintragen(ausgabe, kapazität, &anzahl, (SEM_typkonst_t){
+                    .name = bis_text("MAX"), .art = SPF_TYPKONST_GANZ,
+                    .unten = vorzeichenlos ? 255 : 127,
+                    .beschreibung = "Größter darstellbarer Wert.",
+                });
+                sem_typkonst_eintragen(ausgabe, kapazität, &anzahl, (SEM_typkonst_t){
+                    .name = bis_text("BITS"), .art = SPF_TYPKONST_GANZ, .typ_ist_n64 = true,
+                    .unten = 8,
+                    .beschreibung = "Bitbreite des Typs.",
+                });
+                break;
+
+            case 2:
+                sem_typkonst_eintragen(ausgabe, kapazität, &anzahl, (SEM_typkonst_t){
+                    .name = bis_text("MIN"), .art = SPF_TYPKONST_GANZ,
+                    .unten = vorzeichenlos ? 0 : -32768,
+                    .beschreibung = "Kleinster darstellbarer Wert.",
+                });
+                sem_typkonst_eintragen(ausgabe, kapazität, &anzahl, (SEM_typkonst_t){
+                    .name = bis_text("MAX"), .art = SPF_TYPKONST_GANZ,
+                    .unten = vorzeichenlos ? 65535 : 32767,
+                    .beschreibung = "Größter darstellbarer Wert.",
+                });
+                sem_typkonst_eintragen(ausgabe, kapazität, &anzahl, (SEM_typkonst_t){
+                    .name = bis_text("BITS"), .art = SPF_TYPKONST_GANZ, .typ_ist_n64 = true,
+                    .unten = 16,
+                    .beschreibung = "Bitbreite des Typs.",
+                });
+                break;
+
+            case 4:
+                sem_typkonst_eintragen(ausgabe, kapazität, &anzahl, (SEM_typkonst_t){
+                    .name = bis_text("MIN"), .art = SPF_TYPKONST_GANZ,
+                    .unten = vorzeichenlos ? 0 : -2147483648LL,
+                    .beschreibung = "Kleinster darstellbarer Wert.",
+                });
+                sem_typkonst_eintragen(ausgabe, kapazität, &anzahl, (SEM_typkonst_t){
+                    .name = bis_text("MAX"), .art = SPF_TYPKONST_GANZ,
+                    .unten = vorzeichenlos ? 4294967295LL : 2147483647LL,
+                    .beschreibung = "Größter darstellbarer Wert.",
+                });
+                sem_typkonst_eintragen(ausgabe, kapazität, &anzahl, (SEM_typkonst_t){
+                    .name = bis_text("BITS"), .art = SPF_TYPKONST_GANZ, .typ_ist_n64 = true,
+                    .unten = 32,
+                    .beschreibung = "Bitbreite des Typs.",
+                });
+                break;
+
+            case 8:
+                sem_typkonst_eintragen(ausgabe, kapazität, &anzahl, (SEM_typkonst_t){
+                    .name = bis_text("MIN"), .art = SPF_TYPKONST_GANZ,
+                    .unten = vorzeichenlos ? 0 : INT64_MIN,
+                    .beschreibung = "Kleinster darstellbarer Wert.",
+                });
+                sem_typkonst_eintragen(ausgabe, kapazität, &anzahl, (SEM_typkonst_t){
+                    .name = bis_text("MAX"), .art = SPF_TYPKONST_GANZ,
+                    .unten = vorzeichenlos ? (g64)UINT64_MAX : INT64_MAX,
+                    .beschreibung = "Größter darstellbarer Wert.",
+                });
+                sem_typkonst_eintragen(ausgabe, kapazität, &anzahl, (SEM_typkonst_t){
+                    .name = bis_text("BITS"), .art = SPF_TYPKONST_GANZ, .typ_ist_n64 = true,
+                    .unten = 64,
+                    .beschreibung = "Bitbreite des Typs.",
+                });
+                break;
+
+            case 16:
+                sem_typkonst_eintragen(ausgabe, kapazität, &anzahl, (SEM_typkonst_t){
+                    .name = bis_text("MIN"), .art = SPF_TYPKONST_GANZ128,
+                    .unten = 0,
+                    .oben = vorzeichenlos ? 0 : INT64_MIN,
+                    .beschreibung = "Kleinster darstellbarer Wert.",
+                });
+                sem_typkonst_eintragen(ausgabe, kapazität, &anzahl, (SEM_typkonst_t){
+                    .name = bis_text("MAX"), .art = SPF_TYPKONST_GANZ128,
+                    .unten = (g64)UINT64_MAX,
+                    .oben = vorzeichenlos ? (g64)UINT64_MAX : INT64_MAX,
+                    .beschreibung = "Größter darstellbarer Wert.",
+                });
+                sem_typkonst_eintragen(ausgabe, kapazität, &anzahl, (SEM_typkonst_t){
+                    .name = bis_text("BITS"), .art = SPF_TYPKONST_GANZ, .typ_ist_n64 = true,
+                    .unten = 128,
+                    .beschreibung = "Bitbreite des Typs.",
+                });
+                break;
+
+            default:
+                break;
+        }
+    }
+    else if (datentyp->art == SPF_DATENTYP_ART_DEZIMAL_ZAHL)
+    {
+        if (datentyp->größe == 4 || datentyp->größe == 8)
+        {
+            w32 ist_32 = datentyp->größe == 4;
+            sem_typkonst_eintragen(ausgabe, kapazität, &anzahl, (SEM_typkonst_t){
+                .name = bis_text("MIN"), .art = SPF_TYPKONST_DEZIMAL,
+                .dezimal = ist_32 ? -(d64)FLT_MAX : -DBL_MAX,
+                .beschreibung = "Kleinster endlicher darstellbarer Wert.",
+            });
+            sem_typkonst_eintragen(ausgabe, kapazität, &anzahl, (SEM_typkonst_t){
+                .name = bis_text("MAX"), .art = SPF_TYPKONST_DEZIMAL,
+                .dezimal = ist_32 ? (d64)FLT_MAX : DBL_MAX,
+                .beschreibung = "Größter endlicher darstellbarer Wert.",
+            });
+            sem_typkonst_eintragen(ausgabe, kapazität, &anzahl, (SEM_typkonst_t){
+                .name = bis_text("MIN_POSITIV"), .art = SPF_TYPKONST_DEZIMAL,
+                .dezimal = ist_32 ? (d64)FLT_MIN : DBL_MIN,
+                .beschreibung = "Kleinster positiver normaler Wert.",
+            });
+            sem_typkonst_eintragen(ausgabe, kapazität, &anzahl, (SEM_typkonst_t){
+                .name = bis_text("EPSILON"), .art = SPF_TYPKONST_DEZIMAL,
+                .dezimal = ist_32 ? (d64)FLT_EPSILON : DBL_EPSILON,
+                .beschreibung = "Abstand von 1,0 zum nächstgrößeren darstellbaren Wert.",
+            });
+            sem_typkonst_eintragen(ausgabe, kapazität, &anzahl, (SEM_typkonst_t){
+                .name = bis_text("UNENDLICH"), .art = SPF_TYPKONST_DEZIMAL,
+                .dezimal = (d64)INFINITY,
+                .beschreibung = "Positiv Unendlich (+∞).",
+            });
+            sem_typkonst_eintragen(ausgabe, kapazität, &anzahl, (SEM_typkonst_t){
+                .name = bis_text("NEG_UNENDLICH"), .art = SPF_TYPKONST_DEZIMAL,
+                .dezimal = -(d64)INFINITY,
+                .beschreibung = "Negativ Unendlich (−∞).",
+            });
+            sem_typkonst_eintragen(ausgabe, kapazität, &anzahl, (SEM_typkonst_t){
+                .name = bis_text("NAN"), .art = SPF_TYPKONST_DEZIMAL,
+                .dezimal = (d64)NAN,
+                .beschreibung = "Keine Zahl (stilles IEEE-754-NaN).",
+            });
+            sem_typkonst_eintragen(ausgabe, kapazität, &anzahl, (SEM_typkonst_t){
+                .name = bis_text("BITS"), .art = SPF_TYPKONST_GANZ, .typ_ist_n64 = true,
+                .unten = ist_32 ? 32 : 64,
+                .beschreibung = "Bitbreite des Typs.",
+            });
+            sem_typkonst_eintragen(ausgabe, kapazität, &anzahl, (SEM_typkonst_t){
+                .name = bis_text("MANTISSE_BITS"), .art = SPF_TYPKONST_GANZ, .typ_ist_n64 = true,
+                .unten = ist_32 ? 24 : 53,
+                .beschreibung = "Signifikante Bits der Mantisse (inkl. implizitem Bit).",
+            });
+            sem_typkonst_eintragen(ausgabe, kapazität, &anzahl, (SEM_typkonst_t){
+                .name = bis_text("STELLEN"), .art = SPF_TYPKONST_GANZ, .typ_ist_n64 = true,
+                .unten = ist_32 ? FLT_DIG : DBL_DIG,
+                .beschreibung = "Garantierte signifikante Dezimalstellen.",
+            });
+        }
+    }
+
+    return anzahl;
+}
+
+w32
+sem_typkonstante_suchen(const SEM_datentyp_t* datentyp, BIS_text_t name, SEM_typkonst_t* erg)
+{
+    SEM_typkonst_t liste[16];
+    g32 anzahl = sem_typkonstanten_auflisten(datentyp, liste, 16);
+    for (g32 i = 0; i < anzahl; ++i)
+    {
+        if (bis_text_ist_gleich(liste[i].name, name))
+        {
+            if (erg != NULL)
+            {
+                *erg = liste[i];
+            }
+            return true;
+        }
+    }
+    return false;
 }

@@ -1404,7 +1404,7 @@ FensterOsVorhanden || () -> Bool
 FensterOsÖffnen || (z | *FensterZustand; titel | Text; breite | N64; höhe | N64; sichtbar | Bool) -> Fehler
 {
     ## Koordinaten haben in X11 16 Bit mit Vorzeichen
-    wenn breite > 32767 ∨ höhe > 32767 { ergo /UngültigeGröße. }
+    wenn breite > N64(G16/MAX) ∨ höhe > N64(G16/MAX) { ergo /UngültigeGröße. }
     name | Liste[N8] = {}.
     final name/Freigeben().
     OsText(titel; &name) oder_ergo.

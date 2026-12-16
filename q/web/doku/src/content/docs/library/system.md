@@ -111,7 +111,7 @@ Ausführen || () -> G32
 }
 ```
 
-`Dauer` has `AusNanosekunden`, `AusMikrosekunden`, `AusMillisekunden`, `AusSekunden` and
+`Dauer` has the constants `NULL`, `MIN`, `MAX` and methods `AusNanosekunden`, `AusMikrosekunden`, `AusMillisekunden`, `AusSekunden` and
 `AlsNanosekunden`, `AlsMillisekunden`, `AlsSekunden` (`D64`). `Zeitpunkt` has `AusUnixSekunden`,
 `UnixSekunden`, `UnixNanosekunden` and `Seit(früher)`.
 

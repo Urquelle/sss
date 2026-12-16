@@ -65,7 +65,7 @@ Ausführen || () -> G32
 
 | Type | Methods |
 |---|---|
-| `Vek2`, `Vek3`, `Vek4` | `Plus`, `Minus`, `Mal`, `Skaliere`, `Punkt`, `Länge`, `Normalisiert`, `Mischen`; `Abstand` (`Vek2`, `Vek3`), `Kreuz` and `AlsVek4` (`Vek3`), `Xyz` (`Vek4`) |
+| `Vek2`, `Vek3`, `Vek4` | constants `NULL`, `EINS`, `X`, `Y` (plus `Z` on `Vek3`/`Vek4`, `W` on `Vek4`); methods `Plus`, `Minus`, `Mal`, `Skaliere`, `Punkt`, `Länge`, `Normalisiert`, `Mischen`; `Abstand` (`Vek2`, `Vek3`), `Kreuz` and `AlsVek4` (`Vek3`), `Xyz` (`Vek4`) |
 | `Mat4` | `Identität`, `Verschiebung`, `Skalierung`, `DrehungX/Y/Z`, `Perspektive`, `PerspektiveLinks`, `Orthogonal`, `BlickAuf`; `MalVek4`, `MalPunkt`, `MalRichtung`, `Projiziere`, `Transponiert`, `Invertiert` (`Option[Mat4]`) |
 | `Quat` | `Identität`, `AusAchse(achse; winkel)`, `Drehe(v)`, `AlsMat4`, `Konjugiert`, `Normalisiert`, `Punkt`, `Kugelmische(ziel; anteil)` |
 

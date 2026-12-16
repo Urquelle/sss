@@ -55,6 +55,7 @@ ZeitPrüfen || ()
     d | Dauer = Dauer/AusSekunden(2).
     Prüfe(d/AlsMillisekunden() == 2000; »Dauer«).
     Prüfe(d/AlsSekunden() == 2,0; »Dauer in Sekunden«).
+    Prüfe(Dauer/NULL/nanos == 0 ∧ Dauer/MIN/nanos == G64/MIN ∧ Dauer/MAX/nanos == G64/MAX; »Dauer-Konstanten«).
     u | Uhr = Uhr/Starten().
     v | Dauer = u/Vergangen().
     Prüfe(v/nanos >= 0; »Uhr läuft rückwärts«).

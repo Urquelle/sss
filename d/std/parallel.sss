@@ -63,7 +63,7 @@ Warten || (faden | *Faden)
         Warten     || (*ego; sperre | *Sperre)
         {
             ## Nie in annahme(…) aufrufen: im Modus »schnell« entfällt der ganze Ausdruck
-            gut |= System/SleepConditionVariableSRW(ego; sperre; 4294967295; 0).
+            gut |= System/SleepConditionVariableSRW(ego; sperre; N32/MAX; 0).
             annahme(gut != 0).
         }
         Wecken     || (*ego) { System/WakeConditionVariable(ego). }
@@ -71,7 +71,7 @@ Warten || (faden | *Faden)
     }
 
     Schlafen         || (millisekunden | N32) { System/Sleep(millisekunden). }
-    ProzessorAnzahl  || () -> N32 { ergo System/GetActiveProcessorCount(65535). } ##* alle Gruppen
+    ProzessorAnzahl  || () -> N32 { ergo System/GetActiveProcessorCount(N16/MAX). } ##* alle Gruppen
 }
 sonst #wenn BETRIEBSSYSTEM == /Linux
 {

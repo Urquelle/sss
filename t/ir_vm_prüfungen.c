@@ -280,6 +280,7 @@ ir_vm_prüfer_alle_prüfungen_ausführen(SPF_schöpfer_t* schöpfer, IR_VM_Prüf
     ir_vm_prüfer_ausführen(schöpfer, prüfer, bis_text("E2E mit-Block (MitRahmen): Diagnosen & Fehlerfälle"), ir_vm_prüfer_mit_block_fehlerfälle_prüfen, ausgabe);
     ir_vm_prüfer_ausführen(schöpfer, prüfer, bis_text("E2E Vereinigungen: Layout, Bit-Uminterpretation, mit-Einbettung, Generik, #!, #ausgabe & Selbst"), ir_vm_prüfer_vereinigung_prüfen, ausgabe);
     ir_vm_prüfer_ausführen(schöpfer, prüfer, bis_text("E2E Vereinigungen: Diagnosen & Fehlerfälle"), ir_vm_prüfer_vereinigung_fehlerfälle_prüfen, ausgabe);
+    ir_vm_prüfer_ausführen(schöpfer, prüfer, bis_text("E2E Typkonstanten: Zahltypen, Aliase, #wenn, weiche, impl & Verträge"), ir_vm_prüfer_typkonstanten_prüfen, ausgabe);
 }
 
 Prüfung_Ergebnis
@@ -3732,6 +3733,154 @@ ir_vm_prüfer_vereinigung_fehlerfälle_prüfen(SPF_schöpfer_t* schöpfer, IR_VM
             "Ausführen || () { }\n",
             "leere Vereinigung"),
         "Leere Vereinigung als fremd-Wert muss Diagnose melden");
+
+    return prüfung_ergebnis_erfolg();
+}
+
+Prüfung_Ergebnis
+ir_vm_prüfer_typkonstanten_prüfen(SPF_schöpfer_t* schöpfer, IR_VM_Prüfer* prüfer)
+{
+    (void)prüfer;
+
+    // 1. Eingebaute Konstanten für N8..N128, G8..G128, D32, D64, Aliase, #wenn, Generik, weiche, Feldstandards & impl
+    QS_e2e_ergebnis_t erg = qs_e2e_ausführen(schöpfer, "typkonstanten_voll.sss",
+        "Byte || typ = N8.\n"
+        "KEIN || N32/MAX.\n"
+        "MAX128 || N128/MAX.\n"
+        "\n"
+        "#wenn N8/MAX == 255 ∧ G64/BITS == 64 ∧ D64/MANTISSE_BITS == 53 ∧ D32/STELLEN == 6\n"
+        "{\n"
+        "    BEDINGT_OK || 1.\n"
+        "}\n"
+        "sonst\n"
+        "{\n"
+        "    #fehler »Typkonstanten in #wenn fehlgeschlagen«\n"
+        "}\n"
+        "\n"
+        "Punkt || schablone { x, y | D64. }\n"
+        "impl Punkt\n"
+        "{\n"
+        "    URSPRUNG | Ego = { /x = 0,0; /y = 0,0 }.\n"
+        "    EINS     | Punkt = { /x = 1,0; /y = 1,0 }.\n"
+        "    FAKTOR   | D64 = 2,5.\n"
+        "    NAME     | Text = »Punkt«.\n"
+        "    GROSS    | N128 = N128/MAX.\n"
+        "    BERECHNET | G32 = #! (3 * 14).\n"
+        "}\n"
+        "\n"
+        "Begrenzt || vertrag\n"
+        "{\n"
+        "    UNTEN | Ego.\n"
+        "    OBEN  | Ego.\n"
+        "}\n"
+        "impl Begrenzt für G32\n"
+        "{\n"
+        "    UNTEN | G32 = G32/MIN.\n"
+        "    OBEN  | G32 = G32/MAX.\n"
+        "}\n"
+        "\n"
+        "VertragOben || (x | ?T | Begrenzt) -> T { ergo T/OBEN. }\n"
+        "\n"
+        "TypBits || (x | ?T) -> N64\n"
+        "{\n"
+        "    #wenn T/BITS == 8 { ergo 8. }\n"
+        "    sonst #wenn T/BITS == 32 { ergo 32. }\n"
+        "    sonst { ergo T/BITS. }\n"
+        "}\n"
+        "\n"
+        "Kasten || schablone\n"
+        "{\n"
+        "    index | N32 = N32/MAX.\n"
+        "    ort   | Punkt = Punkt/EINS.\n"
+        "}\n"
+        "\n"
+        "Einordnen || (x | G32) -> G32\n"
+        "{\n"
+        "    ergo weiche x\n"
+        "    {\n"
+        "        G32/MIN     => 1.\n"
+        "        G32/MAX     => 2.\n"
+        "        G32/MIN..0  => 3.\n"
+        "        0..=G32/MAX => 4.\n"
+        "    }.\n"
+        "}\n"
+        "\n"
+        "Ausführen || () -> G32\n"
+        "{\n"
+        "    annahme(BEDINGT_OK == 1 ∧ KEIN == 4294967295 ∧ MAX128 == N128/MAX).\n"
+        "    annahme(N8/MIN == 0 ∧ N8/MAX == 255 ∧ N8/BITS == 8 ∧ Byte/MAX == 255 ∧ Byte/BITS == 8).\n"
+        "    annahme(N16/MIN == 0 ∧ N16/MAX == 65535 ∧ N16/BITS == 16).\n"
+        "    annahme(N32/MIN == 0 ∧ N32/MAX == 4294967295 ∧ N32/BITS == 32).\n"
+        "    annahme(N64/MIN == 0 ∧ N64/MAX == 18446744073709551615 ∧ N64/BITS == 64).\n"
+        "    annahme(N128/MIN == 0 ∧ N128/MAX == 340282366920938463463374607431768211455 ∧ N128/BITS == 128).\n"
+        "    annahme(G8/MIN == -128 ∧ G8/MAX == 127 ∧ G8/BITS == 8).\n"
+        "    annahme(G16/MIN == -32768 ∧ G16/MAX == 32767 ∧ G16/BITS == 16).\n"
+        "    annahme(G32/MIN == -2147483648 ∧ G32/MAX == 2147483647 ∧ G32/BITS == 32).\n"
+        "    annahme(G64/MIN == -9223372036854775808 ∧ G64/MAX == 9223372036854775807 ∧ G64/BITS == 64).\n"
+        "    annahme(G128/BITS == 128 ∧ G128/MAX > 0 ∧ G128/MIN < 0 ∧ G128/MIN +% G128/MAX == -1).\n"
+        "    annahme(D32/BITS == 32 ∧ D32/MANTISSE_BITS == 24 ∧ D32/STELLEN == 6).\n"
+        "    annahme(D32/MIN == -D32/MAX ∧ D32/MIN_POSITIV > 0,0 ∧ 1,0 + D32/EPSILON > 1,0).\n"
+        "    annahme(D32/UNENDLICH > D32/MAX ∧ D32/NEG_UNENDLICH < D32/MIN ∧ D32/NAN != D32/NAN).\n"
+        "    annahme(D64/BITS == 64 ∧ D64/MANTISSE_BITS == 53 ∧ D64/STELLEN == 15).\n"
+        "    annahme(D64/MIN == -D64/MAX ∧ D64/MIN_POSITIV > 0,0 ∧ 1,0 + D64/EPSILON > 1,0).\n"
+        "    annahme(D64/UNENDLICH > D64/MAX ∧ D64/NEG_UNENDLICH < D64/MIN ∧ D64/NAN != D64/NAN).\n"
+        "    annahme(TypBits(N8(0)) == 8 ∧ TypBits(G32(0)) == 32 ∧ TypBits(D64(0)) == 64).\n"
+        "    annahme(VertragOben(G32(0)) == G32/MAX).\n"
+        "    annahme(Einordnen(G32/MIN) == 1 ∧ Einordnen(G32/MAX) == 2 ∧ Einordnen(-5) == 3 ∧ Einordnen(0) == 4).\n"
+        "    b | N8 = N8/MAX.\n"
+        "    rb | G32 = weiche b { 0..=N8/MAX => 7. sonst => 0. }.\n"
+        "    annahme(rb == 7).\n"
+        "    puffer | [N8/BITS]N8.\n"
+        "    annahme(puffer/länge == 8).\n"
+        "    k | Kasten.\n"
+        "    annahme(k/index == N32/MAX ∧ k/ort/x == 1,0 ∧ k/ort/y == 1,0).\n"
+        "    annahme(Punkt/URSPRUNG/x == 0,0 ∧ Punkt/FAKTOR == 2,5 ∧ Punkt/NAME == »Punkt«).\n"
+        "    annahme(Punkt/GROSS == N128/MAX ∧ Punkt/BERECHNET == 42).\n"
+        "    ergo 42.\n"
+        "}\n",
+        0);
+
+    TEST_ANNAHME_GL_G32(1, erg.kompilierung_ok, "Typkonstanten E2E: Kompilierung fehlgeschlagen");
+    TEST_ANNAHME_GL_G32(1, erg.vm_ergebnis.erfolgreich, "Typkonstanten E2E: VM-Ausführung fehlgeschlagen");
+    TEST_ANNAHME_GL_G32(42, (g32)erg.vm_ergebnis.rückgabe_ganz, "Typkonstanten E2E: falsches Ergebnis");
+
+    // 2. Fehlerfälle & Diagnosen
+    TEST_ANNAHME(
+        ir_vm_hat_diagnose_mit_text(schöpfer, "tk_err_unbekannt.sss",
+            "Ausführen || () -> G32 { ergo G32/UNBEKANNT. }\n", NULL),
+        "Unbekannte Typkonstante muss Diagnose melden");
+
+    TEST_ANNAHME(
+        ir_vm_hat_diagnose_mit_text(schöpfer, "tk_err_schmal.sss",
+            "Ausführen || () { x | N8 = N32/MAX. }\n", NULL),
+        "Zuweisung N32/MAX an N8 muss Typinkompatibilität melden");
+
+    TEST_ANNAHME(
+        ir_vm_hat_diagnose_mit_text(schöpfer, "tk_err_laufzeit.sss",
+            "Hole || () -> G32 { ergo 5. }\n"
+            "S || schablone { a | G32. }\n"
+            "impl S { WERT | G32 = Hole(). }\n"
+            "Ausführen || () { }\n",
+            "Erstellungszeit"),
+        "Laufzeitausdruck als assoziierte Konstante in impl muss Diagnose melden");
+
+    TEST_ANNAHME(
+        ir_vm_hat_diagnose_mit_text(schöpfer, "tk_err_vertrag_fehlt.sss",
+            "V || vertrag { K | G32. }\n"
+            "S || schablone { a | G32. }\n"
+            "impl V für S { }\n"
+            "Ausführen || () { }\n",
+            "assoziierte Konstante"),
+        "Fehlende assoziierte Konstante in impl Vertrag muss Diagnose melden");
+
+    TEST_ANNAHME(
+        ir_vm_hat_diagnose_mit_text(schöpfer, "tk_err_vertrag_typ.sss",
+            "V || vertrag { K | G32. }\n"
+            "S || schablone { a | G32. }\n"
+            "impl V für S { K | Text = »falsch«. }\n"
+            "Ausführen || () { }\n",
+            NULL),
+        "Falscher Typ einer assoziierten Vertragskonstante muss Diagnose melden");
 
     return prüfung_ergebnis_erfolg();
 }

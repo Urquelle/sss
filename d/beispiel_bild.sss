@@ -20,10 +20,10 @@ Zeichne || (bild | *Bild)
         reihe | []Farbe = bild/Zeile(y).
         für x | 0..bild/breite
         {
-            reihe[x] = Farbe/Rgb(N8(x * 255 : (bild/breite - 1)); N8(y * 255 : (bild/höhe - 1)); 96).
+            reihe[x] = Farbe/Rgb(N8(x * N64(N8/MAX) : (bild/breite - 1)); N8(y * N64(N8/MAX) : (bild/höhe - 1)); 96).
             dx | G64 = G64(x) - mitte_x.
             dy | G64 = G64(y) - mitte_y.
-            wenn dx * dx + dy * dy <= 100 { reihe[x] = Farbe/Rgb(255; 255; 255). }
+            wenn dx * dx + dy * dy <= 100 { reihe[x] = Farbe/WEISS. }
         }
     }
 }

@@ -139,6 +139,11 @@ comptime_knoten_sammeln(BIS_speicher_t* speicher, SYN_knoten_t* knoten, SPF_comp
             {
                 comptime_feld_sammeln(speicher, d->vereinigung.eigenschaften, liste);
             }
+            if (knoten->art == AST_KNOTEN_DEKLARATION_IMPL && bis_feld_anzahl(d->generik_parameter) == 0)
+            {
+                comptime_feld_sammeln(speicher, d->impl.assoziierte_konstanten, liste);
+                comptime_feld_sammeln(speicher, d->impl.methoden, liste);
+            }
         } break;
 
         case AST_KNOTEN_KATEGORIE_AUSDRUCK:

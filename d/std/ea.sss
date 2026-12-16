@@ -902,7 +902,7 @@ impl Formatierbar für G8
     Formatiere || (*ego; ziel | *dyn SchreiberQuelle; angabe | Formatangabe) -> Fehler
     {
         zahl | G128 = G128(*ego).
-        ergo SchreibeGanz(ziel; zahl; 8; angabe).
+        ergo SchreibeGanz(ziel; zahl; G8/BITS; angabe).
     }
 }
 
@@ -911,7 +911,7 @@ impl Formatierbar für G16
     Formatiere || (*ego; ziel | *dyn SchreiberQuelle; angabe | Formatangabe) -> Fehler
     {
         zahl | G128 = G128(*ego).
-        ergo SchreibeGanz(ziel; zahl; 16; angabe).
+        ergo SchreibeGanz(ziel; zahl; G16/BITS; angabe).
     }
 }
 
@@ -920,7 +920,7 @@ impl Formatierbar für G32
     Formatiere || (*ego; ziel | *dyn SchreiberQuelle; angabe | Formatangabe) -> Fehler
     {
         zahl | G128 = G128(*ego).
-        ergo SchreibeGanz(ziel; zahl; 32; angabe).
+        ergo SchreibeGanz(ziel; zahl; G32/BITS; angabe).
     }
 }
 
@@ -929,7 +929,7 @@ impl Formatierbar für G64
     Formatiere || (*ego; ziel | *dyn SchreiberQuelle; angabe | Formatangabe) -> Fehler
     {
         zahl | G128 = G128(*ego).
-        ergo SchreibeGanz(ziel; zahl; 64; angabe).
+        ergo SchreibeGanz(ziel; zahl; G64/BITS; angabe).
     }
 }
 
@@ -974,7 +974,7 @@ impl Formatierbar für G128
     Formatiere || (*ego; ziel | *dyn SchreiberQuelle; angabe | Formatangabe) -> Fehler
     {
         zahl | G128 = *ego.
-        ergo SchreibeGanz(ziel; zahl; 128; angabe).
+        ergo SchreibeGanz(ziel; zahl; G128/BITS; angabe).
     }
 }
 

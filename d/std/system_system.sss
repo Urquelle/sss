@@ -183,7 +183,7 @@ ProgrammArgumente || (ziel | [*]N8; platz | N64) -> N64 #eingebaut.
 
     SystemOsWarten || (kennung | N64) -> (code | G32; fehler | Fehler)
     {
-        wenn SystemOs/WaitForSingleObject(kennung; 4294967295) != 0 { ergo 0; OsFehler(). }
+        wenn SystemOs/WaitForSingleObject(kennung; N32/MAX) != 0 { ergo 0; OsFehler(). }
         code | N32 = 0.
         wenn SystemOs/GetExitCodeProcess(kennung; &code) == 0 { ergo 0; OsFehler(). }
         SystemOs/CloseHandle(kennung).

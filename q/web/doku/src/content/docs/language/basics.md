@@ -78,6 +78,12 @@ The built-in types are the signed integers `G8` to `G128`, the unsigned integers
 the floating-point types `D32` and `D64`, `Bool` (`wahr`, `unwahr`), `Text` and `Einheit`
 (its only value is `nichts`).
 
+The numeric types carry built-in constants accessed with `/` (also through type aliases, in `#wenn`,
+`weiche`, `#!`, shaders and the language server):
+- `N8`–`N128` and `G8`–`G128`: `MIN`, `MAX`, `BITS` (`N64`)
+- `D32` and `D64`: `MIN`, `MAX` (finite limits), `MIN_POSITIV`, `EPSILON`, `UNENDLICH`,
+  `NEG_UNENDLICH`, `NAN`, `BITS`, `MANTISSE_BITS`, `STELLEN` (`N64`)
+
 `D32` arithmetic is single precision at every step: each intermediate result is rounded, so
 `gross + eins - gross` gives the same value as doing the sum through a `D32` variable first.
 A decimal literal or a constant declared without a type keeps its full precision until its type is

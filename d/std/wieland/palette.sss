@@ -128,7 +128,7 @@ FarbeMischen || (a | Farbe; b | Farbe; t | D32) -> Farbe
     aa | D32 = D32(a/a) : 255,0.
     ba | D32 = D32(b/a) : 255,0.
     alpha | D32 = aa + (ba - aa) * anteil.
-    wenn alpha <= 0,0001 { ergo { /r = 0; /g = 0; /b = 0; /a = 0 }. }
+    wenn alpha <= 0,0001 { ergo Farbe/TRANSPARENT. }
     la | Oklab = ZuOklab(a).
     lb | Oklab = ZuOklab(b).
     wa | D32 = aa * (1,0 - anteil).

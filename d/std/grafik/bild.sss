@@ -17,10 +17,14 @@ Farbe || schablone { r, g, b, a | N8. }
 
 impl Farbe
 {
+    TRANSPARENT | Farbe = { /r = 0; /g = 0; /b = 0; /a = 0 }.
+    SCHWARZ     | Farbe = { /r = 0; /g = 0; /b = 0; /a = N8/MAX }.
+    WEISS       | Farbe = { /r = N8/MAX; /g = N8/MAX; /b = N8/MAX; /a = N8/MAX }.
+
     ##* Deckende Farbe
     Rgb || (r | N8; g | N8; b | N8) -> Farbe
     {
-        ergo { /r = r; /g = g; /b = b; /a = 255 }.
+        ergo { /r = r; /g = g; /b = b; /a = N8/MAX }.
     }
 }
 
@@ -195,7 +199,7 @@ impl Bild
         daten | N64 = zeile * ego/höhe.
         ab | N32 = 14 + kopf.
         ## Die Größenangaben im Kopf haben 32 Bit
-        wenn daten > 4294967295 - N64(ab) { ergo /UngültigeGröße. }
+        wenn daten > N64(N32/MAX) - N64(ab) { ergo /UngültigeGröße. }
 
         block | [4096]N8.
         puffer | []N8 = { /daten = block/daten; /länge = 4096 }.

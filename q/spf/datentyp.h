@@ -244,4 +244,26 @@ SEM_datentyp_variante_eintrag_t* sem_datentyp_variante_eintrag(BIS_speicher_t* s
 w32 sem_datentyp_variante_eintrag_hinzufügen(BIS_speicher_t* speicher, SEM_datentyp_t* variante, SEM_datentyp_variante_eintrag_t* eintrag);
 g32 sem_datentyp_variante_suchen(SEM_datentyp_t* variante, BIS_text_t name);
 
+typedef enum SEM_typkonst_art_e
+{
+    SPF_TYPKONST_KEINE = 0,
+    SPF_TYPKONST_GANZ,
+    SPF_TYPKONST_GANZ128,
+    SPF_TYPKONST_DEZIMAL,
+} SEM_typkonst_art_e;
+
+typedef struct SEM_typkonst_t
+{
+    BIS_text_t name;
+    SEM_typkonst_art_e art;
+    w32 typ_ist_n64; // true: Typ ist N64 (BITS, MANTISSE_BITS, STELLEN); false: der Typ selbst
+    g64 unten;
+    g64 oben;
+    d64 dezimal;
+    const char* beschreibung;
+} SEM_typkonst_t;
+
+g32 sem_typkonstanten_auflisten(const SEM_datentyp_t* datentyp, SEM_typkonst_t* ausgabe, g32 kapazität);
+w32 sem_typkonstante_suchen(const SEM_datentyp_t* datentyp, BIS_text_t name, SEM_typkonst_t* erg);
+
 #endif

@@ -1521,7 +1521,9 @@ sem_konstante_registrieren(BIS_speicher_t* speicher, SEM_t* semantik, SEM_zone_t
     {
         symbol.status = SYM_BEHANDELT;
         symbol.datentyp = wert->datentyp;
-        if (wert->datentyp->art == SPF_DATENTYP_ART_GANZE_ZAHL && wert->wert->art == BIS_WERT_ART_GANZZAHL)
+        if (wert->datentyp->art == SPF_DATENTYP_ART_GANZE_ZAHL &&
+            wert->datentyp->größe <= 8 &&
+            wert->wert->art == BIS_WERT_ART_GANZZAHL)
         {
             symbol.hat_konst_wert = true;
             symbol.konst_ganz_wert = wert->wert->wert_g64;
@@ -2794,8 +2796,12 @@ sem_muster_knoten_analysieren_intern(
             }
             if (hat_min && hat_max)
             {
-                if ((muster->bereich.inklusiv && min_v > max_v) ||
-                    (!muster->bereich.inklusiv && min_v >= max_v))
+                w32 leer = sem_datentyp_ist_vorzeichenlos(datentyp)
+                    ? ((muster->bereich.inklusiv && (n64)min_v > (n64)max_v) ||
+                       (!muster->bereich.inklusiv && (n64)min_v >= (n64)max_v))
+                    : ((muster->bereich.inklusiv && min_v > max_v) ||
+                       (!muster->bereich.inklusiv && min_v >= max_v));
+                if (leer)
                 {
                     spf_diagnostik_melden_fehler_variante(
                         speicher, semantik->diagnostik, muster->spanne,
@@ -2882,6 +2888,20 @@ sem_muster_knoten_analysieren_intern(
             else
             {
                 SEM_symbol_t* typ_sym = sem_bezeichner_analysieren(speicher, semantik, muster->variante.typ_name);
+                if (!muster->variante.hat_klammern && !muster->variante.hat_felder &&
+                    Symbol_Gültig(typ_sym) &&
+                    (typ_sym->art == SYM_MODUL ||
+                     (typ_sym->art == SYM_DATENTYP && Datentyp_Gültig(typ_sym->datentyp) &&
+                      typ_sym->datentyp->art != SPF_DATENTYP_ART_VARIANTE)))
+                {
+                    SYN_knoten_t* b_k = syn_ausdruck_bezeichner(speicher, muster->spanne, muster->variante.typ_name);
+                    SYN_knoten_t* e_k = syn_ausdruck_bezeichner(speicher, muster->spanne, muster->variante.variante_name);
+                    SYN_knoten_t* lit = syn_ausdruck_eigenschaft(speicher, muster->spanne, b_k, e_k);
+                    muster->art = SYN_MUSTER_LITERAL;
+                    muster->literal.ausdruck = lit;
+                    sem_muster_knoten_analysieren_intern(speicher, semantik, muster, datentyp, sammler);
+                    return;
+                }
                 if (!Symbol_Gültig(typ_sym) || !Datentyp_Gültig(typ_sym->datentyp) ||
                     typ_sym->datentyp->art != SPF_DATENTYP_ART_VARIANTE)
                 {
@@ -7237,9 +7257,90 @@ sem_ausdruck_analysieren_kern(
                 return;
             }
 
-            // Assoziierte Konstante auf Typ: `Typ/MAX` oder `Ego/MAX`
+            // Eingebaute Typkonstante (`G32/MIN`, `N64/MAX`, `D64/EPSILON`, `T/BITS`, ...)
             if (basis->symbol != NULL && basis->symbol->art == SYM_DATENTYP)
             {
+                SEM_typkonst_t tk = {0};
+                if (sem_typkonstante_suchen(basis->datentyp, name, &tk))
+                {
+                    SEM_datentyp_t* kdt = tk.typ_ist_n64 ? semantik->typen.n64 : basis->datentyp;
+                    SYN_knoten_t* kw = syn_ausdruck_ausführen(speicher, eigenschaft->spanne, NULL);
+                    kw->datentyp = kdt;
+                    if (tk.art == SPF_TYPKONST_DEZIMAL)
+                    {
+                        kw->wert = bis_wert_d64(speicher, tk.dezimal);
+                    }
+                    else
+                    {
+                        kw->wert = bis_wert_g64(speicher, tk.unten);
+                        if (tk.art == SPF_TYPKONST_GANZ128)
+                        {
+                            kw->wert->wert_128.oben = tk.oben;
+                        }
+                    }
+
+                    SEM_symbol_t* ksym = speicher->Anfordern(speicher, sizeof(SEM_symbol_t));
+                    *ksym = sem_symbol_datentyp(speicher, eigenschaft->spanne, SYM_KONSTANTE, SYM_BEHANDELT, name, kdt);
+                    if (tk.art == SPF_TYPKONST_GANZ)
+                    {
+                        ksym->hat_konst_wert = true;
+                        ksym->konst_ganz_wert = tk.unten;
+                    }
+                    ksym->konst_ausdruck = kw;
+                    sem_verweis_auf(semantik, name, eigenschaft->spanne, spf_spanne(), SPF_NAME_KONSTANTE, kdt);
+                    eigenschaft->symbol = ksym;
+                    eigenschaft->datentyp = kdt;
+                    knoten->symbol = ksym;
+                    knoten->datentyp = kdt;
+                    knoten->wert = kw->wert;
+                    return;
+                }
+
+                // Generischer Typparameter: Konstante aus Vertragsschranke (Definitionsprüfung)
+                if (basis->datentyp->art == SPF_DATENTYP_ART_GENERIK_PARAM)
+                {
+                    g32 s_anz = bis_feld_anzahl(basis->datentyp->generik_param.schranken);
+                    for (g32 si = 0; si < s_anz; ++si)
+                    {
+                        SEM_datentyp_t* vdt = *(SEM_datentyp_t**)bis_feld_zgr_element(basis->datentyp->generik_param.schranken, si);
+                        if (vdt == NULL || vdt->art != SPF_DATENTYP_ART_VERTRAG) continue;
+                        g32 k_anz = bis_feld_anzahl(vdt->vertrag.assoziierte_konstanten);
+                        for (g32 ki = 0; ki < k_anz; ++ki)
+                        {
+                            SYN_knoten_t* vk = bis_feld_zgr_element(vdt->vertrag.assoziierte_konstanten, ki);
+                            SYN_knoten_t* vnk = bis_feld_zgr_element(vk->deklaration->namen, 0);
+                            if (bis_text_ist_gleich(SynAusdr_Text(vnk).wert, name))
+                            {
+                                SEM_zone_t* z = spf_sem_zone(speicher, bis_text("vertrag_konst"), semantik->zone);
+                                SEM_symbol_t ego_s = sem_symbol_datentyp(
+                                    speicher, eigenschaft->spanne, SYM_DATENTYP, SYM_BEHANDELT,
+                                    bis_text(SCHLÜSSELWORT_EGO_TYP), basis->datentyp);
+                                sem_registrieren_symbol(speicher, semantik, z, ego_s.name, &ego_s);
+                                SEM_zone_t* vorher = semantik->zone;
+                                semantik->zone = z;
+                                SEM_datentyp_t* kdt = sem_spezifizierung_analysieren(
+                                    speicher, semantik, vk->deklaration->spezifizierung);
+                                semantik->zone = vorher;
+                                if (!Datentyp_Gültig(kdt)) kdt = semantik->typen.ungültig;
+                                SEM_symbol_t* ksym = speicher->Anfordern(speicher, sizeof(SEM_symbol_t));
+                                *ksym = sem_symbol_datentyp(speicher, eigenschaft->spanne, SYM_KONSTANTE, SYM_BEHANDELT, name, kdt);
+                                ksym->ist_platzhalter = true;
+                                sem_verweis_auf(semantik, name, eigenschaft->spanne, vnk->spanne, SPF_NAME_KONSTANTE, kdt);
+                                eigenschaft->symbol = ksym;
+                                eigenschaft->datentyp = kdt;
+                                knoten->symbol = ksym;
+                                knoten->datentyp = kdt;
+                                return;
+                            }
+                        }
+                    }
+                }
+
+                // Assoziierte Konstante auf Typ: `Typ/MAX` oder `Ego/MAX`
+                if (basis->datentyp->generik_vorlage != NULL)
+                {
+                    sem_impl_für_typ_instanziieren(speicher, semantik, basis->datentyp);
+                }
                 for (n64 ii = 0; ii < bis_sf_anzahl(&semantik->impls); ++ii)
                 {
                     SEM_impl_eintrag_t* imp = bis_sf_element(&semantik->impls, ii);
@@ -7254,11 +7355,16 @@ sem_ausdruck_analysieren_kern(
                             *ksym = sem_symbol_datentyp(speicher, eigenschaft->spanne, SYM_KONSTANTE, SYM_BEHANDELT, name, ak->datentyp);
                             ksym->hat_konst_wert = ak->hat_wert;
                             ksym->konst_ganz_wert = ak->wert;
+                            ksym->konst_ausdruck = ak->ausdruck;
                             sem_verweis_auf(semantik, name, eigenschaft->spanne, ak->spanne, SPF_NAME_KONSTANTE, ak->datentyp);
                             eigenschaft->symbol = ksym;
                             eigenschaft->datentyp = ak->datentyp;
                             knoten->symbol = ksym;
                             knoten->datentyp = ak->datentyp;
+                            if (ak->ausdruck != NULL && ak->ausdruck->wert != NULL)
+                            {
+                                knoten->wert = ak->ausdruck->wert;
+                            }
                             return;
                         }
                     }

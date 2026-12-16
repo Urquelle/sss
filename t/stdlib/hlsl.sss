@@ -54,8 +54,10 @@ impl Shader für Alles
         aus | Vertexausgabe = {}.
         l | Licht = {}.
         a | Vek3 = { /x = 1; /y = 2; /z = 3 }.
-        b | Vek3 = a + ego/licht/richtung.
+        b | Vek3 = a + ego/licht/richtung + Vek3/X.
         c | Vek3 = b * a - a.
+        eps | D32 = D32/EPSILON.
+        wenn eps > 0 ∧ ego/zahl < N32/MAX { c/x += eps. }
         für i | N64(0)..GRENZE
         {
             wenn i == 2 { weiter. }

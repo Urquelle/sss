@@ -1,7 +1,9 @@
 #include "rt/sss_128.h"
 #include "spf/opt.h"
 
+#include <float.h>
 #include <limits.h>
+#include <math.h>
 #include <string.h>
 
 SPF_opt_stufe_e
@@ -1542,7 +1544,12 @@ spf_opt_routine_konstanten_falten(
                         d64 erg_d = 0.0;
                         if (konst[a->op1].art == SPF_IR_OP_KONST_DEZIMAL)
                         {
-                            erg_d = (nach == SPF_IR_TYP_D32) ? (d64)(d32)konst[a->op1].d : konst[a->op1].d;
+                            d64 d = konst[a->op1].d;
+                            if (nach == SPF_IR_TYP_D32 && isfinite(d) && (d > (d64)FLT_MAX || d < -(d64)FLT_MAX))
+                            {
+                                continue;
+                            }
+                            erg_d = (nach == SPF_IR_TYP_D32) ? (d64)(d32)d : d;
                         }
                         else if (konst[a->op1].art == SPF_IR_OP_KONST_GANZ || konst[a->op1].art == SPF_IR_OP_KONST_BOOL)
                         {
@@ -1591,7 +1598,12 @@ spf_opt_routine_konstanten_falten(
                         g64 basis = 0;
                         if (konst[a->op1].art == SPF_IR_OP_KONST_DEZIMAL)
                         {
-                            basis = (g64)konst[a->op1].d;
+                            d64 d = konst[a->op1].d;
+                            if (!(d >= -9223372036854775808.0 && d < 9223372036854775808.0))
+                            {
+                                continue;
+                            }
+                            basis = (g64)d;
                         }
                         else if (konst[a->op1].art == SPF_IR_OP_KONST_GANZ || konst[a->op1].art == SPF_IR_OP_KONST_BOOL)
                         {

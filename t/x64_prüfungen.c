@@ -54,6 +54,7 @@ x64_prüfer_alle_prüfungen_ausführen(
     x64_prüfer_prüfung_ausführen(schöpfer, prüfer, bis_text("x64 Stufe 1 & H1/H2/H3/H5 nativ vs. VM (-O0/-O2)"), x64_prüfer_stdlib_stufe1_parität_prüfen, ausgabe);
     x64_prüfer_prüfung_ausführen(schöpfer, prüfer, bis_text("x64 mit-Block (MitRahmen) nativ vs. VM (-O0/-O2)"), x64_prüfer_mit_block_parität_prüfen, ausgabe);
     x64_prüfer_prüfung_ausführen(schöpfer, prüfer, bis_text("x64 Vereinigungen nativ vs. VM (-O0/-O2)"), x64_prüfer_vereinigung_parität_prüfen, ausgabe);
+    x64_prüfer_prüfung_ausführen(schöpfer, prüfer, bis_text("x64 Typkonstanten nativ vs. VM (-O0/-O2)"), x64_prüfer_typkonstanten_parität_prüfen, ausgabe);
     x64_prüfer_prüfung_ausführen(schöpfer, prüfer, bis_text("x64 Volle VM-Parität auf allen 11 Beispielprogrammen in d/"), x64_prüfer_alle_beispiele_parität_prüfen, ausgabe);
     x64_prüfer_prüfung_ausführen(schöpfer, prüfer, bis_text("x64 Eingebettete Laufzeit (ohne q/rt/sss_rt.c)"), x64_prüfer_eingebettete_laufzeit_prüfen, ausgabe);
     x64_prüfer_prüfung_ausführen(schöpfer, prüfer, bis_text("x64 Ordnung auf Texten wie in der VM"), x64_prüfer_text_ordnung_prüfen, ausgabe);
@@ -1349,6 +1350,77 @@ x64_prüfer_vereinigung_parität_prüfen(SPF_schöpfer_t* schöpfer, X64_Prüfer
         TEST_ANNAHME_TXTGL(vm_str, nat_str, "Vereinigung native Ausgabe muss exakt der VM entsprechen");
         TEST_ANNAHME(strstr(nat_str, "ZahlBits [00 00 80 3f]") != NULL, "Hex-Ausgabe für ZahlBits fehlt");
         TEST_ANNAHME(strstr(nat_str, "[2a 00 00 00 00 00 00 00]") != NULL, "Hex-Ausgabe für Behälter fehlt");
+    }
+
+    bis_speicher_arena_zerstören(&sp);
+    return prüfung_ergebnis_erfolg();
+}
+
+Prüfung_Ergebnis
+x64_prüfer_typkonstanten_parität_prüfen(SPF_schöpfer_t* schöpfer, X64_Prüfer* prüfer)
+{
+    (void)prüfer;
+    const char* quelle =
+        "#lade \"std/ea.sss\"\n"
+        "#lade \"std/mathe.sss\"\n"
+        "#lade \"std/grafik/bild.sss\"\n"
+        "#lade \"std/zeit.sss\"\n"
+        "\n"
+        "Ausführen || () -> G32\n"
+        "{\n"
+        "    AusgabeZeile(»{}:{}:{}:{}«; G8/MIN; G8/MAX; N8/MAX; N8/BITS).\n"
+        "    AusgabeZeile(»{}:{}:{}:{}«; G32/MIN; G32/MAX; N32/MAX; N64/MAX).\n"
+        "    AusgabeZeile(»{}:{}«; G128/MIN; N128/MAX).\n"
+        "    annahme(D32/MIN == -D32/MAX ∧ D32/MIN_POSITIV > 0,0 ∧ 1,0 + D32/EPSILON > 1,0).\n"
+        "    annahme(D64/MIN == -D64/MAX ∧ D64/MIN_POSITIV > 0,0 ∧ 1,0 + D64/EPSILON > 1,0).\n"
+        "    annahme(D64/UNENDLICH > D64/MAX ∧ D64/NEG_UNENDLICH < D64/MIN ∧ D64/NAN != D64/NAN).\n"
+        "    annahme(D32/UNENDLICH > D32/MAX ∧ D32/NEG_UNENDLICH < D32/MIN ∧ D32/NAN != D32/NAN).\n"
+        "    z | Vek3 = Vek3/X/Kreuz(Vek3/Y).\n"
+        "    annahme(z == Vek3/Z ∧ Farbe/SCHWARZ/a == N8/MAX ∧ Farbe/TRANSPARENT/a == 0 ∧ Farbe/WEISS/r == N8/MAX).\n"
+        "    annahme(Dauer/NULL/nanos == 0 ∧ Dauer/MIN/nanos == G64/MIN ∧ Dauer/MAX/nanos == G64/MAX).\n"
+        "    AusgabeZeile(»{}:{}:{}«; z/z; Farbe/SCHWARZ/a; D64/MANTISSE_BITS).\n"
+        "    ergo 0.\n"
+        "}\n";
+
+    BIS_speicher_t sp = bis_speicher_arena(BIS_SPEICHER_MERKMAL_0);
+    SPF_opt_stufe_e stufen[2] = { SPF_OPT_STUFE_O0, SPF_OPT_STUFE_O2 };
+    for (g32 si = 0; si < 2; ++si)
+    {
+        SPF_ir_modul_t* modul = qs_x64_text_zu_ir(
+            &sp, schöpfer->bs, bis_text("e2e_x64_typkonstanten.sss"), bis_text((char*)quelle),
+            SPF_SICHERHEIT_DEBUG, stufen[si]);
+        TEST_ANNAHME_IST_NICHT_NULL(modul, "Typkonstanten x64-IR fehlgeschlagen");
+
+        SPF_backend_t vm = spf_vm_backend();
+        void* vm_prog = vm.Übersetzen(&sp, modul, NULL);
+        TEST_ANNAHME_IST_NICHT_NULL(vm_prog, "Typkonstanten VM-Übersetzung fehlgeschlagen");
+        SPF_ausgabe_puffer_t vm_buf;
+        bis_sf_init(&vm_buf);
+        SPF_fremd_t* fremd = spf_fremd_erstellen(&sp);
+        SPF_backend_optionen_t opt = { .ausgabe = NULL, .ausgabe_puffer = &vm_buf, .fremd = fremd };
+        SPF_backend_ergebnis_t vm_erg = vm.Ausführen(&sp, vm_prog, bis_text("Ausführen"), opt);
+        spf_fremd_freigeben(fremd);
+        TEST_ANNAHME(vm_erg.erfolgreich, "Typkonstanten VM-Ausführung fehlgeschlagen");
+        char vm_str[512];
+        n64 vn = bis_sf_anzahl(&vm_buf);
+        for (n64 i = 0; i < vn && i < sizeof(vm_str) - 1; ++i) vm_str[i] = bis_sf_wert(&vm_buf, i);
+        vm_str[vn < sizeof(vm_str) ? vn : sizeof(vm_str) - 1] = '\0';
+
+        g32 nat_code = -1;
+        char nat_str[512];
+#if defined(_WIN32) || defined(WIN32)
+        const char* exe = "e/qs_x64_typkonstanten.exe";
+#else
+        const char* exe = "e/qs_x64_typkonstanten";
+#endif
+        TEST_ANNAHME(
+            qs_x64_nativ_bauen_und_ausführen(&sp, &schöpfer->bs, modul, exe, &nat_code, nat_str, (g64)sizeof(nat_str)),
+            "Typkonstanten natives Bauen/Ausführen fehlgeschlagen");
+        TEST_ANNAHME_GL_G32(0, nat_code, "Typkonstanten natives Executable muss 0 liefern");
+        TEST_ANNAHME_TXTGL(vm_str, nat_str, "Typkonstanten native Ausgabe muss exakt der VM entsprechen");
+        TEST_ANNAHME(strstr(nat_str, "-128:127:255:8") != NULL, "G8/N8-Zeile fehlt");
+        TEST_ANNAHME(strstr(nat_str, "-170141183460469231731687303715884105728:340282366920938463463374607431768211455") != NULL,
+            "128-Bit-Zeile fehlt");
     }
 
     bis_speicher_arena_zerstören(&sp);
