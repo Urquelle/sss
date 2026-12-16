@@ -59,9 +59,9 @@ Reglerwerte || schablone
     ablage | AblageErgebnis.
 }
 
-ReglerBild || (ui | *Wieland; w | *Reglerwerte)
+ReglerBild || (ui | *Wieland; w | *Reglerwerte; skala | D32 = 1,0)
 {
-    mit ui/Einzelbild(BREITE; HÖHE; 1,0; 0,016)
+    mit ui/Einzelbild(BREITE * skala; HÖHE * skala; skala; 0,016)
     {
         mit ui/Spalte({ /quer = /Anfang; /innenabstand = 8,0; /abstand = 8,0 })
         {
@@ -159,6 +159,30 @@ AblagePrüfen || (ui | *Wieland)
     annahme(w/ablage/geklickt).
 }
 
+##* Auf einem Bildschirm mit 200 % Skalierung melden die Fenster physische Pixel: die Ablage trifft trotzdem die Fläche
+AblageSkaliertPrüfen || (ui | *Wieland)
+{
+    w | Reglerwerte = {}.
+    ReglerBild(ui; &w; 2,0).
+    ReglerBild(ui; &w; 2,0).
+    fl | Rechteck = Fläche(ui; ui/Kennung(»Ablage##a«)).
+    pfade | [1]Text = { »C:\tmp\a.txt« }.
+    ## die Mitte der Fläche, in Pixeln
+    ui/AblageÜber((fl/x + 20,0) * 2,0; (fl/y + 20,0) * 2,0).
+    für i | 0..14 { ReglerBild(ui; &w; 2,0). }
+    a | D32 = Annäherung(ui; ui/KennungAus(ui/Kennung(»Ablage##a«); »darüber«); 1,0).
+    annahme(a > 0,95).
+    ui/AblageVerlassen().
+    ui/Ablegen((fl/x + 20,0) * 2,0; (fl/y + 20,0) * 2,0; pfade).
+    ReglerBild(ui; &w; 2,0).
+    annahme(w/ablage/abgelegt).
+    ## in Punkten gerechnet läge dieselbe Stelle unter der Fläche: nicht abgelegt
+    ReglerBild(ui; &w; 2,0).
+    ui/Ablegen(fl/x + 20,0; (fl/y + fl/höhe) * 2,0 + 20,0; pfade).
+    ReglerBild(ui; &w; 2,0).
+    annahme(¬w/ablage/abgelegt).
+}
+
 Ausführen || () -> G32
 {
     einheit | Softwaregrafikeinheit = Softwaregrafikeinheit/Neu().
@@ -174,6 +198,7 @@ Ausführen || () -> G32
 
     KürzelPrüfen(&ui).
     AblagePrüfen(&ui).
+    AblageSkaliertPrüfen(&ui).
     #ausgabe 1618
     ergo 0.
 }

@@ -680,7 +680,9 @@ impl Wieland
     ## Ablagefläche
     ## -----------------------------------------------------------------------
 
-    ##* Die Schale meldet: Dateien wurden bei (`x`; `y`) abgelegt. Die Pfade gelten für das nächste Einzelbild
+    ##* Die Schale meldet: Dateien wurden bei (`x`; `y`) abgelegt, in physischen Pixeln der Fensterfläche wie bei
+    ##* `MausBewegt` (die Skalierung des letzten Einzelbilds rechnet sie in Punkte um). Die Pfade gelten für das nächste
+    ##* Einzelbild
     Ablegen || (*ego; x | D32; y | D32; pfade | []Text)
     {
         ego/AblageLeeren().
@@ -691,17 +693,17 @@ impl Wieland
             ego/ablage/Anhängen(p).
         }
         ego/ablage_da = pfade/länge > 0.
-        ego/ablage_x = x.
-        ego/ablage_y = y.
+        ego/ablage_x = x : ego/skalierung.
+        ego/ablage_y = y : ego/skalierung.
         ego/ablage_über = unwahr.
     }
 
-    ##* Die Schale meldet: Dateien schweben bei (`x`; `y`) über dem Fenster; `AblageVerlassen` beendet das
+    ##* Die Schale meldet: Dateien schweben bei (`x`; `y`) über dem Fenster (physische Pixel); `AblageVerlassen` beendet das
     AblageÜber || (*ego; x | D32; y | D32)
     {
         ego/ablage_über = wahr.
-        ego/ablage_über_x = x.
-        ego/ablage_über_y = y.
+        ego/ablage_über_x = x : ego/skalierung.
+        ego/ablage_über_y = y : ego/skalierung.
     }
 
     AblageVerlassen || (*ego)
