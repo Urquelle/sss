@@ -161,6 +161,14 @@ Eingabe || schablone
     fenster_fokus | Bool.
 }
 
+##* Eine Tastenkombination (`NimmKürzel`, `Kürzelrekorder`): `{ /taste = /K; /strg = wahr }`
+Tastenkürzel || schablone
+{
+    ##* `/Unbekannt`: kein Kürzel
+    taste | Taste.
+    strg, umschalt, alt | Bool.
+}
+
 ##* Ein Eintrag der Trefferliste: ein Knoten mit Kennung, der Eingaben bekommt
 Treffer || schablone
 {
@@ -883,11 +891,11 @@ impl Wieland
         ## Scrollen: Mausrad und gezogene Leiste
         ego/VerarbeiteScrollen().
 
-        ## Tastaturfokus: Tab und Umschalt+Tab
+        ## Tastaturfokus: Tab und Umschalt+Tab (Strg+Tab bleibt für Komponenten wie das Dokumentregister)
         für i | 0..ein/tasten/länge
         {
             t | *Tastenereignis = &ein/tasten[N64(i)].
-            wenn t/taste == /Tabulator ∧ ego/fokus_reihe_vorher/länge > 0
+            wenn t/taste == /Tabulator ∧ ¬t/strg ∧ ego/fokus_reihe_vorher/länge > 0
             {
                 n | N64 = ego/fokus_reihe_vorher/länge.
                 stelle | N64 = n.
@@ -1161,6 +1169,22 @@ impl Wieland
         {
             t | *Tastenereignis = &ego/eingabe/tasten[N64(i)].
             wenn t/taste == taste { t/taste = /Unbekannt. ergo wahr. }
+        }
+        ergo unwahr.
+    }
+
+    ##* Wie `NimmTaste`, aber nur mit genau diesen Zuständen von Strg, Umschalt und Alt: für Kürzel wie Strg+K oder
+    ##* Umschalt+Links, die eine Komponente oder das Programm selbst bindet. `ui/NimmKürzel({ /taste = /K; /strg = wahr })`
+    NimmKürzel || (*ego; kürzel | Tastenkürzel) -> Bool
+    {
+        für i | 0..ego/eingabe/tasten/länge
+        {
+            t | *Tastenereignis = &ego/eingabe/tasten[N64(i)].
+            wenn t/taste == kürzel/taste ∧ t/strg == kürzel/strg ∧ t/umschalt == kürzel/umschalt ∧ t/alt == kürzel/alt
+            {
+                t/taste = /Unbekannt.
+                ergo wahr.
+            }
         }
         ergo unwahr.
     }

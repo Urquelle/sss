@@ -31,6 +31,20 @@ SuchenPrüfen || ()
     annahme(z/EnthältOhneGroß(»wELT«) ∧ z/EnthältOhneGroß(»«) ∧ gross2 ∧ ¬nein ∧ ¬gross).
     teil | Text = z/Teiltext(6; 13).
     annahme(teil == »schöne«).
+    ## unscharfe Suche: Anfang und Wortanfänge zählen, fehlende Zeichen schließen aus, leere Suche ist 0
+    np | Text = »Neues Projekt«.
+    po | Text = »Projekt öffnen«.
+    es | Text = »Einstellungen«.
+    w_np |= np/UnscharfeWertung(»np«).
+    w_po |= po/UnscharfeWertung(»np«).
+    w_groß |= np/UnscharfeWertung(»NP«).
+    w_teil |= es/UnscharfeWertung(»stell«).
+    w_lücke |= es/UnscharfeWertung(»etl«).
+    w_nein |= es/UnscharfeWertung(»xyz«).
+    w_folge |= es/UnscharfeWertung(»gne«).
+    w_leer |= es/UnscharfeWertung(»«).
+    annahme(w_np > 100 ∧ w_po == -1 ∧ w_groß == w_np ∧ w_teil > w_lücke ∧ w_lücke >= 0).
+    annahme(w_nein == -1 ∧ w_folge == -1 ∧ w_leer == 0).
 }
 
 TeilenPrüfen || ()

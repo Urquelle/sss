@@ -4,6 +4,17 @@ Alle wesentlichen Änderungen am **SSS**-Ersteller, der Bytecode-VM, der Standar
 
 Das Format orientiert sich an [Keep a Changelog](https://keepachangelog.com/de/1.1.0/), und Releases folgen [Semantic Versioning](https://semver.org/lang/de/).
 
+## [0.40.0] - 2026-12-16
+
+### Hinzugefügt
+- **Wieland Ausbaustufe 3: Overlays und Navigation (`sss-nlc.10`, `d/std/wieland/menü.sss`, `navigation.sss`, `einblendung.sss`):** Nach dem Vorbild von CUI. **Menüs:** `Menüknopf` (modal), `Kontextmenü` (Rechtsklick oder Umschalt+F10), `Menüleiste` mit `l/Menü` (Darüberfahren wechselt, F10 und Links/Rechts), Einträge `m/Eintrag` (Symbol, Kürzelhinweis, Häkchen, Gefahr, gesperrt), `m/Trenner`, `m/Abschnitt`; die Tastatur überspringt gesperrte Einträge, ein Menü nimmt dem Auslöser den Fokus und gibt ihn danach zurück. `Befehlspalette` (modal, unscharfe Suche, Gruppen, Tastatur). **Navigation und Leisten:** `Seitenleiste` (gleitende Hervorhebung, `schmal`), `Brotkrumen`, `Werkzeugleiste` (`w/Knopf`, `w/Umschalter`, `w/Trenner`, `w/Dehner`; was nicht passt, wandert ins Menü »Mehr«), `Statusleiste` (`s/Text`, `s/Eintrag`, `s/Fortschritt` mit `/Unbestimmt`), `Dokumentregister` (schließen, ziehen, Tastatur, Strg+Tab und Strg+W; `DokumentErgebnis`). **Einblendungen:** `Aufklappfenster`, `Schublade` (fährt von einer `Seite` herein, modal, Fokus zurück), `Klappbereich` und `Akkordeon` (gleitende Höhe), `Skelett` und `Skelettgruppe` (gemeinsamer Glanz, `/Gerastert`), `Tour` (Scheinwerfer mit gleitender Aussparung, `TourErgebnis`). Prüfungen in `t/stdlib/wieland_menue.sss`, `wieland_palette.sss`, `wieland_navigation.sss`, `wieland_einblendung.sss`, `wieland_tour.sss` und `wieland_lecks_navigation.sss`; Beispiel `d/beispiel_wieland_navigation.sss` und die Galerie `d/beispiel_wieland_galerie.sss` mit den neuen Registern »Navigation« und »Einblendungen« und einer Menüleiste; `k/wieland.md` (Abschnitt 9), `CONTEXT.md`, README und Doku-Seite »Wieland« ergänzt.
+- **Wieland: `NimmKürzel` (`d/std/wieland/kern.sss`):** `ui/NimmKürzel({ /taste = /K; /strg = wahr })` nimmt eine Taste nur mit genau diesen Zusatztasten, damit ein Programm Kürzel binden kann, ohne einem Textfeld die einfache Taste zu stehlen. `Tastenkürzel` steht dafür jetzt im Kern statt in `regler.sss`.
+- **Wieland: `Platzierung/Fest` (`d/std/wieland/anordnung.sss`):** Eine schwebende Ebene steht genau am Anker, ohne Drehen und ohne Begrenzung im Sichtfeld (für hereinfahrende Flächen).
+- **Wieland: `Schaltstellung` (`d/std/wieland/basis.sss`):** `/Aus` oder `/An` als Schalter statt eines `Bool`-Parameters.
+- **Text: `UnscharfeWertung` und `IstWorttrenner` (`d/std/text.sss`):** `t/UnscharfeWertung(suche)` bewertet eine unscharfe Suche (alle Bytes der Suche in dieser Reihenfolge, ASCII ohne Groß/klein; Anfang, Wortanfänge, zusammenhängende Treffer und Teiltexte zählen mehr). Prüfung in `t/stdlib/text_modul.sss`, Doku-Seite »Text« und `k/stdlib.md` ergänzt.
+
+### Geändert
+- **Wieland: Strg+Tab bewegt den Fokus nicht mehr (`d/std/wieland/kern.sss`):** Nur Tab und Umschalt+Tab wandern durch die Fokusreihe; Strg+Tab bleibt für Komponenten wie das Dokumentregister.
 ## [0.39.0] - 2026-12-16
 
 ### Hinzugefügt

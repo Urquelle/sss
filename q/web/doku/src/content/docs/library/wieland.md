@@ -1,6 +1,6 @@
 ---
 title: Wieland
-description: The immediate-mode GUI with frames, ids, typed state, input, layout, a design palette, a draw list with an SDF shader, text and symbols, the basic components and the app shell that runs it in a window.
+description: The immediate-mode GUI with frames, ids, typed state, input, layout, a design palette, a draw list with an SDF shader, text and symbols, the basic and extended components, menus, navigation and overlays, and the app shell that runs it in a window.
 sidebar:
   order: 14
 ---
@@ -283,6 +283,62 @@ The core knows no clock, so the date pickers take today's date from you (`DatumS
 The runnable example `d/beispiel_wieland_eingaben.sss` operates an order form (number, currency, tags, one-time code,
 rating and date picker) without a window.
 
+## Menus, navigation and overlays
+
+Stage 3 adds the parts around an app's content. Containers with parts of their own are `mit` frames whose parts are
+methods of the bound frame (`m/Eintrag`, `s/Eintrag`, `w/Knopf`), so a part cannot end up in the wrong container.
+Switches are variants, not `Bool` parameters: `s/Fortschritt(0,0; »Loading«; /Unbestimmt)` says what it does.
+
+```sss fragment
+mit l |= ui/Menüleiste(»mainmenu«)
+{
+    mit m |= l/Menü(»File«)
+    {
+        wenn m/Eintrag(»Open …«; { /symbol = /Etwas(/OrdnerOffen); /kürzel = »Ctrl+O« }) { … }
+        m/Trenner().
+        wenn m/Eintrag(»Word wrap«; { /angehakt = umbruch }) { umbruch = ¬umbruch. }
+    }
+}
+mit w |= ui/Werkzeugleiste(»tools«)
+{
+    wenn w/Knopf(»Save«; /Speichern; { /kürzel = »Ctrl+S« }) { … }
+    w/Trenner().
+    w/Umschalter(»Bold«; /Fett; &fett).
+}
+mit s |= ui/Seitenleiste(»nav«)
+{
+    s/Abschnitt(»Workspace«).
+    wenn s/Eintrag(»Inbox«; { /symbol = /Etwas(/Eingang); /abzeichen = »12«; /gewählt = seite == 0 }) { seite = 0. }
+}
+wenn ui/NimmKürzel({ /taste = /K; /strg = wahr }) { palette = wahr. }
+wahl | G32 = ui/Befehlspalette(»commands«; &palette; befehle).
+```
+
+| Component | What it is | Notes |
+|---|---|---|
+| `Menüknopf` | A button with a menu below | Modal: a press beside it closes the menu and hits nothing else. `Runter`, `Eingabe` or `Leertaste` on the focused button open it with the first entry marked |
+| `Kontextmenü(ziel)` | A menu at a right click on `ziel` | Also `Umschalt+F10` while `ziel` has the focus. The target must take input (a button, or a box with `kennung` and `interaktiv`) |
+| `Menüleiste` / `l/Menü(titel)` | File, Edit, View | A press opens a menu; while one is open, hovering another title switches. `F10` puts the keyboard on the bar; `Links` and `Rechts` move, also inside an open menu. Not modal |
+| Menu entries | `m/Eintrag`, `m/Trenner`, `m/Abschnitt` | `MenüeintragStil`: `symbol`, `kürzel` (a hint only), `angehakt`, `gefahr`, `deaktiviert`. `Hoch`, `Runter`, `Pos1` and `Ende` skip disabled entries; `Eingabe` or `Leertaste` choose; the menu takes the focus and gives it back when it closes |
+| `Befehlspalette` | A search over your `[]Befehl` | Modal, at the top centre. Fuzzy search (`Text/UnscharfeWertung`) ranks the hits; with an empty search the commands stand under their `gruppe`. Returns the chosen index or -1 and closes. You bind its shortcut yourself |
+| `Aufklappfenster(anker; &offen)` | A popover at a control | Not modal; `Escape` and a press outside it and outside the anchor close it. `AufklappStil`: `breite`, `platz`, `innenabstand`, `abstand` |
+| `Schublade` | A sheet that slides in from a `Seite` | Modal with a veil; `Escape`, the veil and the cross close it, and the focus goes back. The block runs while it is visible, also while it slides out. Content scrolls |
+| `Seitenleiste` | Sidebar navigation | One highlight glides to the selected entry; you keep the selection (`/gewählt`). `schmal` shows the symbols only, with the name as a tooltip |
+| `Brotkrumen` | The path to the page | Returns the index of the clicked level or -1; the last level is the page itself |
+| `Werkzeugleiste` | Small buttons and toggles | `w/Knopf`, `w/Umschalter`, `w/Trenner`, `w/Dehner`. Parts that do not fit move from the end into a »more« menu; a part chosen there reports one frame later |
+| `Statusleiste` | The thin bar at the bottom | `s/Text` (with a coloured symbol), `s/Eintrag` (clickable; give a changing label a `###key`), `s/Fortschritt` (`/Bestimmt` or `/Unbestimmt`), `s/Dehner` |
+| `Dokumentregister` | Closable document tabs | Click selects, the cross or `Entfernen` asks to close, dragging reorders with an insertion mark, `Umschalt+Links`/`Rechts` move. With `/kürzel = wahr`, `Strg+Tab` and `Strg+W` work anywhere. It reports `schließen`, `von` and `nach` in `DokumentErgebnis` and leaves your list alone |
+| `Klappbereich`, `Akkordeon` | Sections that fold open | The height glides on open and close. `Akkordeon(…; &offen; dieser)` keeps one section open at a time |
+| `Skelett`, `Skelettgruppe` | Placeholders while loading | All placeholders of a group share one shine that crosses the group; `/art = /Gerastert` draws them in dots. Reduced motion drops the shine |
+| `Tour` | A guided tour | Dims everything but a hole over the step's `ziel` that glides from step to step; the target stays usable, clicks in the dark are swallowed. `Rechts` and `Eingabe` go on, `Links` back, `Escape` ends. Returns a `TourErgebnis` and moves `schritt` itself (-1 at the end) |
+
+`NimmKürzel(kürzel)` takes a key with exactly the given modifiers (a `Tastenkürzel`), so your program binds `Strg+K`
+without stealing a plain `K` from a text field.
+
+The runnable example `d/beispiel_wieland_navigation.sss` is a small notes app with all of them: menu bar, toolbar,
+document tabs, sidebar, breadcrumbs, popover, menu button, context menu, accordion, skeleton, sheet, command palette
+(`Strg+K`), tour and status bar.
+
 ## The app shell
 
 `WielandAnwendung` connects the core with a `Fenster` and a `Grafikeinheit` and runs the whole loop. On Windows it
@@ -327,7 +383,8 @@ start and again when the window regains focus (`/modus = /Etwas(/Dunkel)` in the
 
 The runnable examples are `d/beispiel_wieland_hallo.sss` (title, switch, button and a click counter in a window) and
 `d/beispiel_wieland_aufgaben.sss` (a small task app: text field, filter, scroll area with checkboxes, a confirmation
-dialog, toasts, and a tab with light/dark and accent settings). `d/beispiel_wieland_galerie.sss` shows all components of
+dialog, toasts, and a tab with light/dark and accent settings). 
+
 stage 2 in tabs (text area, number and currency fields, tags, one-time code, combo box, multi-select, date, range, time,
 colour and emoji pickers, knob, fader, rating, shortcut recorder, drop zone), each with the value it reports. They open
 a window under Windows and Linux with X11; elsewhere they say so and end.

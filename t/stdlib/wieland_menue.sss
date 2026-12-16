@@ -1,0 +1,364 @@
+## Prüfprogramm (t/stdlib_prüfungen.c): std/wieland, Ausbaustufe 3a (sss-nlc.10)
+## Menüs: Menüknopf, Kontextmenü und Menüleiste, alles ohne Fenster.
+
+#lade "std/wieland.sss"
+#lade "std/grafik/software.sss"
+
+## ---------------------------------------------------------------------------
+## Hilfen
+## ---------------------------------------------------------------------------
+
+BREITE || 480,0.
+HÖHE || 360,0.
+
+##* Das Rechteck der Kennung im vorigen Einzelbild (leer, wenn es keins gibt)
+Fläche || (ui | *Wieland; id | Kennung) -> Rechteck
+{
+    weiche ui/Vorbild(id)
+    {
+        /Etwas(r) => { ergo r. }
+        /Nichts => { ergo {}. }
+    }
+    unerreichbar.
+}
+
+##* Eine Prüfung, deren Ausdruck in jedem Modus ausgewertet wird (annahme(…) entfällt in »schnell« samt Aufruf)
+Soll || (b | Bool)
+{
+    annahme(b).
+}
+
+##* Ob die Kennung im vorigen Einzelbild aufgebaut wurde und Eingaben bekam (Vorbild behält Rechtecke länger)
+Da || (ui | *Wieland; id | Kennung) -> Bool
+{
+    für i | 0..ui/treffer_vorher/länge
+    {
+        wenn ui/treffer_vorher[N64(i)]/kennung == id { ergo wahr. }
+    }
+    ergo unwahr.
+}
+
+KlickAuf || (ui | *Wieland; r | Rechteck)
+{
+    x | D32 = r/x + r/breite * 0,5.
+    y | D32 = r/y + r/höhe * 0,5.
+    ui/MausBewegt(x; y).
+    ui/MausTaste(/Links; wahr; x; y).
+    ui/MausTaste(/Links; unwahr; x; y).
+}
+
+Drücke || (ui | *Wieland; t | Taste; strg | Bool = unwahr; umschalt | Bool = unwahr)
+{
+    ui/TasteGedrückt({ /taste = t; /strg = strg; /umschalt = umschalt }).
+}
+
+## ---------------------------------------------------------------------------
+## Menüknopf und Kontextmenü
+## ---------------------------------------------------------------------------
+
+Menüwerte || schablone
+{
+    gewählt | G32.
+    kontext | G32.
+}
+
+MenüBild || (ui | *Wieland; w | *Menüwerte)
+{
+    w/gewählt = -1.
+    w/kontext = -1.
+    mit ui/Einzelbild(BREITE; HÖHE; 1,0; 0,016)
+    {
+        mit ui/Spalte({ /quer = /Anfang; /innenabstand = 8,0; /abstand = 8,0 })
+        {
+            mit m |= ui/Menüknopf(»Optionen«)
+            {
+                m/Abschnitt(»Projekt«).
+                wenn m/Eintrag(»Umbenennen«; { /kürzel = »F2« }) { w/gewählt = 0. }
+                wenn m/Eintrag(»Gesperrt«; { /deaktiviert = wahr }) { w/gewählt = 1. }
+                m/Trenner().
+                wenn m/Eintrag(»Löschen«; { /gefahr = wahr }) { w/gewählt = 2. }
+            }
+            wenn ui/Knopf(»Datei«) { w/kontext = 9. }
+            mit m |= ui/Kontextmenü(ui/Kennung(»Datei«))
+            {
+                wenn m/Eintrag(»Kopieren«) { w/kontext = 0. }
+                wenn m/Eintrag(»Einfügen«) { w/kontext = 1. }
+            }
+        }
+    }
+}
+
+MenüPrüfen || (ui | *Wieland)
+{
+    w | Menüwerte = {}.
+    MenüBild(ui; &w).
+    MenüBild(ui; &w).
+    kid | Kennung = ui/Kennung(»Optionen«).
+    menü | Kennung = ui/KennungAus(kid; »menü«).
+    Soll(¬Da(ui; menü)).
+    ## Klick öffnet, das Menü steht unter dem Knopf
+    KlickAuf(ui; Fläche(ui; kid)).
+    MenüBild(ui; &w).
+    MenüBild(ui; &w).
+    Soll(Da(ui; menü)).
+    k | Rechteck = Fläche(ui; kid).
+    m | Rechteck = Fläche(ui; menü).
+    Soll(m/y >= k/y + k/höhe ∧ m/breite >= 200,0).
+    ## Klick auf einen Eintrag wählt und schließt
+    KlickAuf(ui; Fläche(ui; ui/KennungAus(menü; »Löschen«))).
+    MenüBild(ui; &w).
+    Soll(w/gewählt == 2).
+    MenüBild(ui; &w).
+    Soll(¬Da(ui; menü) ∧ w/gewählt == -1).
+    ## der gesperrte Eintrag lässt sich nicht anklicken
+    KlickAuf(ui; Fläche(ui; kid)).
+    MenüBild(ui; &w).
+    MenüBild(ui; &w).
+    KlickAuf(ui; Fläche(ui; ui/KennungAus(menü; »Gesperrt«))).
+    MenüBild(ui; &w).
+    Soll(w/gewählt == -1 ∧ Da(ui; menü)).
+    ## ein Druck daneben schließt, ohne etwas anderes zu treffen
+    KlickAuf(ui; { /x = BREITE - 10,0; /y = HÖHE - 10,0; /breite = 1,0; /höhe = 1,0 }).
+    MenüBild(ui; &w).
+    MenüBild(ui; &w).
+    Soll(¬Da(ui; menü)).
+    ## Tastatur: Runter öffnet mit dem ersten Eintrag, Runter überspringt den gesperrten, Eingabe wählt
+    ui/FordereFokus(kid).
+    Drücke(ui; /Runter).
+    MenüBild(ui; &w).
+    MenüBild(ui; &w).
+    Soll(Da(ui; menü)).
+    Drücke(ui; /Runter).
+    MenüBild(ui; &w).
+    Drücke(ui; /Eingabe).
+    MenüBild(ui; &w).
+    Soll(w/gewählt == 2).
+    MenüBild(ui; &w).
+    Soll(¬Da(ui; menü) ∧ ui/HatFokus(kid)).
+    ## Hoch läuft ringsum (vom ersten zum letzten), Escape schließt und lässt den Fokus am Knopf
+    Drücke(ui; /Eingabe).
+    MenüBild(ui; &w).
+    MenüBild(ui; &w).
+    Drücke(ui; /Hoch).
+    MenüBild(ui; &w).
+    Drücke(ui; /Ende).
+    MenüBild(ui; &w).
+    Drücke(ui; /Pos1).
+    MenüBild(ui; &w).
+    Drücke(ui; /Leertaste).
+    MenüBild(ui; &w).
+    Soll(w/gewählt == 0).
+    Drücke(ui; /Eingabe).
+    MenüBild(ui; &w).
+    MenüBild(ui; &w).
+    Drücke(ui; /Escape).
+    MenüBild(ui; &w).
+    MenüBild(ui; &w).
+    Soll(¬Da(ui; menü) ∧ ui/HatFokus(kid) ∧ w/gewählt == -1).
+
+    ## Kontextmenü: Rechtsklick öffnet an der Stelle des Zeigers
+    dz | Kennung = ui/Kennung(»Datei«).
+    km | Kennung = ui/KennungAus(dz; »kontextmenü-kasten«).
+    d | Rechteck = Fläche(ui; dz).
+    px | D32 = d/x + 5,0.
+    py | D32 = d/y + 4,0.
+    ui/MausBewegt(px; py).
+    ui/MausTaste(/Rechts; wahr; px; py).
+    ui/MausTaste(/Rechts; unwahr; px; py).
+    MenüBild(ui; &w).
+    Soll(w/kontext == -1).
+    MenüBild(ui; &w).
+    kr | Rechteck = Fläche(ui; km).
+    Soll(Da(ui; km) ∧ kr/x == px ∧ kr/y == py).
+    KlickAuf(ui; Fläche(ui; ui/KennungAus(km; »Einfügen«))).
+    MenüBild(ui; &w).
+    Soll(w/kontext == 1).
+    MenüBild(ui; &w).
+    Soll(¬Da(ui; km)).
+    ## Umschalt+F10 öffnet es am fokussierten Ziel, mit der Tastatur auf dem ersten Eintrag
+    ui/FordereFokus(dz).
+    Drücke(ui; /F10; unwahr; wahr).
+    MenüBild(ui; &w).
+    MenüBild(ui; &w).
+    kr = Fläche(ui; km).
+    Soll(Da(ui; km) ∧ kr/y == d/y + d/höhe).
+    Drücke(ui; /Eingabe).
+    MenüBild(ui; &w).
+    Soll(w/kontext == 0).
+    MenüBild(ui; &w).
+    ## ein Linksklick auf das Ziel selbst löst nur das Ziel aus
+    KlickAuf(ui; d).
+    MenüBild(ui; &w).
+    Soll(w/kontext == 9 ∧ ¬Da(ui; km)).
+}
+
+## ---------------------------------------------------------------------------
+## Menüleiste
+## ---------------------------------------------------------------------------
+
+Leistenwerte || schablone
+{
+    gewählt | G32.
+    umbruch | Bool.
+}
+
+LeistenBild || (ui | *Wieland; w | *Leistenwerte)
+{
+    w/gewählt = -1.
+    mit ui/Einzelbild(BREITE; HÖHE; 1,0; 0,016)
+    {
+        mit ui/Spalte({ /breite = /Füllen; /höhe = /Füllen })
+        {
+            mit l |= ui/Menüleiste(»leiste«)
+            {
+                mit m |= l/Menü(»Datei«)
+                {
+                    wenn m/Eintrag(»Öffnen«; { /kürzel = »Strg+O« }) { w/gewählt = 0. }
+                    wenn m/Eintrag(»Speichern«) { w/gewählt = 1. }
+                }
+                mit m |= l/Menü(»Bearbeiten«)
+                {
+                    wenn m/Eintrag(»Rückgängig«) { w/gewählt = 10. }
+                }
+                mit m |= l/Menü(»Ansicht«)
+                {
+                    wenn m/Eintrag(»Zeilenumbruch«; { /angehakt = w/umbruch })
+                    {
+                        w/umbruch = ¬w/umbruch.
+                        w/gewählt = 20.
+                    }
+                }
+            }
+            ui/Text(»Inhalt«).
+        }
+    }
+}
+
+LeistePrüfen || (ui | *Wieland)
+{
+    w | Leistenwerte = {}.
+    LeistenBild(ui; &w).
+    LeistenBild(ui; &w).
+    lid | Kennung = ui/Kennung(»leiste«).
+    datei | Kennung = ui/KennungAus(lid; »Datei«).
+    bearbeiten | Kennung = ui/KennungAus(lid; »Bearbeiten«).
+    ansicht | Kennung = ui/KennungAus(lid; »Ansicht«).
+    dm | Kennung = ui/KennungAus(datei; »menü«).
+    bm | Kennung = ui/KennungAus(bearbeiten; »menü«).
+    am | Kennung = ui/KennungAus(ansicht; »menü«).
+    l | Rechteck = Fläche(ui; lid).
+    Soll(l/breite == BREITE ∧ l/höhe == 32,0).
+    d | Rechteck = Fläche(ui; datei).
+    b | Rechteck = Fläche(ui; bearbeiten).
+    Soll(b/x > d/x + d/breite - 0,01).
+    ## ein Druck öffnet, Darüberfahren wechselt, solange ein Menü offen ist
+    ui/MausBewegt(d/x + 4,0; d/y + 4,0).
+    ui/MausTaste(/Links; wahr; d/x + 4,0; d/y + 4,0).
+    LeistenBild(ui; &w).
+    ui/MausTaste(/Links; unwahr; d/x + 4,0; d/y + 4,0).
+    LeistenBild(ui; &w).
+    Soll(Da(ui; dm)).
+    ui/MausBewegt(b/x + 4,0; b/y + 4,0).
+    LeistenBild(ui; &w).
+    LeistenBild(ui; &w).
+    LeistenBild(ui; &w).
+    Soll(Da(ui; bm) ∧ ¬Da(ui; dm)).
+    KlickAuf(ui; Fläche(ui; ui/KennungAus(bm; »Rückgängig«))).
+    LeistenBild(ui; &w).
+    Soll(w/gewählt == 10).
+    LeistenBild(ui; &w).
+    Soll(¬Da(ui; bm)).
+    ## ohne offenes Menü öffnet Darüberfahren nichts
+    ui/MausBewegt(d/x + 4,0; d/y + 4,0).
+    LeistenBild(ui; &w).
+    LeistenBild(ui; &w).
+    Soll(¬Da(ui; dm)).
+    ## ein Druck auf den offenen Titel schließt sein Menü
+    ui/MausTaste(/Links; wahr; d/x + 4,0; d/y + 4,0).
+    ui/MausTaste(/Links; unwahr; d/x + 4,0; d/y + 4,0).
+    LeistenBild(ui; &w).
+    LeistenBild(ui; &w).
+    Soll(Da(ui; dm)).
+    ui/MausTaste(/Links; wahr; d/x + 4,0; d/y + 4,0).
+    ui/MausTaste(/Links; unwahr; d/x + 4,0; d/y + 4,0).
+    LeistenBild(ui; &w).
+    LeistenBild(ui; &w).
+    Soll(¬Da(ui; dm)).
+    ## F10: Tastatur auf der Leiste, Rechts wandert, Runter öffnet mit dem ersten Eintrag, Eingabe wählt
+    ui/MausBewegt(BREITE - 4,0; HÖHE - 4,0).
+    Drücke(ui; /F10).
+    LeistenBild(ui; &w).
+    Drücke(ui; /Rechts).
+    LeistenBild(ui; &w).
+    Drücke(ui; /Rechts).
+    LeistenBild(ui; &w).
+    Drücke(ui; /Runter).
+    LeistenBild(ui; &w).
+    LeistenBild(ui; &w).
+    Soll(Da(ui; am)).
+    Drücke(ui; /Eingabe).
+    LeistenBild(ui; &w).
+    Soll(w/gewählt == 20 ∧ w/umbruch).
+    LeistenBild(ui; &w).
+    Soll(¬Da(ui; am)).
+    ## F10 beginnt wieder beim ersten Titel; im offenen Menü wechseln Links und Rechts zum Nachbarn (ringsum)
+    Drücke(ui; /F10).
+    LeistenBild(ui; &w).
+    Drücke(ui; /Eingabe).
+    LeistenBild(ui; &w).
+    LeistenBild(ui; &w).
+    Soll(Da(ui; dm)).
+    Drücke(ui; /Links).
+    LeistenBild(ui; &w).
+    LeistenBild(ui; &w).
+    Soll(Da(ui; am) ∧ ¬Da(ui; dm)).
+    Drücke(ui; /Rechts).
+    LeistenBild(ui; &w).
+    LeistenBild(ui; &w).
+    Soll(Da(ui; dm) ∧ ¬Da(ui; am)).
+    Drücke(ui; /Rechts).
+    LeistenBild(ui; &w).
+    LeistenBild(ui; &w).
+    Soll(Da(ui; bm)).
+    Drücke(ui; /Links).
+    Drücke(ui; /Links).
+    LeistenBild(ui; &w).
+    LeistenBild(ui; &w).
+    Drücke(ui; /Links).
+    LeistenBild(ui; &w).
+    LeistenBild(ui; &w).
+    Soll(Da(ui; am)).
+    ## Escape schließt, ein Druck daneben auch
+    Drücke(ui; /Escape).
+    LeistenBild(ui; &w).
+    LeistenBild(ui; &w).
+    Soll(¬Da(ui; am)).
+    KlickAuf(ui; d).
+    LeistenBild(ui; &w).
+    LeistenBild(ui; &w).
+    Soll(Da(ui; dm)).
+    KlickAuf(ui; { /x = BREITE - 10,0; /y = HÖHE - 10,0; /breite = 1,0; /höhe = 1,0 }).
+    LeistenBild(ui; &w).
+    LeistenBild(ui; &w).
+    Soll(¬Da(ui; dm) ∧ w/gewählt == -1).
+}
+
+Ausführen || () -> G32
+{
+    einheit | Softwaregrafikeinheit = Softwaregrafikeinheit/Neu().
+    final einheit/Freigeben().
+    satz; f |= Schriftsatz/Neu(&einheit).
+    Soll(f == /KeinFehler).
+    final satz/Freigeben().
+    satz/seitengröße = 64.
+    ui; g |= Wieland/Neu().
+    Soll(g == /KeinFehler).
+    final ui/Freigeben().
+    ui/SetzeSchriften(&satz).
+    ui/palette/SetzeReduzierteBewegung(wahr).
+
+    MenüPrüfen(&ui).
+    LeistePrüfen(&ui).
+    #ausgabe 1618
+    ergo 0.
+}

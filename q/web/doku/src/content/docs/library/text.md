@@ -43,6 +43,7 @@ None of these copies: the results are parts of the original and valid as long as
 | `Finde(teil)`, `FindeRückwärts(teil)` | `Option[N64]` |
 | `Enthält`, `StartetMit`, `EndetMit` | `Bool` |
 | `EnthältOhneGroß(teil)` | `Bool`; like `Enthält`, but ASCII upper and lower case are equal (umlauts are not folded) |
+| `UnscharfeWertung(suche)` | `G32`; fuzzy match score: -1 unless all bytes of `suche` occur in this order (ASCII case ignored), 0 for an empty search, else higher is better (start, word starts, adjacent hits and a whole substring count more; gaps and long texts cost a little). Used by the command palette |
 | `Zuschneiden`, `ZuschneidenLinks`, `ZuschneidenRechts` | without spaces, tabs and line ends |
 | `Teile(trenner)` | iterator over the parts; `»a,,b«` gives `a`, an empty text and `b` |
 | `Zeilen()` | iterator over the lines, without `\n` or `\r\n` |

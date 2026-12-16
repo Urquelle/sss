@@ -1,0 +1,137 @@
+## Prüfprogramm (t/stdlib_prüfungen.c): std/wieland, Ausbaustufe 3 (sss-nlc.10)
+## Speicher: alle Komponenten der Ausbaustufe 3 unter dem Prüfwirt, mit offenen Menüs, Befehlspalette, Aufklappfenster,
+## Schublade und Tour. Nach dem Anlaufen fordert ein stationäres Einzelbild nichts mehr an, und nach dem Freigeben ist
+## alles zurück (auch der Suchtext der Palette und die Liste »Mehr« der Werkzeugleiste).
+
+#lade "std/wieland.sss"
+#lade "std/grafik/software.sss"
+
+Wahl || schablone
+{
+    palette, schublade, aufklapp, klapp, fett | Bool.
+    akkordeon, seite, aktiv, schritt | G32.
+}
+
+##* Ein Aufbau mit allen Komponenten der Ausbaustufe 3 (das Fenster ist schmal, damit die Werkzeugleiste überläuft)
+Alles || (ui | *Wieland; w | *Wahl)
+{
+    befehle | [3]Befehl = {
+        { /titel = »Neues Projekt«; /gruppe = »Aktionen«; /kürzel = »Strg+N« };
+        { /titel = »Öffnen«; /gruppe = »Aktionen«; /symbol = /Etwas(/OrdnerOffen) };
+        { /titel = »Dunkel«; /gruppe = »Ansicht«; /symbol = /Etwas(/Mond) }
+    }.
+    tabs | [2]DokumentTab = { { /titel = »README.md« }; { /titel = »haupt.sss«; /geändert = wahr } }.
+    schritte | [2]TourSchritt = { { /ziel = ui/Kennung(»Filter«); /titel = »Filter« }; { /titel = »Ende« } }.
+    teile | [3]Text = { »Start«; »Projekte«; »Wieland« }.
+    mit ui/Einzelbild(300,0; 360,0; 1,0; 0,016)
+    {
+        mit ui/Spalte({ /breite = /Füllen; /höhe = /Füllen })
+        {
+            mit l |= ui/Menüleiste(»leiste«)
+            {
+                mit m |= l/Menü(»Datei«) { wenn m/Eintrag(»Öffnen«; { /kürzel = »Strg+O« }) { w/fett = ¬w/fett. } }
+                mit m |= l/Menü(»Ansicht«) { wenn m/Eintrag(»Fett«; { /angehakt = w/fett }) { w/fett = ¬w/fett. } }
+            }
+            mit wl |= ui/Werkzeugleiste(»werkzeuge«)
+            {
+                wenn wl/Knopf(»Speichern«; /Speichern; { /kürzel = »Strg+S« }) { w/fett = ¬w/fett. }
+                wl/Trenner().
+                wl/Umschalter(»Fett«; /Fett; &w/fett).
+                wl/Umschalter(»Kursiv«; /Kursiv; &w/fett).
+                wl/Trenner().
+                wenn wl/Knopf(»Vorschau«; /Abspielen; { /beschriftet = wahr }) { w/fett = ¬w/fett. }
+                wenn wl/Knopf(»Teilen«; /Teilen; { /beschriftet = wahr }) { w/fett = ¬w/fett. }
+            }
+            r | DokumentErgebnis = ui/Dokumentregister(»docs«; tabs; &w/aktiv; { /kürzel = wahr }).
+            mit ui/Zeile({ /breite = /Füllen; /höhe = /Füllen })
+            {
+                mit s |= ui/Seitenleiste(»nav«; { /schmal = wahr })
+                {
+                    s/Abschnitt(»Arbeitsbereich«).
+                    wenn s/Eintrag(»Eingang«; { /symbol = /Etwas(/Eingang); /gewählt = w/seite == 0 }) { w/seite = 0. }
+                    wenn s/Eintrag(»Projekte«; { /symbol = /Etwas(/Ordner); /gewählt = w/seite == 1 }) { w/seite = 1. }
+                }
+                mit ui/Spalte({ /breite = /Füllen; /innenabstand = 6,0; /abstand = 6,0 })
+                {
+                    ui/Brotkrumen(»pfad«; teile).
+                    wenn ui/Knopf(»Filter«) { w/aufklapp = ¬w/aufklapp. }
+                    mit ui/Aufklappfenster(ui/Kennung(»Filter«); &w/aufklapp) { ui/Text(»Im Aufklappfenster«). }
+                    mit m |= ui/Menüknopf(»Optionen«) { wenn m/Eintrag(»Löschen«; { /gefahr = wahr }) { w/fett = ¬w/fett. } }
+                    mit m |= ui/Kontextmenü(ui/Kennung(»Filter«)) { wenn m/Eintrag(»Kopieren«) { w/fett = ¬w/fett. } }
+                    mit ui/Klappbereich(»Erweitert«; &w/klapp) { ui/Text(»Inhalt«). }
+                    mit ui/Akkordeon(»Versand«; &w/akkordeon; 0) { ui/Text(»Versand«). }
+                    ui/Skelett(/Prozent(60,0); 12,0).
+                    mit g |= ui/Skelettgruppe(»lädt«; { /art = /Gerastert }) { g/Platzhalter(/Füllen; 10,0). }
+                }
+            }
+            mit s |= ui/Statusleiste(»status«)
+            {
+                s/Text(»Gespeichert«; { /symbol = /Etwas(/Haken); /art = /Erfolg }).
+                s/Fortschritt(0,0; »Laden«; /Unbestimmt).
+                s/Dehner().
+                wenn s/Eintrag(»Zl. 1###pos«) { w/fett = ¬w/fett. }
+            }
+        }
+        mit ui/Schublade(»Details«; &w/schublade) { ui/Text(»Schubladeninhalt«). }
+        wahl | G32 = ui/Befehlspalette(»befehle«; &w/palette; befehle).
+        wenn wahl >= 0 { w/fett = ¬w/fett. }
+        ui/Tour(»tour«; schritte; &w/schritt).
+    }
+}
+
+LeckPrüfen || ()
+{
+    prüfwirt | Prüfwirt = Prüfwirt/Neu(umgebung/speicherwirt).
+    mit umgebung/speicherwirt = &prüfwirt
+    {
+        einheit | Softwaregrafikeinheit = Softwaregrafikeinheit/Neu().
+        satz; f |= Schriftsatz/Neu(&einheit).
+        annahme(f == /KeinFehler).
+        satz/seitengröße = 64.
+        ui; g |= Wieland/Neu().
+        annahme(g == /KeinFehler).
+        ui/SetzeSchriften(&satz).
+        ui/palette/SetzeReduzierteBewegung(wahr).
+        w | Wahl = { /klapp = wahr; /aufklapp = wahr; /schritt = -1 }.
+        für 0..3 Alles(&ui; &w).
+        ## »Mehr« der Werkzeugleiste und das Datei-Menü auf, dann die Befehlspalette mit Suchtext
+        weiche ui/Vorbild(ui/KennungAus(ui/Kennung(»werkzeuge«); »mehr«))
+        {
+            /Etwas(r) =>
+            {
+                ui/MausTaste(/Links; wahr; r/x + 4,0; r/y + 4,0).
+                ui/MausTaste(/Links; unwahr; r/x + 4,0; r/y + 4,0).
+            }
+            /Nichts => { annahme(unwahr). }
+        }
+        für 0..2 Alles(&ui; &w).
+        w/palette = wahr.
+        für 0..2 Alles(&ui; &w).
+        ui/TextEingabe(110).
+        für 0..2 Alles(&ui; &w).
+        ## danach Schublade und Tour (die Palette bleibt offen und modal darunter)
+        w/schublade = wahr.
+        w/schritt = 0.
+        für 0..3 Alles(&ui; &w).
+        vorher | N64 = 0.
+        für i | 0..5
+        {
+            Alles(&ui; &w).
+            wenn i == 2 { vorher = prüfwirt/gesamt_anforderungen. }
+        }
+        ## alles ist angelaufen: weitere Einzelbilder fordern nichts mehr an
+        annahme(prüfwirt/gesamt_anforderungen == vorher).
+        ui/Freigeben().
+        satz/Freigeben().
+        einheit/Freigeben().
+    }
+    befund | Prüfergebnis = prüfwirt/Prüfen().
+    annahme(befund == /InOrdnung).
+}
+
+Ausführen || () -> G32
+{
+    LeckPrüfen().
+    #ausgabe 1618
+    ergo 0.
+}

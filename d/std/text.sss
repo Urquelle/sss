@@ -65,6 +65,12 @@ KleinByte || (b | N8) -> N8
     ergo b.
 }
 
+##* Ob nach `b` ein Wort beginnt (Leerraum, Bindestrich, Unterstrich, Punkt, Schrägstrich, Klammer auf)
+IstWorttrenner || (b | N8) -> Bool
+{
+    ergo IstLeerraum(b) ∨ b == 45 ∨ b == 95 ∨ b == 46 ∨ b == 47 ∨ b == 40.
+}
+
 impl Text
 {
     ##* Die Bytes `von..bis` ohne Kopie
@@ -136,6 +142,48 @@ impl Text
     EndetMit || (*ego; ende | Text) -> Bool
     {
         ergo ende/länge <= ego/länge ∧ TextPasst(*ego; ego/länge - ende/länge; ende).
+    }
+
+    ##* Unscharfe Suche: Wie gut passt `suche` zu diesem Text? Alle Bytes der Suche müssen in dieser Reihenfolge vorkommen
+    ##* (ASCII ohne Unterschied von Groß und Klein; Umlaute werden nicht gefaltet). Liefert -1, wenn nicht, bei leerer
+    ##* Suche 0, sonst eine Wertung: je höher, desto besser. Treffer am Anfang, an Wortanfängen und zusammenhängende
+    ##* Treffer zählen mehr, ein Teiltext am meisten; Lücken und lange Texte kosten etwas. Für Befehlspaletten und Filter.
+    UnscharfeWertung || (*ego; suche | Text) -> G32
+    {
+        wenn suche/länge == 0 { ergo 0. }
+        punkte | G32 = 100.
+        j | N64 = 0.
+        letzte | N64 = 0.
+        für i | 0..ego/länge
+        {
+            wenn j >= suche/länge { raus. }
+            p | N64 = N64(i).
+            wenn KleinByte(ego/daten[p]) == KleinByte(suche/daten[j])
+            {
+                punkte += 2.
+                wenn p == 0 { punkte += 10. }
+                sonst wenn IstWorttrenner(ego/daten[p - 1]) { punkte += 8. }
+                wenn j > 0
+                {
+                    wenn letzte + 1 == p { punkte += 6. }
+                    sonst
+                    {
+                        lücke | N64 = p - letzte - 1.
+                        wenn lücke > 6 { lücke = 6. }
+                        punkte -= G32(lücke).
+                    }
+                }
+                letzte = p.
+                j += 1.
+            }
+        }
+        wenn j < suche/länge { ergo -1. }
+        wenn ego/EnthältOhneGroß(suche) { punkte += 20. }
+        länge | N64 = ego/länge.
+        wenn länge > 60 { länge = 60. }
+        punkte -= G32(länge : 6).
+        wenn punkte < 0 { punkte = 0. }
+        ergo punkte.
     }
 
     ##* Ohne Leerzeichen, Tabulatoren und Zeilenenden am Anfang

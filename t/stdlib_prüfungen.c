@@ -469,6 +469,54 @@ stdlib_prüfer_wieland_kuerzel_prüfen(SPF_schöpfer_t* schöpfer, Stdlib_Prüfe
 }
 
 Prüfung_Ergebnis
+stdlib_prüfer_wieland_menue_prüfen(SPF_schöpfer_t* schöpfer, Stdlib_Prüfer* prüfer)
+{
+    (void)schöpfer;
+    (void)prüfer;
+    return qs_stdlib_programm_prüfen("t/stdlib/wieland_menue.sss");
+}
+
+Prüfung_Ergebnis
+stdlib_prüfer_wieland_palette_prüfen(SPF_schöpfer_t* schöpfer, Stdlib_Prüfer* prüfer)
+{
+    (void)schöpfer;
+    (void)prüfer;
+    return qs_stdlib_programm_prüfen("t/stdlib/wieland_palette.sss");
+}
+
+Prüfung_Ergebnis
+stdlib_prüfer_wieland_navigation_prüfen(SPF_schöpfer_t* schöpfer, Stdlib_Prüfer* prüfer)
+{
+    (void)schöpfer;
+    (void)prüfer;
+    return qs_stdlib_programm_prüfen("t/stdlib/wieland_navigation.sss");
+}
+
+Prüfung_Ergebnis
+stdlib_prüfer_wieland_einblendung_prüfen(SPF_schöpfer_t* schöpfer, Stdlib_Prüfer* prüfer)
+{
+    (void)schöpfer;
+    (void)prüfer;
+    return qs_stdlib_programm_prüfen("t/stdlib/wieland_einblendung.sss");
+}
+
+Prüfung_Ergebnis
+stdlib_prüfer_wieland_tour_prüfen(SPF_schöpfer_t* schöpfer, Stdlib_Prüfer* prüfer)
+{
+    (void)schöpfer;
+    (void)prüfer;
+    return qs_stdlib_programm_prüfen("t/stdlib/wieland_tour.sss");
+}
+
+Prüfung_Ergebnis
+stdlib_prüfer_wieland_lecks_navigation_prüfen(SPF_schöpfer_t* schöpfer, Stdlib_Prüfer* prüfer)
+{
+    (void)schöpfer;
+    (void)prüfer;
+    return qs_stdlib_programm_prüfen("t/stdlib/wieland_lecks_navigation.sss");
+}
+
+Prüfung_Ergebnis
 stdlib_prüfer_wieland_anwendung_prüfen(SPF_schöpfer_t* schöpfer, Stdlib_Prüfer* prüfer)
 {
     (void)schöpfer;
@@ -612,9 +660,15 @@ stdlib_prüfer_alle_prüfungen_ausführen(SPF_schöpfer_t* schöpfer, Stdlib_Pr�
     stdlib_prüfer_prüfung_ausführen(schöpfer, prüfer, bis_text("std/wieland: Zeit-, Farb- und Emoji-Wähler"), stdlib_prüfer_wieland_farbe_prüfen, ausgabe);
     stdlib_prüfer_prüfung_ausführen(schöpfer, prüfer, bis_text("std/wieland: Drehregler, Fader und Bewertung"), stdlib_prüfer_wieland_regler_prüfen, ausgabe);
     stdlib_prüfer_prüfung_ausführen(schöpfer, prüfer, bis_text("std/wieland: Kürzelrekorder und Ablagefläche"), stdlib_prüfer_wieland_kuerzel_prüfen, ausgabe);
+    stdlib_prüfer_prüfung_ausführen(schöpfer, prüfer, bis_text("std/wieland: Menüknopf, Kontextmenü und Menüleiste"), stdlib_prüfer_wieland_menue_prüfen, ausgabe);
+    stdlib_prüfer_prüfung_ausführen(schöpfer, prüfer, bis_text("std/wieland: Befehlspalette (unscharfe Suche, Tastatur, Fokus)"), stdlib_prüfer_wieland_palette_prüfen, ausgabe);
+    stdlib_prüfer_prüfung_ausführen(schöpfer, prüfer, bis_text("std/wieland: Seitenleiste, Brotkrumen, Werkzeug- und Statusleiste, Dokumentregister"), stdlib_prüfer_wieland_navigation_prüfen, ausgabe);
+    stdlib_prüfer_prüfung_ausführen(schöpfer, prüfer, bis_text("std/wieland: Aufklappfenster und Schublade"), stdlib_prüfer_wieland_einblendung_prüfen, ausgabe);
+    stdlib_prüfer_prüfung_ausführen(schöpfer, prüfer, bis_text("std/wieland: Klappbereich, Akkordeon, Skelett und Tour"), stdlib_prüfer_wieland_tour_prüfen, ausgabe);
     stdlib_prüfer_prüfung_ausführen(schöpfer, prüfer, bis_text("std/wieland: App-Schale (Fenster, Grafik, Größe, Schlafen, Eingaben, Erscheinungsbild, Lecks)"), stdlib_prüfer_wieland_anwendung_prüfen, ausgabe);
     stdlib_prüfer_prüfung_ausführen(schöpfer, prüfer, bis_text("std/wieland: App-Schale mit Textfeld (Tippen, Zeigerform, Zwischenablage des Systems)"), stdlib_prüfer_wieland_anwendung_text_prüfen, ausgabe);
     stdlib_prüfer_prüfung_ausführen(schöpfer, prüfer, bis_text("std/wieland: Speicherlecks und stationäres Einzelbild aller Komponenten"), stdlib_prüfer_wieland_lecks_prüfen, ausgabe);
+    stdlib_prüfer_prüfung_ausführen(schöpfer, prüfer, bis_text("std/wieland: Speicherlecks und stationäres Einzelbild der Menüs, Leisten und Einblendungen"), stdlib_prüfer_wieland_lecks_navigation_prüfen, ausgabe);
     stdlib_prüfer_prüfung_ausführen(schöpfer, prüfer, bis_text("std/grafik/hlsl: Shader nach HLSL, von D3DCompile angenommen"), stdlib_prüfer_hlsl_prüfen, ausgabe);
     stdlib_prüfer_prüfung_ausführen(schöpfer, prüfer, bis_text("std/grafik/hlsl: Diagnosen für nicht Übersetzbares"), stdlib_prüfer_hlsl_diagnosen_prüfen, ausgabe);
     stdlib_prüfer_prüfung_ausführen(schöpfer, prüfer, bis_text("std/grafik/d3d12: COM-Tabellen und Strukturen wie im Windows-SDK"), stdlib_prüfer_d3d12_layout_prüfen, ausgabe);

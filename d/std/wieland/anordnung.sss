@@ -125,6 +125,8 @@ Platzierung || variante(N8)
     Mitte.
     ##* An einem Punkt (Kontextmenü): `anker` hat Breite und Höhe 0
     Punkt.
+    ##* Genau an `anker` (x und y), ohne Drehen und ohne Begrenzung im Sichtfeld: so fährt eine Schublade von außen herein
+    Fest.
 }
 
 ##* Eine Kennung identifiziert einen Knoten über Einzelbilder hinweg (64-Bit-Streuwert)
@@ -1168,6 +1170,12 @@ PlatziereSchwebend || (a | *Anordnung; k | *Knoten)
     sv | Rechteck = a/sicht.
     x | D32 = an/x.
     y | D32 = an/y.
+    wenn k/stil/platz == /Fest
+    {
+        k/rechteck/x = x.
+        k/rechteck/y = y.
+        ergo.
+    }
     weiche k/stil/platz
     {
         /Unten =>
@@ -1200,6 +1208,7 @@ PlatziereSchwebend || (a | *Anordnung; k | *Knoten)
             wenn x + b > sv/x + sv/breite ∧ an/x - b >= sv/x { x = an/x - b. }
             wenn y + h > sv/y + sv/höhe ∧ an/y - h >= sv/y { y = an/y - h. }
         }
+        /Fest => {}
     }
     x = Klemme(x; sv/x; sv/x + sv/breite - b).
     y = Klemme(y; sv/y; sv/y + sv/höhe - h).

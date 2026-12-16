@@ -1,0 +1,332 @@
+## Beispielprogramm: std/wieland — Navigation, Menüs und Einblendungen (Ausbaustufe 3)
+## Aufruf: e/sss d/beispiel_wieland_navigation.sss
+## Nativ:  e/sss --backend x64 -o e/beispiel_wieland_navigation.exe d/beispiel_wieland_navigation.sss
+##
+## Eine kleine Notiz-Anwendung mit allen Komponenten der Ausbaustufe 3:
+##   oben    Menüleiste (F10 setzt die Tastatur darauf), Werkzeugleiste (schmal gezogen wandert sie ins Menü »Mehr«),
+##           Dokumentregister (Strg+Tab wechselt, Strg+W schließt, Tabs lassen sich ziehen)
+##   links   Seitenleiste mit Abschnitten; »Schmal« in der Ansicht zeigt nur die Symbole
+##   Mitte   Brotkrumen, Aufklappfenster (»Filter«), Menüknopf, Kontextmenü (Rechtsklick auf eine Notiz),
+##           Klappbereich und Akkordeon, Skelett-Platzhalter, Schublade (»Details«) und eine geführte Tour
+##   unten   Statusleiste mit Zustand, Fortschritt und einem anklickbaren Teil
+## Strg+K öffnet die Befehlspalette mit unscharfer Suche. Fenster gibt es unter Windows und unter Linux mit X11.
+
+#lade "std/wieland.sss"
+
+DOKUMENTE_MAX || 6.
+
+##* Alles, was die Anwendung sich merkt
+Notizen || schablone
+{
+    seite | G32.
+    schmal, fett, kursiv, umbruch | Bool.
+    palette, schublade, filter, erweitert, nur_offene | Bool.
+    akkordeon | G32.
+    tour | G32.
+    ## die offenen Dokumente (das Register ändert sie nicht selbst)
+    tabs | Liste[DokumentTab].
+    aktiv | G32.
+    neu_zähler | N32.
+    namen | Liste[Textwirt].
+    meldung | Textwirt.
+    laden | D32.
+}
+
+impl Notizen
+{
+    Neu || () -> Notizen
+    {
+        n | Notizen = { /akkordeon = 0; /tour = -1 }.
+        n/tabs = Liste[DokumentTab]/Neu().
+        n/namen = Liste[Textwirt]/Neu().
+        n/meldung = Textwirt/Neu().
+        n/meldung/AnhängenText(»Bereit«).
+        n/DokumentAnhängen(»Einkauf.md«).
+        n/DokumentAnhängen(»Ideen.md«).
+        n/DokumentAnhängen(»Reise.md«).
+        n/tabs[1]/geändert = wahr.
+        n/aktiv = 0.
+        ergo n.
+    }
+
+    Freigeben || (*ego)
+    {
+        SchlagwörterFreigeben(&ego/namen).
+        ego/tabs/Freigeben().
+        ego/meldung/Freigeben().
+    }
+
+    ##* Hängt ein Dokument an; der Name gehört der Anwendung, das Register zeigt ihn nur
+    DokumentAnhängen || (*ego; name | Text)
+    {
+        wenn ego/tabs/länge >= DOKUMENTE_MAX { ergo. }
+        w | Textwirt = Textwirt/Neu().
+        w/AnhängenText(name).
+        ego/namen/Anhängen(w).
+        ego/tabs/Anhängen({ /titel = w/AlsText(); /symbol = /Etwas(/Textdatei) }).
+        ego/aktiv = G32(ego/tabs/länge) - 1.
+    }
+
+    ##* Schließt ein Dokument; die folgenden rücken nach
+    DokumentSchließen || (*ego; nr | G32)
+    {
+        wenn nr < 0 ∨ N64(nr) >= ego/tabs/länge { ergo. }
+        ego/tabs/Entfernen(N64(nr)).
+        w | Textwirt = ego/namen/Entfernen(N64(nr)).
+        w/Freigeben().
+        wenn N64(ego/aktiv) >= ego/tabs/länge { ego/aktiv = G32(ego/tabs/länge) - 1. }
+        wenn ego/aktiv < 0 { ego/aktiv = 0. }
+    }
+
+    ##* Verschiebt ein Dokument von `von` nach `nach` (die anderen rücken auf; `aktiv` ist schon nachgeführt)
+    DokumentVerschieben || (*ego; von | G32; nach | G32)
+    {
+        tab | DokumentTab = ego/tabs/Entfernen(N64(von)).
+        ego/tabs/Einfügen(N64(nach); tab).
+        w | Textwirt = ego/namen/Entfernen(N64(von)).
+        ego/namen/Einfügen(N64(nach); w).
+    }
+
+    Melde || (*ego; text | Text)
+    {
+        ego/meldung/Leeren().
+        ego/meldung/AnhängenText(text).
+    }
+}
+
+## ---------------------------------------------------------------------------
+## Die Teile des Fensters
+## ---------------------------------------------------------------------------
+
+Menüs || (ui | *Wieland; n | *Notizen)
+{
+    mit l |= ui/Menüleiste(»hauptmenü«)
+    {
+        mit m |= l/Menü(»Datei«)
+        {
+            wenn m/Eintrag(»Neue Notiz«; { /symbol = /Etwas(/Plus); /kürzel = »Strg+N« })
+            {
+                n/neu_zähler += 1.
+                n/DokumentAnhängen(TextFormat(ui; »Notiz {}.md«; n/neu_zähler)).
+            }
+            wenn m/Eintrag(»Schließen«; { /kürzel = »Strg+W«; /deaktiviert = n/tabs/länge == 0 }) { n/DokumentSchließen(n/aktiv). }
+            m/Trenner().
+            wenn m/Eintrag(»Befehle …«; { /symbol = /Etwas(/Befehlstaste); /kürzel = »Strg+K« }) { n/palette = wahr. }
+        }
+        mit m |= l/Menü(»Ansicht«)
+        {
+            m/Abschnitt(»Seitenleiste«).
+            wenn m/Eintrag(»Schmal«; { /angehakt = n/schmal }) { n/schmal = ¬n/schmal. }
+            wenn m/Eintrag(»Zeilenumbruch«; { /angehakt = n/umbruch }) { n/umbruch = ¬n/umbruch. }
+            m/Trenner().
+            wenn m/Eintrag(»Dunkel«; { /symbol = /Etwas(/Mond) }) { ui/palette/SetzeModus(/Dunkel). }
+            wenn m/Eintrag(»Hell«; { /symbol = /Etwas(/Sonne) }) { ui/palette/SetzeModus(/Hell). }
+        }
+        mit m |= l/Menü(»Hilfe«)
+        {
+            wenn m/Eintrag(»Tour starten«; { /symbol = /Etwas(/Kompass) }) { n/tour = 0. }
+        }
+    }
+    mit w |= ui/Werkzeugleiste(»werkzeuge«)
+    {
+        wenn w/Knopf(»Neue Notiz«; /Plus; { /kürzel = »Strg+N« })
+        {
+            n/neu_zähler += 1.
+            n/DokumentAnhängen(TextFormat(ui; »Notiz {}.md«; n/neu_zähler)).
+        }
+        wenn w/Knopf(»Speichern«; /Speichern; { /kürzel = »Strg+S« })
+        {
+            wenn n/tabs/länge > 0 { n/tabs[N64(n/aktiv)]/geändert = unwahr. }
+            n/Melde(»Gespeichert«).
+        }
+        w/Trenner().
+        w/Umschalter(»Fett«; /Fett; &n/fett; { /kürzel = »Strg+B« }).
+        w/Umschalter(»Kursiv«; /Kursiv; &n/kursiv; { /kürzel = »Strg+I« }).
+        w/Trenner().
+        w/Dehner().
+        wenn w/Knopf(»Details«; /SeitenleisteLinks; { /beschriftet = wahr }) { n/schublade = wahr. }
+        wenn w/Knopf(»Befehle«; /Befehlstaste; { /beschriftet = wahr; /kürzel = »Strg+K« }) { n/palette = wahr. }
+    }
+    r | DokumentErgebnis = ui/Dokumentregister(»dokumente«; n/tabs/Sicht(); &n/aktiv; { /kürzel = wahr }).
+    wenn r/von >= 0 { n/DokumentVerschieben(r/von; r/nach). }
+    wenn r/schließen >= 0 { n/DokumentSchließen(r/schließen). }
+}
+
+Seitenleiste || (ui | *Wieland; n | *Notizen)
+{
+    mit s |= ui/Seitenleiste(»navigation«; { /breite = 220,0; /schmal = n/schmal })
+    {
+        s/Abschnitt(»Notizen«).
+        wenn s/Eintrag(»Alle«; { /symbol = /Etwas(/Notizbuch); /abzeichen = »24«; /gewählt = n/seite == 0 }) { n/seite = 0. }
+        wenn s/Eintrag(»Favoriten«; { /symbol = /Etwas(/Stern); /gewählt = n/seite == 1 }) { n/seite = 1. }
+        wenn s/Eintrag(»Archiv«; { /symbol = /Etwas(/Archiv); /gewählt = n/seite == 2 }) { n/seite = 2. }
+        s/Abschnitt(»Konto«).
+        wenn s/Eintrag(»Einstellungen«; { /symbol = /Etwas(/Einstellungen); /gewählt = n/seite == 3 }) { n/seite = 3. }
+        wenn s/Eintrag(»Abrechnung«; { /symbol = /Etwas(/Kreditkarte); /deaktiviert = wahr }) { n/seite = 4. }
+    }
+}
+
+Inhalt || (ui | *Wieland; n | *Notizen)
+{
+    seiten | [4]Text = { »Alle«; »Favoriten«; »Archiv«; »Einstellungen« }.
+    mit ui/Scrollbereich(ui/Kennung(»inhalt##scroll«); { /breite = /Füllen; /innenabstand = 20,0; /abstand = 12,0; /quer = /Dehnen })
+    {
+        pfad | [3]Text = { »Start«; »Notizen«; seiten[N64(n/seite)] }.
+        wenn ui/Brotkrumen(»pfad«; pfad) >= 0 { n/seite = 0. }
+        ui/Überschrift(seiten[N64(n/seite)]; 2).
+        mit ui/Zeile({ /abstand = 8,0; /quer = /Mitte })
+        {
+            wenn ui/Knopf(»Filter«; { /symbol = /Etwas(/Filter) }) { n/filter = ¬n/filter. }
+            mit ui/Aufklappfenster(ui/Kennung(»Filter«); &n/filter; { /breite = 240,0 })
+            {
+                ui/Text(»Filter«; { /rolle = /Mittel }).
+                ui/Kontrollkästchen(»Nur offene«; &n/nur_offene).
+                wenn ui/Knopf(»Anwenden«; { /art = /Primär; /größe = /Klein }) { n/filter = unwahr. }
+            }
+            mit m |= ui/Menüknopf(»Sortieren«; { /symbol = /Etwas(/Liste) })
+            {
+                wenn m/Eintrag(»Nach Name«) { n/Melde(»Nach Name sortiert«). }
+                wenn m/Eintrag(»Nach Datum«) { n/Melde(»Nach Datum sortiert«). }
+            }
+            wenn ui/Knopf(»Tour«; { /art = /Geist; /symbol = /Etwas(/Kompass) }) { n/tour = 0. }
+        }
+        ## eine Karte mit Kontextmenü
+        mit ui/Karte({ /kennung = ui/Kennung(»notiz-karte«); /interaktiv = wahr; /breite = /Füllen; /abstand = 4,0 })
+        {
+            ui/Text(»Einkaufsliste«; { /rolle = /Mittel }).
+            ui/Nebentext(»Rechtsklick (oder Umschalt+F10) für das Kontextmenü.«).
+        }
+        mit m |= ui/Kontextmenü(ui/Kennung(»notiz-karte«))
+        {
+            wenn m/Eintrag(»Umbenennen«; { /symbol = /Etwas(/Stift); /kürzel = »F2« }) { n/Melde(»Umbenennen«). }
+            wenn m/Eintrag(»Kopieren«; { /symbol = /Etwas(/Kopieren) }) { n/Melde(»Kopiert«). }
+            m/Trenner().
+            wenn m/Eintrag(»Löschen«; { /symbol = /Etwas(/Papierkorb); /gefahr = wahr }) { n/Melde(»Gelöscht«). }
+        }
+        mit ui/Klappbereich(»Erweitert##erweitert«; &n/erweitert)
+        {
+            ui/Text(»Ein Klappbereich öffnet sich sanft; sein Inhalt kann beliebig hoch sein.«).
+            ui/Schalter(»Zeilenumbruch«; &n/umbruch).
+        }
+        mit ui/Akkordeon(»Was ist Wieland?«; &n/akkordeon; 0)
+        {
+            ui/Text(»Eine Oberfläche im Sofortdarstellungsmodus, ganz in SSS geschrieben.«).
+        }
+        mit ui/Akkordeon(»Braucht es Abhängigkeiten?«; &n/akkordeon; 1)
+        {
+            ui/Text(»Nein: Fenster, Grafik und Schrift kommen aus der Standardbibliothek.«).
+        }
+        ui/Text(»Lädt …«; { /rolle = /Mittel }).
+        mit g |= ui/Skelettgruppe(»lädt«)
+        {
+            mit ui/Zeile({ /breite = /Füllen; /abstand = 12,0; /quer = /Mitte })
+            {
+                g/Platzhalter(/Punkt(36,0); 36,0).
+                mit ui/Spalte({ /breite = /Füllen; /abstand = 8,0 })
+                {
+                    g/Platzhalter(/Prozent(60,0); 10,0).
+                    g/Platzhalter(/Prozent(40,0); 10,0).
+                }
+            }
+            g/Platzhalter(/Füllen; 10,0).
+        }
+    }
+}
+
+Statusleiste || (ui | *Wieland; n | *Notizen)
+{
+    mit s |= ui/Statusleiste(»status«)
+    {
+        s/Text(n/meldung/AlsText(); { /symbol = /Etwas(/Haken); /art = /Erfolg }).
+        s/Fortschritt(n/laden; »Indizieren«).
+        s/Dehner().
+        wenn s/Eintrag(TextFormat(ui; »{} Dokumente###anzahl«; n/tabs/länge)) { n/palette = wahr. }
+        s/Text(»UTF-8«).
+    }
+}
+
+Überlagerungen || (ui | *Wieland; n | *Notizen)
+{
+    befehle | [5]Befehl = {
+        { /titel = »Neue Notiz«; /symbol = /Etwas(/Plus); /gruppe = »Notizen«; /kürzel = »Strg+N« };
+        { /titel = »Details zeigen«; /symbol = /Etwas(/SeitenleisteLinks); /gruppe = »Notizen« };
+        { /titel = »Dunkles Erscheinungsbild«; /symbol = /Etwas(/Mond); /gruppe = »Ansicht« };
+        { /titel = »Helles Erscheinungsbild«; /symbol = /Etwas(/Sonne); /gruppe = »Ansicht« };
+        { /titel = »Tour starten«; /symbol = /Etwas(/Kompass); /gruppe = »Hilfe« }
+    }.
+    weiche ui/Befehlspalette(»befehle«; &n/palette; befehle)
+    {
+        0 =>
+        {
+            n/neu_zähler += 1.
+            n/DokumentAnhängen(TextFormat(ui; »Notiz {}.md«; n/neu_zähler)).
+        }
+        1 => { n/schublade = wahr. }
+        2 => { ui/palette/SetzeModus(/Dunkel). }
+        3 => { ui/palette/SetzeModus(/Hell). }
+        4 => { n/tour = 0. }
+        sonst => {}
+    }
+    mit ui/Schublade(»Details«; &n/schublade; { /beschreibung = »Eigenschaften des aktiven Dokuments« })
+    {
+        wenn n/tabs/länge > 0
+        {
+            ui/TextFormat(»Name: {}«; n/namen[N64(n/aktiv)]/AlsText()).
+            wenn n/tabs[N64(n/aktiv)]/geändert { ui/Hinweiskasten(/Warnung; »Ungespeichert«). }
+        }
+        ui/Nebentext(»Escape, das Kreuz oder ein Klick daneben schließen die Schublade.«).
+    }
+    schritte | [3]TourSchritt = {
+        { /ziel = ui/Kennung(»hauptmenü«); /titel = »Die Menüleiste«; /text = »F10 setzt die Tastatur darauf.« };
+        { /ziel = ui/Kennung(»Filter«); /titel = »Filtern«; /text = »Ein Aufklappfenster hängt am Knopf.« };
+        { /titel = »Viel Spaß!«; /text = »Strg+K öffnet jederzeit die Befehlspalette.« }
+    }.
+    wenn ui/Tour(»einführung«; schritte; &n/tour) == /Fertig { n/Melde(»Tour beendet«). }
+}
+
+Bauen || (ui | *Wieland; n | *Notizen)
+{
+    ## Kürzel der Anwendung (die Menüs zeigen sie nur an)
+    wenn ui/NimmKürzel({ /taste = /K; /strg = wahr }) { n/palette = wahr. }
+    wenn ui/NimmKürzel({ /taste = /N; /strg = wahr })
+    {
+        n/neu_zähler += 1.
+        n/DokumentAnhängen(TextFormat(ui; »Notiz {}.md«; n/neu_zähler)).
+    }
+    ## ein Fortschritt, der langsam vorankommt
+    wenn n/laden < 1,0
+    {
+        n/laden = Kleinste(n/laden + ui/delta * 0,1; 1,0).
+        ui/Animiert().
+    }
+    mit ui/Spalte({ /breite = /Füllen; /höhe = /Füllen })
+    {
+        Menüs(ui; n).
+        mit ui/Zeile({ /breite = /Füllen; /höhe = /Füllen; /quer = /Dehnen })
+        {
+            Seitenleiste(ui; n).
+            Inhalt(ui; n).
+        }
+        Statusleiste(ui; n).
+    }
+    Überlagerungen(ui; n).
+}
+
+Ausführen || () -> G32
+{
+    app; f |= WielandAnwendung/Neu({ /titel = »Wieland: Notizen«; /breite = 900; /höhe = 640 }).
+    wenn f/IstNio()
+    {
+        #ausgabe »Kein Fenster auf diesem Ziel.«
+        ergo 0.
+    }
+    final app/Freigeben().
+    ui | *Wieland = app/Ui().
+    notizen | Notizen = Notizen/Neu().
+    final notizen/Freigeben().
+    solange app/NächstesEinzelbild()
+    {
+        Bauen(ui; &notizen).
+    }
+    ergo 0.
+}

@@ -1,0 +1,176 @@
+## Prüfprogramm (t/stdlib_prüfungen.c): std/wieland, Ausbaustufe 3b (sss-nlc.10)
+## Befehlspalette: Kürzel des Programms, unscharfe Suche, Tastatur, Klick, Schließen und Fokus, ohne Fenster.
+
+#lade "std/wieland.sss"
+#lade "std/grafik/software.sss"
+
+## ---------------------------------------------------------------------------
+## Hilfen
+## ---------------------------------------------------------------------------
+
+BREITE || 480,0.
+HÖHE || 360,0.
+
+##* Das Rechteck der Kennung im vorigen Einzelbild (leer, wenn es keins gibt)
+Fläche || (ui | *Wieland; id | Kennung) -> Rechteck
+{
+    weiche ui/Vorbild(id)
+    {
+        /Etwas(r) => { ergo r. }
+        /Nichts => { ergo {}. }
+    }
+    unerreichbar.
+}
+
+##* Eine Prüfung, deren Ausdruck in jedem Modus ausgewertet wird (annahme(…) entfällt in »schnell« samt Aufruf)
+Soll || (b | Bool)
+{
+    annahme(b).
+}
+
+##* Ob die Kennung im vorigen Einzelbild aufgebaut wurde und Eingaben bekam (Vorbild behält Rechtecke länger)
+Da || (ui | *Wieland; id | Kennung) -> Bool
+{
+    für i | 0..ui/treffer_vorher/länge
+    {
+        wenn ui/treffer_vorher[N64(i)]/kennung == id { ergo wahr. }
+    }
+    ergo unwahr.
+}
+
+KlickAuf || (ui | *Wieland; r | Rechteck)
+{
+    x | D32 = r/x + r/breite * 0,5.
+    y | D32 = r/y + r/höhe * 0,5.
+    ui/MausBewegt(x; y).
+    ui/MausTaste(/Links; wahr; x; y).
+    ui/MausTaste(/Links; unwahr; x; y).
+}
+
+Drücke || (ui | *Wieland; t | Taste; strg | Bool = unwahr; umschalt | Bool = unwahr)
+{
+    ui/TasteGedrückt({ /taste = t; /strg = strg; /umschalt = umschalt }).
+}
+
+## ---------------------------------------------------------------------------
+## Befehlspalette
+## ---------------------------------------------------------------------------
+
+Palettenwerte || schablone
+{
+    offen | Bool.
+    gewählt | G32.
+}
+
+PalettenBild || (ui | *Wieland; w | *Palettenwerte)
+{
+    befehle | [4]Befehl = {
+        { /titel = »Neues Projekt«; /gruppe = »Aktionen«; /kürzel = »Strg+N«; /symbol = /Etwas(/Plus) };
+        { /titel = »Projekt öffnen«; /gruppe = »Aktionen« };
+        { /titel = »Dunkles Erscheinungsbild«; /gruppe = »Ansicht«; /symbol = /Etwas(/Mond) };
+        { /titel = »Einstellungen«; /gruppe = »Ansicht« }
+    }.
+    mit ui/Einzelbild(BREITE; HÖHE; 1,0; 0,016)
+    {
+        mit ui/Spalte({ /quer = /Anfang; /innenabstand = 8,0 })
+        {
+            ## das Kürzel bindet das Programm selbst
+            wenn ui/NimmKürzel({ /taste = /K; /strg = wahr }) { w/offen = wahr. }
+            wenn ui/Knopf(»Anderes«) { w/gewählt = 99. }
+        }
+        g | G32 = ui/Befehlspalette(»befehle«; &w/offen; befehle).
+        wenn g >= 0 { w/gewählt = g. }
+    }
+}
+
+PalettePrüfen || (ui | *Wieland)
+{
+    w | Palettenwerte = { /gewählt = -1 }.
+    PalettenBild(ui; &w).
+    PalettenBild(ui; &w).
+    pid | Kennung = ui/Kennung(»befehle«).
+    liste | Kennung = ui/KennungAus(pid; »liste«).
+    andere | Kennung = ui/Kennung(»Anderes«).
+    ui/FordereFokus(andere).
+    Soll(¬Da(ui; pid)).
+    ## Strg+K (vom Programm gebunden) öffnet; das Suchfeld hat den Fokus, die Palette steht oben in der Mitte
+    Drücke(ui; /K; wahr).
+    PalettenBild(ui; &w).
+    PalettenBild(ui; &w).
+    Soll(w/offen ∧ Da(ui; pid)).
+    p | Rechteck = Fläche(ui; pid).
+    Soll(p/breite == BREITE - 32,0 ∧ p/x == 16,0).
+    ## alle vier Befehle unter zwei Überschriften
+    Soll(Da(ui; ui/KennungAus(liste; »Einstellungen«))).
+    ## tippen filtert: »ein« passt nur auf »Einstellungen« (am Anfang) und »Neues Projekt« nicht
+    ui/TextEingabe(101).
+    ui/TextEingabe(105).
+    ui/TextEingabe(110).
+    PalettenBild(ui; &w).
+    PalettenBild(ui; &w).
+    Soll(Da(ui; ui/KennungAus(liste; »Einstellungen«))).
+    Soll(¬Da(ui; ui/KennungAus(liste; »Neues Projekt«))).
+    Drücke(ui; /Eingabe).
+    PalettenBild(ui; &w).
+    Soll(w/gewählt == 3 ∧ ¬w/offen).
+    PalettenBild(ui; &w).
+    Soll(¬Da(ui; pid) ∧ ui/HatFokus(andere)).
+    ## wieder offen: die Suche ist leer, Runter und Eingabe wählen den zweiten Befehl
+    w/gewählt = -1.
+    Drücke(ui; /K; wahr).
+    PalettenBild(ui; &w).
+    PalettenBild(ui; &w).
+    Soll(Da(ui; ui/KennungAus(liste; »Neues Projekt«))).
+    Drücke(ui; /Runter).
+    PalettenBild(ui; &w).
+    Drücke(ui; /Eingabe).
+    PalettenBild(ui; &w).
+    Soll(w/gewählt == 1).
+    ## Klick auf einen Treffer
+    w/gewählt = -1.
+    w/offen = wahr.
+    PalettenBild(ui; &w).
+    PalettenBild(ui; &w).
+    KlickAuf(ui; Fläche(ui; ui/KennungAus(liste; »Dunkles Erscheinungsbild«))).
+    PalettenBild(ui; &w).
+    Soll(w/gewählt == 2 ∧ ¬w/offen).
+    ## nichts passt: kein Treffer, Eingabe wählt nichts; Escape schließt
+    w/gewählt = -1.
+    w/offen = wahr.
+    PalettenBild(ui; &w).
+    ui/TextEingabe(113).
+    ui/TextEingabe(113).
+    PalettenBild(ui; &w).
+    Drücke(ui; /Eingabe).
+    PalettenBild(ui; &w).
+    Soll(w/gewählt == -1 ∧ w/offen).
+    Drücke(ui; /Escape).
+    PalettenBild(ui; &w).
+    Soll(¬w/offen ∧ w/gewählt == -1).
+    ## modal: ein Klick daneben schließt und trifft nicht den Knopf dahinter
+    w/offen = wahr.
+    PalettenBild(ui; &w).
+    PalettenBild(ui; &w).
+    KlickAuf(ui; Fläche(ui; andere)).
+    PalettenBild(ui; &w).
+    Soll(¬w/offen ∧ w/gewählt == -1).
+}
+
+Ausführen || () -> G32
+{
+    einheit | Softwaregrafikeinheit = Softwaregrafikeinheit/Neu().
+    final einheit/Freigeben().
+    satz; f |= Schriftsatz/Neu(&einheit).
+    Soll(f == /KeinFehler).
+    final satz/Freigeben().
+    satz/seitengröße = 64.
+    ui; g |= Wieland/Neu().
+    Soll(g == /KeinFehler).
+    final ui/Freigeben().
+    ui/SetzeSchriften(&satz).
+    ui/palette/SetzeReduzierteBewegung(wahr).
+
+    PalettePrüfen(&ui).
+    #ausgabe 1618
+    ergo 0.
+}

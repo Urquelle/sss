@@ -1,0 +1,286 @@
+## Prüfprogramm (t/stdlib_prüfungen.c): std/wieland, Ausbaustufe 3e (sss-nlc.10)
+## Klappbereich, Akkordeon, Skelett und Tour, ohne Fenster.
+
+#lade "std/wieland.sss"
+#lade "std/grafik/software.sss"
+
+## ---------------------------------------------------------------------------
+## Hilfen
+## ---------------------------------------------------------------------------
+
+BREITE || 480,0.
+HÖHE || 360,0.
+
+##* Eine Prüfung, deren Ausdruck in jedem Modus ausgewertet wird (annahme(…) entfällt in »schnell« samt Aufruf)
+Soll || (b | Bool)
+{
+    annahme(b).
+}
+
+Nahe || (a | D32; b | D32; eps | D32) -> Bool
+{
+    ergo Abs(a - b) <= eps.
+}
+
+Fläche || (ui | *Wieland; id | Kennung) -> Rechteck
+{
+    weiche ui/Vorbild(id)
+    {
+        /Etwas(r) => { ergo r. }
+        /Nichts => { ergo {}. }
+    }
+    unerreichbar.
+}
+
+##* Ob die Kennung im vorigen Einzelbild aufgebaut wurde und Eingaben bekam (Vorbild behält Rechtecke länger)
+Da || (ui | *Wieland; id | Kennung) -> Bool
+{
+    für i | 0..ui/treffer_vorher/länge
+    {
+        wenn ui/treffer_vorher[N64(i)]/kennung == id { ergo wahr. }
+    }
+    ergo unwahr.
+}
+
+KlickAuf || (ui | *Wieland; r | Rechteck)
+{
+    KlickBei(ui; r/x + r/breite * 0,5; r/y + r/höhe * 0,5).
+}
+
+KlickBei || (ui | *Wieland; x | D32; y | D32)
+{
+    ui/MausBewegt(x; y).
+    ui/MausTaste(/Links; wahr; x; y).
+    ui/MausTaste(/Links; unwahr; x; y).
+}
+
+Drücke || (ui | *Wieland; t | Taste)
+{
+    ui/TasteGedrückt({ /taste = t }).
+}
+
+## ---------------------------------------------------------------------------
+## Klappbereich, Akkordeon und Skelett
+## ---------------------------------------------------------------------------
+
+Klappwerte || schablone
+{
+    erweitert | Bool.
+    akkordeon | G32.
+    skelett | Bool.
+    ##* Zeitschritt je Einzelbild (0: 16 ms)
+    delta | D32.
+}
+
+KlappBild || (ui | *Wieland; w | *Klappwerte)
+{
+    delta | D32 = w/delta.
+    wenn delta <= 0,0 { delta = 0,016. }
+    mit ui/Einzelbild(BREITE; HÖHE; 1,0; delta)
+    {
+        mit ui/Spalte({ /breite = /Füllen; /innenabstand = 8,0 })
+        {
+            mit ui/Klappbereich(»Erweitert«; &w/erweitert)
+            {
+                ui/Knopf(»Im Bereich«).
+                ui/Text(»Eine zweite Zeile«).
+            }
+            mit ui/Akkordeon(»Versand«; &w/akkordeon; 0) { ui/Knopf(»Versandknopf«). }
+            mit ui/Akkordeon(»Zahlung«; &w/akkordeon; 1) { ui/Knopf(»Zahlungsknopf«). }
+            wenn w/skelett
+            {
+                ui/Skelett(/Prozent(60,0); 12,0).
+                mit g |= ui/Skelettgruppe(»lädt«; { /art = /Gerastert })
+                {
+                    g/Platzhalter(/Punkt(32,0); 32,0).
+                    g/Platzhalter(/Füllen; 10,0).
+                }
+            }
+        }
+    }
+}
+
+KlappPrüfen || (ui | *Wieland)
+{
+    w | Klappwerte = { /akkordeon = 0 }.
+    KlappBild(ui; &w).
+    KlappBild(ui; &w).
+    kid | Kennung = ui/Kennung(»Erweitert«).
+    innen | Kennung = ui/Kennung(»Im Bereich«).
+    Soll(¬Da(ui; innen)).
+    k | Rechteck = Fläche(ui; kid).
+    v | Rechteck = Fläche(ui; ui/Kennung(»Versand«)).
+    ## geschlossen: der nächste Kopf folgt nach Kopf und Trennlinie
+    Soll(Nahe(v/y; k/y + k/höhe + 1,0; 0,01)).
+    ## ein Klick öffnet; der Inhalt schiebt den nächsten Kopf hinunter
+    KlickAuf(ui; k).
+    KlappBild(ui; &w).
+    KlappBild(ui; &w).
+    Soll(w/erweitert ∧ Da(ui; innen)).
+    i | Rechteck = Fläche(ui; ui/KennungAus(kid; »inhalt«)).
+    v = Fläche(ui; ui/Kennung(»Versand«)).
+    Soll(i/höhe > 40,0 ∧ Nahe(v/y; i/y + i/höhe + 1,0; 0,01)).
+    ## mit Bewegung wächst die Höhe: nach einem Einzelbild ist der Bereich erst teilweise offen
+    ui/palette/SetzeReduzierteBewegung(unwahr).
+    KlickAuf(ui; k).
+    KlappBild(ui; &w).
+    w/delta = 0,1.
+    für 0..4 KlappBild(ui; &w).
+    w/delta = 0,0.
+    Soll(¬w/erweitert ∧ ¬Da(ui; innen)).
+    KlickAuf(ui; k).
+    KlappBild(ui; &w).
+    KlappBild(ui; &w).
+    v2 | Rechteck = Fläche(ui; ui/Kennung(»Versand«)).
+    Soll(v2/y > k/y + k/höhe + 2,0 ∧ v2/y < v/y - 1,0).
+    w/delta = 0,1.
+    für 0..4 KlappBild(ui; &w).
+    w/delta = 0,0.
+    v2 = Fläche(ui; ui/Kennung(»Versand«)).
+    Soll(Nahe(v2/y; v/y; 0,01)).
+    ui/palette/SetzeReduzierteBewegung(wahr).
+    ## Tastatur: Eingabe schaltet den fokussierten Kopf
+    ui/FordereFokus(kid).
+    Drücke(ui; /Eingabe).
+    KlappBild(ui; &w).
+    Soll(¬w/erweitert).
+
+    ## Akkordeon: höchstens einer offen, der offene schließt beim Klick
+    KlappBild(ui; &w).
+    KlappBild(ui; &w).
+    Soll(Da(ui; ui/Kennung(»Versandknopf«)) ∧ ¬Da(ui; ui/Kennung(»Zahlungsknopf«))).
+    KlickAuf(ui; Fläche(ui; ui/Kennung(»Zahlung«))).
+    KlappBild(ui; &w).
+    KlappBild(ui; &w).
+    Soll(w/akkordeon == 1 ∧ Da(ui; ui/Kennung(»Zahlungsknopf«)) ∧ ¬Da(ui; ui/Kennung(»Versandknopf«))).
+    KlickAuf(ui; Fläche(ui; ui/Kennung(»Zahlung«))).
+    KlappBild(ui; &w).
+    Soll(w/akkordeon == -1).
+
+    ## Skelett: mit Bewegung weckt der Glanz zwanzigmal je Sekunde, bei reduzierter Bewegung gar nicht
+    w/skelett = wahr.
+    KlappBild(ui; &w).
+    KlappBild(ui; &w).
+    Soll(ui/wünsche/weck_in < 0,0).
+    g | Rechteck = Fläche(ui; ui/Kennung(»lädt«)).
+    Soll(g/breite > 100,0 ∧ Nahe(g/höhe; 32,0 + 8,0 + 10,0; 0,01)).
+    ui/palette/SetzeReduzierteBewegung(unwahr).
+    KlappBild(ui; &w).
+    KlappBild(ui; &w).
+    Soll(Nahe(ui/wünsche/weck_in; 0,05; 0,001)).
+    ui/palette/SetzeReduzierteBewegung(wahr).
+    w/skelett = unwahr.
+}
+
+## ---------------------------------------------------------------------------
+## Tour
+## ---------------------------------------------------------------------------
+
+Tourwerte || schablone
+{
+    schritt | G32.
+    erg | TourErgebnis.
+    gedrückt, dahinter | Bool.
+}
+
+TourBild || (ui | *Wieland; w | *Tourwerte)
+{
+    w/gedrückt = unwahr.
+    w/dahinter = unwahr.
+    mit ui/Einzelbild(BREITE; HÖHE; 1,0; 0,016)
+    {
+        schritte | [3]TourSchritt = {
+            { /ziel = ui/Kennung(»Ziel«); /titel = »Das Ziel«; /text = »Hier geht es los.« };
+            { /titel = »In der Mitte«; /text = »Ohne Ziel steht die Karte mitten im Fenster.« };
+            { /ziel = ui/Kennung(»Dahinter«); /titel = »Zum Schluss«; /platz = /Oben }
+        }.
+        mit ui/Spalte({ /quer = /Anfang; /innenabstand = 16,0; /abstand = 120,0 })
+        {
+            w/gedrückt = ui/Knopf(»Ziel«).
+            w/dahinter = ui/Knopf(»Dahinter«).
+        }
+        w/erg = ui/Tour(»tour«; schritte; &w/schritt).
+    }
+}
+
+TourPrüfen || (ui | *Wieland)
+{
+    w | Tourwerte = { /schritt = -1 }.
+    TourBild(ui; &w).
+    TourBild(ui; &w).
+    tid | Kennung = ui/Kennung(»tour«).
+    Soll(¬Da(ui; tid) ∧ w/erg == /Keins).
+    w/schritt = 0.
+    TourBild(ui; &w).
+    TourBild(ui; &w).
+    Soll(Da(ui; tid)).
+    ## die Aussparung liegt über dem Ziel (6 Punkte Rand), die Karte darunter
+    z | Rechteck = Fläche(ui; ui/Kennung(»Ziel«)).
+    karte | Rechteck = Fläche(ui; tid).
+    oben | Rechteck = Fläche(ui; ui/KennungAus(tid; »dunkel0«)).
+    Soll(Nahe(oben/höhe; z/y - 6,0; 0,01) ∧ karte/y >= z/y + z/höhe + 6,0).
+    ## das Ziel bleibt bedienbar, ein Klick ins Dunkel trifft nichts dahinter
+    KlickAuf(ui; z).
+    TourBild(ui; &w).
+    Soll(w/gedrückt ∧ w/schritt == 0).
+    KlickAuf(ui; Fläche(ui; ui/Kennung(»Dahinter«))).
+    TourBild(ui; &w).
+    Soll(¬w/dahinter ∧ w/schritt == 0).
+    ## Rechts geht weiter; ohne Ziel steht die Karte in der Mitte
+    Drücke(ui; /Rechts).
+    TourBild(ui; &w).
+    Soll(w/erg == /Weiter ∧ w/schritt == 1).
+    TourBild(ui; &w).
+    karte = Fläche(ui; tid).
+    Soll(Nahe(karte/x + karte/breite * 0,5; BREITE * 0,5; 0,5) ∧ Nahe(karte/y + karte/höhe * 0,5; HÖHE * 0,5; 0,5)).
+    ## Links zurück, dann zweimal weiter (mit dem Knopf) und auf dem letzten Schritt Fertig
+    Drücke(ui; /Links).
+    TourBild(ui; &w).
+    Soll(w/erg == /Zurück ∧ w/schritt == 0).
+    TourBild(ui; &w).
+    knopf_weiter | Kennung = 0.
+    mit ui/Kennungsbereich(»tour«) { knopf_weiter = ui/Kennung(»Weiter###weiter«). }
+    KlickAuf(ui; Fläche(ui; knopf_weiter)).
+    TourBild(ui; &w).
+    TourBild(ui; &w).
+    Soll(w/schritt == 1).
+    Drücke(ui; /Eingabe).
+    TourBild(ui; &w).
+    TourBild(ui; &w).
+    Soll(w/schritt == 2).
+    ## die Karte steht über dem Ziel des letzten Schritts
+    karte = Fläche(ui; tid).
+    z = Fläche(ui; ui/Kennung(»Dahinter«)).
+    Soll(karte/y + karte/höhe <= z/y - 6,0).
+    KlickAuf(ui; Fläche(ui; knopf_weiter)).
+    TourBild(ui; &w).
+    Soll(w/erg == /Fertig ∧ w/schritt == -1).
+    TourBild(ui; &w).
+    Soll(¬Da(ui; tid) ∧ w/erg == /Keins).
+    ## Escape bricht ab
+    w/schritt = 1.
+    TourBild(ui; &w).
+    Drücke(ui; /Escape).
+    TourBild(ui; &w).
+    Soll(w/erg == /Abgebrochen ∧ w/schritt == -1).
+}
+
+Ausführen || () -> G32
+{
+    einheit | Softwaregrafikeinheit = Softwaregrafikeinheit/Neu().
+    final einheit/Freigeben().
+    satz; f |= Schriftsatz/Neu(&einheit).
+    annahme(f == /KeinFehler).
+    final satz/Freigeben().
+    satz/seitengröße = 64.
+    ui; g |= Wieland/Neu().
+    annahme(g == /KeinFehler).
+    final ui/Freigeben().
+    ui/SetzeSchriften(&satz).
+    ui/palette/SetzeReduzierteBewegung(wahr).
+
+    KlappPrüfen(&ui).
+    TourPrüfen(&ui).
+    #ausgabe 1618
+    ergo 0.
+}

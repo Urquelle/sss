@@ -1,11 +1,15 @@
-## Beispielprogramm: std/wieland — die Galerie der erweiterten Eingaben und Wähler (Ausbaustufe 2)
+## Beispielprogramm: std/wieland — die Galerie der Ausbaustufen 2 und 3
 ## Aufruf: e/sss d/beispiel_wieland_galerie.sss
 ## Nativ:  e/sss --backend x64 -o e/beispiel_wieland_galerie.exe d/beispiel_wieland_galerie.sss
 ##
-## Drei Register zeigen alle Komponenten der Ausbaustufe 2, jede mit dem Wert darunter, den sie gerade meldet:
+## Fünf Register zeigen alle Komponenten der Ausbaustufen 2 und 3, jede mit dem Wert darunter, den sie gerade meldet:
 ##   »Eingaben«  Textbereich, Zahlenfeld, Währungsfeld, Schlagwortfeld, Einmalcode
 ##   »Auswahl«   Kombifeld, Mehrfachauswahl, Datums-, Zeitraum-, Zeit-, Farb- und Emojiwähler
 ##   »Regler«    Drehregler, Fader, Bewertung, Kürzelrekorder, Ablagefläche (Dateien aufs Fenster ziehen)
+##   »Navigation«     Brotkrumen, Dokumentregister, Werkzeugleiste, Seitenleiste und Statusleiste in einer Karte
+##   »Einblendungen«  Menüknopf, Kontextmenü, Aufklappfenster, Schublade, Klappbereich, Akkordeon, Skelett,
+##                    Befehlspalette (auch Strg+K) und Tour
+## Über allem steht eine Menüleiste (F10 setzt die Tastatur darauf).
 ## Das Register »Einstellungen« wechselt zwischen Hell und Dunkel. Fenster gibt es unter Windows und unter Linux mit X11.
 
 #lade "std/wieland.sss"
@@ -13,7 +17,7 @@
 ##* Alles, was die Galerie sich merkt; die Komponenten ändern es direkt
 Galerie || schablone
 {
-    ## Register: 0 Eingaben, 1 Auswahl, 2 Regler, 3 Einstellungen
+    ## Register: 0 Eingaben, 1 Auswahl, 2 Regler, 3 Navigation, 4 Einblendungen, 5 Einstellungen
     seite | G32.
     modus | G32.
 
@@ -43,6 +47,20 @@ Galerie || schablone
     dateien | N64.
     ## heute, vom System (das Modul kennt keine Uhr)
     heute | Datum.
+
+    ## Navigation
+    pfad | G32.
+    tabs | Liste[DokumentTab].
+    tab | G32.
+    tab_meldung | Textwirt.
+    nav | G32.
+    schmal, fett, kursiv | Bool.
+    werkzeug | Textwirt.
+
+    ## Einblendungen
+    aktion | Textwirt.
+    filter, nur_offene, schublade, palette, erweitert | Bool.
+    akkordeon, tour | G32.
 }
 
 impl Galerie
@@ -65,6 +83,16 @@ impl Galerie
         g/lautstärke = 35,0.
         g/sterne = 3,0.
         g/heute = DatumVonUnixSekunden(Zeitpunkt/Jetzt()/UnixSekunden()).
+        g/tabs = Liste[DokumentTab]/Neu().
+        g/tabs/Anhängen({ /titel = »README.md«; /symbol = /Etwas(/Textdatei) }).
+        g/tabs/Anhängen({ /titel = »haupt.sss«; /symbol = /Etwas(/Code); /geändert = wahr }).
+        g/tabs/Anhängen({ /titel = »kern.sss«; /symbol = /Etwas(/Code) }).
+        g/tabs/Anhängen({ /titel = »notizen.txt«; /symbol = /Etwas(/Textdatei) }).
+        g/tab_meldung = Textwirt/Neu().
+        g/werkzeug = Textwirt/Neu().
+        g/aktion = Textwirt/Neu().
+        g/akkordeon = 0.
+        g/tour = -1.
         ergo g.
     }
 
@@ -76,6 +104,10 @@ impl Galerie
         ego/stadt/Freigeben().
         ego/emoji/Freigeben().
         ego/datei/Freigeben().
+        ego/tabs/Freigeben().
+        ego/tab_meldung/Freigeben().
+        ego/werkzeug/Freigeben().
+        ego/aktion/Freigeben().
     }
 }
 
@@ -229,30 +261,226 @@ EinstellungenSeite || (ui | *Wieland; g | *Galerie)
     ui/Hinweiskasten(/Info; »Alles bleibt erhalten«; »Die Werte der anderen Register gehen beim Wechsel nicht verloren.«).
 }
 
+##* Setzt den Text, den eine Seite unter ihre Komponenten schreibt
+Melde || (w | *Textwirt; text | Text)
+{
+    w/Leeren().
+    w/AnhängenText(text).
+}
+
+NavigationSeite || (ui | *Wieland; g | *Galerie)
+{
+    Titel(ui; »Brotkrumen«).
+    pfad | [4]Text = { »Start«; »Projekte«; »Wieland«; »Galerie« }.
+    stufe | G32 = ui/Brotkrumen(»pfad«; pfad).
+    wenn stufe >= 0 { g/pfad = stufe. }
+    ui/Nebentext(TextFormat(ui; »Zuletzt angeklickte Stufe: {}«; g/pfad)).
+
+    Titel(ui; »Dokumentregister«).
+    r | DokumentErgebnis = ui/Dokumentregister(»dokumente«; g/tabs/Sicht(); &g/tab; { /kürzel = wahr }).
+    wenn r/von >= 0
+    {
+        t | DokumentTab = g/tabs/Entfernen(N64(r/von)).
+        g/tabs/Einfügen(N64(r/nach); t).
+        Melde(&g/tab_meldung; TextFormat(ui; »Verschoben von {} nach {}«; r/von; r/nach)).
+    }
+    wenn r/schließen >= 0
+    {
+        Melde(&g/tab_meldung; TextFormat(ui; »Schließen gewünscht: {}«; g/tabs[N64(r/schließen)]/titel)).
+        wenn g/tabs/länge > 1
+        {
+            g/tabs/Entfernen(N64(r/schließen)).
+            wenn N64(g/tab) >= g/tabs/länge { g/tab = G32(g/tabs/länge) - 1. }
+        }
+    }
+    ui/Nebentext(TextFormat(ui; »Aktiv: {}. {}«; g/tabs[N64(g/tab)]/titel; g/tab_meldung/AlsText())).
+
+    Titel(ui; »Werkzeugleiste, Seitenleiste und Statusleiste«).
+    mit ui/Karte({ /breite = /Punkt(520,0); /höhe = /Punkt(300,0); /innenabstand = 1,0; /abstand = 0,0; /beschneiden = wahr })
+    {
+        mit w |= ui/Werkzeugleiste(»werkzeuge«)
+        {
+            wenn w/Knopf(»Neu«; /Plus; { /kürzel = »Strg+N« }) { Melde(&g/werkzeug; »Neu«). }
+            wenn w/Knopf(»Speichern«; /Speichern; { /kürzel = »Strg+S« }) { Melde(&g/werkzeug; »Gespeichert«). }
+            w/Trenner().
+            wenn w/Umschalter(»Fett«; /Fett; &g/fett) { Melde(&g/werkzeug; »Fett umgeschaltet«). }
+            wenn w/Umschalter(»Kursiv«; /Kursiv; &g/kursiv) { Melde(&g/werkzeug; »Kursiv umgeschaltet«). }
+            w/Trenner().
+            w/Dehner().
+            wenn w/Knopf(»Vorschau«; /Abspielen; { /beschriftet = wahr }) { Melde(&g/werkzeug; »Vorschau«). }
+        }
+        mit ui/Zeile({ /breite = /Füllen; /höhe = /Füllen; /quer = /Dehnen })
+        {
+            mit s |= ui/Seitenleiste(»navigation«; { /breite = 180,0; /schmal = g/schmal })
+            {
+                s/Abschnitt(»Arbeitsbereich«).
+                wenn s/Eintrag(»Eingang«; { /symbol = /Etwas(/Eingang); /abzeichen = »12«; /gewählt = g/nav == 0 }) { g/nav = 0. }
+                wenn s/Eintrag(»Projekte«; { /symbol = /Etwas(/Ordner); /gewählt = g/nav == 1 }) { g/nav = 1. }
+                wenn s/Eintrag(»Archiv«; { /symbol = /Etwas(/Archiv); /gewählt = g/nav == 2 }) { g/nav = 2. }
+                wenn s/Eintrag(»Gesperrt«; { /symbol = /Etwas(/Schloss); /deaktiviert = wahr }) { g/nav = 3. }
+            }
+            mit ui/Spalte({ /breite = /Füllen; /innenabstand = 12,0; /abstand = 8,0 })
+            {
+                namen | [3]Text = { »Eingang«; »Projekte«; »Archiv« }.
+                ui/Text(namen[N64(g/nav)]; { /rolle = /Mittel }).
+                ui/Schalter(»Schmale Seitenleiste«; &g/schmal).
+                ui/Nebentext(TextFormat(ui; »Werkzeug: {}«; g/werkzeug/AlsText())).
+                ui/Nebentext(»Schmaler gezogen wandern die Werkzeuge ins Menü mit den drei Punkten.«).
+            }
+        }
+        mit s |= ui/Statusleiste(»status«)
+        {
+            s/Text(»Bereit«; { /symbol = /Etwas(/Haken); /art = /Erfolg }).
+            s/Fortschritt(0,0; »Indizieren«; /Unbestimmt).
+            s/Dehner().
+            wenn s/Eintrag(TextFormat(ui; »{} Dokumente###anzahl«; g/tabs/länge)) { Melde(&g/werkzeug; »Statusleiste angeklickt«). }
+        }
+    }
+}
+
+EinblendungenSeite || (ui | *Wieland; g | *Galerie)
+{
+    Titel(ui; »Menüknopf, Aufklappfenster, Schublade, Befehlspalette und Tour«).
+    mit ui/Zeile({ /abstand = 8,0; /quer = /Mitte })
+    {
+        mit m |= ui/Menüknopf(»Optionen«; { /symbol = /Etwas(/Einstellungen) })
+        {
+            m/Abschnitt(»Projekt«).
+            wenn m/Eintrag(»Umbenennen«; { /symbol = /Etwas(/Stift); /kürzel = »F2« }) { Melde(&g/aktion; »Umbenennen«). }
+            wenn m/Eintrag(»Gesperrt«; { /deaktiviert = wahr }) { Melde(&g/aktion; »Gesperrt«). }
+            m/Trenner().
+            wenn m/Eintrag(»Löschen«; { /symbol = /Etwas(/Papierkorb); /gefahr = wahr }) { Melde(&g/aktion; »Löschen«). }
+        }
+        wenn ui/Knopf(»Filter«; { /symbol = /Etwas(/Filter) }) { g/filter = ¬g/filter. }
+        mit ui/Aufklappfenster(ui/Kennung(»Filter«); &g/filter; { /breite = 240,0 })
+        {
+            ui/Text(»Filter«; { /rolle = /Mittel }).
+            ui/Kontrollkästchen(»Nur offene«; &g/nur_offene).
+            wenn ui/Knopf(»Anwenden«; { /art = /Primär; /größe = /Klein }) { g/filter = unwahr. Melde(&g/aktion; »Filter angewandt«). }
+        }
+        wenn ui/Knopf(»Schublade«) { g/schublade = wahr. }
+        wenn ui/Knopf(»Befehle (Strg+K)##befehle«) { g/palette = wahr. }
+        wenn ui/Knopf(»Tour«; { /art = /Geist; /symbol = /Etwas(/Kompass) }) { g/tour = 0. }
+    }
+    ui/Nebentext(TextFormat(ui; »Zuletzt: {}«; g/aktion/AlsText())).
+
+    Titel(ui; »Kontextmenü«).
+    mit ui/Karte({ /kennung = ui/Kennung(»karte«); /interaktiv = wahr; /breite = /Punkt(360,0); /abstand = 4,0 })
+    {
+        ui/Text(»Einkaufsliste«; { /rolle = /Mittel }).
+        ui/Nebentext(»Rechtsklick (oder Umschalt+F10) öffnet das Kontextmenü.«).
+    }
+    mit m |= ui/Kontextmenü(ui/Kennung(»karte«))
+    {
+        wenn m/Eintrag(»Kopieren«; { /symbol = /Etwas(/Kopieren) }) { Melde(&g/aktion; »Kopiert«). }
+        wenn m/Eintrag(»Teilen«; { /symbol = /Etwas(/Teilen) }) { Melde(&g/aktion; »Geteilt«). }
+    }
+
+    Titel(ui; »Klappbereich und Akkordeon«).
+    mit ui/Spalte({ /breite = /Punkt(420,0) })
+    {
+        mit ui/Klappbereich(»Erweitert##erweitert«; &g/erweitert)
+        {
+            ui/Text(»Der Inhalt eines Klappbereichs darf beliebig hoch sein; die Höhe gleitet.«).
+        }
+        mit ui/Akkordeon(»Versand«; &g/akkordeon; 0) { ui/Text(»Innerhalb von zwei Tagen.«). }
+        mit ui/Akkordeon(»Zahlung«; &g/akkordeon; 1) { ui/Text(»Rechnung oder Karte.«). }
+        mit ui/Akkordeon(»Rückgabe«; &g/akkordeon; 2) { ui/Text(»Dreißig Tage lang.«). }
+    }
+
+    Titel(ui; »Skelett«).
+    mit g2 |= ui/Skelettgruppe(»lädt«; { /breite = /Punkt(360,0) })
+    {
+        mit ui/Zeile({ /breite = /Füllen; /abstand = 12,0; /quer = /Mitte })
+        {
+            g2/Platzhalter(/Punkt(36,0); 36,0).
+            mit ui/Spalte({ /breite = /Füllen; /abstand = 8,0 })
+            {
+                g2/Platzhalter(/Prozent(60,0); 10,0).
+                g2/Platzhalter(/Prozent(40,0); 10,0).
+            }
+        }
+        g2/Platzhalter(/Füllen; 10,0).
+    }
+}
+
+##* Was über allem schwebt: Befehlspalette, Schublade und Tour
+Überlagerungen || (ui | *Wieland; g | *Galerie)
+{
+    wenn ui/NimmKürzel({ /taste = /K; /strg = wahr }) { g/palette = wahr. }
+    befehle | [4]Befehl = {
+        { /titel = »Zu den Einblendungen«; /symbol = /Etwas(/Ebenen); /gruppe = »Gehe zu« };
+        { /titel = »Zur Navigation«; /symbol = /Etwas(/Kompass); /gruppe = »Gehe zu« };
+        { /titel = »Schublade öffnen«; /symbol = /Etwas(/SeitenleisteLinks); /gruppe = »Aktionen« };
+        { /titel = »Tour starten«; /symbol = /Etwas(/Flagge); /gruppe = »Aktionen« }
+    }.
+    weiche ui/Befehlspalette(»befehle«; &g/palette; befehle)
+    {
+        0 => { g/seite = 4. }
+        1 => { g/seite = 3. }
+        2 => { g/schublade = wahr. }
+        3 => { g/tour = 0. }
+        sonst => {}
+    }
+    mit ui/Schublade(»Details##schublade«; &g/schublade; { /beschreibung = »Fährt vom rechten Rand herein« })
+    {
+        ui/Text(»Escape, das Kreuz oder ein Klick auf den Schleier schließen sie.«).
+    }
+    schritte | [3]TourSchritt = {
+        { /ziel = ui/Kennung(»Ansicht##seite«); /titel = »Register«; /text = »Hier wechselst du zwischen den Seiten der Galerie.« };
+        { /ziel = ui/Kennung(»hauptmenü«); /titel = »Menüleiste«; /text = »F10 setzt die Tastatur auf die Leiste.« };
+        { /titel = »Fertig«; /text = »Strg+K öffnet jederzeit die Befehlspalette.« }
+    }.
+    wenn ui/Tour(»tour«; schritte; &g/tour) == /Fertig { Melde(&g/aktion; »Tour beendet«). }
+}
 ## ---------------------------------------------------------------------------
 ## Ein Einzelbild
 ## ---------------------------------------------------------------------------
 
 Bauen || (ui | *Wieland; g | *Galerie)
 {
-    mit ui/Spalte({ /breite = /Füllen; /höhe = /Füllen; /innenabstand = 20,0; /abstand = 12,0; /quer = /Dehnen })
+    seiten | [6]Text = { »Eingaben«; »Auswahl«; »Regler«; »Navigation«; »Einblendungen«; »Einstellungen« }.
+    mit ui/Spalte({ /breite = /Füllen; /höhe = /Füllen; /quer = /Dehnen })
     {
-        ui/Überschrift(»Galerie«; 2).
-        titel | [4]Text = { »Eingaben«; »Auswahl«; »Regler«; »Einstellungen« }.
-        ui/Register(»Ansicht##seite«; titel; &g/seite).
-        mit ui/Scrollbereich(ui/Kennung(»Seite##scroll«); { /breite = /Füllen; /abstand = 10,0; /quer = /Anfang })
+        mit l |= ui/Menüleiste(»hauptmenü«)
         {
-            wenn g/seite == 0 { EingabenSeite(ui; g). }
-            wenn g/seite == 1 { AuswahlSeite(ui; g). }
-            wenn g/seite == 2 { ReglerSeite(ui; g). }
-            wenn g/seite == 3 { EinstellungenSeite(ui; g). }
+            mit m |= l/Menü(»Datei«)
+            {
+                wenn m/Eintrag(»Befehle …«; { /symbol = /Etwas(/Befehlstaste); /kürzel = »Strg+K« }) { g/palette = wahr. }
+            }
+            mit m |= l/Menü(»Ansicht«)
+            {
+                für i | 0..6
+                {
+                    wenn m/Eintrag(seiten[N64(i)]; { /angehakt = g/seite == G32(i) }) { g/seite = G32(i). }
+                }
+            }
+            mit m |= l/Menü(»Hilfe«)
+            {
+                wenn m/Eintrag(»Tour starten«; { /symbol = /Etwas(/Kompass) }) { g/tour = 0. }
+            }
+        }
+        mit ui/Spalte({ /breite = /Füllen; /höhe = /Füllen; /innenabstand = 20,0; /abstand = 12,0; /quer = /Dehnen })
+        {
+            ui/Überschrift(»Galerie«; 2).
+            ui/Register(»Ansicht##seite«; seiten; &g/seite).
+            mit ui/Scrollbereich(ui/Kennung(»Seite##scroll«); { /breite = /Füllen; /abstand = 10,0; /quer = /Anfang })
+            {
+                wenn g/seite == 0 { EingabenSeite(ui; g). }
+                wenn g/seite == 1 { AuswahlSeite(ui; g). }
+                wenn g/seite == 2 { ReglerSeite(ui; g). }
+                wenn g/seite == 3 { NavigationSeite(ui; g). }
+                wenn g/seite == 4 { EinblendungenSeite(ui; g). }
+                wenn g/seite == 5 { EinstellungenSeite(ui; g). }
+            }
         }
     }
+    Überlagerungen(ui; g).
 }
 
 Ausführen || () -> G32
 {
-    app; f |= WielandAnwendung/Neu({ /titel = »Wieland: Galerie«; /breite = 640; /höhe = 720 }).
+    app; f |= WielandAnwendung/Neu({ /titel = »Wieland: Galerie«; /breite = 760; /höhe = 720 }).
     wenn f/IstNio()
     {
         #ausgabe »Kein Fenster auf diesem Ziel.«

@@ -1,6 +1,6 @@
 # Konzept: Wieland — Sofortdarstellungs-GUI in reinem SSS (`std/wieland/`)
 
-**Status:** Konzipiert (abgestimmt via `/grill` am 2026-12-14); Stufe 1a (`sss-nlc.5`: Kern, Zustand, Eingabe, Anordnung, Palette) und Stufe 1b (`sss-nlc.6`: Zeichenliste, SDF-Shader, Text und Symbole) und Stufe 1c (`sss-nlc.7`: Basis-Komponenten) und Stufe 1d (`sss-nlc.8`: App-Schale, Headless-Tests, Beispiele) und Ausbaustufe 2 (`sss-nlc.9`: Erweiterte Eingaben und Wähler) umgesetzt  
+**Status:** Konzipiert (abgestimmt via `/grill` am 2026-12-14); Stufe 1a (`sss-nlc.5`: Kern, Zustand, Eingabe, Anordnung, Palette) und Stufe 1b (`sss-nlc.6`: Zeichenliste, SDF-Shader, Text und Symbole) und Stufe 1c (`sss-nlc.7`: Basis-Komponenten) und Stufe 1d (`sss-nlc.8`: App-Schale, Headless-Tests, Beispiele) und Ausbaustufe 2 (`sss-nlc.9`: Erweiterte Eingaben und Wähler) und Ausbaustufe 3 (`sss-nlc.10`: Overlays und Navigation) umgesetzt  
 **Verknüpftes Epic:** `sss-nlc` (Vorbedingungen `sss-nlc.1`–`sss-nlc.4`, Stufe 1 `sss-nlc.5`–`sss-nlc.8`, Ausbaustufen & Infrastruktur `sss-nlc.9`–`sss-nlc.18`)  
 **Baut auf auf:** [mit-block.md](mit-block.md), [stdlib.md](stdlib.md), [allocator-and-io.md](allocator-and-io.md), [contracts-impl-generics.md](contracts-impl-generics.md), [introspection.md](introspection.md)
 
@@ -90,10 +90,13 @@ d/std/wieland/
   eingabe.sss                   Ausbaustufe 2: Textbereich, Zahlen-/Währungsfeld, Schlagwortfeld, Einmalcode, Kombifeld, Mehrfachauswahl
   wähler.sss                    Ausbaustufe 2: Datum-, Zeitraum-, Zeit-, Farb- und Emoji-Wähler samt Kalenderrechnung
   regler.sss                    Ausbaustufe 2: Drehregler, Fader, Bewertung, Kürzelrekorder, Ablagefläche
+  menü.sss                      Ausbaustufe 3: Menüknopf, Kontextmenü, Menüleiste, Befehlspalette
+  navigation.sss                Ausbaustufe 3: Seitenleiste, Brotkrumen, Werkzeug- und Statusleiste, Dokumentregister
+  einblendung.sss               Ausbaustufe 3: Aufklappfenster, Schublade, Klappbereich/Akkordeon, Skelett, Tour
   anwendung.sss                 WielandAnwendung (Fenster + Grafikeinheit + Ereignis-/Weck-Schleife)
 ```
 
-Spätere Ausbaustufen ergänzen jeweils eigene Familien-Dateien (z. B. `navigation.sss`, `daten.sss`, `docking.sss`, `code.sss`, `diagramme.sss`, `werkzeuge.sss`, `leinwand.sss`, `gespraech.sss`), ohne den Kern aufzublähen.
+Spätere Ausbaustufen ergänzen jeweils eigene Familien-Dateien (z. B. `daten.sss`, `docking.sss`, `code.sss`, `diagramme.sss`, `werkzeuge.sss`, `leinwand.sss`, `gespraech.sss`), ohne den Kern aufzublähen.
 
 ---
 
@@ -270,7 +273,7 @@ Baut direkt auf `std/grafik/schrift.sss` (`Schrift`, `Schriftatlas`) auf:
   - Ohne Fenstersystem (WebAssembly, kein X-Server) entfällt der Fensterteil (`NichtUnterstützt`)
 - **Ausführbare Beispielprogramme:**
   - `d/beispiel_wieland_hallo.sss`: Minimales Einstiegsprogramm (Überschrift, Schalter, Knopf, Klickzähler); ohne Fenstersystem meldet es das und endet.
-  - `d/beispiel_wieland_galerie.sss`: Galerie aller Komponenten der Ausbaustufe 2 in drei Registern (Eingaben, Auswahl, Regler) plus Einstellungen; jede Komponente zeigt ihren gemeldeten Wert darunter (Windows, Linux mit X11).
+  - `d/beispiel_wieland_galerie.sss`: Galerie aller Komponenten der Ausbaustufen 2 und 3 in fünf Registern (Eingaben, Auswahl, Regler, Navigation, Einblendungen) plus Einstellungen, darüber eine Menüleiste, dazu Befehlspalette (Strg+K), Schublade und Tour; jede Komponente zeigt ihren gemeldeten Wert darunter (Windows, Linux mit X11).
   - `d/beispiel_wieland_aufgaben.sss`: Vollständige kleine Aufgaben-App (Textfeld, Filter-Segmentauswahl, Aufgabenliste im Scrollbereich, Kontrollkästchen, Lösch-Dialog, Meldungen, Register für Einstellungen mit Hell/Dunkel- & Akzent-Umschalter).
 
 ---
@@ -316,6 +319,51 @@ Siebzehn weitere Komponenten in drei Dateien, alle als Methoden von `Wieland` na
 
 ---
 
+## 9. Ausbaustufe 3: Overlays & Navigation (`sss-nlc.10`)
+
+Dreizehn Komponentenfamilien in drei Dateien, nach dem Vorbild von CUI (Menüs, App-Rahmen, Popover, Sheet, Command Palette, Sidebar, Breadcrumb, Toolbar, Status Bar, Document Tabs, Accordion, Skeleton Group, Guided Tour).
+
+| Komponente | Datei | Form | Kern |
+|---|---|---|---|
+| `Menüknopf` | `menü.sss` | `mit m \|= ui/Menüknopf(…) { … }` | Knopf mit modalem Menü darunter; Klick, Eingabe-, Leer- oder Runter-Taste öffnen |
+| `Kontextmenü` | `menü.sss` | `mit m \|= ui/Kontextmenü(ziel) { … }` | Modales Menü am Rechtsklick auf `ziel` (Platzierung `/Punkt`) oder bei Umschalt+F10 unter dem fokussierten Ziel |
+| `Menüleiste` | `menü.sss` | `mit l \|= ui/Menüleiste(…) { mit m \|= l/Menü(»Datei«) { … } }` | Nicht modal: ein Druck öffnet, Darüberfahren wechselt, solange ein Menü offen ist. F10 setzt die Tastatur auf die Leiste (Links/Rechts, Eingabe/Runter öffnen); im offenen Menü wechseln Links und Rechts zum Nachbarn |
+| Menüeinträge | `menü.sss` | `m/Eintrag`, `m/Trenner`, `m/Abschnitt` | `MenüeintragStil`: `symbol`, `kürzel` (nur Hinweis), `angehakt`, `gefahr`, `deaktiviert`; Hoch/Runter/Pos1/Ende überspringen gesperrte Einträge, Eingabe- oder Leertaste wählen |
+| `Befehlspalette` | `menü.sss` | `ui/Befehlspalette(…; &offen; befehle) -> G32` | Modal, oben in der Mitte, Suchfeld mit Fokus; unscharfe Suche (`Text/UnscharfeWertung`), Treffer nach Wertung (gleiche Wertung in Reihenfolge der Befehle), bei leerer Suche Gruppenüberschriften; Hoch/Runter, Eingabe, Klick, Escape, Klick daneben; der Fokus geht zurück |
+| `Seitenleiste` | `navigation.sss` | `mit s \|= ui/Seitenleiste(…) { s/Abschnitt(…). s/Eintrag(…) }` | Eine Hervorhebung gleitet (Feder) zum gewählten Eintrag; die Wahl hält das Programm (`/gewählt`). `schmal`: nur Symbole, Name als Kurzinfo |
+| `Brotkrumen` | `navigation.sss` | `ui/Brotkrumen(…; teile) -> G32` | Nummer der angeklickten Stufe oder -1; die letzte ist kein Verweis |
+| `Werkzeugleiste` | `navigation.sss` | `mit w \|= ui/Werkzeugleiste(…) { w/Knopf, w/Umschalter, w/Trenner, w/Dehner }` | Kleine Geist-Knöpfe mit Kurzinfo. Was nicht passt, wandert vom Ende her ins Menü »Mehr«; ein dort gewählter Teil meldet sich im nächsten Einzelbild (die Breite stammt aus dem vorigen) |
+| `Statusleiste` | `navigation.sss` | `mit s \|= ui/Statusleiste(…) { s/Text, s/Eintrag, s/Fortschritt, s/Dehner }` | 26 Punkte hoch, Linie oben; `Fortschrittsart` `/Bestimmt` oder `/Unbestimmt` (wandernder Abschnitt, steht bei reduzierter Bewegung still) |
+| `Dokumentregister` | `navigation.sss` | `ui/Dokumentregister(…; tabs; &aktiv; stil) -> DokumentErgebnis` | Klick wählt, Kreuz bittet ums Schließen, Ziehen verschiebt (Einfügemarke), Punkt für `geändert`; Tastatur am gewählten Tab (Links/Rechts, Pos1/Ende, Umschalt+Links/Rechts, Entfernen), mit `kürzel` Strg+Tab, Strg+Umschalt+Tab, Strg+Bild ab/auf und Strg+W überall. Die Liste bleibt dem Programm (`schließen`, `von`, `nach`) |
+| `Aufklappfenster` | `einblendung.sss` | `mit ui/Aufklappfenster(anker; &offen) { … }` | Nicht modal am Auslöser; Escape und ein Druck außerhalb von Fläche und Auslöser schließen |
+| `Schublade` | `einblendung.sss` | `mit ui/Schublade(…; &offen; { /seite = /Rechts }) { … }` | Fährt vom Rand (`Seite`) herein, modal mit Schleier, Kopf mit Titel, Kreuz und Beschreibung, scrollender Inhalt; der Block läuft auch beim Hinausfahren; Fokus geht zurück |
+| `Klappbereich`, `Akkordeon` | `einblendung.sss` | `mit ui/Klappbereich(…; &offen) { … }` | Höhe gleitet mit der natürlichen Höhe des Inhalts aus dem vorigen Einzelbild; `Akkordeon(…; &offen; dieser)` hält höchstens einen Abschnitt offen |
+| `Skelett`, `Skelettgruppe` | `einblendung.sss` | `ui/Skelett(breite; höhe)`, `mit g \|= ui/Skelettgruppe(…) { g/Platzhalter(…) }` | Gemeinsamer Glanz über die ganze Gruppe (Schatten-Band, beschnitten), `Skelettart` `/Fläche` oder `/Gerastert`; weckt 20-mal je Sekunde, bei reduzierter Bewegung ohne Glanz |
+| `Tour` | `einblendung.sss` | `ui/Tour(…; schritte; &schritt) -> TourErgebnis` | Vier dunkle Flächen um eine gleitende Aussparung über `ziel` schlucken Klicks, das Ziel bleibt bedienbar; Karte mit »2 von 3«, Titel, Text, Punkten, Zurück und Weiter/Fertig; Rechts/Eingabe, Links, Escape |
+
+### Gemeinsame Bausteine
+
+- **Rahmen mit Teilen:** `MenüRahmen`, `MenüleistenRahmen`, `SeitenleistenRahmen`, `WerkzeugleistenRahmen`, `StatusleistenRahmen` und `SkelettRahmen` sind `mit`-Rahmen; ihre Teile sind Methoden des gebundenen Rahmens. Zählungen liegen im Zustand, nicht im Rahmen.
+- **Menükern:** `MenüKasten(z; ort | MenüOrt)` übernimmt Tastatur, Schließen bei einem Druck daneben (`ausnahme` für den Auslöser nicht modaler Menüs, `neu` für den Druck des Öffnens) und den schwebenden Kasten; `MenüÖffnen(z; Öffnungsart)` hebt mit `/Tastatur` den ersten wählbaren Eintrag hervor. Ein offenes Menü nimmt dem Auslöser den Fokus (sonst bekäme dieser über `Bediene` die Eingabetaste) und `MenüFokusZurück` gibt ihn nach dem Schließen zurück. `Öffnung()` sagt, ob ein Klick von der Maus oder der Tastatur kam.
+- **Kürzel:** `Tastenkürzel` steht jetzt im Kern; `NimmKürzel({ /taste = /K; /strg = wahr })` nimmt eine Taste nur mit genau diesen Zusatztasten. Strg+Tab bewegt den Fokus nicht mehr, damit Komponenten es binden können.
+- **Anordnung:** `Platzierung/Fest` setzt eine schwebende Ebene genau an `anker`, ohne Drehen und ohne Begrenzung im Sichtfeld (die Schublade fährt so von außen herein).
+- **Leisten:** `Leistenlinie(Randlage)` malt die feine Linie zum Inhalt hin; Leisten haben keine eigene Fläche.
+- **Schalter statt Wahrheitswerten:** Parameter, die etwas umschalten, sind Varianten (`Öffnungsart`, `Randlage`, `Schaltstellung`, `Fortschrittsart`, `Klappstellung`, `Skelettart`) oder benannte Felder einer Stil-Schablone; `f(1; wahr)` sagt nicht, was `wahr` bewirkt (API-Regel, `sss-nlc.19` stellt die älteren Stufen um).
+
+### Qualitätssicherung
+
+- `t/stdlib/wieland_menue.sss` (Menüknopf, Kontextmenü, Menüleiste), `wieland_palette.sss` (Befehlspalette), `wieland_navigation.sss` (Seitenleiste, Brotkrumen, Werkzeug- und Statusleiste, Dokumentregister), `wieland_einblendung.sss` (Aufklappfenster, Schublade), `wieland_tour.sss` (Klappbereich, Akkordeon, Skelett, Tour) und `wieland_lecks_navigation.sss` (alles unter dem `Prüfwirt`, stationäres Einzelbild ohne Anforderung). Die Prüfungen laufen mit reduzierter Bewegung; die Animationsabschnitte schalten sie aus und gehen mit 100 ms je Einzelbild, damit jedes Programm unter der Schrittgrenze der VM bleibt. `Text/UnscharfeWertung` wird in `t/stdlib/text_modul.sss` geprüft.
+- `d/beispiel_wieland_navigation.sss`: eine Notiz-App mit allen Komponenten (Windows, Linux mit X11); die Galerie (`d/beispiel_wieland_galerie.sss`) zeigt sie zusätzlich in den Registern »Navigation« und »Einblendungen«.
+
+### Grenzen und Folgearbeit
+
+- Keine Untermenüs, keine Kurzbuchstaben (Alt+Buchstabe) in der Menüleiste und kein Alt allein für die Tastatur auf der Leiste (nur F10).
+- Das Dokumentregister scrollt nicht seitlich: viele Tabs werden schmaler (Auslassung); kein Mittelklick zum Schließen.
+- Menüs und Aufklappfenster erscheinen ohne Einblend-Animation; Schublade, Klappbereich und Tour bewegen sich.
+- Die Tour lässt den Tab-Fokus im Hintergrund zu (das Dunkel schluckt nur Zeiger-Eingaben).
+
+---
+
 ## 7. Roadmap der Ausbaustufen (Epic `sss-nlc`)
 
 Alle weiteren CUI-Komponentenfamilien und Infrastruktur-Ausbauten sind als eigenständige Tickets im Epic `sss-nlc` angelegt und bauen sauber auf Stufe 1 (`sss-nlc.8`) auf:
@@ -323,7 +371,7 @@ Alle weiteren CUI-Komponentenfamilien und Infrastruktur-Ausbauten sind als eigen
 | Ticket | Stufe / Bereich | Inhalt |
 |---|---|---|
 | `sss-nlc.9` | **Ausbaustufe 2: Erweiterte Eingaben & Wähler** (umgesetzt, siehe Abschnitt 8) | Textbereich, Zahlen-/Währungsfeld, Schlagwörter (Tags), Einmalcode (OTP), Kombifeld, Mehrfachauswahl, Datums-/Zeitraum-/Zeit-/Farb-/Emoji-Wähler, Drehregler (Knob) & Fader, Kürzel-Rekorder, Ablagefläche, Bewertung. |
-| `sss-nlc.10` | **Ausbaustufe 3: Overlays & Navigation** | Menüleiste, Kontextmenü, Popover, Schublade (Sheet/Drawer), Befehlspalette (unscharfe Suche), Seitenleiste, Brotkrumen, Werkzeugleiste, Statusleiste, Dokument-Register, Klappbereich/Akkordeon, Skelett-Platzhalter, Geführte Tour. |
+| `sss-nlc.10` | **Ausbaustufe 3: Overlays & Navigation** (umgesetzt, siehe Abschnitt 9) | Menüleiste, Kontextmenü, Popover, Schublade (Sheet/Drawer), Befehlspalette (unscharfe Suche), Seitenleiste, Brotkrumen, Werkzeugleiste, Statusleiste, Dokument-Register, Klappbereich/Akkordeon, Skelett-Platzhalter, Geführte Tour. |
 | `sss-nlc.11` | **Ausbaustufe 4: Daten & Virtualisierung** | Virtuelle Liste (`mit v \|= VirtuelleListe(…) { … }`), sortierbare Tabelle, Datenraster (Data-Grid mit Filter/Sortierung/Spaltengröße/Auswahl), Baum, Baumtabelle, Pfadleiste, Dateibrowser (Öffnen-/Speichern-Dialog). |
 | `sss-nlc.12` | **Ausbaustufe 5: Docking & Planung** | Docking-Panels (Ziehen/Teilen/Stapeln + Layout-Serialisierung), Kanban-Tafel, Wochen-/Monatskalender, Gantt-Diagramm, Zeitleisten-Editor, Knoten- & Kurven-Editor. |
 | `sss-nlc.13` | **Ausbaustufe 6: Code- & Text-Werkzeuge** | Codeblock, Code-Editor, Diff-Ansicht, Markdown-Ansicht, JSON-Ansicht, Terminal, Log-Konsole, Hex-Ansicht. |

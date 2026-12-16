@@ -1,0 +1,237 @@
+## Prüfprogramm (t/stdlib_prüfungen.c): std/wieland, Ausbaustufe 3d (sss-nlc.10)
+## Aufklappfenster und Schublade, ohne Fenster.
+
+#lade "std/wieland.sss"
+#lade "std/grafik/software.sss"
+
+## ---------------------------------------------------------------------------
+## Hilfen
+## ---------------------------------------------------------------------------
+
+BREITE || 480,0.
+HÖHE || 360,0.
+
+##* Eine Prüfung, deren Ausdruck in jedem Modus ausgewertet wird (annahme(…) entfällt in »schnell« samt Aufruf)
+Soll || (b | Bool)
+{
+    annahme(b).
+}
+
+Nahe || (a | D32; b | D32; eps | D32) -> Bool
+{
+    ergo Abs(a - b) <= eps.
+}
+
+Fläche || (ui | *Wieland; id | Kennung) -> Rechteck
+{
+    weiche ui/Vorbild(id)
+    {
+        /Etwas(r) => { ergo r. }
+        /Nichts => { ergo {}. }
+    }
+    unerreichbar.
+}
+
+##* Ob die Kennung im vorigen Einzelbild aufgebaut wurde und Eingaben bekam (Vorbild behält Rechtecke länger)
+Da || (ui | *Wieland; id | Kennung) -> Bool
+{
+    für i | 0..ui/treffer_vorher/länge
+    {
+        wenn ui/treffer_vorher[N64(i)]/kennung == id { ergo wahr. }
+    }
+    ergo unwahr.
+}
+
+KlickAuf || (ui | *Wieland; r | Rechteck)
+{
+    KlickBei(ui; r/x + r/breite * 0,5; r/y + r/höhe * 0,5).
+}
+
+KlickBei || (ui | *Wieland; x | D32; y | D32)
+{
+    ui/MausBewegt(x; y).
+    ui/MausTaste(/Links; wahr; x; y).
+    ui/MausTaste(/Links; unwahr; x; y).
+}
+
+Drücke || (ui | *Wieland; t | Taste)
+{
+    ui/TasteGedrückt({ /taste = t }).
+}
+
+## ---------------------------------------------------------------------------
+## Aufklappfenster und Schublade
+## ---------------------------------------------------------------------------
+
+Werte || schablone
+{
+    aufklapp, schublade, innen, öffnen, anderes | Bool.
+    ##* Zeitschritt je Einzelbild (0: 16 ms)
+    delta | D32.
+    seite | Seite.
+}
+
+FensterBild || (ui | *Wieland; w | *Werte)
+{
+    w/innen = unwahr.
+    w/anderes = unwahr.
+    delta | D32 = w/delta.
+    wenn delta <= 0,0 { delta = 0,016. }
+    mit ui/Einzelbild(BREITE; HÖHE; 1,0; delta)
+    {
+        mit ui/Spalte({ /quer = /Anfang; /innenabstand = 8,0; /abstand = 8,0 })
+        {
+            wenn ui/Knopf(»Filter«) { w/aufklapp = ¬w/aufklapp. }
+            mit ui/Aufklappfenster(ui/Kennung(»Filter«); &w/aufklapp; { /breite = 200,0 })
+            {
+                w/innen = ui/Knopf(»Anwenden«).
+            }
+            w/öffnen = ui/Knopf(»Schublade«).
+            wenn w/öffnen { w/schublade = wahr. }
+            w/anderes = ui/Knopf(»Anderes«).
+        }
+        mit ui/Schublade(»Details«; &w/schublade; { /seite = w/seite; /beschreibung = »Mehr zum Eintrag« })
+        {
+            ui/Text(»Inhalt der Schublade«).
+        }
+    }
+}
+
+AufklappPrüfen || (ui | *Wieland)
+{
+    w | Werte = {}.
+    FensterBild(ui; &w).
+    FensterBild(ui; &w).
+    fid | Kennung = ui/Kennung(»Filter«).
+    pid | Kennung = ui/KennungAus(fid; »aufklapp«).
+    f | Rechteck = Fläche(ui; fid).
+    ## der Auslöser öffnet, das Fenster steht darunter
+    KlickAuf(ui; f).
+    FensterBild(ui; &w).
+    FensterBild(ui; &w).
+    Soll(w/aufklapp ∧ Da(ui; pid)).
+    p | Rechteck = Fläche(ui; pid).
+    Soll(p/y >= f/y + f/höhe ∧ p/breite == 200,0).
+    ## was drinnen steht, ist bedienbar
+    KlickAuf(ui; Fläche(ui; ui/Kennung(»Anwenden«))).
+    FensterBild(ui; &w).
+    Soll(w/innen ∧ w/aufklapp).
+    ## der Auslöser schließt wieder (ein Druck auf ihn zählt nicht als »daneben«)
+    KlickAuf(ui; f).
+    FensterBild(ui; &w).
+    FensterBild(ui; &w).
+    Soll(¬w/aufklapp ∧ ¬Da(ui; pid)).
+    ## nicht modal: ein Klick daneben schließt und trifft trotzdem
+    KlickAuf(ui; f).
+    FensterBild(ui; &w).
+    FensterBild(ui; &w).
+    Soll(w/aufklapp).
+    KlickAuf(ui; Fläche(ui; ui/Kennung(»Anderes«))).
+    FensterBild(ui; &w).
+    Soll(¬w/aufklapp ∧ w/anderes).
+    ## Escape schließt und gibt den Fokus an den Auslöser
+    w/aufklapp = wahr.
+    FensterBild(ui; &w).
+    FensterBild(ui; &w).
+    Drücke(ui; /Escape).
+    FensterBild(ui; &w).
+    Soll(¬w/aufklapp ∧ ui/HatFokus(fid)).
+}
+
+SchubladePrüfen || (ui | *Wieland)
+{
+    w | Werte = {}.
+    FensterBild(ui; &w).
+    FensterBild(ui; &w).
+    sid | Kennung = ui/Kennung(»Details«).
+    öffner | Kennung = ui/Kennung(»Schublade«).
+    ## rechts, 400 Punkte breit, über die ganze Höhe (reduzierte Bewegung: sofort am Ziel)
+    ui/FordereFokus(öffner).
+    Drücke(ui; /Eingabe).
+    FensterBild(ui; &w).
+    FensterBild(ui; &w).
+    Soll(w/schublade ∧ Da(ui; sid)).
+    s | Rechteck = Fläche(ui; sid).
+    Soll(s/x == BREITE - 400,0 ∧ s/breite == 400,0 ∧ s/y == 0,0 ∧ s/höhe == HÖHE).
+    ## modal: ein Klick auf den Schleier schließt und trifft nichts dahinter; der Fokus geht zurück
+    KlickAuf(ui; Fläche(ui; ui/Kennung(»Anderes«))).
+    FensterBild(ui; &w).
+    Soll(¬w/schublade ∧ ¬w/anderes).
+    FensterBild(ui; &w).
+    Soll(¬Da(ui; sid) ∧ ui/HatFokus(öffner)).
+    ## das Kreuz schließt, Escape auch
+    w/schublade = wahr.
+    FensterBild(ui; &w).
+    FensterBild(ui; &w).
+    KlickAuf(ui; Fläche(ui; ui/KennungAus(sid; »schließen«))).
+    FensterBild(ui; &w).
+    Soll(¬w/schublade).
+    w/schublade = wahr.
+    FensterBild(ui; &w).
+    FensterBild(ui; &w).
+    Drücke(ui; /Escape).
+    FensterBild(ui; &w).
+    Soll(¬w/schublade).
+    ## links und unten
+    w/seite = /Links.
+    w/schublade = wahr.
+    FensterBild(ui; &w).
+    FensterBild(ui; &w).
+    s = Fläche(ui; sid).
+    Soll(s/x == 0,0 ∧ s/breite == 400,0).
+    w/schublade = unwahr.
+    w/seite = /Unten.
+    FensterBild(ui; &w).
+    w/schublade = wahr.
+    FensterBild(ui; &w).
+    FensterBild(ui; &w).
+    s = Fläche(ui; sid).
+    Soll(s/y == HÖHE - 320,0 ∧ s/höhe == 320,0 ∧ s/breite == BREITE).
+    ## mit Bewegung fährt sie herein: nach einem Einzelbild steht sie noch zwischen Rand und Ziel
+    w/schublade = unwahr.
+    FensterBild(ui; &w).
+    FensterBild(ui; &w).
+    w/seite = /Rechts.
+    ui/palette/SetzeReduzierteBewegung(unwahr).
+    w/schublade = wahr.
+    FensterBild(ui; &w).
+    FensterBild(ui; &w).
+    s = Fläche(ui; sid).
+    Soll(s/x > BREITE - 400,0 + 1,0 ∧ s/x < BREITE).
+    ## nach der Öffnungsdauer ist sie angekommen
+    w/delta = 0,1.
+    für 0..4 FensterBild(ui; &w).
+    w/delta = 0,0.
+    s = Fläche(ui; sid).
+    Soll(Nahe(s/x; BREITE - 400,0; 0,01)).
+    ## beim Schließen läuft der Block weiter, bis sie hinausgefahren ist
+    w/schublade = unwahr.
+    FensterBild(ui; &w).
+    FensterBild(ui; &w).
+    Soll(Da(ui; sid)).
+    w/delta = 0,1.
+    für 0..4 FensterBild(ui; &w).
+    w/delta = 0,0.
+    Soll(¬Da(ui; sid)).
+    ui/palette/SetzeReduzierteBewegung(wahr).
+}
+
+Ausführen || () -> G32
+{
+    einheit | Softwaregrafikeinheit = Softwaregrafikeinheit/Neu().
+    final einheit/Freigeben().
+    satz; f |= Schriftsatz/Neu(&einheit).
+    annahme(f == /KeinFehler).
+    final satz/Freigeben().
+    satz/seitengröße = 64.
+    ui; g |= Wieland/Neu().
+    annahme(g == /KeinFehler).
+    final ui/Freigeben().
+    ui/SetzeSchriften(&satz).
+    ui/palette/SetzeReduzierteBewegung(wahr).
+
+    AufklappPrüfen(&ui).
+    SchubladePrüfen(&ui).
+    #ausgabe 1618
+    ergo 0.
+}

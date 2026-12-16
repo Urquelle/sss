@@ -1,0 +1,703 @@
+## Standardmodul: Wieland — Einblendungen (k/wieland.md 9, Ausbaustufe 3)
+##
+## Einbinden mit:  #lade "std/wieland/einblendung.sss"   (kommt auch mit "std/wieland.sss")
+##
+## Was sich über oder in den Inhalt schiebt: `Aufklappfenster` (Popover an einem Auslöser), `Schublade` (Sheet, fährt
+## vom Rand herein), `Klappbereich` und `Akkordeon` (Abschnitte, die sich öffnen und schließen), `Skelett` (Platzhalter
+## für Inhalt, der noch lädt) und `Tour` (eine geführte Tour mit Scheinwerfer auf je einem Element).
+##
+##     wenn ui/Knopf(»Filter«) { filter_offen = ¬filter_offen. }
+##     mit ui/Aufklappfenster(ui/Kennung(»Filter«); &filter_offen; { /breite = 260,0 })
+##     {
+##         ui/Kontrollkästchen(»Nur aktive«; &nur_aktive).
+##     }
+##     mit ui/Schublade(»Benachrichtigungen«; &schublade_offen) { … }
+##     mit ui/Klappbereich(»Erweitert«; &erweitert_offen) { … }
+
+#lade "navigation.sss"
+
+## ---------------------------------------------------------------------------
+## Aufklappfenster
+## ---------------------------------------------------------------------------
+
+##* Beschreibung eines Aufklappfensters
+AufklappStil || schablone
+{
+    ##* Breite in Punkten (0: so breit wie der Inhalt, mindestens wie der Auslöser)
+    breite | D32.
+    ##* Wo es am Auslöser steht (Standard: darunter); bei Platzmangel dreht es zur Gegenseite
+    platz | Platzierung.
+    ##* Innenabstand und Abstand der Kinder (0: 12 und 8)
+    innenabstand | D32.
+    abstand | D32.
+}
+
+impl Wieland
+{
+    ##* Eine kleine schwebende Fläche am Auslöser `anker` (dessen Kennung, etwa `ui/Kennung(»Filter«)`), solange `offen`
+    ##* wahr ist; der Auslöser schaltet `offen` selbst um. Nicht modal: Escape und ein Druck außerhalb von Fläche und
+    ##* Auslöser schließen es. Wird nach dem Auslöser aufgerufen, in jedem Einzelbild.
+    ##* `mit ui/Aufklappfenster(ui/Kennung(»Filter«); &offen) { … }`
+    Aufklappfenster || (*ego; anker | Kennung; offen | *Bool; stil | AufklappStil = {}) -> Option[Kastenrahmen]
+    {
+        wenn ¬*offen { ergo /Nichts. }
+        t | *Farbtafel = ego/Maße().
+        id | Kennung = ego/KennungAus(anker; »aufklapp«).
+        a | Rechteck = {}.
+        weiche ego/Vorbild(anker)
+        {
+            /Etwas(r) => { a = r. }
+            /Nichts => { ergo /Nichts. }
+        }
+        wenn ego/NimmTaste(/Escape)
+        {
+            *offen = unwahr.
+            ego/FordereFokus(anker).
+            ergo /Nichts.
+        }
+        wenn ego/eingabe/drücke_links > 0
+        {
+            innen | Bool = a/Enthält(ego/MausX(); ego/MausY()).
+            weiche ego/Vorbild(id)
+            {
+                /Etwas(m) => { wenn m/Enthält(ego/MausX(); ego/MausY()) { innen = wahr. } }
+                /Nichts => {}
+            }
+            wenn ¬innen
+            {
+                *offen = unwahr.
+                ergo /Nichts.
+            }
+        }
+        innen_abstand | D32 = stil/innenabstand.
+        wenn innen_abstand <= 0,0 { innen_abstand = 12,0. }
+        abstand | D32 = stil/abstand.
+        wenn abstand <= 0,0 { abstand = 8,0. }
+        k | Kastenstil = {
+            /art = /Spalte; /ebene = /Schwebend; /platz = stil/platz; /anker = a; /anker_abstand = 6,0;
+            /min_breite = a/breite; /innenabstand = innen_abstand; /abstand = abstand; /interaktiv = wahr; /kennung = id;
+            /dekor = {
+                /füllung = ego/Farbe(/FlächeErhöht); /rand_farbe = ego/Farbe(/RahmenLeise); /rand_breite = 1,0;
+                /radius = t/radius_feld; /erhebung = /Schwebend
+            }
+        }.
+        wenn stil/breite > 0,0 { k/breite = /Punkt(stil/breite). }
+        ego/anordnung/Öffne(k).
+        ergo /Etwas({ /ui = ego }).
+    }
+}
+
+## ---------------------------------------------------------------------------
+## Schublade
+## ---------------------------------------------------------------------------
+
+##* Der Rand, von dem eine Schublade hereinfährt
+Seite || variante(N8)
+{
+    Rechts.
+    Links.
+    Unten.
+    Oben.
+}
+
+##* Beschreibung einer Schublade
+SchubladenStil || schablone
+{
+    seite | Seite.
+    ##* Breite (links, rechts) oder Höhe (oben, unten) in Punkten (0: 400 bzw. 320)
+    größe | D32.
+    ##* Eine Zeile unter dem Titel
+    beschreibung | Text.
+    ##* Weder Escape noch ein Klick daneben noch das Kreuz schließen sie
+    bindend | Bool.
+}
+
+SchubladenZustand || schablone
+{
+    war_offen | Bool.
+    ##* Wer den Fokus vor dem Öffnen hatte; er bekommt ihn beim Schließen zurück
+    fokus_vorher | Kennung.
+}
+
+##* Eine sichtbare Schublade; `Beende` schließt ihren Scrollbereich und ihren Kasten
+SchubladenRahmen || schablone
+{
+    ui | *Wieland.
+}
+
+impl StdKern/MitRahmen für SchubladenRahmen
+{
+    Beende || (*ego)
+    {
+        ego/ui/anordnung/Schließe().
+        ego/ui/anordnung/Schließe().
+    }
+}
+
+impl Wieland
+{
+    ##* Eine Fläche, die vom Rand hereinfährt, solange `offen` wahr ist: Titel (die Beschriftung bis `##`), Kreuz und ein
+    ##* scrollbarer Inhalt, dahinter ein Schleier. Modal: Tab bleibt in ihr; Escape, ein Klick auf den Schleier und das
+    ##* Kreuz setzen `offen` auf unwahr (außer `bindend`), und der Fokus geht an den zurück, der ihn vorher hatte. Der Block
+    ##* läuft, solange sie zu sehen ist, auch während sie hinausfährt. `mit ui/Schublade(»Details«; &offen) { … }`
+    Schublade || (*ego; beschriftung | Text; offen | *Bool; stil | SchubladenStil = {}) -> Option[SchubladenRahmen]
+    {
+        t | *Farbtafel = ego/Maße().
+        b | Beschriftung = Beschriftung/Von(beschriftung).
+        id | Kennung = ego/Kennung(beschriftung).
+        z | *SchubladenZustand = Zustand(ego; SchubladenZustand; ego/KennungAus(id; »schublade«)).
+        wenn *offen ∧ ¬stil/bindend ∧ z/war_offen
+        {
+            wenn ego/NimmTaste(/Escape) ∨ ego/schleier_klick { *offen = unwahr. }
+        }
+        wenn *offen ∧ ¬z/war_offen
+        {
+            z/war_offen = wahr.
+            z/fokus_vorher = ego/fokus.
+        }
+        sonst wenn ¬*offen ∧ z/war_offen
+        {
+            z/war_offen = unwahr.
+            wenn z/fokus_vorher != 0
+            {
+                ego/fokus = z/fokus_vorher.
+                ego/fokus_gefordert = wahr.
+            }
+        }
+        ziel_a | D32 = 0,0.
+        wenn *offen { ziel_a = 1,0. }
+        a | D32 = Annäherung(ego; ego/KennungAus(id; »fahrt«); ziel_a; DAUER_ÖFFNEN).
+        wenn a <= 0,001 { ergo /Nichts. }
+        ## der Schleier
+        ego/Blatt({
+            /ebene = /Schwebend; /platz = /Punkt; /breite = /Punkt(ego/breite); /höhe = /Punkt(ego/höhe);
+            /dekor = { /füllung = MitAlpha(ego/Farbe(/Schleier); a) }
+        }).
+        waagerecht | Bool = stil/seite == /Rechts ∨ stil/seite == /Links.
+        g | D32 = stil/größe.
+        wenn g <= 0,0
+        {
+            wenn waagerecht { g = 400,0. } sonst { g = 320,0. }
+        }
+        x | D32 = 0,0.
+        y | D32 = 0,0.
+        br | D32 = g.
+        hö | D32 = g.
+        weiche stil/seite
+        {
+            /Rechts =>
+            {
+                br = Kleinste(g; ego/breite).
+                hö = ego/höhe.
+                x = ego/breite - br * a.
+            }
+            /Links =>
+            {
+                br = Kleinste(g; ego/breite).
+                hö = ego/höhe.
+                x = -br * (1,0 - a).
+            }
+            /Unten =>
+            {
+                br = ego/breite.
+                hö = Kleinste(g; ego/höhe).
+                y = ego/höhe - hö * a.
+            }
+            /Oben =>
+            {
+                br = ego/breite.
+                hö = Kleinste(g; ego/höhe).
+                y = -hö * (1,0 - a).
+            }
+        }
+        k | Kastenstil = {
+            /art = /Spalte; /ebene = /Schwebend; /platz = /Fest; /anker = { /x = x; /y = y };
+            /breite = /Punkt(br); /höhe = /Punkt(hö); /modal = *offen; /interaktiv = wahr; /kennung = id;
+            /dekor = {
+                /füllung = ego/Farbe(/Fläche); /rand_farbe = ego/Farbe(/RahmenLeise); /rand_breite = 1,0;
+                /erhebung = /Schwebend
+            }
+        }.
+        ego/anordnung/Öffne(k).
+        ## Kopf: Titel, Kreuz und Beschreibung
+        mit ego/Spalte({ /breite = /Füllen; /innen = { /anfang = 20,0; /ende = 12,0; /oben = 16,0; /unten = 12,0 }; /abstand = 4,0 })
+        {
+            mit ego/Zeile({ /breite = /Füllen; /quer = /Mitte })
+            {
+                ego/Textblatt(b/anzeige; { /rolle = /Anzeige; /größe = t/überschrift[2]; /ellipsis = wahr };
+                              ego/Farbe(/Vordergrund); { /breite = /Füllen }).
+                wenn ¬stil/bindend
+                {
+                    ki | Interaktion = ego/KnopfKern(ego/KennungAus(id; »schließen«); »«;
+                                                     { /art = /Geist; /größe = /Klein; /symbol = /Etwas(/Kreuz) }; unwahr; wahr).
+                    wenn ki/geklickt { *offen = unwahr. }
+                }
+            }
+            wenn stil/beschreibung/länge > 0
+            {
+                ego/Textblatt(stil/beschreibung; { /größe = t/text_sm; /umbruch = wahr }; ego/Farbe(/TextSekundär)).
+            }
+        }
+        ego/Trennlinie().
+        ## der Inhalt scrollt
+        s | Kastenstil = {
+            /art = /Spalte; /breite = /Füllen; /höhe = /Füllen; /innenabstand = 20,0; /abstand = 12,0; /scrollen = wahr
+        }.
+        sid | Kennung = ego/KennungAus(id; »inhalt«).
+        s/kennung = sid.
+        s/scroll_y = Zustand(ego; Scrollzustand; sid)/y.
+        ego/anordnung/Öffne(s).
+        ergo /Etwas({ /ui = ego }).
+    }
+}
+
+## ---------------------------------------------------------------------------
+## Klappbereich und Akkordeon
+## ---------------------------------------------------------------------------
+
+##* Ob ein Klappbereich offen ist (der Wert des Programms in diesem Einzelbild)
+Klappstellung || variante(N8)
+{
+    Zu.
+    Offen.
+}
+
+##* Beschreibung eines Klappbereichs
+KlappStil || schablone
+{
+    deaktiviert | Bool.
+}
+
+##* Ein offener (oder sich gerade schließender) Klappbereich; `Beende` schließt seine Kästen und zieht die Trennlinie
+KlappRahmen || schablone
+{
+    ui | *Wieland.
+}
+
+impl StdKern/MitRahmen für KlappRahmen
+{
+    Beende || (*ego)
+    {
+        ego/ui/anordnung/Schließe().
+        ego/ui/anordnung/Schließe().
+        ego/ui/Trennlinie().
+    }
+}
+
+impl Wieland
+{
+    ##* Der gemeinsame Kern: Kopf mit Titel und Winkel, darunter der Inhalt, dessen Höhe sanft auf- und zugeht. `offen` ist
+    ##* der Zustand dieses Einzelbilds; geklickt meldet ein Umschalten (Klick, Eingabe- oder Leertaste).
+    KlappKern || (*ego; beschriftung | Text; stellung | Klappstellung; stil | KlappStil) -> (geklickt | Bool = unwahr; rahmen | Option[KlappRahmen] = /Nichts)
+    {
+        t | *Farbtafel = ego/Maße().
+        b | Beschriftung = Beschriftung/Von(beschriftung).
+        id | Kennung = ego/Kennung(beschriftung).
+        aktiv | Bool = ¬stil/deaktiviert.
+        offen | Bool = stellung == /Offen.
+        i | Interaktion = ego/Bediene(id; aktiv).
+        h | D32 = ego/Schweben(id; i/schwebt).
+        schrift | Farbe = ego/Farbe(/Vordergrund).
+        wenn ¬aktiv { schrift = MitAlpha(schrift; 0,5). }
+        rand | Farbe = {}.
+        rb | D32 = 0,0.
+        wenn i/fokus_sichtbar
+        {
+            rand = ego/Farbe(/Fokusring).
+            rb = 2,0.
+        }
+        k | Kastenstil = {
+            /art = /Zeile; /quer = /Mitte; /breite = /Füllen; /höhe = /Punkt(t/höhe_groß); /abstand = 8,0;
+            /innen = { /anfang = 4,0; /ende = 4,0 };
+            /kennung = id; /interaktiv = aktiv; /fokussierbar = aktiv;
+            /dekor = { /füllung = MitAlpha(ego/Farbe(/Schweben); h * 0,6); /rand_farbe = rand; /rand_breite = rb;
+                       /radius = t/radius_steuerung - 2,0 }
+        }.
+        mit ego/Kasten(k)
+        {
+            ego/Textblatt(b/anzeige; { /rolle = /Mittel; /größe = t/text_körper; /ellipsis = wahr }; schrift; { /breite = /Füllen }).
+            winkel | SymbolArt = /WinkelUnten.
+            wenn offen { winkel = /WinkelOben. }
+            ego/Symbolblatt(winkel; 16,0; ego/Farbe(/TextGedämpft)).
+        }
+        ## die Höhe des Inhalts: die natürliche Höhe des inneren Kastens aus dem vorigen Einzelbild mal Öffnung
+        ziel | D32 = 0,0.
+        wenn offen { ziel = 1,0. }
+        a | D32 = Annäherung(ego; ego/KennungAus(id; »öffnung«); ziel; DAUER_ÖFFNEN).
+        wenn a <= 0,001
+        {
+            ego/Trennlinie().
+            ergo i/geklickt; /Nichts.
+        }
+        innen_id | Kennung = ego/KennungAus(id; »inhalt«).
+        außen | Kastenstil = { /art = /Stapel; /breite = /Füllen; /beschneiden = wahr }.
+        wenn a < 0,999
+        {
+            natürlich | D32 = 0,0.
+            weiche ego/Vorbild(innen_id)
+            {
+                /Etwas(r) => { natürlich = r/höhe. }
+                /Nichts => {}
+            }
+            außen/höhe = /Punkt(natürlich * a).
+        }
+        ego/anordnung/Öffne(außen).
+        ego/anordnung/Öffne({
+            /art = /Spalte; /breite = /Füllen; /abstand = 8,0; /kennung = innen_id;
+            /innen = { /anfang = 4,0; /ende = 4,0; /unten = 12,0 }
+        }).
+        ergo i/geklickt; /Etwas({ /ui = ego }).
+    }
+
+    ##* Ein Abschnitt, der sich unter seinem Kopf öffnet und schließt; ein Klick auf den Kopf (oder Eingabe- oder Leertaste)
+    ##* schaltet `offen` um. Der Block läuft, solange der Abschnitt offen ist oder sich noch schließt.
+    ##* `mit ui/Klappbereich(»Erweitert«; &offen) { … }`
+    Klappbereich || (*ego; beschriftung | Text; offen | *Bool; stil | KlappStil = {}) -> Option[KlappRahmen]
+    {
+        stellung | Klappstellung = /Zu.
+        wenn *offen { stellung = /Offen. }
+        geklickt; rahmen |= ego/KlappKern(beschriftung; stellung; stil).
+        wenn geklickt { *offen = ¬*offen. }
+        ergo rahmen.
+    }
+
+    ##* Ein Abschnitt eines Akkordeons: höchstens einer ist offen. `offen` ist die Nummer des offenen Abschnitts (-1: keiner),
+    ##* `dieser` die Nummer dieses Abschnitts; ein Klick auf den offenen schließt ihn.
+    ##* `mit ui/Akkordeon(»Versand«; &offen; 0) { … }`
+    Akkordeon || (*ego; beschriftung | Text; offen | *G32; dieser | G32) -> Option[KlappRahmen]
+    {
+        stellung | Klappstellung = /Zu.
+        wenn *offen == dieser { stellung = /Offen. }
+        geklickt; rahmen |= ego/KlappKern(beschriftung; stellung; {}).
+        wenn geklickt
+        {
+            wenn *offen == dieser { *offen = -1. } sonst { *offen = dieser. }
+        }
+        ergo rahmen.
+    }
+}
+
+## ---------------------------------------------------------------------------
+## Skelett
+## ---------------------------------------------------------------------------
+
+##* Wie ein Platzhalter gezeichnet wird
+Skelettart || variante(N8)
+{
+    ##* Eine ruhige Fläche
+    Fläche.
+    ##* Punkte einer 8×8-Rasterung
+    Gerastert.
+}
+
+##* Ein Platzhalter mit wanderndem Glanz; die Lage des Glanzes ist absolut (Gruppe oder eigenes Rechteck)
+SkelettInhalt || schablone
+{
+    basis, glanz | Farbe.
+    radius | D32.
+    art | Skelettart.
+    ##* Glanz zeigen und wo er gerade ist (0 bis 1 über die Fläche)
+    glänzt | Bool.
+    phase | D32.
+    ##* Die Fläche, über die der Glanz wandert (Breite 0: das eigene Rechteck)
+    gx, gbreite | D32.
+}
+
+impl Maler für SkelettInhalt
+{
+    Male || (*ego; zeichner | *Zeichner; rechteck | Rechteck)
+    {
+        wenn ego/art == /Gerastert { zeichner/Rasterung(rechteck; ego/radius; 0,5; ego/basis). }
+        sonst { zeichner/RundRechteck(rechteck; ego/radius; ego/basis). }
+        wenn ¬ego/glänzt { ergo. }
+        gx | D32 = ego/gx.
+        gb | D32 = ego/gbreite.
+        wenn gb <= 0,0
+        {
+            gx = rechteck/x.
+            gb = rechteck/breite.
+        }
+        band | D32 = Größte(gb * 0,3; 40,0).
+        mitte | D32 = gx - band + (gb + band * 2,0) * ego/phase.
+        mit zeichner/Beschneide(rechteck)
+        {
+            r | Rechteck = { /x = mitte - band * 0,5; /y = rechteck/y; /breite = band; /höhe = rechteck/höhe }.
+            wenn ego/art == /Gerastert { zeichner/Rasterung(r; 0,0; 0,9; ego/glanz). }
+            sonst { zeichner/Schatten(r; 0,0; band * 0,25; ego/glanz). }
+        }
+    }
+}
+
+##* Beschreibung einer Skelettgruppe
+SkelettStil || schablone
+{
+    ##* `/Gerastert`: Platzhalter aus Punkten (8×8-Rasterung) statt Flächen
+    art | Skelettart.
+    ##* Abstand der Kinder (0: 8)
+    abstand | D32.
+    ##* Standard: füllt die Breite
+    breite | Maß.
+}
+
+##* Eine Skelettgruppe: alle Platzhalter darin teilen einen Glanz, der über die ganze Gruppe wandert
+SkelettRahmen || schablone
+{
+    ui | *Wieland.
+    art | Skelettart.
+    gx, gbreite | D32.
+}
+
+impl StdKern/MitRahmen für SkelettRahmen
+{
+    Beende || (*ego)
+    {
+        ego/ui/anordnung/Schließe().
+    }
+}
+
+## So lange braucht der Glanz über die Fläche, in Sekunden
+SKELETT_DAUER || 1,6.
+
+impl Wieland
+{
+    ##* Der Maler eines Platzhalters
+    SkelettMaler || (*ego; radius | D32; art | Skelettart; gx | D32; gbreite | D32) -> Option[*dyn Maler]
+    {
+        glänzt | Bool = ¬ego/palette/reduzierte_bewegung.
+        phase | D32 = 0,0.
+        wenn glänzt
+        {
+            p | D64 = ego/zeit : D64(SKELETT_DAUER).
+            phase = D32(p - Boden(p)).
+            ## 20 Schritte in der Sekunde reichen für den Glanz
+            ego/WeckeNach(0,05).
+        }
+        vorne | Farbe = ego/Farbe(/Vordergrund).
+        inhalt | *SkelettInhalt = Bilddaten(ego; SkelettInhalt; {
+            /basis = MitAlpha(vorne; 0,08); /glanz = MitAlpha(vorne; 0,10); /radius = radius; /art = art;
+            /glänzt = glänzt; /phase = phase; /gx = gx; /gbreite = gbreite
+        }).
+        maler | *dyn Maler = inhalt.
+        ergo /Etwas(maler).
+    }
+
+    ##* Ein Platzhalter für Inhalt, der noch lädt: eine ruhige Fläche mit wanderndem Glanz (bei reduzierter Bewegung ohne)
+    Skelett || (*ego; breite | Maß = /Füllen; höhe | D32 = 14,0)
+    {
+        h | D32 = höhe.
+        wenn h <= 0,0 { h = 14,0. }
+        ego/Blatt({ /breite = breite; /höhe = /Punkt(h); /maler = ego/SkelettMaler(Kleinste(h * 0,5; 6,0); /Fläche; 0,0; 0,0) }).
+    }
+
+    ##* Eine Spalte von Platzhaltern mit gemeinsamem Glanz: `mit g |= ui/Skelettgruppe(»lädt«) { g/Platzhalter(/Füllen; 12,0). }`
+    Skelettgruppe || (*ego; beschriftung | Text; stil | SkelettStil = {}) -> SkelettRahmen
+    {
+        id | Kennung = ego/Kennung(beschriftung).
+        gx | D32 = 0,0.
+        gb | D32 = 0,0.
+        weiche ego/Vorbild(id)
+        {
+            /Etwas(r) =>
+            {
+                gx = r/x.
+                gb = r/breite.
+            }
+            /Nichts => {}
+        }
+        abstand | D32 = stil/abstand.
+        wenn abstand <= 0,0 { abstand = 8,0. }
+        k | Kastenstil = { /art = /Spalte; /breite = stil/breite; /abstand = abstand; /kennung = id }.
+        wenn MaßArt(k/breite) == 0 { k/breite = /Füllen. }
+        ego/anordnung/Öffne(k).
+        ergo { /ui = ego; /art = stil/art; /gx = gx; /gbreite = gb }.
+    }
+}
+
+impl SkelettRahmen
+{
+    ##* Ein Platzhalter der Gruppe; Zeilen und Spalten baut man wie den späteren Inhalt
+    Platzhalter || (*ego; breite | Maß = /Füllen; höhe | D32 = 14,0)
+    {
+        h | D32 = höhe.
+        wenn h <= 0,0 { h = 14,0. }
+        maler | Option[*dyn Maler] = ego/ui/SkelettMaler(Kleinste(h * 0,5; 6,0); ego/art; ego/gx; ego/gbreite).
+        ego/ui/Blatt({ /breite = breite; /höhe = /Punkt(h); /maler = maler }).
+    }
+}
+
+## ---------------------------------------------------------------------------
+## Geführte Tour
+## ---------------------------------------------------------------------------
+
+##* Ein Schritt einer Tour
+TourSchritt || schablone
+{
+    ##* Das Element im Scheinwerfer (0: keines, die Karte steht in der Mitte)
+    ziel | Kennung.
+    titel | Text.
+    text | Text.
+    ##* Wo die Karte am Ziel steht (Standard: darunter)
+    platz | Platzierung.
+}
+
+##* Was in einem Einzelbild der Tour geschah
+TourErgebnis || variante(N8)
+{
+    Keins.
+    Weiter.
+    Zurück.
+    ##* Der letzte Schritt ist bestätigt
+    Fertig.
+    ##* Escape oder das Kreuz haben die Tour beendet
+    Abgebrochen.
+}
+
+##* Beschreibung einer Tour
+TourStil || schablone
+{
+    ##* Breite der Karte (0: 320)
+    breite | D32.
+    ##* Rand um das Ziel im Scheinwerfer (0: 6)
+    rand | D32.
+}
+
+impl Wieland
+{
+    ##* Eine geführte Tour: das Fenster wird dunkel bis auf eine Aussparung über dem Ziel des Schritts, die von Ziel zu Ziel
+    ##* gleitet, und eine Karte daneben erklärt es (Schritt »2 von 5«, Titel, Text, Punkte, Zurück und Weiter oder
+    ##* Fertig, Kreuz). Das Ziel bleibt bedienbar, Klicks ins Dunkel gehen verloren. Rechts und Eingabetaste gehen
+    ##* weiter, Links zurück, Escape beendet. `schritt` (ab 0) führt die Tour selbst weiter und wird am Ende -1; solange
+    ##* er 0 oder mehr ist, wird sie in jedem Einzelbild nach den Zielen aufgerufen.
+    Tour || (*ego; beschriftung | Text; schritte | []TourSchritt; schritt | *G32; stil | TourStil = {}) -> TourErgebnis
+    {
+        anzahl | G32 = G32(schritte/länge).
+        wenn *schritt < 0 { ergo /Keins. }
+        wenn *schritt >= anzahl
+        {
+            *schritt = -1.
+            ergo /Keins.
+        }
+        t | *Farbtafel = ego/Maße().
+        id | Kennung = ego/Kennung(beschriftung).
+        erg | TourErgebnis = /Keins.
+        ## Tasten
+        wenn ego/NimmTaste(/Escape) { erg = /Abgebrochen. }
+        sonst wenn ego/NimmTaste(/Rechts) ∨ ego/NimmTaste(/Eingabe) { erg = /Weiter. }
+        sonst wenn ego/NimmTaste(/Links) ∧ *schritt > 0 { erg = /Zurück. }
+        s | *TourSchritt = &schritte[N64(*schritt)].
+        rand | D32 = stil/rand.
+        wenn rand <= 0,0 { rand = 6,0. }
+        ## die Aussparung, gleitend
+        hat_ziel | Bool = unwahr.
+        ziel | Rechteck = { /x = ego/breite * 0,5; /y = ego/höhe * 0,5 }.
+        wenn s/ziel != 0
+        {
+            weiche ego/Vorbild(s/ziel)
+            {
+                /Etwas(r) =>
+                {
+                    hat_ziel = wahr.
+                    ziel = { /x = r/x - rand; /y = r/y - rand; /breite = r/breite + rand * 2,0; /höhe = r/höhe + rand * 2,0 }.
+                }
+                /Nichts => {}
+            }
+        }
+        x | D32 = FederZu(ego; ego/KennungAus(id; »x«); ziel/x).
+        y | D32 = FederZu(ego; ego/KennungAus(id; »y«); ziel/y).
+        b | D32 = Größte(FederZu(ego; ego/KennungAus(id; »b«); ziel/breite); 0,0).
+        h | D32 = Größte(FederZu(ego; ego/KennungAus(id; »h«); ziel/höhe); 0,0).
+        ## das Dunkel: vier Flächen rund um die Aussparung; sie schlucken Klicks
+        dunkel | Farbe = ego/Farbe(/Schleier).
+        flächen | [4]Rechteck = {
+            { /x = 0,0; /y = 0,0; /breite = ego/breite; /höhe = Größte(y; 0,0) };
+            { /x = 0,0; /y = y + h; /breite = ego/breite; /höhe = Größte(ego/höhe - y - h; 0,0) };
+            { /x = 0,0; /y = y; /breite = Größte(x; 0,0); /höhe = h };
+            { /x = x + b; /y = y; /breite = Größte(ego/breite - x - b; 0,0); /höhe = h }
+        }.
+        für n | 0..4
+        {
+            f | Rechteck = flächen[N64(n)].
+            ego/Blatt({
+                /ebene = /Schwebend; /platz = /Fest; /anker = { /x = f/x; /y = f/y };
+                /breite = /Punkt(f/breite); /höhe = /Punkt(f/höhe);
+                /kennung = ego/KennungAus(id; TextFormat(ego; »dunkel{}«; n)); /interaktiv = wahr;
+                /dekor = { /füllung = dunkel }
+            }).
+        }
+        wenn hat_ziel
+        {
+            ## ein Ring um die Aussparung (ohne Kennung: Klicks gehen hindurch zum Ziel)
+            ego/Blatt({
+                /ebene = /Schwebend; /platz = /Fest; /anker = { /x = x; /y = y }; /breite = /Punkt(b); /höhe = /Punkt(h);
+                /dekor = { /rand_farbe = ego/Farbe(/Akzent); /rand_breite = 2,0; /radius = t/radius_steuerung }
+            }).
+        }
+        ## die Karte
+        breite | D32 = stil/breite.
+        wenn breite <= 0,0 { breite = 320,0. }
+        breite = Kleinste(breite; Größte(ego/breite - 32,0; 120,0)).
+        k | Kastenstil = {
+            /art = /Spalte; /ebene = /Schwebend; /platz = s/platz; /anker = { /x = x; /y = y; /breite = b; /höhe = h };
+            /anker_abstand = 10,0; /breite = /Punkt(breite); /innenabstand = 16,0; /abstand = 8,0;
+            /interaktiv = wahr; /kennung = id;
+            /dekor = {
+                /füllung = ego/Farbe(/FlächeErhöht); /rand_farbe = ego/Farbe(/RahmenLeise); /rand_breite = 1,0;
+                /radius = t/radius_fläche; /erhebung = /Schwebend
+            }
+        }.
+        wenn ¬hat_ziel { k/platz = /Mitte. }
+        letzter | Bool = *schritt + 1 == anzahl.
+        mit ego/Kasten(k)
+        {
+            mit ego/Kennungsbereich(beschriftung)
+            {
+                mit ego/Zeile({ /breite = /Füllen; /quer = /Mitte })
+                {
+                    ego/Textblatt(TextFormat(ego; »{} von {}«; *schritt + 1; anzahl); { /größe = t/text_xs };
+                                  ego/Farbe(/TextGedämpft); { /breite = /Füllen }).
+                    ki | Interaktion = ego/KnopfKern(ego/Kennung(»##schließen«); »«;
+                                                     { /art = /Geist; /größe = /Klein; /symbol = /Etwas(/Kreuz) }; unwahr; wahr).
+                    wenn ki/geklickt { erg = /Abgebrochen. }
+                }
+                ego/Textblatt(s/titel; { /rolle = /Mittel; /größe = t/text_groß; /umbruch = wahr }; ego/Farbe(/Vordergrund)).
+                wenn s/text/länge > 0
+                {
+                    ego/Textblatt(s/text; { /größe = t/text_körper; /umbruch = wahr }; ego/Farbe(/TextSekundär)).
+                }
+                mit ego/Zeile({ /breite = /Füllen; /quer = /Mitte; /abstand = 6,0; /außen = { /oben = 4,0 } })
+                {
+                    für n | 0..anzahl
+                    {
+                        farbe | Farbe = ego/Farbe(/SteuerBahn).
+                        wenn G32(n) == *schritt { farbe = ego/Farbe(/Akzent). }
+                        ego/Blatt({ /breite = /Punkt(6,0); /höhe = /Punkt(6,0); /dekor = { /füllung = farbe; /radius = 3,0 } }).
+                    }
+                    ego/Dehner().
+                    wenn *schritt > 0
+                    {
+                        wenn ego/Knopf(»Zurück###zurück«; { /art = /Geist; /größe = /Klein }) { erg = /Zurück. }
+                    }
+                    weiter_text | Text = »Weiter###weiter«.
+                    wenn letzter { weiter_text = »Fertig###weiter«. }
+                    wenn ego/Knopf(weiter_text; { /art = /Primär; /größe = /Klein }) { erg = /Weiter. }
+                }
+            }
+        }
+        weiche erg
+        {
+            /Weiter =>
+            {
+                wenn letzter
+                {
+                    *schritt = -1.
+                    erg = /Fertig.
+                }
+                sonst { *schritt += 1. }
+            }
+            /Zurück => { *schritt -= 1. }
+            /Abgebrochen => { *schritt = -1. }
+            sonst => {}
+        }
+        ergo erg.
+    }
+}

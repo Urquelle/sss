@@ -1,0 +1,999 @@
+## Standardmodul: Wieland — Navigation und Leisten (k/wieland.md 9, Ausbaustufe 3)
+##
+## Einbinden mit:  #lade "std/wieland/navigation.sss"   (kommt auch mit "std/wieland.sss")
+##
+## Die Teile rund um den Inhalt einer Anwendung: `Seitenleiste` (Navigation mit gleitender Hervorhebung), `Brotkrumen`
+## (der Pfad zur Seite), `Werkzeugleiste` (kleine Knöpfe, die bei Platzmangel in ein Menü »Mehr« wandern),
+## `Statusleiste` (Zustand und Fortschritt am unteren Rand) und `Dokumentregister` (schließbare, verschiebbare Tabs).
+## Die Leisten haben keine eigene Fläche, nur eine feine Linie zum Inhalt hin.
+##
+##     mit s |= ui/Seitenleiste(»nav«)
+##     {
+##         s/Abschnitt(»Arbeitsbereich«).
+##         wenn s/Eintrag(»Eingang«; { /symbol = /Etwas(/Eingang); /abzeichen = »12«; /gewählt = seite == 0 }) { seite = 0. }
+##     }
+##     mit w |= ui/Werkzeugleiste(»werkzeuge«)
+##     {
+##         wenn w/Knopf(»Speichern«; /Speichern; { /kürzel = »Strg+S« }) { … }
+##         w/Trenner().
+##         w/Umschalter(»Fett«; /Fett; &fett).
+##     }
+
+#lade "menü.sss"
+
+## ---------------------------------------------------------------------------
+## Seitenleiste
+## ---------------------------------------------------------------------------
+
+##* Beschreibung einer Seitenleiste
+SeitenleistenStil || schablone
+{
+    ##* Breite in Punkten (0: 240)
+    breite | D32.
+    ##* Schmal: nur die Symbole (56 Punkte), der Name erscheint als Kurzinfo
+    schmal | Bool.
+}
+
+##* Beschreibung eines Eintrags der Seitenleiste
+NavigationseintragStil || schablone
+{
+    symbol | Option[SymbolArt].
+    ##* Ein kleiner Text rechts, etwa eine Anzahl
+    abzeichen | Text.
+    ##* Die gewählte Seite; das Programm hält die Wahl und gibt sie in jedem Einzelbild mit
+    gewählt | Bool.
+    deaktiviert | Bool.
+}
+
+SeitenleistenZustand || schablone
+{
+    ##* Der gewählte Eintrag dieses und des vorigen Einzelbilds
+    gewählt, gewählt_vorher | Kennung.
+}
+
+##* Eine offene Seitenleiste; ihre Einträge sind Methoden (`s/Eintrag`, `s/Abschnitt`)
+SeitenleistenRahmen || schablone
+{
+    ui | *Wieland.
+    zustand | *SeitenleistenZustand.
+    kennung | Kennung.
+    schmal | Bool.
+}
+
+impl StdKern/MitRahmen für SeitenleistenRahmen
+{
+    Beende || (*ego)
+    {
+        ego/zustand/gewählt_vorher = ego/zustand/gewählt.
+        ego/ui/anordnung/Schließe().
+    }
+}
+
+impl Wieland
+{
+    ##* Eine Seitenleiste: eine Spalte fester Breite mit feiner Linie rechts. Alle Einträge teilen eine Hervorhebung, die
+    ##* zum gewählten gleitet. `mit s |= ui/Seitenleiste(»nav«) { … }`
+    Seitenleiste || (*ego; beschriftung | Text; stil | SeitenleistenStil = {}) -> SeitenleistenRahmen
+    {
+        t | *Farbtafel = ego/Maße().
+        id | Kennung = ego/Kennung(beschriftung).
+        z | *SeitenleistenZustand = Zustand(ego; SeitenleistenZustand; id).
+        z/gewählt = 0.
+        breite | D32 = stil/breite.
+        wenn breite <= 0,0 { breite = 240,0. }
+        wenn stil/schmal { breite = 56,0. }
+        gleiter | GleiterInhalt = {}.
+        wenn z/gewählt_vorher != 0
+        {
+            weiche ego/Relativ(z/gewählt_vorher; id)
+            {
+                /Etwas(r) =>
+                {
+                    gleiter/x = r/x.
+                    gleiter/breite = r/breite.
+                    gleiter/y = FederZu(ego; ego/KennungAus(id; »y«); r/y).
+                    gleiter/höhe = FederZu(ego; ego/KennungAus(id; »h«); r/höhe).
+                    gleiter/füllung = ego/Farbe(/AkzentLeise).
+                    gleiter/radius = t/radius_steuerung - 2,0.
+                }
+                /Nichts => {}
+            }
+        }
+        inhalt | *SeitenleistenInhalt = Bilddaten(ego; SeitenleistenInhalt; {
+            /gleiter = gleiter; /linie = ego/Farbe(/RahmenLeise); /innen = Ränder/Gleich(8,0)
+        }).
+        maler | *dyn Maler = inhalt.
+        k | Kastenstil = {
+            /art = /Spalte; /breite = /Punkt(breite); /höhe = /Füllen; /innenabstand = 8,0; /abstand = 2,0;
+            /kennung = id; /maler = /Etwas(maler)
+        }.
+        ego/anordnung/Öffne(k).
+        ergo { /ui = ego; /zustand = z; /kennung = id; /schmal = stil/schmal }.
+    }
+}
+
+##* Die Fläche einer Seitenleiste: Linie rechts und die gleitende Hervorhebung
+SeitenleistenInhalt || schablone
+{
+    gleiter | GleiterInhalt.
+    linie | Farbe.
+    ##* Der Innenabstand der Leiste (der Gleiter liegt relativ zum ganzen Kasten)
+    innen | Ränder.
+}
+
+impl Maler für SeitenleistenInhalt
+{
+    Male || (*ego; zeichner | *Zeichner; rechteck | Rechteck)
+    {
+        r | Rechteck = Außenrechteck(rechteck; ego/innen).
+        zeichner/Voll({ /x = r/x + r/breite - 1,0; /y = r/y; /breite = 1,0; /höhe = r/höhe }; ego/linie).
+        wenn ego/gleiter/höhe > 0,0 { ego/gleiter/Male(zeichner; r). }
+    }
+}
+
+impl SeitenleistenRahmen
+{
+    ##* Eine gedämpfte Überschrift über einer Gruppe von Einträgen (in der schmalen Leiste eine Linie)
+    Abschnitt || (*ego; titel | Text)
+    {
+        ui | *Wieland = ego/ui.
+        t | *Farbtafel = ui/Maße().
+        wenn ego/schmal
+        {
+            ui/Blatt({
+                /breite = /Füllen; /höhe = /Punkt(1,0); /außen = { /oben = 6,0; /unten = 6,0; /anfang = 8,0; /ende = 8,0 };
+                /dekor = { /füllung = ui/Farbe(/RahmenLeise) }
+            }).
+            ergo.
+        }
+        ui/Textblatt(titel; { /rolle = /Mittel; /größe = t/text_xs; /ellipsis = wahr }; ui/Farbe(/TextGedämpft);
+                     { /innen = { /anfang = 10,0; /ende = 10,0; /oben = 12,0; /unten = 4,0 } }).
+    }
+
+    ##* Ein Eintrag; `wahr` im Einzelbild, in dem er angeklickt (oder mit Eingabe- oder Leertaste gewählt) wurde. Die Wahl
+    ##* hält das Programm (`/gewählt = seite == 2`).
+    Eintrag || (*ego; beschriftung | Text; stil | NavigationseintragStil = {}) -> Bool
+    {
+        ui | *Wieland = ego/ui.
+        t | *Farbtafel = ui/Maße().
+        b | Beschriftung = Beschriftung/Von(beschriftung).
+        id | Kennung = ui/KennungAus(ego/kennung; b/schlüssel).
+        aktiv | Bool = ¬stil/deaktiviert.
+        i | Interaktion = ui/Bediene(id; aktiv).
+        wenn stil/gewählt { ego/zustand/gewählt = id. }
+        h | D32 = ui/Schweben(id; i/schwebt).
+        füllung | Farbe = MitAlpha(ui/Farbe(/Schweben); h).
+        wenn stil/gewählt { füllung = {}. }
+        schrift | Farbe = ui/Farbe(/TextSekundär).
+        zeichen | Farbe = ui/Farbe(/TextGedämpft).
+        wenn stil/gewählt
+        {
+            schrift = ui/Farbe(/Vordergrund).
+            zeichen = ui/Farbe(/Akzent).
+        }
+        sonst wenn h > 0,0
+        {
+            schrift = FarbeMischen(schrift; ui/Farbe(/Vordergrund); h).
+        }
+        wenn ¬aktiv
+        {
+            schrift = MitAlpha(schrift; 0,5).
+            zeichen = MitAlpha(zeichen; 0,5).
+        }
+        rand | Farbe = {}.
+        rb | D32 = 0,0.
+        wenn i/fokus_sichtbar
+        {
+            rand = ui/Farbe(/Fokusring).
+            rb = 2,0.
+        }
+        k | Kastenstil = {
+            /art = /Zeile; /quer = /Mitte; /höhe = /Punkt(t/höhe_klein + 2,0); /abstand = 10,0;
+            /innen = { /anfang = 10,0; /ende = 10,0 };
+            /kennung = id; /interaktiv = aktiv; /fokussierbar = aktiv;
+            /dekor = { /füllung = füllung; /rand_farbe = rand; /rand_breite = rb; /radius = t/radius_steuerung - 2,0 }
+        }.
+        wenn ego/schmal { k/haupt = /Mitte. }
+        mit ui/Kasten(k)
+        {
+            weiche stil/symbol
+            {
+                /Etwas(s) => { ui/Symbolblatt(s; 16,0; zeichen). }
+                /Nichts => {}
+            }
+            wenn ¬ego/schmal
+            {
+                rolle | Schriftrolle = /Fließtext.
+                wenn stil/gewählt { rolle = /Mittel. }
+                ui/Textblatt(b/anzeige; { /rolle = rolle; /größe = t/text_körper; /ellipsis = wahr }; schrift;
+                             { /breite = /Füllen }).
+                wenn stil/abzeichen/länge > 0
+                {
+                    ui/Textblatt(stil/abzeichen; { /rolle = /Mittel; /größe = t/text_xs }; ui/Farbe(/TextGedämpft)).
+                }
+            }
+        }
+        wenn ego/schmal { ui/Kurzinfo(id; b/anzeige). }
+        ergo i/geklickt.
+    }
+}
+
+## ---------------------------------------------------------------------------
+## Brotkrumen
+## ---------------------------------------------------------------------------
+
+impl Wieland
+{
+    ##* Der Pfad zur aktuellen Seite: `teile` von der Wurzel bis zur Seite, durch Winkel getrennt. Der letzte Teil ist die
+    ##* Seite selbst und kein Verweis. Liefert die Nummer des angeklickten Teils (oder mit Eingabe- oder Leertaste
+    ##* gewählten) oder -1. Gleiche Namen auf zwei Stufen brauchen einen Schlüssel (`»Doku##2«`).
+    Brotkrumen || (*ego; beschriftung | Text; teile | []Text) -> G32
+    {
+        t | *Farbtafel = ego/Maße().
+        erg | G32 = -1.
+        mit ego/Kennungsbereich(beschriftung)
+        {
+            mit ego/Zeile({ /quer = /Mitte; /abstand = 4,0 })
+            {
+                für n | 0..teile/länge
+                {
+                    b | Beschriftung = Beschriftung/Von(teile[N64(n)]).
+                    letzter | Bool = n + 1 == teile/länge.
+                    wenn letzter
+                    {
+                        ego/Textblatt(b/anzeige; { /rolle = /Mittel; /größe = t/text_körper; /ellipsis = wahr };
+                                      ego/Farbe(/Vordergrund)).
+                        raus.
+                    }
+                    id | Kennung = ego/Kennung(teile[N64(n)]).
+                    i | Interaktion = ego/Bediene(id; wahr).
+                    h | D32 = ego/Schweben(id; i/schwebt).
+                    rand | Farbe = {}.
+                    rb | D32 = 0,0.
+                    wenn i/fokus_sichtbar
+                    {
+                        rand = ego/Farbe(/Fokusring).
+                        rb = 2,0.
+                    }
+                    k | Kastenstil = {
+                        /art = /Zeile; /quer = /Mitte; /innen = { /anfang = 4,0; /ende = 4,0; /oben = 2,0; /unten = 2,0 };
+                        /kennung = id; /interaktiv = wahr; /fokussierbar = wahr;
+                        /dekor = { /rand_farbe = rand; /rand_breite = rb; /radius = 6,0 }
+                    }.
+                    mit ego/Kasten(k)
+                    {
+                        ego/Textblatt(b/anzeige; { /größe = t/text_körper; /ellipsis = wahr };
+                                      FarbeMischen(ego/Farbe(/TextSekundär); ego/Farbe(/Vordergrund); h)).
+                    }
+                    ego/Symbolblatt(/WinkelRechts; 14,0; ego/Farbe(/TextGedämpft)).
+                    wenn i/geklickt { erg = G32(n). }
+                }
+            }
+        }
+        ergo erg.
+    }
+}
+
+## ---------------------------------------------------------------------------
+## Werkzeugleiste
+## ---------------------------------------------------------------------------
+
+##* Beschreibung eines Knopfs der Werkzeugleiste
+WerkzeugStil || schablone
+{
+    ##* Zeigt den Namen neben dem Symbol (sonst nur das Symbol, der Name erscheint als Kurzinfo)
+    beschriftet | Bool.
+    ##* Das Tastenkürzel, als Hinweis in Kurzinfo und Menü
+    kürzel | Text.
+    deaktiviert | Bool.
+}
+
+##* Was in das Menü »Mehr« wandert, weil es nicht in die Leiste passt
+ÜberlaufEintrag || schablone
+{
+    nummer | G32.
+    anzeige | Text.
+    kürzel | Text.
+    symbol | Option[SymbolArt].
+    an | Bool.
+    trenner | Bool.
+    deaktiviert | Bool.
+}
+
+WerkzeugleistenZustand || schablone
+{
+    ##* Was die Leiste im vorigen Einzelbild brauchte (alle Teile) und hatte
+    gesamt, verfügbar | D32.
+    ##* Zählung und Platz im laufenden Einzelbild
+    nummer | G32.
+    belegt | D32.
+    voll | Bool.
+    ##* Der Teil, der im Menü »Mehr« gewählt wurde, plus 1; er meldet sich im nächsten Einzelbild
+    gewählt | G32.
+    überlauf | Liste[ÜberlaufEintrag].
+    menü | MenüZustand.
+}
+
+WerkzeugleisteFreigeben || (z | *WerkzeugleistenZustand)
+{
+    z/überlauf/Freigeben().
+}
+
+##* Die zuletzt gemessene Breite eines Teils der Werkzeugleiste
+WerkzeugBreite || schablone
+{
+    breite | D32.
+}
+
+## Platz des Knopfs »Mehr« samt Abstand
+MEHR_BREITE || 34,0.
+
+##* Eine offene Werkzeugleiste; ihre Teile sind Methoden (`w/Knopf`, `w/Umschalter`, `w/Trenner`, `w/Dehner`)
+WerkzeugleistenRahmen || schablone
+{
+    ui | *Wieland.
+    zustand | *WerkzeugleistenZustand.
+    kennung | Kennung.
+}
+
+impl StdKern/MitRahmen für WerkzeugleistenRahmen
+{
+    Beende || (*ego)
+    {
+        ui | *Wieland = ego/ui.
+        z | *WerkzeugleistenZustand = ego/zustand.
+        ui/MenüFokusZurück(&z/menü).
+        z/gewählt = 0.
+        wenn z/überlauf/länge > 0
+        {
+            mid | Kennung = ui/KennungAus(ego/kennung; »mehr«).
+            i | Interaktion = ui/KnopfKern(mid; »«; { /art = /Geist; /größe = /Klein; /symbol = /Etwas(/Punkte) }; z/menü/offen;
+                                           wahr).
+            ui/Kurzinfo(mid; »Mehr«).
+            neu | Bool = unwahr.
+            wenn ¬z/menü/offen
+            {
+                wenn i/geklickt
+                {
+                    ui/MenüÖffnen(&z/menü; ui/Öffnung()).
+                    neu = wahr.
+                }
+                sonst wenn i/fokussiert ∧ ui/NimmTaste(/Runter)
+                {
+                    ui/MenüÖffnen(&z/menü; /Tastatur).
+                    neu = wahr.
+                }
+            }
+            anker | Rechteck = {}.
+            weiche ui/Vorbild(mid)
+            {
+                /Etwas(a) => { anker = a. }
+                /Nichts => {}
+            }
+            mit m |= ui/MenüKasten(&z/menü; { /kennung = ui/KennungAus(mid; »menü«); /anker = anker; /modal = wahr; /neu = neu })
+            {
+                für j | 0..z/überlauf/länge
+                {
+                    e | *ÜberlaufEintrag = &z/überlauf[N64(j)].
+                    wenn e/trenner
+                    {
+                        wenn j > 0 { m/Trenner(). }
+                        weiter.
+                    }
+                    s | MenüeintragStil = { /symbol = e/symbol; /kürzel = e/kürzel; /angehakt = e/an; /deaktiviert = e/deaktiviert }.
+                    wenn m/Eintrag(e/anzeige; s)
+                    {
+                        z/gewählt = e/nummer + 1.
+                        ui/Animiert().
+                    }
+                }
+            }
+        }
+        sonst { z/menü/offen = unwahr. }
+        z/gesamt = z/belegt.
+        ui/anordnung/Schließe().
+    }
+}
+
+impl Wieland
+{
+    ##* Eine Zeile kleiner Knöpfe für die häufigsten Befehle, mit feiner Linie darunter. Passt sie nicht, wandern die
+    ##* Teile vom Ende her in ein Menü »Mehr«; ein dort gewählter Teil meldet sich im nächsten Einzelbild (die Leiste kennt
+    ##* ihre Breite aus dem vorigen). `mit w |= ui/Werkzeugleiste(»werkzeuge«) { … }`
+    Werkzeugleiste || (*ego; beschriftung | Text) -> WerkzeugleistenRahmen
+    {
+        id | Kennung = ego/Kennung(beschriftung).
+        z; neu |= ZustandNeu(ego; WerkzeugleistenZustand; id; /Etwas(WerkzeugleisteFreigeben)).
+        wenn neu { z/überlauf = Liste[ÜberlaufEintrag]/Neu(ego/Wirt()). }
+        z/überlauf/länge = 0.
+        z/nummer = 0.
+        z/belegt = 0,0.
+        z/voll = unwahr.
+        z/verfügbar = GROSS.
+        weiche ego/Vorbild(id)
+        {
+            /Etwas(r) => { z/verfügbar = r/breite - 8,0. }
+            /Nichts => {}
+        }
+        ## reicht der Platz nicht für alles, bleibt Raum für »Mehr«
+        wenn z/gesamt > z/verfügbar { z/verfügbar -= MEHR_BREITE. }
+        k | Kastenstil = {
+            /art = /Zeile; /quer = /Mitte; /breite = /Füllen; /höhe = /Punkt(40,0); /beschneiden = wahr;
+            /innen = { /anfang = 4,0; /ende = 4,0 }; /abstand = 2,0; /kennung = id; /maler = ego/Leistenlinie(/Unten; { /anfang = 4,0; /ende = 4,0 })
+        }.
+        ego/anordnung/Öffne(k).
+        ergo { /ui = ego; /zustand = z; /kennung = id }.
+    }
+}
+
+impl WerkzeugleistenRahmen
+{
+    ##* Zählt einen Teil mit seiner Breite; `wahr`, wenn er in die Leiste passt (sonst kommt er ins Menü »Mehr«)
+    Platz || (*ego; breite | D32) -> Bool
+    {
+        z | *WerkzeugleistenZustand = ego/zustand.
+        z/belegt += breite + 2,0.
+        wenn z/voll ∨ z/belegt > z/verfügbar
+        {
+            z/voll = wahr.
+            ergo unwahr.
+        }
+        ergo wahr.
+    }
+
+    ##* Gemeinsam für Knopf und Umschalter
+    Werkzeug || (*ego; beschriftung | Text; symbol | SymbolArt; stellung | Schaltstellung; stil | WerkzeugStil) -> Bool
+    {
+        ui | *Wieland = ego/ui.
+        z | *WerkzeugleistenZustand = ego/zustand.
+        nr | G32 = z/nummer.
+        z/nummer += 1.
+        b | Beschriftung = Beschriftung/Von(beschriftung).
+        id | Kennung = ui/KennungAus(ego/kennung; b/schlüssel).
+        mb | *WerkzeugBreite = Zustand(ui; WerkzeugBreite; ui/KennungAus(id; »breite«)).
+        weiche ui/Vorbild(id)
+        {
+            /Etwas(r) => { mb/breite = r/breite. }
+            /Nichts => {}
+        }
+        breite | D32 = mb/breite.
+        wenn breite <= 0,0 { breite = ui/Maße()/höhe_klein. }
+        wenn ego/Platz(breite)
+        {
+            text | Text = »«.
+            wenn stil/beschriftet { text = b/anzeige. }
+            ks | KnopfStil = { /art = /Geist; /größe = /Klein; /symbol = /Etwas(symbol); /deaktiviert = stil/deaktiviert }.
+            i | Interaktion = ui/KnopfKern(id; text; ks; stellung == /An; ¬stil/beschriftet).
+            wenn ¬stil/beschriftet
+            {
+                wenn stil/kürzel/länge > 0 { ui/Kurzinfo(id; TextFormat(ui; »{} ({})«; b/anzeige; stil/kürzel)). }
+                sonst { ui/Kurzinfo(id; b/anzeige). }
+            }
+            ergo i/geklickt ∨ z/gewählt == nr + 1.
+        }
+        z/überlauf/Anhängen({
+            /nummer = nr; /anzeige = b/anzeige; /kürzel = stil/kürzel; /symbol = /Etwas(symbol); /an = stellung == /An;
+            /deaktiviert = stil/deaktiviert
+        }).
+        ergo z/gewählt == nr + 1.
+    }
+
+    ##* Ein Knopf mit Symbol; `wahr`, wenn er ausgelöst wurde
+    Knopf || (*ego; beschriftung | Text; symbol | SymbolArt; stil | WerkzeugStil = {}) -> Bool
+    {
+        ergo ego/Werkzeug(beschriftung; symbol; /Aus; stil).
+    }
+
+    ##* Ein Knopf, der `wert` umschaltet und gedrückt aussieht, solange er an ist; `wahr`, wenn er umgeschaltet wurde
+    Umschalter || (*ego; beschriftung | Text; symbol | SymbolArt; wert | *Bool; stil | WerkzeugStil = {}) -> Bool
+    {
+        stellung | Schaltstellung = /Aus.
+        wenn *wert { stellung = /An. }
+        wenn ego/Werkzeug(beschriftung; symbol; stellung; stil)
+        {
+            *wert = ¬*wert.
+            ergo wahr.
+        }
+        ergo unwahr.
+    }
+
+    ##* Eine senkrechte Linie zwischen Gruppen
+    Trenner || (*ego)
+    {
+        ui | *Wieland = ego/ui.
+        wenn ego/Platz(9,0)
+        {
+            ui/Blatt({
+                /breite = /Punkt(1,0); /höhe = /Punkt(18,0); /außen = { /anfang = 4,0; /ende = 4,0 };
+                /dekor = { /füllung = ui/Farbe(/RahmenLeise) }
+            }).
+            ergo.
+        }
+        ego/zustand/überlauf/Anhängen({ /trenner = wahr; /nummer = -1 }).
+    }
+
+    ##* Schiebt die folgenden Teile an das Ende der Leiste
+    Dehner || (*ego)
+    {
+        wenn ¬ego/zustand/voll { ego/ui/Dehner(). }
+    }
+}
+
+## ---------------------------------------------------------------------------
+## Statusleiste
+## ---------------------------------------------------------------------------
+
+##* Beschreibung eines Texts der Statusleiste
+StatustextStil || schablone
+{
+    symbol | Option[SymbolArt].
+    ##* Färbt das Symbol (Neutral: gedämpft)
+    art | Abzeichenart.
+}
+
+##* Ob ein Fortschritt seinen Anteil kennt oder nur zeigt, dass gearbeitet wird
+Fortschrittsart || variante(N8)
+{
+    Bestimmt.
+    ##* Ein Abschnitt wandert durch die Bahn (bei reduzierter Bewegung steht er still)
+    Unbestimmt.
+}
+
+##* Der gleitende Abschnitt eines unbestimmten Fortschritts
+UnbestimmtInhalt || schablone
+{
+    phase | D32.
+    spur, farbe | Farbe.
+}
+
+impl Maler für UnbestimmtInhalt
+{
+    Male || (*ego; zeichner | *Zeichner; rechteck | Rechteck)
+    {
+        r | D32 = rechteck/höhe * 0,5.
+        zeichner/RundRechteck(rechteck; r; ego/spur).
+        b | D32 = rechteck/breite * 0,35.
+        x | D32 = rechteck/x - b + (rechteck/breite + b) * ego/phase.
+        mit zeichner/Beschneide(rechteck)
+        {
+            zeichner/RundRechteck({ /x = x; /y = rechteck/y; /breite = b; /höhe = rechteck/höhe }; r; ego/farbe).
+        }
+    }
+}
+
+##* Eine offene Statusleiste; ihre Teile sind Methoden (`s/Text`, `s/Eintrag`, `s/Fortschritt`, `s/Dehner`)
+StatusleistenRahmen || schablone
+{
+    ui | *Wieland.
+    kennung | Kennung.
+}
+
+impl StdKern/MitRahmen für StatusleistenRahmen
+{
+    Beende || (*ego)
+    {
+        ego/ui/anordnung/Schließe().
+    }
+}
+
+impl Wieland
+{
+    ##* Die schmale Leiste am unteren Rand für Zustand, Zähler und Fortschritt, mit feiner Linie darüber; die Teile laufen
+    ##* von links nach rechts, `s/Dehner()` schiebt den Rest ans Ende. `mit s |= ui/Statusleiste(»status«) { … }`
+    Statusleiste || (*ego; beschriftung | Text) -> StatusleistenRahmen
+    {
+        id | Kennung = ego/Kennung(beschriftung).
+        k | Kastenstil = {
+            /art = /Zeile; /quer = /Mitte; /breite = /Füllen; /höhe = /Punkt(26,0); /beschneiden = wahr;
+            /innen = { /anfang = 8,0; /ende = 8,0 }; /abstand = 12,0; /kennung = id; /maler = ego/Leistenlinie(/Oben; { /anfang = 8,0; /ende = 8,0 })
+        }.
+        ego/anordnung/Öffne(k).
+        ergo { /ui = ego; /kennung = id }.
+    }
+}
+
+impl StatusleistenRahmen
+{
+    ##* Ein Text, auf Wunsch mit Symbol in der Farbe der Art
+    Text || (*ego; text | Text; stil | StatustextStil = {})
+    {
+        ui | *Wieland = ego/ui.
+        t | *Farbtafel = ui/Maße().
+        mit ui/Zeile({ /quer = /Mitte; /abstand = 5,0 })
+        {
+            weiche stil/symbol
+            {
+                /Etwas(s) =>
+                {
+                    token | FarbToken = /TextGedämpft.
+                    weiche stil/art
+                    {
+                        /Akzent => { token = /Akzent. }
+                        /Erfolg => { token = /Erfolg. }
+                        /Warnung => { token = /Warnung. }
+                        /Gefahr => { token = /Gefahr. }
+                        sonst => {}
+                    }
+                    ui/Symbolblatt(s; 13,0; ui/Farbe(token)).
+                }
+                /Nichts => {}
+            }
+            ui/Textblatt(text; { /größe = t/text_xs; /ellipsis = wahr }; ui/Farbe(/TextSekundär)).
+        }
+    }
+
+    ##* Ein anklickbarer Teil (Zeile und Spalte, Kodierung); `wahr`, wenn er angeklickt wurde. Ein Text, der sich ändert,
+    ##* braucht einen festen Schlüssel (`»Zl. 12, Sp. 4###pos«`), damit Schweben und Fokus bleiben.
+    Eintrag || (*ego; beschriftung | Text; symbol | Option[SymbolArt] = /Nichts) -> Bool
+    {
+        ui | *Wieland = ego/ui.
+        t | *Farbtafel = ui/Maße().
+        b | Beschriftung = Beschriftung/Von(beschriftung).
+        id | Kennung = ui/KennungAus(ego/kennung; b/schlüssel).
+        i | Interaktion = ui/Bediene(id; wahr).
+        h | D32 = ui/Schweben(id; i/schwebt).
+        rand | Farbe = {}.
+        rb | D32 = 0,0.
+        wenn i/fokus_sichtbar
+        {
+            rand = ui/Farbe(/Fokusring).
+            rb = 2,0.
+        }
+        k | Kastenstil = {
+            /art = /Zeile; /quer = /Mitte; /höhe = /Punkt(20,0); /abstand = 5,0; /innen = { /anfang = 6,0; /ende = 6,0 };
+            /kennung = id; /interaktiv = wahr; /fokussierbar = wahr;
+            /dekor = { /füllung = MitAlpha(ui/Farbe(/Schweben); h); /rand_farbe = rand; /rand_breite = rb; /radius = 5,0 }
+        }.
+        mit ui/Kasten(k)
+        {
+            weiche symbol
+            {
+                /Etwas(s) => { ui/Symbolblatt(s; 13,0; ui/Farbe(/TextGedämpft)). }
+                /Nichts => {}
+            }
+            ui/Textblatt(b/anzeige; { /größe = t/text_xs }; FarbeMischen(ui/Farbe(/TextSekundär); ui/Farbe(/Vordergrund); h)).
+        }
+        ergo i/geklickt.
+    }
+
+    ##* Ein kleiner Fortschrittsbalken (64 Punkte) mit Beschriftung davor; `/Unbestimmt` lässt einen Abschnitt wandern
+    ##* (bei reduzierter Bewegung steht er still)
+    Fortschritt || (*ego; anteil | D32; beschriftung | Text = »«; art | Fortschrittsart = /Bestimmt)
+    {
+        ui | *Wieland = ego/ui.
+        t | *Farbtafel = ui/Maße().
+        mit ui/Zeile({ /quer = /Mitte; /abstand = 6,0 })
+        {
+            wenn beschriftung/länge > 0
+            {
+                ui/Textblatt(beschriftung; { /größe = t/text_xs }; ui/Farbe(/TextSekundär)).
+            }
+            wenn art == /Unbestimmt
+            {
+                phase | D32 = 0,35.
+                wenn ¬ui/palette/reduzierte_bewegung
+                {
+                    phase = D32(ui/zeit : 1,4 - Boden(ui/zeit : 1,4)).
+                    ui/Animiert().
+                }
+                inhalt | *UnbestimmtInhalt = Bilddaten(ui; UnbestimmtInhalt; {
+                    /phase = phase; /spur = ui/Farbe(/SteuerBahn); /farbe = ui/Farbe(/Akzent)
+                }).
+                maler | *dyn Maler = inhalt.
+                ui/Blatt({ /breite = /Punkt(64,0); /höhe = /Punkt(4,0); /maler = /Etwas(maler) }).
+            }
+            sonst
+            {
+                ui/Fortschrittsbalken(anteil; { /breite = /Punkt(64,0); /höhe = 4,0; /kennung = ui/KennungAus(ego/kennung; »fortschritt«) }).
+            }
+        }
+    }
+
+    ##* Schiebt die folgenden Teile an das Ende der Leiste
+    Dehner || (*ego)
+    {
+        ego/ui/Dehner().
+    }
+}
+
+## ---------------------------------------------------------------------------
+## Dokumentregister
+## ---------------------------------------------------------------------------
+
+##* Ein offenes Dokument im Dokumentregister
+DokumentTab || schablone
+{
+    ##* Name und Kennung (`##` und `###` wie überall)
+    titel | Text.
+    symbol | Option[SymbolArt].
+    ##* Ungespeicherte Änderungen: ein Punkt statt des Kreuzes, bis der Zeiger darüber ist
+    geändert | Bool.
+}
+
+##* Beschreibung eines Dokumentregisters
+DokumentregisterStil || schablone
+{
+    ##* Strg+Tab und Strg+Umschalt+Tab (oder Strg+Bild ab, Strg+Bild auf) wechseln, Strg+W schließt, überall im Fenster
+    kürzel | Bool.
+    ##* Ohne Kreuz und ohne Schließen über die Tastatur
+    ohne_schließen | Bool.
+    ##* Ohne Ziehen und ohne Umschalt+Links/Rechts
+    ohne_verschieben | Bool.
+}
+
+##* Was der Benutzer im Einzelbild mit dem Dokumentregister wollte. Das Register ändert die Liste des Programms nicht:
+##* das Programm schließt und verschiebt selbst (und kann vor dem Schließen fragen).
+DokumentErgebnis || schablone
+{
+    ##* Der Tab, der geschlossen werden soll (-1: keiner)
+    schließen | G32 = -1.
+    ##* Ein Tab soll von `von` nach `nach` wandern (-1: nicht); `aktiv` folgt schon
+    von | G32 = -1.
+    nach | G32 = -1.
+    ##* `aktiv` hat sich geändert
+    gewechselt | Bool.
+}
+
+DokumentregisterZustand || schablone
+{
+    ##* Der gezogene Tab plus 1 (0: keiner) und die Stelle, an die er fiele
+    zieht | G32.
+    ziel | G32.
+}
+
+##* Die Fläche des Dokumentregisters: Linie unten und beim Ziehen die Einfügemarke
+DokumentleistenInhalt || schablone
+{
+    linie, marke | Farbe.
+    ##* Der Innenabstand der Leiste (die Marke liegt relativ zum ganzen Kasten)
+    innen | Ränder.
+    ##* Lage der Marke relativ zum Kasten (negativ: keine)
+    marke_x | D32.
+}
+
+impl Maler für DokumentleistenInhalt
+{
+    Male || (*ego; zeichner | *Zeichner; rechteck | Rechteck)
+    {
+        r | Rechteck = Außenrechteck(rechteck; ego/innen).
+        zeichner/Voll({ /x = r/x; /y = r/y + r/höhe - 1,0; /breite = r/breite; /höhe = 1,0 }; ego/linie).
+        wenn ego/marke_x >= 0,0
+        {
+            zeichner/RundRechteck({ /x = r/x + ego/marke_x - 1,0; /y = r/y + 4,0; /breite = 2,0;
+                                    /höhe = r/höhe - 8,0 }; 1,0; ego/marke).
+        }
+    }
+}
+
+##* Wohin `aktiv` wandert, wenn ein Tab von `von` nach `nach` verschoben wird
+AktivNachVerschieben || (aktiv | G32; von | G32; nach | G32) -> G32
+{
+    wenn aktiv == von { ergo nach. }
+    wenn von < aktiv ∧ aktiv <= nach { ergo aktiv - 1. }
+    wenn nach <= aktiv ∧ aktiv < von { ergo aktiv + 1. }
+    ergo aktiv.
+}
+
+impl Wieland
+{
+    ##* Schließbare Tabs für offene Dokumente wie in einem Editor. Ein Klick wählt, das Kreuz bittet ums Schließen, Ziehen
+    ##* zur Seite verschiebt (eine Marke zeigt, wohin). Der gewählte Tab ist in der Tab-Reihenfolge: Links und Rechts wählen,
+    ##* Pos1 und Ende springen, Umschalt+Links und Umschalt+Rechts verschieben, Entfernen schließt. Zu viele Tabs werden
+    ##* schmaler (mit Auslassung). Die Liste gehört dem Programm: es bekommt Wünsche im `DokumentErgebnis`.
+    Dokumentregister || (*ego; beschriftung | Text; tabs | []DokumentTab; aktiv | *G32; stil | DokumentregisterStil = {})
+                        -> DokumentErgebnis
+    {
+        t | *Farbtafel = ego/Maße().
+        erg | DokumentErgebnis = {}.
+        id | Kennung = ego/Kennung(beschriftung).
+        z | *DokumentregisterZustand = Zustand(ego; DokumentregisterZustand; ego/KennungAus(id; »register«)).
+        anzahl | G32 = G32(tabs/länge).
+        wenn anzahl == 0 { ergo erg. }
+        neu | G32 = *aktiv.
+        wenn neu >= anzahl { neu = anzahl - 1. }
+        wenn neu < 0 { neu = 0. }
+        ## Kürzel überall im Fenster
+        wenn stil/kürzel
+        {
+            wenn ego/NimmKürzel({ /taste = /Tabulator; /strg = wahr }) ∨ ego/NimmKürzel({ /taste = /BildAb; /strg = wahr })
+            {
+                neu = (neu + 1) % anzahl.
+            }
+            wenn ego/NimmKürzel({ /taste = /Tabulator; /strg = wahr; /umschalt = wahr }) ∨ ego/NimmKürzel({ /taste = /BildAuf; /strg = wahr })
+            {
+                neu = (neu + anzahl - 1) % anzahl.
+            }
+            wenn ¬stil/ohne_schließen ∧ ego/NimmKürzel({ /taste = /W; /strg = wahr }) { erg/schließen = neu. }
+        }
+        ## die Einfügemarke des Ziehens (aus dem vorigen Einzelbild)
+        marke_x | D32 = -1,0.
+        gezogen | Bool = unwahr.
+        fokus_hier | Bool = unwahr.
+        inhalt | *DokumentleistenInhalt = Bilddaten(ego; DokumentleistenInhalt; {
+            /linie = ego/Farbe(/RahmenLeise); /marke = ego/Farbe(/Akzent); /marke_x = -1,0; /innen = { /anfang = 4,0; /ende = 4,0 }
+        }).
+        maler | *dyn Maler = inhalt.
+        k | Kastenstil = {
+            /art = /Zeile; /quer = /Ende; /breite = /Füllen; /höhe = /Punkt(36,0); /abstand = 2,0; /beschneiden = wahr;
+            /innen = { /anfang = 4,0; /ende = 4,0 }; /kennung = id; /maler = /Etwas(maler)
+        }.
+        mit ego/Kasten(k)
+        {
+            mit ego/Kennungsbereich(beschriftung)
+            {
+                für n | 0..tabs/länge
+                {
+                    nr | G32 = G32(n).
+                    tab | *DokumentTab = &tabs[N64(n)].
+                    b | Beschriftung = Beschriftung/Von(tab/titel).
+                    tid | Kennung = ego/Kennung(tab/titel).
+                    kid | Kennung = ego/KennungAus(tid; »schließen«).
+                    gewählt | Bool = nr == *aktiv.
+                    i | Interaktion = ego/Interagiere(tid).
+                    ki | Interaktion = {}.
+                    wenn ¬stil/ohne_schließen { ki = ego/Interagiere(kid). }
+                    wenn i/schwebt ∨ ki/schwebt { ego/SetzeZeiger(/Hand). }
+                    wenn i/geklickt { neu = nr. }
+                    wenn ki/geklickt { erg/schließen = nr. }
+                    ## Ziehen: die Stelle zwischen den Tabs, die dem Zeiger am nächsten ist
+                    wenn i/ziehen ∧ ¬stil/ohne_verschieben
+                    {
+                        gezogen = wahr.
+                        z/zieht = nr + 1.
+                        mx | D32 = ego/MausX().
+                        ziel | G32 = 0.
+                        für j | 0..tabs/länge
+                        {
+                            weiche ego/Vorbild(ego/Kennung(tabs[N64(j)]/titel))
+                            {
+                                /Etwas(r) => { wenn mx > r/x + r/breite * 0,5 { ziel = G32(j) + 1. } }
+                                /Nichts => {}
+                            }
+                        }
+                        z/ziel = ziel.
+                    }
+                    ## die Tastatur am gewählten Tab
+                    wenn i/fokussiert
+                    {
+                        fokus_hier = wahr.
+                        wenn ¬stil/ohne_verschieben ∧ ego/NimmKürzel({ /taste = /Links; /umschalt = wahr }) ∧ nr > 0
+                        {
+                            erg/von = nr.
+                            erg/nach = nr - 1.
+                        }
+                        sonst wenn ¬stil/ohne_verschieben ∧ ego/NimmKürzel({ /taste = /Rechts; /umschalt = wahr }) ∧ nr + 1 < anzahl
+                        {
+                            erg/von = nr.
+                            erg/nach = nr + 1.
+                        }
+                        sonst wenn ego/NimmKürzel({ /taste = /Links }) ∧ nr > 0 { neu = nr - 1. }
+                        sonst wenn ego/NimmKürzel({ /taste = /Rechts }) ∧ nr + 1 < anzahl { neu = nr + 1. }
+                        sonst wenn ego/NimmKürzel({ /taste = /Pos1 }) { neu = 0. }
+                        sonst wenn ego/NimmKürzel({ /taste = /Ende }) { neu = anzahl - 1. }
+                        sonst wenn ¬stil/ohne_schließen ∧ ego/NimmKürzel({ /taste = /Entfernen }) { erg/schließen = nr. }
+                    }
+                    ## Aussehen
+                    h | D32 = ego/Schweben(tid; i/schwebt ∨ ki/schwebt).
+                    füllung | Farbe = MitAlpha(ego/Farbe(/Schweben); h).
+                    rand | Farbe = {}.
+                    rb | D32 = 0,0.
+                    schrift | Farbe = FarbeMischen(ego/Farbe(/TextSekundär); ego/Farbe(/Vordergrund); h).
+                    wenn gewählt
+                    {
+                        füllung = ego/Farbe(/Fläche).
+                        rand = ego/Farbe(/RahmenLeise).
+                        rb = 1,0.
+                        schrift = ego/Farbe(/Vordergrund).
+                    }
+                    wenn i/fokus_sichtbar
+                    {
+                        rand = ego/Farbe(/Fokusring).
+                        rb = 2,0.
+                    }
+                    wenn z/zieht == nr + 1 ∧ gezogen
+                    {
+                        füllung = MitAlpha(füllung; 0,6).
+                        schrift = MitAlpha(schrift; 0,6).
+                    }
+                    s | Kastenstil = {
+                        /art = /Zeile; /quer = /Mitte; /höhe = /Punkt(32,0); /max_breite = 220,0; /abstand = 6,0;
+                        /innen = { /anfang = 10,0; /ende = 6,0 };
+                        /kennung = tid; /interaktiv = wahr; /fokussierbar = gewählt;
+                        /dekor = { /füllung = füllung; /rand_farbe = rand; /rand_breite = rb; /radius = t/radius_steuerung - 2,0 }
+                    }.
+                    mit ego/Kasten(s)
+                    {
+                        weiche tab/symbol
+                        {
+                            /Etwas(sy) => { ego/Symbolblatt(sy; 14,0; ego/Farbe(/TextGedämpft)). }
+                            /Nichts => {}
+                        }
+                        ego/Textblatt(b/anzeige; { /größe = t/text_sm; /ellipsis = wahr }; schrift; { /breite = /Füllen }).
+                        wenn ¬stil/ohne_schließen
+                        {
+                            ## Kreuz bei Schweben und Wahl, sonst ein Punkt für Ungespeichertes oder Platz
+                            kh | D32 = ego/Schweben(kid; ki/schwebt).
+                            kreuz | Bool = gewählt ∨ i/schwebt ∨ ki/schwebt.
+                            wenn tab/geändert ∧ ¬ki/schwebt { kreuz = unwahr. }
+                            ck | Kastenstil = {
+                                /art = /Zeile; /haupt = /Mitte; /quer = /Mitte; /breite = /Punkt(18,0); /höhe = /Punkt(18,0);
+                                /kennung = kid; /interaktiv = wahr;
+                                /dekor = { /füllung = MitAlpha(ego/Farbe(/Aktiv); kh); /radius = 5,0 }
+                            }.
+                            mit ego/Kasten(ck)
+                            {
+                                wenn kreuz { ego/Symbolblatt(/Kreuz; 12,0; ego/Farbe(/TextSekundär)). }
+                                sonst wenn tab/geändert
+                                {
+                                    ego/Blatt({
+                                        /breite = /Punkt(8,0); /höhe = /Punkt(8,0);
+                                        /dekor = { /füllung = ego/Farbe(/TextSekundär); /radius = 4,0 }
+                                    }).
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+        ## das Ziehen endet: der Wunsch, zu verschieben
+        wenn ¬gezogen ∧ z/zieht > 0
+        {
+            von | G32 = z/zieht - 1.
+            nach | G32 = z/ziel.
+            wenn nach > von { nach -= 1. }
+            wenn nach != von ∧ nach >= 0 ∧ nach < anzahl
+            {
+                erg/von = von.
+                erg/nach = nach.
+            }
+            z/zieht = 0.
+        }
+        wenn gezogen
+        {
+            ## die Marke vor dem Tab `z/ziel` (oder hinter dem letzten)
+            weiche ego/Vorbild(id)
+            {
+                /Etwas(leiste) =>
+                {
+                    mit ego/Kennungsbereich(beschriftung)
+                    {
+                        wenn z/ziel < anzahl
+                        {
+                            weiche ego/Vorbild(ego/Kennung(tabs[N64(z/ziel)]/titel))
+                            {
+                                /Etwas(r) => { marke_x = r/x - leiste/x - 1,0. }
+                                /Nichts => {}
+                            }
+                        }
+                        sonst
+                        {
+                            weiche ego/Vorbild(ego/Kennung(tabs[N64(anzahl - 1)]/titel))
+                            {
+                                /Etwas(r) => { marke_x = r/x + r/breite - leiste/x + 1,0. }
+                                /Nichts => {}
+                            }
+                        }
+                    }
+                }
+                /Nichts => {}
+            }
+            inhalt/marke_x = marke_x.
+        }
+        wenn erg/von >= 0 { neu = AktivNachVerschieben(neu; erg/von; erg/nach). }
+        wenn neu != *aktiv
+        {
+            *aktiv = neu.
+            erg/gewechselt = wahr.
+            ## hatte ein Tab den Fokus, geht er mit der Wahl
+            wenn fokus_hier ∧ erg/von < 0
+            {
+                mit ego/Kennungsbereich(beschriftung)
+                {
+                    ego/FordereFokus(ego/Kennung(tabs[N64(neu)]/titel)).
+                }
+            }
+        }
+        ergo erg.
+    }
+}

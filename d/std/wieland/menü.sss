@@ -1,0 +1,902 @@
+## Standardmodul: Wieland — Menüs und Befehlspalette (k/wieland.md 9, Ausbaustufe 3)
+##
+## Einbinden mit:  #lade "std/wieland/menü.sss"   (kommt auch mit "std/wieland.sss")
+##
+## Menüs schweben unter ihrem Auslöser oder an der Stelle eines Rechtsklicks. Ein offenes Menü ist ein `mit`-Rahmen
+## (`MenüRahmen`), dessen Einträge seine Methoden sind:
+##
+##     mit m |= ui/Menüknopf(»Optionen«; { /symbol = /Etwas(/Einstellungen) })
+##     {
+##         m/Abschnitt(»Projekt«).
+##         wenn m/Eintrag(»Umbenennen«; { /symbol = /Etwas(/Stift); /kürzel = »F2« }) { … }
+##         m/Trenner().
+##         wenn m/Eintrag(»Löschen«; { /symbol = /Etwas(/Papierkorb); /gefahr = wahr }) { … }
+##     }
+##     mit l |= ui/Menüleiste(»hauptmenü«)
+##     {
+##         mit m |= l/Menü(»Datei«) { wenn m/Eintrag(»Öffnen …«; { /kürzel = »Strg+O« }) { … } }
+##     }
+##     wahl | G32 = ui/Befehlspalette(»befehle«; &palette_offen; befehle).
+##
+## Hoch und Runter bewegen die Hervorhebung (gesperrte Einträge werden übersprungen), Pos1 und Ende springen, Eingabe-
+## oder Leertaste wählen, Escape und ein Klick daneben schließen. Die Kürzel in den Einträgen sind nur Hinweise; binden
+## muss sie das Programm selbst (`NimmKürzel`).
+
+#lade "überlagerung.sss"
+
+## ---------------------------------------------------------------------------
+## Typen
+## ---------------------------------------------------------------------------
+
+##* Beschreibung eines Menüeintrags
+MenüeintragStil || schablone
+{
+    ##* Ein Symbol vor dem Text
+    symbol | Option[SymbolArt].
+    ##* Das Tastenkürzel als gedämpfter Hinweis rechts (nur zur Anzeige)
+    kürzel | Text.
+    ##* Ein Häkchen am Ende (umschaltbare Einträge)
+    angehakt | Bool.
+    ##* Zerstörende Aktion in der Gefahrfarbe
+    gefahr | Bool.
+    deaktiviert | Bool.
+}
+
+## So viele Einträge eines Menüs kennt die Tastatur (weitere bleiben mit der Maus wählbar)
+MENÜ_EINTRÄGE_MAX || 32.
+
+##* Der Zustand eines Menüs über die Einzelbilder
+MenüZustand || schablone
+{
+    offen | Bool.
+    ##* Der hervorgehobene Eintrag (-1: keiner)
+    markiert | G32.
+    ##* Die Einträge des vorigen Einzelbilds und welche davon gesperrt waren
+    anzahl | G32.
+    gesperrt | [32]Bool.
+    ##* Der Eintrag, den die Tastatur in diesem Einzelbild gewählt hat (-1: keiner)
+    wahl | G32.
+    ##* Zählt die Einträge im laufenden Einzelbild
+    nummer | G32.
+    ##* Wo der Zeiger im vorigen Einzelbild war: nur Bewegung hebt hervor, sonst gewinnt die Tastatur
+    maus_x, maus_y | D32.
+    ##* Kontextmenü: die Stelle des Rechtsklicks
+    x, y | D32.
+    ##* Ein offenes Menü hält den Fokus: wer ihn vorher hatte, bekommt ihn nach dem Schließen zurück
+    fokus_vorher | Kennung.
+    war_offen | Bool.
+}
+
+##* Ein offenes Menü; seine Einträge sind Methoden (`m/Eintrag`, `m/Trenner`, `m/Abschnitt`). `Beende` schließt den Kasten.
+MenüRahmen || schablone
+{
+    ui | *Wieland.
+    zustand | *MenüZustand.
+    ##* Die Kennung des schwebenden Kastens; die Einträge leiten ihre Kennungen davon ab
+    kennung | Kennung.
+}
+
+impl StdKern/MitRahmen für MenüRahmen
+{
+    Beende || (*ego)
+    {
+        z | *MenüZustand = ego/zustand.
+        z/anzahl = z/nummer.
+        z/wahl = -1.
+        z/maus_x = ego/ui/MausX().
+        z/maus_y = ego/ui/MausY().
+        ego/ui/anordnung/Schließe().
+    }
+}
+
+##* Wie ein Menü geöffnet wurde: mit der Tastatur ist der erste wählbare Eintrag gleich hervorgehoben
+Öffnungsart || variante(N8)
+{
+    Maus.
+    Tastatur.
+}
+
+##* Wo und wie ein Menü schwebt (MenüKasten)
+MenüOrt || schablone
+{
+    ##* Die Kennung des schwebenden Kastens; die Einträge leiten ihre Kennungen davon ab
+    kennung | Kennung.
+    anker | Rechteck.
+    platz | Platzierung.
+    ##* Nur das Menü bekommt Eingaben; ein Druck daneben schließt es, ohne etwas anderes zu treffen
+    modal | Bool.
+    ##* Mindestbreite in Punkten (0: 200)
+    breite | D32.
+    ##* Eine Fläche, deren Druck das Menü nicht schließt (der Auslöser eines nicht modalen Menüs)
+    ausnahme | Kennung.
+    ##* Gerade geöffnet: der Druck des Öffnens schließt es nicht gleich wieder
+    neu | Bool.
+}
+
+##* Beschreibung eines Menüknopfs
+MenüknopfStil || schablone
+{
+    art | Knopfart.
+    größe | Steuergröße.
+    symbol | Option[SymbolArt].
+    ##* Nur das Symbol, quadratisch; die Beschriftung ist dann nur der Name
+    nur_symbol | Bool.
+    deaktiviert | Bool.
+    ##* Mindestbreite des Menüs in Punkten (0: 200)
+    breite | D32.
+    ##* Wo das Menü am Knopf steht (Standard: darunter)
+    platz | Platzierung.
+}
+
+##* Der Zustand einer Menüleiste: welches Menü offen ist und ob die Tastatur auf der Leiste steht
+MenüleistenZustand || schablone
+{
+    ##* Nummer des offenen Menüs plus 1 (0: keines)
+    offen | G32.
+    ##* F10 hat die Tastatur auf die Leiste gesetzt; `markiert` ist der Titel mit dem Ring
+    tastatur | Bool.
+    markiert | G32.
+    ##* Die Titel des vorigen Einzelbilds und die Zählung im laufenden
+    anzahl | G32.
+    nummer | G32.
+    ##* Der Zustand des offenen Menüs (alle Menüs der Leiste teilen ihn)
+    menü | MenüZustand.
+}
+
+##* Eine Menüleiste; ihre Menüs öffnet `l/Menü(titel)`
+MenüleistenRahmen || schablone
+{
+    ui | *Wieland.
+    zustand | *MenüleistenZustand.
+    kennung | Kennung.
+}
+
+impl StdKern/MitRahmen für MenüleistenRahmen
+{
+    Beende || (*ego)
+    {
+        z | *MenüleistenZustand = ego/zustand.
+        z/anzahl = z/nummer.
+        wenn z/offen > z/anzahl { z/offen = 0. }
+        ego/ui/anordnung/Schließe().
+    }
+}
+
+##* Ein Befehl der Befehlspalette
+Befehl || schablone
+{
+    titel | Text.
+    symbol | Option[SymbolArt].
+    ##* Befehle mit gleicher Gruppe stehen bei leerer Suche unter einer Überschrift; gleiche Gruppen gehören darum nebeneinander
+    gruppe | Text.
+    ##* Das Tastenkürzel als Hinweis (binden muss es das Programm)
+    kürzel | Text.
+}
+
+##* Beschreibung einer Befehlspalette
+BefehlspalettenStil || schablone
+{
+    ##* Breite in Punkten (0: 560)
+    breite | D32.
+    platzhalter | Text.
+    ##* So viele Zeilen sind ohne Scrollen zu sehen (0: 8)
+    max_zeilen | N32.
+    ##* Steht da, wenn nichts passt (leer: »Keine Treffer«)
+    leer_text | Text.
+}
+
+BefehlspalettenZustand || schablone
+{
+    suche | Textwirt.
+    markiert | G32.
+    war_offen | Bool.
+    ##* Wer den Fokus vor dem Öffnen hatte; er bekommt ihn beim Schließen zurück
+    fokus_vorher | Kennung.
+    maus_x, maus_y | D32.
+}
+
+BefehlspaletteFreigeben || (z | *BefehlspalettenZustand)
+{
+    z/suche/Freigeben().
+}
+
+## Höhe einer Gruppenüberschrift in der Befehlspalette, in Punkten
+GRUPPE_HÖHE || 26,0.
+
+## ---------------------------------------------------------------------------
+## Menüs: der gemeinsame Kern
+## ---------------------------------------------------------------------------
+
+impl Wieland
+{
+    ##* Wie ein Klick in diesem Einzelbild ausgelöst wurde: mit der Maus (ein Knopf ging hoch) oder mit der Tastatur
+    Öffnung || (*ego) -> Öffnungsart
+    {
+        wenn ego/eingabe/lösen_links > 0 { ergo /Maus. }
+        ergo /Tastatur.
+    }
+
+    ##* Der nächste nicht gesperrte Eintrag ab `von` in Richtung `schritt` (1 oder -1), ringsum; -1, wenn es keinen gibt
+    MenüNächster || (*ego; z | *MenüZustand; von | G32; schritt | G32) -> G32
+    {
+        n | G32 = z/anzahl.
+        wenn n <= 0 { ergo -1. }
+        p | G32 = von.
+        für j | 0..n
+        {
+            p += schritt.
+            wenn p >= n { p = 0. }
+            wenn p < 0 { p = n - 1. }
+            gesperrt | Bool = unwahr.
+            wenn p < MENÜ_EINTRÄGE_MAX { gesperrt = z/gesperrt[N64(p)]. }
+            wenn ¬gesperrt { ergo p. }
+        }
+        ergo -1.
+    }
+
+    ##* Öffnet ein Menü; mit der Tastatur ist der erste wählbare Eintrag hervorgehoben. Das Menü nimmt dem bisherigen
+    ##* Fokus die Tasten (sonst bekäme der Auslöser die Eingabetaste über `Bediene`) und merkt ihn sich.
+    MenüÖffnen || (*ego; z | *MenüZustand; art | Öffnungsart)
+    {
+        wenn ¬z/offen ∧ ¬z/war_offen { z/fokus_vorher = ego/fokus. }
+        z/offen = wahr.
+        z/wahl = -1.
+        z/markiert = -1.
+        wenn art == /Tastatur { z/markiert = ego/MenüNächster(z; -1; 1). }
+        z/maus_x = ego/MausX().
+        z/maus_y = ego/MausY().
+        ego/fokus = 0.
+    }
+
+    ##* Gibt den Fokus zurück, wenn sich das Menü seit dem vorigen Aufruf geschlossen hat (Wahl, Escape, Klick daneben);
+    ##* jede Komponente mit Menü ruft das einmal je Einzelbild vor ihrem Menü auf
+    MenüFokusZurück || (*ego; z | *MenüZustand)
+    {
+        wenn z/war_offen ∧ ¬z/offen ∧ z/fokus_vorher != 0
+        {
+            ego/fokus = z/fokus_vorher.
+            ego/fokus_gefordert = wahr.
+        }
+        z/war_offen = z/offen.
+    }
+
+    ##* Der gemeinsame Kern aller Menüs: Tastatur (Hoch, Runter, Pos1, Ende, Eingabe, Leertaste, Escape), Schließen bei
+    ##* einem Druck daneben und der schwebende Kasten am Ort (`MenüOrt`).
+    MenüKasten || (*ego; z | *MenüZustand; ort | MenüOrt) -> Option[MenüRahmen]
+    {
+        menü | Kennung = ort/kennung.
+        wenn ¬z/offen
+        {
+            z/wahl = -1.
+            ergo /Nichts.
+        }
+        wenn ego/NimmTaste(/Escape)
+        {
+            z/offen = unwahr.
+            ergo /Nichts.
+        }
+        wenn ego/NimmTaste(/Runter) { z/markiert = ego/MenüNächster(z; z/markiert; 1). }
+        wenn ego/NimmTaste(/Hoch)
+        {
+            von | G32 = z/markiert.
+            wenn von < 0 { von = z/anzahl. }
+            z/markiert = ego/MenüNächster(z; von; -1).
+        }
+        wenn ego/NimmTaste(/Pos1) { z/markiert = ego/MenüNächster(z; -1; 1). }
+        wenn ego/NimmTaste(/Ende) { z/markiert = ego/MenüNächster(z; z/anzahl; -1). }
+        z/wahl = -1.
+        wenn ego/NimmTaste(/Eingabe) { z/wahl = z/markiert. }
+        sonst wenn ego/NimmTaste(/Leertaste) { z/wahl = z/markiert. }
+        wenn ¬ort/neu ∧ (ego/eingabe/drücke_links > 0 ∨ ego/eingabe/drücke_rechts > 0)
+        {
+            innen | Bool = unwahr.
+            weiche ego/Vorbild(menü)
+            {
+                /Etwas(m) => { innen = m/Enthält(ego/MausX(); ego/MausY()). }
+                /Nichts => {}
+            }
+            wenn ort/ausnahme != 0
+            {
+                weiche ego/Vorbild(ort/ausnahme)
+                {
+                    /Etwas(a) => { wenn a/Enthält(ego/MausX(); ego/MausY()) { innen = wahr. } }
+                    /Nichts => {}
+                }
+            }
+            wenn ¬innen
+            {
+                z/offen = unwahr.
+                ergo /Nichts.
+            }
+        }
+        t | *Farbtafel = ego/Maße().
+        b | D32 = ort/breite.
+        wenn b <= 0,0 { b = 200,0. }
+        k | Kastenstil = {
+            /art = /Spalte; /ebene = /Schwebend; /platz = ort/platz; /anker = ort/anker; /anker_abstand = 4,0;
+            /min_breite = b; /innenabstand = 4,0; /modal = ort/modal; /interaktiv = wahr; /kennung = menü;
+            /dekor = {
+                /füllung = ego/Farbe(/FlächeErhöht); /rand_farbe = ego/Farbe(/RahmenLeise); /rand_breite = 1,0;
+                /radius = t/radius_feld; /erhebung = /Schwebend
+            }
+        }.
+        ego/anordnung/Öffne(k).
+        z/nummer = 0.
+        ergo /Etwas({ /ui = ego; /zustand = z; /kennung = menü }).
+    }
+}
+
+## ---------------------------------------------------------------------------
+## Menüeinträge
+## ---------------------------------------------------------------------------
+
+impl MenüRahmen
+{
+    ##* Ein Eintrag; `wahr` im Einzelbild, in dem er gewählt wurde (Klick, Eingabe- oder Leertaste). Das Menü schließt sich
+    ##* dann. Die Beschriftung ist zugleich die Kennung innerhalb des Menüs (`##` und `###` wie überall).
+    Eintrag || (*ego; beschriftung | Text; stil | MenüeintragStil = {}) -> Bool
+    {
+        ui | *Wieland = ego/ui.
+        z | *MenüZustand = ego/zustand.
+        t | *Farbtafel = ui/Maße().
+        nr | G32 = z/nummer.
+        z/nummer += 1.
+        aktiv | Bool = ¬stil/deaktiviert.
+        wenn nr < MENÜ_EINTRÄGE_MAX { z/gesperrt[N64(nr)] = ¬aktiv. }
+        b | Beschriftung = Beschriftung/Von(beschriftung).
+        rid | Kennung = ui/KennungAus(ego/kennung; b/schlüssel).
+        ri | Interaktion = {}.
+        wenn aktiv { ri = ui/Interagiere(rid). }
+        wenn ri/schwebt
+        {
+            ui/SetzeZeiger(/Hand).
+            wenn ui/MausX() != z/maus_x ∨ ui/MausY() != z/maus_y { z/markiert = nr. }
+        }
+        füllung | Farbe = {}.
+        wenn z/markiert == nr ∧ aktiv { füllung = ui/Farbe(/Schweben). }
+        wenn ri/gedrückt { füllung = ui/Farbe(/Aktiv). }
+        schrift | Farbe = ui/Farbe(/Vordergrund).
+        zeichen | Farbe = ui/Farbe(/TextSekundär).
+        wenn stil/gefahr
+        {
+            schrift = ui/Farbe(/Gefahr).
+            zeichen = schrift.
+        }
+        neben | Farbe = ui/Farbe(/TextGedämpft).
+        wenn ¬aktiv
+        {
+            schrift = MitAlpha(schrift; 0,45).
+            zeichen = MitAlpha(zeichen; 0,45).
+            neben = MitAlpha(neben; 0,45).
+        }
+        k | Kastenstil = {
+            /art = /Zeile; /quer = /Mitte; /höhe = /Punkt(t/höhe_klein); /innen = { /anfang = 10,0; /ende = 10,0 };
+            /abstand = 8,0; /kennung = rid; /interaktiv = aktiv;
+            /dekor = { /füllung = füllung; /radius = t/radius_steuerung - 2,0 }
+        }.
+        mit ui/Kasten(k)
+        {
+            weiche stil/symbol
+            {
+                /Etwas(s) => { ui/Symbolblatt(s; 16,0; zeichen). }
+                /Nichts => {}
+            }
+            ui/Textblatt(b/anzeige; { /größe = t/text_körper; /ellipsis = wahr }; schrift; { /breite = /Füllen }).
+            wenn stil/kürzel/länge > 0 { ui/Textblatt(stil/kürzel; { /größe = t/text_sm }; neben). }
+            wenn stil/angehakt { ui/Symbolblatt(/Haken; 14,0; ui/Farbe(/Akzent)). }
+        }
+        erg | Bool = aktiv ∧ (ri/geklickt ∨ z/wahl == nr).
+        wenn erg
+        {
+            z/offen = unwahr.
+            z/wahl = -1.
+        }
+        ergo erg.
+    }
+
+    ##* Eine feine Linie zwischen Gruppen von Einträgen
+    Trenner || (*ego)
+    {
+        ego/ui/Blatt({
+            /breite = /Füllen; /höhe = /Punkt(1,0); /außen = { /oben = 4,0; /unten = 4,0; /anfang = 6,0; /ende = 6,0 };
+            /dekor = { /füllung = ego/ui/Farbe(/RahmenLeise) }
+        }).
+    }
+
+    ##* Eine kleine gedämpfte Überschrift über einer Gruppe von Einträgen
+    Abschnitt || (*ego; text | Text)
+    {
+        t | *Farbtafel = ego/ui/Maße().
+        ego/ui/Textblatt(text; { /rolle = /Mittel; /größe = t/text_xs; /ellipsis = wahr }; ego/ui/Farbe(/TextGedämpft);
+                         { /innen = { /anfang = 10,0; /ende = 10,0; /oben = 6,0; /unten = 2,0 } }).
+    }
+}
+
+## ---------------------------------------------------------------------------
+## Menüknopf und Kontextmenü
+## ---------------------------------------------------------------------------
+
+impl Wieland
+{
+    ##* Ein Knopf, der ein Menü darunter öffnet (Klick, Eingabe-, Leer- oder Runter-Taste). Das Menü ist modal: ein Druck
+    ##* daneben schließt es, ohne etwas anderes zu treffen. `mit m |= ui/Menüknopf(»Optionen«) { wenn m/Eintrag(…) { … } }`
+    Menüknopf || (*ego; beschriftung | Text; stil | MenüknopfStil = {}) -> Option[MenüRahmen]
+    {
+        b | Beschriftung = Beschriftung/Von(beschriftung).
+        id | Kennung = ego/Kennung(beschriftung).
+        menü | Kennung = ego/KennungAus(id; »menü«).
+        z | *MenüZustand = Zustand(ego; MenüZustand; ego/KennungAus(id; »menü-zustand«)).
+        ego/MenüFokusZurück(z).
+        anzeige | Text = b/anzeige.
+        wenn stil/nur_symbol { anzeige = »«. }
+        ks | KnopfStil = { /art = stil/art; /größe = stil/größe; /symbol = stil/symbol; /deaktiviert = stil/deaktiviert }.
+        i | Interaktion = ego/KnopfKern(id; anzeige; ks; z/offen; stil/nur_symbol).
+        neu | Bool = unwahr.
+        wenn stil/deaktiviert { z/offen = unwahr. }
+        sonst wenn ¬z/offen
+        {
+            wenn i/geklickt
+            {
+                ## mit der Maus ohne, mit der Tastatur mit Hervorhebung
+                ego/MenüÖffnen(z; ego/Öffnung()).
+                neu = wahr.
+            }
+            sonst wenn i/fokussiert ∧ ego/NimmTaste(/Runter)
+            {
+                ego/MenüÖffnen(z; /Tastatur).
+                neu = wahr.
+            }
+        }
+        wenn ¬z/offen { ergo /Nichts. }
+        anker | Rechteck = {}.
+        weiche ego/Vorbild(id)
+        {
+            /Etwas(a) => { anker = a. }
+            /Nichts => { ergo /Nichts. }
+        }
+        ergo ego/MenüKasten(z; {
+            /kennung = menü; /anker = anker; /platz = stil/platz; /modal = wahr; /breite = stil/breite; /neu = neu
+        }).
+    }
+
+    ##* Ein Menü an der Stelle eines Rechtsklicks auf `ziel` (oder bei Umschalt+F10, wenn `ziel` den Fokus hat). Das Ziel
+    ##* muss Eingaben bekommen (`interaktiv`, etwa ein Knopf oder eine Karte mit Kennung). Wird nach dem Ziel aufgerufen:
+    ##* `mit m |= ui/Kontextmenü(ui/Kennung(»Datei##7«)) { … }`
+    Kontextmenü || (*ego; ziel | Kennung; breite | D32 = 0,0) -> Option[MenüRahmen]
+    {
+        z | *MenüZustand = Zustand(ego; MenüZustand; ego/KennungAus(ziel; »kontextmenü«)).
+        menü | Kennung = ego/KennungAus(ziel; »kontextmenü-kasten«).
+        ego/MenüFokusZurück(z).
+        i | Interaktion = ego/Interagiere(ziel).
+        neu | Bool = unwahr.
+        wenn i/rechts_geklickt
+        {
+            ego/MenüÖffnen(z; /Maus).
+            z/x = ego/MausX().
+            z/y = ego/MausY().
+            neu = wahr.
+        }
+        sonst wenn i/fokussiert ∧ ego/NimmKürzel({ /taste = /F10; /umschalt = wahr })
+        {
+            ego/MenüÖffnen(z; /Tastatur).
+            weiche ego/Vorbild(ziel)
+            {
+                /Etwas(r) =>
+                {
+                    z/x = r/x.
+                    z/y = r/y + r/höhe.
+                }
+                /Nichts => {}
+            }
+            neu = wahr.
+        }
+        ergo ego/MenüKasten(z; {
+            /kennung = menü; /anker = { /x = z/x; /y = z/y }; /platz = /Punkt; /modal = wahr; /breite = breite; /neu = neu
+        }).
+    }
+}
+
+## ---------------------------------------------------------------------------
+## Menüleiste
+## ---------------------------------------------------------------------------
+
+##* Der ganze Kasten zur Innenfläche, die ein `Maler` bekommt (`Kastenstil/innenabstand` und `innen` zusammen)
+Außenrechteck || (r | Rechteck; innen | Ränder) -> Rechteck
+{
+    ergo {
+        /x = r/x - innen/anfang; /y = r/y - innen/oben;
+        /breite = r/breite + innen/anfang + innen/ende; /höhe = r/höhe + innen/oben + innen/unten
+    }.
+}
+
+##* Der Rand eines Kastens, an dem die Linie einer Leiste liegt: zum Inhalt hin
+Randlage || variante(N8)
+{
+    Unten.
+    Oben.
+}
+
+##* Malt eine feine Linie am unteren (oder oberen) Rand eines Kastens: Leisten haben keine eigene Fläche
+LeistenlinieInhalt || schablone
+{
+    farbe | Farbe.
+    lage | Randlage.
+    ##* Der Innenabstand des Kastens: ein Maler bekommt nur die Innenfläche, die Linie geht über die ganze Breite
+    innen | Ränder.
+}
+
+impl Maler für LeistenlinieInhalt
+{
+    Male || (*ego; zeichner | *Zeichner; rechteck | Rechteck)
+    {
+        r | Rechteck = Außenrechteck(rechteck; ego/innen).
+        y | D32 = r/y + r/höhe - 1,0.
+        wenn ego/lage == /Oben { y = r/y. }
+        zeichner/Voll({ /x = r/x; /y = y; /breite = r/breite; /höhe = 1,0 }; ego/farbe).
+    }
+}
+
+impl Wieland
+{
+    ##* Der Maler der Linie einer Leiste (in der Einzelbild-Arena)
+    Leistenlinie || (*ego; lage | Randlage; innen | Ränder) -> Option[*dyn Maler]
+    {
+        inhalt | *LeistenlinieInhalt = Bilddaten(ego; LeistenlinieInhalt; { /farbe = ego/Farbe(/RahmenLeise); /lage = lage; /innen = innen }).
+        maler | *dyn Maler = inhalt.
+        ergo /Etwas(maler).
+    }
+
+    ##* Die Zeile »Datei, Bearbeiten, Ansicht« einer Anwendung; die Menüs öffnet `l/Menü(titel)`. Ein Druck auf einen Titel
+    ##* öffnet sein Menü, und solange eines offen ist, wechselt das Darüberfahren zum nächsten. F10 setzt die Tastatur auf
+    ##* die Leiste: Links und Rechts wandern, Eingabe- oder Runter-Taste öffnen, Escape gibt sie zurück; im offenen Menü
+    ##* wechseln Links und Rechts zum Nachbarn. Die Menüs sind nicht modal.
+    Menüleiste || (*ego; beschriftung | Text) -> MenüleistenRahmen
+    {
+        id | Kennung = ego/Kennung(beschriftung).
+        z | *MenüleistenZustand = Zustand(ego; MenüleistenZustand; id).
+        ego/MenüFokusZurück(&z/menü).
+        z/nummer = 0.
+        ## hat sich das Menü geschlossen (Wahl, Escape, Klick daneben), gibt die Leiste auch die Tastatur zurück
+        wenn ¬z/menü/offen
+        {
+            wenn z/offen != 0 { z/tastatur = unwahr. }
+            z/offen = 0.
+        }
+        n | G32 = z/anzahl.
+        wenn ego/NimmTaste(/F10)
+        {
+            wenn z/tastatur ∨ z/offen != 0
+            {
+                z/tastatur = unwahr.
+                z/offen = 0.
+                z/menü/offen = unwahr.
+            }
+            sonst wenn n > 0
+            {
+                z/tastatur = wahr.
+                z/markiert = 0.
+            }
+        }
+        wenn z/offen != 0 ∧ n > 0
+        {
+            ## im offenen Menü: zum Nachbarn
+            wenn ego/NimmTaste(/Links)
+            {
+                z/offen -= 1.
+                wenn z/offen < 1 { z/offen = n. }
+                z/markiert = z/offen - 1.
+                ego/MenüÖffnen(&z/menü; /Tastatur).
+            }
+            sonst wenn ego/NimmTaste(/Rechts)
+            {
+                z/offen += 1.
+                wenn z/offen > n { z/offen = 1. }
+                z/markiert = z/offen - 1.
+                ego/MenüÖffnen(&z/menü; /Tastatur).
+            }
+        }
+        sonst wenn z/tastatur ∧ n > 0
+        {
+            wenn ego/NimmTaste(/Links)
+            {
+                z/markiert -= 1.
+                wenn z/markiert < 0 { z/markiert = n - 1. }
+            }
+            wenn ego/NimmTaste(/Rechts)
+            {
+                z/markiert += 1.
+                wenn z/markiert >= n { z/markiert = 0. }
+            }
+            wenn ego/NimmTaste(/Escape) { z/tastatur = unwahr. }
+            sonst wenn ego/NimmTaste(/Eingabe) ∨ ego/NimmTaste(/Runter) ∨ ego/NimmTaste(/Leertaste)
+            {
+                wenn z/markiert >= 0 ∧ z/markiert < n
+                {
+                    z/offen = z/markiert + 1.
+                    ego/MenüÖffnen(&z/menü; /Tastatur).
+                }
+            }
+            ## ein Druck irgendwo gibt die Tastatur zurück
+            wenn ego/eingabe/drücke_links > 0 { z/tastatur = unwahr. }
+        }
+        k | Kastenstil = {
+            /art = /Zeile; /quer = /Mitte; /breite = /Füllen; /höhe = /Punkt(32,0);
+            /innen = { /anfang = 4,0; /ende = 4,0 }; /abstand = 2,0; /kennung = id; /maler = ego/Leistenlinie(/Unten; { /anfang = 4,0; /ende = 4,0 })
+        }.
+        ego/anordnung/Öffne(k).
+        ergo { /ui = ego; /zustand = z; /kennung = id }.
+    }
+}
+
+impl MenüleistenRahmen
+{
+    ##* Ein Titel der Leiste und, solange es offen ist, sein Menü
+    Menü || (*ego; titel | Text) -> Option[MenüRahmen]
+    {
+        ui | *Wieland = ego/ui.
+        z | *MenüleistenZustand = ego/zustand.
+        t | *Farbtafel = ui/Maße().
+        nr | G32 = z/nummer.
+        z/nummer += 1.
+        b | Beschriftung = Beschriftung/Von(titel).
+        id | Kennung = ui/KennungAus(ego/kennung; b/schlüssel).
+        i | Interaktion = ui/Interagiere(id).
+        neu | Bool = unwahr.
+        wenn i/schwebt
+        {
+            ui/SetzeZeiger(/Hand).
+            wenn ui/eingabe/drücke_links > 0
+            {
+                wenn z/offen == nr + 1
+                {
+                    z/offen = 0.
+                    z/menü/offen = unwahr.
+                }
+                sonst
+                {
+                    z/offen = nr + 1.
+                    ui/MenüÖffnen(&z/menü; /Maus).
+                    neu = wahr.
+                }
+                z/tastatur = unwahr.
+            }
+            sonst wenn z/offen != 0 ∧ z/offen != nr + 1
+            {
+                ## ein anderes Menü ist offen: hinüberwechseln
+                z/offen = nr + 1.
+                ui/MenüÖffnen(&z/menü; /Maus).
+                neu = wahr.
+            }
+        }
+        offen | Bool = z/offen == nr + 1.
+        h | D32 = ui/Schweben(id; i/schwebt).
+        füllung | Farbe = MitAlpha(ui/Farbe(/Schweben); h).
+        wenn offen { füllung = ui/Farbe(/Aktiv). }
+        rand | Farbe = {}.
+        rb | D32 = 0,0.
+        wenn z/tastatur ∧ z/offen == 0 ∧ z/markiert == nr
+        {
+            rand = ui/Farbe(/Fokusring).
+            rb = 2,0.
+        }
+        k | Kastenstil = {
+            /art = /Zeile; /quer = /Mitte; /höhe = /Punkt(26,0); /innen = { /anfang = 10,0; /ende = 10,0 };
+            /kennung = id; /interaktiv = wahr;
+            /dekor = { /füllung = füllung; /rand_farbe = rand; /rand_breite = rb; /radius = t/radius_steuerung - 4,0 }
+        }.
+        mit ui/Kasten(k)
+        {
+            ui/Textblatt(b/anzeige; { /größe = t/text_körper }; ui/Farbe(/Vordergrund)).
+        }
+        wenn ¬offen { ergo /Nichts. }
+        anker | Rechteck = {}.
+        weiche ui/Vorbild(id)
+        {
+            /Etwas(a) => { anker = a. }
+            /Nichts => {}
+        }
+        ## nicht modal: solange es offen ist, wechselt Darüberfahren über die Titel der Leiste zum Nachbarn
+        erg | Option[MenüRahmen] = ui/MenüKasten(&z/menü; {
+            /kennung = ui/KennungAus(id; »menü«); /anker = anker; /platz = /Unten; /ausnahme = ego/kennung; /neu = neu
+        }).
+        wenn ¬z/menü/offen { z/offen = 0. }
+        ergo erg.
+    }
+}
+
+## ---------------------------------------------------------------------------
+## Befehlspalette
+## ---------------------------------------------------------------------------
+
+impl Wieland
+{
+    ##* Ein Suchfeld über den Befehlen des Programms, solange `offen` wahr ist: oben in der Mitte, modal, mit Schleier.
+    ##* Die Suche ist unscharf (`Text/UnscharfeWertung`) und ordnet die Treffer nach Güte (bei gleicher Güte in der Reihenfolge
+    ##* von `befehle`); bei leerer Suche stehen die Befehle unter den Überschriften ihrer Gruppen. Hoch und Runter bewegen
+    ##* die Hervorhebung, Eingabetaste oder Klick führen aus, Escape oder ein Klick daneben schließen. Liefert die Nummer des
+    ##* gewählten Befehls in `befehle` im Einzelbild der Wahl, sonst -1; die Wahl schließt die Palette.
+    Befehlspalette || (*ego; beschriftung | Text; offen | *Bool; befehle | []Befehl; stil | BefehlspalettenStil = {}) -> G32
+    {
+        t | *Farbtafel = ego/Maße().
+        id | Kennung = ego/Kennung(beschriftung).
+        z; z_neu |= ZustandNeu(ego; BefehlspalettenZustand; ego/KennungAus(id; »palette«); /Etwas(BefehlspaletteFreigeben)).
+        wenn z_neu { z/suche = Textwirt/Neu(ego/Wirt()). }
+        ziel_a | D32 = 0,0.
+        wenn *offen { ziel_a = 1,0. }
+        a | D32 = Annäherung(ego; ego/KennungAus(id; »alpha«); ziel_a; DAUER_ÖFFNEN).
+        wenn ¬*offen
+        {
+            wenn z/war_offen
+            {
+                z/war_offen = unwahr.
+                wenn z/fokus_vorher != 0 { ego/FordereFokus(z/fokus_vorher). }
+            }
+            ergo -1.
+        }
+        geöffnet | Bool = ¬z/war_offen.
+        wenn geöffnet
+        {
+            z/war_offen = wahr.
+            z/fokus_vorher = ego/fokus.
+            z/suche/Leeren().
+            z/markiert = 0.
+            z/maus_x = ego/MausX().
+            z/maus_y = ego/MausY().
+        }
+        ## die Tasten der Liste, bevor das Suchfeld sie bekommt
+        hoch | Bool = ego/NimmTaste(/Hoch).
+        runter | Bool = ego/NimmTaste(/Runter).
+        ausführen | Bool = ego/NimmTaste(/Eingabe).
+        wenn ego/NimmTaste(/Escape) ∨ (¬geöffnet ∧ ego/schleier_klick)
+        {
+            *offen = unwahr.
+            z/war_offen = unwahr.
+            wenn z/fokus_vorher != 0 { ego/FordereFokus(z/fokus_vorher). }
+            ergo -1.
+        }
+        ## der Schleier
+        ego/Blatt({
+            /ebene = /Schwebend; /platz = /Punkt; /breite = /Punkt(ego/breite); /höhe = /Punkt(ego/höhe);
+            /dekor = { /füllung = MitAlpha(ego/Farbe(/Schleier); a) }
+        }).
+        breite | D32 = stil/breite.
+        wenn breite <= 0,0 { breite = 560,0. }
+        breite = Kleinste(breite; Größte(ego/breite - 32,0; 160,0)).
+        zeilen | N32 = stil/max_zeilen.
+        wenn zeilen == 0 { zeilen = 8. }
+        zeile | D32 = t/höhe_mittel.
+        k | Kastenstil = {
+            /art = /Spalte; /ebene = /Schwebend; /platz = /Punkt; /breite = /Punkt(breite);
+            /anker = { /x = (ego/breite - breite) * 0,5; /y = Größte(ego/höhe * 0,12; 8,0) };
+            /innenabstand = 6,0; /abstand = 4,0; /modal = wahr; /interaktiv = wahr; /kennung = id;
+            /dekor = {
+                /füllung = ego/Farbe(/FlächeErhöht); /rand_farbe = ego/Farbe(/RahmenLeise); /rand_breite = 1,0;
+                /radius = t/radius_fläche; /erhebung = /Schwebend
+            }
+        }.
+        gewählt | G32 = -1.
+        mit ego/Kasten(k)
+        {
+            mit ego/Kennungsbereich(beschriftung)
+            {
+                platzhalter | Text = stil/platzhalter.
+                wenn platzhalter/länge == 0 { platzhalter = »Befehl suchen …«. }
+                r | TextfeldErgebnis = ego/Textfeld(»##suche«; &z/suche; {
+                    /platzhalter = platzhalter; /symbol = /Etwas(/Suche); /rahmenlos = wahr; /größe = /Groß
+                }).
+                wenn geöffnet { ego/FordereFokus(ego/Kennung(»##suche«)). }
+                wenn r/geändert { z/markiert = 0. }
+                wenn r/bestätigt { ausführen = wahr. }
+                ego/Trennlinie().
+                ## die Treffer, nach Wertung geordnet (bei gleicher Wertung in der Reihenfolge der Befehle)
+                suche | Text = z/suche/AlsText().
+                treffer | Liste[N64] = Liste[N64]/Neu(&ego/arena).
+                wertung | Liste[G32] = Liste[G32]/Neu(&ego/arena).
+                für n | 0..befehle/länge
+                {
+                    w | G32 = Beschriftung/Von(befehle[N64(n)]/titel)/anzeige/UnscharfeWertung(suche).
+                    wenn w < 0 { weiter. }
+                    stelle | N64 = treffer/länge.
+                    solange stelle > 0 ∧ wertung[stelle - 1] < w { stelle -= 1. }
+                    treffer/Einfügen(stelle; N64(n)).
+                    wertung/Einfügen(stelle; w).
+                }
+                anzahl | G32 = G32(treffer/länge).
+                gruppen | Bool = suche/länge == 0.
+                bewegt | Bool = unwahr.
+                wenn runter ∧ z/markiert + 1 < anzahl
+                {
+                    z/markiert += 1.
+                    bewegt = wahr.
+                }
+                wenn hoch ∧ z/markiert > 0
+                {
+                    z/markiert -= 1.
+                    bewegt = wahr.
+                }
+                wenn z/markiert >= anzahl { z/markiert = anzahl - 1. }
+                wenn z/markiert < 0 { z/markiert = 0. }
+                wenn ausführen ∧ anzahl > 0 { gewählt = G32(treffer[N64(z/markiert)]). }
+                ## die Höhe der Liste: höchstens `zeilen` Zeilen, Überschriften zählen mit
+                inhalt_h | D32 = 0,0.
+                vorige | Text = »«.
+                für n | 0..treffer/länge
+                {
+                    bf | *Befehl = &befehle[treffer[N64(n)]].
+                    wenn gruppen ∧ bf/gruppe/länge > 0 ∧ (n == 0 ∨ bf/gruppe != vorige) { inhalt_h += GRUPPE_HÖHE. }
+                    vorige = bf/gruppe.
+                    inhalt_h += zeile.
+                }
+                liste_id | Kennung = ego/KennungAus(id; »liste«).
+                wenn anzahl == 0
+                {
+                    leer | Text = stil/leer_text.
+                    wenn leer/länge == 0 { leer = »Keine Treffer«. }
+                    ego/Textblatt(leer; { /größe = t/text_körper; /ausrichtung = /Mitte }; ego/Farbe(/TextGedämpft);
+                                  { /breite = /Füllen; /innen = { /oben = 14,0; /unten = 14,0 } }).
+                }
+                sonst
+                {
+                    sicht_h | D32 = Kleinste(inhalt_h; D32(zeilen) * zeile).
+                    mit ego/Scrollbereich(liste_id; { /höhe = /Punkt(sicht_h); /breite = /Füllen })
+                    {
+                        vorige = »«.
+                        für n | 0..treffer/länge
+                        {
+                            nr | G32 = G32(n).
+                            bf | *Befehl = &befehle[treffer[N64(n)]].
+                            wenn gruppen ∧ bf/gruppe/länge > 0 ∧ (n == 0 ∨ bf/gruppe != vorige)
+                            {
+                                ego/Textblatt(bf/gruppe; { /rolle = /Mittel; /größe = t/text_xs; /ellipsis = wahr };
+                                              ego/Farbe(/TextGedämpft);
+                                              { /höhe = /Punkt(GRUPPE_HÖHE); /innen = { /anfang = 10,0; /oben = 8,0 } }).
+                            }
+                            vorige = bf/gruppe.
+                            b | Beschriftung = Beschriftung/Von(bf/titel).
+                            rid | Kennung = ego/KennungAus(liste_id; b/schlüssel).
+                            ri | Interaktion = ego/Interagiere(rid).
+                            wenn ri/schwebt
+                            {
+                                ego/SetzeZeiger(/Hand).
+                                wenn ego/MausX() != z/maus_x ∨ ego/MausY() != z/maus_y { z/markiert = nr. }
+                            }
+                            füllung | Farbe = {}.
+                            wenn z/markiert == nr { füllung = ego/Farbe(/Schweben). }
+                            wenn ri/gedrückt { füllung = ego/Farbe(/Aktiv). }
+                            rk | Kastenstil = {
+                                /art = /Zeile; /quer = /Mitte; /höhe = /Punkt(zeile); /innen = { /anfang = 10,0; /ende = 10,0 };
+                                /abstand = 10,0; /kennung = rid; /interaktiv = wahr;
+                                /dekor = { /füllung = füllung; /radius = t/radius_steuerung - 2,0 }
+                            }.
+                            mit ego/Kasten(rk)
+                            {
+                                weiche bf/symbol
+                                {
+                                    /Etwas(s) => { ego/Symbolblatt(s; 16,0; ego/Farbe(/TextSekundär)). }
+                                    /Nichts => {}
+                                }
+                                ego/Textblatt(b/anzeige; { /größe = t/text_körper; /ellipsis = wahr }; ego/Farbe(/Vordergrund);
+                                              { /breite = /Füllen }).
+                                wenn bf/kürzel/länge > 0
+                                {
+                                    ego/Textblatt(bf/kürzel; { /größe = t/text_sm }; ego/Farbe(/TextGedämpft)).
+                                }
+                            }
+                            wenn ri/geklickt { gewählt = G32(treffer[N64(n)]). }
+                            wenn bewegt ∧ nr == z/markiert { ego/MacheSichtbar(liste_id; rid). }
+                        }
+                    }
+                }
+            }
+        }
+        z/maus_x = ego/MausX().
+        z/maus_y = ego/MausY().
+        wenn gewählt >= 0
+        {
+            *offen = unwahr.
+            z/war_offen = unwahr.
+            wenn z/fokus_vorher != 0 { ego/FordereFokus(z/fokus_vorher). }
+        }
+        ergo gewählt.
+    }
+}
