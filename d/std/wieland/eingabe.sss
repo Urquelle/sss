@@ -18,30 +18,6 @@
 ## Hilfen
 ## ---------------------------------------------------------------------------
 
-##* Der ASCII-Kleinbuchstabe zu `b` (alles andere bleibt)
-KleinByte || (b | N8) -> N8
-{
-    wenn b >= 65 ∧ b <= 90 { ergo b + 32. }
-    ergo b.
-}
-
-##* Ob `heu` den Text `nadel` enthält, ohne auf ASCII-Groß- und Kleinschreibung zu achten
-EnthältOhneGroß || (heu | Text; nadel | Text) -> Bool
-{
-    wenn nadel/länge == 0 { ergo wahr. }
-    wenn nadel/länge > heu/länge { ergo unwahr. }
-    für a | 0..heu/länge - nadel/länge + 1
-    {
-        gleich | Bool = wahr.
-        für b | 0..nadel/länge
-        {
-            wenn KleinByte(heu/daten[N64(a) + N64(b)]) != KleinByte(nadel/daten[N64(b)]) { gleich = unwahr. raus. }
-        }
-        wenn gleich { ergo wahr. }
-    }
-    ergo unwahr.
-}
-
 ##* 10 hoch `n` (bis 15)
 Zehnerpotenz || (n | N32) -> D64
 {
@@ -1002,7 +978,7 @@ impl Wieland
         für n | 0..optionen/länge
         {
             b | Beschriftung = Beschriftung/Von(optionen[N64(n)]).
-            wenn treffer/länge < maximal ∧ EnthältOhneGroß(b/anzeige; text/AlsText()) { treffer/Anhängen(N64(n)). }
+            wenn treffer/länge < maximal ∧ b/anzeige/EnthältOhneGroß(text/AlsText()) { treffer/Anhängen(N64(n)). }
         }
         anzahl | G32 = G32(treffer/länge).
         wenn r/geändert

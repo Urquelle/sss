@@ -58,6 +58,13 @@ IstLeerraum || (byte | N8) -> Bool
     ergo byte == 32 ∨ byte == 9 ∨ byte == 10 ∨ byte == 13.
 }
 
+##* Der ASCII-Kleinbuchstabe zu `b` (alles andere bleibt)
+KleinByte || (b | N8) -> N8
+{
+    wenn b >= 65 ∧ b <= 90 { ergo b + 32. }
+    ergo b.
+}
+
 impl Text
 {
     ##* Die Bytes `von..bis` ohne Kopie
@@ -100,6 +107,25 @@ impl Text
             /Etwas(*) => { ergo wahr. }
             /Nichts   => { ergo unwahr. }
         }
+    }
+
+    ##* Ob `teil` vorkommt, ohne auf ASCII-Groß- und Kleinschreibung zu achten (Umlaute werden nicht gefaltet)
+    EnthältOhneGroß || (*ego; teil | Text) -> Bool
+    {
+        wenn teil/länge == 0 { ergo wahr. }
+        wenn teil/länge > ego/länge { ergo unwahr. }
+        heu | []N8 = { /daten = ego/daten; /länge = ego/länge }.
+        nadel | []N8 = { /daten = teil/daten; /länge = teil/länge }.
+        für a | 0..=ego/länge - teil/länge
+        {
+            gleich | Bool = wahr.
+            für b | 0..teil/länge
+            {
+                wenn KleinByte(heu[a + b]) != KleinByte(nadel[b]) { gleich = unwahr. raus. }
+            }
+            wenn gleich { ergo wahr. }
+        }
+        ergo unwahr.
     }
 
     StartetMit || (*ego; anfang | Text) -> Bool

@@ -42,6 +42,7 @@ None of these copies: the results are parts of the original and valid as long as
 | `Teiltext(von; bis)` | the bytes `von..bis` |
 | `Finde(teil)`, `FindeRückwärts(teil)` | `Option[N64]` |
 | `Enthält`, `StartetMit`, `EndetMit` | `Bool` |
+| `EnthältOhneGroß(teil)` | `Bool`; like `Enthält`, but ASCII upper and lower case are equal (umlauts are not folded) |
 | `Zuschneiden`, `ZuschneidenLinks`, `ZuschneidenRechts` | without spaces, tabs and line ends |
 | `Teile(trenner)` | iterator over the parts; `»a,,b«` gives `a`, an empty text and `b` |
 | `Zeilen()` | iterator over the lines, without `\n` or `\r\n` |
