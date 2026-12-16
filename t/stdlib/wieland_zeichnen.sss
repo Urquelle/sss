@@ -619,8 +619,17 @@ SchriftenPrüfen || ()
     annahme(f == /KeinFehler).
     final satz/Freigeben().
     satz/seitengröße = 64.
-    annahme(satz/schriften/länge == 5).
+    annahme(satz/schriften/länge == 6).
     annahme(SYMBOL_ANZAHL > 100).
+
+    ## Die eingebettete Emoji-Schrift ist die erste Ersatzschrift: Rollenschriften kennen kein Emoji, sie schon
+    annahme(satz/ersatz/länge == 1).
+    annahme(satz/Auflösen(/Mittel; 128512) == 5).
+    annahme(satz/Auflösen(/Fließtext; 128175) == 5).
+    annahme(satz/Auflösen(/Mittel; 65) == satz/rollen[1]).
+    emoji | Textstil = { /rolle = /Mittel; /größe = 20,0 }.
+    emoji_breite; * |= satz/Maß(»😀«; &emoji; 1,0).
+    annahme(emoji_breite > 8,0).
 
     ## Eine Rolle ersetzen: die Festbreite wird die Fließtextschrift
     stil | Textstil = { /rolle = /Festbreite; /größe = 14,0 }.
@@ -632,7 +641,7 @@ SchriftenPrüfen || ()
     nach; * |= satz/Maß(»iiiiii«; &stil; 1,0).
     nach2; * |= satz/Maß(»WWWWWW«; &stil; 1,0).
     annahme(nach2 > nach + 5,0).
-    annahme(satz/schriften/länge == 6).
+    annahme(satz/schriften/länge == 7).
 
     ## Schrott ist keine Schrift
     müll | [16]N8 = {}.
@@ -646,7 +655,7 @@ SchriftenPrüfen || ()
     annahme(f3 == /KeinFehler).
     nachher; * |= satz/Maß(»A«; &lucide; 1,0).
     annahme(nachher > 4,0).
-    annahme(satz/Auflösen(/Symbole; 65) == 6).
+    annahme(satz/Auflösen(/Symbole; 65) == 7).
     annahme(satz/Auflösen(/Symbole; SymbolZeichen(/Plus)) == 4).
 }
 

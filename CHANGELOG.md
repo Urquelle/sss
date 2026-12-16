@@ -7,6 +7,7 @@ Das Format orientiert sich an [Keep a Changelog](https://keepachangelog.com/de/1
 ## [Unreleased]
 
 ### Hinzugefügt
+- **Wieland: eingebettete Emoji-Schrift (`sss-pfb`, `d/std/wieland/daten/NotoEmoji-CUI.ttf`, `text.sss`):** `Schriftsatz/Neu` lädt als sechste Schrift Noto Emoji (monochrom, OFL, Gewicht 400, auf die 120 Emojis des `Emojiwähler` beschnitten, 63 KiB, Lizenz `LICENSE-NotoEmoji.txt`) und trägt sie als erste Ersatzschrift ein; der `Emojiwähler` zeigt seine Emojis nun ohne `FügeErsatzschriftHinzu`. Keine neue `Schriftrolle`, `ROLLEN_ANZAHL` bleibt 5. Prüfung in `t/stdlib/wieland_zeichnen.sss`.
 - **Fenster: Dateien ablegen (`sss-7a4`, `d/std/fenster.sss`, `fenster_system.sss`, `fenster_x11_system.sss`, `d/std/wieland/anwendung.sss`):** Das Ereignis `/Abgelegt(a)` meldet Dateien, die der Benutzer auf das Fenster zieht, mit der Stelle (`a/x`, `a/y`) und `a/anzahl` Pfaden; `Fenster/AbgelegterPfad(a; i)` liefert den Pfad als UTF-8-`Text`. Win32 nimmt sie über `WM_DROPFILES` an, X11 ist das Ziel von XDND 5 für `text/uri-list` und meldet zusätzlich `/AblageÜber { x; y }` beim Schweben und `/AblageVerlassen`. `WielandAnwendung` gibt alles an `Wieland/Ablegen`, `AblageÜber` und `AblageVerlassen` weiter, die `Ablagefläche` bekommt damit echte Dateien. Prüfungen: `t/stdlib/fenster.sss` (Win32 mit gebauter `DROPFILES`, X11 mit zweiter Verbindung als Quelle gegen Xvfb, die Auswertung der URI-Liste überall) und `t/stdlib/wieland_anwendung.sss`.
 
 ## [0.38.0] - 2026-12-15

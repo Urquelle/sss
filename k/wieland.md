@@ -65,15 +65,17 @@ Die Dateien folgen dem Familien-Schnitt von `std/sammlung/` und `std/grafik/` (e
 ```text
 d/std/wieland.sss               Sammelmodul (lädt alle Stufe-1-Teile)
 d/std/wieland/
-  daten/                        Eingebettete Standard-Assets (~184 KiB gesamt, OFL/ISC)
+  daten/                        Eingebettete Standard-Assets (~250 KiB gesamt, OFL/ISC)
     Inter-Regular.ttf
     Inter-Medium.ttf
     Geist-Medium.ttf
     GeistMono-Regular.ttf
     Lucide-CUI.ttf
+    NotoEmoji-CUI.ttf
     LICENSE-Inter.txt
     LICENSE-Geist.txt
     LICENSE-Lucide.txt
+    LICENSE-NotoEmoji.txt
   kern.sss                      Wieland-Kontext, Frame-Lebenszyklus, Arena, IDs, Zustand, Eingabe, Fokus
   palette.sss                   Designsystem: Farb-Tokens, OKLab, Hell/Dunkel, 8 Akzente, Springs, Bewegung
   anordnung.sss                 Kastenbaum, Flexbox/Wrap/Stack/Grid/Scroll/Split, schwebende Ebenen, Rahmen
@@ -225,7 +227,7 @@ Komponenten legen ihre Mal-Schablone über `m |= Bilddaten(ui; MeinMaler; { ... 
 
 Baut direkt auf `std/grafik/schrift.sss` (`Schrift`, `Schriftatlas`) auf:
 
-- **Fünf eingebettete Schriftrollen** (über `#einbetten` aus `d/std/wieland/daten/`, ~184 KiB gesamt):
+- **Fünf eingebettete Schriftrollen** (über `#einbetten` aus `d/std/wieland/daten/`, ~184 KiB gesamt) und eine **Emoji-Ersatzschrift** (`NotoEmoji-CUI.ttf`, ~63 KiB, siehe 8):
   - `Fließtext` (`Inter-Regular.ttf`)
   - `Mittel` (`Inter-Medium.ttf`)
   - `Anzeige` (`Geist-Medium.ttf`)
@@ -307,7 +309,7 @@ Siebzehn weitere Komponenten in drei Dateien, alle als Methoden von `Wieland` na
 ### Grenzen und Folgearbeit
 
 - Dateien, die der Benutzer ablegt, kommen aus `std/fenster.sss` als `/Abgelegt` (Win32 `WM_DROPFILES`, X11 XDND, `sss-7a4`); `WielandAnwendung` reicht sie an `Ablegen` weiter. Das Schweben (`AblageÜber`, `AblageVerlassen`) meldet nur X11; unter Windows färbt sich die Fläche erst beim Ablegen.
-- Die eingebetteten Schriften enthalten keine Emojis. `Emojiwähler` schreibt das gewählte Zeichen in den `Textwirt`; zu sehen ist es, wenn das Programm mit `FügeErsatzschriftHinzu` eine Emoji-Schrift ergänzt. Eine eingebettete Emoji-Schrift ist offen.
+- Die fünf Rollenschriften enthalten keine Emojis. Dafür ist als sechste Schrift `NotoEmoji-CUI.ttf` eingebettet (monochrom, OFL, Noto Emoji bei Gewicht 400, beschnitten auf die 120 Emojis des Wählers, 63 KiB) und von `Schriftsatz/Neu` als erste Ersatzschrift eingetragen; sie ist keine Rolle. Emojis außerhalb dieser Auswahl brauchen weiter eine eigene Schrift über `FügeErsatzschriftHinzu`. Die Emojis erscheinen einfarbig in der Textfarbe.
 - Die Wähler mit Menü legen je Einzelbild einige hundert Kasten an; in der festen Arena eines WebAssembly-Beispiels (rund 900 KiB) reicht der Speicher dafür nicht, sie brauchen den Haldenwirt.
 - Kein Alphakanal im Farbwähler (er erhält ihn nur), keine Suche im Emojiwähler, kein Dreifachklick im Textbereich.
 

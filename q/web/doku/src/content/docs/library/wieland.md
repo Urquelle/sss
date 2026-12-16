@@ -143,7 +143,8 @@ einheit/EinzelbildBeenden().
 ## Text and symbols
 
 `Schriftsatz/Neu(&einheit)` loads the five embedded fonts (Inter Regular and Medium, Geist Medium, Geist Mono, and
-the Lucide icons; sizes about 184 KiB with their licenses). A `Textstil` picks the role (`Fließtext`, `Mittel`,
+the Lucide icons; sizes about 184 KiB with their licenses) and a sixth, monochrome emoji font (Noto Emoji, cut down
+to the 120 emojis of the picker, about 63 KiB) as the first fallback font. A `Textstil` picks the role (`Fließtext`, `Mittel`,
 `Anzeige`, `Festbreite`, `Symbole`), the size in points, line spacing, alignment, word wrap, `…` on overflow and
 a line limit. `SetzeSchriftRolle` swaps a role's font and `FügeErsatzschriftHinzu` adds a fallback font for
 characters the role font lacks.
@@ -241,7 +242,7 @@ changed it in this frame, the label is the id, and everything works with the key
 | `Zeitraumwähler` | two `*Datum` | The first click sets the start, the second the end (swapped if earlier), with a preview up to the pointer |
 | `Zeitwähler` | `*Uhrzeit` | A grid of hours and minutes (`minuten_schritt`); closed, `Hoch` and `Runter` change the minutes |
 | `Farbwähler` | `*Farbe` | A field of saturation and brightness, a hue band, eight swatches and `#RRGGBB`; it keeps the hue of a gray and the alpha |
-| `Emojiwähler` | `*Textwirt` | A grid of emojis in five categories. The embedded fonts have none: add an emoji font with `FügeErsatzschriftHinzu` |
+| `Emojiwähler` | `*Textwirt` | A grid of emojis in five categories. Shown in the embedded monochrome emoji font; others need your own font via `FügeErsatzschriftHinzu` |
 | `Drehregler` | `*D32` | A knob: drag (with `Umschalt` finer), wheel, arrows, double click for the default |
 | `Fader` | `*D32` | A vertical slider with a handle |
 | `Bewertung` | `*D32` | Stars with a preview on hover, `halbe`, `schreibgeschützt`; the same star again clears it |

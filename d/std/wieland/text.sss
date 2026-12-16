@@ -4,7 +4,7 @@
 ##
 ## Baut auf `std/grafik/schrift.sss` (`Schrift`, `Schriftatlas`) auf und hängt an einer `Grafikeinheit`, die
 ## die Atlasseiten der Glyphen hält. Fünf Schriften sind eingebettet (`Fließtext`, `Mittel`, `Anzeige`,
-## `Festbreite`, `Symbole`); eine Rolle lässt sich ersetzen (`SetzeSchriftRolle`), und Ersatzschriften
+## `Festbreite`, `Symbole`) und dazu eine monochrome Emoji-Schrift als Ersatzschrift; eine Rolle lässt sich ersetzen (`SetzeSchriftRolle`), und Ersatzschriften
 ## decken Zeichen ab, die die Rollenschrift nicht kennt.
 ##
 ##     satz; f |= Schriftsatz/Neu(&einheit).
@@ -33,6 +33,8 @@ SCHRIFT_INTER_MITTEL || #einbetten »std/wieland/daten/Inter-Medium.ttf«.
 SCHRIFT_GEIST_MITTEL || #einbetten »std/wieland/daten/Geist-Medium.ttf«.
 SCHRIFT_GEIST_MONO   || #einbetten »std/wieland/daten/GeistMono-Regular.ttf«.
 SCHRIFT_LUCIDE       || #einbetten »std/wieland/daten/Lucide-CUI.ttf«.
+## Monochrome Emojis (Noto Emoji, auf die 120 Zeichen des Emojiwählers beschnitten); dient als Ersatzschrift
+SCHRIFT_EMOJI        || #einbetten »std/wieland/daten/NotoEmoji-CUI.ttf«.
 
 ## ---------------------------------------------------------------------------
 ## Rollen und Stil
@@ -189,7 +191,8 @@ Schriftsatz || schablone
 
 impl Schriftsatz
 {
-    ##* Lädt die fünf eingebetteten Schriften. `einheit` muss länger leben als der Satz.
+    ##* Lädt die fünf eingebetteten Schriften und trägt die eingebettete Emoji-Schrift als erste Ersatzschrift ein.
+    ##* `einheit` muss länger leben als der Satz.
     ##* Fehler: `KeinSpeicher`, `UngültigesFormat`
     Neu || (einheit | *dyn Grafikeinheit; wirt | *dyn Speicherwirt = umgebung/speicherwirt) -> (Ego; Fehler)
     {
@@ -210,6 +213,8 @@ impl Schriftsatz
             wenn f/IstNio() { erg/Freigeben(). ergo erg; f. }
             erg/rollen[i] = nr.
         }
+        ef | Fehler = erg/FügeErsatzschriftHinzu(SCHRIFT_EMOJI).
+        wenn ef/IstNio() { erg/Freigeben(). ergo erg; ef. }
         ergo erg; /KeinFehler.
     }
 
