@@ -266,10 +266,10 @@ The core knows no clock, so the date pickers take today's date from you (`DatumS
 `TageSeit1970`, `DatumVonTagen`, `Wochentag`, `DatumPlusMonate`, `TageImMonat` and `IstSchaltjahr`.
 
 `Textfeld` got two style fields on the way: `filter` (`Texteingabe`: `Alles`, `Ziffern`, `Ganzzahl`, `Dezimal`) and
-`rahmenlos` for a field that sits inside a frame of your own. The window system does not report dropped files yet, so
-`WielandAnwendung` cannot feed the drop zone with real files; its click works.
+`rahmenlos` for a field that sits inside a frame of your own.
 
-The runnable example `d/beispiel_wieland_eingaben.sss` operates an order form without a window.
+The runnable example `d/beispiel_wieland_eingaben.sss` operates an order form (number, currency, tags, one-time code,
+rating and date picker) without a window.
 
 ## The app shell
 

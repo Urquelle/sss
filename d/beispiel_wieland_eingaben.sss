@@ -1,11 +1,11 @@
 ## Beispielprogramm: std/wieland — erweiterte Eingaben ohne Fenster bedienen
 ## Aufruf: e/sss d/beispiel_wieland_eingaben.sss
 ##
-## Ein Bestellformular aus Zahlenfeld, Währungsfeld, Schlagwortfeld, Einmalcode und Bewertung. Weil der Kern von Wieland
-## kein Fenster kennt, speist das Programm die Eingaben selbst ein: Klicks und getippter Text. Was die Komponenten
-## zurückmelden, wird ausgegeben. In einem Fenster (`WielandAnwendung`) sähen dieselben Aufrufe genauso aus. Die Wähler
-## mit Menü (`Datumswähler`, `Zeitwähler`, `Farbwähler` …) brauchen mehr Speicher, als diese feste Arena hergibt; sie
-## stehen in `t/stdlib/wieland_datum.sss`.
+## Ein Bestellformular aus Zahlenfeld, Währungsfeld, Schlagwortfeld, Einmalcode, Bewertung und Datumswähler. Weil der
+## Kern von Wieland kein Fenster kennt, speist das Programm die Eingaben selbst ein: Klicks und getippter Text. Was die
+## Komponenten zurückmelden, wird ausgegeben. In einem Fenster (`WielandAnwendung`) sähen dieselben Aufrufe genauso
+## aus. Die feste Arena reicht auch für die Menüs der Wähler (`Datumswähler`, `Zeitwähler`, `Farbwähler` …), wenn die
+## Atlasseiten der Schrift klein bleiben (`seitengröße = 32`).
 
 #lade "std/wieland.sss"
 #lade "std/grafik/software.sss"
@@ -21,6 +21,7 @@ Bestellung || schablone
     schlagwörter | Liste[Textwirt].
     code | Textwirt.
     note | D32.
+    liefertag | Datum.
 }
 
 ##* Ein Einzelbild des Formulars
@@ -35,6 +36,7 @@ Bauen || (ui | *Wieland; b | *Bestellung)
             ui/Schlagwortfeld(»Hinweise##hinweise«; &b/schlagwörter; { /breite = /Punkt(300,0) }).
             ui/Einmalcode(»Code##code«; &b/code; { /stellen = 4; /gruppe = 2 }).
             ui/Bewertung(»Note##note«; &b/note).
+            ui/Datumswähler(»Liefertag##tag«; &b/liefertag; { /breite = /Punkt(180,0); /heute = { /jahr = 2026; /monat = 12; /tag = 15 } }).
         }
     }
 }
@@ -73,7 +75,7 @@ Ausführen || () -> G32
         satz; f |= Schriftsatz/Neu(&einheit).
         wenn f/IstNio() { ergo 1. }
         final satz/Freigeben().
-        satz/seitengröße = 64.
+        satz/seitengröße = 32.
         ui; g |= Wieland/Neu().
         wenn g/IstNio() { ergo 2. }
         final ui/Freigeben().
@@ -136,6 +138,14 @@ Ausführen || () -> G32
             /Nichts => {}
         }
         #ausgabe b/note
+
+        ## Liefertag: das Feld öffnet einen Kalender, ein Klick auf den 24. wählt den Tag
+        Klick(&ui; ui/Kennung(»Liefertag##tag«)).
+        Bauen(&ui; &b).
+        Bauen(&ui; &b).
+        Klick(&ui; KennungVonText(»kalender-tag«; ui/Kennung(»Liefertag##tag«) + N64(TageSeit1970({ /jahr = 2026; /monat = 12; /tag = 24 })))).
+        Bauen(&ui; &b).
+        #ausgabe b/liefertag/tag
     }
     ergo 0.
 }

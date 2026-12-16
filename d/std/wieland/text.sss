@@ -183,6 +183,8 @@ Schriftsatz || schablone
     ##* Schriften, die Zeichen abdecken, die die Rollenschrift nicht hat (in dieser Reihenfolge)
     ersatz     | Liste[N64].
     atlanten   | Liste[SatzAtlas].
+    ##* Arbeitsspeicher, den sich alle Atlanten fürs Rastern teilen (ein Block statt einem je Atlas)
+    arbeit     | Flexarenawirt.
     ##* Arbeitsliste für den Umbruch
     zeilen     | Liste[Textzeile].
     ##* Kantenlänge neuer Atlasseiten in Pixeln (vor der ersten Glyphe änderbar; 256 fasst Latein bei 13 Punkten)
@@ -201,6 +203,7 @@ impl Schriftsatz
         erg/ersatz = Liste[N64]/Neu(wirt).
         erg/atlanten = Liste[SatzAtlas]/Neu(wirt).
         erg/zeilen = Liste[Textzeile]/Neu(wirt).
+        erg/arbeit = Flexarenawirt/Neu(wirt; 8192).
         daten | [5][]N8 = {}.
         daten[0] = SCHRIFT_INTER_NORMAL.
         daten[1] = SCHRIFT_INTER_MITTEL.
@@ -275,6 +278,7 @@ impl Schriftsatz
             Freigeben(a; ego/wirt).
         }
         ego/atlanten/Freigeben().
+        ego/arbeit/Freigeben().
         für i | 0..ego/schriften/länge
         {
             s | *Schrift = ego/schriften[i].
@@ -336,6 +340,7 @@ impl Schriftsatz
                     ergo /Nichts; f.
                 }
                 *p = a.
+                p/arbeit_geteilt = /Etwas(&ego/arbeit).
                 zf | Fehler = ego/atlanten/VersucheAnhängen({ /schrift = schrift; /höhe4 = h4; /atlas = p }).
                 wenn zf/IstNio()
                 {

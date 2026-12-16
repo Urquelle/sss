@@ -260,6 +260,81 @@ ZeitraumPrüfen || (ui | *Wieland)
 ## Zeit, Farbe und Emoji
 ## ---------------------------------------------------------------------------
 
+## ---------------------------------------------------------------------------
+## Speicher: alle Wähler mit Menü in einer festen Arena (so läuft Wieland in WebAssembly)
+## ---------------------------------------------------------------------------
+
+AlleWähler || schablone
+{
+    tag, von, bis | Datum.
+    zeit | Uhrzeit.
+    farbe | Farbe.
+    emoji | Textwirt.
+    geändert | Bool.
+}
+
+AlleWählerBild || (ui | *Wieland; w | *AlleWähler)
+{
+    heute | Datum = { /jahr = 2026; /monat = 12; /tag = 15 }.
+    mit ui/Einzelbild(BREITE; HÖHE; 1,0; 0,016)
+    {
+        mit ui/Spalte({ /quer = /Anfang; /innenabstand = 8,0; /abstand = 8,0 })
+        {
+            w/geändert = ui/Datumswähler(»Termin##t«; &w/tag; { /breite = /Punkt(200,0); /heute = heute }).
+            w/geändert = ui/Zeitraumwähler(»Urlaub##u«; &w/von; &w/bis; { /breite = /Punkt(260,0); /heute = heute }).
+            w/geändert = ui/Zeitwähler(»Zeit##z«; &w/zeit).
+            w/geändert = ui/Farbwähler(»Farbe##f«; &w/farbe).
+            w/geändert = ui/Emojiwähler(»Emoji##e«; &w/emoji).
+        }
+    }
+}
+
+##* Öffnet das Menü des Felds, zeichnet es zweimal und schließt es mit Escape wieder
+WählerÖffnen || (ui | *Wieland; w | *AlleWähler; feld | Text)
+{
+    AlleWählerBild(ui; w).
+    KlickAuf(ui; Fläche(ui; ui/Kennung(feld))).
+    AlleWählerBild(ui; w).
+    AlleWählerBild(ui; w).
+    Drücke(ui; /Escape).
+    AlleWählerBild(ui; w).
+}
+
+##* Jedes Menü einmal offen, ohne dass die feste Arena von 896 KiB ausgeht (`Sammlung: kein Speicher`)
+SpeicherPrüfen || () -> G32
+{
+    speicher | [917504]N8.
+    arena | Arenawirt = Arenawirt/Neu(speicher).
+    mit umgebung/speicherwirt = &arena
+    {
+        einheit | Softwaregrafikeinheit = Softwaregrafikeinheit/Neu().
+        final einheit/Freigeben().
+        satz; f |= Schriftsatz/Neu(&einheit).
+        wenn f/IstNio() { ergo 1. }
+        final satz/Freigeben().
+        satz/seitengröße = 32.
+        ui; g |= Wieland/Neu().
+        wenn g/IstNio() { ergo 2. }
+        final ui/Freigeben().
+        ui/SetzeSchriften(&satz).
+        w | AlleWähler = { /tag = { /jahr = 2026; /monat = 12; /tag = 24 } }.
+        w/emoji = Textwirt/Neu().
+        final w/emoji/Freigeben().
+        AlleWählerBild(&ui; &w).
+        AlleWählerBild(&ui; &w).
+        WählerÖffnen(&ui; &w; »Termin##t«).
+        z | *KalenderZustand = Zustand(&ui; KalenderZustand; ui/KennungAus(ui/Kennung(»Termin##t«); »kal«)).
+        annahme(¬z/offen).
+        WählerÖffnen(&ui; &w; »Urlaub##u«).
+        WählerÖffnen(&ui; &w; »Zeit##z«).
+        WählerÖffnen(&ui; &w; »Farbe##f«).
+        WählerÖffnen(&ui; &w; »Emoji##e«).
+        WählerÖffnen(&ui; &w; »Termin##t«).
+        annahme(arena/versatz <= 917504).
+    }
+    ergo 0.
+}
+
 Ausführen || () -> G32
 {
     einheit | Softwaregrafikeinheit = Softwaregrafikeinheit/Neu().
@@ -276,6 +351,8 @@ Ausführen || () -> G32
     KalenderPrüfen().
     DatumPrüfen(&ui).
     ZeitraumPrüfen(&ui).
+    speicher_ergebnis | G32 = SpeicherPrüfen().
+    annahme(speicher_ergebnis == 0).
     #ausgabe 1618
     ergo 0.
 }

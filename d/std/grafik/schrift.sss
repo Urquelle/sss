@@ -2595,6 +2595,13 @@ Schriftatlas || schablone
     seitengröße | N64.
     seiten      | Liste[AtlasSeite].
     glyphen     | Tabelle[N32; AtlasGlyphe].
+    ##* Arbeitsspeicher für das Rastern einer Glyphe (Umriss, Strecken, Zwischenbild): er wird nach jeder Glyphe
+    ##* zurückgesetzt und behält nur seinen größten Block, so dass ein Basiswirt ohne Einzelfreigabe (`Arenawirt`)
+    ##* nicht für jede neue Glyphe wächst
+    arbeit      | Flexarenawirt.
+    ##* Ein Arbeitsspeicher, den sich mehrere Atlanten teilen (er muss länger leben als der Atlas und darf nicht
+    ##* gleichzeitig von anderswo benutzt werden); ohne ihn gilt `arbeit`
+    arbeit_geteilt | Option[*Flexarenawirt].
 }
 
 impl Schriftatlas
@@ -2614,6 +2621,7 @@ impl Schriftatlas
         }.
         erg/seiten = Liste[AtlasSeite]/Neu(wirt).
         erg/glyphen = Tabelle[N32; AtlasGlyphe]/Neu(wirt).
+        erg/arbeit = Flexarenawirt/Neu(wirt; 8192).
 
         wenn ¬schrift/gültig ∨ ¬(pixelhöhe > 0)
         {
@@ -2652,6 +2660,16 @@ impl Schriftatlas
         ergo /KeinFehler.
     }
 
+    ##* Der Arbeitsspeicher fürs Rastern: der geteilte, sonst der eigene
+    Arbeitsspeicher || (*ego) -> *Flexarenawirt
+    {
+        weiche ego/arbeit_geteilt
+        {
+            /Etwas(a) => { ergo a. }
+            /Nichts => { ergo &ego/arbeit. }
+        }
+    }
+
     ##* Liefert den Atlas-Eintrag einer Glyphe und rastert sie bei Bedarf in eine Seite
     HoleGlyphe || (*ego; glyphe | N32) -> (eintrag | AtlasGlyphe = {}; fehler | Fehler = /KeinFehler)
     {
@@ -2661,7 +2679,9 @@ impl Schriftatlas
             /Nichts   => {}
         }
 
-        gb; rf |= ego/schrift/RastereGlyphe(glyphe; ego/pixelhöhe; ego/wirt).
+        arbeit | *Flexarenawirt = ego/Arbeitsspeicher().
+        final arbeit/Zurücksetzen().
+        gb; rf |= ego/schrift/RastereGlyphe(glyphe; ego/pixelhöhe; arbeit).
         wenn rf/IstNio() { ergo {}; rf. }
         final gb/Freigeben().
 
@@ -2891,5 +2911,6 @@ impl StdKern/MitFreigabe für Schriftatlas
         }
         ego/seiten/Freigeben().
         ego/glyphen/Freigeben().
+        ego/arbeit/Freigeben().
     }
 }
