@@ -208,6 +208,18 @@ mit ui/Spalte({ /innenabstand = 16,0; /abstand = 8,0 })
 `C`, `X`, `V` and `Strg+Z`, `Y` for undo and redo, a password mode and a length limit. It returns a
 `TextfeldErgebnis` (`geändert`, `bestätigt`). Pasting takes two frames: the first asks for the clipboard
 (`ui/wünsche/zwischenablage_lesen`), the host answers with `ui/ZwischenablageText(…)`, and the next frame inserts it.
+A `symbol` (`Option[SymbolArt]`) sits at the start inside the field in a muted color, `vorsatz` and `nachsatz` put
+muted text before and after the value (`https://`, `kg`). `TextfeldKern` is the same field with its frame left open:
+what you build in its `mit` block stands inside the field after the value, for example a `Feldknopf` (a small
+borderless button with a symbol).
+
+```sss fragment
+ui/Textfeld(»Search##suche«; &suche; { /symbol = /Etwas(/Suche); /platzhalter = »Search« }).
+mit ui/TextfeldKern(»Link##url«; &url; { /vorsatz = »https://« }; &erg)
+{
+    wenn ui/Feldknopf(»clear«; /Kreuz) { url/Leeren(). }
+}
+```
 
 Overlays float above the main tree in their own layers, get input first and stay inside the view. `Auswahlfeld`
 opens a list under the field (`Hoch`, `Runter`, `Eingabe`, `Escape`, or a click). `Kurzinfo(ui/Kennung(…); text)` shows
@@ -232,8 +244,8 @@ changed it in this frame, the label is the id, and everything works with the key
 | Component | Your value | Notes |
 |---|---|---|
 | `Textbereich` | `*Textwirt` | Multi-line text with word wrap. `Hoch` and `Runter` keep the column, `BildAuf` and `BildAb` page, `Pos1` and `Ende` go to the line ends, the wheel scrolls. Cursor, selection, clipboard and undo work as in `Textfeld` |
-| `Zahlenfeld` | `*D64` | A text field that only takes numbers, with `klein`, `groß`, `nachkomma`, arrow keys and plus/minus buttons (`Umschalt`: ten times as much), an optional `einheit` |
-| `Währungsfeld` | `*G64` | The amount in the smallest unit (cents), shown and typed in the main currency: no floating-point error in a price |
+| `Zahlenfeld` | `*D64` | A text field that only takes numbers, with `klein`, `groß`, `nachkomma`, arrow keys and minus/plus buttons on the right inside the field (`Umschalt`: ten times as much; the button at a limit is disabled), an optional `einheit` inside the field after the value and an optional `symbol` |
+| `Währungsfeld` | `*G64` | The amount in the smallest unit (cents), shown and typed in the main currency: no floating-point error in a price. The currency sign stands inside the field; `mit_stufen` adds the buttons |
 | `Schlagwortfeld` | `*Liste[Textwirt]` | Tags with a cross. A comma or `Eingabe` closes a word, `Rücktaste` in the empty field takes the last tag back. You own the words (`SchlagwörterFreigeben`) |
 | `Einmalcode` | `*Textwirt` | One cell per digit (`stellen`, `gruppe`, `maskiert`), `Strg+V` pastes. The result says `vollständig` |
 | `Kombifeld` | `*Textwirt` | A text field with a list of matching `optionen` while you type; the text stays free |

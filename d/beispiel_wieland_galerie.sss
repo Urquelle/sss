@@ -113,7 +113,10 @@ EingabenSeite || (ui | *Wieland; g | *Galerie)
     ui/Nebentext(TextFormat(ui; »{} Bytes«; g/notiz/AlsText()/länge)).
 
     Titel(ui; »Menge«).
-    ui/Zahlenfeld(»Menge##menge«; &g/menge; { /breite = /Punkt(200,0); /klein = 0,0; /groß = 100,0; /schritt = 0,5; /nachkomma = 1; /einheit = »kg« }).
+    ui/Zahlenfeld(»Menge##menge«; &g/menge; {
+        /breite = /Punkt(200,0); /klein = 0,0; /groß = 100,0; /schritt = 0,5; /nachkomma = 1; /einheit = »kg«;
+        /symbol = /Etwas(/Paket)
+    }).
     ui/Nebentext(TextFormat(ui; »Wert: {}«; g/menge)).
 
     Titel(ui; »Preis«).

@@ -37,6 +37,12 @@ TextfeldStil || schablone
     filter | Texteingabe.
     ##* Ohne eigene Fläche und eigenen Rahmen, für Felder, die in einem Rahmen des Aufrufers stehen
     rahmenlos | Bool.
+    ##* Ein Symbol vorn im Feld, in gedämpfter Farbe (etwa `/Suche` oder `/Post`)
+    symbol | Option[SymbolArt].
+    ##* Gedämpfter Text vor dem Wert im Feld, etwa `https://`
+    vorsatz | Text.
+    ##* Gedämpfter Text hinter dem Wert im Feld, etwa `kg` oder `€`
+    nachsatz | Text.
 }
 
 ##* Welche Zeichen ein Textfeld annimmt
@@ -568,9 +574,44 @@ impl Wieland
     }
 
     ##* Ein einzeiliges Textfeld für `text`. `beschriftung` ist der Name für Kennung (und Kurzinfo), nicht zu sehen.
+    ##* Ein `symbol` steht vorn im Feld, `vorsatz` und `nachsatz` gedämpft vor und hinter dem Wert.
     Textfeld || (*ego; beschriftung | Text; text | *Textwirt; stil | TextfeldStil = {}) -> TextfeldErgebnis
     {
         erg | TextfeldErgebnis = {}.
+        mit ego/TextfeldKern(beschriftung; text; stil; &erg) {}
+        ergo erg.
+    }
+
+    ##* Ein kleiner Knopf mit Symbol im Rahmen eines Felds (Erhöhen, Verringern, Leeren): ohne Fläche, beim Darüberfahren
+    ##* sichtbar. `beschriftung` ist der Name für die Kennung. `wahr`, wenn er in diesem Einzelbild ausgelöst wurde.
+    Feldknopf || (*ego; beschriftung | Text; symbol | SymbolArt; deaktiviert | Bool = unwahr) -> Bool
+    {
+        kid | Kennung = ego/Kennung(beschriftung).
+        i | Interaktion = ego/Bediene(kid; ¬deaktiviert).
+        h | D32 = ego/Schweben(kid; i/schwebt).
+        fläche | Farbe = MitAlpha(ego/Farbe(/Schweben); h).
+        wenn i/gedrückt { fläche = ego/Farbe(/Aktiv). }
+        farbe | Farbe = FarbeMischen(ego/Farbe(/TextGedämpft); ego/Farbe(/Vordergrund); h).
+        wenn deaktiviert { farbe = MitAlpha(ego/Farbe(/TextGedämpft); 0,4). }
+        k | Kastenstil = {
+            /art = /Zeile; /haupt = /Mitte; /quer = /Mitte; /breite = /Punkt(24,0); /höhe = /Punkt(24,0);
+            /kennung = kid; /interaktiv = ¬deaktiviert;
+            /dekor = { /füllung = fläche; /radius = 6,0 }
+        }.
+        mit ego/Kasten(k)
+        {
+            ego/Symbolblatt(symbol; 14,0; farbe).
+        }
+        ergo i/geklickt.
+    }
+
+    ##* Das Textfeld mit offenem Rahmen: was der Aufrufer im `mit`-Block aufbaut, steht hinter dem Wert im Feld (so setzt
+    ##* das Zahlenfeld seine Knöpfe hinein). Das Ergebnis geht nach `erg`.
+    ##*
+    ##*     mit ui/TextfeldKern(»Suche##s«; &s; { /symbol = /Etwas(/Suche) }; &erg) { ui/Feldknopf(»leeren«; /Kreuz). }
+    TextfeldKern || (*ego; beschriftung | Text; text | *Textwirt; stil | TextfeldStil; erg | *TextfeldErgebnis)
+                    -> Kastenrahmen
+    {
         t | *Farbtafel = ego/Maße().
         id | Kennung = ego/Kennung(beschriftung).
         tid | Kennung = ego/KennungAus(id; »text«).
@@ -618,7 +659,7 @@ impl Wieland
         }
 
         ## Zwischenablage, Tasten und getippte Zeichen
-        ego/TextfeldBearbeite(z; text; aktiv; i/fokussiert; stil/passwort; stil/max_länge; unwahr; stil/filter; &erg).
+        ego/TextfeldBearbeite(z; text; aktiv; i/fokussiert; stil/passwort; stil/max_länge; unwahr; stil/filter; erg).
         inhalt = text/AlsText().
 
         ## Aufbau: ein Rahmen mit dem Textblatt darin
@@ -674,7 +715,7 @@ impl Wieland
         maler | *dyn Maler = maler_daten.
         k | Kastenstil = {
             /art = /Zeile; /quer = /Mitte; /breite = stil/breite; /höhe = /Punkt(SteuerHöhe(stil/größe; t));
-            /innen = { /anfang = 10,0; /ende = 10,0 };
+            /innen = { /anfang = 10,0; /ende = 10,0 }; /abstand = 6,0;
             /kennung = id; /interaktiv = aktiv; /fokussierbar = aktiv;
             /dekor = { /füllung = fläche; /rand_farbe = rand; /rand_breite = rb; /radius = t/radius_steuerung }
         }.
@@ -683,12 +724,24 @@ impl Wieland
             k/breite = /Füllen.
             k/min_breite = 120,0.
         }
-        mit ego/Kasten(k)
+        ## ein Symbol vorn rückt näher an den Rand
+        weiche stil/symbol
         {
-            ego/Blatt({
-                /breite = /Füllen; /höhe = /Punkt(lh); /kennung = tid; /maler = /Etwas(maler)
-            }).
+            /Etwas(*) => { k/innen/anfang = 8,0. }
+            /Nichts => {}
         }
-        ergo erg.
+        ## der Rahmen bleibt offen: der Aufrufer setzt im `mit`-Block hinein, was hinter dem Wert steht
+        ego/anordnung/Öffne(k).
+        weiche stil/symbol
+        {
+            /Etwas(s) => { ego/Symbolblatt(s; 16,0; platz). }
+            /Nichts => {}
+        }
+        wenn stil/vorsatz/länge > 0 { ego/Textblatt(stil/vorsatz; ts; platz). }
+        ego/Blatt({
+            /breite = /Füllen; /höhe = /Punkt(lh); /kennung = tid; /maler = /Etwas(maler)
+        }).
+        wenn stil/nachsatz/länge > 0 { ego/Textblatt(stil/nachsatz; ts; platz). }
+        ergo { /ui = ego }.
     }
 }

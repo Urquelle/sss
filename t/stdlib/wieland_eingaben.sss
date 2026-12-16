@@ -93,14 +93,25 @@ ZahlenPrüfen || (ui | *Wieland)
     ## die Felder zeigen ihre Werte, schön gesetzt
     annahme(ZahlenText(ui; »Menge##m«) == »5«).
     annahme(ZahlenText(ui; »Preis##p«) == »19,99«).
-    ## das Zahlenfeld hat ein Feld und zwei Knöpfe, das Währungsfeld nur das Feld
+    ## das Zahlenfeld hat seine zwei Knöpfe rechts im Feld, das Währungsfeld keine
     feld | Rechteck = Fläche(ui; ui/Kennung(»Menge##m«)).
-    annahme(Nahe(feld/höhe; 36,0; 0,01) ∧ Nahe(feld/breite; 120,0; 1,0)).
+    annahme(Nahe(feld/höhe; 36,0; 0,01) ∧ Nahe(feld/breite; 200,0; 0,01)).
     mehr | Kennung = 0.
     mit ui/Kennungsbereich(»Menge##m«) { mehr = ui/Kennung(»mehr«). }
     weniger | Kennung = 0.
     mit ui/Kennungsbereich(»Menge##m«) { weniger = ui/Kennung(»weniger«). }
-    annahme(Fläche(ui; mehr)/breite > 20,0).
+    fm | Rechteck = Fläche(ui; mehr).
+    fw | Rechteck = Fläche(ui; weniger).
+    annahme(fm/breite > 20,0 ∧ fw/x < fm/x).
+    annahme(fw/x > feld/x + feld/breite * 0,5 ∧ fm/x + fm/breite <= feld/x + feld/breite).
+    annahme(fm/y >= feld/y ∧ fm/y + fm/höhe <= feld/y + feld/höhe).
+    ## das Textblatt endet vor den Knöpfen
+    ft | Rechteck = Fläche(ui; ui/KennungAus(ui/Kennung(»Menge##m«); »text«)).
+    annahme(ft/breite > 50,0 ∧ ft/x + ft/breite <= fw/x).
+    ## die Einheit des Währungsfelds steht im Feld, hinter dem Text
+    pt | Rechteck = Fläche(ui; ui/KennungAus(ui/Kennung(»Preis##p«); »text«)).
+    pr | Rechteck = Fläche(ui; ui/Kennung(»Preis##p«)).
+    annahme(pt/x + pt/breite < pr/x + pr/breite - 15,0).
     ## Plus und Minus
     KlickAuf(ui; Fläche(ui; mehr)).
     ZahlenBild(ui; &z).
@@ -117,6 +128,10 @@ ZahlenPrüfen || (ui | *Wieland)
         ZahlenBild(ui; &z).
     }
     annahme(Nahe(D32(z/menge); 10,0; 0,001)).
+    ## an der oberen Grenze ist »mehr« gesperrt: ein Klick ändert nichts
+    KlickAuf(ui; Fläche(ui; mehr)).
+    ZahlenBild(ui; &z).
+    annahme(Nahe(D32(z/menge); 10,0; 0,001) ∧ ¬z/m_geändert).
     ## tippen: alles markieren und »7« tippen
     KlickAuf(ui; feld).
     ZahlenBild(ui; &z).
@@ -177,6 +192,26 @@ ZahlenPrüfen || (ui | *Wieland)
     Tippe(ui; »0,999«).
     ZahlenBild(ui; &z).
     annahme(z/betrag == 100).
+
+    ## ein Symbol steht vorn im Textfeld, der Text rückt dahinter
+    s | Textwirt = Textwirt/Neu().
+    final s/Freigeben().
+    für j | 0..2
+    {
+        mit ui/Einzelbild(BREITE; HÖHE; 1,0; 0,016)
+        {
+            mit ui/Spalte({ /quer = /Anfang; /innenabstand = 8,0 })
+            {
+                ui/Textfeld(»Suche##s«; &s; { /breite = /Punkt(200,0); /symbol = /Etwas(/Suche) }).
+                ui/Textfeld(»Ohne##o«; &s; { /breite = /Punkt(200,0) }).
+            }
+        }
+    }
+    mit_symbol | Rechteck = Fläche(ui; ui/KennungAus(ui/Kennung(»Suche##s«); »text«)).
+    ohne | Rechteck = Fläche(ui; ui/KennungAus(ui/Kennung(»Ohne##o«); »text«)).
+    sf | Rechteck = Fläche(ui; ui/Kennung(»Suche##s«)).
+    annahme(Nahe(mit_symbol/x - sf/x; 8,0 + 16,0 + 6,0; 0,5)).
+    annahme(Nahe(ohne/breite - mit_symbol/breite; 16,0 + 6,0 - 2,0; 0,5)).
 }
 
 ## ---------------------------------------------------------------------------

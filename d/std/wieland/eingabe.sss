@@ -174,10 +174,12 @@ ZahlenStil || schablone
     schritt | D64.
     ##* Nachkommastellen (höchstens 6); der Wert wird darauf gerundet
     nachkomma | N32.
-    ##* Steht hinter dem Feld, etwa `kg` oder `€`
+    ##* Steht gedämpft hinter dem Wert im Feld, etwa `kg` oder `€`
     einheit | Text.
     platzhalter | Text.
-    ##* Ohne die Knöpfe zum Erhöhen und Verringern
+    ##* Ein Symbol vorn im Feld
+    symbol | Option[SymbolArt].
+    ##* Ohne die Knöpfe zum Erhöhen und Verringern (sie stehen rechts im Feld)
     ohne_stufen | Bool.
     deaktiviert | Bool.
 }
@@ -194,10 +196,12 @@ WährungStil || schablone
     schritt | D64.
     ##* Stellen der Nebenwährung: 2 für Cent, 0 für Yen (höchstens 6)
     nachkomma | N32 = 2.
-    ##* Das Zeichen hinter dem Betrag (Standard `€`)
+    ##* Das Zeichen hinter dem Betrag im Feld (Standard `€`)
     einheit | Text = »€«.
     platzhalter | Text.
-    ##* Mit den Knöpfen zum Erhöhen und Verringern
+    ##* Ein Symbol vorn im Feld
+    symbol | Option[SymbolArt].
+    ##* Mit den Knöpfen zum Erhöhen und Verringern (rechts im Feld)
     mit_stufen | Bool.
     deaktiviert | Bool.
 }
@@ -232,12 +236,12 @@ SchlagwortFreigeben || (z | *SchlagwortZustand)
 impl Wieland
 {
     ##* Der gemeinsame Kern von Zahlen- und Währungsfeld: ein Textfeld mit Zahlenfilter und, wenn gewollt, den Knöpfen
-    ##* zum Erhöhen und Verringern. `wahr`, wenn sich der Wert geändert hat.
+    ##* zum Erhöhen und Verringern rechts im Feld. `feld` beschreibt das Textfeld (Breite, Größe, Symbol, Einheit als
+    ##* `nachsatz`); den Filter setzt der Kern. `wahr`, wenn sich der Wert geändert hat.
     ZahlenKern || (*ego; beschriftung | Text; wert | *D64; klein | D64; groß | D64; schritt | D64; nachkomma | N32;
-                   einheit | Text; platzhalter | Text; breite | Maß; größe | Steuergröße; stufen | Bool;
-                   deaktiviert | Bool) -> Bool
+                   feld | TextfeldStil; stufen | Bool) -> Bool
     {
-        t | *Farbtafel = ego/Maße().
+        deaktiviert | Bool = feld/deaktiviert.
         id | Kennung = ego/Kennung(beschriftung).
         z; neu |= ZustandNeu(ego; ZahlenZustand; ego/KennungAus(id; »zahl«); /Etwas(ZahlenFreigeben)).
         wenn neu { z/text = Textwirt/Neu(ego/Wirt()). }
@@ -269,44 +273,38 @@ impl Wieland
         filter | Texteingabe = /Dezimal.
         wenn n == 0 ∧ klein >= 0,0 { filter = /Ziffern. }
         sonst wenn n == 0 { filter = /Ganzzahl. }
-        zb | Maß = breite.
-        wenn MaßArt(zb) == 0 { zb = /Füllen. }
-        mit ego/Zeile({ /breite = zb; /quer = /Mitte; /abstand = 4,0 })
+        fs | TextfeldStil = feld.
+        fs/filter = filter.
+        r | TextfeldErgebnis = {}.
+        knopf | G32 = 0.
+        mit ego/TextfeldKern(beschriftung; &z/text; fs; &r)
         {
-            r | TextfeldErgebnis = ego/Textfeld(beschriftung; &z/text; {
-                /größe = größe; /platzhalter = platzhalter; /filter = filter; /deaktiviert = deaktiviert
-            }).
-            wenn r/geändert
-            {
-                v; f |= LeseD64(z/text/AlsText()).
-                wenn f == /KeinFehler { neu_wert = v. }
-            }
-            wenn r/bestätigt
-            {
-                v; f |= LeseD64(z/text/AlsText()).
-                wenn f == /KeinFehler { neu_wert = v. }
-                neu_text = wahr.
-            }
-            wenn einheit/länge > 0
-            {
-                ego/Textblatt(einheit; { /größe = t/text_körper }; ego/Farbe(/TextSekundär)).
-            }
+            ## die Knöpfe stehen rechts im Feld; an der Grenze ist der jeweilige Knopf gesperrt
             wenn stufen
             {
                 mit ego/Kennungsbereich(beschriftung)
                 {
-                    wenn ego/Symbolknopf(»weniger«; /Minus; { /art = /Sekundär; /größe = größe; /deaktiviert = deaktiviert })
-                    {
-                        neu_wert = *wert - schr.
-                        neu_text = wahr.
-                    }
-                    wenn ego/Symbolknopf(»mehr«; /Plus; { /art = /Sekundär; /größe = größe; /deaktiviert = deaktiviert })
-                    {
-                        neu_wert = *wert + schr.
-                        neu_text = wahr.
-                    }
+                    wenn ego/Feldknopf(»weniger«; /Minus; deaktiviert ∨ *wert <= klein) { knopf = -1. }
+                    wenn ego/Feldknopf(»mehr«; /Plus; deaktiviert ∨ *wert >= groß) { knopf = 1. }
                 }
             }
+        }
+        wenn r/geändert
+        {
+            v; f |= LeseD64(z/text/AlsText()).
+            wenn f == /KeinFehler { neu_wert = v. }
+        }
+        wenn r/bestätigt
+        {
+            v; f |= LeseD64(z/text/AlsText()).
+            wenn f == /KeinFehler { neu_wert = v. }
+            neu_text = wahr.
+        }
+        ## ein Knopf gilt vor dem Getippten
+        wenn knopf != 0
+        {
+            neu_wert = *wert + D64(knopf) * schr.
+            neu_text = wahr.
         }
         neu_wert = Gerundet(Klemme64(neu_wert; klein; groß); n).
         wenn neu_wert != *wert
@@ -329,8 +327,12 @@ impl Wieland
     ##* Verlassen des Felds zeigt es den gesetzten Wert. `wahr`, wenn sich der Wert geändert hat.
     Zahlenfeld || (*ego; beschriftung | Text; wert | *D64; stil | ZahlenStil = {}) -> Bool
     {
-        ergo ego/ZahlenKern(beschriftung; wert; stil/klein; stil/groß; stil/schritt; stil/nachkomma; stil/einheit;
-                            stil/platzhalter; stil/breite; stil/größe; ¬stil/ohne_stufen; stil/deaktiviert).
+        feld | TextfeldStil = {
+            /breite = stil/breite; /größe = stil/größe; /platzhalter = stil/platzhalter; /symbol = stil/symbol;
+            /nachsatz = stil/einheit; /deaktiviert = stil/deaktiviert
+        }.
+        ergo ego/ZahlenKern(beschriftung; wert; stil/klein; stil/groß; stil/schritt; stil/nachkomma; feld;
+                            ¬stil/ohne_stufen).
     }
 
     ##* Ein Feld für einen Geldbetrag: `betrag` zählt in der kleinsten Einheit (Cent), das Feld zeigt und nimmt die
@@ -343,8 +345,11 @@ impl Wieland
         d | D64 = D64(*betrag) : p.
         schr | D64 = stil/schritt.
         wenn schr <= 0,0 { schr = 1,0. }
-        geändert | Bool = ego/ZahlenKern(beschriftung; &d; stil/klein; stil/groß; schr; n; stil/einheit; stil/platzhalter;
-                                         stil/breite; stil/größe; stil/mit_stufen; stil/deaktiviert).
+        feld | TextfeldStil = {
+            /breite = stil/breite; /größe = stil/größe; /platzhalter = stil/platzhalter; /symbol = stil/symbol;
+            /nachsatz = stil/einheit; /deaktiviert = stil/deaktiviert
+        }.
+        geändert | Bool = ego/ZahlenKern(beschriftung; &d; stil/klein; stil/groß; schr; n; feld; stil/mit_stufen).
         wenn geändert
         {
             *betrag = G64(Runde(d * p)).
@@ -940,6 +945,8 @@ KombiStil || schablone
     breite | Maß.
     größe | Steuergröße.
     platzhalter | Text.
+    ##* Ein Symbol vorn im Feld
+    symbol | Option[SymbolArt].
     deaktiviert | Bool.
     ##* So viele Vorschläge stehen höchstens in der Liste (0: acht)
     max_zeilen | N32.
@@ -968,7 +975,8 @@ impl Wieland
         z | *KombiZustand = Zustand(ego; KombiZustand; ego/KennungAus(id; »kombi«)).
         aktiv | Bool = ¬stil/deaktiviert.
         r | TextfeldErgebnis = ego/Textfeld(beschriftung; text; {
-            /größe = stil/größe; /breite = stil/breite; /platzhalter = stil/platzhalter; /deaktiviert = stil/deaktiviert
+            /größe = stil/größe; /breite = stil/breite; /platzhalter = stil/platzhalter; /symbol = stil/symbol;
+            /deaktiviert = stil/deaktiviert
         }).
         fokus | Bool = aktiv ∧ ego/HatFokus(id).
         maximal | N64 = N64(stil/max_zeilen).

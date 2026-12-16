@@ -282,7 +282,7 @@ Siebzehn weitere Komponenten in drei Dateien, alle als Methoden von `Wieland` na
 | Komponente | Datei | Wert des Programms | Kern |
 |---|---|---|---|
 | `Textbereich` | `eingabe.sss` | `*Textwirt` | Mehrzeilig, Umbruch an Wortgrenzen, Hoch/Runter behalten die Spalte, Bild auf/ab, Pos1/Ende je Zeile, Mausrad und Leiste; Cursor, Auswahl, Zwischenablage und Rückgängig wie das Textfeld |
-| `Zahlenfeld` | `eingabe.sss` | `*D64` | Textfeld mit Zahlenfilter (`Texteingabe`), `klein`/`groß`, `nachkomma`, Pfeiltasten und Knöpfe (Umschalt: Zehnfaches), `einheit` |
+| `Zahlenfeld` | `eingabe.sss` | `*D64` | Textfeld mit Zahlenfilter (`Texteingabe`), `klein`/`groß`, `nachkomma`, Pfeiltasten und Minus/Plus rechts im Feld (Umschalt: Zehnfaches; an der Grenze gesperrt), `einheit` im Feld hinter dem Wert, `symbol` vorn |
 | `Währungsfeld` | `eingabe.sss` | `*G64` (Cent) | Wie das Zahlenfeld, aber ganzzahlig in der kleinsten Einheit; kein Gleitkommafehler im Betrag |
 | `Schlagwortfeld` | `eingabe.sss` | `*Liste[Textwirt]` | Marken mit Kreuz, Komma und Eingabetaste schließen ein Wort ab, Rücktaste im leeren Feld nimmt die letzte Marke zurück, `max_anzahl`, keine Doppelten |
 | `Einmalcode` | `eingabe.sss` | `*Textwirt` | Eine Zelle je Stelle, Ziffern (oder Buchstaben, groß), Einfügen mit Strg+V, `vollständig` im Ergebnis, `gruppe`, `maskiert` |
@@ -301,7 +301,7 @@ Siebzehn weitere Komponenten in drei Dateien, alle als Methoden von `Wieland` na
 
 ### Gemeinsame Bausteine
 
-- **Textfeld-Kern:** Die Bearbeitung des Textfelds (Zwischenablage, Tasten, getippte Zeichen) steht jetzt in `TextfeldBearbeite`; Textfeld, Textbereich, Zahlenfeld und Schlagwortfeld teilen sie. `TextfeldStil` hat dafür `filter` (`Texteingabe`: `Alles`, `Ziffern`, `Ganzzahl`, `Dezimal`; ein getippter Punkt wird zum Komma) und `rahmenlos` (ohne Fläche und Rahmen, für Felder in einem Rahmen des Aufrufers).
+- **Textfeld-Kern:** Die Bearbeitung des Textfelds (Zwischenablage, Tasten, getippte Zeichen) steht jetzt in `TextfeldBearbeite`; Textfeld, Textbereich, Zahlenfeld und Schlagwortfeld teilen sie. `TextfeldStil` hat dafür `filter` (`Texteingabe`: `Alles`, `Ziffern`, `Ganzzahl`, `Dezimal`; ein getippter Punkt wird zum Komma) und `rahmenlos` (ohne Fläche und Rahmen, für Felder in einem Rahmen des Aufrufers). Dazu `symbol` (vorn im Feld), `vorsatz` und `nachsatz` (gedämpfter Text vor und hinter dem Wert). `TextfeldKern` lässt den Rahmen offen: der `mit`-Block setzt Inhalte hinter den Wert ins Feld (das Zahlenfeld seine `Feldknopf`-Knöpfe).
 - **Menüs der Wähler:** `WählerFeld` (Feld mit Symbol), `WählerMenü` (schwebendes, modales Menü unter dem Feld), `WählerSchließt` (Escape, Klick daneben) und `WählerZelle` (anklickbare Zelle: Tag, Stunde, Minute, Emoji) sind den Wählern gemeinsam; der Kalender (`Kalender`) dient Datum und Zeitraum.
 - **Kalenderrechnung ohne Uhr:** `Datum` (`jahr`, `monat`, `tag`; `jahr` 0 heißt kein Datum), `Uhrzeit`, `TageSeit1970`, `DatumVonTagen`, `DatumVonUnixSekunden`, `Wochentag`, `DatumPlusMonate`, `TageImMonat`, `IstSchaltjahr`. Der Kern kennt die heutige Zeit nicht; das Programm gibt sie über `DatumStil/heute` mit (etwa aus `Zeitpunkt/Jetzt()/UnixSekunden()`).
 - **Fokus nach dem Schließen:** `FordereFokus` gilt jetzt auch im Einzelbild, in dem noch eine modale Ebene stand. Sonst verlor das Feld den Fokus, wenn sein Menü sich in diesem Einzelbild schloss (das betraf schon das Auswahlfeld).
