@@ -894,6 +894,7 @@ Alle Kernfeatures lassen sich direkt mit dem Ersteller ausführen:
 | [`d/beispiel_wieland_komponenten.sss`](d/beispiel_wieland_komponenten.sss) | `std/wieland`: Formular aus Textfeld, Schalter, Schieberegler und Knöpfen ohne Fenster bedient und gezeichnet | `e/sss d/beispiel_wieland_komponenten.sss` |
 | [`d/beispiel_wieland_eingaben.sss`](d/beispiel_wieland_eingaben.sss) | `std/wieland`: Bestellformular aus Zahlen-, Währungs-, Schlagwortfeld, Einmalcode und Bewertung ohne Fenster bedient | `e/sss d/beispiel_wieland_eingaben.sss` |
 | [`d/beispiel_wieland_hallo.sss`](d/beispiel_wieland_hallo.sss) | `std/wieland`: `WielandAnwendung`, ein Fenster mit Überschrift, Schalter, Knopf und Klickzähler (Windows, Linux mit X11) | `e/sss d/beispiel_wieland_hallo.sss` |
+| [`d/beispiel_wieland_galerie.sss`](d/beispiel_wieland_galerie.sss) | `std/wieland`: Galerie aller erweiterten Eingaben und Wähler (Ausbaustufe 2) in einem Fenster (Windows, Linux mit X11) | `e/sss d/beispiel_wieland_galerie.sss` |
 | [`d/beispiel_wieland_aufgaben.sss`](d/beispiel_wieland_aufgaben.sss) | `std/wieland`: kleine Aufgaben-App mit Textfeld, Filter, Scrollbereich, Dialog, Meldungen und Einstellungen (Hell/Dunkel, Akzent) | `e/sss d/beispiel_wieland_aufgaben.sss` |
 | [`d/beispiel_bild.sss`](d/beispiel_bild.sss) | `std/grafik/bild.sss`: Pixel, BMP und PPM | `e/sss d/beispiel_bild.sss` |
 | [`d/beispiel_metadaten.sss`](d/beispiel_metadaten.sss) | Methoden, Verträge, Module und Fragen in abhängigen `#wenn` | `e/sss d/beispiel_metadaten.sss` |

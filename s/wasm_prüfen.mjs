@@ -38,6 +38,7 @@ const ohneWasm = {
     standardwirt: fäden,
     stdlib_stufe1: /Fremder Code ist hier nicht erlaubt/, // Haldenwirt ruft das Betriebssystem
     wieland_aufgaben: fremd, // Fenster und Uhr kommen vom Betriebssystem
+    wieland_galerie: fremd, // Fenster und Uhr kommen vom Betriebssystem
     wieland_hallo: fremd, // Fenster und Uhr kommen vom Betriebssystem
     wuerfel: fremd, // die Uhr für die Drehung kommt vom Betriebssystem
 };

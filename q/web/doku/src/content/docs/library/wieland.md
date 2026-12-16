@@ -315,8 +315,10 @@ start and again when the window regains focus (`/modus = /Etwas(/Dunkel)` in the
 
 The runnable examples are `d/beispiel_wieland_hallo.sss` (title, switch, button and a click counter in a window) and
 `d/beispiel_wieland_aufgaben.sss` (a small task app: text field, filter, scroll area with checkboxes, a confirmation
-dialog, toasts, and a tab with light/dark and accent settings). They open a window under Windows and Linux with X11;
-elsewhere they say so and end.
+dialog, toasts, and a tab with light/dark and accent settings). `d/beispiel_wieland_galerie.sss` shows all components of
+stage 2 in tabs (text area, number and currency fields, tags, one-time code, combo box, multi-select, date, range, time,
+colour and emoji pickers, knob, fader, rating, shortcut recorder, drop zone), each with the value it reports. They open
+a window under Windows and Linux with X11; elsewhere they say so and end.
 
 The runnable example `d/beispiel_wieland_komponenten.sss` feeds a click, typed text and clicks into a small form
 without a window and prints what the components report and the rendered form as characters.

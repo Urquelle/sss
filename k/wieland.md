@@ -270,6 +270,7 @@ Baut direkt auf `std/grafik/schrift.sss` (`Schrift`, `Schriftatlas`) auf:
   - Ohne Fenstersystem (WebAssembly, kein X-Server) entfällt der Fensterteil (`NichtUnterstützt`)
 - **Ausführbare Beispielprogramme:**
   - `d/beispiel_wieland_hallo.sss`: Minimales Einstiegsprogramm (Überschrift, Schalter, Knopf, Klickzähler); ohne Fenstersystem meldet es das und endet.
+  - `d/beispiel_wieland_galerie.sss`: Galerie aller Komponenten der Ausbaustufe 2 in drei Registern (Eingaben, Auswahl, Regler) plus Einstellungen; jede Komponente zeigt ihren gemeldeten Wert darunter (Windows, Linux mit X11).
   - `d/beispiel_wieland_aufgaben.sss`: Vollständige kleine Aufgaben-App (Textfeld, Filter-Segmentauswahl, Aufgabenliste im Scrollbereich, Kontrollkästchen, Lösch-Dialog, Meldungen, Register für Einstellungen mit Hell/Dunkel- & Akzent-Umschalter).
 
 ---

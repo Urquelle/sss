@@ -1,0 +1,270 @@
+## Beispielprogramm: std/wieland — die Galerie der erweiterten Eingaben und Wähler (Ausbaustufe 2)
+## Aufruf: e/sss d/beispiel_wieland_galerie.sss
+## Nativ:  e/sss --backend x64 -o e/beispiel_wieland_galerie.exe d/beispiel_wieland_galerie.sss
+##
+## Drei Register zeigen alle Komponenten der Ausbaustufe 2, jede mit dem Wert darunter, den sie gerade meldet:
+##   »Eingaben«  Textbereich, Zahlenfeld, Währungsfeld, Schlagwortfeld, Einmalcode
+##   »Auswahl«   Kombifeld, Mehrfachauswahl, Datums-, Zeitraum-, Zeit-, Farb- und Emojiwähler
+##   »Regler«    Drehregler, Fader, Bewertung, Kürzelrekorder, Ablagefläche (Dateien aufs Fenster ziehen)
+## Das Register »Einstellungen« wechselt zwischen Hell und Dunkel. Fenster gibt es unter Windows und unter Linux mit X11.
+
+#lade "std/wieland.sss"
+
+##* Alles, was die Galerie sich merkt; die Komponenten ändern es direkt
+Galerie || schablone
+{
+    ## Register: 0 Eingaben, 1 Auswahl, 2 Regler, 3 Einstellungen
+    seite | G32.
+    modus | G32.
+
+    ## Eingaben
+    notiz | Textwirt.
+    menge | D64.
+    betrag | G64.
+    schlagwörter | Liste[Textwirt].
+    code | Textwirt.
+
+    ## Auswahl
+    stadt | Textwirt.
+    obst | [4]Bool.
+    tag | Datum.
+    von, bis | Datum.
+    zeit | Uhrzeit.
+    farbe | Farbe.
+    emoji | Textwirt.
+
+    ## Regler
+    pegel | D32.
+    lautstärke | D32.
+    sterne | D32.
+    kürzel | Tastenkürzel.
+    ## die zuletzt abgelegte Datei und wie viele es waren
+    datei | Textwirt.
+    dateien | N64.
+    ## heute, vom System (das Modul kennt keine Uhr)
+    heute | Datum.
+}
+
+impl Galerie
+{
+    Neu || () -> Galerie
+    {
+        g | Galerie = {}.
+        g/notiz = Textwirt/Neu().
+        g/schlagwörter = Liste[Textwirt]/Neu().
+        g/code = Textwirt/Neu().
+        g/stadt = Textwirt/Neu().
+        g/emoji = Textwirt/Neu().
+        g/datei = Textwirt/Neu().
+        g/menge = 12,5.
+        g/betrag = 1999.
+        g/obst[1] = wahr.
+        g/farbe = Farbe/Rgb(40; 120; 220).
+        g/zeit = { /stunde = 9; /minute = 30 }.
+        g/pegel = 0,5.
+        g/lautstärke = 35,0.
+        g/sterne = 3,0.
+        g/heute = DatumVonUnixSekunden(Zeitpunkt/Jetzt()/UnixSekunden()).
+        ergo g.
+    }
+
+    Freigeben || (*ego)
+    {
+        ego/notiz/Freigeben().
+        SchlagwörterFreigeben(&ego/schlagwörter).
+        ego/code/Freigeben().
+        ego/stadt/Freigeben().
+        ego/emoji/Freigeben().
+        ego/datei/Freigeben().
+    }
+}
+
+## ---------------------------------------------------------------------------
+## Bausteine
+## ---------------------------------------------------------------------------
+
+##* Ein Datum als Text, oder ein Strich, wenn keines gewählt ist
+DatumOderStrich || (ui | *Wieland; d | Datum) -> Text
+{
+    wenn d/jahr == 0 { ergo »–«. }
+    ergo DatumText(ui; d).
+}
+
+##* Die Überschrift über einer Komponente (ihre Beschriftung ist nur ihre Kennung und steht nicht im Bild)
+Titel || (ui | *Wieland; text | Text)
+{
+    ui/Text(text).
+}
+
+##* Das Stilfeld der Datumswähler: breit genug für das Datum, mit dem heutigen Tag
+DatumsStil || (g | *Galerie) -> DatumStil
+{
+    ergo { /breite = /Punkt(220,0); /heute = g/heute; /platzhalter = »Datum wählen« }.
+}
+
+## ---------------------------------------------------------------------------
+## Die Seiten
+## ---------------------------------------------------------------------------
+
+EingabenSeite || (ui | *Wieland; g | *Galerie)
+{
+    Titel(ui; »Notiz«).
+    ui/Textbereich(»Notiz##notiz«; &g/notiz; { /zeilen = 4; /platzhalter = »Mehrere Zeilen sind möglich«; /max_länge = 500 }).
+    ui/Nebentext(TextFormat(ui; »{} Bytes«; g/notiz/AlsText()/länge)).
+
+    Titel(ui; »Menge«).
+    ui/Zahlenfeld(»Menge##menge«; &g/menge; { /breite = /Punkt(200,0); /klein = 0,0; /groß = 100,0; /schritt = 0,5; /nachkomma = 1; /einheit = »kg« }).
+    ui/Nebentext(TextFormat(ui; »Wert: {}«; g/menge)).
+
+    Titel(ui; »Preis«).
+    ui/Währungsfeld(»Preis##betrag«; &g/betrag; { /breite = /Punkt(200,0); /mit_stufen = wahr; /schritt = 1,0 }).
+    ui/Nebentext(TextFormat(ui; »{} Cent«; g/betrag)).
+
+    Titel(ui; »Schlagwörter«).
+    ui/Schlagwortfeld(»Schlagwörter##wörter«; &g/schlagwörter; { /breite = /Punkt(360,0); /platzhalter = »Wort, Eingabetaste«; /max_anzahl = 6 }).
+    ui/Nebentext(TextFormat(ui; »{} Schlagwörter«; g/schlagwörter/länge)).
+
+    Titel(ui; »Einmalcode«).
+    code | EinmalcodeErgebnis = ui/Einmalcode(»Code##code«; &g/code; { /stellen = 6; /gruppe = 3 }).
+    wenn code/vollständig
+    {
+        ui/Nebentext(TextFormat(ui; »Code vollständig: {}«; g/code/AlsText())).
+    }
+    sonst
+    {
+        ui/Nebentext(»Sechs Ziffern; ein eingefügter Code füllt alle Stellen.«).
+    }
+}
+
+AuswahlSeite || (ui | *Wieland; g | *Galerie)
+{
+    städte | [5]Text = { »Berlin«; »Bern«; »Bonn«; »Hamburg«; »Wien« }.
+    Titel(ui; »Kombifeld: Stadt«).
+    ui/Kombifeld(»Stadt##stadt«; städte; &g/stadt; { /breite = /Punkt(240,0); /platzhalter = »Tippen oder wählen« }).
+
+    früchte | [4]Text = { »Apfel«; »Birne«; »Kirsche«; »Pflaume« }.
+    Titel(ui; »Mehrfachauswahl: Obst«).
+    ui/Mehrfachauswahl(»Obst##obst«; früchte; g/obst; { /breite = /Punkt(240,0); /platzhalter = »Wähle« }).
+
+    Titel(ui; »Datumswähler: Termin«).
+    ui/Datumswähler(»Termin##tag«; &g/tag; DatumsStil(g)).
+    ui/Nebentext(DatumOderStrich(ui; g/tag)).
+
+    Titel(ui; »Zeitraumwähler: Urlaub«).
+    mit ui/Zeile({ /abstand = 16,0; /quer = /Mitte })
+    {
+        ui/Zeitraumwähler(»Urlaub##urlaub«; &g/von; &g/bis; DatumsStil(g)).
+        ui/Nebentext(TextFormat(ui; »{} bis {}«; DatumOderStrich(ui; g/von); DatumOderStrich(ui; g/bis))).
+    }
+
+    Titel(ui; »Zeitwähler«).
+    mit ui/Zeile({ /abstand = 16,0; /quer = /Mitte })
+    {
+        ui/Zeitwähler(»Uhrzeit##zeit«; &g/zeit; { /breite = /Punkt(120,0); /minuten_schritt = 5 }).
+        ui/Nebentext(UhrzeitText(ui; g/zeit)).
+    }
+
+    Titel(ui; »Farbwähler«).
+    mit ui/Zeile({ /abstand = 16,0; /quer = /Mitte })
+    {
+        ui/Farbwähler(»Farbe##farbe«; &g/farbe; { /breite = /Punkt(120,0) }).
+        ui/Nebentext(TextFormat(ui; »rot {}, grün {}, blau {}«; N32(g/farbe/r); N32(g/farbe/g); N32(g/farbe/b))).
+    }
+
+    Titel(ui; »Emojiwähler«).
+    mit ui/Zeile({ /abstand = 16,0; /quer = /Mitte })
+    {
+        ui/Emojiwähler(»Emoji##emoji«; &g/emoji).
+        ui/Nebentext(TextFormat(ui; »Gewählt: {}«; g/emoji/AlsText())).
+    }
+}
+
+ReglerSeite || (ui | *Wieland; g | *Galerie)
+{
+    mit ui/Zeile({ /abstand = 24,0; /quer = /Anfang })
+    {
+    Titel(ui; »Drehregler und Fader«).
+        ui/Drehregler(»Pegel##pegel«; &g/pegel; 0,0; 1,0; { /mit_wert = wahr; /nachkomma = 2; /hat_standard = wahr; /standard = 0,5 }).
+        ui/Fader(»Lautstärke##laut«; &g/lautstärke; 0,0; 100,0; { /höhe = 120,0; /mit_wert = wahr; /einheit = »%« }).
+    }
+    ui/Nebentext(»Doppelklick auf den Drehregler setzt ihn auf die Mitte zurück; die Pfeiltasten verstellen beide.«).
+
+    Titel(ui; »Bewertung«).
+    ui/Bewertung(»Sterne##sterne«; &g/sterne; { /halbe = wahr }).
+    ui/Nebentext(TextFormat(ui; »{} von 5 Sternen«; g/sterne)).
+
+    Titel(ui; »Kürzelrekorder«).
+    ui/Kürzelrekorder(»Kürzel##kürzel«; &g/kürzel; { /breite = /Punkt(240,0); /platzhalter = »Klicken und Tasten drücken« }).
+    ui/Nebentext(TextFormat(ui; »Kürzel: {}«; ui/KürzelText(g/kürzel))).
+
+    Titel(ui; »Ablagefläche«).
+    a | AblageErgebnis = ui/Ablagefläche(»Ablage##ablage«; { /breite = /Punkt(360,0); /höhe = 90,0; /unterzeile = »Beliebige Dateien« }).
+    wenn a/abgelegt
+    {
+        pfade | *Liste[Textwirt] = ui/AbgelegtePfade().
+        g/dateien = pfade/länge.
+        g/datei/Leeren().
+        wenn pfade/länge > 0 { g/datei/AnhängenText(pfade[0]/AlsText()). }
+    }
+    wenn g/dateien == 0
+    {
+        ui/Nebentext(»Noch nichts abgelegt.«).
+    }
+    sonst
+    {
+        ui/Nebentext(TextFormat(ui; »{} Datei(en), die erste: {}«; g/dateien; g/datei/AlsText())).
+    }
+}
+
+EinstellungenSeite || (ui | *Wieland; g | *Galerie)
+{
+    modi | [2]Text = { »Hell«; »Dunkel« }.
+    wenn ui/Segmentauswahl(»Darstellung##modus«; modi; &g/modus)
+    {
+        wenn g/modus == 1 { ui/palette/SetzeModus(/Dunkel). } sonst { ui/palette/SetzeModus(/Hell). }
+    }
+    ui/Hinweiskasten(/Info; »Alles bleibt erhalten«; »Die Werte der anderen Register gehen beim Wechsel nicht verloren.«).
+}
+
+## ---------------------------------------------------------------------------
+## Ein Einzelbild
+## ---------------------------------------------------------------------------
+
+Bauen || (ui | *Wieland; g | *Galerie)
+{
+    mit ui/Spalte({ /breite = /Füllen; /höhe = /Füllen; /innenabstand = 20,0; /abstand = 12,0; /quer = /Dehnen })
+    {
+        ui/Überschrift(»Galerie«; 2).
+        titel | [4]Text = { »Eingaben«; »Auswahl«; »Regler«; »Einstellungen« }.
+        ui/Register(»Ansicht##seite«; titel; &g/seite).
+        mit ui/Scrollbereich(ui/Kennung(»Seite##scroll«); { /breite = /Füllen; /abstand = 10,0; /quer = /Anfang })
+        {
+            wenn g/seite == 0 { EingabenSeite(ui; g). }
+            wenn g/seite == 1 { AuswahlSeite(ui; g). }
+            wenn g/seite == 2 { ReglerSeite(ui; g). }
+            wenn g/seite == 3 { EinstellungenSeite(ui; g). }
+        }
+    }
+}
+
+Ausführen || () -> G32
+{
+    app; f |= WielandAnwendung/Neu({ /titel = »Wieland: Galerie«; /breite = 640; /höhe = 720 }).
+    wenn f/IstNio()
+    {
+        #ausgabe »Kein Fenster auf diesem Ziel.«
+        ergo 0.
+    }
+    final app/Freigeben().
+    ui | *Wieland = app/Ui().
+
+    galerie | Galerie = Galerie/Neu().
+    final galerie/Freigeben().
+    wenn ui/palette/modus == /Dunkel { galerie/modus = 1. }
+
+    solange app/NächstesEinzelbild()
+    {
+        Bauen(ui; &galerie).
+    }
+    ergo 0.
+}
