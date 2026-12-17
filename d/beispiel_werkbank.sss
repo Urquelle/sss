@@ -41,23 +41,23 @@ Ausführen || () -> G32
 {
     z | Zähler.
 
-    bank |= NeueWerkbank(»ziel«).
+    bank |= Werkbank/Neu(»ziel«).
     final bank/Zerstöre().
     bank/einstellungen/arbeitsverzeichnis = »d«.
     bank/FügeDateiHinzu(»werkbank_ziel.sss«).
     bank/Abonniere(Behandle; &z).
 
     ## Mit dem Standard /Vm läuft danach die Startroutine des Ziels
-    erfolg |= bank/Baue().
+    erfolg |= bank/Erstellen().
     annahme(erfolg).
     annahme(z/phasen > 0 ∧ z/diagnosen == 0).
 
     ## Eine fehlende Datei ist eine Diagnose dieser Werkbank, kein Fehler des Bauskripts
-    leer |= NeueWerkbank(»leer«).
+    leer |= Werkbank/Neu(»leer«).
     final leer/Zerstöre().
     leer/FügeDateiHinzu(»gibt_es_nicht.sss«).
     leer/Abonniere(Behandle; &z).
-    gebaut |= leer/Baue().
+    gebaut |= leer/Erstellen().
     annahme(¬gebaut ∧ z/diagnosen == 1).
 
     ergo 0.

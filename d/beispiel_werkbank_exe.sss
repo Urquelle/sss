@@ -25,10 +25,10 @@ Behandle || (z | *Zustand; e | Ereignis) -> Antwort
     ergo /Weiter.
 }
 
-Bauen || () -> Bool
+Erstellen || () -> Bool
 {
     z | Zustand.
-    bank |= NeueWerkbank(»exe«).
+    bank |= Werkbank/Neu(»exe«).
     final bank/Zerstöre().
     bank/einstellungen/arbeitsverzeichnis = »d«.
     bank/einstellungen/backend = /X64.
@@ -36,14 +36,14 @@ Bauen || () -> Bool
     bank/einstellungen/ausgabe = ZIELDATEI.
     bank/FügeDateiHinzu(»werkbank_ziel.sss«).
     bank/Abonniere(Behandle; &z).
-    erfolg |= bank/Baue().
+    erfolg |= bank/Erstellen().
     ergo erfolg ∧ z/gelinkt.
 }
 
 Ausführen || () -> G32
 {
     ## Gebaut wird während der Übersetzung dieses Skripts; zur Laufzeit steht nur noch das Ergebnis da
-    gebaut |= #! Bauen().
+    gebaut |= #! Erstellen().
     #ausgabe gebaut
     wenn ¬gebaut { ergo 1. }
     ergo 0.

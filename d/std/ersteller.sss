@@ -5,13 +5,13 @@
 ## Eine Werkbank ist eine Schale um den gesamten Ersteller, mit eigenen Einstellungen, Rechten und Diagnosen.
 ## Werkbänke gibt es nur in »#!« und im VM-Lauf, nicht in nativ gebauten Programmen.
 ##
-##     bank |= NeueWerkbank(»spiel«).
+##     bank |= Werkbank/Neu(»spiel«).
 ##     final bank/Zerstöre().
 ##     bank/einstellungen/backend = /X64.
 ##     bank/einstellungen/ausgabe = »spiel.exe«.
 ##     bank/FügeDateiHinzu(»q/spiel.sss«).
 ##     bank/Abonniere(Behandle; &zustand).   ## Behandle || (z | *Zustand; e | Ereignis) -> Antwort
-##     erfolg |= bank/Baue().
+##     erfolg |= bank/Erstellen().
 ##
 ## Jedes Ereignis trägt `zeit` (monotone Nanosekunden wie `Uhr`) und `faden` (Arbeiter des Ersteller-Pools,
 ## 0 ist der Faden, der den Bau führt). Mit `fäden > 1` kommen Ereignisse aus Arbeitsfäden gesammelt am Ende
@@ -673,14 +673,6 @@ Werkbank || schablone
     einstellungen | Einstellungen.
 }
 
-##* Höchstens 8 Ebenen ineinander
-NeueWerkbank || (name | Text) -> Werkbank
-{
-    neu | Werkbank = {}.
-    neu/kennung = WerkbankNeu(name).
-    ergo neu.
-}
-
 WerkbankWahr || (wert | Bool) -> G64
 {
     wenn wert { ergo 1. }
@@ -689,6 +681,14 @@ WerkbankWahr || (wert | Bool) -> G64
 
 impl Werkbank
 {
+    ##* Höchstens 8 Ebenen ineinander
+    Neu || (name | Text) -> Werkbank
+    {
+        erg | Werkbank = {}.
+        erg/kennung = WerkbankNeu(name).
+        ergo erg.
+    }
+
     Zerstöre || (*ego)
     {
         WerkbankZerstören(ego/kennung).
@@ -707,7 +707,7 @@ impl Werkbank
     }
 
     ##* Speist Quelltext während »Baue« ein (erlaubt in jedem Rückruf bis zum Ende der Semantik, höchstens 64 Runden)
-    SpeiseEin || (*ego; name | Text; quelltext | Text)
+    Einspeisen || (*ego; name | Text; quelltext | Text)
     {
         WerkbankSpeiseEin(ego/kennung; name; quelltext).
     }
@@ -737,7 +737,7 @@ impl Werkbank
     Abonniere || (*ego; behandle | (*N8; Ereignis) -> Antwort; zustand | *N8) #eingebaut.
 
     ##* Übersetzt nach den Einstellungen; mit /Vm läuft danach die Startroutine. Liefert unwahr bei Fehlern.
-    Baue || (*ego) -> Bool
+    Erstellen || (*ego) -> Bool
     {
         kennung |= ego/kennung.
         e |= &ego/einstellungen.

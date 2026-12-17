@@ -18,7 +18,7 @@ Ausführen || () -> G32
     stat | Statistik.
     final stat/Freigeben().
 
-    bank |= NeueWerkbank(»statistik«).
+    bank |= Werkbank/Neu(»statistik«).
     final bank/Zerstöre().
     bank/FügeDateiHinzu(programm).
     bank/einstellungen/backend = /X64.
@@ -26,7 +26,7 @@ Ausführen || () -> G32
     bank/einstellungen/fäden = 4.
     bank/einstellungen/ausgabe = »e/werkbank.exe«.
     stat/Abonniere(&bank).
-    erfolg |= bank/Baue().
+    erfolg |= bank/Erstellen().
 
     AusgabeZeile(»«).
     AusgabeZeile(»Programm: {}«; programm).

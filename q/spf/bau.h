@@ -34,7 +34,7 @@ struct SPF_bau_einstellungen_t
     // Jede Meldung, die der Anwender sehen soll
     void (*Melden)(void* kontext, SPF_meldung_t* meldung);
     void* melden_kontext;
-    // Optional: wird nach Abschluss aller Semantikrunden gerufen (Werkbank: SpeiseEin sperren)
+    // Optional: wird nach Abschluss aller Semantikrunden gerufen (Werkbank: Einspeisen sperren)
     void (*SemantikFertig)(void* kontext, struct SEM_t* semantik, struct SYN_asb_t* asb);
 };
 

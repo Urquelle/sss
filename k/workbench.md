@@ -12,14 +12,14 @@ Every compilation runs in a workbench, by default the **standard workbench** of 
 ```sss
 #lade "std/ersteller.sss"
 
-bank |= NeueWerkbank(»spiel«).
+bank |= Werkbank/Neu(»spiel«).
 final bank/Zerstöre().
 bank/einstellungen/arbeitsverzeichnis = »spiel«.
 bank/einstellungen/backend = /X64.
 bank/einstellungen/ausgabe = »spiel.exe«.
 bank/FügeDateiHinzu(»q/spiel.sss«).
 bank/Abonniere(Behandle; &zustand).
-erfolg |= bank/Baue().
+erfolg |= bank/Erstellen().
 ```
 
 ---
@@ -77,7 +77,7 @@ erfolg |= bank/Baue().
 - **Queries**: `bank/Deklarationen() -> []*Selbst/Symbol` and `bank/Module() -> []*Selbst/Symbol` (each `/Modul([]*Symbol)`). Available in every subscriber callback (state at that moment) and read-only after `Baue` until `Zerstöre`, even without a subscriber.
 - **Lifetime and identity**: `*Selbst/Symbol` objects and their backing slices/strings live in a dedicated per-workbench memory area inside the VM (separate from the 1 MiB event-text buffer) until `bank/Zerstöre()`. The same symbol always yields the same pointer across events, queries, field/parameter references, and multi-round injection. Accessing a symbol after `Zerstöre` is a run-time error in the VM (both with and without foreign code).
 - **`bank/FügeQuelltextHinzu(name; inhalt)`**: adds in-memory source code before `Baue`, combinable with `FügeDateiHinzu` in any order. Without a name, diagnostics report `<generiert:N>`. Forbidden while `Baue` runs.
-- **`bank/SpeiseEin(name; quelltext)`**: injects source code during `Baue` from any callback up to the end of semantic analysis of the whole program; calling it later (e.g. in `IR`, `Backend`, `Fertig`) or outside `Baue` is a run-time error. Injected code runs through lexing, parsing and semantics, emits its own events (`Lexen`, `Parsen`, `Semantik`, `Deklaration`), and triggers up to 64 semantic rounds until a fixpoint is reached (exceeding 64 rounds reports an error diagnostic and fails the build). Existing types update their `methoden` and `verträge` in place at the same `*Selbst/Symbol` pointer when an injected `impl` extends them. Diagnostics refer to `name` (or `<generiert:N>` if empty).
+- **`bank/Einspeisen(name; quelltext)`**: injects source code during `Baue` from any callback up to the end of semantic analysis of the whole program; calling it later (e.g. in `IR`, `Backend`, `Fertig`) or outside `Baue` is a run-time error. Injected code runs through lexing, parsing and semantics, emits its own events (`Lexen`, `Parsen`, `Semantik`, `Deklaration`), and triggers up to 64 semantic rounds until a fixpoint is reached (exceeding 64 rounds reports an error diagnostic and fails the build). Existing types update their `methoden` and `verträge` in place at the same `*Selbst/Symbol` pointer when an injected `impl` extends them. Diagnostics refer to `name` (or `<generiert:N>` if empty).
 
 Example: `d/beispiel_werkbank_generator.sss` (generates `impl <Typ> { AlsJson }` for `#marke json` structs).
 

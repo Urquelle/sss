@@ -92,7 +92,7 @@ Behandle || (z | *Zustand; e | Ereignis) -> Antwort
                         final name/Freigeben().
                         fn |= name/FormatiereIn(»{}_json.sss«; sym/name).
 
-                        z/bank/SpeiseEin(name/AlsText(); quell/AlsText()).
+                        z/bank/Einspeisen(name/AlsText(); quell/AlsText()).
                         z/erzeugt += 1.
                     }
                     sonst => { }
@@ -139,14 +139,14 @@ Ausführen || () -> G32
 
 Ausführen || () -> G32
 {
-    bank |= NeueWerkbank(»json_generator«).
+    bank |= Werkbank/Neu(»json_generator«).
     final bank/Zerstöre().
     bank/FügeQuelltextHinzu(»modell.sss«; ZIEL_QUELLTEXT).
 
     z | Zustand = { /bank = &bank; /erzeugt = 0; /punkt_sym = /Nichts }.
     bank/Abonniere(Behandle; &z).
 
-    erfolg |= bank/Baue().
+    erfolg |= bank/Erstellen().
     annahme(erfolg).
     annahme(z/erzeugt == 2).
 

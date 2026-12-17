@@ -214,14 +214,14 @@ Ausführen || () -> G32
 }
 «.
 
-    bank |= NeueWerkbank(»umbau«).
+    bank |= Werkbank/Neu(»umbau«).
     final bank/Zerstöre().
     bank/FügeQuelltextHinzu(»ziel.sss«; ziel_quelltext).
 
     zustand | Zustand = { /bank = &bank }.
     bank/Abonniere(Behandle; &zustand).
 
-    ok |= bank/Baue().
+    ok |= bank/Erstellen().
     annahme(ok).
     annahme(zustand/eingefügt == 4).
     annahme(zustand/geprüfte_aufrufe >= 3).
