@@ -38,12 +38,15 @@ if not defined INCLUDE (
     )
 )
 
+rem * ASan braucht gut doppelt so viel Stapel; an SEM_MAX_GESAMTTIEFE reichen 8 MiB dann nicht mehr *
 set "SANFLAGS="
+set "STAPEL=8388608"
 if "%USE_ASAN%"=="1" (
     set "SANFLAGS=-fsanitize=address,undefined"
+    set "STAPEL=16777216"
 )
 
-set "CCFLAGS=-O0 -fexec-charset=utf-8 -DSSS_SYNTAX_ANALYSE -D_CRT_SECURE_NO_WARNINGS -std=c17 -g %SANFLAGS% -Werror -Wall -Wextra -Wl,/STACK:8388608 -I"%PP%\q" -I"%PP%\t""
+set "CCFLAGS=-O0 -fexec-charset=utf-8 -DSSS_SYNTAX_ANALYSE -D_CRT_SECURE_NO_WARNINGS -std=c17 -g %SANFLAGS% -Werror -Wall -Wextra -Wl,/STACK:%STAPEL% -I"%PP%\q" -I"%PP%\t""
 
 if exist "%E%" rmdir /Q /S "%E%"
 mkdir "%E%"
