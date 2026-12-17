@@ -836,6 +836,9 @@ MissHöhe || (a | *Anordnung; i | N32)
         c = a/Hole(c)/nächstes.
     }
     pref | D32 = 0,0.
+    ## die kleinste Höhe der Kinder: ein Blätterbereich darf darin schrumpfen
+    min_summe | D32 = 0,0.
+    min_größt | D32 = 0,0.
     innen_b | D32 = Größte(k/rechteck/breite - k/rand_innen/anfang - k/rand_innen/ende; 0,0).
     weiche k/messer
     {
@@ -862,11 +865,23 @@ MissHöhe || (a | *Anordnung; i | N32)
             m | Maß = MaßAchse(ch; unwahr).
             art | N64 = MaßArt(m).
             cp | D32 = ch/pref_h.
-            wenn art == 3 { cp = MaßWert(m). }
-            sonst wenn art == 4 { cp = 0,0. }
+            cm | D32 = ch/min_h.
+            wenn art == 3
+            {
+                cp = MaßWert(m).
+                cm = cp.
+            }
+            sonst wenn art == 4
+            {
+                cp = 0,0.
+                cm = 0,0.
+            }
             cp = Klemme(cp; ch/stil/min_höhe; ch/stil/max_höhe) + RandAchse(ch; unwahr).
+            cm = Klemme(cm; ch/stil/min_höhe; ch/stil/max_höhe) + RandAchse(ch; unwahr).
             summe += cp.
             größt = Größte(größt; cp).
+            min_summe += cm.
+            min_größt = Größte(min_größt; cm).
             ## Zeilenumbruch: eine neue Zeile beginnt am Zeilenstart
             wenn k/stil/umbruch ∧ ch/zeilenstart ∧ c != k/erstes
             {
@@ -920,6 +935,26 @@ MissHöhe || (a | *Anordnung; i | N32)
     k/inhalt_h = pref.
     pref += k/rand_innen/oben + k/rand_innen/unten.
     kleinste | D32 = pref.
+    ## Spalte, Zeile und Stapel sind höchstens so klein wie ihre Kinder es zulassen (ein Blätterbereich darin schrumpft
+    ## dann mit, statt den ganzen Behälter auf die Höhe seines Inhalts zu ziehen)
+    wenn k/kinder > 0 ∧ k/messer == /Nichts
+    {
+        weiche k/stil/art
+        {
+            /Spalte =>
+            {
+                lücken | D32 = 0,0.
+                wenn k/kinder > 1 { lücken = k/stil/abstand * D32(k/kinder - 1). }
+                kleinste = Kleinste(pref; min_summe + lücken + k/rand_innen/oben + k/rand_innen/unten).
+            }
+            /Zeile =>
+            {
+                wenn ¬k/stil/umbruch { kleinste = Kleinste(pref; min_größt + k/rand_innen/oben + k/rand_innen/unten). }
+            }
+            /Stapel => { kleinste = Kleinste(pref; min_größt + k/rand_innen/oben + k/rand_innen/unten). }
+            sonst => {}
+        }
+    }
     wenn k/stil/blättern { kleinste = k/rand_innen/oben + k/rand_innen/unten. }
     weiche k/stil/höhe
     {

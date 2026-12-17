@@ -1,0 +1,578 @@
+## Standardmodul: Wieland — Bäume (k/wieland.md 10, Ausbaustufe 4)
+##
+## Einbinden mit:  #lade "std/wieland/baum.sss"   (kommt auch mit "std/wieland.sss")
+##
+## `Baumknoten` und `Baumblatt` bauen einen kleinen Baum direkt aus dem Programm (wie verschachtelte Ordner); die
+## `Baumtabelle` zeigt einen großen Baum des Programms mit Spalten. Sie liegt auf dem Datenraster: fester Kopf, ziehbare
+## und sortierbare Spalten, Auswahl, Cursor und Virtualisierung kommen von dort.
+##
+##     mit k |= ui/Baumknoten(»src«; &src_offen)
+##     {
+##         wenn ui/Baumblatt(»main.sss«; { /gewählt = datei == 1 }) { datei = 1. }
+##     }
+##
+##     mit b |= ui/Baumtabelle(»dateien«; spalten; knoten; wurzel)
+##     {
+##         solange b/NächsteZeile() { b/Name(namen[b/knoten]; /Etwas(/Ordner)). b/ZellText(größen[b/knoten]). }
+##     }
+
+#lade "daten.sss"
+
+## ---------------------------------------------------------------------------
+## Baum aus Knoten und Blättern
+## ---------------------------------------------------------------------------
+
+##* Beschreibung eines Knotens oder Blatts im Baum
+BaumStil || schablone
+{
+    symbol | Option[SymbolArt].
+    ##* Die Wahl hält das Programm (`/gewählt = datei == 3`)
+    gewählt | Bool.
+    deaktiviert | Bool.
+}
+
+##* Die Kinder eines offenen Knotens: eingerückt und in seinem Kennungsbereich
+BaumRahmen || schablone
+{
+    ui | *Wieland.
+}
+
+impl StdKern/MitRahmen für BaumRahmen
+{
+    Beende || (*ego)
+    {
+        ego/ui/PopKennung().
+        ego/ui/anordnung/Schließe().
+    }
+}
+
+##* Was der letzte Baumknoten erfahren hat (`BaumGeklickt`)
+BaumMeldung || schablone
+{
+    geklickt | Bool.
+}
+
+## Einrückung je Stufe in Punkten
+BAUM_EINZUG || 18,0.
+
+impl Wieland
+{
+    BaumMeldungen || (*ego) -> *BaumMeldung
+    {
+        ergo Zustand(ego; BaumMeldung; KennungVonText(»wieland/baum«; KENNUNG_SAAT)).
+    }
+
+    ##* Die Zeile eines Baums: Winkel (oder Platz), Symbol und Name; liefert die Interaktion
+    BaumZeile || (*ego; id | Kennung; text | Text; stil | BaumStil; winkel | Option[Bool]) -> Interaktion
+    {
+        t | *Farbtafel = ego/Maße().
+        aktiv | Bool = ¬stil/deaktiviert.
+        i | Interaktion = ego/Bediene(id; aktiv).
+        h | D32 = ego/Schweben(id; i/schwebt).
+        füllung | Farbe = MitAlpha(ego/Farbe(/Schweben); h).
+        schrift | Farbe = ego/Farbe(/Vordergrund).
+        wenn stil/gewählt { füllung = ego/Farbe(/AkzentLeise). }
+        wenn ¬aktiv { schrift = MitAlpha(schrift; 0,5). }
+        rand | Farbe = {}.
+        rb | D32 = 0,0.
+        wenn i/fokus_sichtbar
+        {
+            rand = ego/Farbe(/Fokusring).
+            rb = 2,0.
+        }
+        k | Kastenstil = {
+            /art = /Zeile; /quer = /Mitte; /breite = /Füllen; /höhe = /Punkt(t/höhe_klein - 2,0); /abstand = 6,0;
+            /innen = { /anfang = 4,0; /ende = 8,0 }; /kennung = id; /interaktiv = aktiv; /fokussierbar = aktiv;
+            /dekor = { /füllung = füllung; /rand_farbe = rand; /rand_breite = rb; /radius = t/radius_steuerung - 4,0 }
+        }.
+        mit ego/Kasten(k)
+        {
+            weiche winkel
+            {
+                /Etwas(offen) =>
+                {
+                    s | SymbolArt = /WinkelRechts.
+                    wenn offen { s = /WinkelUnten. }
+                    ego/Symbolblatt(s; 14,0; ego/Farbe(/TextSekundär); { /breite = /Punkt(14,0) }).
+                }
+                /Nichts => { ego/Abstand(14,0). }
+            }
+            weiche stil/symbol
+            {
+                /Etwas(s) => { ego/Symbolblatt(s; 15,0; ego/Farbe(/TextSekundär)). }
+                /Nichts => {}
+            }
+            ego/Textblatt(text; { /größe = t/text_körper; /ellipsis = wahr }; schrift; { /breite = /Füllen }).
+        }
+        ergo i.
+    }
+
+    ##* Ein Knoten mit Kindern: ein Klick (Eingabe- oder Leertaste) klappt `offen` um, Rechts öffnet, Links schließt. Der
+    ##* `mit`-Block läuft nur, solange er offen ist, und baut die Kinder, eingerückt und in seinem Kennungsbereich (gleiche
+    ##* Namen in zwei Ordnern stören nicht). `ui/BaumGeklickt()` sagt gleich danach, ob er angeklickt wurde.
+    Baumknoten || (*ego; beschriftung | Text; offen | *Bool; stil | BaumStil = {}) -> Option[BaumRahmen]
+    {
+        b | Beschriftung = Beschriftung/Von(beschriftung).
+        id | Kennung = ego/Kennung(beschriftung).
+        i | Interaktion = ego/BaumZeile(id; b/anzeige; stil; /Etwas(*offen)).
+        meldung | *BaumMeldung = ego/BaumMeldungen().
+        meldung/geklickt = i/geklickt.
+        wenn i/geklickt { *offen = ¬*offen. }
+        wenn i/fokussiert
+        {
+            wenn ¬*offen ∧ ego/NimmKürzel({ /taste = /Rechts }) { *offen = wahr. }
+            wenn *offen ∧ ego/NimmKürzel({ /taste = /Links }) { *offen = unwahr. }
+        }
+        wenn ¬*offen { ergo /Nichts. }
+        ego/anordnung/Öffne({ /art = /Spalte; /breite = /Füllen; /innen = { /anfang = BAUM_EINZUG } }).
+        ego/SchiebeKennung(beschriftung).
+        ergo /Etwas({ /ui = ego }).
+    }
+
+    ##* Ob der zuletzt gebaute Baumknoten in diesem Einzelbild angeklickt wurde
+    BaumGeklickt || (*ego) -> Bool
+    {
+        ergo ego/BaumMeldungen()/geklickt.
+    }
+
+    ##* Ein Blatt des Baums (ohne Kinder); `wahr`, wenn es angeklickt (oder mit Eingabe- oder Leertaste gewählt) wurde
+    Baumblatt || (*ego; beschriftung | Text; stil | BaumStil = {}) -> Bool
+    {
+        b | Beschriftung = Beschriftung/Von(beschriftung).
+        id | Kennung = ego/Kennung(beschriftung).
+        i | Interaktion = ego/BaumZeile(id; b/anzeige; stil; /Nichts).
+        ergo i/geklickt.
+    }
+}
+
+## ---------------------------------------------------------------------------
+## Baumtabelle
+## ---------------------------------------------------------------------------
+
+##* Ein Knoten des Baums einer Baumtabelle. Das Programm hält das Feld der Knoten und verbindet sie über Stellen
+##* (-1: keiner); die Tabelle setzt `offen` und `gewählt`, damit der Zustand bei den Daten bleibt.
+Baumeintrag || schablone
+{
+    eltern, erstes_kind, nächstes | G32 = -1.
+    offen | Bool.
+    gewählt | Bool.
+    ##* Hat Kinder, auch wenn sie noch nicht da sind: zeigt den Winkel; beim Öffnen meldet die Tabelle den Knoten in
+    ##* `laden` und setzt `lädt`, bis das Programm die Kinder verbunden und `lädt` gelöscht hat
+    hat_kinder | Bool.
+    lädt | Bool.
+}
+
+##* Beschreibung einer Baumtabelle
+BaumtabellenStil || schablone
+{
+    ##* Standard: füllt den Restplatz
+    höhe | Maß.
+    ##* Zeilenhöhe in Punkten (0: 30)
+    zeilenhöhe | D32.
+    sortierung | Option[*Sortierung].
+    ##* Feine Linien je Stufe der Einrückung
+    linien | Bool.
+}
+
+##* Eine sichtbare Zeile der Baumtabelle
+BaumZeilenEintrag || schablone
+{
+    ##* Der Knoten oder, bei einer Ladezeile, -1
+    knoten | G32.
+    ##* Der Knoten, dessen Kinder noch laden (nur bei einer Ladezeile)
+    lädt_für | G32.
+    tiefe | N32.
+}
+
+BaumtabellenZustand || schablone
+{
+    ##* Der Knoten mit dem Cursor plus 1 (0: keiner) und der Anker einer Bereichsauswahl plus 1
+    cursor, anker | G32.
+}
+
+##* Eine offene Baumtabelle: `solange b/NächsteZeile() { b/Name(…). b/ZellText(…). }`
+BaumtabellenRahmen || schablone
+{
+    ui | *Wieland.
+    raster | DatenrasterRahmen.
+    knoten_feld | []Baumeintrag.
+    zeilen | []BaumZeilenEintrag.
+    linien | Bool.
+    ##* Der Knoten der laufenden Zeile
+    knoten | G32.
+    ##* Die laufende Zeile (in der Zählung der sichtbaren Zeilen) und ob schon eine begonnen hat
+    zeile | N64.
+    begonnen | Bool.
+    ##* Doppelklick oder Eingabetaste auf einem Knoten (-1: keiner)
+    aktiviert | G32.
+    ##* Knoten, deren Kinder das Programm jetzt laden soll (gilt im Einzelbild)
+    laden | []G32.
+    ##* Die Sortierung hat sich geändert (`BaumSortieren` ordnet die Geschwister neu)
+    sortiert | Bool.
+    ##* Die Auswahl (`gewählt` der Knoten) hat sich geändert
+    auswahl_geändert | Bool.
+    ##* Der Knoten mit dem Cursor (-1: keiner)
+    cursor | G32.
+}
+
+impl StdKern/MitRahmen für BaumtabellenRahmen
+{
+    Beende || (*ego)
+    {
+        ego/raster/Beende().
+    }
+}
+
+##* Ein Knoten ist ein Ordner, wenn er Kinder hat oder haben wird
+IstOrdner || (k | *Baumeintrag) -> Bool
+{
+    ergo k/erstes_kind >= 0 ∨ k/hat_kinder.
+}
+
+##* Ob `k` unter `vorfahr` liegt (oder er selbst ist); bricht bei Schleifen ab
+LiegtUnter || (knoten | []Baumeintrag; k | G32; vorfahr | G32) -> Bool
+{
+    p | G32 = k.
+    schritte | N64 = 0.
+    solange p >= 0 ∧ N64(p) < knoten/länge ∧ schritte <= knoten/länge
+    {
+        wenn p == vorfahr { ergo wahr. }
+        p = knoten[N64(p)]/eltern.
+        schritte += 1.
+    }
+    ergo unwahr.
+}
+
+impl Wieland
+{
+    ##* Legt die offenen Teile des Baums ab `wurzel` (und ihren Geschwistern) als Zeilen in die Einzelbild-Arena. Ohne
+    ##* Rekursion, folgt nur den Verweisen und hält bei Schleifen an. Neue offene Ordner ohne Kinder kommen nach `laden`.
+    BaumZeilen || (*ego; knoten | []Baumeintrag; wurzel | G32; laden | *Liste[G32]) -> Liste[BaumZeilenEintrag]
+    {
+        erg | Liste[BaumZeilenEintrag] = Liste[BaumZeilenEintrag]/Neu(&ego/arena).
+        n | N64 = knoten/länge.
+        k | G32 = wurzel.
+        tiefe | N32 = 0.
+        schritte | N64 = 0.
+        solange k >= 0 ∧ N64(k) < n ∧ schritte <= 2 * n + 2
+        {
+            schritte += 1.
+            e | *Baumeintrag = &knoten[N64(k)].
+            erg/Anhängen({ /knoten = k; /lädt_für = -1; /tiefe = tiefe }).
+            wenn e/offen ∧ e/erstes_kind >= 0 ∧ N64(e/erstes_kind) < n
+            {
+                k = e/erstes_kind.
+                tiefe += 1.
+                weiter.
+            }
+            wenn e/offen ∧ e/hat_kinder ∧ e/erstes_kind < 0
+            {
+                wenn ¬e/lädt
+                {
+                    e/lädt = wahr.
+                    laden/Anhängen(k).
+                }
+                erg/Anhängen({ /knoten = -1; /lädt_für = k; /tiefe = tiefe + 1 }).
+            }
+            ## zum nächsten Geschwister, sonst hinauf
+            solange k >= 0 ∧ knoten[N64(k)]/nächstes < 0
+            {
+                wenn tiefe == 0 { k = -1. raus. }
+                k = knoten[N64(k)]/eltern.
+                tiefe -= 1.
+            }
+            wenn k >= 0 { k = knoten[N64(k)]/nächstes. }
+        }
+        ergo erg.
+    }
+
+    ##* Ein Baum mit Spalten wie in einem Dateiverwalter: der Baum des Programms (`knoten`, Verweise über Stellen) ab
+    ##* `wurzel` und ihren Geschwistern. Nur der offene Teil wird zu Zeilen und nur die sichtbaren entstehen. Rechts öffnet
+    ##* (oder geht zum ersten Kind), Links schließt (oder geht zum Eltern), `*` öffnet alle Geschwister; sonst wie das
+    ##* Datenraster (Hoch/Runter, Bild auf/ab, Pos1/Ende, Umschalt und Strg, Strg+A, Escape). Ein Klick auf einen Winkel
+    ##* klappt um, Doppelklick oder Eingabetaste melden `aktiviert`.
+    Baumtabelle || (*ego; beschriftung | Text; spalten | []Rasterspalte; knoten | []Baumeintrag; wurzel | G32;
+                    stil | BaumtabellenStil = {}) -> BaumtabellenRahmen
+    {
+        id | Kennung = ego/Kennung(beschriftung).
+        körper | Kennung = ego/KennungAus(id; »körper«).
+        z | *BaumtabellenZustand = Zustand(ego; BaumtabellenZustand; ego/KennungAus(id; »baum«)).
+        n | N64 = knoten/länge.
+        wenn z/cursor > G32(n) { z/cursor = 0. }
+        wenn z/anker > G32(n) { z/anker = 0. }
+        ## die Tastatur des Baums (vor dem Raster, das die übrigen Tasten nimmt)
+        wenn ego/HatFokus(körper) ∧ z/cursor > 0
+        {
+            c | G32 = z/cursor - 1.
+            e | *Baumeintrag = &knoten[N64(c)].
+            wenn ego/NimmKürzel({ /taste = /Rechts })
+            {
+                wenn IstOrdner(e) ∧ ¬e/offen { e/offen = wahr. }
+                sonst wenn e/offen ∧ e/erstes_kind >= 0 { z/cursor = e/erstes_kind + 1. }
+            }
+            wenn ego/NimmKürzel({ /taste = /Links })
+            {
+                wenn IstOrdner(e) ∧ e/offen { e/offen = unwahr. }
+                sonst wenn e/eltern >= 0 { z/cursor = e/eltern + 1. }
+            }
+            wenn ego/NimmKürzel({ /taste = /NumMal }) ∨ ego/NimmKürzel({ /taste = /NumMal; /umschalt = wahr })
+            {
+                ## alle Geschwister öffnen
+                erster | G32 = wurzel.
+                wenn e/eltern >= 0 { erster = knoten[N64(e/eltern)]/erstes_kind. }
+                g | G32 = erster.
+                schritte | N64 = 0.
+                solange g >= 0 ∧ N64(g) < n ∧ schritte <= n
+                {
+                    wenn IstOrdner(&knoten[N64(g)]) { knoten[N64(g)]/offen = wahr. }
+                    g = knoten[N64(g)]/nächstes.
+                    schritte += 1.
+                }
+            }
+        }
+        ## die Zeilen
+        laden | Liste[G32] = Liste[G32]/Neu(&ego/arena).
+        zeilen | Liste[BaumZeilenEintrag] = ego/BaumZeilen(knoten; wurzel; &laden).
+        anzahl | N64 = zeilen/länge.
+        ## Auswahl und Cursor des Rasters aus den Knoten
+        auswahl_liste | Liste[Bool] = Liste[Bool]/MitKapazität(anzahl + 1; &ego/arena).
+        für r | 0..anzahl { auswahl_liste/Anhängen(unwahr). }
+        auswahl | []Bool = auswahl_liste/Sicht().
+        rz; neu |= ZustandNeu(ego; DatenrasterZustand; id; /Etwas(DatenrasterFreigeben)).
+        wenn neu { rz/puffer = Textwirt/Neu(ego/Wirt()). }
+        rz/cursor = 0.
+        für r | 0..anzahl
+        {
+            k | G32 = zeilen[N64(r)]/knoten.
+            auswahl[N64(r)] = k >= 0 ∧ knoten[N64(k)]/gewählt.
+            wenn k >= 0 ∧ k + 1 == z/cursor { rz/cursor = N64(r) + 1. }
+            wenn k >= 0 ∧ k + 1 == z/anker { rz/anker = N64(r). }
+        }
+        zh | D32 = stil/zeilenhöhe.
+        wenn zh <= 0,0 { zh = 30,0. }
+        raster | DatenrasterRahmen = ego/Datenraster(beschriftung; spalten; anzahl; {
+            /höhe = stil/höhe; /zeilenhöhe = zh; /auswahl = auswahl; /sortierung = stil/sortierung; /ohne_kästchen = wahr
+        }).
+        erg | BaumtabellenRahmen = {
+            /ui = ego; /raster = raster; /knoten_feld = knoten; /zeilen = zeilen/Sicht(); /linien = stil/linien;
+            /knoten = -1; /aktiviert = -1; /laden = laden/Sicht(); /sortiert = raster/sortiert; /cursor = -1
+        }.
+        ## zurück in die Knoten
+        wenn raster/auswahl_geändert
+        {
+            erg/auswahl_geändert = wahr.
+            für i | 0..n { knoten[N64(i)]/gewählt = unwahr. }
+            für r | 0..anzahl
+            {
+                k | G32 = zeilen[N64(r)]/knoten.
+                wenn k >= 0 { knoten[N64(k)]/gewählt = auswahl[N64(r)]. }
+            }
+        }
+        wenn raster/cursor >= 0 ∧ N64(raster/cursor) < anzahl
+        {
+            k | G32 = zeilen[N64(raster/cursor)]/knoten.
+            wenn k >= 0
+            {
+                z/cursor = k + 1.
+                erg/cursor = k.
+            }
+        }
+        wenn rz/anker < anzahl
+        {
+            k | G32 = zeilen[N64(rz/anker)]/knoten.
+            wenn k >= 0 { z/anker = k + 1. }
+        }
+        wenn raster/aktiviert >= 0 ∧ N64(raster/aktiviert) < anzahl
+        {
+            erg/aktiviert = zeilen[N64(raster/aktiviert)]/knoten.
+        }
+        ergo erg.
+    }
+}
+
+impl BaumtabellenRahmen
+{
+    ##* Die nächste sichtbare Zeile; `b/knoten` ist dann ihr Knoten. Ladezeilen (ein Ladekreis, während die Kinder eines
+    ##* Ordners kommen) baut die Tabelle selbst und überspringt sie.
+    NächsteZeile || (*ego) -> Bool
+    {
+        ui | *Wieland = ego/ui.
+        t | *Farbtafel = ui/Maße().
+        solange wahr
+        {
+            wenn ego/begonnen { ego/zeile += 1. }
+            sonst
+            {
+                ego/zeile = ego/raster/erste.
+                ego/begonnen = wahr.
+            }
+            wenn ego/zeile >= ego/raster/letzte
+            {
+                ego/raster/SchließeZeile().
+                ergo unwahr.
+            }
+            ze | *BaumZeilenEintrag = &ego/zeilen[ego/zeile].
+            ego/raster/Zeile(ego/zeile).
+            wenn ze/knoten >= 0
+            {
+                ego/knoten = ze/knoten.
+                ergo wahr.
+            }
+            ## eine Ladezeile
+            wenn ego/raster/Zelle()
+            {
+                mit ui/Zeile({ /quer = /Mitte; /abstand = 8,0; /innen = { /anfang = D32(ze/tiefe) * BAUM_EINZUG + 18,0 } })
+                {
+                    ui/Ladekreis(14,0).
+                    ui/Textblatt(»Lädt …«; { /größe = t/text_sm }; ui/Farbe(/TextGedämpft)).
+                }
+            }
+        }
+        ergo unwahr.
+    }
+
+    ##* Die erste Zelle einer Zeile: Einrückung, Winkel (ein Klick klappt um), Symbol und Name (mit `…`)
+    Name || (*ego; text | Text; symbol | Option[SymbolArt] = /Nichts)
+    {
+        ui | *Wieland = ego/ui.
+        t | *Farbtafel = ui/Maße().
+        wenn ¬ego/raster/Zelle() { ergo. }
+        k | G32 = ego/knoten.
+        e | *Baumeintrag = &ego/knoten_feld[N64(k)].
+        tiefe | N32 = ego/zeilen[ego/zeile]/tiefe.
+        ## die Einrückung (in sehr tiefen Bäumen höchstens bis kurz vor das Ende der Spalte)
+        breite | D32 = ui/RasterBreite(ego/raster/zustand; ego/raster/spalten; 0).
+        einzug | D32 = Kleinste(D32(tiefe) * BAUM_EINZUG; Größte(breite - 80,0; 0,0)).
+        wenn ego/linien ∧ tiefe > 0
+        {
+            stufen | N32 = N32(Boden(einzug : BAUM_EINZUG)).
+            für s | 0..stufen
+            {
+                ui/Blatt({ /breite = /Punkt(1,0); /höhe = /Füllen; /außen = { /anfang = 6,0; /ende = BAUM_EINZUG - 7,0 };
+                           /dekor = { /füllung = ui/Farbe(/RahmenLeise) } }).
+            }
+        }
+        sonst wenn einzug > 0,0 { ui/Abstand(einzug). }
+        ## der Winkel
+        wid | Kennung = KennungNr(ui/KennungAus(ego/raster/körper; »winkel«); N64(k)).
+        wenn IstOrdner(e)
+        {
+            wi | Interaktion = ui/Interagiere(wid).
+            wenn wi/schwebt { ui/SetzeZeiger(/Hand). }
+            wenn wi/geklickt
+            {
+                e/offen = ¬e/offen.
+                ## der Winkel nimmt keinen Fokus: die Tabelle behält ihn
+                ui/fokus = ego/raster/körper.
+                ui/Animiert().
+            }
+            s | SymbolArt = /WinkelRechts.
+            wenn e/offen { s = /WinkelUnten. }
+            wk | Kastenstil = {
+                /art = /Zeile; /haupt = /Mitte; /quer = /Mitte; /breite = /Punkt(18,0); /höhe = /Punkt(18,0);
+                /kennung = wid; /interaktiv = wahr;
+                /dekor = { /füllung = MitAlpha(ui/Farbe(/Aktiv); ui/Schweben(wid; wi/schwebt)); /radius = 4,0 }
+            }.
+            mit ui/Kasten(wk) { ui/Symbolblatt(s; 13,0; ui/Farbe(/TextSekundär)). }
+        }
+        sonst { ui/Abstand(18,0). }
+        weiche symbol
+        {
+            /Etwas(s) => { ui/Symbolblatt(s; 15,0; ui/Farbe(/TextSekundär)). }
+            /Nichts => {}
+        }
+        ui/Textblatt(text; { /größe = t/text_körper; /ellipsis = wahr }; ui/Farbe(/Vordergrund); { /breite = /Füllen }).
+    }
+
+    ##* Die nächste Zelle (wie im Datenraster); `wahr`, wenn sie zu sehen ist
+    Zelle || (*ego) -> Bool
+    {
+        ergo ego/raster/Zelle().
+    }
+
+    ##* Eine Zelle mit Text
+    ZellText || (*ego; text | Text)
+    {
+        ego/raster/ZellText(text).
+    }
+}
+
+## ---------------------------------------------------------------------------
+## Sortieren und Verschieben im Baum
+## ---------------------------------------------------------------------------
+
+##* Ordnet die Geschwister jeder Stufe stabil nach `vergleich` (negativ: `a` vor `b`) und verbindet die Knoten neu.
+##* Liefert den neuen ersten Knoten der obersten Stufe. `daten` geht an den Vergleich (Namen, Größen, die Sortierung).
+BaumSortieren || (knoten | []Baumeintrag; wurzel | G32; ?T | typ; daten | *T; vergleich | (*T; G32; G32) -> G32) -> G32
+{
+    n | N64 = knoten/länge.
+    wenn wurzel < 0 ∨ N64(wurzel) >= n { ergo wurzel. }
+    reihe | Liste[G32] = {}.
+    final reihe/Freigeben().
+    hilf | Liste[G32] = {}.
+    final hilf/Freigeben().
+    ## die Eltern, deren Kinder zu ordnen sind: -1 für die oberste Stufe, dann jeder Knoten mit Kindern
+    neue_wurzel | G32 = wurzel.
+    für e | 0..n + 1
+    {
+        eltern | G32 = G32(e) - 1.
+        erster | G32 = wurzel.
+        wenn eltern >= 0 { erster = knoten[N64(eltern)]/erstes_kind. }
+        wenn erster < 0 { weiter. }
+        reihe/länge = 0.
+        g | G32 = erster.
+        schritte | N64 = 0.
+        solange g >= 0 ∧ N64(g) < n ∧ schritte <= n
+        {
+            reihe/Anhängen(g).
+            g = knoten[N64(g)]/nächstes.
+            schritte += 1.
+        }
+        wenn reihe/länge < 2 { weiter. }
+        ## Mischsortieren von unten nach oben (stabil)
+        hilf/länge = 0.
+        für i | 0..reihe/länge { hilf/Anhängen(0). }
+        breite | N64 = 1.
+        solange breite < reihe/länge
+        {
+            links | N64 = 0.
+            solange links < reihe/länge
+            {
+                mitte | N64 = links + breite.
+                wenn mitte > reihe/länge { mitte = reihe/länge. }
+                ende | N64 = links + 2 * breite.
+                wenn ende > reihe/länge { ende = reihe/länge. }
+                a | N64 = links.
+                b | N64 = mitte.
+                o | N64 = links.
+                solange a < mitte ∨ b < ende
+                {
+                    wenn b >= ende ∨ (a < mitte ∧ vergleich(daten; reihe[a]; reihe[b]) <= 0)
+                    {
+                        hilf[o] = reihe[a].
+                        a += 1.
+                    }
+                    sonst
+                    {
+                        hilf[o] = reihe[b].
+                        b += 1.
+                    }
+                    o += 1.
+                }
+                links = ende.
+            }
+            für i | 0..reihe/länge { reihe[N64(i)] = hilf[N64(i)]. }
+            breite *= 2.
+        }
+        ## neu verbinden
+        für i | 0..reihe/länge
+        {
+            nächster | G32 = -1.
+            wenn N64(i) + 1 < reihe/länge { nächster = reihe[N64(i) + 1]. }
+            knoten[N64(reihe[N64(i)])]/nächstes = nächster.
+        }
+        wenn eltern >= 0 { knoten[N64(eltern)]/erstes_kind = reihe[0]. }
+        sonst { neue_wurzel = reihe[0]. }
+    }
+    ergo neue_wurzel.
+}

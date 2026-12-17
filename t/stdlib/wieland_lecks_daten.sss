@@ -1,0 +1,186 @@
+## Prüfprogramm (t/stdlib_prüfungen.c): std/wieland, Ausbaustufe 4 (sss-nlc.11)
+## Speicher: alle Komponenten der Ausbaustufe 4 unter dem Prüfwirt, mit bearbeiteter Zelle, offener Filtermarke,
+## Pfadleiste als Textfeld, Verlauf im Dateibrowser und offenem Dateidialog. Nach dem Anlaufen fordert ein stationäres
+## Einzelbild nichts mehr an, und nach dem Freigeben ist alles zurück.
+
+#lade "std/wieland.sss"
+#lade "std/grafik/software.sss"
+
+Speicherquelle || schablone { }
+
+impl Dateiquelle für Speicherquelle
+{
+    Auflisten || (*ego; pfad | Text; ziel | *Ordnerinhalt) -> Fehler
+    {
+        wenn pfad == »/a«
+        {
+            ziel/Hinzufügen(»b«; /Verzeichnis).
+            ziel/Hinzufügen(»x.txt«; /Datei; 10; 1700000000).
+            ergo /KeinFehler.
+        }
+        ziel/Hinzufügen(»y.md«; /Datei; 20; 0).
+        ergo /KeinFehler.
+    }
+}
+
+Wahl || schablone
+{
+    auswahl | [50]Bool.
+    sortierung | Sortierung.
+    knoten | [3]Baumeintrag.
+    offen, gruppe, dialog | Bool.
+    masken | [1]N64.
+    suche, name, pfad, ordner, ziel, leiste | Textwirt.
+    quelle | Speicherquelle.
+}
+
+Alles || (ui | *Wieland; w | *Wahl)
+{
+    tspalten | [2]Tabellenspalte = { { /titel = »A«; /sortierbar = wahr }; { /titel = »B«; /breite = /Punkt(40,0) } }.
+    rspalten | [2]Rasterspalte = { { /titel = »N«; /breite = 80,0; /bearbeitbar = wahr }; { /titel = »T«; /breite = 40,0; /priorität = 1 } }.
+    werte | [2]Text = { »x«; »y« }.
+    felder | [1]Filterfeld = { { /name = »F«; /werte = werte } }.
+    mit ui/Einzelbild(640,0; 900,0; 1,0; 0,016)
+    {
+        mit ui/Spalte({ /breite = /Füllen; /höhe = /Füllen })
+        {
+            ui/Filterleiste(»filter«; felder; w/masken; &w/suche).
+            mit v |= ui/VirtuelleListe(»liste«; 1000; 20,0; { /höhe = /Punkt(40,0) })
+            {
+                für i | v/erste..v/letzte { ui/Blatt({ /breite = /Füllen; /höhe = /Punkt(20,0) }). }
+            }
+            mit t |= ui/Tabelle(»tabelle«; tspalten; { /sortierung = /Etwas(&w/sortierung); /wählbar = wahr; /höhe = /Punkt(90,0) })
+            {
+                t/Gruppenzeile(&w/gruppe).
+                t/ZellText(»G«).
+                für i | 0..2
+                {
+                    t/Zeile().
+                    t/ZellText(»z«).
+                }
+            }
+            mit r |= ui/Datenraster(»raster«; rspalten; 50; { /höhe = /Punkt(70,0); /auswahl = w/auswahl })
+            {
+                für i | r/erste..r/letzte
+                {
+                    r/Zeile(i).
+                    wenn i == 0 { r/Bearbeitbar(&w/name). } sonst { r/Zelle(). }
+                    r/Zelle().
+                }
+            }
+            mit k |= ui/Baumknoten(»k«; &w/offen) { ui/Baumblatt(»b«). }
+            mit b |= ui/Baumtabelle(»baum«; rspalten; w/knoten; 0; { /höhe = /Punkt(80,0) })
+            {
+                solange b/NächsteZeile()
+                {
+                    b/Name(»n«).
+                    b/Zelle().
+                }
+            }
+            ui/Pfadleiste(»leiste«; &w/leiste).
+            ui/Dateibrowser(»dateien«; &w/ordner; { /quelle = /Etwas(&w/quelle); /höhe = /Punkt(140,0) }).
+        }
+        ui/Dateidialog(»Öffnen«; &w/dialog; &w/pfad; &w/ziel; { /quelle = /Etwas(&w/quelle); /höhe = 120,0; /breite = 600,0 }).
+    }
+}
+
+KlickAuf || (ui | *Wieland; id | Kennung)
+{
+    weiche ui/Vorbild(id)
+    {
+        /Etwas(r) =>
+        {
+            ui/MausBewegt(r/x + 4,0; r/y + 4,0).
+            ui/MausTaste(/Links; wahr; r/x + 4,0; r/y + 4,0).
+            ui/MausTaste(/Links; unwahr; r/x + 4,0; r/y + 4,0).
+        }
+        /Nichts => { annahme(unwahr). }
+    }
+}
+
+LeckPrüfen || ()
+{
+    prüfwirt | Prüfwirt = Prüfwirt/Neu(umgebung/speicherwirt).
+    mit umgebung/speicherwirt = &prüfwirt
+    {
+        einheit | Softwaregrafikeinheit = Softwaregrafikeinheit/Neu().
+        satz; f |= Schriftsatz/Neu(&einheit).
+        annahme(f == /KeinFehler).
+        satz/seitengröße = 64.
+        ui; g |= Wieland/Neu().
+        annahme(g == /KeinFehler).
+        ui/SetzeSchriften(&satz).
+        ui/palette/SetzeReduzierteBewegung(wahr).
+        w | Wahl = { /offen = wahr; /gruppe = wahr }.
+        w/knoten[0] = { /eltern = -1; /erstes_kind = 1; /nächstes = 2; /offen = wahr }.
+        w/knoten[1] = { /eltern = 0; /erstes_kind = -1; /nächstes = -1 }.
+        w/knoten[2] = { /eltern = -1; /erstes_kind = -1; /nächstes = -1; /hat_kinder = wahr; /offen = wahr }.
+        w/suche = Textwirt/Neu().
+        w/name = Textwirt/Neu().
+        w/pfad = Textwirt/Neu().
+        w/ordner = Textwirt/Neu().
+        w/ziel = Textwirt/Neu().
+        w/leiste = Textwirt/Neu().
+        w/name/AnhängenText(»Ada«).
+        w/pfad/AnhängenText(»/a«).
+        w/ordner/AnhängenText(»/a«).
+        w/leiste/AnhängenText(»/a/b«).
+        für 0..2 Alles(&ui; &w).
+        ## eine Zelle bearbeiten, die Pfadleiste zum Textfeld machen, im Browser in einen Ordner und zurück
+        raster | Kennung = ui/KennungAus(ui/Kennung(»raster«); »körper«).
+        KlickAuf(&ui; KennungNr(raster; 0)).
+        Alles(&ui; &w).
+        ui/TasteGedrückt({ /taste = /F2 }).
+        für 0..2 Alles(&ui; &w).
+        ui/TextEingabe(120).
+        Alles(&ui; &w).
+        ui/SchiebeKennung(»dateien«).
+        liste | Kennung = ui/KennungAus(ui/Kennung(»liste«); »körper«).
+        ui/PopKennung().
+        KlickAuf(&ui; KennungNr(liste; 0)).
+        Alles(&ui; &w).
+        ui/TasteGedrückt({ /taste = /Eingabe }).
+        für 0..2 Alles(&ui; &w).
+        ui/TasteGedrückt({ /taste = /Links; /alt = wahr }).
+        für 0..2 Alles(&ui; &w).
+        ## die Filtermarke anlegen und ihr Menü offen lassen
+        ui/SchiebeKennung(»filter«).
+        neu | Kennung = ui/Kennung(»Filter##neu«).
+        ui/PopKennung().
+        KlickAuf(&ui; neu).
+        für 0..2 Alles(&ui; &w).
+        KlickAuf(&ui; ui/KennungAus(ui/KennungAus(neu; »menü«); »F##feld0«)).
+        für 0..2 Alles(&ui; &w).
+        ## die Pfadleiste wird zum Textfeld, der Dialog geht auf
+        ui/TasteGedrückt({ /taste = /L; /strg = wahr }).
+        w/dialog = wahr.
+        für 0..2 Alles(&ui; &w).
+        vorher | N64 = 0.
+        für i | 0..3
+        {
+            Alles(&ui; &w).
+            wenn i == 0 { vorher = prüfwirt/gesamt_anforderungen. }
+        }
+        ## alles ist angelaufen: weitere Einzelbilder fordern nichts mehr an
+        annahme(prüfwirt/gesamt_anforderungen == vorher).
+        annahme(w/masken[0] == 0).
+        ui/Freigeben().
+        satz/Freigeben().
+        einheit/Freigeben().
+        w/suche/Freigeben().
+        w/name/Freigeben().
+        w/pfad/Freigeben().
+        w/ordner/Freigeben().
+        w/ziel/Freigeben().
+        w/leiste/Freigeben().
+    }
+    befund | Prüfergebnis = prüfwirt/Prüfen().
+    annahme(befund == /InOrdnung).
+}
+
+Ausführen || () -> G32
+{
+    LeckPrüfen().
+    #ausgabe 1618
+    ergo 0.
+}

@@ -1,6 +1,6 @@
 # Konzept: Wieland — Sofortdarstellungs-GUI in reinem SSS (`std/wieland/`)
 
-**Status:** Konzipiert (abgestimmt via `/grill` am 2026-12-14); Stufe 1a (`sss-nlc.5`: Kern, Zustand, Eingabe, Anordnung, Palette) und Stufe 1b (`sss-nlc.6`: Zeichenliste, SDF-Shader, Text und Symbole) und Stufe 1c (`sss-nlc.7`: Basis-Komponenten) und Stufe 1d (`sss-nlc.8`: App-Schale, Headless-Tests, Beispiele) und Ausbaustufe 2 (`sss-nlc.9`: Erweiterte Eingaben und Wähler) und Ausbaustufe 3 (`sss-nlc.10`: Overlays und Navigation) umgesetzt  
+**Status:** Konzipiert (abgestimmt via `/grill` am 2026-12-14); Stufe 1a (`sss-nlc.5`: Kern, Zustand, Eingabe, Anordnung, Palette) und Stufe 1b (`sss-nlc.6`: Zeichenliste, SDF-Shader, Text und Symbole) und Stufe 1c (`sss-nlc.7`: Basis-Komponenten) und Stufe 1d (`sss-nlc.8`: App-Schale, Headless-Tests, Beispiele) und Ausbaustufe 2 (`sss-nlc.9`: Erweiterte Eingaben und Wähler) und Ausbaustufe 3 (`sss-nlc.10`: Overlays und Navigation) und Ausbaustufe 4 (`sss-nlc.11`: Daten, Tabellen, Bäume und Virtualisierung) umgesetzt  
 **Verknüpftes Epic:** `sss-nlc` (Vorbedingungen `sss-nlc.1`–`sss-nlc.4`, Stufe 1 `sss-nlc.5`–`sss-nlc.8`, Ausbaustufen & Infrastruktur `sss-nlc.9`–`sss-nlc.18`)  
 **Baut auf auf:** [mit-block.md](mit-block.md), [stdlib.md](stdlib.md), [allocator-and-io.md](allocator-and-io.md), [contracts-impl-generics.md](contracts-impl-generics.md), [introspection.md](introspection.md)
 
@@ -93,10 +93,13 @@ d/std/wieland/
   menü.sss                      Ausbaustufe 3: Menüknopf, Kontextmenü, Menüleiste, Befehlspalette
   navigation.sss                Ausbaustufe 3: Seitenleiste, Brotkrumen, Werkzeug- und Statusleiste, Dokumentregister
   einblendung.sss               Ausbaustufe 3: Aufklappfenster, Schublade, Klappbereich/Akkordeon, Skelett, Tour
+  daten.sss                     Ausbaustufe 4: Virtuelle Liste, Tabelle, Datenraster, Filterleiste
+  baum.sss                      Ausbaustufe 4: Baumknoten/Baumblatt, Baumtabelle, BaumSortieren
+  dateien.sss                   Ausbaustufe 4: Pfadleiste, Dateiquelle, Dateibrowser, Dateidialog
   anwendung.sss                 WielandAnwendung (Fenster + Grafikeinheit + Ereignis-/Weck-Schleife)
 ```
 
-Spätere Ausbaustufen ergänzen jeweils eigene Familien-Dateien (z. B. `daten.sss`, `docking.sss`, `code.sss`, `diagramme.sss`, `werkzeuge.sss`, `leinwand.sss`, `gespraech.sss`), ohne den Kern aufzublähen.
+Spätere Ausbaustufen ergänzen jeweils eigene Familien-Dateien (z. B. `docking.sss`, `code.sss`, `diagramme.sss`, `werkzeuge.sss`, `leinwand.sss`, `gespraech.sss`), ohne den Kern aufzublähen.
 
 ---
 
@@ -273,7 +276,7 @@ Baut direkt auf `std/grafik/schrift.sss` (`Schrift`, `Schriftatlas`) auf:
   - Ohne Fenstersystem (WebAssembly, kein X-Server) entfällt der Fensterteil (`NichtUnterstützt`)
 - **Ausführbare Beispielprogramme:**
   - `d/beispiel_wieland_hallo.sss`: Minimales Einstiegsprogramm (Überschrift, Schalter, Knopf, Klickzähler); ohne Fenstersystem meldet es das und endet.
-  - `d/beispiel_wieland_galerie.sss`: Galerie aller Komponenten der Ausbaustufen 2 und 3 in fünf Registern (Eingaben, Auswahl, Regler, Navigation, Einblendungen) plus Einstellungen, darüber eine Menüleiste, dazu Befehlspalette (Strg+K), Schublade und Tour; jede Komponente zeigt ihren gemeldeten Wert darunter (Windows, Linux mit X11).
+  - `d/beispiel_wieland_galerie.sss`: Galerie aller Komponenten der Ausbaustufen 2 bis 4 in sechs Registern (Eingaben, Auswahl, Regler, Navigation, Einblendungen, Daten) plus Einstellungen, darüber eine Menüleiste, dazu Befehlspalette (Strg+K), Schublade und Tour; jede Komponente zeigt ihren gemeldeten Wert darunter (Windows, Linux mit X11).
   - `d/beispiel_wieland_aufgaben.sss`: Vollständige kleine Aufgaben-App (Textfeld, Filter-Segmentauswahl, Aufgabenliste im Blätterbereich, Kontrollkästchen, Lösch-Dialog, Meldungen, Register für Einstellungen mit Hell/Dunkel- & Akzent-Umschalter).
 
 ---
@@ -364,6 +367,45 @@ Dreizehn Komponentenfamilien in drei Dateien, nach dem Vorbild von CUI (Menüs, 
 
 ---
 
+## 10. Ausbaustufe 4: Daten, Tabellen, Bäume und Virtualisierung (`sss-nlc.11`)
+
+Komponenten für viele Daten in drei Dateien, nach dem Vorbild von CUI (Virtual List, Table, Data Grid und Filter Bar, Tree, Tree Table, Path Bar, File Browser und File Picker). Die Daten bleiben beim Programm: die Komponenten melden Wünsche (eine neue Sortierung, eine aktivierte Zeile, Knoten zum Nachladen), sortieren und filtern muss das Programm selbst.
+
+| Komponente | Datei | Form | Kern |
+|---|---|---|---|
+| `VirtuelleListe` | `daten.sss` | `mit v \|= ui/VirtuelleListe(»zeilen«; n; 32,0) { für i \| v/erste..v/letzte { … } }` | Blätterbereich, in dem nur die sichtbaren Zeilen (gleich hoch) entstehen; Abstandhalter stehen für die übrigen. `v/Zeigen(nr)` blättert mit der kleinsten Bewegung |
+| `Tabelle` | `daten.sss` | `mit t \|= ui/Tabelle(»…«; spalten; stil) { t/Zeile(…). t/ZellText(…). t/Zelle(). … }` | Kopf mit sortierbaren Spalten (`Sortierung` des Programms, `absteigend_zuerst`; `Sortierung/Wechseln(spalte; Sortierrichtung)`), Zellen mit beliebigen Komponenten, `wählbar`, `gestreift`, `kompakt`, `schlicht`; mit `höhe` blättert der Körper unter dem festen Kopf (`t/ZeileZeigen`). `t/Gruppenzeile(&offen)` mit Winkel klappt ihre Zeilen (Klick, Eingabe, Leertaste, Rechts/Links) |
+| `Datenraster` | `daten.sss` | `mit r \|= ui/Datenraster(»…«; spalten; anzahl; stil) { für i \| r/erste..r/letzte { r/Zeile(i). r/ZellText(…). } }` | Virtuell für sehr viele Zeilen, fester Kopf, Kante des Kopfs zieht die Breite (Doppelklick: zurück), Sortieren. Mit `auswahl` (`[]Bool` des Programms) Auswahl wie in einer Tabellenkalkulation: Klick, Umschalt+Klick, Strg+Klick, Kästchenspalte, Strg+A, Escape, Leertaste; Cursor mit Hoch/Runter, Bild auf/ab, Pos1/Ende (Umschalt: Bereich, Strg: ohne Wahl). Eingabe oder Doppelklick melden `aktiviert`; Spalten mit `bearbeitbar` bearbeitet `r/Bearbeitbar(&text)` (Doppelklick, F2; Eingabe oder Klick daneben übernehmen, Escape nicht). Zu schmal, verschwinden Spalten nach `priorität` |
+| `Filterleiste` | `daten.sss` | `ui/Filterleiste(»…«; felder; masken; &suche) -> Bool` | Suchfeld und eine Marke je Feld mit Filter (Bitmaske je Feld, `FilterPasst`); »Filter« fügt ein Feld hinzu und öffnet seine Werte, die Werte bleiben beim Haken offen, »Filter entfernen« und »Zurücksetzen« |
+| `Baumknoten`, `Baumblatt` | `baum.sss` | `mit k \|= ui/Baumknoten(»src«; &offen) { ui/Baumblatt(»main.sss«). }` | Kleiner Baum direkt aus dem Programm: eingerückte Kinder im Kennungsbereich des Knotens; Klick, Eingabe, Leertaste, Rechts und Links klappen; `ui/BaumGeklickt()` |
+| `Baumtabelle` | `baum.sss` | `mit b \|= ui/Baumtabelle(»…«; spalten; knoten; wurzel) { solange b/NächsteZeile() { b/Name(…). b/ZellText(…). } }` | Der Baum des Programms (`Baumeintrag`: `eltern`, `erstes_kind`, `nächstes`, `offen`, `gewählt`, `hat_kinder`, `lädt`); nur der offene Teil wird zu Zeilen, ohne Rekursion und mit Halt bei Schleifen. Liegt auf dem Datenraster; Rechts öffnet oder geht zum ersten Kind, Links schließt oder geht zum Eltern, `*` öffnet die Geschwister, Winkel klappen. Kinder können später kommen (`laden`, Ladezeile). `BaumSortieren(knoten; wurzel; T; &daten; vergleich)` ordnet jede Stufe stabil |
+| `Pfadleiste` | `dateien.sss` | `ui/Pfadleiste(»…«; &pfad) -> Bool` | Stufen wie Brotkrumen (`C:/…` und `/…`); zu schmal wandern Stufen ab der zweiten in ein Menü »…«. Klick ins Leere, auf die letzte Stufe oder Strg+L: Textfeld mit dem ganzen Pfad, alles gewählt; Eingabe übernimmt |
+| `Dateibrowser` | `dateien.sss` | `ui/Dateibrowser(»…«; &ordner; stil) -> DateibrowserErgebnis` | Ordner zuerst, Namen natürlich (`NatürlichVergleichen`), Sortieren nach Name, Änderung, Größe; Zurück, Vor, Hinauf, Pfadleiste, Filterfeld, Neu lesen, Orte; `filter` (`*.png;*.jpg`), `nur_ordner`, `versteckte`; Rücktaste, Alt+Links/Rechts, F5, Tippen springt. Gelesen wird über eine `Dateiquelle` (Standard `LokaleDateien`), nur beim Betreten und Neu lesen |
+| `Dateidialog` | `dateien.sss` | `ui/Dateidialog(»…«; &offen; &ordner; &ziel; { /art = /Speichern; /name = »x.md« }) -> Bool` | Dateibrowser im modalen Dialog mit Fuß: `/Öffnen`, `/Speichern` (Namensfeld; eine gewählte Datei gibt ihren Namen) oder `/Ordner`; liefert einmal `wahr` mit dem vollen Pfad |
+
+### Gemeinsame Bausteine
+
+- **Virtualisierung:** `VirtuellerAusschnitt(bereich; anzahl; zeilenhöhe)` begrenzt den Versatz auf den Inhalt (Zeilen können weggefallen sein) und liefert `erste`/`letzte`; `ZeileZeigen` blättert mit der kleinsten Bewegung. `Abstandhalter` steht für nicht gebaute Zeilen (ohne die Obergrenze gewöhnlicher Kästen von einer Million Punkten). Zeilen haben Kennungen nach ihrer Nummer (`KennungNr(basis; nr)`).
+- **Klicks am Anfang:** Datenraster und Baumtabelle werten Klicks, Doppelklicks und Tasten schon beim Öffnen gegen die Zeilen des vorigen Einzelbilds aus; `aktiviert`, `cursor`, `sortiert`, `auswahl_geändert` und `laden` stehen darum im Rahmen und gelten im ganzen `mit`-Block.
+- **Kern:** Ändert jemand den Versatz eines Blätterbereichs nach dem Öffnen (`BlätterZu`, `MacheSichtbar`, `ZeileZeigen` im Aufbau), gilt das jetzt im nächsten Einzelbild, statt vom angewandten Versatz überschrieben zu werden.
+- **Anordnung:** Spalten, Zeilen ohne Umbruch und Stapel sind höchstens so klein wie ihre Kinder es zulassen (Summe bzw. Größtes der kleinsten Höhen), nicht mehr mindestens so hoch wie ihr ganzer Inhalt. Ein `/Füllen`-Kasten um einen Blätterbereich bleibt so im Fenster; vorher wuchs er auf die Höhe des Inhalts, und ein virtuelles Raster baute alle Zeilen.
+- **Schalter:** `Sortierrichtung` (`/Aufsteigend`, `/Absteigend`) und `Schaltstellung` für das Kästchen statt `Bool`-Parametern (API-Regel aus Ausbaustufe 3).
+- **Dateiquelle:** `Dateiquelle/Auflisten(pfad; ziel | *Ordnerinhalt) -> Fehler` füllt `Ordnerinhalt/Hinzufügen(name; art; größe; geändert)`; so zeigt derselbe Browser ein Archiv, einen Speicher im Netz oder (in den Prüfungen) einen Ordner im Speicher. Hilfen: `MusterPasst`, `FilterMusterPasst`, `GrößeText`, `ZeitText`, `PfadStufen`, `LiegtImPfad`.
+
+### Qualitätssicherung
+
+- `t/stdlib/wieland_daten.sss` (virtuelle Liste, Tabelle mit Gruppenzeile), `wieland_raster.sss` (Datenraster: Auswahl, Tastatur, Kästchen, Sortieren, Spaltenbreite, Bearbeiten, Priorität), `wieland_baum.sss` (Baumknoten, Baumtabelle mit Tastatur, Winkel, Nachladen und Schleife, `BaumSortieren`, Filterleiste), `wieland_dateien.sss` (Namenshilfen, Pfadleiste, Dateidialog), `wieland_dateibrowser.sss` (Dateibrowser mit einer Dateiquelle im Speicher) und `wieland_lecks_daten.sss` (alles unter dem `Prüfwirt`, stationäres Einzelbild ohne Anforderung). Text kostet in der VM viel (rund eine halbe Million Schritte je Textblatt und Einzelbild), darum sind die Prüfungen schmal und zeigen wenige Zeilen.
+- `d/beispiel_wieland_daten.sss`: Personen (10 000 Zeilen mit Filterleiste und Datenraster, Teams als Tabelle mit Gruppenzeilen), Projekt (Baumtabelle mit 2 000 Knoten, ein Ordner lädt nach) und Dateien (Dateibrowser auf dem Arbeitsverzeichnis, Öffnen- und Speichern-Dialog); die Galerie zeigt alles im Register »Daten«.
+
+### Grenzen und Folgearbeit
+
+- Kein seitliches Blättern: zu breite Tabellen und Raster blenden Spalten nach Priorität aus und beschneiden den Rest.
+- Die Baumtabelle kennt kein Ziehen und Ablegen von Knoten und kein eigenes Kontextmenü; Tippen springt nur im Dateibrowser.
+- Der Dateibrowser zeigt Orte aus Umgebungsvariablen (Persönlicher Ordner, Schreibtisch, Dokumente, Downloads, Systemlaufwerk bzw. `/`), keine weiteren Laufwerke; Zeiten sind UTC.
+- `D32`-Punkte: ab einigen Millionen Zeilen werden die Zeilenlagen ungenau.
+
+---
+
 ## 7. Roadmap der Ausbaustufen (Epic `sss-nlc`)
 
 Alle weiteren CUI-Komponentenfamilien und Infrastruktur-Ausbauten sind als eigenständige Tickets im Epic `sss-nlc` angelegt und bauen sauber auf Stufe 1 (`sss-nlc.8`) auf:
@@ -372,7 +414,7 @@ Alle weiteren CUI-Komponentenfamilien und Infrastruktur-Ausbauten sind als eigen
 |---|---|---|
 | `sss-nlc.9` | **Ausbaustufe 2: Erweiterte Eingaben & Wähler** (umgesetzt, siehe Abschnitt 8) | Textbereich, Zahlen-/Währungsfeld, Schlagwörter (Tags), Einmalcode (OTP), Kombifeld, Mehrfachauswahl, Datums-/Zeitraum-/Zeit-/Farb-/Emoji-Wähler, Drehregler (Knob) & Fader, Kürzel-Rekorder, Ablagefläche, Bewertung. |
 | `sss-nlc.10` | **Ausbaustufe 3: Overlays & Navigation** (umgesetzt, siehe Abschnitt 9) | Menüleiste, Kontextmenü, Popover, Schublade (Sheet/Drawer), Befehlspalette (unscharfe Suche), Seitenleiste, Brotkrumen, Werkzeugleiste, Statusleiste, Dokument-Register, Klappbereich/Akkordeon, Skelett-Platzhalter, Geführte Tour. |
-| `sss-nlc.11` | **Ausbaustufe 4: Daten & Virtualisierung** | Virtuelle Liste (`mit v \|= VirtuelleListe(…) { … }`), sortierbare Tabelle, Datenraster (Data-Grid mit Filter/Sortierung/Spaltengröße/Auswahl), Baum, Baumtabelle, Pfadleiste, Dateibrowser (Öffnen-/Speichern-Dialog). |
+| `sss-nlc.11` | **Ausbaustufe 4: Daten & Virtualisierung** (umgesetzt, siehe Abschnitt 10) | Virtuelle Liste (`mit v \|= VirtuelleListe(…) { … }`), sortierbare Tabelle, Datenraster (Data-Grid mit Filter/Sortierung/Spaltengröße/Auswahl), Baum, Baumtabelle, Pfadleiste, Dateibrowser (Öffnen-/Speichern-Dialog). |
 | `sss-nlc.12` | **Ausbaustufe 5: Docking & Planung** | Docking-Panels (Ziehen/Teilen/Stapeln + Layout-Serialisierung), Kanban-Tafel, Wochen-/Monatskalender, Gantt-Diagramm, Zeitleisten-Editor, Knoten- & Kurven-Editor. |
 | `sss-nlc.13` | **Ausbaustufe 6: Code- & Text-Werkzeuge** | Codeblock, Code-Editor, Diff-Ansicht, Markdown-Ansicht, JSON-Ansicht, Terminal, Log-Konsole, Hex-Ansicht. |
 | `sss-nlc.14` | **Ausbaustufe 7: Diagramme & Instrumente** | 12 Diagrammtypen (Linie, Balken, Donut, Sparkline, Gauge, Kerzen, Wärmekarte, Baumkarte, Netz, Trichter, Sankey, Streu) + Punktmatrix-Diagramm, Annotationen, Ereignisspur, Messwertanzeige, Punktmatrix-Anzeige. |

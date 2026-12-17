@@ -1068,7 +1068,9 @@ impl Wieland
             wenn k/stil/blättern
             {
                 s | *Blätterzustand = Zustand(ego; Blätterzustand; k/stil/kennung).
-                s/y = k/blättern_ist.
+                ## hat jemand den Versatz nach dem Öffnen geändert (`BlätterZu`, `MacheSichtbar` im Aufbau), gilt das
+                ## im nächsten Einzelbild; sonst der wirklich angewandte
+                wenn s/y == k/stil/blättern_y { s/y = k/blättern_ist. }
                 s/max = k/blättern_max.
                 s/sicht_h = Größte(k/rechteck/höhe - k/rand_innen/oben - k/rand_innen/unten; 0,0).
                 s/inhalt_h = k/inhalt_h.

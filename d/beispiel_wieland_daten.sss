@@ -1,0 +1,399 @@
+## Beispielprogramm: std/wieland — Daten, Bäume und Dateien (Ausbaustufe 4)
+## Aufruf: e/sss d/beispiel_wieland_daten.sss
+## Nativ:  e/sss --backend x64 -o e/beispiel_wieland_daten.exe d/beispiel_wieland_daten.sss
+##
+## Drei Register mit allen Komponenten der Ausbaustufe 4:
+##   Personen  Filterleiste (Suche, Marken für Team und Ort) über einem Datenraster mit 10 000 Zeilen: sortieren über
+##             die Köpfe, Spaltenbreiten ziehen, wählen wie in einer Tabellenkalkulation, Namen mit Doppelklick oder F2
+##             bearbeiten; daneben eine Tabelle mit Gruppenzeilen, die die Teams zusammenfasst
+##   Projekt   eine Baumtabelle mit 2 000 Knoten; der Ordner »netz« lädt seine Kinder erst beim Öffnen (eine Sekunde),
+##             dazu ein kleiner Baum aus Knoten und Blättern
+##   Dateien   der Dateibrowser auf dem Arbeitsverzeichnis mit Pfadleiste, Orten und Verlauf, dazu »Öffnen …« und
+##             »Speichern unter …« als Dateidialog
+## Fenster gibt es unter Windows und unter Linux mit X11.
+
+#lade "std/wieland.sss"
+
+PERSONEN || 10000.
+KNOTEN || 2000.
+
+##* Alles, was die Anwendung sich merkt
+Daten || schablone
+{
+    seite | G32.
+    ## Personen: Namen, Team (0..3), Ort (0..2) und Beiträge; `sicht` ist gefiltert und sortiert
+    namen | Liste[Textwirt].
+    team, ort, beiträge | Liste[N64].
+    sicht | Liste[N64].
+    hilf | Liste[N64].
+    auswahl | Liste[Bool].
+    sortierung | Sortierung.
+    masken | [2]N64.
+    suche | Textwirt.
+    neu_ordnen | Bool.
+    aktiviert | Textwirt.
+    gruppen_offen | [4]Bool.
+    ## Projekt: der Baum der Baumtabelle und ihre Namen
+    knoten | Liste[Baumeintrag].
+    knotennamen | Liste[Textwirt].
+    wurzel | G32.
+    netz | G32.
+    lade_seit | D64.
+    lädt | Bool.
+    src_offen, doku_offen | Bool.
+    datei | G32.
+    ## Dateien
+    ordner | Textwirt.
+    gewählt | Textwirt.
+    öffnen, speichern | Bool.
+    dialog_ordner, ziel | Textwirt.
+}
+
+TEAMS || 4.
+ORTE || 3.
+
+impl Daten
+{
+    Neu || () -> Daten
+    {
+        d | Daten = { /neu_ordnen = wahr; /datei = -1 }.
+        silben | [8]Text = { »ka«; »ri«; »mo«; »le«; »sa«; »tu«; »ne«; »fa« }.
+        für i | 0..PERSONEN
+        {
+            n | Textwirt = {}.
+            x | N64 = N64(i) *% 2654435761 + 12345.
+            für s | 0..3
+            {
+                n/AnhängenText(silben[(x |> N64(s * 3)) % 8]).
+            }
+            n/FormatiereIn(» {}«; i).
+            d/namen/Anhängen(n).
+            d/team/Anhängen((x |> 11) % TEAMS).
+            d/ort/Anhängen((x |> 17) % ORTE).
+            d/beiträge/Anhängen((x |> 5) % 2000).
+        }
+        ## ein Projekt: 20 Ordner mit je bis zu 99 Dateien, dazu der Ordner »netz«, dessen Kinder später kommen
+        d/wurzel = -1.
+        letzter | G32 = -1.
+        für o | 0..20
+        {
+            k | G32 = d/NeuerKnoten(-1; TextFormatWirt(»modul{}«; o)).
+            wenn letzter >= 0 { d/knoten[N64(letzter)]/nächstes = k. } sonst { d/wurzel = k. }
+            letzter = k.
+            vorher | G32 = -1.
+            für f | 0..Kleinste64(N64(o) * 7 % 99 + 1; KNOTEN : 20 - 1)
+            {
+                c | G32 = d/NeuerKnoten(k; TextFormatWirt(»datei{}.sss«; f)).
+                wenn vorher >= 0 { d/knoten[N64(vorher)]/nächstes = c. } sonst { d/knoten[N64(k)]/erstes_kind = c. }
+                vorher = c.
+            }
+        }
+        d/netz = d/NeuerKnoten(-1; TextFormatWirt(»netz«)).
+        d/knoten[N64(d/netz)]/hat_kinder = wahr.
+        d/knoten[N64(letzter)]/nächstes = d/netz.
+        d/knoten[N64(d/wurzel)]/offen = wahr.
+        ordner; fehler |= Arbeitsverzeichnis().
+        wenn fehler/IstNio() { ordner/AnhängenText(».«). }
+        d/ordner = ordner.
+        d/dialog_ordner/AnhängenText(ordner/AlsText()).
+        ergo d.
+    }
+
+    NeuerKnoten || (*ego; eltern | G32; name | Textwirt) -> G32
+    {
+        k | G32 = G32(ego/knoten/länge).
+        ego/knoten/Anhängen({ /eltern = eltern; /erstes_kind = -1; /nächstes = -1 }).
+        ego/knotennamen/Anhängen(name).
+        ergo k.
+    }
+
+    Freigeben || (*ego)
+    {
+        für i | 0..ego/namen/länge { ego/namen[N64(i)]/Freigeben(). }
+        ego/namen/Freigeben().
+        ego/team/Freigeben().
+        ego/ort/Freigeben().
+        ego/beiträge/Freigeben().
+        ego/sicht/Freigeben().
+        ego/hilf/Freigeben().
+        ego/auswahl/Freigeben().
+        ego/suche/Freigeben().
+        ego/aktiviert/Freigeben().
+        für i | 0..ego/knotennamen/länge { ego/knotennamen[N64(i)]/Freigeben(). }
+        ego/knotennamen/Freigeben().
+        ego/knoten/Freigeben().
+        ego/ordner/Freigeben().
+        ego/gewählt/Freigeben().
+        ego/dialog_ordner/Freigeben().
+        ego/ziel/Freigeben().
+    }
+
+    ##* Filtert und sortiert die Personen nach `sicht` (stabiles Mischsortieren)
+    Ordnen || (*ego)
+    {
+        ego/sicht/länge = 0.
+        suche | Text = ego/suche/AlsText().
+        für i | 0..ego/namen/länge
+        {
+            wenn ¬FilterPasst(ego/masken[0]; ego/team[N64(i)]) ∨ ¬FilterPasst(ego/masken[1]; ego/ort[N64(i)]) { weiter. }
+            wenn suche/länge > 0 ∧ ¬ego/namen[N64(i)]/AlsText()/EnthältOhneGroß(suche) { weiter. }
+            ego/sicht/Anhängen(N64(i)).
+        }
+        n | N64 = ego/sicht/länge.
+        ego/hilf/länge = 0.
+        für i | 0..n { ego/hilf/Anhängen(0). }
+        breite | N64 = 1.
+        solange breite < n
+        {
+            links | N64 = 0.
+            solange links < n
+            {
+                mitte | N64 = Kleinste64(links + breite; n).
+                ende | N64 = Kleinste64(links + 2 * breite; n).
+                a | N64 = links.
+                b | N64 = mitte.
+                o | N64 = links.
+                solange a < mitte ∨ b < ende
+                {
+                    wenn b >= ende ∨ (a < mitte ∧ ego/Vergleiche(ego/sicht[a]; ego/sicht[b]) <= 0)
+                    {
+                        ego/hilf[o] = ego/sicht[a].
+                        a += 1.
+                    }
+                    sonst
+                    {
+                        ego/hilf[o] = ego/sicht[b].
+                        b += 1.
+                    }
+                    o += 1.
+                }
+                links = ende.
+            }
+            für i | 0..n { ego/sicht[N64(i)] = ego/hilf[N64(i)]. }
+            breite *= 2.
+        }
+        ego/auswahl/länge = 0.
+        für i | 0..n { ego/auswahl/Anhängen(unwahr). }
+        ego/neu_ordnen = unwahr.
+    }
+
+    Vergleiche || (*ego; a | N64; b | N64) -> G32
+    {
+        erg | G32 = 0.
+        weiche ego/sortierung/spalte
+        {
+            1 => { erg = G32(ego/team[a]) - G32(ego/team[b]). }
+            2 => { erg = G32(ego/ort[a]) - G32(ego/ort[b]). }
+            3 => { erg = G32(ego/beiträge[a]) - G32(ego/beiträge[b]). }
+            sonst => { erg = NatürlichVergleichen(ego/namen[a]/AlsText(); ego/namen[b]/AlsText()). }
+        }
+        wenn ego/sortierung/absteigend { erg = -erg. }
+        ergo erg.
+    }
+}
+
+##* Formatierter Text, der dem Aufrufer gehört
+TextFormatWirt || (format | Text; werte | ..*dyn Formatierbar) -> Textwirt
+{
+    erg | Textwirt = {}.
+    erg/FormatiereIn(format; ..werte).
+    ergo erg.
+}
+
+PersonenSeite || (ui | *Wieland; d | *Daten)
+{
+    teams | [4]Text = { »Design«; »Technik«; »Vertrieb«; »Betrieb« }.
+    orte | [3]Text = { »Berlin«; »Wien«; »Zürich« }.
+    felder | [2]Filterfeld = {
+        { /name = »Team«; /werte = teams; /symbol = /Etwas(/Benutzergruppe) };
+        { /name = »Ort«; /werte = orte; /symbol = /Etwas(/Ortsmarke) }
+    }.
+    wenn ui/Filterleiste(»filter«; felder; d/masken; &d/suche; { /platzhalter = »Namen suchen …« }) { d/neu_ordnen = wahr. }
+    wenn d/neu_ordnen { d/Ordnen(). }
+    spalten | [4]Rasterspalte = {
+        { /titel = »Name«; /breite = 220,0; /sortierbar = wahr; /bearbeitbar = wahr };
+        { /titel = »Team«; /breite = 120,0; /sortierbar = wahr; /priorität = 2 };
+        { /titel = »Ort«; /breite = 110,0; /sortierbar = wahr; /priorität = 3 };
+        { /titel = »Beiträge«; /breite = 100,0; /ausrichtung = /Ende; /sortierbar = wahr; /absteigend_zuerst = wahr; /priorität = 1 }
+    }.
+    gewählt | N64 = 0.
+    für i | 0..d/auswahl/länge { wenn d/auswahl[N64(i)] { gewählt += 1. } }
+    ui/TextFormat(»{} von {} Personen, {} gewählt«; d/sicht/länge; d/namen/länge; gewählt).
+    mit ui/Zeile({ /breite = /Füllen; /höhe = /Füllen; /abstand = 12,0; /quer = /Dehnen })
+    {
+        mit r |= ui/Datenraster(»personen«; spalten; d/sicht/länge; {
+            /auswahl = d/auswahl/Sicht(); /sortierung = /Etwas(&d/sortierung); /gestreift = wahr
+        })
+        {
+            wenn r/sortiert { d/neu_ordnen = wahr. }
+            für i | r/erste..r/letzte
+            {
+                p | N64 = d/sicht[i].
+                r/Zeile(i).
+                r/Bearbeitbar(&d/namen[p]).
+                wenn r/Zelle() { ui/Abzeichen(teams[d/team[p]]; /Neutral). }
+                r/ZellText(orte[d/ort[p]]).
+                r/ZellText(TextFormat(ui; »{}«; d/beiträge[p])).
+            }
+            wenn r/aktiviert >= 0
+            {
+                d/aktiviert/Leeren().
+                d/aktiviert/AnhängenText(d/namen[d/sicht[N64(r/aktiviert)]]/AlsText()).
+            }
+        }
+        ## eine Tabelle mit Gruppenzeilen: die Teams und ihre Summen
+        tspalten | [2]Tabellenspalte = { { /titel = »Team« }; { /titel = »Beiträge«; /breite = /Punkt(90,0); /ausrichtung = /Ende } }.
+        mit ui/Spalte({ /breite = /Punkt(260,0); /abstand = 8,0 })
+        {
+            mit t |= ui/Tabelle(»teams«; tspalten; { /kompakt = wahr; /gestreift = wahr; /höhe = /Füllen })
+            {
+                für g | 0..TEAMS
+                {
+                    summe | N64 = 0.
+                    für i | 0..d/sicht/länge { wenn d/team[d/sicht[N64(i)]] == N64(g) { summe += d/beiträge[d/sicht[N64(i)]]. } }
+                    t/Gruppenzeile(&d/gruppen_offen[N64(g)]).
+                    t/ZellText(teams[N64(g)]).
+                    t/ZellText(TextFormat(ui; »{}«; summe)).
+                    wenn d/gruppen_offen[N64(g)]
+                    {
+                        für o | 0..ORTE
+                        {
+                            s | N64 = 0.
+                            für i | 0..d/sicht/länge
+                            {
+                                p | N64 = d/sicht[N64(i)].
+                                wenn d/team[p] == N64(g) ∧ d/ort[p] == N64(o) { s += d/beiträge[p]. }
+                            }
+                            t/Zeile().
+                            t/ZellText(orte[N64(o)]).
+                            t/ZellText(TextFormat(ui; »{}«; s)).
+                        }
+                    }
+                }
+            }
+            wenn d/aktiviert/länge > 0 { ui/Hinweiskasten(/Info; »Geöffnet«; d/aktiviert/AlsText()). }
+        }
+    }
+}
+
+ProjektSeite || (ui | *Wieland; d | *Daten)
+{
+    ## die Kinder von »netz« kommen eine Sekunde nach dem Öffnen
+    wenn d/lädt
+    {
+        wenn ui/zeit - d/lade_seit >= 1,0
+        {
+            vorher | G32 = -1.
+            für i | 0..5
+            {
+                c | G32 = d/NeuerKnoten(d/netz; TextFormatWirt(»verbindung{}.sss«; i)).
+                wenn vorher >= 0 { d/knoten[N64(vorher)]/nächstes = c. } sonst { d/knoten[N64(d/netz)]/erstes_kind = c. }
+                vorher = c.
+            }
+            d/knoten[N64(d/netz)]/lädt = unwahr.
+            d/lädt = unwahr.
+        }
+        sonst { ui/WeckeNach(D32(1,0 - (ui/zeit - d/lade_seit))). }
+    }
+    spalten | [2]Rasterspalte = {
+        { /titel = »Name«; /breite = 320,0 };
+        { /titel = »Art«; /breite = 100,0; /priorität = 1 }
+    }.
+    mit ui/Zeile({ /breite = /Füllen; /höhe = /Füllen; /abstand = 12,0; /quer = /Dehnen })
+    {
+        mit b |= ui/Baumtabelle(»projekt«; spalten; d/knoten/Sicht(); d/wurzel; { /linien = wahr })
+        {
+            für k | b/laden
+            {
+                d/lädt = wahr.
+                d/lade_seit = ui/zeit.
+                ui/WeckeNach(1,0).
+            }
+            solange b/NächsteZeile()
+            {
+                e | *Baumeintrag = &d/knoten[N64(b/knoten)].
+                symbol | SymbolArt = /Code.
+                art | Text = »Quelle«.
+                wenn IstOrdner(e)
+                {
+                    symbol = /Ordner.
+                    wenn e/offen { symbol = /OrdnerOffen. }
+                    art = »Ordner«.
+                }
+                b/Name(d/knotennamen[N64(b/knoten)]/AlsText(); /Etwas(symbol)).
+                b/ZellText(art).
+            }
+        }
+        mit ui/Karte({ /breite = /Punkt(240,0); /innenabstand = 8,0; /abstand = 2,0 })
+        {
+            ui/Nebentext(»Baum aus Knoten und Blättern«).
+            mit k |= ui/Baumknoten(»src«; &d/src_offen; { /symbol = /Etwas(/Ordner) })
+            {
+                wenn ui/Baumblatt(»haupt.sss«; { /symbol = /Etwas(/Code); /gewählt = d/datei == 0 }) { d/datei = 0. }
+                wenn ui/Baumblatt(»fenster.sss«; { /symbol = /Etwas(/Code); /gewählt = d/datei == 1 }) { d/datei = 1. }
+            }
+            mit k |= ui/Baumknoten(»doku«; &d/doku_offen; { /symbol = /Etwas(/Ordner) })
+            {
+                wenn ui/Baumblatt(»lies.md«; { /symbol = /Etwas(/Textdatei); /gewählt = d/datei == 2 }) { d/datei = 2. }
+            }
+        }
+    }
+}
+
+DateienSeite || (ui | *Wieland; d | *Daten)
+{
+    mit ui/Zeile({ /abstand = 8,0 })
+    {
+        wenn ui/Knopf(»Öffnen …«; { /symbol = /Etwas(/OrdnerOffen) }) { d/öffnen = wahr. }
+        wenn ui/Knopf(»Speichern unter …«; { /symbol = /Etwas(/Speichern) }) { d/speichern = wahr. }
+        wenn d/ziel/länge > 0 { ui/TextFormat(»Gewählt: {}«; d/ziel/AlsText()). }
+    }
+    e | DateibrowserErgebnis = ui/Dateibrowser(»dateien«; &d/ordner).
+    wenn e/geöffnet/länge > 0
+    {
+        d/gewählt/Leeren().
+        d/gewählt/AnhängenText(e/geöffnet).
+    }
+    wenn d/gewählt/länge > 0 { ui/Nebentext(TextFormat(ui; »Zuletzt geöffnet: {}«; d/gewählt/AlsText())). }
+    ui/Dateidialog(»Öffnen«; &d/öffnen; &d/dialog_ordner; &d/ziel; { /art = /Öffnen }).
+    ui/Dateidialog(»Speichern unter«; &d/speichern; &d/dialog_ordner; &d/ziel; { /art = /Speichern; /name = »bericht.md« }).
+}
+
+Bauen || (ui | *Wieland; d | *Daten)
+{
+    seiten | [3]Text = { »Personen«; »Projekt«; »Dateien« }.
+    mit ui/Spalte({ /breite = /Füllen; /höhe = /Füllen; /innenabstand = 16,0; /abstand = 12,0 })
+    {
+        mit ui/Zeile({ /breite = /Füllen; /quer = /Mitte })
+        {
+            ui/Überschrift(»Daten«; 2).
+            ui/Dehner().
+            ui/Register(»Ansicht##seite«; seiten; &d/seite).
+        }
+        weiche d/seite
+        {
+            0 => { PersonenSeite(ui; d). }
+            1 => { ProjektSeite(ui; d). }
+            sonst => { DateienSeite(ui; d). }
+        }
+    }
+}
+
+Ausführen || () -> G32
+{
+    app; f |= WielandAnwendung/Neu({ /titel = »Wieland: Daten«; /breite = 1040; /höhe = 720 }).
+    wenn f/IstNio()
+    {
+        #ausgabe »Kein Fenster auf diesem Ziel.«
+        ergo 0.
+    }
+    final app/Freigeben().
+    ui | *Wieland = app/Ui().
+    daten | Daten = Daten/Neu().
+    final daten/Freigeben().
+    solange app/NächstesEinzelbild()
+    {
+        Bauen(ui; &daten).
+    }
+    ergo 0.
+}

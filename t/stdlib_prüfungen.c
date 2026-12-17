@@ -517,6 +517,54 @@ stdlib_prüfer_wieland_lecks_navigation_prüfen(SPF_schöpfer_t* schöpfer, Stdl
 }
 
 Prüfung_Ergebnis
+stdlib_prüfer_wieland_daten_prüfen(SPF_schöpfer_t* schöpfer, Stdlib_Prüfer* prüfer)
+{
+    (void)schöpfer;
+    (void)prüfer;
+    return qs_stdlib_programm_prüfen("t/stdlib/wieland_daten.sss");
+}
+
+Prüfung_Ergebnis
+stdlib_prüfer_wieland_raster_prüfen(SPF_schöpfer_t* schöpfer, Stdlib_Prüfer* prüfer)
+{
+    (void)schöpfer;
+    (void)prüfer;
+    return qs_stdlib_programm_prüfen("t/stdlib/wieland_raster.sss");
+}
+
+Prüfung_Ergebnis
+stdlib_prüfer_wieland_baum_prüfen(SPF_schöpfer_t* schöpfer, Stdlib_Prüfer* prüfer)
+{
+    (void)schöpfer;
+    (void)prüfer;
+    return qs_stdlib_programm_prüfen("t/stdlib/wieland_baum.sss");
+}
+
+Prüfung_Ergebnis
+stdlib_prüfer_wieland_dateien_prüfen(SPF_schöpfer_t* schöpfer, Stdlib_Prüfer* prüfer)
+{
+    (void)schöpfer;
+    (void)prüfer;
+    return qs_stdlib_programm_prüfen("t/stdlib/wieland_dateien.sss");
+}
+
+Prüfung_Ergebnis
+stdlib_prüfer_wieland_dateibrowser_prüfen(SPF_schöpfer_t* schöpfer, Stdlib_Prüfer* prüfer)
+{
+    (void)schöpfer;
+    (void)prüfer;
+    return qs_stdlib_programm_prüfen("t/stdlib/wieland_dateibrowser.sss");
+}
+
+Prüfung_Ergebnis
+stdlib_prüfer_wieland_lecks_daten_prüfen(SPF_schöpfer_t* schöpfer, Stdlib_Prüfer* prüfer)
+{
+    (void)schöpfer;
+    (void)prüfer;
+    return qs_stdlib_programm_prüfen("t/stdlib/wieland_lecks_daten.sss");
+}
+
+Prüfung_Ergebnis
 stdlib_prüfer_wieland_anwendung_prüfen(SPF_schöpfer_t* schöpfer, Stdlib_Prüfer* prüfer)
 {
     (void)schöpfer;
@@ -669,6 +717,12 @@ stdlib_prüfer_alle_prüfungen_ausführen(SPF_schöpfer_t* schöpfer, Stdlib_Pr�
     stdlib_prüfer_prüfung_ausführen(schöpfer, prüfer, bis_text("std/wieland: App-Schale mit Textfeld (Tippen, Zeigerform, Zwischenablage des Systems)"), stdlib_prüfer_wieland_anwendung_text_prüfen, ausgabe);
     stdlib_prüfer_prüfung_ausführen(schöpfer, prüfer, bis_text("std/wieland: Speicherlecks und stationäres Einzelbild aller Komponenten"), stdlib_prüfer_wieland_lecks_prüfen, ausgabe);
     stdlib_prüfer_prüfung_ausführen(schöpfer, prüfer, bis_text("std/wieland: Speicherlecks und stationäres Einzelbild der Menüs, Leisten und Einblendungen"), stdlib_prüfer_wieland_lecks_navigation_prüfen, ausgabe);
+    stdlib_prüfer_prüfung_ausführen(schöpfer, prüfer, bis_text("std/wieland: Virtuelle Liste und Tabelle"), stdlib_prüfer_wieland_daten_prüfen, ausgabe);
+    stdlib_prüfer_prüfung_ausführen(schöpfer, prüfer, bis_text("std/wieland: Datenraster"), stdlib_prüfer_wieland_raster_prüfen, ausgabe);
+    stdlib_prüfer_prüfung_ausführen(schöpfer, prüfer, bis_text("std/wieland: Baum, Baumtabelle und Filterleiste"), stdlib_prüfer_wieland_baum_prüfen, ausgabe);
+    stdlib_prüfer_prüfung_ausführen(schöpfer, prüfer, bis_text("std/wieland: Pfadleiste, Dateidialog und Namenshilfen"), stdlib_prüfer_wieland_dateien_prüfen, ausgabe);
+    stdlib_prüfer_prüfung_ausführen(schöpfer, prüfer, bis_text("std/wieland: Dateibrowser"), stdlib_prüfer_wieland_dateibrowser_prüfen, ausgabe);
+    stdlib_prüfer_prüfung_ausführen(schöpfer, prüfer, bis_text("std/wieland: Speicherlecks und stationäres Einzelbild der Datenkomponenten"), stdlib_prüfer_wieland_lecks_daten_prüfen, ausgabe);
     stdlib_prüfer_prüfung_ausführen(schöpfer, prüfer, bis_text("std/grafik/hlsl: Shader nach HLSL, von D3DCompile angenommen"), stdlib_prüfer_hlsl_prüfen, ausgabe);
     stdlib_prüfer_prüfung_ausführen(schöpfer, prüfer, bis_text("std/grafik/hlsl: Diagnosen für nicht Übersetzbares"), stdlib_prüfer_hlsl_diagnosen_prüfen, ausgabe);
     stdlib_prüfer_prüfung_ausführen(schöpfer, prüfer, bis_text("std/grafik/d3d12: COM-Tabellen und Strukturen wie im Windows-SDK"), stdlib_prüfer_d3d12_layout_prüfen, ausgabe);

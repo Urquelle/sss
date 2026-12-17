@@ -1,0 +1,313 @@
+## Prüfprogramm (t/stdlib_prüfungen.c): std/wieland, Ausbaustufe 4 (sss-nlc.11)
+## Datenraster ohne Fenster: Auswahl, Tastatur, Sortieren, Spaltenbreiten, Bearbeiten und Spalten mit Priorität.
+
+#lade "std/wieland.sss"
+#lade "std/grafik/software.sss"
+
+## ---------------------------------------------------------------------------
+## Hilfen
+## ---------------------------------------------------------------------------
+
+##* Eine Prüfung, deren Ausdruck in jedem Modus ausgewertet wird (annahme(…) entfällt in »schnell« samt Aufruf)
+Soll || (b | Bool)
+{
+    annahme(b).
+}
+
+Fläche || (ui | *Wieland; id | Kennung) -> Rechteck
+{
+    weiche ui/Vorbild(id)
+    {
+        /Etwas(r) => { ergo r. }
+        /Nichts => { ergo {}. }
+    }
+    unerreichbar.
+}
+
+##* Ob die Kennung im vorigen Einzelbild als Fläche mit Kennung aufgebaut wurde
+Da || (ui | *Wieland; id | Kennung) -> Bool
+{
+    weiche ui/rechtecke/Hole(id)
+    {
+        /Etwas(e) => { ergo e/zuletzt == ui/einzelbild. }
+        /Nichts => { ergo unwahr. }
+    }
+    unerreichbar.
+}
+
+KlickBei || (ui | *Wieland; x | D32; y | D32)
+{
+    ui/MausBewegt(x; y).
+    ui/MausTaste(/Links; wahr; x; y).
+    ui/MausTaste(/Links; unwahr; x; y).
+}
+
+KlickAuf || (ui | *Wieland; r | Rechteck)
+{
+    KlickBei(ui; r/x + r/breite * 0,5; r/y + r/höhe * 0,5).
+}
+
+Drücke || (ui | *Wieland; t | Taste; strg | Bool = unwahr; umschalt | Bool = unwahr)
+{
+    ui/TasteGedrückt({ /taste = t; /strg = strg; /umschalt = umschalt }).
+    ui/TasteLosgelassen({ /taste = t }).
+}
+
+##* Hält eine Zusatztaste für den nächsten Klick
+Halte || (ui | *Wieland; strg | Bool; umschalt | Bool)
+{
+    ui/TasteGedrückt({ /taste = /Strg; /strg = strg; /umschalt = umschalt }).
+}
+
+Lasse || (ui | *Wieland)
+{
+    ui/TasteLosgelassen({ /taste = /Strg }).
+}
+
+Tippe || (ui | *Wieland; text | Text)
+{
+    für i | 0..text/länge { ui/TextEingabe(Zeichen(text/daten[N64(i)])). }
+}
+
+## ---------------------------------------------------------------------------
+## Datenraster
+## ---------------------------------------------------------------------------
+
+ANZAHL || 200.
+
+Rasterwerte || schablone
+{
+    breite | D32.
+    auswahl | [200]Bool.
+    sortierung | Sortierung.
+    erste, letzte | N64.
+    cursor, aktiviert | G64.
+    sortiert, geändert, übernommen | Bool.
+    name | Textwirt.
+    sichtbar_team | Bool.
+}
+
+RasterBild || (ui | *Wieland; w | *Rasterwerte)
+{
+    spalten | [3]Rasterspalte = {
+        { /titel = »Name«; /breite = 150,0; /sortierbar = wahr; /bearbeitbar = wahr };
+        { /titel = »Team«; /breite = 100,0; /priorität = 1 };
+        { /titel = »Zahl«; /breite = 80,0; /ausrichtung = /Ende; /sortierbar = wahr; /absteigend_zuerst = wahr }
+    }.
+    w/übernommen = unwahr.
+    mit ui/Einzelbild(w/breite; 300,0; 1,0; 0,016)
+    {
+        mit ui/Spalte({ /breite = /Füllen; /höhe = /Füllen; /innenabstand = 10,0 })
+        {
+            mit r |= ui/Datenraster(»raster«; spalten; ANZAHL; {
+                /höhe = /Punkt(150,0); /auswahl = w/auswahl; /sortierung = /Etwas(&w/sortierung); /gestreift = wahr
+            })
+            {
+                w/erste = r/erste.
+                w/letzte = r/letzte.
+                w/cursor = r/cursor.
+                w/aktiviert = r/aktiviert.
+                w/sortiert = r/sortiert.
+                w/geändert = r/auswahl_geändert.
+                ## Text kostet in der VM viel: nur die Namen sind Text, die übrigen Zellen Flächen
+                für i | r/erste..r/letzte
+                {
+                    r/Zeile(i).
+                    wenn i == 3
+                    {
+                        wenn r/Bearbeitbar(&w/name) { w/übernommen = wahr. }
+                    }
+                    sonst { r/ZellText(TextFormat(ui; »P{}«; i)). }
+                    w/sichtbar_team = r/Zelle().
+                    wenn w/sichtbar_team { ui/Blatt({ /breite = /Punkt(20,0); /höhe = /Punkt(10,0) }). }
+                    r/Zelle().
+                }
+            }
+        }
+    }
+}
+
+Gewählte || (w | *Rasterwerte) -> N64
+{
+    n | N64 = 0.
+    für i | 0..ANZAHL { wenn w/auswahl[N64(i)] { n += 1. } }
+    ergo n.
+}
+
+RasterPrüfen || (ui | *Wieland)
+{
+    w | Rasterwerte = { /breite = 420,0; /cursor = -1; /aktiviert = -1 }.
+    w/name = Textwirt/Neu().
+    final w/name/Freigeben().
+    w/name/AnhängenText(»Ada«).
+    RasterBild(ui; &w).
+    RasterBild(ui; &w).
+    id | Kennung = ui/Kennung(»raster«).
+    körper | Kennung = ui/KennungAus(id; »körper«).
+    ## 150 Punkte hoch: Rahmen 1, Kopf 34 und Linie 1, darunter 113 Punkte für Zeilen zu 32 Punkten
+    Soll(w/erste == 0).
+    Soll(w/letzte == 4).
+    z1 | Rechteck = Fläche(ui; KennungNr(körper; 1)).
+    Soll(z1/höhe == 32,0).
+    ## Klick wählt nur diese Zeile, setzt den Cursor und gibt dem Körper den Fokus
+    KlickAuf(ui; z1).
+    RasterBild(ui; &w).
+    Soll(w/auswahl[1] ∧ Gewählte(&w) == 1 ∧ w/cursor == 1 ∧ w/geändert).
+    Soll(ui/HatFokus(körper)).
+    ## Umschalt+Klick: der Bereich vom Anker
+    Halte(ui; unwahr; wahr).
+    KlickAuf(ui; Fläche(ui; KennungNr(körper; 3))).
+    RasterBild(ui; &w).
+    Lasse(ui).
+    Soll(w/auswahl[1] ∧ w/auswahl[2] ∧ w/auswahl[3] ∧ Gewählte(&w) == 3).
+    ## Strg+Klick schaltet eine Zeile um
+    Halte(ui; wahr; unwahr).
+    KlickAuf(ui; Fläche(ui; KennungNr(körper; 2))).
+    RasterBild(ui; &w).
+    Lasse(ui).
+    Soll(¬w/auswahl[2] ∧ Gewählte(&w) == 2 ∧ w/cursor == 2).
+    ## Pfeile: Runter bewegt Cursor und Wahl, Umschalt+Runter erweitert, Strg+Runter bewegt nur
+    Drücke(ui; /Runter).
+    RasterBild(ui; &w).
+    Soll(w/cursor == 3 ∧ w/auswahl[3] ∧ Gewählte(&w) == 1).
+    Drücke(ui; /Runter; unwahr; wahr).
+    RasterBild(ui; &w).
+    Soll(w/cursor == 4 ∧ w/auswahl[3] ∧ w/auswahl[4] ∧ Gewählte(&w) == 2).
+    Drücke(ui; /Runter; wahr).
+    RasterBild(ui; &w).
+    Soll(w/cursor == 5 ∧ Gewählte(&w) == 2).
+    ## Leertaste schaltet die Zeile am Cursor, Strg+A alle, Escape keine
+    Drücke(ui; /Leertaste).
+    RasterBild(ui; &w).
+    Soll(w/auswahl[5] ∧ Gewählte(&w) == 3).
+    Drücke(ui; /A; wahr).
+    RasterBild(ui; &w).
+    Soll(Gewählte(&w) == ANZAHL).
+    Drücke(ui; /Escape).
+    RasterBild(ui; &w).
+    Soll(Gewählte(&w) == 0).
+    ## Ende springt und blättert, Bild auf geht eine Seite zurück, Pos1 an den Anfang
+    Drücke(ui; /Ende).
+    RasterBild(ui; &w).
+    RasterBild(ui; &w).
+    Soll(w/cursor == G64(ANZAHL) - 1).
+    Soll(w/letzte == ANZAHL ∧ w/erste > 150).
+    Drücke(ui; /BildAuf).
+    RasterBild(ui; &w).
+    Soll(w/cursor < G64(ANZAHL) - 1 ∧ w/cursor > 180).
+    Drücke(ui; /Pos1).
+    RasterBild(ui; &w).
+    RasterBild(ui; &w).
+    Soll(w/cursor == 0 ∧ w/erste == 0).
+    ## Eingabetaste aktiviert
+    Drücke(ui; /Eingabe).
+    RasterBild(ui; &w).
+    Soll(w/aktiviert == 0).
+    RasterBild(ui; &w).
+    Soll(w/aktiviert == -1).
+    ## das Kästchen einer Zeile schaltet nur sie um (Pos1 hatte Zeile 0 gewählt), das im Kopf alle
+    Soll(w/auswahl[0] ∧ Gewählte(&w) == 1).
+    kid | Kennung = KennungNr(ui/KennungAus(körper; »kästchen«); 1).
+    KlickAuf(ui; Fläche(ui; kid)).
+    RasterBild(ui; &w).
+    Soll(w/auswahl[0] ∧ w/auswahl[1] ∧ Gewählte(&w) == 2).
+    KlickAuf(ui; Fläche(ui; ui/KennungAus(körper; »alle«))).
+    RasterBild(ui; &w).
+    Soll(Gewählte(&w) == ANZAHL).
+    KlickAuf(ui; Fläche(ui; ui/KennungAus(körper; »alle«))).
+    RasterBild(ui; &w).
+    Soll(Gewählte(&w) == 0).
+    ## Sortieren über den Kopf
+    KlickAuf(ui; Fläche(ui; ui/KennungAus(körper; »kopf2«))).
+    RasterBild(ui; &w).
+    Soll(w/sortiert ∧ w/sortierung/spalte == 2 ∧ w/sortierung/absteigend).
+    ## die Kante zieht die Breite, ein Doppelklick setzt sie zurück
+    kopf0 | Kennung = ui/KennungAus(körper; »kopf0«).
+    griff | Rechteck = Fläche(ui; ui/KennungAus(kopf0; »griff«)).
+    gx | D32 = griff/x + griff/breite * 0,5.
+    gy | D32 = griff/y + griff/höhe * 0,5.
+    ui/MausBewegt(gx; gy).
+    ui/MausTaste(/Links; wahr; gx; gy).
+    RasterBild(ui; &w).
+    ui/MausBewegt(gx + 40,0; gy).
+    RasterBild(ui; &w).
+    RasterBild(ui; &w).
+    Soll(Fläche(ui; kopf0)/breite == 190,0).
+    ui/MausTaste(/Links; unwahr; gx + 40,0; gy).
+    RasterBild(ui; &w).
+    Soll(Fläche(ui; kopf0)/breite == 190,0).
+    Soll(Fläche(ui; KennungNr(körper; 0))/breite > 190,0).
+    griff = Fläche(ui; ui/KennungAus(kopf0; »griff«)).
+    KlickAuf(ui; griff).
+    RasterBild(ui; &w).
+    KlickAuf(ui; griff).
+    RasterBild(ui; &w).
+    RasterBild(ui; &w).
+    Soll(Fläche(ui; kopf0)/breite == 150,0).
+    ## Bearbeiten: Doppelklick auf die Namenszelle von Zeile 3, tippen, Eingabe übernimmt
+    Soll(w/sichtbar_team).
+    z3 | Rechteck = Fläche(ui; KennungNr(körper; 3)).
+    x3 | D32 = z3/x + 36,0 + 40,0.
+    KlickBei(ui; x3; z3/y + 10,0).
+    RasterBild(ui; &w).
+    KlickBei(ui; x3; z3/y + 10,0).
+    RasterBild(ui; &w).
+    RasterBild(ui; &w).
+    Soll(w/aktiviert == -1).
+    Drücke(ui; /Rücktaste).
+    Drücke(ui; /Rücktaste).
+    Drücke(ui; /Rücktaste).
+    Tippe(ui; »Grace«).
+    RasterBild(ui; &w).
+    Soll(w/name/AlsText() == »Ada«).
+    Drücke(ui; /Eingabe).
+    RasterBild(ui; &w).
+    Soll(w/übernommen).
+    Soll(w/name/AlsText() == »Grace«).
+    Soll(ui/HatFokus(körper)).
+    ## F2 bearbeitet die erste bearbeitbare Zelle der Cursorzeile; Escape bricht ab
+    KlickAuf(ui; Fläche(ui; KennungNr(körper; 3))).
+    RasterBild(ui; &w).
+    Drücke(ui; /F2).
+    RasterBild(ui; &w).
+    RasterBild(ui; &w).
+    Tippe(ui; »xyz«).
+    RasterBild(ui; &w).
+    Drücke(ui; /Escape).
+    RasterBild(ui; &w).
+    RasterBild(ui; &w).
+    Soll(¬w/übernommen ∧ w/name/AlsText() == »Grace«).
+    ## eine nicht bearbeitbare Zelle meldet beim Doppelklick die Zeile
+    z1 = Fläche(ui; KennungNr(körper; 1)).
+    KlickBei(ui; z1/x + z1/breite - 20,0; z1/y + 10,0).
+    RasterBild(ui; &w).
+    KlickBei(ui; z1/x + z1/breite - 20,0; z1/y + 10,0).
+    RasterBild(ui; &w).
+    Soll(w/aktiviert == 1).
+    ## zu schmal: die Spalte mit Priorität verschwindet
+    w/breite = 290,0.
+    RasterBild(ui; &w).
+    RasterBild(ui; &w).
+    RasterBild(ui; &w).
+    Soll(¬w/sichtbar_team).
+    Soll(¬Da(ui; ui/KennungAus(körper; »kopf1«))).
+}
+
+Ausführen || () -> G32
+{
+    einheit | Softwaregrafikeinheit = Softwaregrafikeinheit/Neu().
+    final einheit/Freigeben().
+    satz; f |= Schriftsatz/Neu(&einheit).
+    annahme(f == /KeinFehler).
+    final satz/Freigeben().
+    satz/seitengröße = 64.
+    ui; g |= Wieland/Neu().
+    annahme(g == /KeinFehler).
+    final ui/Freigeben().
+    ui/SetzeSchriften(&satz).
+    ui/palette/SetzeReduzierteBewegung(wahr).
+
+    RasterPrüfen(&ui).
+    #ausgabe 1618
+    ergo 0.
+}

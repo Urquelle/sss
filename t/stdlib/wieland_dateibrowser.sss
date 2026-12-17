@@ -1,0 +1,247 @@
+## Prüfprogramm (t/stdlib_prüfungen.c): std/wieland, Ausbaustufe 4 (sss-nlc.11)
+## Dateibrowser ohne Fenster, mit einer Dateiquelle im Speicher: Ordnung, Wahl, Öffnen, Sortieren, Tippen, Verlauf,
+## Hinauf, Neu lesen und Filter.
+
+#lade "std/wieland.sss"
+#lade "std/grafik/software.sss"
+
+## ---------------------------------------------------------------------------
+## Hilfen
+## ---------------------------------------------------------------------------
+
+##* Eine Prüfung, deren Ausdruck in jedem Modus ausgewertet wird (annahme(…) entfällt in »schnell« samt Aufruf)
+Soll || (b | Bool)
+{
+    annahme(b).
+}
+
+Fläche || (ui | *Wieland; id | Kennung) -> Rechteck
+{
+    weiche ui/Vorbild(id)
+    {
+        /Etwas(r) => { ergo r. }
+        /Nichts => { ergo {}. }
+    }
+    unerreichbar.
+}
+
+KlickAuf || (ui | *Wieland; r | Rechteck)
+{
+    x | D32 = r/x + r/breite * 0,5.
+    y | D32 = r/y + r/höhe * 0,5.
+    ui/MausBewegt(x; y).
+    ui/MausTaste(/Links; wahr; x; y).
+    ui/MausTaste(/Links; unwahr; x; y).
+}
+
+Drücke || (ui | *Wieland; t | Taste; strg | Bool = unwahr; alt | Bool = unwahr)
+{
+    ui/TasteGedrückt({ /taste = t; /strg = strg; /alt = alt }).
+    ui/TasteLosgelassen({ /taste = t }).
+}
+
+Tippe || (ui | *Wieland; text | Text)
+{
+    für i | 0..text/länge { ui/TextEingabe(Zeichen(text/daten[N64(i)])). }
+}
+
+##* Die Kennung von `text` unter den Kennungsbereichen `a` (und `b`)
+KennungIn || (ui | *Wieland; a | Text; text | Text; b | Text = »«) -> Kennung
+{
+    ui/SchiebeKennung(a).
+    wenn b/länge > 0 { ui/SchiebeKennung(b). }
+    erg | Kennung = ui/Kennung(text).
+    wenn b/länge > 0 { ui/PopKennung(). }
+    ui/PopKennung().
+    ergo erg.
+}
+
+## ---------------------------------------------------------------------------
+## Eine Dateiquelle im Speicher
+## ---------------------------------------------------------------------------
+
+Speicherquelle || schablone
+{
+    gelesen | N64.
+}
+
+impl Dateiquelle für Speicherquelle
+{
+    Auflisten || (*ego; pfad | Text; ziel | *Ordnerinhalt) -> Fehler
+    {
+        ego/gelesen += 1.
+        wenn pfad == »/«
+        {
+            ziel/Hinzufügen(»home«; /Verzeichnis).
+            ergo /KeinFehler.
+        }
+        wenn pfad == »/home«
+        {
+            ziel/Hinzufügen(»datei10.txt«; /Datei; 2048; 1700000000).
+            ziel/Hinzufügen(»ada«; /Verzeichnis).
+            ziel/Hinzufügen(»datei2.txt«; /Datei; 12; 1600000000).
+            ziel/Hinzufügen(».versteckt«; /Datei; 1; 0).
+            ziel/Hinzufügen(»bild.png«; /Datei; 3000000; 1650000000).
+            ergo /KeinFehler.
+        }
+        wenn pfad == »/home/ada« { ziel/Hinzufügen(»notiz.md«; /Datei; 99; 0). ergo /KeinFehler. }
+        ergo /NichtGefunden.
+    }
+}
+
+## ---------------------------------------------------------------------------
+## Dateibrowser
+## ---------------------------------------------------------------------------
+
+Browserwerte || schablone
+{
+    quelle | Speicherquelle.
+    pfad | Textwirt.
+    ziel | Textwirt.
+    erg | DateibrowserErgebnis.
+    gewählt | Textwirt.
+    geöffnet | Textwirt.
+    dialog | Bool.
+    gespeichert | Bool.
+    filter | Text.
+}
+
+BrowserBild || (ui | *Wieland; w | *Browserwerte)
+{
+    ## schmal, damit die Spalte »Geändert« verschwindet (Text kostet in der VM viel)
+    mit ui/Einzelbild(380,0; 240,0; 1,0; 0,016)
+    {
+        mit ui/Spalte({ /breite = /Füllen; /höhe = /Füllen; /innenabstand = 8,0 })
+        {
+            w/erg = ui/Dateibrowser(»dateien«; &w/pfad; { /quelle = /Etwas(&w/quelle); /filter = w/filter; /ohne_orte = wahr }).
+            w/gewählt/Leeren().
+            w/gewählt/AnhängenText(w/erg/gewählt).
+            w/geöffnet/Leeren().
+            w/geöffnet/AnhängenText(w/erg/geöffnet).
+        }
+    }
+}
+
+BrowserPrüfen || (ui | *Wieland)
+{
+    w | Browserwerte = {}.
+    w/pfad = Textwirt/Neu().
+    final w/pfad/Freigeben().
+    w/ziel = Textwirt/Neu().
+    final w/ziel/Freigeben().
+    w/gewählt = Textwirt/Neu().
+    final w/gewählt/Freigeben().
+    w/geöffnet = Textwirt/Neu().
+    final w/geöffnet/Freigeben().
+    w/pfad/AnhängenText(»/home«).
+    BrowserBild(ui; &w).
+    BrowserBild(ui; &w).
+    Soll(w/quelle/gelesen == 1).
+    ## Ordner zuerst, Namen natürlich geordnet, versteckte fehlen
+    z | *DateibrowserZustand = Zustand(ui; DateibrowserZustand; ui/Kennung(»dateien«)).
+    Soll(z/ordnung/länge == 4).
+    Soll(z/inhalt/Name(z/ordnung[0]) == »ada« ∧ z/inhalt/Name(z/ordnung[1]) == »bild.png«).
+    Soll(z/inhalt/Name(z/ordnung[2]) == »datei2.txt« ∧ z/inhalt/Name(z/ordnung[3]) == »datei10.txt«).
+    raster | Kennung = KennungIn(ui; »dateien«; »liste«).
+    körper | Kennung = ui/KennungAus(raster; »körper«).
+    ## Klick wählt eine Datei; der volle Pfad steht im Ergebnis
+    KlickAuf(ui; Fläche(ui; KennungNr(körper; 2))).
+    BrowserBild(ui; &w).
+    Soll(w/gewählt/AlsText() == »/home/datei2.txt« ∧ ¬w/erg/gewählt_ordner).
+    ## Eingabe auf einer Datei öffnet sie
+    Drücke(ui; /Eingabe).
+    BrowserBild(ui; &w).
+    Soll(w/geöffnet/AlsText() == »/home/datei2.txt«).
+    ## Sortieren nach Größe (absteigend zuerst), Ordner bleiben vorn
+    KlickAuf(ui; Fläche(ui; ui/KennungAus(körper; »kopf2«))).
+    BrowserBild(ui; &w).
+    BrowserBild(ui; &w).
+    Soll(z/inhalt/Name(z/ordnung[0]) == »ada« ∧ z/inhalt/Name(z/ordnung[1]) == »bild.png«).
+    Soll(z/inhalt/Name(z/ordnung[3]) == »datei2.txt«).
+    KlickAuf(ui; Fläche(ui; ui/KennungAus(körper; »kopf0«))).
+    BrowserBild(ui; &w).
+    BrowserBild(ui; &w).
+    ## Tippen springt zum nächsten passenden Namen
+    ui/FordereFokus(körper).
+    BrowserBild(ui; &w).
+    Tippe(ui; »DATEI1«).
+    BrowserBild(ui; &w).
+    Soll(w/gewählt/AlsText() == »/home/datei10.txt«).
+    ## Doppelklick (hier Eingabe) auf einen Ordner geht hinein; Rücktaste wieder hinaus, der Cursor steht dann auf ihm
+    Drücke(ui; /Pos1).
+    BrowserBild(ui; &w).
+    Drücke(ui; /Eingabe).
+    BrowserBild(ui; &w).
+    BrowserBild(ui; &w).
+    Soll(w/pfad/AlsText() == »/home/ada« ∧ w/quelle/gelesen == 2).
+    Soll(z/ordnung/länge == 1).
+    ui/FordereFokus(körper).
+    BrowserBild(ui; &w).
+    Drücke(ui; /Rücktaste).
+    BrowserBild(ui; &w).
+    BrowserBild(ui; &w).
+    Soll(w/pfad/AlsText() == »/home«).
+    Soll(w/gewählt/AlsText() == »/home/ada« ∧ w/erg/gewählt_ordner).
+    ## Zurück und Vor im Verlauf (Alt+Links, Alt+Rechts)
+    Drücke(ui; /Links; unwahr; wahr).
+    BrowserBild(ui; &w).
+    BrowserBild(ui; &w).
+    Soll(w/pfad/AlsText() == »/home/ada«).
+    Drücke(ui; /Rechts; unwahr; wahr).
+    BrowserBild(ui; &w).
+    BrowserBild(ui; &w).
+    Soll(w/pfad/AlsText() == »/home«).
+    ## Hinauf mit dem Knopf
+    KlickAuf(ui; Fläche(ui; KennungIn(ui; »dateien«; »Hinauf##hoch«))).
+    BrowserBild(ui; &w).
+    BrowserBild(ui; &w).
+    Soll(w/pfad/AlsText() == »/«).
+    KlickAuf(ui; Fläche(ui; KennungIn(ui; »dateien«; »Zurück##zurück«))).
+    BrowserBild(ui; &w).
+    BrowserBild(ui; &w).
+    Soll(w/pfad/AlsText() == »/home«).
+    ## F5 liest neu; das Filterfeld und das Muster des Programms filtern Dateien (Ordner bleiben)
+    gelesen | N64 = w/quelle/gelesen.
+    ui/FordereFokus(körper).
+    BrowserBild(ui; &w).
+    Drücke(ui; /F5).
+    BrowserBild(ui; &w).
+    Soll(w/quelle/gelesen == gelesen + 1).
+    w/filter = »*.png«.
+    z/ordnung_gültig = unwahr.
+    BrowserBild(ui; &w).
+    Soll(z/ordnung/länge == 2).
+    w/filter = »«.
+    z/ordnung_gültig = unwahr.
+    ui/FordereFokus(KennungIn(ui; »dateien«; »filter«)).
+    BrowserBild(ui; &w).
+    Tippe(ui; »TXT«).
+    BrowserBild(ui; &w).
+    BrowserBild(ui; &w).
+    Soll(z/ordnung/länge == 2).
+    ## ein Ordner, den es nicht gibt, zeigt den Fehler und nichts
+    w/pfad/Leeren().
+    w/pfad/AnhängenText(»/nirgends«).
+    BrowserBild(ui; &w).
+    Soll(z/fehler == /NichtGefunden ∧ z/ordnung/länge == 0).
+
+}
+
+Ausführen || () -> G32
+{
+    einheit | Softwaregrafikeinheit = Softwaregrafikeinheit/Neu().
+    final einheit/Freigeben().
+    satz; f |= Schriftsatz/Neu(&einheit).
+    annahme(f == /KeinFehler).
+    final satz/Freigeben().
+    satz/seitengröße = 64.
+    ui; g |= Wieland/Neu().
+    annahme(g == /KeinFehler).
+    final ui/Freigeben().
+    ui/SetzeSchriften(&satz).
+    ui/palette/SetzeReduzierteBewegung(wahr).
+
+    BrowserPrüfen(&ui).
+    #ausgabe 1618
+    ergo 0.
+}

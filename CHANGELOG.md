@@ -4,6 +4,24 @@ Alle wesentlichen Änderungen am **SSS**-Ersteller, der Bytecode-VM, der Standar
 
 Das Format orientiert sich an [Keep a Changelog](https://keepachangelog.com/de/1.1.0/), und Releases folgen [Semantic Versioning](https://semver.org/lang/de/).
 
+## [0.44.0] - 2026-12-17
+
+### Hinzugefügt
+- **Wieland Ausbaustufe 4: Daten, Tabellen, Bäume und Virtualisierung (`sss-nlc.11`, `d/std/wieland/daten.sss`, `baum.sss`, `dateien.sss`):**
+  - `VirtuelleListe` (`mit v |= ui/VirtuelleListe(»…«; anzahl; zeilenhöhe) { für i | v/erste..v/letzte { … } }`): nur die sichtbaren Zeilen entstehen, Abstandhalter stehen für die übrigen; `v/Zeigen(nr)`.
+  - `Tabelle` mit `Tabellenspalte` (Breite als `Maß`, Ausrichtung, `sortierbar`, `absteigend_zuerst`), `Sortierung` des Programms, `wählbar`, `gestreift`, `kompakt`, `schlicht`, blätterndem Körper unter festem Kopf (`t/ZeileZeigen`) und `t/Gruppenzeile(&offen)`.
+  - `Datenraster`: virtuell, fester Kopf, ziehbare Spaltenbreiten, Sortieren, Auswahl wie in einer Tabellenkalkulation (`[]Bool` des Programms, Kästchenspalte, Umschalt/Strg, Strg+A, Escape, Leertaste), Cursor mit Pfeilen, Bild auf/ab, Pos1/Ende, `aktiviert` (Eingabe, Doppelklick), bearbeitbare Zellen (`r/Bearbeitbar`, Doppelklick oder F2) und Spalten mit `priorität`, die bei Platzmangel verschwinden.
+  - `Filterleiste` mit Suchfeld und Filter-Marken je `Filterfeld` (Bitmasken, `FilterPasst`, `BitUmschalten`).
+  - `Baumknoten`/`Baumblatt` (`ui/BaumGeklickt`), `Baumtabelle` über dem Datenraster (`Baumeintrag` mit Verweisen über Stellen, Tastatur des Baums, Winkel, Führungslinien, Nachladen mit Ladezeile, Halt bei Schleifen) und `BaumSortieren` (stabil je Stufe).
+  - `Pfadleiste` (Stufen, Menü »…«, Bearbeiten als Text mit Strg+L), `Dateiquelle`/`Ordnerinhalt`/`LokaleDateien`, `Dateibrowser` (Ordner zuerst, natürliche Reihenfolge, Sortieren, Verlauf, Hinauf, Filter, Orte, Tippen springt) und `Dateidialog` (`/Öffnen`, `/Speichern`, `/Ordner`); Hilfen `NatürlichVergleichen`, `MusterPasst`, `FilterMusterPasst`, `GrößeText`, `ZeitText`, `PfadStufen`, `LiegtImPfad`.
+  - Beispiel `d/beispiel_wieland_daten.sss` und das Register »Daten« der Galerie; Prüfungen `t/stdlib/wieland_daten.sss`, `wieland_raster.sss`, `wieland_baum.sss`, `wieland_dateien.sss`, `wieland_dateibrowser.sss` und `wieland_lecks_daten.sss`; `k/wieland.md` (Abschnitt 10), Web-Doku »Wieland«, `CONTEXT.md`, `README.md`.
+
+### Geändert
+- **Wieland-Kern:** Ändert jemand den Versatz eines Blätterbereichs nach dem Öffnen (`BlätterZu`, `MacheSichtbar` im Aufbau), gilt er im nächsten Einzelbild, statt vom angewandten Versatz überschrieben zu werden.
+
+### Behoben
+- **Wieland-Anordnung (`anordnung.sss`, `MissHöhe`):** Eine Spalte (ebenso Zeile ohne Umbruch und Stapel) hatte als kleinste Höhe ihre ganze bevorzugte Höhe. Ein `/Füllen`-Kasten, der einen Blätterbereich enthält, wuchs darum auf die Höhe des ganzen Inhalts; das Datenraster baute so alle Zeilen (100 000 Zeilen: rund 330 ms je Einzelbild statt weniger als 20). Jetzt zählen die kleinsten Höhen der Kinder.
+
 ## [0.43.0] - 2026-12-17
 
 ### Hinzugefügt

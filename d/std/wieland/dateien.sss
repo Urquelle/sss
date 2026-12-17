@@ -1,0 +1,1297 @@
+## Standardmodul: Wieland — Pfadleiste, Dateibrowser und Dateidialog (k/wieland.md 10, Ausbaustufe 4)
+##
+## Einbinden mit:  #lade "std/wieland/dateien.sss"   (kommt auch mit "std/wieland.sss")
+##
+## `Pfadleiste` zeigt einen Pfad als anklickbare Stufen (und wird bei einem Klick ins Leere zum Textfeld),
+## `Dateibrowser` zeigt einen Ordner mit Sortierung, Filter, Verlauf und Orten, `Dateidialog` setzt ihn in einen Dialog
+## zum Öffnen, Speichern oder Wählen eines Ordners. Gelesen wird über eine `Dateiquelle`; ohne Angabe ist das das lokale
+## Dateisystem (`LokaleDateien`), sodass derselbe Browser auch ein Archiv oder einen Speicher im Netz zeigen kann.
+##
+##     ordner | Textwirt = …   ## der Ordner, den der Browser zeigt und beim Wandern ändert
+##     e | DateibrowserErgebnis = ui/Dateibrowser(»dateien«; &ordner; { /filter = »*.sss;*.md« }).
+##     wenn e/geöffnet/länge > 0 { Öffne(e/geöffnet). }
+##
+##     wenn ui/Dateidialog(»Speichern unter«; &speichern_offen; &ordner; &ziel; { /art = /Speichern; /name = »bericht.md« })
+##     {
+##         Schreibe(ziel/AlsText()).
+##     }
+
+#lade "../datei.sss"
+#lade "../pfad.sss"
+#lade "../system.sss"
+#lade "wähler.sss"
+#lade "baum.sss"
+
+## ---------------------------------------------------------------------------
+## Hilfen für Namen und Pfade
+## ---------------------------------------------------------------------------
+
+IstZiffer || (b | N8) -> Bool
+{
+    ergo b >= 48 ∧ b <= 57.
+}
+
+##* Vergleicht zwei Namen in natürlicher Reihenfolge (»datei2« vor »datei10«), ohne auf ASCII-Groß- und Kleinschreibung zu
+##* achten; negativ heißt `a` zuerst
+NatürlichVergleichen || (a | Text; b | Text) -> G32
+{
+    i | N64 = 0.
+    j | N64 = 0.
+    solange i < a/länge ∧ j < b/länge
+    {
+        x | N8 = a/daten[i].
+        y | N8 = b/daten[j].
+        wenn IstZiffer(x) ∧ IstZiffer(y)
+        {
+            ## Zahlen als Ganzes: führende Nullen überspringen, dann zuerst die Länge
+            solange i < a/länge ∧ a/daten[i] == 48 { i += 1. }
+            solange j < b/länge ∧ b/daten[j] == 48 { j += 1. }
+            ai | N64 = i.
+            bj | N64 = j.
+            solange ai < a/länge ∧ IstZiffer(a/daten[ai]) { ai += 1. }
+            solange bj < b/länge ∧ IstZiffer(b/daten[bj]) { bj += 1. }
+            wenn ai - i != bj - j
+            {
+                wenn ai - i < bj - j { ergo -1. }
+                ergo 1.
+            }
+            solange i < ai
+            {
+                wenn a/daten[i] != b/daten[j]
+                {
+                    wenn a/daten[i] < b/daten[j] { ergo -1. }
+                    ergo 1.
+                }
+                i += 1.
+                j += 1.
+            }
+            weiter.
+        }
+        kx | N8 = KleinByte(x).
+        ky | N8 = KleinByte(y).
+        wenn kx != ky
+        {
+            wenn kx < ky { ergo -1. }
+            ergo 1.
+        }
+        i += 1.
+        j += 1.
+    }
+    wenn a/länge - i < b/länge - j { ergo -1. }
+    wenn a/länge - i > b/länge - j { ergo 1. }
+    ergo 0.
+}
+
+##* Passt `name` auf das Muster (`*` beliebig viele Zeichen, `?` eines; ohne auf ASCII-Groß- und Kleinschreibung zu achten)?
+MusterPasst || (name | Text; muster | Text) -> Bool
+{
+    n | N64 = 0.
+    m | N64 = 0.
+    stern_m | N64 = N64/MAX.
+    stern_n | N64 = 0.
+    solange n < name/länge
+    {
+        wenn m < muster/länge ∧ (muster/daten[m] == 63 ∨ KleinByte(muster/daten[m]) == KleinByte(name/daten[n]))
+        {
+            n += 1.
+            m += 1.
+        }
+        sonst wenn m < muster/länge ∧ muster/daten[m] == 42
+        {
+            stern_m = m.
+            stern_n = n.
+            m += 1.
+        }
+        sonst wenn stern_m != N64/MAX
+        {
+            m = stern_m + 1.
+            stern_n += 1.
+            n = stern_n.
+        }
+        sonst { ergo unwahr. }
+    }
+    solange m < muster/länge ∧ muster/daten[m] == 42 { m += 1. }
+    ergo m == muster/länge.
+}
+
+##* Passt `name` auf eines der Muster, getrennt durch `;` (leer: alles)?
+FilterMusterPasst || (name | Text; filter | Text) -> Bool
+{
+    wenn filter/länge == 0 { ergo wahr. }
+    anfang | N64 = 0.
+    für i | 0..=filter/länge
+    {
+        wenn N64(i) == filter/länge ∨ filter/daten[N64(i)] == 59
+        {
+            teil | Text = filter/Teiltext(anfang; N64(i)).
+            ## Leerzeichen um das Muster
+            solange teil/länge > 0 ∧ teil/daten[0] == 32 { teil = teil/Teiltext(1; teil/länge). }
+            solange teil/länge > 0 ∧ teil/daten[teil/länge - 1] == 32 { teil = teil/Teiltext(0; teil/länge - 1). }
+            wenn teil/länge > 0 ∧ MusterPasst(name; teil) { ergo wahr. }
+            anfang = N64(i) + 1.
+        }
+    }
+    ergo unwahr.
+}
+
+##* Eine Stufe eines Pfads: was sie zeigt und bis wohin der Pfad für sie reicht
+Pfadstufe || schablone
+{
+    name | Text.
+    ##* Bytes des Pfads bis einschließlich dieser Stufe
+    ende | N64.
+}
+
+##* Zerlegt einen Pfad in Stufen: »C:/Benutzer/ada« → »C:«, »Benutzer«, »ada«; »/home/ada« → »/«, »home«, »ada«
+PfadStufen || (ui | *Wieland; pfad | Text) -> Liste[Pfadstufe]
+{
+    erg | Liste[Pfadstufe] = Liste[Pfadstufe]/Neu(&ui/arena).
+    i | N64 = 0.
+    wenn pfad/länge > 0 ∧ PfadTrenner(pfad/daten[0])
+    {
+        erg/Anhängen({ /name = »/«; /ende = 1 }).
+        i = 1.
+    }
+    solange i < pfad/länge
+    {
+        wenn PfadTrenner(pfad/daten[i]) { i += 1. weiter. }
+        anfang | N64 = i.
+        solange i < pfad/länge ∧ ¬PfadTrenner(pfad/daten[i]) { i += 1. }
+        erg/Anhängen({ /name = pfad/Teiltext(anfang; i); /ende = i }).
+    }
+    ergo erg.
+}
+
+##* Der Pfad bis zur Stufe (ein Laufwerk wie »C:« behält seinen Schrägstrich)
+PfadBisStufe || (ui | *Wieland; pfad | Text; s | *Pfadstufe) -> Text
+{
+    teil | Text = pfad/Teiltext(0; s/ende).
+    wenn teil/länge == 2 ∧ teil/daten[1] == 58 { ergo TextFormat(ui; »{}/«; teil). }
+    ergo teil.
+}
+
+## ---------------------------------------------------------------------------
+## Pfadleiste
+## ---------------------------------------------------------------------------
+
+##* Beschreibung einer Pfadleiste
+PfadleistenStil || schablone
+{
+    ##* Ohne das Bearbeiten als Text
+    ohne_bearbeiten | Bool.
+}
+
+PfadleistenZustand || schablone
+{
+    bearbeiten | Bool.
+    ##* Gerade zum Textfeld geworden: einmal alles wählen
+    neu | Bool.
+    hatte_fokus | Bool.
+    text | Textwirt.
+}
+
+PfadleisteFreigeben || (z | *PfadleistenZustand)
+{
+    z/text/Freigeben().
+}
+
+impl Wieland
+{
+    ##* Ein Pfad als Stufen wie bei Brotkrumen: jede Stufe außer der letzten ist ein Knopf, der `pfad` bis dorthin kürzt.
+    ##* Ist die Leiste zu schmal, wandern Stufen ab der zweiten in ein Menü »…«. Ein Klick ins Leere oder auf die letzte
+    ##* Stufe (oder Strg+L) macht sie zum Textfeld mit dem ganzen Pfad: Eingabe übernimmt, Escape oder ein Klick daneben
+    ##* nicht. `wahr`, wenn sich `pfad` geändert hat.
+    Pfadleiste || (*ego; beschriftung | Text; pfad | *Textwirt; stil | PfadleistenStil = {}) -> Bool
+    {
+        t | *Farbtafel = ego/Maße().
+        id | Kennung = ego/Kennung(beschriftung).
+        z; neu |= ZustandNeu(ego; PfadleistenZustand; id; /Etwas(PfadleisteFreigeben)).
+        wenn neu { z/text = Textwirt/Neu(ego/Wirt()). }
+        erg | Bool = unwahr.
+        i | Interaktion = ego/Interagiere(id).
+        wenn ¬stil/ohne_bearbeiten ∧ ¬z/bearbeiten
+        {
+            wenn i/geklickt ∨ ego/NimmKürzel({ /taste = /L; /strg = wahr })
+            {
+                z/bearbeiten = wahr.
+                z/neu = wahr.
+                z/hatte_fokus = unwahr.
+                z/text/Leeren().
+                z/text/AnhängenText(pfad/AlsText()).
+            }
+        }
+        rand | Farbe = ego/Farbe(/Rahmen).
+        k | Kastenstil = {
+            /art = /Zeile; /quer = /Mitte; /breite = /Füllen; /höhe = /Punkt(t/höhe_klein); /abstand = 2,0;
+            /innen = { /anfang = 4,0; /ende = 4,0 }; /beschneiden = wahr; /kennung = id; /interaktiv = ¬z/bearbeiten;
+            /dekor = { /füllung = ego/Farbe(/Fläche); /rand_farbe = rand; /rand_breite = 1,0; /radius = t/radius_steuerung }
+        }.
+        mit ego/Kasten(k)
+        {
+            mit ego/Kennungsbereich(beschriftung)
+            {
+                wenn z/bearbeiten
+                {
+                    fid | Kennung = ego/Kennung(»text«).
+                    wenn z/neu { ego/FordereFokus(fid). }
+                    abbrechen | Bool = ego/HatFokus(fid) ∧ ego/NimmTaste(/Escape).
+                    fe | TextfeldErgebnis = ego/Textfeld(»text«; &z/text; { /größe = /Klein; /rahmenlos = wahr }).
+                    wenn z/neu
+                    {
+                        ## alles gewählt, damit Tippen den Pfad ersetzt
+                        tz | *TextfeldZustand = Zustand(ego; TextfeldZustand; fid).
+                        tz/anker = 0.
+                        tz/cursor = z/text/länge.
+                        z/neu = unwahr.
+                    }
+                    fokus | Bool = ego/HatFokus(fid).
+                    wenn fe/bestätigt
+                    {
+                        wenn z/text/AlsText() != pfad/AlsText()
+                        {
+                            pfad/Leeren().
+                            pfad/AnhängenText(z/text/AlsText()).
+                            erg = wahr.
+                        }
+                        z/bearbeiten = unwahr.
+                    }
+                    sonst wenn abbrechen ∨ (z/hatte_fokus ∧ ¬fokus) { z/bearbeiten = unwahr. }
+                    wenn fokus { z/hatte_fokus = wahr. }
+                }
+                sonst
+                {
+                    erg = ego/PfadStufenBauen(id; pfad).
+                }
+            }
+        }
+        ergo erg.
+    }
+
+    ##* Die Stufen der Pfadleiste; Stufen, die nicht passen, kommen ins Menü »…«
+    PfadStufenBauen || (*ego; id | Kennung; pfad | *Textwirt) -> Bool
+    {
+        t | *Farbtafel = ego/Maße().
+        text | Text = pfad/AlsText().
+        stufen | Liste[Pfadstufe] = PfadStufen(ego; text).
+        n | N64 = stufen/länge.
+        wenn n == 0 { ergo unwahr. }
+        ## wie viel Platz: die Breite der Leiste im vorigen Einzelbild gegen die gemessenen Stufen
+        ts | Textstil = { /größe = t/text_sm; /ellipsis = wahr }.
+        verfügbar | D32 = -1,0.
+        weiche ego/Vorbild(id)
+        {
+            /Etwas(r) => { verfügbar = r/breite - 8,0. }
+            /Nichts => {}
+        }
+        breiten | Liste[D32] = Liste[D32]/MitKapazität(n; &ego/arena).
+        summe | D32 = 0,0.
+        für s | 0..n
+        {
+            b | D32 = 60,0.
+            weiche ego/schriften
+            {
+                /Etwas(satz) =>
+                {
+                    mb; mh |= satz/Maß(stufen[N64(s)]/name; &ts; ego/skalierung).
+                    b = mb + 12,0.
+                }
+                /Nichts => {}
+            }
+            breiten/Anhängen(b).
+            summe += b + 18,0.
+        }
+        ## versteckt: von der zweiten Stufe an, zuletzt die erste; die letzte bleibt immer
+        versteckt | Liste[Bool] = Liste[Bool]/MitKapazität(n; &ego/arena).
+        für s | 0..n { versteckt/Anhängen(unwahr). }
+        menü_breite | D32 = 32,0.
+        wenn verfügbar > 0,0 ∧ summe > verfügbar
+        {
+            summe += menü_breite.
+            s | N64 = 1.
+            solange summe > verfügbar ∧ s + 1 < n
+            {
+                versteckt[s] = wahr.
+                summe -= breiten[s] + 18,0.
+                s += 1.
+            }
+            wenn summe > verfügbar ∧ n > 1
+            {
+                versteckt[0] = wahr.
+                summe -= breiten[0] + 18,0.
+            }
+        }
+        erg | Bool = unwahr.
+        wahl | G64 = -1.
+        menü_da | Bool = unwahr.
+        für s | 0..n
+        {
+            nr | N64 = N64(s).
+            letzte | Bool = nr + 1 == n.
+            wenn versteckt[nr]
+            {
+                wenn menü_da { weiter. }
+                menü_da = wahr.
+                mit m |= ego/Menüknopf(»…##mehr«; { /art = /Geist; /größe = /Klein; /breite = 200,0 })
+                {
+                    für v | 0..n
+                    {
+                        wenn ¬versteckt[N64(v)] { weiter. }
+                        wenn m/Eintrag(TextFormat(ego; »{}##stufe{}«; stufen[N64(v)]/name; v); { /symbol = /Etwas(/Ordner) })
+                        {
+                            wahl = G64(v).
+                        }
+                    }
+                }
+                ego/Symbolblatt(/WinkelRechts; 12,0; ego/Farbe(/TextGedämpft)).
+                weiter.
+            }
+            sid | Kennung = KennungNr(id; nr).
+            wenn letzte
+            {
+                ego/Textblatt(stufen[nr]/name; { /rolle = /Mittel; /größe = t/text_sm; /ellipsis = wahr };
+                              ego/Farbe(/Vordergrund); { /innen = { /anfang = 6,0; /ende = 6,0 } }).
+                raus.
+            }
+            i | Interaktion = ego/Bediene(sid; wahr).
+            h | D32 = ego/Schweben(sid; i/schwebt).
+            rand | Farbe = {}.
+            rb | D32 = 0,0.
+            wenn i/fokus_sichtbar
+            {
+                rand = ego/Farbe(/Fokusring).
+                rb = 2,0.
+            }
+            wenn i/geklickt { wahl = G64(nr). }
+            k | Kastenstil = {
+                /art = /Zeile; /quer = /Mitte; /höhe = /Punkt(t/höhe_klein - 8,0); /innen = { /anfang = 6,0; /ende = 6,0 };
+                /kennung = sid; /interaktiv = wahr; /fokussierbar = wahr;
+                /dekor = { /füllung = MitAlpha(ego/Farbe(/Schweben); h); /rand_farbe = rand; /rand_breite = rb; /radius = 6,0 }
+            }.
+            mit ego/Kasten(k)
+            {
+                ego/Textblatt(stufen[nr]/name; { /größe = t/text_sm; /ellipsis = wahr };
+                              FarbeMischen(ego/Farbe(/TextSekundär); ego/Farbe(/Vordergrund); h)).
+            }
+            ego/Symbolblatt(/WinkelRechts; 12,0; ego/Farbe(/TextGedämpft)).
+        }
+        ## der Rest der Leiste nimmt den Klick zum Bearbeiten
+        ego/Dehner().
+        wenn wahl >= 0
+        {
+            neu | Text = PfadBisStufe(ego; text; &stufen[N64(wahl)]).
+            kopie | Text = ego/KopiereText(neu).
+            pfad/Leeren().
+            pfad/AnhängenText(kopie).
+            erg = wahr.
+        }
+        ergo erg.
+    }
+}
+
+## ---------------------------------------------------------------------------
+## Dateiquellen
+## ---------------------------------------------------------------------------
+
+##* Ein Eintrag eines Ordners; der Name steht in `Ordnerinhalt/namen`
+Dateieintrag || schablone
+{
+    name_von, name_länge | N64.
+    art | Dateiart.
+    ##* Bytes (0 bei Ordnern)
+    größe | N64.
+    ##* Letzte Änderung in Sekunden seit 1970 (UTC); 0: unbekannt
+    geändert | G64.
+}
+
+##* Der gelesene Inhalt eines Ordners
+Ordnerinhalt || schablone
+{
+    einträge | Liste[Dateieintrag].
+    namen | Textwirt.
+}
+
+impl Ordnerinhalt
+{
+    Neu || (wirt | *dyn Speicherwirt) -> Ordnerinhalt
+    {
+        ergo { /einträge = Liste[Dateieintrag]/Neu(wirt); /namen = Textwirt/Neu(wirt) }.
+    }
+
+    ##* Nimmt einen Eintrag auf (der Name wird kopiert)
+    Hinzufügen || (*ego; name | Text; art | Dateiart; größe | N64 = 0; geändert | G64 = 0)
+    {
+        e | Dateieintrag = { /name_von = ego/namen/länge; /name_länge = name/länge; /art = art; /größe = größe; /geändert = geändert }.
+        ego/namen/AnhängenText(name).
+        ego/einträge/Anhängen(e).
+    }
+
+    ##* Der Name des Eintrags `i` (gilt bis zum nächsten `Hinzufügen` oder `Leeren`)
+    Name || (*ego; i | N64) -> Text
+    {
+        e | *Dateieintrag = &ego/einträge[i].
+        ergo ego/namen/AlsText()/Teiltext(e/name_von; e/name_von + e/name_länge).
+    }
+
+    Leeren || (*ego)
+    {
+        ego/einträge/länge = 0.
+        ego/namen/Leeren().
+    }
+
+    Freigeben || (*ego)
+    {
+        ego/einträge/Freigeben().
+        ego/namen/Freigeben().
+    }
+}
+
+##* Woher der Dateibrowser liest: das lokale Dateisystem (`LokaleDateien`), ein Archiv, ein Speicher im Netz
+Dateiquelle || vertrag
+{
+    ##* Liest den Ordner `pfad` nach `ziel` (das schon leer ist); ein Fehler zeigt sich im Browser
+    Auflisten || (*ego; pfad | Text; ziel | *Ordnerinhalt) -> Fehler.
+}
+
+##* Das lokale Dateisystem über `std/datei.sss`
+LokaleDateien || schablone { }
+
+impl Dateiquelle für LokaleDateien
+{
+    Auflisten || (*ego; pfad | Text; ziel | *Ordnerinhalt) -> Fehler
+    {
+        einträge; f |= Verzeichnis/Einträge(pfad).
+        wenn f/IstNio() { ergo f. }
+        final einträge/Freigeben().
+        voll | Textwirt = {}.
+        final voll/Freigeben().
+        für e | einträge
+        {
+            voll/Leeren().
+            voll/AnhängenText(pfad).
+            wenn pfad/länge > 0 ∧ ¬PfadTrenner(pfad/daten[pfad/länge - 1]) { voll/AnhängenText(»/«). }
+            voll/AnhängenText(e/name).
+            info; fi |= Datei/Info(voll/AlsText()).
+            art | Dateiart = e/art.
+            größe | N64 = 0.
+            geändert | G64 = 0.
+            wenn fi/IstIo()
+            {
+                art = info/art.
+                größe = info/größe.
+                geändert = info/geändert/UnixSekunden().
+            }
+            wenn art == /Verzeichnis { größe = 0. }
+            ziel/Hinzufügen(e/name; art; größe; geändert).
+        }
+        ergo /KeinFehler.
+    }
+}
+
+## ---------------------------------------------------------------------------
+## Dateibrowser
+## ---------------------------------------------------------------------------
+
+##* Ein Ort in der Seitenleiste des Browsers
+Ort || schablone
+{
+    name | Text.
+    pfad | Text.
+    symbol | Option[SymbolArt].
+}
+
+##* Beschreibung eines Dateibrowsers
+DateibrowserStil || schablone
+{
+    ##* Woher gelesen wird (Standard: das lokale Dateisystem)
+    quelle | Option[*dyn Dateiquelle].
+    ##* Muster für Dateien, getrennt durch `;` (`*.png;*.jpg`); Ordner sind immer zu sehen
+    filter | Text.
+    ##* Nur Ordner zeigen (Ordner wählen)
+    nur_ordner | Bool.
+    ##* Auch Namen mit Punkt am Anfang zeigen
+    versteckte | Bool.
+    ##* Die Orte links; leer: Persönlicher Ordner, Schreibtisch, Dokumente, Downloads und die Wurzel
+    orte | []Ort.
+    ##* Ohne die Orte
+    ohne_orte | Bool.
+    ##* Standard: füllt den Restplatz
+    höhe | Maß.
+}
+
+##* Was im Einzelbild im Dateibrowser geschah. Die Pfade gelten bis zum Ende des Einzelbilds.
+DateibrowserErgebnis || schablone
+{
+    ##* Voller Pfad des gewählten Eintrags (leer: keiner)
+    gewählt | Text.
+    gewählt_ordner | Bool.
+    ##* Eine Datei wurde geöffnet (Doppelklick oder Eingabetaste); voller Pfad
+    geöffnet | Text.
+    ##* Der Ordner hat gewechselt (`pfad` ist neu)
+    gewechselt | Bool.
+}
+
+DateibrowserZustand || schablone
+{
+    inhalt | Ordnerinhalt.
+    ##* Der gelesene Ordner und ob er neu zu lesen ist
+    geladen | Textwirt.
+    gelesen | Bool.
+    neu_lesen | Bool.
+    fehler | Fehler.
+    ##* Gefilterte und sortierte Stellen in `inhalt`
+    ordnung | Liste[N64].
+    hilf | Liste[N64].
+    ordnung_gültig | Bool.
+    sortierung | Sortierung.
+    ##* Was der Benutzer ins Filterfeld tippt
+    suche | Textwirt.
+    ##* Verlauf
+    zurück | Liste[Textwirt].
+    vor | Liste[Textwirt].
+    ##* Der Eintrag, der nach dem Lesen den Cursor bekommt (der Ordner, aus dem man kam)
+    nach_lesen | Textwirt.
+    ##* Tippen springt zum nächsten Namen, der so beginnt
+    tippen | Textwirt.
+    tipp_zeit | D64.
+    ##* Die Standardorte, einmal bestimmt
+    orte_text | Textwirt.
+    orte | Liste[Ort].
+    orte_gelesen | Bool.
+}
+
+DateibrowserFreigeben || (z | *DateibrowserZustand)
+{
+    z/inhalt/Freigeben().
+    z/geladen/Freigeben().
+    z/ordnung/Freigeben().
+    z/hilf/Freigeben().
+    z/suche/Freigeben().
+    für i | 0..z/zurück/länge { z/zurück[N64(i)]/Freigeben(). }
+    z/zurück/Freigeben().
+    für i | 0..z/vor/länge { z/vor[N64(i)]/Freigeben(). }
+    z/vor/Freigeben().
+    z/nach_lesen/Freigeben().
+    z/tippen/Freigeben().
+    z/orte_text/Freigeben().
+    z/orte/Freigeben().
+}
+
+## So viele Schritte merkt sich der Verlauf
+VERLAUF_MAX || 50.
+
+##* Vergleicht zwei Einträge nach der Sortierung (Ordner immer zuerst); negativ heißt `a` zuerst
+EinträgeVergleichen || (z | *DateibrowserZustand; a | N64; b | N64) -> G32
+{
+    ea | *Dateieintrag = &z/inhalt/einträge[a].
+    eb | *Dateieintrag = &z/inhalt/einträge[b].
+    oa | Bool = ea/art == /Verzeichnis.
+    ob | Bool = eb/art == /Verzeichnis.
+    wenn oa != ob
+    {
+        wenn oa { ergo -1. }
+        ergo 1.
+    }
+    erg | G32 = 0.
+    wenn z/sortierung/spalte == 1
+    {
+        wenn ea/geändert < eb/geändert { erg = -1. }
+        wenn ea/geändert > eb/geändert { erg = 1. }
+    }
+    sonst wenn z/sortierung/spalte == 2
+    {
+        wenn ea/größe < eb/größe { erg = -1. }
+        wenn ea/größe > eb/größe { erg = 1. }
+    }
+    wenn erg == 0 { erg = NatürlichVergleichen(z/inhalt/Name(a); z/inhalt/Name(b)). }
+    wenn z/sortierung/absteigend { erg = -erg. }
+    ergo erg.
+}
+
+##* Eine Größe in Bytes für Menschen: »812 B«, »3,4 KB«, »12 MB«
+GrößeText || (ui | *Wieland; bytes | N64) -> Text
+{
+    wenn bytes < 1024 { ergo TextFormat(ui; »{} B«; bytes). }
+    einheiten | [4]Text = { »KB«; »MB«; »GB«; »TB« }.
+    menge | N64 = bytes.
+    stufe | N64 = 0.
+    solange menge >= 1024 * 1024 ∧ stufe < 3
+    {
+        menge = menge : 1024.
+        stufe += 1.
+    }
+    zehntel | N64 = (menge * 10 + 512) : 1024.
+    wenn zehntel >= 100 { ergo TextFormat(ui; »{} {}«; zehntel : 10; einheiten[stufe]). }
+    ergo TextFormat(ui; »{},{} {}«; zehntel : 10; zehntel % 10; einheiten[stufe]).
+}
+
+##* Eine Zeit in Sekunden seit 1970 als »17.12.2026 14:03« (UTC)
+ZeitText || (ui | *Wieland; sekunden | G64) -> Text
+{
+    wenn sekunden <= 0 { ergo »–«. }
+    d | Datum = DatumVonUnixSekunden(sekunden).
+    im_tag | G64 = sekunden % 86400.
+    wenn im_tag < 0 { im_tag += 86400. }
+    stunde | G64 = im_tag : 3600.
+    minute | G64 = (im_tag % 3600) : 60.
+    ergo TextFormat(ui; »{}.{}.{} {}:{}«; Zweistellig(ui; G64(d/tag)); Zweistellig(ui; G64(d/monat)); d/jahr;
+                    Zweistellig(ui; stunde); Zweistellig(ui; minute)).
+}
+
+Zweistellig || (ui | *Wieland; n | G64) -> Text
+{
+    wenn n < 10 { ergo TextFormat(ui; »0{}«; n). }
+    ergo TextFormat(ui; »{}«; n).
+}
+
+impl Wieland
+{
+    ##* Liest den Ordner, wenn er sich geändert hat oder neu gelesen werden soll, und ordnet den Inhalt
+    DateibrowserLesen || (*ego; z | *DateibrowserZustand; pfad | Text; quelle | *dyn Dateiquelle)
+    {
+        wenn z/gelesen ∧ ¬z/neu_lesen ∧ z/geladen/AlsText() == pfad { ergo. }
+        z/inhalt/Leeren().
+        z/fehler = quelle/Auflisten(pfad; &z/inhalt).
+        z/geladen/Leeren().
+        z/geladen/AnhängenText(pfad).
+        z/gelesen = wahr.
+        z/neu_lesen = unwahr.
+        z/ordnung_gültig = unwahr.
+    }
+
+    ##* Filtert und sortiert den Inhalt nach `ordnung` (stabiles Mischsortieren)
+    DateibrowserOrdnen || (*ego; z | *DateibrowserZustand; stil | *DateibrowserStil)
+    {
+        z/ordnung/länge = 0.
+        suche | Text = z/suche/AlsText().
+        für i | 0..z/inhalt/einträge/länge
+        {
+            e | *Dateieintrag = &z/inhalt/einträge[N64(i)].
+            name | Text = z/inhalt/Name(N64(i)).
+            ordner | Bool = e/art == /Verzeichnis.
+            wenn ¬stil/versteckte ∧ name/länge > 0 ∧ name/daten[0] == 46 { weiter. }
+            wenn stil/nur_ordner ∧ ¬ordner { weiter. }
+            wenn ¬ordner ∧ ¬FilterMusterPasst(name; stil/filter) { weiter. }
+            wenn suche/länge > 0 ∧ ¬name/EnthältOhneGroß(suche) { weiter. }
+            z/ordnung/Anhängen(N64(i)).
+        }
+        n | N64 = z/ordnung/länge.
+        z/hilf/länge = 0.
+        für i | 0..n { z/hilf/Anhängen(0). }
+        breite | N64 = 1.
+        solange breite < n
+        {
+            links | N64 = 0.
+            solange links < n
+            {
+                mitte | N64 = Kleinste64(links + breite; n).
+                ende | N64 = Kleinste64(links + 2 * breite; n).
+                a | N64 = links.
+                b | N64 = mitte.
+                o | N64 = links.
+                solange a < mitte ∨ b < ende
+                {
+                    wenn b >= ende ∨ (a < mitte ∧ EinträgeVergleichen(z; z/ordnung[a]; z/ordnung[b]) <= 0)
+                    {
+                        z/hilf[o] = z/ordnung[a].
+                        a += 1.
+                    }
+                    sonst
+                    {
+                        z/hilf[o] = z/ordnung[b].
+                        b += 1.
+                    }
+                    o += 1.
+                }
+                links = ende.
+            }
+            für i | 0..n { z/ordnung[N64(i)] = z/hilf[N64(i)]. }
+            breite *= 2.
+        }
+        z/ordnung_gültig = wahr.
+    }
+
+    ##* Bestimmt die Standardorte einmal: Persönlicher Ordner, Schreibtisch, Dokumente, Downloads und die Wurzel
+    DateibrowserOrte || (*ego; z | *DateibrowserZustand)
+    {
+        wenn z/orte_gelesen { ergo. }
+        z/orte_gelesen = wahr.
+        heim | Textwirt = {}.
+        final heim/Freigeben().
+        weiche Umgebungsvariable(»USERPROFILE«)
+        {
+            /Etwas(w) => { heim/AnhängenText(w/AlsText()). w/Freigeben(). }
+            /Nichts =>
+            {
+                weiche Umgebungsvariable(»HOME«)
+                {
+                    /Etwas(w) => { heim/AnhängenText(w/AlsText()). w/Freigeben(). }
+                    /Nichts => {}
+                }
+            }
+        }
+        ## erst alle Texte, dann die Orte (der Textwirt kann beim Anhängen wandern)
+        namen | [5]Text = { »Persönlicher Ordner«; »Schreibtisch«; »Dokumente«; »Downloads«; »Dateisystem« }.
+        unter | [5]Text = { »«; »/Desktop«; »/Documents«; »/Downloads«; »« }.
+        symbole | [5]SymbolArt = {}.
+        symbole[0] = /Haus.
+        symbole[1] = /Bildschirm.
+        symbole[2] = /Textdatei.
+        symbole[3] = /Herunterladen.
+        symbole[4] = /Datenbank.
+        von | [5]N64 = {}.
+        bis | [5]N64 = {}.
+        da | [5]Bool = {}.
+        für i | 0..5
+        {
+            von[N64(i)] = z/orte_text/länge.
+            wenn i < 4
+            {
+                wenn heim/länge == 0 { weiter. }
+                z/orte_text/AnhängenText(heim/AlsText()).
+                z/orte_text/AnhängenText(unter[N64(i)]).
+            }
+            sonst
+            {
+                ## die Wurzel: das Systemlaufwerk unter Windows, sonst »/«
+                weiche Umgebungsvariable(»SystemDrive«)
+                {
+                    /Etwas(w) => { z/orte_text/AnhängenText(w/AlsText()). z/orte_text/AnhängenText(»/«). w/Freigeben(). }
+                    /Nichts => { z/orte_text/AnhängenText(»/«). }
+                }
+            }
+            bis[N64(i)] = z/orte_text/länge.
+            pfad | Text = z/orte_text/AlsText()/Teiltext(von[N64(i)]; bis[N64(i)]).
+            da[N64(i)] = Datei/Existiert(pfad).
+        }
+        z/orte = Liste[Ort]/Neu(ego/Wirt()).
+        für i | 0..5
+        {
+            wenn ¬da[N64(i)] { weiter. }
+            pfad | Text = z/orte_text/AlsText()/Teiltext(von[N64(i)]; bis[N64(i)]).
+            z/orte/Anhängen({ /name = namen[N64(i)]; /pfad = pfad; /symbol = /Etwas(symbole[N64(i)]) }).
+        }
+    }
+
+    ##* Merkt `alt` im Verlauf und leert den Weg nach vorn
+    DateibrowserMerke || (*ego; z | *DateibrowserZustand; alt_text | Text)
+    {
+        alt | Textwirt = Textwirt/Neu(ego/Wirt()).
+        alt/AnhängenText(alt_text).
+        wenn z/zurück/länge >= VERLAUF_MAX
+        {
+            z/zurück[0]/Freigeben().
+            z/zurück/Entfernen(0).
+        }
+        z/zurück/Anhängen(alt).
+        für i | 0..z/vor/länge { z/vor[N64(i)]/Freigeben(). }
+        z/vor/länge = 0.
+    }
+
+    ##* Geht in den Ordner `ziel` (merkt den alten im Verlauf, leert den Weg nach vorn)
+    DateibrowserGehe || (*ego; z | *DateibrowserZustand; pfad | *Textwirt; ziel | Text)
+    {
+        wenn ziel == pfad/AlsText() { ergo. }
+        ego/DateibrowserMerke(z; pfad/AlsText()).
+        z/nach_lesen/Leeren().
+        kopie | Text = ego/KopiereText(ziel).
+        pfad/Leeren().
+        pfad/AnhängenText(kopie).
+        z/suche/Leeren().
+    }
+
+    ##* Einen Schritt im Verlauf: von `quelle` nach `ziel` (zurück oder vor)
+    DateibrowserVerlauf || (*ego; pfad | *Textwirt; von | *Liste[Textwirt]; nach | *Liste[Textwirt]) -> Bool
+    {
+        wenn von/länge == 0 { ergo unwahr. }
+        letzter | Textwirt = von/Entfernen(von/länge - 1).
+        alt | Textwirt = Textwirt/Neu(ego/Wirt()).
+        alt/AnhängenText(pfad/AlsText()).
+        nach/Anhängen(alt).
+        pfad/Leeren().
+        pfad/AnhängenText(letzter/AlsText()).
+        letzter/Freigeben().
+        ergo wahr.
+    }
+
+    ##* Ein Ordner mit Name, Änderungszeit und Größe, Ordner zuerst und Namen in natürlicher Reihenfolge (»datei2« vor
+    ##* »datei10«); ein Klick auf einen Spaltenkopf sortiert. Darüber Zurück, Vor, Hoch, eine Pfadleiste, ein Filterfeld
+    ##* und Neu lesen, links die Orte. Doppelklick oder Eingabetaste öffnen einen Ordner oder melden eine Datei
+    ##* (`geöffnet`); Rücktaste geht hinauf, Alt+Links und Alt+Rechts im Verlauf, F5 liest neu, Buchstaben springen zum
+    ##* nächsten Namen. `pfad` gehört dem Programm; der Browser schreibt hinein, wenn man wandert. Gelesen wird nur beim
+    ##* Betreten und beim Neu lesen, und nur die sichtbaren Zeilen entstehen.
+    Dateibrowser || (*ego; beschriftung | Text; pfad | *Textwirt; stil | DateibrowserStil = {}) -> DateibrowserErgebnis
+    {
+        t | *Farbtafel = ego/Maße().
+        erg | DateibrowserErgebnis = {}.
+        id | Kennung = ego/Kennung(beschriftung).
+        z; neu |= ZustandNeu(ego; DateibrowserZustand; id; /Etwas(DateibrowserFreigeben)).
+        wenn neu
+        {
+            w | *dyn Speicherwirt = ego/Wirt().
+            z/inhalt = Ordnerinhalt/Neu(w).
+            z/geladen = Textwirt/Neu(w).
+            z/ordnung = Liste[N64]/Neu(w).
+            z/hilf = Liste[N64]/Neu(w).
+            z/suche = Textwirt/Neu(w).
+            z/zurück = Liste[Textwirt]/Neu(w).
+            z/vor = Liste[Textwirt]/Neu(w).
+            z/nach_lesen = Textwirt/Neu(w).
+            z/tippen = Textwirt/Neu(w).
+            z/orte_text = Textwirt/Neu(w).
+            z/sortierung = { /spalte = 0 }.
+        }
+        lokal | LokaleDateien = {}.
+        quelle | *dyn Dateiquelle = &lokal.
+        weiche stil/quelle
+        {
+            /Etwas(q) => { quelle = q. }
+            /Nichts => {}
+        }
+        raster_text | Text = »liste«.
+        raster_id | Kennung = 0.
+        mit ego/Kennungsbereich(beschriftung) { raster_id = ego/Kennung(raster_text). }
+        körper | Kennung = ego/KennungAus(raster_id; »körper«).
+        rz; rneu |= ZustandNeu(ego; DatenrasterZustand; raster_id; /Etwas(DatenrasterFreigeben)).
+        wenn rneu { rz/puffer = Textwirt/Neu(ego/Wirt()). }
+        alter_pfad | Text = ego/KopiereText(pfad/AlsText()).
+        ## Tasten des Browsers, solange die Liste den Fokus hat
+        listen_fokus | Bool = ego/HatFokus(körper).
+        wenn listen_fokus
+        {
+            wenn ego/NimmKürzel({ /taste = /F5 }) { z/neu_lesen = wahr. }
+            wenn ego/NimmKürzel({ /taste = /Rücktaste })
+            {
+                eltern | Text = Pfad/Elternverzeichnis(pfad/AlsText()).
+                wenn eltern/länge > 0 ∧ eltern != pfad/AlsText()
+                {
+                    z/nach_lesen/Leeren().
+                    z/nach_lesen/AnhängenText(Pfad/Dateiname(pfad/AlsText())).
+                    name | Text = ego/KopiereText(z/nach_lesen/AlsText()).
+                    ego/DateibrowserGehe(z; pfad; eltern).
+                    z/nach_lesen/AnhängenText(name).
+                }
+            }
+        }
+        wenn ego/NimmKürzel({ /taste = /Links; /alt = wahr }) { ego/DateibrowserVerlauf(pfad; &z/zurück; &z/vor). }
+        wenn ego/NimmKürzel({ /taste = /Rechts; /alt = wahr }) { ego/DateibrowserVerlauf(pfad; &z/vor; &z/zurück). }
+
+        hoch | Bool = unwahr.
+        cursor_gesetzt | Bool = unwahr.
+        mit ego/Spalte({ /breite = /Füllen; /höhe = stil/höhe; /abstand = 8,0 })
+        {
+            mit ego/Kennungsbereich(beschriftung)
+            {
+                ## die Werkzeuge
+                mit ego/Zeile({ /breite = /Füllen; /quer = /Mitte; /abstand = 4,0 })
+                {
+                    wenn ego/Symbolknopf(»Zurück##zurück«; /PfeilLinks; { /art = /Geist; /größe = /Klein;
+                                         /deaktiviert = z/zurück/länge == 0 })
+                    {
+                        ego/DateibrowserVerlauf(pfad; &z/zurück; &z/vor).
+                    }
+                    wenn ego/Symbolknopf(»Vor##vor«; /PfeilRechts; { /art = /Geist; /größe = /Klein; /deaktiviert = z/vor/länge == 0 })
+                    {
+                        ego/DateibrowserVerlauf(pfad; &z/vor; &z/zurück).
+                    }
+                    eltern | Text = Pfad/Elternverzeichnis(pfad/AlsText()).
+                    oben | Bool = eltern/länge == 0 ∨ eltern == pfad/AlsText().
+                    wenn ego/Symbolknopf(»Hinauf##hoch«; /PfeilOben; { /art = /Geist; /größe = /Klein; /deaktiviert = oben })
+                    {
+                        hoch = wahr.
+                    }
+                    wenn ego/Pfadleiste(»pfad«; pfad) { ego/DateibrowserMerke(z; alter_pfad). }
+                    fe | TextfeldErgebnis = ego/Textfeld(»filter«; &z/suche; {
+                        /breite = /Punkt(150,0); /größe = /Klein; /platzhalter = »Filtern«; /symbol = /Etwas(/Filter)
+                    }).
+                    wenn fe/geändert { z/ordnung_gültig = unwahr. }
+                    wenn ego/Symbolknopf(»Neu lesen##neu«; /Aktualisieren; { /art = /Geist; /größe = /Klein }) { z/neu_lesen = wahr. }
+                }
+                wenn hoch
+                {
+                    eltern | Text = ego/KopiereText(Pfad/Elternverzeichnis(pfad/AlsText())).
+                    name | Text = ego/KopiereText(Pfad/Dateiname(pfad/AlsText())).
+                    ego/DateibrowserGehe(z; pfad; eltern).
+                    z/nach_lesen/AnhängenText(name).
+                }
+                ## lesen und ordnen
+                ego/DateibrowserLesen(z; pfad/AlsText(); quelle).
+                wenn ¬z/ordnung_gültig { ego/DateibrowserOrdnen(z; &stil). }
+                anzahl | N64 = z/ordnung/länge.
+                ## nach dem Hinaufgehen steht der Cursor auf dem Ordner, aus dem man kam
+                wenn z/nach_lesen/länge > 0
+                {
+                    für r | 0..anzahl
+                    {
+                        wenn z/inhalt/Name(z/ordnung[N64(r)]) == z/nach_lesen/AlsText()
+                        {
+                            rz/cursor = N64(r) + 1.
+                            rz/anker = N64(r).
+                            ego/ZeileZeigen(körper; N64(r); 30,0).
+                            cursor_gesetzt = wahr.
+                        }
+                    }
+                    z/nach_lesen/Leeren().
+                }
+                ## Tippen springt zum nächsten passenden Namen
+                wenn listen_fokus ∧ ego/eingabe/zeichen/länge > 0
+                {
+                    wenn ego/zeit - z/tipp_zeit > 1,0 { z/tippen/Leeren(). }
+                    z/tipp_zeit = ego/zeit.
+                    für i | 0..ego/eingabe/zeichen/länge
+                    {
+                        c | Zeichen = ego/eingabe/zeichen[N64(i)].
+                        wenn c > 32 { z/tippen/AnhängenZeichen(c). }
+                    }
+                    ego/eingabe/zeichen/länge = 0.
+                    tipp | Text = z/tippen/AlsText().
+                    start | N64 = 0.
+                    wenn rz/cursor > 0 ∧ tipp/länge <= 1 { start = rz/cursor. }
+                    wenn rz/cursor > 0 ∧ tipp/länge > 1 { start = rz/cursor - 1. }
+                    für j | 0..anzahl
+                    {
+                        r | N64 = (start + N64(j)) % Größte64(anzahl; 1).
+                        name | Text = z/inhalt/Name(z/ordnung[r]).
+                        wenn name/länge >= tipp/länge ∧ name/Teiltext(0; tipp/länge)/EnthältOhneGroß(tipp)
+                        {
+                            rz/cursor = r + 1.
+                            rz/anker = r.
+                            ego/ZeileZeigen(körper; r; 30,0).
+                            raus.
+                        }
+                    }
+                }
+                ## die Wahl ist der Cursor
+                auswahl_liste | Liste[Bool] = Liste[Bool]/MitKapazität(anzahl + 1; &ego/arena).
+                für r | 0..anzahl { auswahl_liste/Anhängen(rz/cursor == N64(r) + 1). }
+                schmal | Bool = unwahr.
+                weiche ego/Vorbild(id)
+                {
+                    /Etwas(r) => { schmal = r/breite < 520,0. }
+                    /Nichts => {}
+                }
+                mit ego/Zeile({ /breite = /Füllen; /höhe = /Füllen; /abstand = 8,0; /quer = /Dehnen })
+                {
+                    wenn ¬stil/ohne_orte ∧ ¬schmal
+                    {
+                        orte | []Ort = stil/orte.
+                        wenn orte/länge == 0
+                        {
+                            ego/DateibrowserOrte(z).
+                            orte = z/orte/Sicht().
+                        }
+                        ziel | Text = ego/DateibrowserOrtsleiste(orte; pfad/AlsText()).
+                        wenn ziel/länge > 0 { ego/DateibrowserGehe(z; pfad; ziel). }
+                    }
+                    spalten | [3]Rasterspalte = {
+                        { /titel = »Name«; /breite = 260,0; /sortierbar = wahr };
+                        { /titel = »Geändert«; /breite = 140,0; /sortierbar = wahr; /absteigend_zuerst = wahr; /priorität = 2 };
+                        { /titel = »Größe«; /breite = 90,0; /ausrichtung = /Ende; /sortierbar = wahr; /absteigend_zuerst = wahr;
+                          /priorität = 1 }
+                    }.
+                    sortierung_vorher | Sortierung = z/sortierung.
+                    mit r |= ego/Datenraster(raster_text; spalten; anzahl; {
+                        /zeilenhöhe = 30,0; /auswahl = auswahl_liste/Sicht(); /ohne_kästchen = wahr;
+                        /sortierung = /Etwas(&z/sortierung)
+                    })
+                    {
+                        wenn anzahl == 0
+                        {
+                            text | Text = »Dieser Ordner ist leer«.
+                            wenn z/fehler/IstNio() { text = »Dieser Ordner lässt sich nicht lesen«. }
+                            sonst wenn z/suche/länge > 0 { text = »Nichts passt zum Filter«. }
+                            ego/Textblatt(text; { /größe = t/text_sm; /ausrichtung = /Mitte }; ego/Farbe(/TextGedämpft);
+                                          { /breite = /Füllen; /innen = { /oben = 24,0 } }).
+                        }
+                        für i | r/erste..r/letzte
+                        {
+                            stelle | N64 = z/ordnung[i].
+                            e | *Dateieintrag = &z/inhalt/einträge[stelle].
+                            ordner | Bool = e/art == /Verzeichnis.
+                            r/Zeile(i).
+                            wenn r/Zelle()
+                            {
+                                s | SymbolArt = /Datei.
+                                farbe | Farbe = ego/Farbe(/TextSekundär).
+                                wenn ordner
+                                {
+                                    s = /Ordner.
+                                    farbe = ego/Farbe(/Akzent).
+                                }
+                                ego/Symbolblatt(s; 15,0; farbe).
+                                ego/Textblatt(z/inhalt/Name(stelle); { /größe = t/text_körper; /ellipsis = wahr };
+                                              ego/Farbe(/Vordergrund); { /breite = /Füllen }).
+                            }
+                            r/ZellText(ZeitText(ego; e/geändert)).
+                            wenn ordner { r/ZellText(»«). }
+                            sonst { r/ZellText(GrößeText(ego; e/größe)). }
+                        }
+                        ## gewählt und geöffnet
+                        wenn r/cursor >= 0 ∧ N64(r/cursor) < anzahl
+                        {
+                            stelle | N64 = z/ordnung[N64(r/cursor)].
+                            erg/gewählt = TextFormat(ego; »{}{}{}«; pfad/AlsText(); Trenner(pfad/AlsText());
+                                                     z/inhalt/Name(stelle)).
+                            erg/gewählt_ordner = z/inhalt/einträge[stelle]/art == /Verzeichnis.
+                        }
+                        wenn r/aktiviert >= 0 ∧ N64(r/aktiviert) < anzahl
+                        {
+                            stelle | N64 = z/ordnung[N64(r/aktiviert)].
+                            voll | Text = TextFormat(ego; »{}{}{}«; pfad/AlsText(); Trenner(pfad/AlsText());
+                                                     z/inhalt/Name(stelle)).
+                            wenn z/inhalt/einträge[stelle]/art == /Verzeichnis
+                            {
+                                ego/DateibrowserGehe(z; pfad; voll).
+                                rz/cursor = 0.
+                            }
+                            sonst { erg/geöffnet = voll. }
+                        }
+                    }
+                    wenn z/sortierung/spalte != sortierung_vorher/spalte ∨ z/sortierung/absteigend != sortierung_vorher/absteigend
+                    {
+                        z/ordnung_gültig = unwahr.
+                        ego/Animiert().
+                    }
+                }
+            }
+        }
+        wenn pfad/AlsText() != alter_pfad
+        {
+            erg/gewechselt = wahr.
+            ## der neue Ordner beginnt oben ohne Cursor (außer nach dem Hinaufgehen)
+            wenn ¬cursor_gesetzt
+            {
+                rz/cursor = 0.
+                ego/BlätterZu(körper; 0,0).
+            }
+            ego/Animiert().
+        }
+        ergo erg.
+    }
+
+    ##* Die Orte links; liefert den Pfad eines angeklickten Orts (oder leer)
+    DateibrowserOrtsleiste || (*ego; orte | []Ort; pfad | Text) -> Text
+    {
+        t | *Farbtafel = ego/Maße().
+        erg | Text = »«.
+        ## der genaueste Ort, unter dem der Pfad liegt, ist hervorgehoben
+        bester | G64 = -1.
+        beste_länge | N64 = 0.
+        für i | 0..orte/länge
+        {
+            o | *Ort = &orte[N64(i)].
+            wenn LiegtImPfad(pfad; o/pfad) ∧ o/pfad/länge > beste_länge
+            {
+                bester = G64(i).
+                beste_länge = o/pfad/länge.
+            }
+        }
+        mit ego/Blätterbereich(ego/Kennung(»orte«); { /breite = /Punkt(170,0); /höhe = /Füllen; /abstand = 2,0 })
+        {
+            ego/Textblatt(»Orte«; { /rolle = /Mittel; /größe = t/text_xs }; ego/Farbe(/TextGedämpft);
+                          { /innen = { /anfang = 10,0; /oben = 4,0; /unten = 4,0 } }).
+            mit ego/Kennungsbereich(»orte«)
+            {
+                für i | 0..orte/länge
+                {
+                    o | *Ort = &orte[N64(i)].
+                    oid | Kennung = ego/Kennung(TextFormat(ego; »{}##{}«; o/name; o/pfad)).
+                    oi | Interaktion = ego/Bediene(oid; wahr).
+                    h | D32 = ego/Schweben(oid; oi/schwebt).
+                    gewählt | Bool = G64(i) == bester.
+                    füllung | Farbe = MitAlpha(ego/Farbe(/Schweben); h).
+                    wenn gewählt { füllung = ego/Farbe(/AkzentLeise). }
+                    rand | Farbe = {}.
+                    rb | D32 = 0,0.
+                    wenn oi/fokus_sichtbar
+                    {
+                        rand = ego/Farbe(/Fokusring).
+                        rb = 2,0.
+                    }
+                    k | Kastenstil = {
+                        /art = /Zeile; /quer = /Mitte; /breite = /Füllen; /höhe = /Punkt(t/höhe_klein - 2,0); /abstand = 8,0;
+                        /innen = { /anfang = 10,0; /ende = 8,0 }; /kennung = oid; /interaktiv = wahr; /fokussierbar = wahr;
+                        /dekor = { /füllung = füllung; /rand_farbe = rand; /rand_breite = rb; /radius = t/radius_steuerung - 4,0 }
+                    }.
+                    mit ego/Kasten(k)
+                    {
+                        weiche o/symbol
+                        {
+                            /Etwas(s) => { ego/Symbolblatt(s; 15,0; ego/Farbe(/TextSekundär)). }
+                            /Nichts => {}
+                        }
+                        ego/Textblatt(o/name; { /größe = t/text_körper; /ellipsis = wahr }; ego/Farbe(/Vordergrund);
+                                      { /breite = /Füllen }).
+                    }
+                    wenn oi/geklickt { erg = o/pfad. }
+                }
+            }
+        }
+        ergo erg.
+    }
+}
+
+##* Der Trenner, der zwischen `pfad` und einen Namen gehört (leer, wenn `pfad` schon mit einem endet)
+Trenner || (pfad | Text) -> Text
+{
+    wenn pfad/länge == 0 ∨ PfadTrenner(pfad/daten[pfad/länge - 1]) { ergo »«. }
+    ergo »/«.
+}
+
+##* Ob `pfad` gleich `ort` ist oder darunter liegt (Trenner `/` und `\` gelten gleich, ohne auf ASCII-Groß- und
+##* Kleinschreibung zu achten)
+LiegtImPfad || (pfad | Text; ort | Text) -> Bool
+{
+    o | N64 = ort/länge.
+    solange o > 0 ∧ PfadTrenner(ort/daten[o - 1]) { o -= 1. }
+    wenn o == 0 { ergo ort/länge > 0 ∧ pfad/länge > 0 ∧ PfadTrenner(pfad/daten[0]). }
+    wenn pfad/länge < o { ergo unwahr. }
+    für i | 0..o
+    {
+        a | N8 = pfad/daten[N64(i)].
+        b | N8 = ort/daten[N64(i)].
+        wenn PfadTrenner(a) ∧ PfadTrenner(b) { weiter. }
+        wenn KleinByte(a) != KleinByte(b) { ergo unwahr. }
+    }
+    ergo pfad/länge == o ∨ PfadTrenner(pfad/daten[o]).
+}
+
+Größte64 || (a | N64; b | N64) -> N64
+{
+    wenn a > b { ergo a. }
+    ergo b.
+}
+
+## ---------------------------------------------------------------------------
+## Dateidialog
+## ---------------------------------------------------------------------------
+
+##* Wozu ein Dateidialog dient
+DateidialogArt || variante(N8)
+{
+    ##* Eine vorhandene Datei wählen
+    Öffnen.
+    ##* Einen Namen in einem Ordner bestimmen
+    Speichern.
+    ##* Einen Ordner wählen
+    Ordner.
+}
+
+##* Beschreibung eines Dateidialogs
+DateidialogStil || schablone
+{
+    art | DateidialogArt.
+    ##* Speichern: der Name, der zu Beginn im Feld steht
+    name | Text.
+    filter | Text.
+    quelle | Option[*dyn Dateiquelle].
+    orte | []Ort.
+    versteckte | Bool.
+    ##* Breite in Punkten (0: 760) und Höhe der Liste (0: 380)
+    breite | D32.
+    höhe | D32.
+}
+
+DateidialogZustand || schablone
+{
+    name | Textwirt.
+    war_offen | Bool.
+}
+
+DateidialogFreigeben || (z | *DateidialogZustand)
+{
+    z/name/Freigeben().
+}
+
+impl Wieland
+{
+    ##* Ein Dialog mit einem Dateibrowser zum Öffnen, Speichern (Name unten) oder Wählen eines Ordners, solange `offen`
+    ##* wahr ist. `ordner` ist der gezeigte Ordner (er bleibt beim Programm und damit beim nächsten Öffnen). Liefert `wahr`
+    ##* einmal mit dem gewählten vollen Pfad in `ziel`; dann und bei Abbrechen, Escape oder einem Klick daneben wird `offen`
+    ##* unwahr.
+    Dateidialog || (*ego; beschriftung | Text; offen | *Bool; ordner | *Textwirt; ziel | *Textwirt;
+                    stil | DateidialogStil = {}) -> Bool
+    {
+        t | *Farbtafel = ego/Maße().
+        id | Kennung = ego/Kennung(beschriftung).
+        z; neu |= ZustandNeu(ego; DateidialogZustand; ego/KennungAus(id; »dateidialog«); /Etwas(DateidialogFreigeben)).
+        wenn neu { z/name = Textwirt/Neu(ego/Wirt()). }
+        wenn *offen ∧ ¬z/war_offen
+        {
+            z/name/Leeren().
+            z/name/AnhängenText(stil/name).
+        }
+        z/war_offen = *offen.
+        erg | Bool = unwahr.
+        breite | D32 = stil/breite.
+        wenn breite <= 0,0 { breite = 760,0. }
+        höhe | D32 = stil/höhe.
+        wenn höhe <= 0,0 { höhe = 380,0. }
+        mit d |= ego/Dialog(beschriftung; offen; { /breite = breite })
+        {
+            e | DateibrowserErgebnis = ego/Dateibrowser(»browser«; ordner; {
+                /quelle = stil/quelle; /filter = stil/filter; /nur_ordner = stil/art == /Ordner; /versteckte = stil/versteckte;
+                /orte = stil/orte; /höhe = /Punkt(höhe)
+            }).
+            ## eine gewählte Datei gibt beim Speichern ihren Namen ins Feld
+            wenn stil/art == /Speichern ∧ e/gewählt/länge > 0 ∧ ¬e/gewählt_ordner
+            {
+                name | Text = Pfad/Dateiname(e/gewählt).
+                wenn name != z/name/AlsText()
+                {
+                    z/name/Leeren().
+                    z/name/AnhängenText(name).
+                }
+            }
+            fertig | Text = »«.
+            wenn e/geöffnet/länge > 0 ∧ stil/art != /Ordner { fertig = e/geöffnet. }
+            mit ego/Zeile({ /breite = /Füllen; /quer = /Mitte; /abstand = 8,0 })
+            {
+                wenn stil/art == /Speichern
+                {
+                    ego/Textblatt(»Name«; { /größe = t/text_sm }; ego/Farbe(/TextSekundär)).
+                    fe | TextfeldErgebnis = ego/Textfeld(»Name##name«; &z/name; { /größe = /Klein; /platzhalter = »Dateiname« }).
+                    wenn fe/bestätigt ∧ z/name/länge > 0
+                    {
+                        fertig = TextFormat(ego; »{}{}{}«; ordner/AlsText(); Trenner(ordner/AlsText()); z/name/AlsText()).
+                    }
+                }
+                sonst { ego/Dehner(). }
+                wenn ego/Knopf(»Abbrechen##abbrechen«; { /art = /Sekundär; /größe = /Klein }) { *offen = unwahr. }
+                weiche stil/art
+                {
+                    /Öffnen =>
+                    {
+                        aus | Bool = e/gewählt/länge == 0 ∨ e/gewählt_ordner.
+                        wenn ego/Knopf(»Öffnen##öffnen«; { /art = /Primär; /größe = /Klein; /deaktiviert = aus })
+                        {
+                            fertig = e/gewählt.
+                        }
+                    }
+                    /Speichern =>
+                    {
+                        wenn ego/Knopf(»Speichern##speichern«; { /art = /Primär; /größe = /Klein; /deaktiviert = z/name/länge == 0 })
+                        {
+                            fertig = TextFormat(ego; »{}{}{}«; ordner/AlsText(); Trenner(ordner/AlsText()); z/name/AlsText()).
+                        }
+                    }
+                    /Ordner =>
+                    {
+                        wenn ego/Knopf(»Wählen##wählen«; { /art = /Primär; /größe = /Klein })
+                        {
+                            fertig = ordner/AlsText().
+                            wenn e/gewählt/länge > 0 ∧ e/gewählt_ordner { fertig = e/gewählt. }
+                        }
+                    }
+                }
+            }
+            wenn fertig/länge > 0
+            {
+                ziel/Leeren().
+                ziel/AnhängenText(fertig).
+                *offen = unwahr.
+                erg = wahr.
+            }
+        }
+        ergo erg.
+    }
+}

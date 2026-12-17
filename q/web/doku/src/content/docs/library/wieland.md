@@ -339,6 +339,56 @@ The runnable example `d/beispiel_wieland_navigation.sss` is a small notes app wi
 document tabs, sidebar, breadcrumbs, popover, menu button, context menu, accordion, skeleton, sheet, command palette
 (`Strg+K`), tour and status bar.
 
+## Data, tables, trees and files
+
+Stage 4 adds components for a lot of data (`daten.sss`, `baum.sss`, `dateien.sss`). The data stays yours: a component
+reports what the user wants (a new sort order, an activated row, nodes to load), and your program sorts and filters.
+Only the rows in view are built, so 100 000 rows cost about as much as one screenful.
+
+```sss fragment
+mit v |= ui/VirtuelleListe(»rows«; 100000; 28,0)
+{
+    für i | v/erste..v/letzte { ui/Text(TextFormat(ui; »Row {}«; i)). }   ## every row exactly 28 points high
+}
+
+wenn ui/Filterleiste(»filter«; felder; masken; &suche) { neu_ordnen = wahr. }
+mit r |= ui/Datenraster(»people«; spalten; sicht/länge; { /auswahl = gewählt; /sortierung = /Etwas(&sortierung) })
+{
+    wenn r/sortiert { neu_ordnen = wahr. }
+    für i | r/erste..r/letzte
+    {
+        r/Zeile(i).
+        r/Bearbeitbar(&namen[sicht[i]]).          ## double click or F2 edits the cell
+        r/ZellText(teams[sicht[i]]).
+    }
+}
+
+mit b |= ui/Baumtabelle(»files«; spalten; knoten; wurzel; { /linien = wahr })
+{
+    für k | b/laden { StarteLaden(k). }          ## clear `lädt` when the children are linked
+    solange b/NächsteZeile() { b/Name(namen[b/knoten]; /Etwas(/Ordner)). b/ZellText(größen[b/knoten]). }
+}
+
+e | DateibrowserErgebnis = ui/Dateibrowser(»files«; &ordner; { /filter = »*.sss;*.md« }).
+wenn ui/Dateidialog(»Save as«; &offen; &ordner; &ziel; { /art = /Speichern; /name = »report.md« }) { Speichere(ziel/AlsText()). }
+```
+
+| Component | What it is | Notes |
+|---|---|---|
+| `VirtuelleListe` | A scrolling list of equally high rows | You build rows `v/erste` to `v/letzte`; spacers stand for the rest. `v/Zeigen(nr)` scrolls the least to show a row |
+| `Tabelle` | Rows and columns with a header | Any components in a cell (`t/Zelle()`, `t/ZellText`). A click on a sortable header changes your `Sortierung` (`absteigend_zuerst` for counts and dates). `wählbar`, `gestreift`, `kompakt`, `schlicht`; with `höhe` the body scrolls under a fixed header. `t/Gruppenzeile(&offen)` folds the rows under it |
+| `Datenraster` | A grid for very many rows | Fixed header, drag a header edge to resize (double click resets), sort, and with `auswahl` (your `[]Bool`) select like a spreadsheet: click, Shift+click, Ctrl+click, a check box column, Ctrl+A, Esc, Space; arrows, Page Up/Down, Home, End move the cursor (Shift extends, Ctrl moves only). Enter or a double click report `aktiviert`; columns with `bearbeitbar` edit in place. Narrow, columns with a `priorität` step aside |
+| `Filterleiste` | Search and filter chips | One bit mask per field (`FilterPasst(maske; wert)`); »Filter« adds a field and opens its values, which stay open while you tick them |
+| `Baumknoten`, `Baumblatt` | A small tree from code | Children are indented and scoped by their parent, so the same name in two folders is fine; click, Enter, Right and Left fold |
+| `Baumtabelle` | A tree with columns | Your nodes (`Baumeintrag`: `eltern`, `erstes_kind`, `nächstes`, `offen`, `gewählt`, `hat_kinder`, `lädt`); only the open part becomes rows, without recursion and stopping on loops. Right opens or goes to the first child, Left closes or goes to the parent, `*` opens all siblings. Children can arrive later (`laden`, a loading row). `BaumSortieren` re-sorts every sibling list stably |
+| `Pfadleiste` | A path as clickable levels | Middle levels move into a »…« menu when narrow. A click on the empty part or Ctrl+L turns it into a text field with the whole path selected; Enter takes it |
+| `Dateibrowser` | A folder view | Folders first, names in natural order (`file2` before `file10`), sort by name, date or size; back, forward, up, path bar, filter field, reload and places. Backspace goes up, Alt+Left/Right through history, F5 reloads, typing jumps to a name. It reads through a `Dateiquelle` (default `LokaleDateien`), only on entering a folder or reloading |
+| `Dateidialog` | Open, save or choose a folder | The browser in a modal dialog with a footer; returns `wahr` once with the full path |
+
+The runnable example `d/beispiel_wieland_daten.sss` shows a data grid over 10 000 people with a filter bar, a table
+with group rows, a tree table of 2 000 nodes with a folder that loads later, and a file browser with open and save
+dialogs; the gallery shows every component on its »Daten« page.
+
 ## The app shell
 
 `WielandAnwendung` connects the core with a `Fenster` and a `Grafikeinheit` and runs the whole loop. On Windows it

@@ -1,14 +1,16 @@
-## Beispielprogramm: std/wieland — die Galerie der Ausbaustufen 2 und 3
+## Beispielprogramm: std/wieland — die Galerie der Ausbaustufen 2 bis 4
 ## Aufruf: e/sss d/beispiel_wieland_galerie.sss
 ## Nativ:  e/sss --backend x64 -o e/beispiel_wieland_galerie.exe d/beispiel_wieland_galerie.sss
 ##
-## Fünf Register zeigen alle Komponenten der Ausbaustufen 2 und 3, jede mit dem Wert darunter, den sie gerade meldet:
+## Sechs Register zeigen alle Komponenten der Ausbaustufen 2 bis 4, jede mit dem Wert darunter, den sie gerade meldet:
 ##   »Eingaben«  Textbereich, Zahlenfeld, Währungsfeld, Schlagwortfeld, Einmalcode
 ##   »Auswahl«   Kombifeld, Mehrfachauswahl, Datums-, Zeitraum-, Zeit-, Farb- und Emojiwähler
 ##   »Regler«    Drehregler, Fader, Bewertung, Kürzelrekorder, Ablagefläche (Dateien aufs Fenster ziehen)
 ##   »Navigation«     Brotkrumen, Dokumentregister, Werkzeugleiste, Seitenleiste und Statusleiste in einer Karte
 ##   »Einblendungen«  Menüknopf, Kontextmenü, Aufklappfenster, Schublade, Klappbereich, Akkordeon, Skelett,
 ##                    Befehlspalette (auch Strg+K) und Tour
+##   »Daten«          Virtuelle Liste, Tabelle mit Gruppenzeile, Filterleiste über einem Datenraster, Baum, Baumtabelle,
+##                    Pfadleiste und Dateidialog
 ## Über allem steht eine Menüleiste (F10 setzt die Tastatur darauf).
 ## Das Register »Einstellungen« wechselt zwischen Hell und Dunkel. Fenster gibt es unter Windows und unter Linux mit X11.
 
@@ -17,7 +19,7 @@
 ##* Alles, was die Galerie sich merkt; die Komponenten ändern es direkt
 Galerie || schablone
 {
-    ## Register: 0 Eingaben, 1 Auswahl, 2 Regler, 3 Navigation, 4 Einblendungen, 5 Einstellungen
+    ## Register: 0 Eingaben, 1 Auswahl, 2 Regler, 3 Navigation, 4 Einblendungen, 5 Daten, 6 Einstellungen
     seite | G32.
     modus | G32.
 
@@ -61,7 +63,29 @@ Galerie || schablone
     aktion | Textwirt.
     filter, nur_offene, schublade, palette, erweitert | Bool.
     akkordeon, tour | G32.
+
+    ## Daten
+    listen_wahl | G64.
+    tabellen_sortierung, raster_sortierung | Sortierung.
+    tabellen_wahl | G32.
+    gruppe_offen | Bool.
+    personen | Liste[Textwirt].
+    sicht | Liste[N64].
+    auswahl | [PERSONEN]Bool.
+    masken | [1]N64.
+    suche | Textwirt.
+    baum_src, baum_doku | Bool.
+    baum_datei | G32.
+    knoten | [6]Baumeintrag.
+    pfad_leiste | Textwirt.
+    dialog | Bool.
+    ordner, ziel | Textwirt.
+    daten_meldung | Textwirt.
 }
+
+## So viele Personen hat das Datenraster der Galerie
+PERSONEN || 500.
+TEAMS || 3.
 
 impl Galerie
 {
@@ -93,6 +117,35 @@ impl Galerie
         g/aktion = Textwirt/Neu().
         g/akkordeon = 0.
         g/tour = -1.
+        g/listen_wahl = -1.
+        g/tabellen_wahl = -1.
+        g/gruppe_offen = wahr.
+        g/baum_src = wahr.
+        g/baum_datei = -1.
+        g/personen = Liste[Textwirt]/Neu().
+        g/sicht = Liste[N64]/Neu().
+        vornamen | [6]Text = { »Ada«; »Grace«; »Linus«; »Barbara«; »Edsger«; »Margaret« }.
+        für i | 0..PERSONEN
+        {
+            n | Textwirt = Textwirt/Neu().
+            n/FormatiereIn(»{} {}«; vornamen[N64(i) % 6]; i).
+            g/personen/Anhängen(n).
+        }
+        g/suche = Textwirt/Neu().
+        ## ein kleiner Baum: projekt (src: haupt.sss, fenster.sss), doku (lies.md)
+        g/knoten[0] = { /eltern = -1; /erstes_kind = 1; /nächstes = 4; /offen = wahr }.
+        g/knoten[1] = { /eltern = 0; /erstes_kind = 2; /nächstes = -1; /offen = wahr }.
+        g/knoten[2] = { /eltern = 1; /erstes_kind = -1; /nächstes = 3 }.
+        g/knoten[3] = { /eltern = 1; /erstes_kind = -1; /nächstes = -1 }.
+        g/knoten[4] = { /eltern = -1; /erstes_kind = 5; /nächstes = -1 }.
+        g/knoten[5] = { /eltern = 4; /erstes_kind = -1; /nächstes = -1 }.
+        g/pfad_leiste = Textwirt/Neu().
+        g/pfad_leiste/AnhängenText(»C:/Benutzer/ada/Projekte/wieland/galerie«).
+        ordner; fehler |= Arbeitsverzeichnis().
+        wenn fehler/IstNio() { ordner/AnhängenText(».«). }
+        g/ordner = ordner.
+        g/ziel = Textwirt/Neu().
+        g/daten_meldung = Textwirt/Neu().
         ergo g.
     }
 
@@ -108,6 +161,14 @@ impl Galerie
         ego/tab_meldung/Freigeben().
         ego/werkzeug/Freigeben().
         ego/aktion/Freigeben().
+        für i | 0..ego/personen/länge { ego/personen[N64(i)]/Freigeben(). }
+        ego/personen/Freigeben().
+        ego/sicht/Freigeben().
+        ego/suche/Freigeben().
+        ego/pfad_leiste/Freigeben().
+        ego/ordner/Freigeben().
+        ego/ziel/Freigeben().
+        ego/daten_meldung/Freigeben().
     }
 }
 
@@ -338,6 +399,192 @@ NavigationSeite || (ui | *Wieland; g | *Galerie)
     }
 }
 
+##* Die Komponenten der Ausbaustufe 4; die Höhen sind fest, weil die Seite selbst blättert
+DatenSeite || (ui | *Wieland; g | *Galerie)
+{
+    Titel(ui; »Virtuelle Liste (100 000 Zeilen, nur die sichtbaren entstehen)«).
+    mit ui/Karte({ /breite = /Punkt(420,0); /innenabstand = 4,0 })
+    {
+        mit v |= ui/VirtuelleListe(»zeilen«; 100000; 28,0; { /höhe = /Punkt(140,0) })
+        {
+            für i | v/erste..v/letzte
+            {
+                id | Kennung = KennungNr(v/kennung; i).
+                gewählt | Bool = G64(i) == g/listen_wahl.
+                füllung | Farbe = {}.
+                wenn gewählt { füllung = ui/Farbe(/AkzentLeise). }
+                mit ui/Zeile({ /breite = /Füllen; /höhe = /Punkt(28,0); /quer = /Mitte; /innen = { /anfang = 10,0 };
+                               /kennung = id; /interaktiv = wahr; /dekor = { /füllung = füllung; /radius = 6,0 } })
+                {
+                    ui/Text(TextFormat(ui; »Zeile {}«; i)).
+                }
+                wenn ui/Interagiere(id)/geklickt { g/listen_wahl = G64(i). }
+            }
+        }
+    }
+    ui/Nebentext(TextFormat(ui; »Gewählt: {}«; g/listen_wahl)).
+
+    Titel(ui; »Tabelle mit Gruppenzeile, sortierbar und wählbar«).
+    tspalten | [3]Tabellenspalte = {
+        { /titel = »Name«; /sortierbar = wahr };
+        { /titel = »Zustand«; /breite = /Punkt(110,0) };
+        { /titel = »Betrag«; /breite = /Punkt(90,0); /ausrichtung = /Ende; /sortierbar = wahr; /absteigend_zuerst = wahr }
+    }.
+    namen | [3]Text = { »Rechnung 17«; »Rechnung 4«; »Gutschrift 9« }.
+    beträge | [3]G32 = { 120; 75; -30 }.
+    reihe | [3]N64 = { 0; 1; 2 }.
+    ## die Tabelle sortiert nicht selbst: hier nach der Sortierung des Programms (drei Zeilen, einfach getauscht)
+    für a | 0..3
+    {
+        für b | 0..2
+        {
+            x | N64 = reihe[N64(b)].
+            y | N64 = reihe[N64(b) + 1].
+            v | G32 = 0.
+            wenn g/tabellen_sortierung/spalte == 0 { v = NatürlichVergleichen(namen[x]; namen[y]). }
+            wenn g/tabellen_sortierung/spalte == 2 { v = beträge[x] - beträge[y]. }
+            wenn g/tabellen_sortierung/absteigend { v = -v. }
+            wenn v > 0
+            {
+                reihe[N64(b)] = y.
+                reihe[N64(b) + 1] = x.
+            }
+        }
+    }
+    mit ui/Spalte({ /breite = /Punkt(420,0) })
+    {
+        mit t |= ui/Tabelle(»rechnungen«; tspalten; { /sortierung = /Etwas(&g/tabellen_sortierung); /wählbar = wahr; /gestreift = wahr })
+        {
+            t/Gruppenzeile(&g/gruppe_offen).
+            t/ZellText(»Dezember«).
+            t/ZellText(»«).
+            t/ZellText(»165 €«).
+            wenn g/gruppe_offen
+            {
+                für n | 0..3
+                {
+                    i | N64 = reihe[N64(n)].
+                    wenn t/Zeile({ /gewählt = g/tabellen_wahl == G32(i) }) { g/tabellen_wahl = G32(i). }
+                    t/ZellText(namen[i]).
+                    t/Zelle().
+                    art | Abzeichenart = /Erfolg.
+                    wenn beträge[i] < 0 { art = /Warnung. }
+                    ui/Abzeichen(»gebucht«; art).
+                    t/ZellText(TextFormat(ui; »{} €«; beträge[i])).
+                }
+            }
+        }
+    }
+    gewählt | Text = »keine«.
+    wenn g/tabellen_wahl >= 0 { gewählt = namen[N64(g/tabellen_wahl)]. }
+    ui/Nebentext(TextFormat(ui; »Gewählt: {}; sortiert nach Spalte {}«; gewählt; g/tabellen_sortierung/spalte)).
+
+    Titel(ui; »Filterleiste und Datenraster (Doppelklick oder F2 bearbeitet einen Namen)«).
+    teams | [3]Text = { »Design«; »Technik«; »Vertrieb« }.
+    felder | [1]Filterfeld = { { /name = »Team«; /werte = teams; /symbol = /Etwas(/Benutzergruppe) } }.
+    neu | Bool = g/sicht/länge == 0 ∧ g/suche/länge == 0 ∧ g/masken[0] == 0.
+    wenn ui/Filterleiste(»filter«; felder; g/masken; &g/suche; { /platzhalter = »Namen suchen …« }) { neu = wahr. }
+    rspalten | [3]Rasterspalte = {
+        { /titel = »Name«; /breite = 200,0; /sortierbar = wahr; /bearbeitbar = wahr };
+        { /titel = »Team«; /breite = 110,0; /priorität = 1 };
+        { /titel = »Nummer«; /breite = 90,0; /ausrichtung = /Ende; /sortierbar = wahr }
+    }.
+    wenn neu { GalerieOrdnen(g). }
+    mit ui/Spalte({ /breite = /Punkt(480,0); /höhe = /Punkt(240,0) })
+    {
+        mit r |= ui/Datenraster(»personen«; rspalten; g/sicht/länge; {
+            /auswahl = g/auswahl; /sortierung = /Etwas(&g/raster_sortierung); /gestreift = wahr
+        })
+        {
+            für i | r/erste..r/letzte
+            {
+                p | N64 = g/sicht[i].
+                r/Zeile(i).
+                r/Bearbeitbar(&g/personen[p]).
+                r/ZellText(teams[p % TEAMS]).
+                r/ZellText(TextFormat(ui; »{}«; p)).
+            }
+            wenn r/sortiert { GalerieOrdnen(g). }
+            wenn r/aktiviert >= 0 { Melde(&g/daten_meldung; g/personen[g/sicht[N64(r/aktiviert)]]/AlsText()). }
+        }
+    }
+    zahl | N64 = 0.
+    für i | 0..g/sicht/länge { wenn g/auswahl[N64(i)] { zahl += 1. } }
+    ui/Nebentext(TextFormat(ui; »{} Zeilen passen, {} gewählt; aktiviert: {}«; g/sicht/länge; zahl; g/daten_meldung/AlsText())).
+
+    Titel(ui; »Baum und Baumtabelle«).
+    mit ui/Zeile({ /abstand = 12,0; /quer = /Anfang })
+    {
+        mit ui/Karte({ /breite = /Punkt(220,0); /innenabstand = 6,0 })
+        {
+            mit k |= ui/Baumknoten(»src«; &g/baum_src; { /symbol = /Etwas(/Ordner) })
+            {
+                wenn ui/Baumblatt(»haupt.sss«; { /symbol = /Etwas(/Code); /gewählt = g/baum_datei == 0 }) { g/baum_datei = 0. }
+                wenn ui/Baumblatt(»fenster.sss«; { /symbol = /Etwas(/Code); /gewählt = g/baum_datei == 1 }) { g/baum_datei = 1. }
+            }
+            mit k |= ui/Baumknoten(»doku«; &g/baum_doku; { /symbol = /Etwas(/Ordner) })
+            {
+                wenn ui/Baumblatt(»lies.md«; { /symbol = /Etwas(/Textdatei); /gewählt = g/baum_datei == 2 }) { g/baum_datei = 2. }
+            }
+        }
+        knotennamen | [6]Text = { »projekt«; »src«; »haupt.sss«; »fenster.sss«; »doku«; »lies.md« }.
+        bspalten | [2]Rasterspalte = { { /titel = »Name«; /breite = 200,0 }; { /titel = »Art«; /breite = 80,0 } }.
+        mit ui/Spalte({ /breite = /Punkt(300,0); /höhe = /Punkt(200,0) })
+        {
+            mit b |= ui/Baumtabelle(»baumtabelle«; bspalten; g/knoten; 0; { /linien = wahr })
+            {
+                solange b/NächsteZeile()
+                {
+                    e | *Baumeintrag = &g/knoten[N64(b/knoten)].
+                    s | SymbolArt = /Textdatei.
+                    wenn IstOrdner(e) { s = /Ordner. }
+                    b/Name(knotennamen[N64(b/knoten)]; /Etwas(s)).
+                    wenn IstOrdner(e) { b/ZellText(»Ordner«). } sonst { b/ZellText(»Datei«). }
+                }
+                wenn b/aktiviert >= 0 { Melde(&g/daten_meldung; knotennamen[N64(b/aktiviert)]). }
+            }
+        }
+    }
+    ui/Nebentext(TextFormat(ui; »Baum: Blatt {} gewählt«; g/baum_datei)).
+
+    Titel(ui; »Pfadleiste (ein Klick ins Leere oder Strg+L bearbeitet den Pfad)«).
+    mit ui/Spalte({ /breite = /Punkt(420,0) })
+    {
+        ui/Pfadleiste(»pfad«; &g/pfad_leiste).
+    }
+    ui/Nebentext(TextFormat(ui; »Pfad: {}«; g/pfad_leiste/AlsText())).
+
+    Titel(ui; »Dateidialog«).
+    wenn ui/Knopf(»Öffnen …«; { /symbol = /Etwas(/OrdnerOffen) }) { g/dialog = wahr. }
+    ui/Nebentext(TextFormat(ui; »Gewählt: {}«; g/ziel/AlsText())).
+}
+
+##* Filtert und sortiert die Personen der Galerie (500 Zeilen: einfaches Einfügen genügt)
+GalerieOrdnen || (g | *Galerie)
+{
+    g/sicht/länge = 0.
+    für i | 0..PERSONEN
+    {
+        p | N64 = N64(i).
+        wenn ¬FilterPasst(g/masken[0]; p % TEAMS) { weiter. }
+        wenn g/suche/länge > 0 ∧ ¬g/personen[p]/AlsText()/EnthältOhneGroß(g/suche/AlsText()) { weiter. }
+        ## einfügen nach der Sortierung
+        stelle | N64 = g/sicht/länge.
+        solange stelle > 0 ∧ PersonVergleichen(g; g/sicht[stelle - 1]; p) > 0 { stelle -= 1. }
+        g/sicht/Einfügen(stelle; p).
+    }
+    für i | 0..PERSONEN { g/auswahl[N64(i)] = unwahr. }
+}
+
+PersonVergleichen || (g | *Galerie; a | N64; b | N64) -> G32
+{
+    v | G32 = 0.
+    wenn g/raster_sortierung/spalte == 0 { v = NatürlichVergleichen(g/personen[a]/AlsText(); g/personen[b]/AlsText()). }
+    wenn g/raster_sortierung/spalte == 2 { v = G32(a) - G32(b). }
+    wenn g/raster_sortierung/absteigend { v = -v. }
+    ergo v.
+}
+
 EinblendungenSeite || (ui | *Wieland; g | *Galerie)
 {
     Titel(ui; »Menüknopf, Aufklappfenster, Schublade, Befehlspalette und Tour«).
@@ -408,6 +655,7 @@ EinblendungenSeite || (ui | *Wieland; g | *Galerie)
 Überlagerungen || (ui | *Wieland; g | *Galerie)
 {
     wenn ui/NimmKürzel({ /taste = /K; /strg = wahr }) { g/palette = wahr. }
+    ui/Dateidialog(»Öffnen##galerie«; &g/dialog; &g/ordner; &g/ziel).
     befehle | [4]Befehl = {
         { /titel = »Zu den Einblendungen«; /symbol = /Etwas(/Ebenen); /gruppe = »Gehe zu« };
         { /titel = »Zur Navigation«; /symbol = /Etwas(/Kompass); /gruppe = »Gehe zu« };
@@ -439,7 +687,7 @@ EinblendungenSeite || (ui | *Wieland; g | *Galerie)
 
 Bauen || (ui | *Wieland; g | *Galerie)
 {
-    seiten | [6]Text = { »Eingaben«; »Auswahl«; »Regler«; »Navigation«; »Einblendungen«; »Einstellungen« }.
+    seiten | [7]Text = { »Eingaben«; »Auswahl«; »Regler«; »Navigation«; »Einblendungen«; »Daten«; »Einstellungen« }.
     mit ui/Spalte({ /breite = /Füllen; /höhe = /Füllen; /quer = /Dehnen })
     {
         mit l |= ui/Menüleiste(»hauptmenü«)
@@ -450,7 +698,7 @@ Bauen || (ui | *Wieland; g | *Galerie)
             }
             mit m |= l/Menü(»Ansicht«)
             {
-                für i | 0..6
+                für i | 0..7
                 {
                     wenn m/Eintrag(seiten[N64(i)]; { /angehakt = g/seite == G32(i) }) { g/seite = G32(i). }
                 }
@@ -471,7 +719,8 @@ Bauen || (ui | *Wieland; g | *Galerie)
                 wenn g/seite == 2 { ReglerSeite(ui; g). }
                 wenn g/seite == 3 { NavigationSeite(ui; g). }
                 wenn g/seite == 4 { EinblendungenSeite(ui; g). }
-                wenn g/seite == 5 { EinstellungenSeite(ui; g). }
+                wenn g/seite == 5 { DatenSeite(ui; g). }
+                wenn g/seite == 6 { EinstellungenSeite(ui; g). }
             }
         }
     }

@@ -1,0 +1,298 @@
+## Prüfprogramm (t/stdlib_prüfungen.c): std/wieland, Ausbaustufe 4 (sss-nlc.11)
+## Daten: virtuelle Liste und Tabelle ohne Fenster (das Datenraster prüft wieland_raster.sss).
+
+#lade "std/wieland.sss"
+#lade "std/grafik/software.sss"
+
+## ---------------------------------------------------------------------------
+## Hilfen
+## ---------------------------------------------------------------------------
+
+##* Eine Prüfung, deren Ausdruck in jedem Modus ausgewertet wird (annahme(…) entfällt in »schnell« samt Aufruf)
+Soll || (b | Bool)
+{
+    annahme(b).
+}
+
+Fläche || (ui | *Wieland; id | Kennung) -> Rechteck
+{
+    weiche ui/Vorbild(id)
+    {
+        /Etwas(r) => { ergo r. }
+        /Nichts => { ergo {}. }
+    }
+    unerreichbar.
+}
+
+##* Ob die Kennung im vorigen Einzelbild als Fläche mit Kennung aufgebaut wurde
+Da || (ui | *Wieland; id | Kennung) -> Bool
+{
+    weiche ui/rechtecke/Hole(id)
+    {
+        /Etwas(e) => { ergo e/zuletzt == ui/einzelbild. }
+        /Nichts => { ergo unwahr. }
+    }
+    unerreichbar.
+}
+
+KlickBei || (ui | *Wieland; x | D32; y | D32)
+{
+    ui/MausBewegt(x; y).
+    ui/MausTaste(/Links; wahr; x; y).
+    ui/MausTaste(/Links; unwahr; x; y).
+}
+
+KlickAuf || (ui | *Wieland; r | Rechteck)
+{
+    KlickBei(ui; r/x + r/breite * 0,5; r/y + r/höhe * 0,5).
+}
+
+Drücke || (ui | *Wieland; t | Taste; strg | Bool = unwahr; umschalt | Bool = unwahr)
+{
+    ui/TasteGedrückt({ /taste = t; /strg = strg; /umschalt = umschalt }).
+    ui/TasteLosgelassen({ /taste = t }).
+}
+
+##* Hält eine Zusatztaste für den nächsten Klick
+Halte || (ui | *Wieland; strg | Bool; umschalt | Bool)
+{
+    ui/TasteGedrückt({ /taste = /Strg; /strg = strg; /umschalt = umschalt }).
+}
+
+Lasse || (ui | *Wieland)
+{
+    ui/TasteLosgelassen({ /taste = /Strg }).
+}
+
+Tippe || (ui | *Wieland; text | Text)
+{
+    für i | 0..text/länge { ui/TextEingabe(Zeichen(text/daten[N64(i)])). }
+}
+
+## ---------------------------------------------------------------------------
+## Virtuelle Liste
+## ---------------------------------------------------------------------------
+
+Listenwerte || schablone
+{
+    anzahl | N64.
+    erste, letzte | N64.
+    zeigen | N64.
+}
+
+ListenBild || (ui | *Wieland; w | *Listenwerte)
+{
+    mit ui/Einzelbild(300,0; 200,0; 1,0; 0,016)
+    {
+        mit ui/Spalte({ /breite = /Füllen; /höhe = /Füllen })
+        {
+            mit v |= ui/VirtuelleListe(»liste«; w/anzahl; 20,0; { /höhe = /Punkt(100,0) })
+            {
+                w/erste = v/erste.
+                w/letzte = v/letzte.
+                für i | v/erste..v/letzte
+                {
+                    ui/Blatt({ /breite = /Füllen; /höhe = /Punkt(20,0); /kennung = KennungNr(v/kennung; i) }).
+                }
+                wenn w/zeigen > 0
+                {
+                    v/Zeigen(w/zeigen).
+                    w/zeigen = 0.
+                }
+            }
+        }
+    }
+}
+
+ListePrüfen || (ui | *Wieland)
+{
+    w | Listenwerte = { /anzahl = 100000 }.
+    ListenBild(ui; &w).
+    ListenBild(ui; &w).
+    ## 100 Punkte hoch, 20 je Zeile: die Zeilen 0 bis 4
+    Soll(w/erste == 0).
+    Soll(w/letzte == 5).
+    id | Kennung = ui/Kennung(»liste«).
+    l | Rechteck = Fläche(ui; id).
+    Soll(l/höhe == 100,0).
+    z3 | Rechteck = Fläche(ui; KennungNr(id; 3)).
+    Soll(z3/y == l/y + 60,0).
+    ## blättern: Versatz 500 beginnt bei Zeile 25
+    ui/BlätterZu(id; 500,0).
+    ListenBild(ui; &w).
+    ListenBild(ui; &w).
+    Soll(w/erste == 25).
+    Soll(w/letzte == 30).
+    z26 | Rechteck = Fläche(ui; KennungNr(id; 26)).
+    Soll(z26/y == l/y + 20,0).
+    s | *Blätterzustand = Zustand(ui; Blätterzustand; id).
+    Soll(s/max == 100000,0 * 20,0 - 100,0).
+    ## das Mausrad blättert auch hier
+    ui/MausBewegt(l/x + 10,0; l/y + 10,0).
+    ui/MausRad(0,0; -1,0).
+    ListenBild(ui; &w).
+    ListenBild(ui; &w).
+    Soll(w/erste == 27).
+    Soll(w/letzte == 33).
+    ## Zeigen mit der kleinsten Bewegung: nach unten bis zur Zeile 99, sie steht ganz unten
+    w/zeigen = 99.
+    ListenBild(ui; &w).
+    ListenBild(ui; &w).
+    ListenBild(ui; &w).
+    Soll(Abs(s/y - 1900,0) < 0,01).
+    Soll(w/letzte == 100).
+    ## weniger Zeilen, als der Versatz zeigt: der Versatz rückt im selben Einzelbild zurück
+    w/anzahl = 3.
+    ListenBild(ui; &w).
+    Soll(w/erste == 0).
+    Soll(w/letzte == 3).
+    w/anzahl = 0.
+    ListenBild(ui; &w).
+    Soll(w/letzte == 0).
+}
+
+## ---------------------------------------------------------------------------
+## Tabelle
+## ---------------------------------------------------------------------------
+
+Tabellenwerte || schablone
+{
+    sortierung | Sortierung.
+    gewählt | G32.
+    gruppe_offen | Bool.
+    geklappt | Bool.
+    sortiert | Bool.
+    zeigen | G32.
+}
+
+TabellenBild || (ui | *Wieland; w | *Tabellenwerte)
+{
+    spalten | [3]Tabellenspalte = {
+        { /titel = »Name«; /sortierbar = wahr };
+        { /titel = »Zustand«; /breite = /Punkt(90,0) };
+        { /titel = »Betrag«; /breite = /Punkt(80,0); /ausrichtung = /Ende; /sortierbar = wahr; /absteigend_zuerst = wahr }
+    }.
+    namen | [4]Text = { »Ada«; »Grace«; »Linus«; »Barbara« }.
+    w/geklappt = unwahr.
+    w/sortiert = unwahr.
+    mit ui/Einzelbild(400,0; 300,0; 1,0; 0,016)
+    {
+        mit ui/Spalte({ /breite = /Füllen; /höhe = /Füllen })
+        {
+            mit t |= ui/Tabelle(»tabelle«; spalten; {
+                /sortierung = /Etwas(&w/sortierung); /wählbar = wahr; /gestreift = wahr; /höhe = /Punkt(150,0)
+            })
+            {
+                w/sortiert = t/sortiert.
+                wenn t/Gruppenzeile(&w/gruppe_offen) { w/geklappt = wahr. }
+                t/ZellText(»Team«).
+                t/ZellText(»«).
+                t/ZellText(»4«).
+                wenn w/gruppe_offen
+                {
+                    für i | 0..4
+                    {
+                        wenn t/Zeile({ /gewählt = w/gewählt == G32(i) }) { w/gewählt = G32(i). }
+                        t/ZellText(namen[N64(i)]).
+                        t/Zelle().
+                        ui/Abzeichen(»aktiv«; /Erfolg).
+                        t/ZellText(TextFormat(ui; »{} €«; i * 10)).
+                    }
+                }
+                wenn w/zeigen >= 0
+                {
+                    t/ZeileZeigen(N64(w/zeigen)).
+                    w/zeigen = -1.
+                }
+            }
+        }
+    }
+}
+
+TabellePrüfen || (ui | *Wieland)
+{
+    w | Tabellenwerte = { /gewählt = -1; /gruppe_offen = wahr; /zeigen = -1 }.
+    TabellenBild(ui; &w).
+    TabellenBild(ui; &w).
+    id | Kennung = ui/Kennung(»tabelle«).
+    körper | Kennung = ui/KennungAus(id; »körper«).
+    ## die Spalten stehen in Kopf und Zeilen gleich: Betrag 80 Punkte am Ende
+    z0 | Rechteck = Fläche(ui; KennungNr(körper; 0)).
+    Soll(z0/breite > 300,0).
+    Soll(z0/höhe == 40,0).
+    ## ein Klick wählt eine Zeile (der Körper ist 113 Punkte hoch: Zeile 2 ist nur angeschnitten)
+    KlickAuf(ui; Fläche(ui; KennungNr(körper; 1))).
+    TabellenBild(ui; &w).
+    Soll(w/gewählt == 1).
+    ## Eingabetaste wählt die fokussierte Zeile
+    ui/FordereFokus(KennungNr(körper; 0)).
+    Drücke(ui; /Eingabe).
+    TabellenBild(ui; &w).
+    Soll(w/gewählt == 0).
+    ## Sortieren: erster Klick auf »Name« aufsteigend, zweiter absteigend; »Betrag« beginnt absteigend
+    kopf0 | Kennung = ui/KennungAus(körper; »kopf0«).
+    KlickAuf(ui; Fläche(ui; kopf0)).
+    TabellenBild(ui; &w).
+    Soll(w/sortiert).
+    Soll(w/sortierung/spalte == 0 ∧ ¬w/sortierung/absteigend).
+    KlickAuf(ui; Fläche(ui; kopf0)).
+    TabellenBild(ui; &w).
+    Soll(w/sortierung/absteigend).
+    KlickAuf(ui; Fläche(ui; ui/KennungAus(körper; »kopf2«))).
+    TabellenBild(ui; &w).
+    Soll(w/sortierung/spalte == 2 ∧ w/sortierung/absteigend).
+    ## ein nicht sortierbarer Kopf tut nichts
+    KlickAuf(ui; Fläche(ui; ui/KennungAus(körper; »kopf1«))).
+    TabellenBild(ui; &w).
+    Soll(¬w/sortiert ∧ w/sortierung/spalte == 2).
+    ## der Körper blättert unter dem Kopf: die letzte Zeile ganz zeigen
+    TabellenBild(ui; &w).
+    w/zeigen = 3.
+    TabellenBild(ui; &w).
+    TabellenBild(ui; &w).
+    TabellenBild(ui; &w).
+    k | Rechteck = Fläche(ui; körper).
+    z3 | Rechteck = Fläche(ui; KennungNr(körper; 3)).
+    Soll(z3/y + z3/höhe <= k/y + k/höhe + 0,5).
+    Soll(Zustand(ui; Blätterzustand; körper)/y > 0,0).
+    ## die Gruppenzeile klappt mit Klick, Links und Rechts
+    gid | Kennung = KennungNr(ui/KennungAus(körper; »gruppe«); 0).
+    ui/BlätterZu(körper; 0,0).
+    TabellenBild(ui; &w).
+    TabellenBild(ui; &w).
+    KlickAuf(ui; Fläche(ui; gid)).
+    TabellenBild(ui; &w).
+    Soll(w/geklappt ∧ ¬w/gruppe_offen).
+    TabellenBild(ui; &w).
+    Soll(¬Da(ui; KennungNr(körper; 0))).
+    ui/FordereFokus(gid).
+    Drücke(ui; /Rechts).
+    TabellenBild(ui; &w).
+    Soll(w/gruppe_offen).
+    Drücke(ui; /Links).
+    TabellenBild(ui; &w).
+    Soll(¬w/gruppe_offen).
+    Drücke(ui; /Leertaste).
+    TabellenBild(ui; &w).
+    Soll(w/gruppe_offen).
+}
+
+Ausführen || () -> G32
+{
+    einheit | Softwaregrafikeinheit = Softwaregrafikeinheit/Neu().
+    final einheit/Freigeben().
+    satz; f |= Schriftsatz/Neu(&einheit).
+    annahme(f == /KeinFehler).
+    final satz/Freigeben().
+    satz/seitengröße = 64.
+    ui; g |= Wieland/Neu().
+    annahme(g == /KeinFehler).
+    final ui/Freigeben().
+    ui/SetzeSchriften(&satz).
+    ui/palette/SetzeReduzierteBewegung(wahr).
+
+    ListePrüfen(&ui).
+    TabellePrüfen(&ui).
+    #ausgabe 1618
+    ergo 0.
+}

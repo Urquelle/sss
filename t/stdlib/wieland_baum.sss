@@ -1,0 +1,402 @@
+## Prüfprogramm (t/stdlib_prüfungen.c): std/wieland, Ausbaustufe 4 (sss-nlc.11)
+## Bäume ohne Fenster: Baumknoten und Baumblatt, Baumtabelle (offene Teile als Zeilen, Tastatur, Winkel, Auswahl in den
+## Knoten, Nachladen) und BaumSortieren; dazu die Filterleiste.
+
+#lade "std/wieland.sss"
+#lade "std/grafik/software.sss"
+
+## ---------------------------------------------------------------------------
+## Hilfen
+## ---------------------------------------------------------------------------
+
+##* Eine Prüfung, deren Ausdruck in jedem Modus ausgewertet wird (annahme(…) entfällt in »schnell« samt Aufruf)
+Soll || (b | Bool)
+{
+    annahme(b).
+}
+
+Fläche || (ui | *Wieland; id | Kennung) -> Rechteck
+{
+    weiche ui/Vorbild(id)
+    {
+        /Etwas(r) => { ergo r. }
+        /Nichts => { ergo {}. }
+    }
+    unerreichbar.
+}
+
+##* Ob die Kennung im vorigen Einzelbild als Fläche mit Kennung aufgebaut wurde
+Da || (ui | *Wieland; id | Kennung) -> Bool
+{
+    weiche ui/rechtecke/Hole(id)
+    {
+        /Etwas(e) => { ergo e/zuletzt == ui/einzelbild. }
+        /Nichts => { ergo unwahr. }
+    }
+    unerreichbar.
+}
+
+KlickAuf || (ui | *Wieland; r | Rechteck)
+{
+    x | D32 = r/x + r/breite * 0,5.
+    y | D32 = r/y + r/höhe * 0,5.
+    ui/MausBewegt(x; y).
+    ui/MausTaste(/Links; wahr; x; y).
+    ui/MausTaste(/Links; unwahr; x; y).
+}
+
+Drücke || (ui | *Wieland; t | Taste; strg | Bool = unwahr; umschalt | Bool = unwahr)
+{
+    ui/TasteGedrückt({ /taste = t; /strg = strg; /umschalt = umschalt }).
+    ui/TasteLosgelassen({ /taste = t }).
+}
+
+## ---------------------------------------------------------------------------
+## Baumknoten und Baumblatt
+## ---------------------------------------------------------------------------
+
+Baumwerte || schablone
+{
+    src, lib, doku | Bool.
+    datei | G32.
+    geklickt | Bool.
+}
+
+BaumBild || (ui | *Wieland; w | *Baumwerte)
+{
+    w/geklickt = unwahr.
+    mit ui/Einzelbild(300,0; 300,0; 1,0; 0,016)
+    {
+        mit ui/Spalte({ /breite = /Füllen; /höhe = /Füllen })
+        {
+            mit k |= ui/Baumknoten(»src«; &w/src; { /symbol = /Etwas(/Ordner) })
+            {
+                wenn ui/Baumblatt(»main.sss«; { /gewählt = w/datei == 1 }) { w/datei = 1. }
+                mit l |= ui/Baumknoten(»lib«; &w/lib)
+                {
+                    wenn ui/Baumblatt(»main.sss«; { /gewählt = w/datei == 2 }) { w/datei = 2. }
+                }
+            }
+            w/geklickt = ui/BaumGeklickt().
+            mit d |= ui/Baumknoten(»doku«; &w/doku)
+            {
+                ui/Baumblatt(»lies.md«).
+            }
+        }
+    }
+}
+
+BaumPrüfen || (ui | *Wieland)
+{
+    w | Baumwerte = { /src = wahr }.
+    BaumBild(ui; &w).
+    BaumBild(ui; &w).
+    src | Kennung = ui/Kennung(»src«).
+    ## die Kinder liegen im Kennungsbereich des Knotens und sind eingerückt
+    ui/SchiebeKennung(»src«).
+    main | Kennung = ui/Kennung(»main.sss«).
+    lib | Kennung = ui/Kennung(»lib«).
+    ui/PopKennung().
+    Soll(Da(ui; main) ∧ Da(ui; lib)).
+    Soll(Fläche(ui; main)/x == Fläche(ui; src)/x + 18,0).
+    ## Klick auf ein Blatt wählt es
+    KlickAuf(ui; Fläche(ui; main)).
+    BaumBild(ui; &w).
+    Soll(w/datei == 1).
+    ## Klick auf einen Knoten klappt ihn auf, BaumGeklickt meldet es; gleiche Namen in zwei Ordnern stören nicht
+    KlickAuf(ui; Fläche(ui; lib)).
+    BaumBild(ui; &w).
+    Soll(w/lib).
+    BaumBild(ui; &w).
+    ui/SchiebeKennung(»src«).
+    ui/SchiebeKennung(»lib«).
+    main2 | Kennung = ui/Kennung(»main.sss«).
+    ui/PopKennung().
+    ui/PopKennung().
+    Soll(main2 != main ∧ Da(ui; main2)).
+    Soll(Fläche(ui; main2)/x == Fläche(ui; src)/x + 36,0).
+    KlickAuf(ui; Fläche(ui; src)).
+    BaumBild(ui; &w).
+    Soll(¬w/src ∧ w/geklickt).
+    BaumBild(ui; &w).
+    Soll(¬Da(ui; main) ∧ ¬w/geklickt).
+    ## Tastatur: Rechts öffnet, Links schließt
+    ui/FordereFokus(src).
+    Drücke(ui; /Rechts).
+    BaumBild(ui; &w).
+    Soll(w/src).
+    Drücke(ui; /Links).
+    BaumBild(ui; &w).
+    Soll(¬w/src).
+    Drücke(ui; /Eingabe).
+    BaumBild(ui; &w).
+    Soll(w/src).
+}
+
+## ---------------------------------------------------------------------------
+## Baumtabelle
+## ---------------------------------------------------------------------------
+
+##* Der Baum der Prüfung:
+##*   0 projekt (offen)       1 src (offen)       2 main.sss       3 a10.sss      4 a2.sss
+##*   5 doku                  6 lies.md           7 netz (Kinder kommen später)
+Baumdaten || schablone
+{
+    knoten | [8]Baumeintrag.
+    namen | [8]Text.
+    wurzel | G32.
+    erste, letzte | N64.
+    aktiviert, cursor | G32.
+    laden | N64.
+    geladen_für | G32.
+    zeilen | [8]G32.
+    gezählt | N64.
+}
+
+Verbinde || (d | *Baumdaten; k | G32; eltern | G32; nächstes | G32; name | Text)
+{
+    d/knoten[N64(k)] = { /eltern = eltern; /erstes_kind = -1; /nächstes = nächstes }.
+    d/namen[N64(k)] = name.
+}
+
+impl Baumdaten
+{
+    Neu || () -> Baumdaten
+    {
+        d | Baumdaten = { /aktiviert = -1; /cursor = -1; /geladen_für = -1 }.
+        Verbinde(&d; 0; -1; 7; »projekt«).
+        Verbinde(&d; 1; 0; 5; »src«).
+        Verbinde(&d; 2; 1; 3; »main.sss«).
+        Verbinde(&d; 3; 1; 4; »a10.sss«).
+        Verbinde(&d; 4; 1; -1; »a2.sss«).
+        Verbinde(&d; 5; 0; -1; »doku«).
+        Verbinde(&d; 6; 5; -1; »lies.md«).
+        Verbinde(&d; 7; -1; -1; »netz«).
+        d/knoten[0]/erstes_kind = 1.
+        d/knoten[1]/erstes_kind = 2.
+        d/knoten[5]/erstes_kind = 6.
+        d/knoten[7]/hat_kinder = wahr.
+        d/knoten[0]/offen = wahr.
+        d/knoten[1]/offen = wahr.
+        d/wurzel = 0.
+        ergo d.
+    }
+}
+
+NamenVergleichen || (d | *Baumdaten; a | G32; b | G32) -> G32
+{
+    ergo NatürlichVergleichen(d/namen[N64(a)]; d/namen[N64(b)]).
+}
+
+BaumtabellenBild || (ui | *Wieland; d | *Baumdaten)
+{
+    spalten | [2]Rasterspalte = { { /titel = »Name«; /breite = 180,0 }; { /titel = »Art«; /breite = 60,0 } }.
+    mit ui/Einzelbild(300,0; 400,0; 1,0; 0,016)
+    {
+        mit ui/Spalte({ /breite = /Füllen; /höhe = /Füllen })
+        {
+            mit b |= ui/Baumtabelle(»baum«; spalten; d/knoten; d/wurzel; { /linien = wahr })
+            {
+                d/aktiviert = b/aktiviert.
+                d/cursor = b/cursor.
+                d/laden = b/laden/länge.
+                wenn b/laden/länge > 0 { d/geladen_für = b/laden[0]. }
+                d/erste = b/raster/erste.
+                d/letzte = b/raster/letzte.
+                d/gezählt = 0.
+                solange b/NächsteZeile()
+                {
+                    wenn d/gezählt < 8 { d/zeilen[d/gezählt] = b/knoten. }
+                    d/gezählt += 1.
+                    b/Name(d/namen[N64(b/knoten)]).
+                    b/Zelle().
+                }
+            }
+        }
+    }
+}
+
+BaumtabellePrüfen || (ui | *Wieland)
+{
+    d | Baumdaten = Baumdaten/Neu().
+    ## Sortieren ordnet jede Stufe natürlich: a2 vor a10 vor main
+    d/wurzel = BaumSortieren(d/knoten; d/wurzel; Baumdaten; &d; NamenVergleichen).
+    Soll(d/wurzel == 7).
+    Soll(d/knoten[1]/erstes_kind == 4 ∧ d/knoten[4]/nächstes == 3 ∧ d/knoten[3]/nächstes == 2 ∧ d/knoten[2]/nächstes == -1).
+    Soll(d/knoten[0]/erstes_kind == 5 ∧ d/knoten[5]/nächstes == 1).
+    ## Reihenfolge wieder herstellen: netz zuletzt
+    d/knoten[7]/nächstes = -1.
+    d/knoten[0]/nächstes = 7.
+    d/wurzel = 0.
+    BaumtabellenBild(ui; &d).
+    BaumtabellenBild(ui; &d).
+    ## die offenen Teile: projekt, doku, src, a2, a10, main, netz
+    Soll(d/gezählt == 7).
+    Soll(d/zeilen[0] == 0 ∧ d/zeilen[1] == 5 ∧ d/zeilen[2] == 1 ∧ d/zeilen[3] == 4 ∧ d/zeilen[6] == 7).
+    id | Kennung = ui/Kennung(»baum«).
+    körper | Kennung = ui/KennungAus(id; »körper«).
+    ## Klick auf die Zeile von src setzt den Cursor auf den Knoten und wählt ihn
+    KlickAuf(ui; Fläche(ui; KennungNr(körper; 2))).
+    BaumtabellenBild(ui; &d).
+    Soll(d/cursor == 1 ∧ d/knoten[1]/gewählt).
+    ## Links schließt src, Links noch einmal geht zum Eltern
+    Drücke(ui; /Links).
+    BaumtabellenBild(ui; &d).
+    Soll(¬d/knoten[1]/offen ∧ d/gezählt == 4).
+    Drücke(ui; /Links).
+    BaumtabellenBild(ui; &d).
+    Soll(d/cursor == 0).
+    ## Runter, Rechts öffnet doku, Rechts noch einmal geht zum ersten Kind
+    Drücke(ui; /Runter).
+    BaumtabellenBild(ui; &d).
+    Soll(d/cursor == 5 ∧ d/knoten[5]/gewählt ∧ ¬d/knoten[1]/gewählt).
+    Drücke(ui; /Rechts).
+    BaumtabellenBild(ui; &d).
+    Soll(d/knoten[5]/offen ∧ d/gezählt == 5).
+    Drücke(ui; /Rechts).
+    BaumtabellenBild(ui; &d).
+    Soll(d/cursor == 6).
+    ## Eingabe aktiviert den Knoten unter dem Cursor
+    Drücke(ui; /Eingabe).
+    BaumtabellenBild(ui; &d).
+    Soll(d/aktiviert == 6).
+    ## der Winkel von src klappt mit einem Klick (im nächsten Einzelbild sichtbar)
+    winkel | Kennung = KennungNr(ui/KennungAus(körper; »winkel«); 1).
+    KlickAuf(ui; Fläche(ui; winkel)).
+    BaumtabellenBild(ui; &d).
+    BaumtabellenBild(ui; &d).
+    Soll(d/knoten[1]/offen ∧ d/gezählt == 8).
+    ## netz hat Kinder, die erst kommen: Öffnen meldet es einmal und zeigt eine Ladezeile
+    d/knoten[7]/offen = wahr.
+    BaumtabellenBild(ui; &d).
+    Soll(d/laden == 1 ∧ d/geladen_für == 7 ∧ d/knoten[7]/lädt).
+    BaumtabellenBild(ui; &d).
+    Soll(d/laden == 0).
+    ## Strg+A wählt alle sichtbaren Knoten, Escape keinen
+    Drücke(ui; /A; wahr).
+    BaumtabellenBild(ui; &d).
+    Soll(d/knoten[0]/gewählt ∧ d/knoten[7]/gewählt ∧ d/knoten[2]/gewählt).
+    Drücke(ui; /Escape).
+    BaumtabellenBild(ui; &d).
+    Soll(¬d/knoten[0]/gewählt ∧ ¬d/knoten[7]/gewählt).
+    ## `*` öffnet alle Geschwister
+    d/knoten[1]/offen = unwahr.
+    d/knoten[5]/offen = unwahr.
+    KlickAuf(ui; Fläche(ui; KennungNr(körper; 1))).
+    BaumtabellenBild(ui; &d).
+    Drücke(ui; /NumMal).
+    BaumtabellenBild(ui; &d).
+    Soll(d/knoten[1]/offen ∧ d/knoten[5]/offen).
+    ## Schleifen in den Verweisen halten das Ablaufen an
+    d/knoten[2]/nächstes = 1.
+    BaumtabellenBild(ui; &d).
+    Soll(d/gezählt < 40).
+}
+
+## ---------------------------------------------------------------------------
+## Filterleiste
+## ---------------------------------------------------------------------------
+
+Filterwerte || schablone
+{
+    masken | [2]N64.
+    suche | Textwirt.
+    geändert | Bool.
+}
+
+FilterBild || (ui | *Wieland; w | *Filterwerte)
+{
+    teams | [3]Text = { »Design«; »Technik«; »Vertrieb« }.
+    orte | [2]Text = { »Berlin«; »Wien« }.
+    felder | [2]Filterfeld = { { /name = »Team«; /werte = teams }; { /name = »Ort«; /werte = orte } }.
+    mit ui/Einzelbild(500,0; 300,0; 1,0; 0,016)
+    {
+        mit ui/Spalte({ /breite = /Füllen; /höhe = /Füllen; /innenabstand = 8,0 })
+        {
+            w/geändert = ui/Filterleiste(»filter«; felder; w/masken; &w/suche).
+        }
+    }
+}
+
+##* Die Kennung einer Komponente in der Filterleiste
+InFilter || (ui | *Wieland; text | Text) -> Kennung
+{
+    ui/SchiebeKennung(»filter«).
+    erg | Kennung = ui/Kennung(text).
+    ui/PopKennung().
+    ergo erg.
+}
+
+FilterPrüfen || (ui | *Wieland)
+{
+    Soll(FilterPasst(0; 5) ∧ FilterPasst(4; 2) ∧ ¬FilterPasst(4; 1)).
+    Soll(BitUmschalten(BitUmschalten(0; 3); 3) == 0 ∧ BitUmschalten(0; 3) == 8).
+    w | Filterwerte = {}.
+    w/suche = Textwirt/Neu().
+    final w/suche/Freigeben().
+    FilterBild(ui; &w).
+    FilterBild(ui; &w).
+    ## »Filter« öffnet die Liste der Felder; »Team« wählen legt eine Marke an, deren Menü sich gleich öffnet
+    neu | Kennung = InFilter(ui; »Filter##neu«).
+    KlickAuf(ui; Fläche(ui; neu)).
+    FilterBild(ui; &w).
+    FilterBild(ui; &w).
+    menü | Kennung = ui/KennungAus(neu; »menü«).
+    KlickAuf(ui; Fläche(ui; ui/KennungAus(menü; »Team##feld0«))).
+    FilterBild(ui; &w).
+    FilterBild(ui; &w).
+    FilterBild(ui; &w).
+    marke | Kennung = InFilter(ui; »x###marke-0«).
+    Soll(Da(ui; marke)).
+    mz | *MenüZustand = Zustand(ui; MenüZustand; ui/KennungAus(marke; »menü-zustand«)).
+    Soll(mz/offen).
+    ## einen Wert haken: die Maske hat sein Bit, das Menü bleibt offen
+    mm | Kennung = ui/KennungAus(marke; »menü«).
+    KlickAuf(ui; Fläche(ui; ui/KennungAus(mm; »Technik##wert1«))).
+    FilterBild(ui; &w).
+    Soll(w/geändert ∧ w/masken[0] == 2 ∧ mz/offen).
+    FilterBild(ui; &w).
+    KlickAuf(ui; Fläche(ui; ui/KennungAus(mm; »Vertrieb##wert2«))).
+    FilterBild(ui; &w).
+    Soll(w/masken[0] == 6).
+    ## »Filter entfernen« leert die Maske
+    FilterBild(ui; &w).
+    KlickAuf(ui; Fläche(ui; ui/KennungAus(mm; »Filter entfernen##entfernen«))).
+    FilterBild(ui; &w).
+    Soll(w/geändert ∧ w/masken[0] == 0).
+    FilterBild(ui; &w).
+    FilterBild(ui; &w).
+    Soll(¬Da(ui; marke)).
+    ## Suche tippen meldet eine Änderung, Zurücksetzen leert alles
+    w/masken[1] = 1.
+    ui/FordereFokus(InFilter(ui; »suche«)).
+    FilterBild(ui; &w).
+    ui/TextEingabe(98).
+    FilterBild(ui; &w).
+    Soll(w/geändert ∧ w/suche/AlsText() == »b«).
+    FilterBild(ui; &w).
+    KlickAuf(ui; Fläche(ui; InFilter(ui; »Zurücksetzen##zurück«))).
+    FilterBild(ui; &w).
+    Soll(w/geändert ∧ w/masken[1] == 0 ∧ w/suche/länge == 0).
+}
+
+Ausführen || () -> G32
+{
+    einheit | Softwaregrafikeinheit = Softwaregrafikeinheit/Neu().
+    final einheit/Freigeben().
+    satz; f |= Schriftsatz/Neu(&einheit).
+    annahme(f == /KeinFehler).
+    final satz/Freigeben().
+    satz/seitengröße = 64.
+    ui; g |= Wieland/Neu().
+    annahme(g == /KeinFehler).
+    final ui/Freigeben().
+    ui/SetzeSchriften(&satz).
+    ui/palette/SetzeReduzierteBewegung(wahr).
+
+    BaumPrüfen(&ui).
+    BaumtabellePrüfen(&ui).
+    FilterPrüfen(&ui).
+    #ausgabe 1618
+    ergo 0.
+}

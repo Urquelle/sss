@@ -1,0 +1,1543 @@
+## Standardmodul: Wieland — Daten, Tabellen und Virtualisierung (k/wieland.md 10, Ausbaustufe 4)
+##
+## Einbinden mit:  #lade "std/wieland/daten.sss"   (kommt auch mit "std/wieland.sss")
+##
+## Komponenten für viele Daten: `VirtuelleListe` (baut nur die Zeilen im Blick), `Tabelle` (Spalten mit Kopf, sortierbar,
+## wählbare Zeilen, Gruppenzeilen, beliebige Komponenten in den Zellen), `Datenraster` (virtuell für sehr viele Zeilen,
+## fester Kopf, ziehbare Spaltenbreiten, Sortierung, Auswahl wie in einer Tabellenkalkulation, Cursor mit der Tastatur,
+## bearbeitbare Zellen, Spalten mit Priorität) und `Filterleiste` (Suche und Filter-Marken je Feld).
+##
+##     mit v |= ui/VirtuelleListe(»zeilen«; 100000; 32,0)
+##     {
+##         für i | v/erste..v/letzte { ui/Textblatt(TextFormat(ui; »Zeile {}«; i); {}; farbe; { /höhe = /Punkt(32,0) }). }
+##     }
+##
+##     mit r |= ui/Datenraster(»personen«; spalten; anzahl; { /auswahl = gewählt; /sortierung = /Etwas(&sortierung) })
+##     {
+##         für i | r/erste..r/letzte
+##         {
+##             r/Zeile(i).
+##             r/Bearbeitbar(&namen[i]).
+##             r/ZellText(teams[i]).
+##         }
+##     }
+##
+## Die Daten bleiben beim Programm: die Komponenten melden Wünsche (eine neue Sortierung, eine aktivierte Zeile) und das
+## Programm sortiert und filtert selbst.
+
+#lade "menü.sss"
+
+## ---------------------------------------------------------------------------
+## Gemeinsame Hilfen
+## ---------------------------------------------------------------------------
+
+##* Eine Kennung für die Nummer `nr` unter `basis` (Zeilen virtueller Listen, Knoten eines Baums)
+KennungNr || (basis | Kennung; nr | N64) -> Kennung
+{
+    h | N64 = basis.
+    für i | 0..8
+    {
+        h = MischeByte(h; N8((nr |> N64(i * 8)) % 256)).
+    }
+    h = h +% (h : 4294967296).
+    h = h *% KENNUNG_PRIMZAHL.
+    wenn h == 0 { h = 1. }
+    ergo h.
+}
+
+##* Wo der Inhalt einer Zelle entlang der Zeile steht
+LageVon || (a | Textausrichtung) -> Hauptlage
+{
+    weiche a
+    {
+        /Mitte => { ergo /Mitte. }
+        /Ende => { ergo /Ende. }
+        /Rechts => { ergo /Ende. }
+        sonst => { ergo /Anfang. }
+    }
+    unerreichbar.
+}
+
+##* In welche Richtung eine Spalte beim ersten Klick sortiert
+Sortierrichtung || variante(N8)
+{
+    Aufsteigend.
+    ##* Vom größten zum kleinsten Wert, wie man Anzahlen, Größen und Daten liest
+    Absteigend.
+}
+
+##* Wonach die Daten sortiert sind. Das Programm hält sie, die Komponenten ändern sie beim Klick auf einen Spaltenkopf;
+##* sortieren muss das Programm selbst.
+Sortierung || schablone
+{
+    ##* Die Spalte (-1: unsortiert)
+    spalte | G32 = -1.
+    ##* Vom größten zum kleinsten Wert
+    absteigend | Bool.
+}
+
+impl Sortierung
+{
+    ##* Der Klick auf den Kopf der Spalte `spalte`: dieselbe Spalte kehrt die Richtung um, eine andere beginnt in der
+    ##* Richtung `zuerst`
+    Wechseln || (*ego; spalte | G32; zuerst | Sortierrichtung = /Aufsteigend)
+    {
+        wenn ego/spalte == spalte
+        {
+            ego/absteigend = ¬ego/absteigend.
+            ergo.
+        }
+        ego/spalte = spalte.
+        ego/absteigend = zuerst == /Absteigend.
+    }
+}
+
+##* Die erste Richtung einer Spalte mit `absteigend_zuerst`
+ErsteRichtung || (absteigend_zuerst | Bool) -> Sortierrichtung
+{
+    wenn absteigend_zuerst { ergo /Absteigend. }
+    ergo /Aufsteigend.
+}
+
+##* Ob `wert` (0 bis 63) durch eine Filtermaske kommt: eine leere Maske lässt alles durch
+FilterPasst || (maske | N64; wert | N64) -> Bool
+{
+    wenn maske == 0 { ergo wahr. }
+    wenn wert >= 64 { ergo unwahr. }
+    ergo (maske |> wert) % 2 == 1.
+}
+
+##* Schaltet das Bit `wert` (0 bis 63) einer Maske um
+BitUmschalten || (maske | N64; wert | N64) -> N64
+{
+    wenn wert >= 64 { ergo maske. }
+    wenn (maske |> wert) % 2 == 1 { ergo maske - (1 <| wert). }
+    ergo maske + (1 <| wert).
+}
+
+##* Malt ein kleines Kästchen mit Haken (Auswahlspalte des Datenrasters); ohne eigene Kennung
+KästchenInhalt || schablone
+{
+    stellung | Schaltstellung.
+    fläche, rand, zeichen | Farbe.
+}
+
+## ---------------------------------------------------------------------------
+## Virtuelle Liste
+## ---------------------------------------------------------------------------
+
+##* Beschreibung einer virtuellen Liste
+VirtuelleListenStil || schablone
+{
+    ##* Standard: füllt die Breite
+    breite | Maß.
+    ##* Standard: füllt den Restplatz
+    höhe | Maß.
+}
+
+##* Eine offene virtuelle Liste: das Programm baut die Zeilen `erste` bis vor `letzte`, jede genau `zeilenhöhe` hoch
+VirtuelleListenRahmen || schablone
+{
+    ui | *Wieland.
+    kennung | Kennung.
+    erste, letzte, anzahl | N64.
+    zeilenhöhe | D32.
+}
+
+impl StdKern/MitRahmen für VirtuelleListenRahmen
+{
+    Beende || (*ego)
+    {
+        rest | N64 = ego/anzahl - ego/letzte.
+        wenn rest > 0 { ego/ui/Abstandhalter(D32(rest) * ego/zeilenhöhe). }
+        ego/ui/anordnung/Schließe().
+    }
+}
+
+impl VirtuelleListenRahmen
+{
+    ##* Blättert mit der kleinsten Bewegung so, dass Zeile `nr` zu sehen ist (wirkt im nächsten Einzelbild)
+    Zeigen || (*ego; nr | N64)
+    {
+        ego/ui/ZeileZeigen(ego/kennung; nr; ego/zeilenhöhe).
+    }
+}
+
+impl Wieland
+{
+    ##* Der sichtbare Ausschnitt eines Blätterbereichs mit `anzahl` gleich hohen Zeilen. Begrenzt den Versatz auf den
+    ##* Inhalt (es können Zeilen weggefallen sein), sodass Ausschnitt und Bereich im selben Einzelbild zusammenpassen.
+    VirtuellerAusschnitt || (*ego; bereich | Kennung; anzahl | N64; zeilenhöhe | D32) -> (erste | N64 = 0; letzte | N64 = 0)
+    {
+        s | *Blätterzustand = Zustand(ego; Blätterzustand; bereich).
+        wenn anzahl == 0 ∨ zeilenhöhe <= 0,0
+        {
+            s/y = 0,0.
+            ergo 0; 0.
+        }
+        sicht | D32 = s/sicht_h.
+        wenn sicht <= 0,0 { sicht = ego/höhe. }
+        gesamt | D32 = D32(anzahl) * zeilenhöhe.
+        max | D32 = Größte(gesamt - sicht; 0,0).
+        wenn s/y > max { s/y = max. }
+        wenn s/y < 0,0 { s/y = 0,0. }
+        von | N64 = N64(Boden(s/y : zeilenhöhe)).
+        ## die letzte angeschnittene Zeile gehört dazu, eine, die genau am Rand endet, nicht
+        bis | N64 = N64(Größte(Boden((s/y + sicht) : zeilenhöhe - 0,001); 0,0)) + 1.
+        wenn von > anzahl { von = anzahl. }
+        wenn bis > anzahl { bis = anzahl. }
+        ergo von; bis.
+    }
+
+    ##* Ein unsichtbarer Platzhalter für Zeilen, die nicht gebaut werden (ohne die Obergrenze gewöhnlicher Kästen)
+    Abstandhalter || (*ego; höhe | D32)
+    {
+        ego/Blatt({ /breite = /Punkt(1,0); /höhe = /Punkt(höhe); /max_höhe = höhe }).
+    }
+
+    ##* Blättert den Bereich mit gleich hohen Zeilen so, dass Zeile `nr` mit der kleinsten Bewegung zu sehen ist
+    ZeileZeigen || (*ego; bereich | Kennung; nr | N64; zeilenhöhe | D32)
+    {
+        s | *Blätterzustand = Zustand(ego; Blätterzustand; bereich).
+        oben | D32 = D32(nr) * zeilenhöhe.
+        unten | D32 = oben + zeilenhöhe.
+        wenn oben < s/y { s/y = oben. }
+        sonst wenn s/sicht_h > 0,0 ∧ unten > s/y + s/sicht_h { s/y = unten - s/sicht_h. }
+        ego/Animiert().
+    }
+
+    ##* Eine senkrecht blätternde Liste aus `anzahl` Zeilen von genau `zeilenhöhe` Punkten, von denen nur die sichtbaren
+    ##* entstehen: so kostet eine Liste mit 100 000 Zeilen so viel wie eine Bildschirmseite. Abstände oben und unten
+    ##* stehen für die übrigen Zeilen. `mit v |= ui/VirtuelleListe(»zeilen«; n; 32,0) { für i | v/erste..v/letzte { … } }`
+    VirtuelleListe || (*ego; beschriftung | Text; anzahl | N64; zeilenhöhe | D32; stil | VirtuelleListenStil = {})
+                      -> VirtuelleListenRahmen
+    {
+        id | Kennung = ego/Kennung(beschriftung).
+        erste; letzte |= ego/VirtuellerAusschnitt(id; anzahl; zeilenhöhe).
+        breite | Maß = stil/breite.
+        wenn breite == /Passend { breite = /Füllen. }
+        k | Kastenstil = {
+            /art = /Spalte; /breite = breite; /höhe = stil/höhe; /blättern = wahr; /kennung = id;
+            /blättern_y = Zustand(ego; Blätterzustand; id)/y
+        }.
+        ego/anordnung/Öffne(k).
+        wenn erste > 0 { ego/Abstandhalter(D32(erste) * zeilenhöhe). }
+        ergo { /ui = ego; /kennung = id; /erste = erste; /letzte = letzte; /anzahl = anzahl; /zeilenhöhe = zeilenhöhe }.
+    }
+}
+
+## ---------------------------------------------------------------------------
+## Tabelle
+## ---------------------------------------------------------------------------
+
+##* Eine Spalte der Tabelle
+Tabellenspalte || schablone
+{
+    titel | Text.
+    ##* Breite der Spalte; `/Passend` (Standard) füllt wie `/Füllen` den Rest
+    breite | Maß.
+    ausrichtung | Textausrichtung.
+    ##* Ein Klick auf den Kopf sortiert nach dieser Spalte
+    sortierbar | Bool.
+    ##* Der erste Klick sortiert absteigend
+    absteigend_zuerst | Bool.
+}
+
+##* Beschreibung einer Tabelle
+TabellenStil || schablone
+{
+    ##* Die Sortierung des Programms; ohne sie sind auch sortierbare Köpfe nur Text
+    sortierung | Option[*Sortierung].
+    ##* Gesetzt blättert der Körper unter dem festen Kopf (`/Punkt(400,0)`, `/Füllen`)
+    höhe | Maß.
+    ##* Jede zweite Zeile leicht getönt
+    gestreift | Bool.
+    ##* Niedrigere Zeilen (32 statt 40 Punkte)
+    kompakt | Bool.
+    ##* Zeilen lassen sich anklicken und mit der Tastatur wählen (`Zeile` meldet es)
+    wählbar | Bool.
+    ##* Ohne eigene Fläche, Rahmen und Rundung (Kopfband, Linien und Fokusringe bleiben)
+    schlicht | Bool.
+}
+
+##* Beschreibung einer Tabellenzeile
+TabellenzeilenStil || schablone
+{
+    ##* Die Wahl hält das Programm (`/gewählt = gewählt == i`)
+    gewählt | Bool.
+    deaktiviert | Bool.
+}
+
+##* Eine offene Tabelle: Zeilen mit `t/Zeile(…)` oder `t/Gruppenzeile(…)`, darin Zellen mit `t/Zelle()` oder `t/ZellText(…)`
+TabellenRahmen || schablone
+{
+    ui | *Wieland.
+    kennung | Kennung.
+    körper | Kennung.
+    spalten | []Tabellenspalte.
+    gestreift, kompakt, wählbar, blättert | Bool.
+    ##* In diesem Einzelbild hat ein Klick auf einen Kopf die Sortierung geändert
+    sortiert | Bool.
+    ## laufender Aufbau: alle Zeilen, Datenzeilen und Gruppenzeilen gezählt
+    zeilen, daten_nr, gruppen_nr | N64.
+    streifen | N64.
+    zelle | G32.
+    zeile_offen, zelle_offen, winkel | Bool.
+    gruppe_offen | Bool.
+}
+
+impl StdKern/MitRahmen für TabellenRahmen
+{
+    Beende || (*ego)
+    {
+        ego/SchließeZeile().
+        ego/ui/anordnung/Schließe().
+        ego/ui/anordnung/Schließe().
+    }
+}
+
+impl TabellenRahmen
+{
+    SchließeZeile || (*ego)
+    {
+        wenn ego/zelle_offen
+        {
+            ego/ui/anordnung/Schließe().
+            ego/zelle_offen = unwahr.
+        }
+        wenn ego/zeile_offen
+        {
+            ## leere Zellen bis zum Ende, damit die Spalten stehen
+            solange ego/zelle + 1 < G32(ego/spalten/länge)
+            {
+                ego/Zelle().
+                ego/ui/anordnung/Schließe().
+                ego/zelle_offen = unwahr.
+            }
+            ego/ui/anordnung/Schließe().
+            ego/zeile_offen = unwahr.
+        }
+    }
+
+    ZeilenHöhe || (*ego) -> D32
+    {
+        wenn ego/kompakt { ergo 32,0. }
+        ergo 40,0.
+    }
+
+    ##* Beginnt eine Zeile und öffnet sie mit `kennung`, Füllung und Rand
+    ÖffneZeile || (*ego; kennung | Kennung; aktiv | Bool; fokussierbar | Bool; füllung | Farbe; i | Interaktion)
+    {
+        ui | *Wieland = ego/ui.
+        ego/SchließeZeile().
+        wenn ego/zeilen > 0
+        {
+            ui/Blatt({ /breite = /Füllen; /höhe = /Punkt(1,0); /dekor = { /füllung = ui/Farbe(/RahmenLeise) } }).
+        }
+        rand | Farbe = {}.
+        rb | D32 = 0,0.
+        wenn i/fokus_sichtbar
+        {
+            rand = ui/Farbe(/Fokusring).
+            rb = 2,0.
+        }
+        k | Kastenstil = {
+            /art = /Zeile; /quer = /Dehnen; /breite = /Füllen; /min_höhe = ego/ZeilenHöhe();
+            /kennung = kennung; /interaktiv = aktiv; /fokussierbar = fokussierbar;
+            /dekor = { /füllung = füllung; /rand_farbe = rand; /rand_breite = rb; /radius = 4,0 }
+        }.
+        ui/anordnung/Öffne(k).
+        ego/zeile_offen = wahr.
+        ego/zelle = -1.
+        ego/zeilen += 1.
+    }
+
+    ##* Eine Datenzeile; `wahr` im Einzelbild, in dem sie angeklickt (oder mit Eingabe- oder Leertaste gewählt) wurde.
+    ##* Nur `wählbar`e Tabellen melden Klicks. Die Wahl hält das Programm: `wenn t/Zeile({ /gewählt = w == i }) { w = i. }`
+    Zeile || (*ego; stil | TabellenzeilenStil = {}) -> Bool
+    {
+        ui | *Wieland = ego/ui.
+        nr | N64 = ego/streifen.
+        ego/streifen += 1.
+        id | Kennung = KennungNr(ego/körper; ego/daten_nr).
+        ego/daten_nr += 1.
+        aktiv | Bool = ego/wählbar ∧ ¬stil/deaktiviert.
+        i | Interaktion = ui/Bediene(id; aktiv).
+        füllung | Farbe = {}.
+        wenn ego/gestreift ∧ nr % 2 == 1 { füllung = ui/Farbe(/FlächeGedämpft). }
+        wenn aktiv
+        {
+            h | D32 = ui/Schweben(id; i/schwebt).
+            wenn h > 0,0 { füllung = FarbeMischen(füllung; ui/Farbe(/Schweben); h). }
+        }
+        wenn stil/gewählt { füllung = ui/Farbe(/AkzentLeise). }
+        ego/ÖffneZeile(id; aktiv; aktiv; füllung; i).
+        ego/winkel = unwahr.
+        ergo i/geklickt.
+    }
+
+    ##* Eine Gruppenzeile mit Winkel vor der ersten Zelle: Klick, Eingabe- oder Leertaste klappen `offen` um, Rechts öffnet
+    ##* und Links schließt. Die Zellen danach tragen Name und Summen der Gruppe; ihre Zeilen baut das Programm nur, solange
+    ##* `offen` wahr ist. `wahr`, wenn sich `offen` in diesem Einzelbild geändert hat.
+    Gruppenzeile || (*ego; offen | *Bool; stil | TabellenzeilenStil = {}) -> Bool
+    {
+        ui | *Wieland = ego/ui.
+        id | Kennung = KennungNr(ui/KennungAus(ego/körper; »gruppe«); ego/gruppen_nr).
+        ego/gruppen_nr += 1.
+        aktiv | Bool = ¬stil/deaktiviert.
+        i | Interaktion = ui/Bediene(id; aktiv).
+        erg | Bool = unwahr.
+        wenn i/geklickt
+        {
+            *offen = ¬*offen.
+            erg = wahr.
+        }
+        wenn i/fokussiert
+        {
+            wenn ui/NimmKürzel({ /taste = /Rechts }) ∧ ¬*offen
+            {
+                *offen = wahr.
+                erg = wahr.
+            }
+            wenn ui/NimmKürzel({ /taste = /Links }) ∧ *offen
+            {
+                *offen = unwahr.
+                erg = wahr.
+            }
+        }
+        h | D32 = ui/Schweben(id; i/schwebt).
+        füllung | Farbe = FarbeMischen(ui/Farbe(/FlächeGedämpft); ui/Farbe(/Schweben); h).
+        ego/ÖffneZeile(id; aktiv; aktiv; füllung; i).
+        ## die Streifen beginnen nach jeder Gruppe neu
+        ego/streifen = 0.
+        ego/winkel = wahr.
+        ego/gruppe_offen = *offen.
+        ergo erg.
+    }
+
+    ##* Die nächste Zelle der Zeile: Komponenten danach stehen in ihr
+    Zelle || (*ego)
+    {
+        ui | *Wieland = ego/ui.
+        wenn ¬ego/zeile_offen { StdKern/Panik(»Wieland: Tabelle/Zelle ohne Zeile«). }
+        wenn ego/zelle_offen
+        {
+            ui/anordnung/Schließe().
+            ego/zelle_offen = unwahr.
+        }
+        ego/zelle += 1.
+        wenn ego/zelle >= G32(ego/spalten/länge) { StdKern/Panik(»Wieland: Tabelle hat weniger Spalten als Zellen«). }
+        sp | *Tabellenspalte = &ego/spalten[N64(ego/zelle)].
+        breite | Maß = sp/breite.
+        wenn breite == /Passend { breite = /Füllen. }
+        k | Kastenstil = {
+            /art = /Zeile; /quer = /Mitte; /breite = breite; /haupt = LageVon(sp/ausrichtung); /abstand = 8,0;
+            /innen = { /anfang = 12,0; /ende = 12,0; /oben = 4,0; /unten = 4,0 }; /beschneiden = wahr
+        }.
+        ui/anordnung/Öffne(k).
+        ego/zelle_offen = wahr.
+        wenn ego/winkel ∧ ego/zelle == 0
+        {
+            s | SymbolArt = /WinkelRechts.
+            wenn ego/gruppe_offen { s = /WinkelUnten. }
+            ui/Symbolblatt(s; 14,0; ui/Farbe(/TextSekundär)).
+        }
+    }
+
+    ##* Eine Zelle mit einem Text (gekürzt mit `…`, wenn er nicht passt)
+    ZellText || (*ego; text | Text)
+    {
+        ego/Zelle().
+        t | *Farbtafel = ego/ui/Maße().
+        sp | *Tabellenspalte = &ego/spalten[N64(ego/zelle)].
+        breite | Maß = /Passend.
+        wenn ¬ego/winkel ∨ ego/zelle != 0 { breite = /Füllen. }
+        ego/ui/Textblatt(text; { /größe = t/text_körper; /ellipsis = wahr; /ausrichtung = sp/ausrichtung };
+                         ego/ui/Farbe(/Vordergrund); { /breite = breite }).
+    }
+
+    ##* Blättert den Körper so, dass Zeile `nr` (gezählt in `Zeile`-Aufrufen ab 0, ohne Gruppenzeilen) zu sehen ist; im
+    ##* Einzelbild aufrufen, in dem sich die Wahl ändert
+    ZeileZeigen || (*ego; nr | N64)
+    {
+        wenn ¬ego/blättert { ergo. }
+        ego/ui/MacheSichtbar(ego/körper; KennungNr(ego/körper; nr)).
+    }
+}
+
+impl Wieland
+{
+    ##* Zeilen und Spalten mit Kopf. Zellen nehmen beliebige Komponenten auf; ein Klick auf einen sortierbaren Kopf ändert
+    ##* `sortierung` (sortieren muss das Programm). Mit `höhe` blättert der Körper unter dem festen Kopf.
+    ##*
+    ##*     mit t |= ui/Tabelle(»bestellungen«; spalten; { /wählbar = wahr; /sortierung = /Etwas(&sortierung) })
+    ##*     {
+    ##*         für i | 0..n { wenn t/Zeile({ /gewählt = w == i }) { w = i. } t/ZellText(namen[i]). t/Zelle(). ui/Abzeichen(…). }
+    ##*     }
+    Tabelle || (*ego; beschriftung | Text; spalten | []Tabellenspalte; stil | TabellenStil = {}) -> TabellenRahmen
+    {
+        t | *Farbtafel = ego/Maße().
+        id | Kennung = ego/Kennung(beschriftung).
+        körper | Kennung = ego/KennungAus(id; »körper«).
+        erg | TabellenRahmen = {
+            /ui = ego; /kennung = id; /körper = körper; /spalten = spalten; /gestreift = stil/gestreift;
+            /kompakt = stil/kompakt; /wählbar = stil/wählbar; /zelle = -1
+        }.
+        außen | Kastenstil = { /art = /Spalte; /breite = /Füllen; /beschneiden = wahr; /kennung = id }.
+        wenn ¬stil/schlicht
+        {
+            außen/dekor = {
+                /füllung = ego/Farbe(/Fläche); /rand_farbe = ego/Farbe(/RahmenLeise); /rand_breite = 1,0;
+                /radius = t/radius_feld
+            }.
+            außen/innenabstand = 1,0.
+        }
+        wenn stil/höhe != /Passend { außen/höhe = stil/höhe. }
+        ego/anordnung/Öffne(außen).
+        ## der Kopf
+        kopf | Kastenstil = {
+            /art = /Zeile; /quer = /Dehnen; /breite = /Füllen; /höhe = /Punkt(34,0);
+            /dekor = { /füllung = ego/Farbe(/FlächeGedämpft) }
+        }.
+        mit ego/Kasten(kopf)
+        {
+            für n | 0..spalten/länge
+            {
+                sp | *Tabellenspalte = &spalten[N64(n)].
+                breite | Maß = sp/breite.
+                wenn breite == /Passend { breite = /Füllen. }
+                hid | Kennung = ego/KennungAus(körper; TextFormat(ego; »kopf{}«; n)).
+                sortierbar | Bool = sp/sortierbar.
+                pfeil | Option[SymbolArt] = /Nichts.
+                weiche stil/sortierung
+                {
+                    /Etwas(s) =>
+                    {
+                        wenn sortierbar
+                        {
+                            si | Interaktion = ego/Bediene(hid; wahr).
+                            wenn si/geklickt
+                            {
+                                s/Wechseln(G32(n); ErsteRichtung(sp/absteigend_zuerst)).
+                                erg/sortiert = wahr.
+                            }
+                            wenn s/spalte == G32(n)
+                            {
+                                pfeil = /Etwas(/PfeilOben).
+                                wenn s/absteigend { pfeil = /Etwas(/PfeilUnten). }
+                            }
+                        }
+                    }
+                    /Nichts => { sortierbar = unwahr. }
+                }
+                i | Interaktion = {}.
+                wenn sortierbar { i = ego/Interagiere(hid). }
+                h | D32 = 0,0.
+                wenn sortierbar { h = ego/Schweben(hid; i/schwebt). }
+                rand | Farbe = {}.
+                rb | D32 = 0,0.
+                wenn i/fokus_sichtbar
+                {
+                    rand = ego/Farbe(/Fokusring).
+                    rb = 2,0.
+                }
+                schrift | Farbe = FarbeMischen(ego/Farbe(/TextSekundär); ego/Farbe(/Vordergrund); h).
+                k | Kastenstil = {
+                    /art = /Zeile; /quer = /Mitte; /breite = breite; /haupt = LageVon(sp/ausrichtung); /abstand = 4,0;
+                    /innen = { /anfang = 12,0; /ende = 12,0 }; /beschneiden = wahr;
+                    /kennung = hid; /interaktiv = sortierbar; /fokussierbar = sortierbar;
+                    /dekor = { /rand_farbe = rand; /rand_breite = rb; /radius = 4,0 }
+                }.
+                mit ego/Kasten(k)
+                {
+                    ego/Textblatt(sp/titel; { /rolle = /Mittel; /größe = t/text_xs; /ellipsis = wahr }; schrift).
+                    weiche pfeil
+                    {
+                        /Etwas(p) => { ego/Symbolblatt(p; 12,0; ego/Farbe(/Akzent)). }
+                        /Nichts => {}
+                    }
+                }
+            }
+        }
+        ego/Blatt({ /breite = /Füllen; /höhe = /Punkt(1,0); /dekor = { /füllung = ego/Farbe(/RahmenLeise) } }).
+        ## der Körper
+        wenn stil/höhe != /Passend
+        {
+            erg/blättert = wahr.
+            ks | Kastenstil = {
+                /art = /Spalte; /breite = /Füllen; /höhe = /Füllen; /blättern = wahr; /kennung = körper;
+                /blättern_y = Zustand(ego; Blätterzustand; körper)/y
+            }.
+            ego/anordnung/Öffne(ks).
+        }
+        sonst
+        {
+            ego/anordnung/Öffne({ /art = /Spalte; /breite = /Füllen }).
+        }
+        ergo erg.
+    }
+}
+
+## ---------------------------------------------------------------------------
+## Datenraster
+## ---------------------------------------------------------------------------
+
+## So viele Spalten kennt ein Datenraster
+RASTER_SPALTEN_MAX || 32.
+## Breite der Spalte mit den Kästchen
+KÄSTCHEN_BREITE || 36,0.
+
+##* Eine Spalte des Datenrasters
+Rasterspalte || schablone
+{
+    titel | Text.
+    ##* Breite in Punkten zu Beginn (0: 120); der Benutzer zieht sie an der Kante des Kopfs
+    breite | D32.
+    ausrichtung | Textausrichtung.
+    sortierbar | Bool.
+    absteigend_zuerst | Bool.
+    ##* Wird das Raster zu schmal, verschwinden Spalten mit Priorität, die höchste Zahl zuerst; 0 bleibt immer
+    priorität | N32.
+    ##* Die Zellen dieser Spalte lassen sich bearbeiten (Doppelklick, F2); im Aufbau `r/Bearbeitbar(&text)`
+    bearbeitbar | Bool.
+    ##* Ohne Griff zum Ziehen der Breite
+    feste_breite | Bool.
+}
+
+##* Beschreibung eines Datenrasters
+DatenrasterStil || schablone
+{
+    ##* Standard: füllt den Restplatz
+    höhe | Maß.
+    ##* Höhe jeder Zeile in Punkten (0: 32)
+    zeilenhöhe | D32.
+    ##* Die Auswahl des Programms, eine Stelle je Zeile. Leer: keine Mehrfachauswahl und keine Spalte mit Kästchen
+    auswahl | []Bool.
+    ##* Die Sortierung des Programms; ohne sie sind auch sortierbare Köpfe nur Text
+    sortierung | Option[*Sortierung].
+    gestreift | Bool.
+    ##* Mit Auswahl, aber ohne die Spalte mit Kästchen
+    ohne_kästchen | Bool.
+}
+
+DatenrasterZustand || schablone
+{
+    breiten | [32]D32.
+    breiten_gesetzt | [32]Bool.
+    ##* Die Zeile mit dem Cursor plus 1 (0: keine) und der Anfang einer Bereichsauswahl
+    cursor | N64.
+    anker | N64.
+    ##* Die Zeilen des vorigen Einzelbilds
+    vor_erste, vor_letzte | N64.
+    ##* Die gezogene Spaltenkante plus 1 und die Breite beim Druck
+    zieh_spalte | G32.
+    zieh_breite | D32.
+    ##* Die bearbeitete Zelle: Zeile plus 1 (0: keine) und Spalte; `puffer` hält den Text
+    bearb_zeile | N64.
+    bearb_spalte | G32.
+    bearb_fokus | Bool.
+    bearb_neu | Bool.
+    puffer | Textwirt.
+}
+
+DatenrasterFreigeben || (z | *DatenrasterZustand)
+{
+    z/puffer/Freigeben().
+}
+
+##* Ein offenes Datenraster: Zeilen `erste` bis vor `letzte` mit `r/Zeile(i)`, darin die Zellen in Spaltenfolge
+DatenrasterRahmen || schablone
+{
+    ui | *Wieland.
+    zustand | *DatenrasterZustand.
+    kennung | Kennung.
+    körper | Kennung.
+    spalten | []Rasterspalte.
+    ##* Welche Spalten bei dieser Breite zu sehen sind
+    sichtbar | [32]Bool.
+    zeilenhöhe | D32.
+    auswahl | []Bool.
+    kästchen, gestreift | Bool.
+    ##* Die Zeilen im Blick: das Programm baut `erste` bis vor `letzte`
+    erste, letzte, anzahl | N64.
+    ##* Die Zeile mit dem Cursor (-1: keine)
+    cursor | G64.
+    ##* Doppelklick oder Eingabetaste auf einer Zeile in diesem Einzelbild (-1: keine)
+    aktiviert | G64.
+    ##* Ein Klick auf einen Kopf hat die Sortierung geändert
+    sortiert | Bool.
+    ##* Die Auswahl hat sich in diesem Einzelbild geändert
+    auswahl_geändert | Bool.
+    ## laufender Aufbau
+    zeile | N64.
+    zelle | G32.
+    zeile_offen, zelle_offen | Bool.
+    ##* Der Körper hat den Tastaturfokus
+    fokus | Bool.
+    fokus_sichtbar | Bool.
+}
+
+impl StdKern/MitRahmen für DatenrasterRahmen
+{
+    Beende || (*ego)
+    {
+        ego/SchließeZeile().
+        rest | N64 = ego/anzahl - ego/letzte.
+        wenn rest > 0 { ego/ui/Abstandhalter(D32(rest) * ego/zeilenhöhe). }
+        ego/zustand/vor_erste = ego/erste.
+        ego/zustand/vor_letzte = ego/letzte.
+        ego/ui/anordnung/Schließe().
+        ego/ui/anordnung/Schließe().
+    }
+}
+
+impl KästchenInhalt
+{
+    Neu || (ui | *Wieland; stellung | Schaltstellung) -> KästchenInhalt
+    {
+        erg | KästchenInhalt = { /stellung = stellung; /fläche = ui/Farbe(/Fläche); /rand = ui/Farbe(/RahmenStark) }.
+        wenn stellung == /An
+        {
+            erg/fläche = ui/Farbe(/SteuerAktiv).
+            erg/rand = erg/fläche.
+            erg/zeichen = ui/Farbe(/SteuerZeichen).
+        }
+        ergo erg.
+    }
+}
+
+impl Maler für KästchenInhalt
+{
+    Male || (*ego; zeichner | *Zeichner; rechteck | Rechteck)
+    {
+        g | D32 = 16,0.
+        r | Rechteck = { /x = rechteck/x + (rechteck/breite - g) * 0,5; /y = rechteck/y + (rechteck/höhe - g) * 0,5;
+                         /breite = g; /höhe = g }.
+        zeichner/RundRechteck(r; 4,5; ego/fläche; 1,5; ego/rand).
+        wenn ego/stellung == /An
+        {
+            zeichner/Linie(r/x + 4,0; r/y + 8,5; r/x + 7,0; r/y + 11,5; 1,8; ego/zeichen).
+            zeichner/Linie(r/x + 7,0; r/y + 11,5; r/x + 12,0; r/y + 5,0; 1,8; ego/zeichen).
+        }
+    }
+}
+
+impl Wieland
+{
+    ##* Ein Kästchen ohne eigene Kennung (die Fläche drumherum nimmt die Klicks)
+    Kästchenblatt || (*ego; stellung | Schaltstellung)
+    {
+        m | *KästchenInhalt = Bilddaten(ego; KästchenInhalt; KästchenInhalt/Neu(ego; stellung)).
+        maler | *dyn Maler = m.
+        ego/Blatt({ /breite = /Punkt(18,0); /höhe = /Punkt(18,0); /maler = /Etwas(maler) }).
+    }
+
+    ##* Wählt nur die Zeile `nr` (alle anderen ab); `wahr`, wenn sich etwas geändert hat
+    AuswahlNur || (*ego; auswahl | []Bool; nr | N64) -> Bool
+    {
+        erg | Bool = unwahr.
+        für i | 0..auswahl/länge
+        {
+            soll | Bool = N64(i) == nr.
+            wenn auswahl[N64(i)] != soll
+            {
+                auswahl[N64(i)] = soll.
+                erg = wahr.
+            }
+        }
+        ergo erg.
+    }
+
+    ##* Wählt die Zeilen von `a` bis `b` (beide eingeschlossen, in beliebiger Reihenfolge) und nur diese
+    AuswahlBereich || (*ego; auswahl | []Bool; a | N64; b | N64) -> Bool
+    {
+        von | N64 = a.
+        bis | N64 = b.
+        wenn von > bis
+        {
+            von = b.
+            bis = a.
+        }
+        erg | Bool = unwahr.
+        für i | 0..auswahl/länge
+        {
+            soll | Bool = N64(i) >= von ∧ N64(i) <= bis.
+            wenn auswahl[N64(i)] != soll
+            {
+                auswahl[N64(i)] = soll.
+                erg = wahr.
+            }
+        }
+        ergo erg.
+    }
+
+    ##* Setzt die ganze Auswahl auf `wert`; `wahr`, wenn sich etwas geändert hat
+    AuswahlAlle || (*ego; auswahl | []Bool; wert | Bool) -> Bool
+    {
+        erg | Bool = unwahr.
+        für i | 0..auswahl/länge
+        {
+            wenn auswahl[N64(i)] != wert
+            {
+                auswahl[N64(i)] = wert.
+                erg = wahr.
+            }
+        }
+        ergo erg.
+    }
+
+    ##* Die Breite der Spalte `n` (gezogen oder aus der Beschreibung)
+    RasterBreite || (*ego; z | *DatenrasterZustand; spalten | []Rasterspalte; n | N64) -> D32
+    {
+        wenn n < RASTER_SPALTEN_MAX ∧ z/breiten_gesetzt[n] { ergo z/breiten[n]. }
+        b | D32 = spalten[n]/breite.
+        wenn b <= 0,0 { b = 120,0. }
+        ergo b.
+    }
+
+    ##* Ein Raster für sehr viele Zeilen: nur die Zeilen im Blick entstehen (gleich hoch), der Kopf bleibt stehen. Die Kante
+    ##* eines Kopfs zieht die Breite der Spalte (Doppelklick: zurück), ein Klick auf einen sortierbaren Kopf ändert
+    ##* `sortierung`. Mit `auswahl` wählen Zeilen wie in einer Tabellenkalkulation: Klick, Umschalt+Klick für einen Bereich,
+    ##* Strg+Klick schaltet um, Strg+A wählt alle, Escape keine; Hoch/Runter, Bild auf/ab, Pos1 und Ende bewegen den Cursor
+    ##* (mit Umschalt den Bereich, mit Strg ohne zu wählen), die Leertaste schaltet die Zeile um. Eingabetaste oder
+    ##* Doppelklick melden `aktiviert`; Doppelklick auf eine bearbeitbare Zelle oder F2 bearbeiten sie.
+    Datenraster || (*ego; beschriftung | Text; spalten | []Rasterspalte; anzahl | N64; stil | DatenrasterStil = {})
+                   -> DatenrasterRahmen
+    {
+        t | *Farbtafel = ego/Maße().
+        id | Kennung = ego/Kennung(beschriftung).
+        körper | Kennung = ego/KennungAus(id; »körper«).
+        z; neu |= ZustandNeu(ego; DatenrasterZustand; id; /Etwas(DatenrasterFreigeben)).
+        wenn neu { z/puffer = Textwirt/Neu(ego/Wirt()). }
+        zh | D32 = stil/zeilenhöhe.
+        wenn zh <= 0,0 { zh = 32,0. }
+        auswahl | []Bool = stil/auswahl.
+        wenn auswahl/länge > anzahl { auswahl/länge = anzahl. }
+        kästchen | Bool = auswahl/länge > 0 ∧ ¬stil/ohne_kästchen.
+        erg | DatenrasterRahmen = {
+            /ui = ego; /zustand = z; /kennung = id; /körper = körper; /spalten = spalten; /zeilenhöhe = zh;
+            /auswahl = auswahl; /kästchen = kästchen; /gestreift = stil/gestreift; /anzahl = anzahl;
+            /cursor = -1; /aktiviert = -1; /zelle = -1
+        }.
+        wenn z/cursor > anzahl { z/cursor = anzahl. }
+        wenn z/anker >= anzahl { z/anker = 0. }
+        wenn z/bearb_zeile > anzahl { z/bearb_zeile = 0. }
+
+        ## Sichtbare Spalten: zu schmal, verschwinden die mit der höchsten Priorität
+        n_spalten | N64 = Kleinste64(spalten/länge; RASTER_SPALTEN_MAX).
+        verfügbar | D32 = -1,0.
+        weiche ego/Vorbild(körper)
+        {
+            /Etwas(r) => { verfügbar = r/breite - LEISTE_BREITE. }
+            /Nichts => {}
+        }
+        wenn kästchen { verfügbar -= KÄSTCHEN_BREITE. }
+        summe | D32 = 0,0.
+        für n | 0..n_spalten
+        {
+            erg/sichtbar[N64(n)] = wahr.
+            summe += ego/RasterBreite(z; spalten; N64(n)).
+        }
+        solange verfügbar >= 0,0 ∧ summe > verfügbar
+        {
+            weg | N64 = n_spalten.
+            höchste | N32 = 0.
+            für n | 0..n_spalten
+            {
+                p | N32 = spalten[N64(n)]/priorität.
+                wenn erg/sichtbar[N64(n)] ∧ p > 0 ∧ p >= höchste
+                {
+                    höchste = p.
+                    weg = N64(n).
+                }
+            }
+            wenn weg == n_spalten { raus. }
+            erg/sichtbar[weg] = unwahr.
+            summe -= ego/RasterBreite(z; spalten; weg).
+        }
+
+        ## Klicks auf Zeilen und Kästchen des vorigen Einzelbilds
+        fokus_vorher | Bool = ego/HatFokus(körper).
+        für r | z/vor_erste..z/vor_letzte
+        {
+            wenn r >= anzahl { raus. }
+            ri | Interaktion = ego/Interagiere(KennungNr(körper; r)).
+            ki | Interaktion = {}.
+            wenn kästchen { ki = ego/Interagiere(KennungNr(ego/KennungAus(körper; »kästchen«); r)). }
+            wenn ki/geklickt
+            {
+                auswahl[r] = ¬auswahl[r].
+                erg/auswahl_geändert = wahr.
+                z/cursor = r + 1.
+                z/anker = r.
+                ego/fokus = körper.
+            }
+            sonst wenn ri/doppelt
+            {
+                ## welche Spalte: aus der Lage des Zeigers in der Zeile
+                spalte | G32 = -1.
+                weiche ego/Vorbild(KennungNr(körper; r))
+                {
+                    /Etwas(zr) =>
+                    {
+                        x | D32 = ego/MausX() - zr/x.
+                        wenn kästchen { x -= KÄSTCHEN_BREITE. }
+                        für n | 0..n_spalten
+                        {
+                            wenn ¬erg/sichtbar[N64(n)] { weiter. }
+                            b | D32 = ego/RasterBreite(z; spalten; N64(n)).
+                            wenn x >= 0,0 ∧ x < b ∧ spalte < 0 { spalte = G32(n). }
+                            x -= b.
+                        }
+                    }
+                    /Nichts => {}
+                }
+                wenn spalte >= 0 ∧ spalten[N64(spalte)]/bearbeitbar
+                {
+                    z/bearb_zeile = r + 1.
+                    z/bearb_spalte = spalte.
+                    z/bearb_neu = wahr.
+                }
+                sonst { erg/aktiviert = G64(r). }
+            }
+            sonst wenn ri/geklickt
+            {
+                ein | *Eingabe = &ego/eingabe.
+                wenn auswahl/länge > 0
+                {
+                    wenn ein/strg
+                    {
+                        auswahl[r] = ¬auswahl[r].
+                        z/anker = r.
+                    }
+                    sonst wenn ein/umschalt ∧ z/cursor > 0
+                    {
+                        ego/AuswahlBereich(auswahl; z/anker; r).
+                    }
+                    sonst
+                    {
+                        ego/AuswahlNur(auswahl; r).
+                        z/anker = r.
+                    }
+                    erg/auswahl_geändert = wahr.
+                }
+                sonst { z/anker = r. }
+                z/cursor = r + 1.
+                ego/fokus = körper.
+            }
+        }
+
+        ## die Tastatur, solange der Körper den Fokus hat
+        wenn fokus_vorher ∧ anzahl > 0
+        {
+            seite | N64 = 1.
+            s | *Blätterzustand = Zustand(ego; Blätterzustand; körper).
+            wenn s/sicht_h > zh { seite = N64(Boden(s/sicht_h : zh)) - 1. }
+            wenn seite < 1 { seite = 1. }
+            ziel | G64 = -1.
+            alt | G64 = G64(z/cursor) - 1.
+            für i | 0..ego/eingabe/tasten/länge
+            {
+                tk | *Tastenereignis = &ego/eingabe/tasten[N64(i)].
+                wenn tk/alt { weiter. }
+                c | G64 = G64(z/cursor) - 1.
+                neu_c | G64 = -2.
+                weiche tk/taste
+                {
+                    /Runter => { neu_c = c + 1. }
+                    /Hoch => { neu_c = c - 1. wenn c < 0 { neu_c = 0. } }
+                    /BildAb => { neu_c = c + G64(seite). }
+                    /BildAuf => { neu_c = c - G64(seite). }
+                    /Pos1 => { neu_c = 0. }
+                    /Ende => { neu_c = G64(anzahl) - 1. }
+                    /A =>
+                    {
+                        wenn tk/strg ∧ ¬tk/umschalt ∧ auswahl/länge > 0
+                        {
+                            wenn ego/AuswahlAlle(auswahl; wahr) { erg/auswahl_geändert = wahr. }
+                            tk/taste = /Unbekannt.
+                        }
+                    }
+                    /Escape =>
+                    {
+                        wenn auswahl/länge > 0 ∧ ego/AuswahlAlle(auswahl; unwahr)
+                        {
+                            erg/auswahl_geändert = wahr.
+                            tk/taste = /Unbekannt.
+                        }
+                    }
+                    /Leertaste =>
+                    {
+                        wenn c >= 0 ∧ auswahl/länge > 0
+                        {
+                            auswahl[N64(c)] = ¬auswahl[N64(c)].
+                            z/anker = N64(c).
+                            erg/auswahl_geändert = wahr.
+                        }
+                        tk/taste = /Unbekannt.
+                    }
+                    /Eingabe =>
+                    {
+                        wenn c >= 0 { erg/aktiviert = c. }
+                        tk/taste = /Unbekannt.
+                    }
+                    /F2 =>
+                    {
+                        wenn c >= 0
+                        {
+                            für n | 0..n_spalten
+                            {
+                                wenn erg/sichtbar[N64(n)] ∧ spalten[N64(n)]/bearbeitbar ∧ z/bearb_zeile == 0
+                                {
+                                    z/bearb_zeile = N64(c) + 1.
+                                    z/bearb_spalte = G32(n).
+                                    z/bearb_neu = wahr.
+                                }
+                            }
+                        }
+                        tk/taste = /Unbekannt.
+                    }
+                    sonst => {}
+                }
+                wenn neu_c > -2
+                {
+                    tk/taste = /Unbekannt.
+                    wenn neu_c < 0 { neu_c = 0. }
+                    wenn neu_c >= G64(anzahl) { neu_c = G64(anzahl) - 1. }
+                    z/cursor = N64(neu_c) + 1.
+                    ziel = neu_c.
+                    wenn auswahl/länge > 0 ∧ ¬tk/strg
+                    {
+                        wenn tk/umschalt
+                        {
+                            wenn ego/AuswahlBereich(auswahl; z/anker; N64(neu_c)) { erg/auswahl_geändert = wahr. }
+                        }
+                        sonst
+                        {
+                            wenn ego/AuswahlNur(auswahl; N64(neu_c)) { erg/auswahl_geändert = wahr. }
+                            z/anker = N64(neu_c).
+                        }
+                    }
+                    sonst wenn ¬tk/umschalt { z/anker = N64(neu_c). }
+                }
+            }
+            wenn ziel >= 0 ∧ ziel != alt { ego/ZeileZeigen(körper; N64(ziel); zh). }
+        }
+        erg/cursor = G64(z/cursor) - 1.
+        erg/fokus = ego/HatFokus(körper).
+        erg/fokus_sichtbar = erg/fokus ∧ ego/fokus_sichtbar.
+
+        ## Kopf und Körper
+        erste; letzte |= ego/VirtuellerAusschnitt(körper; anzahl; zh).
+        erg/erste = erste.
+        erg/letzte = letzte.
+        breite | Maß = /Füllen.
+        höhe | Maß = stil/höhe.
+        wenn höhe == /Passend { höhe = /Füllen. }
+        außen | Kastenstil = {
+            /art = /Spalte; /breite = breite; /höhe = höhe; /beschneiden = wahr; /kennung = id; /innenabstand = 1,0;
+            /dekor = {
+                /füllung = ego/Farbe(/Fläche); /rand_farbe = ego/Farbe(/RahmenLeise); /rand_breite = 1,0;
+                /radius = t/radius_feld
+            }
+        }.
+        ego/anordnung/Öffne(außen).
+        ego/RasterKopf(&erg; stil).
+        ego/Blatt({ /breite = /Füllen; /höhe = /Punkt(1,0); /dekor = { /füllung = ego/Farbe(/RahmenLeise) } }).
+        ks | Kastenstil = {
+            /art = /Spalte; /breite = /Füllen; /höhe = /Füllen; /blättern = wahr; /kennung = körper;
+            /fokussierbar = wahr; /interaktiv = wahr;
+            /blättern_y = Zustand(ego; Blätterzustand; körper)/y
+        }.
+        ego/anordnung/Öffne(ks).
+        wenn erste > 0 { ego/Abstandhalter(D32(erste) * zh). }
+        ergo erg.
+    }
+
+    ##* Der feste Kopf des Datenrasters: Titel, Sortierpfeil, Griff zum Ziehen der Breite, Kästchen für alle
+    RasterKopf || (*ego; r | *DatenrasterRahmen; stil | DatenrasterStil)
+    {
+        t | *Farbtafel = ego/Maße().
+        z | *DatenrasterZustand = r/zustand.
+        kopf | Kastenstil = {
+            /art = /Zeile; /quer = /Dehnen; /breite = /Füllen; /höhe = /Punkt(34,0); /beschneiden = wahr;
+            /dekor = { /füllung = ego/Farbe(/FlächeGedämpft) }
+        }.
+        mit ego/Kasten(kopf)
+        {
+            wenn r/kästchen
+            {
+                aid | Kennung = ego/KennungAus(r/körper; »alle«).
+                ai | Interaktion = ego/Bediene(aid; wahr).
+                alle | Bool = r/auswahl/länge > 0.
+                für i | 0..r/auswahl/länge
+                {
+                    wenn ¬r/auswahl[N64(i)] { alle = unwahr. raus. }
+                }
+                wenn ai/geklickt
+                {
+                    ego/AuswahlAlle(r/auswahl; ¬alle).
+                    alle = ¬alle.
+                    r/auswahl_geändert = wahr.
+                }
+                k | Kastenstil = {
+                    /art = /Zeile; /haupt = /Mitte; /quer = /Mitte; /breite = /Punkt(KÄSTCHEN_BREITE);
+                    /kennung = aid; /interaktiv = wahr
+                }.
+                stellung | Schaltstellung = /Aus.
+                wenn alle { stellung = /An. }
+                mit ego/Kasten(k) { ego/Kästchenblatt(stellung). }
+            }
+            für n | 0..Kleinste64(r/spalten/länge; RASTER_SPALTEN_MAX)
+            {
+                sp | *Rasterspalte = &r/spalten[N64(n)].
+                b | D32 = ego/RasterBreite(z; r/spalten; N64(n)).
+                hid | Kennung = ego/KennungAus(r/körper; TextFormat(ego; »kopf{}«; n)).
+                gid | Kennung = ego/KennungAus(hid; »griff«).
+                wenn ¬r/sichtbar[N64(n)] { weiter. }
+                ## die Breite ziehen
+                wenn ¬sp/feste_breite
+                {
+                    gi | Interaktion = ego/Interagiere(gid).
+                    wenn gi/schwebt ∨ gi/gedrückt { ego/SetzeZeiger(/Waagerecht). }
+                    wenn gi/doppelt
+                    {
+                        z/breiten_gesetzt[N64(n)] = unwahr.
+                        b = ego/RasterBreite(z; r/spalten; N64(n)).
+                    }
+                    sonst wenn gi/gedrückt
+                    {
+                        wenn z/zieh_spalte != G32(n) + 1
+                        {
+                            z/zieh_spalte = G32(n) + 1.
+                            z/zieh_breite = b.
+                        }
+                        wenn gi/ziehen
+                        {
+                            b = Größte(z/zieh_breite + gi/zieh_dx; 40,0).
+                            z/breiten[N64(n)] = b.
+                            z/breiten_gesetzt[N64(n)] = wahr.
+                        }
+                    }
+                    sonst wenn z/zieh_spalte == G32(n) + 1 { z/zieh_spalte = 0. }
+                }
+                ## sortieren
+                sortierbar | Bool = sp/sortierbar.
+                pfeil | Option[SymbolArt] = /Nichts.
+                weiche stil/sortierung
+                {
+                    /Etwas(s) =>
+                    {
+                        wenn sortierbar
+                        {
+                            si | Interaktion = ego/Bediene(hid; wahr).
+                            wenn si/geklickt
+                            {
+                                s/Wechseln(G32(n); ErsteRichtung(sp/absteigend_zuerst)).
+                                r/sortiert = wahr.
+                            }
+                            wenn s/spalte == G32(n)
+                            {
+                                pfeil = /Etwas(/PfeilOben).
+                                wenn s/absteigend { pfeil = /Etwas(/PfeilUnten). }
+                            }
+                        }
+                    }
+                    /Nichts => { sortierbar = unwahr. }
+                }
+                i | Interaktion = {}.
+                wenn sortierbar { i = ego/Interagiere(hid). }
+                h | D32 = 0,0.
+                wenn sortierbar { h = ego/Schweben(hid; i/schwebt). }
+                rand | Farbe = {}.
+                rb | D32 = 0,0.
+                wenn i/fokus_sichtbar
+                {
+                    rand = ego/Farbe(/Fokusring).
+                    rb = 2,0.
+                }
+                schrift | Farbe = FarbeMischen(ego/Farbe(/TextSekundär); ego/Farbe(/Vordergrund); h).
+                k | Kastenstil = {
+                    /art = /Zeile; /quer = /Mitte; /breite = /Punkt(b); /abstand = 4,0;
+                    /innen = { /anfang = 10,0 }; /kennung = hid; /interaktiv = sortierbar; /fokussierbar = sortierbar;
+                    /dekor = { /füllung = MitAlpha(ego/Farbe(/Schweben); h); /rand_farbe = rand; /rand_breite = rb; /radius = 4,0 }
+                }.
+                mit ego/Kasten(k)
+                {
+                    mit ego/Zeile({ /breite = /Füllen; /quer = /Mitte; /abstand = 4,0; /haupt = LageVon(sp/ausrichtung);
+                                    /beschneiden = wahr })
+                    {
+                        ego/Textblatt(sp/titel; { /rolle = /Mittel; /größe = t/text_xs; /ellipsis = wahr }; schrift).
+                        weiche pfeil
+                        {
+                            /Etwas(p) => { ego/Symbolblatt(p; 12,0; ego/Farbe(/Akzent)). }
+                            /Nichts => {}
+                        }
+                    }
+                    ## der Griff an der Kante: eine feine Linie, beim Ziehen in der Akzentfarbe
+                    linie | Farbe = ego/Farbe(/RahmenLeise).
+                    wenn z/zieh_spalte == G32(n) + 1 { linie = ego/Farbe(/Akzent). }
+                    gk | Kastenstil = {
+                        /art = /Zeile; /haupt = /Mitte; /breite = /Punkt(8,0); /höhe = /Füllen; /quer = /Dehnen;
+                        /kennung = gid; /interaktiv = ¬sp/feste_breite
+                    }.
+                    mit ego/Kasten(gk)
+                    {
+                        ego/Blatt({ /breite = /Punkt(1,0); /höhe = /Füllen; /außen = { /oben = 8,0; /unten = 8,0 };
+                                    /dekor = { /füllung = linie } }).
+                    }
+                }
+            }
+        }
+    }
+}
+
+impl DatenrasterRahmen
+{
+    SchließeZeile || (*ego)
+    {
+        wenn ego/zelle_offen
+        {
+            ego/ui/anordnung/Schließe().
+            ego/zelle_offen = unwahr.
+        }
+        wenn ego/zeile_offen
+        {
+            ego/ui/anordnung/Schließe().
+            ego/zeile_offen = unwahr.
+        }
+    }
+
+    ##* Ist die Zeile `nr` gewählt?
+    Gewählt || (*ego; nr | N64) -> Bool
+    {
+        ergo nr < ego/auswahl/länge ∧ ego/auswahl[nr].
+    }
+
+    ##* Beginnt die Zeile `nr` (zwischen `erste` und `letzte`); die Zellen folgen in der Reihenfolge der Spalten
+    Zeile || (*ego; nr | N64)
+    {
+        ui | *Wieland = ego/ui.
+        ego/SchließeZeile().
+        ego/zeile = nr.
+        ego/zelle = -1.
+        id | Kennung = KennungNr(ego/körper; nr).
+        i | Interaktion = ui/Interagiere(id).
+        füllung | Farbe = {}.
+        wenn ego/gestreift ∧ nr % 2 == 1 { füllung = ui/Farbe(/FlächeGedämpft). }
+        h | D32 = 0,0.
+        wenn i/schwebt { h = 1,0. }
+        wenn h > 0,0 { füllung = FarbeMischen(füllung; ui/Farbe(/Schweben); h). }
+        gewählt | Bool = ego/Gewählt(nr).
+        wenn gewählt { füllung = ui/Farbe(/AkzentLeise). }
+        rand | Farbe = {}.
+        rb | D32 = 0,0.
+        wenn G64(nr) == ego/cursor ∧ ego/fokus
+        {
+            rand = ui/Farbe(/RahmenStark).
+            rb = 1,0.
+            wenn ego/fokus_sichtbar
+            {
+                rand = ui/Farbe(/Fokusring).
+                rb = 2,0.
+            }
+        }
+        k | Kastenstil = {
+            /art = /Zeile; /quer = /Dehnen; /breite = /Füllen; /höhe = /Punkt(ego/zeilenhöhe); /beschneiden = wahr;
+            /kennung = id; /interaktiv = wahr;
+            /dekor = { /füllung = füllung; /rand_farbe = rand; /rand_breite = rb; /radius = 3,0 }
+        }.
+        ui/anordnung/Öffne(k).
+        ego/zeile_offen = wahr.
+        wenn ego/kästchen
+        {
+            kid | Kennung = KennungNr(ui/KennungAus(ego/körper; »kästchen«); nr).
+            kk | Kastenstil = {
+                /art = /Zeile; /haupt = /Mitte; /quer = /Mitte; /breite = /Punkt(KÄSTCHEN_BREITE);
+                /kennung = kid; /interaktiv = wahr
+            }.
+            stellung | Schaltstellung = /Aus.
+            wenn gewählt { stellung = /An. }
+            mit ui/Kasten(kk) { ui/Kästchenblatt(stellung). }
+        }
+    }
+
+    ##* Die nächste Zelle der Zeile. Eine Spalte, die bei dieser Breite nicht zu sehen ist, bekommt eine leere Fläche ohne
+    ##* Breite (ihr Inhalt wird beschnitten). `wahr`, wenn die Zelle zu sehen ist.
+    Zelle || (*ego) -> Bool
+    {
+        ui | *Wieland = ego/ui.
+        wenn ¬ego/zeile_offen { StdKern/Panik(»Wieland: Datenraster/Zelle ohne Zeile«). }
+        wenn ego/zelle_offen
+        {
+            ui/anordnung/Schließe().
+            ego/zelle_offen = unwahr.
+        }
+        ego/zelle += 1.
+        n | N64 = N64(ego/zelle).
+        wenn n >= ego/spalten/länge { StdKern/Panik(»Wieland: Datenraster hat weniger Spalten als Zellen«). }
+        sichtbar | Bool = n < RASTER_SPALTEN_MAX ∧ ego/sichtbar[n].
+        b | D32 = 0,0.
+        wenn sichtbar { b = ui/RasterBreite(ego/zustand; ego/spalten; n). }
+        k | Kastenstil = {
+            /art = /Zeile; /quer = /Mitte; /breite = /Punkt(b); /haupt = LageVon(ego/spalten[n]/ausrichtung);
+            /abstand = 6,0; /innen = { /anfang = 10,0; /ende = 10,0 }; /beschneiden = wahr
+        }.
+        wenn ¬sichtbar { k/innen = {}. }
+        ui/anordnung/Öffne(k).
+        ego/zelle_offen = wahr.
+        ergo sichtbar.
+    }
+
+    ##* Eine Zelle mit einem Text (gekürzt mit `…`)
+    ZellText || (*ego; text | Text)
+    {
+        wenn ¬ego/Zelle() { ergo. }
+        t | *Farbtafel = ego/ui/Maße().
+        ego/ui/Textblatt(text; { /größe = t/text_körper; /ellipsis = wahr;
+                                 /ausrichtung = ego/spalten[N64(ego/zelle)]/ausrichtung };
+                         ego/ui/Farbe(/Vordergrund); { /breite = /Füllen }).
+    }
+
+    ##* Eine bearbeitbare Zelle (Spalte mit `bearbeitbar`): zeigt `text`, bei Doppelklick oder F2 ein Feld. Eingabetaste
+    ##* oder ein Klick daneben übernehmen, Escape bricht ab. `wahr` im Einzelbild, in dem `text` übernommen wurde.
+    Bearbeitbar || (*ego; text | *Textwirt) -> Bool
+    {
+        ui | *Wieland = ego/ui.
+        z | *DatenrasterZustand = ego/zustand.
+        sichtbar | Bool = ego/Zelle().
+        hier | Bool = z/bearb_zeile == ego/zeile + 1 ∧ z/bearb_spalte == ego/zelle.
+        wenn ¬hier ∨ ¬sichtbar
+        {
+            wenn sichtbar
+            {
+                t | *Farbtafel = ui/Maße().
+                ui/Textblatt(text/AlsText(); { /größe = t/text_körper; /ellipsis = wahr;
+                                               /ausrichtung = ego/spalten[N64(ego/zelle)]/ausrichtung };
+                             ui/Farbe(/Vordergrund); { /breite = /Füllen }).
+            }
+            ergo unwahr.
+        }
+        fid | Kennung = 0.
+        mit ui/Kennungsbereich(»bearbeiten«)
+        {
+            fid = ui/Kennung(»feld«).
+        }
+        wenn z/bearb_neu
+        {
+            z/puffer/Leeren().
+            z/puffer/AnhängenText(text/AlsText()).
+            z/bearb_neu = unwahr.
+            z/bearb_fokus = unwahr.
+            ui/FordereFokus(fid).
+        }
+        wenn ui/HatFokus(fid) ∧ ui/NimmTaste(/Escape)
+        {
+            z/bearb_zeile = 0.
+            ui/fokus = ego/körper.
+            ergo unwahr.
+        }
+        fe | TextfeldErgebnis = {}.
+        mit ui/Kennungsbereich(»bearbeiten«)
+        {
+            fe = ui/Textfeld(»feld«; &z/puffer; { /größe = /Klein; /rahmenlos = wahr }).
+        }
+        fokus | Bool = ui/HatFokus(fid).
+        fertig | Bool = fe/bestätigt ∨ (z/bearb_fokus ∧ ¬fokus).
+        wenn fokus { z/bearb_fokus = wahr. }
+        wenn fertig
+        {
+            text/Leeren().
+            text/AnhängenText(z/puffer/AlsText()).
+            z/bearb_zeile = 0.
+            wenn fe/bestätigt { ui/fokus = ego/körper. }
+            ergo wahr.
+        }
+        ergo unwahr.
+    }
+
+    ##* Blättert so, dass Zeile `nr` zu sehen ist (wirkt im nächsten Einzelbild)
+    ZeileZeigen || (*ego; nr | N64)
+    {
+        ego/ui/ZeileZeigen(ego/körper; nr; ego/zeilenhöhe).
+    }
+
+    ##* Setzt den Cursor auf Zeile `nr` und blättert dorthin
+    SetzeCursor || (*ego; nr | N64)
+    {
+        wenn nr >= ego/anzahl { ergo. }
+        ego/zustand/cursor = nr + 1.
+        ego/zustand/anker = nr.
+        ego/cursor = G64(nr).
+        ego/ZeileZeigen(nr).
+    }
+}
+
+Kleinste64 || (a | N64; b | N64) -> N64
+{
+    wenn a < b { ergo a. }
+    ergo b.
+}
+
+## ---------------------------------------------------------------------------
+## Filterleiste
+## ---------------------------------------------------------------------------
+
+##* Ein Feld, nach dem gefiltert werden kann, mit seinen Werten (höchstens 64)
+Filterfeld || schablone
+{
+    name | Text.
+    werte | []Text.
+    symbol | Option[SymbolArt].
+}
+
+##* Beschreibung einer Filterleiste
+FilterleistenStil || schablone
+{
+    ##* Platzhalter des Suchfelds (leer: »Suchen …«)
+    platzhalter | Text.
+    ##* Ohne Suchfeld (nur Filter-Marken)
+    ohne_suche | Bool.
+}
+
+FilterleistenZustand || schablone
+{
+    ##* Welche Felder eine Marke zeigen (ein Bit je Feld), auch wenn noch kein Wert gewählt ist
+    aktiv | N64.
+    ##* Das Menü dieses Felds plus 1 öffnet sich, sobald seine Marke steht
+    öffnen | G32.
+}
+
+impl Wieland
+{
+    ##* Suche und Filter über den Daten des Programms. `masken` hat eine Bitmaske je Feld (Bit `w` für den Wert `w`,
+    ##* leer: alles); jedes Feld mit Filter zeigt eine Marke, deren Menü die Werte an- und abhakt. »Filter« fügt ein
+    ##* Feld hinzu, »Zurücksetzen« leert Suche und Masken. `wahr`, wenn sich Suche oder Filter geändert haben;
+    ##* `FilterPasst(masken[f]; wert)` prüft eine Zeile.
+    Filterleiste || (*ego; beschriftung | Text; felder | []Filterfeld; masken | []N64; suche | *Textwirt;
+                     stil | FilterleistenStil = {}) -> Bool
+    {
+        t | *Farbtafel = ego/Maße().
+        id | Kennung = ego/Kennung(beschriftung).
+        z | *FilterleistenZustand = Zustand(ego; FilterleistenZustand; id).
+        erg | Bool = unwahr.
+        n_felder | N64 = Kleinste64(Kleinste64(felder/länge; masken/länge); 64).
+        mit ego/Kennungsbereich(beschriftung)
+        {
+            mit ego/Zeile({ /breite = /Füllen; /quer = /Mitte; /abstand = 8,0; /umbruch = wahr })
+            {
+                wenn ¬stil/ohne_suche
+                {
+                    p | Text = stil/platzhalter.
+                    wenn p/länge == 0 { p = »Suchen …«. }
+                    fe | TextfeldErgebnis = ego/Textfeld(»suche«; suche; {
+                        /breite = /Punkt(220,0); /größe = /Klein; /platzhalter = p; /symbol = /Etwas(/Suche)
+                    }).
+                    wenn fe/geändert { erg = wahr. }
+                }
+                ## eine Marke je Feld mit Filter
+                für f | 0..n_felder
+                {
+                    feld | *Filterfeld = &felder[N64(f)].
+                    an | Bool = masken[N64(f)] != 0 ∨ (z/aktiv |> N64(f)) % 2 == 1.
+                    wenn ¬an { weiter. }
+                    ## die Beschriftung: »Team: Design, Technik« (ab drei Werten die Anzahl)
+                    gewählt | N64 = 0.
+                    erster | Text = »«.
+                    zweiter | Text = »«.
+                    für w | 0..Kleinste64(feld/werte/länge; 64)
+                    {
+                        wenn masken[N64(f)] != 0 ∧ FilterPasst(masken[N64(f)]; N64(w))
+                        {
+                            wenn gewählt == 0 { erster = feld/werte[N64(w)]. }
+                            wenn gewählt == 1 { zweiter = feld/werte[N64(w)]. }
+                            gewählt += 1.
+                        }
+                    }
+                    anzeige | Text = TextFormat(ego; »{}: alle«; feld/name).
+                    wenn gewählt == 1 { anzeige = TextFormat(ego; »{}: {}«; feld/name; erster). }
+                    wenn gewählt == 2 { anzeige = TextFormat(ego; »{}: {}, {}«; feld/name; erster; zweiter). }
+                    wenn gewählt > 2 { anzeige = TextFormat(ego; »{}: {} gewählt«; feld/name; gewählt). }
+                    marke | Text = TextFormat(ego; »{}###marke-{}«; anzeige; f).
+                    mid | Kennung = ego/Kennung(marke).
+                    mz | *MenüZustand = Zustand(ego; MenüZustand; ego/KennungAus(mid; »menü-zustand«)).
+                    wenn z/öffnen == G32(f) + 1
+                    {
+                        ego/MenüÖffnen(mz; /Maus).
+                        z/öffnen = 0.
+                        ego/Animiert().
+                    }
+                    art | Knopfart = /Sekundär.
+                    wenn gewählt > 0 { art = /Primär. }
+                    mit m |= ego/Menüknopf(marke; { /art = art; /größe = /Klein; /symbol = feld/symbol; /breite = 180,0 })
+                    {
+                        m/Abschnitt(feld/name).
+                        für w | 0..Kleinste64(feld/werte/länge; 64)
+                        {
+                            haken | Bool = masken[N64(f)] != 0 ∧ FilterPasst(masken[N64(f)]; N64(w)).
+                            wenn m/Eintrag(TextFormat(ego; »{}##wert{}«; feld/werte[N64(w)]; w); { /angehakt = haken })
+                            {
+                                masken[N64(f)] = BitUmschalten(masken[N64(f)]; N64(w)).
+                                erg = wahr.
+                                ## das Menü bleibt offen, damit man mehrere Werte haken kann
+                                m/zustand/offen = wahr.
+                            }
+                        }
+                        m/Trenner().
+                        wenn m/Eintrag(»Filter entfernen##entfernen«; { /symbol = /Etwas(/Kreuz) })
+                        {
+                            wenn masken[N64(f)] != 0 { erg = wahr. }
+                            masken[N64(f)] = 0.
+                            wenn (z/aktiv |> N64(f)) % 2 == 1 { z/aktiv = z/aktiv - (1 <| N64(f)). }
+                        }
+                    }
+                    ## eine Marke ohne Wert verschwindet, wenn ihr Menü zu ist
+                    wenn masken[N64(f)] == 0 ∧ ¬mz/offen ∧ (z/aktiv |> N64(f)) % 2 == 1 ∧ z/öffnen == 0
+                    {
+                        z/aktiv = z/aktiv - (1 <| N64(f)).
+                    }
+                }
+                ## »Filter«: ein weiteres Feld
+                frei | Bool = unwahr.
+                für f | 0..n_felder
+                {
+                    wenn masken[N64(f)] == 0 ∧ (z/aktiv |> N64(f)) % 2 == 0 { frei = wahr. }
+                }
+                wenn frei
+                {
+                    mit m |= ego/Menüknopf(»Filter##neu«; { /art = /Geist; /größe = /Klein; /symbol = /Etwas(/Filter) })
+                    {
+                        für f | 0..n_felder
+                        {
+                            wenn masken[N64(f)] != 0 ∨ (z/aktiv |> N64(f)) % 2 == 1 { weiter. }
+                            feld | *Filterfeld = &felder[N64(f)].
+                            wenn m/Eintrag(TextFormat(ego; »{}##feld{}«; feld/name; f); { /symbol = feld/symbol })
+                            {
+                                z/aktiv = z/aktiv + (1 <| N64(f)).
+                                z/öffnen = G32(f) + 1.
+                                ego/Animiert().
+                            }
+                        }
+                    }
+                }
+                ## Zurücksetzen
+                etwas | Bool = suche/länge > 0.
+                für f | 0..n_felder
+                {
+                    wenn masken[N64(f)] != 0 { etwas = wahr. }
+                }
+                wenn etwas
+                {
+                    wenn ego/Knopf(»Zurücksetzen##zurück«; { /art = /Geist; /größe = /Klein })
+                    {
+                        suche/Leeren().
+                        für f | 0..n_felder { masken[N64(f)] = 0. }
+                        z/aktiv = 0.
+                        erg = wahr.
+                    }
+                }
+            }
+        }
+        ergo erg.
+    }
+}
