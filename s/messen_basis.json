@@ -1,0 +1,38 @@
+{
+    "datei": "t/stdlib/wieland_raster.sss",
+    "läufe": 10,
+    "maschine": "win32 AMD Ryzen 9 5950X 16-Core Processor (32 Threads)",
+    "datum": "2026-12-17T19:11:54.103Z",
+    "phasen": {
+        "Lex + Parse": {
+            "median": 243.2385,
+            "min": 237.49,
+            "max": 249.03
+        },
+        "Semantik": {
+            "median": 159.9585,
+            "min": 158.87199999999999,
+            "max": 162.425
+        },
+        "Comptime": {
+            "median": 7.176000000000016,
+            "min": 7.0020000000000095,
+            "max": 7.326000000000022
+        },
+        "IR": {
+            "median": 245.59449999999995,
+            "min": 239.82299999999998,
+            "max": 251.83799999999997
+        },
+        "Backend": {
+            "median": 17.385999999999967,
+            "min": 16.90300000000002,
+            "max": 17.875
+        },
+        "Prozess": {
+            "median": 745.2719,
+            "min": 730.4301,
+            "max": 761.5105
+        }
+    }
+}
