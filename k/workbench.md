@@ -34,11 +34,11 @@ erfolg |= bank/Erstellen().
 
 ## 3. Settings, rights, isolation
 
-- `einstellungen` holds every command line switch that affects translation, with the command line defaults. With backend `/Vm`, `Baue` runs the start routine of the target.
+- `einstellungen` holds every command line switch that affects translation, with the command line defaults. With backend `/Vm`, `Erstellen` runs the start routine of the target.
 - Rights are not inherited: `--ohne-fremd` on the outer run does not apply inside; the workbench has `einstellungen/ohne_fremd`. This is a deliberate decision.
 - `arbeitsverzeichnis` only decides how the Ersteller resolves relative paths. The process directory never changes, so a program that runs in the workbench opens files relative to the process.
 - Several files form one program, as if `#lade`d one after the other. The command line `--check` with several files is a different thing (each file on its own).
-- `Baue` returns when everything is done. While it runs, changing that workbench is a run-time error.
+- `Erstellen` returns when everything is done. While it runs, changing that workbench is a run-time error.
 
 ---
 
@@ -47,7 +47,7 @@ erfolg |= bank/Erstellen().
 `Ereignis` is a `variante`: `PhaseBegonnen`, `PhaseBeendet` (lexing, parsing, semantics, `#!`, IR, optimisation, execution, backend, linking), `Diagnose`, `Fertig` (success, output path, return value).
 
 - Subscribers are called in the order of subscription, each with its own copy of the event.
-- The answer is `Weiter`, `Verbraucht` (later subscribers are skipped; a diagnostic is not printed) or `Abbrechen` (the build ends, `Baue` returns false, `Fertig` still arrives).
+- The answer is `Weiter`, `Verbraucht` (later subscribers are skipped; a diagnostic is not printed) or `Abbrechen` (the build ends, `Erstellen` returns false, `Fertig` still arrives).
 - Without `Verbraucht` diagnostics are printed as on the command line.
 - Texts in an event are valid only during the call.
 - The work inside the workbench does not count against the step limit of the `#!`; the subscriber does.
@@ -74,16 +74,16 @@ erfolg |= bank/Erstellen().
 ### 4.2 Declarations and source injection (stage 2b, `sss-ew0.2`)
 
 - **Event `Deklaration(Deklarationsmeldung)`**: emitted after semantic analysis for every top-level declaration (`schablone`, `vereinigung`, `variante`, `vertrag`, `routine`, generic templates) and every method in concrete `impl` blocks. Payload: `symbol` (`*Selbst/Symbol`), `datei`, `zeile`, `zeit`, `faden`.
-- **Queries**: `bank/Deklarationen() -> []*Selbst/Symbol` and `bank/Module() -> []*Selbst/Symbol` (each `/Modul([]*Symbol)`). Available in every subscriber callback (state at that moment) and read-only after `Baue` until `Zerstöre`, even without a subscriber.
+- **Queries**: `bank/Deklarationen() -> []*Selbst/Symbol` and `bank/Module() -> []*Selbst/Symbol` (each `/Modul([]*Symbol)`). Available in every subscriber callback (state at that moment) and read-only after `Erstellen` until `Zerstöre`, even without a subscriber.
 - **Lifetime and identity**: `*Selbst/Symbol` objects and their backing slices/strings live in a dedicated per-workbench memory area inside the VM (separate from the 1 MiB event-text buffer) until `bank/Zerstöre()`. The same symbol always yields the same pointer across events, queries, field/parameter references, and multi-round injection. Accessing a symbol after `Zerstöre` is a run-time error in the VM (both with and without foreign code).
-- **`bank/FügeQuelltextHinzu(name; inhalt)`**: adds in-memory source code before `Baue`, combinable with `FügeDateiHinzu` in any order. Without a name, diagnostics report `<generiert:N>`. Forbidden while `Baue` runs.
-- **`bank/Einspeisen(name; quelltext)`**: injects source code during `Baue` from any callback up to the end of semantic analysis of the whole program; calling it later (e.g. in `IR`, `Backend`, `Fertig`) or outside `Baue` is a run-time error. Injected code runs through lexing, parsing and semantics, emits its own events (`Lexen`, `Parsen`, `Semantik`, `Deklaration`), and triggers up to 64 semantic rounds until a fixpoint is reached (exceeding 64 rounds reports an error diagnostic and fails the build). Existing types update their `methoden` and `verträge` in place at the same `*Selbst/Symbol` pointer when an injected `impl` extends them. Diagnostics refer to `name` (or `<generiert:N>` if empty).
+- **`bank/FügeQuelltextHinzu(name; inhalt)`**: adds in-memory source code before `Erstellen`, combinable with `FügeDateiHinzu` in any order. Without a name, diagnostics report `<generiert:N>`. Forbidden while `Erstellen` runs.
+- **`bank/Einspeisen(name; quelltext)`**: injects source code during `Erstellen` from any callback up to the end of semantic analysis of the whole program; calling it later (e.g. in `IR`, `Backend`, `Fertig`) or outside `Erstellen` is a run-time error. Injected code runs through lexing, parsing and semantics, emits its own events (`Lexen`, `Parsen`, `Semantik`, `Deklaration`), and triggers up to 64 semantic rounds until a fixpoint is reached (exceeding 64 rounds reports an error diagnostic and fails the build). Existing types update their `methoden` and `verträge` in place at the same `*Selbst/Symbol` pointer when an injected `impl` extends them. Diagnostics refer to `name` (or `<generiert:N>` if empty).
 
 Example: `d/beispiel_werkbank_generator.sss` (generates `impl <Typ> { AlsJson }` for `#marke json` structs).
 
 ### 4.3 Syntax tree reading and rewriting (stage 2c, `sss-ew0.3`)
 
-- **Entry point**: `bank/Wurzelknoten(datei) -> Option[Knotenkennung]` returns the root node (`/Datei`) of a parsed file (empty `datei` selects the main file; unknown or not yet parsed files return `/Nichts`). Available in every callback from `PhaseBeendet(/Parsen)` onward and read-only after `Baue` until `Zerstöre`, even without a subscriber.
+- **Entry point**: `bank/Wurzelknoten(datei) -> Option[Knotenkennung]` returns the root node (`/Datei`) of a parsed file (empty `datei` selects the main file; unknown or not yet parsed files return `/Nichts`). Available in every callback from `PhaseBeendet(/Parsen)` onward and read-only after `Erstellen` until `Zerstöre`, even without a subscriber.
 - **`Knotenkennung`**: a `G64`-backed handle bound to its workbench, valid until `bank/Zerstöre()`. Accessing a handle after `Zerstöre()` or after the node (or any ancestor) was removed is a run-time error in the VM. Implements `StdKern/Gleich`.
 - **Reading**:
   - `k/Art() -> Knotenart`: 1:1 mirror of the C node kinds (`Syn_Knoten_Art` in `q/spf/asb.h`, including `/Datei` for file roots; verified by a mirror test in `t/werkbank_prüfungen.c`).
@@ -97,7 +97,7 @@ Example: `d/beispiel_werkbank_generator.sss` (generates `impl <Typ> { AlsJson }`
   - `k/Entferne() -> Bool`: removes a list element or optional child (`sonst` branch, variable initializer, `weiche` guard) and invalidates handles to `k` and its descendants.
   - `k/Verschiebe(ziel) -> Bool`: moves a list element to the end of a container (`/Datei` or `/AnweisungBlock`) or directly before a compatible list node `ziel` (cycle-checked).
   - No node-by-node builder API. Parse errors, invalid structural mutations, cycles, or calls outside the rewrite window report a diagnostic (re-entrantly delivered as `/Diagnose`), leave the tree intact, and return `unwahr`. Semantic analysis then checks the modified tree normally.
-- **Semantic queries (read-only after `PhaseBeendet(/Semantik)` and after `Baue` until `Zerstöre`)**:
+- **Semantic queries (read-only after `PhaseBeendet(/Semantik)` and after `Erstellen` until `Zerstöre`)**:
   - `k/Typ() -> Option[*Selbst/Symbol]`: static type of an expression, declaration, or specification (`/Nichts` before semantics or without type).
   - `k/Bezug() -> Option[*Selbst/Symbol]`: resolved declared symbol (routine, method, operator method, type, module, generic template), returning the exact same `*Selbst/Symbol` pointer as `Deklarationen()` and `Module()`. Handles stored before semantics stay valid across AST cloning (`syn_asb_klonen` preserves `SYN_knoten_t->id`) and automatically point to the annotated nodes after semantics.
 

@@ -29,13 +29,13 @@ Behandle || (z | *Zähler; e | Ereignis) -> Antwort
 Bauen || () -> Bool
 {
     z | Zähler.
-    bank |= NeueWerkbank(»spiel«).
+    bank |= Werkbank/Neu(»spiel«).
     final bank/Zerstöre().
     bank/einstellungen/backend = /X64.
     bank/einstellungen/ausgabe = »spiel.exe«.
     bank/FügeDateiHinzu(»spiel.sss«).
     bank/Abonniere(Behandle; &z).
-    ergo bank/Baue().
+    ergo bank/Erstellen().
 }
 
 Ausführen || () -> G32
@@ -70,7 +70,7 @@ same defaults:
 | `asb`, `ir` | `--asb`, `--ir` |
 | `arbeitsverzeichnis` | base for relative paths; the process directory does not change |
 
-With the default backend `/Vm`, `Baue` runs the start routine of the program it built. Several `FügeDateiHinzu` and `FügeQuelltextHinzu(name; inhalt)` calls form one program.
+With the default backend `/Vm`, `Erstellen` runs the start routine of the program it built. Several `FügeDateiHinzu` and `FügeQuelltextHinzu(name; inhalt)` calls form one program.
 
 ## Events
 
@@ -93,34 +93,34 @@ the thread that leads the build. Events from workers arrive together at the end 
 always in the same order, with the time at which they happened.
 
 A subscriber answers with `/Weiter`, `/Verbraucht` (later subscribers are skipped and a diagnostic
-is not printed) or `/Abbrechen` (the build ends and `Baue` returns false). Texts in an event are
+is not printed) or `/Abbrechen` (the build ends and `Erstellen` returns false). Texts in an event are
 valid only during the call. New kinds of events may be added, so end a `weiche` over `Ereignis`
 with `sonst => { }`.
 
 ## Declarations and source injection
 
-Subscribers receive a `/Deklaration(d)` event after semantic analysis for every top-level declaration and every method, carrying its `*Selbst/Symbol`. You can also query `bank/Deklarationen()` and `bank/Module()` inside any callback (current state) and after `Baue` until `bank/Zerstöre()`. The same symbol always has the same pointer; accessing a symbol after `Zerstöre` is a run-time error.
+Subscribers receive a `/Deklaration(d)` event after semantic analysis for every top-level declaration and every method, carrying its `*Selbst/Symbol`. You can also query `bank/Deklarationen()` and `bank/Module()` inside any callback (current state) and after `Erstellen` until `bank/Zerstöre()`. The same symbol always has the same pointer; accessing a symbol after `Zerstöre` is a run-time error.
 
-In any callback up to the end of semantic analysis, `bank/SpeiseEin(name; quelltext)` injects new SSS source code into the build (up to 64 rounds; diagnostics report `name`, or `<generiert:N>` when empty). Injected code runs through lexing, parsing and semantics and emits its own events:
+In any callback up to the end of semantic analysis, `bank/Einspeisen(name; quelltext)` injects new SSS source code into the build (up to 64 rounds; diagnostics report `name`, or `<generiert:N>` when empty). Injected code runs through lexing, parsing and semantics and emits its own events:
 
 ```sss
 #lade "std/ersteller.sss"
 #lade "std/text.sss"
 Selbst || #import "std/selbst.sss".
 
-## On `#marke json`, generate `impl <Typ> { AlsJson || … }` and inject it with `bank/SpeiseEin`
+## On `#marke json`, generate `impl <Typ> { AlsJson || … }` and inject it with `bank/Einspeisen`
 ## Full runnable example: d/beispiel_werkbank_generator.sss
 ```
 
-Calling `SpeiseEin` after semantic analysis has finished (for instance during `/IR` or `/Fertig`) is a run-time error.
+Calling `Einspeisen` after semantic analysis has finished (for instance during `/IR` or `/Fertig`) is a run-time error.
 
 ## Syntax tree inspection and rewriting
 
 `bank/Wurzelknoten(datei)` returns `Option[Knotenkennung]` for any parsed file (empty `datei` selects the main file). Every `Knotenkennung` lives until `bank/Zerstöre()` (accessing a removed node or a handle after `Zerstöre` is a run-time error) and offers:
 
-- **Reading** (from `PhaseBeendet(/Parsen)` onward and after `Baue` until `Zerstöre`): `Art()` (`variante Knotenart`, 1:1 mirror of the compiler's node kinds), `Text()`, `Name()`, `Spanne()`, `Eltern()` (`Option[Knotenkennung]`), and `Kinder()` (`[]Knotenkennung`).
+- **Reading** (from `PhaseBeendet(/Parsen)` onward and after `Erstellen` until `Zerstöre`): `Art()` (`variante Knotenart`, 1:1 mirror of the compiler's node kinds), `Text()`, `Name()`, `Spanne()`, `Eltern()` (`Option[Knotenkennung]`), and `Kinder()` (`[]Knotenkennung`).
 - **Rewriting** (only between `PhaseBeendet(/Parsen)` and the start of semantic analysis): `Ersetze(»…«)`, `FügeDavorEin(»…«)`, `FügeDanachEin(»…«)` (source parsed in the node's syntactic context), `Entferne()`, and `Verschiebe(ziel)`. Syntax or structural errors emit a diagnostic, leave the tree unchanged, and return `unwahr`. Semantic analysis checks the rewritten tree normally.
-- **Semantic queries** (read-only after `PhaseBeendet(/Semantik)` and after `Baue`): `Typ()` and `Bezug()` return `Option[*Selbst/Symbol]` with the same pointer identity as `Deklarationen()` and `Module()`.
+- **Semantic queries** (read-only after `PhaseBeendet(/Semantik)` and after `Erstellen`): `Typ()` and `Bezug()` return `Option[*Selbst/Symbol]` with the same pointer identity as `Deklarationen()` and `Module()`.
 
 Full runnable example: `d/beispiel_werkbank_umbau.sss` (inserts a log call at the start of every routine and `impl` method).
 
@@ -136,11 +136,11 @@ Ausführen || () -> G32
 {
     stat | Statistik.
     final stat/Freigeben().
-    bank |= NeueWerkbank(»spiel«).
+    bank |= Werkbank/Neu(»spiel«).
     final bank/Zerstöre().
     bank/FügeDateiHinzu(»spiel.sss«).
     stat/Abonniere(&bank).
-    erfolg |= bank/Baue().
+    erfolg |= bank/Erstellen().
     stat/Gib().                  ## or stat/Gib(&schreiber)
     ergo 0.
 }
