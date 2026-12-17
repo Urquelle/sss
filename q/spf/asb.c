@@ -1711,16 +1711,18 @@ syn_einschub_ausgeben(BIS_speicher_t* speicher, g32 tiefe, FILE* ausgabe)
     syn_ausgabe(ausgabe, "%*s", tiefe*2, "");
 }
 
-// --- Tiefes Klonen von ASB-Knoten (fuer Monomorphisierung & Default-Methoden) ---
+// --- Tiefes Klonen von ASB-Knoten (fuer Monomorphisierung, Default-Methoden & Werkbank) ---
+static SYN_knoten_t* syn_knoten_klonen_intern(BIS_speicher_t* speicher, SYN_knoten_t* knoten, w32 id_behalten);
+
 static BIS_feld_t
-syn_feld_knoten_klonen(BIS_speicher_t* speicher, BIS_feld_t quelle)
+syn_feld_knoten_klonen(BIS_speicher_t* speicher, BIS_feld_t quelle, w32 id_behalten)
 {
     g32 anz = bis_feld_anzahl(quelle);
     BIS_feld_t ziel = bis_feld_zgr(speicher, sizeof(SYN_knoten_t));
     for (g32 i = 0; i < anz; ++i)
     {
         SYN_knoten_t* k = bis_feld_zgr_element(quelle, i);
-        SYN_knoten_t* klon = syn_knoten_klonen(speicher, k);
+        SYN_knoten_t* klon = syn_knoten_klonen_intern(speicher, k, id_behalten);
         if (klon != NULL)
         {
             bis_feld_zgr_hinzufügen(speicher, &ziel, klon);
@@ -1730,18 +1732,18 @@ syn_feld_knoten_klonen(BIS_speicher_t* speicher, BIS_feld_t quelle)
 }
 
 static SYN_muster_knoten_t*
-syn_muster_knoten_klonen(BIS_speicher_t* speicher, SYN_muster_knoten_t* m)
+syn_muster_knoten_klonen(BIS_speicher_t* speicher, SYN_muster_knoten_t* m, w32 id_behalten)
 {
     if (m == NULL) return NULL;
     SYN_muster_knoten_t* k = syn_muster_knoten(speicher, m->art, m->spanne);
     switch (m->art)
     {
         case SYN_MUSTER_LITERAL:
-            k->literal.ausdruck = syn_knoten_klonen(speicher, m->literal.ausdruck);
+            k->literal.ausdruck = syn_knoten_klonen_intern(speicher, m->literal.ausdruck, id_behalten);
             break;
         case SYN_MUSTER_BEREICH:
-            k->bereich.min = syn_knoten_klonen(speicher, m->bereich.min);
-            k->bereich.max = syn_knoten_klonen(speicher, m->bereich.max);
+            k->bereich.min = syn_knoten_klonen_intern(speicher, m->bereich.min, id_behalten);
+            k->bereich.max = syn_knoten_klonen_intern(speicher, m->bereich.max, id_behalten);
             k->bereich.inklusiv = m->bereich.inklusiv;
             break;
         case SYN_MUSTER_BINDUNG:
@@ -1759,14 +1761,14 @@ syn_muster_knoten_klonen(BIS_speicher_t* speicher, SYN_muster_knoten_t* m)
             k->variante.positionale = bis_feld_zgr(speicher, sizeof(SYN_muster_knoten_t));
             for (g32 i = 0; i < bis_feld_anzahl(m->variante.positionale); ++i)
             {
-                SYN_muster_knoten_t* p = syn_muster_knoten_klonen(speicher, bis_feld_zgr_element(m->variante.positionale, i));
+                SYN_muster_knoten_t* p = syn_muster_knoten_klonen(speicher, bis_feld_zgr_element(m->variante.positionale, i), id_behalten);
                 bis_feld_zgr_hinzufügen(speicher, &k->variante.positionale, p);
             }
             k->variante.felder = bis_feld_zgr(speicher, sizeof(SYN_muster_feld_t));
             for (g32 i = 0; i < bis_feld_anzahl(m->variante.felder); ++i)
             {
                 SYN_muster_feld_t* f = bis_feld_zgr_element(m->variante.felder, i);
-                SYN_muster_feld_t* fk = syn_muster_feld(speicher, f->spanne, f->name, syn_muster_knoten_klonen(speicher, f->muster));
+                SYN_muster_feld_t* fk = syn_muster_feld(speicher, f->spanne, f->name, syn_muster_knoten_klonen(speicher, f->muster, id_behalten));
                 bis_feld_zgr_hinzufügen(speicher, &k->variante.felder, fk);
             }
         } break;
@@ -1778,7 +1780,7 @@ syn_muster_knoten_klonen(BIS_speicher_t* speicher, SYN_muster_knoten_t* m)
             for (g32 i = 0; i < bis_feld_anzahl(m->schablone.felder); ++i)
             {
                 SYN_muster_feld_t* f = bis_feld_zgr_element(m->schablone.felder, i);
-                SYN_muster_feld_t* fk = syn_muster_feld(speicher, f->spanne, f->name, syn_muster_knoten_klonen(speicher, f->muster));
+                SYN_muster_feld_t* fk = syn_muster_feld(speicher, f->spanne, f->name, syn_muster_knoten_klonen(speicher, f->muster, id_behalten));
                 bis_feld_zgr_hinzufügen(speicher, &k->schablone.felder, fk);
             }
         } break;
@@ -1789,7 +1791,7 @@ syn_muster_knoten_klonen(BIS_speicher_t* speicher, SYN_muster_knoten_t* m)
             k->sammlung.elemente = bis_feld_zgr(speicher, sizeof(SYN_muster_knoten_t));
             for (g32 i = 0; i < bis_feld_anzahl(m->sammlung.elemente); ++i)
             {
-                SYN_muster_knoten_t* e = syn_muster_knoten_klonen(speicher, bis_feld_zgr_element(m->sammlung.elemente, i));
+                SYN_muster_knoten_t* e = syn_muster_knoten_klonen(speicher, bis_feld_zgr_element(m->sammlung.elemente, i), id_behalten);
                 bis_feld_zgr_hinzufügen(speicher, &k->sammlung.elemente, e);
             }
         } break;
@@ -1798,13 +1800,13 @@ syn_muster_knoten_klonen(BIS_speicher_t* speicher, SYN_muster_knoten_t* m)
             k->oder.alternativen = bis_feld_zgr(speicher, sizeof(SYN_muster_knoten_t));
             for (g32 i = 0; i < bis_feld_anzahl(m->oder.alternativen); ++i)
             {
-                SYN_muster_knoten_t* a = syn_muster_knoten_klonen(speicher, bis_feld_zgr_element(m->oder.alternativen, i));
+                SYN_muster_knoten_t* a = syn_muster_knoten_klonen(speicher, bis_feld_zgr_element(m->oder.alternativen, i), id_behalten);
                 bis_feld_zgr_hinzufügen(speicher, &k->oder.alternativen, a);
             }
             k->oder.gemeinsame_symbole = bis_feld_zgr(speicher, sizeof(SEM_symbol_t*));
         } break;
         case SYN_MUSTER_ALS:
-            k->als.innen = syn_muster_knoten_klonen(speicher, m->als.innen);
+            k->als.innen = syn_muster_knoten_klonen(speicher, m->als.innen, id_behalten);
             k->als.name = m->als.name;
             k->als.ist_eskapiert = m->als.ist_eskapiert;
             break;
@@ -1815,7 +1817,7 @@ syn_muster_knoten_klonen(BIS_speicher_t* speicher, SYN_muster_knoten_t* m)
 }
 
 static BIS_feld_t
-syn_muster_liste_klonen(BIS_speicher_t* speicher, BIS_feld_t liste)
+syn_muster_liste_klonen(BIS_speicher_t* speicher, BIS_feld_t liste, w32 id_behalten)
 {
     BIS_feld_t erg = bis_feld_zgr(speicher, sizeof(SYN_muster_t));
     g32 anz = bis_feld_anzahl(liste);
@@ -1824,27 +1826,27 @@ syn_muster_liste_klonen(BIS_speicher_t* speicher, BIS_feld_t liste)
         SYN_muster_t* m = bis_feld_zgr_element(liste, i);
         SYN_muster_t* mk = syn_muster(
             speicher, m->spanne,
-            syn_muster_knoten_klonen(speicher, m->muster),
-            syn_knoten_klonen(speicher, m->wächter),
-            syn_knoten_klonen(speicher, m->anweisung));
+            syn_muster_knoten_klonen(speicher, m->muster, id_behalten),
+            syn_knoten_klonen_intern(speicher, m->wächter, id_behalten),
+            syn_knoten_klonen_intern(speicher, m->anweisung, id_behalten));
         bis_feld_zgr_hinzufügen(speicher, &erg, mk);
     }
     return erg;
 }
 
 static BIS_Feld(SYN_variante_eintrag_t*)
-syn_variante_liste_klonen(BIS_speicher_t* speicher, BIS_Feld(SYN_variante_eintrag_t*) quelle)
+syn_variante_liste_klonen(BIS_speicher_t* speicher, BIS_Feld(SYN_variante_eintrag_t*) quelle, w32 id_behalten)
 {
     BIS_Feld(SYN_variante_eintrag_t*) erg = bis_feld_zgr(speicher, sizeof(SYN_variante_eintrag_t));
     for (g32 i = 0; i < bis_feld_anzahl(quelle); ++i)
     {
         SYN_variante_eintrag_t* ve = bis_feld_zgr_element(quelle, i);
         SYN_variante_eintrag_t* vek = syn_variante_eintrag(speicher, ve->spanne, ve->name, ve->art);
-        vek->bedingt = syn_knoten_klonen(speicher, ve->bedingt);
-        vek->einzel_typ = syn_knoten_klonen(speicher, ve->einzel_typ);
-        vek->tupel_typen = syn_feld_knoten_klonen(speicher, ve->tupel_typen);
-        vek->felder = syn_feld_knoten_klonen(speicher, ve->felder);
-        vek->diskriminante = syn_knoten_klonen(speicher, ve->diskriminante);
+        vek->bedingt = syn_knoten_klonen_intern(speicher, ve->bedingt, id_behalten);
+        vek->einzel_typ = syn_knoten_klonen_intern(speicher, ve->einzel_typ, id_behalten);
+        vek->tupel_typen = syn_feld_knoten_klonen(speicher, ve->tupel_typen, id_behalten);
+        vek->felder = syn_feld_knoten_klonen(speicher, ve->felder, id_behalten);
+        vek->diskriminante = syn_knoten_klonen_intern(speicher, ve->diskriminante, id_behalten);
         vek->hat_ungültige_init = ve->hat_ungültige_init;
         vek->marken = ve->marken;
         bis_feld_zgr_hinzufügen(speicher, &erg, vek);
@@ -1853,7 +1855,7 @@ syn_variante_liste_klonen(BIS_speicher_t* speicher, BIS_Feld(SYN_variante_eintra
 }
 
 static BIS_Feld(SYN_generik_param_t*)
-syn_generik_parameter_klonen(BIS_speicher_t* speicher, BIS_Feld(SYN_generik_param_t*) quelle)
+syn_generik_parameter_klonen(BIS_speicher_t* speicher, BIS_Feld(SYN_generik_param_t*) quelle, w32 id_behalten)
 {
     BIS_Feld(SYN_generik_param_t*) erg = bis_feld_zgr(speicher, sizeof(SYN_generik_param_t));
     for (g32 i = 0; i < bis_feld_anzahl(quelle); ++i)
@@ -1861,17 +1863,17 @@ syn_generik_parameter_klonen(BIS_speicher_t* speicher, BIS_Feld(SYN_generik_para
         SYN_generik_param_t* p = bis_feld_zgr_element(quelle, i);
         SYN_generik_param_t* k = speicher->Anfordern(speicher, sizeof(SYN_generik_param_t));
         *k = *p;
-        k->konst_typ = syn_knoten_klonen(speicher, p->konst_typ);
-        k->schranken = syn_feld_knoten_klonen(speicher, p->schranken);
-        k->standard_typ = syn_knoten_klonen(speicher, p->standard_typ);
-        k->vorlage_spez = syn_knoten_klonen(speicher, p->vorlage_spez);
+        k->konst_typ = syn_knoten_klonen_intern(speicher, p->konst_typ, id_behalten);
+        k->schranken = syn_feld_knoten_klonen(speicher, p->schranken, id_behalten);
+        k->standard_typ = syn_knoten_klonen_intern(speicher, p->standard_typ, id_behalten);
+        k->vorlage_spez = syn_knoten_klonen_intern(speicher, p->vorlage_spez, id_behalten);
         bis_feld_zgr_hinzufügen(speicher, &erg, k);
     }
     return erg;
 }
 
 static BIS_Feld(SYN_wobei_schranke_t*)
-syn_wobei_schranken_klonen(BIS_speicher_t* speicher, BIS_Feld(SYN_wobei_schranke_t*) quelle)
+syn_wobei_schranken_klonen(BIS_speicher_t* speicher, BIS_Feld(SYN_wobei_schranke_t*) quelle, w32 id_behalten)
 {
     BIS_Feld(SYN_wobei_schranke_t*) erg = bis_feld_zgr(speicher, sizeof(SYN_wobei_schranke_t));
     for (g32 i = 0; i < bis_feld_anzahl(quelle); ++i)
@@ -1879,23 +1881,26 @@ syn_wobei_schranken_klonen(BIS_speicher_t* speicher, BIS_Feld(SYN_wobei_schranke
         SYN_wobei_schranke_t* w = bis_feld_zgr_element(quelle, i);
         SYN_wobei_schranke_t* k = speicher->Anfordern(speicher, sizeof(SYN_wobei_schranke_t));
         *k = *w;
-        k->ziel_spez = syn_knoten_klonen(speicher, w->ziel_spez);
-        k->schranken = syn_feld_knoten_klonen(speicher, w->schranken);
+        k->ziel_spez = syn_knoten_klonen_intern(speicher, w->ziel_spez, id_behalten);
+        k->schranken = syn_feld_knoten_klonen(speicher, w->schranken, id_behalten);
         bis_feld_zgr_hinzufügen(speicher, &erg, k);
     }
     return erg;
 }
 
-SYN_knoten_t*
-syn_knoten_klonen(BIS_speicher_t* speicher, SYN_knoten_t* knoten)
+static SYN_knoten_t*
+syn_knoten_klonen_intern(BIS_speicher_t* speicher, SYN_knoten_t* knoten, w32 id_behalten)
 {
     if (knoten == NULL) return NULL;
+#define KLON_K(N) syn_knoten_klonen_intern(speicher, (N), id_behalten)
+#define KLON_F(F) syn_feld_knoten_klonen(speicher, (F), id_behalten)
 
     switch (knoten->kategorie)
     {
         case AST_KNOTEN_KATEGORIE_AUSDRUCK:
         {
             SYN_knoten_t* k = syn_ausdruck(speicher, knoten->art, knoten->spanne);
+            if (id_behalten) { k->id = knoten->id; }
             k->merkmale = 0;
             k->fehler_gemeldet = knoten->fehler_gemeldet;
             k->herkunft_zone = knoten->herkunft_zone;
@@ -1920,58 +1925,56 @@ syn_knoten_klonen(BIS_speicher_t* speicher, SYN_knoten_t* knoten)
                     break;
                 case AST_KNOTEN_AUSDRUCK_BINÄR:
                     z->binär.op = q->binär.op;
-                    z->binär.links = syn_knoten_klonen(speicher, q->binär.links);
-                    z->binär.rechts = syn_knoten_klonen(speicher, q->binär.rechts);
+                    z->binär.links = KLON_K(q->binär.links);
+                    z->binär.rechts = KLON_K(q->binär.rechts);
                     break;
                 case AST_KNOTEN_AUSDRUCK_UNÄR:
                     z->unär.op = q->unär.op;
-                    z->unär.ausdruck = syn_knoten_klonen(speicher, q->unär.ausdruck);
+                    z->unär.ausdruck = KLON_K(q->unär.ausdruck);
                     break;
                 case AST_KNOTEN_AUSDRUCK_KLAMMER:
-                    z->klammer.ausdruck = syn_knoten_klonen(speicher, q->klammer.ausdruck);
+                    z->klammer.ausdruck = KLON_K(q->klammer.ausdruck);
                     break;
                 case AST_KNOTEN_AUSDRUCK_INDEX:
-                    z->index.basis = syn_knoten_klonen(speicher, q->index.basis);
-                    z->index.index = syn_knoten_klonen(speicher, q->index.index);
+                    z->index.basis = KLON_K(q->index.basis);
+                    z->index.index = KLON_K(q->index.index);
                     break;
                 case AST_KNOTEN_AUSDRUCK_EIGENSCHAFT:
-                    z->eigenschaft.basis = syn_knoten_klonen(speicher, q->eigenschaft.basis);
-                    z->eigenschaft.eigenschaft = syn_knoten_klonen(speicher, q->eigenschaft.eigenschaft);
+                    z->eigenschaft.basis = KLON_K(q->eigenschaft.basis);
+                    z->eigenschaft.eigenschaft = KLON_K(q->eigenschaft.eigenschaft);
                     break;
                 case AST_KNOTEN_AUSDRUCK_AUFRUF:
-                    z->aufruf.basis = syn_knoten_klonen(speicher, q->aufruf.basis);
-                    z->aufruf.argumente = syn_feld_knoten_klonen(speicher, q->aufruf.argumente);
+                    z->aufruf.basis = KLON_K(q->aufruf.basis);
+                    z->aufruf.argumente = KLON_F(q->aufruf.argumente);
                     z->aufruf.argumente_getrennt = q->aufruf.argumente_getrennt;
                     if (q->aufruf.argumente_getrennt)
                     {
-                        z->aufruf.erstellungszeit_argumente =
-                            syn_feld_knoten_klonen(speicher, q->aufruf.erstellungszeit_argumente);
+                        z->aufruf.erstellungszeit_argumente = KLON_F(q->aufruf.erstellungszeit_argumente);
                     }
                     else if ((q->aufruf.ist_umdeuten || q->aufruf.typ_abfrage != 0 || q->aufruf.ist_info) &&
                              bis_feld_anzahl(q->aufruf.erstellungszeit_argumente) > 0)
                     {
-                        z->aufruf.argumente =
-                            syn_feld_knoten_klonen(speicher, q->aufruf.erstellungszeit_argumente);
+                        z->aufruf.argumente = KLON_F(q->aufruf.erstellungszeit_argumente);
                     }
                     break;
                 case AST_KNOTEN_AUSDRUCK_AUSFÜHREN:
-                    z->ausführen.ausdruck = syn_knoten_klonen(speicher, q->ausführen.ausdruck);
+                    z->ausführen.ausdruck = KLON_K(q->ausführen.ausdruck);
                     break;
                 case AST_KNOTEN_AUSDRUCK_REIHE:
-                    z->reihe.min = syn_knoten_klonen(speicher, q->reihe.min);
-                    z->reihe.max = syn_knoten_klonen(speicher, q->reihe.max);
+                    z->reihe.min = KLON_K(q->reihe.min);
+                    z->reihe.max = KLON_K(q->reihe.max);
                     z->reihe.inklusiv = q->reihe.inklusiv;
                     break;
                 case AST_KNOTEN_AUSDRUCK_KOMPOSITUM:
                 {
                     z->kompositum.ist_benamt = q->kompositum.ist_benamt;
-                    z->kompositum.spezifizierung = syn_knoten_klonen(speicher, q->kompositum.spezifizierung);
+                    z->kompositum.spezifizierung = KLON_K(q->kompositum.spezifizierung);
                     z->kompositum.eigenschaften = bis_feld_zgr(speicher, sizeof(SYN_ausdruck_kompositum_eigenschaft_t));
                     for (g32 i = 0; i < bis_feld_anzahl(q->kompositum.eigenschaften); ++i)
                     {
                         SYN_ausdruck_kompositum_eigenschaft_t* e = bis_feld_zgr_element(q->kompositum.eigenschaften, i);
                         SYN_ausdruck_kompositum_eigenschaft_t* ek = syn_ausdruck_kompositum_eigenschaft(
-                            speicher, e->spanne, e->name, syn_knoten_klonen(speicher, e->ausdruck), e->ist_benamt);
+                            speicher, e->spanne, e->name, KLON_K(e->ausdruck), e->ist_benamt);
                         bis_feld_zgr_hinzufügen(speicher, &z->kompositum.eigenschaften, ek);
                     }
                 } break;
@@ -1980,20 +1983,23 @@ syn_knoten_klonen(BIS_speicher_t* speicher, SYN_knoten_t* knoten)
                     break;
                 case AST_KNOTEN_AUSDRUCK_ROUTINE:
                 {
-                    z->routine.parameter = syn_feld_knoten_klonen(speicher, q->routine.parameter);
-                    z->routine.rückgabe = syn_knoten_klonen(speicher, q->routine.rückgabe);
+                    z->routine.parameter = KLON_F(q->routine.parameter);
+                    z->routine.rückgabe = KLON_K(q->routine.rückgabe);
                     z->routine.rückgaben = bis_feld_zgr(speicher, sizeof(SYN_rückgabe_eintrag_t));
                     for (g32 i = 0; i < bis_feld_anzahl(q->routine.rückgaben); ++i)
                     {
                         SYN_rückgabe_eintrag_t* re = bis_feld_zgr_element(q->routine.rückgaben, i);
+                        SYN_knoten_t* rspez = (re->spezifizierung != NULL && re->spezifizierung == q->routine.rückgabe)
+                            ? z->routine.rückgabe
+                            : KLON_K(re->spezifizierung);
                         SYN_rückgabe_eintrag_t* rek = syn_rückgabe_eintrag(
-                            speicher, re->spanne, re->name, syn_knoten_klonen(speicher, re->spezifizierung));
-                        rek->standard = re->standard != NULL ? syn_knoten_klonen(speicher, re->standard) : NULL;
+                            speicher, re->spanne, re->name, rspez);
+                        rek->standard = re->standard != NULL ? KLON_K(re->standard) : NULL;
                         bis_feld_zgr_hinzufügen(speicher, &z->routine.rückgaben, rek);
                     }
-                    z->routine.rumpf = syn_knoten_klonen(speicher, q->routine.rumpf);
-                    z->routine.generik_parameter = syn_generik_parameter_klonen(speicher, q->routine.generik_parameter);
-                    z->routine.wobei_schranken = syn_wobei_schranken_klonen(speicher, q->routine.wobei_schranken);
+                    z->routine.rumpf = KLON_K(q->routine.rumpf);
+                    z->routine.generik_parameter = syn_generik_parameter_klonen(speicher, q->routine.generik_parameter, id_behalten);
+                    z->routine.wobei_schranken = syn_wobei_schranken_klonen(speicher, q->routine.wobei_schranken, id_behalten);
                     z->routine.ist_methode = q->routine.ist_methode;
                     z->routine.ego_ist_zeiger = q->routine.ego_ist_zeiger;
                     z->routine.eingebaut = q->routine.eingebaut;
@@ -2003,54 +2009,54 @@ syn_knoten_klonen(BIS_speicher_t* speicher, SYN_knoten_t* knoten)
                 } break;
                 case AST_KNOTEN_AUSDRUCK_VARIANTE:
                 {
-                    z->variante.tag_typ = syn_knoten_klonen(speicher, q->variante.tag_typ);
-                    z->variante.einträge = syn_variante_liste_klonen(speicher, q->variante.einträge);
+                    z->variante.tag_typ = KLON_K(q->variante.tag_typ);
+                    z->variante.einträge = syn_variante_liste_klonen(speicher, q->variante.einträge, id_behalten);
                 } break;
                 case AST_KNOTEN_AUSDRUCK_VARIANTE_KURZ:
                     z->variante_kurz.name = q->variante_kurz.name;
                     z->variante_kurz.aufgelöster_index = -1;
                     break;
                 case AST_KNOTEN_AUSDRUCK_VARIANTE_KONSTRUKT:
-                    z->variante_konstrukt.basis = syn_knoten_klonen(speicher, q->variante_konstrukt.basis);
-                    z->variante_konstrukt.kompositum = syn_knoten_klonen(speicher, q->variante_konstrukt.kompositum);
+                    z->variante_konstrukt.basis = KLON_K(q->variante_konstrukt.basis);
+                    z->variante_konstrukt.kompositum = KLON_K(q->variante_konstrukt.kompositum);
                     z->variante_konstrukt.aufgelöster_index = -1;
                     break;
                 case AST_KNOTEN_AUSDRUCK_WEICHE:
-                    z->weiche.ausdruck = syn_knoten_klonen(speicher, q->weiche.ausdruck);
-                    z->weiche.muster = syn_muster_liste_klonen(speicher, q->weiche.muster);
+                    z->weiche.ausdruck = KLON_K(q->weiche.ausdruck);
+                    z->weiche.muster = syn_muster_liste_klonen(speicher, q->weiche.muster, id_behalten);
                     break;
                 case AST_KNOTEN_AUSDRUCK_VARIADISCH:
-                    z->variadisch.elemente = syn_feld_knoten_klonen(speicher, q->variadisch.elemente);
+                    z->variadisch.elemente = KLON_F(q->variadisch.elemente);
                     z->variadisch.ist_spreizung = q->variadisch.ist_spreizung;
                     z->variadisch.ist_gepackt = q->variadisch.ist_gepackt;
                     break;
                 case AST_KNOTEN_AUSDRUCK_ODER_ERGO:
-                    z->oder_ergo.ausdruck = syn_knoten_klonen(speicher, q->oder_ergo.ausdruck);
+                    z->oder_ergo.ausdruck = KLON_K(q->oder_ergo.ausdruck);
                     break;
                 case AST_KNOTEN_AUSDRUCK_GENERIK_INSTANZ:
-                    z->generik_instanz.basis = syn_knoten_klonen(speicher, q->generik_instanz.basis);
-                    z->generik_instanz.typ_argumente = syn_feld_knoten_klonen(speicher, q->generik_instanz.typ_argumente);
+                    z->generik_instanz.basis = KLON_K(q->generik_instanz.basis);
+                    z->generik_instanz.typ_argumente = KLON_F(q->generik_instanz.typ_argumente);
                     break;
                 case AST_KNOTEN_AUSDRUCK_TYP_ALS:
-                    z->typ_als.typ_spez = syn_knoten_klonen(speicher, q->typ_als.typ_spez);
-                    z->typ_als.vertrag_spez = syn_knoten_klonen(speicher, q->typ_als.vertrag_spez);
+                    z->typ_als.typ_spez = KLON_K(q->typ_als.typ_spez);
+                    z->typ_als.vertrag_spez = KLON_K(q->typ_als.vertrag_spez);
                     break;
                 case AST_KNOTEN_AUSDRUCK_VERTRAG:
                 {
-                    z->vertrag.super_verträge = syn_feld_knoten_klonen(speicher, q->vertrag.super_verträge);
-                    z->vertrag.methoden = syn_feld_knoten_klonen(speicher, q->vertrag.methoden);
+                    z->vertrag.super_verträge = KLON_F(q->vertrag.super_verträge);
+                    z->vertrag.methoden = KLON_F(q->vertrag.methoden);
                     z->vertrag.assoziierte_typen = bis_feld_zgr(speicher, sizeof(SYN_vertrag_typ_t));
                     for (g32 i = 0; i < bis_feld_anzahl(q->vertrag.assoziierte_typen); ++i)
                     {
                         SYN_vertrag_typ_t* vt = bis_feld_zgr_element(q->vertrag.assoziierte_typen, i);
                         SYN_vertrag_typ_t* vtk = syn_vertrag_typ(
-                            speicher, vt->spanne, vt->name, syn_feld_knoten_klonen(speicher, vt->schranken));
+                            speicher, vt->spanne, vt->name, KLON_F(vt->schranken));
                         bis_feld_zgr_hinzufügen(speicher, &z->vertrag.assoziierte_typen, vtk);
                     }
-                    z->vertrag.assoziierte_konstanten = syn_feld_knoten_klonen(speicher, q->vertrag.assoziierte_konstanten);
+                    z->vertrag.assoziierte_konstanten = KLON_F(q->vertrag.assoziierte_konstanten);
                 } break;
                 case AST_KNOTEN_AUSDRUCK_TYP:
-                    z->typ.spezifizierung = syn_knoten_klonen(speicher, q->typ.spezifizierung);
+                    z->typ.spezifizierung = KLON_K(q->typ.spezifizierung);
                     break;
                 case AST_KNOTEN_AUSDRUCK_UNDEFINIERT:
                     break;
@@ -2063,6 +2069,7 @@ syn_knoten_klonen(BIS_speicher_t* speicher, SYN_knoten_t* knoten)
         case AST_KNOTEN_KATEGORIE_SPEZIFIZIERUNG:
         {
             SYN_knoten_t* k = syn_spezifizierung(speicher, knoten->art, knoten->spanne);
+            if (id_behalten) { k->id = knoten->id; }
             SYN_spezifizierung_t* q = knoten->spezifizierung;
             SYN_spezifizierung_t* z = k->spezifizierung;
             z->ist_variadisch = q->ist_variadisch;
@@ -2073,40 +2080,42 @@ syn_knoten_klonen(BIS_speicher_t* speicher, SYN_knoten_t* knoten)
             {
                 case AST_KNOTEN_SPEZIFIZIERUNG_BEZEICHNER:
                     z->bezeichner.name = q->bezeichner.name;
-                    z->bezeichner.typ_argumente = syn_feld_knoten_klonen(speicher, q->bezeichner.typ_argumente);
+                    z->bezeichner.typ_argumente = KLON_F(q->bezeichner.typ_argumente);
                     break;
                 case AST_KNOTEN_SPEZIFIZIERUNG_FELD:
-                    z->feld.basis = syn_knoten_klonen(speicher, q->feld.basis);
-                    z->feld.index = syn_knoten_klonen(speicher, q->feld.index);
+                    z->feld.basis = KLON_K(q->feld.basis);
+                    z->feld.index = KLON_K(q->feld.index);
                     break;
                 case AST_KNOTEN_SPEZIFIZIERUNG_ZEIGER:
-                    z->zeiger.basis = syn_knoten_klonen(speicher, q->zeiger.basis);
+                    z->zeiger.basis = KLON_K(q->zeiger.basis);
                     z->zeiger.ist_mehrfach = q->zeiger.ist_mehrfach;
                     break;
                 case AST_KNOTEN_SPEZIFIZIERUNG_ROUTINE:
                 {
-                    z->routine.parameter = syn_feld_knoten_klonen(speicher, q->routine.parameter);
-                    z->routine.rückgabe = syn_knoten_klonen(speicher, q->routine.rückgabe);
-                    z->routine.ist_fremd = q->routine.ist_fremd;
+                    z->routine.parameter = KLON_F(q->routine.parameter);
+                    z->routine.rückgabe = KLON_K(q->routine.rückgabe);
                     z->routine.ist_fremd = q->routine.ist_fremd;
                     z->routine.rückgaben = bis_feld_zgr(speicher, sizeof(SYN_rückgabe_eintrag_t));
                     for (g32 i = 0; i < bis_feld_anzahl(q->routine.rückgaben); ++i)
                     {
                         SYN_rückgabe_eintrag_t* re = bis_feld_zgr_element(q->routine.rückgaben, i);
+                        SYN_knoten_t* rspez = (re->spezifizierung != NULL && re->spezifizierung == q->routine.rückgabe)
+                            ? z->routine.rückgabe
+                            : KLON_K(re->spezifizierung);
                         SYN_rückgabe_eintrag_t* rek = syn_rückgabe_eintrag(
-                            speicher, re->spanne, re->name, syn_knoten_klonen(speicher, re->spezifizierung));
-                        rek->standard = re->standard != NULL ? syn_knoten_klonen(speicher, re->standard) : NULL;
+                            speicher, re->spanne, re->name, rspez);
+                        rek->standard = re->standard != NULL ? KLON_K(re->standard) : NULL;
                         bis_feld_zgr_hinzufügen(speicher, &z->routine.rückgaben, rek);
                     }
                 } break;
                 case AST_KNOTEN_SPEZIFIZIERUNG_DYN:
-                    z->dyn.vertrag_spez = syn_knoten_klonen(speicher, q->dyn.vertrag_spez);
+                    z->dyn.vertrag_spez = KLON_K(q->dyn.vertrag_spez);
                     break;
                 case AST_KNOTEN_SPEZIFIZIERUNG_ASSOZIIERT:
-                    z->assoziiert.basis_spez = syn_knoten_klonen(speicher, q->assoziiert.basis_spez);
-                    z->assoziiert.vertrag_spez = syn_knoten_klonen(speicher, q->assoziiert.vertrag_spez);
+                    z->assoziiert.basis_spez = KLON_K(q->assoziiert.basis_spez);
+                    z->assoziiert.vertrag_spez = KLON_K(q->assoziiert.vertrag_spez);
                     z->assoziiert.name = q->assoziiert.name;
-                    z->assoziiert.typ_argumente = syn_feld_knoten_klonen(speicher, q->assoziiert.typ_argumente);
+                    z->assoziiert.typ_argumente = KLON_F(q->assoziiert.typ_argumente);
                     break;
                 default:
                     break;
@@ -2119,16 +2128,17 @@ syn_knoten_klonen(BIS_speicher_t* speicher, SYN_knoten_t* knoten)
             SYN_deklaration_t* q = knoten->deklaration;
             SYN_knoten_t* k = syn_deklaration(
                 speicher, knoten->art, knoten->spanne,
-                syn_feld_knoten_klonen(speicher, q->namen),
-                syn_knoten_klonen(speicher, q->spezifizierung),
-                syn_knoten_klonen(speicher, q->initialisierung));
+                KLON_F(q->namen),
+                KLON_K(q->spezifizierung),
+                KLON_K(q->initialisierung));
+            if (id_behalten) { k->id = knoten->id; }
             SYN_deklaration_t* z = k->deklaration;
             k->merkmale = knoten->merkmale;
             z->ist_eingebettet = q->ist_eingebettet;
             z->marken = q->marken;
             z->ist_beliebig = q->ist_beliebig;
-            z->generik_parameter = syn_generik_parameter_klonen(speicher, q->generik_parameter);
-            z->wobei_schranken = syn_wobei_schranken_klonen(speicher, q->wobei_schranken);
+            z->generik_parameter = syn_generik_parameter_klonen(speicher, q->generik_parameter, id_behalten);
+            z->wobei_schranken = syn_wobei_schranken_klonen(speicher, q->wobei_schranken, id_behalten);
             z->ist_fremd = q->ist_fremd;
             z->fremd_bibliothek = q->fremd_bibliothek;
             z->fremd_symbol = q->fremd_symbol;
@@ -2139,33 +2149,33 @@ syn_knoten_klonen(BIS_speicher_t* speicher, SYN_knoten_t* knoten)
             switch (knoten->art)
             {
                 case AST_KNOTEN_DEKLARATION_ROUTINE:
-                    z->routine.ausdruck = syn_knoten_klonen(speicher, q->routine.ausdruck);
+                    z->routine.ausdruck = KLON_K(q->routine.ausdruck);
                     break;
                 case AST_KNOTEN_DEKLARATION_SCHABLONE:
-                    z->schablone.eigenschaften = syn_feld_knoten_klonen(speicher, q->schablone.eigenschaften);
+                    z->schablone.eigenschaften = KLON_F(q->schablone.eigenschaften);
                     break;
                 case AST_KNOTEN_DEKLARATION_VEREINIGUNG:
-                    z->vereinigung.eigenschaften = syn_feld_knoten_klonen(speicher, q->vereinigung.eigenschaften);
+                    z->vereinigung.eigenschaften = KLON_F(q->vereinigung.eigenschaften);
                     break;
                 case AST_KNOTEN_DEKLARATION_IMPORT:
-                    z->import.ausdruck = syn_knoten_klonen(speicher, q->import.ausdruck);
+                    z->import.ausdruck = KLON_K(q->import.ausdruck);
                     break;
                 case AST_KNOTEN_DEKLARATION_VARIANTE:
-                    z->variante.ausdruck = syn_knoten_klonen(speicher, q->variante.ausdruck);
+                    z->variante.ausdruck = KLON_K(q->variante.ausdruck);
                     break;
                 case AST_KNOTEN_DEKLARATION_VERTRAG:
-                    z->vertrag.ausdruck = syn_knoten_klonen(speicher, q->vertrag.ausdruck);
+                    z->vertrag.ausdruck = KLON_K(q->vertrag.ausdruck);
                     break;
                 case AST_KNOTEN_DEKLARATION_TYP_ALIAS:
-                    z->typ_alias.ziel = syn_knoten_klonen(speicher, q->typ_alias.ziel);
+                    z->typ_alias.ziel = KLON_K(q->typ_alias.ziel);
                     break;
                 case AST_KNOTEN_DEKLARATION_IMPL:
-                    z->impl.vertrag_spez = syn_knoten_klonen(speicher, q->impl.vertrag_spez);
-                    z->impl.ziel_spez = syn_knoten_klonen(speicher, q->impl.ziel_spez);
-                    z->impl.methoden = syn_feld_knoten_klonen(speicher, q->impl.methoden);
-                    z->impl.assoziierte_typen = syn_feld_knoten_klonen(speicher, q->impl.assoziierte_typen);
-                    z->impl.assoziierte_konstanten = syn_feld_knoten_klonen(speicher, q->impl.assoziierte_konstanten);
-                    z->impl.mitglieder = syn_feld_knoten_klonen(speicher, q->impl.mitglieder);
+                    z->impl.vertrag_spez = KLON_K(q->impl.vertrag_spez);
+                    z->impl.ziel_spez = KLON_K(q->impl.ziel_spez);
+                    z->impl.methoden = KLON_F(q->impl.methoden);
+                    z->impl.assoziierte_typen = KLON_F(q->impl.assoziierte_typen);
+                    z->impl.assoziierte_konstanten = KLON_F(q->impl.assoziierte_konstanten);
+                    z->impl.mitglieder = KLON_F(q->impl.mitglieder);
                     z->impl.hat_mitglieder = q->impl.hat_mitglieder;
                     break;
                 case AST_KNOTEN_DEKLARATION_KONSTANTE:
@@ -2184,6 +2194,7 @@ syn_knoten_klonen(BIS_speicher_t* speicher, SYN_knoten_t* knoten)
         case AST_KNOTEN_KATEGORIE_ANWEISUNG:
         {
             SYN_knoten_t* k = syn_anweisung(speicher, knoten->art, knoten->spanne);
+            if (id_behalten) { k->id = knoten->id; }
             SYN_anweisung_t* q = knoten->anweisung;
             SYN_anweisung_t* z = k->anweisung;
             switch (knoten->art)
@@ -2191,13 +2202,13 @@ syn_knoten_klonen(BIS_speicher_t* speicher, SYN_knoten_t* knoten)
                 case AST_KNOTEN_ANWEISUNG_BEDINGT:
                     // Abhängige `#wenn` werden erst an der geklonten Ausprägung entschieden
                     z->bedingt = q->bedingt;
-                    z->bedingt.bedingung = syn_knoten_klonen(speicher, q->bedingt.bedingung);
+                    z->bedingt.bedingung = KLON_K(q->bedingt.bedingung);
                     z->bedingt.dann = q->bedingt.varianten
-                        ? syn_variante_liste_klonen(speicher, q->bedingt.dann)
-                        : syn_feld_knoten_klonen(speicher, q->bedingt.dann);
+                        ? syn_variante_liste_klonen(speicher, q->bedingt.dann, id_behalten)
+                        : KLON_F(q->bedingt.dann);
                     z->bedingt.sonst = q->bedingt.varianten
-                        ? syn_variante_liste_klonen(speicher, q->bedingt.sonst)
-                        : syn_feld_knoten_klonen(speicher, q->bedingt.sonst);
+                        ? syn_variante_liste_klonen(speicher, q->bedingt.sonst, id_behalten)
+                        : KLON_F(q->bedingt.sonst);
                     k->herkunft = knoten->herkunft;
                     k->glied_anfang = knoten->glied_anfang;
                     k->glied_ende = knoten->glied_ende;
@@ -2207,30 +2218,30 @@ syn_knoten_klonen(BIS_speicher_t* speicher, SYN_knoten_t* knoten)
                     break;
                 case AST_KNOTEN_ANWEISUNG_ZUWEISUNG:
                     z->zuweisung.op = q->zuweisung.op;
-                    z->zuweisung.links = syn_knoten_klonen(speicher, q->zuweisung.links);
-                    z->zuweisung.rechts = syn_knoten_klonen(speicher, q->zuweisung.rechts);
+                    z->zuweisung.links = KLON_K(q->zuweisung.links);
+                    z->zuweisung.rechts = KLON_K(q->zuweisung.rechts);
                     break;
                 case AST_KNOTEN_ANWEISUNG_WENN:
-                    z->wenn.muster = syn_muster_knoten_klonen(speicher, q->wenn.muster);
-                    z->wenn.bedingung = syn_knoten_klonen(speicher, q->wenn.bedingung);
-                    z->wenn.rumpf = syn_knoten_klonen(speicher, q->wenn.rumpf);
-                    z->wenn.alternative = syn_knoten_klonen(speicher, q->wenn.alternative);
+                    z->wenn.muster = syn_muster_knoten_klonen(speicher, q->wenn.muster, id_behalten);
+                    z->wenn.bedingung = KLON_K(q->wenn.bedingung);
+                    z->wenn.rumpf = KLON_K(q->wenn.rumpf);
+                    z->wenn.alternative = KLON_K(q->wenn.alternative);
                     break;
                 case AST_KNOTEN_ANWEISUNG_FÜR:
-                    z->für.index = syn_knoten_klonen(speicher, q->für.index);
-                    z->für.bedingung = syn_knoten_klonen(speicher, q->für.bedingung);
-                    z->für.rumpf = syn_knoten_klonen(speicher, q->für.rumpf);
+                    z->für.index = KLON_K(q->für.index);
+                    z->für.bedingung = KLON_K(q->für.bedingung);
+                    z->für.rumpf = KLON_K(q->für.rumpf);
                     break;
                 case AST_KNOTEN_ANWEISUNG_SOLANGE:
-                    z->solange.muster = syn_muster_knoten_klonen(speicher, q->solange.muster);
-                    z->solange.bedingung = syn_knoten_klonen(speicher, q->solange.bedingung);
-                    z->solange.rumpf = syn_knoten_klonen(speicher, q->solange.rumpf);
+                    z->solange.muster = syn_muster_knoten_klonen(speicher, q->solange.muster, id_behalten);
+                    z->solange.bedingung = KLON_K(q->solange.bedingung);
+                    z->solange.rumpf = KLON_K(q->solange.rumpf);
                     break;
                 case AST_KNOTEN_ANWEISUNG_BLOCK:
-                    z->block.anweisungen = syn_feld_knoten_klonen(speicher, q->block.anweisungen);
+                    z->block.anweisungen = KLON_F(q->block.anweisungen);
                     break;
                 case AST_KNOTEN_ANWEISUNG_DEKLARATION:
-                    z->deklaration.deklaration = syn_knoten_klonen(speicher, q->deklaration.deklaration);
+                    z->deklaration.deklaration = KLON_K(q->deklaration.deklaration);
                     break;
                 case AST_KNOTEN_ANWEISUNG_IMPORT:
                     z->import = q->import;
@@ -2239,77 +2250,79 @@ syn_knoten_klonen(BIS_speicher_t* speicher, SYN_knoten_t* knoten)
                     z->lade = q->lade;
                     break;
                 case AST_KNOTEN_ANWEISUNG_AUSDRUCK:
-                    z->ausdruck.ausdruck = syn_knoten_klonen(speicher, q->ausdruck.ausdruck);
+                    z->ausdruck.ausdruck = KLON_K(q->ausdruck.ausdruck);
                     break;
                 case AST_KNOTEN_ANWEISUNG_FINAL:
-                    z->final.anweisung = syn_knoten_klonen(speicher, q->final.anweisung);
+                    z->final.anweisung = KLON_K(q->final.anweisung);
                     break;
                 case AST_KNOTEN_ANWEISUNG_WEICHE:
-                    z->weiche.ausdruck = syn_knoten_klonen(speicher, q->weiche.ausdruck);
-                    z->weiche.muster = syn_muster_liste_klonen(speicher, q->weiche.muster);
+                    z->weiche.ausdruck = KLON_K(q->weiche.ausdruck);
+                    z->weiche.muster = syn_muster_liste_klonen(speicher, q->weiche.muster, id_behalten);
                     break;
                 case AST_KNOTEN_ANWEISUNG_RES:
                 {
-                    z->res.ausdruck = syn_knoten_klonen(speicher, q->res.ausdruck);
+                    z->res.ausdruck = KLON_K(q->res.ausdruck);
                     z->res.einträge = bis_feld_zgr(speicher, sizeof(SYN_ergo_eintrag_t));
                     for (g32 i = 0; i < bis_feld_anzahl(q->res.einträge); ++i)
                     {
                         SYN_ergo_eintrag_t* e = bis_feld_zgr_element(q->res.einträge, i);
+                        SYN_knoten_t* ea = (e->ausdruck != NULL && e->ausdruck == q->res.ausdruck)
+                            ? z->res.ausdruck
+                            : KLON_K(e->ausdruck);
                         SYN_ergo_eintrag_t* ek = syn_ergo_eintrag(
-                            speicher, e->spanne, e->name, e->ist_benamt, syn_knoten_klonen(speicher, e->ausdruck));
+                            speicher, e->spanne, e->name, e->ist_benamt, ea);
                         bis_feld_zgr_hinzufügen(speicher, &z->res.einträge, ek);
                     }
                 } break;
                 case AST_KNOTEN_ANWEISUNG_SPRUNG:
-                    z->sprung.markierung = syn_knoten_klonen(speicher, q->sprung.markierung);
+                    z->sprung.markierung = KLON_K(q->sprung.markierung);
                     break;
                 case AST_KNOTEN_ANWEISUNG_MARKIERUNG:
                     z->markierung.markierung = q->markierung.markierung;
                     break;
                 case AST_KNOTEN_ANWEISUNG_AUSGABE:
-                    z->ausgabe.ausdruck = syn_knoten_klonen(speicher, q->ausgabe.ausdruck);
+                    z->ausgabe.ausdruck = KLON_K(q->ausgabe.ausdruck);
                     z->ausgabe.art = q->ausgabe.art;
                     break;
                 case AST_KNOTEN_ANWEISUNG_WERT:
-                    z->wert.ausdruck = syn_knoten_klonen(speicher, q->wert.ausdruck);
+                    z->wert.ausdruck = KLON_K(q->wert.ausdruck);
                     break;
                 case AST_KNOTEN_ANWEISUNG_MEHRFACH_BINDUNG:
                 {
                     z->mehrfach_bindung.ist_deklaration = q->mehrfach_bindung.ist_deklaration;
-                    z->mehrfach_bindung.ausdruck = syn_knoten_klonen(speicher, q->mehrfach_bindung.ausdruck);
+                    z->mehrfach_bindung.ausdruck = KLON_K(q->mehrfach_bindung.ausdruck);
                     z->mehrfach_bindung.ziele = bis_feld_zgr(speicher, sizeof(SYN_bindung_ziel_t));
                     for (g32 i = 0; i < bis_feld_anzahl(q->mehrfach_bindung.ziele); ++i)
                     {
                         SYN_bindung_ziel_t* bz = bis_feld_zgr_element(q->mehrfach_bindung.ziele, i);
                         SYN_bindung_ziel_t* bzk = syn_bindung_ziel(
-                            speicher, bz->spanne, bz->name, bz->ist_platzhalter,
-                            syn_knoten_klonen(speicher, bz->spezifizierung));
+                            speicher, bz->spanne, bz->name, bz->ist_platzhalter, KLON_K(bz->spezifizierung));
                         bis_feld_zgr_hinzufügen(speicher, &z->mehrfach_bindung.ziele, bzk);
                     }
                 } break;
                 case AST_KNOTEN_ANWEISUNG_ANNAHME:
-                    z->annahme.bedingung = syn_knoten_klonen(speicher, q->annahme.bedingung);
+                    z->annahme.bedingung = KLON_K(q->annahme.bedingung);
                     break;
                 case AST_KNOTEN_ANWEISUNG_UNERREICHBAR:
                     break;
                 case AST_KNOTEN_ANWEISUNG_MIT:
-                    z->mit.ziel = syn_knoten_klonen(speicher, q->mit.ziel);
-                    z->mit.auswahl = syn_feld_knoten_klonen(speicher, q->mit.auswahl);
-                    z->mit.versteckte_deklaration = syn_knoten_klonen(speicher, q->mit.versteckte_deklaration);
+                    z->mit.ziel = KLON_K(q->mit.ziel);
+                    z->mit.auswahl = KLON_F(q->mit.auswahl);
+                    z->mit.versteckte_deklaration = KLON_K(q->mit.versteckte_deklaration);
                     z->mit.versteckter_name = q->mit.versteckter_name;
                     z->mit.symbole = bis_feld_zgr(speicher, sizeof(SEM_symbol_t));
                     break;
                 case AST_KNOTEN_ANWEISUNG_SCHIEBE_UMGEBUNG:
                     z->schiebe_umgebung.ist_einzelfeld = q->schiebe_umgebung.ist_einzelfeld;
                     z->schiebe_umgebung.feld_name = q->schiebe_umgebung.feld_name;
-                    z->schiebe_umgebung.ausdruck = syn_knoten_klonen(speicher, q->schiebe_umgebung.ausdruck);
-                    z->schiebe_umgebung.rumpf = syn_knoten_klonen(speicher, q->schiebe_umgebung.rumpf);
+                    z->schiebe_umgebung.ausdruck = KLON_K(q->schiebe_umgebung.ausdruck);
+                    z->schiebe_umgebung.rumpf = KLON_K(q->schiebe_umgebung.rumpf);
                     break;
                 case AST_KNOTEN_ANWEISUNG_MIT_RAHMEN:
-                    z->mit_rahmen.name = syn_knoten_klonen(speicher, q->mit_rahmen.name);
-                    z->mit_rahmen.spezifizierung = syn_knoten_klonen(speicher, q->mit_rahmen.spezifizierung);
-                    z->mit_rahmen.ausdruck = syn_knoten_klonen(speicher, q->mit_rahmen.ausdruck);
-                    z->mit_rahmen.rumpf = syn_knoten_klonen(speicher, q->mit_rahmen.rumpf);
+                    z->mit_rahmen.name = KLON_K(q->mit_rahmen.name);
+                    z->mit_rahmen.spezifizierung = KLON_K(q->mit_rahmen.spezifizierung);
+                    z->mit_rahmen.ausdruck = KLON_K(q->mit_rahmen.ausdruck);
+                    z->mit_rahmen.rumpf = KLON_K(q->mit_rahmen.rumpf);
                     break;
                 default:
                     break;
@@ -2320,6 +2333,14 @@ syn_knoten_klonen(BIS_speicher_t* speicher, SYN_knoten_t* knoten)
         default:
             return NULL;
     }
+#undef KLON_K
+#undef KLON_F
+}
+
+SYN_knoten_t*
+syn_knoten_klonen(BIS_speicher_t* speicher, SYN_knoten_t* knoten)
+{
+    return syn_knoten_klonen_intern(speicher, knoten, false);
 }
 
 SYN_asb_t*
@@ -2332,7 +2353,7 @@ syn_asb_klonen(BIS_speicher_t* speicher, SYN_asb_t* asb)
     SYN_asb_t* erg = speicher->Anfordern(speicher, sizeof(SYN_asb_t));
     *erg = (SYN_asb_t){0};
     erg->dateiname = asb->dateiname;
-    erg->anweisungen = syn_feld_knoten_klonen(speicher, asb->anweisungen);
+    erg->anweisungen = syn_feld_knoten_klonen(speicher, asb->anweisungen, true);
     erg->geladene = asb->geladene;
     erg->auflösung = NULL;
     // Verweise von fremd-Bereichsroutinen auf ihren geklonten Bibliotheksknoten umbiegen

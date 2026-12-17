@@ -249,6 +249,9 @@ spf_bau_übersetzen_quellen(
 
     SPF_diagnostik_t* diag = spf_diagnostik(schöpfer->pspeicher);
     BIS_text_t dateiname = quellen[0].name;
+    SYN_asb_t** teil_asbs = schöpfer->pspeicher->Anfordern(
+        schöpfer->pspeicher, (g64)quellen_anzahl * (g64)sizeof(SYN_asb_t*));
+    memset(teil_asbs, 0, (size_t)quellen_anzahl * sizeof(SYN_asb_t*));
     SYN_asb_t* stamm_asb = NULL;
 
     for (g32 q = 0; q < quellen_anzahl; ++q)
@@ -284,12 +287,23 @@ spf_bau_übersetzen_quellen(
             return bau_gescheitert();
         }
 
+        teil_asbs[q] = teil_asb;
         if (stamm_asb == NULL)
         {
             stamm_asb = teil_asb;
         }
-        else if (teil_asb != NULL)
+    }
+
+    // Erst nach dem Parsen aller Quellen zusammenführen, damit Abonnenten jeden Teil-ASB bis zur Semantik ändern können
+    if (stamm_asb != NULL)
+    {
+        for (g32 q = 1; q < quellen_anzahl; ++q)
         {
+            SYN_asb_t* teil_asb = teil_asbs[q];
+            if (teil_asb == NULL)
+            {
+                continue;
+            }
             g32 anz = bis_feld_anzahl(teil_asb->anweisungen);
             for (g32 k = 0; k < anz; ++k)
             {

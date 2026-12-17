@@ -1,0 +1,229 @@
+## Beispielprogramm: Syntaxbaum-Umbau in der Werkbank (k/workbench.md, Abschnitt 4.3)
+## Aufruf aus dem Projektverzeichnis:  e/sss d/beispiel_werkbank_umbau.sss
+##
+## Das Bauskript lädt ein Zielprogramm per `FügeQuelltextHinzu`, beobachtet `PhaseBeendet(/Parsen)`
+## und fügt am Anfang jeder Routine (auch Methoden in `impl`-Blöcken) einen Protokollaufruf über
+## `FügeDavorEin` bzw. `Ersetze` (bei leerem Rumpf) ein. Nach der Semantik liest es zusätzlich
+## `Typ()` und `Bezug()` aus dem Syntaxbaum.
+
+#lade "std/ersteller.sss"
+#lade "std/text.sss"
+#lade "std/ea.sss"
+
+Selbst || #import "std/selbst.sss".
+
+Zustand || schablone
+{
+    bank             | *Werkbank.
+    eingefügt        | G32.
+    geprüfte_aufrufe | G32.
+}
+
+##* Sucht den `AnweisungBlock`-Rumpf einer `DeklarationRoutine` und fügt am Anfang einen Protokollaufruf ein
+ProtokollEinfügen || (z | *Zustand; knoten | Knotenkennung)
+{
+    weiche knoten/Art()
+    {
+        /DeklarationRoutine =>
+        {
+            ## Nur Routinen aus »ziel.sss« selbst instrumentieren (nicht aus per #lade geladenen Modulen)
+            wenn knoten/Spanne()/datei != »ziel.sss«
+            {
+                ergo.
+            }
+            rname |= knoten/Name().
+            ## Den eigenen Protokollierer nicht instrumentieren (würde endlos rekursieren)
+            wenn rname == »Protokolliere«
+            {
+                ergo.
+            }
+            für kind | knoten/Kinder()
+            {
+                weiche kind/Art()
+                {
+                    /AusdruckRoutine =>
+                    {
+                        für teil | kind/Kinder()
+                        {
+                            weiche teil/Art()
+                            {
+                                /AnweisungBlock =>
+                                {
+                                    t | Textwirt.
+                                    final t/Freigeben().
+                                    rumpf_kinder |= teil/Kinder().
+                                    wenn rumpf_kinder/länge > 0
+                                    {
+                                        f0 |= t/FormatiereIn(
+                                            »umgebung/protokoll/Protokolliere(/Hinweis; "betrete {}").«; rname).
+                                        ok |= rumpf_kinder[0]/FügeDavorEin(t/AlsText()).
+                                        annahme(ok).
+                                    }
+                                    sonst
+                                    {
+                                        f1 |= t/FormatiereIn(
+                                            »{{ umgebung/protokoll/Protokolliere(/Hinweis; "betrete {}"). }}«; rname).
+                                        ok |= teil/Ersetze(t/AlsText()).
+                                        annahme(ok).
+                                    }
+                                    z/eingefügt += 1.
+                                }
+                                sonst => { }
+                            }
+                        }
+                    }
+                    sonst => { }
+                }
+            }
+            ergo.
+        }
+        sonst => { }
+    }
+
+    für kind | knoten/Kinder()
+    {
+        ProtokollEinfügen(z; kind).
+    }
+}
+
+##* Zählt nach der Semantik alle Aufrufe, deren Bezug eine Routine und deren Typ bekannt ist
+AufrufePrüfen || (z | *Zustand; knoten | Knotenkennung)
+{
+    weiche knoten/Art()
+    {
+        /AusdruckAufruf =>
+        {
+            wenn knoten/Spanne()/datei != »ziel.sss«
+            {
+                ergo.
+            }
+            weiche knoten/Bezug()
+            {
+                /Etwas(bezug) =>
+                {
+                    weiche bezug/art
+                    {
+                        /Routine(*) =>
+                        {
+                            weiche knoten/Typ()
+                            {
+                                /Etwas(typ) =>
+                                {
+                                    AusgabeZeile(»Aufruf '{}' -> Typ {}«; bezug/name; typ/name).
+                                    z/geprüfte_aufrufe += 1.
+                                }
+                                /Nichts => { }
+                            }
+                        }
+                        sonst => { }
+                    }
+                }
+                /Nichts => { }
+            }
+        }
+        sonst => { }
+    }
+    für kind | knoten/Kinder()
+    {
+        AufrufePrüfen(z; kind).
+    }
+}
+
+Behandle || (z | *Zustand; e | Ereignis) -> Antwort
+{
+    weiche e
+    {
+        /PhaseBeendet(a) =>
+        {
+            weiche a/phase
+            {
+                /Parsen =>
+                {
+                    wenn a/datei == »ziel.sss«
+                    {
+                        weiche z/bank/Wurzelknoten(a/datei)
+                        {
+                            /Etwas(wurzel) => { ProtokollEinfügen(z; wurzel). }
+                            /Nichts => { annahme(unwahr). }
+                        }
+                    }
+                }
+                /Semantik =>
+                {
+                    weiche z/bank/Wurzelknoten(»ziel.sss«)
+                    {
+                        /Etwas(wurzel) => { AufrufePrüfen(z; wurzel). }
+                        /Nichts => { annahme(unwahr). }
+                    }
+                }
+                sonst => { }
+            }
+        }
+        sonst => { }
+    }
+    ergo /Weiter.
+}
+
+Ausführen || () -> G32
+{
+    ziel_quelltext |= »#lade "std/ea.sss"
+
+SammelProtokoll || schablone { anzahl | G32. }
+
+impl StdKern/Protokollierer für SammelProtokoll
+{
+    Protokolliere || (*ego; stufe | Protokollstufe; nachricht | Text)
+    {
+        ego/anzahl += 1.
+        AusgabeZeile("[Protokoll #{}] {}"; ego/anzahl; nachricht).
+    }
+}
+
+Rechner || schablone { faktor | G32. }
+
+impl Rechner
+{
+    Skaliere || (*ego; wert | G32) -> G32
+    {
+        ergo wert * ego/faktor.
+    }
+}
+
+Verdopple || (n | G32) -> G32
+{
+    ergo n + n.
+}
+
+Hinweis || ()
+{
+}
+
+Ausführen || () -> G32
+{
+    p | SammelProtokoll = {}.
+    mit umgebung/protokoll = &p
+    {
+        Hinweis().
+        r | Rechner = { /faktor = 3 }.
+        erg |= r/Skaliere(Verdopple(7)).
+        AusgabeZeile("Ergebnis: {} (Protokolleinträge: {})"; erg; p/anzahl).
+        annahme(erg == 42).
+        annahme(p/anzahl == 3).
+    }
+    ergo 0.
+}
+«.
+
+    bank |= NeueWerkbank(»umbau«).
+    final bank/Zerstöre().
+    bank/FügeQuelltextHinzu(»ziel.sss«; ziel_quelltext).
+
+    zustand | Zustand = { /bank = &bank }.
+    bank/Abonniere(Behandle; &zustand).
+
+    ok |= bank/Baue().
+    annahme(ok).
+    annahme(zustand/eingefügt == 4).
+    annahme(zustand/geprüfte_aufrufe >= 3).
+    ergo 0.
+}

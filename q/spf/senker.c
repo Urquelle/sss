@@ -6560,7 +6560,8 @@ senker_eingebaut_senken(SPF_senker_t* s, SPF_ir_routine_t* r, g32 eingebaut)
         if (s->aktuelle_routine_dt != NULL && s->aktuelle_routine_dt->routine.rückgabe != NULL &&
             (eingebaut == SYN_EINGEBAUT_WERKBANK_EREIGNIS_SYMBOL ||
              eingebaut == SYN_EINGEBAUT_WERKBANK_DEKLARATIONEN ||
-             eingebaut == SYN_EINGEBAUT_WERKBANK_MODULE))
+             eingebaut == SYN_EINGEBAUT_WERKBANK_MODULE ||
+             eingebaut == SYN_EINGEBAUT_WERKBANK_KNOTEN_SYMBOL))
         {
             SEM_datentyp_t* rt = s->aktuelle_routine_dt->routine.rückgabe;
             if (rt->art == SPF_DATENTYP_ART_FELD && rt->feld.basis != NULL)

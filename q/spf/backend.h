@@ -32,6 +32,13 @@ typedef enum SPF_werkbank_ruf_e
     SPF_WERKBANK_EREIGNIS_SYMBOL, // (kennung) -> *Selbst/Symbol
     SPF_WERKBANK_DEKLARATIONEN,   // (kennung) -> []*Selbst/Symbol
     SPF_WERKBANK_MODULE,          // (kennung) -> []*Selbst/Symbol
+    SPF_WERKBANK_WURZELKNOTEN,    // (kennung; datei) -> Knotenkennung (0 = nicht gefunden)
+    SPF_WERKBANK_KNOTEN_TEXT,     // (knoten; feld) -> Text (Quelltext/Name/Datei)
+    SPF_WERKBANK_KNOTEN_ZAHL,     // (knoten; feld) -> G64 (Art/Eltern/Spanne/HatTyp/HatBezug)
+    SPF_WERKBANK_KNOTEN_KINDER,   // (knoten) -> []Knotenkennung
+    SPF_WERKBANK_KNOTEN_SYMBOL,   // (knoten; feld) -> *Selbst/Symbol (Typ/Bezug)
+    SPF_WERKBANK_KNOTEN_ÄNDERN,   // (knoten; aktion; text) -> Bool
+    SPF_WERKBANK_KNOTEN_VERSCHIEBE, // (knoten; ziel) -> Bool
     SPF_WERKBANK_ABONNIERE,       // (kennung; routine; zustand)
 } SPF_werkbank_ruf_e;
 

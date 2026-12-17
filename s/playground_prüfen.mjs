@@ -42,8 +42,8 @@ function prüfe(name, bedingung, einzelheit) {
 }
 
 // Bauen eine ausführbare Datei und brauchen dafür den Linker des Rechners; ersteller_statistik gibt
-// gemessene Zeiten aus; werkbank_generator nutzt Textwirt/Haldenwirt (wie in s/wasm_prüfen.mjs)
-const nurNativ = new Set(['beispiel_werkbank_exe.sss', 'beispiel_ersteller_statistik.sss', 'beispiel_werkbank_generator.sss']);
+// gemessene Zeiten aus; werkbank_generator und werkbank_umbau nutzen Textwirt/Haldenwirt (wie in s/wasm_prüfen.mjs)
+const nurNativ = new Set(['beispiel_werkbank_exe.sss', 'beispiel_ersteller_statistik.sss', 'beispiel_werkbank_generator.sss', 'beispiel_werkbank_umbau.sss']);
 for (const datei of readdirSync(join(wurzel, 'd')).filter((n) => /^beispiel_.*\.sss$/.test(n)).sort()) {
     if (nurNativ.has(datei)) continue;
     const p = await imPlayground([`d/${datei}`]);

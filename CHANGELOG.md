@@ -4,6 +4,21 @@ Alle wesentlichen Änderungen am **SSS**-Ersteller, der Bytecode-VM, der Standar
 
 Das Format orientiert sich an [Keep a Changelog](https://keepachangelog.com/de/1.1.0/), und Releases folgen [Semantic Versioning](https://semver.org/lang/de/).
 
+## [0.43.0] - 2026-12-17
+
+### Hinzugefügt
+- **Werkbank Stufe 2c: Syntaxbaum lesen und ändern (`sss-ew0.3`, `q/spf/werkbank_asb.c`, `werkbank.{h,c}`, `asb.{h,c}`, `backend.h`, `bau.c`, `syntax.c`, `senker.c`, `d/std/ersteller.sss`):**
+  - `bank/Wurzelknoten(datei) -> Option[Knotenkennung]` liefert den Wurzelknoten (`/Datei`) einer geparsten Datei (leerer Name: Hauptdatei; unbekannt: `/Nichts`) in jedem Rückruf ab `PhaseBeendet(/Parsen)` sowie lesend nach `Baue` bis `Zerstöre`, auch ohne Abonnent.
+  - `Knotenkennung` (Schablone um `G64`, an die Werkbank gebunden, `StdKern/Gleich`, gültig bis `Zerstöre`) mit `Art() -> Knotenart` (1:1-Spiegel aller 81 C-Knotenarten aus `Syn_Knoten_Art` inkl. `/Datei`), `Text()`, `Name()`, `Spanne()` (`datei`, `zeile`, `spalte`, `end_zeile`, `end_spalte`, `anfang`, `ende`), `Eltern() -> Option[Knotenkennung]` und `Kinder() -> []Knotenkennung`. Zugriff auf entfernte Knoten (oder deren Nachkommen) sowie nach `Zerstöre` löst einen Laufzeitfehler aus.
+  - Syntaxbaum-Umbau zwischen `PhaseBeendet(/Parsen)` und Beginn der Semantik aus im Kontext geparstem Quelltext (isoliert ohne Ereignis-Rekursion): `Ersetze(»…«)`, `FügeDavorEin(»…«)`, `FügeDanachEin(»…«)`, `Entferne()` und `Verschiebe(ziel)`. Fehler (Syntaxfehler, ungültige Struktur, Zyklus oder Aufruf nach Semantikbeginn) melden eine Diagnose (re-entrant über `/Diagnose`), lassen den Baum unberührt und liefern `unwahr`.
+  - Semantische Abfragen nach `PhaseBeendet(/Semantik)` (und nach `Baue` bis `Zerstöre`): `Typ() -> Option[*Selbst/Symbol]` und `Bezug() -> Option[*Selbst/Symbol]` mit derselben Zeiger-Identität wie `Deklarationen()` und `Module()`. Vor der Semantik gemerkte `Knotenkennung`en bleiben über `syn_asb_klonen` (ID-Erhalt) hinweg gültig und zeigen nach der Semantik auf die annotierten Knoten.
+  - Beispielprogramm `d/beispiel_werkbank_umbau.sss`: instrumentiert jede Routine und `impl`-Methode im Zielprogramm mit einem Protokollaufruf am Routinenanfang und prüft `Typ()`/`Bezug()` nach der Semantik.
+  - Neue Prüfungen »Werkbank: Spiegeltest Knotenart (C <-> std/ersteller.sss)« und »Werkbank: Syntaxbaum lesen, ändern, Typ/Bezug und Lebensdauer« in `t/werkbank_prüfungen.c`; `k/workbench.md` (Abschnitt 4.3), Web-Doku »Workbenches«, `README.md`, `s/wasm_prüfen.mjs` und `s/playground_prüfen.mjs` aktualisiert.
+
+### Behoben
+- **Eindeutige Enum-Werte in `Syn_Knoten_Art` (`q/spf/asb.h`):** Drei bisher kollidierende Werte (`AST_KNOTEN_AUSDRUCK_VARIADISCH`, `AST_KNOTEN_AUSDRUCK_TYP`, `AST_KNOTEN_AUSDRUCK_EINBETTEN` teilten 74/75/76 mit Anweisungen) erhielten eigene Nummern (`86`, `87`, `88`), abgesichert durch den Spiegeltest.
+- **Alias-Erhalt beim Klonen des Syntaxbaums (`q/spf/asb.c`):** `syn_knoten_klonen_intern` dupliziert in `AnweisungErgo` (`res.ausdruck` / `res.einträge[0]`) sowie in `AusdruckRoutine` und `SpezifizierungRoutine` (`rückgabe` / `rückgaben[0]`) keine identischen Unterknoten mehr, sodass semantische Typ-Annotationen am geklonten Baum vollständig erhalten bleiben.
+
 ## [0.42.0] - 2026-12-17
 
 ### Hinzugefügt

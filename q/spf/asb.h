@@ -84,9 +84,9 @@ typedef struct SYN_ausdruck_kompositum_eigenschaft_t SYN_ausdruck_kompositum_eig
     X(AST_KNOTEN_AUSDRUCK_GENERIK_INSTANZ, 70, "Ausdruck GenerikInstanz") \
     X(AST_KNOTEN_AUSDRUCK_TYP_ALS, 71, "Ausdruck TypAls")                \
     X(AST_KNOTEN_AUSDRUCK_UNDEFINIERT, 73, "Ausdruck Undefiniert")       \
-    X(AST_KNOTEN_AUSDRUCK_VARIADISCH, 74, "Ausdruck Variadisch")         \
-    X(AST_KNOTEN_AUSDRUCK_TYP, 75, "Ausdruck Typ")                       \
-    X(AST_KNOTEN_AUSDRUCK_EINBETTEN, 76, "Ausdruck Einbetten")           \
+    X(AST_KNOTEN_AUSDRUCK_VARIADISCH, 86, "Ausdruck Variadisch")         \
+    X(AST_KNOTEN_AUSDRUCK_TYP, 87, "Ausdruck Typ")                       \
+    X(AST_KNOTEN_AUSDRUCK_EINBETTEN, 88, "Ausdruck Einbetten")           \
     X(AST_KNOTEN_AUSDRUCK_VEREINIGUNG, 77, "Ausdruck Vereinigung")       \
                                                                          \
     X(AST_KNOTEN_SPEZIFIZIERUNG_BEZEICHNER, 30, "Spezifizierung Name")   \
@@ -135,7 +135,9 @@ typedef struct SYN_ausdruck_kompositum_eigenschaft_t SYN_ausdruck_kompositum_eig
     X(AST_KNOTEN_ANWEISUNG_MIT, 76, "Anweisung Mit")                     \
     X(AST_KNOTEN_ANWEISUNG_BEDINGT, 81, "Anweisung #wenn")               \
     X(AST_KNOTEN_ANWEISUNG_FEHLER, 82, "Anweisung #fehler")              \
-    X(AST_KNOTEN_ANWEISUNG_MIT_RAHMEN, 84, "Anweisung MitRahmen")
+    X(AST_KNOTEN_ANWEISUNG_MIT_RAHMEN, 84, "Anweisung MitRahmen")        \
+                                                                         \
+    X(AST_KNOTEN_DATEI, 89, "Datei")
 
 typedef enum AST_knoten_art_e
 {
@@ -839,6 +841,13 @@ typedef enum SYN_eingebaut_e
     SYN_EINGEBAUT_WERKBANK_EREIGNIS_SYMBOL,
     SYN_EINGEBAUT_WERKBANK_DEKLARATIONEN,
     SYN_EINGEBAUT_WERKBANK_MODULE,
+    SYN_EINGEBAUT_WERKBANK_WURZELKNOTEN,
+    SYN_EINGEBAUT_WERKBANK_KNOTEN_TEXT,
+    SYN_EINGEBAUT_WERKBANK_KNOTEN_ZAHL,
+    SYN_EINGEBAUT_WERKBANK_KNOTEN_KINDER,
+    SYN_EINGEBAUT_WERKBANK_KNOTEN_SYMBOL,
+    SYN_EINGEBAUT_WERKBANK_KNOTEN_ÄNDERN,
+    SYN_EINGEBAUT_WERKBANK_KNOTEN_VERSCHIEBE,
     SYN_EINGEBAUT_WERKBANK_ABONNIERE, // `bank/Abonniere(…)`: setzt der Senker am Aufruf um
 } SYN_eingebaut_e;
 

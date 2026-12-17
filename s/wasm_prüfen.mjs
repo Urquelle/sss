@@ -44,8 +44,8 @@ const ohneWasm = {
     wuerfel: fremd, // die Uhr für die Drehung kommt vom Betriebssystem
 };
 // Bauen eine ausführbare Datei und brauchen dafür den Linker des Rechners; ersteller_statistik gibt
-// gemessene Zeiten aus, die sich von Lauf zu Lauf unterscheiden; werkbank_generator nutzt Textwirt/Haldenwirt
-const nurNativ = new Set(['werkbank_exe', 'ersteller_statistik', 'werkbank_generator']);
+// gemessene Zeiten aus, die sich von Lauf zu Lauf unterscheiden; werkbank_generator und werkbank_umbau nutzen Textwirt/Haldenwirt
+const nurNativ = new Set(['werkbank_exe', 'ersteller_statistik', 'werkbank_generator', 'werkbank_umbau']);
 // Hier steht jeder fremde Aufruf in `annahme` und entfällt mit »--modus schnell«
 const schnellOhneFremd = new Set(['bedingte_generik', 'bedingte_uebersetzung', 'fremd_bereich']);
 

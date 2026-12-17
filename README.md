@@ -64,7 +64,7 @@ SSS trennt syntaktische Rollen eindeutig — ohne mehrdeutige Mehrfachbelegung v
 
 ## Erstellen & Prüfen (C17 mit Clang)
 
-Das Projekt nutzt einen schnellen Unity-Build (`b/sss.c` für den Ersteller, `t/qs.c` für die Testsuite mit aktuell **370 Prüfungen**, strikt `-Wall -Wextra -Werror` ohne `-Wno-*`-Ausnahmen):
+Das Projekt nutzt einen schnellen Unity-Build (`b/sss.c` für den Ersteller, `t/qs.c` für die Testsuite mit aktuell **381 Prüfungen**, strikt `-Wall -Wextra -Werror` ohne `-Wno-*`-Ausnahmen):
 
 ### Windows (Clang / MSVC-SDK)
 ```bat
@@ -876,6 +876,7 @@ Ausführen || () -> G32
 - `einstellungen` hat für jeden Schalter der Übersetzung ein Feld, mit den Standardwerten der Kommandozeile. Mit `/Vm` (Standard) führt `Baue` die Startroutine aus. Neben `FügeDateiHinzu` nimmt `FügeQuelltextHinzu(name; inhalt)` Quelltext direkt im Speicher auf.
 - Ereignisse: `PhaseBegonnen`, `PhaseBeendet`, `Diagnose`, `Fertig`, `Deklaration` (`*Selbst/Symbol` nach der Semantik je Deklaration auf oberster Ebene und je Methode) sowie für Statistiken `ModulGeladen`, `RoutineGeprüft`, `RoutineErzeugt` (mit McCabe-Komplexität), `Durchlauf` (Optimierungspass je Routine) und `RoutineÜbersetzt`. Jedes trägt `zeit` (Uhr des Erstellers ohne die Zeit in Abonnenten) und `faden`; eine `weiche` über `Ereignis` endet mit `sonst => { }`.
 - **Deklarationen & Einspeisen:** `bank/Deklarationen()` und `bank/Module()` liefern `*Selbst/Symbol`-Sichten in jedem Rückruf und nach `Baue` bis `Zerstöre` (gleiches Symbol, gleicher Zeiger; Zugriff nach `Zerstöre` ist ein Laufzeitfehler). `bank/SpeiseEin(name; quelltext)` speist in jedem Rückruf bis zum Ende der Semantik neuen Quelltext ein (bis zu 64 Runden, eigene Ereignisse, Name oder `<generiert:N>` in Diagnosen). Beispiel: `d/beispiel_werkbank_generator.sss`.
+- **Syntaxbaum lesen & ändern:** `bank/Wurzelknoten(datei)` liefert `Option[Knotenkennung]` mit `Art()` (`variante Knotenart`, 1:1-Spiegel der C-Knotenarten), `Text()`, `Name()`, `Spanne()`, `Eltern()` und `Kinder()`. Zwischen `PhaseBeendet(/Parsen)` und Beginn der Semantik ändern `Ersetze(»…«)`, `FügeDavorEin(»…«)`, `FügeDanachEin(»…«)`, `Entferne()` und `Verschiebe(ziel)` den Baum über im Kontext geparsten Quelltext (Fehler: Diagnose + `unwahr`). Nach `PhaseBeendet(/Semantik)` (und nach `Baue` bis `Zerstöre`) liefern `Typ()` und `Bezug()` `Option[*Selbst/Symbol]` mit derselben Zeiger-Identität wie `Deklarationen()`/`Module()`. Zugriff auf entfernte Knoten oder nach `Zerstöre` ist ein Laufzeitfehler. Beispiel: `d/beispiel_werkbank_umbau.sss`.
 - **Statistik:** `std/ersteller_statistik.sss` fasst die Ereignisse zusammen (`stat/Abonniere(&bank)`, nach `Baue` `stat/Gib()`): Dateien, Module, Symbole nach Art, Routinen, Komplexität, Zeit je Phase, Datei, Routine und Faden. Beispiel `d/beispiel_ersteller_statistik.sss`.
 - Werkbänke gibt es nur in `#!` und im VM-Lauf, noch nicht in nativ gebauten Programmen. `--check` und der Language-Server werten ein solches `#!` nicht aus.
 - **Eigene Rechte:** ein äußeres `--ohne-fremd` gilt in der Werkbank nicht; dafür gibt es `einstellungen/ohne_fremd`.
@@ -911,6 +912,7 @@ Alle Kernfeatures lassen sich direkt mit dem Ersteller ausführen:
 | [`d/beispiel_werkbank.sss`](d/beispiel_werkbank.sss) | Werkbank: Bauskript mit Abo, Diagnosen | `e/sss d/beispiel_werkbank.sss` |
 | [`d/beispiel_werkbank_exe.sss`](d/beispiel_werkbank_exe.sss) | Werkbank: ausführbare Datei aus `#!` | `e/sss d/beispiel_werkbank_exe.sss` |
 | [`d/beispiel_werkbank_generator.sss`](d/beispiel_werkbank_generator.sss) | Werkbank: Code-Generator per `#marke`, `Deklaration` und `SpeiseEin` (JSON-Serialisierer) | `e/sss d/beispiel_werkbank_generator.sss` |
+| [`d/beispiel_werkbank_umbau.sss`](d/beispiel_werkbank_umbau.sss) | Werkbank: Syntaxbaum lesen & ändern (`Knotenkennung`, Protokollaufruf am Routinenanfang, `Typ()`/`Bezug()`) | `e/sss d/beispiel_werkbank_umbau.sss` |
 | [`d/beispiel_pool.sss`](d/beispiel_pool.sss) | Arbeiter-Pool mit zwei Aufgabenarten | `e/sss d/beispiel_pool.sss` |
 | [`d/beispiel_parallel.sss`](d/beispiel_parallel.sss) | Fäden, `Sperre`, `Bedingung`, `umgebung` je Faden | `e/sss d/beispiel_parallel.sss` |
 | [`d/beispiel_atomar.sss`](d/beispiel_atomar.sss) | `Atomar`: atomare Operationen | `e/sss d/beispiel_atomar.sss` |

@@ -114,6 +114,16 @@ Selbst || #import "std/selbst.sss".
 
 Calling `SpeiseEin` after semantic analysis has finished (for instance during `/IR` or `/Fertig`) is a run-time error.
 
+## Syntax tree inspection and rewriting
+
+`bank/Wurzelknoten(datei)` returns `Option[Knotenkennung]` for any parsed file (empty `datei` selects the main file). Every `Knotenkennung` lives until `bank/Zerstöre()` (accessing a removed node or a handle after `Zerstöre` is a run-time error) and offers:
+
+- **Reading** (from `PhaseBeendet(/Parsen)` onward and after `Baue` until `Zerstöre`): `Art()` (`variante Knotenart`, 1:1 mirror of the compiler's node kinds), `Text()`, `Name()`, `Spanne()`, `Eltern()` (`Option[Knotenkennung]`), and `Kinder()` (`[]Knotenkennung`).
+- **Rewriting** (only between `PhaseBeendet(/Parsen)` and the start of semantic analysis): `Ersetze(»…«)`, `FügeDavorEin(»…«)`, `FügeDanachEin(»…«)` (source parsed in the node's syntactic context), `Entferne()`, and `Verschiebe(ziel)`. Syntax or structural errors emit a diagnostic, leave the tree unchanged, and return `unwahr`. Semantic analysis checks the rewritten tree normally.
+- **Semantic queries** (read-only after `PhaseBeendet(/Semantik)` and after `Baue`): `Typ()` and `Bezug()` return `Option[*Selbst/Symbol]` with the same pointer identity as `Deklarationen()` and `Module()`.
+
+Full runnable example: `d/beispiel_werkbank_umbau.sss` (inserts a log call at the start of every routine and `impl` method).
+
 ## Statistics
 
 `std/ersteller_statistik.sss` collects the events into a report: files, modules, routines,

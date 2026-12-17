@@ -1,7 +1,7 @@
 # Concept: Workbenches (`Werkbank`)
 
-**Status:** Designed (grilled 2026-12-12, stage 2 on 2026-12-16); stage 1, stage 2a and stage 2b implemented  
-**Related Issues:** `sss-5cq` (stage 1), `sss-zq4` (native programs), `sss-ew0` (declarations and source injection)
+**Status:** Designed (grilled 2026-12-12, stage 2 on 2026-12-16); stage 1, stage 2a, stage 2b and stage 2c implemented  
+**Related Issues:** `sss-5cq` (stage 1), `sss-zq4` (native programs), `sss-ew0` (stage 2: statistics, declarations, source injection, syntax tree, IR)
 
 ---
 
@@ -81,13 +81,36 @@ erfolg |= bank/Baue().
 
 Example: `d/beispiel_werkbank_generator.sss` (generates `impl <Typ> { AlsJson }` for `#marke json` structs).
 
+### 4.3 Syntax tree reading and rewriting (stage 2c, `sss-ew0.3`)
+
+- **Entry point**: `bank/Wurzelknoten(datei) -> Option[Knotenkennung]` returns the root node (`/Datei`) of a parsed file (empty `datei` selects the main file; unknown or not yet parsed files return `/Nichts`). Available in every callback from `PhaseBeendet(/Parsen)` onward and read-only after `Baue` until `Zerstöre`, even without a subscriber.
+- **`Knotenkennung`**: a `G64`-backed handle bound to its workbench, valid until `bank/Zerstöre()`. Accessing a handle after `Zerstöre()` or after the node (or any ancestor) was removed is a run-time error in the VM. Implements `StdKern/Gleich`.
+- **Reading**:
+  - `k/Art() -> Knotenart`: 1:1 mirror of the C node kinds (`Syn_Knoten_Art` in `q/spf/asb.h`, including `/Datei` for file roots; verified by a mirror test in `t/werkbank_prüfungen.c`).
+  - `k/Text() -> Text`: source slice covered by the node's span (valid until `Zerstöre`).
+  - `k/Name() -> Text`: identifier, declaration, type, or file name (empty otherwise).
+  - `k/Spanne() -> Spanne`: `{ datei, zeile, spalte, end_zeile, end_spalte, anfang, ende }` (1-based lines/UTF-8 columns, 0-based byte offsets).
+  - `k/Eltern() -> Option[Knotenkennung]` and `k/Kinder() -> []Knotenkennung`: current parent and direct children in syntactic order.
+- **Rewriting (only between `PhaseBeendet(/Parsen)` of a file and the start of its semantic analysis)**:
+  - `k/Ersetze(quelltext) -> Bool`: parses `quelltext` in the node's syntactic context (statement, expression, type specification, declaration, parameter, field, `impl` member) and replaces `k` in place; old descendants are marked removed.
+  - `k/FügeDavorEin(quelltext) -> Bool` and `k/FügeDanachEin(quelltext) -> Bool`: parses one or more elements in the list context and inserts them directly before/after `k` (file, block, arguments, parameters, fields, `impl` members).
+  - `k/Entferne() -> Bool`: removes a list element or optional child (`sonst` branch, variable initializer, `weiche` guard) and invalidates handles to `k` and its descendants.
+  - `k/Verschiebe(ziel) -> Bool`: moves a list element to the end of a container (`/Datei` or `/AnweisungBlock`) or directly before a compatible list node `ziel` (cycle-checked).
+  - No node-by-node builder API. Parse errors, invalid structural mutations, cycles, or calls outside the rewrite window report a diagnostic (re-entrantly delivered as `/Diagnose`), leave the tree intact, and return `unwahr`. Semantic analysis then checks the modified tree normally.
+- **Semantic queries (read-only after `PhaseBeendet(/Semantik)` and after `Baue` until `Zerstöre`)**:
+  - `k/Typ() -> Option[*Selbst/Symbol]`: static type of an expression, declaration, or specification (`/Nichts` before semantics or without type).
+  - `k/Bezug() -> Option[*Selbst/Symbol]`: resolved declared symbol (routine, method, operator method, type, module, generic template), returning the exact same `*Selbst/Symbol` pointer as `Deklarationen()` and `Module()`. Handles stored before semantics stay valid across AST cloning (`syn_asb_klonen` preserves `SYN_knoten_t->id`) and automatically point to the annotated nodes after semantics.
+
+Example: `d/beispiel_werkbank_umbau.sss` (instruments every routine and `impl` method in a target program with a log call at function entry, then inspects `Typ()` and `Bezug()` after semantics).
+
 ---
 
 ## 5. Implementation
 
 - `std/ersteller.sss` calls into the Ersteller with `#eingebaut` routines; `WerkbankEreignis` builds the `variante` from the fields. To materialize `*Selbst/Symbol` without hardcoded offsets, the outer program's lowering extracts the layout of `std/selbst.sss` into `SPF_selbst_schema_t` (`spf/selbst_schema.h`), and `spf/werkbank_selbst.c` writes directly into the workbench's VM memory blocks (`SPF_vm_bereiche_t` in `spf/vm.c`).
+- `spf/werkbank_asb.c` (included by `spf/werkbank.c`) manages syntax-tree handles (`(bank_kennung << 32) | knoten_idx`), central child-slot discovery (`wb_asb_kinder_sammeln`), isolated context parsing (temporary `SPF_schöpfer_t` without event subscribers to prevent recursive events), and post-semantic handle re-indexing via stable `SYN_knoten_t->id` (`syn_asb_klonen`).
 - One IR operation (`SPF_IR_OP_WERKBANK`) carries all calls. The VM hands them to a service (`SPF_vm_dienst_t`), which may call SSS routines back on the same interpreter and allocate/invalidate per-workbench VM memory blocks.
-- `spf/bau.c` (`spf_bau_übersetzen_quellen`) is the pipeline from files and/or in-memory sources to result, including the multi-round semantic loop on clean AST clones (`syn_asb_klonen`) when subscribers inject source. `spf/werkbank.c` is the service and keeps the build arena alive until `Zerstöre`.
+- `spf/bau.c` (`spf_bau_übersetzen_quellen`) is the pipeline from files and/or in-memory sources to result, parsing all sources before merging into `stamm_asb` so every file's AST remains editable until semantics, and running the multi-round semantic loop on clean AST clones (`syn_asb_klonen`) when subscribers inject source. `spf/werkbank.c` is the service and keeps the build arena alive until `Zerstöre`.
 - `bank/Abonniere(behandle; &zustand)` is checked by the Ersteller (`spf/semantik_werkbank.c`), because methods cannot have type parameters yet.
 - Programs that use a workbench reserve 1 MiB of the VM memory for texts created at run time; identical texts are stored once (a hash table per call into the Ersteller finds them).
 - `SPF_ereignis_t` carries `faden` and a `routine` and `modul` payload; `SPF_ir_routine_t` carries `senken_ns`, `backend_ns` and `backend_bytes`, which the senker and the backends fill.

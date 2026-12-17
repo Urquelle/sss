@@ -1055,7 +1055,10 @@ spf_syn_eingebaut_einlesen(
                                            "WerkbankQuelltext", "WerkbankSpeiseEin",
                                            "WerkbankText", "WerkbankZahl", "WerkbankBauen",
                                            "WerkbankEreignisZahl", "WerkbankEreignisText", "WerkbankEreignisSymbol",
-                                           "WerkbankDeklarationen", "WerkbankModule", "Abonniere" };
+                                           "WerkbankDeklarationen", "WerkbankModule",
+                                           "WerkbankWurzelknoten", "WerkbankKnotenText", "WerkbankKnotenZahl",
+                                           "WerkbankKnotenKinder", "WerkbankKnotenSymbol",
+                                           "WerkbankKnotenÄndern", "WerkbankKnotenVerschiebe", "Abonniere" };
     SPF_glied_t* raute = spf_syn_weiter(syntax, 2);
     const char* meldung = NULL;
     if (!spf_syn_ist_mitgeliefert(syntax))

@@ -17,6 +17,7 @@
 ## 0 ist der Faden, der den Bau führt). Mit `fäden > 1` kommen Ereignisse aus Arbeitsfäden gesammelt am Ende
 ## ihres Abschnitts, in fester Reihenfolge und mit der Zeit, zu der sie entstanden.
 
+#lade "std/kern_import.sss"
 #lade "std/zeit.sss"
 ErstellerSelbst || #import "std/selbst.sss".
 
@@ -167,21 +168,353 @@ Ereignis || variante
     Deklaration      | Deklarationsmeldung.
 }
 
+##* 1:1-Spiegel der Knotenarten des Erstellers (`Syn_Knoten_Art` in q/spf/asb.h)
+Knotenart || variante
+{
+    AusdruckUngültig.
+    AnweisungUngültig.
+    DeklarationUngültig.
+    SpezifizierungUngültig.
+
+    AusdruckGanzzahl.
+    AusdruckDezimalzahl.
+    AusdruckText.
+    AusdruckBezeichner.
+    AusdruckKlammer.
+    AusdruckBinär.
+    AusdruckUnär.
+    AusdruckEigenschaft.
+    AusdruckIndex.
+    AusdruckAufruf.
+    AusdruckReihe.
+    AusdruckImport.
+    AusdruckKompositum.
+    AusdruckAusführen.
+    AusdruckRoutine.
+    AusdruckVariante.
+    AusdruckSchablone.
+    AusdruckZerlegen.
+    AusdruckWeiche.
+    AusdruckVarianteKurz.
+    AusdruckVarianteKonstrukt.
+    AusdruckOderErgo.
+    AusdruckVertrag.
+    AusdruckTypAlias.
+    AusdruckGenerikInstanz.
+    AusdruckTypAls.
+    AusdruckUndefiniert.
+    AusdruckVariadisch.
+    AusdruckTyp.
+    AusdruckEinbetten.
+    AusdruckVereinigung.
+
+    SpezifizierungBezeichner.
+    SpezifizierungFeld.
+    SpezifizierungZeiger.
+    SpezifizierungRoutine.
+    SpezifizierungDyn.
+    SpezifizierungAssoziiert.
+
+    DeklarationVariable.
+    DeklarationSchablone.
+    DeklarationRoutine.
+    DeklarationImport.
+    DeklarationVariante.
+    DeklarationVertrag.
+    DeklarationTypAlias.
+    DeklarationImpl.
+    DeklarationUmgebungFeld.
+    DeklarationBibliothek.
+    DeklarationFremdTyp.
+    DeklarationKonstante.
+    DeklarationVereinigung.
+
+    AnweisungZuweisung.
+    AnweisungWenn.
+    AnweisungFür.
+    AnweisungBlock.
+    AnweisungDeklaration.
+    AnweisungImport.
+    AnweisungLade.
+    AnweisungAusdruck.
+    AnweisungFinal.
+    AnweisungWeiche.
+    AnweisungErgo.
+    AnweisungSolange.
+    AnweisungWeiter.
+    AnweisungSprung.
+    AnweisungRaus.
+    AnweisungMarkierung.
+    AnweisungAusgabe.
+    AnweisungWert.
+    AnweisungMehrfachBindung.
+    AnweisungAnnahme.
+    AnweisungUnerreichbar.
+    AnweisungMitUmgebung.
+    AnweisungMit.
+    AnweisungBedingt.
+    AnweisungFehler.
+    AnweisungMitRahmen.
+
+    Datei.
+}
+
+##* Quellspanne eines Syntaxknotens (Zeilen und Spalten ab 1, Byte-Versätze ab 0)
+Spanne || schablone
+{
+    datei      | Text.
+    zeile      | G32.
+    spalte     | G32.
+    end_zeile  | G32.
+    end_spalte | G32.
+    anfang     | G32.
+    ende       | G32.
+}
+
+##* Griff auf einen Knoten im Syntaxbaum einer Werkbank (gültig bis »Zerstöre«; entfernte Knoten: Laufzeitfehler)
+Knotenkennung || schablone
+{
+    kennung | G64.
+}
+
+impl StdKern/Gleich für Knotenkennung
+{
+    IstGleich || (*ego; andere | *Knotenkennung) -> Bool
+    {
+        ergo ego/kennung == andere/kennung.
+    }
+}
+
 ## --- Rufe in den Ersteller ---
 
-WerkbankNeu            || (name | Text) -> G64 #eingebaut.
-WerkbankZerstören      || (kennung | G64) #eingebaut.
-WerkbankDatei          || (kennung | G64; pfad | Text) #eingebaut.
-WerkbankQuelltext      || (kennung | G64; name | Text; inhalt | Text) #eingebaut.
-WerkbankSpeiseEin      || (kennung | G64; name | Text; quelltext | Text) #eingebaut.
-WerkbankText           || (kennung | G64; feld | G32; wert | Text) #eingebaut.
-WerkbankZahl           || (kennung | G64; feld | G32; wert | G64) #eingebaut.
-WerkbankBauen          || (kennung | G64; fülle | (*Ereignis; G64); platz | *Ereignis) -> Bool #eingebaut.
-WerkbankEreignisZahl   || (kennung | G64; feld | G32) -> G64 #eingebaut.
-WerkbankEreignisText   || (kennung | G64; feld | G32) -> Text #eingebaut.
-WerkbankEreignisSymbol || (kennung | G64) -> *ErstellerSelbst/Symbol #eingebaut.
-WerkbankDeklarationen  || (kennung | G64) -> []*ErstellerSelbst/Symbol #eingebaut.
-WerkbankModule         || (kennung | G64) -> []*ErstellerSelbst/Symbol #eingebaut.
+WerkbankNeu              || (name | Text) -> G64 #eingebaut.
+WerkbankZerstören        || (kennung | G64) #eingebaut.
+WerkbankDatei            || (kennung | G64; pfad | Text) #eingebaut.
+WerkbankQuelltext        || (kennung | G64; name | Text; inhalt | Text) #eingebaut.
+WerkbankSpeiseEin        || (kennung | G64; name | Text; quelltext | Text) #eingebaut.
+WerkbankText             || (kennung | G64; feld | G32; wert | Text) #eingebaut.
+WerkbankZahl             || (kennung | G64; feld | G32; wert | G64) #eingebaut.
+WerkbankBauen            || (kennung | G64; fülle | (*Ereignis; G64); platz | *Ereignis) -> Bool #eingebaut.
+WerkbankEreignisZahl     || (kennung | G64; feld | G32) -> G64 #eingebaut.
+WerkbankEreignisText     || (kennung | G64; feld | G32) -> Text #eingebaut.
+WerkbankEreignisSymbol   || (kennung | G64) -> *ErstellerSelbst/Symbol #eingebaut.
+WerkbankDeklarationen    || (kennung | G64) -> []*ErstellerSelbst/Symbol #eingebaut.
+WerkbankModule           || (kennung | G64) -> []*ErstellerSelbst/Symbol #eingebaut.
+WerkbankWurzelknoten     || (kennung | G64; datei | Text) -> G64 #eingebaut.
+WerkbankKnotenText       || (kennung | G64; feld | G32) -> Text #eingebaut.
+WerkbankKnotenZahl       || (kennung | G64; feld | G32) -> G64 #eingebaut.
+WerkbankKnotenKinder     || (kennung | G64) -> []Knotenkennung #eingebaut.
+WerkbankKnotenSymbol     || (kennung | G64; feld | G32) -> *ErstellerSelbst/Symbol #eingebaut.
+WerkbankKnotenÄndern     || (kennung | G64; aktion | G32; quelltext | Text) -> Bool #eingebaut.
+WerkbankKnotenVerschiebe || (kennung | G64; ziel | G64) -> Bool #eingebaut.
+
+## Felder für Syntaxbaum-Rufe; die Nummern vergibt q/spf/werkbank_asb.c
+KNOTEN_ZAHL_ELTERN     || 0.
+KNOTEN_ZAHL_ZEILE      || 1.
+KNOTEN_ZAHL_SPALTE     || 2.
+KNOTEN_ZAHL_END_ZEILE  || 3.
+KNOTEN_ZAHL_END_SPALTE || 4.
+KNOTEN_ZAHL_ANFANG     || 5.
+KNOTEN_ZAHL_ENDE       || 6.
+KNOTEN_ZAHL_ART        || 7.
+KNOTEN_ZAHL_HAT_TYP    || 8.
+KNOTEN_ZAHL_HAT_BEZUG  || 9.
+
+KNOTEN_TEXT_QUELLTEXT  || 0.
+KNOTEN_TEXT_NAME       || 1.
+KNOTEN_TEXT_DATEI      || 2.
+
+KNOTEN_AKTION_ERSETZE         || 0.
+KNOTEN_AKTION_FÜGE_DAVOR_EIN  || 1.
+KNOTEN_AKTION_FÜGE_DANACH_EIN || 2.
+KNOTEN_AKTION_ENTFERNE        || 3.
+
+KNOTEN_SYMBOL_TYP   || 0.
+KNOTEN_SYMBOL_BEZUG || 1.
+
+WerkbankKnotenart || (zahl | G64) -> Knotenart
+{
+    ergo weiche zahl
+    {
+        0  => /AusdruckUngültig.
+        1  => /AnweisungUngültig.
+        2  => /DeklarationUngültig.
+        3  => /SpezifizierungUngültig.
+        4  => /AusdruckGanzzahl.
+        5  => /AusdruckDezimalzahl.
+        6  => /AusdruckText.
+        7  => /AusdruckBezeichner.
+        8  => /AusdruckKlammer.
+        9  => /AusdruckBinär.
+        10 => /AusdruckUnär.
+        11 => /AusdruckEigenschaft.
+        12 => /AusdruckIndex.
+        13 => /AusdruckAufruf.
+        14 => /AusdruckReihe.
+        15 => /AusdruckImport.
+        16 => /AusdruckKompositum.
+        17 => /AusdruckAusführen.
+        18 => /AusdruckRoutine.
+        19 => /AusdruckVariante.
+        20 => /AusdruckSchablone.
+        21 => /AusdruckZerlegen.
+        22 => /AusdruckWeiche.
+        23 => /AusdruckVarianteKurz.
+        24 => /AusdruckVarianteKonstrukt.
+        25 => /AusdruckOderErgo.
+        26 => /AusdruckVertrag.
+        27 => /AusdruckTypAlias.
+        28 => /AusdruckGenerikInstanz.
+        29 => /AusdruckTypAls.
+        30 => /AusdruckUndefiniert.
+        31 => /AusdruckVariadisch.
+        32 => /AusdruckTyp.
+        33 => /AusdruckEinbetten.
+        34 => /AusdruckVereinigung.
+        35 => /SpezifizierungBezeichner.
+        36 => /SpezifizierungFeld.
+        37 => /SpezifizierungZeiger.
+        38 => /SpezifizierungRoutine.
+        39 => /SpezifizierungDyn.
+        40 => /SpezifizierungAssoziiert.
+        41 => /DeklarationVariable.
+        42 => /DeklarationSchablone.
+        43 => /DeklarationRoutine.
+        44 => /DeklarationImport.
+        45 => /DeklarationVariante.
+        46 => /DeklarationVertrag.
+        47 => /DeklarationTypAlias.
+        48 => /DeklarationImpl.
+        49 => /DeklarationUmgebungFeld.
+        50 => /DeklarationBibliothek.
+        51 => /DeklarationFremdTyp.
+        52 => /DeklarationKonstante.
+        53 => /DeklarationVereinigung.
+        54 => /AnweisungZuweisung.
+        55 => /AnweisungWenn.
+        56 => /AnweisungFür.
+        57 => /AnweisungBlock.
+        58 => /AnweisungDeklaration.
+        59 => /AnweisungImport.
+        60 => /AnweisungLade.
+        61 => /AnweisungAusdruck.
+        62 => /AnweisungFinal.
+        63 => /AnweisungWeiche.
+        64 => /AnweisungErgo.
+        65 => /AnweisungSolange.
+        66 => /AnweisungWeiter.
+        67 => /AnweisungSprung.
+        68 => /AnweisungRaus.
+        69 => /AnweisungMarkierung.
+        70 => /AnweisungAusgabe.
+        71 => /AnweisungWert.
+        72 => /AnweisungMehrfachBindung.
+        73 => /AnweisungAnnahme.
+        74 => /AnweisungUnerreichbar.
+        75 => /AnweisungMitUmgebung.
+        76 => /AnweisungMit.
+        77 => /AnweisungBedingt.
+        78 => /AnweisungFehler.
+        79 => /AnweisungMitRahmen.
+        80 => /Datei.
+        sonst => /AusdruckUngültig.
+    }.
+}
+
+impl Knotenkennung
+{
+    ##* Art dieses Syntaxknotens
+    Art || (*ego) -> Knotenart
+    {
+        ergo WerkbankKnotenart(WerkbankKnotenZahl(ego/kennung; KNOTEN_ZAHL_ART)).
+    }
+
+    ##* Quelltext der Spanne dieses Knotens (gültig bis »Zerstöre«)
+    Text || (*ego) -> Text
+    {
+        ergo WerkbankKnotenText(ego/kennung; KNOTEN_TEXT_QUELLTEXT).
+    }
+
+    ##* Name des Knotens (Bezeichner, Deklaration, Spezifizierung, Datei), sonst leer
+    Name || (*ego) -> Text
+    {
+        ergo WerkbankKnotenText(ego/kennung; KNOTEN_TEXT_NAME).
+    }
+
+    ##* Quellspanne dieses Knotens
+    Spanne || (*ego) -> Spanne
+    {
+        k |= ego/kennung.
+        ergo
+        {
+            /datei      = WerkbankKnotenText(k; KNOTEN_TEXT_DATEI);
+            /zeile      = G32(WerkbankKnotenZahl(k; KNOTEN_ZAHL_ZEILE));
+            /spalte     = G32(WerkbankKnotenZahl(k; KNOTEN_ZAHL_SPALTE));
+            /end_zeile  = G32(WerkbankKnotenZahl(k; KNOTEN_ZAHL_END_ZEILE));
+            /end_spalte = G32(WerkbankKnotenZahl(k; KNOTEN_ZAHL_END_SPALTE));
+            /anfang     = G32(WerkbankKnotenZahl(k; KNOTEN_ZAHL_ANFANG));
+            /ende       = G32(WerkbankKnotenZahl(k; KNOTEN_ZAHL_ENDE))
+        }.
+    }
+
+    ##* Elternknoten (oder /Nichts am Wurzelknoten einer Datei)
+    Eltern || (*ego) -> Option[Knotenkennung]
+    {
+        e |= WerkbankKnotenZahl(ego/kennung; KNOTEN_ZAHL_ELTERN).
+        wenn e == 0 { ergo /Nichts. }
+        ergo /Etwas({ /kennung = e }).
+    }
+
+    ##* Direkte Kindknoten in syntaktischer Reihenfolge (gültig bis »Zerstöre«)
+    Kinder || (*ego) -> []Knotenkennung
+    {
+        ergo WerkbankKnotenKinder(ego/kennung).
+    }
+
+    ##* Ermittelter Typ nach der Semantik (vor der Semantik oder ohne Typ: /Nichts)
+    Typ || (*ego) -> Option[*ErstellerSelbst/Symbol]
+    {
+        wenn WerkbankKnotenZahl(ego/kennung; KNOTEN_ZAHL_HAT_TYP) == 0 { ergo /Nichts. }
+        ergo /Etwas(WerkbankKnotenSymbol(ego/kennung; KNOTEN_SYMBOL_TYP)).
+    }
+
+    ##* Aufgelöstes deklariertes Symbol (Routine, Typ, Modul) nach der Semantik (sonst /Nichts)
+    Bezug || (*ego) -> Option[*ErstellerSelbst/Symbol]
+    {
+        wenn WerkbankKnotenZahl(ego/kennung; KNOTEN_ZAHL_HAT_BEZUG) == 0 { ergo /Nichts. }
+        ergo /Etwas(WerkbankKnotenSymbol(ego/kennung; KNOTEN_SYMBOL_BEZUG)).
+    }
+
+    ##* Ersetzt diesen Knoten durch im Kontext geparsten Quelltext (nur zwischen Parsen und Semantik)
+    Ersetze || (*ego; quelltext | Text) -> Bool
+    {
+        ergo WerkbankKnotenÄndern(ego/kennung; KNOTEN_AKTION_ERSETZE; quelltext).
+    }
+
+    ##* Fügt im Kontext geparsten Quelltext unmittelbar vor diesem Listen-Knoten ein
+    FügeDavorEin || (*ego; quelltext | Text) -> Bool
+    {
+        ergo WerkbankKnotenÄndern(ego/kennung; KNOTEN_AKTION_FÜGE_DAVOR_EIN; quelltext).
+    }
+
+    ##* Fügt im Kontext geparsten Quelltext unmittelbar nach diesem Listen-Knoten ein
+    FügeDanachEin || (*ego; quelltext | Text) -> Bool
+    {
+        ergo WerkbankKnotenÄndern(ego/kennung; KNOTEN_AKTION_FÜGE_DANACH_EIN; quelltext).
+    }
+
+    ##* Entfernt diesen Knoten (und macht alle Kennungen auf ihn und seine Nachkommen ungültig)
+    Entferne || (*ego) -> Bool
+    {
+        ergo WerkbankKnotenÄndern(ego/kennung; KNOTEN_AKTION_ENTFERNE; »«).
+    }
+
+    ##* Verschiebt diesen Knoten ans Ende eines Blocks/einer Datei oder unmittelbar vor einen Listen-Knoten
+    Verschiebe || (*ego; ziel | Knotenkennung) -> Bool
+    {
+        ergo WerkbankKnotenVerschiebe(ego/kennung; ziel/kennung).
+    }
+}
 
 WerkbankPhase || (zahl | G64) -> Phase
 {
@@ -389,6 +722,14 @@ impl Werkbank
     Module || (*ego) -> []*ErstellerSelbst/Symbol
     {
         ergo WerkbankModule(ego/kennung).
+    }
+
+    ##* Wurzelknoten einer geparsten Datei (leer: Hauptdatei; unbekannt/noch nicht geparst: /Nichts)
+    Wurzelknoten || (*ego; datei | Text) -> Option[Knotenkennung]
+    {
+        k |= WerkbankWurzelknoten(ego/kennung; datei).
+        wenn k == 0 { ergo /Nichts. }
+        ergo /Etwas({ /kennung = k }).
     }
 
     ##* `Abonniere(Behandle; &zustand)`: `Behandle || (z | *Z; e | Ereignis) -> Antwort` zum Zustand `z | *Z`.

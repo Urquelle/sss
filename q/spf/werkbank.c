@@ -123,6 +123,31 @@ typedef struct
     n64 zustand;
 } wb_abo_t;
 
+typedef struct
+{
+    BIS_text_t dateiname;
+    BIS_text_t norm_pfad;
+    BIS_text_t quelltext;
+    SYN_asb_t* asb;
+    struct SEM_t* semantik;
+    n64 wurzel_idx;
+    w32 änderbar;
+    w32 nach_semantik;
+    w32 ist_modul;
+    BIS_SegmentFeld(n64) top_level_handles;
+} wb_asb_datei_t;
+
+typedef struct
+{
+    w32 ist_wurzel;
+    w32 entfernt;
+    g32 datei_idx;
+    g64 knoten_id;
+    SYN_knoten_t* knoten;
+    n64 eltern_idx;
+    g32 rolle;
+} wb_asb_knoten_t;
+
 struct SPF_werkbank_t
 {
     SPF_werkbank_dienst_t* dienst;
@@ -134,7 +159,7 @@ struct SPF_werkbank_t
     BIS_SegmentFeld(wb_eingabe_t) eingaben;
     BIS_SegmentFeld(wb_abo_t) abos;
 
-    // Überlebt »Baue« bis »Zerstöre« (für Deklarationen, Module, später ASB/IR)
+    // Überlebt »Baue« bis »Zerstöre« (für Deklarationen, Module, Syntaxbaum, später IR)
     BIS_speicher_t bau_arena;
     w32 hat_bau_arena;
     BIS_speicher_t* bau_speicher;
@@ -145,6 +170,10 @@ struct SPF_werkbank_t
     BIS_tabelle_t* symbol_texte;
     BIS_tabelle_t* gemeldete_deklarationen;
     BIS_SegmentFeld(n64) deklarationen;
+    BIS_SegmentFeld(wb_asb_datei_t) asb_dateien;
+    BIS_SegmentFeld(wb_asb_knoten_t) asb_knoten;
+    BIS_tabelle_t* asb_id_zu_handle;
+    g32 asb_umbau_nr;
 
     // Nur während »Baue«
     w32 läuft;
@@ -160,7 +189,14 @@ struct SPF_werkbank_t
     n64 empfänger_ns; // Zeit in Abonnenten, wenn kein Schöpfer mehr läuft (»Fertig«)
 };
 
+static SPF_werkbank_t* werkbank_suchen(SPF_werkbank_dienst_t* dienst, n64 kennung);
+static BIS_text_t werkbank_kopie(BIS_speicher_t* speicher, BIS_text_t text);
+static BIS_text_t werkbank_pfad(SPF_werkbank_t* bank, BIS_speicher_t* speicher, BIS_text_t pfad);
+static FILE* werkbank_fehler_ausgabe(SPF_werkbank_t* bank);
+static void werkbank_diagnose(void* kontext, SPF_meldung_t* meldung);
+
 #include "spf/werkbank_selbst.c"
+#include "spf/werkbank_asb.c"
 
 static w32 werkbank_ausführen(
     void* kontext, SPF_vm_sicht_t* sicht, g32 ruf, const n64* argumente, g32 anzahl, n64* ergebnis,
@@ -207,6 +243,7 @@ werkbank_bau_speicher_freigeben(SPF_werkbank_t* bank, SPF_vm_sicht_t* sicht)
     bank->symbol_texte = NULL;
     bank->gemeldete_deklarationen = NULL;
     bis_sf_init(&bank->deklarationen);
+    wb_asb_zustand_zurücksetzen(bank);
 }
 
 static void
@@ -285,11 +322,13 @@ werkbank_liefern(SPF_werkbank_t* bank, const wb_ereignis_t* ereignis)
     {
         return WB_ANTWORT_ABBRECHEN;
     }
+    wb_ereignis_t vorher = bank->ereignis;
     bank->ereignis = *ereignis;
     if (bank->ereignis.zahl[WB_FELD_ZEIT] == 0)
     {
         bank->ereignis.zahl[WB_FELD_ZEIT] = (g64)werkbank_zeit(bank);
     }
+    g32 ergebnis = WB_ANTWORT_WEITER;
     BIS_text_t fehler = bis_text("");
     for (n64 i = 0; i < bis_sf_anzahl(&bank->abos); ++i)
     {
@@ -298,7 +337,8 @@ werkbank_liefern(SPF_werkbank_t* bank, const wb_ereignis_t* ereignis)
         if (!bank->sicht->Rufen(bank->sicht, bank->fülle, füllen, 2, NULL, &fehler))
         {
             werkbank_rückruf_gescheitert(bank, fehler);
-            return WB_ANTWORT_ABBRECHEN;
+            ergebnis = WB_ANTWORT_ABBRECHEN;
+            break;
         }
         wb_abo_t abo = bis_sf_wert(&bank->abos, i);
         n64 argumente[2] = { abo.zustand, bank->platz };
@@ -306,7 +346,8 @@ werkbank_liefern(SPF_werkbank_t* bank, const wb_ereignis_t* ereignis)
         if (!bank->sicht->Rufen(bank->sicht, abo.routine, argumente, 2, &antwort, &fehler))
         {
             werkbank_rückruf_gescheitert(bank, fehler);
-            return WB_ANTWORT_ABBRECHEN;
+            ergebnis = WB_ANTWORT_ABBRECHEN;
+            break;
         }
         if (antwort == WB_ANTWORT_ABBRECHEN)
         {
@@ -316,14 +357,17 @@ werkbank_liefern(SPF_werkbank_t* bank, const wb_ereignis_t* ereignis)
             {
                 spf_schöpfer_abbruch_anfordern(bank->schöpfer);
             }
-            return WB_ANTWORT_ABBRECHEN;
+            ergebnis = WB_ANTWORT_ABBRECHEN;
+            break;
         }
         if (antwort == WB_ANTWORT_VERBRAUCHT)
         {
-            return WB_ANTWORT_VERBRAUCHT;
+            ergebnis = WB_ANTWORT_VERBRAUCHT;
+            break;
         }
     }
-    return WB_ANTWORT_WEITER;
+    bank->ereignis = vorher;
+    return ergebnis;
 }
 
 // Die Ereignisse des Schöpfers der Werkbank
@@ -362,11 +406,24 @@ werkbank_ereignis(BIS_speicher_t* speicher, SPF_schöpfer_t* schöpfer, SPF_erei
         { SPF_EREIGNIS_ART_LINKEN_BEGONNEN, WB_PHASE_LINKEN, true },
         { SPF_EREIGNIS_ART_LINKEN_BEENDET, WB_PHASE_LINKEN, false },
     };
-    if (ereignis->art == SPF_EREIGNIS_ART_SEMANTIK_ANALYSE_BEGONNEN &&
-        ereignis->semantik.semantik != NULL && !ereignis->semantik.semantik->ist_modul)
+    if (ereignis->art == SPF_EREIGNIS_ART_SYNTAX_ANALYSE_BEENDET && ereignis->syntax.asb != NULL)
     {
-        bank->semantik_runde += 1;
-        bank->haupt_semantik = ereignis->semantik.semantik;
+        wb_asb_datei_registrieren(bank, ereignis->quelle, ereignis->syntax.asb);
+    }
+    if (ereignis->art == SPF_EREIGNIS_ART_SEMANTIK_ANALYSE_BEGONNEN &&
+        ereignis->semantik.semantik != NULL)
+    {
+        wb_asb_semantik_begonnen(bank, ereignis->semantik.semantik);
+        if (!ereignis->semantik.semantik->ist_modul)
+        {
+            bank->semantik_runde += 1;
+            bank->haupt_semantik = ereignis->semantik.semantik;
+        }
+    }
+    if (ereignis->art == SPF_EREIGNIS_ART_SEMANTIK_ANALYSE_BEENDET &&
+        ereignis->semantik.semantik != NULL && ereignis->semantik.asb != NULL)
+    {
+        wb_asb_semantik_beendet(bank, ereignis->semantik.semantik, ereignis->semantik.asb);
     }
     if (ereignis->art == SPF_EREIGNIS_ART_DEKLARATION)
     {
@@ -540,12 +597,15 @@ werkbank_pfad(SPF_werkbank_t* bank, BIS_speicher_t* speicher, BIS_text_t pfad)
 static void
 werkbank_semantik_fertig(void* kontext, SEM_t* semantik, SYN_asb_t* asb)
 {
-    (void)asb;
     SPF_werkbank_t* bank = kontext;
     bank->einspeisen_erlaubt = false;
     if (semantik != NULL && !semantik->ist_modul)
     {
         bank->haupt_semantik = semantik;
+    }
+    if (semantik != NULL && asb != NULL)
+    {
+        wb_asb_semantik_beendet(bank, semantik, asb);
     }
 }
 
@@ -792,6 +852,7 @@ werkbank_neu(
     bis_sf_init(&bank->eingaben);
     bis_sf_init(&bank->abos);
     bis_sf_init(&bank->deklarationen);
+    wb_asb_zustand_zurücksetzen(bank);
     bank->kennung = (n64)bis_sf_anzahl(&dienst->bänke) + 1;
     bis_sf_hinzufügen(dienst->speicher, &dienst->bänke, bank);
     *ergebnis = bank->kennung;
@@ -808,6 +869,10 @@ werkbank_ausführen(
     if (ruf == SPF_WERKBANK_NEU)
     {
         return werkbank_neu(dienst, sicht, argumente[0], ergebnis, fehler);
+    }
+    if (ruf >= SPF_WERKBANK_KNOTEN_TEXT && ruf <= SPF_WERKBANK_KNOTEN_VERSCHIEBE)
+    {
+        return wb_asb_knoten_ruf(dienst, sicht, ruf, argumente, ergebnis, fehler);
     }
 
     SPF_werkbank_t* bank = werkbank_suchen(dienst, argumente[0]);
@@ -865,6 +930,10 @@ werkbank_ausführen(
             return false;
         }
         return true;
+    }
+    if (ruf == SPF_WERKBANK_WURZELKNOTEN)
+    {
+        return wb_asb_wurzelknoten_abfragen(bank, sicht, argumente[1], ergebnis);
     }
     if (ruf == SPF_WERKBANK_SPEISE_EIN)
     {

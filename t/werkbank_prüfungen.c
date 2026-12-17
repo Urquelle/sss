@@ -1,6 +1,13 @@
 // Prüfungen für Werkbänke (sss-5cq, k/workbench.md). Sie rufen den gebauten Ersteller e/sss auf.
 #include "werkbank_prüfungen.h"
 
+#include "spf/asb.h"
+#include "spf/lexer.h"
+#include "spf/schöpfer.h"
+#include "spf/syntax.h"
+#include "spf/werkbank.h"
+
+#include <ctype.h>
 #include <stdio.h>
 #include <string.h>
 
@@ -444,7 +451,6 @@ werkbank_prüfer_deklarationen_prüfen(BIS_betriebssystem_t* bs)
 
     static const char prüf_skript[] =
         "#lade \"std/ersteller.sss\"\n"
-        "#lade \"std/kern.sss\"\n"
         "Selbst || #import \"std/selbst.sss\".\n"
         "Z || schablone\n"
         "{\n"
@@ -761,6 +767,642 @@ werkbank_prüfer_einspeisen_prüfen(BIS_betriebssystem_t* bs)
     return prüfung_ergebnis_erfolg();
 }
 
+// Wandelt einen C-Makronamen `AST_KNOTEN_*` in den erwarteten SSS-Variantennamen in `variante Knotenart` um
+static void
+qs_wb_c_knotenart_zu_sss_name(const char* c_name, char* ziel, size_t ziel_größe)
+{
+    if (strcmp(c_name, "AST_KNOTEN_ANWEISUNG_RES") == 0)
+    {
+        snprintf(ziel, ziel_größe, "AnweisungErgo");
+        return;
+    }
+    if (strcmp(c_name, "AST_KNOTEN_ANWEISUNG_SCHIEBE_UMGEBUNG") == 0)
+    {
+        snprintf(ziel, ziel_größe, "AnweisungMitUmgebung");
+        return;
+    }
+    const char* p = c_name;
+    if (strncmp(p, "AST_KNOTEN_", 11) == 0)
+    {
+        p += 11;
+    }
+    size_t out = 0;
+    w32 groß = true;
+    while (*p != '\0' && out + 3 < ziel_größe)
+    {
+        unsigned char ch = (unsigned char)*p;
+        if (ch == '_')
+        {
+            groß = true;
+            p += 1;
+            continue;
+        }
+        // UTF-8 Umlaute Ä/Ö/Ü (0xC3 0x84/0x96/0x9C) -> ä/ö/ü (0xC3 0xA4/0xB6/0xBC)
+        if (ch == 0xC3 && p[1] != '\0')
+        {
+            unsigned char b2 = (unsigned char)p[1];
+            ziel[out++] = (char)ch;
+            if (!groß && (b2 == 0x84 || b2 == 0x96 || b2 == 0x9C))
+            {
+                ziel[out++] = (char)(b2 + 0x20);
+            }
+            else if (groß && (b2 == 0xA4 || b2 == 0xB6 || b2 == 0xBC))
+            {
+                ziel[out++] = (char)(b2 - 0x20);
+            }
+            else
+            {
+                ziel[out++] = (char)b2;
+            }
+            groß = false;
+            p += 2;
+            continue;
+        }
+        ziel[out++] = groß ? (char)toupper(ch) : (char)tolower(ch);
+        groß = false;
+        p += 1;
+    }
+    ziel[out] = '\0';
+}
+
+// Spiegeltest Knotenart (sss-ew0.3): prüft 1:1-Übereinstimmung zwischen `Syn_Knoten_Art` (q/spf/asb.h),
+// `spf_werkbank_knotenart_zu_tag` (q/spf/werkbank_asb.c) sowie `Knotenart` und `WerkbankKnotenart` (d/std/ersteller.sss)
+Prüfung_Ergebnis
+werkbank_prüfer_knotenart_spiegel_prüfen(BIS_betriebssystem_t* bs)
+{
+    static const struct
+    {
+        AST_knoten_art_e wert;
+        const char* c_name;
+    } c_arten[] = {
+#define X(N, W, ...) { N, #N },
+        Syn_Knoten_Art
+#undef X
+    };
+    g32 c_anzahl = (g32)(sizeof(c_arten) / sizeof(c_arten[0]));
+
+    // 1. Jeder C-Enum-Wert ist eindeutig und bildet bijektiv auf 0..c_anzahl-1 ab
+    for (g32 i = 0; i < c_anzahl; ++i)
+    {
+        TEST_ANNAHME_GL_G32(i, spf_werkbank_knotenart_zu_tag(c_arten[i].wert),
+            "spf_werkbank_knotenart_zu_tag weicht vom Index in Syn_Knoten_Art ab");
+        for (g32 j = i + 1; j < c_anzahl; ++j)
+        {
+            TEST_ANNAHME(c_arten[i].wert != c_arten[j].wert,
+                "Doppelter Enum-Wert in Syn_Knoten_Art");
+        }
+    }
+
+    // 2. d/std/ersteller.sss parsen und `Knotenart` + `WerkbankKnotenart` prüfen
+    BIS_speicher_t ps = bis_speicher_arena(BIS_SPEICHER_MERKMAL_0);
+    BIS_speicher_t fs = bis_speicher_arena(BIS_SPEICHER_MERKMAL_0);
+    SPF_schöpfer_t schöpfer = spf_schöpfer(&ps, &fs, *bs);
+    BIS_datei_t datei = {0};
+    TEST_ANNAHME(bis_speicher_datei_einlesen(&ps, bs, bis_text("d/std/ersteller.sss"), &datei),
+        "d/std/ersteller.sss einlesen");
+
+    SPF_lexer_t* lexer = spf_lexer(&ps, bis_text("d/std/ersteller.sss"), datei.inhalt);
+    BIS_Feld(SPF_glied_t*) glieder = spf_lexer_starten(&schöpfer, lexer, 0);
+    SPF_syntax_t* syntax = spf_syntax(&schöpfer, bis_text("d/std/ersteller.sss"), glieder);
+    SYN_asb_t* asb = spf_syn_starten(syntax, 0);
+    TEST_ANNAHME(asb != NULL && !spf_diagnostik_hat_fehler(syntax->diagnostik),
+        "d/std/ersteller.sss muss fehlerfrei parsen");
+
+    SYN_knoten_t* knotenart_var = NULL;
+    SYN_knoten_t* knotenart_fn = NULL;
+    for (g32 i = 0; i < bis_feld_anzahl(asb->anweisungen); ++i)
+    {
+        SYN_knoten_t* anw = bis_feld_zgr_element(asb->anweisungen, i);
+        if (anw == NULL || anw->art != AST_KNOTEN_ANWEISUNG_DEKLARATION) continue;
+        SYN_knoten_t* dekl = anw->anweisung->deklaration.deklaration;
+        if (dekl == NULL || bis_feld_anzahl(dekl->deklaration->namen) == 0) continue;
+        SYN_knoten_t* nk = bis_feld_zgr_element(dekl->deklaration->namen, 0);
+        if (nk == NULL || nk->ausdruck == NULL) continue;
+        BIS_text_t name = SynAusdr_Bez(nk).wert;
+        if (dekl->art == AST_KNOTEN_DEKLARATION_VARIANTE && bis_text_ist_gleich(name, bis_text("Knotenart")))
+        {
+            knotenart_var = dekl->deklaration->variante.ausdruck;
+        }
+        if (dekl->art == AST_KNOTEN_DEKLARATION_ROUTINE && bis_text_ist_gleich(name, bis_text("WerkbankKnotenart")))
+        {
+            knotenart_fn = dekl->deklaration->routine.ausdruck;
+        }
+    }
+
+    TEST_ANNAHME(knotenart_var != NULL && knotenart_var->art == AST_KNOTEN_AUSDRUCK_VARIANTE,
+        "variante Knotenart in d/std/ersteller.sss fehlt");
+    TEST_ANNAHME(knotenart_fn != NULL && knotenart_fn->art == AST_KNOTEN_AUSDRUCK_ROUTINE,
+        "WerkbankKnotenart in d/std/ersteller.sss fehlt");
+
+    BIS_Feld(SYN_variante_eintrag_t*) einträge = knotenart_var->ausdruck->variante.einträge;
+    TEST_ANNAHME_GL_G32(c_anzahl, bis_feld_anzahl(einträge),
+        "Anzahl der Einträge in variante Knotenart muss exakt Syn_Knoten_Art entsprechen");
+
+    for (g32 i = 0; i < c_anzahl; ++i)
+    {
+        SYN_variante_eintrag_t* ve = bis_feld_zgr_element(einträge, i);
+        char erwartet[128];
+        qs_wb_c_knotenart_zu_sss_name(c_arten[i].c_name, erwartet, sizeof(erwartet));
+        TEST_ANNAHME(ve != NULL && bis_text_ist_gleich(ve->name, bis_text(erwartet)),
+            "Variantenname in Knotenart weicht von Syn_Knoten_Art ab");
+    }
+
+    // 3. `WerkbankKnotenart`: `weiche zahl` deckt jeden Tag 0..c_anzahl-1 exakt auf dieselbe Variante ab
+    SYN_knoten_t* rumpf = knotenart_fn->ausdruck->routine.rumpf;
+    TEST_ANNAHME(rumpf != NULL && rumpf->art == AST_KNOTEN_ANWEISUNG_BLOCK &&
+        bis_feld_anzahl(rumpf->anweisung->block.anweisungen) >= 1,
+        "Rumpf von WerkbankKnotenart fehlt");
+    SYN_knoten_t* ergo_anw = bis_feld_zgr_element(rumpf->anweisung->block.anweisungen, 0);
+    TEST_ANNAHME(ergo_anw != NULL && ergo_anw->art == AST_KNOTEN_ANWEISUNG_RES &&
+        ergo_anw->anweisung->res.ausdruck != NULL &&
+        ergo_anw->anweisung->res.ausdruck->art == AST_KNOTEN_AUSDRUCK_WEICHE,
+        "weiche in WerkbankKnotenart fehlt");
+    BIS_Feld(SYN_muster_t*) arme = ergo_anw->anweisung->res.ausdruck->ausdruck->weiche.muster;
+    TEST_ANNAHME(bis_feld_anzahl(arme) == c_anzahl + 1,
+        "WerkbankKnotenart muss für jede Knotenart einen weiche-Arm plus sonst besitzen");
+    for (g32 i = 0; i < c_anzahl; ++i)
+    {
+        SYN_muster_t* arm = bis_feld_zgr_element(arme, i);
+        SYN_variante_eintrag_t* ve = bis_feld_zgr_element(einträge, i);
+        TEST_ANNAHME(arm != NULL && arm->muster != NULL && arm->muster->art == SYN_MUSTER_LITERAL &&
+            arm->muster->literal.ausdruck != NULL &&
+            arm->muster->literal.ausdruck->art == AST_KNOTEN_AUSDRUCK_GANZZAHL &&
+            arm->muster->literal.ausdruck->ausdruck->ganzzahl.wert == i,
+            "weiche-Arm-Zahl in WerkbankKnotenart stimmt nicht mit dem Tag überein");
+        TEST_ANNAHME(arm->anweisung != NULL && arm->anweisung->art == AST_KNOTEN_ANWEISUNG_AUSDRUCK &&
+            arm->anweisung->anweisung->ausdruck.ausdruck != NULL &&
+            arm->anweisung->anweisung->ausdruck.ausdruck->art == AST_KNOTEN_AUSDRUCK_VARIANTE_KURZ &&
+            bis_text_ist_gleich(arm->anweisung->anweisung->ausdruck.ausdruck->ausdruck->variante_kurz.name, ve->name),
+            "weiche-Arm-Ergebnis in WerkbankKnotenart passt nicht zu variante Knotenart");
+    }
+
+    bis_speicher_arena_zerstören(&fs);
+    bis_speicher_arena_zerstören(&ps);
+    return prüfung_ergebnis_erfolg();
+}
+
+// Syntaxbaum lesen, ändern (Ersetze, FügeDavorEin, FügeDanachEin, Entferne, Verschiebe),
+// Typ()/Bezug() nach Semantik, Fehlerdiagnosen & Laufzeitfehler (sss-ew0.3)
+Prüfung_Ergebnis
+werkbank_prüfer_syntaxbaum_prüfen(BIS_betriebssystem_t* bs)
+{
+    static const char modul[] =
+        "Helfer || (n | G32) -> G32 { ergo n + 1. }\n";
+    static const char haupt_skript[] =
+        "#lade \"std/ersteller.sss\"\n"
+        "#lade \"std/ea.sss\"\n"
+        "Selbst || #import \"std/selbst.sss\".\n"
+        "\n"
+        "Z || schablone\n"
+        "{\n"
+        "  bank          | *Werkbank.\n"
+        "  diag_anzahl   | G32.\n"
+        "  gemerkt_aufruf | Option[Knotenkennung].\n"
+        "  gemerkt_add    | Option[Knotenkennung].\n"
+        "  gemerkt_mod    | Option[Knotenkennung].\n"
+        "  nach_sem_ok    | Bool.\n"
+        "  umbau_ok       | Bool.\n"
+        "}\n"
+        "\n"
+        "FindeRoutineBlock || (wurzel | Knotenkennung; gesucht | Text) -> Option[Knotenkennung]\n"
+        "{\n"
+        "  für k | wurzel/Kinder()\n"
+        "  {\n"
+        "    weiche k/Art()\n"
+        "    {\n"
+        "      /AnweisungDeklaration =>\n"
+        "      {\n"
+        "        wenn k/Name() == gesucht\n"
+        "        {\n"
+        "          d |= k/Kinder()[0].\n"
+        "          für dk | d/Kinder()\n"
+        "          {\n"
+        "            weiche dk/Art()\n"
+        "            {\n"
+        "              /AusdruckRoutine =>\n"
+        "              {\n"
+        "                für rk | dk/Kinder()\n"
+        "                {\n"
+        "                  weiche rk/Art()\n"
+        "                  {\n"
+        "                    /AnweisungBlock => { ergo /Etwas(rk). }\n"
+        "                    sonst => { }\n"
+        "                  }\n"
+        "                }\n"
+        "              }\n"
+        "              sonst => { }\n"
+        "            }\n"
+        "          }\n"
+        "        }\n"
+        "      }\n"
+        "      sonst => { }\n"
+        "    }\n"
+        "  }\n"
+        "  ergo /Nichts.\n"
+        "}\n"
+        "\n"
+        "B || (z | *Z; e | Ereignis) -> Antwort\n"
+        "{\n"
+        "  weiche e\n"
+        "  {\n"
+        "    /Diagnose(m) =>\n"
+        "    {\n"
+        "      z/diag_anzahl += 1.\n"
+        "      ergo /Verbraucht.\n"
+        "    }\n"
+        "    /PhaseBeendet(a) =>\n"
+        "    {\n"
+        "      weiche a/phase\n"
+        "      {\n"
+        "        /Parsen =>\n"
+        "        {\n"
+        "          wenn a/datei == »ziel.sss«\n"
+        "          {\n"
+        "            weiche z/bank/Wurzelknoten(»gibt_es_nicht.sss«) { /Nichts => { } /Etwas(*) => { annahme(unwahr). } }\n"
+        "            w | Knotenkennung = {}.\n"
+        "            weiche z/bank/Wurzelknoten(a/datei) { /Etwas(x) => { w = x. } /Nichts => { annahme(unwahr). } }\n"
+        "            weiche z/bank/Wurzelknoten(»«) { /Etwas(x) => { annahme(x == w). } /Nichts => { annahme(unwahr). } }\n"
+        "            weiche w/Art() { /Datei => { } sonst => { annahme(unwahr). } }\n"
+        "            weiche w/Eltern() { /Nichts => { } /Etwas(*) => { annahme(unwahr). } }\n"
+        "            w_name |= w/Name().\n"
+        "            w_text |= w/Text().\n"
+        "            annahme(w_name == »ziel.sss« ∧ w_text/länge > 0).\n"
+        "            wsp |= w/Spanne().\n"
+        "            annahme(wsp/datei == »ziel.sss« ∧ wsp/zeile == 1 ∧ wsp/anfang == 0 ∧ wsp/ende > 0).\n"
+        "\n"
+        "            ## Eltern/Kinder prüfen + vor Semantik sind Typ() und Bezug() /Nichts\n"
+        "            wk |= w/Kinder().\n"
+        "            annahme(wk/länge >= 3).\n"
+        "            weiche wk[0]/Eltern() { /Etwas(p) => { annahme(p == w). } /Nichts => { annahme(unwahr). } }\n"
+        "            weiche wk[0]/Typ() { /Nichts => { } /Etwas(*) => { annahme(unwahr). } }\n"
+        "            weiche wk[0]/Bezug() { /Nichts => { } /Etwas(*) => { annahme(unwahr). } }\n"
+        "\n"
+        "            ## 1. In `Rechne`: Literal 10 -> 40 per Ersetze + vor Semantik Binärausdruck merken\n"
+        "            rblock | Knotenkennung = {}.\n"
+        "            weiche FindeRoutineBlock(w; »Rechne«) { /Etwas(b) => { rblock = b. } /Nichts => { annahme(unwahr). } }\n"
+        "            ergo_anw |= rblock/Kinder()[0].\n"
+        "            weiche ergo_anw/Art() { /AnweisungErgo => { } sonst => { annahme(unwahr). } }\n"
+        "            add |= ergo_anw/Kinder()[0].\n"
+        "            weiche add/Art() { /AusdruckBinär => { } sonst => { annahme(unwahr). } }\n"
+        "            z/gemerkt_add = /Etwas(add).\n"
+        "            links |= add/Kinder()[0].\n"
+        "            rechts |= add/Kinder()[1].\n"
+        "            r_text0 |= rechts/Text().\n"
+        "            annahme(r_text0 == »10«).\n"
+        "            r_sp |= rechts/Spanne().\n"
+        "            annahme(r_sp/zeile >= 1 ∧ r_sp/spalte >= 1).\n"
+        "            ok_e1 |= rechts/Ersetze(»40«).\n"
+        "            annahme(ok_e1).\n"
+        "            r_text1 |= rechts/Text().\n"
+        "            annahme(r_text1 == »40«).\n"
+        "            weiche rechts/Art() { /AusdruckGanzzahl => { } sonst => { annahme(unwahr). } }\n"
+        "\n"
+        "            ## Fehlerfälle (Diagnose + unwahr, Baum bleibt heil)\n"
+        "            vor_diag |= z/diag_anzahl.\n"
+        "            ok_f1 |= rechts/Ersetze(»??? kaputt«).\n"
+        "            annahme(¬ok_f1).\n"
+        "            annahme(z/diag_anzahl > vor_diag).\n"
+        "            r_text2 |= rechts/Text().\n"
+        "            annahme(r_text2 == »40«).\n"
+        "            vor_diag = z/diag_anzahl.\n"
+        "            ok_f2 |= links/FügeDavorEin(»1«).\n"
+        "            annahme(¬ok_f2).\n"
+        "            annahme(z/diag_anzahl > vor_diag).\n"
+        "            vor_diag = z/diag_anzahl.\n"
+        "            ok_f3 |= w/Entferne().\n"
+        "            annahme(¬ok_f3).\n"
+        "            annahme(z/diag_anzahl > vor_diag).\n"
+        "            vor_diag = z/diag_anzahl.\n"
+        "            ok_f4 |= rblock/Verschiebe(ergo_anw).\n"
+        "            annahme(¬ok_f4).\n"
+        "            annahme(z/diag_anzahl > vor_diag).\n"
+        "\n"
+        "            ## 2. In `Ausführen`: FügeDavorEin, FügeDanachEin, Entferne (Anweisung + sonst-Zweig), Verschiebe\n"
+        "            ablock | Knotenkennung = {}.\n"
+        "            weiche FindeRoutineBlock(w; »Ausführen«) { /Etwas(b) => { ablock = b. } /Nichts => { annahme(unwahr). } }\n"
+        "            ## Ausgangslage in Ausführen:\n"
+        "            ## [0] x | G32 = 1.\n"
+        "            ## [1] x = x + 2.\n"
+        "            ## [2] x = x * 3.\n"
+        "            ## [3] x = x + 999.   (wird entfernt)\n"
+        "            ## [4] wenn unwahr { x = 0. } sonst { x = x + 500. } (sonst wird entfernt)\n"
+        "            ## [5] r |= Rechne(x) + Mod/Helfer(0).\n"
+        "            ## [6] ergo r.\n"
+        "            ak |= ablock/Kinder().\n"
+        "            annahme(ak/länge == 7).\n"
+        "            ## [3] entfernen\n"
+        "            ok_entf1 |= ak[3]/Entferne().\n"
+        "            annahme(ok_entf1).\n"
+        "            ## [4] (jetzt Index 3): sonst-Zweig entfernen\n"
+        "            wenn_k |= ablock/Kinder()[3].\n"
+        "            weiche wenn_k/Art() { /AnweisungWenn => { } sonst => { annahme(unwahr). } }\n"
+        "            wk_vor |= wenn_k/Kinder().\n"
+        "            annahme(wk_vor/länge == 3).\n"
+        "            ok_entf2 |= wk_vor[2]/Entferne().\n"
+        "            annahme(ok_entf2).\n"
+        "            wk_nach |= wenn_k/Kinder().\n"
+        "            annahme(wk_nach/länge == 2).\n"
+        "            ## [2] (`x = x * 3.`) vor [1] (`x = x + 2.`) verschieben: (1*3)+2 = 5 statt (1+2)*3 = 9!\n"
+        "            ak2 |= ablock/Kinder().\n"
+        "            ok_vers |= ak2[2]/Verschiebe(ak2[1]).\n"
+        "            annahme(ok_vers).\n"
+        "            ## FügeDavorEin vor [0] und FügeDanachEin nach `x = x + 2.` (jetzt Index 3 nach Einfügen)\n"
+        "            ok_davor |= ablock/Kinder()[0]/FügeDavorEin(»bonus | G32 = 1.«).\n"
+        "            annahme(ok_davor).\n"
+        "            ok_danach |= ablock/Kinder()[3]/FügeDanachEin(»x = x + bonus.«).\n"
+        "            annahme(ok_danach).\n"
+        "            ## Also: bonus=1, x=1 -> x=1*3=3 -> x=3+2=5 -> x=5+1=6; Rechne(6)=6+40=46; Mod/Helfer(0)=1 -> 47!\n"
+        "\n"
+        "            ## Aufruf `Rechne(x)` und Modul-Bezeichner `Mod` vor der Semantik merken\n"
+        "            ## In `r |= Rechne(x) + Mod/Helfer(0).`: AnweisungDeklaration -> DeklarationVariable -> Kinder: [Bezeichner(r), Binär]\n"
+        "            r_dekl_anw |= ablock/Kinder()[6].\n"
+        "            r_dekl |= r_dekl_anw/Kinder()[0].\n"
+        "            r_bin |= r_dekl/Kinder()[1].\n"
+        "            z/gemerkt_aufruf = /Etwas(r_bin/Kinder()[0]).\n"
+        "            mod_aufruf |= r_bin/Kinder()[1].\n"
+        "            mod_eig |= mod_aufruf/Kinder()[0].\n"
+        "            z/gemerkt_mod = /Etwas(mod_eig/Kinder()[0]).\n"
+        "            z/umbau_ok = wahr.\n"
+        "          }\n"
+        "        }\n"
+        "        /Semantik =>\n"
+        "        {\n"
+        "          wenn a/datei != »ziel.sss« { ergo /Weiter. }\n"
+        "          ## Ändern nach Beginn der Semantik muss unwahr liefern + Diagnose melden\n"
+        "          weiche z/gemerkt_add\n"
+        "          {\n"
+        "            /Etwas(add) =>\n"
+        "            {\n"
+        "              vor |= z/diag_anzahl.\n"
+        "              ok_spät |= add/Ersetze(»1«).\n"
+        "              annahme(¬ok_spät).\n"
+        "              annahme(z/diag_anzahl > vor).\n"
+        "              ## Typ() nach der Semantik auf vor Semantik gemerkter Kennung!\n"
+        "              weiche add/Typ()\n"
+        "              {\n"
+        "                /Etwas(t) => { annahme(t/name == »G32«). }\n"
+        "                /Nichts => { annahme(unwahr). }\n"
+        "              }\n"
+        "            }\n"
+        "            /Nichts => { annahme(unwahr). }\n"
+        "          }\n"
+        "          ## Bezug() auf Aufruf == identischer `*Selbst/Symbol`-Zeiger wie in Deklarationen()\n"
+        "          weiche z/gemerkt_aufruf\n"
+        "          {\n"
+        "            /Etwas(auf) =>\n"
+        "            {\n"
+        "              weiche auf/Typ() { /Etwas(t) => { annahme(t/name == »G32«). } /Nichts => { annahme(unwahr). } }\n"
+        "              weiche auf/Bezug()\n"
+        "              {\n"
+        "                /Etwas(b) =>\n"
+        "                {\n"
+        "                  annahme(b/name == »Rechne«).\n"
+        "                  gef | Bool = unwahr.\n"
+        "                  für d | z/bank/Deklarationen() { wenn d == b { gef = wahr. } }\n"
+        "                  annahme(gef).\n"
+        "                }\n"
+        "                /Nichts => { annahme(unwahr). }\n"
+        "              }\n"
+        "            }\n"
+        "            /Nichts => { annahme(unwahr). }\n"
+        "          }\n"
+        "          ## Bezug() auf Modul == identischer `*Selbst/Symbol`-Zeiger wie in Module()\n"
+        "          weiche z/gemerkt_mod\n"
+        "          {\n"
+        "            /Etwas(mk) =>\n"
+        "            {\n"
+        "              weiche mk/Bezug()\n"
+        "              {\n"
+        "                /Etwas(b) =>\n"
+        "                {\n"
+        "                  gef | Bool = unwahr.\n"
+        "                  für m | z/bank/Module() { wenn m == b { gef = wahr. } }\n"
+        "                  annahme(gef).\n"
+        "                }\n"
+        "                /Nichts => { annahme(unwahr). }\n"
+        "              }\n"
+        "            }\n"
+        "            /Nichts => { annahme(unwahr). }\n"
+        "          }\n"
+        "          z/nach_sem_ok = wahr.\n"
+        "        }\n"
+        "        sonst => { }\n"
+        "      }\n"
+        "    }\n"
+        "    /Fertig(f) =>\n"
+        "    {\n"
+        "      annahme(f/erfolg ∧ f/hat_rückgabe ∧ f/rückgabe == 47).\n"
+        "    }\n"
+        "    sonst => { }\n"
+        "  }\n"
+        "  ergo /Weiter.\n"
+        "}\n"
+        "\n"
+        "Ausführen || () -> G32\n"
+        "{\n"
+        "  ziel |= »Mod || #import \"qs_wb_asb_mod.sss\".\n"
+        "Rechne || (a | G32) -> G32 { ergo a + 10. }\n"
+        "Ausführen || () -> G32\n"
+        "{\n"
+        "  x | G32 = 1.\n"
+        "  x = x + 2.\n"
+        "  x = x * 3.\n"
+        "  x = x + 999.\n"
+        "  wenn unwahr { x = 0. } sonst { x = x + 500. }\n"
+        "  r |= Rechne(x) + Mod/Helfer(0).\n"
+        "  ergo r.\n"
+        "}\n"
+        "«.\n"
+        "  bank |= NeueWerkbank(»asb«).\n"
+        "  final bank/Zerstöre().\n"
+        "  bank/einstellungen/arbeitsverzeichnis = »e«.\n"
+        "  bank/FügeQuelltextHinzu(»ziel.sss«; ziel).\n"
+        "  z | Z = { /bank = &bank; /gemerkt_aufruf = /Nichts; /gemerkt_add = /Nichts; /gemerkt_mod = /Nichts }.\n"
+        "  bank/Abonniere(B; &z).\n"
+        "  ok_bau1 |= bank/Baue().\n"
+        "  annahme(ok_bau1).\n"
+        "  annahme(z/umbau_ok ∧ z/nach_sem_ok).\n"
+        "\n"
+        "  ## Nach Baue() lesend bis Zerstöre (auch ohne Abonnent), Ändern liefert unwahr\n"
+        "  weiche bank/Wurzelknoten(»ziel.sss«)\n"
+        "  {\n"
+        "    /Etwas(w) =>\n"
+        "    {\n"
+        "      wk_ende |= w/Kinder().\n"
+        "      annahme(wk_ende/länge >= 3).\n"
+        "      ok_ende |= wk_ende[0]/Ersetze(»Y || 1.«).\n"
+        "      annahme(¬ok_ende).\n"
+        "    }\n"
+        "    /Nichts => { annahme(unwahr). }\n"
+        "  }\n"
+        "  ohne |= NeueWerkbank(»ohne«).\n"
+        "  final ohne/Zerstöre().\n"
+        "  ohne/FügeQuelltextHinzu(»kurz.sss«; »Rechne || (a | G32) -> G32 { ergo a + 6. }\nAusführen || () -> G32 { ergo Rechne(5). }«).\n"
+        "  ok_bau2 |= ohne/Baue().\n"
+        "  annahme(ok_bau2).\n"
+        "  weiche ohne/Wurzelknoten(»kurz.sss«)\n"
+        "  {\n"
+        "    /Etwas(w2) =>\n"
+        "    {\n"
+        "      weiche FindeRoutineBlock(w2; »Rechne«)\n"
+        "      {\n"
+        "        /Etwas(b2) =>\n"
+        "        {\n"
+        "          bin2 |= b2/Kinder()[0]/Kinder()[0].\n"
+        "          weiche bin2/Typ() { /Etwas(t) => { annahme(t/name == »G32«). } /Nichts => { annahme(unwahr). } }\n"
+        "        }\n"
+        "        /Nichts => { annahme(unwahr). }\n"
+        "      }\n"
+        "    }\n"
+        "    /Nichts => { annahme(unwahr). }\n"
+        "  }\n"
+        "  AusgabeZeile(»asb_ok«).\n"
+        "  ergo 0.\n"
+        "}\n";
+
+    static const char entfernt_skript[] =
+        "#lade \"std/ersteller.sss\"\n"
+        "Z || schablone { bank | *Werkbank. }\n"
+        "B || (z | *Z; e | Ereignis) -> Antwort\n"
+        "{\n"
+        "  weiche e\n"
+        "  {\n"
+        "    /PhaseBeendet(a) =>\n"
+        "    {\n"
+        "      weiche a/phase\n"
+        "      {\n"
+        "        /Parsen =>\n"
+        "        {\n"
+        "          weiche z/bank/Wurzelknoten(a/datei)\n"
+        "          {\n"
+        "            /Etwas(w) =>\n"
+        "            {\n"
+        "              k |= w/Kinder()[0].\n"
+        "              annahme(k/Entferne()).\n"
+        "              #ausgabe k/Art()\n"
+        "            }\n"
+        "            /Nichts => { }\n"
+        "          }\n"
+        "        }\n"
+        "        sonst => { }\n"
+        "      }\n"
+        "    }\n"
+        "    sonst => { }\n"
+        "  }\n"
+        "  ergo /Weiter.\n"
+        "}\n"
+        "Ausführen || () -> G32\n"
+        "{\n"
+        "  b |= NeueWerkbank(»entf«).\n"
+        "  final b/Zerstöre().\n"
+        "  b/FügeQuelltextHinzu(»a.sss«; »X || 1.\nAusführen || () -> G32 { ergo 0. }«).\n"
+        "  z | Z = { /bank = &b }.\n"
+        "  b/Abonniere(B; &z).\n"
+        "  #ausgabe b/Baue()\n"
+        "  ergo 0.\n"
+        "}\n";
+
+    static const char kind_entfernt_skript[] =
+        "#lade \"std/ersteller.sss\"\n"
+        "Z || schablone { bank | *Werkbank. }\n"
+        "B || (z | *Z; e | Ereignis) -> Antwort\n"
+        "{\n"
+        "  weiche e\n"
+        "  {\n"
+        "    /PhaseBeendet(a) =>\n"
+        "    {\n"
+        "      weiche a/phase\n"
+        "      {\n"
+        "        /Parsen =>\n"
+        "        {\n"
+        "          weiche z/bank/Wurzelknoten(a/datei)\n"
+        "          {\n"
+        "            /Etwas(w) =>\n"
+        "            {\n"
+        "              k |= w/Kinder()[0].\n"
+        "              kind |= k/Kinder()[0].\n"
+        "              annahme(k/Entferne()).\n"
+        "              #ausgabe kind/Text()\n"
+        "            }\n"
+        "            /Nichts => { }\n"
+        "          }\n"
+        "        }\n"
+        "        sonst => { }\n"
+        "      }\n"
+        "    }\n"
+        "    sonst => { }\n"
+        "  }\n"
+        "  ergo /Weiter.\n"
+        "}\n"
+        "Ausführen || () -> G32\n"
+        "{\n"
+        "  b |= NeueWerkbank(»kentf«).\n"
+        "  final b/Zerstöre().\n"
+        "  b/FügeQuelltextHinzu(»a.sss«; »X || 1.\nAusführen || () -> G32 { ergo 0. }«).\n"
+        "  z | Z = { /bank = &b }.\n"
+        "  b/Abonniere(B; &z).\n"
+        "  #ausgabe b/Baue()\n"
+        "  ergo 0.\n"
+        "}\n";
+
+    static const char nach_zerstöre_skript[] =
+        "#lade \"std/ersteller.sss\"\n"
+        "Ausführen || () -> G32\n"
+        "{\n"
+        "  b |= NeueWerkbank(»tot_asb«).\n"
+        "  b/FügeQuelltextHinzu(»a.sss«; »Ausführen || () -> G32 { ergo 0. }«).\n"
+        "  annahme(b/Baue()).\n"
+        "  w | Knotenkennung = {}.\n"
+        "  weiche b/Wurzelknoten(»a.sss«) { /Etwas(x) => { w = x. } /Nichts => { annahme(unwahr). } }\n"
+        "  b/Zerstöre().\n"
+        "  #ausgabe w/Art()\n"
+        "  ergo 0.\n"
+        "}\n";
+
+    TEST_ANNAHME(qs_wb_schreiben(bs, "e/qs_wb_asb_mod.sss", modul), "ASB-Modul schreiben");
+    TEST_ANNAHME(qs_wb_schreiben(bs, "e/qs_wb_asb_bau.sss", haupt_skript), "ASB-Prüfskript schreiben");
+
+    static char ausgabe[QS_WB_AUSGABE_GRÖSSE];
+    g32 code = -1;
+    const char* args1[] = { "e/qs_wb_asb_bau.sss" };
+    TEST_ANNAHME(qs_wb_lauf(bs, args1, 1, &code, ausgabe), "Ersteller starten");
+    TEST_ANNAHME_GL_G32(0, code, "ASB-Prüfskript muss durchlaufen");
+    TEST_ANNAHME(strstr(ausgabe, "asb_ok") != NULL, "Abschlussmarke asb_ok fehlt");
+
+    // Zugriff auf entfernte Knotenkennung -> Laufzeitfehler
+    TEST_ANNAHME(qs_wb_schreiben(bs, "e/qs_wb_asb_err.sss", entfernt_skript), "Entfernt-Skript schreiben");
+    const char* args_err[] = { "e/qs_wb_asb_err.sss" };
+    TEST_ANNAHME(qs_wb_lauf(bs, args_err, 1, &code, ausgabe), "Ersteller starten");
+    TEST_ANNAHME(code != 0, "Zugriff auf entfernten Knoten muss Laufzeitfehler sein");
+    TEST_ANNAHME(strstr(ausgabe, "entfernten Knoten") != NULL, "Fehlermeldung für entfernten Knoten fehlt");
+
+    // Zugriff auf Nachkommen eines entfernten Knotens -> Laufzeitfehler
+    TEST_ANNAHME(qs_wb_schreiben(bs, "e/qs_wb_asb_err.sss", kind_entfernt_skript), "Kind-Entfernt-Skript schreiben");
+    TEST_ANNAHME(qs_wb_lauf(bs, args_err, 1, &code, ausgabe), "Ersteller starten");
+    TEST_ANNAHME(code != 0, "Zugriff auf Nachkommen eines entfernten Knotens muss Laufzeitfehler sein");
+    TEST_ANNAHME(strstr(ausgabe, "entfernten Knoten") != NULL, "Fehlermeldung für entfernten Nachkommen fehlt");
+
+    // Zugriff nach Zerstöre -> Laufzeitfehler
+    TEST_ANNAHME(qs_wb_schreiben(bs, "e/qs_wb_asb_err.sss", nach_zerstöre_skript), "Nach-Zerstöre-Skript schreiben");
+    TEST_ANNAHME(qs_wb_lauf(bs, args_err, 1, &code, ausgabe), "Ersteller starten");
+    TEST_ANNAHME(code != 0, "Zugriff auf Knotenkennung nach Zerstöre muss Laufzeitfehler sein");
+    TEST_ANNAHME(strstr(ausgabe, "gibt es nicht (mehr)") != NULL, "Fehlermeldung nach Zerstöre fehlt");
+
+    // Beispiel d/beispiel_werkbank_umbau.sss prüfen
+    const char* args_bsp[] = { "d/beispiel_werkbank_umbau.sss" };
+    TEST_ANNAHME(qs_wb_lauf(bs, args_bsp, 1, &code, ausgabe), "Umbau-Beispiel starten");
+    TEST_ANNAHME_GL_G32(0, code, "d/beispiel_werkbank_umbau.sss muss durchlaufen");
+    TEST_ANNAHME(strstr(ausgabe, "[Protokoll #1] betrete Hinweis") != NULL, "Protokolleintrag Hinweis fehlt");
+    TEST_ANNAHME(strstr(ausgabe, "[Protokoll #2] betrete Verdopple") != NULL, "Protokolleintrag Verdopple fehlt");
+    TEST_ANNAHME(strstr(ausgabe, "[Protokoll #3] betrete Skaliere") != NULL, "Protokolleintrag Skaliere fehlt");
+    TEST_ANNAHME(strstr(ausgabe, "Ergebnis: 42 (Protokolleinträge: 3)") != NULL, "Ausgabe des Umbau-Beispiels fehlt");
+
+    bis_bs_datei_löschen(bs, bis_text("e/qs_wb_asb_mod.sss"));
+    bis_bs_datei_löschen(bs, bis_text("e/qs_wb_asb_bau.sss"));
+    bis_bs_datei_löschen(bs, bis_text("e/qs_wb_asb_err.sss"));
+    return prüfung_ergebnis_erfolg();
+}
+
 static void
 werkbank_prüfer_prüfung_ausführen(
     BIS_betriebssystem_t* bs, Werkbank_Prüfer* prüfer, BIS_text_t name, Werkbank_Prüfung* prüfung, FILE* ausgabe)
@@ -785,5 +1427,7 @@ werkbank_prüfer_alle_prüfungen_ausführen(BIS_betriebssystem_t* bs, Werkbank_P
     werkbank_prüfer_prüfung_ausführen(bs, prüfer, bis_text("Werkbank: Statistik-Ereignisse, auch mit Fäden"), werkbank_prüfer_statistik_prüfen, ausgabe);
     werkbank_prüfer_prüfung_ausführen(bs, prüfer, bis_text("Werkbank: Deklarationen, Module und Lebensdauer"), werkbank_prüfer_deklarationen_prüfen, ausgabe);
     werkbank_prüfer_prüfung_ausführen(bs, prüfer, bis_text("Werkbank: Quelltext hinzufügen und einspeisen"), werkbank_prüfer_einspeisen_prüfen, ausgabe);
+    werkbank_prüfer_prüfung_ausführen(bs, prüfer, bis_text("Werkbank: Spiegeltest Knotenart (C <-> std/ersteller.sss)"), werkbank_prüfer_knotenart_spiegel_prüfen, ausgabe);
+    werkbank_prüfer_prüfung_ausführen(bs, prüfer, bis_text("Werkbank: Syntaxbaum lesen, ändern, Typ/Bezug und Lebensdauer"), werkbank_prüfer_syntaxbaum_prüfen, ausgabe);
     werkbank_prüfer_prüfung_ausführen(bs, prüfer, bis_text("Kommandozeile: Lauf ohne Schrittgrenze"), werkbank_prüfer_lange_läufe_prüfen, ausgabe);
 }
