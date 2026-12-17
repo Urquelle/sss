@@ -804,6 +804,20 @@ impl Wieland
         ergo e/sichtbar/Enthält(x; y).
     }
 
+    ##* Der Zeiger steht auf der Leiste eines blätterbaren Bereichs in Schicht `schicht` oder darüber
+    ZeigerAufLeiste || (*ego; schicht | N32) -> Bool
+    {
+        ein | *Eingabe = &ego/eingabe.
+        für i | 0..ego/treffer_vorher/länge
+        {
+            t | *Treffer = &ego/treffer_vorher[N64(i)].
+            wenn ¬t/blätterbereich ∨ t/schicht < schicht { weiter. }
+            s | *Blätterzustand = Zustand(ego; Blätterzustand; t/kennung).
+            wenn s/max > 0,0 ∧ s/leiste/Enthält(ein/x; ein/y) { ergo wahr. }
+        }
+        ergo unwahr.
+    }
+
     ##* Wertet die Eingaben mit der Trefferliste des vorigen Einzelbilds aus: Hover, Klicks, Fokus, Mausrad
     VerarbeiteEingabe || (*ego)
     {
@@ -830,7 +844,12 @@ impl Wieland
                 i -= 1.
                 t | *Treffer = &ego/treffer_vorher[i].
                 wenn ego/modale_schicht != KEIN ∧ t/schicht < ego/modale_schicht { raus. }
-                wenn t/interaktiv ∧ t/sichtbar/Enthält(ein/x; ein/y) { ego/schwebt = t/kennung. raus. }
+                wenn t/interaktiv ∧ t/sichtbar/Enthält(ein/x; ein/y)
+                {
+                    ## eine Blätterleiste derselben oder einer höheren Schicht liegt über den Zeilen ihres Bereichs
+                    wenn ¬ego/ZeigerAufLeiste(t/schicht) { ego/schwebt = t/kennung. }
+                    raus.
+                }
             }
         }
 
