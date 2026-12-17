@@ -1110,3 +1110,196 @@ spf_senker_selbst_prüfen(SPF_senker_t* s, BIS_text_t start_name)
     }
     return ok;
 }
+
+static SEM_datentyp_variante_eintrag_t*
+senker_selbst_schema_eintrag(SEM_datentyp_t* art, const char* name)
+{
+    g32 index = sem_datentyp_variante_suchen(art, bis_text((char*)name));
+    if (index < 0 || index >= bis_feld_anzahl(art->variante.einträge))
+    {
+        return NULL;
+    }
+    return bis_feld_zgr_element(art->variante.einträge, index);
+}
+
+static g64
+senker_selbst_schema_tag(SEM_datentyp_t* art, const char* name)
+{
+    SEM_datentyp_variante_eintrag_t* e = senker_selbst_schema_eintrag(art, name);
+    return e != NULL ? e->tag : 0;
+}
+
+// Liest die Byte-Versätze und Kennzahlen von std/selbst.sss aus den Typen des äußeren Programms
+static void
+senker_selbst_schema_erfassen(SPF_senker_t* s, SEM_datentyp_t* symbol_dt)
+{
+    if (s == NULL || s->modul == NULL || s->modul->selbst_schema != NULL || symbol_dt == NULL)
+    {
+        return;
+    }
+    symbol_dt = senker_selbst_voll(symbol_dt);
+    if (symbol_dt == NULL || symbol_dt->art != SPF_DATENTYP_ART_SCHABLONE)
+    {
+        return;
+    }
+
+    SPF_selbst_schema_t* sc = s->speicher->Anfordern(s->speicher, sizeof(SPF_selbst_schema_t));
+    memset(sc, 0, sizeof(*sc));
+
+    sc->symbol_größe = senker_datentyp_größe(symbol_dt);
+    sc->symbol_ausrichtung = symbol_dt->ausrichtung > 0 ? symbol_dt->ausrichtung : 8;
+    sc->symbol_name = senker_schablone_feld_versatz(symbol_dt, bis_text("name"), NULL);
+    sc->symbol_größe_feld = senker_schablone_feld_versatz(symbol_dt, bis_text("größe"), NULL);
+    sc->symbol_ausrichtung_feld = senker_schablone_feld_versatz(symbol_dt, bis_text("ausrichtung"), NULL);
+    sc->symbol_marken = senker_schablone_feld_versatz(symbol_dt, bis_text("marken"), NULL);
+    sc->symbol_kennzahl_größe = senker_schablone_feld_versatz(symbol_dt, bis_text("kennzahl_größe"), NULL);
+    sc->symbol_kennzahl_vorzeichen = senker_schablone_feld_versatz(symbol_dt, bis_text("kennzahl_vorzeichen"), NULL);
+
+    SEM_datentyp_t* methoden_sicht = NULL;
+    sc->symbol_methoden = senker_schablone_feld_versatz(symbol_dt, bis_text("methoden"), &methoden_sicht);
+    sc->symbol_verträge = senker_schablone_feld_versatz(symbol_dt, bis_text("verträge"), NULL);
+
+    SEM_datentyp_t* art_dt = NULL;
+    sc->symbol_art = senker_schablone_feld_versatz(symbol_dt, bis_text("art"), &art_dt);
+    art_dt = senker_selbst_voll(art_dt);
+    if (art_dt == NULL || art_dt->art != SPF_DATENTYP_ART_VARIANTE)
+    {
+        return;
+    }
+
+    sc->art_größe = senker_datentyp_größe(art_dt);
+    sc->art_tag_typ = (g32)senker_variante_tag_ir_typ(art_dt);
+    sc->art_payload = art_dt->variante.payload_versatz;
+
+    sc->tag_ganzzahl = senker_selbst_schema_tag(art_dt, "Ganzzahl");
+    sc->tag_dezimalzahl = senker_selbst_schema_tag(art_dt, "Dezimalzahl");
+    sc->tag_wahrheitswert = senker_selbst_schema_tag(art_dt, "Wahrheitswert");
+    sc->tag_text = senker_selbst_schema_tag(art_dt, "Text");
+    sc->tag_einheit = senker_selbst_schema_tag(art_dt, "Einheit");
+    sc->tag_zeiger = senker_selbst_schema_tag(art_dt, "Zeiger");
+    sc->tag_feld = senker_selbst_schema_tag(art_dt, "Feld");
+    sc->tag_sicht = senker_selbst_schema_tag(art_dt, "Sicht");
+    sc->tag_schablone = senker_selbst_schema_tag(art_dt, "Schablone");
+    sc->tag_vereinigung = senker_selbst_schema_tag(art_dt, "Vereinigung");
+    sc->tag_variante = senker_selbst_schema_tag(art_dt, "Variante");
+    sc->tag_routinentyp = senker_selbst_schema_tag(art_dt, "Routinentyp");
+    sc->tag_routine = senker_selbst_schema_tag(art_dt, "Routine");
+    sc->tag_dyn = senker_selbst_schema_tag(art_dt, "Dyn");
+    sc->tag_vertrag = senker_selbst_schema_tag(art_dt, "Vertrag");
+    sc->tag_platzhalter = senker_selbst_schema_tag(art_dt, "Platzhalter");
+    sc->tag_modul = senker_selbst_schema_tag(art_dt, "Modul");
+    sc->tag_generisch = senker_selbst_schema_tag(art_dt, "Generisch");
+
+    SEM_datentyp_variante_eintrag_t* e = NULL;
+    e = senker_selbst_schema_eintrag(art_dt, "Ganzzahl");
+    if (e != NULL && e->felder_schablone != NULL)
+    {
+        sc->art_ganzzahl_vorzeichen = senker_schablone_feld_versatz(e->felder_schablone, bis_text("vorzeichen"), NULL);
+    }
+    e = senker_selbst_schema_eintrag(art_dt, "Zeiger");
+    if (e != NULL && e->felder_schablone != NULL)
+    {
+        sc->art_zeiger_ziel = senker_schablone_feld_versatz(e->felder_schablone, bis_text("ziel"), NULL);
+        sc->art_zeiger_mehrfach = senker_schablone_feld_versatz(e->felder_schablone, bis_text("mehrfach"), NULL);
+    }
+    e = senker_selbst_schema_eintrag(art_dt, "Feld");
+    if (e != NULL && e->felder_schablone != NULL)
+    {
+        sc->art_feld_element = senker_schablone_feld_versatz(e->felder_schablone, bis_text("element"), NULL);
+        sc->art_feld_länge = senker_schablone_feld_versatz(e->felder_schablone, bis_text("länge"), NULL);
+    }
+    e = senker_selbst_schema_eintrag(art_dt, "Sicht");
+    if (e != NULL && e->felder_schablone != NULL)
+    {
+        sc->art_sicht_element = senker_schablone_feld_versatz(e->felder_schablone, bis_text("element"), NULL);
+    }
+    e = senker_selbst_schema_eintrag(art_dt, "Dyn");
+    if (e != NULL && e->felder_schablone != NULL)
+    {
+        sc->art_dyn_vertrag = senker_schablone_feld_versatz(e->felder_schablone, bis_text("vertrag"), NULL);
+    }
+
+    if (methoden_sicht != NULL && methoden_sicht->art == SPF_DATENTYP_ART_FELD)
+    {
+        SEM_datentyp_t* m = senker_selbst_voll(methoden_sicht->feld.basis);
+        sc->methode_größe = senker_datentyp_größe(m);
+        sc->methode_ausrichtung = m->ausrichtung > 0 ? m->ausrichtung : 8;
+        sc->methode_name = senker_schablone_feld_versatz(m, bis_text("name"), NULL);
+        sc->methode_signatur = senker_schablone_feld_versatz(m, bis_text("signatur"), NULL);
+        sc->methode_vertrag = senker_schablone_feld_versatz(m, bis_text("vertrag"), NULL);
+        sc->methode_marken = senker_schablone_feld_versatz(m, bis_text("marken"), NULL);
+    }
+
+    e = senker_selbst_schema_eintrag(art_dt, "Vertrag");
+    if (e != NULL && e->einzel_typ != NULL)
+    {
+        SEM_datentyp_t* v = senker_selbst_voll(e->einzel_typ);
+        sc->vertrag_größe = senker_datentyp_größe(v);
+        sc->vertrag_ausrichtung = v->ausrichtung > 0 ? v->ausrichtung : 8;
+        sc->vertrag_methoden = senker_schablone_feld_versatz(v, bis_text("methoden"), NULL);
+        sc->vertrag_typen = senker_schablone_feld_versatz(v, bis_text("typen"), NULL);
+        sc->vertrag_konstanten = senker_schablone_feld_versatz(v, bis_text("konstanten"), NULL);
+        sc->vertrag_oberverträge = senker_schablone_feld_versatz(v, bis_text("oberverträge"), NULL);
+    }
+
+    e = senker_selbst_schema_eintrag(art_dt, "Schablone");
+    if (e != NULL && e->einzel_typ != NULL && e->einzel_typ->art == SPF_DATENTYP_ART_FELD)
+    {
+        SEM_datentyp_t* f = senker_selbst_voll(e->einzel_typ->feld.basis);
+        sc->feld_größe = senker_datentyp_größe(f);
+        sc->feld_ausrichtung = f->ausrichtung > 0 ? f->ausrichtung : 8;
+        sc->feld_name = senker_schablone_feld_versatz(f, bis_text("name"), NULL);
+        sc->feld_typ = senker_schablone_feld_versatz(f, bis_text("typ"), NULL);
+        sc->feld_versatz = senker_schablone_feld_versatz(f, bis_text("versatz"), NULL);
+        sc->feld_eingebettet = senker_schablone_feld_versatz(f, bis_text("eingebettet"), NULL);
+        sc->feld_marken = senker_schablone_feld_versatz(f, bis_text("marken"), NULL);
+    }
+
+    e = senker_selbst_schema_eintrag(art_dt, "Variante");
+    if (e != NULL && e->einzel_typ != NULL && e->einzel_typ->art == SPF_DATENTYP_ART_FELD)
+    {
+        SEM_datentyp_t* en = senker_selbst_voll(e->einzel_typ->feld.basis);
+        sc->eintrag_größe = senker_datentyp_größe(en);
+        sc->eintrag_ausrichtung = en->ausrichtung > 0 ? en->ausrichtung : 8;
+        sc->eintrag_name = senker_schablone_feld_versatz(en, bis_text("name"), NULL);
+        sc->eintrag_kennzahl = senker_schablone_feld_versatz(en, bis_text("kennzahl"), NULL);
+        sc->eintrag_felder = senker_schablone_feld_versatz(en, bis_text("felder"), NULL);
+        sc->eintrag_marken = senker_schablone_feld_versatz(en, bis_text("marken"), NULL);
+        sc->eintrag_setzbar = senker_schablone_feld_versatz(en, bis_text("setzbar"), NULL);
+        sc->eintrag_anfang = senker_schablone_feld_versatz(en, bis_text("anfang"), NULL);
+    }
+
+    e = senker_selbst_schema_eintrag(art_dt, "Routine");
+    if (e != NULL && e->einzel_typ != NULL)
+    {
+        SEM_datentyp_t* sig = senker_selbst_voll(e->einzel_typ);
+        sc->signatur_größe = senker_datentyp_größe(sig);
+        sc->signatur_ausrichtung = sig->ausrichtung > 0 ? sig->ausrichtung : 8;
+        SEM_datentyp_t* param_sicht = NULL;
+        SEM_datentyp_t* erg_sicht = NULL;
+        sc->signatur_parameter = senker_schablone_feld_versatz(sig, bis_text("parameter"), &param_sicht);
+        sc->signatur_ergebnisse = senker_schablone_feld_versatz(sig, bis_text("ergebnisse"), &erg_sicht);
+        sc->signatur_variadisch = senker_schablone_feld_versatz(sig, bis_text("variadisch"), NULL);
+        sc->signatur_fremd = senker_schablone_feld_versatz(sig, bis_text("fremd"), NULL);
+        if (param_sicht != NULL && param_sicht->art == SPF_DATENTYP_ART_FELD)
+        {
+            SEM_datentyp_t* p = senker_selbst_voll(param_sicht->feld.basis);
+            sc->parameter_größe = senker_datentyp_größe(p);
+            sc->parameter_ausrichtung = p->ausrichtung > 0 ? p->ausrichtung : 8;
+            sc->parameter_name = senker_schablone_feld_versatz(p, bis_text("name"), NULL);
+            sc->parameter_typ = senker_schablone_feld_versatz(p, bis_text("typ"), NULL);
+            sc->parameter_marken = senker_schablone_feld_versatz(p, bis_text("marken"), NULL);
+        }
+        if (erg_sicht != NULL && erg_sicht->art == SPF_DATENTYP_ART_FELD)
+        {
+            SEM_datentyp_t* er = senker_selbst_voll(erg_sicht->feld.basis);
+            sc->ergebnis_größe = senker_datentyp_größe(er);
+            sc->ergebnis_ausrichtung = er->ausrichtung > 0 ? er->ausrichtung : 8;
+            sc->ergebnis_name = senker_schablone_feld_versatz(er, bis_text("name"), NULL);
+            sc->ergebnis_typ = senker_schablone_feld_versatz(er, bis_text("typ"), NULL);
+        }
+    }
+
+    sc->gültig = true;
+    s->modul->selbst_schema = sc;
+}

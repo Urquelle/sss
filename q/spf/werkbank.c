@@ -49,6 +49,7 @@ enum
     WB_EREIGNIS_ROUTINE_ERZEUGT,
     WB_EREIGNIS_DURCHLAUF,
     WB_EREIGNIS_ROUTINE_ÜBERSETZT,
+    WB_EREIGNIS_DEKLARATION,
 };
 
 // Zahlfelder eines Ereignisses, wie »WerkbankEreignisZahl« sie liest. Eine Nummer kann je Art etwas
@@ -106,7 +107,15 @@ typedef struct
     BIS_text_t datei;
     BIS_text_t text;
     BIS_text_t name;
+    n64 symbol;               // VM-Adresse von `*Selbst/Symbol` bei WB_EREIGNIS_DEKLARATION
 } wb_ereignis_t;
+
+typedef struct
+{
+    w32 ist_quelltext;
+    BIS_text_t name;
+    BIS_text_t inhalt;
+} wb_eingabe_t;
 
 typedef struct
 {
@@ -118,15 +127,28 @@ struct SPF_werkbank_t
 {
     SPF_werkbank_dienst_t* dienst;
     n64 kennung;
-    BIS_speicher_t speicher; // Name, Dateien, Abos und Einstellungen
+    BIS_speicher_t speicher; // Name, Eingaben, Abos und Einstellungen
     BIS_text_t name;
     BIS_text_t texte[WB_TEXT_ANZAHL];
     g64 zahlen[WB_ZAHL_ANZAHL];
-    BIS_SegmentFeld(BIS_text_t) dateien;
+    BIS_SegmentFeld(wb_eingabe_t) eingaben;
     BIS_SegmentFeld(wb_abo_t) abos;
+
+    // Überlebt »Baue« bis »Zerstöre« (für Deklarationen, Module, später ASB/IR)
+    BIS_speicher_t bau_arena;
+    w32 hat_bau_arena;
+    BIS_speicher_t* bau_speicher;
+    struct SEM_t* haupt_semantik;
+    SPF_modul_speicher_t* module_speicher;
+    g32 semantik_runde;
+    BIS_tabelle_t* symbole;
+    BIS_tabelle_t* symbol_texte;
+    BIS_tabelle_t* gemeldete_deklarationen;
+    BIS_SegmentFeld(n64) deklarationen;
 
     // Nur während »Baue«
     w32 läuft;
+    w32 einspeisen_erlaubt;
     w32 abgebrochen;
     SPF_vm_sicht_t* sicht;
     n64 fülle;
@@ -134,10 +156,11 @@ struct SPF_werkbank_t
     wb_ereignis_t ereignis;
     BIS_text_t laufzeit_fehler; // aus einem Rückruf: beendet den äußeren Lauf
     BIS_SegmentFeld(const void*) gemeldet;
-    BIS_speicher_t* bau_speicher;
     SPF_schöpfer_t* schöpfer;
     n64 empfänger_ns; // Zeit in Abonnenten, wenn kein Schöpfer mehr läuft (»Fertig«)
 };
+
+#include "spf/werkbank_selbst.c"
 
 static w32 werkbank_ausführen(
     void* kontext, SPF_vm_sicht_t* sicht, g32 ruf, const n64* argumente, g32 anzahl, n64* ergebnis,
@@ -165,8 +188,31 @@ spf_werkbank_dienst_init(
 }
 
 static void
-werkbank_zerstören(SPF_werkbank_t* bank)
+werkbank_bau_speicher_freigeben(SPF_werkbank_t* bank, SPF_vm_sicht_t* sicht)
 {
+    if (sicht != NULL && sicht->BereichFreigeben != NULL)
+    {
+        sicht->BereichFreigeben(sicht, bank->kennung);
+    }
+    if (bank->hat_bau_arena)
+    {
+        bis_speicher_arena_zerstören(&bank->bau_arena);
+        bank->hat_bau_arena = false;
+    }
+    bank->bau_speicher = NULL;
+    bank->haupt_semantik = NULL;
+    bank->module_speicher = NULL;
+    bank->semantik_runde = 0;
+    bank->symbole = NULL;
+    bank->symbol_texte = NULL;
+    bank->gemeldete_deklarationen = NULL;
+    bis_sf_init(&bank->deklarationen);
+}
+
+static void
+werkbank_zerstören(SPF_werkbank_t* bank, SPF_vm_sicht_t* sicht)
+{
+    werkbank_bau_speicher_freigeben(bank, sicht);
     bis_speicher_arena_zerstören(&bank->speicher);
 }
 
@@ -182,7 +228,7 @@ spf_werkbank_dienst_freigeben(SPF_werkbank_dienst_t* dienst)
         SPF_werkbank_t* bank = bis_sf_wert(&dienst->bänke, i);
         if (bank != NULL)
         {
-            werkbank_zerstören(bank);
+            werkbank_zerstören(bank, NULL);
         }
     }
     bis_sf_init(&dienst->bänke);
@@ -316,6 +362,35 @@ werkbank_ereignis(BIS_speicher_t* speicher, SPF_schöpfer_t* schöpfer, SPF_erei
         { SPF_EREIGNIS_ART_LINKEN_BEGONNEN, WB_PHASE_LINKEN, true },
         { SPF_EREIGNIS_ART_LINKEN_BEENDET, WB_PHASE_LINKEN, false },
     };
+    if (ereignis->art == SPF_EREIGNIS_ART_SEMANTIK_ANALYSE_BEGONNEN &&
+        ereignis->semantik.semantik != NULL && !ereignis->semantik.semantik->ist_modul)
+    {
+        bank->semantik_runde += 1;
+        bank->haupt_semantik = ereignis->semantik.semantik;
+    }
+    if (ereignis->art == SPF_EREIGNIS_ART_DEKLARATION)
+    {
+        w32 bereits_gemeldet = false;
+        n64 sym_adr = wb_selbst_deklaration_bauen(bank, ereignis, &bereits_gemeldet);
+        if (sym_adr == 0 || bereits_gemeldet)
+        {
+            return SPF_EREIGNIS_ANTWORT_WEITER;
+        }
+        wb_ereignis_t e = {
+            .datei = ereignis->quelle,
+            .text = bis_text(""),
+            .name = bis_text(""),
+            .symbol = sym_adr,
+        };
+        e.zahl[WB_FELD_ART] = WB_EREIGNIS_DEKLARATION;
+        e.zahl[WB_FELD_ZEILE] = ereignis->deklaration.zeile;
+        e.zahl[WB_FELD_ZEIT] = (g64)ereignis->zeitstempel_ns;
+        e.zahl[WB_FELD_FADEN] = ereignis->faden;
+        return werkbank_liefern(bank, &e) == WB_ANTWORT_ABBRECHEN
+            ? SPF_EREIGNIS_ANTWORT_ABBRECHEN
+            : SPF_EREIGNIS_ANTWORT_WEITER;
+    }
+
     for (g32 i = 0; i < (g32)(sizeof(phasen) / sizeof(phasen[0])); ++i)
     {
         if (phasen[i].art == ereignis->art)
@@ -462,31 +537,16 @@ werkbank_pfad(SPF_werkbank_t* bank, BIS_speicher_t* speicher, BIS_text_t pfad)
     return bis_text(ziel);
 }
 
-// Mehrere Dateien werden eine Übersetzung: eine gedachte Wurzeldatei lädt sie nacheinander
-static w32
-werkbank_wurzel(SPF_werkbank_t* bank, BIS_speicher_t* speicher, BIS_text_t* name, BIS_text_t* inhalt)
+static void
+werkbank_semantik_fertig(void* kontext, SEM_t* semantik, SYN_asb_t* asb)
 {
-    enum { ZEILE = 4096 + 16 };
-    n64 anzahl = bis_sf_anzahl(&bank->dateien);
-    char* quelle = speicher->Anfordern(speicher, (g64)anzahl * ZEILE + 1);
-    g64 länge = 0;
-    for (n64 i = 0; i < anzahl; ++i)
+    (void)asb;
+    SPF_werkbank_t* bank = kontext;
+    bank->einspeisen_erlaubt = false;
+    if (semantik != NULL && !semantik->ist_modul)
     {
-        BIS_text_t pfad = werkbank_pfad(bank, speicher, bis_sf_wert(&bank->dateien, i));
-        char voll[4096];
-        if (!bis_bs_vollständiger_pfad(pfad.daten, voll, (g64)sizeof(voll)))
-        {
-            return false;
-        }
-        for (char* z = voll; *z != '\0'; ++z)
-        {
-            *z = *z == '\\' ? '/' : *z;
-        }
-        länge += snprintf(quelle + länge, ZEILE, "#lade \"%s\"\n", voll);
+        bank->haupt_semantik = semantik;
     }
-    *inhalt = bis_text(quelle);
-    *name = werkbank_pfad(bank, speicher, bis_text("werkbank.sss"));
-    return true;
 }
 
 typedef struct
@@ -504,6 +564,8 @@ werkbank_übersetzen(SPF_werkbank_t* bank, BIS_speicher_t* pspeicher, BIS_speich
     wb_abschluss_t ab = { .ausgabe = bis_text("") };
 
     SPF_schöpfer_t schöpfer = spf_schöpfer(pspeicher, fspeicher, dienst->bs);
+    bank->module_speicher = schöpfer.module;
+    bank->einspeisen_erlaubt = true;
     schöpfer.ohne_sw = bank->zahlen[WB_ZAHL_OHNE_SW] != 0;
     g64 modus = bank->zahlen[WB_ZAHL_MODUS];
     schöpfer.sicherheits_modus = modus == 1 ? SPF_SICHERHEIT_RELEASE_SICHER
@@ -564,30 +626,53 @@ werkbank_übersetzen(SPF_werkbank_t* bank, BIS_speicher_t* pspeicher, BIS_speich
         .werkbank = &innen->dienst,
         .Melden = werkbank_diagnose,
         .melden_kontext = bank,
+        .SemantikFertig = werkbank_semantik_fertig,
     };
 
-    BIS_text_t dateiname = bis_text("");
-    BIS_text_t inhalt = bis_text("");
-    n64 anzahl = bis_sf_anzahl(&bank->dateien);
+    n64 anzahl = bis_sf_anzahl(&bank->eingaben);
+    SPF_bau_quelle_t* quellen = NULL;
     w32 bereit = anzahl > 0;
     if (anzahl == 0)
     {
-        werkbank_fehler(bank, "Fehler", bis_text("Der Werkbank fehlt eine Datei (»FügeDateiHinzu«)."));
+        werkbank_fehler(bank, "Fehler",
+            bis_text("Der Werkbank fehlt eine Datei oder ein Quelltext (»FügeDateiHinzu«, »FügeQuelltextHinzu«)."));
     }
-    else if (anzahl == 1)
+    else
     {
-        dateiname = werkbank_pfad(bank, pspeicher, bis_sf_wert(&bank->dateien, 0));
-    }
-    else if (!werkbank_wurzel(bank, pspeicher, &dateiname, &inhalt))
-    {
-        bereit = false;
-        werkbank_fehler(bank, "Fehler", bis_text("Ein Dateipfad der Werkbank lässt sich nicht auflösen."));
+        quellen = pspeicher->Anfordern(pspeicher, (g64)anzahl * (g64)sizeof(SPF_bau_quelle_t));
+        for (n64 i = 0; i < anzahl; ++i)
+        {
+            wb_eingabe_t* ein = bis_sf_element(&bank->eingaben, i);
+            if (ein->ist_quelltext)
+            {
+                BIS_text_t qname = ein->name;
+                if (qname.größe == 0)
+                {
+                    char puffer[64];
+                    int n = snprintf(puffer, sizeof(puffer), "<generiert:%d>", (int)schöpfer.nächste_generiert_id);
+                    schöpfer.nächste_generiert_id += 1;
+                    qname = wb_selbst_arena_text(pspeicher, puffer, n);
+                }
+                else
+                {
+                    qname = werkbank_kopie(pspeicher, qname);
+                }
+                quellen[i] = (SPF_bau_quelle_t){ .name = qname, .inhalt = &ein->inhalt };
+            }
+            else
+            {
+                quellen[i] = (SPF_bau_quelle_t){
+                    .name = werkbank_pfad(bank, pspeicher, ein->name),
+                    .inhalt = NULL,
+                };
+            }
+        }
     }
 
     if (bereit && !bank->abgebrochen)
     {
-        SPF_bau_ergebnis_t erg = spf_bau_übersetzen(
-            &schöpfer, &einstellungen, dateiname, anzahl > 1 ? &inhalt : NULL);
+        SPF_bau_ergebnis_t erg = spf_bau_übersetzen_quellen(&schöpfer, &einstellungen, quellen, (g32)anzahl);
+        bank->einspeisen_erlaubt = false;
         if (erg.meldung.größe > 0)
         {
             werkbank_fehler(bank, "Fehler", erg.meldung);
@@ -614,6 +699,7 @@ werkbank_übersetzen(SPF_werkbank_t* bank, BIS_speicher_t* pspeicher, BIS_speich
         }
     }
     ab.erfolg = ab.erfolg && !bank->abgebrochen;
+    bank->einspeisen_erlaubt = false;
     bank->empfänger_ns = schöpfer.empfänger_ns;
     bank->schöpfer = NULL;
     // Der Pfad überlebt die Speicher dieses Baus
@@ -642,14 +728,15 @@ werkbank_bauen(
     bis_sf_init(&bank->gemeldet);
     bank->empfänger_ns = 0;
 
-    BIS_speicher_t pspeicher = bis_speicher_arena(BIS_SPEICHER_MERKMAL_0);
+    werkbank_bau_speicher_freigeben(bank, sicht);
+    bank->bau_arena = bis_speicher_arena(BIS_SPEICHER_MERKMAL_0);
+    bank->hat_bau_arena = true;
+    bank->bau_speicher = &bank->bau_arena;
+
     BIS_speicher_t fspeicher = bis_speicher_arena(BIS_SPEICHER_MERKMAL_0);
-    bank->bau_speicher = &pspeicher;
-    wb_abschluss_t ab = werkbank_übersetzen(bank, &pspeicher, &fspeicher);
+    wb_abschluss_t ab = werkbank_übersetzen(bank, &bank->bau_arena, &fspeicher);
     bis_speicher_arena_zerstören(&fspeicher);
-    bis_speicher_arena_zerstören(&pspeicher);
     bis_sf_init(&bank->gemeldet);
-    bank->bau_speicher = NULL;
 
     // »Fertig« kommt auch nach einem Abbruch durch einen Abonnenten
     wb_ereignis_t e = { .text = ab.ausgabe };
@@ -702,8 +789,9 @@ werkbank_neu(
         bank->texte[i] = bis_text("");
     }
     bank->zahlen[WB_ZAHL_FÄDEN] = 1;
-    bis_sf_init(&bank->dateien);
+    bis_sf_init(&bank->eingaben);
     bis_sf_init(&bank->abos);
+    bis_sf_init(&bank->deklarationen);
     bank->kennung = (n64)bis_sf_anzahl(&dienst->bänke) + 1;
     bis_sf_hinzufügen(dienst->speicher, &dienst->bänke, bank);
     *ergebnis = bank->kennung;
@@ -750,6 +838,50 @@ werkbank_ausführen(
         return true;
     }
 
+    if (ruf == SPF_WERKBANK_EREIGNIS_SYMBOL)
+    {
+        if (!bank->läuft || bank->ereignis.symbol == 0)
+        {
+            *fehler = bis_text("Werkbank: kein Symbol im laufenden Ereignis");
+            return false;
+        }
+        *ergebnis = bank->ereignis.symbol;
+        return true;
+    }
+    if (ruf == SPF_WERKBANK_DEKLARATIONEN)
+    {
+        if (!wb_selbst_deklarationen_abfragen(bank, sicht, ergebnis))
+        {
+            *fehler = bis_text("Werkbank: Speicher für Deklarationen ist erschöpft");
+            return false;
+        }
+        return true;
+    }
+    if (ruf == SPF_WERKBANK_MODULE)
+    {
+        if (!wb_selbst_module_abfragen(bank, sicht, ergebnis))
+        {
+            *fehler = bis_text("Werkbank: Speicher für Module ist erschöpft");
+            return false;
+        }
+        return true;
+    }
+    if (ruf == SPF_WERKBANK_SPEISE_EIN)
+    {
+        if (!bank->läuft || !bank->einspeisen_erlaubt || bank->schöpfer == NULL)
+        {
+            *fehler = bis_text("»SpeiseEin« ist nur während »Baue« bis zum Ende der Semantik erlaubt");
+            return false;
+        }
+        BIS_text_t name = sicht->TextLesen(sicht, argumente[1]);
+        BIS_text_t quelltext = sicht->TextLesen(sicht, argumente[2]);
+        if (quelltext.größe > 0)
+        {
+            spf_schöpfer_quelltext_einspeisen(bank->schöpfer, name, quelltext);
+        }
+        return true;
+    }
+
     if (bank->läuft)
     {
         *fehler = bis_text("Während »Baue« läuft, ist die Werkbank gesperrt");
@@ -758,13 +890,29 @@ werkbank_ausführen(
     switch (ruf)
     {
         case SPF_WERKBANK_ZERSTÖREN:
-            werkbank_zerstören(bank);
+            werkbank_zerstören(bank, sicht);
             *(SPF_werkbank_t**)bis_sf_element(&dienst->bänke, (n64)(argumente[0] - 1)) = NULL;
             return true;
         case SPF_WERKBANK_DATEI:
-            bis_sf_hinzufügen(&bank->speicher, &bank->dateien,
-                werkbank_kopie(&bank->speicher, sicht->TextLesen(sicht, argumente[1])));
+        {
+            wb_eingabe_t ein = {
+                .ist_quelltext = false,
+                .name = werkbank_kopie(&bank->speicher, sicht->TextLesen(sicht, argumente[1])),
+                .inhalt = bis_text(""),
+            };
+            bis_sf_hinzufügen(&bank->speicher, &bank->eingaben, ein);
             return true;
+        }
+        case SPF_WERKBANK_QUELLTEXT:
+        {
+            wb_eingabe_t ein = {
+                .ist_quelltext = true,
+                .name = werkbank_kopie(&bank->speicher, sicht->TextLesen(sicht, argumente[1])),
+                .inhalt = werkbank_kopie(&bank->speicher, sicht->TextLesen(sicht, argumente[2])),
+            };
+            bis_sf_hinzufügen(&bank->speicher, &bank->eingaben, ein);
+            return true;
+        }
         case SPF_WERKBANK_TEXT:
             if (argumente[1] < WB_TEXT_ANZAHL)
             {

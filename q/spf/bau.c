@@ -2,6 +2,7 @@
 
 #include "bis/bs.h"
 #include "spf/asb.h"
+#include "spf/bedingt.h"
 #include "spf/c_dekl.h"
 #include "spf/comptime.h"
 #include "spf/lexer.h"
@@ -229,31 +230,87 @@ spf_bau_übersetzen(
     BIS_text_t dateiname,
     const BIS_text_t* inhalt)
 {
+    SPF_bau_quelle_t quelle = { .name = dateiname, .inhalt = inhalt };
+    return spf_bau_übersetzen_quellen(schöpfer, e, &quelle, 1);
+}
+
+SPF_bau_ergebnis_t
+spf_bau_übersetzen_quellen(
+    SPF_schöpfer_t* schöpfer,
+    const SPF_bau_einstellungen_t* e,
+    const SPF_bau_quelle_t* quellen,
+    g32 quellen_anzahl)
+{
     const char* start = e->start != NULL ? e->start : "Ausführen";
-    BIS_datei_t datei = {0};
-    if (inhalt != NULL)
+    if (quellen == NULL || quellen_anzahl <= 0)
     {
-        datei.inhalt = *inhalt;
-    }
-    else if (!bis_speicher_datei_einlesen(schöpfer->pspeicher, &schöpfer->bs, dateiname, &datei))
-    {
-        return bau_fehler(schöpfer, "Datei '%s' konnte nicht eingelesen werden.", dateiname.daten);
+        return bau_fehler(schöpfer, "Keine Eingabequelle vorhanden.");
     }
 
     SPF_diagnostik_t* diag = spf_diagnostik(schöpfer->pspeicher);
+    BIS_text_t dateiname = quellen[0].name;
+    SYN_asb_t* stamm_asb = NULL;
 
-    SPF_lexer_t* lexer = spf_lexer(schöpfer->pspeicher, dateiname, datei.inhalt);
-    BIS_Feld(SPF_glied_t*) glieder = spf_lexer_starten(schöpfer, lexer, 0);
-    spf_diagnostik_übernehmen(schöpfer->pspeicher, diag, &lexer->diagnostik);
+    for (g32 q = 0; q < quellen_anzahl; ++q)
+    {
+        BIS_datei_t datei = {0};
+        if (quellen[q].inhalt != NULL)
+        {
+            datei.inhalt = *quellen[q].inhalt;
+        }
+        else if (!bis_speicher_datei_einlesen(schöpfer->pspeicher, &schöpfer->bs, quellen[q].name, &datei))
+        {
+            return bau_fehler(schöpfer, "Datei '%s' konnte nicht eingelesen werden.", quellen[q].name.daten);
+        }
 
-    SPF_syntax_t* syntax = spf_syntax(schöpfer, dateiname, glieder);
-    SYN_asb_t* asb = spf_syn_starten(syntax, 0);
-    spf_diagnostik_übernehmen(schöpfer->pspeicher, diag, &syntax->diagnostik);
+        SPF_lexer_t* lexer = spf_lexer(schöpfer->pspeicher, quellen[q].name, datei.inhalt);
+        BIS_Feld(SPF_glied_t*) glieder = spf_lexer_starten(schöpfer, lexer, 0);
+        spf_diagnostik_übernehmen(schöpfer->pspeicher, diag, &lexer->diagnostik);
+        if (spf_schöpfer_ist_abgebrochen(schöpfer))
+        {
+            return bau_gescheitert();
+        }
+
+        SPF_syntax_t* syntax = spf_syntax(schöpfer, quellen[q].name, glieder);
+        if (stamm_asb != NULL)
+        {
+            syntax->geladene = stamm_asb->geladene;
+            syntax->auflösung = stamm_asb->auflösung;
+        }
+        SYN_asb_t* teil_asb = spf_syn_starten(syntax, 0);
+        spf_diagnostik_übernehmen(schöpfer->pspeicher, diag, &syntax->diagnostik);
+        if (spf_schöpfer_ist_abgebrochen(schöpfer))
+        {
+            return bau_gescheitert();
+        }
+
+        if (stamm_asb == NULL)
+        {
+            stamm_asb = teil_asb;
+        }
+        else if (teil_asb != NULL)
+        {
+            g32 anz = bis_feld_anzahl(teil_asb->anweisungen);
+            for (g32 k = 0; k < anz; ++k)
+            {
+                SYN_knoten_t* anw = bis_feld_zgr_element(teil_asb->anweisungen, k);
+                if (anw != NULL)
+                {
+                    bis_feld_zgr_hinzufügen(schöpfer->pspeicher, &stamm_asb->anweisungen, anw);
+                }
+            }
+        }
+    }
+
+    if (stamm_asb != NULL && spf_schöpfer_hat_offene_einspeisungen(schöpfer))
+    {
+        spf_schöpfer_eingespeiste_quelltexte_verarbeiten(schöpfer, stamm_asb, diag);
+    }
 
     if (e->asb_ausgabe != NULL)
     {
         fprintf(e->asb_ausgabe, "Ausgabe des ASB:\n\n");
-        syn_asb_ausgeben(schöpfer->fspeicher, asb, e->asb_ausgabe);
+        syn_asb_ausgeben(schöpfer->fspeicher, stamm_asb, e->asb_ausgabe);
         schöpfer->fspeicher->Zurücksetzen(schöpfer->fspeicher);
     }
     if (spf_diagnostik_hat_abbruchgrund(*diag))
@@ -265,13 +322,80 @@ spf_bau_übersetzen(
         return bau_gescheitert();
     }
 
-    SEM_zone_t* system = spf_sem_zone(schöpfer->pspeicher, bis_text("system"), NULL);
-    SEM_zone_t* global = spf_sem_zone(schöpfer->pspeicher, bis_text("global"), system);
-    sem_system_zone_init(schöpfer->pspeicher, system);
-
-    SEM_t* semantik = sem_neu(schöpfer->pspeicher, asb, system, global);
+    // Semantik, ggf. in mehreren Runden, wenn ein Abonnent Quelltext einspeist (k/workbench.md, 2b).
+    // Mit Empfängern bleibt `stamm_asb` für Folge-Runden unberührt; ohne Empfänger wird nichts geklont.
+    w32 klonen = spf_schöpfer_hat_empfänger(schöpfer);
+    schöpfer->stamm_asb = klonen ? stamm_asb : NULL;
+    schöpfer->semantik_quelle = bis_text("");
+    SYN_asb_t* asb = NULL;
+    SEM_t* semantik = NULL;
     w32 braucht_haupt = !e->bib && !e->nur_objekt && e->dekl == NULL;
-    sem_starten(schöpfer, semantik, braucht_haupt);
+    for (;;)
+    {
+        SEM_zone_t* system = spf_sem_zone(schöpfer->pspeicher, bis_text("system"), NULL);
+        SEM_zone_t* global = spf_sem_zone(schöpfer->pspeicher, bis_text("global"), system);
+        sem_system_zone_init(schöpfer->pspeicher, system);
+
+        if (klonen)
+        {
+            // `#wenn` und Konstanten am Stamm-ASB auflösen, bevor die Runde einen frischen Klon bekommt
+            sem_vorspann_registrieren(schöpfer, system);
+            SEM_t* bed_sem = sem_neu(schöpfer->pspeicher, stamm_asb, system, global);
+            bed_sem->schöpfer = schöpfer;
+            spf_bedingt_auflösen(schöpfer, bed_sem);
+            asb = syn_asb_klonen(schöpfer->pspeicher, stamm_asb);
+            semantik = sem_neu(schöpfer->pspeicher, asb, system, global);
+            spf_diagnostik_übernehmen(schöpfer->pspeicher, semantik->diagnostik, bed_sem->diagnostik);
+        }
+        else
+        {
+            asb = stamm_asb;
+            semantik = sem_neu(schöpfer->pspeicher, asb, system, global);
+        }
+
+        sem_starten(schöpfer, semantik, braucht_haupt);
+
+        if (spf_schöpfer_ist_abgebrochen(schöpfer))
+        {
+            schöpfer->stamm_asb = NULL;
+            if (e->SemantikFertig != NULL)
+            {
+                e->SemantikFertig(e->melden_kontext, semantik, asb);
+            }
+            return bau_gescheitert();
+        }
+        if (!spf_schöpfer_hat_offene_einspeisungen(schöpfer))
+        {
+            break;
+        }
+        SPF_diagnostik_t* einspeis_diag = spf_diagnostik(schöpfer->pspeicher);
+        w32 ok = spf_schöpfer_eingespeiste_quelltexte_verarbeiten(schöpfer, stamm_asb, einspeis_diag);
+        if (spf_schöpfer_ist_abgebrochen(schöpfer))
+        {
+            schöpfer->stamm_asb = NULL;
+            if (e->SemantikFertig != NULL)
+            {
+                e->SemantikFertig(e->melden_kontext, semantik, asb);
+            }
+            return bau_gescheitert();
+        }
+        if (!ok || spf_diagnostik_hat_abbruchgrund(*einspeis_diag))
+        {
+            schöpfer->stamm_asb = NULL;
+            spf_diagnostik_übernehmen(schöpfer->pspeicher, diag, einspeis_diag);
+            if (e->SemantikFertig != NULL)
+            {
+                e->SemantikFertig(e->melden_kontext, semantik, asb);
+            }
+            return bau_abbruch(e, diag);
+        }
+    }
+    schöpfer->stamm_asb = NULL;
+    schöpfer->semantik_quelle = bis_text("");
+    if (e->SemantikFertig != NULL)
+    {
+        e->SemantikFertig(e->melden_kontext, semantik, asb);
+    }
     spf_diagnostik_übernehmen(schöpfer->pspeicher, diag, semantik->diagnostik);
 
     if (spf_diagnostik_hat_abbruchgrund(*diag))

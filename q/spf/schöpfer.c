@@ -474,6 +474,10 @@ spf_schöpfer_eingespeiste_quelltexte_verarbeiten(
 
             if (zusatz_asb != NULL)
             {
+                if (ziel_asb->auflösung == NULL && zusatz_asb->auflösung != NULL)
+                {
+                    ziel_asb->auflösung = zusatz_asb->auflösung;
+                }
                 g32 anz = bis_feld_anzahl(zusatz_asb->anweisungen);
                 for (g32 k = 0; k < anz; ++k)
                 {
@@ -481,9 +485,16 @@ spf_schöpfer_eingespeiste_quelltexte_verarbeiten(
                     if (anw != NULL)
                     {
                         bis_feld_zgr_hinzufügen(schöpfer->pspeicher, &ziel_asb->anweisungen, anw);
+                        if (schöpfer->stamm_asb != NULL && ziel_asb != schöpfer->stamm_asb)
+                        {
+                            bis_feld_zgr_hinzufügen(
+                                schöpfer->pspeicher, &schöpfer->stamm_asb->anweisungen,
+                                syn_knoten_klonen(schöpfer->pspeicher, anw));
+                        }
                     }
                 }
             }
+            schöpfer->semantik_quelle = eintrag->name;
         }
     }
 

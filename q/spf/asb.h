@@ -829,11 +829,16 @@ typedef enum SYN_eingebaut_e
     SYN_EINGEBAUT_WERKBANK_NEU,
     SYN_EINGEBAUT_WERKBANK_ZERSTÖREN,
     SYN_EINGEBAUT_WERKBANK_DATEI,
+    SYN_EINGEBAUT_WERKBANK_QUELLTEXT,
+    SYN_EINGEBAUT_WERKBANK_SPEISE_EIN,
     SYN_EINGEBAUT_WERKBANK_TEXT,
     SYN_EINGEBAUT_WERKBANK_ZAHL,
     SYN_EINGEBAUT_WERKBANK_BAUEN,
     SYN_EINGEBAUT_WERKBANK_EREIGNIS_ZAHL,
     SYN_EINGEBAUT_WERKBANK_EREIGNIS_TEXT,
+    SYN_EINGEBAUT_WERKBANK_EREIGNIS_SYMBOL,
+    SYN_EINGEBAUT_WERKBANK_DEKLARATIONEN,
+    SYN_EINGEBAUT_WERKBANK_MODULE,
     SYN_EINGEBAUT_WERKBANK_ABONNIERE, // `bank/Abonniere(…)`: setzt der Senker am Aufruf um
 } SYN_eingebaut_e;
 
@@ -1129,6 +1134,7 @@ SYN_knoten_t* syn_deklaration_impl(BIS_speicher_t* speicher, SPF_spanne_t spanne
 SYN_knoten_t* syn_deklaration_umgebung_feld(BIS_speicher_t* speicher, SPF_spanne_t spanne, BIS_Feld(BIS_text_t) namen, SYN_knoten_t* spezifizierung, SYN_knoten_t* initialisierung);
 
 SYN_knoten_t* syn_knoten_klonen(BIS_speicher_t* speicher, SYN_knoten_t* knoten);
+SYN_asb_t* syn_asb_klonen(BIS_speicher_t* speicher, SYN_asb_t* asb);
 
 SYN_knoten_t* syn_anweisung(BIS_speicher_t* speicher, g32 art, SPF_spanne_t spanne);
 SYN_knoten_t* syn_anweisung_ungültig(BIS_speicher_t* speicher, SPF_spanne_t spanne);

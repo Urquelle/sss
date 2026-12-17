@@ -1052,8 +1052,10 @@ spf_syn_eingebaut_einlesen(
                                            "Info", "Dahinter", "Umdeuten",
                                            "EigenesModul", "BytesAlsZeiger", "BytesAlsMehrfach", "ZeigerAlsBytes",
                                            "TypGröße", "TypAusrichtung", "WerkbankNeu", "WerkbankZerstören", "WerkbankDatei",
+                                           "WerkbankQuelltext", "WerkbankSpeiseEin",
                                            "WerkbankText", "WerkbankZahl", "WerkbankBauen",
-                                           "WerkbankEreignisZahl", "WerkbankEreignisText", "Abonniere" };
+                                           "WerkbankEreignisZahl", "WerkbankEreignisText", "WerkbankEreignisSymbol",
+                                           "WerkbankDeklarationen", "WerkbankModule", "Abonniere" };
     SPF_glied_t* raute = spf_syn_weiter(syntax, 2);
     const char* meldung = NULL;
     if (!spf_syn_ist_mitgeliefert(syntax))

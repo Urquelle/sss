@@ -18,6 +18,7 @@
 ## ihres Abschnitts, in fester Reihenfolge und mit der Zeit, zu der sie entstanden.
 
 #lade "std/zeit.sss"
+ErstellerSelbst || #import "std/selbst.sss".
 
 Backend || variante { Vm. X64. }
 Zielplattform || variante { Rechner. Windows. Linux. }
@@ -141,6 +142,17 @@ Durchlaufmeldung || schablone
     faden   | G32.
 }
 
+##* Eine Deklaration auf oberster Ebene oder eine Methode nach der Semantik.
+##* Das `*Selbst/Symbol` lebt bis `bank/Zerstöre()` im Speicherbereich dieser Werkbank (gleiches Symbol, gleicher Zeiger).
+Deklarationsmeldung || schablone
+{
+    symbol | *ErstellerSelbst/Symbol.
+    datei  | Text.
+    zeile  | G32.
+    zeit   | G64.
+    faden  | G32.
+}
+
 Ereignis || variante
 {
     PhaseBegonnen    | Abschnitt.
@@ -152,18 +164,24 @@ Ereignis || variante
     RoutineErzeugt   | Erzeugungsmeldung.
     Durchlauf        | Durchlaufmeldung.
     RoutineÜbersetzt | Übersetzungsmeldung.
+    Deklaration      | Deklarationsmeldung.
 }
 
 ## --- Rufe in den Ersteller ---
 
-WerkbankNeu           || (name | Text) -> G64 #eingebaut.
-WerkbankZerstören     || (kennung | G64) #eingebaut.
-WerkbankDatei         || (kennung | G64; pfad | Text) #eingebaut.
-WerkbankText          || (kennung | G64; feld | G32; wert | Text) #eingebaut.
-WerkbankZahl          || (kennung | G64; feld | G32; wert | G64) #eingebaut.
-WerkbankBauen         || (kennung | G64; fülle | (*Ereignis; G64); platz | *Ereignis) -> Bool #eingebaut.
-WerkbankEreignisZahl  || (kennung | G64; feld | G32) -> G64 #eingebaut.
-WerkbankEreignisText  || (kennung | G64; feld | G32) -> Text #eingebaut.
+WerkbankNeu            || (name | Text) -> G64 #eingebaut.
+WerkbankZerstören      || (kennung | G64) #eingebaut.
+WerkbankDatei          || (kennung | G64; pfad | Text) #eingebaut.
+WerkbankQuelltext      || (kennung | G64; name | Text; inhalt | Text) #eingebaut.
+WerkbankSpeiseEin      || (kennung | G64; name | Text; quelltext | Text) #eingebaut.
+WerkbankText           || (kennung | G64; feld | G32; wert | Text) #eingebaut.
+WerkbankZahl           || (kennung | G64; feld | G32; wert | G64) #eingebaut.
+WerkbankBauen          || (kennung | G64; fülle | (*Ereignis; G64); platz | *Ereignis) -> Bool #eingebaut.
+WerkbankEreignisZahl   || (kennung | G64; feld | G32) -> G64 #eingebaut.
+WerkbankEreignisText   || (kennung | G64; feld | G32) -> Text #eingebaut.
+WerkbankEreignisSymbol || (kennung | G64) -> *ErstellerSelbst/Symbol #eingebaut.
+WerkbankDeklarationen  || (kennung | G64) -> []*ErstellerSelbst/Symbol #eingebaut.
+WerkbankModule         || (kennung | G64) -> []*ErstellerSelbst/Symbol #eingebaut.
 
 WerkbankPhase || (zahl | G64) -> Phase
 {
@@ -290,7 +308,7 @@ WerkbankEreignis || (ziel | *Ereignis; kennung | G64)
         durchlauf/faden = faden.
         *ziel = /Durchlauf(durchlauf).
     }
-    sonst
+    sonst wenn art == 8
     {
         übersetzt | Übersetzungsmeldung.
         übersetzt/routine = WerkbankEreignisText(kennung; TEXT_NAME).
@@ -301,6 +319,18 @@ WerkbankEreignis || (ziel | *Ereignis; kennung | G64)
         übersetzt/zeit = zeit.
         übersetzt/faden = faden.
         *ziel = /RoutineÜbersetzt(übersetzt).
+    }
+    sonst
+    {
+        dekl | Deklarationsmeldung =
+        {
+            /symbol = WerkbankEreignisSymbol(kennung);
+            /datei = WerkbankEreignisText(kennung; TEXT_DATEI);
+            /zeile = G32(WerkbankEreignisZahl(kennung; FELD_ZEILE));
+            /zeit = zeit;
+            /faden = faden
+        }.
+        *ziel = /Deklaration(dekl).
     }
 }
 
@@ -335,6 +365,30 @@ impl Werkbank
     FügeDateiHinzu || (*ego; pfad | Text)
     {
         WerkbankDatei(ego/kennung; pfad).
+    }
+
+    ##* Fügt Quelltext im Speicher vor »Baue« hinzu; ohne Namen wählt der Ersteller `<generiert:N>`
+    FügeQuelltextHinzu || (*ego; name | Text; inhalt | Text)
+    {
+        WerkbankQuelltext(ego/kennung; name; inhalt).
+    }
+
+    ##* Speist Quelltext während »Baue« ein (erlaubt in jedem Rückruf bis zum Ende der Semantik, höchstens 64 Runden)
+    SpeiseEin || (*ego; name | Text; quelltext | Text)
+    {
+        WerkbankSpeiseEin(ego/kennung; name; quelltext).
+    }
+
+    ##* Alle bisher bekannten Deklarationen auf oberster Ebene und Methoden (gültig bis »Zerstöre«)
+    Deklarationen || (*ego) -> []*ErstellerSelbst/Symbol
+    {
+        ergo WerkbankDeklarationen(ego/kennung).
+    }
+
+    ##* Alle bisher geladenen Module als `/Modul`-Symbole (gültig bis »Zerstöre«)
+    Module || (*ego) -> []*ErstellerSelbst/Symbol
+    {
+        ergo WerkbankModule(ego/kennung).
     }
 
     ##* `Abonniere(Behandle; &zustand)`: `Behandle || (z | *Z; e | Ereignis) -> Antwort` zum Zustand `z | *Z`.

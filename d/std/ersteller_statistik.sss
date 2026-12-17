@@ -65,6 +65,12 @@ Statistik || schablone
     ende             | G64.           ##* Zeit von »Fertig«
     dateien          | G32.
     module           | Liste[Modulmeldung].
+    schablonen       | G32.
+    vereinigungen    | G32.
+    varianten        | G32.
+    verträge         | G32.
+    routinen_dekl    | G32.
+    generische       | G32.
     routinen_geprüft | G32.
     routinen_erzeugt | G32.
     befehle          | G64.
@@ -261,6 +267,21 @@ StatistikBehandeln || (s | *Statistik; e | Ereignis) -> Antwort
             werte/bytes = r/bytes.
             s/Faden(r/faden; r/dauer).
         }
+        /Deklaration(d) =>
+        {
+            s/Zeit(d/zeit).
+            weiche d/symbol/art
+            {
+                /Schablone(*) => { s/schablonen += 1. }
+                /Vereinigung(*) => { s/vereinigungen += 1. }
+                /Variante(*) => { s/varianten += 1. }
+                /Vertrag(*) => { s/verträge += 1. }
+                /Routine(*) => { s/routinen_dekl += 1. }
+                /Generisch => { s/generische += 1. }
+                sonst => { }
+            }
+        }
+        sonst => { }
     }
     ergo /Weiter.
 }
@@ -350,6 +371,8 @@ impl Statistik
             art |= weiche m/art { /Lade => »#lade«. /Import => »#import«. }.
             AusgabeZeile(»  {:<8} {}«; art; m/pfad).
         }
+        AusgabeZeile(»Symbole:       {} Schablonen, {} Vereinigungen, {} Varianten, {} Verträge, {} Routinen, {} generisch«;
+            ego/schablonen; ego/vereinigungen; ego/varianten; ego/verträge; ego/routinen_dekl; ego/generische).
         AusgabeZeile(»Routinen:      {} geprüft, {} erzeugt, {} IR-Befehle«;
             ego/routinen_geprüft; ego/routinen_erzeugt; ego/befehle).
         wenn ego/routinen_erzeugt > 0

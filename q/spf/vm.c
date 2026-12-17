@@ -281,6 +281,23 @@ vm_dezimal_bytes(n8* p)
     memcpy(p + 32, b, (size_t)n);
 }
 
+// Eigene Speicherbereiche je Werkbank (z. B. `*Selbst/Symbol`): leben bis `Zerstöre`, danach ungültig
+typedef struct SPF_vm_bereich_t
+{
+    n8* daten;
+    n64 größe;
+    n64 benutzt;
+    n64 eigentümer;
+    w32 aktiv;
+} SPF_vm_bereich_t;
+
+typedef struct SPF_vm_bereiche_t
+{
+    BIS_speicher_t* speicher;
+    BIS_SegmentFeld(SPF_vm_bereich_t) blöcke;
+    w32 hat_zerstörte;
+} SPF_vm_bereiche_t;
+
 // Zeiger in Registern und im VM-Speicher sind Host-Adressen (k/ffi.md, 5.2); 0 ist der Nullzeiger
 static n64
 vm_adresse(const n8* mem, n64 versatz)
@@ -288,29 +305,68 @@ vm_adresse(const n8* mem, n64 versatz)
     return (n64)(uintptr_t)(mem + versatz);
 }
 
-// Host-Zeiger zu `adr`, wenn die `größe` Bytes dort im VM-Speicher liegen, sonst NULL.
-// Der reservierte Anfang (Versatz 0) gehört nicht dazu.
+// Host-Zeiger zu `adr`, wenn die `größe` Bytes dort im VM-Speicher (oder einem aktiven Werkbank-Bereich)
+// liegen, sonst NULL. Der reservierte Anfang (Versatz 0) gehört nicht dazu.
 static n8*
-vm_bereich(n8* mem, n64 mem_größe, n64 adr, n64 größe)
+vm_bereich(n8* mem, n64 mem_größe, const SPF_vm_bereiche_t* bereiche, n64 adr, n64 größe)
 {
     // Größe 0 des Speichers: Lauf mit fremdem Code, C liefert auch Zeiger außerhalb des Blocks
     if (mem_größe == SPF_VM_OHNE_GRENZE)
     {
-        return adr >= SPF_VM_NULLSEITE ? (n8*)(uintptr_t)adr : NULL;
+        if (adr < SPF_VM_NULLSEITE)
+        {
+            return NULL;
+        }
+        if (bereiche != NULL && bereiche->hat_zerstörte)
+        {
+            for (n64 i = 0; i < bis_sf_anzahl(&bereiche->blöcke); ++i)
+            {
+                const SPF_vm_bereich_t* b = bis_sf_element(&bereiche->blöcke, i);
+                if (!b->aktiv)
+                {
+                    n64 anfang = (n64)(uintptr_t)b->daten;
+                    if (adr >= anfang && adr - anfang < b->größe)
+                    {
+                        return NULL;
+                    }
+                    if (größe > 0 && anfang > adr && anfang - adr < größe)
+                    {
+                        return NULL;
+                    }
+                }
+            }
+        }
+        return (n8*)(uintptr_t)adr;
     }
     n64 versatz = adr - (n64)(uintptr_t)mem; // Adressen vor dem Block laufen über und fallen heraus
-    if (versatz == 0 || größe > mem_größe || versatz > mem_größe - größe)
+    if (versatz != 0 && größe <= mem_größe && versatz <= mem_größe - größe)
     {
-        return NULL;
+        return mem + versatz;
     }
-    return mem + versatz;
+    if (bereiche != NULL)
+    {
+        for (n64 i = 0; i < bis_sf_anzahl(&bereiche->blöcke); ++i)
+        {
+            const SPF_vm_bereich_t* b = bis_sf_element(&bereiche->blöcke, i);
+            if (!b->aktiv)
+            {
+                continue;
+            }
+            n64 b_versatz = adr - (n64)(uintptr_t)b->daten;
+            if (größe <= b->größe && b_versatz <= b->größe - größe)
+            {
+                return b->daten + b_versatz;
+            }
+        }
+    }
+    return NULL;
 }
 
 static w32
-vm_speicher_lesen(n8* mem, n64 mem_größe, n64 adr, SPF_ir_typ_e typ, SPF_vm_wert_t* erg)
+vm_speicher_lesen(n8* mem, n64 mem_größe, const SPF_vm_bereiche_t* bereiche, n64 adr, SPF_ir_typ_e typ, SPF_vm_wert_t* erg)
 {
     g64 größe = spf_ir_typ_byte_größe(typ);
-    const n8* p = größe > 0 ? vm_bereich(mem, mem_größe, adr, (n64)größe) : NULL;
+    const n8* p = größe > 0 ? vm_bereich(mem, mem_größe, bereiche, adr, (n64)größe) : NULL;
     if (p == NULL)
     {
         return false;
@@ -383,10 +439,10 @@ vm_speicher_lesen(n8* mem, n64 mem_größe, n64 adr, SPF_ir_typ_e typ, SPF_vm_we
 }
 
 static w32
-vm_speicher_schreiben(n8* mem, n64 mem_größe, n64 adr, SPF_ir_typ_e typ, SPF_vm_wert_t wert)
+vm_speicher_schreiben(n8* mem, n64 mem_größe, const SPF_vm_bereiche_t* bereiche, n64 adr, SPF_ir_typ_e typ, SPF_vm_wert_t wert)
 {
     g64 größe = spf_ir_typ_byte_größe(typ);
-    n8* p = größe > 0 ? vm_bereich(mem, mem_größe, adr, (n64)größe) : NULL;
+    n8* p = größe > 0 ? vm_bereich(mem, mem_größe, bereiche, adr, (n64)größe) : NULL;
     if (p == NULL)
     {
         return false;
@@ -452,9 +508,9 @@ vm_speicher_schreiben(n8* mem, n64 mem_größe, n64 adr, SPF_ir_typ_e typ, SPF_v
 
 // Bytes und Länge des Text-Verbunds an `adr`; `unwahr`, wenn er oder seine Bytes außerhalb liegen
 static w32
-vm_text_lesen(n8* mem, n64 mem_größe, n64 adr, const char** daten, n64* länge)
+vm_text_lesen(n8* mem, n64 mem_größe, const SPF_vm_bereiche_t* bereiche, n64 adr, const char** daten, n64* länge)
 {
-    const n8* verbund = vm_bereich(mem, mem_größe, adr, 16);
+    const n8* verbund = vm_bereich(mem, mem_größe, bereiche, adr, 16);
     if (verbund == NULL)
     {
         return false;
@@ -467,7 +523,7 @@ vm_text_lesen(n8* mem, n64 mem_größe, n64 adr, const char** daten, n64* länge
     {
         return true;
     }
-    const n8* bytes = vm_bereich(mem, mem_größe, werte[0], werte[1]);
+    const n8* bytes = vm_bereich(mem, mem_größe, bereiche, werte[0], werte[1]);
     *daten = (const char*)bytes;
     return bytes != NULL;
 }
@@ -503,11 +559,11 @@ vm_mathe(SPF_mathe_e funktion, d64 x, d64 y)
 // Atomare Operation auf einer 32- oder 64-Bit-Ganzzahl; `alt` erhält den vorherigen Wert
 static w32
 vm_atomar(
-    n8* mem, n64 mem_größe, SPF_ir_op_e op, SPF_ir_typ_e typ, n64 adr,
+    n8* mem, n64 mem_größe, const SPF_vm_bereiche_t* bereiche, SPF_ir_op_e op, SPF_ir_typ_e typ, n64 adr,
     SPF_vm_wert_t wert, SPF_vm_wert_t neu, SPF_vm_wert_t* alt)
 {
     g64 größe = spf_ir_typ_byte_größe(typ);
-    n8* p = (größe == 4 || größe == 8) ? vm_bereich(mem, mem_größe, adr, (n64)größe) : NULL;
+    n8* p = (größe == 4 || größe == 8) ? vm_bereich(mem, mem_größe, bereiche, adr, (n64)größe) : NULL;
     if (p == NULL || ((uintptr_t)p % (uintptr_t)größe) != 0)
     {
         return false;
@@ -1029,6 +1085,7 @@ struct vm_rückruf_kontext_t
     n64* schritte_zgr;
     SPF_backend_optionen_t* opt;
     SPF_vm_faden_t* faden;
+    SPF_vm_bereiche_t* bereiche;
     n64 umgebung_adr;
     vm_rückruf_kontext_t* vorheriger;
 };
@@ -1039,7 +1096,8 @@ static SPF_backend_ergebnis_t vm_routine_ausführen_kern(
     BIS_speicher_t* speicher, SPF_vm_programm_t* prog, g32 start_routine_id, n8* mem, n64 mem_größe,
     n64* sp_zgr, n64 standard_umgebung_adr, SPF_vm_wert_t* reg_stapel, SPF_vm_rahmen_t* rahmen_stapel,
     n64 max_schritte, n64* schritte_zgr, SPF_backend_optionen_t* opt,
-    SPF_vm_faden_t* faden, const SPF_vm_wert_t* argumente, g32 argument_anzahl, g32 reg_kapazität, g32 rahmen_kapazität);
+    SPF_vm_faden_t* faden, SPF_vm_bereiche_t* bereiche, const SPF_vm_wert_t* argumente, g32 argument_anzahl,
+    g32 reg_kapazität, g32 rahmen_kapazität);
 
 // Ein Fehler im Callback kann nicht durch die C-Rahmen zurück: das Programm endet mit der Meldung
 static void
@@ -1106,7 +1164,7 @@ vm_rückruf_innen(void* prog_v, g32 routine_id, SPF_fremd_rückruf_args_t* a)
     opt.ergebnis_bytes = 0;
     SPF_backend_ergebnis_t erg = vm_routine_ausführen_kern(
         k->speicher, prog, routine_id, k->mem, k->mem_größe, k->sp_zgr, k->umgebung_adr,
-        k->reg_stapel, k->rahmen_stapel, k->max_schritte, k->schritte_zgr, &opt, k->faden,
+        k->reg_stapel, k->rahmen_stapel, k->max_schritte, k->schritte_zgr, &opt, k->faden, k->bereiche,
         werte, anzahl, k->reg_kapazität, k->rahmen_kapazität);
     if (!erg.erfolgreich)
     {
@@ -1157,11 +1215,91 @@ vm_sicht_text_lesen(SPF_vm_sicht_t* sicht, n64 wert)
     n64 länge = 0;
     // Wie in vm_routine_ausführen_kern: mit fremdem Code liegen Texte auch außerhalb des VM-Speichers
     n64 grenze = v->kontext.opt->fremd != NULL ? SPF_VM_OHNE_GRENZE : v->kontext.mem_größe;
-    if (!vm_text_lesen(v->kontext.mem, grenze, wert, &daten, &länge) || länge == 0 || länge > 0x7FFFFFFF)
+    if (!vm_text_lesen(v->kontext.mem, grenze, v->kontext.bereiche, wert, &daten, &länge) || länge == 0 || länge > 0x7FFFFFFF)
     {
         return bis_text("");
     }
     return (BIS_text_t){ .daten = (char*)daten, .größe = (g32)länge, .länge = (g32)länge };
+}
+
+static w32
+vm_sicht_bereich_anfordern(
+    SPF_vm_sicht_t* sicht, n64 eigentümer, n64 größe, n64 ausrichtung, n8** host_zgr, n64* vm_adr)
+{
+    vm_sicht_t* v = sicht->vm;
+    SPF_vm_bereiche_t* bereiche = v->kontext.bereiche;
+    if (bereiche == NULL)
+    {
+        return false;
+    }
+    if (ausrichtung < 1)
+    {
+        ausrichtung = 1;
+    }
+    if (größe == 0)
+    {
+        größe = 1;
+    }
+    // Im letzten aktiven Block dieser Werkbank Platz suchen
+    for (n64 i = bis_sf_anzahl(&bereiche->blöcke); i > 0; --i)
+    {
+        SPF_vm_bereich_t* b = bis_sf_element(&bereiche->blöcke, i - 1);
+        if (b->aktiv && b->eigentümer == eigentümer)
+        {
+            n64 start = vm_ausrichten(b->benutzt, ausrichtung);
+            if (start + größe <= b->größe)
+            {
+                b->benutzt = start + größe;
+                *host_zgr = b->daten + start;
+                *vm_adr = (n64)(uintptr_t)(b->daten + start);
+                return true;
+            }
+            break;
+        }
+    }
+    n64 block_größe = größe + ausrichtung;
+    if (block_größe < 65536ULL)
+    {
+        block_größe = 65536ULL;
+    }
+    n8* roh = (n8*)bereiche->speicher->Anfordern(bereiche->speicher, (g64)(block_größe + 16));
+    if (roh == NULL)
+    {
+        return false;
+    }
+    n8* daten = roh + (16 - (uintptr_t)roh % 16) % 16;
+    memset(daten, 0, (size_t)block_größe);
+    SPF_vm_bereich_t neu = {
+        .daten = daten,
+        .größe = block_größe,
+        .benutzt = größe,
+        .eigentümer = eigentümer,
+        .aktiv = true,
+    };
+    bis_sf_hinzufügen(bereiche->speicher, &bereiche->blöcke, neu);
+    *host_zgr = daten;
+    *vm_adr = (n64)(uintptr_t)daten;
+    return true;
+}
+
+static void
+vm_sicht_bereich_freigeben(SPF_vm_sicht_t* sicht, n64 eigentümer)
+{
+    vm_sicht_t* v = sicht->vm;
+    SPF_vm_bereiche_t* bereiche = v->kontext.bereiche;
+    if (bereiche == NULL)
+    {
+        return;
+    }
+    for (n64 i = 0; i < bis_sf_anzahl(&bereiche->blöcke); ++i)
+    {
+        SPF_vm_bereich_t* b = bis_sf_element(&bereiche->blöcke, i);
+        if (b->eigentümer == eigentümer && b->aktiv)
+        {
+            b->aktiv = false;
+            bereiche->hat_zerstörte = true;
+        }
+    }
 }
 
 // Legt Verbund und Bytes im Textbereich ab: { daten; länge; Bytes; 0 }, gleiche Texte nur einmal
@@ -1238,7 +1376,7 @@ vm_sicht_rufen(
     opt.ergebnis_bytes = 0;
     SPF_backend_ergebnis_t erg = vm_routine_ausführen_kern(
         k->speicher, k->prog, (g32)id, k->mem, k->mem_größe, k->sp_zgr, k->umgebung_adr,
-        k->reg_stapel, k->rahmen_stapel, k->max_schritte, k->schritte_zgr, &opt, k->faden,
+        k->reg_stapel, k->rahmen_stapel, k->max_schritte, k->schritte_zgr, &opt, k->faden, k->bereiche,
         werte, anzahl < 2 ? anzahl : 2, k->reg_kapazität, k->rahmen_kapazität);
     if (!erg.erfolgreich)
     {
@@ -1592,6 +1730,7 @@ vm_routine_ausführen_kern(
     n64* schritte_zgr,
     SPF_backend_optionen_t* opt,
     SPF_vm_faden_t* faden,
+    SPF_vm_bereiche_t* bereiche,
     const SPF_vm_wert_t* argumente,
     g32 argument_anzahl,
     g32 reg_kapazität,
@@ -2033,7 +2172,7 @@ vm_routine_ausführen_kern(
 
             case SPF_IR_OP_LADEN:
             {
-                if (!vm_speicher_lesen(mem, prüf_größe, regs[bef->a].n, bef->typ, &regs[bef->ziel]))
+                if (!vm_speicher_lesen(mem, prüf_größe, bereiche, regs[bef->a].n, bef->typ, &regs[bef->ziel]))
                 {
                     erg.erfolgreich = false;
                     erg.schritte_ausgeführt = *schritte_zgr;
@@ -2044,7 +2183,7 @@ vm_routine_ausführen_kern(
 
             case SPF_IR_OP_SPEICHERN:
             {
-                if (!vm_speicher_schreiben(mem, prüf_größe, regs[bef->a].n, bef->typ, regs[bef->b]))
+                if (!vm_speicher_schreiben(mem, prüf_größe, bereiche, regs[bef->a].n, bef->typ, regs[bef->b]))
                 {
                     erg.erfolgreich = false;
                     erg.schritte_ausgeführt = *schritte_zgr;
@@ -2060,8 +2199,8 @@ vm_routine_ausführen_kern(
                 const char* nachricht = NULL;
                 n64 stufe_länge = 0;
                 n64 nachricht_länge = 0;
-                if (!vm_text_lesen(mem, prüf_größe, regs[bef->a].n, &stufe, &stufe_länge) ||
-                    !vm_text_lesen(mem, prüf_größe, regs[bef->b].n, &nachricht, &nachricht_länge))
+                if (!vm_text_lesen(mem, prüf_größe, bereiche, regs[bef->a].n, &stufe, &stufe_länge) ||
+                    !vm_text_lesen(mem, prüf_größe, bereiche, regs[bef->b].n, &nachricht, &nachricht_länge))
                 {
                     erg.erfolgreich = false;
                     erg.schritte_ausgeführt = *schritte_zgr;
@@ -2127,7 +2266,7 @@ vm_routine_ausführen_kern(
                         .reg_kapazität = reg_kapazität - nächster_reg_platz,
                         .rahmen_kapazität = rahmen_kapazität - (tiefe + 1),
                         .max_schritte = max_schritte, .schritte_zgr = schritte_zgr, .opt = opt, .faden = faden,
-                        .umgebung_adr = rahmen->umgebung_adr,
+                        .bereiche = bereiche, .umgebung_adr = rahmen->umgebung_adr,
                     },
                     .text_ende = text_ende,
                     .text_grenze = prog->globale_bytes + SPF_VM_TEXTBEREICH_GRÖSSE,
@@ -2136,8 +2275,11 @@ vm_routine_ausführen_kern(
                 v.tabellen_speicher = &tabellen_speicher;
                 SPF_vm_sicht_t sicht = {
                     .vm = &v,
+                    .selbst_schema = prog->modul != NULL ? prog->modul->selbst_schema : NULL,
                     .TextLesen = vm_sicht_text_lesen,
                     .TextAnlegen = vm_sicht_text_anlegen,
+                    .BereichAnfordern = vm_sicht_bereich_anfordern,
+                    .BereichFreigeben = vm_sicht_bereich_freigeben,
                     .Rufen = vm_sicht_rufen,
                 };
                 n64 ergebnis = 0;
@@ -2203,7 +2345,7 @@ vm_routine_ausführen_kern(
                     neu = regs[bis_sf_wert(&prog->aufruf_argumente, (n64)bef->arg_start)];
                 }
                 SPF_vm_wert_t alt = {0};
-                if (!vm_atomar(mem, prüf_größe, bef->op, bef->typ, regs[bef->a].n,
+                if (!vm_atomar(mem, prüf_größe, bereiche, bef->op, bef->typ, regs[bef->a].n,
                         bef->op == SPF_IR_OP_ATOMAR_LADEN ? alt : regs[bef->b], neu, &alt))
                 {
                     erg.erfolgreich = false;
@@ -2220,7 +2362,7 @@ vm_routine_ausführen_kern(
             case SPF_IR_OP_NULLEN:
             {
                 n64 größe = bef->imm_ganz > 0 ? (n64)bef->imm_ganz : 0;
-                n8* ziel_p = vm_bereich(mem, prüf_größe, regs[bef->a].n, größe);
+                n8* ziel_p = vm_bereich(mem, prüf_größe, bereiche, regs[bef->a].n, größe);
                 if (größe > 0 && ziel_p == NULL)
                 {
                     erg.erfolgreich = false;
@@ -2239,8 +2381,8 @@ vm_routine_ausführen_kern(
                 n64 ziel_adr = regs[bef->a].n;
                 n64 quell_adr = regs[bef->b].n;
                 n64 größe = bef->imm_ganz > 0 ? (n64)bef->imm_ganz : 0;
-                n8* ziel_p = vm_bereich(mem, prüf_größe, ziel_adr, größe);
-                n8* quell_p = vm_bereich(mem, prüf_größe, quell_adr, größe);
+                n8* ziel_p = vm_bereich(mem, prüf_größe, bereiche, ziel_adr, größe);
+                n8* quell_p = vm_bereich(mem, prüf_größe, bereiche, quell_adr, größe);
                 if (größe > 0 && (ziel_p == NULL || quell_p == NULL))
                 {
                     erg.erfolgreich = false;
@@ -2262,8 +2404,8 @@ vm_routine_ausführen_kern(
                 n64 größe = regs[anz_reg].n;
                 if (größe > 0)
                 {
-                    n8* ziel_p = vm_bereich(mem, prüf_größe, ziel_adr, größe);
-                    n8* quell_p = vm_bereich(mem, prüf_größe, quell_adr, größe);
+                    n8* ziel_p = vm_bereich(mem, prüf_größe, bereiche, ziel_adr, größe);
+                    n8* quell_p = vm_bereich(mem, prüf_größe, bereiche, quell_adr, größe);
                     if (ziel_p == NULL || quell_p == NULL)
                     {
                         erg.erfolgreich = false;
@@ -2283,7 +2425,7 @@ vm_routine_ausführen_kern(
                 n64 größe = regs[anz_reg].n;
                 if (größe > 0)
                 {
-                    n8* ziel_p = vm_bereich(mem, prüf_größe, ziel_adr, größe);
+                    n8* ziel_p = vm_bereich(mem, prüf_größe, bereiche, ziel_adr, größe);
                     if (ziel_p == NULL)
                     {
                         erg.erfolgreich = false;
@@ -2302,7 +2444,7 @@ vm_routine_ausführen_kern(
                 n64 anzahl = länge < platz ? länge : platz;
                 if (anzahl > 0)
                 {
-                    n8* ziel_p = vm_bereich(mem, prüf_größe, regs[bef->a].n, anzahl);
+                    n8* ziel_p = vm_bereich(mem, prüf_größe, bereiche, regs[bef->a].n, anzahl);
                     if (ziel_p == NULL)
                     {
                         erg.erfolgreich = false;
@@ -2331,8 +2473,8 @@ vm_routine_ausführen_kern(
                 g64 vgl_erg = 0;
                 if (größe > 0)
                 {
-                    n8* a_p = vm_bereich(mem, prüf_größe, a_adr, größe);
-                    n8* b_p = vm_bereich(mem, prüf_größe, b_adr, größe);
+                    n8* a_p = vm_bereich(mem, prüf_größe, bereiche, a_adr, größe);
+                    n8* b_p = vm_bereich(mem, prüf_größe, bereiche, b_adr, größe);
                     if (a_p == NULL || b_p == NULL)
                     {
                         erg.erfolgreich = false;
@@ -2351,8 +2493,8 @@ vm_routine_ausführen_kern(
                 const char* a_daten = NULL;
                 const char* b_daten = NULL;
                 n64 a_länge = 0, b_länge = 0;
-                if (!vm_text_lesen(mem, prüf_größe, regs[bef->a].n, &a_daten, &a_länge) ||
-                    !vm_text_lesen(mem, prüf_größe, regs[bef->b].n, &b_daten, &b_länge))
+                if (!vm_text_lesen(mem, prüf_größe, bereiche, regs[bef->a].n, &a_daten, &a_länge) ||
+                    !vm_text_lesen(mem, prüf_größe, bereiche, regs[bef->b].n, &b_daten, &b_länge))
                 {
                     erg.erfolgreich = false;
                     erg.schritte_ausgeführt = *schritte_zgr;
@@ -2381,7 +2523,7 @@ vm_routine_ausführen_kern(
                 {
                     const char* daten = NULL;
                     n64 länge = 0;
-                    if (vm_text_lesen(mem, prüf_größe, regs[bef->a].n, &daten, &länge) && länge > 0)
+                    if (vm_text_lesen(mem, prüf_größe, bereiche, regs[bef->a].n, &daten, &länge) && länge > 0)
                     {
                         vm_ausgabe_schreiben_faden(speicher, opt, faden, daten, (size_t)länge);
                     }
@@ -2390,7 +2532,7 @@ vm_routine_ausführen_kern(
                 if (bef->imm_ganz == SYN_AUSGABE_DEZIMAL_BYTES)
                 {
                     n64 adr = regs[bef->a].n;
-                    n8* zahl_p = vm_bereich(mem, prüf_größe, adr, 32 + 512);
+                    n8* zahl_p = vm_bereich(mem, prüf_größe, bereiche, adr, 32 + 512);
                     if (zahl_p == NULL)
                     {
                         erg.erfolgreich = false;
@@ -2406,13 +2548,13 @@ vm_routine_ausführen_kern(
                     vm_lauf_ausgabe_sperren(faden);
                     n64 sicht = regs[bef->a].n;
                     n64 daten = 0, länge = 0;
-                    const n8* sicht_p = vm_bereich(mem, prüf_größe, sicht, 16);
+                    const n8* sicht_p = vm_bereich(mem, prüf_größe, bereiche, sicht, 16);
                     if (sicht_p != NULL)
                     {
                         memcpy(&daten, sicht_p, 8);
                         memcpy(&länge, sicht_p + 8, 8);
                     }
-                    const n8* daten_p = länge > 0 ? vm_bereich(mem, prüf_größe, daten, länge) : NULL;
+                    const n8* daten_p = länge > 0 ? vm_bereich(mem, prüf_größe, bereiche, daten, länge) : NULL;
                     if (länge > 0 && daten_p == NULL)
                     {
                         erg.erfolgreich = false;
@@ -2433,7 +2575,7 @@ vm_routine_ausführen_kern(
                 const char* text_daten = NULL;
                 n64 text_länge = 0;
                 if (bef->typ == SPF_IR_TYP_TEXT &&
-                    !vm_text_lesen(mem, prüf_größe, regs[bef->a].n, &text_daten, &text_länge))
+                    !vm_text_lesen(mem, prüf_größe, bereiche, regs[bef->a].n, &text_daten, &text_länge))
                 {
                     erg.erfolgreich = false;
                     erg.schritte_ausgeführt = *schritte_zgr;
@@ -2524,7 +2666,7 @@ vm_routine_ausführen_kern(
                         .reg_kapazität = reg_kapazität - nächster_reg_platz,
                         .rahmen_kapazität = rahmen_kapazität - (tiefe + 1),
                         .max_schritte = max_schritte, .schritte_zgr = schritte_zgr, .opt = opt, .faden = faden,
-                        .umgebung_adr = rahmen->umgebung_adr, .vorheriger = vm_rückruf_kontext,
+                        .bereiche = bereiche, .umgebung_adr = rahmen->umgebung_adr, .vorheriger = vm_rückruf_kontext,
                     };
                     vm_rückruf_kontext = &kontext;
                     w32 gelungen = vm_fremd_ausführen(prog, ziel_r, bef, regs, opt, &ergebnis, &meldung, faden);
@@ -2626,7 +2768,7 @@ vm_routine_ausführen_kern(
                 const char* meldung = NULL;
                 n64 meldung_länge = 0;
                 if (bef->a != SPF_IR_WERT_UNGÜLTIG &&
-                    vm_text_lesen(mem, prüf_größe, regs[bef->a].n, &meldung, &meldung_länge) &&
+                    vm_text_lesen(mem, prüf_größe, bereiche, regs[bef->a].n, &meldung, &meldung_länge) &&
                     meldung_länge < 0x10000)
                 {
                     // Eigene Kopie: die Bytes leben nur so lange wie der Lauf
@@ -2701,7 +2843,7 @@ vm_routine_ausführen_kern(
                     erg.rückgabe_dezimal = ret_wert.d;
                     if (opt->ergebnis_bytes > 0 && start_routine_id != prog->init_routine_id)
                     {
-                        const n8* ergebnis_p = vm_bereich(mem, mem_größe, ret_wert.n, opt->ergebnis_bytes);
+                        const n8* ergebnis_p = vm_bereich(mem, mem_größe, bereiche, ret_wert.n, opt->ergebnis_bytes);
                         if (ergebnis_p == NULL)
                         {
                             erg.erfolgreich = false;
@@ -2901,23 +3043,29 @@ spf_vm_ausführen(
         return vm_lauf_ausführen(lauf, start_id, sp, standard_umg);
     }
 
+    SPF_vm_bereiche_t bereiche_speicher = { .speicher = speicher };
+    bis_sf_init(&bereiche_speicher.blöcke);
+    SPF_vm_bereiche_t* bereiche = text_bereich > 0 ? &bereiche_speicher : NULL;
+
     // Globale Initialisierungen (__init) vor der Startroutine ausfuehren
     if (prog->init_routine_id != SPF_IR_ROUTINE_UNGÜLTIG && prog->init_routine_id != start_id)
     {
-        SPF_backend_ergebnis_t init_erg = vm_routine_ausführen_intern(
+        SPF_backend_ergebnis_t init_erg = vm_routine_ausführen_kern(
             speicher, prog, prog->init_routine_id,
             mem, mem_größe, &sp, standard_umg, reg_stapel, rahmen_stapel,
-            max_schritte, &schritte, &optionen, NULL, NULL);
+            max_schritte, &schritte, &optionen, NULL, bereiche, NULL, 0,
+            SPF_VM_REGISTER_STAPEL_GRÖSSE, SPF_VM_MAX_AUFRUF_TIEFE);
         if (!init_erg.erfolgreich)
         {
             return init_erg;
         }
     }
 
-    return vm_routine_ausführen_intern(
+    return vm_routine_ausführen_kern(
         speicher, prog, start_id,
         mem, mem_größe, &sp, standard_umg, reg_stapel, rahmen_stapel,
-        max_schritte, &schritte, &optionen, NULL, NULL);
+        max_schritte, &schritte, &optionen, NULL, bereiche, NULL, 0,
+        SPF_VM_REGISTER_STAPEL_GRÖSSE, SPF_VM_MAX_AUFRUF_TIEFE);
 }
 
 // Startet eine Routine mit höchstens einem Argument (Fadenroutinen, Hauptroutine) auf frischem Stand
@@ -2940,7 +3088,7 @@ vm_routine_ausführen_intern(
 {
     return vm_routine_ausführen_kern(
         speicher, prog, start_routine_id, mem, mem_größe, sp_zgr, standard_umgebung_adr, reg_stapel,
-        rahmen_stapel, max_schritte, schritte_zgr, opt, faden, argument, argument != NULL ? 1 : 0,
+        rahmen_stapel, max_schritte, schritte_zgr, opt, faden, NULL, argument, argument != NULL ? 1 : 0,
         SPF_VM_REGISTER_STAPEL_GRÖSSE, SPF_VM_MAX_AUFRUF_TIEFE);
 }
 

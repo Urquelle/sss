@@ -1,0 +1,175 @@
+## Beispielprogramm: Werkbank-Generator über `#marke` und `SpeiseEin` (k/workbench.md, Abschnitt 4.2)
+## Aufruf aus dem Projektverzeichnis:  e/sss d/beispiel_werkbank_generator.sss
+##
+## Das Bauskript legt ein Zielprogramm per `FügeQuelltextHinzu` an, beobachtet jede
+## `Deklaration(*Selbst/Symbol)` nach der Semantik und erzeugt für jede mit `#marke json`
+## versehene Schablone eine Methode `AlsJson(*ego; aus | *Textwirt)` über `bank/SpeiseEin`.
+
+#lade "std/ersteller.sss"
+#lade "std/text.sss"
+#lade "std/ea.sss"
+
+Selbst || #import "std/selbst.sss".
+
+HatMarke || (sym | *Selbst/Symbol; gesucht | Text) -> Bool
+{
+    für m | sym/marken
+    {
+        wenn m == gesucht { ergo wahr. }
+    }
+    ergo unwahr.
+}
+
+Zustand || schablone
+{
+    bank      | *Werkbank.
+    erzeugt   | G32.
+    punkt_sym | Option[*Selbst/Symbol].
+}
+
+##* Erzeugt `impl <Typ> { AlsJson || (*ego; aus | *Textwirt) { … } }` aus den Feldern von `sym`
+SerialisiererErzeugen || (sym | *Selbst/Symbol; felder | []Selbst/Feldangabe; aus | *Textwirt)
+{
+    f0 |= aus/FormatiereIn(»impl {}\n{{\n    AlsJson || (*ego; aus | *Textwirt)\n    {{\n        aus/AnhängenText("{{").\n«; sym/name).
+    für i | 0..felder/länge
+    {
+        feld |= felder[i].
+        wenn i > 0
+        {
+            aus/AnhängenText(»        aus/AnhängenText(", ").\n«).
+        }
+        f1 |= aus/FormatiereIn(»        aus/AnhängenText("\\"{}\\": ").\n«; feld/name).
+        weiche feld/typ/art
+        {
+            /Ganzzahl { .. } ∨ /Dezimalzahl =>
+            {
+                f2 |= aus/FormatiereIn(»        f_{} |= aus/FormatiereIn("{{}}"; ego/{}).\n«; i; feld/name).
+            }
+            /Wahrheitswert =>
+            {
+                f2 |= aus/FormatiereIn(
+                    »        wenn ego/{} {{ aus/AnhängenText("true"). }} sonst {{ aus/AnhängenText("false"). }}\n«;
+                    feld/name).
+            }
+            /Text =>
+            {
+                f2 |= aus/FormatiereIn(
+                    »        aus/AnhängenText("\\"").\n        aus/AnhängenText(ego/{}).\n        aus/AnhängenText("\\"").\n«;
+                    feld/name).
+            }
+            /Schablone(*) =>
+            {
+                wenn HatMarke(feld/typ; »json«)
+                {
+                    f2 |= aus/FormatiereIn(»        ego/{}/AlsJson(aus).\n«; feld/name).
+                }
+            }
+            sonst => { }
+        }
+    }
+    aus/AnhängenText(»        aus/AnhängenText("}").\n    }\n}\n«).
+}
+
+Behandle || (z | *Zustand; e | Ereignis) -> Antwort
+{
+    weiche e
+    {
+        /Deklaration(d) =>
+        {
+            sym |= d/symbol.
+            wenn sym/name == »Punkt« { z/punkt_sym = /Etwas(sym). }
+            wenn HatMarke(sym; »json«)
+            {
+                weiche sym/art
+                {
+                    /Schablone(felder) =>
+                    {
+                        quell | Textwirt.
+                        final quell/Freigeben().
+                        SerialisiererErzeugen(sym; felder; &quell).
+
+                        name | Textwirt.
+                        final name/Freigeben().
+                        fn |= name/FormatiereIn(»{}_json.sss«; sym/name).
+
+                        z/bank/SpeiseEin(name/AlsText(); quell/AlsText()).
+                        z/erzeugt += 1.
+                    }
+                    sonst => { }
+                }
+            }
+        }
+        sonst => { }
+    }
+    ergo /Weiter.
+}
+
+ZIEL_QUELLTEXT || »
+#lade "std/text.sss"
+#lade "std/ea.sss"
+
+#marke json
+Punkt || schablone
+{
+    x | G32.
+    y | G32.
+}
+
+#marke json
+Person || schablone
+{
+    name  | Text.
+    alter | G32.
+    aktiv | Bool.
+    ort   | Punkt.
+}
+
+Ausführen || () -> G32
+{
+    p | Person = { /name = "Ada"; /alter = 36; /aktiv = wahr; /ort = { /x = 3; /y = 4 } }.
+    aus | Textwirt.
+    final aus/Freigeben().
+    p/AlsJson(&aus).
+    ergebnis |= aus/AlsText().
+    AusgabeZeile("{}"; ergebnis).
+    annahme(ergebnis == "{\\"name\\": \\"Ada\\", \\"alter\\": 36, \\"aktiv\\": true, \\"ort\\": {\\"x\\": 3, \\"y\\": 4}}").
+    ergo 0.
+}
+«.
+
+Ausführen || () -> G32
+{
+    bank |= NeueWerkbank(»json_generator«).
+    final bank/Zerstöre().
+    bank/FügeQuelltextHinzu(»modell.sss«; ZIEL_QUELLTEXT).
+
+    z | Zustand = { /bank = &bank; /erzeugt = 0; /punkt_sym = /Nichts }.
+    bank/Abonniere(Behandle; &z).
+
+    erfolg |= bank/Baue().
+    annahme(erfolg).
+    annahme(z/erzeugt == 2).
+
+    ## Nach »Baue« leben Symbole und Abfragen weiter bis »Zerstöre«:
+    ## gleiches Symbol, gleicher Zeiger, und die eingespeiste Methode ist sichtbar.
+    gefunden | Bool = unwahr.
+    für sym | bank/Deklarationen()
+    {
+        wenn sym/name == »Punkt«
+        {
+            weiche z/punkt_sym
+            {
+                /Etwas(vorher) => { annahme(sym == vorher). }
+                /Nichts => { annahme(unwahr). }
+            }
+            annahme(sym/methoden/länge == 1).
+            annahme(sym/methoden[0]/name == »AlsJson«).
+            gefunden = wahr.
+        }
+    }
+    annahme(gefunden).
+    module |= bank/Module().
+    annahme(module/länge >= 1).
+
+    ergo 0.
+}

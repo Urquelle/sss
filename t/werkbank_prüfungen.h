@@ -23,5 +23,7 @@ Prüfung_Ergebnis werkbank_prüfer_exe_prüfen(BIS_betriebssystem_t* bs);
 Prüfung_Ergebnis werkbank_prüfer_antworten_prüfen(BIS_betriebssystem_t* bs);
 Prüfung_Ergebnis werkbank_prüfer_grenzen_prüfen(BIS_betriebssystem_t* bs);
 Prüfung_Ergebnis werkbank_prüfer_statistik_prüfen(BIS_betriebssystem_t* bs);
+Prüfung_Ergebnis werkbank_prüfer_deklarationen_prüfen(BIS_betriebssystem_t* bs);
+Prüfung_Ergebnis werkbank_prüfer_einspeisen_prüfen(BIS_betriebssystem_t* bs);
 
 #endif

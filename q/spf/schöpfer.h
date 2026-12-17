@@ -56,6 +56,9 @@ struct SPF_schöpfer_t
     void* datei_leser_kontext;
     n64 routine_innen_ns; // Semantik: Zeit der in einer Routine geprüften anderen Routinen (Ereignisse)
     n64 empfänger_ns;     // Zeit, die Ereignis-Empfänger bisher gebraucht haben
+    SYN_asb_t* stamm_asb; // unveränderter ASB über mehrere Einspeisungsrunden (Werkbank 2b)
+    BIS_text_t semantik_quelle; // Dateiname für PhaseBegonnen/Beendet(/Semantik) in Folge-Runden
+    BIS_tabelle_t* geprüfte_routinen; // Schlüssel bereits gemeldeter RoutineGeprüft-Ereignisse
 };
 
 SPF_schöpfer_t spf_schöpfer(BIS_speicher_t* pspeicher, BIS_speicher_t* fspeicher, BIS_betriebssystem_t bs);

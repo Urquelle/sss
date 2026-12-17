@@ -908,7 +908,6 @@ sem_globale_mit_registrieren(BIS_speicher_t* speicher, SEM_t* semantik);
 static void
 sem_einbettung_alle_methoden_prüfen(BIS_speicher_t* speicher, SEM_t* semantik);
 
-static void sem_vorspann_registrieren(SPF_schöpfer_t* schöpfer, SEM_zone_t* system);
 static void sem_konstante_registrieren(
     BIS_speicher_t* speicher, SEM_t* semantik, SEM_zone_t* zone, SYN_knoten_t* dekl_knoten);
 static void sem_konstanten_registrieren(BIS_speicher_t* speicher, SEM_t* semantik);
@@ -916,10 +915,146 @@ static void sem_fremd_prüfen(BIS_speicher_t* speicher, SEM_t* semantik);
 static w32 sem_datentyp_ist_rückruf(const SEM_datentyp_t* dt);
 static void sem_export_prüfen(BIS_speicher_t* speicher, SEM_t* semantik);
 
+// Meldet nach der Semantik jede Deklaration auf oberster Ebene und jede Methode (Werkbank 2b)
+static void
+sem_deklarationen_melden(SPF_schöpfer_t* schöpfer, SEM_t* semantik)
+{
+    if (!spf_schöpfer_hat_empfänger(schöpfer) || semantik == NULL || semantik->asb == NULL)
+    {
+        return;
+    }
+
+    for (g32 i = 0; i < bis_feld_anzahl(semantik->asb->anweisungen); ++i)
+    {
+        SYN_knoten_t* anw = bis_feld_zgr_element(semantik->asb->anweisungen, i);
+        if (anw == NULL || anw->art != AST_KNOTEN_ANWEISUNG_DEKLARATION)
+        {
+            continue;
+        }
+        SYN_knoten_t* k = anw->anweisung->deklaration.deklaration;
+        if (k == NULL || (k->art != AST_KNOTEN_DEKLARATION_SCHABLONE &&
+            k->art != AST_KNOTEN_DEKLARATION_VEREINIGUNG &&
+            k->art != AST_KNOTEN_DEKLARATION_VARIANTE &&
+            k->art != AST_KNOTEN_DEKLARATION_VERTRAG &&
+            k->art != AST_KNOTEN_DEKLARATION_ROUTINE))
+        {
+            continue;
+        }
+        SYN_knoten_t* r = k->art == AST_KNOTEN_DEKLARATION_ROUTINE ? k->deklaration->routine.ausdruck : NULL;
+        if (r != NULL && r->ausdruck != NULL && r->ausdruck->routine.eingebaut != SYN_EINGEBAUT_KEINE)
+        {
+            continue;
+        }
+        SEM_symbol_t* sym = k->deklaration->symbol;
+        BIS_text_t name = bis_text("");
+        if (bis_feld_anzahl(k->deklaration->namen) > 0)
+        {
+            SYN_knoten_t* nk = bis_feld_zgr_element(k->deklaration->namen, 0);
+            if (nk != NULL && nk->ausdruck != NULL)
+            {
+                name = SynAusdr_Text(nk).wert;
+            }
+        }
+        if (sym == NULL && name.größe > 0)
+        {
+            sym = spf_sem_zone_symbol_suchen(semantik->global, name, false);
+        }
+        if (sym == NULL || sym->datentyp == NULL)
+        {
+            continue;
+        }
+        g32 zeile = 0;
+        if (k->spanne.von.text.daten != NULL && k->spanne.von.text.größe > 0)
+        {
+            zeile = spf_quelle_position_aus_text(k->spanne.von.text, k->spanne.von.versatz).zeile;
+        }
+        w32 generisch = sym->datentyp->ist_generisch_vorlage ||
+            bis_feld_anzahl(k->deklaration->generik_parameter) > 0;
+        SPF_ereignis_t ev = {
+            .art = SPF_EREIGNIS_ART_DEKLARATION,
+            .quelle = k->spanne.von.quelldatei,
+            .deklaration = {
+                .semantik = semantik,
+                .datentyp = sym->datentyp,
+                .symbol = sym,
+                .knoten = k,
+                .name = name.größe > 0 ? name : sym->name,
+                .zeile = zeile,
+                .generisch = generisch,
+                .ist_methode = false,
+            },
+        };
+        if (spf_schöpfer_ereignis_melden(schöpfer, &ev) == SPF_EREIGNIS_ANTWORT_ABBRECHEN ||
+            spf_schöpfer_ist_abgebrochen(schöpfer))
+        {
+            return;
+        }
+    }
+
+    for (n64 i = 0; i < bis_sf_anzahl(&semantik->impls); ++i)
+    {
+        SEM_impl_eintrag_t* imp = bis_sf_element(&semantik->impls, i);
+        if (imp->verworfen || imp->ist_generisch_vorlage || imp->ziel_typ == NULL)
+        {
+            continue;
+        }
+        for (n64 m = 0; m < bis_sf_anzahl(&imp->methoden); ++m)
+        {
+            SEM_impl_methode_t* me = bis_sf_element(&imp->methoden, m);
+            SYN_knoten_t* k = me->deklaration;
+            SEM_symbol_t* sym = me->symbol;
+            if (k == NULL && sym == NULL)
+            {
+                continue;
+            }
+            SYN_knoten_t* r = k != NULL && k->art == AST_KNOTEN_DEKLARATION_ROUTINE
+                ? k->deklaration->routine.ausdruck : NULL;
+            if (r != NULL && r->ausdruck != NULL && r->ausdruck->routine.eingebaut != SYN_EINGEBAUT_KEINE)
+            {
+                continue;
+            }
+            g32 zeile = 0;
+            BIS_text_t datei = bis_text("");
+            if (k != NULL)
+            {
+                datei = k->spanne.von.quelldatei;
+                if (k->spanne.von.text.daten != NULL && k->spanne.von.text.größe > 0)
+                {
+                    zeile = spf_quelle_position_aus_text(k->spanne.von.text, k->spanne.von.versatz).zeile;
+                }
+            }
+            w32 generisch = sym == NULL || sym->datentyp == NULL || sym->datentyp->ist_generisch_vorlage ||
+                (k != NULL && bis_feld_anzahl(k->deklaration->generik_parameter) > 0);
+            SPF_ereignis_t ev = {
+                .art = SPF_EREIGNIS_ART_DEKLARATION,
+                .quelle = datei,
+                .deklaration = {
+                    .semantik = semantik,
+                    .datentyp = sym != NULL ? sym->datentyp : NULL,
+                    .symbol = sym,
+                    .knoten = k,
+                    .name = me->name,
+                    .zeile = zeile,
+                    .generisch = generisch,
+                    .ist_methode = true,
+                },
+            };
+            if (spf_schöpfer_ereignis_melden(schöpfer, &ev) == SPF_EREIGNIS_ANTWORT_ABBRECHEN ||
+                spf_schöpfer_ist_abgebrochen(schöpfer))
+            {
+                return;
+            }
+        }
+    }
+}
+
 void
 sem_starten(SPF_schöpfer_t* schöpfer, SEM_t* semantik, w32 mit_hauptmethode)
 {
-    BIS_text_t quelle = (semantik != NULL && semantik->asb != NULL)
+    BIS_text_t quelle = (semantik != NULL && !semantik->ist_modul && schöpfer != NULL &&
+                         schöpfer->semantik_quelle.größe > 0)
+        ? schöpfer->semantik_quelle
+        : (semantik != NULL && semantik->asb != NULL)
         ? semantik->asb->dateiname
         : bis_text("");
     if (semantik != NULL)
@@ -991,6 +1126,7 @@ sem_starten(SPF_schöpfer_t* schöpfer, SEM_t* semantik, w32 mit_hauptmethode)
             spf_diagnostik_melden_fehler_hauptmethode_fehlt(
                 schöpfer->pspeicher, semantik->diagnostik, bis_text(SSS_HAUPTMETHODE));
             sem_super_verträge_prüfen(schöpfer->pspeicher, semantik);
+            sem_deklarationen_melden(schöpfer, semantik);
             spf_schöpfer_semantik_beendet(schöpfer, quelle, semantik, semantik->asb, semantik->diagnostik);
             return;
         }
@@ -1004,6 +1140,7 @@ sem_starten(SPF_schöpfer_t* schöpfer, SEM_t* semantik, w32 mit_hauptmethode)
 
     // Erst hier stehen auch die Ausprägungen aus globalen Anweisungen fest
     sem_super_verträge_prüfen(schöpfer->pspeicher, semantik);
+    sem_deklarationen_melden(schöpfer, semantik);
     spf_schöpfer_semantik_beendet(schöpfer, quelle, semantik, semantik->asb, semantik->diagnostik);
 }
 
@@ -1557,7 +1694,7 @@ sem_konstante_analysieren(BIS_speicher_t* speicher, SEM_t* semantik, SEM_symbol_
 }
 
 // Eingebaute Typen und Konstanten zum Ziel (k/conditional-compilation.md Abschnitt 6)
-static void
+void
 sem_vorspann_registrieren(SPF_schöpfer_t* schöpfer, SEM_zone_t* system)
 {
     if (spf_sem_zone_symbol_suchen(system, bis_text("BETRIEBSSYSTEM"), false) != NULL)
@@ -1970,6 +2107,38 @@ sem_routine_analysieren(
     n64 gesamt = spf_schöpfer_zeit_ns(schöpfer) - anfang;
     n64 eigene = gesamt > schöpfer->routine_innen_ns ? gesamt - schöpfer->routine_innen_ns : 0;
     schöpfer->routine_innen_ns = innen_vorher + gesamt;
+
+    if (schöpfer->stamm_asb != NULL && knoten != NULL)
+    {
+        if (schöpfer->geprüfte_routinen == NULL)
+        {
+            schöpfer->geprüfte_routinen = bis_tabelle_erstellen(schöpfer->pspeicher);
+            bis_tabelle_init(schöpfer->pspeicher, schöpfer->geprüfte_routinen, 128);
+        }
+        char puffer[512];
+        int n = snprintf(puffer, sizeof(puffer), "%.*s@%lld:%.*s",
+            (int)knoten->spanne.von.quelldatei.größe,
+            knoten->spanne.von.quelldatei.daten != NULL ? knoten->spanne.von.quelldatei.daten : "",
+            (long long)knoten->spanne.von.versatz,
+            (int)symbol->name.größe,
+            symbol->name.daten != NULL ? symbol->name.daten : "");
+        if (n > 0)
+        {
+            if (n >= (int)sizeof(puffer))
+            {
+                n = (int)sizeof(puffer) - 1;
+            }
+            BIS_text_t schlüssel = { .daten = puffer, .größe = n, .länge = n };
+            if (bis_tabelle_suchen(schöpfer->geprüfte_routinen, schlüssel) != NULL)
+            {
+                return;
+            }
+            char* kopie = schöpfer->pspeicher->Anfordern(schöpfer->pspeicher, (g64)n + 1);
+            memcpy(kopie, puffer, (size_t)n);
+            kopie[n] = '\0';
+            bis_tabelle_setzen(schöpfer->pspeicher, schöpfer->geprüfte_routinen, bis_text(kopie), (void*)1);
+        }
+    }
 
     SPF_ereignis_t ereignis = {
         .art = SPF_EREIGNIS_ART_ROUTINE_GEPRÜFT,

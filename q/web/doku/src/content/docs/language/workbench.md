@@ -70,8 +70,7 @@ same defaults:
 | `asb`, `ir` | `--asb`, `--ir` |
 | `arbeitsverzeichnis` | base for relative paths; the process directory does not change |
 
-With the default backend `/Vm`, `Baue` runs the start routine of the program it built. Several
-`FügeDateiHinzu` calls form one program.
+With the default backend `/Vm`, `Baue` runs the start routine of the program it built. Several `FügeDateiHinzu` and `FügeQuelltextHinzu(name; inhalt)` calls form one program.
 
 ## Events
 
@@ -85,6 +84,7 @@ With the default backend `/Vm`, `Baue` runs the start routine of the program it 
 | `RoutineErzeugt` | `name`, `blöcke`, `befehle`, `komplexität` (McCabe), `dauer`: the IR before optimisation |
 | `Durchlauf` | `pass`, `routine`, `befehle_vorher`, `befehle_nachher`, `dauer`: one optimisation pass on one routine |
 | `RoutineÜbersetzt` | `routine`, `backend`, `bytes`, `dauer` |
+| `Deklaration` | `symbol` (`*Selbst/Symbol`), `datei`, `zeile`: top-level declarations and methods after semantics |
 
 Every payload also has `zeit` and `faden`. `zeit` is the compiler's clock in nanoseconds: it is
 monotonic and leaves out the time spent in subscribers, so a slow subscriber does not distort the
@@ -96,6 +96,23 @@ A subscriber answers with `/Weiter`, `/Verbraucht` (later subscribers are skippe
 is not printed) or `/Abbrechen` (the build ends and `Baue` returns false). Texts in an event are
 valid only during the call. New kinds of events may be added, so end a `weiche` over `Ereignis`
 with `sonst => { }`.
+
+## Declarations and source injection
+
+Subscribers receive a `/Deklaration(d)` event after semantic analysis for every top-level declaration and every method, carrying its `*Selbst/Symbol`. You can also query `bank/Deklarationen()` and `bank/Module()` inside any callback (current state) and after `Baue` until `bank/Zerstöre()`. The same symbol always has the same pointer; accessing a symbol after `Zerstöre` is a run-time error.
+
+In any callback up to the end of semantic analysis, `bank/SpeiseEin(name; quelltext)` injects new SSS source code into the build (up to 64 rounds; diagnostics report `name`, or `<generiert:N>` when empty). Injected code runs through lexing, parsing and semantics and emits its own events:
+
+```sss
+#lade "std/ersteller.sss"
+#lade "std/text.sss"
+Selbst || #import "std/selbst.sss".
+
+## On `#marke json`, generate `impl <Typ> { AlsJson || … }` and inject it with `bank/SpeiseEin`
+## Full runnable example: d/beispiel_werkbank_generator.sss
+```
+
+Calling `SpeiseEin` after semantic analysis has finished (for instance during `/IR` or `/Fertig`) is a run-time error.
 
 ## Statistics
 

@@ -19,15 +19,20 @@ typedef BIS_SegmentFeld(char) SPF_ausgabe_puffer_t;
 // Rufe von SSS in den Ersteller (k/workbench.md); die Reihenfolge entspricht SYN_EINGEBAUT_WERKBANK_*
 typedef enum SPF_werkbank_ruf_e
 {
-    SPF_WERKBANK_NEU = 0,        // (name) -> Kennung
-    SPF_WERKBANK_ZERSTÖREN,      // (kennung)
-    SPF_WERKBANK_DATEI,          // (kennung; pfad)
-    SPF_WERKBANK_TEXT,           // (kennung; feld; text): Einstellung setzen
-    SPF_WERKBANK_ZAHL,           // (kennung; feld; zahl): Einstellung setzen
-    SPF_WERKBANK_BAUEN,          // (kennung; fülle; platz) -> Bool
-    SPF_WERKBANK_EREIGNIS_ZAHL,  // (kennung; feld) -> G64: aus dem laufenden Ereignis
-    SPF_WERKBANK_EREIGNIS_TEXT,  // (kennung; feld) -> Text
-    SPF_WERKBANK_ABONNIERE,      // (kennung; routine; zustand)
+    SPF_WERKBANK_NEU = 0,         // (name) -> Kennung
+    SPF_WERKBANK_ZERSTÖREN,       // (kennung)
+    SPF_WERKBANK_DATEI,           // (kennung; pfad)
+    SPF_WERKBANK_QUELLTEXT,       // (kennung; name; inhalt)
+    SPF_WERKBANK_SPEISE_EIN,      // (kennung; name; quelltext)
+    SPF_WERKBANK_TEXT,            // (kennung; feld; text): Einstellung setzen
+    SPF_WERKBANK_ZAHL,            // (kennung; feld; zahl): Einstellung setzen
+    SPF_WERKBANK_BAUEN,           // (kennung; fülle; platz) -> Bool
+    SPF_WERKBANK_EREIGNIS_ZAHL,   // (kennung; feld) -> G64: aus dem laufenden Ereignis
+    SPF_WERKBANK_EREIGNIS_TEXT,   // (kennung; feld) -> Text
+    SPF_WERKBANK_EREIGNIS_SYMBOL, // (kennung) -> *Selbst/Symbol
+    SPF_WERKBANK_DEKLARATIONEN,   // (kennung) -> []*Selbst/Symbol
+    SPF_WERKBANK_MODULE,          // (kennung) -> []*Selbst/Symbol
+    SPF_WERKBANK_ABONNIERE,       // (kennung; routine; zustand)
 } SPF_werkbank_ruf_e;
 
 // Was die laufende VM dem Dienst hinter einem Ruf anbietet; gilt nur während dieses Rufs
@@ -35,9 +40,14 @@ typedef struct SPF_vm_sicht_t SPF_vm_sicht_t;
 struct SPF_vm_sicht_t
 {
     void* vm;
+    const struct SPF_selbst_schema_t* selbst_schema;
     BIS_text_t (*TextLesen)(SPF_vm_sicht_t* sicht, n64 wert);
     // Legt `text` für den Rest des Laufs ab; `unwahr`, wenn der Textbereich voll ist
     w32 (*TextAnlegen)(SPF_vm_sicht_t* sicht, BIS_text_t text, n64* wert);
+    // Eigener Speicherbereich je Werkbank im VM-Speicher (lebt bis BereichFreigeben / Zerstöre)
+    w32 (*BereichAnfordern)(SPF_vm_sicht_t* sicht, n64 eigentümer, n64 größe, n64 ausrichtung,
+        n8** host_zgr, n64* vm_adr);
+    void (*BereichFreigeben)(SPF_vm_sicht_t* sicht, n64 eigentümer);
     // Ruft den Routinenwert mit höchstens zwei Argumenten; `unwahr` mit Meldung bei einem Laufzeitfehler
     w32 (*Rufen)(SPF_vm_sicht_t* sicht, n64 routinenwert, const n64* argumente, g32 anzahl,
         n64* ergebnis, BIS_text_t* fehler);

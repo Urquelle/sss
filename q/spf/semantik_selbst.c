@@ -204,7 +204,7 @@ sem_selbst_abschluss(BIS_speicher_t* speicher, SEM_t* semantik)
     {
         return;
     }
-    w32 selbst = false;
+    w32 selbst = spf_schöpfer_hat_empfänger(semantik->schöpfer);
     for (n64 m = 0; m < bis_sf_anzahl(&ms->module) && !selbst; ++m)
     {
         SPF_modul_t* modul = bis_sf_element(&ms->module, m);

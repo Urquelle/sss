@@ -246,7 +246,7 @@ vm_faden_starten(
     n64 block_größe = umg_platz + vm_ausrichten(größe, 16);
 
     const n8* umg_quelle = vm_bereich(lauf->mem, lauf->opt.fremd != NULL ? SPF_VM_OHNE_GRENZE : lauf->mem_größe,
-        umgebung_adr, umg_größe);
+        NULL, umgebung_adr, umg_größe);
     if (umg_quelle == NULL)
     {
         return "VM: Ungültige umgebung beim Start eines Fadens";

@@ -244,6 +244,7 @@ void sem_init(BIS_speicher_t* speicher, SEM_t* semantik, SYN_asb_t* asb, SEM_zon
 BIS_text_t sem_markierung_neu(BIS_speicher_t* speicher, SEM_t* semantik, BIS_text_t markierung);
 void sem_starten(SPF_schöpfer_t* schöpfer, SEM_t* semantik, w32 mit_hauptmethode);
 void sem_system_zone_init(BIS_speicher_t* speicher, SEM_zone_t* zone);
+void sem_vorspann_registrieren(SPF_schöpfer_t* schöpfer, SEM_zone_t* system);
 
 // Namensverzeichnis: an `anker` (Anfang des Knotens) meint der Name von `symbol` dessen Deklaration
 void sem_verweis(SEM_t* semantik, SPF_spanne_t anker, const SEM_symbol_t* symbol);

@@ -276,6 +276,7 @@ struct SPF_ir_modul_t
     g32 init_routine_id;
     SPF_sicherheits_modus_e sicherheits_modus;
     g64 umgebung_größe;
+    struct SPF_selbst_schema_t* selbst_schema; // Aufbau von std/selbst (für Werkbänke)
 };
 
 SPF_ir_modul_t* spf_ir_modul_erstellen(BIS_speicher_t* speicher);

@@ -4,12 +4,14 @@
 #include "spf/backend.h"
 #include "spf/modul.h"
 #include "spf/schlüsselwörter.h"
+#include "spf/selbst_schema.h"
 
 #include <string.h>
 
 static g32 senker_ausdruck_senken(SPF_senker_t* s, SYN_knoten_t* knoten);
 static g32 senker_lwert_adresse(SPF_senker_t* s, SYN_knoten_t* knoten);
 static g32 senker_werkbank_abonniere(SPF_senker_t* s, SYN_knoten_t* knoten);
+static void senker_selbst_schema_erfassen(SPF_senker_t* s, SEM_datentyp_t* symbol_dt);
 static void senker_anweisung_senken(SPF_senker_t* s, SYN_knoten_t* knoten);
 static w32 senker_ist_rückruf_typ(SEM_datentyp_t* dt);
 static g32 senker_rückruf_argument_senken(SPF_senker_t* s, SYN_knoten_t* arg, SEM_datentyp_t* pdt);
@@ -6555,6 +6557,21 @@ senker_eingebaut_senken(SPF_senker_t* s, SPF_ir_routine_t* r, g32 eingebaut)
 {
     if (eingebaut >= SYN_EINGEBAUT_WERKBANK_NEU && eingebaut < SYN_EINGEBAUT_WERKBANK_ABONNIERE)
     {
+        if (s->aktuelle_routine_dt != NULL && s->aktuelle_routine_dt->routine.rückgabe != NULL &&
+            (eingebaut == SYN_EINGEBAUT_WERKBANK_EREIGNIS_SYMBOL ||
+             eingebaut == SYN_EINGEBAUT_WERKBANK_DEKLARATIONEN ||
+             eingebaut == SYN_EINGEBAUT_WERKBANK_MODULE))
+        {
+            SEM_datentyp_t* rt = s->aktuelle_routine_dt->routine.rückgabe;
+            if (rt->art == SPF_DATENTYP_ART_FELD && rt->feld.basis != NULL)
+            {
+                rt = rt->feld.basis;
+            }
+            if (rt->art == SPF_DATENTYP_ART_ZEIGER && rt->zeiger.basis != NULL)
+            {
+                senker_selbst_schema_erfassen(s, rt->zeiger.basis);
+            }
+        }
         g32 p_anz = (g32)bis_sf_anzahl(&r->parameter_typen);
         g32 parameter[3] = { SPF_IR_WERT_UNGÜLTIG, SPF_IR_WERT_UNGÜLTIG, SPF_IR_WERT_UNGÜLTIG };
         for (g32 p = 0; p < p_anz && p < 3; ++p)

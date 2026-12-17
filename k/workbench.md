@@ -1,6 +1,6 @@
 # Concept: Workbenches (`Werkbank`)
 
-**Status:** Designed (grilled 2026-12-12, stage 2 on 2026-12-16); stage 1 and stage 2a implemented  
+**Status:** Designed (grilled 2026-12-12, stage 2 on 2026-12-16); stage 1, stage 2a and stage 2b implemented  
 **Related Issues:** `sss-5cq` (stage 1), `sss-zq4` (native programs), `sss-ew0` (declarations and source injection)
 
 ---
@@ -69,15 +69,25 @@ erfolg |= bank/Baue().
 - `faden` is the worker of the pool (`bis_pool_parallel_für`), 0 for the thread that leads the build. Workers record their measurements; the events are delivered after the parallel section, in routine (or file) order, with the time at which the work ended. The sequence of events therefore does not depend on `fäden`.
 - Complexity is McCabe's: decisions of the reachable blocks + 1, which equals edges − nodes + 2 when every exit (`ergo`, panic) joins one end.
 - Names are those of the semantics for `RoutineGeprüft` (source name) and of the IR for the others (`Liste[N8]::MitKlon::Klone`, `datei.sss::Name` for imported modules).
-- Symbol kinds per declaration come with `Deklaration` in stage 2b.
+- Symbol kinds per declaration are delivered by `Deklaration` (stage 2b) and counted by `std/ersteller_statistik.sss`.
+
+### 4.2 Declarations and source injection (stage 2b, `sss-ew0.2`)
+
+- **Event `Deklaration(Deklarationsmeldung)`**: emitted after semantic analysis for every top-level declaration (`schablone`, `vereinigung`, `variante`, `vertrag`, `routine`, generic templates) and every method in concrete `impl` blocks. Payload: `symbol` (`*Selbst/Symbol`), `datei`, `zeile`, `zeit`, `faden`.
+- **Queries**: `bank/Deklarationen() -> []*Selbst/Symbol` and `bank/Module() -> []*Selbst/Symbol` (each `/Modul([]*Symbol)`). Available in every subscriber callback (state at that moment) and read-only after `Baue` until `Zerstöre`, even without a subscriber.
+- **Lifetime and identity**: `*Selbst/Symbol` objects and their backing slices/strings live in a dedicated per-workbench memory area inside the VM (separate from the 1 MiB event-text buffer) until `bank/Zerstöre()`. The same symbol always yields the same pointer across events, queries, field/parameter references, and multi-round injection. Accessing a symbol after `Zerstöre` is a run-time error in the VM (both with and without foreign code).
+- **`bank/FügeQuelltextHinzu(name; inhalt)`**: adds in-memory source code before `Baue`, combinable with `FügeDateiHinzu` in any order. Without a name, diagnostics report `<generiert:N>`. Forbidden while `Baue` runs.
+- **`bank/SpeiseEin(name; quelltext)`**: injects source code during `Baue` from any callback up to the end of semantic analysis of the whole program; calling it later (e.g. in `IR`, `Backend`, `Fertig`) or outside `Baue` is a run-time error. Injected code runs through lexing, parsing and semantics, emits its own events (`Lexen`, `Parsen`, `Semantik`, `Deklaration`), and triggers up to 64 semantic rounds until a fixpoint is reached (exceeding 64 rounds reports an error diagnostic and fails the build). Existing types update their `methoden` and `verträge` in place at the same `*Selbst/Symbol` pointer when an injected `impl` extends them. Diagnostics refer to `name` (or `<generiert:N>` if empty).
+
+Example: `d/beispiel_werkbank_generator.sss` (generates `impl <Typ> { AlsJson }` for `#marke json` structs).
 
 ---
 
 ## 5. Implementation
 
-- `std/ersteller.sss` calls into the Ersteller with `#eingebaut` routines that pass only numbers and texts. The Ersteller knows no SSS layout: `WerkbankEreignis` builds the `variante` from the fields.
-- One IR operation (`SPF_IR_OP_WERKBANK`) carries all calls. The VM hands them to a service (`SPF_vm_dienst_t`), which may call SSS routines back on the same interpreter.
-- `spf/bau.c` is the pipeline from source to result; command line and workbench both use it. `spf/werkbank.c` is the service.
+- `std/ersteller.sss` calls into the Ersteller with `#eingebaut` routines; `WerkbankEreignis` builds the `variante` from the fields. To materialize `*Selbst/Symbol` without hardcoded offsets, the outer program's lowering extracts the layout of `std/selbst.sss` into `SPF_selbst_schema_t` (`spf/selbst_schema.h`), and `spf/werkbank_selbst.c` writes directly into the workbench's VM memory blocks (`SPF_vm_bereiche_t` in `spf/vm.c`).
+- One IR operation (`SPF_IR_OP_WERKBANK`) carries all calls. The VM hands them to a service (`SPF_vm_dienst_t`), which may call SSS routines back on the same interpreter and allocate/invalidate per-workbench VM memory blocks.
+- `spf/bau.c` (`spf_bau_übersetzen_quellen`) is the pipeline from files and/or in-memory sources to result, including the multi-round semantic loop on clean AST clones (`syn_asb_klonen`) when subscribers inject source. `spf/werkbank.c` is the service and keeps the build arena alive until `Zerstöre`.
 - `bank/Abonniere(behandle; &zustand)` is checked by the Ersteller (`spf/semantik_werkbank.c`), because methods cannot have type parameters yet.
 - Programs that use a workbench reserve 1 MiB of the VM memory for texts created at run time; identical texts are stored once (a hash table per call into the Ersteller finds them).
 - `SPF_ereignis_t` carries `faden` and a `routine` and `modul` payload; `SPF_ir_routine_t` carries `senken_ns`, `backend_ns` and `backend_bytes`, which the senker and the backends fill.
@@ -88,7 +98,7 @@ erfolg |= bank/Baue().
 
 `std/ersteller_statistik.sss` turns the events into a report. `stat/Abonniere(&bank)` subscribes, `stat/Gib(ausgabe)` writes to a `*dyn SchreiberQuelle` (default `umgebung/ausgabe`), `stat/Freigeben()` releases it. It copies every text it keeps.
 
-- Files, modules (with path), routines checked and generated, IR instructions.
+- Files, modules (with path), symbols by kind (`Deklaration`), routines checked and generated, IR instructions.
 - Complexity: sum, maximum, mean and the ten highest routines.
 - Time per phase (outermost section only), per file (lexing and parsing without the files loaded inside, plus the semantics of its routines), per routine (semantics, IR, passes and backend; the ten longest) and measured routine work per thread.
 - Diagnostics by severity, success and return value.

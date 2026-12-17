@@ -34,7 +34,16 @@ struct SPF_bau_einstellungen_t
     // Jede Meldung, die der Anwender sehen soll
     void (*Melden)(void* kontext, SPF_meldung_t* meldung);
     void* melden_kontext;
+    // Optional: wird nach Abschluss aller Semantikrunden gerufen (Werkbank: SpeiseEin sperren)
+    void (*SemantikFertig)(void* kontext, struct SEM_t* semantik, struct SYN_asb_t* asb);
 };
+
+// Eine Eingabequelle für `spf_bau_übersetzen_quellen`: Datei (`inhalt == NULL`) oder Quelltext im Speicher
+typedef struct SPF_bau_quelle_t
+{
+    BIS_text_t name;
+    const BIS_text_t* inhalt;
+} SPF_bau_quelle_t;
 
 typedef enum SPF_bau_art_e
 {
@@ -66,6 +75,13 @@ SPF_bau_ergebnis_t spf_bau_übersetzen(
     const SPF_bau_einstellungen_t* einstellungen,
     BIS_text_t dateiname,
     const BIS_text_t* inhalt);
+
+// Mehrere Dateien und/oder Quelltexte im Speicher als eine Übersetzung
+SPF_bau_ergebnis_t spf_bau_übersetzen_quellen(
+    SPF_schöpfer_t* schöpfer,
+    const SPF_bau_einstellungen_t* einstellungen,
+    const SPF_bau_quelle_t* quellen,
+    g32 quellen_anzahl);
 
 // Nur nach SPF_BAU_BEREIT
 SPF_backend_ergebnis_t spf_bau_ausführen(

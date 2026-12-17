@@ -12,6 +12,8 @@ struct SPF_schöpfer_t;
 struct SPF_diagnostik_t;
 struct SPF_meldung_t;
 struct SEM_t;
+struct SEM_datentyp_t;
+struct SEM_symbol_t;
 struct SPF_ir_modul_t;
 
 typedef enum SPF_ereignis_antwort_e
@@ -52,6 +54,8 @@ typedef enum SPF_ereignis_art_e
     SPF_EREIGNIS_ART_ROUTINE_ERZEUGT            = 25,
     SPF_EREIGNIS_ART_DURCHLAUF                  = 26,
     SPF_EREIGNIS_ART_ROUTINE_ÜBERSETZT          = 27,
+    // Deklarationen (k/workbench.md, Stufe 2b)
+    SPF_EREIGNIS_ART_DEKLARATION                = 28,
 } SPF_ereignis_art_e;
 
 typedef struct SPF_ereignis_t           SPF_ereignis_t;
@@ -147,6 +151,19 @@ struct SPF_ereignis_t
             BIS_text_t quelltext;
             g32 runde;
         } quelltext_eingespeist;
+
+        // DEKLARATION (k/workbench.md, Stufe 2b): Deklaration auf oberster Ebene oder Methode
+        struct
+        {
+            struct SEM_t* semantik;
+            struct SEM_datentyp_t* datentyp;
+            struct SEM_symbol_t* symbol;
+            SYN_knoten_t* knoten;
+            BIS_text_t name;
+            g32 zeile;
+            w32 generisch;
+            w32 ist_methode;
+        } deklaration;
     };
 };
 
