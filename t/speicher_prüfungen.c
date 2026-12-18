@@ -25,6 +25,7 @@ speicher_prüfer_alle_prüfungen_ausführen(BIS_speicher_t* speicher, Speicher_P
     speicher_prüfer_prüfung_ausführen(speicher, prüfer, bis_text("Speicher anfordern"), speicher_prüfer_anfordern_prüfen, ausgabe);
     speicher_prüfer_prüfung_ausführen(speicher, prüfer, bis_text("Speicher freigeben"), speicher_prüfer_freigeben_prüfen, ausgabe);
     speicher_prüfer_prüfung_ausführen(speicher, prüfer, bis_text("Speicher zurücksetzen"), speicher_prüfer_zurücksetzen_prüfen, ausgabe);
+    speicher_prüfer_prüfung_ausführen(speicher, prüfer, bis_text("Speicher nach Wiederverwendung genullt"), speicher_prüfer_wiederverwendung_genullt_prüfen, ausgabe);
     speicher_prüfer_prüfung_ausführen(speicher, prüfer, bis_text("Speicher feste Größe & Überlauf-Schutz"), speicher_prüfer_feste_größe_und_überlauf_prüfen, ausgabe);
     speicher_prüfer_prüfung_ausführen(speicher, prüfer, bis_text("Speicher Generation, Statistik & Scratch"), speicher_prüfer_generation_und_statistik_prüfen, ausgabe);
     speicher_prüfer_prüfung_ausführen(speicher, prüfer, bis_text("Speicher Datei-Einlesen ohne OS-Leak"), speicher_prüfer_datei_einlesen_ohne_leak_prüfen, ausgabe);
@@ -109,6 +110,64 @@ speicher_prüfer_zurücksetzen_prüfen(BIS_speicher_t* speicher, Speicher_Prüfe
     TEST_ANNAHME_IST_NULL(sp.anfang, "Anfang muss nach Zerstören NULL sein");
     TEST_ANNAHME_GL_G32(0, sp.anzahl_blöcke, "Blockanzahl muss nach Zerstören 0 sein");
 
+    return prüfung_ergebnis_erfolg();
+}
+
+static w32
+speicher_prüfer_ist_genullt(const n8* daten, g64 größe)
+{
+    for (g64 i = 0; i < größe; ++i)
+    {
+        if (daten[i] != 0)
+        {
+            return false;
+        }
+    }
+    return true;
+}
+
+// Die Arena nullt nur schon benutzten Speicher; beschriebener darf nie durchscheinen
+Prüfung_Ergebnis
+speicher_prüfer_wiederverwendung_genullt_prüfen(BIS_speicher_t* speicher, Speicher_Prüfer* prüfer)
+{
+    (void)speicher;
+    (void)prüfer;
+    BIS_speicher_t sp = bis_speicher_arena_mit_größe(BIS_SPEICHER_MERKMAL_0, KB(1));
+
+    n8* a = sp.Anfordern(&sp, 100);
+    TEST_ANNAHME(speicher_prüfer_ist_genullt(a, 100), "Frischer Speicher muss null sein");
+    memset(a, 0xAB, 100);
+
+    // Über die Marke zurück: die neue Anforderung reicht vom benutzten in den frischen Teil
+    BIS_speicher_marke_t marke = bis_speicher_marke(&sp);
+    n8* b = sp.Anfordern(&sp, 200);
+    memset(b, 0xCD, 200);
+    TEST_ANNAHME(bis_speicher_bis_marke_zurücksetzen(&sp, marke), "Zurücksetzen auf Marke fehlgeschlagen");
+    n8* c = sp.Anfordern(&sp, 500);
+    TEST_ANNAHME_GL_ZGR(b, c, "Speicher muss nach der Marke wiederverwendet werden");
+    TEST_ANNAHME(speicher_prüfer_ist_genullt(c, 500), "Speicher nach Marke muss null sein");
+    memset(c, 0xEF, 500);
+
+    // Zweimal kürzer wiederverwenden: der alte Rest dahinter bleibt als benutzt bekannt
+    for (g32 runde = 0; runde < 2; ++runde)
+    {
+        sp.Zurücksetzen(&sp);
+        n8* d = sp.Anfordern(&sp, 16);
+        TEST_ANNAHME(speicher_prüfer_ist_genullt(d, 16), "Speicher nach Zurücksetzen muss null sein");
+        memset(d, 0x11, 16);
+    }
+    n8* e = sp.Anfordern(&sp, 700);
+    TEST_ANNAHME(speicher_prüfer_ist_genullt(e, 700), "Rest nach kurzem Wiederverwenden muss null sein");
+
+    // Ein Folgeblock, der nach dem Zurücksetzen erneut an die Reihe kommt
+    n8* f = sp.Anfordern(&sp, 1500);
+    memset(f, 0x77, 1500);
+    sp.Zurücksetzen(&sp);
+    n8* g = sp.Anfordern(&sp, 1500);
+    TEST_ANNAHME_GL_ZGR(f, g, "Folgeblock muss wiederverwendet werden");
+    TEST_ANNAHME(speicher_prüfer_ist_genullt(g, 1500), "Wiederverwendeter Folgeblock muss null sein");
+
+    bis_speicher_arena_zerstören(&sp);
     return prüfung_ergebnis_erfolg();
 }
 

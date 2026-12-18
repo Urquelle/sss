@@ -33,6 +33,7 @@ struct BIS_speicher_block_t
 {
     g64 verfügbar;
     g64 verwendet;
+    g64 benutzt_bis; // höchster Stand von `verwendet` seit dem Anlegen; dahinter ist der Block noch null
     void* daten;
 
     BIS_speicher_block_t* vorgänger;

@@ -87,6 +87,7 @@ bis_speicher_block_arena(BIS_betriebssystem_t* bs, g64 größe)
     }
 
     erg->verwendet = 0;
+    erg->benutzt_bis = 0;
     erg->vorgänger = NULL;
     erg->nachfolger = NULL;
 
@@ -181,13 +182,22 @@ bis_speicher_block_anfordern_arena(BIS_speicher_t* speicher, g64 größe)
 
     // Nur den tatsaechlich angeforderten Bereich entgiften; Alignment-Padding bleibt vergiftet!
     BIS_ASAN_ENTGIFTEN(erg, größe);
-    memset(erg, 0, (size_t)größe);
+    // Frischen Speicher liefert das Betriebssystem genullt; nur wiederverwendeten nullen
+    g64 schmutzig = block->benutzt_bis - block->verwendet;
+    if (schmutzig > 0)
+    {
+        memset(erg, 0, (size_t)(schmutzig < größe ? schmutzig : größe));
+    }
     if (größe_ausgerichtet > größe)
     {
         BIS_ASAN_VERGIFTEN((g8*)erg + größe, größe_ausgerichtet - größe);
     }
 
     block->verwendet += größe_ausgerichtet;
+    if (block->verwendet > block->benutzt_bis)
+    {
+        block->benutzt_bis = block->verwendet;
+    }
     speicher->aktuell_verwendet += größe_ausgerichtet;
     if (speicher->aktuell_verwendet > speicher->spitze_verwendet)
     {

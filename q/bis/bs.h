@@ -14,6 +14,7 @@ typedef enum BIS_konsole_kanal_t
     BIS_KONSOLE_FEHLER = 2,
 } BIS_konsole_kanal_t;
 
+// Liefert genullten Speicher; die Arena (bis/speicher.c) verlässt sich darauf
 #define BIS_BETRIEBSSYSTEM_SPEICHER_ANFORDERN(Name) void* (Name)(g64 größe)
 typedef BIS_BETRIEBSSYSTEM_SPEICHER_ANFORDERN(BIS_Betriebssystem_Speicher_Anfordern);
 
