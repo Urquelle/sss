@@ -2,57 +2,77 @@
 // (nur prüfen, kein Ausführen, kein Linker) und gibt je Phase Median, Minimum und Maximum aus.
 //
 // Nutzung: node s/messen.mjs [Optionen] [datei.sss]
-//   --läufe <N>          Anzahl Läufe (Standard: 10)
-//   --ohne-bau           e/sss_mess nicht neu bauen
-//   --speichern <datei>  Ergebnis als JSON schreiben (z. B. als Basis vor einer Änderung)
-//   --basis <datei>      mit einem gespeicherten Ergebnis vergleichen
+//   --läufe <N>            Anzahl Läufe je Ersteller (Standard: 10, mit --gegen 20)
+//   --ohne-bau             den Ersteller der Arbeitskopie nicht neu bauen
+//   --gegen <Revision>     A/B-Vergleich: den Ersteller dieser jj-Revision (z. B. @-) bauen und
+//                          abwechselnd mit dem der Arbeitskopie messen
+//   --speichern <datei>    Ergebnis als JSON schreiben (z. B. als Basis vor einer Änderung)
+//   --basis <datei>        mit einem gespeicherten Ergebnis vergleichen
 //
-// Der Ersteller wird mit -O2 nach e/sss_mess gebaut: neben ../d, sonst gilt die Standardbibliothek
-// nicht als mitgeliefert. Standardprogramm ist t/stdlib/wieland_raster.sss (≈ 60 Dateien Stdlib).
-// Werte sind nur auf derselben Maschine vergleichbar; Streuung liegt bei etwa 1–2 %.
+// Ohne Datei wird das feste Messprogramm aus s/messprogramm.mjs gemessen (auch dort: was nach einer
+// Sprachänderung zu tun ist), mit Datei gilt die Standardbibliothek der Arbeitskopie.
+// Welche C-Funktionen die Zeit brauchen, zeigt s/profil.mjs.
+//
+// Ob eine Änderung etwas bringt, entscheidet --gegen: Beide Ersteller laufen unter denselben Bedingungen.
+// --basis vergleicht über Tage hinweg; dabei schwankt auch die Maschine (bis etwa 10 % je Phase).
 import { spawnSync } from 'node:child_process';
-import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { copyFileSync, existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { cpus } from 'node:os';
 import { join } from 'node:path';
-import { fileURLToPath } from 'node:url';
+import {
+    PROGRAMM, PROGRAMM_STAND, abbrechen, auspacken, endung, ersteller_bauen, jj, programm_ordner, wurzel,
+} from './messprogramm.mjs';
 
-const wurzel = fileURLToPath(new URL('../', import.meta.url));
-const windows = process.platform === 'win32';
-const exe = join(wurzel, 'e', windows ? 'sss_mess.exe' : 'sss_mess');
-
-let läufe = 10;
+let läufe = null;
 let bauen = true;
+let gegen = null;
 let speichern = null;
 let basis = null;
-let datei = 't/stdlib/wieland_raster.sss';
+let datei = null;
 const argumente = process.argv.slice(2);
 for (let i = 0; i < argumente.length; ++i) {
     const a = argumente[i];
-    if (a === '--läufe') läufe = Number(argumente[++i]);
+    const wert = () => argumente[++i] ?? abbrechen(`${a} braucht einen Wert`, 2);
+    if (a === '--läufe') läufe = Number(wert());
     else if (a === '--ohne-bau') bauen = false;
-    else if (a === '--speichern') speichern = argumente[++i];
-    else if (a === '--basis') basis = argumente[++i];
+    else if (a === '--gegen') gegen = wert();
+    else if (a === '--speichern') speichern = wert();
+    else if (a === '--basis') basis = wert();
+    else if (a.startsWith('--')) abbrechen(`Unbekannte Option ${a}`, 2);
     else datei = a;
 }
-if (!(läufe > 0)) {
-    console.error('--läufe braucht eine Zahl größer 0');
-    process.exit(2);
+läufe ??= gegen ? 20 : 10;
+if (!Number.isInteger(läufe) || läufe < 1) abbrechen('--läufe braucht eine ganze Zahl größer 0', 2);
+const festes_programm = datei === null;
+datei ??= PROGRAMM;
+
+const exe_neu = join(wurzel, 'e', `sss_mess${endung}`);
+mkdirSync(join(wurzel, 'e', 'messen'), { recursive: true });
+if (bauen) {
+    console.log('Baue e/sss_mess mit -O2 ...');
+    ersteller_bauen(wurzel, exe_neu);
+} else if (!existsSync(exe_neu)) abbrechen('e/sss_mess fehlt, bitte ohne --ohne-bau aufrufen');
+
+let exe_alt = null;
+let commit_alt = null;
+if (gegen) {
+    commit_alt = jj('log', '--no-graph', '-r', gegen, '-T', 'commit_id ++ "\n"').toString('utf8').trim();
+    if (!/^[0-9a-f]+$/.test(commit_alt)) abbrechen(`--gegen ${gegen} muss genau eine Revision bezeichnen`, 2);
+    const quelle = auspacken(commit_alt, `ersteller_${commit_alt.slice(0, 12)}`,
+        ['b', 'q/bis', 'q/dst', 'q/rt', 'q/spf']);
+    exe_alt = join(quelle, `sss${endung}`);
+    if (!existsSync(exe_alt)) {
+        console.log(`Baue den Ersteller aus ${commit_alt.slice(0, 12)} mit -O2 ...`);
+        ersteller_bauen(quelle, exe_alt);
+    }
 }
 
-if (bauen) {
-    mkdirSync(join(wurzel, 'e'), { recursive: true });
-    const flags = ['-O2', '-fexec-charset=utf-8', '-DSSS_SYNTAX_ANALYSE', '-std=c17',
-        `-I${join(wurzel, 'q')}`, `-I${join(wurzel, 't')}`];
-    const plattform = windows
-        ? ['-D_CRT_SECURE_NO_WARNINGS', '-Wl,/STACK:8388608']
-        : ['-D_XOPEN_SOURCE=700', '-D_DEFAULT_SOURCE', '-lm', '-ldl', '-pthread'];
-    console.log('Baue e/sss_mess mit -O2 ...');
-    const bau = spawnSync(process.env.CC ?? 'clang', [...flags, join(wurzel, 'b', 'sss.c'), '-o', exe, ...plattform],
-        { stdio: 'inherit' });
-    if (bau.status !== 0) {
-        console.error('Bau fehlgeschlagen');
-        process.exit(1);
-    }
+// Beide Ersteller laufen aus demselben Ordner mit gleich langem Namen
+const ordner = festes_programm ? programm_ordner() : wurzel;
+function bereitstellen(exe, name) {
+    const ort = join(ordner, 'e', name + endung);
+    copyFileSync(exe, ort);
+    return ort;
 }
 
 // Phase: [Beginn-Ereignis, Ende-Ereignis], jeweils für die Hauptdatei
@@ -63,59 +83,103 @@ const phasen = {
     'IR': ['IR_BEGONNEN', 'IR_BEENDET'],
     'Backend': ['BACKEND_BEGONNEN', 'BACKEND_BEENDET'],
 };
-const werte = Object.fromEntries([...Object.keys(phasen), 'Prozess'].map((n) => [n, []]));
+const namen = [...Object.keys(phasen), 'Prozess'];
 
-for (let lauf = 0; lauf < läufe; ++lauf) {
+function messen(exe) {
     const start = process.hrtime.bigint();
-    const erg = spawnSync(exe, ['--check', '--ereignisse', datei], { cwd: wurzel, encoding: 'utf8' });
+    const erg = spawnSync(exe, ['--check', '--ereignisse', datei], { cwd: ordner, encoding: 'utf8' });
     const dauer = Number(process.hrtime.bigint() - start) / 1e6;
     if (erg.status !== 0) {
         console.error(erg.stdout, erg.stderr);
-        console.error(`Übersetzung von ${datei} fehlgeschlagen`);
-        process.exit(1);
+        abbrechen(`Übersetzung von ${datei} fehlgeschlagen`);
     }
     const zeiten = {};
     for (const [, ms, ereignis, quelle] of erg.stdout.matchAll(/\+\s*([\d.]+) ms\] (\w+)\s+\((.*)\)/g)) {
         if (quelle === datei && !(ereignis in zeiten)) zeiten[ereignis] = Number(ms);
     }
+    const lauf = { Prozess: dauer };
     for (const [name, [von, bis]] of Object.entries(phasen)) {
         if (zeiten[von] === undefined || zeiten[bis] === undefined) {
-            console.error(`Ereignis ${von}/${bis} fehlt in der Ausgabe`);
-            process.exit(1);
+            abbrechen(`Ereignis ${von}/${bis} fehlt in der Ausgabe`);
         }
-        werte[name].push(zeiten[bis] - zeiten[von]);
+        lauf[name] = zeiten[bis] - zeiten[von];
     }
-    werte.Prozess.push(dauer);
+    return lauf;
 }
 
 const median = (l) => {
     const s = [...l].sort((a, b) => a - b);
     return s.length % 2 ? s[(s.length - 1) / 2] : (s[s.length / 2 - 1] + s[s.length / 2]) / 2;
 };
+const z = (x) => x.toFixed(1).padStart(8);
+const p = (x) => `${x >= 0 ? '+' : ''}${x.toFixed(1)} %`;
+
+// 99-%-Bereich des Medians durch wiederholtes Ziehen mit Zurücklegen
+function bereich(l) {
+    const m = Array.from({ length: 4000 }, () =>
+        median(l.map(() => l[Math.floor(Math.random() * l.length)]))).sort((a, b) => a - b);
+    return [m[20], m[3979]];
+}
+
+const neu = bereitstellen(exe_neu, 'sss_mess_n');
+const alt = exe_alt ? bereitstellen(exe_alt, 'sss_mess_a') : null;
+const läufe_neu = [];
+const läufe_alt = [];
+// Ein Lauf vorweg füllt den Dateicache und zählt nicht
+messen(neu);
+if (alt) messen(alt);
+for (let i = 0; i < läufe; ++i) {
+    // Reihenfolge je Paar tauschen, damit keiner immer als Zweiter läuft
+    if (alt && i % 2 === 0) läufe_alt.push(messen(alt));
+    läufe_neu.push(messen(neu));
+    if (alt && i % 2 === 1) läufe_alt.push(messen(alt));
+}
+
 const ergebnis = {
     datei,
+    programm: festes_programm ? PROGRAMM_STAND : 'Arbeitskopie',
     läufe,
     maschine: `${process.platform} ${cpus()[0]?.model?.trim() ?? '?'} (${cpus().length} Threads)`,
     datum: new Date().toISOString(),
-    phasen: Object.fromEntries(Object.entries(werte).map(([n, l]) =>
-        [n, { median: median(l), min: Math.min(...l), max: Math.max(...l) }])),
+    phasen: Object.fromEntries(namen.map((n) => {
+        const l = läufe_neu.map((x) => x[n]);
+        return [n, { median: median(l), min: Math.min(...l), max: Math.max(...l) }];
+    })),
 };
 
+const stand = festes_programm ? `Stand ${PROGRAMM_STAND.slice(0, 12)}` : 'Arbeitskopie';
+console.log(`\n${datei} (${stand}), ${läufe} Läufe, ${ergebnis.maschine}`);
+
 const vergleich = basis ? JSON.parse(readFileSync(basis, 'utf8')) : null;
-const z = (x) => x.toFixed(1).padStart(8);
-console.log(`\n${datei}, ${läufe} Läufe, ${ergebnis.maschine}`);
 console.log(`Phase        Median ms   Min ms   Max ms${vergleich ? '    Basis   Änderung' : ''}`);
 for (const [name, { median: m, min, max }] of Object.entries(ergebnis.phasen)) {
     let zeile = `${name.padEnd(11)} ${z(m)}  ${z(min)} ${z(max)}`;
-    const alt = vergleich?.phasen?.[name]?.median;
-    if (alt !== undefined) {
-        const prozent = ((m - alt) / alt) * 100;
-        zeile += ` ${z(alt)}   ${(prozent >= 0 ? '+' : '') + prozent.toFixed(1)} %`;
-    }
+    const vorher = vergleich?.phasen?.[name]?.median;
+    if (vorher !== undefined) zeile += ` ${z(vorher)}   ${p(((m - vorher) / vorher) * 100)}`;
     console.log(zeile);
 }
-if (vergleich && vergleich.datei !== datei) {
-    console.log(`Achtung: Basis wurde mit ${vergleich.datei} gemessen`);
+for (const feld of ['datei', 'programm', 'maschine']) {
+    if (vergleich && vergleich[feld] !== ergebnis[feld]) {
+        console.log(`Achtung, nicht vergleichbar: ${feld} der Basis ist »${vergleich[feld] ?? 'unbekannt'}«`);
+    }
+}
+
+if (alt) {
+    console.log(`\nArbeitskopie gegen ${gegen} (${commit_alt.slice(0, 12)}), abwechselnd gemessen`);
+    console.log('Phase         Alt ms   Neu ms   Änderung   99-%-Bereich');
+    for (const name of namen) {
+        const änderung = läufe_neu.map((x, i) => (x[name] / läufe_alt[i][name] - 1) * 100);
+        const [von, bis] = bereich(änderung);
+        // Gleicher Quelltext gegen sich selbst weicht bis etwa 1,5 % ab (Codeanordnung, Speicherlage),
+        // sehr kurze Phasen stärker; erst darüber gilt ein Unterschied als echt
+        const m = median(änderung);
+        const ms_alt = median(läufe_alt.map((x) => x[name]));
+        const ms_neu = median(läufe_neu.map((x) => x[name]));
+        const klar = Math.abs(m) >= 2 && Math.abs(ms_neu - ms_alt) >= 1 && (von > 0 || bis < 0);
+        const urteil = !klar ? 'kein klarer Unterschied' : m < 0 ? 'schneller' : 'langsamer';
+        console.log(`${name.padEnd(11)} ${z(ms_alt)} ${z(ms_neu)}   `
+            + `${p(m).padStart(8)}   ${`${p(von)} bis ${p(bis)}`.padEnd(20)} ${urteil}`);
+    }
 }
 if (speichern) {
     writeFileSync(speichern, JSON.stringify(ergebnis, null, 4) + '\n');
