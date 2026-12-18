@@ -1,0 +1,1584 @@
+## Standardmodul: Wieland — Docking-Arbeitsbereich (k/wieland.md 11, Ausbaustufe 5)
+##
+## Einbinden mit:  #lade "std/wieland/docking.sss"   (kommt auch mit "std/wieland.sss")
+##
+## Ein Arbeitsbereich aus geteilten und gestapelten Feldern, den der Benutzer per Maus und Tastatur umbaut:
+## Register wählen, schließen, verschieben, aus der Leiste ziehen um ein anderes Feld zu teilen oder zu stapeln,
+## Trenner ziehen, und das ganze Layout in einer Zeile Text speichern (`DockSpeichern`) und wieder laden (`DockLaden`).
+##
+##     mit d |= ui/Dockbereich(»haupt«; { /layout = »dock1 h0.24([*Baum],v0.65([*Ansicht],[*Protokoll]))«; /kürzel = wahr })
+##     {
+##         mit d/Feld(»Baum«; &zeige_baum; { /symbol = /Etwas(/Ebenen) }) { ... }
+##         mit d/Feld(»Ansicht«; { /symbol = /Etwas(/Kiste) }) { ... }
+##         mit d/Feld(»Protokoll«; &zeige_protokoll) { ... }
+##     }
+
+#lade "navigation.sss"
+
+## ---------------------------------------------------------------------------
+## Konstanten und Grundtypen
+## ---------------------------------------------------------------------------
+
+DOCK_MAX_FELDER || 48.
+DOCK_MAX_KNOTEN || 128.
+DOCK_MAX_TIEFE  || 40.
+DOCK_TAB_HÖHE   || 30,0.
+DOCK_GRIFF      || 5,0.
+
+##* Ob ein Knoten im Dockbaum ein Blatt oder eine Teilung ist
+DockTeilungsart || variante(N8)
+{
+    Keine.
+    ##* Links und rechts nebeneinander (`h`)
+    Waagerecht.
+    ##* Oben und unten übereinander (`v`)
+    Senkrecht.
+}
+
+##* Wohin ein gezogenes Register beim Loslassen abgelegt wird
+DockZiel || variante(N8)
+{
+    Keines.
+    Stapeln.
+    Links.
+    Rechts.
+    Oben.
+    Unten.
+    RandLinks.
+    RandRechts.
+    RandOben.
+    RandUnten.
+    Leiste.
+}
+
+##* Beschreibung eines Dockbereichs
+DockStil || schablone
+{
+    ##* Anfangs-Layout im `dock1`-Format (gilt nur vor dem ersten Laden)
+    layout | Text.
+    ##* Standard: füllt die Breite
+    breite | Maß.
+    ##* Standard: füllt den Restplatz
+    höhe | Maß.
+    ##* Kleinste Breite und Höhe eines Blatts in Punkten
+    min_breite | D32 = 120,0.
+    min_höhe | D32 = 96,0.
+    ##* Strg+Tab / Strg+Umschalt+Tab / Strg+BildAuf/Ab wechseln Register im aktiven Blatt, Strg+W schließt es
+    kürzel | Bool.
+}
+
+##* Beschreibung eines einzelnen Dockfelds
+DockfeldStil || schablone
+{
+    symbol | Option[SymbolArt].
+}
+
+DockKnoten || schablone
+{
+    aktiv | Bool.
+    eltern | G32 = -1.
+    links  | G32 = -1.
+    rechts | G32 = -1.
+    teilung | DockTeilungsart.
+    anteil | D32 = 0,5.
+    felder | [DOCK_MAX_FELDER]G32.
+    feld_anzahl | N32.
+    gewählt | G32 = -1.
+    rechteck | Rechteck.
+    griff | Rechteck.
+}
+
+DockFeldInfo || schablone
+{
+    aktiv | Bool.
+    schlüssel | Textwirt.
+    anzeige | Textwirt.
+    symbol | Option[SymbolArt].
+    blatt | G32 = -1.
+    offen | Bool = wahr.
+    aus_laden | Bool.
+    schließbar | Bool.
+    schließen_wunsch | Bool.
+    gesehen | N64.
+    tab_rechteck | Rechteck.
+    kreuz_rechteck | Rechteck.
+}
+
+DockZustand || schablone
+{
+    initialisiert | Bool.
+    wurzel | G32 = -1.
+    knoten | [DOCK_MAX_KNOTEN]DockKnoten.
+    felder | [DOCK_MAX_FELDER]DockFeldInfo.
+    feld_anzahl | N32.
+    bereich | Rechteck.
+    fokus_blatt | G32 = -1.
+    zieh_trenner | G32 = -1.
+    zieh_feld | G32 = -1.
+    zieh_start_x, zieh_start_y | D32.
+    zieh_abgelöst | Bool.
+    zieh_ziel_blatt | G32 = -1.
+    zieh_ziel | DockZiel.
+    zieh_stelle | G32.
+    zieh_vorschau | Rechteck.
+    min_breite | D32 = 120,0.
+    min_höhe | D32 = 96,0.
+    kürzel | Bool.
+}
+
+DockZustandFreigeben || (z | *DockZustand)
+{
+    für i | 0..DOCK_MAX_FELDER
+    {
+        z/felder[i]/schlüssel/Freigeben().
+        z/felder[i]/anzeige/Freigeben().
+    }
+}
+
+##* Globale Kennung eines Dockbereichs (unabhängig vom Kennungsstapel, damit Speichern/Laden überall klappt)
+DockKennung || (name | Text) -> Kennung
+{
+    saat | N64 = KennungVonText(»wieland:dock«; KENNUNG_SAAT).
+    ergo KennungVonText(name; saat).
+}
+
+## ---------------------------------------------------------------------------
+## Baum- und Feldverwaltung
+## ---------------------------------------------------------------------------
+
+DockNeuerKnoten || (z | *DockZustand) -> G32
+{
+    für i | 0..DOCK_MAX_KNOTEN
+    {
+        wenn ¬z/knoten[i]/aktiv
+        {
+            z/knoten[i] = { /aktiv = wahr; /eltern = -1; /links = -1; /rechts = -1; /anteil = 0,5; /gewählt = -1 }.
+            ergo G32(i).
+        }
+    }
+    ergo -1.
+}
+
+DockFindeFeld || (z | *DockZustand; schlüssel | Text) -> G32
+{
+    für i | 0..N64(z/feld_anzahl)
+    {
+        wenn z/felder[i]/aktiv ∧ z/felder[i]/schlüssel/AlsText() == schlüssel
+        {
+            ergo G32(i).
+        }
+    }
+    ergo -1.
+}
+
+DockLegeFeldAn || (z | *DockZustand; schlüssel | Text; anzeige | Text; wirt | *dyn Speicherwirt) -> G32
+{
+    vorhanden | G32 = DockFindeFeld(z; schlüssel).
+    wenn vorhanden >= 0 { ergo vorhanden. }
+    wenn z/feld_anzahl >= DOCK_MAX_FELDER { ergo -1. }
+    idx | G32 = G32(z/feld_anzahl).
+    z/feld_anzahl += 1.
+    f | *DockFeldInfo = &z/felder[N64(idx)].
+    f/aktiv = wahr.
+    f/schlüssel = Textwirt/Neu(wirt).
+    f/schlüssel/AnhängenText(schlüssel).
+    f/anzeige = Textwirt/Neu(wirt).
+    f/anzeige/AnhängenText(anzeige).
+    f/blatt = -1.
+    f/offen = wahr.
+    ergo idx.
+}
+
+DockBlattHängeAn || (z | *DockZustand; blatt | G32; feld | G32; stelle | G32 = -1)
+{
+    wenn blatt < 0 ∨ feld < 0 { ergo. }
+    k | *DockKnoten = &z/knoten[N64(blatt)].
+    wenn k/feld_anzahl >= DOCK_MAX_FELDER { ergo. }
+    pos | G32 = stelle.
+    wenn pos < 0 ∨ pos > G32(k/feld_anzahl) { pos = G32(k/feld_anzahl). }
+    j | G32 = G32(k/feld_anzahl).
+    solange j > pos
+    {
+        k/felder[N64(j)] = k/felder[N64(j - 1)].
+        j -= 1.
+    }
+    k/felder[N64(pos)] = feld.
+    k/feld_anzahl += 1.
+    z/felder[N64(feld)]/blatt = blatt.
+    wenn k/gewählt < 0 ∧ z/felder[N64(feld)]/offen { k/gewählt = feld. }
+}
+
+DockBlattSichtbare || (z | *DockZustand; blatt | G32) -> N32
+{
+    wenn blatt < 0 { ergo 0. }
+    k | *DockKnoten = &z/knoten[N64(blatt)].
+    n | N32 = 0.
+    für i | 0..N64(k/feld_anzahl)
+    {
+        fi | G32 = k/felder[i].
+        wenn fi >= 0 ∧ z/felder[N64(fi)]/aktiv ∧ z/felder[N64(fi)]/offen { n += 1. }
+    }
+    ergo n.
+}
+
+DockSichereWahl || (z | *DockZustand; blatt | G32)
+{
+    wenn blatt < 0 { ergo. }
+    k | *DockKnoten = &z/knoten[N64(blatt)].
+    wenn k/gewählt >= 0 ∧ z/felder[N64(k/gewählt)]/aktiv ∧ z/felder[N64(k/gewählt)]/offen ∧ z/felder[N64(k/gewählt)]/blatt == blatt
+    {
+        ergo.
+    }
+    k/gewählt = -1.
+    für i | 0..N64(k/feld_anzahl)
+    {
+        fi | G32 = k/felder[i].
+        wenn fi >= 0 ∧ z/felder[N64(fi)]/aktiv ∧ z/felder[N64(fi)]/offen
+        {
+            k/gewählt = fi.
+            ergo.
+        }
+    }
+}
+
+DockHatSichtbare || (z | *DockZustand; kn | G32; tiefe | G32 = 0) -> Bool
+{
+    wenn kn < 0 ∨ tiefe > DOCK_MAX_TIEFE { ergo unwahr. }
+    k | *DockKnoten = &z/knoten[N64(kn)].
+    wenn ¬k/aktiv { ergo unwahr. }
+    wenn k/teilung == /Keine { ergo DockBlattSichtbare(z; kn) > 0. }
+    ergo DockHatSichtbare(z; k/links; tiefe + 1) ∨ DockHatSichtbare(z; k/rechts; tiefe + 1).
+}
+
+DockGrößtesBlatt || (z | *DockZustand; kn | G32; best | *G32; best_fläche | *D32; tiefe | G32 = 0)
+{
+    wenn kn < 0 ∨ tiefe > DOCK_MAX_TIEFE { ergo. }
+    k | *DockKnoten = &z/knoten[N64(kn)].
+    wenn ¬k/aktiv { ergo. }
+    wenn k/teilung == /Keine
+    {
+        fläche | D32 = k/rechteck/breite * k/rechteck/höhe.
+        wenn *best < 0 ∨ fläche > *best_fläche
+        {
+            *best = kn.
+            *best_fläche = fläche.
+        }
+        ergo.
+    }
+    DockGrößtesBlatt(z; k/links; best; best_fläche; tiefe + 1).
+    DockGrößtesBlatt(z; k/rechts; best; best_fläche; tiefe + 1).
+}
+
+##* Entfernt ein Feld aus seinem Blatt und klappt das Blatt ein, wenn es kein einziges Feld mehr hält
+DockEntferneFeldAusBlatt || (z | *DockZustand; feld | G32)
+{
+    wenn feld < 0 { ergo. }
+    blatt | G32 = z/felder[N64(feld)]/blatt.
+    wenn blatt < 0 { ergo. }
+    k | *DockKnoten = &z/knoten[N64(blatt)].
+    pos | G32 = -1.
+    für i | 0..N64(k/feld_anzahl)
+    {
+        wenn k/felder[i] == feld { pos = G32(i). raus. }
+    }
+    wenn pos >= 0
+    {
+        für j | N64(pos)..N64(k/feld_anzahl - 1)
+        {
+            k/felder[j] = k/felder[j + 1].
+        }
+        k/feld_anzahl -= 1.
+    }
+    z/felder[N64(feld)]/blatt = -1.
+    wenn k/gewählt == feld { k/gewählt = -1. }
+    DockSichereWahl(z; blatt).
+    wenn k/feld_anzahl > 0 { ergo. }
+
+    ## Blatt ist völlig leer -> Eltern-Teilung auflösen und Geschwister nach oben ziehen
+    eltern | G32 = k/eltern.
+    k/aktiv = unwahr.
+    wenn z/fokus_blatt == blatt { z/fokus_blatt = -1. }
+    wenn eltern < 0
+    {
+        z/wurzel = -1.
+        ergo.
+    }
+    e | *DockKnoten = &z/knoten[N64(eltern)].
+    geschwister | G32 = e/rechts.
+    wenn e/rechts == blatt { geschwister = e/links. }
+    groß | G32 = e/eltern.
+    e/aktiv = unwahr.
+    wenn geschwister >= 0 { z/knoten[N64(geschwister)]/eltern = groß. }
+    wenn groß < 0
+    {
+        z/wurzel = geschwister.
+    }
+    sonst
+    {
+        g | *DockKnoten = &z/knoten[N64(groß)].
+        wenn g/links == eltern { g/links = geschwister. }
+        sonst { g/rechts = geschwister. }
+    }
+}
+
+##* Führt das Ablegen von `feld` am `ziel` in `ziel_blatt` (oder am Außenrand) aus
+DockAblegen || (z | *DockZustand; feld | G32; ziel_blatt | G32; ziel | DockZiel; stelle | G32)
+{
+    wenn feld < 0 ∨ ziel == /Keines { ergo. }
+    alt_blatt | G32 = z/felder[N64(feld)]/blatt.
+    ## Allein in eigenem Blatt auf sich selbst ablegen bewirkt nichts
+    wenn ziel_blatt == alt_blatt ∧ ziel != /RandLinks ∧ ziel != /RandRechts ∧ ziel != /RandOben ∧ ziel != /RandUnten
+    {
+        wenn DockBlattSichtbare(z; alt_blatt) <= 1 ∧ ziel != /Leiste { ergo. }
+        wenn ziel == /Stapeln { ergo. }
+    }
+
+    ## Verschieben innerhalb derselben Leiste
+    wenn ziel == /Leiste ∧ ziel_blatt == alt_blatt ∧ alt_blatt >= 0
+    {
+        k | *DockKnoten = &z/knoten[N64(alt_blatt)].
+        alt_pos | G32 = -1.
+        für i | 0..N64(k/feld_anzahl)
+        {
+            wenn k/felder[i] == feld { alt_pos = G32(i). raus. }
+        }
+        wenn alt_pos < 0 { ergo. }
+        ziel_pos | G32 = stelle.
+        wenn ziel_pos > alt_pos { ziel_pos -= 1. }
+        wenn ziel_pos < 0 { ziel_pos = 0. }
+        wenn ziel_pos >= G32(k/feld_anzahl) { ziel_pos = G32(k/feld_anzahl) - 1. }
+        wenn ziel_pos == alt_pos { ergo. }
+        ## entfernen und neu einsetzen
+        für j | N64(alt_pos)..N64(k/feld_anzahl - 1)
+        {
+            k/felder[j] = k/felder[j + 1].
+        }
+        j | G32 = G32(k/feld_anzahl) - 1.
+        solange j > ziel_pos
+        {
+            k/felder[N64(j)] = k/felder[N64(j - 1)].
+            j -= 1.
+        }
+        k/felder[N64(ziel_pos)] = feld.
+        k/gewählt = feld.
+        z/fokus_blatt = alt_blatt.
+        ergo.
+    }
+
+    ## Zuerst aus dem alten Blatt lösen (kann den Baum vereinfachen)
+    DockEntferneFeldAusBlatt(z; feld).
+
+    wenn z/wurzel < 0
+    {
+        neu | G32 = DockNeuerKnoten(z).
+        wenn neu < 0 { ergo. }
+        z/wurzel = neu.
+        DockBlattHängeAn(z; neu; feld).
+        z/knoten[N64(neu)]/gewählt = feld.
+        z/fokus_blatt = neu.
+        ergo.
+    }
+
+    wenn ziel == /Stapeln ∨ ziel == /Leiste
+    {
+        wenn ziel_blatt < 0 ∨ ¬z/knoten[N64(ziel_blatt)]/aktiv { ergo. }
+        pos | G32 = -1.
+        wenn ziel == /Leiste { pos = stelle. }
+        DockBlattHängeAn(z; ziel_blatt; feld; pos).
+        z/knoten[N64(ziel_blatt)]/gewählt = feld.
+        z/fokus_blatt = ziel_blatt.
+        ergo.
+    }
+
+    ## Außenrand-Teilung um die gesamte Wurzel
+    wenn ziel == /RandLinks ∨ ziel == /RandRechts ∨ ziel == /RandOben ∨ ziel == /RandUnten
+    {
+        neues_blatt | G32 = DockNeuerKnoten(z).
+        teilung_kn | G32 = DockNeuerKnoten(z).
+        wenn neues_blatt < 0 ∨ teilung_kn < 0 { ergo. }
+        DockBlattHängeAn(z; neues_blatt; feld).
+        z/knoten[N64(neues_blatt)]/gewählt = feld.
+        alt_wurzel | G32 = z/wurzel.
+        t | *DockKnoten = &z/knoten[N64(teilung_kn)].
+        t/eltern = -1.
+        wenn ziel == /RandLinks ∨ ziel == /RandRechts { t/teilung = /Waagerecht. }
+        sonst { t/teilung = /Senkrecht. }
+        wenn ziel == /RandLinks ∨ ziel == /RandOben
+        {
+            t/links = neues_blatt.
+            t/rechts = alt_wurzel.
+            t/anteil = 0,25.
+        }
+        sonst
+        {
+            t/links = alt_wurzel.
+            t/rechts = neues_blatt.
+            t/anteil = 0,75.
+        }
+        z/knoten[N64(neues_blatt)]/eltern = teilung_kn.
+        z/knoten[N64(alt_wurzel)]/eltern = teilung_kn.
+        z/wurzel = teilung_kn.
+        z/fokus_blatt = neues_blatt.
+        ergo.
+    }
+
+    ## Teilung eines Zielblatts (Links, Rechts, Oben, Unten)
+    wenn ziel_blatt < 0 ∨ ¬z/knoten[N64(ziel_blatt)]/aktiv { ergo. }
+    neues_blatt | G32 = DockNeuerKnoten(z).
+    teilung_kn | G32 = DockNeuerKnoten(z).
+    wenn neues_blatt < 0 ∨ teilung_kn < 0 { ergo. }
+    DockBlattHängeAn(z; neues_blatt; feld).
+    z/knoten[N64(neues_blatt)]/gewählt = feld.
+    eltern | G32 = z/knoten[N64(ziel_blatt)]/eltern.
+    t | *DockKnoten = &z/knoten[N64(teilung_kn)].
+    t/eltern = eltern.
+    t/anteil = 0,5.
+    wenn ziel == /Links ∨ ziel == /Rechts { t/teilung = /Waagerecht. }
+    sonst { t/teilung = /Senkrecht. }
+    wenn ziel == /Links ∨ ziel == /Oben
+    {
+        t/links = neues_blatt.
+        t/rechts = ziel_blatt.
+    }
+    sonst
+    {
+        t/links = ziel_blatt.
+        t/rechts = neues_blatt.
+    }
+    z/knoten[N64(neues_blatt)]/eltern = teilung_kn.
+    z/knoten[N64(ziel_blatt)]/eltern = teilung_kn.
+    wenn eltern < 0
+    {
+        z/wurzel = teilung_kn.
+    }
+    sonst
+    {
+        e | *DockKnoten = &z/knoten[N64(eltern)].
+        wenn e/links == ziel_blatt { e/links = teilung_kn. }
+        sonst { e/rechts = teilung_kn. }
+    }
+    z/fokus_blatt = neues_blatt.
+}
+
+## ---------------------------------------------------------------------------
+## Layout-Berechnung des Dockbaums
+## ---------------------------------------------------------------------------
+
+DockMinGröße || (z | *DockZustand; kn | G32; tiefe | G32 = 0) -> (b | D32 = 0,0; h | D32 = 0,0)
+{
+    wenn kn < 0 ∨ tiefe > DOCK_MAX_TIEFE { ergo 0,0; 0,0. }
+    k | *DockKnoten = &z/knoten[N64(kn)].
+    wenn ¬k/aktiv { ergo 0,0; 0,0. }
+    wenn k/teilung == /Keine
+    {
+        wenn DockBlattSichtbare(z; kn) == 0 { ergo 0,0; 0,0. }
+        ergo z/min_breite; z/min_höhe.
+    }
+    lb; lh |= DockMinGröße(z; k/links; tiefe + 1).
+    rb; rh |= DockMinGröße(z; k/rechts; tiefe + 1).
+    wenn lb <= 0,0 ∧ lh <= 0,0 { ergo rb; rh. }
+    wenn rb <= 0,0 ∧ rh <= 0,0 { ergo lb; lh. }
+    wenn k/teilung == /Waagerecht
+    {
+        ergo lb + rb + DOCK_GRIFF; Größte(lh; rh).
+    }
+    ergo Größte(lb; rb); lh + rh + DOCK_GRIFF.
+}
+
+DockBerechneLayout || (z | *DockZustand; kn | G32; r | Rechteck; tiefe | G32 = 0)
+{
+    wenn kn < 0 ∨ tiefe > DOCK_MAX_TIEFE { ergo. }
+    k | *DockKnoten = &z/knoten[N64(kn)].
+    wenn ¬k/aktiv { ergo. }
+    k/rechteck = r.
+    k/griff = {}.
+    wenn k/teilung == /Keine
+    {
+        DockSichereWahl(z; kn).
+        ergo.
+    }
+    links_da | Bool = DockHatSichtbare(z; k/links; tiefe + 1).
+    rechts_da | Bool = DockHatSichtbare(z; k/rechts; tiefe + 1).
+    wenn links_da ∧ ¬rechts_da
+    {
+        DockBerechneLayout(z; k/links; r; tiefe + 1).
+        ergo.
+    }
+    wenn rechts_da ∧ ¬links_da
+    {
+        DockBerechneLayout(z; k/rechts; r; tiefe + 1).
+        ergo.
+    }
+    wenn ¬links_da ∧ ¬rechts_da { ergo. }
+
+    lb; lh |= DockMinGröße(z; k/links; tiefe + 1).
+    rb; rh |= DockMinGröße(z; k/rechts; tiefe + 1).
+    waag | Bool = k/teilung == /Waagerecht.
+    gesamt | D32 = r/höhe - DOCK_GRIFF.
+    min_l | D32 = lh.
+    min_r | D32 = rh.
+    wenn waag
+    {
+        gesamt = r/breite - DOCK_GRIFF.
+        min_l = lb.
+        min_r = rb.
+    }
+    wenn gesamt < 0,0 { gesamt = 0,0. }
+    erster | D32 = gesamt * Klemme(k/anteil; 0,05; 0,95).
+    wenn min_l + min_r <= gesamt
+    {
+        erster = Klemme(erster; min_l; gesamt - min_r).
+    }
+    sonst wenn min_l + min_r > 0,0
+    {
+        ## Zu schmal für alle Mindestgrößen: proportional teilen, damit nichts überlappt
+        erster = gesamt * min_l : (min_l + min_r).
+    }
+    zweiter | D32 = Größte(gesamt - erster; 0,0).
+    wenn waag
+    {
+        rl | Rechteck = { /x = r/x; /y = r/y; /breite = erster; /höhe = r/höhe }.
+        k/griff = { /x = r/x + erster; /y = r/y; /breite = DOCK_GRIFF; /höhe = r/höhe }.
+        rr | Rechteck = { /x = r/x + erster + DOCK_GRIFF; /y = r/y; /breite = zweiter; /höhe = r/höhe }.
+        DockBerechneLayout(z; k/links; rl; tiefe + 1).
+        DockBerechneLayout(z; k/rechts; rr; tiefe + 1).
+    }
+    sonst
+    {
+        ro | Rechteck = { /x = r/x; /y = r/y; /breite = r/breite; /höhe = erster }.
+        k/griff = { /x = r/x; /y = r/y + erster; /breite = r/breite; /höhe = DOCK_GRIFF }.
+        ru | Rechteck = { /x = r/x; /y = r/y + erster + DOCK_GRIFF; /breite = r/breite; /höhe = zweiter }.
+        DockBerechneLayout(z; k/links; ro; tiefe + 1).
+        DockBerechneLayout(z; k/rechts; ru; tiefe + 1).
+    }
+}
+
+## ---------------------------------------------------------------------------
+## Layout-Serialisierung (`dock1`-Format)
+## ---------------------------------------------------------------------------
+
+DockByte || (ziel | *Textwirt; b | N8)
+{
+    p | [1]N8 = { b }.
+    ziel/AnhängenText({ /daten = p/daten; /länge = 1 }).
+}
+
+DockSchreibeAnteil || (ziel | *Textwirt; anteil | D32)
+{
+    a | D32 = Klemme(anteil; 0,000001; 0,999999).
+    mikro | G64 = G64(Boden(D64(a) * 1000000,0 + 0,5)).
+    wenn mikro <= 0 { mikro = 1. }
+    wenn mikro >= 1000000 { mikro = 999999. }
+    ziel/AnhängenText(»0.«).
+    ziffern | [6]N8 = {}.
+    rest | G64 = mikro.
+    i | G32 = 5.
+    solange i >= 0
+    {
+        ziffern[N64(i)] = N8(48 + rest % 10).
+        rest = rest : 10.
+        i -= 1.
+    }
+    ende | G32 = 6.
+    solange ende > 1 ∧ ziffern[N64(ende - 1)] == 48 { ende -= 1. }
+    für k | 0..N64(ende) { DockByte(ziel; ziffern[k]). }
+}
+
+DockSchreibeName || (ziel | *Textwirt; name | Text)
+{
+    für i | 0..name/länge
+    {
+        b | N8 = name/daten[i].
+        braucht | Bool = b == 92 ∨ b == 44 ∨ b == 91 ∨ b == 93 ∨ b == 40 ∨ b == 41.
+        wenn i == 0 ∧ (b == 42 ∨ b == 45) { braucht = wahr. }
+        wenn braucht { DockByte(ziel; 92). }
+        DockByte(ziel; b).
+    }
+}
+
+DockSchreibeKnoten || (z | *DockZustand; kn | G32; ziel | *Textwirt; tiefe | G32 = 0)
+{
+    wenn kn < 0 ∨ tiefe > DOCK_MAX_TIEFE { ergo. }
+    k | *DockKnoten = &z/knoten[N64(kn)].
+    wenn ¬k/aktiv { ergo. }
+    wenn k/teilung == /Keine
+    {
+        DockByte(ziel; 91). ## '['
+        für i | 0..N64(k/feld_anzahl)
+        {
+            wenn i > 0 { DockByte(ziel; 44). } ## ','
+            fi | G32 = k/felder[i].
+            f | *DockFeldInfo = &z/felder[N64(fi)].
+            wenn ¬f/offen { DockByte(ziel; 45). } ## '-'
+            sonst wenn k/gewählt == fi { DockByte(ziel; 42). } ## '*'
+            DockSchreibeName(ziel; f/schlüssel/AlsText()).
+        }
+        DockByte(ziel; 93). ## ']'
+        ergo.
+    }
+    wenn k/teilung == /Waagerecht { DockByte(ziel; 104). } ## 'h'
+    sonst { DockByte(ziel; 118). } ## 'v'
+    DockSchreibeAnteil(ziel; k/anteil).
+    DockByte(ziel; 40). ## '('
+    DockSchreibeKnoten(z; k/links; ziel; tiefe + 1).
+    DockByte(ziel; 44). ## ','
+    DockSchreibeKnoten(z; k/rechts; ziel; tiefe + 1).
+    DockByte(ziel; 41). ## ')'
+}
+
+DockLeser || schablone
+{
+    text | Text.
+    pos | N64.
+    wirt | *dyn Speicherwirt.
+}
+
+impl DockLeser
+{
+    Ende || (*ego) -> Bool { ergo ego/pos >= ego/text/länge. }
+
+    Aktuell || (*ego) -> N8
+    {
+        wenn ego/pos >= ego/text/länge { ergo 0. }
+        ergo ego/text/daten[ego/pos].
+    }
+
+    LiesAnteil || (*ego) -> (wert | D32 = 0,0; ok | Bool = unwahr)
+    {
+        wenn ego/Ende() { ergo 0,0; unwahr. }
+        ## Erwartet 0.<1..6 Ziffern>
+        wenn ego/Aktuell() != 48 { ergo 0,0; unwahr. }
+        ego/pos += 1.
+        wenn ego/Aktuell() != 46 { ergo 0,0; unwahr. }
+        ego/pos += 1.
+        nach | G64 = 0.
+        stellen | G32 = 0.
+        teiler | D64 = 1,0.
+        solange ¬ego/Ende() ∧ ego/Aktuell() >= 48 ∧ ego/Aktuell() <= 57
+        {
+            stellen += 1.
+            wenn stellen > 6 { ergo 0,0; unwahr. }
+            nach = nach * 10 + G64(ego/Aktuell() - 48).
+            teiler *= 10,0.
+            ego/pos += 1.
+        }
+        wenn stellen == 0 { ergo 0,0; unwahr. }
+        w | D32 = D32(D64(nach) : teiler).
+        wenn ¬(w > 0,0 ∧ w < 1,0) { ergo 0,0; unwahr. }
+        ergo w; wahr.
+    }
+
+    LiesKnoten || (*ego; z | *DockZustand; tiefe | G32) -> G32
+    {
+        wenn tiefe > DOCK_MAX_TIEFE ∨ ego/Ende() { ergo -1. }
+        b | N8 = ego/Aktuell().
+        ## Blatt: [...]
+        wenn b == 91
+        {
+            ego/pos += 1.
+            kn | G32 = DockNeuerKnoten(z).
+            wenn kn < 0 { ergo -1. }
+            erstes | Bool = wahr.
+            solange ¬ego/Ende()
+            {
+                wenn ego/Aktuell() == 93
+                {
+                    wenn erstes { ergo -1. }
+                    ego/pos += 1.
+                    DockSichereWahl(z; kn).
+                    ergo kn.
+                }
+                wenn ¬erstes
+                {
+                    wenn ego/Aktuell() != 44 { ergo -1. }
+                    ego/pos += 1.
+                }
+                erstes = unwahr.
+                gewählt | Bool = unwahr.
+                offen | Bool = wahr.
+                wenn ego/Aktuell() == 42 { gewählt = wahr. ego/pos += 1. }
+                sonst wenn ego/Aktuell() == 45 { offen = unwahr. ego/pos += 1. }
+                name | Textwirt = Textwirt/Neu(ego/wirt).
+                final name/Freigeben().
+                solange ¬ego/Ende()
+                {
+                    c | N8 = ego/Aktuell().
+                    wenn c == 44 ∨ c == 93 { raus. }
+                    wenn c == 91 ∨ c == 40 ∨ c == 41 { ergo -1. }
+                    wenn c == 92
+                    {
+                        ego/pos += 1.
+                        wenn ego/Ende() { ergo -1. }
+                        DockByte(&name; ego/Aktuell()).
+                        ego/pos += 1.
+                    }
+                    sonst
+                    {
+                        DockByte(&name; c).
+                        ego/pos += 1.
+                    }
+                }
+                t | Text = name/AlsText().
+                wenn t/länge == 0 { ergo -1. }
+                ## Doppelte Feldnamen sind ungültig
+                wenn DockFindeFeld(z; t) >= 0 { ergo -1. }
+                fi | G32 = DockLegeFeldAn(z; t; t; ego/wirt).
+                wenn fi < 0 { ergo -1. }
+                z/felder[N64(fi)]/offen = offen.
+                z/felder[N64(fi)]/aus_laden = wahr.
+                DockBlattHängeAn(z; kn; fi).
+                wenn gewählt ∧ offen { z/knoten[N64(kn)]/gewählt = fi. }
+            }
+            ergo -1.
+        }
+        ## Teilung: h<anteil>(<links>,<rechts>) oder v<anteil>(<links>,<rechts>)
+        wenn b == 104 ∨ b == 118
+        {
+            art | DockTeilungsart = /Waagerecht.
+            wenn b == 118 { art = /Senkrecht. }
+            ego/pos += 1.
+            anteil; ok |= ego/LiesAnteil().
+            wenn ¬ok { ergo -1. }
+            wenn ego/Aktuell() != 40 { ergo -1. }
+            ego/pos += 1.
+            kn | G32 = DockNeuerKnoten(z).
+            wenn kn < 0 { ergo -1. }
+            li | G32 = ego/LiesKnoten(z; tiefe + 1).
+            wenn li < 0 { ergo -1. }
+            wenn ego/Aktuell() != 44 { ergo -1. }
+            ego/pos += 1.
+            re | G32 = ego/LiesKnoten(z; tiefe + 1).
+            wenn re < 0 { ergo -1. }
+            wenn ego/Aktuell() != 41 { ergo -1. }
+            ego/pos += 1.
+            k | *DockKnoten = &z/knoten[N64(kn)].
+            k/teilung = art.
+            k/anteil = anteil.
+            k/links = li.
+            k/rechts = re.
+            z/knoten[N64(li)]/eltern = kn.
+            z/knoten[N64(re)]/eltern = kn.
+            ergo kn.
+        }
+        ergo -1.
+    }
+}
+
+DockLadeIn || (z | *DockZustand; text | Text; wirt | *dyn Speicherwirt) -> Bool
+{
+    wenn text/länge < 7 { ergo unwahr. }
+    wenn ¬text/StartetMit(»dock1 «) { ergo unwahr. }
+    probe; fehler |= Anfordern(DockZustand; wirt).
+    weiche probe
+    {
+        /Etwas(p) =>
+        {
+            leser | DockLeser = { /text = text; /pos = 6; /wirt = wirt }.
+            wurzel | G32 = leser/LiesKnoten(p; 0).
+            ok | Bool = wurzel >= 0 ∧ leser/Ende().
+            wenn ok
+            {
+                p/initialisiert = wahr.
+                p/wurzel = wurzel.
+                p/bereich = z/bereich.
+                p/min_breite = z/min_breite.
+                p/min_höhe = z/min_höhe.
+                p/kürzel = z/kürzel.
+                p/fokus_blatt = -1.
+                p/zieh_trenner = -1.
+                p/zieh_feld = -1.
+                DockZustandFreigeben(z).
+                *z = *p.
+                Freigeben(p; wirt).
+                ergo wahr.
+            }
+            DockZustandFreigeben(p).
+            Freigeben(p; wirt).
+            ergo unwahr.
+        }
+        /Nichts => { ergo unwahr. }
+    }
+    unerreichbar.
+}
+
+## ---------------------------------------------------------------------------
+## Zielerkennung beim Ziehen eines Registers
+## ---------------------------------------------------------------------------
+
+DockZielBestimmen || (z | *DockZustand; mx | D32; my | D32) -> (blatt | G32 = -1; ziel | DockZiel = /Keines; stelle | G32 = 0; vorschau | Rechteck = {})
+{
+    b | Rechteck = z/bereich.
+    wenn ¬b/Enthält(mx; my) { ergo -1; /Keines; 0; {}. }
+
+    ## 1. Außenrand-Ziele (28 pt Streifen an den Rändern des Dockbereichs)
+    rand | D32 = 24,0.
+    wenn mx < b/x + rand
+    {
+        ergo -1; /RandLinks; 0; { /x = b/x; /y = b/y; /breite = b/breite * 0,25; /höhe = b/höhe }.
+    }
+    wenn mx > b/x + b/breite - rand
+    {
+        ergo -1; /RandRechts; 0; { /x = b/x + b/breite * 0,75; /y = b/y; /breite = b/breite * 0,25; /höhe = b/höhe }.
+    }
+    wenn my < b/y + rand
+    {
+        ergo -1; /RandOben; 0; { /x = b/x; /y = b/y; /breite = b/breite; /höhe = b/höhe * 0,25 }.
+    }
+    wenn my > b/y + b/höhe - rand
+    {
+        ergo -1; /RandUnten; 0; { /x = b/x; /y = b/y + b/höhe * 0,75; /breite = b/breite; /höhe = b/höhe * 0,25 }.
+    }
+
+    ## 2. Sichtbares Blatt unter dem Zeiger finden
+    für i | 0..DOCK_MAX_KNOTEN
+    {
+        k | *DockKnoten = &z/knoten[i].
+        wenn ¬k/aktiv ∨ k/teilung != /Keine ∨ DockBlattSichtbare(z; G32(i)) == 0 { weiter. }
+        r | Rechteck = k/rechteck.
+        wenn ¬r/Enthält(mx; my) { weiter. }
+
+        ## Über der Registerleiste: Einfügestelle bestimmen
+        wenn my < r/y + DOCK_TAB_HÖHE
+        {
+            pos | G32 = G32(k/feld_anzahl).
+            marke_x | D32 = r/x + 4,0.
+            für j | 0..N64(k/feld_anzahl)
+            {
+                fi | G32 = k/felder[j].
+                wenn ¬z/felder[N64(fi)]/offen { weiter. }
+                tr | Rechteck = z/felder[N64(fi)]/tab_rechteck.
+                wenn tr/breite > 0,0
+                {
+                    wenn mx < tr/x + tr/breite * 0,5
+                    {
+                        pos = G32(j).
+                        marke_x = tr/x.
+                        raus.
+                    }
+                    marke_x = tr/x + tr/breite.
+                }
+            }
+            ergo G32(i); /Leiste; pos; { /x = marke_x - 1,5; /y = r/y + 3,0; /breite = 3,0; /höhe = DOCK_TAB_HÖHE - 6,0 }.
+        }
+
+        ## Im Körper des Blatts: äußere Viertel teilen, Mitte stapelt
+        inhalt | Rechteck = { /x = r/x; /y = r/y + DOCK_TAB_HÖHE; /breite = r/breite; /höhe = Größte(r/höhe - DOCK_TAB_HÖHE; 1,0) }.
+        rx | D32 = (mx - inhalt/x) : Größte(inhalt/breite; 1,0).
+        ry | D32 = (my - inhalt/y) : Größte(inhalt/höhe; 1,0).
+        wenn rx < 0,25
+        {
+            ergo G32(i); /Links; 0; { /x = r/x; /y = r/y; /breite = r/breite * 0,5; /höhe = r/höhe }.
+        }
+        wenn rx > 0,75
+        {
+            ergo G32(i); /Rechts; 0; { /x = r/x + r/breite * 0,5; /y = r/y; /breite = r/breite * 0,5; /höhe = r/höhe }.
+        }
+        wenn ry < 0,25
+        {
+            ergo G32(i); /Oben; 0; { /x = r/x; /y = r/y; /breite = r/breite; /höhe = r/höhe * 0,5 }.
+        }
+        wenn ry > 0,75
+        {
+            ergo G32(i); /Unten; 0; { /x = r/x; /y = r/y + r/höhe * 0,5; /breite = r/breite; /höhe = r/höhe * 0,5 }.
+        }
+        ergo G32(i); /Stapeln; 0; r.
+    }
+    ergo -1; /Keines; 0; {}.
+}
+
+## ---------------------------------------------------------------------------
+## Maler für Trenner und Zieh-Überlagerung
+## ---------------------------------------------------------------------------
+
+DockÜberlagerungMaler || schablone
+{
+    vorschau | Rechteck.
+    ziel | DockZiel.
+    ziel_blatt_r | Rechteck.
+    bereich | Rechteck.
+    akzent | Farbe.
+    fläche | Farbe.
+    rand | Farbe.
+    geist_r | Rechteck.
+    titel | Text.
+    satz | *Schriftsatz.
+    skalierung | D32.
+    text_farbe | Farbe.
+}
+
+impl Maler für DockÜberlagerungMaler
+{
+    Male || (*ego; z | *Zeichner; r | Rechteck)
+    {
+        ## Getönte Vorschau am Zielort
+        wenn ego/ziel != /Keines ∧ ego/vorschau/breite > 0,0 ∧ ego/vorschau/höhe > 0,0
+        {
+            wenn ego/ziel == /Leiste
+            {
+                z/RundRechteck(ego/vorschau; 1,5; ego/akzent).
+            }
+            sonst
+            {
+                z/RundRechteck(ego/vorschau; 8,0; MitAlpha(ego/akzent; 0,18); 2,0; ego/akzent).
+            }
+        }
+        ## Fünf Zielmarken in der Mitte des Zielblatts (Stapeln, Links, Rechts, Oben, Unten)
+        zr | Rechteck = ego/ziel_blatt_r.
+        wenn zr/breite >= 80,0 ∧ zr/höhe >= 80,0
+        {
+            mx | D32 = zr/x + zr/breite * 0,5.
+            my | D32 = zr/y + zr/höhe * 0,5.
+            k | D32 = 22,0.
+            g | D32 = 26,0.
+            ## Mitte (Stapeln)
+            f_m | Farbe = ego/fläche.
+            wenn ego/ziel == /Stapeln { f_m = ego/akzent. }
+            z/RundRechteck({ /x = mx - k * 0,5; /y = my - k * 0,5; /breite = k; /höhe = k }; 5,0; f_m; 1,0; ego/rand).
+            ## Links
+            f_l | Farbe = ego/fläche.
+            wenn ego/ziel == /Links { f_l = ego/akzent. }
+            z/RundRechteck({ /x = mx - k * 0,5 - g; /y = my - k * 0,5; /breite = k; /höhe = k }; 5,0; f_l; 1,0; ego/rand).
+            ## Rechts
+            f_r | Farbe = ego/fläche.
+            wenn ego/ziel == /Rechts { f_r = ego/akzent. }
+            z/RundRechteck({ /x = mx - k * 0,5 + g; /y = my - k * 0,5; /breite = k; /höhe = k }; 5,0; f_r; 1,0; ego/rand).
+            ## Oben
+            f_o | Farbe = ego/fläche.
+            wenn ego/ziel == /Oben { f_o = ego/akzent. }
+            z/RundRechteck({ /x = mx - k * 0,5; /y = my - k * 0,5 - g; /breite = k; /höhe = k }; 5,0; f_o; 1,0; ego/rand).
+            ## Unten
+            f_u | Farbe = ego/fläche.
+            wenn ego/ziel == /Unten { f_u = ego/akzent. }
+            z/RundRechteck({ /x = mx - k * 0,5; /y = my - k * 0,5 + g; /breite = k; /höhe = k }; 5,0; f_u; 1,0; ego/rand).
+        }
+        ## Geist-Register am Mauszeiger
+        gr | Rechteck = ego/geist_r.
+        z/Schatten(gr; 8,0; 6,0; { /r = 0; /g = 0; /b = 0; /a = 55 }).
+        z/RundRechteck(gr; 8,0; ego/fläche; 1,5; ego/akzent).
+        ts | Textstil = { /rolle = /Mittel; /größe = 12,0; /ellipsis = wahr }.
+        z/Text(ego/satz; ego/titel; { /x = gr/x + 10,0; /y = gr/y + 6,0; /breite = Größte(gr/breite - 20,0; 0,0); /höhe = gr/höhe - 12,0 }; &ts; ego/text_farbe).
+    }
+}
+
+## ---------------------------------------------------------------------------
+## Rahmen für `mit`-Blöcke
+## ---------------------------------------------------------------------------
+
+##* Ein sichtbares Dockfeld: der Rumpf baut seinen Inhalt
+DockfeldRahmen || schablone
+{
+    ui | *Wieland.
+}
+
+impl StdKern/MitRahmen für DockfeldRahmen
+{
+    Beende || (*ego)
+    {
+        ego/ui/PopKennung().
+        ego/ui/anordnung/Schließe().
+    }
+}
+
+##* Ein offener Dockbereich: Felder werden mit `d/Feld(…)` gemeldet; `Beende` baut Leisten, Trenner und Zieh-Vorschau
+DockRahmen || schablone
+{
+    ui | *Wieland.
+    kennung | Kennung.
+    zustand | *DockZustand.
+}
+
+impl DockRahmen
+{
+    FeldIntern || (*ego; titel | Text; offen | Option[*Bool]; stil | DockfeldStil) -> Option[DockfeldRahmen]
+    {
+        ui | *Wieland = ego/ui.
+        z | *DockZustand = ego/zustand.
+        b | Beschriftung = Beschriftung/Von(titel).
+        fi | G32 = DockFindeFeld(z; b/schlüssel).
+        neu | Bool = unwahr.
+        wenn fi < 0
+        {
+            fi = DockLegeFeldAn(z; b/schlüssel; b/anzeige; ui/Wirt()).
+            wenn fi < 0 { ergo /Nichts. }
+            neu = wahr.
+        }
+        f | *DockFeldInfo = &z/felder[N64(fi)].
+        f/anzeige/Leeren().
+        f/anzeige/AnhängenText(b/anzeige).
+        f/symbol = stil/symbol.
+        f/gesehen = ui/einzelbild.
+
+        ## Offen-Zustand abgleichen (Laden, Schließen-Wunsch oder Programm-Flag)
+        war_offen | Bool = f/offen.
+        weiche offen
+        {
+            /Etwas(zeiger) =>
+            {
+                f/schließbar = wahr.
+                wenn f/aus_laden
+                {
+                    *zeiger = f/offen.
+                    f/aus_laden = unwahr.
+                }
+                wenn f/schließen_wunsch
+                {
+                    *zeiger = unwahr.
+                    f/schließen_wunsch = unwahr.
+                }
+                f/offen = *zeiger.
+            }
+            /Nichts =>
+            {
+                f/schließbar = unwahr.
+                f/schließen_wunsch = unwahr.
+                f/offen = wahr.
+            }
+        }
+
+        ## Neues Feld (nicht im geladenen Layout) dem größten Blatt anhängen
+        wenn neu ∨ f/blatt < 0
+        {
+            wenn z/wurzel < 0
+            {
+                w | G32 = DockNeuerKnoten(z).
+                wenn w >= 0 { z/wurzel = w. }
+            }
+            ziel | G32 = -1.
+            fläche | D32 = -1,0.
+            DockGrößtesBlatt(z; z/wurzel; &ziel; &fläche).
+            wenn ziel >= 0
+            {
+                DockBlattHängeAn(z; ziel; fi).
+                wenn f/offen { z/knoten[N64(ziel)]/gewählt = fi. }
+            }
+            ui/Animiert().
+        }
+        sonst wenn f/offen ∧ ¬war_offen
+        {
+            ## Wieder geöffnet: kehrt gewählt in sein altes Blatt zurück
+            z/knoten[N64(f/blatt)]/gewählt = fi.
+            z/fokus_blatt = f/blatt.
+            ui/Animiert().
+        }
+        sonst wenn ¬f/offen ∧ war_offen
+        {
+            DockSichereWahl(z; f/blatt).
+            ui/Animiert().
+        }
+
+        wenn ¬f/offen ∨ f/blatt < 0 { ergo /Nichts. }
+        k | *DockKnoten = &z/knoten[N64(f/blatt)].
+        DockSichereWahl(z; f/blatt).
+        wenn k/gewählt != fi { ergo /Nichts. }
+
+        r | Rechteck = k/rechteck.
+        inhalt_h | D32 = Größte(r/höhe - DOCK_TAB_HÖHE; 0,0).
+        wenn r/breite <= 0,0 ∨ inhalt_h <= 0,0 { ergo /Nichts. }
+
+        ## Inhalt des aktiven Registers in das Blatt-Rechteck unter der Registerleiste setzen
+        rel_x | D32 = r/x - z/bereich/x.
+        rel_y | D32 = r/y + DOCK_TAB_HÖHE - z/bereich/y.
+        ui/anordnung/Öffne({
+            /art = /Spalte;
+            /breite = /Punkt(r/breite);
+            /höhe = /Punkt(inhalt_h);
+            /außen = { /anfang = rel_x; /oben = rel_y };
+            /beschneiden = wahr;
+            /dekor = { /füllung = ui/palette/Farbe(/Fläche) }
+        }).
+        ui/SchiebeKennung(b/schlüssel).
+        ergo /Etwas({ /ui = ui }).
+    }
+
+    ##* Ein nicht schließbares Feld (`mit d/Feld(»Ansicht«) { … }`)
+    Feld || (*ego; titel | Text; stil | DockfeldStil = {}) -> Option[DockfeldRahmen]
+    {
+        ergo ego/FeldIntern(titel; /Nichts; stil).
+    }
+
+    ##* Ein schließbares Feld (`mit d/Feld(»Protokoll«; &offen) { … }`)
+    Feld || (*ego; titel | Text; offen | *Bool; stil | DockfeldStil = {}) -> Option[DockfeldRahmen]
+    {
+        ergo ego/FeldIntern(titel; /Etwas(offen); stil).
+    }
+}
+
+DockBaueLeistenUndTrenner || (ui | *Wieland; basis | Kennung; z | *DockZustand)
+{
+    ## Trenner zwischen Teilungen
+    für i | 0..DOCK_MAX_KNOTEN
+    {
+        k | *DockKnoten = &z/knoten[i].
+        wenn ¬k/aktiv ∨ k/teilung == /Keine ∨ k/griff/breite <= 0,0 ∨ k/griff/höhe <= 0,0 { weiter. }
+        g | Rechteck = k/griff.
+        gid | Kennung = KennungNr(ui/KennungAus(basis; »trenner«); N64(i)).
+        farbe | Farbe = ui/palette/Farbe(/RahmenLeise).
+        wenn z/zieh_trenner == G32(i) ∨ ui/Interagiere(gid)/schwebt
+        {
+            farbe = ui/palette/Farbe(/Akzent).
+        }
+        ui/Blatt({
+            /kennung = gid;
+            /interaktiv = wahr;
+            /breite = /Punkt(g/breite);
+            /höhe = /Punkt(g/höhe);
+            /außen = { /anfang = g/x - z/bereich/x; /oben = g/y - z/bereich/y };
+            /dekor = { /füllung = farbe }
+        }).
+    }
+
+    ## Registerleisten für jedes sichtbare Blatt
+    für i | 0..DOCK_MAX_KNOTEN
+    {
+        k | *DockKnoten = &z/knoten[i].
+        wenn ¬k/aktiv ∨ k/teilung != /Keine ∨ DockBlattSichtbare(z; G32(i)) == 0 { weiter. }
+        r | Rechteck = k/rechteck.
+        wenn r/breite <= 0,0 ∨ r/höhe <= 0,0 { weiter. }
+        rel_x | D32 = r/x - z/bereich/x.
+        rel_y | D32 = r/y - z/bereich/y.
+        mit ui/Zeile({
+            /breite = /Punkt(r/breite);
+            /höhe = /Punkt(DOCK_TAB_HÖHE);
+            /außen = { /anfang = rel_x; /oben = rel_y };
+            /innen = { /anfang = 4,0; /ende = 4,0; /oben = 3,0 };
+            /abstand = 2,0;
+            /quer = /Dehnen;
+            /beschneiden = wahr;
+            /dekor = { /füllung = ui/palette/Farbe(/FlächeGedämpft); /rand_farbe = ui/palette/Farbe(/RahmenLeise); /rand_breite = 1,0 }
+        })
+        {
+            für j | 0..N64(k/feld_anzahl)
+            {
+                fi | G32 = k/felder[j].
+                f | *DockFeldInfo = &z/felder[N64(fi)].
+                wenn ¬f/aktiv ∨ ¬f/offen { weiter. }
+                aktiv | Bool = k/gewählt == fi.
+                tid | Kennung = KennungNr(ui/KennungAus(basis; »tab«); N64(fi)).
+                xid | Kennung = KennungNr(ui/KennungAus(basis; »tabx«); N64(fi)).
+                inter | Interaktion = ui/Interagiere(tid).
+                wenn inter/schwebt { ui/SetzeZeiger(/Hand). }
+
+                füll | Farbe = Farbe/TRANSPARENT.
+                rand | Farbe = Farbe/TRANSPARENT.
+                rb | D32 = 0,0.
+                text_f | Farbe = ui/palette/Farbe(/TextSekundär).
+                wenn aktiv
+                {
+                    füll = ui/palette/Farbe(/Fläche).
+                    rand = ui/palette/Farbe(/Rahmen).
+                    rb = 1,0.
+                    text_f = ui/palette/Farbe(/Vordergrund).
+                }
+                sonst wenn inter/schwebt
+                {
+                    füll = ui/palette/Farbe(/Schweben).
+                    text_f = ui/palette/Farbe(/Vordergrund).
+                }
+                wenn inter/fokus_sichtbar
+                {
+                    rand = ui/palette/Farbe(/Fokusring).
+                    rb = 2,0.
+                }
+                wenn z/zieh_feld == fi ∧ z/zieh_abgelöst
+                {
+                    füll = MitAlpha(füll; 0,4).
+                    text_f = MitAlpha(text_f; 0,5).
+                }
+                mit ui/Zeile({
+                    /kennung = tid;
+                    /interaktiv = wahr;
+                    /fokussierbar = aktiv;
+                    /höhe = /Füllen;
+                    /innen = { /anfang = 8,0; /ende = 6,0 };
+                    /abstand = 5,0;
+                    /quer = /Mitte;
+                    /dekor = { /füllung = füll; /rand_farbe = rand; /rand_breite = rb; /radius = 6,0 }
+                })
+                {
+                    weiche f/symbol
+                    {
+                        /Etwas(sym) => { ui/Symbolblatt(sym; 13,0; text_f). }
+                        /Nichts => {}
+                    }
+                    ui/Textblatt(f/anzeige/AlsText(); { /rolle = /Mittel; /größe = 12,0; /ellipsis = wahr }; text_f).
+                    wenn f/schließbar
+                    {
+                        xi | Interaktion = ui/Interagiere(xid).
+                        xf | Farbe = ui/palette/Farbe(/TextGedämpft).
+                        wenn xi/schwebt { xf = ui/palette/Farbe(/Vordergrund). ui/SetzeZeiger(/Hand). }
+                        ui/Symbolblatt(/Kreuz; 11,0; xf; { /kennung = xid; /interaktiv = wahr; /innenabstand = 2,0 }).
+                    }
+                }
+            }
+        }
+    }
+
+    ## Zieh-Überlagerung schwebend über allem
+    wenn z/zieh_feld >= 0 ∧ z/zieh_abgelöst
+    {
+        zbr | Rechteck = {}.
+        wenn z/zieh_ziel_blatt >= 0 ∧ z/zieh_ziel_blatt < DOCK_MAX_KNOTEN
+        {
+            zbr = z/knoten[N64(z/zieh_ziel_blatt)]/rechteck.
+        }
+        m | *DockÜberlagerungMaler = Bilddaten(ui; DockÜberlagerungMaler; {
+            /vorschau = z/zieh_vorschau;
+            /ziel = z/zieh_ziel;
+            /ziel_blatt_r = zbr;
+            /bereich = z/bereich;
+            /akzent = ui/palette/Farbe(/Akzent);
+            /fläche = ui/palette/Farbe(/FlächeErhöht);
+            /rand = ui/palette/Farbe(/RahmenStark);
+            /geist_r = { /x = ui/MausX() + 10,0; /y = ui/MausY() + 10,0; /breite = 124,0; /höhe = 28,0 };
+            /titel = ui/KopiereText(z/felder[N64(z/zieh_feld)]/anzeige/AlsText());
+            /satz = ui/Schriften();
+            /skalierung = ui/skalierung;
+            /text_farbe = ui/palette/Farbe(/Vordergrund)
+        }).
+        mdyn | *dyn Maler = m.
+        mit ui/Schwebend({
+            /platz = /Fest;
+            /anker = { /x = 0,0; /y = 0,0 };
+            /breite = /Punkt(ui/breite);
+            /höhe = /Punkt(ui/höhe);
+            /maler = /Etwas(mdyn)
+        }) {}
+    }
+}
+
+impl StdKern/MitRahmen für DockRahmen
+{
+    Beende || (*ego)
+    {
+        DockBaueLeistenUndTrenner(ego/ui; ego/kennung; ego/zustand).
+        ego/ui/anordnung/Schließe().
+    }
+}
+
+## ---------------------------------------------------------------------------
+## Eingabeverarbeitung und öffentliche Methoden an `Wieland`
+## ---------------------------------------------------------------------------
+
+DockVerarbeiteEingabe || (ui | *Wieland; basis | Kennung; z | *DockZustand)
+{
+    ## Tab-Rechtecke des vorigen Einzelbilds sichern
+    für i | 0..N64(z/feld_anzahl)
+    {
+        tid | Kennung = KennungNr(ui/KennungAus(basis; »tab«); i).
+        xid | Kennung = KennungNr(ui/KennungAus(basis; »tabx«); i).
+        weiche ui/Vorbild(tid)
+        {
+            /Etwas(r) => { z/felder[i]/tab_rechteck = r. }
+            /Nichts => { z/felder[i]/tab_rechteck = {}. }
+        }
+        weiche ui/Vorbild(xid)
+        {
+            /Etwas(r) => { z/felder[i]/kreuz_rechteck = r. }
+            /Nichts => { z/felder[i]/kreuz_rechteck = {}. }
+        }
+    }
+
+    ## 1. Trenner ziehen
+    wenn z/zieh_trenner >= 0
+    {
+        wenn ui/eingabe/halte_links
+        {
+            k | *DockKnoten = &z/knoten[N64(z/zieh_trenner)].
+            wenn k/aktiv ∧ k/teilung != /Keine
+            {
+                wenn k/teilung == /Waagerecht
+                {
+                    ui/SetzeZeiger(/Waagerecht).
+                    ges | D32 = k/rechteck/breite - DOCK_GRIFF.
+                    wenn ges > 0,0
+                    {
+                        k/anteil = Klemme((ui/MausX() - k/rechteck/x - DOCK_GRIFF * 0,5) : ges; 0,05; 0,95).
+                    }
+                }
+                sonst
+                {
+                    ui/SetzeZeiger(/Senkrecht).
+                    ges | D32 = k/rechteck/höhe - DOCK_GRIFF.
+                    wenn ges > 0,0
+                    {
+                        k/anteil = Klemme((ui/MausY() - k/rechteck/y - DOCK_GRIFF * 0,5) : ges; 0,05; 0,95).
+                    }
+                }
+            }
+        }
+        sonst
+        {
+            z/zieh_trenner = -1.
+        }
+    }
+    sonst
+    {
+        für i | 0..DOCK_MAX_KNOTEN
+        {
+            k | *DockKnoten = &z/knoten[i].
+            wenn ¬k/aktiv ∨ k/teilung == /Keine { weiter. }
+            gid | Kennung = KennungNr(ui/KennungAus(basis; »trenner«); N64(i)).
+            gi | Interaktion = ui/Interagiere(gid).
+            wenn gi/schwebt ∨ gi/gedrückt
+            {
+                wenn k/teilung == /Waagerecht { ui/SetzeZeiger(/Waagerecht). }
+                sonst { ui/SetzeZeiger(/Senkrecht). }
+            }
+            wenn gi/gedrückt ∧ ui/eingabe/drücke_links > 0
+            {
+                z/zieh_trenner = G32(i).
+                raus.
+            }
+        }
+    }
+
+    ## 2. Register-Klicks, Schließen (Kreuz / Mittelklick) und Ziehen starten
+    für i | 0..N64(z/feld_anzahl)
+    {
+        f | *DockFeldInfo = &z/felder[i].
+        wenn ¬f/aktiv ∨ ¬f/offen ∨ f/blatt < 0 { weiter. }
+        tid | Kennung = KennungNr(ui/KennungAus(basis; »tab«); i).
+        xid | Kennung = KennungNr(ui/KennungAus(basis; »tabx«); i).
+        xi | Interaktion = ui/Interagiere(xid).
+        wenn f/schließbar ∧ xi/geklickt
+        {
+            f/schließen_wunsch = wahr.
+            weiter.
+        }
+        ti | Interaktion = ui/Interagiere(tid).
+        wenn f/schließbar ∧ ti/mittel_geklickt
+        {
+            f/schließen_wunsch = wahr.
+            weiter.
+        }
+        wenn ti/gedrückt ∧ ui/eingabe/drücke_links > 0
+        {
+            z/knoten[N64(f/blatt)]/gewählt = G32(i).
+            z/fokus_blatt = f/blatt.
+            z/zieh_feld = G32(i).
+            z/zieh_start_x = ui/MausX().
+            z/zieh_start_y = ui/MausY().
+            z/zieh_abgelöst = unwahr.
+            z/zieh_ziel = /Keines.
+        }
+        wenn ti/geklickt
+        {
+            z/knoten[N64(f/blatt)]/gewählt = G32(i).
+            z/fokus_blatt = f/blatt.
+        }
+        ## Tastatur auf dem fokussierten Register
+        wenn ti/fokussiert
+        {
+            z/fokus_blatt = f/blatt.
+            bl | *DockKnoten = &z/knoten[N64(f/blatt)].
+            ## Liste der offenen Indizes in diesem Blatt
+            offene | [DOCK_MAX_FELDER]G32 = {}.
+            n | G32 = 0.
+            cur | G32 = -1.
+            für j | 0..N64(bl/feld_anzahl)
+            {
+                fi2 | G32 = bl/felder[j].
+                wenn z/felder[N64(fi2)]/offen
+                {
+                    wenn fi2 == G32(i) { cur = n. }
+                    offene[N64(n)] = fi2.
+                    n += 1.
+                }
+            }
+            wenn ui/NimmKürzel({ /taste = /Links; /umschalt = wahr }) ∧ cur > 0
+            {
+                DockAblegen(z; G32(i); f/blatt; /Leiste; cur - 1).
+            }
+            sonst wenn ui/NimmKürzel({ /taste = /Rechts; /umschalt = wahr }) ∧ cur >= 0 ∧ cur + 1 < n
+            {
+                DockAblegen(z; G32(i); f/blatt; /Leiste; cur + 2).
+            }
+            sonst wenn ui/NimmTaste(/Links) ∧ cur > 0
+            {
+                neu_f | G32 = offene[N64(cur - 1)].
+                bl/gewählt = neu_f.
+                ui/FordereFokus(KennungNr(ui/KennungAus(basis; »tab«); N64(neu_f))).
+            }
+            sonst wenn ui/NimmTaste(/Rechts) ∧ cur >= 0 ∧ cur + 1 < n
+            {
+                neu_f | G32 = offene[N64(cur + 1)].
+                bl/gewählt = neu_f.
+                ui/FordereFokus(KennungNr(ui/KennungAus(basis; »tab«); N64(neu_f))).
+            }
+            sonst wenn ui/NimmTaste(/Pos1) ∧ n > 0
+            {
+                neu_f | G32 = offene[0].
+                bl/gewählt = neu_f.
+                ui/FordereFokus(KennungNr(ui/KennungAus(basis; »tab«); N64(neu_f))).
+            }
+            sonst wenn ui/NimmTaste(/Ende) ∧ n > 0
+            {
+                neu_f | G32 = offene[N64(n - 1)].
+                bl/gewählt = neu_f.
+                ui/FordereFokus(KennungNr(ui/KennungAus(basis; »tab«); N64(neu_f))).
+            }
+            sonst wenn f/schließbar ∧ ui/NimmTaste(/Entfernen)
+            {
+                f/schließen_wunsch = wahr.
+            }
+        }
+    }
+
+    ## 3. Laufendes Register-Ziehen aktualisieren, abbrechen (Escape) oder ablegen
+    wenn z/zieh_feld >= 0
+    {
+        wenn ui/NimmTaste(/Escape)
+        {
+            z/zieh_feld = -1.
+            z/zieh_abgelöst = unwahr.
+            z/zieh_ziel = /Keines.
+        }
+        sonst wenn ui/eingabe/halte_links
+        {
+            dx | D32 = Abs(ui/MausX() - z/zieh_start_x).
+            dy | D32 = Abs(ui/MausY() - z/zieh_start_y).
+            wenn ¬z/zieh_abgelöst ∧ (dx >= 6,0 ∨ dy >= 6,0) { z/zieh_abgelöst = wahr. }
+            wenn z/zieh_abgelöst
+            {
+                zb; zziel; zpos; zv |= DockZielBestimmen(z; ui/MausX(); ui/MausY()).
+                z/zieh_ziel_blatt = zb.
+                z/zieh_ziel = zziel.
+                z/zieh_stelle = zpos.
+                z/zieh_vorschau = zv.
+            }
+        }
+        sonst
+        {
+            wenn z/zieh_abgelöst ∧ z/zieh_ziel != /Keines
+            {
+                DockAblegen(z; z/zieh_feld; z/zieh_ziel_blatt; z/zieh_ziel; z/zieh_stelle).
+            }
+            z/zieh_feld = -1.
+            z/zieh_abgelöst = unwahr.
+            z/zieh_ziel = /Keines.
+        }
+    }
+
+    ## 4. Globale Dock-Kürzel (Strg+Tab, Strg+Umschalt+Tab, Strg+BildAuf/Ab, Strg+W)
+    wenn z/kürzel
+    {
+        blatt | G32 = z/fokus_blatt.
+        wenn blatt < 0 ∨ ¬z/knoten[N64(blatt)]/aktiv ∨ DockBlattSichtbare(z; blatt) == 0
+        {
+            ## Erstes sichtbares Blatt nehmen
+            blatt = -1.
+            für i | 0..DOCK_MAX_KNOTEN
+            {
+                wenn z/knoten[i]/aktiv ∧ z/knoten[i]/teilung == /Keine ∧ DockBlattSichtbare(z; G32(i)) > 0
+                {
+                    blatt = G32(i).
+                    raus.
+                }
+            }
+        }
+        wenn blatt >= 0
+        {
+            bl | *DockKnoten = &z/knoten[N64(blatt)].
+            offene | [DOCK_MAX_FELDER]G32 = {}.
+            n | G32 = 0.
+            cur | G32 = 0.
+            für j | 0..N64(bl/feld_anzahl)
+            {
+                fi2 | G32 = bl/felder[j].
+                wenn z/felder[N64(fi2)]/offen
+                {
+                    wenn fi2 == bl/gewählt { cur = n. }
+                    offene[N64(n)] = fi2.
+                    n += 1.
+                }
+            }
+            wenn n > 1 ∧ (ui/NimmKürzel({ /taste = /Tabulator; /strg = wahr }) ∨ ui/NimmKürzel({ /taste = /BildAb; /strg = wahr }))
+            {
+                bl/gewählt = offene[N64((cur + 1) % n)].
+            }
+            sonst wenn n > 1 ∧ (ui/NimmKürzel({ /taste = /Tabulator; /strg = wahr; /umschalt = wahr }) ∨ ui/NimmKürzel({ /taste = /BildAuf; /strg = wahr }))
+            {
+                bl/gewählt = offene[N64((cur + n - 1) % n)].
+            }
+            sonst wenn ui/NimmKürzel({ /taste = /W; /strg = wahr }) ∧ bl/gewählt >= 0
+            {
+                wenn z/felder[N64(bl/gewählt)]/schließbar
+                {
+                    z/felder[N64(bl/gewählt)]/schließen_wunsch = wahr.
+                }
+            }
+        }
+    }
+}
+
+impl Wieland
+{
+    ##* Öffnet einen Docking-Arbeitsbereich. Alle Felder werden mit `d/Feld(…)` im Block gemeldet.
+    Dockbereich || (*ego; name | Text; stil | DockStil = {}) -> DockRahmen
+    {
+        id | Kennung = DockKennung(name).
+        z | *DockZustand = ZustandMitFreigabe(ego; DockZustand; id; DockZustandFreigeben).
+        z/min_breite = stil/min_breite.
+        z/min_höhe = stil/min_höhe.
+        z/kürzel = stil/kürzel.
+        wenn ¬z/initialisiert
+        {
+            z/initialisiert = wahr.
+            z/wurzel = -1.
+            z/fokus_blatt = -1.
+            z/zieh_trenner = -1.
+            z/zieh_feld = -1.
+            wenn stil/layout/länge > 0
+            {
+                DockLadeIn(z; stil/layout; ego/Wirt()).
+            }
+        }
+
+        weiche ego/Vorbild(id)
+        {
+            /Etwas(r) => { z/bereich = r. }
+            /Nichts => { z/bereich = { /breite = ego/breite; /höhe = ego/höhe }. }
+        }
+
+        DockVerarbeiteEingabe(ego; id; z).
+        wenn z/wurzel >= 0 ∧ z/bereich/breite > 0,0 ∧ z/bereich/höhe > 0,0
+        {
+            DockBerechneLayout(z; z/wurzel; z/bereich).
+        }
+
+        b | Maß = stil/breite.
+        wenn MaßArt(b) == 0 { b = /Füllen. }
+        h | Maß = stil/höhe.
+        wenn MaßArt(h) == 0 { h = /Füllen. }
+
+        ego/anordnung/Öffne({
+            /art = /Stapel;
+            /breite = b;
+            /höhe = h;
+            /kennung = id;
+            /beschneiden = wahr;
+            /dekor = { /füllung = ego/palette/Farbe(/Hintergrund); /rand_farbe = ego/palette/Farbe(/Rahmen); /rand_breite = 1,0 }
+        }).
+        ergo { /ui = ego; /kennung = id; /zustand = z }.
+    }
+
+    ##* Schreibt das aktuelle Layout des Dockbereichs `name` im `dock1`-Format in `ziel`
+    DockSpeichern || (*ego; name | Text; ziel | *Textwirt) -> Bool
+    {
+        id | Kennung = DockKennung(name).
+        z | *DockZustand = ZustandMitFreigabe(ego; DockZustand; id; DockZustandFreigeben).
+        wenn ¬z/initialisiert ∨ z/wurzel < 0 { ergo unwahr. }
+        ziel/Leeren().
+        ziel/AnhängenText(»dock1 «).
+        DockSchreibeKnoten(z; z/wurzel; ziel).
+        ergo wahr.
+    }
+
+    ##* Lädt ein `dock1`-Layout in den Dockbereich `name`. Bei ungültiger Eingabe bleibt der Zustand unverändert.
+    DockLaden || (*ego; name | Text; text | Text) -> Bool
+    {
+        id | Kennung = DockKennung(name).
+        z | *DockZustand = ZustandMitFreigabe(ego; DockZustand; id; DockZustandFreigeben).
+        ergo DockLadeIn(z; text; ego/Wirt()).
+    }
+}

@@ -1,0 +1,1591 @@
+## Standardmodul: Wieland — Kurven- und Zeitleisten-Editor (k/wieland.md 11, Ausbaustufe 5)
+##
+## Einbinden mit:  #lade "std/wieland/kurve.sss"   (kommt auch mit "std/wieland.sss")
+##
+## Beide Komponenten teilen `Kurvenschlüssel` und `KurveAuswerten`, sodass eine Spur der Zeitleiste
+## ohne Kopie zugleich im Kurven-Editor bearbeitet und zur Laufzeit ausgewertet werden kann:
+## - `Kurveneditor`: Schlüsselpunkte, glatte (monotone), freie (Bézier-Griffe), lineare und gestufte Abschnitte
+## - `Zeitleiste`: Spuren mit Gruppen/Klappen/Sichtbarkeit/Sperre, Zeitlineal (Bilder/Sekunden/Zeitcode),
+##   Abspielkopf, Ein-/Aus-Bereich, Mehrfach- und Rahmenauswahl von Schlüsselpunkten sowie verschieb-/kürzbare Clips
+
+#lade "planung.sss"
+
+## ---------------------------------------------------------------------------
+## Gemeinsame Kurvenmathematik
+## ---------------------------------------------------------------------------
+
+##* Wie der Abschnitt hinter einem Schlüsselpunkt verläuft
+Kurvenart || variante(N8)
+{
+    ##* Monotone kubische Kurve ohne Überschwingen, an Enden und Spitzen waagerecht
+    Weich.
+    ##* Eigene Tangentengriffe (`ein_dx`/`ein_dy`, `aus_dx`/`aus_dy`) in Kurveneinheiten
+    Frei.
+    ##* Gerade Strecke zum nächsten Schlüsselpunkt
+    Linear.
+    ##* Hält den Wert bis zum nächsten Schlüsselpunkt
+    Stufe.
+}
+
+##* Ein Schlüsselpunkt auf einer Kurve oder Zeitleistenspur (`x`: Zeit, `y`: Wert)
+Kurvenschlüssel || schablone
+{
+    x, y | D32.
+    ##* Tangentengriffe relativ zum Punkt (`ein_dx <= 0`, `aus_dx >= 0`)
+    ein_dx, ein_dy | D32.
+    aus_dx, aus_dy | D32.
+    art | Kurvenart.
+}
+
+##* Monotone Tangentensteigung (Fritsch-Carlson) am Schlüssel `idx`; flach an Enden und lokalen Extrema
+KurveWeichSteigung || (schlüssel | []Kurvenschlüssel; idx | N64) -> D32
+{
+    n | N64 = schlüssel/länge.
+    wenn n < 2 ∨ idx == 0 ∨ idx + 1 >= n { ergo 0,0. }
+    dx0 | D32 = schlüssel[idx]/x - schlüssel[idx - 1]/x.
+    dx1 | D32 = schlüssel[idx + 1]/x - schlüssel[idx]/x.
+    wenn dx0 <= 0,00001 ∨ dx1 <= 0,00001 { ergo 0,0. }
+    d0 | D32 = (schlüssel[idx]/y - schlüssel[idx - 1]/y) : dx0.
+    d1 | D32 = (schlüssel[idx + 1]/y - schlüssel[idx]/y) : dx1.
+    wenn d0 * d1 <= 0,0 { ergo 0,0. }
+    ergo 2,0 * d0 * d1 : (d0 + d1).
+}
+
+##* Die beiden kubischen Bézier-Kontrollpunkte zwischen `schlüssel[i]` und `schlüssel[i + 1]`
+KurveSegmentGriffe || (schlüssel | []Kurvenschlüssel; i | N64) -> (x1 | D32; y1 | D32; x2 | D32; y2 | D32)
+{
+    a | Kurvenschlüssel = schlüssel[i].
+    b | Kurvenschlüssel = schlüssel[i + 1].
+    dx | D32 = b/x - a/x.
+    wenn dx < 0,0 { dx = 0,0. }
+    odx | D32 = dx : 3,0.
+    ody | D32 = 0,0.
+    wenn a/art == /Frei
+    {
+        odx = Klemme(a/aus_dx; 0,0; dx).
+        ody = a/aus_dy.
+    }
+    sonst
+    {
+        m | D32 = KurveWeichSteigung(schlüssel; i).
+        ody = m * odx.
+    }
+    idx_h | D32 = 0,0 - dx : 3,0.
+    idy_h | D32 = 0,0.
+    wenn b/art == /Frei
+    {
+        idx_h = Klemme(b/ein_dx; 0,0 - dx; 0,0).
+        idy_h = b/ein_dy.
+    }
+    sonst
+    {
+        m | D32 = KurveWeichSteigung(schlüssel; i + 1).
+        idy_h = m * idx_h.
+    }
+    ergo a/x + odx; a/y + ody; b/x + idx_h; b/y + idy_h.
+}
+
+##* Wertet die nach `x` sortierte Kurve `schlüssel` an der Stelle `x` aus (exakt dieselbe Rechnung wie im Editor)
+KurveAuswerten || (schlüssel | []Kurvenschlüssel; x | D32) -> D32
+{
+    n | N64 = schlüssel/länge.
+    wenn n == 0 { ergo 0,0. }
+    wenn n == 1 ∨ x <= schlüssel[0]/x { ergo schlüssel[0]/y. }
+    wenn x >= schlüssel[n - 1]/x { ergo schlüssel[n - 1]/y. }
+
+    ## Abschnitt finden
+    i | N64 = 0.
+    solange i + 1 < n ∧ schlüssel[i + 1]/x < x { i += 1. }
+    wenn i + 1 >= n { ergo schlüssel[n - 1]/y. }
+    a | Kurvenschlüssel = schlüssel[i].
+    b | Kurvenschlüssel = schlüssel[i + 1].
+    dx | D32 = b/x - a/x.
+    wenn dx <= 0,000001 { ergo a/y. }
+
+    wenn a/art == /Stufe { ergo a/y. }
+    wenn a/art == /Linear
+    {
+        t | D32 = (x - a/x) : dx.
+        ergo a/y + (b/y - a/y) * t.
+    }
+
+    ## Kubische Bézier-Kurve: Bx(t) = x per Bisektion lösen (monoton in x)
+    x1; y1; x2; y2 |= KurveSegmentGriffe(schlüssel; i).
+    lo | D32 = 0,0.
+    hi | D32 = 1,0.
+    t | D32 = (x - a/x) : dx.
+    für 0..14
+    {
+        u | D32 = 1,0 - t.
+        bx | D32 = u * u * u * a/x + 3,0 * u * u * t * x1 + 3,0 * u * t * t * x2 + t * t * t * b/x.
+        wenn bx < x { lo = t. } sonst { hi = t. }
+        t = (lo + hi) * 0,5.
+    }
+    u | D32 = 1,0 - t.
+    ergo u * u * u * a/y + 3,0 * u * u * t * y1 + 3,0 * u * t * t * y2 + t * t * t * b/y.
+}
+
+## ---------------------------------------------------------------------------
+## 1. Kurven-Editor
+## ---------------------------------------------------------------------------
+
+KURVE_RAND_L || 44,0.
+KURVE_RAND_R || 14,0.
+KURVE_RAND_O || 14,0.
+KURVE_RAND_U || 26,0.
+
+KurvenStil || schablone
+{
+    x_min | D32 = 0,0.
+    x_max | D32 = 1,0.
+    y_min | D32 = 0,0.
+    y_max | D32 = 1,0.
+    x_beschriftung | Text.
+    y_beschriftung | Text.
+    gewählt | Option[*G32].
+    zeige_abspielkopf | Bool.
+    abspielkopf | D32.
+    einrasten | Bool.
+    breite | Maß.
+    höhe | Maß.
+    schlicht | Bool.
+}
+
+KurvenErgebnis || schablone
+{
+    geändert | Bool.
+    hinzugefügt | G32 = -1.
+    entfernt | G32 = -1.
+    gewählt | G32 = -1.
+}
+
+KurvenZustand || schablone
+{
+    gewählt | G32 = -1.
+    ## 0: keins, 1: Punkt, 2: Ein-Griff, 3: Aus-Griff
+    zieh_modus | G32.
+    zieh_idx | G32 = -1.
+}
+
+KurvenMaler || schablone
+{
+    schlüssel | []Kurvenschlüssel.
+    x_min, x_max, y_min, y_max | D32.
+    x_label, y_label | Text.
+    gewählt | G32.
+    schwebt | G32.
+    zeige_kopf | Bool.
+    kopf | D32.
+    fokussiert | Bool.
+    schlicht | Bool.
+    tafel | *Farbtafel.
+    satz | *Schriftsatz.
+    skalierung | D32.
+}
+
+KurvePlotRechteck || (r | Rechteck) -> Rechteck
+{
+    ergo {
+        /x = r/x + KURVE_RAND_L;
+        /y = r/y + KURVE_RAND_O;
+        /breite = Größte(r/breite - KURVE_RAND_L - KURVE_RAND_R; 20,0);
+        /höhe = Größte(r/höhe - KURVE_RAND_O - KURVE_RAND_U; 20,0)
+    }.
+}
+
+KurveZuPunkt || (p | Rechteck; x_min | D32; x_max | D32; y_min | D32; y_max | D32; kx | D32; ky | D32) -> (sx | D32; sy | D32)
+{
+    rx | D32 = Größte(x_max - x_min; 0,0001).
+    ry | D32 = Größte(y_max - y_min; 0,0001).
+    ergo p/x + (kx - x_min) : rx * p/breite; p/y + p/höhe - (ky - y_min) : ry * p/höhe.
+}
+
+KurveAusPunkt || (p | Rechteck; x_min | D32; x_max | D32; y_min | D32; y_max | D32; sx | D32; sy | D32) -> (kx | D32; ky | D32)
+{
+    kx | D32 = x_min + (sx - p/x) : Größte(p/breite; 1,0) * (x_max - x_min).
+    ky | D32 = y_min + (p/y + p/höhe - sy) : Größte(p/höhe; 1,0) * (y_max - y_min).
+    ergo kx; ky.
+}
+
+impl Maler für KurvenMaler
+{
+    Male || (*ego; z | *Zeichner; r | Rechteck)
+    {
+        t | *Farbtafel = ego/tafel.
+        wenn ¬ego/schlicht
+        {
+            rand | Farbe = t/Farbe(/Rahmen).
+            rb | D32 = 1,0.
+            wenn ego/fokussiert { rand = t/Farbe(/Fokusring). rb = 2,0. }
+            z/RundRechteck(r; 10,0; t/Farbe(/Fläche); rb; rand).
+        }
+        p | Rechteck = KurvePlotRechteck(r).
+        z/RundRechteck(p; 6,0; t/Farbe(/Hintergrund); 1,0; t/Farbe(/RahmenLeise)).
+
+        ## Rasterlinien (4x4)
+        gitter_f | Farbe = t/Farbe(/RahmenLeise).
+        für i | 1..4
+        {
+            gx | D32 = p/x + p/breite * D32(i) * 0,25.
+            gy | D32 = p/y + p/höhe * D32(i) * 0,25.
+            z/Linie(gx; p/y; gx; p/y + p/höhe; 1,0; gitter_f; unwahr).
+            z/Linie(p/x; gy; p/x + p/breite; gy; 1,0; gitter_f; unwahr).
+        }
+
+        ## Achsenbeschriftungen
+        ts_achse | Textstil = { /rolle = /Festbreite; /größe = 10,0; /ausrichtung = /Rechts }.
+        wenn ego/y_label/länge > 0
+        {
+            z/Text(ego/satz; ego/y_label; { /x = r/x + 2,0; /y = p/y; /breite = KURVE_RAND_L - 6,0; /höhe = 14,0 }; &ts_achse; t/Farbe(/TextGedämpft)).
+        }
+        wenn ego/x_label/länge > 0
+        {
+            ts_x | Textstil = { /rolle = /Festbreite; /größe = 10,0; /ausrichtung = /Ende }.
+            z/Text(ego/satz; ego/x_label; { /x = p/x; /y = p/y + p/höhe + 5,0; /breite = p/breite; /höhe = 14,0 }; &ts_x; t/Farbe(/TextGedämpft)).
+        }
+
+        mit z/Beschneide(p)
+        {
+            n | N64 = ego/schlüssel/länge.
+            wenn n >= 1
+            {
+                ## Kurvenverlauf abgetastet über die Breite
+                kurve_f | Farbe = t/Farbe(/Akzent).
+                schritte | G32 = 48.
+                px | D32 = p/x.
+                py_v | D32 = KurveAuswerten(ego/schlüssel; ego/x_min).
+                sx0; sy0 |= KurveZuPunkt(p; ego/x_min; ego/x_max; ego/y_min; ego/y_max; ego/x_min; py_v).
+                px = sx0.
+                py | D32 = sy0.
+                für s | 1..=N64(schritte)
+                {
+                    u | D32 = D32(s) : D32(schritte).
+                    kx | D32 = ego/x_min + (ego/x_max - ego/x_min) * u.
+                    ky | D32 = KurveAuswerten(ego/schlüssel; kx).
+                    nx; ny |= KurveZuPunkt(p; ego/x_min; ego/x_max; ego/y_min; ego/y_max; kx; ky).
+                    z/Linie(px; py; nx; ny; 2,0; kurve_f).
+                    px = nx.
+                    py = ny.
+                }
+
+                ## Tangentengriffe für den gewählten Schlüsselpunkt
+                wenn ego/gewählt >= 0 ∧ N64(ego/gewählt) < n
+                {
+                    gi | N64 = N64(ego/gewählt).
+                    k | Kurvenschlüssel = ego/schlüssel[gi].
+                    kx; ky |= KurveZuPunkt(p; ego/x_min; ego/x_max; ego/y_min; ego/y_max; k/x; k/y).
+                    griff_f | Farbe = t/Farbe(/TextSekundär).
+                    wenn gi > 0 ∧ ego/schlüssel[gi - 1]/art != /Linear ∧ ego/schlüssel[gi - 1]/art != /Stufe
+                    {
+                        x1; y1; x2; y2 |= KurveSegmentGriffe(ego/schlüssel; gi - 1).
+                        hx; hy |= KurveZuPunkt(p; ego/x_min; ego/x_max; ego/y_min; ego/y_max; x2; y2).
+                        z/Linie(kx; ky; hx; hy; 1,2; griff_f).
+                        z/Kreis(hx; hy; 4,0; t/Farbe(/Fläche); 1,5; t/Farbe(/Akzent)).
+                    }
+                    wenn gi + 1 < n ∧ k/art != /Linear ∧ k/art != /Stufe
+                    {
+                        x1; y1; x2; y2 |= KurveSegmentGriffe(ego/schlüssel; gi).
+                        hx; hy |= KurveZuPunkt(p; ego/x_min; ego/x_max; ego/y_min; ego/y_max; x1; y1).
+                        z/Linie(kx; ky; hx; hy; 1,2; griff_f).
+                        z/Kreis(hx; hy; 4,0; t/Farbe(/Fläche); 1,5; t/Farbe(/Akzent)).
+                    }
+                }
+
+                ## Abspielkopf
+                wenn ego/zeige_kopf ∧ ego/kopf >= ego/x_min ∧ ego/kopf <= ego/x_max
+                {
+                    vy | D32 = KurveAuswerten(ego/schlüssel; ego/kopf).
+                    ax; ay |= KurveZuPunkt(p; ego/x_min; ego/x_max; ego/y_min; ego/y_max; ego/kopf; vy).
+                    z/Linie(ax; p/y; ax; p/y + p/höhe; 1,5; t/Farbe(/Warnung)).
+                    z/Kreis(ax; ay; 4,5; t/Farbe(/Warnung)).
+                }
+
+                ## Schlüsselpunkte zeichnen
+                für i | 0..n
+                {
+                    k | Kurvenschlüssel = ego/schlüssel[i].
+                    kx; ky |= KurveZuPunkt(p; ego/x_min; ego/x_max; ego/y_min; ego/y_max; k/x; k/y).
+                    füll | Farbe = t/Farbe(/Fläche).
+                    rand | Farbe = t/Farbe(/Akzent).
+                    wenn G32(i) == ego/gewählt { füll = t/Farbe(/Akzent). rand = t/Farbe(/AkzentVordergrund). }
+                    sonst wenn G32(i) == ego/schwebt { füll = t/Farbe(/AkzentLeise). }
+                    weiche k/art
+                    {
+                        /Linear => { z/Kreis(kx; ky; 5,0; füll; 1,5; rand). }
+                        /Stufe  => { z/RundRechteck({ /x = kx - 4,5; /y = ky - 4,5; /breite = 9,0; /höhe = 9,0 }; 1,5; füll; 1,5; rand). }
+                        sonst   => { ZeichneRaute(z; kx; ky; 5,5; 2,0; rand). z/Kreis(kx; ky; 2,5; füll). }
+                    }
+                }
+            }
+        }
+    }
+}
+
+## ---------------------------------------------------------------------------
+## 2. Zeitleisten-Editor
+## ---------------------------------------------------------------------------
+
+ZEIT_KOPF_H  || 30,0.
+ZEIT_SPUR_H  || 28,0.
+
+##* Darstellung des Zeitlineals
+Linealart || variante(N8)
+{
+    Bilder.
+    Sekunden.
+    Zeitcode.
+}
+
+##* Ein Medien-Clip auf einer Spur
+ZeitleistenClip || schablone
+{
+    anfang, ende, versatz | D32.
+    titel | Text.
+    farbe | Farbton.
+    gewählt | Bool.
+}
+
+##* Eine Spur der Zeitleiste (teilt `Kurvenschlüssel` mit dem Kurven-Editor)
+ZeitleistenSpur || schablone
+{
+    name | Text.
+    symbol | Option[SymbolArt].
+    ##* Einrücktiefe (0: oberste Ebene; tiefere Spuren darunter machen eine Spur zur Gruppe)
+    tiefe | G32.
+    farbe | Farbton.
+    zugeklappt, versteckt, gesperrt | Bool.
+    schlüssel | []Kurvenschlüssel.
+    schlüssel_anzahl | N64.
+    schlüssel_gewählt | []Bool.
+    clips | []ZeitleistenClip.
+}
+
+ZeitleistenStil || schablone
+{
+    anfang | D32 = 0,0.
+    ende | D32 = 5,0.
+    fps | D32 = 24,0.
+    lineal | Linealart.
+    ein | Option[*D32].
+    aus | Option[*D32].
+    ##* Zeigt Verstecken- und Sperren-Knöpfe je Spur
+    schalter | Bool.
+    frei_ziehen | Bool.
+    aktuelle_spur | Option[*G32].
+    aktueller_schlüssel | Option[*G32].
+    breite | Maß.
+    höhe | Maß.
+    listenbreite | D32 = 170,0.
+    schlicht | Bool.
+}
+
+ZeitleistenErgebnis || schablone
+{
+    geändert | Bool.
+    zeit_geändert | Bool.
+    abspielen_umgeschaltet | Bool.
+    hinzugefügt_spur | G32 = -1.
+    hinzugefügt_schlüssel | G32 = -1.
+    entfernte_schlüssel | N32.
+    entfernte_clips | N32.
+    clip_geändert | Bool.
+    spur_geändert | G32 = -1.
+}
+
+ZeitleistenZustand || schablone
+{
+    sicht_anfang | D32.
+    sicht_ende | D32.
+    sicht_gesetzt | Bool.
+    aktuelle_spur | G32 = -1.
+    aktueller_schlüssel | G32 = -1.
+    ## 0 keins, 1 Abspielkopf, 2 Schlüssel ziehen, 3 Rahmenauswahl, 4 Clip Körper, 5 Clip Anfang, 6 Clip Ende, 7 Ein-Marke, 8 Aus-Marke, 9 Schwenken
+    zieh_modus | G32.
+    zieh_spur | G32 = -1.
+    zieh_obj | G32 = -1.
+    zieh_start_x, zieh_start_y | D32.
+    zieh_alt_zeit | D32.
+    zieh_alt_anfang, zieh_alt_ende, zieh_alt_versatz | D32.
+    zieh_sicht_a, zieh_sicht_e | D32.
+    rahmen | Rechteck.
+}
+
+ZeitleisteIstGruppe || (spuren | []ZeitleistenSpur; idx | N64) -> Bool
+{
+    ergo idx + 1 < spuren/länge ∧ spuren[idx + 1]/tiefe > spuren[idx]/tiefe.
+}
+
+ZeitleisteSichtbareSpuren || (spuren | []ZeitleistenSpur; ziel | []G32) -> N64
+{
+    n | N64 = 0.
+    klapp_tiefe | G32 = -1.
+    für i | 0..spuren/länge
+    {
+        t | G32 = spuren[i]/tiefe.
+        wenn klapp_tiefe >= 0
+        {
+            wenn t > klapp_tiefe { weiter. }
+            klapp_tiefe = -1.
+        }
+        wenn n < ziel/länge
+        {
+            ziel[n] = G32(i).
+            n += 1.
+        }
+        wenn spuren[i]/zugeklappt ∧ ZeitleisteIstGruppe(spuren; i)
+        {
+            klapp_tiefe = t.
+        }
+    }
+    ergo n.
+}
+
+ZeitleisteSortiereSpur || (sp | *ZeitleistenSpur; aktueller | *G32)
+{
+    n | N64 = sp/schlüssel_anzahl.
+    wenn n <= 1 { ergo. }
+    ## Einfügesortierung hält Schlüssel und Auswahl-Flag synchron
+    für i | 1..n
+    {
+        k | Kurvenschlüssel = sp/schlüssel[i].
+        sel | Bool = unwahr.
+        wenn i < sp/schlüssel_gewählt/länge { sel = sp/schlüssel_gewählt[i]. }
+        ist_akt | Bool = *aktueller == G32(i).
+        j | N64 = i.
+        solange j > 0 ∧ sp/schlüssel[j - 1]/x > k/x
+        {
+            sp/schlüssel[j] = sp/schlüssel[j - 1].
+            wenn j < sp/schlüssel_gewählt/länge ∧ j - 1 < sp/schlüssel_gewählt/länge
+            {
+                sp/schlüssel_gewählt[j] = sp/schlüssel_gewählt[j - 1].
+            }
+            wenn *aktueller == G32(j - 1) { *aktueller = G32(j). }
+            j -= 1.
+        }
+        sp/schlüssel[j] = k.
+        wenn j < sp/schlüssel_gewählt/länge { sp/schlüssel_gewählt[j] = sel. }
+        wenn ist_akt { *aktueller = G32(j). }
+    }
+}
+
+ZeitleistenMaler || schablone
+{
+    spuren | []ZeitleistenSpur.
+    sichtbar | []G32.
+    zeit | D32.
+    anfang, ende, fps | D32.
+    sicht_anfang, sicht_ende | D32.
+    hat_bereich | Bool.
+    ein, aus | D32.
+    lineal | Linealart.
+    schalter | Bool.
+    listenbreite | D32.
+    aktuelle_spur | G32.
+    hat_rahmen | Bool.
+    rahmen | Rechteck.
+    fokussiert | Bool.
+    schlicht | Bool.
+    tafel | *Farbtafel.
+    satz | *Schriftsatz.
+    skalierung | D32.
+}
+
+ZeitleisteZeitZuX || (zeit_x | D32; zeit_b | D32; sa | D32; se | D32; t | D32) -> D32
+{
+    ergo zeit_x + (t - sa) : Größte(se - sa; 0,001) * zeit_b.
+}
+
+ZeitleisteXZuZeit || (zeit_x | D32; zeit_b | D32; sa | D32; se | D32; x | D32) -> D32
+{
+    ergo sa + (x - zeit_x) : Größte(zeit_b; 1,0) * (se - sa).
+}
+
+impl Maler für ZeitleistenMaler
+{
+    Male || (*ego; z | *Zeichner; r | Rechteck)
+    {
+        t | *Farbtafel = ego/tafel.
+        wenn ¬ego/schlicht
+        {
+            rand | Farbe = t/Farbe(/Rahmen).
+            rb | D32 = 1,0.
+            wenn ego/fokussiert { rand = t/Farbe(/Fokusring). rb = 2,0. }
+            z/RundRechteck(r; 10,0; t/Farbe(/Fläche); rb; rand).
+        }
+        lb | D32 = Kleinste(ego/listenbreite; r/breite * 0,42).
+        zeit_x | D32 = r/x + lb.
+        zeit_b | D32 = Größte(r/breite - lb; 20,0).
+        zeit_y | D32 = r/y + ZEIT_KOPF_H.
+        zeit_h | D32 = Größte(r/höhe - ZEIT_KOPF_H; 10,0).
+
+        ## Kopfband und Trennlinien
+        z/Rechteck({ /x = r/x; /y = r/y; /breite = r/breite; /höhe = ZEIT_KOPF_H }; t/Farbe(/FlächeGedämpft)).
+        z/Linie(r/x; zeit_y; r/x + r/breite; zeit_y; 1,0; t/Farbe(/Rahmen); unwahr).
+        z/Linie(zeit_x; r/y; zeit_x; r/y + r/höhe; 1,0; t/Farbe(/Rahmen); unwahr).
+
+        ts_kopf | Textstil = { /rolle = /Mittel; /größe = 11,5; /ellipsis = wahr }.
+        z/Text(ego/satz; »Spuren«; { /x = r/x + 10,0; /y = r/y + 8,0; /breite = lb - 16,0; /höhe = 15,0 }; &ts_kopf; t/Farbe(/TextSekundär)).
+
+        ## Zeitlineal und Markierungen
+        mit z/Beschneide({ /x = zeit_x; /y = r/y; /breite = zeit_b; /höhe = r/höhe })
+        {
+            spanne | D32 = Größte(ego/sicht_ende - ego/sicht_anfang; 0,1).
+            schritt | D32 = 0,5.
+            wenn spanne > 12,0 { schritt = 2,0. }
+            sonst wenn spanne > 5,0 { schritt = 1,0. }
+            sonst wenn spanne < 2,0 { schritt = 0,25. }
+            erster | D32 = Boden(ego/sicht_anfang : schritt) * schritt.
+            ts_lin | Textstil = { /rolle = /Festbreite; /größe = 10,0 }.
+            tt | D32 = erster.
+            schutz | G32 = 0.
+            solange tt <= ego/sicht_ende + schritt ∧ schutz < 64
+            {
+                schutz += 1.
+                tx | D32 = ZeitleisteZeitZuX(zeit_x; zeit_b; ego/sicht_anfang; ego/sicht_ende; tt).
+                wenn tx >= zeit_x - 2,0 ∧ tx <= zeit_x + zeit_b + 2,0
+                {
+                    z/Linie(tx; r/y + 18,0; tx; zeit_y; 1,0; t/Farbe(/RahmenStark); unwahr).
+                    z/Linie(tx; zeit_y; tx; zeit_y + zeit_h; 1,0; t/Farbe(/RahmenLeise); unwahr).
+                    ## Kurze Lineal-Beschriftung auf dem Stapel
+                    puf | [12]N8 = {}.
+                    pl | N64 = 0.
+                    weiche ego/lineal
+                    {
+                        /Bilder =>
+                        {
+                            fr | G32 = G32(Boden(tt * ego/fps + 0,5)).
+                            wenn fr < 0 { fr = 0. }
+                            wenn fr >= 100 { puf[pl] = N8(48 + (fr : 100) % 10). pl += 1. }
+                            wenn fr >= 10 { puf[pl] = N8(48 + (fr : 10) % 10). pl += 1. }
+                            puf[pl] = N8(48 + fr % 10). pl += 1.
+                            puf[pl] = 102. pl += 1. ## 'f'
+                        }
+                        /Sekunden =>
+                        {
+                            zh | G32 = G32(Boden(tt * 10,0 + 0,5)).
+                            wenn zh < 0 { zh = 0. }
+                            s_g | G32 = zh : 10.
+                            s_n | G32 = zh % 10.
+                            wenn s_g >= 10 { puf[pl] = N8(48 + (s_g : 10) % 10). pl += 1. }
+                            puf[pl] = N8(48 + s_g % 10). pl += 1.
+                            wenn s_n > 0 { puf[pl] = 44. pl += 1. puf[pl] = N8(48 + s_n). pl += 1. }
+                            puf[pl] = 115. pl += 1. ## 's'
+                        }
+                        /Zeitcode =>
+                        {
+                            ges_f | G32 = G32(Boden(tt * ego/fps + 0,5)).
+                            wenn ges_f < 0 { ges_f = 0. }
+                            fi_fps | G32 = G32(Größte(ego/fps; 1,0)).
+                            sek | G32 = ges_f : fi_fps.
+                            fr | G32 = ges_f % fi_fps.
+                            puf[0] = N8(48 + (sek : 10) % 10).
+                            puf[1] = N8(48 + sek % 10).
+                            puf[2] = 58.
+                            puf[3] = N8(48 + (fr : 10) % 10).
+                            puf[4] = N8(48 + fr % 10).
+                            pl = 5.
+                        }
+                    }
+                    ltxt | Text = { /daten = puf/daten; /länge = pl }.
+                    z/Text(ego/satz; ltxt; { /x = tx + 3,0; /y = r/y + 4,0; /breite = 48,0; /höhe = 13,0 }; &ts_lin; t/Farbe(/TextGedämpft)).
+                }
+                tt += schritt.
+            }
+
+            ## Ein-/Aus-Spielbereich abdunkeln + Marken im Lineal
+            wenn ego/hat_bereich
+            {
+                ex | D32 = ZeitleisteZeitZuX(zeit_x; zeit_b; ego/sicht_anfang; ego/sicht_ende; ego/ein).
+                ax | D32 = ZeitleisteZeitZuX(zeit_x; zeit_b; ego/sicht_anfang; ego/sicht_ende; ego/aus).
+                dunkel | Farbe = MitAlpha(t/Farbe(/Schleier); 0,25).
+                wenn ex > zeit_x { z/Rechteck({ /x = zeit_x; /y = zeit_y; /breite = ex - zeit_x; /höhe = zeit_h }; dunkel). }
+                wenn ax < zeit_x + zeit_b { z/Rechteck({ /x = ax; /y = zeit_y; /breite = zeit_x + zeit_b - ax; /höhe = zeit_h }; dunkel). }
+                z/RundRechteck({ /x = ex - 3,0; /y = r/y + 16,0; /breite = 6,0; /höhe = 12,0 }; 2,0; t/Farbe(/Akzent)).
+                z/RundRechteck({ /x = ax - 3,0; /y = r/y + 16,0; /breite = 6,0; /höhe = 12,0 }; 2,0; t/Farbe(/Akzent)).
+            }
+        }
+
+        ## Spuren (links Namen/Schalter, rechts Clips und Schlüsselpunkte)
+        ts_spur | Textstil = { /rolle = /Mittel; /größe = 12,0; /ellipsis = wahr }.
+        ts_clip | Textstil = { /rolle = /Mittel; /größe = 11,0; /ellipsis = wahr }.
+        für zeile | 0..ego/sichtbar/länge
+        {
+            si | N64 = N64(ego/sichtbar[zeile]).
+            sp | ZeitleistenSpur = ego/spuren[si].
+            ry | D32 = zeit_y + D32(zeile) * ZEIT_SPUR_H.
+            wenn ry > r/y + r/höhe { raus. }
+            wenn G32(si) == ego/aktuelle_spur
+            {
+                z/Rechteck({ /x = r/x; /y = ry; /breite = r/breite; /höhe = ZEIT_SPUR_H }; MitAlpha(t/Farbe(/AkzentLeise); 0,6)).
+            }
+            z/Linie(r/x; ry + ZEIT_SPUR_H; r/x + r/breite; ry + ZEIT_SPUR_H; 1,0; t/Farbe(/RahmenLeise); unwahr).
+
+            farbe_t | FarbToken = ReihenToken(si).
+            wenn sp/farbe != /Standard { farbe_t = FarbtonToken(sp/farbe). }
+            sf | Farbe = t/Farbe(farbe_t).
+            wenn sp/versteckt { sf = t/Farbe(/TextGedämpft). }
+
+            ## Links: Spurkopf
+            mit z/Beschneide({ /x = r/x; /y = ry; /breite = lb; /höhe = ZEIT_SPUR_H })
+            {
+                einzug | D32 = 8,0 + D32(sp/tiefe) * 14,0.
+                wenn ZeitleisteIstGruppe(ego/spuren; si)
+                {
+                    sym | SymbolArt = /WinkelUnten.
+                    wenn sp/zugeklappt { sym = /WinkelRechts. }
+                    z/Symbol(ego/satz; sym; r/x + einzug; ry + 8,0; 12,0; t/Farbe(/TextSekundär)).
+                    einzug += 15,0.
+                }
+                sonst
+                {
+                    z/Kreis(r/x + einzug + 4,0; ry + ZEIT_SPUR_H * 0,5; 3,5; sf).
+                    einzug += 12,0.
+                }
+                schalt_b | D32 = 0,0.
+                wenn ego/schalter { schalt_b = 40,0. }
+                nf | Farbe = t/Farbe(/Vordergrund).
+                wenn sp/versteckt { nf = t/Farbe(/TextGedämpft). }
+                z/Text(ego/satz; sp/name; { /x = r/x + einzug; /y = ry + 6,0; /breite = Größte(lb - einzug - schalt_b - 6,0; 0,0); /höhe = 16,0 }; &ts_spur; nf).
+                wenn ego/schalter
+                {
+                    auge | SymbolArt = /Auge.
+                    wenn sp/versteckt { auge = /AugeAus. }
+                    schloss | SymbolArt = /SchlossOffen.
+                    wenn sp/gesperrt { schloss = /Schloss. }
+                    af | Farbe = t/Farbe(/TextGedämpft).
+                    wenn sp/versteckt { af = t/Farbe(/Warnung). }
+                    lf | Farbe = t/Farbe(/TextGedämpft).
+                    wenn sp/gesperrt { lf = t/Farbe(/Akzent). }
+                    z/Symbol(ego/satz; auge; r/x + lb - 38,0; ry + 8,0; 12,0; af).
+                    z/Symbol(ego/satz; schloss; r/x + lb - 20,0; ry + 8,0; 12,0; lf).
+                }
+            }
+
+            ## Rechts: Clips und Schlüsselpunkte
+            mit z/Beschneide({ /x = zeit_x; /y = ry; /breite = zeit_b; /höhe = ZEIT_SPUR_H })
+            {
+                cy | D32 = ry + ZEIT_SPUR_H * 0,5.
+                ## Clips
+                für ci | 0..sp/clips/länge
+                {
+                    cl | ZeitleistenClip = sp/clips[ci].
+                    cx0 | D32 = ZeitleisteZeitZuX(zeit_x; zeit_b; ego/sicht_anfang; ego/sicht_ende; cl/anfang).
+                    cx1 | D32 = ZeitleisteZeitZuX(zeit_x; zeit_b; ego/sicht_anfang; ego/sicht_ende; cl/ende).
+                    cf | Farbe = sf.
+                    wenn cl/farbe != /Standard { cf = t/Farbe(FarbtonToken(cl/farbe)). }
+                    cr | Rechteck = { /x = cx0; /y = ry + 4,0; /breite = Größte(cx1 - cx0; 6,0); /höhe = ZEIT_SPUR_H - 8,0 }.
+                    rb | D32 = 1,0.
+                    rf | Farbe = cf.
+                    wenn cl/gewählt { rb = 2,0. rf = t/Farbe(/Akzent). }
+                    z/RundRechteck(cr; 5,0; FarbeMischen(t/Farbe(/Fläche); cf; 0,3); rb; rf).
+                    wenn cr/breite > 22,0
+                    {
+                        z/Text(ego/satz; cl/titel; { /x = cr/x + 6,0; /y = cr/y + 3,0; /breite = cr/breite - 12,0; /höhe = 14,0 }; &ts_clip; t/Farbe(/Vordergrund)).
+                    }
+                }
+                ## Schlüsselpunkte
+                kn | N64 = sp/schlüssel_anzahl.
+                wenn kn > sp/schlüssel/länge { kn = sp/schlüssel/länge. }
+                für ki | 0..kn
+                {
+                    k | Kurvenschlüssel = sp/schlüssel[ki].
+                    kx | D32 = ZeitleisteZeitZuX(zeit_x; zeit_b; ego/sicht_anfang; ego/sicht_ende; k/x).
+                    sel | Bool = ki < sp/schlüssel_gewählt/länge ∧ sp/schlüssel_gewählt[ki].
+                    kf | Farbe = sf.
+                    wenn sel { kf = t/Farbe(/Akzent). }
+                    weiche k/art
+                    {
+                        /Linear => { z/Kreis(kx; cy; 4,5; kf). }
+                        /Stufe  => { z/RundRechteck({ /x = kx - 4,0; /y = cy - 4,0; /breite = 8,0; /höhe = 8,0 }; 1,0; kf). }
+                        sonst   => { ZeichneRaute(z; kx; cy; 5,0; 2,0; kf). wenn sel { z/Kreis(kx; cy; 2,5; kf). } }
+                    }
+                }
+                ## Zugeklappte Gruppe: Zusammenfassungspunkte aller Kind-Spuren
+                wenn sp/zugeklappt ∧ ZeitleisteIstGruppe(ego/spuren; si)
+                {
+                    j | N64 = si + 1.
+                    solange j < ego/spuren/länge ∧ ego/spuren[j]/tiefe > sp/tiefe
+                    {
+                        kind | ZeitleistenSpur = ego/spuren[j].
+                        kn2 | N64 = kind/schlüssel_anzahl.
+                        wenn kn2 > kind/schlüssel/länge { kn2 = kind/schlüssel/länge. }
+                        für ki | 0..kn2
+                        {
+                            kx | D32 = ZeitleisteZeitZuX(zeit_x; zeit_b; ego/sicht_anfang; ego/sicht_ende; kind/schlüssel[ki]/x).
+                            z/Kreis(kx; cy; 2,5; t/Farbe(/TextGedämpft)).
+                        }
+                        j += 1.
+                    }
+                }
+            }
+        }
+
+        ## Abspielkopf und Auswahlrahmen über allem im Zeitbereich
+        mit z/Beschneide({ /x = zeit_x; /y = r/y; /breite = zeit_b; /höhe = r/höhe })
+        {
+            px | D32 = ZeitleisteZeitZuX(zeit_x; zeit_b; ego/sicht_anfang; ego/sicht_ende; ego/zeit).
+            z/Linie(px; r/y; px; r/y + r/höhe; 1,5; t/Farbe(/Akzent)).
+            z/RundRechteck({ /x = px - 5,0; /y = r/y + 2,0; /breite = 10,0; /höhe = 10,0 }; 3,0; t/Farbe(/Akzent)).
+            wenn ego/hat_rahmen ∧ ego/rahmen/breite > 1,0 ∧ ego/rahmen/höhe > 1,0
+            {
+                z/RundRechteck(ego/rahmen; 3,0; MitAlpha(t/Farbe(/Akzent); 0,15); 1,0; t/Farbe(/Akzent)).
+            }
+        }
+    }
+}
+
+## ---------------------------------------------------------------------------
+## Öffentliche Methoden an `Wieland`
+## ---------------------------------------------------------------------------
+
+impl Wieland
+{
+    ##* Interaktiver Kurven-Editor für Schlüsselpunkte (`schlüssel[0..*anzahl]`, sortiert nach `x`).
+    ##* Ziehen von Punkten und Tangentengriffen, Doppelklick fügt ein, Entfernen löscht (mind. 2 bleiben).
+    Kurveneditor || (*ego; beschriftung | Text; schlüssel | []Kurvenschlüssel; anzahl | *N64; stil | KurvenStil = {}) -> KurvenErgebnis
+    {
+        id | Kennung = ego/Kennung(beschriftung).
+        plot_id | Kennung = ego/KennungAus(id; »plot«).
+        z | *KurvenZustand = Zustand(ego; KurvenZustand; id).
+        erg | KurvenErgebnis = { /hinzugefügt = -1; /entfernt = -1; /gewählt = -1 }.
+
+        wenn *anzahl > schlüssel/länge { *anzahl = schlüssel/länge. }
+        weiche stil/gewählt
+        {
+            /Etwas(gz) => { z/gewählt = *gz. }
+            /Nichts => {}
+        }
+        wenn z/gewählt >= G32(*anzahl) { z/gewählt = -1. }
+
+        x_min | D32 = stil/x_min.
+        x_max | D32 = stil/x_max.
+        wenn x_max <= x_min { x_max = x_min + 1,0. }
+        y_min | D32 = stil/y_min.
+        y_max | D32 = stil/y_max.
+        wenn y_max <= y_min { y_max = y_min + 1,0. }
+
+        vor | Rechteck = { /breite = 420,0; /höhe = 220,0 }.
+        hat_vor | Bool = unwahr.
+        weiche ego/Vorbild(plot_id)
+        {
+            /Etwas(vr) => { vor = vr. hat_vor = wahr. }
+            /Nichts => {}
+        }
+        p | Rechteck = KurvePlotRechteck(vor).
+        inter | Interaktion = ego/Interagiere(plot_id).
+        mx | D32 = ego/MausX().
+        my | D32 = ego/MausY().
+
+        n | N64 = *anzahl.
+        aktiv | []Kurvenschlüssel = { /daten = schlüssel/daten; /länge = n }.
+
+        ## Trefferprüfung: Griffe des gewählten Punkts, dann Punkte
+        schwebt_k | G32 = -1.
+        treffer_griff | G32 = 0. ## 2 ein, 3 aus
+        wenn hat_vor ∧ inter/schwebt ∧ n > 0
+        {
+            wenn z/gewählt >= 0 ∧ N64(z/gewählt) < n
+            {
+                gi | N64 = N64(z/gewählt).
+                wenn gi > 0 ∧ aktiv[gi - 1]/art != /Linear ∧ aktiv[gi - 1]/art != /Stufe
+                {
+                    x1; y1; x2; y2 |= KurveSegmentGriffe(aktiv; gi - 1).
+                    hx; hy |= KurveZuPunkt(p; x_min; x_max; y_min; y_max; x2; y2).
+                    wenn Abs(mx - hx) <= 7,0 ∧ Abs(my - hy) <= 7,0 { treffer_griff = 2. }
+                }
+                wenn treffer_griff == 0 ∧ gi + 1 < n ∧ aktiv[gi]/art != /Linear ∧ aktiv[gi]/art != /Stufe
+                {
+                    x1; y1; x2; y2 |= KurveSegmentGriffe(aktiv; gi).
+                    hx; hy |= KurveZuPunkt(p; x_min; x_max; y_min; y_max; x1; y1).
+                    wenn Abs(mx - hx) <= 7,0 ∧ Abs(my - hy) <= 7,0 { treffer_griff = 3. }
+                }
+            }
+            wenn treffer_griff == 0
+            {
+                für i | 0..n
+                {
+                    kx; ky |= KurveZuPunkt(p; x_min; x_max; y_min; y_max; aktiv[i]/x; aktiv[i]/y).
+                    wenn Abs(mx - kx) <= 8,0 ∧ Abs(my - ky) <= 8,0
+                    {
+                        schwebt_k = G32(i).
+                        raus.
+                    }
+                }
+            }
+            wenn treffer_griff != 0 ∨ schwebt_k >= 0 { ego/SetzeZeiger(/Hand). }
+        }
+
+        ## Druck auf Griff oder Punkt
+        wenn (inter/gedrückt ∨ inter/geklickt) ∧ ego/eingabe/drücke_links > 0
+        {
+            wenn treffer_griff != 0 ∧ z/gewählt >= 0
+            {
+                z/zieh_modus = treffer_griff.
+                z/zieh_idx = z/gewählt.
+                ## Beim Ziehen eines Griffs wird ein weicher Punkt zu einem freien mit seiner bisherigen Tangente
+                gi | N64 = N64(z/gewählt).
+                wenn schlüssel[gi]/art == /Weich
+                {
+                    m | D32 = KurveWeichSteigung(aktiv; gi).
+                    wenn gi > 0
+                    {
+                        dx | D32 = (schlüssel[gi]/x - schlüssel[gi - 1]/x) : 3,0.
+                        schlüssel[gi]/ein_dx = 0,0 - dx.
+                        schlüssel[gi]/ein_dy = 0,0 - m * dx.
+                    }
+                    wenn gi + 1 < n
+                    {
+                        dx | D32 = (schlüssel[gi + 1]/x - schlüssel[gi]/x) : 3,0.
+                        schlüssel[gi]/aus_dx = dx.
+                        schlüssel[gi]/aus_dy = m * dx.
+                    }
+                    schlüssel[gi]/art = /Frei.
+                }
+            }
+            sonst wenn schwebt_k >= 0
+            {
+                z/gewählt = schwebt_k.
+                z/zieh_modus = 1.
+                z/zieh_idx = schwebt_k.
+            }
+        }
+
+        ## Doppelklick ins Leere: neuen Schlüsselpunkt einfügen
+        wenn inter/doppelt ∧ schwebt_k < 0 ∧ treffer_griff == 0 ∧ hat_vor ∧ p/Enthält(mx; my) ∧ n < schlüssel/länge
+        {
+            kx; ky |= KurveAusPunkt(p; x_min; x_max; y_min; y_max; mx; my).
+            kx = Klemme(kx; x_min; x_max).
+            ky = Klemme(ky; y_min; y_max).
+            ## Nahe an der Kurve? Auf die Kurve setzen
+            wenn n >= 2
+            {
+                cy | D32 = KurveAuswerten(aktiv; kx).
+                sx; sy |= KurveZuPunkt(p; x_min; x_max; y_min; y_max; kx; cy).
+                wenn Abs(my - sy) <= 12,0 { ky = cy. }
+            }
+            pos | N64 = 0.
+            solange pos < n ∧ schlüssel[pos]/x < kx { pos += 1. }
+            j | N64 = n.
+            solange j > pos
+            {
+                schlüssel[j] = schlüssel[j - 1].
+                j -= 1.
+            }
+            schlüssel[pos] = { /x = kx; /y = ky; /art = /Weich }.
+            *anzahl = n + 1.
+            n = *anzahl.
+            aktiv = { /daten = schlüssel/daten; /länge = n }.
+            z/gewählt = G32(pos).
+            erg/hinzugefügt = G32(pos).
+            erg/geändert = wahr.
+        }
+
+        ## Laufendes Ziehen
+        wenn z/zieh_modus > 0 ∧ z/zieh_idx >= 0 ∧ N64(z/zieh_idx) < n
+        {
+            wenn ego/eingabe/halte_links ∧ hat_vor
+            {
+                kx; ky |= KurveAusPunkt(p; x_min; x_max; y_min; y_max; mx; my).
+                gi | N64 = N64(z/zieh_idx).
+                wenn z/zieh_modus == 1
+                {
+                    wenn stil/einrasten ∨ ego/eingabe/umschalt
+                    {
+                        sx_r | D32 = (x_max - x_min) * 0,05.
+                        sy_r | D32 = (y_max - y_min) * 0,05.
+                        kx = x_min + Boden((kx - x_min) : sx_r + 0,5) * sx_r.
+                        ky = y_min + Boden((ky - y_min) : sy_r + 0,5) * sy_r.
+                    }
+                    lo | D32 = x_min.
+                    hi | D32 = x_max.
+                    wenn gi > 0 { lo = schlüssel[gi - 1]/x + 0,001. }
+                    wenn gi + 1 < n { hi = schlüssel[gi + 1]/x - 0,001. }
+                    schlüssel[gi]/x = Klemme(kx; lo; Größte(lo; hi)).
+                    schlüssel[gi]/y = Klemme(ky; y_min; y_max).
+                    erg/geändert = wahr.
+                }
+                sonst wenn z/zieh_modus == 2 ∧ gi > 0
+                {
+                    max_l | D32 = schlüssel[gi]/x - schlüssel[gi - 1]/x.
+                    schlüssel[gi]/ein_dx = Klemme(kx - schlüssel[gi]/x; 0,0 - max_l; 0,0).
+                    schlüssel[gi]/ein_dy = ky - schlüssel[gi]/y.
+                    erg/geändert = wahr.
+                }
+                sonst wenn z/zieh_modus == 3 ∧ gi + 1 < n
+                {
+                    max_r | D32 = schlüssel[gi + 1]/x - schlüssel[gi]/x.
+                    schlüssel[gi]/aus_dx = Klemme(kx - schlüssel[gi]/x; 0,0; max_r).
+                    schlüssel[gi]/aus_dy = ky - schlüssel[gi]/y.
+                    erg/geändert = wahr.
+                }
+            }
+            sonst
+            {
+                z/zieh_modus = 0.
+                z/zieh_idx = -1.
+            }
+        }
+
+        ## Tastatur am Kurvenfeld
+        entferne_wunsch | Bool = unwahr.
+        wenn inter/fokussiert ∧ n > 0
+        {
+            wenn z/gewählt < 0 { z/gewählt = 0. }
+            gi | N64 = N64(z/gewählt).
+            faktor | D32 = 0,01.
+            wenn ego/eingabe/umschalt { faktor = 0,001. }
+            dx_s | D32 = (x_max - x_min) * faktor.
+            dy_s | D32 = (y_max - y_min) * faktor.
+            lo | D32 = x_min.
+            hi | D32 = x_max.
+            wenn gi > 0 { lo = schlüssel[gi - 1]/x + 0,001. }
+            wenn gi + 1 < n { hi = schlüssel[gi + 1]/x - 0,001. }
+            wenn ego/NimmTaste(/Links) { schlüssel[gi]/x = Klemme(schlüssel[gi]/x - dx_s; lo; Größte(lo; hi)). erg/geändert = wahr. }
+            sonst wenn ego/NimmTaste(/Rechts) { schlüssel[gi]/x = Klemme(schlüssel[gi]/x + dx_s; lo; Größte(lo; hi)). erg/geändert = wahr. }
+            sonst wenn ego/NimmTaste(/Hoch) { schlüssel[gi]/y = Klemme(schlüssel[gi]/y + dy_s; y_min; y_max). erg/geändert = wahr. }
+            sonst wenn ego/NimmTaste(/Runter) { schlüssel[gi]/y = Klemme(schlüssel[gi]/y - dy_s; y_min; y_max). erg/geändert = wahr. }
+            sonst wenn ego/NimmTaste(/Entfernen) ∨ ego/NimmTaste(/Rücktaste) { entferne_wunsch = wahr. }
+            sonst wenn ego/NimmTaste(/Escape) { z/gewählt = -1. }
+        }
+
+        ## Aufbau: Plot + Steuerzeile darunter
+        b | Maß = stil/breite.
+        wenn MaßArt(b) == 0 { b = /Füllen. }
+        h | Maß = stil/höhe.
+        wenn MaßArt(h) == 0 { h = /Punkt(220,0). }
+
+        mit ego/Spalte({ /breite = b; /abstand = 6,0; /kennung = id })
+        {
+            m | *KurvenMaler = Bilddaten(ego; KurvenMaler; {
+                /schlüssel = { /daten = schlüssel/daten; /länge = n };
+                /x_min = x_min; /x_max = x_max; /y_min = y_min; /y_max = y_max;
+                /x_label = stil/x_beschriftung; /y_label = stil/y_beschriftung;
+                /gewählt = z/gewählt;
+                /schwebt = schwebt_k;
+                /zeige_kopf = stil/zeige_abspielkopf;
+                /kopf = stil/abspielkopf;
+                /fokussiert = inter/fokus_sichtbar;
+                /schlicht = stil/schlicht;
+                /tafel = &ego/palette/aktuell;
+                /satz = ego/Schriften();
+                /skalierung = ego/skalierung
+            }).
+            mdyn | *dyn Maler = m.
+            ego/Blatt({
+                /kennung = plot_id;
+                /interaktiv = wahr;
+                /fokussierbar = wahr;
+                /breite = /Füllen;
+                /höhe = h;
+                /maler = /Etwas(mdyn)
+            }).
+
+            ## Steuerzeile für den gewählten Schlüsselpunkt
+            wenn z/gewählt >= 0 ∧ N64(z/gewählt) < n
+            {
+                gi | N64 = N64(z/gewählt).
+                arten | [4]Text = { »Weich«; »Frei«; »Linear«; »Stufe« }.
+                wahl | G32 = weiche schlüssel[gi]/art
+                {
+                    /Weich  => 0.
+                    /Frei   => 1.
+                    /Linear => 2.
+                    /Stufe  => 3.
+                }.
+                mit ego/Zeile({ /breite = /Füllen; /abstand = 8,0; /quer = /Mitte; /umbruch = wahr })
+                {
+                    mit ego/Kennungsbereich(beschriftung)
+                    {
+                        wenn ego/Segmentauswahl(»##kart«; arten; &wahl)
+                        {
+                            schlüssel[gi]/art = weiche wahl
+                            {
+                                1 => /Frei.
+                                2 => /Linear.
+                                3 => /Stufe.
+                                sonst => /Weich.
+                            }.
+                            erg/geändert = wahr.
+                        }
+                        info | Text = TextFormat(ego; »X {:.2}  Y {:.2}«; schlüssel[gi]/x; schlüssel[gi]/y).
+                        ego/Textblatt(info; { /rolle = /Festbreite; /größe = 11,5 }; ego/palette/Farbe(/TextSekundär)).
+                        wenn n > 2
+                        {
+                            wenn ego/Knopf(»Entfernen##kentf«; { /art = /Gefahr; /größe = /Klein }) { entferne_wunsch = wahr. }
+                        }
+                    }
+                }
+            }
+        }
+
+        ## Entfernen ausführen (mindestens 2 Schlüsselpunkte bleiben erhalten)
+        wenn entferne_wunsch ∧ z/gewählt >= 0 ∧ N64(z/gewählt) < n ∧ n > 2
+        {
+            rm | N64 = N64(z/gewählt).
+            für j | rm..n - 1 { schlüssel[j] = schlüssel[j + 1]. }
+            *anzahl = n - 1.
+            erg/entfernt = G32(rm).
+            erg/geändert = wahr.
+            wenn z/gewählt >= G32(*anzahl) { z/gewählt = G32(*anzahl) - 1. }
+        }
+
+        erg/gewählt = z/gewählt.
+        weiche stil/gewählt
+        {
+            /Etwas(gz) => { *gz = z/gewählt. }
+            /Nichts => {}
+        }
+        ergo erg.
+    }
+
+    ##* Zeitleisten-Editor (Dope Sheet) mit Spuren, Gruppen, Zeitlineal, Abspielkopf, Ein-/Aus-Bereich,
+    ##* Schlüsselpunkten (geteilt mit `Kurveneditor`) und verschieb-/kürzbaren Medien-Clips.
+    Zeitleiste || (*ego; beschriftung | Text; spuren | []ZeitleistenSpur; zeit | *D32; stil | ZeitleistenStil = {}) -> ZeitleistenErgebnis
+    {
+        id | Kennung = ego/Kennung(beschriftung).
+        z | *ZeitleistenZustand = Zustand(ego; ZeitleistenZustand; id).
+        erg | ZeitleistenErgebnis = { /hinzugefügt_spur = -1; /hinzugefügt_schlüssel = -1; /spur_geändert = -1 }.
+
+        anfang | D32 = stil/anfang.
+        ende | D32 = stil/ende.
+        wenn ende <= anfang { ende = anfang + 5,0. }
+        fps | D32 = stil/fps.
+        wenn fps <= 0,0 { fps = 24,0. }
+
+        wenn ¬z/sicht_gesetzt
+        {
+            z/sicht_anfang = anfang.
+            z/sicht_ende = ende.
+            z/sicht_gesetzt = wahr.
+        }
+        weiche stil/aktuelle_spur
+        {
+            /Etwas(as) => { z/aktuelle_spur = *as. }
+            /Nichts => {}
+        }
+        weiche stil/aktueller_schlüssel
+        {
+            /Etwas(ak) => { z/aktueller_schlüssel = *ak. }
+            /Nichts => {}
+        }
+
+        ## Sichtbare Spuren (unter Berücksichtigung zugeklappter Gruppen) in Einzelbild-Arena sammeln
+        sicht_feld | []G32 = {}.
+        wenn spuren/länge > 0
+        {
+            bl; f |= FeldAnfordern(G32; spuren/länge; &ego/arena).
+            wenn f == /KeinFehler
+            {
+                sn | N64 = ZeitleisteSichtbareSpuren(spuren; bl).
+                sicht_feld = { /daten = bl/daten; /länge = sn }.
+            }
+        }
+
+        vor | Rechteck = { /breite = 640,0; /höhe = ZEIT_KOPF_H + D32(sicht_feld/länge) * ZEIT_SPUR_H + 8,0 }.
+        hat_vor | Bool = unwahr.
+        weiche ego/Vorbild(id)
+        {
+            /Etwas(vr) => { vor = vr. hat_vor = wahr. }
+            /Nichts => {}
+        }
+        lb | D32 = Kleinste(stil/listenbreite; vor/breite * 0,42).
+        zeit_x | D32 = vor/x + lb.
+        zeit_b | D32 = Größte(vor/breite - lb; 20,0).
+        zeit_y | D32 = vor/y + ZEIT_KOPF_H.
+
+        hat_bereich | Bool = unwahr.
+        ein_v | D32 = anfang.
+        aus_v | D32 = ende.
+        weiche stil/ein
+        {
+            /Etwas(ep) =>
+            {
+                weiche stil/aus
+                {
+                    /Etwas(ap) => { hat_bereich = wahr. ein_v = *ep. aus_v = *ap. }
+                    /Nichts => {}
+                }
+            }
+            /Nichts => {}
+        }
+
+        inter | Interaktion = ego/Interagiere(id).
+        mx | D32 = ego/MausX().
+        my | D32 = ego/MausY().
+
+        ## Zoom und Schwenken per Mausrad
+        wenn inter/schwebt ∧ hat_vor
+        {
+            wenn ego/eingabe/rad_y != 0,0 ∧ (my < zeit_y ∨ ego/eingabe/strg)
+            {
+                mitte_t | D32 = ZeitleisteXZuZeit(zeit_x; zeit_b; z/sicht_anfang; z/sicht_ende; mx).
+                faktor | D32 = 0,85.
+                wenn ego/eingabe/rad_y < 0,0 { faktor = 1,18. }
+                neue_sp | D32 = Klemme((z/sicht_ende - z/sicht_anfang) * faktor; 0,5; (ende - anfang) * 2,0).
+                anteil | D32 = (mx - zeit_x) : zeit_b.
+                z/sicht_anfang = Klemme(mitte_t - anteil * neue_sp; anfang; Größte(anfang; ende - neue_sp)).
+                z/sicht_ende = z/sicht_anfang + neue_sp.
+            }
+            sonst wenn ego/eingabe/rad_x != 0,0 ∨ (ego/eingabe/umschalt ∧ ego/eingabe/rad_y != 0,0)
+            {
+                delta | D32 = ego/eingabe/rad_x.
+                wenn delta == 0,0 { delta = ego/eingabe/rad_y. }
+                sp | D32 = z/sicht_ende - z/sicht_anfang.
+                vers | D32 = (0,0 - delta) * sp * 0,1.
+                z/sicht_anfang = Klemme(z/sicht_anfang + vers; anfang; Größte(anfang; ende - sp)).
+                z/sicht_ende = z/sicht_anfang + sp.
+            }
+        }
+
+        ## Druck auswerten (auch bei schnellem Klick in einem Einzelbild)
+        wenn (inter/gedrückt ∨ inter/geklickt) ∧ ego/eingabe/drücke_links > 0 ∧ hat_vor
+        {
+            ## 1. Klick im Lineal: Ein-/Aus-Marke oder Abspielkopf
+            wenn mx >= zeit_x ∧ my < zeit_y
+            {
+                ex | D32 = ZeitleisteZeitZuX(zeit_x; zeit_b; z/sicht_anfang; z/sicht_ende; ein_v).
+                ax | D32 = ZeitleisteZeitZuX(zeit_x; zeit_b; z/sicht_anfang; z/sicht_ende; aus_v).
+                wenn hat_bereich ∧ Abs(mx - ex) <= 7,0
+                {
+                    z/zieh_modus = 7.
+                }
+                sonst wenn hat_bereich ∧ Abs(mx - ax) <= 7,0
+                {
+                    z/zieh_modus = 8.
+                }
+                sonst
+                {
+                    z/zieh_modus = 1.
+                    nt | D32 = Klemme(ZeitleisteXZuZeit(zeit_x; zeit_b; z/sicht_anfang; z/sicht_ende; mx); anfang; ende).
+                    nt = Boden(nt * fps + 0,5) : fps.
+                    *zeit = nt.
+                    erg/zeit_geändert = wahr.
+                }
+            }
+            sonst wenn my >= zeit_y
+            {
+                zeile | G32 = G32(Boden((my - zeit_y) : ZEIT_SPUR_H)).
+                wenn zeile >= 0 ∧ N64(zeile) < sicht_feld/länge
+                {
+                    si | N64 = N64(sicht_feld[N64(zeile)]).
+                    sp | *ZeitleistenSpur = &spuren[si].
+                    ## 2. Klick in der Spurliste links
+                    wenn mx < zeit_x
+                    {
+                        einzug | D32 = 8,0 + D32(sp/tiefe) * 14,0.
+                        wenn ZeitleisteIstGruppe(spuren; si) ∧ mx <= vor/x + einzug + 16,0
+                        {
+                            sp/zugeklappt = ¬sp/zugeklappt.
+                            erg/spur_geändert = G32(si).
+                        }
+                        sonst wenn stil/schalter ∧ mx >= vor/x + lb - 40,0 ∧ mx < vor/x + lb - 21,0
+                        {
+                            sp/versteckt = ¬sp/versteckt.
+                            erg/spur_geändert = G32(si).
+                        }
+                        sonst wenn stil/schalter ∧ mx >= vor/x + lb - 21,0
+                        {
+                            sp/gesperrt = ¬sp/gesperrt.
+                            erg/spur_geändert = G32(si).
+                        }
+                        sonst
+                        {
+                            ## Spurname: alle Schlüssel dieser Spur wählen
+                            z/aktuelle_spur = G32(si).
+                            für s2 | 0..spuren/länge
+                            {
+                                für ki | 0..spuren[s2]/schlüssel_gewählt/länge
+                                {
+                                    spuren[s2]/schlüssel_gewählt[ki] = s2 == si ∧ ki < spuren[s2]/schlüssel_anzahl.
+                                }
+                            }
+                            wenn sp/schlüssel_anzahl > 0 { z/aktueller_schlüssel = 0. }
+                        }
+                    }
+                    sonst
+                    {
+                        ## 3. Klick im Zeitbereich: Schlüsselpunkt, Clip oder Rahmenauswahl
+                        getroffen | Bool = unwahr.
+                        kn | N64 = sp/schlüssel_anzahl.
+                        wenn kn > sp/schlüssel/länge { kn = sp/schlüssel/länge. }
+                        für ki | 0..kn
+                        {
+                            kx | D32 = ZeitleisteZeitZuX(zeit_x; zeit_b; z/sicht_anfang; z/sicht_ende; sp/schlüssel[ki]/x).
+                            wenn Abs(mx - kx) <= 7,0
+                            {
+                                getroffen = wahr.
+                                z/aktuelle_spur = G32(si).
+                                z/aktueller_schlüssel = G32(ki).
+                                wenn ki < sp/schlüssel_gewählt/länge
+                                {
+                                    wenn ego/eingabe/strg
+                                    {
+                                        sp/schlüssel_gewählt[ki] = ¬sp/schlüssel_gewählt[ki].
+                                    }
+                                    sonst wenn ego/eingabe/umschalt
+                                    {
+                                        sp/schlüssel_gewählt[ki] = wahr.
+                                    }
+                                    sonst wenn ¬sp/schlüssel_gewählt[ki]
+                                    {
+                                        für s2 | 0..spuren/länge
+                                        {
+                                            für k2 | 0..spuren[s2]/schlüssel_gewählt/länge { spuren[s2]/schlüssel_gewählt[k2] = unwahr. }
+                                            für c2 | 0..spuren[s2]/clips/länge { spuren[s2]/clips[c2]/gewählt = unwahr. }
+                                        }
+                                        sp/schlüssel_gewählt[ki] = wahr.
+                                    }
+                                    wenn ¬sp/gesperrt
+                                    {
+                                        z/zieh_modus = 2.
+                                        z/zieh_spur = G32(si).
+                                        z/zieh_obj = G32(ki).
+                                        z/zieh_start_x = mx.
+                                        z/zieh_alt_zeit = sp/schlüssel[ki]/x.
+                                    }
+                                }
+                                raus.
+                            }
+                        }
+                        wenn ¬getroffen
+                        {
+                            ## Clips prüfen
+                            für ci | 0..sp/clips/länge
+                            {
+                                cl | *ZeitleistenClip = &sp/clips[ci].
+                                cx0 | D32 = ZeitleisteZeitZuX(zeit_x; zeit_b; z/sicht_anfang; z/sicht_ende; cl/anfang).
+                                cx1 | D32 = ZeitleisteZeitZuX(zeit_x; zeit_b; z/sicht_anfang; z/sicht_ende; cl/ende).
+                                wenn mx >= cx0 ∧ mx <= cx1
+                                {
+                                    getroffen = wahr.
+                                    z/aktuelle_spur = G32(si).
+                                    für s2 | 0..spuren/länge
+                                    {
+                                        für c2 | 0..spuren[s2]/clips/länge { spuren[s2]/clips[c2]/gewählt = unwahr. }
+                                    }
+                                    cl/gewählt = wahr.
+                                    wenn ¬sp/gesperrt
+                                    {
+                                        z/zieh_spur = G32(si).
+                                        z/zieh_obj = G32(ci).
+                                        z/zieh_start_x = mx.
+                                        z/zieh_alt_anfang = cl/anfang.
+                                        z/zieh_alt_ende = cl/ende.
+                                        z/zieh_alt_versatz = cl/versatz.
+                                        wenn mx <= cx0 + 7,0 { z/zieh_modus = 5. }
+                                        sonst wenn mx >= cx1 - 7,0 { z/zieh_modus = 6. }
+                                        sonst { z/zieh_modus = 4. }
+                                    }
+                                    raus.
+                                }
+                            }
+                        }
+                        wenn ¬getroffen
+                        {
+                            ## Rahmenauswahl starten
+                            wenn ¬ego/eingabe/umschalt ∧ ¬ego/eingabe/strg
+                            {
+                                für s2 | 0..spuren/länge
+                                {
+                                    für k2 | 0..spuren[s2]/schlüssel_gewählt/länge { spuren[s2]/schlüssel_gewählt[k2] = unwahr. }
+                                    für c2 | 0..spuren[s2]/clips/länge { spuren[s2]/clips[c2]/gewählt = unwahr. }
+                                }
+                            }
+                            z/zieh_modus = 3.
+                            z/zieh_start_x = mx.
+                            z/zieh_start_y = my.
+                            z/rahmen = { /x = mx; /y = my }.
+                        }
+                    }
+                }
+            }
+        }
+
+        ## Doppelklick in eine Spurzeile fügt einen Schlüsselpunkt auf der Kurve ein
+        wenn inter/doppelt ∧ hat_vor ∧ mx >= zeit_x ∧ my >= zeit_y
+        {
+            zeile | G32 = G32(Boden((my - zeit_y) : ZEIT_SPUR_H)).
+            wenn zeile >= 0 ∧ N64(zeile) < sicht_feld/länge
+            {
+                si | N64 = N64(sicht_feld[N64(zeile)]).
+                sp | *ZeitleistenSpur = &spuren[si].
+                wenn ¬sp/gesperrt ∧ sp/schlüssel_anzahl < sp/schlüssel/länge
+                {
+                    nt | D32 = Klemme(ZeitleisteXZuZeit(zeit_x; zeit_b; z/sicht_anfang; z/sicht_ende; mx); anfang; ende).
+                    nt = Boden(nt * fps + 0,5) : fps.
+                    sp_akt | []Kurvenschlüssel = { /daten = sp/schlüssel/daten; /länge = sp/schlüssel_anzahl }.
+                    ny | D32 = KurveAuswerten(sp_akt; nt).
+                    idx | N64 = sp/schlüssel_anzahl.
+                    sp/schlüssel[idx] = { /x = nt; /y = ny; /art = /Weich }.
+                    wenn idx < sp/schlüssel_gewählt/länge { sp/schlüssel_gewählt[idx] = wahr. }
+                    sp/schlüssel_anzahl += 1.
+                    akt | G32 = G32(idx).
+                    ZeitleisteSortiereSpur(sp; &akt).
+                    z/aktuelle_spur = G32(si).
+                    z/aktueller_schlüssel = akt.
+                    erg/hinzugefügt_spur = G32(si).
+                    erg/hinzugefügt_schlüssel = akt.
+                    erg/geändert = wahr.
+                }
+            }
+        }
+
+        ## Laufendes Ziehen
+        wenn z/zieh_modus > 0
+        {
+            wenn ego/eingabe/halte_links ∧ hat_vor
+            {
+                wenn z/zieh_modus == 1
+                {
+                    nt | D32 = Klemme(ZeitleisteXZuZeit(zeit_x; zeit_b; z/sicht_anfang; z/sicht_ende; mx); anfang; ende).
+                    nt = Boden(nt * fps + 0,5) : fps.
+                    *zeit = nt.
+                    erg/zeit_geändert = wahr.
+                }
+                sonst wenn z/zieh_modus == 2
+                {
+                    dt | D32 = (mx - z/zieh_start_x) : zeit_b * (z/sicht_ende - z/sicht_anfang).
+                    wenn ¬stil/frei_ziehen ∧ ¬ego/eingabe/umschalt { dt = Boden(dt * fps + 0,5) : fps. }
+                    wenn Abs(dt) >= 0,0001
+                    {
+                        ## Begrenzen, sodass kein gewählter Schlüssel außerhalb [anfang..ende] fällt
+                        für s2 | 0..spuren/länge
+                        {
+                            wenn spuren[s2]/gesperrt { weiter. }
+                            kn | N64 = spuren[s2]/schlüssel_anzahl.
+                            für ki | 0..kn
+                            {
+                                wenn ki < spuren[s2]/schlüssel_gewählt/länge ∧ spuren[s2]/schlüssel_gewählt[ki]
+                                {
+                                    x0 | D32 = spuren[s2]/schlüssel[ki]/x.
+                                    wenn x0 + dt < anfang { dt = anfang - x0. }
+                                    wenn x0 + dt > ende { dt = ende - x0. }
+                                }
+                            }
+                        }
+                        wenn Abs(dt) >= 0,0001
+                        {
+                            für s2 | 0..spuren/länge
+                            {
+                                wenn spuren[s2]/gesperrt { weiter. }
+                                bewegt_s | Bool = unwahr.
+                                kn | N64 = spuren[s2]/schlüssel_anzahl.
+                                für ki | 0..kn
+                                {
+                                    wenn ki < spuren[s2]/schlüssel_gewählt/länge ∧ spuren[s2]/schlüssel_gewählt[ki]
+                                    {
+                                        spuren[s2]/schlüssel[ki]/x += dt.
+                                        bewegt_s = wahr.
+                                    }
+                                }
+                                wenn bewegt_s
+                                {
+                                    akt | G32 = -1.
+                                    wenn G32(s2) == z/aktuelle_spur { akt = z/aktueller_schlüssel. }
+                                    ZeitleisteSortiereSpur(&spuren[s2]; &akt).
+                                    wenn G32(s2) == z/aktuelle_spur { z/aktueller_schlüssel = akt. }
+                                }
+                            }
+                            z/zieh_start_x += dt : Größte(z/sicht_ende - z/sicht_anfang; 0,001) * zeit_b.
+                            erg/geändert = wahr.
+                        }
+                    }
+                }
+                sonst wenn z/zieh_modus == 3
+                {
+                    rx0 | D32 = Kleinste(z/zieh_start_x; mx).
+                    ry0 | D32 = Kleinste(z/zieh_start_y; my).
+                    rx1 | D32 = Größte(z/zieh_start_x; mx).
+                    ry1 | D32 = Größte(z/zieh_start_y; my).
+                    z/rahmen = { /x = rx0; /y = ry0; /breite = rx1 - rx0; /höhe = ry1 - ry0 }.
+                    für zeile | 0..sicht_feld/länge
+                    {
+                        si | N64 = N64(sicht_feld[zeile]).
+                        cy | D32 = zeit_y + D32(zeile) * ZEIT_SPUR_H + ZEIT_SPUR_H * 0,5.
+                        wenn cy < ry0 ∨ cy > ry1 { weiter. }
+                        kn | N64 = spuren[si]/schlüssel_anzahl.
+                        für ki | 0..kn
+                        {
+                            kx | D32 = ZeitleisteZeitZuX(zeit_x; zeit_b; z/sicht_anfang; z/sicht_ende; spuren[si]/schlüssel[ki]/x).
+                            wenn kx >= rx0 ∧ kx <= rx1 ∧ ki < spuren[si]/schlüssel_gewählt/länge
+                            {
+                                spuren[si]/schlüssel_gewählt[ki] = wahr.
+                            }
+                        }
+                    }
+                }
+                sonst wenn (z/zieh_modus == 4 ∨ z/zieh_modus == 5 ∨ z/zieh_modus == 6) ∧ z/zieh_spur >= 0 ∧ z/zieh_obj >= 0
+                {
+                    sp | *ZeitleistenSpur = &spuren[N64(z/zieh_spur)].
+                    wenn N64(z/zieh_obj) < sp/clips/länge
+                    {
+                        cl | *ZeitleistenClip = &sp/clips[N64(z/zieh_obj)].
+                        dt | D32 = (mx - z/zieh_start_x) : zeit_b * (z/sicht_ende - z/sicht_anfang).
+                        wenn ¬stil/frei_ziehen ∧ ¬ego/eingabe/umschalt { dt = Boden(dt * fps + 0,5) : fps. }
+                        min_d | D32 = 1,0 : fps.
+                        ## Nachbar-Grenzen, damit Clips nie überlappen
+                        lo | D32 = anfang.
+                        hi | D32 = ende.
+                        wenn z/zieh_obj > 0 { lo = sp/clips[N64(z/zieh_obj - 1)]/ende. }
+                        wenn N64(z/zieh_obj + 1) < sp/clips/länge { hi = sp/clips[N64(z/zieh_obj + 1)]/anfang. }
+                        wenn z/zieh_modus == 4
+                        {
+                            dauer | D32 = z/zieh_alt_ende - z/zieh_alt_anfang.
+                            na | D32 = Klemme(z/zieh_alt_anfang + dt; lo; Größte(lo; hi - dauer)).
+                            cl/anfang = na.
+                            cl/ende = na + dauer.
+                        }
+                        sonst wenn z/zieh_modus == 5
+                        {
+                            ego/SetzeZeiger(/Waagerecht).
+                            na | D32 = Klemme(z/zieh_alt_anfang + dt; lo; z/zieh_alt_ende - min_d).
+                            cl/versatz = z/zieh_alt_versatz + (na - z/zieh_alt_anfang).
+                            cl/anfang = na.
+                        }
+                        sonst wenn z/zieh_modus == 6
+                        {
+                            ego/SetzeZeiger(/Waagerecht).
+                            ne | D32 = Klemme(z/zieh_alt_ende + dt; z/zieh_alt_anfang + min_d; hi).
+                            cl/ende = ne.
+                        }
+                        erg/clip_geändert = wahr.
+                        erg/geändert = wahr.
+                    }
+                }
+                sonst wenn z/zieh_modus == 7 ∧ hat_bereich
+                {
+                    nt | D32 = Klemme(ZeitleisteXZuZeit(zeit_x; zeit_b; z/sicht_anfang; z/sicht_ende; mx); anfang; aus_v - 1,0 : fps).
+                    nt = Boden(nt * fps + 0,5) : fps.
+                    weiche stil/ein { /Etwas(ep) => { *ep = nt. ein_v = nt. erg/geändert = wahr. } /Nichts => {} }
+                }
+                sonst wenn z/zieh_modus == 8 ∧ hat_bereich
+                {
+                    nt | D32 = Klemme(ZeitleisteXZuZeit(zeit_x; zeit_b; z/sicht_anfang; z/sicht_ende; mx); ein_v + 1,0 : fps; ende).
+                    nt = Boden(nt * fps + 0,5) : fps.
+                    weiche stil/aus { /Etwas(ap) => { *ap = nt. aus_v = nt. erg/geändert = wahr. } /Nichts => {} }
+                }
+            }
+            sonst
+            {
+                z/zieh_modus = 0.
+                z/rahmen = {}.
+            }
+        }
+
+        ## Tastatur auf der fokussierten Zeitleiste
+        wenn inter/fokussiert
+        {
+            schritt | D32 = 1,0 : fps.
+            wenn ego/eingabe/umschalt { schritt *= 10,0. }
+            wenn ego/NimmTaste(/Leertaste)
+            {
+                erg/abspielen_umgeschaltet = wahr.
+            }
+            sonst wenn ego/NimmTaste(/Links)
+            {
+                *zeit = Klemme(*zeit - schritt; anfang; ende).
+                erg/zeit_geändert = wahr.
+            }
+            sonst wenn ego/NimmTaste(/Rechts)
+            {
+                *zeit = Klemme(*zeit + schritt; anfang; ende).
+                erg/zeit_geändert = wahr.
+            }
+            sonst wenn ego/NimmTaste(/Pos1)
+            {
+                *zeit = anfang.
+                erg/zeit_geändert = wahr.
+            }
+            sonst wenn ego/NimmTaste(/Ende)
+            {
+                *zeit = ende.
+                erg/zeit_geändert = wahr.
+            }
+            sonst wenn ego/NimmTaste(/F) ∨ ego/NimmTaste(/Ziffer0)
+            {
+                z/sicht_anfang = anfang.
+                z/sicht_ende = ende.
+            }
+            sonst wenn ego/NimmTaste(/NumPlus)
+            {
+                mitte | D32 = (z/sicht_anfang + z/sicht_ende) * 0,5.
+                sp | D32 = Größte((z/sicht_ende - z/sicht_anfang) * 0,75; 0,5).
+                z/sicht_anfang = Klemme(mitte - sp * 0,5; anfang; ende - sp).
+                z/sicht_ende = z/sicht_anfang + sp.
+            }
+            sonst wenn ego/NimmTaste(/NumMinus)
+            {
+                mitte | D32 = (z/sicht_anfang + z/sicht_ende) * 0,5.
+                sp | D32 = Kleinste((z/sicht_ende - z/sicht_anfang) * 1,33; ende - anfang).
+                z/sicht_anfang = Klemme(mitte - sp * 0,5; anfang; Größte(anfang; ende - sp)).
+                z/sicht_ende = z/sicht_anfang + sp.
+            }
+            sonst wenn ego/NimmTaste(/Entfernen) ∨ ego/NimmTaste(/Rücktaste)
+            {
+                ## Alle gewählten Schlüssel in entsperrten Spuren löschen
+                für s2 | 0..spuren/länge
+                {
+                    sp | *ZeitleistenSpur = &spuren[s2].
+                    wenn sp/gesperrt { weiter. }
+                    dst | N64 = 0.
+                    kn | N64 = sp/schlüssel_anzahl.
+                    für ki | 0..kn
+                    {
+                        sel | Bool = ki < sp/schlüssel_gewählt/länge ∧ sp/schlüssel_gewählt[ki].
+                        wenn sel
+                        {
+                            erg/entfernte_schlüssel += 1.
+                            erg/geändert = wahr.
+                        }
+                        sonst
+                        {
+                            sp/schlüssel[dst] = sp/schlüssel[ki].
+                            wenn dst < sp/schlüssel_gewählt/länge { sp/schlüssel_gewählt[dst] = unwahr. }
+                            dst += 1.
+                        }
+                    }
+                    sp/schlüssel_anzahl = dst.
+                }
+                wenn erg/entfernte_schlüssel > 0 { z/aktueller_schlüssel = -1. }
+            }
+        }
+
+        m | *ZeitleistenMaler = Bilddaten(ego; ZeitleistenMaler; {
+            /spuren = spuren;
+            /sichtbar = sicht_feld;
+            /zeit = *zeit;
+            /anfang = anfang; /ende = ende; /fps = fps;
+            /sicht_anfang = z/sicht_anfang; /sicht_ende = z/sicht_ende;
+            /hat_bereich = hat_bereich; /ein = ein_v; /aus = aus_v;
+            /lineal = stil/lineal;
+            /schalter = stil/schalter;
+            /listenbreite = stil/listenbreite;
+            /aktuelle_spur = z/aktuelle_spur;
+            /hat_rahmen = z/zieh_modus == 3;
+            /rahmen = z/rahmen;
+            /fokussiert = inter/fokus_sichtbar;
+            /schlicht = stil/schlicht;
+            /tafel = &ego/palette/aktuell;
+            /satz = ego/Schriften();
+            /skalierung = ego/skalierung
+        }).
+        mdyn | *dyn Maler = m.
+
+        b | Maß = stil/breite.
+        wenn MaßArt(b) == 0 { b = /Füllen. }
+        h | Maß = stil/höhe.
+        wenn MaßArt(h) == 0 { h = /Punkt(Größte(ZEIT_KOPF_H + D32(sicht_feld/länge) * ZEIT_SPUR_H + 8,0; 140,0)). }
+        ego/Blatt({
+            /kennung = id;
+            /interaktiv = wahr;
+            /fokussierbar = wahr;
+            /breite = b;
+            /höhe = h;
+            /maler = /Etwas(mdyn)
+        }).
+
+        weiche stil/aktuelle_spur { /Etwas(as) => { *as = z/aktuelle_spur. } /Nichts => {} }
+        weiche stil/aktueller_schlüssel { /Etwas(ak) => { *ak = z/aktueller_schlüssel. } /Nichts => {} }
+        ergo erg.
+    }
+}

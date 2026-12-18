@@ -1,0 +1,1188 @@
+## Standardmodul: Wieland — Knoten-Editor (Node Editor) (k/wieland.md 11, Ausbaustufe 5)
+##
+## Einbinden mit:  #lade "std/wieland/knoten.sss"   (kommt auch mit "std/wieland.sss")
+##
+## Eine schwenk- und zoombare Fläche mit Knoten, typisierten Eingangs-/Ausgangs-Pins, kubischen
+## Bézier-Verbindungen, eingebetteten Wieland-Komponenten (`kn/Inhalt()`), Rahmenauswahl und Minikarte.
+##
+##     mit ke |= ui/Knoteneditor(»material«; &ansicht; { /höhe = /Punkt(420,0); /minikarte = wahr })
+##     {
+##         solange ke/NeueVerbindung(&von; &nach) { ... }
+##         solange ke/EntfernteVerbindung(&lid) { ... }
+##         solange ke/GelöschterKnoten(&kid) { ... }
+##         mit kn |= ke/Knoten(1; &x; &y; »Farbe«)
+##         {
+##             kn/Eingang(10; »Eingabe«; { /typ = 1 }).
+##             kn/Ausgang(11; »Ergebnis«; { /typ = 1 }).
+##         }
+##         ke/Verbindung(100; 11; 20).
+##     }
+
+#lade "kurve.sss"
+
+## ---------------------------------------------------------------------------
+## Konstanten und öffentliche Typen
+## ---------------------------------------------------------------------------
+
+KNOTEN_MAX          || 64.
+KNOTEN_PIN_MAX      || 256.
+KNOTEN_VERB_MAX     || 256.
+KNOTEN_EREIGNIS_MAX || 64.
+
+##* Kamera eines Knoten-Editors (vom Programm gehalten); `zoom <= 0` bedeutet 1,0
+KnotenAnsicht || schablone
+{
+    x, y | D32.
+    zoom | D32.
+}
+
+KnoteneditorStil || schablone
+{
+    breite | Maß.
+    höhe | Maß.
+    minikarte | Bool.
+    ohne_raster | Bool.
+    schlicht | Bool.
+}
+
+KnotenStil || schablone
+{
+    breite | D32 = 164,0.
+    farbe | Farbton.
+}
+
+PinStil || schablone
+{
+    ##* Typkennung (0 passt zu allem; > 0 verbindet nur denselben Typ und wählt eine Reihenfarbe)
+    typ | G32.
+    farbe | Farbton.
+}
+
+KnotenMerk || schablone
+{
+    id | G32.
+    x, y | D32.
+    rechteck | Rechteck.
+    gewählt | Bool.
+}
+
+PinMerk || schablone
+{
+    id | G32.
+    knoten_id | G32.
+    ist_ausgang | Bool.
+    typ | G32.
+    farbe | Farbe.
+    x, y | D32.
+    verbunden | Bool.
+}
+
+VerbMerk || schablone
+{
+    id | G32.
+    von_pin | G32.
+    nach_pin | G32.
+}
+
+NeuVerbEreignis || schablone
+{
+    von_pin | G32.
+    nach_pin | G32.
+}
+
+KnotenZustand || schablone
+{
+    knoten_vorher | [KNOTEN_MAX]KnotenMerk.
+    knoten_vorher_n | N32.
+    pins_vorher | [KNOTEN_PIN_MAX]PinMerk.
+    pins_vorher_n | N32.
+    verb_vorher | [KNOTEN_VERB_MAX]VerbMerk.
+    verb_vorher_n | N32.
+
+    knoten_jetzt | [KNOTEN_MAX]KnotenMerk.
+    knoten_jetzt_n | N32.
+    pins_jetzt | [KNOTEN_PIN_MAX]PinMerk.
+    pins_jetzt_n | N32.
+    verb_jetzt | [KNOTEN_VERB_MAX]VerbMerk.
+    verb_jetzt_n | N32.
+
+    ## Ausgewählte Knoten-IDs und gewählte Verbindung
+    gewählt | [KNOTEN_MAX]G32.
+    gewählt_n | N32.
+    gewählte_verb | G32 = -1.
+
+    ## Ereignis-Warteschlangen für das aktuelle Einzelbild
+    neu_verb | [KNOTEN_EREIGNIS_MAX]NeuVerbEreignis.
+    neu_verb_n, neu_verb_pos | N32.
+    entf_verb | [KNOTEN_EREIGNIS_MAX]G32.
+    entf_verb_n, entf_verb_pos | N32.
+    gelöscht_knoten | [KNOTEN_EREIGNIS_MAX]G32.
+    gelöscht_knoten_n, gelöscht_knoten_pos | N32.
+
+    ## Laufendes Ziehen: 0 keins, 1 Knoten verschieben, 2 Leitung ziehen, 3 Schwenken, 4 Rahmenauswahl
+    zieh_modus | G32.
+    zieh_start_x, zieh_start_y | D32.
+    zieh_dx, zieh_dy | D32.
+    zieh_alt_ax, zieh_alt_ay | D32.
+    zieh_pin_idx | G32 = -1.
+    zieh_pin_id | G32 = -1.
+    zieh_pin_ausgang | Bool.
+    zieh_pin_typ | G32.
+    zieh_pin_knoten | G32.
+    zieh_pin_x, zieh_pin_y | D32.
+    zieh_pin_farbe | Farbe.
+    zieh_fang_idx | G32 = -1.
+    rahmen | Rechteck.
+    bereich | Rechteck.
+    hat_bereich | Bool.
+}
+
+## ---------------------------------------------------------------------------
+## Hilfen für Auswahl, Treffer und Geometrie
+## ---------------------------------------------------------------------------
+
+KnotenIstGewählt || (z | *KnotenZustand; id | G32) -> Bool
+{
+    für i | 0..N64(z/gewählt_n)
+    {
+        wenn z/gewählt[i] == id { ergo wahr. }
+    }
+    ergo unwahr.
+}
+
+KnotenWähle || (z | *KnotenZustand; id | G32; hinzu | Bool)
+{
+    wenn ¬hinzu { z/gewählt_n = 0. }
+    wenn KnotenIstGewählt(z; id) { ergo. }
+    wenn z/gewählt_n < KNOTEN_MAX
+    {
+        z/gewählt[N64(z/gewählt_n)] = id.
+        z/gewählt_n += 1.
+    }
+}
+
+KnotenEntwähle || (z | *KnotenZustand; id | G32)
+{
+    für i | 0..N64(z/gewählt_n)
+    {
+        wenn z/gewählt[i] == id
+        {
+            für j | i..N64(z/gewählt_n - 1) { z/gewählt[j] = z/gewählt[j + 1]. }
+            z/gewählt_n -= 1.
+            ergo.
+        }
+    }
+}
+
+KnotenFindePinVorher || (z | *KnotenZustand; pin_id | G32) -> G32
+{
+    für i | 0..N64(z/pins_vorher_n)
+    {
+        wenn z/pins_vorher[i]/id == pin_id { ergo G32(i). }
+    }
+    ergo -1.
+}
+
+KnotenPinsPassen || (a_ausgang | Bool; a_typ | G32; a_knoten | G32; b | *PinMerk) -> Bool
+{
+    wenn a_ausgang == b/ist_ausgang { ergo unwahr. }
+    wenn a_knoten == b/knoten_id { ergo unwahr. }
+    wenn a_typ != 0 ∧ b/typ != 0 ∧ a_typ != b/typ { ergo unwahr. }
+    ergo wahr.
+}
+
+KnotenPinFarbe || (ui | *Wieland; stil | PinStil) -> Farbe
+{
+    wenn stil/farbe != /Standard { ergo ui/palette/Farbe(FarbtonToken(stil/farbe)). }
+    wenn stil/typ > 0 { ergo ui/palette/Farbe(ReihenToken(N64(stil/typ - 1))). }
+    ergo ui/palette/Farbe(/Akzent).
+}
+
+##* Kürzester Abstand eines Punkts zu einer kubischen Bézier-Leitung (abgetastet)
+KnotenLeitungAbstand || (x0 | D32; y0 | D32; x3 | D32; y3 | D32; px | D32; py | D32) -> D32
+{
+    span | D32 = Größte(Abs(x3 - x0) * 0,5; 45,0).
+    x1 | D32 = x0 + span.
+    y1 | D32 = y0.
+    x2 | D32 = x3 - span.
+    y2 | D32 = y3.
+    best | D32 = 100000,0.
+    für i | 0..=16
+    {
+        t | D32 = D32(i) : 16,0.
+        u | D32 = 1,0 - t.
+        bx | D32 = u * u * u * x0 + 3,0 * u * u * t * x1 + 3,0 * u * t * t * x2 + t * t * t * x3.
+        by | D32 = u * u * u * y0 + 3,0 * u * u * t * y1 + 3,0 * u * t * t * y2 + t * t * t * y3.
+        d | D32 = Wurzel((px - bx) * (px - bx) + (py - by) * (py - by)).
+        wenn d < best { best = d. }
+    }
+    ergo best.
+}
+
+## ---------------------------------------------------------------------------
+## Maler für Hintergrund (Raster + Verbindungen) und Vordergrund (Leitung, Rahmen, Minikarte)
+## ---------------------------------------------------------------------------
+
+KnotenHintergrundMaler || schablone
+{
+    ansicht | KnotenAnsicht.
+    ohne_raster | Bool.
+    schlicht | Bool.
+    fokussiert | Bool.
+    pins | []PinMerk.
+    verbindungen | []VerbMerk.
+    gewählte_verb | G32.
+    tafel | *Farbtafel.
+}
+
+impl Maler für KnotenHintergrundMaler
+{
+    Male || (*ego; z | *Zeichner; r | Rechteck)
+    {
+        t | *Farbtafel = ego/tafel.
+        wenn ¬ego/schlicht
+        {
+            rand | Farbe = t/Farbe(/Rahmen).
+            rb | D32 = 1,0.
+            wenn ego/fokussiert { rand = t/Farbe(/Fokusring). rb = 2,0. }
+            z/RundRechteck(r; 12,0; t/Farbe(/Hintergrund); rb; rand).
+        }
+
+        mit z/Beschneide(r)
+        {
+            ## Punkt-/Linienraster
+            wenn ¬ego/ohne_raster
+            {
+                schritt | D32 = 24,0 * ego/ansicht/zoom.
+                wenn schritt >= 8,0
+                {
+                    gf | Farbe = t/Farbe(/RahmenLeise).
+                    ox | D32 = ego/ansicht/x - Boden(ego/ansicht/x : schritt) * schritt.
+                    oy | D32 = ego/ansicht/y - Boden(ego/ansicht/y : schritt) * schritt.
+                    gx | D32 = r/x + ox.
+                    cx | G32 = 0.
+                    solange gx <= r/x + r/breite ∧ cx < 120
+                    {
+                        z/Linie(gx; r/y; gx; r/y + r/höhe; 1,0; gf; unwahr).
+                        gx += schritt.
+                        cx += 1.
+                    }
+                    gy | D32 = r/y + oy.
+                    cy | G32 = 0.
+                    solange gy <= r/y + r/höhe ∧ cy < 120
+                    {
+                        z/Linie(r/x; gy; r/x + r/breite; gy; 1,0; gf; unwahr).
+                        gy += schritt.
+                        cy += 1.
+                    }
+                }
+            }
+
+            ## Bestehende Verbindungen als kubische Bézier-Kurven
+            für i | 0..ego/verbindungen/länge
+            {
+                v | VerbMerk = ego/verbindungen[i].
+                p1 | G32 = -1.
+                p2 | G32 = -1.
+                für j | 0..ego/pins/länge
+                {
+                    wenn ego/pins[j]/id == v/von_pin { p1 = G32(j). }
+                    wenn ego/pins[j]/id == v/nach_pin { p2 = G32(j). }
+                }
+                wenn p1 < 0 ∨ p2 < 0 { weiter. }
+                a | PinMerk = ego/pins[N64(p1)].
+                b | PinMerk = ego/pins[N64(p2)].
+                span | D32 = Größte(Abs(b/x - a/x) * 0,5; 45,0 * ego/ansicht/zoom).
+                farbe | Farbe = a/farbe.
+                dicke | D32 = 2,2.
+                wenn v/id == ego/gewählte_verb
+                {
+                    farbe = t/Farbe(/Akzent).
+                    dicke = 3,2.
+                }
+                ZeichneBezier(z; a/x; a/y; a/x + span; a/y; b/x - span; b/y; b/x; b/y; dicke; farbe; 16).
+            }
+        }
+    }
+}
+
+KnotenVordergrundMaler || schablone
+{
+    ansicht | KnotenAnsicht.
+    zieht_leitung | Bool.
+    lx0, ly0, lx1, ly1 | D32.
+    lfarbe | Farbe.
+    hat_fang | Bool.
+    fang_x, fang_y | D32.
+    hat_rahmen | Bool.
+    rahmen | Rechteck.
+    minikarte | Bool.
+    knoten | []KnotenMerk.
+    tafel | *Farbtafel.
+}
+
+impl Maler für KnotenVordergrundMaler
+{
+    Male || (*ego; z | *Zeichner; r | Rechteck)
+    {
+        t | *Farbtafel = ego/tafel.
+        ## Laufende Leitung beim Ziehen
+        wenn ego/zieht_leitung
+        {
+            span | D32 = Größte(Abs(ego/lx1 - ego/lx0) * 0,5; 40,0).
+            ZeichneBezier(z; ego/lx0; ego/ly0; ego/lx0 + span; ego/ly0; ego/lx1 - span; ego/ly1; ego/lx1; ego/ly1; 2,5; ego/lfarbe; 16).
+            wenn ego/hat_fang
+            {
+                z/Kreis(ego/fang_x; ego/fang_y; 8,0; Farbe/TRANSPARENT; 2,0; t/Farbe(/Akzent)).
+            }
+        }
+        ## Auswahlrahmen (Marquee)
+        wenn ego/hat_rahmen ∧ ego/rahmen/breite > 1,0 ∧ ego/rahmen/höhe > 1,0
+        {
+            z/RundRechteck(ego/rahmen; 4,0; MitAlpha(t/Farbe(/Akzent); 0,14); 1,5; t/Farbe(/Akzent)).
+        }
+        ## Minikarte unten rechts
+        wenn ego/minikarte ∧ ego/knoten/länge > 0 ∧ r/breite >= 220,0 ∧ r/höhe >= 160,0
+        {
+            mb | D32 = 132,0.
+            mh | D32 = 88,0.
+            mr | Rechteck = { /x = r/x + r/breite - mb - 10,0; /y = r/y + r/höhe - mh - 10,0; /breite = mb; /höhe = mh }.
+            z/RundRechteck(mr; 8,0; MitAlpha(t/Farbe(/FlächeErhöht); 0,92); 1,0; t/Farbe(/Rahmen)).
+            ## Grenzen aller Knoten bestimmen
+            min_x | D32 = ego/knoten[0]/x.
+            min_y | D32 = ego/knoten[0]/y.
+            max_x | D32 = ego/knoten[0]/x + 170,0.
+            max_y | D32 = ego/knoten[0]/y + 110,0.
+            für i | 1..ego/knoten/länge
+            {
+                k | KnotenMerk = ego/knoten[i].
+                wenn k/x < min_x { min_x = k/x. }
+                wenn k/y < min_y { min_y = k/y. }
+                wenn k/x + 170,0 > max_x { max_x = k/x + 170,0. }
+                wenn k/y + 110,0 > max_y { max_y = k/y + 110,0. }
+            }
+            min_x -= 40,0. min_y -= 40,0. max_x += 40,0. max_y += 40,0.
+            sp_x | D32 = Größte(max_x - min_x; 1,0).
+            sp_y | D32 = Größte(max_y - min_y; 1,0).
+            sk | D32 = Kleinste((mb - 12,0) : sp_x; (mh - 12,0) : sp_y).
+            mit z/Beschneide(mr)
+            {
+                für i | 0..ego/knoten/länge
+                {
+                    k | KnotenMerk = ego/knoten[i].
+                    kr | Rechteck = {
+                        /x = mr/x + 6,0 + (k/x - min_x) * sk;
+                        /y = mr/y + 6,0 + (k/y - min_y) * sk;
+                        /breite = Größte(164,0 * sk; 6,0);
+                        /höhe = Größte(90,0 * sk; 4,0)
+                    }.
+                    kf | Farbe = t/Farbe(/TextGedämpft).
+                    wenn k/gewählt { kf = t/Farbe(/Akzent). }
+                    z/RundRechteck(kr; 2,0; kf).
+                }
+                ## Sichtfeld-Rechteck in der Minikarte
+                vx0 | D32 = (0,0 - ego/ansicht/x) : ego/ansicht/zoom.
+                vy0 | D32 = (0,0 - ego/ansicht/y) : ego/ansicht/zoom.
+                vb | D32 = r/breite : ego/ansicht/zoom.
+                vh | D32 = r/höhe : ego/ansicht/zoom.
+                vr | Rechteck = {
+                    /x = mr/x + 6,0 + (vx0 - min_x) * sk;
+                    /y = mr/y + 6,0 + (vy0 - min_y) * sk;
+                    /breite = vb * sk;
+                    /höhe = vh * sk
+                }.
+                z/RundRechteck(vr; 2,0; Farbe/TRANSPARENT; 1,0; t/Farbe(/Akzent)).
+            }
+        }
+    }
+}
+
+## ---------------------------------------------------------------------------
+## Rahmen für Knoten-Inhalt, einzelnen Knoten und Knoten-Editor
+## ---------------------------------------------------------------------------
+
+##* Eingebetteter Wieland-Inhalt innerhalb eines Knotens (`mit kn/Inhalt() { ... }`)
+KnotenInhaltRahmen || schablone
+{
+    ui | *Wieland.
+}
+
+impl StdKern/MitRahmen für KnotenInhaltRahmen
+{
+    Beende || (*ego)
+    {
+        ego/ui/anordnung/Schließe().
+    }
+}
+
+##* Ein geöffneter Knoten im Editor: Pins mit `kn/Eingang(…)`, `kn/Ausgang(…)`, eigene Komponenten mit `kn/Inhalt()`
+KnotenRahmen || schablone
+{
+    ui | *Wieland.
+    basis | Kennung.
+    zustand | *KnotenZustand.
+    knoten_id | G32.
+}
+
+impl StdKern/MitRahmen für KnotenRahmen
+{
+    Beende || (*ego)
+    {
+        ego/ui/PopKennung().
+        ego/ui/anordnung/Schließe().
+        ego/ui/anordnung/Schließe().
+    }
+}
+
+impl KnotenRahmen
+{
+    PinIntern || (*ego; pin_id | G32; beschriftung | Text; ist_ausgang | Bool; stil | PinStil) -> Bool
+    {
+        ui | *Wieland = ego/ui.
+        z | *KnotenZustand = ego/zustand.
+        pid | Kennung = KennungNr(ui/KennungAus(ego/basis; »pin«); N64(pin_id)).
+        farbe | Farbe = KnotenPinFarbe(ui; stil).
+
+        ## Ist dieser Pin in den Verbindungen des vorigen Einzelbilds verbunden?
+        verbunden | Bool = unwahr.
+        für i | 0..N64(z/verb_vorher_n)
+        {
+            v | VerbMerk = z/verb_vorher[i].
+            wenn (ist_ausgang ∧ v/von_pin == pin_id) ∨ (¬ist_ausgang ∧ v/nach_pin == pin_id)
+            {
+                verbunden = wahr.
+                raus.
+            }
+        }
+
+        px | D32 = 0,0.
+        py | D32 = 0,0.
+        weiche ui/Vorbild(pid)
+        {
+            /Etwas(pr) => { px = pr/x + pr/breite * 0,5. py = pr/y + pr/höhe * 0,5. }
+            /Nichts => {}
+        }
+        wenn z/pins_jetzt_n < KNOTEN_PIN_MAX
+        {
+            z/pins_jetzt[N64(z/pins_jetzt_n)] = {
+                /id = pin_id;
+                /knoten_id = ego/knoten_id;
+                /ist_ausgang = ist_ausgang;
+                /typ = stil/typ;
+                /farbe = farbe;
+                /x = px;
+                /y = py;
+                /verbunden = verbunden
+            }.
+            z/pins_jetzt_n += 1.
+        }
+
+        füll | Farbe = ui/palette/Farbe(/Fläche).
+        wenn verbunden { füll = farbe. }
+        ## Kompatibler Pin während des Leitungsziehens leuchtet auf
+        wenn z/zieh_modus == 2
+        {
+            probe | PinMerk = { /id = pin_id; /knoten_id = ego/knoten_id; /ist_ausgang = ist_ausgang; /typ = stil/typ }.
+            wenn KnotenPinsPassen(z/zieh_pin_ausgang; z/zieh_pin_typ; z/zieh_pin_knoten; &probe)
+            {
+                füll = farbe.
+            }
+        }
+
+        mit ui/Zeile({ /breite = /Füllen; /abstand = 6,0; /quer = /Mitte })
+        {
+            wenn ¬ist_ausgang
+            {
+                ui/Blatt({
+                    /kennung = pid;
+                    /interaktiv = wahr;
+                    /breite = /Punkt(10,0);
+                    /höhe = /Punkt(10,0);
+                    /dekor = { /füllung = füll; /rand_farbe = farbe; /rand_breite = 2,0; /radius = 5,0 }
+                }).
+                ui/Textblatt(beschriftung; { /rolle = /Fließtext; /größe = 12,0; /ellipsis = wahr }; ui/palette/Farbe(/Vordergrund); { /breite = /Füllen }).
+            }
+            sonst
+            {
+                ui/Textblatt(beschriftung; { /rolle = /Fließtext; /größe = 12,0; /ausrichtung = /Rechts; /ellipsis = wahr }; ui/palette/Farbe(/Vordergrund); { /breite = /Füllen }).
+                ui/Blatt({
+                    /kennung = pid;
+                    /interaktiv = wahr;
+                    /breite = /Punkt(10,0);
+                    /höhe = /Punkt(10,0);
+                    /dekor = { /füllung = füll; /rand_farbe = farbe; /rand_breite = 2,0; /radius = 5,0 }
+                }).
+            }
+        }
+        ergo verbunden.
+    }
+
+    ##* Eingangs-Pin; liefert `wahr`, wenn eine Verbindung an diesem Pin hängt
+    Eingang || (*ego; pin_id | G32; beschriftung | Text; stil | PinStil = {}) -> Bool
+    {
+        ergo ego/PinIntern(pin_id; beschriftung; unwahr; stil).
+    }
+
+    ##* Ausgangs-Pin; liefert `wahr`, wenn eine Verbindung von diesem Pin ausgeht
+    Ausgang || (*ego; pin_id | G32; beschriftung | Text; stil | PinStil = {}) -> Bool
+    {
+        ergo ego/PinIntern(pin_id; beschriftung; wahr; stil).
+    }
+
+    ##* Eingebetteter Bereich für beliebige Wieland-Komponenten im Knoten (z. B. Schieberegler)
+    Inhalt || (*ego) -> KnotenInhaltRahmen
+    {
+        ego/ui/anordnung/Öffne({ /art = /Spalte; /breite = /Füllen; /abstand = 4,0; /innen = { /oben = 2,0; /unten = 2,0 } }).
+        ergo { /ui = ego/ui }.
+    }
+}
+
+##* Ein offener Knoten-Editor
+KnoteneditorRahmen || schablone
+{
+    ui | *Wieland.
+    basis | Kennung.
+    zustand | *KnotenZustand.
+    ansicht | *KnotenAnsicht.
+    minikarte | Bool.
+}
+
+impl KnoteneditorRahmen
+{
+    ##* Liefert die nächste neu gezogene Verbindung (`von_pin` Ausgang, `nach_pin` Eingang)
+    NeueVerbindung || (*ego; von_pin | *G32; nach_pin | *G32) -> Bool
+    {
+        z | *KnotenZustand = ego/zustand.
+        wenn z/neu_verb_pos >= z/neu_verb_n { ergo unwahr. }
+        e | NeuVerbEreignis = z/neu_verb[N64(z/neu_verb_pos)].
+        z/neu_verb_pos += 1.
+        *von_pin = e/von_pin.
+        *nach_pin = e/nach_pin.
+        ergo wahr.
+    }
+
+    ##* Liefert die nächste gelöschte oder abgelöste Verbindungskennung
+    EntfernteVerbindung || (*ego; id | *G32) -> Bool
+    {
+        z | *KnotenZustand = ego/zustand.
+        wenn z/entf_verb_pos >= z/entf_verb_n { ergo unwahr. }
+        *id = z/entf_verb[N64(z/entf_verb_pos)].
+        z/entf_verb_pos += 1.
+        ergo wahr.
+    }
+
+    ##* Liefert den nächsten gelöschten Knoten (seine Verbindungen wurden bereits über `EntfernteVerbindung` gemeldet)
+    GelöschterKnoten || (*ego; id | *G32) -> Bool
+    {
+        z | *KnotenZustand = ego/zustand.
+        wenn z/gelöscht_knoten_pos >= z/gelöscht_knoten_n { ergo unwahr. }
+        *id = z/gelöscht_knoten[N64(z/gelöscht_knoten_pos)].
+        z/gelöscht_knoten_pos += 1.
+        ergo wahr.
+    }
+
+    ##* Öffnet einen Knoten auf der Fläche; bewegt `*x` und `*y` beim Ziehen oder mit den Pfeiltasten
+    Knoten || (*ego; knoten_id | G32; x | *D32; y | *D32; titel | Text; stil | KnotenStil = {}) -> KnotenRahmen
+    {
+        ui | *Wieland = ego/ui.
+        z | *KnotenZustand = ego/zustand.
+        gewählt | Bool = KnotenIstGewählt(z; knoten_id).
+
+        ## Laufende Knoten-Bewegung (Ziehen oder Tastatur) direkt anwenden
+        wenn gewählt ∧ (z/zieh_dx != 0,0 ∨ z/zieh_dy != 0,0)
+        {
+            *x += z/zieh_dx.
+            *y += z/zieh_dy.
+        }
+
+        kid | Kennung = KennungNr(ui/KennungAus(ego/basis; »knoten«); N64(knoten_id)).
+        vor_r | Rechteck = {}.
+        weiche ui/Vorbild(kid)
+        {
+            /Etwas(vr) => { vor_r = vr. }
+            /Nichts => {}
+        }
+        wenn z/knoten_jetzt_n < KNOTEN_MAX
+        {
+            z/knoten_jetzt[N64(z/knoten_jetzt_n)] = {
+                /id = knoten_id;
+                /x = *x;
+                /y = *y;
+                /rechteck = vor_r;
+                /gewählt = gewählt
+            }.
+            z/knoten_jetzt_n += 1.
+        }
+
+        zoom | D32 = ego/ansicht/zoom.
+        rel_x | D32 = ego/ansicht/x + (*x) * zoom.
+        rel_y | D32 = ego/ansicht/y + (*y) * zoom.
+        breite | D32 = Größte(stil/breite * zoom; 96,0).
+
+        rand | Farbe = ui/palette/Farbe(/Rahmen).
+        rb | D32 = 1,0.
+        erh | Erhebung = /Erhöht.
+        wenn gewählt
+        {
+            rand = ui/palette/Farbe(/Akzent).
+            rb = 2,0.
+            wenn z/zieh_modus == 1 { erh = /Schwebend. }
+        }
+        kopf_f | Farbe = ui/palette/Farbe(/FlächeGedämpft).
+        wenn stil/farbe != /Standard
+        {
+            kopf_f = FarbeMischen(ui/palette/Farbe(/Fläche); ui/palette/Farbe(FarbtonToken(stil/farbe)); 0,24).
+        }
+
+        ui/anordnung/Öffne({
+            /art = /Spalte;
+            /breite = /Punkt(breite);
+            /außen = { /anfang = rel_x; /oben = rel_y };
+            /kennung = kid;
+            /interaktiv = wahr;
+            /fokussierbar = wahr;
+            /beschneiden = wahr;
+            /dekor = { /füllung = ui/palette/Farbe(/Fläche); /rand_farbe = rand; /rand_breite = rb; /radius = 10,0; /erhebung = erh }
+        }).
+
+        ## Knotenkopf
+        mit ui/Zeile({
+            /breite = /Füllen;
+            /innen = { /anfang = 10,0; /ende = 10,0; /oben = 6,0; /unten = 6,0 };
+            /dekor = { /füllung = kopf_f }
+        })
+        {
+            ui/Textblatt(titel; { /rolle = /Mittel; /größe = 12,0; /ellipsis = wahr }; ui/palette/Farbe(/Vordergrund); { /breite = /Füllen }).
+        }
+
+        ## Knotenkörper
+        ui/anordnung/Öffne({
+            /art = /Spalte;
+            /breite = /Füllen;
+            /innenabstand = 8,0;
+            /abstand = 6,0
+        }).
+        ui/SchiebeKennung(TextFormat(ui; »kn_{}«; knoten_id)).
+        ergo { /ui = ui; /basis = ego/basis; /zustand = z; /knoten_id = knoten_id }.
+    }
+
+    ##* Meldet eine bestehende Verbindung zwischen Ausgangs-Pin `von_pin` und Eingangs-Pin `nach_pin`
+    Verbindung || (*ego; verb_id | G32; von_pin | G32; nach_pin | G32)
+    {
+        z | *KnotenZustand = ego/zustand.
+        wenn z/verb_jetzt_n < KNOTEN_VERB_MAX
+        {
+            z/verb_jetzt[N64(z/verb_jetzt_n)] = { /id = verb_id; /von_pin = von_pin; /nach_pin = nach_pin }.
+            z/verb_jetzt_n += 1.
+        }
+    }
+}
+
+impl StdKern/MitRahmen für KnoteneditorRahmen
+{
+    Beende || (*ego)
+    {
+        ui | *Wieland = ego/ui.
+        z | *KnotenZustand = ego/zustand.
+
+        ## Aktuelle Daten für das nächste Einzelbild übernehmen
+        z/knoten_vorher_n = z/knoten_jetzt_n.
+        für i | 0..N64(z/knoten_jetzt_n) { z/knoten_vorher[i] = z/knoten_jetzt[i]. }
+        z/pins_vorher_n = z/pins_jetzt_n.
+        für i | 0..N64(z/pins_jetzt_n) { z/pins_vorher[i] = z/pins_jetzt[i]. }
+        z/verb_vorher_n = z/verb_jetzt_n.
+        für i | 0..N64(z/verb_jetzt_n) { z/verb_vorher[i] = z/verb_jetzt[i]. }
+
+        ## Vordergrund-Overlay: laufende Leitung, Einrast-Ring, Auswahlrahmen und Minikarte
+        lx0 | D32 = z/zieh_pin_x.
+        ly0 | D32 = z/zieh_pin_y.
+        lx1 | D32 = ui/MausX().
+        ly1 | D32 = ui/MausY().
+        hat_fang | Bool = z/zieh_fang_idx >= 0 ∧ N32(z/zieh_fang_idx) < z/pins_vorher_n.
+        fx | D32 = 0,0.
+        fy | D32 = 0,0.
+        wenn hat_fang
+        {
+            fx = z/pins_vorher[N64(z/zieh_fang_idx)]/x.
+            fy = z/pins_vorher[N64(z/zieh_fang_idx)]/y.
+            lx1 = fx.
+            ly1 = fy.
+        }
+        wenn ¬z/zieh_pin_ausgang
+        {
+            ## Leitung von Eingang rückwärts gezogen: für Bézier tauschen
+            tx | D32 = lx0. ty | D32 = ly0.
+            lx0 = lx1. ly0 = ly1.
+            lx1 = tx. ly1 = ty.
+        }
+
+        kn_kopie | []KnotenMerk = {}.
+        wenn z/knoten_jetzt_n > 0
+        {
+            bl; f |= FeldAnfordern(KnotenMerk; N64(z/knoten_jetzt_n); &ui/arena).
+            wenn f == /KeinFehler
+            {
+                für i | 0..N64(z/knoten_jetzt_n) { bl[i] = z/knoten_jetzt[i]. }
+                kn_kopie = bl.
+            }
+        }
+        vm | *KnotenVordergrundMaler = Bilddaten(ui; KnotenVordergrundMaler; {
+            /ansicht = *ego/ansicht;
+            /zieht_leitung = z/zieh_modus == 2;
+            /lx0 = lx0; /ly0 = ly0; /lx1 = lx1; /ly1 = ly1;
+            /lfarbe = z/zieh_pin_farbe;
+            /hat_fang = hat_fang; /fang_x = fx; /fang_y = fy;
+            /hat_rahmen = z/zieh_modus == 4; /rahmen = z/rahmen;
+            /minikarte = ego/minikarte;
+            /knoten = kn_kopie;
+            /tafel = &ui/palette/aktuell
+        }).
+        vdyn | *dyn Maler = vm.
+        ui/Blatt({ /breite = /Füllen; /höhe = /Füllen; /maler = /Etwas(vdyn) }).
+
+        ui/anordnung/Schließe().
+    }
+}
+
+## ---------------------------------------------------------------------------
+## Öffentliche Methode an `Wieland`
+## ---------------------------------------------------------------------------
+
+impl Wieland
+{
+    ##* Öffnet einen Knoten-Editor mit Pan/Zoom, typisierten Pins, Bézier-Verbindungen, Rahmenauswahl und Minikarte.
+    Knoteneditor || (*ego; beschriftung | Text; ansicht | *KnotenAnsicht; stil | KnoteneditorStil = {}) -> KnoteneditorRahmen
+    {
+        id | Kennung = ego/Kennung(beschriftung).
+        z | *KnotenZustand = Zustand(ego; KnotenZustand; id).
+
+        wenn ansicht/zoom <= 0,0 { ansicht/zoom = 1,0. }
+        ansicht/zoom = Klemme(ansicht/zoom; 0,25; 2,0).
+
+        ## Ereignisse und Pro-Frame-Deltas zurücksetzen
+        z/neu_verb_n = 0. z/neu_verb_pos = 0.
+        z/entf_verb_n = 0. z/entf_verb_pos = 0.
+        z/gelöscht_knoten_n = 0. z/gelöscht_knoten_pos = 0.
+        z/zieh_dx = 0,0. z/zieh_dy = 0,0.
+        z/knoten_jetzt_n = 0.
+        z/pins_jetzt_n = 0.
+        z/verb_jetzt_n = 0.
+
+        z/hat_bereich = unwahr.
+        weiche ego/Vorbild(id)
+        {
+            /Etwas(vr) => { z/bereich = vr. z/hat_bereich = wahr. }
+            /Nichts => { z/bereich = { /breite = 600,0; /höhe = 400,0 }. }
+        }
+
+        mx | D32 = ego/MausX().
+        my | D32 = ego/MausY().
+        im_feld | Bool = z/hat_bereich ∧ z/bereich/Enthält(mx; my).
+        inter | Interaktion = ego/Interagiere(id).
+
+        ## 1. Zoom am Zeiger per Mausrad
+        wenn im_feld ∧ ego/eingabe/rad_y != 0,0
+        {
+            alt_z | D32 = ansicht/zoom.
+            faktor | D32 = 1,12.
+            wenn ego/eingabe/rad_y < 0,0 { faktor = 1,0 : 1,12. }
+            neu_z | D32 = Klemme(alt_z * faktor; 0,25; 2,0).
+            lx | D32 = mx - z/bereich/x.
+            ly | D32 = my - z/bereich/y.
+            ansicht/x = lx - (lx - ansicht/x) * neu_z : alt_z.
+            ansicht/y = ly - (ly - ansicht/y) * neu_z : alt_z.
+            ansicht/zoom = neu_z.
+        }
+
+        ## 2. Schwenken mit mittlerer Maustaste oder Leertaste + Links
+        wenn im_feld ∧ (ego/eingabe/drücke_mitte > 0 ∨ (ego/eingabe/halte_leertaste ∧ ego/eingabe/drücke_links > 0))
+        {
+            z/zieh_modus = 3.
+            z/zieh_start_x = mx.
+            z/zieh_start_y = my.
+            z/zieh_alt_ax = ansicht/x.
+            z/zieh_alt_ay = ansicht/y.
+        }
+
+        ## 3. Linksdruck: Pin (Leitung ziehen), Knoten (verschieben), Leitung (wählen) oder leere Fläche (Rahmen)
+        wenn im_feld ∧ ego/eingabe/drücke_links > 0 ∧ z/zieh_modus == 0
+        {
+            ## Zuerst Pins prüfen
+            pin_hit | G32 = -1.
+            für i | 0..N64(z/pins_vorher_n)
+            {
+                pm | PinMerk = z/pins_vorher[i].
+                wenn Abs(mx - pm/x) <= 9,0 ∧ Abs(my - pm/y) <= 9,0
+                {
+                    pin_hit = G32(i).
+                    raus.
+                }
+            }
+            wenn pin_hit >= 0
+            {
+                pm | PinMerk = z/pins_vorher[N64(pin_hit)].
+                ## Wenn ein verbundener Eingang gezogen wird: vorhandene Leitung ablösen und vom Ausgang weiterziehen
+                wenn ¬pm/ist_ausgang ∧ pm/verbunden
+                {
+                    alt_v | G32 = -1.
+                    aus_pin | G32 = -1.
+                    für vi | 0..N64(z/verb_vorher_n)
+                    {
+                        wenn z/verb_vorher[vi]/nach_pin == pm/id
+                        {
+                            alt_v = z/verb_vorher[vi]/id.
+                            aus_pin = z/verb_vorher[vi]/von_pin.
+                            raus.
+                        }
+                    }
+                    wenn alt_v >= 0 ∧ z/entf_verb_n < KNOTEN_EREIGNIS_MAX
+                    {
+                        z/entf_verb[N64(z/entf_verb_n)] = alt_v.
+                        z/entf_verb_n += 1.
+                    }
+                    ai | G32 = KnotenFindePinVorher(z; aus_pin).
+                    wenn ai >= 0
+                    {
+                        ap | PinMerk = z/pins_vorher[N64(ai)].
+                        z/zieh_modus = 2.
+                        z/zieh_pin_idx = ai.
+                        z/zieh_pin_id = ap/id.
+                        z/zieh_pin_ausgang = wahr.
+                        z/zieh_pin_typ = ap/typ.
+                        z/zieh_pin_knoten = ap/knoten_id.
+                        z/zieh_pin_x = ap/x.
+                        z/zieh_pin_y = ap/y.
+                        z/zieh_pin_farbe = ap/farbe.
+                        z/zieh_fang_idx = -1.
+                    }
+                }
+                sonst
+                {
+                    z/zieh_modus = 2.
+                    z/zieh_pin_idx = pin_hit.
+                    z/zieh_pin_id = pm/id.
+                    z/zieh_pin_ausgang = pm/ist_ausgang.
+                    z/zieh_pin_typ = pm/typ.
+                    z/zieh_pin_knoten = pm/knoten_id.
+                    z/zieh_pin_x = pm/x.
+                    z/zieh_pin_y = pm/y.
+                    z/zieh_pin_farbe = pm/farbe.
+                    z/zieh_fang_idx = -1.
+                }
+            }
+            sonst
+            {
+                ## Knoten prüfen (von hinten nach vorn, oberster zuerst)
+                kn_hit | G32 = -1.
+                ki | N32 = z/knoten_vorher_n.
+                solange ki > 0
+                {
+                    ki -= 1.
+                    wenn z/knoten_vorher[N64(ki)]/rechteck/Enthält(mx; my)
+                    {
+                        kn_hit = G32(ki).
+                        raus.
+                    }
+                }
+                wenn kn_hit >= 0
+                {
+                    kid_v | G32 = z/knoten_vorher[N64(kn_hit)]/id.
+                    kid_k | Kennung = KennungNr(ego/KennungAus(id; »knoten«); N64(kid_v)).
+                    ## Nur verschieben, wenn der Druck nicht auf einem inneren Steuerelement landete (schwebt == knoten)
+                    wenn ego/schwebt == kid_k ∨ ego/schwebt == id
+                    {
+                        z/gewählte_verb = -1.
+                        wenn ego/eingabe/umschalt ∨ ego/eingabe/strg
+                        {
+                            wenn KnotenIstGewählt(z; kid_v) { KnotenEntwähle(z; kid_v). }
+                            sonst { KnotenWähle(z; kid_v; wahr). }
+                        }
+                        sonst wenn ¬KnotenIstGewählt(z; kid_v)
+                        {
+                            KnotenWähle(z; kid_v; unwahr).
+                        }
+                        z/zieh_modus = 1.
+                        z/zieh_start_x = mx.
+                        z/zieh_start_y = my.
+                    }
+                }
+                sonst
+                {
+                    ## Leitung anklicken?
+                    verb_hit | G32 = -1.
+                    best_d | D32 = 9,0.
+                    für vi | 0..N64(z/verb_vorher_n)
+                    {
+                        v | VerbMerk = z/verb_vorher[vi].
+                        p1 | G32 = KnotenFindePinVorher(z; v/von_pin).
+                        p2 | G32 = KnotenFindePinVorher(z; v/nach_pin).
+                        wenn p1 < 0 ∨ p2 < 0 { weiter. }
+                        d | D32 = KnotenLeitungAbstand(z/pins_vorher[N64(p1)]/x; z/pins_vorher[N64(p1)]/y;
+                                                       z/pins_vorher[N64(p2)]/x; z/pins_vorher[N64(p2)]/y; mx; my).
+                        wenn d < best_d { best_d = d. verb_hit = v/id. }
+                    }
+                    wenn verb_hit >= 0
+                    {
+                        z/gewählt_n = 0.
+                        z/gewählte_verb = verb_hit.
+                    }
+                    sonst
+                    {
+                        ## Leere Fläche: Rahmenauswahl starten
+                        z/gewählte_verb = -1.
+                        wenn ¬ego/eingabe/umschalt ∧ ¬ego/eingabe/strg { z/gewählt_n = 0. }
+                        z/zieh_modus = 4.
+                        z/zieh_start_x = mx.
+                        z/zieh_start_y = my.
+                        z/rahmen = { /x = mx; /y = my }.
+                    }
+                }
+            }
+        }
+
+        ## 4. Laufendes Ziehen fortschreiben oder beenden
+        wenn z/zieh_modus == 3
+        {
+            wenn ego/eingabe/halte_mitte ∨ (ego/eingabe/halte_leertaste ∧ ego/eingabe/halte_links)
+            {
+                ansicht/x = z/zieh_alt_ax + (mx - z/zieh_start_x).
+                ansicht/y = z/zieh_alt_ay + (my - z/zieh_start_y).
+            }
+            sonst { z/zieh_modus = 0. }
+        }
+        sonst wenn z/zieh_modus == 1
+        {
+            wenn ego/eingabe/halte_links
+            {
+                z/zieh_dx = (mx - z/zieh_start_x) : ansicht/zoom.
+                z/zieh_dy = (my - z/zieh_start_y) : ansicht/zoom.
+                z/zieh_start_x = mx.
+                z/zieh_start_y = my.
+            }
+            sonst { z/zieh_modus = 0. }
+        }
+        sonst wenn z/zieh_modus == 2
+        {
+            wenn ego/NimmTaste(/Escape)
+            {
+                z/zieh_modus = 0.
+                z/zieh_fang_idx = -1.
+            }
+            sonst
+            {
+                ## Nächsten kompatiblen Pin im Fangradius finden
+                fang | G32 = -1.
+                best_d | D32 = 22,0.
+                für i | 0..N64(z/pins_vorher_n)
+                {
+                    pm | *PinMerk = &z/pins_vorher[i].
+                    wenn ¬KnotenPinsPassen(z/zieh_pin_ausgang; z/zieh_pin_typ; z/zieh_pin_knoten; pm) { weiter. }
+                    d | D32 = Wurzel((mx - pm/x) * (mx - pm/x) + (my - pm/y) * (my - pm/y)).
+                    wenn d < best_d { best_d = d. fang = G32(i). }
+                }
+                z/zieh_fang_idx = fang.
+                wenn ¬ego/eingabe/halte_links
+                {
+                    wenn fang >= 0
+                    {
+                        ziel_p | PinMerk = z/pins_vorher[N64(fang)].
+                        von_p | G32 = z/zieh_pin_id.
+                        nach_p | G32 = ziel_p/id.
+                        wenn ¬z/zieh_pin_ausgang { von_p = ziel_p/id. nach_p = z/zieh_pin_id. }
+                        ## Ein Eingang nimmt genau eine Leitung: bisherige ablösen
+                        für vi | 0..N64(z/verb_vorher_n)
+                        {
+                            wenn z/verb_vorher[vi]/nach_pin == nach_p ∧ z/entf_verb_n < KNOTEN_EREIGNIS_MAX
+                            {
+                                z/entf_verb[N64(z/entf_verb_n)] = z/verb_vorher[vi]/id.
+                                z/entf_verb_n += 1.
+                            }
+                        }
+                        wenn z/neu_verb_n < KNOTEN_EREIGNIS_MAX
+                        {
+                            z/neu_verb[N64(z/neu_verb_n)] = { /von_pin = von_p; /nach_pin = nach_p }.
+                            z/neu_verb_n += 1.
+                        }
+                    }
+                    z/zieh_modus = 0.
+                    z/zieh_fang_idx = -1.
+                }
+            }
+        }
+        sonst wenn z/zieh_modus == 4
+        {
+            wenn ego/eingabe/halte_links
+            {
+                rx0 | D32 = Kleinste(z/zieh_start_x; mx).
+                ry0 | D32 = Kleinste(z/zieh_start_y; my).
+                rx1 | D32 = Größte(z/zieh_start_x; mx).
+                ry1 | D32 = Größte(z/zieh_start_y; my).
+                z/rahmen = { /x = rx0; /y = ry0; /breite = rx1 - rx0; /höhe = ry1 - ry0 }.
+                für i | 0..N64(z/knoten_vorher_n)
+                {
+                    km | KnotenMerk = z/knoten_vorher[i].
+                    schnitt | Rechteck = km/rechteck/Schnitt(z/rahmen).
+                    wenn ¬schnitt/IstLeer() { KnotenWähle(z; km/id; wahr). }
+                }
+            }
+            sonst { z/zieh_modus = 0. z/rahmen = {}. }
+        }
+
+        ## 5. Tastatur (wenn Editor oder einer seiner Knoten fokussiert ist)
+        hat_fokus | Bool = inter/fokussiert.
+        wenn ¬hat_fokus
+        {
+            für i | 0..N64(z/knoten_vorher_n)
+            {
+                kid_k | Kennung = KennungNr(ego/KennungAus(id; »knoten«); N64(z/knoten_vorher[i]/id)).
+                wenn ego/HatFokus(kid_k)
+                {
+                    hat_fokus = wahr.
+                    wenn z/gewählt_n == 0 { KnotenWähle(z; z/knoten_vorher[i]/id; unwahr). }
+                    raus.
+                }
+            }
+        }
+        wenn hat_fokus
+        {
+            schritt | D32 = 10,0.
+            wenn ego/eingabe/umschalt { schritt = 1,0. }
+            wenn ego/NimmKürzel({ /taste = /A; /strg = wahr })
+            {
+                z/gewählt_n = 0.
+                für i | 0..N64(z/knoten_vorher_n) { KnotenWähle(z; z/knoten_vorher[i]/id; wahr). }
+            }
+            sonst wenn ego/NimmTaste(/Escape)
+            {
+                z/gewählt_n = 0.
+                z/gewählte_verb = -1.
+            }
+            sonst wenn ego/NimmTaste(/Ziffer0)
+            {
+                ansicht/zoom = 1,0.
+            }
+            sonst wenn ego/NimmTaste(/NumPlus)
+            {
+                ansicht/zoom = Kleinste(ansicht/zoom * 1,2; 2,0).
+            }
+            sonst wenn ego/NimmTaste(/NumMinus)
+            {
+                ansicht/zoom = Größte(ansicht/zoom : 1,2; 0,25).
+            }
+            sonst wenn ego/NimmTaste(/F) ∧ z/knoten_vorher_n > 0 ∧ z/hat_bereich
+            {
+                min_x | D32 = z/knoten_vorher[0]/x.
+                min_y | D32 = z/knoten_vorher[0]/y.
+                max_x | D32 = min_x + 170,0.
+                max_y | D32 = min_y + 110,0.
+                für i | 1..N64(z/knoten_vorher_n)
+                {
+                    km | KnotenMerk = z/knoten_vorher[i].
+                    wenn km/x < min_x { min_x = km/x. }
+                    wenn km/y < min_y { min_y = km/y. }
+                    wenn km/x + 170,0 > max_x { max_x = km/x + 170,0. }
+                    wenn km/y + 110,0 > max_y { max_y = km/y + 110,0. }
+                }
+                bw | D32 = Größte(max_x - min_x; 1,0).
+                bh | D32 = Größte(max_y - min_y; 1,0).
+                nz | D32 = Klemme(Kleinste((z/bereich/breite - 40,0) : bw; (z/bereich/höhe - 40,0) : bh); 0,25; 2,0).
+                ansicht/zoom = nz.
+                ansicht/x = (z/bereich/breite - bw * nz) * 0,5 - min_x * nz.
+                ansicht/y = (z/bereich/höhe - bh * nz) * 0,5 - min_y * nz.
+            }
+            sonst wenn ego/NimmTaste(/Links) { z/zieh_dx -= schritt. }
+            sonst wenn ego/NimmTaste(/Rechts) { z/zieh_dx += schritt. }
+            sonst wenn ego/NimmTaste(/Hoch) { z/zieh_dy -= schritt. }
+            sonst wenn ego/NimmTaste(/Runter) { z/zieh_dy += schritt. }
+            sonst wenn ego/NimmTaste(/Entfernen) ∨ ego/NimmTaste(/Rücktaste)
+            {
+                wenn z/gewählte_verb >= 0
+                {
+                    wenn z/entf_verb_n < KNOTEN_EREIGNIS_MAX
+                    {
+                        z/entf_verb[N64(z/entf_verb_n)] = z/gewählte_verb.
+                        z/entf_verb_n += 1.
+                    }
+                    z/gewählte_verb = -1.
+                }
+                sonst wenn z/gewählt_n > 0
+                {
+                    ## Erst alle Verbindungen der gelöschten Knoten melden
+                    für vi | 0..N64(z/verb_vorher_n)
+                    {
+                        v | VerbMerk = z/verb_vorher[vi].
+                        p1 | G32 = KnotenFindePinVorher(z; v/von_pin).
+                        p2 | G32 = KnotenFindePinVorher(z; v/nach_pin).
+                        berührt | Bool = unwahr.
+                        wenn p1 >= 0 ∧ KnotenIstGewählt(z; z/pins_vorher[N64(p1)]/knoten_id) { berührt = wahr. }
+                        wenn p2 >= 0 ∧ KnotenIstGewählt(z; z/pins_vorher[N64(p2)]/knoten_id) { berührt = wahr. }
+                        wenn berührt ∧ z/entf_verb_n < KNOTEN_EREIGNIS_MAX
+                        {
+                            z/entf_verb[N64(z/entf_verb_n)] = v/id.
+                            z/entf_verb_n += 1.
+                        }
+                    }
+                    für gi | 0..N64(z/gewählt_n)
+                    {
+                        wenn z/gelöscht_knoten_n < KNOTEN_EREIGNIS_MAX
+                        {
+                            z/gelöscht_knoten[N64(z/gelöscht_knoten_n)] = z/gewählt[gi].
+                            z/gelöscht_knoten_n += 1.
+                        }
+                    }
+                    z/gewählt_n = 0.
+                }
+            }
+        }
+
+        ## Hintergrund-Maler mit Raster und Leitungen des vorigen Einzelbilds
+        pins_k | []PinMerk = {}.
+        wenn z/pins_vorher_n > 0
+        {
+            bl; f |= FeldAnfordern(PinMerk; N64(z/pins_vorher_n); &ego/arena).
+            wenn f == /KeinFehler
+            {
+                für i | 0..N64(z/pins_vorher_n) { bl[i] = z/pins_vorher[i]. }
+                pins_k = bl.
+            }
+        }
+        verb_k | []VerbMerk = {}.
+        wenn z/verb_vorher_n > 0
+        {
+            bl; f |= FeldAnfordern(VerbMerk; N64(z/verb_vorher_n); &ego/arena).
+            wenn f == /KeinFehler
+            {
+                für i | 0..N64(z/verb_vorher_n) { bl[i] = z/verb_vorher[i]. }
+                verb_k = bl.
+            }
+        }
+        hm | *KnotenHintergrundMaler = Bilddaten(ego; KnotenHintergrundMaler; {
+            /ansicht = *ansicht;
+            /ohne_raster = stil/ohne_raster;
+            /schlicht = stil/schlicht;
+            /fokussiert = inter/fokus_sichtbar;
+            /pins = pins_k;
+            /verbindungen = verb_k;
+            /gewählte_verb = z/gewählte_verb;
+            /tafel = &ego/palette/aktuell
+        }).
+        hdyn | *dyn Maler = hm.
+
+        b | Maß = stil/breite.
+        wenn MaßArt(b) == 0 { b = /Füllen. }
+        h | Maß = stil/höhe.
+        wenn MaßArt(h) == 0 { h = /Punkt(420,0). }
+
+        ego/anordnung/Öffne({
+            /art = /Stapel;
+            /breite = b;
+            /höhe = h;
+            /kennung = id;
+            /interaktiv = wahr;
+            /fokussierbar = wahr;
+            /beschneiden = wahr;
+            /maler = /Etwas(hdyn)
+        }).
+        ergo { /ui = ego; /basis = id; /zustand = z; /ansicht = ansicht; /minikarte = stil/minikarte }.
+    }
+}

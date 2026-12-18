@@ -715,6 +715,10 @@ MissBreite || (a | *Anordnung; i | N32)
     }
     bevorzugt += k/rand_innen/anfang + k/rand_innen/ende.
     kleinste += k/rand_innen/anfang + k/rand_innen/ende.
+    wenn k/stil/art == /Stapel ∧ k/stil/beschneiden ∧ (MaßArt(k/stil/breite) == 1 ∨ MaßArt(k/stil/breite) == 2)
+    {
+        kleinste = k/rand_innen/anfang + k/rand_innen/ende.
+    }
     weiche k/stil/breite
     {
         /Punkt(v) => { bevorzugt = v. kleinste = v. }
@@ -956,6 +960,10 @@ MissHöhe || (a | *Anordnung; i | N32)
         }
     }
     wenn k/stil/blättern { kleinste = k/rand_innen/oben + k/rand_innen/unten. }
+    wenn k/stil/art == /Stapel ∧ k/stil/beschneiden ∧ (MaßArt(k/stil/höhe) == 1 ∨ MaßArt(k/stil/höhe) == 2)
+    {
+        kleinste = k/rand_innen/oben + k/rand_innen/unten.
+    }
     weiche k/stil/höhe
     {
         /Punkt(v) => { pref = v. kleinste = v. }

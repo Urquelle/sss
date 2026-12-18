@@ -1,0 +1,227 @@
+## Prüfprogramm (t/stdlib_prüfungen.c): std/wieland, Ausbaustufe 5 — Knoten-Editor (sss-nlc.12)
+## Prüft Knoten-Verschieben, typisierte Pin-Verbindungen, Ablösen, Pan/Zoom, Rahmenauswahl,
+## Löschen samt anhängender Verbindungen und Minikarte headless.
+
+#lade "std/wieland.sss"
+#lade "std/grafik/software.sss"
+
+KnotenDaten || schablone
+{
+    id | G32.
+    x, y | D32.
+    titel | Text.
+    pin_ein, pin_aus | G32.
+    pin_typ | G32.
+    faktor | D32.
+    aktiv | Bool.
+}
+
+VerbDaten || schablone
+{
+    id | G32.
+    von, nach | G32.
+    aktiv | Bool.
+}
+
+Graph || schablone
+{
+    ansicht | KnotenAnsicht.
+    knoten | [3]KnotenDaten.
+    verbindungen | [4]VerbDaten.
+    verb_n | N32.
+    nächste_verb_id | G32.
+    neu_anzahl | G32.
+    entf_anzahl | G32.
+    gelöscht_anzahl | G32.
+}
+
+BaueGraph || (ui | *Wieland; g | *Graph)
+{
+    g/neu_anzahl = 0.
+    g/entf_anzahl = 0.
+    g/gelöscht_anzahl = 0.
+    mit ui/Einzelbild(640,0; 420,0; 1,0; 0,016)
+    {
+        mit ke |= ui/Knoteneditor(»material«; &g/ansicht; { /höhe = /Punkt(420,0); /minikarte = wahr })
+        {
+            von | G32 = 0.
+            nach | G32 = 0.
+            solange ke/NeueVerbindung(&von; &nach)
+            {
+                g/neu_anzahl += 1.
+                wenn g/verb_n < 4
+                {
+                    g/verbindungen[N64(g/verb_n)] = { /id = g/nächste_verb_id; /von = von; /nach = nach; /aktiv = wahr }.
+                    g/verb_n += 1.
+                    g/nächste_verb_id += 1.
+                }
+            }
+            lid | G32 = 0.
+            solange ke/EntfernteVerbindung(&lid)
+            {
+                g/entf_anzahl += 1.
+                für i | 0..N64(g/verb_n)
+                {
+                    wenn g/verbindungen[i]/id == lid { g/verbindungen[i]/aktiv = unwahr. }
+                }
+            }
+            kid | G32 = 0.
+            solange ke/GelöschterKnoten(&kid)
+            {
+                g/gelöscht_anzahl += 1.
+                für i | 0..3
+                {
+                    wenn g/knoten[i]/id == kid { g/knoten[i]/aktiv = unwahr. }
+                }
+            }
+
+            für i | 0..3
+            {
+                k | *KnotenDaten = &g/knoten[i].
+                wenn ¬k/aktiv { weiter. }
+                mit kn |= ke/Knoten(k/id; &k/x; &k/y; k/titel; { /breite = 150,0 })
+                {
+                    wenn k/pin_ein > 0
+                    {
+                        verb | Bool = kn/Eingang(k/pin_ein; »Eingang«; { /typ = k/pin_typ }).
+                        wenn ¬verb ∧ i == 1
+                        {
+                            mit kn/Inhalt() { ui/Schieberegler(»##fak«; &k/faktor; 0,0; 1,0). }
+                        }
+                    }
+                    wenn k/pin_aus > 0
+                    {
+                        kn/Ausgang(k/pin_aus; »Ausgang«; { /typ = k/pin_typ }).
+                    }
+                }
+            }
+            für i | 0..N64(g/verb_n)
+            {
+                v | VerbDaten = g/verbindungen[i].
+                wenn v/aktiv { ke/Verbindung(v/id; v/von; v/nach). }
+            }
+        }
+    }
+}
+
+KnoteneditorPrüfen || ()
+{
+    einheit | Softwaregrafikeinheit = Softwaregrafikeinheit/Neu().
+    final einheit/Freigeben().
+    satz; f |= Schriftsatz/Neu(&einheit).
+    annahme(f == /KeinFehler).
+    final satz/Freigeben().
+    satz/seitengröße = 64.
+    ui; ge |= Wieland/Neu().
+    annahme(ge == /KeinFehler).
+    final ui/Freigeben().
+    ui/SetzeSchriften(&satz).
+    ui/palette/SetzeReduzierteBewegung(wahr).
+
+    g | Graph = {
+        /ansicht = { /x = 0,0; /y = 0,0; /zoom = 1,0 };
+        /nächste_verb_id = 100
+    }.
+    g/knoten[0] = { /id = 1; /x = 40,0; /y = 40,0; /titel = »Farbe«; /pin_ein = 0; /pin_aus = 11; /pin_typ = 1; /aktiv = wahr }.
+    g/knoten[1] = { /id = 2; /x = 260,0; /y = 60,0; /titel = »Mischen«; /pin_ein = 20; /pin_aus = 21; /pin_typ = 1; /faktor = 0,5; /aktiv = wahr }.
+    g/knoten[2] = { /id = 3; /x = 260,0; /y = 220,0; /titel = »Zahl«; /pin_ein = 30; /pin_aus = 0; /pin_typ = 2; /aktiv = wahr }.
+
+    BaueGraph(&ui; &g).
+    BaueGraph(&ui; &g).
+
+    basis | Kennung = ui/Kennung(»material«).
+
+    ## 1. Leitung von Ausgangs-Pin 11 (Typ 1) zu kompatiblem Eingangs-Pin 20 (Typ 1) ziehen
+    p11_r | Rechteck = {}.
+    p20_r | Rechteck = {}.
+    p30_r | Rechteck = {}.
+    weiche ui/Vorbild(KennungNr(ui/KennungAus(basis; »pin«); 11)) { /Etwas(r) => { p11_r = r. } /Nichts => { annahme(unwahr). } }
+    weiche ui/Vorbild(KennungNr(ui/KennungAus(basis; »pin«); 20)) { /Etwas(r) => { p20_r = r. } /Nichts => { annahme(unwahr). } }
+    weiche ui/Vorbild(KennungNr(ui/KennungAus(basis; »pin«); 30)) { /Etwas(r) => { p30_r = r. } /Nichts => { annahme(unwahr). } }
+
+    ## Zuerst inkompatiblen Pin 30 (Typ 2) probieren -> keine Verbindung!
+    ui/MausBewegt(p11_r/x + 5,0; p11_r/y + 5,0).
+    ui/MausTaste(/Links; wahr; p11_r/x + 5,0; p11_r/y + 5,0).
+    BaueGraph(&ui; &g).
+    ui/MausBewegt(p30_r/x + 5,0; p30_r/y + 5,0).
+    BaueGraph(&ui; &g).
+    ui/MausTaste(/Links; unwahr; p30_r/x + 5,0; p30_r/y + 5,0).
+    BaueGraph(&ui; &g).
+    annahme(g/neu_anzahl == 0).
+
+    ## Jetzt kompatiblen Pin 20 (Typ 1) -> NeueVerbindung(11, 20)
+    ui/MausBewegt(p11_r/x + 5,0; p11_r/y + 5,0).
+    ui/MausTaste(/Links; wahr; p11_r/x + 5,0; p11_r/y + 5,0).
+    BaueGraph(&ui; &g).
+    ui/MausBewegt(p20_r/x + 5,0; p20_r/y + 5,0).
+    BaueGraph(&ui; &g).
+    ui/MausTaste(/Links; unwahr; p20_r/x + 5,0; p20_r/y + 5,0).
+    BaueGraph(&ui; &g).
+    annahme(g/neu_anzahl == 1).
+    annahme(g/verb_n == 1 ∧ g/verbindungen[0]/von == 11 ∧ g/verbindungen[0]/nach == 20).
+
+    ## 1b. Verbundenen Eingangs-Pin 20 abziehen löst die Verbindung und lässt sie im Leeren los
+    BaueGraph(&ui; &g).
+    ui/MausBewegt(p20_r/x + 5,0; p20_r/y + 5,0).
+    ui/MausTaste(/Links; wahr; p20_r/x + 5,0; p20_r/y + 5,0).
+    BaueGraph(&ui; &g).
+    annahme(g/entf_anzahl == 1).
+    annahme(¬g/verbindungen[0]/aktiv).
+    ## Gleich wieder an Pin 20 ablegen -> stellt neue Verbindung her
+    ui/MausBewegt(p20_r/x + 5,0; p20_r/y + 5,0).
+    BaueGraph(&ui; &g).
+    ui/MausTaste(/Links; unwahr; p20_r/x + 5,0; p20_r/y + 5,0).
+    BaueGraph(&ui; &g).
+    annahme(g/neu_anzahl == 1).
+
+    ## 2. Knoten 1 anklicken und verschieben
+    k1_r | Rechteck = {}.
+    weiche ui/Vorbild(KennungNr(ui/KennungAus(basis; »knoten«); 1)) { /Etwas(r) => { k1_r = r. } /Nichts => { annahme(unwahr). } }
+    alt_x | D32 = g/knoten[0]/x.
+    alt_y | D32 = g/knoten[0]/y.
+    ui/MausBewegt(k1_r/x + 20,0; k1_r/y + 10,0).
+    ui/MausTaste(/Links; wahr; k1_r/x + 20,0; k1_r/y + 10,0).
+    BaueGraph(&ui; &g).
+    ui/MausBewegt(k1_r/x + 50,0; k1_r/y + 30,0).
+    BaueGraph(&ui; &g).
+    ui/MausTaste(/Links; unwahr; k1_r/x + 50,0; k1_r/y + 30,0).
+    BaueGraph(&ui; &g).
+    annahme(Abs(g/knoten[0]/x - (alt_x + 30,0)) < 1,0).
+    annahme(Abs(g/knoten[0]/y - (alt_y + 20,0)) < 1,0).
+
+    ## 3. Zoomen mit Mausrad und Schwenken mit mittlerer Maustaste
+    ui/MausBewegt(200,0; 200,0).
+    ui/MausRad(0,0; 1,0).
+    BaueGraph(&ui; &g).
+    annahme(g/ansicht/zoom > 1,05).
+
+    ax_alt | D32 = g/ansicht/x.
+    ui/MausTaste(/Mitte; wahr; 200,0; 200,0).
+    BaueGraph(&ui; &g).
+    ui/MausBewegt(240,0; 210,0).
+    BaueGraph(&ui; &g).
+    ui/MausTaste(/Mitte; unwahr; 240,0; 210,0).
+    BaueGraph(&ui; &g).
+    annahme(Abs(g/ansicht/x - (ax_alt + 40,0)) < 1,0).
+
+    ## 4. Tastatur: 0 setzt Zoom auf 100%, Strg+A + Entfernen löscht alle Knoten samt Verbindung
+    ui/FordereFokus(basis).
+    ui/TasteGedrückt({ /taste = /Ziffer0 }).
+    BaueGraph(&ui; &g).
+    annahme(Abs(g/ansicht/zoom - 1,0) < 0,01).
+
+    ui/TasteGedrückt({ /taste = /A; /strg = wahr }).
+    BaueGraph(&ui; &g).
+    ui/TasteGedrückt({ /taste = /Entfernen }).
+    BaueGraph(&ui; &g).
+    annahme(g/entf_anzahl == 1).
+    annahme(g/gelöscht_anzahl == 3).
+    annahme(¬g/knoten[0]/aktiv ∧ ¬g/knoten[1]/aktiv ∧ ¬g/knoten[2]/aktiv).
+}
+
+Ausführen || () -> G32
+{
+    KnoteneditorPrüfen().
+    #ausgabe 1618
+    ergo 0.
+}

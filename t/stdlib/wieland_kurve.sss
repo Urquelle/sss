@@ -1,0 +1,260 @@
+## Prüfprogramm (t/stdlib_prüfungen.c): std/wieland, Ausbaustufe 5 — Kurven- und Zeitleisten-Editor (sss-nlc.12)
+## Prüft `KurveAuswerten` (Weich/Frei/Linear/Stufe), `Kurveneditor` und `Zeitleiste` headless.
+
+#lade "std/wieland.sss"
+#lade "std/grafik/software.sss"
+
+KurveMathePrüfen || ()
+{
+    ## Linear, Stufe und Grenzwerte
+    lin | [2]Kurvenschlüssel = {
+        { /x = 0,0; /y = 0,0; /art = /Linear };
+        { /x = 2,0; /y = 10,0; /art = /Linear }
+    }.
+    v_vor | D32 = KurveAuswerten(lin; -1,0).
+    v_mit | D32 = KurveAuswerten(lin; 1,0).
+    v_nach | D32 = KurveAuswerten(lin; 5,0).
+    annahme(Abs(v_vor - 0,0) < 0,001).
+    annahme(Abs(v_mit - 5,0) < 0,001).
+    annahme(Abs(v_nach - 10,0) < 0,001).
+
+    st | [2]Kurvenschlüssel = {
+        { /x = 0,0; /y = 3,0; /art = /Stufe };
+        { /x = 1,0; /y = 9,0; /art = /Stufe }
+    }.
+    vs1 | D32 = KurveAuswerten(st; 0,5).
+    vs2 | D32 = KurveAuswerten(st; 1,0).
+    annahme(Abs(vs1 - 3,0) < 0,001).
+    annahme(Abs(vs2 - 9,0) < 0,001).
+
+    ## Weich (monoton, kein Überschwingen)
+    weich | [3]Kurvenschlüssel = {
+        { /x = 0,0; /y = 0,0; /art = /Weich };
+        { /x = 1,0; /y = 1,0; /art = /Weich };
+        { /x = 2,0; /y = 1,0; /art = /Weich }
+    }.
+    vw1 | D32 = KurveAuswerten(weich; 0,5).
+    vw2 | D32 = KurveAuswerten(weich; 1,5).
+    annahme(vw1 > 0,1 ∧ vw1 < 0,9).
+    annahme(Abs(vw2 - 1,0) < 0,001).
+
+    ## Frei mit eigenen Bézier-Griffen
+    frei | [2]Kurvenschlüssel = {
+        { /x = 0,0; /y = 0,0; /aus_dx = 0,25; /aus_dy = 0,8; /art = /Frei };
+        { /x = 1,0; /y = 1,0; /ein_dx = -0,25; /ein_dy = 0,0; /art = /Frei }
+    }.
+    vf | D32 = KurveAuswerten(frei; 0,5).
+    annahme(vf > 0,6 ∧ vf < 1,0).
+}
+
+KurveneditorPrüfen || (ui | *Wieland)
+{
+    keys | [8]Kurvenschlüssel = {
+        { /x = 0,0; /y = 0,0; /art = /Weich };
+        { /x = 1,0; /y = 0,5; /art = /Weich };
+        { /x = 2,0; /y = 1,0; /art = /Weich };
+        {}; {}; {}; {}; {}
+    }.
+    anzahl | N64 = 3.
+    wahl | G32 = 1.
+
+    plot_id | Kennung = ui/KennungAus(ui/Kennung(»verlauf«); »plot«).
+    mit ui/Einzelbild(500,0; 300,0; 1,0; 0,016)
+    {
+        ui/Kurveneditor(»verlauf«; keys; &anzahl; { /x_max = 2,0; /gewählt = /Etwas(&wahl); /zeige_abspielkopf = wahr; /abspielkopf = 1,0 }).
+    }
+
+    ## Tastatur: Hoch hebt Schlüssel 1 um 1%, Entfernen löscht Schlüssel 1 (2 bleiben)
+    ui/FordereFokus(plot_id).
+    ui/TasteGedrückt({ /taste = /Hoch }).
+    erg | KurvenErgebnis = {}.
+    mit ui/Einzelbild(500,0; 300,0; 1,0; 0,016)
+    {
+        erg = ui/Kurveneditor(»verlauf«; keys; &anzahl; { /x_max = 2,0; /gewählt = /Etwas(&wahl) }).
+    }
+    annahme(erg/geändert).
+    annahme(keys[1]/y > 0,505).
+
+    ## Doppelklick ins Leere fügt einen neuen Schlüsselpunkt ein
+    pr | Rechteck = {}.
+    weiche ui/Vorbild(plot_id) { /Etwas(r) => { pr = KurvePlotRechteck(r). } /Nichts => { annahme(unwahr). } }
+    dx | D32 = pr/x + pr/breite * 0,25.
+    dy | D32 = pr/y + pr/höhe * 0,2.
+    ## Zwei schnelle Klicks ergeben einen Doppelklick
+    ui/MausBewegt(dx; dy).
+    ui/MausTaste(/Links; wahr; dx; dy).
+    ui/MausTaste(/Links; unwahr; dx; dy).
+    mit ui/Einzelbild(500,0; 300,0; 1,0; 0,05)
+    {
+        ui/Kurveneditor(»verlauf«; keys; &anzahl; { /x_max = 2,0; /gewählt = /Etwas(&wahl) }).
+    }
+    ui/MausTaste(/Links; wahr; dx; dy).
+    ui/MausTaste(/Links; unwahr; dx; dy).
+    mit ui/Einzelbild(500,0; 300,0; 1,0; 0,05)
+    {
+        erg = ui/Kurveneditor(»verlauf«; keys; &anzahl; { /x_max = 2,0; /gewählt = /Etwas(&wahl) }).
+    }
+    annahme(erg/hinzugefügt == 1).
+    annahme(anzahl == 4).
+
+    ## Entfernen löscht den gewählten Schlüsselpunkt
+    ui/FordereFokus(plot_id).
+    ui/TasteGedrückt({ /taste = /Entfernen }).
+    mit ui/Einzelbild(500,0; 300,0; 1,0; 0,016)
+    {
+        erg = ui/Kurveneditor(»verlauf«; keys; &anzahl; { /x_max = 2,0; /gewählt = /Etwas(&wahl) }).
+    }
+    annahme(erg/entfernt == 1).
+    annahme(anzahl == 3).
+
+    ## Tangentengriff von Punkt 1 (Weich) ziehen macht ihn automatisch zu /Frei
+    wahl = 1.
+    mit ui/Einzelbild(500,0; 300,0; 1,0; 0,016)
+    {
+        ui/Kurveneditor(»verlauf«; keys; &anzahl; { /x_max = 2,0; /gewählt = /Etwas(&wahl) }).
+    }
+    akt3 | []Kurvenschlüssel = { /daten = keys/daten; /länge = anzahl }.
+    gx1; gy1; gx2; gy2 |= KurveSegmentGriffe(akt3; 1).
+    hx; hy |= KurveZuPunkt(pr; 0,0; 2,0; 0,0; 1,0; gx1; gy1).
+    ui/MausBewegt(hx; hy).
+    ui/MausTaste(/Links; wahr; hx; hy).
+    mit ui/Einzelbild(500,0; 300,0; 1,0; 0,016)
+    {
+        ui/Kurveneditor(»verlauf«; keys; &anzahl; { /x_max = 2,0; /gewählt = /Etwas(&wahl) }).
+    }
+    ui/MausBewegt(hx + 20,0; hy - 25,0).
+    mit ui/Einzelbild(500,0; 300,0; 1,0; 0,016)
+    {
+        erg = ui/Kurveneditor(»verlauf«; keys; &anzahl; { /x_max = 2,0; /gewählt = /Etwas(&wahl) }).
+    }
+    ui/MausTaste(/Links; unwahr; hx + 20,0; hy - 25,0).
+    mit ui/Einzelbild(500,0; 300,0; 1,0; 0,016)
+    {
+        ui/Kurveneditor(»verlauf«; keys; &anzahl; { /x_max = 2,0; /gewählt = /Etwas(&wahl) }).
+    }
+    annahme(keys[1]/art == /Frei).
+    annahme(keys[1]/aus_dy > 0,05).
+}
+
+ZeitleistePrüfen || (ui | *Wieland)
+{
+    rot | [8]Kurvenschlüssel = {
+        { /x = 0,0; /y = 0,0 };
+        { /x = 1,0; /y = 10,0 };
+        { /x = 2,0; /y = 0,0 };
+        {}; {}; {}; {}; {}
+    }.
+    rot_sel | [8]Bool = { unwahr; wahr; unwahr; unwahr; unwahr; unwahr; unwahr; unwahr }.
+    clips | [2]ZeitleistenClip = {
+        { /anfang = 0,5; /ende = 2,0; /titel = »Schritte« };
+        { /anfang = 2,5; /ende = 4,0; /titel = »Musik« }
+    }.
+    spuren | [3]ZeitleistenSpur = {
+        { /name = »Held«; /tiefe = 0 };
+        { /name = »Drehung«; /tiefe = 1; /schlüssel = rot; /schlüssel_anzahl = 3; /schlüssel_gewählt = rot_sel };
+        { /name = »Ton«; /tiefe = 0; /clips = clips }
+    }.
+    zeit | D32 = 0,0.
+    ein | D32 = 0,5.
+    aus | D32 = 4,5.
+    akt_sp | G32 = 1.
+    akt_k | G32 = 1.
+
+    zid | Kennung = ui/Kennung(»szene«).
+    mit ui/Einzelbild(620,0; 200,0; 1,0; 0,016)
+    {
+        ui/Zeitleiste(»szene«; spuren; &zeit; { /ende = 5,0; /fps = 24,0; /ein = /Etwas(&ein); /aus = /Etwas(&aus); /schalter = wahr; /aktuelle_spur = /Etwas(&akt_sp); /aktueller_schlüssel = /Etwas(&akt_k) }).
+    }
+
+    ## Tastatur: Leertaste meldet Abspielen, Rechts bewegt um 1 Bild, Entfernen löscht gewählten Schlüssel
+    ui/FordereFokus(zid).
+    ui/TasteGedrückt({ /taste = /Leertaste }).
+    erg | ZeitleistenErgebnis = {}.
+    mit ui/Einzelbild(620,0; 200,0; 1,0; 0,016)
+    {
+        erg = ui/Zeitleiste(»szene«; spuren; &zeit; { /ende = 5,0; /fps = 24,0; /ein = /Etwas(&ein); /aus = /Etwas(&aus); /schalter = wahr }).
+    }
+    annahme(erg/abspielen_umgeschaltet).
+
+    ui/TasteGedrückt({ /taste = /Rechts }).
+    mit ui/Einzelbild(620,0; 200,0; 1,0; 0,016)
+    {
+        erg = ui/Zeitleiste(»szene«; spuren; &zeit; { /ende = 5,0; /fps = 24,0 }).
+    }
+    annahme(erg/zeit_geändert).
+    annahme(Abs(zeit - 1,0 : 24,0) < 0,002).
+
+    ## Klick ins Lineal setzt den Abspielkopf auf ein ganzes Bild
+    zr | Rechteck = {}.
+    weiche ui/Vorbild(zid) { /Etwas(r) => { zr = r. } /Nichts => { annahme(unwahr). } }
+    lb | D32 = Kleinste(170,0; zr/breite * 0,42).
+    zeit_x | D32 = zr/x + lb.
+    zeit_b | D32 = zr/breite - lb.
+    klick_x | D32 = zeit_x + zeit_b * 0,5.
+    ui/MausBewegt(klick_x; zr/y + 10,0).
+    ui/MausTaste(/Links; wahr; klick_x; zr/y + 10,0).
+    ui/MausTaste(/Links; unwahr; klick_x; zr/y + 10,0).
+    mit ui/Einzelbild(620,0; 200,0; 1,0; 0,016)
+    {
+        erg = ui/Zeitleiste(»szene«; spuren; &zeit; { /ende = 5,0; /fps = 24,0 }).
+    }
+    annahme(erg/zeit_geändert).
+    annahme(Abs(zeit - 2,5) < 0,1).
+
+    ## Entfernen löscht den gewählten Schlüsselpunkt auf der entsperrten Spur
+    ui/FordereFokus(zid).
+    ui/TasteGedrückt({ /taste = /Entfernen }).
+    mit ui/Einzelbild(620,0; 200,0; 1,0; 0,016)
+    {
+        erg = ui/Zeitleiste(»szene«; spuren; &zeit; { /ende = 5,0; /fps = 24,0 }).
+    }
+    annahme(erg/entfernte_schlüssel == 1).
+    annahme(spuren[1]/schlüssel_anzahl == 2).
+
+    ## Gruppe zuklappen reduziert sichtbare Spuren
+    spuren[0]/zugeklappt = wahr.
+    sf | [3]G32 = {}.
+    sn | N64 = ZeitleisteSichtbareSpuren(spuren; sf).
+    annahme(sn == 2).
+    annahme(sf[0] == 0 ∧ sf[1] == 2).
+
+    ## Clip-Anfang kürzen (Zeile 1 nach Zuklappen = Ton-Spur) schiebt `versatz` mit
+    mit ui/Einzelbild(620,0; 200,0; 1,0; 0,016)
+    {
+        ui/Zeitleiste(»szene«; spuren; &zeit; { /ende = 5,0; /fps = 24,0 }).
+    }
+    c0_x | D32 = ZeitleisteZeitZuX(zeit_x; zeit_b; 0,0; 5,0; 0,5).
+    c_y | D32 = zr/y + ZEIT_KOPF_H + ZEIT_SPUR_H + 14,0.
+    ui/MausBewegt(c0_x + 2,0; c_y).
+    ui/MausTaste(/Links; wahr; c0_x + 2,0; c_y).
+    mit ui/Einzelbild(620,0; 200,0; 1,0; 0,016) { ui/Zeitleiste(»szene«; spuren; &zeit; { /ende = 5,0; /fps = 24,0 }). }
+    c1_x | D32 = ZeitleisteZeitZuX(zeit_x; zeit_b; 0,0; 5,0; 1,0).
+    ui/MausBewegt(c1_x + 2,0; c_y).
+    mit ui/Einzelbild(620,0; 200,0; 1,0; 0,016) { erg = ui/Zeitleiste(»szene«; spuren; &zeit; { /ende = 5,0; /fps = 24,0 }). }
+    ui/MausTaste(/Links; unwahr; c1_x + 2,0; c_y).
+    mit ui/Einzelbild(620,0; 200,0; 1,0; 0,016) { ui/Zeitleiste(»szene«; spuren; &zeit; { /ende = 5,0; /fps = 24,0 }). }
+    annahme(erg/clip_geändert).
+    annahme(Abs(spuren[2]/clips[0]/anfang - 1,0) < 0,06).
+    annahme(Abs(spuren[2]/clips[0]/versatz - 0,5) < 0,06).
+}
+
+Ausführen || () -> G32
+{
+    KurveMathePrüfen().
+    einheit | Softwaregrafikeinheit = Softwaregrafikeinheit/Neu().
+    final einheit/Freigeben().
+    satz; f |= Schriftsatz/Neu(&einheit).
+    annahme(f == /KeinFehler).
+    final satz/Freigeben().
+    satz/seitengröße = 64.
+    ui; g |= Wieland/Neu().
+    annahme(g == /KeinFehler).
+    final ui/Freigeben().
+    ui/SetzeSchriften(&satz).
+    ui/palette/SetzeReduzierteBewegung(wahr).
+
+    KurveneditorPrüfen(&ui).
+    ZeitleistePrüfen(&ui).
+    #ausgabe 1618
+    ergo 0.
+}

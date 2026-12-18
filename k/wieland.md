@@ -1,6 +1,6 @@
 # Konzept: Wieland — Sofortdarstellungs-GUI in reinem SSS (`std/wieland/`)
 
-**Status:** Konzipiert (abgestimmt via `/grill` am 2026-12-14); Stufe 1a (`sss-nlc.5`: Kern, Zustand, Eingabe, Anordnung, Palette) und Stufe 1b (`sss-nlc.6`: Zeichenliste, SDF-Shader, Text und Symbole) und Stufe 1c (`sss-nlc.7`: Basis-Komponenten) und Stufe 1d (`sss-nlc.8`: App-Schale, Headless-Tests, Beispiele) und Ausbaustufe 2 (`sss-nlc.9`: Erweiterte Eingaben und Wähler) und Ausbaustufe 3 (`sss-nlc.10`: Overlays und Navigation) und Ausbaustufe 4 (`sss-nlc.11`: Daten, Tabellen, Bäume und Virtualisierung) umgesetzt  
+**Status:** Konzipiert (abgestimmt via `/grill` am 2026-12-14); Stufe 1a (`sss-nlc.5`: Kern, Zustand, Eingabe, Anordnung, Palette) und Stufe 1b (`sss-nlc.6`: Zeichenliste, SDF-Shader, Text und Symbole) und Stufe 1c (`sss-nlc.7`: Basis-Komponenten) und Stufe 1d (`sss-nlc.8`: App-Schale, Headless-Tests, Beispiele) und Ausbaustufe 2 (`sss-nlc.9`: Erweiterte Eingaben und Wähler) und Ausbaustufe 3 (`sss-nlc.10`: Overlays und Navigation) und Ausbaustufe 4 (`sss-nlc.11`: Daten, Tabellen, Bäume und Virtualisierung) und Ausbaustufe 5 (`sss-nlc.12`: Docking und Planung) umgesetzt  
 **Verknüpftes Epic:** `sss-nlc` (Vorbedingungen `sss-nlc.1`–`sss-nlc.4`, Stufe 1 `sss-nlc.5`–`sss-nlc.8`, Ausbaustufen & Infrastruktur `sss-nlc.9`–`sss-nlc.18`)  
 **Baut auf auf:** [mit-block.md](mit-block.md), [stdlib.md](stdlib.md), [allocator-and-io.md](allocator-and-io.md), [contracts-impl-generics.md](contracts-impl-generics.md), [introspection.md](introspection.md)
 
@@ -96,6 +96,10 @@ d/std/wieland/
   daten.sss                     Ausbaustufe 4: Virtuelle Liste, Tabelle, Datenraster, Filterleiste
   baum.sss                      Ausbaustufe 4: Baumknoten/Baumblatt, Baumtabelle, BaumSortieren
   dateien.sss                   Ausbaustufe 4: Pfadleiste, Dateiquelle, Dateibrowser, Dateidialog
+  docking.sss                   Ausbaustufe 5: Docking-Arbeitsbereich (Teilen, Stapeln, Ziehen, `dock1`-Serialisierung)
+  planung.sss                   Ausbaustufe 5: Kanban-Tafel, Wochenkalender, Monatskalender, Gantt-Diagramm
+  kurve.sss                     Ausbaustufe 5: Kurven-Editor (`KurveAuswerten`) und Zeitleisten-Editor (Dope Sheet)
+  knoten.sss                    Ausbaustufe 5: Knoten-Editor (Pan/Zoom, typisierte Pins, Bézier-Leitungen, Minikarte)
   anwendung.sss                 WielandAnwendung (Fenster + Grafikeinheit + Ereignis-/Weck-Schleife)
 ```
 
@@ -406,6 +410,30 @@ Komponenten für viele Daten in drei Dateien, nach dem Vorbild von CUI (Virtual 
 
 ---
 
+## 11. Ausbaustufe 5: Docking und Planung (`sss-nlc.12`)
+
+Sieben Arbeitsbereichs- und Planungskomponenten in vier Dateien, nach dem Vorbild von CUI (Docking, Kanban, Wochen- und Monatskalender, Gantt, Kurven-Editor, Zeitleisten-Editor und Knoten-Editor).
+
+| Komponente | Datei | Form | Kern |
+|---|---|---|---|
+| `Dockbereich` | `docking.sss` | `mit d \|= ui/Dockbereich(»haupt«; { /layout = »dock1 …« }) { mit d/Feld(»…«; &offen) { … } }` | Baum aus waagerechten/senkrechten Teilungen und Blättern mit Registerleisten; versteckte Register laufen nicht. Trenner ziehen, Register in der Leiste ordnen oder herausziehen zum Stapeln/Teilen/Außenrand-Teilen mit Vorschau; Schließen per Kreuz, Mittelklick, Entfernen oder `Strg+W`, Wiederöffnen am alten Platz; `Strg+Tab` wechselt im aktiven Blatt. `DockSpeichern`/`DockLaden` im einzeiligen `dock1`-Format mit Maskierung, Plugin-Erhalt und strikter Fehlerabwehr |
+| `Kanban` | `planung.sss` | `mit k \|= ui/Kanban(»…«) { mit sp \|= k/Spalte(…; n) { mit ka \|= sp/Karte(id) { … } } }` | Spalten mit Farbpunkt, WIP-Grenze (`grenze`), `+`-Knopf (`sp/hinzufügen`), Kartenziehen per Maus (Geist + Einfügelinie) oder Tastatur (`Leertaste`, Pfeile, `Eingabe`, `Escape`); Bewegungen stehen sofort in `k/verschoben` und `k/zug` (`nach_stelle` zählt ohne die gezogene Karte) |
+| `Wochenkalender` | `planung.sss` | `ui/Wochenkalender(»…«; montag; termine; stil) -> G32` | 7-Tage-Zeitraster mit Heute-Markierung und aktueller Zeitlinie; überlappende Termine teilen sich den Tag nebeneinander; Ziehen verschiebt im 15-Min-Raster, unterer Rand dehnt; `schreibgeschützt`, `schlicht`; Tastatur mit Pfeilen und `Umschalt+Hoch`/`Runter` |
+| `Monatskalender` | `planung.sss` | `ui/Monatskalender(»…«; &monat; termine; stil) -> MonatsErgebnis` | Monatskopf (`<`, `Heute`, `>`), 5–6 Wochenzeilen, mehrtägige/ganztägige Balken und zeitlich geordnete Termine mit Farbpunkt, `+N weitere`-Überlaufmenü, schmale Punktansicht unter 520 Punkten mit Tagesliste darunter; Tastatur über Monatsgrenzen, `BildAuf`/`BildAb`, `Pos1`, `Eingabe` |
+| `Gantt` | `planung.sss` | `ui/Gantt(»…«; aufgaben; start; tage; stil) -> G32` | Aufgabenliste links, seitlich schiebbare Zeitachse rechts mit Monaten, Tagen, Wochenenden und Heute-Linie; `GanttZustand` (`/Auto`, `/Geplant`, `/Aktiv`, `/Fertig`), Fortschrittsfüllung, Meilenstein-Raute, Abhängigkeits-Pfeile (`abhängig_von`); Balken ziehen und an beiden Enden dehnen; Tastatur mit Pfeilen und `Umschalt+Links`/`Rechts` |
+| `Kurveneditor`, `KurveAuswerten` | `kurve.sss` | `ui/Kurveneditor(»…«; schlüssel; &anzahl; stil) -> KurvenErgebnis` | Schlüsselpunkte mit `Kurvenart` (`/Weich` monoton nach Fritsch-Carlson ohne Überschwingen, `/Frei` mit Tangentengriffen, `/Linear`, `/Stufe`); Ziehen (Nachbarn begrenzen, `Umschalt`/`einrasten`), Griffziehen macht `/Weich` zu `/Frei`, Doppelklick fügt auf der Kurve ein, `Entfernen` löscht (mind. 2 bleiben), Abspielkopf, Steuerzeile darunter. `KurveAuswerten` liefert zur Laufzeit exakt den dargestellten Wert |
+| `Zeitleiste` | `kurve.sss` | `ui/Zeitleiste(»…«; spuren; &zeit; stil) -> ZeitleistenErgebnis` | Dope Sheet auf denselben `Kurvenschlüssel`-Daten wie der Kurven-Editor (`aktuelle_spur`/`aktueller_schlüssel` bleiben synchron); Spurliste mit Gruppen/Klappen und Verstecken-/Sperren-Schaltern, zoombares Zeitlineal (`/Bilder`, `/Sekunden`, `/Zeitcode`), Abspielkopf, Ein-/Aus-Bereich, Mehrfach- und Rahmenauswahl von Schlüsselpunkten sowie verschieb- und kürzbare Clips (Anfang kürzen schiebt `versatz` mit) |
+| `Knoteneditor` | `knoten.sss` | `mit ke \|= ui/Knoteneditor(»…«; &ansicht) { mit kn \|= ke/Knoten(…) { kn/Eingang(…). mit kn/Inhalt() { … } kn/Ausgang(…). } ke/Verbindung(…). }` | Schwenk- und zoombare Fläche (`Mitte`/Leertaste+Ziehen, Mausrad am Zeiger, `+`/`-`/`0`/`F`), Knoten mit eingebetteten Wieland-Komponenten (`kn/Inhalt()`), typisierte Pins mit Reihenfarben, kubische Bézier-Leitungen (ziehen, einrasten, am Eingang ablösen), Rahmenauswahl, Löschen samt anhängender Leitungen (`NeueVerbindung`, `EntfernteVerbindung`, `GelöschterKnoten`) und Minikarte |
+
+### Gemeinsame Bausteine
+
+- **Kern & Anordnung:** `Eingabe` und `Interaktion` kennen jetzt die mittlere Maustaste (`mittel_geklickt`, `halte_mitte`) für Tab-Schließen und Flächen-Schwenken sowie `halte_leertaste` für Leertaste+Ziehen. Ein beschnittener `Stapel` mit `/Füllen`/`/Anteil` darf auf seinen Innenrand schrumpfen, sodass frei platzierte Kinder in `Dockbereich` und `Knoteneditor` den Behälter nicht aufblähen.
+- **Farbtöne (`palette.sss`):** `Farbton` (`/Standard`, `/Akzent`, `/Erfolg`, `/Warnung`, `/Gefahr`, `/Hinweis`, `/Reihe1`..`/Reihe6`), `FarbtonToken` und `ReihenToken` stehen allen Planungs- und Editor-Komponenten gemeinsam zur Verfügung.
+- **Zeichenhilfen (`planung.sss`):** `ZeichneRaute`, `ZeichnePfeilRechts` und `ZeichneBezier` nutzen `Zeichner/Linie` für Meilensteine, Schlüsselpunkte, Abhängigkeits-Pfeile und Knotenleitungen.
+- **Qualitätssicherung:** `t/stdlib/wieland_docking.sss`, `wieland_planung.sss`, `wieland_kurve.sss`, `wieland_knoten.sss` und `wieland_lecks_planung.sss` (alle 7 Komponenten unter dem `Prüfwirt`, stationäres Einzelbild ohne Anforderung); Beispiel `d/beispiel_wieland_planung.sss` und das neue Register »Planung« der Galerie (`d/beispiel_wieland_galerie.sss`).
+
+---
+
 ## 7. Roadmap der Ausbaustufen (Epic `sss-nlc`)
 
 Alle weiteren CUI-Komponentenfamilien und Infrastruktur-Ausbauten sind als eigenständige Tickets im Epic `sss-nlc` angelegt und bauen sauber auf Stufe 1 (`sss-nlc.8`) auf:
@@ -415,7 +443,7 @@ Alle weiteren CUI-Komponentenfamilien und Infrastruktur-Ausbauten sind als eigen
 | `sss-nlc.9` | **Ausbaustufe 2: Erweiterte Eingaben & Wähler** (umgesetzt, siehe Abschnitt 8) | Textbereich, Zahlen-/Währungsfeld, Schlagwörter (Tags), Einmalcode (OTP), Kombifeld, Mehrfachauswahl, Datums-/Zeitraum-/Zeit-/Farb-/Emoji-Wähler, Drehregler (Knob) & Fader, Kürzel-Rekorder, Ablagefläche, Bewertung. |
 | `sss-nlc.10` | **Ausbaustufe 3: Overlays & Navigation** (umgesetzt, siehe Abschnitt 9) | Menüleiste, Kontextmenü, Popover, Schublade (Sheet/Drawer), Befehlspalette (unscharfe Suche), Seitenleiste, Brotkrumen, Werkzeugleiste, Statusleiste, Dokument-Register, Klappbereich/Akkordeon, Skelett-Platzhalter, Geführte Tour. |
 | `sss-nlc.11` | **Ausbaustufe 4: Daten & Virtualisierung** (umgesetzt, siehe Abschnitt 10) | Virtuelle Liste (`mit v \|= VirtuelleListe(…) { … }`), sortierbare Tabelle, Datenraster (Data-Grid mit Filter/Sortierung/Spaltengröße/Auswahl), Baum, Baumtabelle, Pfadleiste, Dateibrowser (Öffnen-/Speichern-Dialog). |
-| `sss-nlc.12` | **Ausbaustufe 5: Docking & Planung** | Docking-Panels (Ziehen/Teilen/Stapeln + Layout-Serialisierung), Kanban-Tafel, Wochen-/Monatskalender, Gantt-Diagramm, Zeitleisten-Editor, Knoten- & Kurven-Editor. |
+| `sss-nlc.12` | **Ausbaustufe 5: Docking & Planung** (umgesetzt, siehe Abschnitt 11) | Docking-Panels (Ziehen/Teilen/Stapeln + `dock1`-Layout-Serialisierung), Kanban-Tafel, Wochen-/Monatskalender, Gantt-Diagramm, Zeitleisten-Editor, Knoten- & Kurven-Editor. |
 | `sss-nlc.13` | **Ausbaustufe 6: Code- & Text-Werkzeuge** | Codeblock, Code-Editor, Diff-Ansicht, Markdown-Ansicht, JSON-Ansicht, Terminal, Log-Konsole, Hex-Ansicht. |
 | `sss-nlc.14` | **Ausbaustufe 7: Diagramme & Instrumente** | 12 Diagrammtypen (Linie, Balken, Donut, Sparkline, Gauge, Kerzen, Wärmekarte, Baumkarte, Netz, Trichter, Sankey, Streu) + Punktmatrix-Diagramm, Annotationen, Ereignisspur, Messwertanzeige, Punktmatrix-Anzeige. |
 | `sss-nlc.15` | **Ausbaustufe 8: Entwickler, Kreativ, Leinwand & KI** | Trace/Wasserfall/Flamegraph, Graphen, Pipeline, Test-Explorer, Regex-Tester, Abfragebauer; Kreativ-Steuerelemente; Custom-2D-Canvas + Werkzeugleisten; Chat/Kommentare/Eingabefeld/Agentenplan/Quellen/Sprache. |

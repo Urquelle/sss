@@ -1,8 +1,8 @@
-## Beispielprogramm: std/wieland — die Galerie der Ausbaustufen 2 bis 4
+## Beispielprogramm: std/wieland — die Galerie der Ausbaustufen 2 bis 5
 ## Aufruf: e/sss d/beispiel_wieland_galerie.sss
 ## Nativ:  e/sss --backend x64 -o e/beispiel_wieland_galerie.exe d/beispiel_wieland_galerie.sss
 ##
-## Sechs Register zeigen alle Komponenten der Ausbaustufen 2 bis 4, jede mit dem Wert darunter, den sie gerade meldet:
+## Sieben Register zeigen alle Komponenten der Ausbaustufen 2 bis 5, jede mit dem Wert darunter, den sie gerade meldet:
 ##   »Eingaben«  Textbereich, Zahlenfeld, Währungsfeld, Schlagwortfeld, Einmalcode
 ##   »Auswahl«   Kombifeld, Mehrfachauswahl, Datums-, Zeitraum-, Zeit-, Farb- und Emojiwähler
 ##   »Regler«    Drehregler, Fader, Bewertung, Kürzelrekorder, Ablagefläche (Dateien aufs Fenster ziehen)
@@ -11,6 +11,7 @@
 ##                    Befehlspalette (auch Strg+K) und Tour
 ##   »Daten«          Virtuelle Liste, Tabelle mit Gruppenzeile, Filterleiste über einem Datenraster, Baum, Baumtabelle,
 ##                    Pfadleiste und Dateidialog
+##   »Planung«        Dockbereich, Kanban-Tafel, Wochen- und Monatskalender, Gantt, Kurven-Editor, Zeitleiste, Knoten-Editor
 ## Über allem steht eine Menüleiste (F10 setzt die Tastatur darauf).
 ## Das Register »Einstellungen« wechselt zwischen Hell und Dunkel. Fenster gibt es unter Windows und unter Linux mit X11.
 
@@ -81,6 +82,24 @@ Galerie || schablone
     dialog | Bool.
     ordner, ziel | Textwirt.
     daten_meldung | Textwirt.
+
+    ## Planung (Ausbaustufe 5)
+    dock_a, dock_b | Bool.
+    kanban_spalten | [3]G32.
+    w_termine | [2]Wochentermin.
+    m_monat, m_wahl | Datum.
+    m_termine | [2]Monatstermin.
+    g_aufgaben | [3]GanttAufgabe.
+    kurve | [6]Kurvenschlüssel.
+    kurve_n | N64.
+    kurve_wahl | G32.
+    z_keys | [6]Kurvenschlüssel.
+    z_sel | [6]Bool.
+    z_clips | [1]ZeitleistenClip.
+    z_spuren | [2]ZeitleistenSpur.
+    z_zeit | D32.
+    k_ansicht | KnotenAnsicht.
+    k_x1, k_y1, k_x2, k_y2 | D32.
 }
 
 ## So viele Personen hat das Datenraster der Galerie
@@ -146,6 +165,30 @@ impl Galerie
         g/ordner = ordner.
         g/ziel = Textwirt/Neu().
         g/daten_meldung = Textwirt/Neu().
+        g/dock_a = wahr.
+        g/dock_b = wahr.
+        g/kanban_spalten[0] = 0.
+        g/kanban_spalten[1] = 0.
+        g/kanban_spalten[2] = 1.
+        g/w_termine[0] = { /titel = »Review«; /ort = »Raum 1«; /tag = 0; /anfang = 10,0; /ende = 12,0; /farbe = /Reihe1 }.
+        g/w_termine[1] = { /titel = »Fokus«; /tag = 1; /anfang = 13,0; /ende = 15,0; /farbe = /Erfolg }.
+        g/m_monat = { /jahr = 2026; /monat = 12; /tag = 1 }.
+        g/m_wahl = { /jahr = 2026; /monat = 12; /tag = 16 }.
+        g/m_termine[0] = { /titel = »Sprint«; /von = { /jahr = 2026; /monat = 12; /tag = 7 }; /bis = { /jahr = 2026; /monat = 12; /tag = 9 }; /ganztägig = wahr; /farbe = /Reihe1 }.
+        g/m_termine[1] = { /titel = »Standup«; /von = { /jahr = 2026; /monat = 12; /tag = 16 }; /stunde = 9,5; /farbe = /Hinweis }.
+        g/g_aufgaben[0] = { /name = »Entwurf«; /anfang = 0; /ende = 4; /fortschritt = 1,0 }.
+        g/g_aufgaben[1] = { /name = »Bau«; /anfang = 5; /ende = 12; /fortschritt = 0,5; /abhängig_von = 0 }.
+        g/g_aufgaben[2] = { /name = »Beta«; /anfang = 14; /ende = 14; /abhängig_von = 1; /meilenstein = wahr }.
+        g/kurve[0] = { /x = 0,0; /y = 0,0 }.
+        g/kurve[1] = { /x = 0,5; /y = 0,8 }.
+        g/kurve[2] = { /x = 1,0; /y = 1,0 }.
+        g/kurve_n = 3.
+        g/kurve_wahl = 1.
+        g/z_keys[0] = { /x = 0,0; /y = 0,0 }.
+        g/z_keys[1] = { /x = 1,5; /y = 1,0 }.
+        g/z_clips[0] = { /anfang = 0,5; /ende = 2,5; /titel = »Audio«; /farbe = /Reihe3 }.
+        g/k_ansicht = { /x = 10,0; /y = 10,0; /zoom = 1,0 }.
+        g/k_x1 = 16,0. g/k_y1 = 20,0. g/k_x2 = 220,0. g/k_y2 = 30,0.
         ergo g.
     }
 
@@ -685,9 +728,60 @@ EinblendungenSeite || (ui | *Wieland; g | *Galerie)
 ## Ein Einzelbild
 ## ---------------------------------------------------------------------------
 
+PlanungSeite || (ui | *Wieland; g | *Galerie)
+{
+    g/z_spuren[0] = { /name = »Bewegung«; /farbe = /Reihe1; /schlüssel = g/z_keys; /schlüssel_anzahl = 2; /schlüssel_gewählt = g/z_sel }.
+    g/z_spuren[1] = { /name = »Ton«; /farbe = /Reihe3; /clips = g/z_clips }.
+
+    mit ui/Spalte({ /breite = /Füllen; /abstand = 14,0 })
+    {
+        ui/Überschrift(»Dockbereich & Kanban«; 3).
+        mit d |= ui/Dockbereich(»galerie_dock«; { /layout = »dock1 h0.4([*Szene],[*Ansicht])«; /höhe = /Punkt(150,0); /kürzel = wahr })
+        {
+            mit d/Feld(»Szene«; &g/dock_a; { /symbol = /Etwas(/Ebenen) })
+            {
+                mit ui/Spalte({ /innenabstand = 8,0 }) { ui/Text(»Ziehe Register oder Trenner.«). }
+            }
+            mit d/Feld(»Ansicht«; &g/dock_b; { /symbol = /Etwas(/Kiste) })
+            {
+                mit ui/Spalte({ /innenabstand = 8,0 }) { ui/Text(»Hauptfläche im Dockbereich.«). }
+            }
+        }
+        mit k |= ui/Kanban(»galerie_kanban«; { /höhe = /Punkt(180,0); /spaltenbreite = 220,0 })
+        {
+            wenn k/verschoben
+            {
+                wenn k/zug/karte >= 0 ∧ k/zug/karte < 3 { g/kanban_spalten[N64(k/zug/karte)] = k/zug/nach_spalte. }
+            }
+            titel_k | [3]Text = { »Entwurf«; »Prüfen«; »Freigabe« }.
+            mit s0 |= k/Spalte(»Offen«; 2; { /farbe = /Reihe1 })
+            {
+                für i | 0..3 { wenn g/kanban_spalten[i] == 0 { mit s0/Karte(G32(i)) { ui/Text(titel_k[i]). } } }
+            }
+            mit s1 |= k/Spalte(»Fertig«; 1; { /farbe = /Erfolg })
+            {
+                für i | 0..3 { wenn g/kanban_spalten[i] == 1 { mit s1/Karte(G32(i)) { ui/Text(titel_k[i]). } } }
+            }
+        }
+        ui/Überschrift(»Kalender & Gantt«; 3).
+        ui/Wochenkalender(»galerie_woche«; { /jahr = 2026; /monat = 12; /tag = 14 }; g/w_termine; { /höhe = /Punkt(240,0); /heute = g/heute }).
+        ui/Monatskalender(»galerie_monat«; &g/m_monat; g/m_termine; { /gewählt = /Etwas(&g/m_wahl); /heute = g/heute; /zellhöhe = 66,0 }).
+        ui/Gantt(»galerie_gantt«; g/g_aufgaben; { /jahr = 2026; /monat = 12; /tag = 1 }; 20; { /heute = 10; /höhe = /Punkt(170,0) }).
+        ui/Überschrift(»Kurven-, Zeitleisten- & Knoten-Editor«; 3).
+        ui/Kurveneditor(»galerie_kurve«; g/kurve; &g/kurve_n; { /gewählt = /Etwas(&g/kurve_wahl); /höhe = /Punkt(180,0) }).
+        ui/Zeitleiste(»galerie_zeit«; g/z_spuren; &g/z_zeit; { /ende = 4,0; /höhe = /Punkt(110,0); /schalter = wahr }).
+        mit ke |= ui/Knoteneditor(»galerie_knoten«; &g/k_ansicht; { /höhe = /Punkt(220,0); /minikarte = wahr })
+        {
+            mit kn1 |= ke/Knoten(1; &g/k_x1; &g/k_y1; »Quelle«) { kn1/Ausgang(10; »Wert«; { /typ = 1 }). }
+            mit kn2 |= ke/Knoten(2; &g/k_x2; &g/k_y2; »Ziel«) { kn2/Eingang(20; »Wert«; { /typ = 1 }). }
+            ke/Verbindung(1; 10; 20).
+        }
+    }
+}
+
 Bauen || (ui | *Wieland; g | *Galerie)
 {
-    seiten | [7]Text = { »Eingaben«; »Auswahl«; »Regler«; »Navigation«; »Einblendungen«; »Daten«; »Einstellungen« }.
+    seiten | [8]Text = { »Eingaben«; »Auswahl«; »Regler«; »Navigation«; »Einblendungen«; »Daten«; »Planung«; »Einstellungen« }.
     mit ui/Spalte({ /breite = /Füllen; /höhe = /Füllen; /quer = /Dehnen })
     {
         mit l |= ui/Menüleiste(»hauptmenü«)
@@ -698,7 +792,7 @@ Bauen || (ui | *Wieland; g | *Galerie)
             }
             mit m |= l/Menü(»Ansicht«)
             {
-                für i | 0..7
+                für i | 0..8
                 {
                     wenn m/Eintrag(seiten[N64(i)]; { /angehakt = g/seite == G32(i) }) { g/seite = G32(i). }
                 }
@@ -720,7 +814,8 @@ Bauen || (ui | *Wieland; g | *Galerie)
                 wenn g/seite == 3 { NavigationSeite(ui; g). }
                 wenn g/seite == 4 { EinblendungenSeite(ui; g). }
                 wenn g/seite == 5 { DatenSeite(ui; g). }
-                wenn g/seite == 6 { EinstellungenSeite(ui; g). }
+                wenn g/seite == 6 { PlanungSeite(ui; g). }
+                wenn g/seite == 7 { EinstellungenSeite(ui; g). }
             }
         }
     }
@@ -729,7 +824,7 @@ Bauen || (ui | *Wieland; g | *Galerie)
 
 Ausführen || () -> G32
 {
-    app; f |= WielandAnwendung/Neu({ /titel = »Wieland: Galerie«; /breite = 760; /höhe = 720 }).
+    app; f |= WielandAnwendung/Neu({ /titel = »Wieland: Galerie«; /breite = 1920; /höhe = 1280 }).
     wenn f/IstNio()
     {
         #ausgabe »Kein Fenster auf diesem Ziel.«

@@ -1,0 +1,357 @@
+## Beispielprogramm: std/wieland — Docking, Planung, Zeitleiste, Kurven und Knoten (Ausbaustufe 5)
+## Aufruf: e/sss d/beispiel_wieland_planung.sss
+## Nativ:  e/sss --backend x64 -o e/beispiel_wieland_planung.exe d/beispiel_wieland_planung.sss
+##
+## Fünf Ansichten zeigen alle Komponenten der Ausbaustufe 5:
+##   Arbeitsbereich  Docking-Fenster mit Ziehen, Teilen, Stapeln, Schließen/Wiederöffnen und `dock1`-Speichern/Laden
+##   Kanban          Spalten mit WIP-Grenze, Ziehen per Maus und Tastatur, `+`-Knopf
+##   Kalender        Wochenkalender (Ziehen/Dehnen im 15-Min-Raster) und Monatskalender
+##   Gantt           Aufgabenliste, Zeitachse, Fortschritt, Meilenstein und Abhängigkeits-Pfeile
+##   Animation       Zeitleisten-Editor und Kurven-Editor auf denselben `Kurvenschlüssel`-Daten, dazu ein Knoten-Editor
+## Fenster gibt es unter Windows und unter Linux mit X11.
+
+#lade "std/wieland.sss"
+
+KanbanKarte || schablone
+{
+    id | G32.
+    titel | Text.
+    spalte | G32.
+    farbe | Farbton.
+}
+
+PlanungApp || schablone
+{
+    seite | G32.
+    ## Docking
+    zeige_szene, zeige_log, zeige_inspektor | Bool.
+    dock_text | Textwirt.
+    dock_meldung | Textwirt.
+    ## Kanban
+    karten | Liste[KanbanKarte].
+    nächste_karte | G32.
+    ## Kalender
+    heute | Datum.
+    monat, wahl | Datum.
+    w_termine | [3]Wochentermin.
+    m_termine | [3]Monatstermin.
+    ## Gantt
+    gantt_start | Datum.
+    aufgaben | [4]GanttAufgabe.
+    ## Zeitleiste + Kurve (teilen dieselben Schlüssel!)
+    rot_keys | [12]Kurvenschlüssel.
+    rot_sel | [12]Bool.
+    ton_clips | [2]ZeitleistenClip.
+    spuren | [3]ZeitleistenSpur.
+    zeit, ein, aus | D32.
+    läuft | Bool.
+    akt_spur, akt_key | G32.
+    ## Knoten-Editor
+    ansicht | KnotenAnsicht.
+    k1x, k1y, k2x, k2y, k3x, k3y | D32.
+    faktor | D32.
+    verb_n | N32.
+    verb_id | [8]G32.
+    verb_von | [8]G32.
+    verb_nach | [8]G32.
+    nächste_verb | G32.
+}
+
+impl PlanungApp
+{
+    Neu || () -> PlanungApp
+    {
+        a | PlanungApp = {
+            /zeige_szene = wahr; /zeige_log = wahr; /zeige_inspektor = wahr;
+            /nächste_karte = 5;
+            /heute = { /jahr = 2026; /monat = 12; /tag = 16 };
+            /monat = { /jahr = 2026; /monat = 12; /tag = 1 };
+            /wahl = { /jahr = 2026; /monat = 12; /tag = 16 };
+            /gantt_start = { /jahr = 2026; /monat = 12; /tag = 1 };
+            /ein = 0,5; /aus = 4,5;
+            /akt_spur = 1; /akt_key = 1;
+            /ansicht = { /x = 20,0; /y = 20,0; /zoom = 1,0 };
+            /k1x = 20,0; /k1y = 30,0;
+            /k2x = 240,0; /k2y = 50,0;
+            /k3x = 460,0; /k3y = 60,0;
+            /faktor = 0,6;
+            /nächste_verb = 2
+        }.
+        a/dock_text = Textwirt/Neu().
+        a/dock_meldung = Textwirt/Neu().
+        a/karten = Liste[KanbanKarte]/Neu().
+        a/karten/Anhängen({ /id = 1; /titel = »Docking-Serialisierung«; /spalte = 0; /farbe = /Reihe1 }).
+        a/karten/Anhängen({ /id = 2; /titel = »Gantt-Abhängigkeiten«; /spalte = 0; /farbe = /Reihe2 }).
+        a/karten/Anhängen({ /id = 3; /titel = »Kurven-Tangenten«; /spalte = 1; /farbe = /Warnung }).
+        a/karten/Anhängen({ /id = 4; /titel = »Knoten-Editor«; /spalte = 2; /farbe = /Erfolg }).
+
+        a/w_termine[0] = { /titel = »Planung«; /ort = »Raum 2«; /tag = 0; /anfang = 9,5; /ende = 11,5; /farbe = /Reihe1 }.
+        a/w_termine[1] = { /titel = »Design-Review«; /ort = »Atelier«; /tag = 0; /anfang = 10,5; /ende = 12,0; /farbe = /Reihe2 }.
+        a/w_termine[2] = { /titel = »Fokuszeit«; /tag = 2; /anfang = 13,0; /ende = 16,0; /farbe = /Erfolg }.
+
+        a/m_termine[0] = { /titel = »Entwurf-Sprint«; /von = { /jahr = 2026; /monat = 12; /tag = 7 }; /bis = { /jahr = 2026; /monat = 12; /tag = 9 }; /ganztägig = wahr; /farbe = /Reihe1 }.
+        a/m_termine[1] = { /titel = »Standup«; /von = { /jahr = 2026; /monat = 12; /tag = 16 }; /stunde = 9,5; /farbe = /Hinweis }.
+        a/m_termine[2] = { /titel = »Freigabe«; /von = { /jahr = 2026; /monat = 12; /tag = 18 }; /stunde = 14,0; /farbe = /Erfolg }.
+
+        a/aufgaben[0] = { /name = »Konzept«; /zuständig = »Ada«; /anfang = 0; /ende = 5; /fortschritt = 1,0 }.
+        a/aufgaben[1] = { /name = »Umsetzung«; /zuständig = »Lukas«; /anfang = 6; /ende = 16; /fortschritt = 0,6; /abhängig_von = 0 }.
+        a/aufgaben[2] = { /name = »Beta«; /anfang = 18; /ende = 18; /abhängig_von = 1; /meilenstein = wahr }.
+        a/aufgaben[3] = { /name = »Veröffentlichung«; /zuständig = »Team«; /anfang = 19; /ende = 25; /abhängig_von = 2; /zustand = /Geplant }.
+
+        a/rot_keys[0] = { /x = 0,0; /y = 0,0; /art = /Weich }.
+        a/rot_keys[1] = { /x = 1,25; /y = 0,8; /art = /Weich }.
+        a/rot_keys[2] = { /x = 2,5; /y = 0,3; /art = /Linear }.
+        a/rot_keys[3] = { /x = 4,0; /y = 1,0; /art = /Weich }.
+        a/ton_clips[0] = { /anfang = 0,5; /ende = 2,2; /titel = »Schritte«; /farbe = /Reihe3 }.
+        a/ton_clips[1] = { /anfang = 2,6; /ende = 4,4; /titel = »Musik«; /farbe = /Reihe4 }.
+
+        a/verb_n = 1.
+        a/verb_id[0] = 1.
+        a/verb_von[0] = 11.
+        a/verb_nach[0] = 20.
+        ergo a.
+    }
+
+    Freigeben || (*ego)
+    {
+        ego/dock_text/Freigeben().
+        ego/dock_meldung/Freigeben().
+        ego/karten/Freigeben().
+    }
+}
+
+DockSeite || (ui | *Wieland; a | *PlanungApp)
+{
+    mit ui/Zeile({ /breite = /Füllen; /abstand = 8,0; /quer = /Mitte })
+    {
+        ui/Umschaltknopf(»Szene«; &a/zeige_szene; { /größe = /Klein }).
+        ui/Umschaltknopf(»Protokoll«; &a/zeige_log; { /größe = /Klein }).
+        ui/Umschaltknopf(»Inspektor«; &a/zeige_inspektor; { /größe = /Klein }).
+        ui/Dehner().
+        wenn ui/Knopf(»Layout speichern«; { /größe = /Klein })
+        {
+            ui/DockSpeichern(»werkstatt«; &a/dock_text).
+            a/dock_meldung/Leeren().
+            a/dock_meldung/AnhängenText(a/dock_text/AlsText()).
+        }
+        wenn ui/Knopf(»Layout laden«; { /größe = /Klein; /deaktiviert = a/dock_text/länge == 0 })
+        {
+            ui/DockLaden(»werkstatt«; a/dock_text/AlsText()).
+        }
+    }
+    wenn a/dock_meldung/länge > 0
+    {
+        ui/Nebentext(a/dock_meldung/AlsText()).
+    }
+    mit d |= ui/Dockbereich(»werkstatt«; { /layout = »dock1 h0.24([*Szene],h0.72(v0.64([*Ansicht],[*Protokoll]),[*Inspektor]))«; /kürzel = wahr })
+    {
+        mit d/Feld(»Szene«; &a/zeige_szene; { /symbol = /Etwas(/Ebenen) })
+        {
+            mit ui/Spalte({ /innenabstand = 10,0; /abstand = 4,0 })
+            {
+                ui/Text(»Kamera«).
+                ui/Text(»Lichtquelle«).
+                ui/Text(»Bühne«).
+            }
+        }
+        mit d/Feld(»Ansicht«; { /symbol = /Etwas(/Kiste) })
+        {
+            mit ui/Spalte({ /innenabstand = 12,0; /abstand = 6,0 })
+            {
+                ui/Überschrift(»Arbeitsbereich«; 3).
+                ui/Nebentext(»Ziehe Register aus ihrer Leiste, um Felder zu teilen oder zu stapeln. Ziehe Trenner für die Größe.«).
+            }
+        }
+        mit d/Feld(»Protokoll«; &a/zeige_log; { /symbol = /Etwas(/Terminal) })
+        {
+            mit ui/Spalte({ /innenabstand = 10,0; /abstand = 4,0 })
+            {
+                ui/Nebentext(»[12:00] Szene geladen (3 Objekte)«).
+                ui/Nebentext(»[12:01] Bereit — Strg+Tab wechselt Register, Strg+W schließt.«).
+            }
+        }
+        mit d/Feld(»Inspektor«; &a/zeige_inspektor; { /symbol = /Etwas(/Regler) })
+        {
+            mit ui/Spalte({ /innenabstand = 10,0; /abstand = 8,0 })
+            {
+                ui/Text(»Eigenschaften«).
+                ui/Schieberegler(»Mischung##insp«; &a/faktor; 0,0; 1,0).
+            }
+        }
+    }
+}
+
+KanbanSeite || (ui | *Wieland; a | *PlanungApp)
+{
+    namen | [3]Text = { »Offen«; »In Arbeit«; »Fertig« }.
+    farben | [3]Farbton = { Farbton/Reihe1; Farbton/Warnung; Farbton/Erfolg }.
+    grenzen | [3]N32 = { 0; 2; 0 }.
+    mit k |= ui/Kanban(»aufgaben_brett«; { /spaltenbreite = 260,0 })
+    {
+        wenn k/verschoben
+        {
+            ## Karte finden und in neue Spalte setzen
+            für i | 0..a/karten/länge
+            {
+                wenn a/karten[i]/id == k/zug/karte
+                {
+                    a/karten[i]/spalte = k/zug/nach_spalte.
+                    raus.
+                }
+            }
+        }
+        für c | 0..N64(3)
+        {
+            cnt | N32 = 0.
+            für i | 0..a/karten/länge { wenn a/karten[i]/spalte == G32(c) { cnt += 1. } }
+            mit sp |= k/Spalte(namen[c]; cnt; { /farbe = farben[c]; /grenze = grenzen[c]; /hinzufügen = wahr })
+            {
+                wenn sp/hinzufügen
+                {
+                    a/karten/Anhängen({ /id = a/nächste_karte; /titel = »Neue Aufgabe«; /spalte = G32(c); /farbe = farben[c] }).
+                    a/nächste_karte += 1.
+                }
+                für i | 0..a/karten/länge
+                {
+                    wenn a/karten[i]/spalte != G32(c) { weiter. }
+                    mit sp/Karte(a/karten[i]/id)
+                    {
+                        ui/Text(a/karten[i]/titel).
+                    }
+                }
+            }
+        }
+    }
+}
+
+KalenderSeite || (ui | *Wieland; a | *PlanungApp)
+{
+    mit ui/Zeile({ /breite = /Füllen; /höhe = /Füllen; /abstand = 12,0; /quer = /Dehnen })
+    {
+        ui/Wochenkalender(»woche_app«; { /jahr = 2026; /monat = 12; /tag = 14 }; a/w_termine; {
+            /breite = /Anteil(1,0); /höhe = /Füllen; /heute = a/heute; /aktuelle_stunde = 11,5
+        }).
+        mit ui/Spalte({ /breite = /Anteil(1,0); /höhe = /Füllen })
+        {
+            ui/Monatskalender(»monat_app«; &a/monat; a/m_termine; {
+                /gewählt = /Etwas(&a/wahl); /heute = a/heute; /zellhöhe = 76,0
+            }).
+        }
+    }
+}
+
+GanttSeite || (ui | *Wieland; a | *PlanungApp)
+{
+    ui/Gantt(»gantt_app«; a/aufgaben; a/gantt_start; 28; { /heute = 15; /höhe = /Füllen }).
+}
+
+AnimationSeite || (ui | *Wieland; a | *PlanungApp)
+{
+    a/spuren[0] = { /name = »Figur«; /tiefe = 0; /zugeklappt = a/spuren[0]/zugeklappt }.
+    a/spuren[1] = {
+        /name = »Drehung«; /tiefe = 1; /farbe = /Reihe1;
+        /zugeklappt = a/spuren[1]/zugeklappt; /versteckt = a/spuren[1]/versteckt; /gesperrt = a/spuren[1]/gesperrt;
+        /schlüssel = a/rot_keys; /schlüssel_anzahl = a/spuren[1]/schlüssel_anzahl; /schlüssel_gewählt = a/rot_sel
+    }.
+    wenn a/spuren[1]/schlüssel_anzahl == 0 { a/spuren[1]/schlüssel_anzahl = 4. }
+    a/spuren[2] = {
+        /name = »Ton«; /tiefe = 0; /farbe = /Reihe3;
+        /versteckt = a/spuren[2]/versteckt; /gesperrt = a/spuren[2]/gesperrt;
+        /clips = a/ton_clips
+    }.
+
+    mit ui/Spalte({ /breite = /Füllen; /höhe = /Füllen; /abstand = 10,0 })
+    {
+        mit ui/Zeile({ /breite = /Füllen; /höhe = /Anteil(1,0); /abstand = 10,0; /quer = /Dehnen })
+        {
+            mit ui/Spalte({ /breite = /Anteil(1,0); /höhe = /Füllen; /abstand = 8,0 })
+            {
+                z_erg | ZeitleistenErgebnis = ui/Zeitleiste(»zeit_app«; a/spuren; &a/zeit; {
+                    /ende = 5,0; /fps = 24,0; /ein = /Etwas(&a/ein); /aus = /Etwas(&a/aus); /schalter = wahr;
+                    /aktuelle_spur = /Etwas(&a/akt_spur); /aktueller_schlüssel = /Etwas(&a/akt_key); /höhe = /Punkt(140,0)
+                }).
+                wenn z_erg/abspielen_umgeschaltet { a/läuft = ¬a/läuft. }
+                ui/Kurveneditor(»kurve_app«; a/rot_keys; &a/spuren[1]/schlüssel_anzahl; {
+                    /x_max = 5,0; /y_max = 1,2; /x_beschriftung = »Zeit (s)«; /y_beschriftung = »Wert«;
+                    /gewählt = /Etwas(&a/akt_key); /zeige_abspielkopf = wahr; /abspielkopf = a/zeit; /höhe = /Punkt(180,0)
+                }).
+            }
+            mit ke |= ui/Knoteneditor(»knoten_app«; &a/ansicht; { /breite = /Anteil(1,0); /höhe = /Füllen; /minikarte = wahr })
+            {
+                von | G32 = 0. nach | G32 = 0.
+                solange ke/NeueVerbindung(&von; &nach)
+                {
+                    wenn a/verb_n < 8
+                    {
+                        a/verb_id[N64(a/verb_n)] = a/nächste_verb.
+                        a/verb_von[N64(a/verb_n)] = von.
+                        a/verb_nach[N64(a/verb_n)] = nach.
+                        a/verb_n += 1.
+                        a/nächste_verb += 1.
+                    }
+                }
+                lid | G32 = 0.
+                solange ke/EntfernteVerbindung(&lid)
+                {
+                    für i | 0..N64(a/verb_n)
+                    {
+                        wenn a/verb_id[i] == lid { a/verb_id[i] = -1. }
+                    }
+                }
+                mit kn1 |= ke/Knoten(1; &a/k1x; &a/k1y; »Quelle«; { /farbe = /Reihe1 })
+                {
+                    kn1/Ausgang(11; »Farbe«; { /typ = 1 }).
+                }
+                mit kn2 |= ke/Knoten(2; &a/k2x; &a/k2y; »Mischer«; { /farbe = /Reihe2 })
+                {
+                    kn2/Eingang(20; »Eingabe«; { /typ = 1 }).
+                    mit kn2/Inhalt() { ui/Schieberegler(»##fak«; &a/faktor; 0,0; 1,0). }
+                    kn2/Ausgang(21; »Ergebnis«; { /typ = 1 }).
+                }
+                mit kn3 |= ke/Knoten(3; &a/k3x; &a/k3y; »Ausgabe«; { /farbe = /Erfolg })
+                {
+                    kn3/Eingang(30; »Bild«; { /typ = 1 }).
+                }
+                für i | 0..N64(a/verb_n)
+                {
+                    wenn a/verb_id[i] >= 0 { ke/Verbindung(a/verb_id[i]; a/verb_von[i]; a/verb_nach[i]). }
+                }
+            }
+        }
+    }
+}
+
+Ausführen || () -> G32
+{
+    app; f |= WielandAnwendung/Neu({ /titel = »Wieland: Docking & Planung«; /breite = 1280; /höhe = 800 }).
+    wenn f/IstNio()
+    {
+        #ausgabe »Kein Fenster auf diesem Ziel.«
+        ergo 0.
+    }
+    final app/Freigeben().
+    ui | *Wieland = app/Ui().
+    stand | PlanungApp = PlanungApp/Neu().
+    final stand/Freigeben().
+    seiten | [5]Text = { »Arbeitsbereich«; »Kanban«; »Kalender«; »Gantt«; »Animation & Knoten« }.
+
+    solange app/NächstesEinzelbild()
+    {
+        wenn stand/läuft
+        {
+            stand/zeit += ui/delta.
+            wenn stand/zeit > stand/aus { stand/zeit = stand/ein. }
+            ui/Animiert().
+        }
+        mit ui/Spalte({ /breite = /Füllen; /höhe = /Füllen; /innenabstand = 16,0; /abstand = 12,0; /quer = /Dehnen })
+        {
+            ui/Register(»Planung##seite«; seiten; &stand/seite).
+            wenn stand/seite == 0 { DockSeite(ui; &stand). }
+            sonst wenn stand/seite == 1 { KanbanSeite(ui; &stand). }
+            sonst wenn stand/seite == 2 { KalenderSeite(ui; &stand). }
+            sonst wenn stand/seite == 3 { GanttSeite(ui; &stand). }
+            sonst { AnimationSeite(ui; &stand). }
+        }
+    }
+    ergo 0.
+}

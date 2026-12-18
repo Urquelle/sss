@@ -1,0 +1,1998 @@
+## Standardmodul: Wieland — Planungskomponenten (k/wieland.md 11, Ausbaustufe 5)
+##
+## Einbinden mit:  #lade "std/wieland/planung.sss"   (kommt auch mit "std/wieland.sss")
+##
+## Vier Planungskomponenten nach CUI-Vorbild:
+## - `Kanban`: Spalten mit Karten, Ziehen per Maus und Tastatur, WIP-Grenze, `+`-Knopf
+## - `Wochenkalender`: Zeit-Raster über 7 Tage, Überlappung nebeneinander, Ziehen und Dehnen (15-Min-Raster)
+## - `Monatskalender`: Monatsraster mit mehrtägigen Balken, zeitgesteuerten Terminen, `+N weitere`-Überlauf, schmaler Ansicht
+## - `Gantt`: Aufgabenliste + Zeitachse mit Monaten, Wochenenden, Heute-Linie, Fortschritt, Meilensteinen und Abhängigkeits-Pfeilen
+
+#lade "wähler.sss"
+#lade "menü.sss"
+
+## ---------------------------------------------------------------------------
+## Gemeinsame Zeichenhilfen für Planung
+## ---------------------------------------------------------------------------
+
+##* Zeichnet eine Raute um (`mx`; `my`) mit halber Diagonale `r` (Meilenstein, Schlüsselpunkt)
+ZeichneRaute || (z | *Zeichner; mx | D32; my | D32; r | D32; dicke | D32; farbe | Farbe)
+{
+    z/Linie(mx; my - r; mx + r; my; dicke; farbe).
+    z/Linie(mx + r; my; mx; my + r; dicke; farbe).
+    z/Linie(mx; my + r; mx - r; my; dicke; farbe).
+    z/Linie(mx - r; my; mx; my - r; dicke; farbe).
+}
+
+##* Zeichnet eine kleine Pfeilspitze nach rechts an (`x`; `y`)
+ZeichnePfeilRechts || (z | *Zeichner; x | D32; y | D32; größe | D32; farbe | Farbe)
+{
+    z/Linie(x - größe; y - größe * 0,7; x; y; 1,5; farbe).
+    z/Linie(x - größe; y + größe * 0,7; x; y; 1,5; farbe).
+}
+
+##* Zeichnet eine kubische Bézierkurve in `schritte` Strecken
+ZeichneBezier || (z | *Zeichner; x0 | D32; y0 | D32; x1 | D32; y1 | D32; x2 | D32; y2 | D32; x3 | D32; y3 | D32;
+                  dicke | D32; farbe | Farbe; schritte | G32 = 16)
+{
+    px | D32 = x0.
+    py | D32 = y0.
+    n | G32 = schritte.
+    wenn n < 4 { n = 4. }
+    für i | 1..=N64(n)
+    {
+        t | D32 = D32(i) : D32(n).
+        u | D32 = 1,0 - t.
+        uu | D32 = u * u.
+        tt | D32 = t * t.
+        b0 | D32 = uu * u.
+        b1 | D32 = 3,0 * uu * t.
+        b2 | D32 = 3,0 * u * tt.
+        b3 | D32 = tt * t.
+        nx | D32 = b0 * x0 + b1 * x1 + b2 * x2 + b3 * x3.
+        ny | D32 = b0 * y0 + b1 * y1 + b2 * y2 + b3 * y3.
+        z/Linie(px; py; nx; ny; dicke; farbe).
+        px = nx.
+        py = ny.
+    }
+}
+
+## ---------------------------------------------------------------------------
+## 1. Kanban-Tafel
+## ---------------------------------------------------------------------------
+
+KANBAN_MAX_SPALTEN || 16.
+KANBAN_MAX_KARTEN  || 128.
+
+##* Eine abgeschlossene Kartenbewegung: `nach_stelle` zählt ohne die gezogene Karte
+KanbanZug || schablone
+{
+    karte | G32.
+    von_spalte | G32.
+    nach_spalte | G32.
+    nach_stelle | G32.
+}
+
+KanbanStil || schablone
+{
+    breite | Maß.
+    höhe | Maß.
+    spaltenbreite | D32 = 240,0.
+}
+
+KanbanSpaltenStil || schablone
+{
+    farbe | Farbton.
+    ##* WIP-Grenze (0: keine Grenze); überschritten wird der Zähler rot
+    grenze | N32.
+    ##* Zeigt einen `+`-Knopf im Spaltenkopf
+    hinzufügen | Bool.
+}
+
+KanbanSpaltenMerk || schablone
+{
+    rechteck | Rechteck.
+    karten_anzahl | G32.
+}
+
+KanbanKartenMerk || schablone
+{
+    id | G32.
+    spalte | G32.
+    stelle | G32.
+    rechteck | Rechteck.
+}
+
+KanbanZustand || schablone
+{
+    spalten_vorher | [KANBAN_MAX_SPALTEN]KanbanSpaltenMerk.
+    spalten_vorher_n | G32.
+    karten_vorher | [KANBAN_MAX_KARTEN]KanbanKartenMerk.
+    karten_vorher_n | G32.
+
+    spalten_jetzt | [KANBAN_MAX_SPALTEN]KanbanSpaltenMerk.
+    spalten_jetzt_n | G32.
+    karten_jetzt | [KANBAN_MAX_KARTEN]KanbanKartenMerk.
+    karten_jetzt_n | G32.
+
+    ## Zieh-Zustand (Maus oder Tastatur)
+    zieht | Bool.
+    tastatur_zieht | Bool.
+    zieh_karte | G32 = -1.
+    zieh_von_spalte | G32 = -1.
+    zieh_von_stelle | G32 = -1.
+    zieh_start_x, zieh_start_y | D32.
+    zieh_aktiv | Bool.
+    ziel_spalte | G32 = -1.
+    ziel_stelle | G32.
+    ziel_linie_y | D32.
+    versatz_x | D32.
+}
+
+KanbanÜberlagerungMaler || schablone
+{
+    hat_linie | Bool.
+    linie_r | Rechteck.
+    hat_geist | Bool.
+    geist_r | Rechteck.
+    akzent | Farbe.
+    fläche | Farbe.
+}
+
+impl Maler für KanbanÜberlagerungMaler
+{
+    Male || (*ego; z | *Zeichner; r | Rechteck)
+    {
+        wenn ego/hat_linie
+        {
+            z/RundRechteck(ego/linie_r; 1,5; ego/akzent).
+        }
+        wenn ego/hat_geist
+        {
+            z/Schatten(ego/geist_r; 10,0; 8,0; { /r = 0; /g = 0; /b = 0; /a = 55 }).
+            z/RundRechteck(ego/geist_r; 10,0; MitAlpha(ego/fläche; 0,92); 1,5; ego/akzent).
+        }
+    }
+}
+
+##* Eine Karte im Kanban-Brett
+KanbanKartenRahmen || schablone
+{
+    ui | *Wieland.
+    ##* Die Karte wurde in diesem Einzelbild angeklickt (ohne Ziehen)
+    geklickt | Bool.
+}
+
+impl StdKern/MitRahmen für KanbanKartenRahmen
+{
+    Beende || (*ego)
+    {
+        ego/ui/anordnung/Schließe().
+    }
+}
+
+##* Eine Spalte im Kanban-Brett
+KanbanSpaltenRahmen || schablone
+{
+    ui | *Wieland.
+    basis | Kennung.
+    zustand | *KanbanZustand.
+    spalte | G32.
+    stelle | G32.
+    ##* Der `+`-Knopf im Spaltenkopf wurde geklickt
+    hinzufügen | Bool.
+}
+
+impl StdKern/MitRahmen für KanbanSpaltenRahmen
+{
+    Beende || (*ego)
+    {
+        ego/ui/anordnung/Schließe().
+        ego/ui/anordnung/Schließe().
+    }
+}
+
+impl KanbanSpaltenRahmen
+{
+    ##* Öffnet eine Karte in dieser Spalte; `ka/geklickt` meldet einen einfachen Klick
+    Karte || (*ego; karte_id | G32) -> KanbanKartenRahmen
+    {
+        ui | *Wieland = ego/ui.
+        z | *KanbanZustand = ego/zustand.
+        cid | Kennung = KennungNr(ui/KennungAus(ego/basis; »karte«); N64(karte_id)).
+        st | G32 = ego/stelle.
+        ego/stelle += 1.
+
+        wenn z/karten_jetzt_n < KANBAN_MAX_KARTEN
+        {
+            r | Rechteck = {}.
+            weiche ui/Vorbild(cid)
+            {
+                /Etwas(vr) => { r = vr. }
+                /Nichts => {}
+            }
+            z/karten_jetzt[N64(z/karten_jetzt_n)] = { /id = karte_id; /spalte = ego/spalte; /stelle = st; /rechteck = r }.
+            z/karten_jetzt_n += 1.
+        }
+        wenn ego/spalte < KANBAN_MAX_SPALTEN
+        {
+            z/spalten_jetzt[N64(ego/spalte)]/karten_anzahl = ego/stelle.
+        }
+
+        inter | Interaktion = ui/Interagiere(cid).
+        wenn inter/schwebt { ui/SetzeZeiger(/Hand). }
+
+        ## Ziehen mit der Maus anstoßen
+        wenn inter/gedrückt ∧ ui/eingabe/drücke_links > 0 ∧ ¬z/zieht
+        {
+            z/zieht = wahr.
+            z/tastatur_zieht = unwahr.
+            z/zieh_karte = karte_id.
+            z/zieh_von_spalte = ego/spalte.
+            z/zieh_von_stelle = st.
+            z/zieh_start_x = ui/MausX().
+            z/zieh_start_y = ui/MausY().
+            z/zieh_aktiv = unwahr.
+            z/ziel_spalte = ego/spalte.
+            z/ziel_stelle = st.
+        }
+        ## Ziehen mit der Tastatur: Leertaste hebt die fokussierte Karte an
+        wenn inter/fokussiert ∧ ¬z/zieht ∧ ui/NimmTaste(/Leertaste)
+        {
+            z/zieht = wahr.
+            z/tastatur_zieht = wahr.
+            z/zieh_karte = karte_id.
+            z/zieh_von_spalte = ego/spalte.
+            z/zieh_von_stelle = st.
+            z/zieh_aktiv = wahr.
+            z/ziel_spalte = ego/spalte.
+            z/ziel_stelle = st.
+        }
+
+        geklickt | Bool = inter/geklickt ∧ ¬z/zieh_aktiv.
+        wenn inter/fokussiert ∧ ¬z/zieht ∧ ui/NimmTaste(/Eingabe) { geklickt = wahr. }
+
+        füll | Farbe = ui/palette/Farbe(/Fläche).
+        rand | Farbe = ui/palette/Farbe(/Rahmen).
+        rb | D32 = 1,0.
+        wenn inter/schwebt { rand = ui/palette/Farbe(/RahmenStark). }
+        wenn inter/fokus_sichtbar { rand = ui/palette/Farbe(/Fokusring). rb = 2,0. }
+        wenn z/zieht ∧ z/zieh_aktiv ∧ z/zieh_karte == karte_id
+        {
+            füll = MitAlpha(füll; 0,45).
+            rand = ui/palette/Farbe(/Akzent).
+            rb = 1,5.
+        }
+
+        ui/anordnung/Öffne({
+            /art = /Spalte;
+            /breite = /Füllen;
+            /innenabstand = 10,0;
+            /abstand = 6,0;
+            /kennung = cid;
+            /interaktiv = wahr;
+            /fokussierbar = wahr;
+            /dekor = { /füllung = füll; /rand_farbe = rand; /rand_breite = rb; /radius = 10,0 }
+        }).
+        ergo { /ui = ui; /geklickt = geklickt }.
+    }
+}
+
+##* Ein offenes Kanban-Brett: Spalten mit `k/Spalte(…)`, Bewegungen in `k/verschoben` und `k/zug`
+KanbanRahmen || schablone
+{
+    ui | *Wieland.
+    basis | Kennung.
+    zustand | *KanbanZustand.
+    spaltenbreite | D32.
+    spalte_nr | G32.
+    ##* Eine Karte wurde in diesem Einzelbild abgelegt
+    verschoben | Bool.
+    zug | KanbanZug.
+}
+
+impl KanbanRahmen
+{
+    ##* Öffnet eine Spalte im Kanban-Brett
+    Spalte || (*ego; name | Text; anzahl | N32; stil | KanbanSpaltenStil = {}) -> KanbanSpaltenRahmen
+    {
+        ui | *Wieland = ego/ui.
+        z | *KanbanZustand = ego/zustand.
+        nr | G32 = ego/spalte_nr.
+        ego/spalte_nr += 1.
+
+        sid | Kennung = KennungNr(ui/KennungAus(ego/basis; »spalte«); N64(nr)).
+        wenn nr < KANBAN_MAX_SPALTEN
+        {
+            r | Rechteck = {}.
+            weiche ui/Vorbild(sid)
+            {
+                /Etwas(vr) => { r = vr. }
+                /Nichts => {}
+            }
+            z/spalten_jetzt[N64(nr)] = { /rechteck = r; /karten_anzahl = 0 }.
+            z/spalten_jetzt_n = nr + 1.
+        }
+
+        leuchtet | Bool = z/zieht ∧ z/zieh_aktiv ∧ z/ziel_spalte == nr.
+        füll | Farbe = ui/palette/Farbe(/FlächeGedämpft).
+        rand | Farbe = ui/palette/Farbe(/RahmenLeise).
+        rb | D32 = 1,0.
+        wenn leuchtet
+        {
+            füll = FarbeMischen(füll; ui/palette/Farbe(/Akzent); 0,06).
+            rand = ui/palette/Farbe(/Akzent).
+            rb = 1,5.
+        }
+
+        ui/anordnung/Öffne({
+            /art = /Spalte;
+            /breite = /Punkt(ego/spaltenbreite);
+            /höhe = /Füllen;
+            /innenabstand = 10,0;
+            /abstand = 8,0;
+            /kennung = sid;
+            /dekor = { /füllung = füll; /rand_farbe = rand; /rand_breite = rb; /radius = 12,0 }
+        }).
+
+        ## Spaltenkopf: Farbpunkt, Name, Zähler (rot über WIP-Grenze) und optionales `+`
+        hinzu | Bool = unwahr.
+        mit ui/Zeile({ /breite = /Füllen; /abstand = 6,0; /quer = /Mitte })
+        {
+            wenn stil/farbe != /Standard
+            {
+                punkt_f | Farbe = ui/palette/Farbe(FarbtonToken(stil/farbe)).
+                ui/Blatt({ /breite = /Punkt(8,0); /höhe = /Punkt(8,0); /dekor = { /füllung = punkt_f; /radius = 4,0 } }).
+            }
+            ui/Textblatt(name; { /rolle = /Mittel; /größe = 13,0; /ellipsis = wahr }; ui/palette/Farbe(/Vordergrund); { /breite = /Füllen }).
+            zähler_f | Farbe = ui/palette/Farbe(/TextGedämpft).
+            über | Bool = stil/grenze > 0 ∧ anzahl > stil/grenze.
+            wenn über { zähler_f = ui/palette/Farbe(/Gefahr). }
+            ztext | Text = TextFormat(ui; »{}«; anzahl).
+            wenn stil/grenze > 0 { ztext = TextFormat(ui; »{}/{}«; anzahl; stil/grenze). }
+            ui/Textblatt(ztext; { /rolle = /Festbreite; /größe = 11,5 }; zähler_f).
+            wenn stil/hinzufügen
+            {
+                pid | Kennung = KennungNr(ui/KennungAus(ego/basis; »plus«); N64(nr)).
+                pi | Interaktion = ui/Interagiere(pid).
+                wenn pi/schwebt { ui/SetzeZeiger(/Hand). }
+                wenn pi/geklickt { hinzu = wahr. }
+                pf | Farbe = ui/palette/Farbe(/TextSekundär).
+                wenn pi/schwebt { pf = ui/palette/Farbe(/Vordergrund). }
+                ui/Symbolblatt(/Plus; 14,0; pf; { /kennung = pid; /interaktiv = wahr; /innenabstand = 3,0 }).
+            }
+        }
+
+        ## Karten-Liste im Blätterbereich der Spalte
+        bid | Kennung = KennungNr(ui/KennungAus(ego/basis; »scroll«); N64(nr)).
+        ui/anordnung/Öffne({
+            /art = /Spalte;
+            /breite = /Füllen;
+            /höhe = /Füllen;
+            /abstand = 8,0;
+            /blättern = wahr;
+            /kennung = bid;
+            /blättern_y = Zustand(ui; Blätterzustand; bid)/y
+        }).
+
+        ergo { /ui = ui; /basis = ego/basis; /zustand = z; /spalte = nr; /stelle = 0; /hinzufügen = hinzu }.
+    }
+}
+
+impl StdKern/MitRahmen für KanbanRahmen
+{
+    Beende || (*ego)
+    {
+        ui | *Wieland = ego/ui.
+        z | *KanbanZustand = ego/zustand.
+        ## Gemerkte Spalten/Karten für das nächste Einzelbild übernehmen
+        z/spalten_vorher_n = z/spalten_jetzt_n.
+        für i | 0..N64(z/spalten_jetzt_n) { z/spalten_vorher[i] = z/spalten_jetzt[i]. }
+        z/karten_vorher_n = z/karten_jetzt_n.
+        für i | 0..N64(z/karten_jetzt_n) { z/karten_vorher[i] = z/karten_jetzt[i]. }
+
+        ## Zieh-Marke und Geist-Karte schwebend über dem Brett
+        wenn z/zieht ∧ z/zieh_aktiv
+        {
+            hat_linie | Bool = unwahr.
+            lr | Rechteck = {}.
+            wenn z/ziel_spalte >= 0 ∧ z/ziel_spalte < z/spalten_vorher_n
+            {
+                sr | Rechteck = z/spalten_vorher[N64(z/ziel_spalte)]/rechteck.
+                wenn sr/breite > 20,0
+                {
+                    hat_linie = wahr.
+                    lr = { /x = sr/x + 10,0; /y = z/ziel_linie_y - 1,5; /breite = sr/breite - 20,0; /höhe = 3,0 }.
+                }
+            }
+            m | *KanbanÜberlagerungMaler = Bilddaten(ui; KanbanÜberlagerungMaler; {
+                /hat_linie = hat_linie;
+                /linie_r = lr;
+                /hat_geist = ¬z/tastatur_zieht;
+                /geist_r = { /x = ui/MausX() - 90,0; /y = ui/MausY() - 22,0; /breite = 180,0; /höhe = 44,0 };
+                /akzent = ui/palette/Farbe(/Akzent);
+                /fläche = ui/palette/Farbe(/FlächeErhöht)
+            }).
+            mdyn | *dyn Maler = m.
+            mit ui/Schwebend({
+                /platz = /Fest;
+                /anker = { /x = 0,0; /y = 0,0 };
+                /breite = /Punkt(ui/breite);
+                /höhe = /Punkt(ui/höhe);
+                /maler = /Etwas(mdyn)
+            }) {}
+        }
+        ui/anordnung/Schließe().
+    }
+}
+
+KanbanZielBerechnen || (z | *KanbanZustand; mx | D32; my | D32)
+{
+    sp | G32 = -1.
+    für i | 0..N64(z/spalten_vorher_n)
+    {
+        wenn z/spalten_vorher[i]/rechteck/Enthält(mx; my)
+        {
+            sp = G32(i).
+            raus.
+        }
+    }
+    wenn sp < 0 { ergo. }
+    z/ziel_spalte = sp.
+    stelle | G32 = 0.
+    linie_y | D32 = z/spalten_vorher[N64(sp)]/rechteck/y + 38,0.
+    für i | 0..N64(z/karten_vorher_n)
+    {
+        km | KanbanKartenMerk = z/karten_vorher[i].
+        wenn km/spalte != sp ∨ km/id == z/zieh_karte { weiter. }
+        mitte | D32 = km/rechteck/y + km/rechteck/höhe * 0,5.
+        wenn my >= mitte
+        {
+            stelle += 1.
+            linie_y = km/rechteck/y + km/rechteck/höhe + 4,0.
+        }
+        sonst
+        {
+            linie_y = km/rechteck/y - 4,0.
+            raus.
+        }
+    }
+    z/ziel_stelle = stelle.
+    z/ziel_linie_y = linie_y.
+}
+
+KanbanLinieFürStelle || (z | *KanbanZustand)
+{
+    wenn z/ziel_spalte < 0 ∨ z/ziel_spalte >= z/spalten_vorher_n { ergo. }
+    sp | G32 = z/ziel_spalte.
+    linie_y | D32 = z/spalten_vorher[N64(sp)]/rechteck/y + 38,0.
+    idx | G32 = 0.
+    für i | 0..N64(z/karten_vorher_n)
+    {
+        km | KanbanKartenMerk = z/karten_vorher[i].
+        wenn km/spalte != sp ∨ km/id == z/zieh_karte { weiter. }
+        wenn idx == z/ziel_stelle
+        {
+            z/ziel_linie_y = km/rechteck/y - 4,0.
+            ergo.
+        }
+        idx += 1.
+        linie_y = km/rechteck/y + km/rechteck/höhe + 4,0.
+    }
+    z/ziel_linie_y = linie_y.
+}
+
+## ---------------------------------------------------------------------------
+## 2. Wochenkalender
+## ---------------------------------------------------------------------------
+
+WOCHE_MAX_TERMINE || 256.
+WOCHE_KOPF_H      || 44,0.
+WOCHE_RAND_L      || 54,0.
+
+##* Ein Termin im Wochenkalender (`tag`: 0 Montag bis 6 Sonntag; `anfang`/`ende` in Stunden, z. B. 11,0 bis 12,5)
+Wochentermin || schablone
+{
+    titel | Text.
+    ort | Text.
+    tag | G32.
+    anfang | D32.
+    ende | D32.
+    farbe | Farbton.
+}
+
+WochenkalenderStil || schablone
+{
+    start_stunde | G32 = 8.
+    end_stunde | G32 = 18.
+    breite | Maß.
+    höhe | Maß.
+    ##* Heutiger Tag (0 im Jahr: keine Markierung)
+    heute | Datum.
+    ##* Aktuelle Uhrzeit in Stunden (negativ: keine Linie)
+    aktuelle_stunde | D32 = -1,0.
+    schreibgeschützt | Bool.
+    schlicht | Bool.
+}
+
+WochenZustand || schablone
+{
+    gewählt | G32 = -1.
+    ## Ziehen: 0 keins, 1 verschieben, 2 unten dehnen
+    zieh_modus | G32.
+    zieh_termin | G32 = -1.
+    zieh_start_x, zieh_start_y | D32.
+    zieh_alt_tag | G32.
+    zieh_alt_anfang, zieh_alt_ende | D32.
+    zieh_bewegt | Bool.
+    letzte_anzahl | N64.
+    letzte_gesperrt | Bool.
+}
+
+WochenSpur || schablone
+{
+    spalte | G32.
+    spalten | G32.
+    r | Rechteck.
+}
+
+WochenMaler || schablone
+{
+    montag | Datum.
+    heute | Datum.
+    start_stunde, end_stunde | G32.
+    aktuelle_stunde | D32.
+    termine | []Wochentermin.
+    spuren | []WochenSpur.
+    gewählt | G32.
+    schwebt_termin | G32.
+    fokussiert | Bool.
+    schlicht | Bool.
+    tafel | *Farbtafel.
+    satz | *Schriftsatz.
+    skalierung | D32.
+}
+
+WochenBerechneSpuren || (termine | []Wochentermin; r | Rechteck; start_h | G32; end_h | G32; ziel | []WochenSpur)
+{
+    n | N64 = termine/länge.
+    wenn n > ziel/länge { n = ziel/länge. }
+    raster_x | D32 = r/x + WOCHE_RAND_L.
+    raster_y | D32 = r/y + WOCHE_KOPF_H.
+    raster_b | D32 = Größte(r/breite - WOCHE_RAND_L; 7,0).
+    raster_h | D32 = Größte(r/höhe - WOCHE_KOPF_H; 10,0).
+    tag_b | D32 = raster_b : 7,0.
+    stunden | D32 = Größte(D32(end_h - start_h); 1,0).
+    stunde_h | D32 = raster_h : stunden.
+
+    für i | 0..n
+    {
+        t | Wochentermin = termine[i].
+        sp | G32 = 0.
+        ges | G32 = 1.
+        ## Alle überlappenden Termine desselben Tages zählen
+        für j | 0..n
+        {
+            wenn i == j { weiter. }
+            u | Wochentermin = termine[j].
+            wenn u/tag != t/tag { weiter. }
+            wenn u/anfang < t/ende ∧ t/anfang < u/ende
+            {
+                ges += 1.
+                wenn u/anfang < t/anfang ∨ (u/anfang == t/anfang ∧ j < i) { sp += 1. }
+            }
+        }
+        wenn sp >= ges { sp = ges - 1. }
+        x0 | D32 = raster_x + D32(Klemme(D32(t/tag); 0,0; 6,0)) * tag_b + 2,0.
+        teil_b | D32 = Größte((tag_b - 4,0) : D32(ges); 8,0).
+        y0 | D32 = raster_y + (t/anfang - D32(start_h)) * stunde_h.
+        y1 | D32 = raster_y + (t/ende - D32(start_h)) * stunde_h.
+        h | D32 = Größte(y1 - y0; 14,0).
+        ziel[i] = {
+            /spalte = sp;
+            /spalten = ges;
+            /r = { /x = x0 + D32(sp) * teil_b; /y = y0; /breite = teil_b - 2,0; /höhe = h }
+        }.
+    }
+}
+
+impl Maler für WochenMaler
+{
+    Male || (*ego; z | *Zeichner; r | Rechteck)
+    {
+        t | *Farbtafel = ego/tafel.
+        wenn ¬ego/schlicht
+        {
+            rand | Farbe = t/Farbe(/Rahmen).
+            rb | D32 = 1,0.
+            wenn ego/fokussiert { rand = t/Farbe(/Fokusring). rb = 2,0. }
+            z/RundRechteck(r; 12,0; t/Farbe(/Fläche); rb; rand).
+        }
+        raster_x | D32 = r/x + WOCHE_RAND_L.
+        raster_y | D32 = r/y + WOCHE_KOPF_H.
+        raster_b | D32 = Größte(r/breite - WOCHE_RAND_L; 7,0).
+        raster_h | D32 = Größte(r/höhe - WOCHE_KOPF_H; 10,0).
+        tag_b | D32 = raster_b : 7,0.
+        stunden | G32 = ego/end_stunde - ego/start_stunde.
+        wenn stunden < 1 { stunden = 1. }
+        stunde_h | D32 = raster_h : D32(stunden).
+
+        ## Kopfband mit den 7 Wochentagen
+        montag_tage | G64 = TageSeit1970(ego/montag).
+        ts_kopf | Textstil = { /rolle = /Mittel; /größe = 12,0; /ausrichtung = /Mitte }.
+        für d | 0..7
+        {
+            dx | D32 = raster_x + D32(d) * tag_b.
+            tag_d | Datum = DatumVonTagen(montag_tage + G64(d)).
+            ist_heute | Bool = DatumGültig(ego/heute) ∧ DatumGleich(tag_d; ego/heute).
+            wenn d > 0
+            {
+                z/Linie(dx; r/y; dx; r/y + r/höhe; 1,0; t/Farbe(/RahmenLeise); unwahr).
+            }
+            wt | Text = WochentagKurz(Wochentag(tag_d)).
+            z/Text(ego/satz; wt; { /x = dx; /y = r/y + 4,0; /breite = tag_b; /höhe = 16,0 }; &ts_kopf; t/Farbe(/TextGedämpft)).
+            num_txt | Text = »«.
+            puf | [4]N8 = {}.
+            pl | N64 = 0.
+            wenn tag_d/tag >= 10 { puf[0] = N8(48 + tag_d/tag : 10). puf[1] = N8(48 + tag_d/tag % 10). pl = 2. }
+            sonst { puf[0] = N8(48 + tag_d/tag). pl = 1. }
+            num_txt = { /daten = puf/daten; /länge = pl }.
+            tf | Farbe = t/Farbe(/Vordergrund).
+            wenn ist_heute
+            {
+                z/Kreis(dx + tag_b * 0,5; r/y + 30,0; 11,0; t/Farbe(/Akzent)).
+                tf = t/Farbe(/AkzentVordergrund).
+            }
+            z/Text(ego/satz; num_txt; { /x = dx; /y = r/y + 22,0; /breite = tag_b; /höhe = 18,0 }; &ts_kopf; tf).
+        }
+        z/Linie(r/x; raster_y; r/x + r/breite; raster_y; 1,0; t/Farbe(/Rahmen); unwahr).
+        z/Linie(raster_x; r/y; raster_x; r/y + r/höhe; 1,0; t/Farbe(/RahmenLeise); unwahr).
+
+        ## Stunden-Linien und Beschriftung
+        ts_zeit | Textstil = { /rolle = /Festbreite; /größe = 10,5; /ausrichtung = /Rechts }.
+        für s | 0..=N64(stunden)
+        {
+            y | D32 = raster_y + D32(s) * stunde_h.
+            wenn s > 0 ∧ s < N64(stunden)
+            {
+                z/Linie(raster_x; y; r/x + r/breite; y; 1,0; t/Farbe(/RahmenLeise); unwahr).
+            }
+            wenn s < N64(stunden)
+            {
+                hh | G32 = ego/start_stunde + G32(s).
+                zb | [5]N8 = { N8(48 + (hh : 10) % 10); N8(48 + hh % 10); 58; 48; 48 }.
+                zt | Text = { /daten = zb/daten; /länge = 5 }.
+                z/Text(ego/satz; zt; { /x = r/x + 4,0; /y = y + 2,0; /breite = WOCHE_RAND_L - 10,0; /höhe = 14,0 }; &ts_zeit; t/Farbe(/TextGedämpft)).
+            }
+        }
+
+        ## Termine im beschnittenen Raster
+        mit z/Beschneide({ /x = raster_x; /y = raster_y; /breite = raster_b; /höhe = raster_h })
+        {
+            ts_titel | Textstil = { /rolle = /Mittel; /größe = 11,5; /ellipsis = wahr }.
+            ts_ort | Textstil = { /rolle = /Fließtext; /größe = 10,5; /ellipsis = wahr }.
+            n | N64 = ego/termine/länge.
+            wenn n > ego/spuren/länge { n = ego/spuren/länge. }
+            für i | 0..n
+            {
+                ev | Wochentermin = ego/termine[i].
+                er | Rechteck = ego/spuren[i]/r.
+                ak | Farbe = t/Farbe(FarbtonToken(ev/farbe; /Reihe1)).
+                füll | Farbe = FarbeMischen(t/Farbe(/Fläche); ak; 0,18).
+                rand | Farbe = ak.
+                rb | D32 = 1,0.
+                wenn G32(i) == ego/gewählt { rb = 2,0. füll = FarbeMischen(t/Farbe(/Fläche); ak; 0,28). }
+                sonst wenn G32(i) == ego/schwebt_termin { füll = FarbeMischen(t/Farbe(/Fläche); ak; 0,24). }
+                z/RundRechteck(er; 6,0; füll; rb; rand).
+                z/RundRechteck({ /x = er/x; /y = er/y + 2,0; /breite = 3,0; /höhe = Größte(er/höhe - 4,0; 0,0) }; 1,5; ak).
+                wenn er/breite > 18,0
+                {
+                    z/Text(ego/satz; ev/titel; { /x = er/x + 7,0; /y = er/y + 3,0; /breite = er/breite - 10,0; /höhe = 15,0 }; &ts_titel; t/Farbe(/Vordergrund)).
+                    wenn ev/ort/länge > 0 ∧ er/höhe >= 34,0
+                    {
+                        z/Text(ego/satz; ev/ort; { /x = er/x + 7,0; /y = er/y + 18,0; /breite = er/breite - 10,0; /höhe = 14,0 }; &ts_ort; t/Farbe(/TextSekundär)).
+                    }
+                }
+            }
+            ## Aktuelle Zeitlinie
+            wenn ego/aktuelle_stunde >= D32(ego/start_stunde) ∧ ego/aktuelle_stunde <= D32(ego/end_stunde)
+            {
+                zy | D32 = raster_y + (ego/aktuelle_stunde - D32(ego/start_stunde)) * stunde_h.
+                z/Linie(raster_x; zy; r/x + r/breite; zy; 1,5; t/Farbe(/Akzent)).
+                z/Kreis(raster_x + 4,0; zy; 3,5; t/Farbe(/Akzent)).
+            }
+        }
+    }
+}
+
+## ---------------------------------------------------------------------------
+## 3. Monatskalender
+## ---------------------------------------------------------------------------
+
+##* Ein Termin im Monatskalender (`bis` mit Jahr 0 heißt eintägig wie `von`)
+Monatstermin || schablone
+{
+    titel | Text.
+    von | Datum.
+    bis | Datum.
+    ##* Uhrzeit in Stunden (nur wenn `¬ganztägig`), z. B. 9,5 für 09:30
+    stunde | D32.
+    ganztägig | Bool.
+    farbe | Farbton.
+}
+
+MonatskalenderStil || schablone
+{
+    gewählt | Option[*Datum].
+    heute | Datum.
+    ##* Erster Spaltentag: 0 Montag (Standard) bis 6 Sonntag
+    erster_wochentag | G32.
+    zellhöhe | D32 = 96,0.
+    breite | Maß.
+    schlicht | Bool.
+}
+
+MonatsErgebnis || schablone
+{
+    ##* Nummer des geklickten Termins oder -1
+    termin | G32 = -1.
+    ##* Ein Tag wurde doppelt geklickt oder mit Eingabe aktiviert
+    tag_aktiviert | Bool.
+    tag | Datum.
+}
+
+MonatsZustand || schablone
+{
+    gewählt | Datum.
+    mehr_offen | Bool.
+    mehr_tag | Datum.
+    mehr_anker | Rechteck.
+}
+
+MonatsIstMehrtägig || (t | Monatstermin) -> Bool
+{
+    wenn t/ganztägig { ergo wahr. }
+    wenn DatumGültig(t/bis) ∧ TageSeit1970(t/bis) > TageSeit1970(t/von) { ergo wahr. }
+    ergo unwahr.
+}
+
+MonatsEndeTag || (t | Monatstermin) -> G64
+{
+    a | G64 = TageSeit1970(t/von).
+    wenn DatumGültig(t/bis)
+    {
+        b | G64 = TageSeit1970(t/bis).
+        wenn b > a { ergo b. }
+    }
+    ergo a.
+}
+
+## ---------------------------------------------------------------------------
+## 4. Gantt-Diagramm
+## ---------------------------------------------------------------------------
+
+GANTT_KOPF_H  || 44,0.
+GANTT_ZEILE_H || 36,0.
+
+GanttZustand || variante(N8)
+{
+    ##* Fertig ab Fortschritt 1, Aktiv ab Fortschritt > 0 oder anfang <= heute, sonst Geplant
+    Auto.
+    Geplant.
+    Aktiv.
+    Fertig.
+}
+
+GanttAufgabe || schablone
+{
+    name | Text.
+    zuständig | Text.
+    ##* Start- und Endtag relativ zu `start` (0-basiert, einschließlich)
+    anfang | G32.
+    ende | G32.
+    fortschritt | D32.
+    farbe | Farbton.
+    ##* Index einer Vorgänger-Aufgabe oder -1
+    abhängig_von | G32 = -1.
+    meilenstein | Bool.
+    zustand | GanttZustand.
+}
+
+GanttStil || schablone
+{
+    ##* Heute-Tag als Versatz ab `start` (negativ: keine Linie)
+    heute | G32 = -1.
+    breite | Maß.
+    höhe | Maß.
+    listenbreite | D32 = 180,0.
+    tagbreite | D32 = 28,0.
+    schreibgeschützt | Bool.
+    schlicht | Bool.
+}
+
+GanttIntern || schablone
+{
+    gewählt | G32 = -1.
+    versatz_x | D32.
+    ## Ziehen: 0 keins, 1 Balken verschieben, 2 linke Kante, 3 rechte Kante, 4 Zeitachse schieben
+    zieh_modus | G32.
+    zieh_aufgabe | G32 = -1.
+    zieh_start_x | D32.
+    zieh_alt_anfang, zieh_alt_ende | G32.
+    zieh_alt_versatz | D32.
+    zieh_bewegt | Bool.
+    letzte_anzahl | N64.
+    letzte_gesperrt | Bool.
+}
+
+GanttEffektiverZustand || (a | GanttAufgabe; heute | G32) -> GanttZustand
+{
+    wenn a/zustand != /Auto { ergo a/zustand. }
+    wenn a/fortschritt >= 0,999 { ergo /Fertig. }
+    wenn a/fortschritt > 0,0 { ergo /Aktiv. }
+    wenn heute >= 0 ∧ a/anfang > heute { ergo /Geplant. }
+    ergo /Aktiv.
+}
+
+GanttBalkenRechteck || (a | GanttAufgabe; zeile | N64; zeit_x | D32; zeit_y | D32; versatz_x | D32; tag_b | D32) -> Rechteck
+{
+    y | D32 = zeit_y + D32(zeile) * GANTT_ZEILE_H + 7,0.
+    x0 | D32 = zeit_x - versatz_x + D32(a/anfang) * tag_b.
+    wenn a/meilenstein
+    {
+        ergo { /x = x0 + tag_b * 0,5 - 9,0; /y = y + 2,0; /breite = 18,0; /höhe = 18,0 }.
+    }
+    dauer | G32 = a/ende - a/anfang + 1.
+    wenn dauer < 1 { dauer = 1. }
+    ergo { /x = x0 + 1,0; /y = y; /breite = Größte(D32(dauer) * tag_b - 2,0; 10,0); /höhe = GANTT_ZEILE_H - 14,0 }.
+}
+
+GanttMaler || schablone
+{
+    aufgaben | []GanttAufgabe.
+    start | Datum.
+    tage | G32.
+    heute | G32.
+    listenbreite | D32.
+    tagbreite | D32.
+    versatz_x | D32.
+    gewählt | G32.
+    schwebt | G32.
+    fokussiert | Bool.
+    schlicht | Bool.
+    tafel | *Farbtafel.
+    satz | *Schriftsatz.
+    skalierung | D32.
+}
+
+impl Maler für GanttMaler
+{
+    Male || (*ego; z | *Zeichner; r | Rechteck)
+    {
+        t | *Farbtafel = ego/tafel.
+        wenn ¬ego/schlicht
+        {
+            rand | Farbe = t/Farbe(/Rahmen).
+            rb | D32 = 1,0.
+            wenn ego/fokussiert { rand = t/Farbe(/Fokusring). rb = 2,0. }
+            z/RundRechteck(r; 12,0; t/Farbe(/Fläche); rb; rand).
+        }
+        lb | D32 = Kleinste(ego/listenbreite; r/breite * 0,45).
+        zeit_x | D32 = r/x + lb.
+        zeit_b | D32 = Größte(r/breite - lb; 10,0).
+        zeit_y | D32 = r/y + GANTT_KOPF_H.
+        zeit_h | D32 = Größte(r/höhe - GANTT_KOPF_H; 10,0).
+
+        ## Kopfband und Trennlinien
+        z/Rechteck({ /x = r/x; /y = r/y; /breite = r/breite; /höhe = GANTT_KOPF_H }; t/Farbe(/FlächeGedämpft)).
+        z/Linie(r/x; zeit_y; r/x + r/breite; zeit_y; 1,0; t/Farbe(/Rahmen); unwahr).
+        z/Linie(zeit_x; r/y; zeit_x; r/y + r/höhe; 1,0; t/Farbe(/Rahmen); unwahr).
+
+        ts_kopf | Textstil = { /rolle = /Mittel; /größe = 12,0; /ellipsis = wahr }.
+        z/Text(ego/satz; »Aufgabe«; { /x = r/x + 12,0; /y = r/y + 14,0; /breite = lb - 20,0; /höhe = 18,0 }; &ts_kopf; t/Farbe(/TextSekundär)).
+
+        ## Aufgabenliste links
+        ts_name | Textstil = { /rolle = /Mittel; /größe = 12,0; /ellipsis = wahr }.
+        ts_sub  | Textstil = { /rolle = /Fließtext; /größe = 10,5; /ellipsis = wahr }.
+        mit z/Beschneide({ /x = r/x; /y = zeit_y; /breite = lb; /höhe = zeit_h })
+        {
+            für i | 0..ego/aufgaben/länge
+            {
+                ry | D32 = zeit_y + D32(i) * GANTT_ZEILE_H.
+                wenn ry > r/y + r/höhe { raus. }
+                wenn G32(i) == ego/gewählt
+                {
+                    z/Rechteck({ /x = r/x; /y = ry; /breite = lb; /höhe = GANTT_ZEILE_H }; t/Farbe(/AkzentLeise)).
+                }
+                z/Linie(r/x; ry + GANTT_ZEILE_H; r/x + lb; ry + GANTT_ZEILE_H; 1,0; t/Farbe(/RahmenLeise); unwahr).
+                a | GanttAufgabe = ego/aufgaben[i].
+                wenn a/zuständig/länge > 0
+                {
+                    z/Text(ego/satz; a/name; { /x = r/x + 12,0; /y = ry + 4,0; /breite = lb - 20,0; /höhe = 15,0 }; &ts_name; t/Farbe(/Vordergrund)).
+                    z/Text(ego/satz; a/zuständig; { /x = r/x + 12,0; /y = ry + 19,0; /breite = lb - 20,0; /höhe = 13,0 }; &ts_sub; t/Farbe(/TextGedämpft)).
+                }
+                sonst
+                {
+                    z/Text(ego/satz; a/name; { /x = r/x + 12,0; /y = ry + 10,0; /breite = lb - 20,0; /höhe = 16,0 }; &ts_name; t/Farbe(/Vordergrund)).
+                }
+            }
+        }
+
+        ## Zeitachse rechts (Kopf + Raster + Abhängigkeiten + Balken + Heute-Linie)
+        start_tage | G64 = TageSeit1970(ego/start).
+        ts_tag | Textstil = { /rolle = /Festbreite; /größe = 10,5; /ausrichtung = /Mitte }.
+        ts_monat | Textstil = { /rolle = /Mittel; /größe = 11,0 }.
+        mit z/Beschneide({ /x = zeit_x; /y = r/y; /breite = zeit_b; /höhe = r/höhe })
+        {
+            ## Tage, Wochenenden und Monatsköpfe
+            letzter_monat | G32 = -1.
+            für d | 0..N64(ego/tage)
+            {
+                dx | D32 = zeit_x - ego/versatz_x + D32(d) * ego/tagbreite.
+                wenn dx + ego/tagbreite < zeit_x { weiter. }
+                wenn dx > zeit_x + zeit_b { raus. }
+                dt | Datum = DatumVonTagen(start_tage + G64(d)).
+                wt | G32 = Wochentag(dt).
+                wenn wt >= 5
+                {
+                    z/Rechteck({ /x = dx; /y = zeit_y; /breite = ego/tagbreite; /höhe = zeit_h }; MitAlpha(t/Farbe(/FlächeGedämpft); 0,7)).
+                }
+                z/Linie(dx; zeit_y; dx; zeit_y + zeit_h; 1,0; t/Farbe(/RahmenLeise); unwahr).
+                wenn dt/monat != letzter_monat
+                {
+                    letzter_monat = dt/monat.
+                    z/Text(ego/satz; MonatsName(dt/monat); { /x = dx + 4,0; /y = r/y + 4,0; /breite = 90,0; /höhe = 15,0 }; &ts_monat; t/Farbe(/TextSekundär)).
+                }
+                puf | [3]N8 = {}.
+                pl | N64 = 0.
+                wenn dt/tag >= 10 { puf[0] = N8(48 + dt/tag : 10). puf[1] = N8(48 + dt/tag % 10). pl = 2. }
+                sonst { puf[0] = N8(48 + dt/tag). pl = 1. }
+                num | Text = { /daten = puf/daten; /länge = pl }.
+                tf | Farbe = t/Farbe(/TextGedämpft).
+                wenn G32(d) == ego/heute
+                {
+                    z/RundRechteck({ /x = dx + 2,0; /y = r/y + 22,0; /breite = ego/tagbreite - 4,0; /höhe = 18,0 }; 5,0; t/Farbe(/Akzent)).
+                    tf = t/Farbe(/AkzentVordergrund).
+                }
+                z/Text(ego/satz; num; { /x = dx; /y = r/y + 24,0; /breite = ego/tagbreite; /höhe = 15,0 }; &ts_tag; tf).
+            }
+
+            ## Zeilentrennlinien
+            für i | 0..ego/aufgaben/länge
+            {
+                ry | D32 = zeit_y + D32(i) * GANTT_ZEILE_H + GANTT_ZEILE_H.
+                z/Linie(zeit_x; ry; zeit_x + zeit_b; ry; 1,0; t/Farbe(/RahmenLeise); unwahr).
+            }
+
+            ## Abhängigkeits-Pfeile hinter den Balken
+            pfeil_f | Farbe = t/Farbe(/TextGedämpft).
+            für i | 0..ego/aufgaben/länge
+            {
+                a | GanttAufgabe = ego/aufgaben[i].
+                wenn a/abhängig_von < 0 ∨ N64(a/abhängig_von) >= ego/aufgaben/länge ∨ N64(a/abhängig_von) == i { weiter. }
+                vor | GanttAufgabe = ego/aufgaben[N64(a/abhängig_von)].
+                rv | Rechteck = GanttBalkenRechteck(vor; N64(a/abhängig_von); zeit_x; zeit_y; ego/versatz_x; ego/tagbreite).
+                rn | Rechteck = GanttBalkenRechteck(a; i; zeit_x; zeit_y; ego/versatz_x; ego/tagbreite).
+                x0 | D32 = rv/x + rv/breite.
+                y0 | D32 = rv/y + rv/höhe * 0,5.
+                x3 | D32 = rn/x.
+                y3 | D32 = rn/y + rn/höhe * 0,5.
+                wenn x3 >= x0 + 8,0
+                {
+                    span | D32 = (x3 - x0) * 0,5.
+                    ZeichneBezier(z; x0; y0; x0 + span; y0; x3 - span; y3; x3; y3; 1,5; pfeil_f; 12).
+                }
+                sonst
+                {
+                    ## Nachfolger beginnt vor dem Ende des Vorgängers: sanfte Schleife
+                    mid_y | D32 = (y0 + y3) * 0,5.
+                    z/Linie(x0; y0; x0 + 8,0; y0; 1,5; pfeil_f).
+                    z/Linie(x0 + 8,0; y0; x0 + 8,0; mid_y; 1,5; pfeil_f).
+                    z/Linie(x0 + 8,0; mid_y; x3 - 8,0; mid_y; 1,5; pfeil_f).
+                    z/Linie(x3 - 8,0; mid_y; x3 - 8,0; y3; 1,5; pfeil_f).
+                    z/Linie(x3 - 8,0; y3; x3; y3; 1,5; pfeil_f).
+                }
+                ZeichnePfeilRechts(z; x3; y3; 5,0; pfeil_f).
+            }
+
+            ## Balken und Meilensteine
+            ts_bar | Textstil = { /rolle = /Mittel; /größe = 11,0; /ellipsis = wahr }.
+            für i | 0..ego/aufgaben/länge
+            {
+                a | GanttAufgabe = ego/aufgaben[i].
+                br | Rechteck = GanttBalkenRechteck(a; i; zeit_x; zeit_y; ego/versatz_x; ego/tagbreite).
+                st | GanttZustand = GanttEffektiverZustand(a; ego/heute).
+                grund | Farbe = t/Farbe(/Reihe1).
+                wenn st == /Fertig { grund = t/Farbe(/Erfolg). }
+                sonst wenn st == /Geplant { grund = t/Farbe(/TextGedämpft). }
+                wenn a/farbe != /Standard { grund = t/Farbe(FarbtonToken(a/farbe)). }
+                wenn a/meilenstein
+                {
+                    mx | D32 = br/x + br/breite * 0,5.
+                    my | D32 = br/y + br/höhe * 0,5.
+                    dicke | D32 = 2,0.
+                    wenn G32(i) == ego/gewählt { dicke = 3,0. }
+                    ZeichneRaute(z; mx; my; 8,0; dicke; grund).
+                    z/Text(ego/satz; a/name; { /x = mx + 13,0; /y = my - 7,0; /breite = 140,0; /höhe = 15,0 }; &ts_bar; t/Farbe(/Vordergrund)).
+                }
+                sonst
+                {
+                    füll | Farbe = FarbeMischen(t/Farbe(/Fläche); grund; 0,25).
+                    rand | Farbe = grund.
+                    rb | D32 = 1,0.
+                    wenn st == /Geplant { füll = t/Farbe(/FlächeGedämpft). rand = t/Farbe(/RahmenStark). }
+                    wenn G32(i) == ego/gewählt { rb = 2,0. }
+                    z/RundRechteck(br; 6,0; füll; rb; rand).
+                    fort | D32 = Klemme(a/fortschritt; 0,0; 1,0).
+                    wenn fort > 0,0
+                    {
+                        z/RundRechteck({ /x = br/x; /y = br/y; /breite = br/breite * fort; /höhe = br/höhe }; 6,0; MitAlpha(grund; 0,72)).
+                    }
+                    wenn br/breite > 36,0
+                    {
+                        z/Text(ego/satz; a/name; { /x = br/x + 7,0; /y = br/y + 4,0; /breite = br/breite - 14,0; /höhe = 14,0 }; &ts_bar; t/Farbe(/Vordergrund)).
+                    }
+                }
+            }
+
+            ## Heute-Linie über allen Zeilen
+            wenn ego/heute >= 0 ∧ ego/heute < ego/tage
+            {
+                hx | D32 = zeit_x - ego/versatz_x + (D32(ego/heute) + 0,5) * ego/tagbreite.
+                z/Linie(hx; zeit_y; hx; zeit_y + zeit_h; 1,5; t/Farbe(/Akzent)).
+            }
+        }
+    }
+}
+
+## ---------------------------------------------------------------------------
+## Öffentliche Methoden an `Wieland`
+## ---------------------------------------------------------------------------
+
+impl Wieland
+{
+    ##* Öffnet eine Kanban-Tafel: Spalten über `k/Spalte(…)`, Karten über `sp/Karte(id)`.
+    ##* Abgeschlossene Bewegungen stehen direkt in `k/verschoben` und `k/zug`.
+    Kanban || (*ego; beschriftung | Text; stil | KanbanStil = {}) -> KanbanRahmen
+    {
+        id | Kennung = ego/Kennung(beschriftung).
+        z | *KanbanZustand = Zustand(ego; KanbanZustand; id).
+        z/spalten_jetzt_n = 0.
+        z/karten_jetzt_n = 0.
+
+        verschoben | Bool = unwahr.
+        zug | KanbanZug = {}.
+
+        ## Laufende Kartenbewegung prüfen (Maus oder Tastatur)
+        wenn z/zieht
+        {
+            wenn ego/NimmTaste(/Escape)
+            {
+                z/zieht = unwahr.
+                z/zieh_aktiv = unwahr.
+                z/tastatur_zieht = unwahr.
+            }
+            sonst wenn z/tastatur_zieht
+            {
+                wenn ego/NimmTaste(/Links) ∧ z/ziel_spalte > 0
+                {
+                    z/ziel_spalte -= 1.
+                    max_s | G32 = z/spalten_vorher[N64(z/ziel_spalte)]/karten_anzahl.
+                    wenn z/ziel_spalte == z/zieh_von_spalte ∧ max_s > 0 { max_s -= 1. }
+                    wenn z/ziel_stelle > max_s { z/ziel_stelle = max_s. }
+                }
+                sonst wenn ego/NimmTaste(/Rechts) ∧ z/ziel_spalte + 1 < z/spalten_vorher_n
+                {
+                    z/ziel_spalte += 1.
+                    max_s | G32 = z/spalten_vorher[N64(z/ziel_spalte)]/karten_anzahl.
+                    wenn z/ziel_spalte == z/zieh_von_spalte ∧ max_s > 0 { max_s -= 1. }
+                    wenn z/ziel_stelle > max_s { z/ziel_stelle = max_s. }
+                }
+                sonst wenn ego/NimmTaste(/Hoch) ∧ z/ziel_stelle > 0
+                {
+                    z/ziel_stelle -= 1.
+                }
+                sonst wenn ego/NimmTaste(/Runter)
+                {
+                    max_s | G32 = z/spalten_vorher[N64(z/ziel_spalte)]/karten_anzahl.
+                    wenn z/ziel_spalte == z/zieh_von_spalte ∧ max_s > 0 { max_s -= 1. }
+                    wenn z/ziel_stelle < max_s { z/ziel_stelle += 1. }
+                }
+                sonst wenn ego/NimmTaste(/Eingabe)
+                {
+                    wenn z/ziel_spalte >= 0 ∧ (z/ziel_spalte != z/zieh_von_spalte ∨ z/ziel_stelle != z/zieh_von_stelle)
+                    {
+                        verschoben = wahr.
+                        zug = { /karte = z/zieh_karte; /von_spalte = z/zieh_von_spalte; /nach_spalte = z/ziel_spalte; /nach_stelle = z/ziel_stelle }.
+                    }
+                    z/zieht = unwahr.
+                    z/zieh_aktiv = unwahr.
+                    z/tastatur_zieht = unwahr.
+                }
+                KanbanLinieFürStelle(z).
+            }
+            sonst wenn ego/eingabe/halte_links
+            {
+                dx | D32 = Abs(ego/MausX() - z/zieh_start_x).
+                dy | D32 = Abs(ego/MausY() - z/zieh_start_y).
+                wenn ¬z/zieh_aktiv ∧ (dx >= 5,0 ∨ dy >= 5,0) { z/zieh_aktiv = wahr. }
+                wenn z/zieh_aktiv { KanbanZielBerechnen(z; ego/MausX(); ego/MausY()). }
+            }
+            sonst
+            {
+                wenn z/zieh_aktiv ∧ z/ziel_spalte >= 0 ∧ (z/ziel_spalte != z/zieh_von_spalte ∨ z/ziel_stelle != z/zieh_von_stelle)
+                {
+                    verschoben = wahr.
+                    zug = { /karte = z/zieh_karte; /von_spalte = z/zieh_von_spalte; /nach_spalte = z/ziel_spalte; /nach_stelle = z/ziel_stelle }.
+                }
+                z/zieht = unwahr.
+                z/zieh_aktiv = unwahr.
+            }
+        }
+
+        b | Maß = stil/breite.
+        wenn MaßArt(b) == 0 { b = /Füllen. }
+        h | Maß = stil/höhe.
+        wenn MaßArt(h) == 0 { h = /Füllen. }
+
+        ego/anordnung/Öffne({
+            /art = /Zeile;
+            /breite = b;
+            /höhe = h;
+            /abstand = 12,0;
+            /quer = /Dehnen;
+            /beschneiden = wahr;
+            /kennung = id
+        }).
+        ergo { /ui = ego; /basis = id; /zustand = z; /spaltenbreite = stil/spaltenbreite; /spalte_nr = 0; /verschoben = verschoben; /zug = zug }.
+    }
+
+    ##* Wochenkalender mit 7 Tagen; liefert den Index eines geklickten/aktivierten Termins oder -1.
+    ##* Termine lassen sich verschieben (15-Min-Raster) und am unteren Rand dehnen; die neuen Zeiten stehen direkt in `termine`.
+    Wochenkalender || (*ego; beschriftung | Text; montag | Datum; termine | []Wochentermin; stil | WochenkalenderStil = {}) -> G32
+    {
+        id | Kennung = ego/Kennung(beschriftung).
+        z | *WochenZustand = Zustand(ego; WochenZustand; id).
+        start_h | G32 = stil/start_stunde.
+        end_h | G32 = stil/end_stunde.
+        wenn end_h <= start_h { end_h = start_h + 10. }
+
+        ## Ziehen beenden, wenn Liste schrumpft oder Schreibschutz wechselt
+        wenn termine/länge < z/letzte_anzahl ∨ stil/schreibgeschützt != z/letzte_gesperrt
+        {
+            z/zieh_modus = 0.
+            z/zieh_termin = -1.
+        }
+        z/letzte_anzahl = termine/länge.
+        z/letzte_gesperrt = stil/schreibgeschützt.
+        wenn z/gewählt >= G32(termine/länge) { z/gewählt = -1. }
+
+        ## Spuren in der Einzelbild-Arena aus dem Rechteck des vorigen Einzelbilds berechnen
+        n | N64 = termine/länge.
+        wenn n > WOCHE_MAX_TERMINE { n = WOCHE_MAX_TERMINE. }
+        spuren | []WochenSpur = {}.
+        wenn n > 0
+        {
+            bl; f |= FeldAnfordern(WochenSpur; n; &ego/arena).
+            wenn f == /KeinFehler { spuren = bl. }
+        }
+        vor | Rechteck = { /breite = 560,0; /höhe = 440,0 }.
+        hat_vor | Bool = unwahr.
+        weiche ego/Vorbild(id)
+        {
+            /Etwas(vr) => { vor = vr. hat_vor = wahr. }
+            /Nichts => {}
+        }
+        wenn spuren/länge > 0 { WochenBerechneSpuren(termine; vor; start_h; end_h; spuren). }
+
+        inter | Interaktion = ego/Interagiere(id).
+        mx | D32 = ego/MausX().
+        my | D32 = ego/MausY().
+        schwebt_t | G32 = -1.
+        über_kante | Bool = unwahr.
+        wenn hat_vor ∧ inter/schwebt
+        {
+            i | N64 = spuren/länge.
+            solange i > 0
+            {
+                i -= 1.
+                er | Rechteck = spuren[i]/r.
+                wenn er/Enthält(mx; my)
+                {
+                    schwebt_t = G32(i).
+                    wenn ¬stil/schreibgeschützt ∧ my >= er/y + er/höhe - 7,0 { über_kante = wahr. }
+                    raus.
+                }
+            }
+            wenn über_kante { ego/SetzeZeiger(/Senkrecht). }
+            sonst wenn schwebt_t >= 0 { ego/SetzeZeiger(/Hand). }
+        }
+
+        aktiviert | G32 = -1.
+        ## Druck auf einen Termin
+        wenn inter/gedrückt ∧ ego/eingabe/drücke_links > 0 ∧ schwebt_t >= 0
+        {
+            z/gewählt = schwebt_t.
+            z/zieh_termin = schwebt_t.
+            z/zieh_start_x = mx.
+            z/zieh_start_y = my.
+            z/zieh_alt_tag = termine[N64(schwebt_t)]/tag.
+            z/zieh_alt_anfang = termine[N64(schwebt_t)]/anfang.
+            z/zieh_alt_ende = termine[N64(schwebt_t)]/ende.
+            z/zieh_bewegt = unwahr.
+            wenn stil/schreibgeschützt { z/zieh_modus = 0. }
+            sonst wenn über_kante { z/zieh_modus = 2. }
+            sonst { z/zieh_modus = 1. }
+        }
+        ## Ziehen oder Loslassen
+        wenn z/zieh_termin >= 0 ∧ N64(z/zieh_termin) < termine/länge
+        {
+            wenn ego/eingabe/halte_links
+            {
+                wenn z/zieh_modus > 0 ∧ (Abs(mx - z/zieh_start_x) >= ZIEH_SCHWELLE ∨ Abs(my - z/zieh_start_y) >= ZIEH_SCHWELLE)
+                {
+                    z/zieh_bewegt = wahr.
+                }
+                wenn z/zieh_bewegt ∧ hat_vor
+                {
+                    tag_b | D32 = Größte(vor/breite - WOCHE_RAND_L; 7,0) : 7,0.
+                    stunde_h | D32 = Größte(vor/höhe - WOCHE_KOPF_H; 10,0) : D32(end_h - start_h).
+                    ev | *Wochentermin = &termine[N64(z/zieh_termin)].
+                    dy_h | D32 = (my - z/zieh_start_y) : stunde_h.
+                    viertel | D32 = Boden(dy_h * 4,0 + 0,5) * 0,25.
+                    wenn z/zieh_modus == 1
+                    {
+                        dauer | D32 = z/zieh_alt_ende - z/zieh_alt_anfang.
+                        dtag | G32 = G32(Boden((mx - z/zieh_start_x) : tag_b + 0,5)).
+                        nt | G32 = z/zieh_alt_tag + dtag.
+                        wenn nt < 0 { nt = 0. }
+                        wenn nt > 6 { nt = 6. }
+                        na | D32 = Klemme(z/zieh_alt_anfang + viertel; D32(start_h); D32(end_h) - dauer).
+                        ev/tag = nt.
+                        ev/anfang = na.
+                        ev/ende = na + dauer.
+                    }
+                    sonst wenn z/zieh_modus == 2
+                    {
+                        ego/SetzeZeiger(/Senkrecht).
+                        ne | D32 = Klemme(z/zieh_alt_ende + viertel; ev/anfang + 0,25; D32(end_h)).
+                        ev/ende = ne.
+                    }
+                    WochenBerechneSpuren(termine; vor; start_h; end_h; spuren).
+                }
+            }
+            sonst
+            {
+                wenn ¬z/zieh_bewegt ∧ schwebt_t == z/zieh_termin
+                {
+                    aktiviert = z/zieh_termin.
+                }
+                z/zieh_modus = 0.
+                z/zieh_termin = -1.
+                z/zieh_bewegt = unwahr.
+            }
+        }
+        sonst wenn inter/geklickt ∧ schwebt_t >= 0
+        {
+            z/gewählt = schwebt_t.
+            aktiviert = schwebt_t.
+        }
+
+        ## Tastatur auf dem fokussierten Wochenkalender
+        wenn inter/fokussiert ∧ termine/länge > 0
+        {
+            wenn z/gewählt < 0 { z/gewählt = 0. }
+            ev | *Wochentermin = &termine[N64(z/gewählt)].
+            wenn ego/NimmTaste(/Eingabe) ∨ ego/NimmTaste(/Leertaste)
+            {
+                aktiviert = z/gewählt.
+            }
+            sonst wenn ¬stil/schreibgeschützt
+            {
+                wenn ego/NimmKürzel({ /taste = /Hoch; /umschalt = wahr })
+                {
+                    ev/ende = Größte(ev/ende - 0,25; ev/anfang + 0,25).
+                }
+                sonst wenn ego/NimmKürzel({ /taste = /Runter; /umschalt = wahr })
+                {
+                    ev/ende = Kleinste(ev/ende + 0,25; D32(end_h)).
+                }
+                sonst wenn ego/NimmTaste(/Hoch)
+                {
+                    d | D32 = ev/ende - ev/anfang.
+                    na | D32 = Größte(ev/anfang - 0,25; D32(start_h)).
+                    ev/anfang = na.
+                    ev/ende = na + d.
+                }
+                sonst wenn ego/NimmTaste(/Runter)
+                {
+                    d | D32 = ev/ende - ev/anfang.
+                    na | D32 = Kleinste(ev/anfang + 0,25; D32(end_h) - d).
+                    ev/anfang = na.
+                    ev/ende = na + d.
+                }
+                sonst wenn ego/NimmTaste(/Links) ∧ ev/tag > 0
+                {
+                    ev/tag -= 1.
+                }
+                sonst wenn ego/NimmTaste(/Rechts) ∧ ev/tag < 6
+                {
+                    ev/tag += 1.
+                }
+                WochenBerechneSpuren(termine; vor; start_h; end_h; spuren).
+            }
+        }
+
+        ## Termine kopieren in die Einzelbild-Arena, falls das Programm sie nach dem Aufruf ändert
+        m | *WochenMaler = Bilddaten(ego; WochenMaler; {
+            /montag = montag;
+            /heute = stil/heute;
+            /start_stunde = start_h;
+            /end_stunde = end_h;
+            /aktuelle_stunde = stil/aktuelle_stunde;
+            /termine = termine;
+            /spuren = spuren;
+            /gewählt = z/gewählt;
+            /schwebt_termin = schwebt_t;
+            /fokussiert = inter/fokus_sichtbar;
+            /schlicht = stil/schlicht;
+            /tafel = &ego/palette/aktuell;
+            /satz = ego/Schriften();
+            /skalierung = ego/skalierung
+        }).
+        mdyn | *dyn Maler = m.
+        b | Maß = stil/breite.
+        wenn MaßArt(b) == 0 { b = /Füllen. }
+        h | Maß = stil/höhe.
+        wenn MaßArt(h) == 0 { h = /Punkt(440,0). }
+        ego/Blatt({
+            /kennung = id;
+            /interaktiv = wahr;
+            /fokussierbar = wahr;
+            /breite = b;
+            /höhe = h;
+            /maler = /Etwas(mdyn)
+        }).
+        ergo aktiviert.
+    }
+
+    ##* Monatskalender mit Kopf (Monatswechsel, Heute), mehrtägigen Balken, zeitgesteuerten Terminen, `+N weitere`-Überlauf
+    ##* und kompakter Punktansicht auf schmalen Flächen (< 520 Punkte).
+    Monatskalender || (*ego; beschriftung | Text; monat | *Datum; termine | []Monatstermin; stil | MonatskalenderStil = {}) -> MonatsErgebnis
+    {
+        id | Kennung = ego/Kennung(beschriftung).
+        z | *MonatsZustand = Zustand(ego; MonatsZustand; id).
+        erg | MonatsErgebnis = { /termin = -1 }.
+
+        wenn ¬DatumGültig(*monat)
+        {
+            wenn DatumGültig(stil/heute) { *monat = { /jahr = stil/heute/jahr; /monat = stil/heute/monat; /tag = 1 }. }
+            sonst { *monat = { /jahr = 2026; /monat = 1; /tag = 1 }. }
+        }
+        ## Ausgewählten Tag synchronisieren
+        weiche stil/gewählt
+        {
+            /Etwas(gz) =>
+            {
+                wenn DatumGültig(*gz) { z/gewählt = *gz. }
+            }
+            /Nichts => {}
+        }
+        wenn ¬DatumGültig(z/gewählt)
+        {
+            wenn DatumGültig(stil/heute) { z/gewählt = stil/heute. }
+            sonst { z/gewählt = { /jahr = monat/jahr; /monat = monat/monat; /tag = 1 }. }
+        }
+
+        ## Tastaturnavigation am Raster
+        raster_id | Kennung = ego/KennungAus(id; »raster«).
+        ri | Interaktion = ego/Interagiere(raster_id).
+        wenn ri/fokussiert
+        {
+            d_tage | G64 = TageSeit1970(z/gewählt).
+            bewegt | Bool = unwahr.
+            wenn ego/NimmTaste(/Links) { d_tage -= 1. bewegt = wahr. }
+            sonst wenn ego/NimmTaste(/Rechts) { d_tage += 1. bewegt = wahr. }
+            sonst wenn ego/NimmTaste(/Hoch) { d_tage -= 7. bewegt = wahr. }
+            sonst wenn ego/NimmTaste(/Runter) { d_tage += 7. bewegt = wahr. }
+            sonst wenn ego/NimmTaste(/BildAuf)
+            {
+                *monat = DatumPlusMonate(*monat; -1).
+                z/gewählt = { /jahr = monat/jahr; /monat = monat/monat; /tag = 1 }.
+                erg/tag = z/gewählt.
+            }
+            sonst wenn ego/NimmTaste(/BildAb)
+            {
+                *monat = DatumPlusMonate(*monat; 1).
+                z/gewählt = { /jahr = monat/jahr; /monat = monat/monat; /tag = 1 }.
+                erg/tag = z/gewählt.
+            }
+            sonst wenn ego/NimmTaste(/Pos1) ∧ DatumGültig(stil/heute)
+            {
+                z/gewählt = stil/heute.
+                *monat = { /jahr = stil/heute/jahr; /monat = stil/heute/monat; /tag = 1 }.
+                erg/tag = z/gewählt.
+            }
+            sonst wenn ego/NimmTaste(/Eingabe)
+            {
+                erg/tag_aktiviert = wahr.
+                erg/tag = z/gewählt.
+            }
+            sonst wenn ego/NimmTaste(/Leertaste)
+            {
+                erg/tag = z/gewählt.
+            }
+            wenn bewegt
+            {
+                z/gewählt = DatumVonTagen(d_tage).
+                *monat = { /jahr = z/gewählt/jahr; /monat = z/gewählt/monat; /tag = 1 }.
+                erg/tag = z/gewählt.
+            }
+        }
+
+        schmal | Bool = unwahr.
+        weiche ego/Vorbild(id)
+        {
+            /Etwas(vr) => { wenn vr/breite > 0,0 ∧ vr/breite < 520,0 { schmal = wahr. } }
+            /Nichts => {}
+        }
+
+        b | Maß = stil/breite.
+        wenn MaßArt(b) == 0 { b = /Füllen. }
+        dekor | Dekor = {}.
+        wenn ¬stil/schlicht
+        {
+            dekor = { /füllung = ego/palette/Farbe(/Fläche); /rand_farbe = ego/palette/Farbe(/Rahmen); /rand_breite = 1,0; /radius = 12,0 }.
+        }
+
+        mit ego/Spalte({ /breite = b; /innenabstand = 12,0; /abstand = 8,0; /kennung = id; /dekor = dekor })
+        {
+            ## Kopfzeile: Monatsname + Jahr, Heute, Zurück, Vor
+            mit ego/Zeile({ /breite = /Füllen; /abstand = 6,0; /quer = /Mitte })
+            {
+                titel | Text = TextFormat(ego; »{} {}«; MonatsName(monat/monat); monat/jahr).
+                ego/Textblatt(titel; { /rolle = /Anzeige; /größe = 16,0 }; ego/palette/Farbe(/Vordergrund); { /breite = /Füllen }).
+                wenn DatumGültig(stil/heute)
+                {
+                    wenn ego/Knopf(»Heute##mh«; { /größe = /Klein })
+                    {
+                        *monat = { /jahr = stil/heute/jahr; /monat = stil/heute/monat; /tag = 1 }.
+                        z/gewählt = stil/heute.
+                    }
+                }
+                wenn ego/Symbolknopf(»Vorheriger Monat##mv«; /WinkelLinks; { /größe = /Klein })
+                {
+                    *monat = DatumPlusMonate(*monat; -1).
+                }
+                wenn ego/Symbolknopf(»Nächster Monat##mn«; /WinkelRechts; { /größe = /Klein })
+                {
+                    *monat = DatumPlusMonate(*monat; 1).
+                }
+            }
+
+            ## Wochentags-Köpfe
+            erster_wt | G32 = stil/erster_wochentag % 7.
+            wenn erster_wt < 0 { erster_wt += 7. }
+            mit ego/Raster({ /breite = /Füllen; /spalten = 7; /abstand = 4,0 })
+            {
+                für c | 0..7
+                {
+                    wt | G32 = (erster_wt + G32(c)) % 7.
+                    ego/Textblatt(WochentagKurz(wt); { /rolle = /Mittel; /größe = 11,5; /ausrichtung = /Mitte }; ego/palette/Farbe(/TextGedämpft); { /breite = /Füllen }).
+                }
+            }
+
+            ## Wochen des Monats bestimmen (5 oder 6 Zeilen)
+            erster | Datum = { /jahr = monat/jahr; /monat = monat/monat; /tag = 1 }.
+            erster_tage | G64 = TageSeit1970(erster).
+            versatz | G32 = (Wochentag(erster) - erster_wt + 7) % 7.
+            start_tage | G64 = erster_tage - G64(versatz).
+            monat_tage | G32 = TageImMonat(monat/jahr; monat/monat).
+            wochen | G32 = (versatz + monat_tage + 6) : 7.
+            wenn wochen < 4 { wochen = 4. }
+            wenn wochen > 6 { wochen = 6. }
+
+            max_zeilen | G32 = 3.
+            wenn stil/zellhöhe >= 110,0 { max_zeilen = 4. }
+            zell_h | D32 = stil/zellhöhe.
+            wenn schmal { zell_h = 44,0. }
+
+            mit ego/Spalte({ /breite = /Füllen; /abstand = 4,0; /kennung = raster_id; /interaktiv = wahr; /fokussierbar = wahr })
+            {
+                für w | 0..N64(wochen)
+                {
+                    mit ego/Raster({ /breite = /Füllen; /spalten = 7; /abstand = 4,0 })
+                    {
+                        für c | 0..N64(7)
+                        {
+                            dt_n | G64 = start_tage + G64(w * 7 + c).
+                            dt | Datum = DatumVonTagen(dt_n).
+                            im_monat | Bool = dt/monat == monat/monat ∧ dt/jahr == monat/jahr.
+                            ist_heute | Bool = DatumGültig(stil/heute) ∧ DatumGleich(dt; stil/heute).
+                            ist_wahl | Bool = DatumGleich(dt; z/gewählt).
+                            zid | Kennung = KennungNr(ego/KennungAus(id; »tag«); w * 7 + c).
+                            zi | Interaktion = ego/Interagiere(zid).
+                            wenn zi/schwebt { ego/SetzeZeiger(/Hand). }
+                            wenn zi/geklickt
+                            {
+                                z/gewählt = dt.
+                                erg/tag = dt.
+                            }
+                            wenn zi/doppelt
+                            {
+                                z/gewählt = dt.
+                                erg/tag = dt.
+                                erg/tag_aktiviert = wahr.
+                            }
+
+                            füll | Farbe = ego/palette/Farbe(/Fläche).
+                            wenn ¬im_monat { füll = ego/palette/Farbe(/FlächeGedämpft). }
+                            wenn ist_wahl { füll = ego/palette/Farbe(/AkzentLeise). }
+                            rand | Farbe = ego/palette/Farbe(/RahmenLeise).
+                            rb | D32 = 1,0.
+                            wenn ist_wahl { rand = ego/palette/Farbe(/Akzent). }
+                            sonst wenn ist_heute { rand = ego/palette/Farbe(/RahmenStark). }
+
+                            mit ego/Spalte({
+                                /breite = /Füllen;
+                                /höhe = /Punkt(zell_h);
+                                /innenabstand = 4,0;
+                                /abstand = 2,0;
+                                /beschneiden = wahr;
+                                /kennung = zid;
+                                /interaktiv = wahr;
+                                /dekor = { /füllung = füll; /rand_farbe = rand; /rand_breite = rb; /radius = 6,0 }
+                            })
+                            {
+                                ## Tagnummer
+                                tf | Farbe = ego/palette/Farbe(/Vordergrund).
+                                wenn ¬im_monat { tf = ego/palette/Farbe(/TextGedämpft). }
+                                wenn ist_heute { tf = ego/palette/Farbe(/Akzent). }
+                                ego/Textblatt(TextFormat(ego; »{}«; dt/tag); { /rolle = /Mittel; /größe = 11,5 }; tf).
+
+                                ## Termine dieses Tages sammeln (mehrtägige zuerst, dann zeitgesteuerte nach Stunde)
+                                treffer | [16]G32 = {}.
+                                treffer_n | G32 = 0.
+                                gesamt_n | G32 = 0.
+                                ## Zuerst mehrtägige/ganztägige
+                                für ti | 0..termine/länge
+                                {
+                                    t | Monatstermin = termine[ti].
+                                    wenn ¬MonatsIstMehrtägig(t) { weiter. }
+                                    a | G64 = TageSeit1970(t/von).
+                                    b_t | G64 = MonatsEndeTag(t).
+                                    wenn dt_n >= a ∧ dt_n <= b_t
+                                    {
+                                        gesamt_n += 1.
+                                        wenn treffer_n < 16 { treffer[N64(treffer_n)] = G32(ti). treffer_n += 1. }
+                                    }
+                                }
+                                ## Dann zeitgesteuerte Termine dieses Tages (aufsteigend nach stunde)
+                                zeit_start | G32 = treffer_n.
+                                für ti | 0..termine/länge
+                                {
+                                    t | Monatstermin = termine[ti].
+                                    wenn MonatsIstMehrtägig(t) { weiter. }
+                                    wenn TageSeit1970(t/von) == dt_n
+                                    {
+                                        gesamt_n += 1.
+                                        wenn treffer_n < 16
+                                        {
+                                            ## Einfügesortierung nach stunde
+                                            pos | G32 = treffer_n.
+                                            solange pos > zeit_start ∧ termine[N64(treffer[N64(pos - 1)])]/stunde > t/stunde
+                                            {
+                                                treffer[N64(pos)] = treffer[N64(pos - 1)].
+                                                pos -= 1.
+                                            }
+                                            treffer[N64(pos)] = G32(ti).
+                                            treffer_n += 1.
+                                        }
+                                    }
+                                }
+
+                                wenn schmal
+                                {
+                                    ## Schmale Ansicht: bis zu 3 Farbpunkte
+                                    wenn treffer_n > 0
+                                    {
+                                        mit ego/Zeile({ /abstand = 3,0 })
+                                        {
+                                            pmax | G32 = treffer_n.
+                                            wenn pmax > 3 { pmax = 3. }
+                                            für k | 0..N64(pmax)
+                                            {
+                                                ev | Monatstermin = termine[N64(treffer[k])].
+                                                pf | Farbe = ego/palette/Farbe(FarbtonToken(ev/farbe; /Reihe1)).
+                                                ego/Blatt({ /breite = /Punkt(6,0); /höhe = /Punkt(6,0); /dekor = { /füllung = pf; /radius = 3,0 } }).
+                                            }
+                                        }
+                                    }
+                                }
+                                sonst
+                                {
+                                    zeigen | G32 = treffer_n.
+                                    überlauf | G32 = 0.
+                                    wenn gesamt_n > max_zeilen
+                                    {
+                                        zeigen = max_zeilen - 1.
+                                        überlauf = gesamt_n - zeigen.
+                                    }
+                                    für k | 0..N64(zeigen)
+                                    {
+                                        ti | G32 = treffer[k].
+                                        ev | Monatstermin = termine[N64(ti)].
+                                        eid | Kennung = KennungNr(ego/KennungAus(zid; »ev«); N64(ti)).
+                                        ei | Interaktion = ego/Interagiere(eid).
+                                        wenn ei/schwebt { ego/SetzeZeiger(/Hand). }
+                                        wenn ei/geklickt { erg/termin = ti. }
+                                        ak | Farbe = ego/palette/Farbe(FarbtonToken(ev/farbe; /Reihe1)).
+                                        wenn MonatsIstMehrtägig(ev)
+                                        {
+                                            bg | Farbe = FarbeMischen(ego/palette/Farbe(/Fläche); ak; 0,25).
+                                            mit ego/Zeile({
+                                                /breite = /Füllen;
+                                                /innen = { /anfang = 4,0; /ende = 4,0; /oben = 1,0; /unten = 1,0 };
+                                                /kennung = eid;
+                                                /interaktiv = wahr;
+                                                /dekor = { /füllung = bg; /radius = 4,0 }
+                                            })
+                                            {
+                                                ego/Textblatt(ev/titel; { /rolle = /Mittel; /größe = 10,5; /ellipsis = wahr }; ego/palette/Farbe(/Vordergrund); { /breite = /Füllen }).
+                                            }
+                                        }
+                                        sonst
+                                        {
+                                            mit ego/Zeile({
+                                                /breite = /Füllen;
+                                                /abstand = 4,0;
+                                                /quer = /Mitte;
+                                                /kennung = eid;
+                                                /interaktiv = wahr
+                                            })
+                                            {
+                                                ego/Blatt({ /breite = /Punkt(6,0); /höhe = /Punkt(6,0); /dekor = { /füllung = ak; /radius = 3,0 } }).
+                                                st | G32 = G32(Boden(ev/stunde)).
+                                                mi | G32 = G32(Boden((ev/stunde - D32(st)) * 60,0 + 0,5)).
+                                                zeile | Text = TextFormat(ego; »{:02}:{:02} {}«; st; mi; ev/titel).
+                                                ego/Textblatt(zeile; { /rolle = /Fließtext; /größe = 10,5; /ellipsis = wahr }; ego/palette/Farbe(/Vordergrund); { /breite = /Füllen }).
+                                            }
+                                        }
+                                    }
+                                    wenn überlauf > 0
+                                    {
+                                        mid | Kennung = ego/KennungAus(zid; »mehr«).
+                                        mi | Interaktion = ego/Interagiere(mid).
+                                        wenn mi/schwebt { ego/SetzeZeiger(/Hand). }
+                                        wenn mi/geklickt
+                                        {
+                                            z/mehr_offen = wahr.
+                                            z/mehr_tag = dt.
+                                            weiche ego/Vorbild(zid)
+                                            {
+                                                /Etwas(zr) => { z/mehr_anker = zr. }
+                                                /Nichts => {}
+                                            }
+                                        }
+                                        ego/Textblatt(TextFormat(ego; »+{} weitere«; überlauf); { /rolle = /Mittel; /größe = 10,5 }; ego/palette/Farbe(/Akzent); { /kennung = mid; /interaktiv = wahr }).
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+
+            ## Schmale Ansicht: Termine des gewählten Tages unter dem Raster
+            wenn schmal
+            {
+                tag_n | G64 = TageSeit1970(z/gewählt).
+                ego/Trennlinie().
+                ego/Textblatt(DatumText(ego; z/gewählt); { /rolle = /Mittel; /größe = 12,0 }; ego/palette/Farbe(/TextSekundär)).
+                für ti | 0..termine/länge
+                {
+                    ev | Monatstermin = termine[ti].
+                    a | G64 = TageSeit1970(ev/von).
+                    b_t | G64 = MonatsEndeTag(ev).
+                    wenn tag_n < a ∨ tag_n > b_t { weiter. }
+                    eid | Kennung = KennungNr(ego/KennungAus(id; »schmal_ev«); ti).
+                    ei | Interaktion = ego/Interagiere(eid).
+                    wenn ei/schwebt { ego/SetzeZeiger(/Hand). }
+                    wenn ei/geklickt { erg/termin = G32(ti). }
+                    ak | Farbe = ego/palette/Farbe(FarbtonToken(ev/farbe; /Reihe1)).
+                    mit ego/Zeile({ /breite = /Füllen; /abstand = 6,0; /quer = /Mitte; /innenabstand = 4,0; /kennung = eid; /interaktiv = wahr })
+                    {
+                        ego/Blatt({ /breite = /Punkt(8,0); /höhe = /Punkt(8,0); /dekor = { /füllung = ak; /radius = 4,0 } }).
+                        ego/Textblatt(ev/titel; { /rolle = /Mittel; /größe = 12,0; /ellipsis = wahr }; ego/palette/Farbe(/Vordergrund); { /breite = /Füllen }).
+                    }
+                }
+            }
+        }
+
+        ## Schwebendes Überlauf-Menü `+N weitere`
+        wenn z/mehr_offen
+        {
+            wenn ego/NimmTaste(/Escape) ∨ ego/schleier_klick { z/mehr_offen = unwahr. }
+            sonst
+            {
+                tag_n | G64 = TageSeit1970(z/mehr_tag).
+                mit ego/Schwebend({
+                    /platz = /Unten;
+                    /anker = z/mehr_anker;
+                    /anker_abstand = 4,0;
+                    /modal = wahr;
+                    /breite = /Punkt(220,0);
+                    /innenabstand = 8,0;
+                    /abstand = 4,0;
+                    /dekor = { /füllung = ego/palette/Farbe(/FlächeErhöht); /rand_farbe = ego/palette/Farbe(/Rahmen); /rand_breite = 1,0; /radius = 10,0; /erhebung = /Schwebend }
+                })
+                {
+                    ego/Textblatt(DatumText(ego; z/mehr_tag); { /rolle = /Mittel; /größe = 12,0 }; ego/palette/Farbe(/TextSekundär)).
+                    für ti | 0..termine/länge
+                    {
+                        ev | Monatstermin = termine[ti].
+                        a | G64 = TageSeit1970(ev/von).
+                        b_t | G64 = MonatsEndeTag(ev).
+                        wenn tag_n < a ∨ tag_n > b_t { weiter. }
+                        eid | Kennung = KennungNr(ego/KennungAus(id; »mehr_ev«); ti).
+                        ei | Interaktion = ego/Interagiere(eid).
+                        wenn ei/schwebt { ego/SetzeZeiger(/Hand). }
+                        wenn ei/geklickt { erg/termin = G32(ti). z/mehr_offen = unwahr. }
+                        ak | Farbe = ego/palette/Farbe(FarbtonToken(ev/farbe; /Reihe1)).
+                        mit ego/Zeile({ /breite = /Füllen; /abstand = 6,0; /quer = /Mitte; /innenabstand = 4,0; /kennung = eid; /interaktiv = wahr })
+                        {
+                            ego/Blatt({ /breite = /Punkt(7,0); /höhe = /Punkt(7,0); /dekor = { /füllung = ak; /radius = 3,5 } }).
+                            ego/Textblatt(ev/titel; { /rolle = /Mittel; /größe = 12,0; /ellipsis = wahr }; ego/palette/Farbe(/Vordergrund); { /breite = /Füllen }).
+                        }
+                    }
+                }
+            }
+        }
+
+        weiche stil/gewählt
+        {
+            /Etwas(gz) => { *gz = z/gewählt. }
+            /Nichts => {}
+        }
+        ergo erg.
+    }
+
+    ##* Gantt-Diagramm mit Aufgabenliste, Zeitachse, Wochenenden, Heute-Linie, Fortschritt, Meilensteinen und Abhängigkeiten.
+    ##* Liefert den Index einer geklickten/aktivierten Aufgabe oder -1. Balken lassen sich per Maus und Tastatur verschieben/dehnen.
+    Gantt || (*ego; beschriftung | Text; aufgaben | []GanttAufgabe; start | Datum; tage | G32; stil | GanttStil = {}) -> G32
+    {
+        id | Kennung = ego/Kennung(beschriftung).
+        z | *GanttIntern = Zustand(ego; GanttIntern; id).
+        tage_n | G32 = tage.
+        wenn tage_n < 1 { tage_n = 1. }
+        tag_b | D32 = stil/tagbreite.
+        wenn tag_b < 12,0 { tag_b = 28,0. }
+
+        ## Ziehen abbrechen, wenn die Aufgabenliste schrumpft oder Schreibschutz wechselt
+        wenn aufgaben/länge < z/letzte_anzahl ∨ stil/schreibgeschützt != z/letzte_gesperrt
+        {
+            z/zieh_modus = 0.
+            z/zieh_aufgabe = -1.
+        }
+        z/letzte_anzahl = aufgaben/länge.
+        z/letzte_gesperrt = stil/schreibgeschützt.
+        wenn z/gewählt >= G32(aufgaben/länge) { z/gewählt = -1. }
+
+        vor | Rechteck = { /breite = 640,0; /höhe = GANTT_KOPF_H + D32(aufgaben/länge) * GANTT_ZEILE_H + 8,0 }.
+        hat_vor | Bool = unwahr.
+        weiche ego/Vorbild(id)
+        {
+            /Etwas(vr) => { vor = vr. hat_vor = wahr. }
+            /Nichts => {}
+        }
+        lb | D32 = Kleinste(stil/listenbreite; vor/breite * 0,45).
+        zeit_x | D32 = vor/x + lb.
+        zeit_y | D32 = vor/y + GANTT_KOPF_H.
+        zeit_b | D32 = Größte(vor/breite - lb; 10,0).
+        max_vx | D32 = Größte(D32(tage_n) * tag_b - zeit_b; 0,0).
+        z/versatz_x = Klemme(z/versatz_x; 0,0; max_vx).
+
+        inter | Interaktion = ego/Interagiere(id).
+        mx | D32 = ego/MausX().
+        my | D32 = ego/MausY().
+
+        ## Waagerechtes Blättern per Mausrad (Umschalt+Rad oder seitliches Rad)
+        wenn inter/schwebt
+        {
+            wenn ego/eingabe/rad_x != 0,0
+            {
+                z/versatz_x = Klemme(z/versatz_x - ego/eingabe/rad_x * 40,0; 0,0; max_vx).
+            }
+            sonst wenn ego/eingabe/umschalt ∧ ego/eingabe/rad_y != 0,0
+            {
+                z/versatz_x = Klemme(z/versatz_x - ego/eingabe/rad_y * 40,0; 0,0; max_vx).
+            }
+        }
+
+        schwebt_a | G32 = -1.
+        kante | G32 = 0. ## 0 Körper, 2 links, 3 rechts
+        wenn hat_vor ∧ inter/schwebt
+        {
+            für i | 0..aufgaben/länge
+            {
+                br | Rechteck = GanttBalkenRechteck(aufgaben[i]; i; zeit_x; zeit_y; z/versatz_x; tag_b).
+                wenn mx >= zeit_x ∧ br/Enthält(mx; my)
+                {
+                    schwebt_a = G32(i).
+                    wenn ¬stil/schreibgeschützt ∧ ¬aufgaben[i]/meilenstein
+                    {
+                        wenn mx <= br/x + 6,0 { kante = 2. }
+                        sonst wenn mx >= br/x + br/breite - 6,0 { kante = 3. }
+                    }
+                    raus.
+                }
+                ## Klick in der Aufgabenliste links wählt die Zeile ebenfalls
+                ry | D32 = zeit_y + D32(i) * GANTT_ZEILE_H.
+                wenn mx >= vor/x ∧ mx < zeit_x ∧ my >= ry ∧ my < ry + GANTT_ZEILE_H
+                {
+                    schwebt_a = G32(i).
+                    raus.
+                }
+            }
+            wenn kante == 2 ∨ kante == 3 { ego/SetzeZeiger(/Waagerecht). }
+            sonst wenn schwebt_a >= 0 { ego/SetzeZeiger(/Hand). }
+        }
+
+        aktiviert | G32 = -1.
+        wenn inter/gedrückt ∧ ego/eingabe/drücke_links > 0
+        {
+            wenn schwebt_a >= 0
+            {
+                z/gewählt = schwebt_a.
+                z/zieh_aufgabe = schwebt_a.
+                z/zieh_start_x = mx.
+                z/zieh_alt_anfang = aufgaben[N64(schwebt_a)]/anfang.
+                z/zieh_alt_ende = aufgaben[N64(schwebt_a)]/ende.
+                z/zieh_bewegt = unwahr.
+                wenn stil/schreibgeschützt ∨ mx < zeit_x { z/zieh_modus = 0. }
+                sonst wenn kante == 2 { z/zieh_modus = 2. }
+                sonst wenn kante == 3 { z/zieh_modus = 3. }
+                sonst { z/zieh_modus = 1. }
+            }
+            sonst wenn mx >= zeit_x ∧ my < zeit_y ∧ max_vx > 0,0
+            {
+                ## Kopfband der Zeitachse schieben
+                z/zieh_modus = 4.
+                z/zieh_aufgabe = -1.
+                z/zieh_start_x = mx.
+                z/zieh_alt_versatz = z/versatz_x.
+                z/zieh_bewegt = wahr.
+            }
+        }
+
+        wenn z/zieh_modus == 4
+        {
+            wenn ego/eingabe/halte_links
+            {
+                z/versatz_x = Klemme(z/zieh_alt_versatz - (mx - z/zieh_start_x); 0,0; max_vx).
+            }
+            sonst { z/zieh_modus = 0. }
+        }
+        sonst wenn z/zieh_aufgabe >= 0 ∧ N64(z/zieh_aufgabe) < aufgaben/länge
+        {
+            wenn ego/eingabe/halte_links
+            {
+                wenn z/zieh_modus > 0 ∧ Abs(mx - z/zieh_start_x) >= ZIEH_SCHWELLE { z/zieh_bewegt = wahr. }
+                wenn z/zieh_bewegt
+                {
+                    dt | G32 = G32(Boden((mx - z/zieh_start_x) : tag_b + 0,5)).
+                    a | *GanttAufgabe = &aufgaben[N64(z/zieh_aufgabe)].
+                    wenn z/zieh_modus == 1
+                    {
+                        dauer | G32 = z/zieh_alt_ende - z/zieh_alt_anfang.
+                        na | G32 = z/zieh_alt_anfang + dt.
+                        wenn na < 0 { na = 0. }
+                        wenn na + dauer >= tage_n { na = tage_n - 1 - dauer. }
+                        wenn na < 0 { na = 0. }
+                        a/anfang = na.
+                        a/ende = na + dauer.
+                    }
+                    sonst wenn z/zieh_modus == 2
+                    {
+                        ego/SetzeZeiger(/Waagerecht).
+                        na | G32 = z/zieh_alt_anfang + dt.
+                        wenn na < 0 { na = 0. }
+                        wenn na > a/ende { na = a/ende. }
+                        a/anfang = na.
+                    }
+                    sonst wenn z/zieh_modus == 3
+                    {
+                        ego/SetzeZeiger(/Waagerecht).
+                        ne | G32 = z/zieh_alt_ende + dt.
+                        wenn ne < a/anfang { ne = a/anfang. }
+                        wenn ne >= tage_n { ne = tage_n - 1. }
+                        a/ende = ne.
+                    }
+                }
+            }
+            sonst
+            {
+                wenn ¬z/zieh_bewegt ∧ schwebt_a == z/zieh_aufgabe { aktiviert = z/zieh_aufgabe. }
+                z/zieh_modus = 0.
+                z/zieh_aufgabe = -1.
+                z/zieh_bewegt = unwahr.
+            }
+        }
+        sonst wenn inter/geklickt ∧ schwebt_a >= 0
+        {
+            z/gewählt = schwebt_a.
+            aktiviert = schwebt_a.
+        }
+
+        ## Tastatur auf dem fokussierten Gantt-Diagramm
+        wenn inter/fokussiert ∧ aufgaben/länge > 0
+        {
+            wenn z/gewählt < 0 { z/gewählt = 0. }
+            a | *GanttAufgabe = &aufgaben[N64(z/gewählt)].
+            wenn ego/NimmTaste(/Eingabe) ∨ ego/NimmTaste(/Leertaste)
+            {
+                aktiviert = z/gewählt.
+            }
+            sonst wenn ego/NimmTaste(/Hoch) ∧ z/gewählt > 0
+            {
+                z/gewählt -= 1.
+            }
+            sonst wenn ego/NimmTaste(/Runter) ∧ N64(z/gewählt + 1) < aufgaben/länge
+            {
+                z/gewählt += 1.
+            }
+            sonst wenn ¬stil/schreibgeschützt
+            {
+                wenn ego/NimmKürzel({ /taste = /Links; /umschalt = wahr }) ∧ ¬a/meilenstein ∧ a/ende > a/anfang
+                {
+                    a/ende -= 1.
+                }
+                sonst wenn ego/NimmKürzel({ /taste = /Rechts; /umschalt = wahr }) ∧ ¬a/meilenstein ∧ a/ende + 1 < tage_n
+                {
+                    a/ende += 1.
+                }
+                sonst wenn ego/NimmTaste(/Links) ∧ a/anfang > 0
+                {
+                    a/anfang -= 1.
+                    a/ende -= 1.
+                }
+                sonst wenn ego/NimmTaste(/Rechts) ∧ a/ende + 1 < tage_n
+                {
+                    a/anfang += 1.
+                    a/ende += 1.
+                }
+            }
+        }
+
+        m | *GanttMaler = Bilddaten(ego; GanttMaler; {
+            /aufgaben = aufgaben;
+            /start = start;
+            /tage = tage_n;
+            /heute = stil/heute;
+            /listenbreite = stil/listenbreite;
+            /tagbreite = tag_b;
+            /versatz_x = z/versatz_x;
+            /gewählt = z/gewählt;
+            /schwebt = schwebt_a;
+            /fokussiert = inter/fokus_sichtbar;
+            /schlicht = stil/schlicht;
+            /tafel = &ego/palette/aktuell;
+            /satz = ego/Schriften();
+            /skalierung = ego/skalierung
+        }).
+        mdyn | *dyn Maler = m.
+        b | Maß = stil/breite.
+        wenn MaßArt(b) == 0 { b = /Füllen. }
+        h | Maß = stil/höhe.
+        wenn MaßArt(h) == 0 { h = /Punkt(Größte(GANTT_KOPF_H + D32(aufgaben/länge) * GANTT_ZEILE_H + 8,0; 140,0)). }
+        ego/Blatt({
+            /kennung = id;
+            /interaktiv = wahr;
+            /fokussierbar = wahr;
+            /breite = b;
+            /höhe = h;
+            /maler = /Etwas(mdyn)
+        }).
+        ergo aktiviert.
+    }
+}

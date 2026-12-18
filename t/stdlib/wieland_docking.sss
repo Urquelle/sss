@@ -1,0 +1,219 @@
+## Prüfprogramm (t/stdlib_prüfungen.c): std/wieland, Ausbaustufe 5 — Docking (sss-nlc.12)
+## Prüft Dockbereich (Teilen, Stapeln, Registerwechsel, Schließen/Wiederöffnen, Trenner-Ziehen,
+## Ziehen/Ablegen, Tastaturkürzel) sowie `dock1`-Serialisierung (Speichern, Laden, Fehlerabwehr).
+
+#lade "std/wieland.sss"
+#lade "std/grafik/software.sss"
+
+DockApp || schablone
+{
+    baum_offen | Bool.
+    log_offen | Bool.
+    konsole_offen | Bool.
+    inspektor_offen | Bool.
+    baum_gebaut | G32.
+    ansicht_gebaut | G32.
+    log_gebaut | G32.
+    konsole_gebaut | G32.
+}
+
+BaueDock || (ui | *Wieland; app | *DockApp; layout | Text)
+{
+    app/baum_gebaut = 0.
+    app/ansicht_gebaut = 0.
+    app/log_gebaut = 0.
+    app/konsole_gebaut = 0.
+    mit ui/Einzelbild(640,0; 400,0; 1,0; 0,016)
+    {
+        mit d |= ui/Dockbereich(»haupt«; { /layout = layout; /kürzel = wahr })
+        {
+            mit d/Feld(»Baum«; &app/baum_offen; { /symbol = /Etwas(/Ebenen) })
+            {
+                app/baum_gebaut += 1.
+                ui/Blatt({ /breite = /Füllen; /höhe = /Punkt(24,0) }).
+            }
+            mit d/Feld(»Ansicht«; { /symbol = /Etwas(/Kiste) })
+            {
+                app/ansicht_gebaut += 1.
+                ui/Blatt({ /breite = /Füllen; /höhe = /Punkt(24,0) }).
+            }
+            mit d/Feld(»Log«; &app/log_offen)
+            {
+                app/log_gebaut += 1.
+                ui/Blatt({ /breite = /Füllen; /höhe = /Punkt(24,0) }).
+            }
+            mit d/Feld(»Konsole«; &app/konsole_offen)
+            {
+                app/konsole_gebaut += 1.
+                ui/Blatt({ /breite = /Füllen; /höhe = /Punkt(24,0) }).
+            }
+        }
+    }
+}
+
+KlickMitte || (ui | *Wieland; r | Rechteck)
+{
+    cx | D32 = r/x + r/breite * 0,5.
+    cy | D32 = r/y + r/höhe * 0,5.
+    ui/MausBewegt(cx; cy).
+    ui/MausTaste(/Links; wahr; cx; cy).
+    ui/MausTaste(/Links; unwahr; cx; cy).
+}
+
+DockPrüfen || ()
+{
+    einheit | Softwaregrafikeinheit = Softwaregrafikeinheit/Neu().
+    final einheit/Freigeben().
+    satz; f |= Schriftsatz/Neu(&einheit).
+    annahme(f == /KeinFehler).
+    final satz/Freigeben().
+    satz/seitengröße = 64.
+    ui; g |= Wieland/Neu().
+    annahme(g == /KeinFehler).
+    final ui/Freigeben().
+    ui/SetzeSchriften(&satz).
+    ui/palette/SetzeReduzierteBewegung(wahr).
+
+    app | DockApp = { /baum_offen = wahr; /log_offen = wahr; /konsole_offen = wahr; /inspektor_offen = wahr }.
+    anfang | Text = »dock1 h0.25([*Baum],v0.6([*Ansicht],[*Log,Konsole]))«.
+
+    ## 1. Anfangs-Layout: Baum, Ansicht und Log sichtbar; Konsole versteckt (kostet nichts)
+    BaueDock(&ui; &app; anfang).
+    BaueDock(&ui; &app; anfang).
+    annahme(app/baum_gebaut == 1).
+    annahme(app/ansicht_gebaut == 1).
+    annahme(app/log_gebaut == 1).
+    annahme(app/konsole_gebaut == 0).
+
+    ## 2. Tab-Klick auf Konsole wechselt das aktive Register im unteren Blatt
+    basis | Kennung = DockKennung(»haupt«).
+    z | *DockZustand = ZustandMitFreigabe(&ui; DockZustand; basis; DockZustandFreigeben).
+    kon_idx | G32 = DockFindeFeld(z; »Konsole«).
+    annahme(kon_idx >= 0).
+    kon_tid | Kennung = KennungNr(ui/KennungAus(basis; »tab«); N64(kon_idx)).
+    kr_opt | Option[Rechteck] = ui/Vorbild(kon_tid).
+    weiche kr_opt
+    {
+        /Etwas(kr) => { KlickMitte(&ui; kr). }
+        /Nichts => { annahme(unwahr). }
+    }
+    BaueDock(&ui; &app; anfang).
+    annahme(app/konsole_gebaut == 1).
+    annahme(app/log_gebaut == 0).
+
+    ## 3. Strg+Tab wechselt zurück zu Log im fokussierten Blatt
+    ui/TasteGedrückt({ /taste = /Tabulator; /strg = wahr }).
+    BaueDock(&ui; &app; anfang).
+    annahme(app/log_gebaut == 1).
+    annahme(app/konsole_gebaut == 0).
+
+    ## 4. Strg+W schließt das gewählte Register (Log), Konsole übernimmt
+    ui/TasteGedrückt({ /taste = /W; /strg = wahr }).
+    BaueDock(&ui; &app; anfang).
+    BaueDock(&ui; &app; anfang).
+    annahme(¬app/log_offen).
+    annahme(app/konsole_gebaut == 1).
+
+    ## 5. Wiederöffnen bringt Log in sein altes Blatt zurück und wählt es
+    app/log_offen = wahr.
+    BaueDock(&ui; &app; anfang).
+    BaueDock(&ui; &app; anfang).
+    annahme(app/log_gebaut == 1).
+
+    ## 6. Trenner ziehen ändert den Anteil der Hauptteilung
+    wurzel_anteil_alt | D32 = z/knoten[N64(z/wurzel)]/anteil.
+    griff_r | Rechteck = z/knoten[N64(z/wurzel)]/griff.
+    annahme(griff_r/breite > 0,0).
+    ui/MausBewegt(griff_r/x + 2,0; griff_r/y + 20,0).
+    ui/MausTaste(/Links; wahr; griff_r/x + 2,0; griff_r/y + 20,0).
+    BaueDock(&ui; &app; anfang).
+    ui/MausBewegt(griff_r/x + 80,0; griff_r/y + 20,0).
+    BaueDock(&ui; &app; anfang).
+    ui/MausTaste(/Links; unwahr; griff_r/x + 80,0; griff_r/y + 20,0).
+    BaueDock(&ui; &app; anfang).
+    wurzel_anteil_neu | D32 = z/knoten[N64(z/wurzel)]/anteil.
+    annahme(wurzel_anteil_neu > wurzel_anteil_alt + 0,05).
+
+    ## 7. Register aus der Leiste ziehen und auf der rechten Hälfte von »Ansicht« ablegen (Teilung)
+    log_idx | G32 = DockFindeFeld(z; »Log«).
+    ansicht_idx | G32 = DockFindeFeld(z; »Ansicht«).
+    ansicht_r | Rechteck = z/knoten[N64(z/felder[N64(ansicht_idx)]/blatt)]/rechteck.
+    log_tid | Kennung = KennungNr(ui/KennungAus(basis; »tab«); N64(log_idx)).
+    weiche ui/Vorbild(log_tid)
+    {
+        /Etwas(lr) =>
+        {
+            ui/MausBewegt(lr/x + 10,0; lr/y + 10,0).
+            ui/MausTaste(/Links; wahr; lr/x + 10,0; lr/y + 10,0).
+            BaueDock(&ui; &app; anfang).
+            ziel_x | D32 = ansicht_r/x + ansicht_r/breite * 0,88.
+            ziel_y | D32 = ansicht_r/y + ansicht_r/höhe * 0,5.
+            ui/MausBewegt(ziel_x; ziel_y).
+            BaueDock(&ui; &app; anfang).
+            annahme(z/zieh_abgelöst).
+            annahme(z/zieh_ziel == /Rechts).
+            ui/MausTaste(/Links; unwahr; ziel_x; ziel_y).
+            BaueDock(&ui; &app; anfang).
+        }
+        /Nichts => { annahme(unwahr). }
+    }
+    ## Log liegt jetzt in einem eigenen Blatt rechts neben Ansicht, beide sind sichtbar!
+    BaueDock(&ui; &app; anfang).
+    annahme(app/ansicht_gebaut == 1).
+    annahme(app/log_gebaut == 1).
+    annahme(app/konsole_gebaut == 1).
+
+    ## 8. Speichern und Laden (inkl. Sonderzeichen und Plugin-Feld, das nicht eingereicht wird)
+    gespeichert | Textwirt = Textwirt/Neu().
+    final gespeichert/Freigeben().
+    ok_sp | Bool = ui/DockSpeichern(»haupt«; &gespeichert).
+    annahme(ok_sp).
+    sp_text | Text = gespeichert/AlsText().
+    startet_dock1 | Bool = sp_text/StartetMit(»dock1 «).
+    annahme(startet_dock1).
+
+    mit_plugin | Text = »dock1 h0.3([*Baum,-Log],[*Ansicht,Plugin\\,1,\\*Spezial])«.
+    ok_lad | Bool = ui/DockLaden(»haupt«; mit_plugin).
+    annahme(ok_lad).
+    BaueDock(&ui; &app; anfang).
+    ## Laden übernimmt den Geschlossen-Zustand (-Log -> app/log_offen = unwahr)
+    annahme(¬app/log_offen).
+    ## Erneut speichern bewahrt das unbenutzte Plugin-Feld und die Maskierung
+    gespeichert2 | Textwirt = Textwirt/Neu().
+    final gespeichert2/Freigeben().
+    ok_sp2 | Bool = ui/DockSpeichern(»haupt«; &gespeichert2).
+    annahme(ok_sp2).
+    sp2 | Text = gespeichert2/AlsText().
+    hat_plug | Bool = sp2/Enthält(»Plugin\\,1«).
+    hat_spez | Bool = sp2/Enthält(»\\*Spezial«).
+    annahme(hat_plug).
+    annahme(hat_spez).
+
+    ## 9. Fehlerhafte Layouts werden abgewiesen und lassen den Zustand unberührt
+    b1 | Bool = ui/DockLaden(»haupt«; »dock2 [*A]«).
+    annahme(¬b1).
+    b2 | Bool = ui/DockLaden(»haupt«; »dock1 h1.5([*A],[*B])«).
+    annahme(¬b2).
+    b3 | Bool = ui/DockLaden(»haupt«; »dock1 h0.1234567([*A],[*B])«).
+    annahme(¬b3).
+    b4 | Bool = ui/DockLaden(»haupt«; »dock1 [*A,A]«).
+    annahme(¬b4).
+    b5 | Bool = ui/DockLaden(»haupt«; »dock1 []«).
+    annahme(¬b5).
+    b6 | Bool = ui/DockLaden(»haupt«; »dock1 [*A] müll«).
+    annahme(¬b6).
+    ## Der zuvor geladene Zustand gilt weiter
+    gespeichert3 | Textwirt = Textwirt/Neu().
+    final gespeichert3/Freigeben().
+    ok_sp3 | Bool = ui/DockSpeichern(»haupt«; &gespeichert3).
+    annahme(ok_sp3).
+    sp3 | Text = gespeichert3/AlsText().
+    annahme(sp3 == sp2).
+}
+
+Ausführen || () -> G32
+{
+    DockPrüfen().
+    #ausgabe 1618
+    ergo 0.
+}

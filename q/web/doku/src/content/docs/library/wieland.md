@@ -389,6 +389,34 @@ The runnable example `d/beispiel_wieland_daten.sss` shows a data grid over 10 00
 with group rows, a tree table of 2 000 nodes with a folder that loads later, and a file browser with open and save
 dialogs; the gallery shows every component on its »Daten« page.
 
+## Docking and planning
+
+Stage 5 adds workspace docking and planning editors (`docking.sss`, `planung.sss`, `kurve.sss`, `knoten.sss`).
+
+```sss fragment
+mit d |= ui/Dockbereich(»main«; { /layout = »dock1 h0.24([*Scene],v0.64([*Viewport],[*Log]))«; /kürzel = wahr })
+{
+    mit d/Feld(»Scene«; &show_scene; { /symbol = /Etwas(/Ebenen) }) { … }
+    mit d/Feld(»Viewport«; { /symbol = /Etwas(/Kiste) }) { … }
+    mit d/Feld(»Log«; &show_log) { … }
+}
+ui/DockSpeichern(»main«; &saved).
+ui/DockLaden(»main«; saved/AlsText()).
+```
+
+| Component | What it is | Notes |
+|---|---|---|
+| `Dockbereich` | Split and tabbed workspace panels | Submit all panels via `d/Feld(…)` in any order; hidden tabs skip their body. Drag tabs to reorder, stack, split a leaf or split an outer edge; drag dividers; close with cross, middle click, `Entfernen` or `Strg+W` and reopen in the old leaf. `DockSpeichern` / `DockLaden` use the one-line `dock1` format and reject malformed text without altering the layout |
+| `Kanban` | Stage columns with draggable cards | `k/Spalte(…)` with color dot, WIP `grenze` and optional `+`; `sp/Karte(id)` lifts on drag or `Leertaste` (arrows move, `Eingabe` drops, `Escape` cancels). Moves report in `k/verschoben` and `k/zug` |
+| `Wochenkalender` | 7-day timed event grid | Overlapping events split into lanes; drag to move (15-min snap), pull bottom edge to resize, `schreibgeschützt` keeps click/Enter activation; arrows and `Umschalt+Hoch`/`Runter` edit |
+| `Monatskalender` | Month grid with multi-day bars and timed events | Header with prev/next/Today, `+N weitere` overflow popover, narrow (< 520 pt) dot view with day list below; keyboard crosses month boundaries |
+| `Gantt` | Task list and horizontally scrollable timeline | Month/day bands, shaded weekends, Today line, `GanttZustand` (`/Auto`, `/Geplant`, `/Aktiv`, `/Fertig`), progress fill, milestones and dependency arrows (`abhängig_von`); drag bar or edges to reschedule/resize |
+| `Kurveneditor`, `KurveAuswerten` | Keyframe easing & response curve editor | `Kurvenart`: `/Weich` (monotone cubic, no overshoot), `/Frei` (Bézier tangent handles), `/Linear`, `/Stufe`. Drag keys/handles, double-click to insert, `Entfernen` to delete (keeps ≥ 2); `KurveAuswerten` evaluates the exact same curve at runtime |
+| `Zeitleiste` | Dope sheet for keyframes and clips | Shares `Kurvenschlüssel` directly with `Kurveneditor` (`aktuelle_spur`/`aktueller_schlüssel`). Track groups, hide/lock toggles, zoomable ruler (`/Bilder`, `/Sekunden`, `/Zeitcode`), playhead, in/out range, box/multi-select keys, draggable/trimmable clips |
+| `Knoteneditor` | Zoomable node graph canvas | Pan (`Mitte` or `Leertaste`+drag), zoom around pointer (`+`/`-`/`0`/`F`), typed pins with series colors, cubic Bézier wires (snap, replace input, detach), embedded Wieland widgets via `kn/Inhalt()`, marquee selection, delete with attached wires, minimap |
+
+The runnable example `d/beispiel_wieland_planung.sss` demonstrates all seven components across five tabs, and `d/beispiel_wieland_galerie.sss` includes them on its »Planung« tab.
+
 ## The app shell
 
 `WielandAnwendung` connects the core with a `Fenster` and a `Grafikeinheit` and runs the whole loop. On Windows it

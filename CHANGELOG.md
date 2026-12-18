@@ -4,6 +4,23 @@ Alle wesentlichen Änderungen am **SSS**-Ersteller, der Bytecode-VM, der Standar
 
 Das Format orientiert sich an [Keep a Changelog](https://keepachangelog.com/de/1.1.0/), und Releases folgen [Semantic Versioning](https://semver.org/lang/de/).
 
+## [0.45.0] - 2026-12-18
+
+### Hinzugefügt
+- **Wieland Ausbaustufe 5: Docking und Planung (`sss-nlc.12`, `d/std/wieland/docking.sss`, `planung.sss`, `kurve.sss`, `knoten.sss`):**
+  - `Dockbereich` (`mit d |= ui/Dockbereich(»…«; { /layout = »dock1 …«; /kürzel = wahr }) { mit d/Feld(…; &offen) { … } }`): Baum aus waagerechten/senkrechten Teilungen und Blättern mit Registerleisten (versteckte Register werden nicht gebaut), ziehbare Trenner mit Mindestgrößen, Ziehen von Registern zum Umordnen/Stapeln/Teilen/Außenrand-Teilen mit Vorschau und Zielmarken, Schließen (Kreuz, Mittelklick, Entfernen, `Strg+W`) und Wiederöffnen am alten Platz, `Strg+Tab`/`Strg+Umschalt+Tab` im aktiven Blatt sowie einzeilige Layout-Serialisierung (`DockSpeichern`, `DockLaden` im `dock1`-Format mit Maskierung, Plugin-Erhalt und strikter Fehlerabwehr).
+  - `Kanban` (`k/Spalte`, `sp/Karte`): Spalten mit Farbpunkt, WIP-Grenze, `+`-Knopf, Kartenziehen per Maus (Geist + Einfügelinie) und Tastatur (`Leertaste`, Pfeile, `Eingabe`, `Escape`); Bewegungen in `k/verschoben` und `k/zug`.
+  - `Wochenkalender`: 7-Tage-Zeitraster mit automatischen Spalten bei Überlappung, Heute-Markierung, aktueller Zeitlinie, Verschieben (15-Min-Raster) und Dehnen per Maus und Tastatur sowie `schreibgeschützt`/`schlicht`.
+  - `Monatskalender`: Monatskopf (`<`, `Heute`, `>`), mehrtägige Balken, zeitlich sortierte Termine, `+N weitere`-Überlaufmenü, kompakte Punktansicht unter 520 Punkten mit Tagesliste darunter und Tastaturnavigation über Monatsgrenzen.
+  - `Gantt`: Aufgabenliste und seitlich schiebbare Zeitachse mit Monaten, Tagen, Wochenenden, Heute-Linie, automatischer Zustandsableitung (`/Auto`, `/Geplant`, `/Aktiv`, `/Fertig`), Fortschrittsfüllung, Meilenstein-Raute, Abhängigkeits-Pfeilen (`abhängig_von`) sowie Verschieben und Dehnen an beiden Enden.
+  - `Kurveneditor` und `KurveAuswerten`: Schlüsselpunkte mit `/Weich` (monoton nach Fritsch-Carlson ohne Überschwingen), `/Frei` (Tangentengriffe), `/Linear` und `/Stufe`, Ziehen mit Raster-Einrasten, Griffziehen wandelt `/Weich` in `/Frei`, Doppelklick fügt auf der Kurve ein, Entfernen (mind. 2 bleiben), Abspielkopf und Steuerzeile.
+  - `Zeitleiste` (Dope Sheet): teilt `Kurvenschlüssel` direkt mit dem Kurven-Editor, Spurliste mit Gruppen/Klappen und Verstecken-/Sperren-Schaltern, zoombares Zeitlineal (`/Bilder`, `/Sekunden`, `/Zeitcode`), Abspielkopf, Ein-/Aus-Bereich, Mehrfach- und Rahmenauswahl von Schlüsselpunkten sowie verschieb- und kürzbare Medien-Clips (Anfang kürzen schiebt `versatz` mit).
+  - `Knoteneditor`: schwenk- und zoombare Fläche (`Mitte`/Leertaste+Ziehen, Mausrad am Zeiger, `+`/`-`/`0`/`F`), Knoten mit eingebetteten Wieland-Komponenten (`kn/Inhalt()`), typisierte Eingangs-/Ausgangs-Pins mit Reihenfarben, kubische Bézier-Leitungen (Ziehen, Einrasten, Ersetzen, Ablösen), Rahmenauswahl, Löschen samt anhängender Leitungen (`NeueVerbindung`, `EntfernteVerbindung`, `GelöschterKnoten`) und Minikarte.
+  - Gemeinsame Bausteine: `Farbton`/`FarbtonToken`/`ReihenToken` in `palette.sss`, `ZeichneRaute`/`ZeichnePfeilRechts`/`ZeichneBezier` in `planung.sss`, Beispiel `d/beispiel_wieland_planung.sss` sowie Register »Planung« in `d/beispiel_wieland_galerie.sss`; Prüfungen `t/stdlib/wieland_docking.sss`, `wieland_planung.sss`, `wieland_kurve.sss`, `wieland_knoten.sss` und `wieland_lecks_planung.sss`; `k/wieland.md` (Abschnitt 11), Web-Doku »Wieland«, `CONTEXT.md`, `README.md` und `s/wasm_prüfen.mjs` aktualisiert.
+
+### Geändert
+- **Wieland-Kern (`kern.sss`) und Anordnung (`anordnung.sss`):** `Eingabe` und `Interaktion` erfassen nun die mittlere Maustaste (`mittel_geklickt`, `halte_mitte`) sowie `halte_leertaste`; ein beschnittener `Stapel` mit `/Füllen`/`/Anteil` schrumpft auf seinen Innenrand, sodass frei positionierte Kinder in `Dockbereich` und `Knoteneditor` den Behälter nicht vergrößern.
+
 ## [0.44.0] - 2026-12-17
 
 ### Hinzugefügt

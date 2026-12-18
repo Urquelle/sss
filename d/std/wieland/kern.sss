@@ -151,11 +151,11 @@ Eingabe || schablone
     x, y | D32.
     zeiger_da | Bool.
     ## gehaltene Knöpfe
-    halte_links, halte_rechts | Bool.
+    halte_links, halte_rechts, halte_mitte | Bool.
     ## Ereignisse im Einzelbild
-    drücke_links, lösen_links, drücke_rechts, lösen_rechts | N32.
+    drücke_links, lösen_links, drücke_rechts, lösen_rechts, drücke_mitte, lösen_mitte | N32.
     rad_x, rad_y | D32.
-    umschalt, strg, alt | Bool.
+    umschalt, strg, alt, halte_leertaste | Bool.
     tasten | Liste[Tastenereignis].
     zeichen | Liste[Zeichen].
     fenster_fokus | Bool.
@@ -201,6 +201,7 @@ Interaktion || schablone
     geklickt | Bool.
     doppelt | Bool.
     rechts_geklickt | Bool.
+    mittel_geklickt | Bool.
     fokussiert | Bool.
     ##* Der Fokusring soll zu sehen sein (nach Tastaturnavigation)
     fokus_sichtbar | Bool.
@@ -392,7 +393,7 @@ Wieland || schablone
 
     ## Ergebnis der Eingabeverarbeitung in `BeginneEinzelbild`
     schwebt, aktiv, fokus | Kennung.
-    klick, doppelklick, rechtsklick | Kennung.
+    klick, doppelklick, rechtsklick, mittelklick | Kennung.
     fokus_sichtbar | Bool.
     ##* `FordereFokus` lief in diesem Einzelbild: der Fokus bleibt bis zum nächsten, auch wenn das Ziel unter einer modalen
     ##* Ebene liegt, die in diesem Einzelbild noch stand (ein Menü, das sich gerade schloss)
@@ -540,6 +541,11 @@ impl Wieland
                 ego/eingabe/halte_rechts = gedrückt.
                 wenn gedrückt { ego/eingabe/drücke_rechts += 1. } sonst { ego/eingabe/lösen_rechts += 1. }
             }
+            /Mitte =>
+            {
+                ego/eingabe/halte_mitte = gedrückt.
+                wenn gedrückt { ego/eingabe/drücke_mitte += 1. } sonst { ego/eingabe/lösen_mitte += 1. }
+            }
             sonst => {}
         }
     }
@@ -555,6 +561,7 @@ impl Wieland
         ego/eingabe/umschalt = e/umschalt.
         ego/eingabe/strg = e/strg.
         ego/eingabe/alt = e/alt.
+        wenn e/taste == /Leertaste { ego/eingabe/halte_leertaste = wahr. }
         ego/eingabe/tasten/Anhängen(e).
     }
 
@@ -563,6 +570,7 @@ impl Wieland
         ego/eingabe/umschalt = e/umschalt.
         ego/eingabe/strg = e/strg.
         ego/eingabe/alt = e/alt.
+        wenn e/taste == /Leertaste { ego/eingabe/halte_leertaste = unwahr. }
     }
 
     TextEingabe || (*ego; z | Zeichen)
@@ -577,6 +585,8 @@ impl Wieland
         {
             ego/eingabe/halte_links = unwahr.
             ego/eingabe/halte_rechts = unwahr.
+            ego/eingabe/halte_mitte = unwahr.
+            ego/eingabe/halte_leertaste = unwahr.
         }
     }
 
@@ -722,6 +732,8 @@ impl Wieland
         ego/eingabe/lösen_links = 0.
         ego/eingabe/drücke_rechts = 0.
         ego/eingabe/lösen_rechts = 0.
+        ego/eingabe/drücke_mitte = 0.
+        ego/eingabe/lösen_mitte = 0.
         ego/eingabe/rad_x = 0,0.
         ego/eingabe/rad_y = 0,0.
         ego/eingabe/tasten/länge = 0.
@@ -825,6 +837,7 @@ impl Wieland
         ego/klick = 0.
         ego/doppelklick = 0.
         ego/rechtsklick = 0.
+        ego/mittelklick = 0.
         ego/schleier_klick = unwahr.
         ego/rad_ziel = 0.
 
@@ -912,6 +925,7 @@ impl Wieland
             ego/halte_links = unwahr.
         }
         wenn ein/lösen_rechts > 0 ∧ ego/schwebt != 0 { ego/rechtsklick = ego/schwebt. }
+        wenn ein/lösen_mitte > 0 ∧ ego/schwebt != 0 { ego/mittelklick = ego/schwebt. }
         wenn ¬ein/halte_links ∧ ein/lösen_links == 0 ∧ ego/aktiv != 0 ∧ ein/drücke_links == 0
         {
             ## Loslassen außerhalb des Fensters ging verloren
@@ -1159,6 +1173,7 @@ impl Wieland
         erg/geklickt = ego/klick == kennung.
         erg/doppelt = ego/doppelklick == kennung.
         erg/rechts_geklickt = ego/rechtsklick == kennung.
+        erg/mittel_geklickt = ego/mittelklick == kennung.
         erg/fokussiert = ego/fokus == kennung.
         erg/fokus_sichtbar = ego/fokus == kennung ∧ ego/fokus_sichtbar.
         wenn ego/aktiv == kennung ∧ ego/zieht ∧ ego/halte_links

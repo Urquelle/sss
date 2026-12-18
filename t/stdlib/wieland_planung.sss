@@ -1,0 +1,392 @@
+## Prüfprogramm (t/stdlib_prüfungen.c): std/wieland, Ausbaustufe 5 — Planung (sss-nlc.12)
+## Prüft Kanban-Tafel, Wochenkalender, Monatskalender und Gantt-Diagramm headless.
+
+#lade "std/wieland.sss"
+#lade "std/grafik/software.sss"
+
+KanbanPrüfen || (ui | *Wieland)
+{
+    sp0 | [4]G32 = { 10; 11; 0; 0 }.
+    sp0_n | N32 = 2.
+    sp1 | [4]G32 = { 20; 0; 0; 0 }.
+    sp1_n | N32 = 1.
+    geklickt_id | G32 = -1.
+    plus_spalte | G32 = -1.
+    letzter_zug | KanbanZug = {}.
+    hat_zug | Bool = unwahr.
+
+    ## 2 Einzelbilder zum Aufbauen der Vorbild-Rechtecke
+    für runde | 0..2
+    {
+        mit ui/Einzelbild(600,0; 360,0; 1,0; 0,016)
+        {
+            mit k |= ui/Kanban(»brett«; { /spaltenbreite = 220,0 })
+            {
+                mit s0 |= k/Spalte(»Offen«; sp0_n; { /farbe = /Reihe1; /grenze = 1; /hinzufügen = wahr })
+                {
+                    wenn s0/hinzufügen { plus_spalte = 0. }
+                    für i | 0..N64(sp0_n)
+                    {
+                        mit ka |= s0/Karte(sp0[i])
+                        {
+                            wenn ka/geklickt { geklickt_id = sp0[i]. }
+                            ui/Textblatt(»K«; {}; ui/palette/Farbe(/Vordergrund)).
+                        }
+                    }
+                }
+                mit s1 |= k/Spalte(»Fertig«; sp1_n; { /farbe = /Erfolg })
+                {
+                    für i | 0..N64(sp1_n)
+                    {
+                        mit ka |= s1/Karte(sp1[i])
+                        {
+                            wenn ka/geklickt { geklickt_id = sp1[i]. }
+                            ui/Textblatt(»F«; {}; ui/palette/Farbe(/Vordergrund)).
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    ## 1. `+`-Knopf in Spalte 0 klicken
+    basis | Kennung = ui/Kennung(»brett«).
+    pid | Kennung = KennungNr(ui/KennungAus(basis; »plus«); 0).
+    weiche ui/Vorbild(pid)
+    {
+        /Etwas(pr) =>
+        {
+            ui/MausBewegt(pr/x + 4,0; pr/y + 4,0).
+            ui/MausTaste(/Links; wahr; pr/x + 4,0; pr/y + 4,0).
+            ui/MausTaste(/Links; unwahr; pr/x + 4,0; pr/y + 4,0).
+        }
+        /Nichts => { annahme(unwahr). }
+    }
+    mit ui/Einzelbild(600,0; 360,0; 1,0; 0,016)
+    {
+        mit k |= ui/Kanban(»brett«; { /spaltenbreite = 220,0 })
+        {
+            mit s0 |= k/Spalte(»Offen«; sp0_n; { /hinzufügen = wahr })
+            {
+                wenn s0/hinzufügen { plus_spalte = 0. }
+                für i | 0..N64(sp0_n) { mit s0/Karte(sp0[i]) { ui/Textblatt(»K«; {}; ui/palette/Farbe(/Vordergrund)). } }
+            }
+            mit s1 |= k/Spalte(»Fertig«; sp1_n)
+            {
+                für i | 0..N64(sp1_n) { mit s1/Karte(sp1[i]) { ui/Textblatt(»F«; {}; ui/palette/Farbe(/Vordergrund)). } }
+            }
+        }
+    }
+    annahme(plus_spalte == 0).
+
+    ## 2. Karte 10 per Maus von Spalte 0 in Spalte 1 ziehen
+    cid10 | Kennung = KennungNr(ui/KennungAus(basis; »karte«); 10).
+    sid1 | Kennung = KennungNr(ui/KennungAus(basis; »spalte«); 1).
+    r10 | Rechteck = {}.
+    rs1 | Rechteck = {}.
+    weiche ui/Vorbild(cid10) { /Etwas(r) => { r10 = r. } /Nichts => { annahme(unwahr). } }
+    weiche ui/Vorbild(sid1) { /Etwas(r) => { rs1 = r. } /Nichts => { annahme(unwahr). } }
+
+    ui/MausBewegt(r10/x + 15,0; r10/y + 10,0).
+    ui/MausTaste(/Links; wahr; r10/x + 15,0; r10/y + 10,0).
+    mit ui/Einzelbild(600,0; 360,0; 1,0; 0,016)
+    {
+        mit k |= ui/Kanban(»brett«; { /spaltenbreite = 220,0 })
+        {
+            mit s0 |= k/Spalte(»Offen«; sp0_n) { für i | 0..N64(sp0_n) { mit s0/Karte(sp0[i]) {} } }
+            mit s1 |= k/Spalte(»Fertig«; sp1_n) { für i | 0..N64(sp1_n) { mit s1/Karte(sp1[i]) {} } }
+        }
+    }
+    ui/MausBewegt(rs1/x + 40,0; rs1/y + 200,0).
+    mit ui/Einzelbild(600,0; 360,0; 1,0; 0,016)
+    {
+        mit k |= ui/Kanban(»brett«; { /spaltenbreite = 220,0 })
+        {
+            mit s0 |= k/Spalte(»Offen«; sp0_n) { für i | 0..N64(sp0_n) { mit s0/Karte(sp0[i]) {} } }
+            mit s1 |= k/Spalte(»Fertig«; sp1_n) { für i | 0..N64(sp1_n) { mit s1/Karte(sp1[i]) {} } }
+        }
+    }
+    ui/MausTaste(/Links; unwahr; rs1/x + 40,0; rs1/y + 200,0).
+    mit ui/Einzelbild(600,0; 360,0; 1,0; 0,016)
+    {
+        mit k |= ui/Kanban(»brett«; { /spaltenbreite = 220,0 })
+        {
+            wenn k/verschoben { hat_zug = wahr. letzter_zug = k/zug. }
+            mit s0 |= k/Spalte(»Offen«; sp0_n) { für i | 0..N64(sp0_n) { mit s0/Karte(sp0[i]) {} } }
+            mit s1 |= k/Spalte(»Fertig«; sp1_n) { für i | 0..N64(sp1_n) { mit s1/Karte(sp1[i]) {} } }
+        }
+    }
+    annahme(hat_zug).
+    annahme(letzter_zug/karte == 10).
+    annahme(letzter_zug/von_spalte == 0).
+    annahme(letzter_zug/nach_spalte == 1).
+    annahme(letzter_zug/nach_stelle == 1).
+
+    ## 3. Tastatur-Verschieben: Karte 11 fokussieren, Leertaste -> Rechts -> Eingabe
+    cid11 | Kennung = KennungNr(ui/KennungAus(basis; »karte«); 11).
+    ui/FordereFokus(cid11).
+    ui/TasteGedrückt({ /taste = /Leertaste }).
+    mit ui/Einzelbild(600,0; 360,0; 1,0; 0,016)
+    {
+        mit k |= ui/Kanban(»brett«; { /spaltenbreite = 220,0 })
+        {
+            mit s0 |= k/Spalte(»Offen«; sp0_n) { für i | 0..N64(sp0_n) { mit s0/Karte(sp0[i]) {} } }
+            mit s1 |= k/Spalte(»Fertig«; sp1_n) { für i | 0..N64(sp1_n) { mit s1/Karte(sp1[i]) {} } }
+        }
+    }
+    ui/TasteGedrückt({ /taste = /Rechts }).
+    mit ui/Einzelbild(600,0; 360,0; 1,0; 0,016)
+    {
+        mit k |= ui/Kanban(»brett«; { /spaltenbreite = 220,0 })
+        {
+            mit s0 |= k/Spalte(»Offen«; sp0_n) { für i | 0..N64(sp0_n) { mit s0/Karte(sp0[i]) {} } }
+            mit s1 |= k/Spalte(»Fertig«; sp1_n) { für i | 0..N64(sp1_n) { mit s1/Karte(sp1[i]) {} } }
+        }
+    }
+    hat_zug = unwahr.
+    ui/TasteGedrückt({ /taste = /Eingabe }).
+    mit ui/Einzelbild(600,0; 360,0; 1,0; 0,016)
+    {
+        mit k |= ui/Kanban(»brett«; { /spaltenbreite = 220,0 })
+        {
+            wenn k/verschoben { hat_zug = wahr. letzter_zug = k/zug. }
+            mit s0 |= k/Spalte(»Offen«; sp0_n) { für i | 0..N64(sp0_n) { mit s0/Karte(sp0[i]) {} } }
+            mit s1 |= k/Spalte(»Fertig«; sp1_n) { für i | 0..N64(sp1_n) { mit s1/Karte(sp1[i]) {} } }
+        }
+    }
+    annahme(hat_zug).
+    annahme(letzter_zug/karte == 11).
+    annahme(letzter_zug/nach_spalte == 1).
+}
+
+WochenkalenderPrüfen || (ui | *Wieland)
+{
+    montag | Datum = { /jahr = 2026; /monat = 12; /tag = 14 }.
+    termine | [2]Wochentermin = {
+        { /titel = »Planung«; /ort = »Raum 1«; /tag = 0; /anfang = 10,0; /ende = 12,0; /farbe = /Reihe1 };
+        { /titel = »Review«; /tag = 0; /anfang = 11,0; /ende = 13,0; /farbe = /Reihe2 }
+    }.
+
+    ## Überlappende Termine teilen sich den Tag nebeneinander
+    sp | [2]WochenSpur = {}.
+    WochenBerechneSpuren(termine; { /breite = 560,0; /höhe = 440,0 }; 8; 18; sp).
+    annahme(sp[0]/spalten == 2 ∧ sp[1]/spalten == 2).
+    annahme(sp[0]/spalte == 0 ∧ sp[1]/spalte == 1).
+    annahme(sp[0]/r/x < sp[1]/r/x).
+
+    ## Tastatur: Fokus auf Wochenkalender -> Runter (+0,25 h), Rechts (+1 Tag), Umschalt+Runter (Ende +0,25 h), Eingabe
+    wid | Kennung = ui/Kennung(»woche«).
+    mit ui/Einzelbild(600,0; 440,0; 1,0; 0,016)
+    {
+        ui/Wochenkalender(»woche«; montag; termine; { /heute = montag; /aktuelle_stunde = 11,5 }).
+    }
+    ui/FordereFokus(wid).
+    ui/TasteGedrückt({ /taste = /Runter }).
+    mit ui/Einzelbild(600,0; 440,0; 1,0; 0,016)
+    {
+        ui/Wochenkalender(»woche«; montag; termine; { /heute = montag }).
+    }
+    annahme(Abs(termine[0]/anfang - 10,25) < 0,01).
+    annahme(Abs(termine[0]/ende - 12,25) < 0,01).
+
+    ui/TasteGedrückt({ /taste = /Rechts }).
+    mit ui/Einzelbild(600,0; 440,0; 1,0; 0,016)
+    {
+        ui/Wochenkalender(»woche«; montag; termine).
+    }
+    annahme(termine[0]/tag == 1).
+
+    ui/TasteGedrückt({ /taste = /Runter; /umschalt = wahr }).
+    mit ui/Einzelbild(600,0; 440,0; 1,0; 0,016)
+    {
+        ui/Wochenkalender(»woche«; montag; termine).
+    }
+    annahme(Abs(termine[0]/ende - 12,5) < 0,01).
+
+    ## Schreibgeschützt: Eingabe aktiviert noch, Runter verschiebt aber nicht
+    ui/TasteGedrückt({ /taste = /Runter }).
+    mit ui/Einzelbild(600,0; 440,0; 1,0; 0,016)
+    {
+        ui/Wochenkalender(»woche«; montag; termine; { /schreibgeschützt = wahr }).
+    }
+    annahme(Abs(termine[0]/anfang - 10,25) < 0,01).
+    ui/TasteGedrückt({ /taste = /Eingabe }).
+    klick | G32 = -1.
+    mit ui/Einzelbild(600,0; 440,0; 1,0; 0,016)
+    {
+        klick = ui/Wochenkalender(»woche«; montag; termine; { /schreibgeschützt = wahr }).
+    }
+    annahme(klick == 0).
+
+    ## Maus-Ziehen eines Termins um 1 Stunde nach unten
+    weiche ui/Vorbild(wid)
+    {
+        /Etwas(vr) =>
+        {
+            WochenBerechneSpuren(termine; vr; 8; 18; sp).
+            stunde_h | D32 = (vr/höhe - WOCHE_KOPF_H) : 10,0.
+            sx | D32 = sp[0]/r/x + 10,0.
+            sy | D32 = sp[0]/r/y + 10,0.
+            ui/MausBewegt(sx; sy).
+            ui/MausTaste(/Links; wahr; sx; sy).
+            mit ui/Einzelbild(600,0; 440,0; 1,0; 0,016) { ui/Wochenkalender(»woche«; montag; termine). }
+            ui/MausBewegt(sx; sy + stunde_h).
+            mit ui/Einzelbild(600,0; 440,0; 1,0; 0,016) { ui/Wochenkalender(»woche«; montag; termine). }
+            ui/MausTaste(/Links; unwahr; sx; sy + stunde_h).
+            mit ui/Einzelbild(600,0; 440,0; 1,0; 0,016) { ui/Wochenkalender(»woche«; montag; termine). }
+        }
+        /Nichts => { annahme(unwahr). }
+    }
+    annahme(Abs(termine[0]/anfang - 11,25) < 0,01).
+}
+
+MonatskalenderPrüfen || (ui | *Wieland)
+{
+    monat | Datum = { /jahr = 2026; /monat = 11; /tag = 1 }.
+    wahl | Datum = { /jahr = 2026; /monat = 11; /tag = 30 }.
+    heute | Datum = { /jahr = 2026; /monat = 11; /tag = 15 }.
+    termine | [2]Monatstermin = {
+        { /titel = »Sprint«; /von = { /jahr = 2026; /monat = 11; /tag = 2 }; /bis = { /jahr = 2026; /monat = 11; /tag = 4 }; /ganztägig = wahr; /farbe = /Reihe1 };
+        { /titel = »Standup«; /von = { /jahr = 2026; /monat = 11; /tag = 2 }; /stunde = 9,5; /farbe = /Hinweis }
+    }.
+
+    mid | Kennung = ui/Kennung(»monat«).
+    rid | Kennung = ui/KennungAus(mid; »raster«).
+    mit ui/Einzelbild(640,0; 560,0; 1,0; 0,016)
+    {
+        ui/Monatskalender(»monat«; &monat; termine; { /gewählt = /Etwas(&wahl); /heute = heute; /zellhöhe = 70,0 }).
+    }
+    ## Tastatur: Rechts über Monatsende (30.11. -> 01.12.) blättert Monat weiter
+    ui/FordereFokus(rid).
+    ui/TasteGedrückt({ /taste = /Rechts }).
+    mit ui/Einzelbild(640,0; 560,0; 1,0; 0,016)
+    {
+        ui/Monatskalender(»monat«; &monat; termine; { /gewählt = /Etwas(&wahl); /heute = heute; /zellhöhe = 70,0 }).
+    }
+    annahme(wahl/monat == 12 ∧ wahl/tag == 1).
+    annahme(monat/monat == 12).
+
+    ## Pos1 springt auf Heute (15.11.) und Eingabe aktiviert den Tag
+    ui/TasteGedrückt({ /taste = /Pos1 }).
+    mit ui/Einzelbild(640,0; 560,0; 1,0; 0,016)
+    {
+        ui/Monatskalender(»monat«; &monat; termine; { /gewählt = /Etwas(&wahl); /heute = heute; /zellhöhe = 70,0 }).
+    }
+    annahme(DatumGleich(wahl; heute)).
+    ui/TasteGedrückt({ /taste = /Eingabe }).
+    erg | MonatsErgebnis = {}.
+    mit ui/Einzelbild(640,0; 560,0; 1,0; 0,016)
+    {
+        erg = ui/Monatskalender(»monat«; &monat; termine; { /gewählt = /Etwas(&wahl); /heute = heute; /zellhöhe = 70,0 }).
+    }
+    annahme(erg/tag_aktiviert).
+    annahme(DatumGleich(erg/tag; heute)).
+
+    ## Schmale Ansicht (< 520 Punkte) baut Punktansicht + Tagesliste sauber auf
+    mit ui/Einzelbild(420,0; 480,0; 1,0; 0,016)
+    {
+        ui/Monatskalender(»monat_schmal«; &monat; termine; { /gewählt = /Etwas(&wahl); /heute = heute }).
+    }
+    mit ui/Einzelbild(420,0; 480,0; 1,0; 0,016)
+    {
+        ui/Monatskalender(»monat_schmal«; &monat; termine; { /gewählt = /Etwas(&wahl); /heute = heute }).
+    }
+}
+
+GanttPrüfen || (ui | *Wieland)
+{
+    start | Datum = { /jahr = 2026; /monat = 11; /tag = 1 }.
+    aufgaben | [4]GanttAufgabe = {
+        { /name = »Forschung«; /zuständig = »Ada«; /anfang = 0; /ende = 5; /fortschritt = 1,0 };
+        { /name = »Kern«; /anfang = 6; /ende = 14; /fortschritt = 0,5; /abhängig_von = 0 };
+        { /name = »Beta«; /anfang = 16; /ende = 16; /abhängig_von = 1; /meilenstein = wahr };
+        { /name = »Start«; /anfang = 18; /ende = 22; /abhängig_von = 2 }
+    }.
+
+    ## Auto-Zustand prüfen
+    z0 | GanttZustand = GanttEffektiverZustand(aufgaben[0]; 10).
+    z1 | GanttZustand = GanttEffektiverZustand(aufgaben[1]; 10).
+    z3 | GanttZustand = GanttEffektiverZustand(aufgaben[3]; 10).
+    annahme(z0 == /Fertig).
+    annahme(z1 == /Aktiv).
+    annahme(z3 == /Geplant).
+
+    gid | Kennung = ui/Kennung(»plan«).
+    mit ui/Einzelbild(640,0; 220,0; 1,0; 0,016)
+    {
+        ui/Gantt(»plan«; aufgaben; start; 28; { /heute = 10 }).
+    }
+    ## Tastatur: Rechts verschiebt Aufgabe 0 um +1 Tag, Umschalt+Rechts dehnt Ende um +1 Tag
+    ui/FordereFokus(gid).
+    ui/TasteGedrückt({ /taste = /Rechts }).
+    mit ui/Einzelbild(640,0; 220,0; 1,0; 0,016)
+    {
+        ui/Gantt(»plan«; aufgaben; start; 28; { /heute = 10 }).
+    }
+    annahme(aufgaben[0]/anfang == 1 ∧ aufgaben[0]/ende == 6).
+
+    ui/TasteGedrückt({ /taste = /Rechts; /umschalt = wahr }).
+    mit ui/Einzelbild(640,0; 220,0; 1,0; 0,016)
+    {
+        ui/Gantt(»plan«; aufgaben; start; 28; { /heute = 10 }).
+    }
+    annahme(aufgaben[0]/anfang == 1 ∧ aufgaben[0]/ende == 7).
+
+    ## Schreibgeschützt: Eingabe meldet Index 0, Links verschiebt nicht
+    ui/TasteGedrückt({ /taste = /Links }).
+    mit ui/Einzelbild(640,0; 220,0; 1,0; 0,016)
+    {
+        ui/Gantt(»plan«; aufgaben; start; 28; { /heute = 10; /schreibgeschützt = wahr }).
+    }
+    annahme(aufgaben[0]/anfang == 1).
+    ui/TasteGedrückt({ /taste = /Eingabe }).
+    klick | G32 = -1.
+    mit ui/Einzelbild(640,0; 220,0; 1,0; 0,016)
+    {
+        klick = ui/Gantt(»plan«; aufgaben; start; 28; { /heute = 10; /schreibgeschützt = wahr }).
+    }
+    annahme(klick == 0).
+
+    ## Maus-Ziehen eines Balkens um +2 Tage
+    weiche ui/Vorbild(gid)
+    {
+        /Etwas(vr) =>
+        {
+            lb | D32 = Kleinste(180,0; vr/breite * 0,45).
+            br | Rechteck = GanttBalkenRechteck(aufgaben[0]; 0; vr/x + lb; vr/y + GANTT_KOPF_H; 0,0; 28,0).
+            mx | D32 = br/x + br/breite * 0,5.
+            my | D32 = br/y + br/höhe * 0,5.
+            ui/MausBewegt(mx; my).
+            ui/MausTaste(/Links; wahr; mx; my).
+            mit ui/Einzelbild(640,0; 220,0; 1,0; 0,016) { ui/Gantt(»plan«; aufgaben; start; 28; { /heute = 10 }). }
+            ui/MausBewegt(mx + 56,0; my).
+            mit ui/Einzelbild(640,0; 220,0; 1,0; 0,016) { ui/Gantt(»plan«; aufgaben; start; 28; { /heute = 10 }). }
+            ui/MausTaste(/Links; unwahr; mx + 56,0; my).
+            mit ui/Einzelbild(640,0; 220,0; 1,0; 0,016) { ui/Gantt(»plan«; aufgaben; start; 28; { /heute = 10 }). }
+        }
+        /Nichts => { annahme(unwahr). }
+    }
+    annahme(aufgaben[0]/anfang == 3 ∧ aufgaben[0]/ende == 9).
+}
+
+Ausführen || () -> G32
+{
+    einheit | Softwaregrafikeinheit = Softwaregrafikeinheit/Neu().
+    final einheit/Freigeben().
+    satz; f |= Schriftsatz/Neu(&einheit).
+    annahme(f == /KeinFehler).
+    final satz/Freigeben().
+    satz/seitengröße = 64.
+    ui; g |= Wieland/Neu().
+    annahme(g == /KeinFehler).
+    final ui/Freigeben().
+    ui/SetzeSchriften(&satz).
+    ui/palette/SetzeReduzierteBewegung(wahr).
+
+    KanbanPrüfen(&ui).
+    WochenkalenderPrüfen(&ui).
+    MonatskalenderPrüfen(&ui).
+    GanttPrüfen(&ui).
+    #ausgabe 1618
+    ergo 0.
+}

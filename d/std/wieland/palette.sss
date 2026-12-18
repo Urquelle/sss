@@ -863,3 +863,54 @@ impl Palette
         ergo wahr.
     }
 }
+
+##* Semantischer Farbton für Termine, Aufgaben, Spuren, Pins und Karten
+Farbton || variante(N8)
+{
+    Standard.
+    Akzent.
+    Erfolg.
+    Warnung.
+    Gefahr.
+    Hinweis.
+    Reihe1.
+    Reihe2.
+    Reihe3.
+    Reihe4.
+    Reihe5.
+    Reihe6.
+}
+
+##* Wandelt einen `Farbton` in das zugehörige `FarbToken` (`standard` gilt bei `/Standard`)
+FarbtonToken || (ton | Farbton; standard | FarbToken = /Akzent) -> FarbToken
+{
+    ergo weiche ton
+    {
+        /Standard => standard.
+        /Akzent   => /Akzent.
+        /Erfolg   => /Erfolg.
+        /Warnung  => /Warnung.
+        /Gefahr   => /Gefahr.
+        /Hinweis  => /Hinweis.
+        /Reihe1   => /Reihe1.
+        /Reihe2   => /Reihe2.
+        /Reihe3   => /Reihe3.
+        /Reihe4   => /Reihe4.
+        /Reihe5   => /Reihe5.
+        /Reihe6   => /Reihe6.
+    }.
+}
+
+##* Die `n`-te Reihenfarbe (0..5, wiederholt zyklisch)
+ReihenToken || (nr | N64) -> FarbToken
+{
+    ergo weiche nr % 6
+    {
+        0 => /Reihe1.
+        1 => /Reihe2.
+        2 => /Reihe3.
+        3 => /Reihe4.
+        4 => /Reihe5.
+        sonst => /Reihe6.
+    }.
+}

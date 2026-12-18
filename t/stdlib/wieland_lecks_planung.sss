@@ -1,0 +1,143 @@
+## Prüfprogramm (t/stdlib_prüfungen.c): std/wieland, Ausbaustufe 5 — Speicherlecks & Stationärprüfung (sss-nlc.12)
+## Prüft alle 7 Komponenten der Ausbaustufe 5 unter dem Prüfwirt:
+## Dockbereich (inkl. DockSpeichern/DockLaden), Kanban, Wochenkalender, Monatskalender,
+## Gantt, Kurveneditor, Zeitleiste und Knoteneditor.
+## Nach dem Anlaufen fordert ein stationäres Einzelbild nichts mehr an, und nach `Freigeben` ist alles zurück.
+
+#lade "std/wieland.sss"
+#lade "std/grafik/software.sss"
+
+Stand || schablone
+{
+    dock_a, dock_b | Bool.
+    monat, wahl | Datum.
+    w_termine | [2]Wochentermin.
+    m_termine | [2]Monatstermin.
+    g_aufgaben | [2]GanttAufgabe.
+    kurve | [4]Kurvenschlüssel.
+    kurve_n | N64.
+    kurve_wahl | G32.
+    spuren | [2]ZeitleistenSpur.
+    spur_keys | [4]Kurvenschlüssel.
+    spur_sel | [4]Bool.
+    spur_clips | [1]ZeitleistenClip.
+    zeit | D32.
+    ansicht | KnotenAnsicht.
+    kx1, ky1, kx2, ky2 | D32.
+    faktor | D32.
+}
+
+Alles || (ui | *Wieland; s | *Stand)
+{
+    heute | Datum = { /jahr = 2026; /monat = 11; /tag = 15 }.
+    mit ui/Einzelbild(640,0; 900,0; 1,0; 0,016)
+    {
+        mit ui/Spalte({ /breite = /Füllen; /höhe = /Füllen; /abstand = 4,0 })
+        {
+            mit d |= ui/Dockbereich(»leck_dock«; { /layout = »dock1 h0.5([*A],[*B])«; /höhe = /Punkt(90,0) })
+            {
+                mit d/Feld(»A«; &s/dock_a) { ui/Blatt({ /breite = /Füllen; /höhe = /Punkt(16,0) }). }
+                mit d/Feld(»B«; &s/dock_b) { ui/Blatt({ /breite = /Füllen; /höhe = /Punkt(16,0) }). }
+            }
+            mit k |= ui/Kanban(»leck_kanban«; { /höhe = /Punkt(90,0); /spaltenbreite = 180,0 })
+            {
+                mit sp |= k/Spalte(»Offen«; 1; { /hinzufügen = wahr })
+                {
+                    mit sp/Karte(1) { ui/Blatt({ /breite = /Füllen; /höhe = /Punkt(16,0) }). }
+                }
+            }
+            ui/Wochenkalender(»leck_woche«; { /jahr = 2026; /monat = 11; /tag = 9 }; s/w_termine; { /höhe = /Punkt(120,0); /heute = heute }).
+            ui/Monatskalender(»leck_monat«; &s/monat; s/m_termine; { /gewählt = /Etwas(&s/wahl); /heute = heute; /zellhöhe = 48,0 }).
+            ui/Gantt(»leck_gantt«; s/g_aufgaben; { /jahr = 2026; /monat = 11; /tag = 1 }; 14; { /heute = 4; /höhe = /Punkt(100,0) }).
+            ui/Kurveneditor(»leck_kurve«; s/kurve; &s/kurve_n; { /gewählt = /Etwas(&s/kurve_wahl); /höhe = /Punkt(100,0) }).
+            ui/Zeitleiste(»leck_zeit«; s/spuren; &s/zeit; { /ende = 4,0; /höhe = /Punkt(90,0); /schalter = wahr }).
+            mit ke |= ui/Knoteneditor(»leck_knoten«; &s/ansicht; { /höhe = /Punkt(140,0); /minikarte = wahr })
+            {
+                mit kn1 |= ke/Knoten(1; &s/kx1; &s/ky1; »A«; { /breite = 120,0 })
+                {
+                    kn1/Ausgang(10; »Aus«; { /typ = 1 }).
+                }
+                mit kn2 |= ke/Knoten(2; &s/kx2; &s/ky2; »B«; { /breite = 120,0 })
+                {
+                    kn2/Eingang(20; »Ein«; { /typ = 1 }).
+                    mit kn2/Inhalt() { ui/Schieberegler(»##f«; &s/faktor; 0,0; 1,0). }
+                }
+                ke/Verbindung(1; 10; 20).
+            }
+        }
+    }
+}
+
+LeckPrüfen || ()
+{
+    prüfwirt | Prüfwirt = Prüfwirt/Neu(umgebung/speicherwirt).
+    mit umgebung/speicherwirt = &prüfwirt
+    {
+        einheit | Softwaregrafikeinheit = Softwaregrafikeinheit/Neu().
+        satz; f |= Schriftsatz/Neu(&einheit).
+        annahme(f == /KeinFehler).
+        satz/seitengröße = 64.
+        ui; g |= Wieland/Neu().
+        annahme(g == /KeinFehler).
+        ui/SetzeSchriften(&satz).
+        ui/palette/SetzeReduzierteBewegung(wahr).
+
+        s | Stand = {
+            /dock_a = wahr; /dock_b = wahr;
+            /monat = { /jahr = 2026; /monat = 11; /tag = 1 };
+            /wahl = { /jahr = 2026; /monat = 11; /tag = 15 };
+            /kurve_n = 2; /kurve_wahl = 0;
+            /ansicht = { /zoom = 1,0 };
+            /kx1 = 10,0; /ky1 = 10,0; /kx2 = 180,0; /ky2 = 20,0;
+            /faktor = 0,5
+        }.
+        s/w_termine[0] = { /titel = »T1«; /tag = 0; /anfang = 9,0; /ende = 11,0 }.
+        s/w_termine[1] = { /titel = »T2«; /tag = 0; /anfang = 10,0; /ende = 12,0 }.
+        s/m_termine[0] = { /titel = »M1«; /von = { /jahr = 2026; /monat = 11; /tag = 2 }; /bis = { /jahr = 2026; /monat = 11; /tag = 4 }; /ganztägig = wahr }.
+        s/m_termine[1] = { /titel = »M2«; /von = { /jahr = 2026; /monat = 11; /tag = 2 }; /stunde = 10,0 }.
+        s/g_aufgaben[0] = { /name = »G1«; /anfang = 0; /ende = 4; /fortschritt = 1,0 }.
+        s/g_aufgaben[1] = { /name = »G2«; /anfang = 5; /ende = 9; /fortschritt = 0,5; /abhängig_von = 0 }.
+        s/kurve[0] = { /x = 0,0; /y = 0,0 }.
+        s/kurve[1] = { /x = 1,0; /y = 1,0 }.
+        s/spur_keys[0] = { /x = 0,0; /y = 0,0 }.
+        s/spur_keys[1] = { /x = 2,0; /y = 1,0 }.
+        s/spur_clips[0] = { /anfang = 0,5; /ende = 2,5; /titel = »C« }.
+        s/spuren[0] = { /name = »S1«; /schlüssel = s/spur_keys; /schlüssel_anzahl = 2; /schlüssel_gewählt = s/spur_sel }.
+        s/spuren[1] = { /name = »S2«; /clips = s/spur_clips }.
+
+        für 0..2 Alles(&ui; &s).
+        ## DockSpeichern & DockLaden einmal durchlaufen (auch Fehlerfall), damit allfällige Lecks auffallen
+        tw | Textwirt = Textwirt/Neu().
+        ok_sp | Bool = ui/DockSpeichern(»leck_dock«; &tw).
+        annahme(ok_sp).
+        ok_ld | Bool = ui/DockLaden(»leck_dock«; tw/AlsText()).
+        annahme(ok_ld).
+        ok_bad | Bool = ui/DockLaden(»leck_dock«; »dock1 h9.9([*A],[*B])«).
+        annahme(¬ok_bad).
+        tw/Freigeben().
+
+        für 0..2 Alles(&ui; &s).
+        vorher | N64 = 0.
+        für i | 0..3
+        {
+            Alles(&ui; &s).
+            wenn i == 0 { vorher = prüfwirt/gesamt_anforderungen. }
+        }
+        ## Stationäres Einzelbild fordert nichts mehr an
+        jetzt | N64 = prüfwirt/gesamt_anforderungen.
+        annahme(jetzt == vorher).
+
+        ui/Freigeben().
+        satz/Freigeben().
+        einheit/Freigeben().
+    }
+    befund | Prüfergebnis = prüfwirt/Prüfen().
+    annahme(befund == /InOrdnung).
+}
+
+Ausführen || () -> G32
+{
+    LeckPrüfen().
+    #ausgabe 1618
+    ergo 0.
+}
