@@ -123,6 +123,8 @@ struct SPF_senker_t
     BIS_SegmentFeld(SPF_senker_selbst_verwendung_t) selbst_verwendungen;
     SEM_datentyp_t* selbst_symbol; // die Schablone `Selbst/Symbol`
     n64 selbst_gefüllt;
+    // Typschlüssel des Ziels je `impl` (gleiche Stelle wie in SEM_t.impls), gilt für ein Abschließen
+    BIS_SegmentFeld(BIS_text_t) selbst_impl_schlüssel;
     g32 selbst_init_id;
 
     // Zustand der aktuell gesenkten Routine

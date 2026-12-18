@@ -8420,6 +8420,7 @@ spf_senker_init(
     bis_sf_init(&senker->ausgabe_helfer);
     bis_sf_init(&senker->selbst);
     bis_sf_init(&senker->selbst_verwendungen);
+    bis_sf_init(&senker->selbst_impl_schlüssel);
     senker->selbst_init_id = SPF_IR_ROUTINE_UNGÜLTIG;
     bis_sf_init(&senker->lokale_symbole);
     bis_sf_init(&senker->schleifen);

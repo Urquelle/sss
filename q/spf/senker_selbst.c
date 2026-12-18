@@ -563,6 +563,23 @@ typedef struct SPF_senker_selbst_methode_t
     SYN_knoten_t* dekl;
 } SPF_senker_selbst_methode_t;
 
+// Typschlüssel des Ziels von `impl` Nummer `i`, einmal je Abschließen berechnet: Jeder Typ fragt alle ab
+static BIS_text_t
+senker_selbst_impl_schlüssel(SPF_senker_t* s, const SEM_impl_eintrag_t* imp, n64 i)
+{
+    while (bis_sf_anzahl(&s->selbst_impl_schlüssel) <= i)
+    {
+        BIS_text_t leer = {0};
+        bis_sf_hinzufügen(s->speicher, &s->selbst_impl_schlüssel, leer);
+    }
+    BIS_text_t* schlüssel = bis_sf_element(&s->selbst_impl_schlüssel, i);
+    if (schlüssel->daten == NULL)
+    {
+        *schlüssel = senker_selbst_typ_text(s, senker_selbst_voll(imp->ziel_typ), true, 0);
+    }
+    return *schlüssel;
+}
+
 // `methoden` und `verträge` eines Typs aus allen `impl`, deren Ziel er ist
 static void
 senker_selbst_methoden(SPF_senker_t* s, g32 adr, SEM_datentyp_t* symbol, BIS_text_t schlüssel)
@@ -574,8 +591,7 @@ senker_selbst_methoden(SPF_senker_t* s, g32 adr, SEM_datentyp_t* symbol, BIS_tex
     {
         SEM_impl_eintrag_t* imp = bis_sf_element(&quelle->impls, i);
         if (imp->ist_generisch_vorlage || imp->verworfen || imp->ziel_typ == NULL ||
-            !bis_text_ist_gleich(schlüssel, senker_selbst_typ_text(s,
-                senker_selbst_voll(imp->ziel_typ), true, 0)))
+            !bis_text_ist_gleich(schlüssel, senker_selbst_impl_schlüssel(s, imp, i)))
         {
             continue;
         }
@@ -1053,6 +1069,7 @@ senker_selbst_abschließen(SPF_senker_t* s)
         block->abgeschlossen = false;
     }
 
+    bis_sf_leeren(&s->selbst_impl_schlüssel);
     // Füllen kann weitere Symbole anfordern (Feldtypen usw.); die Schleife erfasst sie mit
     while (s->selbst_gefüllt < bis_sf_anzahl(&s->selbst))
     {
