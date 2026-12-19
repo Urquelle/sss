@@ -231,6 +231,23 @@ RegisterBild || (ui | *Wieland; w | *Registerwerte)
     }
 }
 
+##* Ob die Lasche im Rechteck `r` gezeichnet ist, oben rund und unten, wo sie das Dokument berührt, eckig (sss-nlc.25)
+LascheObenRund || (ui | *Wieland; r | Rechteck) -> Bool
+{
+    liste | *Zeichenliste = ui/Zeichenliste().
+    für i | 0..liste/ecken/länge
+    {
+        e | *ZeichenEcke = &liste/ecken[N64(i)].
+        ## die erste Ecke eines Vierecks liegt oben links, eine Pixelbreite vor der Form
+        wenn e/modus == MODUS_RUNDRECHTECK ∧ Abs(e/hb - r/breite * 0,5) < 0,01 ∧ Abs(e/hh - r/höhe * 0,5) < 0,01
+             ∧ Abs(e/x + 1,0 - r/x) < 0,01 ∧ Abs(e/y + 1,0 - r/y) < 0,01
+        {
+            ergo e/r_ol == 8,0 ∧ e/r_or == 8,0 ∧ e/r_ur == 0,0 ∧ e/r_ul == 0,0.
+        }
+    }
+    ergo unwahr.
+}
+
 RegisterPrüfen || (ui | *Wieland)
 {
     w | Registerwerte = {}.
@@ -242,6 +259,12 @@ RegisterPrüfen || (ui | *Wieland)
     r0 | Rechteck = Fläche(ui; t0).
     r1 | Rechteck = Fläche(ui; t1).
     Soll(r0/höhe == 32,0 ∧ r1/x > r0/x + r0/breite - 0,01).
+    ## gewählt und unter dem Zeiger: oben rund, unten eckig
+    Soll(LascheObenRund(ui; r0)).
+    ui/MausBewegt(r1/x + 12,0; r1/y + 12,0).
+    RegisterBild(ui; &w).
+    RegisterBild(ui; &w).
+    Soll(LascheObenRund(ui; r1)).
     ## ein Klick wählt
     KlickAuf(ui; r1).
     RegisterBild(ui; &w).

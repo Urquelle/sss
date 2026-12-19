@@ -899,7 +899,11 @@ impl Wieland
                         /art = /Zeile; /quer = /Mitte; /höhe = /Punkt(32,0); /max_breite = 220,0; /abstand = 6,0;
                         /innen = { /anfang = 10,0; /ende = 6,0 };
                         /kennung = tid; /interaktiv = wahr; /fokussierbar = gewählt;
-                        /dekor = { /füllung = füllung; /rand_farbe = rand; /rand_breite = rb; /radius = t/radius_steuerung - 2,0 }
+                        ## unten berührt die Lasche das Dokument
+                        /dekor = {
+                            /füllung = füllung; /rand_farbe = rand; /rand_breite = rb;
+                            /radius = t/radius_steuerung - 2,0; /rundung = /Oben
+                        }
                     }.
                     mit ego/Kasten(s)
                     {

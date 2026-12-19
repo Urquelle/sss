@@ -201,6 +201,14 @@ Maler || vertrag
     Male || (*ego; zeichner | *Zeichner; rechteck | Rechteck).
 }
 
+##* Welche Ecken eines Kastens der Radius seines `Dekor` rundet
+Rundung || variante(N8)
+{
+    Ringsum.
+    ##* Nur die oberen Ecken: für Laschen, die unten an einer Fläche anliegen
+    Oben.
+}
+
 ##* Das Aussehen einer Kasten, das der Zeichen-Durchgang vor dem Inhalt malt: Schatten der Erhebungsstufe,
 ##* gefüllte Fläche und Rahmen. Alles Null bedeutet: nichts zu malen.
 Dekor || schablone
@@ -212,6 +220,8 @@ Dekor || schablone
     rand_breite | D32.
     ##* Eckenradius in Punkten
     radius      | D32.
+    ##* Welche Ecken von Füllung und Rahmen der Radius rundet (Schatten und Raster runden immer ringsum)
+    rundung     | Rundung.
     ##* `Ruhend` wirft keinen Schatten
     erhebung    | Erhebung.
     ##* Zeichnet ein Raster statt einer Fläche (Deckungsgrad 0..1 in `füllung/a`), siehe `Zeichner/Rasterung`
@@ -653,7 +663,9 @@ impl Zeichner
             ego/Rasterung(r; d/radius; D32(d/füllung/a) : 255,0; { /r = d/füllung/r; /g = d/füllung/g; /b = d/füllung/b; /a = 255 }).
             ergo.
         }
-        ego/RundRechteck(r; d/radius; d/füllung; d/rand_breite; d/rand_farbe).
+        unten | D32 = d/radius.
+        wenn d/rundung == /Oben { unten = 0,0. }
+        ego/RundRechteckEcken(r; d/radius; d/radius; unten; unten; d/füllung; d/rand_breite; d/rand_farbe).
     }
 }
 

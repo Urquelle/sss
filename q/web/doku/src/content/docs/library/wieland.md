@@ -94,7 +94,7 @@ something animates, negative when the host may sleep until the next event).
 ## Drawing: the draw list and one shader
 
 When a frame ends, `BeendeEinzelbild` turns the laid-out tree into a `Zeichenliste`: for every box first its
-`dekor` (shadow of the elevation step, fill and inner border), then its content (`maler`), then its children
+`dekor` (shadow of the elevation step, fill and inner border; `/rundung = /Oben` rounds only the top corners), then its content (`maler`), then its children
 (clipped where the box clips or scrolls), then the scrollbar. Floating layers come after the main tree. The list
 is plain data: 64-byte vertices (`ZeichenEcke`), `N32` indices and `ZeichenBefehl`s (clip rectangle in pixels,
 texture, index span), so your own engine can draw it. `ui/Zeichenliste()` returns it.
