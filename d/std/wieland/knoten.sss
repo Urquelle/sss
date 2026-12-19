@@ -62,6 +62,7 @@ KnotenMerk || schablone
 {
     id | G32.
     x, y | D32.
+    ## Nur in `knoten_vorher`: das Rechteck des vorigen Einzelbilds, für Treffer
     rechteck | Rechteck.
     gewählt | Bool.
 }
@@ -73,6 +74,9 @@ PinMerk || schablone
     ist_ausgang | Bool.
     typ | G32.
     farbe | Farbe.
+    ## Nur in `pins_jetzt` gültig: Stelle des Pins in der Anordnung; daraus liest der Maler die Lage
+    stelle | N32.
+    ## Nur in `pins_vorher`: die Mitte im vorigen Einzelbild, für Treffer und Fang
     x, y | D32.
     verbunden | Bool.
 }
@@ -124,14 +128,14 @@ KnotenZustand || schablone
     zieh_start_x, zieh_start_y | D32.
     zieh_dx, zieh_dy | D32.
     zieh_alt_ax, zieh_alt_ay | D32.
-    zieh_pin_idx | G32 = -1.
     zieh_pin_id | G32 = -1.
     zieh_pin_ausgang | Bool.
     zieh_pin_typ | G32.
     zieh_pin_knoten | G32.
-    zieh_pin_x, zieh_pin_y | D32.
     zieh_pin_farbe | Farbe.
-    zieh_fang_idx | G32 = -1.
+    ## Der Pin, an dem die laufende Leitung einrastet
+    zieh_fang | Bool.
+    zieh_fang_id | G32.
     rahmen | Rechteck.
     bereich | Rechteck.
     hat_bereich | Bool.
@@ -183,6 +187,23 @@ KnotenFindePinVorher || (z | *KnotenZustand; pin_id | G32) -> G32
     ergo -1.
 }
 
+KnotenFindePinJetzt || (z | *KnotenZustand; pin_id | G32) -> G32
+{
+    für i | 0..N64(z/pins_jetzt_n)
+    {
+        wenn z/pins_jetzt[i]/id == pin_id { ergo G32(i). }
+    }
+    ergo -1.
+}
+
+## Mitte eines Pins aus `pins_jetzt` in der fertigen Anordnung, also erst beim Malen. `Vorbild` läge beim
+## Schwenken, Zoomen und Blättern ein Einzelbild zurück.
+KnotenPinMitte || (a | *Anordnung; z | *KnotenZustand; pin | G32) -> (x | D32; y | D32)
+{
+    r | Rechteck = a/Hole(z/pins_jetzt[N64(pin)]/stelle)/rechteck.
+    ergo r/x + r/breite * 0,5; r/y + r/höhe * 0,5.
+}
+
 KnotenPinsPassen || (a_ausgang | Bool; a_typ | G32; a_knoten | G32; b | *PinMerk) -> Bool
 {
     wenn a_ausgang == b/ist_ausgang { ergo unwahr. }
@@ -229,9 +250,9 @@ KnotenHintergrundMaler || schablone
     ohne_raster | Bool.
     schlicht | Bool.
     fokussiert | Bool.
-    pins | []PinMerk.
-    verbindungen | []VerbMerk.
-    gewählte_verb | G32.
+    ## Pins und Verbindungen kommen nach dem Öffnen dazu; beim Malen sind sie vollständig
+    zustand | *KnotenZustand.
+    anordnung | *Anordnung.
     tafel | *Farbtafel.
 }
 
@@ -279,28 +300,24 @@ impl Maler für KnotenHintergrundMaler
             }
 
             ## Bestehende Verbindungen als kubische Bézier-Kurven
-            für i | 0..ego/verbindungen/länge
+            s | *KnotenZustand = ego/zustand.
+            für i | 0..N64(s/verb_jetzt_n)
             {
-                v | VerbMerk = ego/verbindungen[i].
-                p1 | G32 = -1.
-                p2 | G32 = -1.
-                für j | 0..ego/pins/länge
-                {
-                    wenn ego/pins[j]/id == v/von_pin { p1 = G32(j). }
-                    wenn ego/pins[j]/id == v/nach_pin { p2 = G32(j). }
-                }
+                v | VerbMerk = s/verb_jetzt[i].
+                p1 | G32 = KnotenFindePinJetzt(s; v/von_pin).
+                p2 | G32 = KnotenFindePinJetzt(s; v/nach_pin).
                 wenn p1 < 0 ∨ p2 < 0 { weiter. }
-                a | PinMerk = ego/pins[N64(p1)].
-                b | PinMerk = ego/pins[N64(p2)].
-                span | D32 = Größte(Abs(b/x - a/x) * 0,5; 45,0 * ego/ansicht/zoom).
-                farbe | Farbe = a/farbe.
+                ax; ay |= KnotenPinMitte(ego/anordnung; s; p1).
+                bx; by |= KnotenPinMitte(ego/anordnung; s; p2).
+                span | D32 = Größte(Abs(bx - ax) * 0,5; 45,0 * ego/ansicht/zoom).
+                farbe | Farbe = s/pins_jetzt[N64(p1)]/farbe.
                 dicke | D32 = 2,2.
-                wenn v/id == ego/gewählte_verb
+                wenn v/id == s/gewählte_verb
                 {
                     farbe = t/Farbe(/Akzent).
                     dicke = 3,2.
                 }
-                ZeichneBezier(z; a/x; a/y; a/x + span; a/y; b/x - span; b/y; b/x; b/y; dicke; farbe; 16).
+                ZeichneBezier(z; ax; ay; ax + span; ay; bx - span; by; bx; by; dicke; farbe; 16).
             }
         }
     }
@@ -309,15 +326,10 @@ impl Maler für KnotenHintergrundMaler
 KnotenVordergrundMaler || schablone
 {
     ansicht | KnotenAnsicht.
-    zieht_leitung | Bool.
-    lx0, ly0, lx1, ly1 | D32.
-    lfarbe | Farbe.
-    hat_fang | Bool.
-    fang_x, fang_y | D32.
-    hat_rahmen | Bool.
-    rahmen | Rechteck.
     minikarte | Bool.
-    knoten | []KnotenMerk.
+    maus_x, maus_y | D32.
+    zustand | *KnotenZustand.
+    anordnung | *Anordnung.
     tafel | *Farbtafel.
 }
 
@@ -326,36 +338,52 @@ impl Maler für KnotenVordergrundMaler
     Male || (*ego; z | *Zeichner; r | Rechteck)
     {
         t | *Farbtafel = ego/tafel.
-        ## Laufende Leitung beim Ziehen
-        wenn ego/zieht_leitung
+        s | *KnotenZustand = ego/zustand.
+        ## Laufende Leitung beim Ziehen: vom Pin zum Zeiger oder zum Pin, an dem sie einrastet
+        start | G32 = -1.
+        wenn s/zieh_modus == 2 { start = KnotenFindePinJetzt(s; s/zieh_pin_id). }
+        wenn start >= 0
         {
-            span | D32 = Größte(Abs(ego/lx1 - ego/lx0) * 0,5; 40,0).
-            ZeichneBezier(z; ego/lx0; ego/ly0; ego/lx0 + span; ego/ly0; ego/lx1 - span; ego/ly1; ego/lx1; ego/ly1; 2,5; ego/lfarbe; 16).
-            wenn ego/hat_fang
+            lx0; ly0 |= KnotenPinMitte(ego/anordnung; s; start).
+            lx1 | D32 = ego/maus_x.
+            ly1 | D32 = ego/maus_y.
+            fang | G32 = -1.
+            wenn s/zieh_fang { fang = KnotenFindePinJetzt(s; s/zieh_fang_id). }
+            wenn fang >= 0
             {
-                z/Kreis(ego/fang_x; ego/fang_y; 8,0; Farbe/TRANSPARENT; 2,0; t/Farbe(/Akzent)).
+                fx; fy |= KnotenPinMitte(ego/anordnung; s; fang).
+                lx1 = fx.
+                ly1 = fy.
+            }
+            ## Von einem Eingang aus läuft die Leitung nach links statt nach rechts
+            span | D32 = Größte(Abs(lx1 - lx0) * 0,5; 40,0).
+            wenn ¬s/zieh_pin_ausgang { span = 0,0 - span. }
+            ZeichneBezier(z; lx0; ly0; lx0 + span; ly0; lx1 - span; ly1; lx1; ly1; 2,5; s/zieh_pin_farbe; 16).
+            wenn fang >= 0
+            {
+                z/Kreis(lx1; ly1; 8,0; Farbe/TRANSPARENT; 2,0; t/Farbe(/Akzent)).
             }
         }
         ## Auswahlrahmen (Marquee)
-        wenn ego/hat_rahmen ∧ ego/rahmen/breite > 1,0 ∧ ego/rahmen/höhe > 1,0
+        wenn s/zieh_modus == 4 ∧ s/rahmen/breite > 1,0 ∧ s/rahmen/höhe > 1,0
         {
-            z/RundRechteck(ego/rahmen; 4,0; MitAlpha(t/Farbe(/Akzent); 0,14); 1,5; t/Farbe(/Akzent)).
+            z/RundRechteck(s/rahmen; 4,0; MitAlpha(t/Farbe(/Akzent); 0,14); 1,5; t/Farbe(/Akzent)).
         }
         ## Minikarte unten rechts
-        wenn ego/minikarte ∧ ego/knoten/länge > 0 ∧ r/breite >= 220,0 ∧ r/höhe >= 160,0
+        wenn ego/minikarte ∧ s/knoten_jetzt_n > 0 ∧ r/breite >= 220,0 ∧ r/höhe >= 160,0
         {
             mb | D32 = 132,0.
             mh | D32 = 88,0.
             mr | Rechteck = { /x = r/x + r/breite - mb - 10,0; /y = r/y + r/höhe - mh - 10,0; /breite = mb; /höhe = mh }.
             z/RundRechteck(mr; 8,0; MitAlpha(t/Farbe(/FlächeErhöht); 0,92); 1,0; t/Farbe(/Rahmen)).
             ## Grenzen aller Knoten bestimmen
-            min_x | D32 = ego/knoten[0]/x.
-            min_y | D32 = ego/knoten[0]/y.
-            max_x | D32 = ego/knoten[0]/x + 170,0.
-            max_y | D32 = ego/knoten[0]/y + 110,0.
-            für i | 1..ego/knoten/länge
+            min_x | D32 = s/knoten_jetzt[0]/x.
+            min_y | D32 = s/knoten_jetzt[0]/y.
+            max_x | D32 = s/knoten_jetzt[0]/x + 170,0.
+            max_y | D32 = s/knoten_jetzt[0]/y + 110,0.
+            für i | 1..N64(s/knoten_jetzt_n)
             {
-                k | KnotenMerk = ego/knoten[i].
+                k | KnotenMerk = s/knoten_jetzt[i].
                 wenn k/x < min_x { min_x = k/x. }
                 wenn k/y < min_y { min_y = k/y. }
                 wenn k/x + 170,0 > max_x { max_x = k/x + 170,0. }
@@ -367,9 +395,9 @@ impl Maler für KnotenVordergrundMaler
             sk | D32 = Kleinste((mb - 12,0) : sp_x; (mh - 12,0) : sp_y).
             mit z/Beschneide(mr)
             {
-                für i | 0..ego/knoten/länge
+                für i | 0..N64(s/knoten_jetzt_n)
                 {
-                    k | KnotenMerk = ego/knoten[i].
+                    k | KnotenMerk = s/knoten_jetzt[i].
                     kr | Rechteck = {
                         /x = mr/x + 6,0 + (k/x - min_x) * sk;
                         /y = mr/y + 6,0 + (k/y - min_y) * sk;
@@ -455,28 +483,6 @@ impl KnotenRahmen
             }
         }
 
-        px | D32 = 0,0.
-        py | D32 = 0,0.
-        weiche ui/Vorbild(pid)
-        {
-            /Etwas(pr) => { px = pr/x + pr/breite * 0,5. py = pr/y + pr/höhe * 0,5. }
-            /Nichts => {}
-        }
-        wenn z/pins_jetzt_n < KNOTEN_PIN_MAX
-        {
-            z/pins_jetzt[N64(z/pins_jetzt_n)] = {
-                /id = pin_id;
-                /knoten_id = ego/knoten_id;
-                /ist_ausgang = ist_ausgang;
-                /typ = stil/typ;
-                /farbe = farbe;
-                /x = px;
-                /y = py;
-                /verbunden = verbunden
-            }.
-            z/pins_jetzt_n += 1.
-        }
-
         füll | Farbe = ui/palette/Farbe(/Fläche).
         wenn verbunden { füll = farbe. }
         ## Kompatibler Pin während des Leitungsziehens leuchtet auf
@@ -489,11 +495,12 @@ impl KnotenRahmen
             }
         }
 
+        stelle | N32 = 0.
         mit ui/Zeile({ /breite = /Füllen; /abstand = 6,0; /quer = /Mitte })
         {
             wenn ¬ist_ausgang
             {
-                ui/Blatt({
+                stelle = ui/Blatt({
                     /kennung = pid;
                     /interaktiv = wahr;
                     /breite = /Punkt(10,0);
@@ -505,7 +512,7 @@ impl KnotenRahmen
             sonst
             {
                 ui/Textblatt(beschriftung; { /rolle = /Fließtext; /größe = 12,0; /ausrichtung = /Rechts; /ellipsis = wahr }; ui/palette/Farbe(/Vordergrund); { /breite = /Füllen }).
-                ui/Blatt({
+                stelle = ui/Blatt({
                     /kennung = pid;
                     /interaktiv = wahr;
                     /breite = /Punkt(10,0);
@@ -513,6 +520,19 @@ impl KnotenRahmen
                     /dekor = { /füllung = füll; /rand_farbe = farbe; /rand_breite = 2,0; /radius = 5,0 }
                 }).
             }
+        }
+        wenn z/pins_jetzt_n < KNOTEN_PIN_MAX
+        {
+            z/pins_jetzt[N64(z/pins_jetzt_n)] = {
+                /id = pin_id;
+                /knoten_id = ego/knoten_id;
+                /ist_ausgang = ist_ausgang;
+                /typ = stil/typ;
+                /farbe = farbe;
+                /stelle = stelle;
+                /verbunden = verbunden
+            }.
+            z/pins_jetzt_n += 1.
         }
         ergo verbunden.
     }
@@ -596,19 +616,12 @@ impl KnoteneditorRahmen
         }
 
         kid | Kennung = KennungNr(ui/KennungAus(ego/basis; »knoten«); N64(knoten_id)).
-        vor_r | Rechteck = {}.
-        weiche ui/Vorbild(kid)
-        {
-            /Etwas(vr) => { vor_r = vr. }
-            /Nichts => {}
-        }
         wenn z/knoten_jetzt_n < KNOTEN_MAX
         {
             z/knoten_jetzt[N64(z/knoten_jetzt_n)] = {
                 /id = knoten_id;
                 /x = *x;
                 /y = *y;
-                /rechteck = vor_r;
                 /gewählt = gewählt
             }.
             z/knoten_jetzt_n += 1.
@@ -694,47 +707,12 @@ impl StdKern/MitRahmen für KnoteneditorRahmen
         für i | 0..N64(z/verb_jetzt_n) { z/verb_vorher[i] = z/verb_jetzt[i]. }
 
         ## Vordergrund-Overlay: laufende Leitung, Einrast-Ring, Auswahlrahmen und Minikarte
-        lx0 | D32 = z/zieh_pin_x.
-        ly0 | D32 = z/zieh_pin_y.
-        lx1 | D32 = ui/MausX().
-        ly1 | D32 = ui/MausY().
-        hat_fang | Bool = z/zieh_fang_idx >= 0 ∧ N32(z/zieh_fang_idx) < z/pins_vorher_n.
-        fx | D32 = 0,0.
-        fy | D32 = 0,0.
-        wenn hat_fang
-        {
-            fx = z/pins_vorher[N64(z/zieh_fang_idx)]/x.
-            fy = z/pins_vorher[N64(z/zieh_fang_idx)]/y.
-            lx1 = fx.
-            ly1 = fy.
-        }
-        wenn ¬z/zieh_pin_ausgang
-        {
-            ## Leitung von Eingang rückwärts gezogen: für Bézier tauschen
-            tx | D32 = lx0. ty | D32 = ly0.
-            lx0 = lx1. ly0 = ly1.
-            lx1 = tx. ly1 = ty.
-        }
-
-        kn_kopie | []KnotenMerk = {}.
-        wenn z/knoten_jetzt_n > 0
-        {
-            bl; f |= FeldAnfordern(KnotenMerk; N64(z/knoten_jetzt_n); &ui/arena).
-            wenn f == /KeinFehler
-            {
-                für i | 0..N64(z/knoten_jetzt_n) { bl[i] = z/knoten_jetzt[i]. }
-                kn_kopie = bl.
-            }
-        }
         vm | *KnotenVordergrundMaler = Bilddaten(ui; KnotenVordergrundMaler; {
             /ansicht = *ego/ansicht;
-            /zieht_leitung = z/zieh_modus == 2;
-            /lx0 = lx0; /ly0 = ly0; /lx1 = lx1; /ly1 = ly1;
-            /lfarbe = z/zieh_pin_farbe;
-            /hat_fang = hat_fang; /fang_x = fx; /fang_y = fy;
-            /hat_rahmen = z/zieh_modus == 4; /rahmen = z/rahmen;
             /minikarte = ego/minikarte;
-            /knoten = kn_kopie;
+            /maus_x = ui/MausX(); /maus_y = ui/MausY();
+            /zustand = z;
+            /anordnung = &ui/anordnung;
             /tafel = &ui/palette/aktuell
         }).
         vdyn | *dyn Maler = vm.
@@ -773,6 +751,28 @@ impl Wieland
         {
             /Etwas(vr) => { z/bereich = vr. z/hat_bereich = wahr. }
             /Nichts => { z/bereich = { /breite = 600,0; /höhe = 400,0 }. }
+        }
+
+        ## Treffer gelten gegen das, was der Benutzer sieht: die Lagen des vorigen Einzelbilds
+        pin_basis | Kennung = ego/KennungAus(id; »pin«).
+        für i | 0..N64(z/pins_vorher_n)
+        {
+            pm | *PinMerk = &z/pins_vorher[i].
+            weiche ego/Vorbild(KennungNr(pin_basis; N64(pm/id)))
+            {
+                /Etwas(pr) => { pm/x = pr/x + pr/breite * 0,5. pm/y = pr/y + pr/höhe * 0,5. }
+                /Nichts => {}
+            }
+        }
+        knoten_basis | Kennung = ego/KennungAus(id; »knoten«).
+        für i | 0..N64(z/knoten_vorher_n)
+        {
+            km | *KnotenMerk = &z/knoten_vorher[i].
+            weiche ego/Vorbild(KennungNr(knoten_basis; N64(km/id)))
+            {
+                /Etwas(kr) => { km/rechteck = kr. }
+                /Nichts => {}
+            }
         }
 
         mx | D32 = ego/MausX().
@@ -845,29 +845,23 @@ impl Wieland
                     {
                         ap | PinMerk = z/pins_vorher[N64(ai)].
                         z/zieh_modus = 2.
-                        z/zieh_pin_idx = ai.
                         z/zieh_pin_id = ap/id.
                         z/zieh_pin_ausgang = wahr.
                         z/zieh_pin_typ = ap/typ.
                         z/zieh_pin_knoten = ap/knoten_id.
-                        z/zieh_pin_x = ap/x.
-                        z/zieh_pin_y = ap/y.
                         z/zieh_pin_farbe = ap/farbe.
-                        z/zieh_fang_idx = -1.
+                        z/zieh_fang = unwahr.
                     }
                 }
                 sonst
                 {
                     z/zieh_modus = 2.
-                    z/zieh_pin_idx = pin_hit.
                     z/zieh_pin_id = pm/id.
                     z/zieh_pin_ausgang = pm/ist_ausgang.
                     z/zieh_pin_typ = pm/typ.
                     z/zieh_pin_knoten = pm/knoten_id.
-                    z/zieh_pin_x = pm/x.
-                    z/zieh_pin_y = pm/y.
                     z/zieh_pin_farbe = pm/farbe.
-                    z/zieh_fang_idx = -1.
+                    z/zieh_fang = unwahr.
                 }
             }
             sonst
@@ -887,7 +881,7 @@ impl Wieland
                 wenn kn_hit >= 0
                 {
                     kid_v | G32 = z/knoten_vorher[N64(kn_hit)]/id.
-                    kid_k | Kennung = KennungNr(ego/KennungAus(id; »knoten«); N64(kid_v)).
+                    kid_k | Kennung = KennungNr(knoten_basis; N64(kid_v)).
                     ## Nur verschieben, wenn der Druck nicht auf einem inneren Steuerelement landete (schwebt == knoten)
                     wenn ego/schwebt == kid_k ∨ ego/schwebt == id
                     {
@@ -966,7 +960,7 @@ impl Wieland
             wenn ego/NimmTaste(/Escape)
             {
                 z/zieh_modus = 0.
-                z/zieh_fang_idx = -1.
+                z/zieh_fang = unwahr.
             }
             sonst
             {
@@ -980,7 +974,8 @@ impl Wieland
                     d | D32 = Wurzel((mx - pm/x) * (mx - pm/x) + (my - pm/y) * (my - pm/y)).
                     wenn d < best_d { best_d = d. fang = G32(i). }
                 }
-                z/zieh_fang_idx = fang.
+                z/zieh_fang = fang >= 0.
+                wenn fang >= 0 { z/zieh_fang_id = z/pins_vorher[N64(fang)]/id. }
                 wenn ¬ego/eingabe/halte_links
                 {
                     wenn fang >= 0
@@ -1005,7 +1000,7 @@ impl Wieland
                         }
                     }
                     z/zieh_modus = 0.
-                    z/zieh_fang_idx = -1.
+                    z/zieh_fang = unwahr.
                 }
             }
         }
@@ -1034,7 +1029,7 @@ impl Wieland
         {
             für i | 0..N64(z/knoten_vorher_n)
             {
-                kid_k | Kennung = KennungNr(ego/KennungAus(id; »knoten«); N64(z/knoten_vorher[i]/id)).
+                kid_k | Kennung = KennungNr(knoten_basis; N64(z/knoten_vorher[i]/id)).
                 wenn ego/HatFokus(kid_k)
                 {
                     hat_fokus = wahr.
@@ -1135,35 +1130,14 @@ impl Wieland
             }
         }
 
-        ## Hintergrund-Maler mit Raster und Leitungen des vorigen Einzelbilds
-        pins_k | []PinMerk = {}.
-        wenn z/pins_vorher_n > 0
-        {
-            bl; f |= FeldAnfordern(PinMerk; N64(z/pins_vorher_n); &ego/arena).
-            wenn f == /KeinFehler
-            {
-                für i | 0..N64(z/pins_vorher_n) { bl[i] = z/pins_vorher[i]. }
-                pins_k = bl.
-            }
-        }
-        verb_k | []VerbMerk = {}.
-        wenn z/verb_vorher_n > 0
-        {
-            bl; f |= FeldAnfordern(VerbMerk; N64(z/verb_vorher_n); &ego/arena).
-            wenn f == /KeinFehler
-            {
-                für i | 0..N64(z/verb_vorher_n) { bl[i] = z/verb_vorher[i]. }
-                verb_k = bl.
-            }
-        }
+        ## Hintergrund-Maler mit Raster und Leitungen
         hm | *KnotenHintergrundMaler = Bilddaten(ego; KnotenHintergrundMaler; {
             /ansicht = *ansicht;
             /ohne_raster = stil/ohne_raster;
             /schlicht = stil/schlicht;
             /fokussiert = inter/fokus_sichtbar;
-            /pins = pins_k;
-            /verbindungen = verb_k;
-            /gewählte_verb = z/gewählte_verb;
+            /zustand = z;
+            /anordnung = &ego/anordnung;
             /tafel = &ego/palette/aktuell
         }).
         hdyn | *dyn Maler = hm.

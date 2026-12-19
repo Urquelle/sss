@@ -28,6 +28,7 @@ Das Format orientiert sich an [Keep a Changelog](https://keepachangelog.com/de/1
 
 ### Behoben
 - **Wieland-Wochenkalender (`sss-nlc.26`, `d/std/wieland/planung.sss`):** Die Termine hingen beim Blättern des umgebenden Bereichs, nach einer Größenänderung und im ersten Einzelbild dem Raster nach und rückten erst mit der nächsten Mausbewegung an ihren Platz. Ihre Lage kam aus dem Rechteck des vorigen Einzelbilds; jetzt rechnet der Maler sie aus dem aktuellen (`WochenTerminRechteck`), `WochenBerechneSpuren` liefert nur noch Spalte und Spaltenzahl. Prüfung in `t/stdlib/wieland_planung.sss`.
+- **Wieland-Knoteneditor (`sss-nlc.27`, `d/std/wieland/knoten.sss`):** Die Leitungen lagen beim Schwenken, Zoomen und Blättern des umgebenden Bereichs zwei Einzelbilder zurück und blieben ohne Folgebild neben den Pins stehen; im ersten Einzelbild fehlten sie. Die Maler lesen die Pin-Lagen jetzt aus der fertigen Anordnung desselben Einzelbilds, auch für die laufende Leitung und den Einrast-Ring. Treffer auf Pins, Knoten und Leitungen gelten gegen das zuletzt gezeichnete Einzelbild statt gegen das vorletzte. Prüfung in `t/stdlib/wieland_knoten.sss`.
 
 ## [0.44.0] - 2026-12-17
 
