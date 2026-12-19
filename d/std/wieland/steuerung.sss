@@ -343,6 +343,8 @@ impl Wieland
         mit ego/Kennungsbereich(beschriftung)
         {
             ## die gleitende Hervorhebung: Lage der Wahl im vorigen Einzelbild, sanft nachgeführt
+            ## `Relativ` misst ab dem Außenrand des Kastens, der Maler bekommt die Fläche innerhalb des Innenabstands
+            innen | D32 = 3,0.
             gleiter | GleiterInhalt = {}.
             wenn anzahl > 0
             {
@@ -350,24 +352,28 @@ impl Wieland
                 {
                     /Etwas(r) =>
                     {
-                        gleiter/x = FederZu(ego; ego/KennungAus(basis; »x«); r/x).
-                        gleiter/y = r/y.
+                        gleiter/x = FederZu(ego; ego/KennungAus(basis; »x«); r/x - innen).
+                        gleiter/y = r/y - innen.
                         gleiter/breite = FederZu(ego; ego/KennungAus(basis; »b«); r/breite).
                         gleiter/höhe = r/höhe.
                     }
                     /Nichts => {}
                 }
             }
-            gleiter/füllung = ego/Farbe(/FlächeErhöht).
-            gleiter/rand = ego/Farbe(/RahmenLeise).
+            gleiter/füllung = ego/Farbe(/SteuerWahl).
+            gleiter/rand = FarbeMischen(gleiter/füllung; ego/Farbe(/Vordergrund); 0,1).
             gleiter/rand_breite = 1,0.
             gleiter/radius = t/radius_steuerung.
-            wenn deaktiviert { gleiter/füllung = MitAlpha(gleiter/füllung; 0,5). }
+            wenn deaktiviert
+            {
+                gleiter/füllung = MitAlpha(gleiter/füllung; 0,5).
+                gleiter/rand = MitAlpha(gleiter/rand; 0,5).
+            }
             inhalt | *GleiterInhalt = Bilddaten(ego; GleiterInhalt; gleiter).
             maler | *dyn Maler = inhalt.
             k | Kastenstil = {
-                /art = /Zeile; /quer = /Mitte; /innenabstand = 3,0; /abstand = 2,0; /kennung = basis;
-                /dekor = { /füllung = ego/Farbe(/FlächeGedämpft); /radius = t/radius_feld };
+                /art = /Zeile; /quer = /Mitte; /innenabstand = innen; /abstand = 2,0; /kennung = basis;
+                /dekor = { /füllung = MitAlpha(ego/Farbe(/Vordergrund); 0,08); /radius = t/radius_feld };
                 /maler = /Etwas(maler)
             }.
             mit ego/Kasten(k)

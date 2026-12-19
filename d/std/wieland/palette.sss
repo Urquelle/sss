@@ -242,6 +242,8 @@ FarbToken || variante(N8)
     SteuerKnopf.
     ##* Knopf eines eingeschalteten Schalters: die Gegenfarbe zu `SteuerAktiv`
     SteuerKnopfAktiv.
+    ##* Gleitende Fläche der gewählten Möglichkeit einer Segmentauswahl: in beiden Modi heller als ihre Bahn
+    SteuerWahl.
     ##* Überlagerung beim Darüberfahren
     Schweben.
     ##* Überlagerung beim Drücken
@@ -258,7 +260,7 @@ FarbToken || variante(N8)
 }
 
 ##* Anzahl der Tokens
-TOKEN_ANZAHL || 34.
+TOKEN_ANZAHL || 35.
 
 ##* Stelle eines Tokens in `Farbtafel/farben`
 TokenStelle || (t | FarbToken) -> N64
@@ -289,16 +291,17 @@ TokenStelle || (t | FarbToken) -> N64
         /SteuerBahnSchweben => 21.
         /SteuerKnopf        => 22.
         /SteuerKnopfAktiv   => 23.
-        /Schweben           => 24.
-        /Aktiv              => 25.
-        /Schleier           => 26.
-        /Fokusring          => 27.
-        /Reihe1             => 28.
-        /Reihe2             => 29.
-        /Reihe3             => 30.
-        /Reihe4             => 31.
-        /Reihe5             => 32.
-        /Reihe6             => 33.
+        /SteuerWahl         => 24.
+        /Schweben           => 25.
+        /Aktiv              => 26.
+        /Schleier           => 27.
+        /Fokusring          => 28.
+        /Reihe1             => 29.
+        /Reihe2             => 30.
+        /Reihe3             => 31.
+        /Reihe4             => 32.
+        /Reihe5             => 33.
+        /Reihe6             => 34.
     }.
 }
 
@@ -483,6 +486,7 @@ BaueFarbtafel || (modus | Farbmodus; akzent | Akzent) -> Farbtafel
         p/Setze(/SteuerBahnSchweben; Grau(0,37)).
         p/Setze(/SteuerKnopf; Grau(0,97)).
         p/Setze(/SteuerKnopfAktiv; Grau(0,19)).
+        p/Setze(/SteuerWahl; Grau(0,38)).
         p/Setze(/Schleier; { /r = 0; /g = 0; /b = 0; /a = 140 }).
     }
     sonst
@@ -503,6 +507,7 @@ BaueFarbtafel || (modus | Farbmodus; akzent | Akzent) -> Farbtafel
         p/Setze(/SteuerBahnSchweben; Grau(0,86)).
         p/Setze(/SteuerKnopf; Grau(1,0)).
         p/Setze(/SteuerKnopfAktiv; Grau(1,0)).
+        p/Setze(/SteuerWahl; Grau(1,0)).
         p/Setze(/Schleier; { /r = 10; /g = 10; /b = 12; /a = 82 }).
     }
     p/Setze(/Erfolg; grün).
@@ -568,7 +573,7 @@ BaueFarbtafel || (modus | Farbmodus; akzent | Akzent) -> Farbtafel
         stelle | N64 = (erste + N64(i)) % 6.
         farbzahl | N32 = reihen_hell[stelle].
         wenn dunkel { farbzahl = reihen_dunkel[stelle]. }
-        p/farben[28 + N64(i)] = Hex(farbzahl).
+        p/farben[TokenStelle(/Reihe1) + N64(i)] = Hex(farbzahl).
     }
 
     ## Schatten: nur schwebende Ebenen werfen sie
