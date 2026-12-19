@@ -157,7 +157,8 @@ impl Wieland
         a | D32 = Annäherung(ego; ego/KennungAus(id; »an«); ziel; DAUER_ZUSTAND).
         bahn | Farbe = FarbeMischen(FarbeMischen(ego/Farbe(/SteuerBahn); ego/Farbe(/SteuerBahnSchweben); h);
                                     ego/Farbe(/SteuerAktiv); a).
-        knopf | Farbe = ego/Farbe(/SteuerKnopf).
+        ## der Knopf trägt die Gegenfarbe der Bahn: eingeschaltet ist sie im dunklen Modus fast weiß
+        knopf | Farbe = FarbeMischen(ego/Farbe(/SteuerKnopf); ego/Farbe(/SteuerKnopfAktiv); a).
         schrift | Farbe = ego/Farbe(/Vordergrund).
         rand | Farbe = {}.
         rb | D32 = 0,0.

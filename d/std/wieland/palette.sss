@@ -238,7 +238,9 @@ FarbToken || variante(N8)
     SteuerZeichen.
     SteuerBahn.
     SteuerBahnSchweben.
+    ##* Knopf eines Schalters oder Schiebereglers auf der `SteuerBahn`
     SteuerKnopf.
+    ##* Knopf eines eingeschalteten Schalters: die Gegenfarbe zu `SteuerAktiv`
     SteuerKnopfAktiv.
     ##* Überlagerung beim Darüberfahren
     Schweben.
@@ -535,7 +537,7 @@ BaueFarbtafel || (modus | Farbmodus; akzent | Akzent) -> Farbtafel
         p/Setze(/AkzentVordergrund; Hex(w/vorne)).
         p/Setze(/SteuerAktiv; Hex(w/steuer_an)).
         p/Setze(/SteuerZeichen; Hex(w/steuer_zeichen)).
-        p/Setze(/SteuerKnopfAktiv; Hex(16777215)).
+        p/Setze(/SteuerKnopfAktiv; Hex(w/steuer_zeichen)).
         lab | Oklab = ZuOklab(p/Farbe(/Akzent)).
         reihe_farbton = Atan2(lab/b; lab/a) * 180,0 : PI.
     }

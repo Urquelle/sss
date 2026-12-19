@@ -88,6 +88,11 @@ PalettePrüfen || ()
         t | Palette = Palette/Neu(/Hell; akz).
         c | Farbe = t/Farbe(/Akzent).
         wenn akz != /Neutral ∧ ¬(c/r == c/g ∧ c/g == c/b) { n += 1. }
+        ## der Knopf eines eingeschalteten Schalters hebt sich in beiden Modi von seiner Bahn ab (sss-nlc.24)
+        d | Palette = Palette/Neu(/Dunkel; akz).
+        k_hell | D32 = Kontrast(t/Farbe(/SteuerKnopfAktiv); t/Farbe(/SteuerAktiv)).
+        k_dunkel | D32 = Kontrast(d/Farbe(/SteuerKnopfAktiv); d/Farbe(/SteuerAktiv)).
+        annahme(k_hell >= 2,5 ∧ k_dunkel >= 2,5).
     }
     annahme(n == 7).
     ## die erste Datenreihe liegt nahe am Akzentfarbton: bei Blau ist sie blau

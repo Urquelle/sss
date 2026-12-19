@@ -273,6 +273,55 @@ SteuerungPrüfen || (ui | *Wieland)
     annahme(w/segment == 1).
 }
 
+##* Die Füllfarbe des gezeichneten abgerundeten Rechtecks mit dieser Breite und Höhe (leer, wenn es keins gibt)
+Füllfarbe || (ui | *Wieland; breite | D32; höhe | D32) -> Farbe
+{
+    liste | *Zeichenliste = ui/Zeichenliste().
+    für i | 0..liste/ecken/länge
+    {
+        e | *ZeichenEcke = &liste/ecken[N64(i)].
+        wenn e/modus == MODUS_RUNDRECHTECK ∧ Nahe(e/hb; breite * 0,5; 0,01) ∧ Nahe(e/hh; höhe * 0,5; 0,01) { ergo e/farbe. }
+    }
+    ergo {}.
+}
+
+SchalterBild || (ui | *Wieland; an | *Bool)
+{
+    mit ui/Einzelbild(BREITE; HÖHE; 1,0; 0,016)
+    {
+        mit ui/Spalte({ /quer = /Anfang; /innenabstand = 8,0 }) { ui/Schalter(»Farben«; an). }
+    }
+}
+
+##* Der Knopf eines Schalters trägt die Gegenfarbe seiner Bahn, auch im dunklen Modus eingeschaltet (sss-nlc.24)
+SchalterfarbenPrüfen || (ui | *Wieland)
+{
+    vorher | Bool = ui/palette/reduzierte_bewegung.
+    ui/palette/SetzeReduzierteBewegung(wahr).
+    für m | 0..2
+    {
+        wenn m == 1 { ui/palette/SetzeModus(/Dunkel). }
+        an | Bool = unwahr.
+        SchalterBild(ui; &an).
+        bahn | Farbe = Füllfarbe(ui; 36,0; 20,0).
+        knopf | Farbe = Füllfarbe(ui; 16,0; 16,0).
+        soll_bahn | Farbe = ui/palette/Farbe(/SteuerBahn).
+        soll_knopf | Farbe = ui/palette/Farbe(/SteuerKnopf).
+        annahme(bahn == soll_bahn ∧ knopf == soll_knopf).
+        an = wahr.
+        SchalterBild(ui; &an).
+        bahn = Füllfarbe(ui; 36,0; 20,0).
+        knopf = Füllfarbe(ui; 16,0; 16,0).
+        soll_bahn = ui/palette/Farbe(/SteuerAktiv).
+        soll_knopf = ui/palette/Farbe(/SteuerKnopfAktiv).
+        annahme(bahn == soll_bahn ∧ knopf == soll_knopf).
+        kontrast | D32 = Kontrast(knopf; bahn).
+        annahme(kontrast >= 10,0).
+    }
+    ui/palette/SetzeModus(/Hell).
+    ui/palette/SetzeReduzierteBewegung(vorher).
+}
+
 ## ---------------------------------------------------------------------------
 ## Textfeld
 ## ---------------------------------------------------------------------------
@@ -704,6 +753,7 @@ Ausführen || () -> G32
     AnzeigePrüfen(&ui).
     KnöpfePrüfen(&ui).
     SteuerungPrüfen(&ui).
+    SchalterfarbenPrüfen(&ui).
     TextfeldPrüfen(&ui).
     AuswahlPrüfen(&ui).
     DialogPrüfen(&ui).
