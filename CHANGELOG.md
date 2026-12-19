@@ -4,6 +4,17 @@ Alle wesentlichen Änderungen am **SSS**-Ersteller, der Bytecode-VM, der Standar
 
 Das Format orientiert sich an [Keep a Changelog](https://keepachangelog.com/de/1.1.0/), und Releases folgen [Semantic Versioning](https://semver.org/lang/de/).
 
+## [Unveröffentlicht]
+
+### Hinzugefügt
+- **Standardmodul `std/datum.sss` (`sss-9jn`):** `Datum` und `Uhrzeit` samt Kalenderrechnung, bisher Teil von `std/wieland/wähler.sss`. Vergleichen mit `==`, `<` …; Tage, Monate und Jahre addieren und subtrahieren mit `d + { /monate = 1; /tage = -3 }` (`Kalenderspanne`); vergangene Zeit ab jedem Tag mit `d/VergangenSeit(früher; /Tage)` (`/Monate`, `/Jahre`) oder zerlegt mit `d/VergangenSeit(früher)`; Ausgabe mit `»{}«`; `Datum/AusUnixSekunden`, `Uhrzeit/AusUnixSekunden`. Beispiel `d/beispiel_datum.sss`, Prüfung `t/stdlib/datum.sss`.
+
+### Geändert
+- **Wieland nutzt `std/datum.sss` (`sss-9jn`, nicht abwärtskompatibel):** Die freien Routinen entfallen. `DatumGültig(d)` → `d/Gültig()`, `DatumGleich(a; b)` → `a == b`, `TageSeit1970(d)` → `d/VergangenSeit(Datum/UNIX_EPOCHE; /Tage)`, `DatumVonTagen(n)` → `Datum/UNIX_EPOCHE + { /tage = n }`, `DatumVonUnixSekunden(s)` → `Datum/AusUnixSekunden(s)`, `DatumPlusMonate(d; n)` → `d + { /monate = n }`, `Wochentag(d)` → `d/Wochentag()`, `DatumText(ui; d)` und `UhrzeitText(ui; u)` → `TextFormat(ui; »{}«; d)`.
+
+### Behoben
+- **Operatoren mit `{ … }` oder einem fremden Typ rechts (`sss-aml`, `q/spf/semantik.c`, `semantik_überladung.c`):** `p == { /a = 1 }` legte das Literal ohne den Typ von `p` an (G32-Felder in Schreibreihenfolge, fehlende Felder uninitialisiert) und verglich still falsch; betroffen waren auch `<`, `+` und die anderen Operatoren. Das Literal hat jetzt den linken Typ bzw. den des einzigen `…Mit[R]`, Kurzformen wie `/Name` darin gehen auch. `a == b` mit zwei verschiedenen Schablonen wurde übersetzt und las den falschen Typ; jetzt E0016.
+
 ## [0.45.0] - 2026-12-18
 
 ### Hinzugefügt

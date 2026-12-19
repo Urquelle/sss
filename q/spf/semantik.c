@@ -57,6 +57,18 @@ static w32 sem_überladung_auflösen(BIS_speicher_t* speicher, SEM_t* semantik, 
 static void sem_methode_überladung_eintragen(BIS_speicher_t* speicher, SEM_t* semantik, SEM_impl_eintrag_t* imp, SEM_impl_methode_t* neu);
 static SEM_impl_methode_t* sem_methode_überladung_wählen(BIS_speicher_t* speicher, SEM_t* semantik, SYN_knoten_t* knoten,
     SEM_impl_eintrag_t* imp, SEM_impl_methode_t* gefunden, g32 versatz);
+typedef struct SEM_operator_verträge_t
+{
+    const char* vertrag;     // gleicher Typ auf beiden Seiten, NULL: der Operator ist nicht überladbar
+    const char* methode;
+    const char* vertrag_mit; // Vertrag mit der Art des rechten Operanden (`…Mit[R]`), sss-59j
+    const char* methode_mit;
+    w32 negieren;
+    g32 vergleich_op;
+} SEM_operator_verträge_t;
+static SEM_operator_verträge_t sem_operator_verträge(g32 op);
+static w32 sem_ist_kompositum(const SYN_knoten_t* k);
+static SEM_datentyp_t* sem_operator_kompositum_typ(BIS_speicher_t* speicher, SEM_t* semantik, SEM_datentyp_t* links, g32 op);
 static g32 sem_operator_gemischt_versuchen(BIS_speicher_t* speicher, SEM_t* semantik, SYN_knoten_t* knoten,
     const char* mv_name, const char* mm_name, w32 negieren, g32 vgl_op);
 static w32 sem_zusammengesetzte_zuweisung_umschreiben(BIS_speicher_t* speicher, SEM_t* semantik, SYN_knoten_t* knoten);
@@ -6398,8 +6410,17 @@ sem_ausdruck_analysieren_kern(
             else
             {
                 sem_ausdruck_analysieren(speicher, semantik, links, NULL);
-                sem_ausdruck_analysieren(speicher, semantik, rechts,
-                    gleichheit && rechts->art == AST_KNOTEN_AUSDRUCK_VARIANTE_KURZ ? links->datentyp : NULL);
+                SEM_datentyp_t* rechts_erwartet = NULL;
+                if (gleichheit && rechts->art == AST_KNOTEN_AUSDRUCK_VARIANTE_KURZ)
+                {
+                    rechts_erwartet = links->datentyp;
+                }
+                else if (sem_ist_kompositum(rechts))
+                {
+                    rechts_erwartet = sem_operator_kompositum_typ(
+                        speicher, semantik, links->datentyp, ausdruck->binär.op);
+                }
+                sem_ausdruck_analysieren(speicher, semantik, rechts, rechts_erwartet);
             }
 
             sem_operanden_umtypen(speicher, semantik, knoten, erwarteter_datentyp);
@@ -6416,38 +6437,13 @@ sem_ausdruck_analysieren_kern(
                 links->datentyp->art == SPF_DATENTYP_ART_VARIANTE ||
                 links->datentyp->art == SPF_DATENTYP_ART_GENERIK_PARAM)
             {
-                const char* v_name = NULL;
-                const char* m_name = NULL;
-                const char* mv_name = NULL; // Vertrag mit der Art des rechten Operanden (`…Mit[R]`), sss-59j
-                const char* mm_name = NULL;
-                w32 negieren = false;
-                g32 vgl_op = 0;
-
-                switch (ausdruck->binär.op)
-                {
-                    case AST_AUSDRUCK_BINÄR_ADDITION:
-                        v_name = "Addierbar"; m_name = "Addiere"; mv_name = "AddierbarMit"; mm_name = "AddiereMit"; break;
-                    case AST_AUSDRUCK_BINÄR_SUBTRAKTION:
-                        v_name = "Subtrahierbar"; m_name = "Subtrahiere"; mv_name = "SubtrahierbarMit"; mm_name = "SubtrahiereMit"; break;
-                    case AST_AUSDRUCK_BINÄR_MULTIPLIKATION:
-                        v_name = "Multiplizierbar"; m_name = "Multipliziere"; mv_name = "MultiplizierbarMit"; mm_name = "MultipliziereMit"; break;
-                    case AST_AUSDRUCK_BINÄR_DIVISION:
-                        v_name = "Dividierbar"; m_name = "Dividiere"; mv_name = "DividierbarMit"; mm_name = "DividiereMit"; break;
-                    case AST_AUSDRUCK_BINÄR_MODULO:
-                        v_name = "Modulierbar"; m_name = "Modulo"; mv_name = "ModulierbarMit"; mm_name = "ModuloMit"; break;
-                    case AST_AUSDRUCK_BINÄR_GLEICH:
-                        v_name = "Gleich"; m_name = "IstGleich"; mv_name = "GleichMit"; mm_name = "IstGleichMit"; break;
-                    case AST_AUSDRUCK_BINÄR_UNGLEICH:
-                        v_name = "Gleich"; m_name = "IstGleich"; mv_name = "GleichMit"; mm_name = "IstGleichMit";
-                        negieren = true; break;
-                    case AST_AUSDRUCK_BINÄR_KLEINER:
-                    case AST_AUSDRUCK_BINÄR_KLEINER_GLEICH:
-                    case AST_AUSDRUCK_BINÄR_GRÖẞER:
-                    case AST_AUSDRUCK_BINÄR_GRÖẞER_GLEICH:
-                        v_name = "Ordnung"; m_name = "Vergleiche"; mv_name = "OrdnungMit"; mm_name = "VergleicheMit";
-                        vgl_op = ausdruck->binär.op; break;
-                    default: break;
-                }
+                SEM_operator_verträge_t v = sem_operator_verträge(ausdruck->binär.op);
+                const char* v_name = v.vertrag;
+                const char* m_name = v.methode;
+                const char* mv_name = v.vertrag_mit;
+                const char* mm_name = v.methode_mit;
+                w32 negieren = v.negieren;
+                g32 vgl_op = v.vergleich_op;
 
                 // Anderer Typ rechts: erst der Vertrag mit Typparameter (`MultiplizierbarMit[D32] für Vek2`)
                 if (mv_name != NULL && links->datentyp->art != SPF_DATENTYP_ART_GENERIK_PARAM &&
@@ -6510,6 +6506,14 @@ sem_ausdruck_analysieren_kern(
                     }
                     if (op_m != NULL && op_m->symbol != NULL && op_m->symbol->datentyp != NULL)
                     {
+                        // Die Methode nimmt `*Ego`: ein anderer Typ rechts würde als dieser gelesen (sss-aml)
+                        if (!sem_datentypen_kompatibel(links->datentyp, rechts->datentyp, false))
+                        {
+                            spf_diagnostik_melden_fehler_datentypen_inkompatibel(
+                                speicher, semantik->diagnostik, rechts->spanne, links->datentyp, rechts->datentyp);
+                            knoten->datentyp = semantik->typen.ungültig;
+                            break;
+                        }
                         ausdruck->binär.operator_methode = op_m->symbol;
                         ausdruck->binär.operator_methode_name = op_m->ir_name;
                         ausdruck->binär.operator_negieren = negieren;

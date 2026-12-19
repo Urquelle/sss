@@ -90,6 +90,11 @@ Order for `a op b` with a `schablone` left: the `…Mit[R]` contract when the ty
 plain contract, then `…Mit[R]` with `R` equal to the left type. If nothing fits, the error names
 the missing contracts.
 
+A compound literal on the right (`p == { /x = 1 }`, `d + { /tage = 3 }`) has no type of its own. Its type is fixed
+before it is analysed (`sem_operator_kompositum_typ`, `sss-aml`): the left type if the plain contract is implemented,
+else the `R` of the only `…Mit[R]` whose `R` is a `schablone` or `vereinigung`. So omitted fields get their defaults and
+short forms (`/Name`) work inside. The plain contracts take `*Ego`; any other type on the right is E0016.
+
 ### 3.3 Compound assignment
 
 `a op= b` on a `schablone` or `variante` is rewritten in the semantic phase to `a = a op b`

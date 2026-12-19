@@ -1,0 +1,46 @@
+## Beispielprogramm: Datum, Uhrzeit und Kalenderrechnung (std/datum.sss, sss-9jn)
+## Aufruf: e/sss d/beispiel_datum.sss
+## Nativ:  e/sss --backend x64 -o e/datum.exe d/beispiel_datum.sss
+##
+## Den heutigen Tag gibt das Programm fest vor, damit die Ausgabe gleich bleibt und es ohne Uhr auch in WebAssembly
+## läuft. Vom System käme er mit »std/zeit.sss«: Datum/AusUnixSekunden(Zeitpunkt/Jetzt()/UnixSekunden()).
+
+#lade "std/datum.sss"
+
+Ausführen || ()
+{
+    heute | Datum = { /jahr = 2026; /monat = 12; /tag = 19 }.
+    AusgabeZeile(»Heute ist {}, der {}.«; WochentagKurz(heute/Wochentag()); heute).
+
+    ## --- Vergleichen ------------------------------------------------------
+    heiligabend | Datum = { /jahr = 2026; /monat = 12; /tag = 24 }.
+    AusgabeZeile(»heute == Heiligabend: {}, heute < Heiligabend: {}«; heute == heiligabend; heute < heiligabend).
+
+    ## --- Rechnen: Tage, Monate und Jahre, auch gemischt und negativ -------
+    AusgabeZeile(»in 10 Tagen:            {}«; heute + { /tage = 10 }).
+    AusgabeZeile(»vor 3 Monaten:          {}«; heute - { /monate = 3 }).
+    AusgabeZeile(»in 1 Jahr, ohne 1 Tag:  {}«; heute + { /jahre = 1; /tage = -1 }).
+
+    ## Fällt der Tag hinter das Monatsende, gilt der letzte des Monats
+    rate | Datum = { /jahr = 2027; /monat = 10; /tag = 31 }.
+    für i | 0..5
+    {
+        AusgabeZeile(»Rate {}: {}«; i + 1; rate + { /monate = i }).
+    }
+
+    frist | Datum = heute.
+    frist += { /monate = 1 }.
+    AusgabeZeile(»Frist: {}«; frist).
+
+    ## --- Vergangene Zeit, von jedem Tag aus -------------------------------
+    geburt | Datum = { /jahr = 1990; /monat = 5; /tag = 20 }.
+    AusgabeZeile(»Noch {} Tage bis Heiligabend.«; heiligabend/VergangenSeit(heute; /Tage)).
+    AusgabeZeile(»Alter: {} Jahre oder {} Monate.«; heute/VergangenSeit(geburt; /Jahre); heute/VergangenSeit(geburt; /Monate)).
+    alter | Kalenderspanne = heute/VergangenSeit(geburt).
+    AusgabeZeile(»Genau: {} Jahre, {} Monate und {} Tage.«; alter/jahre; alter/monate; alter/tage).
+    AusgabeZeile(»Und zurück: {}«; geburt + alter == heute).
+
+    ## --- Unixzeit (UTC) und Uhrzeit ---------------------------------------
+    sekunden | G64 = 1000000000.
+    AusgabeZeile(»{} Sekunden seit 1970: {} {}«; sekunden; Datum/AusUnixSekunden(sekunden); Uhrzeit/AusUnixSekunden(sekunden)).
+}

@@ -1,5 +1,5 @@
 ## Prüfprogramm (t/stdlib_prüfungen.c): std/wieland, Ausbaustufe 2b (sss-nlc.9)
-## Wähler: Kalenderrechnung, Datum und Zeitraum, alles ohne Fenster.
+## Wähler: Farbrechnung, Datum und Zeitraum, alles ohne Fenster.
 
 #lade "std/wieland.sss"
 #lade "std/grafik/software.sss"
@@ -55,38 +55,11 @@ Ist || (w | *Textwirt; erwartet | Text) -> Bool
 }
 
 ## ---------------------------------------------------------------------------
-## Kalenderrechnung
+## Farbrechnung (die Kalenderrechnung prüft t/stdlib/datum.sss)
 ## ---------------------------------------------------------------------------
 
-KalenderPrüfen || ()
+FarbrechnungPrüfen || ()
 {
-    annahme(TageSeit1970({ /jahr = 1970; /monat = 1; /tag = 1 }) == 0).
-    annahme(TageSeit1970({ /jahr = 2000; /monat = 1; /tag = 1 }) == 10957).
-    annahme(TageSeit1970({ /jahr = 1969; /monat = 12; /tag = 31 }) == -1).
-    ## 1. Januar 2000 war ein Samstag, der 29. Februar 2024 ein Donnerstag, der 1. Januar 1970 ein Donnerstag
-    annahme(Wochentag({ /jahr = 2000; /monat = 1; /tag = 1 }) == 5).
-    annahme(Wochentag({ /jahr = 2024; /monat = 2; /tag = 29 }) == 3).
-    annahme(Wochentag({ /jahr = 1970; /monat = 1; /tag = 1 }) == 3).
-    annahme(Wochentag({ /jahr = 1969; /monat = 12; /tag = 28 }) == 6).
-    annahme(IstSchaltjahr(2000) ∧ ¬IstSchaltjahr(1900) ∧ IstSchaltjahr(2024) ∧ ¬IstSchaltjahr(2026)).
-    annahme(TageImMonat(2024; 2) == 29 ∧ TageImMonat(2026; 2) == 28 ∧ TageImMonat(2026; 4) == 30 ∧ TageImMonat(2026; 12) == 31).
-    ## hin und zurück über mehrere Jahrhunderte
-    n | G64 = -600000.
-    solange n < 900000
-    {
-        d | Datum = DatumVonTagen(n).
-        annahme(DatumGültig(d) ∧ TageSeit1970(d) == n).
-        n += 4099.
-    }
-    annahme(DatumGleich(DatumVonTagen(10957); { /jahr = 2000; /monat = 1; /tag = 1 })).
-    annahme(DatumGleich(DatumVonUnixSekunden(86399); { /jahr = 1970; /monat = 1; /tag = 1 })).
-    annahme(DatumGleich(DatumVonUnixSekunden(-1); { /jahr = 1969; /monat = 12; /tag = 31 })).
-    ## Monate addieren, Monatsende hält
-    a | Datum = DatumPlusMonate({ /jahr = 2026; /monat = 1; /tag = 31 }; 1).
-    annahme(DatumGleich(a; { /jahr = 2026; /monat = 2; /tag = 28 })).
-    b | Datum = DatumPlusMonate({ /jahr = 2026; /monat = 1; /tag = 15 }; -1).
-    annahme(DatumGleich(b; { /jahr = 2025; /monat = 12; /tag = 15 })).
-    annahme(¬DatumGültig({ /jahr = 2026; /monat = 2; /tag = 29 }) ∧ ¬DatumGültig({})).
     ## Farben: hin und zurück
     für k | 0..12
     {
@@ -129,7 +102,7 @@ TermineBild || (ui | *Wieland; w | *Termine)
 
 Tag || (ui | *Wieland; feld | Text; tag | Datum) -> Kennung
 {
-    ergo KennungVonText(»kalender-tag«; ui/Kennung(feld) + N64(TageSeit1970(tag))).
+    ergo KalenderTagKennung(ui/Kennung(feld); tag).
 }
 
 DatumPrüfen || (ui | *Wieland)
@@ -158,7 +131,7 @@ DatumPrüfen || (ui | *Wieland)
     annahme(Fläche(ui; Tag(ui; »Termin##t«; { /jahr = 2026; /monat = 11; /tag = 30 }))/breite > 30,0).
     KlickAuf(ui; t25).
     TermineBild(ui; &w).
-    annahme(DatumGleich(w/tag; { /jahr = 2026; /monat = 12; /tag = 25 }) ∧ w/t_geändert ∧ ¬z/offen).
+    annahme(w/tag == { /jahr = 2026; /monat = 12; /tag = 25 } ∧ w/t_geändert ∧ ¬z/offen).
     TermineBild(ui; &w).
     annahme(¬w/t_geändert).
     ## Monat zurück und einen Tag wählen
@@ -173,7 +146,7 @@ DatumPrüfen || (ui | *Wieland)
     annahme(z/monat == 11 ∧ z/jahr == 2026).
     KlickAuf(ui; Fläche(ui; Tag(ui; »Termin##t«; { /jahr = 2026; /monat = 11; /tag = 3 }))).
     TermineBild(ui; &w).
-    annahme(DatumGleich(w/tag; { /jahr = 2026; /monat = 11; /tag = 3 })).
+    annahme(w/tag == { /jahr = 2026; /monat = 11; /tag = 3 }).
     ## Escape schließt ohne zu wählen; Tastatur: Runter öffnet, Rechts und Hoch bewegen, Eingabe wählt
     ui/FordereFokus(ui/Kennung(»Termin##t«)).
     Drücke(ui; /Runter).
@@ -182,7 +155,7 @@ DatumPrüfen || (ui | *Wieland)
     annahme(z/offen).
     Drücke(ui; /Escape).
     TermineBild(ui; &w).
-    annahme(¬z/offen ∧ DatumGleich(w/tag; { /jahr = 2026; /monat = 11; /tag = 3 })).
+    annahme(¬z/offen ∧ w/tag == { /jahr = 2026; /monat = 11; /tag = 3 }).
     Drücke(ui; /Runter).
     TermineBild(ui; &w).
     TermineBild(ui; &w).
@@ -192,14 +165,14 @@ DatumPrüfen || (ui | *Wieland)
     TermineBild(ui; &w).
     Drücke(ui; /Eingabe).
     TermineBild(ui; &w).
-    annahme(DatumGleich(w/tag; { /jahr = 2026; /monat = 11; /tag = 11 }) ∧ ¬z/offen).
+    annahme(w/tag == { /jahr = 2026; /monat = 11; /tag = 11 } ∧ ¬z/offen).
     ## Bild auf und ab wechseln den Monat der Markierung
     Drücke(ui; /Runter).
     TermineBild(ui; &w).
     TermineBild(ui; &w).
     Drücke(ui; /BildAb).
     TermineBild(ui; &w).
-    annahme(z/monat == 12 ∧ DatumGleich(z/markiert; { /jahr = 2026; /monat = 12; /tag = 11 })).
+    annahme(z/monat == 12 ∧ z/markiert == { /jahr = 2026; /monat = 12; /tag = 11 }).
     Drücke(ui; /Escape).
     TermineBild(ui; &w).
     ## ein Klick daneben schließt
@@ -229,18 +202,18 @@ ZeitraumPrüfen || (ui | *Wieland)
     ## der erste Klick setzt den Anfang, der Zeitraum ändert sich noch nicht
     KlickAuf(ui; Fläche(ui; Tag(ui; »Urlaub##u«; { /jahr = 2026; /monat = 12; /tag = 20 }))).
     TermineBild(ui; &w).
-    annahme(z/wartet ∧ ¬w/r_geändert ∧ DatumGleich(z/anfang; { /jahr = 2026; /monat = 12; /tag = 20 })).
+    annahme(z/wartet ∧ ¬w/r_geändert ∧ z/anfang == { /jahr = 2026; /monat = 12; /tag = 20 }).
     ## der Zeiger über einem späteren Tag zeigt die Vorschau
     ziel | Rechteck = Fläche(ui; Tag(ui; »Urlaub##u«; { /jahr = 2026; /monat = 12; /tag = 12 })).
     ui/MausBewegt(ziel/x + 5,0; ziel/y + 5,0).
     TermineBild(ui; &w).
     TermineBild(ui; &w).
-    annahme(DatumGleich(z/vorschau; { /jahr = 2026; /monat = 12; /tag = 12 })).
+    annahme(z/vorschau == { /jahr = 2026; /monat = 12; /tag = 12 }).
     ## der zweite Klick liegt früher: beide tauschen
     KlickAuf(ui; ziel).
     TermineBild(ui; &w).
     annahme(w/r_geändert ∧ ¬z/offen ∧ ¬z/wartet).
-    annahme(DatumGleich(w/von; { /jahr = 2026; /monat = 12; /tag = 12 }) ∧ DatumGleich(w/bis; { /jahr = 2026; /monat = 12; /tag = 20 })).
+    annahme(w/von == { /jahr = 2026; /monat = 12; /tag = 12 } ∧ w/bis == { /jahr = 2026; /monat = 12; /tag = 20 }).
     ## das Feld zeigt beide Tage
     TermineBild(ui; &w).
     annahme(Fläche(ui; ui/Kennung(»Urlaub##u«))/breite > 200,0).
@@ -253,7 +226,7 @@ ZeitraumPrüfen || (ui | *Wieland)
     TermineBild(ui; &w).
     KlickAuf(ui; Fläche(ui; t5)).
     TermineBild(ui; &w).
-    annahme(DatumGleich(w/von; w/bis) ∧ DatumGleich(w/von; { /jahr = 2026; /monat = 12; /tag = 5 })).
+    annahme(w/von == w/bis ∧ w/von == { /jahr = 2026; /monat = 12; /tag = 5 }).
 }
 
 ## ---------------------------------------------------------------------------
@@ -348,7 +321,7 @@ Ausführen || () -> G32
     final ui/Freigeben().
     ui/SetzeSchriften(&satz).
 
-    KalenderPrüfen().
+    FarbrechnungPrüfen().
     DatumPrüfen(&ui).
     ZeitraumPrüfen(&ui).
     speicher_ergebnis | G32 = SpeicherPrüfen().

@@ -115,6 +115,41 @@ Ausführen || () -> G32
 `AlsNanosekunden`, `AlsMillisekunden`, `AlsSekunden` (`D64`). `Zeitpunkt` has `AusUnixSekunden`,
 `UnixSekunden`, `UnixNanosekunden` and `Seit(früher)`.
 
+## Dates
+
+`#lade "std/datum.sss"`. Calendar days and times of day in the Gregorian calendar. The module needs no operating system
+and also runs in WebAssembly.
+
+```sss
+#lade "std/datum.sss"
+
+Ausführen || () -> G32
+{
+    heute | Datum = { /jahr = 2026; /monat = 12; /tag = 19 }.
+    geburt | Datum = { /jahr = 1990; /monat = 5; /tag = 20 }.
+    frist |= heute + { /monate = 1; /tage = -3 }.
+    AusgabeZeile(»{}, {}«; frist; frist > heute).               ## 16.01.2027, wahr
+    AusgabeZeile(»{}«; heute/VergangenSeit(geburt; /Jahre)).    ## 36
+    alter |= heute/VergangenSeit(geburt).
+    AusgabeZeile(»{} {} {}«; alter/jahre; alter/monate; alter/tage).  ## 36 6 29
+    ergo 0.
+}
+```
+
+| Call | Meaning |
+|---|---|
+| `a == b`, `a < b`, … | compare two `Datum` or two `Uhrzeit` |
+| `d + spanne`, `d - spanne`, `+=`, `-=` | a `Kalenderspanne` `{ /jahre; /monate; /tage }`, fields may be left out or negative: years and months first (past the end of the month the last day counts), then days |
+| `d/VergangenSeit(früher; /Tage)` | whole days, `/Monate` or `/Jahre` since `früher`; negative if `früher` is later |
+| `d/VergangenSeit(früher)` | the same as a `Kalenderspanne`; `früher + d/VergangenSeit(früher) == d` always holds |
+| `Datum/AusUnixSekunden(s)`, `Uhrzeit/AusUnixSekunden(s)` | day and time of day (UTC), for today with `Zeitpunkt/Jetzt()/UnixSekunden()` |
+| `d/Gültig()`, `d/Wochentag()` | whether the day exists; 0 for Monday to 6 for Sunday |
+| `IstSchaltjahr(jahr)`, `TageImMonat(jahr; monat)` | leap year, days of a month |
+| `MonatsName(monat)`, `WochentagKurz(wochentag)` | German names, »Januar« and »Mo« |
+
+`»{}«` prints a `Datum` as `TT.MM.JJJJ` (a dash if `jahr` is 0, which means no date) and an `Uhrzeit` as `HH:MM`.
+`Datum/UNIX_EPOCHE` is 1 January 1970. There are no time zones.
+
 ## Program and processes
 
 `#lade "std/system.sss"`.

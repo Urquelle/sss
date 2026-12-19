@@ -75,6 +75,22 @@ static const char qs_überladung_operator_programm[] =
     "{ IstGleichMit || (*ego; w | D64) -> Bool { ergo ego/x == w ∧ ego/y == w. } }\n"
     "impl StdKern/OrdnungMit[D64] für Vek\n"
     "{ VergleicheMit || (*ego; w | D64) -> G32 { wenn ego/x < w { ergo -1. } wenn ego/x > w { ergo 1. } ergo 0. } }\n"
+    "Paar || schablone { a, b | G64. }\n"
+    "Richtung || variante { Vor. Zurück. }\n"
+    "Schritt || schablone { richtung | Richtung. um | G64. }\n"
+    "impl StdKern/Gleich für Paar\n"
+    "{ IstGleich || (*ego; p | *Paar) -> Bool { ergo ego/a == p/a ∧ ego/b == p/b. } }\n"
+    "impl StdKern/Ordnung für Paar\n"
+    "{ Vergleiche || (*ego; p | *Paar) -> G32 { ergo G32(ego/a - p/a). } }\n"
+    "impl StdKern/Addierbar für Paar\n"
+    "{ Addiere || (*ego; p | *Paar) -> Paar { ergo { /a = ego/a + p/a; /b = ego/b + p/b }. } }\n"
+    "impl StdKern/SubtrahierbarMit[Schritt] für Paar\n"
+    "{ Ausgabe | typ = Paar. SubtrahiereMit || (*ego; s | Schritt) -> Paar\n"
+    "  {\n"
+    "    um | G64 = s/um.\n"
+    "    wenn s/richtung == /Zurück { um = -um. }\n"
+    "    ergo { /a = ego/a - um; /b = ego/b - um }.\n"
+    "  } }\n"
     "Ausführen || () -> G32\n"
     "{\n"
     "  a | Vek = Vek/Neu(1,0; 2,0).\n"
@@ -101,6 +117,14 @@ static const char qs_überladung_operator_programm[] =
     "  v[0] = k.\n"
     "  v[0] *= 2,0.\n"
     "  annahme(v[0]/x == 4,0).\n"
+    // ein Kompositum rechts nimmt den Typ des linken Operanden oder des Parameters an (sss-aml)
+    "  p | Paar = { /a = 36; /b = 6 }.\n"
+    "  annahme(p == { /a = 36; /b = 6 } ∧ p == { /b = 6; /a = 36 } ∧ p != { /b = 6 }).\n"
+    "  annahme(p < ({ /a = 37 }) ∧ p >= { /a = 36 }).\n"
+    "  p += { /b = 4 }.\n"
+    "  annahme(p == { /a = 36; /b = 10 }).\n"
+    "  annahme(p - { /um = 6 } == { /b = 4; /a = 30 }).\n"
+    "  annahme(p - { /richtung = /Zurück; /um = 6 } == { /a = 42; /b = 16 }).\n"
     "  #ausgabe 2718\n"
     "  ergo 0.\n"
     "}\n";
@@ -236,6 +260,13 @@ Prüfung_Ergebnis
         { "V || schablone { x | D64. }\nG || () { a | V = { /x = 1,0 }. b |= -a. }", "Arithmetischen Operanden" },
         { "V || schablone { x | D64. }\nG || () { a | V = { /x = 1,0 }. a += a. }", "fehlt ein 'impl' auf 'V'" },
         { "V || schablone { x | D64. }\nI || () -> N64 { ergo 0. }\nG || () { v | [1]V = undefiniert. v[I()] *= 2,0. }", "zweimal" },
+        // ein anderer Typ rechts ist kein `*Ego` (sss-aml)
+        { "#lade \"std/kern_import.sss\"\nV || schablone { x | D64. }\nW || schablone { x | D64. }\n"
+          "impl StdKern/Gleich für V { IstGleich || (*ego; v | *V) -> Bool { ergo ego/x == v/x. } }\n"
+          "G || (a | V; b | W) -> Bool { ergo a == b. }", "nicht kompatibel" },
+        { "#lade \"std/kern_import.sss\"\nV || schablone { x | D64. }\n"
+          "impl StdKern/Gleich für V { IstGleich || (*ego; v | *V) -> Bool { ergo ego/x == v/x. } }\n"
+          "G || (a | V) -> Bool { ergo a == { /y = 1,0 }. }", "" },
         // gültig
         { "F || (x | G32) { }\nF || (x | D64) { }\nG || () { F(1). F(1,5). f | (D64) = F. f(1,5). }", NULL },
     };

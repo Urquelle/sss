@@ -274,8 +274,8 @@ ui/Farbwähler(»Color##farbe«; &farbe).
 ```
 
 The core knows no clock, so the date pickers take today's date from you (`DatumStil/heute`; with
-`DatumVonUnixSekunden(Zeitpunkt/Jetzt()/UnixSekunden())` you get it from the system). `Datum` and `Uhrzeit` come with
-`TageSeit1970`, `DatumVonTagen`, `Wochentag`, `DatumPlusMonate`, `TageImMonat` and `IstSchaltjahr`.
+`Datum/AusUnixSekunden(Zeitpunkt/Jetzt()/UnixSekunden())` you get it from the system). `Datum` and `Uhrzeit` come from
+`std/datum.sss`, see [Dates](../system/#dates).
 
 `Textfeld` got two style fields on the way: `filter` (`Texteingabe`: `Alles`, `Ziffern`, `Ganzzahl`, `Dezimal`) and
 `rahmenlos` for a field that sits inside a frame of your own.

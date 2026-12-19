@@ -1,0 +1,133 @@
+## Prüfprogramm (t/stdlib_prüfungen.c): std/datum (sss-9jn)
+
+#lade "std/datum.sss"
+#lade "std/text.sss"
+#lade "std/prüf.sss"
+
+Tag || (jahr | G32; monat | G32; tag | G32) -> Datum { ergo { /jahr = jahr; /monat = monat; /tag = tag }. }
+
+Kalender || ()
+{
+    PrüfeWahr(IstSchaltjahr(2000) ∧ ¬IstSchaltjahr(1900) ∧ IstSchaltjahr(2024) ∧ ¬IstSchaltjahr(2026); »Kalender 1«).
+    PrüfeWahr(TageImMonat(2024; 2) == 29 ∧ TageImMonat(2026; 2) == 28 ∧ TageImMonat(2026; 4) == 30 ∧ TageImMonat(2026; 12) == 31; »Kalender 2«).
+    PrüfeWahr(MonatsName(1) == »Januar« ∧ MonatsName(12) == »Dezember« ∧ MonatsName(0) == »« ∧ MonatsName(13) == »«; »Kalender 3«).
+    PrüfeWahr(WochentagKurz(0) == »Mo« ∧ WochentagKurz(6) == »So« ∧ WochentagKurz(-1) == »« ∧ WochentagKurz(7) == »«; »Kalender 4«).
+    PrüfeWahr(Tag(2024; 2; 29)/Gültig() ∧ ¬Tag(2026; 2; 29)/Gültig() ∧ ¬Tag(2026; 13; 1)/Gültig() ∧ ¬Tag(0; 1; 1)/Gültig(); »Kalender 5«).
+    leer | Datum = {}.
+    PrüfeWahr(¬leer/Gültig(); »Kalender 6«).
+    PrüfeWahr(Tag(2000; 1; 1)/Wochentag() == 5 ∧ Tag(2024; 2; 29)/Wochentag() == 3; »Kalender 7«).
+    PrüfeWahr(Tag(1970; 1; 1)/Wochentag() == 3 ∧ Tag(1969; 12; 28)/Wochentag() == 6; »Kalender 8«).
+}
+
+Vergleiche || ()
+{
+    a | Datum = Tag(2026; 12; 19).
+    PrüfeWahr(a == Tag(2026; 12; 19) ∧ a != Tag(2026; 12; 20) ∧ a != Tag(2025; 12; 19); »Vergleiche 1«).
+    PrüfeWahr(a < Tag(2026; 12; 20) ∧ a < Tag(2027; 1; 1) ∧ a > Tag(2026; 11; 30) ∧ a > Tag(2025; 12; 31); »Vergleiche 2«).
+    PrüfeWahr(a <= a ∧ a >= a ∧ ¬(a < a); »Vergleiche 3«).
+    u | Uhrzeit = { /stunde = 9; /minute = 30 }.
+    v | Uhrzeit = { /stunde = 10; /minute = 5 }.
+    PrüfeWahr(u != v ∧ u < v ∧ v >= u ∧ u == u; »Vergleiche 4«).
+}
+
+Rechnen || ()
+{
+    d | Datum = Tag(2026; 1; 31).
+    PrüfeWahr(d + { /monate = 1 } == Tag(2026; 2; 28); »Rechnen 1«).
+    PrüfeWahr(d + { /monate = 1; /tage = 1 } == Tag(2026; 3; 1); »Rechnen 2«).
+    PrüfeWahr(d + { /jahre = 2; /monate = 1 } == Tag(2028; 2; 29); »Rechnen 3«).
+    PrüfeWahr(d - { /monate = 1 } == Tag(2025; 12; 31); »Rechnen 4«).
+    PrüfeWahr(d - { /jahre = 1; /tage = 31 } == Tag(2024; 12; 31); »Rechnen 5«).
+    PrüfeWahr(d + { /tage = 365 } == Tag(2027; 1; 31); »Rechnen 6«).
+    PrüfeWahr(Tag(2024; 2; 29) + { /jahre = 1 } == Tag(2025; 2; 28); »Rechnen 7«).
+    PrüfeWahr(Tag(2026; 1; 15) + { /monate = -13 } == Tag(2024; 12; 15); »Rechnen 8«).
+    PrüfeWahr(d + {} == d; »Rechnen 9«).
+    d += { /tage = 1 }.
+    PrüfeWahr(d == Tag(2026; 2; 1); »Rechnen 10«).
+    d -= { /tage = 1 }.
+    PrüfeWahr(d == Tag(2026; 1; 31); »Rechnen 11«).
+    ## Kein Datum bleibt keines
+    leer | Datum = {}.
+    PrüfeWahr(leer + { /monate = 1; /tage = 1 } == leer; »Rechnen 12«).
+}
+
+Vergangen || ()
+{
+    PrüfeWahr(Tag(2000; 1; 1)/VergangenSeit(Datum/UNIX_EPOCHE; /Tage) == 10957; »Vergangen 1«).
+    PrüfeWahr(Tag(1969; 12; 31)/VergangenSeit(Datum/UNIX_EPOCHE; /Tage) == -1; »Vergangen 2«).
+    PrüfeWahr(Tag(2026; 12; 24)/VergangenSeit(Tag(2026; 12; 19); /Tage) == 5; »Vergangen 3«).
+
+    ## Angebrochene Monate und Jahre zählen nicht, in beide Richtungen
+    geburt | Datum = Tag(1990; 5; 20).
+    PrüfeWahr(Tag(2026; 5; 19)/VergangenSeit(geburt; /Jahre) == 35 ∧ Tag(2026; 5; 20)/VergangenSeit(geburt; /Jahre) == 36; »Vergangen 4«).
+    PrüfeWahr(Tag(2026; 5; 19)/VergangenSeit(geburt; /Monate) == 431 ∧ Tag(2026; 5; 20)/VergangenSeit(geburt; /Monate) == 432; »Vergangen 5«).
+    PrüfeWahr(geburt/VergangenSeit(Tag(2026; 5; 19); /Jahre) == -35 ∧ geburt/VergangenSeit(Tag(2026; 5; 20); /Jahre) == -36; »Vergangen 6«).
+    PrüfeWahr(geburt/VergangenSeit(geburt; /Monate) == 0; »Vergangen 7«).
+    PrüfeWahr(Tag(2026; 2; 27)/VergangenSeit(Tag(2026; 1; 31); /Monate) == 0; »Vergangen 8«).
+    PrüfeWahr(Tag(2026; 2; 28)/VergangenSeit(Tag(2026; 1; 31); /Monate) == 1; »Vergangen 9«).
+
+    PrüfeWahr(Tag(2026; 12; 19)/VergangenSeit(geburt) == { /jahre = 36; /monate = 6; /tage = 29 }; »Vergangen 10«).
+    PrüfeWahr(geburt/VergangenSeit(Tag(2026; 12; 19)) == { /jahre = -36; /monate = -6; /tage = -30 }; »Vergangen 11«).
+}
+
+## Hin und zurück über Schaltjahre, Jahrhunderte und vor 1970; die Zerlegung führt immer wieder zum Ziel
+HinUndZurück || ()
+{
+    früher | Datum = Tag(2024; 1; 31).
+    n | G64 = -800000.
+    solange n < 800000
+    {
+        d | Datum = Datum/UNIX_EPOCHE + { /tage = n }.
+        PrüfeWahr(d/VergangenSeit(Datum/UNIX_EPOCHE; /Tage) == n; »HinUndZurück 1«).
+        wenn d/Gültig()
+        {
+            s | Kalenderspanne = d/VergangenSeit(früher).
+            PrüfeWahr(früher + s == d; »HinUndZurück 2«).
+            wenn d < früher { PrüfeWahr(s/jahre <= 0 ∧ s/monate <= 0 ∧ s/tage <= 0 ∧ s/monate > -12 ∧ s/tage > -31; »HinUndZurück 3«). }
+            sonst { PrüfeWahr(s/jahre >= 0 ∧ s/monate >= 0 ∧ s/tage >= 0 ∧ s/monate < 12 ∧ s/tage < 31; »HinUndZurück 4«). }
+        }
+        n += 4999.
+    }
+    ## Jeder Tag zweier Jahre, dazwischen ein Schalttag
+    d | Datum = Tag(2023; 3; 1).
+    für i | 0..731
+    {
+        PrüfeWahr(früher + d/VergangenSeit(früher) == d; »HinUndZurück 5«).
+        d += { /tage = 1 }.
+    }
+    PrüfeWahr(d == Tag(2025; 3; 1); »HinUndZurück 6«).
+}
+
+Unixzeit || ()
+{
+    PrüfeWahr(Datum/AusUnixSekunden(86399) == Datum/UNIX_EPOCHE ∧ Datum/AusUnixSekunden(86400) == Tag(1970; 1; 2); »Unixzeit 1«).
+    PrüfeWahr(Datum/AusUnixSekunden(-1) == Tag(1969; 12; 31) ∧ Datum/AusUnixSekunden(-86400) == Tag(1969; 12; 31); »Unixzeit 2«).
+    PrüfeWahr(Uhrzeit/AusUnixSekunden(-1) == { /stunde = 23; /minute = 59 }; »Unixzeit 3«).
+    PrüfeWahr(Uhrzeit/AusUnixSekunden(3660) == { /stunde = 1; /minute = 1 }; »Unixzeit 4«).
+}
+
+Ausgeben || ()
+{
+    halde | Haldenwirt = {}.
+    t | Textwirt = Textwirt/Neu(&halde).
+    final t/Freigeben().
+    leer | Datum = {}.
+    u | Uhrzeit = { /stunde = 8; /minute = 5 }.
+    f |= t/FormatiereIn(»{}|{}|{}|{:>12}«; Tag(2026; 3; 7); leer; u; Tag(800; 12; 25)).
+    PrüfeWahr(f == /KeinFehler; »Ausgeben 1«).
+    PrüfeWahr(t/AlsText() == »07.03.2026|–|08:05|  25.12.0800«; »Ausgeben 2«).
+}
+
+Ausführen || () -> G32
+{
+    Kalender().
+    Vergleiche().
+    Rechnen().
+    Vergangen().
+    HinUndZurück().
+    Unixzeit().
+    Ausgeben().
+
+    #ausgabe 1618
+    ergo 0.
+}

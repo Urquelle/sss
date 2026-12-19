@@ -17,6 +17,7 @@
 ##     }
 
 #lade "../datei.sss"
+#lade "../datum.sss"
 #lade "../pfad.sss"
 #lade "../system.sss"
 #lade "wähler.sss"
@@ -628,19 +629,7 @@ GrößeText || (ui | *Wieland; bytes | N64) -> Text
 ZeitText || (ui | *Wieland; sekunden | G64) -> Text
 {
     wenn sekunden <= 0 { ergo »–«. }
-    d | Datum = DatumVonUnixSekunden(sekunden).
-    im_tag | G64 = sekunden % 86400.
-    wenn im_tag < 0 { im_tag += 86400. }
-    stunde | G64 = im_tag : 3600.
-    minute | G64 = (im_tag % 3600) : 60.
-    ergo TextFormat(ui; »{}.{}.{} {}:{}«; Zweistellig(ui; G64(d/tag)); Zweistellig(ui; G64(d/monat)); d/jahr;
-                    Zweistellig(ui; stunde); Zweistellig(ui; minute)).
-}
-
-Zweistellig || (ui | *Wieland; n | G64) -> Text
-{
-    wenn n < 10 { ergo TextFormat(ui; »0{}«; n). }
-    ergo TextFormat(ui; »{}«; n).
+    ergo TextFormat(ui; »{} {}«; Datum/AusUnixSekunden(sekunden); Uhrzeit/AusUnixSekunden(sekunden)).
 }
 
 impl Wieland

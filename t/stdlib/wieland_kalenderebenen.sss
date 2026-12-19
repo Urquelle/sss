@@ -64,7 +64,7 @@ Kopf || (ui | *Wieland; name | Text) -> Kennung
 
 TagZelle || (ui | *Wieland; tag | Datum) -> Kennung
 {
-    ergo KennungVonText(»kalender-tag«; ui/Kennung(»W##w«) + N64(TageSeit1970(tag))).
+    ergo KalenderTagKennung(ui/Kennung(»W##w«); tag).
 }
 
 MonatZelle || (ui | *Wieland; jahr | G32; monat | G32) -> Kennung
@@ -138,7 +138,7 @@ MausPrüfen || (ui | *Wieland)
     annahme(w/tag/jahr == 2026).
     KlickAuf(ui; TagZelle(ui; { /jahr = 2012; /monat = 2; /tag = 7 })).
     TermineBild(ui; &w).
-    annahme(w/geändert ∧ ¬z/offen ∧ DatumGleich(w/tag; { /jahr = 2012; /monat = 2; /tag = 7 })).
+    annahme(w/geändert ∧ ¬z/offen ∧ w/tag == { /jahr = 2012; /monat = 2; /tag = 7 }).
 }
 
 ##* Tastatur: Ebenen wechseln, in jeder bewegen und wählen; nach dem Schließen beginnt das Menü wieder bei den Tagen
@@ -150,7 +150,7 @@ TastaturPrüfen || (ui | *Wieland)
     ## Umschalt+Bild auf und ab: ein Jahr
     Drücke(ui; /BildAuf; unwahr; wahr).
     TermineBild(ui; &w).
-    annahme(DatumGleich(z/markiert; { /jahr = 2025; /monat = 12; /tag = 15 }) ∧ z/ebene == /Tage).
+    annahme(z/markiert == { /jahr = 2025; /monat = 12; /tag = 15 } ∧ z/ebene == /Tage).
     ## Strg+Runter wählt bei den Tagen nichts
     Drücke(ui; /Runter; wahr).
     TermineBild(ui; &w).
@@ -183,7 +183,7 @@ TastaturPrüfen || (ui | *Wieland)
     annahme(z/ebene == /Tage ∧ z/offen).
     Drücke(ui; /Eingabe).
     TermineBild(ui; &w).
-    annahme(w/geändert ∧ DatumGleich(w/tag; { /jahr = 2009; /monat = 10; /tag = 15 })).
+    annahme(w/geändert ∧ w/tag == { /jahr = 2009; /monat = 10; /tag = 15 }).
     ## Escape schließt auch bei den Monaten; danach öffnen sich die Tage
     Öffne(ui; &w).
     Drücke(ui; /Hoch; wahr).
@@ -247,11 +247,11 @@ ZeitraumPrüfen || (ui | *Wieland)
     Klicke(ui; &w; Kopf(ui; »titel##kal«)).
     Wähle(ui; &w; JahrZelle(ui; 2027)).
     Wähle(ui; &w; MonatZelle(ui; 2027; 3)).
-    annahme(z/wartet ∧ DatumGleich(z/anfang; { /jahr = 2026; /monat = 12; /tag = 20 })).
+    annahme(z/wartet ∧ z/anfang == { /jahr = 2026; /monat = 12; /tag = 20 }).
     KlickAuf(ui; TagZelle(ui; { /jahr = 2027; /monat = 3; /tag = 4 })).
     TermineBild(ui; &w).
-    annahme(w/geändert ∧ DatumGleich(w/von; { /jahr = 2026; /monat = 12; /tag = 20 })).
-    annahme(DatumGleich(w/bis; { /jahr = 2027; /monat = 3; /tag = 4 })).
+    annahme(w/geändert ∧ w/von == { /jahr = 2026; /monat = 12; /tag = 20 }).
+    annahme(w/bis == { /jahr = 2027; /monat = 3; /tag = 4 }).
 }
 
 Ausführen || () -> G32

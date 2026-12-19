@@ -8,6 +8,7 @@
 ## - `Monatskalender`: Monatsraster mit mehrtägigen Balken, zeitgesteuerten Terminen, `+N weitere`-Überlauf, schmaler Ansicht
 ## - `Gantt`: Aufgabenliste + Zeitachse mit Monaten, Wochenenden, Heute-Linie, Fortschritt, Meilensteinen und Abhängigkeits-Pfeilen
 
+#lade "../datum.sss"
 #lade "wähler.sss"
 #lade "menü.sss"
 
@@ -617,18 +618,17 @@ impl Maler für WochenMaler
         stunde_h | D32 = raster_h : D32(stunden).
 
         ## Kopfband mit den 7 Wochentagen
-        montag_tage | G64 = TageSeit1970(ego/montag).
         ts_kopf | Textstil = { /rolle = /Mittel; /größe = 12,0; /ausrichtung = /Mitte }.
         für d | 0..7
         {
             dx | D32 = raster_x + D32(d) * tag_b.
-            tag_d | Datum = DatumVonTagen(montag_tage + G64(d)).
-            ist_heute | Bool = DatumGültig(ego/heute) ∧ DatumGleich(tag_d; ego/heute).
+            tag_d | Datum = ego/montag + { /tage = G32(d) }.
+            ist_heute | Bool = ego/heute/Gültig() ∧ tag_d == ego/heute.
             wenn d > 0
             {
                 z/Linie(dx; r/y; dx; r/y + r/höhe; 1,0; t/Farbe(/RahmenLeise); unwahr).
             }
-            wt | Text = WochentagKurz(Wochentag(tag_d)).
+            wt | Text = WochentagKurz(tag_d/Wochentag()).
             z/Text(ego/satz; wt; { /x = dx; /y = r/y + 4,0; /breite = tag_b; /höhe = 16,0 }; &ts_kopf; t/Farbe(/TextGedämpft)).
             num_txt | Text = »«.
             puf | [4]N8 = {}.
@@ -751,19 +751,15 @@ MonatsZustand || schablone
 MonatsIstMehrtägig || (t | Monatstermin) -> Bool
 {
     wenn t/ganztägig { ergo wahr. }
-    wenn DatumGültig(t/bis) ∧ TageSeit1970(t/bis) > TageSeit1970(t/von) { ergo wahr. }
+    wenn t/bis/Gültig() ∧ t/bis > t/von { ergo wahr. }
     ergo unwahr.
 }
 
-MonatsEndeTag || (t | Monatstermin) -> G64
+##* Der letzte Tag eines Termins; ohne (gültiges, späteres) Ende der erste
+MonatsEndeTag || (t | Monatstermin) -> Datum
 {
-    a | G64 = TageSeit1970(t/von).
-    wenn DatumGültig(t/bis)
-    {
-        b | G64 = TageSeit1970(t/bis).
-        wenn b > a { ergo b. }
-    }
-    ergo a.
+    wenn t/bis/Gültig() ∧ t/bis > t/von { ergo t/bis. }
+    ergo t/von.
 }
 
 ## ---------------------------------------------------------------------------
@@ -918,7 +914,6 @@ impl Maler für GanttMaler
         }
 
         ## Zeitachse rechts (Kopf + Raster + Abhängigkeiten + Balken + Heute-Linie)
-        start_tage | G64 = TageSeit1970(ego/start).
         ts_tag | Textstil = { /rolle = /Festbreite; /größe = 10,5; /ausrichtung = /Mitte }.
         ts_monat | Textstil = { /rolle = /Mittel; /größe = 11,0 }.
         mit z/Beschneide({ /x = zeit_x; /y = r/y; /breite = zeit_b; /höhe = r/höhe })
@@ -930,8 +925,8 @@ impl Maler für GanttMaler
                 dx | D32 = zeit_x - ego/versatz_x + D32(d) * ego/tagbreite.
                 wenn dx + ego/tagbreite < zeit_x { weiter. }
                 wenn dx > zeit_x + zeit_b { raus. }
-                dt | Datum = DatumVonTagen(start_tage + G64(d)).
-                wt | G32 = Wochentag(dt).
+                dt | Datum = ego/start + { /tage = G32(d) }.
+                wt | G32 = dt/Wochentag().
                 wenn wt >= 5
                 {
                     z/Rechteck({ /x = dx; /y = zeit_y; /breite = ego/tagbreite; /höhe = zeit_h }; MitAlpha(t/Farbe(/FlächeGedämpft); 0,7)).
@@ -1365,9 +1360,9 @@ impl Wieland
         z | *MonatsZustand = Zustand(ego; MonatsZustand; id).
         erg | MonatsErgebnis = { /termin = -1 }.
 
-        wenn ¬DatumGültig(*monat)
+        wenn ¬monat/Gültig()
         {
-            wenn DatumGültig(stil/heute) { *monat = { /jahr = stil/heute/jahr; /monat = stil/heute/monat; /tag = 1 }. }
+            wenn stil/heute/Gültig() { *monat = { /jahr = stil/heute/jahr; /monat = stil/heute/monat; /tag = 1 }. }
             sonst { *monat = { /jahr = 2026; /monat = 1; /tag = 1 }. }
         }
         ## Ausgewählten Tag synchronisieren
@@ -1375,13 +1370,13 @@ impl Wieland
         {
             /Etwas(gz) =>
             {
-                wenn DatumGültig(*gz) { z/gewählt = *gz. }
+                wenn gz/Gültig() { z/gewählt = *gz. }
             }
             /Nichts => {}
         }
-        wenn ¬DatumGültig(z/gewählt)
+        wenn ¬z/gewählt/Gültig()
         {
-            wenn DatumGültig(stil/heute) { z/gewählt = stil/heute. }
+            wenn stil/heute/Gültig() { z/gewählt = stil/heute. }
             sonst { z/gewählt = { /jahr = monat/jahr; /monat = monat/monat; /tag = 1 }. }
         }
 
@@ -1390,25 +1385,24 @@ impl Wieland
         ri | Interaktion = ego/Interagiere(raster_id).
         wenn ri/fokussiert
         {
-            d_tage | G64 = TageSeit1970(z/gewählt).
-            bewegt | Bool = unwahr.
-            wenn ego/NimmTaste(/Links) { d_tage -= 1. bewegt = wahr. }
-            sonst wenn ego/NimmTaste(/Rechts) { d_tage += 1. bewegt = wahr. }
-            sonst wenn ego/NimmTaste(/Hoch) { d_tage -= 7. bewegt = wahr. }
-            sonst wenn ego/NimmTaste(/Runter) { d_tage += 7. bewegt = wahr. }
+            schritt | G32 = 0.
+            wenn ego/NimmTaste(/Links) { schritt = -1. }
+            sonst wenn ego/NimmTaste(/Rechts) { schritt = 1. }
+            sonst wenn ego/NimmTaste(/Hoch) { schritt = -7. }
+            sonst wenn ego/NimmTaste(/Runter) { schritt = 7. }
             sonst wenn ego/NimmTaste(/BildAuf)
             {
-                *monat = DatumPlusMonate(*monat; -1).
+                *monat -= { /monate = 1 }.
                 z/gewählt = { /jahr = monat/jahr; /monat = monat/monat; /tag = 1 }.
                 erg/tag = z/gewählt.
             }
             sonst wenn ego/NimmTaste(/BildAb)
             {
-                *monat = DatumPlusMonate(*monat; 1).
+                *monat += { /monate = 1 }.
                 z/gewählt = { /jahr = monat/jahr; /monat = monat/monat; /tag = 1 }.
                 erg/tag = z/gewählt.
             }
-            sonst wenn ego/NimmTaste(/Pos1) ∧ DatumGültig(stil/heute)
+            sonst wenn ego/NimmTaste(/Pos1) ∧ stil/heute/Gültig()
             {
                 z/gewählt = stil/heute.
                 *monat = { /jahr = stil/heute/jahr; /monat = stil/heute/monat; /tag = 1 }.
@@ -1423,9 +1417,9 @@ impl Wieland
             {
                 erg/tag = z/gewählt.
             }
-            wenn bewegt
+            wenn schritt != 0
             {
-                z/gewählt = DatumVonTagen(d_tage).
+                z/gewählt += { /tage = schritt }.
                 *monat = { /jahr = z/gewählt/jahr; /monat = z/gewählt/monat; /tag = 1 }.
                 erg/tag = z/gewählt.
             }
@@ -1453,7 +1447,7 @@ impl Wieland
             {
                 titel | Text = TextFormat(ego; »{} {}«; MonatsName(monat/monat); monat/jahr).
                 ego/Textblatt(titel; { /rolle = /Anzeige; /größe = 16,0 }; ego/palette/Farbe(/Vordergrund); { /breite = /Füllen }).
-                wenn DatumGültig(stil/heute)
+                wenn stil/heute/Gültig()
                 {
                     wenn ego/Knopf(»Heute##mh«; { /größe = /Klein })
                     {
@@ -1463,11 +1457,11 @@ impl Wieland
                 }
                 wenn ego/Symbolknopf(»Vorheriger Monat##mv«; /WinkelLinks; { /größe = /Klein })
                 {
-                    *monat = DatumPlusMonate(*monat; -1).
+                    *monat -= { /monate = 1 }.
                 }
                 wenn ego/Symbolknopf(»Nächster Monat##mn«; /WinkelRechts; { /größe = /Klein })
                 {
-                    *monat = DatumPlusMonate(*monat; 1).
+                    *monat += { /monate = 1 }.
                 }
             }
 
@@ -1485,9 +1479,7 @@ impl Wieland
 
             ## Wochen des Monats bestimmen (5 oder 6 Zeilen)
             erster | Datum = { /jahr = monat/jahr; /monat = monat/monat; /tag = 1 }.
-            erster_tage | G64 = TageSeit1970(erster).
-            versatz | G32 = (Wochentag(erster) - erster_wt + 7) % 7.
-            start_tage | G64 = erster_tage - G64(versatz).
+            versatz | G32 = (erster/Wochentag() - erster_wt + 7) % 7.
             monat_tage | G32 = TageImMonat(monat/jahr; monat/monat).
             wochen | G32 = (versatz + monat_tage + 6) : 7.
             wenn wochen < 4 { wochen = 4. }
@@ -1506,11 +1498,10 @@ impl Wieland
                     {
                         für c | 0..N64(7)
                         {
-                            dt_n | G64 = start_tage + G64(w * 7 + c).
-                            dt | Datum = DatumVonTagen(dt_n).
+                            dt | Datum = erster + { /tage = G32(w * 7 + c) - versatz }.
                             im_monat | Bool = dt/monat == monat/monat ∧ dt/jahr == monat/jahr.
-                            ist_heute | Bool = DatumGültig(stil/heute) ∧ DatumGleich(dt; stil/heute).
-                            ist_wahl | Bool = DatumGleich(dt; z/gewählt).
+                            ist_heute | Bool = stil/heute/Gültig() ∧ dt == stil/heute.
+                            ist_wahl | Bool = dt == z/gewählt.
                             zid | Kennung = KennungNr(ego/KennungAus(id; »tag«); w * 7 + c).
                             zi | Interaktion = ego/Interagiere(zid).
                             wenn zi/schwebt { ego/SetzeZeiger(/Hand). }
@@ -1560,9 +1551,7 @@ impl Wieland
                                 {
                                     t | Monatstermin = termine[ti].
                                     wenn ¬MonatsIstMehrtägig(t) { weiter. }
-                                    a | G64 = TageSeit1970(t/von).
-                                    b_t | G64 = MonatsEndeTag(t).
-                                    wenn dt_n >= a ∧ dt_n <= b_t
+                                    wenn dt >= t/von ∧ dt <= MonatsEndeTag(t)
                                     {
                                         gesamt_n += 1.
                                         wenn treffer_n < 16 { treffer[N64(treffer_n)] = G32(ti). treffer_n += 1. }
@@ -1574,7 +1563,7 @@ impl Wieland
                                 {
                                     t | Monatstermin = termine[ti].
                                     wenn MonatsIstMehrtägig(t) { weiter. }
-                                    wenn TageSeit1970(t/von) == dt_n
+                                    wenn t/von == dt
                                     {
                                         gesamt_n += 1.
                                         wenn treffer_n < 16
@@ -1687,15 +1676,12 @@ impl Wieland
             ## Schmale Ansicht: Termine des gewählten Tages unter dem Raster
             wenn schmal
             {
-                tag_n | G64 = TageSeit1970(z/gewählt).
                 ego/Trennlinie().
-                ego/Textblatt(DatumText(ego; z/gewählt); { /rolle = /Mittel; /größe = 12,0 }; ego/palette/Farbe(/TextSekundär)).
+                ego/Textblatt(TextFormat(ego; »{}«; z/gewählt); { /rolle = /Mittel; /größe = 12,0 }; ego/palette/Farbe(/TextSekundär)).
                 für ti | 0..termine/länge
                 {
                     ev | Monatstermin = termine[ti].
-                    a | G64 = TageSeit1970(ev/von).
-                    b_t | G64 = MonatsEndeTag(ev).
-                    wenn tag_n < a ∨ tag_n > b_t { weiter. }
+                    wenn z/gewählt < ev/von ∨ z/gewählt > MonatsEndeTag(ev) { weiter. }
                     eid | Kennung = KennungNr(ego/KennungAus(id; »schmal_ev«); ti).
                     ei | Interaktion = ego/Interagiere(eid).
                     wenn ei/schwebt { ego/SetzeZeiger(/Hand). }
@@ -1716,7 +1702,6 @@ impl Wieland
             wenn ego/NimmTaste(/Escape) ∨ ego/schleier_klick { z/mehr_offen = unwahr. }
             sonst
             {
-                tag_n | G64 = TageSeit1970(z/mehr_tag).
                 mit ego/Schwebend({
                     /platz = /Unten;
                     /anker = z/mehr_anker;
@@ -1728,13 +1713,11 @@ impl Wieland
                     /dekor = { /füllung = ego/palette/Farbe(/FlächeErhöht); /rand_farbe = ego/palette/Farbe(/Rahmen); /rand_breite = 1,0; /radius = 10,0; /erhebung = /Schwebend }
                 })
                 {
-                    ego/Textblatt(DatumText(ego; z/mehr_tag); { /rolle = /Mittel; /größe = 12,0 }; ego/palette/Farbe(/TextSekundär)).
+                    ego/Textblatt(TextFormat(ego; »{}«; z/mehr_tag); { /rolle = /Mittel; /größe = 12,0 }; ego/palette/Farbe(/TextSekundär)).
                     für ti | 0..termine/länge
                     {
                         ev | Monatstermin = termine[ti].
-                        a | G64 = TageSeit1970(ev/von).
-                        b_t | G64 = MonatsEndeTag(ev).
-                        wenn tag_n < a ∨ tag_n > b_t { weiter. }
+                        wenn z/mehr_tag < ev/von ∨ z/mehr_tag > MonatsEndeTag(ev) { weiter. }
                         eid | Kennung = KennungNr(ego/KennungAus(id; »mehr_ev«); ti).
                         ei | Interaktion = ego/Interagiere(eid).
                         wenn ei/schwebt { ego/SetzeZeiger(/Hand). }

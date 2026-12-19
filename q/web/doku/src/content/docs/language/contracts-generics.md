@@ -125,6 +125,9 @@ For another type on the right, the contract takes the right type as a parameter:
 as a value. A type may have one `impl` per right type; a number without a type of its own adapts
 to `R`.
 
+A literal `{ … }` on the right takes the left type if the contract for equal types exists
+(`p == { /x = 1 }`), otherwise the `R` of the only `…Mit[R]` (`date + { /tage = 3 }`).
+
 ```sss
 MultiplizierbarMit[R] || vertrag
 {

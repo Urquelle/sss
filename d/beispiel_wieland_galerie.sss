@@ -125,7 +125,7 @@ impl Galerie
         g/pegel = 0,5.
         g/lautstärke = 35,0.
         g/sterne = 3,0.
-        g/heute = DatumVonUnixSekunden(Zeitpunkt/Jetzt()/UnixSekunden()).
+        g/heute = Datum/AusUnixSekunden(Zeitpunkt/Jetzt()/UnixSekunden()).
         g/tabs = Liste[DokumentTab]/Neu().
         g/tabs/Anhängen({ /titel = »README.md«; /symbol = /Etwas(/Textdatei) }).
         g/tabs/Anhängen({ /titel = »haupt.sss«; /symbol = /Etwas(/Code); /geändert = wahr }).
@@ -219,13 +219,6 @@ impl Galerie
 ## Bausteine
 ## ---------------------------------------------------------------------------
 
-##* Ein Datum als Text, oder ein Strich, wenn keines gewählt ist
-DatumOderStrich || (ui | *Wieland; d | Datum) -> Text
-{
-    wenn d/jahr == 0 { ergo »–«. }
-    ergo DatumText(ui; d).
-}
-
 ##* Die Überschrift über einer Komponente (ihre Beschriftung ist nur ihre Kennung und steht nicht im Bild)
 Titel || (ui | *Wieland; text | Text)
 {
@@ -287,20 +280,20 @@ AuswahlSeite || (ui | *Wieland; g | *Galerie)
 
     Titel(ui; »Datumswähler: Termin«).
     ui/Datumswähler(»Termin##tag«; &g/tag; DatumsStil(g)).
-    ui/Nebentext(DatumOderStrich(ui; g/tag)).
+    ui/Nebentext(TextFormat(ui; »{}«; g/tag)).
 
     Titel(ui; »Zeitraumwähler: Urlaub«).
     mit ui/Zeile({ /abstand = 16,0; /quer = /Mitte })
     {
         ui/Zeitraumwähler(»Urlaub##urlaub«; &g/von; &g/bis; DatumsStil(g)).
-        ui/Nebentext(TextFormat(ui; »{} bis {}«; DatumOderStrich(ui; g/von); DatumOderStrich(ui; g/bis))).
+        ui/Nebentext(TextFormat(ui; »{} bis {}«; g/von; g/bis)).
     }
 
     Titel(ui; »Zeitwähler«).
     mit ui/Zeile({ /abstand = 16,0; /quer = /Mitte })
     {
         ui/Zeitwähler(»Uhrzeit##zeit«; &g/zeit; { /breite = /Punkt(120,0); /minuten_schritt = 5 }).
-        ui/Nebentext(UhrzeitText(ui; g/zeit)).
+        ui/Nebentext(TextFormat(ui; »{}«; g/zeit)).
     }
 
     Titel(ui; »Farbwähler«).

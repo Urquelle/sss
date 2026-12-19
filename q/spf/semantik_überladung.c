@@ -522,6 +522,95 @@ sem_überladung_als_wert_wählen(BIS_speicher_t* speicher, SEM_t* semantik, SYN_
 // Operatoren (sss-59j): Verträge mit Typparameter für den rechten Operanden
 // ---------------------------------------------------------------------------
 
+static SEM_operator_verträge_t
+sem_operator_verträge(g32 op)
+{
+    switch (op)
+    {
+        case AST_AUSDRUCK_BINÄR_ADDITION:
+            return (SEM_operator_verträge_t){ "Addierbar", "Addiere", "AddierbarMit", "AddiereMit", false, 0 };
+        case AST_AUSDRUCK_BINÄR_SUBTRAKTION:
+            return (SEM_operator_verträge_t){ "Subtrahierbar", "Subtrahiere", "SubtrahierbarMit", "SubtrahiereMit", false, 0 };
+        case AST_AUSDRUCK_BINÄR_MULTIPLIKATION:
+            return (SEM_operator_verträge_t){ "Multiplizierbar", "Multipliziere", "MultiplizierbarMit", "MultipliziereMit", false, 0 };
+        case AST_AUSDRUCK_BINÄR_DIVISION:
+            return (SEM_operator_verträge_t){ "Dividierbar", "Dividiere", "DividierbarMit", "DividiereMit", false, 0 };
+        case AST_AUSDRUCK_BINÄR_MODULO:
+            return (SEM_operator_verträge_t){ "Modulierbar", "Modulo", "ModulierbarMit", "ModuloMit", false, 0 };
+        case AST_AUSDRUCK_BINÄR_GLEICH:
+            return (SEM_operator_verträge_t){ "Gleich", "IstGleich", "GleichMit", "IstGleichMit", false, 0 };
+        case AST_AUSDRUCK_BINÄR_UNGLEICH:
+            return (SEM_operator_verträge_t){ "Gleich", "IstGleich", "GleichMit", "IstGleichMit", true, 0 };
+        case AST_AUSDRUCK_BINÄR_KLEINER:
+        case AST_AUSDRUCK_BINÄR_KLEINER_GLEICH:
+        case AST_AUSDRUCK_BINÄR_GRÖẞER:
+        case AST_AUSDRUCK_BINÄR_GRÖẞER_GLEICH:
+            return (SEM_operator_verträge_t){ "Ordnung", "Vergleiche", "OrdnungMit", "VergleicheMit", false, op };
+        default:
+            return (SEM_operator_verträge_t){ NULL, NULL, NULL, NULL, false, 0 };
+    }
+}
+
+// `{ … }`, auch in Klammern
+static w32
+sem_ist_kompositum(const SYN_knoten_t* k)
+{
+    while (k->art == AST_KNOTEN_AUSDRUCK_KLAMMER)
+    {
+        k = k->ausdruck->klammer.ausdruck;
+    }
+    return k->art == AST_KNOTEN_AUSDRUCK_KOMPOSITUM;
+}
+
+// Der Typ für ein Kompositum rechts (`p == { /x = 1 }`, `d + { /tage = 3 }`), das selbst keinen hat: der linke,
+// wenn es den Vertrag für gleiche Typen gibt, sonst das `R` des einzigen `…Mit[R]`. NULL: nicht bestimmt (sss-aml)
+static SEM_datentyp_t*
+sem_operator_kompositum_typ(BIS_speicher_t* speicher, SEM_t* semantik, SEM_datentyp_t* links, g32 op)
+{
+    SEM_operator_verträge_t v = sem_operator_verträge(op);
+    if (v.vertrag == NULL || !Datentyp_Gültig(links) ||
+        (links->art != SPF_DATENTYP_ART_SCHABLONE && links->art != SPF_DATENTYP_ART_VEREINIGUNG &&
+         links->art != SPF_DATENTYP_ART_VARIANTE))
+    {
+        return NULL;
+    }
+    SEM_impl_eintrag_t* imp = NULL;
+    if (sem_vertrag_methode_nach_name_suchen(
+            speicher, semantik, links, bis_text((char*)v.vertrag), NULL, false, bis_text((char*)v.methode), &imp) != NULL)
+    {
+        return links;
+    }
+    SEM_datentyp_t* erg = NULL;
+    for (n64 i = 0; i < bis_sf_anzahl(&semantik->impls); ++i)
+    {
+        imp = bis_sf_element(&semantik->impls, i);
+        if (imp->ist_generisch_vorlage || imp->verworfen || imp->ziel_typ == NULL || imp->vertrag_typ == NULL ||
+            !sem_datentyp_ist_gleich_nominal(imp->ziel_typ, links))
+        {
+            continue;
+        }
+        SEM_datentyp_t* vt = imp->vertrag_typ;
+        if (vt->generik_vorlage == NULL || vt->generik_vorlage->symbol == NULL ||
+            !bis_text_ist_gleich(vt->generik_vorlage->symbol->name, bis_text((char*)v.vertrag_mit)) ||
+            bis_feld_anzahl(vt->generik_typ_args) < 1)
+        {
+            continue;
+        }
+        SEM_datentyp_t* r = *(SEM_datentyp_t**)bis_feld_zgr_element(vt->generik_typ_args, 0);
+        // Nur ein Verbund kann aus `{ … }` entstehen; `MultiplizierbarMit[D64]` steht nicht zur Wahl
+        if (r->art != SPF_DATENTYP_ART_SCHABLONE && r->art != SPF_DATENTYP_ART_VEREINIGUNG)
+        {
+            continue;
+        }
+        if (erg != NULL)
+        {
+            return NULL;
+        }
+        erg = r;
+    }
+    return erg;
+}
+
 // Sucht `mv_name[R]` (R = Typ des rechten Operanden) für den linken Typ und verdrahtet den Operator.
 // 0: kein passendes `impl`; 1: übernommen; 2: gefunden, aber der rechte Operand passt nicht (gemeldet).
 static g32
