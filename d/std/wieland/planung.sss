@@ -529,11 +529,12 @@ WochenZustand || schablone
     letzte_gesperrt | Bool.
 }
 
+## Platz eines Termins neben den überlappenden desselben Tages. Ohne Rechteck: das steht erst beim Malen fest
+## (siehe WochenTerminRechteck).
 WochenSpur || schablone
 {
     spalte | G32.
     spalten | G32.
-    r | Rechteck.
 }
 
 WochenMaler || schablone
@@ -553,18 +554,10 @@ WochenMaler || schablone
     skalierung | D32.
 }
 
-WochenBerechneSpuren || (termine | []Wochentermin; r | Rechteck; start_h | G32; end_h | G32; ziel | []WochenSpur)
+WochenBerechneSpuren || (termine | []Wochentermin; ziel | []WochenSpur)
 {
     n | N64 = termine/länge.
     wenn n > ziel/länge { n = ziel/länge. }
-    raster_x | D32 = r/x + WOCHE_RAND_L.
-    raster_y | D32 = r/y + WOCHE_KOPF_H.
-    raster_b | D32 = Größte(r/breite - WOCHE_RAND_L; 7,0).
-    raster_h | D32 = Größte(r/höhe - WOCHE_KOPF_H; 10,0).
-    tag_b | D32 = raster_b : 7,0.
-    stunden | D32 = Größte(D32(end_h - start_h); 1,0).
-    stunde_h | D32 = raster_h : stunden.
-
     für i | 0..n
     {
         t | Wochentermin = termine[i].
@@ -583,17 +576,23 @@ WochenBerechneSpuren || (termine | []Wochentermin; r | Rechteck; start_h | G32; 
             }
         }
         wenn sp >= ges { sp = ges - 1. }
-        x0 | D32 = raster_x + D32(Klemme(D32(t/tag); 0,0; 6,0)) * tag_b + 2,0.
-        teil_b | D32 = Größte((tag_b - 4,0) : D32(ges); 8,0).
-        y0 | D32 = raster_y + (t/anfang - D32(start_h)) * stunde_h.
-        y1 | D32 = raster_y + (t/ende - D32(start_h)) * stunde_h.
-        h | D32 = Größte(y1 - y0; 14,0).
-        ziel[i] = {
-            /spalte = sp;
-            /spalten = ges;
-            /r = { /x = x0 + D32(sp) * teil_b; /y = y0; /breite = teil_b - 2,0; /höhe = h }
-        }.
+        ziel[i] = { /spalte = sp; /spalten = ges }.
     }
+}
+
+## Lage eines Termins im Kalender mit dem Rechteck `r`. Der Maler übergibt das aktuelle Rechteck, die
+## Trefferprüfung das des vorigen Einzelbilds (das, was der Benutzer gerade sieht).
+WochenTerminRechteck || (t | Wochentermin; spur | WochenSpur; r | Rechteck; start_h | G32; end_h | G32) -> Rechteck
+{
+    tag_b | D32 = Größte(r/breite - WOCHE_RAND_L; 7,0) : 7,0.
+    stunde_h | D32 = Größte(r/höhe - WOCHE_KOPF_H; 10,0) : Größte(D32(end_h - start_h); 1,0).
+    teil_b | D32 = Größte((tag_b - 4,0) : D32(spur/spalten); 8,0).
+    ergo {
+        /x = r/x + WOCHE_RAND_L + Klemme(D32(t/tag); 0,0; 6,0) * tag_b + 2,0 + D32(spur/spalte) * teil_b;
+        /y = r/y + WOCHE_KOPF_H + (t/anfang - D32(start_h)) * stunde_h;
+        /breite = teil_b - 2,0;
+        /höhe = Größte((t/ende - t/anfang) * stunde_h; 14,0)
+    }.
 }
 
 impl Maler für WochenMaler
@@ -676,7 +675,7 @@ impl Maler für WochenMaler
             für i | 0..n
             {
                 ev | Wochentermin = ego/termine[i].
-                er | Rechteck = ego/spuren[i]/r.
+                er | Rechteck = WochenTerminRechteck(ev; ego/spuren[i]; r; ego/start_stunde; ego/end_stunde).
                 ak | Farbe = t/Farbe(FarbtonToken(ev/farbe; /Reihe1)).
                 füll | Farbe = FarbeMischen(t/Farbe(/Fläche); ak; 0,18).
                 rand | Farbe = ak.
@@ -1167,7 +1166,7 @@ impl Wieland
         z/letzte_gesperrt = stil/schreibgeschützt.
         wenn z/gewählt >= G32(termine/länge) { z/gewählt = -1. }
 
-        ## Spuren in der Einzelbild-Arena aus dem Rechteck des vorigen Einzelbilds berechnen
+        ## Spuren in der Einzelbild-Arena
         n | N64 = termine/länge.
         wenn n > WOCHE_MAX_TERMINE { n = WOCHE_MAX_TERMINE. }
         spuren | []WochenSpur = {}.
@@ -1176,14 +1175,16 @@ impl Wieland
             bl; f |= FeldAnfordern(WochenSpur; n; &ego/arena).
             wenn f == /KeinFehler { spuren = bl. }
         }
-        vor | Rechteck = { /breite = 560,0; /höhe = 440,0 }.
+        WochenBerechneSpuren(termine; spuren).
+
+        ## Das Rechteck des vorigen Einzelbilds: nur für Treffer und Ziehen, gemalt wird mit dem aktuellen
+        vor | Rechteck = {}.
         hat_vor | Bool = unwahr.
         weiche ego/Vorbild(id)
         {
             /Etwas(vr) => { vor = vr. hat_vor = wahr. }
             /Nichts => {}
         }
-        wenn spuren/länge > 0 { WochenBerechneSpuren(termine; vor; start_h; end_h; spuren). }
 
         inter | Interaktion = ego/Interagiere(id).
         mx | D32 = ego/MausX().
@@ -1196,7 +1197,7 @@ impl Wieland
             solange i > 0
             {
                 i -= 1.
-                er | Rechteck = spuren[i]/r.
+                er | Rechteck = WochenTerminRechteck(termine[i]; spuren[i]; vor; start_h; end_h).
                 wenn er/Enthält(mx; my)
                 {
                     schwebt_t = G32(i).
@@ -1258,7 +1259,7 @@ impl Wieland
                         ne | D32 = Klemme(z/zieh_alt_ende + viertel; ev/anfang + 0,25; D32(end_h)).
                         ev/ende = ne.
                     }
-                    WochenBerechneSpuren(termine; vor; start_h; end_h; spuren).
+                    WochenBerechneSpuren(termine; spuren).
                 }
             }
             sonst
@@ -1319,7 +1320,7 @@ impl Wieland
                 {
                     ev/tag += 1.
                 }
-                WochenBerechneSpuren(termine; vor; start_h; end_h; spuren).
+                WochenBerechneSpuren(termine; spuren).
             }
         }
 

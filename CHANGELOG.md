@@ -26,6 +26,9 @@ Das Format orientiert sich an [Keep a Changelog](https://keepachangelog.com/de/1
 - **Profil des Erstellers (`s/profil.mjs`, `s/profil_abtaster.c`, `sss-u0e`):** hält beim Übersetzen des festen Messprogramms etwa jede Millisekunde den Aufrufstapel fest und listet die teuersten C-Funktionen und Zeilen (eigen und gesamt, eingebettete Funktionen einzeln), auf Wunsch nur unter einer Funktion (`--unter`) oder mit deren Rufern (`--rufer`). Windows, ohne Adminrechte; das Messprogramm teilt es sich über `s/messprogramm.mjs` mit `s/messen.mjs`.
 - **Wieland-Kern (`kern.sss`) und Anordnung (`anordnung.sss`):** `Eingabe` und `Interaktion` erfassen nun die mittlere Maustaste (`mittel_geklickt`, `halte_mitte`) sowie `halte_leertaste`; ein beschnittener `Stapel` mit `/Füllen`/`/Anteil` schrumpft auf seinen Innenrand, sodass frei positionierte Kinder in `Dockbereich` und `Knoteneditor` den Behälter nicht vergrößern.
 
+### Behoben
+- **Wieland-Wochenkalender (`sss-nlc.26`, `d/std/wieland/planung.sss`):** Die Termine hingen beim Blättern des umgebenden Bereichs, nach einer Größenänderung und im ersten Einzelbild dem Raster nach und rückten erst mit der nächsten Mausbewegung an ihren Platz. Ihre Lage kam aus dem Rechteck des vorigen Einzelbilds; jetzt rechnet der Maler sie aus dem aktuellen (`WochenTerminRechteck`), `WochenBerechneSpuren` liefert nur noch Spalte und Spaltenzahl. Prüfung in `t/stdlib/wieland_planung.sss`.
+
 ## [0.44.0] - 2026-12-17
 
 ### Hinzugefügt

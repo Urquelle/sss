@@ -169,10 +169,13 @@ WochenkalenderPrüfen || (ui | *Wieland)
 
     ## Überlappende Termine teilen sich den Tag nebeneinander
     sp | [2]WochenSpur = {}.
-    WochenBerechneSpuren(termine; { /breite = 560,0; /höhe = 440,0 }; 8; 18; sp).
+    WochenBerechneSpuren(termine; sp).
     annahme(sp[0]/spalten == 2 ∧ sp[1]/spalten == 2).
     annahme(sp[0]/spalte == 0 ∧ sp[1]/spalte == 1).
-    annahme(sp[0]/r/x < sp[1]/r/x).
+    kr | Rechteck = { /breite = 560,0; /höhe = 440,0 }.
+    r0 | Rechteck = WochenTerminRechteck(termine[0]; sp[0]; kr; 8; 18).
+    r1 | Rechteck = WochenTerminRechteck(termine[1]; sp[1]; kr; 8; 18).
+    annahme(r0/x + r0/breite < r1/x ∧ r0/y < r1/y).
 
     ## Tastatur: Fokus auf Wochenkalender -> Runter (+0,25 h), Rechts (+1 Tag), Umschalt+Runter (Ende +0,25 h), Eingabe
     wid | Kennung = ui/Kennung(»woche«).
@@ -223,10 +226,11 @@ WochenkalenderPrüfen || (ui | *Wieland)
     {
         /Etwas(vr) =>
         {
-            WochenBerechneSpuren(termine; vr; 8; 18; sp).
+            WochenBerechneSpuren(termine; sp).
+            tr | Rechteck = WochenTerminRechteck(termine[0]; sp[0]; vr; 8; 18).
             stunde_h | D32 = (vr/höhe - WOCHE_KOPF_H) : 10,0.
-            sx | D32 = sp[0]/r/x + 10,0.
-            sy | D32 = sp[0]/r/y + 10,0.
+            sx | D32 = tr/x + 10,0.
+            sy | D32 = tr/y + 10,0.
             ui/MausBewegt(sx; sy).
             ui/MausTaste(/Links; wahr; sx; sy).
             mit ui/Einzelbild(600,0; 440,0; 1,0; 0,016) { ui/Wochenkalender(»woche«; montag; termine). }
@@ -238,6 +242,71 @@ WochenkalenderPrüfen || (ui | *Wieland)
         /Nichts => { annahme(unwahr). }
     }
     annahme(Abs(termine[0]/anfang - 11,25) < 0,01).
+}
+
+## Die Mitte der gezeichneten Farbleiste (3 Punkte breit) des ersten Termins, aus der Zeichenliste des letzten Einzelbilds
+WochenLeisteMitte || (ui | *Wieland; x | *D32; y | *D32) -> Bool
+{
+    liste | *Zeichenliste = ui/Zeichenliste().
+    i | N64 = 0.
+    solange i + 3 < liste/ecken/länge
+    {
+        a | ZeichenEcke = liste/ecken[i].
+        b | ZeichenEcke = liste/ecken[i + 2].
+        wenn a/modus == MODUS_RUNDRECHTECK ∧ Abs(a/hb - 1,5) < 0,01 ∧ a/hh > 8,0
+        {
+            *x = (a/x + b/x) * 0,5.
+            *y = (a/y + b/y) * 0,5.
+            ergo wahr.
+        }
+        i += 4.
+    }
+    ergo unwahr.
+}
+
+## Blättert der umgebende Bereich, liegen die Termine im selben Einzelbild richtig im Raster (sss-nlc.26)
+WochenkalenderBlätternPrüfen || (ui | *Wieland)
+{
+    montag | Datum = { /jahr = 2026; /monat = 12; /tag = 14 }.
+    termine | [1]Wochentermin = { { /tag = 2; /anfang = 12,0; /ende = 14,0; /farbe = /Reihe1 } }.
+    bereich | Kennung = ui/Kennung(»woche_bereich«).
+    wid | Kennung = ui/Kennung(»woche_blättern«).
+    ui/MausBewegt(-10,0; -10,0).
+
+    ## Durchgang 0: erstes Einzelbild ohne voriges Rechteck; 1: um 100 geblättert; 2: zurück; 3: schmaler
+    für durchgang | 0..4
+    {
+        breite | D32 = 600,0.
+        versatz | D32 = 0,0.
+        wenn durchgang == 1 { versatz = 100,0. }
+        wenn durchgang == 3 { breite = 400,0. }
+        ui/BlätterZu(bereich; versatz).
+        mit ui/Einzelbild(breite; 300,0; 1,0; 0,016)
+        {
+            mit ui/Blätterbereich(bereich; { /höhe = /Punkt(300,0) })
+            {
+                ui/Wochenkalender(»woche_blättern«; montag; termine).
+            }
+        }
+        ## nach dem Einzelbild ist `Vorbild` das gerade gezeichnete Rechteck
+        weiche ui/Vorbild(wid)
+        {
+            /Etwas(r) =>
+            {
+                annahme(Abs(r/y + versatz) < 0,01).
+                x | D32 = 0,0.
+                y | D32 = 0,0.
+                gefunden | Bool = WochenLeisteMitte(ui; &x; &y).
+                annahme(gefunden).
+                tag_b | D32 = (r/breite - WOCHE_RAND_L) : 7,0.
+                stunde_h | D32 = (r/höhe - WOCHE_KOPF_H) : 10,0.
+                ## Mittwoch, 2 Punkte Abstand zur Tageslinie; 12 bis 14 Uhr, Mitte also 5 Stunden unter dem Kopf
+                annahme(Abs(x - (r/x + WOCHE_RAND_L + 2,0 * tag_b + 2,0 + 1,5)) < 0,1).
+                annahme(Abs(y - (r/y + WOCHE_KOPF_H + 5,0 * stunde_h)) < 0,1).
+            }
+            /Nichts => { annahme(unwahr). }
+        }
+    }
 }
 
 MonatskalenderPrüfen || (ui | *Wieland)
@@ -385,6 +454,7 @@ Ausführen || () -> G32
 
     KanbanPrüfen(&ui).
     WochenkalenderPrüfen(&ui).
+    WochenkalenderBlätternPrüfen(&ui).
     MonatskalenderPrüfen(&ui).
     GanttPrüfen(&ui).
     #ausgabe 1618
