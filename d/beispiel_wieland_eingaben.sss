@@ -146,6 +146,25 @@ Ausführen || () -> G32
         Klick(&ui; KennungVonText(»kalender-tag«; ui/Kennung(»Liefertag##tag«) + N64(TageSeit1970({ /jahr = 2026; /monat = 12; /tag = 24 })))).
         Bauen(&ui; &b).
         #ausgabe b/liefertag/tag
+
+        ## doch lieber im März 2027: Der Titel des Kalenders führt zu den Monaten, dann zu den Jahren; Jahr, Monat und Tag
+        ## sind je ein Klick
+        Bauen(&ui; &b).
+        feld | Kennung = ui/Kennung(»Liefertag##tag«).
+        titel | Kennung = 0.
+        mit ui/Kennungsbereich(»Liefertag##tag«) { titel = ui/Kennung(»titel##kal«). }
+        schritte | [6]Kennung = {
+            feld; titel; titel; KennungVonText(»kalender-jahr«; feld + 2027);
+            KennungVonText(»kalender-monat«; feld + 2027 * 12 + 2);
+            KennungVonText(»kalender-tag«; feld + N64(TageSeit1970({ /jahr = 2027; /monat = 3; /tag = 5 })))
+        }.
+        für s | 0..6
+        {
+            Klick(&ui; schritte[s]).
+            Bauen(&ui; &b).
+            Bauen(&ui; &b).
+        }
+        #ausgabe DatumText(&ui; b/liefertag)
     }
     ergo 0.
 }

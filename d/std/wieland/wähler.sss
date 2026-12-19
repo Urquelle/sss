@@ -139,6 +139,14 @@ MonatsName || (m | G32) -> Text
     ergo namen[N64(m - 1)].
 }
 
+##* Früheste und späteste Jahreszahl, zu der die Kalender-Menüs blättern
+KALENDER_JAHR_ERSTES || 1.
+KALENDER_JAHR_LETZTES || 9999.
+##* Höhe einer Zelle für Monat oder Jahr und Abstand der Reihen in Punkten: Die vier Reihen sind so hoch wie die Wochentage
+##* und sechs Wochen, so behält das Menü auf jeder Ebene seine Größe
+KALENDER_ZELLHÖHE || 56,0.
+KALENDER_ZELLABSTAND || 9,0.
+
 WochentagKurz || (w | G32) -> Text
 {
     namen | [7]Text = { »Mo«; »Di«; »Mi«; »Do«; »Fr«; »Sa«; »So« }.
@@ -166,10 +174,20 @@ DatumStil || schablone
     klein, groß | Datum.
 }
 
+##* Was ein Kalender-Menü zeigt: die Tage eines Monats, die Monate eines Jahrs oder zwölf Jahre
+Kalenderebene || variante(N8)
+{
+    Tage.
+    Monate.
+    Jahre.
+}
+
 ##* Der Zustand eines Kalender-Menüs
 KalenderZustand || schablone
 {
     offen | Bool.
+    ##* Beim Öffnen immer die Tage
+    ebene | Kalenderebene.
     ##* Der gezeigte Monat
     jahr, monat | G32.
     ##* Der Tag, auf dem die Tastatur steht (`jahr` 0: keiner)
@@ -487,10 +505,165 @@ impl Wieland
     ## Kalender
     ## -----------------------------------------------------------------------
 
-    ##* Das Kalenderblatt eines Menüs: Monatskopf mit Pfeilen, Wochentage und 6 mal 7 Tage. `von` bis `bis` sind
-    ##* hervorgehoben (die Enden stark), `heute` ist umrandet, Tage außerhalb von `klein` und `groß` sind gesperrt.
-    ##* Die Tastatur (Pfeile, Bild auf und ab, Eingabe- und Leertaste) bewegt `z/markiert`. Liefert den angeklickten (oder
-    ##* mit der Tastatur gewählten) Tag und den, über dem der Zeiger steht.
+    ##* Setzt den Kalender beim Öffnen auf den Monat von `bezug` (ohne gültigen Tag: `heute`, sonst Januar 2000)
+    KalenderÖffnen || (*ego; z | *KalenderZustand; bezug | Datum; heute | Datum)
+    {
+        d | Datum = bezug.
+        wenn ¬DatumGültig(d) { d = heute. }
+        wenn ¬DatumGültig(d) { d = { /jahr = 2000; /monat = 1; /tag = 1 }. }
+        z/offen = wahr.
+        z/ebene = /Tage.
+        z/tastatur = unwahr.
+        z/markiert = {}.
+        z/jahr = d/jahr.
+        z/monat = d/monat.
+    }
+
+    ##* Zeigt den Monat von `d` und stellt die Tastatur auf diesen Tag; Jahre außerhalb von 1 bis 9999 ändern nichts
+    KalenderZeige || (*ego; z | *KalenderZustand; d | Datum)
+    {
+        wenn d/jahr < KALENDER_JAHR_ERSTES ∨ d/jahr > KALENDER_JAHR_LETZTES { ergo. }
+        z/markiert = d.
+        z/jahr = d/jahr.
+        z/monat = d/monat.
+    }
+
+    ##* Blättert den gezeigten Monat um `monate`; die Tastatur bleibt auf demselben Tag des Monats
+    KalenderBlättern || (*ego; z | *KalenderZustand; monate | G32)
+    {
+        d | Datum = DatumPlusMonate({ /jahr = z/jahr; /monat = z/monat; /tag = 1 }; monate).
+        d/tag = z/markiert/tag.
+        wenn d/tag > TageImMonat(d/jahr; d/monat) { d/tag = TageImMonat(d/jahr; d/monat). }
+        ego/KalenderZeige(z; d).
+    }
+
+    ##* Wechselt die Ebene; das nächste Einzelbild folgt sofort, damit die neuen Zellen auf den Zeiger reagieren
+    KalenderEbene || (*ego; z | *KalenderZustand; ebene | Kalenderebene)
+    {
+        z/ebene = ebene.
+        ego/Animiert().
+    }
+
+    ##* Die Mitte des Kopfs: Monat und Jahr, das Jahr oder der Bereich der Jahre. Ein Klick führt eine Ebene höher (der
+    ##* Winkel zeigt es an), von den Jahren aus geht es nicht weiter.
+    KalenderTitel || (*ego; z | *KalenderZustand)
+    {
+        t | *Farbtafel = ego/Maße().
+        id | Kennung = ego/Kennung(»titel##kal«).
+        höher | Bool = z/ebene != /Jahre.
+        i | Interaktion = {}.
+        wenn höher
+        {
+            i = ego/Interagiere(id).
+            wenn i/schwebt { ego/SetzeZeiger(/Hand). }
+            wenn i/geklickt
+            {
+                wenn z/ebene == /Tage { ego/KalenderEbene(z; /Monate). }
+                sonst { ego/KalenderEbene(z; /Jahre). }
+            }
+        }
+        h | D32 = ego/Schweben(id; i/schwebt).
+        fläche | Farbe = MitAlpha(ego/Farbe(/Schweben); h).
+        wenn i/gedrückt { fläche = ego/Farbe(/Aktiv). }
+        text | Text = »«.
+        weiche z/ebene
+        {
+            /Tage => { text = TextFormat(ego; »{} {}«; MonatsName(z/monat); z/jahr). }
+            /Monate => { text = TextFormat(ego; »{}«; z/jahr). }
+            /Jahre =>
+            {
+                erstes | G32 = z/jahr - z/jahr % 12.
+                letztes | G32 = erstes + 11.
+                wenn erstes < KALENDER_JAHR_ERSTES { erstes = KALENDER_JAHR_ERSTES. }
+                wenn letztes > KALENDER_JAHR_LETZTES { letztes = KALENDER_JAHR_LETZTES. }
+                text = TextFormat(ego; »{} – {}«; erstes; letztes).
+            }
+        }
+        k | Kastenstil = {
+            /art = /Zeile; /haupt = /Mitte; /quer = /Mitte; /breite = /Füllen; /höhe = /Punkt(SteuerHöhe(/Klein; t));
+            /abstand = 4,0; /kennung = id; /interaktiv = höher;
+            /dekor = { /füllung = fläche; /radius = t/radius_steuerung }
+        }.
+        mit ego/Kasten(k)
+        {
+            ego/Textblatt(text; { /rolle = /Mittel; /größe = t/text_körper }; ego/Farbe(/Vordergrund)).
+            wenn z/ebene != /Jahre { ego/Symbolblatt(/WinkelUnten; 14,0; ego/Farbe(/TextGedämpft)). }
+        }
+    }
+
+    ##* Das Raster der Monate eines Jahrs oder von zwölf Jahren, 4 mal 3 Zellen. Hervorgehoben sind die Monate (Jahre) von
+    ##* `von` bis `bis`, `heute` ist umrandet; gesperrt ist, was ganz außerhalb von `klein` und `groß` liegt. Ein Klick oder
+    ##* `eingabe` (die Taste zum Wählen) führt in den Monat (das Jahr) hinein.
+    KalenderRaster || (*ego; basis | Kennung; z | *KalenderZustand; von | Datum; bis | Datum; heute | Datum; klein | Datum;
+                       groß | Datum; eingabe | *Bool)
+    {
+        t | *Farbtafel = ego/Maße().
+        ## Monate je Zelle; eine Zelle ist die laufende Nummer ihres Monats (Jahrs) seit dem Jahr 0
+        einheit | G32 = 1.
+        name | Text = »kalender-monat«.
+        erste | G32 = z/jahr * 12.
+        tiefer | Kalenderebene = /Tage.
+        wenn z/ebene == /Jahre
+        {
+            einheit = 12.
+            name = »kalender-jahr«.
+            erste = z/jahr - z/jahr % 12.
+            tiefer = /Monate.
+        }
+        vn | G32 = -1.
+        wenn DatumGültig(von) { vn = (von/jahr * 12 + von/monat - 1) : einheit. }
+        bn | G32 = vn.
+        wenn DatumGültig(bis) { bn = (bis/jahr * 12 + bis/monat - 1) : einheit. }
+        wenn vn < 0 { vn = bn. }
+        wenn bn < vn
+        {
+            tausch | G32 = vn.
+            vn = bn.
+            bn = tausch.
+        }
+        hn | G32 = -1.
+        wenn DatumGültig(heute) { hn = (heute/jahr * 12 + heute/monat - 1) : einheit. }
+        mn | G32 = (z/markiert/jahr * 12 + z/markiert/monat - 1) : einheit.
+        wahl | G32 = -1.
+        mit ego/Spalte({ /abstand = KALENDER_ZELLABSTAND })
+        {
+            für zeile | 0..4
+            {
+                mit ego/Zeile({ /abstand = 0,0 })
+                {
+                    für spalte | 0..3
+                    {
+                        n | G32 = erste + G32(zeile * 3 + spalte).
+                        anfang | Datum = { /jahr = n * einheit : 12; /monat = n * einheit % 12 + 1; /tag = 1 }.
+                        ende | G64 = TageSeit1970(DatumPlusMonate(anfang; einheit)) - 1.
+                        gesperrt | Bool = anfang/jahr < KALENDER_JAHR_ERSTES ∨ anfang/jahr > KALENDER_JAHR_LETZTES.
+                        wenn DatumGültig(klein) ∧ ende < TageSeit1970(klein) { gesperrt = wahr. }
+                        wenn DatumGültig(groß) ∧ TageSeit1970(anfang) > TageSeit1970(groß) { gesperrt = wahr. }
+                        text | Text = MonatsName(anfang/monat).
+                        wenn einheit == 12 { text = TextFormat(ego; »{}«; anfang/jahr). }
+                        cid | Kennung = KennungVonText(name; basis + N64(n)).
+                        ci | Interaktion = ego/WählerZelle(cid; text; 84,0; KALENDER_ZELLHÖHE; t/text_körper;
+                                                           n == vn ∨ n == bn; n >= vn ∧ n <= bn ∧ vn >= 0; n == hn;
+                                                           z/tastatur ∧ n == mn; unwahr; gesperrt).
+                        wenn ci/geklickt ∨ (*eingabe ∧ n == mn ∧ ¬gesperrt) { wahl = n. }
+                    }
+                }
+            }
+        }
+        *eingabe = unwahr.
+        wenn wahl >= 0
+        {
+            ego/KalenderBlättern(z; wahl * einheit - (z/jahr * 12 + z/monat - 1) : einheit * einheit).
+            ego/KalenderEbene(z; tiefer).
+        }
+    }
+
+    ##* Das Kalenderblatt eines Menüs: Kopf mit Pfeilen, Wochentage und 6 mal 7 Tage. `von` bis `bis` sind hervorgehoben (die
+    ##* Enden stark), `heute` ist umrandet, Tage außerhalb von `klein` und `groß` sind gesperrt. Ein Klick auf den Titel zeigt
+    ##* statt der Tage die Monate des Jahrs, ein weiterer zwölf Jahre; die Pfeile blättern einen Monat, ein Jahr oder zwölf
+    ##* Jahre. Die Tastatur (Pfeile, Bild auf und ab, Eingabe- und Leertaste) bewegt `z/markiert`, Umschalt+Bild auf und ab
+    ##* um ein Jahr; Strg+Hoch und Strg+Runter wechseln die Ebene. Liefert den angeklickten (oder mit der Tastatur
+    ##* gewählten) Tag und den, über dem der Zeiger steht.
     Kalender || (*ego; basis | Kennung; z | *KalenderZustand; von | Datum; bis | Datum; heute | Datum; klein | Datum;
                  groß | Datum) -> (angeklickt | Bool; tag | Datum; schwebt | Datum)
     {
@@ -505,47 +678,59 @@ impl Wieland
             sonst wenn DatumGültig(heute) { z/markiert = heute. }
             sonst { z/markiert = { /jahr = z/jahr; /monat = z/monat; /tag = 1 }. }
         }
-        schritt | G64 = 0.
+        ## Ebenen: Strg+Hoch hinauf; Strg+Runter hinab wie die Eingabetaste, bei den Tagen ohne Wirkung
+        eingabe | Bool = unwahr.
+        wenn ego/NimmKürzel({ /taste = /Hoch; /strg = wahr })
+        {
+            z/tastatur = wahr.
+            wenn z/ebene == /Tage { ego/KalenderEbene(z; /Monate). }
+            sonst wenn z/ebene == /Monate { ego/KalenderEbene(z; /Jahre). }
+        }
+        sonst wenn ego/NimmKürzel({ /taste = /Runter; /strg = wahr }) { eingabe = z/ebene != /Tage. }
+        ## Schritte der Pfeile in Tagen oder Monaten, Seiten (Bild auf und ab, Pfeile im Kopf) in Monaten
+        spalten | G32 = 7.
+        pfeil | G32 = 0.
+        seite | G32 = 1.
+        wenn z/ebene == /Monate { spalten = 3. pfeil = 1. seite = 12. }
+        sonst wenn z/ebene == /Jahre { spalten = 3. pfeil = 12. seite = 144. }
+        schritt | G32 = 0.
         monate | G32 = 0.
         wenn ego/NimmTaste(/Links) { schritt = -1. }
         sonst wenn ego/NimmTaste(/Rechts) { schritt = 1. }
-        sonst wenn ego/NimmTaste(/Hoch) { schritt = -7. }
-        sonst wenn ego/NimmTaste(/Runter) { schritt = 7. }
-        sonst wenn ego/NimmTaste(/BildAuf) { monate = -1. }
-        sonst wenn ego/NimmTaste(/BildAb) { monate = 1. }
+        sonst wenn ego/NimmTaste(/Hoch) { schritt = -spalten. }
+        sonst wenn ego/NimmTaste(/Runter) { schritt = spalten. }
+        sonst wenn z/ebene == /Tage ∧ ego/NimmKürzel({ /taste = /BildAuf; /umschalt = wahr }) { monate = -12. }
+        sonst wenn z/ebene == /Tage ∧ ego/NimmKürzel({ /taste = /BildAb; /umschalt = wahr }) { monate = 12. }
+        sonst wenn ego/NimmTaste(/BildAuf) { monate = -seite. }
+        sonst wenn ego/NimmTaste(/BildAb) { monate = seite. }
         wenn schritt != 0 ∨ monate != 0
         {
-            neu | Datum = z/markiert.
-            wenn schritt != 0 { neu = DatumVonTagen(TageSeit1970(z/markiert) + schritt). }
-            sonst { neu = DatumPlusMonate(z/markiert; monate). }
-            z/markiert = neu.
+            wenn pfeil == 0 ∧ schritt != 0 { ego/KalenderZeige(z; DatumVonTagen(TageSeit1970(z/markiert) + G64(schritt))). }
+            sonst { ego/KalenderZeige(z; DatumPlusMonate(z/markiert; monate + schritt * pfeil)). }
             z/tastatur = wahr.
-            z/jahr = neu/jahr.
-            z/monat = neu/monat.
             z/vorschau = {}.
         }
         sonst wenn ego/NimmTaste(/Eingabe) ∨ ego/NimmTaste(/Leertaste)
         {
-            gewählt = wahr.
-            wahl = z/markiert.
+            wenn z/ebene == /Tage
+            {
+                gewählt = wahr.
+                wahl = z/markiert.
+            }
+            sonst { eingabe = wahr. }
         }
-        ## Kopf: Pfeile und Monatsname
+        ## Kopf: Pfeile und Titel
         mit ego/Zeile({ /breite = /Füllen; /quer = /Mitte })
         {
-            wenn ego/Symbolknopf(»vorher##kal«; /WinkelLinks; { /art = /Geist; /größe = /Klein })
-            {
-                neu | Datum = DatumPlusMonate({ /jahr = z/jahr; /monat = z/monat; /tag = 1 }; -1).
-                z/jahr = neu/jahr.
-                z/monat = neu/monat.
-            }
-            ego/Textblatt(TextFormat(ego; »{} {}«; MonatsName(z/monat); z/jahr); { /rolle = /Mittel; /größe = t/text_körper;
-                          /ausrichtung = /Mitte }; ego/Farbe(/Vordergrund); { /breite = /Füllen }).
-            wenn ego/Symbolknopf(»nachher##kal«; /WinkelRechts; { /art = /Geist; /größe = /Klein })
-            {
-                neu | Datum = DatumPlusMonate({ /jahr = z/jahr; /monat = z/monat; /tag = 1 }; 1).
-                z/jahr = neu/jahr.
-                z/monat = neu/monat.
-            }
+            knopf | KnopfStil = { /art = /Geist; /größe = /Klein }.
+            wenn ego/Symbolknopf(»vorher##kal«; /WinkelLinks; knopf) { ego/KalenderBlättern(z; -seite). }
+            ego/KalenderTitel(z).
+            wenn ego/Symbolknopf(»nachher##kal«; /WinkelRechts; knopf) { ego/KalenderBlättern(z; seite). }
+        }
+        wenn z/ebene != /Tage
+        {
+            ego/KalenderRaster(basis; z; von; bis; heute; klein; groß; &eingabe).
+            ergo unwahr; wahl; über.
         }
         ## Wochentage
         mit ego/Zeile({ /abstand = 0,0 })
@@ -624,8 +809,10 @@ KategorieSymbol || (kategorie | G32) -> SymbolArt
 
 impl Wieland
 {
-    ##* Ein Feld für einen Tag: zeigt `TT.MM.JJJJ` und öffnet einen Kalender. Pfeile oben bewegen den Monat, Pfeiltasten
-    ##* den Tag, Bild auf und ab den Monat, Eingabetaste oder Klick wählen. `wahr`, wenn der Tag geändert wurde.
+    ##* Ein Feld für einen Tag: zeigt `TT.MM.JJJJ` und öffnet einen Kalender. Pfeile oben bewegen den Monat, ein Klick auf
+    ##* Monat und Jahr dazwischen öffnet die Auswahl der Monate, ein weiterer die der Jahre. Pfeiltasten bewegen den Tag,
+    ##* Bild auf und ab den Monat, mit Umschalt das Jahr; Strg+Hoch öffnet Monate und Jahre. Eingabetaste oder Klick wählen.
+    ##* `wahr`, wenn der Tag geändert wurde.
     Datumswähler || (*ego; beschriftung | Text; datum | *Datum; stil | DatumStil = {}) -> Bool
     {
         erg | Bool = unwahr.
@@ -641,14 +828,7 @@ impl Wieland
         }
         sonst wenn aktiv ∧ (i/geklickt ∨ (i/fokussiert ∧ ego/NimmTaste(/Runter)))
         {
-            z/offen = wahr.
-            z/tastatur = unwahr.
-            z/markiert = {}.
-            bezug | Datum = *datum.
-            wenn ¬DatumGültig(bezug) { bezug = stil/heute. }
-            wenn ¬DatumGültig(bezug) { bezug = { /jahr = 2000; /monat = 1; /tag = 1 }. }
-            z/jahr = bezug/jahr.
-            z/monat = bezug/monat.
+            ego/KalenderÖffnen(z; *datum; stil/heute).
         }
         anzeige | Text = stil/platzhalter.
         wenn DatumGültig(*datum) { anzeige = DatumText(ego; *datum). }
@@ -699,16 +879,9 @@ impl Wieland
         }
         sonst wenn aktiv ∧ (i/geklickt ∨ (i/fokussiert ∧ ego/NimmTaste(/Runter)))
         {
-            z/offen = wahr.
             z/wartet = unwahr.
-            z/tastatur = unwahr.
-            z/markiert = {}.
             z/vorschau = {}.
-            bezug | Datum = *von.
-            wenn ¬DatumGültig(bezug) { bezug = stil/heute. }
-            wenn ¬DatumGültig(bezug) { bezug = { /jahr = 2000; /monat = 1; /tag = 1 }. }
-            z/jahr = bezug/jahr.
-            z/monat = bezug/monat.
+            ego/KalenderÖffnen(z; *von; stil/heute).
         }
         anzeige | Text = stil/platzhalter.
         leer | Bool = ¬DatumGültig(*von) ∨ ¬DatumGültig(*bis).

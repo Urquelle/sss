@@ -1,0 +1,276 @@
+## Prüfprogramm (t/stdlib_prüfungen.c): std/wieland, Monate und Jahre im Kalender der Wähler (sss-nlc.29)
+## Datums- und Zeitraumwähler: Ebenen wechseln, blättern, Grenzen und Tastatur, alles ohne Fenster.
+
+#lade "std/wieland.sss"
+#lade "std/grafik/software.sss"
+
+##* Das Rechteck der Kennung im vorigen Einzelbild (leer, wenn es keins gibt)
+Fläche || (ui | *Wieland; id | Kennung) -> Rechteck
+{
+    weiche ui/Vorbild(id)
+    {
+        /Etwas(r) => { ergo r. }
+        /Nichts => { ergo {}. }
+    }
+    unerreichbar.
+}
+
+##* Ein Klick in die Mitte der Fläche, die es geben muss
+KlickAuf || (ui | *Wieland; id | Kennung)
+{
+    r | Rechteck = Fläche(ui; id).
+    annahme(r/breite > 0,0).
+    x | D32 = r/x + r/breite * 0,5.
+    y | D32 = r/y + r/höhe * 0,5.
+    ui/MausTaste(/Links; wahr; x; y).
+    ui/MausTaste(/Links; unwahr; x; y).
+}
+
+Drücke || (ui | *Wieland; t | Taste; strg | Bool = unwahr; umschalt | Bool = unwahr)
+{
+    ui/TasteGedrückt({ /taste = t; /strg = strg; /umschalt = umschalt }).
+}
+
+Termine || schablone
+{
+    tag, von, bis | Datum.
+    klein, groß | Datum.
+    ##* Den Zeitraumwähler statt des Datumswählers zeigen
+    zeitraum | Bool.
+    geändert | Bool.
+}
+
+TermineBild || (ui | *Wieland; w | *Termine)
+{
+    stil | DatumStil = {
+        /breite = /Punkt(200,0); /heute = { /jahr = 2026; /monat = 12; /tag = 15 }; /klein = w/klein; /groß = w/groß
+    }.
+    mit ui/Einzelbild(320,0; 360,0; 1,0; 0,016)
+    {
+        mit ui/Spalte({ /quer = /Anfang; /innenabstand = 8,0 })
+        {
+            wenn w/zeitraum { w/geändert = ui/Zeitraumwähler(»W##w«; &w/von; &w/bis; stil). }
+            sonst { w/geändert = ui/Datumswähler(»W##w«; &w/tag; stil). }
+        }
+    }
+}
+
+Kopf || (ui | *Wieland; name | Text) -> Kennung
+{
+    erg | Kennung = 0.
+    mit ui/Kennungsbereich(»W##w«) { erg = ui/Kennung(name). }
+    ergo erg.
+}
+
+TagZelle || (ui | *Wieland; tag | Datum) -> Kennung
+{
+    ergo KennungVonText(»kalender-tag«; ui/Kennung(»W##w«) + N64(TageSeit1970(tag))).
+}
+
+MonatZelle || (ui | *Wieland; jahr | G32; monat | G32) -> Kennung
+{
+    ergo KennungVonText(»kalender-monat«; ui/Kennung(»W##w«) + N64(jahr * 12 + monat - 1)).
+}
+
+JahrZelle || (ui | *Wieland; jahr | G32) -> Kennung
+{
+    ergo KennungVonText(»kalender-jahr«; ui/Kennung(»W##w«) + N64(jahr)).
+}
+
+Kalenderzustand || (ui | *Wieland) -> *KalenderZustand
+{
+    ergo Zustand(ui; KalenderZustand; ui/KennungAus(ui/Kennung(»W##w«); »kal«)).
+}
+
+Klicke || (ui | *Wieland; w | *Termine; id | Kennung)
+{
+    KlickAuf(ui; id).
+    TermineBild(ui; w).
+}
+
+##* Ein Klick auf einen Monat oder ein Jahr: Die neue Ebene steht erst im nächsten Einzelbild da, das sofort nötig ist
+Wähle || (ui | *Wieland; w | *Termine; id | Kennung)
+{
+    KlickAuf(ui; id).
+    TermineBild(ui; w).
+    TermineBild(ui; w).
+}
+
+Öffne || (ui | *Wieland; w | *Termine)
+{
+    TermineBild(ui; w).
+    Klicke(ui; w; ui/Kennung(»W##w«)).
+}
+
+##* Maus: über Jahr und Monat zu einem fernen Tag
+MausPrüfen || (ui | *Wieland)
+{
+    w | Termine = { /tag = { /jahr = 2026; /monat = 12; /tag = 31 } }.
+    Öffne(ui; &w).
+    z | *KalenderZustand = Kalenderzustand(ui).
+    annahme(z/offen ∧ z/ebene == /Tage).
+    menü | Kennung = ui/KennungAus(ui/Kennung(»W##w«); »menü«).
+    tage | Rechteck = Fläche(ui; menü).
+    ## der Titel führt zu den Monaten, das Menü bleibt gleich groß
+    Klicke(ui; &w; Kopf(ui; »titel##kal«)).
+    annahme(z/offen ∧ z/ebene == /Monate).
+    monate | Rechteck = Fläche(ui; menü).
+    annahme(Abs(monate/breite - tage/breite) < 0,01 ∧ Abs(monate/höhe - tage/höhe) < 0,01).
+    ## die Pfeile blättern ein Jahr
+    Klicke(ui; &w; Kopf(ui; »vorher##kal«)).
+    annahme(z/jahr == 2025 ∧ z/monat == 12 ∧ z/ebene == /Monate).
+    ## weiter zu den Jahren 2016 bis 2027, dort blättern die Pfeile zwölf Jahre
+    Klicke(ui; &w; Kopf(ui; »titel##kal«)).
+    annahme(z/ebene == /Jahre).
+    erstes | Rechteck = Fläche(ui; JahrZelle(ui; 2016)).
+    letztes | Rechteck = Fläche(ui; JahrZelle(ui; 2027)).
+    annahme(erstes/breite > 80,0 ∧ letztes/y > erstes/y ∧ letztes/x > erstes/x).
+    ## hier endet der Weg nach oben
+    Klicke(ui; &w; Kopf(ui; »titel##kal«)).
+    annahme(z/ebene == /Jahre ∧ z/offen).
+    Klicke(ui; &w; Kopf(ui; »vorher##kal«)).
+    annahme(z/jahr == 2013).
+    Wähle(ui; &w; JahrZelle(ui; 2012)).
+    annahme(z/ebene == /Monate ∧ z/jahr == 2012 ∧ ¬w/geändert).
+    ## der 31. Dezember wird im Februar zum 29. (Schaltjahr)
+    Wähle(ui; &w; MonatZelle(ui; 2012; 2)).
+    annahme(z/ebene == /Tage ∧ z/jahr == 2012 ∧ z/monat == 2 ∧ z/markiert/tag == 29).
+    annahme(w/tag/jahr == 2026).
+    KlickAuf(ui; TagZelle(ui; { /jahr = 2012; /monat = 2; /tag = 7 })).
+    TermineBild(ui; &w).
+    annahme(w/geändert ∧ ¬z/offen ∧ DatumGleich(w/tag; { /jahr = 2012; /monat = 2; /tag = 7 })).
+}
+
+##* Tastatur: Ebenen wechseln, in jeder bewegen und wählen; nach dem Schließen beginnt das Menü wieder bei den Tagen
+TastaturPrüfen || (ui | *Wieland)
+{
+    w | Termine = { /tag = { /jahr = 2026; /monat = 12; /tag = 15 } }.
+    Öffne(ui; &w).
+    z | *KalenderZustand = Kalenderzustand(ui).
+    ## Umschalt+Bild auf und ab: ein Jahr
+    Drücke(ui; /BildAuf; unwahr; wahr).
+    TermineBild(ui; &w).
+    annahme(DatumGleich(z/markiert; { /jahr = 2025; /monat = 12; /tag = 15 }) ∧ z/ebene == /Tage).
+    ## Strg+Runter wählt bei den Tagen nichts
+    Drücke(ui; /Runter; wahr).
+    TermineBild(ui; &w).
+    annahme(z/offen ∧ z/markiert/tag == 15).
+    ## zweimal Strg+Hoch: die Jahre; Hoch 3, Links 1, Bild auf 12 Jahre zurück
+    Drücke(ui; /Hoch; wahr).
+    TermineBild(ui; &w).
+    annahme(z/ebene == /Monate ∧ z/monat == 12).
+    Drücke(ui; /Hoch; wahr).
+    TermineBild(ui; &w).
+    annahme(z/ebene == /Jahre ∧ z/jahr == 2025).
+    Drücke(ui; /Hoch).
+    TermineBild(ui; &w).
+    Drücke(ui; /Links).
+    TermineBild(ui; &w).
+    Drücke(ui; /BildAuf).
+    TermineBild(ui; &w).
+    annahme(z/jahr == 2009 ∧ z/monat == 12).
+    ## die Eingabetaste führt zu den Monaten, Strg+Runter weiter zu den Tagen; erst dort wählt sie
+    Drücke(ui; /Eingabe).
+    TermineBild(ui; &w).
+    annahme(z/ebene == /Monate ∧ z/offen ∧ ¬w/geändert).
+    Drücke(ui; /Hoch).
+    TermineBild(ui; &w).
+    Drücke(ui; /Rechts).
+    TermineBild(ui; &w).
+    annahme(z/jahr == 2009 ∧ z/monat == 10).
+    Drücke(ui; /Runter; wahr).
+    TermineBild(ui; &w).
+    annahme(z/ebene == /Tage ∧ z/offen).
+    Drücke(ui; /Eingabe).
+    TermineBild(ui; &w).
+    annahme(w/geändert ∧ DatumGleich(w/tag; { /jahr = 2009; /monat = 10; /tag = 15 })).
+    ## Escape schließt auch bei den Monaten; danach öffnen sich die Tage
+    Öffne(ui; &w).
+    Drücke(ui; /Hoch; wahr).
+    TermineBild(ui; &w).
+    Drücke(ui; /Escape).
+    TermineBild(ui; &w).
+    annahme(¬z/offen).
+    Öffne(ui; &w).
+    annahme(z/offen ∧ z/ebene == /Tage ∧ z/jahr == 2009).
+    Drücke(ui; /Escape).
+    TermineBild(ui; &w).
+}
+
+##* Gesperrt ist nur, was ganz außerhalb der Grenzen liegt; vor dem Jahr 1 ist Schluss
+GrenzenPrüfen || (ui | *Wieland)
+{
+    w | Termine = {
+        /tag = { /jahr = 2026; /monat = 12; /tag = 15 };
+        /klein = { /jahr = 2025; /monat = 3; /tag = 31 }; /groß = { /jahr = 2026; /monat = 12; /tag = 20 }
+    }.
+    Öffne(ui; &w).
+    z | *KalenderZustand = Kalenderzustand(ui).
+    Klicke(ui; &w; Kopf(ui; »titel##kal«)).
+    Klicke(ui; &w; Kopf(ui; »titel##kal«)).
+    Klicke(ui; &w; JahrZelle(ui; 2024)).
+    annahme(z/ebene == /Jahre ∧ z/jahr == 2026).
+    Klicke(ui; &w; JahrZelle(ui; 2027)).
+    annahme(z/ebene == /Jahre ∧ z/jahr == 2026).
+    Wähle(ui; &w; JahrZelle(ui; 2025)).
+    annahme(z/ebene == /Monate ∧ z/jahr == 2025).
+    Klicke(ui; &w; MonatZelle(ui; 2025; 2)).
+    annahme(z/ebene == /Monate).
+    ## auch die Eingabetaste kommt nicht in einen gesperrten Monat
+    z/markiert = { /jahr = 2025; /monat = 2; /tag = 1 }.
+    Drücke(ui; /Eingabe).
+    TermineBild(ui; &w).
+    annahme(z/ebene == /Monate).
+    ## der März hat noch einen freien Tag
+    Wähle(ui; &w; MonatZelle(ui; 2025; 3)).
+    annahme(z/ebene == /Tage ∧ z/monat == 3).
+    ## Anfang der Zeitrechnung
+    z/ebene = /Jahre.
+    z/jahr = 5.
+    z/markiert = { /jahr = 5; /monat = 3; /tag = 1 }.
+    Klicke(ui; &w; Kopf(ui; »vorher##kal«)).
+    annahme(z/jahr == 5 ∧ z/ebene == /Jahre).
+    Drücke(ui; /Escape).
+    TermineBild(ui; &w).
+}
+
+##* Der Zeitraumwähler behält den gesetzten Anfang, während man Monat und Jahr wechselt
+ZeitraumPrüfen || (ui | *Wieland)
+{
+    w | Termine = { /zeitraum = wahr }.
+    Öffne(ui; &w).
+    z | *KalenderZustand = Kalenderzustand(ui).
+    annahme(z/jahr == 2026 ∧ z/monat == 12).
+    Klicke(ui; &w; TagZelle(ui; { /jahr = 2026; /monat = 12; /tag = 20 })).
+    annahme(z/wartet).
+    Klicke(ui; &w; Kopf(ui; »titel##kal«)).
+    Klicke(ui; &w; Kopf(ui; »titel##kal«)).
+    Wähle(ui; &w; JahrZelle(ui; 2027)).
+    Wähle(ui; &w; MonatZelle(ui; 2027; 3)).
+    annahme(z/wartet ∧ DatumGleich(z/anfang; { /jahr = 2026; /monat = 12; /tag = 20 })).
+    KlickAuf(ui; TagZelle(ui; { /jahr = 2027; /monat = 3; /tag = 4 })).
+    TermineBild(ui; &w).
+    annahme(w/geändert ∧ DatumGleich(w/von; { /jahr = 2026; /monat = 12; /tag = 20 })).
+    annahme(DatumGleich(w/bis; { /jahr = 2027; /monat = 3; /tag = 4 })).
+}
+
+Ausführen || () -> G32
+{
+    einheit | Softwaregrafikeinheit = Softwaregrafikeinheit/Neu().
+    final einheit/Freigeben().
+    satz; f |= Schriftsatz/Neu(&einheit).
+    annahme(f == /KeinFehler).
+    final satz/Freigeben().
+    satz/seitengröße = 64.
+    ui; g |= Wieland/Neu().
+    annahme(g == /KeinFehler).
+    final ui/Freigeben().
+    ui/SetzeSchriften(&satz).
+
+    MausPrüfen(&ui).
+    TastaturPrüfen(&ui).
+    GrenzenPrüfen(&ui).
+    ZeitraumPrüfen(&ui).
+    #ausgabe 1618
+    ergo 0.
+}

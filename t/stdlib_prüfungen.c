@@ -445,6 +445,14 @@ stdlib_prüfer_wieland_datum_prüfen(SPF_schöpfer_t* schöpfer, Stdlib_Prüfer*
 }
 
 Prüfung_Ergebnis
+stdlib_prüfer_wieland_kalenderebenen_prüfen(SPF_schöpfer_t* schöpfer, Stdlib_Prüfer* prüfer)
+{
+    (void)schöpfer;
+    (void)prüfer;
+    return qs_stdlib_programm_prüfen("t/stdlib/wieland_kalenderebenen.sss");
+}
+
+Prüfung_Ergebnis
 stdlib_prüfer_wieland_farbe_prüfen(SPF_schöpfer_t* schöpfer, Stdlib_Prüfer* prüfer)
 {
     (void)schöpfer;
@@ -745,6 +753,7 @@ stdlib_prüfer_alle_prüfungen_ausführen(SPF_schöpfer_t* schöpfer, Stdlib_Pr�
     stdlib_prüfer_prüfung_ausführen(schöpfer, prüfer, bis_text("std/wieland: Basis-Komponenten, Steuerelemente, Textfeld und Überlagerungen"), stdlib_prüfer_wieland_komponenten_prüfen, ausgabe);
     stdlib_prüfer_prüfung_ausführen(schöpfer, prüfer, bis_text("std/wieland: Erweiterte Eingaben (Textbereich, Zahlen- und Währungsfeld, Schlagwörter, Einmalcode, Kombifeld, Mehrfachauswahl)"), stdlib_prüfer_wieland_eingaben_prüfen, ausgabe);
     stdlib_prüfer_prüfung_ausführen(schöpfer, prüfer, bis_text("std/wieland: Kalenderrechnung, Datums- und Zeitraumwähler"), stdlib_prüfer_wieland_datum_prüfen, ausgabe);
+    stdlib_prüfer_prüfung_ausführen(schöpfer, prüfer, bis_text("std/wieland: Monate und Jahre im Kalender der Wähler"), stdlib_prüfer_wieland_kalenderebenen_prüfen, ausgabe);
     stdlib_prüfer_prüfung_ausführen(schöpfer, prüfer, bis_text("std/wieland: Zeit-, Farb- und Emoji-Wähler"), stdlib_prüfer_wieland_farbe_prüfen, ausgabe);
     stdlib_prüfer_prüfung_ausführen(schöpfer, prüfer, bis_text("std/wieland: Drehregler, Fader und Bewertung"), stdlib_prüfer_wieland_regler_prüfen, ausgabe);
     stdlib_prüfer_prüfung_ausführen(schöpfer, prüfer, bis_text("std/wieland: Kürzelrekorder und Ablagefläche"), stdlib_prüfer_wieland_kuerzel_prüfen, ausgabe);

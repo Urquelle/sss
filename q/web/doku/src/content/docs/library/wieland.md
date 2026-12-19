@@ -250,8 +250,8 @@ changed it in this frame, the label is the id, and everything works with the key
 | `Einmalcode` | `*Textwirt` | One cell per digit (`stellen`, `gruppe`, `maskiert`), `Strg+V` pastes. The result says `vollständig` |
 | `Kombifeld` | `*Textwirt` | A text field with a list of matching `optionen` while you type; the text stays free |
 | `Mehrfachauswahl` | `[]Bool` | A select with a check per row; the list stays open while you choose |
-| `Datumswähler` | `*Datum` | A calendar menu: month arrows, weeks from Monday, `heute` outlined, `klein` and `groß` lock days; arrows, `BildAuf`, `BildAb` and `Eingabe` on the keyboard |
-| `Zeitraumwähler` | two `*Datum` | The first click sets the start, the second the end (swapped if earlier), with a preview up to the pointer |
+| `Datumswähler` | `*Datum` | A calendar menu: month arrows, weeks from Monday, `heute` outlined, `klein` and `groß` lock days, months and years. A click on the title shows the months of the year, a second one twelve years to pick from. Arrows, `BildAuf`, `BildAb` (with `Umschalt`: a year), `Strg+Hoch`/`Runter` (level) and `Eingabe` on the keyboard |
+| `Zeitraumwähler` | two `*Datum` | The first click sets the start, the second the end (swapped if earlier), with a preview up to the pointer; the same calendar, with months and years |
 | `Zeitwähler` | `*Uhrzeit` | A grid of hours and minutes (`minuten_schritt`); closed, `Hoch` and `Runter` change the minutes |
 | `Farbwähler` | `*Farbe` | A field of saturation and brightness, a hue band, eight swatches and `#RRGGBB`; it keeps the hue of a gray and the alpha |
 | `Emojiwähler` | `*Textwirt` | A grid of emojis in five categories. Shown in the embedded monochrome emoji font; others need your own font via `FügeErsatzschriftHinzu` |
