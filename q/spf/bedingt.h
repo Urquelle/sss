@@ -38,7 +38,8 @@ typedef struct SPF_auflösung_t
 {
     SPF_syntax_t* syntax_für_meldungen; // nimmt beim Flachlegen `#fehler` und `#lade`-Fehler auf
     BIS_SegmentFeld(SPF_auflösung_eintrag_t) bedingte; // alle `#wenn`, äußere vor inneren
-    BIS_SegmentFeld(SPF_auflösung_eintrag_t) konstanten;
+    BIS_SegmentFeld(SPF_auflösung_eintrag_t) konstanten; // auch die aus `#parameter`
+    BIS_SegmentFeld(SPF_auflösung_eintrag_t) importe;    // Argumente `{ /Name = Wert }` der `#import`
     BIS_SegmentFeld(SPF_auflösung_liste_t) listen;
 } SPF_auflösung_t;
 
@@ -51,6 +52,10 @@ void spf_auflösung_liste_merken(
     BIS_speicher_t* speicher, SPF_auflösung_t* auflösung, g32 art, BIS_feld_t* liste, SYN_knoten_t* dekl);
 // Beim erneuten Einlesen wird stattdessen der schon berechnete Wert übernommen
 void spf_auflösung_konstante_merken(BIS_speicher_t* speicher, SPF_syntax_t* syntax, SYN_knoten_t* knoten);
+// `argumente`: das Kompositum hinter dem Dateinamen; beim erneuten Einlesen wie bei den Konstanten
+void spf_auflösung_import_merken(BIS_speicher_t* speicher, SPF_syntax_t* syntax, SYN_knoten_t* argumente);
+// Beginnt an diesem Glied ein einzelner Parameter aus `#parameter`?
+w32 spf_auflösung_ist_parameter(const SPF_syntax_t* syntax, g32 glied_index);
 
 // Entscheidet alle `#wenn` und wertet alle Konstanten aus; vor den Pässen der Semantik
 struct SEM_t;

@@ -68,28 +68,60 @@ sem_selbst_deklaration(SYN_knoten_t* k)
     return k->art == AST_KNOTEN_ANWEISUNG_DEKLARATION ? k->anweisung->deklaration.deklaration : NULL;
 }
 
-// Modul (Syntaxbaum und globale Zone), in dessen Datei `quelldatei` die oberste Ebene steht; `#lade`
-// gehört zum ladenden Modul
-static void
-sem_selbst_modul_zu_datei(SEM_t* semantik, BIS_text_t quelldatei, SYN_asb_t** asb, SEM_zone_t** zone)
+static w32
+sem_selbst_enthält_datei(const SYN_asb_t* asb, BIS_text_t quelldatei)
 {
-    SPF_modul_speicher_t* ms = semantik->schöpfer != NULL ? semantik->schöpfer->module : NULL;
-    for (n64 m = 0; ms != NULL && m < bis_sf_anzahl(&ms->module); ++m)
+    for (g32 i = 0; asb != NULL && i < bis_feld_anzahl(asb->anweisungen); ++i)
     {
-        SPF_modul_t* modul = bis_sf_element(&ms->module, m);
-        for (g32 i = 0; modul->asb != NULL && i < bis_feld_anzahl(modul->asb->anweisungen); ++i)
+        SYN_knoten_t* k = bis_feld_zgr_element(asb->anweisungen, i);
+        if (bis_text_ist_gleich(k->spanne.von.quelldatei, quelldatei))
         {
-            SYN_knoten_t* k = bis_feld_zgr_element(modul->asb->anweisungen, i);
-            if (bis_text_ist_gleich(k->spanne.von.quelldatei, quelldatei))
-            {
-                *asb = modul->asb;
-                *zone = modul->zone;
-                return;
-            }
+            return true;
         }
     }
-    *asb = semantik->asb;
-    *zone = semantik->global;
+    return false;
+}
+
+static w32
+sem_selbst_liegt_in(const SEM_zone_t* innen, const SEM_zone_t* außen)
+{
+    while (innen != NULL && innen != außen)
+    {
+        innen = innen->über;
+    }
+    return innen != NULL;
+}
+
+// Modul (Syntaxbaum und globale Zone), in dessen Datei `quelldatei` die oberste Ebene steht; `#lade`
+// gehört zum ladenden Modul. Kommt die Datei mehrfach vor (Ausprägungen mit verschiedenen Parametern,
+// `#lade` in mehreren Modulen), zählt das Modul, in dem `innen` liegt.
+static void
+sem_selbst_modul_zu_datei(
+    SEM_t* semantik, BIS_text_t quelldatei, const SEM_zone_t* innen, SYN_asb_t** asb, SEM_zone_t** zone)
+{
+    SPF_modul_speicher_t* ms = semantik->schöpfer != NULL ? semantik->schöpfer->module : NULL;
+    SPF_modul_t* erstes = NULL;
+    // Das Modul, das gerade analysiert wird, steht noch ohne Syntaxbaum im Modulspeicher
+    w32 eigenes = semantik->modul != NULL && sem_selbst_liegt_in(innen, semantik->global)
+        && sem_selbst_enthält_datei(semantik->asb, quelldatei);
+    for (n64 m = 0; !eigenes && ms != NULL && m < bis_sf_anzahl(&ms->module); ++m)
+    {
+        SPF_modul_t* modul = bis_sf_element(&ms->module, m);
+        if (modul->asb == NULL || !sem_selbst_enthält_datei(modul->asb, quelldatei))
+        {
+            continue;
+        }
+        if (erstes == NULL || sem_selbst_liegt_in(innen, modul->zone))
+        {
+            erstes = modul;
+        }
+        if (sem_selbst_liegt_in(innen, modul->zone))
+        {
+            break;
+        }
+    }
+    *asb = erstes != NULL ? erstes->asb : semantik->asb;
+    *zone = erstes != NULL ? erstes->zone : semantik->global;
 }
 
 static void
@@ -113,7 +145,8 @@ sem_selbst_vertrag_beschreiben(BIS_speicher_t* speicher, SEM_t* semantik, SEM_da
 
     SYN_asb_t* asb = NULL;
     SEM_zone_t* global = NULL;
-    sem_selbst_modul_zu_datei(semantik, vertrag->deklaration->spanne.von.quelldatei, &asb, &global);
+    sem_selbst_modul_zu_datei(
+        semantik, vertrag->deklaration->spanne.von.quelldatei, vertrag->modul_zone, &asb, &global);
 
     SEM_zone_t* vorher_zone = semantik->zone;
     SEM_zone_t* vorher_global = semantik->global;
@@ -522,7 +555,7 @@ sem_selbst_eigenes_modul_analysieren(BIS_speicher_t* speicher, SEM_t* semantik, 
     }
     SYN_asb_t* asb = NULL;
     SEM_zone_t* zone = NULL;
-    sem_selbst_modul_zu_datei(semantik, knoten->spanne.von.quelldatei, &asb, &zone);
+    sem_selbst_modul_zu_datei(semantik, knoten->spanne.von.quelldatei, semantik->zone, &asb, &zone);
     aufruf->aufruf.info_symbol =
         sem_symbol_zone(speicher, knoten->spanne, SYM_MODUL, SYM_BEHANDELT, zone->name, zone);
     aufruf->aufruf.ist_info = true;

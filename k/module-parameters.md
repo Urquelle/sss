@@ -1,6 +1,6 @@
 # Concept: Module parameters (`#parameter`, `#programmparameter`) and local names (`#lokal`)
 
-**Status:** Designed (grilled on 2026-12-20); not implemented  
+**Status:** Designed (grilled on 2026-12-20); stage 1 implemented (`sss-by8.1`)  
 **Related Issues:** `sss-by8` (epic), `sss-by8.1` to `sss-by8.5`
 
 ---
@@ -138,6 +138,15 @@ Only the type's own declaration counts. `-> Kern/Option[G32]` is fine even if th
 - **Order:** imports are registered before the declarations of the importer (`sem_importe_registrieren` in `q/spf/semantik.c`). Arguments that use declarations of the importer need deferred imports, similar to the resolution rounds of `#wenn` (`q/spf/bedingt.c`). Program parameters must be collected before the first module is analysed.
 - **Names:** IR and object symbols, diagnostics, `ModulGeladen` and the inspector must tell instances of one file apart.
 - **Language server:** a module file is shown with its defaults; names in the `#import` block resolve to the parameters (hover, definition, references, rename, completion).
+
+### 5.1 Notes on stage 1
+
+- Each parameter is a constant declaration (`AST_KNOTEN_DEKLARATION_KONSTANTE` with `ist_parameter`) with its own place in the source, so the resolution rounds of `#wenn` evaluate it like `Name || …` and check it against the declared type.
+- The importer evaluates its arguments in those rounds (`bed_import_auswerten`). `q/spf/modul_parameter.c` turns every value back into a literal at the same place and puts it where the default stood; type and range are then checked by the module, with diagnostics at the argument. An argument with a fixed type (`G32(5)`) must fit like in a variable declaration. `/Eintrag` is passed on unevaluated, because only the module knows the type.
+- The key of an instance is `path{NAME=value;…}` from the arguments; IR and object symbols contain it. After resolution all values, defaults included, are compared with the existing instances of the file; an equal one replaces the new one. The second file is still parsed once for that.
+- A built-in type name in the list and in conversions (`N64(x)`) no longer counts as a dependency of a constant. Otherwise `TIEFE | N64 = 4` would depend on every `impl … für N64` of the module.
+- Equally named types of two instances have separate vtables; before, two modules with the same type and contract name shared one.
+- Not distinguished yet: `Selbst/EigenesModul()` gives all instances of a file the same name.
 
 ---
 

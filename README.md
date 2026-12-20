@@ -544,6 +544,31 @@ Ausführen || () -> G32
 
 Das Ergebnis darf eine Zahl, ein `Bool`, ein `Text` oder daraus zusammengesetzt sein (Schablone, Feld, Variante, `Option`, auch verschachtelt). Enthält der Ergebnistyp irgendwo einen Zeiger, eine Sicht, einen `*dyn`-Wert oder eine Routine, ist das ein Fehler, weil Adressen der Erstellungszeit im Programm ungültig sind. Das gilt auch für `Option[*T]` mit dem Wert `/Nichts`.
 
+#### Modulparameter (`#parameter`)
+
+Ein Modul deklariert Konstanten mit Typ und Standardwert, der Importeur darf sie setzen:
+
+```sss
+## ring.sss
+#parameter (PLÄTZE | N64 = 4; STATISTIK | Bool = unwahr).
+Ring || schablone
+{
+    werte | [PLÄTZE]G32.
+    #wenn STATISTIK { verloren | N64. }
+}
+
+## Hauptprogramm
+Klein || #import "ring.sss".
+Groß  || #import "ring.sss" { /PLÄTZE = ZEILEN * 2; /STATISTIK = wahr }.
+```
+
+- Gleiche Werte (auch ausdrücklich gesetzte Standardwerte) ergeben dasselbe Modul, verschiedene ein eigenes mit eigenen Typen, globalen Variablen und eigenem Code.
+- Die Werte sind Konstanten des Importeurs, `#!` oder `/Eintrag` einer Variante. Im Modul stehen sie vor jedem `#wenn` fest und dürfen auch `#lade`, `#import` und `#bibliothek` auswählen.
+- `#lade` nimmt keine Argumente; die Parameter der geladenen Datei sind dann Konstanten mit ihren Standardwerten.
+- `std/json.sss` stellt so seine größte Schachtelung ein: `#import "std/json.sss" { /JSON_TIEFE = 16 }`.
+
+Beispiel: [`d/beispiel_modulparameter.sss`](d/beispiel_modulparameter.sss). Einzelheiten: [`k/module-parameters.md`](k/module-parameters.md).
+
 #### Binär-Einbettung (`#einbetten`)
 
 `#einbetten »pfad«` liest zur Erstellungszeit eine Datei relativ zur aktuellen `.sss`-Datei (oder aus `std/`) und liefert eine schreibgeschützte Sicht `[]N8` auf die rohen Bytes (Obergrenze 64 MiB, automatische Deduplizierung in `.rdata`/`.rodata` bzw. im VM-Konstantenpool; in verworfenen `#wenn`-Zweigen wird die Datei nicht gelesen):
@@ -942,6 +967,7 @@ Alle Kernfeatures lassen sich direkt mit dem Ersteller ausführen:
 | [`d/beispiel_bedingte_uebersetzung.sss`](d/beispiel_bedingte_uebersetzung.sss) | `#wenn`, `#fehler`, `fremd` je Plattform | `e/sss d/beispiel_bedingte_uebersetzung.sss` |
 | [`d/beispiel_bedingte_generik.sss`](d/beispiel_bedingte_generik.sss) | `#wenn` in Typen, `impl`, `fremd` und Generik | `e/sss d/beispiel_bedingte_generik.sss` |
 | [`d/beispiel_konstanten.sss`](d/beispiel_konstanten.sss) | Eigene Konstanten (`Name \|\| …`) und `#wenn` damit | `e/sss d/beispiel_konstanten.sss` |
+| [`d/beispiel_modulparameter.sss`](d/beispiel_modulparameter.sss) | Modulparameter: `#parameter`, Ausprägungen mit `#import "…" { /NAME = Wert }` | `e/sss d/beispiel_modulparameter.sss` |
 | [`d/beispiel_typkonstanten.sss`](d/beispiel_typkonstanten.sss) | Eingebaute Typkonstanten (`MIN`, `MAX`, `BITS`, `EPSILON`, `UNENDLICH`, `NAN`, …) & assoziierte `impl`-Konstanten (`Farbe`, `Vek3`, `Dauer`) | `e/sss d/beispiel_typkonstanten.sss` |
 | [`d/beispiel_fremd.sss`](d/beispiel_fremd.sss) | `fremd`-Block, C-Laufzeit, `Option[[*]T]`, `std/c.sss` | `e/sss --backend x64 -o e/fremd.exe d/beispiel_fremd.sss` |
 | [`d/beispiel_fremd_bereich.sss`](d/beispiel_fremd_bereich.sss) | Benannter Bereich `C \|\| fremd »c« { … }`, gleiche C-Namen, `mit` | `e/sss --backend x64 -o e/bereich.exe d/beispiel_fremd_bereich.sss` |

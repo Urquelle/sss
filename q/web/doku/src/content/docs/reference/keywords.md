@@ -55,7 +55,8 @@ sidebar:
 |---|---|
 | `#!` | evaluate at compile time |
 | `#lade` | include a file |
-| `#import` | import a module |
+| `#import` | import a module, optionally with arguments: `#import "file.sss" { /NAME = value }` |
+| `#parameter` | declare the [parameters of a module](../../language/compile-time/#module-parameters) |
 | `#ausgabe` | debug-print any value with its structure in source notation without localization (e.g. `{ /x = 1; /y = 2,5 }`, `»text«`, `/Kreis(3,14)`) |
 | `#umgebung` | add a context field |
 | `#roh_ausgabe` | write a `[]N8` view to standard output unchanged; used by `std/ea.sss` |

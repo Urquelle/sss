@@ -1,0 +1,49 @@
+## Modul für t/stdlib/modulparameter.sss: Parameter in Konstanten, Feldgrößen, `#wenn` und Verträgen
+#lade "modulparameter_geladen.sss"
+
+#parameter (
+    ##* Plätze je Vorrat
+    KAPAZITÄT | N64 = 4;
+    STUFE | Stufe = /Still;
+    NAME | Text = »Vorrat«;
+    FAKTOR | D64 = 1,5;
+    VERSATZ | G32 = -3;
+    GROSS | N128 = 1;
+    DOPPELT | N64 = KAPAZITÄT * 2
+).
+
+Stufe || variante { Still. Laut. }
+
+aufrufe | G32 = 0.
+
+Zähle || () -> G32 { aufrufe += 1. ergo aufrufe. }
+
+#wenn KAPAZITÄT > 10 { Art || () -> Text { ergo »groß«. } }
+sonst { Art || () -> Text { ergo »klein«. } }
+
+#wenn STUFE == /Laut { Weiter || #import "modulparameter_weiter.sss" { /TIEFE = KAPAZITÄT + 1 }. }
+sonst { Weiter || #import "modulparameter_weiter.sss". }
+
+Messbar || vertrag { Maß || (*ego) -> N64. }
+
+Vorrat || schablone { plätze | [KAPAZITÄT]G32. }
+
+impl Messbar für Vorrat { Maß || (*ego) -> N64 { ergo ego/plätze/länge. } }
+
+Statisch  || (m | *?T | Messbar) -> N64 { ergo m/Maß(). }
+Dynamisch || (m | *dyn Messbar) -> N64 { ergo m/Maß(). }
+
+Selbsttest || () -> N64
+{
+    v | Vorrat = {}.
+    ergo Statisch(&v) * 1000 + Dynamisch(&v).
+}
+
+ÜberKapazität || (n | N64) -> Bool { ergo KAPAZITÄT > n. }
+
+## Abhängiges `#wenn`, das eine Routine dieses Moduls aufruft
+Beschreibe || (wert | ?T) -> Text
+{
+    #wenn T == G32 ∧ ÜberKapazität(10) { ergo »viel«. }
+    sonst { ergo »wenig«. }
+}

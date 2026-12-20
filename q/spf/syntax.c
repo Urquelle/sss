@@ -877,6 +877,7 @@ spf_syntax(SPF_schöpfer_t* schöpfer, BIS_text_t quelle, BIS_Feld(SPF_glied_t*)
     erg->rekursion_tiefe = 0;
     erg->tiefe_fehler_gemeldet = false;
     erg->bedingt_tiefe = 0;
+    erg->hat_parameter = false;
     erg->auflösung = NULL;
     erg->nachlesen = false;
     erg->deklaration_als_anweisung = false;
@@ -1643,6 +1644,7 @@ spf_syn_fremd_mitglied(
     return true;
 }
 
+static SYN_knoten_t* spf_syn_kompositum_ausdruck_einlesen(BIS_speicher_t* speicher, SPF_syntax_t* syntax);
 #include "spf/syntax_bedingt.c"
 
 SYN_asb_t*
@@ -1684,7 +1686,8 @@ spf_syn_starten(SPF_syntax_t* syntax, g32 index)
         }
 
         if (spf_syn_ist_schlüsselwort(syntax, SCHLÜSSELWORT_FREMD, 0) || spf_syn_ist_fremd_bereich(syntax)
-        ||  spf_syn_ist_direktive(syntax, SCHLÜSSELWORT_WENN) || spf_syn_ist_direktive(syntax, SCHLÜSSELWORT_FEHLER))
+        ||  spf_syn_ist_direktive(syntax, SCHLÜSSELWORT_WENN) || spf_syn_ist_direktive(syntax, SCHLÜSSELWORT_FEHLER)
+        ||  spf_syn_ist_direktive(syntax, SCHLÜSSELWORT_PARAMETER))
         {
             spf_syn_element_einlesen(schöpfer->pspeicher, syntax, &eingelesen, true);
             continue;
@@ -1808,6 +1811,11 @@ static SYN_knoten_t* spf_syn_bedingt_einlesen(
     BIS_speicher_t* speicher, SPF_syntax_t* syntax, g32 art, g32 anfang_glieder);
 static void spf_syn_fehler_einlesen(
     BIS_speicher_t* speicher, SPF_syntax_t* syntax, BIS_Feld(SYN_knoten_t*)* liste, g32 art);
+static void spf_syn_parameter_melden(
+    BIS_speicher_t* speicher, SPF_syntax_t* syntax, SPF_spanne_t spanne, const char* text);
+static void spf_syn_parameter_liste_einlesen(
+    BIS_speicher_t* speicher, SPF_syntax_t* syntax, BIS_Feld(SYN_knoten_t*)* liste);
+static SYN_knoten_t* spf_syn_import_argumente_einlesen(BIS_speicher_t* speicher, SPF_syntax_t* syntax);
 
 // Folgt hinter `||` eine Routine, ein Typ oder eine Direktive? Alles andere ist eine Konstante.
 static w32
@@ -2265,6 +2273,7 @@ spf_syn_anweisung_einlesen_kern(BIS_speicher_t* speicher, SPF_syntax_t* syntax)
             {
                 spf_syn_passt(syntax, SPF_GLIED_PUNKT);
                 anweisung = syn_anweisung_import(speicher, knoten->spanne, knoten->ausdruck->import.dateiname);
+                anweisung->anweisung->import.argumente = knoten->ausdruck->import.argumente;
             }
         }
 
@@ -2281,9 +2290,23 @@ spf_syn_anweisung_einlesen_kern(BIS_speicher_t* speicher, SPF_syntax_t* syntax)
             }
             else
             {
+                if (spf_syn_ist(syntax, SPF_GLIED_GKLAMMER_AUF, 0))
+                {
+                    SYN_knoten_t* argumente = spf_syn_kompositum_ausdruck_einlesen(speicher, syntax);
+                    spf_syn_parameter_melden(speicher, syntax, argumente->spanne,
+                        "#lade nimmt keine Modulparameter entgegen; einstellen lässt sich ein Modul nur mit "
+                        "#import \"…\" { /Name = Wert }.");
+                }
                 spf_syn_passt(syntax, SPF_GLIED_PUNKT);
                 anweisung = syn_anweisung_lade(speicher, knoten->spanne, knoten->ausdruck->text.wert);
             }
+        }
+
+        else if (spf_syn_ist_direktive(syntax, SCHLÜSSELWORT_PARAMETER))
+        {
+            SPF_spanne_t spanne = spf_syn_glied(syntax, 0)->spanne;
+            spf_syn_parameter_liste_einlesen(speicher, syntax, NULL);
+            anweisung = syn_anweisung_ungültig(speicher, spanne);
         }
 
         else if (spf_syn_ist(syntax, SPF_GLIED_BEZEICHNER, 1)
@@ -4498,13 +4521,16 @@ spf_syn_basis_ausdruck_einlesen(BIS_speicher_t* speicher, SPF_syntax_t* syntax)
                     return syn_ausdruck_ungültig(speicher, dateiname->spanne);
                 }
 
-                SPF_spanne_t spanne = spf_spanne_bereich(raute->spanne, dateiname->spanne);
+                SYN_knoten_t* argumente = spf_syn_import_argumente_einlesen(speicher, syntax);
+                SPF_spanne_t spanne = spf_spanne_bereich(
+                    raute->spanne, argumente != NULL ? argumente->spanne : dateiname->spanne);
                 SYN_knoten_t* erg = syn_ausdruck_import(
                     speicher,
                     spanne,
                     raute,
                     dateiname->ausdruck->text.wert
                 );
+                erg->ausdruck->import.argumente = argumente;
 
                 return erg;
             }

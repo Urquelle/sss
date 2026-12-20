@@ -88,6 +88,7 @@ Ausführen || () -> G32
 |---|---|
 | `#lade "file.sss"` | includes the file; each file only once |
 | `Name \|\| #import "file.sss".` | imports the file as a namespace, used as `Name/…` |
+| `Name \|\| #import "file.sss" { /PARAMETER = value }.` | the same with [module parameters](#module-parameters) |
 
 ```sss fragment
 M || #import »mathe.sss«.
@@ -95,3 +96,41 @@ M || #import »mathe.sss«.
 
 The bundled standard library is searched relative to the source file first, then next to the
 `sss` program.
+
+### Module parameters
+
+A module declares parameters with `#parameter`: constants with a type and a default value, which the
+importer may set.
+
+```sss
+#parameter (
+    ##* Slots in the ring
+    PLÄTZE | N64 = 4;
+    STATISTIK | Bool = unwahr
+).
+
+Ring || schablone
+{
+    werte | [PLÄTZE]G32.
+    #wenn STATISTIK { verloren | N64. }
+}
+```
+
+```sss fragment
+Klein || #import "ring.sss".
+Groß  || #import "ring.sss" { /PLÄTZE = ZEILEN * 2; /STATISTIK = wahr }.
+```
+
+- Every parameter needs a default, which may use other parameters (`DOPPELT | N64 = PLÄTZE * 2`). The
+  type is `Bool`, a number, `Text` or a variant without payload. Type parameters do not exist yet.
+- Inside the module a parameter is a constant with that type. It works in array sizes and in `#wenn`, also
+  around `#lade`, `#import` and `#bibliothek`. From outside it can be read (`Groß/PLÄTZE`).
+- Arguments are named and evaluated in the importing file: literals, its constants, `#!`. `/Eintrag`
+  stands for an entry of the parameter's variant.
+- Imports with the same values, defaults included, are the same module. Other values give a separate
+  module with its own types, global variables and code: `Klein/Ring` and `Groß/Ring` are different types.
+- `#lade` takes no arguments. A file with `#parameter` can still be included; its parameters are then
+  constants with their default values, and they do not become parameters of the including module.
+- A file has at most one `#parameter`, at file level and not inside `#wenn`. A module that imports itself
+  is an error, whatever the arguments.
+- If an error only shows in one instance, a hint names the `#import` that created it.

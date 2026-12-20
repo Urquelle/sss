@@ -1,0 +1,42 @@
+## Ringpuffer mit einstellbarer Größe, Modul zu beispiel_modulparameter.sss
+
+#parameter (
+    ##* Plätze im Ring
+    PLÄTZE | N64 = 4;
+    ##* Was geschieht, wenn der Ring voll ist
+    VOLL | Verhalten = /Ablehnen;
+    ##* Zählt abgelehnte und überschriebene Werte mit
+    STATISTIK | Bool = unwahr
+).
+
+Verhalten || variante { Ablehnen. Überschreiben. }
+
+Ring || schablone
+{
+    werte  | [PLÄTZE]G32.
+    anfang | N64.
+    länge  | N64.
+    #wenn STATISTIK { verloren | N64. }
+}
+
+impl Ring
+{
+    Schiebe || (*ego; wert | G32) -> Bool
+    {
+        wenn ego/länge == PLÄTZE
+        {
+            #wenn STATISTIK { ego/verloren += 1. }
+            #wenn VOLL == /Ablehnen { ergo unwahr. }
+            sonst
+            {
+                ego/anfang = (ego/anfang + 1) % PLÄTZE.
+                ego/länge -= 1.
+            }
+        }
+        ego/werte[(ego/anfang + ego/länge) % PLÄTZE] = wert.
+        ego/länge += 1.
+        ergo wahr.
+    }
+
+    Ältester || (*ego) -> G32 { ergo ego/werte[ego/anfang]. }
+}

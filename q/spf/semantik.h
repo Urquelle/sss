@@ -220,6 +220,7 @@ struct SEM_t
     BIS_Feld(SYN_knoten_t*) umgebung_erweiterungen;
     SEM_umgebung_plan_t* umgebung_plan;
     w32 ist_modul; // per `#import` geladen: der Umgebung-Aufbau ist noch nicht vollständig
+    struct SPF_modul_t* modul; // dessen Eintrag im Modulspeicher, sonst NULL
     BIS_SegmentFeld(SEM_datentyp_t*) umgebung_importe; // `Umgebung`-Sichten der importierten Module
     g32 rekursion_tiefe;
     g32 tiefe_darunter; // Tiefe der Rümpfe, in denen der laufende Rumpf entsteht

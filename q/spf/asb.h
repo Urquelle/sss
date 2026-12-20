@@ -538,6 +538,9 @@ struct SYN_ausdruck_t
         {
             SPF_glied_t* raute;
             BIS_text_t   dateiname;
+            // `{ /Name = Wert }` dahinter (k/module-parameters.md) oder NULL. Die Auflösung legt Wert und
+            // Typ jedes Arguments an dessen Ausdruck ab (spf/bedingt.c)
+            SYN_knoten_t* argumente;
         } import;
 
         struct
@@ -715,6 +718,10 @@ struct SYN_deklaration_t
     w32 ist_eingebettet; // Schablonenfeld mit vorangestelltem »mit«
     BIS_Feld(SYN_marke_t*) marken; // `#marke` davor (k/introspection.md Abschnitt 6)
     w32 ist_beliebig; // `schablone #eingebaut`: `Selbst/Beliebig`
+    // Konstante aus `#parameter (Name | Typ = Standard)`; `spezifizierung` trägt den Typ
+    w32 ist_parameter;
+    w32 parameter_gesetzt;   // `initialisierung` ist der Wert des Importeurs statt des Standards
+    g32 parameter_zuweisung; // Index des '=' in den Gliedern
     BIS_Feld(SYN_generik_param_t*) generik_parameter;
     BIS_Feld(SYN_wobei_schranke_t*) wobei_schranken;
 
@@ -923,6 +930,7 @@ struct SYN_anweisung_t
         struct
         {
             BIS_text_t dateiname;
+            SYN_knoten_t* argumente; // wie beim Ausdruck
         } import;
 
         // FRAGE: wird das noch genutzt, oder ist das durch import ersetzt worden?

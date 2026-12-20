@@ -1997,6 +1997,64 @@ lsp_completion_mit_namen(
     }
 }
 
+// Steht der Cursor hinter dem `/` in `#import "…" { /Name = …; /` ? Dann das importierte Modul, sonst NULL
+static SPF_modul_t*
+lsp_import_argument_modul(SPF_lsp_dokument_t* dok, g32 schrägstrich)
+{
+    if (dok->glieder.anfang == NULL || dok->semantik == NULL || dok->schöpfer.module == NULL)
+    {
+        return NULL;
+    }
+    g32 i = bis_feld_anzahl(dok->glieder) - 1;
+    while (i >= 0 && ((SPF_glied_t*)bis_feld_zgr_element(dok->glieder, i))->spanne.von.versatz >= schrägstrich)
+    {
+        i -= 1;
+    }
+    for (g32 tiefe = 0, erstes = i; i >= 3; --i)
+    {
+        SPF_glied_art_e art = ((SPF_glied_t*)bis_feld_zgr_element(dok->glieder, i))->art;
+        if (i == erstes && art != SPF_GLIED_GKLAMMER_AUF && art != SPF_GLIED_STRICHPUNKT)
+        {
+            return NULL; // `/Name = /Eintrag`: ein Wert, kein Parameter
+        }
+        if (art == SPF_GLIED_GKLAMMER_ZU || art == SPF_GLIED_RKLAMMER_ZU || art == SPF_GLIED_EKLAMMER_ZU)
+        {
+            tiefe += 1;
+        }
+        else if (art == SPF_GLIED_GKLAMMER_AUF || art == SPF_GLIED_RKLAMMER_AUF || art == SPF_GLIED_EKLAMMER_AUF)
+        {
+            tiefe -= 1;
+        }
+        if (tiefe < 0)
+        {
+            break;
+        }
+    }
+    if (i < 3)
+    {
+        return NULL;
+    }
+    SPF_glied_t* text = bis_feld_zgr_element(dok->glieder, i - 1);
+    SPF_glied_t* wort = bis_feld_zgr_element(dok->glieder, i - 2);
+    SPF_glied_t* raute = bis_feld_zgr_element(dok->glieder, i - 3);
+    if (text->art != SPF_GLIED_TEXT || wort->art != SPF_GLIED_BEZEICHNER || raute->art != SPF_GLIED_RAUTE ||
+        !bis_text_ist_gleich(wort->text, bis_text(SCHLÜSSELWORT_IMPORT)))
+    {
+        return NULL;
+    }
+    BIS_text_t pfad = spf_modul_pfad_auflösen(&dok->schöpfer, dok->quelle->name, text->text);
+    for (n64 m = 0; m < bis_sf_anzahl(&dok->schöpfer.module->module); ++m)
+    {
+        SPF_modul_t* modul = bis_sf_element(&dok->schöpfer.module->module, m);
+        if (modul->asb != NULL && modul->zone != NULL &&
+            (bis_text_ist_gleich(modul->pfad, pfad) || bis_text_ist_gleich(modul->dateiname, text->text)))
+        {
+            return modul;
+        }
+    }
+    return NULL;
+}
+
 static void
 lsp_completion_behandeln(
     SPF_lsp_server_t* server,
@@ -2053,7 +2111,7 @@ lsp_completion_behandeln(
         // Direktiven-Vervollständigung nach '#'
         if (p_start > 0 && src[p_start - 1] == '#')
         {
-            static const char* direktiven[] = { "import", "lade", "umgebung", "wenn", "fehler", "!" };
+            static const char* direktiven[] = { "import", "lade", "parameter", "umgebung", "wenn", "fehler", "!" };
             for (g32 i = 0; i < (g32)(sizeof(direktiven) / sizeof(direktiven[0])); ++i)
             {
                 BIS_text_t d = bis_text((char*)direktiven[i]);
@@ -2061,6 +2119,29 @@ lsp_completion_behandeln(
                 {
                     lsp_completion_eintrag_schreiben(&body, &erstes, d, 14, bis_text("Direktive"), (BIS_text_t){0});
                 }
+            }
+        }
+        // Parameter eines Moduls in `#import "…" { /`
+        else if (p_start > 0 && src[p_start - 1] == '/' && lsp_import_argument_modul(dok, p_start - 1) != NULL)
+        {
+            SPF_modul_t* modul = lsp_import_argument_modul(dok, p_start - 1);
+            SPF_auflösung_t* auflösung = modul->asb->auflösung;
+            for (n64 i = 0; auflösung != NULL && i < bis_sf_anzahl(&auflösung->konstanten); ++i)
+            {
+                SYN_knoten_t* dekl = bis_sf_element(&auflösung->konstanten, i)->knoten;
+                SEM_symbol_t* symbol = modul_ist_parameter(modul->asb, dekl)
+                    ? spf_sem_zone_symbol_suchen(modul->zone, modul_parameter_name(dekl), false) : NULL;
+                if (symbol == NULL || !lsp_präfix_passt(symbol->name, präfix))
+                {
+                    continue;
+                }
+                BIS_json_schreiber_t det;
+                bis_json_schreiber_init(&det, server->bs);
+                if (symbol->datentyp != NULL) lsp_datentyp_formatieren(&det, symbol->datentyp, 0);
+                lsp_completion_eintrag_schreiben(
+                    &body, &erstes, symbol->name, lsp_completion_kind_für_symbol(symbol),
+                    bis_json_schreiber_text(&det), lsp_dok_symbol(&doku, symbol));
+                bis_json_schreiber_zerstören(&det);
             }
         }
         // Mitglieds-Vervollständigung nach '<basis>/'

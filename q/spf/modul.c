@@ -3,13 +3,18 @@
 #include "bis/bs.h"
 #include "bis/intern.h"
 #include "spf/asb.h"
+#include "spf/bedingt.h"
 #include "spf/lexer.h"
+#include "spf/schlüsselwörter.h"
 #include "spf/schöpfer.h"
 #include "spf/semantik.h"
 #include "spf/syntax.h"
 #include "spf/zone.h"
 
+#include <stdio.h>
 #include <string.h>
+
+#include "spf/modul_parameter.c"
 
 SPF_modul_speicher_t*
 spf_modul_speicher_erstellen(BIS_speicher_t* speicher)
@@ -243,11 +248,28 @@ spf_modul_suchen(SPF_modul_speicher_t* modul_speicher, BIS_text_t schlüssel)
     return (SPF_modul_t*)bis_tabelle_suchen(modul_speicher->nach_pfad, schlüssel);
 }
 
+// Schlüssel im Modulspeicher: der Pfad, bei einem Import mit Argumenten samt deren Werten
+static BIS_text_t
+modul_schlüssel(SPF_schöpfer_t* schöpfer, BIS_text_t pfad, BIS_text_t argumente)
+{
+    if (argumente.größe == 0)
+    {
+        return pfad;
+    }
+    g64 größe = (g64)pfad.größe + (g64)argumente.größe + 1;
+    char* puffer = schöpfer->pspeicher->Anfordern(schöpfer->pspeicher, größe);
+    snprintf(puffer, (size_t)größe, "%.*s%.*s",
+        (int)pfad.größe, pfad.daten, (int)argumente.größe, argumente.daten);
+    BIS_text_t erg = bis_text(puffer);
+    return schöpfer->intern != NULL ? bis_intern_text(schöpfer->pspeicher, schöpfer->intern, erg) : erg;
+}
+
 SPF_modul_t*
 spf_modul_importieren(
     SPF_schöpfer_t* schöpfer,
     SEM_t* aufrufer,
     BIS_text_t dateiname,
+    SYN_knoten_t* argumente,
     SPF_spanne_t spanne)
 {
     if (schöpfer == NULL || aufrufer == NULL)
@@ -265,6 +287,7 @@ spf_modul_importieren(
     SPF_modul_speicher_t* ms = schöpfer->module;
     BIS_text_t basis_datei = (aufrufer->asb != NULL) ? aufrufer->asb->dateiname : bis_text("");
     BIS_text_t schlüssel = spf_modul_pfad_auflösen(schöpfer, basis_datei, dateiname);
+    BIS_text_t zusatz = modul_argumente_text(speicher, argumente);
 
     // 1. Zyklenpruefung gegen aktiven Import-Stapel (inkl. Wurzeldatei)
     if (spf_modul_stapel_enthält(&ms->import_stapel.basis, schlüssel))
@@ -274,7 +297,7 @@ spf_modul_importieren(
     }
 
     // 2. Cache-Abfrage fuer relativ aufgeloesten Pfad
-    SPF_modul_t* vorhanden = spf_modul_suchen(ms, schlüssel);
+    SPF_modul_t* vorhanden = spf_modul_suchen(ms, modul_schlüssel(schöpfer, schlüssel, zusatz));
     if (vorhanden != NULL)
     {
         if (vorhanden->status == SPF_MODUL_STATUS_WIRD_GELADEN)
@@ -309,7 +332,7 @@ spf_modul_importieren(
             return spf_modul_suchen(ms, fallback_schlüssel);
         }
 
-        SPF_modul_t* fallback_vorhanden = spf_modul_suchen(ms, fallback_schlüssel);
+        SPF_modul_t* fallback_vorhanden = spf_modul_suchen(ms, modul_schlüssel(schöpfer, fallback_schlüssel, zusatz));
         if (fallback_vorhanden != NULL)
         {
             if (fallback_vorhanden->status == SPF_MODUL_STATUS_WIRD_GELADEN)
@@ -344,7 +367,7 @@ spf_modul_importieren(
                 bibliothek_pfad = bis_intern_text(speicher, schöpfer->intern, bibliothek_pfad);
             }
             // Dasselbe Bibliotheksmodul wird nur einmal geladen
-            SPF_modul_t* geladen = spf_modul_suchen(ms, bibliothek_pfad);
+            SPF_modul_t* geladen = spf_modul_suchen(ms, modul_schlüssel(schöpfer, bibliothek_pfad, zusatz));
             if (geladen != NULL)
             {
                 ms->cache_treffer += 1;
@@ -368,26 +391,30 @@ spf_modul_importieren(
         return NULL;
     }
 
-    modul->schlüssel = schlüssel;
+    modul->schlüssel = modul_schlüssel(schöpfer, schlüssel, zusatz);
+    modul->pfad = schlüssel;
     modul->dateiname = dateiname;
+    modul->parameterwerte = bis_text("");
+    modul->ersatz = NULL;
     modul->status = SPF_MODUL_STATUS_WIRD_GELADEN;
     modul->asb = NULL;
     modul->zone = NULL;
     modul->semantik = NULL;
 
-    bis_tabelle_setzen(speicher, ms->nach_pfad, schlüssel, modul);
+    bis_tabelle_setzen(speicher, ms->nach_pfad, modul->schlüssel, modul);
     bis_sf_hinzufügen(speicher, &ms->import_stapel, schlüssel);
     ms->lade_zugriffe += 1;
-    spf_schöpfer_modul_geladen(schöpfer, dateiname, geladener_pfad, basis_datei, true);
+    spf_schöpfer_modul_geladen(
+        schöpfer, modul_schlüssel(schöpfer, dateiname, zusatz), geladener_pfad, basis_datei, true);
 
     // 5. Lexer -> Syntax -> Semantik ausfuehren und Diagnosen uebernehmen
+    g32 meldungen_vorher = bis_feld_anzahl(aufrufer->diagnostik->meldungen);
     SPF_lexer_t* lexer = spf_lexer(speicher, geladener_pfad, datei.inhalt);
     BIS_Feld(SPF_glied_t*) glieder = spf_lexer_starten(schöpfer, lexer, 0);
-    spf_diagnostik_übernehmen(speicher, aufrufer->diagnostik, &lexer->diagnostik);
 
     SPF_syntax_t* syntax_neu = spf_syntax(schöpfer, geladener_pfad, glieder);
     SYN_asb_t* asb = spf_syn_starten(syntax_neu, 0);
-    spf_diagnostik_übernehmen(speicher, aufrufer->diagnostik, &syntax_neu->diagnostik);
+    w32 alle_bekannt = modul_argumente_einsetzen(speicher, aufrufer->diagnostik, asb, argumente);
 
     SEM_zone_t* global_neu = spf_sem_zone(speicher, geladener_pfad, aufrufer->system);
     SEM_t* semantik_neu = sem_neu(speicher, asb, aufrufer->system, global_neu);
@@ -397,8 +424,28 @@ spf_modul_importieren(
         semantik_neu->monomorph_typen_cache = aufrufer->monomorph_typen_cache;
     }
     semantik_neu->ist_modul = true;
+    semantik_neu->modul = modul;
     sem_starten(schöpfer, semantik_neu, false);
+
+    if (modul->ersatz != NULL)
+    {
+        // Dieselben Werte wie bei einer vorhandenen Ausprägung; ihre Meldungen stehen schon da
+        modul->status = SPF_MODUL_STATUS_FEHLER;
+        bis_tabelle_setzen(speicher, ms->nach_pfad, modul->schlüssel, modul->ersatz);
+        bis_sf_entfernen_ende(&ms->import_stapel);
+        return modul->ersatz;
+    }
+
+    spf_diagnostik_übernehmen(speicher, aufrufer->diagnostik, &lexer->diagnostik);
+    spf_diagnostik_übernehmen(speicher, aufrufer->diagnostik, &syntax_neu->diagnostik);
     spf_diagnostik_übernehmen(speicher, aufrufer->diagnostik, semantik_neu->diagnostik);
+    modul_ausprägung_hinweisen(
+        speicher, aufrufer->diagnostik, meldungen_vorher, spanne, dateiname, zusatz);
+    if (!alle_bekannt)
+    {
+        // Ein zweiter Import mit demselben falschen Namen soll ihn wieder melden
+        bis_tabelle_setzen(speicher, ms->nach_pfad, modul->schlüssel, NULL);
+    }
 
     modul->asb = asb;
     modul->zone = global_neu;

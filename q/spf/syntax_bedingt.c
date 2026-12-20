@@ -196,12 +196,195 @@ spf_syn_herkunft_block(SPF_syntax_t* syntax, BIS_Feld(SYN_knoten_t*) liste, g32 
     }
 }
 
-// Ein Element einer Folge von Anweisungen: auf Dateiebene auch `fremd`-Blöcke
+// --- Modulparameter (k/module-parameters.md) -----------------------------------------------------
+
+static void
+spf_syn_parameter_melden(BIS_speicher_t* speicher, SPF_syntax_t* syntax, SPF_spanne_t spanne, const char* text)
+{
+    spf_diagnostik_melden_fehler(speicher, &syntax->diagnostik, spanne,
+        spf_fehler(speicher, bis_text((char*)text), SPF_FEHLER_KENNUNG_MODULPARAMETER));
+}
+
+// Nach einem Fehler: bis zum ';' oder zur ')' der Liste
+static void
+spf_syn_parameter_überspringen(SPF_syntax_t* syntax)
+{
+    g32 tiefe = 0;
+    while (!spf_syn_dateiende(syntax))
+    {
+        SPF_glied_art_e art = spf_syn_glied(syntax, 0)->art;
+        if (tiefe == 0 && (art == SPF_GLIED_STRICHPUNKT || art == SPF_GLIED_RKLAMMER_ZU))
+        {
+            return;
+        }
+        if (art == SPF_GLIED_RKLAMMER_AUF || art == SPF_GLIED_GKLAMMER_AUF || art == SPF_GLIED_EKLAMMER_AUF)
+        {
+            tiefe += 1;
+        }
+        else if (art == SPF_GLIED_RKLAMMER_ZU || art == SPF_GLIED_GKLAMMER_ZU || art == SPF_GLIED_EKLAMMER_ZU)
+        {
+            tiefe -= 1;
+        }
+        spf_syn_weiter(syntax, 1);
+    }
+}
+
+// `Name | Typ = Standard`: eine Konstante mit Typ, die der Importeur setzen darf; NULL nach einem Fehler
+static SYN_knoten_t*
+spf_syn_parameter_einlesen(BIS_speicher_t* speicher, SPF_syntax_t* syntax)
+{
+    g32 anfang_index = syntax->glied_index;
+    SPF_glied_t* name = spf_syn_glied(syntax, 0);
+    if (!spf_syn_ist(syntax, SPF_GLIED_BEZEICHNER, 0) || !spf_syn_ist(syntax, SPF_GLIED_BALKEN, 1) ||
+        spf_syn_ist(syntax, SPF_GLIED_BALKEN, 2))
+    {
+        spf_syn_parameter_melden(speicher, syntax, name->spanne, "Ein Modulparameter hat die Form 'Name | Typ = Standard'.");
+        return NULL;
+    }
+    spf_syn_weiter(syntax, 2);
+
+    if (spf_syn_ist_schlüsselwort(syntax, SCHLÜSSELWORT_TYP, 0))
+    {
+        spf_syn_parameter_melden(speicher, syntax, spf_spanne_bereich(name->spanne, spf_syn_glied(syntax, 0)->spanne),
+            "Typparameter ('Name | typ = …') gibt es bei Modulen noch nicht; bisher sind nur Konstanten möglich.");
+        return NULL;
+    }
+
+    SYN_knoten_t* spezifizierung = spf_syn_spezifizierung_einlesen(speicher, syntax);
+    g32 zuweisung = syntax->glied_index;
+    if (!spf_syn_passt(syntax, SPF_GLIED_ZUWEISUNG))
+    {
+        spf_syn_parameter_melden(speicher, syntax, name->spanne,
+            "Jeder Modulparameter braucht einen Standardwert: 'Name | Typ = Standard'.");
+        return NULL;
+    }
+    SYN_knoten_t* ausdruck = spf_syn_ausdruck_einlesen(speicher, syntax);
+    if (ausdruck->art != AST_KNOTEN_AUSDRUCK_AUSFÜHREN)
+    {
+        ausdruck = syn_ausdruck_ausführen(speicher, ausdruck->spanne, ausdruck);
+    }
+
+    BIS_Feld(Syn_Ausdruck) namen = bis_feld_zgr(speicher, sizeof(Syn_Ausdruck));
+    bis_feld_zgr_hinzufügen(speicher, &namen, syn_ausdruck_bezeichner(speicher, name->spanne, name->text));
+    SPF_spanne_t spanne = spf_spanne_bereich(name->spanne, ausdruck->spanne);
+    SYN_knoten_t* dekl = syn_deklaration(
+        speicher, AST_KNOTEN_DEKLARATION_KONSTANTE, spanne, namen, spezifizierung, ausdruck);
+    dekl->deklaration->ist_parameter = true;
+    dekl->deklaration->parameter_zuweisung = zuweisung;
+    spf_syn_herkunft_setzen(syntax, dekl, anfang_index);
+    spf_auflösung_konstante_merken(speicher, syntax, dekl);
+
+    SYN_knoten_t* erg = syn_anweisung_deklaration(speicher, spanne, dekl);
+    spf_syn_herkunft_setzen(syntax, erg, anfang_index);
+    return erg;
+}
+
+// `#parameter (Name | Typ = Standard; …).`: je Parameter eine eigene Anweisung. `liste` ist NULL, wo die
+// Direktive nicht stehen darf
+static void
+spf_syn_parameter_liste_einlesen(BIS_speicher_t* speicher, SPF_syntax_t* syntax, BIS_Feld(SYN_knoten_t*)* liste)
+{
+    SPF_glied_t* raute = spf_syn_weiter(syntax, 2);
+    if (liste == NULL || syntax->bedingt_tiefe > 0)
+    {
+        spf_syn_parameter_melden(speicher, syntax, raute->spanne,
+            "#parameter steht nur auf Dateiebene und nicht in einem #wenn.");
+        liste = NULL;
+    }
+    else if (syntax->hat_parameter)
+    {
+        spf_syn_parameter_melden(speicher, syntax, raute->spanne,
+            "Eine Datei hat höchstens ein #parameter; alle Parameter stehen in einer Liste.");
+        liste = NULL;
+    }
+    syntax->hat_parameter = syntax->hat_parameter || liste != NULL;
+
+    // Wo die Direktive nicht stehen darf, wird nur gelesen, um Folgefehler zu vermeiden
+    w32 nachlesen = syntax->nachlesen;
+    syntax->nachlesen = nachlesen || liste == NULL;
+    spf_syn_erwarte(speicher, syntax, SPF_GLIED_RKLAMMER_AUF);
+    while (!spf_syn_ist(syntax, SPF_GLIED_RKLAMMER_ZU, 0) && !spf_syn_dateiende(syntax))
+    {
+        SYN_knoten_t* parameter = spf_syn_parameter_einlesen(speicher, syntax);
+        if (parameter == NULL)
+        {
+            spf_syn_parameter_überspringen(syntax);
+        }
+        else if (liste != NULL)
+        {
+            bis_feld_zgr_hinzufügen(speicher, liste, parameter);
+            spf_schöpfer_syntax_knoten_erstellt(syntax->schöpfer, syntax->quelle, parameter);
+        }
+        if (!spf_syn_passt(syntax, SPF_GLIED_STRICHPUNKT))
+        {
+            break;
+        }
+    }
+    spf_syn_erwarte(speicher, syntax, SPF_GLIED_RKLAMMER_ZU);
+    spf_syn_erwarte(speicher, syntax, SPF_GLIED_PUNKT);
+    syntax->nachlesen = nachlesen;
+}
+
+// `{ /Name = Wert; … }` hinter dem Dateinamen eines `#import`; NULL, wenn nichts übergeben wird
+static SYN_knoten_t*
+spf_syn_import_argumente_einlesen(BIS_speicher_t* speicher, SPF_syntax_t* syntax)
+{
+    if (!spf_syn_ist(syntax, SPF_GLIED_GKLAMMER_AUF, 0))
+    {
+        return NULL;
+    }
+    g32 anfang_index = syntax->glied_index;
+    SYN_knoten_t* erg = spf_syn_kompositum_ausdruck_einlesen(speicher, syntax);
+    if (erg->art != AST_KNOTEN_AUSDRUCK_KOMPOSITUM || bis_feld_anzahl(erg->ausdruck->kompositum.eigenschaften) == 0)
+    {
+        return NULL;
+    }
+    spf_syn_herkunft_setzen(syntax, erg, anfang_index);
+
+    BIS_feld_t argumente = erg->ausdruck->kompositum.eigenschaften;
+    for (g32 i = 0; i < bis_feld_anzahl(argumente); ++i)
+    {
+        SYN_ausdruck_kompositum_eigenschaft_t* e = bis_feld_zgr_element(argumente, i);
+        if (!e->ist_benamt)
+        {
+            spf_syn_parameter_melden(speicher, syntax, e->spanne,
+                "Modulparameter werden mit Namen gesetzt: '#import \"…\" { /Name = Wert }'.");
+            return NULL;
+        }
+        for (g32 j = 0; j < i; ++j)
+        {
+            SYN_ausdruck_kompositum_eigenschaft_t* davor = bis_feld_zgr_element(argumente, j);
+            if (bis_text_ist_gleich(davor->name, e->name))
+            {
+                spf_syn_parameter_melden(speicher, syntax, e->spanne, "Dieser Modulparameter ist schon gesetzt.");
+                return NULL;
+            }
+        }
+    }
+    spf_auflösung_import_merken(speicher, syntax, erg);
+    return erg;
+}
+
+// Ein Element einer Folge von Anweisungen: auf Dateiebene auch `fremd`-Blöcke und `#parameter`
 static void
 spf_syn_element_einlesen(
     BIS_speicher_t* speicher, SPF_syntax_t* syntax, BIS_Feld(SYN_knoten_t*)* liste, w32 dateiebene)
 {
     g32 vorher_index = syntax->glied_index;
+    if (dateiebene && spf_syn_ist_direktive(syntax, SCHLÜSSELWORT_PARAMETER))
+    {
+        spf_syn_parameter_liste_einlesen(speicher, syntax, liste);
+        return;
+    }
+    if (syntax->nachlesen && spf_auflösung_ist_parameter(syntax, vorher_index))
+    {
+        SYN_knoten_t* parameter = spf_syn_parameter_einlesen(speicher, syntax);
+        if (parameter != NULL)
+        {
+            bis_feld_zgr_hinzufügen(speicher, liste, parameter);
+        }
+        return;
+    }
     if (dateiebene && (spf_syn_ist_schlüsselwort(syntax, SCHLÜSSELWORT_FREMD, 0) || spf_syn_ist_fremd_bereich(syntax)))
     {
         g32 vorher_anzahl = bis_feld_anzahl(*liste);

@@ -1,0 +1,36 @@
+## Beispielprogramm: Modulparameter mit `#parameter` (k/module-parameters.md)
+## Ausführen: e/sss d/beispiel_modulparameter.sss
+## Nativ:     e/sss --backend x64 -o e/modulparameter.exe d/beispiel_modulparameter.sss
+
+## Ohne Argumente gelten die Standardwerte des Moduls
+Klein || #import "modulparameter_ring.sss".
+
+## Mit Argumenten entsteht eine eigene Ausprägung; die Werte sind Konstanten des Importeurs
+Groß || #import "modulparameter_ring.sss" { /PLÄTZE = ZEILEN * 2; /VOLL = /Überschreiben; /STATISTIK = wahr }.
+
+## Dieselben Werte wie der Standard: dasselbe Modul wie `Klein`
+Gleich || #import "modulparameter_ring.sss" { /PLÄTZE = 4 }.
+
+ZEILEN || 3.
+
+Ausführen || () -> G32
+{
+    a | Klein/Ring = {}.
+    b | Groß/Ring = {}.
+    für i | 0..8
+    {
+        a/Schiebe(i).
+        b/Schiebe(i).
+    }
+    #ausgabe Klein/PLÄTZE
+    #ausgabe a/Ältester()       ## 0: weitere Werte wurden abgelehnt
+    #ausgabe Groß/PLÄTZE
+    #ausgabe b/Ältester()       ## 2: die ältesten wurden überschrieben
+    #ausgabe b/verloren         ## das Feld gibt es nur mit STATISTIK
+
+    c | Gleich/Ring = a.        ## gleicher Typ, weil gleiche Werte
+    alt_a |= a/Ältester().
+    alt_b |= b/Ältester().
+    annahme(c/länge == 4 ∧ alt_a == 0 ∧ alt_b == 2 ∧ b/verloren == 2).
+    ergo 0.
+}

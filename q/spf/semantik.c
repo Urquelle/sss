@@ -909,6 +909,7 @@ sem_init(
     semantik->umgebung_plan->ausrichtung = 8;
     bis_sf_init(&semantik->umgebung_importe);
     semantik->ist_modul = false;
+    semantik->modul = NULL;
     semantik->unentschieden = false;
     semantik->in_definitionsprüfung = 0;
 
@@ -1094,6 +1095,11 @@ sem_starten(SPF_schöpfer_t* schöpfer, SEM_t* semantik, w32 mit_hauptmethode)
     // Pass 0: eingebaute Konstanten, dann `#wenn` und `Name || …` auflösen
     sem_vorspann_registrieren(schöpfer, semantik->system);
     spf_bedingt_auflösen(schöpfer, semantik);
+    if (!spf_modul_ausprägung_eintragen(schöpfer, semantik))
+    {
+        spf_schöpfer_semantik_beendet(schöpfer, quelle, semantik, semantik->asb, semantik->diagnostik);
+        return;
+    }
 
     // Pass 1: Importe
     sem_importe_registrieren(schöpfer, semantik);
@@ -1281,6 +1287,23 @@ sem_import_symbole_übernehmen(
     }
 }
 
+// Die Namen in `#import "…" { /Name = Wert }` meinen die Parameter des Moduls
+static void
+sem_import_argumente_verweisen(SEM_t* semantik, const SPF_modul_t* modul, const SYN_knoten_t* argumente)
+{
+    for (g32 i = 0; argumente != NULL && modul != NULL && modul->zone != NULL &&
+            i < bis_feld_anzahl(argumente->ausdruck->kompositum.eigenschaften); ++i)
+    {
+        SYN_ausdruck_kompositum_eigenschaft_t* e =
+            bis_feld_zgr_element(argumente->ausdruck->kompositum.eigenschaften, i);
+        SEM_symbol_t* symbol = spf_sem_zone_symbol_suchen(modul->zone, e->name, false);
+        if (symbol != NULL)
+        {
+            sem_verweis(semantik, e->spanne, symbol);
+        }
+    }
+}
+
 void
 sem_importe_registrieren(SPF_schöpfer_t* schöpfer, SEM_t* semantik)
 {
@@ -1298,7 +1321,9 @@ sem_importe_registrieren(SPF_schöpfer_t* schöpfer, SEM_t* semantik)
                 schöpfer,
                 semantik,
                 anweisung->anweisung->import.dateiname,
+                anweisung->anweisung->import.argumente,
                 anweisung->spanne);
+            sem_import_argumente_verweisen(semantik, modul, anweisung->anweisung->import.argumente);
             sem_import_symbole_übernehmen(schöpfer->pspeicher, semantik, modul);
         }
         else if (anweisung->art == AST_KNOTEN_ANWEISUNG_DEKLARATION)
@@ -1324,11 +1349,14 @@ sem_importe_registrieren(SPF_schöpfer_t* schöpfer, SEM_t* semantik)
                 schöpfer,
                 semantik,
                 dateiname,
+                SynAusdr_Import(SynDekl_Import(deklaration).ausdruck).argumente,
                 deklaration->spanne);
             if (modul == NULL || modul->zone == NULL)
             {
                 continue;
             }
+            sem_import_argumente_verweisen(
+                semantik, modul, SynAusdr_Import(SynDekl_Import(deklaration).ausdruck).argumente);
             sem_import_impls_übernehmen(schöpfer->pspeicher, semantik, modul);
 
             SEM_symbol_t* symbol = sem_symbol_zone(
@@ -1700,7 +1728,16 @@ sem_konstante_analysieren(BIS_speicher_t* speicher, SEM_t* semantik, SEM_symbol_
     SYN_knoten_t* wert = knoten->deklaration->initialisierung;
     // Die Auflösung hat den Wert mit dem Typ ihres Teilprogramms versehen: neu bestimmen
     wert->datentyp = NULL;
-    sem_ausdruck_analysieren(speicher, semantik, wert, NULL);
+    SEM_datentyp_t* typ = NULL;
+    if (knoten->deklaration->ist_parameter)
+    {
+        typ = sem_spezifizierung_analysieren(speicher, semantik, knoten->deklaration->spezifizierung);
+        if (Datentyp_Gültig(typ) && typ->symbol != NULL)
+        {
+            sem_datentyp_abschließen(speicher, semantik, typ->symbol, typ, false);
+        }
+    }
+    sem_ausdruck_analysieren(speicher, semantik, wert, typ);
     symbol->datentyp = Datentyp_Gültig(wert->datentyp) ? wert->datentyp : semantik->typen.ungültig;
     knoten->datentyp = symbol->datentyp;
 }
@@ -9275,7 +9312,7 @@ sem_anweisung_analysieren_kern(
 void
 sem_import_verarbeiten(SPF_schöpfer_t* schöpfer, SEM_t* semantik, BIS_text_t dateiname)
 {
-    SPF_modul_t* modul = spf_modul_importieren(schöpfer, semantik, dateiname, spf_spanne());
+    SPF_modul_t* modul = spf_modul_importieren(schöpfer, semantik, dateiname, NULL, spf_spanne());
     sem_import_symbole_übernehmen(schöpfer->pspeicher, semantik, modul);
 }
 

@@ -101,6 +101,10 @@ lsp_prüfer_alle_prüfungen_ausführen(
         lsp_prüfer_einbetten_prüfen, ausgabe);
     lsp_prüfer_prüfung_ausführen(
         schöpfer, prüfer,
+        bis_text("LSP Modulparameter (Definition, Hover, Completion, Abdeckung)"),
+        lsp_prüfer_modulparameter_prüfen, ausgabe);
+    lsp_prüfer_prüfung_ausführen(
+        schöpfer, prüfer,
         bis_text("LSP Vereinigung (Hover, DocumentSymbol, Completion & Diagnose)"),
         lsp_prüfer_vereinigung_prüfen, ausgabe);
     lsp_prüfer_prüfung_ausführen(
@@ -2389,6 +2393,72 @@ lsp_prüfer_einbetten_prüfen(SPF_schöpfer_t* schöpfer, LSP_Prüfer* prüfer)
         TEST_ANNAHME(dliste != NULL && dliste->art == BIS_JSON_FELD && bis_json_feld_anzahl(dliste) >= 1,
             "Fehlende Datei bei #einbetten muss im LSP eine Diagnose liefern");
     }
+
+    spf_lsp_server_zerstören(&server);
+    bis_speicher_arena_zerstören(&sp);
+    return prüfung_ergebnis_erfolg();
+}
+
+Prüfung_Ergebnis
+lsp_prüfer_modulparameter_prüfen(SPF_schöpfer_t* schöpfer, LSP_Prüfer* prüfer)
+{
+    (void)prüfer;
+    BIS_speicher_t sp = bis_speicher_arena(BIS_SPEICHER_MERKMAL_0);
+    SPF_lsp_server_t server;
+    spf_lsp_server_init(&server, schöpfer->bs, 1);
+    qs_lsp_senden(&sp, &server, "{\"jsonrpc\":\"2.0\",\"id\":1,\"method\":\"initialize\",\"params\":{}}");
+
+    static const char* modul =
+        "Stufe || variante { Still. Laut. }\n"
+        "GRUND || 2.\n"
+        "##* Wie tief\n"
+        "#parameter (TIEFE | N64 = GRUND * 2; STUFE | Stufe = /Still).\n"
+        "HILFE || TIEFE + 1.\n"
+        "Wert || () -> N64 { ergo TIEFE. }\n";
+    SPF_lsp_dokument_t* m = qs_lsp_dokument_öffnen(&sp, &server, "file:///virt/par_mod.sss", bis_text((char*)modul));
+    TEST_ANNAHME(m != NULL && m->verzeichnis != NULL, "Modul muss sich öffnen lassen");
+    TEST_ANNAHME_GL_G32(0, qs_lsp_fehlerzahl(m), "Modul mit #parameter ist für sich fehlerfrei");
+    TEST_ANNAHME_GL_G32(0, qs_lsp_ohne_eintrag(m), "Modul: jeder Bezeichner braucht einen Eintrag");
+
+    static const char* quelle =
+        "EIGEN || 6.\n"
+        "M || #import »par_mod.sss« { /TIEFE = EIGEN; /STUFE = /Laut }.\n"
+        "Ausführen || () -> G32 { #ausgabe M/TIEFE ergo 0. }\n";
+    SPF_lsp_dokument_t* dok = qs_lsp_dokument_öffnen(&sp, &server, "file:///virt/par.sss", bis_text((char*)quelle));
+    TEST_ANNAHME(dok != NULL && dok->verzeichnis != NULL, "Importeur muss sich öffnen lassen");
+    TEST_ANNAHME_GL_G32(0, qs_lsp_fehlerzahl(dok), "Importeur ist fehlerfrei");
+
+    // Der Name im Argument und `M/TIEFE` meinen die Deklaration in der Liste
+    static const char* const stellen[] = { "TIEFE = EIGEN", "TIEFE ergo" };
+    for (g32 i = 0; i < 2; ++i)
+    {
+        const SPF_name_stelle_t* s = spf_verzeichnis_stelle_bei(
+            dok->verzeichnis, dok->quelle->name, qs_lsp_versatz(quelle, stellen[i], 0, 0));
+        TEST_ANNAHME(s != NULL && qs_text_enthält(s->dekl_datei, "par_mod.sss") &&
+            s->dekl_von == qs_lsp_versatz(modul, "TIEFE", 0, 0), "Der Name muss den Parameter des Moduls meinen");
+    }
+    const SPF_name_stelle_t* eigen = spf_verzeichnis_stelle_bei(
+        dok->verzeichnis, dok->quelle->name, qs_lsp_versatz(quelle, "EIGEN;", 0, 0));
+    TEST_ANNAHME(eigen != NULL && eigen->dekl_von == 0, "Der Wert meint die Konstante des Importeurs");
+
+    BIS_json_wert_t* hover = qs_lsp_senden(&sp, &server,
+        "{\"jsonrpc\":\"2.0\",\"id\":2,\"method\":\"textDocument/hover\",\"params\":{"
+        "\"textDocument\":{\"uri\":\"file:///virt/par.sss\"},\"position\":{\"line\":1,\"character\":31}}}");
+    BIS_text_t hover_val = bis_json_text_wert(
+        bis_json_objekt_feld(bis_json_objekt_feld(bis_json_objekt_feld(hover, "result"), "contents"), "value"));
+    TEST_ANNAHME(qs_text_enthält(hover_val, "N64"), "Hover auf ein Argument zeigt den Typ des Parameters");
+
+    // Vervollständigung in der noch offenen Liste: nur Parameter, keine anderen Namen des Moduls
+    qs_lsp_dokument_öffnen(&sp, &server, "file:///virt/par2.sss",
+        bis_text("M || #import »par_mod.sss« { /TIEFE = 3; /\n"));
+    BIS_json_wert_t* c = qs_lsp_senden(&sp, &server,
+        "{\"jsonrpc\":\"2.0\",\"id\":3,\"method\":\"textDocument/completion\",\"params\":{"
+        "\"textDocument\":{\"uri\":\"file:///virt/par2.sss\"},\"position\":{\"line\":0,\"character\":42}}}");
+    BIS_json_wert_t* items = bis_json_objekt_feld(bis_json_objekt_feld(c, "result"), "items");
+    TEST_ANNAHME(qs_completion_hat_label(items, "STUFE") && qs_completion_hat_label(items, "TIEFE"),
+        "Completion muss die Parameter vorschlagen");
+    TEST_ANNAHME(!qs_completion_hat_label(items, "HILFE") && !qs_completion_hat_label(items, "Wert"),
+        "Completion darf nur Parameter vorschlagen");
 
     spf_lsp_server_zerstören(&server);
     bis_speicher_arena_zerstören(&sp);

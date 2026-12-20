@@ -27,6 +27,7 @@ typedef enum SPF_wort_kategorie_e
     X(FÜR,              "für",              SPF_WORT_SCHLEIFE,       0) /* for */ \
     X(IMPORT,           "import",           SPF_WORT_NUR_DIREKTIVE,  1) /* import */ \
     X(LADE,             "lade",             SPF_WORT_NUR_DIREKTIVE,  1) /* include */ \
+    X(PARAMETER,        "parameter",        SPF_WORT_NUR_DIREKTIVE,  1) /* module parameters */ \
     X(EINBETTEN,        "einbetten",        SPF_WORT_NUR_DIREKTIVE,  1) /* embed raw file bytes */ \
     X(AUSGABE,          "ausgabe",          SPF_WORT_NUR_DIREKTIVE,  1) /* print */ \
     X(MIT,              "mit",              SPF_WORT_ANWEISUNG,      0) /* using */ \

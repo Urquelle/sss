@@ -125,7 +125,7 @@ Alle dynamischen Sammlungen nutzen verzögert gebundene `Option[*dyn Speicherwir
 
 - Die Skalarfunktionen, `Mische` und das XOR des Zufallsgenerators sind `#eingebaut`: so laufen sie ohne `fremd` auch in WebAssembly und zur Erstellungszeit.
 - `Mischen(&z; feld)` ist eine freie Routine, weil Methoden noch keine eigenen Typparameter haben.
-- `JsonWert` trennt `Ganzzahl | G64` von `Zahl | D64`. Objekte liegen in einer `Tabelle`, die Reihenfolge ihrer Glieder geht verloren. `JSON_TIEFE` ist 128: mehr sprengt im Modus »schnell« den Registerstapel der VM.
+- `JsonWert` trennt `Ganzzahl | G64` von `Zahl | D64`. Objekte liegen in einer `Tabelle`, die Reihenfolge ihrer Glieder geht verloren. `JSON_TIEFE` ist ein Modulparameter (`#import "std/json.sss" { /JSON_TIEFE = 16 }`), Standard 128: mehr sprengt im Modus »schnell« den Registerstapel der VM.
 
 - **`std/mathe.sss`:** Skalarfunktionen (`Wurzel`, `Sin`, `Kos`, `Tan`, `Asin`, `Akos`, `Atan`, `Atan2`, `Potenz`, `Exp`, `Log`, `Log2`, `Log10`, `Abs`, `Boden`, `Decke`, `Runde`, `Mische`/`Lerp`), Konstanten (`PI`, `TAU`, `E`), Grafik-Mathematik auf `D32`: `Vek2`, `Vek3`, `Vek4`, `Mat4` (Spaltenmatrix `[16]D32`), `Quat` — erfüllen `Addierbar`/`Subtrahierbar`/`Multiplizierbar`/`Gleich`; **rechtshändiges Koordinatensystem mit Tiefe `0..1`** (plus optionale linkshändige Perspektiv-Hilfe).
 - **`std/zufall.sss`:** Deterministischer PRNG `Zufall` (PCG64 / Xoshiro256++), `AusSaat(saat | N64)`, `NächsteN64`, `BereichG64`, `BereichD64`, `Mischen([]T)`.

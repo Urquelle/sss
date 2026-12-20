@@ -443,6 +443,8 @@ spf_ir_vtable_hinzufügen(BIS_speicher_t* speicher, SPF_ir_modul_t* modul, BIS_t
     if (vt == NULL) return NULL;
     vt->id = (g32)(bis_sf_anzahl(&modul->vtables) - 1);
     vt->name = name;
+    vt->typ = NULL;
+    vt->vertrag = NULL;
     bis_sf_init(&vt->methoden_ids);
     if (name.daten != NULL && name.größe > 0)
     {

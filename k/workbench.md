@@ -59,7 +59,7 @@ erfolg |= bank/Erstellen().
 
 | Event | Payload | Emitted |
 |---|---|---|
-| `ModulGeladen` | name as written, resolved path, the file with the `#lade`/`#import`, `art` | once per file |
+| `ModulGeladen` | name as written (with arguments `file.sss{NAME=64}`), resolved path, the file with the `#lade`/`#import`, `art` | once per file, with module parameters once per set of arguments |
 | `RoutineGeprüft` | name, file, line, duration | after the semantic analysis of a body; the duration leaves out routines checked inside it (generic instances) |
 | `RoutineErzeugt` | name, blocks, instructions, complexity, duration | per IR routine at the end of lowering, before optimisation |
 | `Durchlauf` | pass, routine, instructions before and after, duration | per optimisation pass and routine; `einbetten` works on the whole module and has an empty routine |

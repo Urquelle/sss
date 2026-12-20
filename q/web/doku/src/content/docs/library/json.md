@@ -52,8 +52,20 @@ exponent), `Zahl` (`D64`), `Zeichenkette` (`Textwirt`), `Feld` (`Liste[JsonWert]
 | `baum/Element(i)`, `baum/Glied(name)` | `Option[*JsonWert]` |
 
 The members of an object are kept in a hash table: their order is not the order of the input, and
-for a duplicate name the last value wins. Arrays and objects may be nested 128 levels deep
-(`JSON_TIEFE`).
+for a duplicate name the last value wins. Arrays and objects may be nested 128 levels deep. The limit is
+the [module parameter](../../language/compile-time/#module-parameters) `JSON_TIEFE`:
+
+```sss
+Json || #import "std/json.sss" { /JSON_TIEFE = 16 }.
+
+Ausführen || () -> G32
+{
+    baum; fehler; * |= Json/JsonLese(»[1, 2]«).
+    final baum/Freigeben().
+    wenn fehler/IstNio() { ergo 1. }
+    ergo 0.
+}
+```
 
 ## Writing
 

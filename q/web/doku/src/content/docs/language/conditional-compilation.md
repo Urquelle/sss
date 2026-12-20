@@ -103,7 +103,8 @@ Erstes || (feld | *[?N]G32) -> G32
 - A generic routine with such a condition is type-checked only per instantiation, not at its
   definition. An error in a branch shows up when something uses that branch. Other generic routines
   are checked at the definition as before.
-- `#lade` and `#import` are not allowed in such branches, and a constant (`||`) cannot depend on a
+- `#lade` and `#import` are not allowed in such branches (conditions on
+  [module parameters](../compile-time/#module-parameters) may select them), and a constant (`||`) cannot depend on a
   parameter.
 
 ## Order of resolution

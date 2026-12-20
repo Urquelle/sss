@@ -26,6 +26,7 @@ struct SPF_syntax_t
     // Übersetzungseinheit: Liste aller `#wenn` und Konstanten; geladene Dateien teilen sie sich
     struct SPF_auflösung_t* auflösung;
     w32 nachlesen;       // erneutes Einlesen: Entscheidungen übernehmen, nichts eintragen
+    w32 hat_parameter;   // die Datei hat schon ein `#parameter`
     w32 deklaration_als_anweisung; // die nächste Deklaration darf eine Konstante sein
     g32 in_bedingung;              // > 0 in der Bedingung von `#wenn`: `T | Vertrag` ist ein Operator
     BIS_text_t fremd_bibliothek;   // des `fremd`-Blocks, der gerade gelesen wird

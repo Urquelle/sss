@@ -955,7 +955,7 @@ senker_selbst_dahinter(SPF_senker_t* s, SYN_knoten_t* knoten)
         {
             continue;
         }
-        SPF_ir_vtable_t* vt = spf_ir_vtable_suchen(s->modul, senker_vtable_name(s->speicher, imp->ziel_typ, vertrag));
+        SPF_ir_vtable_t* vt = senker_vtable_suchen(s, imp->ziel_typ, vertrag, NULL);
         if (vt == NULL)
         {
             continue;

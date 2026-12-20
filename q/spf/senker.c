@@ -1264,11 +1264,52 @@ senker_vtable_name(BIS_speicher_t* speicher, SEM_datentyp_t* typ, SEM_datentyp_t
     return (BIS_text_t){ .daten = res, .größe = len, .länge = 0 };
 }
 
+// Derselbe benannte Typ? Gleich heißende Deklarationen aus zwei Modulen sind verschieden
+static w32
+senker_vtable_typ_gleich(const SEM_datentyp_t* a, const SEM_datentyp_t* b)
+{
+    if (a == b || a == NULL || b == NULL)
+    {
+        return a == b;
+    }
+    if (a->monomorph_name.größe > 0 || b->monomorph_name.größe > 0)
+    {
+        return bis_text_ist_gleich(a->monomorph_name, b->monomorph_name);
+    }
+    return a->deklaration == NULL || b->deklaration == NULL || a->deklaration == b->deklaration;
+}
+
+// Die Tabelle zu Typ und Vertrag oder NULL; `freier_name` (oder NULL) erhält dann den Namen für eine neue
+static SPF_ir_vtable_t*
+senker_vtable_suchen(SPF_senker_t* s, SEM_datentyp_t* typ, SEM_datentyp_t* vertrag, BIS_text_t* freier_name)
+{
+    BIS_text_t grundname = senker_vtable_name(s->speicher, typ, vertrag);
+    BIS_text_t name = grundname;
+    for (g32 nummer = 2;; ++nummer)
+    {
+        SPF_ir_vtable_t* vt = spf_ir_vtable_suchen(s->modul, name);
+        if (vt != NULL && senker_vtable_typ_gleich(vt->typ, typ) && senker_vtable_typ_gleich(vt->vertrag, vertrag))
+        {
+            return vt;
+        }
+        if (vt == NULL)
+        {
+            if (freier_name != NULL)
+            {
+                *freier_name = name;
+            }
+            return NULL;
+        }
+        char ende[16];
+        snprintf(ende, sizeof(ende), "~%d", (int)nummer);
+        name = sem_texte_verbinden(s->speicher, grundname, bis_text(ende));
+    }
+}
+
 static g32
 senker_dyn_fat_pointer_bauen(SPF_senker_t* s, g32 daten_zgr, SEM_datentyp_t* quell_basis_dt, SEM_datentyp_t* vertrag_dt)
 {
-    BIS_text_t vt_name = senker_vtable_name(s->speicher, quell_basis_dt, vertrag_dt);
-    SPF_ir_vtable_t* vt = spf_ir_vtable_suchen(s->modul, vt_name);
+    SPF_ir_vtable_t* vt = senker_vtable_suchen(s, quell_basis_dt, vertrag_dt, NULL);
     g32 vt_id = vt != NULL ? vt->id : 0;
 
     g32 fp_adr = senker_emit_alloka(s, 16);
@@ -7207,9 +7248,11 @@ senker_impls_und_generiks_registrieren(SPF_senker_t* s)
         if (imp->ist_generisch_vorlage || imp->verworfen || imp->vertrag_typ == NULL || imp->ziel_typ == NULL) continue;
         if (!imp->vertrag_typ->vertrag.ist_objektsicher) continue;
 
-        BIS_text_t vt_name = senker_vtable_name(s->speicher, imp->ziel_typ, imp->vertrag_typ);
-        if (spf_ir_vtable_suchen(s->modul, vt_name) != NULL) continue;
+        BIS_text_t vt_name = bis_text("");
+        if (senker_vtable_suchen(s, imp->ziel_typ, imp->vertrag_typ, &vt_name) != NULL) continue;
         SPF_ir_vtable_t* vt = spf_ir_vtable_hinzufügen(s->speicher, s->modul, vt_name);
+        vt->typ = imp->ziel_typ;
+        vt->vertrag = imp->vertrag_typ;
 
         g32 vm_anz = bis_feld_anzahl(imp->vertrag_typ->vertrag.methoden);
         for (g32 k = 0; k < vm_anz; ++k)

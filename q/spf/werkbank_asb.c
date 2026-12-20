@@ -454,6 +454,9 @@ wb_asb_kinder_sammeln(BIS_speicher_t* sp, SPF_werkbank_t* bank, const wb_asb_kno
                 case AST_KNOTEN_AUSDRUCK_TYP:
                     wb_asb_slot_einzel(sp, &aus, &a->typ.spezifizierung, WB_KONTEXT_SPEZIFIZIERUNG, false);
                     break;
+                case AST_KNOTEN_AUSDRUCK_IMPORT:
+                    wb_asb_slot_einzel(sp, &aus, &a->import.argumente, WB_KONTEXT_AUSDRUCK, true);
+                    break;
                 default:
                     break;
             }
@@ -582,6 +585,9 @@ wb_asb_kinder_sammeln(BIS_speicher_t* sp, SPF_werkbank_t* bank, const wb_asb_kno
                 case AST_KNOTEN_ANWEISUNG_SOLANGE:
                     wb_asb_slot_einzel(sp, &aus, &w->solange.bedingung, WB_KONTEXT_AUSDRUCK, false);
                     wb_asb_slot_einzel(sp, &aus, &w->solange.rumpf, WB_KONTEXT_ANWEISUNG_BLOCK, false);
+                    break;
+                case AST_KNOTEN_ANWEISUNG_IMPORT:
+                    wb_asb_slot_einzel(sp, &aus, &w->import.argumente, WB_KONTEXT_AUSDRUCK, true);
                     break;
                 case AST_KNOTEN_ANWEISUNG_BLOCK:
                     wb_asb_slot_liste(sp, &aus, &w->block.anweisungen, WB_KONTEXT_ANWEISUNG_BLOCK);

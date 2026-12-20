@@ -25,8 +25,11 @@ typedef enum SPF_modul_status_e
 typedef struct SPF_modul_t SPF_modul_t;
 struct SPF_modul_t
 {
-    BIS_text_t schlüssel;
+    BIS_text_t schlüssel; // Pfad, bei einer Ausprägung mit Argumenten dahinter `{Name=Wert;…}`
+    BIS_text_t pfad;
     BIS_text_t dateiname;
+    BIS_text_t parameterwerte; // alle Werte aus `#parameter`, auch die Standardwerte; sonst leer
+    SPF_modul_t* ersatz;       // eine andere Ausprägung hat dieselben Werte: sie gilt statt dieser
     SPF_modul_status_e status;
     struct SYN_asb_t* asb;
     struct SEM_zone_t* zone;
@@ -73,6 +76,8 @@ SPF_modul_t* spf_modul_importieren(
     struct SPF_schöpfer_t* schöpfer,
     struct SEM_t* aufrufer,
     BIS_text_t dateiname,
+    struct SYN_knoten_t* argumente, // `{ /Name = Wert }`, schon ausgewertet, oder NULL
     SPF_spanne_t spanne);
+w32 spf_modul_ausprägung_eintragen(struct SPF_schöpfer_t* schöpfer, struct SEM_t* semantik);
 
 #endif

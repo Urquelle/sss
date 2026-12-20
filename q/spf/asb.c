@@ -2137,6 +2137,9 @@ syn_knoten_klonen_intern(BIS_speicher_t* speicher, SYN_knoten_t* knoten, w32 id_
             z->ist_eingebettet = q->ist_eingebettet;
             z->marken = q->marken;
             z->ist_beliebig = q->ist_beliebig;
+            z->ist_parameter = q->ist_parameter;
+            z->parameter_gesetzt = q->parameter_gesetzt;
+            z->parameter_zuweisung = q->parameter_zuweisung;
             z->generik_parameter = syn_generik_parameter_klonen(speicher, q->generik_parameter, id_behalten);
             z->wobei_schranken = syn_wobei_schranken_klonen(speicher, q->wobei_schranken, id_behalten);
             z->ist_fremd = q->ist_fremd;

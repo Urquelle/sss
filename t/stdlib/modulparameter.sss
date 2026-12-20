@@ -1,0 +1,61 @@
+## Prüfprogramm (t/stdlib_prüfungen.c): Modulparameter (k/module-parameters.md, sss-by8.1)
+
+#lade "std/prüf.sss"
+
+Klein  || #import "modulparameter_modul.sss".
+Gleich || #import "modulparameter_modul.sss" { /KAPAZITÄT = 4 }.
+Groß   || #import "modulparameter_modul.sss"
+{
+    /KAPAZITÄT = EIGEN * 2;
+    /STUFE = /Laut;
+    /NAME = »B«;
+    /FAKTOR = -2;
+    /VERSATZ = #! Minus(100);
+    /GROSS = 340282366920938463463374607431768211455
+}.
+Flach || #import "std/json.sss" { /JSON_TIEFE = 3 }.
+
+EIGEN || 8.
+Minus || (n | G32) -> G32 { ergo 0 - n. }
+
+## Der Importeur darf Parameter lesen, auch in `#wenn` und Feldgrößen
+#wenn Groß/KAPAZITÄT == 16 ∧ Klein/KAPAZITÄT == 4 { GELESEN || wahr. } sonst { GELESEN || unwahr. }
+
+Ausführen || () -> G32
+{
+    PrüfeGleich(Klein/Art(); »klein«; »Art«).
+    PrüfeGleich(Groß/Art(); »groß«; »Art«).
+    PrüfeGleich(Klein/NAME; »Vorrat«; »NAME«).
+    PrüfeGleich(Groß/NAME; »B«; »NAME«).
+    PrüfeWahr(Klein/STUFE == /Still ∧ Groß/STUFE == /Laut; »STUFE«).
+    PrüfeWahr(Klein/FAKTOR == 1,5 ∧ Groß/FAKTOR == -2,0; »FAKTOR«).
+    PrüfeWahr(Klein/VERSATZ == -3 ∧ Groß/VERSATZ == -100; »VERSATZ«).
+    PrüfeWahr(Groß/GROSS == N128/MAX; »GROSS«).
+    PrüfeWahr(Klein/DOPPELT == 8 ∧ Groß/DOPPELT == 32; »Standardwert aus einem Parameter«).
+    PrüfeWahr(Klein/GELADEN == 7; »#lade nimmt den Standardwert«).
+    PrüfeWahr(Klein/Weiter/Tiefe() == 2 ∧ Groß/Weiter/Tiefe() == 17; »weitergereicht«).
+    PrüfeWahr(GELESEN; »Lesen von außen«).
+    feld | [Groß/KAPAZITÄT]N8.
+    PrüfeWahr(feld/länge == 16; »Feldgröße«).
+
+    ## Gleiche Werte sind dasselbe Modul, verschiedene haben eigene Variablen und Typen
+    PrüfeWahr(Klein/Zähle() == 1 ∧ Gleich/Zähle() == 2 ∧ Groß/Zähle() == 1; »globale Variablen«).
+    a | Klein/Vorrat = {}.
+    b | Gleich/Vorrat = a.
+    c | Groß/Vorrat = {}.
+    PrüfeWahr(b/Maß() == 4 ∧ c/Maß() == 16; »Methoden«).
+    PrüfeWahr(Klein/Selbsttest() == 4004 ∧ Groß/Selbsttest() == 16016; »Verträge im Modul«).
+    PrüfeWahr(Klein/Dynamisch(&a) == 4 ∧ Groß/Dynamisch(&c) == 16; »Verträge von außen«).
+    PrüfeGleich(Klein/Beschreibe(1); »wenig«; »abhängiges #wenn«).
+    PrüfeGleich(Groß/Beschreibe(1); »viel«; »abhängiges #wenn«).
+
+    baum; fehler; * |= Flach/JsonLese(»[[[1]]]«).
+    PrüfeWahr(fehler == /KeinFehler; »JSON bis zur Tiefe 3«).
+    baum/Freigeben().
+    zu_tief; fehler2; * |= Flach/JsonLese(»[[[[1]]]]«).
+    PrüfeWahr(fehler2 == /UngültigeGröße; »JSON über die Tiefe 3«).
+    zu_tief/Freigeben().
+
+    #ausgabe 1618
+    ergo 0.
+}

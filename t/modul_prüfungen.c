@@ -109,6 +109,8 @@ modul_prüfer_alle_prüfungen_ausführen(SPF_schöpfer_t* schöpfer, Modul_Prüf
     modul_prüfer_ausführen(schöpfer, prüfer, bis_text("Modul Fehler-Propagation und fehlende Datei"), modul_prüfer_fehler_propagation_und_fehlende_datei_prüfen, ausgabe);
     modul_prüfer_ausführen(schöpfer, prüfer, bis_text("Modul Generische Typen: Modul/Typ[T] (sss-p7o)"), modul_prüfer_generische_typen_aus_modulen_prüfen, ausgabe);
     modul_prüfer_ausführen(schöpfer, prüfer, bis_text("Modul Gleichnamige Typargumente (sss-1as)"), modul_prüfer_gleichnamige_typargumente_prüfen, ausgabe);
+    modul_prüfer_ausführen(schöpfer, prüfer, bis_text("Modul #parameter: gleiche Werte, gleiches Modul (sss-by8.1)"), modul_prüfer_parameter_ausprägungen_prüfen, ausgabe);
+    modul_prüfer_ausführen(schöpfer, prüfer, bis_text("Modul #parameter: Fehlermeldungen (sss-by8.1)"), modul_prüfer_parameter_fehler_prüfen, ausgabe);
 }
 
 Prüfung_Ergebnis
@@ -558,6 +560,156 @@ modul_prüfer_gleichnamige_typargumente_prüfen(SPF_schöpfer_t* schöpfer, Modu
         NULL);
     TEST_ANNAHME_GL_G32(0, bis_feld_anzahl(sem->diagnostik->meldungen),
         "Gleichnamige Typen aus #import und #lade dürfen sich keine Ausprägung teilen");
+
+    return prüfung_ergebnis_erfolg();
+}
+
+static SEM_symbol_t*
+qs_modul_symbol(SEM_t* sem, const char* name)
+{
+    return spf_sem_zone_symbol_suchen(sem->global, bis_text((char*)name), false);
+}
+
+Prüfung_Ergebnis
+modul_prüfer_parameter_ausprägungen_prüfen(SPF_schöpfer_t* schöpfer, Modul_Prüfer* prüfer)
+{
+    (void)prüfer;
+    QS_virtuelle_datei_t dateien[] = {
+        {
+            .pfad = "mp/m.sss",
+            .inhalt =
+                "#parameter (TIEFE | N64 = 4; AN | Bool = unwahr; DOPPELT | N64 = TIEFE * 2).\n"
+                "P || schablone { x | [TIEFE]G32. }\n",
+            .lese_anzahl = 0,
+        },
+        {
+            // Dieselbe Ausprägung aus einer anderen Datei
+            .pfad = "mp/zwei.sss",
+            .inhalt = "M || #import »m.sss« { /TIEFE = 8 }.\n",
+            .lese_anzahl = 0,
+        },
+    };
+
+    SPF_schöpfer_t lokal = qs_modul_schöpfer_neu(schöpfer->pspeicher, dateien, 2);
+    SEM_t* sem = qs_modul_analysieren(
+        &lokal,
+        "mp/haupt.sss",
+        "A || #import »m.sss«.\n"
+        "B || #import »m.sss« { /TIEFE = 8 }.\n"
+        "C || #import »m.sss« { /TIEFE = EIGEN }.\n"
+        "D || #import »m.sss« { /TIEFE = 4; /AN = unwahr }.\n"
+        "E1 || #import »m.sss« { /AN = wahr }.\n"
+        "Z || #import »zwei.sss«.\n"
+        "EIGEN || 2 * 4.\n"
+        "Ausführen || () -> G32\n"
+        "{\n"
+        "    a | A/P = {}. d | D/P = a.\n"
+        "    b | B/P = {}. c | C/P = b. z | Z/M/P = b.\n"
+        "    ergo 0.\n"
+        "}\n",
+        true,
+        NULL);
+    TEST_ANNAHME_GL_G32(0, bis_feld_anzahl(sem->diagnostik->meldungen), "Ausprägungen müssen fehlerfrei sein");
+
+    SEM_symbol_t* a = qs_modul_symbol(sem, "A");
+    SEM_symbol_t* b = qs_modul_symbol(sem, "B");
+    SEM_symbol_t* c = qs_modul_symbol(sem, "C");
+    SEM_symbol_t* d = qs_modul_symbol(sem, "D");
+    SEM_symbol_t* e = qs_modul_symbol(sem, "E1");
+    SEM_symbol_t* z = spf_sem_zone_symbol_suchen(qs_modul_symbol(sem, "Z")->zone, bis_text("M"), false);
+    TEST_ANNAHME(a->zone == d->zone, "Ausdrücklich gesetzte Standardwerte ergeben dasselbe Modul");
+    TEST_ANNAHME(b->zone == c->zone && b->zone == z->zone, "Gleiche Werte ergeben überall dasselbe Modul");
+    TEST_ANNAHME(a->zone != b->zone && a->zone != e->zone && b->zone != e->zone, "Andere Werte ergeben ein anderes Modul");
+    SEM_symbol_t* doppelt = spf_sem_zone_symbol_suchen(b->zone, bis_text("DOPPELT"), false);
+    TEST_ANNAHME(doppelt != NULL && doppelt->konst_ganz_wert == 16, "Standardwerte rechnen mit den gesetzten Parametern");
+    TEST_ANNAHME_GL_G32(0, (g32)bis_sf_anzahl(&lokal.module->import_stapel), "Import-Stapel muss balanciert enden");
+
+    // Verschiedene Ausprägungen haben verschiedene Typen
+    SPF_schöpfer_t lokal2 = qs_modul_schöpfer_neu(schöpfer->pspeicher, dateien, 2);
+    SEM_t* sem2 = qs_modul_analysieren(
+        &lokal2,
+        "mp/haupt2.sss",
+        "A || #import »m.sss«.\n"
+        "B || #import »m.sss« { /TIEFE = 8 }.\n"
+        "Ausführen || () -> G32 { a | A/P = {}. b | B/P = a. ergo 0. }\n",
+        true,
+        NULL);
+    TEST_ANNAHME_GL_G32(1, spf_diagnostik_hat_meldung(*sem2->diagnostik, SPF_FEHLER_KENNUNG_DATENTYPEN_INKOMPATIBEL),
+        "Typen zweier Ausprägungen dürfen nicht zueinander passen");
+
+    return prüfung_ergebnis_erfolg();
+}
+
+Prüfung_Ergebnis
+modul_prüfer_parameter_fehler_prüfen(SPF_schöpfer_t* schöpfer, Modul_Prüfer* prüfer)
+{
+    (void)prüfer;
+    QS_virtuelle_datei_t dateien[] = {
+        {
+            .pfad = "mf/m.sss",
+            .inhalt =
+                "Stufe || variante { Still. Laut. }\n"
+                "#parameter (TIEFE | N64 = 4; KLEIN | G8 = 0; STUFE | Stufe = /Still).\n",
+            .lese_anzahl = 0,
+        },
+        { .pfad = "mf/leer.sss", .inhalt = "X || 1.\n", .lese_anzahl = 0 },
+        {
+            .pfad = "mf/kaputt.sss",
+            .inhalt = "#parameter (AN | Bool = unwahr).\n#wenn AN { F || () -> G32 { ergo gibtsnicht. } }\n",
+            .lese_anzahl = 0,
+        },
+        {
+            .pfad = "mf/kreis.sss",
+            .inhalt = "#parameter (N | G32 = 1).\nK || #import »kreis.sss« { /N = 2 }.\n",
+            .lese_anzahl = 0,
+        },
+        { .pfad = "mf/laden.sss", .inhalt = "#lade »m.sss«\n#parameter (EIGEN | G32 = 1).\n", .lese_anzahl = 0 },
+    };
+
+    static const struct
+    {
+        const char* kopf;
+        g32 kennung;
+        const char* meldung;
+    } fälle[] = {
+        { "M || #import »m.sss« { /TIFE = 1 }.", SPF_FEHLER_KENNUNG_MODULPARAMETER, "unbekannter Parameter" },
+        { "M || #import »leer.sss« { /X = 2 }.", SPF_FEHLER_KENNUNG_MODULPARAMETER, "Konstante ist kein Parameter" },
+        { "M || #import »laden.sss« { /TIEFE = 2 }.", SPF_FEHLER_KENNUNG_MODULPARAMETER, "Parameter einer geladenen Datei" },
+        { "M || #import »m.sss« { 1 }.", SPF_FEHLER_KENNUNG_MODULPARAMETER, "Argument ohne Namen" },
+        { "M || #import »m.sss« { /TIEFE = 1; /TIEFE = 2 }.", SPF_FEHLER_KENNUNG_MODULPARAMETER, "doppeltes Argument" },
+        { "#lade »m.sss« { /TIEFE = 1 }", SPF_FEHLER_KENNUNG_MODULPARAMETER, "#lade mit Argumenten" },
+        { "M || #import »m.sss« { /TIEFE = »x« }.", SPF_FEHLER_KENNUNG_DATENTYPEN_INKOMPATIBEL, "falscher Typ" },
+        { "M || #import »m.sss« { /TIEFE = G32(1) }.", SPF_FEHLER_KENNUNG_DATENTYPEN_INKOMPATIBEL, "fester Typ passt nicht" },
+        { "M || #import »m.sss« { /KLEIN = 300 }.", SPF_FEHLER_KENNUNG_SPEICHER_SICHERHEIT, "Wert außerhalb des Bereichs" },
+        { "Stufe || variante { Still. Laut. }\nS || Stufe/Laut.\nM || #import »m.sss« { /STUFE = S }.",
+          SPF_FEHLER_KENNUNG_DATENTYPEN_INKOMPATIBEL, "gleichnamige Variante des Importeurs" },
+        { "g | N64 = 1.\nM || #import »m.sss« { /TIEFE = g }.", SPF_FEHLER_KENNUNG_BEDINGT_FEHLER, "Laufzeitwert" },
+        { "M || #import »m.sss« { /TIEFE = M/TIEFE }.", SPF_FEHLER_KENNUNG_BEDINGT_FEHLER, "Zyklus über das Modul" },
+        { "M || #import »kreis.sss«.", SPF_FEHLER_KENNUNG_ZIRKULÄRE_ABHÄNGIGKEIT, "Selbstimport mit anderen Werten" },
+        { "M || #import »kaputt.sss« { /AN = wahr }.", SPF_FEHLER_KENNUNG_MODULPARAMETER, "Hinweis auf die Ausprägung" },
+        { "#parameter (A | N64).", SPF_FEHLER_KENNUNG_MODULPARAMETER, "fehlender Standardwert" },
+        { "#parameter (A | typ = G32).", SPF_FEHLER_KENNUNG_MODULPARAMETER, "Typparameter" },
+        { "#parameter (A || 3).", SPF_FEHLER_KENNUNG_MODULPARAMETER, "falsche Form" },
+        { "#parameter (A | G32 = 1).\n#parameter (B | G32 = 1).", SPF_FEHLER_KENNUNG_MODULPARAMETER, "zweite Liste" },
+        { "#wenn wahr { #parameter (A | G32 = 1). }", SPF_FEHLER_KENNUNG_MODULPARAMETER, "Liste in #wenn" },
+        { "F || () { #parameter (A | G32 = 1). }", SPF_FEHLER_KENNUNG_MODULPARAMETER, "Liste in einer Routine" },
+        { "#parameter (A | G32 = 1; A | G32 = 2).", SPF_FEHLER_KENNUNG_BEZEICHNER_BEREITS_VORHANDEN, "doppelter Name" },
+        { "#parameter (A | G32 = B; B | G32 = A).", SPF_FEHLER_KENNUNG_BEDINGT_FEHLER, "Standardwerte im Kreis" },
+    };
+    for (g32 i = 0; i < (g32)(sizeof(fälle) / sizeof(fälle[0])); ++i)
+    {
+        SPF_schöpfer_t lokal = qs_modul_schöpfer_neu(schöpfer->pspeicher, dateien, 5);
+        char quelle[512];
+        snprintf(quelle, sizeof(quelle), "%s\nAusführen || () -> G32 { ergo 0. }\n", fälle[i].kopf);
+        SEM_t* sem = qs_modul_analysieren(&lokal, "mf/haupt.sss", quelle, true, NULL);
+        TEST_ANNAHME(spf_diagnostik_hat_meldung(*sem->diagnostik, fälle[i].kennung), (char*)fälle[i].meldung);
+    }
+
+    // Ohne Argumente bleibt der Zweig mit dem Fehler verworfen
+    SPF_schöpfer_t lokal = qs_modul_schöpfer_neu(schöpfer->pspeicher, dateien, 5);
+    SEM_t* gut = qs_modul_analysieren(
+        &lokal, "mf/haupt.sss", "M || #import »kaputt.sss«.\nAusführen || () -> G32 { ergo 0. }\n", true, NULL);
+    TEST_ANNAHME_GL_G32(0, bis_feld_anzahl(gut->diagnostik->meldungen), "Mit Standardwerten ist das Modul fehlerfrei");
 
     return prüfung_ergebnis_erfolg();
 }
