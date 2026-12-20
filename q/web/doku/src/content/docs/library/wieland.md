@@ -417,6 +417,34 @@ ui/DockLaden(»main«; saved/AlsText()).
 
 The runnable example `d/beispiel_wieland_planung.sss` demonstrates all seven components across five tabs, and `d/beispiel_wieland_galerie.sss` includes them on its »Planung« tab.
 
+## Code and text tools
+
+Stage 6 adds eight developer and text components (`code.sss`, `codeeditor.sss`, `diff.sss`, `konsole.sss`).
+
+```sss fragment
+ui/Codeblock(»snippet«; code; { /sprache = »sss«; /titel = »main.sss«; /zeilennummern = wahr }).
+ed_erg | CodeeditorErgebnis = ui/Codeeditor(»editor«; &source; { /sprache = »sss«; /höhe = /Punkt(280,0) }).
+diff_erg | DiffErgebnis = ui/DiffAnsicht(»diff«; old_src; new_src; { /modus = /Nebeneinander; /sprache = »sss« }).
+md_erg | MarkdownErgebnis = ui/MarkdownAnsicht(»doc«; markdown).
+json_erg | JsonAnsichtErgebnis = ui/JsonAnsicht(»json«; payload).
+term_erg | TerminalErgebnis = ui/TerminalAnsicht(»term«; &term_buf).
+log_erg | ProtokollKonsoleErgebnis = ui/ProtokollKonsole(»log«; &log_buf; { /zeitstempel = wahr }).
+hex_erg | HexErgebnis = ui/HexAnsicht(»hex«; bytes; /Etwas(&sel); { /bearbeitbar = wahr }).
+```
+
+| Component | What it is | Notes |
+|---|---|---|
+| `Codeblock` | Syntax-highlighted code box | Shared tokenizer (`SyntaxZerlegen`, OKLCH `SyntaxFarben`) for SSS, C/C++, JS/TS, Python, Rust, Go, Shell, SQL, JSON and plain text; header with language badge and copy button (check feedback), line numbers, line highlight range and optional scrolling (`max_höhe`) |
+| `Codeeditor` | Multi-line highlighted code editor | Built on `TextfeldZustand` primitives and the shared tokenizer; virtualized monospace grid, `Tab`/`Umschalt+Tab` indent via `TabFangen` (`Escape` releases Tab for focus), auto-indent after `{`/`[`/`(` or `:`, bracket matching, inline find (`Strg+F`, `F3`) and go-to-line (`Strg+G`), custom `Textmarke` highlights, `CodeeditorGeheZu`/`CodeeditorWähle`/`CodeeditorSuche` |
+| `DiffAnsicht` | Side-by-side or unified diff viewer | Free routines `DiffBerechnen` (Myers O(ND) with step budget) and `DiffWörter` (word-level spans); cached until texts change, collapses unchanged stretches into clickable fold rows, auto-switches to unified below 560 pt, hunk navigation (`DiffGeheZu`, `N`/`P`/`F7`) |
+| `MarkdownAnsicht` | Native CommonMark/GFM renderer | Headings `#`..`######`, paragraphs with **bold**, *italic* (sheared glyphs), ~~strikethrough~~, `inline code`, clickable `[links](url)` and bare URLs (`geklickter_link`), blockquotes, bullet/numbered/task lists, horizontal rules, GFM tables and fenced code blocks via `Codeblock` |
+| `JsonAnsicht` | Collapsible JSON tree viewer | Frame-arena RFC 8259 parser preserving key order; fold/unfold containers, row selection returning path (`items[1].id`) and decoded value, error line and column on invalid JSON |
+| `TerminalAnsicht` | ANSI terminal with command input | Backed by `TerminalPuffer` (ring buffer, `Schreibe`, `SchreibeZeile`, `SchreibeSgr`): 16/256/24-bit RGB SGR colors, `\r`/`\t`/`\b`, block glyphs `U+2580..U+2593`, selection copy (`Strg+C`), interrupt (`Strg+C` without selection), clear (`Strg+L`) and command history |
+| `ProtokollKonsole` | Filterable log console | Backed by `ProtokollPuffer` (ring buffer, 5 `ProtokollStufe` levels with counts); toolbar with level toggles, search filter, follow mode, copy and clear, incremental filter index, virtualized rows and keyboard/mouse selection |
+| `HexAnsicht` | Virtual hex & ASCII inspector | Adaptive columns (16/8/4 bytes per row), colored `HexBereich` highlights with tooltips, `HexGeheZu`, mouse/keyboard selection, copy (`Strg+C` hex, `Strg+Umschalt+C` ASCII) and optional direct nibble editing (`0-9`/`A-F`) |
+
+The runnable example `d/beispiel_wieland_code.sss` demonstrates all eight components across five tabs, and `d/beispiel_wieland_galerie.sss` includes them on its »Code« tab.
+
 ## The app shell
 
 `WielandAnwendung` connects the core with a `Fenster` and a `Grafikeinheit` and runs the whole loop. On Windows it

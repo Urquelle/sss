@@ -653,6 +653,38 @@ stdlib_prüfer_wieland_lecks_planung_prüfen(SPF_schöpfer_t* schöpfer, Stdlib_
 }
 
 Prüfung_Ergebnis
+stdlib_prüfer_wieland_code_prüfen(SPF_schöpfer_t* schöpfer, Stdlib_Prüfer* prüfer)
+{
+    (void)schöpfer;
+    (void)prüfer;
+    return qs_stdlib_programm_prüfen("t/stdlib/wieland_code.sss");
+}
+
+Prüfung_Ergebnis
+stdlib_prüfer_wieland_diff_md_prüfen(SPF_schöpfer_t* schöpfer, Stdlib_Prüfer* prüfer)
+{
+    (void)schöpfer;
+    (void)prüfer;
+    return qs_stdlib_programm_prüfen("t/stdlib/wieland_diff_md.sss");
+}
+
+Prüfung_Ergebnis
+stdlib_prüfer_wieland_konsole_prüfen(SPF_schöpfer_t* schöpfer, Stdlib_Prüfer* prüfer)
+{
+    (void)schöpfer;
+    (void)prüfer;
+    return qs_stdlib_programm_prüfen("t/stdlib/wieland_konsole.sss");
+}
+
+Prüfung_Ergebnis
+stdlib_prüfer_wieland_lecks_code_prüfen(SPF_schöpfer_t* schöpfer, Stdlib_Prüfer* prüfer)
+{
+    (void)schöpfer;
+    (void)prüfer;
+    return qs_stdlib_programm_prüfen("t/stdlib/wieland_lecks_code.sss");
+}
+
+Prüfung_Ergebnis
 stdlib_prüfer_wieland_anwendung_prüfen(SPF_schöpfer_t* schöpfer, Stdlib_Prüfer* prüfer)
 {
     (void)schöpfer;
@@ -822,6 +854,10 @@ stdlib_prüfer_alle_prüfungen_ausführen(SPF_schöpfer_t* schöpfer, Stdlib_Pr�
     stdlib_prüfer_prüfung_ausführen(schöpfer, prüfer, bis_text("std/wieland: Kurven-Editor und Zeitleisten-Editor"), stdlib_prüfer_wieland_kurve_prüfen, ausgabe);
     stdlib_prüfer_prüfung_ausführen(schöpfer, prüfer, bis_text("std/wieland: Knoten-Editor"), stdlib_prüfer_wieland_knoten_prüfen, ausgabe);
     stdlib_prüfer_prüfung_ausführen(schöpfer, prüfer, bis_text("std/wieland: Speicherlecks und stationäres Einzelbild der Docking- und Planungskomponenten"), stdlib_prüfer_wieland_lecks_planung_prüfen, ausgabe);
+    stdlib_prüfer_prüfung_ausführen(schöpfer, prüfer, bis_text("std/wieland: Codeblock, JSON-Ansicht und Code-Editor"), stdlib_prüfer_wieland_code_prüfen, ausgabe);
+    stdlib_prüfer_prüfung_ausführen(schöpfer, prüfer, bis_text("std/wieland: Diff-Ansicht und Markdown-Ansicht"), stdlib_prüfer_wieland_diff_md_prüfen, ausgabe);
+    stdlib_prüfer_prüfung_ausführen(schöpfer, prüfer, bis_text("std/wieland: Terminal-Ansicht, Log-Konsole und Hex-Ansicht"), stdlib_prüfer_wieland_konsole_prüfen, ausgabe);
+    stdlib_prüfer_prüfung_ausführen(schöpfer, prüfer, bis_text("std/wieland: Speicherlecks und stationäres Einzelbild der Code- und Text-Werkzeuge"), stdlib_prüfer_wieland_lecks_code_prüfen, ausgabe);
     stdlib_prüfer_prüfung_ausführen(schöpfer, prüfer, bis_text("std/grafik/hlsl: Shader nach HLSL, von D3DCompile angenommen"), stdlib_prüfer_hlsl_prüfen, ausgabe);
     stdlib_prüfer_prüfung_ausführen(schöpfer, prüfer, bis_text("std/grafik/hlsl: Diagnosen für nicht Übersetzbares"), stdlib_prüfer_hlsl_diagnosen_prüfen, ausgabe);
     stdlib_prüfer_prüfung_ausführen(schöpfer, prüfer, bis_text("std/grafik/d3d12: COM-Tabellen und Strukturen wie im Windows-SDK"), stdlib_prüfer_d3d12_layout_prüfen, ausgabe);

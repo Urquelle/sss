@@ -1,0 +1,87 @@
+## Prüfprogramm (t/stdlib_prüfungen.c): std/wieland, Ausbaustufe 6 — Speicherlecks & Stationärprüfung (sss-nlc.13)
+## Prüft alle 8 Komponenten der Ausbaustufe 6 unter dem Prüfwirt:
+## Codeblock, JsonAnsicht, Codeeditor, DiffAnsicht, MarkdownAnsicht, TerminalAnsicht, ProtokollKonsole und HexAnsicht.
+## Nach dem Anlaufen fordert ein stationäres Einzelbild nichts mehr an, und nach `Freigeben` ist alles zurück.
+
+#lade "std/wieland.sss"
+#lade "std/grafik/software.sss"
+
+CodeStand || schablone
+{
+    editor_text | Textwirt.
+    term | TerminalPuffer.
+    log | ProtokollPuffer.
+    hex_bytes | [16]N8.
+    hex_wahl | HexAuswahl.
+}
+
+Alles || (ui | *Wieland; s | *CodeStand)
+{
+    mit ui/Einzelbild(620,0; 900,0; 1,0; 0,016)
+    {
+        mit ui/Spalte({ /breite = /Füllen; /höhe = /Füllen; /abstand = 4,0 })
+        {
+            ui/Codeblock(»l_cb«; »ergo 0.«; { /sprache = »sss«; /titel = »a.sss«; /zeilennummern = wahr }).
+            ui/JsonAnsicht(»l_jv«; »{"a":1,"b":[true]}«).
+            ui/Codeeditor(»l_ed«; &s/editor_text; { /sprache = »sss«; /höhe = /Punkt(80,0) }).
+            ui/DiffAnsicht(»l_df«; »a\nb«; »a\nc«; { /höhe = /Punkt(90,0) }).
+            ui/MarkdownAnsicht(»l_md«; »# H\n**f** *k* `c` [L](https://x)«; { /kompakt = wahr }).
+            ui/TerminalAnsicht(»l_tm«; &s/term; { /höhe = /Punkt(80,0) }).
+            ui/ProtokollKonsole(»l_lg«; &s/log; { /höhe = /Punkt(100,0); /zeitstempel = wahr }).
+            ui/HexAnsicht(»l_hx«; s/hex_bytes; /Etwas(&s/hex_wahl); { /höhe = /Punkt(80,0) }).
+        }
+    }
+}
+
+LeckPrüfen || ()
+{
+    prüfwirt | Prüfwirt = Prüfwirt/Neu(umgebung/speicherwirt).
+    mit umgebung/speicherwirt = &prüfwirt
+    {
+        einheit | Softwaregrafikeinheit = Softwaregrafikeinheit/Neu().
+        satz; f |= Schriftsatz/Neu(&einheit).
+        annahme(f == /KeinFehler).
+        satz/seitengröße = 64.
+        ui; g |= Wieland/Neu().
+        annahme(g == /KeinFehler).
+        ui/SetzeSchriften(&satz).
+        ui/palette/SetzeReduzierteBewegung(wahr).
+
+        s | CodeStand = {}.
+        s/editor_text = Textwirt/Neu().
+        s/editor_text/AnhängenText(»x | G32 = 1.«).
+        s/term = TerminalPuffer/Neu(256; 8).
+        s/term/SchreibeSgr(»32«).
+        s/term/Schreibe(»ok«).
+        s/term/SchreibeSgr(»0«).
+        s/term/Schreibe(»\n«).
+        s/log = ProtokollPuffer/Neu(256; 8).
+        s/log/Anhängen(/Info; »bereit«; 1,0).
+        s/hex_bytes[0] = 65. s/hex_bytes[1] = 66.
+
+        ## Warmlauf (initiale Zustände & Glyphen-Atlas)
+        für 0..3 Alles(&ui; &s).
+
+        ## Stationäre Prüfung: weitere Einzelbilder fordern nichts mehr an
+        vorher | N64 = prüfwirt/gesamt_anforderungen.
+        für 0..3 Alles(&ui; &s).
+        jetzt | N64 = prüfwirt/gesamt_anforderungen.
+        annahme(jetzt == vorher).
+
+        s/editor_text/Freigeben().
+        s/term/Freigeben().
+        s/log/Freigeben().
+        ui/Freigeben().
+        satz/Freigeben().
+        einheit/Freigeben().
+    }
+    befund | Prüfergebnis = prüfwirt/Prüfen().
+    annahme(befund == /InOrdnung).
+}
+
+Ausführen || () -> G32
+{
+    LeckPrüfen().
+    #ausgabe 1618
+    ergo 0.
+}

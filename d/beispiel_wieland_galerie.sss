@@ -1,8 +1,8 @@
-## Beispielprogramm: std/wieland — die Galerie der Ausbaustufen 2 bis 5
+## Beispielprogramm: std/wieland — die Galerie der Ausbaustufen 2 bis 6
 ## Aufruf: e/sss d/beispiel_wieland_galerie.sss
 ## Nativ:  e/sss --backend x64 -o e/beispiel_wieland_galerie.exe d/beispiel_wieland_galerie.sss
 ##
-## Sieben Register zeigen alle Komponenten der Ausbaustufen 2 bis 5, jede mit dem Wert darunter, den sie gerade meldet:
+## Acht Register zeigen alle Komponenten der Ausbaustufen 2 bis 6, jede mit dem Wert darunter, den sie gerade meldet:
 ##   »Eingaben«  Textbereich, Zahlenfeld, Währungsfeld, Schlagwortfeld, Einmalcode
 ##   »Auswahl«   Kombifeld, Mehrfachauswahl, Datums-, Zeitraum-, Zeit-, Farb- und Emojiwähler
 ##   »Regler«    Drehregler, Fader, Bewertung, Kürzelrekorder, Ablagefläche (Dateien aufs Fenster ziehen)
@@ -12,6 +12,7 @@
 ##   »Daten«          Virtuelle Liste, Tabelle mit Gruppenzeile, Filterleiste über einem Datenraster, Baum, Baumtabelle,
 ##                    Pfadleiste und Dateidialog
 ##   »Planung«        Dockbereich, Kanban-Tafel, Wochen- und Monatskalender, Gantt, Kurven-Editor, Zeitleiste, Knoten-Editor
+##   »Code«           Codeblock, Code-Editor, Diff-Ansicht, Markdown-Ansicht, JSON-Ansicht, Terminal, Log-Konsole, Hex-Ansicht
 ## Über allem steht eine Menüleiste (F10 setzt die Tastatur darauf).
 ## Das Register »Einstellungen« wechselt zwischen Hell und Dunkel. Fenster gibt es unter Windows und unter Linux mit X11.
 
@@ -100,6 +101,13 @@ Galerie || schablone
     z_zeit | D32.
     k_ansicht | KnotenAnsicht.
     k_x1, k_y1, k_x2, k_y2 | D32.
+
+    ## Code (Ausbaustufe 6)
+    c_editor | Textwirt.
+    c_term | TerminalPuffer.
+    c_log | ProtokollPuffer.
+    c_hex | [32]N8.
+    c_hex_wahl | HexAuswahl.
 }
 
 ## So viele Personen hat das Datenraster der Galerie
@@ -189,6 +197,14 @@ impl Galerie
         g/z_clips[0] = { /anfang = 0,5; /ende = 2,5; /titel = »Audio«; /farbe = /Reihe3 }.
         g/k_ansicht = { /x = 10,0; /y = 10,0; /zoom = 1,0 }.
         g/k_x1 = 16,0. g/k_y1 = 20,0. g/k_x2 = 220,0. g/k_y2 = 30,0.
+        g/c_editor = Textwirt/Neu().
+        g/c_editor/AnhängenText(»Quadrat || (x | G32) -> G32\n{\n    ergo x * x.\n}\n«).
+        g/c_term = TerminalPuffer/Neu(4096; 64).
+        g/c_term/SchreibeSgr(»32«). g/c_term/Schreibe(»OK«). g/c_term/SchreibeSgr(»0«). g/c_term/SchreibeZeile(» — Terminal bereit«).
+        g/c_log = ProtokollPuffer/Neu(4096; 128).
+        g/c_log/Anhängen(/Info; »Galerie gestartet«; 0,5).
+        g/c_log/Anhängen(/Warnung; »Beispiel-Warnung«; 1,2).
+        für i | 0..32 { g/c_hex[N64(i)] = N8(65 + i). }
         ergo g.
     }
 
@@ -212,6 +228,9 @@ impl Galerie
         ego/ordner/Freigeben().
         ego/ziel/Freigeben().
         ego/daten_meldung/Freigeben().
+        ego/c_editor/Freigeben().
+        ego/c_term/Freigeben().
+        ego/c_log/Freigeben().
     }
 }
 
@@ -773,9 +792,27 @@ PlanungSeite || (ui | *Wieland; g | *Galerie)
     }
 }
 
+CodeSeite || (ui | *Wieland; g | *Galerie)
+{
+    mit ui/Spalte({ /breite = /Füllen; /abstand = 14,0 })
+    {
+        ui/Überschrift(»Codeblock & Code-Editor«; 3).
+        ui/Codeblock(»galerie_cb«; g/c_editor/AlsText(); { /sprache = »sss«; /titel = »quadrat.sss«; /zeilennummern = wahr }).
+        ui/Codeeditor(»galerie_ed«; &g/c_editor; { /sprache = »sss«; /höhe = /Punkt(150,0) }).
+        ui/Überschrift(»Diff-Ansicht, Markdown & JSON«; 3).
+        ui/DiffAnsicht(»galerie_diff«; »a | G32 = 1.\nb | G32 = 2.«; »a | G32 = 1.\nb | G32 = 42.«; { /sprache = »sss«; /höhe = /Punkt(140,0) }).
+        ui/MarkdownAnsicht(»galerie_md«; »**Wieland** rendert *kursiv*, `Code` und [Links](https://sss.dev).«; { /kompakt = wahr }).
+        ui/JsonAnsicht(»galerie_json«; »{"modul":"wieland","stufe":6,"ok":true}«).
+        ui/Überschrift(»Terminal, Log-Konsole & Hex-Ansicht«; 3).
+        ui/TerminalAnsicht(»galerie_term«; &g/c_term; { /höhe = /Punkt(150,0) }).
+        ui/ProtokollKonsole(»galerie_log«; &g/c_log; { /zeitstempel = wahr; /höhe = /Punkt(170,0) }).
+        ui/HexAnsicht(»galerie_hex«; g/c_hex; /Etwas(&g/c_hex_wahl); { /bearbeitbar = wahr; /höhe = /Punkt(130,0) }).
+    }
+}
+
 Bauen || (ui | *Wieland; g | *Galerie)
 {
-    seiten | [8]Text = { »Eingaben«; »Auswahl«; »Regler«; »Navigation«; »Einblendungen«; »Daten«; »Planung«; »Einstellungen« }.
+    seiten | [9]Text = { »Eingaben«; »Auswahl«; »Regler«; »Navigation«; »Einblendungen«; »Daten«; »Planung«; »Code«; »Einstellungen« }.
     mit ui/Spalte({ /breite = /Füllen; /höhe = /Füllen; /quer = /Dehnen })
     {
         mit l |= ui/Menüleiste(»hauptmenü«)
@@ -786,7 +823,7 @@ Bauen || (ui | *Wieland; g | *Galerie)
             }
             mit m |= l/Menü(»Ansicht«)
             {
-                für i | 0..8
+                für i | 0..9
                 {
                     wenn m/Eintrag(seiten[N64(i)]; { /angehakt = g/seite == G32(i) }) { g/seite = G32(i). }
                 }
@@ -809,7 +846,8 @@ Bauen || (ui | *Wieland; g | *Galerie)
                 wenn g/seite == 4 { EinblendungenSeite(ui; g). }
                 wenn g/seite == 5 { DatenSeite(ui; g). }
                 wenn g/seite == 6 { PlanungSeite(ui; g). }
-                wenn g/seite == 7 { EinstellungenSeite(ui; g). }
+                wenn g/seite == 7 { CodeSeite(ui; g). }
+                wenn g/seite == 8 { EinstellungenSeite(ui; g). }
             }
         }
     }

@@ -1,0 +1,1471 @@
+## Standardmodul: Wieland — Code-Editor (k/wieland.md 12, Ausbaustufe 6)
+##
+## Einbinden mit:  #lade "std/wieland/codeeditor.sss"   (kommt auch mit "std/wieland.sss")
+##
+## Ein mehrzeiliger, syntaxhervorgehobener Code-Editor auf den gemeinsamen Editier-Primitiven des Textfelds
+## (`TextfeldZustand`, `TextfeldErsetze`, `TextfeldWechsle`, `WortDavor`, `WortDanach`) und dem gemeinsamen
+## Tokenizer (`code.sss`). Er bearbeitet einen `Textwirt` des Programms auf einem Festbreiten-Gitter ohne
+## Zeilenumbruch; nur die sichtbaren Zeilen werden tokenisiert und gemalt.
+##
+##     quelltext | Textwirt = Textwirt/Neu().
+##     erg | CodeeditorErgebnis = ui/Codeeditor(»editor«; &quelltext; { /sprache = »sss«; /höhe = /Punkt(320,0) }).
+##
+## Tastatur: Pfeile, Umschalt, Strg+Links/Rechts (wortweise), Smart-Pos1/Ende, Strg+Pos1/Ende, BildAuf/Ab,
+## Tab/Umschalt+Tab (Einrücken/Ausrücken; Escape gibt Tab für den Fokuswechsel frei), automatische Einrückung
+## nach `{`/`[`/`(` bzw. `:` (Python), Strg+A/C/X/V, Strg+Z/Y, Strg+F (Suche + F3/Umschalt+F3), Strg+G (Gehe zu Zeile).
+
+#lade "code.sss"
+
+## ---------------------------------------------------------------------------
+## Typen
+## ---------------------------------------------------------------------------
+
+##* Eine farbig hinterlegte Byte-Spanne im Code-Editor (z. B. Suchtreffer, Regex-Gruppe, Diagnose)
+Textmarke || schablone
+{
+    von, bis | N64.
+    farbe    | Farbton.
+}
+
+##* Beschreibung eines Code-Editors
+CodeeditorStil || schablone
+{
+    ##* Standard: füllt die Breite
+    breite | Maß.
+    ##* Standard: 260 Punkte
+    höhe | Maß.
+    ##* Sprachname für Syntaxhervorhebung und Einrückung (z. B. »sss«, »c«, »py«, »json«)
+    sprache | Text.
+    platzhalter | Text.
+    ##* Schriftgröße in Punkten (0: 13)
+    schriftgröße | D32.
+    ##* Tabulatorbreite in Spalten (0: 4)
+    tab_breite | N32.
+    ##* Tab-Taste fügt `\t` statt Leerzeichen ein
+    mit_tabs | Bool.
+    ohne_zeilennummern | Bool.
+    schreibgeschützt | Bool.
+    ##* Höchstens so viele Bytes (0: unbegrenzt)
+    max_länge | N64.
+    ##* Zusätzliche Hervorhebungs-Spannen des Programms
+    marken | []Textmarke.
+}
+
+##* Rückmeldung des Code-Editors für das aktuelle Einzelbild
+CodeeditorErgebnis || schablone
+{
+    geändert      | Bool.
+    zeile         | N32.
+    spalte        | N32.
+    zeilen        | N32.
+    auswahl_länge | N64.
+}
+
+##* Persistenter Zustand eines Code-Editors (nutzt `TextfeldZustand` als Editier-Kern)
+CodeeditorZustand || schablone
+{
+    ed | TextfeldZustand.
+    sy, sx | D32.
+    wunsch_spalte | G32.
+    ##* Zieh-Einheit: 0 keine, 1 Zeichen, 2 Wort, 3 Zeile
+    ziehen | N32.
+    zieh_a, zieh_b | N64.
+    ##* Leiste oben: 0 keine, 1 Suche, 2 Gehe zu Zeile
+    leiste | N32.
+    suche | Textwirt.
+    gehe_zu | Textwirt.
+    leiste_fokus | Bool.
+    tab_frei | Bool.
+    ##* Programmatische Wünsche (GeheZu, Wähle, Suche)
+    wunsch_wahl, wunsch_gehe, wunsch_suche | Bool.
+    w_anker, w_cursor | N64.
+    w_zeile, w_spalte | N32.
+    letzter_cursor | N64.
+}
+
+CodeeditorFreigeben || (z | *CodeeditorZustand)
+{
+    TextfeldFreigeben(&z/ed).
+    z/suche/Freigeben().
+    z/gehe_zu/Freigeben().
+}
+
+## ---------------------------------------------------------------------------
+## Zeilenindex und Spaltenrechnung (Festbreite, UTF-8)
+## ---------------------------------------------------------------------------
+
+##* Zählt Zeilen und füllt `anfänge` (Länge `zeilen + 1`; `anfänge[zeilen] = text/länge + 1`)
+EdZeilenIndex || (ui | *Wieland; text | Text) -> (anfänge | []N64; zeilen | N32; max_spalten | N32)
+{
+    n | N64 = text/länge.
+    anzahl | N32 = 1.
+    für i | 0..n
+    {
+        wenn text/daten[i] == 10 { anzahl += 1. }
+    }
+    feld; * |= FeldAnfordern(N64; N64(anzahl) + 1; &ui/arena).
+    feld[0] = 0.
+    k | N64 = 1.
+    max_s | N32 = 0.
+    zeilen_len | N32 = 0.
+    für i | 0..n
+    {
+        b | N8 = text/daten[i].
+        wenn b == 10
+        {
+            wenn zeilen_len > max_s { max_s = zeilen_len. }
+            feld[k] = i + 1.
+            k += 1.
+            zeilen_len = 0.
+        }
+        sonst wenn b == 9 { zeilen_len += 4. }
+        sonst wenn ¬IstFolgebyte(b) { zeilen_len += 1. }
+    }
+    wenn zeilen_len > max_s { max_s = zeilen_len. }
+    feld[N64(anzahl)] = n + 1.
+    ergo feld; anzahl; max_s.
+}
+
+EdZeileEnde || (anfänge | []N64; zeile | N32) -> N64
+{
+    ergo anfänge[N64(zeile) + 1] - 1.
+}
+
+EdZeileVon || (anfänge | []N64; zeilen | N32; pos | N64) -> N32
+{
+    lo | N32 = 0.
+    hi | N32 = zeilen - 1.
+    solange lo < hi
+    {
+        mitte | N32 = (lo + hi + 1) : 2.
+        wenn anfänge[N64(mitte)] <= pos { lo = mitte. }
+        sonst { hi = mitte - 1. }
+    }
+    ergo lo.
+}
+
+## Spalte (0-basiert) von Byte `b` in der Zeile ab `a`
+EdSpalte || (s | Text; a | N64; b | N64; tab | N32) -> N32
+{
+    c | N32 = 0.
+    i | N64 = a.
+    solange i < b ∧ i < s/länge
+    {
+        ch | N8 = s/daten[i].
+        wenn ch == 9 { c = (c : tab + 1) * tab. }
+        sonst wenn ¬IstFolgebyte(ch) { c += 1. }
+        i += 1.
+    }
+    ergo c.
+}
+
+## Byte-Grenze in `[a, e)` am nächsten zur Spalte `ziel`
+EdByteAnSpalte || (s | Text; a | N64; e | N64; ziel | D32; tab | N32) -> N64
+{
+    c | N32 = 0.
+    i | N64 = a.
+    solange i < e
+    {
+        nc | N32 = c + 1.
+        wenn s/daten[i] == 9 { nc = (c : tab + 1) * tab. }
+        wenn ziel < D32(c + nc) * 0,5 { raus. }
+        c = nc.
+        i = ZeichenDanach(s; i).
+    }
+    ergo i.
+}
+
+EdErsterText || (s | Text; a | N64; e | N64) -> N64
+{
+    i | N64 = a.
+    solange i < e ∧ (s/daten[i] == 32 ∨ s/daten[i] == 9) { i += 1. }
+    ergo i.
+}
+
+## ---------------------------------------------------------------------------
+## Klammerpaare & Suche
+## ---------------------------------------------------------------------------
+
+EdKlammerPartner || (b | N8) -> (partner | N8; richtung | G32)
+{
+    wenn b == 40 { ergo 41; 1. }
+    wenn b == 91 { ergo 93; 1. }
+    wenn b == 123 { ergo 125; 1. }
+    wenn b == 41 { ergo 40; -1. }
+    wenn b == 93 { ergo 91; -1. }
+    wenn b == 125 { ergo 123; -1. }
+    ergo 0; 0.
+}
+
+EdFindeKlammer || (s | Text; stelle | N64) -> G64
+{
+    b | N8 = s/daten[stelle].
+    partner; dir |= EdKlammerPartner(b).
+    wenn dir == 0 { ergo -1. }
+    tiefe | G32 = 0.
+    i | G64 = G64(stelle).
+    solange i >= 0 ∧ i < G64(s/länge)
+    {
+        c | N8 = s/daten[N64(i)].
+        wenn c == b { tiefe += 1. }
+        sonst wenn c == partner
+        {
+            tiefe -= 1.
+            wenn tiefe == 0 { ergo i. }
+        }
+        i += G64(dir).
+    }
+    ergo -1.
+}
+
+EdKlammerPaar || (s | Text; cursor | N64) -> (a | G64; b | G64)
+{
+    für versuch | 0..2
+    {
+        st | G64 = G64(cursor) - 1.
+        wenn versuch == 1 { st = G64(cursor). }
+        wenn st < 0 ∨ st >= G64(s/länge) { weiter. }
+        *; dir |= EdKlammerPartner(s/daten[N64(st)]).
+        wenn dir == 0 { weiter. }
+        m | G64 = EdFindeKlammer(s; N64(st)).
+        wenn m >= 0 { ergo st; m. }
+    }
+    ergo -1; -1.
+}
+
+EdTrefferAn || (s | Text; stelle | N64; q | Text) -> Bool
+{
+    wenn q/länge == 0 ∨ stelle + q/länge > s/länge { ergo unwahr. }
+    für k | 0..q/länge
+    {
+        wenn AsciiKlein(s/daten[stelle + k]) != AsciiKlein(q/daten[k]) { ergo unwahr. }
+    }
+    ergo wahr.
+}
+
+## Sucht `q` ab `ab` in Richtung `dir` (+1 vorwärts, -1 rückwärts) mit Umlauf; -1 wenn kein Treffer
+EdSuche || (s | Text; q | Text; ab | N64; dir | G32) -> G64
+{
+    wenn q/länge == 0 ∨ q/länge > s/länge { ergo -1. }
+    letzte | N64 = s/länge - q/länge.
+    wenn dir > 0
+    {
+        start | N64 = ab.
+        wenn start > letzte { start = 0. }
+        für i | start..=letzte
+        {
+            wenn EdTrefferAn(s; i; q) { ergo G64(i). }
+        }
+        für i | 0..start
+        {
+            wenn EdTrefferAn(s; i; q) { ergo G64(i). }
+        }
+    }
+    sonst
+    {
+        start | G64 = G64(ab) - 1.
+        wenn start > G64(letzte) { start = G64(letzte). }
+        i | G64 = start.
+        solange i >= 0
+        {
+            wenn EdTrefferAn(s; N64(i); q) { ergo i. }
+            i -= 1.
+        }
+        i = G64(letzte).
+        solange i > start
+        {
+            wenn EdTrefferAn(s; N64(i); q) { ergo i. }
+            i -= 1.
+        }
+    }
+    ergo -1.
+}
+
+## ---------------------------------------------------------------------------
+## Maler des Code-Editors (nur sichtbare Zeilen)
+## ---------------------------------------------------------------------------
+
+CodeeditorInhalt || schablone
+{
+    satz | *Schriftsatz.
+    text | Text.
+    anfänge | []N64.
+    zeilen | N32.
+    erste, anzahl | N32.
+    in_block | Bool.
+    sprache | SyntaxSprache.
+    tab | N32.
+    cursor, anker | N64.
+    cursor_zeile, cursor_spalte | N32.
+    kl_zeile | [2]G32.
+    kl_spalte | [2]N32.
+    suche | Text.
+    marken | []Textmarke.
+    platzhalter | Text.
+    fokus, blinkt_an | Bool.
+    größe, lh, cw, randspalte, sy, sx, max_sy, max_sx, skalierung | D32.
+    farben | [SYNTAX_ANZAHL]Farbe.
+    marken_farben | [13]Farbe.
+    num_farbe, num_aktiv, band, auswahl, treffer_bg, treffer_rand, kl_bg, kl_rand, strich, gedämpft, linie, balken | Farbe.
+}
+
+EdFarbtonStelle || (t | Farbton) -> N64
+{
+    ergo weiche t
+    {
+        /Standard => 0.
+        /Akzent   => 1.
+        /Erfolg   => 2.
+        /Warnung  => 3.
+        /Gefahr   => 4.
+        /Hinweis  => 5.
+        /Reihe1   => 6.
+        /Reihe2   => 7.
+        /Reihe3   => 8.
+        /Reihe4   => 9.
+        /Reihe5   => 10.
+        /Reihe6   => 11.
+    }.
+}
+
+EdMarkenFarbe || (ui | *Wieland; ton | Farbton; dunkel | Bool) -> Farbe
+{
+    a | D32 = 0,24.
+    wenn dunkel { a = 0,34. }
+    ergo MitAlpha(ui/Farbe(FarbtonToken(ton)); a).
+}
+
+impl Maler für CodeeditorInhalt
+{
+    Male || (*ego; zeichner | *Zeichner; rechteck | Rechteck)
+    {
+        ts | Textstil = { /rolle = /Festbreite; /größe = ego/größe }.
+        gx | D32 = rechteck/x + ego/randspalte.
+        x0 | D32 = gx + 8,0 - ego/sx.
+        code_r | Rechteck = { /x = gx; /y = rechteck/y; /breite = Größte(rechteck/breite - ego/randspalte; 0,0); /höhe = rechteck/höhe }.
+        s0 | N64 = KleinerN(ego/cursor; ego/anker).
+        s1 | N64 = GrößerN(ego/cursor; ego/anker).
+        num_buf | [16]N8 = {}.
+
+        mit zeichner/Beschneide(rechteck)
+        {
+            ## Aktive Zeile hervorheben (über Randspalte und Code)
+            wenn ego/fokus ∧ s0 == s1 ∧ ego/cursor_zeile >= ego/erste ∧ ego/cursor_zeile < ego/erste + ego/anzahl
+            {
+                zy | D32 = rechteck/y + 6,0 + D32(ego/cursor_zeile) * ego/lh - ego/sy.
+                zeichner/RundRechteck({ /x = rechteck/x; /y = zy; /breite = rechteck/breite; /höhe = ego/lh }; 0,0; ego/band).
+            }
+
+            ## Zeilennummern
+            wenn ego/randspalte > 8,0
+            {
+                für k | 0..ego/anzahl
+                {
+                    zn | N32 = ego/erste + N32(k).
+                    zy | D32 = rechteck/y + 6,0 + D32(zn) * ego/lh - ego/sy.
+                    pos | N64 = 16.
+                    v | N32 = zn + 1.
+                    solange wahr
+                    {
+                        pos -= 1.
+                        num_buf[pos] = N8(48 + v % 10).
+                        v = v : 10.
+                        wenn v == 0 { raus. }
+                    }
+                    nt | Text = { /daten = num_buf/daten + pos; /länge = 16 - pos }.
+                    nw; * |= ego/satz/Maß(nt; &ts; ego/skalierung).
+                    nf | Farbe = ego/num_farbe.
+                    wenn ego/fokus ∧ zn == ego/cursor_zeile { nf = ego/num_aktiv. }
+                    zeichner/TextMittig(ego/satz; nt; {
+                        /x = gx - 10,0 - nw; /y = zy; /breite = nw + 2,0; /höhe = ego/lh
+                    }; &ts; nf).
+                }
+                wenn ego/sx > 0,5
+                {
+                    zeichner/RundRechteck({ /x = gx; /y = rechteck/y; /breite = 1,0; /höhe = rechteck/höhe }; 0,0; ego/linie).
+                }
+            }
+
+            mit zeichner/Beschneide(code_r)
+            {
+                in_block | Bool = ego/in_block.
+                für k | 0..ego/anzahl
+                {
+                    zn | N32 = ego/erste + N32(k).
+                    la | N64 = ego/anfänge[N64(zn)].
+                    le | N64 = EdZeileEnde(ego/anfänge; zn).
+                    zy | D32 = rechteck/y + 6,0 + D32(zn) * ego/lh - ego/sy.
+
+                    ## Auswahl
+                    wenn s1 > s0 ∧ s1 > la ∧ s0 <= le
+                    {
+                        a | N64 = GrößerN(s0; la).
+                        b | N64 = KleinerN(s1; le).
+                        xa | D32 = D32(EdSpalte(ego/text; la; a; ego/tab)) * ego/cw.
+                        xb | D32 = D32(EdSpalte(ego/text; la; b; ego/tab)) * ego/cw.
+                        wenn s1 > le { xb += ego/cw * 0,6. }
+                        zeichner/RundRechteck({ /x = x0 + xa; /y = zy; /breite = Größte(xb - xa; 2,0); /höhe = ego/lh };
+                                              2,0; ego/auswahl).
+                    }
+
+                    ## Benutzerdefinierte Textmarken
+                    für m | 0..ego/marken/länge
+                    {
+                        mk | Textmarke = ego/marken[m].
+                        wenn mk/bis <= la ∨ mk/von > le { weiter. }
+                        a | N64 = GrößerN(mk/von; la).
+                        b | N64 = KleinerN(mk/bis; le).
+                        xa | D32 = D32(EdSpalte(ego/text; la; a; ego/tab)) * ego/cw.
+                        xb | D32 = D32(EdSpalte(ego/text; la; b; ego/tab)) * ego/cw.
+                        f_idx | N64 = EdFarbtonStelle(mk/farbe).
+                        zeichner/RundRechteck({ /x = x0 + xa; /y = zy + 1,0; /breite = Größte(xb - xa; 2,0); /höhe = ego/lh - 2,0 };
+                                              2,0; ego/marken_farben[f_idx]).
+                    }
+
+                    ## Suchtreffer
+                    wenn ego/suche/länge > 0
+                    {
+                        i | N64 = la.
+                        solange i + ego/suche/länge <= le
+                        {
+                            wenn EdTrefferAn(ego/text; i; ego/suche)
+                            {
+                                xa | D32 = D32(EdSpalte(ego/text; la; i; ego/tab)) * ego/cw.
+                                xb | D32 = D32(EdSpalte(ego/text; la; i + ego/suche/länge; ego/tab)) * ego/cw.
+                                zeichner/RundRechteck({ /x = x0 + xa - 1,0; /y = zy + 1,0; /breite = xb - xa + 2,0; /höhe = ego/lh - 2,0 };
+                                                      3,0; ego/treffer_bg; 1,0; ego/treffer_rand).
+                                i += ego/suche/länge.
+                            }
+                            sonst { i += 1. }
+                        }
+                    }
+
+                    ## Klammerpaar
+                    für m | 0..2
+                    {
+                        wenn ego/kl_zeile[m] == G32(zn)
+                        {
+                            kx | D32 = x0 + D32(ego/kl_spalte[m]) * ego/cw.
+                            zeichner/RundRechteck({ /x = kx - 0,5; /y = zy + 2,0; /breite = ego/cw + 1,0; /höhe = ego/lh - 4,0 };
+                                                  3,0; ego/kl_bg; 1,0; ego/kl_rand).
+                        }
+                    }
+
+                    ## Syntaxhervorgehobene Zeile
+                    zeile_text | Text = ego/text/Teiltext(la; le).
+                    ZeichneCodezeile(zeichner; ego/satz; ego/sprache; zeile_text; &in_block;
+                                     x0; zy; ego/lh; ego/größe; ego/skalierung; ego/farben;
+                                     rechteck/x + rechteck/breite + ego/cw * 2,0; ego/tab).
+                }
+
+                ## Platzhalter bei leerem Text
+                wenn ego/text/länge == 0 ∧ ego/platzhalter/länge > 0
+                {
+                    zeichner/TextMittig(ego/satz; ego/platzhalter; {
+                        /x = x0; /y = rechteck/y + 6,0 - ego/sy; /breite = code_r/breite; /höhe = ego/lh
+                    }; &ts; ego/gedämpft).
+                }
+
+                ## Blinkender Cursor
+                wenn ego/fokus ∧ ego/blinkt_an ∧ ego/cursor_zeile >= ego/erste ∧ ego/cursor_zeile < ego/erste + ego/anzahl
+                {
+                    cy | D32 = rechteck/y + 6,0 + D32(ego/cursor_zeile) * ego/lh - ego/sy.
+                    cx | D32 = x0 + D32(ego/cursor_spalte) * ego/cw.
+                    zeichner/RundRechteck({ /x = cx - 0,75; /y = cy + 2,0; /breite = 1,5; /höhe = ego/lh - 4,0 };
+                                          0,75; ego/strich).
+                }
+            }
+
+            ## Schmale Blätterbalken
+            wenn ego/max_sy > 0,0
+            {
+                spur | D32 = rechteck/höhe - 6,0.
+                gesamt | D32 = rechteck/höhe + ego/max_sy.
+                daumen | D32 = Größte(24,0; spur * (rechteck/höhe : gesamt)).
+                dy | D32 = (ego/sy : ego/max_sy) * (spur - daumen).
+                zeichner/RundRechteck({ /x = rechteck/x + rechteck/breite - 7,0; /y = rechteck/y + 3,0 + dy;
+                                        /breite = 4,0; /höhe = daumen }; 2,0; ego/balken).
+            }
+            wenn ego/max_sx > 0,0
+            {
+                spur | D32 = code_r/breite - 16,0.
+                gesamt | D32 = code_r/breite + ego/max_sx.
+                daumen | D32 = Größte(24,0; spur * (code_r/breite : gesamt)).
+                dx | D32 = (ego/sx : ego/max_sx) * (spur - daumen).
+                zeichner/RundRechteck({ /x = gx + 3,0 + dx; /y = rechteck/y + rechteck/höhe - 7,0;
+                                        /breite = daumen; /höhe = 4,0 }; 2,0; ego/balken).
+            }
+        }
+    }
+}
+
+## ---------------------------------------------------------------------------
+## Einrückungs- und Bearbeitungshelfer
+## ---------------------------------------------------------------------------
+
+EdSprachEinzugArt || (sp | SyntaxSprache) -> N32
+{
+    ## 1 = geschweifte/eckige/runde Klammern, 2 = Doppelpunkt (Python), 0 = nur aktuelle Einrückung halten
+    wenn sp == /Sss ∨ sp == /C ∨ sp == /Js ∨ sp == /Rust ∨ sp == /Go ∨ sp == /Json { ergo 1. }
+    wenn sp == /Python { ergo 2. }
+    ergo 0.
+}
+
+impl Wieland
+{
+    ##* Springt im Code-Editor `beschriftung` zu `zeile` und `spalte` (1-basiert)
+    CodeeditorGeheZu || (*ego; beschriftung | Text; zeile | N32; spalte | N32 = 1)
+    {
+        id | Kennung = ego/Kennung(beschriftung).
+        z; neu |= ZustandNeu(ego; CodeeditorZustand; id; /Etwas(CodeeditorFreigeben)).
+        wenn neu
+        {
+            z/ed/rückgängig = Liste[Schnappschuss]/Neu(ego/Wirt()).
+            z/ed/wiederholen = Liste[Schnappschuss]/Neu(ego/Wirt()).
+            z/suche = Textwirt/Neu(ego/Wirt()).
+            z/gehe_zu = Textwirt/Neu(ego/Wirt()).
+            z/wunsch_spalte = -1.
+        }
+        z/wunsch_gehe = wahr.
+        z/w_zeile = zeile.
+        z/w_spalte = spalte.
+        ego/Animiert().
+    }
+
+    ##* Setzt die Byte-Auswahl im Code-Editor `beschriftung`
+    CodeeditorWähle || (*ego; beschriftung | Text; anker | N64; cursor | N64)
+    {
+        id | Kennung = ego/Kennung(beschriftung).
+        z; neu |= ZustandNeu(ego; CodeeditorZustand; id; /Etwas(CodeeditorFreigeben)).
+        wenn neu
+        {
+            z/ed/rückgängig = Liste[Schnappschuss]/Neu(ego/Wirt()).
+            z/ed/wiederholen = Liste[Schnappschuss]/Neu(ego/Wirt()).
+            z/suche = Textwirt/Neu(ego/Wirt()).
+            z/gehe_zu = Textwirt/Neu(ego/Wirt()).
+            z/wunsch_spalte = -1.
+        }
+        z/wunsch_wahl = wahr.
+        z/w_anker = anker.
+        z/w_cursor = cursor.
+        ego/Animiert().
+    }
+
+    ##* Öffnet die Suchleiste im Code-Editor `beschriftung` mit `suchtext` (leer: schließt sie)
+    CodeeditorSuche || (*ego; beschriftung | Text; suchtext | Text)
+    {
+        id | Kennung = ego/Kennung(beschriftung).
+        z; neu |= ZustandNeu(ego; CodeeditorZustand; id; /Etwas(CodeeditorFreigeben)).
+        wenn neu
+        {
+            z/ed/rückgängig = Liste[Schnappschuss]/Neu(ego/Wirt()).
+            z/ed/wiederholen = Liste[Schnappschuss]/Neu(ego/Wirt()).
+            z/suche = Textwirt/Neu(ego/Wirt()).
+            z/gehe_zu = Textwirt/Neu(ego/Wirt()).
+            z/wunsch_spalte = -1.
+        }
+        wenn suchtext/länge == 0 { z/leiste = 0. ergo. }
+        z/suche/Leeren().
+        z/suche/AnhängenText(suchtext).
+        z/leiste = 1.
+        z/leiste_fokus = wahr.
+        z/wunsch_suche = wahr.
+        ego/Animiert().
+    }
+
+    ## Rückt alle ausgewählten Zeilen (oder die Cursor-Zeile) ein oder aus
+    EdEinrücken || (*ego; z | *CodeeditorZustand; text | *Textwirt; anfänge | []N64; zeilen | N32;
+                    tab | N32; mit_tabs | Bool; ausrücken | Bool; max | N64) -> Bool
+    {
+        s | Text = text/AlsText().
+        s0 | N64 = KleinerN(z/ed/cursor; z/ed/anker).
+        s1 | N64 = GrößerN(z/ed/cursor; z/ed/anker).
+        l0 | N32 = EdZeileVon(anfänge; zeilen; s0).
+        l1 | N32 = EdZeileVon(anfänge; zeilen; s1).
+        wenn s1 > s0 ∧ l1 > l0 ∧ s1 == anfänge[N64(l1)] { l1 -= 1. }
+
+        ## Einfacher Fall: keine Auswahl und Einrücken -> Tab/Leerzeichen direkt an Cursor einfügen
+        wenn s0 == s1 ∧ ¬ausrücken
+        {
+            einf | Textwirt = Textwirt/Neu(&ego/arena).
+            wenn mit_tabs { einf/AnhängenText(»\t«). }
+            sonst
+            {
+                sp | N32 = EdSpalte(s; anfänge[N64(l0)]; s0; tab).
+                n_sp | N32 = tab - (sp % tab).
+                für 0..n_sp { einf/AnhängenText(» «). }
+            }
+            ergo ego/TextfeldErsetze(&z/ed; text; s0; s0; einf/AlsText(); 3; max).
+        }
+
+        a | N64 = anfänge[N64(l0)].
+        b | N64 = EdZeileEnde(anfänge; l1).
+        tw | Textwirt = Textwirt/Neu(&ego/arena).
+        geändert | Bool = unwahr.
+        für ln | l0..=l1
+        {
+            la | N64 = anfänge[N64(ln)].
+            le | N64 = EdZeileEnde(anfänge; ln).
+            i | N64 = la.
+            wenn ¬ausrücken
+            {
+                wenn le > la
+                {
+                    wenn mit_tabs { tw/AnhängenText(»\t«). }
+                    sonst { für 0..tab { tw/AnhängenText(» «). } }
+                    geändert = wahr.
+                }
+            }
+            sonst
+            {
+                wenn i < le ∧ s/daten[i] == 9 { i += 1. geändert = wahr. }
+                sonst
+                {
+                    entf | N32 = 0.
+                    solange i < le ∧ entf < tab ∧ s/daten[i] == 32 { i += 1. entf += 1. }
+                    wenn entf > 0 { geändert = wahr. }
+                }
+            }
+            tw/AnhängenText(s/Teiltext(i; le)).
+            wenn ln < l1 { tw/AnhängenText(»\n«). }
+        }
+        wenn ¬geändert { ergo unwahr. }
+        ok | Bool = ego/TextfeldErsetze(&z/ed; text; a; b; tw/AlsText(); 3; max).
+        wenn ok ∧ l1 > l0
+        {
+            z/ed/anker = a.
+            z/ed/cursor = a + tw/länge.
+        }
+        ergo ok.
+    }
+
+    ## Neue Zeile mit automatischer Einrückung
+    EdNeueZeile || (*ego; z | *CodeeditorZustand; text | *Textwirt; anfänge | []N64; zeilen | N32;
+                    tab | N32; mit_tabs | Bool; einzug_art | N32; max | N64) -> Bool
+    {
+        s | Text = text/AlsText().
+        s0 | N64 = KleinerN(z/ed/cursor; z/ed/anker).
+        s1 | N64 = GrößerN(z/ed/cursor; z/ed/anker).
+        ln | N32 = EdZeileVon(anfänge; zeilen; s0).
+        la | N64 = anfänge[N64(ln)].
+        le | N64 = EdZeileEnde(anfänge; ln).
+        ind_ende | N64 = KleinerN(EdErsterText(s; la; le); s0).
+        ## Zeichen direkt vor Cursor (ohne Leerzeichen)
+        k | N64 = s0.
+        solange k > la ∧ (s/daten[k - 1] == 32 ∨ s/daten[k - 1] == 9) { k -= 1. }
+        davor | N8 = 0.
+        wenn k > la { davor = s/daten[k - 1]. }
+        tiefer | Bool = (einzug_art == 1 ∧ (davor == 123 ∨ davor == 91 ∨ davor == 40)) ∨ (einzug_art == 2 ∧ davor == 58).
+        j | N64 = s1.
+        solange j < s/länge ∧ (s/daten[j] == 32 ∨ s/daten[j] == 9) { j += 1. }
+        danach | N8 = 0.
+        wenn j < s/länge { danach = s/daten[j]. }
+        spalten | Bool = einzug_art == 1 ∧ ((davor == 123 ∧ danach == 125) ∨ (davor == 91 ∧ danach == 93) ∨ (davor == 40 ∧ danach == 41)).
+
+        tw | Textwirt = Textwirt/Neu(&ego/arena).
+        tw/AnhängenText(»\n«).
+        tw/AnhängenText(s/Teiltext(la; ind_ende)).
+        wenn tiefer
+        {
+            wenn mit_tabs { tw/AnhängenText(»\t«). }
+            sonst { für 0..tab { tw/AnhängenText(» «). } }
+        }
+        cursor_versatz | N64 = tw/länge.
+        ersetz_bis | N64 = s1.
+        wenn spalten
+        {
+            tw/AnhängenText(»\n«).
+            tw/AnhängenText(s/Teiltext(la; ind_ende)).
+            ersetz_bis = j.
+        }
+        ok | Bool = ego/TextfeldErsetze(&z/ed; text; s0; ersetz_bis; tw/AlsText(); 3; max).
+        wenn ok
+        {
+            z/ed/cursor = s0 + cursor_versatz.
+            z/ed/anker = z/ed/cursor.
+        }
+        ergo ok.
+    }
+
+    ##* Mehrzeiliger, syntaxhervorgehobener Code-Editor auf den gemeinsamen Editier-Primitiven.
+    Codeeditor || (*ego; beschriftung | Text; text | *Textwirt; stil | CodeeditorStil = {}) -> CodeeditorErgebnis
+    {
+        t | *Farbtafel = ego/Maße().
+        id | Kennung = ego/Kennung(beschriftung).
+        lid | Kennung = ego/KennungAus(id; »zeilen«).
+        z; neu |= ZustandNeu(ego; CodeeditorZustand; id; /Etwas(CodeeditorFreigeben)).
+        wenn neu
+        {
+            z/ed/rückgängig = Liste[Schnappschuss]/Neu(ego/Wirt()).
+            z/ed/wiederholen = Liste[Schnappschuss]/Neu(ego/Wirt()).
+            z/suche = Textwirt/Neu(ego/Wirt()).
+            z/gehe_zu = Textwirt/Neu(ego/Wirt()).
+            z/wunsch_spalte = -1.
+        }
+
+        größe | D32 = stil/schriftgröße.
+        wenn größe <= 0,0 { größe = 13,0. }
+        lh | D32 = Boden(größe * 1,55 + 0,5).
+        tab | N32 = stil/tab_breite.
+        wenn tab == 0 { tab = 4. }
+        sk | *Schriftsatz = ego/Schriften().
+        ts | Textstil = { /rolle = /Festbreite; /größe = größe }.
+        cw; * |= sk/Maß(»0«; &ts; ego/skalierung).
+        wenn cw <= 0,0 { cw = größe * 0,6. }
+        sprache | SyntaxSprache = SyntaxSpracheAusName(stil/sprache).
+        einzug_art | N32 = EdSprachEinzugArt(sprache).
+
+        wenn z/ed/cursor > text/länge { z/ed/cursor = text/länge. }
+        wenn z/ed/anker > text/länge { z/ed/anker = text/länge. }
+
+        anfänge; zeilen; max_sp |= EdZeilenIndex(ego; text/AlsText()).
+        randspalte | D32 = 8,0.
+        wenn ¬stil/ohne_zeilennummern
+        {
+            ziffern | N32 = 2.
+            v | N32 = zeilen.
+            wenn v >= 10000 { ziffern = 5. }
+            sonst wenn v >= 1000 { ziffern = 4. }
+            sonst wenn v >= 100 { ziffern = 3. }
+            randspalte = D32(ziffern) * cw + 20,0.
+        }
+
+        br | Rechteck = {}.
+        hat_br | Bool = unwahr.
+        weiche ego/Vorbild(lid)
+        {
+            /Etwas(r) => { br = r. hat_br = r/breite > 0,0 ∧ r/höhe > 0,0. }
+            /Nichts => {}
+        }
+        sicht_h | D32 = 260,0.
+        wenn hat_br { sicht_h = br/höhe. }
+        code_b | D32 = 400,0.
+        wenn hat_br { code_b = Größte(br/breite - randspalte - 16,0; 40,0). }
+        inhalt_h | D32 = D32(zeilen) * lh + 12,0.
+        max_sy | D32 = Größte(inhalt_h - sicht_h; 0,0).
+        max_sx | D32 = Größte(D32(max_sp + 4) * cw - code_b; 0,0).
+
+        erg | CodeeditorErgebnis = {}.
+        zeige_cursor | Bool = unwahr.
+        zentrieren | Bool = unwahr.
+
+        ## Programmatische Wünsche ausführen
+        wenn z/wunsch_wahl
+        {
+            z/ed/anker = KleinerN(z/w_anker; text/länge).
+            z/ed/cursor = KleinerN(z/w_cursor; text/länge).
+            ego/FordereFokus(lid).
+            zeige_cursor = wahr.
+            zentrieren = wahr.
+            z/wunsch_spalte = -1.
+            z/wunsch_wahl = unwahr.
+        }
+        wenn z/wunsch_gehe
+        {
+            zn | N32 = 0.
+            wenn z/w_zeile > 1 { zn = z/w_zeile - 1. }
+            wenn zn >= zeilen { zn = zeilen - 1. }
+            sp | D32 = 0,0.
+            wenn z/w_spalte > 1 { sp = D32(z/w_spalte - 1). }
+            z/ed/cursor = EdByteAnSpalte(text/AlsText(); anfänge[N64(zn)]; EdZeileEnde(anfänge; zn); sp; tab).
+            z/ed/anker = z/ed/cursor.
+            ego/FordereFokus(lid).
+            zeige_cursor = wahr.
+            zentrieren = wahr.
+            z/wunsch_spalte = -1.
+            z/wunsch_gehe = unwahr.
+        }
+        wenn z/wunsch_suche
+        {
+            tr | G64 = EdSuche(text/AlsText(); z/suche/AlsText(); KleinerN(z/ed/cursor; z/ed/anker); 1).
+            wenn tr >= 0
+            {
+                z/ed/anker = N64(tr).
+                z/ed/cursor = N64(tr) + z/suche/länge.
+                zeige_cursor = wahr.
+                zentrieren = wahr.
+            }
+            z/wunsch_suche = unwahr.
+        }
+
+        ## Eingaben: Maus und Mausrad
+        i | Interaktion = ego/Interagiere(lid).
+        fokus | Bool = i/fokussiert.
+        wenn i/schwebt ∧ hat_br
+        {
+            wenn ego/MausX() < br/x + randspalte { ego/SetzeZeiger(/Standard). }
+            sonst { ego/SetzeZeiger(/Text). }
+        }
+        wenn i/schwebt ∧ (ego/eingabe/rad_y != 0,0 ∨ ego/eingabe/rad_x != 0,0)
+        {
+            wenn ego/eingabe/umschalt ∧ ego/eingabe/rad_y != 0,0
+            {
+                z/sx = Klemme(z/sx - ego/eingabe/rad_y * cw * 6,0; 0,0; max_sx).
+            }
+            sonst
+            {
+                wenn ego/eingabe/rad_y != 0,0 { z/sy = Klemme(z/sy - ego/eingabe/rad_y * lh * 3,0; 0,0; max_sy). }
+                wenn ego/eingabe/rad_x != 0,0 { z/sx = Klemme(z/sx - ego/eingabe/rad_x * cw * 6,0; 0,0; max_sx). }
+            }
+        }
+        druck | Bool = ego/eingabe/drücke_links > 0 ∧ ego/schwebt == lid ∧ hat_br.
+        wenn druck ∨ (z/ziehen > 0 ∧ ego/eingabe/halte_links ∧ hat_br)
+        {
+            s | Text = text/AlsText().
+            z_f | D32 = (ego/MausY() - br/y - 6,0 + z/sy) : lh.
+            zn | N32 = 0.
+            wenn z_f > 0,0 { zn = N32(Boden(z_f)). }
+            wenn zn >= zeilen { zn = zeilen - 1. }
+            in_rand | Bool = ego/MausX() < br/x + randspalte.
+            col_f | D32 = (ego/MausX() - (br/x + randspalte + 8,0 - z/sx)) : cw.
+            wenn col_f < 0,0 { col_f = 0,0. }
+            pos | N64 = EdByteAnSpalte(s; anfänge[N64(zn)]; EdZeileEnde(anfänge; zn); col_f; tab).
+            wenn druck
+            {
+                z/tab_frei = unwahr.
+                wenn in_rand
+                {
+                    z/ziehen = 3.
+                    z/zieh_a = anfänge[N64(zn)].
+                    z/zieh_b = KleinerN(anfänge[N64(zn) + 1]; text/länge).
+                    z/ed/anker = z/zieh_a.
+                    z/ed/cursor = z/zieh_b.
+                }
+                sonst
+                {
+                    z/ziehen = 1.
+                    z/ed/cursor = pos.
+                    wenn ¬ego/eingabe/umschalt { z/ed/anker = pos. }
+                }
+                z/ed/art = 0.
+                z/ed/änderung = ego/zeit.
+                z/wunsch_spalte = -1.
+            }
+            sonst wenn z/ziehen == 1
+            {
+                z/ed/cursor = pos.
+                z/ed/art = 0.
+                z/ed/änderung = ego/zeit.
+            }
+            sonst wenn z/ziehen == 3
+            {
+                la | N64 = anfänge[N64(zn)].
+                lb | N64 = KleinerN(anfänge[N64(zn) + 1]; text/länge).
+                wenn la < z/zieh_a { z/ed/anker = z/zieh_b. z/ed/cursor = la. }
+                sonst { z/ed/anker = z/zieh_a. z/ed/cursor = lb. }
+            }
+        }
+        wenn ¬ego/eingabe/halte_links { z/ziehen = 0. }
+        wenn i/doppelt ∧ hat_br
+        {
+            a; e |= WortGrenzen(text/AlsText(); z/ed/cursor).
+            z/ed/anker = a.
+            z/ed/cursor = e.
+            z/ed/art = 0.
+        }
+
+        ## Such-/Gehe-zu-Leiste öffnen (Strg+F / Strg+G)
+        suche_feld_id | Kennung = ego/KennungAus(id; »suche_feld«).
+        gehe_feld_id | Kennung = ego/KennungAus(id; »gehe_feld«).
+        in_editor_oder_leiste | Bool = fokus ∨ ego/HatFokus(suche_feld_id) ∨ ego/HatFokus(gehe_feld_id).
+        wenn in_editor_oder_leiste
+        {
+            wenn ego/NimmKürzel({ /taste = /F; /strg = wahr })
+            {
+                s0 | N64 = KleinerN(z/ed/cursor; z/ed/anker).
+                s1 | N64 = GrößerN(z/ed/cursor; z/ed/anker).
+                wenn s1 > s0 ∧ s1 - s0 < 80
+                {
+                    ausw | Text = text/AlsText()/Teiltext(s0; s1).
+                    einz | Bool = wahr.
+                    für k | 0..ausw/länge { wenn ausw/daten[k] == 10 { einz = unwahr. raus. } }
+                    wenn einz { z/suche/Leeren(). z/suche/AnhängenText(ausw). }
+                }
+                z/leiste = 1.
+                z/leiste_fokus = wahr.
+            }
+            sonst wenn ego/NimmKürzel({ /taste = /G; /strg = wahr })
+            {
+                z/gehe_zu/Leeren().
+                z/leiste = 2.
+                z/leiste_fokus = wahr.
+            }
+            sonst wenn ego/NimmKürzel({ /taste = /F3 })
+            {
+                wenn z/suche/länge > 0
+                {
+                    tr | G64 = EdSuche(text/AlsText(); z/suche/AlsText(); GrößerN(z/ed/cursor; z/ed/anker); 1).
+                    wenn tr >= 0 { z/ed/anker = N64(tr). z/ed/cursor = N64(tr) + z/suche/länge. zeige_cursor = wahr. zentrieren = wahr. }
+                }
+            }
+            sonst wenn ego/NimmKürzel({ /taste = /F3; /umschalt = wahr })
+            {
+                wenn z/suche/länge > 0
+                {
+                    tr | G64 = EdSuche(text/AlsText(); z/suche/AlsText(); KleinerN(z/ed/cursor; z/ed/anker); -1).
+                    wenn tr >= 0 { z/ed/anker = N64(tr). z/ed/cursor = N64(tr) + z/suche/länge. zeige_cursor = wahr. zentrieren = wahr. }
+                }
+            }
+        }
+
+        ## Einfügen aus Zwischenablage (wie Textfeld/Textbereich, aber mehrzeilig)
+        wenn z/ed/einfügen_erwartet
+        {
+            wenn ego/zeit - z/ed/einfügen_seit > D64(EINFÜGEN_WARTEZEIT) ∨ ¬fokus ∨ stil/schreibgeschützt
+            {
+                z/ed/einfügen_erwartet = unwahr.
+            }
+            sonst
+            {
+                zw | Text = ego/ZwischenablageInhalt().
+                wenn zw/länge > 0
+                {
+                    z/ed/einfügen_erwartet = unwahr.
+                    bereinigt | Textwirt = Textwirt/Neu(&ego/arena).
+                    für j | 0..zw/länge
+                    {
+                        b | N8 = zw/daten[j].
+                        wenn b == 13
+                        {
+                            wenn j + 1 >= zw/länge ∨ zw/daten[j + 1] != 10 { bereinigt/AnhängenText(»\n«). }
+                        }
+                        sonst { bereinigt/AnhängenText(zw/Teiltext(j; j + 1)). }
+                    }
+                    von | N64 = KleinerN(z/ed/cursor; z/ed/anker).
+                    bis | N64 = GrößerN(z/ed/cursor; z/ed/anker).
+                    wenn ego/TextfeldErsetze(&z/ed; text; von; bis; bereinigt/AlsText(); 3; stil/max_länge)
+                    {
+                        erg/geändert = wahr.
+                        zeige_cursor = wahr.
+                    }
+                }
+            }
+        }
+
+        ## Tastatur im Editor
+        wenn fokus
+        {
+            wenn ¬z/tab_frei ∧ ¬stil/schreibgeschützt { ego/TabFangen(lid). }
+            seite_zeilen | N32 = N32(Größte(Boden(sicht_h : lh) - 1,0; 1,0)).
+
+            für j | 0..ego/eingabe/tasten/länge
+            {
+                e | *Tastenereignis = &ego/eingabe/tasten[j].
+                taste | Taste = e/taste.
+                verbraucht | Bool = wahr.
+                s | Text = text/AlsText().
+                anfänge; zeilen; max_sp = EdZeilenIndex(ego; s).
+                von | N64 = KleinerN(z/ed/cursor; z/ed/anker).
+                bis | N64 = GrößerN(z/ed/cursor; z/ed/anker).
+                cz | N32 = EdZeileVon(anfänge; zeilen; z/ed/cursor).
+
+                weiche taste
+                {
+                    /Links =>
+                    {
+                        ziel | N64 = ZeichenDavor(s; z/ed/cursor).
+                        wenn e/strg { ziel = WortDavor(s; z/ed/cursor). }
+                        sonst wenn ¬e/umschalt ∧ von != bis { ziel = von. }
+                        z/ed/cursor = ziel.
+                        wenn ¬e/umschalt { z/ed/anker = ziel. }
+                        z/ed/art = 0. z/wunsch_spalte = -1. zeige_cursor = wahr.
+                    }
+                    /Rechts =>
+                    {
+                        ziel | N64 = ZeichenDanach(s; z/ed/cursor).
+                        wenn e/strg { ziel = WortDanach(s; z/ed/cursor). }
+                        sonst wenn ¬e/umschalt ∧ von != bis { ziel = bis. }
+                        z/ed/cursor = ziel.
+                        wenn ¬e/umschalt { z/ed/anker = ziel. }
+                        z/ed/art = 0. z/wunsch_spalte = -1. zeige_cursor = wahr.
+                    }
+                    /Hoch =>
+                    {
+                        wenn z/wunsch_spalte < 0 { z/wunsch_spalte = G32(EdSpalte(s; anfänge[N64(cz)]; z/ed/cursor; tab)). }
+                        wenn cz > 0
+                        {
+                            nz | N32 = cz - 1.
+                            z/ed/cursor = EdByteAnSpalte(s; anfänge[N64(nz)]; EdZeileEnde(anfänge; nz); D32(z/wunsch_spalte); tab).
+                        }
+                        sonst { z/ed/cursor = 0. }
+                        wenn ¬e/umschalt { z/ed/anker = z/ed/cursor. }
+                        z/ed/art = 0. zeige_cursor = wahr.
+                    }
+                    /Runter =>
+                    {
+                        wenn z/wunsch_spalte < 0 { z/wunsch_spalte = G32(EdSpalte(s; anfänge[N64(cz)]; z/ed/cursor; tab)). }
+                        wenn cz + 1 < zeilen
+                        {
+                            nz | N32 = cz + 1.
+                            z/ed/cursor = EdByteAnSpalte(s; anfänge[N64(nz)]; EdZeileEnde(anfänge; nz); D32(z/wunsch_spalte); tab).
+                        }
+                        sonst { z/ed/cursor = s/länge. }
+                        wenn ¬e/umschalt { z/ed/anker = z/ed/cursor. }
+                        z/ed/art = 0. zeige_cursor = wahr.
+                    }
+                    /BildAuf =>
+                    {
+                        wenn z/wunsch_spalte < 0 { z/wunsch_spalte = G32(EdSpalte(s; anfänge[N64(cz)]; z/ed/cursor; tab)). }
+                        nz | N32 = 0.
+                        wenn cz > seite_zeilen { nz = cz - seite_zeilen. }
+                        z/ed/cursor = EdByteAnSpalte(s; anfänge[N64(nz)]; EdZeileEnde(anfänge; nz); D32(z/wunsch_spalte); tab).
+                        wenn ¬e/umschalt { z/ed/anker = z/ed/cursor. }
+                        z/ed/art = 0. zeige_cursor = wahr.
+                    }
+                    /BildAb =>
+                    {
+                        wenn z/wunsch_spalte < 0 { z/wunsch_spalte = G32(EdSpalte(s; anfänge[N64(cz)]; z/ed/cursor; tab)). }
+                        nz | N32 = cz + seite_zeilen.
+                        wenn nz >= zeilen { nz = zeilen - 1. }
+                        z/ed/cursor = EdByteAnSpalte(s; anfänge[N64(nz)]; EdZeileEnde(anfänge; nz); D32(z/wunsch_spalte); tab).
+                        wenn ¬e/umschalt { z/ed/anker = z/ed/cursor. }
+                        z/ed/art = 0. zeige_cursor = wahr.
+                    }
+                    /Pos1 =>
+                    {
+                        ziel | N64 = 0.
+                        wenn ¬e/strg
+                        {
+                            la | N64 = anfänge[N64(cz)].
+                            erster | N64 = EdErsterText(s; la; EdZeileEnde(anfänge; cz)).
+                            wenn z/ed/cursor == erster { ziel = la. } sonst { ziel = erster. }
+                        }
+                        z/ed/cursor = ziel.
+                        wenn ¬e/umschalt { z/ed/anker = ziel. }
+                        z/ed/art = 0. z/wunsch_spalte = -1. zeige_cursor = wahr.
+                    }
+                    /Ende =>
+                    {
+                        ziel | N64 = s/länge.
+                        wenn ¬e/strg { ziel = EdZeileEnde(anfänge; cz). }
+                        z/ed/cursor = ziel.
+                        wenn ¬e/umschalt { z/ed/anker = ziel. }
+                        z/ed/art = 0. z/wunsch_spalte = -1. zeige_cursor = wahr.
+                    }
+                    /Tabulator =>
+                    {
+                        wenn ¬stil/schreibgeschützt ∧ ¬e/strg ∧ ¬z/tab_frei
+                        {
+                            wenn ego/EdEinrücken(z; text; anfänge; zeilen; tab; stil/mit_tabs; e/umschalt; stil/max_länge)
+                            {
+                                erg/geändert = wahr.
+                                zeige_cursor = wahr.
+                            }
+                            z/wunsch_spalte = -1.
+                        }
+                        sonst { verbraucht = unwahr. }
+                    }
+                    /Eingabe =>
+                    {
+                        wenn ¬stil/schreibgeschützt
+                        {
+                            wenn ego/EdNeueZeile(z; text; anfänge; zeilen; tab; stil/mit_tabs; einzug_art; stil/max_länge)
+                            {
+                                erg/geändert = wahr.
+                                zeige_cursor = wahr.
+                            }
+                            z/wunsch_spalte = -1.
+                        }
+                    }
+                    /Rücktaste =>
+                    {
+                        wenn ¬stil/schreibgeschützt
+                        {
+                            a | N64 = von.
+                            wenn von == bis
+                            {
+                                a = ZeichenDavor(s; von).
+                                wenn e/strg { a = WortDavor(s; von). }
+                            }
+                            wenn ego/TextfeldErsetze(&z/ed; text; a; bis; »«; 2; 0) { erg/geändert = wahr. zeige_cursor = wahr. }
+                            z/wunsch_spalte = -1.
+                        }
+                    }
+                    /Entfernen =>
+                    {
+                        wenn ¬stil/schreibgeschützt
+                        {
+                            b | N64 = bis.
+                            wenn von == bis
+                            {
+                                b = ZeichenDanach(s; bis).
+                                wenn e/strg { b = WortDanach(s; bis). }
+                            }
+                            wenn ego/TextfeldErsetze(&z/ed; text; von; b; »«; 2; 0) { erg/geändert = wahr. zeige_cursor = wahr. }
+                            z/wunsch_spalte = -1.
+                        }
+                    }
+                    /Escape =>
+                    {
+                        wenn z/leiste != 0 { z/leiste = 0. }
+                        sonst wenn von != bis { z/ed/anker = z/ed/cursor. }
+                        sonst { z/tab_frei = wahr. }
+                    }
+                    /A =>
+                    {
+                        wenn e/strg { z/ed/anker = 0. z/ed/cursor = s/länge. z/ed/art = 0. }
+                        sonst { verbraucht = unwahr. }
+                    }
+                    /C =>
+                    {
+                        wenn e/strg
+                        {
+                            wenn von != bis { ego/SchreibeZwischenablage(s/Teiltext(von; bis)). }
+                        }
+                        sonst { verbraucht = unwahr. }
+                    }
+                    /X =>
+                    {
+                        wenn e/strg
+                        {
+                            wenn von != bis
+                            {
+                                ego/SchreibeZwischenablage(ego/KopiereText(s/Teiltext(von; bis))).
+                                wenn ¬stil/schreibgeschützt ∧ ego/TextfeldErsetze(&z/ed; text; von; bis; »«; 3; 0)
+                                {
+                                    erg/geändert = wahr.
+                                    zeige_cursor = wahr.
+                                }
+                            }
+                        }
+                        sonst { verbraucht = unwahr. }
+                    }
+                    /V =>
+                    {
+                        wenn e/strg ∧ ¬stil/schreibgeschützt
+                        {
+                            ego/FordereZwischenablage().
+                            z/ed/einfügen_erwartet = wahr.
+                            z/ed/einfügen_seit = ego/zeit.
+                        }
+                        sonst { verbraucht = unwahr. }
+                    }
+                    /Z =>
+                    {
+                        wenn e/strg ∧ ¬stil/schreibgeschützt
+                        {
+                            wenn e/umschalt
+                            {
+                                wenn ego/TextfeldWechsle(&z/ed; text; &z/ed/wiederholen; &z/ed/rückgängig) { erg/geändert = wahr. zeige_cursor = wahr. }
+                            }
+                            sonst
+                            {
+                                wenn ego/TextfeldWechsle(&z/ed; text; &z/ed/rückgängig; &z/ed/wiederholen) { erg/geändert = wahr. zeige_cursor = wahr. }
+                            }
+                        }
+                        sonst { verbraucht = unwahr. }
+                    }
+                    /Y =>
+                    {
+                        wenn e/strg ∧ ¬stil/schreibgeschützt
+                        {
+                            wenn ego/TextfeldWechsle(&z/ed; text; &z/ed/wiederholen; &z/ed/rückgängig) { erg/geändert = wahr. zeige_cursor = wahr. }
+                        }
+                        sonst { verbraucht = unwahr. }
+                    }
+                    sonst => { verbraucht = unwahr. }
+                }
+                wenn verbraucht
+                {
+                    e/taste = /Unbekannt.
+                    z/ed/änderung = ego/zeit.
+                    wenn taste != /Escape { z/tab_frei = unwahr. }
+                }
+            }
+
+            ## Getippte Zeichen (inkl. automatisches Ausrücken bei `}` auf leerer Zeile)
+            wenn ¬stil/schreibgeschützt ∧ ego/eingabe/zeichen/länge > 0
+            {
+                eing | Textwirt = Textwirt/Neu(&ego/arena).
+                für j | 0..ego/eingabe/zeichen/länge
+                {
+                    c | Zeichen = ego/eingabe/zeichen[j].
+                    wenn c >= 32 ∧ c != 127 { eing/AnhängenZeichen(c). }
+                }
+                wenn eing/länge > 0
+                {
+                    z/tab_frei = unwahr.
+                    s | Text = text/AlsText().
+                    von | N64 = KleinerN(z/ed/cursor; z/ed/anker).
+                    bis | N64 = GrößerN(z/ed/cursor; z/ed/anker).
+                    erledigt | Bool = unwahr.
+                    wenn einzug_art == 1 ∧ eing/länge == 1 ∧ eing/AlsText()/daten[0] == 125 ∧ von == bis
+                    {
+                        anfänge; zeilen; max_sp = EdZeilenIndex(ego; s).
+                        ln | N32 = EdZeileVon(anfänge; zeilen; von).
+                        la | N64 = anfänge[N64(ln)].
+                        wenn EdErsterText(s; la; EdZeileEnde(anfänge; ln)) == von ∧ von > la
+                        {
+                            p | N64 = von.
+                            wenn s/daten[p - 1] == 9 { p -= 1. }
+                            sonst
+                            {
+                                entf | N32 = 0.
+                                solange p > la ∧ entf < tab ∧ s/daten[p - 1] == 32 { p -= 1. entf += 1. }
+                            }
+                            wenn ego/TextfeldErsetze(&z/ed; text; p; von; »}«; 1; stil/max_länge)
+                            {
+                                erg/geändert = wahr.
+                                zeige_cursor = wahr.
+                            }
+                            erledigt = wahr.
+                        }
+                    }
+                    wenn ¬erledigt
+                    {
+                        art | N32 = 1.
+                        wenn bis > von { art = 3. }
+                        wenn ego/TextfeldErsetze(&z/ed; text; von; bis; eing/AlsText(); art; stil/max_länge)
+                        {
+                            erg/geändert = wahr.
+                            zeige_cursor = wahr.
+                        }
+                    }
+                    z/wunsch_spalte = -1.
+                }
+            }
+        }
+        sonst
+        {
+            z/tab_frei = unwahr.
+        }
+
+        ## Index nach allen Änderungen aktualisieren
+        s_end | Text = text/AlsText().
+        anfänge; zeilen; max_sp = EdZeilenIndex(ego; s_end).
+        wenn z/ed/cursor > s_end/länge { z/ed/cursor = s_end/länge. }
+        wenn z/ed/anker > s_end/länge { z/ed/anker = s_end/länge. }
+        cz | N32 = EdZeileVon(anfänge; zeilen; z/ed/cursor).
+        cs | N32 = EdSpalte(s_end; anfänge[N64(cz)]; z/ed/cursor; tab).
+
+        inhalt_h = D32(zeilen) * lh + 12,0.
+        max_sy = Größte(inhalt_h - sicht_h; 0,0).
+        max_sx = Größte(D32(max_sp + 4) * cw - code_b; 0,0).
+
+        ## Cursor sichtbar halten
+        wenn zeige_cursor ∨ z/letzter_cursor != z/ed/cursor
+        {
+            cy | D32 = D32(cz) * lh.
+            wenn zentrieren
+            {
+                z/sy = cy - sicht_h * 0,5 + lh * 0,5.
+            }
+            sonst
+            {
+                wenn cy < z/sy { z/sy = cy. }
+                wenn cy + lh + 12,0 > z/sy + sicht_h { z/sy = cy + lh + 12,0 - sicht_h. }
+            }
+            cx | D32 = D32(cs) * cw.
+            wenn cx < z/sx { z/sx = cx. }
+            wenn cx + cw * 2,0 > z/sx + code_b { z/sx = cx + cw * 2,0 - code_b. }
+        }
+        z/sy = Klemme(z/sy; 0,0; max_sy).
+        z/sx = Klemme(z/sx; 0,0; max_sx).
+        z/letzter_cursor = z/ed/cursor.
+
+        ## Sichtbare Zeilen bestimmen
+        erste | N32 = 0.
+        wenn z/sy > 6,0 { erste = N32(Boden((z/sy - 6,0) : lh)). }
+        wenn erste >= zeilen { erste = zeilen - 1. }
+        sicht_anzahl | N32 = N32(Boden((sicht_h + lh * 2,0) : lh)) + 2.
+        wenn erste + sicht_anzahl > zeilen { sicht_anzahl = zeilen - erste. }
+
+        ## Blockkommentar-Zustand vor der ersten sichtbaren Zeile
+        in_block | Bool = unwahr.
+        wenn SyntaxHatBlockkommentar(sprache)
+        {
+            für k | 0..N64(erste)
+            {
+                la | N64 = anfänge[k].
+                le | N64 = EdZeileEnde(anfänge; N32(k)).
+                in_block = SyntaxBlockStand(sprache; s_end/Teiltext(la; le); in_block).
+            }
+        }
+
+        ## Klammerpaar
+        kl_a; kl_b |= EdKlammerPaar(s_end; z/ed/cursor).
+        kl_zeile | [2]G32 = { -1; -1 }.
+        kl_spalte | [2]N32 = {}.
+        wenn kl_a >= 0 ∧ kl_b >= 0
+        {
+            z0 | N32 = EdZeileVon(anfänge; zeilen; N64(kl_a)).
+            z1 | N32 = EdZeileVon(anfänge; zeilen; N64(kl_b)).
+            kl_zeile[0] = G32(z0).
+            kl_spalte[0] = EdSpalte(s_end; anfänge[N64(z0)]; N64(kl_a); tab).
+            kl_zeile[1] = G32(z1).
+            kl_spalte[1] = EdSpalte(s_end; anfänge[N64(z1)]; N64(kl_b); tab).
+        }
+
+        ## Blinken
+        phase | D32 = D32(ego/zeit - z/ed/änderung).
+        wenn phase < 0,0 { phase = 0,0. }
+        phase = phase - Boden(phase : 1,06) * 1,06.
+        an | Bool = phase < 0,53.
+        wenn fokus
+        {
+            wenn an { ego/WeckeNach(0,53 - phase). } sonst { ego/WeckeNach(1,06 - phase). }
+        }
+
+        ## Aufbau: Rahmen + optionale Such-/Gehe-zu-Leiste + Editor-Fläche
+        dunkel | Bool = ego/palette/modus == /Dunkel.
+        rand | Farbe = ego/Farbe(/Rahmen).
+        rb | D32 = 1,0.
+        wenn fokus { rand = ego/Farbe(/Fokusring). rb = 2,0. }
+        außen | Kastenstil = {
+            /art = /Spalte; /breite = stil/breite; /höhe = stil/höhe; /beschneiden = wahr;
+            /dekor = {
+                /füllung = CodeFläche(ego); /rand_farbe = rand; /rand_breite = rb; /radius = t/radius_steuerung
+            }
+        }.
+        wenn MaßArt(außen/breite) == 0 { außen/breite = /Füllen. }
+        wenn MaßArt(außen/höhe) == 0 { außen/höhe = /Punkt(260,0). }
+
+        mit ego/Kasten(außen)
+        {
+            ## Inline-Leiste für Suche (1) oder Gehe zu Zeile (2)
+            wenn z/leiste != 0
+            {
+                mit ego/Kasten({
+                    /art = /Zeile; /quer = /Mitte; /breite = /Füllen; /innen = { /anfang = 8,0; /ende = 8,0; /oben = 4,0; /unten = 4,0 };
+                    /abstand = 6,0; /dekor = { /füllung = ego/Farbe(/Fläche) }
+                })
+                {
+                    mit ego/Kennungsbereich(beschriftung)
+                    {
+                        wenn z/leiste == 1
+                        {
+                            wenn z/leiste_fokus { ego/FordereFokus(suche_feld_id). z/leiste_fokus = unwahr. }
+                            sf_erg | TextfeldErgebnis = ego/Textfeld(»suche_feld«; &z/suche; {
+                                /größe = /Klein; /breite = /Punkt(200,0); /platzhalter = »Suchen…«; /symbol = /Etwas(/Suche)
+                            }).
+                            wenn sf_erg/bestätigt
+                            {
+                                dir | G32 = 1.
+                                wenn ego/eingabe/umschalt { dir = -1. }
+                                ab | N64 = GrößerN(z/ed/cursor; z/ed/anker).
+                                wenn dir < 0 { ab = KleinerN(z/ed/cursor; z/ed/anker). }
+                                tr | G64 = EdSuche(s_end; z/suche/AlsText(); ab; dir).
+                                wenn tr >= 0
+                                {
+                                    z/ed/anker = N64(tr).
+                                    z/ed/cursor = N64(tr) + z/suche/länge.
+                                    z/sy = Klemme(D32(EdZeileVon(anfänge; zeilen; N64(tr))) * lh - sicht_h * 0,4; 0,0; max_sy).
+                                }
+                            }
+                            wenn ego/Symbolknopf(»zurück«; /WinkelOben; { /art = /Geist; /größe = /Klein })
+                            {
+                                tr | G64 = EdSuche(s_end; z/suche/AlsText(); KleinerN(z/ed/cursor; z/ed/anker); -1).
+                                wenn tr >= 0 { z/ed/anker = N64(tr). z/ed/cursor = N64(tr) + z/suche/länge. }
+                            }
+                            wenn ego/Symbolknopf(»weiter«; /WinkelUnten; { /art = /Geist; /größe = /Klein })
+                            {
+                                tr | G64 = EdSuche(s_end; z/suche/AlsText(); GrößerN(z/ed/cursor; z/ed/anker); 1).
+                                wenn tr >= 0 { z/ed/anker = N64(tr). z/ed/cursor = N64(tr) + z/suche/länge. }
+                            }
+                            wenn ego/HatFokus(suche_feld_id) ∧ ego/NimmTaste(/Escape)
+                            {
+                                z/leiste = 0.
+                                ego/FordereFokus(lid).
+                            }
+                        }
+                        sonst
+                        {
+                            wenn z/leiste_fokus { ego/FordereFokus(gehe_feld_id). z/leiste_fokus = unwahr. }
+                            gf_erg | TextfeldErgebnis = ego/Textfeld(»gehe_feld«; &z/gehe_zu; {
+                                /größe = /Klein; /breite = /Punkt(140,0); /platzhalter = »Zeile…«; /filter = /Ziffern
+                            }).
+                            wenn gf_erg/bestätigt
+                            {
+                                nr; f |= LeseG64(z/gehe_zu/AlsText()).
+                                wenn f/IstIo() ∧ nr > 0
+                                {
+                                    zn | N32 = N32(nr - 1).
+                                    wenn zn >= zeilen { zn = zeilen - 1. }
+                                    z/ed/cursor = anfänge[N64(zn)].
+                                    z/ed/anker = z/ed/cursor.
+                                    z/sy = Klemme(D32(zn) * lh - sicht_h * 0,4; 0,0; max_sy).
+                                }
+                                z/leiste = 0.
+                                ego/FordereFokus(lid).
+                            }
+                            wenn ego/HatFokus(gehe_feld_id) ∧ ego/NimmTaste(/Escape)
+                            {
+                                z/leiste = 0.
+                                ego/FordereFokus(lid).
+                            }
+                        }
+                        ego/Dehner().
+                        wenn ego/Symbolknopf(»schließen«; /Kreuz; { /art = /Geist; /größe = /Klein })
+                        {
+                            z/leiste = 0.
+                            ego/FordereFokus(lid).
+                        }
+                    }
+                }
+                ego/Blatt({ /breite = /Füllen; /höhe = /Punkt(1,0); /dekor = { /füllung = ego/Farbe(/Rahmen) } }).
+            }
+
+            ## Marken-Farbtabelle für den Maler
+            mf | [13]Farbe = {}.
+            mf[0] = EdMarkenFarbe(ego; /Standard; dunkel).
+            mf[1] = EdMarkenFarbe(ego; /Akzent; dunkel).
+            mf[2] = EdMarkenFarbe(ego; /Erfolg; dunkel).
+            mf[3] = EdMarkenFarbe(ego; /Warnung; dunkel).
+            mf[4] = EdMarkenFarbe(ego; /Gefahr; dunkel).
+            mf[5] = EdMarkenFarbe(ego; /Hinweis; dunkel).
+            mf[6] = EdMarkenFarbe(ego; /Reihe1; dunkel).
+            mf[7] = EdMarkenFarbe(ego; /Reihe2; dunkel).
+            mf[8] = EdMarkenFarbe(ego; /Reihe3; dunkel).
+            mf[9] = EdMarkenFarbe(ego; /Reihe4; dunkel).
+            mf[10] = EdMarkenFarbe(ego; /Reihe5; dunkel).
+            mf[11] = EdMarkenFarbe(ego; /Reihe6; dunkel).
+            mf[12] = mf[1].
+
+            marken_kopie | []Textmarke = {}.
+            wenn stil/marken/länge > 0
+            {
+                mk_f; * |= FeldAnfordern(Textmarke; stil/marken/länge; &ego/arena).
+                für m | 0..stil/marken/länge { mk_f[m] = stil/marken[m]. }
+                marken_kopie = mk_f.
+            }
+
+            suche_anzeige | Text = »«.
+            wenn z/leiste == 1 ∧ z/suche/länge > 0 { suche_anzeige = ego/KopiereText(z/suche/AlsText()). }
+
+            ausw_a | D32 = 0,20.
+            wenn dunkel { ausw_a = 0,32. }
+            band_a | D32 = 0,04.
+            wenn dunkel { band_a = 0,06. }
+            maler_daten | *CodeeditorInhalt = Bilddaten(ego; CodeeditorInhalt; {
+                /satz = sk; /text = ego/KopiereText(s_end); /anfänge = anfänge; /zeilen = zeilen;
+                /erste = erste; /anzahl = sicht_anzahl; /in_block = in_block; /sprache = sprache; /tab = tab;
+                /cursor = z/ed/cursor; /anker = z/ed/anker; /cursor_zeile = cz; /cursor_spalte = cs;
+                /kl_zeile = kl_zeile; /kl_spalte = kl_spalte; /suche = suche_anzeige; /marken = marken_kopie;
+                /platzhalter = ego/KopiereText(stil/platzhalter); /fokus = fokus; /blinkt_an = an;
+                /größe = größe; /lh = lh; /cw = cw; /randspalte = randspalte; /sy = z/sy; /sx = z/sx;
+                /max_sy = max_sy; /max_sx = max_sx; /skalierung = ego/skalierung; /farben = SyntaxFarben(ego);
+                /marken_farben = mf;
+                /num_farbe = MitAlpha(ego/Farbe(/TextGedämpft); 0,7); /num_aktiv = ego/Farbe(/Vordergrund);
+                /band = MitAlpha(ego/Farbe(/Vordergrund); band_a);
+                /auswahl = MitAlpha(ego/Farbe(/Akzent); ausw_a);
+                /treffer_bg = MitAlpha(ego/Farbe(/Warnung); 0,25); /treffer_rand = ego/Farbe(/Warnung);
+                /kl_bg = MitAlpha(ego/Farbe(/Akzent); 0,18); /kl_rand = MitAlpha(ego/Farbe(/Akzent); 0,6);
+                /strich = ego/Farbe(/Akzent); /gedämpft = ego/Farbe(/TextGedämpft);
+                /linie = ego/Farbe(/Rahmen); /balken = MitAlpha(ego/Farbe(/RahmenStark); 0,5)
+            }).
+            maler | *dyn Maler = maler_daten.
+            ego/Blatt({
+                /breite = /Füllen; /höhe = /Füllen; /kennung = lid;
+                /interaktiv = wahr; /fokussierbar = wahr; /maler = /Etwas(maler)
+            }).
+        }
+
+        erg/zeile = cz + 1.
+        erg/spalte = cs + 1.
+        erg/zeilen = zeilen.
+        s0 | N64 = KleinerN(z/ed/cursor; z/ed/anker).
+        s1 | N64 = GrößerN(z/ed/cursor; z/ed/anker).
+        erg/auswahl_länge = s1 - s0.
+        ergo erg.
+    }
+}

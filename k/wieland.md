@@ -1,6 +1,6 @@
 # Konzept: Wieland — Sofortdarstellungs-GUI in reinem SSS (`std/wieland/`)
 
-**Status:** Konzipiert (abgestimmt via `/grill` am 2026-12-14); Stufe 1a (`sss-nlc.5`: Kern, Zustand, Eingabe, Anordnung, Palette) und Stufe 1b (`sss-nlc.6`: Zeichenliste, SDF-Shader, Text und Symbole) und Stufe 1c (`sss-nlc.7`: Basis-Komponenten) und Stufe 1d (`sss-nlc.8`: App-Schale, Headless-Tests, Beispiele) und Ausbaustufe 2 (`sss-nlc.9`: Erweiterte Eingaben und Wähler) und Ausbaustufe 3 (`sss-nlc.10`: Overlays und Navigation) und Ausbaustufe 4 (`sss-nlc.11`: Daten, Tabellen, Bäume und Virtualisierung) und Ausbaustufe 5 (`sss-nlc.12`: Docking und Planung) umgesetzt  
+**Status:** Konzipiert (abgestimmt via `/grill` am 2026-12-14); Stufe 1a (`sss-nlc.5`: Kern, Zustand, Eingabe, Anordnung, Palette) und Stufe 1b (`sss-nlc.6`: Zeichenliste, SDF-Shader, Text und Symbole) und Stufe 1c (`sss-nlc.7`: Basis-Komponenten) und Stufe 1d (`sss-nlc.8`: App-Schale, Headless-Tests, Beispiele) und Ausbaustufe 2 (`sss-nlc.9`: Erweiterte Eingaben und Wähler) und Ausbaustufe 3 (`sss-nlc.10`: Overlays und Navigation) und Ausbaustufe 4 (`sss-nlc.11`: Daten, Tabellen, Bäume und Virtualisierung) und Ausbaustufe 5 (`sss-nlc.12`: Docking und Planung) und Ausbaustufe 6 (`sss-nlc.13`: Code- und Text-Werkzeuge) umgesetzt  
 **Verknüpftes Epic:** `sss-nlc` (Vorbedingungen `sss-nlc.1`–`sss-nlc.4`, Stufe 1 `sss-nlc.5`–`sss-nlc.8`, Ausbaustufen & Infrastruktur `sss-nlc.9`–`sss-nlc.18`)  
 **Baut auf auf:** [mit-block.md](mit-block.md), [stdlib.md](stdlib.md), [allocator-and-io.md](allocator-and-io.md), [contracts-impl-generics.md](contracts-impl-generics.md), [introspection.md](introspection.md)
 
@@ -100,6 +100,10 @@ d/std/wieland/
   planung.sss                   Ausbaustufe 5: Kanban-Tafel, Wochenkalender, Monatskalender, Gantt-Diagramm
   kurve.sss                     Ausbaustufe 5: Kurven-Editor (`KurveAuswerten`) und Zeitleisten-Editor (Dope Sheet)
   knoten.sss                    Ausbaustufe 5: Knoten-Editor (Pan/Zoom, typisierte Pins, Bézier-Leitungen, Minikarte)
+  code.sss                      Ausbaustufe 6: Syntax-Tokenizer, Codeblock und JSON-Ansicht
+  codeeditor.sss                Ausbaustufe 6: Code-Editor auf den gemeinsamen Editier-Primitiven
+  diff.sss                      Ausbaustufe 6: Diff-Ansicht (`DiffBerechnen`/`DiffWörter`, Myers O(ND)) und Markdown-Ansicht
+  konsole.sss                   Ausbaustufe 6: Terminal-Ansicht, Log-Konsole und Hex-Ansicht
   anwendung.sss                 WielandAnwendung (Fenster + Grafikeinheit + Ereignis-/Weck-Schleife)
 ```
 
@@ -435,6 +439,29 @@ Sieben Arbeitsbereichs- und Planungskomponenten in vier Dateien, nach dem Vorbil
 
 ---
 
+## 12. Ausbaustufe 6: Code- und Text-Werkzeuge (`sss-nlc.13`)
+
+Acht Code- und Text-Komponenten in vier Dateien, nach dem Vorbild von CUI (Codeblock, Code-Editor, Diff-Ansicht, Markdown-Ansicht, JSON-Ansicht, Terminal-Ansicht, Log-Konsole und Hex-Ansicht).
+
+| Komponente | Datei | Form | Kern |
+|---|---|---|---|
+| `Codeblock` | `code.sss` | `ui/Codeblock(»…«; code; { /sprache = »sss«; /titel = »…«; /zeilennummern = wahr }) -> Bool` | Gemeinsamer Syntax-Tokenizer (`SyntaxZerlegen`, `SyntaxFarben` in OKLCH) für SSS (inkl. `##`, `»…«`, `#lade`, deutsche Schlüsselwörter/Typen), C/C++, JS/TS, Python, Rust, Go, Shell, SQL, JSON und Klartext; Kopfzeile mit Abzeichen und Kopierknopf (1,2 s Haken-Bestätigung), Zeilennummern, Zeilenhervorhebung (`hervorheben_von`..`hervorheben_bis`) und optionalem Blätterbereich (`max_höhe`) |
+| `JsonAnsicht` | `code.sss` | `ui/JsonAnsicht(»…«; json; { /erweitert_tiefe = 2 }) -> JsonAnsichtErgebnis` | RFC-8259-Prüfung direkt in der Einzelbild-Arena (erhält Schlüsselreihenfolge, 0 Heap-Allokationen im stationären Bild); klappbare Objekte/Felder, Zeilenauswahl mit Pfad (`items[1].id`) und dekodiertem Wert (inkl. `\uXXXX`-Ersatzpaare), klare Fehlermeldung mit Zeile und Spalte |
+| `Codeeditor` | `codeeditor.sss` | `ui/Codeeditor(»…«; &text; { /sprache = »sss«; /marken = marken }) -> CodeeditorErgebnis` | Baut auf den gemeinsamen `TextfeldZustand`-Editier-Primitiven und dem `code.sss`-Tokenizer auf; virtualisierte Festbreiten-Zeilen, `Tab`/`Umschalt+Tab`-Einrückung über `Wieland/TabFangen` (`Escape` gibt Tab für Fokuswechsel frei), Auto-Einzug nach `{`/`[`/`(` bzw. `:`, Klammerpaar-Hervorhebung, Inline-Suche (`Strg+F`, `F3`/`Umschalt+F3`), Gehe-zu-Zeile (`Strg+G`), benutzerdefinierte `Textmarke`n, `CodeeditorGeheZu`/`CodeeditorWähle`/`CodeeditorSuche` |
+| `DiffAnsicht` | `diff.sss` | `ui/DiffAnsicht(»…«; alt; neu; { /modus = /Nebeneinander; /sprache = »sss« }) -> DiffErgebnis` | Freie Routinen `DiffBerechnen` (Myers O(ND) mit Schrittbudget und Leerzeilen-Verschiebung) und `DiffWörter` (Wort-Diff innerhalb geänderter Zeilenpaare); gepuffert im Zustand bis sich die Texte ändern; Nebeneinander (unter 560 Punkten automatisch Untereinander) und Untereinander, aufklappbare Faltabschnitte, `DiffGeheZu` und Tastatur (`N`/`P`/`F7`) |
+| `MarkdownAnsicht` | `diff.sss` | `ui/MarkdownAnsicht(»…«; md; { /kompakt = unwahr; /strömend = unwahr }) -> MarkdownErgebnis` | CommonMark-/GFM-Untermenge direkt als native Wieland-Knoten aus der Einzelbild-Arena: Überschriften `#`..`######`, Absätze mit **fett**, *kursiv* (Glyphen-Scherung), ~~durchgestrichen~~, `Inline-Code`, anklickbaren `[Links](url)` und bloßen URLs (`geklickter_link`), Zitate, Aufzählungs-/Nummern-/Aufgabenlisten, Trennlinien, GFM-Tabellen und umzäunte Codeblöcke über `Codeblock` |
+| `TerminalAnsicht` | `konsole.sss` | `ui/TerminalAnsicht(»…«; &puffer; { /eingabeaufforderung = »$ « }) -> TerminalErgebnis` | `TerminalPuffer` (Ringpuffer mit `MitFreigabe`, `Schreibe`, `SchreibeZeile`, `SchreibeSgr`): ANSI-SGR (16/256/24-Bit-RGB, Fett/Gedämpft/Unterstrichen/Invertiert), `\r`/`\t`/`\b`, Blockzeichen `U+2580..U+2593`, Textauswahl + Kopieren (`Strg+C`), Unterbrechung (`Strg+C` ohne Auswahl), `Strg+L` Leeren und Eingabezeile mit 32-Befehle-Verlauf |
+| `ProtokollKonsole` | `konsole.sss` | `ui/ProtokollKonsole(»…«; &puffer; { /zeitstempel = wahr }) -> ProtokollKonsoleErgebnis` | `ProtokollPuffer` (Ringpuffer mit 5 `ProtokollStufe`n und Zählern), Werkzeugleiste (Stufenschalter mit Warn-/Fehler-Zählern, Suchfeld mit Trefferzahl, Folgen, Kopieren, Leeren), inkrementeller Filterindex im Zustand, virtualisierte Zeilen, Auswahl per Maus und Tastatur |
+| `HexAnsicht` | `konsole.sss` | `ui/HexAnsicht(»…«; daten; /Etwas(&wahl); { /bearbeitbar = wahr; /bereiche = bereiche }) -> HexErgebnis` | Virtuelle Hex-/ASCII-Anzeige mit adaptiver Spaltenzahl (16/8/4 Bytes je Zeile), farbigen `HexBereich`en samt Kurzinfo, `HexGeheZu`, Maus-/Tastaturauswahl, Kopieren (`Strg+C` Hex, `Strg+Umschalt+C` ASCII) und direkter Nibble-Bearbeitung (`0-9`/`A-F`) |
+
+### Gemeinsame Bausteine
+
+- **Kern (`kern.sss`):** `Wieland/TabFangen(kennung)` meldet eine fokussierte Komponente (wie `Codeeditor`) dafür an, `/Tabulator` selbst zu verarbeiten statt den Tastaturfokus weiterzuschalten; `Escape` gibt `Tab` frei.
+- **Syntaxfarben & Fläche (`code.sss`):** `SyntaxFarben`, `SyntaxZerlegen`, `SyntaxBlockStand`, `ZeichneCodezeile` und `CodeFläche` werden gemeinsam von Codeblock, Code-Editor, Diff-Ansicht, JSON-Ansicht, Log-Konsole und Hex-Ansicht genutzt.
+- **Qualitätssicherung:** `t/stdlib/wieland_code.sss`, `wieland_diff_md.sss`, `wieland_konsole.sss` und `wieland_lecks_code.sss` (alle 8 Komponenten unter dem `Prüfwirt`, stationäres Einzelbild ohne Anforderung); Beispiel `d/beispiel_wieland_code.sss` sowie das Register »Code« in `d/beispiel_wieland_galerie.sss`.
+
+---
+
 ## 7. Roadmap der Ausbaustufen (Epic `sss-nlc`)
 
 Alle weiteren CUI-Komponentenfamilien und Infrastruktur-Ausbauten sind als eigenständige Tickets im Epic `sss-nlc` angelegt und bauen sauber auf Stufe 1 (`sss-nlc.8`) auf:
@@ -445,7 +472,7 @@ Alle weiteren CUI-Komponentenfamilien und Infrastruktur-Ausbauten sind als eigen
 | `sss-nlc.10` | **Ausbaustufe 3: Overlays & Navigation** (umgesetzt, siehe Abschnitt 9) | Menüleiste, Kontextmenü, Popover, Schublade (Sheet/Drawer), Befehlspalette (unscharfe Suche), Seitenleiste, Brotkrumen, Werkzeugleiste, Statusleiste, Dokument-Register, Klappbereich/Akkordeon, Skelett-Platzhalter, Geführte Tour. |
 | `sss-nlc.11` | **Ausbaustufe 4: Daten & Virtualisierung** (umgesetzt, siehe Abschnitt 10) | Virtuelle Liste (`mit v \|= VirtuelleListe(…) { … }`), sortierbare Tabelle, Datenraster (Data-Grid mit Filter/Sortierung/Spaltengröße/Auswahl), Baum, Baumtabelle, Pfadleiste, Dateibrowser (Öffnen-/Speichern-Dialog). |
 | `sss-nlc.12` | **Ausbaustufe 5: Docking & Planung** (umgesetzt, siehe Abschnitt 11) | Docking-Panels (Ziehen/Teilen/Stapeln + `dock1`-Layout-Serialisierung), Kanban-Tafel, Wochen-/Monatskalender, Gantt-Diagramm, Zeitleisten-Editor, Knoten- & Kurven-Editor. |
-| `sss-nlc.13` | **Ausbaustufe 6: Code- & Text-Werkzeuge** | Codeblock, Code-Editor, Diff-Ansicht, Markdown-Ansicht, JSON-Ansicht, Terminal, Log-Konsole, Hex-Ansicht. |
+| `sss-nlc.13` | **Ausbaustufe 6: Code- & Text-Werkzeuge** (umgesetzt, siehe Abschnitt 12) | Codeblock, Code-Editor, Diff-Ansicht, Markdown-Ansicht, JSON-Ansicht, Terminal, Log-Konsole, Hex-Ansicht. |
 | `sss-nlc.14` | **Ausbaustufe 7: Diagramme & Instrumente** | 12 Diagrammtypen (Linie, Balken, Donut, Sparkline, Gauge, Kerzen, Wärmekarte, Baumkarte, Netz, Trichter, Sankey, Streu) + Punktmatrix-Diagramm, Annotationen, Ereignisspur, Messwertanzeige, Punktmatrix-Anzeige. |
 | `sss-nlc.15` | **Ausbaustufe 8: Entwickler, Kreativ, Leinwand & KI** | Trace/Wasserfall/Flamegraph, Graphen, Pipeline, Test-Explorer, Regex-Tester, Abfragebauer; Kreativ-Steuerelemente; Custom-2D-Canvas + Werkzeugleisten; Chat/Kommentare/Eingabefeld/Agentenplan/Quellen/Sprache. |
 | `sss-nlc.16` | **Infrastruktur: 2D-Kachel-Software-Renderer** | Schneller Dirty-Tile-CPU-Rasterizer direkt auf `Bild` für hohe Bildraten ohne GPU (Linux/WASM). |

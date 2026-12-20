@@ -1,0 +1,219 @@
+## Prüfprogramm (t/stdlib_prüfungen.c): std/wieland, Ausbaustufe 6 — Terminal, Log-Konsole und Hex-Ansicht (sss-nlc.13)
+## Prüft TerminalPuffer/TerminalAnsicht (ANSI-Farben, \r, Befehle, Verlauf, Strg+C, Strg+L),
+## ProtokollPuffer/ProtokollKonsole (Stufen, Ringumbruch, Filter, Tastatur, Kopieren, Leeren)
+## und HexAnsicht (Auswahl, GeheZu, Tastatur, Kopieren Hex/ASCII, direkte Nibble-Bearbeitung).
+
+#lade "std/wieland.sss"
+#lade "std/grafik/software.sss"
+
+TerminalPrüfen || (ui | *Wieland)
+{
+    tp | TerminalPuffer = TerminalPuffer/Neu(512; 16).
+    final tp/Freigeben().
+    tp/SchreibeSgr(»32«).
+    tp/Schreibe(»OK«).
+    tp/SchreibeSgr(»0«).
+    tp/Schreibe(»\tHallo\nalt\rneu\n«).
+    tp/SchreibeSgr(»38;5;208«).
+    tp/Schreibe(»256«).
+    tp/SchreibeSgr(»0«).
+    tp/Schreibe(» «).
+    tp/SchreibeSgr(»38;2;10;200;50«).
+    tp/Schreibe(»RGB«).
+    tp/SchreibeSgr(»0«).
+    tp/Schreibe(» █\n«).
+    annahme(tp/anzahl == 4).
+
+    erg | TerminalErgebnis = {}.
+    für 0..2
+    {
+        mit ui/Einzelbild(440,0; 220,0; 1,0; 0,016)
+        {
+            erg = ui/TerminalAnsicht(»term«; &tp; { /höhe = /Punkt(180,0) }).
+        }
+    }
+    annahme(¬erg/unterbrochen).
+
+    ## Eingabezeile fokussieren, Befehl "ls" tippen und absenden
+    eid | Kennung = ui/KennungAus(ui/Kennung(»term«); »eingabe«).
+    ui/FordereFokus(eid).
+    ui/TextEingabe(108).   ## 'l'
+    ui/TextEingabe(115).   ## 's'
+    ui/TasteGedrückt({ /taste = /Eingabe }).
+    mit ui/Einzelbild(440,0; 220,0; 1,0; 0,016)
+    {
+        erg = ui/TerminalAnsicht(»term«; &tp; { /höhe = /Punkt(180,0) }).
+    }
+    hat_ls | Bool = unwahr.
+    weiche erg/befehl
+    {
+        /Etwas(b) => { hat_ls = b == »ls«. }
+        /Nichts => {}
+    }
+    annahme(hat_ls).
+
+    ## Verlauf mit Hoch holt "ls" zurück, Eingabe sendet ihn erneut
+    ui/TasteGedrückt({ /taste = /Hoch }).
+    mit ui/Einzelbild(440,0; 220,0; 1,0; 0,016)
+    {
+        ui/TerminalAnsicht(»term«; &tp; { /höhe = /Punkt(180,0) }).
+    }
+    ui/TasteGedrückt({ /taste = /Eingabe }).
+    mit ui/Einzelbild(440,0; 220,0; 1,0; 0,016)
+    {
+        erg = ui/TerminalAnsicht(»term«; &tp; { /höhe = /Punkt(180,0) }).
+    }
+    hat_ls = unwahr.
+    weiche erg/befehl { /Etwas(b) => { hat_ls = b == »ls«. } /Nichts => {} }
+    annahme(hat_ls).
+
+    ## Strg+C ohne Auswahl -> Unterbrechung
+    ui/TasteGedrückt({ /taste = /C; /strg = wahr }).
+    mit ui/Einzelbild(440,0; 220,0; 1,0; 0,016)
+    {
+        erg = ui/TerminalAnsicht(»term«; &tp; { /höhe = /Punkt(180,0) }).
+    }
+    annahme(erg/unterbrochen).
+
+    ## Strg+L leert den Puffer
+    ui/TasteGedrückt({ /taste = /L; /strg = wahr }).
+    mit ui/Einzelbild(440,0; 220,0; 1,0; 0,016)
+    {
+        ui/TerminalAnsicht(»term«; &tp; { /höhe = /Punkt(180,0) }).
+    }
+    annahme(tp/anzahl == 1).
+}
+
+ProtokollPrüfen || (ui | *Wieland)
+{
+    pp | ProtokollPuffer = ProtokollPuffer/Neu(2048; 32).
+    final pp/Freigeben().
+    pp/Anhängen(/Spur; »Startspur«; 1,0).
+    pp/Anhängen(/Info; »Dienst bereit«; 2,5).
+    pp/Anhängen(/Warnung; »Speicher knapp«; 3,25).
+    pp/Anhängen(/Fehler; »Verbindung verloren«; 4,75).
+    annahme(pp/anzahl == 4).
+    annahme(pp/stufen_anzahl[3] == 1 ∧ pp/stufen_anzahl[4] == 1).
+
+    erg | ProtokollKonsoleErgebnis = {}.
+    für 0..2
+    {
+        mit ui/Einzelbild(520,0; 240,0; 1,0; 0,016)
+        {
+            erg = ui/ProtokollKonsole(»log«; &pp; { /zeitstempel = wahr; /höhe = /Punkt(220,0) }).
+        }
+    }
+    annahme(erg/sichtbare_zeilen == 4).
+
+    ## Liste fokussieren, Strg+A + Strg+C kopiert alle 4 Zeilen
+    lid | Kennung = ui/KennungAus(ui/Kennung(»log«); »liste«).
+    ui/FordereFokus(lid).
+    ui/TasteGedrückt({ /taste = /A; /strg = wahr }).
+    ui/TasteGedrückt({ /taste = /C; /strg = wahr }).
+    mit ui/Einzelbild(520,0; 240,0; 1,0; 0,016)
+    {
+        erg = ui/ProtokollKonsole(»log«; &pp; { /zeitstempel = wahr; /höhe = /Punkt(220,0) }).
+    }
+    annahme(erg/kopiert).
+    zw_log |= ui/ZwischenablageAus().
+    annahme(zw_log/länge > 40).
+
+    ## Leeren-Knopf klicken
+    leer_id | Kennung = ui/KennungAus(ui/Kennung(»log«); »leeren«).
+    weiche ui/Vorbild(leer_id)
+    {
+        /Etwas(r) =>
+        {
+            ui/MausBewegt(r/x + 4,0; r/y + 4,0).
+            ui/MausTaste(/Links; wahr; r/x + 4,0; r/y + 4,0).
+            ui/MausTaste(/Links; unwahr; r/x + 4,0; r/y + 4,0).
+        }
+        /Nichts => { annahme(unwahr). }
+    }
+    mit ui/Einzelbild(520,0; 240,0; 1,0; 0,016)
+    {
+        erg = ui/ProtokollKonsole(»log«; &pp; { /zeitstempel = wahr; /höhe = /Punkt(220,0) }).
+    }
+    annahme(erg/geleert ∧ pp/anzahl == 0 ∧ erg/sichtbare_zeilen == 0).
+}
+
+HexPrüfen || (ui | *Wieland)
+{
+    daten | [32]N8 = {
+        72; 97; 108; 108; 111; 32; 83; 83; 83; 0; 1; 2; 3; 4; 5; 6;
+        255; 254; 16; 32; 48; 64; 80; 96; 112; 128; 144; 160; 176; 192; 208; 224
+    }.
+    bereiche | [1]HexBereich = { { /versatz = 0; /länge = 9; /farbe = /Reihe1; /beschriftung = »Kopf« } }.
+    wahl | HexAuswahl = {}.
+    erg | HexErgebnis = {}.
+
+    für 0..2
+    {
+        mit ui/Einzelbild(560,0; 220,0; 1,0; 0,016)
+        {
+            erg = ui/HexAnsicht(»hx«; daten; /Etwas(&wahl); {
+                /basis_adresse = 4096; /bereiche = bereiche; /bearbeitbar = wahr; /höhe = /Punkt(180,0)
+            }).
+        }
+    }
+
+    ## Programmatisches GeheZu zu Versatz 10
+    ui/HexGeheZu(»hx«; 10).
+    mit ui/Einzelbild(560,0; 220,0; 1,0; 0,016)
+    {
+        erg = ui/HexAnsicht(»hx«; daten; /Etwas(&wahl); { /bereiche = bereiche; /bearbeitbar = wahr; /höhe = /Punkt(180,0) }).
+    }
+    annahme(erg/auswahl_geändert ∧ wahl/cursor == 10 ∧ wahl/start == 10 ∧ wahl/länge == 1).
+
+    ## Fokus + Umschalt+Rechts erweitert Auswahl auf 2 Bytes (10..11)
+    lid | Kennung = ui/KennungAus(ui/Kennung(»hx«); »zeilen«).
+    ui/FordereFokus(lid).
+    ui/TasteGedrückt({ /taste = /Rechts; /umschalt = wahr }).
+    mit ui/Einzelbild(560,0; 220,0; 1,0; 0,016)
+    {
+        erg = ui/HexAnsicht(»hx«; daten; /Etwas(&wahl); { /bearbeitbar = wahr; /höhe = /Punkt(180,0) }).
+    }
+    annahme(wahl/start == 10 ∧ wahl/länge == 2).
+
+    ## Strg+C kopiert "01 02"
+    ui/TasteGedrückt({ /taste = /C; /strg = wahr }).
+    mit ui/Einzelbild(560,0; 220,0; 1,0; 0,016)
+    {
+        erg = ui/HexAnsicht(»hx«; daten; /Etwas(&wahl); { /bearbeitbar = wahr; /höhe = /Punkt(180,0) }).
+    }
+    annahme(erg/kopiert).
+    zw_hx |= ui/ZwischenablageAus().
+    annahme(zw_hx == »01 02«).
+
+    ## Direkte Nibble-Bearbeitung: Cursor bei 11, Strg loslassen, tippe 'A' dann '5' -> Byte 11 wird 0xA5 (165), Cursor rückt zu 12
+    ui/TasteLosgelassen({ /taste = /Strg }).
+    ui/TextEingabe(65).   ## 'A'
+    ui/TextEingabe(53).   ## '5'
+    mit ui/Einzelbild(560,0; 220,0; 1,0; 0,016)
+    {
+        erg = ui/HexAnsicht(»hx«; daten; /Etwas(&wahl); { /bearbeitbar = wahr; /höhe = /Punkt(180,0) }).
+    }
+    annahme(erg/bearbeitet ∧ erg/bearbeitet_versatz == 11 ∧ daten[11] == 165 ∧ wahl/cursor == 12).
+}
+
+Ausführen || () -> G32
+{
+    einheit | Softwaregrafikeinheit = Softwaregrafikeinheit/Neu().
+    final einheit/Freigeben().
+    satz; f |= Schriftsatz/Neu(&einheit).
+    annahme(f == /KeinFehler).
+    final satz/Freigeben().
+    satz/seitengröße = 64.
+    ui; g |= Wieland/Neu().
+    annahme(g == /KeinFehler).
+    final ui/Freigeben().
+    ui/SetzeSchriften(&satz).
+    ui/palette/SetzeReduzierteBewegung(wahr).
+
+    TerminalPrüfen(&ui).
+    ProtokollPrüfen(&ui).
+    HexPrüfen(&ui).
+
+    #ausgabe 1618
+    ergo 0.
+}

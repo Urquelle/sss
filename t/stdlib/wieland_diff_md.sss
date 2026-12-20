@@ -1,0 +1,143 @@
+## Prüfprogramm (t/stdlib_prüfungen.c): std/wieland, Ausbaustufe 6 — Diff-Ansicht und Markdown-Ansicht (sss-nlc.13)
+## Prüft DiffBerechnen, DiffWörter, DiffAnsicht (Nebeneinander, Untereinander, Falten, Navigation)
+## sowie MarkdownAnsicht (Überschriften, Inline-Stile, Links mit Klick, Zitate, Listen, Aufgaben, Tabellen, Codeblock).
+
+#lade "std/wieland.sss"
+#lade "std/grafik/software.sss"
+
+DiffAlgorithmusPrüfen || ()
+{
+    blöcke | Liste[DiffBlock] = Liste[DiffBlock]/Neu().
+    final blöcke/Freigeben().
+
+    ## Identische Texte -> 0 Blöcke
+    st0 | DiffStatistik = DiffBerechnen(»a\nb\nc«; »a\nb\nc«; &blöcke).
+    annahme(st0/blöcke == 0 ∧ st0/hinzugefügt == 0 ∧ st0/entfernt == 0).
+
+    ## Änderung in der Mitte + Einfügung am Ende
+    alt | Text = »z1\nz2\nz3\nz4«.
+    neu | Text = »z1\nz2_neu\nz3\nz4\nz5«.
+    st1 | DiffStatistik = DiffBerechnen(alt; neu; &blöcke).
+    annahme(st1/blöcke == 2).
+    annahme(st1/entfernt == 1 ∧ st1/hinzugefügt == 2).
+    annahme(blöcke[0]/alt_anfang == 1 ∧ blöcke[0]/alt_anzahl == 1 ∧ blöcke[0]/neu_anzahl == 1).
+    annahme(blöcke[1]/neu_anfang == 4 ∧ blöcke[1]/neu_anzahl == 1).
+
+    ## Wort-Diff innerhalb geänderter Zeile
+    sa | Liste[DiffSpanne] = Liste[DiffSpanne]/Neu().
+    sb | Liste[DiffSpanne] = Liste[DiffSpanne]/Neu().
+    final sa/Freigeben().
+    final sb/Freigeben().
+    DiffWörter(»x | G32 = 10.«; »x | G32 = 20.«; &sa; &sb).
+    annahme(sa/länge == 1 ∧ sb/länge == 1).
+    annahme(sa[0]/anfang == 10 ∧ sa[0]/länge == 2).
+    annahme(sb[0]/anfang == 10 ∧ sb[0]/länge == 2).
+}
+
+DiffAnsichtPrüfen || (ui | *Wieland)
+{
+    alt | Text = »1\n2\n3\n4\n5\n6\n7\n8\n9\n10\nalt_ende«.
+    neu | Text = »1_neu\n2\n3\n4\n5\n6\n7\n8\n9\n10\nneu_ende«.
+    erg | DiffErgebnis = {}.
+
+    ## Nebeneinander (breite >= 560)
+    für 0..2
+    {
+        mit ui/Einzelbild(640,0; 260,0; 1,0; 0,016)
+        {
+            erg = ui/DiffAnsicht(»df«; alt; neu; {
+                /modus = /Nebeneinander; /sprache = »sss«; /titel_alt = »alt.sss«; /titel_neu = »neu.sss«;
+                /kontext_zeilen = 1; /höhe = /Punkt(220,0)
+            }).
+        }
+    }
+    annahme(¬erg/identisch).
+    annahme(erg/blöcke == 2 ∧ erg/hinzugefügt == 2 ∧ erg/entfernt == 2).
+    annahme(erg/aktueller_block == 0).
+
+    ## Sprung zum zweiten Block via DiffGeheZu
+    ui/DiffGeheZu(»df«; 1).
+    mit ui/Einzelbild(640,0; 260,0; 1,0; 0,016)
+    {
+        erg = ui/DiffAnsicht(»df«; alt; neu; { /modus = /Nebeneinander; /kontext_zeilen = 1; /höhe = /Punkt(220,0) }).
+    }
+    annahme(erg/aktueller_block == 1).
+
+    ## Schmale Ansicht (automatisch Untereinander)
+    mit ui/Einzelbild(400,0; 260,0; 1,0; 0,016)
+    {
+        erg = ui/DiffAnsicht(»df«; alt; neu; { /modus = /Nebeneinander; /kontext_zeilen = 1; /höhe = /Punkt(220,0) }).
+    }
+    annahme(erg/blöcke == 2).
+}
+
+MarkdownPrüfen || (ui | *Wieland)
+{
+    md | Text = »# Titel\n\n[Link](https://sss.dev) mit **fett**, *kursiv*, ~~alt~~ und `Code`.\n\n> Zitat\n\n- Punkt A\n- [x] Erledigt\n- [ ] Offen\n\n---\n\n| Name | Wert |\n|---|---|\n| Eins | 1 |\n\n```sss\nergo 0.\n```«.
+    erg | MarkdownErgebnis = {}.
+
+    für 0..2
+    {
+        mit ui/Einzelbild(520,0; 600,0; 1,0; 0,016)
+        {
+            erg = ui/MarkdownAnsicht(»md«; md).
+        }
+    }
+    weiche erg/geklickter_link
+    {
+        /Etwas(*) => { annahme(unwahr). }
+        /Nichts => {}
+    }
+
+    ## Zweiter Absatz (seq == 2) beginnt direkt mit "[Link](https://sss.dev)" — gezielt anklicken
+    aid | Kennung = KennungNr(ui/Kennung(»md«); 10002).
+    weiche ui/Vorbild(aid)
+    {
+        /Etwas(r) =>
+        {
+            ui/MausBewegt(r/x + 12,0; r/y + 8,0).
+            ui/MausTaste(/Links; wahr; r/x + 12,0; r/y + 8,0).
+            ui/MausTaste(/Links; unwahr; r/x + 12,0; r/y + 8,0).
+        }
+        /Nichts => { annahme(unwahr). }
+    }
+    mit ui/Einzelbild(520,0; 600,0; 1,0; 0,016)
+    {
+        erg = ui/MarkdownAnsicht(»md«; md).
+    }
+    ziel_ok | Bool = unwahr.
+    weiche erg/geklickter_link
+    {
+        /Etwas(u) => { ziel_ok = u == »https://sss.dev«. }
+        /Nichts => {}
+    }
+    annahme(ziel_ok).
+
+    ## Streaming-Modus mit ungeschlossenen Markern darf nicht abstürzen
+    mit ui/Einzelbild(520,0; 300,0; 1,0; 0,016)
+    {
+        ui/MarkdownAnsicht(»md_stream«; »Offen **fett und `code«; { /strömend = wahr; /kompakt = wahr }).
+    }
+}
+
+Ausführen || () -> G32
+{
+    DiffAlgorithmusPrüfen().
+    einheit | Softwaregrafikeinheit = Softwaregrafikeinheit/Neu().
+    final einheit/Freigeben().
+    satz; f |= Schriftsatz/Neu(&einheit).
+    annahme(f == /KeinFehler).
+    final satz/Freigeben().
+    satz/seitengröße = 64.
+    ui; g |= Wieland/Neu().
+    annahme(g == /KeinFehler).
+    final ui/Freigeben().
+    ui/SetzeSchriften(&satz).
+    ui/palette/SetzeReduzierteBewegung(wahr).
+
+    DiffAnsichtPrüfen(&ui).
+    MarkdownPrüfen(&ui).
+
+    #ausgabe 1618
+    ergo 0.
+}

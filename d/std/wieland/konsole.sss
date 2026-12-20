@@ -1,0 +1,2238 @@
+## Standardmodul: Wieland — Terminal-Ansicht, Log-Konsole und Hex-Ansicht (k/wieland.md 12, Ausbaustufe 6)
+##
+## Einbinden mit:  #lade "std/wieland/konsole.sss"   (kommt auch mit "std/wieland.sss")
+##
+## Drei Entwickler- und Text-Werkzeuge nach CUI-Vorbild:
+## - `TerminalPuffer` + `TerminalAnsicht`: Ringpuffer mit ANSI-SGR-Farben (16/256/24-Bit-RGB, Fett/Gedämpft/
+##   Unterstrichen/Invertiert), `\r`/`\t`/`\b`, Blockzeichen U+2580..U+2593, Textauswahl mit Kopieren (`Strg+C`),
+##   Unterbrechung (`Strg+C` ohne Auswahl), Leeren (`Strg+L`) und Eingabezeile mit Befehlsverlauf.
+## - `ProtokollPuffer` + `ProtokollKonsole`: Ringpuffer mit 5 Logstufen (`Spur`, `Debug`, `Info`, `Warnung`, `Fehler`),
+##   Werkzeugleiste (Stufen-Schalter mit Zählern, Suche mit Trefferzahl, Folgen, Kopieren, Leeren), inkrementeller
+##   Filterindex, virtualisierte Zeilenanzeige, Auswahl und Tastaturnavigation.
+## - `HexAnsicht` (`HexAuswahl`, `HexBereich`, `HexGeheZu`): Virtuelle Hex-/ASCII-Anzeige mit adaptiver Spaltenzahl,
+##   farbigen Bereichen samt Kurzinfo, Auswahl (Maus & Tastatur), Kopieren (Hex / Umschalt: ASCII) und optionaler
+##   Direktbearbeitung (High-/Low-Nibble).
+
+#lade "diff.sss"
+
+## ---------------------------------------------------------------------------
+## 1. Terminal-Puffer & Terminal-Ansicht
+## ---------------------------------------------------------------------------
+
+##* Metadaten einer einzelnen Zeile im `TerminalPuffer`
+TerminalZeile || schablone
+{
+    versatz, länge, spalten | N32.
+}
+
+##* Ringpuffer für Terminal-Ausgaben mit ANSI-SGR-Farbcodes. Besitzt seinen Speicher (`MitFreigabe`).
+TerminalPuffer || schablone
+{
+    wirt | Option[*dyn Speicherwirt].
+    text | []N8.
+    zeilen | []TerminalZeile.
+    erste, anzahl, ende | N32.
+    gesamt | N64.
+    cr | Bool.
+    ## 0 Text, 1 ESC, 2 CSI, 3 OSC, 4 OSC_ESC
+    modus | N8.
+    seq | [48]N8.
+    seq_n | N32.
+}
+
+impl TerminalPuffer
+{
+    ##* Legt einen neuen Terminal-Ringpuffer fester Kapazität an
+    Neu || (text_kapazität | N64 = 65536; zeilen_kapazität | N64 = 1024;
+            wirt | *dyn Speicherwirt = umgebung/speicherwirt) -> TerminalPuffer
+    {
+        tk | N64 = text_kapazität.
+        wenn tk < 128 { tk = 128. }
+        zk | N64 = zeilen_kapazität.
+        wenn zk < 4 { zk = 4. }
+        tb; * |= FeldAnfordern(N8; tk; wirt).
+        zb; * |= FeldAnfordern(TerminalZeile; zk; wirt).
+        erg | TerminalPuffer = {
+            /wirt = /Etwas(wirt); /text = tb; /zeilen = zb;
+            /anzahl = 1; /gesamt = 1
+        }.
+        erg/zeilen[0] = {}.
+        ergo erg.
+    }
+
+    Aktuell || (*ego) -> *TerminalZeile
+    {
+        idx | N64 = (N64(ego/erste) + N64(ego/anzahl) - 1) % ego/zeilen/länge.
+        ergo &ego/zeilen[idx].
+    }
+
+    ZeileBei || (*ego; i | N32) -> TerminalZeile
+    {
+        idx | N64 = (N64(ego/erste) + N64(i)) % ego/zeilen/länge.
+        ergo ego/zeilen[idx].
+    }
+
+    ##* Leert alle Zeilen im Puffer
+    Leeren || (*ego)
+    {
+        wenn ego/zeilen/länge == 0 { ergo. }
+        ego/erste = 0.
+        ego/anzahl = 1.
+        ego/ende = 0.
+        ego/gesamt += 1.
+        ego/zeilen[0] = {}.
+        ego/cr = unwahr.
+        ego/modus = 0.
+    }
+
+    NeueZeile || (*ego)
+    {
+        cap | N32 = N32(ego/zeilen/länge).
+        wenn ego/anzahl == cap
+        {
+            ego/erste = (ego/erste + 1) % cap.
+            ego/anzahl -= 1.
+        }
+        idx | N32 = (ego/erste + ego/anzahl) % cap.
+        ego/zeilen[N64(idx)] = { /versatz = ego/ende }.
+        ego/anzahl += 1.
+        ego/gesamt += 1.
+    }
+
+    SchaffePlatz || (*ego; n | N32) -> Bool
+    {
+        tcap | N32 = N32(ego/text/länge).
+        zcap | N32 = N32(ego/zeilen/länge).
+        c | *TerminalZeile = ego/Aktuell().
+        wenn c/länge + n > tcap { ergo unwahr. }
+        wenn c/versatz + c/länge + n > tcap
+        {
+            bedarf | N32 = c/länge + n.
+            solange ego/anzahl > 1
+            {
+                o | TerminalZeile = ego/ZeileBei(0).
+                wenn o/versatz < bedarf { ego/erste = (ego/erste + 1) % zcap. ego/anzahl -= 1. }
+                sonst { raus. }
+            }
+            wenn c/länge > 0
+            {
+                SpeicherVerschieben(ego/text/daten; ego/text/daten + N64(c/versatz); N64(c/länge)).
+            }
+            c/versatz = 0.
+            ego/ende = c/länge.
+        }
+        solange ego/anzahl > 1
+        {
+            o | TerminalZeile = ego/ZeileBei(0).
+            wenn o/versatz >= ego/ende ∧ o/versatz < ego/ende + n
+            {
+                ego/erste = (ego/erste + 1) % zcap.
+                ego/anzahl -= 1.
+            }
+            sonst { raus. }
+        }
+        ergo wahr.
+    }
+
+    LegeAb || (*ego; daten | [*]N8; n | N32; spalten | N32)
+    {
+        wenn n == 0 ∨ ¬ego/SchaffePlatz(n) { ergo. }
+        KopiereBytes(ego/text/daten + N64(ego/ende); daten; N64(n)).
+        ego/ende += n.
+        c | *TerminalZeile = ego/Aktuell().
+        c/länge += n.
+        c/spalten += spalten.
+    }
+
+    NeustartZeile || (*ego)
+    {
+        c | *TerminalZeile = ego/Aktuell().
+        ego/ende = c/versatz.
+        c/länge = 0.
+        c/spalten = 0.
+        ego/cr = unwahr.
+    }
+
+    ##* Schreibt Text (inkl. ANSI-SGR-Farben, `\n`, `\r`, `\t`, `\b`) in den Ringpuffer
+    Schreibe || (*ego; daten | Text)
+    {
+        wenn ego/zeilen/länge == 0 ∨ daten/länge == 0 { ergo. }
+        lauf | G64 = -1.
+        i | N64 = 0.
+        solange i < daten/länge
+        {
+            b | N8 = daten/daten[i].
+            wenn ego/modus == 0
+            {
+                wenn b == 27 ∨ b == 10 ∨ b == 13 ∨ b == 9 ∨ b == 8 ∨ b < 32 ∨ b == 127
+                {
+                    wenn lauf >= 0
+                    {
+                        sp | N32 = 0.
+                        für k | N64(lauf)..i { wenn ¬IstFolgebyte(daten/daten[k]) { sp += 1. } }
+                        ego/LegeAb(daten/daten + N64(lauf); N32(i - N64(lauf)); sp).
+                        lauf = -1.
+                    }
+                    wenn b == 27 { ego/modus = 1. ego/seq_n = 1. ego/seq[0] = 27. }
+                    sonst wenn b == 10 { ego/cr = unwahr. ego/NeueZeile(). }
+                    sonst wenn b == 13 { ego/cr = wahr. }
+                    sonst wenn b == 9
+                    {
+                        wenn ego/cr { ego/NeustartZeile(). }
+                        sp | N32 = 8 - (ego/Aktuell()/spalten % 8).
+                        leer | [8]N8 = { 32; 32; 32; 32; 32; 32; 32; 32 }.
+                        ego/LegeAb(leer/daten; sp; sp).
+                    }
+                    sonst wenn b == 8
+                    {
+                        c | *TerminalZeile = ego/Aktuell().
+                        wenn c/länge > 0 ∧ c/länge == c/spalten { c/länge -= 1. c/spalten -= 1. ego/ende -= 1. }
+                    }
+                }
+                sonst
+                {
+                    wenn ego/cr { ego/NeustartZeile(). }
+                    wenn lauf < 0 { lauf = G64(i). }
+                }
+            }
+            sonst wenn ego/modus == 1
+            {
+                wenn b == 91
+                {
+                    ego/modus = 2.
+                    wenn ego/seq_n < 48 { ego/seq[N64(ego/seq_n)] = b. ego/seq_n += 1. }
+                }
+                sonst wenn b == 93 { ego/modus = 3. }
+                sonst { ego/modus = 0. }
+            }
+            sonst wenn ego/modus == 2
+            {
+                wenn ego/seq_n < 48 { ego/seq[N64(ego/seq_n)] = b. ego/seq_n += 1. }
+                wenn b >= 64 ∧ b <= 126
+                {
+                    ego/modus = 0.
+                    wenn b == 109
+                    {
+                        wenn ego/cr { ego/NeustartZeile(). }
+                        ego/LegeAb(ego/seq/daten; ego/seq_n; 0).
+                    }
+                    sonst wenn b == 75 ∧ ego/cr { ego/NeustartZeile(). }
+                    sonst wenn b == 74
+                    {
+                        hat2 | Bool = unwahr.
+                        für k | 0..N64(ego/seq_n) { wenn ego/seq[k] == 50 { hat2 = wahr. } }
+                        wenn hat2 { ego/Leeren(). }
+                    }
+                }
+            }
+            sonst wenn ego/modus == 3
+            {
+                wenn b == 7 { ego/modus = 0. }
+                sonst wenn b == 27 { ego/modus = 4. }
+            }
+            sonst
+            {
+                wenn b == 92 { ego/modus = 0. } sonst { ego/modus = 3. }
+            }
+            i += 1.
+        }
+        wenn lauf >= 0
+        {
+            sp | N32 = 0.
+            für k | N64(lauf)..daten/länge { wenn ¬IstFolgebyte(daten/daten[k]) { sp += 1. } }
+            ego/LegeAb(daten/daten + N64(lauf); N32(daten/länge - N64(lauf)); sp).
+        }
+    }
+
+    ##* Schreibt eine Zeile samt Zeilenumbruch
+    SchreibeZeile || (*ego; zeile | Text)
+    {
+        ego/Schreibe(zeile).
+        ego/Schreibe(»\n«).
+    }
+
+    ##* Schreibt eine ANSI-SGR-Steuerfolge (`ESC [ <code> m`), z. B. `p/SchreibeSgr(»32«)` für Grün oder `»0«` zum Zurücksetzen
+    SchreibeSgr || (*ego; code | Text)
+    {
+        esc | [2]N8 = { 27; 91 }.
+        ego/Schreibe({ /daten = esc/daten; /länge = 2 }).
+        ego/Schreibe(code).
+        ego/Schreibe(»m«).
+    }
+}
+
+impl StdKern/MitFreigabe für TerminalPuffer
+{
+    Freigeben || (*ego)
+    {
+        weiche ego/wirt
+        {
+            /Etwas(w) =>
+            {
+                wenn ego/text/länge > 0 { FeldFreigeben(ego/text; w). }
+                wenn ego/zeilen/länge > 0 { FeldFreigeben(ego/zeilen; w). }
+            }
+            /Nichts => {}
+        }
+        ego/text = {}.
+        ego/zeilen = {}.
+        ego/anzahl = 0.
+    }
+}
+
+##* Beschreibung einer Terminal-Ansicht
+TerminalStil || schablone
+{
+    breite | Maß.
+    höhe   | Maß.
+    ##* Text vor der Eingabezeile (leer: `$ `)
+    eingabeaufforderung | Text.
+    ohne_eingabe | Bool.
+    schriftgröße | D32.
+}
+
+##* Ergebnis der Terminal-Ansicht im Einzelbild
+TerminalErgebnis || schablone
+{
+    ##* Abgeschickter Befehl in diesem Einzelbild (lebt ein Einzelbild)
+    befehl | Option[Text].
+    ##* `Strg+C` ohne Auswahl gedrückt
+    unterbrochen | Bool.
+}
+
+TmStil || schablone
+{
+    fg, bg | Farbe.
+    hat_fg, hat_bg, fett, gedämpft, unterstrichen, invertiert | Bool.
+}
+
+TmPos || schablone
+{
+    zeile | N64.
+    spalte | N32.
+}
+
+TmPalette || (dunkel | Bool; k | N32) -> Farbe
+{
+    hell_p | [16]N32 = {
+        2565930; 12857387; 3046706; 10118912; 2056127; 9322416; 1014916; 7434618;
+        5395035; 15026253; 3187820; 11567872; 4094970; 11225786; 1221805; 1579035
+    }.
+    dunk_p | [16]N32 = {
+        5395035; 16739179; 6017419; 16106577; 6990079; 13864178; 5231065; 13948120;
+        7434618; 16748431; 8315560; 16767354; 9683199; 14855671; 8381417; 16448250
+    }.
+    idx | N64 = N64(k % 16).
+    wenn dunkel { ergo Hex(dunk_p[idx]). }
+    ergo Hex(hell_p[idx]).
+}
+
+TmFarbe256 || (dunkel | Bool; n | N32) -> Farbe
+{
+    wenn n < 16 { ergo TmPalette(dunkel; n). }
+    wenn n < 232
+    {
+        m | N32 = n - 16.
+        stufen | [6]N8 = { 0; 95; 135; 175; 215; 255 }.
+        ergo Farbe/Rgb(stufen[N64(m : 36)]; stufen[N64((m : 6) % 6)]; stufen[N64(m % 6)]).
+    }
+    g | N8 = N8(8 + (n - 232) * 10).
+    ergo Farbe/Rgb(g; g; g).
+}
+
+TmSgrAnwenden || (dunkel | Bool; st | *TmStil; s | Text)
+{
+    p | [16]G32 = {}.
+    np | N32 = 0.
+    v | G32 = -1.
+    ## s beginnt mit ESC [ und endet mit 'm'
+    wenn s/länge < 3 { ergo. }
+    für k | 2..(s/länge - 1)
+    {
+        b | N8 = s/daten[k].
+        wenn b >= 48 ∧ b <= 57
+        {
+            wenn v < 0 { v = 0. }
+            v = v * 10 + G32(b - 48).
+        }
+        sonst wenn b == 59 ∨ b == 58
+        {
+            wenn np < 16
+            {
+                wenn v < 0 { p[N64(np)] = 0. } sonst { p[N64(np)] = v. }
+                np += 1.
+            }
+            v = -1.
+        }
+    }
+    wenn np < 16
+    {
+        wenn v < 0 { p[N64(np)] = 0. } sonst { p[N64(np)] = v. }
+        np += 1.
+    }
+    k | N32 = 0.
+    solange k < np
+    {
+        c | G32 = p[N64(k)].
+        wenn c == 0 { *st = {}. }
+        sonst wenn c == 1 { st/fett = wahr. }
+        sonst wenn c == 2 { st/gedämpft = wahr. }
+        sonst wenn c == 4 { st/unterstrichen = wahr. }
+        sonst wenn c == 7 { st/invertiert = wahr. }
+        sonst wenn c == 22 { st/fett = unwahr. st/gedämpft = unwahr. }
+        sonst wenn c == 24 { st/unterstrichen = unwahr. }
+        sonst wenn c == 27 { st/invertiert = unwahr. }
+        sonst wenn c >= 30 ∧ c <= 37 { st/fg = TmPalette(dunkel; N32(c - 30)). st/hat_fg = wahr. }
+        sonst wenn c >= 90 ∧ c <= 97 { st/fg = TmPalette(dunkel; N32(c - 90 + 8)). st/hat_fg = wahr. }
+        sonst wenn c >= 40 ∧ c <= 47 { st/bg = TmPalette(dunkel; N32(c - 40)). st/hat_bg = wahr. }
+        sonst wenn c >= 100 ∧ c <= 107 { st/bg = TmPalette(dunkel; N32(c - 100 + 8)). st/hat_bg = wahr. }
+        sonst wenn c == 39 { st/hat_fg = unwahr. }
+        sonst wenn c == 49 { st/hat_bg = unwahr. }
+        sonst wenn (c == 38 ∨ c == 48) ∧ k + 1 < np
+        {
+            col | Farbe = {}.
+            ok | Bool = unwahr.
+            wenn p[N64(k + 1)] == 5 ∧ k + 2 < np
+            {
+                col = TmFarbe256(dunkel; N32(p[N64(k + 2)]) % 256).
+                k += 2. ok = wahr.
+            }
+            sonst wenn p[N64(k + 1)] == 2 ∧ k + 4 < np
+            {
+                col = Farbe/Rgb(N8(p[N64(k + 2)] % 256); N8(p[N64(k + 3)] % 256); N8(p[N64(k + 4)] % 256)).
+                k += 4. ok = wahr.
+            }
+            wenn ok
+            {
+                wenn c == 38 { st/fg = col. st/hat_fg = wahr. }
+                sonst { st/bg = col. st/hat_bg = wahr. }
+            }
+        }
+        k += 1.
+    }
+}
+
+TmReihen || (spalten | N32; breite_spalten | N32) -> N32
+{
+    wenn spalten == 0 { ergo 1. }
+    ergo (spalten + breite_spalten - 1) : breite_spalten.
+}
+
+TerminalZustand || schablone
+{
+    init, folgen, zieht, hat_wahl | Bool.
+    oben | D32.
+    a, b | TmPos.
+    druck_x, druck_y | D32.
+    eingabe | Textwirt.
+    verlauf | Liste[Textwirt].
+    v_pos | N64.
+    im_verlauf | Bool.
+}
+
+TerminalFreigeben || (z | *TerminalZustand)
+{
+    z/eingabe/Freigeben().
+    für i | 0..z/verlauf/länge { z/verlauf[i]/Freigeben(). }
+    z/verlauf/Freigeben().
+}
+
+TerminalInhalt || schablone
+{
+    satz | *Schriftsatz.
+    puffer | *TerminalPuffer.
+    dunkel | Bool.
+    oben | D32.
+    spalten | N32.
+    cw, lh, größe, skalierung, reihen_gesamt | D32.
+    hat_wahl | Bool.
+    s0, s1 | TmPos.
+    fg, fläche, auswahl, balken | Farbe.
+}
+
+## Zeichnet Blockzeichen U+2580..U+2593 (k = 0..19) fugenlos als Rechteck
+TmBlockZeichen || (z | *Zeichner; k | N32; r | Rechteck; farbe | Farbe)
+{
+    b | Rechteck = r.
+    c | Farbe = farbe.
+    wenn k == 0 { b/höhe = r/höhe * 0,5. }
+    sonst wenn k >= 1 ∧ k <= 8
+    {
+        f | D32 = D32(k) : 8,0.
+        b/y = r/y + r/höhe * (1,0 - f).
+        b/höhe = r/höhe * f.
+    }
+    sonst wenn k >= 9 ∧ k <= 15
+    {
+        b/breite = r/breite * (D32(16 - k) : 8,0).
+    }
+    sonst wenn k == 16
+    {
+        b/x = r/x + r/breite * 0,5.
+        b/breite = r/breite * 0,5.
+    }
+    sonst wenn k >= 17 ∧ k <= 19
+    {
+        c = MitAlpha(farbe; D32(k - 16) * 0,25).
+    }
+    z/RundRechteck(b; 0,0; c).
+}
+
+impl Maler für TerminalInhalt
+{
+    Male || (*ego; zeichner | *Zeichner; rechteck | Rechteck)
+    {
+        p | *TerminalPuffer = ego/puffer.
+        wenn p/zeilen/länge == 0 ∨ p/anzahl == 0 { ergo. }
+        ts | Textstil = { /rolle = /Festbreite; /größe = ego/größe }.
+        x0 | D32 = rechteck/x + 10,0.
+        y0 | D32 = rechteck/y + 6,0.
+
+        ## Erste sichtbare logische Zeile suchen
+        reihe | D32 = 0,0.
+        li | N32 = 0.
+        ziel | D32 = Boden(ego/oben).
+        solange li < p/anzahl
+        {
+            rr | D32 = D32(TmReihen(p/ZeileBei(li)/spalten; ego/spalten)).
+            wenn reihe + rr > ziel { raus. }
+            reihe += rr.
+            li += 1.
+        }
+        y | D32 = y0 + (reihe - ego/oben) * ego/lh.
+        erste_nr | N64 = p/gesamt - N64(p/anzahl).
+
+        mit zeichner/Beschneide(rechteck)
+        {
+            solange li < p/anzahl ∧ y < rechteck/y + rechteck/höhe
+            {
+                l | TerminalZeile = p/ZeileBei(li).
+                nr | N64 = erste_nr + N64(li).
+                n_reihen | N32 = TmReihen(l/spalten; ego/spalten).
+
+                ## Auswahl auf dieser Zeile
+                wenn ego/hat_wahl ∧ nr >= ego/s0/zeile ∧ nr <= ego/s1/zeile
+                {
+                    c0 | N32 = 0.
+                    wenn nr == ego/s0/zeile { c0 = ego/s0/spalte. }
+                    c1 | N32 = l/spalten + 1.
+                    wenn nr == ego/s1/zeile { c1 = ego/s1/spalte. }
+                    c | N32 = c0.
+                    solange c < c1
+                    {
+                        ri | N32 = c : ego/spalten.
+                        ende | N32 = (ri + 1) * ego/spalten.
+                        wenn c1 < ende { ende = c1. }
+                        zeichner/RundRechteck({
+                            /x = x0 + D32(c % ego/spalten) * ego/cw;
+                            /y = y + D32(ri) * ego/lh;
+                            /breite = D32(ende - c) * ego/cw; /höhe = ego/lh
+                        }; 0,0; ego/auswahl).
+                        c = ende.
+                    }
+                }
+
+                ## Text + ANSI-Farben
+                st | TmStil = {}.
+                zt | Text = { /daten = p/text/daten + N64(l/versatz); /länge = N64(l/länge) }.
+                i | N64 = 0.
+                col | N32 = 0.
+                solange i < zt/länge
+                {
+                    wenn zt/daten[i] == 27
+                    {
+                        j | N64 = i + 1.
+                        solange j < zt/länge ∧ ¬(j > i + 1 ∧ zt/daten[j] >= 64 ∧ zt/daten[j] <= 126) { j += 1. }
+                        wenn j < zt/länge { TmSgrAnwenden(ego/dunkel; &st; zt/Teiltext(i; j + 1)). }
+                        i = j + 1.
+                        weiter.
+                    }
+                    j | N64 = i.
+                    raum | N32 = ego/spalten - (col % ego/spalten).
+                    gen | N32 = 0.
+                    solange j < zt/länge ∧ zt/daten[j] != 27
+                    {
+                        wenn ¬IstFolgebyte(zt/daten[j])
+                        {
+                            wenn gen == raum { raus. }
+                            gen += 1.
+                        }
+                        j += 1.
+                    }
+                    fg | Farbe = ego/fg.
+                    wenn st/hat_fg { fg = st/fg. }
+                    bg | Farbe = {}.
+                    wenn st/hat_bg { bg = st/bg. }
+                    wenn st/invertiert
+                    {
+                        tmp | Farbe = fg.
+                        wenn st/hat_bg { fg = st/bg. } sonst { fg = ego/fläche. }
+                        bg = tmp.
+                    }
+                    wenn st/gedämpft { fg = MitAlpha(fg; 0,6). }
+
+                    rx | D32 = x0 + D32(col % ego/spalten) * ego/cw.
+                    ry | D32 = y + D32(col : ego/spalten) * ego/lh.
+                    wenn ry > rechteck/y + rechteck/höhe { raus. }
+                    wenn bg/a > 0
+                    {
+                        zeichner/RundRechteck({ /x = rx; /y = ry; /breite = D32(gen) * ego/cw; /höhe = ego/lh }; 0,0; bg).
+                    }
+                    wenn ry + ego/lh >= rechteck/y
+                    {
+                        ## Zeichenweise ins Gitter setzen (inkl. Blockzeichen U+2580..U+2593)
+                        k | N64 = i.
+                        cx | D32 = rx.
+                        solange k < j
+                        {
+                            e | N64 = ZeichenDanach(zt; k).
+                            wenn e - k == 3 ∧ zt/daten[k] == 226 ∧ zt/daten[k + 1] == 150 ∧ zt/daten[k + 2] >= 128 ∧ zt/daten[k + 2] <= 147
+                            {
+                                TmBlockZeichen(zeichner; N32(zt/daten[k + 2] - 128); { /x = cx; /y = ry; /breite = ego/cw; /höhe = ego/lh }; fg).
+                            }
+                            sonst wenn zt/daten[k] != 32
+                            {
+                                ze | Text = zt/Teiltext(k; e).
+                                zeichner/TextMittig(ego/satz; ze; { /x = cx; /y = ry; /breite = ego/cw + 2,0; /höhe = ego/lh }; &ts; fg).
+                                wenn st/fett
+                                {
+                                    zeichner/TextMittig(ego/satz; ze; { /x = cx + 0,45; /y = ry; /breite = ego/cw + 2,0; /höhe = ego/lh }; &ts; fg).
+                                }
+                            }
+                            k = e.
+                            cx += ego/cw.
+                        }
+                        wenn st/unterstrichen
+                        {
+                            zeichner/RundRechteck({ /x = rx; /y = ry + ego/lh - 2,5; /breite = D32(gen) * ego/cw; /höhe = 1,0 }; 0,0; fg).
+                        }
+                    }
+                    col += gen.
+                    i = j.
+                }
+                y += D32(n_reihen) * ego/lh.
+                li += 1.
+            }
+
+            ## Schmale Blätterleiste
+            wenn ego/reihen_gesamt * ego/lh > rechteck/höhe
+            {
+                max_oben | D32 = Größte(ego/reihen_gesamt - (rechteck/höhe - 12,0) : ego/lh; 0,0).
+                daumen | D32 = Größte(24,0; rechteck/höhe * rechteck/höhe : (ego/reihen_gesamt * ego/lh)).
+                anteil | D32 = 1,0.
+                wenn max_oben > 0,0 { anteil = Klemme(ego/oben : max_oben; 0,0; 1,0). }
+                dy | D32 = anteil * (rechteck/höhe - daumen - 6,0).
+                zeichner/RundRechteck({ /x = rechteck/x + rechteck/breite - 6,0; /y = rechteck/y + 3,0 + dy;
+                                        /breite = 3,5; /höhe = daumen }; 1,75; ego/balken).
+            }
+        }
+    }
+}
+
+TmKopiereZeile || (p | *TerminalPuffer; li | N32; c0 | N32; c1 | N32; ziel | *Textwirt)
+{
+    l | TerminalZeile = p/ZeileBei(li).
+    zt | Text = { /daten = p/text/daten + N64(l/versatz); /länge = N64(l/länge) }.
+    i | N64 = 0.
+    col | N32 = 0.
+    solange i < zt/länge
+    {
+        wenn zt/daten[i] == 27
+        {
+            j | N64 = i + 1.
+            solange j < zt/länge ∧ ¬(j > i + 1 ∧ zt/daten[j] >= 64 ∧ zt/daten[j] <= 126) { j += 1. }
+            i = j + 1. weiter.
+        }
+        e | N64 = ZeichenDanach(zt; i).
+        wenn col >= c0 ∧ col < c1 { ziel/AnhängenText(zt/Teiltext(i; e)). }
+        col += 1.
+        i = e.
+    }
+}
+
+impl Wieland
+{
+    ##* Zeigt den `TerminalPuffer` mit ANSI-Farben, Auswahl/Kopieren, `Strg+C`/`Strg+L` und optionaler
+    ##* Eingabezeile samt Befehlsverlauf.
+    TerminalAnsicht || (*ego; beschriftung | Text; puffer | *TerminalPuffer; stil | TerminalStil = {}) -> TerminalErgebnis
+    {
+        t | *Farbtafel = ego/Maße().
+        id | Kennung = ego/Kennung(beschriftung).
+        vid | Kennung = ego/KennungAus(id; »ausgabe«).
+        eid | Kennung = ego/KennungAus(id; »eingabe«).
+        z; neu |= ZustandNeu(ego; TerminalZustand; id; /Etwas(TerminalFreigeben)).
+        wenn neu
+        {
+            z/folgen = wahr.
+            z/init = wahr.
+            z/eingabe = Textwirt/Neu(ego/Wirt()).
+            z/verlauf = Liste[Textwirt]/Neu(ego/Wirt()).
+        }
+
+        erg | TerminalErgebnis = {}.
+        größe | D32 = stil/schriftgröße.
+        wenn größe <= 0,0 { größe = 13,0. }
+        lh | D32 = Boden(größe * 1,45 + 0,5).
+        sk | *Schriftsatz = ego/Schriften().
+        ts | Textstil = { /rolle = /Festbreite; /größe = größe }.
+        cw; * |= sk/Maß(»0«; &ts; ego/skalierung).
+        wenn cw <= 0,0 { cw = größe * 0,6. }
+
+        pr | Rechteck = {}.
+        hat_pr | Bool = unwahr.
+        weiche ego/Vorbild(vid)
+        {
+            /Etwas(r) => { pr = r. hat_pr = r/breite > 0,0 ∧ r/höhe > 0,0. }
+            /Nichts => {}
+        }
+        vw | D32 = 560,0.
+        vh | D32 = 260,0.
+        wenn hat_pr { vw = pr/breite. vh = pr/höhe. }
+        spalten | N32 = N32(Größte(Boden((vw - 20,0) : cw); 8,0)).
+
+        ok | Bool = puffer/zeilen/länge > 0.
+        reihen_gesamt | D32 = 0,0.
+        wenn ok
+        {
+            für k | 0..puffer/anzahl { reihen_gesamt += D32(TmReihen(puffer/ZeileBei(N32(k))/spalten; spalten)). }
+        }
+        seite | D32 = Größte((vh - 12,0) : lh; 1,0).
+        max_oben | D32 = Größte(reihen_gesamt - seite; 0,0).
+
+        vr | Interaktion = ego/Interagiere(vid).
+        wenn vr/schwebt
+        {
+            ego/SetzeZeiger(/Text).
+            wenn ego/eingabe/rad_y != 0,0
+            {
+                z/oben -= ego/eingabe/rad_y * 3,0.
+                z/folgen = z/oben >= max_oben - 0,5.
+            }
+        }
+        wenn z/folgen { z/oben = max_oben. }
+        z/oben = Klemme(z/oben; 0,0; max_oben).
+        wenn z/oben >= max_oben - 0,01 { z/folgen = wahr. }
+
+        ## Mausauswahl
+        wenn ok ∧ hat_pr ∧ puffer/anzahl > 0
+        {
+            rr | D32 = z/oben + (ego/MausY() - pr/y - 6,0) : lh.
+            wenn rr < 0,0 { rr = 0,0. }
+            r_akk | D32 = 0,0.
+            li | N32 = 0.
+            solange li + 1 < puffer/anzahl
+            {
+                nr | D32 = D32(TmReihen(puffer/ZeileBei(li)/spalten; spalten)).
+                wenn r_akk + nr > rr { raus. }
+                r_akk += nr. li += 1.
+            }
+            unter | N32 = N32(Größte(Boden(rr - r_akk); 0,0)).
+            cc | G32 = G32(Boden((ego/MausX() - pr/x - 10,0) : cw + 0,5)).
+            wenn cc < 0 { cc = 0. }
+            wenn cc > G32(spalten) { cc = G32(spalten). }
+            sp | N32 = unter * spalten + N32(cc).
+            wenn sp > puffer/ZeileBei(li)/spalten { sp = puffer/ZeileBei(li)/spalten. }
+            stelle | TmPos = { /zeile = puffer/gesamt - N64(puffer/anzahl) + N64(li); /spalte = sp }.
+
+            wenn ego/eingabe/drücke_links > 0 ∧ ego/schwebt == vid
+            {
+                z/a = stelle. z/b = stelle.
+                z/zieht = wahr. z/hat_wahl = unwahr.
+                z/druck_x = ego/MausX(). z/druck_y = ego/MausY().
+            }
+            wenn z/zieht ∧ ego/eingabe/halte_links
+            {
+                z/b = stelle.
+                wenn Abs(ego/MausX() - z/druck_x) + Abs(ego/MausY() - z/druck_y) > 3,0 { z/hat_wahl = wahr. }
+            }
+            wenn z/zieht ∧ ¬ego/eingabe/halte_links
+            {
+                z/zieht = unwahr.
+                wenn stil/ohne_eingabe { ego/FordereFokus(vid). } sonst { ego/FordereFokus(eid). }
+            }
+        }
+
+        s0 | TmPos = z/a. s1 | TmPos = z/b.
+        wenn s1/zeile < s0/zeile ∨ (s1/zeile == s0/zeile ∧ s1/spalte < s0/spalte) { s0 = z/b. s1 = z/a. }
+
+        ## Tastenkürzel: Strg+C (Kopieren oder Unterbrechen), Strg+L (Leeren), Verlauf
+        unsere | Bool = ego/HatFokus(vid) ∨ ego/HatFokus(eid).
+        wenn unsere ∧ ego/NimmKürzel({ /taste = /C; /strg = wahr })
+        {
+            wenn z/hat_wahl ∧ ok
+            {
+                tw | Textwirt = Textwirt/Neu(&ego/arena).
+                erste_nr | N64 = puffer/gesamt - N64(puffer/anzahl).
+                von_z | N64 = GrößerN(s0/zeile; erste_nr).
+                nr | N64 = von_z.
+                solange nr <= s1/zeile ∧ nr < puffer/gesamt
+                {
+                    li | N32 = N32(nr - erste_nr).
+                    c0 | N32 = 0. wenn nr == s0/zeile { c0 = s0/spalte. }
+                    c1 | N32 = N32/MAX. wenn nr == s1/zeile { c1 = s1/spalte. }
+                    TmKopiereZeile(puffer; li; c0; c1; &tw).
+                    wenn nr < s1/zeile { tw/AnhängenText(»\n«). }
+                    nr += 1.
+                }
+                ego/SchreibeZwischenablage(tw/AlsText()).
+                z/hat_wahl = unwahr.
+            }
+            sonst
+            {
+                erg/unterbrochen = wahr.
+                wenn ok { puffer/Schreibe(»^C\n«). }
+                z/eingabe/Leeren().
+            }
+        }
+        wenn unsere ∧ ego/NimmKürzel({ /taste = /L; /strg = wahr }) ∧ ok
+        {
+            puffer/Leeren().
+            z/oben = 0,0. z/folgen = wahr. z/hat_wahl = unwahr.
+        }
+        wenn ego/HatFokus(eid) ∧ z/verlauf/länge > 0
+        {
+            dir | G32 = 0.
+            wenn ego/NimmTaste(/Hoch) { dir = -1. }
+            sonst wenn ego/NimmTaste(/Runter) { dir = 1. }
+            wenn dir != 0
+            {
+                wenn ¬z/im_verlauf { z/v_pos = z/verlauf/länge. z/im_verlauf = wahr. }
+                wenn dir < 0 ∧ z/v_pos > 0 { z/v_pos -= 1. }
+                sonst wenn dir > 0 ∧ z/v_pos < z/verlauf/länge { z/v_pos += 1. }
+                z/eingabe/Leeren().
+                wenn z/v_pos < z/verlauf/länge { z/eingabe/AnhängenText(z/verlauf[z/v_pos]/AlsText()). }
+                fz | *TextfeldZustand = Zustand(ego; TextfeldZustand; eid).
+                fz/cursor = z/eingabe/länge. fz/anker = z/eingabe/länge.
+            }
+        }
+
+        dunkel | Bool = ego/palette/modus == /Dunkel.
+        fläche | Farbe = ego/Farbe(/Fläche).
+        wenn dunkel { fläche = FarbeMischen(ego/Farbe(/Hintergrund); ego/Farbe(/Fläche); 0,5). }
+        außen | Kastenstil = {
+            /art = /Spalte; /breite = stil/breite; /höhe = stil/höhe; /beschneiden = wahr;
+            /dekor = { /füllung = fläche; /rand_farbe = ego/Farbe(/Rahmen); /rand_breite = 1,0; /radius = t/radius_steuerung }
+        }.
+        wenn MaßArt(außen/breite) == 0 { außen/breite = /Füllen. }
+        wenn MaßArt(außen/höhe) == 0 { außen/höhe = /Punkt(300,0). }
+
+        mit ego/Kasten(außen)
+        {
+            ausw_a | D32 = 0,18. wenn dunkel { ausw_a = 0,30. }
+            maler_daten | *TerminalInhalt = Bilddaten(ego; TerminalInhalt; {
+                /satz = sk; /puffer = puffer; /dunkel = dunkel; /oben = z/oben;
+                /spalten = spalten; /cw = cw; /lh = lh; /größe = größe; /skalierung = ego/skalierung;
+                /reihen_gesamt = reihen_gesamt; /hat_wahl = z/hat_wahl; /s0 = s0; /s1 = s1;
+                /fg = ego/Farbe(/Vordergrund); /fläche = fläche;
+                /auswahl = MitAlpha(ego/Farbe(/Akzent); ausw_a);
+                /balken = MitAlpha(ego/Farbe(/RahmenStark); 0,55)
+            }).
+            maler | *dyn Maler = maler_daten.
+            ego/Blatt({
+                /breite = /Füllen; /höhe = /Füllen; /kennung = vid;
+                /interaktiv = wahr; /fokussierbar = stil/ohne_eingabe; /maler = /Etwas(maler)
+            }).
+
+            wenn ¬stil/ohne_eingabe
+            {
+                ego/Blatt({ /breite = /Füllen; /höhe = /Punkt(1,0); /dekor = { /füllung = ego/Farbe(/RahmenLeise) } }).
+                mit ego/Kasten({
+                    /art = /Zeile; /quer = /Mitte; /breite = /Füllen; /höhe = /Punkt(34,0);
+                    /innen = { /anfang = 10,0; /ende = 10,0 }
+                })
+                {
+                    prompt | Text = stil/eingabeaufforderung.
+                    wenn prompt/länge == 0 { prompt = »$ «. }
+                    ego/Textblatt(prompt; ts; ego/Farbe(/Akzent)).
+                    mit ego/Kennungsbereich(beschriftung)
+                    {
+                        ef | TextfeldErgebnis = ego/Textfeld(»eingabe«; &z/eingabe; {
+                            /größe = /Klein; /rahmenlos = wahr; /breite = /Füllen
+                        }).
+                        wenn ef/geändert { z/im_verlauf = unwahr. }
+                        wenn ef/bestätigt
+                        {
+                            bef | Text = ego/KopiereText(z/eingabe/AlsText()).
+                            wenn ok
+                            {
+                                puffer/SchreibeSgr(»2«).
+                                puffer/Schreibe(prompt).
+                                puffer/SchreibeSgr(»0«).
+                                puffer/SchreibeZeile(bef).
+                            }
+                            wenn bef/länge > 0
+                            {
+                                doppelt | Bool = z/verlauf/länge > 0 ∧ z/verlauf[z/verlauf/länge - 1]/AlsText() == bef.
+                                wenn ¬doppelt
+                                {
+                                    wenn z/verlauf/länge >= 32
+                                    {
+                                        alt_v | Textwirt = z/verlauf/Entfernen(0).
+                                        alt_v/Freigeben().
+                                    }
+                                    kopie | Textwirt = Textwirt/Neu(ego/Wirt()).
+                                    kopie/AnhängenText(bef).
+                                    z/verlauf/Anhängen(kopie).
+                                }
+                            }
+                            erg/befehl = /Etwas(bef).
+                            z/eingabe/Leeren().
+                            z/im_verlauf = unwahr.
+                            z/folgen = wahr.
+                        }
+                    }
+                }
+            }
+        }
+        ergo erg.
+    }
+}
+
+## ---------------------------------------------------------------------------
+## 2. Protokoll-Puffer & Log-Konsole
+## ---------------------------------------------------------------------------
+
+##* Schweregrad einer Logzeile
+ProtokollStufe || variante(N8)
+{
+    Spur.
+    Debug.
+    Info.
+    Warnung.
+    Fehler.
+}
+
+PROTOKOLL_STUFEN || 5.
+
+ProtokollStufeNr || (s | ProtokollStufe) -> N64
+{
+    ergo weiche s
+    {
+        /Spur    => 0.
+        /Debug   => 1.
+        /Info    => 2.
+        /Warnung => 3.
+        /Fehler  => 4.
+    }.
+}
+
+ProtokollStufeTag || (s | ProtokollStufe) -> Text
+{
+    ergo weiche s
+    {
+        /Spur    => »spur «.
+        /Debug   => »debug«.
+        /Info    => »info «.
+        /Warnung => »warn «.
+        /Fehler  => »fehl «.
+    }.
+}
+
+##* Eine einzelne Zeile im `ProtokollPuffer`
+ProtokollZeile || schablone
+{
+    versatz, länge | N32.
+    zeit           | D64.
+    stufe          | ProtokollStufe.
+}
+
+##* Ringpuffer für Logzeilen mit Stufen-Zählern. Besitzt seinen Speicher (`MitFreigabe`).
+ProtokollPuffer || schablone
+{
+    wirt | Option[*dyn Speicherwirt].
+    text | []N8.
+    zeilen | []ProtokollZeile.
+    erste, anzahl, text_ende | N32.
+    gesamt | N64.
+    stufen_anzahl | [PROTOKOLL_STUFEN]N32.
+}
+
+impl ProtokollPuffer
+{
+    Neu || (text_kapazität | N64 = 65536; zeilen_kapazität | N64 = 2048;
+            wirt | *dyn Speicherwirt = umgebung/speicherwirt) -> ProtokollPuffer
+    {
+        tk | N64 = text_kapazität. wenn tk < 256 { tk = 256. }
+        zk | N64 = zeilen_kapazität. wenn zk < 8 { zk = 8. }
+        tb; * |= FeldAnfordern(N8; tk; wirt).
+        zb; * |= FeldAnfordern(ProtokollZeile; zk; wirt).
+        ergo { /wirt = /Etwas(wirt); /text = tb; /zeilen = zb }.
+    }
+
+    VerwerfeÄlteste || (*ego)
+    {
+        wenn ego/anzahl == 0 { ergo. }
+        o | ProtokollZeile = ego/zeilen[N64(ego/erste)].
+        sn | N64 = ProtokollStufeNr(o/stufe).
+        wenn ego/stufen_anzahl[sn] > 0 { ego/stufen_anzahl[sn] -= 1. }
+        ego/erste = (ego/erste + 1) % N32(ego/zeilen/länge).
+        ego/anzahl -= 1.
+    }
+
+    ##* Hängt eine neue Logzeile an den Ringpuffer an
+    Anhängen || (*ego; stufe | ProtokollStufe; zeile | Text; zeit | D64 = 0,0)
+    {
+        wenn ego/zeilen/länge == 0 ∨ ego/text/länge < 2 { ergo. }
+        n | N32 = N32(zeile/länge).
+        solange n > 0 ∧ (zeile/daten[N64(n - 1)] == 10 ∨ zeile/daten[N64(n - 1)] == 13) { n -= 1. }
+        tcap | N32 = N32(ego/text/länge).
+        wenn n > tcap - 1 { n = tcap - 1. }
+        bedarf | N32 = n + 1.
+
+        wenn ego/anzahl >= N32(ego/zeilen/länge) { ego/VerwerfeÄlteste(). }
+        start | N32 = ego/text_ende.
+        wenn bedarf > tcap - start
+        {
+            solange ego/anzahl > 0 ∧ ego/zeilen[N64(ego/erste)]/versatz >= start { ego/VerwerfeÄlteste(). }
+            start = 0.
+        }
+        solange ego/anzahl > 0
+        {
+            o | ProtokollZeile = ego/zeilen[N64(ego/erste)].
+            wenn o/versatz < start + bedarf ∧ o/versatz + o/länge + 1 > start { ego/VerwerfeÄlteste(). }
+            sonst { raus. }
+        }
+        ego/text_ende = start + bedarf.
+        für i | 0..N64(n)
+        {
+            b | N8 = zeile/daten[i].
+            wenn b < 32 ∨ b == 127 { b = 32. }
+            ego/text[N64(start) + i] = b.
+        }
+        ego/text[N64(start + n)] = 0.
+        idx | N32 = (ego/erste + ego/anzahl) % N32(ego/zeilen/länge).
+        ego/zeilen[N64(idx)] = { /versatz = start; /länge = n; /zeit = zeit; /stufe = stufe }.
+        ego/anzahl += 1.
+        ego/gesamt += 1.
+        ego/stufen_anzahl[ProtokollStufeNr(stufe)] += 1.
+    }
+
+    Leeren || (*ego)
+    {
+        ego/erste = 0. ego/anzahl = 0. ego/text_ende = 0.
+        für k | 0..PROTOKOLL_STUFEN { ego/stufen_anzahl[k] = 0. }
+    }
+
+    ZeilePerSeq || (*ego; seq | N64) -> (ok | Bool; zeile | ProtokollZeile; text | Text)
+    {
+        älteste | N64 = ego/gesamt - N64(ego/anzahl).
+        wenn seq < älteste ∨ seq >= ego/gesamt { ergo unwahr; {}; »«. }
+        idx | N64 = (N64(ego/erste) + (seq - älteste)) % ego/zeilen/länge.
+        z | ProtokollZeile = ego/zeilen[idx].
+        t | Text = { /daten = ego/text/daten + N64(z/versatz); /länge = N64(z/länge) }.
+        ergo wahr; z; t.
+    }
+}
+
+impl StdKern/MitFreigabe für ProtokollPuffer
+{
+    Freigeben || (*ego)
+    {
+        weiche ego/wirt
+        {
+            /Etwas(w) =>
+            {
+                wenn ego/text/länge > 0 { FeldFreigeben(ego/text; w). }
+                wenn ego/zeilen/länge > 0 { FeldFreigeben(ego/zeilen; w). }
+            }
+            /Nichts => {}
+        }
+        ego/text = {}. ego/zeilen = {}. ego/anzahl = 0.
+    }
+}
+
+##* Beschreibung einer Log-Konsole
+ProtokollKonsoleStil || schablone
+{
+    breite | Maß.
+    höhe   | Maß.
+    zeitstempel | Bool.
+    ohne_werkzeugleiste | Bool.
+    schriftgröße | D32.
+}
+
+##* Rückmeldung der Log-Konsole im Einzelbild
+ProtokollKonsoleErgebnis || schablone
+{
+    sichtbare_zeilen | N32.
+    gewählte_zeile   | G64.
+    geleert, kopiert | Bool.
+}
+
+ProtokollZustand || schablone
+{
+    init, folgen, zieht | Bool.
+    stufen | [PROTOKOLL_STUFEN]Bool.
+    suche | Textwirt.
+    angewandt | Textwirt.
+    maske | N32.
+    gescannt | N64.
+    zeilen | Liste[N64].
+    hat_wahl, hat_cursor | Bool.
+    anker, cursor | N64.
+    sy | D32.
+    kopiert_zeit | D64.
+}
+
+ProtokollFreigeben || (z | *ProtokollZustand)
+{
+    z/suche/Freigeben().
+    z/angewandt/Freigeben().
+    z/zeilen/Freigeben().
+}
+
+ProtokollFindeOhneFall || (text | Text; q | Text) -> G64
+{
+    wenn q/länge == 0 { ergo 0. }
+    wenn q/länge > text/länge { ergo -1. }
+    für i | 0..=(text/länge - q/länge)
+    {
+        passt | Bool = wahr.
+        für k | 0..q/länge
+        {
+            wenn AsciiKlein(text/daten[i + k]) != AsciiKlein(q/daten[k]) { passt = unwahr. raus. }
+        }
+        wenn passt { ergo G64(i). }
+    }
+    ergo -1.
+}
+
+ProtokollZeitText || (buf | []N8; t | D64) -> Text
+{
+    v | D64 = t.
+    wenn v < 0,0 ∨ v > 1000000000000,0 { v = 0,0. }
+    ms | N64 = N64(v * 1000,0 + 0,5).
+    sek | N64 = ms : 1000.
+    hh | N64 = (sek : 3600) % 24.
+    mm | N64 = (sek : 60) % 60.
+    ss | N64 = sek % 60.
+    mi | N64 = ms % 1000.
+    buf[0] = N8(48 + hh : 10). buf[1] = N8(48 + hh % 10). buf[2] = 58.
+    buf[3] = N8(48 + mm : 10). buf[4] = N8(48 + mm % 10). buf[5] = 58.
+    buf[6] = N8(48 + ss : 10). buf[7] = N8(48 + ss % 10). buf[8] = 46.
+    buf[9] = N8(48 + (mi : 100) % 10). buf[10] = N8(48 + (mi : 10) % 10). buf[11] = N8(48 + mi % 10).
+    ergo { /daten = buf/daten; /länge = 12 }.
+}
+
+ProtokollAktualisiere || (z | *ProtokollZustand; p | *ProtokollPuffer)
+{
+    maske | N32 = 0.
+    für k | 0..PROTOKOLL_STUFEN { wenn z/stufen[k] { maske += N32(1 <| k). } }
+    älteste | N64 = p/gesamt - N64(p/anzahl).
+    wenn z/maske != maske ∨ z/angewandt/AlsText() != z/suche/AlsText() ∨ z/gescannt > p/gesamt
+    {
+        z/maske = maske.
+        z/angewandt/Leeren().
+        z/angewandt/AnhängenText(z/suche/AlsText()).
+        z/zeilen/länge = 0.
+        z/gescannt = älteste.
+    }
+    sonst
+    {
+        k | N64 = 0.
+        solange k < z/zeilen/länge ∧ z/zeilen[k] < älteste { k += 1. }
+        wenn k > 0
+        {
+            für i | k..z/zeilen/länge { z/zeilen[i - k] = z/zeilen[i]. }
+            z/zeilen/länge -= k.
+        }
+    }
+    wenn z/gescannt < älteste { z/gescannt = älteste. }
+    q | Text = z/angewandt/AlsText().
+    solange z/gescannt < p/gesamt
+    {
+        ok; zl; txt |= p/ZeilePerSeq(z/gescannt).
+        wenn ok
+        {
+            sn | N64 = ProtokollStufeNr(zl/stufe).
+            wenn (maske |> N32(sn)) % 2 == 1
+            {
+                wenn q/länge == 0 ∨ ProtokollFindeOhneFall(txt; q) >= 0
+                {
+                    z/zeilen/Anhängen(z/gescannt).
+                }
+            }
+        }
+        z/gescannt += 1.
+    }
+}
+
+ProtokollInhalt || schablone
+{
+    satz | *Schriftsatz.
+    puffer | *ProtokollPuffer.
+    z | *ProtokollZustand.
+    erste, anzahl | N64.
+    zeitstempel | Bool.
+    größe, lh, x_zeit, x_tag, x_text, sy, max_sy, skalierung | D32.
+    schweb_reihe | G64.
+    text_f, tag_f, tönung | [PROTOKOLL_STUFEN]Farbe.
+    gedämpft, auswahl, schweb, treffer, strich, balken | Farbe.
+}
+
+impl Maler für ProtokollInhalt
+{
+    Male || (*ego; zeichner | *Zeichner; rechteck | Rechteck)
+    {
+        ts | Textstil = { /rolle = /Festbreite; /größe = ego/größe }.
+        z | *ProtokollZustand = ego/z.
+        sel_lo | N64 = KleinerN(z/anker; z/cursor).
+        sel_hi | N64 = GrößerN(z/anker; z/cursor).
+        q | Text = z/angewandt/AlsText().
+        tbuf | [16]N8 = {}.
+
+        mit zeichner/Beschneide(rechteck)
+        {
+            wenn z/zeilen/länge == 0
+            {
+                msg | Text = »Noch keine Protokollzeilen«.
+                wenn ego/puffer/anzahl > 0 { msg = »Keine Zeilen passen zum Filter«. }
+                leer_ts | Textstil = { /größe = ego/größe; /ausrichtung = /Mitte }.
+                zeichner/TextMittig(ego/satz; msg; rechteck; &leer_ts; ego/gedämpft).
+                ergo.
+            }
+            für k | 0..ego/anzahl
+            {
+                ri | N64 = ego/erste + k.
+                seq | N64 = z/zeilen[ri].
+                ok; zl; txt |= ego/puffer/ZeilePerSeq(seq).
+                wenn ¬ok { weiter. }
+                y | D32 = rechteck/y + 6,0 + D32(ri) * ego/lh - ego/sy.
+                sn | N64 = ProtokollStufeNr(zl/stufe).
+                gewählt | Bool = z/hat_wahl ∧ seq >= sel_lo ∧ seq <= sel_hi.
+                zr | Rechteck = { /x = rechteck/x; /y = y; /breite = rechteck/breite; /höhe = ego/lh }.
+
+                wenn gewählt { zeichner/RundRechteck(zr; 0,0; ego/auswahl). }
+                sonst
+                {
+                    wenn ego/tönung[sn]/a > 0 { zeichner/RundRechteck(zr; 0,0; ego/tönung[sn]). }
+                    wenn ego/schweb_reihe == G64(ri) { zeichner/RundRechteck(zr; 0,0; ego/schweb). }
+                }
+                wenn z/hat_cursor ∧ seq == z/cursor
+                {
+                    zeichner/RundRechteck({ /x = rechteck/x; /y = y; /breite = 2,0; /höhe = ego/lh }; 0,0; ego/strich).
+                }
+                wenn ego/zeitstempel
+                {
+                    zt | Text = ProtokollZeitText(tbuf; zl/zeit).
+                    zeichner/TextMittig(ego/satz; zt; { /x = rechteck/x + ego/x_zeit; /y = y; /breite = 120,0; /höhe = ego/lh };
+                                        &ts; ego/gedämpft).
+                }
+                zeichner/TextMittig(ego/satz; ProtokollStufeTag(zl/stufe);
+                                    { /x = rechteck/x + ego/x_tag; /y = y; /breite = 60,0; /höhe = ego/lh };
+                                    &ts; ego/tag_f[sn]).
+                tx | D32 = rechteck/x + ego/x_text.
+                wenn q/länge > 0
+                {
+                    pos | G64 = ProtokollFindeOhneFall(txt; q).
+                    wenn pos >= 0
+                    {
+                        w0; * |= ego/satz/Maß(txt/Teiltext(0; N64(pos)); &ts; ego/skalierung).
+                        w1; * |= ego/satz/Maß(txt/Teiltext(N64(pos); N64(pos) + q/länge); &ts; ego/skalierung).
+                        zeichner/RundRechteck({ /x = tx + w0 - 1,0; /y = y + 2,0; /breite = w1 + 2,0; /höhe = ego/lh - 4,0 };
+                                              3,0; ego/treffer).
+                    }
+                }
+                zeichner/TextMittig(ego/satz; txt; { /x = tx; /y = y; /breite = Größte(rechteck/breite - ego/x_text - 8,0; 20,0); /höhe = ego/lh };
+                                    &ts; ego/text_f[sn]).
+            }
+
+            wenn ego/max_sy > 0,0
+            {
+                spur | D32 = rechteck/höhe - 6,0.
+                gesamt | D32 = rechteck/höhe + ego/max_sy.
+                daumen | D32 = Größte(24,0; spur * (rechteck/höhe : gesamt)).
+                dy | D32 = (ego/sy : ego/max_sy) * (spur - daumen).
+                zeichner/RundRechteck({ /x = rechteck/x + rechteck/breite - 6,0; /y = rechteck/y + 3,0 + dy;
+                                        /breite = 3,5; /höhe = daumen }; 1,75; ego/balken).
+            }
+        }
+    }
+}
+
+impl Wieland
+{
+    ##* Zeigt den `ProtokollPuffer` als Log-Konsole mit Stufenfilter, Suche, Folgen-Modus, Kopieren und Leeren.
+    ProtokollKonsole || (*ego; beschriftung | Text; puffer | *ProtokollPuffer; stil | ProtokollKonsoleStil = {})
+                        -> ProtokollKonsoleErgebnis
+    {
+        t | *Farbtafel = ego/Maße().
+        id | Kennung = ego/Kennung(beschriftung).
+        lid | Kennung = ego/KennungAus(id; »liste«).
+        z; neu |= ZustandNeu(ego; ProtokollZustand; id; /Etwas(ProtokollFreigeben)).
+        wenn neu
+        {
+            für k | 0..PROTOKOLL_STUFEN { z/stufen[k] = wahr. }
+            z/folgen = wahr.
+            z/init = wahr.
+            z/suche = Textwirt/Neu(ego/Wirt()).
+            z/angewandt = Textwirt/Neu(ego/Wirt()).
+            z/zeilen = Liste[N64]/Neu(ego/Wirt()).
+        }
+
+        erg | ProtokollKonsoleErgebnis = { /gewählte_zeile = -1 }.
+        größe | D32 = stil/schriftgröße.
+        wenn größe <= 0,0 { größe = 12,0. }
+        lh | D32 = Boden(größe * 1,75 + 0,5).
+        sk | *Schriftsatz = ego/Schriften().
+        ts | Textstil = { /rolle = /Festbreite; /größe = größe }.
+        kopiere_jetzt | Bool = unwahr.
+
+        außen | Kastenstil = { /art = /Spalte; /breite = stil/breite; /höhe = stil/höhe; /abstand = 8,0 }.
+        wenn MaßArt(außen/breite) == 0 { außen/breite = /Füllen. }
+        wenn MaßArt(außen/höhe) == 0 { außen/höhe = /Punkt(300,0). }
+
+        mit ego/Kasten(außen)
+        {
+            ## Werkzeugleiste
+            wenn ¬stil/ohne_werkzeugleiste
+            {
+                mit ego/Zeile({ /breite = /Füllen; /abstand = 6,0; /quer = /Mitte; /umbruch = wahr })
+                {
+                    mit ego/Kennungsbereich(beschriftung)
+                    {
+                        st_namen | [PROTOKOLL_STUFEN]Text = { »Spur«; »Debug«; »Info«; »Warn«; »Fehler« }.
+                        für k | 0..PROTOKOLL_STUFEN
+                        {
+                            beschr | Text = st_namen[k].
+                            wenn (k == 3 ∨ k == 4) ∧ puffer/stufen_anzahl[k] > 0
+                            {
+                                beschr = TextFormat(ego; »{} {}«; st_namen[k]; puffer/stufen_anzahl[k]).
+                            }
+                            ego/Umschaltknopf(TextFormat(ego; »{}###st_{}«; beschr; k); &z/stufen[k]; { /größe = /Klein }).
+                        }
+                        nachsatz | Text = »«.
+                        wenn z/suche/länge > 0 { nachsatz = TextFormat(ego; »{}«; z/zeilen/länge). }
+                        ego/Textfeld(»suche«; &z/suche; {
+                            /größe = /Klein; /breite = /Füllen; /platzhalter = »Zeilen filtern…«;
+                            /symbol = /Etwas(/Suche); /nachsatz = nachsatz
+                        }).
+                        ego/Umschaltknopf(»Folgen###folgen«; &z/folgen; { /größe = /Klein; /symbol = /Etwas(/PfeilUnten) }).
+
+                        haken_an | Bool = z/kopiert_zeit > 0,0 ∧ ego/zeit - z/kopiert_zeit < 1,2.
+                        wenn haken_an { ego/WeckeNach(D32(1,2 - (ego/zeit - z/kopiert_zeit)) + 0,02). }
+                        ksym | SymbolArt = /Kopieren.
+                        wenn haken_an { ksym = /Haken. }
+                        wenn ego/Symbolknopf(»kopieren«; ksym; { /größe = /Klein; /deaktiviert = z/zeilen/länge == 0 })
+                        {
+                            kopiere_jetzt = wahr.
+                        }
+                        wenn ego/Symbolknopf(»leeren«; /Papierkorb; { /größe = /Klein; /deaktiviert = puffer/anzahl == 0 })
+                        {
+                            puffer/Leeren().
+                            z/hat_wahl = unwahr. z/hat_cursor = unwahr.
+                            erg/geleert = wahr.
+                        }
+                    }
+                }
+            }
+
+            ProtokollAktualisiere(z; puffer).
+            wenn z/hat_wahl ∧ z/zeilen/länge > 0 ∧ GrößerN(z/anker; z/cursor) < z/zeilen[0] { z/hat_wahl = unwahr. }
+
+            lr | Interaktion = ego/Interagiere(lid).
+            br | Rechteck = {}.
+            hat_br | Bool = unwahr.
+            weiche ego/Vorbild(lid)
+            {
+                /Etwas(r) => { br = r. hat_br = r/breite > 0,0 ∧ r/höhe > 0,0. }
+                /Nichts => {}
+            }
+            sicht_h | D32 = 240,0.
+            wenn hat_br { sicht_h = br/höhe. }
+            inhalt_h | D32 = D32(z/zeilen/länge) * lh + 12,0.
+            max_sy | D32 = Größte(inhalt_h - sicht_h; 0,0).
+
+            ## Maus & Auswahl
+            schweb_r | G64 = -1.
+            wenn hat_br ∧ (lr/schwebt ∨ lr/gedrückt)
+            {
+                fy | D32 = (ego/MausY() - br/y - 6,0 + z/sy) : lh.
+                wenn fy >= 0,0
+                {
+                    ri | N64 = N64(Boden(fy)).
+                    wenn ri < z/zeilen/länge { schweb_r = G64(ri). }
+                }
+                wenn ego/eingabe/drücke_links > 0 ∧ ego/schwebt == lid
+                {
+                    wenn schweb_r >= 0
+                    {
+                        seq | N64 = z/zeilen[N64(schweb_r)].
+                        wenn ego/eingabe/umschalt ∧ z/hat_cursor { wenn ¬z/hat_wahl { z/anker = z/cursor. } }
+                        sonst { z/anker = seq. }
+                        z/cursor = seq.
+                        z/hat_wahl = wahr. z/hat_cursor = wahr. z/zieht = wahr.
+                    }
+                    sonst { z/hat_wahl = unwahr. }
+                }
+                wenn z/zieht ∧ ego/eingabe/halte_links ∧ schweb_r >= 0
+                {
+                    z/cursor = z/zeilen[N64(schweb_r)].
+                    z/hat_wahl = wahr.
+                }
+            }
+            wenn ¬ego/eingabe/halte_links { z/zieht = unwahr. }
+
+            wenn lr/schwebt ∧ ego/eingabe/rad_y != 0,0
+            {
+                z/sy = Klemme(z/sy - ego/eingabe/rad_y * lh * 3,0; 0,0; max_sy).
+                wenn ego/eingabe/rad_y > 0,0 { z/folgen = unwahr. }
+                sonst wenn z/sy >= max_sy - 1,0 { z/folgen = wahr. }
+            }
+
+            ## Tastatur bei Fokus
+            wenn lr/fokussiert ∧ z/zeilen/länge > 0
+            {
+                ci | N64 = z/zeilen/länge - 1.
+                wenn z/hat_cursor
+                {
+                    für k | 0..z/zeilen/länge { wenn z/zeilen[k] >= z/cursor { ci = k. raus. } }
+                }
+                seite | N64 = N64(Größte(Boden(sicht_h : lh) - 1,0; 1,0)).
+                ziel | G64 = G64(ci).
+                bewegt | Bool = unwahr.
+                wenn ego/NimmTaste(/Runter) { ziel += 1. bewegt = wahr. }
+                sonst wenn ego/NimmTaste(/Hoch) { ziel -= 1. bewegt = wahr. }
+                sonst wenn ego/NimmTaste(/BildAb) { ziel += G64(seite). bewegt = wahr. }
+                sonst wenn ego/NimmTaste(/BildAuf) { ziel -= G64(seite). bewegt = wahr. }
+                sonst wenn ego/NimmTaste(/Pos1) { ziel = 0. bewegt = wahr. }
+                sonst wenn ego/NimmTaste(/Ende) { ziel = G64(z/zeilen/länge) - 1. bewegt = wahr. z/folgen = wahr. }
+                wenn bewegt
+                {
+                    wenn ziel < 0 { ziel = 0. }
+                    wenn ziel >= G64(z/zeilen/länge) { ziel = G64(z/zeilen/länge) - 1. }
+                    vorher | N64 = z/zeilen[N64(ziel)].
+                    wenn z/hat_cursor { vorher = z/cursor. }
+                    z/cursor = z/zeilen[N64(ziel)].
+                    wenn ego/eingabe/umschalt { wenn ¬z/hat_wahl { z/anker = vorher. } }
+                    sonst { z/anker = z/cursor. }
+                    z/hat_wahl = wahr. z/hat_cursor = wahr.
+                    wenn N64(ziel) + 1 < z/zeilen/länge { z/folgen = unwahr. }
+                    oben | D32 = D32(ziel) * lh.
+                    wenn oben < z/sy { z/sy = oben. }
+                    wenn oben + lh + 12,0 > z/sy + sicht_h { z/sy = oben + lh + 12,0 - sicht_h. }
+                }
+                wenn ego/NimmKürzel({ /taste = /A; /strg = wahr })
+                {
+                    z/anker = z/zeilen[0]. z/cursor = z/zeilen[z/zeilen/länge - 1].
+                    z/hat_wahl = wahr. z/hat_cursor = wahr.
+                }
+                wenn ego/NimmKürzel({ /taste = /C; /strg = wahr }) { kopiere_jetzt = wahr. }
+                wenn ego/NimmTaste(/Escape) ∧ z/hat_wahl { z/hat_wahl = unwahr. }
+            }
+
+            wenn z/folgen { z/sy = max_sy. }
+            z/sy = Klemme(z/sy; 0,0; max_sy).
+
+            ## Kopieren
+            wenn kopiere_jetzt ∧ z/zeilen/länge > 0
+            {
+                tw | Textwirt = Textwirt/Neu(&ego/arena).
+                tbuf | [16]N8 = {}.
+                lo | N64 = 0. hi | N64 = N64/MAX.
+                wenn z/hat_wahl { lo = KleinerN(z/anker; z/cursor). hi = GrößerN(z/anker; z/cursor). }
+                erste_aus | Bool = wahr.
+                für k | 0..z/zeilen/länge
+                {
+                    seq | N64 = z/zeilen[k].
+                    wenn seq < lo ∨ seq > hi { weiter. }
+                    ok; zl; txt |= puffer/ZeilePerSeq(seq).
+                    wenn ¬ok { weiter. }
+                    wenn ¬erste_aus { tw/AnhängenText(»\n«). }
+                    erste_aus = unwahr.
+                    wenn stil/zeitstempel
+                    {
+                        tw/AnhängenText(ProtokollZeitText(tbuf; zl/zeit)).
+                        tw/AnhängenText(» «).
+                    }
+                    tw/AnhängenText(ProtokollStufeTag(zl/stufe)).
+                    tw/AnhängenText(» «).
+                    tw/AnhängenText(txt).
+                }
+                ego/SchreibeZwischenablage(tw/AlsText()).
+                z/kopiert_zeit = ego/zeit.
+                erg/kopiert = wahr.
+            }
+
+            ## Sichtbare Zeilen
+            erste | N64 = 0.
+            wenn z/sy > 6,0 { erste = N64(Boden((z/sy - 6,0) : lh)). }
+            wenn erste > z/zeilen/länge { erste = z/zeilen/länge. }
+            sicht_n | N64 = N64(Boden((sicht_h + lh * 2,0) : lh)) + 2.
+            wenn erste + sicht_n > z/zeilen/länge { sicht_n = z/zeilen/länge - erste. }
+
+            dunkel | Bool = ego/palette/modus == /Dunkel.
+            fg | Farbe = ego/Farbe(/Vordergrund).
+            text_f | [PROTOKOLL_STUFEN]Farbe = {
+                ego/Farbe(/TextGedämpft); ego/Farbe(/TextSekundär); fg;
+                FarbeMischen(fg; ego/Farbe(/Warnung); 0,4);
+                FarbeMischen(fg; ego/Farbe(/Gefahr); 0,45)
+            }.
+            tag_f | [PROTOKOLL_STUFEN]Farbe = {
+                ego/Farbe(/TextGedämpft); ego/Farbe(/TextGedämpft); ego/Farbe(/Hinweis);
+                ego/Farbe(/Warnung); ego/Farbe(/Gefahr)
+            }.
+            tönung | [PROTOKOLL_STUFEN]Farbe = {
+                {}; {}; {};
+                MitAlpha(ego/Farbe(/Warnung); 0,09);
+                MitAlpha(ego/Farbe(/Gefahr); 0,10)
+            }.
+            zeit_b; * |= sk/Maß(»00:00:00.000«; &ts; ego/skalierung).
+            tag_b; * |= sk/Maß(»debug«; &ts; ego/skalierung).
+            x_tag | D32 = 12,0.
+            wenn stil/zeitstempel { x_tag = 12,0 + zeit_b + 12,0. }
+            x_text | D32 = x_tag + tag_b + 12,0.
+
+            rand | Farbe = ego/Farbe(/Rahmen). rb | D32 = 1,0.
+            wenn lr/fokussiert { rand = ego/Farbe(/Fokusring). rb = 2,0. }
+            maler_daten | *ProtokollInhalt = Bilddaten(ego; ProtokollInhalt; {
+                /satz = sk; /puffer = puffer; /z = z; /erste = erste; /anzahl = sicht_n;
+                /zeitstempel = stil/zeitstempel; /größe = größe; /lh = lh;
+                /x_zeit = 12,0; /x_tag = x_tag; /x_text = x_text; /sy = z/sy; /max_sy = max_sy;
+                /skalierung = ego/skalierung; /schweb_reihe = schweb_r;
+                /text_f = text_f; /tag_f = tag_f; /tönung = tönung;
+                /gedämpft = ego/Farbe(/TextGedämpft);
+                /auswahl = MitAlpha(ego/Farbe(/Akzent); 0,18);
+                /schweb = ego/Farbe(/Schweben);
+                /treffer = MitAlpha(ego/Farbe(/Akzent); 0,28);
+                /strich = ego/Farbe(/Akzent); /balken = MitAlpha(ego/Farbe(/RahmenStark); 0,5)
+            }).
+            maler | *dyn Maler = maler_daten.
+            ego/Blatt({
+                /breite = /Füllen; /höhe = /Füllen; /min_höhe = 80,0; /kennung = lid;
+                /interaktiv = wahr; /fokussierbar = wahr;
+                /dekor = { /füllung = CodeFläche(ego); /rand_farbe = rand; /rand_breite = rb; /radius = t/radius_steuerung };
+                /maler = /Etwas(maler)
+            }).
+        }
+
+        erg/sichtbare_zeilen = N32(z/zeilen/länge).
+        wenn z/hat_cursor { erg/gewählte_zeile = G64(z/cursor). }
+        ergo erg.
+    }
+}
+
+## ---------------------------------------------------------------------------
+## 3. Hex-Ansicht
+## ---------------------------------------------------------------------------
+
+##* Auswahl und Cursor in einer Hex-Ansicht (Byte-Indizes)
+HexAuswahl || schablone
+{
+    start, länge, cursor | N64.
+}
+
+##* Ein farbig hervorgehobener Byte-Bereich samt optionaler Kurzinfo-Beschriftung
+HexBereich || schablone
+{
+    versatz, länge | N64.
+    farbe          | Farbton.
+    beschriftung   | Text.
+}
+
+##* Beschreibung einer Hex-Ansicht
+HexAnsichtStil || schablone
+{
+    breite | Maß.
+    höhe   | Maß.
+    ##* Angezeigte Startadresse der ersten Zeile (Standard 0)
+    basis_adresse | N64.
+    ##* Gewünschte Bytes je Zeile: 8, 16 (Standard) oder 32; schmale Ansichten passen selbst an
+    bytes_je_zeile | N32.
+    ohne_ascii | Bool.
+    ohne_kopf  | Bool.
+    schriftgröße | D32.
+    bereiche | []HexBereich.
+    ##* Erlaubt Überschreiben von Bytes durch Tippen von Hex-Ziffern `0-9`/`a-f` direkt in `daten`
+    bearbeitbar | Bool.
+}
+
+##* Rückmeldung der Hex-Ansicht im Einzelbild
+HexErgebnis || schablone
+{
+    auswahl | HexAuswahl.
+    auswahl_geändert | Bool.
+    ##* Byte-Index unter dem Zeiger oder -1
+    schwebt | G64.
+    bearbeitet | Bool.
+    bearbeitet_versatz, bearbeitet_länge | N64.
+    kopiert | Bool.
+}
+
+HexZustand || schablone
+{
+    pos | D64.
+    eigen | HexAuswahl.
+    gehe_versatz | N64.
+    gehe_ausstehend | Bool.
+    zieht, nibble | Bool.
+    nibble_stelle | N64.
+}
+
+HexGeom || schablone
+{
+    bpr, ziffern | N32.
+    ascii | Bool.
+    cw, innen, x_off, x_hex, lücke, x_ascii, bedarf | D32.
+}
+
+HexZelleX || (g | *HexGeom; col | N32) -> D32
+{
+    ergo g/x_hex + D32(col) * 3,0 * g/cw + D32(col : 8) * g/lücke.
+}
+
+HexEndeX || (g | *HexGeom) -> D32
+{
+    ergo HexZelleX(g; g/bpr - 1) + 2,0 * g/cw.
+}
+
+HexBaueGeom || (cw | D32; ziffern | N32; bpr | N32; ascii | Bool; eng | Bool) -> HexGeom
+{
+    g | HexGeom = { /bpr = bpr; /ziffern = ziffern; /ascii = ascii; /cw = cw; /lücke = cw }.
+    wenn eng { g/innen = 8,0. } sonst { g/innen = 12,0. }
+    g/x_off = g/innen.
+    ab | D32 = 2,0. wenn eng { ab = 1,5. }
+    g/x_hex = g/innen + D32(ziffern) * cw + ab * cw.
+    ende | D32 = HexEndeX(&g).
+    g/x_ascii = ende + 2,0 * cw.
+    wenn ascii { g/bedarf = g/x_ascii + D32(bpr) * cw + g/innen. }
+    sonst { g/bedarf = ende + g/innen. }
+    ergo g.
+}
+
+HexPasseGeom || (cw | D32; ziffern | N32; wunsch_bpr | N32; ascii | Bool; breite | D32) -> HexGeom
+{
+    bpr | N32 = wunsch_bpr.
+    g | HexGeom = HexBaueGeom(cw; ziffern; bpr; ascii; unwahr).
+    wenn breite <= 0,0 { ergo g. }
+    solange g/bedarf > breite ∧ bpr > 8 { bpr = bpr : 2. g = HexBaueGeom(cw; ziffern; bpr; ascii; unwahr). }
+    wenn g/bedarf <= breite { ergo g. }
+    wenn ascii
+    {
+        g = HexBaueGeom(cw; ziffern; 8; unwahr; unwahr).
+        wenn g/bedarf <= breite { ergo g. }
+    }
+    g = HexBaueGeom(cw; ziffern; 8; unwahr; wahr).
+    wenn g/bedarf <= breite { ergo g. }
+    ergo HexBaueGeom(cw; ziffern; 4; unwahr; wahr).
+}
+
+HexZiffern || (buf | []N8; wert | N64; n | N32) -> Text
+{
+    hx | Text = »0123456789ABCDEF«.
+    v | N64 = wert.
+    i | N32 = n.
+    solange i > 0
+    {
+        i -= 1.
+        buf[N64(i)] = hx/daten[v % 16].
+        v = v : 16.
+    }
+    ergo { /daten = buf/daten; /länge = N64(n) }.
+}
+
+HexZifferWert || (c | Zeichen) -> G32
+{
+    wenn c >= 48 ∧ c <= 57 { ergo G32(c - 48). }
+    wenn c >= 97 ∧ c <= 102 { ergo G32(c - 87). }
+    wenn c >= 65 ∧ c <= 70 { ergo G32(c - 55). }
+    ergo -1.
+}
+
+HexAnker || (s | *HexAuswahl) -> N64
+{
+    wenn s/länge == 0 { ergo s/cursor. }
+    letztes | N64 = s/start + s/länge - 1.
+    wenn s/cursor == s/start ∧ s/länge > 1 { ergo letztes. }
+    ergo s/start.
+}
+
+HexWähle || (s | *HexAuswahl; anker | N64; cursor | N64)
+{
+    s/start = KleinerN(anker; cursor).
+    s/länge = GrößerN(anker; cursor) - s/start + 1.
+    s/cursor = cursor.
+}
+
+HexTreffer || (g | *HexGeom; x | D32; zeile | N64; größe | N64; klemmen | Bool) -> G64
+{
+    col | G32 = -1.
+    cw | D32 = g/cw.
+    h_ende | D32 = HexEndeX(g).
+    wenn x >= g/x_hex - cw * 0,5 ∧ x < h_ende + cw * 0,5
+    {
+        col = G32(g/bpr - 1).
+        für c | 0..(g/bpr - 1)
+        {
+            näch | D32 = HexZelleX(g; N32(c) + 1).
+            wenn x < (HexZelleX(g; N32(c)) + 2,0 * cw + näch) * 0,5 { col = G32(c). raus. }
+        }
+    }
+    sonst wenn g/ascii ∧ x >= g/x_ascii - cw * 0,5 ∧ x < g/x_ascii + D32(g/bpr) * cw + cw * 0,5
+    {
+        cc | G32 = G32(Boden((x - g/x_ascii) : cw)).
+        wenn cc < 0 { cc = 0. }
+        wenn cc >= G32(g/bpr) { cc = G32(g/bpr) - 1. }
+        col = cc.
+    }
+    sonst wenn klemmen
+    {
+        wenn x < g/x_hex { col = 0. }
+        sonst wenn g/ascii ∧ x >= (h_ende + g/x_ascii) * 0,5 ∧ x < g/x_ascii { col = 0. }
+        sonst { col = G32(g/bpr - 1). }
+    }
+    wenn col < 0 { ergo -1. }
+    b | N64 = zeile * N64(g/bpr) + N64(col).
+    wenn b >= größe
+    {
+        wenn klemmen ∧ größe > 0 { ergo G64(größe - 1). }
+        ergo -1.
+    }
+    ergo G64(b).
+}
+
+HexMarke || schablone
+{
+    a, b | N64.
+    tönung, text_c | Farbe.
+}
+
+HexInhalt || schablone
+{
+    satz | *Schriftsatz.
+    g | HexGeom.
+    größe, lh, kopf_h, skalierung | D32.
+    pos, max_oben, sicht_zeilen | D64.
+    gesamt_bytes, erste_zeile, zeilen_anzahl, basis_adresse | N64.
+    bytes | []N8.
+    kopf, leer, hat_wahl, zeige_cursor, nibble | Bool.
+    wahl_lo, wahl_hi, cursor | N64.
+    schwebt | G64.
+    marken | []HexMarke.
+    fg, gedämpft, sekundär, auswahl, schweb_c, balken, linie | Farbe.
+}
+
+HexZeichneLauf || (z | *Zeichner; p | *HexInhalt; r | Rechteck; y | D32; a | N32; b | N32; farbe | Farbe)
+{
+    h | D32 = p/lh - 2,0.
+    x0 | D32 = HexZelleX(&p/g; a) - p/g/cw * 0,4.
+    x1 | D32 = HexZelleX(&p/g; b) + 2,0 * p/g/cw + p/g/cw * 0,4.
+    z/RundRechteck({ /x = r/x + x0; /y = y + 1,0; /breite = x1 - x0; /höhe = h }; 4,0; farbe).
+    wenn p/g/ascii
+    {
+        a0 | D32 = p/g/x_ascii + D32(a) * p/g/cw - 1,0.
+        a1 | D32 = p/g/x_ascii + D32(b + 1) * p/g/cw + 1,0.
+        z/RundRechteck({ /x = r/x + a0; /y = y + 1,0; /breite = a1 - a0; /höhe = h }; 4,0; farbe).
+    }
+}
+
+impl Maler für HexInhalt
+{
+    Male || (*ego; zeichner | *Zeichner; rechteck | Rechteck)
+    {
+        ts | Textstil = { /rolle = /Festbreite; /größe = ego/größe }.
+        wenn ego/leer
+        {
+            leer_ts | Textstil = { /größe = 13,0; /ausrichtung = /Mitte }.
+            zeichner/TextMittig(ego/satz; »Keine Daten«; rechteck; &leer_ts; ego/gedämpft).
+            ergo.
+        }
+        buf | [24]N8 = {}.
+        schweb_col | G32 = -1.
+        schweb_zeile | N64 = N64/MAX.
+        wenn ego/schwebt >= 0
+        {
+            schweb_col = G32(N64(ego/schwebt) % N64(ego/g/bpr)).
+            schweb_zeile = N64(ego/schwebt) : N64(ego/g/bpr).
+        }
+
+        ## Spaltenkopf
+        wenn ego/kopf
+        {
+            für i | 0..ego/g/bpr
+            {
+                cf | Farbe = ego/gedämpft.
+                wenn G32(i) == schweb_col { cf = ego/sekundär. }
+                zeichner/TextMittig(ego/satz; HexZiffern(buf; N64(i); 2);
+                                    { /x = rechteck/x + HexZelleX(&ego/g; N32(i)); /y = rechteck/y; /breite = ego/g/cw * 2,5; /höhe = ego/lh };
+                                    &ts; cf).
+                wenn ego/g/ascii
+                {
+                    zeichner/TextMittig(ego/satz; HexZiffern(buf; N64(i); 1);
+                                        { /x = rechteck/x + ego/g/x_ascii + D32(i) * ego/g/cw; /y = rechteck/y; /breite = ego/g/cw + 2,0; /höhe = ego/lh };
+                                        &ts; cf).
+                }
+            }
+            zeichner/RundRechteck({ /x = rechteck/x; /y = rechteck/y + ego/kopf_h - 1,0; /breite = rechteck/breite; /höhe = 1,0 };
+                                  0,0; ego/linie).
+        }
+
+        bereich | Rechteck = { /x = rechteck/x; /y = rechteck/y + ego/kopf_h; /breite = rechteck/breite; /höhe = Größte(rechteck/höhe - ego/kopf_h; 0,0) }.
+        mit zeichner/Beschneide(bereich)
+        {
+            bpr | N64 = N64(ego/g/bpr).
+            für k | 0..ego/zeilen_anzahl
+            {
+                zeile | N64 = ego/erste_zeile + k.
+                b0 | N64 = zeile * bpr.
+                wenn b0 >= ego/gesamt_bytes { raus. }
+                n_sp | N32 = ego/g/bpr.
+                wenn ego/gesamt_bytes - b0 < bpr { n_sp = N32(ego/gesamt_bytes - b0). }
+                b1 | N64 = b0 + N64(n_sp) - 1.
+                y | D32 = bereich/y + 4,0 + D32(D64(zeile) - ego/pos) * ego/lh.
+
+                ## Markierte Bereiche
+                für m | 0..ego/marken/länge
+                {
+                    mk | HexMarke = ego/marken[m].
+                    wenn mk/b <= b0 ∨ mk/a > b1 { weiter. }
+                    a | N32 = N32(GrößerN(mk/a; b0) - b0).
+                    b | N32 = N32(KleinerN(mk/b - 1; b1) - b0).
+                    HexZeichneLauf(zeichner; ego; rechteck; y; a; b; mk/tönung).
+                }
+                ## Auswahl
+                wenn ego/hat_wahl ∧ ego/wahl_hi >= b0 ∧ ego/wahl_lo <= b1
+                {
+                    a | N32 = N32(GrößerN(ego/wahl_lo; b0) - b0).
+                    b | N32 = N32(KleinerN(ego/wahl_hi; b1) - b0).
+                    HexZeichneLauf(zeichner; ego; rechteck; y; a; b; ego/auswahl).
+                }
+                ## Schweben
+                wenn zeile == schweb_zeile ∧ schweb_col >= 0
+                {
+                    hx | D32 = rechteck/x + HexZelleX(&ego/g; N32(schweb_col)) - 3,0.
+                    zeichner/RundRechteck({ /x = hx; /y = y + 1,0; /breite = 2,0 * ego/g/cw + 6,0; /höhe = ego/lh - 2,0 }; 4,0; ego/schweb_c).
+                    wenn ego/g/ascii
+                    {
+                        ax | D32 = rechteck/x + ego/g/x_ascii + D32(schweb_col) * ego/g/cw - 1,0.
+                        zeichner/RundRechteck({ /x = ax; /y = y + 1,0; /breite = ego/g/cw + 2,0; /höhe = ego/lh - 2,0 }; 3,0; ego/schweb_c).
+                    }
+                }
+                ## Cursor
+                wenn ego/zeige_cursor ∧ ego/cursor >= b0 ∧ ego/cursor <= b1
+                {
+                    col | N32 = N32(ego/cursor - b0).
+                    hx | D32 = rechteck/x + HexZelleX(&ego/g; col) - 3,0.
+                    zeichner/RundRechteck({ /x = hx; /y = y + 1,0; /breite = 2,0 * ego/g/cw + 6,0; /höhe = ego/lh - 2,0 };
+                                          4,0; {}; 1,5; ego/balken).
+                    wenn ego/g/ascii
+                    {
+                        ax | D32 = rechteck/x + ego/g/x_ascii + D32(col) * ego/g/cw - 1,0.
+                        zeichner/RundRechteck({ /x = ax; /y = y + 1,0; /breite = ego/g/cw + 2,0; /höhe = ego/lh - 2,0 };
+                                              3,0; {}; 1,5; ego/balken).
+                    }
+                    wenn ego/nibble
+                    {
+                        zeichner/RundRechteck({ /x = rechteck/x + HexZelleX(&ego/g; col) + ego/g/cw; /y = y + 4,0;
+                                                /breite = ego/g/cw; /höhe = ego/lh - 8,0 };
+                                              2,0; MitAlpha(ego/balken; 0,28)).
+                    }
+                }
+
+                ## Adresse
+                hier | Bool = zeile == schweb_zeile ∨ (ego/zeige_cursor ∧ ego/cursor >= b0 ∧ ego/cursor <= b1).
+                af | Farbe = ego/gedämpft. wenn hier { af = ego/sekundär. }
+                zeichner/TextMittig(ego/satz; HexZiffern(buf; ego/basis_adresse + b0; ego/g/ziffern);
+                                    { /x = rechteck/x + ego/g/x_off; /y = y; /breite = D32(ego/g/ziffern) * ego/g/cw + 4,0; /höhe = ego/lh };
+                                    &ts; af).
+
+                ## Hex-Bytes + ASCII
+                für i | 0..n_sp
+                {
+                    src_idx | N64 = k * bpr + N64(i).
+                    wenn src_idx >= ego/bytes/länge { raus. }
+                    c | N8 = ego/bytes[src_idx].
+                    at | N64 = b0 + N64(i).
+                    tc | Farbe = ego/fg.
+                    für m | 0..ego/marken/länge
+                    {
+                        wenn at >= ego/marken[m]/a ∧ at < ego/marken[m]/b { tc = ego/marken[m]/text_c. }
+                    }
+                    leise | Farbe = ego/gedämpft.
+                    wenn (ego/hat_wahl ∧ at >= ego/wahl_lo ∧ at <= ego/wahl_hi) ∨ G64(at) == ego/schwebt
+                    {
+                        tc = ego/fg. leise = ego/sekundär.
+                    }
+                    hc | Farbe = tc. wenn c == 0 { hc = leise. }
+                    zeichner/TextMittig(ego/satz; HexZiffern(buf; N64(c); 2);
+                                        { /x = rechteck/x + HexZelleX(&ego/g; N32(i)); /y = y; /breite = ego/g/cw * 2,5; /höhe = ego/lh };
+                                        &ts; hc).
+                    wenn ego/g/ascii
+                    {
+                        druckbar | Bool = c >= 32 ∧ c < 127.
+                        wenn druckbar { buf[0] = c. } sonst { buf[0] = 46. }
+                        atxt | Text = { /daten = buf/daten; /länge = 1 }.
+                        ac | Farbe = leise. wenn druckbar { ac = tc. }
+                        zeichner/TextMittig(ego/satz; atxt;
+                                            { /x = rechteck/x + ego/g/x_ascii + D32(i) * ego/g/cw; /y = y; /breite = ego/g/cw + 2,0; /höhe = ego/lh };
+                                            &ts; ac).
+                    }
+                }
+            }
+
+            ## Blätterleiste
+            wenn ego/max_oben > 0,0
+            {
+                spur | D32 = bereich/höhe - 6,0.
+                gesamt | D64 = ego/sicht_zeilen + ego/max_oben.
+                daumen | D32 = Größte(24,0; spur * D32(ego/sicht_zeilen : gesamt)).
+                dy | D32 = D32(ego/pos : ego/max_oben) * (spur - daumen).
+                zeichner/RundRechteck({ /x = rechteck/x + rechteck/breite - 7,0; /y = bereich/y + 3,0 + dy;
+                                        /breite = 4,0; /höhe = daumen }; 2,0; MitAlpha(ego/balken; 0,45)).
+            }
+        }
+    }
+}
+
+impl Wieland
+{
+    ##* Springt in der Hex-Ansicht `beschriftung` zum Byte-Versatz `versatz` und wählt ihn aus
+    HexGeheZu || (*ego; beschriftung | Text; versatz | N64)
+    {
+        id | Kennung = ego/Kennung(beschriftung).
+        z | *HexZustand = Zustand(ego; HexZustand; id).
+        z/gehe_versatz = versatz.
+        z/gehe_ausstehend = wahr.
+        ego/Animiert().
+    }
+
+    ##* Zeigt einen rohen Byte-Puffer als Hex- und ASCII-Dump mit virtueller Anzeige, Bereichen samt Kurzinfo,
+    ##* Maus-/Tastaturauswahl, Kopieren (Hex / Umschalt: ASCII) und optionaler Nibble-Bearbeitung.
+    HexAnsicht || (*ego; beschriftung | Text; daten | []N8; auswahl | Option[*HexAuswahl] = /Nichts;
+                   stil | HexAnsichtStil = {}) -> HexErgebnis
+    {
+        t | *Farbtafel = ego/Maße().
+        id | Kennung = ego/Kennung(beschriftung).
+        lid | Kennung = ego/KennungAus(id; »zeilen«).
+        z | *HexZustand = Zustand(ego; HexZustand; id).
+        wahl | *HexAuswahl = &z/eigen.
+        weiche auswahl
+        {
+            /Etwas(w) => { wahl = w. }
+            /Nichts => {}
+        }
+
+        größe_b | N64 = daten/länge.
+        wenn größe_b == 0 { *wahl = {}. }
+        sonst
+        {
+            wenn wahl/cursor >= größe_b { wahl/cursor = größe_b - 1. }
+            wenn wahl/start >= größe_b { wahl/länge = 0. }
+            sonst wenn wahl/länge > größe_b - wahl/start { wahl/länge = größe_b - wahl/start. }
+        }
+        vorher | HexAuswahl = *wahl.
+        erg | HexErgebnis = { /schwebt = -1 }.
+
+        fsize | D32 = stil/schriftgröße.
+        wenn fsize <= 0,0 { fsize = 12,0. }
+        lh | D32 = Boden(fsize * 1,7 + 0,5).
+        sk | *Schriftsatz = ego/Schriften().
+        ts | Textstil = { /rolle = /Festbreite; /größe = fsize }.
+        cw16; * |= sk/Maß(»0000000000000000«; &ts; ego/skalierung).
+        cw | D32 = cw16 : 16,0.
+        wenn cw <= 0,0 { cw = fsize * 0,6. }
+        wunsch_bpr | N32 = 16.
+        wenn stil/bytes_je_zeile == 8 ∨ stil/bytes_je_zeile == 32 { wunsch_bpr = stil/bytes_je_zeile. }
+
+        letzte_adr | N64 = stil/basis_adresse.
+        wenn größe_b > 0 { letzte_adr = stil/basis_adresse +% (größe_b - 1). }
+        ziff | N32 = 1.
+        tmp_v | N64 = letzte_adr |> 4.
+        solange tmp_v > 0 { ziff += 1. tmp_v = tmp_v |> 4. }
+        wenn ziff < 4 { ziff = 4. }
+        wenn ziff % 2 == 1 { ziff += 1. }
+
+        kopf | Bool = ¬stil/ohne_kopf ∧ größe_b > 0.
+        kopf_h | D32 = 0,0. wenn kopf { kopf_h = lh + 1,0. }
+
+        br | Rechteck = {}.
+        hat_br | Bool = unwahr.
+        weiche ego/Vorbild(lid)
+        {
+            /Etwas(r) => { br = r. hat_br = r/breite > 0,0 ∧ r/höhe > 0,0. }
+            /Nichts => {}
+        }
+        br_b | D32 = 0,0. wenn hat_br { br_b = br/breite. }
+        g | HexGeom = HexPasseGeom(cw; ziff; wunsch_bpr; ¬stil/ohne_ascii; br_b).
+        bpr | N64 = N64(g/bpr).
+        zeilen | N64 = 0.
+        wenn größe_b > 0 { zeilen = (größe_b - 1) : bpr + 1. }
+        zeilen_h | D32 = 280,0 - kopf_h.
+        wenn hat_br { zeilen_h = Größte(br/höhe - kopf_h; lh). }
+        sicht_z | D64 = D64(zeilen_h - 8,0) : D64(lh).
+        wenn sicht_z < 1,0 { sicht_z = 1,0. }
+        max_oben | D64 = D64(zeilen) - sicht_z.
+        wenn max_oben < 0,0 { max_oben = 0,0. }
+        zeilen_oben | D32 = br/y + kopf_h.
+
+        ## Eingabe: Maus
+        lr | Interaktion = ego/Interagiere(lid).
+        zeige_cursor_nach | Bool = unwahr.
+        zentrieren | Bool = unwahr.
+
+        wenn hat_br ∧ größe_b > 0
+        {
+            lx | D32 = ego/MausX() - br/x.
+            zf | D64 = z/pos + D64(ego/MausY() - zeilen_oben - 4,0) : D64(lh).
+            wenn ego/eingabe/drücke_links > 0 ∧ ego/schwebt == lid ∧ ego/MausY() >= zeilen_oben
+            {
+                z/nibble = unwahr.
+                wenn zf >= 0,0 ∧ zf < D64(zeilen)
+                {
+                    b | G64 = HexTreffer(&g; lx; N64(Boden(D32(zf))); größe_b; wahr).
+                    wenn b >= 0
+                    {
+                        ank | N64 = N64(b).
+                        wenn ego/eingabe/umschalt { ank = HexAnker(wahl). }
+                        HexWähle(wahl; ank; N64(b)).
+                        z/zieht = wahr.
+                    }
+                }
+                sonst { wahl/länge = 0. }
+            }
+            wenn z/zieht ∧ ego/eingabe/halte_links
+            {
+                zf_k | D64 = zf.
+                wenn zf_k < 0,0 { zf_k = 0,0. }
+                wenn zf_k >= D64(zeilen) { zf_k = D64(zeilen - 1). }
+                b | G64 = HexTreffer(&g; lx; N64(Boden(D32(zf_k))); größe_b; wahr).
+                wenn b >= 0 ∧ N64(b) != wahl/cursor { HexWähle(wahl; HexAnker(wahl); N64(b)). }
+            }
+            wenn lr/schwebt ∧ ¬lr/gedrückt ∧ ego/MausY() >= zeilen_oben ∧ zf >= 0,0 ∧ zf < D64(zeilen)
+            {
+                erg/schwebt = HexTreffer(&g; lx; N64(Boden(D32(zf))); größe_b; unwahr).
+            }
+        }
+        wenn ¬ego/eingabe/halte_links { z/zieht = unwahr. }
+        wenn lr/schwebt ∧ ego/eingabe/rad_y != 0,0 ∧ max_oben > 0,0
+        {
+            z/pos = Klemme64(z/pos - D64(ego/eingabe/rad_y) * 3,0; 0,0; max_oben).
+        }
+
+        ## Programmatisches GeheZu
+        wenn z/gehe_ausstehend ∧ größe_b > 0
+        {
+            ziel | N64 = KleinerN(z/gehe_versatz; größe_b - 1).
+            HexWähle(wahl; ziel; ziel).
+            z/nibble = unwahr.
+            zeige_cursor_nach = wahr.
+            zentrieren = wahr.
+        }
+        z/gehe_ausstehend = unwahr.
+
+        ## Tastatur bei Fokus
+        wenn lr/fokussiert ∧ größe_b > 0
+        {
+            letztes | N64 = größe_b - 1.
+            seite_b | N64 = N64(Größte(Boden(D32(sicht_z)) - 1,0; 1,0)) * bpr.
+            zu | N64 = wahl/cursor.
+            bewegt | Bool = unwahr.
+            umsch | Bool = ego/eingabe/umschalt.
+            strg | Bool = ego/eingabe/strg.
+            wenn ego/NimmTaste(/Links) { wenn zu > 0 { zu -= 1. } bewegt = wahr. }
+            sonst wenn ego/NimmTaste(/Rechts) { wenn zu < letztes { zu += 1. } bewegt = wahr. }
+            sonst wenn ego/NimmTaste(/Hoch) { wenn zu >= bpr { zu -= bpr. } bewegt = wahr. }
+            sonst wenn ego/NimmTaste(/Runter)
+            {
+                wenn letztes - zu >= bpr { zu += bpr. }
+                sonst wenn (zu : bpr) < (letztes : bpr) { zu = letztes. }
+                bewegt = wahr.
+            }
+            sonst wenn ego/NimmTaste(/BildAuf) { wenn zu >= seite_b { zu -= seite_b. } sonst { zu = zu % bpr. } bewegt = wahr. }
+            sonst wenn ego/NimmTaste(/BildAb) { wenn letztes - zu >= seite_b { zu += seite_b. } sonst { zu = letztes. } bewegt = wahr. }
+            sonst wenn ego/NimmTaste(/Pos1)
+            {
+                wenn strg { zu = 0. } sonst { zu = zu - (zu % bpr). }
+                bewegt = wahr.
+            }
+            sonst wenn ego/NimmTaste(/Ende)
+            {
+                wenn strg { zu = letztes. } sonst { zu = KleinerN(letztes; zu - (zu % bpr) + bpr - 1). }
+                bewegt = wahr.
+            }
+            wenn bewegt
+            {
+                ank | N64 = zu.
+                wenn umsch { ank = HexAnker(wahl). }
+                HexWähle(wahl; ank; zu).
+                z/nibble = unwahr.
+                zeige_cursor_nach = wahr.
+            }
+            wenn ego/NimmKürzel({ /taste = /A; /strg = wahr }) { HexWähle(wahl; 0; letztes). }
+            wenn ego/NimmKürzel({ /taste = /C; /strg = wahr }) ∧ wahl/länge > 0
+            {
+                tw | Textwirt = Textwirt/Neu(&ego/arena).
+                hx | Text = »0123456789ABCDEF«.
+                n_kop | N64 = KleinerN(wahl/länge; 65536).
+                für k | 0..n_kop
+                {
+                    b | N8 = daten[wahl/start + k].
+                    wenn k > 0 { tw/AnhängenText(» «). }
+                    tw/AnhängenZeichen(Zeichen(hx/daten[N64(b : 16)])).
+                    tw/AnhängenZeichen(Zeichen(hx/daten[N64(b % 16)])).
+                }
+                ego/SchreibeZwischenablage(tw/AlsText()).
+                erg/kopiert = wahr.
+            }
+            wenn ego/NimmKürzel({ /taste = /C; /strg = wahr; /umschalt = wahr }) ∧ wahl/länge > 0
+            {
+                tw | Textwirt = Textwirt/Neu(&ego/arena).
+                n_kop | N64 = KleinerN(wahl/länge; 65536).
+                für k | 0..n_kop
+                {
+                    b | N8 = daten[wahl/start + k].
+                    wenn b >= 32 ∧ b < 127 { tw/AnhängenZeichen(Zeichen(b)). }
+                    sonst { tw/AnhängenText(».«). }
+                }
+                ego/SchreibeZwischenablage(tw/AlsText()).
+                erg/kopiert = wahr.
+            }
+            wenn ego/NimmTaste(/Escape) ∧ wahl/länge > 0 { wahl/länge = 0. z/nibble = unwahr. }
+
+            ## Hex-Ziffern bearbeiten Bytes direkt im Puffer
+            wenn stil/bearbeitbar ∧ ego/eingabe/zeichen/länge > 0 ∧ ¬ego/eingabe/strg ∧ ¬ego/eingabe/alt
+            {
+                wenn z/nibble ∧ z/nibble_stelle != wahl/cursor { z/nibble = unwahr. }
+                lo | N64 = N64/MAX. hi | N64 = 0. benutzt | Bool = unwahr.
+                für j | 0..ego/eingabe/zeichen/länge
+                {
+                    v | G32 = HexZifferWert(ego/eingabe/zeichen[j]).
+                    wenn v < 0 { weiter. }
+                    benutzt = wahr.
+                    at | N64 = wahl/cursor.
+                    alt_b | N8 = daten[at].
+                    wenn ¬z/nibble
+                    {
+                        daten[at] = N8(v * 16) + (alt_b % 16).
+                        z/nibble = wahr.
+                        z/nibble_stelle = at.
+                    }
+                    sonst
+                    {
+                        daten[at] = (alt_b - (alt_b % 16)) + N8(v).
+                        z/nibble = unwahr.
+                        wenn at < letztes { wahl/cursor = at + 1. }
+                    }
+                    lo = KleinerN(lo; at). hi = GrößerN(hi; at).
+                    HexWähle(wahl; wahl/cursor; wahl/cursor).
+                }
+                wenn benutzt
+                {
+                    erg/bearbeitet = wahr.
+                    erg/bearbeitet_versatz = lo.
+                    erg/bearbeitet_länge = hi - lo + 1.
+                    zeige_cursor_nach = wahr.
+                }
+            }
+        }
+
+        ## Cursor sichtbar halten
+        wenn zeige_cursor_nach ∧ größe_b > 0
+        {
+            rz | D64 = D64(wahl/cursor : bpr).
+            wenn zentrieren ∧ (rz < z/pos ∨ rz + 1,0 > z/pos + sicht_z) { z/pos = rz - sicht_z * 0,5 + 0,5. }
+            sonst wenn rz < z/pos { z/pos = rz. }
+            sonst wenn rz + 1,0 > z/pos + sicht_z { z/pos = rz + 1,0 - sicht_z. }
+        }
+        z/pos = Klemme64(z/pos; 0,0; max_oben).
+
+        ## Sichtbare Zeilen kopieren (Einzelbild-Arena) + Bereiche filtern
+        erste | N64 = N64(Boden(D32(z/pos))).
+        letzte_z | N64 = N64(Boden(D32(z/pos + sicht_z))) + 2.
+        wenn letzte_z > zeilen { letzte_z = zeilen. }
+        wenn erste > letzte_z { erste = letzte_z. }
+        n_zeilen | N64 = letzte_z - erste.
+        nb | N64 = 0.
+        wenn größe_b > erste * bpr { nb = KleinerN(größe_b - erste * bpr; n_zeilen * bpr). }
+        kopie | []N8 = {}.
+        wenn nb > 0
+        {
+            kf; * |= FeldAnfordern(N8; nb; &ego/arena).
+            KopiereBytes(kf/daten; daten/daten + erste * bpr; nb).
+            kopie = kf.
+        }
+
+        dunkel | Bool = ego/palette/modus == /Dunkel.
+        fg | Farbe = ego/Farbe(/Vordergrund).
+        bg | Farbe = CodeFläche(ego).
+        va | N64 = erste * bpr. vb | N64 = va + nb.
+        marken | []HexMarke = {}.
+        wenn stil/bereiche/länge > 0 ∧ nb > 0
+        {
+            mf; * |= FeldAnfordern(HexMarke; stil/bereiche/länge; &ego/arena).
+            nm | N64 = 0.
+            t_a | D32 = 0,15. wenn dunkel { t_a = 0,24. }
+            für k | 0..stil/bereiche/länge
+            {
+                rg | HexBereich = stil/bereiche[k].
+                wenn rg/länge == 0 ∨ rg/versatz >= größe_b { weiter. }
+                a | N64 = rg/versatz.
+                b | N64 = KleinerN(größe_b; a + rg/länge).
+                wenn b <= va ∨ a >= vb { weiter. }
+                ton | Farbe = ego/Farbe(FarbtonToken(rg/farbe)).
+                mf[nm] = { /a = a; /b = b; /tönung = MitAlpha(ton; t_a); /text_c = FarbeMischen(fg; ton; 0,28) }.
+                nm += 1.
+            }
+            marken = { /daten = mf/daten; /länge = nm }.
+        }
+
+        rand | Farbe = ego/Farbe(/Rahmen). rb | D32 = 1,0.
+        wenn lr/fokussiert { rand = ego/Farbe(/Fokusring). rb = 2,0. }
+        ausw_c | Farbe = FarbeMischen(bg; ego/Farbe(/Akzent); 0,24).
+        wenn dunkel { ausw_c = FarbeMischen(bg; ego/Farbe(/Akzent); 0,32). }
+        wahl_hi | N64 = wahl/start.
+        wenn wahl/länge > 0 { wahl_hi = wahl/start + wahl/länge - 1. }
+
+        maler_daten | *HexInhalt = Bilddaten(ego; HexInhalt; {
+            /satz = sk; /g = g; /größe = fsize; /lh = lh; /kopf_h = kopf_h; /skalierung = ego/skalierung;
+            /pos = z/pos; /max_oben = max_oben; /sicht_zeilen = sicht_z;
+            /gesamt_bytes = größe_b; /erste_zeile = erste; /zeilen_anzahl = n_zeilen;
+            /basis_adresse = stil/basis_adresse; /bytes = kopie;
+            /kopf = kopf; /leer = größe_b == 0; /hat_wahl = wahl/länge > 0;
+            /zeige_cursor = lr/fokussiert ∧ größe_b > 0; /nibble = z/nibble ∧ z/nibble_stelle == wahl/cursor;
+            /wahl_lo = wahl/start; /wahl_hi = wahl_hi; /cursor = wahl/cursor; /schwebt = erg/schwebt;
+            /marken = marken; /fg = fg; /gedämpft = ego/Farbe(/TextGedämpft); /sekundär = ego/Farbe(/TextSekundär);
+            /auswahl = ausw_c; /schweb_c = MitAlpha(fg; 0,10); /balken = ego/Farbe(/Akzent); /linie = ego/Farbe(/Rahmen)
+        }).
+        maler | *dyn Maler = maler_daten.
+
+        außen | Kastenstil = {
+            /art = /Spalte; /breite = stil/breite; /höhe = stil/höhe; /beschneiden = wahr;
+            /dekor = { /füllung = bg; /rand_farbe = rand; /rand_breite = rb; /radius = t/radius_steuerung }
+        }.
+        wenn MaßArt(außen/breite) == 0 { außen/breite = /Füllen. }
+        wenn MaßArt(außen/höhe) == 0 { außen/höhe = /Punkt(300,0). }
+
+        mit ego/Kasten(außen)
+        {
+            ego/Blatt({
+                /breite = /Füllen; /höhe = /Füllen; /kennung = lid;
+                /interaktiv = wahr; /fokussierbar = wahr; /maler = /Etwas(maler)
+            }).
+        }
+
+        ## Kurzinfo für Bereich unter dem Zeiger
+        wenn erg/schwebt >= 0 ∧ stil/bereiche/länge > 0
+        {
+            at | N64 = N64(erg/schwebt).
+            k | N64 = stil/bereiche/länge.
+            solange k > 0
+            {
+                k -= 1.
+                rg | HexBereich = stil/bereiche[k].
+                wenn rg/beschriftung/länge > 0 ∧ at >= rg/versatz ∧ at - rg/versatz < rg/länge
+                {
+                    n_r | N64 = KleinerN(rg/länge; größe_b - rg/versatz).
+                    tip | Text = TextFormat(ego; »{}, {} Bytes«; rg/beschriftung; n_r).
+                    wenn n_r == 1 { tip = TextFormat(ego; »{}, 1 Byte«; rg/beschriftung). }
+                    ego/Kurzinfo(lid; tip).
+                    raus.
+                }
+            }
+        }
+
+        erg/auswahl = *wahl.
+        erg/auswahl_geändert = vorher/start != wahl/start ∨ vorher/länge != wahl/länge ∨ vorher/cursor != wahl/cursor.
+        ergo erg.
+    }
+}

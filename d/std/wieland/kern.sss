@@ -410,6 +410,8 @@ Wieland || schablone
     modale_schicht | N32.
     ##* Der Blätterbereich, der das Mausrad bekommt
     rad_ziel | Kennung.
+    ##* Die Komponente, die bei eigenem Fokus `/Tabulator` selbst verarbeitet (z. B. Code-Editor für Einrückung)
+    tab_fänger, tab_fänger_vorher | Kennung.
     ##* Läuft in jedem `BeendeEinzelbild` vor der Anordnung; die Meldungen hängen sich hier ein, damit ihr Stapel von
     ##* selbst gebaut wird (siehe `Meldung` in `überlagerung.sss`)
     vor_anordnung | Option[(*Wieland)].
@@ -740,6 +742,8 @@ impl Wieland
         ego/eingabe/zeichen/länge = 0.
         ego/zwischenablage_ein/Leeren().
         ego/AblageLeeren().
+        ego/tab_fänger_vorher = ego/tab_fänger.
+        ego/tab_fänger = 0.
         ## Weckzeit
         wenn ego/animiert { ego/wünsche/weck_in = 0,0. }
         sonst wenn ego/weck >= 0,0 { ego/wünsche/weck_in = ego/weck. }
@@ -751,6 +755,12 @@ impl Wieland
     Animiert || (*ego)
     {
         ego/animiert = wahr.
+    }
+
+    ##* Merkt, dass die Komponente `kennung` bei eigenem Fokus `/Tabulator` selbst verarbeitet statt Fokus zu wechseln
+    TabFangen || (*ego; kennung | Kennung)
+    {
+        ego/tab_fänger = kennung.
     }
 
     ##* Spätestens in `sekunden` ist ein Einzelbild nötig (Textmarke blinkt, Meldung läuft ab)
@@ -936,11 +946,11 @@ impl Wieland
         ## Blättern: Mausrad und gezogene Leiste
         ego/VerarbeiteBlättern().
 
-        ## Tastaturfokus: Tab und Umschalt+Tab (Strg+Tab bleibt für Komponenten wie das Dokumentregister)
+        ## Tastaturfokus: Tab und Umschalt+Tab (Strg+Tab und angemeldete Tab-Fänger bleiben für die Komponente)
         für i | 0..ein/tasten/länge
         {
             t | *Tastenereignis = &ein/tasten[N64(i)].
-            wenn t/taste == /Tabulator ∧ ¬t/strg ∧ ego/fokus_reihe_vorher/länge > 0
+            wenn t/taste == /Tabulator ∧ ¬t/strg ∧ (ego/fokus == 0 ∨ ego/fokus != ego/tab_fänger_vorher) ∧ ego/fokus_reihe_vorher/länge > 0
             {
                 n | N64 = ego/fokus_reihe_vorher/länge.
                 stelle | N64 = n.

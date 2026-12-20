@@ -1,0 +1,1544 @@
+## Standardmodul: Wieland — Syntaxhervorhebung, Codeblock und JSON-Ansicht (k/wieland.md 12, Ausbaustufe 6)
+##
+## Einbinden mit:  #lade "std/wieland/code.sss"   (kommt auch mit "std/wieland.sss")
+##
+## Drei Bausteine nach CUI-Vorbild:
+## - Gemeinsamer Syntax-Tokenizer (`SyntaxSprache`, `SyntaxToken`, `SyntaxFarben`, `SyntaxZerlegen`, `ZeichneCodezeile`)
+##   für SSS, C/C++, JavaScript/TypeScript, Python, Rust, Go, Shell, SQL, JSON und Klartext; geteilt von Codeblock,
+##   Code-Editor, Diff-Ansicht und Markdown-Ansicht.
+## - `Codeblock`: Syntaxhervorhebung in Festbreite, optionale Kopfzeile mit Titel, Sprach-Abzeichen und Kopierknopf
+##   (mit kurzem Haken-Feedback), Zeilennummern, Zeilenhervorhebung und optionalem Blätterbereich (`max_höhe`).
+## - `JsonAnsicht`: Interaktiver klappbarer JSON-Baum (RFC-8259-Prüfung in der Einzelbild-Arena, ohne Reihenfolgeverlust),
+##   Zeilenauswahl mit Pfad (`items[2].name`) und dekodiertem Wert, klare Fehlermeldung mit Zeile und Spalte.
+
+#lade "daten.sss"
+
+## ---------------------------------------------------------------------------
+## Gemeinsame Syntaxhervorhebung
+## ---------------------------------------------------------------------------
+
+##* Token-Arten der Syntaxhervorhebung
+SyntaxArt || variante(N8)
+{
+    Text.
+    Schlüsselwort.
+    Typ.
+    Zeichenkette.
+    Zahl.
+    Kommentar.
+    Routine.
+    Präprozessor.
+    Zeichen.
+    Konstante.
+}
+
+SYNTAX_ANZAHL || 10.
+
+SyntaxArtStelle || (a | SyntaxArt) -> N64
+{
+    ergo weiche a
+    {
+        /Text          => 0.
+        /Schlüsselwort => 1.
+        /Typ           => 2.
+        /Zeichenkette  => 3.
+        /Zahl          => 4.
+        /Kommentar     => 5.
+        /Routine       => 6.
+        /Präprozessor  => 7.
+        /Zeichen       => 8.
+        /Konstante     => 9.
+    }.
+}
+
+##* Ein einzelnes hervorgehobenes Stück innerhalb einer Zeile (Byte-Spanne)
+SyntaxToken || schablone
+{
+    anfang | N32.
+    länge  | N32.
+    art    | SyntaxArt.
+}
+
+##* Unterstützte Sprachen der eingebauten Hervorhebung
+SyntaxSprache || variante(N8)
+{
+    Keine.
+    Sss.
+    C.
+    Js.
+    Python.
+    Rust.
+    Go.
+    Shell.
+    Sql.
+    Json.
+    Text.
+}
+
+AsciiKlein || (b | N8) -> N8
+{
+    wenn b >= 65 ∧ b <= 90 { ergo b + 32. }
+    ergo b.
+}
+
+##* Vergleicht zwei Texte ohne Beachtung von ASCII-Groß-/Kleinschreibung
+TextGleichOhneFall || (a | Text; b | Text) -> Bool
+{
+    wenn a/länge != b/länge { ergo unwahr. }
+    für i | 0..a/länge
+    {
+        wenn AsciiKlein(a/daten[i]) != AsciiKlein(b/daten[i]) { ergo unwahr. }
+    }
+    ergo wahr.
+}
+
+##* Ordnet einen Sprachnamen (z. B. »sss«, »c«, »ts«, »py«, »rs«, »sql«, »json«) der `SyntaxSprache` zu
+SyntaxSpracheAusName || (name | Text) -> SyntaxSprache
+{
+    wenn name/länge == 0 { ergo /Keine. }
+    wenn TextGleichOhneFall(name; »sss«) { ergo /Sss. }
+    wenn TextGleichOhneFall(name; »c«) ∨ TextGleichOhneFall(name; »cpp«) ∨ TextGleichOhneFall(name; »c++«) ∨ TextGleichOhneFall(name; »h«) { ergo /C. }
+    wenn TextGleichOhneFall(name; »js«) ∨ TextGleichOhneFall(name; »ts«) ∨ TextGleichOhneFall(name; »javascript«) ∨ TextGleichOhneFall(name; »typescript«) { ergo /Js. }
+    wenn TextGleichOhneFall(name; »py«) ∨ TextGleichOhneFall(name; »python«) { ergo /Python. }
+    wenn TextGleichOhneFall(name; »rs«) ∨ TextGleichOhneFall(name; »rust«) { ergo /Rust. }
+    wenn TextGleichOhneFall(name; »go«) { ergo /Go. }
+    wenn TextGleichOhneFall(name; »sh«) ∨ TextGleichOhneFall(name; »bash«) ∨ TextGleichOhneFall(name; »shell«) { ergo /Shell. }
+    wenn TextGleichOhneFall(name; »sql«) { ergo /Sql. }
+    wenn TextGleichOhneFall(name; »json«) { ergo /Json. }
+    wenn TextGleichOhneFall(name; »text«) ∨ TextGleichOhneFall(name; »plain«) { ergo /Text. }
+    ergo /Keine.
+}
+
+##* Die gedämpfte Code-Fläche nach CUI (Codeblock, Code-Editor, JSON, Log, Hex)
+CodeFläche || (ui | *Wieland) -> Farbe
+{
+    wenn ui/palette/modus == /Dunkel
+    {
+        ergo FarbeMischen(ui/Farbe(/Fläche); ui/Farbe(/Hintergrund); 0,4).
+    }
+    ergo ui/Farbe(/FlächeGedämpft).
+}
+
+##* Die zehn abgestimmten Syntaxfarben für den aktuellen Hell-/Dunkel-Modus (OKLCH)
+SyntaxFarben || (ui | *Wieland) -> [SYNTAX_ANZAHL]Farbe
+{
+    c | [SYNTAX_ANZAHL]Farbe = {}.
+    dunkel | Bool = ui/palette/modus == /Dunkel.
+    c[0] = ui/Farbe(/Vordergrund).
+    c[5] = ui/Farbe(/TextGedämpft).
+    c[8] = ui/Farbe(/TextSekundär).
+    wenn dunkel
+    {
+        c[1] = Oklch(0,76; 0,14; 305,0).
+        c[2] = Oklch(0,80; 0,11; 195,0).
+        c[3] = Oklch(0,80; 0,13; 145,0).
+        c[4] = Oklch(0,80; 0,13; 60,0).
+        c[6] = Oklch(0,78; 0,12; 250,0).
+        c[7] = Oklch(0,76; 0,12; 350,0).
+        c[9] = Oklch(0,80; 0,13; 60,0).
+    }
+    sonst
+    {
+        c[1] = Oklch(0,52; 0,20; 305,0).
+        c[2] = Oklch(0,52; 0,11; 200,0).
+        c[3] = Oklch(0,52; 0,14; 150,0).
+        c[4] = Oklch(0,58; 0,16; 50,0).
+        c[6] = Oklch(0,50; 0,17; 255,0).
+        c[7] = Oklch(0,52; 0,18; 355,0).
+        c[9] = Oklch(0,58; 0,16; 50,0).
+    }
+    ergo c.
+}
+
+SyntaxIstWortStart || (b | N8) -> Bool
+{
+    ergo (b >= 97 ∧ b <= 122) ∨ (b >= 65 ∧ b <= 90) ∨ b == 95 ∨ b >= 128.
+}
+
+SyntaxIstWortZeichen || (b | N8) -> Bool
+{
+    ergo SyntaxIstWortStart(b) ∨ (b >= 48 ∧ b <= 57).
+}
+
+SyntaxInListe || (wort | Text; liste | []Text; ohne_fall | Bool) -> Bool
+{
+    für i | 0..liste/länge
+    {
+        wenn ohne_fall
+        {
+            wenn TextGleichOhneFall(wort; liste[i]) { ergo wahr. }
+        }
+        sonst
+        {
+            wenn wort == liste[i] { ergo wahr. }
+        }
+    }
+    ergo unwahr.
+}
+
+SyntaxPrüfeWort || (sprache | SyntaxSprache; wort | Text; vor_klammer | Bool) -> SyntaxArt
+{
+    weiche sprache
+    {
+        /Json => { ergo /Konstante. }
+        /Sss =>
+        {
+            kw | [29]Text = {
+                »wenn«; »sonst«; »für«; »solange«; »weiche«; »ergo«; »raus«; »weiter«;
+                »mit«; »final«; »schablone«; »variante«; »vereinigung«; »vertrag«; »impl«;
+                »typ«; »fremd«; »wobei«; »als«; »wert«; »oder_ergo«; »annahme«;
+                »unerreichbar«; »umgebung«; »ego«; »Ego«; »undefiniert«; »dyn«; »in«
+            }.
+            ty | [23]Text = {
+                »G8«; »G16«; »G32«; »G64«; »G128«; »N8«; »N16«; »N32«; »N64«; »N128«;
+                »D32«; »D64«; »Bool«; »Text«; »Zeichen«; »Einheit«; »Option«;
+                »Liste«; »Tabelle«; »Menge«; »Ring«; »Textwirt«; »Fehler«
+            }.
+            ko | [3]Text = { »wahr«; »unwahr«; »nichts« }.
+            wenn SyntaxInListe(wort; kw; unwahr) { ergo /Schlüsselwort. }
+            wenn SyntaxInListe(wort; ty; unwahr) { ergo /Typ. }
+            wenn SyntaxInListe(wort; ko; unwahr) { ergo /Konstante. }
+            wenn vor_klammer { ergo /Routine. }
+            wenn wort/länge > 1 ∧ wort/daten[0] >= 65 ∧ wort/daten[0] <= 90 { ergo /Typ. }
+            ergo /Text.
+        }
+        /C =>
+        {
+            kw | [30]Text = {
+                »if«; »else«; »for«; »while«; »do«; »switch«; »case«; »default«; »break«; »continue«;
+                »return«; »goto«; »typedef«; »struct«; »union«; »enum«; »static«; »const«; »extern«;
+                »volatile«; »inline«; »sizeof«; »class«; »public«; »private«; »protected«; »namespace«;
+                »template«; »constexpr«; »auto«
+            }.
+            ty | [19]Text = {
+                »void«; »char«; »short«; »int«; »long«; »float«; »double«; »bool«; »unsigned«; »signed«;
+                »size_t«; »uint8_t«; »uint16_t«; »uint32_t«; »uint64_t«; »int8_t«; »int16_t«; »int32_t«; »int64_t«
+            }.
+            ko | [4]Text = { »true«; »false«; »NULL«; »nullptr« }.
+            wenn SyntaxInListe(wort; kw; unwahr) { ergo /Schlüsselwort. }
+            wenn SyntaxInListe(wort; ty; unwahr) { ergo /Typ. }
+            wenn SyntaxInListe(wort; ko; unwahr) { ergo /Konstante. }
+            wenn vor_klammer { ergo /Routine. }
+            wenn wort/länge > 1 ∧ wort/daten[0] >= 65 ∧ wort/daten[0] <= 90 { ergo /Typ. }
+            ergo /Text.
+        }
+        /Js =>
+        {
+            kw | [30]Text = {
+                »if«; »else«; »for«; »while«; »do«; »switch«; »case«; »default«; »break«; »continue«;
+                »return«; »function«; »const«; »let«; »var«; »new«; »class«; »extends«; »import«; »export«;
+                »from«; »async«; »await«; »try«; »catch«; »throw«; »typeof«; »in«; »of«; »interface«
+            }.
+            ty | [10]Text = { »string«; »number«; »boolean«; »any«; »unknown«; »never«; »void«; »Promise«; »Array«; »Record« }.
+            ko | [4]Text = { »true«; »false«; »null«; »undefined« }.
+            wenn SyntaxInListe(wort; kw; unwahr) { ergo /Schlüsselwort. }
+            wenn SyntaxInListe(wort; ty; unwahr) { ergo /Typ. }
+            wenn SyntaxInListe(wort; ko; unwahr) { ergo /Konstante. }
+            wenn vor_klammer { ergo /Routine. }
+            wenn wort/länge > 1 ∧ wort/daten[0] >= 65 ∧ wort/daten[0] <= 90 { ergo /Typ. }
+            ergo /Text.
+        }
+        /Python =>
+        {
+            kw | [28]Text = {
+                »if«; »elif«; »else«; »for«; »while«; »def«; »class«; »return«; »import«; »from«;
+                »as«; »with«; »try«; »except«; »finally«; »raise«; »lambda«; »yield«; »pass«; »break«;
+                »continue«; »in«; »is«; »not«; »and«; »or«; »async«; »await«
+            }.
+            ty | [10]Text = { »int«; »float«; »str«; »bool«; »list«; »dict«; »tuple«; »set«; »bytes«; »self« }.
+            ko | [3]Text = { »True«; »False«; »None« }.
+            wenn SyntaxInListe(wort; kw; unwahr) { ergo /Schlüsselwort. }
+            wenn SyntaxInListe(wort; ty; unwahr) { ergo /Typ. }
+            wenn SyntaxInListe(wort; ko; unwahr) { ergo /Konstante. }
+            wenn vor_klammer { ergo /Routine. }
+            wenn wort/länge > 1 ∧ wort/daten[0] >= 65 ∧ wort/daten[0] <= 90 { ergo /Typ. }
+            ergo /Text.
+        }
+        /Rust =>
+        {
+            kw | [28]Text = {
+                »fn«; »let«; »mut«; »if«; »else«; »match«; »for«; »while«; »loop«; »return«;
+                »struct«; »enum«; »impl«; »trait«; »pub«; »use«; »mod«; »crate«; »self«; »Self«;
+                »where«; »as«; »async«; »await«; »const«; »static«; »unsafe«; »in«
+            }.
+            ty | [20]Text = {
+                »i8«; »i16«; »i32«; »i64«; »u8«; »u16«; »u32«; »u64«; »f32«; »f64«;
+                »usize«; »isize«; »bool«; »char«; »str«; »String«; »Vec«; »Option«; »Result«; »Box«
+            }.
+            ko | [2]Text = { »true«; »false« }.
+            wenn SyntaxInListe(wort; kw; unwahr) { ergo /Schlüsselwort. }
+            wenn SyntaxInListe(wort; ty; unwahr) { ergo /Typ. }
+            wenn SyntaxInListe(wort; ko; unwahr) { ergo /Konstante. }
+            wenn vor_klammer { ergo /Routine. }
+            wenn wort/länge > 1 ∧ wort/daten[0] >= 65 ∧ wort/daten[0] <= 90 { ergo /Typ. }
+            ergo /Text.
+        }
+        /Go =>
+        {
+            kw | [23]Text = {
+                »func«; »package«; »import«; »var«; »const«; »type«; »struct«; »interface«; »map«; »chan«;
+                »if«; »else«; »for«; »range«; »switch«; »case«; »default«; »return«; »break«; »continue«;
+                »go«; »defer«; »select«
+            }.
+            ty | [12]Text = { »int«; »int64«; »int32«; »uint«; »uint64«; »float64«; »float32«; »string«; »bool«; »byte«; »rune«; »error« }.
+            ko | [3]Text = { »true«; »false«; »nil« }.
+            wenn SyntaxInListe(wort; kw; unwahr) { ergo /Schlüsselwort. }
+            wenn SyntaxInListe(wort; ty; unwahr) { ergo /Typ. }
+            wenn SyntaxInListe(wort; ko; unwahr) { ergo /Konstante. }
+            wenn vor_klammer { ergo /Routine. }
+            wenn wort/länge > 1 ∧ wort/daten[0] >= 65 ∧ wort/daten[0] <= 90 { ergo /Typ. }
+            ergo /Text.
+        }
+        /Shell =>
+        {
+            kw | [20]Text = {
+                »if«; »then«; »else«; »elif«; »fi«; »for«; »in«; »do«; »done«; »while«;
+                »case«; »esac«; »function«; »return«; »export«; »local«; »echo«; »cd«; »git«; »make«
+            }.
+            wenn SyntaxInListe(wort; kw; unwahr) { ergo /Schlüsselwort. }
+            wenn vor_klammer { ergo /Routine. }
+            ergo /Text.
+        }
+        /Sql =>
+        {
+            kw | [36]Text = {
+                »select«; »from«; »where«; »and«; »or«; »not«; »in«; »is«; »as«; »on«;
+                »join«; »inner«; »left«; »right«; »outer«; »group«; »by«; »order«; »having«; »limit«;
+                »offset«; »union«; »distinct«; »insert«; »into«; »values«; »update«; »set«; »delete«; »create«;
+                »table«; »view«; »index«; »primary«; »key«; »drop«
+            }.
+            ty | [14]Text = {
+                »integer«; »int«; »bigint«; »decimal«; »numeric«; »real«; »float«;
+                »double«; »boolean«; »bool«; »varchar«; »text«; »date«; »timestamp«
+            }.
+            ko | [3]Text = { »null«; »true«; »false« }.
+            wenn SyntaxInListe(wort; kw; wahr) { ergo /Schlüsselwort. }
+            wenn SyntaxInListe(wort; ty; wahr) { ergo /Typ. }
+            wenn SyntaxInListe(wort; ko; wahr) { ergo /Konstante. }
+            wenn vor_klammer { ergo /Routine. }
+            ergo /Text.
+        }
+        sonst =>
+        {
+            ko | [5]Text = { »true«; »false«; »null«; »NULL«; »None« }.
+            wenn SyntaxInListe(wort; ko; unwahr) { ergo /Konstante. }
+            wenn vor_klammer { ergo /Routine. }
+            wenn wort/länge > 1 ∧ wort/daten[0] >= 65 ∧ wort/daten[0] <= 90 { ergo /Typ. }
+            ergo /Text.
+        }
+    }
+    ergo /Text.
+}
+
+SyntaxHatBlockkommentar || (sprache | SyntaxSprache) -> Bool
+{
+    ergo sprache == /C ∨ sprache == /Js ∨ sprache == /Rust ∨ sprache == /Go ∨ sprache == /Sql.
+}
+
+SyntaxHatBacktick || (sprache | SyntaxSprache) -> Bool
+{
+    ergo sprache == /Js ∨ sprache == /Go.
+}
+
+## Prüft ob an Stelle `i` ein Zeilenkommentar der Sprache beginnt
+SyntaxZeilenkommentar || (sprache | SyntaxSprache; s | Text; i | N64) -> Bool
+{
+    n | N64 = s/länge.
+    b | N8 = s/daten[i].
+    weiche sprache
+    {
+        /Sss => { ergo b == 35 ∧ i + 1 < n ∧ s/daten[i + 1] == 35. }
+        /C => { ergo b == 47 ∧ i + 1 < n ∧ s/daten[i + 1] == 47. }
+        /Js => { ergo b == 47 ∧ i + 1 < n ∧ s/daten[i + 1] == 47. }
+        /Rust => { ergo b == 47 ∧ i + 1 < n ∧ s/daten[i + 1] == 47. }
+        /Go => { ergo b == 47 ∧ i + 1 < n ∧ s/daten[i + 1] == 47. }
+        /Python => { ergo b == 35. }
+        /Shell => { ergo b == 35. }
+        /Sql => { ergo b == 45 ∧ i + 1 < n ∧ s/daten[i + 1] == 45. }
+        sonst => { ergo unwahr. }
+    }
+    ergo unwahr.
+}
+
+##* Zerlegt eine Zeile `s` in hervorgehobene Spannen `aus` (höchstens `aus/länge`). `*in_block` trägt einen offenen
+##* Blockkommentar über Zeilengrenzen hinweg.
+SyntaxZerlegen || (sprache | SyntaxSprache; s | Text; in_block | *Bool; aus | []SyntaxToken) -> N64
+{
+    n | N64 = s/länge.
+    anzahl | N64 = 0.
+    cap | N64 = aus/länge.
+    wenn n == 0 { ergo 0. }
+    wenn sprache == /Text
+    {
+        wenn cap > 0
+        {
+            aus[0] = { /anfang = 0; /länge = N32(n); /art = /Text }.
+            ergo 1.
+        }
+        ergo 0.
+    }
+    block_ok | Bool = SyntaxHatBlockkommentar(sprache).
+    backtick | Bool = SyntaxHatBacktick(sprache).
+    ist_json | Bool = sprache == /Json.
+    ist_sss | Bool = sprache == /Sss.
+    i | N64 = 0.
+    solange i < n
+    {
+        wenn *in_block
+        {
+            st | N64 = i.
+            solange i < n ∧ ¬(s/daten[i] == 42 ∧ i + 1 < n ∧ s/daten[i + 1] == 47) { i += 1. }
+            wenn i < n
+            {
+                i += 2.
+                *in_block = unwahr.
+            }
+            wenn anzahl < cap
+            {
+                aus[anzahl] = { /anfang = N32(st); /länge = N32(i - st); /art = /Kommentar }.
+                anzahl += 1.
+            }
+            weiter.
+        }
+        b | N8 = s/daten[i].
+        ## Leerraum
+        wenn b == 32 ∨ b == 9
+        {
+            st | N64 = i.
+            solange i < n ∧ (s/daten[i] == 32 ∨ s/daten[i] == 9) { i += 1. }
+            wenn anzahl < cap
+            {
+                aus[anzahl] = { /anfang = N32(st); /länge = N32(i - st); /art = /Text }.
+                anzahl += 1.
+            }
+            weiter.
+        }
+        ## Zeilenkommentar (vor Präprozessor prüfen wegen `##` in SSS)
+        wenn SyntaxZeilenkommentar(sprache; s; i)
+        {
+            wenn anzahl < cap
+            {
+                aus[anzahl] = { /anfang = N32(i); /länge = N32(n - i); /art = /Kommentar }.
+                anzahl += 1.
+            }
+            raus.
+        }
+        ## Blockkommentar `/* ... */`
+        wenn block_ok ∧ b == 47 ∧ i + 1 < n ∧ s/daten[i + 1] == 42
+        {
+            *in_block = wahr.
+            weiter.
+        }
+        ## Präprozessor / SSS-Direktiven `#...`
+        wenn (sprache == /C ∨ ist_sss) ∧ b == 35
+        {
+            st | N64 = i.
+            i += 1.
+            wenn i < n ∧ s/daten[i] == 33 { i += 1. }
+            solange i < n ∧ SyntaxIstWortZeichen(s/daten[i]) { i += 1. }
+            wenn anzahl < cap
+            {
+                aus[anzahl] = { /anfang = N32(st); /länge = N32(i - st); /art = /Präprozessor }.
+                anzahl += 1.
+            }
+            weiter.
+        }
+        ## SSS-Guillemets `»...«` (UTF-8: 0xC2 0xBB .. 0xC2 0xAB)
+        wenn ist_sss ∧ b == 194 ∧ i + 1 < n ∧ s/daten[i + 1] == 187
+        {
+            st | N64 = i.
+            i += 2.
+            solange i < n
+            {
+                wenn s/daten[i] == 92 ∧ i + 1 < n { i += 2. weiter. }
+                wenn s/daten[i] == 194 ∧ i + 1 < n ∧ s/daten[i + 1] == 171 { i += 2. raus. }
+                i += 1.
+            }
+            wenn anzahl < cap
+            {
+                aus[anzahl] = { /anfang = N32(st); /länge = N32(i - st); /art = /Zeichenkette }.
+                anzahl += 1.
+            }
+            weiter.
+        }
+        ## Zeichenketten `"..."`, `'...'`, `` `...` ``
+        wenn b == 34 ∨ b == 39 ∨ (backtick ∧ b == 96)
+        {
+            st | N64 = i.
+            i += 1.
+            solange i < n ∧ s/daten[i] != b
+            {
+                wenn s/daten[i] == 92 ∧ i + 1 < n { i += 1. }
+                i += 1.
+            }
+            wenn i < n { i += 1. }
+            art | SyntaxArt = /Zeichenkette.
+            wenn ist_json
+            {
+                k | N64 = i.
+                solange k < n ∧ s/daten[k] == 32 { k += 1. }
+                wenn k < n ∧ s/daten[k] == 58 { art = /Routine. }
+            }
+            wenn anzahl < cap
+            {
+                aus[anzahl] = { /anfang = N32(st); /länge = N32(i - st); /art = art }.
+                anzahl += 1.
+            }
+            weiter.
+        }
+        ## Zahlen
+        wenn (b >= 48 ∧ b <= 57) ∨ (ist_json ∧ b == 45 ∧ i + 1 < n ∧ s/daten[i + 1] >= 48 ∧ s/daten[i + 1] <= 57)
+        {
+            st | N64 = i.
+            i += 1.
+            solange i < n
+            {
+                c | N8 = s/daten[i].
+                wenn SyntaxIstWortZeichen(c) ∨ c == 46 { i += 1. weiter. }
+                wenn ist_sss ∧ c == 44 ∧ i + 1 < n ∧ s/daten[i + 1] >= 48 ∧ s/daten[i + 1] <= 57 { i += 1. weiter. }
+                raus.
+            }
+            wenn anzahl < cap
+            {
+                aus[anzahl] = { /anfang = N32(st); /länge = N32(i - st); /art = /Zahl }.
+                anzahl += 1.
+            }
+            weiter.
+        }
+        ## Bezeichner (inkl. UTF-8-Buchstaben wie äöüß; SSS-Guillemets oben abgefangen)
+        wenn SyntaxIstWortStart(b)
+        {
+            st | N64 = i.
+            solange i < n
+            {
+                c | N8 = s/daten[i].
+                wenn ist_sss ∧ c == 194 ∧ i + 1 < n ∧ (s/daten[i + 1] == 187 ∨ s/daten[i + 1] == 171) { raus. }
+                ## logische Operatoren ∧ ∨ ¬ (0xE2 0x88 .. / 0xC2 0xAC) sind Zeichen, keine Wörter
+                wenn c == 226 ∧ i + 2 < n ∧ s/daten[i + 1] == 136 ∧ (s/daten[i + 2] == 167 ∨ s/daten[i + 2] == 168) { raus. }
+                wenn c == 194 ∧ i + 1 < n ∧ s/daten[i + 1] == 172 { raus. }
+                wenn SyntaxIstWortZeichen(c) { i += 1. weiter. }
+                raus.
+            }
+            wenn i == st
+            {
+                ## Einzelnes Unicode-Operatorzeichen
+                e | N64 = ZeichenDanach(s; i).
+                wenn anzahl < cap
+                {
+                    aus[anzahl] = { /anfang = N32(st); /länge = N32(e - st); /art = /Zeichen }.
+                    anzahl += 1.
+                }
+                i = e.
+                weiter.
+            }
+            wort | Text = s/Teiltext(st; i).
+            k | N64 = i.
+            solange k < n ∧ s/daten[k] == 32 { k += 1. }
+            vor_klammer | Bool = k < n ∧ s/daten[k] == 40.
+            art | SyntaxArt = SyntaxPrüfeWort(sprache; wort; vor_klammer).
+            wenn anzahl < cap
+            {
+                aus[anzahl] = { /anfang = N32(st); /länge = N32(i - st); /art = art }.
+                anzahl += 1.
+            }
+            weiter.
+        }
+        ## Satzzeichen / Operatoren (ganzes UTF-8-Zeichen)
+        e | N64 = ZeichenDanach(s; i).
+        wenn anzahl < cap
+        {
+            aus[anzahl] = { /anfang = N32(i); /länge = N32(e - i); /art = /Zeichen }.
+            anzahl += 1.
+        }
+        i = e.
+    }
+    ergo anzahl.
+}
+
+##* Schnellscan für den Blockkommentar-Zustand nach einer Zeile (ohne Token-Ausgabe)
+SyntaxBlockStand || (sprache | SyntaxSprache; s | Text; in_block | Bool) -> Bool
+{
+    wenn ¬SyntaxHatBlockkommentar(sprache) { ergo unwahr. }
+    n | N64 = s/länge.
+    in | Bool = in_block.
+    backtick | Bool = SyntaxHatBacktick(sprache).
+    i | N64 = 0.
+    solange i < n
+    {
+        wenn in
+        {
+            solange i < n ∧ ¬(s/daten[i] == 42 ∧ i + 1 < n ∧ s/daten[i + 1] == 47) { i += 1. }
+            wenn i < n { i += 2. in = unwahr. }
+            weiter.
+        }
+        wenn SyntaxZeilenkommentar(sprache; s; i) { raus. }
+        b | N8 = s/daten[i].
+        wenn b == 47 ∧ i + 1 < n ∧ s/daten[i + 1] == 42 { in = wahr. i += 2. weiter. }
+        wenn b == 34 ∨ b == 39 ∨ (backtick ∧ b == 96)
+        {
+            i += 1.
+            solange i < n ∧ s/daten[i] != b
+            {
+                wenn s/daten[i] == 92 ∧ i + 1 < n { i += 1. }
+                i += 1.
+            }
+            wenn i < n { i += 1. }
+            weiter.
+        }
+        i += 1.
+    }
+    ergo in.
+}
+
+##* Zeichnet eine einzelne Monospace-Zeile mit Syntaxhervorhebung ab (`x`; `y`) bis höchstens `max_x`.
+##* Liefert die End-X-Position in Punkten.
+ZeichneCodezeile || (z | *Zeichner; satz | *Schriftsatz; sprache | SyntaxSprache; zeile | Text; in_block | *Bool;
+                     x | D32; y | D32; höhe | D32; größe | D32; skalierung | D32; farben | []Farbe;
+                     max_x | D32; tab | N32 = 4) -> D32
+{
+    ts | Textstil = { /rolle = /Festbreite; /größe = größe }.
+    cw; * |= satz/Maß(»0«; &ts; skalierung).
+    wenn cw <= 0,0 { cw = größe * 0,6. }
+    tab_n | N32 = tab.
+    wenn tab_n == 0 { tab_n = 4. }
+    toks | [256]SyntaxToken = {}.
+    nt | N64 = SyntaxZerlegen(sprache; zeile; in_block; toks).
+    cx | D32 = x.
+    spalte | N32 = 0.
+    für k | 0..nt
+    {
+        wenn cx > max_x { raus. }
+        tk | SyntaxToken = toks[k].
+        stück | Text = zeile/Teiltext(N64(tk/anfang); N64(tk/anfang + tk/länge)).
+        ## Leerraum / Tabs direkt in Spalten vorrücken
+        wenn tk/art == /Text ∧ stück/länge > 0 ∧ (stück/daten[0] == 32 ∨ stück/daten[0] == 9)
+        {
+            für j | 0..stück/länge
+            {
+                wenn stück/daten[j] == 9
+                {
+                    schritt | N32 = tab_n - (spalte % tab_n).
+                    spalte += schritt.
+                    cx += D32(schritt) * cw.
+                }
+                sonst
+                {
+                    spalte += 1.
+                    cx += cw.
+                }
+            }
+            weiter.
+        }
+        w; * |= satz/Maß(stück; &ts; skalierung).
+        wenn cx + w >= x - cw
+        {
+            farbe | Farbe = farben[SyntaxArtStelle(tk/art)].
+            z/TextMittig(satz; stück; { /x = cx; /y = y; /breite = w + 4,0; /höhe = höhe }; &ts; farbe).
+        }
+        cx += w.
+        spalte += N32(ZeichenZahl(stück; stück/länge)).
+    }
+    ergo cx.
+}
+
+## ---------------------------------------------------------------------------
+## Codeblock
+## ---------------------------------------------------------------------------
+
+##* Beschreibung eines Codeblocks
+CodeblockStil || schablone
+{
+    ##* Standard: füllt die Breite
+    breite | Maß.
+    ##* Sprachname für Hervorhebung und Kopfzeile (z. B. »sss«, »c«, »json«, »sql«)
+    sprache | Text.
+    ##* Optionaler Dateiname oder Titel in der Kopfzeile
+    titel | Text.
+    ##* Zeilennummern links anzeigen
+    zeilennummern | Bool.
+    ##* Optionaler hervorgehobener Zeilenbereich (1-basiert, inklusiv; 0 = aus)
+    hervorheben_von | N32.
+    hervorheben_bis | N32.
+    ##* Ab dieser Höhe wird der Inhalt senkrecht blätterbar (0: volle Höhe)
+    max_höhe | D32.
+    ##* Schriftgröße in Punkten (0: 13)
+    schriftgröße | D32.
+    ##* Kopfzeile ausblenden, auch wenn Titel oder Sprache gesetzt sind
+    ohne_kopf | Bool.
+}
+
+CodeblockZustand || schablone
+{
+    kopiert_zeit | D64.
+}
+
+CodeblockInhalt || schablone
+{
+    satz | *Schriftsatz.
+    code | Text.
+    sprache | SyntaxSprache.
+    zeilennummern | Bool.
+    hv_von, hv_bis | N32.
+    größe, zeilenhöhe, randspalte, innen, skalierung | D32.
+    farben | [SYNTAX_ANZAHL]Farbe.
+    nummer_farbe, hv_farbe | Farbe.
+}
+
+impl Maler für CodeblockInhalt
+{
+    Male || (*ego; zeichner | *Zeichner; rechteck | Rechteck)
+    {
+        ts | Textstil = { /rolle = /Festbreite; /größe = ego/größe }.
+        x0 | D32 = rechteck/x + ego/innen + ego/randspalte.
+        y | D32 = rechteck/y + ego/innen.
+        in_block | Bool = unwahr.
+        zeile_nr | N32 = 1.
+        i | N64 = 0.
+        n | N64 = ego/code/länge.
+        num_buf | [16]N8 = {}.
+        solange i <= n
+        {
+            wenn i == n ∧ n > 0 ∧ ego/code/daten[n - 1] == 10 { raus. }
+            e | N64 = i.
+            solange e < n ∧ ego/code/daten[e] != 10 { e += 1. }
+            eb | N64 = e.
+            wenn eb > i ∧ ego/code/daten[eb - 1] == 13 { eb -= 1. }
+            zeile | Text = ego/code/Teiltext(i; eb).
+            wenn y + ego/zeilenhöhe >= rechteck/y ∧ y <= rechteck/y + rechteck/höhe
+            {
+                wenn ego/hv_von > 0 ∧ zeile_nr >= ego/hv_von ∧ zeile_nr <= ego/hv_bis
+                {
+                    zeichner/RundRechteck({ /x = rechteck/x; /y = y; /breite = rechteck/breite; /höhe = ego/zeilenhöhe };
+                                          0,0; ego/hv_farbe).
+                }
+                wenn ego/zeilennummern
+                {
+                    ## Ziffern ohne Heap-Allokation formatieren
+                    pos | N64 = 16.
+                    v | N32 = zeile_nr.
+                    solange wahr
+                    {
+                        pos -= 1.
+                        num_buf[pos] = N8(48 + v % 10).
+                        v = v : 10.
+                        wenn v == 0 { raus. }
+                    }
+                    nt | Text = { /daten = num_buf/daten + pos; /länge = 16 - pos }.
+                    nw; * |= ego/satz/Maß(nt; &ts; ego/skalierung).
+                    zeichner/TextMittig(ego/satz; nt; {
+                        /x = rechteck/x + ego/innen + ego/randspalte - 14,0 - nw; /y = y;
+                        /breite = nw + 2,0; /höhe = ego/zeilenhöhe
+                    }; &ts; ego/nummer_farbe).
+                }
+                ZeichneCodezeile(zeichner; ego/satz; ego/sprache; zeile; &in_block; x0; y; ego/zeilenhöhe;
+                                 ego/größe; ego/skalierung; ego/farben; rechteck/x + rechteck/breite + 16,0; 4).
+            }
+            sonst
+            {
+                in_block = SyntaxBlockStand(ego/sprache; zeile; in_block).
+            }
+            y += ego/zeilenhöhe.
+            zeile_nr += 1.
+            wenn e >= n { raus. }
+            i = e + 1.
+        }
+    }
+}
+
+impl Wieland
+{
+    ##* Zeigt einen Codeblock mit Syntaxhervorhebung, optionaler Kopfzeile, Zeilennummern, Zeilenhervorhebung
+    ##* und Kopierknopf. Liefert `wahr` in dem Einzelbild, in dem der Benutzer auf »Kopieren« geklickt hat.
+    Codeblock || (*ego; beschriftung | Text; code | Text; stil | CodeblockStil = {}) -> Bool
+    {
+        t | *Farbtafel = ego/Maße().
+        id | Kennung = ego/Kennung(beschriftung).
+        z | *CodeblockZustand = Zustand(ego; CodeblockZustand; id).
+        größe | D32 = stil/schriftgröße.
+        wenn größe <= 0,0 { größe = 13,0. }
+        lh | D32 = größe * 1,6.
+        ts | Textstil = { /rolle = /Festbreite; /größe = größe }.
+        sk | *Schriftsatz = ego/Schriften().
+
+        ## Zeilen zählen
+        zeilen | N32 = 1.
+        i | N64 = 0.
+        solange i < code/länge
+        {
+            wenn code/daten[i] == 10 { zeilen += 1. }
+            i += 1.
+        }
+        wenn code/länge > 0 ∧ code/daten[code/länge - 1] == 10 ∧ zeilen > 1 { zeilen -= 1. }
+
+        innen | D32 = 14,0.
+        randspalte | D32 = 0,0.
+        wenn stil/zeilennummern
+        {
+            muster | Text = »00«.
+            wenn zeilen >= 1000 { muster = »0000«. }
+            sonst wenn zeilen >= 100 { muster = »000«. }
+            mw; * |= sk/Maß(muster; &ts; ego/skalierung).
+            randspalte = mw + 20,0.
+        }
+        inhalt_h | D32 = D32(zeilen) * lh + innen * 2,0.
+        hat_kopf | Bool = ¬stil/ohne_kopf ∧ (stil/titel/länge > 0 ∨ stil/sprache/länge > 0).
+        kopiert_jetzt | Bool = unwahr.
+
+        außen | Kastenstil = {
+            /art = /Spalte; /breite = stil/breite; /beschneiden = wahr;
+            /dekor = {
+                /füllung = CodeFläche(ego); /rand_farbe = ego/Farbe(/Rahmen);
+                /rand_breite = 1,0; /radius = t/radius_steuerung
+            }
+        }.
+        wenn MaßArt(außen/breite) == 0 { außen/breite = /Füllen. }
+
+        mit ego/Kasten(außen)
+        {
+            wenn hat_kopf
+            {
+                mit ego/Kasten({
+                    /art = /Zeile; /quer = /Mitte; /breite = /Füllen; /höhe = /Punkt(38,0);
+                    /innen = { /anfang = 14,0; /ende = 8,0 }; /abstand = 8,0;
+                    /dekor = { /füllung = ego/Farbe(/Fläche); /radius = t/radius_steuerung; /rundung = /Oben }
+                })
+                {
+                    sym | SymbolArt = /Code.
+                    wenn stil/titel/länge > 0 { sym = /Textdatei. }
+                    ego/Symbolblatt(sym; 14,0; ego/Farbe(/TextGedämpft)).
+                    kopf_text | Text = stil/sprache.
+                    wenn stil/titel/länge > 0 { kopf_text = stil/titel. }
+                    ego/Textblatt(kopf_text; { /rolle = /Mittel; /größe = t/text_sm; /ellipsis = wahr };
+                                  ego/Farbe(/TextSekundär); { /breite = /Füllen }).
+                    wenn stil/titel/länge > 0 ∧ stil/sprache/länge > 0
+                    {
+                        ego/Abzeichen(stil/sprache; /Neutral).
+                    }
+                    gezeigt_haken | Bool = z/kopiert_zeit > 0,0 ∧ ego/zeit - z/kopiert_zeit < 1,2.
+                    wenn gezeigt_haken { ego/WeckeNach(D32(1,2 - (ego/zeit - z/kopiert_zeit)) + 0,02). }
+                    kopier_sym | SymbolArt = /Kopieren.
+                    wenn gezeigt_haken { kopier_sym = /Haken. }
+                    mit ego/Kennungsbereich(beschriftung)
+                    {
+                        wenn ego/Symbolknopf(»kopieren«; kopier_sym; { /art = /Geist; /größe = /Klein })
+                        {
+                            ego/SchreibeZwischenablage(code).
+                            z/kopiert_zeit = ego/zeit.
+                            kopiert_jetzt = wahr.
+                        }
+                    }
+                }
+                ego/Blatt({ /breite = /Füllen; /höhe = /Punkt(1,0); /dekor = { /füllung = ego/Farbe(/Rahmen) } }).
+            }
+
+            hv_bis | N32 = stil/hervorheben_bis.
+            wenn hv_bis == 0 { hv_bis = stil/hervorheben_von. }
+            hv_alpha | D32 = 0,08.
+            wenn ego/palette/modus == /Dunkel { hv_alpha = 0,14. }
+            maler_daten | *CodeblockInhalt = Bilddaten(ego; CodeblockInhalt; {
+                /satz = sk; /code = ego/KopiereText(code); /sprache = SyntaxSpracheAusName(stil/sprache);
+                /zeilennummern = stil/zeilennummern; /hv_von = stil/hervorheben_von; /hv_bis = hv_bis;
+                /größe = größe; /zeilenhöhe = lh; /randspalte = randspalte; /innen = innen;
+                /skalierung = ego/skalierung; /farben = SyntaxFarben(ego);
+                /nummer_farbe = MitAlpha(ego/Farbe(/TextGedämpft); 0,7);
+                /hv_farbe = MitAlpha(ego/Farbe(/Akzent); hv_alpha)
+            }).
+            maler | *dyn Maler = maler_daten.
+            wenn stil/max_höhe > 0,0 ∧ inhalt_h > stil/max_höhe
+            {
+                bid | Kennung = ego/KennungAus(id; »blättern«).
+                mit ego/Kasten({
+                    /art = /Spalte; /breite = /Füllen; /höhe = /Punkt(stil/max_höhe);
+                    /blättern = wahr; /kennung = bid
+                })
+                {
+                    ego/Blatt({ /breite = /Füllen; /höhe = /Punkt(inhalt_h); /maler = /Etwas(maler) }).
+                }
+            }
+            sonst
+            {
+                ego/Blatt({ /breite = /Füllen; /höhe = /Punkt(inhalt_h); /maler = /Etwas(maler) }).
+            }
+        }
+        ergo kopiert_jetzt.
+    }
+}
+
+## ---------------------------------------------------------------------------
+## JSON-Ansicht (klappbarer Baum in der Einzelbild-Arena)
+## ---------------------------------------------------------------------------
+
+##* Beschreibung einer JSON-Ansicht
+JsonAnsichtStil || schablone
+{
+    ##* Standard: füllt die Breite
+    breite | Maß.
+    ##* Ab dieser Höhe wird der Baum blätterbar (0: volle Höhe)
+    max_höhe | D32.
+    ##* Bis zu welcher Tiefe Container beim ersten Mal aufgeklappt sind (0: 2)
+    erweitert_tiefe | N32.
+    ##* Ohne eigene Fläche und Rahmen
+    schlicht | Bool.
+    ##* Höchstens so viele JSON-Knoten (0: 2048)
+    max_knoten | N32.
+}
+
+##* Ergebnis der JSON-Ansicht im Einzelbild
+JsonAnsichtErgebnis || schablone
+{
+    ##* Der JSON-Text war gültig
+    gültig | Bool.
+    ##* Ein Knoten ist gerade gewählt
+    gewählt | Bool.
+    ##* Pfad des gewählten Knotens, z. B. `items[2].name` oder `""` für die Wurzel (lebt ein Einzelbild)
+    pfad | Text.
+    ##* Wert des gewählten Knotens als Text (Zeichenketten dekodiert, sonst Original-JSON; lebt ein Einzelbild)
+    wert | Text.
+    ##* Fehlermeldung bei ungültigem JSON
+    fehler_text | Text.
+    fehler_zeile | N32.
+    fehler_spalte | N32.
+}
+
+JsonKnotenArt || variante(N8)
+{
+    Null.
+    Wahrheit.
+    Zahl.
+    Zeichenkette.
+    Feld.
+    Objekt.
+}
+
+JsonKnoten || schablone
+{
+    art | JsonKnotenArt.
+    schlüssel_von, schlüssel_länge | G32.
+    wert_von, wert_länge | G32.
+    eltern, erstes_kind, nächstes | G32.
+    anzahl, tiefe | N32.
+}
+
+JsonAnsichtZustand || schablone
+{
+    init | Bool.
+    ##* Gewählter Knoten (1-basiert, 0 = keiner)
+    gewählt | N32.
+    ##* Bitmaske der zugeklappten Container (1 Bit je Knoten)
+    falten | Liste[N8].
+}
+
+JsonAnsichtFreigeben || (z | *JsonAnsichtZustand)
+{
+    z/falten/Freigeben().
+}
+
+JsonBaumLeser || schablone
+{
+    s | Text.
+    i | N64.
+    knoten | []JsonKnoten.
+    anzahl | N32.
+    fehler | Text.
+    fehler_stelle | N64.
+}
+
+impl JsonBaumLeser
+{
+    Leerraum || (*ego)
+    {
+        solange ego/i < ego/s/länge
+        {
+            b | N8 = ego/s/daten[ego/i].
+            wenn b == 32 ∨ b == 9 ∨ b == 10 ∨ b == 13 { ego/i += 1. } sonst { raus. }
+        }
+    }
+
+    Scheitere || (*ego; meldung | Text) -> Bool
+    {
+        wenn ego/fehler/länge == 0
+        {
+            ego/fehler = meldung.
+            ego/fehler_stelle = ego/i.
+        }
+        ergo unwahr.
+    }
+
+    IstHex || (b | N8) -> Bool
+    {
+        ergo (b >= 48 ∧ b <= 57) ∨ (b >= 65 ∧ b <= 70) ∨ (b >= 97 ∧ b <= 102).
+    }
+
+    Flucht || (*ego) -> Bool
+    {
+        ego/i += 1.
+        wenn ego/i >= ego/s/länge { ergo ego/Scheitere(»unvollständige Fluchtfolge«). }
+        e | N8 = ego/s/daten[ego/i].
+        ego/i += 1.
+        wenn e == 34 ∨ e == 92 ∨ e == 47 ∨ e == 98 ∨ e == 102 ∨ e == 110 ∨ e == 114 ∨ e == 116 { ergo wahr. }
+        wenn e == 117
+        {
+            für k | 0..4
+            {
+                wenn ego/i >= ego/s/länge ∨ ¬JsonBaumLeser/IstHex(ego/s/daten[ego/i])
+                {
+                    ergo ego/Scheitere(»vier Hexadezimalziffern nach \\u erwartet«).
+                }
+                ego/i += 1.
+            }
+            ergo wahr.
+        }
+        ergo ego/Scheitere(»ungültige Fluchtfolge«).
+    }
+
+    Zeichenkette || (*ego; von | *G32; länge | *G32) -> Bool
+    {
+        wenn ego/i >= ego/s/länge ∨ ego/s/daten[ego/i] != 34 { ergo ego/Scheitere(»Zeichenkette erwartet«). }
+        ego/i += 1.
+        st | N64 = ego/i.
+        solange ego/i < ego/s/länge ∧ ego/s/daten[ego/i] != 34
+        {
+            b | N8 = ego/s/daten[ego/i].
+            wenn b == 92
+            {
+                wenn ¬ego/Flucht() { ergo unwahr. }
+            }
+            sonst
+            {
+                wenn b < 32 { ergo ego/Scheitere(»Steuerzeichen in Zeichenkette«). }
+                ego/i += 1.
+            }
+        }
+        wenn ego/i >= ego/s/länge { ergo ego/Scheitere(»unbeendete Zeichenkette«). }
+        *von = G32(st).
+        *länge = G32(ego/i - st).
+        ego/i += 1.
+        ergo wahr.
+    }
+
+    Zahl || (*ego) -> Bool
+    {
+        wenn ego/i < ego/s/länge ∧ ego/s/daten[ego/i] == 45 { ego/i += 1. }
+        wenn ego/i >= ego/s/länge ∨ ego/s/daten[ego/i] < 48 ∨ ego/s/daten[ego/i] > 57
+        {
+            ergo ego/Scheitere(»Ziffer erwartet«).
+        }
+        wenn ego/s/daten[ego/i] == 48
+        {
+            ego/i += 1.
+            wenn ego/i < ego/s/länge ∧ ego/s/daten[ego/i] >= 48 ∧ ego/s/daten[ego/i] <= 57
+            {
+                ergo ego/Scheitere(»führende Null in Zahl«).
+            }
+        }
+        sonst
+        {
+            solange ego/i < ego/s/länge ∧ ego/s/daten[ego/i] >= 48 ∧ ego/s/daten[ego/i] <= 57 { ego/i += 1. }
+        }
+        wenn ego/i < ego/s/länge ∧ ego/s/daten[ego/i] == 46
+        {
+            ego/i += 1.
+            wenn ego/i >= ego/s/länge ∨ ego/s/daten[ego/i] < 48 ∨ ego/s/daten[ego/i] > 57
+            {
+                ergo ego/Scheitere(»Nachkommaziffer erwartet«).
+            }
+            solange ego/i < ego/s/länge ∧ ego/s/daten[ego/i] >= 48 ∧ ego/s/daten[ego/i] <= 57 { ego/i += 1. }
+        }
+        wenn ego/i < ego/s/länge ∧ (ego/s/daten[ego/i] == 101 ∨ ego/s/daten[ego/i] == 69)
+        {
+            ego/i += 1.
+            wenn ego/i < ego/s/länge ∧ (ego/s/daten[ego/i] == 43 ∨ ego/s/daten[ego/i] == 45) { ego/i += 1. }
+            wenn ego/i >= ego/s/länge ∨ ego/s/daten[ego/i] < 48 ∨ ego/s/daten[ego/i] > 57
+            {
+                ergo ego/Scheitere(»Exponentenziffer erwartet«).
+            }
+            solange ego/i < ego/s/länge ∧ ego/s/daten[ego/i] >= 48 ∧ ego/s/daten[ego/i] <= 57 { ego/i += 1. }
+        }
+        ergo wahr.
+    }
+
+    NeuerKnoten || (*ego; eltern | G32; tiefe | N32; sv | G32; sl | G32) -> G32
+    {
+        wenn N64(ego/anzahl) >= ego/knoten/länge
+        {
+            ego/Scheitere(»zu viele JSON-Knoten«).
+            ergo -1.
+        }
+        idx | G32 = G32(ego/anzahl).
+        ego/anzahl += 1.
+        ego/knoten[N64(idx)] = {
+            /schlüssel_von = sv; /schlüssel_länge = sl;
+            /eltern = eltern; /erstes_kind = -1; /nächstes = -1; /tiefe = tiefe
+        }.
+        ergo idx.
+    }
+
+    WortPasst || (*ego; wort | Text) -> Bool
+    {
+        wenn ego/i + wort/länge > ego/s/länge { ergo unwahr. }
+        für k | 0..wort/länge
+        {
+            wenn ego/s/daten[ego/i + k] != wort/daten[k] { ergo unwahr. }
+        }
+        ego/i += wort/länge.
+        ergo wahr.
+    }
+
+    Wert || (*ego; eltern | G32; tiefe | N32; sv | G32; sl | G32) -> G32
+    {
+        wenn tiefe > 64 { ego/Scheitere(»zu tief verschachtelt«). ergo -1. }
+        ego/Leerraum().
+        wenn ego/i >= ego/s/länge { ego/Scheitere(»unerwartetes Ende«). ergo -1. }
+        ich | G32 = ego/NeuerKnoten(eltern; tiefe; sv; sl).
+        wenn ich < 0 { ergo -1. }
+        b | N8 = ego/s/daten[ego/i].
+        st | N64 = ego/i.
+        wenn b == 123 ∨ b == 91
+        {
+            obj | Bool = b == 123.
+            schließ | N8 = 93.
+            wenn obj
+            {
+                ego/knoten[N64(ich)]/art = /Objekt.
+                schließ = 125.
+            }
+            sonst { ego/knoten[N64(ich)]/art = /Feld. }
+            ego/i += 1.
+            ego/Leerraum().
+            ego/knoten[N64(ich)]/wert_von = G32(st).
+            wenn ego/i < ego/s/länge ∧ ego/s/daten[ego/i] == schließ
+            {
+                ego/i += 1.
+                ego/knoten[N64(ich)]/wert_länge = G32(ego/i - st).
+                ergo ich.
+            }
+            letztes | G32 = -1.
+            solange wahr
+            {
+                ks | G32 = 0.
+                kl | G32 = -1.
+                ego/Leerraum().
+                wenn obj
+                {
+                    wenn ¬ego/Zeichenkette(&ks; &kl) { ergo -1. }
+                    ego/Leerraum().
+                    wenn ego/i >= ego/s/länge ∨ ego/s/daten[ego/i] != 58
+                    {
+                        ego/Scheitere(»':' erwartet«).
+                        ergo -1.
+                    }
+                    ego/i += 1.
+                }
+                kind | G32 = ego/Wert(ich; tiefe + 1; ks; kl).
+                wenn kind < 0 { ergo -1. }
+                wenn letztes < 0 { ego/knoten[N64(ich)]/erstes_kind = kind. }
+                sonst { ego/knoten[N64(letztes)]/nächstes = kind. }
+                letztes = kind.
+                ego/knoten[N64(ich)]/anzahl += 1.
+                ego/Leerraum().
+                wenn ego/i < ego/s/länge ∧ ego/s/daten[ego/i] == 44 { ego/i += 1. weiter. }
+                wenn ego/i < ego/s/länge ∧ ego/s/daten[ego/i] == schließ { ego/i += 1. raus. }
+                wenn obj { ego/Scheitere(»',' oder '}' erwartet«). }
+                sonst { ego/Scheitere(»',' oder ']' erwartet«). }
+                ergo -1.
+            }
+            ego/knoten[N64(ich)]/wert_länge = G32(ego/i - st).
+            ergo ich.
+        }
+        wenn b == 34
+        {
+            s0 | G32 = 0.
+            l0 | G32 = 0.
+            wenn ¬ego/Zeichenkette(&s0; &l0) { ergo -1. }
+            ego/knoten[N64(ich)]/art = /Zeichenkette.
+            ego/knoten[N64(ich)]/wert_von = s0 - 1.
+            ego/knoten[N64(ich)]/wert_länge = l0 + 2.
+            ergo ich.
+        }
+        wenn b == 45 ∨ (b >= 48 ∧ b <= 57)
+        {
+            wenn ¬ego/Zahl() { ergo -1. }
+            ego/knoten[N64(ich)]/art = /Zahl.
+        }
+        sonst wenn ego/WortPasst(»true«) { ego/knoten[N64(ich)]/art = /Wahrheit. }
+        sonst wenn ego/WortPasst(»false«) { ego/knoten[N64(ich)]/art = /Wahrheit. }
+        sonst wenn ego/WortPasst(»null«) { ego/knoten[N64(ich)]/art = /Null. }
+        sonst { ego/Scheitere(»unerwartetes Zeichen«). ergo -1. }
+        ego/knoten[N64(ich)]/wert_von = G32(st).
+        ego/knoten[N64(ich)]/wert_länge = G32(ego/i - st).
+        ergo ich.
+    }
+}
+
+JsonHexWert || (b | N8) -> N32
+{
+    wenn b >= 48 ∧ b <= 57 { ergo N32(b - 48). }
+    wenn b >= 65 ∧ b <= 70 { ergo N32(b - 55). }
+    ergo N32(b - 87).
+}
+
+JsonHex4 || (s | Text; pos | N64) -> N32
+{
+    v | N32 = 0.
+    für k | 0..4 { v = v * 16 + JsonHexWert(s/daten[pos + N64(k)]). }
+    ergo v.
+}
+
+## Dekodiert den Inhalt einer gültigen JSON-Zeichenkette in die Einzelbild-Arena
+JsonDekodiere || (ui | *Wieland; s | Text) -> Text
+{
+    tw | Textwirt = Textwirt/Neu(&ui/arena).
+    i | N64 = 0.
+    solange i < s/länge
+    {
+        wenn s/daten[i] != 92
+        {
+            tw/AnhängenText(s/Teiltext(i; i + 1)).
+            i += 1.
+            weiter.
+        }
+        i += 1.
+        wenn i >= s/länge { raus. }
+        e | N8 = s/daten[i].
+        i += 1.
+        wenn e == 98 { tw/AnhängenZeichen(8). }
+        sonst wenn e == 102 { tw/AnhängenZeichen(12). }
+        sonst wenn e == 110 { tw/AnhängenZeichen(10). }
+        sonst wenn e == 114 { tw/AnhängenZeichen(13). }
+        sonst wenn e == 116 { tw/AnhängenZeichen(9). }
+        sonst wenn e == 117 ∧ i + 4 <= s/länge
+        {
+            cp | N32 = JsonHex4(s; i).
+            i += 4.
+            wenn cp >= 55296 ∧ cp <= 56319 ∧ i + 6 <= s/länge ∧ s/daten[i] == 92 ∧ s/daten[i + 1] == 117
+            {
+                lo | N32 = JsonHex4(s; i + 2).
+                wenn lo >= 56320 ∧ lo <= 57343
+                {
+                    cp = 65536 + (cp - 55296) * 1024 + (lo - 56320).
+                    i += 6.
+                }
+            }
+            tw/AnhängenZeichen(Zeichen(cp)).
+        }
+        sonst { tw/AnhängenZeichen(Zeichen(e)). }
+    }
+    ergo tw/AlsText().
+}
+
+JsonSchlüsselEinfach || (s | Text) -> Bool
+{
+    wenn s/länge == 0 { ergo unwahr. }
+    für k | 0..s/länge
+    {
+        b | N8 = s/daten[k].
+        buchst | Bool = (b >= 97 ∧ b <= 122) ∨ (b >= 65 ∧ b <= 90) ∨ b == 95 ∨ b == 36.
+        wenn ¬buchst ∧ ¬(k > 0 ∧ b >= 48 ∧ b <= 57) { ergo unwahr. }
+    }
+    ergo wahr.
+}
+
+## Baut den Pfad wie `items[2].name` in der Einzelbild-Arena
+JsonPfad || (ui | *Wieland; leser | *JsonBaumLeser; knoten_idx | G32) -> Text
+{
+    kette | [66]G32 = {}.
+    tiefe | N64 = 0.
+    k | G32 = knoten_idx.
+    solange k > 0 ∧ leser/knoten[N64(k)]/eltern >= 0 ∧ tiefe < 66
+    {
+        kette[tiefe] = k.
+        tiefe += 1.
+        k = leser/knoten[N64(k)]/eltern.
+    }
+    tw | Textwirt = Textwirt/Neu(&ui/arena).
+    d | N64 = tiefe.
+    solange d > 0
+    {
+        d -= 1.
+        cur | G32 = kette[d].
+        nd | JsonKnoten = leser/knoten[N64(cur)].
+        el | JsonKnoten = leser/knoten[N64(nd/eltern)].
+        wenn el/art == /Feld
+        {
+            nr | N32 = 0.
+            c | G32 = el/erstes_kind.
+            solange c >= 0 ∧ c != cur
+            {
+                nr += 1.
+                c = leser/knoten[N64(c)]/nächstes.
+            }
+            tw/FormatiereIn(»[{}]«; nr).
+        }
+        sonst
+        {
+            ks | Text = leser/s/Teiltext(N64(nd/schlüssel_von); N64(nd/schlüssel_von + nd/schlüssel_länge)).
+            wenn JsonSchlüsselEinfach(ks)
+            {
+                wenn tw/länge > 0 { tw/AnhängenText(».«). }
+                tw/AnhängenText(ks).
+            }
+            sonst
+            {
+                tw/AnhängenText(»["«).
+                tw/AnhängenText(ks).
+                tw/AnhängenText(»"]«).
+            }
+        }
+    }
+    ergo tw/AlsText().
+}
+
+JsonIstGefaltet || (z | *JsonAnsichtZustand; idx | N32) -> Bool
+{
+    byte_nr | N64 = N64(idx : 8).
+    wenn byte_nr >= z/falten/länge { ergo unwahr. }
+    ergo (z/falten[byte_nr] |> N8(idx % 8)) % 2 == 1.
+}
+
+JsonSetzeGefaltet || (z | *JsonAnsichtZustand; idx | N32; gefaltet | Bool)
+{
+    byte_nr | N64 = N64(idx : 8).
+    solange z/falten/länge <= byte_nr { z/falten/Anhängen(0). }
+    bit | N8 = N8(1 <| (idx % 8)).
+    ist | Bool = (z/falten[byte_nr] |> N8(idx % 8)) % 2 == 1.
+    wenn gefaltet ∧ ¬ist { z/falten[byte_nr] += bit. }
+    sonst wenn ¬gefaltet ∧ ist { z/falten[byte_nr] -= bit. }
+}
+
+impl Wieland
+{
+    ## Rekursiver Aufbau der sichtbaren Zeilen eines JSON-Knotens
+    JsonZeilen || (*ego; basis | Kennung; leser | *JsonBaumLeser; z | *JsonAnsichtZustand; idx | G32;
+                   farben | []Farbe; letzter | Bool)
+    {
+        nd | JsonKnoten = leser/knoten[N64(idx)].
+        behaelter | Bool = nd/art == /Feld ∨ nd/art == /Objekt.
+        gefaltet | Bool = JsonIstGefaltet(z; N32(idx)).
+        zid | Kennung = KennungNr(basis; N64(idx) + 1).
+        i | Interaktion = ego/Interagiere(zid).
+        wenn i/schwebt { ego/SetzeZeiger(/Hand). }
+        wenn i/geklickt
+        {
+            z/gewählt = N32(idx) + 1.
+            wenn behaelter
+            {
+                gefaltet = ¬gefaltet.
+                JsonSetzeGefaltet(z; N32(idx); gefaltet).
+            }
+        }
+        gewählt | Bool = z/gewählt == N32(idx) + 1.
+        h | D32 = ego/Schweben(zid; i/schwebt).
+        fläche | Farbe = MitAlpha(ego/Farbe(/Schweben); h).
+        wenn gewählt { fläche = ego/Farbe(/Aktiv). }
+        ts | Textstil = { /rolle = /Festbreite; /größe = 13,0 }.
+        einzug | D32 = 8,0 + 16,0 * D32(nd/tiefe).
+
+        mit ego/Kasten({
+            /art = /Zeile; /quer = /Mitte; /breite = /Füllen; /höhe = /Punkt(24,0);
+            /innen = { /anfang = einzug; /ende = 8,0 };
+            /kennung = zid; /interaktiv = wahr;
+            /dekor = { /füllung = fläche; /radius = 6,0 }
+        })
+        {
+            wenn behaelter
+            {
+                winkel | SymbolArt = /WinkelUnten.
+                wenn gefaltet { winkel = /WinkelRechts. }
+                ego/Symbolblatt(winkel; 12,0; ego/Farbe(/TextGedämpft)).
+            }
+            sonst { ego/Abstand(12,0). }
+            ego/Abstand(4,0).
+
+            wenn nd/schlüssel_länge >= 0 ∧ nd/eltern >= 0 ∧ leser/knoten[N64(nd/eltern)]/art == /Objekt
+            {
+                ks | Text = leser/s/Teiltext(N64(nd/schlüssel_von); N64(nd/schlüssel_von + nd/schlüssel_länge)).
+                ego/Textblatt(TextFormat(ego; »"{}"«; ks); ts; farben[SyntaxArtStelle(/Routine)]).
+                ego/Textblatt(»: «; ts; farben[SyntaxArtStelle(/Zeichen)]).
+            }
+
+            wert_text | Text = »«.
+            wert_farbe | Farbe = farben[SyntaxArtStelle(/Text)].
+            weiche nd/art
+            {
+                /Objekt =>
+                {
+                    wert_farbe = farben[SyntaxArtStelle(/Zeichen)].
+                    wenn gefaltet { wert_text = TextFormat(ego; »{{ {} Schlüssel }}«; nd/anzahl). }
+                    sonst { wert_text = »{«. }
+                }
+                /Feld =>
+                {
+                    wert_farbe = farben[SyntaxArtStelle(/Zeichen)].
+                    wenn gefaltet
+                    {
+                        wenn nd/anzahl == 1 { wert_text = »[ 1 Eintrag ]«. }
+                        sonst { wert_text = TextFormat(ego; »[ {} Einträge ]«; nd/anzahl). }
+                    }
+                    sonst { wert_text = »[«. }
+                }
+                /Zeichenkette =>
+                {
+                    wert_text = leser/s/Teiltext(N64(nd/wert_von); N64(nd/wert_von + nd/wert_länge)).
+                    wert_farbe = farben[SyntaxArtStelle(/Zeichenkette)].
+                }
+                /Zahl =>
+                {
+                    wert_text = leser/s/Teiltext(N64(nd/wert_von); N64(nd/wert_von + nd/wert_länge)).
+                    wert_farbe = farben[SyntaxArtStelle(/Zahl)].
+                }
+                sonst =>
+                {
+                    wert_text = leser/s/Teiltext(N64(nd/wert_von); N64(nd/wert_von + nd/wert_länge)).
+                    wert_farbe = farben[SyntaxArtStelle(/Konstante)].
+                }
+            }
+            ego/Textblatt(wert_text; ts; wert_farbe).
+            wenn (¬behaelter ∨ gefaltet) ∧ ¬letzter
+            {
+                ego/Textblatt(»,«; ts; farben[SyntaxArtStelle(/Zeichen)]).
+            }
+        }
+
+        wenn behaelter ∧ ¬gefaltet
+        {
+            c | G32 = nd/erstes_kind.
+            solange c >= 0
+            {
+                näch | G32 = leser/knoten[N64(c)]/nächstes.
+                ego/JsonZeilen(basis; leser; z; c; farben; näch < 0).
+                c = näch.
+            }
+            schließ_text | Text = »]«.
+            wenn nd/art == /Objekt
+            {
+                wenn letzter { schließ_text = »}«. } sonst { schließ_text = »},«. }
+            }
+            sonst
+            {
+                wenn ¬letzter { schließ_text = »],«. }
+            }
+            mit ego/Kasten({
+                /art = /Zeile; /quer = /Mitte; /breite = /Füllen; /höhe = /Punkt(24,0);
+                /innen = { /anfang = einzug + 16,0; /ende = 8,0 }
+            })
+            {
+                ego/Textblatt(schließ_text; ts; farben[SyntaxArtStelle(/Zeichen)]).
+            }
+        }
+    }
+
+    ##* Interaktive Baumansicht für JSON-Text mit Auf-/Zuklappen, Zeilenauswahl und Pfad-/Wert-Rückgabe.
+    ##* Ungültiges JSON zeigt eine verständliche Fehlermeldung mit Zeile und Spalte.
+    JsonAnsicht || (*ego; beschriftung | Text; json | Text; stil | JsonAnsichtStil = {}) -> JsonAnsichtErgebnis
+    {
+        t | *Farbtafel = ego/Maße().
+        id | Kennung = ego/Kennung(beschriftung).
+        z; neu |= ZustandNeu(ego; JsonAnsichtZustand; id; /Etwas(JsonAnsichtFreigeben)).
+        wenn neu { z/falten = Liste[N8]/Neu(ego/Wirt()). }
+
+        max_k | N64 = N64(stil/max_knoten).
+        wenn max_k == 0 { max_k = 2048. }
+        ## Knotenpuffer liegt in der Einzelbild-Arena (0 Heap-Allokation im stationären Einzelbild)
+        knoten; * |= FeldAnfordern(JsonKnoten; max_k; &ego/arena).
+
+        leser | JsonBaumLeser = { /s = ego/KopiereText(json); /knoten = knoten }.
+        wurzel | G32 = leser/Wert(-1; 0; 0; -1).
+        wenn wurzel >= 0
+        {
+            leser/Leerraum().
+            wenn leser/i < leser/s/länge { leser/Scheitere(»unerwarteter Text nach dem Wert«). }
+        }
+        ok | Bool = wurzel >= 0 ∧ leser/fehler/länge == 0.
+
+        wenn ok ∧ ¬z/init
+        {
+            tiefe | N32 = stil/erweitert_tiefe.
+            wenn tiefe == 0 { tiefe = 2. }
+            für k | 0..N64(leser/anzahl)
+            {
+                nd | JsonKnoten = leser/knoten[k].
+                wenn (nd/art == /Feld ∨ nd/art == /Objekt) ∧ nd/tiefe >= tiefe
+                {
+                    JsonSetzeGefaltet(z; N32(k); wahr).
+                }
+            }
+            z/init = wahr.
+        }
+
+        erg | JsonAnsichtErgebnis = { /gültig = ok }.
+        farben | [SYNTAX_ANZAHL]Farbe = SyntaxFarben(ego).
+        außen | Kastenstil = { /art = /Spalte; /breite = stil/breite; /beschneiden = wahr }.
+        wenn MaßArt(außen/breite) == 0 { außen/breite = /Füllen. }
+        wenn ¬stil/schlicht
+        {
+            außen/dekor = {
+                /füllung = CodeFläche(ego); /rand_farbe = ego/Farbe(/Rahmen);
+                /rand_breite = 1,0; /radius = t/radius_steuerung
+            }.
+        }
+
+        mit ego/Kasten(außen)
+        {
+            bid | Kennung = ego/KennungAus(id; »blättern«).
+            innen_stil | Kastenstil = {
+                /art = /Spalte; /breite = /Füllen; /innenabstand = 8,0
+            }.
+            wenn stil/max_höhe > 0,0
+            {
+                innen_stil/blättern = wahr.
+                innen_stil/kennung = bid.
+                innen_stil/höhe = /Passend.
+                innen_stil/max_höhe = stil/max_höhe.
+            }
+            mit ego/Kasten(innen_stil)
+            {
+                wenn ok
+                {
+                    ego/JsonZeilen(id; &leser; z; wurzel; farben; wahr).
+                }
+                sonst
+                {
+                    zeile | N32 = 1.
+                    spalte | N32 = 1.
+                    für k | 0..leser/fehler_stelle
+                    {
+                        wenn k >= leser/s/länge { raus. }
+                        wenn leser/s/daten[k] == 10 { zeile += 1. spalte = 1. }
+                        sonst { spalte += 1. }
+                    }
+                    erg/fehler_text = leser/fehler.
+                    erg/fehler_zeile = zeile.
+                    erg/fehler_spalte = spalte.
+                    mit ego/Zeile({ /breite = /Füllen; /quer = /Mitte; /abstand = 8,0; /innenabstand = 6,0 })
+                    {
+                        ego/Symbolblatt(/KreisWarnung; 16,0; ego/Farbe(/Gefahr)).
+                        ego/Textblatt(TextFormat(ego; »Ungültiges JSON: {} (Zeile {}, Spalte {})«;
+                                                 leser/fehler; zeile; spalte);
+                                      { /größe = t/text_sm; /umbruch = wahr }; ego/Farbe(/Gefahr); { /breite = /Füllen }).
+                    }
+                }
+            }
+        }
+
+        wenn ok ∧ z/gewählt > 0 ∧ z/gewählt <= leser/anzahl
+        {
+            idx | G32 = G32(z/gewählt - 1).
+            nd | JsonKnoten = leser/knoten[N64(idx)].
+            erg/gewählt = wahr.
+            erg/pfad = JsonPfad(ego; &leser; idx).
+            wenn nd/art == /Zeichenkette
+            {
+                erg/wert = JsonDekodiere(ego; leser/s/Teiltext(N64(nd/wert_von + 1); N64(nd/wert_von + nd/wert_länge - 1))).
+            }
+            sonst
+            {
+                erg/wert = leser/s/Teiltext(N64(nd/wert_von); N64(nd/wert_von + nd/wert_länge)).
+            }
+        }
+        sonst
+        {
+            z/gewählt = 0.
+        }
+        ergo erg.
+    }
+}

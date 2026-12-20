@@ -1,0 +1,1968 @@
+## Standardmodul: Wieland — Diff-Ansicht und Markdown-Ansicht (k/wieland.md 12, Ausbaustufe 6)
+##
+## Einbinden mit:  #lade "std/wieland/diff.sss"   (kommt auch mit "std/wieland.sss")
+##
+## Zwei Text-Werkzeuge nach CUI-Vorbild:
+## - `DiffAnsicht` (samt freien Routinen `DiffBerechnen` und `DiffWörter`): Zeilen-Diff nach Myers O(ND) mit
+##   Schrittbudget, Wort-Diff innerhalb geänderter Zeilenpaare, Nebeneinander- und Untereinander-Modus
+##   (automatischer Wechsel unter 560 Punkten), Faltabschnitte für unveränderte Bereiche, optionale
+##   Syntaxhervorhebung und Sprung zwischen Änderungen (`DiffGeheZu`, Tasten `N`/`P` bzw. `F7`/`Umschalt+F7`).
+## - `MarkdownAnsicht`: CommonMark-/GFM-Untermenge direkt als native Wieland-Knoten (Überschriften, Absätze
+##   mit Fett/Kursiv/Durchgestrichen/Inline-Code/Links, Zitate, Listen und Aufgabenlisten, Trennlinien,
+##   GFM-Tabellen und umzäunte Codeblöcke über `Codeblock`).
+
+#lade "codeeditor.sss"
+
+## ---------------------------------------------------------------------------
+## 1. Diff-Algorithmus (Myers O(ND), Wort-Diff)
+## ---------------------------------------------------------------------------
+
+##* Ein Änderungsblock: alte Zeilen `[alt_anfang .. alt_anfang+alt_anzahl)` wurden zu neuen Zeilen `[neu_anfang .. neu_anfang+neu_anzahl)`
+DiffBlock || schablone
+{
+    alt_anfang, alt_anzahl | N32.
+    neu_anfang, neu_anzahl | N32.
+}
+
+##* Eine geänderte Byte-Spanne innerhalb einer Zeile (Wort-Diff)
+DiffSpanne || schablone
+{
+    anfang, länge | N32.
+}
+
+##* Zusammenfassung eines berechneten Diffs
+DiffStatistik || schablone
+{
+    hinzugefügt, entfernt, blöcke | N32.
+    alt_zeilen, neu_zeilen        | N32.
+    grob                          | Bool.
+}
+
+DiffZeileInfo || schablone
+{
+    anfang, länge | N32.
+    streuwert     | N64.
+    leer          | Bool.
+}
+
+DiffZerlegeZeilen || (s | Text; ziel | *Liste[DiffZeileInfo])
+{
+    ziel/länge = 0.
+    i | N64 = 0.
+    n | N64 = s/länge.
+    solange i < n
+    {
+        st | N64 = i.
+        solange i < n ∧ s/daten[i] != 10 { i += 1. }
+        ende | N64 = i.
+        wenn ende > st ∧ s/daten[ende - 1] == 13 { ende -= 1. }
+        h | N64 = KENNUNG_SAAT.
+        leer | Bool = wahr.
+        für k | st..ende
+        {
+            b | N8 = s/daten[k].
+            h = MischeByte(h; b).
+            wenn b != 32 ∧ b != 9 { leer = unwahr. }
+        }
+        ziel/Anhängen({ /anfang = N32(st); /länge = N32(ende - st); /streuwert = h; /leer = leer }).
+        wenn i < n { i += 1. }
+    }
+}
+
+DiffZeilenGleich || (sa | Text; a | DiffZeileInfo; sb | Text; b | DiffZeileInfo) -> Bool
+{
+    wenn a/länge != b/länge ∨ a/streuwert != b/streuwert { ergo unwahr. }
+    für k | 0..N64(a/länge)
+    {
+        wenn sa/daten[N64(a/anfang) + k] != sb/daten[N64(b/anfang) + k] { ergo unwahr. }
+    }
+    ergo wahr.
+}
+
+## Ordnet gleichen Zeilen dieselbe ID zu (lineare Zuordnung mit Streuwert-Vorprüfung)
+DiffInterniere || (sa | Text; za | *Liste[DiffZeileInfo]; sb | Text; zb | *Liste[DiffZeileInfo];
+                   id_a | *Liste[G32]; id_b | *Liste[G32]; wirt | *dyn Speicherwirt)
+{
+    ## Vertreter-Tabelle: je eindeutige Zeile (seite 0/1, index)
+    vert_seite | Liste[N8] = Liste[N8]/Neu(wirt).
+    vert_idx | Liste[N32] = Liste[N32]/Neu(wirt).
+    vert_hash | Liste[N64] = Liste[N64]/Neu(wirt).
+    final vert_seite/Freigeben().
+    final vert_idx/Freigeben().
+    final vert_hash/Freigeben().
+
+    ## Streutabelle für O(1)-Suche (offene Adressierung, Zweierpotenz)
+    gesamt | N64 = za/länge + zb/länge.
+    cap | N64 = 64.
+    solange cap < gesamt * 2 + 16 { cap = cap * 2. }
+    tisch; * |= FeldAnfordern(G32; cap; wirt).
+    final FeldFreigeben(tisch; wirt).
+    für k | 0..cap { tisch[k] = -1. }
+    mask | N64 = cap - 1.
+
+    id_a/länge = 0.
+    für i | 0..za/länge
+    {
+        info | DiffZeileInfo = za[i].
+        slot | N64 = info/streuwert % cap.
+        gefunden | G32 = -1.
+        solange tisch[slot] >= 0
+        {
+            vid | G32 = tisch[slot].
+            wenn vert_hash[N64(vid)] == info/streuwert
+            {
+                vi | N64 = N64(vert_idx[N64(vid)]).
+                wenn DiffZeilenGleich(sa; info; sa; za[vi]) { gefunden = vid. raus. }
+            }
+            slot = (slot + 1) % cap.
+        }
+        wenn gefunden < 0
+        {
+            gefunden = G32(vert_idx/länge).
+            vert_seite/Anhängen(0).
+            vert_idx/Anhängen(N32(i)).
+            vert_hash/Anhängen(info/streuwert).
+            tisch[slot] = gefunden.
+        }
+        id_a/Anhängen(gefunden).
+    }
+
+    id_b/länge = 0.
+    für i | 0..zb/länge
+    {
+        info | DiffZeileInfo = zb[i].
+        slot | N64 = info/streuwert % cap.
+        gefunden | G32 = -1.
+        solange tisch[slot] >= 0
+        {
+            vid | G32 = tisch[slot].
+            wenn vert_hash[N64(vid)] == info/streuwert
+            {
+                vi | N64 = N64(vert_idx[N64(vid)]).
+                gleich | Bool = unwahr.
+                wenn vert_seite[N64(vid)] == 0 { gleich = DiffZeilenGleich(sb; info; sa; za[vi]). }
+                sonst { gleich = DiffZeilenGleich(sb; info; sb; zb[vi]). }
+                wenn gleich { gefunden = vid. raus. }
+            }
+            slot = (slot + 1) % cap.
+        }
+        wenn gefunden < 0
+        {
+            gefunden = G32(vert_idx/länge).
+            vert_seite/Anhängen(1).
+            vert_idx/Anhängen(N32(i)).
+            vert_hash/Anhängen(info/streuwert).
+            tisch[slot] = gefunden.
+        }
+        id_b/Anhängen(gefunden).
+    }
+    _ | N64 = mask.
+}
+
+## Myers-Arbeitszustand (linearer Speicher mit Teile-und-Herrsche)
+MyersStand || schablone
+{
+    v     | Liste[G32].
+    stapel | Liste[G32].
+    arbeit, budget | G64.
+    grob  | Bool.
+}
+
+MyersTeile || (m | *MyersStand; a | []G32; a0 | G32; n | G32; b | []G32; b0 | G32; mm | G32; dlim | G32) -> (status | G32; sx | G32; sy | G32)
+{
+    max_d | G32 = (n + mm + 1) : 2.
+    lim | G32 = max_d.
+    wenn dlim < lim { lim = dlim. }
+    off | G32 = lim + 1.
+    len | G32 = 2 * lim + 3.
+    bedarf | N64 = N64(len) * 2.
+    solange m/v/länge < bedarf { m/v/Anhängen(-1). }
+    für i | 0..bedarf { m/v[i] = -1. }
+    m/v[N64(off + 1)] = 0.
+    m/v[N64(len + off + 1)] = 0.
+    delta | G32 = n - mm.
+    vorne | Bool = (delta % 2) != 0.
+    k1s | G32 = 0. k1e | G32 = 0.
+    k2s | G32 = 0. k2e | G32 = 0.
+    abgebrochen | Bool = unwahr.
+
+    für d | 0..lim
+    {
+        k1 | G32 = -d + k1s.
+        solange k1 <= d - k1e
+        {
+            ko | G32 = off + k1.
+            x1 | G32 = 0.
+            wenn k1 == -d ∨ (k1 != d ∧ m/v[N64(ko - 1)] < m/v[N64(ko + 1)]) { x1 = m/v[N64(ko + 1)]. }
+            sonst { x1 = m/v[N64(ko - 1)] + 1. }
+            y1 | G32 = x1 - k1.
+            x0 | G32 = x1.
+            solange x1 < n ∧ y1 < mm ∧ a[N64(a0 + x1)] == b[N64(b0 + y1)] { x1 += 1. y1 += 1. }
+            m/arbeit += 1 + G64(x1 - x0).
+            m/v[N64(ko)] = x1.
+            wenn x1 > n { k1e += 2. }
+            sonst wenn y1 > mm { k1s += 2. }
+            sonst wenn vorne
+            {
+                k2o | G32 = off + delta - k1.
+                wenn k2o >= 0 ∧ k2o < len ∧ m/v[N64(len + k2o)] != -1 ∧ x1 >= n - m/v[N64(len + k2o)]
+                {
+                    ergo 1; x1; y1.
+                }
+            }
+            k1 += 2.
+        }
+        k2 | G32 = -d + k2s.
+        solange k2 <= d - k2e
+        {
+            ko | G32 = off + k2.
+            x2 | G32 = 0.
+            wenn k2 == -d ∨ (k2 != d ∧ m/v[N64(len + ko - 1)] < m/v[N64(len + ko + 1)]) { x2 = m/v[N64(len + ko + 1)]. }
+            sonst { x2 = m/v[N64(len + ko - 1)] + 1. }
+            y2 | G32 = x2 - k2.
+            x0 | G32 = x2.
+            solange x2 < n ∧ y2 < mm ∧ a[N64(a0 + n - x2 - 1)] == b[N64(b0 + mm - y2 - 1)] { x2 += 1. y2 += 1. }
+            m/arbeit += 1 + G64(x2 - x0).
+            m/v[N64(len + ko)] = x2.
+            wenn x2 > n { k2e += 2. }
+            sonst wenn y2 > mm { k2s += 2. }
+            sonst wenn ¬vorne
+            {
+                k1o | G32 = off + delta - k2.
+                wenn k1o >= 0 ∧ k1o < len ∧ m/v[N64(k1o)] != -1
+                {
+                    x1 | G32 = m/v[N64(k1o)].
+                    y1 | G32 = off + x1 - k1o.
+                    wenn x1 >= n - x2 { ergo 1; x1; y1. }
+                }
+            }
+            k2 += 2.
+        }
+        wenn m/arbeit > m/budget { abgebrochen = wahr. raus. }
+    }
+    wenn ¬abgebrochen ∧ lim == max_d { ergo 0; 0; 0. }
+    ## Kostenlimit: teile am weitesten erreichten Punkt
+    bester | G32 = -1. bx | G32 = 0. by | G32 = 0.
+    für i | 0..len
+    {
+        k | G32 = i - off.
+        v1 | G32 = m/v[N64(i)].
+        wenn v1 >= 0
+        {
+            x | G32 = v1. y | G32 = x - k.
+            wenn x <= n ∧ y >= 0 ∧ y <= mm ∧ x + y > bester { bester = x + y. bx = x. by = y. }
+        }
+        v2 | G32 = m/v[N64(len + i)].
+        wenn v2 >= 0
+        {
+            x | G32 = v2. y | G32 = x - k.
+            wenn x <= n ∧ y >= 0 ∧ y <= mm ∧ x + y > bester { bester = x + y. bx = n - x. by = mm - y. }
+        }
+    }
+    ergo -1; bx; by.
+}
+
+MyersMarkiere || (m | *MyersStand; a | []G32; b | []G32; ca | []N8; cb | []N8)
+{
+    na | G32 = G32(a/länge).
+    nb | G32 = G32(b/länge).
+    dlim | G32 = 128.
+    solange G64(dlim) * G64(dlim) < G64(na + nb) { dlim = dlim * 2. }
+    voll | G32 = (na + nb + 1) : 2.
+    wenn dlim > voll { dlim = voll. }
+    wenn dlim < 1 { dlim = 1. }
+
+    m/stapel/länge = 0.
+    m/stapel/Anhängen(0). m/stapel/Anhängen(na). m/stapel/Anhängen(0). m/stapel/Anhängen(nb).
+    solange m/stapel/länge >= 4
+    {
+        n_s | N64 = m/stapel/länge.
+        a0 | G32 = m/stapel[n_s - 4].
+        a1 | G32 = m/stapel[n_s - 3].
+        b0 | G32 = m/stapel[n_s - 2].
+        b1 | G32 = m/stapel[n_s - 1].
+        m/stapel/länge = n_s - 4.
+
+        t0 | G32 = a0.
+        solange a0 < a1 ∧ b0 < b1 ∧ a[N64(a0)] == b[N64(b0)] { a0 += 1. b0 += 1. }
+        solange a0 < a1 ∧ b0 < b1 ∧ a[N64(a1 - 1)] == b[N64(b1 - 1)] { a1 -= 1. b1 -= 1. }
+        m/arbeit += 1 + G64(a0 - t0).
+        wenn a0 == a1
+        {
+            für k | b0..b1 { cb[N64(k)] = 1. }
+            weiter.
+        }
+        wenn b0 == b1
+        {
+            für k | a0..a1 { ca[N64(k)] = 1. }
+            weiter.
+        }
+        r | G32 = 0. sx | G32 = 0. sy | G32 = 0.
+        wenn m/arbeit < m/budget { r; sx; sy = MyersTeile(m; a; a0; a1 - a0; b; b0; b1 - b0; dlim). }
+        sonst { m/grob = wahr. }
+        wenn r < 0 { m/grob = wahr. }
+        wenn r == 0 ∨ (sx == 0 ∧ sy == 0) ∨ (sx == a1 - a0 ∧ sy == b1 - b0)
+        {
+            für k | a0..a1 { ca[N64(k)] = 1. }
+            für k | b0..b1 { cb[N64(k)] = 1. }
+            weiter.
+        }
+        m/stapel/Anhängen(a0 + sx). m/stapel/Anhängen(a1). m/stapel/Anhängen(b0 + sy). m/stapel/Anhängen(b1).
+        m/stapel/Anhängen(a0). m/stapel/Anhängen(a0 + sx). m/stapel/Anhängen(b0). m/stapel/Anhängen(b0 + sy).
+    }
+}
+
+DiffSammleBlöcke || (ca | []N8; cb | []N8; aus | *Liste[DiffBlock])
+{
+    aus/länge = 0.
+    na | N64 = ca/länge.
+    nb | N64 = cb/länge.
+    i | N64 = 0. j | N64 = 0.
+    solange i < na ∨ j < nb
+    {
+        wenn (i < na ∧ ca[i] != 0) ∨ (j < nb ∧ cb[j] != 0) ∨ i >= na ∨ j >= nb
+        {
+            i0 | N64 = i. j0 | N64 = j.
+            solange i < na ∧ ca[i] != 0 { i += 1. }
+            solange j < nb ∧ cb[j] != 0 { j += 1. }
+            wenn i == i0 ∧ j == j0 { i = na. j = nb. }
+            aus/Anhängen({ /alt_anfang = N32(i0); /alt_anzahl = N32(i - i0); /neu_anfang = N32(j0); /neu_anzahl = N32(j - j0) }).
+        }
+        sonst { i += 1. j += 1. }
+    }
+}
+
+##* Berechnet den Zeilen-Diff von `alt` nach `neu` (Myers O(ND) mit Schrittbudget) und füllt `blöcke`.
+DiffBerechnen || (alt | Text; neu | Text; blöcke | *Liste[DiffBlock];
+                  wirt | *dyn Speicherwirt = umgebung/speicherwirt) -> DiffStatistik
+{
+    za | Liste[DiffZeileInfo] = Liste[DiffZeileInfo]/Neu(wirt).
+    zb | Liste[DiffZeileInfo] = Liste[DiffZeileInfo]/Neu(wirt).
+    id_a | Liste[G32] = Liste[G32]/Neu(wirt).
+    id_b | Liste[G32] = Liste[G32]/Neu(wirt).
+    final za/Freigeben().
+    final zb/Freigeben().
+    final id_a/Freigeben().
+    final id_b/Freigeben().
+
+    DiffZerlegeZeilen(alt; &za).
+    DiffZerlegeZeilen(neu; &zb).
+    DiffInterniere(alt; &za; neu; &zb; &id_a; &id_b; wirt).
+
+    na | N64 = za/länge.
+    nb | N64 = zb/länge.
+    ca; * |= FeldAnfordern(N8; na + 1; wirt).
+    cb; * |= FeldAnfordern(N8; nb + 1; wirt).
+    final FeldFreigeben(ca; wirt).
+    final FeldFreigeben(cb; wirt).
+    ca_s | []N8 = { /daten = ca/daten; /länge = na }.
+    cb_s | []N8 = { /daten = cb/daten; /länge = nb }.
+
+    m | MyersStand = { /v = Liste[G32]/Neu(wirt); /stapel = Liste[G32]/Neu(wirt); /budget = 1048576 }.
+    final m/v/Freigeben().
+    final m/stapel/Freigeben().
+    MyersMarkiere(&m; id_a/Sicht(); id_b/Sicht(); ca_s; cb_s).
+    DiffSammleBlöcke(ca_s; cb_s; blöcke).
+
+    ## Reine Einfügungen/Löschungen an Leerzeilen-Grenzen schieben (wie git/CUI)
+    für k | 0..blöcke/länge
+    {
+        bl | *DiffBlock = &blöcke[k].
+        wenn (bl/alt_anzahl > 0) == (bl/neu_anzahl > 0) { weiter. }
+        ist_neu | Bool = bl/neu_anzahl > 0.
+        cnt | N32 = bl/alt_anzahl.
+        wenn ist_neu { cnt = bl/neu_anzahl. }
+        vor_ende | N32 = 0.
+        wenn k > 0 { vor_ende = blöcke[k - 1]/alt_anfang + blöcke[k - 1]/alt_anzahl. }
+        nach_anfang | N32 = N32(na).
+        wenn k + 1 < blöcke/länge { nach_anfang = blöcke[k + 1]/alt_anfang. }
+        davor | N32 = bl/alt_anfang - vor_ende.
+        danach | N32 = nach_anfang - (bl/alt_anfang + bl/alt_anzahl).
+
+        wenn ist_neu
+        {
+            solange danach > 0 ∧ id_b[N64(bl/neu_anfang)] == id_b[N64(bl/neu_anfang + cnt)]
+            {
+                bl/alt_anfang += 1. bl/neu_anfang += 1.
+                davor += 1. danach -= 1.
+                wenn zb[N64(bl/neu_anfang + cnt - 1)]/leer { raus. }
+            }
+        }
+        sonst
+        {
+            solange danach > 0 ∧ id_a[N64(bl/alt_anfang)] == id_a[N64(bl/alt_anfang + cnt)]
+            {
+                bl/alt_anfang += 1. bl/neu_anfang += 1.
+                davor += 1. danach -= 1.
+                wenn za[N64(bl/alt_anfang + cnt - 1)]/leer { raus. }
+            }
+        }
+    }
+
+    erg | DiffStatistik = {
+        /blöcke = N32(blöcke/länge); /alt_zeilen = N32(na); /neu_zeilen = N32(nb); /grob = m/grob
+    }.
+    für k | 0..blöcke/länge
+    {
+        erg/entfernt += blöcke[k]/alt_anzahl.
+        erg/hinzugefügt += blöcke[k]/neu_anzahl.
+    }
+    ergo erg.
+}
+
+DiffWortKlasse || (b | N8) -> N8
+{
+    wenn b == 32 ∨ b == 9 { ergo 1. }
+    wenn SyntaxIstWortZeichen(b) { ergo 2. }
+    ergo 3.
+}
+
+DiffWortZerlegen || (s | Text; spannen | *Liste[DiffSpanne]; hashes | *Liste[N64])
+{
+    spannen/länge = 0.
+    hashes/länge = 0.
+    i | N64 = 0.
+    n | N64 = s/länge.
+    solange i < n ∧ spannen/länge < 512
+    {
+        st | N64 = i.
+        kl | N8 = DiffWortKlasse(s/daten[i]).
+        wenn kl == 3
+        {
+            i = ZeichenDanach(s; i).
+        }
+        sonst
+        {
+            solange i < n ∧ DiffWortKlasse(s/daten[i]) == kl { i += 1. }
+        }
+        h | N64 = KENNUNG_SAAT.
+        für k | st..i { h = MischeByte(h; s/daten[k]). }
+        spannen/Anhängen({ /anfang = N32(st); /länge = N32(i - st) }).
+        hashes/Anhängen(h).
+    }
+}
+
+##* Berechnet die geänderten Wort-Spannen zwischen zwei Zeilen `alt_zeile` und `neu_zeile`
+DiffWörter || (alt_zeile | Text; neu_zeile | Text; alt_spannen | *Liste[DiffSpanne]; neu_spannen | *Liste[DiffSpanne];
+               wirt | *dyn Speicherwirt = umgebung/speicherwirt)
+{
+    alt_spannen/länge = 0.
+    neu_spannen/länge = 0.
+    wenn alt_zeile/länge > 2000 ∨ neu_zeile/länge > 2000 { ergo. }
+    sa | Liste[DiffSpanne] = Liste[DiffSpanne]/Neu(wirt).
+    sb | Liste[DiffSpanne] = Liste[DiffSpanne]/Neu(wirt).
+    ha | Liste[N64] = Liste[N64]/Neu(wirt).
+    hb | Liste[N64] = Liste[N64]/Neu(wirt).
+    final sa/Freigeben(). final sb/Freigeben().
+    final ha/Freigeben(). final hb/Freigeben().
+
+    DiffWortZerlegen(alt_zeile; &sa; &ha).
+    DiffWortZerlegen(neu_zeile; &sb; &hb).
+    na | N64 = sa/länge. nb | N64 = sb/länge.
+    wenn na == 0 ∧ nb == 0 { ergo. }
+
+    ## Einfache ID-Zuordnung (na+nb <= 1024)
+    ia; * |= FeldAnfordern(G32; na + 1; wirt).
+    ib; * |= FeldAnfordern(G32; nb + 1; wirt).
+    ca; * |= FeldAnfordern(N8; na + 1; wirt).
+    cb; * |= FeldAnfordern(N8; nb + 1; wirt).
+    final FeldFreigeben(ia; wirt). final FeldFreigeben(ib; wirt).
+    final FeldFreigeben(ca; wirt). final FeldFreigeben(cb; wirt).
+
+    ## Einzigartige Token-IDs
+    v_hash | Liste[N64] = Liste[N64]/Neu(wirt).
+    v_seite | Liste[N8] = Liste[N8]/Neu(wirt).
+    v_idx | Liste[N32] = Liste[N32]/Neu(wirt).
+    final v_hash/Freigeben(). final v_seite/Freigeben(). final v_idx/Freigeben().
+
+    für i | 0..na
+    {
+        sp | DiffSpanne = sa[i].
+        gef | G32 = -1.
+        für k | 0..v_idx/länge
+        {
+            wenn v_hash[k] == ha[i]
+            {
+                op | DiffSpanne = sa[N64(v_idx[k])].
+                wenn op/länge == sp/länge ∧ alt_zeile/Teiltext(N64(op/anfang); N64(op/anfang + op/länge)) == alt_zeile/Teiltext(N64(sp/anfang); N64(sp/anfang + sp/länge))
+                {
+                    gef = G32(k). raus.
+                }
+            }
+        }
+        wenn gef < 0
+        {
+            gef = G32(v_idx/länge).
+            v_hash/Anhängen(ha[i]). v_seite/Anhängen(0). v_idx/Anhängen(N32(i)).
+        }
+        ia[i] = gef.
+    }
+    für i | 0..nb
+    {
+        sp | DiffSpanne = sb[i].
+        tb | Text = neu_zeile/Teiltext(N64(sp/anfang); N64(sp/anfang + sp/länge)).
+        gef | G32 = -1.
+        für k | 0..v_idx/länge
+        {
+            wenn v_hash[k] == hb[i]
+            {
+                ta | Text = »«.
+                wenn v_seite[k] == 0
+                {
+                    op | DiffSpanne = sa[N64(v_idx[k])].
+                    ta = alt_zeile/Teiltext(N64(op/anfang); N64(op/anfang + op/länge)).
+                }
+                sonst
+                {
+                    op | DiffSpanne = sb[N64(v_idx[k])].
+                    ta = neu_zeile/Teiltext(N64(op/anfang); N64(op/anfang + op/länge)).
+                }
+                wenn ta == tb { gef = G32(k). raus. }
+            }
+        }
+        wenn gef < 0
+        {
+            gef = G32(v_idx/länge).
+            v_hash/Anhängen(hb[i]). v_seite/Anhängen(1). v_idx/Anhängen(N32(i)).
+        }
+        ib[i] = gef.
+    }
+
+    m | MyersStand = { /v = Liste[G32]/Neu(wirt); /stapel = Liste[G32]/Neu(wirt); /budget = 131072 }.
+    final m/v/Freigeben(). final m/stapel/Freigeben().
+    ia_s | []G32 = { /daten = ia/daten; /länge = na }.
+    ib_s | []G32 = { /daten = ib/daten; /länge = nb }.
+    ca_s | []N8 = { /daten = ca/daten; /länge = na }.
+    cb_s | []N8 = { /daten = cb/daten; /länge = nb }.
+    MyersMarkiere(&m; ia_s; ib_s; ca_s; cb_s).
+
+    ## Zusammenhängende geänderte Spannen verschmelzen
+    i | N64 = 0.
+    solange i < na
+    {
+        wenn ca[i] == 0 { i += 1. weiter. }
+        st | N32 = sa[i]/anfang.
+        en | N32 = st + sa[i]/länge.
+        i += 1.
+        solange i < na ∧ ca[i] != 0 { en = sa[i]/anfang + sa[i]/länge. i += 1. }
+        alt_spannen/Anhängen({ /anfang = st; /länge = en - st }).
+    }
+    i = 0.
+    solange i < nb
+    {
+        wenn cb[i] == 0 { i += 1. weiter. }
+        st | N32 = sb[i]/anfang.
+        en | N32 = st + sb[i]/länge.
+        i += 1.
+        solange i < nb ∧ cb[i] != 0 { en = sb[i]/anfang + sb[i]/länge. i += 1. }
+        neu_spannen/Anhängen({ /anfang = st; /länge = en - st }).
+    }
+}
+
+## ---------------------------------------------------------------------------
+## 2. Diff-Ansicht (Komponente)
+## ---------------------------------------------------------------------------
+
+##* Darstellungsart der Diff-Ansicht
+DiffModus || variante(N8)
+{
+    ##* Alt links, Neu rechts (wechselt unter 560 Punkten selbst auf Untereinander)
+    Nebeneinander.
+    ##* Alle Änderungen untereinander (Unified)
+    Untereinander.
+}
+
+##* Beschreibung einer Diff-Ansicht
+DiffStil || schablone
+{
+    breite | Maß.
+    höhe   | Maß.
+    modus  | DiffModus.
+    sprache | Text.
+    titel_alt, titel_neu | Text.
+    ##* Unveränderte Kontextzeilen um jede Änderung (0: 3)
+    kontext_zeilen | N32.
+    ohne_falten | Bool.
+    schriftgröße | D32.
+}
+
+##* Ergebnis der Diff-Ansicht im Einzelbild
+DiffErgebnis || schablone
+{
+    hinzugefügt, entfernt, blöcke | N32.
+    aktueller_block | G32.
+    identisch       | Bool.
+}
+
+DiffZeilenArt || variante(N8)
+{
+    Gleich.
+    Entfernt.
+    Hinzugefügt.
+    Geändert.
+    Falte.
+}
+
+DiffAnsichtZeile || schablone
+{
+    art | DiffZeilenArt.
+    alt_idx, neu_idx | G32.
+    block_idx, lücke_idx | G32.
+    versteckt | N32.
+}
+
+DiffZustand || schablone
+{
+    gültig | Bool.
+    hash_alt, hash_neu | N64.
+    len_alt, len_neu | N64.
+    alt_zeilen | Liste[DiffZeileInfo].
+    neu_zeilen | Liste[DiffZeileInfo].
+    blöcke | Liste[DiffBlock].
+    stat | DiffStatistik.
+    ## Wort-Spannen gepuffert je Zeilenindex
+    alt_sp_start | Liste[G32].
+    alt_sp_anzahl | Liste[N32].
+    neu_sp_start | Liste[G32].
+    neu_sp_anzahl | Liste[N32].
+    spannen | Liste[DiffSpanne].
+    ## Aufgeklappte Faltlücken
+    offen | Liste[Bool].
+    ## Ansichtszustand
+    aktuell | G32.
+    sy | D32.
+    wunsch_block | G32.
+    hat_wunsch | Bool.
+}
+
+DiffFreigeben || (z | *DiffZustand)
+{
+    z/alt_zeilen/Freigeben().
+    z/neu_zeilen/Freigeben().
+    z/blöcke/Freigeben().
+    z/alt_sp_start/Freigeben().
+    z/alt_sp_anzahl/Freigeben().
+    z/neu_sp_start/Freigeben().
+    z/neu_sp_anzahl/Freigeben().
+    z/spannen/Freigeben().
+    z/offen/Freigeben().
+}
+
+DiffStreuwert || (s | Text) -> N64
+{
+    h | N64 = KENNUNG_SAAT.
+    für i | 0..s/länge { h = MischeByte(h; s/daten[i]). }
+    ergo h.
+}
+
+## Baut die Diff-Zeilenliste in der Einzelbild-Arena (0 Heap-Allokationen!)
+DiffBaueZeilen || (ui | *Wieland; z | *DiffZustand; nebeneinander | Bool; kontext | N32; ohne_falten | Bool)
+    -> (zeilen | []DiffAnsichtZeile; anzahl | N64; block_zeile | []G32)
+{
+    na | G32 = G32(z/alt_zeilen/länge).
+    nb | G32 = G32(z/neu_zeilen/länge).
+    max_z | N64 = N64(na + nb) + z/blöcke/länge * 2 + 8.
+    feld; * |= FeldAnfordern(DiffAnsichtZeile; max_z; &ui/arena).
+    bz; * |= FeldAnfordern(G32; z/blöcke/länge + 1; &ui/arena).
+    n | N64 = 0.
+    ia | G32 = 0. ib | G32 = 0.
+    lücke | G32 = 0.
+
+    für k | 0..=z/blöcke/länge
+    {
+        ziel_a | G32 = na.
+        ziel_b | G32 = nb.
+        wenn k < z/blöcke/länge
+        {
+            ziel_a = G32(z/blöcke[k]/alt_anfang).
+            ziel_b = G32(z/blöcke[k]/neu_anfang).
+        }
+        gleich_n | G32 = ziel_a - ia.
+        wenn gleich_n > 0
+        {
+            oben | G32 = 0.
+            wenn k > 0 { oben = G32(kontext). }
+            unten | G32 = 0.
+            wenn k < z/blöcke/länge { unten = G32(kontext). }
+            ist_offen | Bool = ohne_falten ∨ (N64(lücke) < z/offen/länge ∧ z/offen[N64(lücke)]).
+            versteckt | G32 = gleich_n - oben - unten.
+            wenn ¬ist_offen ∧ versteckt >= 3
+            {
+                für t | 0..oben
+                {
+                    feld[n] = { /art = /Gleich; /alt_idx = ia + t; /neu_idx = ib + t; /block_idx = -1; /lücke_idx = -1 }.
+                    n += 1.
+                }
+                feld[n] = { /art = /Falte; /alt_idx = -1; /neu_idx = -1; /block_idx = -1; /lücke_idx = lücke; /versteckt = N32(versteckt) }.
+                n += 1.
+                für t | (gleich_n - unten)..gleich_n
+                {
+                    feld[n] = { /art = /Gleich; /alt_idx = ia + t; /neu_idx = ib + t; /block_idx = -1; /lücke_idx = -1 }.
+                    n += 1.
+                }
+            }
+            sonst
+            {
+                für t | 0..gleich_n
+                {
+                    feld[n] = { /art = /Gleich; /alt_idx = ia + t; /neu_idx = ib + t; /block_idx = -1; /lücke_idx = -1 }.
+                    n += 1.
+                }
+            }
+            lücke += 1.
+            ia = ziel_a.
+            ib = ziel_b.
+        }
+        wenn k < z/blöcke/länge
+        {
+            bl | DiffBlock = z/blöcke[k].
+            bz[k] = G32(n).
+            wenn nebeneinander
+            {
+                paare | N32 = bl/alt_anzahl.
+                wenn bl/neu_anzahl > paare { paare = bl/neu_anzahl. }
+                für t | 0..paare
+                {
+                    ai | G32 = -1. bi | G32 = -1.
+                    wenn t < bl/alt_anzahl { ai = G32(bl/alt_anfang + t). }
+                    wenn t < bl/neu_anzahl { bi = G32(bl/neu_anfang + t). }
+                    art | DiffZeilenArt = /Geändert.
+                    wenn ai < 0 { art = /Hinzugefügt. }
+                    sonst wenn bi < 0 { art = /Entfernt. }
+                    feld[n] = { /art = art; /alt_idx = ai; /neu_idx = bi; /block_idx = G32(k); /lücke_idx = -1 }.
+                    n += 1.
+                }
+            }
+            sonst
+            {
+                für t | 0..bl/alt_anzahl
+                {
+                    feld[n] = { /art = /Entfernt; /alt_idx = G32(bl/alt_anfang + t); /neu_idx = -1; /block_idx = G32(k); /lücke_idx = -1 }.
+                    n += 1.
+                }
+                für t | 0..bl/neu_anzahl
+                {
+                    feld[n] = { /art = /Hinzugefügt; /alt_idx = -1; /neu_idx = G32(bl/neu_anfang + t); /block_idx = G32(k); /lücke_idx = -1 }.
+                    n += 1.
+                }
+            }
+            ia = G32(bl/alt_anfang + bl/alt_anzahl).
+            ib = G32(bl/neu_anfang + bl/neu_anzahl).
+        }
+    }
+    ergo feld; n; bz.
+}
+
+DiffInhalt || schablone
+{
+    satz | *Schriftsatz.
+    alt, neu | Text.
+    z | *DiffZustand.
+    zeilen | []DiffAnsichtZeile.
+    erste, anzahl | N64.
+    nebeneinander | Bool.
+    sprache | SyntaxSprache.
+    größe, lh, cw, num_b, sy, max_sy, skalierung | D32.
+    schweb_zeile | G64.
+    farben | [SYNTAX_ANZAHL]Farbe.
+    entf_bg, entf_wort, hinzu_bg, hinzu_wort, falte_bg, leer_bg, num_c, entf_sym, hinzu_sym, linie, akt_rand, balken | Farbe.
+}
+
+DiffZeichneNummer || (z | *Zeichner; satz | *Schriftsatz; nr | G32; x | D32; y | D32; b | D32; h | D32;
+                      ts | *Textstil; skalierung | D32; farbe | Farbe)
+{
+    wenn nr < 0 { ergo. }
+    buf | [16]N8 = {}.
+    pos | N64 = 16.
+    v | N32 = N32(nr) + 1.
+    solange wahr
+    {
+        pos -= 1.
+        buf[pos] = N8(48 + v % 10).
+        v = v : 10.
+        wenn v == 0 { raus. }
+    }
+    nt | Text = { /daten = buf/daten + pos; /länge = 16 - pos }.
+    nw; * |= satz/Maß(nt; ts; skalierung).
+    z/TextMittig(satz; nt; { /x = x + b - nw - 6,0; /y = y; /breite = nw + 2,0; /höhe = h }; ts; farbe).
+}
+
+DiffZeichneWortSpannen || (z | *Zeichner; text | Text; start | G32; anzahl | N32; spannen | *Liste[DiffSpanne];
+                           x0 | D32; y | D32; h | D32; cw | D32; farbe | Farbe)
+{
+    wenn start < 0 ∨ anzahl == 0 { ergo. }
+    für k | 0..anzahl
+    {
+        sp | DiffSpanne = spannen[N64(start) + N64(k)].
+        c0 | N32 = EdSpalte(text; 0; N64(sp/anfang); 4).
+        c1 | N32 = EdSpalte(text; 0; N64(sp/anfang + sp/länge); 4).
+        z/RundRechteck({ /x = x0 + D32(c0) * cw; /y = y + 1,0; /breite = Größte(D32(c1 - c0) * cw; 2,0); /höhe = h - 2,0 };
+                       2,0; farbe).
+    }
+}
+
+impl Maler für DiffInhalt
+{
+    Male || (*ego; zeichner | *Zeichner; rechteck | Rechteck)
+    {
+        ts | Textstil = { /rolle = /Festbreite; /größe = ego/größe }.
+        mit zeichner/Beschneide(rechteck)
+        {
+            hälfte | D32 = rechteck/breite * 0,5.
+            für k | 0..ego/anzahl
+            {
+                idx | N64 = ego/erste + k.
+                rz | DiffAnsichtZeile = ego/zeilen[idx].
+                y | D32 = rechteck/y + 4,0 + D32(idx) * ego/lh - ego/sy.
+
+                wenn rz/art == /Falte
+                {
+                    bg | Farbe = ego/falte_bg.
+                    wenn ego/schweb_zeile == G64(idx) { bg = FarbeMischen(bg; ego/akt_rand; 0,15). }
+                    zeichner/RundRechteck({ /x = rechteck/x; /y = y; /breite = rechteck/breite; /höhe = ego/lh }; 0,0; bg).
+                    ## Formatiere Falttext ohne Heap
+                    puf | [48]N8 = {}.
+                    n_s | N32 = rz/versteckt.
+                    pos | N64 = 16.
+                    solange wahr { pos -= 1. puf[pos] = N8(48 + n_s % 10). n_s = n_s : 10. wenn n_s == 0 { raus. } }
+                    num_t | Text = { /daten = puf/daten + pos; /länge = 16 - pos }.
+                    zeichner/TextMittig(ego/satz; »… unveränderte Zeilen einblenden …«;
+                                        { /x = rechteck/x + 12,0; /y = y; /breite = rechteck/breite - 24,0; /höhe = ego/lh };
+                                        &ts; ego/num_c).
+                    zeichner/TextMittig(ego/satz; num_t;
+                                        { /x = rechteck/x + rechteck/breite - 56,0; /y = y; /breite = 44,0; /höhe = ego/lh };
+                                        &ts; ego/num_c).
+                    weiter.
+                }
+
+                wenn ego/nebeneinander
+                {
+                    ## Linke Hälfte (Alt)
+                    l_r | Rechteck = { /x = rechteck/x; /y = y; /breite = hälfte; /höhe = ego/lh }.
+                    wenn rz/alt_idx >= 0
+                    {
+                        wenn rz/art == /Entfernt ∨ rz/art == /Geändert
+                        {
+                            zeichner/RundRechteck(l_r; 0,0; ego/entf_bg).
+                        }
+                        DiffZeichneNummer(zeichner; ego/satz; rz/alt_idx; l_r/x; y; ego/num_b; ego/lh; &ts; ego/skalierung; ego/num_c).
+                        wenn rz/art == /Entfernt ∨ rz/art == /Geändert
+                        {
+                            zeichner/TextMittig(ego/satz; »-«; { /x = l_r/x + ego/num_b; /y = y; /breite = ego/cw + 2,0; /höhe = ego/lh };
+                                                &ts; ego/entf_sym).
+                        }
+                        info | DiffZeileInfo = ego/z/alt_zeilen[N64(rz/alt_idx)].
+                        zt | Text = ego/alt/Teiltext(N64(info/anfang); N64(info/anfang + info/länge)).
+                        tx | D32 = l_r/x + ego/num_b + ego/cw * 1,6.
+                        mit zeichner/Beschneide({ /x = tx; /y = y; /breite = Größte(hälfte - (tx - l_r/x) - 4,0; 0,0); /höhe = ego/lh })
+                        {
+                            DiffZeichneWortSpannen(zeichner; zt; ego/z/alt_sp_start[N64(rz/alt_idx)]; ego/z/alt_sp_anzahl[N64(rz/alt_idx)];
+                                                   &ego/z/spannen; tx; y; ego/lh; ego/cw; ego/entf_wort).
+                            ib_a | Bool = unwahr.
+                            ZeichneCodezeile(zeichner; ego/satz; ego/sprache; zt; &ib_a; tx; y; ego/lh; ego/größe; ego/skalierung;
+                                             ego/farben; l_r/x + hälfte; 4).
+                        }
+                    }
+                    sonst { zeichner/RundRechteck(l_r; 0,0; ego/leer_bg). }
+
+                    ## Rechte Hälfte (Neu)
+                    r_r | Rechteck = { /x = rechteck/x + hälfte; /y = y; /breite = rechteck/breite - hälfte; /höhe = ego/lh }.
+                    wenn rz/neu_idx >= 0
+                    {
+                        wenn rz/art == /Hinzugefügt ∨ rz/art == /Geändert
+                        {
+                            zeichner/RundRechteck(r_r; 0,0; ego/hinzu_bg).
+                        }
+                        DiffZeichneNummer(zeichner; ego/satz; rz/neu_idx; r_r/x + 1,0; y; ego/num_b; ego/lh; &ts; ego/skalierung; ego/num_c).
+                        wenn rz/art == /Hinzugefügt ∨ rz/art == /Geändert
+                        {
+                            zeichner/TextMittig(ego/satz; »+«; { /x = r_r/x + 1,0 + ego/num_b; /y = y; /breite = ego/cw + 2,0; /höhe = ego/lh };
+                                                &ts; ego/hinzu_sym).
+                        }
+                        info | DiffZeileInfo = ego/z/neu_zeilen[N64(rz/neu_idx)].
+                        zt | Text = ego/neu/Teiltext(N64(info/anfang); N64(info/anfang + info/länge)).
+                        tx | D32 = r_r/x + 1,0 + ego/num_b + ego/cw * 1,6.
+                        mit zeichner/Beschneide({ /x = tx; /y = y; /breite = Größte(r_r/breite - (tx - r_r/x) - 4,0; 0,0); /höhe = ego/lh })
+                        {
+                            DiffZeichneWortSpannen(zeichner; zt; ego/z/neu_sp_start[N64(rz/neu_idx)]; ego/z/neu_sp_anzahl[N64(rz/neu_idx)];
+                                                   &ego/z/spannen; tx; y; ego/lh; ego/cw; ego/hinzu_wort).
+                            ib_b | Bool = unwahr.
+                            ZeichneCodezeile(zeichner; ego/satz; ego/sprache; zt; &ib_b; tx; y; ego/lh; ego/größe; ego/skalierung;
+                                             ego/farben; rechteck/x + rechteck/breite; 4).
+                        }
+                    }
+                    sonst { zeichner/RundRechteck(r_r; 0,0; ego/leer_bg). }
+
+                    ## Trennlinie in der Mitte
+                    zeichner/RundRechteck({ /x = rechteck/x + hälfte; /y = y; /breite = 1,0; /höhe = ego/lh }; 0,0; ego/linie).
+                }
+                sonst
+                {
+                    ## Untereinander (Unified)
+                    zeil_r | Rechteck = { /x = rechteck/x; /y = y; /breite = rechteck/breite; /höhe = ego/lh }.
+                    wenn rz/art == /Entfernt { zeichner/RundRechteck(zeil_r; 0,0; ego/entf_bg). }
+                    sonst wenn rz/art == /Hinzugefügt { zeichner/RundRechteck(zeil_r; 0,0; ego/hinzu_bg). }
+
+                    DiffZeichneNummer(zeichner; ego/satz; rz/alt_idx; rechteck/x; y; ego/num_b; ego/lh; &ts; ego/skalierung; ego/num_c).
+                    DiffZeichneNummer(zeichner; ego/satz; rz/neu_idx; rechteck/x + ego/num_b; y; ego/num_b; ego/lh; &ts; ego/skalierung; ego/num_c).
+                    sym_x | D32 = rechteck/x + ego/num_b * 2,0 + 4,0.
+                    tx | D32 = sym_x + ego/cw * 1,6.
+                    wenn rz/art == /Entfernt
+                    {
+                        zeichner/TextMittig(ego/satz; »-«; { /x = sym_x; /y = y; /breite = ego/cw + 2,0; /höhe = ego/lh }; &ts; ego/entf_sym).
+                        info | DiffZeileInfo = ego/z/alt_zeilen[N64(rz/alt_idx)].
+                        zt | Text = ego/alt/Teiltext(N64(info/anfang); N64(info/anfang + info/länge)).
+                        DiffZeichneWortSpannen(zeichner; zt; ego/z/alt_sp_start[N64(rz/alt_idx)]; ego/z/alt_sp_anzahl[N64(rz/alt_idx)];
+                                               &ego/z/spannen; tx; y; ego/lh; ego/cw; ego/entf_wort).
+                        ib | Bool = unwahr.
+                        ZeichneCodezeile(zeichner; ego/satz; ego/sprache; zt; &ib; tx; y; ego/lh; ego/größe; ego/skalierung;
+                                         ego/farben; rechteck/x + rechteck/breite; 4).
+                    }
+                    sonst wenn rz/art == /Hinzugefügt
+                    {
+                        zeichner/TextMittig(ego/satz; »+«; { /x = sym_x; /y = y; /breite = ego/cw + 2,0; /höhe = ego/lh }; &ts; ego/hinzu_sym).
+                        info | DiffZeileInfo = ego/z/neu_zeilen[N64(rz/neu_idx)].
+                        zt | Text = ego/neu/Teiltext(N64(info/anfang); N64(info/anfang + info/länge)).
+                        DiffZeichneWortSpannen(zeichner; zt; ego/z/neu_sp_start[N64(rz/neu_idx)]; ego/z/neu_sp_anzahl[N64(rz/neu_idx)];
+                                               &ego/z/spannen; tx; y; ego/lh; ego/cw; ego/hinzu_wort).
+                        ib | Bool = unwahr.
+                        ZeichneCodezeile(zeichner; ego/satz; ego/sprache; zt; &ib; tx; y; ego/lh; ego/größe; ego/skalierung;
+                                         ego/farben; rechteck/x + rechteck/breite; 4).
+                    }
+                    sonst wenn rz/alt_idx >= 0
+                    {
+                        info | DiffZeileInfo = ego/z/alt_zeilen[N64(rz/alt_idx)].
+                        zt | Text = ego/alt/Teiltext(N64(info/anfang); N64(info/anfang + info/länge)).
+                        ib | Bool = unwahr.
+                        ZeichneCodezeile(zeichner; ego/satz; ego/sprache; zt; &ib; tx; y; ego/lh; ego/größe; ego/skalierung;
+                                         ego/farben; rechteck/x + rechteck/breite; 4).
+                    }
+                }
+
+                ## Aktiver Änderungsblock erhält linken Akzentstreifen
+                wenn rz/block_idx >= 0 ∧ rz/block_idx == ego/z/aktuell
+                {
+                    zeichner/RundRechteck({ /x = rechteck/x; /y = y; /breite = 2,5; /höhe = ego/lh }; 0,0; ego/akt_rand).
+                }
+            }
+
+            wenn ego/max_sy > 0,0
+            {
+                spur | D32 = rechteck/höhe - 6,0.
+                gesamt | D32 = rechteck/höhe + ego/max_sy.
+                daumen | D32 = Größte(24,0; spur * (rechteck/höhe : gesamt)).
+                dy | D32 = (ego/sy : ego/max_sy) * (spur - daumen).
+                zeichner/RundRechteck({ /x = rechteck/x + rechteck/breite - 7,0; /y = rechteck/y + 3,0 + dy;
+                                        /breite = 4,0; /höhe = daumen }; 2,0; ego/balken).
+            }
+        }
+    }
+}
+
+impl Wieland
+{
+    ##* Springt in der Diff-Ansicht `beschriftung` zum Änderungsblock `block` (0-basiert)
+    DiffGeheZu || (*ego; beschriftung | Text; block | N32)
+    {
+        id | Kennung = ego/Kennung(beschriftung).
+        z; neu |= ZustandNeu(ego; DiffZustand; id; /Etwas(DiffFreigeben)).
+        wenn neu
+        {
+            z/alt_zeilen = Liste[DiffZeileInfo]/Neu(ego/Wirt()).
+            z/neu_zeilen = Liste[DiffZeileInfo]/Neu(ego/Wirt()).
+            z/blöcke = Liste[DiffBlock]/Neu(ego/Wirt()).
+            z/alt_sp_start = Liste[G32]/Neu(ego/Wirt()).
+            z/alt_sp_anzahl = Liste[N32]/Neu(ego/Wirt()).
+            z/neu_sp_start = Liste[G32]/Neu(ego/Wirt()).
+            z/neu_sp_anzahl = Liste[N32]/Neu(ego/Wirt()).
+            z/spannen = Liste[DiffSpanne]/Neu(ego/Wirt()).
+            z/offen = Liste[Bool]/Neu(ego/Wirt()).
+            z/aktuell = -1.
+        }
+        z/wunsch_block = G32(block).
+        z/hat_wunsch = wahr.
+        ego/Animiert().
+    }
+
+    ##* Zeigt den Unterschied zwischen `alt` und `neu` nebeneinander oder untereinander, mit Wort-Diff,
+    ##* Faltabschnitten, optionaler Syntaxhervorhebung und Block-Navigation.
+    DiffAnsicht || (*ego; beschriftung | Text; alt | Text; neu | Text; stil | DiffStil = {}) -> DiffErgebnis
+    {
+        t | *Farbtafel = ego/Maße().
+        id | Kennung = ego/Kennung(beschriftung).
+        vid | Kennung = ego/KennungAus(id; »ansicht«).
+        z; is_neu |= ZustandNeu(ego; DiffZustand; id; /Etwas(DiffFreigeben)).
+        wenn is_neu
+        {
+            z/alt_zeilen = Liste[DiffZeileInfo]/Neu(ego/Wirt()).
+            z/neu_zeilen = Liste[DiffZeileInfo]/Neu(ego/Wirt()).
+            z/blöcke = Liste[DiffBlock]/Neu(ego/Wirt()).
+            z/alt_sp_start = Liste[G32]/Neu(ego/Wirt()).
+            z/alt_sp_anzahl = Liste[N32]/Neu(ego/Wirt()).
+            z/neu_sp_start = Liste[G32]/Neu(ego/Wirt()).
+            z/neu_sp_anzahl = Liste[N32]/Neu(ego/Wirt()).
+            z/spannen = Liste[DiffSpanne]/Neu(ego/Wirt()).
+            z/offen = Liste[Bool]/Neu(ego/Wirt()).
+            z/aktuell = -1.
+        }
+
+        ## Nur neu berechnen, wenn sich einer der Texte geändert hat
+        ha | N64 = DiffStreuwert(alt).
+        hb | N64 = DiffStreuwert(neu).
+        wenn ¬z/gültig ∨ z/hash_alt != ha ∨ z/hash_neu != hb ∨ z/len_alt != alt/länge ∨ z/len_neu != neu/länge
+        {
+            wirt | *dyn Speicherwirt = ego/Wirt().
+            DiffZerlegeZeilen(alt; &z/alt_zeilen).
+            DiffZerlegeZeilen(neu; &z/neu_zeilen).
+            z/stat = DiffBerechnen(alt; neu; &z/blöcke; wirt).
+            z/alt_sp_start/länge = 0. z/alt_sp_anzahl/länge = 0.
+            z/neu_sp_start/länge = 0. z/neu_sp_anzahl/länge = 0.
+            z/spannen/länge = 0.
+            für 0..z/alt_zeilen/länge { z/alt_sp_start/Anhängen(-1). z/alt_sp_anzahl/Anhängen(0). }
+            für 0..z/neu_zeilen/länge { z/neu_sp_start/Anhängen(-1). z/neu_sp_anzahl/Anhängen(0). }
+
+            sa_tmp | Liste[DiffSpanne] = Liste[DiffSpanne]/Neu(wirt).
+            sb_tmp | Liste[DiffSpanne] = Liste[DiffSpanne]/Neu(wirt).
+            final sa_tmp/Freigeben(). final sb_tmp/Freigeben().
+            für k | 0..z/blöcke/länge
+            {
+                bl | DiffBlock = z/blöcke[k].
+                paare | N32 = bl/alt_anzahl.
+                wenn bl/neu_anzahl < paare { paare = bl/neu_anzahl. }
+                für p | 0..paare
+                {
+                    ai | N64 = N64(bl/alt_anfang + p).
+                    bi | N64 = N64(bl/neu_anfang + p).
+                    ia | DiffZeileInfo = z/alt_zeilen[ai].
+                    ib | DiffZeileInfo = z/neu_zeilen[bi].
+                    ta | Text = alt/Teiltext(N64(ia/anfang); N64(ia/anfang + ia/länge)).
+                    tb | Text = neu/Teiltext(N64(ib/anfang); N64(ib/anfang + ib/länge)).
+                    DiffWörter(ta; tb; &sa_tmp; &sb_tmp; wirt).
+                    wenn sa_tmp/länge > 0
+                    {
+                        z/alt_sp_start[ai] = G32(z/spannen/länge).
+                        z/alt_sp_anzahl[ai] = N32(sa_tmp/länge).
+                        für m | 0..sa_tmp/länge { z/spannen/Anhängen(sa_tmp[m]). }
+                    }
+                    wenn sb_tmp/länge > 0
+                    {
+                        z/neu_sp_start[bi] = G32(z/spannen/länge).
+                        z/neu_sp_anzahl[bi] = N32(sb_tmp/länge).
+                        für m | 0..sb_tmp/länge { z/spannen/Anhängen(sb_tmp[m]). }
+                    }
+                }
+            }
+            z/offen/länge = 0.
+            für 0..(z/blöcke/länge + 2) { z/offen/Anhängen(unwahr). }
+            z/hash_alt = ha. z/hash_neu = hb.
+            z/len_alt = alt/länge. z/len_neu = neu/länge.
+            z/gültig = wahr.
+            wenn z/blöcke/länge > 0 { z/aktuell = 0. } sonst { z/aktuell = -1. }
+        }
+
+        größe | D32 = stil/schriftgröße.
+        wenn größe <= 0,0 { größe = 13,0. }
+        lh | D32 = Boden(größe * 1,55 + 0,5).
+        sk | *Schriftsatz = ego/Schriften().
+        ts | Textstil = { /rolle = /Festbreite; /größe = größe }.
+        cw; * |= sk/Maß(»0«; &ts; ego/skalierung).
+        wenn cw <= 0,0 { cw = größe * 0,6. }
+
+        br | Rechteck = {}.
+        hat_br | Bool = unwahr.
+        weiche ego/Vorbild(vid)
+        {
+            /Etwas(r) => { br = r. hat_br = r/breite > 0,0 ∧ r/höhe > 0,0. }
+            /Nichts => {}
+        }
+        nebeneinander | Bool = stil/modus == /Nebeneinander ∧ (¬hat_br ∨ br/breite >= 560,0).
+        kontext | N32 = stil/kontext_zeilen.
+        wenn kontext == 0 { kontext = 3. }
+
+        zeilen; anzahl; block_zeile |= DiffBaueZeilen(ego; z; nebeneinander; kontext; stil/ohne_falten).
+        sicht_h | D32 = 280,0.
+        wenn hat_br { sicht_h = br/höhe. }
+        max_sy | D32 = Größte(D32(anzahl) * lh + 8,0 - sicht_h; 0,0).
+
+        ## Eingaben: Mausrad, Klick auf Falte, Block-Navigation
+        i | Interaktion = ego/Interagiere(vid).
+        schweb_z | G64 = -1.
+        wenn i/schwebt ∧ hat_br
+        {
+            zf | D32 = (ego/MausY() - br/y - 4,0 + z/sy) : lh.
+            wenn zf >= 0,0
+            {
+                zi | N64 = N64(Boden(zf)).
+                wenn zi < anzahl
+                {
+                    schweb_z = G64(zi).
+                    wenn zeilen[zi]/art == /Falte { ego/SetzeZeiger(/Hand). }
+                }
+            }
+            wenn ego/eingabe/rad_y != 0,0 { z/sy = Klemme(z/sy - ego/eingabe/rad_y * lh * 3,0; 0,0; max_sy). }
+        }
+        wenn i/geklickt ∧ schweb_z >= 0
+        {
+            rz | DiffAnsichtZeile = zeilen[N64(schweb_z)].
+            wenn rz/art == /Falte ∧ rz/lücke_idx >= 0 ∧ N64(rz/lücke_idx) < z/offen/länge
+            {
+                z/offen[N64(rz/lücke_idx)] = wahr.
+                ## Zeilen sofort neu aufbauen für das aktuelle Einzelbild
+                zeilen; anzahl; block_zeile = DiffBaueZeilen(ego; z; nebeneinander; kontext; stil/ohne_falten).
+                max_sy = Größte(D32(anzahl) * lh + 8,0 - sicht_h; 0,0).
+            }
+            sonst wenn rz/block_idx >= 0 { z/aktuell = rz/block_idx. }
+        }
+        wenn i/fokussiert ∧ z/blöcke/länge > 0
+        {
+            wenn ego/NimmTaste(/N) ∨ ego/NimmTaste(/F7)
+            {
+                z/wunsch_block = (z/aktuell + 1) % G32(z/blöcke/länge).
+                z/hat_wunsch = wahr.
+            }
+            sonst wenn ego/NimmTaste(/P)
+            {
+                z/wunsch_block = z/aktuell - 1.
+                wenn z/wunsch_block < 0 { z/wunsch_block = G32(z/blöcke/länge) - 1. }
+                z/hat_wunsch = wahr.
+            }
+        }
+        wenn z/hat_wunsch ∧ z/blöcke/länge > 0
+        {
+            b | G32 = z/wunsch_block.
+            wenn b < 0 { b = 0. }
+            wenn b >= G32(z/blöcke/länge) { b = G32(z/blöcke/länge) - 1. }
+            z/aktuell = b.
+            z/sy = Klemme(D32(block_zeile[N64(b)]) * lh - sicht_h * 0,25; 0,0; max_sy).
+            z/hat_wunsch = unwahr.
+        }
+        z/sy = Klemme(z/sy; 0,0; max_sy).
+
+        erste | N64 = 0.
+        wenn z/sy > 4,0 { erste = N64(Boden((z/sy - 4,0) : lh)). }
+        wenn erste > anzahl { erste = anzahl. }
+        sicht_n | N64 = N64(Boden((sicht_h + lh * 2,0) : lh)) + 2.
+        wenn erste + sicht_n > anzahl { sicht_n = anzahl - erste. }
+
+        max_zn | N32 = z/stat/alt_zeilen.
+        wenn z/stat/neu_zeilen > max_zn { max_zn = z/stat/neu_zeilen. }
+        ziff | N32 = 2.
+        wenn max_zn >= 1000 { ziff = 4. }
+        sonst wenn max_zn >= 100 { ziff = 3. }
+        num_b | D32 = D32(ziff) * cw + 12,0.
+
+        dunkel | Bool = ego/palette/modus == /Dunkel.
+        außen | Kastenstil = {
+            /art = /Spalte; /breite = stil/breite; /höhe = stil/höhe; /beschneiden = wahr;
+            /dekor = {
+                /füllung = CodeFläche(ego); /rand_farbe = ego/Farbe(/Rahmen);
+                /rand_breite = 1,0; /radius = t/radius_steuerung
+            }
+        }.
+        wenn MaßArt(außen/breite) == 0 { außen/breite = /Füllen. }
+        wenn MaßArt(außen/höhe) == 0 { außen/höhe = /Punkt(320,0). }
+
+        mit ego/Kasten(außen)
+        {
+            ## Kopfzeile mit Statistik und Block-Navigation
+            mit ego/Kasten({
+                /art = /Zeile; /quer = /Mitte; /breite = /Füllen; /höhe = /Punkt(36,0);
+                /innen = { /anfang = 12,0; /ende = 8,0 }; /abstand = 8,0;
+                /dekor = { /füllung = ego/Farbe(/Fläche); /radius = t/radius_steuerung; /rundung = /Oben }
+            })
+            {
+                wenn stil/titel_alt/länge > 0 ∨ stil/titel_neu/länge > 0
+                {
+                    kopf | Text = stil/titel_neu.
+                    wenn stil/titel_alt/länge > 0 ∧ stil/titel_neu/länge > 0
+                    {
+                        kopf = TextFormat(ego; »{} → {}«; stil/titel_alt; stil/titel_neu).
+                    }
+                    sonst wenn stil/titel_alt/länge > 0 { kopf = stil/titel_alt. }
+                    ego/Textblatt(kopf; { /rolle = /Mittel; /größe = t/text_sm; /ellipsis = wahr }; ego/Farbe(/TextSekundär)).
+                }
+                ego/Abzeichen(TextFormat(ego; »+{}«; z/stat/hinzugefügt); /Erfolg).
+                ego/Abzeichen(TextFormat(ego; »-{}«; z/stat/entfernt); /Gefahr).
+                ego/Dehner().
+                wenn z/blöcke/länge > 0
+                {
+                    ego/Textblatt(TextFormat(ego; »{}/{}«; z/aktuell + 1; z/blöcke/länge);
+                                  { /größe = t/text_xs }; ego/Farbe(/TextGedämpft)).
+                    mit ego/Kennungsbereich(beschriftung)
+                    {
+                        wenn ego/Symbolknopf(»vorher«; /WinkelOben; { /art = /Geist; /größe = /Klein })
+                        {
+                            z/wunsch_block = z/aktuell - 1.
+                            wenn z/wunsch_block < 0 { z/wunsch_block = G32(z/blöcke/länge) - 1. }
+                            z/hat_wunsch = wahr.
+                        }
+                        wenn ego/Symbolknopf(»nächster«; /WinkelUnten; { /art = /Geist; /größe = /Klein })
+                        {
+                            z/wunsch_block = (z/aktuell + 1) % G32(z/blöcke/länge).
+                            z/hat_wunsch = wahr.
+                        }
+                    }
+                }
+            }
+            ego/Blatt({ /breite = /Füllen; /höhe = /Punkt(1,0); /dekor = { /füllung = ego/Farbe(/Rahmen) } }).
+
+            entf_a | D32 = 0,10. hinzu_a | D32 = 0,10.
+            wort_a | D32 = 0,24.
+            wenn dunkel { entf_a = 0,16. hinzu_a = 0,15. wort_a = 0,34. }
+
+            maler_daten | *DiffInhalt = Bilddaten(ego; DiffInhalt; {
+                /satz = sk; /alt = ego/KopiereText(alt); /neu = ego/KopiereText(neu);
+                /z = z; /zeilen = zeilen; /erste = erste; /anzahl = sicht_n;
+                /nebeneinander = nebeneinander; /sprache = SyntaxSpracheAusName(stil/sprache);
+                /größe = größe; /lh = lh; /cw = cw; /num_b = num_b; /sy = z/sy; /max_sy = max_sy;
+                /skalierung = ego/skalierung; /schweb_zeile = schweb_z; /farben = SyntaxFarben(ego);
+                /entf_bg = MitAlpha(ego/Farbe(/Gefahr); entf_a);
+                /entf_wort = MitAlpha(ego/Farbe(/Gefahr); wort_a);
+                /hinzu_bg = MitAlpha(ego/Farbe(/Erfolg); hinzu_a);
+                /hinzu_wort = MitAlpha(ego/Farbe(/Erfolg); wort_a);
+                /falte_bg = MitAlpha(ego/Farbe(/Vordergrund); 0,04);
+                /leer_bg = MitAlpha(ego/Farbe(/Vordergrund); 0,025);
+                /num_c = MitAlpha(ego/Farbe(/TextGedämpft); 0,75);
+                /entf_sym = ego/Farbe(/Gefahr); /hinzu_sym = ego/Farbe(/Erfolg);
+                /linie = ego/Farbe(/Rahmen); /akt_rand = ego/Farbe(/Akzent);
+                /balken = MitAlpha(ego/Farbe(/RahmenStark); 0,5)
+            }).
+            maler | *dyn Maler = maler_daten.
+            ego/Blatt({
+                /breite = /Füllen; /höhe = /Füllen; /kennung = vid;
+                /interaktiv = wahr; /fokussierbar = wahr; /maler = /Etwas(maler)
+            }).
+        }
+
+        ergo {
+            /hinzugefügt = z/stat/hinzugefügt; /entfernt = z/stat/entfernt;
+            /blöcke = z/stat/blöcke; /aktueller_block = z/aktuell;
+            /identisch = z/stat/blöcke == 0
+        }.
+    }
+}
+
+## ---------------------------------------------------------------------------
+## 3. Markdown-Ansicht (CommonMark-/GFM-Untermenge)
+## ---------------------------------------------------------------------------
+
+##* Beschreibung einer Markdown-Ansicht
+MarkdownStil || schablone
+{
+    breite | Maß.
+    ##* Grundschriftgröße in Punkten (0: 13)
+    schriftgröße | D32.
+    ##* Engere Abstände für Karten und Nachrichten
+    kompakt | Bool.
+    ##* Streaming-Modus: offene Marker am Textende werden wie geschlossen dargestellt
+    strömend | Bool.
+}
+
+##* Ergebnis der Markdown-Ansicht im Einzelbild
+MarkdownErgebnis || schablone
+{
+    ##* Ziel eines in diesem Einzelbild angeklickten Links (lebt ein Einzelbild)
+    geklickter_link | Option[Text].
+}
+
+## Inline-Stil-Bitflags: 1 = Fett, 2 = Kursiv, 4 = Durchgestrichen, 8 = Code, 16 = Umbruch
+MD_FETT   || 1.
+MD_KURSIV || 2.
+MD_STRICH || 4.
+MD_CODE   || 8.
+MD_BRUCH  || 16.
+
+MdLauf || schablone
+{
+    text | Text.
+    stil | N8.
+    link | G32.   ## -1 kein Link, sonst Index in `links`
+}
+
+MdSeg || schablone
+{
+    text | Text.
+    x, breite | D32.
+    zeile | N32.
+    stil | N8.
+    link | G32.
+    code_anfang | Bool.
+}
+
+MdInline || schablone
+{
+    läufe | []MdLauf.
+    n_läufe | N64.
+    links | []Text.
+    n_links | N64.
+}
+
+MdIstLeer || (b | N8) -> Bool
+{
+    ergo b == 32 ∨ b == 9.
+}
+
+MdIstSatzzeichen || (b | N8) -> Bool
+{
+    ergo (b >= 33 ∧ b <= 47) ∨ (b >= 58 ∧ b <= 64) ∨ (b >= 91 ∧ b <= 96) ∨ (b >= 123 ∧ b <= 126).
+}
+
+## Zerlegt Inline-Markdown (`**fett**`, `*kursiv*`, `~~strich~~`, `` `code` ``, `[text](url)`, `https://...`)
+MdLeseInline || (ui | *Wieland; s | Text; strömend | Bool) -> MdInline
+{
+    max_l | N64 = s/länge + 16.
+    läufe; * |= FeldAnfordern(MdLauf; max_l; &ui/arena).
+    links; * |= FeldAnfordern(Text; 64; &ui/arena).
+    nl | N64 = 0.
+    nk | N64 = 0.
+
+    fett | Bool = unwahr.
+    kursiv | Bool = unwahr.
+    strich | Bool = unwahr.
+    i | N64 = 0.
+    n | N64 = s/länge.
+    text_von | N64 = 0.
+
+    solange i < n
+    {
+        stil | N8 = 0.
+        wenn fett { stil += MD_FETT. }
+        wenn kursiv { stil += MD_KURSIV. }
+        wenn strich { stil += MD_STRICH. }
+        b | N8 = s/daten[i].
+
+        ## Fluchtzeichen `\x`
+        wenn b == 92 ∧ i + 1 < n ∧ MdIstSatzzeichen(s/daten[i + 1])
+        {
+            wenn i > text_von ∧ nl < max_l { läufe[nl] = { /text = s/Teiltext(text_von; i); /stil = stil; /link = -1 }. nl += 1. }
+            wenn nl < max_l { läufe[nl] = { /text = s/Teiltext(i + 1; i + 2); /stil = stil; /link = -1 }. nl += 1. }
+            i += 2. text_von = i. weiter.
+        }
+        ## Zeilenumbruch
+        wenn b == 10
+        {
+            wenn i > text_von ∧ nl < max_l { läufe[nl] = { /text = s/Teiltext(text_von; i); /stil = stil; /link = -1 }. nl += 1. }
+            wenn nl < max_l { läufe[nl] = { /stil = MD_BRUCH; /link = -1 }. nl += 1. }
+            i += 1. text_von = i. weiter.
+        }
+        ## Inline-Code `` `...` ``
+        wenn b == 96
+        {
+            k | N64 = 0.
+            solange i + k < n ∧ s/daten[i + k] == 96 { k += 1. }
+            j | N64 = i + k.
+            ende | G64 = -1.
+            solange j < n
+            {
+                wenn s/daten[j] == 96
+                {
+                    m | N64 = j.
+                    solange m < n ∧ s/daten[m] == 96 { m += 1. }
+                    wenn m - j == k { ende = G64(j). raus. }
+                    j = m. weiter.
+                }
+                j += 1.
+            }
+            wenn ende >= 0 ∨ strömend
+            {
+                wenn i > text_von ∧ nl < max_l { läufe[nl] = { /text = s/Teiltext(text_von; i); /stil = stil; /link = -1 }. nl += 1. }
+                cs | N64 = i + k.
+                ce | N64 = n.
+                wenn ende >= 0 { ce = N64(ende). }
+                wenn ce - cs >= 2 ∧ s/daten[cs] == 32 ∧ s/daten[ce - 1] == 32 { cs += 1. ce -= 1. }
+                wenn nl < max_l { läufe[nl] = { /text = s/Teiltext(cs; ce); /stil = MD_CODE; /link = -1 }. nl += 1. }
+                wenn ende >= 0 { i = N64(ende) + k. } sonst { i = n. }
+                text_von = i. weiter.
+            }
+            i += k. weiter.
+        }
+        ## Link `[label](url)`
+        wenn b == 91
+        {
+            j | N64 = i + 1.
+            solange j < n ∧ s/daten[j] != 93 ∧ s/daten[j] != 10 { j += 1. }
+            wenn j + 2 < n ∧ s/daten[j] == 93 ∧ s/daten[j + 1] == 40
+            {
+                u0 | N64 = j + 2.
+                u1 | N64 = u0.
+                solange u1 < n ∧ s/daten[u1] != 41 ∧ s/daten[u1] != 10 { u1 += 1. }
+                wenn u1 < n ∧ s/daten[u1] == 41 ∧ nk < 64
+                {
+                    wenn i > text_von ∧ nl < max_l { läufe[nl] = { /text = s/Teiltext(text_von; i); /stil = stil; /link = -1 }. nl += 1. }
+                    l_idx | G32 = G32(nk).
+                    links[nk] = s/Teiltext(u0; u1).
+                    nk += 1.
+                    wenn nl < max_l { läufe[nl] = { /text = s/Teiltext(i + 1; j); /stil = stil; /link = l_idx }. nl += 1. }
+                    i = u1 + 1. text_von = i. weiter.
+                }
+            }
+        }
+        ## Bloße URL `https://...` oder `http://...`
+        wenn b == 104 ∧ (i == 0 ∨ MdIstLeer(s/daten[i - 1]) ∨ s/daten[i - 1] == 40)
+        {
+            ist_url | Bool = (i + 8 < n ∧ s/Teiltext(i; i + 8) == »https://«) ∨ (i + 7 < n ∧ s/Teiltext(i; i + 7) == »http://«).
+            wenn ist_url ∧ nk < 64
+            {
+                u1 | N64 = i.
+                solange u1 < n ∧ ¬MdIstLeer(s/daten[u1]) ∧ s/daten[u1] != 10 ∧ s/daten[u1] != 41 ∧ s/daten[u1] != 62 { u1 += 1. }
+                solange u1 > i ∧ (s/daten[u1 - 1] == 46 ∨ s/daten[u1 - 1] == 44 ∨ s/daten[u1 - 1] == 59) { u1 -= 1. }
+                wenn i > text_von ∧ nl < max_l { läufe[nl] = { /text = s/Teiltext(text_von; i); /stil = stil; /link = -1 }. nl += 1. }
+                l_idx | G32 = G32(nk).
+                links[nk] = s/Teiltext(i; u1).
+                nk += 1.
+                wenn nl < max_l { läufe[nl] = { /text = s/Teiltext(i; u1); /stil = stil; /link = l_idx }. nl += 1. }
+                i = u1. text_von = i. weiter.
+            }
+        }
+        ## Durchgestrichen `~~`
+        wenn b == 126 ∧ i + 1 < n ∧ s/daten[i + 1] == 126
+        {
+            wenn i > text_von ∧ nl < max_l { läufe[nl] = { /text = s/Teiltext(text_von; i); /stil = stil; /link = -1 }. nl += 1. }
+            strich = ¬strich.
+            i += 2. text_von = i. weiter.
+        }
+        ## Fett `**` oder `__`
+        wenn (b == 42 ∨ b == 95) ∧ i + 1 < n ∧ s/daten[i + 1] == b
+        {
+            wenn i > text_von ∧ nl < max_l { läufe[nl] = { /text = s/Teiltext(text_von; i); /stil = stil; /link = -1 }. nl += 1. }
+            fett = ¬fett.
+            i += 2. text_von = i. weiter.
+        }
+        ## Kursiv `*` oder `_` (Unterstrich nur an Wortgrenzen, damit `mein_name` kein Kursiv wird)
+        wenn b == 42 ∨ (b == 95 ∧ (kursiv ∨ i == 0 ∨ MdIstLeer(s/daten[i - 1])))
+        {
+            wenn i > text_von ∧ nl < max_l { läufe[nl] = { /text = s/Teiltext(text_von; i); /stil = stil; /link = -1 }. nl += 1. }
+            kursiv = ¬kursiv.
+            i += 1. text_von = i. weiter.
+        }
+        i += 1.
+    }
+    stil | N8 = 0.
+    wenn fett { stil += MD_FETT. }
+    wenn kursiv { stil += MD_KURSIV. }
+    wenn strich { stil += MD_STRICH. }
+    wenn n > text_von ∧ nl < max_l
+    {
+        läufe[nl] = { /text = s/Teiltext(text_von; n); /stil = stil; /link = -1 }.
+        nl += 1.
+    }
+    ergo { /läufe = läufe; /n_läufe = nl; /links = links; /n_links = nk }.
+}
+
+MdAbsatzInhalt || schablone
+{
+    satz | *Schriftsatz.
+    segmente | []MdSeg.
+    n_seg | N64.
+    zeilen | N32.
+    rolle_normal, rolle_fett | Schriftrolle.
+    größe, mono_größe, lh, code_pad, skalierung | D32.
+    fg, link_farbe, code_bg | Farbe.
+    schweb_link | G32.
+}
+
+impl Maler für MdAbsatzInhalt
+{
+    Male || (*ego; zeichner | *Zeichner; rechteck | Rechteck)
+    {
+        s_f | D32 = ego/skalierung.
+        für k | 0..ego/n_seg
+        {
+            sg | MdSeg = ego/segmente[k].
+            top | D32 = rechteck/y + D32(sg/zeile) * ego/lh.
+            x | D32 = rechteck/x + sg/x.
+            ist_code | Bool = (sg/stil : MD_CODE) % 2 == 1.
+            ist_fett | Bool = (sg/stil : MD_FETT) % 2 == 1.
+            ist_kursiv | Bool = (sg/stil : MD_KURSIV) % 2 == 1.
+            ist_strich | Bool = (sg/stil : MD_STRICH) % 2 == 1.
+
+            ts | Textstil = { /rolle = ego/rolle_normal; /größe = ego/größe }.
+            wenn ist_code { ts = { /rolle = /Festbreite; /größe = ego/mono_größe }. }
+            sonst wenn ist_fett { ts/rolle = ego/rolle_fett. }
+
+            farbe | Farbe = ego/fg.
+            wenn sg/link >= 0 { farbe = ego/link_farbe. }
+
+            wenn ist_code
+            {
+                ch | D32 = ego/mono_größe * 1,45.
+                zeichner/RundRechteck({ /x = x; /y = top + (ego/lh - ch) * 0,5; /breite = sg/breite; /höhe = ch };
+                                      4,0; ego/code_bg).
+            }
+            tx | D32 = x.
+            wenn sg/code_anfang { tx += ego/code_pad. }
+
+            v0 | N64 = zeichner/liste/ecken/länge.
+            zeichner/TextMittig(ego/satz; sg/text; { /x = tx; /y = top; /breite = sg/breite + 4,0; /höhe = ego/lh }; &ts; farbe).
+            ## Synthetisches Kursiv durch leichte Scherung der Glyphen-Ecken um die Grundlinie (wie CUI)
+            wenn ist_kursiv ∧ ¬ist_code
+            {
+                basis_y | D32 = (top + ego/lh * 0,72) * s_f.
+                für v | v0..zeichner/liste/ecken/länge
+                {
+                    zeichner/liste/ecken[v]/x += 0,2 * (basis_y - zeichner/liste/ecken[v]/y).
+                }
+            }
+            wenn ist_strich
+            {
+                zeichner/RundRechteck({ /x = x; /y = top + ego/lh * 0,52; /breite = sg/breite; /höhe = 1,2 }; 0,0; farbe).
+            }
+            wenn sg/link >= 0
+            {
+                a | D32 = 0,45.
+                wenn sg/link == ego/schweb_link { a = 1,0. }
+                zeichner/RundRechteck({ /x = x; /y = top + ego/lh * 0,84; /breite = sg/breite; /höhe = 1,1 }; 0,0; MitAlpha(farbe; a)).
+            }
+        }
+    }
+}
+
+MdZeilenAnfang || (s | Text; i | N64) -> (ende | N64; nächste | N64)
+{
+    e | N64 = i.
+    solange e < s/länge ∧ s/daten[e] != 10 { e += 1. }
+    nz | N64 = e.
+    wenn nz < s/länge { nz += 1. }
+    wenn e > i ∧ s/daten[e - 1] == 13 { e -= 1. }
+    ergo e; nz.
+}
+
+MdÜberspringeLeer || (s | Text; a | N64; e | N64) -> N64
+{
+    i | N64 = a.
+    solange i < e ∧ MdIstLeer(s/daten[i]) { i += 1. }
+    ergo i.
+}
+
+MdIstTrennlinie || (s | Text; a | N64; e | N64) -> Bool
+{
+    i | N64 = MdÜberspringeLeer(s; a; e).
+    wenn i >= e { ergo unwahr. }
+    c | N8 = s/daten[i].
+    wenn c != 45 ∧ c != 42 ∧ c != 95 { ergo unwahr. }
+    cnt | N32 = 0.
+    solange i < e
+    {
+        wenn s/daten[i] == c { cnt += 1. }
+        sonst wenn ¬MdIstLeer(s/daten[i]) { ergo unwahr. }
+        i += 1.
+    }
+    ergo cnt >= 3.
+}
+
+MdIstTabellenTrenner || (s | Text; a | N64; e | N64) -> Bool
+{
+    hat_strich | Bool = unwahr.
+    für i | a..e
+    {
+        b | N8 = s/daten[i].
+        wenn b == 45 { hat_strich = wahr. }
+        sonst wenn b != 124 ∧ b != 58 ∧ b != 32 ∧ b != 9 { ergo unwahr. }
+    }
+    ergo hat_strich.
+}
+
+impl Wieland
+{
+    ## Baut einen umbrochenen Inline-Absatz als einzelnen gemalten Knoten + Link-Treffer
+    MdAbsatz || (*ego; basis | Kennung; seq | *N32; text | Text; breite | D32; größe | D32;
+                 rolle_normal | Schriftrolle; rolle_fett | Schriftrolle; lh_faktor | D32;
+                 fg | Farbe; strömend | Bool; erg | *MarkdownErgebnis)
+    {
+        in | MdInline = MdLeseInline(ego; text; strömend).
+        sk | *Schriftsatz = ego/Schriften().
+        mono_g | D32 = größe * 0,92.
+        lh | D32 = größe * lh_faktor.
+        pad | D32 = 4,0.
+        max_b | D32 = Größte(breite; 80,0).
+
+        ## Wort-Umbruch über gemischte Stile in der Einzelbild-Arena
+        max_seg | N64 = in/n_läufe * 4 + 32.
+        segs; * |= FeldAnfordern(MdSeg; max_seg; &ego/arena).
+        ns | N64 = 0.
+        cx | D32 = 0,0.
+        zeile | N32 = 0.
+
+        für r | 0..in/n_läufe
+        {
+            lf | MdLauf = in/läufe[r].
+            wenn lf/stil == MD_BRUCH
+            {
+                zeile += 1.
+                cx = 0,0.
+                weiter.
+            }
+            ist_code | Bool = (lf/stil : MD_CODE) % 2 == 1.
+            ist_fett | Bool = (lf/stil : MD_FETT) % 2 == 1.
+            ts | Textstil = { /rolle = rolle_normal; /größe = größe }.
+            wenn ist_code { ts = { /rolle = /Festbreite; /größe = mono_g }. }
+            sonst wenn ist_fett { ts/rolle = rolle_fett. }
+
+            ## Wortweise in Segmente aufteilen
+            j | N64 = 0.
+            tl | N64 = lf/text/länge.
+            solange j < tl
+            {
+                st | N64 = j.
+                wenn MdIstLeer(lf/text/daten[j])
+                {
+                    solange j < tl ∧ MdIstLeer(lf/text/daten[j]) { j += 1. }
+                }
+                sonst
+                {
+                    solange j < tl ∧ ¬MdIstLeer(lf/text/daten[j]) { j += 1. }
+                }
+                wort | Text = lf/text/Teiltext(st; j).
+                w; * |= sk/Maß(wort; &ts; ego/skalierung).
+                extra | D32 = 0,0.
+                anf_code | Bool = ist_code ∧ st == 0.
+                wenn anf_code { extra += pad. }
+                wenn ist_code ∧ j == tl { extra += pad. }
+                ges_w | D32 = w + extra.
+
+                wenn cx > 0,0 ∧ cx + ges_w > max_b ∧ ¬MdIstLeer(wort/daten[0])
+                {
+                    zeile += 1.
+                    cx = 0,0.
+                }
+                wenn cx == 0,0 ∧ MdIstLeer(wort/daten[0]) ∧ ¬ist_code { weiter. }
+                wenn ns < max_seg
+                {
+                    segs[ns] = {
+                        /text = wort; /x = cx; /breite = ges_w; /zeile = zeile;
+                        /stil = lf/stil; /link = lf/link; /code_anfang = anf_code
+                    }.
+                    ns += 1.
+                }
+                cx += ges_w.
+            }
+        }
+        zeilen_n | N32 = zeile + 1.
+        höhe | D32 = D32(zeilen_n) * lh.
+
+        *seq += 1.
+        aid | Kennung = KennungNr(basis; N64(*seq) + 10000).
+        i | Interaktion = ego/Interagiere(aid).
+        schweb_link | G32 = -1.
+        weiche ego/Vorbild(aid)
+        {
+            /Etwas(ar) =>
+            {
+                wenn i/schwebt ∨ i/geklickt
+                {
+                    lx | D32 = ego/MausX() - ar/x.
+                    ly | D32 = ego/MausY() - ar/y.
+                    für k | 0..ns
+                    {
+                        sg | MdSeg = segs[k].
+                        wenn sg/link < 0 { weiter. }
+                        sy | D32 = D32(sg/zeile) * lh.
+                        wenn lx >= sg/x ∧ lx <= sg/x + sg/breite ∧ ly >= sy ∧ ly <= sy + lh
+                        {
+                            schweb_link = sg/link.
+                            ego/SetzeZeiger(/Hand).
+                            wenn i/geklickt ∧ N64(sg/link) < in/n_links
+                            {
+                                erg/geklickter_link = /Etwas(in/links[N64(sg/link)]).
+                            }
+                            raus.
+                        }
+                    }
+                }
+            }
+            /Nichts => {}
+        }
+
+        maler_daten | *MdAbsatzInhalt = Bilddaten(ego; MdAbsatzInhalt; {
+            /satz = sk; /segmente = segs; /n_seg = ns; /zeilen = zeilen_n;
+            /rolle_normal = rolle_normal; /rolle_fett = rolle_fett;
+            /größe = größe; /mono_größe = mono_g; /lh = lh; /code_pad = pad;
+            /skalierung = ego/skalierung; /fg = fg; /link_farbe = ego/Farbe(/Akzent);
+            /code_bg = MitAlpha(ego/Farbe(/Vordergrund); 0,08); /schweb_link = schweb_link
+        }).
+        maler | *dyn Maler = maler_daten.
+        ego/Blatt({
+            /breite = /Füllen; /höhe = /Punkt(höhe); /kennung = aid;
+            /interaktiv = in/n_links > 0; /maler = /Etwas(maler)
+        }).
+    }
+
+    ##* Rendert eine CommonMark-/GFM-Untermenge direkt als native Wieland-Knoten (Überschriften, Absätze,
+    ##* Inline-Stile, anklickbare Links, Codeblöcke, Zitate, Listen, Aufgabenlisten, Trennlinien und Tabellen).
+    MarkdownAnsicht || (*ego; beschriftung | Text; markdown | Text; stil | MarkdownStil = {}) -> MarkdownErgebnis
+    {
+        id | Kennung = ego/Kennung(beschriftung).
+        erg | MarkdownErgebnis = {}.
+        größe | D32 = stil/schriftgröße.
+        wenn größe <= 0,0 { größe = 13,0. }
+        abstand | D32 = 10,0.
+        lh_f | D32 = 1,55.
+        wenn stil/kompakt { abstand = 6,0. lh_f = 1,45. }
+
+        breite | D32 = 540,0.
+        weiche ego/Vorbild(id)
+        {
+            /Etwas(r) => { wenn r/breite > 40,0 { breite = r/breite. } }
+            /Nichts => {}
+        }
+
+        s | Text = ego/KopiereText(markdown).
+        seq | N32 = 0.
+        code_nr | N32 = 0.
+
+        außen | Kastenstil = { /art = /Spalte; /breite = stil/breite; /abstand = abstand; /kennung = id }.
+        wenn MaßArt(außen/breite) == 0 { außen/breite = /Füllen. }
+
+        mit ego/Kasten(außen)
+        {
+            i | N64 = 0.
+            n | N64 = s/länge.
+            solange i < n
+            {
+                e; nz |= MdZeilenAnfang(s; i).
+                a | N64 = MdÜberspringeLeer(s; i; e).
+                wenn a >= e { i = nz. weiter. }
+
+                b | N8 = s/daten[a].
+
+                ## 1. Umzäunter Codeblock ``` oder ~~~
+                wenn (b == 96 ∨ b == 126) ∧ a + 2 < e ∧ s/daten[a + 1] == b ∧ s/daten[a + 2] == b
+                {
+                    zaun | N8 = b.
+                    lang_a | N64 = MdÜberspringeLeer(s; a + 3; e).
+                    lang_e | N64 = e.
+                    solange lang_e > lang_a ∧ MdIstLeer(s/daten[lang_e - 1]) { lang_e -= 1. }
+                    sprache | Text = s/Teiltext(lang_a; lang_e).
+                    code_von | N64 = nz.
+                    code_bis | N64 = n.
+                    j | N64 = nz.
+                    solange j < n
+                    {
+                        je; jn |= MdZeilenAnfang(s; j).
+                        ja | N64 = MdÜberspringeLeer(s; j; je).
+                        wenn ja + 2 < je ∧ s/daten[ja] == zaun ∧ s/daten[ja + 1] == zaun ∧ s/daten[ja + 2] == zaun
+                        {
+                            code_bis = j.
+                            nz = jn.
+                            raus.
+                        }
+                        j = jn.
+                    }
+                    wenn code_bis == n { nz = n. }
+                    code_nr += 1.
+                    ego/Codeblock(TextFormat(ego; »md_code_{}_{}«; id; code_nr); s/Teiltext(code_von; code_bis); {
+                        /sprache = sprache; /schriftgröße = größe * 0,92
+                    }).
+                    i = nz. weiter.
+                }
+
+                ## 2. Überschrift `#` .. `######`
+                wenn b == 35
+                {
+                    stufe | N32 = 0.
+                    k | N64 = a.
+                    solange k < e ∧ s/daten[k] == 35 ∧ stufe < 6 { k += 1. stufe += 1. }
+                    wenn k < e ∧ MdIstLeer(s/daten[k])
+                    {
+                        ta | N64 = MdÜberspringeLeer(s; k; e).
+                        hg | D32 = größe * 1,1.
+                        wenn stufe == 1 { hg = größe * 1,85. }
+                        sonst wenn stufe == 2 { hg = größe * 1,45. }
+                        sonst wenn stufe == 3 { hg = größe * 1,22. }
+                        ego/MdAbsatz(id; &seq; s/Teiltext(ta; e); breite; hg; /Anzeige; /Anzeige; 1,3;
+                                     ego/Farbe(/Vordergrund); stil/strömend; &erg).
+                        wenn stufe <= 2
+                        {
+                            ego/Blatt({ /breite = /Füllen; /höhe = /Punkt(1,0); /dekor = { /füllung = ego/Farbe(/RahmenLeise) } }).
+                        }
+                        i = nz. weiter.
+                    }
+                }
+
+                ## 3. Horizontale Trennlinie
+                wenn MdIstTrennlinie(s; a; e)
+                {
+                    ego/Trennlinie().
+                    i = nz. weiter.
+                }
+
+                ## 4. Zitat `> ...`
+                wenn b == 62
+                {
+                    zitat | Textwirt = Textwirt/Neu(&ego/arena).
+                    j | N64 = i.
+                    solange j < n
+                    {
+                        je; jn |= MdZeilenAnfang(s; j).
+                        ja | N64 = MdÜberspringeLeer(s; j; je).
+                        wenn ja >= je ∨ s/daten[ja] != 62 { raus. }
+                        ja += 1.
+                        wenn ja < je ∧ s/daten[ja] == 32 { ja += 1. }
+                        wenn zitat/länge > 0 { zitat/AnhängenText(»\n«). }
+                        zitat/AnhängenText(s/Teiltext(ja; je)).
+                        j = jn.
+                    }
+                    mit ego/Kasten({
+                        /art = /Zeile; /breite = /Füllen; /abstand = 10,0
+                    })
+                    {
+                        ego/Blatt({
+                            /breite = /Punkt(3,0); /höhe = /Füllen;
+                            /dekor = { /füllung = ego/Farbe(/RahmenStark); /radius = 1,5 }
+                        }).
+                        mit ego/Spalte({ /breite = /Füllen; /abstand = 4,0 })
+                        {
+                            ego/MdAbsatz(id; &seq; zitat/AlsText(); breite - 16,0; größe; /Fließtext; /Mittel; lh_f;
+                                         ego/Farbe(/TextSekundär); stil/strömend; &erg).
+                        }
+                    }
+                    i = j. weiter.
+                }
+
+                ## 5. GFM-Tabelle (`| A | B |` gefolgt von `|---|---|`)
+                wenn b == 124 ∧ nz < n
+                {
+                    ne; nnz |= MdZeilenAnfang(s; nz).
+                    na_l | N64 = MdÜberspringeLeer(s; nz; ne).
+                    wenn na_l < ne ∧ MdIstTabellenTrenner(s; na_l; ne)
+                    {
+                        mit ego/Kasten({
+                            /art = /Spalte; /breite = /Füllen; /beschneiden = wahr;
+                            /dekor = { /füllung = ego/Farbe(/Fläche); /rand_farbe = ego/Farbe(/Rahmen); /rand_breite = 1,0; /radius = 8,0 }
+                        })
+                        {
+                            ## Kopfzeile + Datenzeilen
+                            zeile_j | N64 = i.
+                            ist_kopf | Bool = wahr.
+                            solange zeile_j < n
+                            {
+                                je; jn |= MdZeilenAnfang(s; zeile_j).
+                                ja | N64 = MdÜberspringeLeer(s; zeile_j; je).
+                                wenn ja >= je ∨ s/daten[ja] != 124 { raus. }
+                                wenn ¬ist_kopf ∧ zeile_j == nz { zeile_j = jn. weiter. }
+                                bg | Farbe = {}.
+                                wenn ist_kopf { bg = CodeFläche(ego). }
+                                mit ego/Kasten({
+                                    /art = /Zeile; /breite = /Füllen; /innen = { /anfang = 10,0; /ende = 10,0; /oben = 6,0; /unten = 6,0 };
+                                    /abstand = 8,0; /dekor = { /füllung = bg }
+                                })
+                                {
+                                    p | N64 = ja + 1.
+                                    solange p < je
+                                    {
+                                        q | N64 = p.
+                                        solange q < je ∧ s/daten[q] != 124 { q += 1. }
+                                        wenn q == je ∧ MdÜberspringeLeer(s; p; q) >= q { raus. }
+                                        za | N64 = MdÜberspringeLeer(s; p; q).
+                                        ze | N64 = q.
+                                        solange ze > za ∧ MdIstLeer(s/daten[ze - 1]) { ze -= 1. }
+                                        rolle | Schriftrolle = /Fließtext.
+                                        wenn ist_kopf { rolle = /Mittel. }
+                                        ego/Textblatt(s/Teiltext(za; ze); { /rolle = rolle; /größe = größe * 0,95; /umbruch = wahr };
+                                                      ego/Farbe(/Vordergrund); { /breite = /Anteil(1,0) }).
+                                        p = q + 1.
+                                    }
+                                }
+                                wenn ist_kopf
+                                {
+                                    ego/Blatt({ /breite = /Füllen; /höhe = /Punkt(1,0); /dekor = { /füllung = ego/Farbe(/Rahmen) } }).
+                                    ist_kopf = unwahr.
+                                    zeile_j = nnz.
+                                }
+                                sonst
+                                {
+                                    zeile_j = jn.
+                                }
+                            }
+                            i = zeile_j.
+                        }
+                        weiter.
+                    }
+                }
+
+                ## 6. Aufzählungsliste (`- `, `* `, `+ `) oder Aufgabenliste (`- [x] `) oder nummerierte Liste (`1. `)
+                ist_aufz | Bool = (b == 45 ∨ b == 42 ∨ b == 43) ∧ a + 1 < e ∧ MdIstLeer(s/daten[a + 1]).
+                num_ende | N64 = a.
+                solange num_ende < e ∧ s/daten[num_ende] >= 48 ∧ s/daten[num_ende] <= 57 { num_ende += 1. }
+                ist_num | Bool = num_ende > a ∧ num_ende + 1 < e ∧ (s/daten[num_ende] == 46 ∨ s/daten[num_ende] == 41) ∧ MdIstLeer(s/daten[num_ende + 1]).
+                wenn ist_aufz ∨ ist_num
+                {
+                    mit ego/Spalte({ /breite = /Füllen; /abstand = 4,0 })
+                    {
+                        j | N64 = i.
+                        solange j < n
+                        {
+                            je; jn |= MdZeilenAnfang(s; j).
+                            ja | N64 = MdÜberspringeLeer(s; j; je).
+                            wenn ja >= je { raus. }
+                            einzug | D32 = D32(ja - j) * 6,0.
+                            jb | N8 = s/daten[ja].
+                            aufz_hier | Bool = (jb == 45 ∨ jb == 42 ∨ jb == 43) ∧ ja + 1 < je ∧ MdIstLeer(s/daten[ja + 1]).
+                            ne_hier | N64 = ja.
+                            solange ne_hier < je ∧ s/daten[ne_hier] >= 48 ∧ s/daten[ne_hier] <= 57 { ne_hier += 1. }
+                            num_hier | Bool = ne_hier > ja ∧ ne_hier + 1 < je ∧ (s/daten[ne_hier] == 46 ∨ s/daten[ne_hier] == 41) ∧ MdIstLeer(s/daten[ne_hier + 1]).
+                            wenn ¬aufz_hier ∧ ¬num_hier { raus. }
+
+                            inh_a | N64 = ja + 2.
+                            wenn num_hier { inh_a = ne_hier + 2. }
+                            aufgabe | G32 = -1.   ## 0 offen, 1 erledigt
+                            wenn aufz_hier ∧ inh_a + 3 <= je ∧ s/daten[inh_a] == 91 ∧ s/daten[inh_a + 2] == 93
+                            {
+                                c | N8 = s/daten[inh_a + 1].
+                                wenn c == 32 { aufgabe = 0. inh_a = MdÜberspringeLeer(s; inh_a + 3; je). }
+                                sonst wenn c == 120 ∨ c == 88 { aufgabe = 1. inh_a = MdÜberspringeLeer(s; inh_a + 3; je). }
+                            }
+
+                            mit ego/Zeile({ /breite = /Füllen; /quer = /Anfang; /abstand = 6,0; /innen = { /anfang = einzug } })
+                            {
+                                wenn aufgabe >= 0
+                                {
+                                    sym | SymbolArt = /Quadrat.
+                                    sf | Farbe = ego/Farbe(/TextGedämpft).
+                                    wenn aufgabe == 1 { sym = /KastenHaken. sf = ego/Farbe(/Erfolg). }
+                                    ego/Symbolblatt(sym; 14,0; sf).
+                                }
+                                sonst wenn num_hier
+                                {
+                                    ego/Textblatt(s/Teiltext(ja; ne_hier + 1); { /größe = größe }; ego/Farbe(/TextGedämpft)).
+                                }
+                                sonst
+                                {
+                                    ego/Textblatt(»•«; { /größe = größe }; ego/Farbe(/TextGedämpft)).
+                                }
+                                ego/MdAbsatz(id; &seq; s/Teiltext(inh_a; je); breite - einzug - 24,0; größe;
+                                             /Fließtext; /Mittel; lh_f; ego/Farbe(/Vordergrund); stil/strömend; &erg).
+                            }
+                            j = jn.
+                        }
+                        i = j.
+                    }
+                    weiter.
+                }
+
+                ## 7. Absatz: aufeinanderfolgende Textzeilen zusammenfassen
+                abs | Textwirt = Textwirt/Neu(&ego/arena).
+                j | N64 = i.
+                solange j < n
+                {
+                    je; jn |= MdZeilenAnfang(s; j).
+                    ja | N64 = MdÜberspringeLeer(s; j; je).
+                    wenn ja >= je { raus. }
+                    wenn j > i
+                    {
+                        jb | N8 = s/daten[ja].
+                        wenn jb == 35 ∨ jb == 62 ∨ jb == 96 ∨ jb == 126 ∨ jb == 124 ∨ MdIstTrennlinie(s; ja; je) { raus. }
+                        wenn (jb == 45 ∨ jb == 42 ∨ jb == 43) ∧ ja + 1 < je ∧ MdIstLeer(s/daten[ja + 1]) { raus. }
+                    }
+                    wenn abs/länge > 0 { abs/AnhängenText(» «). }
+                    abs/AnhängenText(s/Teiltext(ja; je)).
+                    j = jn.
+                }
+                ego/MdAbsatz(id; &seq; abs/AlsText(); breite; größe; /Fließtext; /Mittel; lh_f;
+                             ego/Farbe(/Vordergrund); stil/strömend; &erg).
+                i = j.
+            }
+        }
+        ergo erg.
+    }
+}

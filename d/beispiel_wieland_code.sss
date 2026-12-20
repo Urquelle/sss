@@ -1,0 +1,260 @@
+## Beispielprogramm: std/wieland — Code- und Text-Werkzeuge (Ausbaustufe 6)
+## Aufruf: e/sss d/beispiel_wieland_code.sss
+## Nativ:  e/sss --backend x64 -o e/beispiel_wieland_code.exe d/beispiel_wieland_code.sss
+##
+## Fünf Ansichten zeigen alle acht Komponenten der Ausbaustufe 6:
+##   Editor       Code-Editor (Syntaxhervorhebung, Einrückung, Strg+F Suche, Strg+G Gehe zu Zeile, Klammern) und Codeblock
+##   Diff         Diff-Ansicht (Myers O(ND), Wort-Diff, Nebeneinander/Untereinander, Faltabschnitte)
+##   Dokumente    Markdown-Ansicht (mit Live-Vorschau aus dem Editor und anklickbaren Links) und JSON-Ansicht
+##   Konsole      Terminal-Ansicht (ANSI-Farben, Befehle »hilfe«/»farbe«/»leeren«) und Log-Konsole
+##   Hex          Hex-Ansicht mit farbigen Bereichen, Kurzinfo, Auswahl und direkter Nibble-Bearbeitung
+## Fenster gibt es unter Windows und unter Linux mit X11.
+
+#lade "std/wieland.sss"
+
+CodeWerkstatt || schablone
+{
+    seite | G32.
+    diff_modus | G32.
+    quelltext | Textwirt.
+    md_text | Textwirt.
+    letzter_link | Textwirt.
+    term | TerminalPuffer.
+    log | ProtokollPuffer.
+    log_zeit | D64.
+    hex_daten | [96]N8.
+    hex_wahl | HexAuswahl.
+}
+
+impl CodeWerkstatt
+{
+    Neu || () -> CodeWerkstatt
+    {
+        w | CodeWerkstatt = {}.
+        w/quelltext = Textwirt/Neu().
+        w/quelltext/AnhängenText(»#lade "std/ea.sss"\n\n## Beispielroutine in SSS\nQuadrat || (x | G32) -> G32\n{\n    wenn x < 0 { ergo 0. }\n    ergo x * x.\n}\n\nAusführen || () -> G32\n{\n    erg | G32 = Quadrat(12).\n    #ausgabe erg.\n    ergo 0.\n}\n«).
+        w/md_text = Textwirt/Neu().
+        w/md_text/AnhängenText(»# Wieland Markdown\n\nUnterstützt **fett**, *kursiv*, ~~durchgestrichen~~, `Inline-Code` und [Links](https://sss.dev).\n\n> Zitate heben Hinweise mit einer linken Leiste hervor.\n\n- [x] Codeblock & Code-Editor\n- [x] Diff-Ansicht & Markdown\n- [x] JSON, Terminal, Log & Hex\n\n| Baustein | Datei |\n|---|---|\n| Codeblock & JSON | `code.sss` |\n| Code-Editor | `codeeditor.sss` |\n| Diff & Markdown | `diff.sss` |\n| Terminal, Log, Hex | `konsole.sss` |\n\n```sss\nui/MarkdownAnsicht("doku"; text).\n```\n«).
+        w/letzter_link = Textwirt/Neu().
+
+        w/term = TerminalPuffer/Neu(16384; 256).
+        w/term/SchreibeSgr(»1;36«).
+        w/term/Schreibe(»Wieland-Terminal«).
+        w/term/SchreibeSgr(»0«).
+        w/term/SchreibeZeile(» — Befehle: hilfe, farbe, fortschritt, leeren«).
+        w/term/SchreibeSgr(»32«).
+        w/term/Schreibe(»Bereit.«).
+        w/term/SchreibeSgr(»0«).
+        w/term/Schreibe(»\n«).
+
+        w/log = ProtokollPuffer/Neu(16384; 512).
+        w/log/Anhängen(/Spur; »Starte Werkbank-Sitzung«; 0,120).
+        w/log/Anhängen(/Debug; »Schriftsatz geladen (6 Schriften)«; 0,245).
+        w/log/Anhängen(/Info; »Wieland Ausbaustufe 6 bereit«; 0,510).
+        w/log/Anhängen(/Warnung; »Zwischenspeicher zu 82 % belegt«; 1,030).
+        w/log/Anhängen(/Fehler; »Verbindung zu Dienst B unterbrochen — erneuter Versuch«; 1,890).
+        w/log_zeit = 2,5.
+
+        ## Beispiel-Binärdaten: Kopf + Text + Werte
+        kopf | Text = »SSSBIN01« .
+        für i | 0..kopf/länge { w/hex_daten[i] = kopf/daten[i]. }
+        w/hex_daten[8] = 0. w/hex_daten[9] = 46. w/hex_daten[10] = 0. w/hex_daten[11] = 0.
+        nutz | Text = »Hallo aus der Hex-Ansicht!« .
+        für i | 0..nutz/länge { w/hex_daten[16 + i] = nutz/daten[i]. }
+        für i | 48..96 { w/hex_daten[N64(i)] = N8((i * 13) % 256). }
+        ergo w.
+    }
+
+    Freigeben || (*ego)
+    {
+        ego/quelltext/Freigeben().
+        ego/md_text/Freigeben().
+        ego/letzter_link/Freigeben().
+        ego/term/Freigeben().
+        ego/log/Freigeben().
+    }
+}
+
+EditorSeite || (ui | *Wieland; w | *CodeWerkstatt)
+{
+    mit ui/Zeile({ /breite = /Füllen; /höhe = /Füllen; /abstand = 12,0; /quer = /Dehnen })
+    {
+        mit ui/Spalte({ /breite = /Anteil(1,2); /höhe = /Füllen; /abstand = 6,0 })
+        {
+            ui/Überschrift(»Code-Editor (SSS)«; 4).
+            erg | CodeeditorErgebnis = ui/Codeeditor(»haupt_editor«; &w/quelltext; {
+                /sprache = »sss«; /höhe = /Füllen
+            }).
+            ui/Nebentext(TextFormat(ui; »Zeile {}, Spalte {} — {} Zeilen ({} Bytes gewählt)  |  Strg+F Suche, Strg+G Zeile, Tab Einzug«;
+                                    erg/zeile; erg/spalte; erg/zeilen; erg/auswahl_länge)).
+        }
+        mit ui/Spalte({ /breite = /Anteil(1,0); /höhe = /Füllen; /abstand = 6,0 })
+        {
+            ui/Überschrift(»Codeblock-Vorschau«; 4).
+            ui/Codeblock(»code_vorschau«; w/quelltext/AlsText(); {
+                /sprache = »sss«; /titel = »quadrat.sss«; /zeilennummern = wahr;
+                /hervorheben_von = 6; /hervorheben_bis = 7; /max_höhe = 420,0
+            }).
+        }
+    }
+}
+
+DiffSeite || (ui | *Wieland; w | *CodeWerkstatt)
+{
+    alt | Text = »#lade "std/ea.sss"\n\n## Alte Berechnung\nRechne || (a | G32; b | G32) -> G32\n{\n    summe | G32 = a + b.\n    ergo summe.\n}\n\nAusführen || () -> G32\n{\n    #ausgabe Rechne(2; 3).\n    ergo 0.\n}\n«.
+    neu | Text = »#lade "std/ea.sss"\n\n## Neue Berechnung mit Schutz\nRechne || (a | G32; b | G32) -> G32\n{\n    wenn a < 0 { a = 0. }\n    summe | G32 = a + b * 2.\n    ergo summe.\n}\n\nAusführen || () -> G32\n{\n    AusgabeZeile("Ergebnis: {}"; Rechne(2; 3)).\n    ergo 0.\n}\n«.
+    modi | [2]Text = { »Nebeneinander«; »Untereinander« }.
+    ui/Segmentauswahl(»DiffModus##dm«; modi; &w/diff_modus).
+    modus | DiffModus = /Nebeneinander.
+    wenn w/diff_modus == 1 { modus = /Untereinander. }
+    erg | DiffErgebnis = ui/DiffAnsicht(»haupt_diff«; alt; neu; {
+        /modus = modus; /sprache = »sss«; /titel_alt = »v1/rechne.sss«; /titel_neu = »v2/rechne.sss«;
+        /höhe = /Füllen
+    }).
+    ui/Nebentext(TextFormat(ui; »{} Blöcke: +{} hinzugefügt, -{} entfernt (aktueller Block: {})«;
+                            erg/blöcke; erg/hinzugefügt; erg/entfernt; erg/aktueller_block + 1)).
+}
+
+DokumenteSeite || (ui | *Wieland; w | *CodeWerkstatt)
+{
+    json | Text = »{\n  "projekt": "Wieland",\n  "stufe": 6,\n  "aktiv": true,\n  "komponenten": [\n    { "name": "Codeblock", "datei": "code.sss" },\n    { "name": "Codeeditor", "datei": "codeeditor.sss" },\n    { "name": "DiffAnsicht", "datei": "diff.sss" },\n    { "name": "HexAnsicht", "datei": "konsole.sss" }\n  ]\n}«.
+    mit ui/Zeile({ /breite = /Füllen; /höhe = /Füllen; /abstand = 12,0; /quer = /Dehnen })
+    {
+        mit ui/Blätterbereich(ui/Kennung(»md_scroll«); { /breite = /Anteil(1,2); /höhe = /Füllen })
+        {
+            md_erg | MarkdownErgebnis = ui/MarkdownAnsicht(»md_vorschau«; w/md_text/AlsText()).
+            weiche md_erg/geklickter_link
+            {
+                /Etwas(url) =>
+                {
+                    w/letzter_link/Leeren().
+                    w/letzter_link/AnhängenText(url).
+                }
+                /Nichts => {}
+            }
+            wenn w/letzter_link/länge > 0
+            {
+                ui/Nebentext(TextFormat(ui; »Geklickter Link: {}«; w/letzter_link/AlsText())).
+            }
+        }
+        mit ui/Spalte({ /breite = /Anteil(1,0); /höhe = /Füllen; /abstand = 6,0 })
+        {
+            ui/Überschrift(»JSON-Ansicht«; 4).
+            jerg | JsonAnsichtErgebnis = ui/JsonAnsicht(»json_baum«; json; { /max_höhe = 420,0; /erweitert_tiefe = 3 }).
+            wenn jerg/gewählt
+            {
+                ui/Nebentext(TextFormat(ui; »Pfad: {}  |  Wert: {}«; jerg/pfad; jerg/wert)).
+            }
+            sonst { ui/Nebentext(»Klicke auf einen Eintrag, um Pfad und Wert anzuzeigen.«). }
+        }
+    }
+}
+
+KonsoleSeite || (ui | *Wieland; w | *CodeWerkstatt)
+{
+    mit ui/Zeile({ /breite = /Füllen; /höhe = /Füllen; /abstand = 12,0; /quer = /Dehnen })
+    {
+        mit ui/Spalte({ /breite = /Anteil(1,0); /höhe = /Füllen; /abstand = 6,0 })
+        {
+            ui/Überschrift(»Terminal«; 4).
+            terg | TerminalErgebnis = ui/TerminalAnsicht(»haupt_term«; &w/term; { /höhe = /Füllen }).
+            weiche terg/befehl
+            {
+                /Etwas(bef) =>
+                {
+                    wenn bef == »hilfe«
+                    {
+                        w/term/SchreibeZeile(»Verfügbare Befehle: hilfe, farbe, fortschritt, leeren«).
+                    }
+                    sonst wenn bef == »farbe«
+                    {
+                        w/term/SchreibeSgr(»31«). w/term/Schreibe(»Rot «).
+                        w/term/SchreibeSgr(»32«). w/term/Schreibe(»Grün «).
+                        w/term/SchreibeSgr(»34«). w/term/Schreibe(»Blau «).
+                        w/term/SchreibeSgr(»38;2;255;165;0«). w/term/Schreibe(»RGB-Orange«).
+                        w/term/SchreibeSgr(»0«). w/term/Schreibe(»\n«).
+                    }
+                    sonst wenn bef == »fortschritt«
+                    {
+                        w/term/SchreibeSgr(»32«). w/term/Schreibe(»████████████░░░░«).
+                        w/term/SchreibeSgr(»0«). w/term/SchreibeZeile(» 75 %«).
+                    }
+                    sonst wenn bef == »leeren« { w/term/Leeren(). }
+                    sonst { w/term/SchreibeZeile(TextFormat(ui; »Unbekannter Befehl: {}«; bef)). }
+                }
+                /Nichts => {}
+            }
+        }
+        mit ui/Spalte({ /breite = /Anteil(1,2); /höhe = /Füllen; /abstand = 6,0 })
+        {
+            mit ui/Zeile({ /breite = /Füllen; /quer = /Mitte; /abstand = 8,0 })
+            {
+                ui/Überschrift(»Log-Konsole«; 4).
+                ui/Dehner().
+                wenn ui/Knopf(»+ Info«; { /größe = /Klein })
+                {
+                    w/log/Anhängen(/Info; »Neues Ereignis verarbeitet«; w/log_zeit).
+                    w/log_zeit += 0,42.
+                }
+                wenn ui/Knopf(»+ Fehler«; { /größe = /Klein; /art = /Gefahr })
+                {
+                    w/log/Anhängen(/Fehler; »Zeitüberschreitung bei Anfrage«; w/log_zeit).
+                    w/log_zeit += 0,42.
+                }
+            }
+            ui/ProtokollKonsole(»haupt_log«; &w/log; { /zeitstempel = wahr; /höhe = /Füllen }).
+        }
+    }
+}
+
+HexSeite || (ui | *Wieland; w | *CodeWerkstatt)
+{
+    bereiche | [3]HexBereich = {
+        { /versatz = 0; /länge = 8; /farbe = /Reihe1; /beschriftung = »Magischer Kopf« };
+        { /versatz = 8; /länge = 4; /farbe = /Warnung; /beschriftung = »Versionsfeld« };
+        { /versatz = 16; /länge = 26; /farbe = /Erfolg; /beschriftung = »UTF-8-Nutzdaten« }
+    }.
+    mit ui/Zeile({ /breite = /Füllen; /abstand = 8,0; /quer = /Mitte })
+    {
+        ui/Überschrift(»Hex-Ansicht (bearbeitbar)«; 4).
+        ui/Dehner().
+        wenn ui/Knopf(»Zum Kopf«; { /größe = /Klein }) { ui/HexGeheZu(»haupt_hex«; 0). }
+        wenn ui/Knopf(»Zu Nutzdaten«; { /größe = /Klein }) { ui/HexGeheZu(»haupt_hex«; 16). }
+    }
+    herg | HexErgebnis = ui/HexAnsicht(»haupt_hex«; w/hex_daten; /Etwas(&w/hex_wahl); {
+        /basis_adresse = 4096; /bereiche = bereiche; /bearbeitbar = wahr; /höhe = /Füllen
+    }).
+    ui/Nebentext(TextFormat(ui; »Cursor: {}  |  Auswahl: {} Bytes  |  Tipp: Hex-Ziffern 0-9 / A-F überschreiben direkt, Strg+C kopiert Hex«;
+                            herg/auswahl/cursor; herg/auswahl/länge)).
+}
+
+Ausführen || () -> G32
+{
+    app; f |= WielandAnwendung/Neu({ /titel = »Wieland: Code- und Text-Werkzeuge«; /breite = 1120; /höhe = 720 }).
+    wenn f/IstNio()
+    {
+        #ausgabe »Kein Fenster auf diesem Ziel.«
+        ergo 0.
+    }
+    final app/Freigeben().
+    ui | *Wieland = app/Ui().
+
+    w | CodeWerkstatt = CodeWerkstatt/Neu().
+    final w/Freigeben().
+    seiten | [5]Text = { »Editor«; »Diff«; »Dokumente«; »Konsole«; »Hex« }.
+
+    solange app/NächstesEinzelbild()
+    {
+        mit ui/Spalte({ /breite = /Füllen; /höhe = /Füllen; /innenabstand = 16,0; /abstand = 12,0 })
+        {
+            ui/Überschrift(»Code- und Text-Werkzeuge (Ausbaustufe 6)«; 2).
+            ui/Register(»werkstatt_tabs«; seiten; &w/seite).
+            wenn w/seite == 0 { EditorSeite(ui; &w). }
+            sonst wenn w/seite == 1 { DiffSeite(ui; &w). }
+            sonst wenn w/seite == 2 { DokumenteSeite(ui; &w). }
+            sonst wenn w/seite == 3 { KonsoleSeite(ui; &w). }
+            sonst { HexSeite(ui; &w). }
+        }
+    }
+    ergo 0.
+}

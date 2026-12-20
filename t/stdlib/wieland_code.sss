@@ -1,0 +1,281 @@
+## Prüfprogramm (t/stdlib_prüfungen.c): std/wieland, Ausbaustufe 6 — Codeblock, JSON-Ansicht, Code-Editor (sss-nlc.13)
+## Prüft Syntax-Tokenizer, Codeblock (Kopieren), JsonAnsicht (Baum, Falten, Pfad, Wert, Fehler)
+## und Codeeditor (Tippen, Auto-Einzug, Tab/Umschalt+Tab, Rückgängig/Wiederholen, Suche, GeheZu, Schreibschutz).
+
+#lade "std/wieland.sss"
+#lade "std/grafik/software.sss"
+
+TokenizerPrüfen || ()
+{
+    toks | [64]SyntaxToken = {}.
+    in_b | Bool = unwahr.
+
+    ## SSS: Direktive, Schlüsselwort, Typ, Konstante, Zahl mit Komma, Guillemets, Kommentar
+    z1 | Text = »#lade "x" wenn x | G32 = 3,14 ∧ wahr ## hinweis«.
+    n1 | N64 = SyntaxZerlegen(/Sss; z1; &in_b; toks).
+    annahme(n1 >= 8).
+    annahme(toks[0]/art == /Präprozessor).
+    hat_kw | Bool = unwahr.
+    hat_typ | Bool = unwahr.
+    hat_zahl | Bool = unwahr.
+    hat_ko | Bool = unwahr.
+    hat_kom | Bool = unwahr.
+    für i | 0..n1
+    {
+        wenn toks[i]/art == /Schlüsselwort { hat_kw = wahr. }
+        wenn toks[i]/art == /Typ { hat_typ = wahr. }
+        wenn toks[i]/art == /Zahl { hat_zahl = wahr. }
+        wenn toks[i]/art == /Konstante { hat_ko = wahr. }
+        wenn toks[i]/art == /Kommentar { hat_kom = wahr. }
+    }
+    annahme(hat_kw ∧ hat_typ ∧ hat_zahl ∧ hat_ko ∧ hat_kom).
+
+    ## C: mehrzeiliger Blockkommentar über Zeilengrenze
+    in_b = unwahr.
+    n2 | N64 = SyntaxZerlegen(/C; »int /* offen«; &in_b; toks).
+    annahme(in_b).
+    annahme(n2 >= 2 ∧ toks[0]/art == /Typ).
+    n3 | N64 = SyntaxZerlegen(/C; »ende */ return 0;«; &in_b; toks).
+    annahme(¬in_b).
+    annahme(n3 >= 3 ∧ toks[0]/art == /Kommentar).
+
+    ## JSON: Schlüssel als /Routine, Wert als /Zeichenkette
+    in_b = unwahr.
+    n4 | N64 = SyntaxZerlegen(/Json; »"name": "Ada"«; &in_b; toks).
+    annahme(n4 >= 3).
+    annahme(toks[0]/art == /Routine).
+    annahme(toks[n4 - 1]/art == /Zeichenkette).
+
+    ## SQL: Groß-/Kleinschreibung egal
+    in_b = unwahr.
+    n5 | N64 = SyntaxZerlegen(/Sql; »SELECT id FROM nutzer«; &in_b; toks).
+    annahme(n5 >= 4 ∧ toks[0]/art == /Schlüsselwort).
+}
+
+CodeblockPrüfen || (ui | *Wieland)
+{
+    code | Text = »Ausführen || () -> G32\n{\n    ergo 0.\n}«.
+    kopiert | Bool = unwahr.
+    für 0..2
+    {
+        mit ui/Einzelbild(420,0; 240,0; 1,0; 0,016)
+        {
+            kopiert = ui/Codeblock(»cb«; code; {
+                /sprache = »sss«; /titel = »haupt.sss«; /zeilennummern = wahr;
+                /hervorheben_von = 3; /hervorheben_bis = 3
+            }).
+        }
+    }
+    annahme(¬kopiert).
+
+    ## Auf den Kopierknopf klicken
+    kid | Kennung = ui/KennungAus(ui/Kennung(»cb«); »kopieren«).
+    weiche ui/Vorbild(kid)
+    {
+        /Etwas(r) =>
+        {
+            ui/MausBewegt(r/x + 4,0; r/y + 4,0).
+            ui/MausTaste(/Links; wahr; r/x + 4,0; r/y + 4,0).
+            ui/MausTaste(/Links; unwahr; r/x + 4,0; r/y + 4,0).
+        }
+        /Nichts => { annahme(unwahr). }
+    }
+    mit ui/Einzelbild(420,0; 240,0; 1,0; 0,016)
+    {
+        kopiert = ui/Codeblock(»cb«; code; { /sprache = »sss«; /titel = »haupt.sss«; /zeilennummern = wahr }).
+    }
+    annahme(kopiert).
+    zw |= ui/ZwischenablageAus().
+    annahme(zw == code).
+}
+
+JsonPrüfen || (ui | *Wieland)
+{
+    json | Text = »{"name":"Ada\\u0021","items":[{"id":1},{"id":2}]}«.
+    erg | JsonAnsichtErgebnis = {}.
+    für 0..2
+    {
+        mit ui/Einzelbild(420,0; 260,0; 1,0; 0,016)
+        {
+            erg = ui/JsonAnsicht(»jv«; json; { /erweitert_tiefe = 4 }).
+        }
+    }
+    annahme(erg/gültig).
+    annahme(¬erg/gewählt).
+
+    ## Knoten 1 ("name": "Ada\u0021") anklicken -> Pfad "name", dekodierter Wert "Ada!"
+    zid | Kennung = KennungNr(ui/Kennung(»jv«); 2).
+    weiche ui/Vorbild(zid)
+    {
+        /Etwas(r) =>
+        {
+            ui/MausBewegt(r/x + 12,0; r/y + 8,0).
+            ui/MausTaste(/Links; wahr; r/x + 12,0; r/y + 8,0).
+            ui/MausTaste(/Links; unwahr; r/x + 12,0; r/y + 8,0).
+        }
+        /Nichts => { annahme(unwahr). }
+    }
+    mit ui/Einzelbild(420,0; 260,0; 1,0; 0,016)
+    {
+        erg = ui/JsonAnsicht(»jv«; json; { /erweitert_tiefe = 4 }).
+    }
+    annahme(erg/gültig ∧ erg/gewählt).
+    annahme(erg/pfad == »name«).
+    annahme(erg/wert == »Ada!«).
+
+    ## Knoten 6 ("id": 2 in items[1]) anklicken -> Pfad "items[1].id", Wert "2"
+    zid6 | Kennung = KennungNr(ui/Kennung(»jv«); 7).
+    weiche ui/Vorbild(zid6)
+    {
+        /Etwas(r) =>
+        {
+            ui/MausBewegt(r/x + 12,0; r/y + 8,0).
+            ui/MausTaste(/Links; wahr; r/x + 12,0; r/y + 8,0).
+            ui/MausTaste(/Links; unwahr; r/x + 12,0; r/y + 8,0).
+        }
+        /Nichts => { annahme(unwahr). }
+    }
+    mit ui/Einzelbild(420,0; 260,0; 1,0; 0,016)
+    {
+        erg = ui/JsonAnsicht(»jv«; json; { /erweitert_tiefe = 4 }).
+    }
+    annahme(erg/gewählt ∧ erg/pfad == »items[1].id« ∧ erg/wert == »2«).
+
+    ## Ungültiges JSON: kein Absturz, Fehler mit Zeile/Spalte
+    mit ui/Einzelbild(420,0; 260,0; 1,0; 0,016)
+    {
+        erg = ui/JsonAnsicht(»jv_bad«; »{\n  "a": [1, ]\n}«).
+    }
+    annahme(¬erg/gültig).
+    annahme(erg/fehler_zeile == 2).
+    annahme(erg/fehler_spalte >= 10).
+}
+
+CodeeditorPrüfen || (ui | *Wieland)
+{
+    buf | Textwirt = Textwirt/Neu().
+    final buf/Freigeben().
+    buf/AnhängenText(»wenn wahr {«).
+    erg | CodeeditorErgebnis = {}.
+    marken | [1]Textmarke = { { /von = 0; /bis = 4; /farbe = /Akzent } }.
+
+    ## Aufbau + Fokus setzen via GeheZu ans Zeilenende
+    ui/CodeeditorGeheZu(»ed«; 1; 12).
+    für 0..2
+    {
+        mit ui/Einzelbild(440,0; 220,0; 1,0; 0,016)
+        {
+            erg = ui/Codeeditor(»ed«; &buf; { /sprache = »sss«; /höhe = /Punkt(180,0); /marken = marken }).
+        }
+    }
+    annahme(erg/zeile == 1 ∧ erg/spalte == 12 ∧ erg/zeilen == 1).
+
+    ## Eingabe nach '{' rückt automatisch 4 Leerzeichen ein
+    ui/TasteGedrückt({ /taste = /Eingabe }).
+    mit ui/Einzelbild(440,0; 220,0; 1,0; 0,016)
+    {
+        erg = ui/Codeeditor(»ed«; &buf; { /sprache = »sss«; /höhe = /Punkt(180,0) }).
+    }
+    t1 |= buf/AlsText().
+    annahme(erg/geändert ∧ erg/zeile == 2 ∧ erg/spalte == 5).
+    annahme(t1 == »wenn wahr {\n    «).
+
+    ## Tab rückt weiter ein (ohne Fokus zu verlieren dank TabFangen!)
+    ui/TasteGedrückt({ /taste = /Tabulator }).
+    mit ui/Einzelbild(440,0; 220,0; 1,0; 0,016)
+    {
+        erg = ui/Codeeditor(»ed«; &buf; { /sprache = »sss«; /höhe = /Punkt(180,0) }).
+    }
+    annahme(erg/geändert ∧ erg/spalte == 9).
+
+    ## Zeichen tippen + Rückgängig (Strg+Z)
+    ui/TextEingabe(120).   ## 'x'
+    mit ui/Einzelbild(440,0; 220,0; 1,0; 0,016)
+    {
+        erg = ui/Codeeditor(»ed«; &buf; { /sprache = »sss«; /höhe = /Punkt(180,0) }).
+    }
+    t2 |= buf/AlsText().
+    annahme(erg/geändert ∧ t2 == »wenn wahr {\n        x«).
+
+    ui/TasteGedrückt({ /taste = /Z; /strg = wahr }).
+    mit ui/Einzelbild(440,0; 220,0; 1,0; 0,016)
+    {
+        erg = ui/Codeeditor(»ed«; &buf; { /sprache = »sss«; /höhe = /Punkt(180,0) }).
+    }
+    t3 |= buf/AlsText().
+    annahme(erg/geändert ∧ t3 == »wenn wahr {\n        «).
+
+    ## Wiederholen (Strg+Y)
+    ui/TasteGedrückt({ /taste = /Y; /strg = wahr }).
+    mit ui/Einzelbild(440,0; 220,0; 1,0; 0,016)
+    {
+        erg = ui/Codeeditor(»ed«; &buf; { /sprache = »sss«; /höhe = /Punkt(180,0) }).
+    }
+    t4 |= buf/AlsText().
+    annahme(erg/geändert ∧ t4 == »wenn wahr {\n        x«).
+
+    ## Alles auswählen (Strg+A) & Kopieren (Strg+C)
+    ui/TasteGedrückt({ /taste = /A; /strg = wahr }).
+    mit ui/Einzelbild(440,0; 220,0; 1,0; 0,016)
+    {
+        erg = ui/Codeeditor(»ed«; &buf; { /sprache = »sss«; /höhe = /Punkt(180,0) }).
+    }
+    annahme(erg/auswahl_länge == buf/länge).
+
+    ui/TasteGedrückt({ /taste = /C; /strg = wahr }).
+    mit ui/Einzelbild(440,0; 220,0; 1,0; 0,016)
+    {
+        erg = ui/Codeeditor(»ed«; &buf; { /sprache = »sss«; /höhe = /Punkt(180,0) }).
+    }
+    zw2 |= ui/ZwischenablageAus().
+    t5 |= buf/AlsText().
+    annahme(zw2 == t5).
+
+    ## Programmatische Suche markiert Treffer
+    ui/CodeeditorSuche(»ed«; »wahr«).
+    mit ui/Einzelbild(440,0; 220,0; 1,0; 0,016)
+    {
+        erg = ui/Codeeditor(»ed«; &buf; { /sprache = »sss«; /höhe = /Punkt(180,0) }).
+    }
+    annahme(erg/auswahl_länge == 4).
+
+    ## Schreibgeschützt lehnt Eingaben ab
+    ro_buf | Textwirt = Textwirt/Neu().
+    final ro_buf/Freigeben().
+    ro_buf/AnhängenText(»fest«).
+    ui/CodeeditorGeheZu(»ed_ro«; 1; 1).
+    mit ui/Einzelbild(440,0; 220,0; 1,0; 0,016)
+    {
+        ui/Codeeditor(»ed_ro«; &ro_buf; { /schreibgeschützt = wahr; /höhe = /Punkt(120,0) }).
+    }
+    ui/TextEingabe(65).
+    mit ui/Einzelbild(440,0; 220,0; 1,0; 0,016)
+    {
+        erg = ui/Codeeditor(»ed_ro«; &ro_buf; { /schreibgeschützt = wahr; /höhe = /Punkt(120,0) }).
+    }
+    rt |= ro_buf/AlsText().
+    annahme(¬erg/geändert ∧ rt == »fest«).
+}
+
+Ausführen || () -> G32
+{
+    TokenizerPrüfen().
+    einheit | Softwaregrafikeinheit = Softwaregrafikeinheit/Neu().
+    final einheit/Freigeben().
+    satz; f |= Schriftsatz/Neu(&einheit).
+    annahme(f == /KeinFehler).
+    final satz/Freigeben().
+    satz/seitengröße = 64.
+    ui; g |= Wieland/Neu().
+    annahme(g == /KeinFehler).
+    final ui/Freigeben().
+    ui/SetzeSchriften(&satz).
+    ui/palette/SetzeReduzierteBewegung(wahr).
+
+    CodeblockPrüfen(&ui).
+    JsonPrüfen(&ui).
+    CodeeditorPrüfen(&ui).
+
+    #ausgabe 1618
+    ergo 0.
+}
